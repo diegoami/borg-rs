@@ -20,7 +20,7 @@ use crate::borg_cave_util::{borg_cave_floor_bold, borg_cave_floor_grid};
 use crate::borg_danger::borg_danger;
 use crate::borg_fight_defend::borg_defend;
 use crate::borg_escape::{
-    borg_caution_phase, borg_escape, borg_freedom, borg_recall, borg_surrounded,
+    borg_safe_to_phase, borg_escape, borg_freedom, borg_recall, borg_surrounded,
 };
 use crate::borg_flow_stairs::{
     borg_flow_stair_less, borg_flow_stair_more, borg_prep_leave_level_spells,
@@ -2061,7 +2061,7 @@ fn buy_time_for_recall(st: &mut BorgState) -> bool {
         return true;
     }
 
-    if borg_caution_phase(st, 50, 1)
+    if borg_safe_to_phase(st, 50, 1)
         && (borg_read_scroll(st, st.item_val.sv_scroll_phase_door)
             || borg_spell_fail(st, PHASE_DOOR, 30)
             || borg_spell_fail(st, PORTAL, 30)

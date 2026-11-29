@@ -89,7 +89,7 @@ See M4-PLAN.md for the next-stage sequence.
 ## Layout
 
 ```
-angband/             upstream Angband 574b618c3 (git subtree), plus small
+angband/             upstream Angband c14fa18b0 (git subtree), plus small
                      #ifdef BORG_HARNESS hooks and documented FORK corrections
 harness/             build.sh, run.sh, suite.sh, diff, check-no-c-borg.sh,
                      suites/, reference/ (C oracle logs, xz), native-checker/,

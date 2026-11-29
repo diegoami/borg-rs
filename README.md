@@ -243,8 +243,8 @@ automatically, and replays/backup branches do not inflate independent deaths.
 
 ## Repository layout
 
-* `angband/`: upstream Angband at `574b618c3bfec595f3503a58f8e488b1c4ae3a46`
-  (git subtree; see the [reconciliation record](docs/adoption/c-v15r/README.md)), plus
+* `angband/`: upstream Angband at `c14fa18b0c94c29904ce834f243a5d2af1152935`
+  (git subtree; see the [v16 carry record](docs/adoption/c-v16r/README.md)), plus
   optional harness/GUI recording hooks and the documented matching fork
   corrections in `docs/FORK-CORRECTIONS.md`
 * `borg-rs/`: the Rust port of the Borg itself

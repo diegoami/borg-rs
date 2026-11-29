@@ -70,9 +70,10 @@ merge, release or wholesale donor-tree replacement is part of this contract.
 
 Tool sources08a5cd019 and f3ced6219768 in IMPORTED.json remain tooling provenance.
 They are not by themselves accepted gameplay targets. The engine base moves
-through deliberate adoption. The last owner-accepted pin is `42cd156ac`
-(v12R, 2026-11-13). The [v15 candidate](adoption/c-v15r/README.md) advances
-it to `574b618c3` with the local fork corrections and harness hooks.
+through deliberate adoption. The [v15 carry](adoption/c-v15r/README.md)
+advanced the owner-accepted pin to `574b618c3` on 2026-11-20.
+The [v16 candidate](adoption/c-v16r/README.md) advances the vendored tree
+to `c14fa18b0` with the local fork corrections and harness hooks.
 Verified milestones proceed through review, owner acceptance, and tagging.
 
 ## Reconcile and implement a bounded batch

@@ -25,7 +25,7 @@ use crate::borg_cave_light::AUTO_LIGHT_MAX;
 use crate::borg_cave_util::{borg_cave_floor_bold, borg_cave_floor_grid, borg_panel_hgt, borg_panel_wid};
 use crate::borg_cave_view::BORG_VIEW;
 use crate::borg_danger::{borg_danger, borg_danger_one_kill};
-use crate::borg_escape::{borg_allow_teleport, borg_caution_phase, borg_shadow_shift};
+use crate::borg_escape::{borg_allow_teleport, borg_safe_to_phase, borg_shadow_shift};
 use crate::borg_flow::{
     borg_can_dig, borg_flow_clear, borg_flow_commit, borg_flow_enqueue_grid, borg_flow_old,
     borg_flow_spread, flow_commit,
@@ -1042,7 +1042,7 @@ pub fn borg_twitchy(st: &mut BorgState) -> bool {
 
     /* try to phase out of it */
     if borg_allow_teleport(st)
-        && borg_caution_phase(st, 15, 2)
+        && borg_safe_to_phase(st, 15, 2)
         && (borg_spell_fail(st, PHASE_DOOR, 40)
             || borg_spell_fail(st, PORTAL, 40)
             || borg_shadow_shift(st, 40)

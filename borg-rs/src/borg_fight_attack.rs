@@ -405,8 +405,9 @@ pub fn borg_thrust_damage_one(st: &BorgState, i: i32) -> i32 {
     }
 
     /* Limit damage to twice maximal hitpoints */
-    if dam > i32::from(kill.power) * 2 && !rf(r, RF_UNIQUE) {
-        dam = i32::from(kill.power) * 2;
+    if !rf(r, RF_UNIQUE) {
+        // A monster can still be alive at zero HP.
+        dam = dam.min(i32::from(kill.power.max(1)) * 2);
     }
 
     /*
@@ -1255,8 +1256,9 @@ fn borg_launch_damage_one(st: &mut BorgState, i: i32, mut dam: i32, typ: i32, am
     }
 
     /* Limit damage to twice maximal hitpoints */
-    if dam > i32::from(kill.power) * 2 && !rf(r, RF_UNIQUE) {
-        dam = i32::from(kill.power) * 2;
+    if !rf(r, RF_UNIQUE) {
+        // A monster can still be alive at zero HP.
+        dam = dam.min(i32::from(kill.power.max(1)) * 2);
     }
 
     /* give a small bonus for whacking a unique */
@@ -1415,7 +1417,7 @@ fn borg_launch_bolt_aux_hack(st: &mut BorgState, i: i32, dam: i32, typ: i32, amm
     let p2 = borg_danger_one_kill(st, dy, dx, 1, i, true, false);
 
     /* Avoid waking most "hard" sleeping monsters */
-    if !kill.awake && p2 > avoid(st) / 2 && d < i32::from(kill.power) {
+    if !kill.awake && p2 > avoid(st) / 2 && d <= i32::from(kill.power) {
         return -999;
     }
 
@@ -1427,8 +1429,8 @@ fn borg_launch_bolt_aux_hack(st: &mut BorgState, i: i32, dam: i32, typ: i32, amm
     /* Calculate "danger" to player */
     let p1 = danger_one_here(st, 1, i, false);
 
-    /* Extra "bonus" if attack kills */
-    if d >= i32::from(kill.power) {
+    /* Extra bonus for damage that takes the monster below zero HP. */
+    if d > i32::from(kill.power) {
         d *= 2;
     }
 
