@@ -307,3 +307,17 @@ The guard prevents out-of-range access if the neighborhood crosses a map
 edge. The native dark and lit cases cover the change in an interior
 neighborhood. The independent review verified the guard by inspection.
 [Adoption record](adoption/c-v15r/README.md)
+
+## Backup ring item lookup in the v16 carry
+
+Donor carry 0146 inspects the selected backup item to decide whether to
+queue a ring replacement key. Swap slots are stored one-based with zero
+meaning no selection. Subtracting one from a missing selection yields
+`swap == -1`. The vendored C adds `swap >= 0` before the new
+`borg_items[swap]` lookup. Rust uses a checked item lookup. Preserve both
+guards when reconciling this path with patched-borg-c.
+
+This correction covers the new item lookup. The historical key selection
+case and its v12 correction are documented in
+[C bugs §21](c-bugs.md#21-equipment-swaps-and-the-best-list-item-wear).
+[v16 adoption record](adoption/c-v16r/README.md)

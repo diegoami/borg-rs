@@ -14,7 +14,7 @@ The upstream milestone is awaiting independent review.
 | Official Angband import | Update the vendored engine and game data from `574b618c3` to `c14fa18b0`. Synchronize Rust's constants struct and game-event declarations with the changed C headers. |
 | 0100 | The upstream stair-escape control flow replaces the local carry. The Rust short-circuit expressions already give stairs the same priority over Phase Door. Keep the Deep Descent distinction between starvation and immediate escape. |
 | 0123 | Retain birth-menu letter selection for race and class. Use Angband's random-name command in both Borgs. |
-| 0146 | Supply the ring replacement key only when both ring slots are occupied. The candidate also guards the new item lookup against an invalid swap index. |
+| 0146 | Supply the ring replacement key only when both ring slots are occupied. The [local ring guard](../../FORK-CORRECTIONS.md#backup-ring-item-lookup-in-the-v16-carry) protects the new item lookup when the swap index is negative. |
 | 0147 | Estimate tracked HP and injury from the same ten segments used by the game health bar. |
 | 0148 | Floor the non-unique damage cap at two, and require damage above the estimated HP for the kill bonus on a bolt. |
 | 0149 | When every tracking slot is occupied, select a victim from active slots 1–254. |
@@ -25,6 +25,13 @@ The carry applies the donor's runtime diff from the v15 tag under
 [Donor runtime comparison](https://github.com/diegoami/patched-borg-c/compare/4.2.6-impact-v15...83e3827614c5812889e7fd79e1154f64352c7452)
 
 ## Validation
+
+The [validation receipt](../../validation/2026-11-29-c-v16r/README.md)
+contains the harness manifests, comparisons, per-log hashes, and link
+audit. The original native fixtures were built against the borg-rs
+candidate headers and linked with its native C build. The fixtures and
+historical overlay sources came from patched-borg-c and its source
+repositories.
 
 The Linux C and Rust harness binaries were built from the same engine and
 game data as the candidate. The link audit found zero C Borg objects in
@@ -67,3 +74,11 @@ source hashes.
 | --- | --- | --- |
 | C | `5054a676c2034382e44062a4af4c3a10f31c11b99be82def2212282c68bf474d` | `2380af92b53d1d3bcbc9a54349f28fea71aa93839a645eca57ae21fd1c697e27` |
 | Rust | `69731fc148043398c2a941babe614c6aaef8ed5ce70b46a0d5be9bd5a4668f13` | `4bc390e81adea0e3a0e4369a51e50426a7ab505dc4a794dac17effd4ed9cdae5` |
+
+## Independent review
+
+The borg-rs review approved `4b032bc` with corrections. The reviewer
+reproduced all 72 parity runs, the native test gates, the link audit, and
+the release patch. The documentation follow-up records the evidence,
+fixture provenance, v16 candidate status, and local ring guard.
+[Independent review on PR #112](https://github.com/diegoami/borg-rs/pull/112#issuecomment-7263430102)
