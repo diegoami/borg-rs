@@ -60,3 +60,25 @@ impl GridDanger {
         self.0.min(2000)
     }
 }
+
+#[derive(Clone, Copy)]
+pub(crate) enum EvilProtection {
+    Inactive,
+    NonEvil,
+    AgainstEvil {
+        player_level: i32,
+        monster_level: i32,
+    },
+}
+
+impl EvilProtection {
+    pub(crate) fn applies(self) -> bool {
+        match self {
+            Self::Inactive | Self::NonEvil => false,
+            Self::AgainstEvil {
+                player_level,
+                monster_level,
+            } => monster_level <= player_level,
+        }
+    }
+}

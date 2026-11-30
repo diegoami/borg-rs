@@ -137,8 +137,49 @@ fn inven_light() -> usize {
 
 /// Does protection from evil work against this monster?
 fn pfe_applies(st: &BorgState, kill: &BorgKill) -> bool {
+    // Read the race first even when the buff is off, just as the donor does.
     let r_ptr = engine::race(usize::from(kill.r_idx));
-    st.borg.temp.prot_from_evil && rf(kill, RF_EVIL) && st.borg.tr(BI_CLEVEL) >= r_ptr.level
+    let input = evil_protection_input(
+        st.borg.temp.prot_from_evil,
+        r_ptr.level,
+        || rf(kill, RF_EVIL),
+        || st.borg.tr(BI_CLEVEL),
+    );
+    crate::track_r::protection_from_evil(input, native_evil_protection)
+}
+
+fn evil_protection_input(
+    active: bool,
+    monster_level: i32,
+    is_evil: impl FnOnce() -> bool,
+    player_level: impl FnOnce() -> i32,
+) -> crate::track_r::assessment::EvilProtection {
+    use crate::track_r::assessment::EvilProtection;
+
+    if !active {
+        EvilProtection::Inactive
+    } else if !is_evil() {
+        EvilProtection::NonEvil
+    } else {
+        EvilProtection::AgainstEvil {
+            player_level: player_level(),
+            monster_level,
+        }
+    }
+}
+
+fn native_evil_protection(input: crate::track_r::assessment::EvilProtection) -> bool {
+    use crate::track_r::assessment::EvilProtection;
+
+    if let EvilProtection::AgainstEvil {
+        player_level,
+        monster_level,
+    } = input
+    {
+        player_level >= monster_level
+    } else {
+        false
+    }
 }
 
 /// Calculate base danger from a monster's physical attacks
@@ -2709,6 +2750,32 @@ mod tests {
         }
         for total in [i32::MIN, -1, 0, 1999, 2000, 2001, i32::MAX] {
             assert_eq!(GridDanger(total).score(), native_grid_danger(total));
+        }
+    }
+
+    #[test]
+    fn track_r_protection_from_evil_matches_donor_and_preserves_short_circuit_reads() {
+        for active in [false, true] {
+            for evil in [false, true] {
+                for level in [19, 20, 21] {
+                    let reads = std::cell::Cell::new(0);
+                    let input = evil_protection_input(
+                        active,
+                        20,
+                        || {
+                            assert_eq!(reads.replace(1), 0);
+                            evil
+                        },
+                        || {
+                            assert_eq!(reads.replace(2), 1);
+                            level
+                        },
+                    );
+                    assert_eq!(reads.get(), u8::from(active) + u8::from(active && evil));
+                    assert_eq!(input.applies(), active && evil && level >= 20);
+                    assert_eq!(native_evil_protection(input), input.applies());
+                }
+            }
         }
     }
 }
