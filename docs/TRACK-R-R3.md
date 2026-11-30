@@ -22,3 +22,11 @@ attack damage. A partial kill above the level cutoff gets one tenth of
 that bonus, with signed truncation. For normal weapon thrusts, a target
 with the same final score replaces the earlier target. The target scan
 observes sleeping monsters, grid knowledge and proximity in donor order.
+
+## Melee damage and hit chance
+
+Melee estimates the dice average first, then applies the selected
+slay or brand multiplier, damage bonuses and blows for a full round.
+The hit calculation preserves the armor cutoff, the five-to-ninety-five
+percent limit and the subsequent level and caster adjustments. It
+floors the result at one before the target's HP cap and priority bonuses.

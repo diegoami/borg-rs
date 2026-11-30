@@ -74,6 +74,46 @@ impl MeleeTarget {
     }
 }
 
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct MeleeDamage {
+    pub(crate) dice: i32,
+    pub(crate) sides: i32,
+    pub(crate) multiplier: i32,
+    pub(crate) weapon_bonus: i32,
+    pub(crate) player_bonus: i32,
+    pub(crate) blows: i32,
+}
+
+impl MeleeDamage {
+    pub(crate) fn damage(self) -> i32 {
+        let dice_damage = self.dice * (self.sides + 1) / 2;
+        (dice_damage * self.multiplier + self.weapon_bonus + self.player_bonus) * self.blows
+    }
+}
+
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct MeleeHit {
+    pub(crate) damage: i32,
+    pub(crate) skill: i32,
+    pub(crate) player_to_hit: i32,
+    pub(crate) weapon_to_hit: i32,
+    pub(crate) armor: i32,
+    pub(crate) experienced: bool,
+    pub(crate) caster_with_mana: bool,
+}
+
+impl MeleeHit {
+    pub(crate) fn expected_damage(self) -> i32 {
+        let chance = self.skill + (self.player_to_hit + self.weapon_to_hit) * 3;
+        let armor_cutoff = (self.armor * 3 / 4) * 8 / 10;
+        if chance < armor_cutoff {
+            return 1;
+        }
+        let chance = chance.clamp(5, 95) + 10 * i32::from(self.experienced) - 10 * i32::from(self.caster_with_mana);
+        (self.damage * chance / 100).max(1)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
