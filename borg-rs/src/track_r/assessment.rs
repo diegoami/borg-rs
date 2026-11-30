@@ -408,3 +408,58 @@ impl LossBlow {
         if self.protected_from_evil { score / 2 } else { score }
     }
 }
+
+#[derive(Clone, Copy)]
+pub(crate) struct BlowArmor {
+    pub(crate) armor: i16,
+    pub(crate) shielded: bool,
+}
+
+impl BlowArmor {
+    pub(crate) fn effective(self) -> i16 {
+        self.armor.wrapping_add(50 * i16::from(self.shielded))
+    }
+}
+
+#[derive(Clone, Copy, Debug)]
+pub(crate) enum ImpactKind {
+    Hurt,
+    Shatter { armor: i16 },
+    LoseAllStats,
+}
+
+#[derive(Clone, Copy)]
+pub(crate) struct ImpactBlow {
+    pub(crate) kind: ImpactKind,
+    pub(crate) dice: i32,
+    pub(crate) sides: i32,
+    pub(crate) protected_from_evil: bool,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct BlowImpact {
+    pub(crate) damage: i32,
+    pub(crate) extra_fear: i32,
+}
+
+impl std::fmt::Display for BlowImpact {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(formatter, "{{\"damage\":{},\"extra_fear\":{}}}", self.damage, self.extra_fear)
+    }
+}
+
+impl ImpactBlow {
+    pub(crate) fn score(self) -> BlowImpact {
+        let base = self.dice * self.sides;
+        let (damage, extra_fear) = match self.kind {
+            ImpactKind::Hurt => {
+                let kicks = self.sides < 3 && self.dice > 5;
+                (base, 400 * i32::from(kicks))
+            }
+            ImpactKind::Shatter { armor } => (base - base * i32::from(armor.min(150)) / 250 + 150, 0),
+            ImpactKind::LoseAllStats => return BlowImpact { damage: base, extra_fear: 0 },
+        };
+        let damage = if self.protected_from_evil { damage / 2 } else { damage };
+        BlowImpact { damage, extra_fear }
+    }
+}

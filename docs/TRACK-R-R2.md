@@ -299,3 +299,11 @@ sustains, and restoration spells. The calculation retains the low-level
 gold penalty even when theft is prevented and applies the protection
 half only when the donor reached the effect penalty. The caller retains
 the distinct level-50 tests for the four experience-drain effects.
+
+## Physical impact and shield armor
+
+The shield calculation preserves the original 16-bit armor conversion.
+The impact policy handles ordinary hits, shatter, and all-stat drain.
+The caller adds kick fear directly to total danger before reducing and
+scaling the individual blow. Shatter caps armor before adding its fear
+penalty. The all-stat-drain damage still bypasses the protection half.

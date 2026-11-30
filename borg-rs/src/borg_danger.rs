@@ -51,8 +51,8 @@ use crate::headers::list_terrain_h::{
 };
 use crate::state::BorgState;
 use crate::track_r::assessment::{
-    BlowDamage, BlowElement, BlowHit, BlowLoss, BlowStatus, ElementalBlow, ExperienceLoss, HitRule,
-    LossBlow, StatLoss, StatusBlow,
+    BlowArmor, BlowDamage, BlowElement, BlowHit, BlowImpact, BlowLoss, BlowStatus, ElementalBlow,
+    ExperienceLoss, HitRule, ImpactBlow, ImpactKind, LossBlow, StatLoss, StatusBlow,
 };
 use crate::engine;
 
@@ -203,12 +203,8 @@ fn borg_danger_physical(
     let mut n: i32 = 0;
     let mut pfe = false;
 
-    let mut ac: i16 = st.borg.tr(BI_ARMOR) as i16;
-
-    // shields gives +50 to ac and deflects some missiles and balls
-    if st.borg.temp.shield {
-        ac = (i32::from(ac) + 50) as i16;
-    }
+    let armor = BlowArmor { armor: st.borg.tr(BI_ARMOR) as i16, shielded: st.borg.temp.shield };
+    let ac = crate::track_r::blow_armor(armor, native_blow_armor);
 
     // PFE gives a protection.
     // Apply PROTECTION_FROM_EVIL
@@ -245,18 +241,19 @@ fn borg_danger_physical(
         // Analyze the attack
         let effect = crate::borg_fight_attack::borg_mon_blow_effect(blow.effect_name.to_bytes()) as u32;
         match effect {
-            MONBLOW_HURT => {
-                z = d_dice * d_side;
-                // fudge- some baddies kick and they tend to KO.  Avoid close
-                // combat like the plague.  10d2 is common but take any very
-                // low sides and high dice count as dangerous
-                if d_side < 3 && d_dice > 5 {
-                    n += 400;
-                }
-                power = 60;
-                if half {
-                    z /= 2;
-                }
+            MONBLOW_HURT | MONBLOW_SHATTER | MONBLOW_LOSE_ALL => {
+                let (kind, hit_power) = match effect {
+                    MONBLOW_HURT => (ImpactKind::Hurt, 60),
+                    MONBLOW_SHATTER => (ImpactKind::Shatter { armor: ac }, 60),
+                    _ => (ImpactKind::LoseAllStats, 2),
+                };
+                let input = ImpactBlow {
+                    kind, dice: d_dice, sides: d_side, protected_from_evil: half,
+                };
+                let impact = crate::track_r::impact_blow(input, native_impact_blow);
+                z = impact.damage;
+                n += impact.extra_fear;
+                power = hit_power;
             }
 
             MONBLOW_POISON | MONBLOW_DISENCHANT | MONBLOW_DRAIN_CHARGES => {
@@ -412,23 +409,6 @@ fn borg_danger_physical(
                 z = score_loss_blow(BlowLoss::Stat(loss), damage, half);
             }
 
-            MONBLOW_LOSE_ALL => {
-                z = d_dice * d_side;
-                power = 2;
-                // only morgoth to make it easier to fight him
-            }
-
-            MONBLOW_SHATTER => {
-                z = d_dice * d_side;
-                z -= z * i32::from(if ac < 150 { ac } else { 150 }) / 250;
-                power = 60;
-                // Add fear for the effect
-                z += 150;
-                if half {
-                    z /= 2;
-                }
-            }
-
             MONBLOW_EXP_10 | MONBLOW_EXP_20 | MONBLOW_EXP_40 | MONBLOW_EXP_80 => {
                 let level = st.borg.tr(BI_CLEVEL);
                 let (severity, at_50) = match effect {
@@ -472,6 +452,32 @@ fn borg_danger_physical(
 
     // Danger
     n
+}
+
+fn native_blow_armor(input: BlowArmor) -> i16 {
+    if input.shielded { (i32::from(input.armor) + 50) as i16 } else { input.armor }
+}
+
+fn native_impact_blow(input: ImpactBlow) -> BlowImpact {
+    let mut damage = input.dice * input.sides;
+    let mut extra_fear = 0;
+    match input.kind {
+        ImpactKind::Hurt => {
+            if input.sides < 3 && input.dice > 5 {
+                extra_fear = 400;
+            }
+        }
+        ImpactKind::Shatter { armor } => {
+            let cap = if armor < 150 { armor } else { 150 };
+            damage -= damage * i32::from(cap) / 250;
+            damage += 150;
+        }
+        ImpactKind::LoseAllStats => return BlowImpact { damage, extra_fear },
+    }
+    if input.protected_from_evil {
+        damage /= 2;
+    }
+    BlowImpact { damage, extra_fear }
 }
 
 fn score_loss_blow(loss: BlowLoss, damage: i32, protected_from_evil: bool) -> i32 {
@@ -3023,6 +3029,30 @@ mod tests {
             let input = LossBlow { loss, damage: 9, protected_from_evil };
             assert_eq!(native_loss_blow(input), score);
             assert_eq!(input.score(), score);
+        }
+    }
+
+
+    #[test]
+    fn track_r_impact_blows_keep_kick_fear_separate_from_blow_damage() {
+        for (kind, dice, sides, damage, extra_fear) in [
+            (ImpactKind::Hurt, 6, 2, 6, 400),
+            (ImpactKind::Hurt, 5, 2, 5, 0),
+            (ImpactKind::Hurt, 6, 3, 9, 0),
+            (ImpactKind::Shatter { armor: 200 }, 10, 2, 79, 0),
+            (ImpactKind::Shatter { armor: -150 }, 10, 2, 91, 0),
+            (ImpactKind::LoseAllStats, 6, 2, 12, 0),
+        ] {
+            let input = ImpactBlow { kind, dice, sides, protected_from_evil: true };
+            let expected = BlowImpact { damage, extra_fear };
+            assert_eq!(native_impact_blow(input), expected);
+            assert_eq!(input.score(), expected);
+        }
+
+        for (armor, shielded, expected) in [(0, true, 50), (23, false, 23), (32760, true, -32726)] {
+            let input = BlowArmor { armor, shielded };
+            assert_eq!(native_blow_armor(input), expected);
+            assert_eq!(input.effective(), expected);
         }
     }
 
