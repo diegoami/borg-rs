@@ -2,6 +2,7 @@
 
 use std::io::{self, Write};
 
+use super::caution::MoveEffect;
 use super::recovery::{RestEffect, RestKind};
 
 /// FNV-1a over the little-endian y and x returned by each sampled pair.
@@ -29,6 +30,7 @@ impl LandingDraws {
 #[derive(Clone, Copy)]
 pub(crate) enum Effect {
     RecoveryDraw(i32),
+    CautionMove(MoveEffect),
     Landing { distance: i32, scary: i32, draws: LandingDraws },
     Rest { kind: RestKind, effect: RestEffect },
     Desperate(bool),
@@ -40,6 +42,22 @@ impl Effect {
         match self {
             Self::RecoveryDraw(draw) => {
                 writeln!(out, "{{\"event\":\"recovery_draw\",\"draw\":{draw}}}")
+            }
+            Self::CautionMove(effect) => {
+                let (label, step) = match effect {
+                    MoveEffect::SetGoal(step) => ("set_goal", Some(step)),
+                    MoveEffect::Note => ("note", None),
+                    MoveEffect::QueueStep(step) => ("queue_step", Some(step)),
+                    MoveEffect::ClearFlow => ("clear_flow", None),
+                };
+                if let Some(step) = step {
+                    writeln!(
+                        out,
+                        "{{\"event\":\"caution_move\",\"effect\":\"{label}\",\"step\":\"{step:?}\"}}"
+                    )
+                } else {
+                    writeln!(out, "{{\"event\":\"caution_move\",\"effect\":\"{label}\"}}")
+                }
             }
             Self::Landing { distance, scary, draws } => {
                 writeln!(

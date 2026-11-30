@@ -199,3 +199,12 @@ pairs and the scary-square count. The fingerprint includes rejected
 coordinates in y-then-x draw order. The gate requires one sample record
 per landing decision and compares the sample records between the two
 candidate modes. The sampler always uses the native RNG.
+
+## Retreat and back-away movement effects
+
+After selecting a direction, retreat and back-away compare and apply
+an ordered move plan. Both paths write the goal coordinates, announce
+the move, queue its key and then clear the flow goal. The native
+boundary keeps its direction-table lookups and note formatting at
+those execution points. The effect receipt checks the order and
+requires the same direction for the target and queued step.
