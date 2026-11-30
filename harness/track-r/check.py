@@ -503,7 +503,15 @@ class SavedControl:
     depth: int | None = None
     fixture_options: tuple[str, ...] = ()
     required_message: bytes | None = None
+    required_escape_stages: tuple[str, ...] = ()
     captured_save: CapturedSave | None = None
+
+
+def missing_escape_stages(path, required):
+    with path.open() as stream:
+        events = (json.loads(line) for line in stream)
+        observed = {event["stage"] for event in events if event["event"] == "begin_standard_escape"}
+    return set(required) - observed
 
 
 def saved_controls(builds, output, jobs):
@@ -514,6 +522,8 @@ def saved_controls(builds, output, jobs):
                      required_message=b"# No Teleport. scary squares:"),
         SavedControl(603, 0, 0, 1000, 25000, depth=100, fixture_options=("-near-morgoth",),
                      required_message=b"You smite Morgoth, Lord of Darkness."),
+        SavedControl(614, 5, 3, 1000, 45000, depth=65,
+                     required_escape_stages=("TierSixPhase", "TierSixTeleport", "ShootAndScoot")),
         SavedControl(
             2007, 0, 0, 3_000_001, 3_010_001, depth=78,
             required_message=b"# Resting to recharge a rod...",
@@ -558,7 +568,8 @@ def saved_controls(builds, output, jobs):
         if case.depth is not None and summary.get("depth") != case.depth:
             raise ValueError(f"{name}: pinned donor save is not at expected depth {case.depth}")
         fixtures[name] = {"sha256": sha(origin / "final.save"), "turn": summary["game_turns"],
-                          "depth": summary["depth"], "stop_turns": case.stop_turns}
+                          "depth": summary["depth"], "stop_turns": case.stop_turns,
+                          "required_escape_stages": case.required_escape_stages}
     (output / "saved-controls.json").write_text(json.dumps(fixtures, indent=2, sort_keys=True) + "\n")
 
     def play(case, arm):
@@ -590,6 +601,12 @@ def saved_controls(builds, output, jobs):
             messages = (paths[name]["native"] / "messages.log").read_bytes()
             if case.required_message not in messages:
                 raise ValueError(f"{name}: pinned donor replay did not emit {case.required_message!r}")
+        for arm in ARMS[1:]:
+            if case.required_escape_stages and outcomes[name][arm] != "harness_failure":
+                path = paths[name][arm] / EFFECTS_LOG
+                missing = missing_escape_stages(path, case.required_escape_stages)
+                if missing:
+                    raise ValueError(f"{name} {arm}: missing escape stages {', '.join(sorted(missing))}")
     return paths, outcomes, len(cases) * len(ARMS)
 
 
