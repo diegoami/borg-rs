@@ -30,6 +30,9 @@ jobs:
       - name: Compare native Rust, check, and switch on smoke
         run: |
           python3 harness/track-r/check.py "$RUNNER_TEMP/donor" "$RUNNER_TEMP/candidate" "$RUNNER_TEMP/track-r-smoke"
+      - name: Compare three Rust arms on resumed living saves
+        run: |
+          python3 harness/track-r/check.py "$RUNNER_TEMP/donor" "$RUNNER_TEMP/candidate" "$RUNNER_TEMP/track-r-saved" --saved-controls
       - name: Compare the three Rust arms in the Zoo classes-18 pilot
         run: |
           zoo="$RUNNER_TEMP/track-r-zoo-checkout"
@@ -45,6 +48,7 @@ jobs:
           name: track-r-parity
           path: |
             ${{ runner.temp }}/track-r-smoke/
+            ${{ runner.temp }}/track-r-saved/
             ${{ runner.temp }}/track-r-zoo/comparison.json
             ${{ runner.temp }}/track-r-zoo/cells.jsonl
             ${{ runner.temp }}/track-r-zoo/cells/
