@@ -117,9 +117,11 @@ enum Entry {
     DefenceImprovement,
     DefenceWindow,
     ResistanceProjection,
+    AttackWait,
+    AttackWaitEffects,
 }
 
-const ENTRIES: [Entry; 70] = [
+const ENTRIES: [Entry; 72] = [
     Entry::WallLike,
     Entry::MonsterDanger,
     Entry::GridDanger,
@@ -190,6 +192,8 @@ const ENTRIES: [Entry; 70] = [
     Entry::DefenceImprovement,
     Entry::DefenceWindow,
     Entry::ResistanceProjection,
+    Entry::AttackWait,
+    Entry::AttackWaitEffects,
 ];
 
 impl Entry {
@@ -265,6 +269,8 @@ impl Entry {
             Self::DefenceImprovement => "defence_improvement",
             Self::DefenceWindow => "defence_window",
             Self::ResistanceProjection => "resistance_projection",
+            Self::AttackWait => "attack_wait",
+            Self::AttackWaitEffects => "attack_wait_effects",
         }
     }
 }
@@ -706,6 +712,14 @@ pub(crate) fn resistance_projection(
     native: fn(combat::ResistanceProfile) -> combat::ResistancePlan,
 ) -> combat::ResistancePlan {
     decide(Entry::ResistanceProjection, native(profile), || profile.plan(), || format!("\"{profile:?}\""))
+}
+
+pub(crate) fn attack_wait(input: combat::AttackWait, native: fn(combat::AttackWait) -> combat::WaitDecision) -> combat::WaitDecision {
+    decide(Entry::AttackWait, native(input), || input.decision(), || format!("\"{input:?}\""))
+}
+
+pub(crate) fn attack_wait_effects(native: fn() -> combat::WaitEffects) -> combat::WaitEffects {
+    decide(Entry::AttackWaitEffects, native(), combat::WaitEffects::plan, || "null".into())
 }
 
 pub(crate) fn caution_move(

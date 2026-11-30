@@ -36,6 +36,7 @@ class GateTests(unittest.TestCase):
         entries["attack_selection"]["calls"] = 3
         entries["defence_selection"]["calls"] = 3
         entries["resistance_projection"]["calls"] = 1
+        entries["attack_wait_effects"]["calls"] = 1
         entries["landing_risk"]["calls"] = 1
         entries["caution_move"]["calls"] = 1
         entries["caution_goal"]["calls"] = 2
@@ -81,6 +82,10 @@ class GateTests(unittest.TestCase):
              "checksum": "8b117fbd2eae33bf", "best": {"index": 1, "score": 5}, "executed": 5},
             {"event": "resistance_projection", "profile": "All", "before": 5,
              "raised": 31, "restored": 5, "danger": 18},
+            {"event": "combat_wait", "effect": "QueueWait"},
+            {"event": "combat_wait", "effect": "NoteMonster"},
+            {"event": "combat_wait", "effect": "SetWaiting"},
+            {"event": "clear_combat_waiting", "waiting": False},
             {"event": "combat_scores", "domain": "Defence", "candidates": 3,
              "checksum": "8b117fbd2eae33bf", "best": {"index": -1, "score": 0}, "executed": None},
             {"event": "caution_response", "response": "DefendFirst",
@@ -144,6 +149,17 @@ class GateTests(unittest.TestCase):
         receipt = self.dirs["switch"] / EFFECTS_LOG
         receipt.write_text(receipt.read_text().replace("DimensionDoor(5)", "TeleportSelf(5)"))
         self.assertFalse(self.gate())
+
+    def test_saved_suite_requires_an_executed_combat_wait(self):
+        for arm in ARMS[1:]:
+            self.write_receipt(arm, 0, entry="attack_wait_effects")
+            receipt = self.dirs[arm] / EFFECTS_LOG
+            lines = [line for line in receipt.read_text().splitlines() if '"combat_wait"' not in line]
+            receipt.write_text("\n".join(lines) + "\n")
+        self.assertTrue(self.gate())
+        self.assertFalse(self.gate(require_saved=True))
+        report = json.loads((self.output / "comparison.json").read_text())
+        self.assertIn("check: attack_wait_effects has no coverage", report["failures"])
 
     def test_saved_suite_requires_resistance_projections(self):
         for arm in ARMS[1:]:

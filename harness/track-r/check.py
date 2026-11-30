@@ -34,11 +34,12 @@ ENTRIES = (
     "special_spell_threat", "stair_rule", "back_away_danger", "back_away_tie", "critical_escape", "standard_escape", "retreat_route", "threat_speed",
     "combat_healing", "combat_healing_roll", "combat_cure", "threat_pressure", "caution_goal", "caution_response", "attack_selection", "defence_selection", "melee_score", "melee_target",
     "melee_damage", "melee_hit", "melee_priority", "projectile_damage", "ranged_target", "ammo_choice", "spell_cost",
-    "defence_failure", "defence_improvement", "defence_window", "resistance_projection",
+    "defence_failure", "defence_improvement", "defence_window", "resistance_projection", "attack_wait", "attack_wait_effects",
 )
 SAVED_COVERAGE = frozenset({
     "rod_rest", "elemental_spell", "summon_threat", "breath_threat", "special_spell_threat",
     "back_away_danger", "ammo_choice", "defence_improvement", "resistance_projection",
+    "attack_wait_effects",
 })
 ZOO_COVERAGE = frozenset({"back_away_tie"})
 STREAMS = ("keys.log", "messages.log", "state.log", "summary.json")
@@ -287,7 +288,7 @@ def effect_receipt(path, policy_calls):
                            "emergency_kept_mana", "active_cures",
                            "successful_cures", "first_cures", "later_cures", "combat_cures",
                            "attack_selection", "defence_selection", "attack_decisions", "defence_decisions",
-                           "resistance_projection"), 0)
+                           "resistance_projection", "clear_combat_waiting", "combat_wait"), 0)
     with path.open() as stream:
         rows = (json.loads(line) for line in stream)
         for event in rows:
@@ -329,6 +330,17 @@ def effect_receipt(path, policy_calls):
                 if (any(type(value) is not int for value in (before, raised, restored, event["danger"]))
                         or not 0 <= before <= mask or raised != mask or restored != before):
                     raise ValueError(f"{path}: resistance projection did not restore its flags")
+                counts[kind] += 1
+            elif kind == "clear_combat_waiting":
+                if event["waiting"] is not False:
+                    raise ValueError(f"{path}: combat wait flag was not cleared")
+                counts[kind] += 1
+            elif kind == "combat_wait":
+                wait = [event, *islice(rows, 2)]
+                labels = tuple(row["effect"] for row in wait)
+                if (labels != ("QueueWait", "NoteMonster", "SetWaiting")
+                        or any(row["event"] != kind for row in wait)):
+                    raise ValueError(f"{path}: invalid combat wait effect order")
                 counts[kind] += 1
             elif kind == "combat_scores":
                 domain, candidates, best = event["domain"], event["candidates"], event["best"]
@@ -396,6 +408,7 @@ def effect_receipt(path, policy_calls):
                            ("combat_healing_draw", "combat_healing_roll"),
                            ("combat_cures", "combat_cure"),
                            ("resistance_projection", "resistance_projection"),
+                           ("combat_wait", "attack_wait_effects"),
                            ("attack_selection", "attack_selection"), ("defence_selection", "defence_selection"), ("landing_draws", "landing_risk"),
                            ("healing_rest", "healing_rest"), ("mana_rest", "mana_rest"),
                            ("rod_rest", "rod_rest"),

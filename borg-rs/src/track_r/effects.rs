@@ -3,7 +3,7 @@
 use std::io::{self, Write};
 
 use super::caution::{CautionAction, CautionGoal, CautionResponse, GoalEffect, MoveEffect, StairChange, StairRule};
-use super::combat::{CombatChoice, CombatDomain, ResistanceProfile};
+use super::combat::{CombatChoice, CombatDomain, ResistanceProfile, WaitEffect};
 use super::escape::{DirectEscape, EmergencyCast, StandardEscapeStage};
 use super::recovery::cures::{Cure, Treatment};
 use super::recovery::{RestEffect, RestKind};
@@ -44,6 +44,8 @@ pub(crate) enum Effect {
     FinishMana { succeeded: bool, value: i32 },
     CautionMove(MoveEffect),
     ResistanceProjection { profile: ResistanceProfile, before: u8, raised: u8, restored: u8, danger: i32 },
+    ClearCombatWaiting(bool),
+    CombatWait(WaitEffect),
     CombatScores { domain: CombatDomain, scores: OrderedPairs, best: CombatChoice, executed: Option<i32> },
     CautionResponse { response: CautionResponse, attempted: [Option<CautionAction>; 2], succeeded: bool },
     BeginCautionGoal { goal: CautionGoal, active: bool },
@@ -122,6 +124,12 @@ impl Effect {
             }
             Self::ResistanceProjection { profile, before, raised, restored, danger } => {
                 writeln!(out, "{{\"event\":\"resistance_projection\",\"profile\":\"{profile:?}\",\"before\":{before},\"raised\":{raised},\"restored\":{restored},\"danger\":{danger}}}")
+            }
+            Self::ClearCombatWaiting(waiting) => {
+                writeln!(out, "{{\"event\":\"clear_combat_waiting\",\"waiting\":{waiting}}}")
+            }
+            Self::CombatWait(effect) => {
+                writeln!(out, "{{\"event\":\"combat_wait\",\"effect\":\"{effect:?}\"}}")
             }
             Self::CombatScores { domain, scores, best, executed } => {
                 let executed = executed.map_or_else(|| "null".into(), |score| score.to_string());

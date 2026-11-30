@@ -77,3 +77,11 @@ raise them for one danger estimate and restore them in the same order.
 Fire uses the value captured before the first danger estimate. The
 saved suite requires resistance projection coverage. The receipt verifies the actual raised and restored flag values for each
 projection and compares the resulting danger between candidate modes.
+
+## Waiting for a monster
+
+The wait fallback can clear a prior wait during simulation before
+scanning monsters. An eligible simulation scores one. Execution queues
+the wait key, names the monster and sets the waiting flag in that order.
+The saved suite requires an executed wait. The receipt validates both
+flag clearing and the applied effect order.

@@ -343,6 +343,61 @@ impl fmt::Display for ResistancePlan {
     }
 }
 
+#[derive(Clone, Copy, Debug)]
+pub(crate) enum AttackWait {
+    BeforeScan { waiting: Option<bool> },
+    AfterScan { simulation: Option<bool> },
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum WaitDecision {
+    Clear,
+    Scan,
+    Reject,
+    Score,
+    Execute,
+}
+
+impl AttackWait {
+    pub(crate) fn decision(self) -> WaitDecision {
+        match self {
+            Self::BeforeScan { waiting: Some(true) } => WaitDecision::Clear,
+            Self::BeforeScan { .. } => WaitDecision::Scan,
+            Self::AfterScan { simulation: None } => WaitDecision::Reject,
+            Self::AfterScan { simulation: Some(true) } => WaitDecision::Score,
+            Self::AfterScan { simulation: Some(false) } => WaitDecision::Execute,
+        }
+    }
+}
+
+impl fmt::Display for WaitDecision {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "\"{self:?}\"")
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum WaitEffect {
+    QueueWait,
+    NoteMonster,
+    SetWaiting,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct WaitEffects(pub(crate) [WaitEffect; 3]);
+
+impl WaitEffects {
+    pub(crate) fn plan() -> Self {
+        Self([WaitEffect::QueueWait, WaitEffect::NoteMonster, WaitEffect::SetWaiting])
+    }
+}
+
+impl fmt::Display for WaitEffects {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "\"{:?}\"", self.0)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
