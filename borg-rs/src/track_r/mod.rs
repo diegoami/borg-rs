@@ -78,9 +78,11 @@ enum Entry {
     ElementalBlow,
     StatusBlow,
     LossBlow,
+    BlowArmor,
+    ImpactBlow,
 }
 
-const ENTRIES: [Entry; 32] = [
+const ENTRIES: [Entry; 34] = [
     Entry::WallLike,
     Entry::MonsterDanger,
     Entry::GridDanger,
@@ -113,6 +115,8 @@ const ENTRIES: [Entry; 32] = [
     Entry::ElementalBlow,
     Entry::StatusBlow,
     Entry::LossBlow,
+    Entry::BlowArmor,
+    Entry::ImpactBlow,
 ];
 
 impl Entry {
@@ -150,6 +154,8 @@ impl Entry {
             Self::ElementalBlow => "elemental_blow",
             Self::StatusBlow => "status_blow",
             Self::LossBlow => "loss_blow",
+            Self::BlowArmor => "blow_armor",
+            Self::ImpactBlow => "impact_blow",
         }
     }
 }
@@ -580,6 +586,27 @@ pub(crate) fn loss_blow(
         format!(
             "{{\"loss\":\"{:?}\",\"damage\":{},\"protected_from_evil\":{}}}",
             input.loss, input.damage, input.protected_from_evil
+        )
+    })
+}
+
+pub(crate) fn blow_armor(
+    input: assessment::BlowArmor,
+    native: fn(assessment::BlowArmor) -> i16,
+) -> i16 {
+    decide(Entry::BlowArmor, native(input), || input.effective(), || {
+        format!("{{\"armor\":{},\"shielded\":{}}}", input.armor, input.shielded)
+    })
+}
+
+pub(crate) fn impact_blow(
+    input: assessment::ImpactBlow,
+    native: fn(assessment::ImpactBlow) -> assessment::BlowImpact,
+) -> assessment::BlowImpact {
+    decide(Entry::ImpactBlow, native(input), || input.score(), || {
+        format!(
+            "{{\"kind\":\"{:?}\",\"dice\":{},\"sides\":{},\"protected_from_evil\":{}}}",
+            input.kind, input.dice, input.sides, input.protected_from_evil
         )
     })
 }
