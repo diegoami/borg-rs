@@ -83,8 +83,11 @@ projection and compares the resulting danger between candidate modes.
 The wait fallback can clear a prior wait during simulation before
 scanning monsters. An eligible simulation scores one. Execution queues
 the wait key, names the monster and sets the waiting flag in that order.
-The saved suite requires an executed wait. The receipt validates both
-flag clearing and the applied effect order.
+The saved suite requires each candidate mode to execute a wait and clear
+an earlier wait flag. The receipt validates the cleared flag and the
+applied effect order. An unexpected pre-scan decision after the scan
+scores one without applying wait effects, so the finished replay can
+report the mismatch.
 
 ## Combat draws
 

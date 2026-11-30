@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Compare the pinned Track R Rust donor with the candidate in check and switch."""
 import argparse
+from collections import Counter
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import dataclass
 import hashlib
@@ -41,6 +42,7 @@ SAVED_COVERAGE = frozenset({
     "back_away_danger", "ammo_choice", "defence_improvement", "resistance_projection",
     "attack_wait_effects",
 })
+SAVED_EFFECTS = ("clear_combat_waiting",)
 ZOO_COVERAGE = frozenset({"back_away_tie"})
 STREAMS = ("keys.log", "messages.log", "state.log", "summary.json")
 EFFECTS_LOG = "track-r-effects.jsonl"
@@ -429,9 +431,11 @@ def coverage_entries(*, saved=False, zoo=False):
                  if (saved or entry not in SAVED_COVERAGE) and (zoo or entry not in ZOO_COVERAGE))
 
 
-def comparison(paths, builds, diff, output, outcomes, planned_cells, required_entries=ENTRIES):
+def comparison(paths, builds, diff, output, outcomes, planned_cells, required_entries=ENTRIES,
+               *, required_effects=()):
     failures, pairs = [], []
     coverage = {mode: dict.fromkeys(ENTRIES, 0) for mode in ARMS[1:]}
+    effect_coverage = {mode: Counter() for mode in ARMS[1:]}
     examined = set()
     for name, dirs in paths.items():
         row = {"start": name, "arms": {}, "matches": {}}
@@ -452,7 +456,9 @@ def comparison(paths, builds, diff, output, outcomes, planned_cells, required_en
                         raise ValueError("native donor emitted a candidate receipt")
                 else:
                     counts = receipt(directory / "track-r.json", arm)
-                    row["arms"][arm]["effects"] = effect_receipt(directory / EFFECTS_LOG, counts)
+                    effects = effect_receipt(directory / EFFECTS_LOG, counts)
+                    row["arms"][arm]["effects"] = effects
+                    effect_coverage[arm].update(effects["counts"])
                     row["arms"][arm]["policy_calls"] = counts
                     for entry, calls in counts.items():
                         coverage[arm][entry] += calls
@@ -481,9 +487,13 @@ def comparison(paths, builds, diff, output, outcomes, planned_cells, required_en
         for entry in required_entries:
             if not counts[entry]:
                 failures.append(f"{arm}: {entry} has no coverage")
+        for effect in required_effects:
+            if not effect_coverage[arm][effect]:
+                failures.append(f"{arm}: {effect} has no effect coverage")
     report = {
         "builds": {arm: builds[arm].build_id for arm in ARMS},
         "coverage": coverage, "required_entries": sorted(required_entries),
+        "effect_coverage": effect_coverage, "required_effects": sorted(required_effects),
         "pairs": pairs, "failures": failures,
         "coverage_scope": "suite", "planned_cells": planned_cells,
         "examined_cells": len(examined),
@@ -795,7 +805,9 @@ def main():
         else:
             paths, outcomes, planned = smoke(builds, output, args.jobs)
         required_entries = coverage_entries(saved=args.saved_controls, zoo=bool(args.zoo_checkout))
-        return 0 if comparison(paths, builds, diff, output, outcomes, planned, required_entries) else 1
+        required_effects = SAVED_EFFECTS if args.saved_controls else ()
+        return 0 if comparison(paths, builds, diff, output, outcomes, planned, required_entries,
+                               required_effects=required_effects) else 1
     except (OSError, ValueError, KeyError, TypeError, subprocess.CalledProcessError) as err:
         print(f"Track R: {err}", file=sys.stderr)
         return 2
