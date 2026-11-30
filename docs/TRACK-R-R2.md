@@ -310,6 +310,9 @@ penalty. The all-stat-drain damage still bypasses the protection half.
 
 ## Elemental ranged spells
 
+The saved suite requires this policy because the three opening smoke
+runs do not cast these spells. Every suite still checks any casts it sees.
+
 The typed score covers the acid, electricity, fire, cold, and poison
 breaths, balls, and bolts. It retains the separate caps and spell-power
 formulas. Ranged cold follows the ranged vulnerability rule. Poison
