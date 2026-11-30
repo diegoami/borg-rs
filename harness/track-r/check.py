@@ -116,7 +116,7 @@ def receipt(path, mode):
 
 
 def effect_receipt(path, policy_calls):
-    counts = dict.fromkeys(("recovery_draw", "healing_rest", "mana_rest",
+    counts = dict.fromkeys(("recovery_draw", "landing_draws", "healing_rest", "mana_rest",
                            "stair_succeeded", "stair_failed"), 0)
     with path.open() as stream:
         rows = (json.loads(line) for line in stream)
@@ -126,6 +126,14 @@ def effect_receipt(path, policy_calls):
                 draw = event["draw"]
                 if type(draw) is not int or not 0 <= draw < 100:
                     raise ValueError(f"{path}: invalid recovery draw {draw}")
+                counts[kind] += 1
+            elif kind == "landing_draws":
+                pairs, checksum, scary = event["pairs"], event["checksum"], event["scary"]
+                if (event["distance"] not in (10, 100) or type(pairs) is not int or pairs < 100
+                        or type(scary) is not int or not 0 <= scary <= 100
+                        or not isinstance(checksum, str) or len(checksum) != 16
+                        or any(digit not in "0123456789abcdef" for digit in checksum)):
+                    raise ValueError(f"{path}: invalid landing draws")
                 counts[kind] += 1
             elif kind == "rest":
                 rest_kind = event["kind"]
@@ -145,7 +153,7 @@ def effect_receipt(path, policy_calls):
                 counts["stair_succeeded" if result["succeeded"] else "stair_failed"] += 1
             else:
                 raise ValueError(f"{path}: unknown observed effect {kind}")
-    for effect, policy in (("recovery_draw", "recovery_roll"),
+    for effect, policy in (("recovery_draw", "recovery_roll"), ("landing_draws", "landing_risk"),
                            ("healing_rest", "healing_rest"), ("mana_rest", "mana_rest")):
         if counts[effect] != policy_calls[policy]:
             raise ValueError(f"{path}: {effect} count disagrees with {policy} calls")

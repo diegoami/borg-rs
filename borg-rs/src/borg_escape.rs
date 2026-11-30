@@ -45,6 +45,7 @@ use crate::headers::list_terrain_h::{FEAT_LAVA, FEAT_LESS, FEAT_NONE};
 use crate::headers::ui_event_h::keycode_t;
 use crate::headers::z_type_h::loc;
 use crate::state::BorgState;
+use crate::track_r::effects::{Effect, LandingDraws};
 use crate::track_r::escape::{CastingRisk, EscapeThreshold, LandingRisk};
 
 const CLASS_WARRIOR: i32 = 0;
@@ -354,6 +355,8 @@ fn count_scary(
     // `ag` of C, as a position
     let mut ag = (st.borg.c.x, st.borg.c.y);
 
+    let mut draws = crate::track_r::observing().then(LandingDraws::new);
+
     // Simulate 100 attempts
     let mut n = 0;
     for _k in 0..100 {
@@ -367,6 +370,9 @@ fn count_scary(
             loop {
                 y = rand_spread(st.borg.c.y, dis);
                 x = rand_spread(st.borg.c.x, dis);
+                if let Some(draws) = &mut draws {
+                    draws.record(y, x);
+                }
                 let d = engine::distance(st.borg.c, loc { x, y });
                 if d >= min && d <= dis {
                     break;
@@ -433,6 +439,9 @@ fn count_scary(
         if p > st.borg.tr(BI_CURHP) {
             n += 1;
         }
+    }
+    if let Some(draws) = draws {
+        crate::track_r::observe(Effect::Landing { distance: dis, scary: n, draws });
     }
     n
 }
