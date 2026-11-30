@@ -75,7 +75,44 @@ STANDARD_ESCAPE_ATTEMPTS = {
     "TierThreeFallbackPhase": (
         "PhaseDoor({fail})", "Portal({fail})", "ShadowShift({fail})", "ActivatePhase", "ReadPhase",
     ),
+    "TierFourPhase": (
+        "PhaseDoor({fail})", "Portal({fail})", "ActivatePhase",
+        "ShadowShift({fail})", "ReadPhase",
+    ),
+    "TierFourTeleport": (
+        "DimensionDoor({fail})", "TeleportSelf({fail})", "Portal({fail})",
+        "ActivateTeleport", "ShadowShift({fail})", "ReadTeleport",
+        "StaffTeleportChecked",
+    ),
+    "TierFourFallbackPhase": (
+        "PhaseDoor({fail})", "ActivatePhase", "ActivateTeleport",
+        "ReadPhase",
+    ),
+    "TierFiveTeleport": (
+        "DimensionDoor({fail})", "TeleportSelf({fail})", "Portal({fail})",
+        "ShadowShift({fail})", "ActivateTeleport", "ReadTeleport",
+        "StaffTeleportChecked",
+    ),
+    "TierFiveFallbackPhase": (
+        "PhaseDoor({fail})", "ActivatePhase", "ReadPhase",
+        "ActivateTeleport",
+    ),
+    "TierSixTeleport": (
+        "DimensionDoor({fail})", "TeleportSelf({fail})", "Portal({fail})",
+        "ActivateTeleport", "ReadTeleport", "StaffTeleportChecked",
+    ),
+    "ShootAndScoot": (
+        "PhaseDoor({fail})", "Portal({fail})",
+    ),
+    "TierEightTeleport": (
+        "DimensionDoor({fail})", "TeleportSelf({fail})", "Portal({fail})",
+        "ActivateTeleport", "ReadTeleport", "StaffTeleportChecked",
+        "LeaveLevel",
+    ),
 }
+STANDARD_ESCAPE_ATTEMPTS["TierFivePhase"] = STANDARD_ESCAPE_ATTEMPTS["TierFourPhase"]
+STANDARD_ESCAPE_ATTEMPTS["TierSixPhase"] = STANDARD_ESCAPE_ATTEMPTS["TierThreePhase"]
+STANDARD_ESCAPE_ATTEMPTS["TierEightPhase"] = STANDARD_ESCAPE_ATTEMPTS["TierThreePhase"]
 PIN_FIELDS = ("parity_target", "upstream_commit", "upstream_borg_tree",
               "upstream_data_tree", "overlay_sha256")
 
