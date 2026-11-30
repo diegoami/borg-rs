@@ -34,8 +34,8 @@ class GateTests(unittest.TestCase):
         entries["combat_healing_roll"]["calls"] = 1
         entries["attack_roll"]["calls"] = 1
         entries["wear_preference"]["calls"] = 1
-        entries["trade_preference"]["calls"] = 1
-        entries["trade_keys"]["calls"] = 1
+        entries["trade_preference"]["calls"] = 4
+        entries["trade_keys"]["calls"] = 4
         entries["combat_cure"]["calls"] = 1
         entries["attack_selection"]["calls"] = 3
         entries["defence_selection"]["calls"] = 3
@@ -92,8 +92,10 @@ class GateTests(unittest.TestCase):
             {"event": "combat_wait", "effect": "SetWaiting"},
             {"event": "clear_combat_waiting", "waiting": False},
             {"event": "wear_trial", "pack_restored": True, "equipment_restored": True, "hole_quantity": 0},
-            {"event": "trade_trial", "trial": "TakeFromHome", "inventory_restored": True, "ware_restored": True},
-            {"event": "trade_command", "trial": "Buy", "queue_matches": True, "goals_cleared": True},
+            *({"event": "trade_trial", "trial": kind, "inventory_restored": True, "ware_restored": True}
+              for kind in ("Buy", "Sell", "TakeFromHome", "DepositAtHome")),
+            *({"event": "trade_command", "trial": kind, "queue_matches": True, "goals_cleared": True}
+              for kind in ("Buy", "Sell", "TakeFromHome", "DepositAtHome")),
             {"event": "flow_tie_draw", "bound": 3, "draw": 1},
             {"event": "flow_cache_reset", "grid_flags_cleared": True, "queue_reset": True, "consumed": True},
             {"event": "combat_scores", "domain": "Defence", "candidates": 3,

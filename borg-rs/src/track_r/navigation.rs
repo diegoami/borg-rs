@@ -119,3 +119,65 @@ impl FlowCell {
         }
     }
 }
+
+#[derive(Clone, Copy, Debug)]
+pub(crate) enum StairEligibility {
+    Either {
+        up: bool,
+        down: bool,
+        fleeing: bool,
+        scary: bool,
+        avoidance: i32,
+        health: i32,
+        low_food: bool,
+        light: bool,
+        depth: i32,
+    },
+    Up { available: bool, forced_descent: bool },
+    DownFood { brave: bool, depth: i32, scary: bool, low_food: bool },
+    DownFinish { up: bool, light: bool, recalling: bool },
+}
+
+impl StairEligibility {
+    pub(crate) fn allowed(self) -> bool {
+        match self {
+            Self::Either { up, down, fleeing, scary, avoidance, health, low_food, light, depth } => {
+                let has_route = up || (down && (fleeing || scary || avoidance > health * 15 / 10 || !low_food));
+                has_route && (light || depth == 0)
+            }
+            Self::Up { available, forced_descent } => available && !forced_descent,
+            Self::DownFood { brave, depth, scary, low_food } => brave || depth == 0 || scary || !low_food,
+            Self::DownFinish { up, light, recalling } => (light || !up) && !recalling,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct UpStairSearch {
+    pub level: i32,
+    pub light: bool,
+    pub desperate: bool,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum StairSpread {
+    Optimize,
+    AvoidUnknown,
+    Explore,
+}
+
+impl fmt::Display for StairSpread {
+    fn fmt(&self, out: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(out, "\"{self:?}\"")
+    }
+}
+
+impl UpStairSearch {
+    pub(crate) fn spread(self) -> StairSpread {
+        match self {
+            Self { level: 36.., .. } | Self { light: false, .. } => StairSpread::Optimize,
+            Self { desperate: true, .. } => StairSpread::Explore,
+            _ => StairSpread::AvoidUnknown,
+        }
+    }
+}

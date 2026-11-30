@@ -27,6 +27,8 @@ use crate::borg_headers::borg_trait_h::{
 };
 use crate::headers::list_options_h::OPT_birth_force_descend;
 use crate::state::BorgState;
+use crate::track_r;
+use crate::track_r::navigation::{StairEligibility, StairSpread, UpStairSearch};
 use crate::{borg_flow, borg_io, borg_magic, engine};
 
 /// A list of known stairs (`struct borg_track` as used for `track_less`
@@ -155,25 +157,66 @@ pub fn borg_flow_cost_stair(st: &mut BorgState, y: i32, x: i32, b_stair: i32) ->
     cost
 }
 
+fn native_stair_allowed(input: StairEligibility) -> bool {
+    match input {
+        StairEligibility::Either { up, down, fleeing, scary, avoidance, health, low_food, light, depth } => {
+            if !up && !down {
+                return false;
+            }
+            if !fleeing && !scary && !up && avoidance <= health * 15 / 10 && low_food {
+                return false;
+            }
+            if !light && depth != 0 {
+                return false;
+            }
+            true
+        }
+        StairEligibility::Up { available, forced_descent } => {
+            if forced_descent {
+                return false;
+            }
+            available
+        }
+        StairEligibility::DownFood { brave, depth, scary, low_food } => {
+            !(!brave && depth != 0 && !scary && low_food)
+        }
+        StairEligibility::DownFinish { up, light, recalling } => {
+            if up && !light {
+                return false;
+            }
+            !recalling
+        }
+    }
+}
+
+fn low_on_food(st: &BorgState) -> bool {
+    st.borg.tr(BI_ISWEAK) != 0 || st.borg.tr(BI_ISHUNGRY) != 0 || st.borg.tr(BI_FOOD) < 2
+}
+
+fn native_up_stair_search(input: UpStairSearch) -> StairSpread {
+    if input.level > 35 || !input.light {
+        StairSpread::Optimize
+    } else if !input.desperate {
+        StairSpread::AvoidUnknown
+    } else {
+        StairSpread::Explore
+    }
+}
+
 /// Prepare to flee the level via stairs.
 pub fn borg_flow_stair_both(st: &mut BorgState, why: i32, sneak: bool) -> bool {
-    /* None to flow to */
-    if st.stairs.less.num == 0 && st.stairs.more.num == 0 {
-        return false;
-    }
-
-    /* don't go down if hungry or low on food, unless fleeing a scary town */
-    if !st.borg.goal.fleeing
-        && !st.borg.mon.scary
-        && st.stairs.less.num == 0
-        && i32::from(st.borg.avoidance) <= st.borg.tr(BI_CURHP) * 15 / 10
-        && (st.borg.tr(BI_ISWEAK) != 0 || st.borg.tr(BI_ISHUNGRY) != 0 || st.borg.tr(BI_FOOD) < 2)
-    {
-        return false;
-    }
-
-    /* Absolutely no diving if no light */
-    if st.borg.tr(BI_LIGHT) == 0 && st.borg.tr(BI_CDEPTH) != 0 {
+    let input = StairEligibility::Either {
+        up: st.stairs.less.num != 0,
+        down: st.stairs.more.num != 0,
+        fleeing: st.borg.goal.fleeing,
+        scary: st.borg.mon.scary,
+        avoidance: i32::from(st.borg.avoidance),
+        health: st.borg.tr(BI_CURHP),
+        low_food: low_on_food(st),
+        light: st.borg.tr(BI_LIGHT) != 0,
+        depth: st.borg.tr(BI_CDEPTH),
+    };
+    if !track_r::stair_allowed(input, native_stair_allowed) {
         return false;
     }
 
@@ -192,13 +235,11 @@ pub fn borg_flow_stair_both(st: &mut BorgState, why: i32, sneak: bool) -> bool {
 
 /// Prepare to flow towards "up" stairs.
 pub fn borg_flow_stair_less(st: &mut BorgState, why: i32, sneak: bool) -> bool {
-    /* forced to go up */
-    if engine::player_opt(OPT_birth_force_descend) {
-        return false;
-    }
-
-    /* None to flow to */
-    if st.stairs.less.num == 0 {
+    let input = StairEligibility::Up {
+        available: st.stairs.less.num != 0,
+        forced_descent: engine::player_opt(OPT_birth_force_descend),
+    };
+    if !track_r::stair_allowed(input, native_stair_allowed) {
         return false;
     }
 
@@ -208,14 +249,15 @@ pub fn borg_flow_stair_less(st: &mut BorgState, why: i32, sneak: bool) -> bool {
     /* Enqueue useful grids */
     enqueue_stairs(st, Which::Less);
 
-    if st.borg.tr(BI_CLEVEL) > 35 || st.borg.tr(BI_LIGHT) == 0 {
-        /* Spread the flow */
-        borg_flow::borg_flow_spread(st, 250, true, false, false, -1, sneak);
-    } else {
-        /* Spread the flow, No Optimize, Avoid */
-        let avoid = !st.borg.status.desperate;
-        borg_flow::borg_flow_spread(st, 250, false, avoid, false, -1, sneak);
-    }
+    let observation = UpStairSearch {
+        level: st.borg.tr(BI_CLEVEL),
+        light: st.borg.tr(BI_LIGHT) != 0,
+        desperate: st.borg.status.desperate,
+    };
+    let spread = track_r::up_stair_search(observation, native_up_stair_search);
+    borg_flow::borg_flow_spread(
+        st, 250, spread == StairSpread::Optimize, spread == StairSpread::AvoidUnknown, false, -1, sneak,
+    );
 
     commit_and_step(st, c"up-stairs", why)
 }
@@ -237,14 +279,13 @@ pub fn borg_flow_stair_more(st: &mut BorgState, why: i32, sneak: bool, brave: bo
             }
         }
 
-        /* dont go down if hungry or low on food, unless fleeing a scary town */
-        if !brave
-            && st.borg.tr(BI_CDEPTH) != 0
-            && !st.borg.mon.scary
-            && (st.borg.tr(BI_ISWEAK) != 0
-                || st.borg.tr(BI_ISHUNGRY) != 0
-                || st.borg.tr(BI_FOOD) < 2)
-        {
+        let input = StairEligibility::DownFood {
+            brave,
+            depth: st.borg.tr(BI_CDEPTH),
+            scary: st.borg.mon.scary,
+            low_food: low_on_food(st),
+        };
+        if !track_r::stair_allowed(input, native_stair_allowed) {
             return false;
         }
 
@@ -252,16 +293,14 @@ pub fn borg_flow_stair_more(st: &mut BorgState, why: i32, sneak: bool, brave: bo
         if crate::borg_trip::legacy_sale_hold(st) {
             return false;
         }
-
-        /* No diving if no light */
-        if st.borg.tr(BI_LIGHT) == 0 {
-            return false;
-        }
     }
 
-    /* don't head for the stairs if you are recalling,  */
-    /* even if you are fleeing. */
-    if st.borg.goal.recalling != 0 {
+    let input = StairEligibility::DownFinish {
+        up: st.stairs.less.num != 0,
+        light: st.borg.tr(BI_LIGHT) != 0,
+        recalling: st.borg.goal.recalling != 0,
+    };
+    if !track_r::stair_allowed(input, native_stair_allowed) {
         return false;
     }
 
@@ -385,6 +424,44 @@ pub fn borg_free_flow_stairs(st: &mut BorgState) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn track_r_routes_respect_food_light_and_recall() {
+        let cases = [
+            (StairEligibility::Either {
+                up: false, down: true, fleeing: false, scary: false, avoidance: 15,
+                health: 10, low_food: true, light: true, depth: 1,
+            }, false),
+            (StairEligibility::Either {
+                up: false, down: true, fleeing: false, scary: false, avoidance: 16,
+                health: 10, low_food: true, light: true, depth: 1,
+            }, true),
+            (StairEligibility::Up { available: true, forced_descent: true }, false),
+            (StairEligibility::DownFood { brave: true, depth: 1, scary: false, low_food: true }, true),
+            (StairEligibility::DownFinish { up: true, light: false, recalling: false }, false),
+            (StairEligibility::DownFinish { up: false, light: false, recalling: false }, true),
+            (StairEligibility::DownFinish { up: false, light: true, recalling: true }, false),
+        ];
+        for (input, expected) in cases {
+            assert_eq!(native_stair_allowed(input), expected);
+            assert_eq!(input.allowed(), expected);
+        }
+    }
+
+    #[test]
+    fn track_r_up_stair_search_switches_at_level_36() {
+        let input = UpStairSearch { level: 35, light: true, desperate: false };
+        let cases = [
+            (input, StairSpread::AvoidUnknown),
+            (UpStairSearch { level: 36, ..input }, StairSpread::Optimize),
+            (UpStairSearch { light: false, ..input }, StairSpread::Optimize),
+            (UpStairSearch { desperate: true, ..input }, StairSpread::Explore),
+        ];
+        for (input, expected) in cases {
+            assert_eq!(native_up_stair_search(input), expected);
+            assert_eq!(input.spread(), expected);
+        }
+    }
 
     #[test]
     fn init_and_free_keep_c_sizes() {

@@ -138,9 +138,11 @@ enum Entry {
     FlowBudget,
     FlowTie,
     FlowCell,
+    StairEligibility,
+    UpStairSearch,
 }
 
-const ENTRIES: [Entry; 87] = [
+const ENTRIES: [Entry; 89] = [
     Entry::WallLike,
     Entry::MonsterDanger,
     Entry::GridDanger,
@@ -228,6 +230,8 @@ const ENTRIES: [Entry; 87] = [
     Entry::FlowBudget,
     Entry::FlowTie,
     Entry::FlowCell,
+    Entry::StairEligibility,
+    Entry::UpStairSearch,
 ];
 
 impl Entry {
@@ -320,6 +324,8 @@ impl Entry {
             Self::FlowBudget => "flow_budget",
             Self::FlowTie => "flow_tie",
             Self::FlowCell => "flow_cell",
+            Self::StairEligibility => "stair_eligibility",
+            Self::UpStairSearch => "up_stair_search",
         }
     }
 }
@@ -859,6 +865,20 @@ pub(crate) fn flow_cell(
     native: fn(navigation::FlowCell) -> navigation::FlowCellPlan,
 ) -> navigation::FlowCellPlan {
     decide(Entry::FlowCell, native(input), || input.plan(), || format!("\"{input:?}\""))
+}
+
+pub(crate) fn stair_allowed(
+    input: navigation::StairEligibility,
+    native: fn(navigation::StairEligibility) -> bool,
+) -> bool {
+    decide(Entry::StairEligibility, native(input), || input.allowed(), || format!("\"{input:?}\""))
+}
+
+pub(crate) fn up_stair_search(
+    input: navigation::UpStairSearch,
+    native: fn(navigation::UpStairSearch) -> navigation::StairSpread,
+) -> navigation::StairSpread {
+    decide(Entry::UpStairSearch, native(input), || input.spread(), || format!("\"{input:?}\""))
 }
 
 pub(crate) fn caution_move(
