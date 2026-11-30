@@ -19,6 +19,7 @@ import sys
 ROOT = Path(__file__).resolve().parents[2]
 DONOR = "a4ccd0db06a35f680074a6a0218f1c5ab18285bf"
 ZOO = "207efe2eddf6ea6fb6bf487dd87f08333222d502"
+ZOO_SUITES = ("classes-18", "classes-18-300k")
 ARMS = ("native", "check", "switch")
 ENTRIES = (
     "wall_like", "monster_danger", "grid_danger", "protection_from_evil",
@@ -578,6 +579,7 @@ def comparison(paths, builds, diff, output, outcomes, planned_cells, required_en
     for arm in ARMS[1:]:
         print(f"{arm}: {sum(row['matches'][arm] for row in pairs)}/{len(pairs)} "
               f"matches, calls by policy {coverage[arm]}")
+        print(f"{arm}: effect counts {json.dumps(effect_coverage[arm], sort_keys=True)}")
     return not failures
 
 
@@ -779,14 +781,13 @@ def zoo_paths(cells, work, cell_key):
     return paths
 
 
-def zoo(builds, output, jobs, checkout):
+def zoo(builds, output, jobs, checkout, suite):
     if git(checkout, "rev-parse", "HEAD") != ZOO or git(checkout, "status", "--porcelain"):
         raise ValueError(f"Zoo checkout must be clean at {ZOO}")
     sys.path.insert(0, str(checkout))
     from zoo import borgrs, catalogue
 
     cat = catalogue.catalogue(checkout)
-    suite = "classes-18"
     profile = "track-r-stock"
     cat["profiles"][profile] = {"base": "shipped",
                                 "settings": {"borg_cheat_death": False, "borg_respawn_winners": False}}
@@ -855,12 +856,15 @@ def main():
     parser.add_argument("output", type=Path, help="fresh results directory")
     parser.add_argument("--candidate-commit", default=None, help="defaults to this checkout's HEAD")
     suite = parser.add_mutually_exclusive_group()
-    suite.add_argument("--zoo-checkout", type=Path, help="run the pinned Zoo classes-18 instead of smoke")
+    suite.add_argument("--zoo-checkout", type=Path, help="run a pinned Zoo suite instead of smoke")
     suite.add_argument("--saved-controls", action="store_true", help="replay living saves and deep fixtures from the donor")
+    parser.add_argument("--zoo-suite", choices=ZOO_SUITES, help=f"Zoo suite, default {ZOO_SUITES[0]}")
     parser.add_argument("--jobs", type=int, default=3)
     args = parser.parse_args()
     if args.jobs < 1:
         parser.error("--jobs must be positive")
+    if args.zoo_suite and not args.zoo_checkout:
+        parser.error("--zoo-suite requires --zoo-checkout")
     try:
         native = Build.load(args.donor.resolve(), DONOR)
         candidate = Build.load(args.candidate.resolve(), args.candidate_commit or git(ROOT, "rev-parse", "HEAD"))
@@ -873,7 +877,8 @@ def main():
         diff = module_from_spec(spec)
         loader.exec_module(diff)
         if args.zoo_checkout:
-            paths, outcomes, planned = zoo(builds, output, args.jobs, args.zoo_checkout.resolve())
+            paths, outcomes, planned = zoo(builds, output, args.jobs, args.zoo_checkout.resolve(),
+                                           args.zoo_suite or ZOO_SUITES[0])
         elif args.saved_controls:
             paths, outcomes, planned = saved_controls(builds, output, args.jobs)
         else:
