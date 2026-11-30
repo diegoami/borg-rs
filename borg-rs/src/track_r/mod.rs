@@ -1,6 +1,7 @@
 //! The Track R boundary owns dispatch and observation. Assessment has only
 //! typed inputs and cannot read the engine, draw RNG, or enqueue keys.
 
+use std::fmt::Display;
 use std::fs::OpenOptions;
 use std::io::{self, Write};
 use std::path::Path;
@@ -39,58 +40,120 @@ impl Mode {
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-struct Mismatch {
-    feature: u8,
-    native: bool,
-    candidate: bool,
+#[derive(Clone, Copy)]
+enum Entry {
+    WallLike,
+    MonsterDanger,
+    GridDanger,
 }
 
-#[derive(Default)]
-struct WallAudit {
+const ENTRIES: [Entry; 3] = [Entry::WallLike, Entry::MonsterDanger, Entry::GridDanger];
+
+impl Entry {
+    fn name(self) -> &'static str {
+        match self {
+            Self::WallLike => "wall_like",
+            Self::MonsterDanger => "monster_danger",
+            Self::GridDanger => "grid_danger",
+        }
+    }
+}
+
+struct Audit {
     calls: u64,
     mismatches: u64,
-    first: Option<Mismatch>,
+    first: Option<String>,
 }
 
-impl WallAudit {
-    fn compare(&mut self, mode: Mode, feature: u8, native: bool, candidate: bool) -> bool {
+impl Audit {
+    const fn new() -> Self {
+        Self {
+            calls: 0,
+            mismatches: 0,
+            first: None,
+        }
+    }
+
+    fn compare<T: PartialEq + Display>(
+        &mut self,
+        mode: Mode,
+        entry: Entry,
+        native: T,
+        candidate: T,
+        input_json: impl FnOnce() -> String,
+    ) -> T {
         self.calls += 1;
         if native != candidate {
             self.mismatches += 1;
             if self.first.is_none() {
-                let mismatch = Mismatch { feature, native, candidate };
+                let input = input_json();
+                let mismatch = format!(
+                    "{{\"input\":{input},\"native\":{native},\"candidate\":{candidate}}}"
+                );
+                let _ = writeln!(io::stderr().lock(), "Track R {} mismatch: {mismatch}", entry.name());
                 self.first = Some(mismatch);
-                let _ = writeln!(io::stderr().lock(), "Track R wall_like mismatch: {mismatch:?}");
             }
         }
-        // The native predicate is pure here. The switch arm also measures
-        // it, but the candidate supplies the decision.
-        if mode == Mode::Switch { candidate } else { native }
+        // These native and candidate evaluations are both pure.
+        if mode == Mode::Switch {
+            candidate
+        } else {
+            native
+        }
     }
 
-    fn write(&self, mode: Mode, mut file: impl Write) -> io::Result<()> {
-        writeln!(file, "{{\"schema\":\"borg-rs/track-r-r1@1\",\"mode\":\"{}\",", mode.label())?;
-        write!(file, "\"wall_like\":{{\"calls\":{},\"mismatches\":{},\"first\":", self.calls, self.mismatches)?;
-        if let Some(Mismatch { feature, native, candidate }) = self.first {
-            write!(file, "{{\"feature\":{feature},\"native\":{native},\"candidate\":{candidate}}}")?;
-        } else {
-            file.write_all(b"null")?;
-        }
-        writeln!(file, "}}}}")
+    fn write(&self, mut file: impl Write) -> io::Result<()> {
+        let first = self.first.as_deref().unwrap_or("null");
+        write!(
+            file,
+            "{{\"calls\":{},\"mismatches\":{},\"first\":{first}}}",
+            self.calls, self.mismatches
+        )
     }
 }
 
-static WALL: Mutex<WallAudit> = Mutex::new(WallAudit { calls: 0, mismatches: 0, first: None });
+static AUDITS: Mutex<[Audit; ENTRIES.len()]> = Mutex::new([const { Audit::new() }; ENTRIES.len()]);
 
-pub(crate) fn wall_like(feature: u8, native: fn(u32) -> bool) -> bool {
-    let native = native(feature.into());
+fn decide<T: PartialEq + Display>(
+    entry: Entry,
+    native: T,
+    candidate: impl FnOnce() -> T,
+    input_json: impl FnOnce() -> String,
+) -> T {
     let mode = Mode::selected();
     if mode == Mode::Off {
         return native;
     }
-    let candidate = assessment::wall_like(feature.into());
-    WALL.lock().unwrap().compare(mode, feature, native, candidate)
+    let candidate = candidate();
+    AUDITS.lock().unwrap()[entry as usize].compare(mode, entry, native, candidate, input_json)
+}
+
+pub(crate) fn wall_like(feature: u8, native: fn(u32) -> bool) -> bool {
+    decide(
+        Entry::WallLike,
+        native(feature.into()),
+        || assessment::wall_like(feature.into()),
+        || format!("{{\"feature\":{feature}}}"),
+    )
+}
+
+pub(crate) fn monster_danger(
+    input: assessment::MonsterDanger,
+    native: fn(assessment::MonsterDanger) -> i32,
+) -> i32 {
+    decide(Entry::MonsterDanger, native(input), || input.score(), || {
+        let frequency = input.spell_frequency.map_or_else(|| "null".to_string(), |v| v.to_string());
+        format!(
+            "{{\"physical\":{},\"ranged\":{},\"energy\":{},\"spell_frequency\":{frequency}}}",
+            input.physical, input.ranged, input.energy
+        )
+    })
+}
+
+pub(crate) fn grid_danger(input: assessment::GridDanger, native: fn(i32) -> i32) -> i32 {
+    decide(Entry::GridDanger, native(input.0), || input.score(), || {
+        format!("{{\"total\":{}}}", input.0)
+    })
 }
 
 // Called by the build-only borgh adapter. Normal gameplay never opens a
@@ -103,8 +166,21 @@ pub(crate) fn write_receipt(summary: Option<&Path>) -> io::Result<()> {
     }
     let summary = summary.ok_or_else(|| io::Error::other("BORG_SHADOW requires -summary"))?;
     let path = summary.with_file_name("track-r.json");
-    let file = OpenOptions::new().write(true).create_new(true).open(path)?;
-    WALL.lock().unwrap().write(mode, file)
+    let mut file = OpenOptions::new().write(true).create_new(true).open(path)?;
+    let audits = AUDITS.lock().unwrap();
+    writeln!(
+        file,
+        "{{\"schema\":\"borg-rs/track-r@2\",\"mode\":\"{}\",\"entries\":{{",
+        mode.label()
+    )?;
+    for (index, entry) in ENTRIES.iter().enumerate() {
+        if index != 0 {
+            writeln!(file, ",")?;
+        }
+        write!(file, "\"{}\":", entry.name())?;
+        audits[*entry as usize].write(&mut file)?;
+    }
+    writeln!(file, "}}}}")
 }
 
 #[cfg(test)]
@@ -113,11 +189,21 @@ mod tests {
 
     #[test]
     fn mismatch_counts_and_controls_which_result_is_used() {
-        let mut audit = WallAudit::default();
-        assert!(audit.compare(Mode::Check, 21, true, false));
-        assert!(!audit.compare(Mode::Switch, 16, true, false));
-        assert!(audit.compare(Mode::Switch, 21, true, true));
+        let mut audit = Audit::new();
+        assert!(audit.compare(Mode::Check, Entry::WallLike, true, false, || "21".into()));
+        assert!(!audit.compare(Mode::Switch, Entry::WallLike, true, false, || "16".into()));
+        assert!(audit.compare(Mode::Switch, Entry::WallLike, true, true, || unreachable!()));
         assert_eq!((audit.calls, audit.mismatches), (3, 2));
-        assert_eq!(audit.first, Some(Mismatch { feature: 21, native: true, candidate: false }));
+        assert_eq!(
+            audit.first.as_deref(),
+            Some("{\"input\":21,\"native\":true,\"candidate\":false}"),
+        );
+
+        let mut scores = Audit::new();
+        assert_eq!(scores.compare(Mode::Switch, Entry::GridDanger, 2000, 2001, || "5000".into()), 2001);
+        assert_eq!(
+            scores.first.as_deref(),
+            Some("{\"input\":5000,\"native\":2000,\"candidate\":2001}"),
+        );
     }
 }

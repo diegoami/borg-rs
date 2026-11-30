@@ -17,6 +17,7 @@ ROOT = Path(__file__).resolve().parents[2]
 DONOR = "a4ccd0db06a35f680074a6a0218f1c5ab18285bf"
 ZOO = "207efe2eddf6ea6fb6bf487dd87f08333222d502"
 ARMS = ("native", "check", "switch")
+ENTRIES = ("wall_like", "monster_danger", "grid_danger")
 STREAMS = ("keys.log", "messages.log", "state.log", "summary.json")
 PIN_FIELDS = ("parity_target", "upstream_commit", "upstream_borg_tree",
               "upstream_data_tree", "overlay_sha256")
@@ -81,21 +82,27 @@ def ensure_comparable(native, candidate):
 
 def receipt(path, mode):
     row = json.loads(path.read_text())
-    if (not isinstance(row, dict) or row.get("schema") != "borg-rs/track-r-r1@1"
+    if (not isinstance(row, dict) or row.get("schema") != "borg-rs/track-r@2"
             or row.get("mode") != mode):
-        raise ValueError(f"{path}: expected Track R R1 {mode} receipt")
-    wall = row["wall_like"]
-    calls, mismatches = wall["calls"], wall["mismatches"]
-    if type(calls) is not int or type(mismatches) is not int or not 0 <= mismatches <= calls:
-        raise ValueError(f"{path}: malformed wall_like counts")
-    if mismatches or wall["first"] is not None:
-        raise ValueError(f"{path}: wall_like mismatches={mismatches}, first={wall['first']}")
-    return calls
+        raise ValueError(f"{path}: expected Track R {mode} receipt")
+    entries = row["entries"]
+    if not isinstance(entries, dict) or set(entries) != set(ENTRIES):
+        raise ValueError(f"{path}: expected receipt entries {', '.join(ENTRIES)}")
+    counts = {}
+    for entry in ENTRIES:
+        audit = entries[entry]
+        calls, mismatches = audit["calls"], audit["mismatches"]
+        if type(calls) is not int or type(mismatches) is not int or not 0 <= mismatches <= calls:
+            raise ValueError(f"{path}: malformed {entry} counts")
+        if mismatches or audit["first"] is not None:
+            raise ValueError(f"{path}: {entry} mismatches={mismatches}, first={audit['first']}")
+        counts[entry] = calls
+    return counts
 
 
 def comparison(paths, builds, diff, output, outcomes, planned_cells):
     failures, pairs = [], []
-    coverage = {mode: 0 for mode in ARMS[1:]}
+    coverage = {mode: dict.fromkeys(ENTRIES, 0) for mode in ARMS[1:]}
     examined = set()
     for name, dirs in paths.items():
         row = {"start": name, "arms": {}, "matches": {}}
@@ -115,14 +122,15 @@ def comparison(paths, builds, diff, output, outcomes, planned_cells):
                     if (directory / "track-r.json").exists():
                         raise ValueError("native donor emitted a candidate receipt")
                 else:
-                    calls = receipt(directory / "track-r.json", arm)
-                    row["arms"][arm]["wall_like_calls"] = calls
-                    coverage[arm] += calls
+                    counts = receipt(directory / "track-r.json", arm)
+                    row["arms"][arm]["policy_calls"] = counts
+                    for entry, calls in counts.items():
+                        coverage[arm][entry] += calls
             except (OSError, ValueError, KeyError, TypeError) as err:
                 failures.append(f"{name} {arm}: {err}")
         for arm in ARMS[1:]:
             base, candidate = row["arms"].get("native"), row["arms"].get(arm)
-            if not base or not candidate or "wall_like_calls" not in candidate:
+            if not base or not candidate or "policy_calls" not in candidate:
                 row["matches"][arm] = False
                 continue
             actual_match = diff.compare_run(f"{name}/{arm}", str(dirs["native"]), str(dirs[arm]))
@@ -131,15 +139,16 @@ def comparison(paths, builds, diff, output, outcomes, planned_cells):
             row["matches"][arm] = actual_match and same_config and same_outcome
             if not row["matches"][arm]:
                 failures.append(f"{name} {arm}: gameplay, configuration or outcome differs")
-        if all("wall_like_calls" in row["arms"].get(arm, {}) for arm in ARMS[1:]):
-            if row["arms"]["check"]["wall_like_calls"] != row["arms"]["switch"]["wall_like_calls"]:
+        if all("policy_calls" in row["arms"].get(arm, {}) for arm in ARMS[1:]):
+            if row["arms"]["check"]["policy_calls"] != row["arms"]["switch"]["policy_calls"]:
                 failures.append(f"{name}: check and switch coverage differs")
         pairs.append(row)
     if len(examined) != planned_cells:
         failures.append(f"examined {len(examined)} distinct cells, expected {planned_cells}")
-    for arm, calls in coverage.items():
-        if not calls:
-            failures.append(f"{arm}: wall_like has no coverage")
+    for arm, counts in coverage.items():
+        for entry, calls in counts.items():
+            if not calls:
+                failures.append(f"{arm}: {entry} has no coverage")
     report = {
         "builds": {arm: builds[arm].build_id for arm in ARMS},
         "coverage": coverage, "pairs": pairs, "failures": failures,
@@ -151,7 +160,7 @@ def comparison(paths, builds, diff, output, outcomes, planned_cells):
         print(failure, file=sys.stderr)
     for arm in ARMS[1:]:
         print(f"{arm}: {sum(row['matches'][arm] for row in pairs)}/{len(pairs)} "
-              f"matches, {coverage[arm]} wall_like calls")
+              f"matches, calls by policy {coverage[arm]}")
     return not failures
 
 
