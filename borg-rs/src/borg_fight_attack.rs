@@ -63,7 +63,7 @@ use crate::headers::list_tvals_h::{
 use crate::headers::ui_event_h::keycode_t;
 use crate::headers::z_type_h::loc;
 use crate::state::BorgState;
-use crate::track_r::combat::{CombatChoice, CombatDomain, CombatSelection};
+use crate::track_r::combat::{CombatChoice, CombatDomain, CombatSelection, MeleeScore, MeleeTarget};
 use crate::track_r::effects::{observe_combat_scores, OrderedPairs};
 
 /// The module's globals (borg-fight-attack.c).
@@ -474,7 +474,7 @@ pub fn borg_thrust_damage_one(st: &BorgState, i: i32) -> i32 {
 /// (or reachable) monster with damage `d` at `(x, y)`, `None` to skip it
 /// ("hard" sleeping monsters, sleeping town monsters), else the damage
 /// plus the danger bonus.
-fn melee_score(st: &mut BorgState, k: i32, x: i32, y: i32, mut d: i32) -> Option<i32> {
+fn melee_score(st: &mut BorgState, k: i32, x: i32, y: i32, d: i32) -> Option<i32> {
     /* Avoid waking most "hard" sleeping monsters */
     if !st.kills.kills[k as usize].awake && d <= power(st, k as usize) {
         /* Calculate danger */
@@ -491,16 +491,32 @@ fn melee_score(st: &mut BorgState, k: i32, x: i32, y: i32, mut d: i32) -> Option
     }
 
     /* Calculate "danger" to player */
-    let mut p = danger_one_here(st, 2, k, true);
+    let danger = danger_one_here(st, 2, k, true);
 
     /* Reduce "bonus" of partial kills when higher level */
-    if d <= power(st, k as usize) && tr(st, BI_MAXCLEVEL) > 15 {
-        p /= 10;
-    }
+    let input = MeleeScore {
+        damage: d,
+        danger,
+        partial_at_high_level: d <= power(st, k as usize) && tr(st, BI_MAXCLEVEL) > 15,
+    };
+    Some(crate::track_r::melee_score(input, native_melee_score))
+}
 
-    /* Add the danger-bonus to the damage */
-    d += p;
-    Some(d)
+fn native_melee_score(input: MeleeScore) -> i32 {
+    let mut danger = input.danger;
+    if input.partial_at_high_level {
+        danger /= 10;
+    }
+    input.damage + danger
+}
+
+fn native_melee_target(input: MeleeTarget) -> bool {
+    if let Some(previous) = input.previous {
+        if input.score < previous {
+            return false;
+        }
+    }
+    true
 }
 
 /// Simulate/Apply the optimal result of making a physical attack
@@ -547,7 +563,8 @@ fn borg_attack_aux_thrust(st: &mut BorgState) -> i32 {
         };
 
         /* Ignore lower damage */
-        if b_i >= 0 && d < b_d {
+        let target = MeleeTarget { previous: (b_i >= 0).then_some(b_d), score: d };
+        if !crate::track_r::melee_target(target, native_melee_target) {
             continue;
         }
 
@@ -4609,6 +4626,25 @@ pub fn borg_attack(st: &mut BorgState, boosted_bravery: bool) -> bool {
 
     /* Success */
     true
+}
+
+#[cfg(test)]
+mod melee_tests {
+    #[test]
+    fn track_r_melee_scoring_keeps_partial_bonus_and_last_equal_target() {
+        use super::{native_melee_score, native_melee_target, MeleeScore, MeleeTarget};
+
+        for (partial_at_high_level, expected) in [(true, 18), (false, -9)] {
+            let input = MeleeScore { damage: 20, danger: -29, partial_at_high_level };
+            assert_eq!(native_melee_score(input), expected);
+            assert_eq!(input.score(), expected);
+        }
+        for (previous, score, expected) in [(None, -1, true), (Some(7), 6, false), (Some(7), 7, true)] {
+            let input = MeleeTarget { previous, score };
+            assert_eq!(native_melee_target(input), expected);
+            assert_eq!(input.preferred(), expected);
+        }
+    }
 }
 
 #[cfg(test)]

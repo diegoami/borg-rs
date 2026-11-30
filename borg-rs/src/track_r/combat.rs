@@ -48,6 +48,32 @@ pub(crate) fn native_combat_selection(input: CombatSelection) -> CombatChoice {
     input.candidate
 }
 
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct MeleeScore {
+    pub(crate) damage: i32,
+    pub(crate) danger: i32,
+    pub(crate) partial_at_high_level: bool,
+}
+
+impl MeleeScore {
+    pub(crate) fn score(self) -> i32 {
+        let danger = if self.partial_at_high_level { self.danger / 10 } else { self.danger };
+        self.damage + danger
+    }
+}
+
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct MeleeTarget {
+    pub(crate) previous: Option<i32>,
+    pub(crate) score: i32,
+}
+
+impl MeleeTarget {
+    pub(crate) fn preferred(self) -> bool {
+        self.previous.is_none_or(|best| self.score >= best)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
