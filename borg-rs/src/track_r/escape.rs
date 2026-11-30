@@ -75,3 +75,50 @@ impl std::fmt::Display for EmergencyPlan {
         write!(f, "\"{self:?}\"")
     }
 }
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum DirectEscape {
+    DimensionDoor(i32),
+    TeleportSelf(i32),
+    Portal(i32),
+    ShadowShift(i32),
+    ReadTeleport,
+    StaffTeleportChecked,
+    ActivateTeleport,
+    LeaveLevel,
+    StaffTeleport,
+    TeleportLevel(i32),
+    ReadPhase,
+    ActivatePhase,
+    PhaseDoor(i32),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct CriticalEscapePlan {
+    pub(crate) teleport: [DirectEscape; 14],
+    pub(crate) phase: [DirectEscape; 4],
+}
+
+impl CriticalEscapePlan {
+    pub(crate) fn new() -> Self {
+        use DirectEscape::*;
+        let strict = 5;
+        let relaxed = 24;
+        let phase = 15;
+        Self {
+            teleport: [
+                DimensionDoor(strict), TeleportSelf(strict), Portal(strict), ShadowShift(strict),
+                ReadTeleport, StaffTeleportChecked, ActivateTeleport, LeaveLevel,
+                DimensionDoor(relaxed), TeleportSelf(relaxed), Portal(relaxed), ShadowShift(relaxed),
+                StaffTeleport, TeleportLevel(relaxed),
+            ],
+            phase: [ReadPhase, ActivatePhase, PhaseDoor(phase), Portal(phase)],
+        }
+    }
+}
+
+impl std::fmt::Display for CriticalEscapePlan {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "\"{self:?}\"")
+    }
+}

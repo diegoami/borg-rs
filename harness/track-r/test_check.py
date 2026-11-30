@@ -33,6 +33,7 @@ class GateTests(unittest.TestCase):
         entries["recovery_roll"]["calls"] = 2
         entries["landing_risk"]["calls"] = 1
         entries["caution_move"]["calls"] = 1
+        entries["critical_escape"]["calls"] = 1
         entries["emergency_escape"]["calls"] = 1
         entries["cheap_recovery"]["calls"] = 1
         entries["later_recovery"]["calls"] = 1
@@ -73,6 +74,8 @@ class GateTests(unittest.TestCase):
             {"event": "treatment", "treatment": "FastRecoveryMushroom", "succeeded": False},
             {"event": "treatment", "treatment": "Activate(RemFearPois)", "succeeded": True},
             {"event": "end_cure", "succeeded": True},
+            {"event": "direct_escape_attempt", "phase": False,
+             "attempt": "DimensionDoor(5)", "succeeded": True},
             {"event": "borrow_mana", "saved": 1, "full": 20},
             {"event": "emergency_attempt", "stage": 2, "cast": "ActivatePhase", "succeeded": False},
             {"event": "emergency_attempt", "stage": 2, "cast": "ReadPhase", "succeeded": True},
@@ -106,6 +109,11 @@ class GateTests(unittest.TestCase):
         self.assertFalse(self.gate(require_zoo=True))
         report = json.loads((self.output / "comparison.json").read_text())
         self.assertIn("check: back_away_tie has no coverage", report["failures"])
+
+    def test_injected_direct_escape_attempt_out_of_order(self):
+        receipt = self.dirs["switch"] / EFFECTS_LOG
+        receipt.write_text(receipt.read_text().replace("DimensionDoor(5)", "TeleportSelf(5)"))
+        self.assertFalse(self.gate())
 
     def test_actual_gameplay_difference(self):
         self.assertFalse(self.gate(same=False))

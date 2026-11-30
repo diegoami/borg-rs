@@ -91,9 +91,10 @@ enum Entry {
     StairRule,
     BackAwayDanger,
     BackAwayTie,
+    CriticalEscape,
 }
 
-const ENTRIES: [Entry; 45] = [
+const ENTRIES: [Entry; 46] = [
     Entry::WallLike,
     Entry::MonsterDanger,
     Entry::GridDanger,
@@ -139,6 +140,7 @@ const ENTRIES: [Entry; 45] = [
     Entry::StairRule,
     Entry::BackAwayDanger,
     Entry::BackAwayTie,
+    Entry::CriticalEscape,
 ];
 
 impl Entry {
@@ -189,6 +191,7 @@ impl Entry {
             Self::StairRule => "stair_rule",
             Self::BackAwayDanger => "back_away_danger",
             Self::BackAwayTie => "back_away_tie",
+            Self::CriticalEscape => "critical_escape",
         }
     }
 }
@@ -532,6 +535,10 @@ pub(crate) fn caution_move(
         || step.plan(),
         || format!("{{\"step\":\"{step:?}\"}}"),
     )
+}
+
+pub(crate) fn critical_escape_plan(native: fn() -> escape::CriticalEscapePlan) -> escape::CriticalEscapePlan {
+    decide(Entry::CriticalEscape, native(), escape::CriticalEscapePlan::new, || "null".into())
 }
 
 pub(crate) fn emergency_plan(native: fn() -> escape::EmergencyPlan) -> escape::EmergencyPlan {

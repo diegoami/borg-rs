@@ -209,6 +209,15 @@ boundary keeps its direction-table lookups and note formatting at
 those execution points. The effect receipt checks the order and
 requires the same direction for the target and queued step.
 
+## Direct critical escape
+
+At the highest danger tier, the caller tries the stair first. When
+teleportation is allowed, the plan tries four spells at 5 percent
+failure, then items and leaving the level. It retries the spells and
+staff with relaxed limits before attempting Teleport Level. Phase Door
+options follow only if the native landing sampler allows them. The
+receipt compares ordered attempts and stops at the first success.
+
 ## Last-ditch escape
 
 After the first emergency sequence fails, the caller lends the Borg

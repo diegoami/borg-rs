@@ -31,7 +31,7 @@ ENTRIES = (
     "rod_rest", "reduced_blow", "blow_hit_chance", "elemental_blow", "status_blow", "loss_blow",
     "blow_armor", "impact_blow", "elemental_spell", "summon_threat",
     "spell_effect_threat", "spell_mean", "spell_score", "utility_spell", "breath_threat",
-    "special_spell_threat", "stair_rule", "back_away_danger", "back_away_tie",
+    "special_spell_threat", "stair_rule", "back_away_danger", "back_away_tie", "critical_escape",
 )
 SAVED_COVERAGE = frozenset({
     "rod_rest", "elemental_spell", "summon_threat", "breath_threat", "special_spell_threat",
@@ -50,6 +50,15 @@ EMERGENCY_CASTS = {
     1: ("DimensionDoor(90)", "TeleportSelf", "Portal"),
     2: ("ActivatePhase", "ReadPhase"),
     3: ("PhaseDoor(15)", "Portal"),
+}
+DIRECT_ESCAPE_ATTEMPTS = {
+    False: (
+        "DimensionDoor(5)", "TeleportSelf(5)", "Portal(5)", "ShadowShift(5)",
+        "ReadTeleport", "StaffTeleportChecked", "ActivateTeleport", "LeaveLevel",
+        "DimensionDoor(24)", "TeleportSelf(24)", "Portal(24)", "ShadowShift(24)",
+        "StaffTeleport", "TeleportLevel(24)",
+    ),
+    True: ("ReadPhase", "ActivatePhase", "PhaseDoor(15)", "Portal(15)"),
 }
 PIN_FIELDS = ("parity_target", "upstream_commit", "upstream_borg_tree",
               "upstream_data_tree", "overlay_sha256")
@@ -132,6 +141,22 @@ def receipt(path, mode):
     return counts
 
 
+def direct_escape_receipt(first, rows, path):
+    phase = first.get("phase")
+    if type(phase) is not bool:
+        raise ValueError(f"{path}: invalid direct escape group")
+    event = first
+    for index, attempt in enumerate(DIRECT_ESCAPE_ATTEMPTS[phase]):
+        if index:
+            event = next(rows, {})
+        if (event.get("event") != "direct_escape_attempt" or event.get("phase") is not phase
+                or event.get("attempt") != attempt or type(event.get("succeeded")) is not bool):
+            raise ValueError(f"{path}: invalid direct escape attempt order")
+        if event["succeeded"]:
+            break
+    return "critical_phase" if phase else "critical_escape"
+
+
 def emergency_receipt(start, rows, path):
     stage, tried, succeeded = 0, 0, False
     casts = ()
@@ -176,7 +201,8 @@ def cure_receipt(rows, path):
 def effect_receipt(path, policy_calls):
     counts = dict.fromkeys(("recovery_draw", "landing_draws", "healing_rest", "mana_rest", "rod_rest",
                            "stair_succeeded", "stair_failed", "caution_move",
-                           "emergency_escape", "emergency_kept_mana", "active_cures",
+                           "critical_escape", "critical_phase", "emergency_escape",
+                           "emergency_kept_mana", "active_cures",
                            "successful_cures", "first_cures", "later_cures"), 0)
     with path.open() as stream:
         rows = (json.loads(line) for line in stream)
@@ -195,6 +221,8 @@ def effect_receipt(path, policy_calls):
                 counts["active_cures"] += 1
                 if cure_receipt(rows, path):
                     counts["successful_cures"] += 1
+            elif kind == "direct_escape_attempt":
+                counts[direct_escape_receipt(event, rows, path)] += 1
             elif kind == "borrow_mana":
                 if emergency_receipt(event, rows, path):
                     counts["emergency_kept_mana"] += 1
@@ -241,7 +269,8 @@ def effect_receipt(path, policy_calls):
     for effect, policy in (("recovery_draw", "recovery_roll"), ("landing_draws", "landing_risk"),
                            ("healing_rest", "healing_rest"), ("mana_rest", "mana_rest"),
                            ("rod_rest", "rod_rest"),
-                           ("caution_move", "caution_move"), ("emergency_escape", "emergency_escape")):
+                           ("caution_move", "caution_move"), ("critical_escape", "critical_escape"),
+                           ("emergency_escape", "emergency_escape")):
         if counts[effect] != policy_calls[policy]:
             raise ValueError(f"{path}: {effect} count disagrees with {policy} calls")
     return {"sha256": sha(path), "counts": counts}
