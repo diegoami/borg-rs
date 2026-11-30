@@ -229,3 +229,14 @@ The separate mana rest checks 80 percent. The native caller still
 reads depth before the condition checks, reads HP before mana, and
 skips both resource checks when a recoverable condition already
 justifies rest. Safety and light checks stay at their native boundary.
+
+## First recovery treatment pass
+
+The first pass compares the ordered recipes for the eleven recovery
+causes before any treatment attempt. The caller retains the original
+condition, paranoia, health and mana gates in their original order.
+The boundary reads item and spell availability as each treatment is
+attempted, stopping as soon as an action succeeds. The trace reports
+active cures and their outcomes separately from the total number of
+plans compared. The later treatment pass and rod recharge remain at
+the native boundary.

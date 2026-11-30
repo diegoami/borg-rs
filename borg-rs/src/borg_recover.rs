@@ -40,6 +40,7 @@ use crate::headers::list_tvals_h::{TV_FOOD, TV_MUSHROOM, TV_ROD};
 use crate::headers::ui_event_h::keycode_t;
 use crate::state::BorgState;
 use crate::track_r::effects::Effect;
+use crate::track_r::recovery::cures::{Activation, CheapCure, CheapPlan, Treatment};
 use crate::track_r::recovery::{RestEffect, RestKind, RestNeed, RestPlan, RestResource};
 
 /// `GOAL_RECOVER` (borg-flow.h): the goal of flowing somewhere safe to rest.
@@ -120,20 +121,12 @@ pub fn borg_recover(st: &mut BorgState) -> bool {
     let q = crate::track_r::recovery_roll(roll, native_recovery_roll);
 
     /*** Use "cheap" cures ***/
+    let cheap = crate::track_r::cheap_recovery(native_cheap_recovery);
 
     // Cure stun
     if st.borg.tr(BI_ISSTUN) != 0
         && q < 75
-        && (borg_activate_item(st, st.act.cure_body)
-            || borg_activate_item(st, st.act.cure_critical)
-            || borg_activate_item(st, st.act.cure_full)
-            || borg_activate_item(st, st.act.cure_full2)
-            || borg_activate_item(st, st.act.cure_temp)
-            || borg_activate_item(st, st.act.heal3)
-            || borg_spell(st, MINOR_HEALING)
-            || borg_spell(st, HEALING)
-            || borg_spell(st, HERBAL_CURING)
-            || borg_spell(st, HOLY_WORD))
+        && try_cheap_cure(st, CheapCure::Stun, &cheap)
     {
         borg_note(st, &format!("# Cure Stun - danger {p}"));
         return true;
@@ -141,17 +134,7 @@ pub fn borg_recover(st: &mut BorgState) -> bool {
 
     // Cure stun
     if st.borg.tr(BI_ISHEAVYSTUN) != 0
-        && (borg_eat(st, TV_MUSHROOM as i32, st.item_val.sv_mush_fast_recovery)
-            || borg_activate_item(st, st.act.cure_body)
-            || borg_activate_item(st, st.act.cure_critical)
-            || borg_activate_item(st, st.act.cure_full)
-            || borg_activate_item(st, st.act.cure_full2)
-            || borg_activate_item(st, st.act.cure_temp)
-            || borg_activate_item(st, st.act.heal3)
-            || borg_spell(st, MINOR_HEALING)
-            || borg_spell(st, HEALING)
-            || borg_spell(st, HERBAL_CURING)
-            || borg_spell(st, HOLY_WORD))
+        && try_cheap_cure(st, CheapCure::HeavyStun, &cheap)
     {
         borg_note(st, &format!("# Cure Heavy Stun - danger {p}"));
         return true;
@@ -160,11 +143,7 @@ pub fn borg_recover(st: &mut BorgState) -> bool {
     // Cure cuts
     if st.borg.tr(BI_ISCUT) != 0
         && q < 75
-        && (borg_activate_item(st, st.act.cure_light)
-            || borg_spell(st, MINOR_HEALING)
-            || borg_spell(st, HEALING)
-            || borg_spell(st, HERBAL_CURING)
-            || borg_spell(st, HOLY_WORD))
+        && try_cheap_cure(st, CheapCure::Cuts, &cheap)
     {
         borg_note(st, &format!("# Cure Cuts - danger {p}"));
         return true;
@@ -173,10 +152,7 @@ pub fn borg_recover(st: &mut BorgState) -> bool {
     // Cure poison
     if st.borg.tr(BI_ISPOISONED) != 0
         && q < 75
-        && (borg_eat(st, TV_MUSHROOM as i32, st.item_val.sv_mush_fast_recovery)
-            || borg_activate_item(st, st.act.rem_fear_pois)
-            || borg_spell(st, HERBAL_CURING)
-            || borg_spell(st, CURE_POISON))
+        && try_cheap_cure(st, CheapCure::Poison, &cheap)
     {
         borg_note(st, &format!("# Cure poison - danger {p}"));
         return true;
@@ -186,11 +162,7 @@ pub fn borg_recover(st: &mut BorgState) -> bool {
     if st.borg.tr(BI_ISAFRAID) != 0
         && st.borg.tr(BI_CRSFEAR) == 0
         && q < 75
-        && (borg_eat(st, TV_MUSHROOM as i32, st.item_val.sv_mush_cure_mind)
-            || borg_activate_item(st, st.act.rem_fear_pois)
-            || borg_spell(st, HEROISM)
-            || borg_spell(st, BERSERK_STRENGTH)
-            || borg_spell(st, HOLY_WORD))
+        && try_cheap_cure(st, CheapCure::Fear, &cheap)
     {
         borg_note(st, &format!("# Cure fear - danger {p}"));
         return true;
@@ -199,7 +171,7 @@ pub fn borg_recover(st: &mut BorgState) -> bool {
     // Satisfy hunger
     if (st.borg.tr(BI_ISHUNGRY) != 0 || st.borg.tr(BI_ISWEAK) != 0)
         && q < 75
-        && (borg_spell(st, REMOVE_HUNGER) || borg_spell(st, HERBAL_CURING))
+        && try_cheap_cure(st, CheapCure::Hunger, &cheap)
     {
         return true;
     }
@@ -207,7 +179,7 @@ pub fn borg_recover(st: &mut BorgState) -> bool {
     // Hallucination
     if st.borg.tr(BI_ISIMAGE) != 0
         && q < 75
-        && borg_eat(st, TV_MUSHROOM as i32, st.item_val.sv_mush_cure_mind)
+        && try_cheap_cure(st, CheapCure::Hallucination, &cheap)
     {
         return true;
     }
@@ -217,13 +189,7 @@ pub fn borg_recover(st: &mut BorgState) -> bool {
         && q < 75
         && p == 0
         && st.borg.tr(BI_CURSP) > st.borg.tr(BI_MAXSP) / 4
-        && (borg_activate_item(st, st.act.heal1)
-            || borg_activate_item(st, st.act.heal2)
-            || borg_activate_item(st, st.act.heal3)
-            || borg_spell(st, HEALING)
-            || borg_spell(st, HOLY_WORD)
-            || borg_spell(st, MINOR_HEALING)
-            || borg_spell(st, HEROISM))
+        && try_cheap_cure(st, CheapCure::Damage, &cheap)
     {
         borg_note(st, "# heal damage (recovering)");
         return true;
@@ -231,12 +197,7 @@ pub fn borg_recover(st: &mut BorgState) -> bool {
 
     // cure experience loss with prayer
     if st.borg.tr(BI_ISFIXEXP) != 0
-        && (borg_activate_item(st, st.act.restore_exp)
-            || borg_activate_item(st, st.act.restore_st_lev)
-            || borg_activate_item(st, st.act.restore_life)
-            || borg_spell(st, REVITALIZE)
-            || borg_spell(st, REMEMBRANCE)
-            || (st.borg.tr(BI_CURHP) > 90 && borg_spell(st, UNHOLY_REPRIEVE)))
+        && try_cheap_cure(st, CheapCure::Experience, &cheap)
     {
         return true;
     }
@@ -248,7 +209,7 @@ pub fn borg_recover(st: &mut BorgState) -> bool {
         || st.borg.tr(BI_ISFIXDEX) != 0
         || st.borg.tr(BI_ISFIXCON) != 0
         || st.borg.tr(BI_ISFIXALL) != 0)
-        && (borg_spell(st, RESTORATION) || borg_spell(st, REVITALIZE))
+        && try_cheap_cure(st, CheapCure::Stats, &cheap)
     {
         return true;
     }
@@ -256,7 +217,7 @@ pub fn borg_recover(st: &mut BorgState) -> bool {
     // cure stat drain with prayer
     if (st.borg.tr(BI_ISFIXSTR) != 0 || st.borg.tr(BI_ISFIXINT) != 0 || st.borg.tr(BI_ISFIXCON) != 0)
         && st.borg.tr(BI_CURHP) > 90
-        && borg_spell(st, UNHOLY_REPRIEVE)
+        && try_cheap_cure(st, CheapCure::Reprieve, &cheap)
     {
         return true;
     }
@@ -464,6 +425,123 @@ pub fn borg_recover(st: &mut BorgState) -> bool {
     false
 }
 
+fn native_cheap_recovery() -> CheapPlan {
+    use Treatment::*;
+
+    CheapPlan([
+        &[
+            Activate(Activation::CureBody),
+            Activate(Activation::CureCritical),
+            Activate(Activation::CureFull),
+            Activate(Activation::CureFull2),
+            Activate(Activation::CureTemp),
+            Activate(Activation::Heal3),
+            Cast(MINOR_HEALING),
+            Cast(HEALING),
+            Cast(HERBAL_CURING),
+            Cast(HOLY_WORD),
+        ],
+        &[
+            FastRecoveryMushroom,
+            Activate(Activation::CureBody),
+            Activate(Activation::CureCritical),
+            Activate(Activation::CureFull),
+            Activate(Activation::CureFull2),
+            Activate(Activation::CureTemp),
+            Activate(Activation::Heal3),
+            Cast(MINOR_HEALING),
+            Cast(HEALING),
+            Cast(HERBAL_CURING),
+            Cast(HOLY_WORD),
+        ],
+        &[
+            Activate(Activation::CureLight),
+            Cast(MINOR_HEALING),
+            Cast(HEALING),
+            Cast(HERBAL_CURING),
+            Cast(HOLY_WORD),
+        ],
+        &[
+            FastRecoveryMushroom,
+            Activate(Activation::RemFearPois),
+            Cast(HERBAL_CURING),
+            Cast(CURE_POISON),
+        ],
+        &[
+            CureMindMushroom,
+            Activate(Activation::RemFearPois),
+            Cast(HEROISM),
+            Cast(BERSERK_STRENGTH),
+            Cast(HOLY_WORD),
+        ],
+        &[Cast(REMOVE_HUNGER), Cast(HERBAL_CURING)],
+        &[CureMindMushroom],
+        &[
+            Activate(Activation::Heal1),
+            Activate(Activation::Heal2),
+            Activate(Activation::Heal3),
+            Cast(HEALING),
+            Cast(HOLY_WORD),
+            Cast(MINOR_HEALING),
+            Cast(HEROISM),
+        ],
+        &[
+            Activate(Activation::RestoreExp),
+            Activate(Activation::RestoreStLev),
+            Activate(Activation::RestoreLife),
+            Cast(REVITALIZE),
+            Cast(REMEMBRANCE),
+            CastAtHp(UNHOLY_REPRIEVE, 90),
+        ],
+        &[Cast(RESTORATION), Cast(REVITALIZE)],
+        &[Cast(UNHOLY_REPRIEVE)],
+    ])
+}
+
+fn try_cheap_cure(st: &mut BorgState, cure: CheapCure, plan: &CheapPlan) -> bool {
+    crate::track_r::observe(Effect::BeginCure(cure));
+    let succeeded = plan.treatments(cure).iter().copied().any(|treatment| {
+        let succeeded = apply_treatment(st, treatment);
+        crate::track_r::observe(Effect::Treatment { treatment, succeeded });
+        succeeded
+    });
+    crate::track_r::observe(Effect::EndCure { succeeded });
+    succeeded
+}
+
+fn apply_treatment(st: &mut BorgState, treatment: Treatment) -> bool {
+    match treatment {
+        Treatment::Activate(activation) => {
+            let item = match activation {
+                Activation::CureBody => st.act.cure_body,
+                Activation::CureCritical => st.act.cure_critical,
+                Activation::CureFull => st.act.cure_full,
+                Activation::CureFull2 => st.act.cure_full2,
+                Activation::CureTemp => st.act.cure_temp,
+                Activation::Heal3 => st.act.heal3,
+                Activation::CureLight => st.act.cure_light,
+                Activation::RemFearPois => st.act.rem_fear_pois,
+                Activation::Heal1 => st.act.heal1,
+                Activation::Heal2 => st.act.heal2,
+                Activation::RestoreExp => st.act.restore_exp,
+                Activation::RestoreStLev => st.act.restore_st_lev,
+                Activation::RestoreLife => st.act.restore_life,
+            };
+            borg_activate_item(st, item)
+        }
+        Treatment::FastRecoveryMushroom => {
+            borg_eat(st, TV_MUSHROOM as i32, st.item_val.sv_mush_fast_recovery)
+        }
+        Treatment::CureMindMushroom => {
+            borg_eat(st, TV_MUSHROOM as i32, st.item_val.sv_mush_cure_mind)
+        }
+        Treatment::Cast(spell) => borg_spell(st, spell),
+        Treatment::CastAtHp(spell, threshold) => {
+            st.borg.tr(BI_CURHP) > threshold && borg_spell(st, spell)
+        }
+    }
+}
+
 fn rest_needed(st: &BorgState, resource: RestResource) -> bool {
     let (current, maximum) = match resource {
         RestResource::HitPoints => (st.borg.tr(BI_CURHP), st.borg.tr(BI_MAXHP)),
@@ -535,6 +613,24 @@ fn native_recovery_roll(input: crate::track_r::recovery::RecoveryRoll) -> i32 {
 mod tests {
     use super::*;
     use crate::track_r::recovery::{RecoveryRisk, RecoveryRoll};
+
+    #[test]
+    fn track_r_cheap_recovery_keeps_cure_order_and_conditional_reprieve() {
+        let typed = CheapPlan::new();
+        assert_eq!(native_cheap_recovery(), typed);
+
+        let heavy_stun = typed.treatments(CheapCure::HeavyStun);
+        assert_eq!(heavy_stun[0], Treatment::FastRecoveryMushroom);
+        assert_eq!(&heavy_stun[1..], typed.treatments(CheapCure::Stun));
+        assert_eq!(
+            typed.treatments(CheapCure::Experience).last(),
+            Some(&Treatment::CastAtHp(UNHOLY_REPRIEVE, 90))
+        );
+        assert_eq!(
+            typed.treatments(CheapCure::Reprieve),
+            &[Treatment::Cast(UNHOLY_REPRIEVE)]
+        );
+    }
 
     #[test]
     fn track_r_rest_need_keeps_strict_hp_and_mana_cutoffs() {

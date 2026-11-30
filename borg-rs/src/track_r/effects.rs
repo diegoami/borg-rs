@@ -4,6 +4,7 @@ use std::io::{self, Write};
 
 use super::caution::MoveEffect;
 use super::escape::EmergencyCast;
+use super::recovery::cures::{CheapCure, Treatment};
 use super::recovery::{RestEffect, RestKind};
 
 /// FNV-1a over the little-endian y and x returned by each sampled pair.
@@ -31,6 +32,9 @@ impl LandingDraws {
 #[derive(Clone, Copy)]
 pub(crate) enum Effect {
     RecoveryDraw(i32),
+    BeginCure(CheapCure),
+    Treatment { treatment: Treatment, succeeded: bool },
+    EndCure { succeeded: bool },
     BorrowMana { saved: i32, full: i32 },
     EmergencyAttempt { stage: u8, cast: EmergencyCast, succeeded: bool },
     FinishMana { succeeded: bool, value: i32 },
@@ -46,6 +50,18 @@ impl Effect {
         match self {
             Self::RecoveryDraw(draw) => {
                 writeln!(out, "{{\"event\":\"recovery_draw\",\"draw\":{draw}}}")
+            }
+            Self::BeginCure(cure) => {
+                writeln!(out, "{{\"event\":\"begin_cure\",\"cure\":\"{cure:?}\"}}")
+            }
+            Self::Treatment { treatment, succeeded } => {
+                writeln!(
+                    out,
+                    "{{\"event\":\"treatment\",\"treatment\":\"{treatment:?}\",\"succeeded\":{succeeded}}}"
+                )
+            }
+            Self::EndCure { succeeded } => {
+                writeln!(out, "{{\"event\":\"end_cure\",\"succeeded\":{succeeded}}}")
             }
             Self::BorrowMana { saved, full } => {
                 writeln!(out, "{{\"event\":\"borrow_mana\",\"saved\":{saved},\"full\":{full}}}")
