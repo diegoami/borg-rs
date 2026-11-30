@@ -47,6 +47,8 @@ use crate::headers::list_tvals_h::{TV_DIGGING, TV_SHOT, TV_STAFF};
 use crate::headers::ui_event_h::keycode_t;
 use crate::headers::z_type_h::loc;
 use crate::state::BorgState;
+use crate::track_r;
+use crate::track_r::navigation::{FlowBudget, FlowRisk};
 use crate::{borg_flow_glyph, borg_flow_kill, borg_flow_misc, borg_flow_stairs, borg_flow_take, engine};
 
 /// Size of the circular flow queue (`AUTO_FLOW_MAX`).
@@ -319,37 +321,52 @@ pub fn borg_flow_clear(st: &mut BorgState) {
 /// is marked "icky".
 fn flow_fear(st: &BorgState) -> i32 {
     let b = &st.borg;
-    let avoidance = i32::from(b.avoidance);
+    let input = FlowRisk {
+        avoidance: i32::from(b.avoidance),
+        level: b.tr(BI_CLEVEL),
+        max_level: b.tr(BI_MAXCLEVEL),
+        scary: b.mon.scary,
+        unique: b.mon.unique != 0,
+        vault: b.status.vault,
+        ignoring: b.goal.ignoring,
+        elapsed: b.time.now - b.time.level,
+        food: b.tr(BI_FOOD),
+    };
+    track_r::flow_risk(input, native_flow_risk)
+}
+
+fn native_flow_risk(input: FlowRisk) -> i32 {
+    let avoidance = input.avoidance;
     let mut fear = 0;
 
     /* Increase bravery */
-    if b.tr(BI_MAXCLEVEL) == 50 {
+    if input.max_level == 50 {
         fear = avoidance * 5 / 10;
     }
-    if b.tr(BI_MAXCLEVEL) != 50 {
+    if input.max_level != 50 {
         fear = avoidance * 3 / 10;
     }
-    if b.mon.scary {
+    if input.scary {
         fear = avoidance * 2;
     }
-    if b.mon.unique != 0 && b.status.vault && b.tr(BI_MAXCLEVEL) == 50 {
+    if input.unique && input.vault && input.max_level == 50 {
         fear = avoidance * 3;
     }
-    if b.mon.scary && b.tr(BI_CLEVEL) <= 5 {
+    if input.scary && input.level <= 5 {
         fear = avoidance * 3;
     }
-    if b.goal.ignoring {
+    if input.ignoring {
         fear = avoidance * 5;
     }
-    if b.time.now - b.time.level > 5000 {
+    if input.elapsed > 5000 {
         fear = avoidance * 25;
     }
-    if b.tr(BI_FOOD) == 0 {
+    if input.food == 0 {
         fear = avoidance * 100;
     }
 
     /* Normal in town */
-    if b.tr(BI_CLEVEL) == 0 {
+    if input.level == 0 {
         fear = avoidance * 3 / 10;
     }
 
@@ -481,6 +498,13 @@ fn spread_blocked(
     false
 }
 
+fn native_flow_budget(input: FlowBudget) -> bool {
+    if input.origin_cost.is_some_and(|cost| input.next_cost > cost) {
+        return false;
+    }
+    input.next_cost <= input.depth_limit
+}
+
 /// Spread a "flow" from the "destination" grids outwards
 ///
 /// We fill in the "cost" field of every grid that the player can
@@ -587,13 +611,12 @@ pub fn borg_flow_spread(
 
         /* New depth */
         if n > o {
-            /* Optimize (if requested) */
-            if optimize && n > i32::from(st.flow.data_cost[origin_y as usize][origin_x as usize]) {
-                break;
-            }
-
-            /* Limit depth */
-            if n > depth {
+            let budget = FlowBudget {
+                next_cost: n,
+                depth_limit: depth,
+                origin_cost: optimize.then(|| i32::from(st.flow.data_cost[origin_y as usize][origin_x as usize])),
+            };
+            if !track_r::flow_budget(budget, native_flow_budget) {
                 break;
             }
 
@@ -1461,6 +1484,46 @@ pub fn borg_free_flow(st: &mut BorgState) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn track_r_flow_risk_uses_the_donor_override_order() {
+        let ordinary = FlowRisk {
+            avoidance: 17, level: 10, max_level: 50, food: 1, elapsed: 0,
+            scary: false, unique: false, vault: false, ignoring: false,
+        };
+        let overlaid = FlowRisk {
+            scary: true, unique: true, vault: true, ignoring: true, ..ordinary
+        };
+        let cases = [
+            (ordinary, 8),
+            (FlowRisk { ignoring: false, ..overlaid }, 51),
+            (overlaid, 85),
+            (FlowRisk { elapsed: 5000, ..overlaid }, 85),
+            (FlowRisk { elapsed: 5001, ..overlaid }, 425),
+            (FlowRisk { food: 0, elapsed: 5001, ..overlaid }, 1700),
+            (FlowRisk { level: 0, food: 0, elapsed: 5001, ..overlaid }, 5),
+        ];
+        for (input, expected) in cases {
+            assert_eq!(native_flow_risk(input), expected);
+            assert_eq!(input.limit(), expected);
+        }
+    }
+
+    #[test]
+    fn track_r_flow_budget_preserves_inclusive_depth_and_origin_limits() {
+        let budget = FlowBudget { next_cost: 250, depth_limit: 250, origin_cost: None };
+        let cases = [
+            (budget, true),
+            (FlowBudget { next_cost: 251, ..budget }, false),
+            (FlowBudget { origin_cost: Some(249), ..budget }, false),
+            (FlowBudget { origin_cost: Some(250), ..budget }, true),
+            (FlowBudget { origin_cost: Some(251), depth_limit: 249, ..budget }, false),
+        ];
+        for (input, expected) in cases {
+            assert_eq!(native_flow_budget(input), expected);
+            assert_eq!(input.can_expand(), expected);
+        }
+    }
 
     #[test]
     fn ddd_tables_match_c() {

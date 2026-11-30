@@ -14,6 +14,7 @@ pub(crate) mod effects;
 pub(crate) mod equipment;
 pub(crate) mod escape;
 pub(crate) mod item;
+pub(crate) mod navigation;
 pub(crate) mod recovery;
 pub(crate) mod town;
 
@@ -133,9 +134,11 @@ enum Entry {
     StorePrice,
     TradePreference,
     TradeKeys,
+    FlowRisk,
+    FlowBudget,
 }
 
-const ENTRIES: [Entry; 83] = [
+const ENTRIES: [Entry; 85] = [
     Entry::WallLike,
     Entry::MonsterDanger,
     Entry::GridDanger,
@@ -219,6 +222,8 @@ const ENTRIES: [Entry; 83] = [
     Entry::StorePrice,
     Entry::TradePreference,
     Entry::TradeKeys,
+    Entry::FlowRisk,
+    Entry::FlowBudget,
 ];
 
 impl Entry {
@@ -307,6 +312,8 @@ impl Entry {
             Self::StorePrice => "store_price",
             Self::TradePreference => "trade_preference",
             Self::TradeKeys => "trade_keys",
+            Self::FlowRisk => "flow_risk",
+            Self::FlowBudget => "flow_budget",
         }
     }
 }
@@ -824,6 +831,14 @@ pub(crate) fn trade_preferred(
 
 pub(crate) fn trade_keys(menu: town::TradeMenu, native: fn(town::TradeMenu) -> town::TradeKeys) -> town::TradeKeys {
     decide(Entry::TradeKeys, native(menu), || menu.keys(), || format!("\"{menu:?}\""))
+}
+
+pub(crate) fn flow_risk(input: navigation::FlowRisk, native: fn(navigation::FlowRisk) -> i32) -> i32 {
+    decide(Entry::FlowRisk, native(input), || input.limit(), || format!("\"{input:?}\""))
+}
+
+pub(crate) fn flow_budget(input: navigation::FlowBudget, native: fn(navigation::FlowBudget) -> bool) -> bool {
+    decide(Entry::FlowBudget, native(input), || input.can_expand(), || format!("\"{input:?}\""))
 }
 
 pub(crate) fn caution_move(

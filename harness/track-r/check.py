@@ -38,6 +38,7 @@ ENTRIES = (
     "defence_failure", "defence_improvement", "defence_window", "resistance_projection", "attack_wait", "attack_wait_effects", "attack_roll",
     "device_failure", "device_readiness", "activation_match", "pack_slot", "wear_preference", "backup_swap",
     "trade_quantity", "store_price", "trade_preference", "trade_keys",
+    "flow_risk", "flow_budget",
 )
 SAVED_COVERAGE = frozenset({
     "rod_rest", "elemental_spell", "summon_threat", "breath_threat", "special_spell_threat",
