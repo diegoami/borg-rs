@@ -219,3 +219,13 @@ attempts each offered action once, stopping on the first success.
 The exact donor leaves the borrowed mana in place on success and
 restores the saved value after failure. The ordered effect receipt
 checks the borrow, attempted actions and final mana value.
+
+## Hit-point and mana rest thresholds
+
+The typed rest need checks the strict hit-point deficit and the three
+mana limits in their original positions. General recovery checks 60
+percent of maximum mana through depth 85 and 70 percent deeper.
+The separate mana rest checks 80 percent. The native caller still
+reads depth before the condition checks, reads HP before mana, and
+skips both resource checks when a recoverable condition already
+justifies rest. Safety and light checks stay at their native boundary.

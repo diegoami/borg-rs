@@ -69,9 +69,10 @@ enum Entry {
     RetreatStep,
     CautionMove,
     EmergencyEscape,
+    RestNeed,
 }
 
-const ENTRIES: [Entry; 23] = [
+const ENTRIES: [Entry; 24] = [
     Entry::WallLike,
     Entry::MonsterDanger,
     Entry::GridDanger,
@@ -95,6 +96,7 @@ const ENTRIES: [Entry; 23] = [
     Entry::RetreatStep,
     Entry::CautionMove,
     Entry::EmergencyEscape,
+    Entry::RestNeed,
 ];
 
 impl Entry {
@@ -123,6 +125,7 @@ impl Entry {
             Self::RetreatStep => "retreat_step",
             Self::CautionMove => "caution_move",
             Self::EmergencyEscape => "emergency_escape",
+            Self::RestNeed => "rest_need",
         }
     }
 }
@@ -469,6 +472,18 @@ pub(crate) fn caution_move(
 
 pub(crate) fn emergency_plan(native: fn() -> escape::EmergencyPlan) -> escape::EmergencyPlan {
     decide(Entry::EmergencyEscape, native(), escape::EmergencyPlan::new, || "null".into())
+}
+
+pub(crate) fn rest_needed(
+    need: recovery::RestNeed,
+    native: fn(recovery::RestNeed) -> bool,
+) -> bool {
+    decide(Entry::RestNeed, native(need), || need.needs_rest(), || {
+        format!(
+            "{{\"resource\":\"{:?}\",\"current\":{},\"maximum\":{}}}",
+            need.resource, need.current, need.maximum
+        )
+    })
 }
 
 // Called by the build-only borgh adapter. Normal gameplay never opens a

@@ -26,7 +26,7 @@ ENTRIES = (
     "player_cadence", "monster_moves",
     "recovery_risk", "recovery_roll", "healing_rest", "mana_rest",
     "escape_casting_risk", "escape_threshold", "landing_risk", "desperate_stairs", "retreat_step",
-    "caution_move", "emergency_escape",
+    "caution_move", "emergency_escape", "rest_need",
 )
 STREAMS = ("keys.log", "messages.log", "state.log", "summary.json")
 EFFECTS_LOG = "track-r-effects.jsonl"
