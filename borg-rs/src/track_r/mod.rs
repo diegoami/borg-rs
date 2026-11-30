@@ -94,9 +94,10 @@ enum Entry {
     CriticalEscape,
     StandardEscape,
     RetreatRoute,
+    ThreatSpeed,
 }
 
-const ENTRIES: [Entry; 48] = [
+const ENTRIES: [Entry; 49] = [
     Entry::WallLike,
     Entry::MonsterDanger,
     Entry::GridDanger,
@@ -145,6 +146,7 @@ const ENTRIES: [Entry; 48] = [
     Entry::CriticalEscape,
     Entry::StandardEscape,
     Entry::RetreatRoute,
+    Entry::ThreatSpeed,
 ];
 
 impl Entry {
@@ -198,6 +200,7 @@ impl Entry {
             Self::CriticalEscape => "critical_escape",
             Self::StandardEscape => "standard_escape",
             Self::RetreatRoute => "retreat_route",
+            Self::ThreatSpeed => "threat_speed",
         }
     }
 }
@@ -415,6 +418,13 @@ pub(crate) fn regional_fear_limit(
     decide(Entry::RegionalFearLimit, native(input), || input.limited(), || {
         format!("{{\"score\":{},\"depth\":{}}}", input.score, input.depth)
     })
+}
+
+pub(crate) fn threat_speed(
+    input: assessment::ThreatSpeed,
+    native: fn(assessment::ThreatSpeed) -> assessment::EffectiveSpeed,
+) -> assessment::EffectiveSpeed {
+    decide(Entry::ThreatSpeed, native(input), || input.effective(), || format!("\"{input:?}\""))
 }
 
 pub(crate) fn player_cadence(

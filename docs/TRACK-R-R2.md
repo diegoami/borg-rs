@@ -102,6 +102,11 @@ the minimum energy of ten. The player speed lookup and cadence still
 precede the monster speed lookup. The caller retains speed adjustments,
 the later pursuit override, and all observations of the game state.
 
+Before the energy lookups, typed speed adjustment applies the fast
+player's unique-sensitive cap, temporary haste, the monster slow spell
+and the low-max-HP dungeon adjustment. The caller still reads the
+player's energy before the monster's energy.
+
 ## Recovery entry and paranoia roll
 
 The recovery caller maintains light first and computes grid danger

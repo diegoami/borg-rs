@@ -1547,8 +1547,8 @@ fn danger_one_kill(
     let mut v1: i32;
     let mut v2: i32;
 
-    let mut fake_speed: i32 = st.borg.tr(BI_SPEED);
-    let mut monster_speed: i32 = i32::from(kill.speed);
+    let player_speed = st.borg.tr(BI_SPEED);
+    let monster_speed = i32::from(kill.speed);
 
     // Paranoia
     if kill.r_idx == 0 {
@@ -1593,33 +1593,25 @@ fn danger_one_kill(
         return 0;
     }
 
-    // A very speedy borg will miscalculate danger of some monsters
-    if st.borg.tr(BI_SPEED) >= 135 {
-        fake_speed = if st.borg.near.unique != 0 { 120 } else { 125 };
-    }
+    use crate::track_r::assessment::{MonsterMoves, PlayerCadence, ThreatSpeed};
 
-    // Consider the character haste and slow monster spells
-    if st.borg.temp.fast {
-        fake_speed += 10;
-    }
-    if flags.slow_spell {
-        monster_speed -= 10;
-    }
-
-    // Assume monsters are a little fast when you are low level
-    if st.borg.tr(BI_MAXHP) < 20 && st.borg.tr(BI_CDEPTH) != 0 {
-        monster_speed += 3;
-    }
-
-    use crate::track_r::assessment::{MonsterMoves, PlayerCadence};
+    let speed = ThreatSpeed {
+        player: player_speed,
+        monster: monster_speed,
+        fast_near_unique: (st.borg.tr(BI_SPEED) >= 135).then(|| st.borg.near.unique != 0),
+        hasted: st.borg.temp.fast,
+        slow_monster: flags.slow_spell,
+        low_max_hp_in_dungeon: st.borg.tr(BI_MAXHP) < 20 && st.borg.tr(BI_CDEPTH) != 0,
+    };
+    let speed = crate::track_r::threat_speed(speed, native_threat_speed);
 
     // Keep the player lookup and cadence before the monster lookup.
-    let player_energy = PlayerCadence(engine::extract_energy(fake_speed as usize));
+    let player_energy = PlayerCadence(engine::extract_energy(speed.player as usize));
     let player_turns = crate::track_r::player_cadence(player_energy, native_player_cadence);
     let moves = MonsterMoves {
         horizon: c,
         player_turns,
-        monster_energy: engine::extract_energy(monster_speed as usize),
+        monster_energy: engine::extract_energy(speed.monster as usize),
         full_damage,
     };
 
@@ -1990,6 +1982,24 @@ fn crush_danger(st: &BorgState, kill: &BorgKill, enabled: bool) -> bool {
     crate::track_r::crush_danger(input, native_crush_danger)
 }
 
+fn native_threat_speed(input: crate::track_r::assessment::ThreatSpeed) -> crate::track_r::assessment::EffectiveSpeed {
+    let mut player = input.player;
+    let mut monster = input.monster;
+    if let Some(near_unique) = input.fast_near_unique {
+        player = if near_unique { 120 } else { 125 };
+    }
+    if input.hasted {
+        player += 10;
+    }
+    if input.slow_monster {
+        monster -= 10;
+    }
+    if input.low_max_hp_in_dungeon {
+        monster += 3;
+    }
+    crate::track_r::assessment::EffectiveSpeed { player, monster }
+}
+
 fn native_player_cadence(input: crate::track_r::assessment::PlayerCadence) -> i32 {
     let energy = i32::from(input.0);
     (100 + (energy - 1)) / energy
@@ -2165,6 +2175,25 @@ mod tests {
                 wall_like(feat.into()),
                 "feature {feat}",
             );
+        }
+    }
+
+    #[test]
+    fn track_r_threat_speed_keeps_unique_haste_slow_and_low_hp_adjustments() {
+        use crate::track_r::assessment::{EffectiveSpeed, ThreatSpeed};
+
+        for (player, fast_near_unique, hasted, slow_monster, low_max_hp_in_dungeon, p, m) in [
+            (134, None, false, false, false, 134, 110),
+            (135, Some(true), false, false, true, 120, 113),
+            (135, Some(false), true, true, false, 135, 100),
+            (150, Some(true), true, true, true, 130, 103),
+        ] {
+            let input = ThreatSpeed {
+                player, monster: 110, fast_near_unique, hasted, slow_monster, low_max_hp_in_dungeon,
+            };
+            let expected = EffectiveSpeed { player: p, monster: m };
+            assert_eq!(native_threat_speed(input), expected);
+            assert_eq!(input.effective(), expected);
         }
     }
 

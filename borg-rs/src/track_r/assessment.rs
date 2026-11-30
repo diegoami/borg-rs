@@ -196,6 +196,43 @@ impl RegionalFear {
     }
 }
 
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct ThreatSpeed {
+    pub(crate) player: i32,
+    pub(crate) monster: i32,
+    pub(crate) fast_near_unique: Option<bool>,
+    pub(crate) hasted: bool,
+    pub(crate) slow_monster: bool,
+    pub(crate) low_max_hp_in_dungeon: bool,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct EffectiveSpeed {
+    pub(crate) player: i32,
+    pub(crate) monster: i32,
+}
+
+impl ThreatSpeed {
+    pub(crate) fn effective(self) -> EffectiveSpeed {
+        let player = match self.fast_near_unique {
+            Some(true) => 120,
+            Some(false) => 125,
+            None => self.player,
+        };
+        EffectiveSpeed {
+            player: player + 10 * i32::from(self.hasted),
+            monster: self.monster - 10 * i32::from(self.slow_monster)
+                + 3 * i32::from(self.low_max_hp_in_dungeon),
+        }
+    }
+}
+
+impl std::fmt::Display for EffectiveSpeed {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{{\"player\":{},\"monster\":{}}}", self.player, self.monster)
+    }
+}
+
 #[derive(Clone, Copy)]
 pub(crate) struct PlayerCadence(pub(crate) u8);
 
