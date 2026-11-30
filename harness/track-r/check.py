@@ -22,6 +22,7 @@ ENTRIES = (
     "sleep_danger", "crush_danger",
     "sleeping_adjustment", "condition_adjustment",
     "fear_weight", "regional_fear_limit",
+    "player_cadence", "monster_moves",
 )
 STREAMS = ("keys.log", "messages.log", "state.log", "summary.json")
 PIN_FIELDS = ("parity_target", "upstream_commit", "upstream_borg_tree",

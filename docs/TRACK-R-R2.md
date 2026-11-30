@@ -92,3 +92,12 @@ allowed fear contributions by the caller's horizon and apply the
 depth-100 limit to regional fear before nearby-monster fear is added.
 Monster visits and the final grid limit follow in their existing order.
 Focused tests cover the depth and score cutoffs and signed weighting.
+
+## Speed and monster moves
+
+The player cadence policy rounds up game turns per player move. The
+monster-move policy keeps the original integer scaling by the danger
+horizon, rounds up to whole hits for full-damage estimates, and applies
+the minimum energy of ten. The player speed lookup and cadence still
+precede the monster speed lookup. The caller retains speed adjustments,
+the later pursuit override, and all observations of the game state.
