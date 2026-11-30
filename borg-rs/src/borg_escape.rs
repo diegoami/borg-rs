@@ -45,6 +45,7 @@ use crate::headers::list_terrain_h::{FEAT_LAVA, FEAT_LESS, FEAT_NONE};
 use crate::headers::ui_event_h::keycode_t;
 use crate::headers::z_type_h::loc;
 use crate::state::BorgState;
+use crate::track_r::escape::{CastingRisk, EscapeThreshold, LandingRisk};
 
 const CLASS_WARRIOR: i32 = 0;
 const CLASS_MAGE: i32 = 1;
@@ -450,7 +451,8 @@ pub fn borg_safe_to_phase(st: &mut BorgState, emergency: i32, turns: i32) -> boo
 
     // Too much danger
     // in an emergency try with extra danger allowed
-    if n > emergency {
+    let risk = LandingRisk { scary_squares: n, tolerance: emergency };
+    if crate::track_r::landing_is_scary(risk, native_landing_is_scary) {
         borg_note(st, &format!("# No Phase. scary squares: {n}"));
         return false;
     } else {
@@ -485,13 +487,18 @@ pub fn borg_caution_teleport(st: &mut BorgState, emergency: i32, turns: i32) -> 
 
     // Too much danger
     // in an emergency try with extra danger allowed
-    if n > emergency {
+    let risk = LandingRisk { scary_squares: n, tolerance: emergency };
+    if crate::track_r::landing_is_scary(risk, native_landing_is_scary) {
         borg_note(st, &format!("# No Teleport. scary squares: {n}"));
         return false;
     }
 
     // Okay
     true
+}
+
+fn native_landing_is_scary(risk: LandingRisk) -> bool {
+    risk.scary_squares > risk.tolerance
 }
 
 /// `borg_detect_wall[y][x] == true` (borg-update.c's detection map).
@@ -640,7 +647,27 @@ fn borg_teleport_off_level(st: &mut BorgState, allow_delayed: bool) -> bool {
 
 /// `borg.avoidance * (tenths + risky_boost) / 10`
 fn avoid(st: &BorgState, tenths: i32, risky_boost: i32) -> i32 {
-    i32::from(st.borg.avoidance) * (tenths + risky_boost) / 10
+    let input = EscapeThreshold {
+        avoidance: i32::from(st.borg.avoidance),
+        tenths,
+        risky_boost,
+    };
+    crate::track_r::escape_threshold(input, native_escape_threshold)
+}
+
+fn native_escape_threshold(input: EscapeThreshold) -> i32 {
+    input.avoidance * (input.tenths + input.risky_boost) / 10
+}
+
+fn native_escape_casting_risk(input: CastingRisk) -> i32 {
+    let mut allow_fail = 25;
+    if input.hp_percent > 70 {
+        allow_fail = 10;
+    }
+    if input.heavy_stun {
+        allow_fail = 35;
+    }
+    allow_fail
 }
 
 /// `borg.near.unique >= 1 && borg.near.unique <= 8`
@@ -653,18 +680,12 @@ fn near_unique_1_8(st: &BorgState) -> bool {
 pub fn borg_escape(st: &mut BorgState, b_q: i32) -> bool {
     let mut risky_boost = 0;
 
-    // only escape with spell if fail is low
-    let mut allow_fail = 25;
-
-    // if very healthy, allow extra fail
-    if st.borg.tr(BI_CURHP) * 100 / st.borg.tr(BI_MAXHP) > 70 {
-        allow_fail = 10;
-    }
-
-    // comprimised, get out of the fight
-    if st.borg.tr(BI_ISHEAVYSTUN) != 0 {
-        allow_fail = 35;
-    }
+    // Observe HP before stun, then apply the spell failure limit.
+    let casting = CastingRisk {
+        hp_percent: st.borg.tr(BI_CURHP) * 100 / st.borg.tr(BI_MAXHP),
+        heavy_stun: st.borg.tr(BI_ISHEAVYSTUN) != 0,
+    };
+    let allow_fail = crate::track_r::escape_casting_risk(casting, native_escape_casting_risk);
 
     // for emergencies
     let sv_mana = st.borg.tr(BI_CURSP);
@@ -1254,4 +1275,44 @@ pub fn borg_escape(st: &mut BorgState, b_q: i32) -> bool {
     }
 
     false
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn track_r_escape_failure_limit_keeps_health_and_stun_precedence() {
+        for (hp_percent, heavy_stun, allowed_failure) in [
+            (69, false, 25),
+            (70, false, 25),
+            (71, false, 10),
+            (71, true, 35),
+            (70, true, 35),
+        ] {
+            let input = CastingRisk { hp_percent, heavy_stun };
+            assert_eq!(input.allowed_failure(), allowed_failure);
+            assert_eq!(native_escape_casting_risk(input), allowed_failure);
+        }
+    }
+
+    #[test]
+    fn track_r_escape_risk_preserves_signed_truncation_and_landing_tolerance() {
+        for (avoidance, tenths, risky_boost, danger) in [
+            (17, 15, 0, 25),
+            (17, 15, 3, 30),
+            (-17, 15, 0, -25),
+            (17, 40, 3, 73),
+        ] {
+            let input = EscapeThreshold { avoidance, tenths, risky_boost };
+            assert_eq!(input.danger(), danger);
+            assert_eq!(native_escape_threshold(input), danger);
+        }
+
+        for (scary_squares, tolerance, allowed) in [(2, 3, true), (3, 3, true), (4, 3, false)] {
+            let input = LandingRisk { scary_squares, tolerance };
+            assert_eq!(input.allowed(), allowed);
+            assert_eq!(!native_landing_is_scary(input), allowed);
+        }
+    }
 }
