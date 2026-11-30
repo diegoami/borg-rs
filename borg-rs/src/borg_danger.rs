@@ -2234,7 +2234,6 @@ fn danger_one_kill(
     let x9 = kill.pos.x;
     let y9 = kill.pos.y;
 
-    let mut q: i32;
     let mut v1: i32;
     let mut v2: i32;
 
@@ -2302,22 +2301,17 @@ fn danger_one_kill(
         monster_speed += 3;
     }
 
-    // Player energy per game turn
-    let mut e = i32::from(engine::extract_energy(fake_speed as usize));
+    use crate::track_r::assessment::{MonsterMoves, PlayerCadence};
 
-    // Game turns per player move
-    let t = (100 + (e - 1)) / e;
-
-    // Monster energy per game turn
-    e = i32::from(engine::extract_energy(monster_speed as usize));
-
-    // Monster moves
-    q = c * ((t * e) / 10);
-
-    // allow partial hits when not calculating full possible damage
-    if full_damage {
-        q = ((q + 9) / 10) * 10;
-    }
+    // Keep the player lookup and cadence before the monster lookup.
+    let player_energy = PlayerCadence(engine::extract_energy(fake_speed as usize));
+    let player_turns = crate::track_r::player_cadence(player_energy, native_player_cadence);
+    let moves = MonsterMoves {
+        horizon: c,
+        player_turns,
+        monster_energy: engine::extract_energy(monster_speed as usize),
+        full_damage,
+    };
 
     // Minimal energy.  Monsters get at least some energy.
     // If the borg is very fast relative to a monster, then the
@@ -2335,9 +2329,7 @@ fn danger_one_kill(
     // going to hurt.
     // So we make sure the monster is at least as fast as us.
     // But the monster is allowed to be faster than us.
-    if q <= 10 {
-        q = 10;
-    }
+    let mut q = crate::track_r::monster_moves(moves, native_monster_moves);
 
     // Danger from physical attacks
 
@@ -2688,6 +2680,19 @@ fn crush_danger(st: &BorgState, kill: &BorgKill, enabled: bool) -> bool {
     crate::track_r::crush_danger(input, native_crush_danger)
 }
 
+fn native_player_cadence(input: crate::track_r::assessment::PlayerCadence) -> i32 {
+    let energy = i32::from(input.0);
+    (100 + (energy - 1)) / energy
+}
+
+fn native_monster_moves(input: crate::track_r::assessment::MonsterMoves) -> i32 {
+    let mut q = input.horizon * ((input.player_turns * i32::from(input.monster_energy)) / 10);
+    if input.full_damage {
+        q = ((q + 9) / 10) * 10;
+    }
+    if q <= 10 { 10 } else { q }
+}
+
 fn crush_danger_input(
     power: i32,
     injury: i32,
@@ -3024,6 +3029,28 @@ mod tests {
             let input = RegionalFear { score, depth };
             assert_eq!(input.limited(), expected);
             assert_eq!(input.limited(), native_regional_fear_limit(input));
+        }
+    }
+
+    #[test]
+    fn track_r_energy_preserves_partial_moves_rounding_and_floor() {
+        use crate::track_r::assessment::{MonsterMoves, PlayerCadence};
+
+        for (energy, expected) in [(1, 100), (3, 34), (10, 10), (11, 10), (255, 1)] {
+            let input = PlayerCadence(energy);
+            assert_eq!(input.turns(), expected);
+            assert_eq!(input.turns(), native_player_cadence(input));
+        }
+        for (horizon, player_turns, monster_energy, full_damage, expected) in [
+            (3, 5, 13, false, 18),
+            (3, 5, 13, true, 20),
+            (1, 2, 51, true, 10),
+            (1, 1, 5, false, 10),
+            (-2, 5, 30, false, 10),
+        ] {
+            let input = MonsterMoves { horizon, player_turns, monster_energy, full_damage };
+            assert_eq!(input.energy(), expected);
+            assert_eq!(input.energy(), native_monster_moves(input));
         }
     }
 }

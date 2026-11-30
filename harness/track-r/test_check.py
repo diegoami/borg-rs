@@ -73,7 +73,7 @@ class GateTests(unittest.TestCase):
     def test_missing_new_policy(self):
         path = self.dirs["check"] / "track-r.json"
         row = json.loads(path.read_text())
-        del row["entries"]["regional_fear_limit"]
+        del row["entries"]["monster_moves"]
         path.write_text(json.dumps(row))
         self.assertFalse(self.gate())
 

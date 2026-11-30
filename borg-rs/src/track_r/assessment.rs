@@ -195,3 +195,29 @@ impl RegionalFear {
         if self.depth == 100 { self.score.min(300) } else { self.score }
     }
 }
+
+#[derive(Clone, Copy)]
+pub(crate) struct PlayerCadence(pub(crate) u8);
+
+impl PlayerCadence {
+    pub(crate) fn turns(self) -> i32 {
+        let energy = i32::from(self.0);
+        (99 + energy) / energy
+    }
+}
+
+#[derive(Clone, Copy)]
+pub(crate) struct MonsterMoves {
+    pub(crate) horizon: i32,
+    pub(crate) player_turns: i32,
+    pub(crate) monster_energy: u8,
+    pub(crate) full_damage: bool,
+}
+
+impl MonsterMoves {
+    pub(crate) fn energy(self) -> i32 {
+        let moves = self.horizon * (self.player_turns * i32::from(self.monster_energy) / 10);
+        let moves = if self.full_damage { ((moves + 9) / 10) * 10 } else { moves };
+        moves.max(10)
+    }
+}

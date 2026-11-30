@@ -52,9 +52,11 @@ enum Entry {
     ConditionAdjustment,
     FearWeight,
     RegionalFearLimit,
+    PlayerCadence,
+    MonsterMoves,
 }
 
-const ENTRIES: [Entry; 10] = [
+const ENTRIES: [Entry; 12] = [
     Entry::WallLike,
     Entry::MonsterDanger,
     Entry::GridDanger,
@@ -65,6 +67,8 @@ const ENTRIES: [Entry; 10] = [
     Entry::ConditionAdjustment,
     Entry::FearWeight,
     Entry::RegionalFearLimit,
+    Entry::PlayerCadence,
+    Entry::MonsterMoves,
 ];
 
 impl Entry {
@@ -80,6 +84,8 @@ impl Entry {
             Self::ConditionAdjustment => "condition_adjustment",
             Self::FearWeight => "fear_weight",
             Self::RegionalFearLimit => "regional_fear_limit",
+            Self::PlayerCadence => "player_cadence",
+            Self::MonsterMoves => "monster_moves",
         }
     }
 }
@@ -284,6 +290,27 @@ pub(crate) fn regional_fear_limit(
 ) -> i32 {
     decide(Entry::RegionalFearLimit, native(input), || input.limited(), || {
         format!("{{\"score\":{},\"depth\":{}}}", input.score, input.depth)
+    })
+}
+
+pub(crate) fn player_cadence(
+    input: assessment::PlayerCadence,
+    native: fn(assessment::PlayerCadence) -> i32,
+) -> i32 {
+    decide(Entry::PlayerCadence, native(input), || input.turns(), || {
+        format!("{{\"player_energy\":{}}}", input.0)
+    })
+}
+
+pub(crate) fn monster_moves(
+    input: assessment::MonsterMoves,
+    native: fn(assessment::MonsterMoves) -> i32,
+) -> i32 {
+    decide(Entry::MonsterMoves, native(input), || input.energy(), || {
+        format!(
+            "{{\"horizon\":{},\"player_turns\":{},\"monster_energy\":{},\"full_damage\":{}}}",
+            input.horizon, input.player_turns, input.monster_energy, input.full_damage
+        )
     })
 }
 
