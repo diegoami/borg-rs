@@ -197,6 +197,66 @@ def smoke(builds, output, jobs):
     return paths, outcomes, len(names) * len(ARMS)
 
 
+def saved_outcome(attempt, save_hash, origin_turn, binary_hash):
+    summary = json.loads((attempt / "summary.json").read_text())
+    process = json.loads((attempt / "process.json").read_text())
+    if (read_id(attempt / "config.txt").get("save_sha256") != save_hash
+            or process.get("exit_code") != 0
+            or process.get("executable_sha256_before") != binary_hash
+            or process.get("executable_sha256_after") != binary_hash
+            or summary.get("loaded") is not True
+            or summary.get("loaded_turn") != origin_turn
+            or summary.get("exact_turns") is not True):
+        return "harness_failure"
+    return {"turns": "turn_cap", "death": "death"}.get(summary["stop_reason"], "harness_failure")
+
+
+def saved_controls(builds, output, jobs):
+    cases = ((101, 0, 0), (102, 2, 1))
+
+    def env_for(build, mode):
+        return {"PATH": os.environ["PATH"], "BORG_IMPL": "rust", "BORG_SHADOW": mode,
+                "BORGH_DATA_ROOT": str(build.source / "angband/lib"), "RUN_TIMEOUT_SECONDS": "120"}
+
+    paths = {str(seed): {arm: output / arm / str(seed) for arm in ARMS} for seed, _, _ in cases}
+    outcomes = {name: {} for name in paths}
+    native = builds["native"]
+    fixtures = {}
+    for seed, race, cls in cases:
+        name = str(seed)
+        origin = output / "origins" / name
+        subprocess.run([native.source / "harness/run.sh", origin, name, str(race), str(cls),
+                        "20000", "menu,living-save"], env=env_for(native, "off"), check=True)
+        summary = json.loads((origin / "summary.json").read_text())
+        if summary.get("stop_reason") != "turns":
+            raise ValueError(f"{name}: pinned donor did not finish the living-save start")
+        fixtures[name] = {"sha256": sha(origin / "final.save"), "turn": summary["game_turns"]}
+    (output / "saved-controls.json").write_text(json.dumps(fixtures, indent=2, sort_keys=True) + "\n")
+
+    def play(seed, race, cls, arm):
+        name = str(seed)
+        build = builds[arm]
+        attempt = paths[name][arm]
+        env = env_for(build, "off" if arm == "native" else arm)
+        env["SAVE_ROOT"] = str(output / "origins" / name)
+        result = subprocess.run([build.source / "harness/run.sh", attempt, name, str(race), str(cls),
+                                 "65000", "menu,keep-load-rng,save=final.save", "--", "-exact-turns"],
+                                env=env)
+        outcome = "harness_failure"
+        if result.returncode == 0:
+            fixture = fixtures[name]
+            outcome = saved_outcome(attempt, fixture["sha256"], fixture["turn"],
+                                    build.build_id["binary_sha256"])
+        return name, arm, outcome
+
+    with ThreadPoolExecutor(max_workers=jobs) as workers:
+        pending = [workers.submit(play, *case, arm) for case in cases for arm in ARMS]
+        for completed in as_completed(pending):
+            name, arm, outcome = completed.result()
+            outcomes[name][arm] = outcome
+    return paths, outcomes, len(cases) * len(ARMS)
+
+
 def zoo_start(cell):
     return f"{cell['suite']}/{cell['profile']}/{cell['seed']}"
 
@@ -288,7 +348,9 @@ def main():
     parser.add_argument("candidate", type=Path, help="vanilla harness output for the candidate")
     parser.add_argument("output", type=Path, help="fresh results directory")
     parser.add_argument("--candidate-commit", default=None, help="defaults to this checkout's HEAD")
-    parser.add_argument("--zoo-checkout", type=Path, help="run the pinned Zoo classes-18 instead of smoke")
+    suite = parser.add_mutually_exclusive_group()
+    suite.add_argument("--zoo-checkout", type=Path, help="run the pinned Zoo classes-18 instead of smoke")
+    suite.add_argument("--saved-controls", action="store_true", help="replay two living saves from the donor")
     parser.add_argument("--jobs", type=int, default=3)
     args = parser.parse_args()
     if args.jobs < 1:
@@ -306,6 +368,8 @@ def main():
         loader.exec_module(diff)
         if args.zoo_checkout:
             paths, outcomes, planned = zoo(builds, output, args.jobs, args.zoo_checkout.resolve())
+        elif args.saved_controls:
+            paths, outcomes, planned = saved_controls(builds, output, args.jobs)
         else:
             paths, outcomes, planned = smoke(builds, output, args.jobs)
         return 0 if comparison(paths, builds, diff, output, outcomes, planned) else 1

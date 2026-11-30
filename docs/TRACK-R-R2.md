@@ -112,3 +112,14 @@ quarter-HP conditions in their original order. Both modes see the
 same draw and apply the same penalties. Item, spell, and rest effects
 remain in the caller. The three-arm gate compares the resulting keys,
 messages, and deterministic game state alongside the two new receipts.
+
+## Saved continuation gate
+
+`harness/track-r/check.py DONOR CANDIDATE OUTPUT --saved-controls`
+builds two living saves from the pinned Rust donor's Warrior and Mage
+smoke births at 20,000 turns. The three arms each resume an isolated
+copy with the saved RNG and an exact 65,000-turn cap. The gate checks
+the pre-run save hash, native loaded turn, and executable identity.
+It retains the donor saves, raw attempt logs and the comparison.
+These replays extend coverage beyond fresh births while retaining the
+three-arm exact-match and per-policy coverage requirements.

@@ -7,7 +7,7 @@ from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 import unittest
 
-from check import ARMS, ENTRIES, STREAMS, Build, comparison, zoo_paths
+from check import ARMS, ENTRIES, STREAMS, Build, comparison, saved_outcome, zoo_paths
 
 
 class GateTests(unittest.TestCase):
@@ -90,6 +90,22 @@ class GateTests(unittest.TestCase):
         (self.output / "identity").write_text("parity_target=vanilla\nport_commit=wrong\n")
         with self.assertRaisesRegex(ValueError, "expected vanilla build at fixed"):
             Build.load(self.output, "fixed")
+
+    def test_saved_control_checks_the_input_and_loaded_boundary(self):
+        attempt = self.dirs["check"]
+        (attempt / "config.txt").write_text("save_sha256=fixture\n")
+        (attempt / "process.json").write_text(json.dumps({
+            "exit_code": 0,
+            "executable_sha256_before": "binary",
+            "executable_sha256_after": "binary",
+        }))
+        (attempt / "summary.json").write_text(json.dumps({
+            "loaded": True, "loaded_turn": 20004, "exact_turns": True, "stop_reason": "turns",
+        }))
+        self.assertEqual(saved_outcome(attempt, "fixture", 20004, "binary"), "turn_cap")
+        self.assertEqual(saved_outcome(attempt, "wrong", 20004, "binary"), "harness_failure")
+        self.assertEqual(saved_outcome(attempt, "fixture", 1, "binary"), "harness_failure")
+        self.assertEqual(saved_outcome(attempt, "fixture", 20004, "wrong"), "harness_failure")
 
     def test_zoo_keeps_both_profiles_with_the_same_seed(self):
         cells = [
