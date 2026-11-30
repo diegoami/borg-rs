@@ -68,6 +68,8 @@ use crate::headers::list_tvals_h::{TV_MUSHROOM, TV_POTION, TV_SCROLL, TV_WAND};
 use crate::headers::ui_event_h::keycode_t;
 use crate::headers::z_type_h::loc;
 use crate::state::BorgState;
+use crate::track_r::combat::{CombatChoice, CombatDomain, CombatSelection};
+use crate::track_r::effects::{observe_combat_scores, OrderedPairs};
 
 /// The module's globals (borg-fight-defend.c).
 #[derive(Default)]
@@ -3512,8 +3514,7 @@ fn borg_calculate_defense_effectiveness(st: &mut BorgState, what: i32, p1: i32) 
 
 /// Prepare to attack... this is setup for a battle (`borg_defend`).
 pub fn borg_defend(st: &mut BorgState, p1: i32) -> bool {
-    let mut b_n = 0;
-    let mut b_g = -1;
+    let mut best = CombatChoice::NONE;
 
     /* first try shifting the panels around so we can see better */
     if borg_defend_panel_shift(st) {
@@ -3552,34 +3553,32 @@ pub fn borg_defend(st: &mut BorgState, p1: i32) -> bool {
         }
     }
 
-    /* Analyze the possible setup moves */
+    let domain = CombatDomain::Defence;
+    let mut scores = crate::track_r::observing().then(OrderedPairs::new);
     for g in 0..BD_MAX {
-        /* Simulate */
-        let n = borg_calculate_defense_effectiveness(st, g, p1);
-
-        /* Track "best" attack */
-        if n <= b_n {
-            continue;
+        let score = borg_calculate_defense_effectiveness(st, g, p1);
+        if let Some(scores) = &mut scores {
+            scores.record(g, score);
         }
-
-        /* Track best */
-        b_g = g;
-        b_n = n;
+        best = crate::track_r::combat_selection(CombatSelection {
+            domain, best, candidate: CombatChoice { index: g, score },
+        });
     }
-
     /* Nothing good */
-    if b_n <= 0 {
+    if best.score <= 0 {
+        observe_combat_scores(domain, scores, best, None);
         return false;
     }
 
     /* Note */
-    borg_note(st, &format!("# Performing defense type {} with value {}", b_g, b_n));
+    borg_note(st, &format!("# Performing defense type {} with value {}", best.index, best.score));
 
     /* Instantiate */
     st.traits.simulate = false;
 
     /* Instantiate */
-    let _ = borg_calculate_defense_effectiveness(st, b_g, p1);
+    let result = borg_calculate_defense_effectiveness(st, best.index, p1);
+    observe_combat_scores(domain, scores, best, Some(result));
 
     /* Success */
     true

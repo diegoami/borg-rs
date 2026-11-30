@@ -45,7 +45,7 @@ use crate::headers::list_terrain_h::{FEAT_LAVA, FEAT_LESS, FEAT_NONE};
 use crate::headers::ui_event_h::keycode_t;
 use crate::headers::z_type_h::loc;
 use crate::state::BorgState;
-use crate::track_r::effects::{Effect, LandingDraws};
+use crate::track_r::effects::{Effect, OrderedPairs};
 use crate::track_r::escape::{
     self, CastingRisk, CriticalEscapePlan, DirectEscape, EmergencyCast, EmergencyPlan, EscapeThreshold,
     LandingRisk, StandardEscapePlan, StandardEscapeStage,
@@ -358,7 +358,7 @@ fn count_scary(
     // `ag` of C, as a position
     let mut ag = (st.borg.c.x, st.borg.c.y);
 
-    let mut draws = crate::track_r::observing().then(LandingDraws::new);
+    let mut draws = crate::track_r::observing().then(OrderedPairs::new);
 
     // Simulate 100 attempts
     let mut n = 0;
