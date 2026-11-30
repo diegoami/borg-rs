@@ -2743,6 +2743,8 @@ pub fn borg_danger(
     average: bool,
     full_damage: bool,
 ) -> i32 {
+    use crate::track_r::assessment::{FearWeight, RegionalFear};
+
     let mut p: i32 = 0;
 
     if !engine::square_in_bounds(x, y) {
@@ -2752,19 +2754,26 @@ pub fn borg_danger(
     // Base danger (from regional fear) but not within a vault.  Cheating the
     // floor grid
     if !engine::square_isvault(x, y) && st.borg.tr(BI_CDEPTH) <= 80 {
-        p += i32::from(st.danger.fear_region[(y / 11) as usize][(x / 11) as usize]) * c;
+        let input = FearWeight {
+            fear: st.danger.fear_region[(y / 11) as usize][(x / 11) as usize],
+            turns: c,
+        };
+        p += crate::track_r::fear_weight(input, native_fear_weight);
     }
 
     // Reduce regional fear on Depth 100
-    if st.borg.tr(BI_CDEPTH) == 100 && p >= 300 {
-        p = 300;
-    }
+    let regional = RegionalFear { score: p, depth: st.borg.tr(BI_CDEPTH) };
+    p = crate::track_r::regional_fear_limit(regional, native_regional_fear_limit);
 
     // Added danger (from a lot of monsters).
     // But do not add it if we have been bouncing for too long, or monster's
     // in a vault.  The fear_monsters[][] can induce some bouncy behavior.
     if st.borg.antibounce_count <= 200 && !engine::square_isvault(x, y) {
-        p += i32::from(st.danger.fear_monsters[y as usize][x as usize]) * c;
+        let input = FearWeight {
+            fear: st.danger.fear_monsters[y as usize][x as usize],
+            turns: c,
+        };
+        p += crate::track_r::fear_weight(input, native_fear_weight);
     }
 
     // C overrides the argument.  Grid danger is always the full (worst case)
@@ -2788,6 +2797,18 @@ pub fn borg_danger(
     }
 
     crate::track_r::grid_danger(crate::track_r::assessment::GridDanger(p), native_grid_danger)
+}
+
+fn native_fear_weight(input: crate::track_r::assessment::FearWeight) -> i32 {
+    i32::from(input.fear) * input.turns
+}
+
+fn native_regional_fear_limit(input: crate::track_r::assessment::RegionalFear) -> i32 {
+    if input.depth == 100 && input.score >= 300 {
+        300
+    } else {
+        input.score
+    }
 }
 
 fn native_grid_danger(p: i32) -> i32 {
@@ -2980,6 +3001,29 @@ mod tests {
             let input = ConditionDanger { score, confused, stunned };
             assert_eq!(input.adjusted(), expected);
             assert_eq!(input.adjusted(), native_condition_adjustment(input));
+        }
+    }
+
+    #[test]
+    fn track_r_grid_fear_preserves_signed_weight_and_depth_cap() {
+        use crate::track_r::assessment::{FearWeight, RegionalFear};
+
+        for (fear, turns, expected) in [(0, 8, 0), (70, 0, 0), (255, 3, 765), (255, -2, -510)] {
+            let input = FearWeight { fear, turns };
+            assert_eq!(input.score(), expected);
+            assert_eq!(input.score(), native_fear_weight(input));
+        }
+        for (score, depth, expected) in [
+            (-10, 100, -10),
+            (299, 100, 299),
+            (300, 100, 300),
+            (301, 100, 300),
+            (301, 99, 301),
+            (301, 101, 301),
+        ] {
+            let input = RegionalFear { score, depth };
+            assert_eq!(input.limited(), expected);
+            assert_eq!(input.limited(), native_regional_fear_limit(input));
         }
     }
 }

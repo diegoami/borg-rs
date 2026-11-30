@@ -83,3 +83,12 @@ integer arithmetic. The callers keep these adjustments at their
 original positions relative to Sleep, Crush and Confuse eligibility.
 Focused tests cover signed truncation, the level-25 boundary and
 simultaneous conditions. Both adjustments have their own gate entries.
+
+## Regional and nearby grid fear
+
+The grid caller still reads the same bounds, vault checks, depth and
+fear-map entries in the same order. The typed policies weight the two
+allowed fear contributions by the caller's horizon and apply the
+depth-100 limit to regional fear before nearby-monster fear is added.
+Monster visits and the final grid limit follow in their existing order.
+Focused tests cover the depth and score cutoffs and signed weighting.
