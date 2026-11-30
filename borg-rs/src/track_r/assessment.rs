@@ -133,3 +133,41 @@ impl CrushDanger {
         }
     }
 }
+
+#[derive(Clone, Copy)]
+pub(crate) struct SleepingDanger {
+    pub(crate) score: i32,
+    pub(crate) sleeping: Option<SleepingMonster>,
+}
+
+#[derive(Clone, Copy)]
+pub(crate) struct SleepingMonster {
+    pub(crate) alertness_percent: i32,
+    pub(crate) halve_danger: bool,
+}
+
+impl SleepingDanger {
+    pub(crate) fn adjusted(self) -> i32 {
+        match self.sleeping {
+            None => self.score,
+            Some(monster) => {
+                let score = if monster.halve_danger { self.score / 2 } else { self.score };
+                score + score * monster.alertness_percent / 100
+            }
+        }
+    }
+}
+
+#[derive(Clone, Copy)]
+pub(crate) struct ConditionDanger {
+    pub(crate) score: i32,
+    pub(crate) confused: bool,
+    pub(crate) stunned: bool,
+}
+
+impl ConditionDanger {
+    pub(crate) fn adjusted(self) -> i32 {
+        let score = if self.confused { self.score / 2 } else { self.score };
+        if self.stunned { score * 10 / 13 } else { score }
+    }
+}

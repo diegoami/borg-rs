@@ -2135,6 +2135,59 @@ fn ranged_sleep_danger(st: &BorgState, kill: &BorgKill, enabled: bool, distance:
     crate::track_r::sleep_danger(input, native_sleep_danger)
 }
 
+fn sleeping_danger_input(
+    score: i32,
+    awake: bool,
+    sleep: i32,
+    player_level: impl FnOnce() -> i32,
+) -> crate::track_r::assessment::SleepingDanger {
+    use crate::track_r::assessment::{SleepingDanger, SleepingMonster};
+
+    SleepingDanger {
+        score,
+        sleeping: (!awake).then(|| SleepingMonster {
+            alertness_percent: sleep + 5,
+            halve_danger: player_level() >= 25,
+        }),
+    }
+}
+
+fn native_sleeping_adjustment(input: crate::track_r::assessment::SleepingDanger) -> i32 {
+    let mut score = input.score;
+    if let Some(monster) = input.sleeping {
+        if monster.halve_danger {
+            score /= 2;
+        }
+        score += score * monster.alertness_percent / 100;
+    }
+    score
+}
+
+fn native_condition_adjustment(input: crate::track_r::assessment::ConditionDanger) -> i32 {
+    let mut score = input.score;
+    if input.confused {
+        score /= 2;
+    }
+    if input.stunned {
+        score = score * 10 / 13;
+    }
+    score
+}
+
+fn adjust_sleeping(st: &BorgState, kill: &BorgKill, sleep: i32, score: i32) -> i32 {
+    let input = sleeping_danger_input(score, kill.awake, sleep, || st.borg.tr(BI_CLEVEL));
+    crate::track_r::sleeping_adjustment(input, native_sleeping_adjustment)
+}
+
+fn adjust_confused_and_stunned(kill: &BorgKill, score: i32) -> i32 {
+    let input = crate::track_r::assessment::ConditionDanger {
+        score,
+        confused: kill.confused,
+        stunned: kill.stunned,
+    };
+    crate::track_r::condition_adjustment(input, native_condition_adjustment)
+}
+
 /// Calculate the danger to a grid from a monster (`borg_danger_one_kill`).
 ///
 /// Note that we are paranoid, especially about "monster speed",
@@ -2328,18 +2381,7 @@ fn danger_one_kill(
         }
     }
 
-    // Reduce danger from sleeping monsters
-    if !kill.awake {
-        let inc = r_ptr.sleep + 5;
-        // Reduce the fear if Borg is higher level
-        if st.borg.tr(BI_CLEVEL) >= 25 {
-            v1 /= 2;
-        }
-
-        // Tweak danger based on the "alertness" of the monster
-        // increase the danger for light sleepers
-        v1 += v1 * inc / 100;
-    }
+    v1 = adjust_sleeping(st, kill, r_ptr.sleep, v1);
     // Reduce danger from sleeping monsters with the sleep 2 spell
     if physical_sleep_danger(st, kill, flags.sleep_spell_ii && d == 1 && kill.awake) {
         // Under special circumstances force the damage to 0
@@ -2362,13 +2404,7 @@ fn danger_one_kill(
         v1 = 0;
     }
 
-    // Reduce danger from confused monsters
-    if kill.confused {
-        v1 /= 2;
-    }
-    if kill.stunned {
-        v1 = v1 * 10 / 13;
-    }
+    v1 = adjust_confused_and_stunned(kill, v1);
     if physical_sleep_danger(st, kill, flags.confuse_spell && kill.awake && !kill.confused) {
         // Under special circumstances force the damage to 0
         if st.borg.tr(BI_CLEVEL) < 20 && st.borg.tr(BI_CURHP) < st.borg.tr(BI_MAXHP) / 2 {
@@ -2576,18 +2612,7 @@ fn danger_one_kill(
         v2 += v2 * 12 / 10;
     }
 
-    // Reduce danger from sleeping monsters
-    if !kill.awake {
-        let inc = r_ptr.sleep + 5;
-        // weaklings and should still fear
-        if st.borg.tr(BI_CLEVEL) >= 25 {
-            v2 /= 2;
-        }
-
-        // Tweak danger based on the "alertness" of the monster
-        // increase the danger for light sleepers
-        v2 += v2 * inc / 100;
-    }
+    v2 = adjust_sleeping(st, kill, r_ptr.sleep, v2);
 
     // Reduce danger from sleeping monsters with the sleep 2 spell
     if ranged_sleep_danger(st, kill, flags.sleep_spell_ii, d) {
@@ -2607,14 +2632,7 @@ fn danger_one_kill(
     if flags.sleep_spell {
         v2 /= d + 2;
     }
-    // Reduce danger from confused monsters
-    if kill.confused {
-        v2 /= 2;
-    }
-    // Reduce danger from stunned monsters
-    if kill.stunned {
-        v2 = v2 * 10 / 13;
-    }
+    v2 = adjust_confused_and_stunned(kill, v2);
     if flags.confuse_spell {
         v2 /= 6;
     }
@@ -2934,6 +2952,34 @@ mod tests {
                 assert_eq!(input.applies(), below_hp_cutoff && floor);
                 assert_eq!(input.applies(), native_crush_danger(input));
             }
+        }
+    }
+
+    #[test]
+    fn track_r_sleeping_adjustment_preserves_level_read_and_rounding() {
+        let awake = sleeping_danger_input(101, true, 14, || unreachable!());
+        assert_eq!(awake.adjusted(), 101);
+        for (score, level, expected) in [(101, 24, 120), (101, 25, 59), (-101, 25, -59)] {
+            let input = sleeping_danger_input(score, false, 14, || level);
+            assert_eq!(input.adjusted(), expected);
+            assert_eq!(input.adjusted(), native_sleeping_adjustment(input));
+        }
+    }
+
+    #[test]
+    fn track_r_condition_adjustment_applies_confusion_before_stun() {
+        use crate::track_r::assessment::ConditionDanger;
+
+        for (score, confused, stunned, expected) in [
+            (19, false, false, 19),
+            (19, true, false, 9),
+            (19, false, true, 14),
+            (19, true, true, 6),
+            (-19, true, true, -6),
+        ] {
+            let input = ConditionDanger { score, confused, stunned };
+            assert_eq!(input.adjusted(), expected);
+            assert_eq!(input.adjusted(), native_condition_adjustment(input));
         }
     }
 }
