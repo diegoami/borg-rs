@@ -7,7 +7,7 @@ from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 import unittest
 
-from check import ARMS, ENTRIES, STREAMS, Build, comparison, saved_outcome, zoo_paths
+from check import ARMS, EFFECTS_LOG, ENTRIES, STREAMS, Build, comparison, saved_outcome, zoo_paths
 
 
 class GateTests(unittest.TestCase):
@@ -25,13 +25,33 @@ class GateTests(unittest.TestCase):
                 (directory / stream).write_text("stream")
         for arm in ARMS[1:]:
             self.write_receipt(arm, 42)
+            self.write_effects(arm)
 
     def write_receipt(self, arm, calls, mismatches=0, entry="wall_like"):
         entries = {name: {"calls": 42, "mismatches": 0, "first": None} for name in ENTRIES}
+        entries["recovery_roll"]["calls"] = 2
+        entries["healing_rest"]["calls"] = 1
+        entries["mana_rest"]["calls"] = 1
         first = {"input": 5000, "native": 2000, "candidate": 2001} if mismatches else None
         entries[entry] = {"calls": calls, "mismatches": mismatches, "first": first}
         row = {"schema": "borg-rs/track-r@2", "mode": arm, "entries": entries}
         (self.dirs[arm] / "track-r.json").write_text(json.dumps(row))
+
+    def write_effects(self, arm, draws=(3, 71)):
+        events = [{"event": "recovery_draw", "draw": draw} for draw in draws]
+        events += [
+            {"event": "rest", "kind": "healing", "effect": "note"},
+            {"event": "rest", "kind": "healing", "effect": "keys", "command": ord("&")},
+            {"event": "rest", "kind": "healing", "effect": "reset_bounce"},
+            {"event": "rest", "kind": "healing", "effect": "reset_invisibility"},
+            {"event": "desperate", "active": True},
+            {"event": "stair_flow", "up": True, "succeeded": False},
+            {"event": "desperate", "active": False},
+            {"event": "rest", "kind": "mana", "effect": "note"},
+            {"event": "rest", "kind": "mana", "effect": "keys", "command": ord("*")},
+            {"event": "rest", "kind": "mana", "effect": "leave_shop"},
+        ]
+        (self.dirs[arm] / EFFECTS_LOG).write_text("".join(json.dumps(event) + "\n" for event in events))
 
     def gate(self, same=True, planned_cells=3):
         diff = SimpleNamespace(compare_run=lambda *_: same)
@@ -57,6 +77,26 @@ class GateTests(unittest.TestCase):
     def test_different_coverage(self):
         self.write_receipt("check", 41)
         self.assertFalse(self.gate())
+
+    def test_detects_different_effect_order_with_equal_policy_calls(self):
+        self.write_effects("switch", draws=(71, 3))
+        self.assertFalse(self.gate())
+        report = json.loads((self.output / "comparison.json").read_text())
+        self.assertIn("1: check and switch ordered effects differ", report["failures"])
+
+    def test_missing_effect_log(self):
+        (self.dirs["check"] / EFFECTS_LOG).unlink()
+        self.assertFalse(self.gate())
+
+    def test_detects_wrong_effect_order_in_both_modes(self):
+        for arm in ARMS[1:]:
+            trace = self.dirs[arm] / EFFECTS_LOG
+            rows = trace.read_text().splitlines()
+            rows[2], rows[3] = rows[3], rows[2]
+            trace.write_text("\n".join(rows) + "\n")
+        self.assertFalse(self.gate())
+        report = json.loads((self.output / "comparison.json").read_text())
+        self.assertTrue(any("invalid healing rest effect order" in row for row in report["failures"]))
 
     def test_wrong_mode(self):
         (self.dirs["switch"] / "track-r.json").write_bytes((self.dirs["check"] / "track-r.json").read_bytes())

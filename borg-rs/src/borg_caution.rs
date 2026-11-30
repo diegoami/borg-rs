@@ -59,6 +59,7 @@ use crate::headers::ui_event_h::keycode_t;
 use crate::headers::z_type_h::loc;
 use crate::state::BorgState;
 use crate::track_r::caution::{RetreatPosition, RetreatStep, StairApproach, StairPlan};
+use crate::track_r::effects::Effect;
 
 const CLASS_WARRIOR: i32 = 0;
 const CLASS_MAGE: i32 = 1;
@@ -861,20 +862,19 @@ fn desperate_flow(st: &mut BorgState, plan: StairPlan) -> bool {
         return false;
     };
     st.borg.status.desperate = true;
+    crate::track_r::observe(Effect::Desperate(true));
     let ok = if up {
         borg_flow_stair_less(st, GOAL_FLEE, false)
     } else {
         borg_flow_stair_more(st, GOAL_FLEE, false, false)
     };
     if ok {
-        // Note
         borg_note(st, note);
-
-        st.borg.status.desperate = false;
-        return true;
     }
+    crate::track_r::observe(Effect::StairFlow { up, note, succeeded: ok });
     st.borg.status.desperate = false;
-    false
+    crate::track_r::observe(Effect::Desperate(false));
+    ok
 }
 
 /// Desperation: head for stairs (the "Flee on foot" block of
