@@ -32,6 +32,9 @@ pub(crate) enum Potion {
     CurePoison,
     CureLight,
     CureSerious,
+    Healing,
+    StarHealing,
+    Life,
     Boldness,
     Heroism,
     Berserk,
@@ -52,6 +55,7 @@ pub(crate) enum Treatment {
     CastAtHp(borg_spells, i32),
     Waybread,
     StaffCuring,
+    StaffHealing,
     HungerScroll,
     Quaff(Potion),
     ZapRod(Rod),
@@ -186,6 +190,7 @@ impl CheapCure {
 pub(crate) enum Cure {
     First(CheapCure),
     Later(LaterCure),
+    Combat(CombatCure),
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -299,5 +304,63 @@ impl LaterCure {
                 Activate(Activation::CureSerious),
             ],
         }
+    }
+}
+
+#[derive(Clone, Copy, Debug)]
+pub(crate) enum CombatCure {
+    SevereConfusion,
+    ManageableConfusion,
+    ConfusionWithStaff,
+    ConfusionWithoutStaff,
+    Blindness,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct CombatCurePlan(pub(crate) &'static [Treatment]);
+
+impl CombatCure {
+    pub(crate) fn plan(self) -> CombatCurePlan {
+        use Treatment::*;
+
+        CombatCurePlan(match self {
+            Self::SevereConfusion => &[
+                Quaff(Potion::StarHealing),
+                Quaff(Potion::Life),
+            ],
+            Self::ManageableConfusion => &[
+                CureMindMushroom,
+                Quaff(Potion::CureSerious),
+                CureCritical { force: false },
+                Quaff(Potion::Healing),
+                StaffHealing,
+                Activate(Activation::CureConfusion),
+                StaffCuring,
+            ],
+            Self::ConfusionWithStaff => &[
+                CureCritical { force: true },
+                Quaff(Potion::Healing),
+            ],
+            Self::ConfusionWithoutStaff => &[
+                CureCritical { force: true },
+                Quaff(Potion::CureSerious),
+                Quaff(Potion::Healing),
+            ],
+            Self::Blindness => &[
+                FastRecoveryMushroom,
+                Quaff(Potion::CureLight),
+                Quaff(Potion::CureSerious),
+                CureCritical { force: true },
+                StaffHealing,
+                StaffCuring,
+                Quaff(Potion::Healing),
+            ],
+        })
+    }
+}
+
+impl std::fmt::Display for CombatCurePlan {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "\"{:?}\"", self.0)
     }
 }

@@ -32,7 +32,7 @@ ENTRIES = (
     "blow_armor", "impact_blow", "elemental_spell", "summon_threat",
     "spell_effect_threat", "spell_mean", "spell_score", "utility_spell", "breath_threat",
     "special_spell_threat", "stair_rule", "back_away_danger", "back_away_tie", "critical_escape", "standard_escape", "retreat_route", "threat_speed",
-    "combat_healing", "combat_healing_roll",
+    "combat_healing", "combat_healing_roll", "combat_cure",
 )
 SAVED_COVERAGE = frozenset({
     "rod_rest", "elemental_spell", "summon_threat", "breath_threat", "special_spell_threat",
@@ -272,7 +272,7 @@ def effect_receipt(path, policy_calls):
                            "stair_succeeded", "stair_failed", "caution_move",
                            "critical_escape", "critical_phase", "standard_escape", "emergency_escape",
                            "emergency_kept_mana", "active_cures",
-                           "successful_cures", "first_cures", "later_cures"), 0)
+                           "successful_cures", "first_cures", "later_cures", "combat_cures"), 0)
     with path.open() as stream:
         rows = (json.loads(line) for line in stream)
         for event in rows:
@@ -284,7 +284,7 @@ def effect_receipt(path, policy_calls):
                 counts[kind] += 1
             elif kind == "begin_cure":
                 phase = event["pass"]
-                if phase not in ("first", "later"):
+                if phase not in ("first", "later", "combat"):
                     raise ValueError(f"{path}: unknown recovery pass {phase}")
                 counts[f"{phase}_cures"] += 1
                 counts["active_cures"] += 1
@@ -339,7 +339,8 @@ def effect_receipt(path, policy_calls):
             else:
                 raise ValueError(f"{path}: unknown observed effect {kind}")
     for effect, policy in (("recovery_draw", "recovery_roll"),
-                           ("combat_healing_draw", "combat_healing_roll"), ("landing_draws", "landing_risk"),
+                           ("combat_healing_draw", "combat_healing_roll"),
+                           ("combat_cures", "combat_cure"), ("landing_draws", "landing_risk"),
                            ("healing_rest", "healing_rest"), ("mana_rest", "mana_rest"),
                            ("rod_rest", "rod_rest"),
                            ("caution_move", "caution_move"), ("critical_escape", "critical_escape"),

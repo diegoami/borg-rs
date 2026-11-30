@@ -272,6 +272,11 @@ makes the same single decision draw at the original point and captures
 it in the ordered receipt. The cutoffs still skip normal healing only
 when stun, poison and bleeding permit it.
 
+Confusion and blindness share the existing treatment executor with
+recovery. Caution keeps the danger checks, teleport staff availability,
+blindness draw and success notes at their donor call sites. Each chosen
+recipe attempts the same items in order and ends at the first success.
+
 ## First recovery treatment pass
 
 The first pass compares the ordered recipes for the eleven recovery

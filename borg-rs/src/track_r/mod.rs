@@ -97,9 +97,10 @@ enum Entry {
     ThreatSpeed,
     CombatHealing,
     CombatHealingRoll,
+    CombatCure,
 }
 
-const ENTRIES: [Entry; 51] = [
+const ENTRIES: [Entry; 52] = [
     Entry::WallLike,
     Entry::MonsterDanger,
     Entry::GridDanger,
@@ -151,6 +152,7 @@ const ENTRIES: [Entry; 51] = [
     Entry::ThreatSpeed,
     Entry::CombatHealing,
     Entry::CombatHealingRoll,
+    Entry::CombatCure,
 ];
 
 impl Entry {
@@ -207,6 +209,7 @@ impl Entry {
             Self::ThreatSpeed => "threat_speed",
             Self::CombatHealing => "combat_healing",
             Self::CombatHealingRoll => "combat_healing_roll",
+            Self::CombatCure => "combat_cure",
         }
     }
 }
@@ -606,6 +609,13 @@ pub(crate) fn rest_needed(
             need.resource, need.current, need.maximum
         )
     })
+}
+
+pub(crate) fn combat_cure(
+    cure: recovery::cures::CombatCure,
+    native: fn(recovery::cures::CombatCure) -> recovery::cures::CombatCurePlan,
+) -> recovery::cures::CombatCurePlan {
+    decide(Entry::CombatCure, native(cure), || cure.plan(), || format!("\"{cure:?}\""))
 }
 
 pub(crate) fn cheap_recovery(
