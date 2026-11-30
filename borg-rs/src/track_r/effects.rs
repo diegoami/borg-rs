@@ -3,26 +3,26 @@
 use std::io::{self, Write};
 
 use super::caution::{CautionAction, CautionGoal, CautionResponse, GoalEffect, MoveEffect, StairChange, StairRule};
+use super::combat::{CombatChoice, CombatDomain};
 use super::escape::{DirectEscape, EmergencyCast, StandardEscapeStage};
 use super::recovery::cures::{Cure, Treatment};
 use super::recovery::{RestEffect, RestKind};
 
-/// FNV-1a over the little-endian y and x returned by each sampled pair.
-/// Keep a compact digest even when most landing candidates are rejected.
+/// FNV-1a over ordered pairs of little-endian signed integers.
 #[derive(Clone, Copy)]
-pub(crate) struct LandingDraws {
+pub(crate) struct OrderedPairs {
     pairs: u64,
     checksum: u64,
 }
 
-impl LandingDraws {
+impl OrderedPairs {
     pub(crate) fn new() -> Self {
         Self { pairs: 0, checksum: 0xcbf29ce484222325 }
     }
 
-    pub(crate) fn record(&mut self, y: i32, x: i32) {
+    pub(crate) fn record(&mut self, first: i32, second: i32) {
         self.pairs += 1;
-        for byte in y.to_le_bytes().into_iter().chain(x.to_le_bytes()) {
+        for byte in first.to_le_bytes().into_iter().chain(second.to_le_bytes()) {
             self.checksum ^= u64::from(byte);
             self.checksum = self.checksum.wrapping_mul(0x100000001b3);
         }
@@ -43,11 +43,12 @@ pub(crate) enum Effect {
     EmergencyAttempt { stage: u8, cast: EmergencyCast, succeeded: bool },
     FinishMana { succeeded: bool, value: i32 },
     CautionMove(MoveEffect),
+    CombatScores { domain: CombatDomain, scores: OrderedPairs, best: CombatChoice, executed: Option<i32> },
     CautionResponse { response: CautionResponse, attempted: [Option<CautionAction>; 2], succeeded: bool },
     BeginCautionGoal { goal: CautionGoal, active: bool },
     CautionGoal { goal: CautionGoal, effect: GoalEffect },
     StairChoice { rule: StairRule, change: StairChange },
-    Landing { distance: i32, scary: i32, draws: LandingDraws },
+    Landing { distance: i32, scary: i32, draws: OrderedPairs },
     Rest { kind: RestKind, effect: RestEffect },
     Desperate(bool),
     StairFlow { up: bool, note: &'static str, succeeded: bool },
@@ -118,6 +119,11 @@ impl Effect {
                 });
                 writeln!(out, "{{\"event\":\"caution_response\",\"response\":\"{response:?}\",\"attempted\":[{},{}],\"succeeded\":{succeeded}}}", names[0], names[1])
             }
+            Self::CombatScores { domain, scores, best, executed } => {
+                let executed = executed.map_or_else(|| "null".into(), |score| score.to_string());
+                writeln!(out, "{{\"event\":\"combat_scores\",\"domain\":\"{domain:?}\",\"candidates\":{},\"checksum\":\"{:016x}\",\"best\":{best},\"executed\":{executed}}}",
+                         scores.pairs, scores.checksum)
+            }
             Self::CautionMove(effect) => {
                 let (label, step) = match effect {
                     MoveEffect::SetGoal(step) => ("set_goal", Some(step)),
@@ -183,21 +189,32 @@ impl Effect {
     }
 }
 
+pub(crate) fn observe_combat_scores(
+    domain: CombatDomain,
+    scores: Option<OrderedPairs>,
+    best: CombatChoice,
+    executed: Option<i32>,
+) {
+    if let Some(scores) = scores {
+        super::observe(Effect::CombatScores { domain, scores, best, executed });
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
 
     #[test]
     fn track_r_landing_digest_keeps_pair_and_coordinate_order() {
-        let mut draws = LandingDraws::new();
+        let mut draws = OrderedPairs::new();
         draws.record(-2, 4);
         draws.record(25, 30);
 
-        let mut reversed_pairs = LandingDraws::new();
+        let mut reversed_pairs = OrderedPairs::new();
         reversed_pairs.record(25, 30);
         reversed_pairs.record(-2, 4);
 
-        let mut reversed_coordinates = LandingDraws::new();
+        let mut reversed_coordinates = OrderedPairs::new();
         reversed_coordinates.record(4, -2);
         reversed_coordinates.record(30, 25);
 

@@ -33,6 +33,8 @@ class GateTests(unittest.TestCase):
         entries["recovery_roll"]["calls"] = 2
         entries["combat_healing_roll"]["calls"] = 1
         entries["combat_cure"]["calls"] = 1
+        entries["attack_selection"]["calls"] = 3
+        entries["defence_selection"]["calls"] = 3
         entries["landing_risk"]["calls"] = 1
         entries["caution_move"]["calls"] = 1
         entries["caution_goal"]["calls"] = 2
@@ -72,6 +74,10 @@ class GateTests(unittest.TestCase):
             {"event": "rest", "kind": "mana", "effect": "leave_shop"},
             {"event": "landing_draws", "distance": 10, "scary": 3, "pairs": 150,
              "checksum": "8b117fbd2eae33bf"},
+            {"event": "combat_scores", "domain": "Attack", "candidates": 3,
+             "checksum": "8b117fbd2eae33bf", "best": {"index": 1, "score": 5}, "executed": 5},
+            {"event": "combat_scores", "domain": "Defence", "candidates": 3,
+             "checksum": "8b117fbd2eae33bf", "best": {"index": -1, "score": 0}, "executed": None},
             {"event": "caution_response", "response": "DefendFirst",
              "attempted": ["Defend", "Heal"], "succeeded": True},
             {"event": "begin_caution_goal", "goal": "Leaving", "active": False},
@@ -130,6 +136,11 @@ class GateTests(unittest.TestCase):
     def test_injected_direct_escape_attempt_out_of_order(self):
         receipt = self.dirs["switch"] / EFFECTS_LOG
         receipt.write_text(receipt.read_text().replace("DimensionDoor(5)", "TeleportSelf(5)"))
+        self.assertFalse(self.gate())
+
+    def test_injected_combat_selection_outside_candidate_list(self):
+        receipt = self.dirs["switch"] / EFFECTS_LOG
+        receipt.write_text(receipt.read_text().replace('"index": 1', '"index": 3'))
         self.assertFalse(self.gate())
 
     def test_injected_caution_goal_effects_reversed(self):

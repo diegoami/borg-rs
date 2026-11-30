@@ -9,6 +9,7 @@ use std::sync::{Mutex, OnceLock};
 
 pub(crate) mod assessment;
 pub(crate) mod caution;
+pub(crate) mod combat;
 pub(crate) mod effects;
 pub(crate) mod escape;
 pub(crate) mod recovery;
@@ -101,9 +102,11 @@ enum Entry {
     ThreatPressure,
     CautionGoal,
     CautionResponse,
+    AttackSelection,
+    DefenceSelection,
 }
 
-const ENTRIES: [Entry; 55] = [
+const ENTRIES: [Entry; 57] = [
     Entry::WallLike,
     Entry::MonsterDanger,
     Entry::GridDanger,
@@ -159,6 +162,8 @@ const ENTRIES: [Entry; 55] = [
     Entry::ThreatPressure,
     Entry::CautionGoal,
     Entry::CautionResponse,
+    Entry::AttackSelection,
+    Entry::DefenceSelection,
 ];
 
 impl Entry {
@@ -219,6 +224,8 @@ impl Entry {
             Self::ThreatPressure => "threat_pressure",
             Self::CautionGoal => "caution_goal",
             Self::CautionResponse => "caution_response",
+            Self::AttackSelection => "attack_selection",
+            Self::DefenceSelection => "defence_selection",
         }
     }
 }
@@ -585,6 +592,17 @@ pub(crate) fn caution_response(
     native: fn(caution::CautionResponse) -> caution::ResponsePlan,
 ) -> caution::ResponsePlan {
     decide(Entry::CautionResponse, native(response), || response.plan(), || format!("\"{response:?}\""))
+}
+
+pub(crate) fn combat_selection(input: combat::CombatSelection) -> combat::CombatChoice {
+    let entry = match input.domain {
+        combat::CombatDomain::Attack => Entry::AttackSelection,
+        combat::CombatDomain::Defence => Entry::DefenceSelection,
+    };
+    decide(entry, combat::native_combat_selection(input), || input.winner(), || {
+        format!("{{\"domain\":\"{:?}\",\"best\":{},\"candidate\":{}}}",
+                input.domain, input.best, input.candidate)
+    })
 }
 
 pub(crate) fn caution_move(

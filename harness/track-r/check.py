@@ -32,7 +32,7 @@ ENTRIES = (
     "blow_armor", "impact_blow", "elemental_spell", "summon_threat",
     "spell_effect_threat", "spell_mean", "spell_score", "utility_spell", "breath_threat",
     "special_spell_threat", "stair_rule", "back_away_danger", "back_away_tie", "critical_escape", "standard_escape", "retreat_route", "threat_speed",
-    "combat_healing", "combat_healing_roll", "combat_cure", "threat_pressure", "caution_goal", "caution_response",
+    "combat_healing", "combat_healing_roll", "combat_cure", "threat_pressure", "caution_goal", "caution_response", "attack_selection", "defence_selection",
 )
 SAVED_COVERAGE = frozenset({
     "rod_rest", "elemental_spell", "summon_threat", "breath_threat", "special_spell_threat",
@@ -273,12 +273,18 @@ def cure_receipt(rows, path):
     raise ValueError(f"{path}: unfinished recovery cure")
 
 
+def valid_fingerprint(checksum):
+    return (isinstance(checksum, str) and len(checksum) == 16
+            and all(digit in "0123456789abcdef" for digit in checksum))
+
+
 def effect_receipt(path, policy_calls):
     counts = dict.fromkeys(("recovery_draw", "combat_healing_draw", "landing_draws", "healing_rest", "mana_rest", "rod_rest",
                            "stair_succeeded", "stair_failed", "caution_move", "caution_goal", "caution_response",
                            "critical_escape", "critical_phase", "standard_escape", "emergency_escape",
                            "emergency_kept_mana", "active_cures",
-                           "successful_cures", "first_cures", "later_cures", "combat_cures"), 0)
+                           "successful_cures", "first_cures", "later_cures", "combat_cures",
+                           "attack_selection", "defence_selection", "attack_decisions", "defence_decisions"), 0)
     with path.open() as stream:
         rows = (json.loads(line) for line in stream)
         for event in rows:
@@ -310,6 +316,17 @@ def effect_receipt(path, policy_calls):
                     "AllowUp", "AllowDown", "BlockDown"
                 ):
                     raise ValueError(f"{path}: invalid stair flag effect")
+            elif kind == "combat_scores":
+                domain, candidates, best = event["domain"], event["candidates"], event["best"]
+                index, score, executed = best["index"], best["score"], event["executed"]
+                if (domain not in ("Attack", "Defence") or type(candidates) is not int or candidates <= 0
+                        or not valid_fingerprint(event["checksum"])
+                        or type(index) is not int or type(score) is not int
+                        or not ((index == -1 and score == 0 and executed is None)
+                                or (0 <= index < candidates and score > 0 and type(executed) is int))):
+                    raise ValueError(f"{path}: invalid combat score selection")
+                counts[f"{domain.lower()}_selection"] += candidates
+                counts[f"{domain.lower()}_decisions"] += 1
             elif kind == "caution_response":
                 planned = CAUTION_RESPONSES[event["response"]]
                 attempted, succeeded = tuple(event["attempted"]), event["succeeded"]
@@ -340,8 +357,7 @@ def effect_receipt(path, policy_calls):
                 pairs, checksum, scary = event["pairs"], event["checksum"], event["scary"]
                 if (event["distance"] not in (10, 100) or type(pairs) is not int or pairs < 100
                         or type(scary) is not int or not 0 <= scary <= 100
-                        or not isinstance(checksum, str) or len(checksum) != 16
-                        or any(digit not in "0123456789abcdef" for digit in checksum)):
+                        or not valid_fingerprint(checksum)):
                     raise ValueError(f"{path}: invalid landing draws")
                 counts[kind] += 1
             elif kind == "rest":
@@ -364,7 +380,8 @@ def effect_receipt(path, policy_calls):
                 raise ValueError(f"{path}: unknown observed effect {kind}")
     for effect, policy in (("recovery_draw", "recovery_roll"),
                            ("combat_healing_draw", "combat_healing_roll"),
-                           ("combat_cures", "combat_cure"), ("landing_draws", "landing_risk"),
+                           ("combat_cures", "combat_cure"),
+                           ("attack_selection", "attack_selection"), ("defence_selection", "defence_selection"), ("landing_draws", "landing_risk"),
                            ("healing_rest", "healing_rest"), ("mana_rest", "mana_rest"),
                            ("rod_rest", "rod_rest"),
                            ("caution_response", "caution_response"), ("caution_goal", "caution_goal"), ("caution_move", "caution_move"), ("critical_escape", "critical_escape"),

@@ -63,6 +63,8 @@ use crate::headers::list_tvals_h::{
 use crate::headers::ui_event_h::keycode_t;
 use crate::headers::z_type_h::loc;
 use crate::state::BorgState;
+use crate::track_r::combat::{CombatChoice, CombatDomain, CombatSelection};
+use crate::track_r::effects::{observe_combat_scores, OrderedPairs};
 
 /// The module's globals (borg-fight-attack.c).
 pub struct FightAttackState {
@@ -4437,8 +4439,7 @@ pub fn borg_calculate_attack_effectiveness(st: &mut BorgState, attack_type: i32)
 /// we should "expect" certain results, and take note of failure to observe
 /// those effects.  XXX XXX XXX
 pub fn borg_attack(st: &mut BorgState, boosted_bravery: bool) -> bool {
-    let mut b_n = 0;
-    let mut b_g: i32 = -1;
+    let mut best = CombatChoice::NONE;
     let mut adjacent_monster = false;
 
     /* Nobody around */
@@ -4576,35 +4577,33 @@ pub fn borg_attack(st: &mut BorgState, boosted_bravery: bool) -> bool {
         BF_ACT_STARLIGHT as i32
     };
 
-    /* Analyze the possible attacks */
+    let domain = CombatDomain::Attack;
+    let mut scores = crate::track_r::observing().then(OrderedPairs::new);
     for g in 0..max_attacks {
-        /* Simulate */
-        let n = borg_calculate_attack_effectiveness(st, g);
-
-        /* Track "best" attack  <= */
-        if n <= b_n {
-            continue;
+        let score = borg_calculate_attack_effectiveness(st, g);
+        if let Some(scores) = &mut scores {
+            scores.record(g, score);
         }
-
-        /* Track best */
-        b_g = g;
-        b_n = n;
+        best = crate::track_r::combat_selection(CombatSelection {
+            domain, best, candidate: CombatChoice { index: g, score },
+        });
     }
-
     /* Nothing good */
-    if b_n <= 0 {
+    if best.score <= 0 {
+        observe_combat_scores(domain, scores, best, None);
         st.traits.attacking = false;
         return false;
     }
 
     /* Note */
-    borg_note(st, &format!("# Performing attack type {} with value {}.", b_g, b_n));
+    borg_note(st, &format!("# Performing attack type {} with value {}.", best.index, best.score));
 
     /* Instantiate */
     st.traits.simulate = false;
 
     /* Instantiate */
-    let _ = borg_calculate_attack_effectiveness(st, b_g);
+    let result = borg_calculate_attack_effectiveness(st, best.index);
+    observe_combat_scores(domain, scores, best, Some(result));
 
     st.traits.attacking = false;
 
