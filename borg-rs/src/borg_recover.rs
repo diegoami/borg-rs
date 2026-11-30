@@ -40,7 +40,7 @@ use crate::headers::list_tvals_h::{TV_FOOD, TV_MUSHROOM, TV_ROD};
 use crate::headers::ui_event_h::keycode_t;
 use crate::state::BorgState;
 use crate::track_r::effects::Effect;
-use crate::track_r::recovery::{RestEffect, RestKind, RestPlan};
+use crate::track_r::recovery::{RestEffect, RestKind, RestNeed, RestPlan, RestResource};
 
 /// `GOAL_RECOVER` (borg-flow.h): the goal of flowing somewhere safe to rest.
 const GOAL_RECOVER: i16 = 9;
@@ -413,7 +413,7 @@ pub fn borg_recover(st: &mut BorgState) -> bool {
     /*** Just Rest ***/
 
     // Rest until healed
-    let sp_tenths = if st.borg.tr(BI_CDEPTH) > 85 { 7 } else { 6 };
+    let depth = st.borg.tr(BI_CDEPTH);
     if st.borg.tr(BI_ISBLIND) == 0
         && st.borg.tr(BI_ISPOISONED) == 0
         && st.borg.tr(BI_ISCUT) == 0
@@ -424,8 +424,8 @@ pub fn borg_recover(st: &mut BorgState) -> bool {
             || st.borg.tr(BI_ISAFRAID) != 0
             || st.borg.tr(BI_ISSTUN) != 0
             || st.borg.tr(BI_ISHEAVYSTUN) != 0
-            || st.borg.tr(BI_CURHP) < st.borg.tr(BI_MAXHP)
-            || st.borg.tr(BI_CURSP) < st.borg.tr(BI_MAXSP) * sp_tenths / 10)
+            || rest_needed(st, RestResource::HitPoints)
+            || rest_needed(st, RestResource::HealingMana { depth }))
         && borg_flow_misc::borg_check_rest(st, st.borg.c.y, st.borg.c.x)
         && !st.borg.mon.scary
         && p <= i32::from(
@@ -447,7 +447,7 @@ pub fn borg_recover(st: &mut BorgState) -> bool {
     // Hack to recharge mana if a low level mage or priest
     if st.borg.tr(BI_MAXSP) != 0
         && (st.borg.tr(BI_CLEVEL) <= 40 || st.borg.tr(BI_CDEPTH) >= 85)
-        && st.borg.tr(BI_CURSP) < st.borg.tr(BI_MAXSP) * 8 / 10
+        && rest_needed(st, RestResource::RefillMana)
         && p < i32::from(st.borg.avoidance) / 10
         && borg_flow_misc::borg_check_rest(st, st.borg.c.y, st.borg.c.x)
         && st.borg.tr(BI_ISWEAK) == 0
@@ -462,6 +462,27 @@ pub fn borg_recover(st: &mut BorgState) -> bool {
 
     // Nope
     false
+}
+
+fn rest_needed(st: &BorgState, resource: RestResource) -> bool {
+    let (current, maximum) = match resource {
+        RestResource::HitPoints => (st.borg.tr(BI_CURHP), st.borg.tr(BI_MAXHP)),
+        RestResource::HealingMana { .. } | RestResource::RefillMana => {
+            (st.borg.tr(BI_CURSP), st.borg.tr(BI_MAXSP))
+        }
+    };
+    crate::track_r::rest_needed(RestNeed { resource, current, maximum }, native_rest_needed)
+}
+
+fn native_rest_needed(need: RestNeed) -> bool {
+    match need.resource {
+        RestResource::HitPoints => need.current < need.maximum,
+        RestResource::HealingMana { depth } => {
+            let sp_tenths = if depth > 85 { 7 } else { 6 };
+            need.current < need.maximum * sp_tenths / 10
+        }
+        RestResource::RefillMana => need.current < need.maximum * 8 / 10,
+    }
 }
 
 fn native_rest_plan(kind: RestKind) -> RestPlan {
@@ -514,6 +535,23 @@ fn native_recovery_roll(input: crate::track_r::recovery::RecoveryRoll) -> i32 {
 mod tests {
     use super::*;
     use crate::track_r::recovery::{RecoveryRisk, RecoveryRoll};
+
+    #[test]
+    fn track_r_rest_need_keeps_strict_hp_and_mana_cutoffs() {
+        for (resource, maximum, threshold) in [
+            (RestResource::HitPoints, 31, 31),
+            (RestResource::HealingMana { depth: 85 }, 37, 22),
+            (RestResource::HealingMana { depth: 86 }, 37, 25),
+            (RestResource::RefillMana, 37, 29),
+            (RestResource::RefillMana, 0, 0),
+        ] {
+            for (current, expected) in [(threshold - 1, true), (threshold, false)] {
+                let need = RestNeed { resource, current, maximum };
+                assert_eq!(native_rest_needed(need), expected);
+                assert_eq!(need.needs_rest(), expected);
+            }
+        }
+    }
 
     #[test]
     fn track_r_recovery_rest_keeps_effect_order() {

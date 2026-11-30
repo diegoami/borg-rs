@@ -68,3 +68,29 @@ impl fmt::Display for RestPlan {
         write!(f, "\"{:?}\"", self.0)
     }
 }
+
+#[derive(Clone, Copy, Debug)]
+pub(crate) enum RestResource {
+    HitPoints,
+    HealingMana { depth: i32 },
+    RefillMana,
+}
+
+#[derive(Clone, Copy)]
+pub(crate) struct RestNeed {
+    pub(crate) resource: RestResource,
+    pub(crate) current: i32,
+    pub(crate) maximum: i32,
+}
+
+impl RestNeed {
+    pub(crate) fn needs_rest(self) -> bool {
+        let target = match self.resource {
+            RestResource::HitPoints => self.maximum,
+            RestResource::HealingMana { depth: 86.. } => self.maximum * 7 / 10,
+            RestResource::HealingMana { .. } => self.maximum * 6 / 10,
+            RestResource::RefillMana => self.maximum * 8 / 10,
+        };
+        self.current < target
+    }
+}
