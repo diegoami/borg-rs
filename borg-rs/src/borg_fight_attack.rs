@@ -2346,7 +2346,9 @@ fn borg_attack_aux_rest(st: &mut BorgState) -> i32 {
     };
     match crate::track_r::attack_wait(wait, native_attack_wait) {
         WaitDecision::Reject => 0,
-        WaitDecision::Score => 1,
+        // A pre-scan decision here is already recorded as a mismatch.
+        // Finish the replay without applying any wait effects.
+        WaitDecision::Score | WaitDecision::Scan | WaitDecision::Clear => 1,
         WaitDecision::Execute => {
             let effects = crate::track_r::attack_wait_effects(native_wait_effects);
             for effect in effects.0 {
@@ -2366,7 +2368,6 @@ fn borg_attack_aux_rest(st: &mut BorgState) -> i32 {
             }
             1
         }
-        WaitDecision::Scan | WaitDecision::Clear => unreachable!("waiting scan has already finished"),
     }
 }
 

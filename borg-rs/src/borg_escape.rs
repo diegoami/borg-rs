@@ -891,11 +891,18 @@ fn try_standard_escape<const N: usize>(
 ) -> bool {
     let plan = crate::track_r::standard_escape_plan(stage, allow_fail, native, policy);
     crate::track_r::observe(Effect::BeginStandardEscape { stage, allow_fail });
-    plan.0.into_iter().any(|attempt| {
+    try_escape_attempts(plan, |attempt| {
         let succeeded = attempt_direct_escape(st, attempt);
         crate::track_r::observe(Effect::StandardEscapeAttempt { attempt, succeeded });
         succeeded
     })
+}
+
+fn try_escape_attempts<const N: usize>(
+    plan: StandardEscapePlan<N>,
+    attempt: impl FnMut(DirectEscape) -> bool,
+) -> bool {
+    plan.0.into_iter().any(attempt)
 }
 
 fn native_emergency_plan() -> EmergencyPlan {
@@ -1474,6 +1481,37 @@ pub fn borg_escape(st: &mut BorgState, b_q: i32) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn track_r_twitch_escape_exhausts_phase_and_reaches_level_exit() {
+        use DirectEscape::*;
+
+        for plan in [native_tier_three_phase(25), escape::tier_three_phase(25)] {
+            let mut observed = Vec::new();
+            assert!(!try_escape_attempts(plan, |attempt| {
+                observed.push(attempt);
+                false
+            }));
+            assert_eq!(observed, [PhaseDoor(25), Portal(25), ActivatePhase, ReadPhase]);
+        }
+        for plan in [native_tier_eight_teleport(25), escape::tier_eight_teleport(25)] {
+            let mut observed = Vec::new();
+            assert!(try_escape_attempts(plan, |attempt| {
+                observed.push(attempt);
+                attempt == LeaveLevel
+            }));
+            assert_eq!(observed, [
+                DimensionDoor(25), TeleportSelf(25), Portal(25), ActivateTeleport, ReadTeleport,
+                StaffTeleportChecked, LeaveLevel,
+            ]);
+            let mut observed = Vec::new();
+            assert!(try_escape_attempts(plan, |attempt| {
+                observed.push(attempt);
+                attempt == Portal(25)
+            }));
+            assert_eq!(observed, [DimensionDoor(25), TeleportSelf(25), Portal(25)]);
+        }
+    }
 
     #[test]
     fn track_r_standard_escape_keeps_each_tier_two_and_three_order() {

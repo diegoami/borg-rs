@@ -83,11 +83,28 @@ projection and compares the resulting danger between candidate modes.
 The wait fallback can clear a prior wait during simulation before
 scanning monsters. An eligible simulation scores one. Execution queues
 the wait key, names the monster and sets the waiting flag in that order.
-The saved suite requires an executed wait. The receipt validates both
-flag clearing and the applied effect order.
+The saved suite requires each candidate mode to execute a wait and clear
+an earlier wait flag. The receipt validates the cleared flag and the
+applied effect order. An unexpected pre-scan decision after the scan
+scores one without applying wait effects, so the finished replay can
+report the mismatch.
 
 ## Combat draws
 
 Attack skips use the native random value after the original simulation
 and class checks. The receipt compares the draw and strict cutoff in
 order and requires one recorded draw for each decision.
+
+## Rare escape controls carried from R2
+
+The three pinned smoke starts have a separate fresh Human Mage control
+at seed `660`. The donor and both candidate modes execute the tier-five
+phase fallback before the run ends. Both candidate receipts require the
+actual fallback sequence. The executable hash is verified before and
+after each run. Reloading a saved version changes this start's route.
+
+Tier eight uses a constructed executor case. It covers phase exhaustion,
+teleport success before later attempts, and leaving the level after all
+previous attempts fail. This exercises the live attempt iteration with
+fixed outcomes. The deterministic game replays have yet to reach the
+tier-eight attempt sequences.

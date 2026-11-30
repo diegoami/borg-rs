@@ -7,7 +7,7 @@ from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 import unittest
 
-from check import (ARMS, EFFECTS_LOG, ENTRIES, STREAMS, Build, comparison,
+from check import (ARMS, EFFECTS_LOG, ENTRIES, SAVED_EFFECTS, STREAMS, Build, comparison,
                    coverage_entries, missing_escape_stages, saved_outcome, zoo_paths)
 
 
@@ -123,7 +123,8 @@ class GateTests(unittest.TestCase):
         diff = SimpleNamespace(compare_run=lambda *_: same)
         with contextlib.redirect_stderr(io.StringIO()), contextlib.redirect_stdout(io.StringIO()):
             return comparison({"1": self.dirs}, self.builds, diff, self.output,
-                              self.outcomes, planned_cells, required)
+                              self.outcomes, planned_cells, required,
+                              required_effects=SAVED_EFFECTS if require_saved else ())
 
     def test_valid(self):
         self.assertTrue(self.gate())
@@ -162,6 +163,22 @@ class GateTests(unittest.TestCase):
         self.assertFalse(self.gate(require_saved=True))
         report = json.loads((self.output / "comparison.json").read_text())
         self.assertIn("check: attack_wait_effects has no coverage", report["failures"])
+
+    def test_saved_suite_requires_clearing_a_combat_wait(self):
+        self.gate(require_saved=True)
+        report = json.loads((self.output / "comparison.json").read_text())
+        for arm in ARMS[1:]:
+            self.assertEqual(report["effect_coverage"][arm]["clear_combat_waiting"], 1)
+            self.assertNotIn(f"{arm}: clear_combat_waiting has no effect coverage", report["failures"])
+            receipt = self.dirs[arm] / EFFECTS_LOG
+            events = [line for line in receipt.read_text().splitlines()
+                      if json.loads(line)["event"] != "clear_combat_waiting"]
+            receipt.write_text("\n".join(events) + "\n")
+        self.assertTrue(self.gate())
+        self.assertFalse(self.gate(require_saved=True))
+        report = json.loads((self.output / "comparison.json").read_text())
+        for arm in ARMS[1:]:
+            self.assertIn(f"{arm}: clear_combat_waiting has no effect coverage", report["failures"])
 
     def test_saved_suite_requires_resistance_projections(self):
         for arm in ARMS[1:]:

@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Compare the pinned Track R Rust donor with the candidate in check and switch."""
 import argparse
+from collections import Counter
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import dataclass
 import hashlib
@@ -41,6 +42,7 @@ SAVED_COVERAGE = frozenset({
     "back_away_danger", "ammo_choice", "defence_improvement", "resistance_projection",
     "attack_wait_effects",
 })
+SAVED_EFFECTS = ("clear_combat_waiting",)
 ZOO_COVERAGE = frozenset({"back_away_tie"})
 STREAMS = ("keys.log", "messages.log", "state.log", "summary.json")
 EFFECTS_LOG = "track-r-effects.jsonl"
@@ -429,9 +431,11 @@ def coverage_entries(*, saved=False, zoo=False):
                  if (saved or entry not in SAVED_COVERAGE) and (zoo or entry not in ZOO_COVERAGE))
 
 
-def comparison(paths, builds, diff, output, outcomes, planned_cells, required_entries=ENTRIES):
+def comparison(paths, builds, diff, output, outcomes, planned_cells, required_entries=ENTRIES,
+               *, required_effects=()):
     failures, pairs = [], []
     coverage = {mode: dict.fromkeys(ENTRIES, 0) for mode in ARMS[1:]}
+    effect_coverage = {mode: Counter() for mode in ARMS[1:]}
     examined = set()
     for name, dirs in paths.items():
         row = {"start": name, "arms": {}, "matches": {}}
@@ -452,7 +456,9 @@ def comparison(paths, builds, diff, output, outcomes, planned_cells, required_en
                         raise ValueError("native donor emitted a candidate receipt")
                 else:
                     counts = receipt(directory / "track-r.json", arm)
-                    row["arms"][arm]["effects"] = effect_receipt(directory / EFFECTS_LOG, counts)
+                    effects = effect_receipt(directory / EFFECTS_LOG, counts)
+                    row["arms"][arm]["effects"] = effects
+                    effect_coverage[arm].update(effects["counts"])
                     row["arms"][arm]["policy_calls"] = counts
                     for entry, calls in counts.items():
                         coverage[arm][entry] += calls
@@ -481,9 +487,13 @@ def comparison(paths, builds, diff, output, outcomes, planned_cells, required_en
         for entry in required_entries:
             if not counts[entry]:
                 failures.append(f"{arm}: {entry} has no coverage")
+        for effect in required_effects:
+            if not effect_coverage[arm][effect]:
+                failures.append(f"{arm}: {effect} has no effect coverage")
     report = {
         "builds": {arm: builds[arm].build_id for arm in ARMS},
         "coverage": coverage, "required_entries": sorted(required_entries),
+        "effect_coverage": effect_coverage, "required_effects": sorted(required_effects),
         "pairs": pairs, "failures": failures,
         "coverage_scope": "suite", "planned_cells": planned_cells,
         "examined_cells": len(examined),
@@ -497,12 +507,30 @@ def comparison(paths, builds, diff, output, outcomes, planned_cells, required_en
     return not failures
 
 
+def mage_fallback_start(build, attempt, arm, env):
+    result = subprocess.run([build.source / "harness/run.sh", attempt, "660", "0", "1", "85000",
+                             "menu", "--", "-exact-turns"], env=env)
+    if result.returncode != 0:
+        return "harness_failure"
+    process = json.loads((attempt / "process.json").read_text())
+    binary = build.build_id["binary_sha256"]
+    if (process.get("exit_code") != 0 or process.get("executable_sha256_before") != binary
+            or process.get("executable_sha256_after") != binary):
+        return "harness_failure"
+    summary = json.loads((attempt / "summary.json").read_text())
+    if (b"# Danger Level 5.3" not in (attempt / "messages.log").read_bytes()
+            or (arm != "native" and missing_escape_stages(attempt / EFFECTS_LOG, ("TierFiveFallbackPhase",)))):
+        raise ValueError(f"{arm}: Human Mage seed 660 did not execute the tier-five fallback")
+    return {"turns": "turn_cap", "death": "death"}.get(summary["stop_reason"], "harness_failure")
+
+
 def smoke(builds, output, jobs):
     suite = builds["native"].source / "harness/suites/smoke"
     names = [line.split()[0] for line in suite.read_text().splitlines()
              if line.strip() and not line.lstrip().startswith("#")]
-    paths = {name: {arm: output / arm / name for arm in ARMS} for name in names}
-    outcomes = {name: {} for name in names}
+    targeted = "targeted-mage-660"
+    paths = {name: {arm: output / arm / name for arm in ARMS} for name in (*names, targeted)}
+    outcomes = {name: {} for name in paths}
     for arm, build in builds.items():
         if sha(build.source / "harness/suites/smoke") != sha(suite):
             raise ValueError(f"{arm}: smoke suite differs from the donor's suite")
@@ -520,7 +548,8 @@ def smoke(builds, output, jobs):
                 summary = json.loads(summary_path.read_text())
                 outcome = {"turns": "turn_cap", "death": "death"}.get(summary["stop_reason"], "harness_failure")
             outcomes[name][arm] = outcome
-    return paths, outcomes, len(names) * len(ARMS)
+        outcomes[targeted][arm] = mage_fallback_start(build, paths[targeted][arm], arm, env)
+    return paths, outcomes, len(paths) * len(ARMS)
 
 
 def saved_outcome(attempt, save_hash, origin_turn, binary_hash):
@@ -776,7 +805,9 @@ def main():
         else:
             paths, outcomes, planned = smoke(builds, output, args.jobs)
         required_entries = coverage_entries(saved=args.saved_controls, zoo=bool(args.zoo_checkout))
-        return 0 if comparison(paths, builds, diff, output, outcomes, planned, required_entries) else 1
+        required_effects = SAVED_EFFECTS if args.saved_controls else ()
+        return 0 if comparison(paths, builds, diff, output, outcomes, planned, required_entries,
+                               required_effects=required_effects) else 1
     except (OSError, ValueError, KeyError, TypeError, subprocess.CalledProcessError) as err:
         print(f"Track R: {err}", file=sys.stderr)
         return 2
