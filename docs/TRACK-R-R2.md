@@ -51,3 +51,22 @@ the skipped inputs are never read. The three-arm gate requires a
 `protection_from_evil` entry with suite-wide coverage and zero mismatches.
 The focused tests supply the eligibility combinations. The Zoo run
 checks exact gameplay for the states reached in its starts.
+
+## Sleep and Crush eligibility
+
+The sleep policy covers the physical adjustments for Sleep, Sleep II
+and Confuse and the separate ranged Sleep II rule. Physical eligibility
+uses player level minus 15. Ranged eligibility uses the donor's piecewise
+limit and still reads the player level before checking proximity and
+monster flags. Both paths preserve the resistance and unique checks.
+
+Crush requires estimated remaining HP below four times player level and
+a visible floor. The native boundary still reads the grid only below the
+HP threshold and tests visibility before floor. The existing callers
+apply the selected result to the same score as the donor, including the
+special vanilla assignment in the ranged block.
+
+An inactive condition is an explicit policy input. The gate counts the
+decisions reached in play, including inactive ones. Focused tests cover
+active thresholds and skipped reads. A successful fresh-start gate alone
+does not establish that a spell was available or cast.

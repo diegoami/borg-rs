@@ -17,7 +17,10 @@ ROOT = Path(__file__).resolve().parents[2]
 DONOR = "a4ccd0db06a35f680074a6a0218f1c5ab18285bf"
 ZOO = "207efe2eddf6ea6fb6bf487dd87f08333222d502"
 ARMS = ("native", "check", "switch")
-ENTRIES = ("wall_like", "monster_danger", "grid_danger", "protection_from_evil")
+ENTRIES = (
+    "wall_like", "monster_danger", "grid_danger", "protection_from_evil",
+    "sleep_danger", "crush_danger",
+)
 STREAMS = ("keys.log", "messages.log", "state.log", "summary.json")
 PIN_FIELDS = ("parity_target", "upstream_commit", "upstream_borg_tree",
               "upstream_data_tree", "overlay_sha256")

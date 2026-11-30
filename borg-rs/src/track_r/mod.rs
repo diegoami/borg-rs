@@ -46,13 +46,17 @@ enum Entry {
     MonsterDanger,
     GridDanger,
     ProtectionFromEvil,
+    SleepDanger,
+    CrushDanger,
 }
 
-const ENTRIES: [Entry; 4] = [
+const ENTRIES: [Entry; 6] = [
     Entry::WallLike,
     Entry::MonsterDanger,
     Entry::GridDanger,
     Entry::ProtectionFromEvil,
+    Entry::SleepDanger,
+    Entry::CrushDanger,
 ];
 
 impl Entry {
@@ -62,6 +66,8 @@ impl Entry {
             Self::MonsterDanger => "monster_danger",
             Self::GridDanger => "grid_danger",
             Self::ProtectionFromEvil => "protection_from_evil",
+            Self::SleepDanger => "sleep_danger",
+            Self::CrushDanger => "crush_danger",
         }
     }
 }
@@ -176,6 +182,53 @@ pub(crate) fn protection_from_evil(
             EvilProtection::AgainstEvil { player_level, monster_level } => format!(
                 "{{\"kind\":\"against_evil\",\"player_level\":{player_level},\"monster_level\":{monster_level}}}"
             ),
+        }
+    })
+}
+
+pub(crate) fn sleep_danger(
+    input: assessment::SleepDanger,
+    native: fn(assessment::SleepDanger) -> bool,
+) -> bool {
+    use assessment::{SleepDanger, SleepLimit};
+
+    decide(Entry::SleepDanger, native(input), || input.applies(), || {
+        match input {
+            SleepDanger::Inactive => r#"{"kind":"inactive"}"#.into(),
+            SleepDanger::Resistant => r#"{"kind":"resistant"}"#.into(),
+            SleepDanger::Unique => r#"{"kind":"unique"}"#.into(),
+            SleepDanger::Eligible { monster_level, limit } => {
+                let (rule, player_level) = match limit {
+                    SleepLimit::Physical(level) => ("physical", level),
+                    SleepLimit::Ranged(level) => ("ranged", level),
+                };
+                format!(
+                    "{{\"kind\":\"{rule}\",\"monster_level\":{monster_level},\"player_level\":{player_level}}}"
+                )
+            }
+        }
+    })
+}
+
+pub(crate) fn crush_danger(
+    input: assessment::CrushDanger,
+    native: fn(assessment::CrushDanger) -> bool,
+) -> bool {
+    use assessment::CrushDanger;
+
+    decide(Entry::CrushDanger, native(input), || input.applies(), || {
+        match input {
+            CrushDanger::Inactive => r#"{"kind":"inactive"}"#.into(),
+            CrushDanger::Active { power, injury, player_level, visible_floor } => {
+                let floor = match visible_floor {
+                    None => "null",
+                    Some(false) => "false",
+                    Some(true) => "true",
+                };
+                format!(
+                    "{{\"power\":{power},\"injury\":{injury},\"player_level\":{player_level},\"visible_floor\":{floor}}}"
+                )
+            }
         }
     })
 }

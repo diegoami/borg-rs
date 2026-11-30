@@ -82,3 +82,54 @@ impl EvilProtection {
         }
     }
 }
+
+#[derive(Clone, Copy)]
+pub(crate) enum SleepLimit {
+    Physical(i32),
+    Ranged(i32),
+}
+
+#[derive(Clone, Copy)]
+pub(crate) enum SleepDanger {
+    Inactive,
+    Resistant,
+    Unique,
+    Eligible { monster_level: i32, limit: SleepLimit },
+}
+
+impl SleepDanger {
+    pub(crate) fn applies(self) -> bool {
+        let Self::Eligible { monster_level, limit } = self else {
+            return false;
+        };
+        let maximum = match limit {
+            SleepLimit::Physical(level) => level - 15,
+            SleepLimit::Ranged(level) if level < 15 => level,
+            SleepLimit::Ranged(level) => ((level - 10) / 4) * 3 + 10,
+        };
+        monster_level <= maximum
+    }
+}
+
+#[derive(Clone, Copy)]
+pub(crate) enum CrushDanger {
+    Inactive,
+    Active {
+        power: i32,
+        injury: i32,
+        player_level: i32,
+        visible_floor: Option<bool>,
+    },
+}
+
+impl CrushDanger {
+    pub(crate) fn applies(self) -> bool {
+        match self {
+            Self::Inactive => false,
+            Self::Active { power, injury, player_level, visible_floor } => {
+                (power * (100 - injury)) / 100 < player_level * 4
+                    && visible_floor == Some(true)
+            }
+        }
+    }
+}
