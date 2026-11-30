@@ -70,3 +70,16 @@ An inactive condition is an explicit policy input. The gate counts the
 decisions reached in play, including inactive ones. Focused tests cover
 active thresholds and skipped reads. A successful fresh-start gate alone
 does not establish that a spell was available or cast.
+
+## Sleeping, confused and stunned monsters
+
+Both damage estimates now share the typed adjustment for a sleeping
+monster. The native boundary reads the player level only while the
+monster sleeps. At level 25 or higher, halve the score before applying
+the alertness increase. An awake monster keeps the input score.
+
+The condition adjustment applies confusion before stun using signed
+integer arithmetic. The callers keep these adjustments at their
+original positions relative to Sleep, Crush and Confuse eligibility.
+Focused tests cover signed truncation, the level-25 boundary and
+simultaneous conditions. Both adjustments have their own gate entries.

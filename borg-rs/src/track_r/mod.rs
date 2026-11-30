@@ -48,15 +48,19 @@ enum Entry {
     ProtectionFromEvil,
     SleepDanger,
     CrushDanger,
+    SleepingAdjustment,
+    ConditionAdjustment,
 }
 
-const ENTRIES: [Entry; 6] = [
+const ENTRIES: [Entry; 8] = [
     Entry::WallLike,
     Entry::MonsterDanger,
     Entry::GridDanger,
     Entry::ProtectionFromEvil,
     Entry::SleepDanger,
     Entry::CrushDanger,
+    Entry::SleepingAdjustment,
+    Entry::ConditionAdjustment,
 ];
 
 impl Entry {
@@ -68,6 +72,8 @@ impl Entry {
             Self::ProtectionFromEvil => "protection_from_evil",
             Self::SleepDanger => "sleep_danger",
             Self::CrushDanger => "crush_danger",
+            Self::SleepingAdjustment => "sleeping_adjustment",
+            Self::ConditionAdjustment => "condition_adjustment",
         }
     }
 }
@@ -230,6 +236,33 @@ pub(crate) fn crush_danger(
                 )
             }
         }
+    })
+}
+
+pub(crate) fn sleeping_adjustment(
+    input: assessment::SleepingDanger,
+    native: fn(assessment::SleepingDanger) -> i32,
+) -> i32 {
+    decide(Entry::SleepingAdjustment, native(input), || input.adjusted(), || {
+        match input.sleeping {
+            None => format!("{{\"score\":{},\"sleeping\":null}}", input.score),
+            Some(monster) => format!(
+                "{{\"score\":{},\"alertness_percent\":{},\"halve_danger\":{}}}",
+                input.score, monster.alertness_percent, monster.halve_danger
+            ),
+        }
+    })
+}
+
+pub(crate) fn condition_adjustment(
+    input: assessment::ConditionDanger,
+    native: fn(assessment::ConditionDanger) -> i32,
+) -> i32 {
+    decide(Entry::ConditionAdjustment, native(input), || input.adjusted(), || {
+        format!(
+            "{{\"score\":{},\"confused\":{},\"stunned\":{}}}",
+            input.score, input.confused, input.stunned
+        )
     })
 }
 
