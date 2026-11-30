@@ -75,9 +75,10 @@ enum Entry {
     RodRest,
     ReducedBlow,
     BlowHitChance,
+    ElementalBlow,
 }
 
-const ENTRIES: [Entry; 29] = [
+const ENTRIES: [Entry; 30] = [
     Entry::WallLike,
     Entry::MonsterDanger,
     Entry::GridDanger,
@@ -107,6 +108,7 @@ const ENTRIES: [Entry; 29] = [
     Entry::RodRest,
     Entry::ReducedBlow,
     Entry::BlowHitChance,
+    Entry::ElementalBlow,
 ];
 
 impl Entry {
@@ -141,6 +143,7 @@ impl Entry {
             Self::RodRest => "rod_rest",
             Self::ReducedBlow => "reduced_blow",
             Self::BlowHitChance => "blow_hit_chance",
+            Self::ElementalBlow => "elemental_blow",
         }
     }
 }
@@ -534,6 +537,19 @@ pub(crate) fn blow_hit_chance(
         format!(
             "{{\"armor\":{},\"level\":{},\"power\":{},\"rule\":\"{:?}\"}}",
             input.armor, input.level, input.power, input.rule
+        )
+    })
+}
+
+pub(crate) fn elemental_blow(
+    input: assessment::ElementalBlow,
+    native: fn(assessment::ElementalBlow) -> i32,
+) -> i32 {
+    decide(Entry::ElementalBlow, native(input), || input.score(), || {
+        format!(
+            "{{\"element\":\"{:?}\",\"damage\":{},\"resistant\":{},\"temporary_resistance\":{},\"vulnerable\":{},\"protected_from_evil\":{}}}",
+            input.element, input.damage, input.resistant, input.temporary_resistance,
+            input.vulnerable, input.protected_from_evil
         )
     })
 }

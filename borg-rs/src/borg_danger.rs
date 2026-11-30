@@ -50,7 +50,7 @@ use crate::headers::list_terrain_h::{
     FEAT_RUBBLE,
 };
 use crate::state::BorgState;
-use crate::track_r::assessment::{BlowDamage, BlowHit, HitRule};
+use crate::track_r::assessment::{BlowDamage, BlowElement, BlowHit, ElementalBlow, HitRule};
 use crate::engine;
 
 /// `CLASS_MAGE`
@@ -365,90 +365,34 @@ fn borg_danger_physical(
                 }
             }
 
-            MONBLOW_ACID => 'b: {
-                if st.borg.tr(BI_IACID) != 0 {
-                    break 'b;
-                }
-                z = d_dice * d_side;
-                if st.borg.tr(BI_RACID) != 0 {
-                    z = (z + 2) / 3;
-                }
-                if st.borg.temp.res_acid && st.borg.tr(BI_VACID) == 0 {
-                    z = (z + 2) / 3;
-                }
-                if st.borg.tr(BI_VACID) != 0 && !st.borg.temp.res_acid {
-                    z = z * 4 / 3;
-                }
-                // Add fear for the effect
-                z += 200; // We don't want our armour corroded.
-                if half {
-                    z /= 2;
-                }
-            }
-
-            MONBLOW_ELEC => 'b: {
-                if st.borg.tr(BI_IELEC) != 0 {
-                    break 'b;
-                }
-                z = d_dice * d_side;
-                power = 10;
-                if st.borg.tr(BI_RELEC) != 0 {
-                    z = (z + 2) / 3;
-                }
-                if st.borg.temp.res_elec && st.borg.tr(BI_VELEC) == 0 {
-                    z = (z + 2) / 3;
-                }
-                if st.borg.tr(BI_VELEC) != 0 && !st.borg.temp.res_elec {
-                    z = z * 4 / 3;
-                }
-                // Add fear for the effect
-                z *= 2;
-                if half {
-                    z /= 2;
-                }
-            }
-
-            MONBLOW_FIRE => 'b: {
-                if st.borg.tr(BI_IFIRE) != 0 {
-                    break 'b;
-                }
-                z = d_dice * d_side;
-                power = 10;
-                if st.borg.tr(BI_RFIRE) != 0 {
-                    z = (z + 2) / 3;
-                }
-                if st.borg.temp.res_fire && st.borg.tr(BI_VFIRE) == 0 {
-                    z = (z + 2) / 3;
-                }
-                if st.borg.tr(BI_VFIRE) != 0 && !st.borg.temp.res_fire {
-                    z = z * 4 / 3;
-                }
-                // Add fear for the effect
-                z *= 2;
-                if half {
-                    z /= 2;
-                }
-            }
-
-            MONBLOW_COLD => 'b: {
-                if st.borg.tr(BI_ICOLD) != 0 {
-                    break 'b;
-                }
-                z = d_dice * d_side;
-                power = 10;
-                if st.borg.tr(BI_RCOLD) != 0 {
-                    z = (z + 2) / 3;
-                }
-                if st.borg.temp.res_cold {
-                    z = (z + 2) / 3;
-                }
-                if st.borg.tr(BI_VCOLD) != 0 && !st.borg.temp.res_cold {
-                    z = z * 4 / 3;
-                }
-                // Add fear for the effect
-                z *= 2;
-                if half {
-                    z /= 2;
+            MONBLOW_ACID | MONBLOW_ELEC | MONBLOW_FIRE | MONBLOW_COLD => {
+                let (element, immunity, resistance, vulnerability) = match effect {
+                    MONBLOW_ACID => (BlowElement::Acid, BI_IACID, BI_RACID, BI_VACID),
+                    MONBLOW_ELEC => (BlowElement::Electricity, BI_IELEC, BI_RELEC, BI_VELEC),
+                    MONBLOW_FIRE => (BlowElement::Fire, BI_IFIRE, BI_RFIRE, BI_VFIRE),
+                    _ => (BlowElement::Cold, BI_ICOLD, BI_RCOLD, BI_VCOLD),
+                };
+                if st.borg.tr(immunity) == 0 {
+                    let damage = d_dice * d_side;
+                    if element != BlowElement::Acid {
+                        power = 10;
+                    }
+                    let resistant = st.borg.tr(resistance) != 0;
+                    let temporary_resistance = match element {
+                        BlowElement::Acid => st.borg.temp.res_acid,
+                        BlowElement::Electricity => st.borg.temp.res_elec,
+                        BlowElement::Fire => st.borg.temp.res_fire,
+                        BlowElement::Cold => st.borg.temp.res_cold,
+                    };
+                    let input = ElementalBlow {
+                        element,
+                        damage,
+                        resistant,
+                        temporary_resistance,
+                        vulnerable: st.borg.tr(vulnerability) != 0,
+                        protected_from_evil: half,
+                    };
+                    z = crate::track_r::elemental_blow(input, native_elemental_blow);
                 }
             }
 
@@ -716,6 +660,28 @@ fn borg_danger_physical(
 
     // Danger
     n
+}
+
+fn native_elemental_blow(input: ElementalBlow) -> i32 {
+    let mut score = input.damage;
+    if input.resistant {
+        score = (score + 2) / 3;
+    }
+    if input.temporary_resistance && (input.element == BlowElement::Cold || !input.vulnerable) {
+        score = (score + 2) / 3;
+    }
+    if input.vulnerable && !input.temporary_resistance {
+        score = score * 4 / 3;
+    }
+    if input.element == BlowElement::Acid {
+        score += 200;
+    } else {
+        score *= 2;
+    }
+    if input.protected_from_evil {
+        score /= 2;
+    }
+    score
 }
 
 fn native_reduced_blow(damage: BlowDamage) -> i32 {
@@ -3088,6 +3054,30 @@ mod tests {
             let input = BlowHit { armor, level, power, rule };
             assert_eq!(native_blow_hit_chance(input), chance);
             assert_eq!(input.chance(), chance);
+        }
+    }
+
+
+    #[test]
+    fn track_r_elemental_blows_preserve_donor_rounding_and_cold_exception() {
+        for (element, resistant, temporary_resistance, vulnerable, protected_from_evil, score) in [
+            (BlowElement::Acid, false, false, true, true, 106),
+            (BlowElement::Acid, true, true, false, true, 100),
+            (BlowElement::Electricity, false, false, true, false, 24),
+            (BlowElement::Fire, true, true, false, false, 2),
+            (BlowElement::Fire, true, true, true, true, 3),
+            (BlowElement::Cold, true, true, true, true, 1),
+        ] {
+            let input = ElementalBlow {
+                element,
+                damage: 9,
+                resistant,
+                temporary_resistance,
+                vulnerable,
+                protected_from_evil,
+            };
+            assert_eq!(native_elemental_blow(input), score);
+            assert_eq!(input.score(), score);
         }
     }
 
