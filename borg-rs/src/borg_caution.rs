@@ -58,7 +58,7 @@ use crate::headers::list_tvals_h::{TV_MUSHROOM, TV_POTION, TV_ROD, TV_STAFF};
 use crate::headers::ui_event_h::keycode_t;
 use crate::headers::z_type_h::loc;
 use crate::state::BorgState;
-use crate::track_r::caution::{StairApproach, StairPlan};
+use crate::track_r::caution::{RetreatPosition, RetreatStep, StairApproach, StairPlan};
 
 const CLASS_WARRIOR: i32 = 0;
 const CLASS_MAGE: i32 = 1;
@@ -947,6 +947,20 @@ fn desperate_for_stairs(st: &mut BorgState, pos_danger: i32) -> bool {
     desperate_flow(st, descent)
 }
 
+fn native_retreat_step_is_dangerous(step: RetreatStep) -> bool {
+    match step.position {
+        RetreatPosition::Open { current_danger } => {
+            if step.danger >= step.hit_points * 4 / 10 {
+                return true;
+            }
+            step.danger > current_danger * 5 / 10
+        }
+        RetreatPosition::SurroundedNearby => step.danger >= step.hit_points * 15 / 10,
+        RetreatPosition::SurroundedFar => step.danger >= step.hit_points,
+        RetreatPosition::SurroundedBelowLevelTwenty => step.danger >= step.hit_points * 4,
+    }
+}
+
 /// Strategic retreat to a "happy" grid in view (the first "Retreat" block
 /// of `borg_caution`).
 fn retreat(st: &mut BorgState, pos_danger: i32, borg_surround: bool) -> bool {
@@ -1044,30 +1058,18 @@ fn retreat(st: &mut BorgState, pos_danger: i32, borg_surround: bool) -> bool {
             // make sure it is not dangerous to take the first step; unless
             // surrounded.
             if r == 1 {
-                // Not surrounded or surrounded and ignoring
-                if !borg_surround || (borg_surround && st.borg.goal.ignoring) {
-                    if p1 >= st.borg.tr(BI_CURHP) * 4 / 10 {
-                        break;
-                    }
-
-                    // Ought to be worth it
-                    if p1 > pos_danger * 5 / 10 {
-                        break;
-                    }
+                let position = if !borg_surround || st.borg.goal.ignoring {
+                    RetreatPosition::Open { current_danger: pos_danger }
+                } else if st.borg.tr(BI_CLEVEL) < 20 {
+                    RetreatPosition::SurroundedBelowLevelTwenty
+                } else if b_r <= 5 {
+                    RetreatPosition::SurroundedNearby
                 } else {
-                    // Surrounded, try to back-up
-                    if st.borg.tr(BI_CLEVEL) >= 20 {
-                        let limit = if b_r <= 5 {
-                            st.borg.tr(BI_CURHP) * 15 / 10
-                        } else {
-                            st.borg.tr(BI_CURHP)
-                        };
-                        if p1 >= limit {
-                            break;
-                        }
-                    } else if p1 >= st.borg.tr(BI_CURHP) * 4 {
-                        break;
-                    }
+                    RetreatPosition::SurroundedFar
+                };
+                let step = RetreatStep { position, hit_points: st.borg.tr(BI_CURHP), danger: p1 };
+                if crate::track_r::retreat_step_is_dangerous(step, native_retreat_step_is_dangerous) {
+                    break;
                 }
 
                 // A faster monster adjacent to the first step can hit us there.
@@ -2126,6 +2128,25 @@ fn buy_time_for_recall(st: &mut BorgState) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn track_r_retreat_first_step_keeps_strict_hp_and_inclusive_danger_cutoffs() {
+        for (position, hit_points, danger, allowed) in [
+            (RetreatPosition::Open { current_danger: 11 }, 17, 5, true),
+            (RetreatPosition::Open { current_danger: 11 }, 17, 6, false),
+            (RetreatPosition::Open { current_danger: 10 }, 50, 6, false),
+            (RetreatPosition::SurroundedNearby, 17, 24, true),
+            (RetreatPosition::SurroundedNearby, 17, 25, false),
+            (RetreatPosition::SurroundedFar, 17, 16, true),
+            (RetreatPosition::SurroundedFar, 17, 17, false),
+            (RetreatPosition::SurroundedBelowLevelTwenty, 17, 67, true),
+            (RetreatPosition::SurroundedBelowLevelTwenty, 17, 68, false),
+        ] {
+            let step = RetreatStep { position, hit_points, danger };
+            assert_eq!(step.allowed(), allowed);
+            assert_eq!(!native_retreat_step_is_dangerous(step), allowed);
+        }
+    }
 
     #[test]
     fn track_r_desperate_stairs_preserve_distance_direction_and_note() {
