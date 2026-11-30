@@ -19,9 +19,9 @@ at `207efe2eddf6ea6fb6bf487dd87f08333222d502`.
 | Stair leash and recall | Keep the exact return and clear thresholds. The queued recall wait remains `R`, `9`, Enter. The safe-grid route keeps its note and checks danger once. |
 | Direct path | Step into the next grid using the donor's integer interpolation. Direct-path town danger uses one tenth of avoidance. The breadth-first town flow uses three tenths. |
 
-The donor's breadth-first spread uses unit movement cost. The other flow case
-is direct line interpolation, with separate danger thresholds, caches, and
-obstacle checks. The review covers these two donor paths.
+The donor's breadth-first spread uses unit movement cost. Direct line
+interpolation has its own danger threshold and obstacle checks. Both paths
+use the danger cache in the shared flow workspace.
 
 ## Review evidence
 
