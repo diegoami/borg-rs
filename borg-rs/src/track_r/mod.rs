@@ -144,9 +144,10 @@ enum Entry {
     DungeonPlan,
     StairLeash,
     RecallWait,
+    DirectGrid,
 }
 
-const ENTRIES: [Entry; 92] = [
+const ENTRIES: [Entry; 93] = [
     Entry::WallLike,
     Entry::MonsterDanger,
     Entry::GridDanger,
@@ -239,6 +240,7 @@ const ENTRIES: [Entry; 92] = [
     Entry::DungeonPlan,
     Entry::StairLeash,
     Entry::RecallWait,
+    Entry::DirectGrid,
 ];
 
 impl Entry {
@@ -336,6 +338,7 @@ impl Entry {
             Self::DungeonPlan => "dungeon_plan",
             Self::StairLeash => "stair_leash",
             Self::RecallWait => "recall_wait",
+            Self::DirectGrid => "direct_grid",
         }
     }
 }
@@ -907,6 +910,16 @@ pub(crate) fn stair_leash(
 
 pub(crate) fn recall_wait(input: navigation::RecallWait, native: fn(navigation::RecallWait) -> bool) -> bool {
     decide(Entry::RecallWait, native(input), || input.should_wait(), || format!("\"{input:?}\""))
+}
+
+pub(crate) fn direct_grid(
+    path: navigation::DirectPath,
+    distance: i32,
+    native: fn(navigation::DirectPath, i32) -> navigation::DirectGrid,
+) -> navigation::DirectGrid {
+    decide(Entry::DirectGrid, native(path, distance), || path.grid(distance), || {
+        format!("{{\"path\":\"{path:?}\",\"distance\":{distance}}}")
+    })
 }
 
 pub(crate) fn caution_move(

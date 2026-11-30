@@ -341,6 +341,7 @@ fn flow_fear(st: &BorgState) -> i32 {
         ignoring: b.goal.ignoring,
         elapsed: b.time.now - b.time.level,
         food: b.tr(BI_FOOD),
+        direct: false,
     };
     track_r::flow_risk(input, native_flow_risk)
 }
@@ -1557,7 +1558,7 @@ mod tests {
     fn track_r_flow_risk_uses_the_donor_override_order() {
         let ordinary = FlowRisk {
             avoidance: 17, level: 10, max_level: 50, food: 1, elapsed: 0,
-            scary: false, unique: false, vault: false, ignoring: false,
+            scary: false, unique: false, vault: false, ignoring: false, direct: false,
         };
         let overlaid = FlowRisk {
             scary: true, unique: true, vault: true, ignoring: true, ..ordinary

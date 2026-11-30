@@ -37,6 +37,8 @@ use crate::headers::list_terrain_h::{
 };
 use crate::headers::z_type_h::loc;
 use crate::state::BorgState;
+use crate::track_r;
+use crate::track_r::navigation::{DirectGrid, DirectPath, FlowRisk};
 
 
 /// One of the flow arrays of borg-flow.c (`st.flow`).
@@ -239,37 +241,53 @@ fn borg_flow_dark_reachable(st: &BorgState, y: i32, x: i32) -> bool {
 /// sequence of overriding assignments as C).
 fn direct_fear(st: &BorgState) -> i32 {
     let b = &st.borg;
-    let avoidance = i32::from(b.avoidance);
+    let input = FlowRisk {
+        avoidance: i32::from(b.avoidance),
+        level: b.tr(BI_CLEVEL),
+        max_level: b.tr(BI_MAXCLEVEL),
+        scary: b.mon.scary,
+        unique: b.mon.unique != 0,
+        vault: b.status.vault,
+        ignoring: b.goal.ignoring,
+        elapsed: borg_timer(st, b.time.level),
+        food: b.tr(BI_FOOD),
+        direct: true,
+    };
+    track_r::flow_risk(input, native_direct_fear)
+}
+
+fn native_direct_fear(input: FlowRisk) -> i32 {
+    let avoidance = input.avoidance;
     let mut fear = 0;
 
     /* Increase bravery */
-    if b.tr(BI_MAXCLEVEL) == 50 {
+    if input.max_level == 50 {
         fear = avoidance * 5 / 10;
     }
-    if b.tr(BI_MAXCLEVEL) != 50 {
+    if input.max_level != 50 {
         fear = avoidance * 3 / 10;
     }
-    if b.mon.scary {
+    if input.scary {
         fear = avoidance * 2;
     }
-    if b.mon.unique != 0 && b.status.vault && b.tr(BI_MAXCLEVEL) == 50 {
+    if input.unique && input.vault && input.max_level == 50 {
         fear = avoidance * 3;
     }
-    if b.mon.scary && b.tr(BI_CLEVEL) <= 5 {
+    if input.scary && input.level <= 5 {
         fear = avoidance * 3;
     }
-    if b.goal.ignoring {
+    if input.ignoring {
         fear = avoidance * 5;
     }
-    if borg_timer(st, b.time.level) > 5000 {
+    if input.elapsed > 5000 {
         fear = avoidance * 25;
     }
-    if b.tr(BI_FOOD) == 0 {
+    if input.food == 0 {
         fear = avoidance * 100;
     }
 
     /* Normal in town */
-    if b.tr(BI_CLEVEL) == 0 {
+    if input.level == 0 {
         fear = avoidance / 10;
     }
     fear
@@ -300,6 +318,26 @@ fn analyze_once(st: &mut BorgState, y: i32, x: i32) -> bool {
     true
 }
 
+fn native_direct_grid(path: DirectPath, n: i32) -> DirectGrid {
+    let (x1, y1) = (path.start.x, path.start.y);
+    let (x2, y2) = (path.end.x, path.end.y);
+    let ay = if y2 < y1 { y1 - y2 } else { y2 - y1 };
+    let ax = if x2 < x1 { x1 - x2 } else { x2 - x1 };
+    if ay > ax {
+        let shift = (n * ax + (ay - 1) / 2) / ay;
+        DirectGrid {
+            x: if x2 < x1 { x1 - shift } else { x1 + shift },
+            y: if y2 < y1 { y1 - n } else { y1 + n },
+        }
+    } else {
+        let shift = (n * ay + (ax - 1) / 2) / ax;
+        DirectGrid {
+            x: if x2 < x1 { x1 - n } else { x1 + n },
+            y: if y2 < y1 { y1 - shift } else { y1 + shift },
+        }
+    }
+}
+
 /// Place a "direct path" into the flow array, checking danger
 ///
 /// Modify the "cost" array in such a way that from any point on
@@ -326,51 +364,20 @@ fn borg_flow_direct(st: &mut BorgState, mut y: i32, mut x: i32) {
     /* Save the flow cost (zero) */
     set_borg_data(st, FlowData::Cost, y, x, 0);
 
-    /* Save "origin" */
-    let y1 = y;
-    let x1 = x;
+    let path = DirectPath {
+        start: DirectGrid { x, y },
+        end: DirectGrid { x: st.borg.c.x, y: st.borg.c.y },
+    };
 
-    /* Save "destination" */
-    let y2 = st.borg.c.y;
-    let x2 = st.borg.c.x;
-
-    /* Calculate distance components */
-    let ay = if y2 < y1 { y1 - y2 } else { y2 - y1 };
-    let ax = if x2 < x1 { x1 - x2 } else { x2 - x1 };
-
-    /* Path */
     loop {
-        /* Check for arrival at player */
-        if x == x2 && y == y2 {
+        if x == path.end.x && y == path.end.y {
             return;
         }
 
-        /* Next */
         n += 1;
-
-        if ay > ax {
-            /* Move mostly vertically */
-
-            /* Extract a shift factor XXX */
-            let shift = (n * ax + (ay - 1) / 2) / ay;
-
-            /* Sometimes move along the minor axis */
-            x = if x2 < x1 { x1 - shift } else { x1 + shift };
-
-            /* Always move along major axis */
-            y = if y2 < y1 { y1 - n } else { y1 + n };
-        } else {
-            /* Move mostly horizontally */
-
-            /* Extract a shift factor XXX */
-            let shift = (n * ay + (ax - 1) / 2) / ax;
-
-            /* Sometimes move along the minor axis */
-            y = if y2 < y1 { y1 - shift } else { y1 + shift };
-
-            /* Always move along major axis */
-            x = if x2 < x1 { x1 - n } else { x1 + n };
-        }
+        let grid = track_r::direct_grid(path, n, native_direct_grid);
+        x = grid.x;
+        y = grid.y;
 
         /* Stay on the map */
         if !(x >= 0 && y >= 0 && x < AUTO_MAX_X && y < AUTO_MAX_Y) {
@@ -905,4 +912,28 @@ pub fn borg_flow_dark(st: &mut BorgState, neer: bool) -> bool {
 
     /* Fail */
     false
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn track_r_direct_grid_matches_donor_in_every_octant() {
+        let start = DirectGrid { x: 10, y: 10 };
+        for dx in -8_i32..=8 {
+            for dy in -8_i32..=8 {
+                let distance = dx.abs().max(dy.abs());
+                if distance == 0 {
+                    continue;
+                }
+                let end = DirectGrid { x: start.x + dx, y: start.y + dy };
+                let path = DirectPath { start, end };
+                for step in 1..=distance {
+                    assert_eq!(native_direct_grid(path, step), path.grid(step));
+                }
+                assert_eq!(path.grid(distance), end);
+            }
+        }
+    }
 }

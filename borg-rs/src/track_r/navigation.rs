@@ -13,12 +13,14 @@ pub(crate) struct FlowRisk {
     pub ignoring: bool,
     pub elapsed: i32,
     pub food: i32,
+    pub direct: bool,
 }
 
 impl FlowRisk {
     pub(crate) fn limit(self) -> i32 {
         let avoidance = self.avoidance;
         match self {
+            Self { level: 0, direct: true, .. } => avoidance / 10,
             Self { level: 0, .. } => avoidance * 3 / 10,
             Self { food: 0, .. } => avoidance * 100,
             Self { elapsed: 5001.., .. } => avoidance * 25,
@@ -29,6 +31,38 @@ impl FlowRisk {
             Self { max_level: 50, .. } => avoidance * 5 / 10,
             _ => avoidance * 3 / 10,
         }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct DirectGrid {
+    pub x: i32,
+    pub y: i32,
+}
+
+impl fmt::Display for DirectGrid {
+    fn fmt(&self, out: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(out, "{{\"x\":{},\"y\":{}}}", self.x, self.y)
+    }
+}
+
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct DirectPath {
+    pub start: DirectGrid,
+    pub end: DirectGrid,
+}
+
+impl DirectPath {
+    pub(crate) fn grid(self, distance: i32) -> DirectGrid {
+        let dx = self.end.x - self.start.x;
+        let dy = self.end.y - self.start.y;
+        let (width, height) = (dx.abs(), dy.abs());
+        let (x, y) = if height > width {
+            ((distance * width + (height - 1) / 2) / height, distance)
+        } else {
+            (distance, (distance * height + (width - 1) / 2) / width)
+        };
+        DirectGrid { x: self.start.x + dx.signum() * x, y: self.start.y + dy.signum() * y }
     }
 }
 
