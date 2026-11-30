@@ -64,8 +64,8 @@ use crate::headers::ui_event_h::keycode_t;
 use crate::headers::z_type_h::loc;
 use crate::state::BorgState;
 use crate::track_r::combat::{
-    CombatChoice, CombatDomain, CombatSelection, MeleeDamage, MeleeHit, MeleePriority, MeleeScore,
-    MeleeSlays, MeleeTarget, ProjectileRule,
+    AmmoChoice, CombatChoice, CombatDomain, CombatSelection, MeleeDamage, MeleeHit, MeleePriority,
+    MeleeScore, MeleeSlays, MeleeTarget, ProjectileRule, RangedTarget,
 };
 use crate::track_r::effects::{observe_combat_scores, OrderedPairs};
 
@@ -1824,13 +1824,10 @@ pub fn borg_launch_bolt(st: &mut BorgState, rad: i32, dam: i32, typ: i32, max: i
                     continue;
                 }
 
-                /* Collect best attack */
-                if b_i >= 0 && n < b_n {
-                    continue;
-                }
-
-                /* Skip attacking farther monster if rewards are equal. */
-                if n == b_n && d > b_d {
+                let target = RangedTarget {
+                    has_target: b_i >= 0, score: n, distance: d, best_score: b_n, best_distance: b_d,
+                };
+                if !crate::track_r::ranged_target(target, native_ranged_target) {
                     continue;
                 }
 
@@ -2081,13 +2078,10 @@ fn borg_launch_arc(st: &mut BorgState, degrees: i32, dam: i32, typ: i32, mut max
             continue;
         }
 
-        /* Collect best attack */
-        if b_i >= 0 && n < b_n {
-            continue;
-        }
-
-        /* Skip attacking farther monster if rewards are equal. */
-        if n == b_n && d > b_d {
+        let target = RangedTarget {
+            has_target: b_i >= 0, score: n, distance: d, best_score: b_n, best_distance: b_d,
+        };
+        if !crate::track_r::ranged_target(target, native_ranged_target) {
             continue;
         }
 
@@ -2116,6 +2110,23 @@ fn borg_launch_arc(st: &mut BorgState, degrees: i32, dam: i32, typ: i32, mut max
 
     /* Result */
     b_n
+}
+
+fn native_ranged_target(input: RangedTarget) -> bool {
+    if input.has_target && input.score < input.best_score {
+        return false;
+    }
+    if input.score == input.best_score && input.distance > input.best_distance {
+        return false;
+    }
+    true
+}
+
+fn native_ammo_choice(input: AmmoChoice) -> bool {
+    if input.score == input.best_score && input.value >= input.best_value {
+        return false;
+    }
+    input.score >= input.best_score
 }
 
 /// Simulate/Apply the optimal result of launching a missile
@@ -2181,12 +2192,8 @@ pub fn borg_attack_aux_launch(st: &mut BorgState) -> i32 {
         let power = 6 + 2 * tr(st, BI_AMMO_POWER);
         let n = borg_launch_bolt(st, 0, d, BORG_ATTACK_ARROW as i32, power, k);
 
-        /* if two attacks are equal, pick the cheaper ammo */
-        if n == b_n && v >= b_v {
-            continue;
-        }
-
-        if n >= b_n {
+        let ammo = AmmoChoice { score: n, value: v, best_score: b_n, best_value: b_v };
+        if crate::track_r::ammo_choice(ammo, native_ammo_choice) {
             b_n = n;
             b_v = v;
             b_k = k;
@@ -4580,7 +4587,21 @@ pub fn borg_attack(st: &mut BorgState, boosted_bravery: bool) -> bool {
 
 #[cfg(test)]
 mod projectile_tests {
-    use super::{native_projectile_damage, ProjectileRule};
+    use super::{native_ammo_choice, native_projectile_damage, native_ranged_target, AmmoChoice, ProjectileRule, RangedTarget};
+
+    #[test]
+    fn track_r_projectile_target_and_ammo_use_distinct_ties() {
+        for (score, distance, expected) in [(7, 5, true), (7, 6, false), (8, 8, true), (6, 3, false)] {
+            let target = RangedTarget { has_target: true, score, distance, best_score: 7, best_distance: 5 };
+            assert_eq!(native_ranged_target(target), expected);
+            assert_eq!(target.preferred(), expected);
+        }
+        for (score, value, expected) in [(7, 9, true), (7, 10, false), (8, 12, true), (6, 1, false)] {
+            let ammo = AmmoChoice { score, value, best_score: 7, best_value: 10 };
+            assert_eq!(native_ammo_choice(ammo), expected);
+            assert_eq!(ammo.preferred(), expected);
+        }
+    }
 
     #[test]
     fn track_r_projectile_damage_preserves_arrow_cutoff_and_immunity_order() {

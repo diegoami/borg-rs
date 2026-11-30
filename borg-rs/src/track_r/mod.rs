@@ -110,9 +110,11 @@ enum Entry {
     MeleeHit,
     MeleePriority,
     ProjectileDamage,
+    RangedTarget,
+    AmmoChoice,
 }
 
-const ENTRIES: [Entry; 63] = [
+const ENTRIES: [Entry; 65] = [
     Entry::WallLike,
     Entry::MonsterDanger,
     Entry::GridDanger,
@@ -176,6 +178,8 @@ const ENTRIES: [Entry; 63] = [
     Entry::MeleeHit,
     Entry::MeleePriority,
     Entry::ProjectileDamage,
+    Entry::RangedTarget,
+    Entry::AmmoChoice,
 ];
 
 impl Entry {
@@ -244,6 +248,8 @@ impl Entry {
             Self::MeleeHit => "melee_hit",
             Self::MeleePriority => "melee_priority",
             Self::ProjectileDamage => "projectile_damage",
+            Self::RangedTarget => "ranged_target",
+            Self::AmmoChoice => "ammo_choice",
         }
     }
 }
@@ -651,6 +657,14 @@ pub(crate) fn projectile_damage(
     decide(Entry::ProjectileDamage, native(rule, damage), || rule.damage(damage), || {
         format!("{{\"rule\":\"{rule:?}\",\"damage\":{damage}}}")
     })
+}
+
+pub(crate) fn ranged_target(input: combat::RangedTarget, native: fn(combat::RangedTarget) -> bool) -> bool {
+    decide(Entry::RangedTarget, native(input), || input.preferred(), || format!("\"{input:?}\""))
+}
+
+pub(crate) fn ammo_choice(input: combat::AmmoChoice, native: fn(combat::AmmoChoice) -> bool) -> bool {
+    decide(Entry::AmmoChoice, native(input), || input.preferred(), || format!("\"{input:?}\""))
 }
 
 pub(crate) fn caution_move(

@@ -42,3 +42,12 @@ point-blank conservation and then checks armor. Six elemental forms
 apply immunity and vulnerability in donor order. Mana, Holy Orb,
 dispels, Drain Life, Holy Word and weak light apply their original
 resource and target rules before general target weighting.
+
+## Trajectory and ammunition ranking
+
+Bolts, balls and arcs choose the better score and prefer the closer
+monster on a tie. The scan can substitute a later target at the same
+score and distance. Ammunition uses cost to break equal scores and
+retains the earlier quiver entry if both score and cost match. The saved
+suite requires ammunition ranking coverage. Bounding, trajectory checks
+and target execution run in donor order.
