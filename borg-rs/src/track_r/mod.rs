@@ -82,9 +82,12 @@ enum Entry {
     ImpactBlow,
     ElementalSpell,
     SummonThreat,
+    SpellEffectThreat,
+    SpellMean,
+    SpellScore,
 }
 
-const ENTRIES: [Entry; 36] = [
+const ENTRIES: [Entry; 39] = [
     Entry::WallLike,
     Entry::MonsterDanger,
     Entry::GridDanger,
@@ -121,6 +124,9 @@ const ENTRIES: [Entry; 36] = [
     Entry::ImpactBlow,
     Entry::ElementalSpell,
     Entry::SummonThreat,
+    Entry::SpellEffectThreat,
+    Entry::SpellMean,
+    Entry::SpellScore,
 ];
 
 impl Entry {
@@ -162,6 +168,9 @@ impl Entry {
             Self::ImpactBlow => "impact_blow",
             Self::ElementalSpell => "elemental_spell",
             Self::SummonThreat => "summon_threat",
+            Self::SpellEffectThreat => "spell_effect_threat",
+            Self::SpellMean => "spell_mean",
+            Self::SpellScore => "spell_score",
         }
     }
 }
@@ -639,6 +648,39 @@ pub(crate) fn summon_threat(
             input.kind, input.power, input.safe_spots, input.protected_from_evil, input.warded,
             input.near_unique, input.unique_summoner
         )
+    })
+}
+
+pub(crate) fn spell_effect_threat(
+    input: assessment::SpellEffectThreat,
+    native: fn(assessment::SpellEffectThreat) -> i32,
+) -> i32 {
+    decide(Entry::SpellEffectThreat, native(input), || input.score(), || {
+        format!(
+            "{{\"damage\":{},\"fear\":{},\"max_depth\":{}}}",
+            input.damage, input.fear, input.max_depth
+        )
+    })
+}
+
+pub(crate) fn spell_mean(
+    input: assessment::SpellMean,
+    native: fn(assessment::SpellMean) -> i32,
+) -> i32 {
+    decide(Entry::SpellMean, native(input), || input.score(), || {
+        format!(
+            "{{\"total\":{},\"damage_reduction\":{},\"sheltered\":{},\"count\":{}}}",
+            input.total, input.damage_reduction, input.sheltered, input.count
+        )
+    })
+}
+
+pub(crate) fn spell_score(
+    input: assessment::SpellScore,
+    native: fn(assessment::SpellScore) -> i32,
+) -> i32 {
+    decide(Entry::SpellScore, native(input), || input.score(), || {
+        format!("{{\"mean\":{},\"peak\":\"{:?}\"}}", input.mean, input.peak)
     })
 }
 
