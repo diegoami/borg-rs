@@ -2,7 +2,7 @@
 
 use std::io::{self, Write};
 
-use super::caution::{MoveEffect, StairChange, StairRule};
+use super::caution::{CautionGoal, GoalEffect, MoveEffect, StairChange, StairRule};
 use super::escape::{DirectEscape, EmergencyCast, StandardEscapeStage};
 use super::recovery::cures::{Cure, Treatment};
 use super::recovery::{RestEffect, RestKind};
@@ -43,6 +43,8 @@ pub(crate) enum Effect {
     EmergencyAttempt { stage: u8, cast: EmergencyCast, succeeded: bool },
     FinishMana { succeeded: bool, value: i32 },
     CautionMove(MoveEffect),
+    BeginCautionGoal { goal: CautionGoal, active: bool },
+    CautionGoal { goal: CautionGoal, effect: GoalEffect },
     StairChoice { rule: StairRule, change: StairChange },
     Landing { distance: i32, scary: i32, draws: LandingDraws },
     Rest { kind: RestKind, effect: RestEffect },
@@ -100,6 +102,12 @@ impl Effect {
             }
             Self::FinishMana { succeeded, value } => {
                 writeln!(out, "{{\"event\":\"finish_mana\",\"succeeded\":{succeeded},\"value\":{value}}}")
+            }
+            Self::BeginCautionGoal { goal, active } => {
+                writeln!(out, "{{\"event\":\"begin_caution_goal\",\"goal\":\"{goal:?}\",\"active\":{active}}}")
+            }
+            Self::CautionGoal { goal, effect } => {
+                writeln!(out, "{{\"event\":\"caution_goal\",\"goal\":\"{goal:?}\",\"effect\":\"{effect:?}\"}}")
             }
             Self::CautionMove(effect) => {
                 let (label, step) = match effect {

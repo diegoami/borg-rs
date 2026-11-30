@@ -32,7 +32,7 @@ ENTRIES = (
     "blow_armor", "impact_blow", "elemental_spell", "summon_threat",
     "spell_effect_threat", "spell_mean", "spell_score", "utility_spell", "breath_threat",
     "special_spell_threat", "stair_rule", "back_away_danger", "back_away_tie", "critical_escape", "standard_escape", "retreat_route", "threat_speed",
-    "combat_healing", "combat_healing_roll", "combat_cure", "threat_pressure",
+    "combat_healing", "combat_healing_roll", "combat_cure", "threat_pressure", "caution_goal",
 )
 SAVED_COVERAGE = frozenset({
     "rod_rest", "elemental_spell", "summon_threat", "breath_threat", "special_spell_threat",
@@ -269,7 +269,7 @@ def cure_receipt(rows, path):
 
 def effect_receipt(path, policy_calls):
     counts = dict.fromkeys(("recovery_draw", "combat_healing_draw", "landing_draws", "healing_rest", "mana_rest", "rod_rest",
-                           "stair_succeeded", "stair_failed", "caution_move",
+                           "stair_succeeded", "stair_failed", "caution_move", "caution_goal",
                            "critical_escape", "critical_phase", "standard_escape", "emergency_escape",
                            "emergency_kept_mana", "active_cures",
                            "successful_cures", "first_cures", "later_cures", "combat_cures"), 0)
@@ -304,6 +304,16 @@ def effect_receipt(path, policy_calls):
                     "AllowUp", "AllowDown", "BlockDown"
                 ):
                     raise ValueError(f"{path}: invalid stair flag effect")
+            elif kind == "begin_caution_goal":
+                goal, active = event.get("goal"), event.get("active")
+                if goal not in ("Leaving", "Fleeing") or type(active) is not bool:
+                    raise ValueError(f"{path}: invalid caution goal")
+                if not active:
+                    expected = [{"event": "caution_goal", "goal": goal, "effect": effect}
+                                for effect in ("Note", "Set")]
+                    if list(islice(rows, len(expected))) != expected:
+                        raise ValueError(f"{path}: invalid caution goal effect order")
+                counts["caution_goal"] += 1
             elif kind == "caution_move":
                 move = [event, *islice(rows, 3)]
                 labels = tuple(row["effect"] for row in move)
@@ -343,7 +353,7 @@ def effect_receipt(path, policy_calls):
                            ("combat_cures", "combat_cure"), ("landing_draws", "landing_risk"),
                            ("healing_rest", "healing_rest"), ("mana_rest", "mana_rest"),
                            ("rod_rest", "rod_rest"),
-                           ("caution_move", "caution_move"), ("critical_escape", "critical_escape"),
+                           ("caution_goal", "caution_goal"), ("caution_move", "caution_move"), ("critical_escape", "critical_escape"),
                            ("standard_escape", "standard_escape"), ("emergency_escape", "emergency_escape")):
         if counts[effect] != policy_calls[policy]:
             raise ValueError(f"{path}: {effect} count disagrees with {policy} calls")

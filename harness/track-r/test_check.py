@@ -35,6 +35,7 @@ class GateTests(unittest.TestCase):
         entries["combat_cure"]["calls"] = 1
         entries["landing_risk"]["calls"] = 1
         entries["caution_move"]["calls"] = 1
+        entries["caution_goal"]["calls"] = 2
         entries["critical_escape"]["calls"] = 1
         entries["standard_escape"]["calls"] = 1
         entries["emergency_escape"]["calls"] = 1
@@ -70,6 +71,10 @@ class GateTests(unittest.TestCase):
             {"event": "rest", "kind": "mana", "effect": "leave_shop"},
             {"event": "landing_draws", "distance": 10, "scary": 3, "pairs": 150,
              "checksum": "8b117fbd2eae33bf"},
+            {"event": "begin_caution_goal", "goal": "Leaving", "active": False},
+            {"event": "caution_goal", "goal": "Leaving", "effect": "Note"},
+            {"event": "caution_goal", "goal": "Leaving", "effect": "Set"},
+            {"event": "begin_caution_goal", "goal": "Leaving", "active": True},
             {"event": "caution_move", "effect": "set_goal", "step": "Direction(6)"},
             {"event": "caution_move", "effect": "note"},
             {"event": "caution_move", "effect": "queue_step", "step": "Direction(6)"},
@@ -122,6 +127,14 @@ class GateTests(unittest.TestCase):
     def test_injected_direct_escape_attempt_out_of_order(self):
         receipt = self.dirs["switch"] / EFFECTS_LOG
         receipt.write_text(receipt.read_text().replace("DimensionDoor(5)", "TeleportSelf(5)"))
+        self.assertFalse(self.gate())
+
+    def test_injected_caution_goal_effects_reversed(self):
+        receipt = self.dirs["switch"] / EFFECTS_LOG
+        lines = receipt.read_text().splitlines()
+        index = next(i for i, line in enumerate(lines) if '"begin_caution_goal"' in line)
+        lines[index + 1], lines[index + 2] = lines[index + 2], lines[index + 1]
+        receipt.write_text("\n".join(lines) + "\n")
         self.assertFalse(self.gate())
 
     def test_injected_standard_escape_attempt_after_success(self):

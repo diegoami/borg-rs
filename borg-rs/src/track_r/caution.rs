@@ -197,3 +197,30 @@ impl RetreatRouteRule {
         }
     }
 }
+
+#[derive(Clone, Copy, Debug)]
+pub(crate) enum CautionGoal {
+    Leaving,
+    Fleeing,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum GoalEffect {
+    Note,
+    Set,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct GoalPlan(pub(crate) &'static [GoalEffect]);
+
+impl GoalPlan {
+    pub(crate) fn start(active: bool) -> Self {
+        if active { Self(&[]) } else { Self(&[GoalEffect::Note, GoalEffect::Set]) }
+    }
+}
+
+impl std::fmt::Display for GoalPlan {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "\"{:?}\"", self.0)
+    }
+}

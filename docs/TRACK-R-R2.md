@@ -422,6 +422,14 @@ The caller still limits save, resistance, and stun observations to the
 original paths and retains bolt classification. Water and Storm add
 their stun penalties to fear. Plasma and Ice bolts add theirs to damage.
 
+## Leaving and fleeing goals
+
+Caution's shared goal transition checks whether the selected flag is
+already active. New goals write their note before setting the flag.
+Repeated requests leave the flag and message stream alone. The receipt
+records the initial flag and validates the ordered effects. The native
+caller still determines when to request either goal.
+
 ## Normal stair choice
 
 Normal cautious stair choice applies one typed flag change at a time.
