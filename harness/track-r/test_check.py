@@ -8,7 +8,7 @@ from types import SimpleNamespace
 import unittest
 
 from check import (ARMS, EFFECTS_LOG, ENTRIES, STREAMS, Build, comparison,
-                   coverage_entries, saved_outcome, zoo_paths)
+                   coverage_entries, missing_escape_stages, saved_outcome, zoo_paths)
 
 
 class GateTests(unittest.TestCase):
@@ -139,6 +139,11 @@ class GateTests(unittest.TestCase):
         lines[index + 1], lines[index + 2] = lines[index + 2], lines[index + 1]
         receipt.write_text("\n".join(lines) + "\n")
         self.assertFalse(self.gate())
+
+    def test_saved_escape_fixture_requires_named_stages(self):
+        receipt = self.dirs["switch"] / EFFECTS_LOG
+        self.assertEqual(missing_escape_stages(receipt, ("TierTwoTeleport", "ShootAndScoot")),
+                         {"ShootAndScoot"})
 
     def test_injected_standard_escape_attempt_after_success(self):
         receipt = self.dirs["switch"] / EFFECTS_LOG

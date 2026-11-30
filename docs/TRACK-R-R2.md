@@ -258,6 +258,11 @@ caller-specific landing checks, timers and success effects. Tier eight
 still tries leaving the level after its other teleport methods fail and
 clears the twitch counter only after an escape succeeds.
 
+A depth-65 Priest fixture replays low-mana phase and teleport attempts
+and Shoot and Scoot. The saved gate requires each of those three
+attempt sequences in both candidate modes. The pinned donor creates
+the save and serves as the gameplay oracle for the same continuation.
+
 ## Hit-point and mana rest thresholds
 
 The typed rest need checks the strict hit-point deficit and the three
