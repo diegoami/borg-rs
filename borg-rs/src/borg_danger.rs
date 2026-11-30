@@ -51,8 +51,9 @@ use crate::headers::list_terrain_h::{
 };
 use crate::state::BorgState;
 use crate::track_r::assessment::{
-    BlowArmor, BlowDamage, BlowElement, BlowHit, BlowImpact, BlowLoss, BlowStatus, ElementalBlow,
-    ExperienceLoss, HitRule, ImpactBlow, ImpactKind, LossBlow, StatLoss, StatusBlow,
+    BlowArmor, BlowDamage, BlowElement, BlowHit, BlowLoss, BlowStatus, DamageThreat, ElementalBlow,
+    ElementalDefense, ElementalDelivery, ElementalSpell, ExperienceLoss, HitRule, ImpactBlow,
+    ImpactKind, LossBlow, SpellElement, StatLoss, StatusBlow,
 };
 use crate::engine;
 
@@ -312,32 +313,18 @@ fn borg_danger_physical(
             }
 
             MONBLOW_ACID | MONBLOW_ELEC | MONBLOW_FIRE | MONBLOW_COLD => {
-                let (element, immunity, resistance, vulnerability) = match effect {
-                    MONBLOW_ACID => (BlowElement::Acid, BI_IACID, BI_RACID, BI_VACID),
-                    MONBLOW_ELEC => (BlowElement::Electricity, BI_IELEC, BI_RELEC, BI_VELEC),
-                    MONBLOW_FIRE => (BlowElement::Fire, BI_IFIRE, BI_RFIRE, BI_VFIRE),
-                    _ => (BlowElement::Cold, BI_ICOLD, BI_RCOLD, BI_VCOLD),
+                let element = match effect {
+                    MONBLOW_ACID => BlowElement::Acid,
+                    MONBLOW_ELEC => BlowElement::Electricity,
+                    MONBLOW_FIRE => BlowElement::Fire,
+                    _ => BlowElement::Cold,
                 };
-                if st.borg.tr(immunity) == 0 {
+                if let Some(defense) = elemental_defense(st, element) {
                     let damage = d_dice * d_side;
                     if element != BlowElement::Acid {
                         power = 10;
                     }
-                    let resistant = st.borg.tr(resistance) != 0;
-                    let temporary_resistance = match element {
-                        BlowElement::Acid => st.borg.temp.res_acid,
-                        BlowElement::Electricity => st.borg.temp.res_elec,
-                        BlowElement::Fire => st.borg.temp.res_fire,
-                        BlowElement::Cold => st.borg.temp.res_cold,
-                    };
-                    let input = ElementalBlow {
-                        element,
-                        damage,
-                        resistant,
-                        temporary_resistance,
-                        vulnerable: st.borg.tr(vulnerability) != 0,
-                        protected_from_evil: half,
-                    };
+                    let input = ElementalBlow { element, damage, defense, protected_from_evil: half };
                     z = crate::track_r::elemental_blow(input, native_elemental_blow);
                 }
             }
@@ -458,7 +445,7 @@ fn native_blow_armor(input: BlowArmor) -> i16 {
     if input.shielded { (i32::from(input.armor) + 50) as i16 } else { input.armor }
 }
 
-fn native_impact_blow(input: ImpactBlow) -> BlowImpact {
+fn native_impact_blow(input: ImpactBlow) -> DamageThreat {
     let mut damage = input.dice * input.sides;
     let mut extra_fear = 0;
     match input.kind {
@@ -472,12 +459,12 @@ fn native_impact_blow(input: ImpactBlow) -> BlowImpact {
             damage -= damage * i32::from(cap) / 250;
             damage += 150;
         }
-        ImpactKind::LoseAllStats => return BlowImpact { damage, extra_fear },
+        ImpactKind::LoseAllStats => return DamageThreat { damage, extra_fear },
     }
     if input.protected_from_evil {
         damage /= 2;
     }
-    BlowImpact { damage, extra_fear }
+    DamageThreat { damage, extra_fear }
 }
 
 fn score_loss_blow(loss: BlowLoss, damage: i32, protected_from_evil: bool) -> i32 {
@@ -566,15 +553,35 @@ fn native_status_blow(input: StatusBlow) -> i32 {
     score
 }
 
+fn elemental_defense(st: &BorgState, element: BlowElement) -> Option<ElementalDefense> {
+    let (immunity, resistance, vulnerability) = match element {
+        BlowElement::Acid => (BI_IACID, BI_RACID, BI_VACID),
+        BlowElement::Electricity => (BI_IELEC, BI_RELEC, BI_VELEC),
+        BlowElement::Fire => (BI_IFIRE, BI_RFIRE, BI_VFIRE),
+        BlowElement::Cold => (BI_ICOLD, BI_RCOLD, BI_VCOLD),
+    };
+    if st.borg.tr(immunity) != 0 {
+        return None;
+    }
+    let resistant = st.borg.tr(resistance) != 0;
+    let temporary_resistance = match element {
+        BlowElement::Acid => st.borg.temp.res_acid,
+        BlowElement::Electricity => st.borg.temp.res_elec,
+        BlowElement::Fire => st.borg.temp.res_fire,
+        BlowElement::Cold => st.borg.temp.res_cold,
+    };
+    Some(ElementalDefense { resistant, temporary_resistance, vulnerable: st.borg.tr(vulnerability) != 0 })
+}
+
 fn native_elemental_blow(input: ElementalBlow) -> i32 {
     let mut score = input.damage;
-    if input.resistant {
+    if input.defense.resistant {
         score = (score + 2) / 3;
     }
-    if input.temporary_resistance && (input.element == BlowElement::Cold || !input.vulnerable) {
+    if input.defense.temporary_resistance && (input.element == BlowElement::Cold || !input.defense.vulnerable) {
         score = (score + 2) / 3;
     }
-    if input.vulnerable && !input.temporary_resistance {
+    if input.defense.vulnerable && !input.defense.temporary_resistance {
         score = score * 4 / 3;
     }
     if input.element == BlowElement::Acid {
@@ -586,6 +593,50 @@ fn native_elemental_blow(input: ElementalBlow) -> i32 {
         score /= 2;
     }
     score
+}
+
+fn native_elemental_spell(input: ElementalSpell) -> DamageThreat {
+    use BlowElement::{Acid, Cold, Electricity, Fire};
+    use ElementalDelivery::{Ball, Bolt, Breath};
+    use SpellElement::{Element, Poison};
+
+    let Some(defense) = input.defense else {
+        return DamageThreat { damage: 0, extra_fear: 0 };
+    };
+    let mut damage = match (input.delivery, input.element) {
+        (Breath(hp), Poison) => (hp / 3).min(800),
+        (Breath(hp), Element(_)) => (hp / 3).min(1600),
+        (Ball(power), Element(Acid)) => (power * 3) + 15,
+        (Ball(power), Element(Electricity)) => (power * 3) / 2 + 8,
+        (Ball(power), Element(Fire)) => (power * 7) / 2 + 10,
+        (Ball(power), Element(Cold)) => (power * 3 / 2) + 10,
+        (Ball(power), Poison) => (power / 2 + 3) * 4,
+        (Bolt(power), Element(Acid)) => (7 * 8) + (power / 3),
+        (Bolt(power), Element(Electricity)) => (4 * 8) + (power / 3),
+        (Bolt(power), Element(Fire) | Poison) => (9 * 8) + (power / 3),
+        (Bolt(power), Element(Cold)) => (6 * 8) + (power / 3),
+    };
+    if defense.resistant {
+        damage = (damage + 2) / 3;
+    }
+    if defense.temporary_resistance && !defense.vulnerable {
+        damage = (damage + 2) / 3;
+    }
+    if defense.vulnerable && !defense.temporary_resistance {
+        damage = damage * 4 / 3;
+    }
+    let extra_fear = match input.element {
+        Element(Acid | Fire) => 40,
+        Element(Electricity | Cold) => 20,
+        Poison => {
+            if matches!(input.delivery, Bolt(_)) || defense.temporary_resistance || defense.resistant {
+                0
+            } else {
+                20
+            }
+        }
+    };
+    DamageThreat { damage, extra_fear }
 }
 
 fn native_reduced_blow(damage: BlowDamage) -> i32 {
@@ -730,7 +781,8 @@ fn borg_danger_spell(
         let mut z: i32 = 0;
 
         // Cast the spell.
-        match u32::from(kill.spell[q]) {
+        let spell = u32::from(kill.spell[q]);
+        match spell {
             RSF_SHRIEK => {
                 // Add fear for the effect
                 p += 5;
@@ -760,114 +812,42 @@ fn borg_danger_spell(
                 z = ((spell_power / 8) + 1) * 7;
             }
 
-            RSF_BR_ACID => 'b: {
-                if st.borg.tr(BI_IACID) != 0 {
-                    break 'b;
-                }
-                z = hp / 3;
-                // max damage
-                if z > 1600 {
-                    z = 1600;
-                }
-                if st.borg.tr(BI_RACID) != 0 {
-                    z = (z + 2) / 3;
-                }
-                if st.borg.temp.res_acid && st.borg.tr(BI_VACID) == 0 {
-                    z = (z + 2) / 3;
-                }
-                if st.borg.tr(BI_VACID) != 0 && !st.borg.temp.res_acid {
-                    z = z * 4 / 3;
-                }
-                // Add fear for the effect
-                p += 40;
-            }
-
-            RSF_BR_ELEC => 'b: {
-                if st.borg.tr(BI_IELEC) != 0 {
-                    break 'b;
-                }
-                z = hp / 3;
-                // max damage
-                if z > 1600 {
-                    z = 1600;
-                }
-                if st.borg.tr(BI_RELEC) != 0 {
-                    z = (z + 2) / 3;
-                }
-                if st.borg.temp.res_elec && st.borg.tr(BI_VELEC) == 0 {
-                    z = (z + 2) / 3;
-                }
-                if st.borg.tr(BI_VELEC) != 0 && !st.borg.temp.res_elec {
-                    z = z * 4 / 3;
-                }
-                // Add fear for the effect
-                p += 20;
-            }
-
-            RSF_BR_FIRE => 'b: {
-                if st.borg.tr(BI_IFIRE) != 0 {
-                    break 'b;
-                }
-                z = hp / 3;
-                // max damage
-                if z > 1600 {
-                    z = 1600;
-                }
-                if st.borg.tr(BI_RFIRE) != 0 {
-                    z = (z + 2) / 3;
-                }
-                if st.borg.temp.res_fire && st.borg.tr(BI_VFIRE) == 0 {
-                    z = (z + 2) / 3;
-                }
-                if st.borg.tr(BI_VFIRE) != 0 && !st.borg.temp.res_fire {
-                    z = z * 4 / 3;
-                }
-                // Add fear for the effect
-                p += 40;
-            }
-
-            RSF_BR_COLD => 'b: {
-                if st.borg.tr(BI_ICOLD) != 0 {
-                    break 'b;
-                }
-                z = hp / 3;
-                // max damage
-                if z > 1600 {
-                    z = 1600;
-                }
-                if st.borg.tr(BI_RCOLD) != 0 {
-                    z = (z + 2) / 3;
-                }
-                if st.borg.temp.res_cold && st.borg.tr(BI_VCOLD) == 0 {
-                    z = (z + 2) / 3;
-                }
-                if st.borg.tr(BI_VCOLD) != 0 && !st.borg.temp.res_cold {
-                    z = z * 4 / 3;
-                }
-                // Add fear for the effect
-                p += 20;
-            }
-
-            RSF_BR_POIS => 'b: {
-                z = hp / 3;
-                // max damage
-                if z > 800 {
-                    z = 800;
-                }
-                if st.borg.tr(BI_RPOIS) != 0 {
-                    z = (z + 2) / 3;
-                }
-                if st.borg.temp.res_pois {
-                    z = (z + 2) / 3;
-                }
-                if st.borg.temp.res_pois {
-                    break 'b;
-                }
-                if st.borg.tr(BI_RPOIS) != 0 {
-                    break 'b;
-                }
-                // Add fear for the effect
-                p += 20;
+            RSF_BR_ACID | RSF_BR_ELEC | RSF_BR_FIRE | RSF_BR_COLD | RSF_BR_POIS
+            | RSF_BA_ACID | RSF_BA_ELEC | RSF_BA_FIRE | RSF_BA_COLD | RSF_BA_POIS
+            | RSF_BO_ACID | RSF_BO_ELEC | RSF_BO_FIRE | RSF_BO_COLD | RSF_BO_POIS => {
+                let (element, delivery) = match spell {
+                    RSF_BR_ACID => (SpellElement::Element(BlowElement::Acid), ElementalDelivery::Breath(hp)),
+                    RSF_BR_ELEC => (SpellElement::Element(BlowElement::Electricity), ElementalDelivery::Breath(hp)),
+                    RSF_BR_FIRE => (SpellElement::Element(BlowElement::Fire), ElementalDelivery::Breath(hp)),
+                    RSF_BR_COLD => (SpellElement::Element(BlowElement::Cold), ElementalDelivery::Breath(hp)),
+                    RSF_BR_POIS => (SpellElement::Poison, ElementalDelivery::Breath(hp)),
+                    RSF_BA_ACID => (SpellElement::Element(BlowElement::Acid), ElementalDelivery::Ball(spell_power)),
+                    RSF_BA_ELEC => (SpellElement::Element(BlowElement::Electricity), ElementalDelivery::Ball(spell_power)),
+                    RSF_BA_FIRE => (SpellElement::Element(BlowElement::Fire), ElementalDelivery::Ball(spell_power)),
+                    RSF_BA_COLD => (SpellElement::Element(BlowElement::Cold), ElementalDelivery::Ball(spell_power)),
+                    RSF_BA_POIS => (SpellElement::Poison, ElementalDelivery::Ball(spell_power)),
+                    RSF_BO_ACID => (SpellElement::Element(BlowElement::Acid), ElementalDelivery::Bolt(spell_power)),
+                    RSF_BO_ELEC => (SpellElement::Element(BlowElement::Electricity), ElementalDelivery::Bolt(spell_power)),
+                    RSF_BO_FIRE => (SpellElement::Element(BlowElement::Fire), ElementalDelivery::Bolt(spell_power)),
+                    RSF_BO_COLD => (SpellElement::Element(BlowElement::Cold), ElementalDelivery::Bolt(spell_power)),
+                    _ => (SpellElement::Poison, ElementalDelivery::Bolt(spell_power)),
+                };
+                let defense = match element {
+                    SpellElement::Element(element) => elemental_defense(st, element),
+                    SpellElement::Poison if spell == RSF_BO_POIS && st.borg.tr(BI_IPOIS) != 0 => None,
+                    SpellElement::Poison => Some(ElementalDefense {
+                        resistant: st.borg.tr(BI_RPOIS) != 0,
+                        temporary_resistance: st.borg.temp.res_pois,
+                        vulnerable: false,
+                    }),
+                };
+                // The donor classifies acid as a bolt even when the player is immune.
+                bolt = matches!(delivery, ElementalDelivery::Bolt(_))
+                    && (spell == RSF_BO_ACID || defense.is_some());
+                let input = ElementalSpell { element, delivery, defense };
+                let score = crate::track_r::elemental_spell(input, native_elemental_spell);
+                z = score.damage;
+                p += score.extra_fear;
             }
 
             RSF_BR_NETH => 'b: {
@@ -1110,96 +1090,6 @@ fn borg_danger_spell(
                 // annoying creation of traps
             }
 
-            RSF_BA_ACID => 'b: {
-                if st.borg.tr(BI_IACID) != 0 {
-                    break 'b;
-                }
-                z = (spell_power * 3) + 15;
-                if st.borg.tr(BI_RACID) != 0 {
-                    z = (z + 2) / 3;
-                }
-                if st.borg.temp.res_acid && st.borg.tr(BI_VACID) == 0 {
-                    z = (z + 2) / 3;
-                }
-                if st.borg.tr(BI_VACID) != 0 && !st.borg.temp.res_acid {
-                    z = z * 4 / 3;
-                }
-                // Add fear for the effect
-                p += 40;
-            }
-
-            RSF_BA_ELEC => 'b: {
-                if st.borg.tr(BI_IELEC) != 0 {
-                    break 'b;
-                }
-                z = (spell_power * 3) / 2 + 8;
-                if st.borg.tr(BI_RELEC) != 0 {
-                    z = (z + 2) / 3;
-                }
-                if st.borg.temp.res_elec && st.borg.tr(BI_VELEC) == 0 {
-                    z = (z + 2) / 3;
-                }
-                if st.borg.tr(BI_VELEC) != 0 && !st.borg.temp.res_elec {
-                    z = z * 4 / 3;
-                }
-                // Add fear for the effect
-                p += 20;
-            }
-
-            RSF_BA_FIRE => 'b: {
-                if st.borg.tr(BI_IFIRE) != 0 {
-                    break 'b;
-                }
-                z = (spell_power * 7) / 2 + 10;
-                if st.borg.tr(BI_RFIRE) != 0 {
-                    z = (z + 2) / 3;
-                }
-                if st.borg.temp.res_fire && st.borg.tr(BI_VFIRE) == 0 {
-                    z = (z + 2) / 3;
-                }
-                if st.borg.tr(BI_VFIRE) != 0 && !st.borg.temp.res_fire {
-                    z = z * 4 / 3;
-                }
-                // Add fear for the effect
-                p += 40;
-            }
-
-            RSF_BA_COLD => 'b: {
-                if st.borg.tr(BI_ICOLD) != 0 {
-                    break 'b;
-                }
-                z = (spell_power * 3 / 2) + 10;
-                if st.borg.tr(BI_RCOLD) != 0 {
-                    z = (z + 2) / 3;
-                }
-                if st.borg.temp.res_cold && st.borg.tr(BI_VCOLD) == 0 {
-                    z = (z + 2) / 3;
-                }
-                if st.borg.tr(BI_VCOLD) != 0 && !st.borg.temp.res_cold {
-                    z = z * 4 / 3;
-                }
-                // Add fear for the effect
-                p += 20;
-            }
-
-            RSF_BA_POIS => 'b: {
-                z = (spell_power / 2 + 3) * 4;
-                if st.borg.tr(BI_RPOIS) != 0 {
-                    z = (z + 2) / 3;
-                }
-                if st.borg.temp.res_pois {
-                    z = (z + 2) / 3;
-                }
-                if st.borg.temp.res_pois {
-                    break 'b;
-                }
-                if st.borg.tr(BI_RPOIS) != 0 {
-                    break 'b;
-                }
-                // Add fear for the effect
-                p += 20;
-            }
-
             RSF_BA_SHAR => 'b: {
                 z = ((spell_power * 3) / 2) + 10;
                 if st.borg.tr(BI_RSHRD) != 0 {
@@ -1341,96 +1231,6 @@ fn borg_danger_spell(
                 z = (spell_power / 3 * 2) * 5;
                 // reduce by % chance of save  (add 20% for fudge)
                 z = z * (120 - st.borg.tr(BI_SAV)) / 100;
-            }
-
-            RSF_BO_ACID => 'b: {
-                bolt = true;
-                if st.borg.tr(BI_IACID) != 0 {
-                    break 'b;
-                }
-                z = (7 * 8) + (spell_power / 3);
-                if st.borg.tr(BI_RACID) != 0 {
-                    z = (z + 2) / 3;
-                }
-                if st.borg.temp.res_acid && st.borg.tr(BI_VACID) == 0 {
-                    z = (z + 2) / 3;
-                }
-                if st.borg.tr(BI_VACID) != 0 && !st.borg.temp.res_acid {
-                    z = z * 4 / 3;
-                }
-                // Add fear for the effect
-                p += 40;
-            }
-
-            RSF_BO_ELEC => 'b: {
-                if st.borg.tr(BI_IELEC) != 0 {
-                    break 'b;
-                }
-                bolt = true;
-                z = (4 * 8) + (spell_power / 3);
-                if st.borg.tr(BI_RELEC) != 0 {
-                    z = (z + 2) / 3;
-                }
-                if st.borg.temp.res_elec && st.borg.tr(BI_VELEC) == 0 {
-                    z = (z + 2) / 3;
-                }
-                if st.borg.tr(BI_VELEC) != 0 && !st.borg.temp.res_elec {
-                    z = z * 4 / 3;
-                }
-                // Add fear for the effect
-                p += 20;
-            }
-
-            RSF_BO_FIRE => 'b: {
-                if st.borg.tr(BI_IFIRE) != 0 {
-                    break 'b;
-                }
-                bolt = true;
-                z = (9 * 8) + (spell_power / 3);
-                if st.borg.tr(BI_RFIRE) != 0 {
-                    z = (z + 2) / 3;
-                }
-                if st.borg.temp.res_fire && st.borg.tr(BI_VFIRE) == 0 {
-                    z = (z + 2) / 3;
-                }
-                if st.borg.tr(BI_VFIRE) != 0 && !st.borg.temp.res_fire {
-                    z = z * 4 / 3;
-                }
-                // Add fear for the effect
-                p += 40;
-            }
-
-            RSF_BO_COLD => 'b: {
-                if st.borg.tr(BI_ICOLD) != 0 {
-                    break 'b;
-                }
-                bolt = true;
-                z = (6 * 8) + (spell_power / 3);
-                if st.borg.tr(BI_RCOLD) != 0 {
-                    z = (z + 2) / 3;
-                }
-                if st.borg.temp.res_cold && st.borg.tr(BI_VCOLD) == 0 {
-                    z = (z + 2) / 3;
-                }
-                if st.borg.tr(BI_VCOLD) != 0 && !st.borg.temp.res_cold {
-                    z = z * 4 / 3;
-                }
-                // Add fear for the effect
-                p += 20;
-            }
-
-            RSF_BO_POIS => 'b: {
-                if st.borg.tr(BI_IPOIS) != 0 {
-                    break 'b;
-                }
-                z = (9 * 8) + (spell_power / 3);
-                if st.borg.tr(BI_RPOIS) != 0 {
-                    z = (z + 2) / 3;
-                }
-                if st.borg.temp.res_pois {
-                    z = (z + 2) / 3;
-                }
-                bolt = true;
             }
 
             RSF_BO_NETH => 'b: {
@@ -2975,9 +2775,7 @@ mod tests {
             let input = ElementalBlow {
                 element,
                 damage: 9,
-                resistant,
-                temporary_resistance,
-                vulnerable,
+                defense: ElementalDefense { resistant, temporary_resistance, vulnerable },
                 protected_from_evil,
             };
             assert_eq!(native_elemental_blow(input), score);
@@ -3044,7 +2842,7 @@ mod tests {
             (ImpactKind::LoseAllStats, 6, 2, 12, 0),
         ] {
             let input = ImpactBlow { kind, dice, sides, protected_from_evil: true };
-            let expected = BlowImpact { damage, extra_fear };
+            let expected = DamageThreat { damage, extra_fear };
             assert_eq!(native_impact_blow(input), expected);
             assert_eq!(input.score(), expected);
         }
@@ -3053,6 +2851,39 @@ mod tests {
             let input = BlowArmor { armor, shielded };
             assert_eq!(native_blow_armor(input), expected);
             assert_eq!(input.effective(), expected);
+        }
+    }
+
+
+    #[test]
+    fn track_r_elemental_spells_keep_damage_caps_resistance_and_fear_separate() {
+        use BlowElement::{Acid, Cold, Electricity, Fire};
+        use ElementalDelivery::{Ball, Bolt, Breath};
+        use SpellElement::{Element, Poison};
+
+        let unresisted = Some(ElementalDefense {
+            resistant: false, temporary_resistance: false, vulnerable: false,
+        });
+        let twice_resisted = Some(ElementalDefense {
+            resistant: true, temporary_resistance: true, vulnerable: false,
+        });
+        let cold_vulnerability = Some(ElementalDefense {
+            resistant: false, temporary_resistance: true, vulnerable: true,
+        });
+        for (element, delivery, defense, damage, extra_fear) in [
+            (Element(Acid), Breath(9000), unresisted, 1600, 40),
+            (Element(Fire), Ball(5), unresisted, 27, 40),
+            (Element(Electricity), Bolt(7), unresisted, 34, 20),
+            (Element(Cold), Breath(30), cold_vulnerability, 10, 20),
+            (Poison, Breath(9000), unresisted, 800, 20),
+            (Poison, Ball(5), twice_resisted, 3, 0),
+            (Poison, Bolt(7), twice_resisted, 9, 0),
+            (Element(Acid), Bolt(7), None, 0, 0),
+        ] {
+            let input = ElementalSpell { element, delivery, defense };
+            let expected = DamageThreat { damage, extra_fear };
+            assert_eq!(native_elemental_spell(input), expected);
+            assert_eq!(input.score(), expected);
         }
     }
 
