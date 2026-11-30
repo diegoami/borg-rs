@@ -39,6 +39,7 @@ use crate::borg_headers::borg_trait_h::{
 use crate::headers::list_tvals_h::{TV_FOOD, TV_MUSHROOM, TV_ROD};
 use crate::headers::ui_event_h::keycode_t;
 use crate::state::BorgState;
+use crate::track_r::recovery::{RestEffect, RestKind, RestPlan};
 
 /// `GOAL_RECOVER` (borg-flow.h): the goal of flowing somewhere safe to rest.
 const GOAL_RECOVER: i16 = 9;
@@ -431,17 +432,7 @@ pub fn borg_recover(st: &mut BorgState) -> bool {
     {
         // check for then call lite in dark room before resting
         if !borg_check_light_only(st) {
-            borg_note(st, "# Resting to recover HP/SP...");
-
-            // Rest until done
-            rest(st, b'&');
-
-            // Reset anti-bounce count, we need to be here
-            st.borg.antibounce_count = 0;
-
-            // reset the inviso clock to avoid loops
-            st.borg.need_see_invis = st.borg.time.now;
-
+            apply_rest(st, RestKind::Healing, p);
             return true;
         } else {
             // Must have been a dark room
@@ -462,19 +453,42 @@ pub fn borg_recover(st: &mut BorgState) -> bool {
         && st.borg.tr(BI_ISPOISONED) == 0
         && st.borg.tr(BI_FOOD) > 2
     {
-        borg_note(st, &format!("# Resting to gain Mana. (danger {p})..."));
-
-        // Rest until done
-        rest(st, b'*');
-
-        // I'm not in a store
-        st.borg.in_shop = false;
-
+        apply_rest(st, RestKind::Mana, p);
         return true;
     }
 
     // Nope
     false
+}
+
+fn native_rest_plan(kind: RestKind) -> RestPlan {
+    use RestEffect::*;
+
+    if let RestKind::Healing = kind {
+        return RestPlan(&[
+            NoteHealing,
+            RestUntil(b'&'),
+            ResetBounceTimer,
+            ResetInvisibilityTimer,
+        ]);
+    }
+    RestPlan(&[NoteMana, RestUntil(b'*'), LeaveShop])
+}
+
+fn apply_rest(st: &mut BorgState, kind: RestKind, danger: i32) {
+    let plan = crate::track_r::recovery_rest(kind, native_rest_plan);
+    for effect in plan.0 {
+        match *effect {
+            RestEffect::NoteHealing => borg_note(st, "# Resting to recover HP/SP..."),
+            RestEffect::NoteMana => {
+                borg_note(st, &format!("# Resting to gain Mana. (danger {danger})..."));
+            }
+            RestEffect::RestUntil(command) => rest(st, command),
+            RestEffect::ResetBounceTimer => st.borg.antibounce_count = 0,
+            RestEffect::ResetInvisibilityTimer => st.borg.need_see_invis = st.borg.time.now,
+            RestEffect::LeaveShop => st.borg.in_shop = false,
+        }
+    }
 }
 
 fn native_recovery_is_dangerous(input: crate::track_r::recovery::RecoveryRisk) -> bool {
@@ -496,6 +510,27 @@ fn native_recovery_roll(input: crate::track_r::recovery::RecoveryRoll) -> i32 {
 mod tests {
     use super::*;
     use crate::track_r::recovery::{RecoveryRisk, RecoveryRoll};
+
+    #[test]
+    fn track_r_recovery_rest_keeps_effect_order() {
+        use RestEffect::*;
+
+        for (kind, expected) in [
+            (
+                RestKind::Healing,
+                RestPlan(&[
+                    NoteHealing,
+                    RestUntil(b'&'),
+                    ResetBounceTimer,
+                    ResetInvisibilityTimer,
+                ]),
+            ),
+            (RestKind::Mana, RestPlan(&[NoteMana, RestUntil(b'*'), LeaveShop])),
+        ] {
+            assert_eq!(native_rest_plan(kind), expected);
+            assert_eq!(kind.plan(), expected);
+        }
+    }
 
     #[test]
     fn track_r_recovery_risk_keeps_the_inclusive_quarter_cutoff() {
