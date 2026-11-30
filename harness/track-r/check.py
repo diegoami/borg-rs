@@ -1,0 +1,278 @@
+#!/usr/bin/env python3
+"""Compare the pinned Track R Rust donor with the candidate in check and switch."""
+import argparse
+from concurrent.futures import ThreadPoolExecutor, as_completed
+from dataclasses import dataclass
+import hashlib
+from importlib.machinery import SourceFileLoader
+from importlib.util import module_from_spec, spec_from_loader
+import json
+import os
+from pathlib import Path
+import platform
+import subprocess
+import sys
+
+ROOT = Path(__file__).resolve().parents[2]
+DONOR = "a4ccd0db06a35f680074a6a0218f1c5ab18285bf"
+ZOO = "207efe2eddf6ea6fb6bf487dd87f08333222d502"
+ARMS = ("native", "check", "switch")
+STREAMS = ("keys.log", "messages.log", "state.log", "summary.json")
+PIN_FIELDS = ("parity_target", "upstream_commit", "upstream_borg_tree",
+              "upstream_data_tree", "overlay_sha256")
+
+
+def git(cwd, *args):
+    return subprocess.check_output(["git", *args], cwd=cwd, text=True).strip()
+
+
+def sha(path):
+    with path.open("rb") as stream:
+        return hashlib.file_digest(stream, "sha256").hexdigest()
+
+
+def read_id(path):
+    return dict(line.split("=", 1) for line in path.read_text().splitlines() if "=" in line)
+
+
+@dataclass(frozen=True)
+class Build:
+    source: Path
+    binary: Path
+    config: Path
+    identity: dict
+    build_id: dict
+
+    @classmethod
+    def load(cls, gate, commit):
+        identity = read_id(gate / "identity")
+        if identity.get("port_commit") != commit or identity.get("parity_target") != "vanilla":
+            raise ValueError(f"{gate}: expected vanilla build at {commit}")
+        source = gate / "source"
+        binary = source / "build/rust/game/angband"
+        build_id = read_id(source / "build/rust/BUILD_ID")
+        config = source / "harness/borg.txt"
+        if (build_id.get("impl") != "rust"
+                or any(build_id.get(key) != value for key, value in identity.items())
+                or build_id.get("binary_sha256") != sha(binary)):
+            raise ValueError(f"{gate}: Rust binary does not match its build identity")
+        source_hash = subprocess.check_output(
+            [source / "harness/identity.sh", "source-hash", "rust"], text=True
+        ).strip()
+        if build_id.get("source_sha256") != source_hash:
+            raise ValueError(f"{gate}: staged sources differ from the Rust build inputs")
+        for tree, field in (("lib", "upstream_data_tree"), ("src/borg", "upstream_borg_tree")):
+            if git(source, "rev-parse", f"HEAD:angband/{tree}") != identity[field]:
+                raise ValueError(f"{gate}: staged {tree} does not match {field}")
+        if sha(config) != sha(source / "angband/src/borg/borg.txt"):
+            raise ValueError(f"{gate}: harness config differs from vanilla")
+        return cls(source, binary, config, identity, build_id)
+
+
+def ensure_comparable(native, candidate):
+    if any(native.identity[key] != candidate.identity[key] for key in PIN_FIELDS):
+        raise ValueError("the donor and candidate use different Angband inputs")
+    if sha(native.config) != sha(candidate.config):
+        raise ValueError("the donor and candidate use different stock configuration")
+    for tool in ("cc", "rustc"):
+        if native.build_id[tool] != candidate.build_id[tool]:
+            raise ValueError(f"the donor and candidate use different {tool} versions")
+
+
+def receipt(path, mode):
+    row = json.loads(path.read_text())
+    if (not isinstance(row, dict) or row.get("schema") != "borg-rs/track-r-r1@1"
+            or row.get("mode") != mode):
+        raise ValueError(f"{path}: expected Track R R1 {mode} receipt")
+    wall = row["wall_like"]
+    calls, mismatches = wall["calls"], wall["mismatches"]
+    if type(calls) is not int or type(mismatches) is not int or not 0 <= mismatches <= calls:
+        raise ValueError(f"{path}: malformed wall_like counts")
+    if mismatches or wall["first"] is not None:
+        raise ValueError(f"{path}: wall_like mismatches={mismatches}, first={wall['first']}")
+    return calls
+
+
+def comparison(paths, builds, diff, output, outcomes):
+    failures, pairs = [], []
+    coverage = {mode: 0 for mode in ARMS[1:]}
+    for name, dirs in paths.items():
+        row = {"start": name, "arms": {}, "matches": {}}
+        for arm, directory in dirs.items():
+            try:
+                stream_hashes = {file: sha(directory / file) for file in STREAMS}
+                config_hash = sha(directory / "user/borg.txt")
+                outcome = outcomes[name][arm]
+                if outcome not in ("turn_cap", "death", "completion"):
+                    raise ValueError(f"unexpected outcome {outcome}")
+                row["arms"][arm] = {"outcome": outcome, "sha256": stream_hashes,
+                                    "config_sha256": config_hash}
+                if arm == "native":
+                    if (directory / "track-r.json").exists():
+                        raise ValueError("native donor emitted a candidate receipt")
+                else:
+                    calls = receipt(directory / "track-r.json", arm)
+                    row["arms"][arm]["wall_like_calls"] = calls
+                    coverage[arm] += calls
+            except (OSError, ValueError, KeyError, TypeError) as err:
+                failures.append(f"{name} {arm}: {err}")
+        for arm in ARMS[1:]:
+            base, candidate = row["arms"].get("native"), row["arms"].get(arm)
+            if not base or not candidate or "wall_like_calls" not in candidate:
+                row["matches"][arm] = False
+                continue
+            actual_match = diff.compare_run(f"{name}/{arm}", str(dirs["native"]), str(dirs[arm]))
+            same_config = base["config_sha256"] == candidate["config_sha256"]
+            same_outcome = base["outcome"] == candidate["outcome"]
+            row["matches"][arm] = actual_match and same_config and same_outcome
+            if not row["matches"][arm]:
+                failures.append(f"{name} {arm}: gameplay, configuration or outcome differs")
+        if all("wall_like_calls" in row["arms"].get(arm, {}) for arm in ARMS[1:]):
+            if row["arms"]["check"]["wall_like_calls"] != row["arms"]["switch"]["wall_like_calls"]:
+                failures.append(f"{name}: check and switch coverage differs")
+        pairs.append(row)
+    for arm, calls in coverage.items():
+        if not calls:
+            failures.append(f"{arm}: wall_like has no coverage")
+    report = {
+        "builds": {arm: builds[arm].build_id for arm in ARMS},
+        "coverage": coverage, "pairs": pairs, "failures": failures,
+    }
+    (output / "comparison.json").write_text(json.dumps(report, indent=2, sort_keys=True) + "\n")
+    for failure in failures:
+        print(failure, file=sys.stderr)
+    for arm in ARMS[1:]:
+        print(f"{arm}: {sum(row['matches'][arm] for row in pairs)}/{len(pairs)} "
+              f"matches, {coverage[arm]} wall_like calls")
+    return not failures
+
+
+def smoke(builds, output, jobs):
+    suite = builds["native"].source / "harness/suites/smoke"
+    names = [line.split()[0] for line in suite.read_text().splitlines()
+             if line.strip() and not line.lstrip().startswith("#")]
+    paths = {name: {arm: output / arm / name for arm in ARMS} for name in names}
+    outcomes = {name: {} for name in names}
+    for arm, build in builds.items():
+        if sha(build.source / "harness/suites/smoke") != sha(suite):
+            raise ValueError(f"{arm}: smoke suite differs from the donor's suite")
+        env = {"PATH": os.environ["PATH"], "BORG_IMPL": "rust",
+               "BORG_SHADOW": "off" if arm == "native" else arm,
+               "BORGH_DATA_ROOT": str(build.source / "angband/lib"),
+               "JOBS": str(jobs), "RUN_TIMEOUT_SECONDS": "120"}
+        result = subprocess.run([build.source / "harness/suite.sh", "smoke", output / arm], env=env)
+        manifest = output / arm / "manifest"
+        verified = manifest.is_file() and read_id(manifest).get("binary_sha256") == build.build_id["binary_sha256"]
+        for name in names:
+            summary_path = paths[name][arm] / "summary.json"
+            outcome = "harness_failure"
+            if result.returncode == 0 and verified and summary_path.is_file():
+                summary = json.loads(summary_path.read_text())
+                outcome = {"turns": "turn_cap", "death": "death"}.get(summary["stop_reason"], "harness_failure")
+            outcomes[name][arm] = outcome
+    return paths, outcomes
+
+
+def zoo(builds, output, jobs, checkout):
+    if git(checkout, "rev-parse", "HEAD") != ZOO or git(checkout, "status", "--porcelain"):
+        raise ValueError(f"Zoo checkout must be clean at {ZOO}")
+    sys.path.insert(0, str(checkout))
+    from zoo import borgrs, catalogue
+
+    cat = catalogue.catalogue(checkout)
+    suite = "classes-18"
+    profile = "track-r-stock"
+    cat["profiles"][profile] = {"base": "shipped",
+                                "settings": {"borg_cheat_death": False, "borg_respawn_winners": False}}
+    build_dirs = {}
+    for arm, build in builds.items():
+        root = output / "builds" / arm
+        root.mkdir(parents=True)
+        (root / "game").symlink_to(build.binary.parent, target_is_directory=True)
+        (root / "borg.txt").symlink_to(build.config)
+        ref = build.identity["port_commit"]
+        manifest = {"kind": "borg-rs", "impl": "rust", "source_commit": ref, "complete": True,
+                    "binary_sha256": build.build_id["binary_sha256"], "build_id": build.build_id,
+                    "compiler": build.build_id["cc"], "rustc": build.build_id["rustc"],
+                    "platform": f"{platform.system()} {platform.machine()}"}
+        (root / "build.json").write_text(json.dumps(manifest, indent=2) + "\n")
+        build_dirs[arm] = root
+        cat["specimens"]["specimens"][arm] = {
+            "ref": ref, "kind": "borg-rs", "impl": "rust", "exact_turns": True,
+            "depth_stream": True, "verify_effective_settings": True,
+        }
+    experiment = {"suites": [suite], "specimens": ARMS, "profiles": [profile]}
+    cells = catalogue.cells(experiment, cat)
+    seeds = cat["suites"][suite]["seeds"]
+    paths = {str(seed): {} for seed in seeds}
+    outcomes = {str(seed): {} for seed in seeds}
+    work = output / "cells"
+    native_command = borgrs.command
+
+    def command(game_bin, out, cell, race_i, cls_i, suite, spec, keep=False, data_root=None):
+        # Supply the staged upstream data and the per-child mode at the
+        # adapter's command boundary. Zoo strips ambient BORG_* variables.
+        arm = cell["specimen"]
+        data = builds[arm].source / "angband/lib"
+        argv = native_command(game_bin, out, cell, race_i, cls_i, suite, spec, keep=keep, data_root=data)
+        if arm != "native":
+            argv += ["-borg-shadow", arm]
+        return argv
+
+    def run(cell):
+        try:
+            return borgrs.run_cell(cell, build_dirs[cell["specimen"]], work, cat, keep=True)
+        except (OSError, ValueError, KeyError, RuntimeError) as err:
+            return {**cell, "outcome": "harness_failure", "error": repr(err)}
+
+    borgrs.command = command
+    try:
+        ordered = sorted(cells, key=lambda cell: seeds.index(cell["seed"]))
+        with (output / "cells.jsonl").open("x") as stream, ThreadPoolExecutor(max_workers=jobs) as workers:
+            for completed in as_completed(workers.submit(run, cell) for cell in ordered):
+                record = completed.result()
+                stream.write(json.dumps(record, sort_keys=True) + "\n")
+                stream.flush()
+                seed, arm = str(record["seed"]), record["specimen"]
+                paths[seed][arm] = work / catalogue.cell_key(record)
+                outcomes[seed][arm] = record["outcome"]
+                print(f"{seed} {arm}: {record['outcome']}", flush=True)
+    finally:
+        borgrs.command = native_command
+    return paths, outcomes
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("donor", type=Path, help="vanilla harness output for the frozen Rust donor")
+    parser.add_argument("candidate", type=Path, help="vanilla harness output for the candidate")
+    parser.add_argument("output", type=Path, help="fresh results directory")
+    parser.add_argument("--candidate-commit", default=None, help="defaults to this checkout's HEAD")
+    parser.add_argument("--zoo-checkout", type=Path, help="run the pinned Zoo classes-18 instead of smoke")
+    parser.add_argument("--jobs", type=int, default=3)
+    args = parser.parse_args()
+    if args.jobs < 1:
+        parser.error("--jobs must be positive")
+    try:
+        native = Build.load(args.donor.resolve(), DONOR)
+        candidate = Build.load(args.candidate.resolve(), args.candidate_commit or git(ROOT, "rev-parse", "HEAD"))
+        ensure_comparable(native, candidate)
+        builds = {"native": native, "check": candidate, "switch": candidate}
+        output = args.output.resolve()
+        output.mkdir()
+        loader = SourceFileLoader("borg_diff", str(ROOT / "harness/diff"))
+        spec = spec_from_loader(loader.name, loader)
+        diff = module_from_spec(spec)
+        loader.exec_module(diff)
+        if args.zoo_checkout:
+            paths, outcomes = zoo(builds, output, args.jobs, args.zoo_checkout.resolve())
+        else:
+            paths, outcomes = smoke(builds, output, args.jobs)
+        return 0 if comparison(paths, builds, diff, output, outcomes) else 1
+    except (OSError, ValueError, KeyError, subprocess.CalledProcessError) as err:
+        print(f"Track R: {err}", file=sys.stderr)
+        return 2
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
