@@ -6,6 +6,7 @@ from dataclasses import dataclass
 import hashlib
 from importlib.machinery import SourceFileLoader
 from importlib.util import module_from_spec, spec_from_loader
+from itertools import islice
 import json
 import os
 from pathlib import Path
@@ -27,6 +28,12 @@ ENTRIES = (
     "escape_casting_risk", "escape_threshold", "landing_risk", "desperate_stairs", "retreat_step",
 )
 STREAMS = ("keys.log", "messages.log", "state.log", "summary.json")
+EFFECTS_LOG = "track-r-effects.jsonl"
+REST_EFFECTS = {
+    "healing": (("note", None), ("keys", ord("&")), ("reset_bounce", None),
+                ("reset_invisibility", None)),
+    "mana": (("note", None), ("keys", ord("*")), ("leave_shop", None)),
+}
 PIN_FIELDS = ("parity_target", "upstream_commit", "upstream_borg_tree",
               "upstream_data_tree", "overlay_sha256")
 
@@ -108,6 +115,43 @@ def receipt(path, mode):
     return counts
 
 
+def effect_receipt(path, policy_calls):
+    counts = dict.fromkeys(("recovery_draw", "healing_rest", "mana_rest",
+                           "stair_succeeded", "stair_failed"), 0)
+    with path.open() as stream:
+        rows = (json.loads(line) for line in stream)
+        for event in rows:
+            kind = event["event"]
+            if kind == "recovery_draw":
+                draw = event["draw"]
+                if type(draw) is not int or not 0 <= draw < 100:
+                    raise ValueError(f"{path}: invalid recovery draw {draw}")
+                counts[kind] += 1
+            elif kind == "rest":
+                rest_kind = event["kind"]
+                expected = REST_EFFECTS[rest_kind]
+                rest = [event, *islice(rows, len(expected) - 1)]
+                if (any(row.get("event") != "rest" or row.get("kind") != rest_kind for row in rest)
+                        or tuple((row["effect"], row.get("command")) for row in rest) != expected):
+                    raise ValueError(f"{path}: invalid {rest_kind} rest effect order")
+                counts[f"{rest_kind}_rest"] += 1
+            elif kind == "desperate":
+                result, closed = next(rows, {}), next(rows, {})
+                if (event.get("active") is not True or closed != {"event": "desperate", "active": False}
+                        or result.get("event") != "stair_flow"
+                        or type(result.get("up")) is not bool
+                        or type(result.get("succeeded")) is not bool):
+                    raise ValueError(f"{path}: invalid desperate stair attempt order")
+                counts["stair_succeeded" if result["succeeded"] else "stair_failed"] += 1
+            else:
+                raise ValueError(f"{path}: unknown observed effect {kind}")
+    for effect, policy in (("recovery_draw", "recovery_roll"),
+                           ("healing_rest", "healing_rest"), ("mana_rest", "mana_rest")):
+        if counts[effect] != policy_calls[policy]:
+            raise ValueError(f"{path}: {effect} count disagrees with {policy} calls")
+    return {"sha256": sha(path), "counts": counts}
+
+
 def comparison(paths, builds, diff, output, outcomes, planned_cells):
     failures, pairs = [], []
     coverage = {mode: dict.fromkeys(ENTRIES, 0) for mode in ARMS[1:]}
@@ -127,10 +171,11 @@ def comparison(paths, builds, diff, output, outcomes, planned_cells):
                 row["arms"][arm] = {"outcome": outcome, "sha256": stream_hashes,
                                     "config_sha256": config_hash}
                 if arm == "native":
-                    if (directory / "track-r.json").exists():
+                    if (directory / "track-r.json").exists() or (directory / EFFECTS_LOG).exists():
                         raise ValueError("native donor emitted a candidate receipt")
                 else:
                     counts = receipt(directory / "track-r.json", arm)
+                    row["arms"][arm]["effects"] = effect_receipt(directory / EFFECTS_LOG, counts)
                     row["arms"][arm]["policy_calls"] = counts
                     for entry, calls in counts.items():
                         coverage[arm][entry] += calls
@@ -150,6 +195,8 @@ def comparison(paths, builds, diff, output, outcomes, planned_cells):
         if all("policy_calls" in row["arms"].get(arm, {}) for arm in ARMS[1:]):
             if row["arms"]["check"]["policy_calls"] != row["arms"]["switch"]["policy_calls"]:
                 failures.append(f"{name}: check and switch coverage differs")
+            if row["arms"]["check"]["effects"] != row["arms"]["switch"]["effects"]:
+                failures.append(f"{name}: check and switch ordered effects differ")
         pairs.append(row)
     if len(examined) != planned_cells:
         failures.append(f"examined {len(examined)} distinct cells, expected {planned_cells}")

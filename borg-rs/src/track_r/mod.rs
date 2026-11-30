@@ -3,12 +3,13 @@
 
 use std::fmt::Display;
 use std::fs::OpenOptions;
-use std::io::{self, Write};
+use std::io::{self, BufWriter, Write};
 use std::path::Path;
 use std::sync::{Mutex, OnceLock};
 
 pub(crate) mod assessment;
 pub(crate) mod caution;
+pub(crate) mod effects;
 pub(crate) mod escape;
 pub(crate) mod recovery;
 
@@ -174,6 +175,14 @@ impl Audit {
 }
 
 static AUDITS: Mutex<[Audit; ENTRIES.len()]> = Mutex::new([const { Audit::new() }; ENTRIES.len()]);
+
+static EFFECTS: Mutex<Vec<effects::Effect>> = Mutex::new(Vec::new());
+
+pub(crate) fn observe(effect: effects::Effect) {
+    if Mode::selected() != Mode::Off {
+        EFFECTS.lock().unwrap().push(effect);
+    }
+}
 
 fn decide<T: PartialEq + Display>(
     entry: Entry,
@@ -460,7 +469,14 @@ pub(crate) fn write_receipt(summary: Option<&Path>) -> io::Result<()> {
         write!(file, "\"{}\":", entry.name())?;
         audits[*entry as usize].write(&mut file)?;
     }
-    writeln!(file, "}}}}")
+    writeln!(file, "}}}}")?;
+
+    let path = summary.with_file_name("track-r-effects.jsonl");
+    let mut trace = BufWriter::new(OpenOptions::new().write(true).create_new(true).open(path)?);
+    for effect in EFFECTS.lock().unwrap().iter() {
+        effect.write(&mut trace)?;
+    }
+    trace.flush()
 }
 
 #[cfg(test)]

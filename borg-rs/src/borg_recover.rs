@@ -39,6 +39,7 @@ use crate::borg_headers::borg_trait_h::{
 use crate::headers::list_tvals_h::{TV_FOOD, TV_MUSHROOM, TV_ROD};
 use crate::headers::ui_event_h::keycode_t;
 use crate::state::BorgState;
+use crate::track_r::effects::Effect;
 use crate::track_r::recovery::{RestEffect, RestKind, RestPlan};
 
 /// `GOAL_RECOVER` (borg-flow.h): the goal of flowing somewhere safe to rest.
@@ -109,8 +110,10 @@ pub fn borg_recover(st: &mut BorgState) -> bool {
     /*** Roll for "paranoia" ***/
 
     // One shared draw, after the same early exits and before reading HP.
+    let draw = engine::randint0(100);
+    crate::track_r::observe(Effect::RecoveryDraw(draw));
     let roll = crate::track_r::recovery::RecoveryRoll {
-        roll: engine::randint0(100),
+        roll: draw,
         below_half_hp: st.borg.tr(BI_CURHP) < st.borg.tr(BI_MAXHP) / 2,
         below_quarter_hp: st.borg.tr(BI_CURHP) < st.borg.tr(BI_MAXHP) / 4,
     };
@@ -488,6 +491,7 @@ fn apply_rest(st: &mut BorgState, kind: RestKind, danger: i32) {
             RestEffect::ResetInvisibilityTimer => st.borg.need_see_invis = st.borg.time.now,
             RestEffect::LeaveShop => st.borg.in_shop = false,
         }
+        crate::track_r::observe(Effect::Rest { kind, effect: *effect });
     }
 }
 

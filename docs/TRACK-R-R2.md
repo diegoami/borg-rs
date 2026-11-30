@@ -181,3 +181,14 @@ cutoff. A surrounded Borg of at least level 20 uses the current nearest
 route length to decide which hit-point limit applies. Monster checks,
 route and tie selection, and the committed movement keep their native
 order.
+
+## Ordered effect observations
+
+The candidate arms retain `track-r-effects.jsonl` for every start.
+It records the shared recovery RNG draw, each applied rest effect, and
+the desperation flag changes around a stair flow attempt and its
+outcome. The gate verifies the count of recovery draws and applied rest
+plans against their policy receipts. It checks each rest sequence and
+the opening and closing of each stair attempt, then compares the full
+event order between check and switch. All three arms still compare keys,
+messages and deterministic game state against the unchanged Rust donor.
