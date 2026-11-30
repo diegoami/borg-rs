@@ -58,7 +58,9 @@ use crate::headers::list_tvals_h::{TV_MUSHROOM, TV_POTION, TV_ROD, TV_STAFF};
 use crate::headers::ui_event_h::keycode_t;
 use crate::headers::z_type_h::loc;
 use crate::state::BorgState;
-use crate::track_r::caution::{RetreatPosition, RetreatStep, StairApproach, StairPlan};
+use crate::track_r::caution::{
+    CautionStep, MoveEffect, MovePlan, RetreatPosition, RetreatStep, StairApproach, StairPlan,
+};
 use crate::track_r::effects::Effect;
 
 const CLASS_WARRIOR: i32 = 0;
@@ -1120,22 +1122,12 @@ fn retreat(st: &mut BorgState, pos_danger: i32, borg_surround: bool) -> bool {
         // Save direction
         let b_d = crate::borg_flow_misc::borg_goto_dir(st, st.borg.c.y, st.borg.c.x, b_y, b_x);
 
-        // Set goal
-        st.borg.goal.g.x = st.borg.c.x + i32::from(engine::ddx(b_d as usize));
-        st.borg.goal.g.y = st.borg.c.y + i32::from(engine::ddy(b_d as usize));
-
-        // Note
-        let note = format!(
-            "# Retreating to {},{} (distance {}) via {},{} ({} > {})",
-            b_y, b_x, b_r, st.borg.goal.g.y, st.borg.goal.g.x, pos_danger, b_p
-        );
-        borg_note(st, &note);
-
-        // Strategic retreat
-        borg_keypress(st, i2d(b_d));
-
-        // Reset my Movement and Flow Goals
-        st.borg.goal.type_0 = 0;
+        apply_caution_move(st, CautionStep::Direction(b_d), |st| {
+            format!(
+                "# Retreating to {},{} (distance {}) via {},{} ({} > {})",
+                b_y, b_x, b_r, st.borg.goal.g.y, st.borg.goal.g.x, pos_danger, b_p
+            )
+        });
 
         // Success
         return true;
@@ -1300,29 +1292,55 @@ fn back_away(st: &mut BorgState, pos_danger: i32, borg_surround: bool) -> bool {
 
     // Back away
     if b_i >= 0 {
-        let bi = b_i as usize;
-
-        // Set goal
-        st.borg.goal.g.x = st.borg.c.x + i32::from(engine::ddx_ddd(bi));
-        st.borg.goal.g.y = st.borg.c.y + i32::from(engine::ddy_ddd(bi));
-
-        // Note
-        let note = format!(
-            "# Backing up to {},{} ({} > {})",
-            st.borg.goal.g.x, st.borg.goal.g.y, pos_danger, g_k
-        );
-        borg_note(st, &note);
-
-        // Back away from danger
-        borg_keypress(st, i2d(i32::from(engine::ddd(bi))));
-
-        // Reset my Movement and Flow Goals
-        st.borg.goal.type_0 = 0;
+        apply_caution_move(st, CautionStep::Neighbor(b_i as usize), |st| {
+            format!(
+                "# Backing up to {},{} ({} > {})",
+                st.borg.goal.g.x, st.borg.goal.g.y, pos_danger, g_k
+            )
+        });
 
         // Success
         return true;
     }
     false
+}
+
+fn native_caution_move(step: CautionStep) -> MovePlan {
+    MovePlan([
+        MoveEffect::SetGoal(step),
+        MoveEffect::Note,
+        MoveEffect::QueueStep(step),
+        MoveEffect::ClearFlow,
+    ])
+}
+
+fn apply_caution_move(st: &mut BorgState, step: CautionStep, note: impl Fn(&BorgState) -> String) {
+    let plan = crate::track_r::caution_move(step, native_caution_move);
+    for effect in plan.0 {
+        match effect {
+            MoveEffect::SetGoal(CautionStep::Direction(direction)) => {
+                st.borg.goal.g.x = st.borg.c.x + i32::from(engine::ddx(direction as usize));
+                st.borg.goal.g.y = st.borg.c.y + i32::from(engine::ddy(direction as usize));
+            }
+            MoveEffect::SetGoal(CautionStep::Neighbor(index)) => {
+                st.borg.goal.g.x = st.borg.c.x + i32::from(engine::ddx_ddd(index));
+                st.borg.goal.g.y = st.borg.c.y + i32::from(engine::ddy_ddd(index));
+            }
+            MoveEffect::Note => {
+                let message = note(st);
+                borg_note(st, &message);
+            }
+            MoveEffect::QueueStep(step) => {
+                let direction = match step {
+                    CautionStep::Direction(direction) => direction,
+                    CautionStep::Neighbor(index) => i32::from(engine::ddd(index)),
+                };
+                borg_keypress(st, i2d(direction));
+            }
+            MoveEffect::ClearFlow => st.borg.goal.type_0 = 0,
+        }
+        crate::track_r::observe(Effect::CautionMove(effect));
+    }
 }
 
 /// The common start of the retreat and back-away tests: some danger and
@@ -2128,6 +2146,20 @@ fn buy_time_for_recall(st: &mut BorgState) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn track_r_caution_moves_keep_target_note_key_and_flow_order() {
+        for step in [CautionStep::Direction(6), CautionStep::Neighbor(0)] {
+            let expected = MovePlan([
+                MoveEffect::SetGoal(step),
+                MoveEffect::Note,
+                MoveEffect::QueueStep(step),
+                MoveEffect::ClearFlow,
+            ]);
+            assert_eq!(native_caution_move(step), expected);
+            assert_eq!(step.plan(), expected);
+        }
+    }
 
     #[test]
     fn track_r_retreat_first_step_keeps_strict_hp_and_inclusive_danger_cutoffs() {

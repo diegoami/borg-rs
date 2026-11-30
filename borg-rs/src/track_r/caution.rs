@@ -69,3 +69,37 @@ impl RetreatStep {
         }
     }
 }
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum CautionStep {
+    Direction(i32),
+    Neighbor(usize),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum MoveEffect {
+    SetGoal(CautionStep),
+    Note,
+    QueueStep(CautionStep),
+    ClearFlow,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct MovePlan(pub(crate) [MoveEffect; 4]);
+
+impl CautionStep {
+    pub(crate) fn plan(self) -> MovePlan {
+        MovePlan([
+            MoveEffect::SetGoal(self),
+            MoveEffect::Note,
+            MoveEffect::QueueStep(self),
+            MoveEffect::ClearFlow,
+        ])
+    }
+}
+
+impl fmt::Display for MovePlan {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "\"{:?}\"", self.0)
+    }
+}

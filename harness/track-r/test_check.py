@@ -31,6 +31,7 @@ class GateTests(unittest.TestCase):
         entries = {name: {"calls": 42, "mismatches": 0, "first": None} for name in ENTRIES}
         entries["recovery_roll"]["calls"] = 2
         entries["landing_risk"]["calls"] = 1
+        entries["caution_move"]["calls"] = 1
         entries["healing_rest"]["calls"] = 1
         entries["mana_rest"]["calls"] = 1
         first = {"input": 5000, "native": 2000, "candidate": 2001} if mismatches else None
@@ -53,6 +54,10 @@ class GateTests(unittest.TestCase):
             {"event": "rest", "kind": "mana", "effect": "leave_shop"},
             {"event": "landing_draws", "distance": 10, "scary": 3, "pairs": 150,
              "checksum": "8b117fbd2eae33bf"},
+            {"event": "caution_move", "effect": "set_goal", "step": "Direction(6)"},
+            {"event": "caution_move", "effect": "note"},
+            {"event": "caution_move", "effect": "queue_step", "step": "Direction(6)"},
+            {"event": "caution_move", "effect": "clear_flow"},
         ]
         (self.dirs[arm] / EFFECTS_LOG).write_text("".join(json.dumps(event) + "\n" for event in events))
 

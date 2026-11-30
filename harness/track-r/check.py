@@ -26,6 +26,7 @@ ENTRIES = (
     "player_cadence", "monster_moves",
     "recovery_risk", "recovery_roll", "healing_rest", "mana_rest",
     "escape_casting_risk", "escape_threshold", "landing_risk", "desperate_stairs", "retreat_step",
+    "caution_move",
 )
 STREAMS = ("keys.log", "messages.log", "state.log", "summary.json")
 EFFECTS_LOG = "track-r-effects.jsonl"
@@ -117,7 +118,7 @@ def receipt(path, mode):
 
 def effect_receipt(path, policy_calls):
     counts = dict.fromkeys(("recovery_draw", "landing_draws", "healing_rest", "mana_rest",
-                           "stair_succeeded", "stair_failed"), 0)
+                           "stair_succeeded", "stair_failed", "caution_move"), 0)
     with path.open() as stream:
         rows = (json.loads(line) for line in stream)
         for event in rows:
@@ -126,6 +127,14 @@ def effect_receipt(path, policy_calls):
                 draw = event["draw"]
                 if type(draw) is not int or not 0 <= draw < 100:
                     raise ValueError(f"{path}: invalid recovery draw {draw}")
+                counts[kind] += 1
+            elif kind == "caution_move":
+                move = [event, *islice(rows, 3)]
+                labels = tuple(row["effect"] for row in move)
+                if (labels != ("set_goal", "note", "queue_step", "clear_flow")
+                        or any(row["event"] != kind for row in move)
+                        or move[0]["step"] != move[2]["step"]):
+                    raise ValueError(f"{path}: invalid caution movement effect order")
                 counts[kind] += 1
             elif kind == "landing_draws":
                 pairs, checksum, scary = event["pairs"], event["checksum"], event["scary"]
@@ -154,7 +163,8 @@ def effect_receipt(path, policy_calls):
             else:
                 raise ValueError(f"{path}: unknown observed effect {kind}")
     for effect, policy in (("recovery_draw", "recovery_roll"), ("landing_draws", "landing_risk"),
-                           ("healing_rest", "healing_rest"), ("mana_rest", "mana_rest")):
+                           ("healing_rest", "healing_rest"), ("mana_rest", "mana_rest"),
+                           ("caution_move", "caution_move")):
         if counts[effect] != policy_calls[policy]:
             raise ValueError(f"{path}: {effect} count disagrees with {policy} calls")
     return {"sha256": sha(path), "counts": counts}
