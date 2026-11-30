@@ -238,5 +238,13 @@ condition, paranoia, health and mana gates in their original order.
 The boundary reads item and spell availability as each treatment is
 attempted, stopping as soon as an action succeeds. The trace reports
 active cures and their outcomes separately from the total number of
-plans compared. The later treatment pass and rod recharge remain at
-the native boundary.
+plans compared.
+
+## Recovery with supplies
+
+The later treatment pass compares nine ordered recipes and uses the
+same single-attempt executor as the first pass. Eligibility and item
+reads stay in place, including the HP check before selecting forced
+critical healing. The poison recipe retains both attempts at the
+fast-recovery mushroom. Receipts mark the recovery pass and compare
+the order and outcome of the treatments actually attempted.

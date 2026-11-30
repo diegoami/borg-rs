@@ -21,6 +21,26 @@ pub(crate) enum Activation {
     RestoreExp,
     RestoreStLev,
     RestoreLife,
+    FoodWaybread,
+    CureConfusion,
+    Satisfy,
+    CureSerious,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Potion {
+    CurePoison,
+    CureLight,
+    CureSerious,
+    Boldness,
+    Heroism,
+    Berserk,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Rod {
+    Curing,
+    Healing,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -30,6 +50,13 @@ pub(crate) enum Treatment {
     CureMindMushroom,
     Cast(borg_spells),
     CastAtHp(borg_spells, i32),
+    Waybread,
+    StaffCuring,
+    HungerScroll,
+    Quaff(Potion),
+    ZapRod(Rod),
+    CureCritical { force: bool },
+    CureCriticalBelow(i32),
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -151,6 +178,126 @@ impl CheapCure {
             ],
             Self::Stats => &[Cast(RESTORATION), Cast(REVITALIZE)],
             Self::Reprieve => &[Cast(UNHOLY_REPRIEVE)],
+        }
+    }
+}
+
+#[derive(Clone, Copy)]
+pub(crate) enum Cure {
+    First(CheapCure),
+    Later(LaterCure),
+}
+
+#[derive(Clone, Copy, Debug)]
+pub(crate) enum LaterCure {
+    Stun,
+    HeavyStun,
+    Cuts,
+    Poison,
+    Blindness,
+    Confusion,
+    Fear,
+    Hunger,
+    Damage,
+}
+
+const LATER_CURES: [LaterCure; 9] = [
+    LaterCure::Stun,
+    LaterCure::HeavyStun,
+    LaterCure::Cuts,
+    LaterCure::Poison,
+    LaterCure::Blindness,
+    LaterCure::Confusion,
+    LaterCure::Fear,
+    LaterCure::Hunger,
+    LaterCure::Damage,
+];
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct LaterPlan(pub(crate) [&'static [Treatment]; LATER_CURES.len()]);
+
+impl LaterPlan {
+    pub(crate) fn new() -> Self {
+        Self(LATER_CURES.map(LaterCure::recipe))
+    }
+
+    pub(crate) fn treatments(&self, cure: LaterCure) -> &'static [Treatment] {
+        self.0[cure as usize]
+    }
+}
+
+impl std::fmt::Display for LaterPlan {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "\"{self:?}\"")
+    }
+}
+
+impl LaterCure {
+    fn recipe(self) -> &'static [Treatment] {
+        use Treatment::*;
+
+        match self {
+            Self::Stun => &[
+                StaffCuring,
+                ZapRod(Rod::Curing),
+                ZapRod(Rod::Healing),
+                CureCritical { force: false },
+            ],
+            Self::HeavyStun => &[
+                CureCritical { force: true },
+                StaffCuring,
+                ZapRod(Rod::Curing),
+                ZapRod(Rod::Healing),
+            ],
+            Self::Cuts => &[
+                StaffCuring,
+                ZapRod(Rod::Curing),
+                ZapRod(Rod::Healing),
+                Activate(Activation::Heal1),
+                Activate(Activation::Heal2),
+                CureCriticalBelow(10),
+            ],
+            Self::Poison => &[
+                FastRecoveryMushroom,
+                Quaff(Potion::CurePoison),
+                Waybread,
+                FastRecoveryMushroom,
+                CureCriticalBelow(10),
+                StaffCuring,
+                ZapRod(Rod::Curing),
+                Activate(Activation::RemFearPois),
+                Activate(Activation::FoodWaybread),
+            ],
+            Self::Blindness => &[
+                FastRecoveryMushroom,
+                Quaff(Potion::CureLight),
+                Quaff(Potion::CureSerious),
+                CureCritical { force: false },
+                StaffCuring,
+                ZapRod(Rod::Curing),
+            ],
+            Self::Confusion => &[
+                CureMindMushroom,
+                Quaff(Potion::CureSerious),
+                CureCritical { force: false },
+                StaffCuring,
+                Activate(Activation::CureConfusion),
+                ZapRod(Rod::Curing),
+            ],
+            Self::Fear => &[
+                CureMindMushroom,
+                Quaff(Potion::Boldness),
+                Quaff(Potion::Heroism),
+                Quaff(Potion::Berserk),
+                Activate(Activation::RemFearPois),
+            ],
+            Self::Hunger => &[HungerScroll, Activate(Activation::Satisfy)],
+            Self::Damage => &[
+                ZapRod(Rod::Healing),
+                Quaff(Potion::CureSerious),
+                CureCritical { force: false },
+                Activate(Activation::CureSerious),
+            ],
         }
     }
 }

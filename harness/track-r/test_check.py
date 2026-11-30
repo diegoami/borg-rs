@@ -34,6 +34,7 @@ class GateTests(unittest.TestCase):
         entries["caution_move"]["calls"] = 1
         entries["emergency_escape"]["calls"] = 1
         entries["cheap_recovery"]["calls"] = 1
+        entries["later_recovery"]["calls"] = 1
         entries["healing_rest"]["calls"] = 1
         entries["mana_rest"]["calls"] = 1
         first = {"input": 5000, "native": 2000, "candidate": 2001} if mismatches else None
@@ -60,7 +61,7 @@ class GateTests(unittest.TestCase):
             {"event": "caution_move", "effect": "note"},
             {"event": "caution_move", "effect": "queue_step", "step": "Direction(6)"},
             {"event": "caution_move", "effect": "clear_flow"},
-            {"event": "begin_cure", "cure": "Poison"},
+            {"event": "begin_cure", "pass": "first", "cure": "Poison"},
             {"event": "treatment", "treatment": "FastRecoveryMushroom", "succeeded": False},
             {"event": "treatment", "treatment": "Activate(RemFearPois)", "succeeded": True},
             {"event": "end_cure", "succeeded": True},
