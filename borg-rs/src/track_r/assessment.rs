@@ -636,3 +636,67 @@ impl SpellScore {
         }
     }
 }
+
+#[derive(Clone, Copy, Debug)]
+pub(crate) enum Projectile {
+    Shot,
+    Arrow,
+    Bolt,
+}
+
+#[derive(Clone, Copy, Debug)]
+pub(crate) enum UtilitySpell {
+    Prevented,
+    Shriek,
+    Whip(i32),
+    Spit(i32),
+    Projectile { kind: Projectile, power: i32 },
+    MagicMissile(i32),
+    Scare,
+    Blind,
+    Confuse,
+    Slow,
+    Hold,
+    Haste,
+    Heal,
+    Teleport,
+    TeleportTo,
+    TeleportAway,
+    TeleportLevel,
+    Darkness,
+    Traps,
+    Forget { mana: i32 },
+    Shapechange,
+}
+
+impl UtilitySpell {
+    pub(crate) fn score(self) -> DamageThreat {
+        let damage = match self {
+            Self::Whip(distance) => 100 * i32::from(distance < 3),
+            Self::Spit(distance) => 100 * i32::from(distance < 4),
+            Self::Projectile { kind, power } => {
+                let multiplier = match kind {
+                    Projectile::Shot => 5,
+                    Projectile::Arrow => 6,
+                    Projectile::Bolt => 7,
+                };
+                (power / 8 + 1) * multiplier
+            }
+            Self::MagicMissile(power) => 12 + power / 3,
+            _ => 0,
+        };
+        let extra_fear = match self {
+            Self::Shriek | Self::Slow | Self::Darkness => 5,
+            Self::Scare | Self::Blind | Self::Confuse | Self::Haste | Self::Heal
+            | Self::Teleport | Self::TeleportAway => 10,
+            Self::TeleportTo => 20,
+            Self::TeleportLevel | Self::Traps => 50,
+            Self::Hold => 150,
+            Self::Shapechange => 200,
+            Self::Forget { mana } if mana < 15 => 500,
+            Self::Forget { .. } => 30,
+            _ => 0,
+        };
+        DamageThreat { damage, extra_fear }
+    }
+}
