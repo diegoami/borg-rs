@@ -37,6 +37,8 @@ use crate::headers::list_tvals_h::{
 };
 use crate::headers::ui_event_h::keycode_t;
 use crate::state::BorgState;
+use crate::track_r;
+use crate::track_r::item::{DeviceFailure, DeviceUse};
 
 /// borg-item-use.c function statics.
 #[derive(Default)]
@@ -76,24 +78,107 @@ fn clear_shop_goals(st: &mut BorgState) {
     st.borg.goal.shop = st.borg.goal.ware;
 }
 
-/// `skill = BI_DEV`, cut by confusion: the device skill used for the
-/// fail checks.
-fn device_skill(st: &BorgState) -> i32 {
-    /* Base chance of success */
-    let mut skill = st.borg.tr(BI_DEV);
-
-    /* Confusion hurts skill */
-    if st.borg.tr(BI_ISCONFUSED) != 0 {
+/// The donor guards the zero divisor for dragon armour only.
+fn native_device_failure(input: DeviceFailure) -> i32 {
+    let mut skill = input.skill;
+    if input.confused {
         skill = skill * 75 / 100;
     }
-    skill
+
+    let lev = input.item_level;
+    let numerator = (skill - lev) - (141 - 1);
+    let mut denominator = (lev - skill) - (100 - 10);
+    if input.dragon_armour && denominator == 0 {
+        denominator = if numerator > 0 { 1 } else { -1 };
+    }
+    (100 * numerator) / denominator
 }
 
-/// `100 * ((skill - lev) - (141 - 1)) / ((lev - skill) - (100 - 10))`.
-/// The divisor is 0 when `lev - skill == 90` (C bug 20: a division by
-/// zero, a crash in C and a panic here).
-fn device_fail(skill: i32, lev: i32) -> i32 {
-    100 * ((skill - lev) - (141 - 1)) / ((lev - skill) - (100 - 10))
+fn item_failure(st: &BorgState, item: &borg_item, dragon_armour: bool) -> i32 {
+    let input = DeviceFailure {
+        skill: st.borg.tr(BI_DEV),
+        confused: st.borg.tr(BI_ISCONFUSED) != 0,
+        item_level: i32::from(item.level),
+        dragon_armour,
+    };
+    track_r::device_failure(input, native_device_failure)
+}
+
+fn native_device_ready(purpose: DeviceUse, failure: i32) -> bool {
+    match purpose {
+        DeviceUse::Ordinary => {
+            if failure > 500 {
+                return false;
+            }
+        }
+        DeviceUse::ZapRod { recall } => {
+            if !recall && failure > 500 {
+                return false;
+            }
+        }
+        DeviceUse::UseStaff { teleport, cannot_read } => {
+            if failure > 500 {
+                if !teleport {
+                    return false;
+                }
+                if !cannot_read {
+                    return false;
+                }
+            }
+        }
+        DeviceUse::CheckStaff { destruction, teleport, confused } => {
+            if destruction {
+                return true;
+            }
+            if failure > 500 {
+                if !teleport {
+                    return false;
+                }
+                if !confused && failure < 650 {
+                    return false;
+                }
+            }
+        }
+    }
+    true
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn track_r_device_readiness_matches_donor_at_exception_boundaries() {
+        let purposes = [
+            DeviceUse::Ordinary,
+            DeviceUse::ZapRod { recall: false },
+            DeviceUse::ZapRod { recall: true },
+            DeviceUse::UseStaff { teleport: false, cannot_read: true },
+            DeviceUse::UseStaff { teleport: true, cannot_read: true },
+            DeviceUse::UseStaff { teleport: true, cannot_read: false },
+            DeviceUse::CheckStaff { destruction: false, teleport: true, confused: false },
+            DeviceUse::CheckStaff { destruction: false, teleport: true, confused: true },
+            DeviceUse::CheckStaff { destruction: false, teleport: false, confused: true },
+            DeviceUse::CheckStaff { destruction: true, teleport: false, confused: false },
+        ];
+        for purpose in purposes {
+            for failure in [-1, 499, 500, 501, 649, 650, 651] {
+                assert_eq!(purpose.ready(failure), native_device_ready(purpose, failure));
+            }
+        }
+    }
+
+    #[test]
+    fn track_r_device_failure_matches_rounding_and_dragon_divisor_fallback() {
+        for confused in [false, true] {
+            for skill in [0, 1, 17, 40, 100] {
+                for item_level in [0, 1, 20, 89, 90, 91, 100, 130, 165, 190] {
+                    let input = DeviceFailure { skill, confused, item_level, dragon_armour: true };
+                    assert_eq!(input.chance(), native_device_failure(input), "{input:?}");
+                }
+            }
+        }
+    }
 }
 
 /// Index of the last item in the pack that is not empty, has the given
@@ -465,22 +550,8 @@ pub fn borg_equips_rod(st: &mut BorgState, sval: i32) -> bool {
         return false;
     }
 
-    /* Extract the item level */
-    let lev = i32::from(st.items.items[i as usize].level);
-
-    /* Base chance of success, confusion hurts skill */
-    let skill = device_skill(st);
-
-    /* High level objects are harder */
-    let fail = device_fail(skill, lev);
-
-    /* Roll for usage (at least 1/2 chance of success. */
-    if fail > 500 {
-        return false;
-    }
-
-    /* Yep we got one */
-    true
+    let failure = item_failure(st, &st.items.items[i as usize], false);
+    track_r::device_ready(DeviceUse::Ordinary, failure, native_device_ready)
 }
 
 /// Attempt to zap the given (charged) rod (by sval).
@@ -498,17 +569,9 @@ pub fn borg_zap_rod(st: &mut BorgState, sval: i32) -> bool {
         return false;
     }
 
-    /* Extract the item level */
-    let lev = i32::from(st.items.items[i as usize].level);
-
-    /* Base chance of success, confusion hurts skill */
-    let skill = device_skill(st);
-
-    /* High level objects are harder */
-    let fail = device_fail(skill, lev);
-
-    /* Roll for usage */
-    if sval != st.item_val.sv_rod_recall && fail > 500 {
+    let failure = item_failure(st, &st.items.items[i as usize], false);
+    let purpose = DeviceUse::ZapRod { recall: sval == st.item_val.sv_rod_recall };
+    if !track_r::device_ready(purpose, failure, native_device_ready) {
         return false;
     }
 
@@ -599,28 +662,13 @@ pub fn borg_use_staff_fail(st: &mut BorgState, sval: i32) -> bool {
         return false;
     }
 
-    /* Extract the item level */
-    let lev = i32::from(st.items.items[i as usize].level);
-
-    /* Base chance of success, confusion hurts skill */
-    let skill = device_skill(st);
-
-    /* High level objects are harder */
-    let fail = device_fail(skill, lev);
-
-    /* Roll for usage, but if its a Teleport be generous. */
-    if fail > 500 {
-        if sval != st.item_val.sv_staff_teleportation {
-            return false;
-        }
-
-        /* We need to give some "desperation attempt to teleport staff" */
-        if st.borg.tr(BI_ISCONFUSED) == 0 && st.borg.tr(BI_ISBLIND) == 0 {
-            /* We really have no chance, return false, attempt the scroll
-             * (C tests `fail > 500` again here; it is true) */
-            return false;
-        }
-        /* We might have a slight chance, or we cannot not read */
+    let failure = item_failure(st, &st.items.items[i as usize], false);
+    let purpose = DeviceUse::UseStaff {
+        teleport: sval == st.item_val.sv_staff_teleportation,
+        cannot_read: st.borg.tr(BI_ISCONFUSED) != 0 || st.borg.tr(BI_ISBLIND) != 0,
+    };
+    if !track_r::device_ready(purpose, failure, native_device_ready) {
+        return false;
     }
 
     /* Log the message */
@@ -652,40 +700,13 @@ pub fn borg_equips_staff_fail(st: &mut BorgState, sval: i32) -> bool {
         return false;
     }
 
-    /* Extract the item level */
-    let lev = i32::from(st.items.items[i as usize].level);
-
-    /* Base chance of success, confusion hurts skill */
-    let skill = device_skill(st);
-
-    /* High level objects are harder */
-    let fail = device_fail(skill, lev);
-
-    /* If its a Destruction, we only use it in emergencies, attempt it */
-    if sval == st.item_val.sv_staff_destruction {
-        return true;
-    }
-
-    /* Roll for usage, but if its a Teleport be generous. */
-    if fail > 500 {
-        /* No real chance of success on other types of staffs */
-        if sval != st.item_val.sv_staff_teleportation {
-            return false;
-        }
-
-        /* We need to give some "desperation attempt to teleport staff" */
-        if sval == st.item_val.sv_staff_teleportation && st.borg.tr(BI_ISCONFUSED) == 0 {
-            /* We really have no chance, return false, attempt the scroll */
-            if fail < 650 {
-                return false;
-            }
-        }
-
-        /* We might have a slight chance (or its a Destruction), continue on */
-    }
-
-    /* Yep we got one */
-    true
+    let failure = item_failure(st, &st.items.items[i as usize], false);
+    let purpose = DeviceUse::CheckStaff {
+        destruction: sval == st.item_val.sv_staff_destruction,
+        teleport: sval == st.item_val.sv_staff_teleportation,
+        confused: st.borg.tr(BI_ISCONFUSED) != 0,
+    };
+    track_r::device_ready(purpose, failure, native_device_ready)
 }
 
 /// Attempt to aim the given (charged) wand (by sval).
@@ -765,24 +786,10 @@ pub fn borg_equips_ring(st: &mut BorgState, ring_sval: i32) -> bool {
             continue;
         }
 
-        /* check on fail rate */
-
-        /* Extract the item level */
-        let lev = i32::from(item.level);
-
-        /* Base chance of success, confusion hurts skill */
-        let skill = device_skill(st);
-
-        /* High level objects are harder */
-        let fail = device_fail(skill, lev);
-
-        /* Roll for usage, but if its a Teleport be generous. */
-        if fail > 500 {
-            continue;
+        let failure = item_failure(st, item, false);
+        if track_r::device_ready(DeviceUse::Ordinary, failure, native_device_ready) {
+            return true;
         }
-
-        /* Success */
-        return true;
     }
 
     false
@@ -872,39 +879,8 @@ pub fn borg_equips_dragon(st: &mut BorgState, drag_sval: i32) -> bool {
         return false;
     }
 
-    /* check on fail rate
-     * The fail check is automatic for dragon armor.  It is an attack
-     * item.  He should not sit around failing 5 or 6 times in a row.
-     * he should attempt to activate it, and if he is likely to fail, then
-     * eh should look at a different attack option.  We are assuming
-     * that the fail rate is about 50%.  So He may still try to activate it
-     * and fail.  But he will not even try if he has negative chance or
-     * less than twice the USE_DEVICE variable
-     */
-    /* Extract the item level */
-    let lev = i32::from(item.level);
-
-    /* Base chance of success, confusion hurts skill */
-    let skill = device_skill(st);
-
-    /* High level objects are harder */
-    let numerator = (skill - lev) - (141 - 1);
-    let mut denominator = (lev - skill) - (100 - 10);
-
-    /* Make sure that we don't divide by zero */
-    if denominator == 0 {
-        denominator = if numerator > 0 { 1 } else { -1 };
-    }
-
-    let fail = (100 * numerator) / denominator;
-
-    /* Roll for usage, but if its a Teleport be generous. */
-    if fail > 500 {
-        return false;
-    }
-
-    /* Success */
-    true
+    let failure = item_failure(st, item, true);
+    track_r::device_ready(DeviceUse::Ordinary, failure, native_device_ready)
 }
 
 /// Attempt to use the given dragon armour.
@@ -1032,14 +1008,7 @@ pub fn borg_activate_failure(st: &mut BorgState, tval: i32, sval: i32) -> i32 {
         return 100;
     }
 
-    /* Extract the item level */
-    let lev = i32::from(item.level);
-
-    /* Base chance of success, confusion hurts skill */
-    let skill = device_skill(st);
-
-    /* High level objects are harder */
-    device_fail(skill, lev)
+    item_failure(st, item, false)
 }
 
 /// Use things in a useful, but non-essential, manner.

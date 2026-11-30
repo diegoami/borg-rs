@@ -12,6 +12,7 @@ pub(crate) mod caution;
 pub(crate) mod combat;
 pub(crate) mod effects;
 pub(crate) mod escape;
+pub(crate) mod item;
 pub(crate) mod recovery;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -120,9 +121,11 @@ enum Entry {
     AttackWait,
     AttackWaitEffects,
     AttackRoll,
+    DeviceFailure,
+    DeviceReadiness,
 }
 
-const ENTRIES: [Entry; 73] = [
+const ENTRIES: [Entry; 75] = [
     Entry::WallLike,
     Entry::MonsterDanger,
     Entry::GridDanger,
@@ -196,6 +199,8 @@ const ENTRIES: [Entry; 73] = [
     Entry::AttackWait,
     Entry::AttackWaitEffects,
     Entry::AttackRoll,
+    Entry::DeviceFailure,
+    Entry::DeviceReadiness,
 ];
 
 impl Entry {
@@ -274,6 +279,8 @@ impl Entry {
             Self::AttackWait => "attack_wait",
             Self::AttackWaitEffects => "attack_wait_effects",
             Self::AttackRoll => "attack_roll",
+            Self::DeviceFailure => "device_failure",
+            Self::DeviceReadiness => "device_readiness",
         }
     }
 }
@@ -727,6 +734,20 @@ pub(crate) fn attack_wait_effects(native: fn() -> combat::WaitEffects) -> combat
 
 pub(crate) fn attack_roll(input: combat::AttackRoll, native: fn(combat::AttackRoll) -> bool) -> bool {
     decide(Entry::AttackRoll, native(input), || input.skip(), || format!("\"{input:?}\""))
+}
+
+pub(crate) fn device_failure(input: item::DeviceFailure, native: fn(item::DeviceFailure) -> i32) -> i32 {
+    decide(Entry::DeviceFailure, native(input), || input.chance(), || format!("\"{input:?}\""))
+}
+
+pub(crate) fn device_ready(
+    purpose: item::DeviceUse,
+    failure: i32,
+    native: fn(item::DeviceUse, i32) -> bool,
+) -> bool {
+    decide(Entry::DeviceReadiness, native(purpose, failure), || purpose.ready(failure), || {
+        format!("{{\"purpose\":\"{purpose:?}\",\"failure\":{failure}}}")
+    })
 }
 
 pub(crate) fn caution_move(
