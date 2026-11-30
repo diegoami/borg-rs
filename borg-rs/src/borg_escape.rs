@@ -811,6 +811,77 @@ fn native_tier_three_fallback_phase(allow_fail: i32) -> StandardEscapePlan<5> {
     ])
 }
 
+fn native_phase_then_shadow(allow_fail: i32) -> StandardEscapePlan<5> {
+    use DirectEscape::*;
+    StandardEscapePlan([
+        PhaseDoor(allow_fail), Portal(allow_fail),
+        ActivatePhase, ShadowShift(allow_fail),
+        ReadPhase,
+    ])
+}
+
+fn native_tier_four_teleport(allow_fail: i32) -> StandardEscapePlan<7> {
+    use DirectEscape::*;
+    StandardEscapePlan([
+        DimensionDoor(allow_fail), TeleportSelf(allow_fail),
+        Portal(allow_fail), ActivateTeleport,
+        ShadowShift(allow_fail), ReadTeleport,
+        StaffTeleportChecked,
+    ])
+}
+
+fn native_tier_four_fallback_phase(allow_fail: i32) -> StandardEscapePlan<4> {
+    use DirectEscape::*;
+    StandardEscapePlan([
+        PhaseDoor(allow_fail), ActivatePhase,
+        ActivateTeleport, ReadPhase,
+    ])
+}
+
+fn native_tier_five_teleport(allow_fail: i32) -> StandardEscapePlan<7> {
+    use DirectEscape::*;
+    StandardEscapePlan([
+        DimensionDoor(allow_fail), TeleportSelf(allow_fail),
+        Portal(allow_fail), ShadowShift(allow_fail),
+        ActivateTeleport, ReadTeleport,
+        StaffTeleportChecked,
+    ])
+}
+
+fn native_tier_five_fallback_phase(allow_fail: i32) -> StandardEscapePlan<4> {
+    use DirectEscape::*;
+    StandardEscapePlan([
+        PhaseDoor(allow_fail), ActivatePhase,
+        ReadPhase, ActivateTeleport,
+    ])
+}
+
+fn native_tier_six_teleport(allow_fail: i32) -> StandardEscapePlan<6> {
+    use DirectEscape::*;
+    StandardEscapePlan([
+        DimensionDoor(allow_fail), TeleportSelf(allow_fail),
+        Portal(allow_fail), ActivateTeleport,
+        ReadTeleport, StaffTeleportChecked,
+    ])
+}
+
+fn native_shoot_and_scoot(allow_fail: i32) -> StandardEscapePlan<2> {
+    use DirectEscape::*;
+    StandardEscapePlan([
+        PhaseDoor(allow_fail), Portal(allow_fail),
+    ])
+}
+
+fn native_tier_eight_teleport(allow_fail: i32) -> StandardEscapePlan<7> {
+    use DirectEscape::*;
+    StandardEscapePlan([
+        DimensionDoor(allow_fail), TeleportSelf(allow_fail),
+        Portal(allow_fail), ActivateTeleport,
+        ReadTeleport, StaffTeleportChecked,
+        LeaveLevel,
+    ])
+}
+
 fn try_standard_escape<const N: usize>(
     st: &mut BorgState,
     stage: StandardEscapeStage,
@@ -1154,11 +1225,10 @@ pub fn borg_escape(st: &mut BorgState, b_q: i32) -> bool {
         if borg_escape_stair(st)
             || (borg_safe_to_phase(st, 20, 2)
                 && borg_timer(st, st.borg.time.antisummon) > 50
-                && (borg_spell_fail(st, PHASE_DOOR, allow_fail)
-                    || borg_spell_fail(st, PORTAL, allow_fail)
-                    || borg_activate_item(st, st.act.tele_phase)
-                    || borg_shadow_shift(st, allow_fail)
-                    || borg_read_scroll(st, st.item_val.sv_scroll_phase_door)))
+                && try_standard_escape(
+                    st, StandardEscapeStage::TierFourPhase, allow_fail,
+                    native_phase_then_shadow, escape::phase_then_shadow,
+                ))
         {
             // Flee!
             phase_not_escape(st);
@@ -1171,13 +1241,10 @@ pub fn borg_escape(st: &mut BorgState, b_q: i32) -> bool {
 
         // Teleport via spell
         if borg_allow_teleport(st)
-            && (borg_dimension_door(st, allow_fail)
-                || borg_spell_fail(st, TELEPORT_SELF, allow_fail)
-                || borg_spell_fail(st, PORTAL, allow_fail)
-                || borg_activate_item(st, st.act.tele_long)
-                || borg_shadow_shift(st, allow_fail)
-                || borg_read_scroll(st, st.item_val.sv_scroll_teleport)
-                || borg_use_staff_fail(st, st.item_val.sv_staff_teleportation))
+            && try_standard_escape(
+                st, StandardEscapeStage::TierFourTeleport, allow_fail,
+                native_tier_four_teleport, escape::tier_four_teleport,
+            )
         {
             // Flee!
             borg_note(st, "# Danger Level 4.2");
@@ -1214,10 +1281,10 @@ pub fn borg_escape(st: &mut BorgState, b_q: i32) -> bool {
             && st.borg.tr(BI_CLEVEL) <= 35)
             && borg_safe_to_phase(st, 65, 2)
             && borg_timer(st, st.borg.time.antisummon) > 50
-            && (borg_spell_fail(st, PHASE_DOOR, allow_fail)
-                || borg_activate_item(st, st.act.tele_phase)
-                || borg_activate_item(st, st.act.tele_long)
-                || borg_read_scroll(st, st.item_val.sv_scroll_phase_door))
+            && try_standard_escape(
+                st, StandardEscapeStage::TierFourFallbackPhase, allow_fail,
+                native_tier_four_fallback_phase, escape::tier_four_fallback_phase,
+            )
         {
             // Flee!
             phase_not_escape(st);
@@ -1236,11 +1303,10 @@ pub fn borg_escape(st: &mut BorgState, b_q: i32) -> bool {
         // Phase door, if useful
         if borg_escape_stair(st)
             || (borg_safe_to_phase(st, 20, 2)
-                && (borg_spell_fail(st, PHASE_DOOR, allow_fail)
-                    || borg_spell_fail(st, PORTAL, allow_fail)
-                    || borg_activate_item(st, st.act.tele_phase)
-                    || borg_shadow_shift(st, allow_fail)
-                    || borg_read_scroll(st, st.item_val.sv_scroll_phase_door)))
+                && try_standard_escape(
+                    st, StandardEscapeStage::TierFivePhase, allow_fail,
+                    native_phase_then_shadow, escape::phase_then_shadow,
+                ))
         {
             // Flee!
             borg_note(st, "# Danger Level 5.1");
@@ -1252,13 +1318,10 @@ pub fn borg_escape(st: &mut BorgState, b_q: i32) -> bool {
 
         // Teleport via spell
         if borg_allow_teleport(st)
-            && (borg_dimension_door(st, allow_fail)
-                || borg_spell_fail(st, TELEPORT_SELF, allow_fail)
-                || borg_spell_fail(st, PORTAL, allow_fail)
-                || borg_shadow_shift(st, allow_fail)
-                || borg_activate_item(st, st.act.tele_long)
-                || borg_read_scroll(st, st.item_val.sv_scroll_teleport)
-                || borg_use_staff_fail(st, st.item_val.sv_staff_teleportation))
+            && try_standard_escape(
+                st, StandardEscapeStage::TierFiveTeleport, allow_fail,
+                native_tier_five_teleport, escape::tier_five_teleport,
+            )
         {
             // Flee!
             borg_note(st, "# Danger Level 5.2");
@@ -1290,10 +1353,10 @@ pub fn borg_escape(st: &mut BorgState, b_q: i32) -> bool {
         if ((st.borg.tr(BI_CLASS) == CLASS_MAGE || st.borg.tr(BI_CLASS) == CLASS_NECROMANCER)
             && st.borg.tr(BI_CLEVEL) <= 8)
             && borg_safe_to_phase(st, 65, 2)
-            && (borg_spell_fail(st, PHASE_DOOR, allow_fail)
-                || borg_activate_item(st, st.act.tele_phase)
-                || borg_read_scroll(st, st.item_val.sv_scroll_phase_door)
-                || borg_activate_item(st, st.act.tele_long))
+            && try_standard_escape(
+                st, StandardEscapeStage::TierFiveFallbackPhase, allow_fail,
+                native_tier_five_fallback_phase, escape::tier_five_fallback_phase,
+            )
         {
             // Flee!
             phase_not_escape(st);
@@ -1316,10 +1379,10 @@ pub fn borg_escape(st: &mut BorgState, b_q: i32) -> bool {
         if borg_escape_stair(st)
             || (borg_safe_to_phase(st, 20, 2)
                 && borg_timer(st, st.borg.time.antisummon) > 50
-                && (borg_spell_fail(st, PHASE_DOOR, allow_fail)
-                    || borg_spell_fail(st, PORTAL, allow_fail)
-                    || borg_activate_item(st, st.act.tele_phase)
-                    || borg_read_scroll(st, st.item_val.sv_scroll_phase_door)))
+                && try_standard_escape(
+                    st, StandardEscapeStage::TierSixPhase, allow_fail,
+                    native_tier_three_phase, escape::tier_three_phase,
+                ))
         {
             // Flee!
             borg_note(st, "# Danger Level 6.1");
@@ -1331,12 +1394,10 @@ pub fn borg_escape(st: &mut BorgState, b_q: i32) -> bool {
 
         // Teleport via spell
         if borg_allow_teleport(st)
-            && (borg_dimension_door(st, allow_fail)
-                || borg_spell_fail(st, TELEPORT_SELF, allow_fail)
-                || borg_spell_fail(st, PORTAL, allow_fail)
-                || borg_activate_item(st, st.act.tele_long)
-                || borg_read_scroll(st, st.item_val.sv_scroll_teleport)
-                || borg_use_staff_fail(st, st.item_val.sv_staff_teleportation))
+            && try_standard_escape(
+                st, StandardEscapeStage::TierSixTeleport, allow_fail,
+                native_tier_six_teleport, escape::tier_six_teleport,
+            )
         {
             // Flee!
             borg_note(st, "# Danger Level 6.2");
@@ -1352,8 +1413,10 @@ pub fn borg_escape(st: &mut BorgState, b_q: i32) -> bool {
         || borg_spell_okay_fail(st, PORTAL, allow_fail))
         && borg_shoot_scoot_safe(st, 20, 2, b_q)
         // Phase door
-        && (borg_spell_fail(st, PHASE_DOOR, allow_fail)
-            || borg_spell_fail(st, PORTAL, allow_fail))
+        && try_standard_escape(
+            st, StandardEscapeStage::ShootAndScoot, allow_fail,
+            native_shoot_and_scoot, escape::shoot_and_scoot,
+        )
     {
         // Flee!
         borg_note(st, "# Shoot N Scoot. (Danger Level 7.1)");
@@ -1370,10 +1433,10 @@ pub fn borg_escape(st: &mut BorgState, b_q: i32) -> bool {
         if borg_escape_stair(st)
             || (borg_safe_to_phase(st, 20, 2)
                 && borg_timer(st, st.borg.time.antisummon) > 50
-                && (borg_spell_fail(st, PHASE_DOOR, allow_fail)
-                    || borg_spell_fail(st, PORTAL, allow_fail)
-                    || borg_activate_item(st, st.act.tele_phase)
-                    || borg_read_scroll(st, st.item_val.sv_scroll_phase_door)))
+                && try_standard_escape(
+                    st, StandardEscapeStage::TierEightPhase, allow_fail,
+                    native_tier_three_phase, escape::tier_three_phase,
+                ))
         {
             // Flee!
             borg_note(st, "# Danger Level 8");
@@ -1388,13 +1451,10 @@ pub fn borg_escape(st: &mut BorgState, b_q: i32) -> bool {
 
         // Teleport via spell
         if borg_allow_teleport(st)
-            && (borg_dimension_door(st, allow_fail)
-                || borg_spell_fail(st, TELEPORT_SELF, allow_fail)
-                || borg_spell_fail(st, PORTAL, allow_fail)
-                || borg_activate_item(st, st.act.tele_long)
-                || borg_read_scroll(st, st.item_val.sv_scroll_teleport)
-                || borg_use_staff_fail(st, st.item_val.sv_staff_teleportation)
-                || borg_teleport_off_level(st, false))
+            && try_standard_escape(
+                st, StandardEscapeStage::TierEightTeleport, allow_fail,
+                native_tier_eight_teleport, escape::tier_eight_teleport,
+            )
         {
             // Flee!
             borg_note(st, "# Danger Level 8");
@@ -1427,6 +1487,23 @@ mod tests {
         assert_eq!(escape::tier_two_teleport(10).0[0], DirectEscape::DimensionDoor(0));
         assert_eq!(escape::tier_two_phase(10).0[0], DirectEscape::PhaseDoorUnchecked);
         assert_eq!(escape::tier_three_phase(10).0[0], DirectEscape::PhaseDoor(10));
+    }
+
+    #[test]
+    fn track_r_standard_escape_keeps_each_lower_tier_order() {
+        for allow_fail in [10, 25, 35] {
+            assert_eq!(native_phase_then_shadow(allow_fail), escape::phase_then_shadow(allow_fail));
+            assert_eq!(native_tier_four_teleport(allow_fail), escape::tier_four_teleport(allow_fail));
+            assert_eq!(native_tier_four_fallback_phase(allow_fail), escape::tier_four_fallback_phase(allow_fail));
+            assert_eq!(native_tier_five_teleport(allow_fail), escape::tier_five_teleport(allow_fail));
+            assert_eq!(native_tier_five_fallback_phase(allow_fail), escape::tier_five_fallback_phase(allow_fail));
+            assert_eq!(native_tier_six_teleport(allow_fail), escape::tier_six_teleport(allow_fail));
+            assert_eq!(native_shoot_and_scoot(allow_fail), escape::shoot_and_scoot(allow_fail));
+            assert_eq!(native_tier_eight_teleport(allow_fail), escape::tier_eight_teleport(allow_fail));
+        }
+        assert_eq!(escape::tier_four_teleport(10).0[3], DirectEscape::ActivateTeleport);
+        assert_eq!(escape::tier_five_teleport(10).0[3], DirectEscape::ShadowShift(10));
+        assert_eq!(escape::tier_eight_teleport(10).0[6], DirectEscape::LeaveLevel);
     }
 
     #[test]

@@ -240,6 +240,14 @@ The native caller still checks stairs, landing safety, the anti-summon
 timer and teleport permission in donor order. The gate requires one
 ordered effect group for each decision and rejects attempts after success.
 
+## Escape danger tiers four through eight
+
+The remaining tiers use the ordered attempt boundary for teleport,
+Phase Door and Shoot and Scoot. The shared phase recipes retain the
+caller-specific landing checks, timers and success effects. Tier eight
+still tries leaving the level after its other teleport methods fail and
+clears the twitch counter only after an escape succeeds.
+
 ## Hit-point and mana rest thresholds
 
 The typed rest need checks the strict hit-point deficit and the three

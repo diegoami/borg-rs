@@ -132,6 +132,17 @@ pub(crate) enum StandardEscapeStage {
     TierThreePhase,
     TierThreeTeleport,
     TierThreeFallbackPhase,
+    TierFourPhase,
+    TierFourTeleport,
+    TierFourFallbackPhase,
+    TierFivePhase,
+    TierFiveTeleport,
+    TierFiveFallbackPhase,
+    TierSixPhase,
+    TierSixTeleport,
+    ShootAndScoot,
+    TierEightPhase,
+    TierEightTeleport,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -204,5 +215,76 @@ pub(crate) fn tier_three_fallback_phase(allow_fail: i32) -> StandardEscapePlan<5
         ShadowShift(allow_fail),
         ActivatePhase,
         ReadPhase,
+    ])
+}
+
+pub(crate) fn phase_then_shadow(allow_fail: i32) -> StandardEscapePlan<5> {
+    use DirectEscape::*;
+    StandardEscapePlan([
+        PhaseDoor(allow_fail), Portal(allow_fail),
+        ActivatePhase, ShadowShift(allow_fail),
+        ReadPhase,
+    ])
+}
+
+pub(crate) fn tier_four_teleport(allow_fail: i32) -> StandardEscapePlan<7> {
+    use DirectEscape::*;
+    StandardEscapePlan([
+        DimensionDoor(allow_fail), TeleportSelf(allow_fail),
+        Portal(allow_fail), ActivateTeleport,
+        ShadowShift(allow_fail), ReadTeleport,
+        StaffTeleportChecked,
+    ])
+}
+
+pub(crate) fn tier_four_fallback_phase(allow_fail: i32) -> StandardEscapePlan<4> {
+    use DirectEscape::*;
+    StandardEscapePlan([
+        PhaseDoor(allow_fail), ActivatePhase,
+        ActivateTeleport, ReadPhase,
+    ])
+}
+
+pub(crate) fn tier_five_teleport(allow_fail: i32) -> StandardEscapePlan<7> {
+    use DirectEscape::*;
+    StandardEscapePlan([
+        DimensionDoor(allow_fail), TeleportSelf(allow_fail),
+        Portal(allow_fail), ShadowShift(allow_fail),
+        ActivateTeleport, ReadTeleport,
+        StaffTeleportChecked,
+    ])
+}
+
+pub(crate) fn tier_five_fallback_phase(allow_fail: i32) -> StandardEscapePlan<4> {
+    use DirectEscape::*;
+    StandardEscapePlan([
+        PhaseDoor(allow_fail), ActivatePhase,
+        ReadPhase, ActivateTeleport,
+    ])
+}
+
+pub(crate) fn tier_six_teleport(allow_fail: i32) -> StandardEscapePlan<6> {
+    use DirectEscape::*;
+    StandardEscapePlan([
+        DimensionDoor(allow_fail), TeleportSelf(allow_fail),
+        Portal(allow_fail), ActivateTeleport,
+        ReadTeleport, StaffTeleportChecked,
+    ])
+}
+
+pub(crate) fn shoot_and_scoot(allow_fail: i32) -> StandardEscapePlan<2> {
+    use DirectEscape::*;
+    StandardEscapePlan([
+        PhaseDoor(allow_fail), Portal(allow_fail),
+    ])
+}
+
+pub(crate) fn tier_eight_teleport(allow_fail: i32) -> StandardEscapePlan<7> {
+    use DirectEscape::*;
+    StandardEscapePlan([
+        DimensionDoor(allow_fail), TeleportSelf(allow_fail),
+        Portal(allow_fail), ActivateTeleport,
+        ReadTeleport, StaffTeleportChecked,
+        LeaveLevel,
     ])
 }
