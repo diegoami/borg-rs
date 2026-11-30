@@ -31,7 +31,7 @@ ENTRIES = (
     "rod_rest", "reduced_blow", "blow_hit_chance", "elemental_blow", "status_blow", "loss_blow",
     "blow_armor", "impact_blow", "elemental_spell", "summon_threat",
 )
-SAVED_COVERAGE = frozenset({"rod_rest", "elemental_spell"})
+SAVED_COVERAGE = frozenset({"rod_rest", "elemental_spell", "summon_threat"})
 STREAMS = ("keys.log", "messages.log", "state.log", "summary.json")
 EFFECTS_LOG = "track-r-effects.jsonl"
 REST_EFFECTS = {

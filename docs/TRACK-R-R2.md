@@ -322,6 +322,9 @@ for trajectory checks, including the immune acid case.
 
 ## Summoning fear
 
+The saved suite requires summoning coverage because the opening smoke
+runs do not summon. Any summons reached in other suites are still compared.
+
 The native caller still scans the same grids in the same order and
 carries the protected-space total between spells. The typed score
 keeps the protection and ward multipliers, the distinct near-unique
