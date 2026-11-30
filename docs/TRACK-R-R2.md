@@ -290,3 +290,12 @@ hallucination. The caller retains hit power and short-circuit observations,
 including the player-class read for unresisted blindness and confusion.
 Resisted blows retain their base damage without the protection-from-evil
 half, as in the donor.
+
+## Physical resource and stat loss
+
+The typed score covers theft, drained stats, and lost experience. The
+caller keeps the original short-circuit order for dexterity, resources,
+sustains, and restoration spells. The calculation retains the low-level
+gold penalty even when theft is prevented and applies the protection
+half only when the donor reached the effect penalty. The caller retains
+the distinct level-50 tests for the four experience-drain effects.

@@ -336,3 +336,75 @@ impl StatusBlow {
         if self.protected_from_evil { score / 2 } else { score }
     }
 }
+
+#[derive(Clone, Copy, Debug)]
+pub(crate) enum StatLoss {
+    Prevented,
+    Ordinary,
+    LowPhysicalStat,
+    CastingStat,
+}
+
+#[derive(Clone, Copy, Debug)]
+pub(crate) enum ExperienceLoss {
+    Exp10,
+    Exp20,
+    Exp40,
+    Exp80,
+}
+
+#[derive(Clone, Copy, Debug)]
+pub(crate) enum BlowLoss {
+    Gold { low_level: bool, exposed: bool },
+    Item { exposed: bool },
+    Food { exposed: bool },
+    Light { exposed: bool },
+    Stat(StatLoss),
+    Experience { severity: ExperienceLoss, exposed: bool },
+}
+
+#[derive(Clone, Copy)]
+pub(crate) struct LossBlow {
+    pub(crate) loss: BlowLoss,
+    pub(crate) damage: i32,
+    pub(crate) protected_from_evil: bool,
+}
+
+impl LossBlow {
+    pub(crate) fn score(self) -> i32 {
+        let damage = self.damage;
+        let score = match self.loss {
+            BlowLoss::Gold { low_level, exposed } => {
+                let score = damage + 50 * i32::from(low_level);
+                if !exposed {
+                    return score;
+                }
+                score + 5
+            }
+            BlowLoss::Item { exposed } | BlowLoss::Food { exposed } | BlowLoss::Light { exposed } => {
+                if !exposed {
+                    return damage;
+                }
+                damage + 5
+            }
+            BlowLoss::Stat(status) => damage + match status {
+                StatLoss::Prevented => return damage,
+                StatLoss::Ordinary => 150,
+                StatLoss::LowPhysicalStat => 250,
+                StatLoss::CastingStat => 200,
+            },
+            BlowLoss::Experience { severity, exposed } => {
+                if !exposed {
+                    return damage;
+                }
+                damage + match severity {
+                    ExperienceLoss::Exp10 => 100,
+                    ExperienceLoss::Exp20 => 150,
+                    ExperienceLoss::Exp40 => 200,
+                    ExperienceLoss::Exp80 => 250,
+                }
+            }
+        };
+        if self.protected_from_evil { score / 2 } else { score }
+    }
+}
