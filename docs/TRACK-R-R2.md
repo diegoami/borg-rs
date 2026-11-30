@@ -358,3 +358,11 @@ divisors. It keeps light and dark blindness fear, the separate sound,
 plasma, and force stun rules, and the fear retained by resisted chaos
 and stun-protected gravity. The native caller still short-circuits
 class and stun observations when protection blocks the effect.
+
+## Other ranged attacks
+
+The typed score covers the remaining damaging ranged spells, including
+nether delivery types, water, mana, light and darkness, and mind attacks.
+The caller still limits save, resistance, and stun observations to the
+original paths and retains bolt classification. Water and Storm add
+their stun penalties to fear. Plasma and Ice bolts add theirs to damage.

@@ -714,7 +714,7 @@ impl StunExposure {
 }
 
 #[derive(Clone, Copy, Debug)]
-pub(crate) enum LightBreathDefense {
+pub(crate) enum LightEffectDefense {
     Resistant,
     BlindnessResisted,
     Mage,
@@ -724,7 +724,7 @@ pub(crate) enum LightBreathDefense {
 #[derive(Clone, Copy, Debug)]
 pub(crate) enum SpecialBreath {
     Nether { resistant: bool },
-    LightOrDark(LightBreathDefense),
+    LightOrDark(LightEffectDefense),
     Sound { resistant: bool, stun: Option<StunExposure> },
     Chaos { resistant: bool },
     Disenchantment { resistant: bool },
@@ -746,7 +746,7 @@ pub(crate) struct BreathThreat {
 
 impl BreathThreat {
     pub(crate) fn score(self) -> DamageThreat {
-        use LightBreathDefense::*;
+        use LightEffectDefense::*;
         use SpecialBreath::*;
 
         let (divisor, cap) = match self.kind {
@@ -781,6 +781,108 @@ impl BreathThreat {
             Plasma(Some(stun)) => (base + stun.penalty(500, 1000), 100),
             Force(Some(stun)) => (base + stun.penalty(100, 500), 50),
             Plasma(None) | Force(None) | Mana => (base, 0),
+        };
+        DamageThreat { damage, extra_fear }
+    }
+}
+
+#[derive(Clone, Copy, Debug)]
+pub(crate) enum NetherDelivery {
+    Ball,
+    Bolt,
+    Beam,
+}
+
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct WaterExposure {
+    pub(crate) stun: StunExposure,
+    pub(crate) confusion: ConfusionExposure,
+}
+
+#[derive(Clone, Copy, Debug)]
+pub(crate) enum ConfusionExposure {
+    Resistant,
+    Mage,
+    Ordinary,
+}
+
+#[derive(Clone, Copy, Debug)]
+pub(crate) enum SpecialSpell {
+    Boulder,
+    ShardBall { resistant: bool },
+    Nether { delivery: NetherDelivery, resistant: bool },
+    Water { bolt: bool, exposure: Option<WaterExposure> },
+    Mana { bolt: bool },
+    HolyBall,
+    LightOrDarkBall { dark: bool, defense: LightEffectDefense },
+    Storm(Option<StunExposure>),
+    DrainMana { has_mana: bool },
+    MindBlast { unresisted_confusion: Option<bool> },
+    BrainSmash { saving_throw: i32 },
+    Wound { saving_throw: Option<i32> },
+    PlasmaBolt(Option<StunExposure>),
+    IceBolt(Option<StunExposure>),
+    ElectricBeam(Option<ElementalDefense>),
+}
+
+#[derive(Clone, Copy)]
+pub(crate) struct SpecialSpellThreat {
+    pub(crate) spell: SpecialSpell,
+    pub(crate) power: i32,
+}
+
+impl SpecialSpellThreat {
+    pub(crate) fn score(self) -> DamageThreat {
+        use SpecialSpell::*;
+        let power = self.power;
+        let (damage, extra_fear) = match self.spell {
+            Boulder => ((1 + power / 7) * 12, 0),
+            ShardBall { resistant } => {
+                let base = power * 3 / 2 + 10;
+                if resistant { (base * 6 / 9, 0) } else { (base, 20) }
+            }
+            Nether { delivery, resistant } => {
+                let (base, fear) = match delivery {
+                    NetherDelivery::Ball => (power * 4 + 100, 250),
+                    NetherDelivery::Bolt => (75 + power * 3 / 2, 200),
+                    NetherDelivery::Beam => (55 + power * 2, 0),
+                };
+                if resistant { (base * 6 / 8, 0) } else { (base, fear) }
+            }
+            Water { bolt, exposure } => {
+                let damage = if bolt { 100 + power } else { power * 5 / 2 + 50 };
+                let fear = exposure.map_or(0, |exposure| {
+                    let confusion = if bolt { 20 } else { 50 };
+                    let fear = match exposure.confusion {
+                        ConfusionExposure::Resistant => 0,
+                        ConfusionExposure::Mage => confusion + 20,
+                        ConfusionExposure::Ordinary => confusion,
+                    };
+                    exposure.stun.penalty(500, 1000) + fear
+                });
+                (damage, fear)
+            }
+            Mana { bolt: true } => (power * 5 / 2 + 50, 50),
+            Mana { bolt: false } => (power * 5 + 100, 50),
+            HolyBall => (10 + (power * 3 / 2 + 1) / 2, 50),
+            LightOrDarkBall { dark, defense } => {
+                let base = if dark { power * 4 + 100 } else { 10 + power * 3 / 2 };
+                match defense {
+                    LightEffectDefense::Resistant => (base * 6 / 9, 0),
+                    LightEffectDefense::BlindnessResisted => (base, 0),
+                    LightEffectDefense::Mage => (base, 40),
+                    LightEffectDefense::Ordinary => (base, 20),
+                }
+            }
+            Storm(stun) => (70 + power * 5, stun.map_or(0, |stun| stun.penalty(500, 1000))),
+            DrainMana { has_mana } => (0, 100 * i32::from(has_mana)),
+            MindBlast { unresisted_confusion: Some(unresisted_confusion) } => (64, 10 * i32::from(unresisted_confusion)),
+            MindBlast { unresisted_confusion: None } => (0, 0),
+            BrainSmash { saving_throw } => (96, (200 - 2 * saving_throw).max(0)),
+            Wound { saving_throw } => (saving_throw.map_or(0, |save| (power / 3 * 2) * 5 * (120 - save) / 100), 0),
+            PlasmaBolt(stun) => (66 + power + stun.map_or(0, |stun| stun.penalty(500, 1000)), 0),
+            IceBolt(stun) => (36 + power + stun.map_or(0, |stun| stun.penalty(50, 1000)), 20),
+            ElectricBeam(defense) => (defense.map_or(0, |defense| defense.mitigate(55 + power * 2, false)), 0),
         };
         DamageThreat { damage, extra_fear }
     }

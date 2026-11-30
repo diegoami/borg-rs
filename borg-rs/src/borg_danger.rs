@@ -51,12 +51,13 @@ use crate::headers::list_terrain_h::{
 };
 use crate::state::BorgState;
 use crate::track_r::assessment::{
-    BlowArmor, BlowDamage, BlowElement, BlowHit, BlowLoss, BlowStatus, BreathThreat, DamageThreat,
-    ElementalBlow,
+    BlowArmor, BlowDamage, BlowElement, BlowHit, BlowLoss, BlowStatus, BreathThreat,
+    ConfusionExposure, DamageThreat, ElementalBlow,
     ElementalDefense, ElementalDelivery, ElementalSpell, ExperienceLoss, HitRule, ImpactBlow,
-    ImpactKind, LightBreathDefense, LossBlow, Projectile, SpecialBreath, SpellEffectThreat,
-    SpellElement, SpellMean, SpellPeak, SpellScore, StatLoss, StatusBlow, StunExposure, SummonKind,
-    SummonThreat, UtilitySpell,
+    ImpactKind, LightEffectDefense, LossBlow, NetherDelivery, Projectile, SpecialBreath,
+    SpecialSpell, SpecialSpellThreat, SpellEffectThreat, SpellElement, SpellMean, SpellPeak,
+    SpellScore, StatLoss, StatusBlow, StunExposure, SummonKind, SummonThreat, UtilitySpell,
+    WaterExposure,
 };
 use crate::engine;
 
@@ -849,15 +850,7 @@ fn borg_danger_spell(
                     RSF_BR_NETH => SpecialBreath::Nether { resistant: st.borg.tr(BI_RNTHR) != 0 },
                     RSF_BR_LIGHT | RSF_BR_DARK => {
                         let resistance = if spell == RSF_BR_LIGHT { BI_RLITE } else { BI_RDARK };
-                        let defense = if st.borg.tr(resistance) != 0 {
-                            LightBreathDefense::Resistant
-                        } else if st.borg.tr(BI_RBLIND) != 0 {
-                            LightBreathDefense::BlindnessResisted
-                        } else if st.borg.tr(BI_CLASS) == CLASS_MAGE {
-                            LightBreathDefense::Mage
-                        } else {
-                            LightBreathDefense::Ordinary
-                        };
+                        let defense = light_effect_defense(st, resistance);
                         SpecialBreath::LightOrDark(defense)
                     }
                     RSF_BR_SOUN => {
@@ -882,257 +875,66 @@ fn borg_danger_spell(
                 p += score.extra_fear;
             }
 
-            RSF_BOULDER => {
-                z = (1 + spell_power / 7) * 12;
-                bolt = true;
-            }
-
-            RSF_WEAVE => {
-                // annoying creation of traps
-            }
-
-            RSF_BA_SHAR => 'b: {
-                z = ((spell_power * 3) / 2) + 10;
-                if st.borg.tr(BI_RSHRD) != 0 {
-                    z = (z * 6) / 9;
-                }
-                if st.borg.tr(BI_RSHRD) != 0 {
-                    break 'b;
-                }
-                // Add fear for the effect
-                p += 20;
-            }
-
-            RSF_BA_NETH => 'b: {
-                z = (spell_power * 4) + (10 * 10);
-                if st.borg.tr(BI_RNTHR) != 0 {
-                    z = (z * 6) / 8;
-                }
-                if st.borg.tr(BI_RNTHR) != 0 {
-                    break 'b;
-                }
-                // Add fear for the effect
-                p += 250;
-            }
-
-            RSF_BA_WATE => 'b: {
-                z = (spell_power * 5) / 2 + 50;
-                if st.borg.tr(BI_PSTUN) != 0 {
-                    break 'b;
-                }
-                // if already stunned be REALLY nervous about this
-                if st.borg.tr(BI_ISSTUN) != 0 {
-                    p += 500;
-                }
-                if st.borg.tr(BI_ISHEAVYSTUN) != 0 {
-                    p += 1000;
-                }
-                if st.borg.tr(BI_RCONF) != 0 {
-                    break 'b;
-                }
-                // Add fear for the effect
-                p += 50;
-                if st.borg.tr(BI_CLASS) == CLASS_MAGE {
-                    p += 20;
-                }
-            }
-
-            RSF_BA_MANA => {
-                z = (spell_power * 5) + (10 * 10);
-                // Add fear for the effect
-                p += 50;
-            }
-
-            RSF_BA_HOLY => {
-                z = 10 + ((spell_power * 3) / 2 + 1) / 2;
-                // Add fear for the effect
-                p += 50;
-            }
-
-            RSF_BA_DARK => 'b: {
-                z = (spell_power * 4) + (10 * 10);
-                if st.borg.tr(BI_RDARK) != 0 {
-                    z = (z * 6) / 9;
-                }
-                if st.borg.tr(BI_RDARK) != 0 {
-                    break 'b;
-                }
-                if st.borg.tr(BI_RBLIND) != 0 {
-                    break 'b;
-                }
-                // Add fear for the effect
-                p += 20;
-                if st.borg.tr(BI_CLASS) == CLASS_MAGE {
-                    p += 20;
-                }
-            }
-
-            RSF_BA_LIGHT => 'b: {
-                z = 10 + (spell_power * 3 / 2);
-                if st.borg.tr(BI_RLITE) != 0 {
-                    z = (z * 6) / 9;
-                }
-                if st.borg.tr(BI_RLITE) != 0 {
-                    break 'b;
-                }
-                if st.borg.tr(BI_RBLIND) != 0 {
-                    break 'b;
-                }
-                // Add fear for the effect
-                p += 20;
-                if st.borg.tr(BI_CLASS) == CLASS_MAGE {
-                    p += 20;
-                }
-            }
-
-            RSF_STORM => 'b: {
-                z = 70 + (spell_power * 5);
-                if st.borg.tr(BI_PSTUN) != 0 {
-                    break 'b;
-                }
-                // if already stunned be REALLY nervous about this
-                if st.borg.tr(BI_ISSTUN) != 0 {
-                    p += 500;
-                }
-                if st.borg.tr(BI_ISHEAVYSTUN) != 0 {
-                    p += 1000;
-                }
-                // (C: `if (borg.trait[BI_RCONF]) break;` here, the last
-                // statement of the case)
-            }
-
-            RSF_DRAIN_MANA => {
-                if st.borg.tr(BI_MAXSP) != 0 {
-                    p += 100;
-                }
-            }
-
-            RSF_MIND_BLAST => {
-                if st.borg.tr(BI_SAV) < 100 {
-                    // 8d8 damage followed by 3+1d4 turns of confusion.
-                    z = 8 * 8;
-                    if st.borg.tr(BI_RCONF) == 0 {
-                        p += 10;
+            RSF_BOULDER | RSF_BA_SHAR | RSF_BA_NETH | RSF_BA_WATE | RSF_BA_MANA
+            | RSF_BA_HOLY | RSF_BA_DARK | RSF_BA_LIGHT | RSF_STORM | RSF_DRAIN_MANA
+            | RSF_MIND_BLAST | RSF_BRAIN_SMASH | RSF_WOUND | RSF_BO_NETH | RSF_BO_WATE
+            | RSF_BO_MANA | RSF_BO_PLAS | RSF_BO_ICE | RSF_BE_ELEC | RSF_BE_NETH => {
+                let kind = match spell {
+                    RSF_BOULDER => SpecialSpell::Boulder,
+                    RSF_BA_SHAR => SpecialSpell::ShardBall { resistant: st.borg.tr(BI_RSHRD) != 0 },
+                    RSF_BA_NETH | RSF_BO_NETH | RSF_BE_NETH => {
+                        let delivery = match spell {
+                            RSF_BA_NETH => NetherDelivery::Ball,
+                            RSF_BO_NETH => NetherDelivery::Bolt,
+                            _ => NetherDelivery::Beam,
+                        };
+                        SpecialSpell::Nether { delivery, resistant: st.borg.tr(BI_RNTHR) != 0 }
                     }
-                }
+                    RSF_BA_WATE | RSF_BO_WATE => {
+                        let exposure = stun_exposure(st).map(|stun| {
+                            let confusion = if st.borg.tr(BI_RCONF) != 0 {
+                                ConfusionExposure::Resistant
+                            } else if st.borg.tr(BI_CLASS) == CLASS_MAGE {
+                                ConfusionExposure::Mage
+                            } else {
+                                ConfusionExposure::Ordinary
+                            };
+                            WaterExposure { stun, confusion }
+                        });
+                        SpecialSpell::Water { bolt: spell == RSF_BO_WATE, exposure }
+                    }
+                    RSF_BA_MANA | RSF_BO_MANA => SpecialSpell::Mana { bolt: spell == RSF_BO_MANA },
+                    RSF_BA_HOLY => SpecialSpell::HolyBall,
+                    RSF_BA_DARK | RSF_BA_LIGHT => {
+                        let dark = spell == RSF_BA_DARK;
+                        let defense = light_effect_defense(st, if dark { BI_RDARK } else { BI_RLITE });
+                        SpecialSpell::LightOrDarkBall { dark, defense }
+                    }
+                    RSF_STORM => SpecialSpell::Storm(stun_exposure(st)),
+                    RSF_DRAIN_MANA => SpecialSpell::DrainMana { has_mana: st.borg.tr(BI_MAXSP) != 0 },
+                    RSF_MIND_BLAST => {
+                        let unresisted_confusion = (st.borg.tr(BI_SAV) < 100).then(|| st.borg.tr(BI_RCONF) == 0);
+                        SpecialSpell::MindBlast { unresisted_confusion }
+                    }
+                    RSF_BRAIN_SMASH => SpecialSpell::BrainSmash { saving_throw: st.borg.tr(BI_SAV) },
+                    RSF_WOUND => {
+                        let saving_throw = (st.borg.tr(BI_SAV) < 100).then(|| st.borg.tr(BI_SAV));
+                        SpecialSpell::Wound { saving_throw }
+                    }
+                    RSF_BO_PLAS => SpecialSpell::PlasmaBolt(stun_exposure(st)),
+                    RSF_BO_ICE => SpecialSpell::IceBolt(stun_exposure(st)),
+                    _ => SpecialSpell::ElectricBeam(elemental_defense(st, BlowElement::Electricity)),
+                };
+                bolt = matches!(spell, RSF_BOULDER | RSF_BO_NETH | RSF_BO_WATE | RSF_BO_MANA
+                    | RSF_BO_PLAS | RSF_BO_ICE | RSF_BE_NETH)
+                    || matches!(kind, SpecialSpell::ElectricBeam(Some(_)));
+                let input = SpecialSpellThreat { spell: kind, power: spell_power };
+                let score = crate::track_r::special_spell_threat(input, native_special_spell_threat);
+                z = score.damage;
+                p += score.extra_fear;
             }
 
-            RSF_BRAIN_SMASH => {
-                z = (12 * (15 + 1)) / 2;
-                p += 200 - 2 * st.borg.tr(BI_SAV);
-                if p < 0 {
-                    p = 0;
-                }
-            }
-
-            RSF_WOUND => 'b: {
-                if st.borg.tr(BI_SAV) >= 100 {
-                    break 'b;
-                }
-                z = (spell_power / 3 * 2) * 5;
-                // reduce by % chance of save  (add 20% for fudge)
-                z = z * (120 - st.borg.tr(BI_SAV)) / 100;
-            }
-
-            RSF_BO_NETH => 'b: {
-                bolt = true;
-                z = (5 * 5) + (spell_power * 3 / 2) + 50;
-                if st.borg.tr(BI_RNTHR) != 0 {
-                    z = (z * 6) / 8;
-                }
-                if st.borg.tr(BI_RNTHR) != 0 {
-                    break 'b;
-                }
-                // Add fear for the effect
-                p += 200;
-            }
-
-            RSF_BO_WATE => 'b: {
-                z = (10 * 10) + spell_power;
-                bolt = true;
-                if st.borg.tr(BI_PSTUN) != 0 {
-                    break 'b;
-                }
-                // if already stunned be REALLY nervous about this
-                if st.borg.tr(BI_ISSTUN) != 0 {
-                    p += 500;
-                }
-                if st.borg.tr(BI_ISHEAVYSTUN) != 0 {
-                    p += 1000;
-                }
-                if st.borg.tr(BI_RCONF) != 0 {
-                    break 'b;
-                }
-                // Add fear for the effect
-                p += 20;
-                if st.borg.tr(BI_CLASS) == CLASS_MAGE {
-                    p += 20;
-                }
-            }
-
-            RSF_BO_MANA => {
-                z = (spell_power * 5) / 2 + 50;
-                bolt = true;
-                // Add fear for the effect
-                p += 50;
-            }
-
-            RSF_BO_PLAS => 'b: {
-                z = 10 + (8 * 7) + spell_power;
-                bolt = true;
-                if st.borg.tr(BI_PSTUN) != 0 {
-                    break 'b;
-                }
-                // if already stunned be REALLY nervous about this
-                if st.borg.tr(BI_ISSTUN) != 0 {
-                    z += 500;
-                }
-                if st.borg.tr(BI_ISHEAVYSTUN) != 0 {
-                    z += 1000;
-                }
-            }
-
-            RSF_BO_ICE => 'b: {
-                z = (6 * 6) + spell_power;
-                bolt = true;
-                // Add fear for the effect
-                p += 20;
-                if st.borg.tr(BI_PSTUN) != 0 {
-                    break 'b;
-                }
-                // if already stunned be REALLY nervous about this
-                if st.borg.tr(BI_ISSTUN) != 0 {
-                    z += 50;
-                }
-                if st.borg.tr(BI_ISHEAVYSTUN) != 0 {
-                    z += 1000;
-                }
-            }
-
-            RSF_BE_ELEC => 'b: {
-                if st.borg.tr(BI_IELEC) != 0 {
-                    break 'b;
-                }
-                z = (5 * 5) + (spell_power * 2) + 30;
-                if st.borg.tr(BI_RELEC) != 0 {
-                    z = (z + 2) / 3;
-                }
-                if st.borg.temp.res_elec && st.borg.tr(BI_VELEC) == 0 {
-                    z = (z + 2) / 3;
-                }
-                if st.borg.tr(BI_VELEC) != 0 && !st.borg.temp.res_elec {
-                    z = z * 4 / 3;
-                }
-                bolt = true;
-            }
-
-            RSF_BE_NETH => {
-                bolt = true;
-                z = (5 * 5) + (spell_power * 2) + 30;
-                if st.borg.tr(BI_RNTHR) != 0 {
-                    z = (z * 6) / 8;
-                }
-            }
+            RSF_WEAVE => {}
 
             RSF_SCARE | RSF_BLIND | RSF_CONF | RSF_SLOW | RSF_HOLD | RSF_TELE_LEVEL | RSF_FORGET => {
                 let blocked = match spell {
@@ -1285,6 +1087,113 @@ fn borg_danger_spell(
     crate::track_r::spell_score(score, native_spell_score)
 }
 
+fn light_effect_defense(st: &BorgState, resistance: u32) -> LightEffectDefense {
+    if st.borg.tr(resistance) != 0 {
+        LightEffectDefense::Resistant
+    } else if st.borg.tr(BI_RBLIND) != 0 {
+        LightEffectDefense::BlindnessResisted
+    } else if st.borg.tr(BI_CLASS) == CLASS_MAGE {
+        LightEffectDefense::Mage
+    } else {
+        LightEffectDefense::Ordinary
+    }
+}
+
+fn native_special_spell_threat(input: SpecialSpellThreat) -> DamageThreat {
+    use SpecialSpell::*;
+    let power = input.power;
+    let (damage, extra_fear) = match input.spell {
+        Boulder => ((1 + power / 7) * 12, 0),
+        ShardBall { resistant } => {
+            let base = ((power * 3) / 2) + 10;
+            if resistant { ((base * 6) / 9, 0) } else { (base, 20) }
+        }
+        Nether { delivery, resistant } => {
+            let (base, fear) = match delivery {
+                NetherDelivery::Ball => ((power * 4) + (10 * 10), 250),
+                NetherDelivery::Bolt => ((5 * 5) + (power * 3 / 2) + 50, 200),
+                NetherDelivery::Beam => ((5 * 5) + (power * 2) + 30, 0),
+            };
+            if resistant { ((base * 6) / 8, 0) } else { (base, fear) }
+        }
+        Water { bolt, exposure } => {
+            let damage = if bolt { (10 * 10) + power } else { (power * 5) / 2 + 50 };
+            let mut fear = 0;
+            if let Some(exposure) = exposure {
+                if exposure.stun.stunned {
+                    fear += 500;
+                }
+                if exposure.stun.heavily_stunned {
+                    fear += 1000;
+                }
+                match exposure.confusion {
+                    ConfusionExposure::Resistant => {}
+                    ConfusionExposure::Mage => fear += if bolt { 40 } else { 70 },
+                    ConfusionExposure::Ordinary => fear += if bolt { 20 } else { 50 },
+                }
+            }
+            (damage, fear)
+        }
+        Mana { bolt } => (if bolt { (power * 5) / 2 + 50 } else { (power * 5) + (10 * 10) }, 50),
+        HolyBall => (10 + ((power * 3) / 2 + 1) / 2, 50),
+        LightOrDarkBall { dark, defense } => {
+            let base = if dark { (power * 4) + (10 * 10) } else { 10 + (power * 3 / 2) };
+            match defense {
+                LightEffectDefense::Resistant => ((base * 6) / 9, 0),
+                LightEffectDefense::BlindnessResisted => (base, 0),
+                LightEffectDefense::Mage => (base, 20 + 20),
+                LightEffectDefense::Ordinary => (base, 20),
+            }
+        }
+        Storm(stun) => (70 + (power * 5), native_special_stun_bonus(stun, 500, 1000)),
+        DrainMana { has_mana } => (0, if has_mana { 100 } else { 0 }),
+        MindBlast { unresisted_confusion } => match unresisted_confusion {
+            Some(true) => (8 * 8, 10),
+            Some(false) => (8 * 8, 0),
+            None => (0, 0),
+        },
+        BrainSmash { saving_throw } => ((12 * (15 + 1)) / 2, (200 - 2 * saving_throw).max(0)),
+        Wound { saving_throw } => {
+            let mut damage = 0;
+            if let Some(save) = saving_throw {
+                damage = (power / 3 * 2) * 5;
+                damage = damage * (120 - save) / 100;
+            }
+            (damage, 0)
+        }
+        PlasmaBolt(stun) => (10 + (8 * 7) + power + native_special_stun_bonus(stun, 500, 1000), 0),
+        IceBolt(stun) => ((6 * 6) + power + native_special_stun_bonus(stun, 50, 1000), 20),
+        ElectricBeam(None) => (0, 0),
+        ElectricBeam(Some(defense)) => {
+            let mut damage = (5 * 5) + (power * 2) + 30;
+            if defense.resistant {
+                damage = (damage + 2) / 3;
+            }
+            if defense.temporary_resistance && !defense.vulnerable {
+                damage = (damage + 2) / 3;
+            }
+            if defense.vulnerable && !defense.temporary_resistance {
+                damage = damage * 4 / 3;
+            }
+            (damage, 0)
+        }
+    };
+    DamageThreat { damage, extra_fear }
+}
+
+fn native_special_stun_bonus(stun: Option<StunExposure>, stunned_bonus: i32, heavy_bonus: i32) -> i32 {
+    let mut bonus = 0;
+    if let Some(stun) = stun {
+        if stun.stunned {
+            bonus += stunned_bonus;
+        }
+        if stun.heavily_stunned {
+            bonus += heavy_bonus;
+        }
+    }
+    bonus
+}
+
 fn stun_exposure(st: &BorgState) -> Option<StunExposure> {
     (st.borg.tr(BI_PSTUN) == 0).then(|| StunExposure {
         stunned: st.borg.tr(BI_ISSTUN) != 0,
@@ -1293,7 +1202,7 @@ fn stun_exposure(st: &BorgState) -> Option<StunExposure> {
 }
 
 fn native_breath_threat(input: BreathThreat) -> DamageThreat {
-    use LightBreathDefense::*;
+    use LightEffectDefense::*;
     use SpecialBreath::*;
 
     let hp = input.hp;
@@ -2692,8 +2601,8 @@ mod tests {
         let stun = Some(StunExposure { stunned: true, heavily_stunned: true });
         for (kind, damage, extra_fear) in [
             (SpecialBreath::Nether { resistant: true }, 333, 0),
-            (SpecialBreath::LightOrDark(LightBreathDefense::Mage), 500, 40),
-            (SpecialBreath::LightOrDark(LightBreathDefense::Resistant), 333, 0),
+            (SpecialBreath::LightOrDark(LightEffectDefense::Mage), 500, 40),
+            (SpecialBreath::LightOrDark(LightEffectDefense::Resistant), 333, 0),
             (SpecialBreath::Sound { resistant: true, stun: None }, 277, 0),
             (SpecialBreath::Sound { resistant: false, stun }, 2000, 50),
             (SpecialBreath::Chaos { resistant: true }, 333, 100),
@@ -2710,6 +2619,38 @@ mod tests {
             let input = BreathThreat { kind, hp: 3000 };
             let expected = DamageThreat { damage, extra_fear };
             assert_eq!(native_breath_threat(input), expected);
+            assert_eq!(input.score(), expected);
+        }
+    }
+
+
+    #[test]
+    fn track_r_special_spells_keep_damage_fear_and_status_penalties_separate() {
+        let stun = StunExposure { stunned: true, heavily_stunned: true };
+        let water = Some(WaterExposure { stun, confusion: ConfusionExposure::Mage });
+        for (spell, damage, extra_fear) in [
+            (SpecialSpell::Boulder, 24, 0),
+            (SpecialSpell::ShardBall { resistant: true }, 15, 0),
+            (SpecialSpell::Nether { delivery: NetherDelivery::Ball, resistant: true }, 102, 0),
+            (SpecialSpell::Nether { delivery: NetherDelivery::Bolt, resistant: false }, 88, 200),
+            (SpecialSpell::Nether { delivery: NetherDelivery::Beam, resistant: false }, 73, 0),
+            (SpecialSpell::Water { bolt: false, exposure: water }, 72, 1570),
+            (SpecialSpell::Water { bolt: true, exposure: None }, 109, 0),
+            (SpecialSpell::Mana { bolt: true }, 72, 50),
+            (SpecialSpell::HolyBall, 17, 50),
+            (SpecialSpell::LightOrDarkBall { dark: false, defense: LightEffectDefense::Mage }, 23, 40),
+            (SpecialSpell::Storm(Some(stun)), 115, 1500),
+            (SpecialSpell::DrainMana { has_mana: true }, 0, 100),
+            (SpecialSpell::MindBlast { unresisted_confusion: Some(false) }, 64, 0),
+            (SpecialSpell::BrainSmash { saving_throw: 110 }, 96, 0),
+            (SpecialSpell::Wound { saving_throw: Some(90) }, 9, 0),
+            (SpecialSpell::PlasmaBolt(Some(stun)), 1575, 0),
+            (SpecialSpell::IceBolt(Some(stun)), 1095, 20),
+            (SpecialSpell::ElectricBeam(None), 0, 0),
+        ] {
+            let input = SpecialSpellThreat { spell, power: 9 };
+            let expected = DamageThreat { damage, extra_fear };
+            assert_eq!(native_special_spell_threat(input), expected);
             assert_eq!(input.score(), expected);
         }
     }
