@@ -26,7 +26,7 @@ ENTRIES = (
     "player_cadence", "monster_moves",
     "recovery_risk", "recovery_roll", "healing_rest", "mana_rest",
     "escape_casting_risk", "escape_threshold", "landing_risk", "desperate_stairs", "retreat_step",
-    "caution_move", "emergency_escape", "rest_need",
+    "caution_move", "emergency_escape", "rest_need", "cheap_recovery",
 )
 STREAMS = ("keys.log", "messages.log", "state.log", "summary.json")
 EFFECTS_LOG = "track-r-effects.jsonl"
@@ -148,10 +148,25 @@ def emergency_receipt(start, rows, path):
     raise ValueError(f"{path}: unfinished emergency mana borrow")
 
 
+def cure_receipt(rows, path):
+    attempted, succeeded = False, False
+    for event in rows:
+        if event["event"] == "end_cure":
+            if not attempted or event["succeeded"] is not succeeded:
+                raise ValueError(f"{path}: invalid cure outcome")
+            return succeeded
+        if (event["event"] != "treatment" or succeeded or type(event["succeeded"]) is not bool
+                or not isinstance(event["treatment"], str)):
+            raise ValueError(f"{path}: invalid recovery treatment order")
+        attempted, succeeded = True, event["succeeded"]
+    raise ValueError(f"{path}: unfinished recovery cure")
+
+
 def effect_receipt(path, policy_calls):
     counts = dict.fromkeys(("recovery_draw", "landing_draws", "healing_rest", "mana_rest",
                            "stair_succeeded", "stair_failed", "caution_move",
-                           "emergency_escape", "emergency_kept_mana"), 0)
+                           "emergency_escape", "emergency_kept_mana", "active_cures",
+                           "successful_cures"), 0)
     with path.open() as stream:
         rows = (json.loads(line) for line in stream)
         for event in rows:
@@ -161,6 +176,10 @@ def effect_receipt(path, policy_calls):
                 if type(draw) is not int or not 0 <= draw < 100:
                     raise ValueError(f"{path}: invalid recovery draw {draw}")
                 counts[kind] += 1
+            elif kind == "begin_cure":
+                counts["active_cures"] += 1
+                if cure_receipt(rows, path):
+                    counts["successful_cures"] += 1
             elif kind == "borrow_mana":
                 if emergency_receipt(event, rows, path):
                     counts["emergency_kept_mana"] += 1

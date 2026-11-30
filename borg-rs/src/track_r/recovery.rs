@@ -2,6 +2,8 @@
 
 use std::fmt;
 
+pub(crate) mod cures;
+
 #[derive(Clone, Copy)]
 pub(crate) struct RecoveryRisk {
     pub(crate) danger: i32,

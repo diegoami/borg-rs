@@ -33,6 +33,7 @@ class GateTests(unittest.TestCase):
         entries["landing_risk"]["calls"] = 1
         entries["caution_move"]["calls"] = 1
         entries["emergency_escape"]["calls"] = 1
+        entries["cheap_recovery"]["calls"] = 1
         entries["healing_rest"]["calls"] = 1
         entries["mana_rest"]["calls"] = 1
         first = {"input": 5000, "native": 2000, "candidate": 2001} if mismatches else None
@@ -59,6 +60,10 @@ class GateTests(unittest.TestCase):
             {"event": "caution_move", "effect": "note"},
             {"event": "caution_move", "effect": "queue_step", "step": "Direction(6)"},
             {"event": "caution_move", "effect": "clear_flow"},
+            {"event": "begin_cure", "cure": "Poison"},
+            {"event": "treatment", "treatment": "FastRecoveryMushroom", "succeeded": False},
+            {"event": "treatment", "treatment": "Activate(RemFearPois)", "succeeded": True},
+            {"event": "end_cure", "succeeded": True},
             {"event": "borrow_mana", "saved": 1, "full": 20},
             {"event": "emergency_attempt", "stage": 2, "cast": "ActivatePhase", "succeeded": False},
             {"event": "emergency_attempt", "stage": 2, "cast": "ReadPhase", "succeeded": True},
@@ -122,6 +127,17 @@ class GateTests(unittest.TestCase):
         self.assertFalse(self.gate())
         report = json.loads((self.output / "comparison.json").read_text())
         self.assertTrue(any("invalid emergency mana resolution" in row for row in report["failures"]))
+
+    def test_recovery_stops_after_first_successful_treatment(self):
+        for arm in ARMS[1:]:
+            trace = self.dirs[arm] / EFFECTS_LOG
+            rows = trace.read_text().splitlines()
+            finish = next(i for i, row in enumerate(rows) if json.loads(row)["event"] == "end_cure")
+            rows.insert(finish, rows[finish - 1])
+            trace.write_text("\n".join(rows) + "\n")
+        self.assertFalse(self.gate())
+        report = json.loads((self.output / "comparison.json").read_text())
+        self.assertTrue(any("invalid recovery treatment order" in row for row in report["failures"]))
 
     def test_wrong_mode(self):
         (self.dirs["switch"] / "track-r.json").write_bytes((self.dirs["check"] / "track-r.json").read_bytes())
