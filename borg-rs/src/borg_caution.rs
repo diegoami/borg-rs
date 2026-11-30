@@ -59,7 +59,8 @@ use crate::headers::ui_event_h::keycode_t;
 use crate::headers::z_type_h::loc;
 use crate::state::BorgState;
 use crate::track_r::caution::{
-    CautionStep, MoveEffect, MovePlan, RetreatPosition, RetreatStep, StairApproach, StairChange, StairPlan, StairRule,
+    BackAwayDanger, BackAwayTie, CautionStep, MoveEffect, MovePlan, RetreatPosition, RetreatStep,
+    StairApproach, StairChange, StairPlan, StairRule,
 };
 use crate::track_r::effects::Effect;
 
@@ -1230,33 +1231,14 @@ fn back_away(st: &mut BorgState, pos_danger: i32, borg_surround: bool) -> bool {
         // Extract the danger there
         let k = borg_danger(st, y, x, 1, true, false);
 
-        // Skip this grid if danger is higher than my HP.
-        // Take my chances with fighting.
-        if k > i32::from(st.borg.avoidance) {
-            continue;
-        }
-
-        // Skip this grid if it is not really worth backing up.  Look for a
-        // 40% reduction in the danger if higher level.  If the danger of
-        // the new grid is close to the danger of my current grid, I'll stay
-        // and fight.
-        if st.borg.tr(BI_MAXCLEVEL) >= 35 && k > b_k * 6 / 10 {
-            continue;
-        }
-
-        // Skip this grid if it is not really worth backing up.  If the
-        // danger of the new grid is close to the danger of my current grid,
-        // I'll stay and fight unless I am low level and there is an
-        // adjacent monster.
-        if st.borg.tr(BI_MAXCLEVEL) < 35 && !adjacent_monster && k > b_k * 8 / 10 {
-            continue;
-        }
-
-        // Skip higher danger
-        //     note: if surrounded, then b_k has been adjusted to a higher
-        // number to make his current grid seem more dangerous.  This will
-        // encourage him to Back-Up.
-        if k > b_k {
+        let avoidance = i32::from(st.borg.avoidance);
+        let danger = BackAwayDanger {
+            danger: k,
+            avoidance,
+            best_danger: b_k,
+            max_level: (k <= avoidance).then(|| st.borg.tr(BI_MAXCLEVEL)),
+        };
+        if !crate::track_r::back_away_danger(danger, native_back_away_danger) {
             continue;
         }
 
@@ -1266,21 +1248,20 @@ fn back_away(st: &mut BorgState, pos_danger: i32, borg_surround: bool) -> bool {
         // Check the freedom there
         let f = borg_freedom(st, y, x);
 
-        // Danger is the same, so look at the nature of the grid
+        // Equal danger lets freedom and recovery decide.
         if b_k == k {
-            // If I am low level, reward backing-up if safe
-            if st.borg.tr(BI_CLEVEL) <= 10
+            let recovering = st.borg.tr(BI_CLEVEL) <= 10
                 && st.borg.tr(BI_CDEPTH) != 0
                 && (st.borg.tr(BI_CURHP) < st.borg.tr(BI_MAXHP)
-                    || st.borg.tr(BI_CURSP) < st.borg.tr(BI_MAXSP))
-            {
-                // do consider the retreat
-            } else {
-                // Freedom of my grid is better than the next grid
-                // so stay put and fight.
-                if b_f > f || st.borg.tr(BI_CDEPTH) >= 85 {
-                    continue;
-                }
+                    || st.borg.tr(BI_CURSP) < st.borg.tr(BI_MAXSP));
+            let tie = BackAwayTie {
+                recovering,
+                best_freedom: b_f,
+                freedom: f,
+                depth: (!recovering && b_f <= f).then(|| st.borg.tr(BI_CDEPTH)),
+            };
+            if !crate::track_r::back_away_tie(tie, native_back_away_tie) {
+                continue;
             }
         }
 
@@ -1303,6 +1284,32 @@ fn back_away(st: &mut BorgState, pos_danger: i32, borg_surround: bool) -> bool {
         return true;
     }
     false
+}
+
+fn native_back_away_danger(input: BackAwayDanger) -> bool {
+    if input.danger > input.avoidance {
+        return false;
+    }
+    let Some(max_level) = input.max_level else {
+        return false;
+    };
+    if max_level >= 35 && input.danger > input.best_danger * 6 / 10 {
+        return false;
+    }
+    if max_level < 35 && input.danger > input.best_danger * 8 / 10 {
+        return false;
+    }
+    input.danger <= input.best_danger
+}
+
+fn native_back_away_tie(input: BackAwayTie) -> bool {
+    if input.recovering {
+        return true;
+    }
+    if input.best_freedom > input.freedom {
+        return false;
+    }
+    input.depth.is_some_and(|depth| depth < 85)
 }
 
 fn native_caution_move(step: CautionStep) -> MovePlan {
@@ -2237,4 +2244,28 @@ mod tests {
         }
     }
 
+    #[test]
+    fn track_r_back_away_keeps_danger_and_freedom_tie_cutoffs() {
+        for (danger, avoidance, best_danger, max_level, expected) in [
+            (8, 7, 10, None, false),
+            (8, 8, 10, Some(34), true),
+            (8, 8, 10, Some(35), false),
+            (6, 8, 10, Some(35), true),
+            (-7, 8, -8, Some(35), false),
+        ] {
+            let input = BackAwayDanger { danger, avoidance, best_danger, max_level };
+            assert_eq!(native_back_away_danger(input), expected);
+            assert_eq!(input.accept(), expected);
+        }
+        for (recovering, best_freedom, freedom, depth, expected) in [
+            (true, 10, 4, None, true),
+            (false, 10, 4, None, false),
+            (false, 10, 10, Some(84), true),
+            (false, 10, 10, Some(85), false),
+        ] {
+            let input = BackAwayTie { recovering, best_freedom, freedom, depth };
+            assert_eq!(native_back_away_tie(input), expected);
+            assert_eq!(input.accept(), expected);
+        }
+    }
 }

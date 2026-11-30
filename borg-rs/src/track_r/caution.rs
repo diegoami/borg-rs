@@ -144,3 +144,37 @@ impl StairRule {
         }
     }
 }
+
+#[derive(Clone, Copy)]
+pub(crate) struct BackAwayDanger {
+    pub(crate) danger: i32,
+    pub(crate) avoidance: i32,
+    pub(crate) best_danger: i32,
+    pub(crate) max_level: Option<i32>,
+}
+
+impl BackAwayDanger {
+    pub(crate) fn accept(self) -> bool {
+        let Some(max_level) = self.max_level else {
+            return false;
+        };
+        let limit = if max_level >= 35 { 6 } else { 8 };
+        self.danger <= self.avoidance
+            && self.danger <= self.best_danger * limit / 10
+            && self.danger <= self.best_danger
+    }
+}
+
+#[derive(Clone, Copy)]
+pub(crate) struct BackAwayTie {
+    pub(crate) recovering: bool,
+    pub(crate) best_freedom: i32,
+    pub(crate) freedom: i32,
+    pub(crate) depth: Option<i32>,
+}
+
+impl BackAwayTie {
+    pub(crate) fn accept(self) -> bool {
+        self.recovering || (self.freedom >= self.best_freedom && self.depth.is_some_and(|depth| depth < 85))
+    }
+}
