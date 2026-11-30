@@ -82,3 +82,8 @@ reproduced all 72 parity runs, the native test gates, the link audit, and
 the release patch. The documentation follow-up records the evidence,
 fixture provenance, v16 candidate status, and local ring guard.
 [Independent review on PR #112](https://github.com/diegoami/borg-rs/pull/112#issuecomment-7263430102)
+
+The re-review approved `694ef9e` and closed F1–F4. The reviewer reproduced
+all 216 recorded gameplay log hashes and independently rebuilt and ran
+the native fixtures against the candidate's headers and native objects.
+[Re-review on PR #112](https://github.com/diegoami/borg-rs/pull/112#issuecomment-7264258240)
