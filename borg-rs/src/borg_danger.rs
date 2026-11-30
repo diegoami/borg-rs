@@ -2068,11 +2068,71 @@ fn wall_like(feat: u32) -> bool {
         || feat == FEAT_RUBBLE
 }
 
-/// The monster's sleep 2 spell condition on its level (v1 part).
-fn sleepable(st: &BorgState, kill: &BorgKill) -> bool {
-    !rf(kill, RF_NO_SLEEP)
-        && !rf(kill, RF_UNIQUE)
-        && i32::from(kill.level) <= st.borg.tr(BI_CLEVEL) - 15
+fn sleep_danger_input(
+    enabled: bool,
+    monster_level: i32,
+    resistant: impl FnOnce() -> bool,
+    unique: impl FnOnce() -> bool,
+    limit: impl FnOnce() -> crate::track_r::assessment::SleepLimit,
+) -> crate::track_r::assessment::SleepDanger {
+    use crate::track_r::assessment::SleepDanger;
+
+    if !enabled {
+        SleepDanger::Inactive
+    } else if resistant() {
+        SleepDanger::Resistant
+    } else if unique() {
+        SleepDanger::Unique
+    } else {
+        SleepDanger::Eligible { monster_level, limit: limit() }
+    }
+}
+
+fn native_sleep_danger(input: crate::track_r::assessment::SleepDanger) -> bool {
+    use crate::track_r::assessment::{SleepDanger, SleepLimit};
+
+    match input {
+        SleepDanger::Eligible { monster_level, limit: SleepLimit::Physical(level) } => {
+            monster_level <= level - 15
+        }
+        SleepDanger::Eligible { monster_level, limit: SleepLimit::Ranged(level) } => {
+            let max_level = if level < 15 { level } else { ((level - 10) / 4) * 3 + 10 };
+            monster_level <= max_level
+        }
+        _ => false,
+    }
+}
+
+fn physical_sleep_danger(st: &BorgState, kill: &BorgKill, enabled: bool) -> bool {
+    use crate::track_r::assessment::SleepLimit;
+
+    let input = sleep_danger_input(
+        enabled,
+        i32::from(kill.level),
+        || rf(kill, RF_NO_SLEEP),
+        || rf(kill, RF_UNIQUE),
+        || SleepLimit::Physical(st.borg.tr(BI_CLEVEL)),
+    );
+    crate::track_r::sleep_danger(input, native_sleep_danger)
+}
+
+fn ranged_sleep_danger(st: &BorgState, kill: &BorgKill, enabled: bool, distance: i32) -> bool {
+    use crate::track_r::assessment::{SleepDanger, SleepLimit};
+
+    let input = if enabled {
+        // The ranged donor reads the level before the proximity and flag tests.
+        let level = st.borg.tr(BI_CLEVEL);
+        sleep_danger_input(
+            distance == 1 && kill.awake,
+            i32::from(kill.level),
+            || rf(kill, RF_NO_SLEEP),
+            || rf(kill, RF_UNIQUE),
+            || SleepLimit::Ranged(level),
+        )
+    } else {
+        SleepDanger::Inactive
+    };
+    crate::track_r::sleep_danger(input, native_sleep_danger)
 }
 
 /// Calculate the danger to a grid from a monster (`borg_danger_one_kill`).
@@ -2281,7 +2341,7 @@ fn danger_one_kill(
         v1 += v1 * inc / 100;
     }
     // Reduce danger from sleeping monsters with the sleep 2 spell
-    if flags.sleep_spell_ii && d == 1 && kill.awake && sleepable(st, kill) {
+    if physical_sleep_danger(st, kill, flags.sleep_spell_ii && d == 1 && kill.awake) {
         // Under special circumstances force the damage to 0
         if st.borg.tr(BI_CLEVEL) < 20 && st.borg.tr(BI_CURHP) < st.borg.tr(BI_MAXHP) / 2 {
             v1 = 0;
@@ -2290,7 +2350,7 @@ fn danger_one_kill(
         }
     }
     // Reduce danger from sleeping monsters with the sleep 1,3 spell
-    if flags.sleep_spell && kill.awake && sleepable(st, kill) {
+    if physical_sleep_danger(st, kill, flags.sleep_spell && kill.awake) {
         // Under special circumstances force the damage to 0
         if st.borg.tr(BI_CLEVEL) < 20 && st.borg.tr(BI_CURHP) < st.borg.tr(BI_MAXHP) / 2 {
             v1 = 0;
@@ -2298,7 +2358,7 @@ fn danger_one_kill(
             v1 /= d + 2;
         }
     }
-    if flags.crush_spell && crushable(st, kill) {
+    if crush_danger(st, kill, flags.crush_spell) {
         v1 = 0;
     }
 
@@ -2309,7 +2369,7 @@ fn danger_one_kill(
     if kill.stunned {
         v1 = v1 * 10 / 13;
     }
-    if flags.confuse_spell && kill.awake && !kill.confused && sleepable(st, kill) {
+    if physical_sleep_danger(st, kill, flags.confuse_spell && kill.awake && !kill.confused) {
         // Under special circumstances force the damage to 0
         if st.borg.tr(BI_CLEVEL) < 20 && st.borg.tr(BI_CURHP) < st.borg.tr(BI_MAXHP) / 2 {
             v1 = 0;
@@ -2530,21 +2590,12 @@ fn danger_one_kill(
     }
 
     // Reduce danger from sleeping monsters with the sleep 2 spell
-    if flags.sleep_spell_ii {
-        let clevel = st.borg.tr(BI_CLEVEL);
-        let max_level = if clevel < 15 { clevel } else { ((clevel - 10) / 4) * 3 + 10 };
-        if d == 1
-            && kill.awake
-            && !rf(kill, RF_NO_SLEEP)
-            && !rf(kill, RF_UNIQUE)
-            && i32::from(kill.level) <= max_level
-        {
-            v2 /= 3;
-        }
+    if ranged_sleep_danger(st, kill, flags.sleep_spell_ii, d) {
+        v2 /= 3;
     }
 
     // Clear the ranged danger when Crush would kill the monster.
-    if flags.crush_spell && crushable(st, kill) {
+    if crush_danger(st, kill, flags.crush_spell) {
         if cfg!(feature = "vanilla-angband") {
             v1 = 0;
         } else {
@@ -2600,15 +2651,49 @@ fn native_monster_danger(input: crate::track_r::assessment::MonsterDanger) -> i3
 
 /// The crush spell condition: the monster dies (less than 4x the borg's
 /// level in hit points) and is in view on a floor grid.
-fn crushable(st: &BorgState, kill: &BorgKill) -> bool {
-    // Either it dies or it doesn't.  For it to die it must have less
-    // than 4x the borgs leve in hp and be in view.
-    // So power(total hp) times (100-injury(percent injured)) divided by 100
-    if (i32::from(kill.power) * (100 - i32::from(kill.injury))) / 100 < st.borg.tr(BI_CLEVEL) * 4 {
-        let ag = st.cave.grid(kill.pos.x, kill.pos.y);
-        if ag.info & BORG_VIEW != 0 && borg_cave_floor_grid(ag) {
-            return true;
-        }
+fn crush_danger(st: &BorgState, kill: &BorgKill, enabled: bool) -> bool {
+    use crate::track_r::assessment::CrushDanger;
+
+    let input = if enabled {
+        crush_danger_input(
+            i32::from(kill.power),
+            i32::from(kill.injury),
+            || st.borg.tr(BI_CLEVEL),
+            || {
+                let ag = st.cave.grid(kill.pos.x, kill.pos.y);
+                ag.info & BORG_VIEW != 0 && borg_cave_floor_grid(ag)
+            },
+        )
+    } else {
+        CrushDanger::Inactive
+    };
+    crate::track_r::crush_danger(input, native_crush_danger)
+}
+
+fn crush_danger_input(
+    power: i32,
+    injury: i32,
+    level: impl FnOnce() -> i32,
+    visible_floor: impl FnOnce() -> bool,
+) -> crate::track_r::assessment::CrushDanger {
+    let hp = (power * (100 - injury)) / 100;
+    let player_level = level();
+    crate::track_r::assessment::CrushDanger::Active {
+        power,
+        injury,
+        player_level,
+        visible_floor: (hp < player_level * 4).then(visible_floor),
+    }
+}
+
+fn native_crush_danger(input: crate::track_r::assessment::CrushDanger) -> bool {
+    use crate::track_r::assessment::CrushDanger;
+
+    let CrushDanger::Active { power, injury, player_level, visible_floor } = input else {
+        return false;
+    };
+    if (power * (100 - injury)) / 100 < player_level * 4 {
+        return visible_floor == Some(true);
     }
     false
 }
@@ -2775,6 +2860,79 @@ mod tests {
                     assert_eq!(input.applies(), active && evil && level >= 20);
                     assert_eq!(native_evil_protection(input), input.applies());
                 }
+            }
+        }
+    }
+
+    #[test]
+    fn track_r_sleep_danger_keeps_both_level_rules_and_short_circuits() {
+        use crate::track_r::assessment::SleepLimit;
+
+        for (enabled, resistant, unique) in [
+            (false, false, false),
+            (true, true, false),
+            (true, false, true),
+            (true, false, false),
+        ] {
+            for (limit, threshold) in [
+                (SleepLimit::Physical(20), 5),
+                (SleepLimit::Ranged(14), 14),
+                (SleepLimit::Ranged(15), 13),
+                (SleepLimit::Ranged(18), 16),
+            ] {
+                for monster in [threshold - 1, threshold, threshold + 1] {
+                    let reads = std::cell::Cell::new(0);
+                    let input = sleep_danger_input(
+                        enabled,
+                        monster,
+                        || {
+                            assert_eq!(reads.replace(1), 0);
+                            resistant
+                        },
+                        || {
+                            assert_eq!(reads.replace(2), 1);
+                            unique
+                        },
+                        || {
+                            assert_eq!(reads.replace(3), 2);
+                            limit
+                        },
+                    );
+                    let eligible = enabled && !resistant && !unique;
+                    let expected_reads =
+                        i32::from(enabled) + i32::from(enabled && !resistant) + i32::from(eligible);
+                    assert_eq!(reads.get(), expected_reads);
+                    assert_eq!(input.applies(), eligible && monster <= threshold);
+                    assert_eq!(input.applies(), native_sleep_danger(input));
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn track_r_crush_danger_checks_floor_after_the_strict_hp_cutoff() {
+        use crate::track_r::assessment::CrushDanger;
+
+        assert!(!CrushDanger::Inactive.applies());
+        assert!(!native_crush_danger(CrushDanger::Inactive));
+        for (power, below_hp_cutoff) in [(79, true), (80, false), (83, false)] {
+            for floor in [false, true] {
+                let reads = std::cell::Cell::new(0);
+                let input = crush_danger_input(
+                    power,
+                    50,
+                    || {
+                        assert_eq!(reads.replace(1), 0);
+                        10
+                    },
+                    || {
+                        assert_eq!(reads.replace(2), 1);
+                        floor
+                    },
+                );
+                assert_eq!(reads.get(), if below_hp_cutoff { 2 } else { 1 });
+                assert_eq!(input.applies(), below_hp_cutoff && floor);
+                assert_eq!(input.applies(), native_crush_danger(input));
             }
         }
     }
