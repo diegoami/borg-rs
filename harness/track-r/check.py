@@ -31,9 +31,13 @@ ENTRIES = (
     "rod_rest", "reduced_blow", "blow_hit_chance", "elemental_blow", "status_blow", "loss_blow",
     "blow_armor", "impact_blow", "elemental_spell", "summon_threat",
     "spell_effect_threat", "spell_mean", "spell_score", "utility_spell", "breath_threat",
-    "special_spell_threat", "stair_rule",
+    "special_spell_threat", "stair_rule", "back_away_danger", "back_away_tie",
 )
-SAVED_COVERAGE = frozenset({"rod_rest", "elemental_spell", "summon_threat", "breath_threat", "special_spell_threat"})
+SAVED_COVERAGE = frozenset({
+    "rod_rest", "elemental_spell", "summon_threat", "breath_threat", "special_spell_threat",
+    "back_away_danger",
+})
+ZOO_COVERAGE = frozenset({"back_away_tie"})
 STREAMS = ("keys.log", "messages.log", "state.log", "summary.json")
 EFFECTS_LOG = "track-r-effects.jsonl"
 REST_EFFECTS = {
@@ -241,6 +245,11 @@ def effect_receipt(path, policy_calls):
         if counts[effect] != policy_calls[policy]:
             raise ValueError(f"{path}: {effect} count disagrees with {policy} calls")
     return {"sha256": sha(path), "counts": counts}
+
+
+def coverage_entries(*, saved=False, zoo=False):
+    return tuple(entry for entry in ENTRIES
+                 if (saved or entry not in SAVED_COVERAGE) and (zoo or entry not in ZOO_COVERAGE))
 
 
 def comparison(paths, builds, diff, output, outcomes, planned_cells, required_entries=ENTRIES):
@@ -572,9 +581,7 @@ def main():
             paths, outcomes, planned = saved_controls(builds, output, args.jobs)
         else:
             paths, outcomes, planned = smoke(builds, output, args.jobs)
-        required_entries = ENTRIES if args.saved_controls else tuple(
-            entry for entry in ENTRIES if entry not in SAVED_COVERAGE
-        )
+        required_entries = coverage_entries(saved=args.saved_controls, zoo=bool(args.zoo_checkout))
         return 0 if comparison(paths, builds, diff, output, outcomes, planned, required_entries) else 1
     except (OSError, ValueError, KeyError, TypeError, subprocess.CalledProcessError) as err:
         print(f"Track R: {err}", file=sys.stderr)

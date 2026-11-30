@@ -89,9 +89,11 @@ enum Entry {
     BreathThreat,
     SpecialSpellThreat,
     StairRule,
+    BackAwayDanger,
+    BackAwayTie,
 }
 
-const ENTRIES: [Entry; 43] = [
+const ENTRIES: [Entry; 45] = [
     Entry::WallLike,
     Entry::MonsterDanger,
     Entry::GridDanger,
@@ -135,6 +137,8 @@ const ENTRIES: [Entry; 43] = [
     Entry::BreathThreat,
     Entry::SpecialSpellThreat,
     Entry::StairRule,
+    Entry::BackAwayDanger,
+    Entry::BackAwayTie,
 ];
 
 impl Entry {
@@ -183,6 +187,8 @@ impl Entry {
             Self::BreathThreat => "breath_threat",
             Self::SpecialSpellThreat => "special_spell_threat",
             Self::StairRule => "stair_rule",
+            Self::BackAwayDanger => "back_away_danger",
+            Self::BackAwayTie => "back_away_tie",
         }
     }
 }
@@ -729,6 +735,30 @@ pub(crate) fn stair_rule(
 ) -> caution::StairChange {
     decide(Entry::StairRule, native(input), || input.change(), || {
         format!("{{\"rule\":\"{input:?}\"}}")
+    })
+}
+
+pub(crate) fn back_away_danger(
+    input: caution::BackAwayDanger,
+    native: fn(caution::BackAwayDanger) -> bool,
+) -> bool {
+    decide(Entry::BackAwayDanger, native(input), || input.accept(), || {
+        format!(
+            "{{\"danger\":{},\"avoidance\":{},\"best_danger\":{},\"max_level\":\"{:?}\"}}",
+            input.danger, input.avoidance, input.best_danger, input.max_level
+        )
+    })
+}
+
+pub(crate) fn back_away_tie(
+    input: caution::BackAwayTie,
+    native: fn(caution::BackAwayTie) -> bool,
+) -> bool {
+    decide(Entry::BackAwayTie, native(input), || input.accept(), || {
+        format!(
+            "{{\"recovering\":{},\"best_freedom\":{},\"freedom\":{},\"depth\":\"{:?}\"}}",
+            input.recovering, input.best_freedom, input.freedom, input.depth
+        )
     })
 }
 

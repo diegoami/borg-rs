@@ -7,7 +7,8 @@ from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 import unittest
 
-from check import ARMS, EFFECTS_LOG, ENTRIES, SAVED_COVERAGE, STREAMS, Build, comparison, saved_outcome, zoo_paths
+from check import (ARMS, EFFECTS_LOG, ENTRIES, STREAMS, Build, comparison,
+                   coverage_entries, saved_outcome, zoo_paths)
 
 
 class GateTests(unittest.TestCase):
@@ -40,6 +41,8 @@ class GateTests(unittest.TestCase):
         entries["summon_threat"]["calls"] = 0
         entries["breath_threat"]["calls"] = 0
         entries["special_spell_threat"]["calls"] = 0
+        entries["back_away_danger"]["calls"] = 0
+        entries["back_away_tie"]["calls"] = 0
         entries["healing_rest"]["calls"] = 1
         entries["mana_rest"]["calls"] = 1
         first = {"input": 5000, "native": 2000, "candidate": 2001} if mismatches else None
@@ -77,8 +80,8 @@ class GateTests(unittest.TestCase):
         ]
         (self.dirs[arm] / EFFECTS_LOG).write_text("".join(json.dumps(event) + "\n" for event in events))
 
-    def gate(self, same=True, planned_cells=3, require_saved=False):
-        required = ENTRIES if require_saved else tuple(entry for entry in ENTRIES if entry not in SAVED_COVERAGE)
+    def gate(self, same=True, planned_cells=3, require_saved=False, require_zoo=False):
+        required = coverage_entries(saved=require_saved, zoo=require_zoo)
         diff = SimpleNamespace(compare_run=lambda *_: same)
         with contextlib.redirect_stderr(io.StringIO()), contextlib.redirect_stdout(io.StringIO()):
             return comparison({"1": self.dirs}, self.builds, diff, self.output,
@@ -96,6 +99,13 @@ class GateTests(unittest.TestCase):
         self.assertIn("check: summon_threat has no coverage", report["failures"])
         self.assertIn("check: breath_threat has no coverage", report["failures"])
         self.assertIn("check: special_spell_threat has no coverage", report["failures"])
+        self.assertIn("check: back_away_danger has no coverage", report["failures"])
+
+    def test_zoo_suite_requires_back_away_ties(self):
+        self.assertTrue(self.gate())
+        self.assertFalse(self.gate(require_zoo=True))
+        report = json.loads((self.output / "comparison.json").read_text())
+        self.assertIn("check: back_away_tie has no coverage", report["failures"])
 
     def test_actual_gameplay_difference(self):
         self.assertFalse(self.gate(same=False))

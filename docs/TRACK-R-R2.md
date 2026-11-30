@@ -378,3 +378,15 @@ scary-monster and town rules keep their late overrides. The caller
 retains the original conditional observations for Morgoth readiness,
 supplies, and sale counts. Check and switch record each applied flag
 assignment in order.
+
+## Back-away grid selection
+
+The native caller still examines neighboring grids and monsters in
+the original order. After filtering out adjacent threats it compares
+the danger against avoidance, the level-based reduction threshold,
+and the best danger. Ties keep the recovery preference and the
+freedom and depth checks. The recorded grid danger is still assigned
+before the freedom check and the tie decision.
+The saved suite requires positive danger coverage. The Zoo requires
+a positive count of equal-danger ties, which it reaches in play.
+Every suite compares the actual calls it reaches.
