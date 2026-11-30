@@ -64,10 +64,11 @@ use crate::headers::ui_event_h::keycode_t;
 use crate::headers::z_type_h::loc;
 use crate::state::BorgState;
 use crate::track_r::combat::{
-    AmmoChoice, CombatChoice, CombatDomain, CombatSelection, MeleeDamage, MeleeHit, MeleePriority,
+    AmmoChoice, AttackWait, CombatChoice, CombatDomain, CombatSelection, MeleeDamage, MeleeHit, MeleePriority,
     ManaReserves, MeleeScore, MeleeSlays, MeleeTarget, ProjectileRule, RangedTarget, SpellCost,
+    WaitDecision, WaitEffect, WaitEffects,
 };
-use crate::track_r::effects::{observe_combat_scores, OrderedPairs};
+use crate::track_r::effects::{observe_combat_scores, Effect, OrderedPairs};
 
 /// The module's globals (borg-fight-attack.c).
 pub struct FightAttackState {
@@ -2237,12 +2238,10 @@ pub fn borg_attack_aux_launch(st: &mut BorgState) -> i32 {
 /// (`borg_attack_aux_rest`). Make sure the monster does not have a ranged
 /// attack and that I am inclined to attack him.
 fn borg_attack_aux_rest(st: &mut BorgState) -> i32 {
-    /* don't wait twice in a row */
-    /* this is only checked and reset here which means if something else is */
-    /* done before trying an attack this won't get reset. While not perfect */
-    /* that should be fine */
-    if simulating(st) && st.borg.goal.waiting {
+    let wait = AttackWait::BeforeScan { waiting: simulating(st).then(|| st.borg.goal.waiting) };
+    if crate::track_r::attack_wait(wait, native_attack_wait) == WaitDecision::Clear {
         st.borg.goal.waiting = false;
+        crate::track_r::observe(Effect::ClearCombatWaiting(st.borg.goal.waiting));
         return 0;
     }
 
@@ -2332,26 +2331,51 @@ fn borg_attack_aux_rest(st: &mut BorgState) -> i32 {
         i += 1;
     }
 
-    /* Not a good idea */
-    if i >= i32::from(st.kills.nxt) {
-        return 0;
+    let wait = AttackWait::AfterScan {
+        simulation: (i < i32::from(st.kills.nxt)).then(|| simulating(st)),
+    };
+    match crate::track_r::attack_wait(wait, native_attack_wait) {
+        WaitDecision::Reject => 0,
+        WaitDecision::Score => 1,
+        WaitDecision::Execute => {
+            let effects = crate::track_r::attack_wait_effects(native_wait_effects);
+            for effect in effects.0 {
+                match effect {
+                    WaitEffect::QueueWait => {
+                        borg_keypress(st, key(b','));
+                    }
+                    WaitEffect::NoteMonster => {
+                        let mut note = b"# Waiting for monster '".to_vec();
+                        note.extend_from_slice(engine::race_name(usize::from(st.kills.kills[i as usize].r_idx)));
+                        note.extend_from_slice(b"' to approach.");
+                        borg_note_bytes(st, &note);
+                    }
+                    WaitEffect::SetWaiting => st.borg.goal.waiting = true,
+                }
+                crate::track_r::observe(Effect::CombatWait(effect));
+            }
+            1
+        }
+        WaitDecision::Scan | WaitDecision::Clear => unreachable!("waiting scan has already finished"),
     }
+}
 
-    /* Return some value for this rest */
-    if simulating(st) {
-        return 1;
+fn native_attack_wait(input: AttackWait) -> WaitDecision {
+    match input {
+        AttackWait::BeforeScan { waiting } => {
+            if waiting == Some(true) { WaitDecision::Clear } else { WaitDecision::Scan }
+        }
+        AttackWait::AfterScan { simulation } => {
+            if simulation.is_none() {
+                return WaitDecision::Reject;
+            }
+            if simulation == Some(true) { WaitDecision::Score } else { WaitDecision::Execute }
+        }
     }
+}
 
-    /* Rest */
-    borg_keypress(st, key(b','));
-    let mut m = b"# Waiting for monster '".to_vec();
-    m.extend_from_slice(engine::race_name(usize::from(st.kills.kills[i as usize].r_idx)));
-    m.extend_from_slice(b"' to approach.");
-    borg_note_bytes(st, &m);
-    st.borg.goal.waiting = true;
-
-    /* All done */
-    1
+fn native_wait_effects() -> WaitEffects {
+    WaitEffects([WaitEffect::QueueWait, WaitEffect::NoteMonster, WaitEffect::SetWaiting])
 }
 
 /// Simulate/Apply the optimal result of throwing an object
@@ -4590,6 +4614,29 @@ pub fn borg_attack(st: &mut BorgState, boosted_bravery: bool) -> bool {
 
     /* Success */
     true
+}
+
+#[cfg(test)]
+mod wait_tests {
+    use super::{native_attack_wait, native_wait_effects, AttackWait, WaitDecision, WaitEffect, WaitEffects};
+
+    #[test]
+    fn track_r_attack_wait_keeps_simulation_and_execution_effects() {
+        for (input, expected) in [
+            (AttackWait::BeforeScan { waiting: None }, WaitDecision::Scan),
+            (AttackWait::BeforeScan { waiting: Some(false) }, WaitDecision::Scan),
+            (AttackWait::BeforeScan { waiting: Some(true) }, WaitDecision::Clear),
+            (AttackWait::AfterScan { simulation: None }, WaitDecision::Reject),
+            (AttackWait::AfterScan { simulation: Some(true) }, WaitDecision::Score),
+            (AttackWait::AfterScan { simulation: Some(false) }, WaitDecision::Execute),
+        ] {
+            assert_eq!(native_attack_wait(input), expected);
+            assert_eq!(input.decision(), expected);
+        }
+        let effects = WaitEffects([WaitEffect::QueueWait, WaitEffect::NoteMonster, WaitEffect::SetWaiting]);
+        assert_eq!(native_wait_effects(), effects);
+        assert_eq!(WaitEffects::plan(), effects);
+    }
 }
 
 #[cfg(test)]
