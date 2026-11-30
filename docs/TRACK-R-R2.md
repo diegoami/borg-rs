@@ -36,3 +36,18 @@ case, signed truncation, energy scaling and the upper limit. The
 three-arm smoke and Zoo jobs compare the donor and both candidate modes
 on the established fresh starts. Later R2 slices still need targeted
 replays for retreat, stairs, escape, and recovery effects.
+
+## Protection from evil
+
+Physical and spell danger share this check. The native boundary still
+looks up the monster race first, reads the evil flag only while the buff
+is active, and reads the player level only for an evil monster while
+protected. The typed input records why the comparison was skipped or
+the two levels used. The rule applies at equal or higher player level.
+
+The focused test checks inactive protection, a non-evil monster, and
+player levels below, at, and above the race level. It also checks that
+the skipped inputs are never read. The three-arm gate requires a
+`protection_from_evil` entry with suite-wide coverage and zero mismatches.
+The focused tests supply the eligibility combinations. The Zoo run
+checks exact gameplay for the states reached in its starts.

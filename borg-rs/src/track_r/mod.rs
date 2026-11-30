@@ -45,9 +45,15 @@ enum Entry {
     WallLike,
     MonsterDanger,
     GridDanger,
+    ProtectionFromEvil,
 }
 
-const ENTRIES: [Entry; 3] = [Entry::WallLike, Entry::MonsterDanger, Entry::GridDanger];
+const ENTRIES: [Entry; 4] = [
+    Entry::WallLike,
+    Entry::MonsterDanger,
+    Entry::GridDanger,
+    Entry::ProtectionFromEvil,
+];
 
 impl Entry {
     fn name(self) -> &'static str {
@@ -55,6 +61,7 @@ impl Entry {
             Self::WallLike => "wall_like",
             Self::MonsterDanger => "monster_danger",
             Self::GridDanger => "grid_danger",
+            Self::ProtectionFromEvil => "protection_from_evil",
         }
     }
 }
@@ -153,6 +160,23 @@ pub(crate) fn monster_danger(
 pub(crate) fn grid_danger(input: assessment::GridDanger, native: fn(i32) -> i32) -> i32 {
     decide(Entry::GridDanger, native(input.0), || input.score(), || {
         format!("{{\"total\":{}}}", input.0)
+    })
+}
+
+pub(crate) fn protection_from_evil(
+    input: assessment::EvilProtection,
+    native: fn(assessment::EvilProtection) -> bool,
+) -> bool {
+    use assessment::EvilProtection;
+
+    decide(Entry::ProtectionFromEvil, native(input), || input.applies(), || {
+        match input {
+            EvilProtection::Inactive => r#"{"kind":"inactive"}"#.into(),
+            EvilProtection::NonEvil => r#"{"kind":"non_evil"}"#.into(),
+            EvilProtection::AgainstEvil { player_level, monster_level } => format!(
+                "{{\"kind\":\"against_evil\",\"player_level\":{player_level},\"monster_level\":{monster_level}}}"
+            ),
+        }
     })
 }
 
