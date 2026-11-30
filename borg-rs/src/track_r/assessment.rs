@@ -197,6 +197,55 @@ impl RegionalFear {
 }
 
 #[derive(Clone, Copy, Debug)]
+pub(crate) enum MeleePack {
+    PlayerBelowFifteen,
+    PlayerBelowTwenty,
+}
+
+#[derive(Clone, Copy, Debug)]
+pub(crate) enum ThreatPressure {
+    Physical {
+        score: i32,
+        stalled: bool,
+        cannot_blow: bool,
+        immobile_outside_melee: bool,
+        multiplies: bool,
+        pack: Option<MeleePack>,
+    },
+    Ranged {
+        score: i32,
+        stalled: bool,
+        multiplies: bool,
+        pack: bool,
+    },
+}
+
+impl ThreatPressure {
+    pub(crate) fn adjusted(self) -> i32 {
+        let boost = |score, tenths| score + score * tenths / 10;
+        match self {
+            Self::Physical { score, stalled, cannot_blow, immobile_outside_melee, multiplies, pack } => {
+                if cannot_blow || immobile_outside_melee {
+                    return 0;
+                }
+                let score = if stalled { score / 5 } else { score };
+                let score = if multiplies { boost(score, 15) } else { score };
+                match pack {
+                    Some(MeleePack::PlayerBelowFifteen) => boost(score, 18),
+                    Some(MeleePack::PlayerBelowTwenty) => boost(score, 13),
+                    None => score,
+                }
+            }
+            Self::Ranged { score, stalled, multiplies, pack } => {
+                let score = if stalled { score / 5 } else { score };
+                let score = if multiplies { boost(score, 12) } else { score };
+                if pack { boost(score, 12) } else { score }
+            }
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug)]
 pub(crate) struct ThreatSpeed {
     pub(crate) player: i32,
     pub(crate) monster: i32,

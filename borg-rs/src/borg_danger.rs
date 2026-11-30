@@ -1593,7 +1593,7 @@ fn danger_one_kill(
         return 0;
     }
 
-    use crate::track_r::assessment::{MonsterMoves, PlayerCadence, ThreatSpeed};
+    use crate::track_r::assessment::{MeleePack, MonsterMoves, PlayerCadence, ThreatPressure, ThreatSpeed};
 
     let speed = ThreatSpeed {
         player: player_speed,
@@ -1638,42 +1638,24 @@ fn danger_one_kill(
     // Physical attacks
     v1 = borg_danger_physical(st, kill, flags, full_damage);
 
-    // If the Borg has been bouncing for a long time, or if the time this
-    // level is very high, reduce the danger value. This helps prevent the
-    // borg from getting stuck due to overestimating danger and refusing to
-    // move in both this area of the dungeon and over the course of the game.
-    if st.borg.antibounce_count > 1200 || st.borg.time.now - st.borg.time.level > 25000 {
-        v1 /= 5;
-    }
-
-    // No attacks for some monsters
-    if rf(kill, RF_NEVER_BLOW) {
-        v1 = 0;
-    }
-
-    // No movement for some monsters
-    if rf(kill, RF_NEVER_MOVE) && d > 1 {
-        v1 = 0;
-    }
-
-    // multipliers yield some trouble when I am weak
-    if rf(kill, RF_MULTIPLY) && st.borg.tr(BI_CLEVEL) < 20 {
-        // extra 50%
-        v1 += v1 * 15 / 10;
-    }
-
+    let stalled = st.borg.antibounce_count > 1200 || st.borg.time.now - st.borg.time.level > 25000;
+    let cannot_blow = rf(kill, RF_NEVER_BLOW);
+    let immobile_outside_melee = rf(kill, RF_NEVER_MOVE) && d > 1;
+    let multiplies = rf(kill, RF_MULTIPLY) && st.borg.tr(BI_CLEVEL) < 20;
     let has_friends = !r_ptr.friends.is_null() || !r_ptr.friends_base.is_null();
-
-    // Friends yield some trouble when I am weak
-    if has_friends && st.borg.tr(BI_CLEVEL) < 20 {
-        if st.borg.tr(BI_CLEVEL) < 15 {
-            // extra 80%
-            v1 += v1 * 18 / 10;
+    let pack = if has_friends && st.borg.tr(BI_CLEVEL) < 20 {
+        Some(if st.borg.tr(BI_CLEVEL) < 15 {
+            MeleePack::PlayerBelowFifteen
         } else {
-            // extra 30%
-            v1 += v1 * 13 / 10;
-        }
-    }
+            MeleePack::PlayerBelowTwenty
+        })
+    } else {
+        None
+    };
+    v1 = crate::track_r::threat_pressure(
+        ThreatPressure::Physical { score: v1, stalled, cannot_blow, immobile_outside_melee, multiplies, pack },
+        native_threat_pressure,
+    );
 
     v1 = adjust_sleeping(st, kill, r_ptr.sleep, v1);
     // Reduce danger from sleeping monsters with the sleep 2 spell
@@ -1888,23 +1870,13 @@ fn danger_one_kill(
         v2 = b_v2;
     }
 
-    // If the Borg has been bouncing for a long time, or if the time this
-    // level is very high, reduce the danger value. This helps prevent the
-    // borg from getting stuck due to overestimating danger and refusing to
-    // move in both this area of the dungeon and over the course of the game.
-    if st.borg.antibounce_count > 1200 || st.borg.time.now - st.borg.time.level > 25000 {
-        v2 /= 5;
-    }
-
-    // multipliers yield some trouble when I am weak
-    if rf(kill, RF_MULTIPLY) && st.borg.tr(BI_CLEVEL) < 20 {
-        v2 += v2 * 12 / 10;
-    }
-
-    // Friends yield some trouble when I am weak
-    if has_friends && st.borg.tr(BI_CLEVEL) < 20 {
-        v2 += v2 * 12 / 10;
-    }
+    let ranged_pressure = ThreatPressure::Ranged {
+        score: v2,
+        stalled: st.borg.antibounce_count > 1200 || st.borg.time.now - st.borg.time.level > 25000,
+        multiplies: rf(kill, RF_MULTIPLY) && st.borg.tr(BI_CLEVEL) < 20,
+        pack: has_friends && st.borg.tr(BI_CLEVEL) < 20,
+    };
+    v2 = crate::track_r::threat_pressure(ranged_pressure, native_threat_pressure);
 
     v2 = adjust_sleeping(st, kill, r_ptr.sleep, v2);
 
@@ -1980,6 +1952,43 @@ fn crush_danger(st: &BorgState, kill: &BorgKill, enabled: bool) -> bool {
         CrushDanger::Inactive
     };
     crate::track_r::crush_danger(input, native_crush_danger)
+}
+
+fn native_threat_pressure(input: crate::track_r::assessment::ThreatPressure) -> i32 {
+    use crate::track_r::assessment::{MeleePack, ThreatPressure};
+
+    match input {
+        ThreatPressure::Physical { mut score, stalled, cannot_blow, immobile_outside_melee, multiplies, pack } => {
+            if stalled {
+                score /= 5;
+            }
+            if cannot_blow || immobile_outside_melee {
+                score = 0;
+            }
+            if multiplies {
+                score += score * 15 / 10;
+            }
+            if let Some(pack) = pack {
+                match pack {
+                    MeleePack::PlayerBelowFifteen => score += score * 18 / 10,
+                    MeleePack::PlayerBelowTwenty => score += score * 13 / 10,
+                }
+            }
+            score
+        }
+        ThreatPressure::Ranged { mut score, stalled, multiplies, pack } => {
+            if stalled {
+                score /= 5;
+            }
+            if multiplies {
+                score += score * 12 / 10;
+            }
+            if pack {
+                score += score * 12 / 10;
+            }
+            score
+        }
+    }
 }
 
 fn native_threat_speed(input: crate::track_r::assessment::ThreatSpeed) -> crate::track_r::assessment::EffectiveSpeed {
@@ -2176,6 +2185,29 @@ mod tests {
                 "feature {feat}",
             );
         }
+    }
+
+    #[test]
+    fn track_r_threat_pressure_keeps_signed_rounding_and_compound_order() {
+        use crate::track_r::assessment::{MeleePack, ThreatPressure};
+
+        for (pack, expected) in [(MeleePack::PlayerBelowFifteen, 140), (MeleePack::PlayerBelowTwenty, 115)] {
+            let physical = ThreatPressure::Physical {
+                score: 100, stalled: true, cannot_blow: false, immobile_outside_melee: false,
+                multiplies: true, pack: Some(pack),
+            };
+            assert_eq!(native_threat_pressure(physical), expected);
+            assert_eq!(physical.adjusted(), expected);
+        }
+        let immobile = ThreatPressure::Physical {
+            score: 100, stalled: true, cannot_blow: false, immobile_outside_melee: true,
+            multiplies: true, pack: Some(MeleePack::PlayerBelowFifteen),
+        };
+        assert_eq!(native_threat_pressure(immobile), 0);
+        assert_eq!(immobile.adjusted(), 0);
+        let ranged = ThreatPressure::Ranged { score: -5, stalled: true, multiplies: true, pack: true };
+        assert_eq!(native_threat_pressure(ranged), -4);
+        assert_eq!(ranged.adjusted(), -4);
     }
 
     #[test]

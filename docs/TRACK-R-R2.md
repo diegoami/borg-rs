@@ -107,6 +107,11 @@ player's unique-sensitive cap, temporary haste, the monster slow spell
 and the low-max-HP dungeon adjustment. The caller still reads the
 player's energy before the monster's energy.
 
+Monster pressure applies the stall discount, physical eligibility and
+pack and breeding increases before sleep effects. Physical pressure
+retains its two player-level bands. Ranged pressure has its own multipliers
+and retains signed truncation after each increase.
+
 ## Recovery entry and paranoia roll
 
 The recovery caller maintains light first and computes grid danger
