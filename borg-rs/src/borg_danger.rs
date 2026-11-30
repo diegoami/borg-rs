@@ -50,7 +50,9 @@ use crate::headers::list_terrain_h::{
     FEAT_RUBBLE,
 };
 use crate::state::BorgState;
-use crate::track_r::assessment::{BlowDamage, BlowElement, BlowHit, ElementalBlow, HitRule};
+use crate::track_r::assessment::{
+    BlowDamage, BlowElement, BlowHit, BlowStatus, ElementalBlow, HitRule, StatusBlow,
+};
 use crate::engine;
 
 /// `CLASS_MAGE`
@@ -256,43 +258,31 @@ fn borg_danger_physical(
                 }
             }
 
-            MONBLOW_POISON => 'b: {
-                z = d_dice * d_side;
-                power = 5;
-                if st.borg.tr(BI_RPOIS) != 0 {
-                    break 'b;
-                }
-                if st.borg.temp.res_pois {
-                    break 'b;
-                }
-                // Add fear for the effect
-                z += 10;
-                if half {
-                    z /= 2;
-                }
-            }
-
-            MONBLOW_DISENCHANT => 'b: {
-                z = d_dice * d_side;
-                power = 20;
-                if st.borg.tr(BI_RDIS) != 0 {
-                    break 'b;
-                }
-                // Add fear for the effect
-                z += 500;
-                if half {
-                    z /= 2;
-                }
-            }
-
-            MONBLOW_DRAIN_CHARGES => {
-                z = d_dice * d_side;
-                // Add fear for the effect
-                z += 20;
-                power = 15;
-                if half {
-                    z /= 2;
-                }
+            MONBLOW_POISON | MONBLOW_DISENCHANT | MONBLOW_DRAIN_CHARGES => {
+                let damage = d_dice * d_side;
+                let status = match effect {
+                    MONBLOW_POISON => {
+                        power = 5;
+                        if st.borg.tr(BI_RPOIS) != 0 || st.borg.temp.res_pois {
+                            BlowStatus::Resisted
+                        } else {
+                            BlowStatus::Poison
+                        }
+                    }
+                    MONBLOW_DISENCHANT => {
+                        power = 20;
+                        if st.borg.tr(BI_RDIS) != 0 {
+                            BlowStatus::Resisted
+                        } else {
+                            BlowStatus::Disenchantment
+                        }
+                    }
+                    _ => {
+                        power = 15;
+                        BlowStatus::DrainCharges
+                    }
+                };
+                z = score_status_blow(status, damage, half);
             }
 
             MONBLOW_EAT_GOLD => 'b: {
@@ -396,61 +386,43 @@ fn borg_danger_physical(
                 }
             }
 
-            MONBLOW_BLIND => 'b: {
-                z = d_dice * d_side;
-                power = 2;
-                if st.borg.tr(BI_RBLIND) != 0 {
-                    break 'b;
-                }
-                // Add fear for the effect
-                z += 10;
-                if st.borg.tr(BI_CLASS) == CLASS_MAGE {
-                    z += 75;
-                }
-                if half {
-                    z /= 2;
-                }
-            }
-
-            MONBLOW_CONFUSE => 'b: {
-                z = d_dice * d_side;
-                power = 10;
-                if st.borg.tr(BI_RCONF) != 0 {
-                    break 'b;
-                }
-                // Add fear for the effect
-                z += 200;
-                if st.borg.tr(BI_CLASS) == CLASS_MAGE {
-                    z += 200;
-                }
-                if half {
-                    z /= 2;
-                }
-            }
-
-            MONBLOW_TERRIFY => 'b: {
-                z = d_dice * d_side;
-                power = 10;
-                if st.borg.tr(BI_RFEAR) != 0 {
-                    break 'b;
-                }
-                // Add fear for the effect
-                z *= 2;
-                if half {
-                    z /= 2;
-                }
-            }
-
-            MONBLOW_PARALYZE => 'b: {
-                z = d_dice * d_side;
-                power = 2;
-                if st.borg.tr(BI_FRACT) != 0 {
-                    break 'b;
-                }
-                z += 200;
-                if half {
-                    z /= 2;
-                }
+            MONBLOW_BLIND | MONBLOW_CONFUSE | MONBLOW_TERRIFY | MONBLOW_PARALYZE => {
+                let damage = d_dice * d_side;
+                let status = match effect {
+                    MONBLOW_BLIND => {
+                        power = 2;
+                        if st.borg.tr(BI_RBLIND) != 0 {
+                            BlowStatus::Resisted
+                        } else {
+                            BlowStatus::Blind { mage: st.borg.tr(BI_CLASS) == CLASS_MAGE }
+                        }
+                    }
+                    MONBLOW_CONFUSE => {
+                        power = 10;
+                        if st.borg.tr(BI_RCONF) != 0 {
+                            BlowStatus::Resisted
+                        } else {
+                            BlowStatus::Confuse { mage: st.borg.tr(BI_CLASS) == CLASS_MAGE }
+                        }
+                    }
+                    MONBLOW_TERRIFY => {
+                        power = 10;
+                        if st.borg.tr(BI_RFEAR) != 0 {
+                            BlowStatus::Resisted
+                        } else {
+                            BlowStatus::Terrify
+                        }
+                    }
+                    _ => {
+                        power = 2;
+                        if st.borg.tr(BI_FRACT) != 0 {
+                            BlowStatus::Resisted
+                        } else {
+                            BlowStatus::Paralyze
+                        }
+                    }
+                };
+                z = score_status_blow(status, damage, half);
             }
 
             MONBLOW_LOSE_STR => 'b: {
@@ -630,12 +602,7 @@ fn borg_danger_physical(
             }
 
             MONBLOW_HALLU => {
-                z = d_dice * d_side;
-                // Add fear for the effect
-                z += 250;
-                if half {
-                    z /= 2;
-                }
+                z = score_status_blow(BlowStatus::Hallucinate, d_dice * d_side, half);
             }
 
             _ => {}
@@ -660,6 +627,40 @@ fn borg_danger_physical(
 
     // Danger
     n
+}
+
+fn score_status_blow(status: BlowStatus, damage: i32, protected_from_evil: bool) -> i32 {
+    let input = StatusBlow { status, damage, protected_from_evil };
+    crate::track_r::status_blow(input, native_status_blow)
+}
+
+fn native_status_blow(input: StatusBlow) -> i32 {
+    let mut score = input.damage;
+    match input.status {
+        BlowStatus::Resisted => return score,
+        BlowStatus::Poison => score += 10,
+        BlowStatus::Disenchantment => score += 500,
+        BlowStatus::DrainCharges => score += 20,
+        BlowStatus::Blind { mage } => {
+            score += 10;
+            if mage {
+                score += 75;
+            }
+        }
+        BlowStatus::Confuse { mage } => {
+            score += 200;
+            if mage {
+                score += 200;
+            }
+        }
+        BlowStatus::Terrify => score *= 2,
+        BlowStatus::Paralyze => score += 200,
+        BlowStatus::Hallucinate => score += 250,
+    }
+    if input.protected_from_evil {
+        score /= 2;
+    }
+    score
 }
 
 fn native_elemental_blow(input: ElementalBlow) -> i32 {
@@ -3077,6 +3078,28 @@ mod tests {
                 protected_from_evil,
             };
             assert_eq!(native_elemental_blow(input), score);
+            assert_eq!(input.score(), score);
+        }
+    }
+
+
+    #[test]
+    fn track_r_status_blows_keep_resisted_damage_and_mage_penalties() {
+        for (status, protected_from_evil, score) in [
+            (BlowStatus::Resisted, true, 9),
+            (BlowStatus::Poison, true, 9),
+            (BlowStatus::Disenchantment, false, 509),
+            (BlowStatus::DrainCharges, true, 14),
+            (BlowStatus::Blind { mage: false }, true, 9),
+            (BlowStatus::Blind { mage: true }, true, 47),
+            (BlowStatus::Confuse { mage: false }, false, 209),
+            (BlowStatus::Confuse { mage: true }, false, 409),
+            (BlowStatus::Terrify, true, 9),
+            (BlowStatus::Paralyze, true, 104),
+            (BlowStatus::Hallucinate, true, 129),
+        ] {
+            let input = StatusBlow { status, damage: 9, protected_from_evil };
+            assert_eq!(native_status_blow(input), score);
             assert_eq!(input.score(), score);
         }
     }
