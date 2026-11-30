@@ -14,3 +14,11 @@ The receipt records the ordered fingerprint of candidate IDs and scores,
 the selected ID and score, and the native execution result. It records
 an empty selection when all scores are nonpositive. Panel shifts and Resistance refresh can exit defence before
 candidate scoring.
+
+## Melee targets
+
+The shared melee score adds the threat posed by the target to estimated
+attack damage. A partial kill above the level cutoff gets one tenth of
+that bonus, with signed truncation. For normal weapon thrusts, a target
+with the same final score replaces the earlier target. The target scan
+observes sleeping monsters, grid knowledge and proximity in donor order.
