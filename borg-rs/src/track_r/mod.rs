@@ -11,6 +11,7 @@ pub(crate) mod assessment;
 pub(crate) mod caution;
 pub(crate) mod combat;
 pub(crate) mod effects;
+pub(crate) mod equipment;
 pub(crate) mod escape;
 pub(crate) mod item;
 pub(crate) mod recovery;
@@ -125,9 +126,11 @@ enum Entry {
     DeviceReadiness,
     ActivationMatch,
     PackSlot,
+    WearPreference,
+    BackupSwap,
 }
 
-const ENTRIES: [Entry; 77] = [
+const ENTRIES: [Entry; 79] = [
     Entry::WallLike,
     Entry::MonsterDanger,
     Entry::GridDanger,
@@ -205,6 +208,8 @@ const ENTRIES: [Entry; 77] = [
     Entry::DeviceReadiness,
     Entry::ActivationMatch,
     Entry::PackSlot,
+    Entry::WearPreference,
+    Entry::BackupSwap,
 ];
 
 impl Entry {
@@ -287,6 +292,8 @@ impl Entry {
             Self::DeviceReadiness => "device_readiness",
             Self::ActivationMatch => "activation_match",
             Self::PackSlot => "pack_slot",
+            Self::WearPreference => "wear_preference",
+            Self::BackupSwap => "backup_swap",
         }
     }
 }
@@ -774,6 +781,17 @@ pub(crate) fn pack_slot<I: Iterator<Item = item::PackItem> + Clone>(
     decide(Entry::PackSlot, native(request, items.clone()), || request.select(items), || {
         format!("\"{request:?}\"")
     })
+}
+
+pub(crate) fn wear_preferred(
+    input: equipment::WearPreference,
+    native: fn(equipment::WearPreference) -> bool,
+) -> bool {
+    decide(Entry::WearPreference, native(input), || input.preferred(), || format!("\"{input:?}\""))
+}
+
+pub(crate) fn backup_swap(input: equipment::BackupSwap, native: fn(equipment::BackupSwap) -> i32) -> i32 {
+    decide(Entry::BackupSwap, native(input), || input.choice(), || format!("\"{input:?}\""))
 }
 
 pub(crate) fn caution_move(

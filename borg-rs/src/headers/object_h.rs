@@ -139,7 +139,7 @@ pub struct activation {
     pub message: *mut ::core::ffi::c_char,
     pub desc: *mut ::core::ffi::c_char,
 }
-#[derive(Copy, Clone)]
+#[derive(Copy, Clone, PartialEq, Eq)]
 #[repr(C)]
 pub struct element_info {
     pub res_level: int16_t,

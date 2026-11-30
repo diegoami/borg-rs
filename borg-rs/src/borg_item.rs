@@ -21,7 +21,7 @@ use crate::state::BorgState;
 use crate::engine;
 
 /// One item as the Borg sees it (`borg_item`), with the C field names.
-#[derive(Copy, Clone)]
+#[derive(Copy, Clone, PartialEq, Eq)]
 pub struct BorgItem {
     pub desc: [core::ffi::c_char; 80],
     /// `note` (C: `char *note`, NULL = `None`): where the inscription
