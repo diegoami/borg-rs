@@ -367,7 +367,11 @@ fn set_health(kill: &mut BorgKill, m: &MonsterView) {
         100
     } else {
         let pct = 100 * i32::from(m.hp) / i32::from(m.maxhp.max(1));
-        (pct.clamp(0, 90) / 10 + 1) * 10
+        if cfg!(feature = "vanilla-angband") {
+            pct
+        } else {
+            (pct.clamp(0, 90) / 10 + 1) * 10
+        }
     };
 
     // Compute estimated HP based on number of * in monster health bar
@@ -875,6 +879,8 @@ fn borg_new_kill(st: &mut BorgState, r_idx: u32, y: i32, x: i32) -> i32 {
     st.kills.cnt = st.kills.cnt.wrapping_add(1);
 
     let nu = n as usize;
+    #[cfg(feature = "vanilla-angband")]
+    let previous_race = st.kills.kills[nu].r_idx;
 
     {
         let kill = &mut st.kills.kills[nu];
@@ -968,6 +974,16 @@ fn borg_new_kill(st: &mut BorgState, r_idx: u32, y: i32, x: i32) -> i32 {
     if st.borg.tr(BI_LIGHT) != 0 && borg_los(st, kill.pos.y, kill.pos.x, st.borg.c.y, st.borg.c.x)
     {
         st.borg.goal.type_0 = 0;
+    }
+
+    #[cfg(feature = "vanilla-angband")]
+    {
+        // Upstream uses the race from the slot before assigning the new race.
+        st.cave.grid_mut(x, y).feat = if rf_has(previous_race, RF_PASS_WALL) {
+            FEAT_GRANITE as u8
+        } else {
+            FEAT_FLOOR as u8
+        };
     }
 
     // Count up out list of Nasties
@@ -1844,8 +1860,10 @@ pub fn borg_flow_kill(st: &mut BorgState, viewable: bool, nearness: i32) -> bool
         let x9 = kill.pos.x;
         let y9 = kill.pos.y;
 
-        // Each monster starts with a clean slate
-        skip_monster = false;
+        // Upstream carries the skip flag from one candidate to the next.
+        if !cfg!(feature = "vanilla-angband") {
+            skip_monster = false;
+        }
 
         // Skip dead monsters
         if kill.r_idx == 0 {
@@ -1933,7 +1951,9 @@ pub fn borg_flow_kill(st: &mut BorgState, viewable: bool, nearness: i32) -> bool
         // Avoid getting surrounded
         if borg_in_hall && rf_has(kill.r_idx, RF_GROUP_AI) {
             // check to see if monster is in a hall
-            hall_walls = 0;
+            if !cfg!(feature = "vanilla-angband") {
+                hall_walls = 0;
+            }
             for hall_x in -1..=1 {
                 for hall_y in -1..=1 {
                     if !engine::square_in_bounds_fully(hall_x + x, hall_y + y) {
@@ -1943,6 +1963,9 @@ pub fn borg_flow_kill(st: &mut BorgState, viewable: bool, nearness: i32) -> bool
                     // track walls
                     if hall_wall(st, hall_x + x, hall_y + y) {
                         hall_walls += 1;
+                    }
+                    if cfg!(feature = "vanilla-angband") && hall_walls < 4 {
+                        skip_monster = true;
                     }
                 }
             }

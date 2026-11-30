@@ -1,0 +1,2 @@
+# Unified-diff context prefixes can precede literal indentation tabs.
+/harness/vanilla/angband.patch whitespace=-space-before-tab

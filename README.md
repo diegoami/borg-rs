@@ -18,7 +18,8 @@ live under `harness/reference/angband/<upstream-sha>/`. The upstream SHA
 identifies the C reference, and the checkpoint tag identifies the validated
 Borg-rs commit. See [docs/STATUS.md](docs/STATUS.md) for milestone history
 and [the reference catalogue](harness/reference/README.md) for existing
-corpora.
+corpora. See the [vanilla parity guide](docs/ANGBAND-REFERENCE.md) to run
+the upstream smoke check.
 
 ## Installing
 

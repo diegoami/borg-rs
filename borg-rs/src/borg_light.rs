@@ -189,7 +189,9 @@ pub fn borg_check_light_only(st: &mut BorgState) -> bool {
 
     let (cx, cy) = (st.borg.c.x, st.borg.c.y);
     // Strength two lights a radius of one. Stronger lights use the 5x5 scan.
-    if st.borg.tr(BI_LIGHT) <= 2 {
+    let light = st.borg.tr(BI_LIGHT);
+    let small_radius = if cfg!(feature = "vanilla-angband") { 1 } else { 2 };
+    if light <= small_radius && (!cfg!(feature = "vanilla-angband") || light == 1) {
         let mut corners = 0;
 
         /* Scan diagonal neighbors.
@@ -230,7 +232,7 @@ pub fn borg_check_light_only(st: &mut BorgState) -> bool {
         if corners > 2 {
             return false;
         }
-    } else {
+    } else if light > small_radius {
         let mut floors = 0;
 
         /* Scan the surrounding 5x5 area for unlit tiles.

@@ -201,9 +201,11 @@ fn borg_heal(st: &mut BorgState, danger: i32) -> bool {
     // Cure Light, Serious and Critical Wounds heal a fixed 20, 40 and 60
     // hit points (object.txt HEAL_HP dice, no percentage part) - patch 0133.
     // cmw_heal (30%, at least 50) is computed in C but never used.
-    let clw_heal = 20;
-    let csw_heal = 40;
-    let ccw_heal = 60;
+    let (clw_heal, csw_heal, ccw_heal) = if cfg!(feature = "vanilla-angband") {
+        (heal_amount(hp_down, 15, 15), heal_amount(hp_down, 20, 25), heal_amount(hp_down, 25, 30))
+    } else {
+        (20, 40, 60)
+    };
     let heal_heal = heal_amount(hp_down, 35, 300);
 
     // Quick check for rod success (used later on)
@@ -1322,7 +1324,7 @@ fn may_move_away(
         && st.borg.tr(BI_ISCONFUSED) == 0
         && !engine::square_isvault(st.borg.c.x, st.borg.c.y)
         && st.borg.tr(BI_CURHP) < 500
-        && !(retreat && borg_adjacent_kill_in_one_blow(st))
+        && !(!cfg!(feature = "vanilla-angband") && retreat && borg_adjacent_kill_in_one_blow(st))
 }
 
 /// A lone adjacent known monster that one blow would kill does not justify
@@ -1589,7 +1591,7 @@ pub fn borg_caution(st: &mut BorgState) -> bool {
                 return true;
             }
         }
-    } else if pos_danger < st.borg.tr(BI_CURHP) {
+    } else if !cfg!(feature = "vanilla-angband") && pos_danger < st.borg.tr(BI_CURHP) {
         // Fleeing, but this grid is survivable this round: still tend to
         // wounds, poison and cuts instead of staying untreated for the
         // rest of the level. The flee goal itself is untouched, and
@@ -1680,7 +1682,12 @@ pub fn borg_caution(st: &mut BorgState) -> bool {
             && st.borg.near.unique == 0
             && st.borg.tr(BI_CLEVEL) < 50
             && !st.borg.status.vault
-            && (st.borg.tr(BI_CDEPTH) < 100 && st.borg.ready_morgoth != 1)
+            && st.borg.tr(BI_CDEPTH) < 100
+            && (if cfg!(feature = "vanilla-angband") {
+                st.borg.ready_morgoth == 1
+            } else {
+                st.borg.ready_morgoth != 1
+            })
         {
             // Note
             borg_note(st, "# Fleeing (excessive danger)");

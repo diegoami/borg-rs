@@ -86,7 +86,7 @@ const fn i(name: &'static CStr, default_value: i32) -> BorgSetting {
 
 /// Borg settings information (`borg_settings`, without the `{0, 0, 0}`
 /// entry that ends the C table). Must match the `BORG_*` enum of borg.h.
-pub const BORG_SETTINGS: [BorgSetting; BORG_MAX_SETTINGS as usize] = [
+pub const BORG_SETTINGS: [BorgSetting; BORG_MAX_SETTINGS as usize + 5 * cfg!(feature = "vanilla-angband") as usize] = [
     b(c"borg_verbose", false),
     b(c"borg_worships_damage", false),
     b(c"borg_worships_speed", false),
@@ -159,6 +159,16 @@ pub const BORG_SETTINGS: [BorgSetting; BORG_MAX_SETTINGS as usize] = [
     i(c"borg_town_support_turns", 1000),
     i(c"borg_town_w_ranger_missiles", 250),
     i(c"borg_town_ranger_missile_turns", 50),
+    #[cfg(feature = "vanilla-angband")]
+    b(c"borg_munchkin_start", false),
+    #[cfg(feature = "vanilla-angband")]
+    i(c"borg_munchkin_level", 12),
+    #[cfg(feature = "vanilla-angband")]
+    i(c"borg_munchkin_depth", 16),
+    #[cfg(feature = "vanilla-angband")]
+    b(c"borg_lunal_mode", false),
+    #[cfg(feature = "vanilla-angband")]
+    b(c"borg_self_lunal", false),
 ];
 
 /// What a retired setting may still say in an old borg.txt (borg-rs#60).
@@ -534,10 +544,21 @@ pub(crate) fn finish_txt_settings<E: TxtEnv>(
     }
     env.st().init.retired_seen = seen;
 
-    let st = env.st();
-    let cfg = &mut st.core.cfg;
+    #[cfg(feature = "vanilla-angband")]
+    {
+        use crate::borg_headers::borg_h::{BORG_VANILLA_LUNAL_MODE, BORG_VANILLA_MUNCHKIN_START};
+        let cfg = &env.st().core.cfg;
+        if cfg[BORG_VANILLA_MUNCHKIN_START] != 0
+            || cfg[BORG_VANILLA_LUNAL_MODE] != 0
+            || cfg[BORG_VANILLA_LUNAL_MODE + 1] != 0
+        {
+            env.warning("Vanilla parity supports stock play with munchkin and lunal modes off.");
+            env.st().init.init_failure = true;
+            warning = true;
+        }
+    }
 
-    // (the munchkin level/depth range checks went with the mode, borg-rs#60)
+    let cfg = &mut env.st().core.cfg;
 
     let enchant = BORG_ENCHANT_LIMIT as usize;
     cfg[enchant] = cfg[enchant].clamp(8, 15);

@@ -39,7 +39,16 @@ pub(crate) fn borgh_measure(st: &BorgState, decision: bool) {
     }
     unsafe {
         for (index, setting) in crate::borg_init::BORG_SETTINGS.iter().enumerate() {
-            borgh_setting(index as i32, setting.name.as_ptr(), st.core.cfg[index]);
+            if cfg!(feature = "vanilla-angband") {
+                use crate::borg_headers::borg_h::{BORG_MAX_SETTINGS, BORG_RESTORE_IGNORE_SETTINGS};
+                let vanilla_only = BORG_MAX_SETTINGS as usize;
+                let shared = BORG_RESTORE_IGNORE_SETTINGS as usize + 1;
+                if (shared..vanilla_only).contains(&index) { continue; }
+                let slot = if index < shared { index } else { shared + index - vanilla_only };
+                borgh_setting(slot as i32, setting.name.as_ptr(), st.core.cfg[index]);
+            } else {
+                borgh_setting(index as i32, setting.name.as_ptr(), st.core.cfg[index]);
+            }
         }
         if decision { borgh_decision(st.core.rand_local); }
         else { borgh_rng(st.core.rand_local); }

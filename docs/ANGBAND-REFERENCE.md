@@ -1,0 +1,51 @@
+# Vanilla Angband parity
+
+The first target is Angband snapshot `4.2.6-297-gc14fa18b0` at
+`c14fa18b0c94c29904ce834f243a5d2af1152935`. A Borg-rs checkpoint can
+use the tag `angband-reference/4.2.6-297-gc14fa18b0` once accepted. The
+upstream source is pinned in [the harness](../harness/vanilla/upstream-commit).
+[Upstream snapshot](https://github.com/angband/angband/releases/tag/4.2.6-297-gc14fa18b0)
+
+## Run the smoke check
+
+On Linux, install Git, Python 3, a C compiler, CMake, Make, binutils,
+`bc`, X11 development headers and a stable Rust toolchain. Run from the
+Borg-rs checkout.
+
+```sh
+harness/vanilla/check.sh /tmp/borg-vanilla-smoke
+```
+
+Use a fresh output directory. An optional second argument names a local
+Angband Git checkout or mirror containing the pinned commit. This replaces
+the upstream fetch. The Borg-rs inputs come from its committed `HEAD`.
+
+The script stages the exact upstream tree, adds the harness overlay and verifies
+that `src/borg` and `lib` still match the upstream Git trees. The overlay
+adds deterministic seeding and calendar selection, key and message capture,
+the headless frontend, and read-only engine queries used by the Rust link.
+The C measurement adapter records effective settings, decision count and Borg
+RNG through the existing observer hooks. [Engine overlay](../harness/vanilla/angband.patch)
+
+Both implementations start from upstream's `borg.txt`. The shared runner
+sets respawn race and class to the case's birth parameters. The initial gate
+covers stock play, with the upstream munchkin and lunal modes off. The Rust
+build uses the vanilla player-options ABI and enables the upstream behavior
+needed by the cases where the patched Borg differs.
+
+## Evidence
+
+The Warrior, Mage and Priest cases use the existing smoke recipes with a
+20,000-game-turn limit. The script first requires two matching C passes,
+then compares Rust against C. A pass requires byte-identical keypress,
+message and game-state logs, matching deterministic summary fields,
+and a link audit showing that both builds used identical engine objects
+and that Rust linked zero C Borg objects. The output directory keeps each
+run, its manifests, the first differences on failure, and the link audit.
+[Smoke recipes](../harness/suites/smoke)
+
+Stored oracles live at `harness/reference/angband/<upstream-sha>/`.
+Subsequent runs also compare fresh C output with the stored oracle for
+that pin. The comparator checks the target and upstream SHA in the
+manifests before comparing directories. A later upstream snapshot needs
+its own source pin, C/C repeat and C/Rust validation.

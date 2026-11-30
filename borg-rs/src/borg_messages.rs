@@ -1549,7 +1549,7 @@ fn borg_get_parsed_pain(pain: &[u8], do_plural: bool) -> Vec<u8> {
         Plural,
     }
     // Room for the leading space, the text and the terminator
-    let buflen = pain.len() + 2;
+    let buflen = pain.len() + if cfg!(feature = "vanilla-angband") { 1 } else { 2 };
     let mut buf = vec![b' '];
     let mut state = Parse::Normal;
 
@@ -1717,7 +1717,12 @@ mod tests {
         assert_eq!(borg_get_parsed_pain(b"die[s].", true), b" die.");
         // no brackets: the whole text is kept (better-borg-c milestone7
         // patch 0071; before it the last character was cut)
-        assert_eq!(borg_get_parsed_pain(b"can move again.", false), b" can move again.");
+        let uninflected: &[u8] = if cfg!(feature = "vanilla-angband") {
+            b" can move again"
+        } else {
+            b" can move again."
+        };
+        assert_eq!(borg_get_parsed_pain(b"can move again.", false), uninflected);
         assert_eq!(
             borg_get_parsed_pain(b"You hear [a|several] scream[|s] of agony!", true),
             b" You hear several screams of agony!"

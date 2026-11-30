@@ -451,7 +451,8 @@ fn nearest_up_stair(st: &mut BorgState) -> (i32, i32) {
         let j = engine::distance(st.borg.c, crate::headers::z_type_h::loc { x, y });
 
         /* skip the farther ones */
-        if b_j == -1 || j < b_j {
+        let closer = if cfg!(feature = "vanilla-angband") { j > b_j } else { j < b_j };
+        if b_j == -1 || closer {
             /* track it */
             b_j = j;
             b_stair = i;

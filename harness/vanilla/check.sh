@@ -1,0 +1,88 @@
+#!/usr/bin/env bash
+# Run the pinned vanilla smoke gate using committed Borg-rs inputs.
+# Usage: harness/vanilla/check.sh NEW_OUTPUT_DIRECTORY [LOCAL_UPSTREAM_CHECKOUT]
+set -euo pipefail
+
+if [ "$#" -lt 1 ] || [ "$#" -gt 2 ]; then
+    echo "Usage: $0 NEW_OUTPUT_DIRECTORY [LOCAL_UPSTREAM_CHECKOUT]" >&2
+    exit 2
+fi
+
+ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
+PORT_COMMIT="$(git -C "$ROOT" rev-parse HEAD)"
+UPSTREAM_COMMIT="$(git -C "$ROOT" show "$PORT_COMMIT:harness/vanilla/upstream-commit")"
+[[ "$UPSTREAM_COMMIT" =~ ^[0-9a-f]{40}$ ]] || { echo "Invalid upstream commit pin" >&2; exit 2; }
+OUT="$(realpath -m "$1")"
+STAGE="$OUT/source"
+mkdir -p "$(dirname "$OUT")"
+mkdir "$OUT"
+mkdir -p "$STAGE/angband"
+
+UPSTREAM_REPO="${2:-$OUT/upstream.git}"
+if [ "$#" -eq 1 ]; then
+    git init --bare -q "$UPSTREAM_REPO"
+    git -C "$UPSTREAM_REPO" fetch --no-tags --depth=1 https://github.com/angband/angband.git "$UPSTREAM_COMMIT"
+fi
+git -C "$UPSTREAM_REPO" archive "$UPSTREAM_COMMIT" | tar -x -C "$STAGE/angband"
+git -C "$ROOT" archive "$PORT_COMMIT" -- \
+    .gitignore Cargo.toml Cargo.lock recorder-pin.json borg-rs vendor/angband-recorder \
+    angband/src/main-borgh.c angband/src/main-borgh.h angband/src/replay-observations.h \
+    harness/build.sh harness/diff harness/identity.sh harness/run.sh harness/suite.sh \
+    harness/supervise.py harness/check-no-c-borg.sh harness/measurement \
+    harness/suites/smoke harness/vanilla | tar -x -C "$STAGE"
+
+git init -q "$STAGE"
+git -C "$STAGE" apply --directory=angband harness/vanilla/angband.patch
+cp "$STAGE/angband/src/borg/borg.txt" "$STAGE/harness/borg.txt"
+git -C "$STAGE" add -f -A
+git -C "$STAGE" -c core.hooksPath=/dev/null -c commit.gpgSign=false \
+    -c user.name='Borg parity harness' -c user.email='borg-parity@localhost' \
+    commit -qm "Vanilla Angband $UPSTREAM_COMMIT with Borg-rs $PORT_COMMIT harness"
+
+for path in src/borg lib; do
+    expected="$(git -C "$UPSTREAM_REPO" rev-parse "$UPSTREAM_COMMIT:$path")"
+    actual="$(git -C "$STAGE" rev-parse "HEAD:angband/$path")"
+    if [ "$actual" != "$expected" ]; then
+        echo "Prepared Angband $path differs from the pinned upstream tree" >&2
+        exit 1
+    fi
+done
+
+{
+    echo "parity_target=vanilla"
+    echo "upstream_commit=$UPSTREAM_COMMIT"
+    echo "port_commit=$PORT_COMMIT"
+    echo "upstream_borg_tree=$(git -C "$STAGE" rev-parse HEAD:angband/src/borg)"
+    echo "upstream_data_tree=$(git -C "$STAGE" rev-parse HEAD:angband/lib)"
+    echo "overlay_sha256=$(sha256sum < "$STAGE/harness/vanilla/angband.patch" | cut -d' ' -f1)"
+} > "$OUT/identity"
+
+build() {
+    local implementation="$1"
+    BORG_IMPL="$implementation" BORG_RECORDING=0 "$STAGE/harness/build.sh"
+    cat "$OUT/identity" >> "$STAGE/build/$implementation/BUILD_ID"
+}
+
+suite() {
+    env -i PATH="$PATH" BORG_IMPL="$1" JOBS="${JOBS:-3}" RUN_TIMEOUT_SECONDS="${RUN_TIMEOUT_SECONDS:-120}" \
+        BORGH_DATA_ROOT="$STAGE/angband/lib" "$STAGE/harness/suite.sh" smoke "$OUT/$2"
+}
+
+build c
+suite c c-first
+suite c c-repeat
+"$STAGE/harness/diff" --suite smoke --expect-impl c "$OUT/c-first" "$OUT/c-repeat" | tee "$OUT/c-reproducibility.log"
+
+REFERENCE="harness/reference/angband/$UPSTREAM_COMMIT/smoke"
+if git -C "$ROOT" cat-file -e "$PORT_COMMIT:$REFERENCE"; then
+    git -C "$ROOT" archive "$PORT_COMMIT" -- "$REFERENCE" | tar -x -C "$STAGE"
+    "$STAGE/harness/diff" --suite smoke --expect-impl c "$STAGE/$REFERENCE" "$OUT/c-first" | tee "$OUT/frozen-reference.log"
+fi
+
+build rust
+suite rust rust
+comparison=0
+"$STAGE/harness/diff" --suite smoke --expect-impl rust "$OUT/c-first" "$OUT/rust" | tee "$OUT/rust-parity.log" || comparison=$?
+audit=0
+"$STAGE/harness/check-no-c-borg.sh" | tee "$OUT/link-audit.log" || audit=$?
+test "$comparison" = 0 && test "$audit" = 0
