@@ -31,7 +31,7 @@ ENTRIES = (
     "rod_rest", "reduced_blow", "blow_hit_chance", "elemental_blow", "status_blow", "loss_blow",
     "blow_armor", "impact_blow", "elemental_spell", "summon_threat",
     "spell_effect_threat", "spell_mean", "spell_score", "utility_spell", "breath_threat",
-    "special_spell_threat", "stair_rule", "back_away_danger", "back_away_tie", "critical_escape",
+    "special_spell_threat", "stair_rule", "back_away_danger", "back_away_tie", "critical_escape", "standard_escape",
 )
 SAVED_COVERAGE = frozenset({
     "rod_rest", "elemental_spell", "summon_threat", "breath_threat", "special_spell_threat",
@@ -59,6 +59,22 @@ DIRECT_ESCAPE_ATTEMPTS = {
         "StaffTeleport", "TeleportLevel(24)",
     ),
     True: ("ReadPhase", "ActivatePhase", "PhaseDoor(15)", "Portal(15)"),
+}
+STANDARD_ESCAPE_ATTEMPTS = {
+    "TierTwoTeleport": (
+        "DimensionDoor({strict})", "TeleportSelf({strict})", "Portal({strict})", "ShadowShift({strict})",
+        "StaffTeleportChecked", "ActivateTeleport", "ReadTeleport",
+        "DimensionDoor({fail})", "TeleportSelf({fail})", "Portal({fail})", "ShadowShift({fail})", "StaffTeleport",
+    ),
+    "TierTwoPhase": ("PhaseDoorUnchecked", "PortalUnchecked", "ReadPhase", "ActivatePhase"),
+    "TierThreePhase": ("PhaseDoor({fail})", "Portal({fail})", "ActivatePhase", "ReadPhase"),
+    "TierThreeTeleport": (
+        "DimensionDoor({fail})", "TeleportSelf({fail})", "Portal({fail})", "ShadowShift({fail})",
+        "ActivateTeleport", "StaffTeleportChecked", "ReadTeleport", "ActivatePhase",
+    ),
+    "TierThreeFallbackPhase": (
+        "PhaseDoor({fail})", "Portal({fail})", "ShadowShift({fail})", "ActivatePhase", "ReadPhase",
+    ),
 }
 PIN_FIELDS = ("parity_target", "upstream_commit", "upstream_borg_tree",
               "upstream_data_tree", "overlay_sha256")
@@ -157,6 +173,21 @@ def direct_escape_receipt(first, rows, path):
     return "critical_phase" if phase else "critical_escape"
 
 
+def standard_escape_receipt(start, rows, path):
+    fail = start.get("allow_fail")
+    attempts = STANDARD_ESCAPE_ATTEMPTS.get(start.get("stage"))
+    if type(fail) is not int or fail not in (10, 25, 35) or attempts is None:
+        raise ValueError(f"{path}: invalid standard escape group")
+    for attempt in attempts:
+        event = next(rows, {})
+        if (event.get("event") != "standard_escape_attempt"
+                or event.get("attempt") != attempt.format(fail=fail, strict=fail - 10)
+                or type(event.get("succeeded")) is not bool):
+            raise ValueError(f"{path}: invalid standard escape attempt order")
+        if event["succeeded"]:
+            break
+
+
 def emergency_receipt(start, rows, path):
     stage, tried, succeeded = 0, 0, False
     casts = ()
@@ -201,7 +232,7 @@ def cure_receipt(rows, path):
 def effect_receipt(path, policy_calls):
     counts = dict.fromkeys(("recovery_draw", "landing_draws", "healing_rest", "mana_rest", "rod_rest",
                            "stair_succeeded", "stair_failed", "caution_move",
-                           "critical_escape", "critical_phase", "emergency_escape",
+                           "critical_escape", "critical_phase", "standard_escape", "emergency_escape",
                            "emergency_kept_mana", "active_cures",
                            "successful_cures", "first_cures", "later_cures"), 0)
     with path.open() as stream:
@@ -223,6 +254,9 @@ def effect_receipt(path, policy_calls):
                     counts["successful_cures"] += 1
             elif kind == "direct_escape_attempt":
                 counts[direct_escape_receipt(event, rows, path)] += 1
+            elif kind == "begin_standard_escape":
+                standard_escape_receipt(event, rows, path)
+                counts["standard_escape"] += 1
             elif kind == "borrow_mana":
                 if emergency_receipt(event, rows, path):
                     counts["emergency_kept_mana"] += 1
@@ -270,7 +304,7 @@ def effect_receipt(path, policy_calls):
                            ("healing_rest", "healing_rest"), ("mana_rest", "mana_rest"),
                            ("rod_rest", "rod_rest"),
                            ("caution_move", "caution_move"), ("critical_escape", "critical_escape"),
-                           ("emergency_escape", "emergency_escape")):
+                           ("standard_escape", "standard_escape"), ("emergency_escape", "emergency_escape")):
         if counts[effect] != policy_calls[policy]:
             raise ValueError(f"{path}: {effect} count disagrees with {policy} calls")
     return {"sha256": sha(path), "counts": counts}
