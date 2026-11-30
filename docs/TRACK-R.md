@@ -5,6 +5,9 @@ Track R re-expresses the behavior of a pinned Rust Borg in the
 The upstream C comparison measures the Rust donor's fidelity. Track R
 measures the rewrite against that exact Rust donor.
 
+The [GitHub epic](https://github.com/diegoami/borg-rs/issues/115) tracks
+implementation issues, dependencies, and milestone exit criteria.
+
 [Reborn Track R](https://github.com/diegoami/borg-reborn-rs/issues/217)
 started with a read-only view of native state and a pure danger helper
 behind a shadow check. Its accepted
@@ -106,7 +109,11 @@ Keep the donor's perception and engine boundary during the parity rewrite.
 Record named parameters with their original values and units. Evaluate
 independent perception or policy changes in separately measured Zoo comparisons.
 
-Each milestone needs an independent review of the pinned reference,
-candidate, source mapping and coverage. Run the three-arm smoke check
-before the wider Zoo comparison. Owner acceptance applies to the reviewed
-Track R checkpoint. Promotion to the default build is a separate decision.
+Routine tasks integrate into `feature/track-r` as their automated parity
+and coverage gates pass. Request independent review at R1 for the
+architecture and gate, at R3 for combat including R2, and at R5 for the
+complete rewrite including R4. Each review gets a pinned donor and
+candidate, source mapping, coverage, and exact CI and Zoo evidence.
+Run the three-arm smoke check before the wider Zoo comparison. Resolve
+review findings before accepting a checkpoint. Promotion to the default
+build is a separate decision.
