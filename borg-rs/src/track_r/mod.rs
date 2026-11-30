@@ -119,9 +119,10 @@ enum Entry {
     ResistanceProjection,
     AttackWait,
     AttackWaitEffects,
+    AttackRoll,
 }
 
-const ENTRIES: [Entry; 72] = [
+const ENTRIES: [Entry; 73] = [
     Entry::WallLike,
     Entry::MonsterDanger,
     Entry::GridDanger,
@@ -194,6 +195,7 @@ const ENTRIES: [Entry; 72] = [
     Entry::ResistanceProjection,
     Entry::AttackWait,
     Entry::AttackWaitEffects,
+    Entry::AttackRoll,
 ];
 
 impl Entry {
@@ -271,6 +273,7 @@ impl Entry {
             Self::ResistanceProjection => "resistance_projection",
             Self::AttackWait => "attack_wait",
             Self::AttackWaitEffects => "attack_wait_effects",
+            Self::AttackRoll => "attack_roll",
         }
     }
 }
@@ -720,6 +723,10 @@ pub(crate) fn attack_wait(input: combat::AttackWait, native: fn(combat::AttackWa
 
 pub(crate) fn attack_wait_effects(native: fn() -> combat::WaitEffects) -> combat::WaitEffects {
     decide(Entry::AttackWaitEffects, native(), combat::WaitEffects::plan, || "null".into())
+}
+
+pub(crate) fn attack_roll(input: combat::AttackRoll, native: fn(combat::AttackRoll) -> bool) -> bool {
+    decide(Entry::AttackRoll, native(input), || input.skip(), || format!("\"{input:?}\""))
 }
 
 pub(crate) fn caution_move(

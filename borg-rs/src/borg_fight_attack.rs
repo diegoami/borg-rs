@@ -64,7 +64,7 @@ use crate::headers::ui_event_h::keycode_t;
 use crate::headers::z_type_h::loc;
 use crate::state::BorgState;
 use crate::track_r::combat::{
-    AmmoChoice, AttackWait, CombatChoice, CombatDomain, CombatSelection, MeleeDamage, MeleeHit, MeleePriority,
+    AmmoChoice, AttackRoll, AttackWait, CombatChoice, CombatDomain, CombatSelection, MeleeDamage, MeleeHit, MeleePriority,
     ManaReserves, MeleeScore, MeleeSlays, MeleeTarget, ProjectileRule, RangedTarget, SpellCost,
     WaitDecision, WaitEffect, WaitEffects,
 };
@@ -198,7 +198,17 @@ fn cant_aim(st: &BorgState) -> bool {
 /// "Paranoia": `borg_simulate && randint0(100) < pct` (the RNG is drawn
 /// only while simulating).
 fn paranoia(st: &mut BorgState, pct: i32) -> bool {
-    simulating(st) && engine::randint0(100) < pct
+    simulating(st) && roll_attack_skip(pct)
+}
+
+fn roll_attack_skip(threshold: i32) -> bool {
+    let draw = engine::randint0(100);
+    crate::track_r::observe(Effect::AttackRoll { draw, threshold });
+    crate::track_r::attack_roll(AttackRoll { draw, threshold }, native_attack_roll)
+}
+
+fn native_attack_roll(roll: AttackRoll) -> bool {
+    roll.draw < roll.threshold
 }
 
 /// "Not if low on food": no food, weak and able to cure it by magic.
@@ -2565,7 +2575,7 @@ pub fn borg_attack_aux_spell_bolt(
     if simulating(st)
         && ((tr(st, BI_CLASS) != CLASS_MAGE && tr(st, BI_CLASS) != CLASS_NECROMANCER)
             && tr(st, BI_CLEVEL) <= 2)
-        && engine::randint0(100) < 1
+        && roll_attack_skip(1)
     {
         return 0;
     }
@@ -4619,6 +4629,17 @@ pub fn borg_attack(st: &mut BorgState, boosted_bravery: bool) -> bool {
 #[cfg(test)]
 mod wait_tests {
     use super::{native_attack_wait, native_wait_effects, AttackWait, WaitDecision, WaitEffect, WaitEffects};
+
+    #[test]
+    fn track_r_attack_roll_keeps_strict_cutoff() {
+        use super::{native_attack_roll, AttackRoll};
+
+        for (draw, threshold, expected) in [(0, 0, false), (0, 1, true), (1, 1, false), (1, 2, true), (99, 2, false)] {
+            let input = AttackRoll { draw, threshold };
+            assert_eq!(native_attack_roll(input), expected);
+            assert_eq!(input.skip(), expected);
+        }
+    }
 
     #[test]
     fn track_r_attack_wait_keeps_simulation_and_execution_effects() {

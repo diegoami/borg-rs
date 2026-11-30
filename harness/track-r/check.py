@@ -34,7 +34,7 @@ ENTRIES = (
     "special_spell_threat", "stair_rule", "back_away_danger", "back_away_tie", "critical_escape", "standard_escape", "retreat_route", "threat_speed",
     "combat_healing", "combat_healing_roll", "combat_cure", "threat_pressure", "caution_goal", "caution_response", "attack_selection", "defence_selection", "melee_score", "melee_target",
     "melee_damage", "melee_hit", "melee_priority", "projectile_damage", "ranged_target", "ammo_choice", "spell_cost",
-    "defence_failure", "defence_improvement", "defence_window", "resistance_projection", "attack_wait", "attack_wait_effects",
+    "defence_failure", "defence_improvement", "defence_window", "resistance_projection", "attack_wait", "attack_wait_effects", "attack_roll",
 )
 SAVED_COVERAGE = frozenset({
     "rod_rest", "elemental_spell", "summon_threat", "breath_threat", "special_spell_threat",
@@ -282,7 +282,7 @@ def valid_fingerprint(checksum):
 
 
 def effect_receipt(path, policy_calls):
-    counts = dict.fromkeys(("recovery_draw", "combat_healing_draw", "landing_draws", "healing_rest", "mana_rest", "rod_rest",
+    counts = dict.fromkeys(("recovery_draw", "combat_healing_draw", "attack_roll", "landing_draws", "healing_rest", "mana_rest", "rod_rest",
                            "stair_succeeded", "stair_failed", "caution_move", "caution_goal", "caution_response",
                            "critical_escape", "critical_phase", "standard_escape", "emergency_escape",
                            "emergency_kept_mana", "active_cures",
@@ -293,10 +293,14 @@ def effect_receipt(path, policy_calls):
         rows = (json.loads(line) for line in stream)
         for event in rows:
             kind = event["event"]
-            if kind in ("recovery_draw", "combat_healing_draw"):
+            if kind in ("recovery_draw", "combat_healing_draw", "attack_roll"):
                 draw = event["draw"]
                 if type(draw) is not int or not 0 <= draw < 100:
                     raise ValueError(f"{path}: invalid {kind} value {draw}")
+                if kind == "attack_roll":
+                    threshold = event["threshold"]
+                    if type(threshold) is not int or not 0 <= threshold <= 100:
+                        raise ValueError(f"{path}: invalid attack roll threshold {threshold}")
                 counts[kind] += 1
             elif kind == "begin_cure":
                 phase = event["pass"]
@@ -406,6 +410,7 @@ def effect_receipt(path, policy_calls):
                 raise ValueError(f"{path}: unknown observed effect {kind}")
     for effect, policy in (("recovery_draw", "recovery_roll"),
                            ("combat_healing_draw", "combat_healing_roll"),
+                           ("attack_roll", "attack_roll"),
                            ("combat_cures", "combat_cure"),
                            ("resistance_projection", "resistance_projection"),
                            ("combat_wait", "attack_wait_effects"),

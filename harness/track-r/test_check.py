@@ -32,6 +32,7 @@ class GateTests(unittest.TestCase):
         entries = {name: {"calls": 42, "mismatches": 0, "first": None} for name in ENTRIES}
         entries["recovery_roll"]["calls"] = 2
         entries["combat_healing_roll"]["calls"] = 1
+        entries["attack_roll"]["calls"] = 1
         entries["combat_cure"]["calls"] = 1
         entries["attack_selection"]["calls"] = 3
         entries["defence_selection"]["calls"] = 3
@@ -66,6 +67,7 @@ class GateTests(unittest.TestCase):
         events = [{"event": "recovery_draw", "draw": draw} for draw in draws]
         events += [
             {"event": "combat_healing_draw", "draw": 47},
+            {"event": "attack_roll", "draw": 31, "threshold": 2},
             {"event": "rest", "kind": "healing", "effect": "note"},
             {"event": "rest", "kind": "healing", "effect": "keys", "command": ord("&")},
             {"event": "rest", "kind": "healing", "effect": "reset_bounce"},
@@ -234,7 +236,9 @@ class GateTests(unittest.TestCase):
         for arm in ARMS[1:]:
             trace = self.dirs[arm] / EFFECTS_LOG
             rows = trace.read_text().splitlines()
-            rows[2], rows[3] = rows[3], rows[2]
+            index = next(i for i, line in enumerate(rows)
+                         if json.loads(line) == {"event": "rest", "kind": "healing", "effect": "note"})
+            rows[index], rows[index + 1] = rows[index + 1], rows[index]
             trace.write_text("\n".join(rows) + "\n")
         self.assertFalse(self.gate())
         report = json.loads((self.output / "comparison.json").read_text())
