@@ -1,5 +1,7 @@
 //! Flow decisions over the current observation, before mutating the workspace.
 
+use std::fmt;
+
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct FlowRisk {
     pub avoidance: i32,
@@ -41,5 +43,40 @@ impl FlowBudget {
     pub(crate) fn can_expand(self) -> bool {
         let limit = self.origin_cost.map_or(self.depth_limit, |origin| origin.min(self.depth_limit));
         self.next_cost <= limit
+    }
+}
+
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct FlowTie {
+    pub candidate_cost: i32,
+    pub best_cost: i32,
+    pub equal_count: u32,
+    pub depth: i32,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct FlowTiePlan {
+    pub equal_count: u32,
+    pub draw_bound: u32,
+    pub skip: bool,
+}
+
+impl fmt::Display for FlowTiePlan {
+    fn fmt(&self, out: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(out, "{{\"equal_count\":{},\"draw_bound\":{},\"skip\":{}}}",
+               self.equal_count, self.draw_bound, self.skip)
+    }
+}
+
+impl FlowTie {
+    pub(crate) fn plan(self) -> FlowTiePlan {
+        let previous_count = if self.candidate_cost < self.best_cost { 0 } else { self.equal_count };
+        let equal_count = previous_count + u32::from(self.depth >= 0);
+        let is_tie = equal_count >= 2;
+        FlowTiePlan {
+            equal_count,
+            draw_bound: if self.depth == 0 && is_tie { equal_count } else { 0 },
+            skip: self.depth > 0 && is_tie,
+        }
     }
 }

@@ -48,7 +48,8 @@ use crate::headers::ui_event_h::keycode_t;
 use crate::headers::z_type_h::loc;
 use crate::state::BorgState;
 use crate::track_r;
-use crate::track_r::navigation::{FlowBudget, FlowRisk};
+use crate::track_r::effects::Effect;
+use crate::track_r::navigation::{FlowBudget, FlowRisk, FlowTie, FlowTiePlan};
 use crate::{borg_flow_glyph, borg_flow_kill, borg_flow_misc, borg_flow_stairs, borg_flow_take, engine};
 
 /// Size of the circular flow queue (`AUTO_FLOW_MAX`).
@@ -1368,6 +1369,27 @@ pub fn borg_flow_old(st: &mut BorgState, why: i32) -> bool {
     false
 }
 
+fn native_flow_tie(input: FlowTie) -> FlowTiePlan {
+    let mut equal_count = input.equal_count;
+    let mut draw_bound = 0;
+    let mut skip = false;
+    if input.candidate_cost < input.best_cost {
+        equal_count = 0;
+    }
+    if input.depth == 0 {
+        equal_count += 1;
+        if equal_count >= 2 {
+            draw_bound = equal_count;
+        }
+    } else if input.depth >= 1 {
+        equal_count += 1;
+        if equal_count >= 2 {
+            skip = true;
+        }
+    }
+    FlowTiePlan { equal_count, draw_bound, skip }
+}
+
 /// The "Look around" part of `borg_flow_old()`: the direction index
 /// (`ddx_ddd`) of the best next grid along the committed flow, or -1.
 fn select_step(st: &BorgState) -> i32 {
@@ -1399,20 +1421,21 @@ fn select_step(st: &BorgState) -> i32 {
             continue;
         }
 
-        /* Notice new best value */
-        if c < b_c {
-            b_n = 0;
+        let tie = FlowTie {
+            candidate_cost: c,
+            best_cost: b_c,
+            equal_count: b_n,
+            depth: st.borg.tr(BI_CDEPTH),
+        };
+        let plan = track_r::flow_tie(tie, native_flow_tie);
+        b_n = plan.equal_count;
+        if plan.skip {
+            continue;
         }
-
-        /* Apply the randomizer to equivalent values */
-        if st.borg.tr(BI_CDEPTH) == 0 {
-            b_n += 1;
-            if b_n >= 2 && engine::randint0(b_n as u32) != 0 {
-                continue;
-            }
-        } else if st.borg.tr(BI_CDEPTH) >= 1 {
-            b_n += 1;
-            if b_n >= 2 {
+        if plan.draw_bound != 0 {
+            let draw = engine::randint0(plan.draw_bound);
+            track_r::observe(Effect::FlowTieDraw { bound: plan.draw_bound, draw });
+            if draw != 0 {
                 continue;
             }
         }
@@ -1484,6 +1507,21 @@ pub fn borg_free_flow(st: &mut BorgState) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn track_r_flow_ties_preserve_town_draws_and_dungeon_first_choice() {
+        let tie = FlowTie { candidate_cost: 20, best_cost: 20, equal_count: 2, depth: 0 };
+        let cases = [
+            (tie, FlowTiePlan { equal_count: 3, draw_bound: 3, skip: false }),
+            (FlowTie { depth: 1, ..tie }, FlowTiePlan { equal_count: 3, draw_bound: 0, skip: true }),
+            (FlowTie { candidate_cost: 10, ..tie }, FlowTiePlan { equal_count: 1, draw_bound: 0, skip: false }),
+            (FlowTie { depth: -1, ..tie }, FlowTiePlan { equal_count: 2, draw_bound: 0, skip: false }),
+        ];
+        for (input, expected) in cases {
+            assert_eq!(native_flow_tie(input), expected);
+            assert_eq!(input.plan(), expected);
+        }
+    }
 
     #[test]
     fn track_r_flow_risk_uses_the_donor_override_order() {

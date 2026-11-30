@@ -94,6 +94,7 @@ class GateTests(unittest.TestCase):
             {"event": "wear_trial", "pack_restored": True, "equipment_restored": True, "hole_quantity": 0},
             {"event": "trade_trial", "trial": "TakeFromHome", "inventory_restored": True, "ware_restored": True},
             {"event": "trade_command", "trial": "Buy", "queue_matches": True, "goals_cleared": True},
+            {"event": "flow_tie_draw", "bound": 3, "draw": 1},
             {"event": "combat_scores", "domain": "Defence", "candidates": 3,
              "checksum": "8b117fbd2eae33bf", "best": {"index": -1, "score": 0}, "executed": None},
             {"event": "caution_response", "response": "DefendFirst",

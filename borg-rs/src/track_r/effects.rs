@@ -38,6 +38,7 @@ pub(crate) enum Effect {
     WearTrial { pack_restored: bool, equipment_restored: bool, hole_quantity: u8 },
     TradeTrial { trial: TradeTrial, inventory_restored: bool, ware_restored: bool },
     TradeCommand { trial: TradeTrial, queue_matches: bool, goals_cleared: bool },
+    FlowTieDraw { bound: u32, draw: i32 },
     BeginCure(Cure),
     Treatment { treatment: Treatment, succeeded: bool },
     EndCure { succeeded: bool },
@@ -82,6 +83,9 @@ impl Effect {
             }
             Self::TradeCommand { trial, queue_matches, goals_cleared } => {
                 writeln!(out, "{{\"event\":\"trade_command\",\"trial\":\"{trial:?}\",\"queue_matches\":{queue_matches},\"goals_cleared\":{goals_cleared}}}")
+            }
+            Self::FlowTieDraw { bound, draw } => {
+                writeln!(out, "{{\"event\":\"flow_tie_draw\",\"bound\":{bound},\"draw\":{draw}}}")
             }
             Self::BeginCure(Cure::First(cure)) => {
                 writeln!(out, "{{\"event\":\"begin_cure\",\"pass\":\"first\",\"cure\":\"{cure:?}\"}}")
