@@ -3,7 +3,7 @@
 use std::io::{self, Write};
 
 use super::caution::{MoveEffect, StairChange, StairRule};
-use super::escape::{DirectEscape, EmergencyCast};
+use super::escape::{DirectEscape, EmergencyCast, StandardEscapeStage};
 use super::recovery::cures::{Cure, Treatment};
 use super::recovery::{RestEffect, RestKind};
 
@@ -37,6 +37,8 @@ pub(crate) enum Effect {
     EndCure { succeeded: bool },
     BorrowMana { saved: i32, full: i32 },
     DirectEscapeAttempt { phase: bool, attempt: DirectEscape, succeeded: bool },
+    BeginStandardEscape { stage: StandardEscapeStage, allow_fail: i32 },
+    StandardEscapeAttempt { attempt: DirectEscape, succeeded: bool },
     EmergencyAttempt { stage: u8, cast: EmergencyCast, succeeded: bool },
     FinishMana { succeeded: bool, value: i32 },
     CautionMove(MoveEffect),
@@ -76,6 +78,12 @@ impl Effect {
                     out,
                     "{{\"event\":\"direct_escape_attempt\",\"phase\":{phase},\"attempt\":\"{attempt:?}\",\"succeeded\":{succeeded}}}"
                 )
+            }
+            Self::BeginStandardEscape { stage, allow_fail } => {
+                writeln!(out, "{{\"event\":\"begin_standard_escape\",\"stage\":\"{stage:?}\",\"allow_fail\":{allow_fail}}}")
+            }
+            Self::StandardEscapeAttempt { attempt, succeeded } => {
+                writeln!(out, "{{\"event\":\"standard_escape_attempt\",\"attempt\":\"{attempt:?}\",\"succeeded\":{succeeded}}}")
             }
             Self::EmergencyAttempt { stage, cast, succeeded } => {
                 writeln!(

@@ -92,9 +92,10 @@ enum Entry {
     BackAwayDanger,
     BackAwayTie,
     CriticalEscape,
+    StandardEscape,
 }
 
-const ENTRIES: [Entry; 46] = [
+const ENTRIES: [Entry; 47] = [
     Entry::WallLike,
     Entry::MonsterDanger,
     Entry::GridDanger,
@@ -141,6 +142,7 @@ const ENTRIES: [Entry; 46] = [
     Entry::BackAwayDanger,
     Entry::BackAwayTie,
     Entry::CriticalEscape,
+    Entry::StandardEscape,
 ];
 
 impl Entry {
@@ -192,6 +194,7 @@ impl Entry {
             Self::BackAwayDanger => "back_away_danger",
             Self::BackAwayTie => "back_away_tie",
             Self::CriticalEscape => "critical_escape",
+            Self::StandardEscape => "standard_escape",
         }
     }
 }
@@ -539,6 +542,17 @@ pub(crate) fn caution_move(
 
 pub(crate) fn critical_escape_plan(native: fn() -> escape::CriticalEscapePlan) -> escape::CriticalEscapePlan {
     decide(Entry::CriticalEscape, native(), escape::CriticalEscapePlan::new, || "null".into())
+}
+
+pub(crate) fn standard_escape_plan<const N: usize>(
+    stage: escape::StandardEscapeStage,
+    allow_fail: i32,
+    native: fn(i32) -> escape::StandardEscapePlan<N>,
+    policy: fn(i32) -> escape::StandardEscapePlan<N>,
+) -> escape::StandardEscapePlan<N> {
+    decide(Entry::StandardEscape, native(allow_fail), || policy(allow_fail), || {
+        format!("{{\"stage\":\"{stage:?}\",\"allow_fail\":{allow_fail}}}")
+    })
 }
 
 pub(crate) fn emergency_plan(native: fn() -> escape::EmergencyPlan) -> escape::EmergencyPlan {

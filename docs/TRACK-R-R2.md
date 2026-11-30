@@ -229,6 +229,17 @@ The exact donor leaves the borrowed mana in place on success and
 restores the saved value after failure. The ordered effect receipt
 checks the borrow, attempted actions and final mana value.
 
+## Escape danger tiers two and three
+
+The next two danger tiers compare five independent attempt sequences.
+Tier two tries spells with a stricter failure limit before checking
+items and trying the normal limit. Its phase sequence uses ordinary
+spell checks. Tier three checks the configured failure limit, with
+different action order for the initial and fallback phase sequences.
+The native caller still checks stairs, landing safety, the anti-summon
+timer and teleport permission in donor order. The gate requires one
+ordered effect group for each decision and rejects attempts after success.
+
 ## Hit-point and mana rest thresholds
 
 The typed rest need checks the strict hit-point deficit and the three

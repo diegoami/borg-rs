@@ -91,6 +91,8 @@ pub(crate) enum DirectEscape {
     ReadPhase,
     ActivatePhase,
     PhaseDoor(i32),
+    PhaseDoorUnchecked,
+    PortalUnchecked,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -121,4 +123,86 @@ impl std::fmt::Display for CriticalEscapePlan {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         write!(f, "\"{self:?}\"")
     }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum StandardEscapeStage {
+    TierTwoTeleport,
+    TierTwoPhase,
+    TierThreePhase,
+    TierThreeTeleport,
+    TierThreeFallbackPhase,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct StandardEscapePlan<const N: usize>(pub(crate) [DirectEscape; N]);
+
+impl<const N: usize> std::fmt::Display for StandardEscapePlan<N> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "\"{:?}\"", self.0)
+    }
+}
+
+pub(crate) fn tier_two_teleport(allow_fail: i32) -> StandardEscapePlan<12> {
+    use DirectEscape::*;
+    let strict = allow_fail - 10;
+    StandardEscapePlan([
+        DimensionDoor(strict),
+        TeleportSelf(strict),
+        Portal(strict),
+        ShadowShift(strict),
+        StaffTeleportChecked,
+        ActivateTeleport,
+        ReadTeleport,
+        DimensionDoor(allow_fail),
+        TeleportSelf(allow_fail),
+        Portal(allow_fail),
+        ShadowShift(allow_fail),
+        StaffTeleport,
+    ])
+}
+
+pub(crate) fn tier_two_phase(_allow_fail: i32) -> StandardEscapePlan<4> {
+    use DirectEscape::*;
+    StandardEscapePlan([
+        PhaseDoorUnchecked,
+        PortalUnchecked,
+        ReadPhase,
+        ActivatePhase,
+    ])
+}
+
+pub(crate) fn tier_three_phase(allow_fail: i32) -> StandardEscapePlan<4> {
+    use DirectEscape::*;
+    StandardEscapePlan([
+        PhaseDoor(allow_fail),
+        Portal(allow_fail),
+        ActivatePhase,
+        ReadPhase,
+    ])
+}
+
+pub(crate) fn tier_three_teleport(allow_fail: i32) -> StandardEscapePlan<8> {
+    use DirectEscape::*;
+    StandardEscapePlan([
+        DimensionDoor(allow_fail),
+        TeleportSelf(allow_fail),
+        Portal(allow_fail),
+        ShadowShift(allow_fail),
+        ActivateTeleport,
+        StaffTeleportChecked,
+        ReadTeleport,
+        ActivatePhase,
+    ])
+}
+
+pub(crate) fn tier_three_fallback_phase(allow_fail: i32) -> StandardEscapePlan<5> {
+    use DirectEscape::*;
+    StandardEscapePlan([
+        PhaseDoor(allow_fail),
+        Portal(allow_fail),
+        ShadowShift(allow_fail),
+        ActivatePhase,
+        ReadPhase,
+    ])
 }

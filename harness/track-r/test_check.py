@@ -34,6 +34,7 @@ class GateTests(unittest.TestCase):
         entries["landing_risk"]["calls"] = 1
         entries["caution_move"]["calls"] = 1
         entries["critical_escape"]["calls"] = 1
+        entries["standard_escape"]["calls"] = 1
         entries["emergency_escape"]["calls"] = 1
         entries["cheap_recovery"]["calls"] = 1
         entries["later_recovery"]["calls"] = 1
@@ -76,6 +77,8 @@ class GateTests(unittest.TestCase):
             {"event": "end_cure", "succeeded": True},
             {"event": "direct_escape_attempt", "phase": False,
              "attempt": "DimensionDoor(5)", "succeeded": True},
+            {"event": "begin_standard_escape", "stage": "TierTwoTeleport", "allow_fail": 35},
+            {"event": "standard_escape_attempt", "attempt": "DimensionDoor(25)", "succeeded": True},
             {"event": "borrow_mana", "saved": 1, "full": 20},
             {"event": "emergency_attempt", "stage": 2, "cast": "ActivatePhase", "succeeded": False},
             {"event": "emergency_attempt", "stage": 2, "cast": "ReadPhase", "succeeded": True},
@@ -113,6 +116,15 @@ class GateTests(unittest.TestCase):
     def test_injected_direct_escape_attempt_out_of_order(self):
         receipt = self.dirs["switch"] / EFFECTS_LOG
         receipt.write_text(receipt.read_text().replace("DimensionDoor(5)", "TeleportSelf(5)"))
+        self.assertFalse(self.gate())
+
+    def test_injected_standard_escape_attempt_after_success(self):
+        receipt = self.dirs["switch"] / EFFECTS_LOG
+        lines = receipt.read_text().splitlines()
+        index = next(i for i, line in enumerate(lines) if "DimensionDoor(25)" in line)
+        lines.insert(index + 1, json.dumps({"event": "standard_escape_attempt",
+                                          "attempt": "TeleportSelf(25)", "succeeded": True}))
+        receipt.write_text("\n".join(lines) + "\n")
         self.assertFalse(self.gate())
 
     def test_actual_gameplay_difference(self):
