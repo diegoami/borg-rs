@@ -34,7 +34,7 @@ use crate::borg_io::{borg_keypress, borg_note, borg_note_bytes, ESCAPE, KC_ENTER
 use crate::borg_item::inven_wield;
 use crate::borg_magic::{borg_get_book_num, borg_is_dungeon_book, borg_primarily_caster};
 use crate::borg_power::borg_power;
-use crate::borg_store::{BORG_HOME, SHOP_MENU_ITEMS};
+use crate::borg_store::{trade_preferred, BORG_HOME, SHOP_MENU_ITEMS};
 use crate::engine;
 use crate::borg_headers::borg_h::{BORG_MONEY_SCUM_AMOUNT, BORG_SELF_SCUM, BORG_VERBOSE};
 use crate::borg_headers::borg_item_h::borg_item;
@@ -48,6 +48,9 @@ use crate::headers::list_object_flags_h::{OF_BURNS_OUT, OF_TAKES_FUEL};
 use crate::headers::list_tvals_h::*;
 use crate::headers::ui_event_h::keycode_t;
 use crate::state::BorgState;
+use crate::track_r;
+use crate::track_r::effects::Effect;
+use crate::track_r::town::{TradePreference, TradeTrial};
 
 const CLASS_MAGE: i32 = 1;
 const CLASS_DRUID: i32 = 2;
@@ -656,13 +659,21 @@ pub fn borg_think_shop_buy_useful(st: &mut BorgState) -> bool {
             /* Obtain the "cost" of the item */
             let c = ware(st, k, n).cost.wrapping_mul(qty);
 
-            /* Ignore "bad" purchases */
-            if p <= b_p {
-                continue;
+            if track_r::observing() {
+                track_r::observe(Effect::TradeTrial {
+                    trial: TradeTrial::Buy,
+                    inventory_restored: st.items.items[hole as usize].iqty == 0
+                        && (slot < 0 || st.items.items[slot as usize] == st.items.safe_items[slot as usize]),
+                    ware_restored: *ware(st, k, n) == st.store.safe_shops[k as usize].ware[n as usize],
+                });
             }
-
-            /* Ignore "expensive" purchases */
-            if (p == b_p) && (c >= b_c) {
+            if !trade_preferred(TradePreference {
+                trial: TradeTrial::Buy,
+                candidate_power: p,
+                best_power: b_p,
+                candidate_cost: c,
+                best_cost: b_c,
+            }) {
                 continue;
             }
 
@@ -920,8 +931,20 @@ pub fn borg_think_home_buy_useful(st: &mut BorgState) -> bool {
         /* Restore shop item */
         restore_ware(st, home, n);
 
-        /* Ignore "silly" purchases */
-        if p <= b_p {
+        if track_r::observing() {
+            track_r::observe(Effect::TradeTrial {
+                trial: TradeTrial::TakeFromHome,
+                inventory_restored: st.items.items[hole as usize] == st.items.safe_items[hole as usize],
+                ware_restored: *ware(st, home, n) == st.store.safe_shops[home as usize].ware[n as usize],
+            });
+        }
+        if !trade_preferred(TradePreference {
+            trial: TradeTrial::TakeFromHome,
+            candidate_power: p,
+            best_power: b_p,
+            candidate_cost: 0,
+            best_cost: 0,
+        }) {
             continue;
         }
 

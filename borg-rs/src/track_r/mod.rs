@@ -131,9 +131,10 @@ enum Entry {
     BackupSwap,
     TradeQuantity,
     StorePrice,
+    TradePreference,
 }
 
-const ENTRIES: [Entry; 81] = [
+const ENTRIES: [Entry; 82] = [
     Entry::WallLike,
     Entry::MonsterDanger,
     Entry::GridDanger,
@@ -215,6 +216,7 @@ const ENTRIES: [Entry; 81] = [
     Entry::BackupSwap,
     Entry::TradeQuantity,
     Entry::StorePrice,
+    Entry::TradePreference,
 ];
 
 impl Entry {
@@ -301,6 +303,7 @@ impl Entry {
             Self::BackupSwap => "backup_swap",
             Self::TradeQuantity => "trade_quantity",
             Self::StorePrice => "store_price",
+            Self::TradePreference => "trade_preference",
         }
     }
 }
@@ -807,6 +810,13 @@ pub(crate) fn trade_quantity(input: town::TradeQuantity, native: fn(town::TradeQ
 
 pub(crate) fn store_price(input: town::StorePrice, native: fn(town::StorePrice) -> i32) -> i32 {
     decide(Entry::StorePrice, native(input), || input.total(), || format!("\"{input:?}\""))
+}
+
+pub(crate) fn trade_preferred(
+    input: town::TradePreference,
+    native: fn(town::TradePreference) -> bool,
+) -> bool {
+    decide(Entry::TradePreference, native(input), || input.preferred(), || format!("\"{input:?}\""))
 }
 
 pub(crate) fn caution_move(

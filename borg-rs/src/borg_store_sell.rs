@@ -30,7 +30,7 @@ use crate::borg_item::inven_wield;
 use crate::borg_item_analyze::borg_ego_has_random_power;
 use crate::borg_item_id::borg_item_note_needs_id;
 use crate::borg_power::borg_power;
-use crate::borg_store::BORG_HOME;
+use crate::borg_store::{trade_preferred, BORG_HOME};
 use crate::engine;
 use crate::borg_headers::borg_h::{BORG_MONEY_SCUM_AMOUNT, BORG_WORSHIPS_GOLD};
 use crate::borg_headers::borg_item_h::{borg_item, BORG_CURSE_MAX};
@@ -44,7 +44,9 @@ use crate::headers::obj_properties_h::OBJ_MOD_MAX;
 use crate::headers::object_h::{ELEM_MAX, EL_INFO_HATES, EL_INFO_IGNORE};
 use crate::headers::ui_event_h::keycode_t;
 use crate::state::BorgState;
-use crate::track_r::town::TradeQuantity;
+use crate::track_r;
+use crate::track_r::effects::Effect;
+use crate::track_r::town::{TradePreference, TradeQuantity, TradeTrial};
 
 /// `CLASS_WARRIOR` (borg-trait.h).
 const CLASS_WARRIOR: i32 = 0;
@@ -593,7 +595,13 @@ fn borg_think_home_sell_best(st: &mut BorgState, best_home_power: &mut i32) {
             let home_power = borg_power_home(st);
 
             // Track best
-            if home_power > *best_home_power {
+            if trade_preferred(TradePreference {
+                trial: TradeTrial::DepositAtHome,
+                candidate_power: home_power,
+                best_power: *best_home_power,
+                candidate_cost: 0,
+                best_cost: 0,
+            }) {
                 // Save the results
                 for k in 0..sim as usize {
                     st.store_sell.best_item[k] = st.store_sell.test_item[k];
@@ -608,12 +616,21 @@ fn borg_think_home_sell_best(st: &mut BorgState, best_home_power: &mut i32) {
                 st.store.safe_shops[BORG_HOME].ware[n as usize];
 
             // put item back into pack
-            let item = pack_item(st, i);
-            item.iqty = item.iqty.wrapping_add(1);
+            let restored_item = pack_item(st, i);
+            restored_item.iqty = restored_item.iqty.wrapping_add(1);
 
             // for wands and staffs put the charges back too
-            if is_charged(item) {
-                item.pval = (i32::from(item.pval) + charge_each) as i16;
+            if is_charged(restored_item) {
+                restored_item.pval = (i32::from(restored_item.pval) + charge_each) as i16;
+            }
+
+            if track_r::observing() {
+                track_r::observe(Effect::TradeTrial {
+                    trial: TradeTrial::DepositAtHome,
+                    inventory_restored: *restored_item == item,
+                    ware_restored: st.store.shops[BORG_HOME].ware[n as usize]
+                        == st.store.safe_shops[BORG_HOME].ware[n as usize],
+                });
             }
 
             // put the item back in the test array
@@ -1089,17 +1106,23 @@ pub fn borg_think_shop_sell_useless(st: &mut BorgState) -> bool {
             // Restore the store item
             st.store.shops[ku].ware[icky] = st.store.safe_shops[ku].ware[icky];
 
-            // Ignore "bad" sales
-            if p < b_p {
-                continue;
+            if track_r::observing() {
+                track_r::observe(Effect::TradeTrial {
+                    trial: TradeTrial::Sell,
+                    inventory_restored: st.items.items[iu] == st.items.safe_items[iu],
+                    ware_restored: st.store.shops[ku].ware[icky] == st.store.safe_shops[ku].ware[icky],
+                });
             }
 
-            // Extract the "price"
+            // Prefer a cheap item on a power tie in case we later need it back.
             let c = capped_value(&st.items.items[iu]);
-
-            // sell cheap items first.  This is done because we may have to
-            // buy the item back in some very strange circumstances.
-            if p == b_p && c >= b_c {
+            if !trade_preferred(TradePreference {
+                trial: TradeTrial::Sell,
+                candidate_power: p,
+                best_power: b_p,
+                candidate_cost: c,
+                best_cost: b_c,
+            }) {
                 continue;
             }
 
