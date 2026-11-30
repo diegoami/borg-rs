@@ -41,3 +41,37 @@ impl LandingRisk {
         self.scary_squares <= self.tolerance
     }
 }
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum EmergencyCast {
+    DimensionDoor(i32),
+    TeleportSelf,
+    Portal,
+    ActivatePhase,
+    ReadPhase,
+    PhaseDoor(i32),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct EmergencyPlan {
+    pub(crate) teleport: [EmergencyCast; 3],
+    pub(crate) phase_item: [EmergencyCast; 2],
+    pub(crate) phase_spell: [EmergencyCast; 2],
+}
+
+impl EmergencyPlan {
+    pub(crate) fn new() -> Self {
+        use EmergencyCast::*;
+        Self {
+            teleport: [DimensionDoor(90), TeleportSelf, Portal],
+            phase_item: [ActivatePhase, ReadPhase],
+            phase_spell: [PhaseDoor(15), Portal],
+        }
+    }
+}
+
+impl std::fmt::Display for EmergencyPlan {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "\"{self:?}\"")
+    }
+}

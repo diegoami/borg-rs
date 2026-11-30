@@ -68,9 +68,10 @@ enum Entry {
     DesperateStairs,
     RetreatStep,
     CautionMove,
+    EmergencyEscape,
 }
 
-const ENTRIES: [Entry; 22] = [
+const ENTRIES: [Entry; 23] = [
     Entry::WallLike,
     Entry::MonsterDanger,
     Entry::GridDanger,
@@ -93,6 +94,7 @@ const ENTRIES: [Entry; 22] = [
     Entry::DesperateStairs,
     Entry::RetreatStep,
     Entry::CautionMove,
+    Entry::EmergencyEscape,
 ];
 
 impl Entry {
@@ -120,6 +122,7 @@ impl Entry {
             Self::DesperateStairs => "desperate_stairs",
             Self::RetreatStep => "retreat_step",
             Self::CautionMove => "caution_move",
+            Self::EmergencyEscape => "emergency_escape",
         }
     }
 }
@@ -462,6 +465,10 @@ pub(crate) fn caution_move(
         || step.plan(),
         || format!("{{\"step\":\"{step:?}\"}}"),
     )
+}
+
+pub(crate) fn emergency_plan(native: fn() -> escape::EmergencyPlan) -> escape::EmergencyPlan {
+    decide(Entry::EmergencyEscape, native(), escape::EmergencyPlan::new, || "null".into())
 }
 
 // Called by the build-only borgh adapter. Normal gameplay never opens a

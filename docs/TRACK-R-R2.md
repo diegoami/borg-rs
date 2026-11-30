@@ -208,3 +208,14 @@ the move, queue its key and then clear the flow goal. The native
 boundary keeps its direction-table lookups and note formatting at
 those execution points. The effect receipt checks the order and
 requires the same direction for the target and queued step.
+
+## Last-ditch escape
+
+After the first emergency sequence fails, the caller lends the Borg
+its maximum mana before trying the remaining options. The typed plan
+lists the attempts in each of the three fallback groups. The native
+boundary checks each group's eligibility at the original point and
+attempts each offered action once, stopping on the first success.
+The exact donor leaves the borrowed mana in place on success and
+restores the saved value after failure. The ordered effect receipt
+checks the borrow, attempted actions and final mana value.
