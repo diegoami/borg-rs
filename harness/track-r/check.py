@@ -32,6 +32,7 @@ ENTRIES = (
     "blow_armor", "impact_blow", "elemental_spell", "summon_threat",
     "spell_effect_threat", "spell_mean", "spell_score", "utility_spell", "breath_threat",
     "special_spell_threat", "stair_rule", "back_away_danger", "back_away_tie", "critical_escape", "standard_escape", "retreat_route", "threat_speed",
+    "combat_healing", "combat_healing_roll",
 )
 SAVED_COVERAGE = frozenset({
     "rod_rest", "elemental_spell", "summon_threat", "breath_threat", "special_spell_threat",
@@ -267,7 +268,7 @@ def cure_receipt(rows, path):
 
 
 def effect_receipt(path, policy_calls):
-    counts = dict.fromkeys(("recovery_draw", "landing_draws", "healing_rest", "mana_rest", "rod_rest",
+    counts = dict.fromkeys(("recovery_draw", "combat_healing_draw", "landing_draws", "healing_rest", "mana_rest", "rod_rest",
                            "stair_succeeded", "stair_failed", "caution_move",
                            "critical_escape", "critical_phase", "standard_escape", "emergency_escape",
                            "emergency_kept_mana", "active_cures",
@@ -276,10 +277,10 @@ def effect_receipt(path, policy_calls):
         rows = (json.loads(line) for line in stream)
         for event in rows:
             kind = event["event"]
-            if kind == "recovery_draw":
+            if kind in ("recovery_draw", "combat_healing_draw"):
                 draw = event["draw"]
                 if type(draw) is not int or not 0 <= draw < 100:
-                    raise ValueError(f"{path}: invalid recovery draw {draw}")
+                    raise ValueError(f"{path}: invalid {kind} value {draw}")
                 counts[kind] += 1
             elif kind == "begin_cure":
                 phase = event["pass"]
@@ -337,7 +338,8 @@ def effect_receipt(path, policy_calls):
                 counts["stair_succeeded" if result["succeeded"] else "stair_failed"] += 1
             else:
                 raise ValueError(f"{path}: unknown observed effect {kind}")
-    for effect, policy in (("recovery_draw", "recovery_roll"), ("landing_draws", "landing_risk"),
+    for effect, policy in (("recovery_draw", "recovery_roll"),
+                           ("combat_healing_draw", "combat_healing_roll"), ("landing_draws", "landing_risk"),
                            ("healing_rest", "healing_rest"), ("mana_rest", "mana_rest"),
                            ("rod_rest", "rod_rest"),
                            ("caution_move", "caution_move"), ("critical_escape", "critical_escape"),

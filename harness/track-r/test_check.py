@@ -31,6 +31,7 @@ class GateTests(unittest.TestCase):
     def write_receipt(self, arm, calls, mismatches=0, entry="wall_like"):
         entries = {name: {"calls": 42, "mismatches": 0, "first": None} for name in ENTRIES}
         entries["recovery_roll"]["calls"] = 2
+        entries["combat_healing_roll"]["calls"] = 1
         entries["landing_risk"]["calls"] = 1
         entries["caution_move"]["calls"] = 1
         entries["critical_escape"]["calls"] = 1
@@ -55,6 +56,7 @@ class GateTests(unittest.TestCase):
     def write_effects(self, arm, draws=(3, 71)):
         events = [{"event": "recovery_draw", "draw": draw} for draw in draws]
         events += [
+            {"event": "combat_healing_draw", "draw": 47},
             {"event": "rest", "kind": "healing", "effect": "note"},
             {"event": "rest", "kind": "healing", "effect": "keys", "command": ord("&")},
             {"event": "rest", "kind": "healing", "effect": "reset_bounce"},

@@ -95,9 +95,11 @@ enum Entry {
     StandardEscape,
     RetreatRoute,
     ThreatSpeed,
+    CombatHealing,
+    CombatHealingRoll,
 }
 
-const ENTRIES: [Entry; 49] = [
+const ENTRIES: [Entry; 51] = [
     Entry::WallLike,
     Entry::MonsterDanger,
     Entry::GridDanger,
@@ -147,6 +149,8 @@ const ENTRIES: [Entry; 49] = [
     Entry::StandardEscape,
     Entry::RetreatRoute,
     Entry::ThreatSpeed,
+    Entry::CombatHealing,
+    Entry::CombatHealingRoll,
 ];
 
 impl Entry {
@@ -201,6 +205,8 @@ impl Entry {
             Self::StandardEscape => "standard_escape",
             Self::RetreatRoute => "retreat_route",
             Self::ThreatSpeed => "threat_speed",
+            Self::CombatHealing => "combat_healing",
+            Self::CombatHealingRoll => "combat_healing_roll",
         }
     }
 }
@@ -574,6 +580,20 @@ pub(crate) fn standard_escape_plan<const N: usize>(
 
 pub(crate) fn emergency_plan(native: fn() -> escape::EmergencyPlan) -> escape::EmergencyPlan {
     decide(Entry::EmergencyEscape, native(), escape::EmergencyPlan::new, || "null".into())
+}
+
+pub(crate) fn combat_healing(
+    input: recovery::CombatHealing,
+    native: fn(recovery::CombatHealing) -> recovery::HealingAmounts,
+) -> recovery::HealingAmounts {
+    decide(Entry::CombatHealing, native(input), || input.amounts(), || format!("\"{input:?}\""))
+}
+
+pub(crate) fn combat_healing_roll(
+    input: recovery::CombatHealingRoll,
+    native: fn(recovery::CombatHealingRoll) -> bool,
+) -> bool {
+    decide(Entry::CombatHealingRoll, native(input), || input.defer(), || format!("\"{input:?}\""))
 }
 
 pub(crate) fn rest_needed(
