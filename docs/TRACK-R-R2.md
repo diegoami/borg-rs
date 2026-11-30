@@ -319,3 +319,14 @@ formulas. Ranged cold follows the ranged vulnerability rule. Poison
 bolts add no fear, and the donor's resistance checks can suppress fear
 from poison breath and balls. The native caller still classifies bolts
 for trajectory checks, including the immune acid case.
+
+## Summoning fear
+
+The saved suite requires summoning coverage because the opening smoke
+runs do not summon. Any summons reached in other suites are still compared.
+
+The native caller still scans the same grids in the same order and
+carries the protected-space total between spells. The typed score
+keeps the protection and ward multipliers, the distinct near-unique
+rules for Ainu and unique summons, and division before the summoner's
+unique discount. The single-monster case keeps its undiscounted score.

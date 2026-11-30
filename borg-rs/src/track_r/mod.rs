@@ -81,9 +81,10 @@ enum Entry {
     BlowArmor,
     ImpactBlow,
     ElementalSpell,
+    SummonThreat,
 }
 
-const ENTRIES: [Entry; 35] = [
+const ENTRIES: [Entry; 36] = [
     Entry::WallLike,
     Entry::MonsterDanger,
     Entry::GridDanger,
@@ -119,6 +120,7 @@ const ENTRIES: [Entry; 35] = [
     Entry::BlowArmor,
     Entry::ImpactBlow,
     Entry::ElementalSpell,
+    Entry::SummonThreat,
 ];
 
 impl Entry {
@@ -159,6 +161,7 @@ impl Entry {
             Self::BlowArmor => "blow_armor",
             Self::ImpactBlow => "impact_blow",
             Self::ElementalSpell => "elemental_spell",
+            Self::SummonThreat => "summon_threat",
         }
     }
 }
@@ -622,6 +625,19 @@ pub(crate) fn elemental_spell(
         format!(
             "{{\"element\":\"{:?}\",\"delivery\":\"{:?}\",\"defense\":\"{:?}\"}}",
             input.element, input.delivery, input.defense
+        )
+    })
+}
+
+pub(crate) fn summon_threat(
+    input: assessment::SummonThreat,
+    native: fn(assessment::SummonThreat) -> i32,
+) -> i32 {
+    decide(Entry::SummonThreat, native(input), || input.fear(), || {
+        format!(
+            "{{\"kind\":\"{:?}\",\"power\":{},\"safe_spots\":{},\"protected_from_evil\":{},\"warded\":{},\"near_unique\":{},\"unique_summoner\":{}}}",
+            input.kind, input.power, input.safe_spots, input.protected_from_evil, input.warded,
+            input.near_unique, input.unique_summoner
         )
     })
 }

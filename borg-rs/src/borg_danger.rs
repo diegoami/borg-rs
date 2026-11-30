@@ -53,7 +53,7 @@ use crate::state::BorgState;
 use crate::track_r::assessment::{
     BlowArmor, BlowDamage, BlowElement, BlowHit, BlowLoss, BlowStatus, DamageThreat, ElementalBlow,
     ElementalDefense, ElementalDelivery, ElementalSpell, ExperienceLoss, HitRule, ImpactBlow,
-    ImpactKind, LossBlow, SpellElement, StatLoss, StatusBlow,
+    ImpactKind, LossBlow, SpellElement, StatLoss, StatusBlow, SummonKind, SummonThreat,
 };
 use crate::engine;
 
@@ -1461,188 +1461,34 @@ fn borg_danger_spell(
             // One Problem with GOI and Create Door is that the GOI reduces
             // the fear so much that the borg won't cast the Create Door,
             // even though it would be a good idea.
-            RSF_S_KIN => {
-                // This is used to calculate the free squares next to us.
-                // This is important when dealing with summoners.
+            RSF_S_KIN | RSF_S_HI_DEMON | RSF_S_MONSTER | RSF_S_MONSTERS
+            | RSF_S_ANIMAL | RSF_S_SPIDER | RSF_S_HOUND | RSF_S_HYDRA | RSF_S_AINU
+            | RSF_S_DEMON | RSF_S_UNDEAD | RSF_S_DRAGON | RSF_S_HI_UNDEAD | RSF_S_WRAITH
+            | RSF_S_HI_DRAGON | RSF_S_UNIQUE => {
+                let kind = match spell {
+                    RSF_S_KIN => SummonKind::Kin,
+                    RSF_S_HI_DEMON => SummonKind::GreaterDemon,
+                    RSF_S_MONSTER => SummonKind::Monster,
+                    RSF_S_MONSTERS => SummonKind::Monsters,
+                    RSF_S_ANIMAL | RSF_S_SPIDER | RSF_S_HOUND => SummonKind::Beast,
+                    RSF_S_HYDRA => SummonKind::Hydra,
+                    RSF_S_AINU => SummonKind::Ainu,
+                    RSF_S_DEMON | RSF_S_UNDEAD | RSF_S_DRAGON => SummonKind::DemonUndeadDragon,
+                    RSF_S_HI_UNDEAD | RSF_S_WRAITH => SummonKind::GreaterUndead,
+                    RSF_S_HI_DRAGON => SummonKind::GreaterDragon,
+                    _ => SummonKind::Unique,
+                };
                 count_safe_spots(st, kill, &mut spot_safe);
-                if pfe {
-                    p += spell_power;
-                    p /= spot_safe;
-                } else if glyph || create_door || near_unique {
-                    p += spell_power * 3;
-                    p /= spot_safe;
-                } else {
-                    p += spell_power * 7;
-                    p /= spot_safe;
-                }
-                // reduce the fear if it is a unique
-                if unique {
-                    p = p * 75 / 100;
-                }
-            }
-
-            RSF_S_HI_DEMON => {
-                count_safe_spots(st, kill, &mut spot_safe);
-                if pfe {
-                    p += spell_power;
-                    p /= spot_safe;
-                } else if glyph || create_door || near_unique {
-                    p += spell_power * 6;
-                    p /= spot_safe;
-                } else {
-                    p += spell_power * 12;
-                    p /= spot_safe;
-                }
-                // reduce the fear if it is a unique
-                if unique {
-                    p = p * 75 / 100;
-                }
-            }
-
-            RSF_S_MONSTER => {
-                count_safe_spots(st, kill, &mut spot_safe);
-                if pfe || glyph || create_door || near_unique {
-                    p += 0;
-                } else {
-                    p += spell_power * 5;
-                    p /= spot_safe;
-                }
-            }
-
-            RSF_S_MONSTERS => {
-                count_safe_spots(st, kill, &mut spot_safe);
-                if pfe || glyph || create_door || near_unique {
-                    p += 0;
-                } else {
-                    p += spell_power * 7;
-                    p /= spot_safe;
-                }
-                // reduce the fear if it is a unique
-                if unique {
-                    p = p * 75 / 100;
-                }
-            }
-
-            RSF_S_ANIMAL | RSF_S_SPIDER | RSF_S_HOUND => {
-                count_safe_spots(st, kill, &mut spot_safe);
-                if pfe || glyph || create_door || near_unique {
-                    p += 0;
-                } else {
-                    p += spell_power * 5;
-                    p /= spot_safe;
-                }
-                // reduce the fear if it is a unique
-                if unique {
-                    p = p * 75 / 100;
-                }
-            }
-
-            RSF_S_HYDRA => {
-                count_safe_spots(st, kill, &mut spot_safe);
-                if pfe {
-                    p += spell_power;
-                    p /= spot_safe;
-                } else if glyph || create_door || near_unique {
-                    p += spell_power * 2;
-                    p /= spot_safe;
-                } else {
-                    p += spell_power * 5;
-                    p /= spot_safe;
-                }
-                // reduce the fear if it is a unique
-                if unique {
-                    p = p * 75 / 100;
-                }
-            }
-
-            RSF_S_AINU => {
-                count_safe_spots(st, kill, &mut spot_safe);
-                if pfe || near_unique {
-                    p += spell_power;
-                    p /= spot_safe;
-                } else if glyph || create_door || near_unique {
-                    p += spell_power * 3;
-                    p /= spot_safe;
-                } else {
-                    p += spell_power * 7;
-                    p /= spot_safe;
-                }
-                // reduce the fear if it is a unique
-                if unique {
-                    p = p * 75 / 100;
-                }
-            }
-
-            RSF_S_DEMON | RSF_S_UNDEAD | RSF_S_DRAGON => {
-                count_safe_spots(st, kill, &mut spot_safe);
-                if pfe {
-                    p += spell_power;
-                    p /= spot_safe;
-                } else if glyph || create_door || near_unique {
-                    p += spell_power * 3;
-                    p /= spot_safe;
-                } else {
-                    p += spell_power * 7;
-                    p /= spot_safe;
-                }
-                // reduce the fear if it is a unique
-                if unique {
-                    p = (p * 75) / 100;
-                }
-            }
-
-            RSF_S_HI_UNDEAD | RSF_S_WRAITH => {
-                count_safe_spots(st, kill, &mut spot_safe);
-                if pfe {
-                    p += spell_power;
-                    p /= spot_safe;
-                } else if glyph || create_door || near_unique {
-                    p += spell_power * 6;
-                    p /= spot_safe;
-                } else {
-                    p += spell_power * 12;
-                    p /= spot_safe;
-                }
-                // reduce the fear if it is a unique
-                if unique {
-                    p = p * 75 / 100;
-                }
-            }
-
-            RSF_S_HI_DRAGON => {
-                count_safe_spots(st, kill, &mut spot_safe);
-                if pfe {
-                    // (C: no `p += spell_power` here, unlike the others)
-                    p /= spot_safe;
-                } else if glyph || create_door || near_unique {
-                    p += spell_power * 6;
-                    p /= spot_safe;
-                } else {
-                    p += spell_power * 12;
-                    p /= spot_safe;
-                }
-                // reduce the fear if it is a unique
-                if unique {
-                    p = p * 75 / 100;
-                }
-            }
-
-            RSF_S_UNIQUE => {
-                count_safe_spots(st, kill, &mut spot_safe);
-                if pfe {
-                    p += spell_power;
-                    p /= spot_safe;
-                } else if glyph || create_door {
-                    p += spell_power * 3; // slightly reduced danger for unique
-                    p /= spot_safe;
-                } else {
-                    p += spell_power * 6;
-                    p /= spot_safe;
-                }
-                // reduce the fear if it is a unique
-                if unique {
-                    p = p * 75 / 100;
-                }
+                let input = SummonThreat {
+                    kind,
+                    power: spell_power,
+                    safe_spots: spot_safe,
+                    protected_from_evil: pfe,
+                    warded: glyph || create_door,
+                    near_unique,
+                    unique_summoner: unique,
+                };
+                p += crate::track_r::summon_threat(input, native_summon_threat);
             }
 
             _ => {}
@@ -1735,6 +1581,35 @@ fn borg_danger_spell(
         // Average Danger
         av
     }
+}
+
+fn native_summon_threat(input: SummonThreat) -> i32 {
+    use SummonKind::*;
+
+    let sheltered = input.warded || input.near_unique;
+    let protected = input.protected_from_evil;
+    let power = input.power;
+    let fear = match input.kind {
+        Monster | Monsters | Beast => {
+            if protected || sheltered {
+                return 0;
+            }
+            if input.kind == Monsters { power * 7 } else { power * 5 }
+        }
+        Ainu if protected || input.near_unique => power,
+        GreaterDragon if protected => 0,
+        _ if protected => power,
+        Kin | Ainu | DemonUndeadDragon if sheltered => power * 3,
+        Kin | Ainu | DemonUndeadDragon => power * 7,
+        GreaterDemon | GreaterUndead | GreaterDragon if sheltered => power * 6,
+        GreaterDemon | GreaterUndead | GreaterDragon => power * 12,
+        Hydra if sheltered => power * 2,
+        Hydra => power * 5,
+        Unique if input.warded => power * 3,
+        Unique => power * 6,
+    } / input.safe_spots;
+
+    if input.unique_summoner && input.kind != Monster { (fear * 75) / 100 } else { fear }
 }
 
 /// Is the grid a wall/seam grid for the move simulation of
@@ -2884,6 +2759,33 @@ mod tests {
             let expected = DamageThreat { damage, extra_fear };
             assert_eq!(native_elemental_spell(input), expected);
             assert_eq!(input.score(), expected);
+        }
+    }
+
+
+    #[test]
+    fn track_r_summons_keep_wards_near_uniques_and_rounding_distinct() {
+        use SummonKind::*;
+        for (kind, protected_from_evil, warded, near_unique, unique_summoner, expected) in [
+            (Kin, false, false, false, true, 12),
+            (GreaterDemon, false, true, false, false, 14),
+            (GreaterUndead, false, false, false, false, 28),
+            (GreaterDragon, true, false, false, false, 0),
+            (Monster, false, false, false, true, 11),
+            (Monsters, false, false, false, true, 12),
+            (Beast, false, false, true, false, 0),
+            (Hydra, false, true, false, false, 4),
+            (Ainu, false, false, true, false, 2),
+            (DemonUndeadDragon, false, false, true, true, 5),
+            (Unique, false, false, true, true, 10),
+            (Unique, false, true, true, true, 5),
+        ] {
+            let input = SummonThreat {
+                kind, power: 7, safe_spots: 3, protected_from_evil, warded, near_unique,
+                unique_summoner,
+            };
+            assert_eq!(native_summon_threat(input), expected);
+            assert_eq!(input.fear(), expected);
         }
     }
 

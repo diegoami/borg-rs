@@ -529,3 +529,54 @@ impl ElementalSpell {
         DamageThreat { damage: defense.mitigate(damage, false), extra_fear }
     }
 }
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum SummonKind {
+    Kin,
+    GreaterDemon,
+    Monster,
+    Monsters,
+    Beast,
+    Hydra,
+    Ainu,
+    DemonUndeadDragon,
+    GreaterUndead,
+    GreaterDragon,
+    Unique,
+}
+
+#[derive(Clone, Copy)]
+pub(crate) struct SummonThreat {
+    pub(crate) kind: SummonKind,
+    pub(crate) power: i32,
+    pub(crate) safe_spots: i32,
+    pub(crate) protected_from_evil: bool,
+    pub(crate) warded: bool,
+    pub(crate) near_unique: bool,
+    pub(crate) unique_summoner: bool,
+}
+
+impl SummonThreat {
+    pub(crate) fn fear(self) -> i32 {
+        use SummonKind::*;
+        let [protected, sheltered, exposed] = match self.kind {
+            Kin | Ainu | DemonUndeadDragon => [1, 3, 7],
+            GreaterDemon | GreaterUndead => [1, 6, 12],
+            GreaterDragon => [0, 6, 12],
+            Monster | Beast => [0, 0, 5],
+            Monsters => [0, 0, 7],
+            Hydra => [1, 2, 5],
+            Unique => [1, 3, 6],
+        };
+        let multiplier = if self.protected_from_evil || (self.kind == Ainu && self.near_unique) {
+            protected
+        } else if self.warded || (self.near_unique && self.kind != Unique) {
+            sheltered
+        } else {
+            exposed
+        };
+        // A warded summon can skip division entirely.
+        let fear = if multiplier == 0 { 0 } else { self.power * multiplier / self.safe_spots };
+        if self.unique_summoner && self.kind != Monster { fear * 75 / 100 } else { fear }
+    }
+}
