@@ -700,3 +700,88 @@ impl UtilitySpell {
         DamageThreat { damage, extra_fear }
     }
 }
+
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct StunExposure {
+    pub(crate) stunned: bool,
+    pub(crate) heavily_stunned: bool,
+}
+
+impl StunExposure {
+    pub(crate) fn penalty(self, stunned: i32, heavy: i32) -> i32 {
+        stunned * i32::from(self.stunned) + heavy * i32::from(self.heavily_stunned)
+    }
+}
+
+#[derive(Clone, Copy, Debug)]
+pub(crate) enum LightBreathDefense {
+    Resistant,
+    BlindnessResisted,
+    Mage,
+    Ordinary,
+}
+
+#[derive(Clone, Copy, Debug)]
+pub(crate) enum SpecialBreath {
+    Nether { resistant: bool },
+    LightOrDark(LightBreathDefense),
+    Sound { resistant: bool, stun: Option<StunExposure> },
+    Chaos { resistant: bool },
+    Disenchantment { resistant: bool },
+    Nexus { resistant: bool },
+    Time,
+    Inertia,
+    Gravity(Option<StunExposure>),
+    Shards { resistant: bool },
+    Plasma(Option<StunExposure>),
+    Force(Option<StunExposure>),
+    Mana,
+}
+
+#[derive(Clone, Copy)]
+pub(crate) struct BreathThreat {
+    pub(crate) kind: SpecialBreath,
+    pub(crate) hp: i32,
+}
+
+impl BreathThreat {
+    pub(crate) fn score(self) -> DamageThreat {
+        use LightBreathDefense::*;
+        use SpecialBreath::*;
+
+        let (divisor, cap) = match self.kind {
+            Nether { .. } | Chaos { .. } => (6, 600),
+            LightOrDark(_) | Sound { .. } | Disenchantment { .. } | Shards { .. } => (6, 500),
+            Nexus { .. } => (6, 400),
+            Inertia | Force(_) => (6, 200),
+            Plasma(_) => (6, 150),
+            Time => (3, 150),
+            Gravity(_) => (3, 200),
+            Mana => (3, 1600),
+        };
+        let base = (self.hp / divisor).min(cap);
+        let (damage, extra_fear) = match self.kind {
+            Nether { resistant: true } | Shards { resistant: true } => (base * 6 / 9, 0),
+            Nether { resistant: false } => (base, 125),
+            Shards { resistant: false } => (base, 50),
+            LightOrDark(Resistant) => (base * 2 / 3, 0),
+            LightOrDark(BlindnessResisted) => (base, 0),
+            LightOrDark(Mage) => (base, 40),
+            LightOrDark(Ordinary) => (base, 20),
+            Sound { resistant: true, .. } => (base * 5 / 9, 0),
+            Sound { stun: Some(stun), .. } => (base + stun.penalty(500, 1000), 50),
+            Sound { stun: None, .. } => (base, 0),
+            Chaos { resistant: true } => (base * 6 / 9, 100),
+            Chaos { resistant: false } => (base, 300),
+            Disenchantment { resistant: true } | Nexus { resistant: true } => (base * 6 / 10, 0),
+            Disenchantment { resistant: false } => (base, 500),
+            Nexus { resistant: false } | Inertia => (base, 100),
+            Time => (base, 250),
+            Gravity(stun) => (base + stun.map_or(0, |stun| stun.penalty(500, 1000)), 100),
+            Plasma(Some(stun)) => (base + stun.penalty(500, 1000), 100),
+            Force(Some(stun)) => (base + stun.penalty(100, 500), 50),
+            Plasma(None) | Force(None) | Mana => (base, 0),
+        };
+        DamageThreat { damage, extra_fear }
+    }
+}

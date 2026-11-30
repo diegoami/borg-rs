@@ -51,10 +51,12 @@ use crate::headers::list_terrain_h::{
 };
 use crate::state::BorgState;
 use crate::track_r::assessment::{
-    BlowArmor, BlowDamage, BlowElement, BlowHit, BlowLoss, BlowStatus, DamageThreat, ElementalBlow,
+    BlowArmor, BlowDamage, BlowElement, BlowHit, BlowLoss, BlowStatus, BreathThreat, DamageThreat,
+    ElementalBlow,
     ElementalDefense, ElementalDelivery, ElementalSpell, ExperienceLoss, HitRule, ImpactBlow,
-    ImpactKind, LossBlow, Projectile, SpellEffectThreat, SpellElement, SpellMean, SpellPeak,
-    SpellScore, StatLoss, StatusBlow, SummonKind, SummonThreat, UtilitySpell,
+    ImpactKind, LightBreathDefense, LossBlow, Projectile, SpecialBreath, SpellEffectThreat,
+    SpellElement, SpellMean, SpellPeak, SpellScore, StatLoss, StatusBlow, StunExposure, SummonKind,
+    SummonThreat, UtilitySpell,
 };
 use crate::engine;
 
@@ -840,235 +842,44 @@ fn borg_danger_spell(
                 p += score.extra_fear;
             }
 
-            RSF_BR_NETH => 'b: {
-                z = hp / 6;
-                // max damage
-                if z > 600 {
-                    z = 600;
-                }
-                if st.borg.tr(BI_RNTHR) != 0 {
-                    z = (z * 6) / 9;
-                    break 'b;
-                }
-                // Add fear for the effect
-                p += 125;
-            }
-
-            RSF_BR_LIGHT => 'b: {
-                z = hp / 6;
-                // max damage
-                if z > 500 {
-                    z = 500;
-                }
-                if st.borg.tr(BI_RLITE) != 0 {
-                    z = (z * 2) / 3;
-                    break 'b;
-                }
-                if st.borg.tr(BI_RBLIND) != 0 {
-                    break 'b;
-                }
-                p += 20;
-                if st.borg.tr(BI_CLASS) == CLASS_MAGE {
-                    p += 20;
-                }
-            }
-
-            RSF_BR_DARK => 'b: {
-                z = hp / 6;
-                // max damage
-                if z > 500 {
-                    z = 500;
-                }
-                if st.borg.tr(BI_RDARK) != 0 {
-                    z = (z * 2) / 3;
-                }
-                if st.borg.tr(BI_RDARK) != 0 {
-                    break 'b;
-                }
-                if st.borg.tr(BI_RBLIND) != 0 {
-                    break 'b;
-                }
-                p += 20;
-                if st.borg.tr(BI_CLASS) == CLASS_MAGE {
-                    p += 20;
-                }
-            }
-
-            RSF_BR_SOUN => 'b: {
-                z = hp / 6;
-                // max damage
-                if z > 500 {
-                    z = 500;
-                }
-                if st.borg.tr(BI_RSND) != 0 {
-                    z = (z * 5) / 9;
-                }
-                if st.borg.tr(BI_RSND) != 0 || st.borg.tr(BI_PSTUN) != 0 {
-                    break 'b;
-                }
-                // if already stunned be REALLY nervous about this
-                if st.borg.tr(BI_ISSTUN) != 0 {
-                    z += 500;
-                }
-                if st.borg.tr(BI_ISHEAVYSTUN) != 0 {
-                    z += 1000;
-                }
-                // Add fear for the effect
-                p += 50;
-            }
-
-            RSF_BR_CHAO => 'b: {
-                z = hp / 6;
-                // max damage
-                if z > 600 {
-                    z = 600;
-                }
-                if st.borg.tr(BI_RKAOS) != 0 {
-                    z = (z * 6) / 9;
-                }
-                // Add fear for the effect
-                p += 100;
-                if st.borg.tr(BI_RKAOS) != 0 {
-                    break 'b;
-                }
-                p += 200;
-            }
-
-            RSF_BR_DISE => 'b: {
-                z = hp / 6;
-                // max damage
-                if z > 500 {
-                    z = 500;
-                }
-                if st.borg.tr(BI_RDIS) != 0 {
-                    z = (z * 6) / 10;
-                }
-                if st.borg.tr(BI_RDIS) != 0 {
-                    break 'b;
-                }
-                p += 500;
-            }
-
-            RSF_BR_NEXU => 'b: {
-                z = hp / 6;
-                // max damage
-                if z > 400 {
-                    z = 400;
-                }
-                if st.borg.tr(BI_RNXUS) != 0 {
-                    z = (z * 6) / 10;
-                }
-                if st.borg.tr(BI_RNXUS) != 0 {
-                    break 'b;
-                }
-                // Add fear for the effect
-                p += 100;
-            }
-
-            RSF_BR_TIME => {
-                z = hp / 3;
-                // max damage
-                if z > 150 {
-                    z = 150;
-                }
-                // Add fear for the effect
-                p += 250;
-            }
-
-            RSF_BR_INER => {
-                z = hp / 6;
-                // max damage
-                if z > 200 {
-                    z = 200;
-                }
-                // Add fear for the effect
-                p += 100;
-            }
-
-            RSF_BR_GRAV => 'b: {
-                z = hp / 3;
-                // max damage
-                if z > 200 {
-                    z = 200;
-                }
-                // Add fear for the effect
-                p += 100;
-                if st.borg.tr(BI_PSTUN) != 0 {
-                    break 'b;
-                }
-                // if already stunned be REALLY nervous about this
-                if st.borg.tr(BI_ISSTUN) != 0 {
-                    z += 500;
-                }
-                if st.borg.tr(BI_ISHEAVYSTUN) != 0 {
-                    z += 1000;
-                }
-            }
-
-            RSF_BR_SHAR => 'b: {
-                z = hp / 6;
-                // max damage
-                if z > 500 {
-                    z = 500;
-                }
-                if st.borg.tr(BI_RSHRD) != 0 {
-                    z = (z * 6) / 9;
-                }
-                if st.borg.tr(BI_RSHRD) != 0 {
-                    break 'b;
-                }
-                // Add fear for the effect
-                p += 50;
-            }
-
-            RSF_BR_PLAS => 'b: {
-                z = hp / 6;
-                // max damage
-                if z > 150 {
-                    z = 150;
-                }
-                if st.borg.tr(BI_PSTUN) != 0 {
-                    break 'b;
-                }
-                // Pump this up if you have goi so that the borg is sure
-                // to be made nervous
-                p += 100;
-                // if already stunned be REALLY nervous about this
-                if st.borg.tr(BI_ISSTUN) != 0 {
-                    z += 500;
-                }
-                if st.borg.tr(BI_ISHEAVYSTUN) != 0 {
-                    z += 1000;
-                }
-            }
-
-            RSF_BR_WALL => 'b: {
-                z = hp / 6;
-                // max damage
-                if z > 200 {
-                    z = 200;
-                }
-                if st.borg.tr(BI_PSTUN) != 0 {
-                    break 'b;
-                }
-                // if already stunned be REALLY nervous about this
-                if st.borg.tr(BI_ISSTUN) != 0 {
-                    z += 100;
-                }
-                if st.borg.tr(BI_ISHEAVYSTUN) != 0 {
-                    z += 500;
-                }
-                // Add fear for the effect
-                p += 50;
-            }
-
-            RSF_BR_MANA => {
-                // Nothing currently breaths mana but best to have a check
-                z = hp / 3;
-                // max damage
-                if z > 1600 {
-                    z = 1600;
-                }
+            RSF_BR_NETH | RSF_BR_LIGHT | RSF_BR_DARK | RSF_BR_SOUN | RSF_BR_CHAO
+            | RSF_BR_DISE | RSF_BR_NEXU | RSF_BR_TIME | RSF_BR_INER | RSF_BR_GRAV
+            | RSF_BR_SHAR | RSF_BR_PLAS | RSF_BR_WALL | RSF_BR_MANA => {
+                let kind = match spell {
+                    RSF_BR_NETH => SpecialBreath::Nether { resistant: st.borg.tr(BI_RNTHR) != 0 },
+                    RSF_BR_LIGHT | RSF_BR_DARK => {
+                        let resistance = if spell == RSF_BR_LIGHT { BI_RLITE } else { BI_RDARK };
+                        let defense = if st.borg.tr(resistance) != 0 {
+                            LightBreathDefense::Resistant
+                        } else if st.borg.tr(BI_RBLIND) != 0 {
+                            LightBreathDefense::BlindnessResisted
+                        } else if st.borg.tr(BI_CLASS) == CLASS_MAGE {
+                            LightBreathDefense::Mage
+                        } else {
+                            LightBreathDefense::Ordinary
+                        };
+                        SpecialBreath::LightOrDark(defense)
+                    }
+                    RSF_BR_SOUN => {
+                        let resistant = st.borg.tr(BI_RSND) != 0;
+                        let stun = if resistant { None } else { stun_exposure(st) };
+                        SpecialBreath::Sound { resistant, stun }
+                    }
+                    RSF_BR_CHAO => SpecialBreath::Chaos { resistant: st.borg.tr(BI_RKAOS) != 0 },
+                    RSF_BR_DISE => SpecialBreath::Disenchantment { resistant: st.borg.tr(BI_RDIS) != 0 },
+                    RSF_BR_NEXU => SpecialBreath::Nexus { resistant: st.borg.tr(BI_RNXUS) != 0 },
+                    RSF_BR_TIME => SpecialBreath::Time,
+                    RSF_BR_INER => SpecialBreath::Inertia,
+                    RSF_BR_GRAV => SpecialBreath::Gravity(stun_exposure(st)),
+                    RSF_BR_SHAR => SpecialBreath::Shards { resistant: st.borg.tr(BI_RSHRD) != 0 },
+                    RSF_BR_PLAS => SpecialBreath::Plasma(stun_exposure(st)),
+                    RSF_BR_WALL => SpecialBreath::Force(stun_exposure(st)),
+                    _ => SpecialBreath::Mana,
+                };
+                let input = BreathThreat { kind, hp };
+                let score = crate::track_r::breath_threat(input, native_breath_threat);
+                z = score.damage;
+                p += score.extra_fear;
             }
 
             RSF_BOULDER => {
@@ -1472,6 +1283,74 @@ fn borg_danger_spell(
     });
     let score = SpellScore { mean: av, peak };
     crate::track_r::spell_score(score, native_spell_score)
+}
+
+fn stun_exposure(st: &BorgState) -> Option<StunExposure> {
+    (st.borg.tr(BI_PSTUN) == 0).then(|| StunExposure {
+        stunned: st.borg.tr(BI_ISSTUN) != 0,
+        heavily_stunned: st.borg.tr(BI_ISHEAVYSTUN) != 0,
+    })
+}
+
+fn native_breath_threat(input: BreathThreat) -> DamageThreat {
+    use LightBreathDefense::*;
+    use SpecialBreath::*;
+
+    let hp = input.hp;
+    let (mut damage, extra_fear, stun, stunned_bonus, heavy_bonus) = match input.kind {
+        Nether { resistant } => {
+            let damage = (hp / 6).min(600);
+            if resistant { (damage * 6 / 9, 0, None, 0, 0) } else { (damage, 125, None, 0, 0) }
+        }
+        LightOrDark(defense) => {
+            let damage = (hp / 6).min(500);
+            match defense {
+                Resistant => (damage * 2 / 3, 0, None, 0, 0),
+                BlindnessResisted => (damage, 0, None, 0, 0),
+                Mage => (damage, 40, None, 0, 0),
+                Ordinary => (damage, 20, None, 0, 0),
+            }
+        }
+        Sound { resistant, stun } => {
+            let damage = (hp / 6).min(500);
+            if resistant {
+                (damage * 5 / 9, 0, None, 0, 0)
+            } else {
+                (damage, if stun.is_some() { 50 } else { 0 }, stun, 500, 1000)
+            }
+        }
+        Chaos { resistant } => {
+            let damage = (hp / 6).min(600);
+            if resistant { (damage * 6 / 9, 100, None, 0, 0) } else { (damage, 300, None, 0, 0) }
+        }
+        Disenchantment { resistant } => {
+            let damage = (hp / 6).min(500);
+            if resistant { (damage * 6 / 10, 0, None, 0, 0) } else { (damage, 500, None, 0, 0) }
+        }
+        Nexus { resistant } => {
+            let damage = (hp / 6).min(400);
+            if resistant { (damage * 6 / 10, 0, None, 0, 0) } else { (damage, 100, None, 0, 0) }
+        }
+        Time => ((hp / 3).min(150), 250, None, 0, 0),
+        Inertia => ((hp / 6).min(200), 100, None, 0, 0),
+        Gravity(stun) => ((hp / 3).min(200), 100, stun, 500, 1000),
+        Shards { resistant } => {
+            let damage = (hp / 6).min(500);
+            if resistant { (damage * 6 / 9, 0, None, 0, 0) } else { (damage, 50, None, 0, 0) }
+        }
+        Plasma(stun) => ((hp / 6).min(150), if stun.is_some() { 100 } else { 0 }, stun, 500, 1000),
+        Force(stun) => ((hp / 6).min(200), if stun.is_some() { 50 } else { 0 }, stun, 100, 500),
+        Mana => ((hp / 3).min(1600), 0, None, 0, 0),
+    };
+    if let Some(stun) = stun {
+        if stun.stunned {
+            damage += stunned_bonus;
+        }
+        if stun.heavily_stunned {
+            damage += heavy_bonus;
+        }
+    }
+    DamageThreat { damage, extra_fear }
 }
 
 fn native_utility_spell(input: UtilitySpell) -> DamageThreat {
@@ -2804,6 +2683,34 @@ mod tests {
             let expected = DamageThreat { damage, extra_fear };
             assert_eq!(native_utility_spell(spell), expected);
             assert_eq!(spell.score(), expected);
+        }
+    }
+
+
+    #[test]
+    fn track_r_special_breaths_keep_distinct_caps_resistances_and_stun_fear() {
+        let stun = Some(StunExposure { stunned: true, heavily_stunned: true });
+        for (kind, damage, extra_fear) in [
+            (SpecialBreath::Nether { resistant: true }, 333, 0),
+            (SpecialBreath::LightOrDark(LightBreathDefense::Mage), 500, 40),
+            (SpecialBreath::LightOrDark(LightBreathDefense::Resistant), 333, 0),
+            (SpecialBreath::Sound { resistant: true, stun: None }, 277, 0),
+            (SpecialBreath::Sound { resistant: false, stun }, 2000, 50),
+            (SpecialBreath::Chaos { resistant: true }, 333, 100),
+            (SpecialBreath::Disenchantment { resistant: false }, 500, 500),
+            (SpecialBreath::Nexus { resistant: true }, 240, 0),
+            (SpecialBreath::Time, 150, 250),
+            (SpecialBreath::Inertia, 200, 100),
+            (SpecialBreath::Gravity(None), 200, 100),
+            (SpecialBreath::Shards { resistant: true }, 333, 0),
+            (SpecialBreath::Plasma(None), 150, 0),
+            (SpecialBreath::Force(stun), 800, 50),
+            (SpecialBreath::Mana, 1000, 0),
+        ] {
+            let input = BreathThreat { kind, hp: 3000 };
+            let expected = DamageThreat { damage, extra_fear };
+            assert_eq!(native_breath_threat(input), expected);
+            assert_eq!(input.score(), expected);
         }
     }
 

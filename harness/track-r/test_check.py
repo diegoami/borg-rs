@@ -38,6 +38,7 @@ class GateTests(unittest.TestCase):
         entries["rod_rest"]["calls"] = 0
         entries["elemental_spell"]["calls"] = 0
         entries["summon_threat"]["calls"] = 0
+        entries["breath_threat"]["calls"] = 0
         entries["healing_rest"]["calls"] = 1
         entries["mana_rest"]["calls"] = 1
         first = {"input": 5000, "native": 2000, "candidate": 2001} if mismatches else None
@@ -92,6 +93,7 @@ class GateTests(unittest.TestCase):
         self.assertIn("check: rod_rest has no coverage", report["failures"])
         self.assertIn("check: elemental_spell has no coverage", report["failures"])
         self.assertIn("check: summon_threat has no coverage", report["failures"])
+        self.assertIn("check: breath_threat has no coverage", report["failures"])
 
     def test_actual_gameplay_difference(self):
         self.assertFalse(self.gate(same=False))
