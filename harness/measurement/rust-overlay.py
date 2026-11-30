@@ -31,12 +31,32 @@ for source in files:
         data += b'''
 // Build-only BORG_HARNESS observation bridge. C copies values synchronously;
 // no references to BorgState cross the call and no callback reenters Rust.
+extern "C" fn borgh_finish_observer(summary: *const libc::c_char) -> bool {
+    use std::os::unix::ffi::OsStrExt;
+
+    // borgh_finish passes its live command-line argument, or NULL.
+    let path = (!summary.is_null()).then(|| {
+        let bytes = unsafe { std::ffi::CStr::from_ptr(summary) }.to_bytes();
+        std::path::Path::new(std::ffi::OsStr::from_bytes(bytes))
+    });
+    match crate::track_r::write_receipt(path) {
+        Ok(()) => true,
+        Err(err) => {
+            eprintln!("borg: could not write Track R receipt: {err}");
+            false
+        }
+    }
+}
+
 pub(crate) fn borgh_measure(st: &BorgState, decision: bool) {
     unsafe extern "C" {
         fn borgh_setting(index: i32, name: *const libc::c_char, value: i32);
         fn borgh_decision(rng: u32);
         fn borgh_rng(rng: u32);
+        fn borgh_set_finish_observer(observer: extern "C" fn(*const libc::c_char) -> bool);
     }
+    static REGISTER: std::sync::Once = std::sync::Once::new();
+    REGISTER.call_once(|| unsafe { borgh_set_finish_observer(borgh_finish_observer) });
     unsafe {
         for (slot, (index, setting)) in crate::borg_init::target_settings().enumerate() {
             borgh_setting(slot as i32, setting.name.as_ptr(), st.core.cfg[index]);

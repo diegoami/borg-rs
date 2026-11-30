@@ -2321,7 +2321,7 @@ fn danger_one_kill(
             }
 
             // Cannot occupy a wall/seam grid (unless pass_wall or kill_wall)
-            if wall_like(feat) {
+            if crate::track_r::wall_like(g.feat, wall_like) {
                 // legally on a wall of some sort, check for closeness
                 if rf(kill, RF_PASS_WALL) && borg_distance(y_temp, x_temp, y, x) == 1 {
                     b_v1 = v1;
@@ -2436,7 +2436,9 @@ fn danger_one_kill(
             }
 
             // Cannot occupy a wall/seam grid (unless pass_wall or kill_wall)
-            if wall_like(feat) || (cfg!(feature = "vanilla-angband") && feat >= FEAT_GRANITE) {
+            if crate::track_r::wall_like(g.feat, wall_like)
+                || (cfg!(feature = "vanilla-angband") && feat >= FEAT_GRANITE)
+            {
                 // legally on a wall of some sort, check for LOS
                 if rf(kill, RF_PASS_WALL) && borg_projectable(st, y_temp, x_temp, y, x) {
                     b_v2 = v2 * b_q / 10;
@@ -2672,5 +2674,16 @@ mod tests {
         // lava (23), permanent wall and closed doors are not wall/seam grids
         assert!(!wall_like(23));
         assert!(!wall_like(FEAT_CLOSED));
+    }
+
+    #[test]
+    fn track_r_wall_matches_native_for_every_grid_feature() {
+        for feat in u8::MIN..=u8::MAX {
+            assert_eq!(
+                crate::track_r::assessment::wall_like(feat.into()),
+                wall_like(feat.into()),
+                "feature {feat}",
+            );
+        }
     }
 }
