@@ -146,7 +146,7 @@ if [ -n "$(git -C "$ROOT" status --porcelain 2>/dev/null)" ]; then DIRTY=yes; el
     echo "binary_cmake_borg_impl=$CACHE_IMPL"
     echo "build_id_impl=$BID_IMPL"
     for k in git_rev git_dirty inputs_dirty source_sha256 binary_sha256 cc rustc built_utc \
-        parity_target upstream_commit upstream_borg_tree upstream_data_tree port_commit overlay_sha256; do
+        parity_target upstream_commit upstream_borg_tree upstream_data_tree port_commit port_worktree_dirty overlay_sha256; do
         v=$(bid "$k"); if [ -n "$v" ]; then echo "build_id_$k=$v"; fi
     done
     echo "checkout_source_sha256=$CUR_SRC"

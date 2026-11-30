@@ -1,9 +1,10 @@
 # Vanilla Angband parity
 
 The first target is Angband snapshot `4.2.6-297-gc14fa18b0` at
-`c14fa18b0c94c29904ce834f243a5d2af1152935`. A Borg-rs checkpoint can
-use the tag `angband-reference/4.2.6-297-gc14fa18b0` once accepted. The
-upstream source is pinned in [the harness](../harness/vanilla/upstream-commit).
+`c14fa18b0c94c29904ce834f243a5d2af1152935`. The proposed checkpoint tag
+is `angband-reference/4.2.6-297-gc14fa18b0`, pending broader stock-play
+evidence and acceptance. The upstream source is pinned in
+[the harness](../harness/vanilla/upstream-commit).
 [Upstream snapshot](https://github.com/angband/angband/releases/tag/4.2.6-297-gc14fa18b0)
 
 ## Run the smoke check
@@ -19,6 +20,8 @@ harness/vanilla/check.sh /tmp/borg-vanilla-smoke
 Use a fresh output directory. An optional second argument names a local
 Angband Git checkout or mirror containing the pinned commit. This replaces
 the upstream fetch. The Borg-rs inputs come from its committed `HEAD`.
+The output identity and run manifests record whether the source checkout
+had local changes. The staged build uses only committed inputs.
 
 The script stages the exact upstream tree, adds the harness overlay and verifies
 that `src/borg` and `lib` still match the upstream Git trees. The overlay
@@ -28,10 +31,10 @@ The C measurement adapter records effective settings, decision count and Borg
 RNG through the existing observer hooks. [Engine overlay](../harness/vanilla/angband.patch)
 
 Both implementations start from upstream's `borg.txt`. The shared runner
-sets respawn race and class to the case's birth parameters. The initial gate
-covers stock play, with the upstream munchkin and lunal modes off. The Rust
-build uses the vanilla player-options ABI and enables the upstream behavior
-needed by the cases where the patched Borg differs.
+sets respawn race and class to the case's birth parameters. The Rust build
+uses the vanilla player-options ABI and selects vanilla behavior for the
+duration of a run. The evidence below covers stock play. The upstream
+munchkin, lunal and self-lunal modes are outside the Rust port's support.
 
 ## Evidence
 
@@ -44,12 +47,13 @@ and that Rust linked zero C Borg objects. The output directory keeps each
 run, its manifests, the first differences on failure, and the link audit.
 [Smoke recipes](../harness/suites/smoke)
 
-The first validated corpus records 3/3 C/C and 3/3 C/Rust matches.
+The first validated corpus records 3/3 C/C and 3/3 C/Rust matches. These
+opening runs reached at most dungeon depth 2 and character level 3.
 The Rust link audit matched all 154 engine objects and found zero C Borg
 objects. [First vanilla reference](../harness/reference/angband/c14fa18b0c94c29904ce834f243a5d2af1152935)
 
 Stored oracles live at `harness/reference/angband/<upstream-sha>/`.
-Subsequent runs also compare fresh C output with the stored oracle for
-that pin. The comparator checks the target and upstream SHA in the
-manifests before comparing directories. A later upstream snapshot needs
+The smoke check requires the stored oracle for that pin and checks the
+vanilla target and upstream SHA in each fresh manifest before comparing
+directories. A later upstream snapshot needs
 its own source pin, C/C repeat and C/Rust validation.

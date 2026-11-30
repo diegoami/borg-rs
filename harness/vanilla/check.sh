@@ -10,8 +10,15 @@ fi
 
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 PORT_COMMIT="$(git -C "$ROOT" rev-parse HEAD)"
+worktree_status="$(git -C "$ROOT" status --porcelain)"
+if [ -n "$worktree_status" ]; then PORT_WORKTREE_DIRTY=yes; else PORT_WORKTREE_DIRTY=no; fi
 UPSTREAM_COMMIT="$(git -C "$ROOT" show "$PORT_COMMIT:harness/vanilla/upstream-commit")"
 [[ "$UPSTREAM_COMMIT" =~ ^[0-9a-f]{40}$ ]] || { echo "Invalid upstream commit pin" >&2; exit 2; }
+REFERENCE="harness/reference/angband/$UPSTREAM_COMMIT/smoke"
+if ! git -C "$ROOT" cat-file -e "$PORT_COMMIT:$REFERENCE" 2>/dev/null; then
+    echo "Missing frozen vanilla smoke reference at $PORT_COMMIT:$REFERENCE" >&2
+    exit 1
+fi
 OUT="$(realpath -m "$1")"
 STAGE="$OUT/source"
 mkdir -p "$(dirname "$OUT")"
@@ -52,6 +59,7 @@ done
     echo "parity_target=vanilla"
     echo "upstream_commit=$UPSTREAM_COMMIT"
     echo "port_commit=$PORT_COMMIT"
+    echo "port_worktree_dirty=$PORT_WORKTREE_DIRTY"
     echo "upstream_borg_tree=$(git -C "$STAGE" rev-parse HEAD:angband/src/borg)"
     echo "upstream_data_tree=$(git -C "$STAGE" rev-parse HEAD:angband/lib)"
     echo "overlay_sha256=$(sha256sum < "$STAGE/harness/vanilla/angband.patch" | cut -d' ' -f1)"
@@ -64,8 +72,14 @@ build() {
 }
 
 suite() {
+    local manifest="$OUT/$2/manifest"
     env -i PATH="$PATH" BORG_IMPL="$1" JOBS="${JOBS:-3}" RUN_TIMEOUT_SECONDS="${RUN_TIMEOUT_SECONDS:-120}" \
         BORGH_DATA_ROOT="$STAGE/angband/lib" "$STAGE/harness/suite.sh" smoke "$OUT/$2"
+    if ! grep -Fxq 'build_id_parity_target=vanilla' "$manifest" ||
+       ! grep -Fxq "build_id_upstream_commit=$UPSTREAM_COMMIT" "$manifest"; then
+        echo "Expected vanilla parity target at $UPSTREAM_COMMIT in $manifest" >&2
+        return 1
+    fi
 }
 
 build c
@@ -73,12 +87,9 @@ suite c c-first
 suite c c-repeat
 "$STAGE/harness/diff" --suite smoke --expect-impl c "$OUT/c-first" "$OUT/c-repeat" | tee "$OUT/c-reproducibility.log"
 
-REFERENCE="harness/reference/angband/$UPSTREAM_COMMIT/smoke"
-if git -C "$ROOT" cat-file -e "$PORT_COMMIT:$REFERENCE" 2>/dev/null; then
-    mkdir "$OUT/reference"
-    git -C "$ROOT" archive "$PORT_COMMIT" -- "$REFERENCE" | tar -x -C "$OUT/reference"
-    "$STAGE/harness/diff" --suite smoke --expect-impl c "$OUT/reference/$REFERENCE" "$OUT/c-first" | tee "$OUT/frozen-reference.log"
-fi
+mkdir "$OUT/reference"
+git -C "$ROOT" archive "$PORT_COMMIT" -- "$REFERENCE" | tar -x -C "$OUT/reference"
+"$STAGE/harness/diff" --suite smoke --expect-impl c "$OUT/reference/$REFERENCE" "$OUT/c-first" | tee "$OUT/frozen-reference.log"
 
 build rust
 suite rust rust
