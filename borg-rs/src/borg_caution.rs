@@ -58,6 +58,7 @@ use crate::headers::list_tvals_h::{TV_MUSHROOM, TV_POTION, TV_ROD, TV_STAFF};
 use crate::headers::ui_event_h::keycode_t;
 use crate::headers::z_type_h::loc;
 use crate::state::BorgState;
+use crate::track_r::caution::{StairApproach, StairPlan};
 
 const CLASS_WARRIOR: i32 = 0;
 const CLASS_MAGE: i32 = 1;
@@ -839,9 +840,26 @@ fn nearest_free_stair(st: &BorgState, up: bool) -> i32 {
     best
 }
 
+fn native_stair_plan(approach: StairApproach, distance: i32) -> StairPlan {
+    let (reachable, up, note) = match approach {
+        StairApproach::SurvivableAscent => (distance < 3, true, "# Desperate for Stairs (one)"),
+        StairApproach::CloseAscent => (distance <= 2, true, "# Desperate for Stairs (two)"),
+        StairApproach::ScaryAscent => (distance < 20, true, "# Desperate for Stairs (three)"),
+        StairApproach::CloseDescent => (distance <= 2, false, "# Desperate for Stairs (four)"),
+    };
+    if reachable && distance != -1 {
+        StairPlan::Attempt { up, note }
+    } else {
+        StairPlan::OutOfReach
+    }
+}
+
 /// `borg_flow_stair_less/more(GOAL_FLEE, ...)` with `borg.status.desperate`
 /// set around the call; notes `why` when it worked.
-fn desperate_flow(st: &mut BorgState, up: bool, why: &str) -> bool {
+fn desperate_flow(st: &mut BorgState, plan: StairPlan) -> bool {
+    let StairPlan::Attempt { up, note } = plan else {
+        return false;
+    };
     st.borg.status.desperate = true;
     let ok = if up {
         borg_flow_stair_less(st, GOAL_FLEE, false)
@@ -850,7 +868,7 @@ fn desperate_flow(st: &mut BorgState, up: bool, why: &str) -> bool {
     };
     if ok {
         // Note
-        borg_note(st, why);
+        borg_note(st, note);
 
         st.borg.status.desperate = false;
         return true;
@@ -873,21 +891,23 @@ fn desperate_for_stairs(st: &mut BorgState, pos_danger: i32) -> bool {
     // If you are within a few (3) steps of the stairs
     // and you can take some damage to get there
     // go for it
-    if b_j < 3
-        && b_j != -1
+    let ascent = crate::track_r::stair_plan(StairApproach::SurvivableAscent, b_j, native_stair_plan);
+    if ascent != StairPlan::OutOfReach
         && pos_danger < st.borg.tr(BI_CURHP)
-        && desperate_flow(st, true, "# Desperate for Stairs (one)")
+        && desperate_flow(st, ascent)
     {
         return true;
     }
 
     // If you are next to steps of the stairs go for it
-    if b_j <= 2 && b_j != -1 && desperate_flow(st, true, "# Desperate for Stairs (two)") {
+    let ascent = crate::track_r::stair_plan(StairApproach::CloseAscent, b_j, native_stair_plan);
+    if desperate_flow(st, ascent) {
         return true;
     }
 
     // Low level guys tend to waste money reading the recall scrolls
-    if b_j < 20 && b_j != -1 && st.borg.mon.scary && st.borg.tr(BI_CLEVEL) < 20 {
+    let ascent = crate::track_r::stair_plan(StairApproach::ScaryAscent, b_j, native_stair_plan);
+    if ascent != StairPlan::OutOfReach && st.borg.mon.scary && st.borg.tr(BI_CLEVEL) < 20 {
         let mut safe = true;
 
         // do not attempt it if an adjacent monster is faster than me
@@ -917,13 +937,14 @@ fn desperate_for_stairs(st: &mut BorgState, pos_danger: i32) -> bool {
             || !safe
         {
             // try to take them on, you cant outrun them
-        } else if desperate_flow(st, true, "# Desperate for Stairs (three)") {
+        } else if desperate_flow(st, ascent) {
             return true;
         }
     }
 
     // If you are next to steps of the down stairs go for it
-    b_m <= 2 && b_m != -1 && desperate_flow(st, false, "# Desperate for Stairs (four)")
+    let descent = crate::track_r::stair_plan(StairApproach::CloseDescent, b_m, native_stair_plan);
+    desperate_flow(st, descent)
 }
 
 /// Strategic retreat to a "happy" grid in view (the first "Retreat" block
@@ -2100,4 +2121,29 @@ fn buy_time_for_recall(st: &mut BorgState) -> bool {
         return true;
     }
     false
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn track_r_desperate_stairs_preserve_distance_direction_and_note() {
+        for (approach, limit, up, note) in [
+            (StairApproach::SurvivableAscent, 2, true, "# Desperate for Stairs (one)"),
+            (StairApproach::CloseAscent, 2, true, "# Desperate for Stairs (two)"),
+            (StairApproach::ScaryAscent, 19, true, "# Desperate for Stairs (three)"),
+            (StairApproach::CloseDescent, 2, false, "# Desperate for Stairs (four)"),
+        ] {
+            for (distance, expected) in [
+                (-1, StairPlan::OutOfReach),
+                (0, StairPlan::Attempt { up, note }),
+                (limit, StairPlan::Attempt { up, note }),
+                (limit + 1, StairPlan::OutOfReach),
+            ] {
+                assert_eq!(native_stair_plan(approach, distance), expected);
+                assert_eq!(approach.plan(distance), expected);
+            }
+        }
+    }
 }
