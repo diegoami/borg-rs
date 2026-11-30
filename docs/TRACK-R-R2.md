@@ -347,3 +347,11 @@ projectiles, magic missiles, common status spells, and utility fear.
 The native caller still checks status resistance before the saving
 throw and reads mana for Forget only after a failed save. Magic
 Missile retains its bolt trajectory check.
+
+## Non-elemental breaths
+
+The typed calculation covers the remaining breath caps and damage
+divisors. It keeps light and dark blindness fear, the separate sound,
+plasma, and force stun rules, and the fear retained by resisted chaos
+and stun-protected gravity. The native caller still short-circuits
+class and stun observations when protection blocks the effect.
