@@ -7,7 +7,7 @@ from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 import unittest
 
-from check import ARMS, STREAMS, Build, comparison, zoo_paths
+from check import ARMS, ENTRIES, STREAMS, Build, comparison, zoo_paths
 
 
 class GateTests(unittest.TestCase):
@@ -26,10 +26,11 @@ class GateTests(unittest.TestCase):
         for arm in ARMS[1:]:
             self.write_receipt(arm, 42)
 
-    def write_receipt(self, arm, calls, mismatches=0):
-        first = {"feature": 21, "native": True, "candidate": False} if mismatches else None
-        row = {"schema": "borg-rs/track-r-r1@1", "mode": arm,
-               "wall_like": {"calls": calls, "mismatches": mismatches, "first": first}}
+    def write_receipt(self, arm, calls, mismatches=0, entry="wall_like"):
+        entries = {name: {"calls": 42, "mismatches": 0, "first": None} for name in ENTRIES}
+        first = {"input": 5000, "native": 2000, "candidate": 2001} if mismatches else None
+        entries[entry] = {"calls": calls, "mismatches": mismatches, "first": first}
+        row = {"schema": "borg-rs/track-r@2", "mode": arm, "entries": entries}
         (self.dirs[arm] / "track-r.json").write_text(json.dumps(row))
 
     def gate(self, same=True, planned_cells=3):
@@ -45,12 +46,12 @@ class GateTests(unittest.TestCase):
         self.assertFalse(self.gate(same=False))
 
     def test_injected_policy_mismatch(self):
-        self.write_receipt("switch", 42, mismatches=1)
+        self.write_receipt("switch", 42, mismatches=1, entry="monster_danger")
         self.assertFalse(self.gate())
 
     def test_zero_coverage(self):
-        self.write_receipt("check", 0)
-        self.write_receipt("switch", 0)
+        self.write_receipt("check", 0, entry="grid_danger")
+        self.write_receipt("switch", 0, entry="grid_danger")
         self.assertFalse(self.gate())
 
     def test_different_coverage(self):
@@ -67,6 +68,13 @@ class GateTests(unittest.TestCase):
 
     def test_missing_observer_receipt(self):
         (self.dirs["check"] / "track-r.json").unlink()
+        self.assertFalse(self.gate())
+
+    def test_missing_new_policy(self):
+        path = self.dirs["check"] / "track-r.json"
+        row = json.loads(path.read_text())
+        del row["entries"]["monster_danger"]
+        path.write_text(json.dumps(row))
         self.assertFalse(self.gate())
 
     def test_missing_planned_cells(self):

@@ -1,0 +1,38 @@
+# Track R R2 — fight or flee
+
+[R2](https://github.com/diegoami/borg-rs/issues/117) preserves the behavior
+of the #114 Rust donor pinned by the [R1 gate](TRACK-R-R1.md).
+
+## Boundaries
+
+| Source | Native inputs and effects |
+| --- | --- |
+| [Danger](../borg-rs/src/borg_danger.rs) | Race and terrain reads, vault and bounds checks, physical and spell adjustments, and ordered accumulation of monster danger. Keep the reads at the native boundary while moving the arithmetic over typed inputs. |
+| [Caution](../borg-rs/src/borg_caution.rs) | Healing, retreat and flight decisions can write the goal, mana traits and stair flags or queue actions. Compare ordered observations and effects before switching these decisions. |
+| [Escape](../borg-rs/src/borg_escape.rs) | Landing estimates draw RNG and escape attempts may temporarily change mana or commit keys and state. Capture exact draw order and failed as well as successful actions. |
+| [Recovery](../borg-rs/src/borg_recover.rs) | Light maintenance can return before danger or RNG reads. Subsequent rest, spell and item attempts queue actions and change state. Preserve early exits and commit the selected effects once. |
+
+## First danger slice
+
+`MonsterDanger` takes the adjusted physical and ranged scores, the energy
+multiplier, and the optional mean spell frequency. The native boundary
+reads that frequency only for estimates that use it. The candidate
+applies the original frequency buckets and signed integer division, then
+chooses the greater score with an upper limit of 2,000.
+`GridDanger` applies the same upper limit after native accumulation.
+The out-of-bounds return, the earlier adjustments, and the order of
+engine reads and monster visits stay at their existing call sites.
+
+Check uses the native scores. Switch uses the typed scores. Both modes
+record the same inputs and zero-mismatch requirement for each policy.
+`track-r.json` now uses `borg-rs/track-r@2` with an `entries` map. The
+gate requires a receipt per candidate start and nonzero suite-wide
+coverage for each entry. It compares check and switch counts by entry
+and keeps the first differing input. The original R1 receipt format and
+evidence remain available at the accepted #121 commit.
+
+The focused Rust test covers the frequency cutoffs and full-damage
+case, signed truncation, energy scaling and the upper limit. The
+three-arm smoke and Zoo jobs compare the donor and both candidate modes
+on the established fresh starts. Later R2 slices still need targeted
+replays for retreat, stairs, escape, and recovery effects.

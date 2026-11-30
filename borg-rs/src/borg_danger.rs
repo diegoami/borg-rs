@@ -2527,11 +2527,20 @@ fn danger_one_kill(
         v2 /= 6;
     }
 
-    // (C: `#if 0` -- scared monsters still cast spells, they are still
-    // dangerous)
-    if !full_damage {
-        // reduce for frequency.
-        let chance = (r_ptr.freq_innate + r_ptr.freq_spell) / 2;
+    // For full damage the frequency is deliberately not consulted.
+    let input = crate::track_r::assessment::MonsterDanger {
+        physical: v1,
+        ranged: v2,
+        energy: q,
+        spell_frequency: (!full_damage).then(|| (r_ptr.freq_innate + r_ptr.freq_spell) / 2),
+    };
+    crate::track_r::monster_danger(input, native_monster_danger)
+}
+
+fn native_monster_danger(input: crate::track_r::assessment::MonsterDanger) -> i32 {
+    let mut v2 = input.ranged;
+    // Scared monsters can still cast. The reduction follows frequency.
+    if let Some(chance) = input.spell_frequency {
         if chance < 11 {
             v2 = (v2 * 4) / 10;
         } else if chance < 26 {
@@ -2541,22 +2550,11 @@ fn danger_one_kill(
         }
     }
 
-    // Danger
     if v2 != 0 {
-        // Full power
-        let r = q;
-
-        // Total danger
-        v2 = v2 * r / 10;
+        v2 = v2 * input.energy / 10;
     }
 
-    // Maximal danger
-    let p = v1.max(v2);
-    if p > 2000 {
-        2000
-    } else {
-        p
-    }
+    native_grid_danger(input.physical.max(v2))
 }
 
 /// The crush spell condition: the monster dies (less than 4x the borg's
@@ -2645,7 +2643,10 @@ pub fn borg_danger(
         p += danger_one_kill(st, &kill, y, x, c, i, average, full_damage);
     }
 
-    // Return the danger
+    crate::track_r::grid_danger(crate::track_r::assessment::GridDanger(p), native_grid_danger)
+}
+
+fn native_grid_danger(p: i32) -> i32 {
     if p > 2000 {
         2000
     } else {
@@ -2684,6 +2685,30 @@ mod tests {
                 wall_like(feat.into()),
                 "feature {feat}",
             );
+        }
+    }
+
+    #[test]
+    fn track_r_danger_preserves_frequency_buckets_and_integer_arithmetic() {
+        use crate::track_r::assessment::{GridDanger, MonsterDanger};
+
+        for chance in [None, Some(-1), Some(10), Some(11), Some(25), Some(26), Some(50), Some(51)] {
+            for physical in [-320, -1, 0, 720, 2000, 2001] {
+                for ranged in [-217, -1, 0, 217, 2001, 10_000] {
+                    for energy in [0, 1, 9, 10, 11, 24] {
+                        let input = MonsterDanger {
+                            physical,
+                            ranged,
+                            energy,
+                            spell_frequency: chance,
+                        };
+                        assert_eq!(input.score(), native_monster_danger(input));
+                    }
+                }
+            }
+        }
+        for total in [i32::MIN, -1, 0, 1999, 2000, 2001, i32::MAX] {
+            assert_eq!(GridDanger(total).score(), native_grid_danger(total));
         }
     }
 }
