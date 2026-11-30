@@ -40,7 +40,7 @@ use crate::borg_flow_misc::{
 };
 use crate::borg_flow_stairs::{borg_flow_stair_both, borg_flow_stair_less, borg_flow_stair_more};
 use crate::borg_flow_take::{borg_delete_take, borg_flow_take};
-use crate::borg_io::{borg_keypress, borg_note, ESCAPE, KC_ENTER};
+use crate::borg_io::{borg_keypress, borg_note, ESCAPE};
 use crate::borg_item_enchant::borg_enchanting;
 use crate::borg_item_use::{
     borg_activate_item, borg_read_scroll, borg_recharging, borg_use_staff, borg_use_things,
@@ -61,7 +61,7 @@ use crate::borg_store_sell::borg_count_sell;
 use crate::borg_trip;
 use crate::borg_think_dungeon_util::{
     borg_excavate_vault, borg_leave_level, borg_money_scum, borg_think_dungeon_light,
-    borg_think_stair_scum,
+    borg_think_stair_scum, wait_for_recall,
 };
 use crate::borg_think_store::borg_choose_shop;
 use crate::borg_trait::borg_notice;
@@ -84,6 +84,7 @@ use crate::state::BorgState;
 use crate::track_r;
 use crate::track_r::dungeon::{DungeonAction, DungeonPhase, DungeonPlan, FlowGoal};
 use crate::track_r::effects::Effect;
+use crate::track_r::navigation::{LeashDecision, RecallWait, StairLeash};
 
 /// borg-think-dungeon.c globals: the current level "feeling".
 #[derive(Default)]
@@ -539,6 +540,16 @@ fn boost_bravery(st: &mut BorgState, n: i32, to: i32, before: impl FnOnce(&mut B
     done
 }
 
+fn native_stair_leash(input: StairLeash) -> LeashDecision {
+    if !input.returning && input.distance > input.limit {
+        LeashDecision::Return
+    } else if input.returning && input.distance < 3 {
+        LeashDecision::Clear
+    } else {
+        LeashDecision::Keep
+    }
+}
+
 fn native_dungeon_plan(phase: DungeonPhase) -> DungeonPlan {
     use DungeonAction::*;
     use FlowGoal::*;
@@ -804,25 +815,18 @@ pub fn borg_think_dungeon(st: &mut BorgState) -> bool {
 
         let leash = st.borg.tr(BI_CLEVEL).wrapping_mul(3).wrapping_add(14);
 
-        /* Return to the upstair-- too far away? */
-        if !st.borg.goal.less && b_j > leash {
-            /* Return to Stairs */
-            if !st.borg.goal.less {
-                /* Note */
+        let input = StairLeash { distance: b_j, limit: leash, returning: st.borg.goal.less };
+        match track_r::stair_leash(input, native_stair_leash) {
+            LeashDecision::Return => {
                 borg_note(st, &format!("# Return to Stair (wandered too far.  Leash: {leash})"));
-
-                /* Start returning */
                 st.borg.goal.less = true;
             }
-        }
-        /* Clear the flag to Return to the upstair-- we are close enough now */
-        else if st.borg.goal.less && b_j < 3 {
-            /* Note */
-            borg_note(st, "# Close enough to Stair.");
-
-            /* Clear the flag */
-            st.borg.goal.less = false;
-            st.borg.goal.type_0 = 0;
+            LeashDecision::Clear => {
+                borg_note(st, "# Close enough to Stair.");
+                st.borg.goal.less = false;
+                st.borg.goal.type_0 = 0;
+            }
+            LeashDecision::Keep => {}
         }
     }
 
@@ -1273,20 +1277,11 @@ pub fn borg_think_dungeon(st: &mut BorgState) -> bool {
 
     /*** Wait for recall ***/
 
-    /* Wait for recall, unless in danger */
-    if st.borg.goal.recalling != 0
-        && borg_danger(st, st.borg.c.y, st.borg.c.x, 1, true, false) <= 0
-    {
-        /* Take note */
-        borg_note(st, "# Waiting for Recall...");
-
-        /* Rest until done */
-        borg_keypress(st, key(b'R'));
-        borg_keypress(st, key(b'9'));
-        borg_keypress(st, KC_ENTER);
-
-        /* Done */
-        return true;
+    if st.borg.goal.recalling != 0 {
+        let danger = borg_danger(st, st.borg.c.y, st.borg.c.x, 1, true, false);
+        if wait_for_recall(st, RecallWait::SafeGrid { danger }) {
+            return true;
+        }
     }
 
     /*** Nothing to do ***/

@@ -181,3 +181,70 @@ impl UpStairSearch {
         }
     }
 }
+
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct StairLeash {
+    pub distance: i32,
+    pub limit: i32,
+    pub returning: bool,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum LeashDecision {
+    Keep,
+    Return,
+    Clear,
+}
+
+impl fmt::Display for LeashDecision {
+    fn fmt(&self, out: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(out, "\"{self:?}\"")
+    }
+}
+
+impl StairLeash {
+    pub(crate) fn decision(self) -> LeashDecision {
+        match self.returning {
+            false if self.distance > self.limit => LeashDecision::Return,
+            true if self.distance < 3 => LeashDecision::Clear,
+            _ => LeashDecision::Keep,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug)]
+pub(crate) enum RecallWait {
+    NoLight { pending: bool },
+    SafeGrid { danger: i32 },
+}
+
+impl RecallWait {
+    pub(crate) fn should_wait(self) -> bool {
+        match self {
+            Self::NoLight { pending } => pending,
+            Self::SafeGrid { danger } => danger <= 0,
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn stair_leash_keeps_exact_return_and_clear_thresholds() {
+        let start = StairLeash { distance: 23, limit: 23, returning: false };
+        assert_eq!(start.decision(), LeashDecision::Keep);
+        assert_eq!(StairLeash { distance: 24, ..start }.decision(), LeashDecision::Return);
+        assert_eq!(StairLeash { distance: 3, returning: true, ..start }.decision(), LeashDecision::Keep);
+        assert_eq!(StairLeash { distance: 2, returning: true, ..start }.decision(), LeashDecision::Clear);
+    }
+
+    #[test]
+    fn recall_wait_depends_on_pending_recall_or_local_danger() {
+        assert!(RecallWait::NoLight { pending: true }.should_wait());
+        assert!(!RecallWait::NoLight { pending: false }.should_wait());
+        assert!(RecallWait::SafeGrid { danger: 0 }.should_wait());
+        assert!(!RecallWait::SafeGrid { danger: 1 }.should_wait());
+    }
+}

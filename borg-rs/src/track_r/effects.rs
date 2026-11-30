@@ -42,6 +42,7 @@ pub(crate) enum Effect {
     FlowTieDraw { bound: u32, draw: i32 },
     FlowCacheReset { grid_flags_cleared: bool, queue_reset: bool, consumed: bool },
     DungeonPhase { phase: DungeonPhase, attempts: usize, succeeded: bool },
+    RecallWait { queue_matches: bool },
     BeginCure(Cure),
     Treatment { treatment: Treatment, succeeded: bool },
     EndCure { succeeded: bool },
@@ -95,6 +96,9 @@ impl Effect {
             }
             Self::DungeonPhase { phase, attempts, succeeded } => {
                 writeln!(out, "{{\"event\":\"dungeon_phase\",\"phase\":\"{phase:?}\",\"attempts\":{attempts},\"succeeded\":{succeeded}}}")
+            }
+            Self::RecallWait { queue_matches } => {
+                writeln!(out, "{{\"event\":\"recall_wait\",\"queue_matches\":{queue_matches}}}")
             }
             Self::BeginCure(Cure::First(cure)) => {
                 writeln!(out, "{{\"event\":\"begin_cure\",\"pass\":\"first\",\"cure\":\"{cure:?}\"}}")

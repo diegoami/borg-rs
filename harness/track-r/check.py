@@ -39,14 +39,15 @@ ENTRIES = (
     "device_failure", "device_readiness", "activation_match", "pack_slot", "wear_preference", "backup_swap",
     "trade_quantity", "store_price", "trade_preference", "trade_keys",
     "flow_risk", "flow_budget", "flow_tie", "flow_cell",
-    "stair_eligibility", "up_stair_search", "dungeon_plan",
+    "stair_eligibility", "up_stair_search", "dungeon_plan", "stair_leash", "recall_wait",
 )
 SAVED_COVERAGE = frozenset({
     "rod_rest", "elemental_spell", "summon_threat", "breath_threat", "special_spell_threat",
     "back_away_danger", "ammo_choice", "defence_improvement", "resistance_projection",
     "attack_wait_effects", "device_failure", "device_readiness", "activation_match", "backup_swap",
+    "recall_wait",
 })
-SAVED_EFFECTS = ("clear_combat_waiting", "wear_trial", "flow_tie_draw", "flow_cache_reset", "dungeon_phase",
+SAVED_EFFECTS = ("clear_combat_waiting", "wear_trial", "flow_tie_draw", "flow_cache_reset", "dungeon_phase", "recall_wait",
                  "trade_Buy", "trade_Sell", "trade_TakeFromHome", "trade_DepositAtHome",
                  "command_Buy", "command_Sell", "command_TakeFromHome", "command_DepositAtHome")
 ZOO_COVERAGE = frozenset({"back_away_tie"})
@@ -320,7 +321,7 @@ def effect_receipt(path, policy_calls):
                            "trade_trial", "trade_Buy", "trade_Sell", "trade_TakeFromHome",
                            "trade_DepositAtHome", "trade_command", "command_Buy", "command_Sell",
                            "command_TakeFromHome", "command_DepositAtHome", "flow_tie_draw", "flow_cache_reset",
-                           "dungeon_phase", *(f"dungeon_{phase}" for phase in DUNGEON_PHASE_ACTIONS)), 0)
+                           "recall_wait", "dungeon_phase", *(f"dungeon_{phase}" for phase in DUNGEON_PHASE_ACTIONS)), 0)
     with path.open() as stream:
         rows = (json.loads(line) for line in stream)
         for event in rows:
@@ -398,6 +399,10 @@ def effect_receipt(path, policy_calls):
                     raise ValueError(f"{path}: invalid dungeon {phase} stop")
                 counts[kind] += 1
                 counts[f"dungeon_{phase}"] += 1
+            elif kind == "recall_wait":
+                if event["queue_matches"] is not True:
+                    raise ValueError(f"{path}: recall wait did not queue its original keys")
+                counts[kind] += 1
             elif kind == "clear_combat_waiting":
                 if event["waiting"] is not False:
                     raise ValueError(f"{path}: combat wait flag was not cleared")

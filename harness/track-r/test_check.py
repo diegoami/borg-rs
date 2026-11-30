@@ -100,6 +100,7 @@ class GateTests(unittest.TestCase):
             *({"event": "trade_command", "trial": kind, "queue_matches": True, "goals_cleared": True}
               for kind in ("Buy", "Sell", "TakeFromHome", "DepositAtHome")),
             {"event": "dungeon_phase", "phase": "Encounter", "attempts": 2, "succeeded": True},
+            {"event": "recall_wait", "queue_matches": True},
             {"event": "combat_scores", "domain": "Defence", "candidates": 3,
              "checksum": "8b117fbd2eae33bf", "best": {"index": -1, "score": 0}, "executed": None},
             {"event": "caution_response", "response": "DefendFirst",

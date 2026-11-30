@@ -142,9 +142,11 @@ enum Entry {
     StairEligibility,
     UpStairSearch,
     DungeonPlan,
+    StairLeash,
+    RecallWait,
 }
 
-const ENTRIES: [Entry; 90] = [
+const ENTRIES: [Entry; 92] = [
     Entry::WallLike,
     Entry::MonsterDanger,
     Entry::GridDanger,
@@ -235,6 +237,8 @@ const ENTRIES: [Entry; 90] = [
     Entry::StairEligibility,
     Entry::UpStairSearch,
     Entry::DungeonPlan,
+    Entry::StairLeash,
+    Entry::RecallWait,
 ];
 
 impl Entry {
@@ -330,6 +334,8 @@ impl Entry {
             Self::StairEligibility => "stair_eligibility",
             Self::UpStairSearch => "up_stair_search",
             Self::DungeonPlan => "dungeon_plan",
+            Self::StairLeash => "stair_leash",
+            Self::RecallWait => "recall_wait",
         }
     }
 }
@@ -890,6 +896,17 @@ pub(crate) fn dungeon_plan(
     native: fn(dungeon::DungeonPhase) -> dungeon::DungeonPlan,
 ) -> dungeon::DungeonPlan {
     decide(Entry::DungeonPlan, native(phase), || phase.plan(), || format!("\"{phase:?}\""))
+}
+
+pub(crate) fn stair_leash(
+    input: navigation::StairLeash,
+    native: fn(navigation::StairLeash) -> navigation::LeashDecision,
+) -> navigation::LeashDecision {
+    decide(Entry::StairLeash, native(input), || input.decision(), || format!("\"{input:?}\""))
+}
+
+pub(crate) fn recall_wait(input: navigation::RecallWait, native: fn(navigation::RecallWait) -> bool) -> bool {
+    decide(Entry::RecallWait, native(input), || input.should_wait(), || format!("\"{input:?}\""))
 }
 
 pub(crate) fn caution_move(
