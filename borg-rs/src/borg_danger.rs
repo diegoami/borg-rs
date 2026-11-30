@@ -53,7 +53,8 @@ use crate::state::BorgState;
 use crate::track_r::assessment::{
     BlowArmor, BlowDamage, BlowElement, BlowHit, BlowLoss, BlowStatus, DamageThreat, ElementalBlow,
     ElementalDefense, ElementalDelivery, ElementalSpell, ExperienceLoss, HitRule, ImpactBlow,
-    ImpactKind, LossBlow, SpellElement, StatLoss, StatusBlow, SummonKind, SummonThreat,
+    ImpactKind, LossBlow, SpellEffectThreat, SpellElement, SpellMean, SpellPeak, SpellScore,
+    StatLoss, StatusBlow, SummonKind, SummonThreat,
 };
 use crate::engine;
 
@@ -1500,15 +1501,8 @@ fn borg_danger_spell(
             z = 0;
         }
 
-        // Some borgs are concerned with the 'effects' of an attack.  ie, cold
-        // attacks shatter potions, fire attacks burn scrolls, electric attacks
-        // zap rings.
-        if st.borg.tr(BI_MAXDEPTH) >= 75 {
-            p = 0;
-        }
-
-        // Notice damage
-        p += z;
+        let effect = SpellEffectThreat { damage: z, fear: p, max_depth: st.borg.tr(BI_MAXDEPTH) };
+        let p = crate::track_r::spell_effect_threat(effect, native_spell_effect_threat);
 
         // Track the most dangerous spell
         if p > n {
@@ -1519,20 +1513,13 @@ fn borg_danger_spell(
         total_dam += p;
     }
 
-    // reduce by damage reduction
-    total_dam -= st.borg.tr(BI_DAM_RED);
-    if total_dam < 0 {
-        total_dam = 0;
-    }
-
-    // Slightly decrease the danger if the borg is sitting in
-    // a sea of runes.
-    if st.borg.morgoth_position || st.borg.status.anti_summon {
-        total_dam = total_dam * 7 / 10;
-    }
-
-    // Average damage of all the spells & compare to most dangerous spell
-    let av = total_dam / i32::from(kill.ranged_attack);
+    let mean = SpellMean {
+        total: total_dam,
+        damage_reduction: st.borg.tr(BI_DAM_RED),
+        sheltered: st.borg.morgoth_position || st.borg.status.anti_summon,
+        count: i32::from(kill.ranged_attack),
+    };
+    let av = crate::track_r::spell_mean(mean, native_spell_mean);
 
     // If the most dangerous spell is a lot bigger than the average,
     // then return the dangerous one.
@@ -1572,15 +1559,42 @@ fn borg_danger_spell(
     // If the flag is true, then the formula below will be used
     // to determine the returned value.  Currently the elemental
     // resistance spells and PFE have the flag set as false.
-    if !average {
-        return av;
+    let peak = average.then(|| SpellPeak {
+        damage: n,
+        current_hp: (n < av * 15 / 10).then(|| st.borg.tr(BI_CURHP)),
+    });
+    let score = SpellScore { mean: av, peak };
+    crate::track_r::spell_score(score, native_spell_score)
+}
+
+fn native_spell_effect_threat(input: SpellEffectThreat) -> i32 {
+    let mut fear = input.fear;
+    if input.max_depth >= 75 {
+        fear = 0;
     }
-    if n >= av * 15 / 10 || n > st.borg.tr(BI_CURHP) * 8 / 10 {
-        n
-    } else {
-        // Average Danger
-        av
+    fear + input.damage
+}
+
+fn native_spell_mean(input: SpellMean) -> i32 {
+    let mut total = input.total - input.damage_reduction;
+    if total < 0 {
+        total = 0;
     }
+    if input.sheltered {
+        total = total * 7 / 10;
+    }
+    total / input.count
+}
+
+fn native_spell_score(input: SpellScore) -> i32 {
+    if let Some(peak) = input.peak {
+        if peak.damage >= input.mean * 15 / 10
+            || peak.current_hp.is_some_and(|hp| peak.damage > hp * 8 / 10)
+        {
+            return peak.damage;
+        }
+    }
+    input.mean
 }
 
 fn native_summon_threat(input: SummonThreat) -> i32 {
@@ -2786,6 +2800,34 @@ mod tests {
             };
             assert_eq!(native_summon_threat(input), expected);
             assert_eq!(input.fear(), expected);
+        }
+    }
+
+
+    #[test]
+    fn track_r_spell_aggregation_keeps_depth_rounding_and_peak_thresholds() {
+        for (depth, expected) in [(74, 54), (75, 4), (76, 4)] {
+            let input = SpellEffectThreat { damage: 4, fear: 50, max_depth: depth };
+            assert_eq!(native_spell_effect_threat(input), expected);
+            assert_eq!(input.score(), expected);
+        }
+        for (total, damage_reduction, sheltered, count, expected) in [
+            (21, 22, false, 3, 0), (25, 4, false, 3, 7), (25, 4, true, 3, 4),
+            (8, -2, true, 1, 7),
+        ] {
+            let input = SpellMean { total, damage_reduction, sheltered, count };
+            assert_eq!(native_spell_mean(input), expected);
+            assert_eq!(input.score(), expected);
+        }
+        for (peak, expected) in [
+            (None, 20),
+            (Some(SpellPeak { damage: 30, current_hp: None }), 30),
+            (Some(SpellPeak { damage: 28, current_hp: Some(35) }), 20),
+            (Some(SpellPeak { damage: 29, current_hp: Some(35) }), 29),
+        ] {
+            let input = SpellScore { mean: 20, peak };
+            assert_eq!(native_spell_score(input), expected);
+            assert_eq!(input.score(), expected);
         }
     }
 

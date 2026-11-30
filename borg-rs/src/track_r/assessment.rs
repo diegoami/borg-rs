@@ -580,3 +580,59 @@ impl SummonThreat {
         if self.unique_summoner && self.kind != Monster { fear * 75 / 100 } else { fear }
     }
 }
+
+#[derive(Clone, Copy)]
+pub(crate) struct SpellEffectThreat {
+    pub(crate) damage: i32,
+    pub(crate) fear: i32,
+    pub(crate) max_depth: i32,
+}
+
+impl SpellEffectThreat {
+    pub(crate) fn score(self) -> i32 {
+        self.damage + if self.max_depth < 75 { self.fear } else { 0 }
+    }
+}
+
+#[derive(Clone, Copy)]
+pub(crate) struct SpellMean {
+    pub(crate) total: i32,
+    pub(crate) damage_reduction: i32,
+    pub(crate) sheltered: bool,
+    pub(crate) count: i32,
+}
+
+impl SpellMean {
+    pub(crate) fn score(self) -> i32 {
+        let total = (self.total - self.damage_reduction).max(0);
+        let total = if self.sheltered { total * 7 / 10 } else { total };
+        total / self.count
+    }
+}
+
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct SpellPeak {
+    pub(crate) damage: i32,
+    pub(crate) current_hp: Option<i32>,
+}
+
+#[derive(Clone, Copy)]
+pub(crate) struct SpellScore {
+    pub(crate) mean: i32,
+    pub(crate) peak: Option<SpellPeak>,
+}
+
+impl SpellScore {
+    pub(crate) fn score(self) -> i32 {
+        let Some(peak) = self.peak else {
+            return self.mean;
+        };
+        if peak.damage >= self.mean * 15 / 10
+            || peak.current_hp.is_some_and(|hp| peak.damage > hp * 8 / 10)
+        {
+            peak.damage
+        } else {
+            self.mean
+        }
+    }
+}

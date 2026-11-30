@@ -30,6 +30,7 @@ ENTRIES = (
     "caution_move", "emergency_escape", "rest_need", "cheap_recovery", "later_recovery",
     "rod_rest", "reduced_blow", "blow_hit_chance", "elemental_blow", "status_blow", "loss_blow",
     "blow_armor", "impact_blow", "elemental_spell", "summon_threat",
+    "spell_effect_threat", "spell_mean", "spell_score",
 )
 SAVED_COVERAGE = frozenset({"rod_rest", "elemental_spell", "summon_threat"})
 STREAMS = ("keys.log", "messages.log", "state.log", "summary.json")

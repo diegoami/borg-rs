@@ -330,3 +330,12 @@ carries the protected-space total between spells. The typed score
 keeps the protection and ward multipliers, the distinct near-unique
 rules for Ainu and unique summons, and division before the summoner's
 unique discount. The single-monster case keeps its undiscounted score.
+
+## Ranged spell aggregation
+
+The caller keeps bolt trajectory checks ahead of scoring and still
+drops secondary fear at maximum depth 75. The typed mean applies damage
+reduction, the zero floor, and the shelter discount before division.
+Peak selection keeps the inclusive one-and-a-half mean cutoff and the
+strict four-fifths HP cutoff. The HP read is skipped whenever the caller
+requests only the mean or the peak already passes the first comparison.
