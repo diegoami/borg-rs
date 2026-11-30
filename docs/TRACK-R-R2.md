@@ -149,3 +149,12 @@ landing sampler, with the same grid reads, unknown squares and RNG calls.
 The typed policy allows a number of scary landings equal to the current
 tolerance. The native caller logs the same result and attempts a chosen
 action in its original position.
+
+## Desperate stair approaches
+
+The native caller finds the nearest unoccupied up and down stair in
+order. Each approach compares a typed route and success note before
+any flow attempt. HP, level and nearby monster checks still occur where
+the donor made them. The caller attempts the chosen flow once with the
+desperation flag set, logs only success, and clears the flag after
+either outcome. A failed flow still falls through to the next approach.

@@ -8,6 +8,7 @@ use std::path::Path;
 use std::sync::{Mutex, OnceLock};
 
 pub(crate) mod assessment;
+pub(crate) mod caution;
 pub(crate) mod escape;
 pub(crate) mod recovery;
 
@@ -63,9 +64,10 @@ enum Entry {
     EscapeCastingRisk,
     EscapeThreshold,
     LandingRisk,
+    DesperateStairs,
 }
 
-const ENTRIES: [Entry; 19] = [
+const ENTRIES: [Entry; 20] = [
     Entry::WallLike,
     Entry::MonsterDanger,
     Entry::GridDanger,
@@ -85,6 +87,7 @@ const ENTRIES: [Entry; 19] = [
     Entry::EscapeCastingRisk,
     Entry::EscapeThreshold,
     Entry::LandingRisk,
+    Entry::DesperateStairs,
 ];
 
 impl Entry {
@@ -109,6 +112,7 @@ impl Entry {
             Self::EscapeCastingRisk => "escape_casting_risk",
             Self::EscapeThreshold => "escape_threshold",
             Self::LandingRisk => "landing_risk",
+            Self::DesperateStairs => "desperate_stairs",
         }
     }
 }
@@ -402,6 +406,19 @@ pub(crate) fn landing_is_scary(
             input.scary_squares, input.tolerance
         )
     })
+}
+
+pub(crate) fn stair_plan(
+    approach: caution::StairApproach,
+    distance: i32,
+    native: fn(caution::StairApproach, i32) -> caution::StairPlan,
+) -> caution::StairPlan {
+    decide(
+        Entry::DesperateStairs,
+        native(approach, distance),
+        || approach.plan(distance),
+        || format!("{{\"approach\":\"{approach:?}\",\"distance\":{distance}}}"),
+    )
 }
 
 // Called by the build-only borgh adapter. Normal gameplay never opens a
