@@ -10,6 +10,7 @@ use std::sync::{Mutex, OnceLock};
 pub(crate) mod assessment;
 pub(crate) mod caution;
 pub(crate) mod combat;
+pub(crate) mod dungeon;
 pub(crate) mod effects;
 pub(crate) mod equipment;
 pub(crate) mod escape;
@@ -136,9 +137,17 @@ enum Entry {
     TradeKeys,
     FlowRisk,
     FlowBudget,
+    FlowTie,
+    FlowCell,
+    StairEligibility,
+    UpStairSearch,
+    DungeonPlan,
+    StairLeash,
+    RecallWait,
+    DirectGrid,
 }
 
-const ENTRIES: [Entry; 85] = [
+const ENTRIES: [Entry; 93] = [
     Entry::WallLike,
     Entry::MonsterDanger,
     Entry::GridDanger,
@@ -224,6 +233,14 @@ const ENTRIES: [Entry; 85] = [
     Entry::TradeKeys,
     Entry::FlowRisk,
     Entry::FlowBudget,
+    Entry::FlowTie,
+    Entry::FlowCell,
+    Entry::StairEligibility,
+    Entry::UpStairSearch,
+    Entry::DungeonPlan,
+    Entry::StairLeash,
+    Entry::RecallWait,
+    Entry::DirectGrid,
 ];
 
 impl Entry {
@@ -314,6 +331,14 @@ impl Entry {
             Self::TradeKeys => "trade_keys",
             Self::FlowRisk => "flow_risk",
             Self::FlowBudget => "flow_budget",
+            Self::FlowTie => "flow_tie",
+            Self::FlowCell => "flow_cell",
+            Self::StairEligibility => "stair_eligibility",
+            Self::UpStairSearch => "up_stair_search",
+            Self::DungeonPlan => "dungeon_plan",
+            Self::StairLeash => "stair_leash",
+            Self::RecallWait => "recall_wait",
+            Self::DirectGrid => "direct_grid",
         }
     }
 }
@@ -839,6 +864,62 @@ pub(crate) fn flow_risk(input: navigation::FlowRisk, native: fn(navigation::Flow
 
 pub(crate) fn flow_budget(input: navigation::FlowBudget, native: fn(navigation::FlowBudget) -> bool) -> bool {
     decide(Entry::FlowBudget, native(input), || input.can_expand(), || format!("\"{input:?}\""))
+}
+
+pub(crate) fn flow_tie(
+    input: navigation::FlowTie,
+    native: fn(navigation::FlowTie) -> navigation::FlowTiePlan,
+) -> navigation::FlowTiePlan {
+    decide(Entry::FlowTie, native(input), || input.plan(), || format!("\"{input:?}\""))
+}
+
+pub(crate) fn flow_cell(
+    input: navigation::FlowCell,
+    native: fn(navigation::FlowCell) -> navigation::FlowCellPlan,
+) -> navigation::FlowCellPlan {
+    decide(Entry::FlowCell, native(input), || input.plan(), || format!("\"{input:?}\""))
+}
+
+pub(crate) fn stair_allowed(
+    input: navigation::StairEligibility,
+    native: fn(navigation::StairEligibility) -> bool,
+) -> bool {
+    decide(Entry::StairEligibility, native(input), || input.allowed(), || format!("\"{input:?}\""))
+}
+
+pub(crate) fn up_stair_search(
+    input: navigation::UpStairSearch,
+    native: fn(navigation::UpStairSearch) -> navigation::StairSpread,
+) -> navigation::StairSpread {
+    decide(Entry::UpStairSearch, native(input), || input.spread(), || format!("\"{input:?}\""))
+}
+
+pub(crate) fn dungeon_plan(
+    phase: dungeon::DungeonPhase,
+    native: fn(dungeon::DungeonPhase) -> dungeon::DungeonPlan,
+) -> dungeon::DungeonPlan {
+    decide(Entry::DungeonPlan, native(phase), || phase.plan(), || format!("\"{phase:?}\""))
+}
+
+pub(crate) fn stair_leash(
+    input: navigation::StairLeash,
+    native: fn(navigation::StairLeash) -> navigation::LeashDecision,
+) -> navigation::LeashDecision {
+    decide(Entry::StairLeash, native(input), || input.decision(), || format!("\"{input:?}\""))
+}
+
+pub(crate) fn recall_wait(input: navigation::RecallWait, native: fn(navigation::RecallWait) -> bool) -> bool {
+    decide(Entry::RecallWait, native(input), || input.should_wait(), || format!("\"{input:?}\""))
+}
+
+pub(crate) fn direct_grid(
+    path: navigation::DirectPath,
+    distance: i32,
+    native: fn(navigation::DirectPath, i32) -> navigation::DirectGrid,
+) -> navigation::DirectGrid {
+    decide(Entry::DirectGrid, native(path, distance), || path.grid(distance), || {
+        format!("{{\"path\":\"{path:?}\",\"distance\":{distance}}}")
+    })
 }
 
 pub(crate) fn caution_move(

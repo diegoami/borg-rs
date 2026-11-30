@@ -63,6 +63,9 @@ use crate::headers::list_terrain_h::{
 use crate::headers::ui_event_h::keycode_t;
 use crate::headers::z_type_h::loc;
 use crate::state::BorgState;
+use crate::track_r;
+use crate::track_r::effects::Effect;
+use crate::track_r::navigation::RecallWait;
 
 /// `GOAL_TAKE` (borg-flow.h)
 const GOAL_TAKE: i32 = 2;
@@ -191,6 +194,37 @@ pub fn borg_money_scum(st: &mut BorgState) -> bool {
     true
 }
 
+fn native_recall_wait(wait: RecallWait) -> bool {
+    match wait {
+        RecallWait::NoLight { pending } => pending,
+        RecallWait::SafeGrid { danger } => {
+            if danger > 0 {
+                return false;
+            }
+            true
+        }
+    }
+}
+
+pub(crate) fn wait_for_recall(st: &mut BorgState, wait: RecallWait) -> bool {
+    if !track_r::recall_wait(wait, native_recall_wait) {
+        return false;
+    }
+
+    if matches!(wait, RecallWait::SafeGrid { .. }) {
+        borg_note(st, "# Waiting for Recall...");
+    }
+    let start = track_r::observing().then(|| st.io.queued_position());
+    let keys = [key(b'R'), key(b'9'), KC_ENTER];
+    for key in keys {
+        borg_keypress(st, key);
+    }
+    if let Some(start) = start {
+        track_r::observe(Effect::RecallWait { queue_matches: st.io.queued_since(start).eq(keys) });
+    }
+    true
+}
+
 /// Attempt a series of maneuvers to stay alive when you run out of light
 pub fn borg_think_dungeon_light(st: &mut BorgState) -> bool {
     /* Consume needed things */
@@ -206,12 +240,8 @@ pub fn borg_think_dungeon_light(st: &mut BorgState) -> bool {
         return false;
     }
 
-    /* I am recalling, sit here till it engages. */
-    if st.borg.goal.recalling != 0 {
-        /* just wait */
-        borg_keypress(st, key(b'R'));
-        borg_keypress(st, key(b'9'));
-        borg_keypress(st, KC_ENTER);
+    let wait = RecallWait::NoLight { pending: st.borg.goal.recalling != 0 };
+    if wait_for_recall(st, wait) {
         return true;
     }
 

@@ -48,7 +48,8 @@ use crate::headers::ui_event_h::keycode_t;
 use crate::headers::z_type_h::loc;
 use crate::state::BorgState;
 use crate::track_r;
-use crate::track_r::navigation::{FlowBudget, FlowRisk};
+use crate::track_r::effects::Effect;
+use crate::track_r::navigation::{FlowBudget, FlowCell, FlowCellPlan, FlowRisk, FlowTie, FlowTiePlan};
 use crate::{borg_flow_glyph, borg_flow_kill, borg_flow_misc, borg_flow_stairs, borg_flow_take, engine};
 
 /// Size of the circular flow queue (`AUTO_FLOW_MAX`).
@@ -301,7 +302,8 @@ pub fn borg_flow_clear(st: &mut BorgState) {
     copy_data(&mut f.data_cost, &f.data_hard);
 
     /* Wipe costs and danger */
-    if st.danger.wipe {
+    let wipe = st.danger.wipe;
+    if wipe {
         /* Wipe the "know" flags */
         zero_data(&mut f.data_know);
 
@@ -315,6 +317,14 @@ pub fn borg_flow_clear(st: &mut BorgState) {
     /* Start over */
     f.head = 0;
     f.tail = 0;
+
+    if wipe && track_r::observing() {
+        track_r::observe(Effect::FlowCacheReset {
+            grid_flags_cleared: f.data_know.iter().chain(&f.data_icky).flatten().all(|&flag| flag == 0),
+            queue_reset: f.head == 0 && f.tail == 0,
+            consumed: !st.danger.wipe,
+        });
+    }
 }
 
 /// The "Increase bravery" chain: how much danger a grid may have before it
@@ -331,6 +341,7 @@ fn flow_fear(st: &BorgState) -> i32 {
         ignoring: b.goal.ignoring,
         elapsed: b.time.now - b.time.level,
         food: b.tr(BI_FOOD),
+        direct: false,
     };
     track_r::flow_risk(input, native_flow_risk)
 }
@@ -652,36 +663,8 @@ pub fn borg_flow_spread(
                 continue;
             }
 
-            /* Ignore "icky" grids */
-            if st.flow.data_icky[y as usize][x as usize] != 0 {
+            if !flow_cell_is_usable(st, y, x, false) {
                 continue;
-            }
-
-            /* Analyze every grid once (unless this mode skips the danger
-             * check) */
-            let ignores_danger = borg_flow_ignores_danger(st);
-            if st.flow.data_know[y as usize][x as usize] == 0
-                && (cfg!(feature = "vanilla-angband") || !ignores_danger)
-            {
-                /* Mark as known */
-                st.flow.data_know[y as usize][x as usize] = 1;
-
-                if !ignores_danger {
-                    /* Get the danger */
-                    let p = borg_danger(st, y, x, 1, true, false);
-
-                    /* Increase bravery */
-                    let fear = flow_fear(st);
-
-                    /* Dangerous grid */
-                    if p > fear {
-                        /* Mark as icky */
-                        st.flow.data_icky[y as usize][x as usize] = 1;
-
-                        /* Ignore this grid */
-                        continue;
-                    }
-                }
             }
 
             /* Save the flow cost */
@@ -708,37 +691,49 @@ fn borg_flow_ignores_danger(st: &BorgState) -> bool {
     st.borg.status.desperate || st.borg.status.digging
 }
 
+fn native_flow_cell(input: FlowCell) -> FlowCellPlan {
+    if input.blocked {
+        return FlowCellPlan::Block;
+    }
+    if !input.known && (input.vanilla || !input.ignores_danger) {
+        if input.seed || !input.ignores_danger {
+            return FlowCellPlan::Assess;
+        }
+        return FlowCellPlan::MarkKnown;
+    }
+    FlowCellPlan::Use
+}
+
+fn flow_cell_is_usable(st: &mut BorgState, y: i32, x: i32, seed: bool) -> bool {
+    let (row, column) = (y as usize, x as usize);
+    let input = FlowCell {
+        known: st.flow.data_know[row][column] != 0,
+        blocked: st.flow.data_icky[row][column] != 0,
+        ignores_danger: borg_flow_ignores_danger(st),
+        vanilla: cfg!(feature = "vanilla-angband"),
+        seed,
+    };
+    match track_r::flow_cell(input, native_flow_cell) {
+        FlowCellPlan::Block => return false,
+        FlowCellPlan::Use => {}
+        FlowCellPlan::MarkKnown => st.flow.data_know[row][column] = 1,
+        FlowCellPlan::Assess => {
+            st.flow.data_know[row][column] = 1;
+            let danger = borg_danger(st, y, x, 1, true, false);
+            let fear = flow_fear(st);
+            if danger > fear && !input.ignores_danger {
+                st.flow.data_icky[row][column] = 1;
+                return false;
+            }
+        }
+    }
+    true
+}
+
 /// Enqueue a fresh (legal) starting grid, if it is safe.
 pub fn borg_flow_enqueue_grid(st: &mut BorgState, y: i32, x: i32) {
-    /* Avoid icky grids */
-    if st.flow.data_icky[y as usize][x as usize] != 0 {
+    if !flow_cell_is_usable(st, y, x, true) {
         return;
-    }
-
-    /* Unknown */
-    let ignores_danger = borg_flow_ignores_danger(st);
-    if st.flow.data_know[y as usize][x as usize] == 0
-        && (cfg!(feature = "vanilla-angband") || !ignores_danger)
-    {
-        /* Mark as known */
-        st.flow.data_know[y as usize][x as usize] = 1;
-
-        /* Mark dangerous grids as icky */
-
-        /* Get the danger */
-        let p = borg_danger(st, y, x, 1, true, false);
-
-        /* Increase bravery */
-        let fear = flow_fear(st);
-
-        /* Dangerous grid */
-        if p > fear && !ignores_danger {
-            /* Icky */
-            st.flow.data_icky[y as usize][x as usize] = 1;
-
-            /* Avoid */
-            return;
-        }
     }
 
     /* Only enqueue a grid once */
@@ -1368,6 +1363,27 @@ pub fn borg_flow_old(st: &mut BorgState, why: i32) -> bool {
     false
 }
 
+fn native_flow_tie(input: FlowTie) -> FlowTiePlan {
+    let mut equal_count = input.equal_count;
+    let mut draw_bound = 0;
+    let mut skip = false;
+    if input.candidate_cost < input.best_cost {
+        equal_count = 0;
+    }
+    if input.depth == 0 {
+        equal_count += 1;
+        if equal_count >= 2 {
+            draw_bound = equal_count;
+        }
+    } else if input.depth >= 1 {
+        equal_count += 1;
+        if equal_count >= 2 {
+            skip = true;
+        }
+    }
+    FlowTiePlan { equal_count, draw_bound, skip }
+}
+
 /// The "Look around" part of `borg_flow_old()`: the direction index
 /// (`ddx_ddd`) of the best next grid along the committed flow, or -1.
 fn select_step(st: &BorgState) -> i32 {
@@ -1399,20 +1415,21 @@ fn select_step(st: &BorgState) -> i32 {
             continue;
         }
 
-        /* Notice new best value */
-        if c < b_c {
-            b_n = 0;
+        let tie = FlowTie {
+            candidate_cost: c,
+            best_cost: b_c,
+            equal_count: b_n,
+            depth: st.borg.tr(BI_CDEPTH),
+        };
+        let plan = track_r::flow_tie(tie, native_flow_tie);
+        b_n = plan.equal_count;
+        if plan.skip {
+            continue;
         }
-
-        /* Apply the randomizer to equivalent values */
-        if st.borg.tr(BI_CDEPTH) == 0 {
-            b_n += 1;
-            if b_n >= 2 && engine::randint0(b_n as u32) != 0 {
-                continue;
-            }
-        } else if st.borg.tr(BI_CDEPTH) >= 1 {
-            b_n += 1;
-            if b_n >= 2 {
+        if plan.draw_bound != 0 {
+            let draw = engine::randint0(plan.draw_bound);
+            track_r::observe(Effect::FlowTieDraw { bound: plan.draw_bound, draw });
+            if draw != 0 {
                 continue;
             }
         }
@@ -1486,10 +1503,62 @@ mod tests {
     use super::*;
 
     #[test]
+    fn track_r_flow_clear_invalidates_danger_only_on_request() {
+        let mut st = BorgState::default();
+        st.flow.data_hard = vec![[255; AUTO_MAX_X as usize]];
+        st.flow.data_cost = vec![[2; AUTO_MAX_X as usize]];
+        st.flow.data_know = vec![[1; AUTO_MAX_X as usize]];
+        st.flow.data_icky = vec![[1; AUTO_MAX_X as usize]];
+        st.flow.head = 3;
+        st.flow.tail = 2;
+        st.danger.wipe = false;
+        borg_flow_clear(&mut st);
+        assert_eq!(st.flow.data_cost[0][0], 255);
+        assert_eq!((st.flow.head, st.flow.tail), (0, 0));
+        assert_eq!((st.flow.data_know[0][0], st.flow.data_icky[0][0]), (1, 1));
+        st.danger.wipe = true;
+        borg_flow_clear(&mut st);
+        assert_eq!((st.flow.data_know[0][0], st.flow.data_icky[0][0]), (0, 0));
+        assert!(!st.danger.wipe);
+    }
+
+    #[test]
+    fn track_r_flow_cache_keeps_seed_and_spread_danger_rules() {
+        let cell = FlowCell { known: false, blocked: false, ignores_danger: true, vanilla: true, seed: false };
+        let cases = [
+            (cell, FlowCellPlan::MarkKnown),
+            (FlowCell { seed: true, ..cell }, FlowCellPlan::Assess),
+            (FlowCell { vanilla: false, ..cell }, FlowCellPlan::Use),
+            (FlowCell { ignores_danger: false, ..cell }, FlowCellPlan::Assess),
+            (FlowCell { known: true, ..cell }, FlowCellPlan::Use),
+            (FlowCell { blocked: true, known: true, ..cell }, FlowCellPlan::Block),
+        ];
+        for (input, expected) in cases {
+            assert_eq!(native_flow_cell(input), expected);
+            assert_eq!(input.plan(), expected);
+        }
+    }
+
+    #[test]
+    fn track_r_flow_ties_preserve_town_draws_and_dungeon_first_choice() {
+        let tie = FlowTie { candidate_cost: 20, best_cost: 20, equal_count: 2, depth: 0 };
+        let cases = [
+            (tie, FlowTiePlan { equal_count: 3, draw_bound: 3, skip: false }),
+            (FlowTie { depth: 1, ..tie }, FlowTiePlan { equal_count: 3, draw_bound: 0, skip: true }),
+            (FlowTie { candidate_cost: 10, ..tie }, FlowTiePlan { equal_count: 1, draw_bound: 0, skip: false }),
+            (FlowTie { depth: -1, ..tie }, FlowTiePlan { equal_count: 2, draw_bound: 0, skip: false }),
+        ];
+        for (input, expected) in cases {
+            assert_eq!(native_flow_tie(input), expected);
+            assert_eq!(input.plan(), expected);
+        }
+    }
+
+    #[test]
     fn track_r_flow_risk_uses_the_donor_override_order() {
         let ordinary = FlowRisk {
             avoidance: 17, level: 10, max_level: 50, food: 1, elapsed: 0,
-            scary: false, unique: false, vault: false, ignoring: false,
+            scary: false, unique: false, vault: false, ignoring: false, direct: false,
         };
         let overlaid = FlowRisk {
             scary: true, unique: true, vault: true, ignoring: true, ..ordinary
