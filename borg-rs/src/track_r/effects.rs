@@ -37,6 +37,7 @@ pub(crate) enum Effect {
     AttackRoll { draw: i32, threshold: i32 },
     WearTrial { pack_restored: bool, equipment_restored: bool, hole_quantity: u8 },
     TradeTrial { trial: TradeTrial, inventory_restored: bool, ware_restored: bool },
+    TradeCommand { trial: TradeTrial, queue_matches: bool, goals_cleared: bool },
     BeginCure(Cure),
     Treatment { treatment: Treatment, succeeded: bool },
     EndCure { succeeded: bool },
@@ -78,6 +79,9 @@ impl Effect {
             }
             Self::TradeTrial { trial, inventory_restored, ware_restored } => {
                 writeln!(out, "{{\"event\":\"trade_trial\",\"trial\":\"{trial:?}\",\"inventory_restored\":{inventory_restored},\"ware_restored\":{ware_restored}}}")
+            }
+            Self::TradeCommand { trial, queue_matches, goals_cleared } => {
+                writeln!(out, "{{\"event\":\"trade_command\",\"trial\":\"{trial:?}\",\"queue_matches\":{queue_matches},\"goals_cleared\":{goals_cleared}}}")
             }
             Self::BeginCure(Cure::First(cure)) => {
                 writeln!(out, "{{\"event\":\"begin_cure\",\"pass\":\"first\",\"cure\":\"{cure:?}\"}}")

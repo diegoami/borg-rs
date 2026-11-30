@@ -25,12 +25,12 @@ use crate::borg_buy_strategy::{reserve410_unmet, retain_reserve410_item};
 use crate::borg_home_notice::borg_notice_home;
 use crate::borg_home_power::borg_power_home;
 use crate::borg_inventory::borg_item_worth_id;
-use crate::borg_io::{borg_keypress, borg_note_bytes, ESCAPE, KC_ENTER};
+use crate::borg_io::{borg_keypress, borg_note_bytes, ESCAPE};
 use crate::borg_item::inven_wield;
 use crate::borg_item_analyze::borg_ego_has_random_power;
 use crate::borg_item_id::borg_item_note_needs_id;
 use crate::borg_power::borg_power;
-use crate::borg_store::{trade_preferred, BORG_HOME};
+use crate::borg_store::{observe_trade_command, queue_trade_keys, trade_preferred, BORG_HOME};
 use crate::engine;
 use crate::borg_headers::borg_h::{BORG_MONEY_SCUM_AMOUNT, BORG_WORSHIPS_GOLD};
 use crate::borg_headers::borg_item_h::{borg_item, BORG_CURSE_MAX};
@@ -46,7 +46,7 @@ use crate::headers::ui_event_h::keycode_t;
 use crate::state::BorgState;
 use crate::track_r;
 use crate::track_r::effects::Effect;
-use crate::track_r::town::{TradePreference, TradeQuantity, TradeTrial};
+use crate::track_r::town::{TradeMenu, TradePreference, TradeQuantity, TradeTrial};
 
 /// `CLASS_WARRIOR` (borg-trait.h).
 const CLASS_WARRIOR: i32 = 0;
@@ -1177,37 +1177,14 @@ fn sell_selected(st: &mut BorgState, one: bool) -> bool {
         note.extend(item.desc.iter().take_while(|&&c| c != 0).map(|&c| c as u8));
         borg_note_bytes(st, &note);
 
-        // Sell an item
-        borg_keypress(st, keycode_t::from(b's'));
-
-        // Sell the desired item
-        let letter = engine::all_letters_nohjkl(i32::from(st.borg.goal.item)) as i8 as keycode_t;
-        borg_keypress(st, letter);
-
-        // Sell a single item
-        if st.items.items[idx].iqty > 1 || qty >= 2 {
-            if qty == 5 {
-                borg_keypress(st, keycode_t::from(b'5'));
-            }
-            if qty == 4 {
-                borg_keypress(st, keycode_t::from(b'4'));
-            }
-            if qty == 3 {
-                borg_keypress(st, keycode_t::from(b'3'));
-            }
-            if qty == 2 {
-                borg_keypress(st, keycode_t::from(b'2'));
-            }
-            borg_keypress(st, KC_ENTER);
-        }
-
-        // Mega-Hack -- Accept the price
-        if st.borg.goal.shop != BORG_HOME as i16 {
-            borg_keypress(st, KC_ENTER);
-            borg_keypress(st, ESCAPE);
-            borg_keypress(st, ESCAPE);
-            borg_keypress(st, ESCAPE);
-        }
+        let start = track_r::observing().then(|| st.io.queued_position());
+        let home = st.borg.goal.shop == BORG_HOME as i16;
+        let keys = queue_trade_keys(st, TradeMenu::Sale {
+            target: engine::all_letters_nohjkl(i32::from(st.borg.goal.item)) as i8 as keycode_t,
+            quantity: qty,
+            stacked: st.items.items[idx].iqty > 1,
+            home,
+        });
 
         // Mark our last item sold
         let item = st.items.items[idx];
@@ -1242,6 +1219,8 @@ fn sell_selected(st: &mut BorgState, one: bool) -> bool {
         borg_keypress(st, ESCAPE);
         borg_keypress(st, ESCAPE);
         st.borg.in_shop = false;
+        let trial = if home { TradeTrial::DepositAtHome } else { TradeTrial::Sell };
+        observe_trade_command(st, start, trial, keys);
         // Success
         return true;
     }

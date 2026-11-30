@@ -20,7 +20,10 @@ use crate::headers::list_options_h::OPT_birth_no_selling;
 use crate::headers::list_terrain_h::{FEAT_HOME, FEAT_STORE_BLACK};
 use crate::headers::obj_desc_h::{ODESC_FULL, ODESC_STORE};
 use crate::state::BorgState;
-use crate::track_r::town::{StorePrice, TradePreference, TradeTrial, Transaction};
+use crate::borg_io::{borg_keypress, ESCAPE, KC_ENTER};
+use crate::track_r;
+use crate::track_r::effects::Effect;
+use crate::track_r::town::{StorePrice, TradeKeys, TradeMenu, TradePreference, TradeTrial, Transaction};
 use crate::borg_item::blank_item;
 
 /// `BORG_HOME` (borg-store.h): the home's index in the shops.
@@ -166,6 +169,63 @@ fn native_trade_preference(input: TradePreference) -> bool {
     }
 }
 
+fn native_trade_keys(menu: TradeMenu) -> TradeKeys {
+    let mut keys = TradeKeys::new();
+    match menu {
+        TradeMenu::Purchase { target, prompt } => {
+            keys.append(&[target]);
+            if prompt {
+                keys.append(&[u32::from(b'p'), KC_ENTER, KC_ENTER]);
+            }
+        }
+        TradeMenu::Sale { target, quantity, stacked, home } => {
+            keys.append(&[u32::from(b's'), target]);
+            if stacked || quantity >= 2 {
+                let digit = match quantity {
+                    5 => Some(b'5'),
+                    4 => Some(b'4'),
+                    3 => Some(b'3'),
+                    2 => Some(b'2'),
+                    _ => None,
+                };
+                if let Some(digit) = digit {
+                    keys.append(&[u32::from(digit)]);
+                }
+                keys.append(&[KC_ENTER]);
+            }
+            if !home {
+                keys.append(&[KC_ENTER, ESCAPE, ESCAPE, ESCAPE]);
+            }
+        }
+    }
+    keys
+}
+
+pub(crate) fn queue_trade_keys(st: &mut BorgState, menu: TradeMenu) -> TradeKeys {
+    let keys = track_r::trade_keys(menu, native_trade_keys);
+    for &key in keys.as_slice() {
+        borg_keypress(st, key);
+    }
+    keys
+}
+
+pub(crate) fn observe_trade_command(
+    st: &BorgState,
+    start: Option<usize>,
+    trial: TradeTrial,
+    keys: TradeKeys,
+) {
+    if let Some(start) = start {
+        let expected = keys.as_slice().iter().copied().chain([ESCAPE; 3]);
+        let goals = &st.borg.goal;
+        track_r::observe(Effect::TradeCommand {
+            trial,
+            queue_matches: st.io.queued_since(start).eq(expected),
+            goals_cleared: goals.shop == -1 && goals.ware == -1 && goals.item == -1 && !st.borg.in_shop,
+        });
+    }
+}
+
 /// Cheat the "Store" screen
 pub fn borg_notice_store(st: &mut BorgState) {
     let live = crate::borg_town_live::active(st);
@@ -256,6 +316,23 @@ pub fn borg_free_store(st: &mut BorgState) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn track_r_town_commands_preserve_prompt_order() {
+        let target = u32::from(b'a');
+        let cases: [(TradeMenu, &[u32]); 4] = [
+            (TradeMenu::Purchase { target, prompt: true }, &[target, u32::from(b'p'), KC_ENTER, KC_ENTER]),
+            (TradeMenu::Purchase { target, prompt: false }, &[target]),
+            (TradeMenu::Sale { target, quantity: 1, stacked: true, home: true },
+             &[u32::from(b's'), target, KC_ENTER]),
+            (TradeMenu::Sale { target, quantity: 5, stacked: true, home: false },
+             &[u32::from(b's'), target, u32::from(b'5'), KC_ENTER, KC_ENTER, ESCAPE, ESCAPE, ESCAPE]),
+        ];
+        for (menu, expected) in cases {
+            assert_eq!(native_trade_keys(menu).as_slice(), expected);
+            assert_eq!(menu.keys().as_slice(), expected);
+        }
+    }
 
     #[test]
     fn track_r_store_price_keeps_stack_units_and_black_market_rounding() {
