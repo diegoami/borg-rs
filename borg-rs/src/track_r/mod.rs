@@ -93,9 +93,10 @@ enum Entry {
     BackAwayTie,
     CriticalEscape,
     StandardEscape,
+    RetreatRoute,
 }
 
-const ENTRIES: [Entry; 47] = [
+const ENTRIES: [Entry; 48] = [
     Entry::WallLike,
     Entry::MonsterDanger,
     Entry::GridDanger,
@@ -143,6 +144,7 @@ const ENTRIES: [Entry; 47] = [
     Entry::BackAwayTie,
     Entry::CriticalEscape,
     Entry::StandardEscape,
+    Entry::RetreatRoute,
 ];
 
 impl Entry {
@@ -195,6 +197,7 @@ impl Entry {
             Self::BackAwayTie => "back_away_tie",
             Self::CriticalEscape => "critical_escape",
             Self::StandardEscape => "standard_escape",
+            Self::RetreatRoute => "retreat_route",
         }
     }
 }
@@ -514,6 +517,10 @@ pub(crate) fn stair_plan(
         || approach.plan(distance),
         || format!("{{\"approach\":\"{approach:?}\",\"distance\":{distance}}}"),
     )
+}
+
+pub(crate) fn retreat_route(rule: caution::RetreatRouteRule, native: fn(caution::RetreatRouteRule) -> bool) -> bool {
+    decide(Entry::RetreatRoute, native(rule), || rule.allowed(), || format!("\"{rule:?}\""))
 }
 
 pub(crate) fn retreat_step_is_dangerous(

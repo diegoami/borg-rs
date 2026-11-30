@@ -178,3 +178,22 @@ impl BackAwayTie {
         self.recovering || (self.freedom >= self.best_freedom && self.depth.is_some_and(|depth| depth < 85))
     }
 }
+
+#[derive(Clone, Copy, Debug)]
+pub(crate) enum RetreatRouteRule {
+    Bounds { x_distance: i32, y_distance: i32, best_distance: i32 },
+    StepLimit(i32),
+    Safer { next: i32, current: i32 },
+}
+
+impl RetreatRouteRule {
+    pub(crate) fn allowed(self) -> bool {
+        match self {
+            Self::Bounds { x_distance, y_distance, best_distance } => {
+                x_distance.max(y_distance) <= best_distance
+            }
+            Self::StepLimit(steps) => steps < 10,
+            Self::Safer { next, current } => next < current,
+        }
+    }
+}

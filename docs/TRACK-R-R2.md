@@ -407,6 +407,15 @@ retains the original conditional observations for Morgoth readiness,
 supplies, and sale counts. Check and switch record each applied flag
 assignment in order.
 
+## Strategic retreat route
+
+Retreat ignores targets outside the best route's distance on either
+axis, stops before a tenth step and requires each simulated square to
+be safer than the current square. These decisions compare and switch at
+their original call sites. The engine still visits candidates in order,
+checks terrain and adjacent threats and records the last safe arrival
+at an allowed distance.
+
 ## Back-away grid selection
 
 The native caller still examines neighboring grids and monsters in
