@@ -77,9 +77,10 @@ enum Entry {
     BlowHitChance,
     ElementalBlow,
     StatusBlow,
+    LossBlow,
 }
 
-const ENTRIES: [Entry; 31] = [
+const ENTRIES: [Entry; 32] = [
     Entry::WallLike,
     Entry::MonsterDanger,
     Entry::GridDanger,
@@ -111,6 +112,7 @@ const ENTRIES: [Entry; 31] = [
     Entry::BlowHitChance,
     Entry::ElementalBlow,
     Entry::StatusBlow,
+    Entry::LossBlow,
 ];
 
 impl Entry {
@@ -147,6 +149,7 @@ impl Entry {
             Self::BlowHitChance => "blow_hit_chance",
             Self::ElementalBlow => "elemental_blow",
             Self::StatusBlow => "status_blow",
+            Self::LossBlow => "loss_blow",
         }
     }
 }
@@ -565,6 +568,18 @@ pub(crate) fn status_blow(
         format!(
             "{{\"status\":\"{:?}\",\"damage\":{},\"protected_from_evil\":{}}}",
             input.status, input.damage, input.protected_from_evil
+        )
+    })
+}
+
+pub(crate) fn loss_blow(
+    input: assessment::LossBlow,
+    native: fn(assessment::LossBlow) -> i32,
+) -> i32 {
+    decide(Entry::LossBlow, native(input), || input.score(), || {
+        format!(
+            "{{\"loss\":\"{:?}\",\"damage\":{},\"protected_from_evil\":{}}}",
+            input.loss, input.damage, input.protected_from_evil
         )
     })
 }

@@ -51,7 +51,8 @@ use crate::headers::list_terrain_h::{
 };
 use crate::state::BorgState;
 use crate::track_r::assessment::{
-    BlowDamage, BlowElement, BlowHit, BlowStatus, ElementalBlow, HitRule, StatusBlow,
+    BlowDamage, BlowElement, BlowHit, BlowLoss, BlowStatus, ElementalBlow, ExperienceLoss, HitRule,
+    LossBlow, StatLoss, StatusBlow,
 };
 use crate::engine;
 
@@ -285,74 +286,32 @@ fn borg_danger_physical(
                 z = score_status_blow(status, damage, half);
             }
 
-            MONBLOW_EAT_GOLD => 'b: {
-                z = d_dice * d_side;
-                // if in town and low level avoid them stupid urchins
-                if st.borg.tr(BI_CLEVEL) < 5 {
-                    z += 50;
-                }
+            MONBLOW_EAT_GOLD | MONBLOW_EAT_ITEM | MONBLOW_EAT_FOOD | MONBLOW_EAT_LIGHT => {
+                let damage = d_dice * d_side;
                 power = 5;
-                if 100 <= engine::adj_dex_safe(st.borg.tr(BI_DEX_INDEX) as usize)
-                    + st.borg.tr(BI_CLEVEL)
-                {
-                    break 'b;
-                }
-                if st.borg.tr(BI_GOLD) < 100 {
-                    break 'b;
-                }
-                if st.borg.tr(BI_GOLD) > 100000 {
-                    break 'b;
-                }
-                // Add fear for the effect
-                z += 5;
-                if half {
-                    z /= 2;
-                }
-            }
-
-            MONBLOW_EAT_ITEM => 'b: {
-                z = d_dice * d_side;
-                power = 5;
-                if 100 <= engine::adj_dex_safe(st.borg.tr(BI_DEX_INDEX) as usize)
-                    + st.borg.tr(BI_CLEVEL)
-                {
-                    break 'b;
-                }
-                // Add fear for the effect
-                z += 5;
-                if half {
-                    z /= 2;
-                }
-            }
-
-            MONBLOW_EAT_FOOD => 'b: {
-                z = d_dice * d_side;
-                power = 5;
-                if st.borg.tr(BI_FOOD) > 5 {
-                    break 'b;
-                }
-                // Add fear for the effect
-                z += 5;
-                if half {
-                    z /= 2;
-                }
-            }
-
-            MONBLOW_EAT_LIGHT => 'b: {
-                z = d_dice * d_side;
-                power = 5;
-                let light = &st.items.items[inven_light()];
-                if light.timeout == 0 || engine::flag_has(&light.flags, OF_NO_FUEL as i32) {
-                    break 'b;
-                }
-                if st.borg.tr(BI_AFUEL) > 5 {
-                    break 'b;
-                }
-                // Add fear for the effect
-                z += 5;
-                if half {
-                    z /= 2;
-                }
+                let loss = match effect {
+                    MONBLOW_EAT_GOLD => {
+                        let low_level = st.borg.tr(BI_CLEVEL) < 5;
+                        let exposed = engine::adj_dex_safe(st.borg.tr(BI_DEX_INDEX) as usize)
+                            + st.borg.tr(BI_CLEVEL) < 100
+                            && st.borg.tr(BI_GOLD) >= 100
+                            && st.borg.tr(BI_GOLD) <= 100000;
+                        BlowLoss::Gold { low_level, exposed }
+                    }
+                    MONBLOW_EAT_ITEM => BlowLoss::Item {
+                        exposed: engine::adj_dex_safe(st.borg.tr(BI_DEX_INDEX) as usize)
+                            + st.borg.tr(BI_CLEVEL) < 100,
+                    },
+                    MONBLOW_EAT_FOOD => BlowLoss::Food { exposed: st.borg.tr(BI_FOOD) <= 5 },
+                    _ => {
+                        let light = &st.items.items[inven_light()];
+                        let exposed = light.timeout != 0
+                            && !engine::flag_has(&light.flags, OF_NO_FUEL as i32)
+                            && st.borg.tr(BI_AFUEL) <= 5;
+                        BlowLoss::Light { exposed }
+                    }
+                };
+                z = score_loss_blow(loss, damage, half);
             }
 
             MONBLOW_ACID | MONBLOW_ELEC | MONBLOW_FIRE | MONBLOW_COLD => {
@@ -425,134 +384,32 @@ fn borg_danger_physical(
                 z = score_status_blow(status, damage, half);
             }
 
-            MONBLOW_LOSE_STR => 'b: {
-                z = d_dice * d_side;
-                if st.borg.tr(BI_SSTR) != 0 {
-                    break 'b;
-                }
-                if st.borg.tr(BI_CSTR) <= 3 {
-                    break 'b;
-                }
-                if borg_spell_legal(st, RESTORATION) {
-                    break 'b;
-                }
-                if borg_spell_legal(st, REVITALIZE) {
-                    break 'b;
-                }
-                if borg_spell_legal(st, UNHOLY_REPRIEVE) {
-                    break 'b;
-                }
-                z += 150;
-                // extra scary to have str drain below 10
-                if st.borg.tr(BI_CSTR) < 10 {
-                    z += 100;
-                }
-                if half {
-                    z /= 2;
-                }
-            }
-
-            MONBLOW_LOSE_DEX => 'b: {
-                z = d_dice * d_side;
-                if st.borg.tr(BI_SDEX) != 0 {
-                    break 'b;
-                }
-                if st.borg.tr(BI_CDEX) <= 3 {
-                    break 'b;
-                }
-                if borg_spell_legal(st, RESTORATION) {
-                    break 'b;
-                }
-                if borg_spell_legal(st, REVITALIZE) {
-                    break 'b;
-                }
-                z += 150;
-                // extra scary to have drain below 10
-                if st.borg.tr(BI_CDEX) < 10 {
-                    z += 100;
-                }
-                if half {
-                    z /= 2;
-                }
-            }
-
-            MONBLOW_LOSE_CON => 'b: {
-                z = d_dice * d_side;
-                if st.borg.tr(BI_SCON) != 0 {
-                    break 'b;
-                }
-                if st.borg.tr(BI_CCON) <= 3 {
-                    break 'b;
-                }
-                if borg_spell_legal(st, RESTORATION) {
-                    break 'b;
-                }
-                if borg_spell_legal(st, REVITALIZE) {
-                    break 'b;
-                }
-                if borg_spell_legal(st, UNHOLY_REPRIEVE) {
-                    break 'b;
-                }
-                // Add fear for the effect
-                z += 150;
-                // extra scary to have con drain below 8
-                if st.borg.tr(BI_CCON) < 8 {
-                    z += 100;
-                }
-                if half {
-                    z /= 2;
-                }
-            }
-
-            MONBLOW_LOSE_INT => 'b: {
-                z = d_dice * d_side;
-                if st.borg.tr(BI_SINT) != 0 {
-                    break 'b;
-                }
-                if st.borg.tr(BI_CINT) <= 3 {
-                    break 'b;
-                }
-                if borg_spell_legal(st, RESTORATION) {
-                    break 'b;
-                }
-                if borg_spell_legal(st, REVITALIZE) {
-                    break 'b;
-                }
-                if borg_spell_legal(st, UNHOLY_REPRIEVE) {
-                    break 'b;
-                }
-                z += 150;
-                // extra scary for spell caster
-                if borg_spell_stat() == STAT_INT as i32 {
-                    z += 50;
-                }
-                if half {
-                    z /= 2;
-                }
-            }
-
-            MONBLOW_LOSE_WIS => 'b: {
-                z = d_dice * d_side;
-                if st.borg.tr(BI_SWIS) != 0 {
-                    break 'b;
-                }
-                if st.borg.tr(BI_CWIS) <= 3 {
-                    break 'b;
-                }
-                if borg_spell_legal(st, RESTORATION) {
-                    break 'b;
-                }
-                if borg_spell_legal(st, REVITALIZE) {
-                    break 'b;
-                }
-                z += 150;
-                // extra scary for pray'er
-                if borg_spell_stat() == STAT_WIS as i32 {
-                    z += 50;
-                }
-                if half {
-                    z /= 2;
-                }
+            MONBLOW_LOSE_STR | MONBLOW_LOSE_DEX | MONBLOW_LOSE_CON | MONBLOW_LOSE_INT | MONBLOW_LOSE_WIS => {
+                let damage = d_dice * d_side;
+                let (sustain, stat, reprieve) = match effect {
+                    MONBLOW_LOSE_STR => (BI_SSTR, BI_CSTR, true),
+                    MONBLOW_LOSE_DEX => (BI_SDEX, BI_CDEX, false),
+                    MONBLOW_LOSE_CON => (BI_SCON, BI_CCON, true),
+                    MONBLOW_LOSE_INT => (BI_SINT, BI_CINT, true),
+                    _ => (BI_SWIS, BI_CWIS, false),
+                };
+                let loss = if st.borg.tr(sustain) != 0
+                    || st.borg.tr(stat) <= 3
+                    || borg_spell_legal(st, RESTORATION)
+                    || borg_spell_legal(st, REVITALIZE)
+                    || (reprieve && borg_spell_legal(st, UNHOLY_REPRIEVE))
+                {
+                    StatLoss::Prevented
+                } else {
+                    match effect {
+                        MONBLOW_LOSE_STR | MONBLOW_LOSE_DEX if st.borg.tr(stat) < 10 => StatLoss::LowPhysicalStat,
+                        MONBLOW_LOSE_CON if st.borg.tr(stat) < 8 => StatLoss::LowPhysicalStat,
+                        MONBLOW_LOSE_INT if borg_spell_stat() == STAT_INT as i32 => StatLoss::CastingStat,
+                        MONBLOW_LOSE_WIS if borg_spell_stat() == STAT_WIS as i32 => StatLoss::CastingStat,
+                        _ => StatLoss::Ordinary,
+                    }
+                };
+                z = score_loss_blow(BlowLoss::Stat(loss), damage, half);
             }
 
             MONBLOW_LOSE_ALL => {
@@ -572,33 +429,21 @@ fn borg_danger_physical(
                 }
             }
 
-            MONBLOW_EXP_10 | MONBLOW_EXP_20 | MONBLOW_EXP_40 | MONBLOW_EXP_80 => 'b: {
-                let (fear, at_50) = match effect {
-                    // do not worry about drain exp after level 50 (EXP_10
-                    // tests `== 50`, the others `>= 50`)
-                    MONBLOW_EXP_10 => (100, st.borg.tr(BI_CLEVEL) == 50),
-                    MONBLOW_EXP_20 => (150, st.borg.tr(BI_CLEVEL) >= 50),
-                    MONBLOW_EXP_40 => (200, st.borg.tr(BI_CLEVEL) >= 50),
-                    _ => (250, st.borg.tr(BI_CLEVEL) >= 50),
+            MONBLOW_EXP_10 | MONBLOW_EXP_20 | MONBLOW_EXP_40 | MONBLOW_EXP_80 => {
+                let level = st.borg.tr(BI_CLEVEL);
+                let (severity, at_50) = match effect {
+                    MONBLOW_EXP_10 => (ExperienceLoss::Exp10, level == 50),
+                    MONBLOW_EXP_20 => (ExperienceLoss::Exp20, level >= 50),
+                    MONBLOW_EXP_40 => (ExperienceLoss::Exp40, level >= 50),
+                    _ => (ExperienceLoss::Exp80, level >= 50),
                 };
-                z = d_dice * d_side;
-                if st.borg.tr(BI_HLIFE) != 0 {
-                    break 'b;
-                }
-                if at_50 {
-                    break 'b;
-                }
-                if borg_spell_legal(st, REMEMBRANCE)
-                    || borg_spell_legal(st, UNHOLY_REPRIEVE)
-                    || borg_spell_legal(st, REVITALIZE)
-                {
-                    break 'b;
-                }
-                // Add fear for the effect
-                z += fear;
-                if half {
-                    z /= 2;
-                }
+                let damage = d_dice * d_side;
+                let exposed = st.borg.tr(BI_HLIFE) == 0
+                    && !at_50
+                    && !borg_spell_legal(st, REMEMBRANCE)
+                    && !borg_spell_legal(st, UNHOLY_REPRIEVE)
+                    && !borg_spell_legal(st, REVITALIZE);
+                z = score_loss_blow(BlowLoss::Experience { severity, exposed }, damage, half);
             }
 
             MONBLOW_HALLU => {
@@ -627,6 +472,58 @@ fn borg_danger_physical(
 
     // Danger
     n
+}
+
+fn score_loss_blow(loss: BlowLoss, damage: i32, protected_from_evil: bool) -> i32 {
+    let input = LossBlow { loss, damage, protected_from_evil };
+    crate::track_r::loss_blow(input, native_loss_blow)
+}
+
+fn native_loss_blow(input: LossBlow) -> i32 {
+    let mut score = input.damage;
+    match input.loss {
+        BlowLoss::Gold { low_level, exposed } => {
+            if low_level {
+                score += 50;
+            }
+            if !exposed {
+                return score;
+            }
+            score += 5;
+        }
+        BlowLoss::Item { exposed } | BlowLoss::Food { exposed } | BlowLoss::Light { exposed } => {
+            if !exposed {
+                return score;
+            }
+            score += 5;
+        }
+        BlowLoss::Stat(status) => {
+            if matches!(status, StatLoss::Prevented) {
+                return score;
+            }
+            score += 150;
+            match status {
+                StatLoss::LowPhysicalStat => score += 100,
+                StatLoss::CastingStat => score += 50,
+                _ => {}
+            }
+        }
+        BlowLoss::Experience { severity, exposed } => {
+            if !exposed {
+                return score;
+            }
+            score += match severity {
+                ExperienceLoss::Exp10 => 100,
+                ExperienceLoss::Exp20 => 150,
+                ExperienceLoss::Exp40 => 200,
+                ExperienceLoss::Exp80 => 250,
+            };
+        }
+    }
+    if input.protected_from_evil {
+        score /= 2;
+    }
+    score
 }
 
 fn score_status_blow(status: BlowStatus, damage: i32, protected_from_evil: bool) -> i32 {
@@ -3100,6 +2997,31 @@ mod tests {
         ] {
             let input = StatusBlow { status, damage: 9, protected_from_evil };
             assert_eq!(native_status_blow(input), score);
+            assert_eq!(input.score(), score);
+        }
+    }
+
+
+    #[test]
+    fn track_r_loss_blows_keep_prevented_scores_and_fear_order() {
+        for (loss, protected_from_evil, score) in [
+            (BlowLoss::Gold { low_level: true, exposed: false }, true, 59),
+            (BlowLoss::Gold { low_level: true, exposed: true }, true, 32),
+            (BlowLoss::Item { exposed: false }, true, 9),
+            (BlowLoss::Food { exposed: true }, true, 7),
+            (BlowLoss::Light { exposed: true }, false, 14),
+            (BlowLoss::Stat(StatLoss::Prevented), true, 9),
+            (BlowLoss::Stat(StatLoss::Ordinary), true, 79),
+            (BlowLoss::Stat(StatLoss::LowPhysicalStat), true, 129),
+            (BlowLoss::Stat(StatLoss::CastingStat), false, 209),
+            (BlowLoss::Experience { severity: ExperienceLoss::Exp10, exposed: true }, true, 54),
+            (BlowLoss::Experience { severity: ExperienceLoss::Exp20, exposed: true }, true, 79),
+            (BlowLoss::Experience { severity: ExperienceLoss::Exp40, exposed: true }, true, 104),
+            (BlowLoss::Experience { severity: ExperienceLoss::Exp80, exposed: true }, true, 129),
+            (BlowLoss::Experience { severity: ExperienceLoss::Exp80, exposed: false }, true, 9),
+        ] {
+            let input = LossBlow { loss, damage: 9, protected_from_evil };
+            assert_eq!(native_loss_blow(input), score);
             assert_eq!(input.score(), score);
         }
     }
