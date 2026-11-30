@@ -158,3 +158,16 @@ any flow attempt. HP, level and nearby monster checks still occur where
 the donor made them. The caller attempts the chosen flow once with the
 desperation flag set, logs only success, and clears the flag after
 either outcome. A failed flow still falls through to the next approach.
+
+## Deep saved controls
+
+The saved lane also creates two synthetic Warrior saves using the
+pinned donor's existing `-make-fixture` frontend. Seed 602 starts at
+depth 85 with an equipped character and escape supplies. Seed 603
+starts next to Morgoth at depth 100. Every arm loads the same save
+with its RNG intact and runs to an exact 25,000-turn cap or death.
+The gate checks the origin depths and requires a rejected Teleport
+landing in the depth-85 donor trace and a successful melee hit on
+Morgoth in the depth-100 trace. The full traces must then match in
+both candidate modes. The four donor saves and all replay attempts
+are kept with the saved-lane evidence.
