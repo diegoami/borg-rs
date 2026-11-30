@@ -32,6 +32,7 @@ class GateTests(unittest.TestCase):
         entries["recovery_roll"]["calls"] = 2
         entries["landing_risk"]["calls"] = 1
         entries["caution_move"]["calls"] = 1
+        entries["emergency_escape"]["calls"] = 1
         entries["healing_rest"]["calls"] = 1
         entries["mana_rest"]["calls"] = 1
         first = {"input": 5000, "native": 2000, "candidate": 2001} if mismatches else None
@@ -58,6 +59,10 @@ class GateTests(unittest.TestCase):
             {"event": "caution_move", "effect": "note"},
             {"event": "caution_move", "effect": "queue_step", "step": "Direction(6)"},
             {"event": "caution_move", "effect": "clear_flow"},
+            {"event": "borrow_mana", "saved": 1, "full": 20},
+            {"event": "emergency_attempt", "stage": 2, "cast": "ActivatePhase", "succeeded": False},
+            {"event": "emergency_attempt", "stage": 2, "cast": "ReadPhase", "succeeded": True},
+            {"event": "finish_mana", "succeeded": True, "value": 20},
         ]
         (self.dirs[arm] / EFFECTS_LOG).write_text("".join(json.dumps(event) + "\n" for event in events))
 
@@ -105,6 +110,18 @@ class GateTests(unittest.TestCase):
         self.assertFalse(self.gate())
         report = json.loads((self.output / "comparison.json").read_text())
         self.assertTrue(any("invalid healing rest effect order" in row for row in report["failures"]))
+
+    def test_emergency_success_keeps_borrowed_mana(self):
+        for arm in ARMS[1:]:
+            trace = self.dirs[arm] / EFFECTS_LOG
+            rows = trace.read_text().splitlines()
+            finish = json.loads(rows[-1])
+            finish["value"] = 1
+            rows[-1] = json.dumps(finish)
+            trace.write_text("\n".join(rows) + "\n")
+        self.assertFalse(self.gate())
+        report = json.loads((self.output / "comparison.json").read_text())
+        self.assertTrue(any("invalid emergency mana resolution" in row for row in report["failures"]))
 
     def test_wrong_mode(self):
         (self.dirs["switch"] / "track-r.json").write_bytes((self.dirs["check"] / "track-r.json").read_bytes())

@@ -3,6 +3,7 @@
 use std::io::{self, Write};
 
 use super::caution::MoveEffect;
+use super::escape::EmergencyCast;
 use super::recovery::{RestEffect, RestKind};
 
 /// FNV-1a over the little-endian y and x returned by each sampled pair.
@@ -30,6 +31,9 @@ impl LandingDraws {
 #[derive(Clone, Copy)]
 pub(crate) enum Effect {
     RecoveryDraw(i32),
+    BorrowMana { saved: i32, full: i32 },
+    EmergencyAttempt { stage: u8, cast: EmergencyCast, succeeded: bool },
+    FinishMana { succeeded: bool, value: i32 },
     CautionMove(MoveEffect),
     Landing { distance: i32, scary: i32, draws: LandingDraws },
     Rest { kind: RestKind, effect: RestEffect },
@@ -42,6 +46,18 @@ impl Effect {
         match self {
             Self::RecoveryDraw(draw) => {
                 writeln!(out, "{{\"event\":\"recovery_draw\",\"draw\":{draw}}}")
+            }
+            Self::BorrowMana { saved, full } => {
+                writeln!(out, "{{\"event\":\"borrow_mana\",\"saved\":{saved},\"full\":{full}}}")
+            }
+            Self::EmergencyAttempt { stage, cast, succeeded } => {
+                writeln!(
+                    out,
+                    "{{\"event\":\"emergency_attempt\",\"stage\":{stage},\"cast\":\"{cast:?}\",\"succeeded\":{succeeded}}}"
+                )
+            }
+            Self::FinishMana { succeeded, value } => {
+                writeln!(out, "{{\"event\":\"finish_mana\",\"succeeded\":{succeeded},\"value\":{value}}}")
             }
             Self::CautionMove(effect) => {
                 let (label, step) = match effect {

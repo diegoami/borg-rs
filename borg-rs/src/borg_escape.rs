@@ -46,7 +46,7 @@ use crate::headers::ui_event_h::keycode_t;
 use crate::headers::z_type_h::loc;
 use crate::state::BorgState;
 use crate::track_r::effects::{Effect, LandingDraws};
-use crate::track_r::escape::{CastingRisk, EscapeThreshold, LandingRisk};
+use crate::track_r::escape::{CastingRisk, EmergencyCast, EmergencyPlan, EscapeThreshold, LandingRisk};
 
 const CLASS_WARRIOR: i32 = 0;
 const CLASS_MAGE: i32 = 1;
@@ -684,6 +684,72 @@ fn near_unique_1_8(st: &BorgState) -> bool {
     st.borg.near.unique >= 1 && st.borg.near.unique <= 8
 }
 
+fn native_emergency_plan() -> EmergencyPlan {
+    use EmergencyCast::*;
+    EmergencyPlan {
+        teleport: [DimensionDoor(90), TeleportSelf, Portal],
+        phase_item: [ActivatePhase, ReadPhase],
+        phase_spell: [PhaseDoor(15), Portal],
+    }
+}
+
+fn try_emergency_casts(st: &mut BorgState, stage: u8, casts: &[EmergencyCast]) -> bool {
+    casts.iter().copied().any(|cast| {
+        let succeeded = match cast {
+            EmergencyCast::DimensionDoor(fail) => borg_dimension_door(st, fail),
+            EmergencyCast::TeleportSelf => borg_spell(st, TELEPORT_SELF),
+            EmergencyCast::Portal => borg_spell(st, PORTAL),
+            EmergencyCast::ActivatePhase => borg_activate_item(st, st.act.tele_phase),
+            EmergencyCast::ReadPhase => borg_read_scroll(st, st.item_val.sv_scroll_phase_door),
+            EmergencyCast::PhaseDoor(fail) => borg_spell_fail(st, PHASE_DOOR, fail),
+        };
+        crate::track_r::observe(Effect::EmergencyAttempt { stage, cast, succeeded });
+        succeeded
+    })
+}
+
+fn try_emergency_escape(st: &mut BorgState, danger: i32, risky_boost: i32, saved_mana: i32) -> bool {
+    let plan = crate::track_r::emergency_plan(native_emergency_plan);
+
+    // The donor leaves the borrowed mana in place when an attempt succeeds.
+    let full_mana = st.borg.tr(BI_MAXSP);
+    st.borg.trait_[BI_CURSP as usize] = full_mana;
+    crate::track_r::observe(Effect::BorrowMana { saved: saved_mana, full: full_mana });
+
+    // Try to get far away from here.
+    if st.borg.tr(BI_CDEPTH) != 0
+        && st.borg.tr(BI_CLEVEL) < 10
+        && st.borg.tr(BI_CURHP) < st.borg.tr(BI_MAXHP) / 10
+        && borg_allow_teleport(st)
+        && try_emergency_casts(st, 1, &plan.teleport)
+    {
+        borg_note(st, "# Danger Level 1.1  Critical Attempt");
+        reset_antisummon(st);
+    } else if st.borg.tr(BI_CDEPTH) != 0
+        && (st.borg.tr(BI_CURHP) < st.borg.tr(BI_MAXHP) / 10 || danger > avoid(st, 45, risky_boost))
+        && try_emergency_casts(st, 2, &plan.phase_item)
+    {
+        // Phase without checking landing safety in this emergency.
+        phase_not_escape(st);
+        borg_note(st, "# Danger Level 1.2  Critical Phase");
+        reset_antisummon(st);
+    } else if st.borg.tr(BI_CDEPTH) != 0
+        && st.borg.tr(BI_CLEVEL) < 10
+        && st.borg.tr(BI_CURHP) < st.borg.tr(BI_MAXHP) / 10
+        && try_emergency_casts(st, 3, &plan.phase_spell)
+    {
+        borg_note(st, "# Danger Level 1.3  Critical Attempt");
+        reset_antisummon(st);
+    } else {
+        st.borg.trait_[BI_CURSP as usize] = saved_mana;
+        crate::track_r::observe(Effect::FinishMana { succeeded: false, value: saved_mana });
+        return false;
+    }
+
+    crate::track_r::observe(Effect::FinishMana { succeeded: true, value: st.borg.tr(BI_CURSP) });
+    true
+}
+
 /// Try to phase door or teleport
 /// b_q is the danger of the least dangerous square around us.
 pub fn borg_escape(st: &mut BorgState, b_q: i32) -> bool {
@@ -809,52 +875,9 @@ pub fn borg_escape(st: &mut BorgState, b_q: i32) -> bool {
             return true;
         }
 
-        // Pretend to have full mana for the last-ditch casts (C bug 35:
-        // not restored when one of them succeeds).
-        st.borg.trait_[BI_CURSP as usize] = st.borg.tr(BI_MAXSP);
-
-        // try to teleport, get far away from here
-        if st.borg.tr(BI_CDEPTH) != 0
-            && st.borg.tr(BI_CLEVEL) < 10
-            && st.borg.tr(BI_CURHP) < st.borg.tr(BI_MAXHP) / 10
-            && borg_allow_teleport(st)
-            && (borg_dimension_door(st, 90)
-                || borg_spell(st, TELEPORT_SELF)
-                || borg_spell(st, PORTAL))
-        {
-            // Flee!
-            borg_note(st, "# Danger Level 1.1  Critical Attempt");
-            reset_antisummon(st);
+        if try_emergency_escape(st, b_q, rb, sv_mana) {
             return true;
         }
-
-        // emergency phase activation no concern for safety of landing zone.
-        if st.borg.tr(BI_CDEPTH) != 0
-            && (st.borg.tr(BI_CURHP) < st.borg.tr(BI_MAXHP) / 10 || b_q > avoid(st, 45, rb))
-            && (borg_activate_item(st, st.act.tele_phase)
-                || borg_read_scroll(st, st.item_val.sv_scroll_phase_door))
-        {
-            // Flee!
-            phase_not_escape(st);
-            borg_note(st, "# Danger Level 1.2  Critical Phase");
-            reset_antisummon(st);
-            return true;
-        }
-
-        // emergency phase spell
-        if st.borg.tr(BI_CDEPTH) != 0
-            && st.borg.tr(BI_CLEVEL) < 10
-            && st.borg.tr(BI_CURHP) < st.borg.tr(BI_MAXHP) / 10
-            && (borg_spell_fail(st, PHASE_DOOR, 15) || borg_spell(st, PORTAL))
-        {
-            // Flee!
-            borg_note(st, "# Danger Level 1.3  Critical Attempt");
-            reset_antisummon(st);
-            return true;
-        }
-
-        // Restore the real mana level
-        st.borg.trait_[BI_CURSP as usize] = sv_mana;
     }
 
     // If fighting a unique and at the end of the game try to stay and
@@ -1289,6 +1312,19 @@ pub fn borg_escape(st: &mut BorgState, b_q: i32) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn track_r_emergency_plan_preserves_cast_and_item_attempt_order() {
+        use EmergencyCast::*;
+
+        let expected = EmergencyPlan {
+            teleport: [DimensionDoor(90), TeleportSelf, Portal],
+            phase_item: [ActivatePhase, ReadPhase],
+            phase_spell: [PhaseDoor(15), Portal],
+        };
+        assert_eq!(native_emergency_plan(), expected);
+        assert_eq!(EmergencyPlan::new(), expected);
+    }
 
     #[test]
     fn track_r_escape_failure_limit_keeps_health_and_stun_precedence() {

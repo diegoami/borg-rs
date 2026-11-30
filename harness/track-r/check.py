@@ -26,7 +26,7 @@ ENTRIES = (
     "player_cadence", "monster_moves",
     "recovery_risk", "recovery_roll", "healing_rest", "mana_rest",
     "escape_casting_risk", "escape_threshold", "landing_risk", "desperate_stairs", "retreat_step",
-    "caution_move",
+    "caution_move", "emergency_escape",
 )
 STREAMS = ("keys.log", "messages.log", "state.log", "summary.json")
 EFFECTS_LOG = "track-r-effects.jsonl"
@@ -34,6 +34,11 @@ REST_EFFECTS = {
     "healing": (("note", None), ("keys", ord("&")), ("reset_bounce", None),
                 ("reset_invisibility", None)),
     "mana": (("note", None), ("keys", ord("*")), ("leave_shop", None)),
+}
+EMERGENCY_CASTS = {
+    1: ("DimensionDoor(90)", "TeleportSelf", "Portal"),
+    2: ("ActivatePhase", "ReadPhase"),
+    3: ("PhaseDoor(15)", "Portal"),
 }
 PIN_FIELDS = ("parity_target", "upstream_commit", "upstream_borg_tree",
               "upstream_data_tree", "overlay_sha256")
@@ -116,9 +121,37 @@ def receipt(path, mode):
     return counts
 
 
+def emergency_receipt(start, rows, path):
+    stage, tried, succeeded = 0, 0, False
+    casts = ()
+    for event in rows:
+        stage_finished = tried == len(casts)
+        if event["event"] == "finish_mana":
+            expected = start["full"] if succeeded else start["saved"]
+            if ((not succeeded and not stage_finished) or event["succeeded"] is not succeeded
+                    or event["value"] != expected):
+                raise ValueError(f"{path}: invalid emergency mana resolution")
+            return succeeded
+        if event["event"] != "emergency_attempt" or succeeded:
+            raise ValueError(f"{path}: invalid emergency attempt after mana borrow")
+        new_stage = event["stage"]
+        if new_stage != stage:
+            if new_stage <= stage or not stage_finished:
+                raise ValueError(f"{path}: emergency stages are out of order")
+            stage, tried = new_stage, 0
+            casts = EMERGENCY_CASTS[stage]
+        if (tried >= len(casts) or event["cast"] != casts[tried]
+                or type(event["succeeded"]) is not bool):
+            raise ValueError(f"{path}: invalid emergency attempt order")
+        tried += 1
+        succeeded = event["succeeded"]
+    raise ValueError(f"{path}: unfinished emergency mana borrow")
+
+
 def effect_receipt(path, policy_calls):
     counts = dict.fromkeys(("recovery_draw", "landing_draws", "healing_rest", "mana_rest",
-                           "stair_succeeded", "stair_failed", "caution_move"), 0)
+                           "stair_succeeded", "stair_failed", "caution_move",
+                           "emergency_escape", "emergency_kept_mana"), 0)
     with path.open() as stream:
         rows = (json.loads(line) for line in stream)
         for event in rows:
@@ -128,6 +161,10 @@ def effect_receipt(path, policy_calls):
                 if type(draw) is not int or not 0 <= draw < 100:
                     raise ValueError(f"{path}: invalid recovery draw {draw}")
                 counts[kind] += 1
+            elif kind == "borrow_mana":
+                if emergency_receipt(event, rows, path):
+                    counts["emergency_kept_mana"] += 1
+                counts["emergency_escape"] += 1
             elif kind == "caution_move":
                 move = [event, *islice(rows, 3)]
                 labels = tuple(row["effect"] for row in move)
@@ -164,7 +201,7 @@ def effect_receipt(path, policy_calls):
                 raise ValueError(f"{path}: unknown observed effect {kind}")
     for effect, policy in (("recovery_draw", "recovery_roll"), ("landing_draws", "landing_risk"),
                            ("healing_rest", "healing_rest"), ("mana_rest", "mana_rest"),
-                           ("caution_move", "caution_move")):
+                           ("caution_move", "caution_move"), ("emergency_escape", "emergency_escape")):
         if counts[effect] != policy_calls[policy]:
             raise ValueError(f"{path}: {effect} count disagrees with {policy} calls")
     return {"sha256": sha(path), "counts": counts}
