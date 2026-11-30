@@ -5,9 +5,11 @@ The v16 candidate starts from borg-rs main at
 [accepted v15 carry](../c-v15r/README.md). It targets the native v16 product
 snapshot `83e3827614c5812889e7fd79e1154f64352c7452`. The v16 package merge
 `86ffcb7f5854886724948fc08d5d25f8ee4224c6` has the same runtime tree.
-The upstream milestone is awaiting independent review.
+The upstream review approved the pinned runtime. Its follow-up corrected
+the reproduction instructions and kept the same runtime tree.
 [Native package](https://github.com/diegoami/patched-borg-c/blob/86ffcb7f5854886724948fc08d5d25f8ee4224c6/docs/measurement/IMPACT-MILESTONE16.md)
-· [Native review](https://github.com/diegoami/patched-borg-c/issues/563)
+· [Native approval](https://github.com/diegoami/patched-borg-c/issues/563#issuecomment-7265884508)
+· [Upstream documentation follow-up](https://github.com/diegoami/patched-borg-c/pull/565)
 
 | Unit | Reconciliation in borg-rs |
 | --- | --- |
