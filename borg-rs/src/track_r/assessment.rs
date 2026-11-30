@@ -270,28 +270,37 @@ pub(crate) enum BlowElement {
     Cold,
 }
 
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct ElementalDefense {
+    pub(crate) resistant: bool,
+    pub(crate) temporary_resistance: bool,
+    pub(crate) vulnerable: bool,
+}
+
+impl ElementalDefense {
+    fn mitigate(self, damage: i32, temporary_overrides_vulnerability: bool) -> i32 {
+        let damage = if self.resistant { (damage + 2) / 3 } else { damage };
+        match (self.temporary_resistance, self.vulnerable) {
+            (true, false) => (damage + 2) / 3,
+            (true, true) if temporary_overrides_vulnerability => (damage + 2) / 3,
+            (false, true) => damage * 4 / 3,
+            _ => damage,
+        }
+    }
+}
+
 #[derive(Clone, Copy)]
 pub(crate) struct ElementalBlow {
     pub(crate) element: BlowElement,
     pub(crate) damage: i32,
-    pub(crate) resistant: bool,
-    pub(crate) temporary_resistance: bool,
-    pub(crate) vulnerable: bool,
+    pub(crate) defense: ElementalDefense,
     pub(crate) protected_from_evil: bool,
 }
 
 impl ElementalBlow {
     pub(crate) fn score(self) -> i32 {
-        let mut damage = self.damage;
-        if self.resistant {
-            damage = (damage + 2) / 3;
-        }
-        match (self.temporary_resistance, self.vulnerable, self.element) {
-            (true, false, _) | (true, true, BlowElement::Cold) => damage = (damage + 2) / 3,
-            (false, true, _) => damage = damage * 4 / 3,
-            _ => {}
-        }
-        damage = match self.element {
+        let damage = self.defense.mitigate(self.damage, self.element == BlowElement::Cold);
+        let damage = match self.element {
             BlowElement::Acid => damage + 200,
             BlowElement::Electricity | BlowElement::Fire | BlowElement::Cold => damage * 2,
         };
@@ -437,19 +446,19 @@ pub(crate) struct ImpactBlow {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) struct BlowImpact {
+pub(crate) struct DamageThreat {
     pub(crate) damage: i32,
     pub(crate) extra_fear: i32,
 }
 
-impl std::fmt::Display for BlowImpact {
+impl std::fmt::Display for DamageThreat {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         write!(formatter, "{{\"damage\":{},\"extra_fear\":{}}}", self.damage, self.extra_fear)
     }
 }
 
 impl ImpactBlow {
-    pub(crate) fn score(self) -> BlowImpact {
+    pub(crate) fn score(self) -> DamageThreat {
         let base = self.dice * self.sides;
         let (damage, extra_fear) = match self.kind {
             ImpactKind::Hurt => {
@@ -457,9 +466,66 @@ impl ImpactBlow {
                 (base, 400 * i32::from(kicks))
             }
             ImpactKind::Shatter { armor } => (base - base * i32::from(armor.min(150)) / 250 + 150, 0),
-            ImpactKind::LoseAllStats => return BlowImpact { damage: base, extra_fear: 0 },
+            ImpactKind::LoseAllStats => return DamageThreat { damage: base, extra_fear: 0 },
         };
         let damage = if self.protected_from_evil { damage / 2 } else { damage };
-        BlowImpact { damage, extra_fear }
+        DamageThreat { damage, extra_fear }
+    }
+}
+
+#[derive(Clone, Copy, Debug)]
+pub(crate) enum SpellElement {
+    Element(BlowElement),
+    Poison,
+}
+
+#[derive(Clone, Copy, Debug)]
+pub(crate) enum ElementalDelivery {
+    Breath(i32),
+    Ball(i32),
+    Bolt(i32),
+}
+
+#[derive(Clone, Copy)]
+pub(crate) struct ElementalSpell {
+    pub(crate) element: SpellElement,
+    pub(crate) delivery: ElementalDelivery,
+    pub(crate) defense: Option<ElementalDefense>,
+}
+
+impl ElementalSpell {
+    pub(crate) fn score(self) -> DamageThreat {
+        use BlowElement::{Acid, Cold, Electricity, Fire};
+        use ElementalDelivery::{Ball, Bolt, Breath};
+        use SpellElement::{Element, Poison};
+
+        let Some(defense) = self.defense else {
+            return DamageThreat { damage: 0, extra_fear: 0 };
+        };
+        let damage = match (self.delivery, self.element) {
+            (Breath(hp), Poison) => (hp / 3).min(800),
+            (Breath(hp), Element(_)) => (hp / 3).min(1600),
+            (Ball(power), Element(Acid)) => power * 3 + 15,
+            (Ball(power), Element(Electricity)) => power * 3 / 2 + 8,
+            (Ball(power), Element(Fire)) => power * 7 / 2 + 10,
+            (Ball(power), Element(Cold)) => power * 3 / 2 + 10,
+            (Ball(power), Poison) => (power / 2 + 3) * 4,
+            (Bolt(power), element) => {
+                let dice = match element {
+                    Element(Acid) => 7,
+                    Element(Electricity) => 4,
+                    Element(Cold) => 6,
+                    Element(Fire) | Poison => 9,
+                };
+                dice * 8 + power / 3
+            }
+        };
+        let extra_fear = match self.element {
+            Element(Acid | Fire) => 40,
+            Element(Electricity | Cold) => 20,
+            Poison if defense.resistant || defense.temporary_resistance || matches!(self.delivery, Bolt(_)) => 0,
+            Poison => 20,
+        };
+        DamageThreat { damage: defense.mitigate(damage, false), extra_fear }
     }
 }

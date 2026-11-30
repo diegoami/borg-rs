@@ -80,9 +80,10 @@ enum Entry {
     LossBlow,
     BlowArmor,
     ImpactBlow,
+    ElementalSpell,
 }
 
-const ENTRIES: [Entry; 34] = [
+const ENTRIES: [Entry; 35] = [
     Entry::WallLike,
     Entry::MonsterDanger,
     Entry::GridDanger,
@@ -117,6 +118,7 @@ const ENTRIES: [Entry; 34] = [
     Entry::LossBlow,
     Entry::BlowArmor,
     Entry::ImpactBlow,
+    Entry::ElementalSpell,
 ];
 
 impl Entry {
@@ -156,6 +158,7 @@ impl Entry {
             Self::LossBlow => "loss_blow",
             Self::BlowArmor => "blow_armor",
             Self::ImpactBlow => "impact_blow",
+            Self::ElementalSpell => "elemental_spell",
         }
     }
 }
@@ -560,8 +563,8 @@ pub(crate) fn elemental_blow(
     decide(Entry::ElementalBlow, native(input), || input.score(), || {
         format!(
             "{{\"element\":\"{:?}\",\"damage\":{},\"resistant\":{},\"temporary_resistance\":{},\"vulnerable\":{},\"protected_from_evil\":{}}}",
-            input.element, input.damage, input.resistant, input.temporary_resistance,
-            input.vulnerable, input.protected_from_evil
+            input.element, input.damage, input.defense.resistant, input.defense.temporary_resistance,
+            input.defense.vulnerable, input.protected_from_evil
         )
     })
 }
@@ -601,12 +604,24 @@ pub(crate) fn blow_armor(
 
 pub(crate) fn impact_blow(
     input: assessment::ImpactBlow,
-    native: fn(assessment::ImpactBlow) -> assessment::BlowImpact,
-) -> assessment::BlowImpact {
+    native: fn(assessment::ImpactBlow) -> assessment::DamageThreat,
+) -> assessment::DamageThreat {
     decide(Entry::ImpactBlow, native(input), || input.score(), || {
         format!(
             "{{\"kind\":\"{:?}\",\"dice\":{},\"sides\":{},\"protected_from_evil\":{}}}",
             input.kind, input.dice, input.sides, input.protected_from_evil
+        )
+    })
+}
+
+pub(crate) fn elemental_spell(
+    input: assessment::ElementalSpell,
+    native: fn(assessment::ElementalSpell) -> assessment::DamageThreat,
+) -> assessment::DamageThreat {
+    decide(Entry::ElementalSpell, native(input), || input.score(), || {
+        format!(
+            "{{\"element\":\"{:?}\",\"delivery\":\"{:?}\",\"defense\":\"{:?}\"}}",
+            input.element, input.delivery, input.defense
         )
     })
 }

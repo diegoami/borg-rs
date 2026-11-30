@@ -307,3 +307,12 @@ The impact policy handles ordinary hits, shatter, and all-stat drain.
 The caller adds kick fear directly to total danger before reducing and
 scaling the individual blow. Shatter caps armor before adding its fear
 penalty. The all-stat-drain damage still bypasses the protection half.
+
+## Elemental ranged spells
+
+The typed score covers the acid, electricity, fire, cold, and poison
+breaths, balls, and bolts. It retains the separate caps and spell-power
+formulas. Ranged cold follows the ranged vulnerability rule. Poison
+bolts add no fear, and the donor's resistance checks can suppress fear
+from poison breath and balls. The native caller still classifies bolts
+for trajectory checks, including the immune acid case.
