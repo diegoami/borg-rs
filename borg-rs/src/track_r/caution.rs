@@ -224,3 +224,39 @@ impl std::fmt::Display for GoalPlan {
         write!(f, "\"{:?}\"", self.0)
     }
 }
+
+#[derive(Clone, Copy, Debug)]
+pub(crate) enum CautionResponse {
+    DefendFirst,
+    HealFirst,
+    HealWhileFleeing,
+    KeepFleeing,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum CautionAction {
+    Heal,
+    Defend,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct ResponsePlan(pub(crate) &'static [CautionAction]);
+
+impl CautionResponse {
+    pub(crate) fn plan(self) -> ResponsePlan {
+        use CautionAction::*;
+
+        ResponsePlan(match self {
+            Self::DefendFirst => &[Defend, Heal],
+            Self::HealFirst => &[Heal, Defend],
+            Self::HealWhileFleeing => &[Heal],
+            Self::KeepFleeing => &[],
+        })
+    }
+}
+
+impl std::fmt::Display for ResponsePlan {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "\"{:?}\"", self.0)
+    }
+}

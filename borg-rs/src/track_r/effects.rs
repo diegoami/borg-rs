@@ -2,7 +2,7 @@
 
 use std::io::{self, Write};
 
-use super::caution::{CautionGoal, GoalEffect, MoveEffect, StairChange, StairRule};
+use super::caution::{CautionAction, CautionGoal, CautionResponse, GoalEffect, MoveEffect, StairChange, StairRule};
 use super::escape::{DirectEscape, EmergencyCast, StandardEscapeStage};
 use super::recovery::cures::{Cure, Treatment};
 use super::recovery::{RestEffect, RestKind};
@@ -43,6 +43,7 @@ pub(crate) enum Effect {
     EmergencyAttempt { stage: u8, cast: EmergencyCast, succeeded: bool },
     FinishMana { succeeded: bool, value: i32 },
     CautionMove(MoveEffect),
+    CautionResponse { response: CautionResponse, attempted: [Option<CautionAction>; 2], succeeded: bool },
     BeginCautionGoal { goal: CautionGoal, active: bool },
     CautionGoal { goal: CautionGoal, effect: GoalEffect },
     StairChoice { rule: StairRule, change: StairChange },
@@ -108,6 +109,14 @@ impl Effect {
             }
             Self::CautionGoal { goal, effect } => {
                 writeln!(out, "{{\"event\":\"caution_goal\",\"goal\":\"{goal:?}\",\"effect\":\"{effect:?}\"}}")
+            }
+            Self::CautionResponse { response, attempted, succeeded } => {
+                let names = attempted.map(|action| match action {
+                    Some(CautionAction::Heal) => "\"Heal\"",
+                    Some(CautionAction::Defend) => "\"Defend\"",
+                    None => "null",
+                });
+                writeln!(out, "{{\"event\":\"caution_response\",\"response\":\"{response:?}\",\"attempted\":[{},{}],\"succeeded\":{succeeded}}}", names[0], names[1])
             }
             Self::CautionMove(effect) => {
                 let (label, step) = match effect {
