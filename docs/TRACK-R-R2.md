@@ -192,3 +192,10 @@ plans against their policy receipts. It checks each rest sequence and
 the opening and closing of each stair attempt, then compares the full
 event order between check and switch. All three arms still compare keys,
 messages and deterministic game state against the unchanged Rust donor.
+
+Each completed Phase Door or Teleport sample also records the number
+of returned random coordinate pairs, an ordered fingerprint of those
+pairs and the scary-square count. The fingerprint includes rejected
+coordinates in y-then-x draw order. The gate requires one sample record
+per landing decision and compares the sample records between the two
+candidate modes. The sampler always uses the native RNG.

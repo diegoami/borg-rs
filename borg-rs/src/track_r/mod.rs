@@ -178,8 +178,12 @@ static AUDITS: Mutex<[Audit; ENTRIES.len()]> = Mutex::new([const { Audit::new() 
 
 static EFFECTS: Mutex<Vec<effects::Effect>> = Mutex::new(Vec::new());
 
+pub(crate) fn observing() -> bool {
+    Mode::selected() != Mode::Off
+}
+
 pub(crate) fn observe(effect: effects::Effect) {
-    if Mode::selected() != Mode::Off {
+    if observing() {
         EFFECTS.lock().unwrap().push(effect);
     }
 }

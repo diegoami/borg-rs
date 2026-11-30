@@ -30,6 +30,7 @@ class GateTests(unittest.TestCase):
     def write_receipt(self, arm, calls, mismatches=0, entry="wall_like"):
         entries = {name: {"calls": 42, "mismatches": 0, "first": None} for name in ENTRIES}
         entries["recovery_roll"]["calls"] = 2
+        entries["landing_risk"]["calls"] = 1
         entries["healing_rest"]["calls"] = 1
         entries["mana_rest"]["calls"] = 1
         first = {"input": 5000, "native": 2000, "candidate": 2001} if mismatches else None
@@ -50,6 +51,8 @@ class GateTests(unittest.TestCase):
             {"event": "rest", "kind": "mana", "effect": "note"},
             {"event": "rest", "kind": "mana", "effect": "keys", "command": ord("*")},
             {"event": "rest", "kind": "mana", "effect": "leave_shop"},
+            {"event": "landing_draws", "distance": 10, "scary": 3, "pairs": 150,
+             "checksum": "8b117fbd2eae33bf"},
         ]
         (self.dirs[arm] / EFFECTS_LOG).write_text("".join(json.dumps(event) + "\n" for event in events))
 

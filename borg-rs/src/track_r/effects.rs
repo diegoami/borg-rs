@@ -4,9 +4,32 @@ use std::io::{self, Write};
 
 use super::recovery::{RestEffect, RestKind};
 
+/// FNV-1a over the little-endian y and x returned by each sampled pair.
+/// Keep a compact digest even when most landing candidates are rejected.
+#[derive(Clone, Copy)]
+pub(crate) struct LandingDraws {
+    pairs: u64,
+    checksum: u64,
+}
+
+impl LandingDraws {
+    pub(crate) fn new() -> Self {
+        Self { pairs: 0, checksum: 0xcbf29ce484222325 }
+    }
+
+    pub(crate) fn record(&mut self, y: i32, x: i32) {
+        self.pairs += 1;
+        for byte in y.to_le_bytes().into_iter().chain(x.to_le_bytes()) {
+            self.checksum ^= u64::from(byte);
+            self.checksum = self.checksum.wrapping_mul(0x100000001b3);
+        }
+    }
+}
+
 #[derive(Clone, Copy)]
 pub(crate) enum Effect {
     RecoveryDraw(i32),
+    Landing { distance: i32, scary: i32, draws: LandingDraws },
     Rest { kind: RestKind, effect: RestEffect },
     Desperate(bool),
     StairFlow { up: bool, note: &'static str, succeeded: bool },
@@ -17,6 +40,13 @@ impl Effect {
         match self {
             Self::RecoveryDraw(draw) => {
                 writeln!(out, "{{\"event\":\"recovery_draw\",\"draw\":{draw}}}")
+            }
+            Self::Landing { distance, scary, draws } => {
+                writeln!(
+                    out,
+                    "{{\"event\":\"landing_draws\",\"distance\":{distance},\"scary\":{scary},\"pairs\":{},\"checksum\":\"{:016x}\"}}",
+                    draws.pairs, draws.checksum
+                )
             }
             Self::Rest { kind, effect } => {
                 let (label, command) = match effect {
@@ -52,5 +82,29 @@ impl Effect {
                 )
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn track_r_landing_digest_keeps_pair_and_coordinate_order() {
+        let mut draws = LandingDraws::new();
+        draws.record(-2, 4);
+        draws.record(25, 30);
+
+        let mut reversed_pairs = LandingDraws::new();
+        reversed_pairs.record(25, 30);
+        reversed_pairs.record(-2, 4);
+
+        let mut reversed_coordinates = LandingDraws::new();
+        reversed_coordinates.record(4, -2);
+        reversed_coordinates.record(30, 25);
+
+        assert_eq!(draws.pairs, 2);
+        assert_ne!(draws.checksum, reversed_pairs.checksum);
+        assert_ne!(draws.checksum, reversed_coordinates.checksum);
     }
 }
