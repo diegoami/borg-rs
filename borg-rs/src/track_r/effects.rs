@@ -2,7 +2,7 @@
 
 use std::io::{self, Write};
 
-use super::caution::MoveEffect;
+use super::caution::{MoveEffect, StairChange, StairRule};
 use super::escape::EmergencyCast;
 use super::recovery::cures::{Cure, Treatment};
 use super::recovery::{RestEffect, RestKind};
@@ -39,6 +39,7 @@ pub(crate) enum Effect {
     EmergencyAttempt { stage: u8, cast: EmergencyCast, succeeded: bool },
     FinishMana { succeeded: bool, value: i32 },
     CautionMove(MoveEffect),
+    StairChoice { rule: StairRule, change: StairChange },
     Landing { distance: i32, scary: i32, draws: LandingDraws },
     Rest { kind: RestKind, effect: RestEffect },
     Desperate(bool),
@@ -93,6 +94,9 @@ impl Effect {
                 } else {
                     writeln!(out, "{{\"event\":\"caution_move\",\"effect\":\"{label}\"}}")
                 }
+            }
+            Self::StairChoice { rule, change } => {
+                writeln!(out, "{{\"event\":\"stair_choice\",\"rule\":\"{rule:?}\",\"change\":{change}}}")
             }
             Self::Landing { distance, scary, draws } => {
                 writeln!(

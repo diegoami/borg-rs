@@ -59,7 +59,7 @@ use crate::headers::ui_event_h::keycode_t;
 use crate::headers::z_type_h::loc;
 use crate::state::BorgState;
 use crate::track_r::caution::{
-    CautionStep, MoveEffect, MovePlan, RetreatPosition, RetreatStep, StairApproach, StairPlan,
+    CautionStep, MoveEffect, MovePlan, RetreatPosition, RetreatStep, StairApproach, StairChange, StairPlan, StairRule,
 };
 use crate::track_r::effects::Effect;
 
@@ -2036,8 +2036,9 @@ fn note_with_reason(st: &mut BorgState, prefix: &[u8], reason: Option<Vec<u8>>) 
 /// `borg.stair_less` / `borg.stair_more`.
 fn choose_stairs(st: &mut BorgState, pos_danger: i32) {
     let force_descend = engine::player_opt(OPT_birth_force_descend);
-    if st.borg.ready_morgoth == 0 && st.borg.tr(BI_KING) == 0 && !force_descend {
-        st.borg.stair_less = true;
+    let ready_morgoth = i32::from(st.borg.ready_morgoth);
+    let king = ready_morgoth == 0 && st.borg.tr(BI_KING) != 0;
+    if apply_stair_rule(st, StairRule::Readiness { ready_morgoth, king, force_descend }) {
         if st.borg.mon.scary {
             borg_note(st, "# Fleeing and leaving the level. (scaryguy)");
         }
@@ -2049,48 +2050,63 @@ fn choose_stairs(st: &mut BorgState, pos_danger: i32) {
         }
     }
 
-    if st.borg.mon.scary && !engine::player_opt(OPT_birth_force_descend) {
-        st.borg.stair_less = true;
-    }
+    let scary_ascent = st.borg.mon.scary.then(|| engine::player_opt(OPT_birth_force_descend));
+    apply_stair_rule(st, StairRule::ScaryAscent { force_descend: scary_ascent });
 
-    // Only go down if fleeing or prepared
-    if st.borg.goal.fleeing {
-        st.borg.stair_more = true;
-    }
+    let fleeing = st.borg.goal.fleeing;
+    apply_stair_rule(st, StairRule::Fleeing(fleeing));
+    let prepared = crate::borg_prepared::borg_prepared_c(st, st.borg.tr(BI_CDEPTH) + 1).is_none();
+    apply_stair_rule(st, StairRule::Prepared(prepared));
 
-    if crate::borg_prepared::borg_prepared_c(st, st.borg.tr(BI_CDEPTH) + 1).is_none() {
-        st.borg.stair_more = true;
-    }
-
-    // don't go down if we can go up and are hungry
-    if st.stairs.less.num != 0
-        && (st.borg.tr(BI_LIGHT) == 0
+    let short = (st.stairs.less.num != 0).then(|| {
+        st.borg.tr(BI_LIGHT) == 0
             || st.borg.tr(BI_ISHUNGRY) != 0
             || st.borg.tr(BI_ISWEAK) != 0
-            || st.borg.tr(BI_FOOD) < 2)
-    {
-        st.borg.stair_more = false;
-    }
+            || st.borg.tr(BI_FOOD) < 2
+    });
+    apply_stair_rule(st, StairRule::Supplies { short });
 
-    // If I need to sell crap, then don't go down if I can go up
-    if st.stairs.less.num != 0
+    let count = (st.stairs.less.num != 0
         && st.borg.tr(BI_CDEPTH) != 0
         && st.borg.tr(BI_CLEVEL) < 25
-        && st.borg.tr(BI_GOLD) < 25000
-        && borg_count_sell(st) >= 13
-    {
-        st.borg.stair_more = false;
-    }
+        && st.borg.tr(BI_GOLD) < 25000)
+        .then(|| i32::from(borg_count_sell(st)));
+    apply_stair_rule(st, StairRule::Selling { count });
 
-    // Its ok to go one level deep if evading scary guy
-    if st.borg.mon.scary {
-        st.borg.stair_more = true;
-    }
+    let scary = st.borg.mon.scary;
+    apply_stair_rule(st, StairRule::ScaryDescent(scary));
+    let depth = st.borg.tr(BI_CDEPTH);
+    apply_stair_rule(st, StairRule::Town { depth });
+}
 
-    // if fleeing town, then dive
-    if st.borg.tr(BI_CDEPTH) == 0 {
-        st.borg.stair_more = true;
+fn native_stair_rule(rule: StairRule) -> StairChange {
+    let (active, change) = match rule {
+        StairRule::Readiness { ready_morgoth, king, force_descend } => {
+            (ready_morgoth == 0 && !king && !force_descend, StairChange::AllowUp)
+        }
+        StairRule::ScaryAscent { force_descend } => {
+            (force_descend.is_some_and(|force| !force), StairChange::AllowUp)
+        }
+        StairRule::Fleeing(fleeing) => (fleeing, StairChange::AllowDown),
+        StairRule::Prepared(prepared) => (prepared, StairChange::AllowDown),
+        StairRule::Supplies { short } => (short.unwrap_or(false), StairChange::BlockDown),
+        StairRule::Selling { count } => (count.is_some_and(|count| count >= 13), StairChange::BlockDown),
+        StairRule::ScaryDescent(scary) => (scary, StairChange::AllowDown),
+        StairRule::Town { depth } => (depth == 0, StairChange::AllowDown),
+    };
+    if active { change } else { StairChange::Keep }
+}
+
+fn apply_stair_rule(st: &mut BorgState, rule: StairRule) -> bool {
+    let change = crate::track_r::stair_rule(rule, native_stair_rule);
+    match change {
+        StairChange::Keep => return false,
+        StairChange::AllowUp => st.borg.stair_less = true,
+        StairChange::AllowDown => st.borg.stair_more = true,
+        StairChange::BlockDown => st.borg.stair_more = false,
     }
+    crate::track_r::observe(Effect::StairChoice { rule, change });
+    true
 }
 
 /// Buy time while waiting for recall in danger: mana, phase door, cure
@@ -2199,4 +2215,26 @@ mod tests {
             }
         }
     }
+
+    #[test]
+    fn track_r_stair_rules_keep_forced_descent_and_selling_cutoffs() {
+        for (rule, expected) in [
+            (StairRule::Readiness { ready_morgoth: 0, king: false, force_descend: false }, StairChange::AllowUp),
+            (StairRule::Readiness { ready_morgoth: 0, king: false, force_descend: true }, StairChange::Keep),
+            (StairRule::Readiness { ready_morgoth: 1, king: false, force_descend: false }, StairChange::Keep),
+            (StairRule::ScaryAscent { force_descend: None }, StairChange::Keep),
+            (StairRule::ScaryAscent { force_descend: Some(false) }, StairChange::AllowUp),
+            (StairRule::Fleeing(true), StairChange::AllowDown),
+            (StairRule::Prepared(false), StairChange::Keep),
+            (StairRule::Supplies { short: Some(true) }, StairChange::BlockDown),
+            (StairRule::Selling { count: Some(12) }, StairChange::Keep),
+            (StairRule::Selling { count: Some(13) }, StairChange::BlockDown),
+            (StairRule::ScaryDescent(true), StairChange::AllowDown),
+            (StairRule::Town { depth: 0 }, StairChange::AllowDown),
+        ] {
+            assert_eq!(native_stair_rule(rule), expected);
+            assert_eq!(rule.change(), expected);
+        }
+    }
+
 }

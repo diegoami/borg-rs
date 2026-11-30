@@ -88,9 +88,10 @@ enum Entry {
     UtilitySpell,
     BreathThreat,
     SpecialSpellThreat,
+    StairRule,
 }
 
-const ENTRIES: [Entry; 42] = [
+const ENTRIES: [Entry; 43] = [
     Entry::WallLike,
     Entry::MonsterDanger,
     Entry::GridDanger,
@@ -133,6 +134,7 @@ const ENTRIES: [Entry; 42] = [
     Entry::UtilitySpell,
     Entry::BreathThreat,
     Entry::SpecialSpellThreat,
+    Entry::StairRule,
 ];
 
 impl Entry {
@@ -180,6 +182,7 @@ impl Entry {
             Self::UtilitySpell => "utility_spell",
             Self::BreathThreat => "breath_threat",
             Self::SpecialSpellThreat => "special_spell_threat",
+            Self::StairRule => "stair_rule",
         }
     }
 }
@@ -717,6 +720,15 @@ pub(crate) fn special_spell_threat(
 ) -> assessment::DamageThreat {
     decide(Entry::SpecialSpellThreat, native(input), || input.score(), || {
         format!("{{\"spell\":\"{:?}\",\"power\":{}}}", input.spell, input.power)
+    })
+}
+
+pub(crate) fn stair_rule(
+    input: caution::StairRule,
+    native: fn(caution::StairRule) -> caution::StairChange,
+) -> caution::StairChange {
+    decide(Entry::StairRule, native(input), || input.change(), || {
+        format!("{{\"rule\":\"{input:?}\"}}")
     })
 }
 
