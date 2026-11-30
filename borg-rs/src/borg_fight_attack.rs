@@ -65,7 +65,7 @@ use crate::headers::z_type_h::loc;
 use crate::state::BorgState;
 use crate::track_r::combat::{
     AmmoChoice, CombatChoice, CombatDomain, CombatSelection, MeleeDamage, MeleeHit, MeleePriority,
-    MeleeScore, MeleeSlays, MeleeTarget, ProjectileRule, RangedTarget,
+    ManaReserves, MeleeScore, MeleeSlays, MeleeTarget, ProjectileRule, RangedTarget, SpellCost,
 };
 use crate::track_r::effects::{observe_combat_scores, OrderedPairs};
 
@@ -2557,7 +2557,7 @@ pub fn borg_attack_aux_spell_bolt(
     }
 
     /* Choose optimal location */
-    let mut b_n = if is_arc {
+    let b_n = if is_arc {
         borg_launch_arc(st, rad, dam, typ, max_range)
     } else {
         borg_launch_bolt(st, rad, dam, typ, max_range, 0)
@@ -2574,33 +2574,20 @@ pub fn borg_attack_aux_spell_bolt(
         return b_n;
     }
 
-    /* Penalize mana usage except on MM */
     let spell_power = borg_get_spell_power(st, spell);
-    if spell != primary {
-        /* Standard penalty */
-        b_n -= spell_power;
-
-        /* Extra penalty if the cost far outweighs the damage */
-        if tr(st, BI_MAXSP) < 50 && spell_power > b_n {
-            b_n -= spell_power;
-        }
-
-        /* Penalize use of reserve mana */
-        if tr(st, BI_CURSP) - spell_power < tr(st, BI_MAXSP) / 2 {
-            b_n -= spell_power * 3;
-        }
-
-        /* Penalize use of deep reserve mana */
-        if tr(st, BI_CURSP) - spell_power < tr(st, BI_MAXSP) / 3 {
-            b_n -= spell_power * 5;
-        }
-    }
-
-    /* Really penalize use of mana needed for final teleport */
+    let ordinary = (spell != primary).then(|| ManaReserves {
+        small_pool: tr(st, BI_MAXSP) < 50,
+        below_half: tr(st, BI_CURSP) - spell_power < tr(st, BI_MAXSP) / 2,
+        below_third: tr(st, BI_CURSP) - spell_power < tr(st, BI_MAXSP) / 3,
+    });
     let penalty = class_penalty(st);
-    if tr(st, BI_MAXSP) > 30 && tr(st, BI_CURSP) - spell_power < penalty {
-        b_n -= spell_power * 750;
-    }
+    let cost = SpellCost {
+        score: b_n,
+        mana: spell_power,
+        ordinary,
+        uses_escape_reserve: tr(st, BI_MAXSP) > 30 && tr(st, BI_CURSP) - spell_power < penalty,
+    };
+    let b_n = crate::track_r::spell_cost(cost, native_spell_cost);
 
     /* Simulation */
     if simulating(st) {
@@ -2618,6 +2605,26 @@ pub fn borg_attack_aux_spell_bolt(
 
     /* Value */
     b_n
+}
+
+fn native_spell_cost(input: SpellCost) -> i32 {
+    let mut score = input.score;
+    if let Some(ordinary) = input.ordinary {
+        score -= input.mana;
+        if ordinary.small_pool && input.mana > score {
+            score -= input.mana;
+        }
+        if ordinary.below_half {
+            score -= input.mana * 3;
+        }
+        if ordinary.below_third {
+            score -= input.mana * 5;
+        }
+    }
+    if input.uses_escape_reserve {
+        score -= input.mana * 750;
+    }
+    score
 }
 
 /// The same as `borg_attack_aux_spell_bolt` only in an emergency case:
@@ -4587,7 +4594,29 @@ pub fn borg_attack(st: &mut BorgState, boosted_bravery: bool) -> bool {
 
 #[cfg(test)]
 mod projectile_tests {
-    use super::{native_ammo_choice, native_projectile_damage, native_ranged_target, AmmoChoice, ProjectileRule, RangedTarget};
+    use super::{
+        native_ammo_choice, native_projectile_damage, native_ranged_target, native_spell_cost,
+        AmmoChoice, ManaReserves, ProjectileRule, RangedTarget, SpellCost,
+    };
+
+    #[test]
+    fn track_r_spell_cost_keeps_primary_exemption_and_compound_reserves() {
+        let mut cost = SpellCost {
+            score: 100, mana: 10, uses_escape_reserve: true,
+            ordinary: Some(ManaReserves { small_pool: false, below_half: true, below_third: true }),
+        };
+        assert_eq!(native_spell_cost(cost), -7490);
+        assert_eq!(cost.score(), -7490);
+        cost.ordinary = None;
+        assert_eq!(native_spell_cost(cost), -7400);
+        assert_eq!(cost.score(), -7400);
+        let cost = SpellCost {
+            score: 16, mana: 9, uses_escape_reserve: false,
+            ordinary: Some(ManaReserves { small_pool: true, below_half: false, below_third: false }),
+        };
+        assert_eq!(native_spell_cost(cost), -2);
+        assert_eq!(cost.score(), -2);
+    }
 
     #[test]
     fn track_r_projectile_target_and_ammo_use_distinct_ties() {

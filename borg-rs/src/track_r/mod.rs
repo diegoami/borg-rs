@@ -112,9 +112,10 @@ enum Entry {
     ProjectileDamage,
     RangedTarget,
     AmmoChoice,
+    SpellCost,
 }
 
-const ENTRIES: [Entry; 65] = [
+const ENTRIES: [Entry; 66] = [
     Entry::WallLike,
     Entry::MonsterDanger,
     Entry::GridDanger,
@@ -180,6 +181,7 @@ const ENTRIES: [Entry; 65] = [
     Entry::ProjectileDamage,
     Entry::RangedTarget,
     Entry::AmmoChoice,
+    Entry::SpellCost,
 ];
 
 impl Entry {
@@ -250,6 +252,7 @@ impl Entry {
             Self::ProjectileDamage => "projectile_damage",
             Self::RangedTarget => "ranged_target",
             Self::AmmoChoice => "ammo_choice",
+            Self::SpellCost => "spell_cost",
         }
     }
 }
@@ -665,6 +668,10 @@ pub(crate) fn ranged_target(input: combat::RangedTarget, native: fn(combat::Rang
 
 pub(crate) fn ammo_choice(input: combat::AmmoChoice, native: fn(combat::AmmoChoice) -> bool) -> bool {
     decide(Entry::AmmoChoice, native(input), || input.preferred(), || format!("\"{input:?}\""))
+}
+
+pub(crate) fn spell_cost(input: combat::SpellCost, native: fn(combat::SpellCost) -> i32) -> i32 {
+    decide(Entry::SpellCost, native(input), || input.score(), || format!("\"{input:?}\""))
 }
 
 pub(crate) fn caution_move(

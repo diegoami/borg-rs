@@ -213,6 +213,40 @@ impl AmmoChoice {
     }
 }
 
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct ManaReserves {
+    pub(crate) small_pool: bool,
+    pub(crate) below_half: bool,
+    pub(crate) below_third: bool,
+}
+
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct SpellCost {
+    pub(crate) score: i32,
+    pub(crate) mana: i32,
+    pub(crate) ordinary: Option<ManaReserves>,
+    pub(crate) uses_escape_reserve: bool,
+}
+
+impl SpellCost {
+    pub(crate) fn score(self) -> i32 {
+        let mut score = self.score;
+        if let Some(reserves) = self.ordinary {
+            score -= self.mana;
+            if reserves.small_pool && self.mana > score {
+                score -= self.mana;
+            }
+            if reserves.below_half {
+                score -= self.mana * 3;
+            }
+            if reserves.below_third {
+                score -= self.mana * 5;
+            }
+        }
+        if self.uses_escape_reserve { score - self.mana * 750 } else { score }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

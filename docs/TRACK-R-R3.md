@@ -51,3 +51,11 @@ score and distance. Ammunition uses cost to break equal scores and
 retains the earlier quiver entry if both score and cost match. The saved
 suite requires ammunition ranking coverage. Bounding, trajectory checks
 and target execution run in donor order.
+
+## Spell mana cost
+
+Bolt and arc spells subtract ordinary mana and reserve penalties in
+donor order. The extra small-pool cost compares against the score after
+the first subtraction. The primary spell can skip ordinary penalties,
+while the teleport reserve remains a separate condition. Spell legality,
+class and mana are observed at their original call sites.
