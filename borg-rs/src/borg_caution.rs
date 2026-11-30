@@ -59,8 +59,8 @@ use crate::headers::ui_event_h::keycode_t;
 use crate::headers::z_type_h::loc;
 use crate::state::BorgState;
 use crate::track_r::caution::{
-    BackAwayDanger, BackAwayTie, CautionStep, MoveEffect, MovePlan, RetreatPosition, RetreatStep,
-    StairApproach, StairChange, StairPlan, StairRule,
+    BackAwayDanger, BackAwayTie, CautionStep, MoveEffect, MovePlan, RetreatPosition, RetreatRouteRule,
+    RetreatStep, StairApproach, StairChange, StairPlan, StairRule,
 };
 use crate::track_r::effects::Effect;
 
@@ -964,6 +964,16 @@ fn native_retreat_step_is_dangerous(step: RetreatStep) -> bool {
     }
 }
 
+fn native_retreat_route(rule: RetreatRouteRule) -> bool {
+    match rule {
+        RetreatRouteRule::Bounds { x_distance, y_distance, best_distance } => {
+            !(x_distance > best_distance || y_distance > best_distance)
+        }
+        RetreatRouteRule::StepLimit(steps) => !(steps >= 10),
+        RetreatRouteRule::Safer { next, current } => !(next >= current),
+    }
+}
+
 /// Strategic retreat to a "happy" grid in view (the first "Retreat" block
 /// of `borg_caution`).
 fn retreat(st: &mut BorgState, pos_danger: i32, borg_surround: bool) -> bool {
@@ -1009,7 +1019,8 @@ fn retreat(st: &mut BorgState, pos_danger: i32, borg_surround: bool) -> bool {
             let ax = (x2 - x1).abs();
 
             // Ignore "distant" locations
-            if ax > b_r || ay > b_r {
+            let bounds = RetreatRouteRule::Bounds { x_distance: ax, y_distance: ay, best_distance: b_r };
+            if !crate::track_r::retreat_route(bounds, native_retreat_route) {
                 continue;
             }
         }
@@ -1048,13 +1059,14 @@ fn retreat(st: &mut BorgState, pos_danger: i32, borg_surround: bool) -> bool {
             }
 
             // Require it to be somewhat close
-            if r >= 10 {
+            if !crate::track_r::retreat_route(RetreatRouteRule::StepLimit(r), native_retreat_route) {
                 break;
             }
 
             // Check danger of that spot
             p1 = borg_danger(st, y1, x1, 1, true, false);
-            if p1 >= pos_danger {
+            let danger = RetreatRouteRule::Safer { next: p1, current: pos_danger };
+            if !crate::track_r::retreat_route(danger, native_retreat_route) {
                 break;
             }
 
@@ -2181,6 +2193,21 @@ mod tests {
             ]);
             assert_eq!(native_caution_move(step), expected);
             assert_eq!(step.plan(), expected);
+        }
+    }
+
+    #[test]
+    fn track_r_retreat_route_keeps_bounds_steps_and_danger_cutoffs() {
+        for (rule, expected) in [
+            (RetreatRouteRule::Bounds { x_distance: 3, y_distance: 4, best_distance: 4 }, true),
+            (RetreatRouteRule::Bounds { x_distance: 5, y_distance: 4, best_distance: 4 }, false),
+            (RetreatRouteRule::StepLimit(9), true),
+            (RetreatRouteRule::StepLimit(10), false),
+            (RetreatRouteRule::Safer { next: 19, current: 20 }, true),
+            (RetreatRouteRule::Safer { next: 20, current: 20 }, false),
+        ] {
+            assert_eq!(native_retreat_route(rule), expected);
+            assert_eq!(rule.allowed(), expected);
         }
     }
 
