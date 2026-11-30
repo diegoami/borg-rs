@@ -123,9 +123,11 @@ enum Entry {
     AttackRoll,
     DeviceFailure,
     DeviceReadiness,
+    ActivationMatch,
+    PackSlot,
 }
 
-const ENTRIES: [Entry; 75] = [
+const ENTRIES: [Entry; 77] = [
     Entry::WallLike,
     Entry::MonsterDanger,
     Entry::GridDanger,
@@ -201,6 +203,8 @@ const ENTRIES: [Entry; 75] = [
     Entry::AttackRoll,
     Entry::DeviceFailure,
     Entry::DeviceReadiness,
+    Entry::ActivationMatch,
+    Entry::PackSlot,
 ];
 
 impl Entry {
@@ -281,6 +285,8 @@ impl Entry {
             Self::AttackRoll => "attack_roll",
             Self::DeviceFailure => "device_failure",
             Self::DeviceReadiness => "device_readiness",
+            Self::ActivationMatch => "activation_match",
+            Self::PackSlot => "pack_slot",
         }
     }
 }
@@ -747,6 +753,26 @@ pub(crate) fn device_ready(
 ) -> bool {
     decide(Entry::DeviceReadiness, native(purpose, failure), || purpose.ready(failure), || {
         format!("{{\"purpose\":\"{purpose:?}\",\"failure\":{failure}}}")
+    })
+}
+
+pub(crate) fn activation_match(
+    rule: item::ActivationRule,
+    item: item::ActivationItem,
+    native: fn(item::ActivationRule, item::ActivationItem) -> bool,
+) -> bool {
+    decide(Entry::ActivationMatch, native(rule, item), || rule.matches(item), || {
+        format!("{{\"rule\":\"{rule:?}\",\"item\":\"{item:?}\"}}")
+    })
+}
+
+pub(crate) fn pack_slot<I: Iterator<Item = item::PackItem> + Clone>(
+    request: item::PackRequest,
+    items: I,
+    native: fn(item::PackRequest, I) -> i32,
+) -> i32 {
+    decide(Entry::PackSlot, native(request, items.clone()), || request.select(items), || {
+        format!("\"{request:?}\"")
     })
 }
 

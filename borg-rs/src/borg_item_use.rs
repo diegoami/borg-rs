@@ -38,7 +38,7 @@ use crate::headers::list_tvals_h::{
 use crate::headers::ui_event_h::keycode_t;
 use crate::state::BorgState;
 use crate::track_r;
-use crate::track_r::item::{DeviceFailure, DeviceUse};
+use crate::track_r::item::{ActivationItem, ActivationRule, DeviceFailure, DeviceUse};
 
 /// borg-item-use.c function statics.
 #[derive(Default)]
@@ -146,6 +146,25 @@ fn native_device_ready(purpose: DeviceUse, failure: i32) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn track_r_activation_check_and_execution_keep_distinct_slot_rules() {
+        let ring = ActivationItem {
+            quantity: 0, aware: true, identified: true, tval: TV_RING as u8,
+            sval: 2, activation: 3, timeout: 0,
+        };
+        let negative_timeout = ActivationItem { quantity: 1, timeout: -1, ..ring };
+        let cases = [
+            (ActivationRule::CheckRing(2), ring, false),
+            (ActivationRule::UseRing(2), ring, true),
+            (ActivationRule::CheckItem(3), negative_timeout, true),
+            (ActivationRule::UseItem(3), negative_timeout, false),
+        ];
+        for (rule, item, expected) in cases {
+            assert_eq!(native_activation_match(rule, item), expected);
+            assert_eq!(rule.matches(item), expected);
+        }
+    }
 
     #[test]
     fn track_r_device_readiness_matches_donor_at_exception_boundaries() {
@@ -758,31 +777,71 @@ fn inven_total() -> i32 {
     inven_wield() + 12
 }
 
-/// Check and see if borg is wielding a ring and if he will pass a fail
-/// check.
+fn native_activation_match(rule: ActivationRule, item: ActivationItem) -> bool {
+    match rule {
+        ActivationRule::CheckRing(sval) => {
+            if item.quantity == 0 || !item.aware {
+                return false;
+            }
+            if u32::from(item.tval) != TV_RING || i32::from(item.sval) != sval {
+                return false;
+            }
+            item.timeout == 0 && item.identified
+        }
+        ActivationRule::UseRing(sval) => {
+            if !item.aware || u32::from(item.tval) != TV_RING || i32::from(item.sval) != sval {
+                return false;
+            }
+            item.timeout == 0 && item.identified
+        }
+        ActivationRule::DragonArmour(sval) => {
+            if item.quantity == 0 || !item.aware {
+                return false;
+            }
+            if u32::from(item.tval) != TV_DRAG_ARMOR || i32::from(item.sval) != sval {
+                return false;
+            }
+            item.timeout == 0 && item.identified
+        }
+        ActivationRule::CheckItem(index) | ActivationRule::UseItem(index) => {
+            if item.quantity == 0 || item.activation != index {
+                return false;
+            }
+            match rule {
+                ActivationRule::CheckItem(_) => item.timeout <= 0,
+                _ => item.timeout == 0,
+            }
+        }
+    }
+}
+
+fn activation_matches(rule: ActivationRule, item: &borg_item) -> bool {
+    let candidate = ActivationItem {
+        quantity: item.iqty,
+        aware: item.aware,
+        identified: item.ident,
+        tval: item.tval,
+        sval: item.sval,
+        activation: item.activ_idx,
+        timeout: i32::from(item.timeout),
+    };
+    track_r::activation_match(rule, candidate, native_activation_match)
+}
+
+fn queue_activation(st: &mut BorgState, slot: i32, note: &[u8]) -> bool {
+    note_desc(st, note, slot as usize, b".");
+    crate::borg_object_log::log_use(st, "activate", &st.items.items[slot as usize]);
+    borg_keypress(st, key(b'A'));
+    borg_keypress(st, letter(slot - inven_wield()));
+    true
+}
+
+/// Check if the Borg is wearing a charged ring and passes the fail check.
 pub fn borg_equips_ring(st: &mut BorgState, ring_sval: i32) -> bool {
+    let rule = ActivationRule::CheckRing(ring_sval);
     for i in inven_right()..=inven_left() {
         let item = &st.items.items[i as usize];
-
-        if item.iqty == 0 || !item.aware {
-            continue;
-        }
-
-        /* Skip incorrect armors */
-        if u32::from(item.tval) != TV_RING {
-            continue;
-        }
-        if i32::from(item.sval) != ring_sval {
-            continue;
-        }
-
-        /* Check charge */
-        if item.timeout != 0 {
-            continue;
-        }
-
-        /*  Make Sure is IDed */
-        if !item.ident {
+        if !activation_matches(rule, item) {
             continue;
         }
 
@@ -791,91 +850,24 @@ pub fn borg_equips_ring(st: &mut BorgState, ring_sval: i32) -> bool {
             return true;
         }
     }
-
     false
 }
 
 /// Attempt to use the given ring.
 pub fn borg_activate_ring(st: &mut BorgState, ring_sval: i32) -> bool {
-    /* Check the equipment */
+    let rule = ActivationRule::UseRing(ring_sval);
     for i in inven_right()..=inven_left() {
-        let item = &st.items.items[i as usize];
-
-        /*  Make Sure item is IDed */
-        if !item.aware {
-            continue;
+        if activation_matches(rule, &st.items.items[i as usize]) {
+            return queue_activation(st, i, b"# Activating ring ");
         }
-
-        /* Skip incorrect mails */
-        if u32::from(item.tval) != TV_RING {
-            continue;
-        }
-        if i32::from(item.sval) != ring_sval {
-            continue;
-        }
-
-        /* Check charge */
-        if item.timeout != 0 {
-            continue;
-        }
-
-        /*  Make Sure item is IDed */
-        if !item.ident {
-            continue;
-        }
-
-        /* Log the message */
-        note_desc(st, b"# Activating ring ", i as usize, b".");
-
-        /* The session object log: what the Borg uses. */
-        crate::borg_object_log::log_use(st, "activate", &st.items.items[i as usize]);
-
-        /* Perform the action */
-        borg_keypress(st, key(b'A'));
-        borg_keypress(st, letter(i - inven_wield()));
-
-        /* Success */
-        return true;
     }
-
     false
 }
 
-/// The checks shared by `borg_equips_dragon` and `borg_activate_dragon`:
-/// is the body armour an aware, identified, charged dragon armour of
-/// this sval?
-fn dragon_ready(item: &borg_item, drag_sval: i32) -> bool {
-    if item.iqty == 0 || !item.aware {
-        return false;
-    }
-
-    /* Skip incorrect armours */
-    if u32::from(item.tval) != TV_DRAG_ARMOR {
-        return false;
-    }
-    if i32::from(item.sval) != drag_sval {
-        return false;
-    }
-
-    /* Check charge */
-    if item.timeout != 0 {
-        return false;
-    }
-
-    /*  Make Sure Mail is IDed */
-    if !item.ident {
-        return false;
-    }
-    true
-}
-
-/// Check and see if borg is wielding a dragon armor and if he will pass a
-/// fail check.
+/// Check if the Borg is wearing charged dragon armour and passes the fail check.
 pub fn borg_equips_dragon(st: &mut BorgState, drag_sval: i32) -> bool {
-    /* Check the equipment */
     let item = &st.items.items[inven_body() as usize];
-
-    if !dragon_ready(item, drag_sval) {
+    if !activation_matches(ActivationRule::DragonArmour(drag_sval), item) {
         return false;
     }
 
@@ -885,102 +877,38 @@ pub fn borg_equips_dragon(st: &mut BorgState, drag_sval: i32) -> bool {
 
 /// Attempt to use the given dragon armour.
 pub fn borg_activate_dragon(st: &mut BorgState, drag_sval: i32) -> bool {
-    /* Check the equipment */
-    let body = inven_body();
-    if !dragon_ready(&st.items.items[body as usize], drag_sval) {
+    let slot = inven_body();
+    if !activation_matches(ActivationRule::DragonArmour(drag_sval), &st.items.items[slot as usize]) {
         return false;
     }
-
-    /* Log the message */
-    note_desc(st, b"# Activating dragon scale ", body as usize, b".");
-
-    /* The session object log: what the Borg uses. */
-    crate::borg_object_log::log_use(st, "activate", &st.items.items[body as usize]);
-
-    /* Perform the action */
-    borg_keypress(st, key(b'A'));
-    borg_keypress(st, letter(body - inven_wield()));
-
-    /* Success */
-    true
+    queue_activation(st, slot, b"# Activating dragon scale ")
 }
 
 /// Attempt to use the given artifact.
 pub fn borg_activate_item(st: &mut BorgState, activation: i32) -> bool {
-    /* a quick check of the array */
     if st.borg.activation[activation as usize] == 0 {
         return false;
     }
 
-    /* Check the equipment */
+    let rule = ActivationRule::UseItem(activation);
     for i in inven_wield()..inven_total() {
-        let item = &st.items.items[i as usize];
-
-        if item.iqty == 0 {
-            continue;
+        if activation_matches(rule, &st.items.items[i as usize]) {
+            return queue_activation(st, i, b"# Activating item ");
         }
-
-        /* Skip wrong activation*/
-        if item.activ_idx != activation {
-            continue;
-        }
-
-        /* Check charge */
-        if item.timeout != 0 {
-            continue;
-        }
-
-        /* Log the message */
-        note_desc(st, b"# Activating item ", i as usize, b".");
-
-        /* The session object log: what the Borg uses. */
-        crate::borg_object_log::log_use(st, "activate", &st.items.items[i as usize]);
-
-        /* Perform the action */
-        borg_keypress(st, key(b'A'));
-        borg_keypress(st, letter(i - inven_wield()));
-
-        /* Success */
-        return true;
     }
-
-    /* Oops */
     false
 }
 
 /// Check and see if borg is wielding an item with this activation.
 pub fn borg_equips_item(st: &mut BorgState, activation: i32, check_charge: bool) -> bool {
-    /* a quick check of the array */
     if st.borg.activation[activation as usize] == 0 {
         return false;
     } else if !check_charge {
         return true;
     }
 
-    /* Check the equipment */
-    for i in inven_wield()..inven_total() {
-        let item = &st.items.items[i as usize];
-
-        if item.iqty == 0 {
-            continue;
-        }
-
-        /* Skip wrong activation */
-        if item.activ_idx != activation {
-            continue;
-        }
-
-        /* Check charge.  */
-        if check_charge && item.timeout >= 1 {
-            continue;
-        }
-
-        /* Success */
-        return true;
-    }
-
-    /* I do not have it or it is not charged */
-    false
+    let rule = ActivationRule::CheckItem(activation);
+    (inven_wield()..inven_total()).any(|i| activation_matches(rule, &st.items.items[i as usize]))
 }
 
 /// Return the relative chance for failure to activate an item.

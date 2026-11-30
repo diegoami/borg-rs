@@ -22,6 +22,7 @@ use crate::borg_headers::borg_item_h::borg_item;
 use crate::borg_headers::borg_trait_h::BI_QUIVER_SLOTS;
 use crate::headers::list_tvals_h::*;
 use crate::state::BorgState;
+use crate::track_r::item::{PackItem, PackRequest};
 
 /// borg-inventory.c globals.
 #[derive(Default)]
@@ -55,48 +56,58 @@ pub fn borg_wield_slot(item: &borg_item) -> i32 {
 /// (`borg_slot`). Prefers the smallest pile; the "largest pval" test is
 /// dead code in C (see docs/c-bugs.md) and kept.
 pub fn borg_slot(st: &mut BorgState, tval: i32, sval: i32) -> i32 {
-    let mut n: i32 = -1;
-    let items = &st.items.items;
+    let request = PackRequest { tval, sval };
+    let items = (0..i32::from(engine::z_info().pack_size)).map(|slot| {
+        let item = &st.items.items[slot as usize];
+        PackItem {
+            slot,
+            quantity: item.iqty,
+            aware: item.aware,
+            tval: item.tval,
+            sval: item.sval,
+            pval: item.pval,
+        }
+    });
+    crate::track_r::pack_slot(request, items, native_pack_slot)
+}
 
-    /* Scan the pack */
-    for i in 0..i32::from(engine::z_info().pack_size) {
-        let item = &items[i as usize];
-
-        /* Skip empty items */
-        if item.iqty == 0 {
+fn native_pack_slot(request: PackRequest, items: impl Iterator<Item = PackItem>) -> i32 {
+    let mut best: Option<PackItem> = None;
+    for item in items {
+        if item.quantity == 0 || !item.aware {
             continue;
         }
-
-        /* Skip un-aware items */
-        if !item.aware {
+        if i32::from(item.tval) != request.tval || i32::from(item.sval) != request.sval {
             continue;
         }
-
-        /* Require correct tval */
-        if i32::from(item.tval) != tval {
-            continue;
+        if let Some(previous) = best {
+            if item.quantity > previous.quantity {
+                continue;
+            }
+            // The donor's pval tie check is unreachable after the quantity check.
+            if item.pval < previous.pval && item.quantity > previous.quantity {
+                continue;
+            }
         }
-
-        /* Require correct sval */
-        if i32::from(item.sval) != sval {
-            continue;
-        }
-
-        /* Prefer smallest pile */
-        if n >= 0 && item.iqty > items[n as usize].iqty {
-            continue;
-        }
-
-        /* Prefer largest "pval" (even if smaller pile) */
-        if n >= 0 && item.pval < items[n as usize].pval && item.iqty > items[n as usize].iqty {
-            continue;
-        }
-
-        /* Save this item */
-        n = i;
+        best = Some(item);
     }
+    best.map_or(-1, |item| item.slot)
+}
 
-    n
+#[cfg(test)]
+#[test]
+fn track_r_pack_slot_chooses_last_smallest_aware_stack() {
+    let request = PackRequest { tval: 1, sval: 2 };
+    let first = PackItem { slot: 0, quantity: 2, aware: true, tval: 1, sval: 2, pval: 9 };
+    let items = [
+        first,
+        PackItem { slot: 1, quantity: 1, aware: false, ..first },
+        PackItem { slot: 2, quantity: 2, pval: 0, ..first },
+        PackItem { slot: 3, quantity: 3, ..first },
+        PackItem { slot: 4, quantity: 0, ..first },
+    ];
+    assert_eq!(native_pack_slot(request, items.into_iter()), 2);
+    assert_eq!(request.select(items.into_iter()), 2);
 }
 
 /// Analyze one carried object into slot `i` (no price), then remove a `!`
