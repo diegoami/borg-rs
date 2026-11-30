@@ -73,9 +73,11 @@ enum Entry {
     CheapRecovery,
     LaterRecovery,
     RodRest,
+    ReducedBlow,
+    BlowHitChance,
 }
 
-const ENTRIES: [Entry; 27] = [
+const ENTRIES: [Entry; 29] = [
     Entry::WallLike,
     Entry::MonsterDanger,
     Entry::GridDanger,
@@ -103,6 +105,8 @@ const ENTRIES: [Entry; 27] = [
     Entry::CheapRecovery,
     Entry::LaterRecovery,
     Entry::RodRest,
+    Entry::ReducedBlow,
+    Entry::BlowHitChance,
 ];
 
 impl Entry {
@@ -135,6 +139,8 @@ impl Entry {
             Self::CheapRecovery => "cheap_recovery",
             Self::LaterRecovery => "later_recovery",
             Self::RodRest => "rod_rest",
+            Self::ReducedBlow => "reduced_blow",
+            Self::BlowHitChance => "blow_hit_chance",
         }
     }
 }
@@ -506,6 +512,30 @@ pub(crate) fn later_recovery(
     native: fn() -> recovery::cures::LaterPlan,
 ) -> recovery::cures::LaterPlan {
     decide(Entry::LaterRecovery, native(), recovery::cures::LaterPlan::new, || "null".into())
+}
+
+pub(crate) fn reduced_blow(
+    input: assessment::BlowDamage,
+    native: fn(assessment::BlowDamage) -> i32,
+) -> i32 {
+    decide(Entry::ReducedBlow, native(input), || input.reduced(), || {
+        format!(
+            "{{\"score\":{},\"damage_reduction\":{}}}",
+            input.score, input.damage_reduction
+        )
+    })
+}
+
+pub(crate) fn blow_hit_chance(
+    input: assessment::BlowHit,
+    native: fn(assessment::BlowHit) -> i32,
+) -> i32 {
+    decide(Entry::BlowHitChance, native(input), || input.chance(), || {
+        format!(
+            "{{\"armor\":{},\"level\":{},\"power\":{},\"rule\":\"{:?}\"}}",
+            input.armor, input.level, input.power, input.rule
+        )
+    })
 }
 
 // Called by the build-only borgh adapter. Normal gameplay never opens a

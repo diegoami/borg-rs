@@ -50,6 +50,7 @@ use crate::headers::list_terrain_h::{
     FEAT_RUBBLE,
 };
 use crate::state::BorgState;
+use crate::track_r::assessment::{BlowDamage, BlowHit, HitRule};
 use crate::engine;
 
 /// `CLASS_MAGE`
@@ -696,36 +697,17 @@ fn borg_danger_physical(
             _ => {}
         }
 
-        // reduce by damage reduction
-        z -= st.borg.tr(BI_DAM_RED);
-        if z < 0 {
-            z = 0;
-        }
+        let damage = BlowDamage { score: z, damage_reduction: st.borg.tr(BI_DAM_RED) };
+        z = crate::track_r::reduced_blow(damage, native_reduced_blow);
 
-        // if we are doing partial damage reduce for % chance that it will
-        // hit you.
         if !full_damage {
-            // figure out chance that monster will hit you.
-            // add a 50% bonus in to account for bad luck.
-            let chance = if cfg!(feature = "vanilla-angband") {
-                if st.borg.near.unique != 0 || level + power > 0 {
-                    150 - ((i32::from(ac) * 300) / 4 + (level + power) * 3)
-                } else {
-                    -1
-                }
-            } else if (level + power) > 0 {
-                150 - (((i32::from(ac) * 300) / 4) / ((level + power) * 3))
+            let rule = if cfg!(feature = "vanilla-angband") {
+                HitRule::Vanilla { unique_nearby: st.borg.near.unique != 0 }
             } else {
-                -1
+                HitRule::Patched
             };
-
-            // always have a 5% chance of hitting.
-            let chance = chance.max(5);
-            // never estimate more than the full damage of the blow.
-            let chance = if cfg!(feature = "vanilla-angband") { chance } else { chance.min(100) };
-
-            // Modify the damage by the chance of getting hit
-            z = (z * chance) / 100;
+            let hit = BlowHit { armor: ac, level, power, rule };
+            z = z * crate::track_r::blow_hit_chance(hit, native_blow_hit_chance) / 100;
         }
 
         // Add in damage
@@ -734,6 +716,35 @@ fn borg_danger_physical(
 
     // Danger
     n
+}
+
+fn native_reduced_blow(damage: BlowDamage) -> i32 {
+    let score = damage.score - damage.damage_reduction;
+    if score < 0 { 0 } else { score }
+}
+
+fn native_blow_hit_chance(hit: BlowHit) -> i32 {
+    let chance = match hit.rule {
+        HitRule::Vanilla { unique_nearby } => {
+            if unique_nearby || hit.level + hit.power > 0 {
+                150 - ((i32::from(hit.armor) * 300) / 4 + (hit.level + hit.power) * 3)
+            } else {
+                -1
+            }
+        }
+        HitRule::Patched => {
+            if hit.level + hit.power > 0 {
+                150 - (((i32::from(hit.armor) * 300) / 4) / ((hit.level + hit.power) * 3))
+            } else {
+                -1
+            }
+        }
+    };
+    let chance = chance.max(5);
+    match hit.rule {
+        HitRule::Vanilla { .. } => chance,
+        HitRule::Patched => chance.min(100),
+    }
 }
 
 /// The summon cases' count of the protected grids around the monster
@@ -3053,4 +3064,31 @@ mod tests {
             assert_eq!(input.energy(), native_monster_moves(input));
         }
     }
+
+    #[test]
+    fn track_r_blow_damage_preserves_reduction_floor_and_hit_rules() {
+        for (score, damage_reduction, reduced) in [(12, 3, 9), (3, 12, 0), (12, -3, 15)] {
+            let input = BlowDamage { score, damage_reduction };
+            assert_eq!(native_reduced_blow(input), reduced);
+            assert_eq!(input.reduced(), reduced);
+        }
+
+        let vanilla = HitRule::Vanilla { unique_nearby: false };
+        let unique = HitRule::Vanilla { unique_nearby: true };
+        for (armor, level, power, rule, chance) in [
+            (0, 0, 0, vanilla, 5),
+            (0, 0, 0, unique, 150),
+            (0, 1, 0, vanilla, 147),
+            (1, 1, 0, vanilla, 72),
+            (20, 1, 0, vanilla, 5),
+            (1, 1, 0, HitRule::Patched, 100),
+            (5, 1, 0, HitRule::Patched, 25),
+            (5, 0, 0, HitRule::Patched, 5),
+        ] {
+            let input = BlowHit { armor, level, power, rule };
+            assert_eq!(native_blow_hit_chance(input), chance);
+            assert_eq!(input.chance(), chance);
+        }
+    }
+
 }
