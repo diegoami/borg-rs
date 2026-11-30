@@ -7,6 +7,7 @@ use super::combat::{CombatChoice, CombatDomain, ResistanceProfile, WaitEffect};
 use super::escape::{DirectEscape, EmergencyCast, StandardEscapeStage};
 use super::recovery::cures::{Cure, Treatment};
 use super::recovery::{RestEffect, RestKind};
+use super::town::TradeTrial;
 
 /// FNV-1a over ordered pairs of little-endian signed integers.
 #[derive(Clone, Copy)]
@@ -35,6 +36,7 @@ pub(crate) enum Effect {
     CombatHealingDraw(i32),
     AttackRoll { draw: i32, threshold: i32 },
     WearTrial { pack_restored: bool, equipment_restored: bool, hole_quantity: u8 },
+    TradeTrial { trial: TradeTrial, inventory_restored: bool, ware_restored: bool },
     BeginCure(Cure),
     Treatment { treatment: Treatment, succeeded: bool },
     EndCure { succeeded: bool },
@@ -73,6 +75,9 @@ impl Effect {
             }
             Self::WearTrial { pack_restored, equipment_restored, hole_quantity } => {
                 writeln!(out, "{{\"event\":\"wear_trial\",\"pack_restored\":{pack_restored},\"equipment_restored\":{equipment_restored},\"hole_quantity\":{hole_quantity}}}")
+            }
+            Self::TradeTrial { trial, inventory_restored, ware_restored } => {
+                writeln!(out, "{{\"event\":\"trade_trial\",\"trial\":\"{trial:?}\",\"inventory_restored\":{inventory_restored},\"ware_restored\":{ware_restored}}}")
             }
             Self::BeginCure(Cure::First(cure)) => {
                 writeln!(out, "{{\"event\":\"begin_cure\",\"pass\":\"first\",\"cure\":\"{cure:?}\"}}")

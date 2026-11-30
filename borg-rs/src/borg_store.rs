@@ -20,7 +20,7 @@ use crate::headers::list_options_h::OPT_birth_no_selling;
 use crate::headers::list_terrain_h::{FEAT_HOME, FEAT_STORE_BLACK};
 use crate::headers::obj_desc_h::{ODESC_FULL, ODESC_STORE};
 use crate::state::BorgState;
-use crate::track_r::town::{StorePrice, Transaction};
+use crate::track_r::town::{StorePrice, TradePreference, TradeTrial, Transaction};
 use crate::borg_item::blank_item;
 
 /// `BORG_HOME` (borg-store.h): the home's index in the shops.
@@ -136,6 +136,34 @@ fn native_store_price(input: StorePrice) -> i32 {
         return input.quantity;
     }
     price
+}
+
+pub(crate) fn trade_preferred(input: TradePreference) -> bool {
+    crate::track_r::trade_preferred(input, native_trade_preference)
+}
+
+fn native_trade_preference(input: TradePreference) -> bool {
+    match input.trial {
+        TradeTrial::Buy => {
+            if input.candidate_power <= input.best_power {
+                return false;
+            }
+            if input.candidate_power == input.best_power && input.candidate_cost >= input.best_cost {
+                return false;
+            }
+            true
+        }
+        TradeTrial::Sell => {
+            if input.candidate_power < input.best_power {
+                return false;
+            }
+            if input.candidate_power == input.best_power && input.candidate_cost >= input.best_cost {
+                return false;
+            }
+            true
+        }
+        TradeTrial::TakeFromHome | TradeTrial::DepositAtHome => input.candidate_power > input.best_power,
+    }
 }
 
 /// Cheat the "Store" screen

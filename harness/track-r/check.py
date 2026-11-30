@@ -37,14 +37,14 @@ ENTRIES = (
     "melee_damage", "melee_hit", "melee_priority", "projectile_damage", "ranged_target", "ammo_choice", "spell_cost",
     "defence_failure", "defence_improvement", "defence_window", "resistance_projection", "attack_wait", "attack_wait_effects", "attack_roll",
     "device_failure", "device_readiness", "activation_match", "pack_slot", "wear_preference", "backup_swap",
-    "trade_quantity", "store_price",
+    "trade_quantity", "store_price", "trade_preference",
 )
 SAVED_COVERAGE = frozenset({
     "rod_rest", "elemental_spell", "summon_threat", "breath_threat", "special_spell_threat",
     "back_away_danger", "ammo_choice", "defence_improvement", "resistance_projection",
     "attack_wait_effects", "device_failure", "device_readiness", "activation_match", "backup_swap",
 })
-SAVED_EFFECTS = ("clear_combat_waiting", "wear_trial")
+SAVED_EFFECTS = ("clear_combat_waiting", "wear_trial", "trade_trial")
 ZOO_COVERAGE = frozenset({"back_away_tie"})
 STREAMS = ("keys.log", "messages.log", "state.log", "summary.json")
 EFFECTS_LOG = "track-r-effects.jsonl"
@@ -292,7 +292,9 @@ def effect_receipt(path, policy_calls):
                            "emergency_kept_mana", "active_cures",
                            "successful_cures", "first_cures", "later_cures", "combat_cures",
                            "attack_selection", "defence_selection", "attack_decisions", "defence_decisions",
-                           "resistance_projection", "clear_combat_waiting", "combat_wait", "wear_trial"), 0)
+                           "resistance_projection", "clear_combat_waiting", "combat_wait", "wear_trial",
+                           "trade_trial", "trade_Buy", "trade_Sell", "trade_TakeFromHome",
+                           "trade_DepositAtHome"), 0)
     with path.open() as stream:
         rows = (json.loads(line) for line in stream)
         for event in rows:
@@ -344,6 +346,14 @@ def effect_receipt(path, policy_calls):
                         or type(event["hole_quantity"]) is not int or event["hole_quantity"] != 0):
                     raise ValueError(f"{path}: wear trial did not restore its slots")
                 counts[kind] += 1
+            elif kind == "trade_trial":
+                trial = event["trial"]
+                if trial not in ("Buy", "Sell", "TakeFromHome", "DepositAtHome"):
+                    raise ValueError(f"{path}: invalid trade trial {trial}")
+                if event["inventory_restored"] is not True or event["ware_restored"] is not True:
+                    raise ValueError(f"{path}: {trial} trade trial did not restore its slots")
+                counts[kind] += 1
+                counts[f"trade_{trial}"] += 1
             elif kind == "clear_combat_waiting":
                 if event["waiting"] is not False:
                     raise ValueError(f"{path}: combat wait flag was not cleared")
@@ -424,6 +434,7 @@ def effect_receipt(path, policy_calls):
                            ("resistance_projection", "resistance_projection"),
                            ("combat_wait", "attack_wait_effects"),
                            ("wear_trial", "wear_preference"),
+                           ("trade_trial", "trade_preference"),
                            ("attack_selection", "attack_selection"), ("defence_selection", "defence_selection"), ("landing_draws", "landing_risk"),
                            ("healing_rest", "healing_rest"), ("mana_rest", "mana_rest"),
                            ("rod_rest", "rod_rest"),

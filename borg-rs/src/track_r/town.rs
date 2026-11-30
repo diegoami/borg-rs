@@ -61,3 +61,32 @@ impl StorePrice {
         if capped <= 0 { self.quantity } else { capped }
     }
 }
+
+#[derive(Clone, Copy, Debug)]
+pub(crate) enum TradeTrial {
+    Buy,
+    Sell,
+    TakeFromHome,
+    DepositAtHome,
+}
+
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct TradePreference {
+    pub trial: TradeTrial,
+    pub candidate_power: i32,
+    pub best_power: i32,
+    pub candidate_cost: i32,
+    pub best_cost: i32,
+}
+
+impl TradePreference {
+    pub(crate) fn preferred(self) -> bool {
+        match self.trial {
+            TradeTrial::Sell => (self.candidate_power, self.best_cost) > (self.best_power, self.candidate_cost),
+            TradeTrial::Buy | TradeTrial::TakeFromHome | TradeTrial::DepositAtHome => {
+                self.candidate_power > self.best_power
+            }
+        }
+    }
+
+}
