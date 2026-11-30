@@ -160,6 +160,29 @@ impl MeleePriority {
     }
 }
 
+#[derive(Clone, Copy, Debug)]
+pub(crate) enum ProjectileRule {
+    Arrow { multiplier: i32, point_blank_nonunique: bool, chance: i32, armor: i32 },
+    Element { immune: bool, vulnerable: bool },
+    DoubleIf(bool),
+    DamageIf(bool),
+}
+
+impl ProjectileRule {
+    pub(crate) fn damage(self, base: i32) -> i32 {
+        match self {
+            Self::Arrow { multiplier, point_blank_nonunique, chance, armor } => {
+                let damage = base * multiplier;
+                let damage = if point_blank_nonunique { damage / 5 } else { damage };
+                if chance < armor * 8 / 10 { 0 } else { damage }
+            }
+            Self::Element { immune: true, .. } | Self::DamageIf(false) => 0,
+            Self::Element { vulnerable: true, .. } | Self::DoubleIf(true) => base * 2,
+            Self::Element { .. } | Self::DoubleIf(false) | Self::DamageIf(true) => base,
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
