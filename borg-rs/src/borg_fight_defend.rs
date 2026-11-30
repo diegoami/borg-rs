@@ -70,8 +70,9 @@ use crate::headers::z_type_h::loc;
 use crate::state::BorgState;
 use crate::track_r::combat::{
     CombatChoice, CombatDomain, CombatSelection, DefenceFailure, DefenceImprovement, DefenceWindow,
+    Resistance, ResistancePlan, ResistanceProfile,
 };
-use crate::track_r::effects::{observe_combat_scores, OrderedPairs};
+use crate::track_r::effects::{observe_combat_scores, Effect, OrderedPairs};
 
 /// The module's globals (borg-fight-defend.c).
 #[derive(Default)]
@@ -606,6 +607,71 @@ fn borg_defend_aux_grim_purpose(st: &mut BorgState, mut p1: i32) -> i32 {
     0
 }
 
+fn native_resistance_plan(profile: ResistanceProfile) -> ResistancePlan {
+    use Resistance::*;
+
+    match profile {
+        ResistanceProfile::All => ResistancePlan(&[Fire, Electricity, Cold, Acid, Poison]),
+        ResistanceProfile::Single(element) => match element {
+            Fire => ResistancePlan(&[Fire]),
+            Electricity => ResistancePlan(&[Electricity]),
+            Cold => ResistancePlan(&[Cold]),
+            Acid => ResistancePlan(&[Acid]),
+            Poison => ResistancePlan(&[Poison]),
+        },
+    }
+}
+
+fn resistance_value(st: &BorgState, element: Resistance) -> bool {
+    let temp = &st.borg.temp;
+    match element {
+        Resistance::Fire => temp.res_fire,
+        Resistance::Electricity => temp.res_elec,
+        Resistance::Cold => temp.res_cold,
+        Resistance::Acid => temp.res_acid,
+        Resistance::Poison => temp.res_pois,
+    }
+}
+
+fn set_resistance(st: &mut BorgState, element: Resistance, value: bool) {
+    let temp = &mut st.borg.temp;
+    match element {
+        Resistance::Fire => temp.res_fire = value,
+        Resistance::Electricity => temp.res_elec = value,
+        Resistance::Cold => temp.res_cold = value,
+        Resistance::Acid => temp.res_acid = value,
+        Resistance::Poison => temp.res_pois = value,
+    }
+}
+
+fn projected_resistance_danger(st: &mut BorgState, profile: ResistanceProfile, saved_fire: Option<bool>) -> i32 {
+    let plan = crate::track_r::resistance_projection(profile, native_resistance_plan);
+    let snapshot = |st: &BorgState, saved_fire: Option<bool>| {
+        let mut mask = 0u8;
+        for (index, &element) in plan.0.iter().enumerate() {
+            let saved = if element == Resistance::Fire { saved_fire } else { None };
+            let value = saved.unwrap_or_else(|| resistance_value(st, element));
+            mask |= u8::from(value) << index;
+        }
+        mask
+    };
+    let before = snapshot(st, saved_fire);
+    for &element in plan.0 {
+        set_resistance(st, element, true);
+    }
+    let raised = crate::track_r::observing().then(|| snapshot(st, None));
+    let danger = danger_here(st, false);
+    for (index, &element) in plan.0.iter().enumerate() {
+        set_resistance(st, element, before & (1 << index) != 0);
+    }
+    if let Some(raised) = raised {
+        crate::track_r::observe(Effect::ResistanceProjection {
+            profile, before, raised, restored: snapshot(st, None), danger,
+        });
+    }
+    danger
+}
+
 /// All resists (`borg_defend_aux_resist_fecap`).
 fn borg_defend_aux_resist_fecap(st: &mut BorgState, mut p1: i32) -> i32 {
     let t = &st.borg.temp;
@@ -629,22 +695,7 @@ fn borg_defend_aux_resist_fecap(st: &mut BorgState, mut p1: i32) -> i32 {
     p1 = danger_here(st, false);
 
     /* pretend we are protected and look again */
-    let save_fire = st.borg.temp.res_fire;
-    let save_elec = st.borg.temp.res_elec;
-    let save_cold = st.borg.temp.res_cold;
-    let save_acid = st.borg.temp.res_acid;
-    let save_poison = st.borg.temp.res_pois;
-    st.borg.temp.res_fire = true;
-    st.borg.temp.res_elec = true;
-    st.borg.temp.res_cold = true;
-    st.borg.temp.res_acid = true;
-    st.borg.temp.res_pois = true;
-    let mut p2 = danger_here(st, false);
-    st.borg.temp.res_fire = save_fire;
-    st.borg.temp.res_elec = save_elec;
-    st.borg.temp.res_cold = save_cold;
-    st.borg.temp.res_acid = save_acid;
-    st.borg.temp.res_pois = save_poison;
+    let mut p2 = projected_resistance_danger(st, ResistanceProfile::All, None);
 
     /* If the borg is fighting a particular unique enhance the
      * benefit of the spell. */
@@ -716,9 +767,7 @@ fn borg_defend_aux_resist_f(st: &mut BorgState, mut p1: i32) -> i32 {
     p1 = danger_here(st, false);
 
     /* pretend we are protected and look again */
-    st.borg.temp.res_fire = true;
-    let mut p2 = danger_here(st, false);
-    st.borg.temp.res_fire = save_fire;
+    let mut p2 = projected_resistance_danger(st, ResistanceProfile::Single(Resistance::Fire), Some(save_fire));
 
     /* If the borg is fighting a particular unique enhance the
      * benefit of the spell. */
@@ -791,11 +840,7 @@ fn borg_defend_aux_resist_c(st: &mut BorgState, mut p1: i32) -> i32 {
      * such. */
     p1 = danger_here(st, false);
 
-    let save_cold = st.borg.temp.res_cold;
-    /* pretend we are protected and look again */
-    st.borg.temp.res_cold = true;
-    let mut p2 = danger_here(st, false);
-    st.borg.temp.res_cold = save_cold;
+    let mut p2 = projected_resistance_danger(st, ResistanceProfile::Single(Resistance::Cold), None);
 
     /* If the borg is fighting a particular unique enhance the
      * benefit of the spell. */
@@ -866,11 +911,7 @@ fn borg_defend_aux_resist_a(st: &mut BorgState, mut p1: i32) -> i32 {
      * such. */
     p1 = danger_here(st, false);
 
-    let save_acid = st.borg.temp.res_acid;
-    /* pretend we are protected and look again */
-    st.borg.temp.res_acid = true;
-    let p2 = danger_here(st, false);
-    st.borg.temp.res_acid = save_acid;
+    let p2 = projected_resistance_danger(st, ResistanceProfile::Single(Resistance::Acid), None);
 
     /* if this is an improvement and we may not avoid monster now and */
     /* we may have before */
@@ -939,11 +980,7 @@ fn borg_defend_aux_resist_e(st: &mut BorgState, mut p1: i32) -> i32 {
      * such. */
     p1 = danger_here(st, false);
 
-    let save_elec = st.borg.temp.res_elec;
-    /* pretend we are protected and look again */
-    st.borg.temp.res_elec = true;
-    let p2 = danger_here(st, false);
-    st.borg.temp.res_elec = save_elec;
+    let p2 = projected_resistance_danger(st, ResistanceProfile::Single(Resistance::Electricity), None);
 
     /* if this is an improvement and we may not avoid monster now and */
     /* we may have before */
@@ -1012,11 +1049,7 @@ fn borg_defend_aux_resist_p(st: &mut BorgState, mut p1: i32) -> i32 {
      * such. */
     p1 = danger_here(st, false);
 
-    let save_poison = st.borg.temp.res_pois;
-    /* pretend we are protected and look again */
-    st.borg.temp.res_pois = true;
-    let p2 = danger_here(st, false);
-    st.borg.temp.res_pois = save_poison;
+    let p2 = projected_resistance_danger(st, ResistanceProfile::Single(Resistance::Poison), None);
 
     /* if this is an improvement and we may not avoid monster now and */
     /* we may have before */
@@ -3618,6 +3651,20 @@ pub fn borg_defend(st: &mut BorgState, p1: i32) -> bool {
 #[cfg(test)]
 mod track_r_tests {
     use super::*;
+
+    #[test]
+    fn track_r_resistance_projection_preserves_the_flag_order() {
+        use Resistance::*;
+        let all = ResistancePlan(&[Fire, Electricity, Cold, Acid, Poison]);
+        assert_eq!(native_resistance_plan(ResistanceProfile::All), all);
+        assert_eq!(ResistanceProfile::All.plan(), all);
+        for element in all.0 {
+            let profile = ResistanceProfile::Single(*element);
+            let plan = profile.plan();
+            assert_eq!(plan.0, std::slice::from_ref(element));
+            assert_eq!(native_resistance_plan(profile), plan);
+        }
+    }
 
     #[test]
     fn track_r_defence_risk_preserves_strict_limits_and_unique_window() {

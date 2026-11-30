@@ -35,6 +35,7 @@ class GateTests(unittest.TestCase):
         entries["combat_cure"]["calls"] = 1
         entries["attack_selection"]["calls"] = 3
         entries["defence_selection"]["calls"] = 3
+        entries["resistance_projection"]["calls"] = 1
         entries["landing_risk"]["calls"] = 1
         entries["caution_move"]["calls"] = 1
         entries["caution_goal"]["calls"] = 2
@@ -78,6 +79,8 @@ class GateTests(unittest.TestCase):
              "checksum": "8b117fbd2eae33bf"},
             {"event": "combat_scores", "domain": "Attack", "candidates": 3,
              "checksum": "8b117fbd2eae33bf", "best": {"index": 1, "score": 5}, "executed": 5},
+            {"event": "resistance_projection", "profile": "All", "before": 5,
+             "raised": 31, "restored": 5, "danger": 18},
             {"event": "combat_scores", "domain": "Defence", "candidates": 3,
              "checksum": "8b117fbd2eae33bf", "best": {"index": -1, "score": 0}, "executed": None},
             {"event": "caution_response", "response": "DefendFirst",
@@ -140,6 +143,22 @@ class GateTests(unittest.TestCase):
     def test_injected_direct_escape_attempt_out_of_order(self):
         receipt = self.dirs["switch"] / EFFECTS_LOG
         receipt.write_text(receipt.read_text().replace("DimensionDoor(5)", "TeleportSelf(5)"))
+        self.assertFalse(self.gate())
+
+    def test_saved_suite_requires_resistance_projections(self):
+        for arm in ARMS[1:]:
+            self.write_receipt(arm, 0, entry="resistance_projection")
+            receipt = self.dirs[arm] / EFFECTS_LOG
+            lines = [line for line in receipt.read_text().splitlines() if '"resistance_projection"' not in line]
+            receipt.write_text("\n".join(lines) + "\n")
+        self.assertTrue(self.gate())
+        self.assertFalse(self.gate(require_saved=True))
+        report = json.loads((self.output / "comparison.json").read_text())
+        self.assertIn("check: resistance_projection has no coverage", report["failures"])
+
+    def test_injected_resistance_projection_leaves_flags_raised(self):
+        receipt = self.dirs["switch"] / EFFECTS_LOG
+        receipt.write_text(receipt.read_text().replace('"restored": 5', '"restored": 31'))
         self.assertFalse(self.gate())
 
     def test_injected_combat_selection_outside_candidate_list(self):

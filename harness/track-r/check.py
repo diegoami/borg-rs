@@ -34,11 +34,11 @@ ENTRIES = (
     "special_spell_threat", "stair_rule", "back_away_danger", "back_away_tie", "critical_escape", "standard_escape", "retreat_route", "threat_speed",
     "combat_healing", "combat_healing_roll", "combat_cure", "threat_pressure", "caution_goal", "caution_response", "attack_selection", "defence_selection", "melee_score", "melee_target",
     "melee_damage", "melee_hit", "melee_priority", "projectile_damage", "ranged_target", "ammo_choice", "spell_cost",
-    "defence_failure", "defence_improvement", "defence_window",
+    "defence_failure", "defence_improvement", "defence_window", "resistance_projection",
 )
 SAVED_COVERAGE = frozenset({
     "rod_rest", "elemental_spell", "summon_threat", "breath_threat", "special_spell_threat",
-    "back_away_danger", "ammo_choice", "defence_improvement",
+    "back_away_danger", "ammo_choice", "defence_improvement", "resistance_projection",
 })
 ZOO_COVERAGE = frozenset({"back_away_tie"})
 STREAMS = ("keys.log", "messages.log", "state.log", "summary.json")
@@ -286,7 +286,8 @@ def effect_receipt(path, policy_calls):
                            "critical_escape", "critical_phase", "standard_escape", "emergency_escape",
                            "emergency_kept_mana", "active_cures",
                            "successful_cures", "first_cures", "later_cures", "combat_cures",
-                           "attack_selection", "defence_selection", "attack_decisions", "defence_decisions"), 0)
+                           "attack_selection", "defence_selection", "attack_decisions", "defence_decisions",
+                           "resistance_projection"), 0)
     with path.open() as stream:
         rows = (json.loads(line) for line in stream)
         for event in rows:
@@ -318,6 +319,17 @@ def effect_receipt(path, policy_calls):
                     "AllowUp", "AllowDown", "BlockDown"
                 ):
                     raise ValueError(f"{path}: invalid stair flag effect")
+            elif kind == "resistance_projection":
+                profile = event["profile"]
+                if profile not in ("All", "Single(Fire)", "Single(Electricity)", "Single(Cold)",
+                                   "Single(Acid)", "Single(Poison)"):
+                    raise ValueError(f"{path}: unknown resistance projection")
+                mask = 31 if profile == "All" else 1
+                before, raised, restored = event["before"], event["raised"], event["restored"]
+                if (any(type(value) is not int for value in (before, raised, restored, event["danger"]))
+                        or not 0 <= before <= mask or raised != mask or restored != before):
+                    raise ValueError(f"{path}: resistance projection did not restore its flags")
+                counts[kind] += 1
             elif kind == "combat_scores":
                 domain, candidates, best = event["domain"], event["candidates"], event["best"]
                 index, score, executed = best["index"], best["score"], event["executed"]
@@ -383,6 +395,7 @@ def effect_receipt(path, policy_calls):
     for effect, policy in (("recovery_draw", "recovery_roll"),
                            ("combat_healing_draw", "combat_healing_roll"),
                            ("combat_cures", "combat_cure"),
+                           ("resistance_projection", "resistance_projection"),
                            ("attack_selection", "attack_selection"), ("defence_selection", "defence_selection"), ("landing_draws", "landing_risk"),
                            ("healing_rest", "healing_rest"), ("mana_rest", "mana_rest"),
                            ("rod_rest", "rod_rest"),

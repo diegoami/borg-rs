@@ -3,7 +3,7 @@
 use std::io::{self, Write};
 
 use super::caution::{CautionAction, CautionGoal, CautionResponse, GoalEffect, MoveEffect, StairChange, StairRule};
-use super::combat::{CombatChoice, CombatDomain};
+use super::combat::{CombatChoice, CombatDomain, ResistanceProfile};
 use super::escape::{DirectEscape, EmergencyCast, StandardEscapeStage};
 use super::recovery::cures::{Cure, Treatment};
 use super::recovery::{RestEffect, RestKind};
@@ -43,6 +43,7 @@ pub(crate) enum Effect {
     EmergencyAttempt { stage: u8, cast: EmergencyCast, succeeded: bool },
     FinishMana { succeeded: bool, value: i32 },
     CautionMove(MoveEffect),
+    ResistanceProjection { profile: ResistanceProfile, before: u8, raised: u8, restored: u8, danger: i32 },
     CombatScores { domain: CombatDomain, scores: OrderedPairs, best: CombatChoice, executed: Option<i32> },
     CautionResponse { response: CautionResponse, attempted: [Option<CautionAction>; 2], succeeded: bool },
     BeginCautionGoal { goal: CautionGoal, active: bool },
@@ -118,6 +119,9 @@ impl Effect {
                     None => "null",
                 });
                 writeln!(out, "{{\"event\":\"caution_response\",\"response\":\"{response:?}\",\"attempted\":[{},{}],\"succeeded\":{succeeded}}}", names[0], names[1])
+            }
+            Self::ResistanceProjection { profile, before, raised, restored, danger } => {
+                writeln!(out, "{{\"event\":\"resistance_projection\",\"profile\":\"{profile:?}\",\"before\":{before},\"raised\":{raised},\"restored\":{restored},\"danger\":{danger}}}")
             }
             Self::CombatScores { domain, scores, best, executed } => {
                 let executed = executed.map_or_else(|| "null".into(), |score| score.to_string());
