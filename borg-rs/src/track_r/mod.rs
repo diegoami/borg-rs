@@ -57,9 +57,11 @@ enum Entry {
     MonsterMoves,
     RecoveryRisk,
     RecoveryRoll,
+    HealingRest,
+    ManaRest,
 }
 
-const ENTRIES: [Entry; 14] = [
+const ENTRIES: [Entry; 16] = [
     Entry::WallLike,
     Entry::MonsterDanger,
     Entry::GridDanger,
@@ -74,6 +76,8 @@ const ENTRIES: [Entry; 14] = [
     Entry::MonsterMoves,
     Entry::RecoveryRisk,
     Entry::RecoveryRoll,
+    Entry::HealingRest,
+    Entry::ManaRest,
 ];
 
 impl Entry {
@@ -93,6 +97,8 @@ impl Entry {
             Self::MonsterMoves => "monster_moves",
             Self::RecoveryRisk => "recovery_risk",
             Self::RecoveryRoll => "recovery_roll",
+            Self::HealingRest => "healing_rest",
+            Self::ManaRest => "mana_rest",
         }
     }
 }
@@ -339,6 +345,19 @@ pub(crate) fn recovery_roll(
             "{{\"roll\":{},\"below_half_hp\":{},\"below_quarter_hp\":{}}}",
             input.roll, input.below_half_hp, input.below_quarter_hp
         )
+    })
+}
+
+pub(crate) fn recovery_rest(
+    kind: recovery::RestKind,
+    native: fn(recovery::RestKind) -> recovery::RestPlan,
+) -> recovery::RestPlan {
+    let entry = match kind {
+        recovery::RestKind::Healing => Entry::HealingRest,
+        recovery::RestKind::Mana => Entry::ManaRest,
+    };
+    decide(entry, native(kind), || kind.plan(), || {
+        format!("{{\"kind\":\"{kind:?}\"}}")
     })
 }
 

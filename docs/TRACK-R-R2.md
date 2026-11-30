@@ -123,3 +123,16 @@ the pre-run save hash, native loaded turn, and executable identity.
 It retains the donor saves, raw attempt logs and the comparison.
 These replays extend coverage beyond fresh births while retaining the
 three-arm exact-match and per-policy coverage requirements.
+
+## Rest effects
+
+For ordinary HP/SP recovery and mana recovery, Track R compares the
+ordered effects before the native caller applies the selected plan
+once. HP/SP recovery announces the rest, queues `R&` and Enter, and
+resets the bounce timer and invisibility check. Mana recovery announces
+the rest, queues `R*` and Enter, and clears the in-shop flag.
+
+The native caller still owns the rest eligibility checks and the
+light-instead-of-rest exit. The gate requires positive coverage of both
+rest plans and checks the resulting key and message streams. The focused
+test checks the order of the key and state effects for each plan.
