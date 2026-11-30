@@ -101,3 +101,14 @@ horizon, rounds up to whole hits for full-damage estimates, and applies
 the minimum energy of ten. The player speed lookup and cadence still
 precede the monster speed lookup. The caller retains speed adjustments,
 the later pursuit override, and all observations of the game state.
+
+## Recovery entry and paranoia roll
+
+The recovery caller maintains light first and computes grid danger
+through the native engine path. The typed danger guard preserves the
+inclusive threshold of one quarter of avoidance. If the guard permits
+recovery, the native caller draws once and reads the half-HP and
+quarter-HP conditions in their original order. Both modes see the
+same draw and apply the same penalties. Item, spell, and rest effects
+remain in the caller. The three-arm gate compares the resulting keys,
+messages, and deterministic game state alongside the two new receipts.

@@ -97,24 +97,23 @@ pub fn borg_recover(st: &mut BorgState) -> bool {
     let p = borg_danger(st, st.borg.c.y, st.borg.c.x, 1, true, false);
 
     // Never recover in dangerous situations
-    if p > i32::from(st.borg.avoidance) / 4 {
+    let risk = crate::track_r::recovery::RecoveryRisk {
+        danger: p,
+        avoidance: i32::from(st.borg.avoidance),
+    };
+    if crate::track_r::recovery_is_dangerous(risk, native_recovery_is_dangerous) {
         return false;
     }
 
     /*** Roll for "paranoia" ***/
 
-    // Base roll
-    let mut q = engine::randint0(100);
-
-    // Half dead
-    if st.borg.tr(BI_CURHP) < st.borg.tr(BI_MAXHP) / 2 {
-        q -= 10;
-    }
-
-    // Almost dead
-    if st.borg.tr(BI_CURHP) < st.borg.tr(BI_MAXHP) / 4 {
-        q -= 10;
-    }
+    // One shared draw, after the same early exits and before reading HP.
+    let roll = crate::track_r::recovery::RecoveryRoll {
+        roll: engine::randint0(100),
+        below_half_hp: st.borg.tr(BI_CURHP) < st.borg.tr(BI_MAXHP) / 2,
+        below_quarter_hp: st.borg.tr(BI_CURHP) < st.borg.tr(BI_MAXHP) / 4,
+    };
+    let q = crate::track_r::recovery_roll(roll, native_recovery_roll);
 
     /*** Use "cheap" cures ***/
 
@@ -476,4 +475,48 @@ pub fn borg_recover(st: &mut BorgState) -> bool {
 
     // Nope
     false
+}
+
+fn native_recovery_is_dangerous(input: crate::track_r::recovery::RecoveryRisk) -> bool {
+    input.danger > input.avoidance / 4
+}
+
+fn native_recovery_roll(input: crate::track_r::recovery::RecoveryRoll) -> i32 {
+    let mut roll = input.roll;
+    if input.below_half_hp {
+        roll -= 10;
+    }
+    if input.below_quarter_hp {
+        roll -= 10;
+    }
+    roll
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::track_r::recovery::{RecoveryRisk, RecoveryRoll};
+
+    #[test]
+    fn track_r_recovery_risk_keeps_the_inclusive_quarter_cutoff() {
+        for (danger, avoidance, allowed) in [(24, 103, true), (25, 103, true), (26, 103, false)] {
+            let input = RecoveryRisk { danger, avoidance };
+            assert_eq!(input.allows_recovery(), allowed);
+            assert_eq!(!native_recovery_is_dangerous(input), allowed);
+        }
+    }
+
+    #[test]
+    fn track_r_recovery_keeps_both_hp_penalties_and_signed_rolls() {
+        for (roll, below_half_hp, below_quarter_hp, expected) in [
+            (99, false, false, 99),
+            (19, true, false, 9),
+            (19, true, true, -1),
+            (0, true, true, -20),
+        ] {
+            let input = RecoveryRoll { roll, below_half_hp, below_quarter_hp };
+            assert_eq!(input.adjusted(), expected);
+            assert_eq!(input.adjusted(), native_recovery_roll(input));
+        }
+    }
 }
