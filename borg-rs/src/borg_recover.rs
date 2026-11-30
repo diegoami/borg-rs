@@ -40,7 +40,9 @@ use crate::headers::list_tvals_h::{TV_FOOD, TV_MUSHROOM, TV_ROD};
 use crate::headers::ui_event_h::keycode_t;
 use crate::state::BorgState;
 use crate::track_r::effects::Effect;
-use crate::track_r::recovery::cures::{Activation, CheapCure, CheapPlan, Treatment};
+use crate::track_r::recovery::cures::{
+    Activation, CheapCure, CheapPlan, Cure, LaterCure, LaterPlan, Potion, Rod, Treatment,
+};
 use crate::track_r::recovery::{RestEffect, RestKind, RestNeed, RestPlan, RestResource};
 
 /// `GOAL_RECOVER` (borg-flow.h): the goal of flowing somewhere safe to rest.
@@ -223,15 +225,13 @@ pub fn borg_recover(st: &mut BorgState) -> bool {
     }
 
     /*** Use "expensive" cures ***/
+    let later = crate::track_r::later_recovery(native_later_recovery);
 
     // Cure stun
     // (the HEAL1 and HEAL2 activations cure only cuts, not stun; patch 0134)
     if st.borg.tr(BI_ISSTUN) != 0
         && q < 25
-        && (borg_use_staff_fail(st, st.item_val.sv_staff_curing)
-            || borg_zap_rod(st, st.item_val.sv_rod_curing)
-            || borg_zap_rod(st, st.item_val.sv_rod_healing)
-            || borg_quaff_crit(st, false))
+        && try_later_cure(st, LaterCure::Stun, &later)
     {
         return true;
     }
@@ -239,10 +239,7 @@ pub fn borg_recover(st: &mut BorgState) -> bool {
     // Cure heavy stun
     if st.borg.tr(BI_ISHEAVYSTUN) != 0
         && q < 95
-        && (borg_quaff_crit(st, true)
-            || borg_use_staff_fail(st, st.item_val.sv_staff_curing)
-            || borg_zap_rod(st, st.item_val.sv_rod_curing)
-            || borg_zap_rod(st, st.item_val.sv_rod_healing))
+        && try_later_cure(st, LaterCure::HeavyStun, &later)
     {
         return true;
     }
@@ -250,12 +247,7 @@ pub fn borg_recover(st: &mut BorgState) -> bool {
     // Cure cuts
     if st.borg.tr(BI_ISCUT) != 0
         && q < 25
-        && (borg_use_staff_fail(st, st.item_val.sv_staff_curing)
-            || borg_zap_rod(st, st.item_val.sv_rod_curing)
-            || borg_zap_rod(st, st.item_val.sv_rod_healing)
-            || borg_activate_item(st, st.act.heal1)
-            || borg_activate_item(st, st.act.heal2)
-            || borg_quaff_crit(st, st.borg.tr(BI_CURHP) < 10))
+        && try_later_cure(st, LaterCure::Cuts, &later)
     {
         return true;
     }
@@ -263,15 +255,7 @@ pub fn borg_recover(st: &mut BorgState) -> bool {
     // Cure poison
     if st.borg.tr(BI_ISPOISONED) != 0
         && q < 25
-        && (borg_eat(st, TV_MUSHROOM as i32, st.item_val.sv_mush_fast_recovery)
-            || borg_quaff_potion(st, st.item_val.sv_potion_cure_poison)
-            || borg_eat(st, TV_FOOD as i32, st.item_val.sv_food_waybread)
-            || borg_eat(st, TV_MUSHROOM as i32, st.item_val.sv_mush_fast_recovery)
-            || borg_quaff_crit(st, st.borg.tr(BI_CURHP) < 10)
-            || borg_use_staff_fail(st, st.item_val.sv_staff_curing)
-            || borg_zap_rod(st, st.item_val.sv_rod_curing)
-            || borg_activate_item(st, st.act.rem_fear_pois)
-            || borg_activate_item(st, st.act.food_waybread))
+        && try_later_cure(st, LaterCure::Poison, &later)
     {
         return true;
     }
@@ -280,12 +264,7 @@ pub fn borg_recover(st: &mut BorgState) -> bool {
     // (Waybread cures only poison, so it is not tried here; patch 0134)
     if st.borg.tr(BI_ISBLIND) != 0
         && q < 25
-        && (borg_eat(st, TV_MUSHROOM as i32, st.item_val.sv_mush_fast_recovery)
-            || borg_quaff_potion(st, st.item_val.sv_potion_cure_light)
-            || borg_quaff_potion(st, st.item_val.sv_potion_cure_serious)
-            || borg_quaff_crit(st, false)
-            || borg_use_staff_fail(st, st.item_val.sv_staff_curing)
-            || borg_zap_rod(st, st.item_val.sv_rod_curing))
+        && try_later_cure(st, LaterCure::Blindness, &later)
     {
         return true;
     }
@@ -293,12 +272,7 @@ pub fn borg_recover(st: &mut BorgState) -> bool {
     // Cure confusion
     if st.borg.tr(BI_ISCONFUSED) != 0
         && q < 25
-        && (borg_eat(st, TV_MUSHROOM as i32, st.item_val.sv_mush_cure_mind)
-            || borg_quaff_potion(st, st.item_val.sv_potion_cure_serious)
-            || borg_quaff_crit(st, false)
-            || borg_use_staff_fail(st, st.item_val.sv_staff_curing)
-            || borg_activate_item(st, st.act.cure_confusion)
-            || borg_zap_rod(st, st.item_val.sv_rod_curing))
+        && try_later_cure(st, LaterCure::Confusion, &later)
     {
         return true;
     }
@@ -307,11 +281,7 @@ pub fn borg_recover(st: &mut BorgState) -> bool {
     if st.borg.tr(BI_ISAFRAID) != 0
         && st.borg.tr(BI_CRSFEAR) == 0
         && q < 25
-        && (borg_eat(st, TV_MUSHROOM as i32, st.item_val.sv_mush_cure_mind)
-            || borg_quaff_potion(st, st.item_val.sv_potion_boldness)
-            || borg_quaff_potion(st, st.item_val.sv_potion_heroism)
-            || borg_quaff_potion(st, st.item_val.sv_potion_berserk)
-            || borg_activate_item(st, st.act.rem_fear_pois))
+        && try_later_cure(st, LaterCure::Fear, &later)
     {
         return true;
     }
@@ -319,8 +289,7 @@ pub fn borg_recover(st: &mut BorgState) -> bool {
     // Satisfy hunger
     if (st.borg.tr(BI_ISHUNGRY) != 0 || st.borg.tr(BI_ISWEAK) != 0)
         && q < 25
-        && (borg_read_scroll(st, st.item_val.sv_scroll_satisfy_hunger)
-            || borg_activate_item(st, st.act.satisfy))
+        && try_later_cure(st, LaterCure::Hunger, &later)
     {
         return true;
     }
@@ -328,10 +297,7 @@ pub fn borg_recover(st: &mut BorgState) -> bool {
     // Heal damage
     if st.borg.tr(BI_CURHP) < st.borg.tr(BI_MAXHP) / 2
         && q < 25
-        && (borg_zap_rod(st, st.item_val.sv_rod_healing)
-            || borg_quaff_potion(st, st.item_val.sv_potion_cure_serious)
-            || borg_quaff_crit(st, false)
-            || borg_activate_item(st, st.act.cure_serious))
+        && try_later_cure(st, LaterCure::Damage, &later)
     {
         return true;
     }
@@ -498,9 +464,85 @@ fn native_cheap_recovery() -> CheapPlan {
     ])
 }
 
+fn native_later_recovery() -> LaterPlan {
+    use Treatment::*;
+
+    LaterPlan([
+        &[
+            StaffCuring,
+            ZapRod(Rod::Curing),
+            ZapRod(Rod::Healing),
+            CureCritical { force: false },
+        ],
+        &[
+            CureCritical { force: true },
+            StaffCuring,
+            ZapRod(Rod::Curing),
+            ZapRod(Rod::Healing),
+        ],
+        &[
+            StaffCuring,
+            ZapRod(Rod::Curing),
+            ZapRod(Rod::Healing),
+            Activate(Activation::Heal1),
+            Activate(Activation::Heal2),
+            CureCriticalBelow(10),
+        ],
+        &[
+            FastRecoveryMushroom,
+            Quaff(Potion::CurePoison),
+            Waybread,
+            FastRecoveryMushroom,
+            CureCriticalBelow(10),
+            StaffCuring,
+            ZapRod(Rod::Curing),
+            Activate(Activation::RemFearPois),
+            Activate(Activation::FoodWaybread),
+        ],
+        &[
+            FastRecoveryMushroom,
+            Quaff(Potion::CureLight),
+            Quaff(Potion::CureSerious),
+            CureCritical { force: false },
+            StaffCuring,
+            ZapRod(Rod::Curing),
+        ],
+        &[
+            CureMindMushroom,
+            Quaff(Potion::CureSerious),
+            CureCritical { force: false },
+            StaffCuring,
+            Activate(Activation::CureConfusion),
+            ZapRod(Rod::Curing),
+        ],
+        &[
+            CureMindMushroom,
+            Quaff(Potion::Boldness),
+            Quaff(Potion::Heroism),
+            Quaff(Potion::Berserk),
+            Activate(Activation::RemFearPois),
+        ],
+        &[HungerScroll, Activate(Activation::Satisfy)],
+        &[
+            ZapRod(Rod::Healing),
+            Quaff(Potion::CureSerious),
+            CureCritical { force: false },
+            Activate(Activation::CureSerious),
+        ],
+    ])
+}
+
 fn try_cheap_cure(st: &mut BorgState, cure: CheapCure, plan: &CheapPlan) -> bool {
+    try_cure(st, Cure::First(cure), plan.treatments(cure))
+}
+
+fn try_later_cure(st: &mut BorgState, cure: LaterCure, plan: &LaterPlan) -> bool {
+    try_cure(st, Cure::Later(cure), plan.treatments(cure))
+}
+
+fn try_cure(st: &mut BorgState, cure: Cure, treatments: &[Treatment]) -> bool {
     crate::track_r::observe(Effect::BeginCure(cure));
-    let succeeded = plan.treatments(cure).iter().copied().any(|treatment| {
+    let succeeded = treatments.iter().copied().any(|treatment| {
         let succeeded = apply_treatment(st, treatment);
         crate::track_r::observe(Effect::Treatment { treatment, succeeded });
         succeeded
@@ -526,6 +568,10 @@ fn apply_treatment(st: &mut BorgState, treatment: Treatment) -> bool {
                 Activation::RestoreExp => st.act.restore_exp,
                 Activation::RestoreStLev => st.act.restore_st_lev,
                 Activation::RestoreLife => st.act.restore_life,
+                Activation::FoodWaybread => st.act.food_waybread,
+                Activation::CureConfusion => st.act.cure_confusion,
+                Activation::Satisfy => st.act.satisfy,
+                Activation::CureSerious => st.act.cure_serious,
             };
             borg_activate_item(st, item)
         }
@@ -534,6 +580,31 @@ fn apply_treatment(st: &mut BorgState, treatment: Treatment) -> bool {
         }
         Treatment::CureMindMushroom => {
             borg_eat(st, TV_MUSHROOM as i32, st.item_val.sv_mush_cure_mind)
+        }
+        Treatment::Waybread => borg_eat(st, TV_FOOD as i32, st.item_val.sv_food_waybread),
+        Treatment::StaffCuring => borg_use_staff_fail(st, st.item_val.sv_staff_curing),
+        Treatment::HungerScroll => borg_read_scroll(st, st.item_val.sv_scroll_satisfy_hunger),
+        Treatment::Quaff(potion) => {
+            let item = match potion {
+                Potion::CurePoison => st.item_val.sv_potion_cure_poison,
+                Potion::CureLight => st.item_val.sv_potion_cure_light,
+                Potion::CureSerious => st.item_val.sv_potion_cure_serious,
+                Potion::Boldness => st.item_val.sv_potion_boldness,
+                Potion::Heroism => st.item_val.sv_potion_heroism,
+                Potion::Berserk => st.item_val.sv_potion_berserk,
+            };
+            borg_quaff_potion(st, item)
+        }
+        Treatment::ZapRod(rod) => {
+            let item = match rod {
+                Rod::Curing => st.item_val.sv_rod_curing,
+                Rod::Healing => st.item_val.sv_rod_healing,
+            };
+            borg_zap_rod(st, item)
+        }
+        Treatment::CureCritical { force } => borg_quaff_crit(st, force),
+        Treatment::CureCriticalBelow(threshold) => {
+            borg_quaff_crit(st, st.borg.tr(BI_CURHP) < threshold)
         }
         Treatment::Cast(spell) => borg_spell(st, spell),
         Treatment::CastAtHp(spell, threshold) => {
@@ -613,6 +684,25 @@ fn native_recovery_roll(input: crate::track_r::recovery::RecoveryRoll) -> i32 {
 mod tests {
     use super::*;
     use crate::track_r::recovery::{RecoveryRisk, RecoveryRoll};
+
+    #[test]
+    fn track_r_later_recovery_keeps_critical_healing_and_repeated_poison_treatment() {
+        let typed = LaterPlan::new();
+        assert_eq!(native_later_recovery(), typed);
+
+        let poison = typed.treatments(LaterCure::Poison);
+        assert_eq!(poison[0], Treatment::FastRecoveryMushroom);
+        assert_eq!(poison[3], Treatment::FastRecoveryMushroom);
+        assert_eq!(poison[4], Treatment::CureCriticalBelow(10));
+        assert_eq!(
+            typed.treatments(LaterCure::HeavyStun)[0],
+            Treatment::CureCritical { force: true }
+        );
+        assert_eq!(
+            typed.treatments(LaterCure::Stun).last(),
+            Some(&Treatment::CureCritical { force: false })
+        );
+    }
 
     #[test]
     fn track_r_cheap_recovery_keeps_cure_order_and_conditional_reprieve() {

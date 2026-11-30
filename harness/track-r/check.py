@@ -26,7 +26,7 @@ ENTRIES = (
     "player_cadence", "monster_moves",
     "recovery_risk", "recovery_roll", "healing_rest", "mana_rest",
     "escape_casting_risk", "escape_threshold", "landing_risk", "desperate_stairs", "retreat_step",
-    "caution_move", "emergency_escape", "rest_need", "cheap_recovery",
+    "caution_move", "emergency_escape", "rest_need", "cheap_recovery", "later_recovery",
 )
 STREAMS = ("keys.log", "messages.log", "state.log", "summary.json")
 EFFECTS_LOG = "track-r-effects.jsonl"
@@ -166,7 +166,7 @@ def effect_receipt(path, policy_calls):
     counts = dict.fromkeys(("recovery_draw", "landing_draws", "healing_rest", "mana_rest",
                            "stair_succeeded", "stair_failed", "caution_move",
                            "emergency_escape", "emergency_kept_mana", "active_cures",
-                           "successful_cures"), 0)
+                           "successful_cures", "first_cures", "later_cures"), 0)
     with path.open() as stream:
         rows = (json.loads(line) for line in stream)
         for event in rows:
@@ -177,6 +177,10 @@ def effect_receipt(path, policy_calls):
                     raise ValueError(f"{path}: invalid recovery draw {draw}")
                 counts[kind] += 1
             elif kind == "begin_cure":
+                phase = event["pass"]
+                if phase not in ("first", "later"):
+                    raise ValueError(f"{path}: unknown recovery pass {phase}")
+                counts[f"{phase}_cures"] += 1
                 counts["active_cures"] += 1
                 if cure_receipt(rows, path):
                     counts["successful_cures"] += 1
