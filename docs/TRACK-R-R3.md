@@ -59,3 +59,13 @@ donor order. The extra small-pool cost compares against the score after
 the first subtraction. The primary spell can skip ordinary penalties,
 while the teleport reserve remains a separate condition. Spell legality,
 class and mana are observed at their original call sites.
+
+## Defensive risk thresholds
+
+Defence scales casting failures for low, medium and extreme danger.
+The saved suite requires improvement decisions. Each decision requires
+a lower projected danger within the cap and current danger above the
+action's minimum. Low-priority
+buffs use a strictly bounded danger window, wider for a nearby unique.
+Simulation continues to supply the danger estimates at the native
+call sites.

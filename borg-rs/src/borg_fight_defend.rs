@@ -68,7 +68,9 @@ use crate::headers::list_tvals_h::{TV_MUSHROOM, TV_POTION, TV_SCROLL, TV_WAND};
 use crate::headers::ui_event_h::keycode_t;
 use crate::headers::z_type_h::loc;
 use crate::state::BorgState;
-use crate::track_r::combat::{CombatChoice, CombatDomain, CombatSelection};
+use crate::track_r::combat::{
+    CombatChoice, CombatDomain, CombatSelection, DefenceFailure, DefenceImprovement, DefenceWindow,
+};
 use crate::track_r::effects::{observe_combat_scores, OrderedPairs};
 
 /// The module's globals (borg-fight-defend.c).
@@ -167,15 +169,19 @@ fn screwed(st: &BorgState) -> bool {
 /// less, a little scary (`p1 > avoidance * 2 / 3`) `mid` less, not very
 /// scary (`p1 < avoidance / 3`) `low` more.
 fn scaled_fail(st: &BorgState, p1: i32, base: i32, mid: i32, low: i32) -> i32 {
-    let a = avoid(st);
-    if p1 > a {
-        base - 19
-    } else if p1 > (a * 2) / 3 {
-        base - mid
-    } else if p1 < a / 3 {
-        base + low
+    let input = DefenceFailure { danger: p1, avoidance: avoid(st), base, mid, low };
+    crate::track_r::defence_failure(input, native_defence_failure)
+}
+
+fn native_defence_failure(input: DefenceFailure) -> i32 {
+    if input.danger > input.avoidance {
+        input.base - 19
+    } else if input.danger > input.avoidance * 2 / 3 {
+        input.base - input.mid
+    } else if input.danger < input.avoidance / 3 {
+        input.base + input.low
     } else {
-        base
+        input.base
     }
 }
 
@@ -191,14 +197,39 @@ fn limit(st: &BorgState) -> i32 {
 /// The usual "is this an improvement" test: `p1 > p2`, `p2` within the
 /// limit, and `p1 > avoidance / div`.
 fn improves(st: &BorgState, p1: i32, p2: i32, div: i32) -> bool {
-    p1 > p2 && p2 <= limit(st) && p1 > (avoid(st) / div)
+    let cap = (p1 > p2).then(|| limit(st));
+    let minimum = cap.filter(|&cap| p2 <= cap).map(|_| avoid(st) / div);
+    let input = DefenceImprovement { before: p1, after: p2, cap, minimum };
+    crate::track_r::defence_improvement(input, native_defence_improvement)
+}
+
+fn native_defence_improvement(input: DefenceImprovement) -> bool {
+    let Some(cap) = input.cap else {
+        return false;
+    };
+    if input.before <= input.after || input.after > cap {
+        return false;
+    }
+    input.minimum.is_some_and(|minimum| input.before > minimum)
 }
 
 /// The "some danger but not much" window of the low priority buffs:
 /// `p1 > avoidance / 10` and `p1 < avoidance * (unique ? 7 : 5) / 10`.
 fn some_danger(st: &BorgState, p1: i32) -> bool {
-    let a = avoid(st);
-    p1 > a / 10 && p1 < (a * if st.borg.near.unique != 0 { 7 } else { 5 }) / 10
+    let avoidance = avoid(st);
+    let input = DefenceWindow {
+        danger: p1,
+        avoidance,
+        near_unique: (p1 > avoidance / 10).then(|| st.borg.near.unique != 0),
+    };
+    crate::track_r::defence_window(input, native_defence_window)
+}
+
+fn native_defence_window(input: DefenceWindow) -> bool {
+    input.danger > input.avoidance / 10
+        && input.near_unique.is_some_and(|unique| {
+            input.danger < input.avoidance * if unique { 7 } else { 5 } / 10
+        })
 }
 
 /// `!(ag->info & BORG_GLOW) && borg.trait[BI_LIGHT] == 0` for the Borg's
@@ -3582,4 +3613,35 @@ pub fn borg_defend(st: &mut BorgState, p1: i32) -> bool {
 
     /* Success */
     true
+}
+
+#[cfg(test)]
+mod track_r_tests {
+    use super::*;
+
+    #[test]
+    fn track_r_defence_risk_preserves_strict_limits_and_unique_window() {
+        for (danger, expected) in [(31, 29), (32, 25), (64, 25), (65, 17), (96, 17), (97, 6)] {
+            let input = DefenceFailure { danger, avoidance: 96, base: 25, mid: 8, low: 4 };
+            assert_eq!(native_defence_failure(input), expected);
+            assert_eq!(input.allowed(), expected);
+        }
+        for (before, after, cap, minimum, expected) in [
+            (70, 70, None, None, false),
+            (72, 71, Some(70), None, false),
+            (71, 70, Some(70), Some(71), false),
+            (71, 70, Some(70), Some(70), true),
+        ] {
+            let input = DefenceImprovement { before, after, cap, minimum };
+            assert_eq!(native_defence_improvement(input), expected);
+            assert_eq!(input.useful(), expected);
+        }
+        for (danger, near_unique, expected) in [
+            (10, None, false), (50, Some(false), false), (50, Some(true), true), (70, Some(true), false),
+        ] {
+            let input = DefenceWindow { danger, avoidance: 100, near_unique };
+            assert_eq!(native_defence_window(input), expected);
+            assert_eq!(input.allows_buff(), expected);
+        }
+    }
 }
