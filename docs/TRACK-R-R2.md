@@ -136,3 +136,16 @@ The native caller still owns the rest eligibility checks and the
 light-instead-of-rest exit. The gate requires positive coverage of both
 rest plans and checks the resulting key and message streams. The focused
 test checks the order of the key and state effects for each plan.
+
+## Escape thresholds and landing tolerance
+
+The escape caller reads health before heavy stun and keeps the original
+spell failure limits and their precedence. Each escape tier uses the
+same signed avoidance scaling and risky-play increment. The tier order
+and attempts to use stairs, spells and items remain in the native caller.
+
+Phase Door and Teleport still check the ability first and use the native
+landing sampler, with the same grid reads, unknown squares and RNG calls.
+The typed policy allows a number of scary landings equal to the current
+tolerance. The native caller logs the same result and attempts a chosen
+action in its original position.

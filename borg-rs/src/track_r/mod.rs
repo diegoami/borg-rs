@@ -8,6 +8,7 @@ use std::path::Path;
 use std::sync::{Mutex, OnceLock};
 
 pub(crate) mod assessment;
+pub(crate) mod escape;
 pub(crate) mod recovery;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -59,9 +60,12 @@ enum Entry {
     RecoveryRoll,
     HealingRest,
     ManaRest,
+    EscapeCastingRisk,
+    EscapeThreshold,
+    LandingRisk,
 }
 
-const ENTRIES: [Entry; 16] = [
+const ENTRIES: [Entry; 19] = [
     Entry::WallLike,
     Entry::MonsterDanger,
     Entry::GridDanger,
@@ -78,6 +82,9 @@ const ENTRIES: [Entry; 16] = [
     Entry::RecoveryRoll,
     Entry::HealingRest,
     Entry::ManaRest,
+    Entry::EscapeCastingRisk,
+    Entry::EscapeThreshold,
+    Entry::LandingRisk,
 ];
 
 impl Entry {
@@ -99,6 +106,9 @@ impl Entry {
             Self::RecoveryRoll => "recovery_roll",
             Self::HealingRest => "healing_rest",
             Self::ManaRest => "mana_rest",
+            Self::EscapeCastingRisk => "escape_casting_risk",
+            Self::EscapeThreshold => "escape_threshold",
+            Self::LandingRisk => "landing_risk",
         }
     }
 }
@@ -358,6 +368,39 @@ pub(crate) fn recovery_rest(
     };
     decide(entry, native(kind), || kind.plan(), || {
         format!("{{\"kind\":\"{kind:?}\"}}")
+    })
+}
+
+pub(crate) fn escape_casting_risk(
+    input: escape::CastingRisk,
+    native: fn(escape::CastingRisk) -> i32,
+) -> i32 {
+    decide(Entry::EscapeCastingRisk, native(input), || input.allowed_failure(), || {
+        format!("{{\"hp_percent\":{},\"heavy_stun\":{}}}", input.hp_percent, input.heavy_stun)
+    })
+}
+
+pub(crate) fn escape_threshold(
+    input: escape::EscapeThreshold,
+    native: fn(escape::EscapeThreshold) -> i32,
+) -> i32 {
+    decide(Entry::EscapeThreshold, native(input), || input.danger(), || {
+        format!(
+            "{{\"avoidance\":{},\"tenths\":{},\"risky_boost\":{}}}",
+            input.avoidance, input.tenths, input.risky_boost
+        )
+    })
+}
+
+pub(crate) fn landing_is_scary(
+    input: escape::LandingRisk,
+    native: fn(escape::LandingRisk) -> bool,
+) -> bool {
+    decide(Entry::LandingRisk, native(input), || !input.allowed(), || {
+        format!(
+            "{{\"scary_squares\":{},\"tolerance\":{}}}",
+            input.scary_squares, input.tolerance
+        )
     })
 }
 
