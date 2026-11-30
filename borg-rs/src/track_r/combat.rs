@@ -398,6 +398,18 @@ impl fmt::Display for WaitEffects {
     }
 }
 
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct AttackRoll {
+    pub(crate) draw: i32,
+    pub(crate) threshold: i32,
+}
+
+impl AttackRoll {
+    pub(crate) fn skip(self) -> bool {
+        self.draw < self.threshold
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

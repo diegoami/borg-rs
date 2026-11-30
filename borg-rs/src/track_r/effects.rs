@@ -33,6 +33,7 @@ impl OrderedPairs {
 pub(crate) enum Effect {
     RecoveryDraw(i32),
     CombatHealingDraw(i32),
+    AttackRoll { draw: i32, threshold: i32 },
     BeginCure(Cure),
     Treatment { treatment: Treatment, succeeded: bool },
     EndCure { succeeded: bool },
@@ -65,6 +66,9 @@ impl Effect {
             }
             Self::CombatHealingDraw(draw) => {
                 writeln!(out, "{{\"event\":\"combat_healing_draw\",\"draw\":{draw}}}")
+            }
+            Self::AttackRoll { draw, threshold } => {
+                writeln!(out, "{{\"event\":\"attack_roll\",\"draw\":{draw},\"threshold\":{threshold}}}")
             }
             Self::BeginCure(Cure::First(cure)) => {
                 writeln!(out, "{{\"event\":\"begin_cure\",\"pass\":\"first\",\"cure\":\"{cure:?}\"}}")

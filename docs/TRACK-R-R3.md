@@ -85,3 +85,9 @@ scanning monsters. An eligible simulation scores one. Execution queues
 the wait key, names the monster and sets the waiting flag in that order.
 The saved suite requires an executed wait. The receipt validates both
 flag clearing and the applied effect order.
+
+## Combat draws
+
+Attack skips use the native random value after the original simulation
+and class checks. The receipt compares the draw and strict cutoff in
+order and requires one recorded draw for each decision.
