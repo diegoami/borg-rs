@@ -34,6 +34,9 @@ use crate::headers::ui_keymap_h::{KEYMAP_MODE_ORIG, KEYMAP_MODE_ROGUE};
 use crate::state::BorgState;
 use crate::engine;
 
+#[cfg(feature = "vanilla-angband")]
+mod vanilla_settings;
+
 /// `MAX_RACES` (borg-trait.h).
 const MAX_RACES: i32 = 11;
 /// `MAX_CLASSES` (borg-trait.h).
@@ -160,15 +163,15 @@ pub const BORG_SETTINGS: [BorgSetting; BORG_MAX_SETTINGS as usize + 5 * cfg!(fea
     i(c"borg_town_w_ranger_missiles", 250),
     i(c"borg_town_ranger_missile_turns", 50),
     #[cfg(feature = "vanilla-angband")]
-    b(c"borg_munchkin_start", false),
+    vanilla_settings::MUNCHKIN_START,
     #[cfg(feature = "vanilla-angband")]
-    i(c"borg_munchkin_level", 12),
+    vanilla_settings::MUNCHKIN_LEVEL,
     #[cfg(feature = "vanilla-angband")]
-    i(c"borg_munchkin_depth", 16),
+    vanilla_settings::MUNCHKIN_DEPTH,
     #[cfg(feature = "vanilla-angband")]
-    b(c"borg_lunal_mode", false),
+    vanilla_settings::LUNAL_MODE,
     #[cfg(feature = "vanilla-angband")]
-    b(c"borg_self_lunal", false),
+    vanilla_settings::SELF_LUNAL,
 ];
 
 /// Settings exposed by the active C reference, with their Rust storage indices.
