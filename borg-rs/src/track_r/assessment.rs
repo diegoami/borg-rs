@@ -261,3 +261,40 @@ impl BlowHit {
         }
     }
 }
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum BlowElement {
+    Acid,
+    Electricity,
+    Fire,
+    Cold,
+}
+
+#[derive(Clone, Copy)]
+pub(crate) struct ElementalBlow {
+    pub(crate) element: BlowElement,
+    pub(crate) damage: i32,
+    pub(crate) resistant: bool,
+    pub(crate) temporary_resistance: bool,
+    pub(crate) vulnerable: bool,
+    pub(crate) protected_from_evil: bool,
+}
+
+impl ElementalBlow {
+    pub(crate) fn score(self) -> i32 {
+        let mut damage = self.damage;
+        if self.resistant {
+            damage = (damage + 2) / 3;
+        }
+        match (self.temporary_resistance, self.vulnerable, self.element) {
+            (true, false, _) | (true, true, BlowElement::Cold) => damage = (damage + 2) / 3,
+            (false, true, _) => damage = damage * 4 / 3,
+            _ => {}
+        }
+        damage = match self.element {
+            BlowElement::Acid => damage + 200,
+            BlowElement::Electricity | BlowElement::Fire | BlowElement::Cold => damage * 2,
+        };
+        if self.protected_from_evil { damage / 2 } else { damage }
+    }
+}

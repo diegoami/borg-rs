@@ -272,3 +272,12 @@ armor formula and five-percent minimum. The vanilla rule can exceed
 100 percent and considers a nearby unique even at zero attack power.
 The patched rule retains its distinct arithmetic and upper limit.
 The callers keep their original blow order and effect-specific scores.
+
+## Elemental physical blows
+
+The native caller checks immunity before assigning damage or hit power.
+A single typed calculation handles the four physical elemental effects.
+It applies permanent and temporary resistance before vulnerability and
+the effect-specific fear adjustment, then applies protection from evil.
+Cold keeps its temporary resistance reduction when vulnerability is
+present. Acid keeps its separate corrosion penalty and hit power.
