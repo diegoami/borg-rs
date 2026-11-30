@@ -46,6 +46,9 @@ use crate::headers::list_stats_h::OBJ_MOD_STR;
 use crate::headers::list_tvals_h::*;
 use crate::headers::ui_event_h::keycode_t;
 use crate::state::BorgState;
+use crate::track_r;
+use crate::track_r::effects::Effect;
+use crate::track_r::equipment::{BackupSwap, WearPreference, WearTarget};
 
 /// borg-item-wear.c globals: the artifacts worn recently, to avoid
 /// wear/take-off loops.
@@ -656,6 +659,16 @@ fn backup_swap_choice(armour_swap: i32, weapon_swap: i32, b_p1: i32, b_p2: i32) 
     }
 }
 
+fn native_backup_swap(input: BackupSwap) -> i32 {
+    let (danger, index) = backup_swap_choice(1, 2, input.armour_danger, input.weapon_danger);
+    let limit = if input.near_unique { (input.avoidance * 2) / 3 } else { input.avoidance / 2 };
+    if input.current_danger > danger && danger <= limit {
+        index
+    } else {
+        -1
+    }
+}
+
 /// Place our "swap" if needed (`borg_backup_swap`). Both the armour and
 /// the weapon swap are evaluated and the one with the lower danger (but
 /// see docs/c-bugs.md) is worn when it lowers the danger `p` enough.
@@ -776,18 +789,20 @@ pub fn borg_backup_swap(st: &mut BorgState, p: i32) -> bool {
         }
     }
 
-    /* Pass on the swap which yields the best result */
-    let (b_p, swap) = backup_swap_choice(
-        st.trait_swap.armour_swap,
-        st.trait_swap.weapon_swap,
-        b_p1,
-        b_p2,
-    );
-
-    /* good swap.  Make sure it helps a significant amount */
-    let avoidance = i32::from(st.borg.avoidance);
-    let limit = if st.borg.near.unique != 0 { (avoidance * 2) / 3 } else { avoidance / 2 };
-    if p > b_p && b_p <= limit {
+    let input = BackupSwap {
+        armour_danger: b_p1,
+        weapon_danger: b_p2,
+        current_danger: p,
+        avoidance: i32::from(st.borg.avoidance),
+        near_unique: st.borg.near.unique != 0,
+    };
+    let choice = track_r::backup_swap(input, native_backup_swap);
+    if choice >= 0 {
+        let (b_p, swap) = if choice == 1 {
+            (b_p2, st.trait_swap.weapon_swap - 1)
+        } else {
+            (b_p1, st.trait_swap.armour_swap - 1)
+        };
         /* Log */
         borg_note(st, &format!("# Swapping backup.  ({} < {}).", b_p, p));
 
@@ -845,7 +860,37 @@ fn wear_trial(st: &mut BorgState, hole: i32, slot: i32, i: i32) -> (i32, i32) {
     /* Restore the hole */
     st.items.items[hole as usize].iqty = 0;
 
+    if track_r::observing() {
+        track_r::observe(Effect::WearTrial {
+            pack_restored: st.items.items[i as usize] == st.items.safe_items[i as usize],
+            equipment_restored: st.items.items[slot as usize] == st.items.safe_items[slot as usize],
+            hole_quantity: st.items.items[hole as usize].iqty,
+        });
+    }
+
     (p, d)
+}
+
+fn native_wear_preference(input: WearPreference) -> bool {
+    match input.target {
+        WearTarget::OpenSlot => {
+            if input.current_danger < input.candidate_danger {
+                return false;
+            }
+            if input.candidate_power <= input.best_power + 50 {
+                return false;
+            }
+        }
+        WearTarget::OccupiedRing => {
+            if input.candidate_power < input.best_power {
+                return false;
+            }
+            if input.current_danger <= input.candidate_danger && input.current_danger != 0 {
+                return false;
+            }
+        }
+    }
+    true
 }
 
 /// Wear useful equipment (`borg_wear_stuff`).
@@ -978,15 +1023,14 @@ pub fn borg_wear_stuff(st: &mut BorgState) -> bool {
                 p = -99999;
             }
 
-            /* Ignore if more dangerous */
-            if danger < d {
-                continue;
-            }
-
-            /* XXX XXX XXX Consider if slot is empty */
-
-            /* Ignore "essentially equal" swaps */
-            if p <= b_p + 50 {
+            let input = WearPreference {
+                target: WearTarget::OpenSlot,
+                candidate_power: p,
+                best_power: b_p,
+                candidate_danger: d,
+                current_danger: danger,
+            };
+            if !track_r::wear_preferred(input, native_wear_preference) {
                 continue;
             }
 
@@ -1013,13 +1057,14 @@ pub fn borg_wear_stuff(st: &mut BorgState) -> bool {
                         p = -99999;
                     }
 
-                    /* Ignore "bad" swaps */
-                    if p < b_p {
-                        continue;
-                    }
-
-                    /* no swapping into more danger */
-                    if danger <= d && danger != 0 {
+                    let input = WearPreference {
+                        target: WearTarget::OccupiedRing,
+                        candidate_power: p,
+                        best_power: b_p,
+                        candidate_danger: d,
+                        current_danger: danger,
+                    };
+                    if !track_r::wear_preferred(input, native_wear_preference) {
                         continue;
                     }
 

@@ -33,6 +33,7 @@ class GateTests(unittest.TestCase):
         entries["recovery_roll"]["calls"] = 2
         entries["combat_healing_roll"]["calls"] = 1
         entries["attack_roll"]["calls"] = 1
+        entries["wear_preference"]["calls"] = 1
         entries["combat_cure"]["calls"] = 1
         entries["attack_selection"]["calls"] = 3
         entries["defence_selection"]["calls"] = 3
@@ -88,6 +89,7 @@ class GateTests(unittest.TestCase):
             {"event": "combat_wait", "effect": "NoteMonster"},
             {"event": "combat_wait", "effect": "SetWaiting"},
             {"event": "clear_combat_waiting", "waiting": False},
+            {"event": "wear_trial", "pack_restored": True, "equipment_restored": True, "hole_quantity": 0},
             {"event": "combat_scores", "domain": "Defence", "candidates": 3,
              "checksum": "8b117fbd2eae33bf", "best": {"index": -1, "score": 0}, "executed": None},
             {"event": "caution_response", "response": "DefendFirst",
@@ -195,6 +197,13 @@ class GateTests(unittest.TestCase):
         receipt = self.dirs["switch"] / EFFECTS_LOG
         receipt.write_text(receipt.read_text().replace('"restored": 5', '"restored": 31'))
         self.assertFalse(self.gate())
+
+    def test_injected_wear_trial_leaves_equipment_displaced(self):
+        receipt = self.dirs["switch"] / EFFECTS_LOG
+        receipt.write_text(receipt.read_text().replace('"equipment_restored": true', '"equipment_restored": false'))
+        self.assertFalse(self.gate())
+        report = json.loads((self.output / "comparison.json").read_text())
+        self.assertTrue(any("wear trial did not restore its slots" in failure for failure in report["failures"]))
 
     def test_injected_combat_selection_outside_candidate_list(self):
         receipt = self.dirs["switch"] / EFFECTS_LOG
