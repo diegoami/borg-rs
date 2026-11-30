@@ -99,9 +99,10 @@ enum Entry {
     CombatHealingRoll,
     CombatCure,
     ThreatPressure,
+    CautionGoal,
 }
 
-const ENTRIES: [Entry; 53] = [
+const ENTRIES: [Entry; 54] = [
     Entry::WallLike,
     Entry::MonsterDanger,
     Entry::GridDanger,
@@ -155,6 +156,7 @@ const ENTRIES: [Entry; 53] = [
     Entry::CombatHealingRoll,
     Entry::CombatCure,
     Entry::ThreatPressure,
+    Entry::CautionGoal,
 ];
 
 impl Entry {
@@ -213,6 +215,7 @@ impl Entry {
             Self::CombatHealingRoll => "combat_healing_roll",
             Self::CombatCure => "combat_cure",
             Self::ThreatPressure => "threat_pressure",
+            Self::CautionGoal => "caution_goal",
         }
     }
 }
@@ -561,6 +564,16 @@ pub(crate) fn retreat_step_is_dangerous(
             "{{\"position\":\"{:?}\",\"hit_points\":{},\"danger\":{}}}",
             step.position, step.hit_points, step.danger
         )
+    })
+}
+
+pub(crate) fn caution_goal(
+    goal: caution::CautionGoal,
+    active: bool,
+    native: fn(bool) -> caution::GoalPlan,
+) -> caution::GoalPlan {
+    decide(Entry::CautionGoal, native(active), || caution::GoalPlan::start(active), || {
+        format!("{{\"goal\":\"{goal:?}\",\"active\":{active}}}")
     })
 }
 

@@ -59,8 +59,8 @@ use crate::headers::ui_event_h::keycode_t;
 use crate::headers::z_type_h::loc;
 use crate::state::BorgState;
 use crate::track_r::caution::{
-    BackAwayDanger, BackAwayTie, CautionStep, MoveEffect, MovePlan, RetreatPosition, RetreatRouteRule,
-    RetreatStep, StairApproach, StairChange, StairPlan, StairRule,
+    BackAwayDanger, BackAwayTie, CautionGoal, CautionStep, GoalEffect, GoalPlan, MoveEffect, MovePlan,
+    RetreatPosition, RetreatRouteRule, RetreatStep, StairApproach, StairChange, StairPlan, StairRule,
 };
 use crate::track_r::effects::Effect;
 use crate::track_r::recovery::cures::{Activation, CombatCure, CombatCurePlan, Cure, Potion, Treatment};
@@ -121,19 +121,29 @@ fn rod_ok(st: &BorgState, rod_good: bool) -> bool {
     (st.borg.tr(BI_ATELEPORT) == 0 && st.borg.tr(BI_AESCAPE) == 0) || rod_good
 }
 
-/// `borg.goal.leaving = true` with its note, if not leaving yet.
-fn start_leaving(st: &mut BorgState, why: &str) {
-    if !st.borg.goal.leaving {
-        borg_note(st, why);
-        st.borg.goal.leaving = true;
+fn native_start_goal(active: bool) -> GoalPlan {
+    if !active {
+        return GoalPlan(&[GoalEffect::Note, GoalEffect::Set]);
     }
+    GoalPlan(&[])
 }
 
-/// `borg.goal.fleeing = true` with its note, if not fleeing yet.
-fn start_fleeing(st: &mut BorgState, why: &str) {
-    if !st.borg.goal.fleeing {
-        borg_note(st, why);
-        st.borg.goal.fleeing = true;
+fn start_goal(st: &mut BorgState, goal: CautionGoal, note: &'static str) {
+    let active = match goal {
+        CautionGoal::Leaving => st.borg.goal.leaving,
+        CautionGoal::Fleeing => st.borg.goal.fleeing,
+    };
+    let plan = crate::track_r::caution_goal(goal, active, native_start_goal);
+    crate::track_r::observe(Effect::BeginCautionGoal { goal, active });
+    for &effect in plan.0 {
+        match effect {
+            GoalEffect::Note => borg_note(st, note),
+            GoalEffect::Set => match goal {
+                CautionGoal::Leaving => st.borg.goal.leaving = true,
+                CautionGoal::Fleeing => st.borg.goal.fleeing = true,
+            },
+        }
+        crate::track_r::observe(Effect::CautionGoal { goal, effect });
     }
 }
 
@@ -1582,11 +1592,11 @@ pub fn borg_caution(st: &mut BorgState) -> bool {
         && st.borg.tr(BI_CDEPTH) <= 98
     {
         // Start leaving
-        start_leaving(st, "# Leaving (Too many escapes)");
+        start_goal(st, CautionGoal::Leaving, "# Leaving (Too many escapes)");
 
         // Start fleeing
         if st.borg.escapes > 3 {
-            start_fleeing(st, "# Fleeing (Too many escapes)");
+            start_goal(st, CautionGoal::Fleeing, "# Fleeing (Too many escapes)");
         }
     }
 
@@ -1596,10 +1606,10 @@ pub fn borg_caution(st: &mut BorgState) -> bool {
         borg_note(st, "# Scary guy on level.");
 
         // Start leaving
-        start_leaving(st, "# Leaving (Scary guy on level)");
+        start_goal(st, CautionGoal::Leaving, "# Leaving (Scary guy on level)");
 
         // Start fleeing
-        start_fleeing(st, "# Fleeing (Scary guy on level)");
+        start_goal(st, CautionGoal::Fleeing, "# Fleeing (Scary guy on level)");
 
         // Return to town quickly after leaving town
         if st.borg.tr(BI_CDEPTH) == 0 {
@@ -1816,7 +1826,7 @@ pub fn borg_caution(st: &mut BorgState) -> bool {
         && st.borg.tr(BI_CLEVEL) < 50
     {
         // Flee now
-        start_leaving(st, "# Leaving (potential danger)");
+        start_goal(st, CautionGoal::Leaving, "# Leaving (potential danger)");
     }
 
     /*** Stairs ***/
@@ -1874,7 +1884,7 @@ pub fn borg_caution(st: &mut BorgState) -> bool {
             return true;
         } else if need == BorgNeed::UnmetNeed && st.borg.tr(BI_CDEPTH) != 0 {
             // Flee for fuel
-            start_leaving(st, "# Leaving (need fuel)");
+            start_goal(st, CautionGoal::Leaving, "# Leaving (need fuel)");
         }
     }
 
@@ -1896,14 +1906,14 @@ pub fn borg_caution(st: &mut BorgState) -> bool {
 
         // Flee for food
         if st.borg.tr(BI_CDEPTH) != 0 {
-            start_leaving(st, "# Leaving (need food)");
-            start_fleeing(st, "# Fleeing (need food)");
+            start_goal(st, CautionGoal::Leaving, "# Leaving (need food)");
+            start_goal(st, CautionGoal::Fleeing, "# Fleeing (need food)");
         }
     }
 
     // Prevent breeder explosions when low level
     if st.borg.near.breeder && st.borg.tr(BI_CLEVEL) < 15 {
-        start_fleeing(st, "# Fleeing (breeder level)");
+        start_goal(st, CautionGoal::Fleeing, "# Fleeing (breeder level)");
     }
 
     /*** Flee on foot ***/
@@ -2019,8 +2029,8 @@ pub fn borg_caution(st: &mut BorgState) -> bool {
         && st.borg.tr(BI_CDEPTH) != 0
         && engine::randint0(100) < 25
     {
-        start_leaving(st, "# Leaving (low hit-points)");
-        start_fleeing(st, "# Fleeing (low hit-points)");
+        start_goal(st, CautionGoal::Leaving, "# Leaving (low hit-points)");
+        start_goal(st, CautionGoal::Fleeing, "# Fleeing (low hit-points)");
     }
 
     // Flee from bleeding wounds or poison and no heals
@@ -2030,8 +2040,8 @@ pub fn borg_caution(st: &mut BorgState) -> bool {
         && st.borg.tr(BI_CDEPTH) != 0
         && engine::randint0(100) < 25
     {
-        start_leaving(st, "# Leaving (bleeding/poison)");
-        start_fleeing(st, "# Fleeing (bleeding/poison)");
+        start_goal(st, CautionGoal::Leaving, "# Leaving (bleeding/poison)");
+        start_goal(st, CautionGoal::Fleeing, "# Fleeing (bleeding/poison)");
     }
 
     // Emergency check on healing.  Borg_heal has already been checked but
@@ -2248,6 +2258,14 @@ mod tests {
             assert_eq!(native_caution_move(step), expected);
             assert_eq!(step.plan(), expected);
         }
+    }
+
+    #[test]
+    fn track_r_caution_goal_notes_before_setting_the_flag_once() {
+        assert_eq!(native_start_goal(false), GoalPlan(&[GoalEffect::Note, GoalEffect::Set]));
+        assert_eq!(GoalPlan::start(false), native_start_goal(false));
+        assert_eq!(native_start_goal(true), GoalPlan(&[]));
+        assert_eq!(GoalPlan::start(true), native_start_goal(true));
     }
 
     #[test]
