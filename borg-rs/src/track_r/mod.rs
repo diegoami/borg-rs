@@ -65,9 +65,10 @@ enum Entry {
     EscapeThreshold,
     LandingRisk,
     DesperateStairs,
+    RetreatStep,
 }
 
-const ENTRIES: [Entry; 20] = [
+const ENTRIES: [Entry; 21] = [
     Entry::WallLike,
     Entry::MonsterDanger,
     Entry::GridDanger,
@@ -88,6 +89,7 @@ const ENTRIES: [Entry; 20] = [
     Entry::EscapeThreshold,
     Entry::LandingRisk,
     Entry::DesperateStairs,
+    Entry::RetreatStep,
 ];
 
 impl Entry {
@@ -113,6 +115,7 @@ impl Entry {
             Self::EscapeThreshold => "escape_threshold",
             Self::LandingRisk => "landing_risk",
             Self::DesperateStairs => "desperate_stairs",
+            Self::RetreatStep => "retreat_step",
         }
     }
 }
@@ -419,6 +422,18 @@ pub(crate) fn stair_plan(
         || approach.plan(distance),
         || format!("{{\"approach\":\"{approach:?}\",\"distance\":{distance}}}"),
     )
+}
+
+pub(crate) fn retreat_step_is_dangerous(
+    step: caution::RetreatStep,
+    native: fn(caution::RetreatStep) -> bool,
+) -> bool {
+    decide(Entry::RetreatStep, native(step), || !step.allowed(), || {
+        format!(
+            "{{\"position\":\"{:?}\",\"hit_points\":{},\"danger\":{}}}",
+            step.position, step.hit_points, step.danger
+        )
+    })
 }
 
 // Called by the build-only borgh adapter. Normal gameplay never opens a

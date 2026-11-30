@@ -24,7 +24,7 @@ ENTRIES = (
     "fear_weight", "regional_fear_limit",
     "player_cadence", "monster_moves",
     "recovery_risk", "recovery_roll", "healing_rest", "mana_rest",
-    "escape_casting_risk", "escape_threshold", "landing_risk", "desperate_stairs",
+    "escape_casting_risk", "escape_threshold", "landing_risk", "desperate_stairs", "retreat_step",
 )
 STREAMS = ("keys.log", "messages.log", "state.log", "summary.json")
 PIN_FIELDS = ("parity_target", "upstream_commit", "upstream_borg_tree",

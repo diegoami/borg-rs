@@ -40,3 +40,32 @@ impl fmt::Display for StairPlan {
         }
     }
 }
+
+#[derive(Clone, Copy, Debug)]
+pub(crate) enum RetreatPosition {
+    Open { current_danger: i32 },
+    SurroundedNearby,
+    SurroundedFar,
+    SurroundedBelowLevelTwenty,
+}
+
+#[derive(Clone, Copy)]
+pub(crate) struct RetreatStep {
+    pub(crate) position: RetreatPosition,
+    pub(crate) hit_points: i32,
+    pub(crate) danger: i32,
+}
+
+impl RetreatStep {
+    pub(crate) fn allowed(self) -> bool {
+        let hp = self.hit_points;
+        match self.position {
+            RetreatPosition::Open { current_danger } => {
+                self.danger < hp * 4 / 10 && self.danger <= current_danger * 5 / 10
+            }
+            RetreatPosition::SurroundedNearby => self.danger < hp * 15 / 10,
+            RetreatPosition::SurroundedFar => self.danger < hp,
+            RetreatPosition::SurroundedBelowLevelTwenty => self.danger < hp * 4,
+        }
+    }
+}

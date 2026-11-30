@@ -171,3 +171,13 @@ landing in the depth-85 donor trace and a successful melee hit on
 Morgoth in the depth-100 trace. The full traces must then match in
 both candidate modes. The four donor saves and all replay attempts
 are kept with the saved-lane evidence.
+
+## First step of a retreat
+
+The retreat caller still simulates movement, assesses danger and reads
+level and hit points in the original order. The typed first-step rule
+keeps the strict hit-point cutoffs and the inclusive half-current-danger
+cutoff. A surrounded Borg of at least level 20 uses the current nearest
+route length to decide which hit-point limit applies. Monster checks,
+route and tie selection, and the committed movement keep their native
+order.
