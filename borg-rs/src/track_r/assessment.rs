@@ -171,3 +171,27 @@ impl ConditionDanger {
         if self.stunned { score * 10 / 13 } else { score }
     }
 }
+
+#[derive(Clone, Copy)]
+pub(crate) struct FearWeight {
+    pub(crate) fear: u16,
+    pub(crate) turns: i32,
+}
+
+impl FearWeight {
+    pub(crate) fn score(self) -> i32 {
+        i32::from(self.fear) * self.turns
+    }
+}
+
+#[derive(Clone, Copy)]
+pub(crate) struct RegionalFear {
+    pub(crate) score: i32,
+    pub(crate) depth: i32,
+}
+
+impl RegionalFear {
+    pub(crate) fn limited(self) -> i32 {
+        if self.depth == 100 { self.score.min(300) } else { self.score }
+    }
+}

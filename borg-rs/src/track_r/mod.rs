@@ -50,9 +50,11 @@ enum Entry {
     CrushDanger,
     SleepingAdjustment,
     ConditionAdjustment,
+    FearWeight,
+    RegionalFearLimit,
 }
 
-const ENTRIES: [Entry; 8] = [
+const ENTRIES: [Entry; 10] = [
     Entry::WallLike,
     Entry::MonsterDanger,
     Entry::GridDanger,
@@ -61,6 +63,8 @@ const ENTRIES: [Entry; 8] = [
     Entry::CrushDanger,
     Entry::SleepingAdjustment,
     Entry::ConditionAdjustment,
+    Entry::FearWeight,
+    Entry::RegionalFearLimit,
 ];
 
 impl Entry {
@@ -74,6 +78,8 @@ impl Entry {
             Self::CrushDanger => "crush_danger",
             Self::SleepingAdjustment => "sleeping_adjustment",
             Self::ConditionAdjustment => "condition_adjustment",
+            Self::FearWeight => "fear_weight",
+            Self::RegionalFearLimit => "regional_fear_limit",
         }
     }
 }
@@ -263,6 +269,21 @@ pub(crate) fn condition_adjustment(
             "{{\"score\":{},\"confused\":{},\"stunned\":{}}}",
             input.score, input.confused, input.stunned
         )
+    })
+}
+
+pub(crate) fn fear_weight(input: assessment::FearWeight, native: fn(assessment::FearWeight) -> i32) -> i32 {
+    decide(Entry::FearWeight, native(input), || input.score(), || {
+        format!("{{\"fear\":{},\"turns\":{}}}", input.fear, input.turns)
+    })
+}
+
+pub(crate) fn regional_fear_limit(
+    input: assessment::RegionalFear,
+    native: fn(assessment::RegionalFear) -> i32,
+) -> i32 {
+    decide(Entry::RegionalFearLimit, native(input), || input.limited(), || {
+        format!("{{\"score\":{},\"depth\":{}}}", input.score, input.depth)
     })
 }
 
