@@ -93,18 +93,22 @@ def receipt(path, mode):
     return calls
 
 
-def comparison(paths, builds, diff, output, outcomes):
+def comparison(paths, builds, diff, output, outcomes, planned_cells):
     failures, pairs = [], []
     coverage = {mode: 0 for mode in ARMS[1:]}
+    examined = set()
     for name, dirs in paths.items():
         row = {"start": name, "arms": {}, "matches": {}}
+        if set(dirs) != set(ARMS):
+            failures.append(f"{name}: expected all three arms, got {', '.join(sorted(dirs))}")
         for arm, directory in dirs.items():
+            examined.add(directory)
             try:
-                stream_hashes = {file: sha(directory / file) for file in STREAMS}
-                config_hash = sha(directory / "user/borg.txt")
                 outcome = outcomes[name][arm]
                 if outcome not in ("turn_cap", "death", "completion"):
                     raise ValueError(f"unexpected outcome {outcome}")
+                stream_hashes = {file: sha(directory / file) for file in STREAMS}
+                config_hash = sha(directory / "user/borg.txt")
                 row["arms"][arm] = {"outcome": outcome, "sha256": stream_hashes,
                                     "config_sha256": config_hash}
                 if arm == "native":
@@ -131,12 +135,16 @@ def comparison(paths, builds, diff, output, outcomes):
             if row["arms"]["check"]["wall_like_calls"] != row["arms"]["switch"]["wall_like_calls"]:
                 failures.append(f"{name}: check and switch coverage differs")
         pairs.append(row)
+    if len(examined) != planned_cells:
+        failures.append(f"examined {len(examined)} distinct cells, expected {planned_cells}")
     for arm, calls in coverage.items():
         if not calls:
             failures.append(f"{arm}: wall_like has no coverage")
     report = {
         "builds": {arm: builds[arm].build_id for arm in ARMS},
         "coverage": coverage, "pairs": pairs, "failures": failures,
+        "coverage_scope": "suite", "planned_cells": planned_cells,
+        "examined_cells": len(examined),
     }
     (output / "comparison.json").write_text(json.dumps(report, indent=2, sort_keys=True) + "\n")
     for failure in failures:
@@ -170,7 +178,23 @@ def smoke(builds, output, jobs):
                 summary = json.loads(summary_path.read_text())
                 outcome = {"turns": "turn_cap", "death": "death"}.get(summary["stop_reason"], "harness_failure")
             outcomes[name][arm] = outcome
-    return paths, outcomes
+    return paths, outcomes, len(names) * len(ARMS)
+
+
+def zoo_start(cell):
+    return f"{cell['suite']}/{cell['profile']}/{cell['seed']}"
+
+
+def zoo_paths(cells, work, cell_key):
+    paths = {}
+    for cell in cells:
+        start = zoo_start(cell)
+        arm = cell["specimen"]
+        arms = paths.setdefault(start, {})
+        if arm in arms:
+            raise ValueError(f"duplicate Zoo cell {cell_key(cell)}")
+        arms[arm] = work / cell_key(cell)
+    return paths
 
 
 def zoo(builds, output, jobs, checkout):
@@ -203,10 +227,9 @@ def zoo(builds, output, jobs, checkout):
         }
     experiment = {"suites": [suite], "specimens": ARMS, "profiles": [profile]}
     cells = catalogue.cells(experiment, cat)
-    seeds = cat["suites"][suite]["seeds"]
-    paths = {str(seed): {} for seed in seeds}
-    outcomes = {str(seed): {} for seed in seeds}
     work = output / "cells"
+    paths = zoo_paths(cells, work, catalogue.cell_key)
+    outcomes = {start: {} for start in paths}
     native_command = borgrs.command
 
     def command(game_bin, out, cell, race_i, cls_i, suite, spec, keep=False, data_root=None):
@@ -222,24 +245,25 @@ def zoo(builds, output, jobs, checkout):
     def run(cell):
         try:
             return borgrs.run_cell(cell, build_dirs[cell["specimen"]], work, cat, keep=True)
-        except (OSError, ValueError, KeyError, RuntimeError) as err:
+        except (OSError, ValueError, KeyError, RuntimeError, TypeError) as err:
             return {**cell, "outcome": "harness_failure", "error": repr(err)}
 
     borgrs.command = command
     try:
-        ordered = sorted(cells, key=lambda cell: seeds.index(cell["seed"]))
+        ordered = sorted(cells, key=zoo_start)
         with (output / "cells.jsonl").open("x") as stream, ThreadPoolExecutor(max_workers=jobs) as workers:
             for completed in as_completed(workers.submit(run, cell) for cell in ordered):
                 record = completed.result()
                 stream.write(json.dumps(record, sort_keys=True) + "\n")
                 stream.flush()
-                seed, arm = str(record["seed"]), record["specimen"]
-                paths[seed][arm] = work / catalogue.cell_key(record)
-                outcomes[seed][arm] = record["outcome"]
-                print(f"{seed} {arm}: {record['outcome']}", flush=True)
+                start, arm = zoo_start(record), record["specimen"]
+                if arm not in paths.get(start, {}) or arm in outcomes[start]:
+                    raise ValueError(f"unexpected or repeated Zoo result {catalogue.cell_key(record)}")
+                outcomes[start][arm] = record["outcome"]
+                print(f"{start} {arm}: {record['outcome']}", flush=True)
     finally:
         borgrs.command = native_command
-    return paths, outcomes
+    return paths, outcomes, len(cells)
 
 
 def main():
@@ -265,11 +289,11 @@ def main():
         diff = module_from_spec(spec)
         loader.exec_module(diff)
         if args.zoo_checkout:
-            paths, outcomes = zoo(builds, output, args.jobs, args.zoo_checkout.resolve())
+            paths, outcomes, planned = zoo(builds, output, args.jobs, args.zoo_checkout.resolve())
         else:
-            paths, outcomes = smoke(builds, output, args.jobs)
-        return 0 if comparison(paths, builds, diff, output, outcomes) else 1
-    except (OSError, ValueError, KeyError, subprocess.CalledProcessError) as err:
+            paths, outcomes, planned = smoke(builds, output, args.jobs)
+        return 0 if comparison(paths, builds, diff, output, outcomes, planned) else 1
+    except (OSError, ValueError, KeyError, TypeError, subprocess.CalledProcessError) as err:
         print(f"Track R: {err}", file=sys.stderr)
         return 2
 

@@ -2,6 +2,8 @@ name: track-r
 on:
   pull_request:
     branches: [feature/track-r]
+  push:
+    branches: [feature/track-r]
 
 permissions:
   contents: read
@@ -13,14 +15,14 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ github.event.pull_request.head.sha }}
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
       - uses: dtolnay/rust-toolchain@stable
       - run: sudo apt-get update -qq && sudo apt-get install -y -qq bc libx11-dev
       - name: Test the parity gate
         run: python3 -m unittest discover -s harness/track-r
       - name: Build the exact Rust donor and candidate
         run: |
-          donor=a4ccd0db06a35f680074a6a0218f1c5ab18285bf
+          donor=$(PYTHONPATH=harness/track-r python3 -c 'from check import DONOR; print(DONOR)')
           git fetch --no-tags --depth 1 origin "$donor"
           git worktree add --detach "$RUNNER_TEMP/track-r-donor" "$donor"
           "$RUNNER_TEMP/track-r-donor/harness/vanilla/check.sh" "$RUNNER_TEMP/donor"
@@ -29,11 +31,11 @@ jobs:
         run: |
           python3 harness/track-r/check.py "$RUNNER_TEMP/donor" "$RUNNER_TEMP/candidate" "$RUNNER_TEMP/track-r-smoke"
       - name: Compare the three Rust arms in the Zoo classes-18 pilot
-        if: github.head_ref == 'task/track-r-r1'
         run: |
           zoo="$RUNNER_TEMP/track-r-zoo-checkout"
+          pin=$(PYTHONPATH=harness/track-r python3 -c 'from check import ZOO; print(ZOO)')
           git init "$zoo"
-          git -C "$zoo" fetch --no-tags --depth 1 https://github.com/diegoami/borg-zoo.git 207efe2eddf6ea6fb6bf487dd87f08333222d502
+          git -C "$zoo" fetch --no-tags --depth 1 https://github.com/diegoami/borg-zoo.git "$pin"
           git -C "$zoo" checkout --detach FETCH_HEAD
           python3 harness/track-r/check.py "$RUNNER_TEMP/donor" "$RUNNER_TEMP/candidate" "$RUNNER_TEMP/track-r-zoo" --zoo-checkout "$zoo"
       - name: Retain receipts and raw streams for all attempts
