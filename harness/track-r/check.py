@@ -52,6 +52,7 @@ SAVED_EFFECTS = ("clear_combat_waiting", "wear_trial", "flow_tie_draw", "flow_ca
 ZOO_COVERAGE = frozenset({"back_away_tie"})
 STREAMS = ("keys.log", "messages.log", "state.log", "summary.json")
 EFFECTS_LOG = "track-r-effects.jsonl"
+FLOW_OBSERVATIONS = {"flow_tie_draw", "flow_cache_reset"}
 REST_EFFECTS = {
     "healing": (("note", None), ("keys", ord("&")), ("reset_bounce", None),
                 ("reset_invisibility", None)),
@@ -289,6 +290,18 @@ def valid_fingerprint(checksum):
             and all(digit in "0123456789abcdef" for digit in checksum))
 
 
+def flow_observation(event, counts, path):
+    kind = event["event"]
+    if kind == "flow_tie_draw":
+        bound, draw = event["bound"], event["draw"]
+        if type(bound) is not int or type(draw) is not int or not 2 <= bound <= 8 or not 0 <= draw < bound:
+            raise ValueError(f"{path}: invalid flow tie draw")
+    elif kind == "flow_cache_reset":
+        if any(event[field] is not True for field in ("grid_flags_cleared", "queue_reset", "consumed")):
+            raise ValueError(f"{path}: flow cache reset left stale state")
+    counts[kind] += 1
+
+
 def effect_receipt(path, policy_calls):
     counts = dict.fromkeys(("recovery_draw", "combat_healing_draw", "attack_roll", "landing_draws", "healing_rest", "mana_rest", "rod_rest",
                            "stair_succeeded", "stair_failed", "caution_move", "caution_goal", "caution_response",
@@ -367,15 +380,8 @@ def effect_receipt(path, policy_calls):
                     raise ValueError(f"{path}: {trial} trade command order or goal reset differs")
                 counts[kind] += 1
                 counts[f"command_{trial}"] += 1
-            elif kind == "flow_tie_draw":
-                bound, draw = event["bound"], event["draw"]
-                if type(bound) is not int or type(draw) is not int or not 2 <= bound <= 8 or not 0 <= draw < bound:
-                    raise ValueError(f"{path}: invalid flow tie draw")
-                counts[kind] += 1
-            elif kind == "flow_cache_reset":
-                if any(event[field] is not True for field in ("grid_flags_cleared", "queue_reset", "consumed")):
-                    raise ValueError(f"{path}: flow cache reset left stale state")
-                counts[kind] += 1
+            elif kind in FLOW_OBSERVATIONS:
+                flow_observation(event, counts, path)
             elif kind == "clear_combat_waiting":
                 if event["waiting"] is not False:
                     raise ValueError(f"{path}: combat wait flag was not cleared")
@@ -440,7 +446,11 @@ def effect_receipt(path, policy_calls):
                     raise ValueError(f"{path}: invalid {rest_kind} rest effect order")
                 counts[f"{rest_kind}_rest"] += 1
             elif kind == "desperate":
-                result, closed = next(rows, {}), next(rows, {})
+                result = next(rows, {})
+                while result.get("event") in FLOW_OBSERVATIONS:
+                    flow_observation(result, counts, path)
+                    result = next(rows, {})
+                closed = next(rows, {})
                 if (event.get("active") is not True or closed != {"event": "desperate", "active": False}
                         or result.get("event") != "stair_flow"
                         or type(result.get("up")) is not bool
