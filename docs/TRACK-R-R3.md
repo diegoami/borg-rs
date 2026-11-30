@@ -30,3 +30,7 @@ slay or brand multiplier, damage bonuses and blows for a full round.
 The hit calculation preserves the armor cutoff, the five-to-ninety-five
 percent limit and the subsequent level and caster adjustments. It
 floors the result at one before the target's HP cap and priority bonuses.
+
+The damage multiplier takes the strongest applicable slay or brand.
+After the hit estimate, melee caps damage before class adjustments,
+then weighs uniques, breeders, summoners and questors in donor order.
