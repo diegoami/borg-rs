@@ -369,3 +369,12 @@ nether delivery types, water, mana, light and darkness, and mind attacks.
 The caller still limits save, resistance, and stun observations to the
 original paths and retains bolt classification. Water and Storm add
 their stun penalties to fear. Plasma and Ice bolts add theirs to damage.
+
+## Normal stair choice
+
+Normal cautious stair choice applies one typed flag change at a time.
+The preparedness call still follows the fleeing assignment, and the
+scary-monster and town rules keep their late overrides. The caller
+retains the original conditional observations for Morgoth readiness,
+supplies, and sale counts. Check and switch record each applied flag
+assignment in order.

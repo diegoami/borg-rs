@@ -31,7 +31,7 @@ ENTRIES = (
     "rod_rest", "reduced_blow", "blow_hit_chance", "elemental_blow", "status_blow", "loss_blow",
     "blow_armor", "impact_blow", "elemental_spell", "summon_threat",
     "spell_effect_threat", "spell_mean", "spell_score", "utility_spell", "breath_threat",
-    "special_spell_threat",
+    "special_spell_threat", "stair_rule",
 )
 SAVED_COVERAGE = frozenset({"rod_rest", "elemental_spell", "summon_threat", "breath_threat", "special_spell_threat"})
 STREAMS = ("keys.log", "messages.log", "state.log", "summary.json")
@@ -195,6 +195,11 @@ def effect_receipt(path, policy_calls):
                 if emergency_receipt(event, rows, path):
                     counts["emergency_kept_mana"] += 1
                 counts["emergency_escape"] += 1
+            elif kind == "stair_choice":
+                if not isinstance(event.get("rule"), str) or event.get("change") not in (
+                    "AllowUp", "AllowDown", "BlockDown"
+                ):
+                    raise ValueError(f"{path}: invalid stair flag effect")
             elif kind == "caution_move":
                 move = [event, *islice(rows, 3)]
                 labels = tuple(row["effect"] for row in move)

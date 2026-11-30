@@ -103,3 +103,44 @@ impl fmt::Display for MovePlan {
         write!(f, "\"{:?}\"", self.0)
     }
 }
+
+#[derive(Clone, Copy, Debug)]
+pub(crate) enum StairRule {
+    Readiness { ready_morgoth: i32, king: bool, force_descend: bool },
+    ScaryAscent { force_descend: Option<bool> },
+    Fleeing(bool),
+    Prepared(bool),
+    Supplies { short: Option<bool> },
+    Selling { count: Option<i32> },
+    ScaryDescent(bool),
+    Town { depth: i32 },
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum StairChange {
+    Keep,
+    AllowUp,
+    AllowDown,
+    BlockDown,
+}
+
+impl fmt::Display for StairChange {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(formatter, "\"{self:?}\"")
+    }
+}
+
+impl StairRule {
+    pub(crate) fn change(self) -> StairChange {
+        match self {
+            Self::Readiness { ready_morgoth: 0, king: false, force_descend: false }
+            | Self::ScaryAscent { force_descend: Some(false) } => StairChange::AllowUp,
+            Self::Fleeing(true) | Self::Prepared(true) | Self::ScaryDescent(true)
+            | Self::Town { depth: 0 } => StairChange::AllowDown,
+            Self::Supplies { short: Some(true) } | Self::Selling { count: Some(13..) } => {
+                StairChange::BlockDown
+            }
+            _ => StairChange::Keep,
+        }
+    }
+}
