@@ -8,6 +8,7 @@ use std::path::Path;
 use std::sync::{Mutex, OnceLock};
 
 pub(crate) mod assessment;
+pub(crate) mod recovery;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Mode {
@@ -54,9 +55,11 @@ enum Entry {
     RegionalFearLimit,
     PlayerCadence,
     MonsterMoves,
+    RecoveryRisk,
+    RecoveryRoll,
 }
 
-const ENTRIES: [Entry; 12] = [
+const ENTRIES: [Entry; 14] = [
     Entry::WallLike,
     Entry::MonsterDanger,
     Entry::GridDanger,
@@ -69,6 +72,8 @@ const ENTRIES: [Entry; 12] = [
     Entry::RegionalFearLimit,
     Entry::PlayerCadence,
     Entry::MonsterMoves,
+    Entry::RecoveryRisk,
+    Entry::RecoveryRoll,
 ];
 
 impl Entry {
@@ -86,6 +91,8 @@ impl Entry {
             Self::RegionalFearLimit => "regional_fear_limit",
             Self::PlayerCadence => "player_cadence",
             Self::MonsterMoves => "monster_moves",
+            Self::RecoveryRisk => "recovery_risk",
+            Self::RecoveryRoll => "recovery_roll",
         }
     }
 }
@@ -310,6 +317,27 @@ pub(crate) fn monster_moves(
         format!(
             "{{\"horizon\":{},\"player_turns\":{},\"monster_energy\":{},\"full_damage\":{}}}",
             input.horizon, input.player_turns, input.monster_energy, input.full_damage
+        )
+    })
+}
+
+pub(crate) fn recovery_is_dangerous(
+    input: recovery::RecoveryRisk,
+    native: fn(recovery::RecoveryRisk) -> bool,
+) -> bool {
+    decide(Entry::RecoveryRisk, native(input), || !input.allows_recovery(), || {
+        format!("{{\"danger\":{},\"avoidance\":{}}}", input.danger, input.avoidance)
+    })
+}
+
+pub(crate) fn recovery_roll(
+    input: recovery::RecoveryRoll,
+    native: fn(recovery::RecoveryRoll) -> i32,
+) -> i32 {
+    decide(Entry::RecoveryRoll, native(input), || input.adjusted(), || {
+        format!(
+            "{{\"roll\":{},\"below_half_hp\":{},\"below_quarter_hp\":{}}}",
+            input.roll, input.below_half_hp, input.below_quarter_hp
         )
     })
 }
