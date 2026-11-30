@@ -46,7 +46,10 @@ use crate::headers::ui_event_h::keycode_t;
 use crate::headers::z_type_h::loc;
 use crate::state::BorgState;
 use crate::track_r::effects::{Effect, LandingDraws};
-use crate::track_r::escape::{CastingRisk, EmergencyCast, EmergencyPlan, EscapeThreshold, LandingRisk};
+use crate::track_r::escape::{
+    CastingRisk, CriticalEscapePlan, DirectEscape, EmergencyCast, EmergencyPlan, EscapeThreshold,
+    LandingRisk,
+};
 
 const CLASS_WARRIOR: i32 = 0;
 const CLASS_MAGE: i32 = 1;
@@ -684,6 +687,61 @@ fn near_unique_1_8(st: &BorgState) -> bool {
     st.borg.near.unique >= 1 && st.borg.near.unique <= 8
 }
 
+fn native_critical_escape_plan() -> CriticalEscapePlan {
+    use DirectEscape::*;
+    let allow_fail = 15;
+    CriticalEscapePlan {
+        teleport: [
+            DimensionDoor(allow_fail - 10),
+            TeleportSelf(allow_fail - 10),
+            Portal(allow_fail - 10),
+            ShadowShift(allow_fail - 10),
+            ReadTeleport,
+            StaffTeleportChecked,
+            ActivateTeleport,
+            LeaveLevel,
+            DimensionDoor(allow_fail + 9),
+            TeleportSelf(allow_fail + 9),
+            Portal(allow_fail + 9),
+            ShadowShift(allow_fail + 9),
+            StaffTeleport,
+            TeleportLevel(allow_fail + 9),
+        ],
+        phase: [ReadPhase, ActivatePhase, PhaseDoor(allow_fail), Portal(allow_fail)],
+    }
+}
+
+fn try_direct_escape(st: &mut BorgState, phase: bool, attempts: &[DirectEscape]) -> bool {
+    attempts.iter().copied().any(|attempt| {
+        let succeeded = match attempt {
+            DirectEscape::DimensionDoor(fail) => borg_dimension_door(st, fail),
+            DirectEscape::TeleportSelf(fail) => borg_spell_fail(st, TELEPORT_SELF, fail),
+            DirectEscape::Portal(fail) => borg_spell_fail(st, PORTAL, fail),
+            DirectEscape::ShadowShift(fail) => borg_shadow_shift(st, fail),
+            DirectEscape::ReadTeleport => borg_read_scroll(st, st.item_val.sv_scroll_teleport),
+            DirectEscape::StaffTeleportChecked => borg_use_staff_fail(st, st.item_val.sv_staff_teleportation),
+            DirectEscape::ActivateTeleport => borg_activate_item(st, st.act.tele_long),
+            DirectEscape::LeaveLevel => borg_teleport_off_level(st, false),
+            DirectEscape::StaffTeleport => borg_use_staff(st, st.item_val.sv_staff_teleportation),
+            DirectEscape::TeleportLevel(fail) => borg_spell_fail(st, TELEPORT_LEVEL, fail),
+            DirectEscape::ReadPhase => borg_read_scroll(st, st.item_val.sv_scroll_phase_door),
+            DirectEscape::ActivatePhase => borg_activate_item(st, st.act.tele_phase),
+            DirectEscape::PhaseDoor(fail) => borg_spell_fail(st, PHASE_DOOR, fail),
+        };
+        crate::track_r::observe(Effect::DirectEscapeAttempt { phase, attempt, succeeded });
+        succeeded
+    })
+}
+
+fn try_critical_escape(st: &mut BorgState) -> bool {
+    if !borg_allow_teleport(st) {
+        return false;
+    }
+    let plan = crate::track_r::critical_escape_plan(native_critical_escape_plan);
+    try_direct_escape(st, false, &plan.teleport)
+        || (borg_safe_to_phase(st, 75, 2) && try_direct_escape(st, true, &plan.phase))
+}
+
 fn native_emergency_plan() -> EmergencyPlan {
     use EmergencyCast::*;
     EmergencyPlan {
@@ -840,35 +898,7 @@ pub fn borg_escape(st: &mut BorgState, b_q: i32) -> bool {
         || (b_q > avoid(st, 17, rb) && near_unique_1_8(st) && st.borg.tr(BI_CDEPTH) < 95)
         || (b_q > avoid(st, 15, rb) && st.borg.near.unique == 0)
     {
-        let tmp_allow_fail = 15;
-
-        if borg_escape_stair(st)
-            || (borg_allow_teleport(st)
-                && (borg_dimension_door(st, tmp_allow_fail - 10)
-                    || borg_spell_fail(st, TELEPORT_SELF, tmp_allow_fail - 10)
-                    || borg_spell_fail(st, PORTAL, tmp_allow_fail - 10)
-                    || borg_shadow_shift(st, tmp_allow_fail - 10)
-                    || borg_read_scroll(st, st.item_val.sv_scroll_teleport)
-                    || borg_use_staff_fail(st, st.item_val.sv_staff_teleportation)
-                    || borg_activate_item(st, st.act.tele_long)
-                    || borg_teleport_off_level(st, false)
-                    // revisit spells, increased fail rate
-                    || borg_dimension_door(st, tmp_allow_fail + 9)
-                    || borg_spell_fail(st, TELEPORT_SELF, tmp_allow_fail + 9)
-                    || borg_spell_fail(st, PORTAL, tmp_allow_fail + 9)
-                    || borg_shadow_shift(st, tmp_allow_fail + 9)
-                    // revisit teleport, increased fail rate
-                    || borg_use_staff(st, st.item_val.sv_staff_teleportation)
-                    // Attempt Teleport Level
-                    || borg_spell_fail(st, TELEPORT_LEVEL, tmp_allow_fail + 9)
-                    // try phase at least, with some hedging of the safety of
-                    // landing zone
-                    || (borg_safe_to_phase(st, 75, 2)
-                        && (borg_read_scroll(st, st.item_val.sv_scroll_phase_door)
-                            || borg_activate_item(st, st.act.tele_phase)
-                            || borg_spell_fail(st, PHASE_DOOR, tmp_allow_fail)
-                            || borg_spell_fail(st, PORTAL, tmp_allow_fail)))))
-        {
+        if borg_escape_stair(st) || try_critical_escape(st) {
             // Flee!
             borg_note(st, "# Danger Level 1.");
             reset_antisummon(st);
@@ -1312,6 +1342,19 @@ pub fn borg_escape(st: &mut BorgState, b_q: i32) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn track_r_critical_escape_keeps_strict_relaxed_and_phase_attempts() {
+        use DirectEscape::*;
+        let plan = CriticalEscapePlan::new();
+        assert_eq!(native_critical_escape_plan(), plan);
+        assert_eq!(plan.teleport, [
+            DimensionDoor(5), TeleportSelf(5), Portal(5), ShadowShift(5), ReadTeleport,
+            StaffTeleportChecked, ActivateTeleport, LeaveLevel, DimensionDoor(24),
+            TeleportSelf(24), Portal(24), ShadowShift(24), StaffTeleport, TeleportLevel(24),
+        ]);
+        assert_eq!(plan.phase, [ReadPhase, ActivatePhase, PhaseDoor(15), Portal(15)]);
+    }
 
     #[test]
     fn track_r_emergency_plan_preserves_cast_and_item_attempt_order() {

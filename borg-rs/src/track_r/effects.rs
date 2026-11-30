@@ -3,7 +3,7 @@
 use std::io::{self, Write};
 
 use super::caution::{MoveEffect, StairChange, StairRule};
-use super::escape::EmergencyCast;
+use super::escape::{DirectEscape, EmergencyCast};
 use super::recovery::cures::{Cure, Treatment};
 use super::recovery::{RestEffect, RestKind};
 
@@ -36,6 +36,7 @@ pub(crate) enum Effect {
     Treatment { treatment: Treatment, succeeded: bool },
     EndCure { succeeded: bool },
     BorrowMana { saved: i32, full: i32 },
+    DirectEscapeAttempt { phase: bool, attempt: DirectEscape, succeeded: bool },
     EmergencyAttempt { stage: u8, cast: EmergencyCast, succeeded: bool },
     FinishMana { succeeded: bool, value: i32 },
     CautionMove(MoveEffect),
@@ -69,6 +70,12 @@ impl Effect {
             }
             Self::BorrowMana { saved, full } => {
                 writeln!(out, "{{\"event\":\"borrow_mana\",\"saved\":{saved},\"full\":{full}}}")
+            }
+            Self::DirectEscapeAttempt { phase, attempt, succeeded } => {
+                writeln!(
+                    out,
+                    "{{\"event\":\"direct_escape_attempt\",\"phase\":{phase},\"attempt\":\"{attempt:?}\",\"succeeded\":{succeeded}}}"
+                )
             }
             Self::EmergencyAttempt { stage, cast, succeeded } => {
                 writeln!(
