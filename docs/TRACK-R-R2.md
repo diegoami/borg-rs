@@ -339,3 +339,11 @@ reduction, the zero floor, and the shelter discount before division.
 Peak selection keeps the inclusive one-and-a-half mean cutoff and the
 strict four-fifths HP cutoff. The HP read is skipped whenever the caller
 requests only the mean or the peak already passes the first comparison.
+
+## Utility spells and simple projectiles
+
+The typed score covers shrieks, distance-limited hits, physical
+projectiles, magic missiles, common status spells, and utility fear.
+The native caller still checks status resistance before the saving
+throw and reads mana for Forget only after a failed save. Magic
+Missile retains its bolt trajectory check.

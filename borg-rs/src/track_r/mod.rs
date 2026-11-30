@@ -85,9 +85,10 @@ enum Entry {
     SpellEffectThreat,
     SpellMean,
     SpellScore,
+    UtilitySpell,
 }
 
-const ENTRIES: [Entry; 39] = [
+const ENTRIES: [Entry; 40] = [
     Entry::WallLike,
     Entry::MonsterDanger,
     Entry::GridDanger,
@@ -127,6 +128,7 @@ const ENTRIES: [Entry; 39] = [
     Entry::SpellEffectThreat,
     Entry::SpellMean,
     Entry::SpellScore,
+    Entry::UtilitySpell,
 ];
 
 impl Entry {
@@ -171,6 +173,7 @@ impl Entry {
             Self::SpellEffectThreat => "spell_effect_threat",
             Self::SpellMean => "spell_mean",
             Self::SpellScore => "spell_score",
+            Self::UtilitySpell => "utility_spell",
         }
     }
 }
@@ -681,6 +684,15 @@ pub(crate) fn spell_score(
 ) -> i32 {
     decide(Entry::SpellScore, native(input), || input.score(), || {
         format!("{{\"mean\":{},\"peak\":\"{:?}\"}}", input.mean, input.peak)
+    })
+}
+
+pub(crate) fn utility_spell(
+    input: assessment::UtilitySpell,
+    native: fn(assessment::UtilitySpell) -> assessment::DamageThreat,
+) -> assessment::DamageThreat {
+    decide(Entry::UtilitySpell, native(input), || input.score(), || {
+        format!("{{\"spell\":\"{input:?}\"}}")
     })
 }
 

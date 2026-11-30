@@ -53,8 +53,8 @@ use crate::state::BorgState;
 use crate::track_r::assessment::{
     BlowArmor, BlowDamage, BlowElement, BlowHit, BlowLoss, BlowStatus, DamageThreat, ElementalBlow,
     ElementalDefense, ElementalDelivery, ElementalSpell, ExperienceLoss, HitRule, ImpactBlow,
-    ImpactKind, LossBlow, SpellEffectThreat, SpellElement, SpellMean, SpellPeak, SpellScore,
-    StatLoss, StatusBlow, SummonKind, SummonThreat,
+    ImpactKind, LossBlow, Projectile, SpellEffectThreat, SpellElement, SpellMean, SpellPeak,
+    SpellScore, StatLoss, StatusBlow, SummonKind, SummonThreat, UtilitySpell,
 };
 use crate::engine;
 
@@ -784,33 +784,22 @@ fn borg_danger_spell(
         // Cast the spell.
         let spell = u32::from(kill.spell[q]);
         match spell {
-            RSF_SHRIEK => {
-                // Add fear for the effect
-                p += 5;
-            }
-
-            RSF_WHIP => {
-                if d < 3 {
-                    z = 100;
-                }
-            }
-
-            RSF_SPIT => {
-                if d < 4 {
-                    z = 100;
-                }
-            }
-
-            RSF_SHOT => {
-                z = ((spell_power / 8) + 1) * 5;
-            }
-
-            RSF_ARROW => {
-                z = ((spell_power / 8) + 1) * 6;
-            }
-
-            RSF_BOLT => {
-                z = ((spell_power / 8) + 1) * 7;
+            RSF_SHRIEK | RSF_WHIP | RSF_SPIT | RSF_SHOT | RSF_ARROW | RSF_BOLT | RSF_MISSILE => {
+                let utility = match spell {
+                    RSF_SHRIEK => UtilitySpell::Shriek,
+                    RSF_WHIP => UtilitySpell::Whip(d),
+                    RSF_SPIT => UtilitySpell::Spit(d),
+                    RSF_SHOT => UtilitySpell::Projectile { kind: Projectile::Shot, power: spell_power },
+                    RSF_ARROW => UtilitySpell::Projectile { kind: Projectile::Arrow, power: spell_power },
+                    RSF_BOLT => UtilitySpell::Projectile { kind: Projectile::Bolt, power: spell_power },
+                    _ => {
+                        bolt = true;
+                        UtilitySpell::MagicMissile(spell_power)
+                    }
+                };
+                let score = crate::track_r::utility_spell(utility, native_utility_spell);
+                z = score.damage;
+                p += score.extra_fear;
             }
 
             RSF_BR_ACID | RSF_BR_ELEC | RSF_BR_FIRE | RSF_BR_COLD | RSF_BR_POIS
@@ -1309,11 +1298,6 @@ fn borg_danger_spell(
                 }
             }
 
-            RSF_MISSILE => {
-                z = (2 * 6) + (spell_power / 3);
-                bolt = true;
-            }
-
             RSF_BE_ELEC => 'b: {
                 if st.borg.tr(BI_IELEC) != 0 {
                     break 'b;
@@ -1339,122 +1323,45 @@ fn borg_danger_spell(
                 }
             }
 
-            RSF_SCARE => {
-                if st.borg.tr(BI_SAV) < 100 {
-                    // Add fear for the effect
-                    p += 10;
-                }
-            }
-
-            RSF_BLIND => 'b: {
-                if st.borg.tr(BI_RBLIND) != 0 {
-                    break 'b;
-                }
-                if st.borg.tr(BI_SAV) >= 100 {
-                    break 'b;
-                }
-                // Add fear for the effect
-                p += 10;
-            }
-
-            RSF_CONF => 'b: {
-                if st.borg.tr(BI_RCONF) != 0 {
-                    break 'b;
-                }
-                if st.borg.tr(BI_SAV) >= 100 {
-                    break 'b;
-                }
-                // Add fear for the effect
-                p += 10;
-            }
-
-            RSF_SLOW => 'b: {
-                if st.borg.tr(BI_FRACT) != 0 {
-                    break 'b;
-                }
-                if st.borg.tr(BI_SAV) >= 100 {
-                    break 'b;
-                }
-                // Add fear for the effect
-                p += 5;
-            }
-
-            RSF_HOLD => 'b: {
-                if st.borg.tr(BI_FRACT) != 0 {
-                    break 'b;
-                }
-                if st.borg.tr(BI_SAV) >= 100 {
-                    break 'b;
-                }
-                p += 150;
-            }
-
-            RSF_HASTE => {
-                // Add fear for the effect
-                p += 10;
-            }
-
-            RSF_HEAL => {
-                // Add fear for the effect
-                p += 10;
-            }
-
-            RSF_HEAL_KIN => {}
-
-            RSF_BLINK => {}
-
-            RSF_TPORT => {
-                // Add fear for the effect
-                p += 10;
-            }
-
-            RSF_TELE_TO => {
-                // Add fear for the effect
-                p += 20;
-            }
-
-            RSF_TELE_SELF_TO => {
-                // Add fear for the effect
-                p += 20;
-            }
-
-            RSF_TELE_AWAY => {
-                // Add fear for the effect
-                p += 10;
-            }
-
-            RSF_TELE_LEVEL => {
-                if st.borg.tr(BI_SAV) < 100 {
-                    // Add fear for the effect
-                    p += 50;
-                }
-            }
-
-            RSF_DARKNESS => {
-                // Add fear for the effect
-                p += 5;
-            }
-
-            RSF_TRAPS => {
-                // Add fear for the effect
-                p += 50;
-            }
-
-            RSF_FORGET => {
-                if st.borg.tr(BI_SAV) < 100 {
-                    // if you are a spell caster, this is a big issue
-                    if st.borg.tr(BI_CURSP) < 15 {
-                        p += 500;
-                    } else {
-                        p += 30;
+            RSF_SCARE | RSF_BLIND | RSF_CONF | RSF_SLOW | RSF_HOLD | RSF_TELE_LEVEL | RSF_FORGET => {
+                let blocked = match spell {
+                    RSF_BLIND => st.borg.tr(BI_RBLIND) != 0,
+                    RSF_CONF => st.borg.tr(BI_RCONF) != 0,
+                    RSF_SLOW | RSF_HOLD => st.borg.tr(BI_FRACT) != 0,
+                    _ => false,
+                };
+                let utility = if blocked || st.borg.tr(BI_SAV) >= 100 {
+                    UtilitySpell::Prevented
+                } else {
+                    match spell {
+                        RSF_SCARE => UtilitySpell::Scare,
+                        RSF_BLIND => UtilitySpell::Blind,
+                        RSF_CONF => UtilitySpell::Confuse,
+                        RSF_SLOW => UtilitySpell::Slow,
+                        RSF_HOLD => UtilitySpell::Hold,
+                        RSF_TELE_LEVEL => UtilitySpell::TeleportLevel,
+                        _ => UtilitySpell::Forget { mana: st.borg.tr(BI_CURSP) },
                     }
-                }
+                };
+                p += crate::track_r::utility_spell(utility, native_utility_spell).extra_fear;
             }
 
-            RSF_SHAPECHANGE => {
-                // Add fear for the effect
-                p += 200;
+            RSF_HASTE | RSF_HEAL | RSF_TPORT | RSF_TELE_TO | RSF_TELE_SELF_TO
+            | RSF_TELE_AWAY | RSF_DARKNESS | RSF_TRAPS | RSF_SHAPECHANGE => {
+                let utility = match spell {
+                    RSF_HASTE => UtilitySpell::Haste,
+                    RSF_HEAL => UtilitySpell::Heal,
+                    RSF_TPORT => UtilitySpell::Teleport,
+                    RSF_TELE_TO | RSF_TELE_SELF_TO => UtilitySpell::TeleportTo,
+                    RSF_TELE_AWAY => UtilitySpell::TeleportAway,
+                    RSF_DARKNESS => UtilitySpell::Darkness,
+                    RSF_TRAPS => UtilitySpell::Traps,
+                    _ => UtilitySpell::Shapechange,
+                };
+                p += crate::track_r::utility_spell(utility, native_utility_spell).extra_fear;
             }
+
+            RSF_HEAL_KIN | RSF_BLINK => {}
 
             // Summoning is only as dangerous as the monster that is
             // actually summoned but the monsters that summon are a priority
@@ -1565,6 +1472,51 @@ fn borg_danger_spell(
     });
     let score = SpellScore { mean: av, peak };
     crate::track_r::spell_score(score, native_spell_score)
+}
+
+fn native_utility_spell(input: UtilitySpell) -> DamageThreat {
+    let mut damage = 0;
+    let mut extra_fear = 0;
+    match input {
+        UtilitySpell::Prevented => {}
+        UtilitySpell::Shriek => extra_fear += 5,
+        UtilitySpell::Whip(distance) => {
+            if distance < 3 {
+                damage = 100;
+            }
+        }
+        UtilitySpell::Spit(distance) => {
+            if distance < 4 {
+                damage = 100;
+            }
+        }
+        UtilitySpell::Projectile { kind, power } => {
+            damage = match kind {
+                Projectile::Shot => ((power / 8) + 1) * 5,
+                Projectile::Arrow => ((power / 8) + 1) * 6,
+                Projectile::Bolt => ((power / 8) + 1) * 7,
+            };
+        }
+        UtilitySpell::MagicMissile(power) => damage = (2 * 6) + (power / 3),
+        UtilitySpell::Scare | UtilitySpell::Blind | UtilitySpell::Confuse => extra_fear += 10,
+        UtilitySpell::Slow => extra_fear += 5,
+        UtilitySpell::Hold => extra_fear += 150,
+        UtilitySpell::Haste | UtilitySpell::Heal => extra_fear += 10,
+        UtilitySpell::Teleport | UtilitySpell::TeleportAway => extra_fear += 10,
+        UtilitySpell::TeleportTo => extra_fear += 20,
+        UtilitySpell::TeleportLevel => extra_fear += 50,
+        UtilitySpell::Darkness => extra_fear += 5,
+        UtilitySpell::Traps => extra_fear += 50,
+        UtilitySpell::Forget { mana } => {
+            if mana < 15 {
+                extra_fear += 500;
+            } else {
+                extra_fear += 30;
+            }
+        }
+        UtilitySpell::Shapechange => extra_fear += 200,
+    }
+    DamageThreat { damage, extra_fear }
 }
 
 fn native_spell_effect_threat(input: SpellEffectThreat) -> i32 {
@@ -2828,6 +2780,30 @@ mod tests {
             let input = SpellScore { mean: 20, peak };
             assert_eq!(native_spell_score(input), expected);
             assert_eq!(input.score(), expected);
+        }
+    }
+
+
+    #[test]
+    fn track_r_utility_spells_keep_distance_and_low_mana_cutoffs() {
+        for (spell, damage, extra_fear) in [
+            (UtilitySpell::Prevented, 0, 0),
+            (UtilitySpell::Whip(2), 100, 0),
+            (UtilitySpell::Whip(3), 0, 0),
+            (UtilitySpell::Spit(3), 100, 0),
+            (UtilitySpell::Spit(4), 0, 0),
+            (UtilitySpell::Projectile { kind: Projectile::Shot, power: 7 }, 5, 0),
+            (UtilitySpell::Projectile { kind: Projectile::Arrow, power: 8 }, 12, 0),
+            (UtilitySpell::Projectile { kind: Projectile::Bolt, power: 8 }, 14, 0),
+            (UtilitySpell::MagicMissile(8), 14, 0),
+            (UtilitySpell::Hold, 0, 150),
+            (UtilitySpell::TeleportLevel, 0, 50),
+            (UtilitySpell::Forget { mana: 14 }, 0, 500),
+            (UtilitySpell::Forget { mana: 15 }, 0, 30),
+        ] {
+            let expected = DamageThreat { damage, extra_fear };
+            assert_eq!(native_utility_spell(spell), expected);
+            assert_eq!(spell.score(), expected);
         }
     }
 
