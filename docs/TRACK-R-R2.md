@@ -350,6 +350,9 @@ Missile retains its bolt trajectory check.
 
 ## Non-elemental breaths
 
+The saved suite requires these breath effects. The three smoke cases
+do not cast them, and all suites compare any actual casts.
+
 The typed calculation covers the remaining breath caps and damage
 divisors. It keeps light and dark blindness fear, the separate sound,
 plasma, and force stun rules, and the fear retained by resisted chaos
