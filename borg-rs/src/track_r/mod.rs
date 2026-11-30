@@ -106,9 +106,11 @@ enum Entry {
     DefenceSelection,
     MeleeScore,
     MeleeTarget,
+    MeleeDamage,
+    MeleeHit,
 }
 
-const ENTRIES: [Entry; 59] = [
+const ENTRIES: [Entry; 61] = [
     Entry::WallLike,
     Entry::MonsterDanger,
     Entry::GridDanger,
@@ -168,6 +170,8 @@ const ENTRIES: [Entry; 59] = [
     Entry::DefenceSelection,
     Entry::MeleeScore,
     Entry::MeleeTarget,
+    Entry::MeleeDamage,
+    Entry::MeleeHit,
 ];
 
 impl Entry {
@@ -232,6 +236,8 @@ impl Entry {
             Self::DefenceSelection => "defence_selection",
             Self::MeleeScore => "melee_score",
             Self::MeleeTarget => "melee_target",
+            Self::MeleeDamage => "melee_damage",
+            Self::MeleeHit => "melee_hit",
         }
     }
 }
@@ -617,6 +623,14 @@ pub(crate) fn melee_score(input: combat::MeleeScore, native: fn(combat::MeleeSco
 
 pub(crate) fn melee_target(input: combat::MeleeTarget, native: fn(combat::MeleeTarget) -> bool) -> bool {
     decide(Entry::MeleeTarget, native(input), || input.preferred(), || format!("\"{input:?}\""))
+}
+
+pub(crate) fn melee_damage(input: combat::MeleeDamage, native: fn(combat::MeleeDamage) -> i32) -> i32 {
+    decide(Entry::MeleeDamage, native(input), || input.damage(), || format!("\"{input:?}\""))
+}
+
+pub(crate) fn melee_hit(input: combat::MeleeHit, native: fn(combat::MeleeHit) -> i32) -> i32 {
+    decide(Entry::MeleeHit, native(input), || input.expected_damage(), || format!("\"{input:?}\""))
 }
 
 pub(crate) fn caution_move(

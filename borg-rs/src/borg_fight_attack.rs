@@ -63,7 +63,9 @@ use crate::headers::list_tvals_h::{
 use crate::headers::ui_event_h::keycode_t;
 use crate::headers::z_type_h::loc;
 use crate::state::BorgState;
-use crate::track_r::combat::{CombatChoice, CombatDomain, CombatSelection, MeleeScore, MeleeTarget};
+use crate::track_r::combat::{
+    CombatChoice, CombatDomain, CombatSelection, MeleeDamage, MeleeHit, MeleeScore, MeleeTarget,
+};
 use crate::track_r::effects::{observe_combat_scores, OrderedPairs};
 
 /// The module's globals (borg-fight-attack.c).
@@ -332,8 +334,8 @@ pub fn borg_thrust_damage_one(st: &BorgState, i: i32) -> i32 {
     }
     let r_ptr = engine::race(usize::from(r));
 
-    /* Damage */
-    let mut dam = i32::from(item.dd) * (i32::from(item.ds) + 1) / 2;
+    let dice = i32::from(item.dd);
+    let sides = i32::from(item.ds);
 
     /* here is the place for slays and such */
     let mut mult = 1;
@@ -363,48 +365,26 @@ pub fn borg_thrust_damage_one(st: &BorgState, i: i32) -> i32 {
         mult = 5;
     }
 
-    /* add the multiplier */
-    dam *= mult;
-
-    /* add weapon bonuses */
-    dam += i32::from(item.to_d);
-
-    /* add player bonuses */
-    dam += tr(st, BI_TODAM);
-
-    /* multiply the damage for the whole round of attacks */
-    dam *= tr(st, BI_BLOWS);
-
-    /* Bonuses for combat */
-    let mut chance = tr(st, BI_THN) + ((tr(st, BI_TOHIT) + i32::from(item.to_h)) * 3);
-
-    /* Chance of hitting the monsters AC */
-    if chance < (r_ptr.ac * 3 / 4) * 8 / 10 {
-        dam = 0;
-    }
-
-    /* 5% automatic success/fail */
-    chance = chance.clamp(5, 95);
-
-    /* add 10% to chance to give a bit more weight to weapons */
-    if tr(st, BI_CLEVEL) > 15 {
-        chance += 10;
-    }
-
-    /* Mages with Mana do not get that bonus, they should cast */
-    if (tr(st, BI_CLASS) == CLASS_MAGE || tr(st, BI_CLASS) == CLASS_NECROMANCER)
-        && tr(st, BI_CURSP) > 1
-    {
-        chance -= 10;
-    }
-
-    /* reduce damage by the % chance to hit */
-    dam = (dam * chance) / 100;
-
-    /* Try to place a minimal amount of damage */
-    if dam <= 0 {
-        dam = 1;
-    }
+    let damage = MeleeDamage {
+        dice,
+        sides,
+        multiplier: mult,
+        weapon_bonus: i32::from(item.to_d),
+        player_bonus: tr(st, BI_TODAM),
+        blows: tr(st, BI_BLOWS),
+    };
+    let damage = crate::track_r::melee_damage(damage, native_melee_damage);
+    let hit = MeleeHit {
+        damage,
+        skill: tr(st, BI_THN),
+        player_to_hit: tr(st, BI_TOHIT),
+        weapon_to_hit: i32::from(item.to_h),
+        armor: r_ptr.ac,
+        experienced: tr(st, BI_CLEVEL) > 15,
+        caster_with_mana: (tr(st, BI_CLASS) == CLASS_MAGE || tr(st, BI_CLASS) == CLASS_NECROMANCER)
+            && tr(st, BI_CURSP) > 1,
+    };
+    let mut dam = crate::track_r::melee_hit(hit, native_melee_hit);
 
     /* Limit damage to twice maximal hitpoints */
     if !rf(r, RF_UNIQUE) {
@@ -468,6 +448,32 @@ pub fn borg_thrust_damage_one(st: &BorgState, i: i32) -> i32 {
 
     /* Damage */
     dam
+}
+
+fn native_melee_damage(input: MeleeDamage) -> i32 {
+    let mut damage = input.dice * (input.sides + 1) / 2;
+    damage *= input.multiplier;
+    damage += input.weapon_bonus;
+    damage += input.player_bonus;
+    damage *= input.blows;
+    damage
+}
+
+fn native_melee_hit(input: MeleeHit) -> i32 {
+    let mut damage = input.damage;
+    let mut chance = input.skill + ((input.player_to_hit + input.weapon_to_hit) * 3);
+    if chance < (input.armor * 3 / 4) * 8 / 10 {
+        damage = 0;
+    }
+    chance = chance.clamp(5, 95);
+    if input.experienced {
+        chance += 10;
+    }
+    if input.caster_with_mana {
+        chance -= 10;
+    }
+    damage = damage * chance / 100;
+    if damage <= 0 { 1 } else { damage }
 }
 
 /// The usual melee target scoring of thrust-like attacks: for an adjacent
@@ -4630,6 +4636,26 @@ pub fn borg_attack(st: &mut BorgState, boosted_bravery: bool) -> bool {
 
 #[cfg(test)]
 mod melee_tests {
+    #[test]
+    fn track_r_melee_damage_keeps_order_and_hit_cutoffs() {
+        use super::{native_melee_damage, native_melee_hit, MeleeDamage, MeleeHit};
+
+        let damage = MeleeDamage { dice: 3, sides: 4, multiplier: 3, weapon_bonus: 2, player_bonus: -1, blows: 2 };
+        assert_eq!(native_melee_damage(damage), 44);
+        assert_eq!(damage.damage(), 44);
+        for (skill, armor, experienced, caster_with_mana, expected) in [
+            (40, 100, false, false, 1),
+            (60, 100, false, false, 60),
+            (100, 10, true, false, 105),
+            (100, 10, true, true, 95),
+            (0, 0, false, true, 1),
+        ] {
+            let hit = MeleeHit { damage: 100, skill, player_to_hit: 0, weapon_to_hit: 0, armor, experienced, caster_with_mana };
+            assert_eq!(native_melee_hit(hit), expected);
+            assert_eq!(hit.expected_damage(), expected);
+        }
+    }
+
     #[test]
     fn track_r_melee_scoring_keeps_partial_bonus_and_last_equal_target() {
         use super::{native_melee_score, native_melee_target, MeleeScore, MeleeTarget};
