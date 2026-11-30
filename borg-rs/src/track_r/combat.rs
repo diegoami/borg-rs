@@ -183,6 +183,36 @@ impl ProjectileRule {
     }
 }
 
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct RangedTarget {
+    pub(crate) has_target: bool,
+    pub(crate) score: i32,
+    pub(crate) distance: i32,
+    pub(crate) best_score: i32,
+    pub(crate) best_distance: i32,
+}
+
+impl RangedTarget {
+    pub(crate) fn preferred(self) -> bool {
+        (!self.has_target || self.score >= self.best_score)
+            && (self.score != self.best_score || self.distance <= self.best_distance)
+    }
+}
+
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct AmmoChoice {
+    pub(crate) score: i32,
+    pub(crate) value: i32,
+    pub(crate) best_score: i32,
+    pub(crate) best_value: i32,
+}
+
+impl AmmoChoice {
+    pub(crate) fn preferred(self) -> bool {
+        self.score > self.best_score || (self.score == self.best_score && self.value < self.best_value)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -50,6 +50,7 @@ class GateTests(unittest.TestCase):
         entries["breath_threat"]["calls"] = 0
         entries["special_spell_threat"]["calls"] = 0
         entries["back_away_danger"]["calls"] = 0
+        entries["ammo_choice"]["calls"] = 0
         entries["back_away_tie"]["calls"] = 0
         entries["healing_rest"]["calls"] = 1
         entries["mana_rest"]["calls"] = 1
@@ -126,6 +127,7 @@ class GateTests(unittest.TestCase):
         self.assertIn("check: breath_threat has no coverage", report["failures"])
         self.assertIn("check: special_spell_threat has no coverage", report["failures"])
         self.assertIn("check: back_away_danger has no coverage", report["failures"])
+        self.assertIn("check: ammo_choice has no coverage", report["failures"])
 
     def test_zoo_suite_requires_back_away_ties(self):
         self.assertTrue(self.gate())
