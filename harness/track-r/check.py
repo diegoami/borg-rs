@@ -38,14 +38,15 @@ ENTRIES = (
     "defence_failure", "defence_improvement", "defence_window", "resistance_projection", "attack_wait", "attack_wait_effects", "attack_roll",
     "device_failure", "device_readiness", "activation_match", "pack_slot", "wear_preference", "backup_swap",
     "trade_quantity", "store_price", "trade_preference", "trade_keys",
-    "flow_risk", "flow_budget", "flow_tie",
+    "flow_risk", "flow_budget", "flow_tie", "flow_cell",
 )
 SAVED_COVERAGE = frozenset({
     "rod_rest", "elemental_spell", "summon_threat", "breath_threat", "special_spell_threat",
     "back_away_danger", "ammo_choice", "defence_improvement", "resistance_projection",
     "attack_wait_effects", "device_failure", "device_readiness", "activation_match", "backup_swap",
 })
-SAVED_EFFECTS = ("clear_combat_waiting", "wear_trial", "trade_trial", "trade_command", "flow_tie_draw")
+SAVED_EFFECTS = ("clear_combat_waiting", "wear_trial", "trade_trial", "trade_command",
+                 "flow_tie_draw", "flow_cache_reset")
 ZOO_COVERAGE = frozenset({"back_away_tie"})
 STREAMS = ("keys.log", "messages.log", "state.log", "summary.json")
 EFFECTS_LOG = "track-r-effects.jsonl"
@@ -296,7 +297,7 @@ def effect_receipt(path, policy_calls):
                            "resistance_projection", "clear_combat_waiting", "combat_wait", "wear_trial",
                            "trade_trial", "trade_Buy", "trade_Sell", "trade_TakeFromHome",
                            "trade_DepositAtHome", "trade_command", "command_Buy", "command_Sell",
-                           "command_TakeFromHome", "command_DepositAtHome", "flow_tie_draw"), 0)
+                           "command_TakeFromHome", "command_DepositAtHome", "flow_tie_draw", "flow_cache_reset"), 0)
     with path.open() as stream:
         rows = (json.loads(line) for line in stream)
         for event in rows:
@@ -368,6 +369,10 @@ def effect_receipt(path, policy_calls):
                 bound, draw = event["bound"], event["draw"]
                 if type(bound) is not int or type(draw) is not int or not 2 <= bound <= 8 or not 0 <= draw < bound:
                     raise ValueError(f"{path}: invalid flow tie draw")
+                counts[kind] += 1
+            elif kind == "flow_cache_reset":
+                if any(event[field] is not True for field in ("grid_flags_cleared", "queue_reset", "consumed")):
+                    raise ValueError(f"{path}: flow cache reset left stale state")
                 counts[kind] += 1
             elif kind == "clear_combat_waiting":
                 if event["waiting"] is not False:

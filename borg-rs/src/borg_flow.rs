@@ -49,7 +49,7 @@ use crate::headers::z_type_h::loc;
 use crate::state::BorgState;
 use crate::track_r;
 use crate::track_r::effects::Effect;
-use crate::track_r::navigation::{FlowBudget, FlowRisk, FlowTie, FlowTiePlan};
+use crate::track_r::navigation::{FlowBudget, FlowCell, FlowCellPlan, FlowRisk, FlowTie, FlowTiePlan};
 use crate::{borg_flow_glyph, borg_flow_kill, borg_flow_misc, borg_flow_stairs, borg_flow_take, engine};
 
 /// Size of the circular flow queue (`AUTO_FLOW_MAX`).
@@ -302,7 +302,8 @@ pub fn borg_flow_clear(st: &mut BorgState) {
     copy_data(&mut f.data_cost, &f.data_hard);
 
     /* Wipe costs and danger */
-    if st.danger.wipe {
+    let wipe = st.danger.wipe;
+    if wipe {
         /* Wipe the "know" flags */
         zero_data(&mut f.data_know);
 
@@ -316,6 +317,14 @@ pub fn borg_flow_clear(st: &mut BorgState) {
     /* Start over */
     f.head = 0;
     f.tail = 0;
+
+    if wipe && track_r::observing() {
+        track_r::observe(Effect::FlowCacheReset {
+            grid_flags_cleared: f.data_know.iter().chain(&f.data_icky).flatten().all(|&flag| flag == 0),
+            queue_reset: f.head == 0 && f.tail == 0,
+            consumed: !st.danger.wipe,
+        });
+    }
 }
 
 /// The "Increase bravery" chain: how much danger a grid may have before it
@@ -653,36 +662,8 @@ pub fn borg_flow_spread(
                 continue;
             }
 
-            /* Ignore "icky" grids */
-            if st.flow.data_icky[y as usize][x as usize] != 0 {
+            if !flow_cell_is_usable(st, y, x, false) {
                 continue;
-            }
-
-            /* Analyze every grid once (unless this mode skips the danger
-             * check) */
-            let ignores_danger = borg_flow_ignores_danger(st);
-            if st.flow.data_know[y as usize][x as usize] == 0
-                && (cfg!(feature = "vanilla-angband") || !ignores_danger)
-            {
-                /* Mark as known */
-                st.flow.data_know[y as usize][x as usize] = 1;
-
-                if !ignores_danger {
-                    /* Get the danger */
-                    let p = borg_danger(st, y, x, 1, true, false);
-
-                    /* Increase bravery */
-                    let fear = flow_fear(st);
-
-                    /* Dangerous grid */
-                    if p > fear {
-                        /* Mark as icky */
-                        st.flow.data_icky[y as usize][x as usize] = 1;
-
-                        /* Ignore this grid */
-                        continue;
-                    }
-                }
             }
 
             /* Save the flow cost */
@@ -709,37 +690,49 @@ fn borg_flow_ignores_danger(st: &BorgState) -> bool {
     st.borg.status.desperate || st.borg.status.digging
 }
 
+fn native_flow_cell(input: FlowCell) -> FlowCellPlan {
+    if input.blocked {
+        return FlowCellPlan::Block;
+    }
+    if !input.known && (input.vanilla || !input.ignores_danger) {
+        if input.seed || !input.ignores_danger {
+            return FlowCellPlan::Assess;
+        }
+        return FlowCellPlan::MarkKnown;
+    }
+    FlowCellPlan::Use
+}
+
+fn flow_cell_is_usable(st: &mut BorgState, y: i32, x: i32, seed: bool) -> bool {
+    let (row, column) = (y as usize, x as usize);
+    let input = FlowCell {
+        known: st.flow.data_know[row][column] != 0,
+        blocked: st.flow.data_icky[row][column] != 0,
+        ignores_danger: borg_flow_ignores_danger(st),
+        vanilla: cfg!(feature = "vanilla-angband"),
+        seed,
+    };
+    match track_r::flow_cell(input, native_flow_cell) {
+        FlowCellPlan::Block => return false,
+        FlowCellPlan::Use => {}
+        FlowCellPlan::MarkKnown => st.flow.data_know[row][column] = 1,
+        FlowCellPlan::Assess => {
+            st.flow.data_know[row][column] = 1;
+            let danger = borg_danger(st, y, x, 1, true, false);
+            let fear = flow_fear(st);
+            if danger > fear && !input.ignores_danger {
+                st.flow.data_icky[row][column] = 1;
+                return false;
+            }
+        }
+    }
+    true
+}
+
 /// Enqueue a fresh (legal) starting grid, if it is safe.
 pub fn borg_flow_enqueue_grid(st: &mut BorgState, y: i32, x: i32) {
-    /* Avoid icky grids */
-    if st.flow.data_icky[y as usize][x as usize] != 0 {
+    if !flow_cell_is_usable(st, y, x, true) {
         return;
-    }
-
-    /* Unknown */
-    let ignores_danger = borg_flow_ignores_danger(st);
-    if st.flow.data_know[y as usize][x as usize] == 0
-        && (cfg!(feature = "vanilla-angband") || !ignores_danger)
-    {
-        /* Mark as known */
-        st.flow.data_know[y as usize][x as usize] = 1;
-
-        /* Mark dangerous grids as icky */
-
-        /* Get the danger */
-        let p = borg_danger(st, y, x, 1, true, false);
-
-        /* Increase bravery */
-        let fear = flow_fear(st);
-
-        /* Dangerous grid */
-        if p > fear && !ignores_danger {
-            /* Icky */
-            st.flow.data_icky[y as usize][x as usize] = 1;
-
-            /* Avoid */
-            return;
-        }
     }
 
     /* Only enqueue a grid once */
@@ -1507,6 +1500,43 @@ pub fn borg_free_flow(st: &mut BorgState) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn track_r_flow_clear_invalidates_danger_only_on_request() {
+        let mut st = BorgState::default();
+        st.flow.data_hard = vec![[255; AUTO_MAX_X as usize]];
+        st.flow.data_cost = vec![[2; AUTO_MAX_X as usize]];
+        st.flow.data_know = vec![[1; AUTO_MAX_X as usize]];
+        st.flow.data_icky = vec![[1; AUTO_MAX_X as usize]];
+        st.flow.head = 3;
+        st.flow.tail = 2;
+        st.danger.wipe = false;
+        borg_flow_clear(&mut st);
+        assert_eq!(st.flow.data_cost[0][0], 255);
+        assert_eq!((st.flow.head, st.flow.tail), (0, 0));
+        assert_eq!((st.flow.data_know[0][0], st.flow.data_icky[0][0]), (1, 1));
+        st.danger.wipe = true;
+        borg_flow_clear(&mut st);
+        assert_eq!((st.flow.data_know[0][0], st.flow.data_icky[0][0]), (0, 0));
+        assert!(!st.danger.wipe);
+    }
+
+    #[test]
+    fn track_r_flow_cache_keeps_seed_and_spread_danger_rules() {
+        let cell = FlowCell { known: false, blocked: false, ignores_danger: true, vanilla: true, seed: false };
+        let cases = [
+            (cell, FlowCellPlan::MarkKnown),
+            (FlowCell { seed: true, ..cell }, FlowCellPlan::Assess),
+            (FlowCell { vanilla: false, ..cell }, FlowCellPlan::Use),
+            (FlowCell { ignores_danger: false, ..cell }, FlowCellPlan::Assess),
+            (FlowCell { known: true, ..cell }, FlowCellPlan::Use),
+            (FlowCell { blocked: true, known: true, ..cell }, FlowCellPlan::Block),
+        ];
+        for (input, expected) in cases {
+            assert_eq!(native_flow_cell(input), expected);
+            assert_eq!(input.plan(), expected);
+        }
+    }
 
     #[test]
     fn track_r_flow_ties_preserve_town_draws_and_dungeon_first_choice() {

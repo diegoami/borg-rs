@@ -137,9 +137,10 @@ enum Entry {
     FlowRisk,
     FlowBudget,
     FlowTie,
+    FlowCell,
 }
 
-const ENTRIES: [Entry; 86] = [
+const ENTRIES: [Entry; 87] = [
     Entry::WallLike,
     Entry::MonsterDanger,
     Entry::GridDanger,
@@ -226,6 +227,7 @@ const ENTRIES: [Entry; 86] = [
     Entry::FlowRisk,
     Entry::FlowBudget,
     Entry::FlowTie,
+    Entry::FlowCell,
 ];
 
 impl Entry {
@@ -317,6 +319,7 @@ impl Entry {
             Self::FlowRisk => "flow_risk",
             Self::FlowBudget => "flow_budget",
             Self::FlowTie => "flow_tie",
+            Self::FlowCell => "flow_cell",
         }
     }
 }
@@ -849,6 +852,13 @@ pub(crate) fn flow_tie(
     native: fn(navigation::FlowTie) -> navigation::FlowTiePlan,
 ) -> navigation::FlowTiePlan {
     decide(Entry::FlowTie, native(input), || input.plan(), || format!("\"{input:?}\""))
+}
+
+pub(crate) fn flow_cell(
+    input: navigation::FlowCell,
+    native: fn(navigation::FlowCell) -> navigation::FlowCellPlan,
+) -> navigation::FlowCellPlan {
+    decide(Entry::FlowCell, native(input), || input.plan(), || format!("\"{input:?}\""))
 }
 
 pub(crate) fn caution_move(

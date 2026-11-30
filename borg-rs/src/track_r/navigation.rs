@@ -80,3 +80,42 @@ impl FlowTie {
         }
     }
 }
+
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct FlowCell {
+    pub known: bool,
+    pub blocked: bool,
+    pub ignores_danger: bool,
+    pub vanilla: bool,
+    pub seed: bool,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum FlowCellPlan {
+    Block,
+    Use,
+    MarkKnown,
+    Assess,
+}
+
+impl fmt::Display for FlowCellPlan {
+    fn fmt(&self, out: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(out, "\"{self:?}\"")
+    }
+}
+
+impl FlowCell {
+    pub(crate) fn plan(self) -> FlowCellPlan {
+        if self.blocked {
+            return FlowCellPlan::Block;
+        }
+        if self.known || (self.ignores_danger && !self.vanilla) {
+            return FlowCellPlan::Use;
+        }
+        if self.ignores_danger && !self.seed {
+            FlowCellPlan::MarkKnown
+        } else {
+            FlowCellPlan::Assess
+        }
+    }
+}

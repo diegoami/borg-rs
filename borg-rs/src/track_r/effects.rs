@@ -39,6 +39,7 @@ pub(crate) enum Effect {
     TradeTrial { trial: TradeTrial, inventory_restored: bool, ware_restored: bool },
     TradeCommand { trial: TradeTrial, queue_matches: bool, goals_cleared: bool },
     FlowTieDraw { bound: u32, draw: i32 },
+    FlowCacheReset { grid_flags_cleared: bool, queue_reset: bool, consumed: bool },
     BeginCure(Cure),
     Treatment { treatment: Treatment, succeeded: bool },
     EndCure { succeeded: bool },
@@ -86,6 +87,9 @@ impl Effect {
             }
             Self::FlowTieDraw { bound, draw } => {
                 writeln!(out, "{{\"event\":\"flow_tie_draw\",\"bound\":{bound},\"draw\":{draw}}}")
+            }
+            Self::FlowCacheReset { grid_flags_cleared, queue_reset, consumed } => {
+                writeln!(out, "{{\"event\":\"flow_cache_reset\",\"grid_flags_cleared\":{grid_flags_cleared},\"queue_reset\":{queue_reset},\"consumed\":{consumed}}}")
             }
             Self::BeginCure(Cure::First(cure)) => {
                 writeln!(out, "{{\"event\":\"begin_cure\",\"pass\":\"first\",\"cure\":\"{cure:?}\"}}")
