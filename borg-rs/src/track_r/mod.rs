@@ -113,9 +113,12 @@ enum Entry {
     RangedTarget,
     AmmoChoice,
     SpellCost,
+    DefenceFailure,
+    DefenceImprovement,
+    DefenceWindow,
 }
 
-const ENTRIES: [Entry; 66] = [
+const ENTRIES: [Entry; 69] = [
     Entry::WallLike,
     Entry::MonsterDanger,
     Entry::GridDanger,
@@ -182,6 +185,9 @@ const ENTRIES: [Entry; 66] = [
     Entry::RangedTarget,
     Entry::AmmoChoice,
     Entry::SpellCost,
+    Entry::DefenceFailure,
+    Entry::DefenceImprovement,
+    Entry::DefenceWindow,
 ];
 
 impl Entry {
@@ -253,6 +259,9 @@ impl Entry {
             Self::RangedTarget => "ranged_target",
             Self::AmmoChoice => "ammo_choice",
             Self::SpellCost => "spell_cost",
+            Self::DefenceFailure => "defence_failure",
+            Self::DefenceImprovement => "defence_improvement",
+            Self::DefenceWindow => "defence_window",
         }
     }
 }
@@ -672,6 +681,21 @@ pub(crate) fn ammo_choice(input: combat::AmmoChoice, native: fn(combat::AmmoChoi
 
 pub(crate) fn spell_cost(input: combat::SpellCost, native: fn(combat::SpellCost) -> i32) -> i32 {
     decide(Entry::SpellCost, native(input), || input.score(), || format!("\"{input:?}\""))
+}
+
+pub(crate) fn defence_failure(input: combat::DefenceFailure, native: fn(combat::DefenceFailure) -> i32) -> i32 {
+    decide(Entry::DefenceFailure, native(input), || input.allowed(), || format!("\"{input:?}\""))
+}
+
+pub(crate) fn defence_improvement(
+    input: combat::DefenceImprovement,
+    native: fn(combat::DefenceImprovement) -> bool,
+) -> bool {
+    decide(Entry::DefenceImprovement, native(input), || input.useful(), || format!("\"{input:?}\""))
+}
+
+pub(crate) fn defence_window(input: combat::DefenceWindow, native: fn(combat::DefenceWindow) -> bool) -> bool {
+    decide(Entry::DefenceWindow, native(input), || input.allows_buff(), || format!("\"{input:?}\""))
 }
 
 pub(crate) fn caution_move(

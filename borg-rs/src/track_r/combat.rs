@@ -247,6 +247,63 @@ impl SpellCost {
     }
 }
 
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct DefenceFailure {
+    pub(crate) danger: i32,
+    pub(crate) avoidance: i32,
+    pub(crate) base: i32,
+    pub(crate) mid: i32,
+    pub(crate) low: i32,
+}
+
+impl DefenceFailure {
+    pub(crate) fn allowed(self) -> i32 {
+        let adjustment = if self.danger > self.avoidance {
+            -19
+        } else if self.danger > self.avoidance * 2 / 3 {
+            -self.mid
+        } else if self.danger < self.avoidance / 3 {
+            self.low
+        } else {
+            0
+        };
+        self.base + adjustment
+    }
+}
+
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct DefenceImprovement {
+    pub(crate) before: i32,
+    pub(crate) after: i32,
+    pub(crate) cap: Option<i32>,
+    pub(crate) minimum: Option<i32>,
+}
+
+impl DefenceImprovement {
+    pub(crate) fn useful(self) -> bool {
+        self.before > self.after
+            && self.cap.is_some_and(|cap| self.after <= cap)
+            && self.minimum.is_some_and(|minimum| self.before > minimum)
+    }
+}
+
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct DefenceWindow {
+    pub(crate) danger: i32,
+    pub(crate) avoidance: i32,
+    pub(crate) near_unique: Option<bool>,
+}
+
+impl DefenceWindow {
+    pub(crate) fn allows_buff(self) -> bool {
+        let Some(near_unique) = self.near_unique else {
+            return false;
+        };
+        let tenths = if near_unique { 7 } else { 5 };
+        self.danger > self.avoidance / 10 && self.danger < self.avoidance * tenths / 10
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
