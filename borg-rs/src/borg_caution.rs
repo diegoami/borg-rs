@@ -59,8 +59,9 @@ use crate::headers::ui_event_h::keycode_t;
 use crate::headers::z_type_h::loc;
 use crate::state::BorgState;
 use crate::track_r::caution::{
-    BackAwayDanger, BackAwayTie, CautionGoal, CautionStep, GoalEffect, GoalPlan, MoveEffect, MovePlan,
-    RetreatPosition, RetreatRouteRule, RetreatStep, StairApproach, StairChange, StairPlan, StairRule,
+    BackAwayDanger, BackAwayTie, CautionAction, CautionGoal, CautionResponse, CautionStep, GoalEffect,
+    GoalPlan, MoveEffect, MovePlan, ResponsePlan, RetreatPosition, RetreatRouteRule, RetreatStep,
+    StairApproach, StairChange, StairPlan, StairRule,
 };
 use crate::track_r::effects::Effect;
 use crate::track_r::recovery::cures::{Activation, CombatCure, CombatCurePlan, Cure, Potion, Treatment};
@@ -145,6 +146,35 @@ fn start_goal(st: &mut BorgState, goal: CautionGoal, note: &'static str) {
         }
         crate::track_r::observe(Effect::CautionGoal { goal, effect });
     }
+}
+
+fn native_caution_response(response: CautionResponse) -> ResponsePlan {
+    use CautionAction::*;
+
+    match response {
+        CautionResponse::DefendFirst => ResponsePlan(&[Defend, Heal]),
+        CautionResponse::HealFirst => ResponsePlan(&[Heal, Defend]),
+        CautionResponse::HealWhileFleeing => ResponsePlan(&[Heal]),
+        CautionResponse::KeepFleeing => ResponsePlan(&[]),
+    }
+}
+
+fn try_caution_response(st: &mut BorgState, danger: i32, response: CautionResponse) -> bool {
+    let plan = crate::track_r::caution_response(response, native_caution_response);
+    let mut attempted = [None; 2];
+    let mut succeeded = false;
+    for (slot, &action) in plan.0.iter().enumerate() {
+        attempted[slot] = Some(action);
+        succeeded = match action {
+            CautionAction::Heal => borg_heal(st, danger),
+            CautionAction::Defend => borg_defend(st, danger),
+        };
+        if succeeded {
+            break;
+        }
+    }
+    crate::track_r::observe(Effect::CautionResponse { response, attempted, succeeded });
+    succeeded
 }
 
 /// `*_heal = (hp_down * pct / 100)`, at least `min`.
@@ -1685,8 +1715,7 @@ pub fn borg_caution(st: &mut BorgState) -> bool {
     // Comment on glyph and stairs
     let (on_upstair, on_dnstair) = note_standing(st);
 
-    if !st.borg.goal.fleeing {
-        // Start being cautious and trying to not die
+    let response = if !st.borg.goal.fleeing {
         if st.borg.tr(BI_CLASS) == CLASS_MAGE
             && !st.borg.morgoth_position
             && !st.borg.status.anti_summon
@@ -1695,36 +1724,18 @@ pub fn borg_caution(st: &mut BorgState) -> bool {
             && st.borg.tr(BI_ISPOISONED) == 0
             && st.borg.tr(BI_ISCONFUSED) == 0
         {
-            // do some defense before running away
-            if borg_defend(st, pos_danger) {
-                return true;
-            }
-
-            // try healing before running away
-            if borg_heal(st, pos_danger) {
-                return true;
-            }
+            CautionResponse::DefendFirst
         } else {
-            // try healing before running away
-            if borg_heal(st, pos_danger) {
-                return true;
-            }
-
-            // do some defense before running away!
-            if borg_defend(st, pos_danger) {
-                return true;
-            }
+            CautionResponse::HealFirst
         }
     } else if !cfg!(feature = "vanilla-angband") && pos_danger < st.borg.tr(BI_CURHP) {
-        // Fleeing, but this grid is survivable this round: still tend to
-        // wounds, poison and cuts instead of staying untreated for the
-        // rest of the level. The flee goal itself is untouched, and
-        // borg_heal()'s own danger gates still apply.
-        //
-        // (Consumer improvement unit I-002, better-borg-c `4.2.6-impact-v10`.)
-        if borg_heal(st, pos_danger) {
-            return true;
-        }
+        // Consumer improvement I-002 permits healing while fleeing from a survivable grid.
+        CautionResponse::HealWhileFleeing
+    } else {
+        CautionResponse::KeepFleeing
+    };
+    if try_caution_response(st, pos_danger, response) {
+        return true;
     }
 
     // do some swapping before running away!
@@ -2257,6 +2268,20 @@ mod tests {
             ]);
             assert_eq!(native_caution_move(step), expected);
             assert_eq!(step.plan(), expected);
+        }
+    }
+
+    #[test]
+    fn track_r_caution_response_orders_defence_and_healing() {
+        use CautionAction::*;
+        for (response, expected) in [
+            (CautionResponse::DefendFirst, ResponsePlan(&[Defend, Heal])),
+            (CautionResponse::HealFirst, ResponsePlan(&[Heal, Defend])),
+            (CautionResponse::HealWhileFleeing, ResponsePlan(&[Heal])),
+            (CautionResponse::KeepFleeing, ResponsePlan(&[])),
+        ] {
+            assert_eq!(native_caution_response(response), expected);
+            assert_eq!(response.plan(), expected);
         }
     }
 

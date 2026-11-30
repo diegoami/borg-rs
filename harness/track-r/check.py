@@ -32,7 +32,7 @@ ENTRIES = (
     "blow_armor", "impact_blow", "elemental_spell", "summon_threat",
     "spell_effect_threat", "spell_mean", "spell_score", "utility_spell", "breath_threat",
     "special_spell_threat", "stair_rule", "back_away_danger", "back_away_tie", "critical_escape", "standard_escape", "retreat_route", "threat_speed",
-    "combat_healing", "combat_healing_roll", "combat_cure", "threat_pressure", "caution_goal",
+    "combat_healing", "combat_healing_roll", "combat_cure", "threat_pressure", "caution_goal", "caution_response",
 )
 SAVED_COVERAGE = frozenset({
     "rod_rest", "elemental_spell", "summon_threat", "breath_threat", "special_spell_threat",
@@ -114,6 +114,12 @@ STANDARD_ESCAPE_ATTEMPTS = {
 STANDARD_ESCAPE_ATTEMPTS["TierFivePhase"] = STANDARD_ESCAPE_ATTEMPTS["TierFourPhase"]
 STANDARD_ESCAPE_ATTEMPTS["TierSixPhase"] = STANDARD_ESCAPE_ATTEMPTS["TierThreePhase"]
 STANDARD_ESCAPE_ATTEMPTS["TierEightPhase"] = STANDARD_ESCAPE_ATTEMPTS["TierThreePhase"]
+CAUTION_RESPONSES = {
+    "DefendFirst": ("Defend", "Heal"),
+    "HealFirst": ("Heal", "Defend"),
+    "HealWhileFleeing": ("Heal", None),
+    "KeepFleeing": (None, None),
+}
 PIN_FIELDS = ("parity_target", "upstream_commit", "upstream_borg_tree",
               "upstream_data_tree", "overlay_sha256")
 
@@ -269,7 +275,7 @@ def cure_receipt(rows, path):
 
 def effect_receipt(path, policy_calls):
     counts = dict.fromkeys(("recovery_draw", "combat_healing_draw", "landing_draws", "healing_rest", "mana_rest", "rod_rest",
-                           "stair_succeeded", "stair_failed", "caution_move", "caution_goal",
+                           "stair_succeeded", "stair_failed", "caution_move", "caution_goal", "caution_response",
                            "critical_escape", "critical_phase", "standard_escape", "emergency_escape",
                            "emergency_kept_mana", "active_cures",
                            "successful_cures", "first_cures", "later_cures", "combat_cures"), 0)
@@ -304,6 +310,14 @@ def effect_receipt(path, policy_calls):
                     "AllowUp", "AllowDown", "BlockDown"
                 ):
                     raise ValueError(f"{path}: invalid stair flag effect")
+            elif kind == "caution_response":
+                planned = CAUTION_RESPONSES[event["response"]]
+                attempted, succeeded = tuple(event["attempted"]), event["succeeded"]
+                if (type(succeeded) is not bool
+                        or (succeeded and (planned[0] is None or attempted not in (planned, (planned[0], None))))
+                        or (not succeeded and attempted != planned)):
+                    raise ValueError(f"{path}: invalid caution response order")
+                counts[kind] += 1
             elif kind == "begin_caution_goal":
                 goal, active = event.get("goal"), event.get("active")
                 if goal not in ("Leaving", "Fleeing") or type(active) is not bool:
@@ -353,7 +367,7 @@ def effect_receipt(path, policy_calls):
                            ("combat_cures", "combat_cure"), ("landing_draws", "landing_risk"),
                            ("healing_rest", "healing_rest"), ("mana_rest", "mana_rest"),
                            ("rod_rest", "rod_rest"),
-                           ("caution_goal", "caution_goal"), ("caution_move", "caution_move"), ("critical_escape", "critical_escape"),
+                           ("caution_response", "caution_response"), ("caution_goal", "caution_goal"), ("caution_move", "caution_move"), ("critical_escape", "critical_escape"),
                            ("standard_escape", "standard_escape"), ("emergency_escape", "emergency_escape")):
         if counts[effect] != policy_calls[policy]:
             raise ValueError(f"{path}: {effect} count disagrees with {policy} calls")

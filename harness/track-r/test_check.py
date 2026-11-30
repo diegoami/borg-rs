@@ -36,6 +36,7 @@ class GateTests(unittest.TestCase):
         entries["landing_risk"]["calls"] = 1
         entries["caution_move"]["calls"] = 1
         entries["caution_goal"]["calls"] = 2
+        entries["caution_response"]["calls"] = 1
         entries["critical_escape"]["calls"] = 1
         entries["standard_escape"]["calls"] = 1
         entries["emergency_escape"]["calls"] = 1
@@ -71,6 +72,8 @@ class GateTests(unittest.TestCase):
             {"event": "rest", "kind": "mana", "effect": "leave_shop"},
             {"event": "landing_draws", "distance": 10, "scary": 3, "pairs": 150,
              "checksum": "8b117fbd2eae33bf"},
+            {"event": "caution_response", "response": "DefendFirst",
+             "attempted": ["Defend", "Heal"], "succeeded": True},
             {"event": "begin_caution_goal", "goal": "Leaving", "active": False},
             {"event": "caution_goal", "goal": "Leaving", "effect": "Note"},
             {"event": "caution_goal", "goal": "Leaving", "effect": "Set"},

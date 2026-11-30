@@ -422,6 +422,15 @@ The caller still limits save, resistance, and stun observations to the
 original paths and retains bolt classification. Water and Storm add
 their stun penalties to fear. Plasma and Ice bolts add theirs to damage.
 
+## Healing and defence before flight
+
+Caution chooses the order of its healing and defence attempts from
+observations made after describing the current square. It offers
+eligible mages defence first and most other characters healing first.
+The patched policy can offer healing while fleeing on a survivable
+grid. Each action executes at the native boundary and stops the
+sequence on success. R3 takes over the decisions inside defence.
+
 ## Leaving and fleeing goals
 
 Caution's shared goal transition checks whether the selected flag is

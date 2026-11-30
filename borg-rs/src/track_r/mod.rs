@@ -100,9 +100,10 @@ enum Entry {
     CombatCure,
     ThreatPressure,
     CautionGoal,
+    CautionResponse,
 }
 
-const ENTRIES: [Entry; 54] = [
+const ENTRIES: [Entry; 55] = [
     Entry::WallLike,
     Entry::MonsterDanger,
     Entry::GridDanger,
@@ -157,6 +158,7 @@ const ENTRIES: [Entry; 54] = [
     Entry::CombatCure,
     Entry::ThreatPressure,
     Entry::CautionGoal,
+    Entry::CautionResponse,
 ];
 
 impl Entry {
@@ -216,6 +218,7 @@ impl Entry {
             Self::CombatCure => "combat_cure",
             Self::ThreatPressure => "threat_pressure",
             Self::CautionGoal => "caution_goal",
+            Self::CautionResponse => "caution_response",
         }
     }
 }
@@ -575,6 +578,13 @@ pub(crate) fn caution_goal(
     decide(Entry::CautionGoal, native(active), || caution::GoalPlan::start(active), || {
         format!("{{\"goal\":\"{goal:?}\",\"active\":{active}}}")
     })
+}
+
+pub(crate) fn caution_response(
+    response: caution::CautionResponse,
+    native: fn(caution::CautionResponse) -> caution::ResponsePlan,
+) -> caution::ResponsePlan {
+    decide(Entry::CautionResponse, native(response), || response.plan(), || format!("\"{response:?}\""))
 }
 
 pub(crate) fn caution_move(
