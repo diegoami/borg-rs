@@ -361,6 +361,9 @@ class and stun observations when protection blocks the effect.
 
 ## Other ranged attacks
 
+The saved suite requires this policy. The opening smoke cases do not
+cast these spells, and all suites compare any actual casts.
+
 The typed score covers the remaining damaging ranged spells, including
 nether delivery types, water, mana, light and darkness, and mind attacks.
 The caller still limits save, resistance, and stun observations to the
