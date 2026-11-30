@@ -64,7 +64,8 @@ use crate::headers::ui_event_h::keycode_t;
 use crate::headers::z_type_h::loc;
 use crate::state::BorgState;
 use crate::track_r::combat::{
-    CombatChoice, CombatDomain, CombatSelection, MeleeDamage, MeleeHit, MeleeScore, MeleeTarget,
+    CombatChoice, CombatDomain, CombatSelection, MeleeDamage, MeleeHit, MeleePriority, MeleeScore,
+    MeleeSlays, MeleeTarget,
 };
 use crate::track_r::effects::{observe_combat_scores, OrderedPairs};
 
@@ -338,13 +339,8 @@ pub fn borg_thrust_damage_one(st: &BorgState, i: i32) -> i32 {
     let sides = i32::from(item.ds);
 
     /* here is the place for slays and such */
-    let mut mult = 1;
-
-    if (tr(st, BI_WS_ANIMAL) != 0 && rf(r, RF_ANIMAL)) || (tr(st, BI_WS_EVIL) != 0 && rf(r, RF_EVIL))
-    {
-        mult = 2;
-    }
-    if (tr(st, BI_WS_UNDEAD) != 0 && rf(r, RF_UNDEAD))
+    let lesser = (tr(st, BI_WS_ANIMAL) != 0 && rf(r, RF_ANIMAL)) || (tr(st, BI_WS_EVIL) != 0 && rf(r, RF_EVIL));
+    let slay_or_brand = (tr(st, BI_WS_UNDEAD) != 0 && rf(r, RF_UNDEAD))
         || (tr(st, BI_WS_DEMON) != 0 && rf(r, RF_DEMON))
         || (tr(st, BI_WS_ORC) != 0 && rf(r, RF_ORC))
         || (tr(st, BI_WS_TROLL) != 0 && rf(r, RF_TROLL))
@@ -354,21 +350,15 @@ pub fn borg_thrust_damage_one(st: &BorgState, i: i32) -> i32 {
         || (tr(st, BI_WB_FIRE) != 0 && !rf(r, RF_IM_FIRE))
         || (tr(st, BI_WB_COLD) != 0 && !rf(r, RF_IM_COLD))
         || (tr(st, BI_WB_POIS) != 0 && !rf(r, RF_IM_POIS))
-        || (tr(st, BI_WB_ELEC) != 0 && !rf(r, RF_IM_ELEC))
-    {
-        mult = 3;
-    }
-    if (tr(st, BI_WK_UNDEAD) != 0 && rf(r, RF_UNDEAD))
+        || (tr(st, BI_WB_ELEC) != 0 && !rf(r, RF_IM_ELEC));
+    let greater = (tr(st, BI_WK_UNDEAD) != 0 && rf(r, RF_UNDEAD))
         || (tr(st, BI_WK_DEMON) != 0 && rf(r, RF_DEMON))
-        || (tr(st, BI_WK_DRAGON) != 0 && rf(r, RF_DRAGON))
-    {
-        mult = 5;
-    }
+        || (tr(st, BI_WK_DRAGON) != 0 && rf(r, RF_DRAGON));
 
     let damage = MeleeDamage {
         dice,
         sides,
-        multiplier: mult,
+        slays: MeleeSlays { lesser, slay_or_brand, greater },
         weapon_bonus: i32::from(item.to_d),
         player_bonus: tr(st, BI_TODAM),
         blows: tr(st, BI_BLOWS),
@@ -384,75 +374,66 @@ pub fn borg_thrust_damage_one(st: &BorgState, i: i32) -> i32 {
         caster_with_mana: (tr(st, BI_CLASS) == CLASS_MAGE || tr(st, BI_CLASS) == CLASS_NECROMANCER)
             && tr(st, BI_CURSP) > 1,
     };
-    let mut dam = crate::track_r::melee_hit(hit, native_melee_hit);
-
-    /* Limit damage to twice maximal hitpoints */
-    if !rf(r, RF_UNIQUE) {
+    let damage = crate::track_r::melee_hit(hit, native_melee_hit);
+    let priority = MeleePriority {
+        damage,
         // A monster can still be alive at zero HP.
-        dam = dam.min(monster_damage_cap(kill.power));
+        cap: (!rf(r, RF_UNIQUE)).then(|| monster_damage_cap(kill.power)),
+        prefer_casting: (tr(st, BI_CLASS) == CLASS_MAGE || tr(st, BI_CLASS) == CLASS_NECROMANCER)
+            && tr(st, BI_MAXCLEVEL) < 40
+            && tr(st, BI_CURSP) > 1,
+        dungeon_unique: rf(r, RF_UNIQUE) && tr(st, BI_CDEPTH) >= 1,
+        town_unique_below_level_five: (rf(r, RF_UNIQUE) && tr(st, BI_CDEPTH) == 0)
+            .then(|| tr(st, BI_CLEVEL) < 5),
+        breeder: rf(r, RF_MULTIPLY),
+        summoner: is_summoner(r, false),
+        questor: rf(r, RF_QUESTOR),
+    };
+    crate::track_r::melee_priority(priority, native_melee_priority)
+}
+
+fn native_melee_priority(input: MeleePriority) -> i32 {
+    let mut damage = input.damage;
+    if let Some(cap) = input.cap {
+        damage = damage.min(cap);
     }
-
-    /*
-     * Reduce the damage if a mage, they should not melee if they can avoid it
-     */
-    if (tr(st, BI_CLASS) == CLASS_MAGE || tr(st, BI_CLASS) == CLASS_NECROMANCER)
-        && tr(st, BI_MAXCLEVEL) < 40
-        && tr(st, BI_CURSP) > 1
-    {
-        dam = (dam * 8 / 10) + 1;
+    if input.prefer_casting {
+        damage = (damage * 8 / 10) + 1;
     }
-
-    /*
-     * Enhance the perceived damage on Uniques.  This way we target them
-     * Keep in mind that he should hit the uniques but if he has a
-     * x5 great bane of dragons, he will tend attack the dragon since the
-     * perceived (and actual) damage is higher.  But don't select
-     * the town uniques (maggot does no damage)
-     */
-    if rf(r, RF_UNIQUE) && tr(st, BI_CDEPTH) >= 1 {
-        dam += dam * 5;
+    if input.dungeon_unique {
+        damage += damage * 5;
     }
-
-    /* Ignore Maggot until later.  Player will chase Maggot
-     * down all across the screen waking up all the monsters.  Then
-     * he is stuck in a compromised situation.
-     */
-    if rf(r, RF_UNIQUE) && tr(st, BI_CDEPTH) == 0 {
-        dam = dam * 2 / 3;
-
-        /* Dont hunt maggot until later */
-        if tr(st, BI_CLEVEL) < 5 {
-            dam = 0;
+    if let Some(below_level_five) = input.town_unique_below_level_five {
+        damage = damage * 2 / 3;
+        if below_level_five {
+            damage = 0;
         }
     }
-
-    /* give a small bonus for whacking a breeder */
-    if rf(r, RF_MULTIPLY) {
-        dam = dam * 3 / 2;
+    if input.breeder {
+        damage = damage * 3 / 2;
     }
-
-    /* Enhance the perceived damage to summoner in order to influence the
-     * choice of targets.
-     */
-    if is_summoner(r, false) {
-        dam += (dam * 3) / 2;
+    if input.summoner {
+        damage += (damage * 3) / 2;
     }
-
-    /*
-     * Apply massive damage bonus to Questor monsters to
-     * encourage borg to strike them.
-     */
-    if rf(r, RF_QUESTOR) {
-        dam += dam * 5;
+    if input.questor {
+        damage += damage * 5;
     }
-
-    /* Damage */
-    dam
+    damage
 }
 
 fn native_melee_damage(input: MeleeDamage) -> i32 {
     let mut damage = input.dice * (input.sides + 1) / 2;
-    damage *= input.multiplier;
+    let mut multiplier = 1;
+    if input.slays.lesser {
+        multiplier = 2;
+    }
+    if input.slays.slay_or_brand {
+        multiplier = 3;
+    }
+    if input.slays.greater {
+        multiplier = 5;
+    }
+    damage *= multiplier;
     damage += input.weapon_bonus;
     damage += input.player_bonus;
     damage *= input.blows;
@@ -4638,9 +4619,12 @@ pub fn borg_attack(st: &mut BorgState, boosted_bravery: bool) -> bool {
 mod melee_tests {
     #[test]
     fn track_r_melee_damage_keeps_order_and_hit_cutoffs() {
-        use super::{native_melee_damage, native_melee_hit, MeleeDamage, MeleeHit};
+        use super::{native_melee_damage, native_melee_hit, MeleeDamage, MeleeHit, MeleeSlays};
 
-        let damage = MeleeDamage { dice: 3, sides: 4, multiplier: 3, weapon_bonus: 2, player_bonus: -1, blows: 2 };
+        let damage = MeleeDamage {
+            dice: 3, sides: 4, slays: MeleeSlays { lesser: true, slay_or_brand: true, greater: false },
+            weapon_bonus: 2, player_bonus: -1, blows: 2,
+        };
         assert_eq!(native_melee_damage(damage), 44);
         assert_eq!(damage.damage(), 44);
         for (skill, armor, experienced, caster_with_mana, expected) in [
@@ -4654,6 +4638,21 @@ mod melee_tests {
             assert_eq!(native_melee_hit(hit), expected);
             assert_eq!(hit.expected_damage(), expected);
         }
+    }
+
+    #[test]
+    fn track_r_melee_priority_preserves_caps_and_compound_bonuses() {
+        use super::{native_melee_priority, MeleePriority};
+
+        let mut input = MeleePriority {
+            damage: 22, cap: Some(10), prefer_casting: true, dungeon_unique: false,
+            town_unique_below_level_five: None, breeder: true, summoner: true, questor: true,
+        };
+        assert_eq!(native_melee_priority(input), 192);
+        assert_eq!(input.score(), 192);
+        input.town_unique_below_level_five = Some(true);
+        assert_eq!(native_melee_priority(input), 0);
+        assert_eq!(input.score(), 0);
     }
 
     #[test]

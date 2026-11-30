@@ -75,10 +75,28 @@ impl MeleeTarget {
 }
 
 #[derive(Clone, Copy, Debug)]
+pub(crate) struct MeleeSlays {
+    pub(crate) lesser: bool,
+    pub(crate) slay_or_brand: bool,
+    pub(crate) greater: bool,
+}
+
+impl MeleeSlays {
+    fn multiplier(self) -> i32 {
+        match (self.greater, self.slay_or_brand, self.lesser) {
+            (true, _, _) => 5,
+            (_, true, _) => 3,
+            (_, _, true) => 2,
+            _ => 1,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug)]
 pub(crate) struct MeleeDamage {
     pub(crate) dice: i32,
     pub(crate) sides: i32,
-    pub(crate) multiplier: i32,
+    pub(crate) slays: MeleeSlays,
     pub(crate) weapon_bonus: i32,
     pub(crate) player_bonus: i32,
     pub(crate) blows: i32,
@@ -87,7 +105,7 @@ pub(crate) struct MeleeDamage {
 impl MeleeDamage {
     pub(crate) fn damage(self) -> i32 {
         let dice_damage = self.dice * (self.sides + 1) / 2;
-        (dice_damage * self.multiplier + self.weapon_bonus + self.player_bonus) * self.blows
+        (dice_damage * self.slays.multiplier() + self.weapon_bonus + self.player_bonus) * self.blows
     }
 }
 
@@ -111,6 +129,34 @@ impl MeleeHit {
         }
         let chance = chance.clamp(5, 95) + 10 * i32::from(self.experienced) - 10 * i32::from(self.caster_with_mana);
         (self.damage * chance / 100).max(1)
+    }
+}
+
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct MeleePriority {
+    pub(crate) damage: i32,
+    pub(crate) cap: Option<i32>,
+    pub(crate) prefer_casting: bool,
+    pub(crate) dungeon_unique: bool,
+    pub(crate) town_unique_below_level_five: Option<bool>,
+    pub(crate) breeder: bool,
+    pub(crate) summoner: bool,
+    pub(crate) questor: bool,
+}
+
+impl MeleePriority {
+    pub(crate) fn score(self) -> i32 {
+        let damage = self.cap.map_or(self.damage, |cap| self.damage.min(cap));
+        let damage = if self.prefer_casting { damage * 8 / 10 + 1 } else { damage };
+        let damage = if self.dungeon_unique { damage + damage * 5 } else { damage };
+        let damage = match self.town_unique_below_level_five {
+            Some(true) => 0,
+            Some(false) => damage * 2 / 3,
+            None => damage,
+        };
+        let damage = if self.breeder { damage * 3 / 2 } else { damage };
+        let damage = if self.summoner { damage + damage * 3 / 2 } else { damage };
+        if self.questor { damage + damage * 5 } else { damage }
     }
 }
 
