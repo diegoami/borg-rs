@@ -15,6 +15,7 @@ pub(crate) mod equipment;
 pub(crate) mod escape;
 pub(crate) mod item;
 pub(crate) mod recovery;
+pub(crate) mod town;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Mode {
@@ -128,9 +129,11 @@ enum Entry {
     PackSlot,
     WearPreference,
     BackupSwap,
+    TradeQuantity,
+    StorePrice,
 }
 
-const ENTRIES: [Entry; 79] = [
+const ENTRIES: [Entry; 81] = [
     Entry::WallLike,
     Entry::MonsterDanger,
     Entry::GridDanger,
@@ -210,6 +213,8 @@ const ENTRIES: [Entry; 79] = [
     Entry::PackSlot,
     Entry::WearPreference,
     Entry::BackupSwap,
+    Entry::TradeQuantity,
+    Entry::StorePrice,
 ];
 
 impl Entry {
@@ -294,6 +299,8 @@ impl Entry {
             Self::PackSlot => "pack_slot",
             Self::WearPreference => "wear_preference",
             Self::BackupSwap => "backup_swap",
+            Self::TradeQuantity => "trade_quantity",
+            Self::StorePrice => "store_price",
         }
     }
 }
@@ -792,6 +799,14 @@ pub(crate) fn wear_preferred(
 
 pub(crate) fn backup_swap(input: equipment::BackupSwap, native: fn(equipment::BackupSwap) -> i32) -> i32 {
     decide(Entry::BackupSwap, native(input), || input.choice(), || format!("\"{input:?}\""))
+}
+
+pub(crate) fn trade_quantity(input: town::TradeQuantity, native: fn(town::TradeQuantity) -> i32) -> i32 {
+    decide(Entry::TradeQuantity, native(input), || input.amount(), || format!("\"{input:?}\""))
+}
+
+pub(crate) fn store_price(input: town::StorePrice, native: fn(town::StorePrice) -> i32) -> i32 {
+    decide(Entry::StorePrice, native(input), || input.total(), || format!("\"{input:?}\""))
 }
 
 pub(crate) fn caution_move(

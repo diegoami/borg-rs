@@ -37,6 +37,7 @@ ENTRIES = (
     "melee_damage", "melee_hit", "melee_priority", "projectile_damage", "ranged_target", "ammo_choice", "spell_cost",
     "defence_failure", "defence_improvement", "defence_window", "resistance_projection", "attack_wait", "attack_wait_effects", "attack_roll",
     "device_failure", "device_readiness", "activation_match", "pack_slot", "wear_preference", "backup_swap",
+    "trade_quantity", "store_price",
 )
 SAVED_COVERAGE = frozenset({
     "rod_rest", "elemental_spell", "summon_threat", "breath_threat", "special_spell_threat",

@@ -20,6 +20,7 @@ use crate::headers::list_options_h::OPT_birth_no_selling;
 use crate::headers::list_terrain_h::{FEAT_HOME, FEAT_STORE_BLACK};
 use crate::headers::obj_desc_h::{ODESC_FULL, ODESC_STORE};
 use crate::state::BorgState;
+use crate::track_r::town::{StorePrice, Transaction};
 use crate::borg_item::blank_item;
 
 /// `BORG_HOME` (borg-store.h): the home's index in the shops.
@@ -74,84 +75,66 @@ fn min_value(obj: StoreObject, qty: i32) -> i32 {
 }
 
 fn borg_price_item(obj: StoreObject, store_buying: bool, qty: i32, this_store: i32) -> i32 {
-    let mut adjust: i32 = 100;
-    let mut price: i32;
-
     if this_store == feat_store(FEAT_HOME) {
         return 0;
     }
 
-    // Get the value of the stack of wands, or a single item
-    if obj.can_have_charges() {
-        price = min_value(obj, qty);
-    } else {
-        price = min_value(obj, 1);
-    }
-
-    // Worthless items
-    if price <= 0 {
+    let priced_as_stack = obj.can_have_charges();
+    let value_quantity = if priced_as_stack { qty } else { 1 };
+    let minimum = min_value(obj, value_quantity);
+    if minimum <= 0 {
         return 0;
     }
 
-    // The black market is always a worse deal
-    if this_store == feat_store(FEAT_STORE_BLACK) {
-        adjust = 150;
-    }
+    let (base, transaction) = if store_buying {
+        let no_selling = engine::player_opt(OPT_birth_no_selling);
+        let purse_per_item = if no_selling { 0 } else { engine::store_owner_max_cost(this_store as usize) };
+        (minimum, Transaction::StorePays { no_selling, purse_per_item })
+    } else {
+        (obj.value_real(value_quantity), Transaction::StoreCharges)
+    };
+    let input = StorePrice {
+        base,
+        quantity: qty,
+        priced_as_stack,
+        black_market: this_store == feat_store(FEAT_STORE_BLACK),
+        transaction,
+    };
+    crate::track_r::store_price(input, native_store_price)
+}
 
-    // Shop is buying
-    if store_buying {
-        // Set the factor
+fn native_store_price(input: StorePrice) -> i32 {
+    let mut adjust = if input.black_market { 150 } else { 100 };
+    let mut price = input.base;
+
+    if let Transaction::StorePays { no_selling, .. } = input.transaction {
         adjust = 100 + (100 - adjust);
         if adjust > 100 {
             adjust = 100;
         }
-
-        // Shops now pay 2/3 of true value
         price = price * 2 / 3;
-
-        // Black market sucks
-        if this_store == feat_store(FEAT_STORE_BLACK) {
+        if input.black_market {
             price /= 2;
         }
-
-        // Check for no_selling option
-        if engine::player_opt(OPT_birth_no_selling) {
+        if no_selling {
             return 0;
         }
-    } else {
-        // Re-evaluate if we're selling
-        if obj.can_have_charges() {
-            price = obj.value_real(qty);
-        } else {
-            price = obj.value_real(1);
-        }
-
-        // Black market sucks
-        if this_store == feat_store(FEAT_STORE_BLACK) {
-            price *= 2;
-        }
+    } else if input.black_market {
+        price *= 2;
     }
 
-    // Compute the final price (with rounding): `int * int`, then `long`
     price = ((i64::from(price * adjust) + 50) / 100) as i32;
-
-    // Now convert price to total price for non-wands
-    if !obj.can_have_charges() {
-        price *= qty;
+    if !input.priced_as_stack {
+        price *= input.quantity;
     }
-
-    // Now limit the price to the purse limit
-    // (`proprietor = stores[this_store].owner`)
-    if store_buying && price > engine::store_owner_max_cost(this_store as usize) * qty {
-        price = engine::store_owner_max_cost(this_store as usize) * qty;
+    if let Transaction::StorePays { purse_per_item, .. } = input.transaction {
+        if price > purse_per_item * input.quantity {
+            price = purse_per_item * input.quantity;
+        }
     }
-
-    // Note -- Never become "free"
     if price <= 0 {
-        return qty;
+        return input.quantity;
     }
-
-    // Return the price
     price
 }
 
@@ -245,6 +228,26 @@ pub fn borg_free_store(st: &mut BorgState) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn track_r_store_price_keeps_stack_units_and_black_market_rounding() {
+        let price = StorePrice {
+            base: 7, quantity: 3, priced_as_stack: false, black_market: true,
+            transaction: Transaction::StoreCharges,
+        };
+        let cases = [
+            (price, 63),
+            (StorePrice { priced_as_stack: true, ..price }, 21),
+            (StorePrice { transaction: Transaction::StorePays { no_selling: false, purse_per_item: 10 }, ..price }, 3),
+            (StorePrice { transaction: Transaction::StorePays { no_selling: true, purse_per_item: 0 }, ..price }, 0),
+            (StorePrice { transaction: Transaction::StorePays { no_selling: false, purse_per_item: 2 },
+                          base: 100, ..price }, 6),
+        ];
+        for (input, total) in cases {
+            assert_eq!(native_store_price(input), total);
+            assert_eq!(input.total(), total);
+        }
+    }
 
     #[test]
     fn shop_menu_items_match_c() {
