@@ -47,6 +47,7 @@ extern void borgh_setting(int index, const char *name, int value);
 extern void borgh_decision(uint32_t rng);
 extern void borgh_rng(uint32_t rng);
 extern void (*borgh_turn_hook)(void);
+extern void borgh_set_finish_observer(bool (*observer)(const char *summary));
 
 #endif /* BORG_HARNESS */
 
