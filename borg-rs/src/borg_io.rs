@@ -49,6 +49,17 @@ pub struct IoState {
     pub confirm_target: bool,
 }
 
+impl IoState {
+    pub(crate) fn queued_position(&self) -> usize {
+        self.key_head as usize
+    }
+
+    pub(crate) fn queued_since(&self, start: usize) -> impl Iterator<Item = keycode_t> + '_ {
+        let count = (self.queued_position() + KEY_SIZE - start) % KEY_SIZE;
+        (0..count).map(move |offset| self.key_queue[(start + offset) % KEY_SIZE])
+    }
+}
+
 /// Read `n` characters of screen text at (x, y) (`borg_what_text`).
 ///
 /// Reading stops at the first character whose attribute differs from the

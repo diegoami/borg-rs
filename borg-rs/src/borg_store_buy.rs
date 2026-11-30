@@ -30,11 +30,11 @@ use crate::borg_buy_strategy::{
 use crate::borg_home_notice::borg_notice_home;
 use crate::borg_home_power::borg_power_home;
 use crate::borg_inventory::{borg_first_empty_inventory_slot, borg_slot, borg_wield_slot};
-use crate::borg_io::{borg_keypress, borg_note, borg_note_bytes, ESCAPE, KC_ENTER};
+use crate::borg_io::{borg_keypress, borg_note, borg_note_bytes, ESCAPE};
 use crate::borg_item::inven_wield;
 use crate::borg_magic::{borg_get_book_num, borg_is_dungeon_book, borg_primarily_caster};
 use crate::borg_power::borg_power;
-use crate::borg_store::{trade_preferred, BORG_HOME, SHOP_MENU_ITEMS};
+use crate::borg_store::{observe_trade_command, queue_trade_keys, trade_preferred, BORG_HOME, SHOP_MENU_ITEMS};
 use crate::engine;
 use crate::borg_headers::borg_h::{BORG_MONEY_SCUM_AMOUNT, BORG_SELF_SCUM, BORG_VERBOSE};
 use crate::borg_headers::borg_item_h::borg_item;
@@ -50,7 +50,7 @@ use crate::headers::ui_event_h::keycode_t;
 use crate::state::BorgState;
 use crate::track_r;
 use crate::track_r::effects::Effect;
-use crate::track_r::town::{TradePreference, TradeTrial};
+use crate::track_r::town::{TradeMenu, TradePreference, TradeTrial};
 
 const CLASS_MAGE: i32 = 1;
 const CLASS_DRUID: i32 = 2;
@@ -1483,17 +1483,12 @@ fn buy_selected(st: &mut BorgState, keep_purchase: bool) -> bool {
 
         if !crate::borg_town_live::active(st) { confirm_purchase(st, &item, shop, false); }
 
-        /* Buy the desired item */
-        borg_keypress(st, purchase_target);
-        if cfg!(feature = "vanilla-angband")
-            || !crate::engine::player_opt(crate::headers::list_options_h::OPT_store_buy_direct)
-        {
-            borg_keypress(st, keycode_t::from(b'p'));
-
-            /* Mega-Hack -- Accept the purchase */
-            borg_keypress(st, KC_ENTER);
-            borg_keypress(st, KC_ENTER);
-        }
+        let start = track_r::observing().then(|| st.io.queued_position());
+        let keys = queue_trade_keys(st, TradeMenu::Purchase {
+            target: purchase_target,
+            prompt: cfg!(feature = "vanilla-angband")
+                || !crate::engine::player_opt(crate::headers::list_options_h::OPT_store_buy_direct),
+        });
 
         if !crate::borg_town_live::active(st) { reset_money_scum(st, &item); }
 
@@ -1508,6 +1503,8 @@ fn buy_selected(st: &mut BorgState, keep_purchase: bool) -> bool {
 
         /* I'm not in a store */
         st.borg.in_shop = false;
+        let trial = if shop == BORG_HOME as i32 { TradeTrial::TakeFromHome } else { TradeTrial::Buy };
+        observe_trade_command(st, start, trial, keys);
 
         /* Success */
         return true;
