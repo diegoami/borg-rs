@@ -212,37 +212,64 @@ def saved_outcome(attempt, save_hash, origin_turn, binary_hash):
     return {"turns": "turn_cap", "death": "death"}.get(summary["stop_reason"], "harness_failure")
 
 
+@dataclass(frozen=True)
+class SavedControl:
+    seed: int
+    race: int
+    cls: int
+    start_turns: int
+    stop_turns: int
+    depth: int | None = None
+    fixture_options: tuple[str, ...] = ()
+    required_message: bytes | None = None
+
+
 def saved_controls(builds, output, jobs):
-    cases = ((101, 0, 0), (102, 2, 1))
+    cases = (
+        SavedControl(101, 0, 0, 20000, 65000),
+        SavedControl(102, 2, 1, 20000, 65000),
+        SavedControl(602, 0, 0, 1000, 25000, depth=85,
+                     required_message=b"# No Teleport. scary squares:"),
+        SavedControl(603, 0, 0, 1000, 25000, depth=100, fixture_options=("-near-morgoth",),
+                     required_message=b"You smite Morgoth, Lord of Darkness."),
+    )
 
     def env_for(build, mode):
         return {"PATH": os.environ["PATH"], "BORG_IMPL": "rust", "BORG_SHADOW": mode,
                 "BORGH_DATA_ROOT": str(build.source / "angband/lib"), "RUN_TIMEOUT_SECONDS": "120"}
 
-    paths = {str(seed): {arm: output / arm / str(seed) for arm in ARMS} for seed, _, _ in cases}
+    paths = {str(case.seed): {arm: output / arm / str(case.seed) for arm in ARMS} for case in cases}
     outcomes = {name: {} for name in paths}
     native = builds["native"]
     fixtures = {}
-    for seed, race, cls in cases:
-        name = str(seed)
+    for case in cases:
+        name = str(case.seed)
         origin = output / "origins" / name
-        subprocess.run([native.source / "harness/run.sh", origin, name, str(race), str(cls),
-                        "20000", "menu,living-save"], env=env_for(native, "off"), check=True)
+        command = [native.source / "harness/run.sh", origin, name, str(case.race), str(case.cls),
+                   str(case.start_turns), "menu,living-save"]
+        expected_stop = "turns"
+        if case.depth is not None:
+            command.extend(("--", "-make-fixture", str(case.depth), *case.fixture_options))
+            expected_stop = "fixture"
+        subprocess.run(command, env=env_for(native, "off"), check=True)
         summary = json.loads((origin / "summary.json").read_text())
-        if summary.get("stop_reason") != "turns":
-            raise ValueError(f"{name}: pinned donor did not finish the living-save start")
-        fixtures[name] = {"sha256": sha(origin / "final.save"), "turn": summary["game_turns"]}
+        if summary.get("stop_reason") != expected_stop:
+            raise ValueError(f"{name}: pinned donor did not finish the expected {expected_stop} start")
+        if case.depth is not None and summary.get("depth") != case.depth:
+            raise ValueError(f"{name}: pinned donor save is not at expected depth {case.depth}")
+        fixtures[name] = {"sha256": sha(origin / "final.save"), "turn": summary["game_turns"],
+                          "depth": summary["depth"], "stop_turns": case.stop_turns}
     (output / "saved-controls.json").write_text(json.dumps(fixtures, indent=2, sort_keys=True) + "\n")
 
-    def play(seed, race, cls, arm):
-        name = str(seed)
+    def play(case, arm):
+        name = str(case.seed)
         build = builds[arm]
         attempt = paths[name][arm]
         env = env_for(build, "off" if arm == "native" else arm)
         env["SAVE_ROOT"] = str(output / "origins" / name)
-        result = subprocess.run([build.source / "harness/run.sh", attempt, name, str(race), str(cls),
-                                 "65000", "menu,keep-load-rng,save=final.save", "--", "-exact-turns"],
-                                env=env)
+        result = subprocess.run([build.source / "harness/run.sh", attempt, name, str(case.race),
+                                 str(case.cls), str(case.stop_turns), "menu,keep-load-rng,save=final.save",
+                                 "--", "-exact-turns"], env=env)
         outcome = "harness_failure"
         if result.returncode == 0:
             fixture = fixtures[name]
@@ -251,10 +278,17 @@ def saved_controls(builds, output, jobs):
         return name, arm, outcome
 
     with ThreadPoolExecutor(max_workers=jobs) as workers:
-        pending = [workers.submit(play, *case, arm) for case in cases for arm in ARMS]
+        pending = [workers.submit(play, case, arm) for case in cases for arm in ARMS]
         for completed in as_completed(pending):
             name, arm, outcome = completed.result()
             outcomes[name][arm] = outcome
+
+    for case in cases:
+        name = str(case.seed)
+        if case.required_message and outcomes[name]["native"] != "harness_failure":
+            messages = (paths[name]["native"] / "messages.log").read_bytes()
+            if case.required_message not in messages:
+                raise ValueError(f"{name}: pinned donor replay did not emit {case.required_message!r}")
     return paths, outcomes, len(cases) * len(ARMS)
 
 
@@ -351,7 +385,7 @@ def main():
     parser.add_argument("--candidate-commit", default=None, help="defaults to this checkout's HEAD")
     suite = parser.add_mutually_exclusive_group()
     suite.add_argument("--zoo-checkout", type=Path, help="run the pinned Zoo classes-18 instead of smoke")
-    suite.add_argument("--saved-controls", action="store_true", help="replay two living saves from the donor")
+    suite.add_argument("--saved-controls", action="store_true", help="replay living saves and deep fixtures from the donor")
     parser.add_argument("--jobs", type=int, default=3)
     args = parser.parse_args()
     if args.jobs < 1:
