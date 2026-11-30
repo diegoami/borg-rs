@@ -221,3 +221,43 @@ impl MonsterMoves {
         moves.max(10)
     }
 }
+
+#[derive(Clone, Copy)]
+pub(crate) struct BlowDamage {
+    pub(crate) score: i32,
+    pub(crate) damage_reduction: i32,
+}
+
+impl BlowDamage {
+    pub(crate) fn reduced(self) -> i32 {
+        (self.score - self.damage_reduction).max(0)
+    }
+}
+
+#[derive(Clone, Copy, Debug)]
+pub(crate) enum HitRule {
+    Vanilla { unique_nearby: bool },
+    Patched,
+}
+
+#[derive(Clone, Copy)]
+pub(crate) struct BlowHit {
+    pub(crate) armor: i16,
+    pub(crate) level: i32,
+    pub(crate) power: i32,
+    pub(crate) rule: HitRule,
+}
+
+impl BlowHit {
+    pub(crate) fn chance(self) -> i32 {
+        let attack = self.level + self.power;
+        let armor_score = i32::from(self.armor) * 300 / 4;
+        match self.rule {
+            HitRule::Vanilla { unique_nearby } if unique_nearby || attack > 0 => {
+                (150 - (armor_score + attack * 3)).max(5)
+            }
+            HitRule::Patched if attack > 0 => (150 - armor_score / (attack * 3)).clamp(5, 100),
+            _ => 5,
+        }
+    }
+}

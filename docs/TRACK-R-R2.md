@@ -262,3 +262,13 @@ bounce timer, queues `R100` and Enter, and clears the in-shop flag.
 Positive rod-plan coverage is required in the saved lane, where the
 scenario reaches it. Fresh smoke and Zoo still require receipts and
 check every rod observation they encounter.
+
+## Physical blow reduction and hit chance
+
+After scoring a blow, the caller reads the current damage reduction
+and the typed calculation keeps the zero floor. Full-damage estimates
+skip the hit calculation. Partial estimates preserve the integer
+armor formula and five-percent minimum. The vanilla rule can exceed
+100 percent and considers a nearby unique even at zero attack power.
+The patched rule retains its distinct arithmetic and upper limit.
+The callers keep their original blow order and effect-specific scores.
