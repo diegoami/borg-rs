@@ -335,7 +335,7 @@ pub fn borg_freedom(st: &mut BorgState, y: i32, x: i32) -> i32 {
     f
 }
 
-/// The common part of `borg_caution_phase` and `borg_caution_teleport`:
+/// The common part of `borg_safe_to_phase` and `borg_caution_teleport`:
 /// simulate 100 jumps of range `dis` and count the "scary" landing grids.
 ///
 /// `skip_unknown` is the unknown-grid test for a candidate grid. As in C,
@@ -437,7 +437,7 @@ fn count_scary(
 }
 
 /// Help determine if PHASE_DOOR seems like a good idea
-pub fn borg_caution_phase(st: &mut BorgState, emergency: i32, turns: i32) -> bool {
+pub fn borg_safe_to_phase(st: &mut BorgState, emergency: i32, turns: i32) -> bool {
     // must have the ability
     if st.borg.tr(BI_APHASE) == 0 {
         return false;
@@ -767,7 +767,7 @@ pub fn borg_escape(st: &mut BorgState, b_q: i32) -> bool {
                     || borg_spell_fail(st, TELEPORT_LEVEL, tmp_allow_fail + 9)
                     // try phase at least, with some hedging of the safety of
                     // landing zone
-                    || (borg_caution_phase(st, 75, 2)
+                    || (borg_safe_to_phase(st, 75, 2)
                         && (borg_read_scroll(st, st.item_val.sv_scroll_phase_door)
                             || borg_activate_item(st, st.act.tele_phase)
                             || borg_spell_fail(st, PHASE_DOOR, tmp_allow_fail)
@@ -872,7 +872,7 @@ pub fn borg_escape(st: &mut BorgState, b_q: i32) -> bool {
             return true;
         }
         // Phase door, if useful
-        if borg_caution_phase(st, 50, 2)
+        if borg_safe_to_phase(st, 50, 2)
             && borg_timer(st, st.borg.time.antisummon) > 50
             && (borg_spell(st, PHASE_DOOR)
                 || borg_spell(st, PORTAL)
@@ -898,7 +898,7 @@ pub fn borg_escape(st: &mut BorgState, b_q: i32) -> bool {
     {
         // Phase door, if useful
         if borg_escape_stair(st)
-            || (borg_caution_phase(st, 25, 2)
+            || (borg_safe_to_phase(st, 25, 2)
                 && borg_timer(st, st.borg.time.antisummon) > 50
                 && (borg_spell_fail(st, PHASE_DOOR, allow_fail)
                     || borg_spell_fail(st, PORTAL, allow_fail)
@@ -933,7 +933,7 @@ pub fn borg_escape(st: &mut BorgState, b_q: i32) -> bool {
             return true;
         }
         // Phase door, if useful
-        if borg_caution_phase(st, 75, 2)
+        if borg_safe_to_phase(st, 75, 2)
             && borg_timer(st, st.borg.time.antisummon) > 50
             && (borg_spell_fail(st, PHASE_DOOR, allow_fail)
                 || borg_spell_fail(st, PORTAL, allow_fail)
@@ -997,7 +997,7 @@ pub fn borg_escape(st: &mut BorgState, b_q: i32) -> bool {
     {
         // Phase door, if useful
         if borg_escape_stair(st)
-            || (borg_caution_phase(st, 20, 2)
+            || (borg_safe_to_phase(st, 20, 2)
                 && borg_timer(st, st.borg.time.antisummon) > 50
                 && (borg_spell_fail(st, PHASE_DOOR, allow_fail)
                     || borg_spell_fail(st, PORTAL, allow_fail)
@@ -1057,7 +1057,7 @@ pub fn borg_escape(st: &mut BorgState, b_q: i32) -> bool {
         // Emergency Phase door if a weak mage
         if ((st.borg.tr(BI_CLASS) == CLASS_MAGE || st.borg.tr(BI_CLASS) == CLASS_NECROMANCER)
             && st.borg.tr(BI_CLEVEL) <= 35)
-            && borg_caution_phase(st, 65, 2)
+            && borg_safe_to_phase(st, 65, 2)
             && borg_timer(st, st.borg.time.antisummon) > 50
             && (borg_spell_fail(st, PHASE_DOOR, allow_fail)
                 || borg_activate_item(st, st.act.tele_phase)
@@ -1080,7 +1080,7 @@ pub fn borg_escape(st: &mut BorgState, b_q: i32) -> bool {
     {
         // Phase door, if useful
         if borg_escape_stair(st)
-            || (borg_caution_phase(st, 20, 2)
+            || (borg_safe_to_phase(st, 20, 2)
                 && (borg_spell_fail(st, PHASE_DOOR, allow_fail)
                     || borg_spell_fail(st, PORTAL, allow_fail)
                     || borg_activate_item(st, st.act.tele_phase)
@@ -1134,7 +1134,7 @@ pub fn borg_escape(st: &mut BorgState, b_q: i32) -> bool {
         // Emergency Phase door if a weak mage
         if ((st.borg.tr(BI_CLASS) == CLASS_MAGE || st.borg.tr(BI_CLASS) == CLASS_NECROMANCER)
             && st.borg.tr(BI_CLEVEL) <= 8)
-            && borg_caution_phase(st, 65, 2)
+            && borg_safe_to_phase(st, 65, 2)
             && (borg_spell_fail(st, PHASE_DOOR, allow_fail)
                 || borg_activate_item(st, st.act.tele_phase)
                 || borg_read_scroll(st, st.item_val.sv_scroll_phase_door)
@@ -1159,7 +1159,7 @@ pub fn borg_escape(st: &mut BorgState, b_q: i32) -> bool {
     {
         // Phase door, if useful
         if borg_escape_stair(st)
-            || (borg_caution_phase(st, 20, 2)
+            || (borg_safe_to_phase(st, 20, 2)
                 && borg_timer(st, st.borg.time.antisummon) > 50
                 && (borg_spell_fail(st, PHASE_DOOR, allow_fail)
                     || borg_spell_fail(st, PORTAL, allow_fail)
@@ -1213,7 +1213,7 @@ pub fn borg_escape(st: &mut BorgState, b_q: i32) -> bool {
     if st.borg.times_twitch > 50 {
         // Phase door, if useful
         if borg_escape_stair(st)
-            || (borg_caution_phase(st, 20, 2)
+            || (borg_safe_to_phase(st, 20, 2)
                 && borg_timer(st, st.borg.time.antisummon) > 50
                 && (borg_spell_fail(st, PHASE_DOOR, allow_fail)
                     || borg_spell_fail(st, PORTAL, allow_fail)

@@ -1,0 +1,351 @@
+Native gate
+Total: 966/966 passed (100.0%)
+Total: 5/5
+
+Ring layouts
+fixed/unrestricted/both: 3 keys, passed
+fixed/unrestricted/left: 2 keys, passed
+fixed/unrestricted/right: 2 keys, passed
+fixed/munchkin/both: 3 keys, passed
+fixed/munchkin/left: 2 keys, passed
+fixed/munchkin/right: 2 keys, passed
+fixed/lunal/both: 3 keys, passed
+fixed/lunal/left: 2 keys, passed
+fixed/lunal/right: 2 keys, passed
+fixed/normal/both: 3 keys, passed
+fixed/normal/left: 2 keys, passed
+fixed/normal/right: 2 keys, passed
+
+Light-map geometry
+torch   known_floor_matches_personal_light  GEOMETRY mode=torch strength=2 differences=0 center_first=1
+lantern   known_floor_matches_personal_light  GEOMETRY mode=lantern strength=3 differences=0 center_first=1
+edge   known_floor_matches_personal_light  GEOMETRY mode=edge strength=3 differences=0 center_first=1
+bright   known_floor_matches_personal_light  GEOMETRY mode=bright strength=7 differences=0 center_first=1
+wall   known_floor_matches_personal_light  GEOMETRY mode=wall strength=7 differences=0 center_first=1
+unlight   known_floor_matches_personal_light  GEOMETRY mode=unlight strength=1 differences=0 center_first=1
+
+Stair and rebirth
+stairphase-34/unrestricted: five before/carry/after rows verified
+stairphase-34/munchkin: five before/carry/after rows verified
+stairphase-34/lunal: five before/carry/after rows verified
+stairphase-34/normal: five before/carry/after rows verified
+rebirthkey-52/unrestricted: five before/carry/after rows verified
+rebirthkey-52/munchkin: five before/carry/after rows verified
+rebirthkey-52/lunal: five before/carry/after rows verified
+rebirthkey-52/normal: five before/carry/after rows verified
+
+Monster slots
+before/source: exact endpoint and control rows verified
+before/unrestricted: exact endpoint and control rows verified
+before/munchkin: exact endpoint and control rows verified
+before/lunal: exact endpoint and control rows verified
+before/normal: exact endpoint and control rows verified
+after/source: exact endpoint and control rows verified
+after/unrestricted: exact endpoint and control rows verified
+after/munchkin: exact endpoint and control rows verified
+after/lunal: exact endpoint and control rows verified
+after/normal: exact endpoint and control rows verified
+
+Health-bar comparison
+source/base/cross: OK
+source/fix/cross: OK
+source/base/cross-full: OK
+source/fix/cross-full: OK
+source/base/shoot: OK
+source/fix/shoot: OK
+source/base/shoot-full: OK
+source/fix/shoot-full: OK
+source/base/one: OK
+source/fix/one: OK
+source/base/two: OK
+source/fix/two: OK
+source/base/full: OK
+source/fix/full: OK
+source/base/zero: OK
+source/fix/zero: OK
+source/base/live-cross: OK
+source/fix/live-cross: OK
+source/base/live-cross-full: OK
+source/fix/live-cross-full: OK
+source/base/shoot-hp0: OK
+source/fix/shoot-hp0: OK
+source/base/live-cross-hp0: OK
+source/fix/live-cross-hp0: OK
+source/base/play-cross: OK
+source/fix/play-cross: OK
+source/base/dragon-sleep: OK
+source/fix/dragon-sleep: OK
+source/base/dragon-awake: OK
+source/fix/dragon-awake: OK
+unrestricted/base/cross: OK
+unrestricted/fix/cross: OK
+unrestricted/base/cross-full: OK
+unrestricted/fix/cross-full: OK
+unrestricted/base/shoot: OK
+unrestricted/fix/shoot: OK
+unrestricted/base/shoot-full: OK
+unrestricted/fix/shoot-full: OK
+unrestricted/base/one: OK
+unrestricted/fix/one: OK
+unrestricted/base/two: OK
+unrestricted/fix/two: OK
+unrestricted/base/full: OK
+unrestricted/fix/full: OK
+unrestricted/base/zero: OK
+unrestricted/fix/zero: OK
+unrestricted/base/live-cross: OK
+unrestricted/fix/live-cross: OK
+unrestricted/base/live-cross-full: OK
+unrestricted/fix/live-cross-full: OK
+unrestricted/base/shoot-hp0: OK
+unrestricted/fix/shoot-hp0: OK
+unrestricted/base/live-cross-hp0: OK
+unrestricted/fix/live-cross-hp0: OK
+unrestricted/base/play-cross: OK
+unrestricted/fix/play-cross: OK
+unrestricted/base/dragon-sleep: OK
+unrestricted/fix/dragon-sleep: OK
+unrestricted/base/dragon-awake: OK
+unrestricted/fix/dragon-awake: OK
+munchkin/base/cross: OK
+munchkin/fix/cross: OK
+munchkin/base/cross-full: OK
+munchkin/fix/cross-full: OK
+munchkin/base/shoot: OK
+munchkin/fix/shoot: OK
+munchkin/base/shoot-full: OK
+munchkin/fix/shoot-full: OK
+munchkin/base/one: OK
+munchkin/fix/one: OK
+munchkin/base/two: OK
+munchkin/fix/two: OK
+munchkin/base/full: OK
+munchkin/fix/full: OK
+munchkin/base/zero: OK
+munchkin/fix/zero: OK
+munchkin/base/live-cross: OK
+munchkin/fix/live-cross: OK
+munchkin/base/live-cross-full: OK
+munchkin/fix/live-cross-full: OK
+munchkin/base/shoot-hp0: OK
+munchkin/fix/shoot-hp0: OK
+munchkin/base/live-cross-hp0: OK
+munchkin/fix/live-cross-hp0: OK
+munchkin/base/play-cross: OK
+munchkin/fix/play-cross: OK
+munchkin/base/dragon-sleep: OK
+munchkin/fix/dragon-sleep: OK
+munchkin/base/dragon-awake: OK
+munchkin/fix/dragon-awake: OK
+lunal/base/cross: OK
+lunal/fix/cross: OK
+lunal/base/cross-full: OK
+lunal/fix/cross-full: OK
+lunal/base/shoot: OK
+lunal/fix/shoot: OK
+lunal/base/shoot-full: OK
+lunal/fix/shoot-full: OK
+lunal/base/one: OK
+lunal/fix/one: OK
+lunal/base/two: OK
+lunal/fix/two: OK
+lunal/base/full: OK
+lunal/fix/full: OK
+lunal/base/zero: OK
+lunal/fix/zero: OK
+lunal/base/live-cross: OK
+lunal/fix/live-cross: OK
+lunal/base/live-cross-full: OK
+lunal/fix/live-cross-full: OK
+lunal/base/shoot-hp0: OK
+lunal/fix/shoot-hp0: OK
+lunal/base/live-cross-hp0: OK
+lunal/fix/live-cross-hp0: OK
+lunal/base/play-cross: OK
+lunal/fix/play-cross: OK
+lunal/base/dragon-sleep: OK
+lunal/fix/dragon-sleep: OK
+lunal/base/dragon-awake: OK
+lunal/fix/dragon-awake: OK
+normal/base/cross: OK
+normal/fix/cross: OK
+normal/base/cross-full: OK
+normal/fix/cross-full: OK
+normal/base/shoot: OK
+normal/fix/shoot: OK
+normal/base/shoot-full: OK
+normal/fix/shoot-full: OK
+normal/base/one: OK
+normal/fix/one: OK
+normal/base/two: OK
+normal/fix/two: OK
+normal/base/full: OK
+normal/fix/full: OK
+normal/base/zero: OK
+normal/fix/zero: OK
+normal/base/live-cross: OK
+normal/fix/live-cross: OK
+normal/base/live-cross-full: OK
+normal/fix/live-cross-full: OK
+normal/base/shoot-hp0: OK
+normal/fix/shoot-hp0: OK
+normal/base/live-cross-hp0: OK
+normal/fix/live-cross-hp0: OK
+normal/base/play-cross: OK
+normal/fix/play-cross: OK
+normal/base/dragon-sleep: OK
+normal/fix/dragon-sleep: OK
+normal/base/dragon-awake: OK
+normal/fix/dragon-awake: OK
+
+Zero-HP comparison
+source/fix/cross: OK
+source/zero/cross: OK
+source/fix/cross-full: OK
+source/zero/cross-full: OK
+source/fix/shoot: OK
+source/zero/shoot: OK
+source/fix/shoot-full: OK
+source/zero/shoot-full: OK
+source/fix/one: OK
+source/zero/one: OK
+source/fix/two: OK
+source/zero/two: OK
+source/fix/full: OK
+source/zero/full: OK
+source/fix/zero: OK
+source/zero/zero: OK
+source/fix/live-cross: OK
+source/zero/live-cross: OK
+source/fix/live-cross-full: OK
+source/zero/live-cross-full: OK
+source/fix/shoot-hp0: OK
+source/zero/shoot-hp0: OK
+source/fix/live-cross-hp0: OK
+source/zero/live-cross-hp0: OK
+source/fix/play-cross: OK
+source/zero/play-cross: OK
+source/fix/dragon-sleep: OK
+source/zero/dragon-sleep: OK
+source/fix/dragon-awake: OK
+source/zero/dragon-awake: OK
+unrestricted/fix/cross: OK
+unrestricted/zero/cross: OK
+unrestricted/fix/cross-full: OK
+unrestricted/zero/cross-full: OK
+unrestricted/fix/shoot: OK
+unrestricted/zero/shoot: OK
+unrestricted/fix/shoot-full: OK
+unrestricted/zero/shoot-full: OK
+unrestricted/fix/one: OK
+unrestricted/zero/one: OK
+unrestricted/fix/two: OK
+unrestricted/zero/two: OK
+unrestricted/fix/full: OK
+unrestricted/zero/full: OK
+unrestricted/fix/zero: OK
+unrestricted/zero/zero: OK
+unrestricted/fix/live-cross: OK
+unrestricted/zero/live-cross: OK
+unrestricted/fix/live-cross-full: OK
+unrestricted/zero/live-cross-full: OK
+unrestricted/fix/shoot-hp0: OK
+unrestricted/zero/shoot-hp0: OK
+unrestricted/fix/live-cross-hp0: OK
+unrestricted/zero/live-cross-hp0: OK
+unrestricted/fix/play-cross: OK
+unrestricted/zero/play-cross: OK
+unrestricted/fix/dragon-sleep: OK
+unrestricted/zero/dragon-sleep: OK
+unrestricted/fix/dragon-awake: OK
+unrestricted/zero/dragon-awake: OK
+munchkin/fix/cross: OK
+munchkin/zero/cross: OK
+munchkin/fix/cross-full: OK
+munchkin/zero/cross-full: OK
+munchkin/fix/shoot: OK
+munchkin/zero/shoot: OK
+munchkin/fix/shoot-full: OK
+munchkin/zero/shoot-full: OK
+munchkin/fix/one: OK
+munchkin/zero/one: OK
+munchkin/fix/two: OK
+munchkin/zero/two: OK
+munchkin/fix/full: OK
+munchkin/zero/full: OK
+munchkin/fix/zero: OK
+munchkin/zero/zero: OK
+munchkin/fix/live-cross: OK
+munchkin/zero/live-cross: OK
+munchkin/fix/live-cross-full: OK
+munchkin/zero/live-cross-full: OK
+munchkin/fix/shoot-hp0: OK
+munchkin/zero/shoot-hp0: OK
+munchkin/fix/live-cross-hp0: OK
+munchkin/zero/live-cross-hp0: OK
+munchkin/fix/play-cross: OK
+munchkin/zero/play-cross: OK
+munchkin/fix/dragon-sleep: OK
+munchkin/zero/dragon-sleep: OK
+munchkin/fix/dragon-awake: OK
+munchkin/zero/dragon-awake: OK
+lunal/fix/cross: OK
+lunal/zero/cross: OK
+lunal/fix/cross-full: OK
+lunal/zero/cross-full: OK
+lunal/fix/shoot: OK
+lunal/zero/shoot: OK
+lunal/fix/shoot-full: OK
+lunal/zero/shoot-full: OK
+lunal/fix/one: OK
+lunal/zero/one: OK
+lunal/fix/two: OK
+lunal/zero/two: OK
+lunal/fix/full: OK
+lunal/zero/full: OK
+lunal/fix/zero: OK
+lunal/zero/zero: OK
+lunal/fix/live-cross: OK
+lunal/zero/live-cross: OK
+lunal/fix/live-cross-full: OK
+lunal/zero/live-cross-full: OK
+lunal/fix/shoot-hp0: OK
+lunal/zero/shoot-hp0: OK
+lunal/fix/live-cross-hp0: OK
+lunal/zero/live-cross-hp0: OK
+lunal/fix/play-cross: OK
+lunal/zero/play-cross: OK
+lunal/fix/dragon-sleep: OK
+lunal/zero/dragon-sleep: OK
+lunal/fix/dragon-awake: OK
+lunal/zero/dragon-awake: OK
+normal/fix/cross: OK
+normal/zero/cross: OK
+normal/fix/cross-full: OK
+normal/zero/cross-full: OK
+normal/fix/shoot: OK
+normal/zero/shoot: OK
+normal/fix/shoot-full: OK
+normal/zero/shoot-full: OK
+normal/fix/one: OK
+normal/zero/one: OK
+normal/fix/two: OK
+normal/zero/two: OK
+normal/fix/full: OK
+normal/zero/full: OK
+normal/fix/zero: OK
+normal/zero/zero: OK
+normal/fix/live-cross: OK
+normal/zero/live-cross: OK
+normal/fix/live-cross-full: OK
+normal/zero/live-cross-full: OK
+normal/fix/shoot-hp0: OK
+normal/zero/shoot-hp0: OK
+normal/fix/live-cross-hp0: OK
+normal/zero/live-cross-hp0: OK
+normal/fix/play-cross: OK
+normal/zero/play-cross: OK
+normal/fix/dragon-sleep: OK
+normal/zero/dragon-sleep: OK
+normal/fix/dragon-awake: OK
+normal/zero/dragon-awake: OK

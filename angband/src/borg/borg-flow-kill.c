@@ -104,6 +104,21 @@ const char *borg_race_name(int r_idx)
 }
 
 /*
+ * Estimate a monster's percentage of hit points from its health bar,
+ * rounded the way the game draws the bar (ui-display.c).
+ */
+static int borg_estimate_percentage_of_hp(const struct monster *m_ptr)
+{
+    int pct;
+
+    if (!m_ptr->maxhp)
+        return 100;
+
+    pct = 100L * m_ptr->hp / MAX(m_ptr->maxhp, 1);
+    return (pct < 10) ? 10 : (pct < 90) ? (pct / 10 + 1) * 10 : 100;
+}
+
+/*
  * Update a "new" monster
  */
 static void borg_update_kill_new(int i)
@@ -138,14 +153,8 @@ static void borg_update_kill_new(int i)
      * Kill->power is used a lot in borg_danger,
      * for calculating damage from breath attacks.
      */
-    if (m_ptr->maxhp) {
-        /* Cheat the "percent" of health */
-        pct = 100L * m_ptr->hp / ((m_ptr->maxhp > 1) ? m_ptr->maxhp : 1);
-    } else {
-        pct = 100;
-    }
-
     /* Compute estimated HP based on number of * in monster health bar */
+    pct          = borg_estimate_percentage_of_hp(m_ptr);
     kill->power  = (m_ptr->maxhp * pct) / 100;
     kill->injury = 100 - pct;
 
@@ -271,14 +280,8 @@ static void borg_update_kill_old(int i)
      * for calculating damage from breath attacks.
      */
 
-    if (m_ptr->maxhp) {
-        /* Cheat the "percent" of health */
-        pct = 100L * m_ptr->hp / ((m_ptr->maxhp > 1) ? m_ptr->maxhp : 1);
-    } else {
-        pct = 100;
-    }
-
     /* Compute estimated HP based on number of * in monster health bar */
+    pct          = borg_estimate_percentage_of_hp(m_ptr);
     kill->power  = (m_ptr->maxhp * pct) / 100;
     kill->injury = 100 - pct;
 
@@ -731,8 +734,11 @@ static int borg_new_kill(unsigned int r_idx, int y, int x)
         /* Note */
         borg_note("# Too many monsters");
 
-        /* Pick a random monster */
-        n = randint1(borg_kills_nxt - 1) + 1;
+        /* Pick a random victim among the active slots 1..borg_kills_nxt-1.
+         * Slot 255 is allocated storage but outside the active range: the
+         * tracking scans stop before it, so a record placed there is
+         * never refreshed or forgotten (#656). */
+        n = randint0(borg_kills_nxt - 1) + 1;
 
         /* Kill it */
         borg_delete_kill(n);
@@ -2850,7 +2856,7 @@ void borg_near_monster_type(int dist)
  * Good Idea on two levels:
  * 1.  We are the right class, we got some good ranged weapons
  * 2.  The possible landing grids are ok.
- * Almost a copy of the borg_caution_phase above.
+ * Almost a copy of the borg_safe_to_phase in borg-escape.c.
  * The emergency is the number of dangerous grids out of 100
  * that we tolerate.  If we have 80, then we accept the risk
  * of landing on a grid that is 80% likely to be bad.  A low
