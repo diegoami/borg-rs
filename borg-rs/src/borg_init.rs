@@ -171,6 +171,14 @@ pub const BORG_SETTINGS: [BorgSetting; BORG_MAX_SETTINGS as usize + 5 * cfg!(fea
     b(c"borg_self_lunal", false),
 ];
 
+/// Settings exposed by the active C reference, with their Rust storage indices.
+pub(crate) fn target_settings() -> impl Iterator<Item = (usize, &'static BorgSetting)> {
+    let patched_only = BORG_RESTORE_IGNORE_SETTINGS as usize + 1..BORG_MAX_SETTINGS as usize;
+    BORG_SETTINGS.iter().enumerate().filter(move |(index, _)| {
+        !cfg!(feature = "vanilla-angband") || !patched_only.contains(index)
+    })
+}
+
 /// What a retired setting may still say in an old borg.txt (borg-rs#60).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum RetiredInert {
@@ -395,7 +403,7 @@ pub(crate) fn default_txt_file() -> Vec<Vec<u8>> {
         b"# Check your original install for borg.txt and \n".to_vec(),
         b"# replace this one with the delivered version. \n\n".to_vec(),
     ];
-    for s in &BORG_SETTINGS {
+    for (_, s) in target_settings() {
         let name = s.name.to_str().expect("ASCII setting name");
         if s.kind == b'b' {
             let v = if s.default_value != 0 {
@@ -1120,7 +1128,7 @@ mod tests {
         assert_eq!(BORG_SETTINGS[BORG_TOWN_FOOD_TRIP as usize].name, c"borg_town_food_trip");
         assert_eq!(BORG_SETTINGS[BORG_TRIP_POLICY as usize].name, c"borg_trip_policy");
         assert_eq!(BORG_SETTINGS[BORG_TRIP_RETURN_GOLD as usize].name, c"borg_trip_return_gold");
-        assert_eq!(BORG_MAX_SETTINGS as usize, BORG_SETTINGS.len());
+        assert_eq!(BORG_MAX_SETTINGS as usize, BORG_TOWN_RANGER_MISSILE_TURNS as usize + 1);
         assert_eq!(BORG_SETTINGS[BORG_TOWN_TARGET_DEPTH as usize].name, c"borg_town_target_depth");
         assert_eq!(BORG_SETTINGS[BORG_TOWN_TRIP_TURNS as usize].name, c"borg_town_trip_turns");
         assert_eq!(BORG_SETTINGS[BORG_TOWN_W_GOLD as usize].name, c"borg_town_w_gold");
@@ -1187,6 +1195,7 @@ mod tests {
     /// warning and changes nothing; a line that would enable a removed mode
     /// fails start-up and names the setting; no line re-enables a mode.
     #[test]
+    #[cfg(not(feature = "vanilla-angband"))]
     fn retired_settings_migrate_or_reject() {
         let run = |data: &[u8]| {
             let mut env = FakeTxt::new(data);
@@ -1259,6 +1268,21 @@ mod tests {
     }
 
     #[test]
+    #[cfg(feature = "vanilla-angband")]
+    fn upstream_modes_are_parsed_and_rejected_when_enabled() {
+        for line in [
+            &b"borg_munchkin_start = TRUE\n"[..],
+            b"borg_lunal_mode = TRUE\n",
+            b"borg_self_lunal = TRUE\n",
+        ] {
+            let mut env = FakeTxt::new(line);
+            let (found, old) = read_txt_settings(&mut env);
+            assert!(finish_txt_settings(&mut env, found, old));
+            assert!(env.st.init.init_failure);
+        }
+    }
+
+    #[test]
     fn buying_strategy_settings_parse_and_validate() {
         use crate::borg_headers::borg_h::*;
         let (cfg, _) = cfg_of(
@@ -1287,6 +1311,20 @@ mod tests {
         assert!(text.starts_with("# BORG.txt default settings \n"));
         assert!(text.contains("\n\nborg_verbose = FALSE\nborg_worships_damage = FALSE\n"));
         assert!(text.contains("\nborg_respawn_class = -1\n"));
+        if cfg!(feature = "vanilla-angband") {
+            let expected = UPSTREAM_SETTINGS.iter().map(|(name, kind, value)| {
+                let value = match (*kind, *value) {
+                    (b'b', 0) => "FALSE".to_string(),
+                    (b'b', _) => "TRUE".to_string(),
+                    (_, value) => value.to_string(),
+                };
+                (name.to_string(), value)
+            });
+            let generated = borg_txt_settings(&text);
+            assert_eq!(generated.len(), UPSTREAM_SETTINGS.len());
+            assert!(expected.into_iter().all(|setting| generated.contains(&setting)));
+            return;
+        }
         assert!(text.ends_with(
             "borg_buy_strategy_default = 0\n\
              borg_buy_strategy_current_classes = 0\nborg_buy_strategy_reserve410_classes = 0\n\
@@ -1492,9 +1530,9 @@ mod tests {
     fn retired_settings_left_the_table() {
         for r in RETIRED_SETTINGS {
             let name = r.name.to_str().unwrap();
-            assert!(setting(name).is_none(), "{name} is retired but still in the table");
             let upstream = UPSTREAM_SETTINGS.iter().find(|(n, ..)| *n == name).map(|(_, k, _)| *k);
             let family = RETIRED_FAMILY_SETTINGS.iter().find(|(n, _)| *n == name).map(|(_, k)| *k);
+            assert_eq!(setting(name).is_some(), cfg!(feature = "vanilla-angband") && upstream.is_some(), "{name}");
             assert_eq!(upstream.or(family), Some(r.kind), "{name}");
         }
     }
@@ -1505,7 +1543,7 @@ mod tests {
     #[test]
     fn upstream_defaults_are_unchanged() {
         for (name, kind, default) in UPSTREAM_SETTINGS {
-            if retired_setting(name).is_some() {
+            if !cfg!(feature = "vanilla-angband") && retired_setting(name).is_some() {
                 continue;
             }
             let s = setting(name).unwrap_or_else(|| panic!("{name} is missing from the table"));
@@ -1575,7 +1613,7 @@ mod tests {
         }
         let (retired, live): (Vec<_>, Vec<_>) =
             entries.iter().partition(|(name, ..)| retired_setting(name).is_some());
-        assert_eq!(live.len(), BORG_SETTINGS.len());
+        assert_eq!(live.len(), BORG_MAX_SETTINGS as usize);
         for (i, (name, kind, value)) in live.iter().enumerate() {
             let s = &BORG_SETTINGS[i];
             assert_eq!(s.name.to_str().unwrap(), *name);
@@ -1599,7 +1637,7 @@ mod tests {
         let harness = borg_txt_settings(include_str!("../../harness/borg.txt"));
         let shipped = borg_txt_settings(include_str!("../../angband/src/borg/borg.txt"));
         assert_eq!(harness, shipped, "the two borg.txt copies disagree");
-        for s in BORG_SETTINGS.iter() {
+        for s in &BORG_SETTINGS[..BORG_MAX_SETTINGS as usize] {
             let name = s.name.to_str().unwrap();
             assert!(
                 harness.iter().any(|(n, _)| n == name),

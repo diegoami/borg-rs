@@ -22,6 +22,8 @@ jobs:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
       - run: sudo apt-get update -qq && sudo apt-get install -y -qq bc libx11-dev
+      - name: Test the vanilla Rust build
+        run: cargo test --locked --release --features vanilla-angband
       - name: Compare upstream C with Borg-rs
         run: harness/vanilla/check.sh "$RUNNER_TEMP/vanilla-parity"
       - name: Retain vanilla parity evidence

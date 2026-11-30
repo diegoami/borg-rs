@@ -44,6 +44,10 @@ and that Rust linked zero C Borg objects. The output directory keeps each
 run, its manifests, the first differences on failure, and the link audit.
 [Smoke recipes](../harness/suites/smoke)
 
+The first validated corpus records 3/3 C/C and 3/3 C/Rust matches.
+The Rust link audit matched all 154 engine objects and found zero C Borg
+objects. [First vanilla reference](../harness/reference/angband/c14fa18b0c94c29904ce834f243a5d2af1152935)
+
 Stored oracles live at `harness/reference/angband/<upstream-sha>/`.
 Subsequent runs also compare fresh C output with the stored oracle for
 that pin. The comparator checks the target and upstream SHA in the

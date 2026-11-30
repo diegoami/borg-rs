@@ -74,9 +74,10 @@ suite c c-repeat
 "$STAGE/harness/diff" --suite smoke --expect-impl c "$OUT/c-first" "$OUT/c-repeat" | tee "$OUT/c-reproducibility.log"
 
 REFERENCE="harness/reference/angband/$UPSTREAM_COMMIT/smoke"
-if git -C "$ROOT" cat-file -e "$PORT_COMMIT:$REFERENCE"; then
-    git -C "$ROOT" archive "$PORT_COMMIT" -- "$REFERENCE" | tar -x -C "$STAGE"
-    "$STAGE/harness/diff" --suite smoke --expect-impl c "$STAGE/$REFERENCE" "$OUT/c-first" | tee "$OUT/frozen-reference.log"
+if git -C "$ROOT" cat-file -e "$PORT_COMMIT:$REFERENCE" 2>/dev/null; then
+    mkdir "$OUT/reference"
+    git -C "$ROOT" archive "$PORT_COMMIT" -- "$REFERENCE" | tar -x -C "$OUT/reference"
+    "$STAGE/harness/diff" --suite smoke --expect-impl c "$OUT/reference/$REFERENCE" "$OUT/c-first" | tee "$OUT/frozen-reference.log"
 fi
 
 build rust

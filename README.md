@@ -9,7 +9,7 @@ includes tools to play, record, replay and review Borg sessions.
 | Track | Source | Borg-rs checkpoints | Validation |
 | --- | --- | --- | --- |
 | **Patched C parity** | Selected [patched-borg-c](https://github.com/diegoami/patched-borg-c) milestones, historically better-borg-c | Impact milestones tagged `4.2.6-impact-vN`. The v16 carry is tagged [`4.2.6-impact-v16`](https://github.com/diegoami/borg-rs/releases/tag/4.2.6-impact-v16). | Compare Rust with the pinned patched C Borg on the same engine, data and run inputs. See the [adoption record](docs/adoption/c-v16r/README.md), [validation receipt](docs/validation/2026-11-29-c-v16r/README.md) and [fork corrections](docs/FORK-CORRECTIONS.md). |
-| **Vanilla Angband parity** | A selected upstream [Angband](https://github.com/angband/angband) release or snapshot, pinned to its full commit SHA | Proposed namespace `angband-reference/<upstream-tag>`. The first target is [`4.2.6-297-gc14fa18b0`](https://github.com/angband/angband/releases/tag/4.2.6-297-gc14fa18b0), the engine base used for v16R. Status is planned. | Run the upstream C Borg twice with stock settings to establish a reproducible reference, then compare Rust on the same inputs. The first checkpoint covers the three smoke cases and requires identical keypress, message and game-state logs. |
+| **Vanilla Angband parity** | A selected upstream [Angband](https://github.com/angband/angband) release or snapshot, pinned to its full commit SHA | Proposed namespace `angband-reference/<upstream-tag>`. The first validated target is [`4.2.6-297-gc14fa18b0`](https://github.com/angband/angband/releases/tag/4.2.6-297-gc14fa18b0), the engine base used for v16R. | Two upstream C runs and the Rust run matched across all three stock-settings smoke cases on keys, messages and game state. See the [vanilla parity guide](docs/ANGBAND-REFERENCE.md). |
 | **Borg family** | Rust strategy development based on the accepted impact v10 snapshot | Reviewed variants can use `4.2.6-impact-v10-<variant>` tags. | Compare each variant with its declared control using its own strategy tests and outcome measures. The strategy registry and validation scope are in [docs/FAMILY.md](docs/FAMILY.md). |
 
 Each parity checkpoint records the source pins, harness changes, effective
@@ -18,8 +18,7 @@ live under `harness/reference/angband/<upstream-sha>/`. The upstream SHA
 identifies the C reference, and the checkpoint tag identifies the validated
 Borg-rs commit. See [docs/STATUS.md](docs/STATUS.md) for milestone history
 and [the reference catalogue](harness/reference/README.md) for existing
-corpora. See the [vanilla parity guide](docs/ANGBAND-REFERENCE.md) to run
-the upstream smoke check.
+corpora.
 
 ## Installing
 

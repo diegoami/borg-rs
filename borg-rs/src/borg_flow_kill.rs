@@ -3259,7 +3259,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn tracked_health_matches_health_bar_segments() {
+    fn tracked_health_matches_reference() {
         let mut monster = MonsterView {
             midx: 1,
             grid: loc { x: 0, y: 0 },
@@ -3272,7 +3272,7 @@ mod tests {
             mimics: false,
         };
         let mut kill = BorgKill::default();
-        for (hp, maxhp, power, injury) in [
+        let patched = [
             (0, 0, 0, 0),
             (0, 9, 0, 90),
             (1, 13, 1, 90),
@@ -3281,7 +3281,10 @@ mod tests {
             (89, 100, 90, 10),
             (90, 100, 100, 0),
             (101, 100, 100, 0),
-        ] {
+        ];
+        let vanilla = [(0, 0, 0, 0), (0, 9, 0, 100), (1, 13, 0, 93), (101, 100, 101, -1)];
+        let cases: &[_] = if cfg!(feature = "vanilla-angband") { &vanilla } else { &patched };
+        for &(hp, maxhp, power, injury) in cases {
             monster.hp = hp;
             monster.maxhp = maxhp;
             set_health(&mut kill, &monster);
