@@ -39,19 +39,26 @@ ENTRIES = (
     "device_failure", "device_readiness", "activation_match", "pack_slot", "wear_preference", "backup_swap",
     "trade_quantity", "store_price", "trade_preference", "trade_keys",
     "flow_risk", "flow_budget", "flow_tie", "flow_cell",
-    "stair_eligibility", "up_stair_search",
+    "stair_eligibility", "up_stair_search", "dungeon_plan",
 )
 SAVED_COVERAGE = frozenset({
     "rod_rest", "elemental_spell", "summon_threat", "breath_threat", "special_spell_threat",
     "back_away_danger", "ammo_choice", "defence_improvement", "resistance_projection",
     "attack_wait_effects", "device_failure", "device_readiness", "activation_match", "backup_swap",
 })
-SAVED_EFFECTS = ("clear_combat_waiting", "wear_trial", "flow_tie_draw", "flow_cache_reset",
+SAVED_EFFECTS = ("clear_combat_waiting", "wear_trial", "flow_tie_draw", "flow_cache_reset", "dungeon_phase",
                  "trade_Buy", "trade_Sell", "trade_TakeFromHome", "trade_DepositAtHome",
                  "command_Buy", "command_Sell", "command_TakeFromHome", "command_DepositAtHome")
 ZOO_COVERAGE = frozenset({"back_away_tie"})
 STREAMS = ("keys.log", "messages.log", "state.log", "summary.json")
 EFFECTS_LOG = "track-r-effects.jsonl"
+DUNGEON_PHASE_ACTIONS = {
+    "Encounter": 18,
+    "Resources": 21,
+    "ResumeExploration": 5,
+    "VaultSearch": 6,
+    "DeepSearch": 4,
+}
 REST_EFFECTS = {
     "healing": (("note", None), ("keys", ord("&")), ("reset_bounce", None),
                 ("reset_invisibility", None)),
@@ -299,7 +306,8 @@ def effect_receipt(path, policy_calls):
                            "resistance_projection", "clear_combat_waiting", "combat_wait", "wear_trial",
                            "trade_trial", "trade_Buy", "trade_Sell", "trade_TakeFromHome",
                            "trade_DepositAtHome", "trade_command", "command_Buy", "command_Sell",
-                           "command_TakeFromHome", "command_DepositAtHome", "flow_tie_draw", "flow_cache_reset"), 0)
+                           "command_TakeFromHome", "command_DepositAtHome", "flow_tie_draw", "flow_cache_reset",
+                           "dungeon_phase", *(f"dungeon_{phase}" for phase in DUNGEON_PHASE_ACTIONS)), 0)
     with path.open() as stream:
         rows = (json.loads(line) for line in stream)
         for event in rows:
@@ -376,6 +384,14 @@ def effect_receipt(path, policy_calls):
                 if any(event[field] is not True for field in ("grid_flags_cleared", "queue_reset", "consumed")):
                     raise ValueError(f"{path}: flow cache reset left stale state")
                 counts[kind] += 1
+            elif kind == "dungeon_phase":
+                phase, attempts, succeeded = event["phase"], event["attempts"], event["succeeded"]
+                limit = DUNGEON_PHASE_ACTIONS[phase]
+                if (type(attempts) is not int or type(succeeded) is not bool
+                        or not 1 <= attempts <= limit or (not succeeded and attempts != limit)):
+                    raise ValueError(f"{path}: invalid dungeon {phase} stop")
+                counts[kind] += 1
+                counts[f"dungeon_{phase}"] += 1
             elif kind == "clear_combat_waiting":
                 if event["waiting"] is not False:
                     raise ValueError(f"{path}: combat wait flag was not cleared")
@@ -458,6 +474,7 @@ def effect_receipt(path, policy_calls):
                            ("wear_trial", "wear_preference"),
                            ("trade_trial", "trade_preference"),
                            ("trade_command", "trade_keys"),
+                           ("dungeon_phase", "dungeon_plan"),
                            ("attack_selection", "attack_selection"), ("defence_selection", "defence_selection"), ("landing_draws", "landing_risk"),
                            ("healing_rest", "healing_rest"), ("mana_rest", "mana_rest"),
                            ("rod_rest", "rod_rest"),

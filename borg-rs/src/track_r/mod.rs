@@ -10,6 +10,7 @@ use std::sync::{Mutex, OnceLock};
 pub(crate) mod assessment;
 pub(crate) mod caution;
 pub(crate) mod combat;
+pub(crate) mod dungeon;
 pub(crate) mod effects;
 pub(crate) mod equipment;
 pub(crate) mod escape;
@@ -140,9 +141,10 @@ enum Entry {
     FlowCell,
     StairEligibility,
     UpStairSearch,
+    DungeonPlan,
 }
 
-const ENTRIES: [Entry; 89] = [
+const ENTRIES: [Entry; 90] = [
     Entry::WallLike,
     Entry::MonsterDanger,
     Entry::GridDanger,
@@ -232,6 +234,7 @@ const ENTRIES: [Entry; 89] = [
     Entry::FlowCell,
     Entry::StairEligibility,
     Entry::UpStairSearch,
+    Entry::DungeonPlan,
 ];
 
 impl Entry {
@@ -326,6 +329,7 @@ impl Entry {
             Self::FlowCell => "flow_cell",
             Self::StairEligibility => "stair_eligibility",
             Self::UpStairSearch => "up_stair_search",
+            Self::DungeonPlan => "dungeon_plan",
         }
     }
 }
@@ -879,6 +883,13 @@ pub(crate) fn up_stair_search(
     native: fn(navigation::UpStairSearch) -> navigation::StairSpread,
 ) -> navigation::StairSpread {
     decide(Entry::UpStairSearch, native(input), || input.spread(), || format!("\"{input:?}\""))
+}
+
+pub(crate) fn dungeon_plan(
+    phase: dungeon::DungeonPhase,
+    native: fn(dungeon::DungeonPhase) -> dungeon::DungeonPlan,
+) -> dungeon::DungeonPlan {
+    decide(Entry::DungeonPlan, native(phase), || phase.plan(), || format!("\"{phase:?}\""))
 }
 
 pub(crate) fn caution_move(

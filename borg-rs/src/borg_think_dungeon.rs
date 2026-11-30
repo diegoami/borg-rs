@@ -81,6 +81,9 @@ use crate::headers::list_tvals_h::TV_DIGGING;
 use crate::headers::ui_event_h::keycode_t;
 use crate::headers::z_type_h::loc;
 use crate::state::BorgState;
+use crate::track_r;
+use crate::track_r::dungeon::{DungeonAction, DungeonPhase, DungeonPlan, FlowGoal};
+use crate::track_r::effects::Effect;
 
 /// borg-think-dungeon.c globals: the current level "feeling".
 #[derive(Default)]
@@ -536,6 +539,133 @@ fn boost_bravery(st: &mut BorgState, n: i32, to: i32, before: impl FnOnce(&mut B
     done
 }
 
+fn native_dungeon_plan(phase: DungeonPhase) -> DungeonPlan {
+    use DungeonAction::*;
+    use FlowGoal::*;
+    DungeonPlan(match phase {
+        DungeonPhase::Encounter => &[
+            Learn,
+            ArmDigger,
+            ArmUnarmed,
+            DigCorridor,
+            Attack,
+            Wear,
+            SwapRings,
+            WearRings,
+            Continue(Take),
+            Collect { visible: true, range: 5 },
+            WearRings,
+            RemoveEquipment,
+            DumpQuiver,
+            CheckLight,
+            Continue(Recover),
+            RecoverNow,
+            FindRecovery(50),
+            Buff,
+        ],
+        DungeonPhase::Resources => &[
+            Continue(Take),
+            Collect { visible: false, range: 5 },
+            Vein { visible: true, range: 5 },
+            Continue(Kill),
+            Hunt { visible: true, range: 20 },
+            Continue(Take),
+            Collect { visible: false, range: 10 },
+            Vein { visible: false, range: 10 },
+            Continue(Kill),
+            Continue(Vault),
+            Aim,
+            UseItems,
+            Identify,
+            Enchant,
+            Recharge,
+            DropJunk,
+            MakeSpace,
+            DropHeavy,
+            Continue(Take),
+            Collect { visible: true, range: 250 },
+            Vein { visible: true, range: 250 },
+        ],
+        DungeonPhase::ResumeExploration => &[
+            Continue(Misc),
+            Continue(Dark),
+            Continue(Extra),
+            Continue(Bore),
+            Continue(Vault),
+        ],
+        DungeonPhase::VaultSearch => &[
+            HuntVaultRange,
+            Collect { visible: false, range: 35 },
+            Vein { visible: false, range: 35 },
+            ExcavateVault,
+            FindVault(35),
+            ExploreNearby,
+        ],
+        DungeonPhase::DeepSearch => &[
+            Hunt { visible: false, range: 250 },
+            Collect { visible: false, range: 250 },
+            Vein { visible: false, range: 250 },
+            ExploreNearby,
+        ],
+    })
+}
+
+fn execute_dungeon_action(st: &mut BorgState, action: DungeonAction) -> bool {
+    use DungeonAction::*;
+    match action {
+        Learn => borg_play_magic(st, false),
+        ArmDigger => u32::from(st.items.items[inven_wield()].tval) == TV_DIGGING && borg_wear_stuff(st),
+        ArmUnarmed => st.items.items[inven_wield()].tval == 0 && borg_wear_stuff(st),
+        DigCorridor => borg_flow_kill_corridor(st),
+        Attack => crate::borg_fight_attack::borg_attack(st, false),
+        Wear => borg_wear_stuff(st),
+        SwapRings => borg_swap_rings(st),
+        WearRings => borg_wear_rings(st),
+        Continue(goal) => borg_flow_old(st, match goal {
+            FlowGoal::Kill => GOAL_KILL,
+            FlowGoal::Take => GOAL_TAKE,
+            FlowGoal::Misc => GOAL_MISC,
+            FlowGoal::Dark => GOAL_DARK,
+            FlowGoal::Extra => GOAL_XTRA,
+            FlowGoal::Bore => GOAL_BORE,
+            FlowGoal::Vault => GOAL_VAULT,
+            FlowGoal::Recover => GOAL_RECOVER,
+        }),
+        Collect { visible, range } => borg_flow_take(st, visible, range),
+        RemoveEquipment => borg_remove_stuff(st),
+        DumpQuiver => borg_dump_quiver(st),
+        CheckLight => borg_check_light(st),
+        RecoverNow => borg_recover(st),
+        FindRecovery(range) => borg_flow_recover(st, range),
+        Buff => borg_perma_spell(st),
+        Vein { visible, range } => borg_flow_vein(st, visible, range),
+        Hunt { visible, range } => borg_flow_kill(st, visible, range),
+        Aim => borg_flow_kill_aim(st, true),
+        UseItems => borg_use_things(st),
+        Identify => borg_test_stuff(st),
+        Enchant => borg_enchanting(st),
+        Recharge => borg_recharging(st),
+        DropJunk => borg_drop_junk(st),
+        MakeSpace => borg_drop_hole(st, false),
+        DropHeavy => borg_drop_slow(st),
+        HuntVaultRange => borg_flow_kill(st, false, i32::from(engine::z_info().max_range) + 1),
+        ExcavateVault => borg_excavate_vault(st, i32::from(engine::z_info().max_range) - 2),
+        FindVault(range) => borg_flow_vault(st, range),
+        ExploreNearby => borg_flow_dark(st, true),
+    }
+}
+
+fn run_dungeon_phase(st: &mut BorgState, phase: DungeonPhase) -> bool {
+    let actions = track_r::dungeon_plan(phase, native_dungeon_plan).0;
+    let succeeded = actions.iter().position(|&action| execute_dungeon_action(st, action));
+    track_r::observe(Effect::DungeonPhase {
+        phase,
+        attempts: succeeded.map_or(actions.len(), |index| index + 1),
+        succeeded: succeeded.is_some(),
+    });
+    succeeded.is_some()
+}
+
 /// Perform an action in the dungeon
 ///
 /// Return true if a "meaningful" action was performed
@@ -790,94 +920,7 @@ pub fn borg_think_dungeon(st: &mut BorgState) -> bool {
         return true;
     }
 
-    /* Learn useful spells immediately */
-    if borg_play_magic(st, false) {
-        return true;
-    }
-
-    /* If using a digger, Wear "useful" equipment before fighting monsters */
-    if u32::from(st.items.items[inven_wield()].tval) == TV_DIGGING && borg_wear_stuff(st) {
-        return true;
-    }
-
-    /* If not using anything, Wear "useful" equipment before fighting monsters
-     */
-    if st.items.items[inven_wield()].tval == 0 && borg_wear_stuff(st) {
-        return true;
-    }
-
-    /* Dig an anti-summon corridor */
-    if borg_flow_kill_corridor(st) {
-        return true;
-    }
-
-    /* Attack monsters */
-    if crate::borg_fight_attack::borg_attack(st, false) {
-        return true;
-    }
-
-    /* Wear things that need to be worn, but try to avoid swap loops */
-    /* if (borg_best_stuff()) return true; */
-    if borg_wear_stuff(st) {
-        return true;
-    }
-    if borg_swap_rings(st) {
-        return true;
-    }
-    if borg_wear_rings(st) {
-        return true;
-    }
-
-    /* Continue flowing towards objects */
-    if borg_flow_old(st, GOAL_TAKE) {
-        return true;
-    }
-
-    /* Find a really close object */
-    if borg_flow_take(st, true, 5) {
-        return true;
-    }
-
-    /* Remove "backwards" rings */
-    /* Only do this in Stores to avoid loops     if (borg_swap_rings()) return
-     * (true); */
-
-    /* Repair "backwards" rings */
-    if borg_wear_rings(st) {
-        return true;
-    }
-
-    /* Remove stuff that is useless or detrimental */
-    if borg_remove_stuff(st) {
-        return true;
-    }
-    if borg_dump_quiver(st) {
-        return true;
-    }
-
-    /* Check the light */
-    if borg_check_light(st) {
-        return true;
-    }
-
-    /* Continue flowing to a safe grid on which I may recover */
-    if borg_flow_old(st, GOAL_RECOVER) {
-        return true;
-    }
-
-    /* Recover from damage */
-    if borg_recover(st) {
-        return true;
-    }
-
-    /* Attempt to find a grid which is safe and I can recover on it.  This
-     * should work closely with borg_recover. */
-    if borg_flow_recover(st, 50) {
-        return true;
-    }
-
-    /* Perform "cool" perma spells */
-    if borg_perma_spell(st) {
+    if run_dungeon_phase(st, DungeonPhase::Encounter) {
         return true;
     }
 
@@ -1053,109 +1096,7 @@ pub fn borg_think_dungeon(st: &mut BorgState) -> bool {
         /* Have the borg excavate the dungeon with Stone to Mud */
     }
 
-    /* Continue flowing towards objects */
-    if borg_flow_old(st, GOAL_TAKE) {
-        return true;
-    }
-
-    /* Find a really close object */
-    if borg_flow_take(st, false, 5) {
-        return true;
-    }
-    if borg_flow_vein(st, true, 5) {
-        return true;
-    }
-
-    /* Continue flowing towards (the hopefully close) monsters */
-    if borg_flow_old(st, GOAL_KILL) {
-        return true;
-    }
-
-    /* Find a really close monster */
-    if borg_flow_kill(st, true, 20) {
-        return true;
-    }
-
-    /* Continue flowing towards objects */
-    if borg_flow_old(st, GOAL_TAKE) {
-        return true;
-    }
-
-    /* Find a really close object */
-    if borg_flow_take(st, false, 10) {
-        return true;
-    }
-    if borg_flow_vein(st, false, 10) {
-        return true;
-    }
-
-    /* Continue flowing towards monsters */
-    if borg_flow_old(st, GOAL_KILL) {
-        return true;
-    }
-
-    /* Continue towards a vault */
-    if borg_flow_old(st, GOAL_VAULT) {
-        return true;
-    }
-
-    /* Find a viewable monster and line up a shot on him */
-    if borg_flow_kill_aim(st, true) {
-        return true;
-    }
-
-    /*** Deal with inventory objects ***/
-
-    /* check for anything that should be inscribed */
-    /* if (borg_inscribe_food()) return true; */
-
-    /* Use things */
-    if borg_use_things(st) {
-        return true;
-    }
-
-    /* Identify unknown things */
-    if borg_test_stuff(st) {
-        return true;
-    }
-
-    /* Enchant things */
-    if borg_enchanting(st) {
-        return true;
-    }
-
-    /* Recharge things */
-    if borg_recharging(st) {
-        return true;
-    }
-
-    /* Drop junk */
-    if borg_drop_junk(st) {
-        return true;
-    }
-
-    /* Drop items to make space */
-    if borg_drop_hole(st, false) {
-        return true;
-    }
-
-    /* Drop items if we are slow */
-    if borg_drop_slow(st) {
-        return true;
-    }
-
-    /*** Flow towards objects ***/
-
-    /* Continue flowing towards objects */
-    if borg_flow_old(st, GOAL_TAKE) {
-        return true;
-    }
-
-    /* Find a (viewable) object */
-    if borg_flow_take(st, true, 250) {
-        return true;
-    }
-    if borg_flow_vein(st, true, 250) {
+    if run_dungeon_phase(st, DungeonPhase::Resources) {
         return true;
     }
 
@@ -1232,79 +1173,15 @@ pub fn borg_think_dungeon(st: &mut BorgState) -> bool {
         }
     }
 
-    /*** Exploration ***/
-
-    /* Continue flowing (see below) */
-    if borg_flow_old(st, GOAL_MISC) {
+    if run_dungeon_phase(st, DungeonPhase::ResumeExploration) {
         return true;
     }
 
-    /* Continue flowing (see below) */
-    if borg_flow_old(st, GOAL_DARK) {
+    if st.borg.status.vault && run_dungeon_phase(st, DungeonPhase::VaultSearch) {
         return true;
     }
 
-    /* Continue flowing (see below) */
-    if borg_flow_old(st, GOAL_XTRA) {
-        return true;
-    }
-
-    /* Continue flowing (see below) */
-    if borg_flow_old(st, GOAL_BORE) {
-        return true;
-    }
-
-    if borg_flow_old(st, GOAL_VAULT) {
-        return true;
-    }
-
-    /*** Explore the dungeon ***/
-
-    if st.borg.status.vault {
-        /* Chase close monsters */
-        if borg_flow_kill(st, false, i32::from(engine::z_info().max_range) + 1) {
-            return true;
-        }
-
-        /* Chase close objects */
-        if borg_flow_take(st, false, 35) {
-            return true;
-        }
-        if borg_flow_vein(st, false, 35) {
-            return true;
-        }
-
-        /* Excavate a vault safely */
-        if borg_excavate_vault(st, i32::from(engine::z_info().max_range) - 2) {
-            return true;
-        }
-
-        /* Find a vault to excavate */
-        if borg_flow_vault(st, 35) {
-            return true;
-        }
-
-        /* Explore close interesting grids */
-        if borg_flow_dark(st, true) {
-            return true;
-        }
-    }
-
-    /* Chase old monsters */
-    if borg_flow_kill(st, false, 250) {
-        return true;
-    }
-
-    /* Chase old objects */
-    if borg_flow_take(st, false, 250) {
-        return true;
-    }
-    if borg_flow_vein(st, false, 250) {
-        return true;
-    }
-
-    /* Explore interesting grids */
-    if borg_flow_dark(st, true) {
+    if run_dungeon_phase(st, DungeonPhase::DeepSearch) {
         return true;
     }
 

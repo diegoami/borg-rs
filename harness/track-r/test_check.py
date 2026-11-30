@@ -36,6 +36,7 @@ class GateTests(unittest.TestCase):
         entries["wear_preference"]["calls"] = 1
         entries["trade_preference"]["calls"] = 4
         entries["trade_keys"]["calls"] = 4
+        entries["dungeon_plan"]["calls"] = 1
         entries["combat_cure"]["calls"] = 1
         entries["attack_selection"]["calls"] = 3
         entries["defence_selection"]["calls"] = 3
@@ -98,6 +99,7 @@ class GateTests(unittest.TestCase):
               for kind in ("Buy", "Sell", "TakeFromHome", "DepositAtHome")),
             {"event": "flow_tie_draw", "bound": 3, "draw": 1},
             {"event": "flow_cache_reset", "grid_flags_cleared": True, "queue_reset": True, "consumed": True},
+            {"event": "dungeon_phase", "phase": "Encounter", "attempts": 2, "succeeded": True},
             {"event": "combat_scores", "domain": "Defence", "candidates": 3,
              "checksum": "8b117fbd2eae33bf", "best": {"index": -1, "score": 0}, "executed": None},
             {"event": "caution_response", "response": "DefendFirst",
@@ -226,6 +228,14 @@ class GateTests(unittest.TestCase):
         self.assertFalse(self.gate())
         report = json.loads((self.output / "comparison.json").read_text())
         self.assertTrue(any("trade command order or goal reset differs" in failure for failure in report["failures"]))
+
+    def test_injected_dungeon_phase_stops_after_failure(self):
+        receipt = self.dirs["switch"] / EFFECTS_LOG
+        receipt.write_text(receipt.read_text().replace('"attempts": 2, "succeeded": true',
+                                                       '"attempts": 2, "succeeded": false'))
+        self.assertFalse(self.gate())
+        report = json.loads((self.output / "comparison.json").read_text())
+        self.assertTrue(any("invalid dungeon Encounter stop" in failure for failure in report["failures"]))
 
     def test_injected_combat_selection_outside_candidate_list(self):
         receipt = self.dirs["switch"] / EFFECTS_LOG

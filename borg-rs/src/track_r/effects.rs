@@ -4,6 +4,7 @@ use std::io::{self, Write};
 
 use super::caution::{CautionAction, CautionGoal, CautionResponse, GoalEffect, MoveEffect, StairChange, StairRule};
 use super::combat::{CombatChoice, CombatDomain, ResistanceProfile, WaitEffect};
+use super::dungeon::DungeonPhase;
 use super::escape::{DirectEscape, EmergencyCast, StandardEscapeStage};
 use super::recovery::cures::{Cure, Treatment};
 use super::recovery::{RestEffect, RestKind};
@@ -40,6 +41,7 @@ pub(crate) enum Effect {
     TradeCommand { trial: TradeTrial, queue_matches: bool, goals_cleared: bool },
     FlowTieDraw { bound: u32, draw: i32 },
     FlowCacheReset { grid_flags_cleared: bool, queue_reset: bool, consumed: bool },
+    DungeonPhase { phase: DungeonPhase, attempts: usize, succeeded: bool },
     BeginCure(Cure),
     Treatment { treatment: Treatment, succeeded: bool },
     EndCure { succeeded: bool },
@@ -90,6 +92,9 @@ impl Effect {
             }
             Self::FlowCacheReset { grid_flags_cleared, queue_reset, consumed } => {
                 writeln!(out, "{{\"event\":\"flow_cache_reset\",\"grid_flags_cleared\":{grid_flags_cleared},\"queue_reset\":{queue_reset},\"consumed\":{consumed}}}")
+            }
+            Self::DungeonPhase { phase, attempts, succeeded } => {
+                writeln!(out, "{{\"event\":\"dungeon_phase\",\"phase\":\"{phase:?}\",\"attempts\":{attempts},\"succeeded\":{succeeded}}}")
             }
             Self::BeginCure(Cure::First(cure)) => {
                 writeln!(out, "{{\"event\":\"begin_cure\",\"pass\":\"first\",\"cure\":\"{cure:?}\"}}")
