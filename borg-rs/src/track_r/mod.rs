@@ -109,9 +109,10 @@ enum Entry {
     MeleeDamage,
     MeleeHit,
     MeleePriority,
+    ProjectileDamage,
 }
 
-const ENTRIES: [Entry; 62] = [
+const ENTRIES: [Entry; 63] = [
     Entry::WallLike,
     Entry::MonsterDanger,
     Entry::GridDanger,
@@ -174,6 +175,7 @@ const ENTRIES: [Entry; 62] = [
     Entry::MeleeDamage,
     Entry::MeleeHit,
     Entry::MeleePriority,
+    Entry::ProjectileDamage,
 ];
 
 impl Entry {
@@ -241,6 +243,7 @@ impl Entry {
             Self::MeleeDamage => "melee_damage",
             Self::MeleeHit => "melee_hit",
             Self::MeleePriority => "melee_priority",
+            Self::ProjectileDamage => "projectile_damage",
         }
     }
 }
@@ -638,6 +641,16 @@ pub(crate) fn melee_hit(input: combat::MeleeHit, native: fn(combat::MeleeHit) ->
 
 pub(crate) fn melee_priority(input: combat::MeleePriority, native: fn(combat::MeleePriority) -> i32) -> i32 {
     decide(Entry::MeleePriority, native(input), || input.score(), || format!("\"{input:?}\""))
+}
+
+pub(crate) fn projectile_damage(
+    rule: combat::ProjectileRule,
+    damage: i32,
+    native: fn(combat::ProjectileRule, i32) -> i32,
+) -> i32 {
+    decide(Entry::ProjectileDamage, native(rule, damage), || rule.damage(damage), || {
+        format!("{{\"rule\":\"{rule:?}\",\"damage\":{damage}}}")
+    })
 }
 
 pub(crate) fn caution_move(

@@ -65,7 +65,7 @@ use crate::headers::z_type_h::loc;
 use crate::state::BorgState;
 use crate::track_r::combat::{
     CombatChoice, CombatDomain, CombatSelection, MeleeDamage, MeleeHit, MeleePriority, MeleeScore,
-    MeleeSlays, MeleeTarget,
+    MeleeSlays, MeleeTarget, ProjectileRule,
 };
 use crate::track_r::effects::{observe_combat_scores, OrderedPairs};
 
@@ -765,127 +765,57 @@ fn borg_launch_damage_one(st: &mut BorgState, i: i32, mut dam: i32, typ: i32, am
         BORG_ATTACK_MISSILE => {}
 
         BORG_ATTACK_ARROW => {
-            let mut mult = borg_best_mult(&bow, r);
-            mult = mult.max(borg_best_mult(&ammo, r));
-            dam *= mult;
-            /* don't point blank non-uniques */
-            if cur_dis == 1 && !rf(r, RF_UNIQUE) {
-                dam /= 5;
-            }
-            /* Do I hit regularly? (80%)*/
-            if chance < armor * 8 / 10 {
-                dam = 0;
-            }
+            let bow_multiplier = borg_best_mult(&bow, r);
+            let rule = ProjectileRule::Arrow {
+                multiplier: bow_multiplier.max(borg_best_mult(&ammo, r)),
+                point_blank_nonunique: cur_dis == 1 && !rf(r, RF_UNIQUE),
+                chance,
+                armor,
+            };
+            dam = crate::track_r::projectile_damage(rule, dam, native_projectile_damage);
         }
 
-        /* Pure damage */
         BORG_ATTACK_MANA => {
-            if st.borg.near.unique != 0
-                && st.borg.has[st.item_val.kv_potion_restore_mana as usize] > 3
-            {
-                dam *= 2;
-            }
+            let boost = st.borg.near.unique != 0
+                && st.borg.has[st.item_val.kv_potion_restore_mana as usize] > 3;
+            dam = crate::track_r::projectile_damage(ProjectileRule::DoubleIf(boost), dam, native_projectile_damage);
         }
 
         /* Meteor -- powerful magic missile */
         BORG_ATTACK_METEOR => {}
 
-        /* Acid */
-        BORG_ATTACK_ACID => {
-            if rf(r, RF_IM_ACID) {
-                dam = 0;
-            }
+        BORG_ATTACK_ACID | BORG_ATTACK_ELEC | BORG_ATTACK_FIRE | BORG_ATTACK_COLD
+        | BORG_ATTACK_POIS | BORG_ATTACK_ICE => {
+            let (immunity, vulnerability) = match typ as u32 {
+                BORG_ATTACK_ACID => (RF_IM_ACID, None),
+                BORG_ATTACK_ELEC => (RF_IM_ELEC, None),
+                BORG_ATTACK_FIRE => (RF_IM_FIRE, Some(RF_HURT_FIRE)),
+                BORG_ATTACK_COLD => (RF_IM_COLD, Some(RF_HURT_COLD)),
+                BORG_ATTACK_POIS => (RF_IM_POIS, None),
+                _ => (RF_IM_COLD, None),
+            };
+            let rule = ProjectileRule::Element {
+                immune: rf(r, immunity),
+                vulnerable: vulnerability.is_some_and(|flag| rf(r, flag)),
+            };
+            dam = crate::track_r::projectile_damage(rule, dam, native_projectile_damage);
         }
 
-        /* Electricity */
-        BORG_ATTACK_ELEC => {
-            if rf(r, RF_IM_ELEC) {
-                dam = 0;
-            }
-        }
-
-        /* Fire damage */
-        BORG_ATTACK_FIRE => {
-            if rf(r, RF_IM_FIRE) {
-                dam = 0;
-            }
-            if rf(r, RF_HURT_FIRE) {
-                dam *= 2;
-            }
-        }
-
-        /* Cold */
-        BORG_ATTACK_COLD => {
-            if rf(r, RF_IM_COLD) {
-                dam = 0;
-            }
-            if rf(r, RF_HURT_COLD) {
-                dam *= 2;
-            }
-        }
-
-        /* Poison */
-        BORG_ATTACK_POIS => {
-            if rf(r, RF_IM_POIS) {
-                dam = 0;
-            }
-        }
-
-        /* Ice */
-        BORG_ATTACK_ICE => {
-            if rf(r, RF_IM_COLD) {
-                dam = 0;
-            }
-        }
-
-        /* Holy Orb */
         BORG_ATTACK_HOLY_ORB => {
-            if rf(r, RF_EVIL) {
-                dam *= 2;
-            }
+            let rule = ProjectileRule::DoubleIf(rf(r, RF_EVIL));
+            dam = crate::track_r::projectile_damage(rule, dam, native_projectile_damage);
         }
 
-        /* dispel undead */
-        BORG_ATTACK_DISP_UNDEAD => {
-            if !rf(r, RF_UNDEAD) {
-                dam = 0;
-            }
-        }
-
-        /* dispel spirits */
-        BORG_ATTACK_DISP_SPIRITS => {
-            if !rf(r, RF_SPIRIT) {
-                dam = 0;
-            }
-        }
-
-        /*  Dispel Evil */
-        BORG_ATTACK_DISP_EVIL => {
-            if !rf(r, RF_EVIL) {
-                dam = 0;
-            }
-        }
-
-        /*  Dispel life: the game's drain only hurts living monsters
-         * (nonliving is undead or nonliving). */
-        BORG_ATTACK_DRAIN_LIFE => {
-            if rf(r, RF_NONLIVING) || rf(r, RF_UNDEAD) {
-                dam = 0;
-            }
-        }
-
-        /*  Holy Word */
-        BORG_ATTACK_HOLY_WORD => {
-            if !rf(r, RF_EVIL) {
-                dam = 0;
-            }
-        }
-
-        /* Weak Lite */
-        BORG_ATTACK_LIGHT_WEAK => {
-            if !rf(r, RF_HURT_LIGHT) {
-                dam = 0;
-            }
+        BORG_ATTACK_DISP_UNDEAD | BORG_ATTACK_DISP_SPIRITS | BORG_ATTACK_DISP_EVIL
+        | BORG_ATTACK_DRAIN_LIFE | BORG_ATTACK_HOLY_WORD | BORG_ATTACK_LIGHT_WEAK => {
+            let applies = match typ as u32 {
+                BORG_ATTACK_DISP_UNDEAD => rf(r, RF_UNDEAD),
+                BORG_ATTACK_DISP_SPIRITS => rf(r, RF_SPIRIT),
+                BORG_ATTACK_DISP_EVIL | BORG_ATTACK_HOLY_WORD => rf(r, RF_EVIL),
+                BORG_ATTACK_DRAIN_LIFE => !(rf(r, RF_NONLIVING) || rf(r, RF_UNDEAD)),
+                _ => rf(r, RF_HURT_LIGHT),
+            };
+            dam = crate::track_r::projectile_damage(ProjectileRule::DamageIf(applies), dam, native_projectile_damage);
         }
 
         /* Drain Life */
@@ -1315,6 +1245,39 @@ fn borg_launch_damage_one(st: &mut BorgState, i: i32, mut dam: i32, typ: i32, am
 
     /* Damage */
     dam
+}
+
+fn native_projectile_damage(rule: ProjectileRule, mut damage: i32) -> i32 {
+    match rule {
+        ProjectileRule::Arrow { multiplier, point_blank_nonunique, chance, armor } => {
+            damage *= multiplier;
+            if point_blank_nonunique {
+                damage /= 5;
+            }
+            if chance < armor * 8 / 10 {
+                damage = 0;
+            }
+        }
+        ProjectileRule::Element { immune, vulnerable } => {
+            if immune {
+                damage = 0;
+            }
+            if vulnerable {
+                damage *= 2;
+            }
+        }
+        ProjectileRule::DoubleIf(applies) => {
+            if applies {
+                damage *= 2;
+            }
+        }
+        ProjectileRule::DamageIf(applies) => {
+            if !applies {
+                damage = 0;
+            }
+        }
+    }
+    damage
 }
 
 /// `if (rsf_has(r_ptr->spell_flags, flag)) { dam *= 3; dam /= 9; }`
@@ -4613,6 +4576,28 @@ pub fn borg_attack(st: &mut BorgState, boosted_bravery: bool) -> bool {
 
     /* Success */
     true
+}
+
+#[cfg(test)]
+mod projectile_tests {
+    use super::{native_projectile_damage, ProjectileRule};
+
+    #[test]
+    fn track_r_projectile_damage_preserves_arrow_cutoff_and_immunity_order() {
+        use ProjectileRule::*;
+
+        for (rule, expected) in [
+            (Arrow { multiplier: 3, point_blank_nonunique: true, chance: 80, armor: 100 }, 10),
+            (Arrow { multiplier: 3, point_blank_nonunique: false, chance: 79, armor: 100 }, 0),
+            (Element { immune: true, vulnerable: true }, 0),
+            (Element { immune: false, vulnerable: true }, 34),
+            (DamageIf(false), 0),
+            (DoubleIf(false), 17),
+        ] {
+            assert_eq!(native_projectile_damage(rule, 17), expected);
+            assert_eq!(rule.damage(17), expected);
+        }
+    }
 }
 
 #[cfg(test)]

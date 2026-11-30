@@ -34,3 +34,11 @@ floors the result at one before the target's HP cap and priority bonuses.
 The damage multiplier takes the strongest applicable slay or brand.
 After the hit estimate, melee caps damage before class adjustments,
 then weighs uniques, breeders, summoners and questors in donor order.
+
+## Basic projectile damage
+
+Arrow damage takes the strongest bow or ammo multiplier, applies
+point-blank conservation and then checks armor. Six elemental forms
+apply immunity and vulnerability in donor order. Mana, Holy Orb,
+dispels, Drain Life, Holy Word and weak light apply their original
+resource and target rules before general target weighting.
