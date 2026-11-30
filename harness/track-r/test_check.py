@@ -7,7 +7,7 @@ from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 import unittest
 
-from check import ARMS, EFFECTS_LOG, ENTRIES, STREAMS, Build, comparison, saved_outcome, zoo_paths
+from check import ARMS, EFFECTS_LOG, ENTRIES, SAVED_COVERAGE, STREAMS, Build, comparison, saved_outcome, zoo_paths
 
 
 class GateTests(unittest.TestCase):
@@ -35,6 +35,7 @@ class GateTests(unittest.TestCase):
         entries["emergency_escape"]["calls"] = 1
         entries["cheap_recovery"]["calls"] = 1
         entries["later_recovery"]["calls"] = 1
+        entries["rod_rest"]["calls"] = 0
         entries["healing_rest"]["calls"] = 1
         entries["mana_rest"]["calls"] = 1
         first = {"input": 5000, "native": 2000, "candidate": 2001} if mismatches else None
@@ -72,14 +73,21 @@ class GateTests(unittest.TestCase):
         ]
         (self.dirs[arm] / EFFECTS_LOG).write_text("".join(json.dumps(event) + "\n" for event in events))
 
-    def gate(self, same=True, planned_cells=3):
+    def gate(self, same=True, planned_cells=3, require_saved=False):
+        required = ENTRIES if require_saved else tuple(entry for entry in ENTRIES if entry not in SAVED_COVERAGE)
         diff = SimpleNamespace(compare_run=lambda *_: same)
         with contextlib.redirect_stderr(io.StringIO()), contextlib.redirect_stdout(io.StringIO()):
             return comparison({"1": self.dirs}, self.builds, diff, self.output,
-                              self.outcomes, planned_cells)
+                              self.outcomes, planned_cells, required)
 
     def test_valid(self):
         self.assertTrue(self.gate())
+
+    def test_saved_suite_requires_executed_rod_recharge(self):
+        self.assertTrue(self.gate())
+        self.assertFalse(self.gate(require_saved=True))
+        report = json.loads((self.output / "comparison.json").read_text())
+        self.assertIn("check: rod_rest has no coverage", report["failures"])
 
     def test_actual_gameplay_difference(self):
         self.assertFalse(self.gate(same=False))

@@ -34,13 +34,16 @@ impl RecoveryRoll {
 pub(crate) enum RestKind {
     Healing,
     Mana,
+    RechargeRod,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum RestEffect {
     NoteHealing,
     NoteMana,
+    NoteRodRecharge,
     RestUntil(u8),
+    Rest100Turns,
     ResetBounceTimer,
     ResetInvisibilityTimer,
     LeaveShop,
@@ -61,6 +64,7 @@ impl RestKind {
                 ResetInvisibilityTimer,
             ]),
             Self::Mana => RestPlan(&[NoteMana, RestUntil(b'*'), LeaveShop]),
+            Self::RechargeRod => RestPlan(&[NoteRodRecharge, ResetBounceTimer, Rest100Turns, LeaveShop]),
         }
     }
 }

@@ -169,7 +169,7 @@ with its RNG intact and runs to an exact 25,000-turn cap or death.
 The gate checks the origin depths and requires a rejected Teleport
 landing in the depth-85 donor trace and a successful melee hit on
 Morgoth in the depth-100 trace. The full traces must then match in
-both candidate modes. The four donor saves and all replay attempts
+both candidate modes. The generated saves and all replay attempts
 are kept with the saved-lane evidence.
 
 ## First step of a retreat
@@ -248,3 +248,17 @@ reads stay in place, including the HP check before selecting forced
 critical healing. The poison recipe retains both attempts at the
 fast-recovery mushroom. Receipts mark the recovery pass and compare
 the order and outcome of the treatments actually attempted.
+
+## Rod recharge
+
+A fifth saved control uses the recorded [depth-78 Warrior](../harness/saves/captured-extended/README.md)
+with a pinned save hash. It uses the original natural scenario's seeded
+load and cheat-death flag, then stops at turn 3,010,001. All arms must
+validate the input hash and loaded turn, and the donor must announce an
+actual rod recharge. The native caller still checks rods and rest safety
+in its original order. The typed plan announces recharge, resets the
+bounce timer, queues `R100` and Enter, and clears the in-shop flag.
+
+Positive rod-plan coverage is required in the saved lane, where the
+scenario reaches it. Fresh smoke and Zoo still require receipts and
+check every rod observation they encounter.
