@@ -44,6 +44,7 @@ use crate::headers::obj_properties_h::OBJ_MOD_MAX;
 use crate::headers::object_h::{ELEM_MAX, EL_INFO_HATES, EL_INFO_IGNORE};
 use crate::headers::ui_event_h::keycode_t;
 use crate::state::BorgState;
+use crate::track_r::town::TradeQuantity;
 
 /// `CLASS_WARRIOR` (borg-trait.h).
 const CLASS_WARRIOR: i32 = 0;
@@ -358,33 +359,44 @@ pub(crate) fn borg_object_similar(st: &BorgState, o_ptr: &borg_item, j_ptr: &bor
 /// items this is 1, but for certain items (such as ammunition)
 /// it may be higher.  -- RML
 pub fn borg_min_item_quantity(st: &mut BorgState, item: &borg_item) -> i32 {
+    let input = TradeQuantity {
+        gold: st.borg.tr(BI_GOLD),
+        item_value: item.value,
+        aware: item.aware,
+        tval: item.tval,
+        quantity: item.iqty,
+    };
+    crate::track_r::trade_quantity(input, native_trade_quantity)
+}
+
+fn native_trade_quantity(input: TradeQuantity) -> i32 {
     // Only trade in bunches if sufficient cash
-    if st.borg.tr(BI_GOLD) < 250 {
+    if input.gold < 250 {
         return 1;
     }
 
     // Don't trade expensive items in bunches
-    if item.value > 5 {
+    if input.item_value > 5 {
         return 1;
     }
 
     // Don't trade non-known items in bunches
-    if !item.aware {
+    if !input.aware {
         return 1;
     }
 
     // Only allow some types
-    match u32::from(item.tval) {
+    match u32::from(input.tval) {
         TV_SHOT | TV_ARROW | TV_BOLT => {
             // Maximum number of items
-            if item.iqty < 5 {
-                return i32::from(item.iqty);
+            if input.quantity < 5 {
+                return i32::from(input.quantity);
             }
             5
         }
         TV_FOOD => {
-            if item.iqty < 3 {
-                return i32::from(item.iqty);
+            if input.quantity < 3 {
+                return i32::from(input.quantity);
             }
             3
         }
@@ -1356,6 +1368,23 @@ pub fn borg_free_store_sell(st: &mut BorgState) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn track_r_trade_quantity_keeps_donor_bundle_boundaries() {
+        let ammo = TradeQuantity { gold: 250, item_value: 5, aware: true, tval: TV_ARROW as u8, quantity: 10 };
+        let cases = [
+            (ammo, 5),
+            (TradeQuantity { gold: 249, ..ammo }, 1),
+            (TradeQuantity { item_value: 6, ..ammo }, 1),
+            (TradeQuantity { aware: false, ..ammo }, 1),
+            (TradeQuantity { quantity: 2, ..ammo }, 2),
+            (TradeQuantity { tval: TV_FOOD as u8, ..ammo }, 3),
+        ];
+        for (input, amount) in cases {
+            assert_eq!(native_trade_quantity(input), amount);
+            assert_eq!(input.amount(), amount);
+        }
+    }
 
     fn blank() -> borg_item {
         crate::borg_item::blank_item()
