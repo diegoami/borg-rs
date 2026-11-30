@@ -1,30 +1,24 @@
 # borg-rs
 
-A faithful Rust port of the Angband Borg (`angband/src/borg/`), the
-automatic player bundled with the [Angband](https://angband.github.io/angband/)
-roguelike. The project exists to replace the Borg's original C
-implementation with an idiomatic, memory-safe Rust one that plays
-*identically* to the original: for the same seed and the same unmodified C
-game engine, the Rust Borg is verified to produce a byte-identical keypress
-stream to the C Borg. Known C bugs are kept on purpose (see
-[docs/c-bugs.md](docs/c-bugs.md)) rather than silently fixed, except for a
-narrow, documented set of crash/play-blocker corrections (see
-[docs/FORK-CORRECTIONS.md](docs/FORK-CORRECTIONS.md)).
+A Rust port of the Borg, the automatic player bundled with the
+[Angband](https://angband.github.io/angband/) roguelike. The repository also
+includes tools to play, record, replay and review Borg sessions.
 
-Beyond the port itself, the repository carries the tooling used to play,
-record, replay and review Borg sessions, and to adopt verified fixes from
-the sibling `better-borg-c` project. See [Tools](#tools) below.
+## Development and parity tracks
 
-## Status
+| Track | Source | Borg-rs checkpoints | Validation |
+| --- | --- | --- | --- |
+| **Patched C parity** | Selected [patched-borg-c](https://github.com/diegoami/patched-borg-c) milestones, historically better-borg-c | Impact milestones tagged `4.2.6-impact-vN`. The v16 carry is tagged [`4.2.6-impact-v16`](https://github.com/diegoami/borg-rs/releases/tag/4.2.6-impact-v16). | Compare Rust with the pinned patched C Borg on the same engine, data and run inputs. See the [adoption record](docs/adoption/c-v16r/README.md), [validation receipt](docs/validation/2026-11-29-c-v16r/README.md) and [fork corrections](docs/FORK-CORRECTIONS.md). |
+| **Vanilla Angband parity** | A selected upstream [Angband](https://github.com/angband/angband) release or snapshot, pinned to its full commit SHA | Proposed namespace `angband-reference/<upstream-tag>`. The first target is [`4.2.6-297-gc14fa18b0`](https://github.com/angband/angband/releases/tag/4.2.6-297-gc14fa18b0), the engine base used for v16R. Status is planned. | Run the upstream C Borg twice with stock settings to establish a reproducible reference, then compare Rust on the same inputs. The first checkpoint covers the three smoke cases and requires identical keypress, message and game-state logs. |
+| **Borg family** | Rust strategy development based on the accepted impact v10 snapshot | Reviewed variants can use `4.2.6-impact-v10-<variant>` tags. | Compare each variant with its declared control using its own strategy tests and outcome measures. The strategy registry and validation scope are in [docs/FAMILY.md](docs/FAMILY.md). |
 
-Current checkpoint: owner-accepted [M5](docs/M5-PLAN.md), tag `m5` at
-`0203227`, with independent pass and [review#2 closed](https://github.com/diegoami/borg-rs/issues/2).
-Subsequent development follows [verified better-borg-c milestones](docs/C-CONSUMER-ADOPTION.md).
-M4 remains accepted. The owner selected C milestone2's seven fixes at
-`2675d198e`; adoption/validation is tracked on [issue#6](https://github.com/diegoami/borg-rs/issues/6)
-and [the batch ledger](docs/adoption/c-m2/README.md). No new Rust milestone
-acceptance is inferred. See [docs/STATUS.md](docs/STATUS.md) for the full,
-up-to-date milestone history.
+Each parity checkpoint records the source pins, harness changes, effective
+configuration and suite results that support it. Vanilla references will
+live under `harness/reference/angband/<upstream-sha>/`. The upstream SHA
+identifies the C reference, and the checkpoint tag identifies the validated
+Borg-rs commit. See [docs/STATUS.md](docs/STATUS.md) for milestone history
+and [the reference catalogue](harness/reference/README.md) for existing
+corpora.
 
 ## Installing
 

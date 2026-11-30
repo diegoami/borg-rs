@@ -1,5 +1,9 @@
 # borg-rs status
 
+The [README track overview](../README.md#development-and-parity-tracks)
+maps the patched C milestones, vanilla Angband references and Borg family
+variants to their source and validation records.
+
 Owner-directed town/trip integration (2026-11-15): the experimental feature
 is integrated with accepted M13 and the current recording/cemetery
 work. Both new policies remain off by default. The feature retires the Rust
