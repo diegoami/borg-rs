@@ -63,6 +63,7 @@ use crate::track_r::caution::{
     RetreatStep, StairApproach, StairChange, StairPlan, StairRule,
 };
 use crate::track_r::effects::Effect;
+use crate::track_r::recovery::cures::{Activation, CombatCure, CombatCurePlan, Cure, Potion, Treatment};
 use crate::track_r::recovery::{CombatHealing, CombatHealingRoll, HealingAmounts, HealingUrgency};
 
 const CLASS_WARRIOR: i32 = 0;
@@ -224,6 +225,49 @@ fn stats_needing_fix(st: &BorgState) -> i32 {
     n
 }
 
+fn native_combat_cure(cure: CombatCure) -> CombatCurePlan {
+    use Treatment::*;
+
+    CombatCurePlan(match cure {
+        CombatCure::SevereConfusion => &[
+            Quaff(Potion::StarHealing),
+            Quaff(Potion::Life),
+        ],
+        CombatCure::ManageableConfusion => &[
+            CureMindMushroom,
+            Quaff(Potion::CureSerious),
+            CureCritical { force: false },
+            Quaff(Potion::Healing),
+            StaffHealing,
+            Activate(Activation::CureConfusion),
+            StaffCuring,
+        ],
+        CombatCure::ConfusionWithStaff => &[
+            CureCritical { force: true },
+            Quaff(Potion::Healing),
+        ],
+        CombatCure::ConfusionWithoutStaff => &[
+            CureCritical { force: true },
+            Quaff(Potion::CureSerious),
+            Quaff(Potion::Healing),
+        ],
+        CombatCure::Blindness => &[
+            FastRecoveryMushroom,
+            Quaff(Potion::CureLight),
+            Quaff(Potion::CureSerious),
+            CureCritical { force: true },
+            StaffHealing,
+            StaffCuring,
+            Quaff(Potion::Healing),
+        ],
+    })
+}
+
+fn try_combat_cure(st: &mut BorgState, cure: CombatCure) -> bool {
+    let plan = crate::track_r::combat_cure(cure, native_combat_cure);
+    crate::borg_recover::try_cure(st, Cure::Combat(cure), plan.0)
+}
+
 /// Try healing.
 ///
 /// This function tries to heal the borg before trying to flee.
@@ -273,20 +317,13 @@ fn borg_heal(st: &mut BorgState, danger: i32) -> bool {
         }
         if pct_down >= 85
             && danger >= st.borg.tr(BI_CURHP) * 2
-            && (borg_quaff_potion(st, st.item_val.sv_potion_star_healing)
-                || borg_quaff_potion(st, st.item_val.sv_potion_life))
+            && try_combat_cure(st, CombatCure::SevereConfusion)
         {
             borg_note(st, "# Fixing Confusion. Level 1.a");
             return true;
         }
         if danger < st.borg.tr(BI_CURHP) + csw_heal
-            && (borg_eat(st, TV_MUSHROOM as i32, st.item_val.sv_mush_cure_mind)
-                || borg_quaff_potion(st, st.item_val.sv_potion_cure_serious)
-                || borg_quaff_crit(st, false)
-                || borg_quaff_potion(st, st.item_val.sv_potion_healing)
-                || borg_use_staff_fail(st, st.item_val.sv_staff_healing)
-                || borg_activate_item(st, st.act.cure_confusion)
-                || borg_use_staff_fail(st, st.item_val.sv_staff_curing))
+            && try_combat_cure(st, CombatCure::ManageableConfusion)
         {
             borg_note(st, "# Fixing Confusion. Level 2");
             return true;
@@ -300,8 +337,7 @@ fn borg_heal(st: &mut BorgState, danger: i32) -> bool {
             if borg_activate_failure(st, TV_STAFF as i32, st.item_val.sv_staff_teleportation)
                 > 650
                 && danger < (avoidance(st) + ccw_heal) * 15 / 10
-                && (borg_quaff_crit(st, true)
-                    || borg_quaff_potion(st, st.item_val.sv_potion_healing))
+                && try_combat_cure(st, CombatCure::ConfusionWithStaff)
             {
                 borg_note(st, "# Fixing Confusion. Level 3");
                 return true;
@@ -316,9 +352,7 @@ fn borg_heal(st: &mut BorgState, danger: i32) -> bool {
         } else {
             // If I do not have a staff to teleport, take the potion
             // and try to fix the confusion
-            if borg_quaff_crit(st, true)
-                || borg_quaff_potion(st, st.item_val.sv_potion_cure_serious)
-                || borg_quaff_potion(st, st.item_val.sv_potion_healing)
+            if try_combat_cure(st, CombatCure::ConfusionWithoutStaff)
             {
                 borg_note(st, "# Fixing Confusion. Level 5");
                 return true;
@@ -342,13 +376,7 @@ fn borg_heal(st: &mut BorgState, danger: i32) -> bool {
         if !(st.borg.tr(BI_CLASS) == CLASS_WARRIOR
             && st.borg.tr(BI_CURHP) > st.borg.tr(BI_MAXHP) / 4
             && st.borg.tr(BI_ESP) != 0)
-            && (borg_eat(st, TV_MUSHROOM as i32, st.item_val.sv_mush_fast_recovery)
-                || borg_quaff_potion(st, st.item_val.sv_potion_cure_light)
-                || borg_quaff_potion(st, st.item_val.sv_potion_cure_serious)
-                || borg_quaff_crit(st, true)
-                || borg_use_staff_fail(st, st.item_val.sv_staff_healing)
-                || borg_use_staff_fail(st, st.item_val.sv_staff_curing)
-                || borg_quaff_potion(st, st.item_val.sv_potion_healing))
+            && try_combat_cure(st, CombatCure::Blindness)
         {
             borg_note(st, "# Fixing Blindness.");
             return true;
@@ -2220,6 +2248,19 @@ mod tests {
             assert_eq!(native_caution_move(step), expected);
             assert_eq!(step.plan(), expected);
         }
+    }
+
+    #[test]
+    fn track_r_combat_cures_keep_staff_and_potion_order() {
+        for cure in [
+            CombatCure::SevereConfusion, CombatCure::ManageableConfusion, CombatCure::ConfusionWithStaff,
+            CombatCure::ConfusionWithoutStaff, CombatCure::Blindness,
+        ] {
+            assert_eq!(native_combat_cure(cure), cure.plan());
+        }
+        assert_eq!(CombatCure::ConfusionWithStaff.plan().0[0], Treatment::CureCritical { force: true });
+        assert_eq!(CombatCure::ManageableConfusion.plan().0[2], Treatment::CureCritical { force: false });
+        assert_eq!(CombatCure::Blindness.plan().0[4], Treatment::StaffHealing);
     }
 
     #[test]

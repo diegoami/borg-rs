@@ -65,6 +65,9 @@ impl Effect {
             Self::BeginCure(Cure::Later(cure)) => {
                 writeln!(out, "{{\"event\":\"begin_cure\",\"pass\":\"later\",\"cure\":\"{cure:?}\"}}")
             }
+            Self::BeginCure(Cure::Combat(cure)) => {
+                writeln!(out, "{{\"event\":\"begin_cure\",\"pass\":\"combat\",\"cure\":\"{cure:?}\"}}")
+            }
             Self::Treatment { treatment, succeeded } => {
                 writeln!(
                     out,

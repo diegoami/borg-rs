@@ -526,7 +526,7 @@ fn try_later_cure(st: &mut BorgState, cure: LaterCure, plan: &LaterPlan) -> bool
     try_cure(st, Cure::Later(cure), plan.treatments(cure))
 }
 
-fn try_cure(st: &mut BorgState, cure: Cure, treatments: &[Treatment]) -> bool {
+pub(crate) fn try_cure(st: &mut BorgState, cure: Cure, treatments: &[Treatment]) -> bool {
     crate::track_r::observe(Effect::BeginCure(cure));
     let succeeded = treatments.iter().copied().any(|treatment| {
         let succeeded = apply_treatment(st, treatment);
@@ -569,12 +569,16 @@ fn apply_treatment(st: &mut BorgState, treatment: Treatment) -> bool {
         }
         Treatment::Waybread => borg_eat(st, TV_FOOD as i32, st.item_val.sv_food_waybread),
         Treatment::StaffCuring => borg_use_staff_fail(st, st.item_val.sv_staff_curing),
+        Treatment::StaffHealing => borg_use_staff_fail(st, st.item_val.sv_staff_healing),
         Treatment::HungerScroll => borg_read_scroll(st, st.item_val.sv_scroll_satisfy_hunger),
         Treatment::Quaff(potion) => {
             let item = match potion {
                 Potion::CurePoison => st.item_val.sv_potion_cure_poison,
                 Potion::CureLight => st.item_val.sv_potion_cure_light,
                 Potion::CureSerious => st.item_val.sv_potion_cure_serious,
+                Potion::Healing => st.item_val.sv_potion_healing,
+                Potion::StarHealing => st.item_val.sv_potion_star_healing,
+                Potion::Life => st.item_val.sv_potion_life,
                 Potion::Boldness => st.item_val.sv_potion_boldness,
                 Potion::Heroism => st.item_val.sv_potion_heroism,
                 Potion::Berserk => st.item_val.sv_potion_berserk,

@@ -32,6 +32,7 @@ class GateTests(unittest.TestCase):
         entries = {name: {"calls": 42, "mismatches": 0, "first": None} for name in ENTRIES}
         entries["recovery_roll"]["calls"] = 2
         entries["combat_healing_roll"]["calls"] = 1
+        entries["combat_cure"]["calls"] = 1
         entries["landing_risk"]["calls"] = 1
         entries["caution_move"]["calls"] = 1
         entries["critical_escape"]["calls"] = 1
@@ -76,6 +77,9 @@ class GateTests(unittest.TestCase):
             {"event": "begin_cure", "pass": "first", "cure": "Poison"},
             {"event": "treatment", "treatment": "FastRecoveryMushroom", "succeeded": False},
             {"event": "treatment", "treatment": "Activate(RemFearPois)", "succeeded": True},
+            {"event": "end_cure", "succeeded": True},
+            {"event": "begin_cure", "pass": "combat", "cure": "SevereConfusion"},
+            {"event": "treatment", "treatment": "Quaff(StarHealing)", "succeeded": True},
             {"event": "end_cure", "succeeded": True},
             {"event": "direct_escape_attempt", "phase": False,
              "attempt": "DimensionDoor(5)", "succeeded": True},
