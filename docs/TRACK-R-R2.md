@@ -281,3 +281,12 @@ It applies permanent and temporary resistance before vulnerability and
 the effect-specific fear adjustment, then applies protection from evil.
 Cold keeps its temporary resistance reduction when vulnerability is
 present. Acid keeps its separate corrosion penalty and hit power.
+
+## Physical status blows
+
+The typed calculation keeps the donor's effect penalties for poison,
+disenchantment, charge drain, blindness, confusion, fear, paralysis, and
+hallucination. The caller retains hit power and short-circuit observations,
+including the player-class read for unresisted blindness and confusion.
+Resisted blows retain their base damage without the protection-from-evil
+half, as in the donor.

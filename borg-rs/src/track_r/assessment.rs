@@ -298,3 +298,41 @@ impl ElementalBlow {
         if self.protected_from_evil { damage / 2 } else { damage }
     }
 }
+
+#[derive(Clone, Copy, Debug)]
+pub(crate) enum BlowStatus {
+    Resisted,
+    Poison,
+    Disenchantment,
+    DrainCharges,
+    Blind { mage: bool },
+    Confuse { mage: bool },
+    Terrify,
+    Paralyze,
+    Hallucinate,
+}
+
+#[derive(Clone, Copy)]
+pub(crate) struct StatusBlow {
+    pub(crate) status: BlowStatus,
+    pub(crate) damage: i32,
+    pub(crate) protected_from_evil: bool,
+}
+
+impl StatusBlow {
+    pub(crate) fn score(self) -> i32 {
+        let damage = self.damage;
+        let score = match self.status {
+            BlowStatus::Resisted => return damage,
+            BlowStatus::Poison => damage + 10,
+            BlowStatus::Disenchantment => damage + 500,
+            BlowStatus::DrainCharges => damage + 20,
+            BlowStatus::Blind { mage } => damage + 10 + 75 * i32::from(mage),
+            BlowStatus::Confuse { mage } => damage + 200 + 200 * i32::from(mage),
+            BlowStatus::Terrify => damage * 2,
+            BlowStatus::Paralyze => damage + 200,
+            BlowStatus::Hallucinate => damage + 250,
+        };
+        if self.protected_from_evil { score / 2 } else { score }
+    }
+}

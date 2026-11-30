@@ -76,9 +76,10 @@ enum Entry {
     ReducedBlow,
     BlowHitChance,
     ElementalBlow,
+    StatusBlow,
 }
 
-const ENTRIES: [Entry; 30] = [
+const ENTRIES: [Entry; 31] = [
     Entry::WallLike,
     Entry::MonsterDanger,
     Entry::GridDanger,
@@ -109,6 +110,7 @@ const ENTRIES: [Entry; 30] = [
     Entry::ReducedBlow,
     Entry::BlowHitChance,
     Entry::ElementalBlow,
+    Entry::StatusBlow,
 ];
 
 impl Entry {
@@ -144,6 +146,7 @@ impl Entry {
             Self::ReducedBlow => "reduced_blow",
             Self::BlowHitChance => "blow_hit_chance",
             Self::ElementalBlow => "elemental_blow",
+            Self::StatusBlow => "status_blow",
         }
     }
 }
@@ -550,6 +553,18 @@ pub(crate) fn elemental_blow(
             "{{\"element\":\"{:?}\",\"damage\":{},\"resistant\":{},\"temporary_resistance\":{},\"vulnerable\":{},\"protected_from_evil\":{}}}",
             input.element, input.damage, input.resistant, input.temporary_resistance,
             input.vulnerable, input.protected_from_evil
+        )
+    })
+}
+
+pub(crate) fn status_blow(
+    input: assessment::StatusBlow,
+    native: fn(assessment::StatusBlow) -> i32,
+) -> i32 {
+    decide(Entry::StatusBlow, native(input), || input.score(), || {
+        format!(
+            "{{\"status\":\"{:?}\",\"damage\":{},\"protected_from_evil\":{}}}",
+            input.status, input.damage, input.protected_from_evil
         )
     })
 }
