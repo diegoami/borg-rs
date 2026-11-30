@@ -98,9 +98,10 @@ enum Entry {
     CombatHealing,
     CombatHealingRoll,
     CombatCure,
+    ThreatPressure,
 }
 
-const ENTRIES: [Entry; 52] = [
+const ENTRIES: [Entry; 53] = [
     Entry::WallLike,
     Entry::MonsterDanger,
     Entry::GridDanger,
@@ -153,6 +154,7 @@ const ENTRIES: [Entry; 52] = [
     Entry::CombatHealing,
     Entry::CombatHealingRoll,
     Entry::CombatCure,
+    Entry::ThreatPressure,
 ];
 
 impl Entry {
@@ -210,6 +212,7 @@ impl Entry {
             Self::CombatHealing => "combat_healing",
             Self::CombatHealingRoll => "combat_healing_roll",
             Self::CombatCure => "combat_cure",
+            Self::ThreatPressure => "threat_pressure",
         }
     }
 }
@@ -427,6 +430,13 @@ pub(crate) fn regional_fear_limit(
     decide(Entry::RegionalFearLimit, native(input), || input.limited(), || {
         format!("{{\"score\":{},\"depth\":{}}}", input.score, input.depth)
     })
+}
+
+pub(crate) fn threat_pressure(
+    input: assessment::ThreatPressure,
+    native: fn(assessment::ThreatPressure) -> i32,
+) -> i32 {
+    decide(Entry::ThreatPressure, native(input), || input.adjusted(), || format!("\"{input:?}\""))
 }
 
 pub(crate) fn threat_speed(
