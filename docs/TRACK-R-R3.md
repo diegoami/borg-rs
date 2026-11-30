@@ -69,3 +69,11 @@ action's minimum. Low-priority
 buffs use a strictly bounded danger window, wider for a nearby unique.
 Simulation continues to supply the danger estimates at the native
 call sites.
+
+## Resistance projections
+
+Single and combined resistance simulations save the requested flags,
+raise them for one danger estimate and restore them in the same order.
+Fire uses the value captured before the first danger estimate. The
+saved suite requires resistance projection coverage. The receipt verifies the actual raised and restored flag values for each
+projection and compares the resulting danger between candidate modes.

@@ -304,6 +304,45 @@ impl DefenceWindow {
     }
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Resistance {
+    Fire,
+    Electricity,
+    Cold,
+    Acid,
+    Poison,
+}
+
+#[derive(Clone, Copy, Debug)]
+pub(crate) enum ResistanceProfile {
+    All,
+    Single(Resistance),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct ResistancePlan(pub(crate) &'static [Resistance]);
+
+impl ResistanceProfile {
+    pub(crate) fn plan(self) -> ResistancePlan {
+        use Resistance::*;
+
+        ResistancePlan(match self {
+            Self::All => &[Fire, Electricity, Cold, Acid, Poison],
+            Self::Single(Fire) => &[Fire],
+            Self::Single(Electricity) => &[Electricity],
+            Self::Single(Cold) => &[Cold],
+            Self::Single(Acid) => &[Acid],
+            Self::Single(Poison) => &[Poison],
+        })
+    }
+}
+
+impl fmt::Display for ResistancePlan {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "\"{:?}\"", self.0)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

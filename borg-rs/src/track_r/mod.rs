@@ -116,9 +116,10 @@ enum Entry {
     DefenceFailure,
     DefenceImprovement,
     DefenceWindow,
+    ResistanceProjection,
 }
 
-const ENTRIES: [Entry; 69] = [
+const ENTRIES: [Entry; 70] = [
     Entry::WallLike,
     Entry::MonsterDanger,
     Entry::GridDanger,
@@ -188,6 +189,7 @@ const ENTRIES: [Entry; 69] = [
     Entry::DefenceFailure,
     Entry::DefenceImprovement,
     Entry::DefenceWindow,
+    Entry::ResistanceProjection,
 ];
 
 impl Entry {
@@ -262,6 +264,7 @@ impl Entry {
             Self::DefenceFailure => "defence_failure",
             Self::DefenceImprovement => "defence_improvement",
             Self::DefenceWindow => "defence_window",
+            Self::ResistanceProjection => "resistance_projection",
         }
     }
 }
@@ -696,6 +699,13 @@ pub(crate) fn defence_improvement(
 
 pub(crate) fn defence_window(input: combat::DefenceWindow, native: fn(combat::DefenceWindow) -> bool) -> bool {
     decide(Entry::DefenceWindow, native(input), || input.allows_buff(), || format!("\"{input:?}\""))
+}
+
+pub(crate) fn resistance_projection(
+    profile: combat::ResistanceProfile,
+    native: fn(combat::ResistanceProfile) -> combat::ResistancePlan,
+) -> combat::ResistancePlan {
+    decide(Entry::ResistanceProjection, native(profile), || profile.plan(), || format!("\"{profile:?}\""))
 }
 
 pub(crate) fn caution_move(
