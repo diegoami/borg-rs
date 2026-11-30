@@ -63,6 +63,7 @@ use crate::track_r::caution::{
     RetreatStep, StairApproach, StairChange, StairPlan, StairRule,
 };
 use crate::track_r::effects::Effect;
+use crate::track_r::recovery::{CombatHealing, CombatHealingRoll, HealingAmounts, HealingUrgency};
 
 const CLASS_WARRIOR: i32 = 0;
 const CLASS_MAGE: i32 = 1;
@@ -145,6 +146,41 @@ fn heal_amount(hp_down: i32, pct: i32, min: i32) -> i32 {
     }
 }
 
+fn native_combat_healing(input: CombatHealing) -> HealingAmounts {
+    let (light, serious, critical) = if input.vanilla {
+        (
+            heal_amount(input.missing_hp, 15, 15),
+            heal_amount(input.missing_hp, 20, 25),
+            heal_amount(input.missing_hp, 25, 30),
+        )
+    } else {
+        (20, 40, 60)
+    };
+    HealingAmounts { light, serious, critical, major: heal_amount(input.missing_hp, 35, 300) }
+}
+
+fn native_combat_healing_roll(input: CombatHealingRoll) -> bool {
+    let mut chance = input.draw;
+    if input.near_unique {
+        chance += 10;
+    }
+    match input.urgency {
+        HealingUrgency::LethalBeforeHealing => chance += 75,
+        HealingUrgency::OtherClass => chance -= 25,
+        HealingUrgency::PriestOrPaladin => {}
+    }
+    if input.risky {
+        chance -= 5;
+    }
+    let missing = input.percent_missing;
+    (missing <= 15 && chance < 98)
+        || ((16..=25).contains(&missing) && chance < 95)
+        || ((26..=50).contains(&missing) && chance < 80)
+        || ((51..=65).contains(&missing) && chance < 50)
+        || ((66..=74).contains(&missing) && chance < 25)
+        || (missing >= 75 && chance < 1)
+}
+
 /// How many stat drains are worth a Life potion against Morgoth
 /// (`stats_needing_fix`).
 fn stats_needing_fix(st: &BorgState) -> i32 {
@@ -206,12 +242,9 @@ fn borg_heal(st: &mut BorgState, danger: i32) -> bool {
     // Cure Light, Serious and Critical Wounds heal a fixed 20, 40 and 60
     // hit points (object.txt HEAL_HP dice, no percentage part) - patch 0133.
     // cmw_heal (30%, at least 50) is computed in C but never used.
-    let (clw_heal, csw_heal, ccw_heal) = if cfg!(feature = "vanilla-angband") {
-        (heal_amount(hp_down, 15, 15), heal_amount(hp_down, 20, 25), heal_amount(hp_down, 25, 30))
-    } else {
-        (20, 40, 60)
-    };
-    let heal_heal = heal_amount(hp_down, 35, 300);
+    let estimate = CombatHealing { missing_hp: hp_down, vanilla: cfg!(feature = "vanilla-angband") };
+    let HealingAmounts { light: clw_heal, serious: csw_heal, critical: ccw_heal, major: heal_heal } =
+        crate::track_r::combat_healing(estimate, native_combat_healing);
 
     // Quick check for rod success (used later on)
     let mut rod_good = false;
@@ -415,32 +448,25 @@ fn borg_heal(st: &mut BorgState, danger: i32) -> bool {
         return false;
     }
 
-    // Heal when wounded a percent of the time
-    let mut chance = engine::randint0(100);
-
-    // if we are fighting a unique increase the odds of healing
-    if st.borg.near.unique != 0 {
-        chance += 10;
-    }
-
-    // if danger is close to the hp and healing will help, do it
-    if danger >= st.borg.tr(BI_CURHP) && danger < st.borg.tr(BI_MAXHP) {
-        chance += 75;
+    // Heal when wounded a percent of the time.
+    let draw = engine::randint0(100);
+    crate::track_r::observe(Effect::CombatHealingDraw(draw));
+    let near_unique = st.borg.near.unique != 0;
+    let urgency = if danger >= st.borg.tr(BI_CURHP) && danger < st.borg.tr(BI_MAXHP) {
+        HealingUrgency::LethalBeforeHealing
     } else if st.borg.tr(BI_CLASS) != CLASS_PRIEST && st.borg.tr(BI_CLASS) != CLASS_PALADIN {
-        chance -= 25;
-    }
-
-    // Risky Borgs are less likely to heal in the fight
-    if st.cfg(BORG_PLAYS_RISKY) != 0 {
-        chance -= 5;
-    }
-
-    if ((pct_down <= 15 && chance < 98)
-        || ((16..=25).contains(&pct_down) && chance < 95)
-        || ((26..=50).contains(&pct_down) && chance < 80)
-        || ((51..=65).contains(&pct_down) && chance < 50)
-        || ((66..=74).contains(&pct_down) && chance < 25)
-        || (pct_down >= 75 && chance < 1))
+        HealingUrgency::OtherClass
+    } else {
+        HealingUrgency::PriestOrPaladin
+    };
+    let roll = CombatHealingRoll {
+        draw,
+        near_unique,
+        urgency,
+        risky: st.cfg(BORG_PLAYS_RISKY) != 0,
+        percent_missing: pct_down,
+    };
+    if crate::track_r::combat_healing_roll(roll, native_combat_healing_roll)
         && (st.borg.tr(BI_ISHEAVYSTUN) == 0
             && st.borg.tr(BI_ISSTUN) == 0
             && st.borg.tr(BI_ISPOISONED) == 0
@@ -2194,6 +2220,39 @@ mod tests {
             assert_eq!(native_caution_move(step), expected);
             assert_eq!(step.plan(), expected);
         }
+    }
+
+    #[test]
+    fn track_r_combat_healing_keeps_amounts_and_roll_cutoffs() {
+        for (missing_hp, vanilla, expected) in [
+            (99, true, HealingAmounts { light: 15, serious: 25, critical: 30, major: 300 }),
+            (999, true, HealingAmounts { light: 149, serious: 199, critical: 249, major: 349 }),
+            (999, false, HealingAmounts { light: 20, serious: 40, critical: 60, major: 349 }),
+        ] {
+            let input = CombatHealing { missing_hp, vanilla };
+            assert_eq!(native_combat_healing(input), expected);
+            assert_eq!(input.amounts(), expected);
+        }
+        for (percent_missing, threshold) in [(15, 98), (16, 95), (26, 80), (51, 50), (66, 25), (75, 1)] {
+            let mut input = CombatHealingRoll {
+                draw: threshold, near_unique: false, urgency: HealingUrgency::PriestOrPaladin,
+                risky: false, percent_missing,
+            };
+            assert!(!native_combat_healing_roll(input));
+            assert!(!input.defer());
+            input.draw -= 1;
+            assert!(native_combat_healing_roll(input));
+            assert!(input.defer());
+        }
+        let mut input = CombatHealingRoll {
+            draw: 42, near_unique: true, urgency: HealingUrgency::LethalBeforeHealing,
+            risky: true, percent_missing: 51,
+        };
+        assert!(!native_combat_healing_roll(input));
+        assert!(!input.defer());
+        input.urgency = HealingUrgency::OtherClass;
+        assert!(native_combat_healing_roll(input));
+        assert!(input.defer());
     }
 
     #[test]

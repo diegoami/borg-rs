@@ -32,6 +32,7 @@ impl LandingDraws {
 #[derive(Clone, Copy)]
 pub(crate) enum Effect {
     RecoveryDraw(i32),
+    CombatHealingDraw(i32),
     BeginCure(Cure),
     Treatment { treatment: Treatment, succeeded: bool },
     EndCure { succeeded: bool },
@@ -54,6 +55,9 @@ impl Effect {
         match self {
             Self::RecoveryDraw(draw) => {
                 writeln!(out, "{{\"event\":\"recovery_draw\",\"draw\":{draw}}}")
+            }
+            Self::CombatHealingDraw(draw) => {
+                writeln!(out, "{{\"event\":\"combat_healing_draw\",\"draw\":{draw}}}")
             }
             Self::BeginCure(Cure::First(cure)) => {
                 writeln!(out, "{{\"event\":\"begin_cure\",\"pass\":\"first\",\"cure\":\"{cure:?}\"}}")

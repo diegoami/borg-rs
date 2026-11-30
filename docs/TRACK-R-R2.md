@@ -263,6 +263,15 @@ reads depth before the condition checks, reads HP before mana, and
 skips both resource checks when a recoverable condition already
 justifies rest. Safety and light checks stay at their native boundary.
 
+## Healing during combat
+
+Caution compares typed healing estimates and its wound-severity roll.
+Vanilla's three lower tiers scale with missing HP and retain their
+minimums. The patched rules retain fixed amounts. The native caller
+makes the same single decision draw at the original point and captures
+it in the ordered receipt. The cutoffs still skip normal healing only
+when stun, poison and bleeding permit it.
+
 ## First recovery treatment pass
 
 The first pass compares the ordered recipes for the eleven recovery

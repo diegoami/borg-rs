@@ -31,6 +31,75 @@ impl RecoveryRoll {
 }
 
 #[derive(Clone, Copy, Debug)]
+pub(crate) struct CombatHealing {
+    pub(crate) missing_hp: i32,
+    pub(crate) vanilla: bool,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct HealingAmounts {
+    pub(crate) light: i32,
+    pub(crate) serious: i32,
+    pub(crate) critical: i32,
+    pub(crate) major: i32,
+}
+
+impl CombatHealing {
+    pub(crate) fn amounts(self) -> HealingAmounts {
+        let scaled = |percent: i32, minimum: i32| (self.missing_hp * percent / 100).max(minimum);
+        let (light, serious, critical) = if self.vanilla {
+            (scaled(15, 15), scaled(20, 25), scaled(25, 30))
+        } else {
+            (20, 40, 60)
+        };
+        HealingAmounts { light, serious, critical, major: scaled(35, 300) }
+    }
+}
+
+impl fmt::Display for HealingAmounts {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "{{\"light\":{},\"serious\":{},\"critical\":{},\"major\":{}}}",
+               self.light, self.serious, self.critical, self.major)
+    }
+}
+
+#[derive(Clone, Copy, Debug)]
+pub(crate) enum HealingUrgency {
+    LethalBeforeHealing,
+    PriestOrPaladin,
+    OtherClass,
+}
+
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct CombatHealingRoll {
+    pub(crate) draw: i32,
+    pub(crate) near_unique: bool,
+    pub(crate) urgency: HealingUrgency,
+    pub(crate) risky: bool,
+    pub(crate) percent_missing: i32,
+}
+
+impl CombatHealingRoll {
+    pub(crate) fn defer(self) -> bool {
+        let modifier = match self.urgency {
+            HealingUrgency::LethalBeforeHealing => 75,
+            HealingUrgency::PriestOrPaladin => 0,
+            HealingUrgency::OtherClass => -25,
+        };
+        let chance = self.draw + 10 * i32::from(self.near_unique) + modifier - 5 * i32::from(self.risky);
+        let threshold = match self.percent_missing {
+            ..=15 => 98,
+            16..=25 => 95,
+            26..=50 => 80,
+            51..=65 => 50,
+            66..=74 => 25,
+            _ => 1,
+        };
+        chance < threshold
+    }
+}
+
+#[derive(Clone, Copy, Debug)]
 pub(crate) enum RestKind {
     Healing,
     Mana,
