@@ -497,12 +497,30 @@ def comparison(paths, builds, diff, output, outcomes, planned_cells, required_en
     return not failures
 
 
+def mage_fallback_start(build, attempt, arm, env):
+    result = subprocess.run([build.source / "harness/run.sh", attempt, "660", "0", "1", "85000",
+                             "menu", "--", "-exact-turns"], env=env)
+    if result.returncode != 0:
+        return "harness_failure"
+    process = json.loads((attempt / "process.json").read_text())
+    binary = build.build_id["binary_sha256"]
+    if (process.get("exit_code") != 0 or process.get("executable_sha256_before") != binary
+            or process.get("executable_sha256_after") != binary):
+        return "harness_failure"
+    summary = json.loads((attempt / "summary.json").read_text())
+    if (b"# Danger Level 5.3" not in (attempt / "messages.log").read_bytes()
+            or (arm != "native" and missing_escape_stages(attempt / EFFECTS_LOG, ("TierFiveFallbackPhase",)))):
+        raise ValueError(f"{arm}: Human Mage seed 660 did not execute the tier-five fallback")
+    return {"turns": "turn_cap", "death": "death"}.get(summary["stop_reason"], "harness_failure")
+
+
 def smoke(builds, output, jobs):
     suite = builds["native"].source / "harness/suites/smoke"
     names = [line.split()[0] for line in suite.read_text().splitlines()
              if line.strip() and not line.lstrip().startswith("#")]
-    paths = {name: {arm: output / arm / name for arm in ARMS} for name in names}
-    outcomes = {name: {} for name in names}
+    targeted = "targeted-mage-660"
+    paths = {name: {arm: output / arm / name for arm in ARMS} for name in (*names, targeted)}
+    outcomes = {name: {} for name in paths}
     for arm, build in builds.items():
         if sha(build.source / "harness/suites/smoke") != sha(suite):
             raise ValueError(f"{arm}: smoke suite differs from the donor's suite")
@@ -520,7 +538,8 @@ def smoke(builds, output, jobs):
                 summary = json.loads(summary_path.read_text())
                 outcome = {"turns": "turn_cap", "death": "death"}.get(summary["stop_reason"], "harness_failure")
             outcomes[name][arm] = outcome
-    return paths, outcomes, len(names) * len(ARMS)
+        outcomes[targeted][arm] = mage_fallback_start(build, paths[targeted][arm], arm, env)
+    return paths, outcomes, len(paths) * len(ARMS)
 
 
 def saved_outcome(attempt, save_hash, origin_turn, binary_hash):

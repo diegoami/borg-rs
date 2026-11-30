@@ -91,3 +91,17 @@ flag clearing and the applied effect order.
 Attack skips use the native random value after the original simulation
 and class checks. The receipt compares the draw and strict cutoff in
 order and requires one recorded draw for each decision.
+
+## Rare escape controls carried from R2
+
+The three pinned smoke starts have a separate fresh Human Mage control
+at seed `660`. The donor and both candidate modes execute the tier-five
+phase fallback before the run ends. Both candidate receipts require the
+actual fallback sequence. The executable hash is verified before and
+after each run. Reloading a saved version changes this start's route.
+
+Tier eight uses a constructed executor case. It covers phase exhaustion,
+teleport success before later attempts, and leaving the level after all
+previous attempts fail. This exercises the live attempt iteration with
+fixed outcomes. The deterministic game replays have yet to reach the
+tier-eight attempt sequences.
