@@ -36,12 +36,12 @@ ENTRIES = (
     "combat_healing", "combat_healing_roll", "combat_cure", "threat_pressure", "caution_goal", "caution_response", "attack_selection", "defence_selection", "melee_score", "melee_target",
     "melee_damage", "melee_hit", "melee_priority", "projectile_damage", "ranged_target", "ammo_choice", "spell_cost",
     "defence_failure", "defence_improvement", "defence_window", "resistance_projection", "attack_wait", "attack_wait_effects", "attack_roll",
-    "device_failure", "device_readiness",
+    "device_failure", "device_readiness", "activation_match", "pack_slot",
 )
 SAVED_COVERAGE = frozenset({
     "rod_rest", "elemental_spell", "summon_threat", "breath_threat", "special_spell_threat",
     "back_away_danger", "ammo_choice", "defence_improvement", "resistance_projection",
-    "attack_wait_effects", "device_failure", "device_readiness",
+    "attack_wait_effects", "device_failure", "device_readiness", "activation_match",
 })
 SAVED_EFFECTS = ("clear_combat_waiting",)
 ZOO_COVERAGE = frozenset({"back_away_tie"})
