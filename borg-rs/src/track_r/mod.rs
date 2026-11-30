@@ -72,9 +72,10 @@ enum Entry {
     RestNeed,
     CheapRecovery,
     LaterRecovery,
+    RodRest,
 }
 
-const ENTRIES: [Entry; 26] = [
+const ENTRIES: [Entry; 27] = [
     Entry::WallLike,
     Entry::MonsterDanger,
     Entry::GridDanger,
@@ -101,6 +102,7 @@ const ENTRIES: [Entry; 26] = [
     Entry::RestNeed,
     Entry::CheapRecovery,
     Entry::LaterRecovery,
+    Entry::RodRest,
 ];
 
 impl Entry {
@@ -132,6 +134,7 @@ impl Entry {
             Self::RestNeed => "rest_need",
             Self::CheapRecovery => "cheap_recovery",
             Self::LaterRecovery => "later_recovery",
+            Self::RodRest => "rod_rest",
         }
     }
 }
@@ -400,6 +403,7 @@ pub(crate) fn recovery_rest(
     let entry = match kind {
         recovery::RestKind::Healing => Entry::HealingRest,
         recovery::RestKind::Mana => Entry::ManaRest,
+        recovery::RestKind::RechargeRod => Entry::RodRest,
     };
     decide(entry, native(kind), || kind.plan(), || {
         format!("{{\"kind\":\"{kind:?}\"}}")

@@ -11,6 +11,7 @@ import json
 import os
 from pathlib import Path
 import platform
+import shutil
 import subprocess
 import sys
 
@@ -27,13 +28,16 @@ ENTRIES = (
     "recovery_risk", "recovery_roll", "healing_rest", "mana_rest",
     "escape_casting_risk", "escape_threshold", "landing_risk", "desperate_stairs", "retreat_step",
     "caution_move", "emergency_escape", "rest_need", "cheap_recovery", "later_recovery",
+    "rod_rest",
 )
+SAVED_COVERAGE = frozenset({"rod_rest"})
 STREAMS = ("keys.log", "messages.log", "state.log", "summary.json")
 EFFECTS_LOG = "track-r-effects.jsonl"
 REST_EFFECTS = {
     "healing": (("note", None), ("keys", ord("&")), ("reset_bounce", None),
                 ("reset_invisibility", None)),
     "mana": (("note", None), ("keys", ord("*")), ("leave_shop", None)),
+    "rod": (("note", None), ("reset_bounce", None), ("keys_100", None), ("leave_shop", None)),
 }
 EMERGENCY_CASTS = {
     1: ("DimensionDoor(90)", "TeleportSelf", "Portal"),
@@ -163,7 +167,7 @@ def cure_receipt(rows, path):
 
 
 def effect_receipt(path, policy_calls):
-    counts = dict.fromkeys(("recovery_draw", "landing_draws", "healing_rest", "mana_rest",
+    counts = dict.fromkeys(("recovery_draw", "landing_draws", "healing_rest", "mana_rest", "rod_rest",
                            "stair_succeeded", "stair_failed", "caution_move",
                            "emergency_escape", "emergency_kept_mana", "active_cures",
                            "successful_cures", "first_cures", "later_cures"), 0)
@@ -224,13 +228,14 @@ def effect_receipt(path, policy_calls):
                 raise ValueError(f"{path}: unknown observed effect {kind}")
     for effect, policy in (("recovery_draw", "recovery_roll"), ("landing_draws", "landing_risk"),
                            ("healing_rest", "healing_rest"), ("mana_rest", "mana_rest"),
+                           ("rod_rest", "rod_rest"),
                            ("caution_move", "caution_move"), ("emergency_escape", "emergency_escape")):
         if counts[effect] != policy_calls[policy]:
             raise ValueError(f"{path}: {effect} count disagrees with {policy} calls")
     return {"sha256": sha(path), "counts": counts}
 
 
-def comparison(paths, builds, diff, output, outcomes, planned_cells):
+def comparison(paths, builds, diff, output, outcomes, planned_cells, required_entries=ENTRIES):
     failures, pairs = [], []
     coverage = {mode: dict.fromkeys(ENTRIES, 0) for mode in ARMS[1:]}
     examined = set()
@@ -279,12 +284,13 @@ def comparison(paths, builds, diff, output, outcomes, planned_cells):
     if len(examined) != planned_cells:
         failures.append(f"examined {len(examined)} distinct cells, expected {planned_cells}")
     for arm, counts in coverage.items():
-        for entry, calls in counts.items():
-            if not calls:
+        for entry in required_entries:
+            if not counts[entry]:
                 failures.append(f"{arm}: {entry} has no coverage")
     report = {
         "builds": {arm: builds[arm].build_id for arm in ARMS},
-        "coverage": coverage, "pairs": pairs, "failures": failures,
+        "coverage": coverage, "required_entries": sorted(required_entries),
+        "pairs": pairs, "failures": failures,
         "coverage_scope": "suite", "planned_cells": planned_cells,
         "examined_cells": len(examined),
     }
@@ -338,6 +344,12 @@ def saved_outcome(attempt, save_hash, origin_turn, binary_hash):
 
 
 @dataclass(frozen=True)
+class CapturedSave:
+    path: Path
+    sha256: str
+
+
+@dataclass(frozen=True)
 class SavedControl:
     seed: int
     race: int
@@ -347,6 +359,7 @@ class SavedControl:
     depth: int | None = None
     fixture_options: tuple[str, ...] = ()
     required_message: bytes | None = None
+    captured_save: CapturedSave | None = None
 
 
 def saved_controls(builds, output, jobs):
@@ -357,6 +370,14 @@ def saved_controls(builds, output, jobs):
                      required_message=b"# No Teleport. scary squares:"),
         SavedControl(603, 0, 0, 1000, 25000, depth=100, fixture_options=("-near-morgoth",),
                      required_message=b"You smite Morgoth, Lord of Darkness."),
+        SavedControl(
+            2007, 0, 0, 3_000_001, 3_010_001, depth=78,
+            required_message=b"# Resting to recharge a rod...",
+            captured_save=CapturedSave(
+                ROOT / "harness/saves/captured-extended/ext-long-warrior-2007-checkpoint-000003-t0003000001.save",
+                "004d869f8605b04729f15ad14bfa7e71278b244500709b82974cea741f1f702a",
+            ),
+        ),
     )
 
     def env_for(build, mode):
@@ -370,6 +391,16 @@ def saved_controls(builds, output, jobs):
     for case in cases:
         name = str(case.seed)
         origin = output / "origins" / name
+        if case.captured_save:
+            capture = case.captured_save
+            origin.mkdir(parents=True)
+            saved = origin / "final.save"
+            shutil.copyfile(capture.path, saved)
+            if sha(saved) != capture.sha256:
+                raise ValueError(f"{name}: captured save does not match its pin")
+            fixtures[name] = {"sha256": capture.sha256, "turn": case.start_turns, "depth": case.depth,
+                              "stop_turns": case.stop_turns, "capture": capture.path.relative_to(ROOT).as_posix()}
+            continue
         command = [native.source / "harness/run.sh", origin, name, str(case.race), str(case.cls),
                    str(case.start_turns), "menu,living-save"]
         expected_stop = "turns"
@@ -392,8 +423,9 @@ def saved_controls(builds, output, jobs):
         attempt = paths[name][arm]
         env = env_for(build, "off" if arm == "native" else arm)
         env["SAVE_ROOT"] = str(output / "origins" / name)
+        flags = "menu,cheat,save=final.save" if case.captured_save else "menu,keep-load-rng,save=final.save"
         result = subprocess.run([build.source / "harness/run.sh", attempt, name, str(case.race),
-                                 str(case.cls), str(case.stop_turns), "menu,keep-load-rng,save=final.save",
+                                 str(case.cls), str(case.stop_turns), flags,
                                  "--", "-exact-turns"], env=env)
         outcome = "harness_failure"
         if result.returncode == 0:
@@ -532,7 +564,10 @@ def main():
             paths, outcomes, planned = saved_controls(builds, output, args.jobs)
         else:
             paths, outcomes, planned = smoke(builds, output, args.jobs)
-        return 0 if comparison(paths, builds, diff, output, outcomes, planned) else 1
+        required_entries = ENTRIES if args.saved_controls else tuple(
+            entry for entry in ENTRIES if entry not in SAVED_COVERAGE
+        )
+        return 0 if comparison(paths, builds, diff, output, outcomes, planned, required_entries) else 1
     except (OSError, ValueError, KeyError, TypeError, subprocess.CalledProcessError) as err:
         print(f"Track R: {err}", file=sys.stderr)
         return 2

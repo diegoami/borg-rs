@@ -103,8 +103,9 @@ impl Effect {
             }
             Self::Rest { kind, effect } => {
                 let (label, command) = match effect {
-                    RestEffect::NoteHealing | RestEffect::NoteMana => ("note", None),
+                    RestEffect::NoteHealing | RestEffect::NoteMana | RestEffect::NoteRodRecharge => ("note", None),
                     RestEffect::RestUntil(command) => ("keys", Some(command)),
+                    RestEffect::Rest100Turns => ("keys_100", None),
                     RestEffect::ResetBounceTimer => ("reset_bounce", None),
                     RestEffect::ResetInvisibilityTimer => ("reset_invisibility", None),
                     RestEffect::LeaveShop => ("leave_shop", None),
@@ -112,6 +113,7 @@ impl Effect {
                 let kind = match kind {
                     RestKind::Healing => "healing",
                     RestKind::Mana => "mana",
+                    RestKind::RechargeRod => "rod",
                 };
                 if let Some(command) = command {
                     writeln!(

@@ -319,21 +319,7 @@ pub fn borg_recover(st: &mut BorgState) -> bool {
         && borg_flow_misc::borg_check_rest(st, st.borg.c.y, st.borg.c.x)
         && !borg_spell_okay(st, RECHARGING)
     {
-        borg_note(st, "# Resting to recharge a rod...");
-
-        // Reset the Bouncing-borg Timer
-        st.borg.antibounce_count = 0;
-
-        // Rest until done
-        borg_keypress(st, key(b'R'));
-        borg_keypress(st, key(b'1'));
-        borg_keypress(st, key(b'0'));
-        borg_keypress(st, key(b'0'));
-        borg_keypress(st, KC_ENTER);
-
-        // I'm not in a store
-        st.borg.in_shop = false;
-
+        apply_rest(st, RestKind::RechargeRod, p);
         return true;
     }
 
@@ -637,15 +623,16 @@ fn native_rest_needed(need: RestNeed) -> bool {
 fn native_rest_plan(kind: RestKind) -> RestPlan {
     use RestEffect::*;
 
-    if let RestKind::Healing = kind {
-        return RestPlan(&[
+    match kind {
+        RestKind::Healing => RestPlan(&[
             NoteHealing,
             RestUntil(b'&'),
             ResetBounceTimer,
             ResetInvisibilityTimer,
-        ]);
+        ]),
+        RestKind::Mana => RestPlan(&[NoteMana, RestUntil(b'*'), LeaveShop]),
+        RestKind::RechargeRod => RestPlan(&[NoteRodRecharge, ResetBounceTimer, Rest100Turns, LeaveShop]),
     }
-    RestPlan(&[NoteMana, RestUntil(b'*'), LeaveShop])
 }
 
 fn apply_rest(st: &mut BorgState, kind: RestKind, danger: i32) {
@@ -656,7 +643,14 @@ fn apply_rest(st: &mut BorgState, kind: RestKind, danger: i32) {
             RestEffect::NoteMana => {
                 borg_note(st, &format!("# Resting to gain Mana. (danger {danger})..."));
             }
+            RestEffect::NoteRodRecharge => borg_note(st, "# Resting to recharge a rod..."),
             RestEffect::RestUntil(command) => rest(st, command),
+            RestEffect::Rest100Turns => {
+                for command in b"R100" {
+                    borg_keypress(st, key(*command));
+                }
+                borg_keypress(st, KC_ENTER);
+            }
             RestEffect::ResetBounceTimer => st.borg.antibounce_count = 0,
             RestEffect::ResetInvisibilityTimer => st.borg.need_see_invis = st.borg.time.now,
             RestEffect::LeaveShop => st.borg.in_shop = false,
@@ -754,6 +748,10 @@ mod tests {
                 ]),
             ),
             (RestKind::Mana, RestPlan(&[NoteMana, RestUntil(b'*'), LeaveShop])),
+            (
+                RestKind::RechargeRod,
+                RestPlan(&[NoteRodRecharge, ResetBounceTimer, Rest100Turns, LeaveShop]),
+            ),
         ] {
             assert_eq!(native_rest_plan(kind), expected);
             assert_eq!(kind.plan(), expected);
