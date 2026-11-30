@@ -76,6 +76,8 @@ class GateTests(unittest.TestCase):
             {"event": "rest", "kind": "healing", "effect": "reset_bounce"},
             {"event": "rest", "kind": "healing", "effect": "reset_invisibility"},
             {"event": "desperate", "active": True},
+            {"event": "flow_tie_draw", "bound": 3, "draw": 1},
+            {"event": "flow_cache_reset", "grid_flags_cleared": True, "queue_reset": True, "consumed": True},
             {"event": "stair_flow", "up": True, "succeeded": False},
             {"event": "desperate", "active": False},
             {"event": "rest", "kind": "mana", "effect": "note"},
@@ -94,8 +96,6 @@ class GateTests(unittest.TestCase):
             {"event": "wear_trial", "pack_restored": True, "equipment_restored": True, "hole_quantity": 0},
             {"event": "trade_trial", "trial": "TakeFromHome", "inventory_restored": True, "ware_restored": True},
             {"event": "trade_command", "trial": "Buy", "queue_matches": True, "goals_cleared": True},
-            {"event": "flow_tie_draw", "bound": 3, "draw": 1},
-            {"event": "flow_cache_reset", "grid_flags_cleared": True, "queue_reset": True, "consumed": True},
             {"event": "combat_scores", "domain": "Defence", "candidates": 3,
              "checksum": "8b117fbd2eae33bf", "best": {"index": -1, "score": 0}, "executed": None},
             {"event": "caution_response", "response": "DefendFirst",
@@ -198,6 +198,13 @@ class GateTests(unittest.TestCase):
         self.assertFalse(self.gate(require_saved=True))
         report = json.loads((self.output / "comparison.json").read_text())
         self.assertIn("check: resistance_projection has no coverage", report["failures"])
+
+    def test_rejects_an_invalid_draw_inside_desperate_stairs(self):
+        receipt = self.dirs["switch"] / EFFECTS_LOG
+        receipt.write_text(receipt.read_text().replace('"bound": 3, "draw": 1', '"bound": 3, "draw": 3'))
+        self.assertFalse(self.gate())
+        report = json.loads((self.output / "comparison.json").read_text())
+        self.assertTrue(any("invalid flow tie draw" in failure for failure in report["failures"]))
 
     def test_injected_resistance_projection_leaves_flags_raised(self):
         receipt = self.dirs["switch"] / EFFECTS_LOG
