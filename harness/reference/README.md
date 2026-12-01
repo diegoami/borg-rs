@@ -30,7 +30,8 @@ compares fresh C and Rust runs, including the revised 24-case options suite.
 
 ## Refresh history
 
-Each of the five refreshed dirs holds, per run, `keys.log.xz`,
+The first v12R refresh covered `smoke`, `full`, `classes`, `config` and
+`config-six`. Each directory holds, per run, `keys.log.xz`,
 `messages.log.xz`, `state.log.xz`, `summary.json` and `config.txt`, and at
 the top the manifest of the C suite run that made it, `timing.txt` and the
 `DONE` marker.
