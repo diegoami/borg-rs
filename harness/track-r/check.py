@@ -47,7 +47,7 @@ ENTRIES = (
     "restock", "preparation", "minimum_early", "minimum_late",
     "weapon_power", "launcher_power", "mobility_power", "attribute_power", "equipment_flags", "equipment_protection",
     "inventory_supplies", "inventory_stats", "inventory_utility", "digger_power", "book_power",
-    "pack_encumbrance", "formula_adjustments",
+    "pack_encumbrance", "formula_adjustments", "home_equipment", "home_inventory",
 )
 SAVED_COVERAGE = frozenset({
     "minimum_late",
@@ -68,7 +68,7 @@ DUNGEON_PHASE_ACTIONS = {
     "DeepSearch": 4,
 }
 DUNGEON_PHASE_EFFECTS = tuple(f"dungeon_{phase}" for phase in DUNGEON_PHASE_ACTIONS)
-SAVED_EFFECTS = ("clear_combat_waiting", "wear_trial", "flow_tie_draw", "flow_cache_reset", "recall_wait",
+SAVED_EFFECTS = ("clear_combat_waiting", "wear_trial", "wear_command", "flow_tie_draw", "flow_cache_reset", "recall_wait",
                  "trade_Buy", "trade_Sell", "trade_TakeFromHome", "trade_DepositAtHome",
                  "command_Buy", "command_Sell", "command_TakeFromHome", "command_DepositAtHome",
                  *DUNGEON_PHASE_EFFECTS)
@@ -355,7 +355,7 @@ def effect_receipt(path, policy_calls):
                            "emergency_kept_mana", "active_cures",
                            "successful_cures", "first_cures", "later_cures", "combat_cures",
                            "attack_selection", "defence_selection", "attack_decisions", "defence_decisions",
-                           "resistance_projection", "clear_combat_waiting", "combat_wait", "wear_trial",
+                           "resistance_projection", "clear_combat_waiting", "combat_wait", "wear_trial", "wear_command",
                            "trade_trial", "trade_Buy", "trade_Sell", "trade_TakeFromHome",
                            "trade_DepositAtHome", "trade_command", "command_Buy", "command_Sell",
                            "command_TakeFromHome", "command_DepositAtHome", "flow_tie_draw", "flow_cache_reset",
@@ -410,6 +410,10 @@ def effect_receipt(path, policy_calls):
                 if (event["pack_restored"] is not True or event["equipment_restored"] is not True
                         or type(event["hole_quantity"]) is not int or event["hole_quantity"] != 0):
                     raise ValueError(f"{path}: wear trial did not restore its slots")
+                counts[kind] += 1
+            elif kind == "wear_command":
+                if type(event["remove_ring"]) is not bool or event["queue_matches"] is not True:
+                    raise ValueError(f"{path}: selected wear command queued different keys")
                 counts[kind] += 1
             elif kind == "trade_trial":
                 trial = event["trial"]

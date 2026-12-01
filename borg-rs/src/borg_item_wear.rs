@@ -1100,8 +1100,7 @@ pub fn borg_wear_stuff(st: &mut BorgState) -> bool {
             borg_note_bytes(st, &s);
 
             /* Make room */
-            borg_keypress(st, keycode_t::from(b't'));
-            borg_keypress(st, letter(b_ii - inven_wield()));
+            queue_selected_wear(st, b't', letter(b_ii - inven_wield()));
 
             /* Did something */
             antibounce(st);
@@ -1112,8 +1111,7 @@ pub fn borg_wear_stuff(st: &mut BorgState) -> bool {
         note_desc(st, "# Wearing ", &item, ".");
 
         /* Wear it */
-        borg_keypress(st, keycode_t::from(b'w'));
-        borg_keypress(st, letter(b_i));
+        queue_selected_wear(st, b'w', letter(b_i));
         antibounce(st);
 
         /* Track the newly worn artifact item to avoid loops */
@@ -1129,6 +1127,20 @@ pub fn borg_wear_stuff(st: &mut BorgState) -> bool {
 
     /* Nope */
     false
+}
+
+fn queue_selected_wear(st: &mut BorgState, command: u8, selection: keycode_t) {
+    let start = track_r::observing().then(|| st.io.queued_position());
+    let keys = [keycode_t::from(command), selection];
+    for key in keys {
+        borg_keypress(st, key);
+    }
+    if let Some(start) = start {
+        track_r::observe(Effect::WearCommand {
+            remove_ring: command == b't',
+            queue_matches: st.io.queued_since(start).eq(keys),
+        });
+    }
 }
 
 /// `UINT16_MAX`: "no slot" in `borg_best_stuff_order` and the test lists.
