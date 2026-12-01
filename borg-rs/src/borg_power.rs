@@ -40,8 +40,9 @@ use crate::headers::list_tvals_h::{TV_ARROW, TV_DIGGING, TV_POTION, TV_SCROLL};
 use crate::state::BorgState;
 use crate::track_r;
 use crate::track_r::power::{
-    AttributePower, AttributeScore, CastingPower, LauncherPower, LauncherScore, MobilityPower,
-    MobilityScore, SkillPower, WeaponModifiers, WeaponPower, WeaponScore,
+    AttributePower, AttributeScore, CastingPower, ElementalProtection, EquipmentFlags,
+    EquipmentFlagScore, LauncherPower, LauncherScore, MobilityPower, MobilityScore, Resistances,
+    SkillPower, WeaponModifiers, WeaponPower, WeaponScore,
 };
 use crate::engine;
 
@@ -823,34 +824,9 @@ fn native_attribute_power(input: AttributePower) -> AttributeScore {
     score
 }
 
-/// Helper function -- calculate "power" of equipment.
-pub(crate) fn borg_power_equipment(st: &BorgState) -> i32 {
-    let tr = |i: u32| st.borg.tr(i);
-    let cfg = |i: u32| st.cfg(i) != 0;
-    let items = &st.items.items;
-
-    let hold = engine::adj_str_hold(tr(BI_STR_INDEX) as usize);
-    let weapon = &items[inven(WIELD)];
-    let weapon_power = track_r::weapon_power(
-        || weapon_inputs(st, weapon),
-        native_weapon_power(st, weapon),
-    );
-    let launcher = &items[inven(BOW)];
-    let launcher_power = track_r::launcher_power(
-        || launcher_inputs(st, launcher, hold),
-        native_launcher_power(st, launcher, hold),
-    );
-    let mut value = weapon_power.wrapping_add(launcher_power);
-
-    value = value.wrapping_add(track_r::mobility_power(
-        || mobility_inputs(st),
-        native_mobility_power(st),
-    ));
-
-    value = value.wrapping_add(track_r::attribute_power(
-        attribute_inputs(st),
-        native_attribute_power,
-    ));
+fn native_equipment_flags(st: &BorgState) -> EquipmentFlagScore {
+    let tr = |i| st.borg.tr(i);
+    let mut value = 0;
 
     // *** Reward current flags ***
 
@@ -905,6 +881,8 @@ pub(crate) fn borg_power_equipment(st: &BorgState) -> i32 {
         value = add(value, 80000);
     }
 
+    let utility = value;
+
     // Immunity flags
     if tr(BI_ICOLD) != 0 {
         value = add(value, 65000);
@@ -918,6 +896,8 @@ pub(crate) fn borg_power_equipment(st: &BorgState) -> i32 {
     if tr(BI_IACID) != 0 {
         value = add(value, 50000);
     }
+
+    let immunity_end = value;
 
     // Resistance flags
     if tr(BI_RCOLD) != 0 {
@@ -980,6 +960,8 @@ pub(crate) fn borg_power_equipment(st: &BorgState) -> i32 {
         value = add(value, 2000);
     }
 
+    let resistance_end = value;
+
     // Sustain flags
     if tr(BI_SSTR) != 0 {
         value = add(value, 50);
@@ -1005,6 +987,8 @@ pub(crate) fn borg_power_equipment(st: &BorgState) -> i32 {
     {
         value = add(value, 1000);
     }
+
+    let sustain_end = value;
 
     // *** XXX XXX XXX Reward "necessary" flags ***
 
@@ -1101,6 +1085,99 @@ pub(crate) fn borg_power_equipment(st: &BorgState) -> i32 {
     if tr(BI_SPEED) >= 140 && deep(80) && tr(BI_CLASS) == CLASS_WARRIOR {
         value = add(value, 100000);
     }
+
+    EquipmentFlagScore {
+        utility,
+        immunity: immunity_end - utility,
+        resistance: resistance_end - immunity_end,
+        sustain: sustain_end - resistance_end,
+        depth: value - sustain_end,
+    }
+}
+
+fn equipment_flags(st: &BorgState) -> EquipmentFlags {
+    let tr = |i| st.borg.tr(i);
+    let has = |i| tr(i) != 0;
+    EquipmentFlags {
+        max_depth: tr(BI_MAXDEPTH),
+        max_level: tr(BI_MAXCLEVEL),
+        speed: tr(BI_SPEED),
+        warrior: tr(BI_CLASS) == CLASS_WARRIOR,
+        mage: tr(BI_CLASS) == CLASS_MAGE,
+        slow_digestion: has(BI_SDIG),
+        hungry: has(BI_ISHUNGRY),
+        weak: has(BI_ISWEAK),
+        feather_fall: has(BI_FEATH),
+        light: has(BI_LIGHT),
+        telepathy: has(BI_ESP),
+        see_invisible: has(BI_SINV),
+        detects_invisible: has(BI_DINV),
+        free_action: has(BI_FRACT),
+        hold_life: has(BI_HLIFE),
+        regeneration: has(BI_REG),
+        immunities: ElementalProtection {
+            cold: has(BI_ICOLD),
+            electricity: has(BI_IELEC),
+            acid: has(BI_IACID),
+            fire: has(BI_IFIRE),
+        },
+        resistances: Resistances {
+            elemental: ElementalProtection {
+                cold: has(BI_RCOLD),
+                electricity: has(BI_RELEC),
+                acid: has(BI_RACID),
+                fire: has(BI_RFIRE),
+            },
+            poison: has(BI_RPOIS),
+            sound: has(BI_RSND),
+            light: has(BI_RLITE),
+            dark: has(BI_RDARK),
+            chaos: has(BI_RKAOS),
+            confusion: has(BI_RCONF),
+            disenchantment: has(BI_RDIS),
+            shards: has(BI_RSHRD),
+            nexus: has(BI_RNXUS),
+            blindness: has(BI_RBLIND),
+            nether: has(BI_RNTHR),
+            fear: has(BI_RFEAR),
+        },
+        sustains: [BI_SSTR, BI_SINT, BI_SWIS, BI_SDEX, BI_SCON].map(has),
+    }
+}
+
+/// Helper function -- calculate "power" of equipment.
+pub(crate) fn borg_power_equipment(st: &BorgState) -> i32 {
+    let tr = |i: u32| st.borg.tr(i);
+    let cfg = |i: u32| st.cfg(i) != 0;
+    let items = &st.items.items;
+
+    let hold = engine::adj_str_hold(tr(BI_STR_INDEX) as usize);
+    let weapon = &items[inven(WIELD)];
+    let weapon_power = track_r::weapon_power(
+        || weapon_inputs(st, weapon),
+        native_weapon_power(st, weapon),
+    );
+    let launcher = &items[inven(BOW)];
+    let launcher_power = track_r::launcher_power(
+        || launcher_inputs(st, launcher, hold),
+        native_launcher_power(st, launcher, hold),
+    );
+    let mut value = weapon_power.wrapping_add(launcher_power);
+
+    value = value.wrapping_add(track_r::mobility_power(
+        || mobility_inputs(st),
+        native_mobility_power(st),
+    ));
+
+    value = value.wrapping_add(track_r::attribute_power(
+        attribute_inputs(st),
+        native_attribute_power,
+    ));
+
+    value = value.wrapping_add(track_r::equipment_flags(
+        || equipment_flags(st),
+        native_equipment_flags(st),
+    ));
 
     // *** Reward powerful armor ***
 
