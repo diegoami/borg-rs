@@ -32,12 +32,15 @@ use crate::borg_headers::borg_h::{
     BORG_USES_DYNAMIC_CALCS, BORG_WORSHIPS_AC,
     BORG_WORSHIPS_DAMAGE, BORG_WORSHIPS_HP, BORG_WORSHIPS_MANA, BORG_WORSHIPS_SPEED,
 };
+use crate::borg_headers::borg_item_h::borg_item;
 use crate::borg_headers::borg_trait_h::*;
 use crate::headers::list_player_flags_h::PF_ZERO_FAIL;
 use crate::headers::list_stats_h::{STAT_CON, STAT_DEX, STAT_INT, STAT_STR, STAT_WIS};
 use crate::headers::list_tvals_h::{TV_ARROW, TV_DIGGING, TV_POTION, TV_SCROLL};
 use crate::headers::player_h::STAT_MAX;
 use crate::state::BorgState;
+use crate::track_r;
+use crate::track_r::power::{LauncherPower, LauncherScore, WeaponModifiers, WeaponPower, WeaponScore};
 use crate::engine;
 
 const CLASS_WARRIOR: i32 = 0;
@@ -297,21 +300,10 @@ fn activation_bonus(a: &ActivationIds, class: i32, clevel: i32, act: i32) -> i32
         .map_or(0, |&(_, bonus)| bonus)
 }
 
-/// Helper function -- calculate "power" of equipment
-pub(crate) fn borg_power_equipment(st: &BorgState) -> i32 {
-    let tr = |i: u32| st.borg.tr(i);
-    let cfg = |i: u32| st.cfg(i) != 0;
-    let items = &st.items.items;
-
-    let mut value: i32 = 0;
-
-    // Obtain the "hold" value (weight limit for weapons)
-    let hold = engine::adj_str_hold(tr(BI_STR_INDEX) as usize);
-
-    // *** Analyze weapon ***
-
-    // Examine current weapon
-    let item = &items[inven(WIELD)];
+fn native_weapon_power(st: &BorgState, item: &borg_item) -> WeaponScore {
+    let tr = |i| st.borg.tr(i);
+    let cfg = |i| st.cfg(i) != 0;
+    let mut value = 0;
 
     // We give a bonus to wearing an unID'D sword in order to use it and
     // garner a pseudoID from it.  We do not do this late in the game though
@@ -347,6 +339,8 @@ pub(crate) fn borg_power_equipment(st: &BorgState) -> i32 {
         value = add(value, i64::from(dd_ds) * 20 * 2 * i64::from(tr(BI_BLOWS)));
     }
 
+    let base = value;
+
     // assume 2x base damage for x% of creatures
     let dam = damage.wrapping_mul(2).wrapping_mul(tr(BI_BLOWS));
     let part = |n: i32| dam.wrapping_mul(n) / 2;
@@ -361,6 +355,8 @@ pub(crate) fn borg_power_equipment(st: &BorgState) -> i32 {
     if cfg(BORG_WORSHIPS_DAMAGE) {
         value = addi(value, dam);
     }
+
+    let double_end = value;
 
     // assume 3x base damage for x% of creatures
     let dam = damage.wrapping_mul(3).wrapping_mul(tr(BI_BLOWS));
@@ -409,6 +405,8 @@ pub(crate) fn borg_power_equipment(st: &BorgState) -> i32 {
         value = addi(value, dam);
     }
 
+    let triple_end = value;
+
     // assume 5x base damage for x% of creatures
     let dam = damage.wrapping_mul(5).wrapping_mul(tr(BI_BLOWS));
     let part = |n: i32| dam.wrapping_mul(n) / 2;
@@ -426,6 +424,8 @@ pub(crate) fn borg_power_equipment(st: &BorgState) -> i32 {
         value = addi(value, dam);
     }
 
+    let quintuple_end = value;
+
     // It used to be only on Grond
     if tr(BI_W_IMPACT) != 0 {
         value = add(value, 50);
@@ -441,10 +441,19 @@ pub(crate) fn borg_power_equipment(st: &BorgState) -> i32 {
         value = add(value, i64::from(tr(BI_BLOWS)) * 45000);
     }
 
-    // *** Analyze bow ***
+    WeaponScore {
+        base,
+        double_damage: double_end.wrapping_sub(base),
+        triple_damage: triple_end.wrapping_sub(double_end),
+        quintuple_damage: quintuple_end.wrapping_sub(triple_end),
+        handling: value.wrapping_sub(quintuple_end),
+    }
+}
 
-    // Examine current bow
-    let item = &items[inven(BOW)];
+fn native_launcher_power(st: &BorgState, item: &borg_item, hold: i32) -> LauncherScore {
+    let tr = |i| st.borg.tr(i);
+    let cfg = |i| st.cfg(i) != 0;
+    let mut value = 0;
 
     // We give a bonus to wearing an unID'D bow in order to use it and
     // garner a pseudoID from it.  We do not do this late in the game though
@@ -474,6 +483,8 @@ pub(crate) fn borg_power_equipment(st: &BorgState) -> i32 {
         value = add(value, i64::from(shots_damage) * 200);
     }
 
+    let damage_score = value;
+
     // slings force you to carry heavy ammo.  Penalty for that unless you
     // have lots of str
     if i32::from(item.sval) == st.item_val.sv_sling && item.art_idx == 0 && tr(BI_STR) < 9 {
@@ -485,6 +496,8 @@ pub(crate) fn borg_power_equipment(st: &BorgState) -> i32 {
         value = addi(value, 8000);
     }
 
+    let sling_end = value;
+
     // Reward "bonus to hit"
     value = add(value, i64::from(tr(BI_TOHIT) + i32::from(item.to_h)) * 100);
 
@@ -492,6 +505,8 @@ pub(crate) fn borg_power_equipment(st: &BorgState) -> i32 {
     if cfg(BORG_WORSHIPS_DAMAGE) {
         value = add(value, i64::from(tr(BI_TOHIT) + i32::from(item.to_h)) * 25);
     }
+
+    let accuracy_end = value;
 
     // Prefer bows
     if tr(BI_FAST_SHOTS) != 0 && tr(BI_AMMO_TVAL) == TV_ARROW as i32 {
@@ -502,6 +517,94 @@ pub(crate) fn borg_power_equipment(st: &BorgState) -> i32 {
     if hold < i32::from(item.weight) / 10 {
         value = sub(value, 500000);
     }
+
+    LauncherScore {
+        damage: damage_score,
+        sling: sling_end.wrapping_sub(damage_score),
+        accuracy: accuracy_end.wrapping_sub(sling_end),
+        handling: value.wrapping_sub(accuracy_end),
+    }
+}
+
+fn weapon_inputs(st: &BorgState, item: &borg_item) -> WeaponPower {
+    let tr = |i| st.borg.tr(i);
+    WeaponPower {
+        current_depth: tr(BI_CDEPTH),
+        max_depth: tr(BI_MAXDEPTH),
+        level: tr(BI_CLEVEL),
+        max_level: tr(BI_MAXCLEVEL),
+        unidentified: item.iqty != 0 && !item.ident,
+        dice: item.dd,
+        sides: item.ds,
+        blows: tr(BI_BLOWS),
+        player_hit: tr(BI_TOHIT),
+        weapon_hit: i32::from(item.to_h),
+        player_damage: tr(BI_TODAM),
+        weapon_damage: i32::from(item.to_d),
+        worships_damage: st.cfg(BORG_WORSHIPS_DAMAGE) != 0,
+        modifiers: WeaponModifiers {
+            slay_animal: tr(BI_WS_ANIMAL) != 0,
+            slay_evil: tr(BI_WS_EVIL) != 0,
+            slay_undead: tr(BI_WS_UNDEAD) != 0,
+            slay_demon: tr(BI_WS_DEMON) != 0,
+            slay_dragon: tr(BI_WS_DRAGON) != 0,
+            slay_giant: tr(BI_WS_GIANT) != 0,
+            slay_orc: tr(BI_WS_ORC) != 0,
+            slay_troll: tr(BI_WS_TROLL) != 0,
+            brand_acid: tr(BI_WB_ACID) != 0,
+            brand_electricity: tr(BI_WB_ELEC) != 0,
+            brand_fire: tr(BI_WB_FIRE) != 0,
+            brand_cold: tr(BI_WB_COLD) != 0,
+            kill_undead: tr(BI_WK_UNDEAD) != 0,
+            kill_demon: tr(BI_WK_DEMON) != 0,
+            kill_dragon: tr(BI_WK_DRAGON) != 0,
+        },
+        impact: tr(BI_W_IMPACT) != 0,
+        heavy: tr(BI_HEAVYWEPON) != 0,
+    }
+}
+
+fn launcher_inputs(st: &BorgState, item: &borg_item, hold: i32) -> LauncherPower {
+    let tr = |i| st.borg.tr(i);
+    LauncherPower {
+        current_depth: tr(BI_CDEPTH),
+        level: tr(BI_CLEVEL),
+        max_level: tr(BI_MAXCLEVEL),
+        unidentified: item.iqty != 0 && !item.ident,
+        launcher_damage: i32::from(item.to_d),
+        ammo_sides: tr(BI_AMMO_SIDES),
+        ammo_power: tr(BI_AMMO_POWER),
+        shots: tr(BI_SHOTS),
+        worships_damage: st.cfg(BORG_WORSHIPS_DAMAGE) != 0,
+        sling: i32::from(item.sval) == st.item_val.sv_sling,
+        artifact: item.art_idx != 0,
+        strength: tr(BI_STR),
+        player_hit: tr(BI_TOHIT),
+        launcher_hit: i32::from(item.to_h),
+        fast_arrow_shots: tr(BI_FAST_SHOTS) != 0 && tr(BI_AMMO_TVAL) == TV_ARROW as i32,
+        hold,
+        weight: i32::from(item.weight),
+    }
+}
+
+/// Helper function -- calculate "power" of equipment.
+pub(crate) fn borg_power_equipment(st: &BorgState) -> i32 {
+    let tr = |i: u32| st.borg.tr(i);
+    let cfg = |i: u32| st.cfg(i) != 0;
+    let items = &st.items.items;
+
+    let hold = engine::adj_str_hold(tr(BI_STR_INDEX) as usize);
+    let weapon = &items[inven(WIELD)];
+    let weapon_power = track_r::weapon_power(
+        || weapon_inputs(st, weapon),
+        native_weapon_power(st, weapon),
+    );
+    let launcher = &items[inven(BOW)];
+    let launcher_power = track_r::launcher_power(
+        || launcher_inputs(st, launcher, hold),
+        native_launcher_power(st, launcher, hold),
+    );
+    let mut value = weapon_power.wrapping_add(launcher_power);
 
     // *** Reward various things ***
 
