@@ -224,6 +224,82 @@ impl LauncherPower {
     }
 }
 
+#[derive(Clone, Copy, Debug, Default)]
+pub(crate) struct MobilityPower {
+    pub necromancer: bool,
+    pub light: i32,
+    pub moves: i32,
+    pub damage_reduction: i32,
+    pub speed: i32,
+    pub worships_speed: bool,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct MobilityScore {
+    pub light: i32,
+    pub movement: i32,
+    pub damage_reduction: i32,
+    pub speed: i32,
+}
+
+impl MobilityScore {
+    pub(crate) fn total(self) -> i32 {
+        self.light.wrapping_add(self.movement)
+            .wrapping_add(self.damage_reduction)
+            .wrapping_add(self.speed)
+    }
+}
+
+impl fmt::Display for MobilityScore {
+    fn fmt(&self, out: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(
+            out,
+            "{{\"light\":{},\"movement\":{},\"damage_reduction\":{},\"speed\":{},\"total\":{}}}",
+            self.light, self.movement, self.damage_reduction, self.speed, self.total()
+        )
+    }
+}
+
+impl MobilityPower {
+    pub(crate) fn score(self) -> MobilityScore {
+        let light = if self.necromancer {
+            -i64::from(self.light - 1) * 10_000
+        } else if self.light <= 3 {
+            i64::from(self.light) * 10_000
+        } else {
+            30_000 + i64::from(self.light.wrapping_mul(1_000))
+        };
+        MobilityScore {
+            light: light as i32,
+            movement: (i64::from(self.moves) * 3_000) as i32,
+            damage_reduction: (i64::from(self.damage_reduction) * 10_000) as i32,
+            speed: self.speed_score(),
+        }
+    }
+
+    fn speed_score(self) -> i32 {
+        let (base, rate, bonus) = match (self.worships_speed, self.speed) {
+            (_, ..=109) => (110, 2500, 0),
+            (true, 150..) => (120, 1500, 185_000),
+            (true, 145..=149) => (120, 1500, 180_000),
+            (true, 135..=144) => (120, 1500, 175_000),
+            (true, 130..=134) => (120, 1500, 160_000),
+            (true, 125..=129) => (110, 1500, 135_000),
+            (true, 120..=124) => (110, 1500, 110_000),
+            (true, 115..=119) => (110, 1500, 85_000),
+            (true, 110..=114) => (110, 1500, 65_000),
+            (false, 140..) => (120, 1000, 175_000),
+            (false, 135..=139) => (120, 1000, 165_000),
+            (false, 130..=134) => (120, 1000, 150_000),
+            (false, 125..=129) => (110, 1000, 125_000),
+            (false, 120..=124) => (110, 1000, 100_000),
+            (false, 115..=119) => (110, 1000, 75_000),
+            (false, 110..=114) => (110, 1000, 55_000),
+        };
+        (i64::from(self.speed - base) * rate + bonus) as i32
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -264,5 +340,19 @@ mod tests {
         assert_eq!(LauncherPower { hold: 9, ..input }.score().handling, -470000);
         assert_eq!(LauncherPower { artifact: true, ..input }.score().sling, 0);
         assert_eq!(LauncherPower { level: 1, strength: 9, ..input }.score().sling, 8000);
+    }
+
+    #[test]
+    fn mobility_preserves_darkness_and_speed_band_edges() {
+        let input = MobilityPower { necromancer: true, moves: -1, damage_reduction: 2, speed: 109,
+            ..MobilityPower::default() };
+        assert_eq!(input.score(), MobilityScore { light: 10000, movement: -3000,
+            damage_reduction: 20000, speed: -2500 });
+        assert_eq!(MobilityPower { speed: 110, ..input }.score().speed, 55000);
+        assert_eq!(MobilityPower { speed: 140, ..input }.score().speed, 195000);
+        let speed_worshipper = MobilityPower { worships_speed: true, ..input };
+        assert_eq!(MobilityPower { speed: 135, ..speed_worshipper }.score().speed, 197500);
+        assert_eq!(MobilityPower { speed: 145, ..speed_worshipper }.score().speed, 217500);
+        assert_eq!(MobilityPower { necromancer: false, light: 4, ..input }.score().light, 34000);
     }
 }

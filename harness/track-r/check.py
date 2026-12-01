@@ -45,7 +45,7 @@ ENTRIES = (
     "departure_heading", "departure_return", "departure_travel", "town_departure",
     "dungeon_startup", "emergency_light", "stair_scumming", "bravery_fallback",
     "restock", "preparation", "minimum_early", "minimum_late",
-    "weapon_power", "launcher_power",
+    "weapon_power", "launcher_power", "mobility_power",
 )
 SAVED_COVERAGE = frozenset({
     "minimum_late",
