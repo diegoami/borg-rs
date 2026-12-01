@@ -37,6 +37,7 @@ class GateTests(unittest.TestCase):
         entries["trade_preference"]["calls"] = 4
         entries["trade_keys"]["calls"] = 4
         entries["dungeon_plan"]["calls"] = len(DUNGEON_PHASE_ACTIONS)
+        entries["level_timeout"]["calls"] = 1
         entries["combat_cure"]["calls"] = 1
         entries["attack_selection"]["calls"] = 3
         entries["defence_selection"]["calls"] = 3
@@ -80,6 +81,7 @@ class GateTests(unittest.TestCase):
             {"event": "flow_tie_draw", "bound": 3, "draw": 1},
             {"event": "flow_cache_reset", "grid_flags_cleared": True, "queue_reset": True, "consumed": True},
             {"event": "recall_wait", "queue_matches": True},
+            {"event": "level_timeout", "action": "RandomStair", "draw": 50, "direction": 1},
             {"event": "dungeon_phase", "phase": "Encounter", "attempts": 2, "succeeded": True},
             {"event": "stair_flow", "up": True, "succeeded": False},
             {"event": "desperate", "active": False},
@@ -167,6 +169,16 @@ class GateTests(unittest.TestCase):
         receipt = self.dirs["switch"] / EFFECTS_LOG
         receipt.write_text(receipt.read_text().replace("DimensionDoor(5)", "TeleportSelf(5)"))
         self.assertFalse(self.gate())
+
+    def test_injected_level_timeout_direction_disagrees_with_draw(self):
+        receipt = self.dirs["switch"] / EFFECTS_LOG
+        events = [json.loads(line) for line in receipt.read_text().splitlines()]
+        timeout = next(event for event in events if event["event"] == "level_timeout")
+        timeout["direction"] = -1
+        receipt.write_text("".join(json.dumps(event) + "\n" for event in events))
+        self.assertFalse(self.gate())
+        report = json.loads((self.output / "comparison.json").read_text())
+        self.assertTrue(any("level timeout direction disagrees" in failure for failure in report["failures"]))
 
     def test_saved_suite_requires_an_executed_combat_wait(self):
         for arm in ARMS[1:]:

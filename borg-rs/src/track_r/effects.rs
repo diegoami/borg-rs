@@ -4,7 +4,7 @@ use std::io::{self, Write};
 
 use super::caution::{CautionAction, CautionGoal, CautionResponse, GoalEffect, MoveEffect, StairChange, StairRule};
 use super::combat::{CombatChoice, CombatDomain, ResistanceProfile, WaitEffect};
-use super::dungeon::DungeonPhase;
+use super::dungeon::{DungeonPhase, TimeoutAction};
 use super::escape::{DirectEscape, EmergencyCast, StandardEscapeStage};
 use super::recovery::cures::{Cure, Treatment};
 use super::recovery::{RestEffect, RestKind};
@@ -43,6 +43,7 @@ pub(crate) enum Effect {
     FlowCacheReset { grid_flags_cleared: bool, queue_reset: bool, consumed: bool },
     DungeonPhase { phase: DungeonPhase, attempts: usize, succeeded: bool },
     RecallWait { queue_matches: bool },
+    LevelTimeout { action: TimeoutAction, draw: Option<i32>, direction: i32 },
     BeginCure(Cure),
     Treatment { treatment: Treatment, succeeded: bool },
     EndCure { succeeded: bool },
@@ -99,6 +100,10 @@ impl Effect {
             }
             Self::RecallWait { queue_matches } => {
                 writeln!(out, "{{\"event\":\"recall_wait\",\"queue_matches\":{queue_matches}}}")
+            }
+            Self::LevelTimeout { action, draw, direction } => {
+                let draw = draw.map_or_else(|| "null".into(), |roll| roll.to_string());
+                writeln!(out, "{{\"event\":\"level_timeout\",\"action\":{action},\"draw\":{draw},\"direction\":{direction}}}")
             }
             Self::BeginCure(Cure::First(cure)) => {
                 writeln!(out, "{{\"event\":\"begin_cure\",\"pass\":\"first\",\"cure\":\"{cure:?}\"}}")

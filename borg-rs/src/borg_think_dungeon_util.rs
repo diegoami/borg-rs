@@ -64,7 +64,7 @@ use crate::headers::ui_event_h::keycode_t;
 use crate::headers::z_type_h::loc;
 use crate::state::BorgState;
 use crate::track_r;
-use crate::track_r::dungeon::{LevelStay, BORG_STUFF_FEELING};
+use crate::track_r::dungeon::{LevelStay, LevelTimeout, TimeoutAction, BORG_STUFF_FEELING};
 use crate::track_r::effects::Effect;
 use crate::track_r::navigation::RecallWait;
 
@@ -727,6 +727,16 @@ fn borg_time_to_stay_on_level(st: &BorgState, bored: bool) -> i32 {
     track_r::level_stay(input, native_level_stay)
 }
 
+fn native_level_timeout(input: LevelTimeout) -> TimeoutAction {
+    if input.elapsed > input.budget && (input.max_depth < 99 || !input.tracking_unique) {
+        if input.avoid_descent {
+            return TimeoutAction::Ascend;
+        }
+        return TimeoutAction::RandomStair;
+    }
+    TimeoutAction::Stay
+}
+
 /// `borg_prepared(depth)`, keeping C's pointer: a formatted reason is the
 /// one static buffer, which later formatted reasons overwrite.
 fn prepared(st: &mut BorgState, depth: i32) -> Option<PreparedC> {
@@ -1003,22 +1013,24 @@ pub fn borg_leave_level(st: &mut BorgState, mut bored: bool) -> bool {
         g = 0;
     }
 
-    /* do not hangout on boring levels for *too* long */
-    if g == 0 && borg_timer(st, st.borg.time.level) > borg_time_to_stay_on_level(st, bored) {
-        /* don't get bored when hunting uniques */
-        if st.borg.tr(BI_MAXDEPTH) < 99 || st.borg.mon.unique == 0 {
-            /* Note */
-            let t = i64::from(borg_timer(st, st.borg.time.level));
-            borg_note(st, &format!("# Spent too long ({t}) on level, leaving."));
-
-            /* if we are trying not to go down, go up*/
-            if try_not_to_descend {
-                g = -1;
-            } else {
-                /* otherwise use random stairs */
-                g = if engine::randint0(100) < 50 { -1 } else { 1 };
-            }
+    /* Check the time budget only while a direction is undecided. */
+    if g == 0 {
+        let timeout = LevelTimeout {
+            elapsed: borg_timer(st, st.borg.time.level),
+            budget: borg_time_to_stay_on_level(st, bored),
+            max_depth: st.borg.tr(BI_MAXDEPTH),
+            tracking_unique: st.borg.mon.unique != 0,
+            avoid_descent: try_not_to_descend,
+        };
+        let action = track_r::level_timeout(timeout, native_level_timeout);
+        let mut draw = None;
+        if action != TimeoutAction::Stay {
+            let elapsed = timeout.elapsed;
+            borg_note(st, &format!("# Spent too long ({elapsed}) on level, leaving."));
+            draw = (action == TimeoutAction::RandomStair).then(|| engine::randint0(100));
+            g = if draw.is_some_and(|roll| roll >= 50) { 1 } else { -1 };
         }
+        track_r::observe(Effect::LevelTimeout { action, draw, direction: g });
     }
 
     /* The added return policy can request town, but cannot replace the

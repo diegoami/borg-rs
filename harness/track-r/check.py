@@ -41,7 +41,7 @@ ENTRIES = (
     "trade_quantity", "store_price", "trade_preference", "trade_keys",
     "flow_risk", "flow_budget", "flow_tie", "flow_cell",
     "stair_eligibility", "up_stair_search", "dungeon_plan", "stair_leash", "recall_wait", "direct_grid",
-    "level_stay",
+    "level_stay", "level_timeout",
 )
 SAVED_COVERAGE = frozenset({
     "rod_rest", "elemental_spell", "summon_threat", "breath_threat", "special_spell_threat",
@@ -303,7 +303,7 @@ def valid_fingerprint(checksum):
 
 # These standalone navigation observations may precede the stair outcome.
 # The outcome and cleanup records must still arrive together and in order.
-STAIR_OBSERVATIONS = {"flow_tie_draw", "flow_cache_reset", "dungeon_phase", "recall_wait"}
+STAIR_OBSERVATIONS = {"flow_tie_draw", "flow_cache_reset", "dungeon_phase", "recall_wait", "level_timeout"}
 
 
 def navigation_observation(event, counts, path):
@@ -325,6 +325,18 @@ def navigation_observation(event, counts, path):
     elif kind == "recall_wait":
         if event["queue_matches"] is not True:
             raise ValueError(f"{path}: recall wait did not queue its original keys")
+    elif kind == "level_timeout":
+        action, draw, direction = event["action"], event["draw"], event["direction"]
+        if action == "RandomStair":
+            if type(draw) is not int or not 0 <= draw < 100:
+                raise ValueError(f"{path}: invalid level timeout stair draw")
+            expected = -1 if draw < 50 else 1
+        elif action in ("Ascend", "Stay") and draw is None:
+            expected = -1 if action == "Ascend" else 0
+        else:
+            raise ValueError(f"{path}: invalid level timeout action or draw")
+        if type(direction) is not int or direction != expected:
+            raise ValueError(f"{path}: level timeout direction disagrees with action or draw")
     counts[kind] += 1
 
 
@@ -339,7 +351,7 @@ def effect_receipt(path, policy_calls):
                            "trade_trial", "trade_Buy", "trade_Sell", "trade_TakeFromHome",
                            "trade_DepositAtHome", "trade_command", "command_Buy", "command_Sell",
                            "command_TakeFromHome", "command_DepositAtHome", "flow_tie_draw", "flow_cache_reset",
-                           "recall_wait", "dungeon_phase", *DUNGEON_PHASE_EFFECTS), 0)
+                           "recall_wait", "dungeon_phase", "level_timeout", *DUNGEON_PHASE_EFFECTS), 0)
     with path.open() as stream:
         rows = (json.loads(line) for line in stream)
         for event in rows:
@@ -495,6 +507,7 @@ def effect_receipt(path, policy_calls):
                            ("wear_trial", "wear_preference"),
                            ("trade_trial", "trade_preference"),
                            ("trade_command", "trade_keys"),
+                           ("level_timeout", "level_timeout"),
                            ("dungeon_phase", "dungeon_plan"),
                            ("attack_selection", "attack_selection"), ("defence_selection", "defence_selection"), ("landing_draws", "landing_risk"),
                            ("healing_rest", "healing_rest"), ("mana_rest", "mana_rest"),

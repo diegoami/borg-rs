@@ -146,9 +146,10 @@ enum Entry {
     RecallWait,
     DirectGrid,
     LevelStay,
+    LevelTimeout,
 }
 
-const ENTRIES: [Entry; 94] = [
+const ENTRIES: [Entry; 95] = [
     Entry::WallLike,
     Entry::MonsterDanger,
     Entry::GridDanger,
@@ -243,6 +244,7 @@ const ENTRIES: [Entry; 94] = [
     Entry::RecallWait,
     Entry::DirectGrid,
     Entry::LevelStay,
+    Entry::LevelTimeout,
 ];
 
 impl Entry {
@@ -342,6 +344,7 @@ impl Entry {
             Self::RecallWait => "recall_wait",
             Self::DirectGrid => "direct_grid",
             Self::LevelStay => "level_stay",
+            Self::LevelTimeout => "level_timeout",
         }
     }
 }
@@ -906,6 +909,13 @@ pub(crate) fn dungeon_plan(
 
 pub(crate) fn level_stay(input: dungeon::LevelStay, native: fn(dungeon::LevelStay) -> i32) -> i32 {
     decide(Entry::LevelStay, native(input), || input.turns(), || format!("\"{input:?}\""))
+}
+
+pub(crate) fn level_timeout(
+    input: dungeon::LevelTimeout,
+    native: fn(dungeon::LevelTimeout) -> dungeon::TimeoutAction,
+) -> dungeon::TimeoutAction {
+    decide(Entry::LevelTimeout, native(input), || input.action(), || format!("\"{input:?}\""))
 }
 
 pub(crate) fn stair_leash(
