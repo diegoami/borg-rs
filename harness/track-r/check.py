@@ -61,6 +61,7 @@ SAVED_COVERAGE = frozenset({
 })
 OPTIONAL_DUNGEON_COVERAGE = frozenset({"money_rest", "money_movement", "excavation_plan"})
 FORMULA_COVERAGE = frozenset({"formula_adjustments", "book_power"})
+MONEY_COVERAGE = frozenset({"money_rest", "money_movement"})
 ZOO_COVERAGE = frozenset({"back_away_tie", "town_departure", "stair_scumming", "bravery_fallback"})
 STREAMS = ("keys.log", "messages.log", "state.log", "summary.json")
 EFFECTS_LOG = "track-r-effects.jsonl"
@@ -76,13 +77,10 @@ DUNGEON_PHASE_ACTIONS = {
     "BraveExplore": 13,
 }
 DUNGEON_PHASE_EFFECTS = tuple(f"dungeon_{phase}" for phase in DUNGEON_PHASE_ACTIONS)
-NORMAL_DUNGEON_EFFECTS = tuple(
-    f"dungeon_{phase}" for phase in ("Encounter", "Resources", "ResumeExploration", "VaultSearch", "DeepSearch")
-)
 SAVED_EFFECTS = ("clear_combat_waiting", "wear_trial", "wear_command", "flow_tie_draw", "flow_cache_reset", "recall_wait",
                  "trade_Buy", "trade_Sell", "trade_TakeFromHome", "trade_DepositAtHome",
                  "command_Buy", "command_Sell", "command_TakeFromHome", "command_DepositAtHome",
-                 *NORMAL_DUNGEON_EFFECTS)
+                 *DUNGEON_PHASE_EFFECTS)
 REST_EFFECTS = {
     "healing": (("note", None), ("keys", ord("&")), ("reset_bounce", None),
                 ("reset_invisibility", None)),
@@ -685,11 +683,7 @@ def saved_outcome(attempt, save_hash, origin_turn, binary_hash):
     return {"turns": "turn_cap", "death": "death"}.get(summary["stop_reason"], "harness_failure")
 
 
-def formula_controls(builds, output, jobs):
-    cases = {
-        "formula-warrior": (42, 0, 0, 20000),
-        "formula-mage": (12345, 1, 1, 20000),
-    }
+def configured_controls(builds, output, jobs, cases, flags, required_entry):
     paths = {name: {arm: output / arm / name for arm in ARMS} for name in cases}
     outcomes = {name: {} for name in paths}
 
@@ -699,7 +693,6 @@ def formula_controls(builds, output, jobs):
         env = {"PATH": os.environ["PATH"], "BORG_IMPL": "rust",
                "BORG_SHADOW": "off" if arm == "native" else arm,
                "BORGH_DATA_ROOT": str(build.source / "angband/lib"), "RUN_TIMEOUT_SECONDS": "120"}
-        flags = "menu,cheat,borg_uses_dynamic_calcs=TRUE"
         result = subprocess.run([build.source / "harness/run.sh", directory,
                                  *map(str, cases[name]), flags], env=env)
         if result.returncode:
@@ -709,8 +702,8 @@ def formula_controls(builds, output, jobs):
         if (process.get("exit_code") != 0 or process.get("executable_sha256_before") != binary
                 or process.get("executable_sha256_after") != binary):
             return name, arm, "harness_failure"
-        if arm != "native" and not receipt(directory / "track-r.json", arm)["formula_adjustments"]:
-            raise ValueError(f"{name}/{arm}: formula scoring was not reached")
+        if arm != "native" and not receipt(directory / "track-r.json", arm)[required_entry]:
+            raise ValueError(f"{name}/{arm}: {required_entry} was not reached")
         summary = json.loads((directory / "summary.json").read_text())
         outcome = {"turns": "turn_cap", "death": "death"}.get(summary["stop_reason"], "harness_failure")
         return name, arm, outcome
@@ -940,6 +933,7 @@ def main():
     suite.add_argument("--zoo-checkout", type=Path, help="run a pinned Zoo suite instead of smoke")
     suite.add_argument("--saved-controls", action="store_true", help="replay living saves and deep fixtures from the donor")
     suite.add_argument("--formula-controls", action="store_true", help="replay with opt-in formula power")
+    suite.add_argument("--money-control", action="store_true", help="replay with opt-in town money scumming")
     parser.add_argument("--zoo-suite", choices=ZOO_SUITES, help=f"Zoo suite, default {ZOO_SUITES[0]}")
     parser.add_argument("--jobs", type=int, default=3)
     args = parser.parse_args()
@@ -964,11 +958,24 @@ def main():
         elif args.saved_controls:
             paths, outcomes, planned = saved_controls(builds, output, args.jobs)
         elif args.formula_controls:
-            paths, outcomes, planned = formula_controls(builds, output, args.jobs)
+            cases = {
+                "formula-warrior": (42, 0, 0, 20000),
+                "formula-mage": (12345, 1, 1, 20000),
+            }
+            paths, outcomes, planned = configured_controls(builds, output, args.jobs, cases,
+                "menu,cheat,borg_uses_dynamic_calcs=TRUE", "formula_adjustments")
+        elif args.money_control:
+            cases = {"money-warrior": (42, 0, 0, 100000)}
+            paths, outcomes, planned = configured_controls(builds, output, args.jobs, cases,
+                "menu,cheat,borg_money_scum_amount=5000", "money_rest")
         else:
             paths, outcomes, planned = smoke(builds, output, args.jobs)
-        required_entries = (FORMULA_COVERAGE if args.formula_controls
-                            else coverage_entries(saved=args.saved_controls, zoo=bool(args.zoo_checkout)))
+        if args.formula_controls:
+            required_entries = FORMULA_COVERAGE
+        elif args.money_control:
+            required_entries = MONEY_COVERAGE
+        else:
+            required_entries = coverage_entries(saved=args.saved_controls, zoo=bool(args.zoo_checkout))
         required_effects = SAVED_EFFECTS if args.saved_controls else ()
         return 0 if comparison(paths, builds, diff, output, outcomes, planned, required_entries,
                                required_effects=required_effects) else 1

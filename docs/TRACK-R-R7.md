@@ -1,0 +1,89 @@
+# Track R R6 and R7 review
+
+The Rust donor for this checkpoint is the #114 head
+`a4ccd0db06a35f680074a6a0218f1c5ab18285bf`. The engine and the official
+Angband C smoke reference are pinned to Angband `4.2.6-297-gc14fa18b0` at
+`c14fa18b0c94c29904ce834f243a5d2af1152935`. The replay gate builds the
+donor and candidate against the same staged Angband engine. Its saved,
+configured, and Zoo comparisons use the Rust donor. The separate v16
+carry uses the patched-borg-c v16 product snapshot
+`83e3827614c5812889e7fd79e1154f64352c7452`.
+[Roadmap #115](https://github.com/diegoami/borg-rs/issues/115) ·
+[Vanilla Rust port #114](https://github.com/diegoami/borg-rs/pull/114) ·
+[Patched v16 provenance](adoption/c-v16r/README.md)
+
+The milestone lineage is patched-borg-rs → borg-rs → Track R borg-rs.
+The vanilla reference lineage is Angband → borg-rs Angband references →
+Track R Angband references. The r16 C receipt belongs to the v16 carry.
+
+## Lifecycle paths from R6
+
+The R6 source map starts at the tested integration
+`224b60af0f51174a3252a18ba00f69bd38336eca`. The table follows each of its
+dungeon driver paths into R7 and records the boundary between the choice
+and its execution. [R6 issue and pinned replay](https://github.com/diegoami/borg-rs/issues/194)
+
+| Native caller and path | Track R policy | Engine observations and effects |
+| --- | --- | --- |
+| `borg_think_dungeon_util::borg_leave_level`, including town dispatch | `dungeon.rs` and `departure.rs` select budgets, timeout action, exit guards, heading, town return, Recall, and travel eligibility. | The adapter reads the clock, buffs, depth and shop pressure. It queries preparedness and restocking in order, applies goal and stair flags, uses RNG only for the chosen random-stair outcome, and runs flows. |
+| `borg_think_dungeon::borg_think_dungeon` before encounter actions | `startup.rs` selects clock handling, monster scan and stair-leash eligibility. `dungeon_checks.rs` selects bounce recovery, breeder responses, retreat timer and twitch guards, and the critical recovery branch. | The engine owns UI delay and redraw, floor destruction, observations, trait refresh, danger cache invalidation, notes, and reset writes. Cache deletion and note order stay in the adapter. |
+| `borg_think_dungeon_light` | `light.rs` selects fuel, mana rest, and the light or darkness grid action. | The adapter queries spell and item availability at the original call sites, observes grid visibility and bounds, and executes the first successful recovery action. |
+| `borg_think_dungeon` around encounter and resources | `dungeon.rs` holds the action order. `dungeon_checks.rs` selects mana-stair, town affordability, fleeing, leaving and Morgoth position prerequisites. `sell_count.rs` supplies town sale pressure. | The engine keeps danger queries and preparation short circuits, updates the goals, checks the current stair, queues a step or rest, and runs the existing flow calls. The spell-flag observation is conditional on the static mana-stair gate. |
+| `borg_think_dungeon` around exploration and departure | `dungeon.rs` selects resume, vault and deep-search order. `dungeon_checks.rs` selects power-dive guards, door-detection timing, and the money-scumming branch. `shop_route.rs` selects the next shop attempts. | Preparation is still queried at the donor's lookahead point. Engine flows, notes, candidate grids, and the shop goal are applied in the previous order. |
+| `borg_think_stair_scum`; late `borg_think_dungeon`; `borg_think_dungeon_brave` | `fallback.rs` covers scumming, boost checks, and ordered Phase and Teleport attempts. `dungeon.rs` covers the boosted contact, vault, search and exploration sequences. | The engine supplies spell legality and stair availability, applies avoidance and cache resets, and stops an action sequence on its first success. It maintains the original gear, map and target lifecycle. |
+| `borg_money_scum` | `dungeon_checks.rs` chooses the rest duration and day or night movement cadence. | The adapter queues rest before considering movement, collects adjacent floor candidates, draws only when one is available, and resets the clocks. |
+| `borg_excavate_vault` | `dungeon_checks.rs` orders Stone to Mud, the digging ring, the digging activation, and adjacent Shatter Stone. | Geometry, line of sight, terrain and adjacency observations, scratch list order, target updates, command queue, and cave invalidation remain in the adapter. |
+
+## R7 assessment paths
+
+| Native caller | Typed policy | Boundary and observations |
+| --- | --- | --- |
+| `borg_restock`, `borg_prepared`, `borg_must_return_to_town` | `prepared.rs` and `minimum.rs` preserve reason precedence, including the early or late minimum decision. | The adapter refreshes home as required, preserves the conditional casting-stat read, and owns the preparation buffer and endgame readiness writes. |
+| `borg_power_equipment` | `power.rs` and `equipment_details.rs` cover weapon and launcher, light and speed, attribute and skill, flags, depth bonuses, armor, curses, identification, weight, and ordered activation weights. | The adapter supplies the observed equipment and traits. It reads the casting stat, the first spell chance, the zero-fail flag, and the conditional second chance in order. Item ID and activation lookup use the existing engine identities. |
+| `borg_power_inventory`, `borg_power_dynamic`, and `borg_power` | `inventory_power.rs` and `inventory_valuation.rs` cover stock, stat gains, repairs, books, shovels, encumbrance, and the dynamic route's adjustments. | The formula environment evaluates configured expressions, range indexes and conditions in donor order. The adapter supplies ordered spell observations and the temporary pack observation. Full power still accumulates the first failed preparedness depth and the two swap values. |
+| `borg_power_home`; home trial callers in `borg_store_buy.rs` and `borg_store_sell.rs` | `home_power.rs` values spares, stats, duplicates, stack limits and supplies using the observed home counts. | `borg_home_notice` runs in the original place for empty, item-only and full-home observations, including the trial's temporary writes. The adapter supplies the spell stat and the engine's stack limits. |
+| `borg_notice_weapon_swap`, `borg_notice_armour_swap` | `swap_power.rs` covers candidate value, the 1,000-point rejection, the later-slot tie, eligibility and enchantment targets. | The slot walk, flag observations, spell queries and selected-state writes stay at the existing boundary. The R4 emergency swap route still compares trial danger. |
+| `borg_choose_shop`, `borg_think_store` | `shop_route.rs` covers urgent and routine priorities, human money scumming, home stocking and sell-before-buy order. `town.rs` continues to provide earlier price, quantity, trial comparison and key decisions. | The engine handles shop observations, explicit menu overrides, slot trials, goals and transactions. |
+| `borg_count_sell` | `sell_count.rs` selects the greed bands, gear and supplies to reserve, the cheap-item threshold, and the inclusive 50-point power tolerance. | The adapter reads the book and identification observations, removes each trial stack by quantity, evaluates it once, restores the quantity, and finally refreshes traits. |
+| `borg_wear_stuff` and selected store transactions | `equipment.rs` and `town.rs` retain the R4 rank and tie rules. | Saved receipts validate pack and equipment restoration, all four trade trial kinds, and the exact selected wear and transaction queues. The native executors enqueue the chosen command once. [R4 source map](TRACK-R-R4.md) |
+
+## Remaining source work
+
+The checkpoint is a review of the assessment and policy slice above. These
+rows record open work discovered by following its callers. Review the
+classification as part of the checkpoint. The final gate in #193 covers
+the full reachable route and rejects a legacy policy callback.
+
+| Source family | Work to carry forward |
+| --- | --- |
+| `borg_junk.rs`, `borg_item_use.rs`, `borg_item_id.rs`, `borg_item_enchant.rs`, `borg_item_decurse.rs`, `borg_magic_play.rs`, `borg_fight_perm.rs` | Inventory disposal, item prioritization, study and buff subpaths still contain native decision rules. Follow their calls from the typed dungeon and shop plans and record the remaining policy rows in #195. |
+| `borg_flow_take.rs`, `borg_flow_kill.rs`, `borg_flow_dark.rs`, `borg_flow_glyph.rs`, `borg_flow_misc.rs`, `borg_flow_stairs.rs` | R5 maps flow spread, risk, tie order, stair eligibility and dungeon priorities. Target filtering, terrain and special movement subpaths need a source-by-source review for remaining policy and the engine's geometry boundary. [R5 source map](TRACK-R-R5.md) |
+| `borg_caution.rs`, `borg_recover.rs`, `borg_escape.rs`, `borg_danger.rs`, `borg_fight_attack.rs`, `borg_fight_defend.rs` | Carry forward the R2 and R3 coverage and inspect their remaining subpaths as part of the full-route check. [Caution and recovery](TRACK-R-R2.md) · [Combat](TRACK-R-R3.md) |
+| `borg_update.rs`, `borg_messages*.rs`, notice and inventory modules, monster and object tracking, and the cave modules | #196 owns the typed per-think observations, knowledge, messages, updates, and resets. Include the order of the home and inventory trial observations where they feed R7. |
+| `borg_think.rs`, `borg_commands.rs`, `borg_io.rs`, action and flow executors, and shop and wear commands | #193 owns the native command and effect routes, prompt handling, queue order and explicit mutation; verify that observations create no extra writes and that the selected effect executes once. Save and input lifecycle remain engine services. |
+
+## Replay and review
+
+The review pull request records the full candidate SHA, its tree and the
+hosted runs. The gate uses four fresh starts, six saved starts, two
+opt-in formula starts, one opt-in town money-scumming start, and eighteen
+Zoo starts at each of the 100,000
+and 300,000 turn caps. The Zoo catalogue is
+`207efe2eddf6ea6fb6bf487dd87f08333222d502`. Each suite compares native
+Rust against candidate `check` and `switch`, with exact gameplay
+streams and identical ordered effects between candidate modes. Runnable
+fixtures, suite coverage and limitations are recorded in the artifacts.
+
+The evidence in #195 includes extracted donor comparisons of the scoring
+contributions, temporary logging of full scores, the prepared and
+restock controls, and the money-scumming replay. Eligibility and effect
+coverage are reported separately. An audit invocation count alone does
+not establish that every branch was taken.
+
+Independently review the named candidate's signed arithmetic, setup and
+restoration order, ranking and ties, exact selected key sequences, the
+two donor lineages, and the remaining source classification. Resolve
+findings and revalidate the candidate before advancing beyond this gate.
+[Milestone evidence #195](https://github.com/diegoami/borg-rs/issues/195) ·
+[Observation #196](https://github.com/diegoami/borg-rs/issues/196) ·
+[Execution #193](https://github.com/diegoami/borg-rs/issues/193)
