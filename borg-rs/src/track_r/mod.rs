@@ -209,7 +209,7 @@ enum Entry {
     SellCountCheck,
 }
 
-const ENTRIES: [Entry; 139] = [
+const ENTRIES: [Entry; 140] = [
     Entry::WallLike,
     Entry::MonsterDanger,
     Entry::GridDanger,
