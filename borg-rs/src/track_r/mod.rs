@@ -172,9 +172,10 @@ enum Entry {
     LauncherPower,
     MobilityPower,
     AttributePower,
+    EquipmentFlags,
 }
 
-const ENTRIES: [Entry; 113] = [
+const ENTRIES: [Entry; 114] = [
     Entry::WallLike,
     Entry::MonsterDanger,
     Entry::GridDanger,
@@ -288,6 +289,7 @@ const ENTRIES: [Entry; 113] = [
     Entry::LauncherPower,
     Entry::MobilityPower,
     Entry::AttributePower,
+    Entry::EquipmentFlags,
 ];
 
 impl Entry {
@@ -406,6 +408,7 @@ impl Entry {
             Self::LauncherPower => "launcher_power",
             Self::MobilityPower => "mobility_power",
             Self::AttributePower => "attribute_power",
+            Self::EquipmentFlags => "equipment_flags",
         }
     }
 }
@@ -1154,6 +1157,17 @@ pub(crate) fn attribute_power(
         || input.score(),
         || format!("\"{input:?}\""),
     ).total()
+}
+
+pub(crate) fn equipment_flags(
+    input: impl FnOnce() -> power::EquipmentFlags,
+    native: power::EquipmentFlagScore,
+) -> i32 {
+    if !observing() {
+        return native.total();
+    }
+    let input = input();
+    decide(Entry::EquipmentFlags, native, || input.score(), || format!("\"{input:?}\"")).total()
 }
 
 pub(crate) fn stair_leash(

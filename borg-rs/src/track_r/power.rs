@@ -434,9 +434,190 @@ impl AttributePower {
     }
 }
 
+#[derive(Clone, Copy, Debug, Default)]
+pub(crate) struct ElementalProtection {
+    pub cold: bool,
+    pub electricity: bool,
+    pub acid: bool,
+    pub fire: bool,
+}
+
+#[derive(Clone, Copy, Debug, Default)]
+pub(crate) struct Resistances {
+    pub elemental: ElementalProtection,
+    pub poison: bool,
+    pub sound: bool,
+    pub light: bool,
+    pub dark: bool,
+    pub chaos: bool,
+    pub confusion: bool,
+    pub disenchantment: bool,
+    pub shards: bool,
+    pub nexus: bool,
+    pub blindness: bool,
+    pub nether: bool,
+    pub fear: bool,
+}
+
+#[derive(Clone, Copy, Debug, Default)]
+pub(crate) struct EquipmentFlags {
+    pub max_depth: i32,
+    pub max_level: i32,
+    pub speed: i32,
+    pub warrior: bool,
+    pub mage: bool,
+    pub slow_digestion: bool,
+    pub hungry: bool,
+    pub weak: bool,
+    pub feather_fall: bool,
+    pub light: bool,
+    pub telepathy: bool,
+    pub see_invisible: bool,
+    pub detects_invisible: bool,
+    pub free_action: bool,
+    pub hold_life: bool,
+    pub regeneration: bool,
+    pub immunities: ElementalProtection,
+    pub resistances: Resistances,
+    pub sustains: [bool; STAT_MAX as usize],
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct EquipmentFlagScore {
+    pub utility: i32,
+    pub immunity: i32,
+    pub resistance: i32,
+    pub sustain: i32,
+    pub depth: i32,
+}
+
+impl EquipmentFlagScore {
+    pub(crate) fn total(self) -> i32 {
+        self.utility + self.immunity + self.resistance + self.sustain + self.depth
+    }
+}
+
+impl fmt::Display for EquipmentFlagScore {
+    fn fmt(&self, out: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(
+            out,
+            concat!(
+                "{{\"utility\":{},\"immunity\":{},\"resistance\":{},",
+                "\"sustain\":{},\"depth\":{},\"total\":{}}}",
+            ),
+            self.utility, self.immunity, self.resistance, self.sustain, self.depth, self.total()
+        )
+    }
+}
+
+fn flag_score(flags: &[(bool, i32)]) -> i32 {
+    flags.iter().map(|(present, weight)| i32::from(*present) * weight).sum()
+}
+
+impl EquipmentFlags {
+    pub(crate) fn score(self) -> EquipmentFlagScore {
+        let hold_life_before_max_level = self.hold_life && self.max_level < 50;
+        let utility = flag_score(&[
+            (self.slow_digestion, 750),
+            (self.slow_digestion && self.hungry, 7_500),
+            (self.slow_digestion && self.weak, 7_500),
+            (self.feather_fall, if self.max_depth < 20 { 500 } else { 50 }),
+            (self.light, 2_000),
+            (self.telepathy && self.see_invisible, 500),
+            (!self.detects_invisible && self.see_invisible, 5_000),
+            (self.free_action, 10_000),
+            (self.hold_life, if hold_life_before_max_level { 2_000 } else { 200 }),
+            (self.regeneration, 2_000),
+            (self.telepathy, 80_000),
+        ]);
+        let immunities = self.immunities;
+        let immunity = flag_score(&[
+            (immunities.cold, 65_000),
+            (immunities.electricity, 40_000),
+            (immunities.acid, 50_000),
+            (immunities.fire, 80_000),
+        ]);
+        let resistances = self.resistances;
+        let elemental = resistances.elemental;
+        let resistance = flag_score(&[
+            (elemental.cold, 3_000),
+            (elemental.electricity, 4_000),
+            (elemental.acid, 6_000),
+            (elemental.fire, 8_000),
+            (elemental.cold && elemental.electricity && elemental.acid && elemental.fire, 10_000),
+            (resistances.poison, 20_000),
+            (resistances.sound, 3_500),
+            (resistances.light, 800),
+            (resistances.dark, 800),
+            (resistances.chaos, 5_000),
+            (resistances.confusion, 80_000),
+            (self.mage && resistances.confusion, 2_000),
+            (resistances.disenchantment, 5_000),
+            (resistances.shards, 100),
+            (resistances.nexus, 100),
+            (resistances.blindness, 5_000),
+            (resistances.nether, 5_500),
+            (resistances.fear, 2_000),
+        ]);
+        let sustain_count = self.sustains.iter().filter(|present| **present).count();
+        let sustain = sustain_count as i32 * 50
+            + if sustain_count == self.sustains.len() { 1_000 } else { 0 };
+
+        // Thresholds apply one floor before the corresponding dungeon depth.
+        let depth = [
+            (10, self.see_invisible || self.telepathy, 100_000),
+            (20, self.free_action, 100_000),
+            (25, elemental.fire, 100_000),
+            (40, resistances.poison, 100_000),
+            (40, elemental.electricity, 100_000),
+            (40, elemental.acid, 100_000),
+            (40, elemental.cold, 100_000),
+            (46, hold_life_before_max_level, 100_000),
+            (46, self.speed >= 115, 100_000),
+            (46, resistances.confusion, 100_000),
+            (50, resistances.nether, 55_000),
+            (50, resistances.sound, 100_000),
+            (55, resistances.blindness, 100_000),
+            (55, self.telepathy, 100_000),
+            (60, resistances.nether, 55_000),
+            (60, resistances.chaos, 104_000),
+            (60, resistances.disenchantment, 90_000),
+            (60, self.speed >= 120, 100_000),
+            (80, self.speed >= 130, 100_000),
+            (80, resistances.nether, 15_000),
+            (80, resistances.dark, 25_000),
+            (80, self.speed >= 140 && self.warrior, 100_000),
+        ].into_iter()
+            .filter(|(threshold, present, _)| *present && self.max_depth + 1 >= *threshold)
+            .map(|(_, _, weight)| weight)
+            .sum();
+        EquipmentFlagScore { utility, immunity, resistance, sustain, depth }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn equipment_flags_stack_depth_bonuses_and_respect_class_edges() {
+        let input = EquipmentFlags {
+            max_depth: 79,
+            max_level: 49,
+            speed: 140,
+            warrior: true,
+            hold_life: true,
+            resistances: Resistances { nether: true, dark: true, ..Resistances::default() },
+            ..EquipmentFlags::default()
+        };
+        let score = input.score();
+        assert_eq!(score.utility, 2_000);
+        assert_eq!(score.resistance, 6_300);
+        assert_eq!(score.depth, 650_000);
+        assert_eq!(EquipmentFlags { max_depth: 78, ..input }.score().depth, 410_000);
+        assert_eq!(EquipmentFlags { max_level: 50, ..input }.score().depth, 550_000);
+        assert_eq!(EquipmentFlags { warrior: false, ..input }.score().depth, 550_000);
+    }
 
     #[test]
     fn attribute_power_preserves_hp_thresholds_and_stat_caps() {
