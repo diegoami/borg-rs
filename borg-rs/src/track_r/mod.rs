@@ -191,9 +191,12 @@ enum Entry {
     Bounce,
     Breeders,
     DungeonGuard,
+    MoneyRest,
+    MoneyMovement,
+    ExcavationPlan,
 }
 
-const ENTRIES: [Entry; 127] = [
+const ENTRIES: [Entry; 130] = [
     Entry::WallLike,
     Entry::MonsterDanger,
     Entry::GridDanger,
@@ -321,6 +324,9 @@ const ENTRIES: [Entry; 127] = [
     Entry::Bounce,
     Entry::Breeders,
     Entry::DungeonGuard,
+    Entry::MoneyRest,
+    Entry::MoneyMovement,
+    Entry::ExcavationPlan,
 ];
 
 impl Entry {
@@ -453,6 +459,9 @@ impl Entry {
             Self::Bounce => "bounce",
             Self::Breeders => "breeders",
             Self::DungeonGuard => "dungeon_guard",
+            Self::MoneyRest => "money_rest",
+            Self::MoneyMovement => "money_movement",
+            Self::ExcavationPlan => "excavation_plan",
         }
     }
 }
@@ -1312,6 +1321,23 @@ pub(crate) fn dungeon_guard(
     native: fn(dungeon_checks::DungeonGuard) -> bool,
 ) -> bool {
     decide(Entry::DungeonGuard, native(input), || input.applies(), || format!("\"{input:?}\""))
+}
+
+pub(crate) fn money_rest_turns(level: i32, native: fn(i32) -> i32) -> i32 {
+    decide(Entry::MoneyRest, native(level), || dungeon_checks::money_rest_turns(level), || format!("{level}"))
+}
+
+pub(crate) fn money_movement(
+    input: dungeon_checks::MoneyMovement,
+    native: fn(dungeon_checks::MoneyMovement) -> bool,
+) -> bool {
+    decide(Entry::MoneyMovement, native(input), || input.applies(), || format!("\"{input:?}\""))
+}
+
+pub(crate) fn excavation_plan(
+    native: fn() -> dungeon_checks::ExcavationPlan,
+) -> dungeon_checks::ExcavationPlan {
+    decide(Entry::ExcavationPlan, native(), dungeon_checks::ExcavationPlan::choose, || "null".into())
 }
 
 pub(crate) fn stair_leash(

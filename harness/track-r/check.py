@@ -48,7 +48,7 @@ ENTRIES = (
     "weapon_power", "launcher_power", "mobility_power", "attribute_power", "equipment_flags", "equipment_protection",
     "inventory_supplies", "inventory_stats", "inventory_utility", "digger_power", "book_power",
     "pack_encumbrance", "formula_adjustments", "home_equipment", "home_inventory",
-    "bounce", "breeders", "dungeon_guard",
+    "bounce", "breeders", "dungeon_guard", "money_rest", "money_movement", "excavation_plan",
 )
 SAVED_COVERAGE = frozenset({
     "minimum_late", "pack_encumbrance",
@@ -57,6 +57,7 @@ SAVED_COVERAGE = frozenset({
     "attack_wait_effects", "device_failure", "device_readiness", "activation_match", "backup_swap",
     "recall_wait",
 })
+OPTIONAL_DUNGEON_COVERAGE = frozenset({"money_rest", "money_movement", "excavation_plan"})
 FORMULA_COVERAGE = frozenset({"formula_adjustments", "book_power"})
 ZOO_COVERAGE = frozenset({"back_away_tie", "town_departure", "stair_scumming", "bravery_fallback"})
 STREAMS = ("keys.log", "messages.log", "state.log", "summary.json")
@@ -67,12 +68,19 @@ DUNGEON_PHASE_ACTIONS = {
     "ResumeExploration": 5,
     "VaultSearch": 6,
     "DeepSearch": 4,
+    "BraveContact": 2,
+    "BraveVault": 7,
+    "BraveSearch": 5,
+    "BraveExplore": 13,
 }
 DUNGEON_PHASE_EFFECTS = tuple(f"dungeon_{phase}" for phase in DUNGEON_PHASE_ACTIONS)
+NORMAL_DUNGEON_EFFECTS = tuple(
+    f"dungeon_{phase}" for phase in ("Encounter", "Resources", "ResumeExploration", "VaultSearch", "DeepSearch")
+)
 SAVED_EFFECTS = ("clear_combat_waiting", "wear_trial", "wear_command", "flow_tie_draw", "flow_cache_reset", "recall_wait",
                  "trade_Buy", "trade_Sell", "trade_TakeFromHome", "trade_DepositAtHome",
                  "command_Buy", "command_Sell", "command_TakeFromHome", "command_DepositAtHome",
-                 *DUNGEON_PHASE_EFFECTS)
+                 *NORMAL_DUNGEON_EFFECTS)
 REST_EFFECTS = {
     "healing": (("note", None), ("keys", ord("&")), ("reset_bounce", None),
                 ("reset_invisibility", None)),
@@ -534,7 +542,7 @@ def effect_receipt(path, policy_calls):
 
 def coverage_entries(*, saved=False, zoo=False):
     return tuple(entry for entry in ENTRIES
-                 if entry != "formula_adjustments"
+                 if entry != "formula_adjustments" and entry not in OPTIONAL_DUNGEON_COVERAGE
                  and (saved or entry not in SAVED_COVERAGE)
                  and (zoo or entry not in ZOO_COVERAGE))
 

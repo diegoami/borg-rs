@@ -210,8 +210,11 @@ fn start_leaving_fleeing(st: &mut BorgState, why: &str) {
 /// `borg_check_light()` when the last door detection is unset or at least
 /// 500 turns old ("Search for secret door via spell before spastic").
 fn check_light_for_doors(st: &mut BorgState) -> bool {
-    (st.borg.time.detect_doors == 0 || borg_timer(st, st.borg.time.detect_doors) >= 500)
-        && borg_check_light(st)
+    let input = DungeonGuard::DoorDetection {
+        recorded: st.borg.time.detect_doors != 0,
+        elapsed: borg_timer(st, st.borg.time.detect_doors),
+    };
+    track_r::dungeon_guard(input, native_dungeon_guard) && borg_check_light(st)
 }
 
 /// Perform an action in the dungeon under boosted bravery
@@ -224,17 +227,12 @@ fn borg_think_dungeon_brave(st: &mut BorgState) -> bool {
     let p1 = borg_danger(st, st.borg.c.y, st.borg.c.x, 1, true, false);
 
     /* Try a defense maneuver on 100 */
-    if st.borg.tr(BI_CDEPTH) == 100 && borg_defend(st, p1) {
+    let guard = |input| track_r::dungeon_guard(input, native_dungeon_guard);
+    if guard(DungeonGuard::BraveDefense { depth: st.borg.tr(BI_CDEPTH) }) && borg_defend(st, p1) {
         return true;
     }
 
-    /* Attack monsters */
-    if crate::borg_fight_attack::borg_attack(st, true) {
-        return true;
-    }
-
-    /* Cast a light beam to remove fear of an area */
-    if borg_light_beam(st, false) {
+    if run_dungeon_phase(st, DungeonPhase::BraveContact) {
         return true;
     }
 
@@ -274,7 +272,11 @@ fn borg_think_dungeon_brave(st: &mut BorgState) -> bool {
     }
 
     /* Flee the level */
-    if st.borg.goal.fleeing || st.borg.goal.leaving || st.borg.mon.scary {
+    if guard(DungeonGuard::BraveFlight {
+        fleeing: st.borg.goal.fleeing,
+        leaving: st.borg.goal.leaving,
+        scary: st.borg.mon.scary,
+    }) {
         /* Take the next stairs */
         st.borg.stair_less = st.borg.goal.fleeing;
 
@@ -314,136 +316,11 @@ fn borg_think_dungeon_brave(st: &mut BorgState) -> bool {
         }
     }
 
-    /* Do short looks on special levels */
-    if st.borg.status.vault {
-        /* Continue flowing towards monsters */
-        if borg_flow_old(st, GOAL_KILL) {
-            return true;
-        }
-
-        /* Find a (viewable) monster */
-        if borg_flow_kill(st, true, 35) {
-            return true;
-        }
-
-        /* Continue flowing towards objects */
-        if borg_flow_old(st, GOAL_TAKE) {
-            return true;
-        }
-
-        /* Find a (viewable) object */
-        if borg_flow_take(st, true, 35) {
-            return true;
-        }
-        if borg_flow_vein(st, true, 35) {
-            return true;
-        }
-
-        /* Continue to dig out a vault */
-        if borg_flow_old(st, GOAL_VAULT) {
-            return true;
-        }
-
-        /* Find a vault to excavate */
-        if borg_flow_vault(st, 35) {
-            return true;
-        }
-    }
-
-    /* Continue flowing towards monsters */
-    if borg_flow_old(st, GOAL_KILL) {
+    if st.borg.status.vault && run_dungeon_phase(st, DungeonPhase::BraveVault) {
         return true;
     }
-
-    /* Find a (viewable) monster */
-    if borg_flow_kill(st, true, 250) {
-        return true;
-    }
-
-    /* Continue flowing towards objects */
-    if borg_flow_old(st, GOAL_TAKE) {
-        return true;
-    }
-
-    /* Find a (viewable) object */
-    if borg_flow_take(st, true, 250) {
-        return true;
-    }
-    if borg_flow_vein(st, true, 250) {
-        return true;
-    }
-
-    /*** Exploration ***/
-
-    /* Continue flowing (see below) */
-    if borg_flow_old(st, GOAL_MISC) {
-        return true;
-    }
-
-    /* Continue flowing (see below) */
-    if borg_flow_old(st, GOAL_DARK) {
-        return true;
-    }
-
-    /* Continue flowing (see below) */
-    if borg_flow_old(st, GOAL_XTRA) {
-        return true;
-    }
-
-    /* Continue flowing (see below) */
-    if borg_flow_old(st, GOAL_BORE) {
-        return true;
-    }
-
-    /*** Explore the dungeon ***/
-
-    /* Explore interesting grids */
-    if borg_flow_dark(st, true) {
-        return true;
-    }
-
-    /* Explore interesting grids */
-    if borg_flow_dark(st, false) {
-        return true;
-    }
-
-    /* Search for secret door via spell before spastic */
-    if check_light_for_doors(st) {
-        return true;
-    }
-
-    /*** Track down old stuff ***/
-
-    /* Chase old objects */
-    if borg_flow_take(st, false, 250) {
-        return true;
-    }
-    if borg_flow_vein(st, false, 250) {
-        return true;
-    }
-
-    /* Chase old monsters */
-    if borg_flow_kill(st, false, 250) {
-        return true;
-    }
-
-    /* Search for secret door via spell before spastic */
-    if check_light_for_doors(st) {
-        return true;
-    }
-
-    /* Attempt to leave the level */
-    if borg_leave_level(st, true) {
-        return true;
-    }
-
-    /* Search for secret doors */
-    if borg_flow_spastic(st, true) {
-        return true;
-    }
-
-    /* Nothing */
-    false
+    run_dungeon_phase(st, DungeonPhase::BraveSearch)
+        || run_dungeon_phase(st, DungeonPhase::BraveExplore)
 }
 
 /// Prevent a "bouncing Borg" bug. Where borg with telepathy
@@ -537,6 +414,11 @@ fn native_dungeon_guard(input: DungeonGuard) -> bool {
         SeekMorgothPosition { winner, near, at_position, glyphs, blind, confused } => {
             !winner && near && !at_position && glyphs >= 10 && (!blind && !confused)
         }
+        DoorDetection { recorded, elapsed } => !recorded || elapsed >= 500,
+        BraveDefense { depth } => depth == 100,
+        BraveFlight { fleeing, leaving, scary } => fleeing || leaving || scary,
+        InDungeon { depth } => depth != 0,
+        PowerDive { ascend } => !ascend,
         MoneyScum { gold, target, depth, light, risky } => {
             gold < target && target != 0 && depth == 0 && light != 0 && !risky
         }
@@ -721,6 +603,41 @@ fn native_dungeon_plan(phase: DungeonPhase) -> DungeonPlan {
             Vein { visible: false, range: 250 },
             ExploreNearby,
         ],
+        DungeonPhase::BraveContact => &[
+            BraveAttack,
+            LightBeam,
+        ],
+        DungeonPhase::BraveVault => &[
+            Continue(Kill),
+            Hunt { visible: true, range: 35 },
+            Continue(Take),
+            Collect { visible: true, range: 35 },
+            Vein { visible: true, range: 35 },
+            Continue(Vault),
+            FindVault(35),
+        ],
+        DungeonPhase::BraveSearch => &[
+            Continue(Kill),
+            Hunt { visible: true, range: 250 },
+            Continue(Take),
+            Collect { visible: true, range: 250 },
+            Vein { visible: true, range: 250 },
+        ],
+        DungeonPhase::BraveExplore => &[
+            Continue(Misc),
+            Continue(Dark),
+            Continue(Extra),
+            Continue(Bore),
+            ExploreNearby,
+            ExploreFar,
+            LightForDoors,
+            Collect { visible: false, range: 250 },
+            Vein { visible: false, range: 250 },
+            Hunt { visible: false, range: 250 },
+            LightForDoors,
+            LeaveBored,
+            SearchDoors,
+        ],
     })
 }
 
@@ -766,6 +683,12 @@ fn execute_dungeon_action(st: &mut BorgState, action: DungeonAction) -> bool {
         ExcavateVault => borg_excavate_vault(st, i32::from(engine::z_info().max_range) - 2),
         FindVault(range) => borg_flow_vault(st, range),
         ExploreNearby => borg_flow_dark(st, true),
+        BraveAttack => crate::borg_fight_attack::borg_attack(st, true),
+        LightBeam => borg_light_beam(st, false),
+        ExploreFar => borg_flow_dark(st, false),
+        LightForDoors => check_light_for_doors(st),
+        LeaveBored => borg_leave_level(st, true),
+        SearchDoors => borg_flow_spastic(st, true),
     }
 }
 
@@ -1258,12 +1181,12 @@ pub fn borg_think_dungeon(st: &mut BorgState) -> bool {
      * this formula is modified here, change it
      * in leave_level too.
      */
-    if st.borg.tr(BI_CDEPTH) != 0
+    if guard(DungeonGuard::InDungeon { depth: st.borg.tr(BI_CDEPTH) })
         && {
             let d = st.borg.tr(BI_CDEPTH) + 5;
             prepared_null(st, d)
         }
-        && !st.borg.stair_less
+        && guard(DungeonGuard::PowerDive { ascend: st.borg.stair_less })
     {
         /* Take next stairs */
         st.borg.stair_more = true;
@@ -1506,7 +1429,7 @@ pub fn borg_think_dungeon(st: &mut BorgState) -> bool {
     }
 
     /* Recall to town */
-    if st.borg.tr(BI_CDEPTH) != 0 && borg_recall(st) {
+    if guard(DungeonGuard::InDungeon { depth: st.borg.tr(BI_CDEPTH) }) && borg_recall(st) {
         /* Note */
         borg_note(st, "# Recalling (twitchy)");
 
