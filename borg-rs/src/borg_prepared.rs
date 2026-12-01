@@ -39,6 +39,8 @@ use crate::borg_headers::borg_trait_h::{
 };
 use crate::state::BorgState;
 use crate::engine;
+use crate::track_r;
+use crate::track_r::prepared::{PreparationCheck, Restock};
 
 const CLASS_WARRIOR: i32 = 0;
 const CLASS_MAGE: i32 = 1;
@@ -710,6 +712,34 @@ fn borg_prepared_aux(st: &mut BorgState, depth: i32) -> Option<&'static str> {
     None
 }
 
+fn native_preparation_check(input: PreparationCheck) -> bool {
+    match input {
+        PreparationCheck::LevelMismatch { level, depth } => level < depth && level < 50,
+        PreparationCheck::DepthLimit { depth, limit } => depth >= limit,
+        PreparationCheck::RefreshHome { depth, home, extra_heal, life } => {
+            depth >= 82 && home < 10 && extra_heal + life < 10
+        }
+        PreparationCheck::FinalReserve { depth, deepest } => depth >= 82 && deepest >= 97,
+        PreparationCheck::CollectHomeReserve { carried, total, home_extra_heal, deepest } => {
+            carried < 30 && total >= 30 && home_extra_heal >= 1 && deepest >= 99
+        }
+        PreparationCheck::HuntUnique { depth, hunted_depth, living, enabled } => {
+            if !enabled || living < 3 || depth <= hunted_depth {
+                return false;
+            }
+            true
+        }
+        PreparationCheck::OnlyMorgoth { living, first_is_morgoth } => living < 1 || first_is_morgoth,
+        PreparationCheck::TryLevelTeleport { deepest, depth } => deepest == 99 && depth <= 98,
+        PreparationCheck::ReturnIfShort { depth, now, level_entered } => {
+            if depth == 0 {
+                return false;
+            }
+            !(now - level_entered < 100 && depth != 100)
+        }
+    }
+}
+
 /// Determine if the Borg is "prepared" for the given level
 /// (`borg_prepared`).
 ///
@@ -721,6 +751,7 @@ fn borg_prepared_aux(st: &mut BorgState, depth: i32) -> Option<&'static str> {
 ///
 /// Returns the reason you are not prepared.
 pub fn borg_prepared(st: &mut BorgState, depth: i32) -> Option<Reason> {
+    let check = |input| track_r::preparation_check(input, native_preparation_check);
     // Town and First level
     if depth == 1 {
         return None;
@@ -743,7 +774,7 @@ pub fn borg_prepared(st: &mut BorgState, depth: i32) -> Option<Reason> {
         }
 
         // *** Require his Clevel to be greater than or equal to Depth
-        if st.borg.tr(BI_MAXCLEVEL) < depth && st.borg.tr(BI_MAXCLEVEL) < 50 {
+        if check(PreparationCheck::LevelMismatch { level: st.borg.tr(BI_MAXCLEVEL), depth }) {
             return Some(Reason::Text("Clevel < depth"));
         }
 
@@ -755,7 +786,7 @@ pub fn borg_prepared(st: &mut BorgState, depth: i32) -> Option<Reason> {
         }
 
         // Not if No_Deeper is set
-        if depth >= st.cfg(BORG_NO_DEEPER) {
+        if check(PreparationCheck::DepthLimit { depth, limit: st.cfg(BORG_NO_DEEPER) }) {
             return Some(Reason::Formatted(format!("No deeper {}.", st.cfg(BORG_NO_DEEPER)).into_bytes()));
         }
     }
@@ -772,10 +803,12 @@ pub fn borg_prepared(st: &mut BorgState, depth: i32) -> Option<Reason> {
 
     // Scum on depth 80-81 for some *heal* potions
     let home = &st.home;
-    if depth >= 82
-        && (i32::from(home.num_ezheal) + i32::from(home.num_life) < 10
-            && st.borg.tr(BI_AEZHEAL) + st.borg.tr(BI_ALIFE) < 10)
-    {
+    if check(PreparationCheck::RefreshHome {
+        depth,
+        home: i32::from(home.num_ezheal) + i32::from(home.num_life),
+        extra_heal: st.borg.tr(BI_AEZHEAL),
+        life: st.borg.tr(BI_ALIFE),
+    }) {
         // Must know exact number of Potions  in home
         crate::borg_home_notice::borg_notice_home(st, None, false);
 
@@ -787,7 +820,7 @@ pub fn borg_prepared(st: &mut BorgState, depth: i32) -> Option<Reason> {
     }
 
     // Scum on depth 80-81 for lots of *Heal* potions preparatory for Endgame
-    if depth >= 82 && st.borg.tr(BI_MAXDEPTH) >= 97 {
+    if check(PreparationCheck::FinalReserve { depth, deepest: st.borg.tr(BI_MAXDEPTH) }) {
         // Must know exact number of Potions  in home
         crate::borg_home_notice::borg_notice_home(st, None, false);
 
@@ -805,11 +838,12 @@ pub fn borg_prepared(st: &mut BorgState, depth: i32) -> Option<Reason> {
         }
 
         // Return to town to get your stock from the home
-        if st.borg.tr(BI_AEZHEAL) + st.borg.tr(BI_ALIFE) < 30
-            && heals >= 30
-            && home.num_ezheal_true >= 1
-            && st.borg.tr(BI_MAXDEPTH) >= 99
-        {
+        if check(PreparationCheck::CollectHomeReserve {
+            carried: st.borg.tr(BI_AEZHEAL) + st.borg.tr(BI_ALIFE),
+            total: heals,
+            home_extra_heal: i32::from(home.num_ezheal_true),
+            deepest: st.borg.tr(BI_MAXDEPTH),
+        }) {
             return Some(Reason::Formatted(format!(
                 "Collect from house ({} potions).",
                 i32::from(home.num_ezheal_true) + i32::from(home.num_life_true)
@@ -822,18 +856,12 @@ pub fn borg_prepared(st: &mut BorgState, depth: i32) -> Option<Reason> {
     // Check to make sure the borg does not go below where 3 living
     // uniques are.
     if st.borg.tr(BI_MAXDEPTH) <= 98 {
-        // don't check how many uniques are alive
-        if st.cfg(BORG_KILLS_UNIQUES) == 0 {
-            return None;
-        }
-
-        // are too many uniques alive
-        if pr.numb_live_unique < 3 {
-            return None;
-        }
-
-        // Check for the dlevel of the unique
-        if depth <= pr.depth_hunted_unique {
+        if !check(PreparationCheck::HuntUnique {
+            depth,
+            hunted_depth: pr.depth_hunted_unique,
+            living: pr.numb_live_unique,
+            enabled: st.cfg(BORG_KILLS_UNIQUES) != 0,
+        }) {
             return None;
         }
 
@@ -849,7 +877,10 @@ pub fn borg_prepared(st: &mut BorgState, depth: i32) -> Option<Reason> {
 
         // is only Morgoth alive?
         let pr = &st.prepared;
-        if pr.numb_live_unique < 1 || pr.first_living_unique == st.borg.id.morgoth {
+        if check(PreparationCheck::OnlyMorgoth {
+            living: pr.numb_live_unique,
+            first_is_morgoth: pr.first_living_unique == st.borg.id.morgoth,
+        }) {
             if depth >= 99 {
                 st.borg.ready_morgoth = 1;
             }
@@ -858,8 +889,7 @@ pub fn borg_prepared(st: &mut BorgState, depth: i32) -> Option<Reason> {
 
         // Under special cases allow the borg to dive to 99 then quickly
         // get his butt to dlevel 98
-        if st.borg.tr(BI_MAXDEPTH) == 99
-            && depth <= 98
+        if check(PreparationCheck::TryLevelTeleport { deepest: st.borg.tr(BI_MAXDEPTH), depth })
             // Teleport Level spell or scroll
             && (borg_spell_legal_fail(st, TELEPORT_LEVEL, 20) || st.borg.tr(BI_ATELEPORTLVL) >= 1)
         {
@@ -888,7 +918,28 @@ pub fn borg_restock(st: &mut BorgState, depth: i32) -> Option<Reason> {
         return r.map(|r| Reason::Restock(line_index(&st.formulas.restock, r)));
     }
 
-    restock_static(st, depth).map(Reason::Text)
+    let b = &st.borg;
+    let stock = Restock {
+        depth,
+        level: b.tr(BI_MAXCLEVEL),
+        necromancer: b.tr(BI_CLASS) == CLASS_NECROMANCER,
+        light: b.tr(BI_LIGHT),
+        fuel: b.tr(BI_AFUEL),
+        food: b.tr(BI_FOOD),
+        phase: b.tr(BI_APHASE),
+        cure_light: b.tr(BI_ACLW),
+        cure_serious: b.tr(BI_ACSW),
+        cure_critical: b.tr(BI_ACCW),
+        teleport: b.tr(BI_ATELEPORT),
+        escape: b.tr(BI_AESCAPE),
+        teleport_level: b.tr(BI_ATELEPORTLVL),
+        heal: b.tr(BI_AHEAL),
+        extra_heal: b.tr(BI_AEZHEAL),
+        healing_rods: b.has.get(st.item_val.kv_rod_healing as usize).copied(),
+        now: b.time.now,
+        level_entered: b.time.level,
+    };
+    track_r::restock(stock, || restock_static(st, depth)).map(Reason::Text)
 }
 
 /// The part of `borg_restock` without dynamic formulas.
@@ -1044,16 +1095,18 @@ fn borg_timer(st: &BorgState, time_in: i32) -> i32 {
 
 /// Does the Borg need to go back to town (`borg_must_return_to_town`)?
 pub fn borg_must_return_to_town(st: &mut BorgState) -> Option<Reason> {
-    // don't need to go to town if in town
-    if st.borg.tr(BI_CDEPTH) == 0 {
-        return None;
-    }
-
-    // Always spend time on a level unless 100
-    if borg_timer(st, st.borg.time.level) < 100 && st.borg.tr(BI_CDEPTH) != 100 {
+    let depth = st.borg.tr(BI_CDEPTH);
+    if !track_r::preparation_check(
+        PreparationCheck::ReturnIfShort {
+            depth,
+            now: st.borg.time.now,
+            level_entered: st.borg.time.level,
+        },
+        native_preparation_check,
+    ) {
         return None;
     }
 
     // need to return to town if restock is needed
-    borg_restock(st, st.borg.tr(BI_CDEPTH))
+    borg_restock(st, depth)
 }
