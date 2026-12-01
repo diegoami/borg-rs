@@ -4,6 +4,10 @@ A Rust port of the Borg, the automatic player bundled with the
 [Angband](https://angband.github.io/angband/) roguelike. The repository also
 includes tools to play, record, replay and review Borg sessions.
 
+Patched C parity requires byte-identical keypress streams for the same seed,
+engine, data and settings. The port preserves [known C bugs](docs/c-bugs.md)
+with a documented set of [crash and play-blocker corrections](docs/FORK-CORRECTIONS.md).
+
 ## Development and parity tracks
 
 | Track | Source | Borg-rs checkpoints | Validation |
@@ -17,9 +21,18 @@ Each parity checkpoint records the source pins, harness changes, effective
 configuration and suite results that support it. Vanilla references will
 live under `harness/reference/angband/<upstream-sha>/`. The upstream SHA
 identifies the C reference, and the checkpoint tag identifies the validated
-Borg-rs commit. See [docs/STATUS.md](docs/STATUS.md) for milestone history
-and [the reference catalogue](harness/reference/README.md) for existing
-corpora.
+Borg-rs commit. See the [adoption index](docs/adoption/status.json) for the
+patched milestone records through v16R, [the reference catalogue](harness/reference/README.md)
+for existing corpora, and [the status guide](docs/STATUS.md) for project direction.
+
+The first vanilla smoke suite uses three 20,000-turn stock starts. It
+covers town and the first dungeon levels and reaches at most dungeon depth
+2 and character level 3. The [wider Zoo pilot](https://github.com/diegoami/borg-zoo/pull/873)
+tracks the remaining differences from upstream C.
+
+Track R completed R1 through R5 for the first Rust donor. The accepted
+checkpoint, its exact pins, and the next vanilla parity work are recorded
+in the [Track R roadmap](docs/TRACK-R.md#accepted-r5-checkpoint).
 
 ## Installing
 

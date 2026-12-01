@@ -46,6 +46,17 @@ Angband `4.2.6-297-gc14fa18b0` at
 own evidence and keep the original comparison reproducible. The patched
 path has no selected Track R donor yet.
 
+## Accepted R5 checkpoint
+
+The first donor completed R1 through R5. The accepted rewrite is
+`4ef1f659c90feb57ae8f8780b5f9404e1183c426` on `feature/track-r`, with the
+same source tree as the independently reviewed head
+`0b1a949f68b0dcf2ce917e0f3fa9de8db71b00bb`. Across 138 replay runs,
+both candidate modes matched the pinned Rust donor and exercised all 93
+audited decision entries. [Accepted PR](https://github.com/diegoami/borg-rs/pull/192) ·
+[R5 milestone](https://github.com/diegoami/borg-rs/milestone/12) ·
+[Retained receipts](https://github.com/diegoami/borg-rs/actions/runs/46558129723/artifacts/15445746082)
+
 ### Vanilla parity follow-up
 
 The three opening smoke cases match C. The
@@ -69,9 +80,10 @@ for Track R and an open parity finding for Borg-rs.
    A checkpoint covering munchkin, lunal or self-lunal also needs passing
    C/Rust evidence with the relevant mode enabled.
 
-Track R can start from #114 while this work proceeds. To adopt a later
-vanilla donor or a patched milestone, record its exact pin and replay the
-Track R gates against it before publishing a checkpoint for that donor.
+The accepted R5 checkpoint remains available as the baseline for #114. A
+later vanilla donor or patched milestone gets its own upstream and Rust
+pins, together with a fresh Track R comparison before publishing its
+checkpoint.
 
 ## R1 — prove the architecture boundary
 
