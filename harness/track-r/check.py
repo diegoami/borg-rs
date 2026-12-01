@@ -44,6 +44,7 @@ ENTRIES = (
     "level_stay", "level_timeout", "shop_rotation_hold", "level_exit_start",
     "departure_heading", "departure_return", "departure_travel", "town_departure",
     "dungeon_startup", "emergency_light", "stair_scumming", "bravery_fallback",
+    "restock", "preparation",
 )
 SAVED_COVERAGE = frozenset({
     "rod_rest", "elemental_spell", "summon_threat", "breath_threat", "special_spell_threat",
