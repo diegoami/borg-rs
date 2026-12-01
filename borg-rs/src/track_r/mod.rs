@@ -18,6 +18,7 @@ pub(crate) mod escape;
 pub(crate) mod fallback;
 pub(crate) mod item;
 pub(crate) mod light;
+pub(crate) mod minimum;
 pub(crate) mod navigation;
 pub(crate) mod prepared;
 pub(crate) mod recovery;
@@ -164,9 +165,11 @@ enum Entry {
     BraveryFallback,
     Restock,
     Preparation,
+    MinimumEarly,
+    MinimumLate,
 }
 
-const ENTRIES: [Entry; 107] = [
+const ENTRIES: [Entry; 109] = [
     Entry::WallLike,
     Entry::MonsterDanger,
     Entry::GridDanger,
@@ -274,6 +277,8 @@ const ENTRIES: [Entry; 107] = [
     Entry::BraveryFallback,
     Entry::Restock,
     Entry::Preparation,
+    Entry::MinimumEarly,
+    Entry::MinimumLate,
 ];
 
 impl Entry {
@@ -386,6 +391,8 @@ impl Entry {
             Self::BraveryFallback => "bravery_fallback",
             Self::Restock => "restock",
             Self::Preparation => "preparation",
+            Self::MinimumEarly => "minimum_early",
+            Self::MinimumLate => "minimum_late",
         }
     }
 }
@@ -1065,6 +1072,30 @@ pub(crate) fn preparation_check(
     native: fn(prepared::PreparationCheck) -> bool,
 ) -> bool {
     decide(Entry::Preparation, native(input), || input.applies(), || format!("\"{input:?}\""))
+}
+
+pub(crate) fn minimum_early(
+    input: minimum::EarlyMinimum,
+    native: impl FnOnce() -> Option<&'static str>,
+) -> Option<&'static str> {
+    decide(
+        Entry::MinimumEarly,
+        prepared::SupplyReason(native()),
+        || prepared::SupplyReason(input.reason()),
+        || format!("\"{input:?}\""),
+    ).0
+}
+
+pub(crate) fn minimum_late(
+    input: minimum::LateMinimum,
+    native: impl FnOnce() -> Option<&'static str>,
+) -> Option<&'static str> {
+    decide(
+        Entry::MinimumLate,
+        prepared::SupplyReason(native()),
+        || prepared::SupplyReason(input.reason()),
+        || format!("\"{input:?}\""),
+    ).0
 }
 
 pub(crate) fn stair_leash(

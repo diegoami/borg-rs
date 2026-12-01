@@ -44,9 +44,10 @@ ENTRIES = (
     "level_stay", "level_timeout", "shop_rotation_hold", "level_exit_start",
     "departure_heading", "departure_return", "departure_travel", "town_departure",
     "dungeon_startup", "emergency_light", "stair_scumming", "bravery_fallback",
-    "restock", "preparation",
+    "restock", "preparation", "minimum_early", "minimum_late",
 )
 SAVED_COVERAGE = frozenset({
+    "minimum_late",
     "rod_rest", "elemental_spell", "summon_threat", "breath_threat", "special_spell_threat",
     "back_away_danger", "ammo_choice", "defence_improvement", "resistance_projection",
     "attack_wait_effects", "device_failure", "device_readiness", "activation_match", "backup_swap",
