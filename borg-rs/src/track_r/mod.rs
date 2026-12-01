@@ -21,6 +21,7 @@ pub(crate) mod light;
 pub(crate) mod minimum;
 pub(crate) mod navigation;
 pub(crate) mod equipment_details;
+pub(crate) mod inventory_power;
 pub(crate) mod power;
 pub(crate) mod prepared;
 pub(crate) mod recovery;
@@ -175,9 +176,10 @@ enum Entry {
     AttributePower,
     EquipmentFlags,
     EquipmentProtection,
+    InventorySupplies,
 }
 
-const ENTRIES: [Entry; 115] = [
+const ENTRIES: [Entry; 116] = [
     Entry::WallLike,
     Entry::MonsterDanger,
     Entry::GridDanger,
@@ -293,6 +295,7 @@ const ENTRIES: [Entry; 115] = [
     Entry::AttributePower,
     Entry::EquipmentFlags,
     Entry::EquipmentProtection,
+    Entry::InventorySupplies,
 ];
 
 impl Entry {
@@ -413,6 +416,7 @@ impl Entry {
             Self::AttributePower => "attribute_power",
             Self::EquipmentFlags => "equipment_flags",
             Self::EquipmentProtection => "equipment_protection",
+            Self::InventorySupplies => "inventory_supplies",
         }
     }
 }
@@ -1184,6 +1188,17 @@ pub(crate) fn equipment_protection(
         || input.score(),
         || format!("\"{input:?}\""),
     ).total()
+}
+
+pub(crate) fn inventory_supplies(
+    input: impl FnOnce() -> inventory_power::InventorySupplies,
+    native: inventory_power::SupplyScore,
+) -> i32 {
+    if !observing() {
+        return native.total();
+    }
+    let input = input();
+    decide(Entry::InventorySupplies, native, || input.score(), || format!("\"{input:?}\"")).total()
 }
 
 pub(crate) fn stair_leash(

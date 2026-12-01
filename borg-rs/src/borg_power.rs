@@ -42,6 +42,7 @@ use crate::track_r::equipment_details::{
     self, ArmorWeight, EquipmentCurses, EquipmentProtection, EquipmentProtectionScore,
     LowStrengthArmorWeights, ScoringClass,
 };
+use crate::track_r::inventory_power::{InventorySupplies, SupplyCounts, SupplyPlayer, SupplyScore};
 use crate::track_r::power::{
     AttributePower, AttributeScore, CastingPower, ElementalProtection, EquipmentFlags,
     EquipmentFlagScore, LauncherPower, LauncherScore, MobilityPower, MobilityScore, Resistances,
@@ -1261,13 +1262,11 @@ pub(crate) fn borg_power_equipment(st: &BorgState) -> i32 {
         .wrapping_add(track_r::equipment_protection(input, native_equipment_protection))
 }
 
-/// Helper function -- calculate power of inventory
-fn borg_power_inventory(st: &BorgState) -> i32 {
-    let tr = |i: u32| st.borg.tr(i);
+fn native_inventory_supplies(st: &BorgState) -> SupplyScore {
+    let tr = |i| st.borg.tr(i);
     let has = |kv: i32| st.borg.has[kv as usize];
     let iv = &st.item_val;
-
-    let mut value: i32 = 0;
+    let mut value = 0;
     let v = &mut value;
 
     // *** Basic abilities ***
@@ -1382,6 +1381,8 @@ fn borg_power_inventory(st: &BorgState) -> i32 {
         count_up(v, &mut k, 99, tr(BI_AMASSBAN), 2500);
     }
 
+    let basics_end = *v;
+
     // Reward recall
     k = 0;
     if tr(BI_CLEVEL) > 7 {
@@ -1431,6 +1432,8 @@ fn borg_power_inventory(st: &BorgState) -> i32 {
     if tr(BI_CLEVEL) >= 15 {
         count_up(v, &mut k, 5, tr(BI_ATELEPORTLVL), 5000);
     }
+
+    let escape_end = *v;
 
     // carry a couple of *Healing* for emergency, store the rest
     let ezheal = |v: &mut i32| {
@@ -1567,6 +1570,8 @@ fn borg_power_inventory(st: &BorgState) -> i32 {
         count_up(v, &mut k, 5, tr(BI_ACUREPOIS), 250);
     }
 
+    let healing_end = *v;
+
     // *** Detection ***
 
     // Reward detect trap
@@ -1608,6 +1613,8 @@ fn borg_power_inventory(st: &BorgState) -> i32 {
     if tr(BI_ARECHARGE) != 0 && tr(BI_MAXDEPTH) < 99 {
         *v = add(*v, 5000);
     }
+
+    let detection_end = *v;
 
     // *** Missiles ***
 
@@ -1651,6 +1658,8 @@ fn borg_power_inventory(st: &BorgState) -> i32 {
 
     // ego arrows are worth a bonus
     *v = add(*v, 100 * i64::from(tr(BI_AMISSILES_SPECIAL)));
+
+    let missiles_end = *v;
 
     // *** Various ***
 
@@ -1706,6 +1715,117 @@ fn borg_power_inventory(st: &BorgState) -> i32 {
     count_up(v, &mut k, 6, tr(BI_AROD1), 8000);
     k = 0;
     count_up(v, &mut k, 6, tr(BI_AROD2), 12000);
+
+    SupplyScore {
+        basics: basics_end,
+        escape: escape_end.wrapping_sub(basics_end),
+        healing: healing_end.wrapping_sub(escape_end),
+        detection: detection_end.wrapping_sub(healing_end),
+        missiles: missiles_end.wrapping_sub(detection_end),
+        devices: value.wrapping_sub(missiles_end),
+    }
+}
+
+fn inventory_supplies(st: &BorgState) -> InventorySupplies {
+    let tr = |i| st.borg.tr(i);
+    let has = |kv: i32| st.borg.has[kv as usize];
+    let iv = &st.item_val;
+    InventorySupplies {
+        player: SupplyPlayer {
+            strength: tr(BI_STR),
+            level: tr(BI_CLEVEL),
+            max_level: tr(BI_MAXCLEVEL),
+            depth: tr(BI_CDEPTH),
+            max_depth: tr(BI_MAXDEPTH),
+            max_mana: tr(BI_MAXSP),
+            class: scoring_class(tr(BI_CLASS)),
+            hungry: tr(BI_ISHUNGRY) != 0,
+            weak: tr(BI_ISWEAK) != 0,
+            regenerates: tr(BI_REG) != 0,
+            cut: tr(BI_ISCUT) != 0,
+            poisoned: tr(BI_ISPOISONED) != 0,
+            immune_poison: tr(BI_IPOIS) != 0,
+            immune_fire: tr(BI_IFIRE) != 0,
+            immune_cold: tr(BI_ICOLD) != 0,
+            preparing_for_final_fight: tr(BI_PREP_BIG_FIGHT) != 0,
+            sauron_dead: tr(BI_SAURON_DEAD) != 0,
+            resists_confusion: tr(BI_RCONF) != 0,
+            resists_blindness: tr(BI_RBLIND) != 0,
+            resists_poison: tr(BI_RPOIS) != 0,
+            telepathy: tr(BI_ESP) != 0,
+        },
+        stock: SupplyCounts {
+            fuel: tr(BI_AFUEL),
+            food: tr(BI_FOOD),
+            high_calorie_food: tr(BI_FOOD_HI),
+            low_calorie_food: tr(BI_FOOD_LO),
+            cure_critical: tr(BI_ACCW),
+            cure_light: tr(BI_ACLW),
+            cure_serious: tr(BI_ACSW),
+            healing: tr(BI_AHEAL),
+            cure_poison: tr(BI_ACUREPOIS),
+            resist_poison: tr(BI_ARESPOIS),
+            resist_heat: tr(BI_ARESHEAT),
+            resist_cold: tr(BI_ARESCOLD),
+            identify: tr(BI_AID),
+            items_needing_id: tr(BI_ALL_NEED_ID),
+            protection_from_evil: tr(BI_APFE),
+            glyphs: tr(BI_AGLYPH),
+            mass_banishment: tr(BI_AMASSBAN),
+            recall: tr(BI_RECALL),
+            phase_door: tr(BI_APHASE),
+            escape: tr(BI_AESCAPE),
+            teleport: tr(BI_ATELEPORT),
+            teleport_level: tr(BI_ATELEPORTLVL),
+            star_healing: tr(BI_AEZHEAL),
+            speed: tr(BI_ASPEED),
+            life: tr(BI_ALIFE),
+            staff_magi_charges: tr(BI_ASTFMAGI),
+            food_cure_confusion: tr(BI_FOOD_CURE_CONF),
+            food_cure_blindness: tr(BI_FOOD_CURE_BLIND),
+            detect_traps: tr(BI_ADETTRAP),
+            detect_doors: tr(BI_ADETDOOR),
+            detect_evil: tr(BI_ADETEVIL),
+            magic_mapping: tr(BI_AMAGICMAP),
+            light: tr(BI_ALITE),
+            recharge: tr(BI_ARECHARGE),
+            missiles: tr(BI_AMISSILES),
+            quiver_slots: tr(BI_QUIVER_SLOTS),
+            cursed_missiles: tr(BI_AMISSILES_CURSED),
+            special_missiles: tr(BI_AMISSILES_SPECIAL),
+            destruction_staff_charges: tr(BI_ASTFDEST),
+            teleport_other: tr(BI_ATPORTOTHER),
+            attack_wand_charges: tr(BI_GOOD_W_CHG),
+            attack_staff_charges: tr(BI_GOOD_S_CHG),
+            attack_rods: tr(BI_AROD1),
+            strong_attack_rods: tr(BI_AROD2),
+            recall_rods: has(iv.kv_rod_recall),
+            healing_rods: has(iv.kv_rod_healing),
+            healing_potions: has(iv.kv_potion_healing),
+            restore_mana_potions: has(iv.kv_potion_restore_mana),
+            stoneskin_mushrooms: has(iv.kv_mush_stoneskin),
+            mass_banishment_scrolls: has(iv.kv_scroll_mass_banishment),
+            magic_missile_wands: has(iv.kv_wand_magic_missile),
+            annihilation_wands: has(iv.kv_wand_annihilation),
+            stinking_cloud_wands: has(iv.kv_wand_stinking_cloud),
+        },
+    }
+}
+
+/// Helper function -- calculate power of inventory
+fn borg_power_inventory(st: &BorgState) -> i32 {
+    let tr = |i: u32| st.borg.tr(i);
+    let has = |kv: i32| st.borg.has[kv as usize];
+    let iv = &st.item_val;
+
+    let mut value: i32 = 0;
+    let v = &mut value;
+
+    *v = track_r::inventory_supplies(
+        || inventory_supplies(st),
+        native_inventory_supplies(st),
+    );
+    let mut k;
 
     // Reward being at max stat
     let need = &st.borg.need_statgain;
