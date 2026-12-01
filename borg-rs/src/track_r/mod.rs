@@ -16,6 +16,7 @@ pub(crate) mod effects;
 pub(crate) mod equipment;
 pub(crate) mod escape;
 pub(crate) mod item;
+pub(crate) mod light;
 pub(crate) mod navigation;
 pub(crate) mod recovery;
 pub(crate) mod startup;
@@ -156,9 +157,10 @@ enum Entry {
     DepartureTravel,
     TownDeparture,
     DungeonStartup,
+    EmergencyLight,
 }
 
-const ENTRIES: [Entry; 102] = [
+const ENTRIES: [Entry; 103] = [
     Entry::WallLike,
     Entry::MonsterDanger,
     Entry::GridDanger,
@@ -261,6 +263,7 @@ const ENTRIES: [Entry; 102] = [
     Entry::DepartureTravel,
     Entry::TownDeparture,
     Entry::DungeonStartup,
+    Entry::EmergencyLight,
 ];
 
 impl Entry {
@@ -368,6 +371,7 @@ impl Entry {
             Self::DepartureTravel => "departure_travel",
             Self::TownDeparture => "town_departure",
             Self::DungeonStartup => "dungeon_startup",
+            Self::EmergencyLight => "emergency_light",
         }
     }
 }
@@ -999,6 +1003,17 @@ pub(crate) fn startup_clock(
 
 pub(crate) fn startup_check(input: startup::StartupCheck, native: fn(startup::StartupCheck) -> bool) -> bool {
     decide(Entry::DungeonStartup, native(input), || input.applies(), || format!("\"{input:?}\""))
+}
+
+pub(crate) fn light_check(input: light::LightCheck, native: fn(light::LightCheck) -> bool) -> bool {
+    decide(Entry::EmergencyLight, native(input), || input.applies(), || format!("\"{input:?}\""))
+}
+
+pub(crate) fn light_grid(
+    input: light::LightGrid,
+    native: fn(light::LightGrid) -> light::GridLightAction,
+) -> light::GridLightAction {
+    decide(Entry::EmergencyLight, native(input), || input.action(), || format!("\"{input:?}\""))
 }
 
 pub(crate) fn stair_leash(
