@@ -20,6 +20,7 @@ pub(crate) mod item;
 pub(crate) mod light;
 pub(crate) mod minimum;
 pub(crate) mod navigation;
+pub(crate) mod equipment_details;
 pub(crate) mod power;
 pub(crate) mod prepared;
 pub(crate) mod recovery;
@@ -173,9 +174,10 @@ enum Entry {
     MobilityPower,
     AttributePower,
     EquipmentFlags,
+    EquipmentProtection,
 }
 
-const ENTRIES: [Entry; 114] = [
+const ENTRIES: [Entry; 115] = [
     Entry::WallLike,
     Entry::MonsterDanger,
     Entry::GridDanger,
@@ -290,6 +292,7 @@ const ENTRIES: [Entry; 114] = [
     Entry::MobilityPower,
     Entry::AttributePower,
     Entry::EquipmentFlags,
+    Entry::EquipmentProtection,
 ];
 
 impl Entry {
@@ -409,6 +412,7 @@ impl Entry {
             Self::MobilityPower => "mobility_power",
             Self::AttributePower => "attribute_power",
             Self::EquipmentFlags => "equipment_flags",
+            Self::EquipmentProtection => "equipment_protection",
         }
     }
 }
@@ -1168,6 +1172,18 @@ pub(crate) fn equipment_flags(
     }
     let input = input();
     decide(Entry::EquipmentFlags, native, || input.score(), || format!("\"{input:?}\"")).total()
+}
+
+pub(crate) fn equipment_protection(
+    input: equipment_details::EquipmentProtection,
+    native: fn(equipment_details::EquipmentProtection) -> equipment_details::EquipmentProtectionScore,
+) -> i32 {
+    decide(
+        Entry::EquipmentProtection,
+        native(input),
+        || input.score(),
+        || format!("\"{input:?}\""),
+    ).total()
 }
 
 pub(crate) fn stair_leash(

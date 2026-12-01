@@ -25,7 +25,6 @@
 
 use crate::borg_formulas::borg_power_dynamic;
 use crate::borg_item::borg_item_weight;
-use crate::borg_item_activation::ActivationIds;
 use crate::borg_item_analyze::borg_ego_has_random_power;
 use crate::borg_magic::{borg_get_spell_entry, borg_spell_stat};
 use crate::borg_headers::borg_h::{
@@ -39,6 +38,10 @@ use crate::headers::list_stats_h::{STAT_CON, STAT_DEX, STAT_INT, STAT_STR, STAT_
 use crate::headers::list_tvals_h::{TV_ARROW, TV_DIGGING, TV_POTION, TV_SCROLL};
 use crate::state::BorgState;
 use crate::track_r;
+use crate::track_r::equipment_details::{
+    self, ArmorWeight, EquipmentCurses, EquipmentProtection, EquipmentProtectionScore,
+    LowStrengthArmorWeights, ScoringClass,
+};
 use crate::track_r::power::{
     AttributePower, AttributeScore, CastingPower, ElementalProtection, EquipmentFlags,
     EquipmentFlagScore, LauncherPower, LauncherScore, MobilityPower, MobilityScore, Resistances,
@@ -106,201 +109,6 @@ fn count_down(value: &mut i32, k: &mut i32, lim: i32, n: i32, each: i64) {
         *value = sub(*value, each);
         *k += 1;
     }
-}
-
-/// The bonus of one activation, the `else if` chain of
-/// `borg_power_equipment()` in C order (the first matching index wins; an
-/// index no entry names gets 0).
-fn activation_bonus(a: &ActivationIds, class: i32, clevel: i32, act: i32) -> i32 {
-    let tele_other = if class == CLASS_MAGE { 500 } else { 500 + 500 };
-    let rem_fear_pois = if class == CLASS_MAGE || class == CLASS_PRIEST || class == CLASS_DRUID {
-        500
-    } else {
-        500 + 200
-    };
-    let resist_all = (500 + 150) + if class != CLASS_MAGE { 25000 } else { 0 };
-    let sleepii = 500
-        + if class != CLASS_DRUID && class != CLASS_NECROMANCER {
-            200
-        } else {
-            0
-        };
-    let recharge = 500
-        + if class != CLASS_MAGE && class != CLASS_ROGUE {
-            100
-        } else {
-            0
-        };
-    let rage_bless_resist = (500 + 150) + if class != CLASS_MAGE { 25000 } else { 0 };
-    let dispel_evil = 500 + (10 + clevel.wrapping_mul(5) / 2);
-
-    let chain: [(i32, i32); 160] = [
-        (a.illumination, 500),
-        (a.mapping, 550),
-        (a.clairvoyance, 600),
-        (a.fire_bolt, 500 + (9 * (8 + 1) / 2)),
-        (a.cold_bolt, 500 + (6 * (8 + 1) / 2)),
-        (a.elec_bolt, 500 + (4 * (8 + 1) / 2)),
-        (a.acid_bolt, 500 + (5 * (8 + 1) / 2)),
-        (a.mana_bolt, 500 + (12 * (8 + 1) / 2)),
-        (a.stinking_cloud, 500 + 24),
-        (a.cold_ball50, 500 + 96),
-        (a.cold_ball100, 500 + 200),
-        (a.fire_ball72, 500 + 72),
-        (a.cold_bolt2, 500 + (12 * (8 + 1) / 2)),
-        (a.fire_ball, 500 + 144),
-        (a.dispel_evil, dispel_evil),
-        (a.confuse2, 0),
-        (a.haste, 0),
-        (a.haste1, 0),
-        (a.haste2, 0),
-        (a.detect_objects, 10),
-        (a.probing, 0),
-        (a.stone_to_mud, 0),
-        (a.tele_other, tele_other),
-        (a.drain_life1, 500 + 90),
-        (a.drain_life2, 500 + 120),
-        (a.berserker, 500),
-        (a.cure_light, 0),
-        (a.cure_serious, 0),
-        (a.cure_critical, 0),
-        (a.cure_full2, 0),
-        (a.loskill, 500 + 200),
-        (a.recall, 0),
-        (a.arrow, 500 + 150),
-        (a.rem_fear_pois, rem_fear_pois),
-        (a.tele_phase, 500),
-        (a.detect_all, 0),
-        (a.cure_full, 0),
-        (a.heal1, 0),
-        (a.heal2, 0),
-        (a.heal3, 0),
-        (a.cure_nonorlybig, 0),
-        (a.protevil, 0),
-        (a.destroy_doors, 50),
-        (a.banishment, 1000),
-        (a.resist_all, resist_all),
-        (a.sleepii, sleepii),
-        (a.recharge, recharge),
-        (a.tele_long, 300),
-        (a.missile, 500 + (2 * (6 + 1) / 2)),
-        (a.cure_temp, 500),
-        (a.starlight2, 100 + (10 * (8 + 1)) / 2),
-        (a.bizarre, 999999),
-        (a.star_ball, 500 + 300),
-        (a.rage_bless_resist, rage_bless_resist),
-        (a.polymorph, 0),
-        (a.starlight, 100 + (6 * (8 + 1)) / 2),
-        (a.light, 0),
-        (a.firebrand, 500),
-        (a.restore_life, 0),
-        (a.restore_exp, 0),
-        (a.restore_st_lev, 0),
-        (a.enlightenment, 500),
-        (a.hero, 500),
-        (a.shero, 500),
-        (a.cure_paranoia, 100),
-        (a.cure_mind, 1000),
-        (a.cure_body, 1000),
-        (a.mon_slow, 500),
-        (a.mon_confuse, 500),
-        (a.sleep_all, 500),
-        (a.mon_scare, 500),
-        (a.light_line, 50),
-        (a.disable_traps, 50),
-        (a.drain_life3, 500 + 150),
-        (a.drain_life4, 500 + 250),
-        (a.elec_ball, 500 + 64),
-        (a.elec_ball2, 500 + 250),
-        (a.acid_bolt2, 500 + (10 * (8 + 1) / 2)),
-        (a.acid_bolt3, 500 + (12 * (8 + 1) / 2)),
-        (a.acid_ball, 500 + 120),
-        (a.cold_ball160, 500 + 160),
-        (a.cold_ball2, 500 + 200),
-        (a.fire_ball2, 500 + 120),
-        (a.fire_ball200, 500 + 200),
-        (a.fire_bolt2, 500 + (12 * (8 + 1) / 2)),
-        (a.fire_bolt3, 500 + (16 * (8 + 1) / 2)),
-        (a.dispel_evil60, 500 + 60),
-        (a.dispel_undead, 500 + 60),
-        (a.dispel_all, 500 + 60 * 2),
-        (a.deep_descent, 0),
-        (a.earthquakes, 500),
-        (a.destruction2, 500),
-        (a.losslow, 50),
-        (a.lossleep, 100),
-        (a.losconf, 100),
-        (a.satisfy, 50),
-        (a.blessing, 50),
-        (a.blessing2, 50),
-        (a.blessing3, 50),
-        (a.glyph, 0),
-        (a.tele_level, 5000),
-        (a.confusing, 0),
-        (a.enchant_tohit, 0),
-        (a.enchant_todam, 0),
-        (a.enchant_weapon, 0),
-        (a.enchant_armor, 0),
-        (a.enchant_armor2, 0),
-        (a.remove_curse, 9000),
-        (a.remove_curse2, 10000),
-        (a.detect_treasure, 0),
-        (a.detect_invis, 50),
-        (a.detect_evil, 50),
-        (a.restore_mana, 5000),
-        (a.brawn, 0),
-        (a.intellect, 0),
-        (a.contemplation, 0),
-        (a.toughness, 0),
-        (a.nimbleness, 0),
-        (a.restore_str, 50),
-        (a.restore_int, 50),
-        (a.restore_wis, 50),
-        (a.restore_dex, 50),
-        (a.restore_con, 50),
-        (a.restore_all, 150),
-        (a.tmd_free_act, 0),
-        (a.tmd_infra, 0),
-        (a.tmd_sinvis, 50),
-        (a.tmd_esp, 50),
-        (a.resist_acid, 100),
-        (a.resist_elec, 100),
-        (a.resist_fire, 100),
-        (a.resist_cold, 100),
-        (a.resist_pois, 150),
-        (a.cure_confusion, 50),
-        (a.wonder, 300),
-        (a.wand_breath, 0),
-        (a.staff_magi, 0),
-        (a.staff_holy, 1000),
-        (a.drink_breath, 0),
-        (a.food_waybread, 50),
-        (a.shroom_emergency, 0),
-        (a.shroom_terror, 0),
-        (a.shroom_stone, 50),
-        (a.shroom_debility, 0),
-        (a.shroom_sprinting, 0),
-        (a.shroom_purging, 50),
-        (a.ring_acid, 10000),
-        (a.ring_flames, 25000),
-        (a.ring_ice, 15000),
-        (a.ring_lightning, 10000),
-        (a.dragon_blue, 1100),
-        (a.dragon_green, 2750),
-        (a.dragon_red, 1100),
-        (a.dragon_multihued, 3250),
-        (a.dragon_gold, 5150),
-        (a.dragon_chaos, 5150),
-        (a.dragon_law, 5150),
-        (a.dragon_balance, 5150),
-        (a.dragon_shining, 5150),
-        (a.dragon_power, 5150),
-    ];
-
-    chain
-        .iter()
-        .find(|&&(id, _)| id == act)
-        .map_or(0, |&(_, bonus)| bonus)
 }
 
 fn native_weapon_power(st: &BorgState, item: &borg_item) -> WeaponScore {
@@ -1145,6 +953,196 @@ fn equipment_flags(st: &BorgState) -> EquipmentFlags {
     }
 }
 
+fn scoring_class(class: i32) -> ScoringClass {
+    match class {
+        CLASS_WARRIOR => ScoringClass::Warrior,
+        CLASS_MAGE => ScoringClass::Mage,
+        CLASS_DRUID => ScoringClass::Druid,
+        CLASS_PRIEST => ScoringClass::Priest,
+        CLASS_NECROMANCER => ScoringClass::Necromancer,
+        CLASS_PALADIN => ScoringClass::Paladin,
+        CLASS_ROGUE => ScoringClass::Rogue,
+        CLASS_RANGER => ScoringClass::Ranger,
+        CLASS_BLACKGUARD => ScoringClass::Blackguard,
+        _ => ScoringClass::Other,
+    }
+}
+
+fn native_equipment_protection(input: EquipmentProtection) -> EquipmentProtectionScore {
+    let mut value = 0;
+    // *** Reward powerful armor ***
+
+    // Reward armor
+    let armor = input.armor;
+    if input.worships_armor {
+        if armor < 15 {
+            value = add(value, i64::from(armor) * 2500);
+        }
+        if (15..75).contains(&armor) {
+            value = add(value, i64::from(armor) * 2000 + 28250);
+        }
+        if armor >= 75 {
+            value = add(value, i64::from(armor) * 1500 + 73750);
+        }
+    } else {
+        if armor < 15 {
+            value = add(value, i64::from(armor) * 2000);
+        }
+        if (15..75).contains(&armor) {
+            value = add(value, i64::from(armor) * 500 + 28350);
+        }
+        if armor >= 75 {
+            value = add(value, i64::from(armor) * 100 + 73750);
+        }
+    }
+
+    let armor_score = value;
+
+    // *** Penalize various things ***
+
+    // Penalize various flags
+    if input.curses.aggravation {
+        value = sub(value, 800000);
+    }
+    if input.curses.impaired_hp {
+        value = subi(value, 35000);
+    }
+    if input.class != ScoringClass::Warrior && input.curses.impaired_mana {
+        value = subi(value, 15000);
+    }
+    if (input.class == ScoringClass::Mage
+        || input.class == ScoringClass::Priest
+        || input.class == ScoringClass::Druid
+        || input.class == ScoringClass::Necromancer)
+        && input.curses.impaired_mana
+    {
+        value = subi(value, 15000);
+    }
+    if input.curses.fear {
+        value = sub(value, 400000);
+    }
+    if input.curses.fear && input.class != ScoringClass::Mage {
+        value = sub(value, 200000);
+    }
+    if input.curses.drain_experience {
+        value = sub(value, 400000);
+    }
+    if input.curses.vulnerabilities.fire {
+        value = subi(value, 30000);
+    }
+    if input.curses.vulnerabilities.electricity {
+        value = subi(value, 30000);
+    }
+    if input.curses.vulnerabilities.cold {
+        value = subi(value, 30000);
+    }
+    if input.curses.vulnerabilities.acid {
+        value = subi(value, 30000);
+    }
+
+    if input.curses.teleport {
+        value = sub(value, 100000);
+    }
+    if input.curses.enveloping {
+        value = sub(value, 50000);
+    }
+    if input.curses.irritation {
+        value = sub(value, 20000);
+    }
+    if input.curses.poison {
+        value = sub(value, 10000);
+    }
+    if input.curses.siren {
+        value = sub(value, 800000);
+    }
+    if input.curses.hallucination {
+        value = sub(value, 100000);
+    }
+    if input.curses.paralysis {
+        value = sub(value, 800000);
+    }
+    if input.curses.summon_demons {
+        value = sub(value, 100000);
+    }
+    if input.curses.summon_dragons {
+        value = sub(value, 100000);
+    }
+    if input.curses.summon_undead {
+        value = sub(value, 100000);
+    }
+    if input.curses.stone && input.speed < 140 {
+        value = sub(value, 10000);
+    }
+    if input.curses.steel_skin && input.speed < 140 {
+        value = sub(value, 10000);
+    }
+    if input.curses.prevent_teleport {
+        value = sub(value, 700000);
+    }
+    if input.curses.treacherous_weapon {
+        value = sub(value, 100000);
+    }
+    if input.curses.air_swing {
+        value = sub(value, 10000);
+    }
+    if input.curses.unknown {
+        value = sub(value, 9999999);
+    }
+
+    let curse_score = value.wrapping_sub(armor_score);
+    let bonuses = add(0, 3000 * i64::from(input.multiple_bonuses));
+    let mut identification = add(0, 10000 * i64::from(input.worn_needing_id));
+    if input.unidentified_random_cloak {
+        identification = add(identification, 999999);
+    }
+
+    let mut value = 0;
+    // *** Penalize armor weight ***
+    if let Some(weights) = input.armor_weight.low_strength {
+        if weights.body > 200 {
+            value = subi(value, (weights.body - 200).wrapping_mul(15));
+        }
+        if weights.head > 30 {
+            value = subi(value, 250);
+        }
+        if weights.shield > 10 {
+            value = subi(value, 250);
+        }
+        if weights.feet > 50 {
+            value = subi(value, 250);
+        }
+    }
+
+    // Heavy armor hurts magic
+    if input.armor_weight.casts_spells && (input.armor_weight.total - input.armor_weight.class_allowance) / 10 > 0 {
+        let over = (input.armor_weight.total - input.armor_weight.class_allowance) / 10;
+        // max sp must be calculated in case it changed with the armor
+        let mut max_sp = input.armor_weight.mana_adjustment / 100 + 1;
+        max_sp -= over;
+        // Mega-Hack -- Penalize heavy armor which hurts mana
+        if (300..=350).contains(&max_sp) {
+            value = sub(value, i64::from(over) * 400);
+        }
+        if (200..=299).contains(&max_sp) {
+            value = sub(value, i64::from(over) * 800);
+        }
+        if (100..=199).contains(&max_sp) {
+            value = sub(value, i64::from(over) * 1600);
+        }
+        if max_sp <= 99 {
+            value = sub(value, i64::from(over) * 3200);
+        }
+    }
+
+    EquipmentProtectionScore {
+        armor: armor_score,
+        curses: curse_score,
+        bonuses,
+        identification,
+        weight: value,
+    }
+}
+
 /// Helper function -- calculate "power" of equipment.
 pub(crate) fn borg_power_equipment(st: &BorgState) -> i32 {
     let tr = |i: u32| st.borg.tr(i);
@@ -1179,171 +1177,26 @@ pub(crate) fn borg_power_equipment(st: &BorgState) -> i32 {
         native_equipment_flags(st),
     ));
 
-    // *** Reward powerful armor ***
+    let class = scoring_class(tr(BI_CLASS));
+    let act_max = usize::from(engine::z_info().act_max);
+    let activation = equipment_details::activation_power(
+        &st.act, class, tr(BI_CLEVEL), &st.borg.activation[..act_max],
+    );
 
-    // Reward armor
-    let armor = tr(BI_ARMOR);
-    if cfg(BORG_WORSHIPS_AC) {
-        if armor < 15 {
-            value = add(value, i64::from(armor) * 2500);
-        }
-        if (15..75).contains(&armor) {
-            value = add(value, i64::from(armor) * 2000 + 28250);
-        }
-        if armor >= 75 {
-            value = add(value, i64::from(armor) * 1500 + 73750);
-        }
-    } else {
-        if armor < 15 {
-            value = add(value, i64::from(armor) * 2000);
-        }
-        if (15..75).contains(&armor) {
-            value = add(value, i64::from(armor) * 500 + 28350);
-        }
-        if armor >= 75 {
-            value = add(value, i64::from(armor) * 100 + 73750);
-        }
-    }
-
-    // *** Penalize various things ***
-
-    // Penalize various flags
-    if tr(BI_CRSAGRV) != 0 {
-        value = sub(value, 800000);
-    }
-    if tr(BI_CRSHPIMP) != 0 {
-        value = subi(value, 35000);
-    }
-    if tr(BI_CLASS) != CLASS_WARRIOR && tr(BI_CRSMPIMP) != 0 {
-        value = subi(value, 15000);
-    }
-    if (tr(BI_CLASS) == CLASS_MAGE
-        || tr(BI_CLASS) == CLASS_PRIEST
-        || tr(BI_CLASS) == CLASS_DRUID
-        || tr(BI_CLASS) == CLASS_NECROMANCER)
-        && tr(BI_CRSMPIMP) != 0
-    {
-        value = subi(value, 15000);
-    }
-    if tr(BI_CRSFEAR) != 0 {
-        value = sub(value, 400000);
-    }
-    if tr(BI_CRSFEAR) != 0 && tr(BI_CLASS) != CLASS_MAGE {
-        value = sub(value, 200000);
-    }
-    if tr(BI_CRSDRAIN_XP) != 0 {
-        value = sub(value, 400000);
-    }
-    if tr(BI_CRSFVULN) != 0 {
-        value = subi(value, 30000);
-    }
-    if tr(BI_CRSEVULN) != 0 {
-        value = subi(value, 30000);
-    }
-    if tr(BI_CRSCVULN) != 0 {
-        value = subi(value, 30000);
-    }
-    if tr(BI_CRSAVULN) != 0 {
-        value = subi(value, 30000);
-    }
-
-    if tr(BI_CRSTELE) != 0 {
-        value = sub(value, 100000);
-    }
-    if tr(BI_CRSENVELOPING) != 0 {
-        value = sub(value, 50000);
-    }
-    if tr(BI_CRSIRRITATION) != 0 {
-        value = sub(value, 20000);
-    }
-    if tr(BI_CRSPOIS) != 0 {
-        value = sub(value, 10000);
-    }
-    if tr(BI_CRSSIREN) != 0 {
-        value = sub(value, 800000);
-    }
-    if tr(BI_CRSHALU) != 0 {
-        value = sub(value, 100000);
-    }
-    if tr(BI_CRSPARA) != 0 {
-        value = sub(value, 800000);
-    }
-    if tr(BI_CRSSDEM) != 0 {
-        value = sub(value, 100000);
-    }
-    if tr(BI_CRSSDRA) != 0 {
-        value = sub(value, 100000);
-    }
-    if tr(BI_CRSSUND) != 0 {
-        value = sub(value, 100000);
-    }
-    if tr(BI_CRSSTONE) != 0 && tr(BI_SPEED) < 140 {
-        value = sub(value, 10000);
-    }
-    if tr(BI_CRSSTEELSKIN) != 0 && tr(BI_SPEED) < 140 {
-        value = sub(value, 10000);
-    }
-    if tr(BI_CRSNOTEL) != 0 {
-        value = sub(value, 700000);
-    }
-    if tr(BI_CRSTWEP) != 0 {
-        value = sub(value, 100000);
-    }
-    if tr(BI_CRSAIRSWING) != 0 {
-        value = sub(value, 10000);
-    }
-    if tr(BI_CRSUNKNO) != 0 {
-        value = sub(value, 9999999);
-    }
-
-    // (C has a disabled `#if 0` Morgoth block here.)
-
-    // bonus for something with multiple useful bonuses
-    value = add(value, 3000 * i64::from(tr(BI_MULTIPLE_BONUSES)));
-
-    // bonus for wearing something that needs an ID
-    value = add(value, 10000 * i64::from(tr(BI_WORN_NEED_ID)));
-
-    let act_max = i32::from(engine::z_info().act_max);
-    for act in 1..act_max {
-        let n = st.borg.activation[act as usize];
-        if n == 0 {
-            continue;
-        }
-        // an extra bonus for activations; the bonus is per item that has
-        // this activation
-        let bonus = activation_bonus(&st.act, tr(BI_CLASS), tr(BI_CLEVEL), act);
-        value = addi(value, bonus.wrapping_mul(n));
-    }
-
-    // Hack-- Reward the borg for carrying a NON-ID items that have random
-    // powers
-    if items[inven(OUTER)].iqty != 0 {
+    let unidentified_random_cloak = if items[inven(OUTER)].iqty != 0 {
         let item = &items[inven(OUTER)];
-        if borg_ego_has_random_power(usize::from(item.ego_idx)) && !item.ident {
-            value = add(value, 999999);
-        }
-    }
+        borg_ego_has_random_power(usize::from(item.ego_idx)) && !item.ident
+    } else {
+        false
+    };
 
-    // `borg_item_weight(&borg_items[slot])`
-    let weight = |off: usize| i32::from(borg_item_weight(&items[inven(off)]));
-
-    // *** Penalize armor weight ***
-    if tr(BI_STR_INDEX) < 15 {
-        if weight(BODY) > 200 {
-            value = subi(value, (weight(BODY) - 200).wrapping_mul(15));
-        }
-        if weight(HEAD) > 30 {
-            value = subi(value, 250);
-        }
-        if weight(ARM) > 10 {
-            value = subi(value, 250);
-        }
-        if weight(FEET) > 50 {
-            value = subi(value, 250);
-        }
-    }
-
+    let weight = |off| i32::from(borg_item_weight(&items[inven(off)]));
+    let low_strength = (tr(BI_STR_INDEX) < 15).then(|| LowStrengthArmorWeights {
+        body: weight(BODY),
+        head: weight(HEAD),
+        shield: weight(ARM),
+        feet: weight(FEET),
+    });
     // Compute the total armor weight
     let mut cur_wgt: i32 = 0;
     cur_wgt += weight(BODY);
@@ -1356,29 +1209,56 @@ pub(crate) fn borg_power_equipment(st: &BorgState) -> i32 {
     // Determine the weight allowance
     let max_wgt = engine::class_spell_weight();
 
-    // Heavy armor hurts magic
-    if engine::class_total_spells() != 0 && (cur_wgt - max_wgt) / 10 > 0 {
-        let over = (cur_wgt - max_wgt) / 10;
-        // max sp must be calculated in case it changed with the armor
-        let mut max_sp = tr(BI_SP_ADJ) / 100 + 1;
-        max_sp -= over;
-        // Mega-Hack -- Penalize heavy armor which hurts mana
-        if (300..=350).contains(&max_sp) {
-            value = sub(value, i64::from(over) * 400);
-        }
-        if (200..=299).contains(&max_sp) {
-            value = sub(value, i64::from(over) * 800);
-        }
-        if (100..=199).contains(&max_sp) {
-            value = sub(value, i64::from(over) * 1600);
-        }
-        if max_sp <= 99 {
-            value = sub(value, i64::from(over) * 3200);
-        }
-    }
+    let casts_spells = engine::class_total_spells() != 0;
 
-    // Result
-    value
+    let has = |i| tr(i) != 0;
+    let input = EquipmentProtection {
+        class,
+        speed: tr(BI_SPEED),
+        armor: tr(BI_ARMOR),
+        worships_armor: cfg(BORG_WORSHIPS_AC),
+        curses: EquipmentCurses {
+            aggravation: has(BI_CRSAGRV),
+            impaired_hp: has(BI_CRSHPIMP),
+            impaired_mana: has(BI_CRSMPIMP),
+            fear: has(BI_CRSFEAR),
+            drain_experience: has(BI_CRSDRAIN_XP),
+            teleport: has(BI_CRSTELE),
+            enveloping: has(BI_CRSENVELOPING),
+            irritation: has(BI_CRSIRRITATION),
+            poison: has(BI_CRSPOIS),
+            siren: has(BI_CRSSIREN),
+            hallucination: has(BI_CRSHALU),
+            paralysis: has(BI_CRSPARA),
+            summon_demons: has(BI_CRSSDEM),
+            summon_dragons: has(BI_CRSSDRA),
+            summon_undead: has(BI_CRSSUND),
+            stone: has(BI_CRSSTONE),
+            steel_skin: has(BI_CRSSTEELSKIN),
+            prevent_teleport: has(BI_CRSNOTEL),
+            treacherous_weapon: has(BI_CRSTWEP),
+            air_swing: has(BI_CRSAIRSWING),
+            unknown: has(BI_CRSUNKNO),
+            vulnerabilities: ElementalProtection {
+                cold: has(BI_CRSCVULN),
+                electricity: has(BI_CRSEVULN),
+                acid: has(BI_CRSAVULN),
+                fire: has(BI_CRSFVULN),
+            },
+        },
+        multiple_bonuses: tr(BI_MULTIPLE_BONUSES),
+        worn_needing_id: tr(BI_WORN_NEED_ID),
+        unidentified_random_cloak,
+        armor_weight: ArmorWeight {
+            low_strength,
+            total: cur_wgt,
+            class_allowance: max_wgt,
+            casts_spells,
+            mana_adjustment: tr(BI_SP_ADJ),
+        },
+    };
+    value.wrapping_add(activation)
+        .wrapping_add(track_r::equipment_protection(input, native_equipment_protection))
 }
 
 /// Helper function -- calculate power of inventory
@@ -2118,22 +1998,5 @@ mod tests {
         assert_eq!((v, k), (16, 4));
         count_down(&mut v, &mut k, 10, 6, 2);
         assert_eq!((v, k), (12, 6));
-    }
-
-    #[test]
-    fn activation_chain_first_match() {
-        let mut a = ActivationIds::default();
-        // Unset ids are 0 and never match `act >= 1`.
-        assert_eq!(activation_bonus(&a, CLASS_WARRIOR, 1, 5), 0);
-        a.mapping = 5;
-        a.dragon_power = 5;
-        assert_eq!(activation_bonus(&a, CLASS_WARRIOR, 1, 5), 550);
-        a.mapping = 0;
-        assert_eq!(activation_bonus(&a, CLASS_WARRIOR, 1, 5), 5150);
-        a.tele_other = 7;
-        assert_eq!(activation_bonus(&a, CLASS_MAGE, 1, 7), 500);
-        assert_eq!(activation_bonus(&a, CLASS_WARRIOR, 1, 7), 1000);
-        a.dispel_evil = 8;
-        assert_eq!(activation_bonus(&a, CLASS_WARRIOR, 21, 8), 500 + 10 + 52);
     }
 }
