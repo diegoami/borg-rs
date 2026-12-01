@@ -63,6 +63,8 @@ use crate::headers::list_tvals_h::{
     TV_HARD_ARMOR, TV_HELM, TV_LIGHT, TV_POLEARM, TV_RING, TV_SHIELD, TV_SOFT_ARMOR, TV_SWORD,
 };
 use crate::state::BorgState;
+use crate::track_r;
+use crate::track_r::swap_power::{SwapCheck, SwapEnchant, SwapPower, SwapPreference, SwapRole};
 
 /// The flags of one swap: the `weapon_swap_*` or the `armour_swap_*`
 /// globals (C names without the prefix), and `decurse_weapon_swap` /
@@ -567,6 +569,115 @@ fn armour_value(st: &BorgState, item: &borg_item) -> i32 {
     v
 }
 
+fn swap_power<'a>(
+    st: &BorgState,
+    item: &borg_item,
+    role: SwapRole<'a>,
+    flags: &'a SwapFlags,
+) -> SwapPower<'a> {
+    let present = |trait_id| tr(st, trait_id) != 0;
+    let worn = SwapFlags {
+        slay_animal: u8::from(present(BI_WS_ANIMAL)),
+        slay_evil: u8::from(present(BI_WS_EVIL)),
+        slay_undead: u8::from(present(BI_WS_UNDEAD)),
+        slay_demon: u8::from(present(BI_WS_DEMON)),
+        slay_orc: u8::from(present(BI_WS_ORC)),
+        slay_troll: u8::from(present(BI_WS_TROLL)),
+        slay_giant: u8::from(present(BI_WS_GIANT)),
+        slay_dragon: u8::from(present(BI_WS_DRAGON)),
+        brand_acid: present(BI_WB_ACID),
+        brand_elec: present(BI_WB_ELEC),
+        brand_fire: present(BI_WB_FIRE),
+        brand_cold: present(BI_WB_COLD),
+        brand_pois: present(BI_WB_POIS),
+        slow_digest: present(BI_SDIG),
+        regenerate: present(BI_REG),
+        telepathy: present(BI_ESP),
+        light: present(BI_LIGHT),
+        see_invis: present(BI_SINV),
+        ffall: present(BI_FEATH),
+        free_act: present(BI_FRACT),
+        hold_life: present(BI_HLIFE),
+        immune_fire: present(BI_IFIRE),
+        immune_acid: present(BI_IACID),
+        immune_cold: present(BI_ICOLD),
+        immune_elec: present(BI_IELEC),
+        resist_fire: present(BI_RFIRE),
+        resist_acid: present(BI_RACID),
+        resist_cold: present(BI_RCOLD),
+        resist_elec: present(BI_RELEC),
+        resist_pois: present(BI_RPOIS),
+        resist_conf: present(BI_RCONF),
+        resist_sound: present(BI_RSND),
+        resist_light: present(BI_RLITE),
+        resist_dark: present(BI_RDARK),
+        resist_chaos: present(BI_RKAOS),
+        resist_disen: present(BI_RDIS),
+        resist_shard: present(BI_RSHRD),
+        resist_nexus: present(BI_RNXUS),
+        resist_blind: present(BI_RBLIND),
+        resist_neth: present(BI_RNTHR),
+        resist_fear: present(BI_RFEAR),
+        ..SwapFlags::default()
+    };
+    let max_depth = tr(st, BI_MAXDEPTH);
+    let gains_immunity = (!worn.immune_cold && flags.immune_cold)
+        || (!worn.immune_fire && flags.immune_fire);
+    SwapPower {
+        role,
+        item: flags,
+        worn,
+        worn_kills_dragon: present(BI_WK_DRAGON),
+        dice: item.dd,
+        sides: item.ds,
+        blows: tr(st, BI_BLOWS),
+        to_hit: tr(st, BI_TOHIT).wrapping_add(i32::from(item.to_h)),
+        to_damage: tr(st, BI_TODAM).wrapping_add(i32::from(item.to_d)),
+        max_depth,
+        max_level: tr(st, BI_MAXCLEVEL),
+        gold: tr(st, BI_GOLD),
+        tarrasque_alive: max_depth >= 75 && gains_immunity
+            && st.kills.race_death[st.borg.id.tarrasque as usize] == 0,
+    }
+}
+
+fn native_swap_preferred(input: SwapPreference) -> bool {
+    if input.candidate <= 1_000 {
+        return false;
+    }
+    if let Some(best) = input.best {
+        if input.candidate < best {
+            return false;
+        }
+    }
+    true
+}
+
+fn native_swap_check(input: SwapCheck) -> bool {
+    match input {
+        SwapCheck::WeaponDepth { max_depth, digger } => !(max_depth < 50 && !digger),
+        SwapCheck::StopWeaponScan { enabled, digger } => !enabled && !digger,
+        SwapCheck::UsefulDigger { value, cursed } => !(value <= 0 || cursed),
+        SwapCheck::ArmorCandidate { max_depth, cursed, can_uncurse, one_ring } => {
+            if max_depth < 50 || (cursed && !can_uncurse) {
+                false
+            } else {
+                !one_ring
+            }
+        }
+    }
+}
+
+fn native_swap_enchant(input: SwapEnchant) -> i32 {
+    if (input.can_enchant || input.strong_enchantment_scrolls >= 1) && input.eligible {
+        10
+    } else if input.eligible {
+        8
+    } else {
+        0
+    }
+}
+
 /// Notice the player swap weapon.
 ///
 /// Diggers are looked at at any depth, other weapons from max depth 50 on
@@ -592,12 +703,17 @@ pub fn borg_notice_weapon_swap(st: &mut BorgState) {
         /* Don't carry swaps until dlevel 50.  They are heavy.
            Unless the item is a digger, then carry it */
         let digging = u32::from(item.tval) == TV_DIGGING;
-        if tr(st, BI_MAXDEPTH) < 50 && !digging {
+        let depth = SwapCheck::WeaponDepth { max_depth: tr(st, BI_MAXDEPTH), digger: digging };
+        if !track_r::swap_check(depth, native_swap_check) {
             continue;
         }
 
         /* borg option to not use swaps (again, except diggers) */
-        if !crate::borg_trait::borg_uses_swaps(st) && !digging {
+        let stop = SwapCheck::StopWeaponScan {
+            enabled: crate::borg_trait::borg_uses_swaps(st),
+            digger: digging,
+        };
+        if track_r::swap_check(stop, native_swap_check) {
             return;
         }
         let item = st.items.items[i as usize];
@@ -615,7 +731,8 @@ pub fn borg_notice_weapon_swap(st: &mut BorgState) {
         if of_has(&item, OF_DIG_1) || of_has(&item, OF_DIG_2) || of_has(&item, OF_DIG_3) {
             /* Ignore worthless ones (including cursed): C's `break` out
              * of the switch */
-            if item.value <= 0 || item.cursed {
+            let useful = SwapCheck::UsefulDigger { value: item.value, cursed: item.cursed };
+            if !track_r::swap_check(useful, native_swap_check) {
                 continue;
             }
             /* Don't notice digger if we can turn stone to mud,
@@ -632,21 +749,19 @@ pub fn borg_notice_weapon_swap(st: &mut BorgState) {
 
         st.trait_swap.weapon.note(&item);
 
-        let v = weapon_value(st, &item);
-
-        /* skip useless ones */
-        if v <= 1000 {
-            continue;
-        }
-
-        /* collect the best one */
-        if v < b_v {
+        let role = SwapRole::Weapon { digger: st.trait_swap.weapon_swap_digger };
+        let value = track_r::swap_value(
+            || swap_power(st, &item, role, &st.trait_swap.weapon),
+            weapon_value(st, &item),
+        );
+        let preference = SwapPreference { candidate: value, best: Some(b_v) };
+        if !track_r::swap_preferred(preference, native_swap_preferred) {
             continue;
         }
 
         /* track it */
         b_i = i;
-        b_v = v;
+        b_v = value;
     }
 
     /* Clear all the swap weapon flags. */
@@ -670,16 +785,13 @@ pub fn borg_notice_weapon_swap(st: &mut BorgState) {
     let (to_h, to_d) = (i32::from(item.to_h), i32::from(item.to_d));
 
     /* Enchant swap weapons (to hit) */
-    let target = if (borg_spell_legal_fail(st, ENCHANT_WEAPON, 65) || tr(st, BI_AENCH_SWEP) >= 1)
-        && not_digger
-    {
-        Some(10)
-    } else if not_digger {
-        Some(8)
-    } else {
-        None
+    let enchant = SwapEnchant {
+        eligible: not_digger,
+        can_enchant: borg_spell_legal_fail(st, ENCHANT_WEAPON, 65),
+        strong_enchantment_scrolls: tr(st, BI_AENCH_SWEP),
     };
-    if let Some(target) = target {
+    let target = track_r::swap_enchant(enchant, native_swap_enchant);
+    if target != 0 {
         let ts = &mut st.trait_swap;
         if to_h < target {
             ts.enchant_weapon_swap_to_h += target - to_h;
@@ -719,18 +831,13 @@ pub fn borg_notice_armour_swap(st: &mut BorgState) {
             continue;
         }
 
-        /* Dont carry swaps until dlevel 50.  They are heavy */
-        if tr(st, BI_MAXDEPTH) < 50 {
-            continue;
-        }
-
-        /* Skip it if it is not decursable */
-        if item.cursed && !item.uncursable {
-            continue;
-        }
-
-        /* One Ring is not a swap */
-        if item.one_ring {
+        let candidate = SwapCheck::ArmorCandidate {
+            max_depth: tr(st, BI_MAXDEPTH),
+            cursed: item.cursed,
+            can_uncurse: item.uncursable,
+            one_ring: item.one_ring,
+        };
+        if !track_r::swap_check(candidate, native_swap_check) {
             continue;
         }
 
@@ -745,22 +852,19 @@ pub fn borg_notice_armour_swap(st: &mut BorgState) {
         /* as of 280, armours don't have slays but random artifacts might. */
         st.trait_swap.armour.note(&item);
 
-        let v = armour_value(st, &item);
-
-        /* skip useless ones */
-        if v <= 1000 {
+        let role = SwapRole::Armor { weapon: &st.trait_swap.weapon };
+        let value = track_r::swap_value(
+            || swap_power(st, &item, role, &st.trait_swap.armour),
+            armour_value(st, &item),
+        );
+        let preference = SwapPreference { candidate: value, best: (b_i >= 0).then_some(b_v) };
+        if !track_r::swap_preferred(preference, native_swap_preferred) {
             continue;
         }
 
-        /* collect the best one */
-        if b_i >= 0 && v < b_v {
-            continue;
-        }
-
-        /* track it */
         b_i = i;
-        b_v = v;
-        st.trait_swap.armour_swap_value = v;
+        b_v = value;
+        st.trait_swap.armour_swap_value = value;
         st.trait_swap.armour_swap = i + 1;
     }
 
@@ -784,11 +888,12 @@ pub fn borg_notice_armour_swap(st: &mut BorgState) {
 
     /* Enchant the swap equipment (armor) */
     let to_a = i32::from(item.to_a);
-    let target = if borg_spell_legal_fail(st, ENCHANT_ARMOUR, 65) || tr(st, BI_AENCH_SARM) >= 1 {
-        10
-    } else {
-        8
+    let enchant = SwapEnchant {
+        eligible: true,
+        can_enchant: borg_spell_legal_fail(st, ENCHANT_ARMOUR, 65),
+        strong_enchantment_scrolls: tr(st, BI_AENCH_SARM),
     };
+    let target = track_r::swap_enchant(enchant, native_swap_enchant);
     if to_a < target {
         st.trait_swap.enchant_armour_swap_to_a += target - to_a;
     }
