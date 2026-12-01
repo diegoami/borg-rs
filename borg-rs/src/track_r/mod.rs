@@ -15,6 +15,7 @@ pub(crate) mod dungeon;
 pub(crate) mod effects;
 pub(crate) mod equipment;
 pub(crate) mod escape;
+pub(crate) mod fallback;
 pub(crate) mod item;
 pub(crate) mod light;
 pub(crate) mod navigation;
@@ -158,9 +159,11 @@ enum Entry {
     TownDeparture,
     DungeonStartup,
     EmergencyLight,
+    StairScumming,
+    BraveryFallback,
 }
 
-const ENTRIES: [Entry; 103] = [
+const ENTRIES: [Entry; 105] = [
     Entry::WallLike,
     Entry::MonsterDanger,
     Entry::GridDanger,
@@ -264,6 +267,8 @@ const ENTRIES: [Entry; 103] = [
     Entry::TownDeparture,
     Entry::DungeonStartup,
     Entry::EmergencyLight,
+    Entry::StairScumming,
+    Entry::BraveryFallback,
 ];
 
 impl Entry {
@@ -372,6 +377,8 @@ impl Entry {
             Self::TownDeparture => "town_departure",
             Self::DungeonStartup => "dungeon_startup",
             Self::EmergencyLight => "emergency_light",
+            Self::StairScumming => "stair_scumming",
+            Self::BraveryFallback => "bravery_fallback",
         }
     }
 }
@@ -1014,6 +1021,24 @@ pub(crate) fn light_grid(
     native: fn(light::LightGrid) -> light::GridLightAction,
 ) -> light::GridLightAction {
     decide(Entry::EmergencyLight, native(input), || input.action(), || format!("\"{input:?}\""))
+}
+
+pub(crate) fn scum_check(input: fallback::ScumCheck, native: fn(fallback::ScumCheck) -> bool) -> bool {
+    decide(Entry::StairScumming, native(input), || input.applies(), || format!("\"{input:?}\""))
+}
+
+pub(crate) fn bravery_check(
+    input: fallback::BraveryCheck,
+    native: fn(fallback::BraveryCheck) -> bool,
+) -> bool {
+    decide(Entry::BraveryFallback, native(input), || input.applies(), || format!("\"{input:?}\""))
+}
+
+pub(crate) fn bravery_escape_plan(
+    stage: fallback::EscapeStage,
+    native: fn(fallback::EscapeStage) -> fallback::EscapePlan,
+) -> fallback::EscapePlan {
+    decide(Entry::BraveryFallback, native(stage), || stage.plan(), || format!("\"{stage:?}\""))
 }
 
 pub(crate) fn stair_leash(
