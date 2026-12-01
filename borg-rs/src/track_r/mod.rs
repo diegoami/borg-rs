@@ -20,6 +20,7 @@ pub(crate) mod item;
 pub(crate) mod light;
 pub(crate) mod minimum;
 pub(crate) mod navigation;
+pub(crate) mod power;
 pub(crate) mod prepared;
 pub(crate) mod recovery;
 pub(crate) mod startup;
@@ -167,9 +168,11 @@ enum Entry {
     Preparation,
     MinimumEarly,
     MinimumLate,
+    WeaponPower,
+    LauncherPower,
 }
 
-const ENTRIES: [Entry; 109] = [
+const ENTRIES: [Entry; 111] = [
     Entry::WallLike,
     Entry::MonsterDanger,
     Entry::GridDanger,
@@ -279,6 +282,8 @@ const ENTRIES: [Entry; 109] = [
     Entry::Preparation,
     Entry::MinimumEarly,
     Entry::MinimumLate,
+    Entry::WeaponPower,
+    Entry::LauncherPower,
 ];
 
 impl Entry {
@@ -393,6 +398,8 @@ impl Entry {
             Self::Preparation => "preparation",
             Self::MinimumEarly => "minimum_early",
             Self::MinimumLate => "minimum_late",
+            Self::WeaponPower => "weapon_power",
+            Self::LauncherPower => "launcher_power",
         }
     }
 }
@@ -1096,6 +1103,28 @@ pub(crate) fn minimum_late(
         || prepared::SupplyReason(input.reason()),
         || format!("\"{input:?}\""),
     ).0
+}
+
+pub(crate) fn weapon_power(
+    input: impl FnOnce() -> power::WeaponPower,
+    native: power::WeaponScore,
+) -> i32 {
+    if !observing() {
+        return native.total();
+    }
+    let input = input();
+    decide(Entry::WeaponPower, native, || input.score(), || format!("\"{input:?}\"")).total()
+}
+
+pub(crate) fn launcher_power(
+    input: impl FnOnce() -> power::LauncherPower,
+    native: power::LauncherScore,
+) -> i32 {
+    if !observing() {
+        return native.total();
+    }
+    let input = input();
+    decide(Entry::LauncherPower, native, || input.score(), || format!("\"{input:?}\"")).total()
 }
 
 pub(crate) fn stair_leash(
