@@ -64,6 +64,7 @@ use crate::headers::ui_event_h::keycode_t;
 use crate::headers::z_type_h::loc;
 use crate::state::BorgState;
 use crate::track_r;
+use crate::track_r::dungeon::{LevelStay, BORG_STUFF_FEELING};
 use crate::track_r::effects::Effect;
 use crate::track_r::navigation::RecallWait;
 
@@ -82,14 +83,6 @@ const BORG_MARK: u16 = 0x01;
 const BORG_GLOW: u16 = 0x02;
 const BORG_DARK: u16 = 0x04;
 const BORG_IGNORE_MAP: u16 = 0x100;
-
-/// `borg_stuff_feeling`: importance of the various "level feelings".
-/// These values are arbitrary estimates. Try to explore the level for at
-/// least this many turns.
-const BORG_STUFF_FEELING: [i32; 12] = [
-    50000, /* 0 is no feeling yet given, stick around to get one */
-    8000, 8000, 8000, 8000, 5000, 5000, 100, 100, 100, 100, 0,
-];
 
 /// `borg_timer(t)`: game turns since `t`.
 fn borg_timer(st: &BorgState, t: BorgTime) -> BorgTime {
@@ -696,34 +689,42 @@ pub fn borg_think_stair_scum(st: &mut BorgState) -> bool {
     false
 }
 
-/// how long should the borg explore?
-fn borg_time_to_stay_on_level(st: &mut BorgState, bored: bool) -> i32 {
+fn native_level_stay(input: LevelStay) -> i32 {
+    match input {
+        LevelStay::EarlyLevel { level } => level.wrapping_mul(50),
+        LevelStay::LowFood { regenerates } => {
+            if regenerates { 2000 } else { 2500 }
+        }
+        LevelStay::AwaitFeeling { minimum_squares } => i32::from(minimum_squares) * 10,
+        LevelStay::ItemFeeling { index, bored: true } => BORG_STUFF_FEELING[index] / 10,
+        LevelStay::ItemFeeling { index, bored: false } => BORG_STUFF_FEELING[index],
+    }
+}
+
+/// How long should the Borg explore?
+fn borg_time_to_stay_on_level(st: &BorgState, bored: bool) -> i32 {
     let feeling_stuff = st.think_dungeon.feeling_stuff;
+    let level = st.borg.tr(BI_CLEVEL);
+    let item_feeling = LevelStay::ItemFeeling { index: feeling_stuff as usize, bored };
 
-    if st.borg.tr(BI_CLEVEL) < 5 || feeling_stuff == 0 {
+    let input = if level < 5 || feeling_stuff == 0 {
         /* at very low level, stay less time */
-        if st.borg.tr(BI_CLEVEL) < 10 {
-            return st.borg.tr(BI_CLEVEL).wrapping_mul(50);
+        if level < 10 {
+            LevelStay::EarlyLevel { level }
+        } else if level < 15 && st.borg.tr(BI_FOOD) < 3 {
+            /* at slightly low level, try not to run out of food staying */
+            LevelStay::LowFood { regenerates: st.borg.tr(BI_REG) != 0 }
+        } else if st.borg.tr(BI_MAXCLEVEL) < 20 && feeling_stuff == 0 {
+            /* at low level, allow time to detect the item feeling */
+            LevelStay::AwaitFeeling { minimum_squares: engine::z_info().feeling_need }
+        } else {
+            item_feeling
         }
+    } else {
+        item_feeling
+    };
 
-        /* at slightly low level, try not to run out of food staying */
-        if st.borg.tr(BI_CLEVEL) < 15 && st.borg.tr(BI_FOOD) < 3 {
-            return if st.borg.tr(BI_REG) != 0 { 2000 } else { 2500 };
-        }
-
-        /* at low level, don't stay too long, */
-        /* but long enough to hope for a feeling */
-        if st.borg.tr(BI_MAXCLEVEL) < 20 && feeling_stuff == 0 {
-            return i32::from(engine::z_info().feeling_need) * 10;
-        }
-    }
-
-    /* (an index outside the table panics; C reads past it) */
-    if bored {
-        return BORG_STUFF_FEELING[feeling_stuff as usize] / 10;
-    }
-
-    BORG_STUFF_FEELING[feeling_stuff as usize]
+    track_r::level_stay(input, native_level_stay)
 }
 
 /// `borg_prepared(depth)`, keeping C's pointer: a formatted reason is the

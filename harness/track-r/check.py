@@ -41,6 +41,7 @@ ENTRIES = (
     "trade_quantity", "store_price", "trade_preference", "trade_keys",
     "flow_risk", "flow_budget", "flow_tie", "flow_cell",
     "stair_eligibility", "up_stair_search", "dungeon_plan", "stair_leash", "recall_wait", "direct_grid",
+    "level_stay",
 )
 SAVED_COVERAGE = frozenset({
     "rod_rest", "elemental_spell", "summon_threat", "breath_threat", "special_spell_threat",

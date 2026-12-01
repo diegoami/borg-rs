@@ -2,6 +2,34 @@
 
 use std::fmt;
 
+/// Exploration turns by item feeling. Zero means no feeling yet.
+pub(crate) const BORG_STUFF_FEELING: [i32; 12] = [
+    50000, 8000, 8000, 8000, 8000, 5000, 5000, 100, 100, 100, 100, 0,
+];
+
+#[derive(Clone, Copy, Debug)]
+pub(crate) enum LevelStay {
+    EarlyLevel { level: i32 },
+    LowFood { regenerates: bool },
+    AwaitFeeling { minimum_squares: u16 },
+    ItemFeeling { index: usize, bored: bool },
+}
+
+impl LevelStay {
+    pub(crate) fn turns(self) -> i32 {
+        match self {
+            Self::EarlyLevel { level } => level.wrapping_mul(50),
+            Self::LowFood { regenerates: true } => 2000,
+            Self::LowFood { regenerates: false } => 2500,
+            Self::AwaitFeeling { minimum_squares } => i32::from(minimum_squares) * 10,
+            Self::ItemFeeling { index, bored } => {
+                let turns = BORG_STUFF_FEELING[index];
+                if bored { turns / 10 } else { turns }
+            }
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum FlowGoal {
     Kill,
@@ -136,5 +164,21 @@ impl DungeonPhase {
                 ExploreNearby,
             ],
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::LevelStay;
+
+    #[test]
+    fn exploration_budget_uses_the_selected_donor_rule() {
+        assert_eq!(LevelStay::EarlyLevel { level: 9 }.turns(), 450);
+        assert_eq!(LevelStay::LowFood { regenerates: true }.turns(), 2000);
+        assert_eq!(LevelStay::LowFood { regenerates: false }.turns(), 2500);
+        assert_eq!(LevelStay::AwaitFeeling { minimum_squares: 100 }.turns(), 1000);
+        assert_eq!(LevelStay::ItemFeeling { index: 0, bored: false }.turns(), 50000);
+        assert_eq!(LevelStay::ItemFeeling { index: 7, bored: true }.turns(), 10);
+        assert_eq!(LevelStay::ItemFeeling { index: 11, bored: false }.turns(), 0);
     }
 }
