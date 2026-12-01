@@ -83,6 +83,7 @@ use crate::headers::z_type_h::loc;
 use crate::state::BorgState;
 use crate::track_r;
 use crate::track_r::dungeon::{DungeonAction, DungeonPhase, DungeonPlan, FlowGoal};
+use crate::track_r::fallback::{BraveryCheck, EscapeAttempt, EscapePlan, EscapeStage};
 use crate::track_r::startup::{ClockAction, StartupCheck};
 use crate::track_r::effects::Effect;
 use crate::track_r::navigation::{LeashDecision, RecallWait, StairLeash};
@@ -539,6 +540,51 @@ fn boost_bravery(st: &mut BorgState, n: i32, to: i32, before: impl FnOnce(&mut B
 
     /* Done */
     done
+}
+
+fn native_bravery_check(input: BraveryCheck) -> bool {
+    match input {
+        BraveryCheck::RefreshLevel { depth, elapsed } => {
+            (depth == 0 && elapsed > 800) || elapsed > 28000
+        }
+        BraveryCheck::Boost { avoidance, target } => avoidance < target,
+        BraveryCheck::TryEscape { stage: EscapeStage::Phase, count } => count < 3,
+        BraveryCheck::TryEscape { stage: EscapeStage::Teleport, count } => count < 5,
+    }
+}
+
+fn native_bravery_escape_plan(stage: EscapeStage) -> EscapePlan {
+    use EscapeAttempt::*;
+    match stage {
+        EscapeStage::Phase => EscapePlan(&[
+            PhaseDoor, ActivatePhase, PhaseScroll, DimensionDoor, TeleportSelf, Portal,
+            ShadowShift,
+        ]),
+        EscapeStage::Teleport => EscapePlan(&[
+            DimensionDoor, TeleportSelf, Portal, ShadowShift, TeleportStaff, TeleportScroll,
+            TeleportLevelScroll, ActivateTeleportLevel,
+        ]),
+    }
+}
+
+fn try_bravery_escape(st: &mut BorgState, stage: EscapeStage) -> bool {
+    if !borg_allow_teleport(st) {
+        return false;
+    }
+    let plan = track_r::bravery_escape_plan(stage, native_bravery_escape_plan);
+    plan.0.iter().copied().any(|attempt| match attempt {
+        EscapeAttempt::PhaseDoor => borg_spell(st, PHASE_DOOR),
+        EscapeAttempt::ActivatePhase => borg_activate_item(st, st.act.tele_phase),
+        EscapeAttempt::PhaseScroll => borg_read_scroll(st, st.item_val.sv_scroll_phase_door),
+        EscapeAttempt::DimensionDoor => borg_dimension_door(st, 90),
+        EscapeAttempt::TeleportSelf => borg_spell(st, TELEPORT_SELF),
+        EscapeAttempt::Portal => borg_spell(st, PORTAL),
+        EscapeAttempt::ShadowShift => borg_shadow_shift(st, 90),
+        EscapeAttempt::TeleportStaff => borg_use_staff(st, st.item_val.sv_staff_teleportation),
+        EscapeAttempt::TeleportScroll => borg_read_scroll(st, st.item_val.sv_scroll_teleport),
+        EscapeAttempt::TeleportLevelScroll => borg_read_scroll(st, st.item_val.sv_scroll_teleport_level),
+        EscapeAttempt::ActivateTeleportLevel => borg_activate_item(st, st.act.tele_level),
+    })
 }
 
 fn native_startup_clock(now: BorgTime) -> ClockAction {
@@ -1314,14 +1360,17 @@ pub fn borg_think_dungeon(st: &mut BorgState) -> bool {
 
     /*** Nothing to do ***/
 
+    let bravery = |input| track_r::bravery_check(input, native_bravery_check);
+
     /* Twitching in town can be fatal.  Really he should not become twitchy
      * but sometimes he cant recall to the dungeon and that may induce the
      * twitchy behavior.  So we reset the level if this happens.  That will
      * force him to go shopping all over again.
      */
-    if (st.borg.tr(BI_CDEPTH) == 0 && borg_timer(st, st.borg.time.level) > 800)
-        || borg_timer(st, st.borg.time.level) > 28000
-    {
+    if bravery(BraveryCheck::RefreshLevel {
+        depth: st.borg.tr(BI_CDEPTH),
+        elapsed: borg_timer(st, st.borg.time.level),
+    }) {
         st.borg.status.old_depth = 126;
     }
 
@@ -1330,7 +1379,9 @@ pub fn borg_think_dungeon(st: &mut BorgState) -> bool {
 
     /* Boost slightly */
     let to = st.borg.tr(BI_CURHP).wrapping_mul(2);
-    if i32::from(st.borg.avoidance) < to && boost_bravery(st, 1, to, |_| {}) {
+    if bravery(BraveryCheck::Boost { avoidance: i32::from(st.borg.avoidance), target: to })
+        && boost_bravery(st, 1, to, |_| {})
+    {
         return true;
     }
 
@@ -1338,26 +1389,10 @@ pub fn borg_think_dungeon(st: &mut BorgState) -> bool {
     st.borg.times_twitch = st.borg.times_twitch.wrapping_add(1);
 
     /* Phase to get out of being twitchy up to 3 times per level. */
-    if st.borg.times_twitch < 3 {
+    if bravery(BraveryCheck::TryEscape { stage: EscapeStage::Phase, count: st.borg.times_twitch }) {
         borg_note(st, "# Considering Phase (twitchy)");
 
-        /* Phase */
-        if borg_allow_teleport(st)
-            && (borg_spell(st, PHASE_DOOR)
-                || {
-                    let act = st.act.tele_phase;
-                    borg_activate_item(st, act)
-                }
-                || {
-                    let sv = st.item_val.sv_scroll_phase_door;
-                    borg_read_scroll(st, sv)
-                }
-                || borg_dimension_door(st, 90)
-                || borg_spell(st, TELEPORT_SELF)
-                || borg_spell(st, PORTAL)
-                || borg_shadow_shift(st, 90))
-        {
-            /* Success */
+        if try_bravery_escape(st, EscapeStage::Phase) {
             return true;
         }
     }
@@ -1368,12 +1403,14 @@ pub fn borg_think_dungeon(st: &mut BorgState) -> bool {
 
     /* Boost some more */
     let to = st.borg.tr(BI_MAXHP).wrapping_mul(4);
-    if i32::from(st.borg.avoidance) < to && boost_bravery(st, 2, to, |_| {}) {
+    if bravery(BraveryCheck::Boost { avoidance: i32::from(st.borg.avoidance), target: to })
+        && boost_bravery(st, 2, to, |_| {})
+    {
         return true;
     }
 
     /* Boost a lot */
-    if st.borg.avoidance < 30000
+    if bravery(BraveryCheck::Boost { avoidance: i32::from(st.borg.avoidance), target: 30000 })
         && boost_bravery(st, 3, 30000, |st| {
             /* Reset multiple factors to jumpstart the borg */
             st.borg.mon.unique = 0;
@@ -1424,34 +1461,11 @@ pub fn borg_think_dungeon(st: &mut BorgState) -> bool {
     st.borg.times_twitch = st.borg.times_twitch.wrapping_add(1);
 
     /* Teleport to get out of being twitchy up to 5 times per level. */
-    if st.borg.times_twitch < 5 {
-        /* Teleport */
-        if borg_allow_teleport(st)
-            && (borg_dimension_door(st, 90)
-                || borg_spell(st, TELEPORT_SELF)
-                || borg_spell(st, PORTAL)
-                || borg_shadow_shift(st, 90)
-                || {
-                    let sv = st.item_val.sv_staff_teleportation;
-                    borg_use_staff(st, sv)
-                }
-                || {
-                    let sv = st.item_val.sv_scroll_teleport;
-                    borg_read_scroll(st, sv)
-                }
-                || {
-                    let sv = st.item_val.sv_scroll_teleport_level;
-                    borg_read_scroll(st, sv)
-                }
-                || {
-                    let act = st.act.tele_level;
-                    borg_activate_item(st, act)
-                })
-        {
-            /* Success */
-            borg_note(st, "# Teleport (twitchy)");
-            return true;
-        }
+    if bravery(BraveryCheck::TryEscape { stage: EscapeStage::Teleport, count: st.borg.times_twitch })
+        && try_bravery_escape(st, EscapeStage::Teleport)
+    {
+        borg_note(st, "# Teleport (twitchy)");
+        return true;
     }
 
     /* Recall to town */

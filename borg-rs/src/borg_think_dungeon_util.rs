@@ -72,6 +72,7 @@ use crate::track_r::dungeon::{
     BORG_STUFF_FEELING,
 };
 use crate::track_r::effects::Effect;
+use crate::track_r::fallback::ScumCheck;
 use crate::track_r::light::{GridLightAction, LightCheck, LightGrid};
 use crate::track_r::navigation::RecallWait;
 
@@ -524,9 +525,27 @@ fn nearest_stair(st: &BorgState, which: Stairs, mut b_j: i32) -> i32 {
     b_j
 }
 
-/// This is an exploitation function.  The borg will stair scum
-/// in the dungeon to grab items close to the stair.
+fn native_scum_check(input: ScumCheck) -> bool {
+    match input {
+        ScumCheck::Stop { depth, weak } => depth == 0 || weak,
+        ScumCheck::ReadStair { actual, known } => actual != known,
+        ScumCheck::SearchDown { depth, feature } => {
+            feature == FEAT_MORE || feature == FEAT_LESS || depth < 30
+        }
+        ScumCheck::ContinueDown { depth, distance, feature } => {
+            distance < 8 || feature == FEAT_MORE || depth < 30
+        }
+        ScumCheck::SearchUp { depth, feature } => {
+            depth != 1 && (feature == FEAT_MORE || feature == FEAT_LESS)
+        }
+        ScumCheck::ContinueUp { distance, feature } => distance < 8 || feature == FEAT_LESS,
+        ScumCheck::UseAnyStair { depth } => depth >= 2,
+    }
+}
+
+/// Collect nearby items and return to the stairs.
 pub fn borg_think_stair_scum(st: &mut BorgState) -> bool {
+    let scum = |input| track_r::scum_check(input, native_scum_check);
     let mut b_j = -1;
 
     /* `ag`: the Borg's grid (the Borg does not move during the call) */
@@ -538,7 +557,10 @@ pub fn borg_think_stair_scum(st: &mut BorgState) -> bool {
     crate::borg_trait::borg_notice(st, true);
 
     /* No scumming mode if starving or in town */
-    if st.borg.tr(BI_CDEPTH) == 0 || st.borg.tr(BI_ISWEAK) != 0 {
+    if scum(ScumCheck::Stop {
+        depth: st.borg.tr(BI_CDEPTH),
+        weak: st.borg.tr(BI_ISWEAK) != 0,
+    }) {
         borg_note(st, "# Leaving Scumming Mode. (Town or Weak)");
         return false;
     }
@@ -552,7 +574,7 @@ pub fn borg_think_stair_scum(st: &mut BorgState) -> bool {
      * know that a stair is under him.  Cheat to see if one is
      * there
      */
-    if feat == FEAT_MORE && feat_at(st, ax, ay) != FEAT_MORE {
+    if feat == FEAT_MORE && scum(ScumCheck::ReadStair { actual: feat, known: feat_at(st, ax, ay) }) {
         /* Check for an existing "down stairs" */
         let mut i = 0;
         while i < i32::from(st.stairs.more.num) {
@@ -572,7 +594,7 @@ pub fn borg_think_stair_scum(st: &mut BorgState) -> bool {
         st.cave.grid_mut(ax, ay).feat = FEAT_MORE as u8;
     }
 
-    if feat == FEAT_LESS && feat_at(st, ax, ay) != FEAT_LESS {
+    if feat == FEAT_LESS && scum(ScumCheck::ReadStair { actual: feat, known: feat_at(st, ax, ay) }) {
         /* Check for an existing "up stairs" */
         let mut i = 0;
         while i < i32::from(st.stairs.less.num) {
@@ -623,9 +645,10 @@ pub fn borg_think_stair_scum(st: &mut BorgState) -> bool {
 
     /* Scumming Mode - Going down */
     if st.stairs.more.num != 0
-        && (feat_at(st, ax, ay) == FEAT_MORE
-            || feat_at(st, ax, ay) == FEAT_LESS
-            || st.borg.tr(BI_CDEPTH) < 30)
+        && scum(ScumCheck::SearchDown {
+            depth: st.borg.tr(BI_CDEPTH),
+            feature: feat_at(st, ax, ay),
+        })
     {
         if st.stairs.more.num >= 2 {
             borg_note(st, "# Scumming Mode: I know of a down stair.");
@@ -635,7 +658,11 @@ pub fn borg_think_stair_scum(st: &mut BorgState) -> bool {
         b_j = nearest_stair(st, Stairs::More, b_j);
 
         /* if the downstair is close and path is safe, continue on */
-        if b_j < 8 || feat_at(st, ax, ay) == FEAT_MORE || st.borg.tr(BI_CDEPTH) < 30 {
+        if scum(ScumCheck::ContinueDown {
+            depth: st.borg.tr(BI_CDEPTH),
+            distance: b_j,
+            feature: feat_at(st, ax, ay),
+        }) {
             /* Note */
             borg_note(st, "# Scumming Mode.  Power Diving. ");
 
@@ -661,8 +688,10 @@ pub fn borg_think_stair_scum(st: &mut BorgState) -> bool {
 
     /* Scumming Mode - Going up */
     if st.stairs.less.num != 0
-        && st.borg.tr(BI_CDEPTH) != 1
-        && (feat_at(st, ax, ay) == FEAT_MORE || feat_at(st, ax, ay) == FEAT_LESS)
+        && scum(ScumCheck::SearchUp {
+            depth: st.borg.tr(BI_CDEPTH),
+            feature: feat_at(st, ax, ay),
+        })
     {
         /* `tmp_ag`: the Borg's grid again */
         let (tx, ty) = (st.borg.c.x, st.borg.c.y);
@@ -672,7 +701,7 @@ pub fn borg_think_stair_scum(st: &mut BorgState) -> bool {
         b_j = nearest_stair(st, Stairs::Less, b_j);
 
         /* if the upstair is close and safe path, continue */
-        if b_j < 8 || feat_at(st, tx, ty) == FEAT_LESS {
+        if scum(ScumCheck::ContinueUp { distance: b_j, feature: feat_at(st, tx, ty) }) {
             /* Note */
             borg_note(st, "# Scumming Mode.  Power Climb. ");
 
@@ -704,7 +733,7 @@ pub fn borg_think_stair_scum(st: &mut BorgState) -> bool {
      * is a monster in LOS.  He could freeze and unhook, or
      * move to the closest stair and risk the run.
      */
-    if st.borg.tr(BI_CDEPTH) >= 2 {
+    if scum(ScumCheck::UseAnyStair { depth: st.borg.tr(BI_CDEPTH) }) {
         /* Continue fleeing to stair */
         if borg_flow_old(st, GOAL_FLEE) {
             return true;
