@@ -83,6 +83,7 @@ use crate::headers::z_type_h::loc;
 use crate::state::BorgState;
 use crate::track_r;
 use crate::track_r::dungeon::{DungeonAction, DungeonPhase, DungeonPlan, FlowGoal};
+use crate::track_r::startup::{ClockAction, StartupCheck};
 use crate::track_r::effects::Effect;
 use crate::track_r::navigation::{LeashDecision, RecallWait, StairLeash};
 
@@ -540,6 +541,31 @@ fn boost_bravery(st: &mut BorgState, n: i32, to: i32, before: impl FnOnce(&mut B
     done
 }
 
+fn native_startup_clock(now: BorgTime) -> ClockAction {
+    if (12000..=12025).contains(&now) || (25000..=25025).contains(&now) {
+        ClockAction::RefreshLevel
+    } else if now >= BORG_TIME_MAX - 3000 {
+        ClockAction::ResetClock
+    } else {
+        ClockAction::Continue
+    }
+}
+
+fn native_startup_check(input: StartupCheck) -> bool {
+    match input {
+        StartupCheck::DwellLimit { turns } => turns >= 10000,
+        StartupCheck::FullMonsterScan { max_level } => max_level < 15,
+        StartupCheck::FinishShopping { depth, fled_town } => depth == 1 && fled_town,
+        StartupCheck::ResetAvoidance { avoidance, hp } => avoidance != hp,
+        StartupCheck::StairLeash { upstairs, max_hp, level, depth } => {
+            upstairs != 0 && (max_hp < 30 || level < 15) && depth >= level - 5
+        }
+        StartupCheck::RecheckDepth { upstairs, level, returning } => {
+            upstairs != 0 && level < 10 && !returning
+        }
+    }
+}
+
 fn native_stair_leash(input: StairLeash) -> LeashDecision {
     if !input.returning && input.distance > input.limit {
         LeashDecision::Return
@@ -704,33 +730,23 @@ fn run_dungeon_phase(st: &mut BorgState, phase: DungeonPhase) -> bool {
 /// then takes a nap to recover from damage, but gets yanked
 /// back to town before he can collect his reward.
 pub fn borg_think_dungeon(st: &mut BorgState) -> bool {
+    let startup = |input| track_r::startup_check(input, native_startup_check);
     let mut b_j = -1;
 
-    /* HACK: Prevent clock wrapping Step 1 */
-    let now = st.borg.time.now;
-    if (12000..=12025).contains(&now) || (25000..=25025).contains(&now) {
-        /* Clear Possible errors */
-        borg_keypress(st, ESCAPE);
-        borg_keypress(st, ESCAPE);
-        borg_keypress(st, ESCAPE);
-        borg_keypress(st, ESCAPE);
-
-        /* enter a special routine to handle this behavior.  Messing with
-         * the old_level forces him to re-explore this level, and reshop,
-         * if in town.
-         */
-        st.borg.status.old_depth = 126;
-
-        /* Continue on */
-        return true;
-    }
-
-    /* Prevent clock wrapping Step 2: reset the clock gracefully and keep
-     * playing.  This must run before any panic: the borg_think() overflow
-     * check remains as a failsafe in case the reset was somehow missed. */
-    if st.borg.time.now >= BORG_TIME_MAX - 3000 {
-        st.borg.time.now = 1;
-        crate::borg_io::borg_warning(st, "*****WARNING***** Borg Clock Overflow");
+    match track_r::startup_clock(st.borg.time.now, native_startup_clock) {
+        ClockAction::RefreshLevel => {
+            for _ in 0..4 {
+                borg_keypress(st, ESCAPE);
+            }
+            /* Force the Borg to re-explore the level or shop again in town. */
+            st.borg.status.old_depth = 126;
+            return true;
+        }
+        ClockAction::ResetClock => {
+            st.borg.time.now = 1;
+            crate::borg_io::borg_warning(st, "*****WARNING***** Borg Clock Overflow");
+        }
+        ClockAction::Continue => {}
     }
 
     /* no longer trying an unknown object */
@@ -756,12 +772,12 @@ pub fn borg_think_dungeon(st: &mut BorgState) -> bool {
     }
 
     /* Prevent clock overflow */
-    if borg_timer(st, st.borg.time.level) >= 10000 {
+    if startup(StartupCheck::DwellLimit { turns: borg_timer(st, st.borg.time.level) }) {
         start_leaving_fleeing(st, "boredom");
     }
 
     /* am I fighting a unique or a summoner, or scaryguy? */
-    let dist = if st.borg.tr(BI_MAXCLEVEL) < 15 {
+    let dist = if startup(StartupCheck::FullMonsterScan { max_level: st.borg.tr(BI_MAXCLEVEL) }) {
         i32::from(engine::z_info().max_sight)
     } else {
         12
@@ -773,7 +789,10 @@ pub fn borg_think_dungeon(st: &mut BorgState) -> bool {
      * 1, do a quick check for items near the stairs that I can pick up before
      * returning to town.
      */
-    if st.borg.tr(BI_CDEPTH) == 1 && st.borg.goal.fleeing_to_town {
+    if startup(StartupCheck::FinishShopping {
+        depth: st.borg.tr(BI_CDEPTH),
+        fled_town: st.borg.goal.fleeing_to_town,
+    }) {
         /* Try to grab a close item while I'm down here */
         if borg_think_stair_scum(st) {
             return true;
@@ -795,7 +814,10 @@ pub fn borg_think_dungeon(st: &mut BorgState) -> bool {
     }
 
     /* Reset avoidance */
-    if i32::from(st.borg.avoidance) != st.borg.tr(BI_CURHP) {
+    if startup(StartupCheck::ResetAvoidance {
+        avoidance: i32::from(st.borg.avoidance),
+        hp: st.borg.tr(BI_CURHP),
+    }) {
         /* Reset "avoidance" */
         st.borg.avoidance = st.borg.tr(BI_CURHP) as i16;
 
@@ -806,10 +828,12 @@ pub fn borg_think_dungeon(st: &mut BorgState) -> bool {
     }
 
     /* Keep borg on a short leash */
-    if st.stairs.less.num != 0
-        && (st.borg.tr(BI_MAXHP) < 30 || st.borg.tr(BI_CLEVEL) < 15)
-        && st.borg.tr(BI_CDEPTH) >= st.borg.tr(BI_CLEVEL) - 5
-    {
+    if startup(StartupCheck::StairLeash {
+        upstairs: st.stairs.less.num,
+        max_hp: st.borg.tr(BI_MAXHP),
+        level: st.borg.tr(BI_CLEVEL),
+        depth: st.borg.tr(BI_CDEPTH),
+    }) {
         /* Check for an existing "up stairs" */
         b_j = nearest_up_stair(st, b_j);
 
@@ -834,7 +858,11 @@ pub fn borg_think_dungeon(st: &mut BorgState) -> bool {
     borg_notice(st, true);
 
     /* Keep borg on a suitable level */
-    if st.stairs.less.num != 0 && st.borg.tr(BI_CLEVEL) < 10 && !st.borg.goal.less && {
+    if startup(StartupCheck::RecheckDepth {
+        upstairs: st.stairs.less.num,
+        level: st.borg.tr(BI_CLEVEL),
+        returning: st.borg.goal.less,
+    }) && {
         let d = st.borg.tr(BI_CDEPTH);
         !prepared_null(st, d)
     } {

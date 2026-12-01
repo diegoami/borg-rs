@@ -18,6 +18,7 @@ pub(crate) mod escape;
 pub(crate) mod item;
 pub(crate) mod navigation;
 pub(crate) mod recovery;
+pub(crate) mod startup;
 pub(crate) mod town;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -154,9 +155,10 @@ enum Entry {
     DepartureReturn,
     DepartureTravel,
     TownDeparture,
+    DungeonStartup,
 }
 
-const ENTRIES: [Entry; 101] = [
+const ENTRIES: [Entry; 102] = [
     Entry::WallLike,
     Entry::MonsterDanger,
     Entry::GridDanger,
@@ -258,6 +260,7 @@ const ENTRIES: [Entry; 101] = [
     Entry::DepartureReturn,
     Entry::DepartureTravel,
     Entry::TownDeparture,
+    Entry::DungeonStartup,
 ];
 
 impl Entry {
@@ -364,6 +367,7 @@ impl Entry {
             Self::DepartureReturn => "departure_return",
             Self::DepartureTravel => "departure_travel",
             Self::TownDeparture => "town_departure",
+            Self::DungeonStartup => "dungeon_startup",
         }
     }
 }
@@ -984,6 +988,17 @@ pub(crate) fn town_recall(
     native: fn(departure::TownRecall) -> departure::TownRecallStatus,
 ) -> departure::TownRecallStatus {
     decide(Entry::TownDeparture, native(input), || input.status(), || format!("\"{input:?}\""))
+}
+
+pub(crate) fn startup_clock(
+    now: i32,
+    native: fn(i32) -> startup::ClockAction,
+) -> startup::ClockAction {
+    decide(Entry::DungeonStartup, native(now), || startup::clock_action(now), || format!("{now}"))
+}
+
+pub(crate) fn startup_check(input: startup::StartupCheck, native: fn(startup::StartupCheck) -> bool) -> bool {
+    decide(Entry::DungeonStartup, native(input), || input.applies(), || format!("\"{input:?}\""))
 }
 
 pub(crate) fn stair_leash(
