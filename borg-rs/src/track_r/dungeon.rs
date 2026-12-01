@@ -64,6 +64,21 @@ impl LevelTimeout {
     }
 }
 
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct ShopRotationHold {
+    pub level: i32,
+    pub depth: i32,
+    pub elapsed: i32,
+    pub ascending: bool,
+    pub food: i32,
+}
+
+impl ShopRotationHold {
+    pub(crate) fn applies(self) -> bool {
+        self.ascending && self.depth == 1 && self.level > 10 && self.elapsed < 200 && self.food > 1
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum FlowGoal {
     Kill,
@@ -203,7 +218,7 @@ impl DungeonPhase {
 
 #[cfg(test)]
 mod tests {
-    use super::{LevelStay, LevelTimeout, TimeoutAction};
+    use super::{LevelStay, LevelTimeout, ShopRotationHold, TimeoutAction};
 
     #[test]
     fn exploration_budget_uses_the_selected_donor_rule() {
@@ -234,5 +249,22 @@ mod tests {
             LevelTimeout { max_depth: 99, tracking_unique: false, avoid_descent: true, ..overdue }.action(),
             TimeoutAction::Ascend
         );
+    }
+
+    #[test]
+    fn shop_rotation_holds_only_a_qualifying_ascent_from_depth_one() {
+        let hold = ShopRotationHold {
+            level: 11,
+            depth: 1,
+            elapsed: 199,
+            ascending: true,
+            food: 2,
+        };
+        assert!(hold.applies());
+        assert!(!ShopRotationHold { level: 10, ..hold }.applies());
+        assert!(!ShopRotationHold { depth: 2, ..hold }.applies());
+        assert!(!ShopRotationHold { elapsed: 200, ..hold }.applies());
+        assert!(!ShopRotationHold { ascending: false, ..hold }.applies());
+        assert!(!ShopRotationHold { food: 1, ..hold }.applies());
     }
 }

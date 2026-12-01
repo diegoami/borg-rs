@@ -64,7 +64,7 @@ use crate::headers::ui_event_h::keycode_t;
 use crate::headers::z_type_h::loc;
 use crate::state::BorgState;
 use crate::track_r;
-use crate::track_r::dungeon::{LevelStay, LevelTimeout, TimeoutAction, BORG_STUFF_FEELING};
+use crate::track_r::dungeon::{LevelStay, LevelTimeout, ShopRotationHold, TimeoutAction, BORG_STUFF_FEELING};
 use crate::track_r::effects::Effect;
 use crate::track_r::navigation::RecallWait;
 
@@ -737,6 +737,10 @@ fn native_level_timeout(input: LevelTimeout) -> TimeoutAction {
     TimeoutAction::Stay
 }
 
+fn native_shop_rotation_hold(input: ShopRotationHold) -> bool {
+    input.level > 10 && input.depth == 1 && input.elapsed < 200 && input.ascending && input.food > 1
+}
+
 /// `borg_prepared(depth)`, keeping C's pointer: a formatted reason is the
 /// one static buffer, which later formatted reasons overwrite.
 fn prepared(st: &mut BorgState, depth: i32) -> Option<PreparedC> {
@@ -1002,13 +1006,15 @@ pub fn borg_leave_level(st: &mut BorgState, mut bored: bool) -> bool {
         g = -1;
     }
 
-    /* Mega-Hack -- spend time on the first level to rotate shops */
-    if st.borg.tr(BI_CLEVEL) > 10
-        && st.borg.tr(BI_CDEPTH) == 1
-        && borg_timer(st, st.borg.time.level) < 200
-        && g < 0
-        && st.borg.tr(BI_FOOD) > 1
-    {
+    /* Spend time on the first level to rotate shops. */
+    let hold = ShopRotationHold {
+        level: st.borg.tr(BI_CLEVEL),
+        depth: st.borg.tr(BI_CDEPTH),
+        elapsed: borg_timer(st, st.borg.time.level),
+        ascending: g < 0,
+        food: st.borg.tr(BI_FOOD),
+    };
+    if track_r::shop_rotation_hold(hold, native_shop_rotation_hold) {
         borg_note(st, "# Staying on level 1 to rotate shops.");
         g = 0;
     }
