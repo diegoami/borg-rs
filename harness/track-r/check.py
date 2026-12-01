@@ -45,7 +45,7 @@ ENTRIES = (
     "departure_heading", "departure_return", "departure_travel", "town_departure",
     "dungeon_startup", "emergency_light", "stair_scumming", "bravery_fallback",
     "restock", "preparation", "minimum_early", "minimum_late",
-    "weapon_power", "launcher_power", "mobility_power", "attribute_power", "equipment_flags", "equipment_protection",
+    "weapon_power", "launcher_power", "mobility_power", "attribute_power", "equipment_flags", "activation_power", "equipment_protection",
     "inventory_supplies", "inventory_stats", "inventory_utility", "digger_power", "book_power",
     "pack_encumbrance", "formula_adjustments", "home_equipment", "home_inventory",
     "bounce", "breeders", "dungeon_guard", "money_rest", "money_movement", "excavation_plan",
@@ -934,6 +934,7 @@ def main():
     suite.add_argument("--saved-controls", action="store_true", help="replay living saves and deep fixtures from the donor")
     suite.add_argument("--formula-controls", action="store_true", help="replay with opt-in formula power")
     suite.add_argument("--money-control", action="store_true", help="replay with opt-in town money scumming")
+    suite.add_argument("--vault-control", action="store_true", help="rebuild both stages for a positive vault excavation")
     parser.add_argument("--zoo-suite", choices=ZOO_SUITES, help=f"Zoo suite, default {ZOO_SUITES[0]}")
     parser.add_argument("--jobs", type=int, default=3)
     args = parser.parse_args()
@@ -952,6 +953,10 @@ def main():
         spec = spec_from_loader(loader.name, loader)
         diff = module_from_spec(spec)
         loader.exec_module(diff)
+        if args.vault_control:
+            from vault import vault_control
+
+            return 0 if vault_control(builds, output, diff) else 1
         if args.zoo_checkout:
             paths, outcomes, planned = zoo(builds, output, args.jobs, args.zoo_checkout.resolve(),
                                            args.zoo_suite or ZOO_SUITES[0])

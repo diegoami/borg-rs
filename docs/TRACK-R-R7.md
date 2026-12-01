@@ -14,7 +14,7 @@ carry uses the patched-borg-c v16 product snapshot
 
 The milestone lineage is patched-borg-rs → borg-rs → Track R borg-rs.
 The vanilla reference lineage is Angband → borg-rs Angband references →
-Track R Angband references. The r16 C receipt belongs to the v16 carry.
+Track R Angband references. The r16 C receipt belongs to the separate v16 carry pinned above.
 
 ## Lifecycle paths from R6
 
@@ -25,7 +25,7 @@ and its execution. [R6 issue and pinned replay](https://github.com/diegoami/borg
 
 | Native caller and path | Track R policy | Engine observations and effects |
 | --- | --- | --- |
-| `borg_think_dungeon_util::borg_leave_level`, including town dispatch | `dungeon.rs` and `departure.rs` select budgets, timeout action, exit guards, heading, town return, Recall, and travel eligibility. | The adapter reads the clock, buffs, depth and shop pressure. It queries preparedness and restocking in order, applies goal and stair flags, uses RNG only for the chosen random-stair outcome, and runs flows. |
+| `borg_think_dungeon_util::borg_leave_level`, including town dispatch | `dungeon.rs` and `departure.rs` select budgets, timeout action, exit guards, heading, town return, Recall, and travel eligibility. | The adapter reads the clock, buffs, depth and shop pressure. It keeps the town Recall preparation gate and queries preparedness and restocking in order, applies goal and stair flags, uses RNG only for the chosen random-stair outcome, and runs flows. |
 | `borg_think_dungeon::borg_think_dungeon` before encounter actions | `startup.rs` selects clock handling, monster scan and stair-leash eligibility. `dungeon_checks.rs` selects bounce recovery, breeder responses, retreat timer and twitch guards, and the critical recovery branch. | The engine owns UI delay and redraw, floor destruction, observations, trait refresh, danger cache invalidation, notes, and reset writes. Cache deletion and note order stay in the adapter. |
 | `borg_think_dungeon_light` | `light.rs` selects fuel, mana rest, and the light or darkness grid action. | The adapter queries spell and item availability at the original call sites, observes grid visibility and bounds, and executes the first successful recovery action. |
 | `borg_think_dungeon` around encounter and resources | `dungeon.rs` holds the action order. `dungeon_checks.rs` selects mana-stair, town affordability, fleeing, leaving and Morgoth position prerequisites. `sell_count.rs` supplies town sale pressure. | The engine keeps danger queries and preparation short circuits, updates the goals, checks the current stair, queues a step or rest, and runs the existing flow calls. The spell-flag observation is conditional on the static mana-stair gate. |
@@ -43,7 +43,7 @@ and its execution. [R6 issue and pinned replay](https://github.com/diegoami/borg
 | `borg_power_inventory`, `borg_power_dynamic`, and `borg_power` | `inventory_power.rs` and `inventory_valuation.rs` cover stock, stat gains, repairs, books, shovels, encumbrance, and the dynamic route's adjustments. | The formula environment evaluates configured expressions, range indexes and conditions in donor order. The adapter supplies ordered spell observations and the temporary pack observation. Full power still accumulates the first failed preparedness depth and the two swap values. |
 | `borg_power_home`; home trial callers in `borg_store_buy.rs` and `borg_store_sell.rs` | `home_power.rs` values spares, stats, duplicates, stack limits and supplies using the observed home counts. | `borg_home_notice` runs in the original place for empty, item-only and full-home observations, including the trial's temporary writes. The adapter supplies the spell stat and the engine's stack limits. |
 | `borg_notice_weapon_swap`, `borg_notice_armour_swap` | `swap_power.rs` covers candidate value, the 1,000-point rejection, the later-slot tie, eligibility and enchantment targets. | The slot walk, flag observations, spell queries and selected-state writes stay at the existing boundary. The R4 emergency swap route still compares trial danger. |
-| `borg_choose_shop`, `borg_think_store` | `shop_route.rs` covers urgent and routine priorities, human money scumming, home stocking and sell-before-buy order. `town.rs` continues to provide earlier price, quantity, trial comparison and key decisions. | The engine handles shop observations, explicit menu overrides, slot trials, goals and transactions. |
+| `borg_choose_shop`, `borg_think_store` | `shop_route.rs` covers urgent and routine priorities, human money scumming, home stocking and sell-before-buy order. `town.rs` continues to provide earlier price, quantity, trial comparison and key decisions. | The engine handles shop observations, explicit menu overrides, slot trials, goals and transactions. The opt-in `borg_town_live` planner and the no-stores escape remain separate routes to account for. |
 | `borg_count_sell` | `sell_count.rs` selects the greed bands, gear and supplies to reserve, the cheap-item threshold, and the inclusive 50-point power tolerance. | The adapter reads the book and identification observations, removes each trial stack by quantity, evaluates it once, restores the quantity, and finally refreshes traits. |
 | `borg_wear_stuff` and selected store transactions | `equipment.rs` and `town.rs` retain the R4 rank and tie rules. | Saved receipts validate pack and equipment restoration, all four trade trial kinds, and the exact selected wear and transaction queues. The native executors enqueue the chosen command once. [R4 source map](TRACK-R-R4.md) |
 
@@ -66,19 +66,31 @@ the full reachable route and rejects a legacy policy callback.
 
 The review pull request records the full candidate SHA, its tree and the
 hosted runs. The gate uses four fresh starts, six saved starts, two
-opt-in formula starts, one opt-in town money-scumming start, and eighteen
-Zoo starts at each of the 100,000
-and 300,000 turn caps. The Zoo catalogue is
+opt-in formula starts, one opt-in town money-scumming start, one constructed vault start, and eighteen
+Zoo starts at each of the 100,000 and 300,000 turn caps. All lanes are
+required for every run of the workflow. The Zoo catalogue is
 `207efe2eddf6ea6fb6bf487dd87f08333222d502`. Each suite compares native
 Rust against candidate `check` and `switch`, with exact gameplay
 streams and identical ordered effects between candidate modes. Runnable
 fixtures, suite coverage and limitations are recorded in the artifacts.
 
-The evidence in #195 includes extracted donor comparisons of the scoring
-contributions, temporary logging of full scores, the prepared and
-restock controls, and the money-scumming replay. Eligibility and effect
-coverage are reported separately. An audit invocation count alone does
-not establish that every branch was taken.
+Normal replay uses unmodified staged builds. The vault lane additionally
+rebuilds the verified stages with the same test-only setup and one-shot
+entry into the actual excavation routine. It requires a successful
+Turn Stone to Mud cast in every arm and excavation-plan calls in both
+candidate modes. The artifact records both baseline and rebuilt
+identities, the source diffs, the common save, and its replay streams.
+The lane exercises the successful cast. The focused Rust test checks
+the order of the fallback actions.
+
+The additional local evidence in #195 includes extracted donor
+comparisons of the scoring contributions, temporary logging of full
+scores, and preparedness and restock controls. Hosted receipts compare
+typed decisions with the native candidate implementations and compare
+gameplay across both candidate modes and the pinned Rust donor. The
+activation scorer retains the pinned donor table for the per-call
+comparison. An audit invocation count establishes that the decision
+was reached. Branch and effect coverage require separate evidence.
 
 Independently review the named candidate's signed arithmetic, setup and
 restoration order, ranking and ties, exact selected key sequences, the

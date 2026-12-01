@@ -181,6 +181,7 @@ enum Entry {
     MobilityPower,
     AttributePower,
     EquipmentFlags,
+    ActivationPower,
     EquipmentProtection,
     InventorySupplies,
     InventoryStats,
@@ -323,6 +324,7 @@ const ENTRIES: [Entry; 139] = [
     Entry::MobilityPower,
     Entry::AttributePower,
     Entry::EquipmentFlags,
+    Entry::ActivationPower,
     Entry::EquipmentProtection,
     Entry::InventorySupplies,
     Entry::InventoryStats,
@@ -467,6 +469,7 @@ impl Entry {
             Self::MobilityPower => "mobility_power",
             Self::AttributePower => "attribute_power",
             Self::EquipmentFlags => "equipment_flags",
+            Self::ActivationPower => "activation_power",
             Self::EquipmentProtection => "equipment_protection",
             Self::InventorySupplies => "inventory_supplies",
             Self::InventoryStats => "inventory_stats",
@@ -1251,6 +1254,21 @@ pub(crate) fn equipment_flags(
     }
     let input = input();
     decide(Entry::EquipmentFlags, native, || input.score(), || format!("\"{input:?}\"")).total()
+}
+
+pub(crate) fn activation_power(
+    ids: &crate::borg_item_activation::ActivationIds,
+    class: equipment_details::ScoringClass,
+    level: i32,
+    counts: &[i32],
+    native: i32,
+) -> i32 {
+    decide(
+        Entry::ActivationPower,
+        native,
+        || equipment_details::activation_power(ids, class, level, counts),
+        || format!("\"class={class:?} level={level} counts={counts:?}\""),
+    )
 }
 
 pub(crate) fn equipment_protection(
