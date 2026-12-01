@@ -7,7 +7,7 @@ from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 import unittest
 
-from check import (ARMS, EFFECTS_LOG, ENTRIES, SAVED_EFFECTS, STREAMS, Build, comparison,
+from check import (ARMS, DUNGEON_PHASE_ACTIONS, EFFECTS_LOG, ENTRIES, SAVED_EFFECTS, STREAMS, Build, comparison,
                    coverage_entries, missing_escape_stages, saved_outcome, zoo_paths)
 
 
@@ -36,7 +36,7 @@ class GateTests(unittest.TestCase):
         entries["wear_preference"]["calls"] = 1
         entries["trade_preference"]["calls"] = 4
         entries["trade_keys"]["calls"] = 4
-        entries["dungeon_plan"]["calls"] = 1
+        entries["dungeon_plan"]["calls"] = len(DUNGEON_PHASE_ACTIONS)
         entries["combat_cure"]["calls"] = 1
         entries["attack_selection"]["calls"] = 3
         entries["defence_selection"]["calls"] = 3
@@ -79,6 +79,8 @@ class GateTests(unittest.TestCase):
             {"event": "desperate", "active": True},
             {"event": "flow_tie_draw", "bound": 3, "draw": 1},
             {"event": "flow_cache_reset", "grid_flags_cleared": True, "queue_reset": True, "consumed": True},
+            {"event": "recall_wait", "queue_matches": True},
+            {"event": "dungeon_phase", "phase": "Encounter", "attempts": 2, "succeeded": True},
             {"event": "stair_flow", "up": True, "succeeded": False},
             {"event": "desperate", "active": False},
             {"event": "rest", "kind": "mana", "effect": "note"},
@@ -99,8 +101,8 @@ class GateTests(unittest.TestCase):
               for kind in ("Buy", "Sell", "TakeFromHome", "DepositAtHome")),
             *({"event": "trade_command", "trial": kind, "queue_matches": True, "goals_cleared": True}
               for kind in ("Buy", "Sell", "TakeFromHome", "DepositAtHome")),
-            {"event": "dungeon_phase", "phase": "Encounter", "attempts": 2, "succeeded": True},
-            {"event": "recall_wait", "queue_matches": True},
+            *({"event": "dungeon_phase", "phase": phase, "attempts": 1, "succeeded": True}
+              for phase in DUNGEON_PHASE_ACTIONS if phase != "Encounter"),
             {"event": "combat_scores", "domain": "Defence", "candidates": 3,
              "checksum": "8b117fbd2eae33bf", "best": {"index": -1, "score": 0}, "executed": None},
             {"event": "caution_response", "response": "DefendFirst",
@@ -204,12 +206,40 @@ class GateTests(unittest.TestCase):
         report = json.loads((self.output / "comparison.json").read_text())
         self.assertIn("check: resistance_projection has no coverage", report["failures"])
 
+    def test_saved_suite_requires_each_dungeon_phase(self):
+        for phase in DUNGEON_PHASE_ACTIONS:
+            with self.subTest(phase=phase):
+                for arm in ARMS[1:]:
+                    self.write_receipt(arm, len(DUNGEON_PHASE_ACTIONS) - 1, entry="dungeon_plan")
+                    self.write_effects(arm)
+                    receipt = self.dirs[arm] / EFFECTS_LOG
+                    lines = [line for line in receipt.read_text().splitlines()
+                             if json.loads(line).get("phase") != phase]
+                    receipt.write_text("\n".join(lines) + "\n")
+                self.assertTrue(self.gate())
+                self.assertFalse(self.gate(require_saved=True))
+                report = json.loads((self.output / "comparison.json").read_text())
+                for arm in ARMS[1:]:
+                    self.assertIn(f"{arm}: dungeon_{phase} has no effect coverage", report["failures"])
+
     def test_rejects_an_invalid_draw_inside_desperate_stairs(self):
         receipt = self.dirs["switch"] / EFFECTS_LOG
         receipt.write_text(receipt.read_text().replace('"bound": 3, "draw": 1', '"bound": 3, "draw": 3'))
         self.assertFalse(self.gate())
         report = json.loads((self.output / "comparison.json").read_text())
         self.assertTrue(any("invalid flow tie draw" in failure for failure in report["failures"]))
+
+    def test_rejects_recall_between_stair_outcome_and_cleanup(self):
+        receipt = self.dirs["switch"] / EFFECTS_LOG
+        lines = receipt.read_text().splitlines()
+        recall = next(i for i, line in enumerate(lines) if '"recall_wait"' in line)
+        observation = lines.pop(recall)
+        outcome = next(i for i, line in enumerate(lines) if '"stair_flow"' in line)
+        lines.insert(outcome + 1, observation)
+        receipt.write_text("\n".join(lines) + "\n")
+        self.assertFalse(self.gate())
+        report = json.loads((self.output / "comparison.json").read_text())
+        self.assertTrue(any("invalid desperate stair attempt order" in failure for failure in report["failures"]))
 
     def test_injected_resistance_projection_leaves_flags_raised(self):
         receipt = self.dirs["switch"] / EFFECTS_LOG
@@ -232,7 +262,8 @@ class GateTests(unittest.TestCase):
 
     def test_injected_trade_command_does_not_match_queue(self):
         receipt = self.dirs["switch"] / EFFECTS_LOG
-        receipt.write_text(receipt.read_text().replace('"queue_matches": true', '"queue_matches": false'))
+        buy = '"event": "trade_command", "trial": "Buy", "queue_matches": '
+        receipt.write_text(receipt.read_text().replace(buy + "true", buy + "false"))
         self.assertFalse(self.gate())
         report = json.loads((self.output / "comparison.json").read_text())
         self.assertTrue(any("trade command order or goal reset differs" in failure for failure in report["failures"]))

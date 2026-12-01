@@ -19,6 +19,7 @@ import sys
 ROOT = Path(__file__).resolve().parents[2]
 DONOR = "a4ccd0db06a35f680074a6a0218f1c5ab18285bf"
 ZOO = "207efe2eddf6ea6fb6bf487dd87f08333222d502"
+ZOO_SUITES = ("classes-18", "classes-18-300k")
 ARMS = ("native", "check", "switch")
 ENTRIES = (
     "wall_like", "monster_danger", "grid_danger", "protection_from_evil",
@@ -47,13 +48,9 @@ SAVED_COVERAGE = frozenset({
     "attack_wait_effects", "device_failure", "device_readiness", "activation_match", "backup_swap",
     "recall_wait",
 })
-SAVED_EFFECTS = ("clear_combat_waiting", "wear_trial", "flow_tie_draw", "flow_cache_reset", "dungeon_phase", "recall_wait",
-                 "trade_Buy", "trade_Sell", "trade_TakeFromHome", "trade_DepositAtHome",
-                 "command_Buy", "command_Sell", "command_TakeFromHome", "command_DepositAtHome")
 ZOO_COVERAGE = frozenset({"back_away_tie"})
 STREAMS = ("keys.log", "messages.log", "state.log", "summary.json")
 EFFECTS_LOG = "track-r-effects.jsonl"
-FLOW_OBSERVATIONS = {"flow_tie_draw", "flow_cache_reset"}
 DUNGEON_PHASE_ACTIONS = {
     "Encounter": 18,
     "Resources": 21,
@@ -61,6 +58,11 @@ DUNGEON_PHASE_ACTIONS = {
     "VaultSearch": 6,
     "DeepSearch": 4,
 }
+DUNGEON_PHASE_EFFECTS = tuple(f"dungeon_{phase}" for phase in DUNGEON_PHASE_ACTIONS)
+SAVED_EFFECTS = ("clear_combat_waiting", "wear_trial", "flow_tie_draw", "flow_cache_reset", "recall_wait",
+                 "trade_Buy", "trade_Sell", "trade_TakeFromHome", "trade_DepositAtHome",
+                 "command_Buy", "command_Sell", "command_TakeFromHome", "command_DepositAtHome",
+                 *DUNGEON_PHASE_EFFECTS)
 REST_EFFECTS = {
     "healing": (("note", None), ("keys", ord("&")), ("reset_bounce", None),
                 ("reset_invisibility", None)),
@@ -298,7 +300,12 @@ def valid_fingerprint(checksum):
             and all(digit in "0123456789abcdef" for digit in checksum))
 
 
-def flow_observation(event, counts, path):
+# These standalone navigation observations may precede the stair outcome.
+# The outcome and cleanup records must still arrive together and in order.
+STAIR_OBSERVATIONS = {"flow_tie_draw", "flow_cache_reset", "dungeon_phase", "recall_wait"}
+
+
+def navigation_observation(event, counts, path):
     kind = event["event"]
     if kind == "flow_tie_draw":
         bound, draw = event["bound"], event["draw"]
@@ -307,6 +314,16 @@ def flow_observation(event, counts, path):
     elif kind == "flow_cache_reset":
         if any(event[field] is not True for field in ("grid_flags_cleared", "queue_reset", "consumed")):
             raise ValueError(f"{path}: flow cache reset left stale state")
+    elif kind == "dungeon_phase":
+        phase, attempts, succeeded = event["phase"], event["attempts"], event["succeeded"]
+        limit = DUNGEON_PHASE_ACTIONS[phase]
+        if (type(attempts) is not int or type(succeeded) is not bool
+                or not 1 <= attempts <= limit or (not succeeded and attempts != limit)):
+            raise ValueError(f"{path}: invalid dungeon {phase} stop")
+        counts[f"dungeon_{phase}"] += 1
+    elif kind == "recall_wait":
+        if event["queue_matches"] is not True:
+            raise ValueError(f"{path}: recall wait did not queue its original keys")
     counts[kind] += 1
 
 
@@ -321,7 +338,7 @@ def effect_receipt(path, policy_calls):
                            "trade_trial", "trade_Buy", "trade_Sell", "trade_TakeFromHome",
                            "trade_DepositAtHome", "trade_command", "command_Buy", "command_Sell",
                            "command_TakeFromHome", "command_DepositAtHome", "flow_tie_draw", "flow_cache_reset",
-                           "recall_wait", "dungeon_phase", *(f"dungeon_{phase}" for phase in DUNGEON_PHASE_ACTIONS)), 0)
+                           "recall_wait", "dungeon_phase", *DUNGEON_PHASE_EFFECTS), 0)
     with path.open() as stream:
         rows = (json.loads(line) for line in stream)
         for event in rows:
@@ -389,20 +406,8 @@ def effect_receipt(path, policy_calls):
                     raise ValueError(f"{path}: {trial} trade command order or goal reset differs")
                 counts[kind] += 1
                 counts[f"command_{trial}"] += 1
-            elif kind in FLOW_OBSERVATIONS:
-                flow_observation(event, counts, path)
-            elif kind == "dungeon_phase":
-                phase, attempts, succeeded = event["phase"], event["attempts"], event["succeeded"]
-                limit = DUNGEON_PHASE_ACTIONS[phase]
-                if (type(attempts) is not int or type(succeeded) is not bool
-                        or not 1 <= attempts <= limit or (not succeeded and attempts != limit)):
-                    raise ValueError(f"{path}: invalid dungeon {phase} stop")
-                counts[kind] += 1
-                counts[f"dungeon_{phase}"] += 1
-            elif kind == "recall_wait":
-                if event["queue_matches"] is not True:
-                    raise ValueError(f"{path}: recall wait did not queue its original keys")
-                counts[kind] += 1
+            elif kind in STAIR_OBSERVATIONS:
+                navigation_observation(event, counts, path)
             elif kind == "clear_combat_waiting":
                 if event["waiting"] is not False:
                     raise ValueError(f"{path}: combat wait flag was not cleared")
@@ -468,8 +473,8 @@ def effect_receipt(path, policy_calls):
                 counts[f"{rest_kind}_rest"] += 1
             elif kind == "desperate":
                 result = next(rows, {})
-                while result.get("event") in FLOW_OBSERVATIONS:
-                    flow_observation(result, counts, path)
+                while result.get("event") in STAIR_OBSERVATIONS:
+                    navigation_observation(result, counts, path)
                     result = next(rows, {})
                 closed = next(rows, {})
                 if (event.get("active") is not True or closed != {"event": "desperate", "active": False}
@@ -578,6 +583,7 @@ def comparison(paths, builds, diff, output, outcomes, planned_cells, required_en
     for arm in ARMS[1:]:
         print(f"{arm}: {sum(row['matches'][arm] for row in pairs)}/{len(pairs)} "
               f"matches, calls by policy {coverage[arm]}")
+        print(f"{arm}: effect counts {json.dumps(effect_coverage[arm], sort_keys=True)}")
     return not failures
 
 
@@ -779,14 +785,13 @@ def zoo_paths(cells, work, cell_key):
     return paths
 
 
-def zoo(builds, output, jobs, checkout):
+def zoo(builds, output, jobs, checkout, suite):
     if git(checkout, "rev-parse", "HEAD") != ZOO or git(checkout, "status", "--porcelain"):
         raise ValueError(f"Zoo checkout must be clean at {ZOO}")
     sys.path.insert(0, str(checkout))
     from zoo import borgrs, catalogue
 
     cat = catalogue.catalogue(checkout)
-    suite = "classes-18"
     profile = "track-r-stock"
     cat["profiles"][profile] = {"base": "shipped",
                                 "settings": {"borg_cheat_death": False, "borg_respawn_winners": False}}
@@ -855,12 +860,15 @@ def main():
     parser.add_argument("output", type=Path, help="fresh results directory")
     parser.add_argument("--candidate-commit", default=None, help="defaults to this checkout's HEAD")
     suite = parser.add_mutually_exclusive_group()
-    suite.add_argument("--zoo-checkout", type=Path, help="run the pinned Zoo classes-18 instead of smoke")
+    suite.add_argument("--zoo-checkout", type=Path, help="run a pinned Zoo suite instead of smoke")
     suite.add_argument("--saved-controls", action="store_true", help="replay living saves and deep fixtures from the donor")
+    parser.add_argument("--zoo-suite", choices=ZOO_SUITES, help=f"Zoo suite, default {ZOO_SUITES[0]}")
     parser.add_argument("--jobs", type=int, default=3)
     args = parser.parse_args()
     if args.jobs < 1:
         parser.error("--jobs must be positive")
+    if args.zoo_suite and not args.zoo_checkout:
+        parser.error("--zoo-suite requires --zoo-checkout")
     try:
         native = Build.load(args.donor.resolve(), DONOR)
         candidate = Build.load(args.candidate.resolve(), args.candidate_commit or git(ROOT, "rev-parse", "HEAD"))
@@ -873,7 +881,8 @@ def main():
         diff = module_from_spec(spec)
         loader.exec_module(diff)
         if args.zoo_checkout:
-            paths, outcomes, planned = zoo(builds, output, args.jobs, args.zoo_checkout.resolve())
+            paths, outcomes, planned = zoo(builds, output, args.jobs, args.zoo_checkout.resolve(),
+                                           args.zoo_suite or ZOO_SUITES[0])
         elif args.saved_controls:
             paths, outcomes, planned = saved_controls(builds, output, args.jobs)
         else:

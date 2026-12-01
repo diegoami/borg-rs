@@ -57,6 +57,9 @@ impl DirectPath {
         let dx = self.end.x - self.start.x;
         let dy = self.end.y - self.start.y;
         let (width, height) = (dx.abs(), dy.abs());
+        if width == 0 && height == 0 {
+            return self.start;
+        }
         let (x, y) = if height > width {
             ((distance * width + (height - 1) / 2) / height, distance)
         } else {
