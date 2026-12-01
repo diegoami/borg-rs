@@ -85,6 +85,11 @@ pub(crate) enum DungeonGuard {
     SeekMorgothPosition {
         winner: bool, near: bool, at_position: bool, glyphs: i32, blind: bool, confused: bool,
     },
+    DoorDetection { recorded: bool, elapsed: i32 },
+    BraveDefense { depth: i32 },
+    BraveFlight { fleeing: bool, leaving: bool, scary: bool },
+    InDungeon { depth: i32 },
+    PowerDive { ascend: bool },
     MoneyScum { gold: i32, target: i32, depth: i32, light: i32, risky: bool },
 }
 
@@ -106,6 +111,11 @@ impl DungeonGuard {
             SeekMorgothPosition { winner, near, at_position, glyphs, blind, confused } => {
                 near && !winner && !at_position && glyphs >= 10 && !blind && !confused
             }
+            DoorDetection { recorded, elapsed } => !recorded || elapsed >= 500,
+            BraveDefense { depth } => depth == 100,
+            BraveFlight { fleeing, leaving, scary } => fleeing || leaving || scary,
+            InDungeon { depth } => depth != 0,
+            PowerDive { ascend } => !ascend,
             MoneyScum { gold, target, depth, light, risky } => {
                 target != 0 && gold < target && depth == 0 && light != 0 && !risky
             }
@@ -113,9 +123,74 @@ impl DungeonGuard {
     }
 }
 
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct MoneyMovement {
+    pub day_length: u16,
+    pub game_turn: i64,
+    pub borg_turn: i32,
+}
+
+impl MoneyMovement {
+    pub(crate) fn applies(self) -> bool {
+        let day = i64::from(self.day_length) * 10;
+        let cadence = if self.game_turn % day < day / 2 { 5 } else { 2 };
+        self.borg_turn % cadence != 0
+    }
+}
+
+pub(crate) fn money_rest_turns(level: i32) -> i32 {
+    match level {
+        35.. => 500,
+        15..=34 => 75,
+        _ => 25,
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum ExcavationAction {
+    StoneToMud,
+    DiggingRing,
+    DiggingActivation,
+    AdjacentShatter,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct ExcavationPlan(pub [ExcavationAction; 4]);
+
+impl fmt::Display for ExcavationPlan {
+    fn fmt(&self, out: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(out, "\"{:?}\"", self.0)
+    }
+}
+
+impl ExcavationPlan {
+    pub(crate) fn choose() -> Self {
+        use ExcavationAction::*;
+        Self([StoneToMud, DiggingRing, DiggingActivation, AdjacentShatter])
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn money_scumming_keeps_level_bands_and_the_day_night_boundary() {
+        assert_eq!((money_rest_turns(14), money_rest_turns(15)), (25, 75));
+        assert_eq!((money_rest_turns(34), money_rest_turns(35)), (75, 500));
+        let daylight = MoneyMovement { day_length: 100, game_turn: 499, borg_turn: 5 };
+        assert!(!daylight.applies());
+        assert!(MoneyMovement { game_turn: 500, ..daylight }.applies());
+        assert!(!MoneyMovement { game_turn: 1_000, ..daylight }.applies());
+    }
+
+    #[test]
+    fn excavation_tries_the_two_item_actions_before_adjacent_shatter() {
+        use ExcavationAction::*;
+        assert_eq!(
+            ExcavationPlan::choose().0, [StoneToMud, DiggingRing, DiggingActivation, AdjacentShatter]
+        );
+    }
 
     #[test]
     fn bounce_windows_apply_in_the_dungeon_and_preserve_the_gaps() {

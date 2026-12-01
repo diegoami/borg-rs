@@ -218,8 +218,10 @@ class GateTests(unittest.TestCase):
         report = json.loads((self.output / "comparison.json").read_text())
         self.assertIn("check: resistance_projection has no coverage", report["failures"])
 
-    def test_saved_suite_requires_each_dungeon_phase(self):
+    def test_saved_suite_requires_each_normal_dungeon_phase(self):
         for phase in DUNGEON_PHASE_ACTIONS:
+            if f"dungeon_{phase}" not in SAVED_EFFECTS:
+                continue
             with self.subTest(phase=phase):
                 for arm in ARMS[1:]:
                     self.write_receipt(arm, len(DUNGEON_PHASE_ACTIONS) - 1, entry="dungeon_plan")

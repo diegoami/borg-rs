@@ -156,6 +156,12 @@ pub(crate) enum DungeonAction {
     ExcavateVault,
     FindVault(i32),
     ExploreNearby,
+    BraveAttack,
+    LightBeam,
+    ExploreFar,
+    LightForDoors,
+    LeaveBored,
+    SearchDoors,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -165,6 +171,10 @@ pub(crate) enum DungeonPhase {
     ResumeExploration,
     VaultSearch,
     DeepSearch,
+    BraveContact,
+    BraveVault,
+    BraveSearch,
+    BraveExplore,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -244,6 +254,41 @@ impl DungeonPhase {
                 Collect { visible: false, range: 250 },
                 Vein { visible: false, range: 250 },
                 ExploreNearby,
+            ],
+            DungeonPhase::BraveContact => &[
+                BraveAttack,
+                LightBeam,
+            ],
+            DungeonPhase::BraveVault => &[
+                Continue(Kill),
+                Hunt { visible: true, range: 35 },
+                Continue(Take),
+                Collect { visible: true, range: 35 },
+                Vein { visible: true, range: 35 },
+                Continue(Vault),
+                FindVault(35),
+            ],
+            DungeonPhase::BraveSearch => &[
+                Continue(Kill),
+                Hunt { visible: true, range: 250 },
+                Continue(Take),
+                Collect { visible: true, range: 250 },
+                Vein { visible: true, range: 250 },
+            ],
+            DungeonPhase::BraveExplore => &[
+                Continue(Misc),
+                Continue(Dark),
+                Continue(Extra),
+                Continue(Bore),
+                ExploreNearby,
+                ExploreFar,
+                LightForDoors,
+                Collect { visible: false, range: 250 },
+                Vein { visible: false, range: 250 },
+                Hunt { visible: false, range: 250 },
+                LightForDoors,
+                LeaveBored,
+                SearchDoors,
             ],
         })
     }

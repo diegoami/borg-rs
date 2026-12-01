@@ -71,6 +71,7 @@ use crate::track_r::dungeon::{
     ExitStartAction, LevelExitStart, LevelStay, LevelTimeout, ShopRotationHold, TimeoutAction,
     BORG_STUFF_FEELING,
 };
+use crate::track_r::dungeon_checks::{ExcavationAction, ExcavationPlan, MoneyMovement};
 use crate::track_r::effects::Effect;
 use crate::track_r::fallback::ScumCheck;
 use crate::track_r::light::{GridLightAction, LightCheck, LightGrid};
@@ -122,10 +123,27 @@ fn dd(i: usize) -> (i32, i32) {
     (i32::from(engine::ddx_ddd(i)), i32::from(engine::ddy_ddd(i)))
 }
 
+fn native_money_rest_turns(level: i32) -> i32 {
+    if level >= 35 {
+        500
+    } else if level >= 15 {
+        75
+    } else {
+        25
+    }
+}
+
+fn native_money_movement(input: MoneyMovement) -> bool {
+    let mut divisor: i64 = 2;
+    let day = 10 * i64::from(input.day_length);
+    if input.game_turn % day < day / 2 {
+        divisor = 5;
+    }
+    i64::from(input.borg_turn) % divisor != 0
+}
+
 /// money Scumming is a type of town scumming for money
 pub fn borg_money_scum(st: &mut BorgState) -> bool {
-    let mut divisor: i64 = 2;
-
     /* Just a quick check to make sure we are supposed to do this */
     if st.cfg(BORG_MONEY_SCUM_AMOUNT) == 0 {
         return false;
@@ -139,13 +157,11 @@ pub fn borg_money_scum(st: &mut BorgState) -> bool {
     st.borg.in_shop = false;
 
     /* Rest for 9 months */
-    let keys: &[keycode_t] = if st.borg.tr(BI_CLEVEL) >= 35 {
-        &[ESCAPE, key(b'R'), key(b'5'), key(b'0'), key(b'0'), KC_ENTER]
-    } else if st.borg.tr(BI_CLEVEL) >= 15 {
-        &[ESCAPE, key(b'R'), key(b'7'), key(b'5'), KC_ENTER]
-    } else {
-        /* Low level, dont want to get mobbed */
-        &[ESCAPE, key(b'R'), key(b'2'), key(b'5'), KC_ENTER]
+    let level = st.borg.tr(BI_CLEVEL);
+    let keys: &[keycode_t] = match track_r::money_rest_turns(level, native_money_rest_turns) {
+        500 => &[ESCAPE, key(b'R'), key(b'5'), key(b'0'), key(b'0'), KC_ENTER],
+        75 => &[ESCAPE, key(b'R'), key(b'7'), key(b'5'), KC_ENTER],
+        _ => &[ESCAPE, key(b'R'), key(b'2'), key(b'5'), KC_ENTER],
     };
     for &k in keys {
         borg_keypress(st, k);
@@ -155,13 +171,12 @@ pub fn borg_money_scum(st: &mut BorgState) -> bool {
      * townsfolk are on the level
      */
     /* Night or day up in town */
-    let day = 10 * i64::from(engine::z_info().day_length);
-    if i64::from(engine::game_turn()) % day < day / 2 {
-        divisor = 5;
-    }
-
-    /* sometimes twitch in order to move around some */
-    if i64::from(st.borg.time.now) % divisor != 0 {
+    let movement = MoneyMovement {
+        day_length: engine::z_info().day_length,
+        game_turn: i64::from(engine::game_turn()),
+        borg_turn: st.borg.time.now,
+    };
+    if track_r::money_movement(movement, native_money_movement) {
         let mut dirs = [0i32; 8];
         let mut count = 0usize;
 
@@ -1382,6 +1397,15 @@ fn leave_town(st: &mut BorgState, bored: bool) -> bool {
 /// the monster. Without this routine, he would approach the vault and use
 /// Stone to Mud when he was adjacent to the wall, giving him only 1 or 2
 /// shots before the monster is next to the borg.
+fn native_excavation_plan() -> ExcavationPlan {
+    ExcavationPlan([
+        ExcavationAction::StoneToMud,
+        ExcavationAction::DiggingRing,
+        ExcavationAction::DiggingActivation,
+        ExcavationAction::AdjacentShatter,
+    ])
+}
+
 pub fn borg_excavate_vault(st: &mut BorgState, range: i32) -> bool {
     /* reset counters */
     st.flow.temp_n = 0;
@@ -1478,12 +1502,14 @@ pub fn borg_excavate_vault(st: &mut BorgState, range: i32) -> bool {
         /* Attempt to excavate it with "stone to mud" */
         let sv_ring = st.item_val.sv_ring_digging;
         let act = st.act.stone_to_mud;
-        if borg_spell(st, TURN_STONE_TO_MUD)
-            || borg_activate_ring(st, sv_ring)
-            || borg_activate_item(st, act)
-            || (engine::distance(st.borg.c, loc { x: tx, y: ty }) == 1
-                && borg_spell(st, SHATTER_STONE))
-        {
+        let actions = track_r::excavation_plan(native_excavation_plan).0;
+        if actions.into_iter().any(|action| match action {
+            ExcavationAction::StoneToMud => borg_spell(st, TURN_STONE_TO_MUD),
+            ExcavationAction::DiggingRing => borg_activate_ring(st, sv_ring),
+            ExcavationAction::DiggingActivation => borg_activate_item(st, act),
+            ExcavationAction::AdjacentShatter => engine::distance(st.borg.c, loc { x: tx, y: ty }) == 1
+                && borg_spell(st, SHATTER_STONE),
+        }) {
             borg_note(st, "# Excavation of vault");
             borg_keypress(st, key(b'5'));
 
