@@ -12,6 +12,7 @@ pub(crate) mod caution;
 pub(crate) mod combat;
 pub(crate) mod departure;
 pub(crate) mod dungeon;
+pub(crate) mod dungeon_checks;
 pub(crate) mod effects;
 pub(crate) mod equipment;
 pub(crate) mod escape;
@@ -187,9 +188,12 @@ enum Entry {
     FormulaAdjustments,
     HomeEquipment,
     HomeInventory,
+    Bounce,
+    Breeders,
+    DungeonGuard,
 }
 
-const ENTRIES: [Entry; 124] = [
+const ENTRIES: [Entry; 127] = [
     Entry::WallLike,
     Entry::MonsterDanger,
     Entry::GridDanger,
@@ -314,6 +318,9 @@ const ENTRIES: [Entry; 124] = [
     Entry::FormulaAdjustments,
     Entry::HomeEquipment,
     Entry::HomeInventory,
+    Entry::Bounce,
+    Entry::Breeders,
+    Entry::DungeonGuard,
 ];
 
 impl Entry {
@@ -443,6 +450,9 @@ impl Entry {
             Self::FormulaAdjustments => "formula_adjustments",
             Self::HomeEquipment => "home_equipment",
             Self::HomeInventory => "home_inventory",
+            Self::Bounce => "bounce",
+            Self::Breeders => "breeders",
+            Self::DungeonGuard => "dungeon_guard",
         }
     }
 }
@@ -1281,6 +1291,27 @@ pub(crate) fn home_inventory(
     native: fn(home_power::HomeInventory<'_>) -> i32,
 ) -> i32 {
     decide(Entry::HomeInventory, native(input), || input.score(), || format!("\"{input:?}\""))
+}
+
+pub(crate) fn bounce(
+    input: dungeon_checks::Bounce,
+    native: fn(dungeon_checks::Bounce) -> dungeon_checks::BounceResponse,
+) -> dungeon_checks::BounceResponse {
+    decide(Entry::Bounce, native(input), || input.response(), || format!("\"{input:?}\""))
+}
+
+pub(crate) fn breeders(
+    input: dungeon_checks::Breeders,
+    native: fn(dungeon_checks::Breeders) -> dungeon_checks::BreederResponse,
+) -> dungeon_checks::BreederResponse {
+    decide(Entry::Breeders, native(input), || input.response(), || format!("\"{input:?}\""))
+}
+
+pub(crate) fn dungeon_guard(
+    input: dungeon_checks::DungeonGuard,
+    native: fn(dungeon_checks::DungeonGuard) -> bool,
+) -> bool {
+    decide(Entry::DungeonGuard, native(input), || input.applies(), || format!("\"{input:?}\""))
 }
 
 pub(crate) fn stair_leash(

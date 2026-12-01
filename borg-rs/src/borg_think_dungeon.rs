@@ -85,6 +85,7 @@ use crate::track_r;
 use crate::track_r::dungeon::{DungeonAction, DungeonPhase, DungeonPlan, FlowGoal};
 use crate::track_r::fallback::{BraveryCheck, EscapeAttempt, EscapePlan, EscapeStage};
 use crate::track_r::startup::{ClockAction, StartupCheck};
+use crate::track_r::dungeon_checks::{Bounce, BounceResponse, BreederResponse, Breeders, DungeonGuard};
 use crate::track_r::effects::Effect;
 use crate::track_r::navigation::{LeashDecision, RecallWait, StairLeash};
 
@@ -451,65 +452,95 @@ fn borg_think_dungeon_brave(st: &mut BorgState) -> bool {
 /// First, reset goals.
 /// Second, clear all known monsters/takes
 /// Third, Flee the level
-fn borg_check_bounciness(st: &mut BorgState) -> bool {
-    if st.borg.tr(BI_CDEPTH) != 0 && (300..=303).contains(&st.borg.antibounce_count) {
-        /* Clear Goals */
-        st.borg.goal.type_0 = 0;
+fn native_bounce(input: Bounce) -> BounceResponse {
+    if input.depth != 0 && (300..=303).contains(&input.count) {
+        BounceResponse::ClearGoal
+    } else if input.depth != 0 && (500..=503).contains(&input.count) {
+        BounceResponse::ForgetTargets
+    } else if input.depth != 0 && input.count >= 700 {
+        BounceResponse::Leave
+    } else {
+        BounceResponse::Continue
     }
-    if st.borg.tr(BI_CDEPTH) != 0 && (500..=503).contains(&st.borg.antibounce_count) {
-        /* Forget old objects */
-        let mut i = 1;
-        while i < i32::from(st.takes.nxt) {
-            borg_delete_take(st, i);
-            i += 1;
-        }
-
-        /* No objects here */
-        st.takes.cnt = 0;
-        st.takes.nxt = 1;
-
-        /* Forget old monsters */
-        let mut i = 1;
-        while i < i32::from(st.kills.nxt) {
-            borg_delete_kill(st, i);
-            i += 1;
-        }
-
-        /* No monsters here */
-        st.kills.cnt = 0;
-        st.kills.nxt = 1;
-    }
-
-    if st.borg.tr(BI_CDEPTH) != 0 && st.borg.antibounce_count >= 700 {
-        start_leaving_fleeing(st, "bouncing-borg");
-    }
-    false
 }
 
-fn borg_check_breeders(st: &mut BorgState) -> bool {
-    /* Close doors on breeder levels */
-    if st.borg.mon.breeders >= 3 {
-        /* set the flag to close doors */
+fn borg_check_bounciness(st: &mut BorgState) {
+    let input = Bounce { depth: st.borg.tr(BI_CDEPTH), count: st.borg.antibounce_count };
+    match track_r::bounce(input, native_bounce) {
+        BounceResponse::Continue => {}
+        BounceResponse::ClearGoal => st.borg.goal.type_0 = 0,
+        BounceResponse::ForgetTargets => {
+            let mut index = 1;
+            while index < i32::from(st.takes.nxt) {
+                borg_delete_take(st, index);
+                index += 1;
+            }
+            st.takes.cnt = 0;
+            st.takes.nxt = 1;
+
+            let mut index = 1;
+            while index < i32::from(st.kills.nxt) {
+                borg_delete_kill(st, index);
+                index += 1;
+            }
+            st.kills.cnt = 0;
+            st.kills.nxt = 1;
+        }
+        BounceResponse::Leave => start_leaving_fleeing(st, "bouncing-borg"),
+    }
+}
+
+fn native_breeders(input: Breeders) -> BreederResponse {
+    let close_doors = input.count >= 3;
+    if input.count >= (input.level + 2).min(5) && (input.recall <= 0 || input.level < 35) {
+        BreederResponse { close_doors, ignore: !input.ignoring && input.elapsed >= 2500, leave: true }
+    } else {
+        BreederResponse { close_doors, ignore: false, leave: false }
+    }
+}
+
+fn borg_check_breeders(st: &mut BorgState) {
+    let input = Breeders {
+        count: i32::from(st.borg.mon.breeders),
+        level: st.borg.tr(BI_CLEVEL),
+        recall: st.borg.tr(BI_RECALL),
+        ignoring: st.borg.goal.ignoring,
+        elapsed: borg_timer(st, st.borg.time.level),
+    };
+    let response = track_r::breeders(input, native_breeders);
+    if response.close_doors {
         st.borg.near.breeder = true;
     }
-
-    /* Caution from breeders */
-    if (i32::from(st.borg.mon.breeders) >= (st.borg.tr(BI_CLEVEL) + 2).min(5))
-        && (st.borg.tr(BI_RECALL) <= 0 || st.borg.tr(BI_CLEVEL) < 35)
-    {
-        /* Ignore monsters from caution */
-        if !st.borg.goal.ignoring && borg_timer(st, st.borg.time.level) >= 2500 {
-            /* Flee */
-            borg_note(st, "# Ignoring breeders (no recall)");
-
-            /* Ignore multipliers */
-            st.borg.goal.ignoring = true;
-        }
-
+    if response.ignore {
+        borg_note(st, "# Ignoring breeders (no recall)");
+        st.borg.goal.ignoring = true;
+    }
+    if response.leave {
         start_leaving_fleeing(st, "no recall");
     }
+}
 
-    false
+fn native_dungeon_guard(input: DungeonGuard) -> bool {
+    use DungeonGuard::*;
+    match input {
+        Recovery { light, cut, poisoned, food } => light == 0 || cut || poisoned || food == 0,
+        PreventRetreat { remaining } => remaining > 0,
+        TwitchFlight { twitches } => twitches > 20,
+        ManaStair { level, max_mana, mana, rest_prep, boosted } => {
+            level < 10 && max_mana != 0 && mana == 0 && rest_prep <= 1 && !boosted
+        }
+        SafeStair { danger } => danger == 0,
+        TownCannotAffordSupplies { depth, level, gold } => depth == 0 && level < 6 && gold < 10,
+        TooLittleToSell { quantity } => quantity < 5,
+        Flee { fleeing, recall_pending } => fleeing && !recall_pending,
+        Leave { leaving, recall_pending, unique } => leaving && !recall_pending && !unique,
+        SeekMorgothPosition { winner, near, at_position, glyphs, blind, confused } => {
+            !winner && near && !at_position && glyphs >= 10 && (!blind && !confused)
+        }
+        MoneyScum { gold, target, depth, light, risky } => {
+            gold < target && target != 0 && depth == 0 && light != 0 && !risky
+        }
+    }
 }
 
 /// "Boost bravery": raise `borg.avoidance` to `to`, try
@@ -777,6 +808,7 @@ fn run_dungeon_phase(st: &mut BorgState, phase: DungeonPhase) -> bool {
 /// back to town before he can collect his reward.
 pub fn borg_think_dungeon(st: &mut BorgState) -> bool {
     let startup = |input| track_r::startup_check(input, native_startup_check);
+    let guard = |input| track_r::dungeon_guard(input, native_dungeon_guard);
     let mut b_j = -1;
 
     match track_r::startup_clock(st.borg.time.now, native_startup_clock) {
@@ -850,14 +882,10 @@ pub fn borg_think_dungeon(st: &mut BorgState) -> bool {
     /* check if we need to do something due to bouncing between spots
      * this will set flags to change behavior even if it doesn't force
      * an action */
-    if borg_check_bounciness(st) {
-        return true;
-    }
+    borg_check_bounciness(st);
 
     /* check if we need to do something due to breeders */
-    if borg_check_breeders(st) {
-        return true;
-    }
+    borg_check_breeders(st);
 
     /* Reset avoidance */
     if startup(StartupCheck::ResetAvoidance {
@@ -933,12 +961,12 @@ pub fn borg_think_dungeon(st: &mut BorgState) -> bool {
     }
 
     /* Decrease the amount of time not allowed to retreat */
-    if st.borg.no_retreat > 0 {
+    if guard(DungeonGuard::PreventRetreat { remaining: st.borg.no_retreat }) {
         st.borg.no_retreat -= 1;
     }
 
     /* if we twitch a lot, time to leave */
-    if st.borg.times_twitch > 20 {
+    if guard(DungeonGuard::TwitchFlight { twitches: st.borg.times_twitch }) {
         st.borg.goal.fleeing = true;
     }
 
@@ -955,11 +983,12 @@ pub fn borg_think_dungeon(st: &mut BorgState) -> bool {
     }
 
     /*** if returning from dungeon in bad shape...***/
-    if st.borg.tr(BI_LIGHT) == 0
-        || st.borg.tr(BI_ISCUT) != 0
-        || st.borg.tr(BI_ISPOISONED) != 0
-        || st.borg.tr(BI_FOOD) == 0
-    {
+    if guard(DungeonGuard::Recovery {
+        light: st.borg.tr(BI_LIGHT),
+        cut: st.borg.tr(BI_ISCUT) != 0,
+        poisoned: st.borg.tr(BI_ISPOISONED) != 0,
+        food: st.borg.tr(BI_FOOD),
+    }) {
         /* First try to wear something */
         if st.borg.tr(BI_LIGHT) == 0 {
             /* attempt to refuel/swap */
@@ -1003,16 +1032,13 @@ pub fn borg_think_dungeon(st: &mut BorgState) -> bool {
     }
 
     /* Try to stick close to stairs if weak */
-    if st.borg.tr(BI_CLEVEL) < 10
-        && st.borg.tr(BI_MAXSP) != 0
-        && st.borg.tr(BI_CURSP) == 0
-        && st.borg.no_rest_prep <= 1
-        && !st.borg.temp.bless
-        && !st.borg.temp.hero
-        && !st.borg.temp.berserk
-        && !st.borg.temp.fastcast
-        && !engine::player_has(PF_COMBAT_REGEN)
-    {
+    if guard(DungeonGuard::ManaStair {
+        level: st.borg.tr(BI_CLEVEL),
+        max_mana: st.borg.tr(BI_MAXSP),
+        mana: st.borg.tr(BI_CURSP),
+        rest_prep: st.borg.no_rest_prep,
+        boosted: st.borg.temp.bless || st.borg.temp.hero || st.borg.temp.berserk || st.borg.temp.fastcast,
+    }) && !engine::player_has(PF_COMBAT_REGEN) {
         if st.borg.tr(BI_CDEPTH) != 0 {
             /* Check for an existing "up stairs" */
             let mut tmp_i = 0;
@@ -1032,7 +1058,8 @@ pub fn borg_think_dungeon(st: &mut BorgState) -> bool {
                 st.borg.goal.less = false;
 
                 /* if not dangerous, wait here */
-                if borg_danger(st, st.borg.c.y, st.borg.c.x, 1, true, false) == 0 {
+                let danger = borg_danger(st, st.borg.c.y, st.borg.c.x, 1, true, false);
+                if guard(DungeonGuard::SafeStair { danger }) {
                     /* rest here a moment */
                     borg_note(st, "# Resting on stair to gain Mana.");
                     borg_keypress(st, key(b','));
@@ -1057,7 +1084,8 @@ pub fn borg_think_dungeon(st: &mut BorgState) -> bool {
                 /* I am standing on a stair */
 
                 /* if not dangerous, wait here */
-                if borg_danger(st, st.borg.c.y, st.borg.c.x, 1, true, false) == 0 {
+                let danger = borg_danger(st, st.borg.c.y, st.borg.c.x, 1, true, false);
+                if guard(DungeonGuard::SafeStair { danger }) {
                     /* rest here a moment */
                     borg_note(st, "# Resting on town stair to gain Mana.");
                     borg_keypress(st, key(b','));
@@ -1081,11 +1109,11 @@ pub fn borg_think_dungeon(st: &mut BorgState) -> bool {
     /* If in town and have no money, and nothing to sell,
      * then do not stay in town, its too dangerous.
      */
-    if st.borg.tr(BI_CDEPTH) == 0
-        && st.borg.tr(BI_CLEVEL) < 6
-        && st.borg.tr(BI_GOLD) < 10
-        && borg_count_sell(st) < 5
-    {
+    if guard(DungeonGuard::TownCannotAffordSupplies {
+        depth: st.borg.tr(BI_CDEPTH),
+        level: st.borg.tr(BI_CLEVEL),
+        gold: st.borg.tr(BI_GOLD),
+    }) && guard(DungeonGuard::TooLittleToSell { quantity: borg_count_sell(st) }) {
         borg_note(st, "# Nothing to sell in town (leaving).");
         st.borg.goal.leaving = true;
 
@@ -1122,7 +1150,10 @@ pub fn borg_think_dungeon(st: &mut BorgState) -> bool {
     }
 
     /* Flee the level */
-    if st.borg.goal.fleeing && st.borg.goal.recalling == 0 {
+    if guard(DungeonGuard::Flee {
+        fleeing: st.borg.goal.fleeing,
+        recall_pending: st.borg.goal.recalling != 0,
+    }) {
         /* Take the next stairs */
         st.borg.stair_more = true;
         st.borg.stair_less = true;
@@ -1155,12 +1186,14 @@ pub fn borg_think_dungeon(st: &mut BorgState) -> bool {
     }
 
     /* Flee to a safe Morgoth grid if appropriate */
-    if st.borg.tr(BI_KING) == 0
-        && st.borg.near.morgoth
-        && !st.borg.morgoth_position
-        && (st.borg.tr(BI_AGLYPH) >= 10
-            && (st.borg.tr(BI_ISBLIND) == 0 && st.borg.tr(BI_ISCONFUSED) == 0))
-    {
+    if guard(DungeonGuard::SeekMorgothPosition {
+        winner: st.borg.tr(BI_KING) != 0,
+        near: st.borg.near.morgoth,
+        at_position: st.borg.morgoth_position,
+        glyphs: st.borg.tr(BI_AGLYPH),
+        blind: st.borg.tr(BI_ISBLIND) != 0,
+        confused: st.borg.tr(BI_ISCONFUSED) != 0,
+    }) {
         /* Continue flowing towards good morgoth grid */
         if borg_flow_old(st, GOAL_MISC) {
             return true;
@@ -1181,9 +1214,11 @@ pub fn borg_think_dungeon(st: &mut BorgState) -> bool {
     /*** Leave the level XXX XXX XXX ***/
 
     /* Leave the level */
-    if (st.borg.goal.leaving && st.borg.goal.recalling == 0 && st.borg.mon.unique == 0)
-        || borg_trip::legacy_sale_hold(st)
-    {
+    if guard(DungeonGuard::Leave {
+        leaving: st.borg.goal.leaving,
+        recall_pending: st.borg.goal.recalling != 0,
+        unique: st.borg.mon.unique != 0,
+    }) || borg_trip::legacy_sale_hold(st) {
         if st.borg.ready_morgoth == 0 && !force_descend() {
             borg_note(st, "# Fleeing and leaving the level (Looking for Up Stair).");
             st.borg.stair_less = true;
@@ -1264,11 +1299,13 @@ pub fn borg_think_dungeon(st: &mut BorgState) -> bool {
     }
 
     /* Leave the level (if needed) */
-    if st.borg.tr(BI_GOLD) < st.cfg(BORG_MONEY_SCUM_AMOUNT)
-        && st.cfg(BORG_MONEY_SCUM_AMOUNT) != 0
-        && st.borg.tr(BI_CDEPTH) == 0
-        && st.borg.tr(BI_LIGHT) != 0
-    {
+    if guard(DungeonGuard::MoneyScum {
+        gold: st.borg.tr(BI_GOLD),
+        target: st.cfg(BORG_MONEY_SCUM_AMOUNT),
+        depth: st.borg.tr(BI_CDEPTH),
+        light: st.borg.tr(BI_LIGHT),
+        risky: false,
+    }) {
         /* Stay in town and scum for money after shopping */
     } else if borg_leave_level(st, false) {
         return true;
@@ -1319,13 +1356,13 @@ pub fn borg_think_dungeon(st: &mut BorgState) -> bool {
     }
 
     /* Leave the level (if possible) */
-    if st.borg.tr(BI_GOLD) < st.cfg(BORG_MONEY_SCUM_AMOUNT)
-        && st.cfg(BORG_MONEY_SCUM_AMOUNT) != 0
-        && st.borg.tr(BI_CDEPTH) == 0
-        && st.borg.tr(BI_LIGHT) != 0
-        && st.cfg(BORG_PLAYS_RISKY) == 0
-    /* risky borgs are in a hurry */
-    {
+    if guard(DungeonGuard::MoneyScum {
+        gold: st.borg.tr(BI_GOLD),
+        target: st.cfg(BORG_MONEY_SCUM_AMOUNT),
+        depth: st.borg.tr(BI_CDEPTH),
+        light: st.borg.tr(BI_LIGHT),
+        risky: st.cfg(BORG_PLAYS_RISKY) != 0,
+    }) {
         /* Stay in town, scum for money now that shopping is done. */
         if borg_money_scum(st) {
             return true;
