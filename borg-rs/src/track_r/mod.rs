@@ -10,6 +10,7 @@ use std::sync::{Mutex, OnceLock};
 pub(crate) mod assessment;
 pub(crate) mod caution;
 pub(crate) mod combat;
+pub(crate) mod departure;
 pub(crate) mod dungeon;
 pub(crate) mod effects;
 pub(crate) mod equipment;
@@ -149,9 +150,13 @@ enum Entry {
     LevelTimeout,
     ShopRotationHold,
     LevelExitStart,
+    DepartureHeading,
+    DepartureReturn,
+    DepartureTravel,
+    TownDeparture,
 }
 
-const ENTRIES: [Entry; 97] = [
+const ENTRIES: [Entry; 101] = [
     Entry::WallLike,
     Entry::MonsterDanger,
     Entry::GridDanger,
@@ -249,6 +254,10 @@ const ENTRIES: [Entry; 97] = [
     Entry::LevelTimeout,
     Entry::ShopRotationHold,
     Entry::LevelExitStart,
+    Entry::DepartureHeading,
+    Entry::DepartureReturn,
+    Entry::DepartureTravel,
+    Entry::TownDeparture,
 ];
 
 impl Entry {
@@ -351,6 +360,10 @@ impl Entry {
             Self::LevelTimeout => "level_timeout",
             Self::ShopRotationHold => "shop_rotation_hold",
             Self::LevelExitStart => "level_exit_start",
+            Self::DepartureHeading => "departure_heading",
+            Self::DepartureReturn => "departure_return",
+            Self::DepartureTravel => "departure_travel",
+            Self::TownDeparture => "town_departure",
         }
     }
 }
@@ -936,6 +949,41 @@ pub(crate) fn level_exit_start(
     native: fn(dungeon::LevelExitStart) -> dungeon::ExitStartAction,
 ) -> dungeon::ExitStartAction {
     decide(Entry::LevelExitStart, native(input), || input.action(), || format!("\"{input:?}\""))
+}
+
+pub(crate) fn heading_check(
+    input: departure::HeadingCheck,
+    native: fn(departure::HeadingCheck) -> bool,
+) -> bool {
+    decide(Entry::DepartureHeading, native(input), || input.applies(), || format!("\"{input:?}\""))
+}
+
+pub(crate) fn return_check(
+    input: departure::ReturnCheck,
+    native: fn(departure::ReturnCheck) -> bool,
+) -> bool {
+    decide(Entry::DepartureReturn, native(input), || input.applies(), || format!("\"{input:?}\""))
+}
+
+pub(crate) fn travel_check(
+    input: departure::TravelCheck,
+    native: fn(departure::TravelCheck) -> bool,
+) -> bool {
+    decide(Entry::DepartureTravel, native(input), || input.applies(), || format!("\"{input:?}\""))
+}
+
+pub(crate) fn town_restock(
+    input: departure::TownRestock,
+    native: fn(departure::TownRestock) -> bool,
+) -> bool {
+    decide(Entry::TownDeparture, native(input), || input.applies(), || format!("\"{input:?}\""))
+}
+
+pub(crate) fn town_recall(
+    input: departure::TownRecall,
+    native: fn(departure::TownRecall) -> departure::TownRecallStatus,
+) -> departure::TownRecallStatus {
+    decide(Entry::TownDeparture, native(input), || input.status(), || format!("\"{input:?}\""))
 }
 
 pub(crate) fn stair_leash(

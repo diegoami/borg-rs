@@ -64,6 +64,9 @@ use crate::headers::ui_event_h::keycode_t;
 use crate::headers::z_type_h::loc;
 use crate::state::BorgState;
 use crate::track_r;
+use crate::track_r::departure::{
+    HeadingCheck, ReturnCheck, TownRecall, TownRecallStatus, TownRestock, TravelCheck,
+};
 use crate::track_r::dungeon::{
     ExitStartAction, LevelExitStart, LevelStay, LevelTimeout, ShopRotationHold, TimeoutAction,
     BORG_STUFF_FEELING,
@@ -774,11 +777,104 @@ fn native_level_exit_start(input: LevelExitStart) -> ExitStartAction {
     ExitStartAction::Continue
 }
 
+fn native_heading_check(check: HeadingCheck) -> bool {
+    match check {
+        HeadingCheck::BlockDescent { sellable, drained } => sellable >= 12 || drained,
+        HeadingCheck::BoredUnprepared { bored, next_unprepared } => bored && next_unprepared,
+        HeadingCheck::BoredUnsafe { bored, avoidance, hp } => bored && avoidance > hp,
+        HeadingCheck::DiveShallow { sellable } => sellable < 13,
+        HeadingCheck::DiveDeep { next_ready, depth } => next_ready && depth >= 75 && depth < 100,
+        HeadingCheck::ScumBeforeMorgoth { depth, sauron_dead, ready_morgoth } => {
+            depth == 99
+                && sauron_dead
+                && ready_morgoth != 1
+        }
+        HeadingCheck::EndgameDive { king, ready_for_99 } => king || ready_for_99,
+        HeadingCheck::DepthLimit { direction, depth, limit } => direction == 0 && depth > limit,
+        HeadingCheck::ReturnUp { direction, rising } => direction == 0 && rising,
+    }
+}
+
+fn native_return_check(check: ReturnCheck) -> bool {
+    match check {
+        ReturnCheck::ClimbUnprepared { tracking_unique } => !tracking_unique,
+        ReturnCheck::ReturnUnprepared { max_depth } => max_depth > 65,
+        ReturnCheck::RecallDeeper { max_depth, depth, recalls, gold } => {
+            max_depth > depth + 20
+                && (recalls >= 3 || gold > 2000)
+        }
+        ReturnCheck::SellForGold { worships_gold, max_level, sellable } => {
+            (worships_gold || max_level < 15)
+                && max_level <= 25
+                && sellable >= 12
+        }
+        ReturnCheck::SellWhenBored { bored, max_level, sellable } => {
+            bored
+                && max_level >= 26
+                && sellable >= 12
+        }
+        ReturnCheck::FixExperience { bored, drained, level } => bored && drained && level != 50,
+        ReturnCheck::MissHome {
+            rising,
+            bored,
+            vault,
+            unique_nearby,
+            turns,
+            max_depth,
+            tracking_unique,
+        } => {
+            !rising
+                && bored
+                && !vault
+                && !unique_nearby
+                && turns > 8000
+                && (max_depth < 99 || !tracking_unique)
+        }
+        ReturnCheck::ScummedLongEnough { max_depth, depth, turns } => {
+            max_depth >= depth + 10
+                && depth <= 12
+                && turns > 3500
+        }
+        ReturnCheck::DepositPotions { vault, final_fight, extra_heal, life } => {
+            !vault
+                && final_fight
+                && (extra_heal >= 3 || life >= 1)
+        }
+    }
+}
+
+fn native_travel_check(check: TravelCheck) -> bool {
+    match check {
+        TravelCheck::MarkUpstairs { forced_descent } => !forced_descent,
+        TravelCheck::RecallRising { rising, turns, depth } => rising && turns > 200 && depth >= 5,
+        TravelCheck::RecallRestock { need_restock, depth } => need_restock && depth >= 5,
+        TravelCheck::RecallNoStairs { rising, bored, turns } => rising && bored && turns >= 1000,
+        TravelCheck::FallbackDown { upstairs } => upstairs == 0,
+    }
+}
+
+fn native_town_restock(input: TownRestock) -> bool {
+    input.max_depth == 100 && !input.risky
+}
+
+fn native_town_recall(input: TownRecall) -> TownRecallStatus {
+    let recall_depth = if input.worships_gold { 10 } else { 8 };
+    if input.max_depth >= recall_depth && input.recalls >= 3 {
+        TownRecallStatus::CheckPreparation
+    } else if input.max_depth < recall_depth {
+        TownRecallStatus::Shallow
+    } else {
+        TownRecallStatus::LowStock
+    }
+}
+
 /// Leave the level if necessary (or bored)
 /// Scumming defined in borg_prepared.
 pub fn borg_leave_level(st: &mut BorgState, mut bored: bool) -> bool {
+    let heading = |input| track_r::heading_check(input, native_heading_check);
+    let returning = |input| track_r::return_check(input, native_return_check);
+    let travel = |input| track_r::travel_check(input, native_travel_check);
     let mut g = 0;
-    let mut try_not_to_descend = false;
 
     let mut need_restock = false;
 
@@ -840,42 +936,38 @@ pub fn borg_leave_level(st: &mut BorgState, mut bored: bool) -> bool {
      * the policy off it only writes BORG_TRIP_RECORD, if that is set. */
     let trip = crate::borg_trip::consult(st, sellable_item_count);
 
-    /* Do not dive when "full" of items */
-    if sellable_item_count >= 12 {
-        try_not_to_descend = true;
-    }
-
-    /* Do not dive when drained (whenever the experience is drained, not
-     * only when an earlier check already chose to head up) */
-    if st.borg.tr(BI_ISFIXEXP) != 0 {
-        try_not_to_descend = true;
-    }
-
-    if let (true, Some(p)) = (bored, &prep_next_depth) {
-        /* Rise a level if bored and unable to dive. */
+    let try_not_to_descend = heading(HeadingCheck::BlockDescent {
+        sellable: sellable_item_count,
+        drained: st.borg.tr(BI_ISFIXEXP) != 0,
+    });
+    let bored_unprepared = heading(HeadingCheck::BoredUnprepared {
+        bored,
+        next_unprepared: prep_next_depth.is_some(),
+    });
+    if let (true, Some(p)) = (bored_unprepared, &prep_next_depth) {
         g = -1;
         let t = prep_text(st, p);
         note_with(st, b"# heading up (bored and unable to dive: ", &t, b")");
-    } else if bored && i32::from(st.borg.avoidance) > st.borg.tr(BI_CURHP) {
-        /* Rise a level if bored and spastic. */
-        if prep_next_depth.is_some() {
-            g = -1;
-            borg_note(st, "# heading up (bored and spastic).");
-        } else {
-            g = 1;
-            borg_note(st, "# heading down (bored and spastic).");
-        }
+    } else if heading(HeadingCheck::BoredUnsafe {
+        bored,
+        avoidance: i32::from(st.borg.avoidance),
+        hp: st.borg.tr(BI_CURHP),
+    }) {
+        /* An unprepared bored Borg already took the ascending branch. */
+        g = 1;
+        borg_note(st, "# heading down (bored and spastic).");
     } else if !try_not_to_descend
         && prepared(st, st.borg.tr(BI_CDEPTH) + 5).is_none()
-        && sellable_item_count < 13
+        && heading(HeadingCheck::DiveShallow { sellable: sellable_item_count })
     {
         /* Power dive if I am playing too shallow*/
         g = 1;
         borg_note(st, "# power dive, playing too shallow.");
     } else if !try_not_to_descend
-        && prep_next_depth.is_none()
-        && st.borg.tr(BI_CDEPTH) >= 75
-        && st.borg.tr(BI_CDEPTH) < 100
+        && heading(HeadingCheck::DiveDeep {
+            next_ready: prep_next_depth.is_none(),
+            depth: st.borg.tr(BI_CDEPTH),
+        })
     {
         /* Power dive if I am playing deep */
         g = 1;
@@ -885,11 +977,11 @@ pub fn borg_leave_level(st: &mut BorgState, mut bored: bool) -> bool {
     /* Power-climb upwards when needed */
     if let Some(t) = &prep_cur_text {
         /* Certain checks are bypassed if Unique monster on level */
-        if st.borg.mon.unique == 0 {
+        if returning(ReturnCheck::ClimbUnprepared { tracking_unique: st.borg.mon.unique != 0 }) {
             /* if I am really out of depth go to town */
             if g == 0
                 && prepared(st, st.borg.tr(BI_MAXDEPTH) * 5 / 10).is_some()
-                && st.borg.tr(BI_MAXDEPTH) > 65
+                && returning(ReturnCheck::ReturnUnprepared { max_depth: st.borg.tr(BI_MAXDEPTH) })
             {
                 note_with(st, b"# Returning to town (too deep: ", t, b")");
                 st.borg.goal.rising = true;
@@ -921,8 +1013,12 @@ pub fn borg_leave_level(st: &mut BorgState, mut bored: bool) -> bool {
     /* If playing way too shallow return to town to recall deeper. */
     if prepared(st, st.borg.tr(BI_CDEPTH) + 20).is_none()
         && prepared(st, st.borg.tr(BI_MAXDEPTH) * 6 / 10).is_none()
-        && st.borg.tr(BI_MAXDEPTH) > st.borg.tr(BI_CDEPTH) + 20
-        && (st.borg.tr(BI_RECALL) >= 3 || st.borg.tr(BI_GOLD) > 2000)
+        && returning(ReturnCheck::RecallDeeper {
+            max_depth: st.borg.tr(BI_MAXDEPTH),
+            depth: st.borg.tr(BI_CDEPTH),
+            recalls: st.borg.tr(BI_RECALL),
+            gold: st.borg.tr(BI_GOLD),
+        })
     {
         borg_note(st, "# returning to town to recall back down (too shallow)");
         st.borg.goal.rising = true;
@@ -930,16 +1026,21 @@ pub fn borg_leave_level(st: &mut BorgState, mut bored: bool) -> bool {
 
     /* Preserve the Borg's selling-pressure backstop with either policy.
      * The trip policy may request an earlier return, never veto this one. */
-    if ((st.cfg(BORG_WORSHIPS_GOLD) != 0 || st.borg.tr(BI_MAXCLEVEL) < 15)
-        && st.borg.tr(BI_MAXCLEVEL) <= 25)
-        && sellable_item_count >= 12
-    {
+    if returning(ReturnCheck::SellForGold {
+        worships_gold: st.cfg(BORG_WORSHIPS_GOLD) != 0,
+        max_level: st.borg.tr(BI_MAXCLEVEL),
+        sellable: sellable_item_count,
+    }) {
         borg_note(st, "# Going to town (Sell Stuff, Worshipping Gold).");
         st.borg.goal.rising = true;
     }
 
     /* Return to town to sell stuff (use Recall) */
-    if (bored && st.borg.tr(BI_MAXCLEVEL) >= 26) && sellable_item_count >= 12 {
+    if returning(ReturnCheck::SellWhenBored {
+        bored,
+        max_level: st.borg.tr(BI_MAXCLEVEL),
+        sellable: sellable_item_count,
+    }) {
         borg_note(st, "# Going to town (Sell Stuff).");
         st.borg.goal.rising = true;
     }
@@ -951,39 +1052,46 @@ pub fn borg_leave_level(st: &mut BorgState, mut bored: bool) -> bool {
     }
 
     /* Return to town to restore experience */
-    if bored && st.borg.tr(BI_ISFIXEXP) != 0 && st.borg.tr(BI_CLEVEL) != 50 {
+    if returning(ReturnCheck::FixExperience {
+        bored,
+        drained: st.borg.tr(BI_ISFIXEXP) != 0,
+        level: st.borg.tr(BI_CLEVEL),
+    }) {
         borg_note(st, "# Going to town (Fix Experience).");
         st.borg.goal.rising = true;
     }
 
     /* return to town if it has been a while */
-    if !st.borg.goal.rising
-        && bored
-        && !st.borg.status.vault
-        && st.borg.near.unique == 0
-        && borg_timer(st, st.borg.time.town) > 8000
-    {
-        /* don't get bored when hunting uniques */
-        if st.borg.tr(BI_MAXDEPTH) < 99 || st.borg.mon.unique == 0 {
-            borg_note(st, "# Going to town (I miss my home).");
-            st.borg.goal.rising = true;
-        }
+    if returning(ReturnCheck::MissHome {
+        rising: st.borg.goal.rising,
+        bored,
+        vault: st.borg.status.vault,
+        unique_nearby: st.borg.near.unique != 0,
+        turns: borg_timer(st, st.borg.time.town),
+        max_depth: st.borg.tr(BI_MAXDEPTH),
+        tracking_unique: st.borg.mon.unique != 0,
+    }) {
+        borg_note(st, "# Going to town (I miss my home).");
+        st.borg.goal.rising = true;
     }
 
     /* return to town if been scumming for a bit */
-    if st.borg.tr(BI_MAXDEPTH) >= st.borg.tr(BI_CDEPTH) + 10
-        && st.borg.tr(BI_CDEPTH) <= 12
-        && borg_timer(st, st.borg.time.town) > 3500
-    {
+    if returning(ReturnCheck::ScummedLongEnough {
+        max_depth: st.borg.tr(BI_MAXDEPTH),
+        depth: st.borg.tr(BI_CDEPTH),
+        turns: borg_timer(st, st.borg.time.town),
+    }) {
         borg_note(st, "# Going to town (scumming check).");
         st.borg.goal.rising = true;
     }
 
     /* Return to town to drop off some scumming stuff */
-    if !st.borg.status.vault
-        && st.borg.tr(BI_PREP_BIG_FIGHT) != 0
-        && (st.borg.tr(BI_AEZHEAL) >= 3 || st.borg.tr(BI_ALIFE) >= 1)
-    {
+    if returning(ReturnCheck::DepositPotions {
+        vault: st.borg.status.vault,
+        final_fight: st.borg.tr(BI_PREP_BIG_FIGHT) != 0,
+        extra_heal: st.borg.tr(BI_AEZHEAL),
+        life: st.borg.tr(BI_ALIFE),
+    }) {
         borg_note(st, "# Going to town (Dropping off Potions).");
         st.borg.goal.rising = true;
     }
@@ -992,31 +1100,35 @@ pub fn borg_leave_level(st: &mut BorgState, mut bored: bool) -> bool {
      * Check to see if depth 99, if Sauron is dead and Im not read to fight
      * the final battle
      */
-    if st.borg.tr(BI_CDEPTH) == 99 && st.borg.tr(BI_SAURON_DEAD) != 0 && st.borg.ready_morgoth != 1
-    {
+    if heading(HeadingCheck::ScumBeforeMorgoth {
+        depth: st.borg.tr(BI_CDEPTH),
+        sauron_dead: st.borg.tr(BI_SAURON_DEAD) != 0,
+        ready_morgoth: st.borg.ready_morgoth,
+    }) {
         borg_note(st, "# Returning to level 98 to scum for items.");
         g = -1;
     }
 
-    /* Power dive if Morgoth is dead */
-    if st.borg.tr(BI_KING) != 0 {
-        g = 1;
-    }
-
-    /* Power dive to 99 if ready */
-    if st.borg.tr(BI_CDEPTH) < 100 && prepared(st, 99).is_none() {
+    /* Check preparation below level 100 even after Morgoth is dead. */
+    let king = st.borg.tr(BI_KING) != 0;
+    let ready_for_99 = st.borg.tr(BI_CDEPTH) < 100 && prepared(st, 99).is_none();
+    if heading(HeadingCheck::EndgameDive { king, ready_for_99 }) {
         g = 1;
     }
 
     /* Climb if deeper than I want to be */
-    if g == 0 && st.borg.tr(BI_CDEPTH) > st.cfg(BORG_NO_DEEPER) {
+    if heading(HeadingCheck::DepthLimit {
+        direction: g,
+        depth: st.borg.tr(BI_CDEPTH),
+        limit: st.cfg(BORG_NO_DEEPER),
+    }) {
         let n = st.cfg(BORG_NO_DEEPER);
         borg_note(st, &format!("# Going up a bit (No Deeper than {n})."));
         g = -1;
     }
 
     /* if returning to town, try to go upstairs */
-    if g == 0 && st.borg.goal.rising {
+    if heading(HeadingCheck::ReturnUp { direction: g, rising: st.borg.goal.rising }) {
         g = -1;
     }
 
@@ -1063,7 +1175,7 @@ pub fn borg_leave_level(st: &mut BorgState, mut bored: bool) -> bool {
 
     /* Go Up */
     if g < 0 {
-        if !engine::player_opt(OPT_birth_force_descend) {
+        if travel(TravelCheck::MarkUpstairs { forced_descent: engine::player_opt(OPT_birth_force_descend) }) {
             /* Take next stairs */
             borg_note(st, "# Looking for up stairs.  Going up.");
             st.borg.stair_less = true;
@@ -1072,17 +1184,20 @@ pub fn borg_leave_level(st: &mut BorgState, mut bored: bool) -> bool {
         /* don't recall to town from 100 if we are prepared for 99 */
         if st.borg.tr(BI_CDEPTH) < 100 || prepared(st, 99).is_none() {
             /* Recall if going to town */
-            if st.borg.goal.rising
-                && borg_timer(st, st.borg.time.town) > 200
-                && st.borg.tr(BI_CDEPTH) >= 5
-                && borg_recall(st)
+            if travel(TravelCheck::RecallRising {
+                rising: st.borg.goal.rising,
+                turns: borg_timer(st, st.borg.time.town),
+                depth: st.borg.tr(BI_CDEPTH),
+            }) && borg_recall(st)
             {
                 borg_note(st, "# Recalling to town (goal rising)");
                 return true;
             }
 
             /* Recall if needing to Restock */
-            if need_restock && st.borg.tr(BI_CDEPTH) >= 5 && borg_recall(st) {
+            if travel(TravelCheck::RecallRestock { need_restock, depth: st.borg.tr(BI_CDEPTH) })
+                && borg_recall(st)
+            {
                 borg_note(st, "# Recalling to town (need to restock)");
                 return true;
             }
@@ -1097,17 +1212,18 @@ pub fn borg_leave_level(st: &mut BorgState, mut bored: bool) -> bool {
         }
 
         /* Cannot find any stairs */
-        if st.borg.goal.rising
-            && bored
-            && borg_timer(st, st.borg.time.level) >= 1000
-            && borg_recall(st)
+        if travel(TravelCheck::RecallNoStairs {
+            rising: st.borg.goal.rising,
+            bored,
+            turns: borg_timer(st, st.borg.time.level),
+        }) && borg_recall(st)
         {
             borg_note(st, "# Recalling to town (no stairs)");
             return true;
         }
 
         /* No up stairs found. do down then back up */
-        if st.stairs.less.num == 0 {
+        if travel(TravelCheck::FallbackDown { upstairs: st.stairs.less.num }) {
             borg_note(st, "# no up stairs found, going down");
             g = 1;
         }
@@ -1138,13 +1254,22 @@ fn leave_town(st: &mut BorgState, bored: bool) -> bool {
         return false;
     }
 
-    let recall_depth = if st.cfg(BORG_WORSHIPS_GOLD) != 0 { 10 } else { 8 };
+    let worships_gold = st.cfg(BORG_WORSHIPS_GOLD) != 0;
+    let recall_status = |st: &BorgState| {
+        let input = TownRecall {
+            max_depth: st.borg.tr(BI_MAXDEPTH),
+            recalls: st.borg.tr(BI_RECALL),
+            worships_gold,
+        };
+        track_r::town_recall(input, native_town_recall)
+    };
 
     /* Case for those who cannot Teleport Level */
-    if st.borg.tr(BI_MAXDEPTH) == 100
-        && st.cfg(BORG_PLAYS_RISKY) == 0
-        && borg_restock(st, 100).is_some()
-    {
+    let restock = TownRestock {
+        max_depth: st.borg.tr(BI_MAXDEPTH),
+        risky: st.cfg(BORG_PLAYS_RISKY) != 0,
+    };
+    if track_r::town_restock(restock, native_town_restock) && borg_restock(st, 100).is_some() {
         /* These pple must crawl down to 100, Sorry */
         st.borg.goal.fleeing = true;
         st.borg.goal.leaving = true;
@@ -1158,8 +1283,7 @@ fn leave_town(st: &mut BorgState, bored: bool) -> bool {
     }
 
     /* Recall into dungeon */
-    if st.borg.tr(BI_MAXDEPTH) >= recall_depth
-        && st.borg.tr(BI_RECALL) >= 3
+    if recall_status(st) == TownRecallStatus::CheckPreparation
         && (prepared(st, st.borg.tr(BI_MAXDEPTH) * 6 / 10).is_none()
             || st.cfg(BORG_PLAYS_RISKY) != 0)
         && borg_recall(st)
@@ -1171,20 +1295,20 @@ fn leave_town(st: &mut BorgState, bored: bool) -> bool {
         return true;
     }
 
-    /* note why we didn't recall. */
-    if st.borg.tr(BI_MAXDEPTH) < recall_depth {
-        borg_note(st, "# Not deep enough to recall");
-    } else if st.borg.tr(BI_RECALL) <= 2 {
-        borg_note(st, "# Not enough recalls to recall");
-    } else if prepared(st, st.borg.tr(BI_MAXDEPTH) * 6 / 10).is_some() {
-        /* recall unless way out of our league */
-        let t = match prepared(st, st.borg.tr(BI_MAXDEPTH)) {
-            Some(p) => prep_text(st, &p),
-            None => Vec::new(), // Angband format("%s", NULL) is empty.
-        };
-        note_with(st, b"# Way too scary to recall down there!   ", &t, b"");
-    } else {
-        borg_note(st, "# failed to recall when I wanted to");
+    /* Read the current facts again after a failed action. */
+    match recall_status(st) {
+        TownRecallStatus::Shallow => borg_note(st, "# Not deep enough to recall"),
+        TownRecallStatus::LowStock => borg_note(st, "# Not enough recalls to recall"),
+        TownRecallStatus::CheckPreparation
+            if prepared(st, st.borg.tr(BI_MAXDEPTH) * 6 / 10).is_some() =>
+        {
+            let t = match prepared(st, st.borg.tr(BI_MAXDEPTH)) {
+                Some(p) => prep_text(st, &p),
+                None => Vec::new(), // Angband format("%s", NULL) is empty.
+            };
+            note_with(st, b"# Way too scary to recall down there!   ", &t, b"");
+        }
+        TownRecallStatus::CheckPreparation => borg_note(st, "# failed to recall when I wanted to"),
     }
     st.borg.goal.fleeing = true;
     st.borg.goal.leaving = true;

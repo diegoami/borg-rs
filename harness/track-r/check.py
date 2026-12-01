@@ -42,6 +42,7 @@ ENTRIES = (
     "flow_risk", "flow_budget", "flow_tie", "flow_cell",
     "stair_eligibility", "up_stair_search", "dungeon_plan", "stair_leash", "recall_wait", "direct_grid",
     "level_stay", "level_timeout", "shop_rotation_hold", "level_exit_start",
+    "departure_heading", "departure_return", "departure_travel", "town_departure",
 )
 SAVED_COVERAGE = frozenset({
     "rod_rest", "elemental_spell", "summon_threat", "breath_threat", "special_spell_threat",
@@ -49,7 +50,7 @@ SAVED_COVERAGE = frozenset({
     "attack_wait_effects", "device_failure", "device_readiness", "activation_match", "backup_swap",
     "recall_wait",
 })
-ZOO_COVERAGE = frozenset({"back_away_tie"})
+ZOO_COVERAGE = frozenset({"back_away_tie", "town_departure"})
 STREAMS = ("keys.log", "messages.log", "state.log", "summary.json")
 EFFECTS_LOG = "track-r-effects.jsonl"
 DUNGEON_PHASE_ACTIONS = {
