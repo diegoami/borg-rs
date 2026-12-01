@@ -48,6 +48,7 @@ ENTRIES = (
     "weapon_power", "launcher_power", "mobility_power", "attribute_power", "equipment_flags", "equipment_protection",
     "inventory_supplies", "inventory_stats", "inventory_utility", "digger_power", "book_power",
     "pack_encumbrance", "formula_adjustments", "home_equipment", "home_inventory",
+    "bounce", "breeders", "dungeon_guard",
 )
 SAVED_COVERAGE = frozenset({
     "minimum_late", "pack_encumbrance",
