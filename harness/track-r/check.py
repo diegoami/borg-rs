@@ -43,6 +43,7 @@ ENTRIES = (
     "stair_eligibility", "up_stair_search", "dungeon_plan", "stair_leash", "recall_wait", "direct_grid",
     "level_stay", "level_timeout", "shop_rotation_hold", "level_exit_start",
     "departure_heading", "departure_return", "departure_travel", "town_departure",
+    "dungeon_startup",
 )
 SAVED_COVERAGE = frozenset({
     "rod_rest", "elemental_spell", "summon_threat", "breath_threat", "special_spell_threat",
