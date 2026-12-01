@@ -2,6 +2,8 @@
 
 use std::fmt;
 
+use crate::headers::player_h::STAT_MAX;
+
 #[derive(Clone, Copy, Debug, Default)]
 pub(crate) struct WeaponModifiers {
     pub slay_animal: bool,
@@ -300,9 +302,183 @@ impl MobilityPower {
     }
 }
 
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct CastingPower {
+    pub stat_index: i32,
+    pub mana_adjustment: i32,
+    pub worships_mana: bool,
+    pub first_spell_chance: i16,
+    pub zero_fail_chance: Option<i16>,
+}
+
+#[derive(Clone, Copy, Debug, Default)]
+pub(crate) struct SkillPower {
+    pub physical_disarm: i32,
+    pub magical_disarm: i32,
+    pub device: i32,
+    pub saving_throw: i32,
+    pub stealth: i32,
+    pub search: i32,
+    pub melee: i32,
+    pub shooting: i32,
+    pub throwing: i32,
+    pub digging: i32,
+}
+
+impl SkillPower {
+    fn score(self) -> i32 {
+        let weighted = i64::from(self.physical_disarm) * 2
+            + i64::from(self.magical_disarm) * 2
+            + i64::from(self.device) * 25
+            + i64::from(self.saving_throw) * 25
+            + i64::from(self.stealth) * 2
+            + i64::from(self.search)
+            + i64::from(self.melee) * 5
+            + i64::from(self.shooting) * 35
+            + i64::from(self.throwing) * 2
+            + i64::from(self.digging) * 2;
+        (weighted + if self.saving_throw >= 100 { 10_000 } else { 0 }) as i32
+    }
+}
+
+#[derive(Clone, Copy, Debug, Default)]
+pub(crate) struct AttributePower {
+    pub strength_index: i32,
+    pub casting: Option<CastingPower>,
+    pub dexterity_index: i32,
+    pub constitution_index: i32,
+    pub hp_adjustment: i32,
+    pub worships_hp: bool,
+    pub stat_modifiers: [i32; STAT_MAX as usize],
+    pub skills: SkillPower,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) struct AttributeScore {
+    pub strength: i32,
+    pub casting_stat: i32,
+    pub mana: i32,
+    pub spell_failure: i32,
+    pub dexterity: i32,
+    pub constitution: i32,
+    pub hp: i32,
+    pub stat_modifiers: i32,
+    pub skills: i32,
+}
+
+impl AttributeScore {
+    pub(crate) fn total(self) -> i32 {
+        self.strength
+            .wrapping_add(self.casting_stat)
+            .wrapping_add(self.mana)
+            .wrapping_add(self.spell_failure)
+            .wrapping_add(self.dexterity)
+            .wrapping_add(self.constitution)
+            .wrapping_add(self.hp)
+            .wrapping_add(self.stat_modifiers)
+            .wrapping_add(self.skills)
+    }
+}
+
+impl fmt::Display for AttributeScore {
+    fn fmt(&self, out: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(
+            out,
+            concat!(
+                "{{\"strength\":{},\"casting_stat\":{},\"mana\":{},\"spell_failure\":{},",
+                "\"dexterity\":{},\"constitution\":{},\"hp\":{},\"stat_modifiers\":{},",
+                "\"skills\":{},\"total\":{}}}",
+            ),
+            self.strength, self.casting_stat, self.mana, self.spell_failure,
+            self.dexterity, self.constitution, self.hp, self.stat_modifiers,
+            self.skills, self.total()
+        )
+    }
+}
+
+impl AttributePower {
+    pub(crate) fn score(self) -> AttributeScore {
+        let mut score = AttributeScore {
+            strength: self.strength_index.wrapping_mul(100),
+            stat_modifiers: self.stat_modifiers.into_iter().fold(0, i32::wrapping_add),
+            skills: self.skills.score(),
+            ..AttributeScore::default()
+        };
+        if let Some(casting) = self.casting {
+            score.casting_stat = casting.stat_index.wrapping_mul(500);
+            let mana_weight = if casting.worships_mana { 255 } else { 155 };
+            score.mana = (casting.mana_adjustment / 2).wrapping_mul(mana_weight);
+            score.spell_failure = (100 - i32::from(casting.first_spell_chance)) * 100;
+            if casting.zero_fail_chance.is_some_and(|chance| chance <= 0) {
+                score.spell_failure += 30_000;
+            }
+        }
+        if self.dexterity_index <= 37 {
+            score.dexterity = self.dexterity_index.wrapping_mul(120);
+        }
+        if self.constitution_index <= 37 {
+            let (constitution_weight, hp_threshold, hp_weight) = if self.worships_hp {
+                (250, 800, 450)
+            } else {
+                (150, 500, 350)
+            };
+            score.constitution = self.constitution_index.wrapping_mul(constitution_weight);
+            // The higher HP threshold still uses the donor's 175,000-point base.
+            score.hp = if self.hp_adjustment < hp_threshold {
+                self.hp_adjustment.wrapping_mul(hp_weight)
+            } else {
+                (self.hp_adjustment - hp_threshold).wrapping_mul(100).wrapping_add(175_000)
+            };
+        }
+        score
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn attribute_power_preserves_hp_thresholds_and_stat_caps() {
+        let input = AttributePower {
+            dexterity_index: 37,
+            constitution_index: 37,
+            hp_adjustment: 799,
+            worships_hp: true,
+            ..AttributePower::default()
+        };
+        let score = input.score();
+        assert_eq!((score.dexterity, score.constitution, score.hp), (4_440, 9_250, 359_550));
+        assert_eq!(AttributePower { hp_adjustment: 800, ..input }.score().hp, 175_000);
+        let score = AttributePower { constitution_index: 38, ..input }.score();
+        assert_eq!((score.constitution, score.hp), (0, 0));
+        assert_eq!(AttributePower {
+            hp_adjustment: 501,
+            worships_hp: false,
+            ..input
+        }.score().hp, 175_100);
+    }
+
+    #[test]
+    fn attribute_power_uses_the_second_chance_only_for_zero_fail() {
+        let casting = CastingPower {
+            stat_index: 10,
+            mana_adjustment: -3,
+            worships_mana: true,
+            first_spell_chance: 20,
+            zero_fail_chance: Some(0),
+        };
+        let input = AttributePower {
+            casting: Some(casting),
+            skills: SkillPower { saving_throw: 100, ..SkillPower::default() },
+            ..AttributePower::default()
+        };
+        let score = input.score();
+        assert_eq!((score.casting_stat, score.mana, score.spell_failure), (5_000, -255, 38_000));
+        assert_eq!(score.skills, 12_500);
+        let without_zero_fail = CastingPower { zero_fail_chance: None, ..casting };
+        assert_eq!(AttributePower { casting: Some(without_zero_fail), ..input }.score().spell_failure, 8_000);
+    }
 
     #[test]
     fn weapon_shares_keep_the_slays_that_the_stronger_flags_do_not_replace() {

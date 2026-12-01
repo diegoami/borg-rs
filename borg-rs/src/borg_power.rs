@@ -37,12 +37,11 @@ use crate::borg_headers::borg_trait_h::*;
 use crate::headers::list_player_flags_h::PF_ZERO_FAIL;
 use crate::headers::list_stats_h::{STAT_CON, STAT_DEX, STAT_INT, STAT_STR, STAT_WIS};
 use crate::headers::list_tvals_h::{TV_ARROW, TV_DIGGING, TV_POTION, TV_SCROLL};
-use crate::headers::player_h::STAT_MAX;
 use crate::state::BorgState;
 use crate::track_r;
 use crate::track_r::power::{
-    LauncherPower, LauncherScore, MobilityPower, MobilityScore, WeaponModifiers, WeaponPower,
-    WeaponScore,
+    AttributePower, AttributeScore, CastingPower, LauncherPower, LauncherScore, MobilityPower,
+    MobilityScore, SkillPower, WeaponModifiers, WeaponPower, WeaponScore,
 };
 use crate::engine;
 
@@ -698,6 +697,132 @@ fn mobility_inputs(st: &BorgState) -> MobilityPower {
     }
 }
 
+fn attribute_inputs(st: &BorgState) -> AttributePower {
+    let tr = |i| st.borg.tr(i);
+    let strength_index = tr(BI_STR_INDEX);
+    let spell_stat = borg_spell_stat();
+    let casting = (spell_stat >= 0).then(|| CastingPower {
+        stat_index: tr(BI_STR_INDEX + spell_stat as u32),
+        worships_mana: st.cfg(BORG_WORSHIPS_MANA) != 0,
+        mana_adjustment: tr(BI_SP_ADJ),
+        first_spell_chance: engine::spell_chance(0),
+        zero_fail_chance: engine::player_has(PF_ZERO_FAIL).then(|| engine::spell_chance(0)),
+    });
+
+    AttributePower {
+        strength_index,
+        casting,
+        dexterity_index: tr(BI_DEX_INDEX),
+        constitution_index: tr(BI_CON_INDEX),
+        hp_adjustment: tr(BI_HP_ADJ),
+        worships_hp: st.cfg(BORG_WORSHIPS_HP) != 0,
+        stat_modifiers: std::array::from_fn(|i| tr(BI_ASTR + i as u32)),
+        skills: SkillPower {
+            physical_disarm: tr(BI_DISP),
+            magical_disarm: tr(BI_DISM),
+            device: tr(BI_DEV),
+            saving_throw: tr(BI_SAV),
+            stealth: tr(BI_STL),
+            search: tr(BI_SRCH),
+            melee: tr(BI_THN),
+            shooting: tr(BI_THB),
+            throwing: tr(BI_THT),
+            digging: tr(BI_DIG),
+        },
+    }
+}
+
+fn native_attribute_power(input: AttributePower) -> AttributeScore {
+    let mut score = AttributeScore {
+        strength: add(0, i64::from(input.strength_index) * 100),
+        ..AttributeScore::default()
+    };
+
+    // Reward spell stat bonus
+    if let Some(casting) = input.casting {
+        score.casting_stat = add(0, i64::from(casting.stat_index) * 500);
+
+        // Bonus for sp.
+        if casting.worships_mana {
+            score.mana = add(0, i64::from(casting.mana_adjustment / 2) * 255);
+        } else {
+            score.mana = add(0, i64::from(casting.mana_adjustment / 2) * 155);
+        }
+
+        // bonus for low fail rate
+        score.spell_failure = (100 - i32::from(casting.first_spell_chance)).wrapping_mul(100);
+
+        // should try to get min fail to 0
+        if let Some(chance) = casting.zero_fail_chance {
+            if i32::from(chance) < 1 {
+                score.spell_failure = add(score.spell_failure, 30000);
+            }
+        }
+    }
+
+    // Dexterity Bonus --good for attacking and ac
+    if input.dexterity_index <= 37 {
+        // Reward bonus
+        score.dexterity = add(0, i64::from(input.dexterity_index) * 120);
+    }
+
+    // Constitution Bonus
+    if input.constitution_index <= 37 {
+        if input.worships_hp {
+            score.constitution = add(0, i64::from(input.constitution_index) * 250);
+            // Reward hp bonus
+            // This is a bit weird because we are not really giving
+            // a bonus for what hp you have, but the 'bonus'
+            // hp you get getting over 800hp is very important.
+            if input.hp_adjustment < 800 {
+                score.hp = add(0, i64::from(input.hp_adjustment) * 450);
+            } else {
+                score.hp = add(0, i64::from(input.hp_adjustment - 800) * 100 + 350 * 500);
+            }
+        } else {
+            // does not worship hp
+            score.constitution = add(0, i64::from(input.constitution_index) * 150);
+            // Reward hp bonus
+            // This is a bit weird because we are not really giving
+            // a bonus for what hp you have, but the 'bonus'
+            // hp you get getting over 500hp is very important.
+            if input.hp_adjustment < 500 {
+                score.hp = add(0, i64::from(input.hp_adjustment) * 350);
+            } else {
+                score.hp = add(0, i64::from(input.hp_adjustment - 500) * 100 + 350 * 500);
+            }
+        }
+    }
+
+    // HACK - a small bonus for adding to stats even above max.
+    //        This will allow us to swap a ring of int +6 for
+    //        our ring of int +2 even though we are at max int because
+    //        we are wielding a weapon that has +4 int
+    //        later it might be nice to swap to a weapon that does not
+    //        have an int bonus
+    for modifier in input.stat_modifiers {
+        score.stat_modifiers = addi(score.stat_modifiers, modifier);
+    }
+
+    // Tiny rewards
+    score.skills = add(score.skills, i64::from(input.skills.physical_disarm) * 2);
+    score.skills = add(score.skills, i64::from(input.skills.magical_disarm) * 2);
+    score.skills = add(score.skills, i64::from(input.skills.device) * 25);
+    score.skills = add(score.skills, i64::from(input.skills.saving_throw) * 25);
+    // perfect saves are very nice
+    if input.skills.saving_throw > 99 {
+        score.skills = addi(score.skills, 10000);
+    }
+    score.skills = add(score.skills, i64::from(input.skills.stealth) * 2);
+    score.skills = add(score.skills, i64::from(input.skills.search));
+    score.skills = add(score.skills, i64::from(input.skills.melee) * 5);
+    score.skills = add(score.skills, i64::from(input.skills.shooting) * 35);
+    score.skills = add(score.skills, i64::from(input.skills.throwing) * 2);
+    score.skills = add(score.skills, i64::from(input.skills.digging) * 2);
+
+    score
+}
+
 /// Helper function -- calculate "power" of equipment.
 pub(crate) fn borg_power_equipment(st: &BorgState) -> i32 {
     let tr = |i: u32| st.borg.tr(i);
@@ -722,95 +847,10 @@ pub(crate) fn borg_power_equipment(st: &BorgState) -> i32 {
         native_mobility_power(st),
     ));
 
-    // Reward strength bonus
-    value = add(value, i64::from(tr(BI_STR_INDEX)) * 100);
-
-    // Reward spell stat bonus
-    let spell_stat = borg_spell_stat();
-    if spell_stat >= 0 {
-        value = add(value, i64::from(tr(BI_STR_INDEX + spell_stat as u32)) * 500);
-
-        // Bonus for sp.
-        if cfg(BORG_WORSHIPS_MANA) {
-            value = add(value, i64::from(tr(BI_SP_ADJ) / 2) * 255);
-        } else {
-            value = add(value, i64::from(tr(BI_SP_ADJ) / 2) * 155);
-        }
-
-        // bonus for low fail rate
-        value = addi(
-            value,
-            (100 - i32::from(engine::spell_chance(0))).wrapping_mul(100),
-        );
-
-        // should try to get min fail to 0
-        if engine::player_has(PF_ZERO_FAIL) {
-            // other fail rates
-            if i32::from(engine::spell_chance(0)) < 1 {
-                value = add(value, 30000);
-            }
-        }
-    }
-
-    // Dexterity Bonus --good for attacking and ac
-    if tr(BI_DEX_INDEX) <= 37 {
-        // Reward bonus
-        value = add(value, i64::from(tr(BI_DEX_INDEX)) * 120);
-    }
-
-    // Constitution Bonus
-    if tr(BI_CON_INDEX) <= 37 {
-        if cfg(BORG_WORSHIPS_HP) {
-            value = add(value, i64::from(tr(BI_CON_INDEX)) * 250);
-            // Reward hp bonus
-            // This is a bit weird because we are not really giving
-            // a bonus for what hp you have, but the 'bonus'
-            // hp you get getting over 800hp is very important.
-            if tr(BI_HP_ADJ) < 800 {
-                value = add(value, i64::from(tr(BI_HP_ADJ)) * 450);
-            } else {
-                value = add(value, i64::from(tr(BI_HP_ADJ) - 800) * 100 + 350 * 500);
-            }
-        } else {
-            // does not worship hp
-            value = add(value, i64::from(tr(BI_CON_INDEX)) * 150);
-            // Reward hp bonus
-            // This is a bit weird because we are not really giving
-            // a bonus for what hp you have, but the 'bonus'
-            // hp you get getting over 500hp is very important.
-            if tr(BI_HP_ADJ) < 500 {
-                value = add(value, i64::from(tr(BI_HP_ADJ)) * 350);
-            } else {
-                value = add(value, i64::from(tr(BI_HP_ADJ) - 500) * 100 + 350 * 500);
-            }
-        }
-    }
-
-    // HACK - a small bonus for adding to stats even above max.
-    //        This will allow us to swap a ring of int +6 for
-    //        our ring of int +2 even though we are at max int because
-    //        we are wielding a weapon that has +4 int
-    //        later it might be nice to swap to a weapon that does not
-    //        have an int bonus
-    for i in 0..STAT_MAX {
-        value = addi(value, tr(BI_ASTR + i));
-    }
-
-    // Tiny rewards
-    value = add(value, i64::from(tr(BI_DISP)) * 2);
-    value = add(value, i64::from(tr(BI_DISM)) * 2);
-    value = add(value, i64::from(tr(BI_DEV)) * 25);
-    value = add(value, i64::from(tr(BI_SAV)) * 25);
-    // perfect saves are very nice
-    if tr(BI_SAV) > 99 {
-        value = addi(value, 10000);
-    }
-    value = add(value, i64::from(tr(BI_STL)) * 2);
-    value = add(value, i64::from(tr(BI_SRCH)));
-    value = add(value, i64::from(tr(BI_THN)) * 5);
-    value = add(value, i64::from(tr(BI_THB)) * 35);
-    value = add(value, i64::from(tr(BI_THT)) * 2);
-    value = add(value, i64::from(tr(BI_DIG)) * 2);
+    value = value.wrapping_add(track_r::attribute_power(
+        attribute_inputs(st),
+        native_attribute_power,
+    ));
 
     // *** Reward current flags ***
 
