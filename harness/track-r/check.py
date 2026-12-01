@@ -48,13 +48,9 @@ SAVED_COVERAGE = frozenset({
     "attack_wait_effects", "device_failure", "device_readiness", "activation_match", "backup_swap",
     "recall_wait",
 })
-SAVED_EFFECTS = ("clear_combat_waiting", "wear_trial", "flow_tie_draw", "flow_cache_reset", "dungeon_phase", "recall_wait",
-                 "trade_Buy", "trade_Sell", "trade_TakeFromHome", "trade_DepositAtHome",
-                 "command_Buy", "command_Sell", "command_TakeFromHome", "command_DepositAtHome")
 ZOO_COVERAGE = frozenset({"back_away_tie"})
 STREAMS = ("keys.log", "messages.log", "state.log", "summary.json")
 EFFECTS_LOG = "track-r-effects.jsonl"
-FLOW_OBSERVATIONS = {"flow_tie_draw", "flow_cache_reset"}
 DUNGEON_PHASE_ACTIONS = {
     "Encounter": 18,
     "Resources": 21,
@@ -62,6 +58,11 @@ DUNGEON_PHASE_ACTIONS = {
     "VaultSearch": 6,
     "DeepSearch": 4,
 }
+DUNGEON_PHASE_EFFECTS = tuple(f"dungeon_{phase}" for phase in DUNGEON_PHASE_ACTIONS)
+SAVED_EFFECTS = ("clear_combat_waiting", "wear_trial", "flow_tie_draw", "flow_cache_reset", "recall_wait",
+                 "trade_Buy", "trade_Sell", "trade_TakeFromHome", "trade_DepositAtHome",
+                 "command_Buy", "command_Sell", "command_TakeFromHome", "command_DepositAtHome",
+                 *DUNGEON_PHASE_EFFECTS)
 REST_EFFECTS = {
     "healing": (("note", None), ("keys", ord("&")), ("reset_bounce", None),
                 ("reset_invisibility", None)),
@@ -299,7 +300,12 @@ def valid_fingerprint(checksum):
             and all(digit in "0123456789abcdef" for digit in checksum))
 
 
-def flow_observation(event, counts, path):
+# These standalone navigation observations may precede the stair outcome.
+# The outcome and cleanup records must still arrive together and in order.
+STAIR_OBSERVATIONS = {"flow_tie_draw", "flow_cache_reset", "dungeon_phase", "recall_wait"}
+
+
+def navigation_observation(event, counts, path):
     kind = event["event"]
     if kind == "flow_tie_draw":
         bound, draw = event["bound"], event["draw"]
@@ -308,6 +314,16 @@ def flow_observation(event, counts, path):
     elif kind == "flow_cache_reset":
         if any(event[field] is not True for field in ("grid_flags_cleared", "queue_reset", "consumed")):
             raise ValueError(f"{path}: flow cache reset left stale state")
+    elif kind == "dungeon_phase":
+        phase, attempts, succeeded = event["phase"], event["attempts"], event["succeeded"]
+        limit = DUNGEON_PHASE_ACTIONS[phase]
+        if (type(attempts) is not int or type(succeeded) is not bool
+                or not 1 <= attempts <= limit or (not succeeded and attempts != limit)):
+            raise ValueError(f"{path}: invalid dungeon {phase} stop")
+        counts[f"dungeon_{phase}"] += 1
+    elif kind == "recall_wait":
+        if event["queue_matches"] is not True:
+            raise ValueError(f"{path}: recall wait did not queue its original keys")
     counts[kind] += 1
 
 
@@ -322,7 +338,7 @@ def effect_receipt(path, policy_calls):
                            "trade_trial", "trade_Buy", "trade_Sell", "trade_TakeFromHome",
                            "trade_DepositAtHome", "trade_command", "command_Buy", "command_Sell",
                            "command_TakeFromHome", "command_DepositAtHome", "flow_tie_draw", "flow_cache_reset",
-                           "recall_wait", "dungeon_phase", *(f"dungeon_{phase}" for phase in DUNGEON_PHASE_ACTIONS)), 0)
+                           "recall_wait", "dungeon_phase", *DUNGEON_PHASE_EFFECTS), 0)
     with path.open() as stream:
         rows = (json.loads(line) for line in stream)
         for event in rows:
@@ -390,20 +406,8 @@ def effect_receipt(path, policy_calls):
                     raise ValueError(f"{path}: {trial} trade command order or goal reset differs")
                 counts[kind] += 1
                 counts[f"command_{trial}"] += 1
-            elif kind in FLOW_OBSERVATIONS:
-                flow_observation(event, counts, path)
-            elif kind == "dungeon_phase":
-                phase, attempts, succeeded = event["phase"], event["attempts"], event["succeeded"]
-                limit = DUNGEON_PHASE_ACTIONS[phase]
-                if (type(attempts) is not int or type(succeeded) is not bool
-                        or not 1 <= attempts <= limit or (not succeeded and attempts != limit)):
-                    raise ValueError(f"{path}: invalid dungeon {phase} stop")
-                counts[kind] += 1
-                counts[f"dungeon_{phase}"] += 1
-            elif kind == "recall_wait":
-                if event["queue_matches"] is not True:
-                    raise ValueError(f"{path}: recall wait did not queue its original keys")
-                counts[kind] += 1
+            elif kind in STAIR_OBSERVATIONS:
+                navigation_observation(event, counts, path)
             elif kind == "clear_combat_waiting":
                 if event["waiting"] is not False:
                     raise ValueError(f"{path}: combat wait flag was not cleared")
@@ -469,8 +473,8 @@ def effect_receipt(path, policy_calls):
                 counts[f"{rest_kind}_rest"] += 1
             elif kind == "desperate":
                 result = next(rows, {})
-                while result.get("event") in FLOW_OBSERVATIONS:
-                    flow_observation(result, counts, path)
+                while result.get("event") in STAIR_OBSERVATIONS:
+                    navigation_observation(result, counts, path)
                     result = next(rows, {})
                 closed = next(rows, {})
                 if (event.get("active") is not True or closed != {"event": "desperate", "active": False}

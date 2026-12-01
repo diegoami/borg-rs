@@ -323,6 +323,9 @@ fn native_direct_grid(path: DirectPath, n: i32) -> DirectGrid {
     let (x2, y2) = (path.end.x, path.end.y);
     let ay = if y2 < y1 { y1 - y2 } else { y2 - y1 };
     let ax = if x2 < x1 { x1 - x2 } else { x2 - x1 };
+    if ay == 0 && ax == 0 {
+        return path.start;
+    }
     if ay > ax {
         let shift = (n * ax + (ay - 1) / 2) / ay;
         DirectGrid {
@@ -924,12 +927,9 @@ mod tests {
         for dx in -8_i32..=8 {
             for dy in -8_i32..=8 {
                 let distance = dx.abs().max(dy.abs());
-                if distance == 0 {
-                    continue;
-                }
                 let end = DirectGrid { x: start.x + dx, y: start.y + dy };
                 let path = DirectPath { start, end };
-                for step in 1..=distance {
+                for step in 0..=distance {
                     assert_eq!(native_direct_grid(path, step), path.grid(step));
                 }
                 assert_eq!(path.grid(distance), end);

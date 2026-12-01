@@ -30,9 +30,17 @@ workflows and retained receipts. The gate compares native Rust, candidate
 `check`, and candidate `switch` in four fresh starts, six saved starts and two
 Zoo runs of eighteen starts each. The Zoo runs use the same births at 100,000
 and 300,000 engine-turn caps with stock settings and no cheat death. The saved
-controls include constructed deep fixtures, the 3,000,001-turn Warrior save
-and a Paladin continuation that waits for recall. Saved trade coverage requires
-all four shop and home trial and command kinds.
+controls include constructed deep fixtures and the 3,000,001-turn Warrior
+save. The depth-65 Dwarf Priest fixture (seed `614`) supplies the recall
+waits. The saved gate requires each of the five dungeon phases and all four
+shop and home trial and command kinds in both candidate modes.
+
+The 300,000-turn suite is a checkpoint measurement. Hosted CI runs it for
+the R5 review branch and retains its receipts in the artifact linked from
+the checkpoint PR. To repeat the measurement on another branch, pass
+`--zoo-checkout <pinned-checkout> --zoo-suite classes-18-300k` to
+`harness/track-r/check.py` with that branch's exact candidate build and
+the pinned donor build.
 
 Review the decision arithmetic, execution order, cache transitions, and
 replay identities across both R4 and R5. Verify the longer Zoo step completed
