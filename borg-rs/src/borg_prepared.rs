@@ -31,8 +31,8 @@ use crate::borg_headers::borg_h::{
 use crate::borg_headers::borg_magic_h::TELEPORT_LEVEL;
 use crate::borg_headers::borg_trait_h::{
     BI_ACCW, BI_ACLW, BI_ACSW, BI_AESCAPE, BI_AEZHEAL, BI_AFUEL, BI_AHEAL, BI_ALIFE, BI_APHASE,
-    BI_ASPEED, BI_ATELEPORT, BI_ATELEPORTLVL, BI_CDEPTH, BI_CLASS, BI_CON, BI_DEX, BI_DINV,
-    BI_ESP, BI_FOOD, BI_FRACT, BI_KING, BI_LIGHT, BI_MAXCLEVEL, BI_MAXDEPTH, BI_MAXHP, BI_MAXSP,
+    BI_ATELEPORT, BI_ATELEPORTLVL, BI_CDEPTH, BI_CLASS, BI_CON, BI_DEX, BI_DINV,
+    BI_ESP, BI_FOOD, BI_FRACT, BI_KING, BI_LIGHT, BI_MAXCLEVEL, BI_MAXDEPTH, BI_MAXHP,
     BI_RACID, BI_RCOLD, BI_RECALL, BI_RELEC, BI_SHLIFE, BI_SINV, BI_SPEED, BI_SRACID,
     BI_SRBLIND, BI_SRCOLD, BI_SRCONF, BI_SRDIS, BI_SRELEC, BI_SRFIRE, BI_SRKAOS, BI_SRPOIS,
     BI_STR,
@@ -40,17 +40,11 @@ use crate::borg_headers::borg_trait_h::{
 use crate::state::BorgState;
 use crate::engine;
 use crate::track_r;
+use crate::track_r::minimum::{
+    EarlyMinimum, LateMinimum, CLASS_BLACKGUARD, CLASS_DRUID, CLASS_MAGE, CLASS_NECROMANCER,
+    CLASS_PALADIN, CLASS_PRIEST, CLASS_RANGER, CLASS_ROGUE, CLASS_WARRIOR,
+};
 use crate::track_r::prepared::{PreparationCheck, Restock};
-
-const CLASS_WARRIOR: i32 = 0;
-const CLASS_MAGE: i32 = 1;
-const CLASS_DRUID: i32 = 2;
-const CLASS_PRIEST: i32 = 3;
-const CLASS_NECROMANCER: i32 = 4;
-const CLASS_PALADIN: i32 = 5;
-const CLASS_ROGUE: i32 = 6;
-const CLASS_RANGER: i32 = 7;
-const CLASS_BLACKGUARD: i32 = 8;
 
 /// borg-prepared.c globals: track how many uniques are around at your
 /// depth (set by `borg_update()`).
@@ -182,6 +176,74 @@ fn borg_prepared_aux(st: &mut BorgState, depth: i32) -> Option<&'static str> {
         return None;
     }
 
+    let b = &st.borg;
+    let risky = st.cfg(BORG_PLAYS_RISKY) != 0;
+    let early = EarlyMinimum {
+        depth,
+        current_depth: b.tr(BI_CDEPTH),
+        class: b.tr(BI_CLASS),
+        level: b.tr(BI_MAXCLEVEL),
+        hp: b.tr(BI_MAXHP),
+        risky,
+        light: b.tr(BI_LIGHT),
+        food: b.tr(BI_FOOD),
+        fuel: b.tr(BI_AFUEL),
+        cure_light: b.tr(BI_ACLW),
+        cure_serious: b.tr(BI_ACSW),
+        cure_critical: b.tr(BI_ACCW),
+        recall: b.tr(BI_RECALL),
+        teleport: b.tr(BI_ATELEPORT),
+        escape: b.tr(BI_AESCAPE),
+        see_invisible: b.tr(BI_SINV) != 0,
+        detect_invisible: b.tr(BI_DINV) != 0,
+        telepathy: b.tr(BI_ESP) != 0,
+        free_action: b.tr(BI_FRACT) != 0,
+        fire: b.tr(BI_SRFIRE) != 0,
+        acid: b.tr(BI_RACID),
+        cold: b.tr(BI_RCOLD),
+        electricity: b.tr(BI_RELEC),
+        strength: b.tr(BI_STR),
+    };
+    let reason = track_r::minimum_early(early, || native_minimum_early(st, depth));
+    if reason.is_some() || depth <= 20 {
+        return reason;
+    }
+
+    // Only the deeper checks consult the engine's casting stat.
+    let spell_stat = borg_spell_stat();
+    let casting_stat = (spell_stat != -1).then(|| b.trait_[(BI_STR as i32 + spell_stat) as usize]);
+    let late = LateMinimum {
+        depth,
+        class: b.tr(BI_CLASS),
+        level: b.tr(BI_MAXCLEVEL),
+        risky,
+        hp: b.tr(BI_MAXHP),
+        casting_stat,
+        strength: b.tr(BI_STR),
+        dexterity: b.tr(BI_DEX),
+        constitution: b.tr(BI_CON),
+        cold: b.tr(BI_SRCOLD) != 0,
+        electricity: b.tr(BI_SRELEC) != 0,
+        acid: b.tr(BI_SRACID) != 0,
+        poison: b.tr(BI_SRPOIS) != 0,
+        confusion: b.tr(BI_SRCONF) != 0,
+        blindness: b.tr(BI_SRBLIND) != 0,
+        chaos: b.tr(BI_SRKAOS) != 0,
+        disenchantment: b.tr(BI_SRDIS) != 0,
+        teleport: b.tr(BI_ATELEPORT),
+        escape: b.tr(BI_AESCAPE),
+        cure_serious: b.tr(BI_ACSW),
+        cure_critical: b.tr(BI_ACCW),
+        heal: b.tr(BI_AHEAL),
+        extra_heal: b.tr(BI_AEZHEAL),
+        speed: b.tr(BI_SPEED),
+        hold_life: b.tr(BI_SHLIFE) != 0,
+        telepathy: b.tr(BI_ESP) != 0,
+    };
+    track_r::minimum_late(late, || native_minimum_late(st, depth, casting_stat))
+}
+
+fn native_minimum_early(st: &BorgState, depth: i32) -> Option<&'static str> {
     let b = &st.borg;
     let risky = st.cfg(BORG_PLAYS_RISKY) != 0;
 
@@ -448,10 +510,18 @@ fn borg_prepared_aux(st: &mut BorgState, depth: i32) -> Option<&'static str> {
         return Some("low STR");
     }
 
-    let spell_stat = borg_spell_stat();
-    // `borg.trait[BI_STR + spell_stat]`
-    let spell_stat_trait = || b.trait_[(BI_STR as i32 + spell_stat) as usize];
-    if spell_stat != -1 && spell_stat_trait() < 7 {
+    None
+}
+
+fn native_minimum_late(
+    st: &BorgState,
+    depth: i32,
+    casting_stat: Option<i32>,
+) -> Option<&'static str> {
+    let b = &st.borg;
+    let risky = st.cfg(BORG_PLAYS_RISKY) != 0;
+
+    if casting_stat.is_some_and(|stat| stat < 7) {
         return Some("low spell stat");
     }
     if b.tr(BI_DEX) < 7 {
@@ -559,7 +629,7 @@ fn borg_prepared_aux(st: &mut BorgState, depth: i32) -> Option<&'static str> {
         return Some("STR < 16");
     }
 
-    if spell_stat != -1 && spell_stat_trait() < 16 {
+    if casting_stat.is_some_and(|stat| stat < 16) {
         return Some("spell stat < 16");
     }
     if b.tr(BI_DEX) < 16 {
@@ -598,7 +668,7 @@ fn borg_prepared_aux(st: &mut BorgState, depth: i32) -> Option<&'static str> {
         return Some("str < 18(40)");
     }
 
-    if spell_stat != -1 && spell_stat_trait() < 18 + 100 {
+    if casting_stat.is_some_and(|stat| stat < 18 + 100) {
         return Some("spell stat needs to be max");
     }
     if b.tr(BI_DEX) < 18 + 60 {
@@ -682,33 +752,6 @@ fn borg_prepared_aux(st: &mut BorgState, depth: i32) -> Option<&'static str> {
         return None;
     }
 
-    // *** Essential Items for Level 100 ***
-
-    // must have lots of restore mana to go after MORGOTH
-    if b.tr(BI_KING) == 0 {
-        let iv = &st.item_val;
-        if b.tr(BI_MAXSP) > 100 && b.has[iv.kv_potion_restore_mana as usize] < 15 {
-            return Some("10 restore mana");
-        }
-
-        // must have lots of heal
-        if b.has[iv.kv_potion_healing as usize] < 5 {
-            return Some("5 Heal");
-        }
-
-        // must have lots of ez-heal
-        if b.tr(BI_AEZHEAL) + b.tr(BI_ALIFE) < 15 {
-            return Some("15 *heal* or life");
-        }
-
-        // must have lots of speed
-        if b.tr(BI_ASPEED) < 10 {
-            return Some("10 speed potions");
-        }
-    }
-
-    // Its good to be the king
-    // (C: `if (depth <= 127) return NULL;`, then all bases covered)
     None
 }
 
