@@ -231,7 +231,7 @@ def main(argv=None):
     parser.add_argument('--timeout', type=int, default=120)
     parser.add_argument('--stall-timeout', type=int, default=30, help='seconds without world-turn progress in flushed native frames (falls back to the key log)')
     parser.add_argument('--ref', default='HEAD', help='committed borg-rs source pinned before collection')
-    parser.add_argument('--build', type=Path, help='complete compatible toolkit cache directory containing prepared.json for --ref')
+    parser.add_argument('--build', type=Path, help='complete compatible toolkit cache directory containing prepared.json for --ref and matching the current toolchain')
     parser.add_argument('--output', type=Path, help='new directory under harness/out or BORG_DEATH_WORKFLOW_DIR')
     parser.add_argument('--death-issue', default=None, help='optional discussion link; never borrow a C repository issue')
     parser.add_argument('--keys', type=int, default=50000, help='independent Rust Borg event cap per game')
@@ -267,7 +267,7 @@ def main(argv=None):
         output.mkdir(parents=True, exist_ok=False)
         ui.section('Prospective plan')
         print(f'Pinned source: {commit}\nProspective seeds: {seeds}\nEvidence: {output}', flush=True)
-        print(f'Limits per game: {args.turns} engine ticks, {args.keys} Borg events, {args.timeout} wall seconds, {args.stall_timeout} unchanged-clock seconds', flush=True)
+        print(f'Limits per game: {args.turns} engine ticks, {args.keys} Borg events, {args.timeout} wall seconds, {args.stall_timeout} seconds without world-turn progress', flush=True)
         with ui.native_lock():
             return collect(args, output, births, commit)
     except (OSError, ValueError, KeyError, subprocess.SubprocessError, KeyboardInterrupt) as error:
