@@ -37,6 +37,7 @@ pub(crate) enum Effect {
     CombatHealingDraw(i32),
     AttackRoll { draw: i32, threshold: i32 },
     WearTrial { pack_restored: bool, equipment_restored: bool, hole_quantity: u8 },
+    WearCommand { remove_ring: bool, queue_matches: bool },
     TradeTrial { trial: TradeTrial, inventory_restored: bool, ware_restored: bool },
     TradeCommand { trial: TradeTrial, queue_matches: bool, goals_cleared: bool },
     FlowTieDraw { bound: u32, draw: i32 },
@@ -82,6 +83,9 @@ impl Effect {
             }
             Self::WearTrial { pack_restored, equipment_restored, hole_quantity } => {
                 writeln!(out, "{{\"event\":\"wear_trial\",\"pack_restored\":{pack_restored},\"equipment_restored\":{equipment_restored},\"hole_quantity\":{hole_quantity}}}")
+            }
+            Self::WearCommand { remove_ring, queue_matches } => {
+                writeln!(out, "{{\"event\":\"wear_command\",\"remove_ring\":{remove_ring},\"queue_matches\":{queue_matches}}}")
             }
             Self::TradeTrial { trial, inventory_restored, ware_restored } => {
                 writeln!(out, "{{\"event\":\"trade_trial\",\"trial\":\"{trial:?}\",\"inventory_restored\":{inventory_restored},\"ware_restored\":{ware_restored}}}")

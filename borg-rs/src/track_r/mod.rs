@@ -21,6 +21,7 @@ pub(crate) mod light;
 pub(crate) mod minimum;
 pub(crate) mod navigation;
 pub(crate) mod equipment_details;
+pub(crate) mod home_power;
 pub(crate) mod inventory_power;
 pub(crate) mod inventory_valuation;
 pub(crate) mod power;
@@ -184,9 +185,11 @@ enum Entry {
     BookPower,
     PackEncumbrance,
     FormulaAdjustments,
+    HomeEquipment,
+    HomeInventory,
 }
 
-const ENTRIES: [Entry; 122] = [
+const ENTRIES: [Entry; 124] = [
     Entry::WallLike,
     Entry::MonsterDanger,
     Entry::GridDanger,
@@ -309,6 +312,8 @@ const ENTRIES: [Entry; 122] = [
     Entry::BookPower,
     Entry::PackEncumbrance,
     Entry::FormulaAdjustments,
+    Entry::HomeEquipment,
+    Entry::HomeInventory,
 ];
 
 impl Entry {
@@ -436,6 +441,8 @@ impl Entry {
             Self::BookPower => "book_power",
             Self::PackEncumbrance => "pack_encumbrance",
             Self::FormulaAdjustments => "formula_adjustments",
+            Self::HomeEquipment => "home_equipment",
+            Self::HomeInventory => "home_inventory",
         }
     }
 }
@@ -1260,6 +1267,20 @@ pub(crate) fn formula_adjustments(
     native: fn(inventory_valuation::FormulaAdjustments) -> i32,
 ) -> i32 {
     decide(Entry::FormulaAdjustments, native(input), || input.score(), || format!("\"{input:?}\""))
+}
+
+pub(crate) fn home_equipment(
+    input: home_power::HomeEquipment<'_>,
+    native: fn(home_power::HomeEquipment<'_>) -> i32,
+) -> i32 {
+    decide(Entry::HomeEquipment, native(input), || input.score(), || format!("\"{input:?}\""))
+}
+
+pub(crate) fn home_inventory(
+    input: home_power::HomeInventory<'_>,
+    native: fn(home_power::HomeInventory<'_>) -> i32,
+) -> i32 {
+    decide(Entry::HomeInventory, native(input), || input.score(), || format!("\"{input:?}\""))
 }
 
 pub(crate) fn stair_leash(
