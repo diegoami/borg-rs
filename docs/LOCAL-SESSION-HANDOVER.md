@@ -1,6 +1,8 @@
-# Local checkpoint — 2026-11-10 (C milestone10)
+# Local checkpoint — 2026-11-10 (C milestone 10)
 
-## C milestone10 adoption (current)
+This handover records the milestone-10 session. Later carries are listed in the [adoption index](adoption/status.json).
+
+## C milestone 10 adoption
 
 Owner direction (2026-11-10): after `4.2.6-impact-v9`, carry C milestone10.
 Target better-borg-c `6944d88e87d02e9d24e85438d25f0c6ef864c170`, tag
