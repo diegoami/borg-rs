@@ -72,6 +72,7 @@ use crate::track_r::dungeon::{
     BORG_STUFF_FEELING,
 };
 use crate::track_r::effects::Effect;
+use crate::track_r::light::{GridLightAction, LightCheck, LightGrid};
 use crate::track_r::navigation::RecallWait;
 
 /// `GOAL_TAKE` (borg-flow.h)
@@ -224,17 +225,57 @@ pub(crate) fn wait_for_recall(st: &mut BorgState, wait: RecallWait) -> bool {
     true
 }
 
+fn native_light_check(input: LightCheck) -> bool {
+    match input {
+        LightCheck::CheckFuel { vanilla, quantity, timeout } => {
+            !vanilla && quantity != 0 && timeout <= 3
+        }
+        LightCheck::Emergency { depth, unlit, dying } => (unlit || dying) && depth >= 1,
+        LightCheck::MissingMana { current, maximum } => current < maximum && maximum > 0,
+        LightCheck::RestOnGrid { glowing, necromancer, weak } => (glowing || necromancer) && !weak,
+        LightCheck::SafeToRest { adjacent_monster, regional_fear, monster_fear, hp } => {
+            !(adjacent_monster || regional_fear > hp / 10 || monster_fear > hp / 10)
+        }
+        LightCheck::Scan { last_cast, elapsed } => last_cast == 0 || elapsed > 7,
+    }
+}
+
+fn native_light_grid(grid: LightGrid) -> GridLightAction {
+    if (FEAT_RUBBLE..=FEAT_PERM).contains(&grid.feature) {
+        return GridLightAction::Skip;
+    }
+    if (grid.feature == FEAT_OPEN || grid.feature == FEAT_BROKEN) && grid.at_player {
+        return GridLightAction::InspectDoor;
+    }
+    if !grid.necromancer {
+        if grid.dark || grid.feature == FEAT_NONE || !grid.marked || !grid.glowing {
+            return GridLightAction::Light;
+        }
+    } else if !grid.dark || grid.feature == FEAT_NONE || !grid.marked || grid.glowing {
+        return GridLightAction::Darken;
+    }
+    GridLightAction::Skip
+}
+
 /// Attempt a series of maneuvers to stay alive when you run out of light
 pub fn borg_think_dungeon_light(st: &mut BorgState) -> bool {
+    let check = |input| track_r::light_check(input, native_light_check);
     /* Consume needed things */
     if st.borg.tr(BI_ISHUNGRY) != 0 && borg_use_things(st) {
         return true;
     }
 
     let light = &st.items.items[inven_light()];
-    let dying = !cfg!(feature = "vanilla-angband") && light.iqty != 0
-        && light.timeout <= 3 && !engine::flag_has(&light.flags, OF_NO_FUEL as i32);
-    if !((st.borg.tr(BI_LIGHT) == 0 || dying) && st.borg.tr(BI_CDEPTH) >= 1) {
+    let dying = check(LightCheck::CheckFuel {
+        vanilla: cfg!(feature = "vanilla-angband"),
+        quantity: light.iqty,
+        timeout: light.timeout,
+    }) && !engine::flag_has(&light.flags, OF_NO_FUEL as i32);
+    if !check(LightCheck::Emergency {
+        depth: st.borg.tr(BI_CDEPTH),
+        unlit: st.borg.tr(BI_LIGHT) == 0,
+        dying,
+    }) {
         /* Nothing to do */
         return false;
     }
@@ -284,17 +325,21 @@ pub fn borg_think_dungeon_light(st: &mut BorgState) -> bool {
     }
 
     /* If on a glowing grid, got some food, and low mana, then rest here */
-    if (st.borg.tr(BI_CURSP) < st.borg.tr(BI_MAXSP) && st.borg.tr(BI_MAXSP) > 0)
-        && (st.cave.grid(st.borg.c.x, st.borg.c.y).info & BORG_GLOW != 0
-            || st.borg.tr(BI_CLASS) == CLASS_NECROMANCER)
-        && st.borg.tr(BI_ISWEAK) == 0
+    if check(LightCheck::MissingMana {
+        current: st.borg.tr(BI_CURSP),
+        maximum: st.borg.tr(BI_MAXSP),
+    }) && check(LightCheck::RestOnGrid {
+        glowing: st.cave.grid(st.borg.c.x, st.borg.c.y).info & BORG_GLOW != 0,
+        necromancer: st.borg.tr(BI_CLASS) == CLASS_NECROMANCER,
+        weak: st.borg.tr(BI_ISWEAK) != 0,
+    })
         && (borg_spell_legal(st, HERBAL_CURING)
             || borg_spell_legal(st, REMOVE_HUNGER)
             || st.borg.tr(BI_FOOD) >= st.borg.tr(BI_CDEPTH))
         && (borg_spell_legal(st, CALL_LIGHT) || borg_spell_legal(st, LIGHT_ROOM))
         && (!borg_spell_okay(st, CALL_LIGHT) && !borg_spell_okay(st, LIGHT_ROOM))
     {
-        let mut not_safe = false;
+        let mut adjacent_monster = false;
 
         /* Scan grids adjacent to me */
         for ii in 0..8 {
@@ -308,25 +353,17 @@ pub fn borg_think_dungeon_light(st: &mut BorgState) -> bool {
 
             /* Check for adjacent Monster */
             if st.cave.grid(x, y).kill != 0 {
-                not_safe = true;
+                adjacent_monster = true;
             }
         }
 
         let (cx, cy) = (st.borg.c.x, st.borg.c.y);
-        let curhp10 = st.borg.tr(BI_CURHP) / 10;
-
-        /* Be concerned about the Regional Fear. */
-        if i32::from(st.danger.fear_region[(cy / 11) as usize][(cx / 11) as usize]) > curhp10 {
-            not_safe = true;
-        }
-
-        /* Be concerned about the Monster Fear. */
-        if i32::from(st.danger.fear_monsters[cy as usize][cx as usize]) > curhp10 {
-            not_safe = true;
-        }
-
-        /* rest here to gain some mana */
-        if !not_safe {
+        if check(LightCheck::SafeToRest {
+            adjacent_monster,
+            hp: st.borg.tr(BI_CURHP),
+            regional_fear: i32::from(st.danger.fear_region[(cy / 11) as usize][(cx / 11) as usize]),
+            monster_fear: i32::from(st.danger.fear_monsters[cy as usize][cx as usize]),
+        }) {
             borg_note(st, "# Resting on this Glowing Grid to gain mana.");
             borg_keypress(st, key(b'R'));
             borg_keypress(st, key(b'*'));
@@ -339,7 +376,10 @@ pub fn borg_think_dungeon_light(st: &mut BorgState) -> bool {
      * dark grid. We can illuminate the entire dungeon, looking for stairs
      * but not if we just did so.
      */
-    if st.borg.time.call_light == 0 || borg_timer(st, st.borg.time.call_light) > 7 {
+    if check(LightCheck::Scan {
+        last_cast: st.borg.time.call_light,
+        elapsed: borg_timer(st, st.borg.time.call_light),
+    }) {
         /* Scan the grids adjacent to me and my own grid (an open
          * door underfoot is handled below) */
         let grids = if cfg!(feature = "vanilla-angband") { 8 } else { 9 };
@@ -354,32 +394,22 @@ pub fn borg_think_dungeon_light(st: &mut BorgState) -> bool {
 
             /* Access the grid */
             let ag = *st.cave.grid(x, y);
-            let feat = u32::from(ag.feat);
-
-            /* skip the Wall grids */
-            if (FEAT_RUBBLE..=FEAT_PERM).contains(&feat) {
-                continue;
-            }
-
-            /* Problem with casting Call Light on Open Doors */
-            if (feat == FEAT_OPEN || feat == FEAT_BROKEN)
-                && (y == st.borg.c.y && x == st.borg.c.x)
-            {
-                /* Cheat the grid info to see if the door is lit */
-                if engine::square_isglow(st.borg.c.x, st.borg.c.y) {
-                    st.cave.grid_mut(x, y).info |= BORG_GLOW;
+            let grid = LightGrid {
+                feature: u32::from(ag.feat),
+                at_player: y == st.borg.c.y && x == st.borg.c.x,
+                necromancer: st.borg.tr(BI_CLASS) == CLASS_NECROMANCER,
+                dark: ag.info & BORG_DARK != 0,
+                marked: ag.info & BORG_MARK != 0,
+                glowing: ag.info & BORG_GLOW != 0,
+            };
+            match track_r::light_grid(grid, native_light_grid) {
+                GridLightAction::Skip => {}
+                GridLightAction::InspectDoor => {
+                    if engine::square_isglow(st.borg.c.x, st.borg.c.y) {
+                        st.cave.grid_mut(x, y).info |= BORG_GLOW;
+                    }
                 }
-                continue;
-            }
-
-            /* Look for a dark one */
-            if st.borg.tr(BI_CLASS) != CLASS_NECROMANCER {
-                if ag.info & BORG_DARK != 0 /* Known to be dark */
-                    || feat == FEAT_NONE /* Nothing known about feature */
-                    || ag.info & BORG_MARK == 0 /* Nothing known about info */
-                    || ag.info & BORG_GLOW == 0
-                /* not glowing */
-                {
+                GridLightAction::Light => {
                     /* Attempt to Call Light */
                     let (act_illumination, act_light) = (st.act.illumination, st.act.light);
                     let sv_rod = st.item_val.sv_rod_illumination;
@@ -405,15 +435,13 @@ pub fn borg_think_dungeon_light(st: &mut BorgState) -> bool {
                         return true;
                     }
                 }
-            } else if (ag.info & BORG_DARK == 0 /* Not dark */
-                || feat == FEAT_NONE /* Nothing known about feature */
-                || ag.info & BORG_MARK == 0 /* Nothing known about info */
-                || ag.info & BORG_GLOW != 0/* glowing */)
-                && borg_spell(st, CREATE_DARKNESS)
-            {
-                borg_note(st, "# Darkening the region that is lit.");
-                st.borg.time.call_light = st.borg.time.now;
-                return true;
+                GridLightAction::Darken => {
+                    if borg_spell(st, CREATE_DARKNESS) {
+                        borg_note(st, "# Darkening the region that is lit.");
+                        st.borg.time.call_light = st.borg.time.now;
+                        return true;
+                    }
+                }
             }
         }
     }
