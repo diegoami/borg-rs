@@ -116,16 +116,24 @@ cases for rare branches and keep recordings of the first divergence.
 | R3 | Port attack and defence with the donor's candidate ordering, scoring and tie-breaking. |
 | R4 | Port item use, equipment evaluation and town decisions. |
 | R5 | Port flows, stairs and dungeon priorities. Introduce typed modes, goals and budgets as equivalents of the donor's decisions. |
+| [R6](https://github.com/diegoami/borg-rs/milestone/13) | [Dungeon lifecycle](https://github.com/diegoami/borg-rs/issues/194). Port exploration budgets, leaving-level policy, dungeon startup, emergency light recovery, stair scumming and bravery fallback. |
+| [R7](https://github.com/diegoami/borg-rs/milestone/14) | [Remaining assessment and policy](https://github.com/diegoami/borg-rs/issues/195). Port inventory, equipment and home power, preparedness and restocking. Map each remaining reachable decision to a Track R implementation or a shared engine operation. |
+| [R8](https://github.com/diegoami/borg-rs/milestone/15) | [Perception and world model](https://github.com/diegoami/borg-rs/issues/196). Port the donor's perception and tracking to typed observations and game knowledge. Compare ordered inputs and world updates alongside gameplay streams. |
+| [R9](https://github.com/diegoami/borg-rs/milestone/16) | [Typed execution and full-route parity](https://github.com/diegoami/borg-rs/issues/193). Port remaining actions and effects. Qualify an end-to-end Track R mode that fails if a legacy policy callback runs. |
 
-Keep the donor's perception and engine boundary during the parity rewrite.
-Record named parameters with their original values and units. Evaluate
-independent perception or policy changes in separately measured Zoo comparisons.
+R1 through R7 use the donor's observation path. R8 migrates that path
+while preserving the donor's knowledge and read order. The same Rust
+donor supplies the parity oracle through R9. Record named parameters
+with their original values and units. Evaluate independent perception
+or policy changes in separately measured Zoo comparisons.
 
 Routine tasks integrate into `feature/track-r` as their automated parity
-and coverage gates pass. Request independent review at R1 for the
-architecture and gate, at R3 for combat including R2, and at R5 for the
-complete rewrite including R4. Each review gets a pinned donor and
-candidate, source mapping, coverage, and exact CI and Zoo evidence.
+and coverage gates pass. The R1, R3 and R5 reviews cover the initial
+architecture, combat, and the R4 and R5 policy slices, respectively.
+Review R6 and R7 together, then review the R8 observation boundary and
+the R9 full-route evidence at their own checkpoints. Each review gets a
+pinned donor and candidate, source mapping, coverage, and exact CI and
+Zoo evidence.
 Run the three-arm smoke check before the wider Zoo comparison. Resolve
 review findings before accepting a checkpoint. Promotion to the default
 build is a separate decision.
