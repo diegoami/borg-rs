@@ -64,7 +64,10 @@ use crate::headers::ui_event_h::keycode_t;
 use crate::headers::z_type_h::loc;
 use crate::state::BorgState;
 use crate::track_r;
-use crate::track_r::dungeon::{LevelStay, LevelTimeout, ShopRotationHold, TimeoutAction, BORG_STUFF_FEELING};
+use crate::track_r::dungeon::{
+    ExitStartAction, LevelExitStart, LevelStay, LevelTimeout, ShopRotationHold, TimeoutAction,
+    BORG_STUFF_FEELING,
+};
 use crate::track_r::effects::Effect;
 use crate::track_r::navigation::RecallWait;
 
@@ -761,6 +764,16 @@ fn note_with(st: &mut BorgState, prefix: &[u8], text: &[u8], suffix: &[u8]) {
     borg_note_bytes(st, &note);
 }
 
+fn native_level_exit_start(input: LevelExitStart) -> ExitStartAction {
+    if input.recalling && input.depth != 1 {
+        return ExitStartAction::WaitForRecall;
+    }
+    if input.depth == 100 && input.morgoth_nearby && input.since_morgoth < 5000 {
+        return ExitStartAction::ResetLeavingGoals;
+    }
+    ExitStartAction::Continue
+}
+
 /// Leave the level if necessary (or bored)
 /// Scumming defined in borg_prepared.
 pub fn borg_leave_level(st: &mut BorgState, mut bored: bool) -> bool {
@@ -769,19 +782,20 @@ pub fn borg_leave_level(st: &mut BorgState, mut bored: bool) -> bool {
 
     let mut need_restock = false;
 
-    /* Waiting for "recall" other than depth 1 */
-    if st.borg.goal.recalling != 0 && st.borg.tr(BI_CDEPTH) != 1 {
-        return false;
-    }
-
-    /* Not bored if I have seen Morgoth recently */
-    if st.borg.tr(BI_CDEPTH) == 100
-        && st.borg.near.morgoth
-        && borg_timer(st, st.borg.time.morgoth) < 5000
-    {
-        st.borg.goal.leaving = false;
-        st.borg.goal.rising = false;
-        bored = false;
+    let start = LevelExitStart {
+        depth: st.borg.tr(BI_CDEPTH),
+        recalling: st.borg.goal.recalling != 0,
+        morgoth_nearby: st.borg.near.morgoth,
+        since_morgoth: borg_timer(st, st.borg.time.morgoth),
+    };
+    match track_r::level_exit_start(start, native_level_exit_start) {
+        ExitStartAction::WaitForRecall => return false,
+        ExitStartAction::ResetLeavingGoals => {
+            st.borg.goal.leaving = false;
+            st.borg.goal.rising = false;
+            bored = false;
+        }
+        ExitStartAction::Continue => {}
     }
 
     /* There is a great concern about recalling back to level 100.
