@@ -33,6 +33,9 @@ jobs:
       - name: Compare three Rust arms on living saves and deep fixtures
         run: |
           python3 harness/track-r/check.py "$RUNNER_TEMP/donor" "$RUNNER_TEMP/candidate" "$RUNNER_TEMP/track-r-saved" --saved-controls
+      - name: Compare opt-in formula scoring
+        run: |
+          python3 harness/track-r/check.py "$RUNNER_TEMP/donor" "$RUNNER_TEMP/candidate" "$RUNNER_TEMP/track-r-formula" --formula-controls
       - name: Compare the three Rust arms in the Zoo classes-18 pilot
         run: |
           zoo="$RUNNER_TEMP/track-r-zoo-checkout"
@@ -54,6 +57,7 @@ jobs:
           path: |
             ${{ runner.temp }}/track-r-smoke/
             ${{ runner.temp }}/track-r-saved/
+            ${{ runner.temp }}/track-r-formula/
             ${{ runner.temp }}/track-r-zoo/comparison.json
             ${{ runner.temp }}/track-r-zoo/cells.jsonl
             ${{ runner.temp }}/track-r-zoo/cells/

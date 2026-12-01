@@ -102,7 +102,7 @@ pub(crate) struct ArmorWeight {
 }
 
 impl ArmorWeight {
-    fn score(self) -> i32 {
+    pub(crate) fn score(self) -> i32 {
         let burden = self.low_strength.map_or(0, |weights| {
             (weights.body - 200).max(0) * 15
                 + i32::from(weights.head > 30) * 250
