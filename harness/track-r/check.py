@@ -50,7 +50,7 @@ ENTRIES = (
     "pack_encumbrance", "formula_adjustments",
 )
 SAVED_COVERAGE = frozenset({
-    "minimum_late",
+    "minimum_late", "pack_encumbrance",
     "rod_rest", "elemental_spell", "summon_threat", "breath_threat", "special_spell_threat",
     "back_away_danger", "ammo_choice", "defence_improvement", "resistance_projection",
     "attack_wait_effects", "device_failure", "device_readiness", "activation_match", "backup_swap",
