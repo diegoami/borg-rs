@@ -185,6 +185,8 @@ fn native_shop_guard(input: ShopGuard) -> bool {
             gold < target && target != 0 && depth == 0 && light != 0 && !self_scum
         }
         ShopGuard::StockHome { target } => target == 0,
+        ShopGuard::StoreClock { dwell } => dwell >= 20000 && dwell <= 20010,
+        ShopGuard::WieldingDigger { digger, artifact } => digger && !artifact,
     }
 }
 
@@ -195,6 +197,7 @@ fn native_shop_plan(phase: ShopPhase) -> ShopPlan {
         ShopPhase::MoneyScum => &[ScumPurchase],
         ShopPhase::Routine => &[Deposit, Sell, Purchase, Retrieve, ClearHome],
         ShopPhase::StockHome => &[StockHome, WeaponBackup, ArmorBackup],
+        ShopPhase::Transact => &[SellCurrent, BuyCurrent],
     })
 }
 
@@ -212,6 +215,8 @@ fn execute_shop_attempt(st: &mut BorgState, action: ShopAttempt) -> bool {
         StockHome => borg_think_shop_grab_interesting(st),
         WeaponBackup => crate::borg_trait::borg_uses_swaps(st) && borg_think_home_buy_swap_weapon(st),
         ArmorBackup => crate::borg_trait::borg_uses_swaps(st) && borg_think_home_buy_swap_armour(st),
+        SellCurrent => borg_think_shop_sell(st),
+        BuyCurrent => borg_think_shop_buy(st),
     };
     if !found {
         return false;
@@ -243,6 +248,7 @@ fn execute_shop_attempt(st: &mut BorgState, action: ShopAttempt) -> bool {
         ClearHome => note_ware(st, "# Grabbing (to sell)", " from the home"),
         StockHome => note_ware_at(st, "# Grabbing (for home)", ""),
         WeaponBackup | ArmorBackup => note_ware(st, "# Buying", " from the home as a backup"),
+        SellCurrent | BuyCurrent => {},
     }
     true
 }
@@ -335,6 +341,7 @@ fn borg_choose_shop_inner(st: &mut BorgState) -> bool {
 
 /// Deal with being in a store (`borg_think_store`).
 pub fn borg_think_store(st: &mut BorgState) -> bool {
+    let guard = |input| track_r::shop_guard(input, native_shop_guard);
     /* Cheat the store number */
     st.think.shop_num = engine::player_square_shopnum() as i16;
 
@@ -359,8 +366,7 @@ pub fn borg_think_store(st: &mut BorgState) -> bool {
     st.borg.in_shop = true;
 
     /* HACK: Prevent clock wrapping */
-    if borg_timer(st, st.borg.time.level) >= 20000 && borg_timer(st, st.borg.time.level) <= 20010
-    {
+    if guard(ShopGuard::StoreClock { dwell: borg_timer(st, st.borg.time.level) }) {
         /* Clear Possible errors and leave the store */
         leave(st);
         return true;
@@ -376,7 +382,10 @@ pub fn borg_think_store(st: &mut BorgState) -> bool {
      * it as a normal weapon
      */
     let wield = &st.items.items[inven_wield() as usize];
-    if i32::from(wield.tval) == TV_DIGGING as i32 && wield.art_idx == 0 && borg_wear_stuff(st) {
+    if guard(ShopGuard::WieldingDigger {
+        digger: u32::from(wield.tval) == TV_DIGGING,
+        artifact: wield.art_idx != 0,
+    }) && borg_wear_stuff(st) {
         return true;
     }
 
@@ -403,13 +412,7 @@ pub fn borg_think_store(st: &mut BorgState) -> bool {
             borg_note_bytes(st, s.as_bytes());
         }
 
-        /* Try to sell stuff */
-        if borg_think_shop_sell(st) {
-            return true;
-        }
-
-        /* Try to buy stuff */
-        if borg_think_shop_buy(st) {
+        if run_shop_phase(st, ShopPhase::Transact) {
             return true;
         }
     }

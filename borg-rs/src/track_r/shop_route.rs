@@ -49,6 +49,8 @@ pub(crate) enum ShopGuard {
     KeepGoal { shop: i16, ware: i16 },
     PlayerMoneyScum { gold: i32, target: i32, depth: i32, light: i32, self_scum: bool },
     StockHome { target: i32 },
+    StoreClock { dwell: i32 },
+    WieldingDigger { digger: bool, artifact: bool },
 }
 
 impl ShopGuard {
@@ -61,6 +63,8 @@ impl ShopGuard {
                 !self_scum && target != 0 && gold < target && depth == 0 && light != 0
             }
             Self::StockHome { target } => target == 0,
+            Self::StoreClock { dwell } => (20_000..=20_010).contains(&dwell),
+            Self::WieldingDigger { digger, artifact } => digger && !artifact,
         }
     }
 }
@@ -71,6 +75,7 @@ pub(crate) enum ShopPhase {
     MoneyScum,
     Routine,
     StockHome,
+    Transact,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -86,6 +91,8 @@ pub(crate) enum ShopAttempt {
     StockHome,
     WeaponBackup,
     ArmorBackup,
+    SellCurrent,
+    BuyCurrent,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -105,6 +112,7 @@ impl ShopPhase {
             Self::MoneyScum => &[ScumPurchase],
             Self::Routine => &[Deposit, Sell, Purchase, Retrieve, ClearHome],
             Self::StockHome => &[StockHome, WeaponBackup, ArmorBackup],
+            Self::Transact => &[SellCurrent, BuyCurrent],
         })
     }
 }
