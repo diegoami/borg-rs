@@ -28,6 +28,7 @@ pub(crate) mod inventory_valuation;
 pub(crate) mod power;
 pub(crate) mod prepared;
 pub(crate) mod recovery;
+pub(crate) mod shop_route;
 pub(crate) mod startup;
 pub(crate) mod swap_power;
 pub(crate) mod town;
@@ -199,9 +200,12 @@ enum Entry {
     SwapPreference,
     SwapCheck,
     SwapEnchant,
+    ShopUrgency,
+    ShopGuard,
+    ShopPlan,
 }
 
-const ENTRIES: [Entry; 134] = [
+const ENTRIES: [Entry; 137] = [
     Entry::WallLike,
     Entry::MonsterDanger,
     Entry::GridDanger,
@@ -336,6 +340,9 @@ const ENTRIES: [Entry; 134] = [
     Entry::SwapPreference,
     Entry::SwapCheck,
     Entry::SwapEnchant,
+    Entry::ShopUrgency,
+    Entry::ShopGuard,
+    Entry::ShopPlan,
 ];
 
 impl Entry {
@@ -475,6 +482,9 @@ impl Entry {
             Self::SwapPreference => "swap_preference",
             Self::SwapCheck => "swap_check",
             Self::SwapEnchant => "swap_enchant",
+            Self::ShopUrgency => "shop_urgency",
+            Self::ShopGuard => "shop_guard",
+            Self::ShopPlan => "shop_plan",
         }
     }
 }
@@ -1380,6 +1390,27 @@ pub(crate) fn swap_enchant(
     native: fn(swap_power::SwapEnchant) -> i32,
 ) -> i32 {
     decide(Entry::SwapEnchant, native(input), || input.target(), || format!("\"{input:?}\""))
+}
+
+pub(crate) fn shop_urgency(
+    input: shop_route::ShopNeeds,
+    native: fn(shop_route::ShopNeeds) -> shop_route::ShopUrgency,
+) -> shop_route::ShopUrgency {
+    decide(Entry::ShopUrgency, native(input), || input.urgency(), || format!("\"{input:?}\""))
+}
+
+pub(crate) fn shop_guard(
+    input: shop_route::ShopGuard,
+    native: fn(shop_route::ShopGuard) -> bool,
+) -> bool {
+    decide(Entry::ShopGuard, native(input), || input.applies(), || format!("\"{input:?}\""))
+}
+
+pub(crate) fn shop_plan(
+    input: shop_route::ShopPhase,
+    native: fn(shop_route::ShopPhase) -> shop_route::ShopPlan,
+) -> shop_route::ShopPlan {
+    decide(Entry::ShopPlan, native(input), || input.plan(), || format!("\"{input:?}\""))
 }
 
 pub(crate) fn stair_leash(

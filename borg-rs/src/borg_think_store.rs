@@ -65,6 +65,8 @@ use crate::borg_headers::borg_trait_h::{
 };
 use crate::headers::list_tvals_h::TV_DIGGING;
 use crate::state::BorgState;
+use crate::track_r;
+use crate::track_r::shop_route::{ShopAttempt, ShopGuard, ShopNeeds, ShopPhase, ShopPlan, ShopUrgency};
 
 /// `borg_timer(t)` (borg-think-dungeon-util.h): game turns since `t`.
 fn borg_timer(st: &BorgState, t: BorgTime) -> BorgTime {
@@ -165,12 +167,100 @@ pub fn borg_choose_shop(st: &mut BorgState) -> bool {
     decided
 }
 
+fn native_shop_urgency(input: ShopNeeds) -> ShopUrgency {
+    let alchemist = input.cut || input.poisoned;
+    let general_store = input.food == 0 || (input.light == 0 && input.level >= 2)
+        || (input.light == 1 && input.gold >= 100);
+    let immediate = input.light == 0 || input.food == 0 || input.cut || input.poisoned
+        || (input.light == 1 && input.gold >= 100 && input.level < 10);
+    ShopUrgency { alchemist, general_store, immediate }
+}
+
+fn native_shop_guard(input: ShopGuard) -> bool {
+    match input {
+        ShopGuard::Visit { depth } => depth == 0,
+        ShopGuard::Overdue { dwell, bounces } => dwell > 2000 || i32::from(bounces) > 1350,
+        ShopGuard::KeepGoal { shop, ware } => shop != -1 && ware != -1,
+        ShopGuard::PlayerMoneyScum { gold, target, depth, light, self_scum } => {
+            gold < target && target != 0 && depth == 0 && light != 0 && !self_scum
+        }
+        ShopGuard::StockHome { target } => target == 0,
+        ShopGuard::StoreClock { dwell } => dwell >= 20000 && dwell <= 20010,
+        ShopGuard::WieldingDigger { digger, artifact } => digger && !artifact,
+    }
+}
+
+fn native_shop_plan(phase: ShopPhase) -> ShopPlan {
+    use ShopAttempt::*;
+    ShopPlan(match phase {
+        ShopPhase::Urgent => &[UrgentPurchase, UrgentHomeRetrieval],
+        ShopPhase::MoneyScum => &[ScumPurchase],
+        ShopPhase::Routine => &[Deposit, Sell, Purchase, Retrieve, ClearHome],
+        ShopPhase::StockHome => &[StockHome, WeaponBackup, ArmorBackup],
+        ShopPhase::Transact => &[SellCurrent, BuyCurrent],
+    })
+}
+
+fn execute_shop_attempt(st: &mut BorgState, action: ShopAttempt) -> bool {
+    use ShopAttempt::*;
+    let found = match action {
+        UrgentPurchase | ScumPurchase | Purchase => borg_think_shop_buy_useful(st),
+        UrgentHomeRetrieval | Retrieve => borg_think_home_buy_useful(st),
+        Deposit => {
+            let mut best_home_power = 0;
+            borg_think_home_sell_useful(st, &mut best_home_power)
+        }
+        Sell => borg_think_shop_sell_useless(st),
+        ClearHome => borg_think_home_grab_useless(st),
+        StockHome => borg_think_shop_grab_interesting(st),
+        WeaponBackup => crate::borg_trait::borg_uses_swaps(st) && borg_think_home_buy_swap_weapon(st),
+        ArmorBackup => crate::borg_trait::borg_uses_swaps(st) && borg_think_home_buy_swap_armour(st),
+        SellCurrent => borg_think_shop_sell(st),
+        BuyCurrent => borg_think_shop_buy(st),
+    };
+    if !found {
+        return false;
+    }
+    match action {
+        UrgentPurchase => note_ware_at(st, "# Buying", " immediately"),
+        UrgentHomeRetrieval => note_ware(st, "# Buying", " from the home immediately."),
+        ScumPurchase => note_ware_at(st, "# Buying", " (money scumming)"),
+        Deposit if st.borg.goal.item != -1 => {
+            let desc = goal_item_desc(st);
+            note(st, &[b"# Selling '", &desc, b"' to the home"]);
+        }
+        Deposit => note_ware(st, "# Buying", " from the home (step 1)"),
+        Sell => {
+            let desc = goal_item_desc(st);
+            let name = goal_shop_name(st);
+            note(st, &[b"# Selling '", &desc, b"' at '", &name, b"'"]);
+        }
+        Purchase => {
+            let desc = goal_ware_desc(st);
+            let letter = SHOP_MENU_ITEMS[st.borg.goal.ware as usize];
+            let name = goal_shop_name(st);
+            note(
+                st,
+                &[b"# Buying '", &desc, b"'(", &[letter], b") at '", &name, b"' (for player 'b')"],
+            );
+        }
+        Retrieve => note_ware(st, "# Buying", " from the home (step 4)"),
+        ClearHome => note_ware(st, "# Grabbing (to sell)", " from the home"),
+        StockHome => note_ware_at(st, "# Grabbing (for home)", ""),
+        WeaponBackup | ArmorBackup => note_ware(st, "# Buying", " from the home as a backup"),
+        SellCurrent | BuyCurrent => {},
+    }
+    true
+}
+
+fn run_shop_phase(st: &mut BorgState, phase: ShopPhase) -> bool {
+    track_r::shop_plan(phase, native_shop_plan).0.iter().any(|&action| execute_shop_attempt(st, action))
+}
+
 /// The body of `borg_choose_shop`.
 fn borg_choose_shop_inner(st: &mut BorgState) -> bool {
-    let mut best_home_power: i32 = 0;
-
-    /* Must be in town */
-    if st.borg.tr(BI_CDEPTH) != 0 {
+    let guard = |input| track_r::shop_guard(input, native_shop_guard);
+    if !guard(ShopGuard::Visit { depth: st.borg.tr(BI_CDEPTH) }) {
         return false;
     }
 
@@ -195,201 +285,63 @@ fn borg_choose_shop_inner(st: &mut BorgState) -> bool {
         return true;
     }
 
-    /* Forbid if been sitting on level forever */
-    /*    Just come back and work through the loop later */
-    if borg_timer(st, st.borg.time.level) > 2000 {
+    if guard(ShopGuard::Overdue {
+        dwell: borg_timer(st, st.borg.time.level),
+        bounces: st.borg.antibounce_count,
+    }) {
         return false;
     }
-    if i32::from(st.borg.antibounce_count) > 1350 {
-        return false;
-    }
-
-    /* Already flowing to a store to sell something */
-    if st.borg.goal.shop != -1 && st.borg.goal.ware != -1 {
+    if guard(ShopGuard::KeepGoal { shop: st.borg.goal.shop, ware: st.borg.goal.ware }) {
         return true;
     }
 
-    /* If poisoned or bleeding -- flow to the Alchemy shop */
-    if st.borg.tr(BI_ISCUT) != 0 || st.borg.tr(BI_ISPOISONED) != 0 {
+    let needs = ShopNeeds {
+        cut: st.borg.tr(BI_ISCUT) != 0,
+        poisoned: st.borg.tr(BI_ISPOISONED) != 0,
+        food: st.borg.tr(BI_FOOD),
+        light: st.borg.tr(BI_LIGHT),
+        level: st.borg.tr(BI_CLEVEL),
+        gold: st.borg.tr(BI_GOLD),
+    };
+    let urgency = track_r::shop_urgency(needs, native_shop_urgency);
+    if urgency.alchemist {
         st.borg.goal.shop = 4;
     }
-
-    /* If Starving  -- flow to general store */
-    if st.borg.tr(BI_FOOD) == 0 || (st.borg.tr(BI_LIGHT) == 0 && st.borg.tr(BI_CLEVEL) >= 2) {
-        /* G Store first */
+    if urgency.general_store {
         st.borg.goal.shop = 0;
     }
-
-    /* if No Lantern -- flow to general store */
-    if st.borg.tr(BI_LIGHT) == 1 && st.borg.tr(BI_GOLD) >= 100 {
-        st.borg.goal.shop = 0;
-    }
-
-    /* If poisoned, bleeding, or needing to shop instantly
-     * Buy items straight away, without having to see each shop
-     */
-    if (st.borg.tr(BI_LIGHT) == 0
-        || st.borg.tr(BI_FOOD) == 0
-        || st.borg.tr(BI_ISCUT) != 0
-        || st.borg.tr(BI_ISPOISONED) != 0)
-        || (st.borg.tr(BI_LIGHT) == 1 && st.borg.tr(BI_GOLD) >= 100 && st.borg.tr(BI_CLEVEL) < 10)
-    {
-        if borg_think_shop_buy_useful(st) {
-            /* Message */
-            note_ware_at(st, "# Buying", " immediately");
-
-            /* Success */
-            return true;
-        }
-
-        /* if temple is out of healing stuff, try the house */
-        if borg_think_home_buy_useful(st) {
-            /* Message */
-            note_ware(st, "# Buying", " from the home immediately.");
-
-            /* Success */
-            return true;
-        }
-    }
-
-    /* if we are already flowing toward a shop do not check again... */
-    if st.borg.goal.shop != -1 && st.borg.goal.ware != -1 {
+    if urgency.immediate && run_shop_phase(st, ShopPhase::Urgent) {
         return true;
     }
 
-    /* Assume no important shop */
+    if guard(ShopGuard::KeepGoal { shop: st.borg.goal.shop, ware: st.borg.goal.ware }) {
+        return true;
+    }
     clear_shop_goal(st);
 
-    /* If it is time to try to put on our best stuff, and we have free slots, go
-     * home */
     if st.borg.goal.do_best && !borg_home_full(st) && !borg_inventory_full(st) {
         st.borg.goal.shop = BORG_HOME as i16;
         return true;
     }
 
-    /* if the borg is scumming for cash for the human player and not himself,
-     * we don't want him messing with the home inventory
-     */
-    let scum = st.core.cfg[BORG_MONEY_SCUM_AMOUNT as usize];
-    if st.borg.tr(BI_GOLD) < scum
-        && scum != 0
-        && st.borg.tr(BI_CDEPTH) == 0
-        && st.borg.tr(BI_LIGHT) != 0
-        && st.core.cfg[BORG_SELF_SCUM as usize] == 0
-    {
-        /* Step 0 -- Buy items from the shops (for the player while scumming) */
-        if borg_think_shop_buy_useful(st) {
-            /* Message */
-            note_ware_at(st, "# Buying", " (money scumming)");
-
-            /* Success */
-            return true;
-        } else {
-            return false;
-        }
+    if guard(ShopGuard::PlayerMoneyScum {
+        gold: st.borg.tr(BI_GOLD),
+        target: st.core.cfg[BORG_MONEY_SCUM_AMOUNT as usize],
+        depth: st.borg.tr(BI_CDEPTH),
+        light: st.borg.tr(BI_LIGHT),
+        self_scum: st.core.cfg[BORG_SELF_SCUM as usize] != 0,
+    }) {
+        return run_shop_phase(st, ShopPhase::MoneyScum);
     }
 
-    /* Step 1 -- Sell items to the home */
-    if borg_think_home_sell_useful(st, &mut best_home_power) {
-        /* Message */
-        if st.borg.goal.item != -1 {
-            let desc = goal_item_desc(st);
-            note(st, &[b"# Selling '", &desc, b"' to the home"]);
-        } else {
-            note_ware(st, "# Buying", " from the home (step 1)");
-        }
-
-        /* Success */
-        return true;
-    }
-
-    /* Step 2 -- Sell items to the shops */
-    if borg_think_shop_sell_useless(st) {
-        /* Message */
-        let desc = goal_item_desc(st);
-        let name = goal_shop_name(st);
-        note(st, &[b"# Selling '", &desc, b"' at '", &name, b"'"]);
-
-        /* Success */
-        return true;
-    }
-
-    /* Step 3 -- Buy items from the shops (for the player) */
-    if borg_think_shop_buy_useful(st) {
-        /* Message */
-        let desc = goal_ware_desc(st);
-        // `%c` of a C `char`: the byte itself
-        let letter = SHOP_MENU_ITEMS[st.borg.goal.ware as usize];
-        let name = goal_shop_name(st);
-        note(
-            st,
-            &[b"# Buying '", &desc, b"'(", &[letter], b") at '", &name, b"' (for player 'b')"],
-        );
-
-        /* Success */
-        return true;
-    }
-
-    /* Step 4 -- Buy items from the home (for the player) */
-    if borg_think_home_buy_useful(st) {
-        /* Message */
-        note_ware(st, "# Buying", " from the home (step 4)");
-
-        /* Success */
-        return true;
-    }
-
-    /* get rid of junk from home first.  That way the home is 'uncluttered' */
-    /* before you buy stuff for it.  This will prevent the problem where an */
-    /* item has become a negative value and swapping in a '0' gain item */
-    /* (like pottery) is better. */
-
-    /* Step 5 -- Grab items from the home (for the shops) */
-    if borg_think_home_grab_useless(st) {
-        /* Message */
-        note_ware(st, "# Grabbing (to sell)", " from the home");
-
-        /* Success */
-        return true;
-    }
-
-    /* Do not Stock Up the home while money scumming */
-    if st.core.cfg[BORG_MONEY_SCUM_AMOUNT as usize] != 0 {
-        return false;
-    }
-
-    /* Step 6 -- Buy items from the shops (for the home) */
-    if borg_think_shop_grab_interesting(st) {
-        /* Message */
-        note_ware_at(st, "# Grabbing (for home)", "");
-
-        /* Success */
-        return true;
-    }
-
-    /* Step 7A -- Buy weapons from the home (as a backup item) */
-    if crate::borg_trait::borg_uses_swaps(st) && borg_think_home_buy_swap_weapon(st) {
-        /* Message */
-        note_ware(st, "# Buying", " from the home as a backup");
-
-        /* Success */
-        return true;
-    }
-    /* Step 7B -- Buy armour from the home (as a backup item) */
-    if crate::borg_trait::borg_uses_swaps(st) && borg_think_home_buy_swap_armour(st) {
-        /* Message */
-        note_ware(st, "# Buying", " from the home as a backup");
-
-        /* Success */
-        return true;
-    }
-
-    /* Failure */
-    false
+    run_shop_phase(st, ShopPhase::Routine)
+        || (guard(ShopGuard::StockHome { target: st.core.cfg[BORG_MONEY_SCUM_AMOUNT as usize] })
+            && run_shop_phase(st, ShopPhase::StockHome))
 }
 
 /// Deal with being in a store (`borg_think_store`).
 pub fn borg_think_store(st: &mut BorgState) -> bool {
+    let guard = |input| track_r::shop_guard(input, native_shop_guard);
     /* Cheat the store number */
     st.think.shop_num = engine::player_square_shopnum() as i16;
 
@@ -414,8 +366,7 @@ pub fn borg_think_store(st: &mut BorgState) -> bool {
     st.borg.in_shop = true;
 
     /* HACK: Prevent clock wrapping */
-    if borg_timer(st, st.borg.time.level) >= 20000 && borg_timer(st, st.borg.time.level) <= 20010
-    {
+    if guard(ShopGuard::StoreClock { dwell: borg_timer(st, st.borg.time.level) }) {
         /* Clear Possible errors and leave the store */
         leave(st);
         return true;
@@ -431,7 +382,10 @@ pub fn borg_think_store(st: &mut BorgState) -> bool {
      * it as a normal weapon
      */
     let wield = &st.items.items[inven_wield() as usize];
-    if i32::from(wield.tval) == TV_DIGGING as i32 && wield.art_idx == 0 && borg_wear_stuff(st) {
+    if guard(ShopGuard::WieldingDigger {
+        digger: u32::from(wield.tval) == TV_DIGGING,
+        artifact: wield.art_idx != 0,
+    }) && borg_wear_stuff(st) {
         return true;
     }
 
@@ -458,13 +412,7 @@ pub fn borg_think_store(st: &mut BorgState) -> bool {
             borg_note_bytes(st, s.as_bytes());
         }
 
-        /* Try to sell stuff */
-        if borg_think_shop_sell(st) {
-            return true;
-        }
-
-        /* Try to buy stuff */
-        if borg_think_shop_buy(st) {
+        if run_shop_phase(st, ShopPhase::Transact) {
             return true;
         }
     }
