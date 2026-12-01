@@ -38,8 +38,8 @@ pub(crate) fn borgh_measure(st: &BorgState, decision: bool) {
         fn borgh_rng(rng: u32);
     }
     unsafe {
-        for (index, setting) in crate::borg_init::BORG_SETTINGS.iter().enumerate() {
-            borgh_setting(index as i32, setting.name.as_ptr(), st.core.cfg[index]);
+        for (slot, (index, setting)) in crate::borg_init::target_settings().enumerate() {
+            borgh_setting(slot as i32, setting.name.as_ptr(), st.core.cfg[index]);
         }
         if decision { borgh_decision(st.core.rand_local); }
         else { borgh_rng(st.core.rand_local); }

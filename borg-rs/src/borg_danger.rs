@@ -666,16 +666,22 @@ fn borg_danger_physical(
         if !full_damage {
             // figure out chance that monster will hit you.
             // add a 50% bonus in to account for bad luck.
-            let chance = if (level + power) > 0 {
+            let chance = if cfg!(feature = "vanilla-angband") {
+                if st.borg.near.unique != 0 || level + power > 0 {
+                    150 - ((i32::from(ac) * 300) / 4 + (level + power) * 3)
+                } else {
+                    -1
+                }
+            } else if (level + power) > 0 {
                 150 - (((i32::from(ac) * 300) / 4) / ((level + power) * 3))
             } else {
                 -1
             };
 
             // always have a 5% chance of hitting.
-            let chance = if chance < 5 { 5 } else { chance };
+            let chance = chance.max(5);
             // never estimate more than the full damage of the blow.
-            let chance = if chance > 100 { 100 } else { chance };
+            let chance = if cfg!(feature = "vanilla-angband") { chance } else { chance.min(100) };
 
             // Modify the damage by the chance of getting hit
             z = (z * chance) / 100;
@@ -2430,7 +2436,7 @@ fn danger_one_kill(
             }
 
             // Cannot occupy a wall/seam grid (unless pass_wall or kill_wall)
-            if wall_like(feat) {
+            if wall_like(feat) || (cfg!(feature = "vanilla-angband") && feat >= FEAT_GRANITE) {
                 // legally on a wall of some sort, check for LOS
                 if rf(kill, RF_PASS_WALL) && borg_projectable(st, y_temp, x_temp, y, x) {
                     b_v2 = v2 * b_q / 10;
@@ -2496,7 +2502,11 @@ fn danger_one_kill(
 
     // Clear the ranged danger when Crush would kill the monster.
     if flags.crush_spell && crushable(st, kill) {
-        v2 = 0;
+        if cfg!(feature = "vanilla-angband") {
+            v1 = 0;
+        } else {
+            v2 = 0;
+        }
     }
 
     // Reduce danger from sleeping monsters with the sleep 1,3 spell

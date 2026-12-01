@@ -1,0 +1,272 @@
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -1114,3 +1114,5 @@
+     add_custom_target(allunittests)
+ endif()
+ add_dependencies(alltests allunittests)
++
++include("${CMAKE_CURRENT_SOURCE_DIR}/../harness/vanilla/angband.cmake")
+--- a/src/game-world.c
++++ b/src/game-world.c
+@@ -20,6 +20,10 @@
+ #include "cmds.h"
+ #include "effects.h"
+ #include "game-world.h"
++#ifdef BORG_HARNESS
++#include "main-borgh.h"
++void (*borgh_turn_hook)(void) = NULL;
++#endif
+ #include "generate.h"
+ #include "init.h"
+ #include "mon-make.h"
+@@ -1093,6 +1097,9 @@
+
+ 			/* Count game turns */
+ 			turn++;
++#ifdef BORG_HARNESS
++			if (borgh_turn_hook) borgh_turn_hook();
++#endif
+ 		}
+
+ 		/* Make a new level if requested */
+--- a/src/main.c
++++ b/src/main.c
+@@ -80,6 +80,9 @@
+ 	{ "gcu", help_gcu, init_gcu, true, false },
+ #endif /* USE_GCU */
+
++#ifdef USE_BORGH
++	{ "borgh", help_borgh, init_borgh, false, true },
++#endif /* USE_BORGH */
+ #ifdef USE_TEST
+ 	{ "test", help_test, init_test, false, true },
+ #endif /* !USE_TEST */
+@@ -545,6 +548,7 @@
+ 	/* Make sure we have a display! */
+ 	if (!done) quit("Unable to prepare any 'display module'!");
+
++
+ 	/* Catch nasty signals */
+ 	signals_init(modules[i].hup_disconnects, modules[i].tstp_default);
+
+--- a/src/main.h
++++ b/src/main.h
+@@ -39,6 +39,7 @@
+ extern errr init_sdl(int argc, char **argv);
+ extern errr init_sdl2(int argc, char **argv);
+ extern errr init_test(int argc, char **argv);
++extern errr init_borgh(int argc, char **argv);
+ extern errr init_stats(int argc, char **argv);
+ extern errr init_spoil(int argc, char **argv);
+
+@@ -59,6 +60,7 @@
+ extern const char help_sdl[];
+ extern const char help_sdl2[];
+ extern const char help_test[];
++extern const char help_borgh[];
+ extern const char help_stats[];
+ extern const char help_spoil[];
+
+--- a/src/message.c
++++ b/src/message.c
+@@ -33,6 +33,12 @@
+ #include "option.h"
+ #include "init.h"
+ #include "player.h"
++#ifdef BORG_HARNESS
++#include "main-borgh.h"
++
++/* borg-rs harness: observer for every message_add() call */
++void (*borgh_message_hook)(const char *str, uint16_t type) = NULL;
++#endif /* BORG_HARNESS */
+
+ typedef struct _message_t
+ {
+@@ -124,6 +130,11 @@
+ void message_add(const char *str, uint16_t type)
+ {
+ 	message_t *m;
++
++#ifdef BORG_HARNESS
++	/* borg-rs harness: log every message, repeats included (read only) */
++	if (borgh_message_hook) (*borgh_message_hook)(str, type);
++#endif /* BORG_HARNESS */
+
+ 	if (messages->head &&
+ 	    messages->head->type == type &&
+--- a/src/mon-make.c
++++ b/src/mon-make.c
+@@ -23,6 +23,9 @@
+ #include "mon-group.h"
+ #include "mon-lore.h"
+ #include "mon-make.h"
++#ifdef BORG_HARNESS
++#include "main-borgh.h"
++#endif
+ #include "mon-predicate.h"
+ #include "mon-timed.h"
+ #include "mon-util.h"
+@@ -225,7 +228,13 @@
+ 	struct monster_race *race;
+ 	alloc_entry *table = alloc_race_table;
+ 	time_t cur_time = time(NULL);
+-	struct tm *date = localtime(&cur_time);
++	struct tm *date;
++
++#ifdef BORG_HARNESS
++	/* borg-rs harness: fixed date (no holiday monsters) for determinism */
++	if (borgh_seed_set) cur_time = 0;
++#endif /* BORG_HARNESS */
++	date = localtime(&cur_time);
+
+ 	/* Occasionally produce a nastier monster in the dungeon */
+ 	if (generated_level > 0 && one_in_(z_info->ood_monster_chance))
+--- a/src/obj-gear.c
++++ b/src/obj-gear.c
+@@ -779,6 +779,36 @@
+ 	return obj->number - MAX(num_left, 0);
+ }
+
++/* FORK: exact compatible room in existing quiver stacks. The planner
++ * separately accounts for the aggregate pack slots reserved by missiles. */
++int inven_quiver_stack_room(const struct player *p, const struct object *obj)
++{
++    int i, room = 0;
++    if (!tval_is_ammo(obj)) return 0;
++    for (i = 0; i < z_info->quiver_size; ++i) {
++        const struct object *held = p->upkeep->quiver[i];
++        if (held && object_stackable(held, obj, OSTACK_PACK))
++            room += MAX(z_info->quiver_slot_size - held->number, 0);
++    }
++    return room;
++}
++
++/* FORK: read-only Borg affordance query. Restrict quiver expansion to
++ * already reserved pack room, then count existing pack-stack absorption.
++ * This does not carry, split, identify or otherwise change an object. */
++int inven_merge_num(const struct player *p, const struct object *obj)
++{
++    int remaining = obj->number, free_pack = 0, quiver = 0, i;
++    quiver_absorb_num(p, obj, &free_pack, &quiver);
++    remaining -= quiver;
++    for (i = 0; i < z_info->pack_size && remaining > 0; ++i) {
++        const struct object *held = p->upkeep->inven[i];
++        if (held && object_stackable(held, obj, OSTACK_PACK))
++            remaining -= held->kind->base->max_stack - held->number;
++    }
++    return obj->number - MAX(remaining, 0);
++}
++
+ /**
+  * Check if we have space for some of an item in the pack.
+  */
+--- a/src/store.c
++++ b/src/store.c
+@@ -576,6 +576,19 @@
+  *
+  * The black market always charges twice as much as it should.
+  */
++/* FORK: read-only public sale offer for the exact stack the store would
++ * receive, including native charge/timeout redistribution and owner caps. */
++int store_sale_quote(struct store *store, const struct object *obj, int qty)
++{
++    struct object offered;
++    int price;
++    assert(obj && qty > 0 && qty <= obj->number);
++    object_copy_amt(&offered, (struct object *)obj, qty);
++    price = price_item(store, &offered, true, qty);
++    object_wipe(&offered);
++    return price;
++}
++
+ int price_item(struct store *store, const struct object *obj,
+ 			   bool store_buying, int qty)
+ {
+--- a/src/ui-game.c
++++ b/src/ui-game.c
+@@ -63,6 +63,11 @@
+ #include "z-util.h"
+ #include "z-virt.h"
+
++#ifdef BORG_HARNESS
++#include "main-borgh.h"
++void (*borgh_command_hook)(void) = NULL;
++#endif
++
+
+ struct savefile_getter_impl {
+ 	ang_dir *d;
+@@ -628,6 +633,9 @@
+
+ errr textui_get_cmd(cmd_context context)
+ {
++#ifdef BORG_HARNESS
++	if (context == CTX_GAME && borgh_command_hook) (*borgh_command_hook)();
++#endif
+ 	if (context == CTX_GAME)
+ 		textui_process_command();
+
+--- a/src/ui-input.c
++++ b/src/ui-input.c
+@@ -131,6 +131,11 @@
+
+ #endif /* ALLOW_BORG */
+
++#ifdef BORG_HARNESS
++/* borg-rs harness: observer for every key returned by inkey_hack */
++void (*borgh_key_hook)(struct keypress k) = NULL;
++#endif /* BORG_HARNESS */
++
+ /**
+  * Get a keypress from the user.
+  *
+@@ -225,6 +230,10 @@
+ 	if (inkey_hack)
+ 	{
+ 		ke.key = (*inkey_hack)(inkey_xtra);
++#ifdef BORG_HARNESS
++		/* borg-rs harness: log the key (the oracle for C/Rust diffs) */
++		if (borgh_key_hook) (*borgh_key_hook)(ke.key);
++#endif /* BORG_HARNESS */
+ 		if (ke.key.type != EVT_NONE)
+ 		{
+ 			/* Cancel the various "global parameters" */
+--- a/src/z-rand.c
++++ b/src/z-rand.c
+@@ -18,6 +18,9 @@
+  *    are included in all such copies.  Other copyrights may also apply.
+  */
+ #include "z-rand.h"
++#ifdef BORG_HARNESS
++#include "main-borgh.h"
++#endif
+ #ifdef _WIN32
+ #include <windows.h> /* GetCurrentProcessId() */
+ #endif
+@@ -128,11 +131,26 @@
+ /**
+  * Initialise the RNG
+  */
++#ifdef BORG_HARNESS
++/* borg-rs harness: deterministic seed (see main-borgh.c) */
++bool borgh_seed_set = false;
++uint32_t borgh_seed = 0;
++#endif /* BORG_HARNESS */
++
+ void Rand_init(void)
+ {
+ 	/* Init RNG */
+ 	if (Rand_quick) {
+ 		uint32_t seed;
++
++#ifdef BORG_HARNESS
++		/* borg-rs harness: use the fixed seed if one was given */
++		if (borgh_seed_set) {
++			Rand_quick = false;
++			Rand_state_init(borgh_seed);
++			return;
++		}
++#endif /* BORG_HARNESS */
+
+ 		/* Basic seed */
+ 		seed = (uint32_t)(time(NULL));

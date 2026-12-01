@@ -199,7 +199,8 @@ pub fn borg_think_dungeon_light(st: &mut BorgState) -> bool {
     }
 
     let light = &st.items.items[inven_light()];
-    let dying = light.iqty != 0 && light.timeout <= 3 && !engine::flag_has(&light.flags, OF_NO_FUEL as i32);
+    let dying = !cfg!(feature = "vanilla-angband") && light.iqty != 0
+        && light.timeout <= 3 && !engine::flag_has(&light.flags, OF_NO_FUEL as i32);
     if !((st.borg.tr(BI_LIGHT) == 0 || dying) && st.borg.tr(BI_CDEPTH) >= 1) {
         /* Nothing to do */
         return false;
@@ -312,7 +313,8 @@ pub fn borg_think_dungeon_light(st: &mut BorgState) -> bool {
     if st.borg.time.call_light == 0 || borg_timer(st, st.borg.time.call_light) > 7 {
         /* Scan the grids adjacent to me and my own grid (an open
          * door underfoot is handled below) */
-        for ii in 0..=8 {
+        let grids = if cfg!(feature = "vanilla-angband") { 8 } else { 9 };
+        for ii in 0..grids {
             let (dx, dy) = dd(ii);
             let (x, y) = (st.borg.c.x + dx, st.borg.c.y + dy);
 

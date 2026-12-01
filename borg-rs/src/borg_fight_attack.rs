@@ -407,7 +407,7 @@ pub fn borg_thrust_damage_one(st: &BorgState, i: i32) -> i32 {
     /* Limit damage to twice maximal hitpoints */
     if !rf(r, RF_UNIQUE) {
         // A monster can still be alive at zero HP.
-        dam = dam.min(i32::from(kill.power.max(1)) * 2);
+        dam = dam.min(monster_damage_cap(kill.power));
     }
 
     /*
@@ -1258,7 +1258,7 @@ fn borg_launch_damage_one(st: &mut BorgState, i: i32, mut dam: i32, typ: i32, am
     /* Limit damage to twice maximal hitpoints */
     if !rf(r, RF_UNIQUE) {
         // A monster can still be alive at zero HP.
-        dam = dam.min(i32::from(kill.power.max(1)) * 2);
+        dam = dam.min(monster_damage_cap(kill.power));
     }
 
     /* give a small bonus for whacking a unique */
@@ -1430,12 +1430,20 @@ fn borg_launch_bolt_aux_hack(st: &mut BorgState, i: i32, dam: i32, typ: i32, amm
     let p1 = danger_one_here(st, 1, i, false);
 
     /* Extra bonus for damage that takes the monster below zero HP. */
-    if d > i32::from(kill.power) {
+    if d > i32::from(kill.power)
+        || (cfg!(feature = "vanilla-angband") && d == i32::from(kill.power))
+    {
         d *= 2;
     }
 
     /* Add in dangers */
     d + p1
+}
+
+/// Upstream caps estimates at twice the tracked HP, including at zero HP.
+fn monster_damage_cap(power: i16) -> i32 {
+    let hp = if cfg!(feature = "vanilla-angband") { power } else { power.max(1) };
+    i32::from(hp) * 2
 }
 
 /// Determine the penalty for destroying stuff by launching a spell at it

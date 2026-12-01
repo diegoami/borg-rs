@@ -5,6 +5,12 @@ frozen evidence of past investigations. It is **not** one uniform set: the
 suites' oracles are refreshed when the C build changes, while the
 investigation corpora are records of one past run and are never rewritten.
 
+## Vanilla Angband references
+
+The upstream C Borg smoke corpus is indexed by the full Angband commit.
+The first reference is [`4.2.6-297-gc14fa18b0`](angband/c14fa18b0c94c29904ce834f243a5d2af1152935).
+The [vanilla parity guide](../../docs/ANGBAND-REFERENCE.md) describes the gate.
+
 ## The standing suite oracles
 
 These are the corpora that `harness/diff` compares a suite run against.

@@ -145,7 +145,12 @@ pub fn borg_quaff_crit(st: &mut BorgState, no_check: bool) -> bool {
     /* Avoid drinking CCW twice in a row. */
     let last = st.item_use.when_last_quaff;
     let elapsed = st.borg.time.now - last;
-    if last != 0 && elapsed <= 4 && elapsed > 0 && (engine::randint0(100) + 1 < 75) {
+    let ration = if cfg!(feature = "vanilla-angband") {
+        elapsed > 4
+    } else {
+        last != 0 && (1..=4).contains(&elapsed)
+    };
+    if ration && engine::randint0(100) + 1 < 75 {
         return false;
     }
 

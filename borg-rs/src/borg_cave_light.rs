@@ -15,9 +15,17 @@
 //!    are included in all such copies.  Other copyrights may also apply.
 
 use crate::borg_cave::{AUTO_MAX_X, AUTO_MAX_Y};
-use crate::borg_headers::borg_trait_h::{BI_CLASS, BI_LIGHT};
+use crate::borg_headers::borg_trait_h::BI_LIGHT;
+#[cfg(not(feature = "vanilla-angband"))]
+use crate::borg_headers::borg_trait_h::BI_CLASS;
+#[cfg(feature = "vanilla-angband")]
+use crate::borg_cave_util::borg_cave_floor_bold;
+#[cfg(feature = "vanilla-angband")]
+use crate::borg_cave_view::BORG_VIEW;
+#[cfg(not(feature = "vanilla-angband"))]
 use crate::borg_projection::borg_los;
 use crate::engine;
+#[cfg(not(feature = "vanilla-angband"))]
 use crate::headers::z_type_h::loc;
 use crate::state::BorgState;
 
@@ -25,6 +33,7 @@ use crate::state::BorgState;
 pub const AUTO_LIGHT_MAX: usize = 1536;
 
 /// Necromancer class index in the Borg's class table.
+#[cfg(not(feature = "vanilla-angband"))]
 const CLASS_NECROMANCER: i32 = 4;
 
 /// Grid info flag: the grid is lit by the player's light (`BORG_LIGHT`,
@@ -116,6 +125,11 @@ pub fn borg_update_light(st: &mut BorgState) {
     /* Player grid */
     borg_cave_light_hack(st, cy, cx);
 
+    collect_light(st, cy, cx, light);
+}
+
+#[cfg(not(feature = "vanilla-angband"))]
+fn collect_light(st: &mut BorgState, cy: i32, cx: i32, light: i32) {
     // The engine lights through line of sight out to strength minus one.
     // Necromancers with little light can still see by unlight.
     let radius = if st.borg.tr(BI_CLASS) == CLASS_NECROMANCER && light <= 1 {
@@ -138,6 +152,126 @@ pub fn borg_update_light(st: &mut BorgState) {
                 return;
             }
             borg_cave_light_hack(st, y, x);
+        }
+    }
+}
+
+/// Keep upstream's grid order, including duplicate west-corner entries.
+#[cfg(feature = "vanilla-angband")]
+fn collect_light(st: &mut BorgState, cy: i32, cx: i32, light: i32) {
+    /* Radius 1 -- torch radius */
+    if light >= 1 {
+        /* Adjacent grid */
+        borg_cave_light_hack(st, cy + 1, cx);
+        borg_cave_light_hack(st, cy - 1, cx);
+        borg_cave_light_hack(st, cy, cx + 1);
+        borg_cave_light_hack(st, cy, cx - 1);
+
+        /* Diagonal grids */
+        borg_cave_light_hack(st, cy + 1, cx + 1);
+        borg_cave_light_hack(st, cy + 1, cx - 1);
+        borg_cave_light_hack(st, cy - 1, cx + 1);
+        borg_cave_light_hack(st, cy - 1, cx - 1);
+    }
+
+    /* Radius 2 -- lantern radius */
+    if light >= 2 && cy + 2 < AUTO_MAX_Y && cy - 2 > 0 && cx + 2 < AUTO_MAX_X && cx - 2 > 0 {
+        /* South of the player */
+        if borg_cave_floor_bold(st, cy + 2, cx) {
+            borg_cave_light_hack(st, cy + 2, cx);
+            borg_cave_light_hack(st, cy + 2, cx + 2);
+            borg_cave_light_hack(st, cy + 2, cx - 2);
+        }
+
+        /* North of the player */
+        if borg_cave_floor_bold(st, cy - 2, cx) {
+            borg_cave_light_hack(st, cy - 2, cx);
+            borg_cave_light_hack(st, cy - 2, cx + 2);
+            borg_cave_light_hack(st, cy - 2, cx - 2);
+        }
+
+        /* East of the player */
+        if borg_cave_floor_bold(st, cy, cx + 2) {
+            borg_cave_light_hack(st, cy, cx + 2);
+            borg_cave_light_hack(st, cy + 1, cx + 2);
+            borg_cave_light_hack(st, cy - 1, cx + 2);
+        }
+
+        /* West of the player */
+        if borg_cave_floor_bold(st, cy, cx - 2) {
+            borg_cave_light_hack(st, cy, cx - 2);
+            /* C bug (kept): should be y+1 / y-1 like "East"; see c-bugs.md */
+            borg_cave_light_hack(st, cy + 2, cx - 2);
+            borg_cave_light_hack(st, cy - 2, cx - 2);
+        }
+    }
+
+    /* Radius 3+ -- artifact radius */
+    if light >= 3 && cy + 3 < AUTO_MAX_Y && cy - 3 > 0 && cx + 3 < AUTO_MAX_X && cx - 3 > 0 {
+        /* Maximal radius */
+        /* Paranoia -- see "LITE_MAX" */
+        let p = light.min(5);
+
+        /* South-East of the player */
+        if borg_cave_floor_bold(st, cy + 3, cx + 3) {
+            borg_cave_light_hack(st, cy + 3, cx + 3);
+        }
+
+        /* South-West of the player */
+        if borg_cave_floor_bold(st, cy + 3, cx - 3) {
+            borg_cave_light_hack(st, cy + 3, cx - 3);
+        }
+
+        /* North-East of the player */
+        if borg_cave_floor_bold(st, cy - 3, cx + 3) {
+            borg_cave_light_hack(st, cy - 3, cx + 3);
+        }
+
+        /* North-West of the player */
+        if borg_cave_floor_bold(st, cy - 3, cx - 3) {
+            borg_cave_light_hack(st, cy - 3, cx - 3);
+        }
+
+        /* Maximal north */
+        let min_y = (cy - p).max(0);
+
+        /* Maximal south */
+        let max_y = (cy + p).min(AUTO_MAX_Y - 1);
+
+        /* Maximal west */
+        let min_x = (cx - p).max(0);
+
+        /* Maximal east */
+        let max_x = (cx + p).min(AUTO_MAX_X - 1);
+
+        /* Scan the maximal box */
+        for y in min_y..=max_y {
+            for x in min_x..=max_x {
+                let dy = (cy - y).abs();
+                let dx = (cx - x).abs();
+
+                /* Skip the "central" grids (above) */
+                if dy <= 2 && dx <= 2 {
+                    continue;
+                }
+
+                /* Approximate the distance "as the bird flies" (straight-line).
+                 * Ignores obstacles and does not follow walkable paths like
+                 * pathfinding code elsewhere.
+                 */
+                let d = if dy > dx { dy + (dx >> 1) } else { dx + (dy >> 1) };
+
+                /* Skip distant grids */
+                if d > p {
+                    continue;
+                }
+
+                /* Viewable, nearby, grids get "torch lit" */
+                if st.cave.grid(x, y).info & BORG_VIEW != 0 {
+                    /* This grid is "torch lit" */
+                    borg_cave_light_hack(st, y, x);
+                }
+            }
         }
     }
 }
