@@ -50,7 +50,7 @@ ENTRIES = (
     "pack_encumbrance", "formula_adjustments", "home_equipment", "home_inventory",
     "bounce", "breeders", "dungeon_guard", "money_rest", "money_movement", "excavation_plan",
     "swap_value", "swap_preference", "swap_check", "swap_enchant",
-    "shop_urgency", "shop_guard", "shop_plan",
+    "shop_urgency", "shop_guard", "shop_plan", "sell_greed", "sell_count_check",
 )
 SAVED_COVERAGE = frozenset({
     "minimum_late", "pack_encumbrance", "swap_value", "swap_preference", "swap_enchant",
