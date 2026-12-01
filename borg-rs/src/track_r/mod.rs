@@ -148,9 +148,10 @@ enum Entry {
     LevelStay,
     LevelTimeout,
     ShopRotationHold,
+    LevelExitStart,
 }
 
-const ENTRIES: [Entry; 96] = [
+const ENTRIES: [Entry; 97] = [
     Entry::WallLike,
     Entry::MonsterDanger,
     Entry::GridDanger,
@@ -247,6 +248,7 @@ const ENTRIES: [Entry; 96] = [
     Entry::LevelStay,
     Entry::LevelTimeout,
     Entry::ShopRotationHold,
+    Entry::LevelExitStart,
 ];
 
 impl Entry {
@@ -348,6 +350,7 @@ impl Entry {
             Self::LevelStay => "level_stay",
             Self::LevelTimeout => "level_timeout",
             Self::ShopRotationHold => "shop_rotation_hold",
+            Self::LevelExitStart => "level_exit_start",
         }
     }
 }
@@ -926,6 +929,13 @@ pub(crate) fn shop_rotation_hold(
     native: fn(dungeon::ShopRotationHold) -> bool,
 ) -> bool {
     decide(Entry::ShopRotationHold, native(input), || input.applies(), || format!("\"{input:?}\""))
+}
+
+pub(crate) fn level_exit_start(
+    input: dungeon::LevelExitStart,
+    native: fn(dungeon::LevelExitStart) -> dungeon::ExitStartAction,
+) -> dungeon::ExitStartAction {
+    decide(Entry::LevelExitStart, native(input), || input.action(), || format!("\"{input:?}\""))
 }
 
 pub(crate) fn stair_leash(

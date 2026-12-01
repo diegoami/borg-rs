@@ -79,6 +79,39 @@ impl ShopRotationHold {
     }
 }
 
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct LevelExitStart {
+    pub depth: i32,
+    pub recalling: bool,
+    pub morgoth_nearby: bool,
+    pub since_morgoth: i32,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum ExitStartAction {
+    WaitForRecall,
+    ResetLeavingGoals,
+    Continue,
+}
+
+impl fmt::Display for ExitStartAction {
+    fn fmt(&self, out: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(out, "\"{self:?}\"")
+    }
+}
+
+impl LevelExitStart {
+    pub(crate) fn action(self) -> ExitStartAction {
+        if self.recalling && self.depth != 1 {
+            ExitStartAction::WaitForRecall
+        } else if self.depth == 100 && self.morgoth_nearby && self.since_morgoth < 5000 {
+            ExitStartAction::ResetLeavingGoals
+        } else {
+            ExitStartAction::Continue
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum FlowGoal {
     Kill,
@@ -218,7 +251,7 @@ impl DungeonPhase {
 
 #[cfg(test)]
 mod tests {
-    use super::{LevelStay, LevelTimeout, ShopRotationHold, TimeoutAction};
+    use super::{ExitStartAction, LevelExitStart, LevelStay, LevelTimeout, ShopRotationHold, TimeoutAction};
 
     #[test]
     fn exploration_budget_uses_the_selected_donor_rule() {
@@ -266,5 +299,23 @@ mod tests {
         assert!(!ShopRotationHold { elapsed: 200, ..hold }.applies());
         assert!(!ShopRotationHold { ascending: false, ..hold }.applies());
         assert!(!ShopRotationHold { food: 1, ..hold }.applies());
+    }
+
+    #[test]
+    fn level_exit_waits_for_recall_before_considering_morgoth() {
+        let start = LevelExitStart {
+            depth: 100,
+            recalling: true,
+            morgoth_nearby: true,
+            since_morgoth: 4999,
+        };
+        assert_eq!(start.action(), ExitStartAction::WaitForRecall);
+        assert_eq!(LevelExitStart { depth: 1, ..start }.action(), ExitStartAction::Continue);
+
+        let sighting = LevelExitStart { recalling: false, ..start };
+        assert_eq!(sighting.action(), ExitStartAction::ResetLeavingGoals);
+        assert_eq!(LevelExitStart { depth: 99, ..sighting }.action(), ExitStartAction::Continue);
+        assert_eq!(LevelExitStart { since_morgoth: 5000, ..sighting }.action(), ExitStartAction::Continue);
+        assert_eq!(LevelExitStart { morgoth_nearby: false, ..sighting }.action(), ExitStartAction::Continue);
     }
 }
