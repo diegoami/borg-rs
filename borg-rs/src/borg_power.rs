@@ -43,6 +43,9 @@ use crate::track_r::equipment_details::{
     LowStrengthArmorWeights, ScoringClass,
 };
 use crate::track_r::inventory_power::{InventorySupplies, SupplyCounts, SupplyPlayer, SupplyScore};
+use crate::track_r::inventory_valuation::{
+    BookPower, BookSpell, DiggerPower, Encumbrance, Enchantment, ImmediateUse, PackUtility, StatPower,
+};
 use crate::track_r::power::{
     AttributePower, AttributeScore, CastingPower, ElementalProtection, EquipmentFlags,
     EquipmentFlagScore, LauncherPower, LauncherScore, MobilityPower, MobilityScore, Resistances,
@@ -66,10 +69,10 @@ fn inven(off: usize) -> usize {
     usize::from(engine::z_info().pack_size) + off
 }
 
-const WIELD: usize = 0;
+pub(crate) const WIELD: usize = 0;
 const BOW: usize = 1;
 const BODY: usize = 6;
-const OUTER: usize = 7;
+pub(crate) const OUTER: usize = 7;
 const ARM: usize = 8;
 const HEAD: usize = 9;
 const HANDS: usize = 10;
@@ -1097,9 +1100,19 @@ fn native_equipment_protection(input: EquipmentProtection) -> EquipmentProtectio
         identification = add(identification, 999999);
     }
 
+    EquipmentProtectionScore {
+        armor: armor_score,
+        curses: curse_score,
+        bonuses,
+        identification,
+        weight: native_armor_weight(input.armor_weight),
+    }
+}
+
+pub(crate) fn native_armor_weight(input: ArmorWeight) -> i32 {
     let mut value = 0;
     // *** Penalize armor weight ***
-    if let Some(weights) = input.armor_weight.low_strength {
+    if let Some(weights) = input.low_strength {
         if weights.body > 200 {
             value = subi(value, (weights.body - 200).wrapping_mul(15));
         }
@@ -1115,10 +1128,10 @@ fn native_equipment_protection(input: EquipmentProtection) -> EquipmentProtectio
     }
 
     // Heavy armor hurts magic
-    if input.armor_weight.casts_spells && (input.armor_weight.total - input.armor_weight.class_allowance) / 10 > 0 {
-        let over = (input.armor_weight.total - input.armor_weight.class_allowance) / 10;
+    if input.casts_spells && (input.total - input.class_allowance) / 10 > 0 {
+        let over = (input.total - input.class_allowance) / 10;
         // max sp must be calculated in case it changed with the armor
-        let mut max_sp = input.armor_weight.mana_adjustment / 100 + 1;
+        let mut max_sp = input.mana_adjustment / 100 + 1;
         max_sp -= over;
         // Mega-Hack -- Penalize heavy armor which hurts mana
         if (300..=350).contains(&max_sp) {
@@ -1135,12 +1148,38 @@ fn native_equipment_protection(input: EquipmentProtection) -> EquipmentProtectio
         }
     }
 
-    EquipmentProtectionScore {
-        armor: armor_score,
-        curses: curse_score,
-        bonuses,
-        identification,
-        weight: value,
+    value
+}
+
+pub(crate) fn armor_weight(st: &BorgState, slot: impl Fn(usize) -> usize) -> ArmorWeight {
+    let tr = |i| st.borg.tr(i);
+    let weight = |off| i32::from(borg_item_weight(&st.items.items[slot(off)]));
+    let low_strength = (tr(BI_STR_INDEX) < 15).then(|| LowStrengthArmorWeights {
+        body: weight(BODY),
+        head: weight(HEAD),
+        shield: weight(ARM),
+        feet: weight(FEET),
+    });
+    // Compute the total armor weight
+    let mut cur_wgt: i32 = 0;
+    cur_wgt += weight(BODY);
+    cur_wgt += weight(HEAD);
+    cur_wgt += weight(ARM);
+    cur_wgt += weight(OUTER);
+    cur_wgt += weight(HANDS);
+    cur_wgt += weight(FEET);
+
+    // Determine the weight allowance
+    let max_wgt = engine::class_spell_weight();
+
+    let casts_spells = engine::class_total_spells() != 0;
+
+    ArmorWeight {
+        low_strength,
+        total: cur_wgt,
+        class_allowance: max_wgt,
+        casts_spells,
+        mana_adjustment: tr(BI_SP_ADJ),
     }
 }
 
@@ -1191,26 +1230,7 @@ pub(crate) fn borg_power_equipment(st: &BorgState) -> i32 {
         false
     };
 
-    let weight = |off| i32::from(borg_item_weight(&items[inven(off)]));
-    let low_strength = (tr(BI_STR_INDEX) < 15).then(|| LowStrengthArmorWeights {
-        body: weight(BODY),
-        head: weight(HEAD),
-        shield: weight(ARM),
-        feet: weight(FEET),
-    });
-    // Compute the total armor weight
-    let mut cur_wgt: i32 = 0;
-    cur_wgt += weight(BODY);
-    cur_wgt += weight(HEAD);
-    cur_wgt += weight(ARM);
-    cur_wgt += weight(OUTER);
-    cur_wgt += weight(HANDS);
-    cur_wgt += weight(FEET);
-
-    // Determine the weight allowance
-    let max_wgt = engine::class_spell_weight();
-
-    let casts_spells = engine::class_total_spells() != 0;
+    let armor_weight = armor_weight(st, inven);
 
     let has = |i| tr(i) != 0;
     let input = EquipmentProtection {
@@ -1250,13 +1270,7 @@ pub(crate) fn borg_power_equipment(st: &BorgState) -> i32 {
         multiple_bonuses: tr(BI_MULTIPLE_BONUSES),
         worn_needing_id: tr(BI_WORN_NEED_ID),
         unidentified_random_cloak,
-        armor_weight: ArmorWeight {
-            low_strength,
-            total: cur_wgt,
-            class_allowance: max_wgt,
-            casts_spells,
-            mana_adjustment: tr(BI_SP_ADJ),
-        },
+        armor_weight,
     };
     value.wrapping_add(activation)
         .wrapping_add(track_r::equipment_protection(input, native_equipment_protection))
@@ -1812,252 +1826,307 @@ fn inventory_supplies(st: &BorgState) -> InventorySupplies {
     }
 }
 
-/// Helper function -- calculate power of inventory
-fn borg_power_inventory(st: &BorgState) -> i32 {
-    let tr = |i: u32| st.borg.tr(i);
-    let has = |kv: i32| st.borg.has[kv as usize];
-    let iv = &st.item_val;
-
-    let mut value: i32 = 0;
-    let v = &mut value;
-
-    *v = track_r::inventory_supplies(
-        || inventory_supplies(st),
-        native_inventory_supplies(st),
-    );
-    let mut k;
-
+fn native_stat_power(input: StatPower) -> i32 {
+    let mut value = 0;
     // Reward being at max stat
-    let need = &st.borg.need_statgain;
+    let need = input.needed;
     if !need[STAT_STR as usize] {
-        *v = addi(*v, 50000);
+        value = addi(value, 50000);
     }
     if !need[STAT_INT as usize] {
-        *v = addi(*v, 20000);
+        value = addi(value, 20000);
     }
     if !need[STAT_WIS as usize] {
-        *v = addi(*v, 20000);
+        value = addi(value, 20000);
     }
     if !need[STAT_DEX as usize] {
-        *v = addi(*v, 50000);
+        value = addi(value, 50000);
     }
     if !need[STAT_CON as usize] {
-        *v = addi(*v, 50000);
+        value = addi(value, 50000);
     }
 
-    let spell_stat = borg_spell_stat();
-    if spell_stat >= 0 && !need[spell_stat as usize] {
-        *v = addi(*v, 50000);
+    if input.casting_stat.is_some_and(|stat| !need[stat]) {
+        value = addi(value, 50000);
     }
 
     // Reward stat potions
-    let amt = &st.borg.amt_statgain;
-    if amt[STAT_STR as usize] != 0 && tr(BI_CSTR) < 18 + 100 {
-        *v = addi(*v, 550000);
+    let amt = input.potions;
+    if amt[STAT_STR as usize] != 0 && input.current[STAT_STR as usize] < 18 + 100 {
+        value = addi(value, 550000);
     }
-    if amt[STAT_INT as usize] != 0 && tr(BI_CINT) < 18 + 100 {
-        *v = addi(*v, 520000);
+    if amt[STAT_INT as usize] != 0 && input.current[STAT_INT as usize] < 18 + 100 {
+        value = addi(value, 520000);
     }
-    if spell_stat >= 0
-        && amt[spell_stat as usize] != 0
-        && tr(BI_CSTR + spell_stat as u32) < 18 + 100
-    {
-        *v = addi(*v, 575000);
+    if input.casting_stat.is_some_and(|stat| amt[stat] != 0 && input.current[stat] < 118) {
+        value = addi(value, 575000);
     }
-    if amt[STAT_WIS as usize] != 0 && tr(BI_CWIS) < 18 + 100 {
-        *v = addi(*v, 520000);
+    if amt[STAT_WIS as usize] != 0 && input.current[STAT_WIS as usize] < 18 + 100 {
+        value = addi(value, 520000);
     }
-    if amt[STAT_DEX as usize] != 0 && tr(BI_CDEX) < 18 + 100 {
-        *v = addi(*v, 550000);
+    if amt[STAT_DEX as usize] != 0 && input.current[STAT_DEX as usize] < 18 + 100 {
+        value = addi(value, 550000);
     }
-    if amt[STAT_CON as usize] != 0 && tr(BI_CCON) < 18 + 100 {
-        *v = addi(*v, 550000);
+    if amt[STAT_CON as usize] != 0 && input.current[STAT_CON as usize] < 18 + 100 {
+        value = addi(value, 550000);
     }
 
+    value
+}
+
+fn native_pack_utility(input: PackUtility) -> i32 {
+    let mut value = 0;
     // Reward Remove Curse
-    if tr(BI_FIRST_CURSED) != 0 {
-        if has(iv.kv_scroll_star_remove_curse) != 0 {
-            *v = addi(*v, 90000);
+    if input.cursed_item {
+        if input.strong_remove_curse {
+            value = addi(value, 90000);
         }
-        if has(iv.kv_scroll_remove_curse) != 0 {
-            *v = addi(*v, 90000);
+        if input.remove_curse {
+            value = addi(value, 90000);
         }
     }
 
     // Restore experience
-    if tr(BI_HASFIXEXP) != 0 {
-        *v = addi(*v, 50000);
+    if input.restore_experience {
+        value = addi(value, 50000);
     }
 
     // *** Enchantment ***
 
     // Reward enchant armor
-    if tr(BI_AENCH_ARM) < 1000 && tr(BI_NEED_ENCHANT_TO_A) != 0 {
-        *v = add(*v, 540);
+    if input.enchant_armor.available < 1000 && input.enchant_armor.needed {
+        value = add(value, 540);
     }
 
     // Reward enchant weapon to hit
-    if tr(BI_AENCH_TOH) < 1000 && tr(BI_NEED_ENCHANT_TO_H) != 0 {
-        *v = add(*v, 540);
+    if input.enchant_to_hit.available < 1000 && input.enchant_to_hit.needed {
+        value = add(value, 540);
     }
 
     // Reward enchant weapon to damage
-    if tr(BI_AENCH_TOD) < 1000 && tr(BI_NEED_ENCHANT_TO_D) != 0 {
-        *v = add(*v, 500);
+    if input.enchant_damage.available < 1000 && input.enchant_damage.needed {
+        value = add(value, 500);
     }
 
     // Reward *enchant weapon* to damage
-    if tr(BI_AENCH_SWEP) != 0 {
-        *v = add(*v, 5000);
+    if input.strong_enchant_weapon {
+        value = add(value, 5000);
     }
 
     // Reward *enchant armour*
-    if tr(BI_AENCH_SARM) != 0 {
-        *v = add(*v, 5000);
+    if input.strong_enchant_armor {
+        value = add(value, 5000);
     }
 
     // Reward empty slots (up to 6)
-    k = 1;
-    count_up(v, &mut k, 6, tr(BI_EMPTY), 40);
+    let mut k = 1;
+    count_up(&mut value, &mut k, 6, input.empty_slots, 40);
 
     // first empty slot is highly rewarded
-    if tr(BI_EMPTY) != 0 {
-        *v = add(*v, 4000);
+    if input.empty_slots != 0 {
+        value = add(value, 4000);
     }
 
-    // Reward carrying a shovel if low level
-    if tr(BI_MAXDEPTH) <= 40
-        && tr(BI_MAXDEPTH) >= 25
-        && tr(BI_GOLD) < 100000
-        && u32::from(st.items.items[inven(WIELD)].tval) != TV_DIGGING
-        && tr(BI_ADIGGER) == 1
+    value
+}
+
+fn native_digger_power(input: DiggerPower) -> i32 {
+    if input.max_depth <= 40 && input.max_depth >= 25 && input.gold < 100000
+        && !input.wielding_digger && input.diggers == 1
     {
-        *v = add(*v, 5000);
+        5000
+    } else {
+        0
     }
+}
 
-    // *** Books ***
-    //   Reward books
-    for book in 0..9 {
-        let copies = i32::from(st.borg.amt_book[book as usize]);
+pub(crate) fn digger_power(st: &BorgState, wield_slot: impl FnOnce() -> usize) -> i32 {
+    let max_depth = st.borg.tr(BI_MAXDEPTH);
+    let gold = st.borg.tr(BI_GOLD);
+    let wielding_digger = (25..=40).contains(&max_depth) && gold < 100_000
+        && u32::from(st.items.items[wield_slot()].tval) == TV_DIGGING;
+    let input = DiggerPower {
+        max_depth,
+        gold,
+        wielding_digger,
+        diggers: st.borg.tr(BI_ADIGGER),
+    };
+    track_r::digger_power(input, native_digger_power)
+}
 
-        // No copies
+fn native_book_power(input: BookPower<'_>) -> i32 {
+    let mut value = 0;
+    if input.dungeon {
+        for spell in input.spells {
+            if i32::from(spell.level) > input.max_level {
+                continue;
+            }
+            if i32::from(spell.mana) > input.max_mana {
+                continue;
+            }
+            value = add(value, 15000);
+        }
+    } else {
+        let mut when = 99;
+        for spell in input.spells {
+            let level = i32::from(spell.level);
+            if level < when {
+                when = level;
+            }
+        }
+        if when > 5 && when >= input.max_level + 2 {
+            return 0;
+        }
+        let mut k = 0;
+        count_up(&mut value, &mut k, 1, input.copies, 500000);
+        if input.strength > 5 {
+            count_up(&mut value, &mut k, 2, input.copies, 10000);
+        }
+    }
+    value
+}
+
+pub(crate) fn book_power(st: &BorgState) -> i32 {
+    let mut score: i32 = 0;
+    for (book, copies) in st.borg.amt_book.into_iter().enumerate() {
         if copies == 0 {
             continue;
         }
-
-        // The "hard" books
-        if engine::class_book_dungeon(book) {
-            // Scan the spells
-            for what in 0..9 {
-                let Some(si) = borg_get_spell_entry(st, book, what) else {
-                    break;
-                };
-                let spell = &st.magic.magics[si];
-
-                // Track minimum level
-                if i32::from(spell.level) > tr(BI_MAXCLEVEL) {
-                    continue;
-                }
-
-                // Track Mana req.
-                if i32::from(spell.power) > tr(BI_MAXSP) {
-                    continue;
-                }
-
-                // Reward the book based on the spells I can cast
-                *v = add(*v, 15000);
-            }
-        }
-        // The "easy" books
-        else {
-            let mut when = 99;
-
-            // Scan the spells
-            for what in 0..9 {
-                let Some(si) = borg_get_spell_entry(st, book, what) else {
-                    break;
-                };
-
-                // Track minimum level
-                let level = i32::from(st.magic.magics[si].level);
-                if level < when {
-                    when = level;
-                }
-
-                // Track Mana req.
-                // if (as->power < mana) mana = as->power;
-            }
-
-            // Ignore "difficult" normal books
-            if when > 5 && when >= tr(BI_MAXCLEVEL) + 2 {
-                continue;
-            }
-            // if (mana > borg.trait[BI_MAXSP]) continue;
-
-            // Reward the book
-            k = 0;
-            count_up(v, &mut k, 1, copies, 500000);
-            if tr(BI_STR) > 5 {
-                count_up(v, &mut k, 2, copies, 10000);
-            }
-        }
-    }
-
-    // Apply "encumbrance" from weight
-
-    // XXX XXX XXX Apply "encumbrance" from weight
-    if tr(BI_WEIGHT) > tr(BI_CARRY) / 2 {
-        // *HACK*  when testing items, the borg puts them in the last empty
-        // slot so this is POSSIBLY just a test item
-        // (C starts at `PACK_SLOTS`, one past the last usable pack slot)
-        let pack_slots = i32::from(engine::z_info().pack_size) - tr(BI_QUIVER_SLOTS);
-        let mut found = None;
-        let mut i = pack_slots;
-        while i >= 0 {
-            if st.items.items[i as usize].iqty != 0 {
-                found = Some(&st.items.items[i as usize]);
+        let book = book as i32;
+        let dungeon = engine::class_book_dungeon(book);
+        let mut spells = [BookSpell { level: 0, mana: 0 }; 9];
+        let mut count = 0;
+        for (entry, spell) in spells.iter_mut().enumerate() {
+            let Some(index) = borg_get_spell_entry(st, book, entry as i32) else {
                 break;
-            }
-            i -= 1;
+            };
+            let magic = &st.magic.magics[index];
+            *spell = BookSpell { level: magic.level, mana: magic.power };
+            count += 1;
         }
+        let input = BookPower {
+            dungeon,
+            copies: i32::from(copies),
+            spells: &spells[..count],
+            max_level: st.borg.tr(BI_MAXCLEVEL),
+            max_mana: st.borg.tr(BI_MAXSP),
+            strength: st.borg.tr(BI_STR),
+        };
+        score = score.wrapping_add(track_r::book_power(input, native_book_power));
+    }
+    score
+}
 
-        // Some items will be used immediately and should not contribute to
-        // encumbrance
-        let used_at_once = found.is_some_and(|item| {
-            let sval = i32::from(item.sval);
-            let tval = u32::from(item.tval);
-            item.iqty != 0
-                && item.aware
-                && ((tval == TV_SCROLL
-                    && ((sval == iv.sv_scroll_enchant_armor
-                        && tr(BI_AENCH_ARM) < 1000
-                        && tr(BI_NEED_ENCHANT_TO_A) != 0)
-                        || (sval == iv.sv_scroll_enchant_weapon_to_hit
-                            && tr(BI_AENCH_TOH) < 1000
-                            && tr(BI_NEED_ENCHANT_TO_H) != 0)
-                        || (sval == iv.sv_scroll_enchant_weapon_to_dam
-                            && tr(BI_AENCH_TOD) < 1000
-                            && tr(BI_NEED_ENCHANT_TO_D) != 0)
-                        || sval == iv.sv_scroll_star_enchant_weapon
-                        || sval == iv.sv_scroll_star_enchant_armor))
-                    || (tval == TV_POTION
-                        && (sval == iv.sv_potion_inc_str
-                            || sval == iv.sv_potion_inc_int
-                            || sval == iv.sv_potion_inc_wis
-                            || sval == iv.sv_potion_inc_dex
-                            || sval == iv.sv_potion_inc_con
-                            || sval == iv.sv_potion_inc_all)))
+fn native_encumbrance(input: Encumbrance) -> i32 {
+    if input.weight > input.capacity / 2 {
+        let immediate = input.last_item.is_some_and(|item| {
+            let usable = |option: Option<Enchantment>| {
+                option.is_some_and(|stock| stock.available < 1000 && stock.needed)
+            };
+            item.aware && (usable(item.enchant_armor)
+                || usable(item.enchant_to_hit)
+                || usable(item.enchant_damage)
+                || item.strong_enchantment
+                || item.stat_potion)
         });
-        if !used_at_once {
-            // No encumbrance penalty for purchasing the items above;
-            // C divides by `BI_CARRY / 10` unchecked (0 traps, Rust panics)
-            let over = (tr(BI_WEIGHT) - tr(BI_CARRY) / 2) / (tr(BI_CARRY) / 10);
-            *v = sub(*v, i64::from(over) * 1000);
+        if !immediate {
+            let over = (input.weight - input.capacity / 2) / (input.capacity / 10);
+            return sub(0, i64::from(over) * 1000);
         }
     }
+    0
+}
 
-    // Return the value
-    value
+fn immediate_use(st: &BorgState, item: &borg_item) -> ImmediateUse {
+    let iv = &st.item_val;
+    let tr = |i| st.borg.tr(i);
+    let scroll = u32::from(item.tval) == TV_SCROLL;
+    let potion = u32::from(item.tval) == TV_POTION;
+    let sval = i32::from(item.sval);
+    ImmediateUse {
+        aware: item.aware,
+        stat_potion: potion && [
+            iv.sv_potion_inc_str, iv.sv_potion_inc_int, iv.sv_potion_inc_wis,
+            iv.sv_potion_inc_dex, iv.sv_potion_inc_con, iv.sv_potion_inc_all,
+        ].contains(&sval),
+        strong_enchantment: scroll
+            && [iv.sv_scroll_star_enchant_weapon, iv.sv_scroll_star_enchant_armor].contains(&sval),
+        enchant_armor: (scroll && sval == iv.sv_scroll_enchant_armor).then(|| Enchantment {
+            available: tr(BI_AENCH_ARM),
+            needed: tr(BI_NEED_ENCHANT_TO_A) != 0,
+        }),
+        enchant_to_hit: (scroll && sval == iv.sv_scroll_enchant_weapon_to_hit).then(|| Enchantment {
+            available: tr(BI_AENCH_TOH),
+            needed: tr(BI_NEED_ENCHANT_TO_H) != 0,
+        }),
+        enchant_damage: (scroll && sval == iv.sv_scroll_enchant_weapon_to_dam).then(|| Enchantment {
+            available: tr(BI_AENCH_TOD),
+            needed: tr(BI_NEED_ENCHANT_TO_D) != 0,
+        }),
+    }
+}
+
+pub(crate) fn pack_encumbrance(st: &BorgState, pack_size: impl FnOnce() -> i32) -> i32 {
+    let weight = st.borg.tr(BI_WEIGHT);
+    let capacity = st.borg.tr(BI_CARRY);
+    if weight <= capacity / 2 {
+        return 0;
+    }
+    // Trials can put the candidate in the last empty slot. The donor
+    // starts one past the usable pack and walks backward to the first item.
+    let last_slot = pack_size() - st.borg.tr(BI_QUIVER_SLOTS);
+    let last_item = (0..=last_slot).rev().find_map(|slot| {
+        let item = &st.items.items[slot as usize];
+        (item.iqty != 0).then(|| immediate_use(st, item))
+    });
+    let input = Encumbrance { weight, capacity, last_item };
+    track_r::pack_encumbrance(input, native_encumbrance)
+}
+
+/// Helper function -- calculate power of inventory
+fn borg_power_inventory(st: &BorgState) -> i32 {
+    let tr = |i| st.borg.tr(i);
+    let has = |kv: i32| st.borg.has[kv as usize] != 0;
+    let iv = &st.item_val;
+
+    let supplies = track_r::inventory_supplies(
+        || inventory_supplies(st),
+        native_inventory_supplies(st),
+    );
+    let spell_stat = borg_spell_stat();
+    let stats = StatPower {
+        needed: st.borg.need_statgain,
+        potions: st.borg.amt_statgain,
+        current: std::array::from_fn(|stat| tr(BI_CSTR + stat as u32)),
+        casting_stat: (spell_stat >= 0).then_some(spell_stat as usize),
+    };
+    let utility = PackUtility {
+        cursed_item: tr(BI_FIRST_CURSED) != 0,
+        strong_remove_curse: has(iv.kv_scroll_star_remove_curse),
+        remove_curse: has(iv.kv_scroll_remove_curse),
+        restore_experience: tr(BI_HASFIXEXP) != 0,
+        strong_enchant_weapon: tr(BI_AENCH_SWEP) != 0,
+        strong_enchant_armor: tr(BI_AENCH_SARM) != 0,
+        enchant_armor: Enchantment {
+            available: tr(BI_AENCH_ARM),
+            needed: tr(BI_NEED_ENCHANT_TO_A) != 0,
+        },
+        enchant_to_hit: Enchantment {
+            available: tr(BI_AENCH_TOH),
+            needed: tr(BI_NEED_ENCHANT_TO_H) != 0,
+        },
+        enchant_damage: Enchantment {
+            available: tr(BI_AENCH_TOD),
+            needed: tr(BI_NEED_ENCHANT_TO_D) != 0,
+        },
+        empty_slots: tr(BI_EMPTY),
+    };
+    supplies
+        .wrapping_add(track_r::inventory_stats(stats, native_stat_power))
+        .wrapping_add(track_r::inventory_utility(utility, native_pack_utility))
+        .wrapping_add(digger_power(st, || inven(WIELD)))
+        .wrapping_add(book_power(st))
+        .wrapping_add(pack_encumbrance(st, || i32::from(engine::z_info().pack_size)))
 }
 
 /// Calculate the "power" of the Borg

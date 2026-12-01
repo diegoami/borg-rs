@@ -22,6 +22,7 @@ pub(crate) mod minimum;
 pub(crate) mod navigation;
 pub(crate) mod equipment_details;
 pub(crate) mod inventory_power;
+pub(crate) mod inventory_valuation;
 pub(crate) mod power;
 pub(crate) mod prepared;
 pub(crate) mod recovery;
@@ -177,9 +178,15 @@ enum Entry {
     EquipmentFlags,
     EquipmentProtection,
     InventorySupplies,
+    InventoryStats,
+    InventoryUtility,
+    DiggerPower,
+    BookPower,
+    PackEncumbrance,
+    FormulaAdjustments,
 }
 
-const ENTRIES: [Entry; 116] = [
+const ENTRIES: [Entry; 122] = [
     Entry::WallLike,
     Entry::MonsterDanger,
     Entry::GridDanger,
@@ -296,6 +303,12 @@ const ENTRIES: [Entry; 116] = [
     Entry::EquipmentFlags,
     Entry::EquipmentProtection,
     Entry::InventorySupplies,
+    Entry::InventoryStats,
+    Entry::InventoryUtility,
+    Entry::DiggerPower,
+    Entry::BookPower,
+    Entry::PackEncumbrance,
+    Entry::FormulaAdjustments,
 ];
 
 impl Entry {
@@ -417,6 +430,12 @@ impl Entry {
             Self::EquipmentFlags => "equipment_flags",
             Self::EquipmentProtection => "equipment_protection",
             Self::InventorySupplies => "inventory_supplies",
+            Self::InventoryStats => "inventory_stats",
+            Self::InventoryUtility => "inventory_utility",
+            Self::DiggerPower => "digger_power",
+            Self::BookPower => "book_power",
+            Self::PackEncumbrance => "pack_encumbrance",
+            Self::FormulaAdjustments => "formula_adjustments",
         }
     }
 }
@@ -1199,6 +1218,48 @@ pub(crate) fn inventory_supplies(
     }
     let input = input();
     decide(Entry::InventorySupplies, native, || input.score(), || format!("\"{input:?}\"")).total()
+}
+
+pub(crate) fn inventory_stats(
+    input: inventory_valuation::StatPower,
+    native: fn(inventory_valuation::StatPower) -> i32,
+) -> i32 {
+    decide(Entry::InventoryStats, native(input), || input.score(), || format!("\"{input:?}\""))
+}
+
+pub(crate) fn inventory_utility(
+    input: inventory_valuation::PackUtility,
+    native: fn(inventory_valuation::PackUtility) -> i32,
+) -> i32 {
+    decide(Entry::InventoryUtility, native(input), || input.score(), || format!("\"{input:?}\""))
+}
+
+pub(crate) fn digger_power(
+    input: inventory_valuation::DiggerPower,
+    native: fn(inventory_valuation::DiggerPower) -> i32,
+) -> i32 {
+    decide(Entry::DiggerPower, native(input), || input.score(), || format!("\"{input:?}\""))
+}
+
+pub(crate) fn book_power(
+    input: inventory_valuation::BookPower<'_>,
+    native: fn(inventory_valuation::BookPower<'_>) -> i32,
+) -> i32 {
+    decide(Entry::BookPower, native(input), || input.score(), || format!("\"{input:?}\""))
+}
+
+pub(crate) fn pack_encumbrance(
+    input: inventory_valuation::Encumbrance,
+    native: fn(inventory_valuation::Encumbrance) -> i32,
+) -> i32 {
+    decide(Entry::PackEncumbrance, native(input), || input.score(), || format!("\"{input:?}\""))
+}
+
+pub(crate) fn formula_adjustments(
+    input: inventory_valuation::FormulaAdjustments,
+    native: fn(inventory_valuation::FormulaAdjustments) -> i32,
+) -> i32 {
+    decide(Entry::FormulaAdjustments, native(input), || input.score(), || format!("\"{input:?}\""))
 }
 
 pub(crate) fn stair_leash(

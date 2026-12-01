@@ -46,7 +46,8 @@ ENTRIES = (
     "dungeon_startup", "emergency_light", "stair_scumming", "bravery_fallback",
     "restock", "preparation", "minimum_early", "minimum_late",
     "weapon_power", "launcher_power", "mobility_power", "attribute_power", "equipment_flags", "equipment_protection",
-    "inventory_supplies",
+    "inventory_supplies", "inventory_stats", "inventory_utility", "digger_power", "book_power",
+    "pack_encumbrance", "formula_adjustments",
 )
 SAVED_COVERAGE = frozenset({
     "minimum_late",
@@ -55,6 +56,7 @@ SAVED_COVERAGE = frozenset({
     "attack_wait_effects", "device_failure", "device_readiness", "activation_match", "backup_swap",
     "recall_wait",
 })
+FORMULA_COVERAGE = frozenset({"formula_adjustments", "book_power"})
 ZOO_COVERAGE = frozenset({"back_away_tie", "town_departure", "stair_scumming", "bravery_fallback"})
 STREAMS = ("keys.log", "messages.log", "state.log", "summary.json")
 EFFECTS_LOG = "track-r-effects.jsonl"
@@ -527,7 +529,9 @@ def effect_receipt(path, policy_calls):
 
 def coverage_entries(*, saved=False, zoo=False):
     return tuple(entry for entry in ENTRIES
-                 if (saved or entry not in SAVED_COVERAGE) and (zoo or entry not in ZOO_COVERAGE))
+                 if entry != "formula_adjustments"
+                 and (saved or entry not in SAVED_COVERAGE)
+                 and (zoo or entry not in ZOO_COVERAGE))
 
 
 def comparison(paths, builds, diff, output, outcomes, planned_cells, required_entries=ENTRIES,
@@ -664,6 +668,44 @@ def saved_outcome(attempt, save_hash, origin_turn, binary_hash):
             or summary.get("exact_turns") is not True):
         return "harness_failure"
     return {"turns": "turn_cap", "death": "death"}.get(summary["stop_reason"], "harness_failure")
+
+
+def formula_controls(builds, output, jobs):
+    cases = {
+        "formula-warrior": (42, 0, 0, 20000),
+        "formula-mage": (12345, 1, 1, 20000),
+    }
+    paths = {name: {arm: output / arm / name for arm in ARMS} for name in cases}
+    outcomes = {name: {} for name in paths}
+
+    def run(name, arm):
+        build = builds[arm]
+        directory = paths[name][arm]
+        env = {"PATH": os.environ["PATH"], "BORG_IMPL": "rust",
+               "BORG_SHADOW": "off" if arm == "native" else arm,
+               "BORGH_DATA_ROOT": str(build.source / "angband/lib"), "RUN_TIMEOUT_SECONDS": "120"}
+        flags = "menu,cheat,borg_uses_dynamic_calcs=TRUE"
+        result = subprocess.run([build.source / "harness/run.sh", directory,
+                                 *map(str, cases[name]), flags], env=env)
+        if result.returncode:
+            return name, arm, "harness_failure"
+        process = json.loads((directory / "process.json").read_text())
+        binary = build.build_id["binary_sha256"]
+        if (process.get("exit_code") != 0 or process.get("executable_sha256_before") != binary
+                or process.get("executable_sha256_after") != binary):
+            return name, arm, "harness_failure"
+        if arm != "native" and not receipt(directory / "track-r.json", arm)["formula_adjustments"]:
+            raise ValueError(f"{name}/{arm}: formula scoring was not reached")
+        summary = json.loads((directory / "summary.json").read_text())
+        outcome = {"turns": "turn_cap", "death": "death"}.get(summary["stop_reason"], "harness_failure")
+        return name, arm, outcome
+
+    with ThreadPoolExecutor(max_workers=jobs) as pool:
+        futures = [pool.submit(run, name, arm) for name in paths for arm in ARMS]
+        for future in as_completed(futures):
+            name, arm, outcome = future.result()
+            outcomes[name][arm] = outcome
+    return paths, outcomes, len(paths) * len(ARMS)
 
 
 @dataclass(frozen=True)
@@ -882,6 +924,7 @@ def main():
     suite = parser.add_mutually_exclusive_group()
     suite.add_argument("--zoo-checkout", type=Path, help="run a pinned Zoo suite instead of smoke")
     suite.add_argument("--saved-controls", action="store_true", help="replay living saves and deep fixtures from the donor")
+    suite.add_argument("--formula-controls", action="store_true", help="replay with opt-in formula power")
     parser.add_argument("--zoo-suite", choices=ZOO_SUITES, help=f"Zoo suite, default {ZOO_SUITES[0]}")
     parser.add_argument("--jobs", type=int, default=3)
     args = parser.parse_args()
@@ -905,9 +948,12 @@ def main():
                                            args.zoo_suite or ZOO_SUITES[0])
         elif args.saved_controls:
             paths, outcomes, planned = saved_controls(builds, output, args.jobs)
+        elif args.formula_controls:
+            paths, outcomes, planned = formula_controls(builds, output, args.jobs)
         else:
             paths, outcomes, planned = smoke(builds, output, args.jobs)
-        required_entries = coverage_entries(saved=args.saved_controls, zoo=bool(args.zoo_checkout))
+        required_entries = (FORMULA_COVERAGE if args.formula_controls
+                            else coverage_entries(saved=args.saved_controls, zoo=bool(args.zoo_checkout)))
         required_effects = SAVED_EFFECTS if args.saved_controls else ()
         return 0 if comparison(paths, builds, diff, output, outcomes, planned, required_entries,
                                required_effects=required_effects) else 1

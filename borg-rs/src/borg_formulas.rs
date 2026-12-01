@@ -33,16 +33,13 @@ use crate::borg_headers::borg_formulas_h::{
     value_type, VT_ACTIVATION, VT_CLASS, VT_CONFIG, VT_MAX, VT_NONE, VT_RANGE_INDEX, VT_TRAIT,
 };
 use crate::borg_headers::borg_h::BORG_USES_DYNAMIC_CALCS;
-use crate::borg_headers::borg_trait_h::{
-    BI_ADIGGER, BI_AENCH_ARM, BI_AENCH_TOD, BI_AENCH_TOH, BI_CARRY, BI_CLASS, BI_GOLD, BI_MAX,
-    BI_MAXCLEVEL, BI_MAXDEPTH, BI_MAXSP, BI_NEED_ENCHANT_TO_A, BI_NEED_ENCHANT_TO_D,
-    BI_NEED_ENCHANT_TO_H, BI_QUIVER_SLOTS, BI_SP_ADJ, BI_STR, BI_STR_INDEX, BI_WEIGHT,
-};
+use crate::borg_headers::borg_trait_h::{BI_CLASS, BI_MAX};
 use crate::headers::list_player_flags_h::PF_ZERO_FAIL;
-use crate::headers::list_tvals_h::{TV_DIGGING, TV_POTION, TV_SCROLL, VT_NULL};
+use crate::headers::list_tvals_h::VT_NULL;
 use crate::state::BorgState;
 use crate::borg_item_analyze::borg_ego_has_random_power;
-use crate::{borg_io, engine};
+use crate::track_r::inventory_valuation::FormulaAdjustments;
+use crate::{borg_io, borg_power, engine, track_r};
 
 /// `struct value_sec`: a parsed `value(type, name)`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -1044,47 +1041,20 @@ fn calc_power<E: FormulaEnv>(env: &mut E, p: &PowerLine) -> i32 {
     total.wrapping_add(reward_value(env, p.reward, 0))
 }
 
-/// Is this (the last item in the pack) one that will be used right away,
-/// so it should not count towards encumbrance?
-fn used_immediately(st: &BorgState, item: &crate::borg_headers::borg_item_h::borg_item) -> bool {
-    let iv = &st.item_val;
-    let sval = i32::from(item.sval);
-    let tval = u32::from(item.tval);
-    item.iqty != 0
-        && item.aware
-        && ((tval == TV_SCROLL
-            && ((sval == iv.sv_scroll_enchant_armor
-                && st.borg.tr(BI_AENCH_ARM) < 1000
-                && st.borg.tr(BI_NEED_ENCHANT_TO_A) != 0)
-                || (sval == iv.sv_scroll_enchant_weapon_to_hit
-                    && st.borg.tr(BI_AENCH_TOH) < 1000
-                    && st.borg.tr(BI_NEED_ENCHANT_TO_H) != 0)
-                || (sval == iv.sv_scroll_enchant_weapon_to_dam
-                    && st.borg.tr(BI_AENCH_TOD) < 1000
-                    && st.borg.tr(BI_NEED_ENCHANT_TO_D) != 0)
-                || sval == iv.sv_scroll_star_enchant_weapon
-                || sval == iv.sv_scroll_star_enchant_armor))
-            || (tval == TV_POTION
-                && (sval == iv.sv_potion_inc_str
-                    || sval == iv.sv_potion_inc_int
-                    || sval == iv.sv_potion_inc_wis
-                    || sval == iv.sv_potion_inc_dex
-                    || sval == iv.sv_potion_inc_con
-                    || sval == iv.sv_potion_inc_all)))
-}
-
-/// `total - (n * k)` computed in `long` and stored back in an `int32_t`.
-/// `borg_get_spell_entry(book, entry)` (borg-magic.c): the spell's
-/// `(level, power)`, or `None` for NULL.
-fn spell_entry(st: &mut BorgState, book: i32, entry: i32) -> Option<(u8, u8)> {
-    crate::borg_magic::borg_get_spell_entry(st, book, entry).map(|i| {
-        let m = &st.magic.magics[i];
-        (m.level, m.power)
-    })
-}
-
-fn sub_long(total: i32, n: i32, k: i64) -> i32 {
-    (i64::from(total) - i64::from(n) * k) as i32
+fn native_formula_adjustments(input: FormulaAdjustments) -> i32 {
+    let mut total: i32 = 0;
+    if let Some(chance) = input.first_spell_chance {
+        total = total.wrapping_add((100 - i32::from(chance)).wrapping_mul(100));
+    }
+    if let Some(chance) = input.zero_fail_chance {
+        if chance < 1 {
+            total = total.wrapping_add(30000);
+        }
+    }
+    if input.unidentified_random_cloak {
+        total = total.wrapping_add(999999);
+    }
+    total.wrapping_add(borg_power::native_armor_weight(input.armor_weight))
 }
 
 /// `borg_power_dynamic()`: calculate the basic "power".
@@ -1096,188 +1066,27 @@ pub fn borg_power_dynamic(st: &mut BorgState) -> i32 {
         total = total.wrapping_add(calc_power(&mut StEnv(st), &p));
     }
 
-    // HUGE HACK need some extra stuff that is hard to make dynamic
-    if crate::borg_magic::borg_spell_stat() > 0 {
-        let chance = i32::from(engine::spell_chance(0));
-        total = total.wrapping_add((100 - chance).wrapping_mul(100));
-    }
+    // Dynamic scoring queries the zero-fail flag independently of the
+    // casting-stat test. The static route uses a different condition.
+    let first_spell_chance = (crate::borg_magic::borg_spell_stat() > 0)
+        .then(|| engine::spell_chance(0));
+    let zero_fail_chance = engine::player_has(PF_ZERO_FAIL).then(|| engine::spell_chance(0));
 
-    // should try to get min fail to 0
-    if engine::player_has(PF_ZERO_FAIL) {
-        // other fail rates
-        if i32::from(engine::spell_chance(0)) < 1 {
-            total = total.wrapping_add(30000);
-        }
-    }
-
-    let pack_size = i32::from(engine::z_info().pack_size);
-    let inven_wield = pack_size;
-    let inven_body = pack_size + 6;
-    let inven_outer = pack_size + 7;
-    let inven_arm = pack_size + 8;
-    let inven_head = pack_size + 9;
-    let inven_hands = pack_size + 10;
-    let inven_feet = pack_size + 11;
-
-    // Hack-- Reward the borg for carrying a NON-ID items that have random
-    // powers
-    let outer = st.items.items[inven_outer as usize];
-    if outer.iqty != 0 && borg_ego_has_random_power(usize::from(outer.ego_idx)) && !outer.ident {
-        total = total.wrapping_add(999999);
-    }
-
-    // Penalize armor weight
-    if st.borg.tr(BI_STR_INDEX) < 15 {
-        let body = i32::from(crate::borg_item::borg_item_weight(&st.items.items[inven_body as usize]));
-        if body > 200 {
-            total = total.wrapping_sub((body - 200) * 15);
-        }
-        if i32::from(crate::borg_item::borg_item_weight(&st.items.items[inven_head as usize])) > 30 {
-            total = total.wrapping_sub(250);
-        }
-        if i32::from(crate::borg_item::borg_item_weight(&st.items.items[inven_arm as usize])) > 10 {
-            total = total.wrapping_sub(250);
-        }
-        if i32::from(crate::borg_item::borg_item_weight(&st.items.items[inven_feet as usize])) > 50 {
-            total = total.wrapping_sub(250);
-        }
-    }
-
-    // Compute the total armor weight
-    let mut cur_wgt: i32 = 0;
-    for slot in [
-        inven_body,
-        inven_head,
-        inven_arm,
-        inven_outer,
-        inven_hands,
-        inven_feet,
-    ] {
-        cur_wgt += i32::from(crate::borg_item::borg_item_weight(&st.items.items[slot as usize]));
-    }
-
-    // Determine the weight allowance
-    let max_wgt = engine::class_spell_weight();
-
-    // HACK: Heavy armor hurts magic
-    if crate::borg_magic::borg_can_cast() && (cur_wgt - max_wgt) / 10 > 0 {
-        let lost = (cur_wgt - max_wgt) / 10;
-        // max sp must be calculated in case it changed with the armor
-        let mut max_sp = st.borg.tr(BI_SP_ADJ) / 100 + 1;
-        max_sp -= lost;
-        // Mega-Hack -- Penalize heavy armor which hurts mana
-        if (300..=350).contains(&max_sp) {
-            total = sub_long(total, lost, 400);
-        }
-        if (200..=299).contains(&max_sp) {
-            total = sub_long(total, lost, 800);
-        }
-        if (100..=199).contains(&max_sp) {
-            total = sub_long(total, lost, 1600);
-        }
-        if max_sp <= 99 {
-            total = sub_long(total, lost, 3200);
-        }
-    }
-
-    // SECOND MAJOR HACK for inventory
-
-    // Reward carrying a shovel if low level
-    if st.borg.tr(BI_MAXDEPTH) <= 40
-        && st.borg.tr(BI_MAXDEPTH) >= 25
-        && st.borg.tr(BI_GOLD) < 100000
-        && u32::from(st.items.items[inven_wield as usize].tval) != TV_DIGGING
-        && st.borg.tr(BI_ADIGGER) == 1
-    {
-        total = total.wrapping_add(5000);
-    }
-
-    // HACK: Books: reward books
-    for book in 0..9i32 {
-        let amt = i32::from(st.borg.amt_book[book as usize]);
-        // No copies
-        if amt == 0 {
-            continue;
-        }
-
-        if engine::class_book_dungeon(book) {
-            // The "hard" books: scan the spells
-            for what in 0..9 {
-                let Some((level, power)) = spell_entry(st, book, what) else {
-                    break;
-                };
-
-                // Track minimum level
-                if i32::from(level) > st.borg.tr(BI_MAXCLEVEL) {
-                    continue;
-                }
-
-                // Track Mana req.
-                if i32::from(power) > st.borg.tr(BI_MAXSP) {
-                    continue;
-                }
-
-                // Reward the book based on the spells I can cast
-                total = total.wrapping_add(15000);
-            }
-        } else {
-            // The "easy" books: scan the spells
-            let mut when: i32 = 99;
-            for what in 0..9 {
-                let Some((level, _power)) = spell_entry(st, book, what) else {
-                    break;
-                };
-
-                // Track minimum level
-                if i32::from(level) < when {
-                    when = i32::from(level);
-                }
-            }
-
-            // HACK: Ignore "difficult" normal books
-            if when > 5 && when >= st.borg.tr(BI_MAXCLEVEL) + 2 {
-                continue;
-            }
-
-            // Reward the book
-            let mut k = 0;
-            while k < 1 && k < amt {
-                total = total.wrapping_add(500000);
-                k += 1;
-            }
-            if st.borg.tr(BI_STR) > 5 {
-                while k < 2 && k < amt {
-                    total = total.wrapping_add(10000);
-                    k += 1;
-                }
-            }
-        }
-    }
-
-    // HACK: Apply "encumbrance" from weight
-    if st.borg.tr(BI_WEIGHT) > st.borg.tr(BI_CARRY) / 2 {
-        // *HACK* when testing items, the borg puts them in the last empty
-        // slot so this is POSSIBLY just a test item
-        let mut item = None;
-        let mut i = pack_size - st.borg.tr(BI_QUIVER_SLOTS);
-        while i >= 0 {
-            let it = st.items.items[i as usize];
-            if it.iqty != 0 {
-                item = Some(it);
-                break;
-            }
-            i -= 1;
-        }
-
-        // Some items will be used immediately and should not contribute to
-        // encumbrance
-        if !item.is_some_and(|it| used_immediately(st, &it)) {
-            let carry = st.borg.tr(BI_CARRY);
-            let over = (st.borg.tr(BI_WEIGHT) - carry / 2) / (carry / 10);
-            total = sub_long(total, over, 1000);
-        }
-    }
-    // END SECOND MAJOR HACK
+    let pack_size = usize::from(engine::z_info().pack_size);
+    let slot = |offset| pack_size + offset;
+    let outer = &st.items.items[slot(borg_power::OUTER)];
+    let unidentified_random_cloak = outer.iqty != 0
+        && borg_ego_has_random_power(usize::from(outer.ego_idx)) && !outer.ident;
+    let input = FormulaAdjustments {
+        first_spell_chance,
+        zero_fail_chance,
+        unidentified_random_cloak,
+        armor_weight: borg_power::armor_weight(st, slot),
+    };
+    total = total.wrapping_add(track_r::formula_adjustments(input, native_formula_adjustments));
+    total = total.wrapping_add(borg_power::digger_power(st, || slot(borg_power::WIELD)));
+    total = total.wrapping_add(borg_power::book_power(st));
+    total = total.wrapping_add(borg_power::pack_encumbrance(st, || pack_size as i32));
 
     total
 }
@@ -1471,6 +1280,8 @@ pub fn borg_free_formulas(st: &mut BorgState) {
 #[cfg(test)]
 pub(crate) mod tests {
     use super::*;
+    use crate::borg_headers::borg_trait_h::BI_STR;
+    use crate::headers::list_tvals_h::TV_POTION;
 
     /// A fake environment: notes are collected, and the engine lookups
     /// know a few names (the same stubs as the C differential test).
