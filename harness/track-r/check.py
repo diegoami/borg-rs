@@ -49,9 +49,10 @@ ENTRIES = (
     "inventory_supplies", "inventory_stats", "inventory_utility", "digger_power", "book_power",
     "pack_encumbrance", "formula_adjustments", "home_equipment", "home_inventory",
     "bounce", "breeders", "dungeon_guard", "money_rest", "money_movement", "excavation_plan",
+    "swap_value", "swap_preference", "swap_check", "swap_enchant",
 )
 SAVED_COVERAGE = frozenset({
-    "minimum_late", "pack_encumbrance",
+    "minimum_late", "pack_encumbrance", "swap_value", "swap_preference", "swap_enchant",
     "rod_rest", "elemental_spell", "summon_threat", "breath_threat", "special_spell_threat",
     "back_away_danger", "ammo_choice", "defence_improvement", "resistance_projection",
     "attack_wait_effects", "device_failure", "device_readiness", "activation_match", "backup_swap",

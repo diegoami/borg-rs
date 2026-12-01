@@ -29,6 +29,7 @@ pub(crate) mod power;
 pub(crate) mod prepared;
 pub(crate) mod recovery;
 pub(crate) mod startup;
+pub(crate) mod swap_power;
 pub(crate) mod town;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -194,9 +195,13 @@ enum Entry {
     MoneyRest,
     MoneyMovement,
     ExcavationPlan,
+    SwapValue,
+    SwapPreference,
+    SwapCheck,
+    SwapEnchant,
 }
 
-const ENTRIES: [Entry; 130] = [
+const ENTRIES: [Entry; 134] = [
     Entry::WallLike,
     Entry::MonsterDanger,
     Entry::GridDanger,
@@ -327,6 +332,10 @@ const ENTRIES: [Entry; 130] = [
     Entry::MoneyRest,
     Entry::MoneyMovement,
     Entry::ExcavationPlan,
+    Entry::SwapValue,
+    Entry::SwapPreference,
+    Entry::SwapCheck,
+    Entry::SwapEnchant,
 ];
 
 impl Entry {
@@ -462,6 +471,10 @@ impl Entry {
             Self::MoneyRest => "money_rest",
             Self::MoneyMovement => "money_movement",
             Self::ExcavationPlan => "excavation_plan",
+            Self::SwapValue => "swap_value",
+            Self::SwapPreference => "swap_preference",
+            Self::SwapCheck => "swap_check",
+            Self::SwapEnchant => "swap_enchant",
         }
     }
 }
@@ -1338,6 +1351,35 @@ pub(crate) fn excavation_plan(
     native: fn() -> dungeon_checks::ExcavationPlan,
 ) -> dungeon_checks::ExcavationPlan {
     decide(Entry::ExcavationPlan, native(), dungeon_checks::ExcavationPlan::choose, || "null".into())
+}
+
+pub(crate) fn swap_value<'a>(input: impl FnOnce() -> swap_power::SwapPower<'a>, native: i32) -> i32 {
+    if !observing() {
+        return native;
+    }
+    let input = input();
+    decide(Entry::SwapValue, native, || input.score(), || format!("\"{input:?}\""))
+}
+
+pub(crate) fn swap_preferred(
+    input: swap_power::SwapPreference,
+    native: fn(swap_power::SwapPreference) -> bool,
+) -> bool {
+    decide(Entry::SwapPreference, native(input), || input.preferred(), || format!("\"{input:?}\""))
+}
+
+pub(crate) fn swap_check(
+    input: swap_power::SwapCheck,
+    native: fn(swap_power::SwapCheck) -> bool,
+) -> bool {
+    decide(Entry::SwapCheck, native(input), || input.applies(), || format!("\"{input:?}\""))
+}
+
+pub(crate) fn swap_enchant(
+    input: swap_power::SwapEnchant,
+    native: fn(swap_power::SwapEnchant) -> i32,
+) -> i32 {
+    decide(Entry::SwapEnchant, native(input), || input.target(), || format!("\"{input:?}\""))
 }
 
 pub(crate) fn stair_leash(
