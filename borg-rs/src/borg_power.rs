@@ -40,7 +40,10 @@ use crate::headers::list_tvals_h::{TV_ARROW, TV_DIGGING, TV_POTION, TV_SCROLL};
 use crate::headers::player_h::STAT_MAX;
 use crate::state::BorgState;
 use crate::track_r;
-use crate::track_r::power::{LauncherPower, LauncherScore, WeaponModifiers, WeaponPower, WeaponScore};
+use crate::track_r::power::{
+    LauncherPower, LauncherScore, MobilityPower, MobilityScore, WeaponModifiers, WeaponPower,
+    WeaponScore,
+};
 use crate::engine;
 
 const CLASS_WARRIOR: i32 = 0;
@@ -587,24 +590,10 @@ fn launcher_inputs(st: &BorgState, item: &borg_item, hold: i32) -> LauncherPower
     }
 }
 
-/// Helper function -- calculate "power" of equipment.
-pub(crate) fn borg_power_equipment(st: &BorgState) -> i32 {
-    let tr = |i: u32| st.borg.tr(i);
-    let cfg = |i: u32| st.cfg(i) != 0;
-    let items = &st.items.items;
-
-    let hold = engine::adj_str_hold(tr(BI_STR_INDEX) as usize);
-    let weapon = &items[inven(WIELD)];
-    let weapon_power = track_r::weapon_power(
-        || weapon_inputs(st, weapon),
-        native_weapon_power(st, weapon),
-    );
-    let launcher = &items[inven(BOW)];
-    let launcher_power = track_r::launcher_power(
-        || launcher_inputs(st, launcher, hold),
-        native_launcher_power(st, launcher, hold),
-    );
-    let mut value = weapon_power.wrapping_add(launcher_power);
+fn native_mobility_power(st: &BorgState) -> MobilityScore {
+    let tr = |i| st.borg.tr(i);
+    let cfg = |i| st.cfg(i) != 0;
+    let mut value = 0;
 
     // *** Reward various things ***
 
@@ -618,8 +607,12 @@ pub(crate) fn borg_power_equipment(st: &BorgState) -> i32 {
         value = add(value, 30000 + i64::from(tr(BI_LIGHT).wrapping_mul(1000)));
     }
 
+    let light = value;
     value = add(value, i64::from(tr(BI_MOD_MOVES)) * 3000);
+    let movement_end = value;
     value = add(value, i64::from(tr(BI_DAM_RED)) * 10000);
+
+    let reduction_end = value;
 
     // Reward speed
     // see if speed can be a bonus if good speed; not +3.
@@ -684,6 +677,50 @@ pub(crate) fn borg_power_equipment(st: &BorgState) -> i32 {
             value = add(value, tier(110, 2500, 0));
         }
     }
+
+    MobilityScore {
+        light,
+        movement: movement_end.wrapping_sub(light),
+        damage_reduction: reduction_end.wrapping_sub(movement_end),
+        speed: value.wrapping_sub(reduction_end),
+    }
+}
+
+fn mobility_inputs(st: &BorgState) -> MobilityPower {
+    let tr = |i| st.borg.tr(i);
+    MobilityPower {
+        necromancer: tr(BI_CLASS) == CLASS_NECROMANCER,
+        light: tr(BI_LIGHT),
+        moves: tr(BI_MOD_MOVES),
+        damage_reduction: tr(BI_DAM_RED),
+        speed: tr(BI_SPEED),
+        worships_speed: st.cfg(BORG_WORSHIPS_SPEED) != 0,
+    }
+}
+
+/// Helper function -- calculate "power" of equipment.
+pub(crate) fn borg_power_equipment(st: &BorgState) -> i32 {
+    let tr = |i: u32| st.borg.tr(i);
+    let cfg = |i: u32| st.cfg(i) != 0;
+    let items = &st.items.items;
+
+    let hold = engine::adj_str_hold(tr(BI_STR_INDEX) as usize);
+    let weapon = &items[inven(WIELD)];
+    let weapon_power = track_r::weapon_power(
+        || weapon_inputs(st, weapon),
+        native_weapon_power(st, weapon),
+    );
+    let launcher = &items[inven(BOW)];
+    let launcher_power = track_r::launcher_power(
+        || launcher_inputs(st, launcher, hold),
+        native_launcher_power(st, launcher, hold),
+    );
+    let mut value = weapon_power.wrapping_add(launcher_power);
+
+    value = value.wrapping_add(track_r::mobility_power(
+        || mobility_inputs(st),
+        native_mobility_power(st),
+    ));
 
     // Reward strength bonus
     value = add(value, i64::from(tr(BI_STR_INDEX)) * 100);

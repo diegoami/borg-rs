@@ -170,9 +170,10 @@ enum Entry {
     MinimumLate,
     WeaponPower,
     LauncherPower,
+    MobilityPower,
 }
 
-const ENTRIES: [Entry; 111] = [
+const ENTRIES: [Entry; 112] = [
     Entry::WallLike,
     Entry::MonsterDanger,
     Entry::GridDanger,
@@ -284,6 +285,7 @@ const ENTRIES: [Entry; 111] = [
     Entry::MinimumLate,
     Entry::WeaponPower,
     Entry::LauncherPower,
+    Entry::MobilityPower,
 ];
 
 impl Entry {
@@ -400,6 +402,7 @@ impl Entry {
             Self::MinimumLate => "minimum_late",
             Self::WeaponPower => "weapon_power",
             Self::LauncherPower => "launcher_power",
+            Self::MobilityPower => "mobility_power",
         }
     }
 }
@@ -1125,6 +1128,17 @@ pub(crate) fn launcher_power(
     }
     let input = input();
     decide(Entry::LauncherPower, native, || input.score(), || format!("\"{input:?}\"")).total()
+}
+
+pub(crate) fn mobility_power(
+    input: impl FnOnce() -> power::MobilityPower,
+    native: power::MobilityScore,
+) -> i32 {
+    if !observing() {
+        return native.total();
+    }
+    let input = input();
+    decide(Entry::MobilityPower, native, || input.score(), || format!("\"{input:?}\"")).total()
 }
 
 pub(crate) fn stair_leash(
