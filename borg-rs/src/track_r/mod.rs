@@ -28,6 +28,7 @@ pub(crate) mod inventory_valuation;
 pub(crate) mod power;
 pub(crate) mod prepared;
 pub(crate) mod recovery;
+pub(crate) mod sell_count;
 pub(crate) mod shop_route;
 pub(crate) mod startup;
 pub(crate) mod swap_power;
@@ -203,9 +204,11 @@ enum Entry {
     ShopUrgency,
     ShopGuard,
     ShopPlan,
+    SellGreed,
+    SellCountCheck,
 }
 
-const ENTRIES: [Entry; 137] = [
+const ENTRIES: [Entry; 139] = [
     Entry::WallLike,
     Entry::MonsterDanger,
     Entry::GridDanger,
@@ -343,6 +346,8 @@ const ENTRIES: [Entry; 137] = [
     Entry::ShopUrgency,
     Entry::ShopGuard,
     Entry::ShopPlan,
+    Entry::SellGreed,
+    Entry::SellCountCheck,
 ];
 
 impl Entry {
@@ -485,6 +490,8 @@ impl Entry {
             Self::ShopUrgency => "shop_urgency",
             Self::ShopGuard => "shop_guard",
             Self::ShopPlan => "shop_plan",
+            Self::SellGreed => "sell_greed",
+            Self::SellCountCheck => "sell_count_check",
         }
     }
 }
@@ -1411,6 +1418,17 @@ pub(crate) fn shop_plan(
     native: fn(shop_route::ShopPhase) -> shop_route::ShopPlan,
 ) -> shop_route::ShopPlan {
     decide(Entry::ShopPlan, native(input), || input.plan(), || format!("\"{input:?}\""))
+}
+
+pub(crate) fn sell_greed(input: sell_count::SellGreed, native: i32) -> i32 {
+    decide(Entry::SellGreed, native, || input.threshold(), || format!("\"{input:?}\""))
+}
+
+pub(crate) fn sell_count_check(
+    input: sell_count::SellCountCheck,
+    native: fn(sell_count::SellCountCheck) -> bool,
+) -> bool {
+    decide(Entry::SellCountCheck, native(input), || input.applies(), || format!("\"{input:?}\""))
 }
 
 pub(crate) fn stair_leash(

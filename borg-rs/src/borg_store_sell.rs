@@ -46,6 +46,7 @@ use crate::headers::ui_event_h::keycode_t;
 use crate::state::BorgState;
 use crate::track_r;
 use crate::track_r::effects::Effect;
+use crate::track_r::sell_count::{SaleSupply, SellCountCheck, SellGreed};
 use crate::track_r::town::{TradeMenu, TradePreference, TradeQuantity, TradeTrial};
 
 /// `CLASS_WARRIOR` (borg-trait.h).
@@ -1234,12 +1235,7 @@ fn gold_greed(st: &BorgState, add: i64) -> i32 {
     (i64::from(st.borg.tr(BI_GOLD)) / 100 + add) as i32
 }
 
-/// Count the number of items worth "selling"
-///
-/// This determines the choice of stairs.
-pub fn borg_count_sell(st: &mut BorgState) -> i32 {
-    let mut k: i32 = 0;
-
+fn native_sell_greed(st: &BorgState) -> i32 {
     // Calculate "greed" factor
     let mut greed = gold_greed(st, 100);
 
@@ -1267,89 +1263,88 @@ pub fn borg_count_sell(st: &mut BorgState) -> i32 {
         greed = gold_greed(st, 0);
     }
 
-    // Count "sellable" items
-    for i in 0..pack_size() {
-        let item = *pack_item(st, i);
-        let tval = u32::from(item.tval);
-        let sval = i32::from(item.sval);
+    greed
+}
 
-        // Skip empty items
-        if item.iqty == 0 {
-            continue;
-        }
-
-        // Skip "crappy" items
-        if item.value <= 0 {
-            continue;
-        }
-
-        // skip our swap weapon
-        if is_swap(st, i) {
-            continue;
-        }
-
-        // Don't sell my ammo
-        if i32::from(item.tval) == st.borg.tr(BI_AMMO_TVAL) {
-            continue;
-        }
-
-        // Don't sell my books
-        if engine::obj_kind_can_browse(item.kind as usize) {
-            continue;
-        }
-
-        // Never sell valuable non-id'd items
-        // unless you have a stack, in which case, sell one to ID them
-        if borg_item_note_needs_id(st, &item) {
-            // note if we have more than one
-            if !borg_has_mutiple(st, i) {
-                continue;
-            }
-        }
-
-        // Don't sell my needed potion/wands/staff/scroll collection
-        let iv = &st.item_val;
-        if (tval == TV_POTION && sval == iv.sv_potion_cure_serious)
-            || (tval == TV_POTION && sval == iv.sv_potion_cure_critical)
-            || (tval == TV_POTION && sval == iv.sv_potion_healing)
-            || (tval == TV_POTION && sval == iv.sv_potion_star_healing)
-            || (tval == TV_POTION && sval == iv.sv_potion_life)
-            || (tval == TV_POTION && sval == iv.sv_potion_speed)
-            || (tval == TV_STAFF && sval == iv.sv_staff_teleportation)
-            || (tval == TV_WAND && sval == iv.sv_wand_drain_life)
-            || (tval == TV_WAND && sval == iv.sv_wand_annihilation)
-            || (tval == TV_SCROLL && sval == iv.sv_scroll_teleport)
-        {
-            continue;
-        }
-        // Obtain the base price
-        let price = capped_value(&item);
-
-        // Skip cheap "known" (or "average") items
-        if price * i32::from(item.iqty) < greed && !borg_item_note_needs_id(st, &item) {
-            continue;
-        }
-
-        // only mark things as sellable if getting rid of them doesn't reduce
-        // our power much
-        let sv_qty = item.iqty;
-        pack_item(st, i).iqty = 0;
-        crate::borg_trait::borg_notice(st, true);
-        let p = borg_power(st);
-        pack_item(st, i).iqty = sv_qty;
-
-        if p.wrapping_add(50) < st.borg.power {
-            continue;
-        }
-
-        // Count remaining items
-        k += 1;
+fn native_sell_count_check(input: SellCountCheck) -> bool {
+    match input {
+        SellCountCheck::HasValue { quantity, value } => !(quantity == 0 || value <= 0),
+        SellCountCheck::KeepGear { swap, ammo } => swap || ammo,
+        SellCountCheck::KeepSupply(supply) => match supply {
+            SaleSupply::Healing | SaleSupply::Speed | SaleSupply::Escape | SaleSupply::AttackWand => true,
+            SaleSupply::Other => false,
+        },
+        SellCountCheck::Cheap { unit_price, quantity, threshold } => unit_price * i32::from(quantity) < threshold,
+        SellCountCheck::KeepPower { before, after } => !(after.wrapping_add(50) < before),
     }
-    // reset the results
-    crate::borg_trait::borg_notice(st, true);
+}
 
-    // Result
-    k
+fn sale_supply(st: &BorgState, item: &borg_item) -> SaleSupply {
+    let iv = &st.item_val;
+    let sval = i32::from(item.sval);
+    match u32::from(item.tval) {
+        TV_POTION if [
+            iv.sv_potion_cure_serious, iv.sv_potion_cure_critical, iv.sv_potion_healing,
+            iv.sv_potion_star_healing, iv.sv_potion_life,
+        ].contains(&sval) => SaleSupply::Healing,
+        TV_POTION if sval == iv.sv_potion_speed => SaleSupply::Speed,
+        TV_STAFF if sval == iv.sv_staff_teleportation => SaleSupply::Escape,
+        TV_SCROLL if sval == iv.sv_scroll_teleport => SaleSupply::Escape,
+        TV_WAND if [iv.sv_wand_drain_life, iv.sv_wand_annihilation].contains(&sval) => SaleSupply::AttackWand,
+        _ => SaleSupply::Other,
+    }
+}
+
+/// Count pack items that can be sold without weakening the Borg.
+pub fn borg_count_sell(st: &mut BorgState) -> i32 {
+    let input = SellGreed {
+        gold: st.borg.tr(BI_GOLD),
+        level: st.borg.tr(BI_CLEVEL),
+        max_depth: st.borg.tr(BI_MAXDEPTH),
+    };
+    let greed = track_r::sell_greed(input, native_sell_greed(st));
+    let check = |input| track_r::sell_count_check(input, native_sell_count_check);
+    let mut count = 0;
+    for slot in 0..pack_size() {
+        let item = *pack_item(st, slot);
+        if !check(SellCountCheck::HasValue { quantity: item.iqty, value: item.value }) {
+            continue;
+        }
+        let gear = SellCountCheck::KeepGear {
+            swap: is_swap(st, slot),
+            ammo: i32::from(item.tval) == st.borg.tr(BI_AMMO_TVAL),
+        };
+        if check(gear) || engine::obj_kind_can_browse(item.kind as usize) {
+            continue;
+        }
+
+        // Sell an unidentified item only if there is another copy.
+        if borg_item_note_needs_id(st, &item) && !borg_has_mutiple(st, slot) {
+            continue;
+        }
+        if check(SellCountCheck::KeepSupply(sale_supply(st, &item))) {
+            continue;
+        }
+        let price = SellCountCheck::Cheap {
+            unit_price: capped_value(&item),
+            quantity: item.iqty,
+            threshold: greed,
+        };
+        if check(price) && !borg_item_note_needs_id(st, &item) {
+            continue;
+        }
+
+        pack_item(st, slot).iqty = 0;
+        crate::borg_trait::borg_notice(st, true);
+        let after = borg_power(st);
+        pack_item(st, slot).iqty = item.iqty;
+
+        if check(SellCountCheck::KeepPower { before: st.borg.power, after }) {
+            count += 1;
+        }
+    }
+    crate::borg_trait::borg_notice(st, true);
+    count
 }
 
 /// Allocate `test_item` / `best_item` (`borg_init_store_sell`).
