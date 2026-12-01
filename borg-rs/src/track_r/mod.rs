@@ -145,9 +145,10 @@ enum Entry {
     StairLeash,
     RecallWait,
     DirectGrid,
+    LevelStay,
 }
 
-const ENTRIES: [Entry; 93] = [
+const ENTRIES: [Entry; 94] = [
     Entry::WallLike,
     Entry::MonsterDanger,
     Entry::GridDanger,
@@ -241,6 +242,7 @@ const ENTRIES: [Entry; 93] = [
     Entry::StairLeash,
     Entry::RecallWait,
     Entry::DirectGrid,
+    Entry::LevelStay,
 ];
 
 impl Entry {
@@ -339,6 +341,7 @@ impl Entry {
             Self::StairLeash => "stair_leash",
             Self::RecallWait => "recall_wait",
             Self::DirectGrid => "direct_grid",
+            Self::LevelStay => "level_stay",
         }
     }
 }
@@ -899,6 +902,10 @@ pub(crate) fn dungeon_plan(
     native: fn(dungeon::DungeonPhase) -> dungeon::DungeonPlan,
 ) -> dungeon::DungeonPlan {
     decide(Entry::DungeonPlan, native(phase), || phase.plan(), || format!("\"{phase:?}\""))
+}
+
+pub(crate) fn level_stay(input: dungeon::LevelStay, native: fn(dungeon::LevelStay) -> i32) -> i32 {
+    decide(Entry::LevelStay, native(input), || input.turns(), || format!("\"{input:?}\""))
 }
 
 pub(crate) fn stair_leash(
