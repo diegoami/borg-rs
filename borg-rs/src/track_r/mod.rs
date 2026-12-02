@@ -33,6 +33,7 @@ pub(crate) mod use_items;
 pub(crate) mod item_maintenance;
 pub(crate) mod magic_play;
 pub(crate) mod floor_items;
+pub(crate) mod stair_prep;
 pub(crate) mod permanent_buffs;
 pub(crate) mod decurse;
 pub(crate) mod disposal;
@@ -232,6 +233,11 @@ enum Entry {
     MagicPlayCheck,
     MagicTestPrompt,
     BuffOrder,
+    StairPrepOrder,
+    StairPrepCheck,
+    StairPrepFailure,
+    StairPrepSpells,
+    StairPrepRest,
     FloorItemCheck,
     FloorItemStair,
     FloorItemCapacity,
@@ -407,6 +413,11 @@ const ENTRIES: &[Entry] = &[
     Entry::MagicPlayCheck,
     Entry::MagicTestPrompt,
     Entry::BuffOrder,
+    Entry::StairPrepOrder,
+    Entry::StairPrepCheck,
+    Entry::StairPrepFailure,
+    Entry::StairPrepSpells,
+    Entry::StairPrepRest,
     Entry::FloorItemCheck,
     Entry::FloorItemStair,
     Entry::FloorItemCapacity,
@@ -584,6 +595,11 @@ impl Entry {
             Self::MagicPlayCheck => "magic_play_check",
             Self::MagicTestPrompt => "magic_test_prompt",
             Self::BuffOrder => "buff_order",
+            Self::StairPrepOrder => "stair_prep_order",
+            Self::StairPrepCheck => "stair_prep_check",
+            Self::StairPrepFailure => "stair_prep_failure",
+            Self::StairPrepSpells => "stair_prep_spells",
+            Self::StairPrepRest => "stair_prep_rest",
             Self::FloorItemCheck => "floor_item_check",
             Self::FloorItemStair => "floor_item_stair",
             Self::FloorItemCapacity => "floor_item_capacity",
@@ -1593,6 +1609,26 @@ pub(crate) fn exploration_leash(input: navigation::ExplorationLeash, native: i32
 
 pub(crate) fn route_leash(input: navigation::RouteLeash, native: bool) -> bool {
     decide(Entry::RouteLeash, native, || input.applies(), || format!("\"{input:?}\""))
+}
+
+pub(crate) fn stair_prep_order(native: stair_prep::PrepOrder) -> stair_prep::PrepOrder {
+    decide(Entry::StairPrepOrder, native, stair_prep::order, || "null".into())
+}
+
+pub(crate) fn stair_prep_check(input: stair_prep::Check, native: bool) -> bool {
+    decide(Entry::StairPrepCheck, native, || input.eligible(), || format!("\"{input:?}\""))
+}
+
+pub(crate) fn stair_prep_failure(native: i32) -> i32 {
+    decide(Entry::StairPrepFailure, native, || stair_prep::FAILURE, || "null".into())
+}
+
+pub(crate) fn stair_prep_spells(prep: stair_prep::Prep, native: stair_prep::Spells) -> stair_prep::Spells {
+    decide(Entry::StairPrepSpells, native, || prep.spells(), || format!("\"{prep:?}\""))
+}
+
+pub(crate) fn stair_prep_rest(prep: stair_prep::Prep, native: permanent_buffs::Rest) -> permanent_buffs::Rest {
+    decide(Entry::StairPrepRest, native, || prep.rest(), || format!("\"{prep:?}\""))
 }
 
 pub(crate) fn buff_order(native: permanent_buffs::BuffOrder) -> permanent_buffs::BuffOrder {

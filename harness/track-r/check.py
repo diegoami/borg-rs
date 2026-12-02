@@ -58,6 +58,7 @@ ENTRIES = (
     "maintenance_check", "identify_score", "maintenance_plan",
     "buff_order", "resistance_activation_order", "buff_gate", "buff_failure", "buff_preference", "buff_result",
     "floor_item_check", "floor_item_stair", "floor_item_capacity", "floor_item_flow", "exploration_leash", "route_leash",
+    "stair_prep_order", "stair_prep_check", "stair_prep_failure", "stair_prep_spells", "stair_prep_rest",
     "magic_play_check", "magic_test_prompt",
     "decurse_eligibility", "decurse_methods", "decurse_target",
 )
@@ -74,7 +75,9 @@ SAVED_COVERAGE = frozenset({
 OPTIONAL_DUNGEON_COVERAGE = frozenset({"money_rest", "money_movement", "excavation_plan"})
 FORMULA_COVERAGE = frozenset({"formula_adjustments", "book_power"})
 MONEY_COVERAGE = frozenset({"money_rest", "money_movement"})
-ZOO_COVERAGE = frozenset({"back_away_tie", "town_departure", "stair_scumming", "bravery_fallback"})
+ZOO_COVERAGE = frozenset({"back_away_tie", "town_departure", "stair_scumming", "bravery_fallback",
+                          "stair_prep_order", "stair_prep_check", "stair_prep_failure", "stair_prep_spells", "stair_prep_rest"})
+ZOO_EFFECTS = ("stair_prep_selected",)
 STREAMS = ("keys.log", "messages.log", "state.log", "summary.json")
 EFFECTS_LOG = "track-r-effects.jsonl"
 DUNGEON_PHASE_ACTIONS = {
@@ -391,6 +394,7 @@ def effect_receipt(path, policy_calls):
                            "trade_trial", "trade_Buy", "trade_Sell", "trade_TakeFromHome",
                            "trade_DepositAtHome", "trade_command", "command_Buy", "command_Sell",
                            "command_TakeFromHome", "command_DepositAtHome", "flow_tie_draw", "flow_cache_reset",
+                           "stair_prep_selected", "stair_prep_low_heroism",
                            "floor_item_flow", "floor_item_Collect", "floor_item_StairScum",
                            "buff_selected", *MAGIC_EFFECTS, "decurse_selection", *MAINTENANCE_EFFECTS, *ITEM_USE_EFFECTS, *CLEANUP_NOTES, "removal_trial", "disposal_trial", "disposal_Space", "disposal_Overweight",
                            "disposal_Overweight_consume", "disposal_Overweight_drop",
@@ -441,6 +445,22 @@ def effect_receipt(path, policy_calls):
                         or not 0 <= before <= mask or raised != mask or restored != before):
                     raise ValueError(f"{path}: resistance projection did not restore its flags")
                 counts[kind] += 1
+            elif kind == "stair_prep":
+                prep, completed, previous, no_rest = (event[name] for name in ("prep", "completed", "previous", "no_rest"))
+                timers = {"Speed": 5000, "Resistance": 21000, "FastCast": 6000, "Berserk": 10000,
+                          "Heroism": 3000, "Regeneration": 6000, "SmiteEvil": 21000, "Venom": 18000,
+                          "ProtectionFromEvil": None, "Bless": 11000}
+                if prep not in timers or type(completed) is not bool or type(previous) is not int or type(no_rest) is not int:
+                    raise ValueError(f"{path}: invalid stair preparation")
+                if completed:
+                    expected = timers[prep]
+                    if (expected is not None and no_rest != expected) or (expected is None and no_rest % 1000):
+                        raise ValueError(f"{path}: stair preparation set the wrong rest timer")
+                    counts["stair_prep_selected"] += 1
+                else:
+                    if prep != "Heroism" or previous != no_rest:
+                        raise ValueError(f"{path}: incomplete stair preparation changed the rest timer")
+                    counts["stair_prep_low_heroism"] += 1
             elif kind == "floor_item_flow":
                 purpose, count, committed, moved = (event[name] for name in ("purpose", "count", "committed", "moved"))
                 if (purpose not in FLOOR_FLOW_NOTES or type(count) is not int or count < 1
@@ -623,6 +643,7 @@ def effect_receipt(path, policy_calls):
                            ("combat_cures", "combat_cure"),
                            ("resistance_projection", "resistance_projection"),
                            ("combat_wait", "attack_wait_effects"),
+                           ("stair_prep_selected", "stair_prep_rest"),
                            ("floor_item_flow", "floor_item_flow"),
                            ("magic_test_prompt", "magic_test_prompt"),
                            ("decurse_selection", "decurse_target"),
@@ -677,7 +698,7 @@ def comparison(paths, builds, diff, output, outcomes, planned_cells, required_en
                 else:
                     counts = receipt(directory / "track-r.json", arm)
                     effects = effect_receipt(directory / EFFECTS_LOG, counts)
-                    if {"junk_command", "removal_trial", "recharge_staff", "maintenance_Identify", "buff_selected", "floor_item_Collect"}.intersection(required_effects):
+                    if {"junk_command", "removal_trial", "recharge_staff", "maintenance_Identify", "buff_selected", "floor_item_Collect", "stair_prep_selected"}.intersection(required_effects):
                         messages = (directory / "messages.log").read_bytes()
                     if "junk_command" in required_effects:
                         if messages.count(b"# Dropping junk ") != effects["counts"]["junk_command"]:
@@ -700,6 +721,9 @@ def comparison(paths, builds, diff, output, outcomes, planned_cells, required_en
                     if "maintenance_Identify" in required_effects:
                         if messages.count(b"# Identifying ") != effects["counts"]["maintenance_Identify"]:
                             raise ValueError(f"{directory}: expected one target for each identification")
+                    if "stair_prep_selected" in required_effects:
+                        if messages.count(b" before leaving level.") != effects["counts"]["stair_prep_selected"]:
+                            raise ValueError(f"{directory}: expected one completed preparation per departure spell note")
                     if "floor_item_Collect" in required_effects:
                         # Captured saves can carry old notes marked with a zero key and turn.
                         replayed = [line for line in messages.splitlines() if not line.startswith(b"0 0 ")]
@@ -1142,7 +1166,7 @@ def main():
             required_entries = MONEY_COVERAGE
         else:
             required_entries = coverage_entries(saved=args.saved_controls, zoo=bool(args.zoo_checkout))
-        required_effects = SAVED_EFFECTS if args.saved_controls else ()
+        required_effects = SAVED_EFFECTS if args.saved_controls else ZOO_EFFECTS if args.zoo_checkout else ()
         return 0 if comparison(paths, builds, diff, output, outcomes, planned, required_entries,
                                required_effects=required_effects) else 1
     except (OSError, ValueError, KeyError, TypeError, subprocess.CalledProcessError) as err:

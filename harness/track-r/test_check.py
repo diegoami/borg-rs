@@ -46,6 +46,7 @@ class GateTests(unittest.TestCase):
         entries["junk_preference"]["calls"] = 1
         entries["disposal_rank"]["calls"] = 3
         entries["removal_preference"]["calls"] = 1
+        entries["stair_prep_rest"]["calls"] = 1
         entries["floor_item_flow"]["calls"] = 2
         entries["magic_test_prompt"]["calls"] = 1
         entries["decurse_target"]["calls"] = 1
@@ -114,6 +115,8 @@ class GateTests(unittest.TestCase):
             {"event": "combat_wait", "effect": "NoteMonster"},
             {"event": "combat_wait", "effect": "SetWaiting"},
             {"event": "clear_combat_waiting", "waiting": False},
+            {"event": "stair_prep", "prep": "Heroism", "completed": False, "previous": 0, "no_rest": 0},
+            {"event": "stair_prep", "prep": "Bless", "completed": True, "previous": 0, "no_rest": 11000},
             {"event": "floor_item_flow", "purpose": "Collect", "count": 1, "committed": True, "moved": True},
             {"event": "floor_item_flow", "purpose": "StairScum", "count": 3, "committed": True, "moved": True},
             {"event": "buff_selected", "buff": 7, "score": 1, "executed_score": 1, "simulated": False},

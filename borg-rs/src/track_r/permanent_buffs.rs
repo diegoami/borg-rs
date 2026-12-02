@@ -235,6 +235,12 @@ pub(crate) enum Rest {
     PerLevel,
 }
 
+impl fmt::Display for Rest {
+    fn fmt(&self, out: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(out, "\"{self:?}\"")
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct Result {
     pub score: i32,
