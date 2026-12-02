@@ -174,8 +174,7 @@ pub fn borg_play_magic(st: &mut BorgState, bored: bool) -> bool {
         note.push(b'.');
         borg_note_bytes(st, &note);
 
-        // Learn the spell
-        // Specify the book
+        // Learn the spell from the book
         let book = i32::from(st.borg.book_idx[as_.book as usize]);
         borg_execute(st, Command::Study(book));
 
