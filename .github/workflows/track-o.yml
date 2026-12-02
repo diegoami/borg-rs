@@ -3,7 +3,9 @@ on:
   pull_request:
     branches: [feature/track-o]
   push:
-    branches: [feature/track-o]
+    # Task branches too: pull-request events opened by an app token start
+    # no workflow, pushes do.
+    branches: [feature/track-o, 'task/track-o-**']
   workflow_dispatch:
 
 permissions:
@@ -22,13 +24,12 @@ jobs:
         run: python3 -m unittest discover -s harness/track-o -v
       - name: Count the ratchet measures against the baseline
         run: python3 harness/track-o/ratchet.py
-      - name: The baseline may not rise above the base branch's
-        if: github.event_name == 'pull_request'
+      - name: The baseline may not rise above feature/track-o's
         run: |
-          git show "origin/${{ github.base_ref }}:harness/track-o/baseline.json" > "$RUNNER_TEMP/base-baseline.json" 2>/dev/null || {
-            echo "base branch has no baseline yet"; exit 0; }
+          git show "origin/feature/track-o:harness/track-o/baseline.json" > "$RUNNER_TEMP/base-baseline.json" 2>/dev/null || {
+            echo "feature/track-o has no baseline yet"; exit 0; }
           python3 harness/track-o/ratchet.py --against "$RUNNER_TEMP/base-baseline.json"
-          git diff "origin/${{ github.base_ref }}" -- harness/track-o/baseline.json
+          git diff "origin/feature/track-o" -- harness/track-o/baseline.json
 
   engine-free-tests:
     runs-on: ubuntu-24.04
