@@ -362,7 +362,7 @@ pub fn borg_think_dungeon_light(st: &mut BorgState) -> bool {
                     }
 
                     /* Attempt to use Light Beam requiring a direction. */
-                    if borg_light_beam(st, false) {
+                    if borg_light_beam(st) {
                         return true;
                     }
                 }

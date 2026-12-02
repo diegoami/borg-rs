@@ -21,6 +21,21 @@
         "file": "borg_think_store.rs",
         "fn": "store_*",
         "reason": "O2: the checks of a think are the statements of a function that took &mut BorgState; O6 narrows them to update, decide and act"
+      },
+      {
+        "file": "borg_io.rs",
+        "fn": "flush",
+        "reason": "Notes: emits the notes a reading function asked for (borg_note needs the state: it signals the engine's message event)"
+      },
+      {
+        "file": "borg_io.rs",
+        "fn": "flush_all",
+        "reason": "Notes: as flush, with the notes the donor wrote only when performing"
+      },
+      {
+        "file": "borg_fight_defend.rs",
+        "fn": "borg_calculate_defense_score",
+        "reason": "transitional (O3): takes &mut until borg_defend_aux_tele_away and _tele_away_morgoth are split; then &BorgState"
       }
     ],
     "keypress": [
@@ -32,14 +47,14 @@
     ]
   },
   "measures": {
-    "engine_in_borg": 997,
+    "engine_in_borg": 990,
     "engine_rng": 33,
-    "fn_mut_state": 581,
-    "fn_ref_state": 300,
+    "fn_mut_state": 579,
+    "fn_ref_state": 333,
     "goal_writes": 200,
     "keypress": 0,
-    "note_with_state": 354,
+    "note_with_state": 352,
     "notice": 52,
-    "simulating": 86
+    "simulating": 41
   }
 }

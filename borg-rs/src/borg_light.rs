@@ -625,14 +625,39 @@ fn beam_blocked(st: &BorgState, dx: i32, dy: i32, first: i32, light: i32) -> Opt
 ///
 /// Borg has a problem when not on map centering mode and casting the beam
 /// repeatedly, down or up when at the edge of a panel.
-pub fn borg_light_beam(st: &mut BorgState, simulation: bool) -> bool {
+/// Cast a light beam down this hallway (`borg_light_beam` without
+/// simulation; the simulation is [`borg_light_beam_dir`]).
+pub fn borg_light_beam(st: &mut BorgState) -> bool {
+    let Some(dir) = borg_light_beam_dir(st) else {
+        return false;
+    };
+
+    /* cast the light beam */
+    if borg_spell_fail(st, SPEAR_OF_LIGHT, 20)
+        || borg_zap_rod(st, st.item_val.sv_rod_light)
+        || borg_aim_wand(st, st.item_val.sv_wand_light)
+    {
+        /* apply the direction */
+        borg_execute(st, Command::Direction(dir));
+        borg_note(st, "# Illuminating this hallway");
+        return true;
+    }
+
+    /* cant do it */
+    false
+}
+
+/// The direction of a light beam down this hallway, or `None` where the
+/// donor's `borg_light_beam` returned false before casting (Track O, O3: its
+/// simulation, which only reads the state).
+pub fn borg_light_beam_dir(st: &BorgState) -> Option<i32> {
     let mut dir = 5;
     let mut spell_ok = false;
     let mut blocked = false;
 
     /* Weak/dark is very unhappy */
     if st.borg.tr(BI_ISWEAK) != 0 {
-        return false;
+        return None;
     }
 
     /* Require the ability */
@@ -687,25 +712,8 @@ pub fn borg_light_beam(st: &mut BorgState, simulation: bool) -> bool {
         || (dir == 2 && cy - engine::term_geometry().offset_y > borg_panel_hgt() - 2)
         || (dir == 8 && cy - engine::term_geometry().offset_y > borg_panel_hgt() - 2)
     {
-        return false;
+        return None;
     }
 
-    /* simulation */
-    if simulation {
-        return true;
-    }
-
-    /* cast the light beam */
-    if borg_spell_fail(st, SPEAR_OF_LIGHT, 20)
-        || borg_zap_rod(st, st.item_val.sv_rod_light)
-        || borg_aim_wand(st, st.item_val.sv_wand_light)
-    {
-        /* apply the direction */
-        borg_execute(st, Command::Direction(dir));
-        borg_note(st, "# Illuminating this hallway");
-        return true;
-    }
-
-    /* cant do it */
-    false
+    Some(dir)
 }

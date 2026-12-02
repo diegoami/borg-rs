@@ -223,7 +223,7 @@ fn borg_think_dungeon_brave(st: &mut BorgState) -> bool {
     }
 
     /* Cast a light beam to remove fear of an area */
-    if borg_light_beam(st, false) {
+    if borg_light_beam(st) {
         return true;
     }
 
