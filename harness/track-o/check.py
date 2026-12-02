@@ -284,6 +284,11 @@ SAVED_CONTROLS = (
     SavedControl(603, 0, 0, 1000, 25000, depth=100, fixture_options=("-near-morgoth",),
                  required_message=b"You smite Morgoth, Lord of Darkness."),
     SavedControl(614, 5, 3, 1000, 45000, depth=65, required_message=b"# Dropping junk "),
+    # Constructed casters (Track O, O3): deep enough with mana to perform
+    # perma spells and the rarer defences the other starts do not reach.
+    SavedControl(701, 0, 1, 1000, 30000, depth=40, required_message=b"# Performing perma-spell"),
+    SavedControl(702, 0, 3, 1000, 30000, depth=30, required_message=b"# Performing perma-spell"),
+    SavedControl(705, 0, 2, 1000, 30000, depth=30, required_message=b"# Performing perma-spell"),
     SavedControl(
         4002, 1, 2, 1_000_029, 1_050_029, depth=11,
         required_message=b" power (slow)",
