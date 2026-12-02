@@ -21,6 +21,7 @@
 //! keep that, with the buffer in `PreparedState`) or the reason of a
 //! depth/restock formula line (C: a pointer into the formulas).
 
+use crate::borg_home_notice::HomeState;
 use crate::borg_formulas::borg_prepared_dynamic_as;
 use crate::borg_formulas::borg_restock_dynamic_as;
 use crate::borg_magic::borg_spell_legal_fail_as;
@@ -95,13 +96,17 @@ fn reason_c(st: &mut BorgState, r: Option<Reason>) -> Option<Vec<u8>> {
 /// `borg_prepared(depth)` as C returns it (`None` for NULL), writing
 /// `borg_prepared_buffer` as C does.
 pub fn borg_prepared_c(st: &mut BorgState, depth: i32) -> Option<Vec<u8>> {
-    let kit = crate::borg_trait::Kit::copy_of(st);
-    borg_prepared_c_as(st, &kit.me(), depth)
+    let mut kit = crate::borg_trait::Kit::copy_of(st);
+    let (me, home) = kit.split();
+    let r = borg_prepared_c_as(st, &me, home, depth);
+    // The home counts the preparedness recomputed (`borg_notice_home`).
+    st.home = kit.home;
+    r
 }
 
 /// `borg_prepared_c` reading the Borg's own records from `me` (Track O, O4).
-pub fn borg_prepared_c_as(st: &mut BorgState, me: &Me, depth: i32) -> Option<Vec<u8>> {
-    let r = borg_prepared_as(st, me, depth);
+pub fn borg_prepared_c_as(st: &mut BorgState, me: &Me, home: &mut HomeState, depth: i32) -> Option<Vec<u8>> {
+    let r = borg_prepared_as(st, me, home, depth);
     reason_c(st, r)
 }
 
@@ -730,12 +735,16 @@ fn borg_prepared_aux_as<'s>(st: &'s mut BorgState, me: &Me, depth: i32) -> Optio
 ///
 /// Returns the reason you are not prepared.
 pub fn borg_prepared(st: &mut BorgState, depth: i32) -> Option<Reason> {
-    let kit = crate::borg_trait::Kit::copy_of(st);
-    borg_prepared_as(st, &kit.me(), depth)
+    let mut kit = crate::borg_trait::Kit::copy_of(st);
+    let (me, home) = kit.split();
+    let r = borg_prepared_as(st, &me, home, depth);
+    // The home counts the preparedness recomputed (`borg_notice_home`).
+    st.home = kit.home;
+    r
 }
 
 /// `borg_prepared` reading the Borg's own records from `me` (Track O, O4).
-pub fn borg_prepared_as(st: &mut BorgState, me: &Me, depth: i32) -> Option<Reason> {
+pub fn borg_prepared_as(st: &mut BorgState, me: &Me, home: &mut HomeState, depth: i32) -> Option<Reason> {
     // Town and First level
     if depth == 1 {
         return None;
@@ -786,15 +795,13 @@ pub fn borg_prepared_as(st: &mut BorgState, me: &Me, depth: i32) -> Option<Reaso
     }
 
     // Scum on depth 80-81 for some *heal* potions
-    let home = &st.home;
     if depth >= 82
         && (i32::from(home.num_ezheal) + i32::from(home.num_life) < 10
             && me.borg.tr(BI_AEZHEAL) + me.borg.tr(BI_ALIFE) < 10)
     {
         // Must know exact number of Potions  in home
-        crate::borg_home_notice::borg_notice_home_as(st, me, None, false);
+        crate::borg_home_notice::borg_notice_home_as(st, me, home, None, false);
 
-        let home = &st.home;
         return Some(Reason::Formatted(format!(
             "Scumming *Heal* potions ({} to go).",
             10 - i32::from(home.num_ezheal)
@@ -804,10 +811,9 @@ pub fn borg_prepared_as(st: &mut BorgState, me: &Me, depth: i32) -> Option<Reaso
     // Scum on depth 80-81 for lots of *Heal* potions preparatory for Endgame
     if depth >= 82 && me.borg.tr(BI_MAXDEPTH) >= 97 {
         // Must know exact number of Potions  in home
-        crate::borg_home_notice::borg_notice_home_as(st, me, None, false);
+        crate::borg_home_notice::borg_notice_home_as(st, me, home, None, false);
 
         // Scum for 30
-        let home = &st.home;
         let heals = i32::from(home.num_ezheal_true)
             + me.borg.tr(BI_AEZHEAL)
             + i32::from(home.num_life_true)

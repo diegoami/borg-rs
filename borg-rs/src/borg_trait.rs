@@ -26,6 +26,7 @@
 //! traits are overwritten by every later equipment slot, and the ammo
 //! "brand" need is counted twice.
 
+use crate::borg_home_notice::HomeState;
 use core::ops::{Index, IndexMut};
 
 use crate::borg_item_use::borg_equips_item_as;
@@ -521,6 +522,9 @@ pub(crate) struct Kit {
     pub items: Vec<borg_item>,
     pub trait_swap: TraitSwapState,
     pub traits: TraitState,
+    /// What the home notice found (`borg_notice_home`): the notice and the
+    /// preparedness compute it with the loadout's traits.
+    pub home: HomeState,
 }
 
 impl Kit {
@@ -531,6 +535,7 @@ impl Kit {
             items: std::mem::take(&mut st.items.items),
             trait_swap: std::mem::take(&mut st.trait_swap),
             traits: std::mem::take(&mut st.traits),
+            home: std::mem::take(&mut st.home),
         }
     }
 
@@ -540,6 +545,7 @@ impl Kit {
         st.items.items = self.items;
         st.trait_swap = self.trait_swap;
         st.traits = self.traits;
+        st.home = self.home;
     }
 
     /// A copy of the live records, to examine a candidate loadout.
@@ -550,12 +556,19 @@ impl Kit {
             items: st.items.items.clone(),
             trait_swap: st.trait_swap.clone(),
             traits: st.traits.clone(),
+            home: st.home.clone(),
         }
     }
 
     /// The kit as the Borg's own records, for the functions that read them.
     pub(crate) fn me(&self) -> Me<'_> {
         Me::new(&self.borg, &self.traits, &self.items, &self.trait_swap)
+    }
+
+    /// The view and the home counts, to compute the home counts from the
+    /// loadout.
+    pub(crate) fn split(&mut self) -> (Me<'_>, &mut HomeState) {
+        (Me::new(&self.borg, &self.traits, &self.items, &self.trait_swap), &mut self.home)
     }
 }
 
@@ -2701,7 +2714,10 @@ pub fn borg_notice_into(st: &mut BorgState, kit: &mut Kit, notice_swap: bool) {
     Traits(&mut kit.borg.trait_)[BI_PREP_BIG_FIGHT] = 0;
     if kit.borg.tr(BI_MAXDEPTH) >= 99 {
         /* Examine the home */
-        borg_notice_home_as(st, &kit.me(), None, false);
+        {
+            let (me, home) = kit.split();
+            borg_notice_home_as(st, &me, home, None, false);
+        }
 
         /* pot of healing + *healing* + life */
         let mut total_big_heal = kit.borg.has[st.item_val.kv_potion_healing as usize];
@@ -2709,12 +2725,12 @@ pub fn borg_notice_into(st: &mut BorgState, kit: &mut Kit, notice_swap: bool) {
         total_big_heal += kit.borg.tr(BI_ALIFE);
 
         /* plus the same at home */
-        total_big_heal += i32::from(st.home.num_heal_true);
-        total_big_heal += i32::from(st.home.num_ezheal_true);
-        total_big_heal += i32::from(st.home.num_life_true);
+        total_big_heal += i32::from(kit.home.num_heal_true);
+        total_big_heal += i32::from(kit.home.num_ezheal_true);
+        total_big_heal += i32::from(kit.home.num_life_true);
 
         /* want bunches of heal and speed to feel prepped for the fight */
-        if total_big_heal < 30 || (i32::from(st.home.num_speed) + kit.borg.tr(BI_ASPEED)) < 15 {
+        if total_big_heal < 30 || (i32::from(kit.home.num_speed) + kit.borg.tr(BI_ASPEED)) < 15 {
             Traits(&mut kit.borg.trait_)[BI_PREP_BIG_FIGHT] = 1;
         }
     }

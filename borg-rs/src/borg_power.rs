@@ -23,6 +23,7 @@
 //! that same width. The callers compare the results for ties (what-if
 //! loops in wear/junk/store code), so the order of additions is kept too.
 
+use crate::borg_home_notice::HomeState;
 use crate::borg_formulas::borg_power_dynamic_as;
 use crate::borg_danger::Me;
 use crate::borg_item::borg_item_weight;
@@ -1811,12 +1812,16 @@ fn borg_power_inventory_as(st: &BorgState, me: &Me) -> i32 {
 
 /// Calculate the "power" of the Borg
 pub fn borg_power(st: &mut BorgState) -> i32 {
-    let kit = crate::borg_trait::Kit::copy_of(st);
-    borg_power_as(st, &kit.me())
+    let mut kit = crate::borg_trait::Kit::copy_of(st);
+    let (me, home) = kit.split();
+    let r = borg_power_as(st, &me, home);
+    // The home counts the preparedness recomputed (`borg_notice_home`).
+    st.home = kit.home;
+    r
 }
 
 /// `borg_power` reading the Borg's own records from `me` (Track O, O4).
-pub fn borg_power_as(st: &mut BorgState, me: &Me) -> i32 {
+pub fn borg_power_as(st: &mut BorgState, me: &Me, home: &mut HomeState) -> i32 {
     let mut value: i32 = 0;
 
     if st.cfg(BORG_USES_DYNAMIC_CALCS) != 0 {
@@ -1836,7 +1841,7 @@ pub fn borg_power_as(st: &mut BorgState, me: &Me) -> i32 {
     let mut i = 1;
     while i <= me.borg.tr(BI_MAXDEPTH) + 50 {
         // Dump fear code
-        if crate::borg_prepared::borg_prepared_c_as(st, me, i).is_some() {
+        if crate::borg_prepared::borg_prepared_c_as(st, me, home, i).is_some() {
             break;
         }
         i += 1;

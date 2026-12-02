@@ -8,14 +8,15 @@ Two kinds of roots:
   that a live refresh (a function calling `Kit::take`) calls with the
   state, runs inside the live refresh, while the Borg's records have been moved out of
   the state. It, and every function it calls with the state, may not read
-  `st.borg`, `st.items`, `st.traits` or `st.trait_swap` at all (nor
+  `st.borg`, `st.items`, `st.traits`, `st.trait_swap` or `st.home` at all (nor
   destructure them out of `BorgState`, nor call `Me::of(st)`, `Kit::take`
   or `Kit::copy_of`);
 * a function that takes a view of the records (`me: &Me`) also runs on a
   candidate loadout, a copy of the live records. It, and every function it
   calls with the state, may not read the loadout's own fields live: the
   traits (`st.borg.tr`, `trait_`, `has`, `activation`, `need_statgain`,
-  `amt_statgain`, `amt_book`), `st.items`, `st.traits`, `st.trait_swap`.
+  `amt_statgain`, `amt_book`), `st.items`, `st.traits`, `st.trait_swap`,
+  `st.home` (the home counts, which the notice computes from the traits).
   The rest of the Borg record (position, timers, ...) is the same in the
   copy and may be read live.
 
@@ -37,7 +38,7 @@ import ratchet  # noqa: E402
 
 # Inside the live refresh the whole Borg record is moved out: no read of it.
 STRICT = re.compile(
-    r"\bst\.(?:borg\b(?!\.ready_morgoth)|items\b|traits\b|trait_swap\b)"
+    r"\bst\.(?:borg\b(?!\.ready_morgoth)|items\b|traits\b|trait_swap\b|home\b)"
     r"|\bBorgState\s*\{[^}]*\b(?:borg|items|traits|trait_swap)\b"
     r"|\bMe::of\s*\(|\bKit::(?:take|copy_of)\s*\("
 )
@@ -45,7 +46,7 @@ STRICT = re.compile(
 # loadout is a copy); only the loadout's own fields may not be read live.
 LOADOUT = re.compile(
     r"\bst\.borg\.(?:tr\b|trait_\b|has\b|activation\b|need_statgain\b|amt_statgain\b|amt_book\b)"
-    r"|\bst\.(?:items\b|traits\b|trait_swap\b)"
+    r"|\bst\.(?:items\b|traits\b|trait_swap\b|home\b)"
     r"|\bBorgState\s*\{[^}]*\b(?:borg|items|traits|trait_swap)\b"
     r"|\bMe::of\s*\(|\bKit::(?:take|copy_of)\s*\("
 )

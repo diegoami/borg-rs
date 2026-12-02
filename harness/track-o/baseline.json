@@ -104,7 +104,7 @@
   "measures": {
     "engine_in_borg": 990,
     "engine_rng": 33,
-    "fn_mut_state": 563,
+    "fn_mut_state": 562,
     "fn_ref_state": 390,
     "goal_writes": 198,
     "keypress": 0,
