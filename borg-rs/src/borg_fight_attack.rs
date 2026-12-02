@@ -27,7 +27,8 @@ use crate::borg_danger::{borg_danger, borg_danger_one_kill};
 use crate::borg_flow_kill::borg_race_name;
 use crate::borg_flow_misc::borg_extract_dir;
 use crate::borg_inventory::{borg_slot, borg_wield_slot};
-use crate::borg_io::{borg_keypress, borg_note, borg_note_bytes, borg_queue_direction};
+use crate::borg_execute::{borg_execute, Command};
+use crate::borg_io::{borg_note, borg_note_bytes, borg_queue_direction};
 use crate::borg_item::{inven_wield, quiver_end, quiver_start};
 use crate::borg_item_id::borg_item_note_needs_id;
 use crate::borg_item_use::{
@@ -116,11 +117,6 @@ const CLASS_RANGER: i32 = 7;
 /// A literal key (`borg_keypress('5')` etc.).
 fn key(c: u8) -> keycode_t {
     keycode_t::from(c)
-}
-
-/// `I2D(dir)`: the key of a direction.
-fn i2d(dir: i32) -> keycode_t {
-    (dir + i32::from(b'0')) as keycode_t
 }
 
 /// `borg.trait[i]`
@@ -586,8 +582,7 @@ fn borg_attack_aux_thrust(st: &mut BorgState) -> i32 {
     let dir = borg_extract_dir(st.borg.c.y, st.borg.c.x, g.y, g.x);
 
     /* Attack the grid */
-    borg_keypress(st, key(b'+'));
-    borg_keypress(st, i2d(dir));
+    borg_execute(st, Command::Alter(dir));
 
     /* Success */
     b_d
@@ -2242,13 +2237,11 @@ pub fn borg_attack_aux_launch(st: &mut BorgState) -> i32 {
     borg_note_bytes(st, &m);
 
     /* Fire */
-    borg_keypress(st, key(b'f'));
-
     /* Use the missile from the quiver */
-    borg_keypress(st, ((b_k - quiver_start()) + i32::from(b'0')) as keycode_t);
+    borg_execute(st, Command::Fire(b_k));
 
     /* Use target */
-    borg_keypress(st, key(b'5'));
+    borg_execute(st, Command::UseTarget);
 
     /* Set our shooting flag */
     st.fight_attack.successful_target = -2;
@@ -2367,7 +2360,7 @@ fn borg_attack_aux_rest(st: &mut BorgState) -> i32 {
     }
 
     /* Rest */
-    borg_keypress(st, key(b','));
+    borg_execute(st, Command::Hold);
     let mut m = b"# Waiting for monster '".to_vec();
     m.extend_from_slice(engine::race_name(usize::from(st.kills.kills[i as usize].r_idx)));
     m.extend_from_slice(b"' to approach.");
@@ -2495,13 +2488,11 @@ fn borg_attack_aux_object(st: &mut BorgState) -> i32 {
     borg_note_bytes(st, &m);
 
     /* Fire */
-    borg_keypress(st, key(b'v'));
-
     /* Use the object */
-    borg_keypress(st, keycode_t::from(engine::all_letters_nohjkl(b_k)));
+    borg_execute(st, Command::Throw(b_k));
 
     /* Use target */
-    borg_keypress(st, key(b'5'));
+    borg_execute(st, Command::UseTarget);
 
     /* Set our shooting flag */
     st.fight_attack.successful_target = -2;
@@ -2635,7 +2626,7 @@ pub fn borg_attack_aux_spell_bolt(
     let _ = borg_spell(st, spell);
 
     /* Use target */
-    borg_keypress(st, key(b'5'));
+    borg_execute(st, Command::UseTarget);
 
     /* Set our shooting flag */
     st.fight_attack.successful_target = -1;
@@ -2910,7 +2901,7 @@ fn borg_attack_aux_rod_bolt(st: &mut BorgState, sval: i32, rad: i32, dam: i32, t
     let _ = borg_zap_rod(st, sval);
 
     /* Use target */
-    borg_keypress(st, key(b'5'));
+    borg_execute(st, Command::UseTarget);
 
     /* Set our shooting flag */
     st.fight_attack.successful_target = -1;
@@ -2923,7 +2914,7 @@ fn borg_attack_aux_rod_bolt(st: &mut BorgState, sval: i32, rad: i32, dam: i32, t
 /// -1 for none).
 fn select_effect(st: &mut BorgState, selection: i32) {
     if selection != -1 {
-        borg_keypress(st, (i32::from(b'b') + selection) as keycode_t);
+        borg_execute(st, Command::ChooseEffect(selection));
     }
 }
 
@@ -2999,7 +2990,7 @@ fn borg_attack_aux_wand_bolt(st: &mut BorgState, sval: i32, rad: i32, dam: i32, 
     let _ = borg_aim_wand(st, sval);
 
     /* Use target */
-    borg_keypress(st, key(b'5'));
+    borg_execute(st, Command::UseTarget);
 
     /* Set our shooting flag */
     st.fight_attack.successful_target = -1;
@@ -3080,11 +3071,10 @@ fn borg_attack_aux_bolt_unknown(st: &mut BorgState, dam: i32, typ: i32, rod: boo
     borg_note_bytes(st, &m);
 
     /* Perform the action */
-    borg_keypress(st, key(if rod { b'z' } else { b'a' }));
-    borg_keypress(st, keycode_t::from(engine::all_letters_nohjkl(b_i)));
+    borg_execute(st, if rod { Command::Zap(b_i) } else { Command::Aim(b_i) });
 
     /* Use target */
-    borg_keypress(st, key(b'5'));
+    borg_execute(st, Command::UseTarget);
 
     if !rod {
         st.borg.trying_unknown = true;
@@ -3140,7 +3130,7 @@ fn borg_attack_aux_activation(
 
     /* Use target */
     if aim {
-        borg_keypress(st, key(b'5'));
+        borg_execute(st, Command::UseTarget);
 
         /* Set our shooting flag */
         st.fight_attack.successful_target = -1;
@@ -3183,7 +3173,7 @@ fn borg_attack_aux_ring(st: &mut BorgState, ring_name: i32, rad: i32, dam: i32, 
     let _ = borg_activate_ring(st, ring_name);
 
     /* Use target */
-    borg_keypress(st, key(b'5'));
+    borg_execute(st, Command::UseTarget);
 
     /* Set our shooting flag */
     st.fight_attack.successful_target = -1;
@@ -3227,7 +3217,7 @@ fn borg_attack_aux_dragon(st: &mut BorgState, sval: i32, rad: i32, dam: i32, typ
     let _ = borg_activate_dragon(st, sval);
 
     /* Use target */
-    borg_keypress(st, key(b'5'));
+    borg_execute(st, Command::UseTarget);
 
     /* Set our shooting flag */
     st.fight_attack.successful_target = -1;
@@ -3409,7 +3399,7 @@ fn borg_attack_aux_leap_into_battle(st: &mut BorgState) -> i32 {
     let _ = borg_spell(st, LEAP_INTO_BATTLE);
 
     /* Use target */
-    borg_keypress(st, key(b'5'));
+    borg_execute(st, Command::UseTarget);
 
     /* Set our shooting flag */
     st.fight_attack.successful_target = -1;
@@ -3508,7 +3498,7 @@ fn borg_attack_aux_maim_foe(st: &mut BorgState) -> i32 {
     }
 
     let _ = borg_spell(st, MAIM_FOE);
-    borg_keypress(st, i2d(dir));
+    borg_execute(st, Command::Direction(dir));
 
     b_d
 }

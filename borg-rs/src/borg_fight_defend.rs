@@ -31,7 +31,8 @@ use crate::borg_escape::{borg_caution_teleport, borg_surrounded};
 use crate::borg_fight_attack::borg_launch_bolt;
 use crate::borg_flow_kill::{borg_delete_kill, borg_race_name};
 use crate::borg_inventory::borg_slot;
-use crate::borg_io::{borg_keypress, borg_note, borg_note_bytes, ESCAPE};
+use crate::borg_execute::{borg_execute, Command};
+use crate::borg_io::{borg_note, borg_note_bytes};
 use crate::borg_item_use::{
     borg_activate_item, borg_activate_ring, borg_aim_wand, borg_eat, borg_equips_item,
     borg_equips_ring, borg_equips_rod, borg_equips_staff_fail, borg_quaff_potion,
@@ -120,16 +121,6 @@ const BD_TELE_AWAY_MORGOTH: i32 = 28;
 const BD_BANISHMENT_MORGOTH: i32 = 29;
 const BD_LIGHT_MORGOTH: i32 = 30;
 const BD_MAX: i32 = 31;
-
-/// A literal key (`borg_keypress('5')` etc.).
-fn key(c: u8) -> keycode_t {
-    keycode_t::from(c)
-}
-
-/// `I2D(dir)`: the key of a direction.
-fn i2d(dir: i32) -> keycode_t {
-    (dir + i32::from(b'0')) as keycode_t
-}
 
 /// `borg_timer(t)`: game turns since `t`.
 fn borg_timer(st: &BorgState, t: BorgTime) -> BorgTime {
@@ -707,8 +698,7 @@ fn borg_defend_aux_resist_f(st: &mut BorgState, mut p1: i32) -> i32 {
             || borg_activate_item(st, st.act.ring_flames)
         {
             /* Ring also attacks so target self */
-            borg_keypress(st, key(b'*'));
-            borg_keypress(st, key(b'5'));
+            borg_execute(st, Command::TargetPick(b'5'));
             return p1 - p2;
         }
         if borg_activate_item(st, st.act.resist_all)
@@ -784,8 +774,7 @@ fn borg_defend_aux_resist_c(st: &mut BorgState, mut p1: i32) -> i32 {
         if borg_activate_ring(st, st.item_val.sv_ring_ice) || borg_activate_item(st, st.act.ring_ice)
         {
             /* Ring also attacks so target self */
-            borg_keypress(st, key(b'*'));
-            borg_keypress(st, key(b'5'));
+            borg_execute(st, Command::TargetPick(b'5'));
             return p1 - p2;
         }
         if borg_activate_item(st, st.act.resist_all)
@@ -858,8 +847,7 @@ fn borg_defend_aux_resist_a(st: &mut BorgState, mut p1: i32) -> i32 {
             || borg_activate_item(st, st.act.ring_acid)
         {
             /* Ring also attacks so target self */
-            borg_keypress(st, key(b'*'));
-            borg_keypress(st, key(b'5'));
+            borg_execute(st, Command::TargetPick(b'5'));
             return p1 - p2;
         }
 
@@ -932,8 +920,7 @@ fn borg_defend_aux_resist_e(st: &mut BorgState, mut p1: i32) -> i32 {
             || borg_activate_item(st, st.act.ring_lightning)
         {
             /* Ring also attacks so target self */
-            borg_keypress(st, key(b'*'));
-            borg_keypress(st, key(b'5'));
+            borg_execute(st, Command::TargetPick(b'5'));
             return p1 - p2;
         }
 
@@ -1316,7 +1303,7 @@ fn borg_defend_aux_tele_away(st: &mut BorgState, p1: i32) -> i32 {
         || borg_zap_rod(st, st.item_val.sv_rod_teleport_other)
     {
         /* Use target */
-        borg_keypress(st, key(b'5'));
+        borg_execute(st, Command::UseTarget);
 
         /* Set our shooting flag */
         st.fight_attack.successful_target = -1;
@@ -2159,7 +2146,7 @@ fn borg_defend_aux_genocide(st: &mut BorgState, mut p1: i32) -> i32 {
             || borg_use_staff(st, st.item_val.sv_staff_banishment)
         {
             /* and the winner is.....*/
-            borg_keypress(st, tmp_genocide_target as keycode_t);
+            borg_execute(st, Command::MonsterSymbol(tmp_genocide_target as keycode_t));
 
             /* Remove this race from the borg_kill */
             for i in 1..i32::from(st.kills.nxt) {
@@ -2262,7 +2249,7 @@ fn borg_defend_aux_genocide_nasties(st: &mut BorgState, p1: i32) -> i32 {
         || borg_spell(st, BANISHMENT)
     {
         /* and the winner is.....*/
-        borg_keypress(st, keycode_t::from(st.kills.nasties[b]));
+        borg_execute(st, Command::MonsterSymbol(keycode_t::from(st.kills.nasties[b])));
 
         /* set the count to not do it again */
         st.kills.nasties_count[b] = 0;
@@ -2300,8 +2287,7 @@ fn borg_defend_aux_earthquake(st: &mut BorgState, p1: i32) -> i32 {
 
         /* for now aim Tremor around the borg */
         if borg_spell(st, TREMOR) {
-            borg_keypress(st, key(b'*'));
-            borg_keypress(st, key(b'5'));
+            borg_execute(st, Command::TargetPick(b'5'));
         } else if borg_spell(st, QUAKE)
             || borg_spell(st, GRONDS_BLOW)
             || borg_activate_item(st, st.act.earthquakes)
@@ -2889,13 +2875,12 @@ fn borg_defend_aux_lbeam(st: &mut BorgState, p1: i32) -> i32 {
 /// mark (one of the four copied blocks of `borg_defend_panel_shift`).
 fn shift_as_precaution(st: &mut BorgState, dir: i32) {
     /* Send action (view panel info) */
-    borg_keypress(st, key(b'L'));
-    borg_keypress(st, i2d(dir));
+    borg_execute(st, Command::LocatePanel(dir));
     borg_note(st, "# Shifted panel as a precaution.");
     /* Mark the time to avoid loops */
     st.borg.when_shift_panel = st.borg.time.now;
     /* Leave the panel shift mode */
-    borg_keypress(st, ESCAPE);
+    borg_execute(st, Command::Escape);
 }
 
 /// Shift the panel to locate offscreen monsters
@@ -2957,14 +2942,13 @@ fn borg_defend_panel_shift(st: &mut BorgState) -> bool {
     /* Do the Shift if needed, then note it,  reset the flag */
     if st.borg.need_shift_panel {
         /* Send action (view panel info) */
-        borg_keypress(st, key(b'L'));
-        borg_keypress(st, i2d(dir));
+        borg_execute(st, Command::LocatePanel(dir));
 
         borg_note(st, "# Shifted panel to locate offscreen monster.");
         st.borg.need_shift_panel = false;
 
         /* Leave the panel shift mode */
-        borg_keypress(st, ESCAPE);
+        borg_execute(st, Command::Escape);
         return true;
     }
 
@@ -3080,7 +3064,7 @@ fn borg_defend_aux_rest(st: &mut BorgState) -> i32 {
     }
 
     /* Rest */
-    borg_keypress(st, key(b','));
+    borg_execute(st, Command::Hold);
     let (cy, cx) = (st.borg.c.y, st.borg.c.x);
     borg_note(st, &format!("# Resting on grid ({}, {}), waiting for Morgoth.", cy, cx));
 
@@ -3226,7 +3210,7 @@ fn borg_defend_aux_tele_away_morgoth(st: &mut BorgState) -> i32 {
         || borg_aim_wand(st, st.item_val.sv_wand_teleport_away)
     {
         /* Use target */
-        borg_keypress(st, key(b'5'));
+        borg_execute(st, Command::UseTarget);
 
         /* Set our shooting flag */
         st.fight_attack.successful_target = -1;
@@ -3460,7 +3444,7 @@ fn borg_defend_aux_light_morgoth(st: &mut BorgState) -> i32 {
         || borg_spell(st, FUME_OF_MORDOR)
     {
         /* Select the target */
-        borg_keypress(st, key(b'5'));
+        borg_execute(st, Command::UseTarget);
 
         /* Value */
         return 200;
