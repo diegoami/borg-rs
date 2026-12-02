@@ -245,6 +245,11 @@ fn unique_is(st: &BorgState, name: &[u8]) -> bool {
     engine::race_name(st.borg.mon.unique as usize) == name
 }
 
+/// `rf_has(r_info[r_idx].flags, flag)`
+fn rf(r_idx: u16, flag: u32) -> bool {
+    engine::race_flag_has(usize::from(r_idx), flag)
+}
+
 /// `borg_temp_n = 0; borg_tp_other_n = 0;` ("Reset list").
 fn reset_lists(st: &mut BorgState) {
     st.flow.temp_n = 0;
@@ -1575,7 +1580,7 @@ fn near_evil(st: &BorgState) -> bool {
         }
 
         /* Monster race is evil */
-        if engine::race_flag_has(usize::from(kill.r_idx), RF_EVIL) {
+        if rf(kill.r_idx, RF_EVIL) {
             return true;
         }
     }
@@ -1866,7 +1871,7 @@ fn borg_defend_aux_mass_genocide(st: &mut BorgState, p1: i32) -> i32 {
             }
 
             /* Cant kill uniques like this */
-            if engine::race_flag_has(usize::from(r_idx), RF_UNIQUE) {
+            if rf(r_idx, RF_UNIQUE) {
                 continue;
             }
 
@@ -1928,7 +1933,7 @@ fn borg_defend_aux_mass_genocide_score(st: &BorgState, p1: i32) -> Option<(i32, 
         }
 
         /* we try not to genocide uniques */
-        if engine::race_flag_has(usize::from(kill.r_idx), RF_UNIQUE) {
+        if rf(kill.r_idx, RF_UNIQUE) {
             continue;
         }
 
@@ -2158,7 +2163,7 @@ fn borg_defend_aux_genocide_score(st: &BorgState, mut p1: i32, notes: &mut Notes
         }
 
         /* we try not to genocide uniques */
-        if engine::race_flag_has(usize::from(kill.r_idx), RF_UNIQUE) {
+        if rf(kill.r_idx, RF_UNIQUE) {
             continue;
         }
 
@@ -2734,14 +2739,14 @@ fn borg_defend_aux_banishment(st: &mut BorgState, p1: i32) -> i32 {
         banish_note(st, i, false, "is considered.");
 
         /* Non evil monsters*/
-        if !engine::race_flag_has(usize::from(kill.r_idx), RF_EVIL) {
+        if !rf(kill.r_idx, RF_EVIL) {
             /* Note who gets to stay */
             banish_note(st, i, false, "Stays (not evil).");
             continue;
         }
 
         /* Unique Monster in good health*/
-        if engine::race_flag_has(usize::from(kill.r_idx), RF_UNIQUE) && kill.injury > 60 {
+        if rf(kill.r_idx, RF_UNIQUE) && kill.injury > 60 {
             /* Note who gets to stay */
             let what = format!("Unique not considered: Injury {}.", kill.injury);
             banish_note(st, i, false, &what);
@@ -2850,12 +2855,12 @@ fn borg_defend_aux_banishment_score(st: &BorgState, mut p1: i32) -> Option<(i32,
         }
 
         /* Non evil monsters*/
-        if !engine::race_flag_has(usize::from(kill.r_idx), RF_EVIL) {
+        if !rf(kill.r_idx, RF_EVIL) {
             continue;
         }
 
         /* Unique Monster in good health*/
-        if engine::race_flag_has(usize::from(kill.r_idx), RF_UNIQUE) && kill.injury > 60 {
+        if rf(kill.r_idx, RF_UNIQUE) && kill.injury > 60 {
             continue;
         }
 
@@ -3467,7 +3472,7 @@ fn borg_defend_aux_banishment_morgoth(st: &mut BorgState) -> i32 {
             }
 
             /* Cant kill uniques like this */
-            if engine::race_flag_has(usize::from(r_idx), RF_UNIQUE) {
+            if rf(r_idx, RF_UNIQUE) {
                 continue;
             }
 
@@ -3536,7 +3541,7 @@ fn borg_defend_aux_banishment_morgoth_score(st: &BorgState) -> Option<(i32, (i32
         }
 
         /* Never try on non-evil guys if doing banish evil */
-        if banish_evil && !banishment && !engine::race_flag_has(usize::from(kill.r_idx), RF_EVIL)
+        if banish_evil && !banishment && !rf(kill.r_idx, RF_EVIL)
         {
             continue;
         }
