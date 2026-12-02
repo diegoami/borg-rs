@@ -639,15 +639,15 @@ impl Kit {
 /// inventory (`safe_items`, the last full read), which can be older than
 /// the live inventory: the trials keep that mark on the live inventory
 /// (donor defect, borg-rs#264).
-pub(crate) fn restore_from_safe(st: &mut BorgState, slot: i32) {
-    st.items.items[slot as usize] = st.items.safe_items[slot as usize];
+pub(crate) fn restore_from_safe(items: &mut crate::borg_item::ItemState, slot: i32) {
+    items.items[slot as usize] = items.safe_items[slot as usize];
 }
 
 /// The donor's trial moved an item into an empty slot and emptied it again
 /// by its quantity only: the copy stays there (donor defect, as
 /// `restore_from_safe`).
-pub(crate) fn leave_in_hole(st: &mut BorgState, hole: i32, item: crate::borg_item::BorgItem) {
-    st.items.items[hole as usize] = crate::borg_item::BorgItem { iqty: 0, ..item };
+pub(crate) fn leave_in_hole(items: &mut crate::borg_item::ItemState, hole: i32, item: crate::borg_item::BorgItem) {
+    items.items[hole as usize] = crate::borg_item::BorgItem { iqty: 0, ..item };
 }
 
 /// A sequence of trials on candidate loadouts (Track O, O4), for the trial
@@ -735,7 +735,7 @@ impl Trials {
     /// The donor's restoring notice: the live records were not changed, so
     /// only the notice's equipment writes and, from max depth 99, the home
     /// counts are made again (see [`end_trials`]).
-    pub(crate) fn end(&mut self, st: &mut BorgState) {
+    pub(crate) fn end(&mut self, st: &BorgState) {
         notice_item_marks(&mut self.items);
         self.last = None;
         if st.borg.tr(BI_MAXDEPTH) >= 99 {
@@ -803,7 +803,7 @@ pub(crate) fn notice_item_marks(items: &mut [crate::borg_item::BorgItem]) {
 /// ([`notice_home_counts`]), and the last trial's loadout is dropped.
 pub(crate) fn end_trials(st: &mut BorgState, last: &mut Option<Kit>, what: &str) {
     notice_item_marks(&mut st.items.items);
-    keep_trial_home(st, last.as_ref());
+    keep_trial_home(&mut st.home, last.as_ref());
     notice_home_counts(st);
     let _ = what;
     *last = None;
@@ -822,9 +822,9 @@ pub(crate) fn leave_trials(st: &mut BorgState, last: &mut Option<Kit>) {
 /// donor's restoring notice recomputes the home counts only from max depth
 /// 99 (see [`notice_home_counts`]), so below that the donor's live home
 /// counts stayed as the last trial left them.
-pub(crate) fn keep_trial_home(st: &mut BorgState, last: Option<&Kit>) {
+pub(crate) fn keep_trial_home(home: &mut crate::borg_home_notice::HomeState, last: Option<&Kit>) {
     if let Some(k) = last {
-        st.home.clone_from(&k.home);
+        home.clone_from(&k.home);
     }
 }
 
@@ -1047,7 +1047,7 @@ fn level_skill_as(_st: &BorgState, me: &Me, s: u32) -> i32 {
 }
 
 /// Helper function -- notice the player equipment (`borg_notice_equipment`).
-fn borg_notice_equipment(st: &mut BorgState, kit: &mut Kit) {
+fn borg_notice_equipment(st: &BorgState, kit: &mut Kit) {
     let rb = engine::player_race_info();
     let cb = engine::player_class_info();
     let p = engine::player_notice();

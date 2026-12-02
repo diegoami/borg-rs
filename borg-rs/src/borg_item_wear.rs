@@ -367,8 +367,8 @@ pub fn borg_swap_rings(st: &mut BorgState) -> bool {
 
         /* The donor's restore: the ring, the hole */
         let moved = st.items.items[left as usize];
-        crate::borg_trait::restore_from_safe(st, left);
-        crate::borg_trait::leave_in_hole(st, hole, moved);
+        crate::borg_trait::restore_from_safe(&mut st.items, left);
+        crate::borg_trait::leave_in_hole(&mut st.items, hole, moved);
 
         last = Some(kit);
         v1
@@ -394,8 +394,8 @@ pub fn borg_swap_rings(st: &mut BorgState) -> bool {
 
     /* The donor's restore: the ring, the hole */
     let moved = st.items.items[right as usize];
-    crate::borg_trait::restore_from_safe(st, right);
-    crate::borg_trait::leave_in_hole(st, hole, moved);
+    crate::borg_trait::restore_from_safe(&mut st.items, right);
+    crate::borg_trait::leave_in_hole(&mut st.items, hole, moved);
 
     /*** Swap rings if necessary ***/
 
@@ -534,7 +534,7 @@ pub fn borg_wear_rings(st: &mut BorgState) -> bool {
 
         /* The donor's restore: the ring stays on the hand, emptied */
         let moved = st.items.items[i as usize];
-        crate::borg_trait::leave_in_hole(st, left as i32, moved);
+        crate::borg_trait::leave_in_hole(&mut st.items, left as i32, moved);
 
         last = Some(kit);
 
@@ -611,8 +611,8 @@ fn backup_try(st: &mut BorgState, i: i32) -> Option<(i32, i32, Kit)> {
     let d = danger_here_as(st, &kit.me());
 
     /* The donor's restore (in the caller): the old item, the new item */
-    crate::borg_trait::restore_from_safe(st, slot);
-    crate::borg_trait::restore_from_safe(st, i);
+    crate::borg_trait::restore_from_safe(&mut st.items, slot);
+    crate::borg_trait::restore_from_safe(&mut st.items, i);
     Some((slot, d, kit))
 }
 
@@ -822,9 +822,9 @@ fn wear_trial(st: &mut BorgState, last: &mut Option<Kit>, hole: i32, slot: i32, 
 
     /* The donor's restore: the old item, the new item, the hole */
     let moved = st.items.safe_items[slot as usize];
-    crate::borg_trait::restore_from_safe(st, slot);
-    crate::borg_trait::restore_from_safe(st, i);
-    crate::borg_trait::leave_in_hole(st, hole, moved);
+    crate::borg_trait::restore_from_safe(&mut st.items, slot);
+    crate::borg_trait::restore_from_safe(&mut st.items, i);
+    crate::borg_trait::leave_in_hole(&mut st.items, hole, moved);
 
     *last = Some(kit);
     (p, d)
@@ -1407,7 +1407,7 @@ pub fn borg_best_stuff(st: &mut BorgState) -> bool {
 
     /* The donor's restores of the equipment */
     for &slot in &trial.restored {
-        crate::borg_trait::restore_from_safe(st, slot);
+        crate::borg_trait::restore_from_safe(&mut st.items, slot);
     }
 
     /* Restore bonuses: the search left the live records as they were (the

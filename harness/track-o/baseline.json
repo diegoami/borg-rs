@@ -91,6 +91,51 @@
         "file": "borg_prepared.rs",
         "fn": "borg_restock",
         "reason": "O4: the live entry of a view computation: copies the Borg's records into a Kit and computes on its view"
+      },
+      {
+        "file": "borg_store_buy.rs",
+        "fn": "*_in",
+        "reason": "O4: the body of a trial function, run on a Trials record by the public function of the same name, which takes the state the donor's function took"
+      },
+      {
+        "file": "borg_store_sell.rs",
+        "fn": "*_in",
+        "reason": "O4: the body of a trial function, run on a Trials record by the public function of the same name, which takes the state the donor's function took"
+      },
+      {
+        "file": "borg_trait.rs",
+        "fn": "notice",
+        "reason": "O4: the trial machinery: computes a candidate loadout's traits and power (writing the preparedness buffer, the readiness flag and the spell states, as the donor's notice and power did) or ends a sequence of trials"
+      },
+      {
+        "file": "borg_trait.rs",
+        "fn": "power",
+        "reason": "O4: the trial machinery: computes a candidate loadout's traits and power (writing the preparedness buffer, the readiness flag and the spell states, as the donor's notice and power did) or ends a sequence of trials"
+      },
+      {
+        "file": "borg_trait.rs",
+        "fn": "leave",
+        "reason": "O4: the trial machinery: computes a candidate loadout's traits and power (writing the preparedness buffer, the readiness flag and the spell states, as the donor's notice and power did) or ends a sequence of trials"
+      },
+      {
+        "file": "borg_trait.rs",
+        "fn": "finish",
+        "reason": "O4: the trial machinery: computes a candidate loadout's traits and power (writing the preparedness buffer, the readiness flag and the spell states, as the donor's notice and power did) or ends a sequence of trials"
+      },
+      {
+        "file": "borg_trait.rs",
+        "fn": "end_trials",
+        "reason": "O4: the trial machinery: computes a candidate loadout's traits and power (writing the preparedness buffer, the readiness flag and the spell states, as the donor's notice and power did) or ends a sequence of trials"
+      },
+      {
+        "file": "borg_trait.rs",
+        "fn": "leave_trials",
+        "reason": "O4: the trial machinery: computes a candidate loadout's traits and power (writing the preparedness buffer, the readiness flag and the spell states, as the donor's notice and power did) or ends a sequence of trials"
+      },
+      {
+        "file": "borg_trait.rs",
+        "fn": "notice_home_counts",
+        "reason": "O4: the trial machinery: computes a candidate loadout's traits and power (writing the preparedness buffer, the readiness flag and the spell states, as the donor's notice and power did) or ends a sequence of trials"
       }
     ],
     "keypress": [
@@ -104,12 +149,12 @@
   "measures": {
     "engine_in_borg": 990,
     "engine_rng": 33,
-    "fn_mut_state": 562,
-    "fn_ref_state": 390,
+    "fn_mut_state": 549,
+    "fn_ref_state": 408,
     "goal_writes": 198,
     "keypress": 0,
     "note_with_state": 348,
-    "notice": 52,
+    "notice": 8,
     "simulating": 0
   }
 }
