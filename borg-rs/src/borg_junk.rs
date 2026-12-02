@@ -25,7 +25,8 @@
 
 use crate::borg_danger::borg_danger;
 use crate::borg_inventory::{borg_first_empty_inventory_slot, borg_item_worth_id};
-use crate::borg_io::{borg_keypress, borg_keypresses, borg_note, borg_note_bytes, KC_ENTER};
+use crate::borg_execute::{borg_execute, Command};
+use crate::borg_io::{borg_note, borg_note_bytes};
 use crate::borg_item::{borg_item_weight, inven_feet, inven_wield, quiver_end, quiver_start};
 use crate::borg_item_analyze::borg_ego_has_random_power;
 use crate::borg_item_id::borg_item_note_needs_id;
@@ -44,7 +45,6 @@ use crate::headers::list_options_h::OPT_birth_randarts;
 use crate::headers::list_stats_h::{OBJ_MOD_CON, OBJ_MOD_DEX, OBJ_MOD_INT, OBJ_MOD_STR, OBJ_MOD_WIS};
 use crate::headers::list_terrain_h::FEAT_FLOOR;
 use crate::headers::list_tvals_h::*;
-use crate::headers::ui_event_h::keycode_t;
 use crate::state::BorgState;
 
 /// `CLASS_WARRIOR` .. `CLASS_RANGER` (player-calcs.h class indexes)
@@ -73,21 +73,6 @@ fn inven_total() -> i32 {
 /// `borg_timer(t)`: the turns since `t`.
 fn borg_timer(st: &BorgState, t: i32) -> i32 {
     st.borg.time.now - t
-}
-
-/// `all_letters_nohjkl[i]` as a key (a C `char` widened to `keycode_t`).
-fn letter(i: i32) -> keycode_t {
-    engine::all_letters_nohjkl(i) as i8 as keycode_t
-}
-
-/// A character literal as a key.
-fn key(c: u8) -> keycode_t {
-    keycode_t::from(c)
-}
-
-/// `'0' + n` as a key (C `int` converted to `keycode_t`).
-fn digit(n: i32) -> keycode_t {
-    (i32::from(b'0') + n) as keycode_t
 }
 
 /// The bytes of a C `desc` buffer, up to its NUL (`%s`).
@@ -186,22 +171,6 @@ fn weapon_while_digging(st: &BorgState, item: &borg_item) -> bool {
         && u32::from(st.items.items[inven_wield() as usize].tval) == TV_DIGGING
 }
 
-/// `borg_keypress` of the item letter for slot `b_i` (pack, `/` +
-/// equipment letter, or `|` + quiver digit), as in `borg_drop_slow`.
-fn slot_keys(st: &mut BorgState, b_i: i32) {
-    if b_i < inven_wield() {
-        borg_keypress(st, letter(b_i));
-    } else if b_i < quiver_start() {
-        borg_keypress(st, key(b'/'));
-
-        borg_keypress(st, letter(b_i - inven_wield()));
-    } else {
-        /* Quiver Slot */
-        borg_keypress(st, key(b'|'));
-        borg_keypress(st, digit(b_i - quiver_start()));
-    }
-}
-
 /// Check if there is an object that needs to be trashed under the borg
 /// and destroy it (`borg_destroy_floor`).
 pub fn borg_destroy_floor(st: &mut BorgState) -> bool {
@@ -231,10 +200,7 @@ pub fn borg_destroy_floor(st: &mut BorgState) -> bool {
     }
 
     /* ignore it now */
-    borg_keypress(st, key(b'k'));
-    borg_keypress(st, key(b'-'));
-    borg_keypress(st, key(b'a'));
-    borg_keypress(st, key(b'a'));
+    borg_execute(st, Command::IgnoreFloor);
     true
 }
 
@@ -641,18 +607,17 @@ pub fn borg_drop_junk(st: &mut BorgState) -> bool {
 
         /* inscribe "borg ignore". The borg crushes all items */
         /* on the floor that are inscribed this way */
-        borg_keypress(st, key(b'{'));
-        borg_keypress(st, letter(b_i));
-        borg_keypresses(st, b"borg ignore");
-        borg_keypress(st, KC_ENTER);
+        borg_execute(st, Command::Inscribe);
+        borg_execute(st, Command::ChoosePack(b_i));
+        borg_execute(st, Command::Inscription(b"borg ignore".to_vec()));
+        borg_execute(st, Command::Accept);
 
         /* drop it then ignore it */
-        borg_keypress(st, key(b'd'));
-        borg_keypress(st, letter(b_i));
+        borg_execute(st, Command::Drop);
+        borg_execute(st, Command::ChoosePack(b_i));
 
         if st.items.items[b_i as usize].iqty > 1 {
-            borg_keypress(st, key(b'1'));
-            borg_keypress(st, KC_ENTER);
+            borg_execute(st, Command::Quantity(1));
         }
 
         /* Success */
@@ -1056,17 +1021,16 @@ pub fn borg_drop_hole(st: &mut BorgState, desperate: bool) -> bool {
         /* Drop that item */
         /* inscribe "borg ignore". The borg crushes all items */
         /* on the floor that are inscribed this way */
-        borg_keypress(st, key(b'{'));
-        borg_keypress(st, letter(b_i));
-        borg_keypresses(st, b"borg ignore");
-        borg_keypress(st, KC_ENTER);
+        borg_execute(st, Command::Inscribe);
+        borg_execute(st, Command::ChoosePack(b_i));
+        borg_execute(st, Command::Inscription(b"borg ignore".to_vec()));
+        borg_execute(st, Command::Accept);
 
         /* drop it */
-        borg_keypress(st, key(b'd'));
-        borg_keypress(st, letter(b_i));
+        borg_execute(st, Command::Drop);
+        borg_execute(st, Command::ChoosePack(b_i));
         if st.items.items[b_i as usize].iqty > 1 {
-            borg_keypress(st, key(b'*'));
-            borg_keypress(st, KC_ENTER);
+            borg_execute(st, Command::QuantityAll);
         }
 
         /* Success */
@@ -1251,17 +1215,16 @@ pub fn borg_drop_slow(st: &mut BorgState) -> bool {
 
         /* inscribe "borg ignore". The borg crushes all items */
         /* on the floor that are inscribed this way */
-        borg_keypress(st, key(b'{'));
-        slot_keys(st, b_i);
-        borg_keypresses(st, b"borg ignore");
-        borg_keypress(st, KC_ENTER);
+        borg_execute(st, Command::Inscribe);
+        borg_execute(st, Command::ChooseItem(b_i));
+        borg_execute(st, Command::Inscription(b"borg ignore".to_vec()));
+        borg_execute(st, Command::Accept);
 
         /* Drop one item */
-        borg_keypress(st, key(b'd'));
-        slot_keys(st, b_i);
+        borg_execute(st, Command::Drop);
+        borg_execute(st, Command::ChooseItem(b_i));
         if st.items.items[b_i as usize].iqty > 1 {
-            borg_keypress(st, key(b'1'));
-            borg_keypress(st, KC_ENTER);
+            borg_execute(st, Command::Quantity(1));
         }
 
         return true;
@@ -1348,19 +1311,16 @@ pub fn borg_dump_quiver(st: &mut BorgState) -> bool {
         note_desc(st, "# Dumping ", b_i, ".  Bad ammo in quiver.");
 
         /* inscribe it */
-        borg_keypress(st, key(b'{'));
-        borg_keypress(st, key(b'|'));
-        borg_keypress(st, digit(b_i - quiver_start()));
-        borg_keypresses(st, b"borg ignore");
-        borg_keypress(st, KC_ENTER);
+        borg_execute(st, Command::Inscribe);
+        borg_execute(st, Command::ChooseQuiver { slot: b_i, switch: true });
+        borg_execute(st, Command::Inscription(b"borg ignore".to_vec()));
+        borg_execute(st, Command::Accept);
 
         /* Drop it */
-        borg_keypress(st, key(b'd'));
-        borg_keypress(st, key(b'|'));
-        borg_keypress(st, digit(b_i - quiver_start()));
+        borg_execute(st, Command::Drop);
+        borg_execute(st, Command::ChooseQuiver { slot: b_i, switch: true });
         if st.items.items[b_i as usize].iqty > 1 {
-            borg_keypress(st, key(b'*'));
-            borg_keypress(st, KC_ENTER);
+            borg_execute(st, Command::QuantityAll);
         }
 
         /* Did something */
@@ -1485,8 +1445,7 @@ pub fn borg_remove_stuff(st: &mut BorgState) -> bool {
         );
 
         /* Wear it */
-        borg_keypress(st, key(b't'));
-        borg_keypress(st, letter(b_i - inven_wield()));
+        borg_execute(st, Command::TakeOff(b_i));
 
         /* Did something */
         antibounce(st);
