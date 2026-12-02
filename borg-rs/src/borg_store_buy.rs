@@ -30,7 +30,8 @@ use crate::borg_buy_strategy::{
 use crate::borg_home_notice::borg_notice_home;
 use crate::borg_home_power::borg_power_home;
 use crate::borg_inventory::{borg_first_empty_inventory_slot, borg_slot, borg_wield_slot};
-use crate::borg_io::{borg_keypress, borg_note, borg_note_bytes, ESCAPE, KC_ENTER};
+use crate::borg_execute::{borg_execute, Command};
+use crate::borg_io::{borg_note, borg_note_bytes};
 use crate::borg_item::inven_wield;
 use crate::borg_magic::{borg_get_book_num, borg_is_dungeon_book, borg_primarily_caster};
 use crate::borg_power::borg_power;
@@ -46,7 +47,6 @@ use crate::borg_headers::borg_trait_h::{
 };
 use crate::headers::list_object_flags_h::{OF_BURNS_OUT, OF_TAKES_FUEL};
 use crate::headers::list_tvals_h::*;
-use crate::headers::ui_event_h::keycode_t;
 use crate::state::BorgState;
 
 const CLASS_MAGE: i32 = 1;
@@ -1449,8 +1449,7 @@ fn buy_selected(st: &mut BorgState, keep_purchase: bool) -> bool {
         // the ware does not change in here
         let item = *ware(st, shop, w);
 
-        // a C `char` widened to `keycode_t`
-        let purchase_target = SHOP_MENU_ITEMS[w as usize] as i8 as keycode_t;
+        let purchase_target = SHOP_MENU_ITEMS[w as usize];
 
         /* Paranoid */
         if item.tval == 0 {
@@ -1461,15 +1460,15 @@ fn buy_selected(st: &mut BorgState, keep_purchase: bool) -> bool {
         if !crate::borg_town_live::active(st) { confirm_purchase(st, &item, shop, false); }
 
         /* Buy the desired item */
-        borg_keypress(st, purchase_target);
+        borg_execute(st, Command::ChooseWare(purchase_target));
         if cfg!(feature = "vanilla-angband")
             || !crate::engine::player_opt(crate::headers::list_options_h::OPT_store_buy_direct)
         {
-            borg_keypress(st, keycode_t::from(b'p'));
+            borg_execute(st, Command::Purchase);
 
             /* Mega-Hack -- Accept the purchase */
-            borg_keypress(st, KC_ENTER);
-            borg_keypress(st, KC_ENTER);
+            borg_execute(st, Command::Accept);
+            borg_execute(st, Command::Accept);
         }
 
         if !crate::borg_town_live::active(st) { reset_money_scum(st, &item); }
@@ -1479,9 +1478,9 @@ fn buy_selected(st: &mut BorgState, keep_purchase: bool) -> bool {
         purchase_done(st);
 
         /* leave the store */
-        borg_keypress(st, ESCAPE);
-        borg_keypress(st, ESCAPE);
-        borg_keypress(st, ESCAPE);
+        borg_execute(st, Command::Escape);
+        borg_execute(st, Command::Escape);
+        borg_execute(st, Command::Escape);
 
         /* I'm not in a store */
         st.borg.in_shop = false;

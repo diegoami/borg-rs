@@ -46,7 +46,8 @@
 //!   not worth any money, since it may save us money eventually.
 
 use crate::borg::BorgTime;
-use crate::borg_io::{borg_keypress, borg_note_bytes, ESCAPE};
+use crate::borg_execute::{borg_execute, Command};
+use crate::borg_io::borg_note_bytes;
 use crate::borg_item::inven_wield;
 use crate::borg_item_wear::{borg_best_stuff, borg_wear_stuff};
 use crate::borg_store::{borg_home_full, borg_inventory_full, BORG_HOME, SHOP_MENU_ITEMS};
@@ -123,10 +124,10 @@ fn clear_shop_goal(st: &mut BorgState) {
 
 /// Four `ESCAPE`s: clear possible errors and leave the store.
 fn leave(st: &mut BorgState) {
-    borg_keypress(st, ESCAPE);
-    borg_keypress(st, ESCAPE);
-    borg_keypress(st, ESCAPE);
-    borg_keypress(st, ESCAPE);
+    borg_execute(st, Command::Escape);
+    borg_execute(st, Command::Escape);
+    borg_execute(st, Command::Escape);
+    borg_execute(st, Command::Escape);
 }
 
 /// The negative-baseline arm is on (`borg_town_no_stores`): the town

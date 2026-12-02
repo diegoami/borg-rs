@@ -25,7 +25,8 @@ use crate::borg_buy_strategy::{reserve410_unmet, retain_reserve410_item};
 use crate::borg_home_notice::borg_notice_home;
 use crate::borg_home_power::borg_power_home;
 use crate::borg_inventory::borg_item_worth_id;
-use crate::borg_io::{borg_keypress, borg_note_bytes, ESCAPE, KC_ENTER};
+use crate::borg_execute::{borg_execute, Command};
+use crate::borg_io::borg_note_bytes;
 use crate::borg_item::inven_wield;
 use crate::borg_item_analyze::borg_ego_has_random_power;
 use crate::borg_item_id::borg_item_note_needs_id;
@@ -42,7 +43,6 @@ use crate::headers::list_options_h::{OPT_birth_no_selling, OPT_birth_randarts};
 use crate::headers::list_tvals_h::*;
 use crate::headers::obj_properties_h::OBJ_MOD_MAX;
 use crate::headers::object_h::{ELEM_MAX, EL_INFO_HATES, EL_INFO_IGNORE};
-use crate::headers::ui_event_h::keycode_t;
 use crate::state::BorgState;
 
 /// `CLASS_WARRIOR` (borg-trait.h).
@@ -1143,35 +1143,27 @@ fn sell_selected(st: &mut BorgState, one: bool) -> bool {
         borg_note_bytes(st, &note);
 
         // Sell an item
-        borg_keypress(st, keycode_t::from(b's'));
+        borg_execute(st, Command::Sell);
 
         // Sell the desired item
-        let letter = engine::all_letters_nohjkl(i32::from(st.borg.goal.item)) as i8 as keycode_t;
-        borg_keypress(st, letter);
+        borg_execute(st, Command::ChoosePack(i32::from(st.borg.goal.item)));
 
         // Sell a single item
         if st.items.items[idx].iqty > 1 || qty >= 2 {
-            if qty == 5 {
-                borg_keypress(st, keycode_t::from(b'5'));
+            // C types a count of two to five; otherwise it accepts the default.
+            if (2..=5).contains(&qty) {
+                borg_execute(st, Command::Quantity(qty));
+            } else {
+                borg_execute(st, Command::Accept);
             }
-            if qty == 4 {
-                borg_keypress(st, keycode_t::from(b'4'));
-            }
-            if qty == 3 {
-                borg_keypress(st, keycode_t::from(b'3'));
-            }
-            if qty == 2 {
-                borg_keypress(st, keycode_t::from(b'2'));
-            }
-            borg_keypress(st, KC_ENTER);
         }
 
         // Mega-Hack -- Accept the price
         if st.borg.goal.shop != BORG_HOME as i16 {
-            borg_keypress(st, KC_ENTER);
-            borg_keypress(st, ESCAPE);
-            borg_keypress(st, ESCAPE);
-            borg_keypress(st, ESCAPE);
+            borg_execute(st, Command::Accept);
+            borg_execute(st, Command::Escape);
+            borg_execute(st, Command::Escape);
+            borg_execute(st, Command::Escape);
         }
 
         // Mark our last item sold
@@ -1203,9 +1195,9 @@ fn sell_selected(st: &mut BorgState, one: bool) -> bool {
         st.borg.antibounce_count = st.borg.antibounce_count.wrapping_add(1);
 
         // I'm not in a store
-        borg_keypress(st, ESCAPE);
-        borg_keypress(st, ESCAPE);
-        borg_keypress(st, ESCAPE);
+        borg_execute(st, Command::Escape);
+        borg_execute(st, Command::Escape);
+        borg_execute(st, Command::Escape);
         st.borg.in_shop = false;
         // Success
         return true;
