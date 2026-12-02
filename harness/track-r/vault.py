@@ -6,7 +6,7 @@ import json
 import os
 import subprocess
 
-from check import ARMS, Build, comparison, git, read_id, sha
+from check import ARMS, Build, TWITCHY_COVERAGE, comparison, git, read_id, sha
 
 
 def install_fixture(root):
@@ -60,6 +60,39 @@ def install_fixture(root):
     if s.count(anchor) != 1:
         raise ValueError(f"{p}: missing or ambiguous fixture insertion point")
     s = s.replace(anchor, anchor + '''
+    if let Ok(twitchy) = std::env::var("BORG_TRACK_R_TWITCHY_FIXTURE") {
+        use std::sync::atomic::{AtomicBool, Ordering};
+        static TWITCHY_ATTEMPTED: AtomicBool = AtomicBool::new(false);
+        if st.borg.tr(BI_CDEPTH) != 0 && !TWITCHY_ATTEMPTED.swap(true, Ordering::Relaxed) {
+            use crate::borg_headers::borg_trait_h::{BI_CRSNOTEL, BI_ISAFRAID};
+            use crate::headers::list_terrain_h::{FEAT_FLOOR, FEAT_PERM};
+            let no_teleport = st.borg.trait_[BI_CRSNOTEL as usize];
+            let afraid = st.borg.trait_[BI_ISAFRAID as usize];
+            st.borg.trait_[BI_CRSNOTEL as usize] = 1;
+            st.borg.trait_[BI_ISAFRAID as usize] = 0;
+
+            let mut cells = Vec::new();
+            for dy in -1..=1 {
+                for dx in -1..=1 {
+                    let (x, y) = (st.borg.c.x + dx, st.borg.c.y + dy);
+                    if (dx != 0 || dy != 0) && engine::square_in_bounds_fully(x, y) {
+                        let cell = st.cave.grid_mut(x, y);
+                        cells.push((x, y, *cell));
+                        cell.feat = if twitchy == "rest" { FEAT_PERM as u8 } else { FEAT_FLOOR as u8 };
+                        cell.kill = 0;
+                    }
+                }
+            }
+            let result = crate::borg_flow_misc::borg_twitchy(st);
+            for (x, y, original) in cells {
+                *st.cave.grid_mut(x, y) = original;
+            }
+            st.borg.trait_[BI_CRSNOTEL as usize] = no_teleport;
+            st.borg.trait_[BI_ISAFRAID as usize] = afraid;
+            eprintln!("twitchy-control-result: {twitchy} {result}");
+            if result { return true; }
+        }
+    }
     if std::env::var_os("BORG_TRACK_R_VAULT_FIXTURE").is_some() && st.borg.tr(BI_CDEPTH) != 0 {
         use std::sync::atomic::{AtomicBool, Ordering};
         static ATTEMPTED: AtomicBool = AtomicBool::new(false);
@@ -104,12 +137,15 @@ def instrument(build, output):
     return replace(build, build_id=identity)
 
 
-def run_fixture(build, output, mode, turns, flags, *options, save_root=None):
+def run_fixture(build, output, mode, turns, flags, *options, save_root=None, twitchy=None):
     env = {
         "PATH": os.environ["PATH"], "BORG_IMPL": "rust", "BORG_SHADOW": mode,
         "BORG_TRACK_R_VAULT_FIXTURE": "1", "RUN_TIMEOUT_SECONDS": "120",
         "BORGH_DATA_ROOT": str(build.source / "angband/lib"),
     }
+    if twitchy:
+        del env["BORG_TRACK_R_VAULT_FIXTURE"]
+        env["BORG_TRACK_R_TWITCHY_FIXTURE"] = twitchy
     if save_root:
         env["SAVE_ROOT"] = str(save_root)
     subprocess.run([build.source / "harness/run.sh", output, "721", "0", "2",
@@ -154,4 +190,35 @@ def vault_control(builds, output, diff):
                 or messages.count(b"The wall turns into mud!") != 1):
             raise ValueError(f"{arm}: expected one successful vault excavation from the common save")
         outcomes[label][arm] = "completion"
-    return comparison(paths, builds, diff, output, outcomes, len(ARMS), ("excavation_plan",))
+    vault = comparison(paths, builds, diff, output, outcomes, len(ARMS), ("excavation_plan",))
+    return twitchy_controls(builds, output / "twitchy", diff, origin, start, save_hash) and vault
+
+
+def twitchy_controls(builds, output, diff, origin, start, save_hash):
+    output.mkdir()
+    paths, outcomes = {}, {}
+    for action in ("move", "rest"):
+        name = f"twitchy-{action}"
+        paths[name], outcomes[name] = {}, {}
+        for arm in ARMS:
+            directory = output / name / arm
+            paths[name][arm] = directory
+            result = run_fixture(
+                builds[arm], directory, "off" if arm == "native" else arm, 5000,
+                "menu,keep-load-rng,save=final.save,key-limit=20", "-exact-turns",
+                save_root=origin, twitchy=action,
+            )
+            if (result.get("loaded") is not True or result["loaded_turn"] != start["game_turns"]
+                    or result.get("exact_turns") is not True or result["stop_reason"] != "keys"
+                    or result["keys"] != 20
+                    or read_id(directory / "config.txt").get("save_sha256") != save_hash
+                    or (directory / "stderr.log").read_bytes().count(f"twitchy-control-result: {action} true\n".encode()) != 1):
+                raise ValueError(f"{arm}: the {action} fixture did not finish from the common save")
+            if arm != "native":
+                with (directory / "track-r-effects.jsonl").open() as stream:
+                    steps = [event for line in stream if (event := json.loads(line))["event"] == "twitchy_keys"]
+                if len(steps) != 1 or steps[0]["rest"] is not (action == "rest"):
+                    raise ValueError(f"{arm}: the last-resort fixture queued a different action")
+            outcomes[name][arm] = "completion"
+    return comparison(paths, builds, diff, output, outcomes, len(ARMS) * 2, TWITCHY_COVERAGE,
+                      required_effects=("twitchy_move", "twitchy_rest"))

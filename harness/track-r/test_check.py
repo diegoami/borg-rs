@@ -53,6 +53,8 @@ class GateTests(unittest.TestCase):
         entries["junk_preference"]["calls"] = 1
         entries["disposal_rank"]["calls"] = 3
         entries["removal_preference"]["calls"] = 1
+        entries["twitchy_draw"]["calls"] = 0
+        entries["twitchy_move"]["calls"] = 0
         entries["secret_door_count"]["calls"] = 9
         entries["terrain_flow_plan"]["calls"] = 2
         entries["monster_dig_range"]["calls"] = 1
