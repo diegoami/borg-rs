@@ -54,6 +54,15 @@ pub enum Command {
     Purchase,
     /// Rest for this many player turns (`R`, the count, Enter).
     RestTurns(i32),
+    /// Ignore the first floor item under the Borg (`k-aa`).
+    IgnoreFloor,
+    /// Answer a quantity prompt with this number, then Enter.
+    Quantity(i32),
+    /// Answer a quantity prompt with the whole stack (`*`, Enter).
+    QuantityAll,
+    /// Answer an item prompt with this item slot: a pack letter, or `/` and
+    /// an equipment letter, or `|` and a quiver digit.
+    ChooseItem(i32),
     /// Accept the highlighted choice or end a text prompt (Enter).
     Accept,
     /// Answer a yes/no prompt with yes.
@@ -110,6 +119,22 @@ pub fn command_keys(cmd: Command) -> Vec<keycode_t> {
             keys.extend(n.to_string().bytes().map(keycode_t::from));
             keys.push(KC_ENTER);
             keys
+        }
+        Command::IgnoreFloor => vec![key(b'k'), key(b'-'), key(b'a'), key(b'a')],
+        Command::Quantity(n) => {
+            let mut keys: Vec<keycode_t> = n.to_string().bytes().map(keycode_t::from).collect();
+            keys.push(KC_ENTER);
+            keys
+        }
+        Command::QuantityAll => vec![key(b'*'), KC_ENTER],
+        Command::ChooseItem(i) => {
+            if i < inven_wield() {
+                vec![letter(i)]
+            } else if i < quiver_start() {
+                vec![key(b'/'), letter(i - inven_wield())]
+            } else {
+                vec![key(b'|'), quiver_digit(i)]
+            }
         }
         Command::Accept => vec![KC_ENTER],
         Command::Yes => vec![key(b'y')],
