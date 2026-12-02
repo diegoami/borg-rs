@@ -19,7 +19,8 @@ use crate::borg_cave::{AUTO_MAX_X, AUTO_MAX_Y};
 use crate::borg_cave_light::BORG_LIGHT;
 use crate::borg_cave_util::{borg_cave_floor_bold, borg_cave_floor_grid, borg_panel_hgt, borg_panel_wid};
 use crate::borg_inventory::borg_slot;
-use crate::borg_io::{borg_keypress, borg_note, borg_note_bytes};
+use crate::borg_execute::{borg_execute, Command};
+use crate::borg_io::{borg_note, borg_note_bytes};
 use crate::borg_item::inven_wield;
 use crate::borg_item_use::{
     borg_activate_item, borg_aim_wand, borg_equips_rod, borg_read_scroll, borg_use_staff,
@@ -41,7 +42,6 @@ use crate::borg_headers::borg_trait_h::{
 use crate::headers::list_object_flags_h::OF_NO_FUEL;
 use crate::headers::list_terrain_h::FEAT_NONE;
 use crate::headers::list_tvals_h::{TV_FLASK, TV_LIGHT, TV_WAND};
-use crate::headers::ui_event_h::keycode_t;
 use crate::state::BorgState;
 
 /// `CLASS_NECROMANCER` (list-classes.h order).
@@ -76,17 +76,6 @@ fn due(st: &BorgState, t: BorgTime, n: BorgTime) -> bool {
 /// `INVEN_LIGHT`: the light source slot.
 fn inven_light() -> i32 {
     inven_wield() + 5
-}
-
-/// `all_letters_nohjkl[i]` as a key (a C `char`, sign-extended to
-/// `keycode_t`).
-fn letter(i: i32) -> keycode_t {
-    engine::all_letters_nohjkl(i) as i8 as keycode_t
-}
-
-/// A key for a character literal.
-fn key(c: u8) -> keycode_t {
-    keycode_t::from(c)
 }
 
 /// True if one of the four panels around (q_x, q_y) is not yet marked in
@@ -534,8 +523,7 @@ fn borg_refuel_lantern(st: &mut BorgState) -> bool {
     borg_note_bytes(st, &note);
 
     /* Perform the action */
-    borg_keypress(st, key(b'F'));
-    borg_keypress(st, letter(i));
+    borg_execute(st, Command::Refuel(i));
 
     /* Clear "shop" goals */
     st.borg.goal.item = -1;
@@ -593,8 +581,7 @@ pub fn borg_maintain_light(st: &mut BorgState) -> BorgNeed {
         if i < 0 {
             BorgNeed::UnmetNeed
         } else {
-            borg_keypress(st, key(b'w'));
-            borg_keypress(st, letter(i));
+            borg_execute(st, Command::Wear(i));
             BorgNeed::MetNeed
         }
     }
@@ -714,7 +701,7 @@ pub fn borg_light_beam(st: &mut BorgState, simulation: bool) -> bool {
         || borg_aim_wand(st, st.item_val.sv_wand_light)
     {
         /* apply the direction */
-        borg_keypress(st, (dir + i32::from(b'0')) as keycode_t);
+        borg_execute(st, Command::Direction(dir));
         borg_note(st, "# Illuminating this hallway");
         return true;
     }

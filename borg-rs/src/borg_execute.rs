@@ -66,6 +66,21 @@ pub enum Command {
     /// Answer an item prompt with this item slot: a pack letter, or `/` and
     /// an equipment letter, or `|` and a quiver digit.
     ChooseItem(i32),
+    /// Cast the spell at this offset of the book at this pack slot (`m`).
+    Cast { book: i32, spell: i32 },
+    /// Start studying from the book at this pack slot (`G`).
+    Study(i32),
+    /// Choose the spell at this offset of a book's menu.
+    ChooseSpell(i32),
+    /// Answer a direction prompt by targeting (C's comment: target self:
+    /// `*`, `t`).
+    TargetSelf,
+    /// Answer a monster prompt with this monster symbol.
+    MonsterSymbol(u8),
+    /// Refuel the light from this pack slot (`F`).
+    Refuel(i32),
+    /// Answer a direction prompt with this direction (`'0' + dir`).
+    Direction(i32),
     /// Accept the highlighted choice or end a text prompt (Enter).
     Accept,
     /// Answer a yes/no prompt with yes.
@@ -140,6 +155,13 @@ pub fn command_keys(cmd: Command) -> Vec<keycode_t> {
                 vec![key(b'|'), quiver_digit(i)]
             }
         }
+        Command::Cast { book, spell } => vec![key(b'm'), letter(book), letter(spell)],
+        Command::Study(book) => vec![key(b'G'), letter(book)],
+        Command::ChooseSpell(spell) => vec![letter(spell)],
+        Command::TargetSelf => vec![key(b'*'), key(b't')],
+        Command::MonsterSymbol(c) => vec![key(c)],
+        Command::Refuel(i) => vec![key(b'F'), letter(i)],
+        Command::Direction(dir) => vec![(dir + i32::from(b'0')) as keycode_t],
         Command::Accept => vec![KC_ENTER],
         Command::Yes => vec![key(b'y')],
         Command::Inscribe => vec![key(b'{')],
