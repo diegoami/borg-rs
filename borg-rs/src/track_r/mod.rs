@@ -35,6 +35,7 @@ pub(crate) mod magic_play;
 pub(crate) mod floor_items;
 pub(crate) mod dark_flow;
 pub(crate) mod terrain_flow;
+pub(crate) mod recovery_flow;
 pub(crate) mod monster_pursuit;
 pub(crate) mod monster_dig;
 pub(crate) mod monster_aim;
@@ -239,6 +240,9 @@ enum Entry {
     MagicTestPrompt,
     BuffOrder,
     MonsterPursuitCheck,
+    RecoveryFlowCheck,
+    RecoveryFlowShapes,
+    RecoveryFlowRadius,
     TerrainFlowCheck,
     TerrainFlowRock,
     TerrainFlowPlan,
@@ -439,6 +443,9 @@ const ENTRIES: &[Entry] = &[
     Entry::MagicTestPrompt,
     Entry::BuffOrder,
     Entry::MonsterPursuitCheck,
+    Entry::RecoveryFlowCheck,
+    Entry::RecoveryFlowShapes,
+    Entry::RecoveryFlowRadius,
     Entry::TerrainFlowCheck,
     Entry::TerrainFlowRock,
     Entry::TerrainFlowPlan,
@@ -641,6 +648,9 @@ impl Entry {
             Self::MagicTestPrompt => "magic_test_prompt",
             Self::BuffOrder => "buff_order",
             Self::MonsterPursuitCheck => "monster_pursuit_check",
+            Self::RecoveryFlowCheck => "recovery_flow_check",
+            Self::RecoveryFlowShapes => "recovery_flow_shapes",
+            Self::RecoveryFlowRadius => "recovery_flow_radius",
             Self::TerrainFlowCheck => "terrain_flow_check",
             Self::TerrainFlowRock => "terrain_flow_rock",
             Self::TerrainFlowPlan => "terrain_flow_plan",
@@ -1758,6 +1768,18 @@ pub(crate) fn terrain_flow_rock(twitch: i32, native: u8) -> u8 {
 
 pub(crate) fn terrain_flow_plan(route: terrain_flow::Route, nearness: i32, viewable: bool, native: terrain_flow::Plan) -> terrain_flow::Plan {
     decide(Entry::TerrainFlowPlan, native, || route.plan(nearness, viewable), || format!("\"{route:?} {nearness} {viewable}\""))
+}
+
+pub(crate) fn recovery_flow_check(input: recovery_flow::Check, native: bool) -> bool {
+    decide(Entry::RecoveryFlowCheck, native, || input.allowed(), || format!("\"{input:?}\""))
+}
+
+pub(crate) fn recovery_flow_shapes(native: recovery_flow::Shapes) -> recovery_flow::Shapes {
+    decide(Entry::RecoveryFlowShapes, native, recovery_flow::shapes, || "null".into())
+}
+
+pub(crate) fn recovery_flow_radius(native: i32) -> i32 {
+    decide(Entry::RecoveryFlowRadius, native, || recovery_flow::SCAN_RADIUS, || "null".into())
 }
 
 pub(crate) fn monster_pursuit_check(input: monster_pursuit::Check, native: bool) -> bool {
