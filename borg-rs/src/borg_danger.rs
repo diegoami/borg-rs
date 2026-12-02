@@ -49,6 +49,8 @@ use crate::headers::list_terrain_h::{
     FEAT_CLOSED, FEAT_GRANITE, FEAT_MAGMA, FEAT_MAGMA_K, FEAT_PERM, FEAT_QUARTZ, FEAT_QUARTZ_K,
     FEAT_RUBBLE,
 };
+use crate::borg::Borg;
+use crate::borg_trait::TraitState;
 use crate::state::BorgState;
 use crate::engine;
 
@@ -110,19 +112,61 @@ struct SpellFlags {
 }
 
 impl SpellFlags {
-    fn read(st: &BorgState) -> Self {
+    fn read(me: &Me) -> Self {
         SpellFlags {
-            attacking: st.traits.attacking,
-            on_glyph: st.traits.on_glyph,
-            create_door: st.traits.create_door,
-            sleep_spell: st.traits.sleep_spell,
-            sleep_spell_ii: st.traits.sleep_spell_ii,
-            crush_spell: st.traits.crush_spell,
-            slow_spell: st.traits.slow_spell,
-            confuse_spell: st.traits.confuse_spell,
-            fear_mon_spell: st.traits.fear_mon_spell,
+            attacking: me.traits.attacking,
+            on_glyph: me.traits.on_glyph,
+            create_door: me.traits.create_door,
+            sleep_spell: me.traits.sleep_spell,
+            sleep_spell_ii: me.traits.sleep_spell_ii,
+            crush_spell: me.traits.crush_spell,
+            slow_spell: me.traits.slow_spell,
+            confuse_spell: me.traits.confuse_spell,
+            fear_mon_spell: me.traits.fear_mon_spell,
         }
     }
+}
+
+/// The records the danger computation reads about the Borg itself (Track O,
+/// O3): its player record and its trait flags. `Me::of(st)` reads the live
+/// ones; a fight score passes a copy with a resistance, a protection or a
+/// spell flag assumed, where the donor set the flag on the live state,
+/// computed the danger and restored it.
+pub(crate) struct Me<'a> {
+    pub borg: &'a Borg,
+    pub traits: &'a TraitState,
+}
+
+impl<'a> Me<'a> {
+    pub(crate) fn of(st: &'a BorgState) -> Self {
+        Me { borg: &st.borg, traits: &st.traits }
+    }
+}
+
+/// `borg_danger_one_kill` with the live records (see [`borg_danger_one_kill_as`]).
+#[allow(clippy::too_many_arguments)]
+pub fn borg_danger_one_kill(
+    st: &BorgState,
+    y: i32,
+    x: i32,
+    c: i32,
+    i: i32,
+    average: bool,
+    full_damage: bool,
+) -> i32 {
+    borg_danger_one_kill_as(st, &Me::of(st), y, x, c, i, average, full_damage)
+}
+
+/// `borg_danger` with the live records (see [`borg_danger_as`]).
+pub fn borg_danger(
+    st: &BorgState,
+    y: i32,
+    x: i32,
+    c: i32,
+    average: bool,
+    full_damage: bool,
+) -> i32 {
+    borg_danger_as(st, &Me::of(st), y, x, c, average, full_damage)
 }
 
 /// `rf_has(r_info[kill->r_idx].flags, flag)`
@@ -136,9 +180,9 @@ fn inven_light() -> usize {
 }
 
 /// Does protection from evil work against this monster?
-fn pfe_applies(st: &BorgState, kill: &BorgKill) -> bool {
+fn pfe_applies(me: &Me, kill: &BorgKill) -> bool {
     let r_ptr = engine::race(usize::from(kill.r_idx));
-    st.borg.temp.prot_from_evil && rf(kill, RF_EVIL) && st.borg.tr(BI_CLEVEL) >= r_ptr.level
+    me.borg.temp.prot_from_evil && rf(kill, RF_EVIL) && me.borg.tr(BI_CLEVEL) >= r_ptr.level
 }
 
 /// Calculate base danger from a monster's physical attacks
@@ -151,6 +195,7 @@ fn pfe_applies(st: &BorgState, kill: &BorgKill) -> bool {
 /// PFE reduces my fear of an area.
 fn borg_danger_physical(
     st: &BorgState,
+    me: &Me,
     kill: &BorgKill,
     flags: SpellFlags,
     full_damage: bool,
@@ -158,16 +203,16 @@ fn borg_danger_physical(
     let mut n: i32 = 0;
     let mut pfe = false;
 
-    let mut ac: i16 = st.borg.tr(BI_ARMOR) as i16;
+    let mut ac: i16 = me.borg.tr(BI_ARMOR) as i16;
 
     // shields gives +50 to ac and deflects some missiles and balls
-    if st.borg.temp.shield {
+    if me.borg.temp.shield {
         ac = (i32::from(ac) + 50) as i16;
     }
 
     // PFE gives a protection.
     // Apply PROTECTION_FROM_EVIL
-    if pfe_applies(st, kill) {
+    if pfe_applies(me, kill) {
         pfe = true;
     }
 
@@ -217,10 +262,10 @@ fn borg_danger_physical(
             MONBLOW_POISON => 'b: {
                 z = d_dice * d_side;
                 power = 5;
-                if st.borg.tr(BI_RPOIS) != 0 {
+                if me.borg.tr(BI_RPOIS) != 0 {
                     break 'b;
                 }
-                if st.borg.temp.res_pois {
+                if me.borg.temp.res_pois {
                     break 'b;
                 }
                 // Add fear for the effect
@@ -233,7 +278,7 @@ fn borg_danger_physical(
             MONBLOW_DISENCHANT => 'b: {
                 z = d_dice * d_side;
                 power = 20;
-                if st.borg.tr(BI_RDIS) != 0 {
+                if me.borg.tr(BI_RDIS) != 0 {
                     break 'b;
                 }
                 // Add fear for the effect
@@ -256,19 +301,19 @@ fn borg_danger_physical(
             MONBLOW_EAT_GOLD => 'b: {
                 z = d_dice * d_side;
                 // if in town and low level avoid them stupid urchins
-                if st.borg.tr(BI_CLEVEL) < 5 {
+                if me.borg.tr(BI_CLEVEL) < 5 {
                     z += 50;
                 }
                 power = 5;
-                if 100 <= engine::adj_dex_safe(st.borg.tr(BI_DEX_INDEX) as usize)
-                    + st.borg.tr(BI_CLEVEL)
+                if 100 <= engine::adj_dex_safe(me.borg.tr(BI_DEX_INDEX) as usize)
+                    + me.borg.tr(BI_CLEVEL)
                 {
                     break 'b;
                 }
-                if st.borg.tr(BI_GOLD) < 100 {
+                if me.borg.tr(BI_GOLD) < 100 {
                     break 'b;
                 }
-                if st.borg.tr(BI_GOLD) > 100000 {
+                if me.borg.tr(BI_GOLD) > 100000 {
                     break 'b;
                 }
                 // Add fear for the effect
@@ -281,8 +326,8 @@ fn borg_danger_physical(
             MONBLOW_EAT_ITEM => 'b: {
                 z = d_dice * d_side;
                 power = 5;
-                if 100 <= engine::adj_dex_safe(st.borg.tr(BI_DEX_INDEX) as usize)
-                    + st.borg.tr(BI_CLEVEL)
+                if 100 <= engine::adj_dex_safe(me.borg.tr(BI_DEX_INDEX) as usize)
+                    + me.borg.tr(BI_CLEVEL)
                 {
                     break 'b;
                 }
@@ -296,7 +341,7 @@ fn borg_danger_physical(
             MONBLOW_EAT_FOOD => 'b: {
                 z = d_dice * d_side;
                 power = 5;
-                if st.borg.tr(BI_FOOD) > 5 {
+                if me.borg.tr(BI_FOOD) > 5 {
                     break 'b;
                 }
                 // Add fear for the effect
@@ -313,7 +358,7 @@ fn borg_danger_physical(
                 if light.timeout == 0 || engine::flag_has(&light.flags, OF_NO_FUEL as i32) {
                     break 'b;
                 }
-                if st.borg.tr(BI_AFUEL) > 5 {
+                if me.borg.tr(BI_AFUEL) > 5 {
                     break 'b;
                 }
                 // Add fear for the effect
@@ -324,17 +369,17 @@ fn borg_danger_physical(
             }
 
             MONBLOW_ACID => 'b: {
-                if st.borg.tr(BI_IACID) != 0 {
+                if me.borg.tr(BI_IACID) != 0 {
                     break 'b;
                 }
                 z = d_dice * d_side;
-                if st.borg.tr(BI_RACID) != 0 {
+                if me.borg.tr(BI_RACID) != 0 {
                     z = (z + 2) / 3;
                 }
-                if st.borg.temp.res_acid && st.borg.tr(BI_VACID) == 0 {
+                if me.borg.temp.res_acid && me.borg.tr(BI_VACID) == 0 {
                     z = (z + 2) / 3;
                 }
-                if st.borg.tr(BI_VACID) != 0 && !st.borg.temp.res_acid {
+                if me.borg.tr(BI_VACID) != 0 && !me.borg.temp.res_acid {
                     z = z * 4 / 3;
                 }
                 // Add fear for the effect
@@ -345,18 +390,18 @@ fn borg_danger_physical(
             }
 
             MONBLOW_ELEC => 'b: {
-                if st.borg.tr(BI_IELEC) != 0 {
+                if me.borg.tr(BI_IELEC) != 0 {
                     break 'b;
                 }
                 z = d_dice * d_side;
                 power = 10;
-                if st.borg.tr(BI_RELEC) != 0 {
+                if me.borg.tr(BI_RELEC) != 0 {
                     z = (z + 2) / 3;
                 }
-                if st.borg.temp.res_elec && st.borg.tr(BI_VELEC) == 0 {
+                if me.borg.temp.res_elec && me.borg.tr(BI_VELEC) == 0 {
                     z = (z + 2) / 3;
                 }
-                if st.borg.tr(BI_VELEC) != 0 && !st.borg.temp.res_elec {
+                if me.borg.tr(BI_VELEC) != 0 && !me.borg.temp.res_elec {
                     z = z * 4 / 3;
                 }
                 // Add fear for the effect
@@ -367,18 +412,18 @@ fn borg_danger_physical(
             }
 
             MONBLOW_FIRE => 'b: {
-                if st.borg.tr(BI_IFIRE) != 0 {
+                if me.borg.tr(BI_IFIRE) != 0 {
                     break 'b;
                 }
                 z = d_dice * d_side;
                 power = 10;
-                if st.borg.tr(BI_RFIRE) != 0 {
+                if me.borg.tr(BI_RFIRE) != 0 {
                     z = (z + 2) / 3;
                 }
-                if st.borg.temp.res_fire && st.borg.tr(BI_VFIRE) == 0 {
+                if me.borg.temp.res_fire && me.borg.tr(BI_VFIRE) == 0 {
                     z = (z + 2) / 3;
                 }
-                if st.borg.tr(BI_VFIRE) != 0 && !st.borg.temp.res_fire {
+                if me.borg.tr(BI_VFIRE) != 0 && !me.borg.temp.res_fire {
                     z = z * 4 / 3;
                 }
                 // Add fear for the effect
@@ -389,18 +434,18 @@ fn borg_danger_physical(
             }
 
             MONBLOW_COLD => 'b: {
-                if st.borg.tr(BI_ICOLD) != 0 {
+                if me.borg.tr(BI_ICOLD) != 0 {
                     break 'b;
                 }
                 z = d_dice * d_side;
                 power = 10;
-                if st.borg.tr(BI_RCOLD) != 0 {
+                if me.borg.tr(BI_RCOLD) != 0 {
                     z = (z + 2) / 3;
                 }
-                if st.borg.temp.res_cold {
+                if me.borg.temp.res_cold {
                     z = (z + 2) / 3;
                 }
-                if st.borg.tr(BI_VCOLD) != 0 && !st.borg.temp.res_cold {
+                if me.borg.tr(BI_VCOLD) != 0 && !me.borg.temp.res_cold {
                     z = z * 4 / 3;
                 }
                 // Add fear for the effect
@@ -413,12 +458,12 @@ fn borg_danger_physical(
             MONBLOW_BLIND => 'b: {
                 z = d_dice * d_side;
                 power = 2;
-                if st.borg.tr(BI_RBLIND) != 0 {
+                if me.borg.tr(BI_RBLIND) != 0 {
                     break 'b;
                 }
                 // Add fear for the effect
                 z += 10;
-                if st.borg.tr(BI_CLASS) == CLASS_MAGE {
+                if me.borg.tr(BI_CLASS) == CLASS_MAGE {
                     z += 75;
                 }
                 if half {
@@ -429,12 +474,12 @@ fn borg_danger_physical(
             MONBLOW_CONFUSE => 'b: {
                 z = d_dice * d_side;
                 power = 10;
-                if st.borg.tr(BI_RCONF) != 0 {
+                if me.borg.tr(BI_RCONF) != 0 {
                     break 'b;
                 }
                 // Add fear for the effect
                 z += 200;
-                if st.borg.tr(BI_CLASS) == CLASS_MAGE {
+                if me.borg.tr(BI_CLASS) == CLASS_MAGE {
                     z += 200;
                 }
                 if half {
@@ -445,7 +490,7 @@ fn borg_danger_physical(
             MONBLOW_TERRIFY => 'b: {
                 z = d_dice * d_side;
                 power = 10;
-                if st.borg.tr(BI_RFEAR) != 0 {
+                if me.borg.tr(BI_RFEAR) != 0 {
                     break 'b;
                 }
                 // Add fear for the effect
@@ -458,7 +503,7 @@ fn borg_danger_physical(
             MONBLOW_PARALYZE => 'b: {
                 z = d_dice * d_side;
                 power = 2;
-                if st.borg.tr(BI_FRACT) != 0 {
+                if me.borg.tr(BI_FRACT) != 0 {
                     break 'b;
                 }
                 z += 200;
@@ -469,10 +514,10 @@ fn borg_danger_physical(
 
             MONBLOW_LOSE_STR => 'b: {
                 z = d_dice * d_side;
-                if st.borg.tr(BI_SSTR) != 0 {
+                if me.borg.tr(BI_SSTR) != 0 {
                     break 'b;
                 }
-                if st.borg.tr(BI_CSTR) <= 3 {
+                if me.borg.tr(BI_CSTR) <= 3 {
                     break 'b;
                 }
                 if borg_spell_legal(st, RESTORATION) {
@@ -486,7 +531,7 @@ fn borg_danger_physical(
                 }
                 z += 150;
                 // extra scary to have str drain below 10
-                if st.borg.tr(BI_CSTR) < 10 {
+                if me.borg.tr(BI_CSTR) < 10 {
                     z += 100;
                 }
                 if half {
@@ -496,10 +541,10 @@ fn borg_danger_physical(
 
             MONBLOW_LOSE_DEX => 'b: {
                 z = d_dice * d_side;
-                if st.borg.tr(BI_SDEX) != 0 {
+                if me.borg.tr(BI_SDEX) != 0 {
                     break 'b;
                 }
-                if st.borg.tr(BI_CDEX) <= 3 {
+                if me.borg.tr(BI_CDEX) <= 3 {
                     break 'b;
                 }
                 if borg_spell_legal(st, RESTORATION) {
@@ -510,7 +555,7 @@ fn borg_danger_physical(
                 }
                 z += 150;
                 // extra scary to have drain below 10
-                if st.borg.tr(BI_CDEX) < 10 {
+                if me.borg.tr(BI_CDEX) < 10 {
                     z += 100;
                 }
                 if half {
@@ -520,10 +565,10 @@ fn borg_danger_physical(
 
             MONBLOW_LOSE_CON => 'b: {
                 z = d_dice * d_side;
-                if st.borg.tr(BI_SCON) != 0 {
+                if me.borg.tr(BI_SCON) != 0 {
                     break 'b;
                 }
-                if st.borg.tr(BI_CCON) <= 3 {
+                if me.borg.tr(BI_CCON) <= 3 {
                     break 'b;
                 }
                 if borg_spell_legal(st, RESTORATION) {
@@ -538,7 +583,7 @@ fn borg_danger_physical(
                 // Add fear for the effect
                 z += 150;
                 // extra scary to have con drain below 8
-                if st.borg.tr(BI_CCON) < 8 {
+                if me.borg.tr(BI_CCON) < 8 {
                     z += 100;
                 }
                 if half {
@@ -548,10 +593,10 @@ fn borg_danger_physical(
 
             MONBLOW_LOSE_INT => 'b: {
                 z = d_dice * d_side;
-                if st.borg.tr(BI_SINT) != 0 {
+                if me.borg.tr(BI_SINT) != 0 {
                     break 'b;
                 }
-                if st.borg.tr(BI_CINT) <= 3 {
+                if me.borg.tr(BI_CINT) <= 3 {
                     break 'b;
                 }
                 if borg_spell_legal(st, RESTORATION) {
@@ -575,10 +620,10 @@ fn borg_danger_physical(
 
             MONBLOW_LOSE_WIS => 'b: {
                 z = d_dice * d_side;
-                if st.borg.tr(BI_SWIS) != 0 {
+                if me.borg.tr(BI_SWIS) != 0 {
                     break 'b;
                 }
-                if st.borg.tr(BI_CWIS) <= 3 {
+                if me.borg.tr(BI_CWIS) <= 3 {
                     break 'b;
                 }
                 if borg_spell_legal(st, RESTORATION) {
@@ -618,13 +663,13 @@ fn borg_danger_physical(
                 let (fear, at_50) = match effect {
                     // do not worry about drain exp after level 50 (EXP_10
                     // tests `== 50`, the others `>= 50`)
-                    MONBLOW_EXP_10 => (100, st.borg.tr(BI_CLEVEL) == 50),
-                    MONBLOW_EXP_20 => (150, st.borg.tr(BI_CLEVEL) >= 50),
-                    MONBLOW_EXP_40 => (200, st.borg.tr(BI_CLEVEL) >= 50),
-                    _ => (250, st.borg.tr(BI_CLEVEL) >= 50),
+                    MONBLOW_EXP_10 => (100, me.borg.tr(BI_CLEVEL) == 50),
+                    MONBLOW_EXP_20 => (150, me.borg.tr(BI_CLEVEL) >= 50),
+                    MONBLOW_EXP_40 => (200, me.borg.tr(BI_CLEVEL) >= 50),
+                    _ => (250, me.borg.tr(BI_CLEVEL) >= 50),
                 };
                 z = d_dice * d_side;
-                if st.borg.tr(BI_HLIFE) != 0 {
+                if me.borg.tr(BI_HLIFE) != 0 {
                     break 'b;
                 }
                 if at_50 {
@@ -656,7 +701,7 @@ fn borg_danger_physical(
         }
 
         // reduce by damage reduction
-        z -= st.borg.tr(BI_DAM_RED);
+        z -= me.borg.tr(BI_DAM_RED);
         if z < 0 {
             z = 0;
         }
@@ -667,7 +712,7 @@ fn borg_danger_physical(
             // figure out chance that monster will hit you.
             // add a 50% bonus in to account for bad luck.
             let chance = if cfg!(feature = "vanilla-angband") {
-                if st.borg.near.unique != 0 || level + power > 0 {
+                if me.borg.near.unique != 0 || level + power > 0 {
                     150 - ((i32::from(ac) * 300) / 4 + (level + power) * 3)
                 } else {
                     -1
@@ -699,7 +744,7 @@ fn borg_danger_physical(
 /// (C repeats this loop in every summon case). `spot_safe` is shared by
 /// all the spells of one monster, as in C. (C also leaves the function's
 /// `x`/`y` parameters at the last grid scanned; they are not read again.)
-fn count_safe_spots(st: &BorgState, kill: &BorgKill, spot_safe: &mut i32) {
+fn count_safe_spots(st: &BorgState, me: &Me, kill: &BorgKill, spot_safe: &mut i32) {
     for spot_x in -1..=1 {
         for spot_y in -1..=1 {
             // Acquire location
@@ -725,7 +770,7 @@ fn count_safe_spots(st: &BorgState, kill: &BorgKill, spot_safe: &mut i32) {
                 if *spot_safe == 8 {
                     *spot_safe = 100;
                 }
-                if st.borg.morgoth_position || st.borg.status.anti_summon {
+                if me.borg.morgoth_position || me.borg.status.anti_summon {
                     *spot_safe = 1000;
                 }
             }
@@ -744,6 +789,7 @@ fn count_safe_spots(st: &BorgState, kill: &BorgKill, spot_safe: &mut i32) {
 /// We reduce the danger if the monster is immobile or not LOS
 fn borg_danger_spell(
     st: &BorgState,
+    me: &Me,
     kill: &BorgKill,
     flags: SpellFlags,
     y: i32,
@@ -758,7 +804,7 @@ fn borg_danger_spell(
 
     // PFE gives a protection.
     // Apply PROTECTION_FROM_EVIL
-    let pfe = pfe_applies(st, kill);
+    let pfe = pfe_applies(me, kill);
 
     // glyph of warding rune of protection provides some small
     // protection with some ranged atacks; mainly summon attacks.
@@ -795,7 +841,7 @@ fn borg_danger_spell(
 
     let spell_power = engine::race(usize::from(kill.r_idx)).spell_power;
     let unique = rf(kill, RF_UNIQUE);
-    let near_unique = st.borg.near.unique != 0;
+    let near_unique = me.borg.near.unique != 0;
     let create_door = flags.create_door;
 
     // Extract hit-points
@@ -839,7 +885,7 @@ fn borg_danger_spell(
             }
 
             RSF_BR_ACID => 'b: {
-                if st.borg.tr(BI_IACID) != 0 {
+                if me.borg.tr(BI_IACID) != 0 {
                     break 'b;
                 }
                 z = hp / 3;
@@ -847,13 +893,13 @@ fn borg_danger_spell(
                 if z > 1600 {
                     z = 1600;
                 }
-                if st.borg.tr(BI_RACID) != 0 {
+                if me.borg.tr(BI_RACID) != 0 {
                     z = (z + 2) / 3;
                 }
-                if st.borg.temp.res_acid && st.borg.tr(BI_VACID) == 0 {
+                if me.borg.temp.res_acid && me.borg.tr(BI_VACID) == 0 {
                     z = (z + 2) / 3;
                 }
-                if st.borg.tr(BI_VACID) != 0 && !st.borg.temp.res_acid {
+                if me.borg.tr(BI_VACID) != 0 && !me.borg.temp.res_acid {
                     z = z * 4 / 3;
                 }
                 // Add fear for the effect
@@ -861,7 +907,7 @@ fn borg_danger_spell(
             }
 
             RSF_BR_ELEC => 'b: {
-                if st.borg.tr(BI_IELEC) != 0 {
+                if me.borg.tr(BI_IELEC) != 0 {
                     break 'b;
                 }
                 z = hp / 3;
@@ -869,13 +915,13 @@ fn borg_danger_spell(
                 if z > 1600 {
                     z = 1600;
                 }
-                if st.borg.tr(BI_RELEC) != 0 {
+                if me.borg.tr(BI_RELEC) != 0 {
                     z = (z + 2) / 3;
                 }
-                if st.borg.temp.res_elec && st.borg.tr(BI_VELEC) == 0 {
+                if me.borg.temp.res_elec && me.borg.tr(BI_VELEC) == 0 {
                     z = (z + 2) / 3;
                 }
-                if st.borg.tr(BI_VELEC) != 0 && !st.borg.temp.res_elec {
+                if me.borg.tr(BI_VELEC) != 0 && !me.borg.temp.res_elec {
                     z = z * 4 / 3;
                 }
                 // Add fear for the effect
@@ -883,7 +929,7 @@ fn borg_danger_spell(
             }
 
             RSF_BR_FIRE => 'b: {
-                if st.borg.tr(BI_IFIRE) != 0 {
+                if me.borg.tr(BI_IFIRE) != 0 {
                     break 'b;
                 }
                 z = hp / 3;
@@ -891,13 +937,13 @@ fn borg_danger_spell(
                 if z > 1600 {
                     z = 1600;
                 }
-                if st.borg.tr(BI_RFIRE) != 0 {
+                if me.borg.tr(BI_RFIRE) != 0 {
                     z = (z + 2) / 3;
                 }
-                if st.borg.temp.res_fire && st.borg.tr(BI_VFIRE) == 0 {
+                if me.borg.temp.res_fire && me.borg.tr(BI_VFIRE) == 0 {
                     z = (z + 2) / 3;
                 }
-                if st.borg.tr(BI_VFIRE) != 0 && !st.borg.temp.res_fire {
+                if me.borg.tr(BI_VFIRE) != 0 && !me.borg.temp.res_fire {
                     z = z * 4 / 3;
                 }
                 // Add fear for the effect
@@ -905,7 +951,7 @@ fn borg_danger_spell(
             }
 
             RSF_BR_COLD => 'b: {
-                if st.borg.tr(BI_ICOLD) != 0 {
+                if me.borg.tr(BI_ICOLD) != 0 {
                     break 'b;
                 }
                 z = hp / 3;
@@ -913,13 +959,13 @@ fn borg_danger_spell(
                 if z > 1600 {
                     z = 1600;
                 }
-                if st.borg.tr(BI_RCOLD) != 0 {
+                if me.borg.tr(BI_RCOLD) != 0 {
                     z = (z + 2) / 3;
                 }
-                if st.borg.temp.res_cold && st.borg.tr(BI_VCOLD) == 0 {
+                if me.borg.temp.res_cold && me.borg.tr(BI_VCOLD) == 0 {
                     z = (z + 2) / 3;
                 }
-                if st.borg.tr(BI_VCOLD) != 0 && !st.borg.temp.res_cold {
+                if me.borg.tr(BI_VCOLD) != 0 && !me.borg.temp.res_cold {
                     z = z * 4 / 3;
                 }
                 // Add fear for the effect
@@ -932,16 +978,16 @@ fn borg_danger_spell(
                 if z > 800 {
                     z = 800;
                 }
-                if st.borg.tr(BI_RPOIS) != 0 {
+                if me.borg.tr(BI_RPOIS) != 0 {
                     z = (z + 2) / 3;
                 }
-                if st.borg.temp.res_pois {
+                if me.borg.temp.res_pois {
                     z = (z + 2) / 3;
                 }
-                if st.borg.temp.res_pois {
+                if me.borg.temp.res_pois {
                     break 'b;
                 }
-                if st.borg.tr(BI_RPOIS) != 0 {
+                if me.borg.tr(BI_RPOIS) != 0 {
                     break 'b;
                 }
                 // Add fear for the effect
@@ -954,7 +1000,7 @@ fn borg_danger_spell(
                 if z > 600 {
                     z = 600;
                 }
-                if st.borg.tr(BI_RNTHR) != 0 {
+                if me.borg.tr(BI_RNTHR) != 0 {
                     z = (z * 6) / 9;
                     break 'b;
                 }
@@ -968,15 +1014,15 @@ fn borg_danger_spell(
                 if z > 500 {
                     z = 500;
                 }
-                if st.borg.tr(BI_RLITE) != 0 {
+                if me.borg.tr(BI_RLITE) != 0 {
                     z = (z * 2) / 3;
                     break 'b;
                 }
-                if st.borg.tr(BI_RBLIND) != 0 {
+                if me.borg.tr(BI_RBLIND) != 0 {
                     break 'b;
                 }
                 p += 20;
-                if st.borg.tr(BI_CLASS) == CLASS_MAGE {
+                if me.borg.tr(BI_CLASS) == CLASS_MAGE {
                     p += 20;
                 }
             }
@@ -987,17 +1033,17 @@ fn borg_danger_spell(
                 if z > 500 {
                     z = 500;
                 }
-                if st.borg.tr(BI_RDARK) != 0 {
+                if me.borg.tr(BI_RDARK) != 0 {
                     z = (z * 2) / 3;
                 }
-                if st.borg.tr(BI_RDARK) != 0 {
+                if me.borg.tr(BI_RDARK) != 0 {
                     break 'b;
                 }
-                if st.borg.tr(BI_RBLIND) != 0 {
+                if me.borg.tr(BI_RBLIND) != 0 {
                     break 'b;
                 }
                 p += 20;
-                if st.borg.tr(BI_CLASS) == CLASS_MAGE {
+                if me.borg.tr(BI_CLASS) == CLASS_MAGE {
                     p += 20;
                 }
             }
@@ -1008,17 +1054,17 @@ fn borg_danger_spell(
                 if z > 500 {
                     z = 500;
                 }
-                if st.borg.tr(BI_RSND) != 0 {
+                if me.borg.tr(BI_RSND) != 0 {
                     z = (z * 5) / 9;
                 }
-                if st.borg.tr(BI_RSND) != 0 || st.borg.tr(BI_PSTUN) != 0 {
+                if me.borg.tr(BI_RSND) != 0 || me.borg.tr(BI_PSTUN) != 0 {
                     break 'b;
                 }
                 // if already stunned be REALLY nervous about this
-                if st.borg.tr(BI_ISSTUN) != 0 {
+                if me.borg.tr(BI_ISSTUN) != 0 {
                     z += 500;
                 }
-                if st.borg.tr(BI_ISHEAVYSTUN) != 0 {
+                if me.borg.tr(BI_ISHEAVYSTUN) != 0 {
                     z += 1000;
                 }
                 // Add fear for the effect
@@ -1031,12 +1077,12 @@ fn borg_danger_spell(
                 if z > 600 {
                     z = 600;
                 }
-                if st.borg.tr(BI_RKAOS) != 0 {
+                if me.borg.tr(BI_RKAOS) != 0 {
                     z = (z * 6) / 9;
                 }
                 // Add fear for the effect
                 p += 100;
-                if st.borg.tr(BI_RKAOS) != 0 {
+                if me.borg.tr(BI_RKAOS) != 0 {
                     break 'b;
                 }
                 p += 200;
@@ -1048,10 +1094,10 @@ fn borg_danger_spell(
                 if z > 500 {
                     z = 500;
                 }
-                if st.borg.tr(BI_RDIS) != 0 {
+                if me.borg.tr(BI_RDIS) != 0 {
                     z = (z * 6) / 10;
                 }
-                if st.borg.tr(BI_RDIS) != 0 {
+                if me.borg.tr(BI_RDIS) != 0 {
                     break 'b;
                 }
                 p += 500;
@@ -1063,10 +1109,10 @@ fn borg_danger_spell(
                 if z > 400 {
                     z = 400;
                 }
-                if st.borg.tr(BI_RNXUS) != 0 {
+                if me.borg.tr(BI_RNXUS) != 0 {
                     z = (z * 6) / 10;
                 }
-                if st.borg.tr(BI_RNXUS) != 0 {
+                if me.borg.tr(BI_RNXUS) != 0 {
                     break 'b;
                 }
                 // Add fear for the effect
@@ -1101,14 +1147,14 @@ fn borg_danger_spell(
                 }
                 // Add fear for the effect
                 p += 100;
-                if st.borg.tr(BI_PSTUN) != 0 {
+                if me.borg.tr(BI_PSTUN) != 0 {
                     break 'b;
                 }
                 // if already stunned be REALLY nervous about this
-                if st.borg.tr(BI_ISSTUN) != 0 {
+                if me.borg.tr(BI_ISSTUN) != 0 {
                     z += 500;
                 }
-                if st.borg.tr(BI_ISHEAVYSTUN) != 0 {
+                if me.borg.tr(BI_ISHEAVYSTUN) != 0 {
                     z += 1000;
                 }
             }
@@ -1119,10 +1165,10 @@ fn borg_danger_spell(
                 if z > 500 {
                     z = 500;
                 }
-                if st.borg.tr(BI_RSHRD) != 0 {
+                if me.borg.tr(BI_RSHRD) != 0 {
                     z = (z * 6) / 9;
                 }
-                if st.borg.tr(BI_RSHRD) != 0 {
+                if me.borg.tr(BI_RSHRD) != 0 {
                     break 'b;
                 }
                 // Add fear for the effect
@@ -1135,17 +1181,17 @@ fn borg_danger_spell(
                 if z > 150 {
                     z = 150;
                 }
-                if st.borg.tr(BI_PSTUN) != 0 {
+                if me.borg.tr(BI_PSTUN) != 0 {
                     break 'b;
                 }
                 // Pump this up if you have goi so that the borg is sure
                 // to be made nervous
                 p += 100;
                 // if already stunned be REALLY nervous about this
-                if st.borg.tr(BI_ISSTUN) != 0 {
+                if me.borg.tr(BI_ISSTUN) != 0 {
                     z += 500;
                 }
-                if st.borg.tr(BI_ISHEAVYSTUN) != 0 {
+                if me.borg.tr(BI_ISHEAVYSTUN) != 0 {
                     z += 1000;
                 }
             }
@@ -1156,14 +1202,14 @@ fn borg_danger_spell(
                 if z > 200 {
                     z = 200;
                 }
-                if st.borg.tr(BI_PSTUN) != 0 {
+                if me.borg.tr(BI_PSTUN) != 0 {
                     break 'b;
                 }
                 // if already stunned be REALLY nervous about this
-                if st.borg.tr(BI_ISSTUN) != 0 {
+                if me.borg.tr(BI_ISSTUN) != 0 {
                     z += 100;
                 }
-                if st.borg.tr(BI_ISHEAVYSTUN) != 0 {
+                if me.borg.tr(BI_ISHEAVYSTUN) != 0 {
                     z += 500;
                 }
                 // Add fear for the effect
@@ -1189,17 +1235,17 @@ fn borg_danger_spell(
             }
 
             RSF_BA_ACID => 'b: {
-                if st.borg.tr(BI_IACID) != 0 {
+                if me.borg.tr(BI_IACID) != 0 {
                     break 'b;
                 }
                 z = (spell_power * 3) + 15;
-                if st.borg.tr(BI_RACID) != 0 {
+                if me.borg.tr(BI_RACID) != 0 {
                     z = (z + 2) / 3;
                 }
-                if st.borg.temp.res_acid && st.borg.tr(BI_VACID) == 0 {
+                if me.borg.temp.res_acid && me.borg.tr(BI_VACID) == 0 {
                     z = (z + 2) / 3;
                 }
-                if st.borg.tr(BI_VACID) != 0 && !st.borg.temp.res_acid {
+                if me.borg.tr(BI_VACID) != 0 && !me.borg.temp.res_acid {
                     z = z * 4 / 3;
                 }
                 // Add fear for the effect
@@ -1207,17 +1253,17 @@ fn borg_danger_spell(
             }
 
             RSF_BA_ELEC => 'b: {
-                if st.borg.tr(BI_IELEC) != 0 {
+                if me.borg.tr(BI_IELEC) != 0 {
                     break 'b;
                 }
                 z = (spell_power * 3) / 2 + 8;
-                if st.borg.tr(BI_RELEC) != 0 {
+                if me.borg.tr(BI_RELEC) != 0 {
                     z = (z + 2) / 3;
                 }
-                if st.borg.temp.res_elec && st.borg.tr(BI_VELEC) == 0 {
+                if me.borg.temp.res_elec && me.borg.tr(BI_VELEC) == 0 {
                     z = (z + 2) / 3;
                 }
-                if st.borg.tr(BI_VELEC) != 0 && !st.borg.temp.res_elec {
+                if me.borg.tr(BI_VELEC) != 0 && !me.borg.temp.res_elec {
                     z = z * 4 / 3;
                 }
                 // Add fear for the effect
@@ -1225,17 +1271,17 @@ fn borg_danger_spell(
             }
 
             RSF_BA_FIRE => 'b: {
-                if st.borg.tr(BI_IFIRE) != 0 {
+                if me.borg.tr(BI_IFIRE) != 0 {
                     break 'b;
                 }
                 z = (spell_power * 7) / 2 + 10;
-                if st.borg.tr(BI_RFIRE) != 0 {
+                if me.borg.tr(BI_RFIRE) != 0 {
                     z = (z + 2) / 3;
                 }
-                if st.borg.temp.res_fire && st.borg.tr(BI_VFIRE) == 0 {
+                if me.borg.temp.res_fire && me.borg.tr(BI_VFIRE) == 0 {
                     z = (z + 2) / 3;
                 }
-                if st.borg.tr(BI_VFIRE) != 0 && !st.borg.temp.res_fire {
+                if me.borg.tr(BI_VFIRE) != 0 && !me.borg.temp.res_fire {
                     z = z * 4 / 3;
                 }
                 // Add fear for the effect
@@ -1243,17 +1289,17 @@ fn borg_danger_spell(
             }
 
             RSF_BA_COLD => 'b: {
-                if st.borg.tr(BI_ICOLD) != 0 {
+                if me.borg.tr(BI_ICOLD) != 0 {
                     break 'b;
                 }
                 z = (spell_power * 3 / 2) + 10;
-                if st.borg.tr(BI_RCOLD) != 0 {
+                if me.borg.tr(BI_RCOLD) != 0 {
                     z = (z + 2) / 3;
                 }
-                if st.borg.temp.res_cold && st.borg.tr(BI_VCOLD) == 0 {
+                if me.borg.temp.res_cold && me.borg.tr(BI_VCOLD) == 0 {
                     z = (z + 2) / 3;
                 }
-                if st.borg.tr(BI_VCOLD) != 0 && !st.borg.temp.res_cold {
+                if me.borg.tr(BI_VCOLD) != 0 && !me.borg.temp.res_cold {
                     z = z * 4 / 3;
                 }
                 // Add fear for the effect
@@ -1262,16 +1308,16 @@ fn borg_danger_spell(
 
             RSF_BA_POIS => 'b: {
                 z = (spell_power / 2 + 3) * 4;
-                if st.borg.tr(BI_RPOIS) != 0 {
+                if me.borg.tr(BI_RPOIS) != 0 {
                     z = (z + 2) / 3;
                 }
-                if st.borg.temp.res_pois {
+                if me.borg.temp.res_pois {
                     z = (z + 2) / 3;
                 }
-                if st.borg.temp.res_pois {
+                if me.borg.temp.res_pois {
                     break 'b;
                 }
-                if st.borg.tr(BI_RPOIS) != 0 {
+                if me.borg.tr(BI_RPOIS) != 0 {
                     break 'b;
                 }
                 // Add fear for the effect
@@ -1280,10 +1326,10 @@ fn borg_danger_spell(
 
             RSF_BA_SHAR => 'b: {
                 z = ((spell_power * 3) / 2) + 10;
-                if st.borg.tr(BI_RSHRD) != 0 {
+                if me.borg.tr(BI_RSHRD) != 0 {
                     z = (z * 6) / 9;
                 }
-                if st.borg.tr(BI_RSHRD) != 0 {
+                if me.borg.tr(BI_RSHRD) != 0 {
                     break 'b;
                 }
                 // Add fear for the effect
@@ -1292,10 +1338,10 @@ fn borg_danger_spell(
 
             RSF_BA_NETH => 'b: {
                 z = (spell_power * 4) + (10 * 10);
-                if st.borg.tr(BI_RNTHR) != 0 {
+                if me.borg.tr(BI_RNTHR) != 0 {
                     z = (z * 6) / 8;
                 }
-                if st.borg.tr(BI_RNTHR) != 0 {
+                if me.borg.tr(BI_RNTHR) != 0 {
                     break 'b;
                 }
                 // Add fear for the effect
@@ -1304,22 +1350,22 @@ fn borg_danger_spell(
 
             RSF_BA_WATE => 'b: {
                 z = (spell_power * 5) / 2 + 50;
-                if st.borg.tr(BI_PSTUN) != 0 {
+                if me.borg.tr(BI_PSTUN) != 0 {
                     break 'b;
                 }
                 // if already stunned be REALLY nervous about this
-                if st.borg.tr(BI_ISSTUN) != 0 {
+                if me.borg.tr(BI_ISSTUN) != 0 {
                     p += 500;
                 }
-                if st.borg.tr(BI_ISHEAVYSTUN) != 0 {
+                if me.borg.tr(BI_ISHEAVYSTUN) != 0 {
                     p += 1000;
                 }
-                if st.borg.tr(BI_RCONF) != 0 {
+                if me.borg.tr(BI_RCONF) != 0 {
                     break 'b;
                 }
                 // Add fear for the effect
                 p += 50;
-                if st.borg.tr(BI_CLASS) == CLASS_MAGE {
+                if me.borg.tr(BI_CLASS) == CLASS_MAGE {
                     p += 20;
                 }
             }
@@ -1338,50 +1384,50 @@ fn borg_danger_spell(
 
             RSF_BA_DARK => 'b: {
                 z = (spell_power * 4) + (10 * 10);
-                if st.borg.tr(BI_RDARK) != 0 {
+                if me.borg.tr(BI_RDARK) != 0 {
                     z = (z * 6) / 9;
                 }
-                if st.borg.tr(BI_RDARK) != 0 {
+                if me.borg.tr(BI_RDARK) != 0 {
                     break 'b;
                 }
-                if st.borg.tr(BI_RBLIND) != 0 {
+                if me.borg.tr(BI_RBLIND) != 0 {
                     break 'b;
                 }
                 // Add fear for the effect
                 p += 20;
-                if st.borg.tr(BI_CLASS) == CLASS_MAGE {
+                if me.borg.tr(BI_CLASS) == CLASS_MAGE {
                     p += 20;
                 }
             }
 
             RSF_BA_LIGHT => 'b: {
                 z = 10 + (spell_power * 3 / 2);
-                if st.borg.tr(BI_RLITE) != 0 {
+                if me.borg.tr(BI_RLITE) != 0 {
                     z = (z * 6) / 9;
                 }
-                if st.borg.tr(BI_RLITE) != 0 {
+                if me.borg.tr(BI_RLITE) != 0 {
                     break 'b;
                 }
-                if st.borg.tr(BI_RBLIND) != 0 {
+                if me.borg.tr(BI_RBLIND) != 0 {
                     break 'b;
                 }
                 // Add fear for the effect
                 p += 20;
-                if st.borg.tr(BI_CLASS) == CLASS_MAGE {
+                if me.borg.tr(BI_CLASS) == CLASS_MAGE {
                     p += 20;
                 }
             }
 
             RSF_STORM => 'b: {
                 z = 70 + (spell_power * 5);
-                if st.borg.tr(BI_PSTUN) != 0 {
+                if me.borg.tr(BI_PSTUN) != 0 {
                     break 'b;
                 }
                 // if already stunned be REALLY nervous about this
-                if st.borg.tr(BI_ISSTUN) != 0 {
+                if me.borg.tr(BI_ISSTUN) != 0 {
                     p += 500;
                 }
-                if st.borg.tr(BI_ISHEAVYSTUN) != 0 {
+                if me.borg.tr(BI_ISHEAVYSTUN) != 0 {
                     p += 1000;
                 }
                 // (C: `if (borg.trait[BI_RCONF]) break;` here, the last
@@ -1389,16 +1435,16 @@ fn borg_danger_spell(
             }
 
             RSF_DRAIN_MANA => {
-                if st.borg.tr(BI_MAXSP) != 0 {
+                if me.borg.tr(BI_MAXSP) != 0 {
                     p += 100;
                 }
             }
 
             RSF_MIND_BLAST => {
-                if st.borg.tr(BI_SAV) < 100 {
+                if me.borg.tr(BI_SAV) < 100 {
                     // 8d8 damage followed by 3+1d4 turns of confusion.
                     z = 8 * 8;
-                    if st.borg.tr(BI_RCONF) == 0 {
+                    if me.borg.tr(BI_RCONF) == 0 {
                         p += 10;
                     }
                 }
@@ -1406,34 +1452,34 @@ fn borg_danger_spell(
 
             RSF_BRAIN_SMASH => {
                 z = (12 * (15 + 1)) / 2;
-                p += 200 - 2 * st.borg.tr(BI_SAV);
+                p += 200 - 2 * me.borg.tr(BI_SAV);
                 if p < 0 {
                     p = 0;
                 }
             }
 
             RSF_WOUND => 'b: {
-                if st.borg.tr(BI_SAV) >= 100 {
+                if me.borg.tr(BI_SAV) >= 100 {
                     break 'b;
                 }
                 z = (spell_power / 3 * 2) * 5;
                 // reduce by % chance of save  (add 20% for fudge)
-                z = z * (120 - st.borg.tr(BI_SAV)) / 100;
+                z = z * (120 - me.borg.tr(BI_SAV)) / 100;
             }
 
             RSF_BO_ACID => 'b: {
                 bolt = true;
-                if st.borg.tr(BI_IACID) != 0 {
+                if me.borg.tr(BI_IACID) != 0 {
                     break 'b;
                 }
                 z = (7 * 8) + (spell_power / 3);
-                if st.borg.tr(BI_RACID) != 0 {
+                if me.borg.tr(BI_RACID) != 0 {
                     z = (z + 2) / 3;
                 }
-                if st.borg.temp.res_acid && st.borg.tr(BI_VACID) == 0 {
+                if me.borg.temp.res_acid && me.borg.tr(BI_VACID) == 0 {
                     z = (z + 2) / 3;
                 }
-                if st.borg.tr(BI_VACID) != 0 && !st.borg.temp.res_acid {
+                if me.borg.tr(BI_VACID) != 0 && !me.borg.temp.res_acid {
                     z = z * 4 / 3;
                 }
                 // Add fear for the effect
@@ -1441,18 +1487,18 @@ fn borg_danger_spell(
             }
 
             RSF_BO_ELEC => 'b: {
-                if st.borg.tr(BI_IELEC) != 0 {
+                if me.borg.tr(BI_IELEC) != 0 {
                     break 'b;
                 }
                 bolt = true;
                 z = (4 * 8) + (spell_power / 3);
-                if st.borg.tr(BI_RELEC) != 0 {
+                if me.borg.tr(BI_RELEC) != 0 {
                     z = (z + 2) / 3;
                 }
-                if st.borg.temp.res_elec && st.borg.tr(BI_VELEC) == 0 {
+                if me.borg.temp.res_elec && me.borg.tr(BI_VELEC) == 0 {
                     z = (z + 2) / 3;
                 }
-                if st.borg.tr(BI_VELEC) != 0 && !st.borg.temp.res_elec {
+                if me.borg.tr(BI_VELEC) != 0 && !me.borg.temp.res_elec {
                     z = z * 4 / 3;
                 }
                 // Add fear for the effect
@@ -1460,18 +1506,18 @@ fn borg_danger_spell(
             }
 
             RSF_BO_FIRE => 'b: {
-                if st.borg.tr(BI_IFIRE) != 0 {
+                if me.borg.tr(BI_IFIRE) != 0 {
                     break 'b;
                 }
                 bolt = true;
                 z = (9 * 8) + (spell_power / 3);
-                if st.borg.tr(BI_RFIRE) != 0 {
+                if me.borg.tr(BI_RFIRE) != 0 {
                     z = (z + 2) / 3;
                 }
-                if st.borg.temp.res_fire && st.borg.tr(BI_VFIRE) == 0 {
+                if me.borg.temp.res_fire && me.borg.tr(BI_VFIRE) == 0 {
                     z = (z + 2) / 3;
                 }
-                if st.borg.tr(BI_VFIRE) != 0 && !st.borg.temp.res_fire {
+                if me.borg.tr(BI_VFIRE) != 0 && !me.borg.temp.res_fire {
                     z = z * 4 / 3;
                 }
                 // Add fear for the effect
@@ -1479,18 +1525,18 @@ fn borg_danger_spell(
             }
 
             RSF_BO_COLD => 'b: {
-                if st.borg.tr(BI_ICOLD) != 0 {
+                if me.borg.tr(BI_ICOLD) != 0 {
                     break 'b;
                 }
                 bolt = true;
                 z = (6 * 8) + (spell_power / 3);
-                if st.borg.tr(BI_RCOLD) != 0 {
+                if me.borg.tr(BI_RCOLD) != 0 {
                     z = (z + 2) / 3;
                 }
-                if st.borg.temp.res_cold && st.borg.tr(BI_VCOLD) == 0 {
+                if me.borg.temp.res_cold && me.borg.tr(BI_VCOLD) == 0 {
                     z = (z + 2) / 3;
                 }
-                if st.borg.tr(BI_VCOLD) != 0 && !st.borg.temp.res_cold {
+                if me.borg.tr(BI_VCOLD) != 0 && !me.borg.temp.res_cold {
                     z = z * 4 / 3;
                 }
                 // Add fear for the effect
@@ -1498,14 +1544,14 @@ fn borg_danger_spell(
             }
 
             RSF_BO_POIS => 'b: {
-                if st.borg.tr(BI_IPOIS) != 0 {
+                if me.borg.tr(BI_IPOIS) != 0 {
                     break 'b;
                 }
                 z = (9 * 8) + (spell_power / 3);
-                if st.borg.tr(BI_RPOIS) != 0 {
+                if me.borg.tr(BI_RPOIS) != 0 {
                     z = (z + 2) / 3;
                 }
-                if st.borg.temp.res_pois {
+                if me.borg.temp.res_pois {
                     z = (z + 2) / 3;
                 }
                 bolt = true;
@@ -1514,10 +1560,10 @@ fn borg_danger_spell(
             RSF_BO_NETH => 'b: {
                 bolt = true;
                 z = (5 * 5) + (spell_power * 3 / 2) + 50;
-                if st.borg.tr(BI_RNTHR) != 0 {
+                if me.borg.tr(BI_RNTHR) != 0 {
                     z = (z * 6) / 8;
                 }
-                if st.borg.tr(BI_RNTHR) != 0 {
+                if me.borg.tr(BI_RNTHR) != 0 {
                     break 'b;
                 }
                 // Add fear for the effect
@@ -1527,22 +1573,22 @@ fn borg_danger_spell(
             RSF_BO_WATE => 'b: {
                 z = (10 * 10) + spell_power;
                 bolt = true;
-                if st.borg.tr(BI_PSTUN) != 0 {
+                if me.borg.tr(BI_PSTUN) != 0 {
                     break 'b;
                 }
                 // if already stunned be REALLY nervous about this
-                if st.borg.tr(BI_ISSTUN) != 0 {
+                if me.borg.tr(BI_ISSTUN) != 0 {
                     p += 500;
                 }
-                if st.borg.tr(BI_ISHEAVYSTUN) != 0 {
+                if me.borg.tr(BI_ISHEAVYSTUN) != 0 {
                     p += 1000;
                 }
-                if st.borg.tr(BI_RCONF) != 0 {
+                if me.borg.tr(BI_RCONF) != 0 {
                     break 'b;
                 }
                 // Add fear for the effect
                 p += 20;
-                if st.borg.tr(BI_CLASS) == CLASS_MAGE {
+                if me.borg.tr(BI_CLASS) == CLASS_MAGE {
                     p += 20;
                 }
             }
@@ -1557,14 +1603,14 @@ fn borg_danger_spell(
             RSF_BO_PLAS => 'b: {
                 z = 10 + (8 * 7) + spell_power;
                 bolt = true;
-                if st.borg.tr(BI_PSTUN) != 0 {
+                if me.borg.tr(BI_PSTUN) != 0 {
                     break 'b;
                 }
                 // if already stunned be REALLY nervous about this
-                if st.borg.tr(BI_ISSTUN) != 0 {
+                if me.borg.tr(BI_ISSTUN) != 0 {
                     z += 500;
                 }
-                if st.borg.tr(BI_ISHEAVYSTUN) != 0 {
+                if me.borg.tr(BI_ISHEAVYSTUN) != 0 {
                     z += 1000;
                 }
             }
@@ -1574,14 +1620,14 @@ fn borg_danger_spell(
                 bolt = true;
                 // Add fear for the effect
                 p += 20;
-                if st.borg.tr(BI_PSTUN) != 0 {
+                if me.borg.tr(BI_PSTUN) != 0 {
                     break 'b;
                 }
                 // if already stunned be REALLY nervous about this
-                if st.borg.tr(BI_ISSTUN) != 0 {
+                if me.borg.tr(BI_ISSTUN) != 0 {
                     z += 50;
                 }
-                if st.borg.tr(BI_ISHEAVYSTUN) != 0 {
+                if me.borg.tr(BI_ISHEAVYSTUN) != 0 {
                     z += 1000;
                 }
             }
@@ -1592,17 +1638,17 @@ fn borg_danger_spell(
             }
 
             RSF_BE_ELEC => 'b: {
-                if st.borg.tr(BI_IELEC) != 0 {
+                if me.borg.tr(BI_IELEC) != 0 {
                     break 'b;
                 }
                 z = (5 * 5) + (spell_power * 2) + 30;
-                if st.borg.tr(BI_RELEC) != 0 {
+                if me.borg.tr(BI_RELEC) != 0 {
                     z = (z + 2) / 3;
                 }
-                if st.borg.temp.res_elec && st.borg.tr(BI_VELEC) == 0 {
+                if me.borg.temp.res_elec && me.borg.tr(BI_VELEC) == 0 {
                     z = (z + 2) / 3;
                 }
-                if st.borg.tr(BI_VELEC) != 0 && !st.borg.temp.res_elec {
+                if me.borg.tr(BI_VELEC) != 0 && !me.borg.temp.res_elec {
                     z = z * 4 / 3;
                 }
                 bolt = true;
@@ -1611,23 +1657,23 @@ fn borg_danger_spell(
             RSF_BE_NETH => {
                 bolt = true;
                 z = (5 * 5) + (spell_power * 2) + 30;
-                if st.borg.tr(BI_RNTHR) != 0 {
+                if me.borg.tr(BI_RNTHR) != 0 {
                     z = (z * 6) / 8;
                 }
             }
 
             RSF_SCARE => {
-                if st.borg.tr(BI_SAV) < 100 {
+                if me.borg.tr(BI_SAV) < 100 {
                     // Add fear for the effect
                     p += 10;
                 }
             }
 
             RSF_BLIND => 'b: {
-                if st.borg.tr(BI_RBLIND) != 0 {
+                if me.borg.tr(BI_RBLIND) != 0 {
                     break 'b;
                 }
-                if st.borg.tr(BI_SAV) >= 100 {
+                if me.borg.tr(BI_SAV) >= 100 {
                     break 'b;
                 }
                 // Add fear for the effect
@@ -1635,10 +1681,10 @@ fn borg_danger_spell(
             }
 
             RSF_CONF => 'b: {
-                if st.borg.tr(BI_RCONF) != 0 {
+                if me.borg.tr(BI_RCONF) != 0 {
                     break 'b;
                 }
-                if st.borg.tr(BI_SAV) >= 100 {
+                if me.borg.tr(BI_SAV) >= 100 {
                     break 'b;
                 }
                 // Add fear for the effect
@@ -1646,10 +1692,10 @@ fn borg_danger_spell(
             }
 
             RSF_SLOW => 'b: {
-                if st.borg.tr(BI_FRACT) != 0 {
+                if me.borg.tr(BI_FRACT) != 0 {
                     break 'b;
                 }
-                if st.borg.tr(BI_SAV) >= 100 {
+                if me.borg.tr(BI_SAV) >= 100 {
                     break 'b;
                 }
                 // Add fear for the effect
@@ -1657,10 +1703,10 @@ fn borg_danger_spell(
             }
 
             RSF_HOLD => 'b: {
-                if st.borg.tr(BI_FRACT) != 0 {
+                if me.borg.tr(BI_FRACT) != 0 {
                     break 'b;
                 }
-                if st.borg.tr(BI_SAV) >= 100 {
+                if me.borg.tr(BI_SAV) >= 100 {
                     break 'b;
                 }
                 p += 150;
@@ -1701,7 +1747,7 @@ fn borg_danger_spell(
             }
 
             RSF_TELE_LEVEL => {
-                if st.borg.tr(BI_SAV) < 100 {
+                if me.borg.tr(BI_SAV) < 100 {
                     // Add fear for the effect
                     p += 50;
                 }
@@ -1718,9 +1764,9 @@ fn borg_danger_spell(
             }
 
             RSF_FORGET => {
-                if st.borg.tr(BI_SAV) < 100 {
+                if me.borg.tr(BI_SAV) < 100 {
                     // if you are a spell caster, this is a big issue
-                    if st.borg.tr(BI_CURSP) < 15 {
+                    if me.borg.tr(BI_CURSP) < 15 {
                         p += 500;
                     } else {
                         p += 30;
@@ -1742,7 +1788,7 @@ fn borg_danger_spell(
             RSF_S_KIN => {
                 // This is used to calculate the free squares next to us.
                 // This is important when dealing with summoners.
-                count_safe_spots(st, kill, &mut spot_safe);
+                count_safe_spots(st, me, kill, &mut spot_safe);
                 if pfe {
                     p += spell_power;
                     p /= spot_safe;
@@ -1760,7 +1806,7 @@ fn borg_danger_spell(
             }
 
             RSF_S_HI_DEMON => {
-                count_safe_spots(st, kill, &mut spot_safe);
+                count_safe_spots(st, me, kill, &mut spot_safe);
                 if pfe {
                     p += spell_power;
                     p /= spot_safe;
@@ -1778,7 +1824,7 @@ fn borg_danger_spell(
             }
 
             RSF_S_MONSTER => {
-                count_safe_spots(st, kill, &mut spot_safe);
+                count_safe_spots(st, me, kill, &mut spot_safe);
                 if pfe || glyph || create_door || near_unique {
                     p += 0;
                 } else {
@@ -1788,7 +1834,7 @@ fn borg_danger_spell(
             }
 
             RSF_S_MONSTERS => {
-                count_safe_spots(st, kill, &mut spot_safe);
+                count_safe_spots(st, me, kill, &mut spot_safe);
                 if pfe || glyph || create_door || near_unique {
                     p += 0;
                 } else {
@@ -1802,7 +1848,7 @@ fn borg_danger_spell(
             }
 
             RSF_S_ANIMAL | RSF_S_SPIDER | RSF_S_HOUND => {
-                count_safe_spots(st, kill, &mut spot_safe);
+                count_safe_spots(st, me, kill, &mut spot_safe);
                 if pfe || glyph || create_door || near_unique {
                     p += 0;
                 } else {
@@ -1816,7 +1862,7 @@ fn borg_danger_spell(
             }
 
             RSF_S_HYDRA => {
-                count_safe_spots(st, kill, &mut spot_safe);
+                count_safe_spots(st, me, kill, &mut spot_safe);
                 if pfe {
                     p += spell_power;
                     p /= spot_safe;
@@ -1834,7 +1880,7 @@ fn borg_danger_spell(
             }
 
             RSF_S_AINU => {
-                count_safe_spots(st, kill, &mut spot_safe);
+                count_safe_spots(st, me, kill, &mut spot_safe);
                 if pfe || near_unique {
                     p += spell_power;
                     p /= spot_safe;
@@ -1852,7 +1898,7 @@ fn borg_danger_spell(
             }
 
             RSF_S_DEMON | RSF_S_UNDEAD | RSF_S_DRAGON => {
-                count_safe_spots(st, kill, &mut spot_safe);
+                count_safe_spots(st, me, kill, &mut spot_safe);
                 if pfe {
                     p += spell_power;
                     p /= spot_safe;
@@ -1870,7 +1916,7 @@ fn borg_danger_spell(
             }
 
             RSF_S_HI_UNDEAD | RSF_S_WRAITH => {
-                count_safe_spots(st, kill, &mut spot_safe);
+                count_safe_spots(st, me, kill, &mut spot_safe);
                 if pfe {
                     p += spell_power;
                     p /= spot_safe;
@@ -1888,7 +1934,7 @@ fn borg_danger_spell(
             }
 
             RSF_S_HI_DRAGON => {
-                count_safe_spots(st, kill, &mut spot_safe);
+                count_safe_spots(st, me, kill, &mut spot_safe);
                 if pfe {
                     // (C: no `p += spell_power` here, unlike the others)
                     p /= spot_safe;
@@ -1906,7 +1952,7 @@ fn borg_danger_spell(
             }
 
             RSF_S_UNIQUE => {
-                count_safe_spots(st, kill, &mut spot_safe);
+                count_safe_spots(st, me, kill, &mut spot_safe);
                 if pfe {
                     p += spell_power;
                     p /= spot_safe;
@@ -1927,7 +1973,7 @@ fn borg_danger_spell(
         }
 
         // A bolt spell cannot jump monsters to hit the borg.
-        if bolt && !borg_projectable_pure(st, kill.pos.y, kill.pos.x, st.borg.c.y, st.borg.c.x)
+        if bolt && !borg_projectable_pure(st, kill.pos.y, kill.pos.x, me.borg.c.y, me.borg.c.x)
         {
             z = 0;
         }
@@ -1935,7 +1981,7 @@ fn borg_danger_spell(
         // Some borgs are concerned with the 'effects' of an attack.  ie, cold
         // attacks shatter potions, fire attacks burn scrolls, electric attacks
         // zap rings.
-        if st.borg.tr(BI_MAXDEPTH) >= 75 {
+        if me.borg.tr(BI_MAXDEPTH) >= 75 {
             p = 0;
         }
 
@@ -1952,14 +1998,14 @@ fn borg_danger_spell(
     }
 
     // reduce by damage reduction
-    total_dam -= st.borg.tr(BI_DAM_RED);
+    total_dam -= me.borg.tr(BI_DAM_RED);
     if total_dam < 0 {
         total_dam = 0;
     }
 
     // Slightly decrease the danger if the borg is sitting in
     // a sea of runes.
-    if st.borg.morgoth_position || st.borg.status.anti_summon {
+    if me.borg.morgoth_position || me.borg.status.anti_summon {
         total_dam = total_dam * 7 / 10;
     }
 
@@ -2007,7 +2053,7 @@ fn borg_danger_spell(
     if !average {
         return av;
     }
-    if n >= av * 15 / 10 || n > st.borg.tr(BI_CURHP) * 8 / 10 {
+    if n >= av * 15 / 10 || n > me.borg.tr(BI_CURHP) * 8 / 10 {
         n
     } else {
         // Average Danger
@@ -2028,10 +2074,10 @@ fn wall_like(feat: u32) -> bool {
 }
 
 /// The monster's sleep 2 spell condition on its level (v1 part).
-fn sleepable(st: &BorgState, kill: &BorgKill) -> bool {
+fn sleepable(me: &Me, kill: &BorgKill) -> bool {
     !rf(kill, RF_NO_SLEEP)
         && !rf(kill, RF_UNIQUE)
-        && i32::from(kill.level) <= st.borg.tr(BI_CLEVEL) - 15
+        && i32::from(kill.level) <= me.borg.tr(BI_CLEVEL) - 15
 }
 
 /// Calculate the danger to a grid from a monster (`borg_danger_one_kill`).
@@ -2052,8 +2098,9 @@ fn sleepable(st: &BorgState, kill: &BorgKill) -> bool {
 ///
 /// We attempt to take into account things like monsters which sometimes
 /// "stumble", and monsters which only "sometimes" use powerful spells.
-pub fn borg_danger_one_kill(
+pub fn borg_danger_one_kill_as(
     st: &BorgState,
+    me: &Me,
     y: i32,
     x: i32,
     c: i32,
@@ -2062,13 +2109,14 @@ pub fn borg_danger_one_kill(
     full_damage: bool,
 ) -> i32 {
     let kill = st.kills.kills[i as usize];
-    danger_one_kill(st, &kill, y, x, c, i, average, full_damage)
+    danger_one_kill(st, me, &kill, y, x, c, i, average, full_damage)
 }
 
 /// `borg_danger_one_kill()` on a copy of `borg_kills[i]`.
 #[allow(clippy::too_many_arguments)]
 fn danger_one_kill(
     st: &BorgState,
+    me: &Me,
     kill: &BorgKill,
     y: i32,
     x: i32,
@@ -2084,7 +2132,7 @@ fn danger_one_kill(
     let mut v1: i32;
     let mut v2: i32;
 
-    let mut fake_speed: i32 = st.borg.tr(BI_SPEED);
+    let mut fake_speed: i32 = me.borg.tr(BI_SPEED);
     let mut monster_speed: i32 = i32::from(kill.speed);
 
     // Paranoia
@@ -2098,7 +2146,7 @@ fn danger_one_kill(
     }
 
     let r_ptr = engine::race(usize::from(kill.r_idx));
-    let flags = SpellFlags::read(st);
+    let flags = SpellFlags::read(me);
 
     // Skip certain monster indexes.
     // These have been listed mainly in Teleport Other
@@ -2131,12 +2179,12 @@ fn danger_one_kill(
     }
 
     // A very speedy borg will miscalculate danger of some monsters
-    if st.borg.tr(BI_SPEED) >= 135 {
-        fake_speed = if st.borg.near.unique != 0 { 120 } else { 125 };
+    if me.borg.tr(BI_SPEED) >= 135 {
+        fake_speed = if me.borg.near.unique != 0 { 120 } else { 125 };
     }
 
     // Consider the character haste and slow monster spells
-    if st.borg.temp.fast {
+    if me.borg.temp.fast {
         fake_speed += 10;
     }
     if flags.slow_spell {
@@ -2144,7 +2192,7 @@ fn danger_one_kill(
     }
 
     // Assume monsters are a little fast when you are low level
-    if st.borg.tr(BI_MAXHP) < 20 && st.borg.tr(BI_CDEPTH) != 0 {
+    if me.borg.tr(BI_MAXHP) < 20 && me.borg.tr(BI_CDEPTH) != 0 {
         monster_speed += 3;
     }
 
@@ -2188,13 +2236,13 @@ fn danger_one_kill(
     // Danger from physical attacks
 
     // Physical attacks
-    v1 = borg_danger_physical(st, kill, flags, full_damage);
+    v1 = borg_danger_physical(st, me, kill, flags, full_damage);
 
     // If the Borg has been bouncing for a long time, or if the time this
     // level is very high, reduce the danger value. This helps prevent the
     // borg from getting stuck due to overestimating danger and refusing to
     // move in both this area of the dungeon and over the course of the game.
-    if st.borg.antibounce_count > 1200 || st.borg.time.now - st.borg.time.level > 25000 {
+    if me.borg.antibounce_count > 1200 || me.borg.time.now - me.borg.time.level > 25000 {
         v1 /= 5;
     }
 
@@ -2209,7 +2257,7 @@ fn danger_one_kill(
     }
 
     // multipliers yield some trouble when I am weak
-    if rf(kill, RF_MULTIPLY) && st.borg.tr(BI_CLEVEL) < 20 {
+    if rf(kill, RF_MULTIPLY) && me.borg.tr(BI_CLEVEL) < 20 {
         // extra 50%
         v1 += v1 * 15 / 10;
     }
@@ -2217,8 +2265,8 @@ fn danger_one_kill(
     let has_friends = !r_ptr.friends.is_null() || !r_ptr.friends_base.is_null();
 
     // Friends yield some trouble when I am weak
-    if has_friends && st.borg.tr(BI_CLEVEL) < 20 {
-        if st.borg.tr(BI_CLEVEL) < 15 {
+    if has_friends && me.borg.tr(BI_CLEVEL) < 20 {
+        if me.borg.tr(BI_CLEVEL) < 15 {
             // extra 80%
             v1 += v1 * 18 / 10;
         } else {
@@ -2231,7 +2279,7 @@ fn danger_one_kill(
     if !kill.awake {
         let inc = r_ptr.sleep + 5;
         // Reduce the fear if Borg is higher level
-        if st.borg.tr(BI_CLEVEL) >= 25 {
+        if me.borg.tr(BI_CLEVEL) >= 25 {
             v1 /= 2;
         }
 
@@ -2240,24 +2288,24 @@ fn danger_one_kill(
         v1 += v1 * inc / 100;
     }
     // Reduce danger from sleeping monsters with the sleep 2 spell
-    if flags.sleep_spell_ii && d == 1 && kill.awake && sleepable(st, kill) {
+    if flags.sleep_spell_ii && d == 1 && kill.awake && sleepable(me, kill) {
         // Under special circumstances force the damage to 0
-        if st.borg.tr(BI_CLEVEL) < 20 && st.borg.tr(BI_CURHP) < st.borg.tr(BI_MAXHP) / 2 {
+        if me.borg.tr(BI_CLEVEL) < 20 && me.borg.tr(BI_CURHP) < me.borg.tr(BI_MAXHP) / 2 {
             v1 = 0;
         } else {
             v1 /= 3;
         }
     }
     // Reduce danger from sleeping monsters with the sleep 1,3 spell
-    if flags.sleep_spell && kill.awake && sleepable(st, kill) {
+    if flags.sleep_spell && kill.awake && sleepable(me, kill) {
         // Under special circumstances force the damage to 0
-        if st.borg.tr(BI_CLEVEL) < 20 && st.borg.tr(BI_CURHP) < st.borg.tr(BI_MAXHP) / 2 {
+        if me.borg.tr(BI_CLEVEL) < 20 && me.borg.tr(BI_CURHP) < me.borg.tr(BI_MAXHP) / 2 {
             v1 = 0;
         } else {
             v1 /= d + 2;
         }
     }
-    if flags.crush_spell && crushable(st, kill) {
+    if flags.crush_spell && crushable(st, me, kill) {
         v1 = 0;
     }
 
@@ -2268,9 +2316,9 @@ fn danger_one_kill(
     if kill.stunned {
         v1 = v1 * 10 / 13;
     }
-    if flags.confuse_spell && kill.awake && !kill.confused && sleepable(st, kill) {
+    if flags.confuse_spell && kill.awake && !kill.confused && sleepable(me, kill) {
         // Under special circumstances force the damage to 0
-        if st.borg.tr(BI_CLEVEL) < 20 && st.borg.tr(BI_CURHP) < st.borg.tr(BI_MAXHP) / 2 {
+        if me.borg.tr(BI_CLEVEL) < 20 && me.borg.tr(BI_CURHP) < me.borg.tr(BI_MAXHP) / 2 {
             v1 = 0;
         } else {
             v1 /= d + 2;
@@ -2360,7 +2408,7 @@ fn danger_one_kill(
     }
 
     // Ranged Attacks
-    v2 = borg_danger_spell(st, kill, flags, y, x, d, average);
+    v2 = borg_danger_spell(st, me, kill, flags, y, x, d, average);
 
     // Never cast spells
     if r_ptr.freq_innate == 0 && r_ptr.freq_spell == 0 {
@@ -2459,17 +2507,17 @@ fn danger_one_kill(
     // level is very high, reduce the danger value. This helps prevent the
     // borg from getting stuck due to overestimating danger and refusing to
     // move in both this area of the dungeon and over the course of the game.
-    if st.borg.antibounce_count > 1200 || st.borg.time.now - st.borg.time.level > 25000 {
+    if me.borg.antibounce_count > 1200 || me.borg.time.now - me.borg.time.level > 25000 {
         v2 /= 5;
     }
 
     // multipliers yield some trouble when I am weak
-    if rf(kill, RF_MULTIPLY) && st.borg.tr(BI_CLEVEL) < 20 {
+    if rf(kill, RF_MULTIPLY) && me.borg.tr(BI_CLEVEL) < 20 {
         v2 += v2 * 12 / 10;
     }
 
     // Friends yield some trouble when I am weak
-    if has_friends && st.borg.tr(BI_CLEVEL) < 20 {
+    if has_friends && me.borg.tr(BI_CLEVEL) < 20 {
         v2 += v2 * 12 / 10;
     }
 
@@ -2477,7 +2525,7 @@ fn danger_one_kill(
     if !kill.awake {
         let inc = r_ptr.sleep + 5;
         // weaklings and should still fear
-        if st.borg.tr(BI_CLEVEL) >= 25 {
+        if me.borg.tr(BI_CLEVEL) >= 25 {
             v2 /= 2;
         }
 
@@ -2488,7 +2536,7 @@ fn danger_one_kill(
 
     // Reduce danger from sleeping monsters with the sleep 2 spell
     if flags.sleep_spell_ii {
-        let clevel = st.borg.tr(BI_CLEVEL);
+        let clevel = me.borg.tr(BI_CLEVEL);
         let max_level = if clevel < 15 { clevel } else { ((clevel - 10) / 4) * 3 + 10 };
         if d == 1
             && kill.awake
@@ -2501,7 +2549,7 @@ fn danger_one_kill(
     }
 
     // Clear the ranged danger when Crush would kill the monster.
-    if flags.crush_spell && crushable(st, kill) {
+    if flags.crush_spell && crushable(st, me, kill) {
         if cfg!(feature = "vanilla-angband") {
             v1 = 0;
         } else {
@@ -2559,11 +2607,11 @@ fn danger_one_kill(
 
 /// The crush spell condition: the monster dies (less than 4x the borg's
 /// level in hit points) and is in view on a floor grid.
-fn crushable(st: &BorgState, kill: &BorgKill) -> bool {
+fn crushable(st: &BorgState, me: &Me, kill: &BorgKill) -> bool {
     // Either it dies or it doesn't.  For it to die it must have less
     // than 4x the borgs leve in hp and be in view.
     // So power(total hp) times (100-injury(percent injured)) divided by 100
-    if (i32::from(kill.power) * (100 - i32::from(kill.injury))) / 100 < st.borg.tr(BI_CLEVEL) * 4 {
+    if (i32::from(kill.power) * (100 - i32::from(kill.injury))) / 100 < me.borg.tr(BI_CLEVEL) * 4 {
         let ag = st.cave.grid(kill.pos.x, kill.pos.y);
         if ag.info & BORG_VIEW != 0 && borg_cave_floor_grid(ag) {
             return true;
@@ -2591,8 +2639,9 @@ fn crushable(st: &BorgState, kill: &BorgKill) -> bool {
 /// of invisible monsters and things of that nature.
 ///
 /// Generally bool Average is true.
-pub fn borg_danger(
+pub fn borg_danger_as(
     st: &BorgState,
+    me: &Me,
     y: i32,
     x: i32,
     c: i32,
@@ -2607,19 +2656,19 @@ pub fn borg_danger(
 
     // Base danger (from regional fear) but not within a vault.  Cheating the
     // floor grid
-    if !engine::square_isvault(x, y) && st.borg.tr(BI_CDEPTH) <= 80 {
+    if !engine::square_isvault(x, y) && me.borg.tr(BI_CDEPTH) <= 80 {
         p += i32::from(st.danger.fear_region[(y / 11) as usize][(x / 11) as usize]) * c;
     }
 
     // Reduce regional fear on Depth 100
-    if st.borg.tr(BI_CDEPTH) == 100 && p >= 300 {
+    if me.borg.tr(BI_CDEPTH) == 100 && p >= 300 {
         p = 300;
     }
 
     // Added danger (from a lot of monsters).
     // But do not add it if we have been bouncing for too long, or monster's
     // in a vault.  The fear_monsters[][] can induce some bouncy behavior.
-    if st.borg.antibounce_count <= 200 && !engine::square_isvault(x, y) {
+    if me.borg.antibounce_count <= 200 && !engine::square_isvault(x, y) {
         p += i32::from(st.danger.fear_monsters[y as usize][x as usize]) * c;
     }
 
@@ -2640,7 +2689,7 @@ pub fn borg_danger(
         }
 
         // Collect danger from monster
-        p += danger_one_kill(st, &kill, y, x, c, i, average, full_damage);
+        p += danger_one_kill(st, me, &kill, y, x, c, i, average, full_damage);
     }
 
     // Return the danger
