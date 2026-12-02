@@ -113,13 +113,13 @@ fn settle_sale(st: &mut BorgState) {
             crate::borg_store_buy::confirm_purchase(st, &attempt.item, i32::from(attempt.offer.shop), attempt.keep);
         } else {
             st.think.town_live.rejected_buys.push(attempt);
-            borg_note(st, "# Town plan: purchase made no progress; exclude unchanged offer/context");
+            borg_note(&st.log, "# Town plan: purchase made no progress; exclude unchanged offer/context");
         }
     }
     if let Some(attempt) = st.think.town_live.pending_sale.take() {
         if st.items.items.get(attempt.slot).is_some_and(|it| attempt.matches(it)) {
             st.think.town_live.rejected_sales.push(attempt);
-            borg_note(st, "# Town plan: sale made no inventory change; exclude that offer this visit");
+            borg_note(&st.log, "# Town plan: sale made no inventory change; exclude that offer this visit");
         }
     }
 }
@@ -202,13 +202,13 @@ pub fn execute_store(st: &mut BorgState) -> bool {
             .is_some_and(|o| o.carry_capacity() > 0);
         if !fits {
             st.think.town_live.rejected_buys.push(attempt);
-            borg_note(st, "# Town plan: native carrying preflight rejected purchase");
+            borg_note(&st.log, "# Town plan: native carrying preflight rejected purchase");
             clear(st);
             return false;
         }
         st.think.town_live.pending_buy = Some(attempt);
     }
-    borg_note(st, &format!("# Town plan executing action {} at shop {} slot {}", a.code, st.think.shop_num, a.at[1]));
+    borg_note(&st.log, &format!("# Town plan executing action {} at shop {} slot {}", a.code, st.think.shop_num, a.at[1]));
     let moved = HomeMove::pending(st, a);
     let executed = match a.code {
         action::BUY | action::TAKE_HOME => crate::borg_store_buy::borg_think_shop_buy(st),
@@ -238,7 +238,7 @@ pub fn execute_outside(st: &mut BorgState) -> bool {
     let Some(item) = st.items.items.get(slot) else { clear(st); return false; };
     let qty = item.iqty;
     if qty == 0 || slot >= crate::borg_item::inven_wield() as usize { clear(st); return false; }
-    borg_note(st, "# Town plan dropping worthless stack");
+    borg_note(&st.log, "# Town plan dropping worthless stack");
     borg_execute(st, Command::Inscribe);
     borg_execute(st, Command::ChoosePack(slot as i32));
     borg_execute(st, Command::Inscription(b"borg ignore".to_vec()));

@@ -808,7 +808,7 @@ pub fn flow_commit(st: &mut BorgState, map: &FlowMap, who: Option<&[u8]>, why: i
         let mut msg = b"# Flowing toward ".to_vec();
         msg.extend_from_slice(who);
         msg.extend_from_slice(format!(" at cost {cost}").as_bytes());
-        borg_note_bytes(st, &msg);
+        borg_note_bytes(&st.log, &msg);
     }
 
     /* Obtain the "flow" information */
@@ -826,7 +826,7 @@ fn note_at(st: &mut BorgState, prefix: &str, name: &[u8], y: i32, x: i32) {
     let mut msg = prefix.as_bytes().to_vec();
     msg.extend_from_slice(name);
     msg.extend_from_slice(format!("' at ({y},{x})").as_bytes());
-    borg_note_bytes(st, &msg);
+    borg_note_bytes(&st.log, &msg);
 }
 
 /// Breeder levels: close an open door next to the Borg (not the goal
@@ -887,7 +887,7 @@ fn close_breeder_door(st: &mut BorgState, y2: i32, x2: i32) -> bool {
     st.borg.goal.aim_y(y);
 
     /* Close */
-    borg_note(st, "# Closing a door");
+    borg_note(&st.log, "# Closing a door");
     borg_execute(st, Command::Close);
     borg_queue_direction(st, i2d(dir));
 
@@ -904,7 +904,7 @@ fn close_breeder_door(st: &mut BorgState, y2: i32, x2: i32) -> bool {
 
     /* Track the newly closed door */
     if i == i32::from(st.flow.track_door.num) && i < i32::from(st.flow.track_door.size) {
-        borg_note(st, "# Noting the closing of a door.");
+        borg_note(&st.log, "# Noting the closing of a door.");
         let t = &mut st.flow.track_door;
         t.num += 1;
         t.x[i as usize] = x;
@@ -986,7 +986,7 @@ fn step_take(st: &mut BorgState, ag: &BorgGrid, dir: i32, y2: i32, x2: i32) -> b
         borg_spell(st, ORB_OF_DRAINING);
 
         /* Message */
-        borg_note(st, "# Orbing an object to check for cursed item.");
+        borg_note(&st.log, "# Orbing an object to check for cursed item.");
 
         /* use the old target */
         borg_execute(st, Command::UseTarget);
@@ -1072,13 +1072,13 @@ fn step_closed_door(st: &mut BorgState, dir: i32) -> bool {
         if borg_spell(st, DISABLE_TRAPS_DESTROY_DOORS)
             || borg_activate_item(st, st.act.destroy_doors)
         {
-            borg_note(st, "# Disable Traps, Destroy Doors");
+            borg_note(&st.log, "# Disable Traps, Destroy Doors");
             return true;
         }
 
         /* Mega-Hack -- allow "stone to mud" */
         if melt(st) {
-            borg_note(st, "# Melting a door");
+            borg_note(&st.log, "# Melting a door");
             borg_execute(st, Command::Direction(dir));
 
             /* Remove this closed door from the list.
@@ -1097,7 +1097,7 @@ fn step_closed_door(st: &mut BorgState, dir: i32) -> bool {
         borg_execute(st, Command::AlterStart);
         st.borg.status.need_alter = false;
     } else {
-        borg_note(st, "# Opening a door");
+        borg_note(&st.log, "# Opening a door");
         borg_execute(st, Command::Open);
     }
     borg_queue_direction(st, i2d(dir));
@@ -1205,7 +1205,7 @@ fn borg_play_step(st: &mut BorgState, y2: i32, x2: i32) -> bool {
     /* Glyph of Warding */
     if ag.glyph {
         /* Message */
-        borg_note(st, "# Walking onto a glyph of warding.");
+        borg_note(&st.log, "# Walking onto a glyph of warding.");
 
         /* Walk onto it */
         borg_execute(st, Command::Move(dir));
@@ -1223,7 +1223,7 @@ fn borg_play_step(st: &mut BorgState, y2: i32, x2: i32) -> bool {
     {
         /* allow "destroy doors" activation */
         if borg_activate_item(st, st.act.disable_traps) {
-            borg_note(st, "# Activation to Disable Traps, Destroy Doors");
+            borg_note(&st.log, "# Activation to Disable Traps, Destroy Doors");
             st.cave.grid_mut(x, y).trap = false;
             /* since this just disables the trap and doesn't remove it, */
             /* don't rest next to it */
@@ -1239,7 +1239,7 @@ fn borg_play_step(st: &mut BorgState, y2: i32, x2: i32) -> bool {
         if st.borg.tr(BI_CURSP) > (st.borg.tr(BI_MAXSP) * 4) / 5
             && borg_spell(st, DISABLE_TRAPS_DESTROY_DOORS)
         {
-            borg_note(st, "# Disable Traps, Destroy Doors");
+            borg_note(&st.log, "# Disable Traps, Destroy Doors");
             st.cave.grid_mut(x, y).trap = false;
             /* since this just disables the trap and doesn't remove it, */
             /* don't rest next to it */
@@ -1248,7 +1248,7 @@ fn borg_play_step(st: &mut BorgState, y2: i32, x2: i32) -> bool {
         }
 
         /* Disarm */
-        borg_note(st, "# Disarming a trap");
+        borg_note(&st.log, "# Disarming a trap");
         borg_execute(st, Command::Disarm);
         borg_queue_direction(st, i2d(dir));
 
@@ -1290,7 +1290,7 @@ fn borg_play_step(st: &mut BorgState, y2: i32, x2: i32) -> bool {
 
         /* Use Stone to Mud when available */
         if melt(st) {
-            borg_note(st, "# Melting a wall/etc");
+            borg_note(&st.log, "# Melting a wall/etc");
             borg_execute(st, Command::Direction(dir));
 
             /* Forget number of mineral veins to force rebuild of vein list */
@@ -1307,7 +1307,7 @@ fn borg_play_step(st: &mut BorgState, y2: i32, x2: i32) -> bool {
         /* Switch to a digger if we have one is automatic */
 
         /* Dig */
-        borg_note(st, "# Digging through wall/etc");
+        borg_note(&st.log, "# Digging through wall/etc");
         borg_execute(st, Command::Tunnel(dir));
 
         /* Forget number of mineral veins to force rebuild of vein list */
@@ -1320,7 +1320,7 @@ fn borg_play_step(st: &mut BorgState, y2: i32, x2: i32) -> bool {
     /* Shops -- Enter */
     if engine::feat_is_shop(i32::from(ag.feat)) {
         /* Message */
-        borg_note(st, &format!("# Entering a '{}' shop", ag.store));
+        borg_note(&st.log, &format!("# Entering a '{}' shop", ag.store));
 
         /* Enter the shop */
         borg_execute(st, Command::Move(dir));

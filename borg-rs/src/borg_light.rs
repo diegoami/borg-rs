@@ -127,7 +127,7 @@ fn borg_check_dark_only(st: &mut BorgState) -> bool {
     }
 
     if borg_spell_fail(st, CREATE_DARKNESS, 40) {
-        borg_note(st, "# Calling Darkness in the dungeon");
+        borg_note(&st.log, "# Calling Darkness in the dungeon");
         st.borg.time.call_light = st.borg.time.now;
         return true;
     }
@@ -159,7 +159,7 @@ pub fn borg_check_light_only(st: &mut BorgState) -> bool {
             || borg_spell_fail(st, FUME_OF_MORDOR, 40)
             || borg_spell_fail(st, CLAIRVOYANCE, 40))
     {
-        borg_note(st, "# Wizard lighting the dungeon");
+        borg_note(&st.log, "# Wizard lighting the dungeon");
         st.borg.time.wizard_light = st.borg.time.now;
         return true;
     }
@@ -264,7 +264,7 @@ pub fn borg_check_light_only(st: &mut BorgState) -> bool {
         || borg_spell_fail(st, LIGHT_ROOM, 40)
         || borg_spell_fail(st, CALL_LIGHT, 40)
     {
-        borg_note(st, "# Illuminating the dungeon");
+        borg_note(&st.log, "# Illuminating the dungeon");
         borg_react(st, b"SELF:lite", b"SELF:lite");
         st.borg.time.call_light = st.borg.time.now;
         return true;
@@ -336,7 +336,7 @@ pub fn borg_check_light(st: &mut BorgState) -> bool {
             || borg_zap_rod(st, st.item_val.sv_rod_detection)
             || borg_spell_fail(st, SENSE_SURROUNDINGS, 40))
     {
-        borg_note(st, "# Checking for traps, doors, and evil.");
+        borg_note(&st.log, "# Checking for traps, doors, and evil.");
 
         borg_react(st, b"SELF:TDE", b"SELF:TDE");
 
@@ -356,7 +356,7 @@ pub fn borg_check_light(st: &mut BorgState) -> bool {
             || borg_spell_fail(st, READ_MINDS, 40)
             || borg_spell_fail(st, SEEK_BATTLE, 40))
     {
-        borg_note(st, "# Checking for monsters.");
+        borg_note(&st.log, "# Checking for monsters.");
 
         borg_react(st, b"SELF:evil", b"SELF:evil");
 
@@ -375,7 +375,7 @@ pub fn borg_check_light(st: &mut BorgState) -> bool {
             || borg_spell_fail(st, FIND_TRAPS_DOORS_STAIRS, 40)
             || borg_spell_fail(st, DETECT_STAIRS, 40))
     {
-        borg_note(st, "# Checking for traps, doors & stairs.");
+        borg_note(&st.log, "# Checking for traps, doors & stairs.");
 
         borg_react(st, b"SELF:both", b"SELF:both");
 
@@ -391,7 +391,7 @@ pub fn borg_check_light(st: &mut BorgState) -> bool {
         && st.borg.tr(BI_CDEPTH) != 0
         && (borg_spell_fail(st, DETECTION, 40) || borg_spell_fail(st, FIND_TRAPS_DOORS_STAIRS, 40))
     {
-        borg_note(st, "# Checking for traps.");
+        borg_note(&st.log, "# Checking for traps.");
 
         borg_react(st, b"SELF:trap", b"SELF:trap");
 
@@ -409,7 +409,7 @@ pub fn borg_check_light(st: &mut BorgState) -> bool {
             || borg_spell_fail(st, DETECTION, 40)
             || borg_spell_fail(st, FIND_TRAPS_DOORS_STAIRS, 40))
     {
-        borg_note(st, "# Checking for doors.");
+        borg_note(&st.log, "# Checking for doors.");
 
         borg_react(st, b"SELF:door", b"SELF:door");
 
@@ -428,7 +428,7 @@ pub fn borg_check_light(st: &mut BorgState) -> bool {
             || borg_zap_rod(st, st.item_val.sv_rod_mapping)
             || borg_spell(st, SENSE_SURROUNDINGS))
     {
-        borg_note(st, "# Checking for walls.");
+        borg_note(&st.log, "# Checking for walls.");
 
         borg_react(st, b"SELF:wall", b"SELF:wall");
 
@@ -451,7 +451,7 @@ pub fn borg_check_light(st: &mut BorgState) -> bool {
         && (borg_activate_item(st, st.act.detect_objects)
             || borg_spell_fail(st, OBJECT_DETECTION, 40))
     {
-        borg_note(st, "# Checking for objects.");
+        borg_note(&st.log, "# Checking for objects.");
 
         borg_react(st, b"SELF:obj", b"SELF:obj");
 
@@ -520,7 +520,7 @@ fn borg_refuel_lantern(st: &mut BorgState) -> bool {
     let mut note = b"# Refueling with ".to_vec();
     note.extend(item.desc.iter().take_while(|&&c| c != 0).map(|&c| c as u8));
     note.push(b'.');
-    borg_note_bytes(st, &note);
+    borg_note_bytes(&st.log, &note);
 
     /* Perform the action */
     borg_execute(st, Command::Refuel(i));
@@ -639,7 +639,7 @@ pub fn borg_light_beam(st: &mut BorgState) -> bool {
     {
         /* apply the direction */
         borg_execute(st, Command::Direction(dir));
-        borg_note(st, "# Illuminating this hallway");
+        borg_note(&st.log, "# Illuminating this hallway");
         return true;
     }
 

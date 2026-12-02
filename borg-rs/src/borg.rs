@@ -311,7 +311,7 @@ pub fn borg_update_entrypoint(start: bool) {
 /// (`check_for_deactivate_or_death`). May set the key to return.
 fn check_for_deactivate_or_death(st: &mut BorgState, key: &mut keypress) -> bool {
     if !st.borg.status.active {
-        borg_note(st, "# Removing keypress hook");
+        borg_note(&st.log, "# Removing keypress hook");
         engine::set_inkey_hack(None);
         borg_flush(st);
         engine::flush_input();
@@ -390,15 +390,15 @@ fn user_abort(st: &mut BorgState) -> bool {
         } else {
             let k = ev_key.code;
             if (32..=126).contains(&k) {
-                borg_note(st, &format!("# User key press <{}><{}>", k, k as u8 as char));
+                borg_note(&st.log, &format!("# User key press <{}><{}>", k, k as u8 as char));
             } else {
-                borg_note(st, &format!("# User key press <{}>", k));
+                borg_note(&st.log, &format!("# User key press <{}>", k));
             }
             // "%c" of the event type: the low byte as a char
             let mut msg = format!("# Key type was <{}><", ev_type).into_bytes();
             msg.push(ev_type as u8);
             msg.push(b'>');
-            crate::borg_io::borg_note_bytes(st, &msg);
+            crate::borg_io::borg_note_bytes(&st.log, &msg);
             crate::borg_think::borg_oops(st, "user abort");
         }
         return true;
@@ -471,7 +471,7 @@ fn generate_keypress(st: &mut BorgState, flush_first: bool) -> keypress {
     }
 
     if flush_first && borg_inkey(st, false) != 0 {
-        borg_note(st, "# Flushing keypress buffer");
+        borg_note(&st.log, "# Flushing keypress buffer");
         borg_flush(st);
     }
 

@@ -87,7 +87,7 @@ fn pack_slots(st: &BorgState) -> i32 {
 
 fn note(st: &mut BorgState, parts: &[&[u8]]) {
     let v = parts.concat();
-    borg_io::borg_note_bytes(st, &v);
+    borg_io::borg_note_bytes(&st.log, &v);
 }
 
 /// Delete an old "object" record (`borg_delete_take`).
@@ -102,8 +102,7 @@ pub fn borg_delete_take(st: &mut BorgState, i: i32) {
     /* Note */
     if st.cfg(BORG_VERBOSE) != 0 {
         if take.kidx >= u32::from(engine::z_info().k_max) {
-            borg_io::borg_note(
-                st,
+            borg_io::borg_note(&st.log,
                 &format!("# Forgetting an object at ({},{})", take.y, take.x),
             );
         } else {
@@ -227,7 +226,7 @@ fn borg_new_take(st: &mut BorgState, kind: &engine::ObjectKind, y: i32, x: i32) 
     /* Steal an old object */
     if n < 0 {
         /* Note */
-        borg_io::borg_note(st, "# Too many objects");
+        borg_io::borg_note(&st.log, "# Too many objects");
 
         /* Pick a random object */
         n = engine::randint0((i32::from(st.takes.nxt) - 1) as u32) + 1;

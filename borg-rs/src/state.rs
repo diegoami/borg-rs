@@ -96,6 +96,8 @@ pub struct BorgState {
     pub inventory: InventoryState,
     /// borg-io.c
     pub io: IoState,
+    /// The notes not shown yet (Track O, O6; see `borg_io::NoteLog`)
+    pub log: crate::borg_io::NoteLog,
     /// borg-item.c: `borg_items`, `safe_items`
     pub items: ItemState,
     /// borg-item-activation.c: `act_*`

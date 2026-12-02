@@ -844,7 +844,7 @@ pub fn borg_perma_spell(st: &mut BorgState) -> bool {
     }
 
     /* Note */
-    borg_note(st, &format!("# Performing perma-spell type {b_g} with value {b_n}"));
+    borg_note(&st.log, &format!("# Performing perma-spell type {b_g} with value {b_n}"));
 
     /* Instantiate */
     st.traits.simulate = false;

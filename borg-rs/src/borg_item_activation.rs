@@ -190,8 +190,7 @@ pub fn borg_findact(st: &mut BorgState, act_name: &str) -> i32 {
     if let Some(index) = engine::find_activation(act_name) {
         return index;
     }
-    borg_note(
-        st,
+    borg_note(&st.log,
         &format!("**STARTUP FAILURE** activation lookup failure - {} ", act_name),
     );
     st.init.init_failure = true;

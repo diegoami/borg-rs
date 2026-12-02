@@ -65,7 +65,7 @@ pub fn borg_reincarnate_end(st: &mut BorgState) {
     engine::option_set(c"cheat_live", true);
 
     // Message
-    borg_note(st, "# Done respawning");
+    borg_note(&st.log, "# Done respawning");
 }
 
 /// Allow the borg to play continuously. Reset all values.
@@ -75,7 +75,7 @@ pub fn borg_reincarnate_start(st: &mut BorgState) {
     // clear out the old reactions
     crate::borg_messages_react::borg_clear_reactions(st);
 
-    borg_note(st, "# Respawning");
+    borg_note(&st.log, "# Respawning");
 
     // New character
     borg_execute(st, Command::NewCharacter);

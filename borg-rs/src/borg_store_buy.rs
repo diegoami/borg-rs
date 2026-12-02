@@ -197,7 +197,7 @@ fn note_desc(st: &mut BorgState, before: &str, item: &borg_item, after: &str) {
     let mut s = before.as_bytes().to_vec();
     s.extend(item.desc.iter().take_while(|&&c| c != 0).map(|&c| c as u8));
     s.extend_from_slice(after.as_bytes());
-    borg_note_bytes(st, &s);
+    borg_note_bytes(&st.log, &s);
 }
 
 /// `min_quantity` reading the Borg's own records from `me` (Track O, O4).
@@ -1489,7 +1489,7 @@ fn reset_money_scum(st: &mut BorgState, item: &borg_item) {
             "# Setting Money Scum to {}.",
             st.core.cfg[BORG_MONEY_SCUM_AMOUNT as usize]
         );
-        borg_note(st, &msg);
+        borg_note(&st.log, &msg);
     }
 
 }

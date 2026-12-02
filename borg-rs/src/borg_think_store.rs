@@ -100,7 +100,7 @@ fn note(st: &mut BorgState, parts: &[&[u8]]) {
     let s = parts.concat();
     // The town-visit dump reads this back as the reason for the decision.
     crate::borg_town_dump::record_reason(&s);
-    borg_note_bytes(st, &s);
+    borg_note_bytes(&st.log, &s);
 }
 
 /// `"# <what> '<ware>' at '<shop>'<after>"` for the goal ware.
@@ -512,10 +512,10 @@ fn store_choose_shop(st: &mut BorgState) -> bool {
                 i32::from(shop_num) + 1,
                 i32::from(st.borg.goal.shop) + 1
             );
-            borg_note_bytes(st, s.as_bytes());
+            borg_note_bytes(&st.log, s.as_bytes());
         } else {
             let s = format!("# Currently in preferred store '{}'.", i32::from(st.borg.goal.shop) + 1);
-            borg_note_bytes(st, s.as_bytes());
+            borg_note_bytes(&st.log, s.as_bytes());
         }
 
         /* Try to sell stuff */

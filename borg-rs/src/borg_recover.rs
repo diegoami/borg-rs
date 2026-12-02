@@ -81,7 +81,7 @@ pub fn borg_recover(st: &mut BorgState) -> bool {
     if need == BorgNeed::MetNeed {
         return true;
     } else if need == BorgNeed::UnmetNeed {
-        borg_note(st, "# Need to refuel but cant!");
+        borg_note(&st.log, "# Need to refuel but cant!");
     }
 
     /*** Do not recover when in danger ***/
@@ -125,7 +125,7 @@ pub fn borg_recover(st: &mut BorgState) -> bool {
             || borg_spell(st, HERBAL_CURING)
             || borg_spell(st, HOLY_WORD))
     {
-        borg_note(st, &format!("# Cure Stun - danger {p}"));
+        borg_note(&st.log, &format!("# Cure Stun - danger {p}"));
         return true;
     }
 
@@ -143,7 +143,7 @@ pub fn borg_recover(st: &mut BorgState) -> bool {
             || borg_spell(st, HERBAL_CURING)
             || borg_spell(st, HOLY_WORD))
     {
-        borg_note(st, &format!("# Cure Heavy Stun - danger {p}"));
+        borg_note(&st.log, &format!("# Cure Heavy Stun - danger {p}"));
         return true;
     }
 
@@ -156,7 +156,7 @@ pub fn borg_recover(st: &mut BorgState) -> bool {
             || borg_spell(st, HERBAL_CURING)
             || borg_spell(st, HOLY_WORD))
     {
-        borg_note(st, &format!("# Cure Cuts - danger {p}"));
+        borg_note(&st.log, &format!("# Cure Cuts - danger {p}"));
         return true;
     }
 
@@ -168,7 +168,7 @@ pub fn borg_recover(st: &mut BorgState) -> bool {
             || borg_spell(st, HERBAL_CURING)
             || borg_spell(st, CURE_POISON))
     {
-        borg_note(st, &format!("# Cure poison - danger {p}"));
+        borg_note(&st.log, &format!("# Cure poison - danger {p}"));
         return true;
     }
 
@@ -182,7 +182,7 @@ pub fn borg_recover(st: &mut BorgState) -> bool {
             || borg_spell(st, BERSERK_STRENGTH)
             || borg_spell(st, HOLY_WORD))
     {
-        borg_note(st, &format!("# Cure fear - danger {p}"));
+        borg_note(&st.log, &format!("# Cure fear - danger {p}"));
         return true;
     }
 
@@ -215,7 +215,7 @@ pub fn borg_recover(st: &mut BorgState) -> bool {
             || borg_spell(st, MINOR_HEALING)
             || borg_spell(st, HEROISM))
     {
-        borg_note(st, "# heal damage (recovering)");
+        borg_note(&st.log, "# heal damage (recovering)");
         return true;
     }
 
@@ -382,7 +382,7 @@ pub fn borg_recover(st: &mut BorgState) -> bool {
         && borg_flow_misc::borg_check_rest(st, st.borg.c.y, st.borg.c.x)
         && !borg_spell_okay(st, RECHARGING)
     {
-        borg_note(st, "# Resting to recharge a rod...");
+        borg_note(&st.log, "# Resting to recharge a rod...");
 
         // Reset the Bouncing-borg Timer
         st.borg.antibounce_count = 0;
@@ -421,7 +421,7 @@ pub fn borg_recover(st: &mut BorgState) -> bool {
     {
         // check for then call lite in dark room before resting
         if !borg_check_light_only(st) {
-            borg_note(st, "# Resting to recover HP/SP...");
+            borg_note(&st.log, "# Resting to recover HP/SP...");
 
             // Rest until done
             rest(st, b'&');
@@ -435,7 +435,7 @@ pub fn borg_recover(st: &mut BorgState) -> bool {
             return true;
         } else {
             // Must have been a dark room
-            borg_note(st, "# Lighted the darkened room instead of resting.");
+            borg_note(&st.log, "# Lighted the darkened room instead of resting.");
             return true;
         }
     }
@@ -452,7 +452,7 @@ pub fn borg_recover(st: &mut BorgState) -> bool {
         && st.borg.tr(BI_ISPOISONED) == 0
         && st.borg.tr(BI_FOOD) > 2
     {
-        borg_note(st, &format!("# Resting to gain Mana. (danger {p})..."));
+        borg_note(&st.log, &format!("# Resting to gain Mana. (danger {p})..."));
 
         // Rest until done
         rest(st, b'*');

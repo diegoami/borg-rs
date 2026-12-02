@@ -89,7 +89,7 @@ fn note_desc(st: &mut BorgState, before: &str, i: i32, after: &str) {
     let mut s = before.as_bytes().to_vec();
     s.extend_from_slice(&desc(&st.items.items[i as usize]));
     s.extend_from_slice(after.as_bytes());
-    borg_note_bytes(st, &s);
+    borg_note_bytes(&st.log, &s);
 }
 
 /// `OPT(player, birth_randarts)`
@@ -185,9 +185,9 @@ pub fn borg_destroy_floor(st: &mut BorgState) -> bool {
     let base = if take.kidx != 0 { engine::kind_base_name(take.kidx as usize) } else { None };
     if let Some(base) = base {
         let s = [b"# Destroying floor item ", base, engine::kind_name(take.kidx as usize)].concat();
-        borg_note_bytes(st, &s);
+        borg_note_bytes(&st.log, &s);
     } else {
-        borg_note(st, "# Destroying floor item.");
+        borg_note(&st.log, "# Destroying floor item.");
     }
 
     /* ignore it now */
@@ -1015,7 +1015,7 @@ pub fn borg_drop_hole(st: &mut BorgState, desperate: bool) -> bool {
     if b_i >= 0 {
         /* Debug */
         let gold = i64::from(st.borg.power) * 100 - i64::from(b_p);
-        borg_note(st, &format!("# Junking {} gold (full)", gold));
+        borg_note(&st.log, &format!("# Junking {} gold (full)", gold));
 
         /* Try to consume the junk */
         if borg_consume(st, b_i) {
@@ -1215,7 +1215,7 @@ pub fn borg_drop_slow(st: &mut BorgState) -> bool {
         /* Message */
         let gain = i64::from(b_p) - i64::from(st.borg.power);
         let value = st.items.items[b_i as usize].value;
-        borg_note(st, &format!("# Junking {} power (slow) value {}", gain, value));
+        borg_note(&st.log, &format!("# Junking {} power (slow) value {}", gain, value));
 
         /* Attempt to consume it */
         if borg_consume(st, b_i) {

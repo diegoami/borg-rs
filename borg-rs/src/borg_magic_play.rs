@@ -172,7 +172,7 @@ pub fn borg_play_magic(st: &mut BorgState, bored: bool) -> bool {
         let mut note = b"# Studying spell/prayer ".to_vec();
         note.extend_from_slice(as_.name.to_bytes());
         note.push(b'.');
-        borg_note_bytes(st, &note);
+        borg_note_bytes(&st.log, &note);
 
         // Learn the spell from the book
         let book = i32::from(st.borg.book_idx[as_.book as usize]);
@@ -218,7 +218,7 @@ pub fn borg_play_magic(st: &mut BorgState, bored: bool) -> bool {
         }
 
         // Note
-        borg_note(st, "# Testing untried spell/prayer");
+        borg_note(&st.log, "# Testing untried spell/prayer");
 
         // Use spell or prayer
         if borg_spell(st, as_.spell_enum) {

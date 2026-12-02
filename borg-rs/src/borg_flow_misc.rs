@@ -669,7 +669,7 @@ pub fn borg_flow_spastic(st: &mut BorgState, bored: bool) -> bool {
         let xtra = st.cave.grid(cx, cy).xtra;
 
         /* Take note */
-        borg_note(st, &format!("# Spastic Searching at ({cx},{cy})...value:{xtra}"));
+        borg_note(&st.log, &format!("# Spastic Searching at ({cx},{cy})...value:{xtra}"));
 
         /* Count searching */
         for i in 0..9 {
@@ -852,7 +852,7 @@ pub fn borg_flow_shop_entry(st: &mut BorgState, i: i32) -> bool {
     /* Re-enter a shop if needed */
     if x == st.borg.c.x && y == st.borg.c.y {
         /* Note */
-        borg_note(st, "# Re-entering a shop");
+        borg_note(&st.log, "# Re-entering a shop");
 
         /* Enter the store */
         borg_execute(st, Command::StayInPlace);
@@ -1033,7 +1033,7 @@ pub fn borg_twitchy(st: &mut BorgState) -> bool {
     let mut dir;
 
     /* This is a bad thing */
-    borg_note(st, "# Twitchy!");
+    borg_note(&st.log, "# Twitchy!");
 
     /* try to phase out of it */
     if borg_allow_teleport(st)

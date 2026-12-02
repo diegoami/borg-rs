@@ -109,26 +109,26 @@ pub fn borg_recall(st: &mut BorgState) -> bool {
                         && st.kills.race_death[st.borg.id.sauron as usize] != 0
                     {
                         // Do reset Depth
-                        borg_note(st, "# Resetting recall depth.");
+                        borg_note(&st.log, "# Resetting recall depth.");
                         borg_execute(st, Command::Yes);
                     } else if st.borg.tr(BI_CDEPTH) >= 100 && st.borg.tr(BI_KING) == 0 {
                         // Do not reset Depth
-                        borg_note(st, "# Not Resetting recall depth.");
+                        borg_note(&st.log, "# Not Resetting recall depth.");
                         borg_execute(st, Command::No);
                     } else if st.borg.tr(BI_MAXDEPTH) == 99 && st.prepared.numb_live_unique < 5 {
                         // Do reset Depth, cleaning up last uniques to hit
                         // Morgoth.
-                        borg_note(st, "# Resetting recall depth.");
+                        borg_note(&st.log, "# Resetting recall depth.");
                         borg_execute(st, Command::Yes);
                     } else {
                         // Do reset Depth
-                        borg_note(st, "# Resetting recall depth.");
+                        borg_note(&st.log, "# Resetting recall depth.");
                         borg_execute(st, Command::Yes);
                     }
                 } else {
                     // reset recall depth in dungeon?
                     // Do not reset Depth
-                    borg_note(st, "# Not resetting recall depth.");
+                    borg_note(&st.log, "# Not resetting recall depth.");
                     borg_execute(st, Command::No);
                 }
             }
@@ -452,10 +452,10 @@ pub fn borg_safe_to_phase(st: &mut BorgState, emergency: i32, turns: i32) -> boo
     // Too much danger
     // in an emergency try with extra danger allowed
     if n > emergency {
-        borg_note(st, &format!("# No Phase. scary squares: {n}"));
+        borg_note(&st.log, &format!("# No Phase. scary squares: {n}"));
         return false;
     } else {
-        borg_note(st, &format!("# Safe to Phase. scary squares: {n}"));
+        borg_note(&st.log, &format!("# Safe to Phase. scary squares: {n}"));
     }
 
     // Okay
@@ -513,7 +513,7 @@ fn borg_escape_stair(st: &mut BorgState) -> bool {
     // Usable stairs
     if u32::from(feat) == FEAT_LESS && !engine::player_opt(OPT_birth_force_descend) {
         // Take the stairs
-        borg_note(st, "# Escaping level via stairs.");
+        borg_note(&st.log, "# Escaping level via stairs.");
         borg_execute(st, Command::GoUp);
 
         // Success
@@ -718,7 +718,7 @@ pub fn borg_escape(st: &mut BorgState, b_q: i32) -> bool {
         && st.borg.tr(BI_CDEPTH) == 1
         && borg_teleport_off_level(st, true)
     {
-        borg_note(st, "# Attempting to leave via teleport level/deep descent");
+        borg_note(&st.log, "# Attempting to leave via teleport level/deep descent");
         return true;
     }
 
@@ -778,7 +778,7 @@ pub fn borg_escape(st: &mut BorgState, b_q: i32) -> bool {
                             || borg_spell_fail(st, PORTAL, tmp_allow_fail)))))
         {
             // Flee!
-            borg_note(st, "# Danger Level 1.");
+            borg_note(&st.log, "# Danger Level 1.");
             reset_antisummon(st);
             return true;
         }
@@ -797,7 +797,7 @@ pub fn borg_escape(st: &mut BorgState, b_q: i32) -> bool {
                 || borg_spell(st, PORTAL))
         {
             // Flee!
-            borg_note(st, "# Danger Level 1.1  Critical Attempt");
+            borg_note(&st.log, "# Danger Level 1.1  Critical Attempt");
             reset_antisummon(st);
             return true;
         }
@@ -810,7 +810,7 @@ pub fn borg_escape(st: &mut BorgState, b_q: i32) -> bool {
         {
             // Flee!
             phase_not_escape(st);
-            borg_note(st, "# Danger Level 1.2  Critical Phase");
+            borg_note(&st.log, "# Danger Level 1.2  Critical Phase");
             reset_antisummon(st);
             return true;
         }
@@ -822,7 +822,7 @@ pub fn borg_escape(st: &mut BorgState, b_q: i32) -> bool {
             && (borg_spell_fail(st, PHASE_DOOR, 15) || borg_spell(st, PORTAL))
         {
             // Flee!
-            borg_note(st, "# Danger Level 1.3  Critical Attempt");
+            borg_note(&st.log, "# Danger Level 1.3  Critical Attempt");
             reset_antisummon(st);
             return true;
         }
@@ -869,7 +869,7 @@ pub fn borg_escape(st: &mut BorgState, b_q: i32) -> bool {
                     || borg_use_staff(st, st.item_val.sv_staff_teleportation)))
         {
             // Flee!
-            borg_note(st, "# Danger Level 2.1");
+            borg_note(&st.log, "# Danger Level 2.1");
 
             // Success
             reset_antisummon(st);
@@ -884,7 +884,7 @@ pub fn borg_escape(st: &mut BorgState, b_q: i32) -> bool {
                 || borg_activate_item(st, st.act.tele_phase))
         {
             // Flee!
-            borg_note(st, "# Danger Level 2.2");
+            borg_note(&st.log, "# Danger Level 2.2");
             reset_antisummon(st);
             // Success
             return true;
@@ -911,7 +911,7 @@ pub fn borg_escape(st: &mut BorgState, b_q: i32) -> bool {
         {
             // Flee!
             phase_not_escape(st);
-            borg_note(st, "# Danger Level 3.1");
+            borg_note(&st.log, "# Danger Level 3.1");
             reset_antisummon(st);
 
             // Success
@@ -930,7 +930,7 @@ pub fn borg_escape(st: &mut BorgState, b_q: i32) -> bool {
                 || borg_activate_item(st, st.act.tele_phase))
         {
             // Flee!
-            borg_note(st, "# Danger Level 3.2");
+            borg_note(&st.log, "# Danger Level 3.2");
             reset_antisummon(st);
 
             // Success
@@ -947,7 +947,7 @@ pub fn borg_escape(st: &mut BorgState, b_q: i32) -> bool {
         {
             // Flee!
             phase_not_escape(st);
-            borg_note(st, "# Danger Level 3.3");
+            borg_note(&st.log, "# Danger Level 3.3");
             reset_antisummon(st);
 
             // Success
@@ -957,7 +957,7 @@ pub fn borg_escape(st: &mut BorgState, b_q: i32) -> bool {
         // Use Tport Level after the above attempts failed.
         if borg_teleport_off_level(st, false) {
             // Flee!
-            borg_note(st, "# Danger Level 3.4");
+            borg_note(&st.log, "# Danger Level 3.4");
             reset_antisummon(st);
 
             // Success
@@ -971,7 +971,7 @@ pub fn borg_escape(st: &mut BorgState, b_q: i32) -> bool {
             && !st.borg.status.vault
         {
             // Note
-            borg_note(st, "# Fleeing (failed to teleport)");
+            borg_note(&st.log, "# Fleeing (failed to teleport)");
 
             // Start fleeing
             st.borg.goal.set_fleeing(true);
@@ -983,7 +983,7 @@ pub fn borg_escape(st: &mut BorgState, b_q: i32) -> bool {
             && !st.borg.status.vault
         {
             // Flee!
-            borg_note(st, "# Leaving (failed to teleport)");
+            borg_note(&st.log, "# Leaving (failed to teleport)");
 
             // Start leaving
             st.borg.goal.set_leaving(true);
@@ -1011,7 +1011,7 @@ pub fn borg_escape(st: &mut BorgState, b_q: i32) -> bool {
         {
             // Flee!
             phase_not_escape(st);
-            borg_note(st, "# Danger Level 4.1");
+            borg_note(&st.log, "# Danger Level 4.1");
             reset_antisummon(st);
 
             // Success
@@ -1029,7 +1029,7 @@ pub fn borg_escape(st: &mut BorgState, b_q: i32) -> bool {
                 || borg_use_staff_fail(st, st.item_val.sv_staff_teleportation))
         {
             // Flee!
-            borg_note(st, "# Danger Level 4.2");
+            borg_note(&st.log, "# Danger Level 4.2");
             reset_antisummon(st);
 
             // Success
@@ -1044,7 +1044,7 @@ pub fn borg_escape(st: &mut BorgState, b_q: i32) -> bool {
             && !st.borg.status.vault
         {
             // Note
-            borg_note(st, "# Fleeing (failed to teleport)");
+            borg_note(&st.log, "# Fleeing (failed to teleport)");
 
             // Start fleeing
             st.borg.goal.set_fleeing(true);
@@ -1053,7 +1053,7 @@ pub fn borg_escape(st: &mut BorgState, b_q: i32) -> bool {
         // Flee now
         if !st.borg.goal.leaving && st.borg.near.unique == 0 && !st.borg.status.vault {
             // Flee!
-            borg_note(st, "# Leaving (failed to teleport)");
+            borg_note(&st.log, "# Leaving (failed to teleport)");
 
             // Start leaving
             st.borg.goal.set_leaving(true);
@@ -1070,7 +1070,7 @@ pub fn borg_escape(st: &mut BorgState, b_q: i32) -> bool {
         {
             // Flee!
             phase_not_escape(st);
-            borg_note(st, "# Danger Level 4.3");
+            borg_note(&st.log, "# Danger Level 4.3");
             reset_antisummon(st);
 
             // Success
@@ -1092,7 +1092,7 @@ pub fn borg_escape(st: &mut BorgState, b_q: i32) -> bool {
                     || borg_read_scroll(st, st.item_val.sv_scroll_phase_door)))
         {
             // Flee!
-            borg_note(st, "# Danger Level 5.1");
+            borg_note(&st.log, "# Danger Level 5.1");
             reset_antisummon(st);
 
             // Success
@@ -1110,7 +1110,7 @@ pub fn borg_escape(st: &mut BorgState, b_q: i32) -> bool {
                 || borg_use_staff_fail(st, st.item_val.sv_staff_teleportation))
         {
             // Flee!
-            borg_note(st, "# Danger Level 5.2");
+            borg_note(&st.log, "# Danger Level 5.2");
             reset_antisummon(st);
 
             // Success
@@ -1121,7 +1121,7 @@ pub fn borg_escape(st: &mut BorgState, b_q: i32) -> bool {
         // time to flee
         if !st.borg.goal.fleeing && st.borg.near.unique == 0 {
             // Note
-            borg_note(st, "# Fleeing (failed to teleport)");
+            borg_note(&st.log, "# Fleeing (failed to teleport)");
 
             // Start fleeing
             st.borg.goal.set_fleeing(true);
@@ -1130,7 +1130,7 @@ pub fn borg_escape(st: &mut BorgState, b_q: i32) -> bool {
         // Flee now
         if !st.borg.goal.leaving && st.borg.near.unique == 0 {
             // Flee!
-            borg_note(st, "# Leaving (failed to teleport)");
+            borg_note(&st.log, "# Leaving (failed to teleport)");
 
             // Start leaving
             st.borg.goal.set_leaving(true);
@@ -1146,7 +1146,7 @@ pub fn borg_escape(st: &mut BorgState, b_q: i32) -> bool {
         {
             // Flee!
             phase_not_escape(st);
-            borg_note(st, "# Danger Level 5.3");
+            borg_note(&st.log, "# Danger Level 5.3");
             reset_antisummon(st);
 
             // Success
@@ -1171,7 +1171,7 @@ pub fn borg_escape(st: &mut BorgState, b_q: i32) -> bool {
                     || borg_read_scroll(st, st.item_val.sv_scroll_phase_door)))
         {
             // Flee!
-            borg_note(st, "# Danger Level 6.1");
+            borg_note(&st.log, "# Danger Level 6.1");
             reset_antisummon(st);
 
             // Success
@@ -1188,7 +1188,7 @@ pub fn borg_escape(st: &mut BorgState, b_q: i32) -> bool {
                 || borg_use_staff_fail(st, st.item_val.sv_staff_teleportation))
         {
             // Flee!
-            borg_note(st, "# Danger Level 6.2");
+            borg_note(&st.log, "# Danger Level 6.2");
             reset_antisummon(st);
 
             // Success
@@ -1205,7 +1205,7 @@ pub fn borg_escape(st: &mut BorgState, b_q: i32) -> bool {
             || borg_spell_fail(st, PORTAL, allow_fail))
     {
         // Flee!
-        borg_note(st, "# Shoot N Scoot. (Danger Level 7.1)");
+        borg_note(&st.log, "# Shoot N Scoot. (Danger Level 7.1)");
         phase_not_escape(st);
         reset_antisummon(st);
 
@@ -1225,7 +1225,7 @@ pub fn borg_escape(st: &mut BorgState, b_q: i32) -> bool {
                     || borg_read_scroll(st, st.item_val.sv_scroll_phase_door)))
         {
             // Flee!
-            borg_note(st, "# Danger Level 8");
+            borg_note(&st.log, "# Danger Level 8");
             reset_antisummon(st);
 
             // no longer twitchy
@@ -1246,7 +1246,7 @@ pub fn borg_escape(st: &mut BorgState, b_q: i32) -> bool {
                 || borg_teleport_off_level(st, false))
         {
             // Flee!
-            borg_note(st, "# Danger Level 8");
+            borg_note(&st.log, "# Danger Level 8");
             reset_antisummon(st);
 
             // no longer twitchy

@@ -180,7 +180,7 @@ fn start_leaving_fleeing(st: &mut BorgState, why: &str) {
     /* Start leaving */
     if !st.borg.goal.leaving {
         /* Note */
-        borg_note(st, &format!("# Leaving ({why})"));
+        borg_note(&st.log, &format!("# Leaving ({why})"));
 
         /* Start leaving */
         st.borg.goal.set_leaving(true);
@@ -189,7 +189,7 @@ fn start_leaving_fleeing(st: &mut BorgState, why: &str) {
     /* Start fleeing */
     if !st.borg.goal.fleeing {
         /* Note */
-        borg_note(st, &format!("# Fleeing ({why})"));
+        borg_note(&st.log, &format!("# Fleeing ({why})"));
 
         /* Start fleeing */
         st.borg.goal.set_fleeing(true);
@@ -233,7 +233,7 @@ fn borg_think_dungeon_brave(st: &mut BorgState) -> bool {
     /* Usable stairs */
     if feat_at(st, st.borg.c.x, st.borg.c.y) == FEAT_MORE {
         /* Take the stairs */
-        borg_note(st, "# Fleeing via stairs.");
+        borg_note(&st.log, "# Fleeing via stairs.");
         borg_execute(st, Command::GoDown);
 
         /* Success */
@@ -257,7 +257,7 @@ fn borg_think_dungeon_brave(st: &mut BorgState) -> bool {
 
         /* Try to find some stairs up */
         if borg_flow_stair_less(st, GOAL_FLEE, false) {
-            borg_note(st, "# Looking for stairs. Goal_less, brave.");
+            borg_note(&st.log, "# Looking for stairs. Goal_less, brave.");
             return true;
         }
     }
@@ -276,7 +276,7 @@ fn borg_think_dungeon_brave(st: &mut BorgState) -> bool {
         }
 
         if st.borg.stair_less {
-            borg_note(st, "# Fleeing and leaving the level. Brave Thinking.");
+            borg_note(&st.log, "# Fleeing and leaving the level. Brave Thinking.");
         }
 
         /* Go down if fleeing or prepared. */
@@ -293,7 +293,7 @@ fn borg_think_dungeon_brave(st: &mut BorgState) -> bool {
 
         /* Try to find some stairs up */
         if st.borg.stair_less && borg_flow_stair_less(st, GOAL_FLEE, false) {
-            borg_note(st, "# Looking for stairs. Flee, brave.");
+            borg_note(&st.log, "# Looking for stairs. Flee, brave.");
             return true;
         }
 
@@ -490,7 +490,7 @@ fn borg_check_breeders(st: &mut BorgState) -> bool {
         /* Ignore monsters from caution */
         if !st.borg.goal.ignoring && borg_timer(st, st.borg.time.level) >= 2500 {
             /* Flee */
-            borg_note(st, "# Ignoring breeders (no recall)");
+            borg_note(&st.log, "# Ignoring breeders (no recall)");
 
             /* Ignore multipliers */
             st.borg.goal.set_ignoring(true);
@@ -509,7 +509,7 @@ fn borg_check_breeders(st: &mut BorgState) -> bool {
 fn boost_bravery(st: &mut BorgState, n: i32, to: i32, before: impl FnOnce(&mut BorgState)) -> bool {
     /* Note */
     let from = st.borg.avoidance;
-    borg_note(st, &format!("# Boosting bravery ({n}) from {from} to {to}!"));
+    borg_note(&st.log, &format!("# Boosting bravery ({n}) from {from} to {to}!"));
 
     /* Ignore some danger */
     st.borg.avoidance = to as i16;
@@ -737,7 +737,7 @@ fn dungeon_viewing_delay(st: &mut BorgState) -> bool {
 fn dungeon_redraw(st: &mut BorgState) -> bool {
     /* redraw the screen if we need to */
     if st.borg.status.redraw {
-        borg_note(st, "#  Redrawing screen.");
+        borg_note(&st.log, "#  Redrawing screen.");
         engine::do_cmd_redraw(st);
         st.borg.status.redraw = false;
     }
@@ -830,7 +830,7 @@ fn dungeon_leash(st: &mut BorgState) -> bool {
             /* Return to Stairs */
             if !st.borg.goal.less {
                 /* Note */
-                borg_note(st, &format!("# Return to Stair (wandered too far.  Leash: {leash})"));
+                borg_note(&st.log, &format!("# Return to Stair (wandered too far.  Leash: {leash})"));
 
                 /* Start returning */
                 st.borg.goal.set_less(true);
@@ -839,7 +839,7 @@ fn dungeon_leash(st: &mut BorgState) -> bool {
         /* Clear the flag to Return to the upstair-- we are close enough now */
         else if st.borg.goal.less && b_j < 3 {
             /* Note */
-            borg_note(st, "# Close enough to Stair.");
+            borg_note(&st.log, "# Close enough to Stair.");
 
             /* Clear the flag */
             st.borg.goal.set_less(false);
@@ -862,7 +862,7 @@ fn dungeon_correct_depth(st: &mut BorgState) -> bool {
         !prepared_null(st, d)
     } {
         /* Note */
-        borg_note(st, "# Needing to get back on correct depth");
+        borg_note(&st.log, "# Needing to get back on correct depth");
 
         /* Start returning */
         st.borg.goal.set_less(true);
@@ -1151,7 +1151,7 @@ fn dungeon_stair_hug(st: &mut BorgState) -> bool {
                 /* if not dangerous, wait here */
                 if borg_danger(st, st.borg.c.y, st.borg.c.x, 1, true, false) == 0 {
                     /* rest here a moment */
-                    borg_note(st, "# Resting on stair to gain Mana.");
+                    borg_note(&st.log, "# Resting on stair to gain Mana.");
                     borg_execute(st, Command::Hold);
                     return true;
                 }
@@ -1176,7 +1176,7 @@ fn dungeon_stair_hug(st: &mut BorgState) -> bool {
                 /* if not dangerous, wait here */
                 if borg_danger(st, st.borg.c.y, st.borg.c.x, 1, true, false) == 0 {
                     /* rest here a moment */
-                    borg_note(st, "# Resting on town stair to gain Mana.");
+                    borg_note(&st.log, "# Resting on town stair to gain Mana.");
                     borg_execute(st, Command::Hold);
                     return true;
                 }
@@ -1190,7 +1190,7 @@ fn dungeon_stair_hug(st: &mut BorgState) -> bool {
 
         /* Try to find some stairs up */
         if borg_flow_stair_less(st, GOAL_FLEE, true) {
-            borg_note(st, "# Looking for stairs. Stair hugging.");
+            borg_note(&st.log, "# Looking for stairs. Stair hugging.");
             return true;
         }
     }
@@ -1206,7 +1206,7 @@ fn dungeon_broke_in_town(st: &mut BorgState) -> bool {
         && st.borg.tr(BI_GOLD) < 10
         && borg_count_sell(st) < 5
     {
-        borg_note(st, "# Nothing to sell in town (leaving).");
+        borg_note(&st.log, "# Nothing to sell in town (leaving).");
         st.borg.goal.set_leaving(true);
 
         /* Continue fleeing the level */
@@ -1239,7 +1239,7 @@ fn dungeon_return_to_stair(st: &mut BorgState) -> bool {
 
         /* Try to find some stairs up */
         if borg_flow_stair_less(st, GOAL_FLEE, false) {
-            borg_note(st, "# Looking for stairs. Goal_less, Fleeing.");
+            borg_note(&st.log, "# Looking for stairs. Goal_less, Fleeing.");
             return true;
         }
     }
@@ -1256,7 +1256,7 @@ fn dungeon_flee_level(st: &mut BorgState) -> bool {
             st.borg.stair_less = false;
         }
 
-        borg_note(st, "# Fleeing and leaving the level. (Looking for any stair)");
+        borg_note(&st.log, "# Fleeing and leaving the level. (Looking for any stair)");
 
         /* Continue fleeing the level */
         if borg_flow_old(st, GOAL_FLEE) {
@@ -1270,7 +1270,7 @@ fn dungeon_flee_level(st: &mut BorgState) -> bool {
 
         /* Try to find some stairs up */
         if borg_flow_stair_less(st, GOAL_FLEE, false) {
-            borg_note(st, "# Looking for stairs. Fleeing.");
+            borg_note(&st.log, "# Looking for stairs. Fleeing.");
             return true;
         }
 
@@ -1485,7 +1485,7 @@ fn dungeon_leave_level_goal(st: &mut BorgState) -> bool {
         || borg_trip::legacy_sale_hold(st)
     {
         if st.borg.ready_morgoth == 0 && !force_descend() {
-            borg_note(st, "# Fleeing and leaving the level (Looking for Up Stair).");
+            borg_note(&st.log, "# Fleeing and leaving the level (Looking for Up Stair).");
             st.borg.stair_less = true;
         }
 
@@ -1502,7 +1502,7 @@ fn dungeon_leave_level_goal(st: &mut BorgState) -> bool {
 
         /* Try to find some stairs up */
         if st.borg.stair_less && borg_flow_stair_less(st, GOAL_FLEE, false) {
-            borg_note(st, "# Looking for stairs. Goal_Leaving.");
+            borg_note(&st.log, "# Looking for stairs. Goal_Leaving.");
 
             return true;
         }
@@ -1549,7 +1549,7 @@ fn dungeon_power_dive(st: &mut BorgState) -> bool {
         /* Attempt to use those stairs */
         if st.borg.stair_more && borg_flow_stair_more(st, GOAL_BORE, true, false) {
             /* Leave a note */
-            borg_note(st, "# Powerdiving.");
+            borg_note(&st.log, "# Powerdiving.");
             return true;
         }
     }
@@ -1793,7 +1793,7 @@ fn dungeon_wait_for_recall(st: &mut BorgState) -> bool {
         && borg_danger(st, st.borg.c.y, st.borg.c.x, 1, true, false) <= 0
     {
         /* Take note */
-        borg_note(st, "# Waiting for Recall...");
+        borg_note(&st.log, "# Waiting for Recall...");
 
         /* Rest until done */
         borg_execute(st, Command::RestTurns(9));
@@ -1844,7 +1844,7 @@ fn dungeon_count_twitch_phase(st: &mut BorgState) -> bool {
 fn dungeon_twitch_phase(st: &mut BorgState) -> bool {
     /* Phase to get out of being twitchy up to 3 times per level. */
     if st.borg.times_twitch < 3 {
-        borg_note(st, "# Considering Phase (twitchy)");
+        borg_note(&st.log, "# Considering Phase (twitchy)");
 
         /* Phase */
         if borg_allow_teleport(st)
@@ -1969,7 +1969,7 @@ fn dungeon_twitch_teleport(st: &mut BorgState) -> bool {
                 })
         {
             /* Success */
-            borg_note(st, "# Teleport (twitchy)");
+            borg_note(&st.log, "# Teleport (twitchy)");
             return true;
         }
     }
@@ -1980,7 +1980,7 @@ fn dungeon_twitch_recall(st: &mut BorgState) -> bool {
     /* Recall to town */
     if st.borg.tr(BI_CDEPTH) != 0 && borg_recall(st) {
         /* Note */
-        borg_note(st, "# Recalling (twitchy)");
+        borg_note(&st.log, "# Recalling (twitchy)");
 
         /* Success */
         return true;

@@ -512,7 +512,7 @@ fn update_map_grid(st: &mut BorgState, x: i32, y: i32) {
                 st.borg.c.y,
                 st.borg.c.x
             );
-            borg_note(st, &note);
+            borg_note(&st.log, &note);
             crate::borg_think::borg_oops(st, "too many objects...");
         }
 
@@ -688,12 +688,12 @@ fn borg_fear_regional(
 
     // Messages
     if seen_guy {
-        borg_note(st, &format!("# Fearing region value {k}."));
+        borg_note(&st.log, &format!("# Fearing region value {k}."));
     } else {
         let mut note =
             format!("# Fearing region ({y},{x}) value {k} because of a non-LOS ").into_bytes();
         note.extend_from_slice(pct_s(args(who)));
-        borg_note_bytes(st, &note);
+        borg_note_bytes(&st.log, &note);
         st.borg.need_shift_panel = true;
     }
 
@@ -1010,7 +1010,7 @@ fn borg_fear_spell(st: &mut BorgState, i: i32) -> i32 {
             RSF_S_UNIQUE => p += 50,
             _ => {
                 p += 1000;
-                borg_note(st, "# Mystery attack.  BUG.");
+                borg_note(&st.log, "# Mystery attack.  BUG.");
             }
         }
     }
@@ -1036,14 +1036,14 @@ fn borg_handle_self(st: &mut BorgState, s: &[u8]) {
 
     if st.update.failure {
         // Handle failure
-        borg_note(st, "# Something failed");
+        borg_note(&st.log, "# Something failed");
     } else if s.starts_with(b"lite") {
         // Handle "call lite"
         let note = format!(
             "# Called lite at ({},{})",
             st.update.old_c.y, st.update.old_c.x
         );
-        borg_note(st, &note);
+        borg_note(&st.log, &note);
 
         // If not holding a lite, then glow adjacent grids. The spells do
         // some goofy radius thing.
@@ -1075,34 +1075,34 @@ fn borg_handle_self(st: &mut BorgState, s: &[u8]) {
         }
     } else if ok && s.starts_with(b"wall") {
         // Handle "detect walls"
-        borg_note(st, &format!("# Detected walls {range}"));
+        borg_note(&st.log, &format!("# Detected walls {range}"));
         st.update.mark4(Detect::Wall, q_y, q_x, true);
     } else if ok && s.starts_with(b"trap") {
         // Handle "detect traps"
-        borg_note(st, &format!("# Detected traps {range}"));
+        borg_note(&st.log, &format!("# Detected traps {range}"));
         st.update.mark4(Detect::Trap, q_y, q_x, true);
     } else if ok && s.starts_with(b"door") {
         // Handle "detect doors"
-        borg_note(st, &format!("# Detected doors {range}"));
+        borg_note(&st.log, &format!("# Detected doors {range}"));
         st.update.mark4(Detect::Door, q_y, q_x, true);
     } else if ok && s.starts_with(b"both") {
         // Handle "detect traps and doors"
-        borg_note(st, &format!("# Detected traps and doors {range}"));
+        borg_note(&st.log, &format!("# Detected traps and doors {range}"));
         st.update.mark4(Detect::Trap, q_y, q_x, true);
         st.update.mark4(Detect::Door, q_y, q_x, true);
     } else if ok && s.starts_with(b"TDE") {
         // Handle "detect traps and doors and evil"
-        borg_note(st, &format!("# Detected traps, doors & evil {range}"));
+        borg_note(&st.log, &format!("# Detected traps, doors & evil {range}"));
         st.update.mark4(Detect::Trap, q_y, q_x, true);
         st.update.mark4(Detect::Door, q_y, q_x, true);
         st.update.mark4(Detect::Evil, q_y, q_x, true);
     } else if ok && s.starts_with(b"evil") {
         // Handle DETECT_EVIL
-        borg_note(st, &format!("# Detected evil {range}"));
+        borg_note(&st.log, &format!("# Detected evil {range}"));
         st.update.mark4(Detect::Evil, q_y, q_x, true);
     } else if ok && s.starts_with(b"obj") {
         // Handle "detect objects"
-        borg_note(st, &format!("# Detected objects {range}"));
+        borg_note(&st.log, &format!("# Detected objects {range}"));
         st.update.mark4(Detect::Obj, q_y, q_x, true);
     }
 }
@@ -1418,8 +1418,7 @@ pub fn borg_update(st: &mut BorgState) {
             let feat = u32::from(st.cave.grid(x, y).feat);
             if feat == FEAT_OPEN || feat == FEAT_BROKEN {
                 // This door was not opened by me
-                borg_note(
-                    st,
+                borg_note(&st.log,
                     &format!("# Monster opened door at {y},{x}.  That's scary."),
                 );
                 st.borg.mon.scary = true;
@@ -1574,7 +1573,7 @@ fn expire_kills(st: &mut BorgState) {
                 note.extend_from_slice(
                     format!("' ({}) at ({},{})", kill.r_idx, kill.pos.y, kill.pos.x).as_bytes(),
                 );
-                borg_note_bytes(st, &note);
+                borg_note_bytes(&st.log, &note);
 
                 // Kill the monster
                 borg_delete_kill(st, i);
@@ -1613,7 +1612,7 @@ fn expire_takes(st: &mut BorgState) {
                 note.extend_from_slice(
                     format!("' ({}) at ({},{})", engine::kind(kidx).kidx, ty, tx).as_bytes(),
                 );
-                borg_note_bytes(st, &note);
+                borg_note_bytes(&st.log, &note);
 
                 // Kill the object
                 borg_delete_take(st, i);
@@ -1634,7 +1633,7 @@ fn handle_messages(st: &mut BorgState) -> i32 {
         let mut note = b"# ".to_vec();
         note.extend_from_slice(pct_s(&msg_text(st, i)));
         note.extend_from_slice(b" (+)");
-        borg_note_bytes(st, &note);
+        borg_note_bytes(&st.log, &note);
         i += 1;
     }
 
@@ -1866,7 +1865,7 @@ fn created_traps_here(st: &mut BorgState) {
     }
 
     // Leave a note
-    borg_note(st, "# Logging need for use of Detect Traps.");
+    borg_note(&st.log, "# Logging need for use of Detect Traps.");
 
     // Mark Adjacent grids to borg as Traps
     for ii in 0..8 {
@@ -1886,7 +1885,7 @@ fn created_traps_here(st: &mut BorgState) {
             st.cave.grid_mut(x, y).trap = true;
 
             // Leave a note
-            borg_note(st, &format!("# Assuming a Traps at ({y},{x})."));
+            borg_note(&st.log, &format!("# Assuming a Traps at ({y},{x})."));
         }
     }
 }
@@ -2241,8 +2240,7 @@ fn old_level(st: &mut BorgState) {
         // Morgoth has not been seen in a long time
         if st.borg.mon.unique == st.borg.id.morgoth && borg_timer(st, st.borg.time.morgoth) > 500 {
             let t = borg_timer(st, st.borg.time.morgoth);
-            borg_note(
-                st,
+            borg_note(&st.log,
                 &format!("# Morgoth has not been seen in {t} turns.  Going to hunt him."),
             );
             st.borg.near.morgoth = false;
@@ -2251,8 +2249,7 @@ fn old_level(st: &mut BorgState) {
         // Morgoth has not been seen in a very long time
         if borg_timer(st, st.borg.time.morgoth) > 2500 {
             let t = borg_timer(st, st.borg.time.morgoth);
-            borg_note(
-                st,
+            borg_note(&st.log,
                 &format!("# Morgoth has not been seen in {t} turns.  No show."),
             );
             st.borg.mon.unique = 0;
@@ -2416,7 +2413,7 @@ fn handle_late_messages(st: &mut BorgState, hit_dist: i32) {
         let mut note = b"# ".to_vec();
         note.extend_from_slice(pct_s(&msg_text(st, i)));
         note.extend_from_slice(format!(" ({})", st.msgs.use_[idx(i)]).as_bytes());
-        borg_note_bytes(st, &note);
+        borg_note_bytes(&st.log, &note);
         i += 1;
     }
 }

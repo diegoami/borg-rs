@@ -107,7 +107,7 @@ fn rod_ok(st: &BorgState, rod_good: bool) -> bool {
 /// `borg.goal.leaving = true` with its note, if not leaving yet.
 fn start_leaving(st: &mut BorgState, why: &str) {
     if !st.borg.goal.leaving {
-        borg_note(st, why);
+        borg_note(&st.log, why);
         st.borg.goal.set_leaving(true);
     }
 }
@@ -115,7 +115,7 @@ fn start_leaving(st: &mut BorgState, why: &str) {
 /// `borg.goal.fleeing = true` with its note, if not fleeing yet.
 fn start_fleeing(st: &mut BorgState, why: &str) {
     if !st.borg.goal.fleeing {
-        borg_note(st, why);
+        borg_note(&st.log, why);
         st.borg.goal.set_fleeing(true);
     }
 }
@@ -220,7 +220,7 @@ fn borg_heal(st: &mut BorgState, danger: i32) -> bool {
             && danger - heal_heal < st.borg.tr(BI_CURHP)
             && borg_quaff_potion(st, st.item_val.sv_potion_healing)
         {
-            borg_note(st, "# Fixing Confusion. Level 1");
+            borg_note(&st.log, "# Fixing Confusion. Level 1");
             return true;
         }
         if pct_down >= 85
@@ -228,7 +228,7 @@ fn borg_heal(st: &mut BorgState, danger: i32) -> bool {
             && (borg_quaff_potion(st, st.item_val.sv_potion_star_healing)
                 || borg_quaff_potion(st, st.item_val.sv_potion_life))
         {
-            borg_note(st, "# Fixing Confusion. Level 1.a");
+            borg_note(&st.log, "# Fixing Confusion. Level 1.a");
             return true;
         }
         if danger < st.borg.tr(BI_CURHP) + csw_heal
@@ -240,7 +240,7 @@ fn borg_heal(st: &mut BorgState, danger: i32) -> bool {
                 || borg_activate_item(st, st.act.cure_confusion)
                 || borg_use_staff_fail(st, st.item_val.sv_staff_curing))
         {
-            borg_note(st, "# Fixing Confusion. Level 2");
+            borg_note(&st.log, "# Fixing Confusion. Level 2");
             return true;
         }
 
@@ -255,14 +255,14 @@ fn borg_heal(st: &mut BorgState, danger: i32) -> bool {
                 && (borg_quaff_crit(st, true)
                     || borg_quaff_potion(st, st.item_val.sv_potion_healing))
             {
-                borg_note(st, "# Fixing Confusion. Level 3");
+                borg_note(&st.log, "# Fixing Confusion. Level 3");
                 return true;
             }
             // However, if I am in really big trouble and there is no way
             // I am going to be able to survive another round, take my
             // chances on the staff.
             else if danger > avoidance(st) * 2 {
-                borg_note(st, "# Too scary to fix Confusion. Level 4");
+                borg_note(&st.log, "# Too scary to fix Confusion. Level 4");
                 return false;
             }
         } else {
@@ -272,7 +272,7 @@ fn borg_heal(st: &mut BorgState, danger: i32) -> bool {
                 || borg_quaff_potion(st, st.item_val.sv_potion_cure_serious)
                 || borg_quaff_potion(st, st.item_val.sv_potion_healing)
             {
-                borg_note(st, "# Fixing Confusion. Level 5");
+                borg_note(&st.log, "# Fixing Confusion. Level 5");
                 return true;
             }
         }
@@ -302,7 +302,7 @@ fn borg_heal(st: &mut BorgState, danger: i32) -> bool {
                 || borg_use_staff_fail(st, st.item_val.sv_staff_curing)
                 || borg_quaff_potion(st, st.item_val.sv_potion_healing))
         {
-            borg_note(st, "# Fixing Blindness.");
+            borg_note(&st.log, "# Fixing Blindness.");
             return true;
         }
     }
@@ -312,7 +312,7 @@ fn borg_heal(st: &mut BorgState, danger: i32) -> bool {
         && (hp_down >= 400 || (danger > st.borg.tr(BI_CURHP) * 5 && hp_down > 100))
         && borg_quaff_potion(st, st.item_val.sv_potion_star_healing)
     {
-        borg_note(st, "# Fixing Confusion/Blind.");
+        borg_note(&st.log, "# Fixing Confusion/Blind.");
         return true;
     }
 
@@ -341,7 +341,7 @@ fn borg_heal(st: &mut BorgState, danger: i32) -> bool {
             || borg_quaff_potion(st, st.item_val.sv_potion_life)
             || borg_zap_rod(st, st.item_val.sv_rod_healing))
     {
-        borg_note(st, "# Healing in Questor Combat.");
+        borg_note(&st.log, "# Healing in Questor Combat.");
         return true;
     }
 
@@ -352,7 +352,7 @@ fn borg_heal(st: &mut BorgState, danger: i32) -> bool {
         && (borg_use_staff_fail(st, st.item_val.sv_staff_the_magi)
             || borg_activate_item(st, st.act.staff_magi))
     {
-        borg_note(st, "# Use Magi Staff");
+        borg_note(&st.log, "# Use Magi Staff");
         return true;
     }
     // blowing potions is harder
@@ -369,7 +369,7 @@ fn borg_heal(st: &mut BorgState, danger: i32) -> bool {
             || borg_activate_item(st, st.act.restore_mana)
             || borg_activate_item(st, st.act.staff_magi))
     {
-        borg_note(st, "# Restored My Mana");
+        borg_note(&st.log, "# Restored My Mana");
         return true;
     }
 
@@ -390,7 +390,7 @@ fn borg_heal(st: &mut BorgState, danger: i32) -> bool {
         && (borg_eat(st, TV_MUSHROOM as i32, st.item_val.sv_mush_restoring)
             || borg_activate_item(st, st.act.restore_all))
     {
-        borg_note(st, "# Trying to fix stats in combat.");
+        borg_note(&st.log, "# Trying to fix stats in combat.");
         return true;
     }
 
@@ -443,7 +443,7 @@ fn borg_heal(st: &mut BorgState, danger: i32) -> bool {
             || borg_quaff_potion(st, st.item_val.sv_potion_cure_light)
             || borg_activate_item(st, st.act.cure_light))
     {
-        borg_note(st, "# Healing Level 1.");
+        borg_note(&st.log, "# Healing Level 1.");
         return true;
     }
     // Cure Serious Wounds (40)
@@ -454,7 +454,7 @@ fn borg_heal(st: &mut BorgState, danger: i32) -> bool {
         && (borg_quaff_potion(st, st.item_val.sv_potion_cure_serious)
             || borg_activate_item(st, st.act.cure_serious))
     {
-        borg_note(st, "# Healing Level 2.");
+        borg_note(&st.log, "# Healing Level 2.");
         return true;
     }
 
@@ -464,7 +464,7 @@ fn borg_heal(st: &mut BorgState, danger: i32) -> bool {
         && ccw_heal > danger / 3 // No rope-a-doping
         && (borg_activate_item(st, st.act.cure_critical) || borg_quaff_crit(st, false))
     {
-        borg_note(st, "# Healing Level 3.");
+        borg_note(&st.log, "# Healing Level 3.");
         return true;
     }
 
@@ -475,7 +475,7 @@ fn borg_heal(st: &mut BorgState, danger: i32) -> bool {
         && danger < ccw_heal
         && borg_quaff_crit(st, true)
     {
-        borg_note(st, "# Healing Level 5.");
+        borg_note(&st.log, "# Healing Level 5.");
         return true;
     }
 
@@ -486,7 +486,7 @@ fn borg_heal(st: &mut BorgState, danger: i32) -> bool {
         && pct_down >= 20
         && borg_quaff_potion(st, st.item_val.sv_potion_cure_critical)
     {
-        borg_note(st, "# Healing Level 5B.");
+        borg_note(&st.log, "# Healing Level 5B.");
         return true;
     }
 
@@ -503,7 +503,7 @@ fn borg_heal(st: &mut BorgState, danger: i32) -> bool {
             || borg_use_staff_fail(st, st.item_val.sv_staff_healing)
             || borg_spell_fail(st, HEALING, allow_fail))
     {
-        borg_note(st, "# Healing Level 6.");
+        borg_note(&st.log, "# Healing Level 6.");
         return true;
     }
 
@@ -530,7 +530,7 @@ fn borg_heal(st: &mut BorgState, danger: i32) -> bool {
             || borg_zap_rod(st, st.item_val.sv_rod_healing)
             || borg_quaff_potion(st, st.item_val.sv_potion_healing))
     {
-        borg_note(st, "# Healing Level 7.");
+        borg_note(&st.log, "# Healing Level 7.");
         return true;
     }
 
@@ -549,7 +549,7 @@ fn borg_heal(st: &mut BorgState, danger: i32) -> bool {
             || borg_activate_item(st, st.act.heal2)
             || borg_activate_item(st, st.act.heal3))
     {
-        borg_note(st, "# Healing Level 8.");
+        borg_note(&st.log, "# Healing Level 8.");
         return true;
     }
 
@@ -572,7 +572,7 @@ fn borg_heal(st: &mut BorgState, danger: i32) -> bool {
                     || borg_quaff_potion(st, st.item_val.sv_potion_healing)
                     || borg_quaff_potion(st, st.item_val.sv_potion_life))))
     {
-        borg_note(st, "# Healing Level 9.");
+        borg_note(&st.log, "# Healing Level 9.");
         return true;
     }
 
@@ -587,7 +587,7 @@ fn borg_heal(st: &mut BorgState, danger: i32) -> bool {
             || borg_quaff_potion(st, st.item_val.sv_potion_star_healing)
             || borg_quaff_potion(st, st.item_val.sv_potion_life))
     {
-        borg_note(st, "# Healing Level 10.");
+        borg_note(&st.log, "# Healing Level 10.");
         return true;
     }
 
@@ -621,7 +621,7 @@ fn borg_heal(st: &mut BorgState, danger: i32) -> bool {
             || borg_spell_fail(st, HOLY_WORD, 60)
             || borg_use_staff_fail(st, st.item_val.sv_staff_healing)
         {
-            borg_note(st, "# Curing.");
+            borg_note(&st.log, "# Curing.");
             return true;
         }
 
@@ -630,7 +630,7 @@ fn borg_heal(st: &mut BorgState, danger: i32) -> bool {
             && (borg_quaff_potion(st, st.item_val.sv_potion_restore_mana)
                 || borg_activate_item(st, st.act.restore_mana))
         {
-            borg_note(st, "# Curing next round.");
+            borg_note(&st.log, "# Curing next round.");
             return true;
         }
     }
@@ -652,7 +652,7 @@ fn borg_heal(st: &mut BorgState, danger: i32) -> bool {
             // borg_keypress('y');
 
             // Flee!
-            borg_note(st, "# Emergency Cure Poison! Gasp!!!....");
+            borg_note(&st.log, "# Emergency Cure Poison! Gasp!!!....");
 
             return true;
         }
@@ -680,7 +680,7 @@ fn borg_heal(st: &mut BorgState, danger: i32) -> bool {
                 || borg_quaff_potion(st, st.item_val.sv_potion_life)
                 || borg_quaff_potion(st, st.item_val.sv_potion_healing))
         {
-            borg_note(st, "# Healing. Curing section.");
+            borg_note(&st.log, "# Healing. Curing section.");
             return true;
         }
 
@@ -732,7 +732,7 @@ fn borg_heal(st: &mut BorgState, danger: i32) -> bool {
                 || borg_quaff_potion(st, st.item_val.sv_potion_star_healing)
                 || borg_quaff_potion(st, st.item_val.sv_potion_life))
         {
-            borg_note(st, "# Healing.  Bleeding.");
+            borg_note(&st.log, "# Healing.  Bleeding.");
             return true;
         }
 
@@ -742,7 +742,7 @@ fn borg_heal(st: &mut BorgState, danger: i32) -> bool {
             // borg_keypress('y');
 
             // Flee!
-            borg_note(st, "# Emergency Wound Patch! Gasp!!!....");
+            borg_note(&st.log, "# Emergency Wound Patch! Gasp!!!....");
 
             return true;
         }
@@ -772,7 +772,7 @@ fn note_standing(st: &mut BorgState) -> (bool, bool) {
         let iu = i as usize;
         if st.glyph.track.y[iu] == st.borg.c.y && st.glyph.track.x[iu] == st.borg.c.x {
             // if standing on one
-            borg_note(st, "# Standing on Glyph");
+            borg_note(&st.log, "# Standing on Glyph");
         }
         i += 1;
     }
@@ -782,7 +782,7 @@ fn note_standing(st: &mut BorgState) -> (bool, bool) {
         let iu = i as usize;
         if st.stairs.less.y[iu] == st.borg.c.y && st.stairs.less.x[iu] == st.borg.c.x {
             // if standing on one
-            borg_note(st, "# Standing on up-stairs");
+            borg_note(&st.log, "# Standing on up-stairs");
             on_upstair = false;
         }
         i += 1;
@@ -793,7 +793,7 @@ fn note_standing(st: &mut BorgState) -> (bool, bool) {
         let iu = i as usize;
         if st.stairs.more.y[iu] == st.borg.c.y && st.stairs.more.x[iu] == st.borg.c.x {
             // if standing on one
-            borg_note(st, "# Standing on dn-stairs");
+            borg_note(&st.log, "# Standing on dn-stairs");
             on_dnstair = false;
         }
         i += 1;
@@ -840,7 +840,7 @@ fn desperate_flow(st: &mut BorgState, up: bool, why: &str) -> bool {
     };
     if ok {
         // Note
-        borg_note(st, why);
+        borg_note(&st.log, why);
 
         st.borg.status.desperate = false;
         return true;
@@ -1096,7 +1096,7 @@ fn retreat(st: &mut BorgState, pos_danger: i32, borg_surround: bool) -> bool {
             "# Retreating to {},{} (distance {}) via {},{} ({} > {})",
             b_y, b_x, b_r, st.borg.goal.g.y, st.borg.goal.g.x, pos_danger, b_p
         );
-        borg_note(st, &note);
+        borg_note(&st.log, &note);
 
         // Strategic retreat
         borg_execute(st, Command::Move(b_d));
@@ -1278,7 +1278,7 @@ fn back_away(st: &mut BorgState, pos_danger: i32, borg_surround: bool) -> bool {
             "# Backing up to {},{} ({} > {})",
             st.borg.goal.g.x, st.borg.goal.g.y, pos_danger, g_k
         );
-        borg_note(st, &note);
+        borg_note(&st.log, &note);
 
         // Back away from danger
         borg_execute(st, Command::Move(i32::from(engine::ddd(bi))));
@@ -1428,14 +1428,14 @@ pub fn borg_caution(st: &mut BorgState) -> bool {
             || borg_read_scroll(st, st.item_val.sv_scroll_teleport_level)
             || borg_activate_item(st, st.act.tele_level)
         {
-            borg_note(st, "# Rising one dlevel (Not ready for Morgoth)");
+            borg_note(&st.log, "# Rising one dlevel (Not ready for Morgoth)");
             return true;
         }
 
         // Start leaving
         if !st.borg.goal.leaving {
             // Note
-            borg_note(st, "# Leaving (Not ready for Morgoth now)");
+            borg_note(&st.log, "# Leaving (Not ready for Morgoth now)");
 
             // Start leaving
             st.borg.goal.set_leaving(true);
@@ -1469,7 +1469,7 @@ pub fn borg_caution(st: &mut BorgState) -> bool {
     // No hanging around if nasty here.
     if st.borg.mon.scary {
         // Note
-        borg_note(st, "# Scary guy on level.");
+        borg_note(&st.log, "# Scary guy on level.");
 
         // Start leaving
         start_leaving(st, "# Leaving (Scary guy on level)");
@@ -1485,12 +1485,12 @@ pub fn borg_caution(st: &mut BorgState) -> bool {
 
     // Make a note if Ignoring monsters (no fighting)
     if st.borg.goal.ignoring {
-        borg_note(st, "# Ignoring combat with monsters.");
+        borg_note(&st.log, "# Ignoring combat with monsters.");
     }
 
     // Note if ignorig messages
     if st.borg.dont_react {
-        borg_note(st, "# Borg ignoring messges.");
+        borg_note(&st.log, "# Borg ignoring messges.");
     }
 
     // Look around
@@ -1521,7 +1521,7 @@ pub fn borg_caution(st: &mut BorgState) -> bool {
             st.borg.tr(BI_MAXSP),
             pos_danger
         );
-        borg_note(st, &note);
+        borg_note(&st.log, &note);
         if st.borg.resistance != 0 {
             // Divides by borg_game_ratio like C (0 panics where C traps).
             let ratio = i32::from(st.traits.game_ratio);
@@ -1530,22 +1530,22 @@ pub fn borg_caution(st: &mut BorgState) -> bool {
                 i32::from(st.borg.resistance) / ratio,
                 engine::player_timed(TMD_OPP_ACID)
             );
-            borg_note(st, &note);
+            borg_note(&st.log, &note);
         }
         if st.borg.temp.shield {
-            borg_note(st, "# Protected by Mystic Shield");
+            borg_note(&st.log, "# Protected by Mystic Shield");
         }
         if st.borg.temp.prot_from_evil {
-            borg_note(st, "# Protected by PFE");
+            borg_note(&st.log, "# Protected by PFE");
         }
         if st.borg.morgoth_position {
-            borg_note(st, "# Protected by Sea of Runes.");
+            borg_note(&st.log, "# Protected by Sea of Runes.");
         }
         if st.borg.near.unique >= 10 {
-            borg_note(st, "# Questor Combat.");
+            borg_note(&st.log, "# Questor Combat.");
         }
         if st.borg.status.anti_summon {
-            borg_note(st, "# Protected by anti-summon corridor.");
+            borg_note(&st.log, "# Protected by anti-summon corridor.");
         }
     }
     // Comment on glyph and stairs
@@ -1608,7 +1608,7 @@ pub fn borg_caution(st: &mut BorgState) -> bool {
         && st.borg.tr(BI_ISHUNGRY) == 0
     {
         // rest here until lift off
-        borg_note(st, "# Resting for Recall.");
+        borg_note(&st.log, "# Resting for Recall.");
         borg_execute(st, Command::RestTurns(500));
 
         // I'm not in a store
@@ -1676,7 +1676,7 @@ pub fn borg_caution(st: &mut BorgState) -> bool {
             })
         {
             // Note
-            borg_note(st, "# Fleeing (excessive danger)");
+            borg_note(&st.log, "# Fleeing (excessive danger)");
 
             // Start fleeing
             st.borg.goal.set_fleeing(true);
@@ -1710,7 +1710,7 @@ pub fn borg_caution(st: &mut BorgState) -> bool {
         // Usable stairs
         if u32::from(st.cave.grid(st.borg.c.x, st.borg.c.y).feat) == FEAT_LESS || on_upstair {
             // Log it
-            borg_note(st, "# Leaving via up stairs.");
+            borg_note(&st.log, "# Leaving via up stairs.");
 
             // Take the stairs
             borg_execute(st, Command::GoUp);
@@ -1843,7 +1843,7 @@ pub fn borg_caution(st: &mut BorgState) -> bool {
                 || borg_quaff_potion(st, st.item_val.sv_potion_star_healing)
                 || borg_quaff_potion(st, st.item_val.sv_potion_life))
         {
-            borg_note(st, "# Healing.  Confusion.");
+            borg_note(&st.log, "# Healing.  Confusion.");
             return true;
         }
         if borg_eat(st, TV_MUSHROOM as i32, st.item_val.sv_mush_cure_mind)
@@ -1853,7 +1853,7 @@ pub fn borg_caution(st: &mut BorgState) -> bool {
             || borg_activate_item(st, st.act.cure_confusion)
             || borg_use_staff_fail(st, st.item_val.sv_staff_healing)
         {
-            borg_note(st, "# Healing.  Confusion.");
+            borg_note(&st.log, "# Healing.  Confusion.");
             return true;
         }
     }
@@ -1924,7 +1924,7 @@ pub fn borg_caution(st: &mut BorgState) -> bool {
             || borg_quaff_potion(st, st.item_val.sv_potion_healing)
             || borg_quaff_potion(st, st.item_val.sv_potion_life))
     {
-        borg_note(st, "# Using reserve EZ_Heal.");
+        borg_note(&st.log, "# Using reserve EZ_Heal.");
         return true;
     }
 
@@ -1935,7 +1935,7 @@ pub fn borg_caution(st: &mut BorgState) -> bool {
         && borg_recall(st)
     {
         // Note
-        borg_note(st, "# Fleeing the level (recall)");
+        borg_note(&st.log, "# Fleeing the level (recall)");
 
         // Success
         return true;
@@ -1973,7 +1973,7 @@ pub fn borg_caution(st: &mut BorgState) -> bool {
 fn note_with_reason(st: &mut BorgState, prefix: &[u8], reason: Option<Vec<u8>>) {
     let mut note = prefix.to_vec();
     note.extend_from_slice(reason.as_deref().unwrap_or(b""));
-    borg_note_bytes(st, &note);
+    borg_note_bytes(&st.log, &note);
 }
 
 /// Decide which stairs to take when leaving or fleeing (the body of the
@@ -1984,13 +1984,13 @@ fn choose_stairs(st: &mut BorgState, pos_danger: i32) {
     if st.borg.ready_morgoth == 0 && st.borg.tr(BI_KING) == 0 && !force_descend {
         st.borg.stair_less = true;
         if st.borg.mon.scary {
-            borg_note(st, "# Fleeing and leaving the level. (scaryguy)");
+            borg_note(&st.log, "# Fleeing and leaving the level. (scaryguy)");
         }
         if pos_danger > i32::from(st.borg.avoidance)
             && st.borg.tr(BI_CLEVEL) <= 49
             && u32::from(st.cave.grid(st.borg.c.x, st.borg.c.y).feat) == FEAT_LESS
         {
-            borg_note(st, "# Leaving level,  Some danger but I'm on a stair.");
+            borg_note(&st.log, "# Leaving level,  Some danger but I'm on a stair.");
         }
     }
 
@@ -2050,7 +2050,7 @@ fn buy_time_for_recall(st: &mut BorgState) -> bool {
         && (borg_quaff_potion(st, st.item_val.sv_potion_restore_mana)
             || borg_activate_item(st, st.act.restore_mana))
     {
-        borg_note(st, "# Buying time waiting for Recall.(1)");
+        borg_note(&st.log, "# Buying time waiting for Recall.(1)");
         return true;
     }
 
@@ -2060,7 +2060,7 @@ fn buy_time_for_recall(st: &mut BorgState) -> bool {
             || borg_spell_fail(st, PORTAL, 30)
             || borg_activate_item(st, st.act.tele_phase))
     {
-        borg_note(st, "# Buying time waiting for Recall.(2)");
+        borg_note(&st.log, "# Buying time waiting for Recall.(2)");
         return true;
     }
 
@@ -2069,7 +2069,7 @@ fn buy_time_for_recall(st: &mut BorgState) -> bool {
             || borg_quaff_potion(st, st.item_val.sv_potion_cure_serious)
             || borg_quaff_potion(st, st.item_val.sv_potion_cure_light))
     {
-        borg_note(st, "# Buying time waiting for Recall.(3)");
+        borg_note(&st.log, "# Buying time waiting for Recall.(3)");
         return true;
     }
 
@@ -2082,7 +2082,7 @@ fn buy_time_for_recall(st: &mut BorgState) -> bool {
             || borg_quaff_potion(st, st.item_val.sv_potion_cure_serious)
             || borg_quaff_potion(st, st.item_val.sv_potion_cure_light))
     {
-        borg_note(st, "# Buying time waiting for Recall.(4)");
+        borg_note(&st.log, "# Buying time waiting for Recall.(4)");
         return true;
     }
     false

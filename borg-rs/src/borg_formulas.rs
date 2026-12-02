@@ -276,7 +276,7 @@ impl FormulaEnv for StEnv<'_> {
         self.0
     }
     fn note(&mut self, what: &[u8]) {
-        borg_io::borg_note_bytes(self.0, what)
+        borg_io::borg_note_bytes(&self.0.log, what)
     }
     fn findact(&mut self, name: &[u8]) -> i32 {
         // borg.txt is ASCII; a non-UTF-8 name cannot match an activation

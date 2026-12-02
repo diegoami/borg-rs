@@ -191,7 +191,7 @@ impl FightScratch {
         st.fight_attack.target_closest = self.target_closest;
         for event in self.events {
             match event {
-                FightEvent::Note(what) => borg_note_bytes(st, &what),
+                FightEvent::Note(what) => borg_note_bytes(&st.log, &what),
                 FightEvent::TempList(list) => set_temp_list(st, &list),
                 FightEvent::ClearWaiting => st.borg.goal.set_waiting(false),
                 FightEvent::NoteWhenPerforming(_) | FightEvent::Target(..) => {}
@@ -206,7 +206,7 @@ impl FightScratch {
         st.fight_attack.target_closest = self.target_closest;
         for event in self.events {
             match event {
-                FightEvent::Note(what) | FightEvent::NoteWhenPerforming(what) => borg_note_bytes(st, &what),
+                FightEvent::Note(what) | FightEvent::NoteWhenPerforming(what) => borg_note_bytes(&st.log, &what),
                 FightEvent::TempList(list) => set_temp_list(st, &list),
                 FightEvent::ClearWaiting => st.borg.goal.set_waiting(false),
                 FightEvent::Target(g, require_monster) => {
@@ -639,11 +639,11 @@ fn borg_attack_aux_thrust(st: &mut BorgState) -> i32 {
     let mut m = b"# Facing ".to_vec();
     m.extend_from_slice(borg_race_name(i32::from(kill.r_idx)).to_bytes());
     m.extend_from_slice(format!(" at ({},{}) who has {} Hit Points.", g.y, g.x, kill.power).as_bytes());
-    borg_note_bytes(st, &m);
+    borg_note_bytes(&st.log, &m);
     let mut m = b"# Attacking with weapon '".to_vec();
     m.extend_from_slice(&desc(&st.items.items[inven_wield() as usize]));
     m.push(b'\'');
-    borg_note_bytes(st, &m);
+    borg_note_bytes(&st.log, &m);
 
     /* Get a direction for attacking */
     let dir = borg_extract_dir(st.borg.c.y, st.borg.c.x, g.y, g.x);
@@ -2312,7 +2312,7 @@ pub fn borg_attack_aux_launch(st: &mut BorgState) -> i32 {
     let mut m = b"# Firing missile '".to_vec();
     m.extend_from_slice(&desc(&st.items.items[b_k as usize]));
     m.push(b'\'');
-    borg_note_bytes(st, &m);
+    borg_note_bytes(&st.log, &m);
 
     /* Fire */
     /* Use the missile from the quiver */
@@ -2425,7 +2425,7 @@ fn borg_attack_aux_rest(st: &mut BorgState) -> i32 {
     let mut m = b"# Waiting for monster '".to_vec();
     m.extend_from_slice(engine::race_name(usize::from(st.kills.kills[i as usize].r_idx)));
     m.extend_from_slice(b"' to approach.");
-    borg_note_bytes(st, &m);
+    borg_note_bytes(&st.log, &m);
     st.borg.goal.set_waiting(true);
 
     /* All done */
@@ -2563,7 +2563,7 @@ fn borg_attack_aux_object(st: &mut BorgState) -> i32 {
     let mut m = b"# Throwing painful object '".to_vec();
     m.extend_from_slice(&desc(&st.items.items[b_k as usize]));
     m.push(b'\'');
-    borg_note_bytes(st, &m);
+    borg_note_bytes(&st.log, &m);
 
     /* Fire */
     /* Use the object */
@@ -2858,7 +2858,7 @@ fn borg_attack_aux_spell_bolt_reserve(
     st.borg.trait_[BI_CURSP as usize] = tr(st, BI_MAXSP);
     if borg_spell_fail(st, spell, 25) {
         /* Note the use of the emergency spell */
-        borg_note(st, "# Emergency use of an Attack Spell.");
+        borg_note(&st.log, "# Emergency use of an Attack Spell.");
 
         /* verify use of spell */
         /* borg_keypress('y'); */
@@ -3271,7 +3271,7 @@ fn borg_attack_aux_bolt_unknown(st: &mut BorgState, dam: i32, typ: i32, rod: boo
     let mut m = if rod { b"# Aiming unknown rod '".to_vec() } else { b"# Aiming unknown wand '".to_vec() };
     m.extend_from_slice(&desc(&st.items.items[b_i as usize]));
     m.extend_from_slice(b".'");
-    borg_note_bytes(st, &m);
+    borg_note_bytes(&st.log, &m);
 
     /* Perform the action */
     borg_execute(st, if rod { Command::Zap(b_i) } else { Command::Aim(b_i) });
@@ -3620,11 +3620,11 @@ fn borg_attack_aux_leap_into_battle(st: &mut BorgState) -> i32 {
         )
         .as_bytes(),
     );
-    borg_note_bytes(st, &m);
+    borg_note_bytes(&st.log, &m);
     let mut m = b"# Attacking with weapon '".to_vec();
     m.extend_from_slice(&desc(&st.items.items[inven_wield() as usize]));
     m.push(b'\'');
-    borg_note_bytes(st, &m);
+    borg_note_bytes(&st.log, &m);
 
     /* Attack the grid */
     let _ = borg_target(st, g, true);
@@ -4098,7 +4098,7 @@ fn borg_attack_aux_artifact_holcolleth(st: &mut BorgState) -> i32 {
         /* Value */
         d
     } else {
-        borg_note(st, "# Failed to properly activate the artifact");
+        borg_note(&st.log, "# Failed to properly activate the artifact");
         0
     }
 }
@@ -4888,13 +4888,13 @@ pub fn borg_attack(st: &mut BorgState, boosted_bravery: bool) -> bool {
                 || st.borg.goal.descending != 0
             {
                 /* Try to fight if being Boosted or recall engaged. */
-                borg_note(st, "# Bored, or recalling and fighting a monster on Scaryguy Level.");
+                borg_note(&st.log, "# Bored, or recalling and fighting a monster on Scaryguy Level.");
             } else if tr(st, BI_CDEPTH) * 4 <= tr(st, BI_CLEVEL) && tr(st, BI_CLEVEL) > 10 {
                 /* Try to fight anyway. */
-                borg_note(st, "# High clevel fighting monster on Scaryguy Level.");
+                borg_note(&st.log, "# High clevel fighting monster on Scaryguy Level.");
             } else if adjacent_monster {
                 /* Try to fight if there is a monster next to me */
-                borg_note(st, "# Adjacent to monster on Scaryguy Level.");
+                borg_note(&st.log, "# Adjacent to monster on Scaryguy Level.");
             } else {
                 /* Flee from other scary guys */
                 continue;
@@ -4972,7 +4972,7 @@ pub fn borg_attack(st: &mut BorgState, boosted_bravery: bool) -> bool {
     }
 
     /* Note */
-    borg_note(st, &format!("# Performing attack type {} with value {}.", b_g, b_n));
+    borg_note(&st.log, &format!("# Performing attack type {} with value {}.", b_g, b_n));
 
     /* Instantiate */
     st.traits.simulate = false;

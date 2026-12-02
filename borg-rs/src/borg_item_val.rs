@@ -227,8 +227,7 @@ pub struct ItemValState {
 fn borg_lookup_sval_fail(st: &mut BorgState, tval: i32, name: &str) -> i32 {
     let sval = engine::lookup_sval(tval, name);
     if sval == -1 {
-        borg_note(
-            st,
+        borg_note(&st.log,
             &format!("**STARTUP FAILURE** sval lookup failure - {} ", name),
         );
         st.init.init_failure = true;

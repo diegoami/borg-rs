@@ -73,7 +73,7 @@ fn my_strcpy(dst: &mut [u8], src: &[u8], bufsize: usize) {
 /// `const`); the queued copy never has the ','.
 pub fn borg_react(st: &mut BorgState, msg: &[u8], buf: &[u8]) -> bool {
     if st.borg.dont_react || st.borg.tr(BI_ISPARALYZED) != 0 {
-        borg_note(st, "# Ignoring messages.");
+        borg_note(&st.log, "# Ignoring messages.");
         return false;
     }
 
@@ -82,7 +82,7 @@ pub fn borg_react(st: &mut BorgState, msg: &[u8], buf: &[u8]) -> bool {
         let mut note = b"> Reacting Msg (".to_vec();
         note.extend_from_slice(msg);
         note.push(b')');
-        borg_note_bytes(st, &note);
+        borg_note_bytes(&st.log, &note);
     }
 
     // trim off trailing , if there is one, seems to have been introduced to
@@ -90,7 +90,7 @@ pub fn borg_react(st: &mut BorgState, msg: &[u8], buf: &[u8]) -> bool {
     let (text, cut) = cut_comma(buf);
 
     if let Err(note) = st.msgs.push(text) {
-        borg_note(st, note);
+        borg_note(&st.log, note);
     }
     cut
 }
@@ -165,7 +165,7 @@ pub fn borg_react_prompted(st: &mut BorgState, buf: &[u8], cursor: loc) -> Optio
             borg_flush(st);
 
             // Take note
-            borg_note(st, "# Cheating death...");
+            borg_note(&st.log, "# Cheating death...");
 
             // Dump the Character Map
             if st.borg.tr(BI_CLEVEL) >= st.cfg(BORG_DUMP_LEVEL)
@@ -198,7 +198,7 @@ pub fn borg_react_prompted(st: &mut BorgState, buf: &[u8], cursor: loc) -> Optio
         if buf.starts_with(b"Atte") {
             // Return the confirmation
             if verbose(st) {
-                borg_note(st, "# Confirming use of Spell/Prayer when low on mana.");
+                borg_note(&st.log, "# Confirming use of Spell/Prayer when low on mana.");
             }
             return Some(b'y'.into());
         }
@@ -207,7 +207,7 @@ pub fn borg_react_prompted(st: &mut BorgState, buf: &[u8], cursor: loc) -> Optio
         if buf.starts_with(b"(Equip: c-d,") {
             // Left hand
             if verbose(st) {
-                borg_note(st, "# Putting ring on the left hand.");
+                borg_note(&st.log, "# Putting ring on the left hand.");
             }
             return Some(b'c'.into());
         }
@@ -220,7 +220,7 @@ pub fn borg_react_prompted(st: &mut BorgState, buf: &[u8], cursor: loc) -> Optio
         if borg_inkey(st, false) == 0 && buf.starts_with(b"Direction") {
             if st.io.confirm_target {
                 if verbose(st) {
-                    borg_note(st, "# Expected request for Direction.");
+                    borg_note(&st.log, "# Expected request for Direction.");
                 }
                 // reset the flag
                 st.io.confirm_target = false;
@@ -228,11 +228,11 @@ pub fn borg_react_prompted(st: &mut BorgState, buf: &[u8], cursor: loc) -> Optio
                 // pointer, so true)
                 return Some(borg_get_queued_direction(st));
             } else {
-                borg_note(st, "** UNEXPECTED REQUEST FOR DIRECTION Dumping keypress history ***");
+                borg_note(&st.log, "** UNEXPECTED REQUEST FOR DIRECTION Dumping keypress history ***");
                 let mut note = b"** line starting <".to_vec();
                 note.extend_from_slice(buf);
                 note.extend_from_slice(b"> ***");
-                borg_note_bytes(st, &note);
+                borg_note_bytes(&st.log, &note);
                 borg_dump_recent_keys(st, 20);
                 crate::borg_think::borg_oops(st, "unexpected request for direction");
                 return Some(ESCAPE);
@@ -244,7 +244,7 @@ pub fn borg_react_prompted(st: &mut BorgState, buf: &[u8], cursor: loc) -> Optio
         // thinks it is a user keypress when it isn't
         if buf.starts_with(b"You have no room") {
             if verbose(st) {
-                borg_note(st, "# 'You have no room' is a no-op");
+                borg_note(&st.log, "# 'You have no room' is a no-op");
             }
             // key code 0 seems to be a no-op and ignored as a user keypress
             return Some(0);
@@ -257,7 +257,7 @@ pub fn borg_react_prompted(st: &mut BorgState, buf: &[u8], cursor: loc) -> Optio
             && buf.starts_with(b"Choose a monster race (by symbol) to banish")
         {
             if verbose(st) {
-                borg_note(st, "# Use of Wonder selected BANISHMENT");
+                borg_note(&st.log, "# Use of Wonder selected BANISHMENT");
             }
             // (C: `return key;`, true)
             return Some(ESCAPE);
@@ -267,7 +267,7 @@ pub fn borg_react_prompted(st: &mut BorgState, buf: &[u8], cursor: loc) -> Optio
         // if the borg is stuck, give him a pass
         if buf.starts_with(b"The lava will") || buf.starts_with(b"Lava blocks y") {
             if verbose(st) {
-                borg_note(st, "# ignoring Lava warning");
+                borg_note(&st.log, "# ignoring Lava warning");
             }
             // yes step in
             return Some(b'y'.into());
@@ -276,7 +276,7 @@ pub fn borg_react_prompted(st: &mut BorgState, buf: &[u8], cursor: loc) -> Optio
         // prompt for recall depth
         if borg_inkey(st, false) == 0 && buf.starts_with(b"Set recall depth") {
             if verbose(st) {
-                borg_note(st, "# Use of unknown object with recall");
+                borg_note(&st.log, "# Use of unknown object with recall");
             }
             // the first selection (a) is random
             return Some(b'n'.into());
@@ -339,7 +339,7 @@ pub fn borg_react_prompted(st: &mut BorgState, buf: &[u8], cursor: loc) -> Optio
     // make sure inventory is used for throws
     if buf.starts_with(b"Throw which item? (Throw") {
         if verbose(st) {
-            borg_note(st, "# switching to inventory for throws");
+            borg_note(&st.log, "# switching to inventory for throws");
         }
         // yes step in
         return Some(b'/'.into());
@@ -351,7 +351,7 @@ pub fn borg_react_prompted(st: &mut BorgState, buf: &[u8], cursor: loc) -> Optio
     // random" when the item is used post ID, an effect will be selected
     if cursor.y == 1 && borg_inkey(st, false) == 0 && buf.starts_with(b"Which effect?") {
         if verbose(st) {
-            borg_note(st, "# Use of unknown object with multiple effects");
+            borg_note(&st.log, "# Use of unknown object with multiple effects");
         }
         // the first selection (a) is random (C: `return key;`, true)
         return Some(b'a'.into());

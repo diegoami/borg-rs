@@ -56,7 +56,7 @@ fn note_desc(st: &mut BorgState, pre: &[u8], item_idx: usize, post: &[u8]) {
     let mut note = pre.to_vec();
     note.extend_from_slice(&desc(&st.items.items[item_idx]));
     note.extend_from_slice(post);
-    borg_note_bytes(st, &note);
+    borg_note_bytes(&st.log, &note);
 }
 
 /// `borg.goal.shop = borg.goal.ware = borg.goal.item = -1;`
@@ -1263,7 +1263,7 @@ pub fn borg_recharging(st: &mut BorgState) -> bool {
             note.extend_from_slice(
                 format!(" with current charge of {}", st.items.items[i as usize].pval).as_bytes(),
             );
-            borg_note_bytes(st, &note);
+            borg_note_bytes(&st.log, &note);
 
             /* Recharge the item */
             borg_execute(st, Command::ChoosePack(i));

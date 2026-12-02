@@ -1165,7 +1165,7 @@ fn sell_selected(st: &mut BorgState, one: bool) -> bool {
         // Log
         let mut note = b"# Selling ".to_vec();
         note.extend(item.desc.iter().take_while(|&&c| c != 0).map(|&c| c as u8));
-        borg_note_bytes(st, &note);
+        borg_note_bytes(&st.log, &note);
 
         // Sell an item
         borg_execute(st, Command::Sell);

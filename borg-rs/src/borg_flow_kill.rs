@@ -251,7 +251,7 @@ fn rsf_has(r_idx: impl Into<u32>, flag: u32) -> bool {
 /// `borg_note(...)` from byte pieces (race names are raw bytes).
 fn note(st: &mut BorgState, parts: &[&[u8]]) {
     let msg: Vec<u8> = parts.concat();
-    borg_note_bytes(st, &msg);
+    borg_note_bytes(&st.log, &msg);
 }
 
 /// `prefix(s, t)` (z-util.c)
@@ -1270,7 +1270,7 @@ fn borg_guess_race_name(st: &mut BorgState, who: &[u8]) -> u32 {
     let score = |i: u32| 1000 - (engine::race(i as usize).level - cdepth).abs();
     let (r_idx, notes) = guess_race_name(&st.kills, who, ghost, &score);
     for n in notes {
-        borg_note_bytes(st, &n);
+        borg_note_bytes(&st.log, &n);
     }
     r_idx
 }
