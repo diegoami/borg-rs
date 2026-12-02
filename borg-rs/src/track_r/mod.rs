@@ -31,6 +31,7 @@ pub(crate) mod recovery;
 pub(crate) mod cleanup;
 pub(crate) mod use_items;
 pub(crate) mod item_maintenance;
+pub(crate) mod magic_play;
 pub(crate) mod decurse;
 pub(crate) mod disposal;
 pub(crate) mod junk;
@@ -226,6 +227,8 @@ enum Entry {
     MaintenanceCheck,
     IdentifyScore,
     MaintenancePlan,
+    MagicPlayCheck,
+    MagicTestPrompt,
     DecurseEligibility,
     DecurseMethods,
     DecurseTarget,
@@ -387,6 +390,8 @@ const ENTRIES: &[Entry] = &[
     Entry::MaintenanceCheck,
     Entry::IdentifyScore,
     Entry::MaintenancePlan,
+    Entry::MagicPlayCheck,
+    Entry::MagicTestPrompt,
     Entry::DecurseEligibility,
     Entry::DecurseMethods,
     Entry::DecurseTarget,
@@ -550,6 +555,8 @@ impl Entry {
             Self::MaintenanceCheck => "maintenance_check",
             Self::IdentifyScore => "identify_score",
             Self::MaintenancePlan => "maintenance_plan",
+            Self::MagicPlayCheck => "magic_play_check",
+            Self::MagicTestPrompt => "magic_test_prompt",
             Self::DecurseEligibility => "decurse_eligibility",
             Self::DecurseMethods => "decurse_methods",
             Self::DecurseTarget => "decurse_target",
@@ -1516,6 +1523,14 @@ pub(crate) fn use_check(input: use_items::UseCheck, native: bool) -> bool {
 
 pub(crate) fn use_order(native: use_items::UseOrder) -> use_items::UseOrder {
     decide(Entry::UseOrder, native, use_items::utility_order, || "null".into())
+}
+
+pub(crate) fn magic_play_check(input: magic_play::Check, native: bool) -> bool {
+    decide(Entry::MagicPlayCheck, native, || input.applies(), || format!("\"{input:?}\""))
+}
+
+pub(crate) fn magic_test_prompt(effect: u32, aims: bool, native: magic_play::TestPrompt) -> magic_play::TestPrompt {
+    decide(Entry::MagicTestPrompt, native, || magic_play::test_prompt(effect, aims), || format!("{{\"effect\":{effect},\"aims\":{aims}}}"))
 }
 
 pub(crate) fn decurse_eligibility(input: decurse::Eligibility, native: bool) -> bool {

@@ -43,6 +43,7 @@ class GateTests(unittest.TestCase):
         entries["junk_preference"]["calls"] = 1
         entries["disposal_rank"]["calls"] = 3
         entries["removal_preference"]["calls"] = 1
+        entries["magic_test_prompt"]["calls"] = 1
         entries["decurse_target"]["calls"] = 1
         entries["wear_preference"]["calls"] = 1
         entries["trade_preference"]["calls"] = 4
@@ -109,6 +110,9 @@ class GateTests(unittest.TestCase):
             {"event": "combat_wait", "effect": "NoteMonster"},
             {"event": "combat_wait", "effect": "SetWaiting"},
             {"event": "clear_combat_waiting", "waiting": False},
+            {"event": "magic_study", "explicit": True, "queue_matches": True},
+            {"event": "magic_study", "explicit": False, "queue_matches": True},
+            {"event": "magic_test_prompt", "prompt": "SelfTarget", "queue_matches": True},
             {"event": "decurse_selection", "method": "Scroll", "queue_matches": True},
             *({"event": "maintenance_selection", "selection": selection, "queue_matches": True}
               for selection in ("Identify", "Armour")),
@@ -283,6 +287,17 @@ class GateTests(unittest.TestCase):
         receipt = self.dirs["switch"] / EFFECTS_LOG
         receipt.write_text(receipt.read_text().replace('"restored": 5', '"restored": 31'))
         self.assertFalse(self.gate())
+
+    def test_injected_spell_test_queues_the_wrong_prompt(self):
+        receipt = self.dirs["switch"] / EFFECTS_LOG
+        receipt.write_text(receipt.read_text().replace(
+            '"event": "magic_test_prompt", "prompt": "SelfTarget", "queue_matches": true',
+            '"event": "magic_test_prompt", "prompt": "SelfTarget", "queue_matches": false',
+        ))
+        self.assertFalse(self.gate())
+        report = json.loads((self.output / "comparison.json").read_text())
+        self.assertTrue(any("spell test queued a different prompt" in failure
+                            for failure in report["failures"]))
 
     def test_injected_recharge_selection_queues_the_wrong_target(self):
         receipt = self.dirs["switch"] / EFFECTS_LOG
