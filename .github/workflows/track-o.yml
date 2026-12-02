@@ -1,0 +1,99 @@
+name: track-o
+on:
+  pull_request:
+    branches: [feature/track-o]
+  push:
+    branches: [feature/track-o]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  ratchet:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          fetch-depth: 0
+      - name: Test the gate driver and the ratchet
+        run: python3 -m unittest discover -s harness/track-o -v
+      - name: Count the ratchet measures against the baseline
+        run: python3 harness/track-o/ratchet.py
+      - name: The baseline may not rise above the base branch's
+        if: github.event_name == 'pull_request'
+        run: |
+          git show "origin/${{ github.base_ref }}:harness/track-o/baseline.json" > "$RUNNER_TEMP/base-baseline.json" 2>/dev/null || {
+            echo "base branch has no baseline yet"; exit 0; }
+          python3 harness/track-o/ratchet.py --against "$RUNNER_TEMP/base-baseline.json"
+          git diff "origin/${{ github.base_ref }}" -- harness/track-o/baseline.json
+
+  engine-free-tests:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Engine-free Rust tests (no C engine, no cmake)
+        run: cargo test --release --manifest-path borg-rs/Cargo.toml
+
+  gate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        lane: [smoke, saved, formula, money, zoo-classes-18, zoo-classes-18-300k, vault, negative]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - uses: dtolnay/rust-toolchain@stable
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq bc libx11-dev
+      - name: Build the frozen Rust donor and the candidate
+        run: |
+          donor=$(PYTHONPATH=harness/track-o python3 -c 'from check import DONOR; print(DONOR)')
+          git fetch --no-tags --depth 1 origin "$donor"
+          git worktree add --detach "$RUNNER_TEMP/track-o-donor" "$donor"
+          "$RUNNER_TEMP/track-o-donor/harness/vanilla/check.sh" "$RUNNER_TEMP/donor"
+          harness/vanilla/check.sh "$RUNNER_TEMP/candidate" "$RUNNER_TEMP/donor/upstream.git"
+      - name: Fetch the pinned Zoo
+        if: startsWith(matrix.lane, 'zoo-')
+        run: |
+          zoo="$RUNNER_TEMP/track-o-zoo-checkout"
+          pin=$(PYTHONPATH=harness/track-o python3 -c 'from check import ZOO; print(ZOO)')
+          git init "$zoo"
+          git -C "$zoo" fetch --no-tags --depth 1 https://github.com/diegoami/borg-zoo.git "$pin"
+          git -C "$zoo" checkout --detach FETCH_HEAD
+      - name: Compare donor and candidate (${{ matrix.lane }})
+        run: |
+          case "${{ matrix.lane }}" in
+            smoke) lane=() ;;
+            saved) lane=(--saved-controls) ;;
+            formula) lane=(--formula-controls) ;;
+            money) lane=(--money-control) ;;
+            zoo-classes-18) lane=(--zoo-checkout "$RUNNER_TEMP/track-o-zoo-checkout" --zoo-suite classes-18) ;;
+            zoo-classes-18-300k) lane=(--zoo-checkout "$RUNNER_TEMP/track-o-zoo-checkout" --zoo-suite classes-18-300k) ;;
+            vault) lane=(--vault-control) ;;
+            negative) lane=(--negative-control) ;;
+          esac
+          python3 harness/track-o/check.py "$RUNNER_TEMP/donor" "$RUNNER_TEMP/candidate" \
+            "$RUNNER_TEMP/track-o-${{ matrix.lane }}" "${lane[@]}"
+      - name: Retain receipts and raw streams
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: track-o-${{ matrix.lane }}
+          path: |
+            ${{ runner.temp }}/track-o-${{ matrix.lane }}/
+            !${{ runner.temp }}/track-o-${{ matrix.lane }}/builds/*/game
+            ${{ runner.temp }}/donor/identity
+            ${{ runner.temp }}/candidate/identity
+            ${{ runner.temp }}/donor/source/build/rust/BUILD_ID
+            ${{ runner.temp }}/candidate/source/build/rust/BUILD_ID
+          retention-days: 90
+          if-no-files-found: error

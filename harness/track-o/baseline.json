@@ -1,0 +1,15 @@
+{
+  "donor": "a4ccd0db06a35f680074a6a0218f1c5ab18285bf",
+  "exceptions": {},
+  "measures": {
+    "engine_in_borg": 1011,
+    "engine_rng": 33,
+    "fn_mut_state": 646,
+    "fn_ref_state": 222,
+    "goal_writes": 200,
+    "keypress": 374,
+    "note_with_state": 354,
+    "notice": 52,
+    "simulating": 86
+  }
+}
