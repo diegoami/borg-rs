@@ -38,6 +38,7 @@ pub(crate) enum Effect {
     RecoveryDraw(i32),
     CombatHealingDraw(i32),
     AttackRoll { draw: i32, threshold: i32 },
+    BuffSelected { buff: super::permanent_buffs::Buff, score: i32, executed_score: i32, simulated: bool },
     MagicStudy { explicit: bool, queue_matches: bool },
     MagicTestPrompt { prompt: super::magic_play::TestPrompt, queue_matches: bool },
     DecurseSelection { method: super::decurse::Method, queue_matches: bool },
@@ -94,6 +95,9 @@ impl Effect {
             }
             Self::AttackRoll { draw, threshold } => {
                 writeln!(out, "{{\"event\":\"attack_roll\",\"draw\":{draw},\"threshold\":{threshold}}}")
+            }
+            Self::BuffSelected { buff, score, executed_score, simulated } => {
+                writeln!(out, "{{\"event\":\"buff_selected\",\"buff\":{},\"score\":{score},\"executed_score\":{executed_score},\"simulated\":{simulated}}}", buff as i32)
             }
             Self::MagicStudy { explicit, queue_matches } => {
                 writeln!(out, "{{\"event\":\"magic_study\",\"explicit\":{explicit},\"queue_matches\":{queue_matches}}}")
