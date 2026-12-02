@@ -27,7 +27,9 @@ use crate::borg_headers::borg_trait_h::{
 };
 use crate::headers::list_options_h::OPT_birth_force_descend;
 use crate::state::BorgState;
-use crate::track_r;
+use crate::track_r::{self, effects::Effect};
+use crate::track_r::permanent_buffs::Rest;
+use crate::track_r::stair_prep::{Check as PrepCheck, Prep, PrepOrder, Spells};
 use crate::track_r::navigation::{StairEligibility, StairSpread, UpStairSearch};
 use crate::{borg_flow, borg_io, borg_magic, engine};
 
@@ -316,92 +318,117 @@ pub fn borg_flow_stair_more(st: &mut BorgState, why: i32, sneak: bool, brave: bo
     commit_and_step(st, c"down-stairs", why)
 }
 
-/// Note a spell cast before leaving the level and keep from resting.
-fn prep_cast(st: &mut BorgState, what: &str, no_rest: i32) -> bool {
-    borg_io::borg_note(st, what);
+const NATIVE_PREP_ORDER: PrepOrder = PrepOrder(&[
+    Prep::Speed, Prep::Resistance, Prep::FastCast, Prep::Berserk, Prep::Heroism,
+    Prep::Regeneration, Prep::SmiteEvil, Prep::Venom, Prep::ProtectionFromEvil, Prep::Bless,
+]);
+
+fn needed_for_departure(st: &BorgState, prep: Prep) -> bool {
+    let t = &st.borg.temp;
+    let active = match prep {
+        Prep::Speed => t.fast,
+        Prep::FastCast => t.fastcast,
+        Prep::Berserk => t.berserk,
+        Prep::Heroism => t.hero,
+        Prep::Regeneration => t.regen,
+        Prep::SmiteEvil => t.smite_evil || st.borg.tr(BI_WS_EVIL) != 0,
+        Prep::Venom => t.venom || st.borg.tr(BI_WB_POIS) != 0,
+        Prep::ProtectionFromEvil => t.prot_from_evil,
+        Prep::Bless => t.bless,
+        Prep::Resistance => {
+            let resists = i32::from(t.res_fire) + i32::from(t.res_acid)
+                + i32::from(t.res_elec) + i32::from(t.res_cold);
+            return track_r::stair_prep_check(
+                PrepCheck::Resistance {
+                    fire: t.res_fire, acid: t.res_acid, electricity: t.res_elec, cold: t.res_cold,
+                },
+                resists < 3,
+            );
+        }
+    };
+    track_r::stair_prep_check(PrepCheck::NewEffect { active }, !active)
+}
+
+fn departure_spells(prep: Prep) -> Spells {
+    let native = match prep {
+        Prep::Speed => Spells(HASTE_SELF, None),
+        Prep::Resistance => Spells(RESISTANCE, None),
+        Prep::FastCast => Spells(MANA_CHANNEL, None),
+        Prep::Berserk => Spells(BERSERK_STRENGTH, None),
+        Prep::Heroism => Spells(HEROISM, None),
+        Prep::Regeneration => Spells(RAPID_REGENERATION, None),
+        Prep::SmiteEvil => Spells(SMITE_EVIL, None),
+        Prep::Venom => Spells(VENOM, None),
+        Prep::ProtectionFromEvil => Spells(PROTECTION_FROM_EVIL, None),
+        Prep::Bless => Spells(BLESS, Some(DEMON_BANE)),
+    };
+    track_r::stair_prep_spells(prep, native)
+}
+
+fn record_departure_buff(st: &mut BorgState, prep: Prep) {
+    let (note, native) = match prep {
+        Prep::Speed => ("# Casting speed spell before leaving level.", Rest::Fixed(5000)),
+        Prep::Resistance => ("# Casting Resistance spell before leaving level.", Rest::Fixed(21000)),
+        Prep::FastCast => ("# Casting Mana Channel spell before leaving level.", Rest::Fixed(6000)),
+        Prep::Berserk => ("# Casting Berserk Strength spell before leaving level.", Rest::Fixed(10000)),
+        Prep::Heroism => ("# Casting Heroism spell before leaving level.", Rest::Fixed(3000)),
+        Prep::Regeneration => ("# Casting Regen before leaving level.", Rest::Fixed(6000)),
+        Prep::SmiteEvil => ("# Casting Smite Evil before leaving level.", Rest::Fixed(21000)),
+        Prep::Venom => ("# Casting Venom before leaving level.", Rest::Fixed(18000)),
+        Prep::ProtectionFromEvil => ("# Casting PFE before leaving level.", Rest::PerLevel),
+        Prep::Bless => ("# Casting blessing before leaving level.", Rest::Fixed(11000)),
+    };
+    let previous = st.borg.no_rest_prep;
+    let rest = track_r::stair_prep_rest(prep, native);
+    let no_rest = match rest {
+        Rest::NoChange => previous,
+        Rest::Fixed(turns) => turns,
+        Rest::PerLevel => st.borg.tr(BI_CLEVEL) * 1000,
+    };
+    borg_io::borg_note(st, note);
     st.borg.no_rest_prep = no_rest;
-    true
+    track_r::observe(Effect::StairPrep { prep, completed: true, previous, no_rest });
 }
 
 /// Cast spells before leaving the level.
 pub fn borg_prep_leave_level_spells(st: &mut BorgState) -> bool {
-    /* if we are running away, just run. */
-    if st.borg.goal.fleeing {
+    let fleeing = st.borg.goal.fleeing;
+    let (mana, maximum) = if fleeing { (0, 0) } else { (st.borg.tr(BI_CURSP), st.borg.tr(BI_MAXSP)) };
+    if !track_r::stair_prep_check(
+        PrepCheck::Ready { fleeing, mana, maximum },
+        !fleeing && mana >= (maximum * 6) / 10,
+    ) {
         return false;
     }
 
-    /* if we are low on mana, don't prep. */
-    if st.borg.tr(BI_CURSP) < (st.borg.tr(BI_MAXSP) * 6) / 10 {
-        return false;
-    }
+    let fail = track_r::stair_prep_failure(15);
+    for &prep in track_r::stair_prep_order(NATIVE_PREP_ORDER).0 {
+        if !needed_for_departure(st, prep) {
+            continue;
+        }
+        let Spells(first, second) = departure_spells(prep);
+        if !borg_magic::borg_spell_fail(st, first, fail)
+            && !second.is_some_and(|spell| borg_magic::borg_spell_fail(st, spell, fail))
+        {
+            continue;
+        }
 
-    /* Cast haste */
-    if !st.borg.temp.fast && borg_magic::borg_spell_fail(st, HASTE_SELF, 15) {
-        return prep_cast(st, "# Casting speed spell before leaving level.", 5000);
-    }
+        // Heroism may already be queued when the tier check fails.
+        if prep == Prep::Heroism {
+            let level = st.borg.tr(BI_CLEVEL);
+            let threshold = borg_magic::borg_heroism_level(st);
+            if !track_r::stair_prep_check(
+                PrepCheck::Heroism { post_cast_level: level, threshold },
+                level > threshold,
+            ) {
+                let no_rest = st.borg.no_rest_prep;
+                track_r::observe(Effect::StairPrep { prep, completed: false, previous: no_rest, no_rest });
+                continue;
+            }
+        }
 
-    /* Cast resistance */
-    let t = &st.borg.temp;
-    let resists = i32::from(t.res_fire)
-        + i32::from(t.res_acid)
-        + i32::from(t.res_elec)
-        + i32::from(t.res_cold);
-    if resists < 3 && borg_magic::borg_spell_fail(st, RESISTANCE, 15) {
-        return prep_cast(st, "# Casting Resistance spell before leaving level.", 21000);
-    }
-
-    /* Cast fastcast */
-    if !st.borg.temp.fastcast && borg_magic::borg_spell_fail(st, MANA_CHANNEL, 15) {
-        return prep_cast(st, "# Casting Mana Channel spell before leaving level.", 6000);
-    }
-
-    /* Cast Berserk Strength */
-    if !st.borg.temp.berserk && borg_magic::borg_spell_fail(st, BERSERK_STRENGTH, 15) {
-        return prep_cast(st, "# Casting Berserk Strength spell before leaving level.", 10000);
-    }
-
-    /* Cast heroism if above level it gives temp attribute */
-    if !st.borg.temp.hero
-        && borg_magic::borg_spell_fail(st, HEROISM, 15)
-        && st.borg.tr(BI_CLEVEL) > borg_magic::borg_heroism_level(st)
-    {
-        return prep_cast(st, "# Casting Heroism spell before leaving level.", 3000);
-    }
-
-    /* Cast regen just before returning to dungeon */
-    if !st.borg.temp.regen && borg_magic::borg_spell_fail(st, RAPID_REGENERATION, 15) {
-        return prep_cast(st, "# Casting Regen before leaving level.", 6000);
-    }
-
-    /* Cast Smite Evil just before returning to dungeon */
-    if !st.borg.temp.smite_evil
-        && st.borg.tr(BI_WS_EVIL) == 0
-        && borg_magic::borg_spell_fail(st, SMITE_EVIL, 15)
-    {
-        return prep_cast(st, "# Casting Smite Evil before leaving level.", 21000);
-    }
-
-    /* Cast Venom just before returning to dungeon */
-    if !st.borg.temp.venom
-        && st.borg.tr(BI_WB_POIS) == 0
-        && borg_magic::borg_spell_fail(st, VENOM, 15)
-    {
-        return prep_cast(st, "# Casting Venom before leaving level.", 18000);
-    }
-
-    /* Cast PFE just before returning to dungeon */
-    if !st.borg.temp.prot_from_evil && borg_magic::borg_spell_fail(st, PROTECTION_FROM_EVIL, 15) {
-        /* C bug 27: wraps past clevel 32 */
-        let no_rest = st.borg.tr(BI_CLEVEL) * 1000;
-        return prep_cast(st, "# Casting PFE before leaving level.", no_rest);
-    }
-
-    /* Cast bless prep things */
-    if !st.borg.temp.bless
-        && (borg_magic::borg_spell_fail(st, BLESS, 15)
-            || borg_magic::borg_spell_fail(st, DEMON_BANE, 15))
-    {
-        return prep_cast(st, "# Casting blessing before leaving level.", 11000);
+        record_departure_buff(st, prep);
+        return true;
     }
     false
 }
