@@ -124,6 +124,9 @@ pub enum Command {
     GoUp,
     /// Take the down staircase (`>`).
     GoDown,
+    /// Rest in this mode (`R`, the mode key, Enter): `&` as needed, `*`
+    /// for hit points and mana.
+    RestMode(u8),
     /// Accept the highlighted choice or end a text prompt (Enter).
     Accept,
     /// Answer a yes/no prompt with yes.
@@ -282,6 +285,7 @@ pub fn command_keys(cmd: Command) -> Vec<keycode_t> {
         Command::StayInPlace => vec![key(b'5')],
         Command::GoUp => vec![key(b'<')],
         Command::GoDown => vec![key(b'>')],
+        Command::RestMode(mode) => vec![key(b'R'), key(mode), KC_ENTER],
         Command::Accept => vec![KC_ENTER],
         Command::Yes => vec![key(b'y')],
         Command::Inscribe => vec![key(b'{')],

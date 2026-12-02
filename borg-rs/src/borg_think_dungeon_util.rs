@@ -27,7 +27,8 @@ use crate::borg_flow::{borg_flow_old, AUTO_TEMP_MAX};
 use crate::borg_flow_misc::borg_flow_light;
 use crate::borg_flow_stairs::{borg_flow_stair_both, borg_flow_stair_less, borg_flow_stair_more};
 use crate::borg_flow_take::borg_flow_take_scum;
-use crate::borg_io::{borg_keypress, borg_note, borg_note_bytes, ESCAPE, KC_ENTER};
+use crate::borg_execute::{borg_execute, Command};
+use crate::borg_io::{borg_note, borg_note_bytes};
 use crate::borg_item_use::{
     borg_activate_item, borg_activate_ring, borg_read_scroll, borg_use_staff, borg_use_things,
     borg_zap_rod,
@@ -60,7 +61,6 @@ use crate::headers::list_terrain_h::{
     FEAT_BROKEN, FEAT_FLOOR, FEAT_GRANITE, FEAT_LESS, FEAT_MAGMA, FEAT_MAGMA_K, FEAT_MORE,
     FEAT_NONE, FEAT_OPEN, FEAT_PERM, FEAT_QUARTZ, FEAT_QUARTZ_K, FEAT_RUBBLE,
 };
-use crate::headers::ui_event_h::keycode_t;
 use crate::headers::z_type_h::loc;
 use crate::state::BorgState;
 
@@ -91,11 +91,6 @@ const BORG_STUFF_FEELING: [i32; 12] = [
 /// `borg_timer(t)`: game turns since `t`.
 fn borg_timer(st: &BorgState, t: BorgTime) -> BorgTime {
     st.borg.time.now.wrapping_sub(t)
-}
-
-/// A literal key (`'R'`, `'5'`, ...).
-fn key(c: u8) -> keycode_t {
-    keycode_t::from(c)
 }
 
 /// `INVEN_LIGHT` (`z_info->pack_size + 5`).
@@ -135,17 +130,16 @@ pub fn borg_money_scum(st: &mut BorgState) -> bool {
     st.borg.in_shop = false;
 
     /* Rest for 9 months */
-    let keys: &[keycode_t] = if st.borg.tr(BI_CLEVEL) >= 35 {
-        &[ESCAPE, key(b'R'), key(b'5'), key(b'0'), key(b'0'), KC_ENTER]
+    let turns = if st.borg.tr(BI_CLEVEL) >= 35 {
+        500
     } else if st.borg.tr(BI_CLEVEL) >= 15 {
-        &[ESCAPE, key(b'R'), key(b'7'), key(b'5'), KC_ENTER]
+        75
     } else {
         /* Low level, dont want to get mobbed */
-        &[ESCAPE, key(b'R'), key(b'2'), key(b'5'), KC_ENTER]
+        25
     };
-    for &k in keys {
-        borg_keypress(st, k);
-    }
+    borg_execute(st, Command::Escape);
+    borg_execute(st, Command::RestTurns(turns));
 
     /* Don't rest too long at night.  We tend to crash the game if too many
      * townsfolk are on the level
@@ -178,8 +172,8 @@ pub fn borg_money_scum(st: &mut BorgState) -> bool {
                 x: st.borg.c.x + i32::from(engine::ddx(dir as usize)),
                 y: st.borg.c.y + i32::from(engine::ddy(dir as usize)),
             };
-            borg_keypress(st, ESCAPE);
-            borg_keypress(st, (dir + i32::from(b'0')) as keycode_t);
+            borg_execute(st, Command::Escape);
+            borg_execute(st, Command::Move(dir));
         }
     }
 
@@ -209,9 +203,7 @@ pub fn borg_think_dungeon_light(st: &mut BorgState) -> bool {
     /* I am recalling, sit here till it engages. */
     if st.borg.goal.recalling != 0 {
         /* just wait */
-        borg_keypress(st, key(b'R'));
-        borg_keypress(st, key(b'9'));
-        borg_keypress(st, KC_ENTER);
+        borg_execute(st, Command::RestTurns(9));
         return true;
     }
 
@@ -248,7 +240,7 @@ pub fn borg_think_dungeon_light(st: &mut BorgState) -> bool {
     {
         /* Usable stairs */
         borg_note(st, "# Testing for stairs .");
-        borg_keypress(st, key(b'<'));
+        borg_execute(st, Command::GoUp);
 
         /* Done */
         return true;
@@ -299,9 +291,7 @@ pub fn borg_think_dungeon_light(st: &mut BorgState) -> bool {
         /* rest here to gain some mana */
         if !not_safe {
             borg_note(st, "# Resting on this Glowing Grid to gain mana.");
-            borg_keypress(st, key(b'R'));
-            borg_keypress(st, key(b'*'));
-            borg_keypress(st, KC_ENTER);
+            borg_execute(st, Command::RestMode(b'*'));
             return true;
         }
     }
@@ -401,7 +391,7 @@ pub fn borg_think_dungeon_light(st: &mut BorgState) -> bool {
         if feat_at(st, st.borg.c.x, st.borg.c.y) == FEAT_LESS {
             /* Take the stairs */
             borg_note(st, "# Taking up Stairs (low Light).");
-            borg_keypress(st, key(b'<'));
+            borg_execute(st, Command::GoUp);
             return true;
         }
         borg_note(st, "# Flowing to stairs (low Light).");
@@ -595,7 +585,7 @@ pub fn borg_think_stair_scum(st: &mut BorgState) -> bool {
             /* if standing on a stair */
             if feat_at(st, ax, ay) == FEAT_MORE {
                 /* Take the DownStair */
-                borg_keypress(st, key(b'>'));
+                borg_execute(st, Command::GoDown);
 
                 return true;
             }
@@ -637,7 +627,7 @@ pub fn borg_think_stair_scum(st: &mut BorgState) -> bool {
 
             if feat_at(st, tx, ty) == FEAT_LESS && !engine::player_opt(OPT_birth_force_descend) {
                 /* Take the Up Stair */
-                borg_keypress(st, key(b'<'));
+                borg_execute(st, Command::GoUp);
                 return true;
             }
         }
@@ -1241,7 +1231,7 @@ pub fn borg_excavate_vault(st: &mut BorgState, range: i32) -> bool {
                 && borg_spell(st, SHATTER_STONE))
         {
             borg_note(st, "# Excavation of vault");
-            borg_keypress(st, key(b'5'));
+            borg_execute(st, Command::UseTarget);
 
             /* turn that wall into a floor grid.  If the spell failed and the
              * grid is visible, it will still look like a wall and the
