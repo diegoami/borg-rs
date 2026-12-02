@@ -29,6 +29,7 @@ class GateTests(unittest.TestCase):
                 "# Junking 0 power (slow) value 1\n# Junking 0 power (slow) value 1\n"
                 "# Destroying floor item.\n# Dumping arrow. Bad ammo in quiver.\n"
                 "# Removing hat. Power with: (5) Power w/o (5)\n"
+                "Recharging Staff with current charge of 1\nRecharging Wand with current charge of 0\n"
             )
         for arm in ARMS[1:]:
             self.write_receipt(arm, 42)
@@ -107,6 +108,9 @@ class GateTests(unittest.TestCase):
             {"event": "combat_wait", "effect": "NoteMonster"},
             {"event": "combat_wait", "effect": "SetWaiting"},
             {"event": "clear_combat_waiting", "waiting": False},
+            *({"event": "recharge_selection", "staff": staff, "queue_matches": True}
+              for staff in (True, False)),
+            *({"event": "used_immediate_item", "scroll": scroll} for scroll in (True, False)),
             *({"event": "cleanup_command", "action": action, "queue_matches": True}
               for action in ("Floor", "Quiver", "Equipment")),
             {"event": "removal_trial", "equipment_restored": True, "pack_empty": True},
@@ -275,6 +279,17 @@ class GateTests(unittest.TestCase):
         receipt = self.dirs["switch"] / EFFECTS_LOG
         receipt.write_text(receipt.read_text().replace('"restored": 5', '"restored": 31'))
         self.assertFalse(self.gate())
+
+    def test_injected_recharge_selection_queues_the_wrong_target(self):
+        receipt = self.dirs["switch"] / EFFECTS_LOG
+        receipt.write_text(receipt.read_text().replace(
+            '"event": "recharge_selection", "staff": true, "queue_matches": true',
+            '"event": "recharge_selection", "staff": true, "queue_matches": false',
+        ))
+        self.assertFalse(self.gate())
+        report = json.loads((self.output / "comparison.json").read_text())
+        self.assertTrue(any("selected recharge queued a different target" in failure
+                            for failure in report["failures"]))
 
     def test_injected_removal_trial_leaves_pack_occupied(self):
         receipt = self.dirs["switch"] / EFFECTS_LOG

@@ -54,6 +54,7 @@ ENTRIES = (
     "junk_guard", "junk_value", "junk_preference",
     "disposal_check", "disposal_value", "disposal_rank",
     "cleanup_check", "quiver_capacity", "removal_preference",
+    "use_check", "use_order", "use_plan",
 )
 SAVED_COVERAGE = frozenset({
     "minimum_late", "pack_encumbrance", "swap_value", "swap_preference", "swap_enchant",
@@ -86,7 +87,8 @@ CLEANUP_NOTES = {
     "cleanup_Quiver": b"Bad ammo in quiver.",
     "cleanup_Equipment": b"Power w/o (",
 }
-SAVED_EFFECTS = (*CLEANUP_NOTES, "removal_trial", "junk_trial", "junk_command", "disposal_trial",
+ITEM_USE_EFFECTS = ("recharge_staff", "recharge_wand", "immediate_potion", "immediate_scroll")
+SAVED_EFFECTS = (*ITEM_USE_EFFECTS, *CLEANUP_NOTES, "removal_trial", "junk_trial", "junk_command", "disposal_trial",
                  "disposal_Space", "disposal_Overweight_consume", "disposal_Overweight_drop", "clear_combat_waiting", "wear_trial", "wear_command", "flow_tie_draw", "flow_cache_reset", "recall_wait",
                  "trade_Buy", "trade_Sell", "trade_TakeFromHome", "trade_DepositAtHome",
                  "command_Buy", "command_Sell", "command_TakeFromHome", "command_DepositAtHome",
@@ -378,7 +380,7 @@ def effect_receipt(path, policy_calls):
                            "trade_trial", "trade_Buy", "trade_Sell", "trade_TakeFromHome",
                            "trade_DepositAtHome", "trade_command", "command_Buy", "command_Sell",
                            "command_TakeFromHome", "command_DepositAtHome", "flow_tie_draw", "flow_cache_reset",
-                           *CLEANUP_NOTES, "removal_trial", "disposal_trial", "disposal_Space", "disposal_Overweight",
+                           *ITEM_USE_EFFECTS, *CLEANUP_NOTES, "removal_trial", "disposal_trial", "disposal_Space", "disposal_Overweight",
                            "disposal_Overweight_consume", "disposal_Overweight_drop",
                            "recall_wait", "dungeon_phase", "level_timeout", *DUNGEON_PHASE_EFFECTS), 0)
     with path.open() as stream:
@@ -427,6 +429,14 @@ def effect_receipt(path, policy_calls):
                         or not 0 <= before <= mask or raised != mask or restored != before):
                     raise ValueError(f"{path}: resistance projection did not restore its flags")
                 counts[kind] += 1
+            elif kind == "recharge_selection":
+                if type(event["staff"]) is not bool or event["queue_matches"] is not True:
+                    raise ValueError(f"{path}: selected recharge queued a different target")
+                counts["recharge_staff" if event["staff"] else "recharge_wand"] += 1
+            elif kind == "used_immediate_item":
+                if type(event["scroll"]) is not bool:
+                    raise ValueError(f"{path}: invalid immediate item kind")
+                counts["immediate_scroll" if event["scroll"] else "immediate_potion"] += 1
             elif kind == "cleanup_command":
                 action = f"cleanup_{event['action']}"
                 if action not in CLEANUP_NOTES or event["queue_matches"] is not True:
@@ -616,7 +626,7 @@ def comparison(paths, builds, diff, output, outcomes, planned_cells, required_en
                 else:
                     counts = receipt(directory / "track-r.json", arm)
                     effects = effect_receipt(directory / EFFECTS_LOG, counts)
-                    if "junk_command" in required_effects or "removal_trial" in required_effects:
+                    if {"junk_command", "removal_trial", "recharge_staff"}.intersection(required_effects):
                         messages = (directory / "messages.log").read_bytes()
                     if "junk_command" in required_effects:
                         if messages.count(b"# Dropping junk ") != effects["counts"]["junk_command"]:
@@ -631,6 +641,11 @@ def comparison(paths, builds, diff, output, outcomes, planned_cells, required_en
                         for action, note in CLEANUP_NOTES.items():
                             if messages.count(note) != effects["counts"][action]:
                                 raise ValueError(f"{directory}: expected one queue for each {action} selection")
+                    if "recharge_staff" in required_effects:
+                        selected = sum(b"Recharging " in line and b" with current charge of " in line
+                                       for line in messages.splitlines())
+                        if selected != effects["counts"]["recharge_staff"] + effects["counts"]["recharge_wand"]:
+                            raise ValueError(f"{directory}: expected one target for each selected recharge")
                     row["arms"][arm]["effects"] = effects
                     effect_coverage[arm].update(effects["counts"])
                     row["arms"][arm]["policy_calls"] = counts
