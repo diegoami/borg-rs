@@ -53,6 +53,7 @@ ENTRIES = (
     "shop_urgency", "shop_guard", "shop_plan", "sell_greed", "sell_count_check",
     "junk_guard", "junk_value", "junk_preference",
     "disposal_check", "disposal_value", "disposal_rank",
+    "cleanup_check", "quiver_capacity", "removal_preference",
 )
 SAVED_COVERAGE = frozenset({
     "minimum_late", "pack_encumbrance", "swap_value", "swap_preference", "swap_enchant",
@@ -60,6 +61,7 @@ SAVED_COVERAGE = frozenset({
     "back_away_danger", "ammo_choice", "defence_improvement", "resistance_projection",
     "attack_wait_effects", "device_failure", "device_readiness", "activation_match", "backup_swap",
     "recall_wait", "junk_value", "junk_preference", "disposal_value", "disposal_rank",
+    "quiver_capacity", "removal_preference",
 })
 OPTIONAL_DUNGEON_COVERAGE = frozenset({"money_rest", "money_movement", "excavation_plan"})
 FORMULA_COVERAGE = frozenset({"formula_adjustments", "book_power"})
@@ -79,7 +81,12 @@ DUNGEON_PHASE_ACTIONS = {
     "BraveExplore": 13,
 }
 DUNGEON_PHASE_EFFECTS = tuple(f"dungeon_{phase}" for phase in DUNGEON_PHASE_ACTIONS)
-SAVED_EFFECTS = ("junk_trial", "junk_command", "disposal_trial",
+CLEANUP_NOTES = {
+    "cleanup_Floor": b"# Destroying floor item",
+    "cleanup_Quiver": b"Bad ammo in quiver.",
+    "cleanup_Equipment": b"Power w/o (",
+}
+SAVED_EFFECTS = (*CLEANUP_NOTES, "removal_trial", "junk_trial", "junk_command", "disposal_trial",
                  "disposal_Space", "disposal_Overweight_consume", "disposal_Overweight_drop", "clear_combat_waiting", "wear_trial", "wear_command", "flow_tie_draw", "flow_cache_reset", "recall_wait",
                  "trade_Buy", "trade_Sell", "trade_TakeFromHome", "trade_DepositAtHome",
                  "command_Buy", "command_Sell", "command_TakeFromHome", "command_DepositAtHome",
@@ -371,7 +378,7 @@ def effect_receipt(path, policy_calls):
                            "trade_trial", "trade_Buy", "trade_Sell", "trade_TakeFromHome",
                            "trade_DepositAtHome", "trade_command", "command_Buy", "command_Sell",
                            "command_TakeFromHome", "command_DepositAtHome", "flow_tie_draw", "flow_cache_reset",
-                           "disposal_trial", "disposal_Space", "disposal_Overweight",
+                           *CLEANUP_NOTES, "removal_trial", "disposal_trial", "disposal_Space", "disposal_Overweight",
                            "disposal_Overweight_consume", "disposal_Overweight_drop",
                            "recall_wait", "dungeon_phase", "level_timeout", *DUNGEON_PHASE_EFFECTS), 0)
     with path.open() as stream:
@@ -419,6 +426,15 @@ def effect_receipt(path, policy_calls):
                 if (any(type(value) is not int for value in (before, raised, restored, event["danger"]))
                         or not 0 <= before <= mask or raised != mask or restored != before):
                     raise ValueError(f"{path}: resistance projection did not restore its flags")
+                counts[kind] += 1
+            elif kind == "cleanup_command":
+                action = f"cleanup_{event['action']}"
+                if action not in CLEANUP_NOTES or event["queue_matches"] is not True:
+                    raise ValueError(f"{path}: selected cleanup command queued different keys")
+                counts[action] += 1
+            elif kind == "removal_trial":
+                if event["equipment_restored"] is not True or event["pack_empty"] is not True:
+                    raise ValueError(f"{path}: removal trial did not restore equipment and the pack hole")
                 counts[kind] += 1
             elif kind == "disposal_trial":
                 if event["path"] not in ("Space", "Overweight") or event["restored"] is not True:
@@ -551,6 +567,7 @@ def effect_receipt(path, policy_calls):
                            ("combat_wait", "attack_wait_effects"),
                            ("junk_trial", "junk_preference"),
                            ("disposal_trial", "disposal_rank"),
+                           ("removal_trial", "removal_preference"),
                            ("wear_trial", "wear_preference"),
                            ("trade_trial", "trade_preference"),
                            ("trade_command", "trade_keys"),
@@ -599,8 +616,9 @@ def comparison(paths, builds, diff, output, outcomes, planned_cells, required_en
                 else:
                     counts = receipt(directory / "track-r.json", arm)
                     effects = effect_receipt(directory / EFFECTS_LOG, counts)
-                    if "junk_command" in required_effects:
+                    if "junk_command" in required_effects or "removal_trial" in required_effects:
                         messages = (directory / "messages.log").read_bytes()
+                    if "junk_command" in required_effects:
                         if messages.count(b"# Dropping junk ") != effects["counts"]["junk_command"]:
                             raise ValueError(f"{directory}: expected one queue for each selected junk drop")
                         selections = [line for line in messages.splitlines() if b"# Junking " in line]
@@ -609,6 +627,10 @@ def comparison(paths, builds, diff, output, outcomes, planned_cells, required_en
                                 notes = sum(reason in line for line in selections)
                                 if notes != effects["counts"][f"disposal_{route}"]:
                                     raise ValueError(f"{directory}: expected one queue for each {route} selection")
+                    if "removal_trial" in required_effects:
+                        for action, note in CLEANUP_NOTES.items():
+                            if messages.count(note) != effects["counts"][action]:
+                                raise ValueError(f"{directory}: expected one queue for each {action} selection")
                     row["arms"][arm]["effects"] = effects
                     effect_coverage[arm].update(effects["counts"])
                     row["arms"][arm]["policy_calls"] = counts

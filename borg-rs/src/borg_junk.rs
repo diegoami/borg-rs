@@ -46,6 +46,7 @@ use crate::headers::list_terrain_h::FEAT_FLOOR;
 use crate::headers::list_tvals_h::*;
 use crate::headers::ui_event_h::keycode_t;
 use crate::state::BorgState;
+use crate::track_r::cleanup::{CleanupAction, CleanupCheck};
 use crate::track_r::{self, disposal::{DisposalCheck, DisposalPath, DisposalValue, KnowledgeKind, PotionClass, PotionStat, ReserveReason, StackPricing}, effects::Effect, junk::{JunkGuard, JunkValue}};
 
 /// `CLASS_WARRIOR` .. `CLASS_RANGER` (player-calcs.h class indexes)
@@ -193,7 +194,7 @@ fn slot_keys(st: &mut BorgState, b_i: i32) {
 pub fn borg_destroy_floor(st: &mut BorgState) -> bool {
     let (x, y) = (st.borg.c.x, st.borg.c.y);
     let t = st.cave.grid(x, y).take;
-    if t == 0 {
+    if !track_r::cleanup_check(CleanupCheck::TrackedFloor { take: t }, t != 0) {
         return false;
     }
 
@@ -204,7 +205,7 @@ pub fn borg_destroy_floor(st: &mut BorgState) -> bool {
     }
 
     let take = st.takes.takes[usize::from(t)];
-    if take.value != -10 {
+    if !track_r::cleanup_check(CleanupCheck::FloorJunk { value: take.value }, take.value == -10) {
         return false;
     }
 
@@ -217,10 +218,12 @@ pub fn borg_destroy_floor(st: &mut BorgState) -> bool {
     }
 
     /* ignore it now */
-    borg_keypress(st, key(b'k'));
-    borg_keypress(st, key(b'-'));
-    borg_keypress(st, key(b'a'));
-    borg_keypress(st, key(b'a'));
+    let start = track_r::observing().then(|| st.io.queued_position());
+    let keys = [key(b'k'), key(b'-'), key(b'a'), key(b'a')];
+    for key in keys {
+        borg_keypress(st, key);
+    }
+    observe_cleanup_command(st, start, CleanupAction::Floor, keys);
     true
 }
 
@@ -1240,229 +1243,176 @@ pub fn borg_drop_slow(st: &mut BorgState) -> bool {
     false
 }
 
-/// Examine the quiver and dump any worthless items (`borg_dump_quiver`).
-///
-/// Borg will scan the quiver slots for items which are cursed or have
-/// negative bonuses.  Then shoot those items to get rid of them.
-/// He needs to do so when safe.
-pub fn borg_dump_quiver(st: &mut BorgState) -> bool {
-    let mut b_i: i32 = -1;
-
-    /* Prevents swap loops when hungry or weak. This is a workaround for a
-     * deeper bug where the Borg may swap items back and forth due to power
-     * calculation issues and ultimately die from hunger.
-     */
-    if st.borg.tr(BI_ISHUNGRY) != 0 || st.borg.tr(BI_ISWEAK) != 0 {
+fn cleanup_ready(st: &BorgState) -> bool {
+    let hungry = st.borg.tr(BI_ISHUNGRY) != 0;
+    let weak = st.borg.tr(BI_ISWEAK) != 0;
+    if !track_r::cleanup_check(CleanupCheck::Rested { hungry, weak }, !hungry && !weak) {
         return false;
     }
 
-    /* Forbid if been sitting on level forever */
-    /*    Just come back and work through the loop later */
-    if borg_timer(st, st.borg.time.level) > 2000 {
-        return false;
-    }
-    if st.borg.antibounce_count > 150 {
-        return false;
-    }
-
-    /* don't crush stuff unless we are on a floor */
-    if off_floor(st) {
-        return false;
-    }
-
-    /* How many should I carry */
-    let max_stack = engine::kb_info()[TV_ARROW as usize].max_stack;
-    let class = st.borg.tr(BI_CLASS);
-    let mut quiver_capacity = if class == CLASS_RANGER || class == CLASS_WARRIOR {
-        (max_stack - 1) * 2
-    } else {
-        max_stack - 1
-    };
-
-    quiver_capacity *= i32::from(engine::z_info().quiver_size);
-
-    /* Scan equip */
-    for i in (quiver_start()..quiver_end()).rev() {
-        let item = &st.items.items[i as usize];
-
-        /* Skip empty items */
-        if item.iqty == 0 {
-            continue;
-        }
-
-        /* Skip if it is not cursed and matches my ammo.  If it is not cursed
-         * but does not match my ammo, then it is dumped.
-         */
-        if !item.cursed && i32::from(item.tval) == st.borg.tr(BI_AMMO_TVAL) {
-            /* It has some value */
-            if item.to_d > 0 && item.to_h > 0 {
-                continue;
-            }
-            if borg_item_note_needs_id(st, item) {
-                continue;
-            }
-
-            /* Limit the amount of missiles carried */
-            if st.borg.tr(BI_AMISSILES) <= quiver_capacity && item.to_d >= 0 && item.to_h >= 0 {
-                continue;
-            }
-        }
-
-        /* Track a crappy one */
-        b_i = i;
-    }
-
-    /* No item */
-    if b_i >= 0 {
-        /* Log */
-        note_desc(st, "# Dumping ", b_i, ".  Bad ammo in quiver.");
-
-        /* inscribe it */
-        borg_keypress(st, key(b'{'));
-        borg_keypress(st, key(b'|'));
-        borg_keypress(st, digit(b_i - quiver_start()));
-        borg_keypresses(st, b"borg ignore");
-        borg_keypress(st, KC_ENTER);
-
-        /* Drop it */
-        borg_keypress(st, key(b'd'));
-        borg_keypress(st, key(b'|'));
-        borg_keypress(st, digit(b_i - quiver_start()));
-        if st.items.items[b_i as usize].iqty > 1 {
-            borg_keypress(st, key(b'*'));
-            borg_keypress(st, KC_ENTER);
-        }
-
-        /* Did something */
-        antibounce(st);
-        return true;
-    }
-
-    /* Nope */
-    false
+    let elapsed = borg_timer(st, st.borg.time.level);
+    let bounces = st.borg.antibounce_count;
+    track_r::cleanup_check(
+        CleanupCheck::WithinLevelBudget { elapsed, bounces },
+        !(elapsed > 2000 || bounces > 150),
+    )
 }
 
-/// Remove useless equipment (`borg_remove_stuff`).
-///
-/// Look through the inventory for equipment that is reducing power.
-///
-/// Basically, we evaluate the world both with the current set of
-/// equipment, and in the alternate world in which various items
-/// are removed, and we take one step towards the world in which
-/// we have the most "power".
+fn observe_cleanup_command(
+    st: &BorgState,
+    start: Option<usize>,
+    action: CleanupAction,
+    keys: impl IntoIterator<Item = keycode_t>,
+) {
+    if let Some(start) = start {
+        track_r::observe(Effect::CleanupCommand {
+            action,
+            queue_matches: st.io.queued_since(start).eq(keys),
+        });
+    }
+}
+
+/// Drop unwanted ammunition from the lowest eligible quiver slot.
+pub fn borg_dump_quiver(st: &mut BorgState) -> bool {
+    if !cleanup_ready(st) || off_floor(st) {
+        return false;
+    }
+
+    let max_stack = engine::kb_info()[TV_ARROW as usize].max_stack;
+    let class = st.borg.tr(BI_CLASS);
+    let martial = class == CLASS_RANGER || class == CLASS_WARRIOR;
+    let native_capacity = if martial { (max_stack - 1) * 2 } else { max_stack - 1 };
+    let slots = i32::from(engine::z_info().quiver_size);
+    let capacity = track_r::quiver_capacity(max_stack, slots, martial, native_capacity * slots);
+
+    let mut selected = None;
+    for slot in (quiver_start()..quiver_end()).rev() {
+        let item = &st.items.items[slot as usize];
+        if !track_r::cleanup_check(CleanupCheck::QuiverSlot { quantity: item.iqty }, item.iqty != 0) {
+            continue;
+        }
+
+        let matching = i32::from(item.tval) == st.borg.tr(BI_AMMO_TVAL);
+        if track_r::cleanup_check(
+            CleanupCheck::ProtectAmmo { cursed: item.cursed, matching },
+            !item.cursed && matching,
+        ) {
+            if track_r::cleanup_check(
+                CleanupCheck::ValuableAmmo { to_damage: item.to_d, to_hit: item.to_h },
+                item.to_d > 0 && item.to_h > 0,
+            ) || borg_item_note_needs_id(st, item) {
+                continue;
+            }
+
+            let carried = st.borg.tr(BI_AMISSILES);
+            if track_r::cleanup_check(
+                CleanupCheck::WithinAmmoLimit { carried, capacity, to_damage: item.to_d, to_hit: item.to_h },
+                carried <= capacity && item.to_d >= 0 && item.to_h >= 0,
+            ) {
+                continue;
+            }
+        }
+
+        // The donor unconditionally replaces its choice during this descending scan.
+        if track_r::cleanup_check(CleanupCheck::PreferQuiver { slot, selected }, true) {
+            selected = Some(slot);
+        }
+    }
+
+    let Some(slot) = selected else { return false; };
+    note_desc(st, "# Dumping ", slot, ".  Bad ammo in quiver.");
+
+    let start = track_r::observing().then(|| st.io.queued_position());
+    borg_keypress(st, key(b'{'));
+    borg_keypress(st, key(b'|'));
+    let inscribe_key = digit(slot - quiver_start());
+    borg_keypress(st, inscribe_key);
+    borg_keypresses(st, b"borg ignore");
+    borg_keypress(st, KC_ENTER);
+
+    borg_keypress(st, key(b'd'));
+    borg_keypress(st, key(b'|'));
+    let drop_key = digit(slot - quiver_start());
+    borg_keypress(st, drop_key);
+    let quantity = st.items.items[slot as usize].iqty;
+    let split = track_r::cleanup_check(CleanupCheck::SplitStack { quantity }, quantity > 1);
+    if split {
+        borg_keypress(st, key(b'*'));
+        borg_keypress(st, KC_ENTER);
+    }
+
+    let expected = [key(b'{'), key(b'|'), inscribe_key]
+        .into_iter().chain(b"borg ignore".iter().copied().map(key))
+        .chain([KC_ENTER, key(b'd'), key(b'|'), drop_key])
+        .chain(split.then_some([key(b'*'), KC_ENTER]).into_iter().flatten());
+    observe_cleanup_command(st, start, CleanupAction::Quiver, expected);
+    antibounce(st);
+    true
+}
+
+/// Try removing equipment. Select the last trial that meets the starting power.
 pub fn borg_remove_stuff(st: &mut BorgState) -> bool {
     let hole = borg_first_empty_inventory_slot(st);
-
-    let mut w_p: i32 = 0;
-
-    let mut b_i: i32 = -1;
-
-    let mut fix = false;
-
-    /* if there was no hole, done */
-    if hole == -1 {
+    if !track_r::cleanup_check(CleanupCheck::PackHole { slot: hole }, hole != -1) || !cleanup_ready(st) {
         return false;
     }
 
-    /* Prevents swap loops when hungry or weak. This is a workaround for a
-     * deeper bug where the Borg may swap items back and forth due to power
-     * calculation issues and ultimately die from hunger.
-     */
-    if st.borg.tr(BI_ISHUNGRY) != 0 || st.borg.tr(BI_ISWEAK) != 0 {
-        return false;
-    }
-
-    /* Forbid if been sitting on level forever */
-    /*    Just come back and work through the loop later */
-    if borg_timer(st, st.borg.time.level) > 2000 {
-        return false;
-    }
-    if st.borg.antibounce_count > 150 {
-        return false;
-    }
-
-    /* Start with good power */
-    let b_p = st.borg.power;
-
-    /* Scan equip */
-    for i in inven_wield()..inven_total() {
-        let item = &st.items.items[i as usize];
-
-        /* Skip empty items */
-        if item.iqty == 0 {
+    let baseline = st.borg.power;
+    let mut selected = None;
+    let mut tried = false;
+    for slot in inven_wield()..inven_total() {
+        let item = &st.items.items[slot as usize];
+        if !track_r::cleanup_check(
+            CleanupCheck::KnownEquipment { quantity: item.iqty, aware: item.aware },
+            item.iqty != 0 && item.aware,
+        ) {
             continue;
         }
 
-        /* Require aware */
-        if !item.aware {
+        let needs_id = borg_item_note_needs_id(st, item);
+        if !track_r::cleanup_check(
+            CleanupCheck::Removable { needs_id, cursed: item.cursed, one_ring: item.one_ring },
+            !(needs_id && !item.cursed) && !item.one_ring,
+        ) {
             continue;
         }
 
-        /* Require "known" (or needs id) unless we know it is cursed */
-        if borg_item_note_needs_id(st, item) && !item.cursed {
-            continue;
-        }
-
-        /* skip it if it has not been decursed */
-        if item.one_ring {
-            continue;
-        }
-
-        /* Take off the item */
-        st.items.items[hole as usize] = st.items.items[i as usize];
-
-        /* Erase the item from equip */
-        /* note, copy the "hole" onto the item so it doesn't have attributes */
-        from_safe(st, i, hole);
-
-        /* Fix later */
-        fix = true;
-
-        /* Examine the inventory */
+        st.items.items[hole as usize] = st.items.items[slot as usize];
+        from_safe(st, slot, hole);
+        tried = true;
         crate::borg_trait::borg_notice(st, true);
+        let power = borg_power(st);
 
-        /* Evaluate the inventory */
-        let p = borg_power(st);
-
-        /* Restore the item */
-        from_safe(st, i, i);
-
-        /* Restore the hole */
+        from_safe(st, slot, slot);
+        // The donor restores only the quantity of the formerly empty slot.
         st.items.items[hole as usize].iqty = 0;
+        if track_r::observing() {
+            track_r::observe(Effect::RemovalTrial {
+                equipment_restored: st.items.items[slot as usize] == st.items.safe_items[slot as usize],
+                pack_empty: st.items.items[hole as usize].iqty == 0,
+            });
+        }
 
-        /* Track the crappy items */
-        /* crappy includes things that do not add to power */
-
-        if p >= b_p {
-            b_i = i;
-            w_p = p;
+        if track_r::removal_preference(power, baseline, power >= baseline) {
+            selected = Some((slot, power));
         }
     }
 
-    /* Restore bonuses */
-    if fix {
+    if tried {
         crate::borg_trait::borg_notice(st, true);
     }
 
-    /* No item */
-    if b_i >= 0 {
-        /* Log */
-        note_desc(
-            st,
-            "# Removing ",
-            b_i,
-            &format!(".  Power with: ({}) Power w/o ({})", b_p, w_p),
-        );
+    let Some((slot, power)) = selected else { return false; };
+    note_desc(
+        st, "# Removing ", slot,
+        &format!(".  Power with: ({baseline}) Power w/o ({power})"),
+    );
 
-        /* Wear it */
-        borg_keypress(st, key(b't'));
-        borg_keypress(st, letter(b_i - inven_wield()));
-
-        /* Did something */
-        antibounce(st);
-        return true;
-    }
-
-    /* Nope */
-    false
+    let start = track_r::observing().then(|| st.io.queued_position());
+    borg_keypress(st, key(b't'));
+    let item_key = letter(slot - inven_wield());
+    borg_keypress(st, item_key);
+    observe_cleanup_command(st, start, CleanupAction::Equipment, [key(b't'), item_key]);
+    antibounce(st);
+    true
 }
