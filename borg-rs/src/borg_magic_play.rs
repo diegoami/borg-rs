@@ -33,6 +33,8 @@ use crate::headers::list_effects_h::{
 use crate::headers::list_player_flags_h::PF_CHOOSE_SPELLS;
 use crate::headers::ui_event_h::keycode_t;
 use crate::state::BorgState;
+use crate::track_r::{self, effects::Effect};
+use crate::track_r::magic_play::{Check, TestPrompt};
 
 /// `BORG_DARK` (borg-cave.h): the grid is known to be dark
 const BORG_DARK: u16 = 0x04;
@@ -114,63 +116,38 @@ pub fn borg_play_magic(st: &mut BorgState, bored: bool) -> bool {
     // Must use magic or prayers
     // !FIX !TODO add to borg struct and check that
     let total_spells = engine::class_total_spells();
-    if total_spells == 0 {
+    let spells = total_spells != 0;
+    let impaired = spells && (st.borg.tr(BI_ISBLIND) != 0 || st.borg.tr(BI_ISCONFUSED) != 0);
+    let lit = spells && !impaired && st.borg.tr(BI_LIGHT) != 0;
+    // Keep the donor's equality check. Other grid flags can coexist with darkness.
+    let known_dark = lit && st.cave.grid(st.borg.c.x, st.borg.c.y).info == BORG_DARK;
+    if !track_r::magic_play_check(
+        Check::Ready { spells, impaired, lit, known_dark },
+        spells && !impaired && lit && !known_dark,
+    ) {
         return false;
     }
 
-    // Blind/confused
-    if st.borg.tr(BI_ISBLIND) != 0 || st.borg.tr(BI_ISCONFUSED) != 0 {
-        return false;
-    }
-
-    // Dark
-    if st.borg.tr(BI_LIGHT) == 0 {
-        return false;
-    }
-    // C bug 9: `==`, not `&` (kept)
-    if st.cave.grid(st.borg.c.x, st.borg.c.y).info == BORG_DARK {
-        return false;
-    }
-
-    // loop through spells backward
+    // Visit spells backward so an equal rating keeps the higher spell number.
     for spell_num in (0..total_spells).rev() {
         let as_ = &st.magic.magics[spell_num as usize];
-
-        // Look for the book in inventory
-        if st.borg.book_idx[as_.book as usize] < 0 {
-            continue;
+        let carried = st.borg.book_idx[as_.book as usize] >= 0;
+        let learnable = as_.status == BORG_MAGIC_OKAY;
+        let rating = i32::from(as_.rating);
+        let native = carried && learnable && (bored || rating > 50) && rating > 0 && rating > b_r;
+        if track_r::magic_play_check(
+            Check::Learn { carried, learnable, bored, rating, best: b_r },
+            native,
+        ) {
+            b_r = rating;
+            b_spell_num = spell_num;
         }
-
-        // Require "learnable" status
-        if as_.status != BORG_MAGIC_OKAY {
-            continue;
-        }
-
-        // Obtain "rating"
-        let r = i32::from(as_.rating);
-
-        // Skip "boring" spells/prayers
-        if !bored && r <= 50 {
-            continue;
-        }
-
-        // Skip "icky" spells/prayers
-        if r <= 0 {
-            continue;
-        }
-
-        // Skip "worse" spells/prayers
-        if r <= b_r {
-            continue;
-        }
-
-        // Track it
-        b_r = r;
-        b_spell_num = spell_num;
     }
 
     // Study
-    if st.borg.tr(BI_ISSTUDY) != 0 && b_r > 0 && b_spell_num >= 0 {
+    let can_study = st.borg.tr(BI_ISSTUDY) != 0;
+    let found = b_r > 0 && b_spell_num >= 0;
+    if track_r::magic_play_check(Check::Study { can_study, found }, can_study && found) {
         let as_ = st.magic.magics[b_spell_num as usize];
 
         // Debugging Info
@@ -179,75 +156,78 @@ pub fn borg_play_magic(st: &mut BorgState, bored: bool) -> bool {
         note.push(b'.');
         borg_note_bytes(st, &note);
 
-        // Learn the spell
-        borg_keypress(st, keycode_t::from(b'G'));
+        let start = track_r::observing().then(|| st.io.queued_position());
 
-        // Specify the book
-        let book = i32::from(st.borg.book_idx[as_.book as usize]);
-        borg_keypress(st, menu_letter(book));
+        // Learn the spell and specify its book.
+        let study = keycode_t::from(b'G');
+        borg_keypress(st, study);
+        let book = menu_letter(i32::from(st.borg.book_idx[as_.book as usize]));
+        borg_keypress(st, book);
 
-        // Specify the spell
-        if engine::player_has(PF_CHOOSE_SPELLS) {
-            // Specify the spell
-            borg_keypress(st, menu_letter(as_.book_offset));
+        // Only classes that choose their spells get a spell prompt.
+        let selected = if engine::player_has(PF_CHOOSE_SPELLS) {
+            let selected = menu_letter(as_.book_offset);
+            borg_keypress(st, selected);
+            Some(selected)
+        } else {
+            None
+        };
+        if let Some(start) = start {
+            track_r::observe(Effect::MagicStudy {
+                explicit: selected.is_some(),
+                queue_matches: st.io.queued_since(start).eq([study, book].into_iter().chain(selected)),
+            });
         }
-
-        // Success
         return true;
     }
 
-    // Only in town
-    if st.borg.tr(BI_CDEPTH) != 0 {
+    let in_town = st.borg.tr(BI_CDEPTH) == 0;
+    if !track_r::magic_play_check(Check::TownTest { in_town, bored }, in_town && bored) {
         return false;
     }
 
-    // Only when bored
-    if !bored {
-        return false;
-    }
-
-    // Check each spell (backwards)
     for spell_num in (0..total_spells).rev() {
         let as_ = st.magic.magics[spell_num as usize];
-
-        // No such book
-        if st.borg.book_idx[as_.book as usize] < 0 {
+        let carried = st.borg.book_idx[as_.book as usize] >= 0;
+        let untried = as_.status == BORG_MAGIC_TEST;
+        let effect = u32::from(as_.effect_index);
+        if !track_r::magic_play_check(
+            Check::Test { carried, untried, spell: as_.spell_enum, effect },
+            carried && untried && borg_can_play_spell(&as_),
+        ) {
             continue;
         }
 
-        // Only try "untried" spells/prayers
-        if as_.status != BORG_MAGIC_TEST {
-            continue;
-        }
-
-        // some spells can't be "played with" in town
-        if !borg_can_play_spell(&as_) {
-            continue;
-        }
-
-        // Note
         borg_note(st, "# Testing untried spell/prayer");
-
-        // Use spell or prayer
-        if borg_spell(st, as_.spell_enum) {
-            // Allow attack spells
-            // MEGAHACK -- assume "Random" is shooting.
-            let effect = u32::from(as_.effect_index);
-            if effect_aim(as_.effect_index) || effect == EF_RANDOM || effect == EF_TELEPORT_TO {
-                // Target self
-                borg_keypress(st, keycode_t::from(b'*'));
-                borg_keypress(st, keycode_t::from(b't'));
-            }
-
-            // Allow spells that require selection of a monster type
-            if effect == EF_BANISH {
-                // Target Maggot
-                borg_keypress(st, keycode_t::from(b'h'));
-            }
-
-            // Success
-            return true;
+        if !borg_spell(st, as_.spell_enum) {
+            continue;
         }
+
+        let aims = effect_aim(as_.effect_index);
+        let native = if aims || effect == EF_RANDOM || effect == EF_TELEPORT_TO {
+            TestPrompt::SelfTarget
+        } else if effect == EF_BANISH {
+            TestPrompt::MonsterType
+        } else {
+            TestPrompt::None
+        };
+        let prompt = track_r::magic_test_prompt(effect, aims, native);
+        let keys: &[u8] = match prompt {
+            TestPrompt::None => &[],
+            TestPrompt::SelfTarget => b"*t",
+            TestPrompt::MonsterType => b"h",
+        };
+        let start = track_r::observing().then(|| st.io.queued_position());
+        for &key in keys {
+            borg_keypress(st, keycode_t::from(key));
+        }
+        if let Some(start) = start {
+            track_r::observe(Effect::MagicTestPrompt {
+                prompt,
+                queue_matches: st.io.queued_since(start).eq(keys.iter().copied().map(keycode_t::from)),
+            });
+        }
+        return true;
     }
 
     // Nope

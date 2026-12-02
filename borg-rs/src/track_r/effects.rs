@@ -38,6 +38,8 @@ pub(crate) enum Effect {
     RecoveryDraw(i32),
     CombatHealingDraw(i32),
     AttackRoll { draw: i32, threshold: i32 },
+    MagicStudy { explicit: bool, queue_matches: bool },
+    MagicTestPrompt { prompt: super::magic_play::TestPrompt, queue_matches: bool },
     DecurseSelection { method: super::decurse::Method, queue_matches: bool },
     MaintenanceSelection { selection: super::item_maintenance::Selection, queue_matches: bool },
     UsedImmediateItem { scroll: bool },
@@ -92,6 +94,12 @@ impl Effect {
             }
             Self::AttackRoll { draw, threshold } => {
                 writeln!(out, "{{\"event\":\"attack_roll\",\"draw\":{draw},\"threshold\":{threshold}}}")
+            }
+            Self::MagicStudy { explicit, queue_matches } => {
+                writeln!(out, "{{\"event\":\"magic_study\",\"explicit\":{explicit},\"queue_matches\":{queue_matches}}}")
+            }
+            Self::MagicTestPrompt { prompt, queue_matches } => {
+                writeln!(out, "{{\"event\":\"magic_test_prompt\",\"prompt\":\"{prompt:?}\",\"queue_matches\":{queue_matches}}}")
             }
             Self::DecurseSelection { method, queue_matches } => {
                 writeln!(out, "{{\"event\":\"decurse_selection\",\"method\":\"{method:?}\",\"queue_matches\":{queue_matches}}}")
