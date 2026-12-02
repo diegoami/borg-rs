@@ -19,7 +19,6 @@
 //! accessors below; the stair distance tests are in `borg_flow_misc`.
 //! C bugs kept are listed in `docs/c-bugs.md` (section 29).
 
-use std::ffi::CStr;
 
 use crate::borg::BorgTime;
 use crate::borg_cave::{AUTO_MAX_X, AUTO_MAX_Y};
@@ -33,11 +32,12 @@ use crate::borg_headers::borg_trait_h::{
 };
 use crate::headers::list_terrain_h::{
     FEAT_CLOSED, FEAT_GRANITE, FEAT_LAVA, FEAT_MAGMA, FEAT_MAGMA_K, FEAT_NONE, FEAT_PERM,
-    FEAT_QUARTZ, FEAT_QUARTZ_K, FEAT_RUBBLE, FEAT_SECRET,
+    FEAT_QUARTZ, FEAT_QUARTZ_K, FEAT_RUBBLE,
 };
 use crate::headers::z_type_h::loc;
 use crate::state::BorgState;
-use crate::track_r;
+use crate::track_r::{self, effects::Effect};
+use crate::track_r::dark_flow::{Check, Extent, Method, Methods, Target};
 use crate::track_r::navigation::{DirectGrid, DirectPath, FlowRisk};
 
 
@@ -99,142 +99,101 @@ fn borg_timer(st: &BorgState, t: BorgTime) -> BorgTime {
 /// A grid is "interesting" if it is a closed door, rubble, hidden treasure,
 /// or an "unknown" grid.
 /// or a non-perma-wall adjacent to a perma-wall. (GCV)
+fn observed_target(feat: u32) -> Target {
+    let native = if feat == FEAT_NONE {
+        Target::Unknown
+    } else if feat == FEAT_MAGMA_K || feat == FEAT_QUARTZ_K {
+        Target::Vein
+    } else if feat == FEAT_GRANITE || feat == FEAT_MAGMA || feat == FEAT_QUARTZ {
+        Target::VaultWall
+    } else if feat == FEAT_RUBBLE {
+        Target::Rubble
+    } else if feat == FEAT_CLOSED {
+        Target::Door
+    } else {
+        Target::Ignore
+    };
+    track_r::dark_target(feat, native)
+}
+
 fn borg_flow_dark_interesting(st: &mut BorgState, y: i32, x: i32) -> bool {
-    /* Get the borg_grid */
-    let mut ag = *st.cave.grid(x, y);
-    let feat = u32::from(ag.feat);
-
-    /* Explore unknown grids */
-    if feat == FEAT_NONE {
-        return true;
-    }
-
-    /* Efficiency -- Ignore "boring" grids */
-    if feat < FEAT_SECRET && feat != FEAT_CLOSED {
-        return false;
-    }
-
-    /* Explore "known treasure" */
-    if feat == FEAT_MAGMA_K || feat == FEAT_QUARTZ_K {
-        /* Do not dig when confused */
-        if st.borg.tr(BI_ISCONFUSED) != 0 {
-            return false;
+    let ag = *st.cave.grid(x, y);
+    let kind = observed_target(u32::from(ag.feat));
+    let tail = match kind {
+        Target::Unknown => return true,
+        Target::Vein => {
+            let confused = st.borg.tr(BI_ISCONFUSED) != 0;
+            let gold = if confused { 0 } else { st.borg.tr(BI_GOLD) };
+            let lit = !confused && gold < 100_000 && st.borg.tr(BI_LIGHT) != 0;
+            return track_r::dark_check(
+                Check::Vein { confused, gold, lit },
+                !(confused || gold >= 100_000 || !lit),
+            ) && crate::borg_flow::borg_can_dig(st, false, ag.feat);
         }
+        Target::VaultWall => {
+            let confused = st.borg.tr(BI_ISCONFUSED) != 0;
+            let vault = !confused && st.borg.status.vault;
+            if !track_r::dark_check(Check::VaultWall { confused, vault }, !confused && vault)
+                || !crate::borg_flow::borg_can_dig(st, false, ag.feat)
+            {
+                return false;
+            }
 
-        /* Do not bother if super rich */
-        if st.borg.tr(BI_GOLD) >= 100000 {
-            return false;
-        }
-
-        /* Not when darkened */
-        if st.borg.tr(BI_LIGHT) == 0 {
-            return false;
-        }
-
-        /* don't try to dig if we can't */
-        if !crate::borg_flow::borg_can_dig(st, false, ag.feat) {
-            return false;
-        }
-
-        /* Okay */
-        return true;
-    }
-
-    /* "Vaults" Explore non perma-walls adjacent to a perma wall */
-    if feat == FEAT_GRANITE || feat == FEAT_MAGMA || feat == FEAT_QUARTZ {
-        /* Do not attempt when confused */
-        if st.borg.tr(BI_ISCONFUSED) != 0 {
-            return false;
-        }
-
-        /* hack and cheat.  No vaults  on this level */
-        if !st.borg.status.vault {
-            return false;
-        }
-
-        /* make sure we can dig */
-        if !crate::borg_flow::borg_can_dig(st, false, ag.feat) {
-            return false;
-        }
-
-        /* Do not attempt on the edge */
-        if x < AUTO_MAX_X - 1 && y < AUTO_MAX_Y - 1 && x > 1 && y > 1 {
-            /* scan the adjacent grids */
-            for ox in -1..=1 {
-                for oy in -1..=1 {
-                    /* at least one perm wall next to this, dig it out */
-                    if u32::from(st.cave.grid(ox + x, oy + y).feat) == FEAT_PERM {
-                        return true;
+            if track_r::dark_check(
+                Check::VaultEdge { x, y, width: AUTO_MAX_X, height: AUTO_MAX_Y },
+                x < AUTO_MAX_X - 1 && y < AUTO_MAX_Y - 1 && x > 1 && y > 1,
+            ) {
+                for ox in -1..=1 {
+                    for oy in -1..=1 {
+                        if u32::from(st.cave.grid(ox + x, oy + y).feat) == FEAT_PERM {
+                            return true;
+                        }
                     }
                 }
             }
+
+            // A dig-capability query can change observed state, so reread the grid.
+            observed_target(u32::from(st.cave.grid(x, y).feat))
         }
+        other => other,
+    };
 
-        /* not adjacent to a GCV,  Restore Grid */
-        ag = *st.cave.grid(x, y);
-    }
-    let feat = u32::from(ag.feat);
-
-    /* Explore "rubble" */
-    if feat == FEAT_RUBBLE && st.borg.tr(BI_ISWEAK) == 0 {
-        return true;
-    }
-
-    /* Explore "closed doors" */
-    if feat == FEAT_CLOSED {
-        /* some closed doors leave alone */
-        if st.borg.near.breeder {
-            /* Did I close this one */
-            let mut i = 0;
-            while i < i32::from(st.flow.track_door.num) {
-                /* mark as icky if I closed this one */
-                if track_door_at(st, i as usize) == (y, x) {
-                    /* not interesting */
-                    return false;
-                }
-                i += 1;
-            }
+    match tail {
+        Target::Rubble => {
+            let weak = st.borg.tr(BI_ISWEAK) != 0;
+            track_r::dark_check(Check::Rubble { weak }, !weak)
         }
-        /* this door should be ok to open */
-        return true;
+        Target::Door => {
+            let breeder = st.borg.near.breeder;
+            let closed_by_borg = breeder && (0..i32::from(st.flow.track_door.num))
+                .any(|i| track_door_at(st, i as usize) == (y, x));
+            track_r::dark_check(Check::Door { breeder, closed_by_borg }, !closed_by_borg)
+        }
+        _ => false,
     }
-
-    /* Ignore other grids */
-    false
 }
 
-/// The "Do not disarm when clumsy" tests (same order as C).
 fn clumsy(st: &BorgState) -> bool {
     let b = &st.borg;
-    (b.tr(BI_DISP) < 30 && b.tr(BI_CLEVEL) < 20)
-        || (b.tr(BI_DISP) < 45 && b.tr(BI_CLEVEL) < 10)
-        || (b.tr(BI_DISM) < 30 && b.tr(BI_CLEVEL) < 20)
-        || (b.tr(BI_DISM) < 45 && b.tr(BI_CLEVEL) < 10)
+    let physical = b.tr(BI_DISP);
+    let magical = b.tr(BI_DISM);
+    let level = b.tr(BI_CLEVEL);
+    let native = (physical < 30 && level < 20)
+        || (physical < 45 && level < 10)
+        || (magical < 30 && level < 20)
+        || (magical < 45 && level < 10);
+    track_r::dark_clumsy(physical, magical, level, native)
 }
 
-/// Determine if a grid is "reachable" (and can be explored)
 fn borg_flow_dark_reachable(st: &BorgState, y: i32, x: i32) -> bool {
-    /* Scan neighbors */
-    for j in 0..8 {
+    (0..8).any(|j| {
         let y2 = y + i32::from(engine::ddy_ddd(j));
         let x2 = x + i32::from(engine::ddx_ddd(j));
-
-        /* Get the grid */
         let ag = st.cave.grid(x2, y2);
-
-        /* Skip unknown grids (important) */
-        if u32::from(ag.feat) == FEAT_NONE {
-            continue;
-        }
-
-        /* Accept known floor grids */
-        if borg_cave_floor_grid(ag) {
-            return true;
-        }
-    }
-
-    /* Failure */
-    false
+        let known = u32::from(ag.feat) != FEAT_NONE;
+        let floor = known && borg_cave_floor_grid(ag);
+        track_r::dark_check(Check::Reachable { known, floor }, known && floor)
+    })
 }
 
 /// The "Increase bravery" fear threshold of `borg_flow_direct()` (the same
@@ -307,7 +266,7 @@ fn analyze_once(st: &mut BorgState, y: i32, x: i32) -> bool {
         let fear = direct_fear(st);
 
         /* Avoid dangerous grids (forever) */
-        if p > fear {
+        if !track_r::dark_check(Check::DirectRisk { danger: p, fear }, p <= fear) {
             /* Mark as icky */
             set_borg_data(st, FlowData::Icky, y, x, 1);
 
@@ -390,22 +349,27 @@ fn borg_flow_direct(st: &mut BorgState, mut y: i32, mut x: i32) {
         /* Access the grid */
         let ag = *st.cave.grid(x, y);
 
-        /* Ignore "wall" grids and lava (unless immune to fire) */
-        if !borg_cave_floor_grid(&ag)
-            || (u32::from(ag.feat) == FEAT_LAVA && st.borg.tr(BI_IFIRE) == 0)
-        {
+        let floor = borg_cave_floor_grid(&ag);
+        let lava = floor && u32::from(ag.feat) == FEAT_LAVA;
+        let fire_immune = lava && st.borg.tr(BI_IFIRE) != 0;
+        if !track_r::dark_check(
+            Check::Terrain { floor, lava, fire_immune },
+            floor && (!lava || fire_immune),
+        ) {
             return;
         }
 
-        /* Avoid Traps if low level-- unless brave or scaryguy. */
-        if ag.trap && i32::from(st.borg.avoidance) <= st.borg.tr(BI_CURHP) && !st.borg.mon.scary {
-            /* Do not disarm when you could end up dead */
-            if st.borg.tr(BI_CURHP) < 60 {
-                return;
-            }
-
-            /* Do not disarm when clumsy */
-            if clumsy(st) {
+        let trap = ag.trap;
+        let avoidance = i32::from(st.borg.avoidance);
+        let hp = if trap { st.borg.tr(BI_CURHP) } else { 0 };
+        let scary = trap && avoidance <= hp && st.borg.mon.scary;
+        if track_r::dark_check(
+            Check::CheckTrap { trap, avoidance, hp, scary },
+            trap && avoidance <= hp && !scary,
+        ) {
+            let hp = st.borg.tr(BI_CURHP);
+            let clumsy = hp >= 60 && clumsy(st);
+            if !track_r::dark_check(Check::Trap { hp, clumsy }, hp >= 60 && !clumsy) {
                 return;
             }
         }
@@ -421,7 +385,8 @@ fn borg_flow_direct(st: &mut BorgState, mut y: i32, mut x: i32) {
         }
 
         /* Abort "pointless" paths if possible */
-        if i32::from(borg_data_at(st, FlowData::Cost, y, x)) <= n {
+        let current = i32::from(borg_data_at(st, FlowData::Cost, y, x));
+        if !track_r::dark_check(Check::DirectCost { current, step: n }, current > n) {
             break;
         }
 
@@ -495,19 +460,24 @@ fn direct_temp(st: &mut BorgState) {
 }
 
 /// Commit the flow and take one step (the common end of every method).
-fn commit_and_step(st: &mut BorgState, who: &CStr) -> bool {
-    /* Attempt to Commit the flow */
-    if !crate::borg_flow::borg_flow_commit(st, who, GOAL_DARK) {
-        return false;
-    }
+fn commit_and_step(st: &mut BorgState, method: Method) -> bool {
+    let label = match method {
+        Method::Torch => c"dark-1",
+        Method::TorchEdge => c"dark-2",
+        Method::Local => c"dark-3",
+        Method::Panel => c"dark-4",
+        Method::Level => c"dark-5",
+    };
+    let committed = crate::borg_flow::borg_flow_commit(st, label, GOAL_DARK);
+    let moved = committed && crate::borg_flow::borg_flow_old(st, GOAL_DARK);
+    track_r::observe(Effect::DarkFlow { method, committed, moved });
+    moved
+}
 
-    /* Take one step */
-    if !crate::borg_flow::borg_flow_old(st, GOAL_DARK) {
-        return false;
-    }
-
-    /* Success */
-    true
+fn can_explore_dungeon(st: &BorgState, panel: bool) -> bool {
+    let depth = st.borg.tr(BI_CDEPTH);
+    let vault = depth != 0 && panel && st.borg.status.vault;
+    track_r::dark_check(Check::Dungeon { depth, panel, vault }, depth != 0 && !vault)
 }
 
 /// The local region `borg.c +- r`, restricted to "legal" grids:
@@ -539,7 +509,7 @@ fn local_region(st: &BorgState, r: i32) -> (i32, i32, i32, i32) {
 /// This function examines the torch-lit grids for "interesting" grids.
 fn borg_flow_dark_1(st: &mut BorgState, b_stair: i32) -> bool {
     /* Not in town */
-    if st.borg.tr(BI_CDEPTH) == 0 {
+    if !can_explore_dungeon(st, false) {
         return false;
     }
 
@@ -577,7 +547,7 @@ fn borg_flow_dark_1(st: &mut BorgState, b_stair: i32) -> bool {
     /* Create paths to useful grids */
     direct_temp(st);
 
-    commit_and_step(st, c"dark-1")
+    commit_and_step(st, Method::Torch)
 }
 
 /// Prepare to "flow" towards "interesting" grids (method 2)
@@ -589,12 +559,13 @@ fn borg_flow_dark_1(st: &mut BorgState, b_stair: i32) -> bool {
 /// for "unknown" grids, and flows directly towards them (one step).
 fn borg_flow_dark_2(st: &mut BorgState, b_stair: i32) -> bool {
     /* Not in town */
-    if st.borg.tr(BI_CDEPTH) == 0 {
+    if !can_explore_dungeon(st, false) {
         return false;
     }
 
     /* Maximal radius */
-    let r = st.borg.tr(BI_LIGHT) + 1;
+    let light = st.borg.tr(BI_LIGHT);
+    let r = track_r::dark_extent(Extent::TorchEdge { light }, light + 1);
 
     /* Reset */
     st.flow.temp_n = 0;
@@ -605,20 +576,19 @@ fn borg_flow_dark_2(st: &mut BorgState, b_stair: i32) -> bool {
         let x = st.borg.c.x + i32::from(engine::ddx_ddd(i)) * r;
 
         /* Check legality */
-        if y < 1 || x < 1 || y > AUTO_MAX_Y - 2 || x > AUTO_MAX_X - 2 {
+        if !track_r::dark_check(
+            Check::RadiusPoint { x, y, width: AUTO_MAX_X, height: AUTO_MAX_Y },
+            !(y < 1 || x < 1 || y > AUTO_MAX_Y - 2 || x > AUTO_MAX_X - 2),
+        ) {
             continue;
         }
 
         /* Acquire grid */
         let ag = *st.cave.grid(x, y);
 
-        /* Require unknown */
-        if u32::from(ag.feat) != FEAT_NONE {
-            continue;
-        }
-
-        /* Require viewable */
-        if ag.info & BORG_VIEW == 0 {
+        let unknown = u32::from(ag.feat) == FEAT_NONE;
+        let visible = ag.info & BORG_VIEW != 0;
+        if !track_r::dark_check(Check::RadiusTarget { unknown, visible }, unknown && visible) {
             continue;
         }
 
@@ -641,7 +611,7 @@ fn borg_flow_dark_2(st: &mut BorgState, b_stair: i32) -> bool {
     /* Create paths to useful grids */
     direct_temp(st);
 
-    commit_and_step(st, c"dark-2")
+    commit_and_step(st, Method::TorchEdge)
 }
 
 /// How the region scans of methods 3-5 test the distance to the stairs.
@@ -707,12 +677,12 @@ fn scan_region(
 /// The "borg_temp" array is much larger than any "local region".
 fn borg_flow_dark_3(st: &mut BorgState, b_stair: i32) -> bool {
     /* Not in town */
-    if st.borg.tr(BI_CDEPTH) == 0 {
+    if !can_explore_dungeon(st, false) {
         return false;
     }
 
     /* Local region */
-    let region = local_region(st, 4);
+    let region = local_region(st, track_r::dark_extent(Extent::LocalScan, 4));
 
     /* Reset */
     st.flow.temp_n = 0;
@@ -731,9 +701,10 @@ fn borg_flow_dark_3(st: &mut BorgState, b_stair: i32) -> bool {
     enqueue_temp(st);
 
     /* Spread the flow (limit depth) */
-    crate::borg_flow::borg_flow_spread(st, 5, false, true, false, -1, false);
+    let range = track_r::dark_extent(Extent::LocalSpread, 5);
+    crate::borg_flow::borg_flow_spread(st, range, false, true, false, -1, false);
 
-    commit_and_step(st, c"dark-3")
+    commit_and_step(st, Method::Local)
 }
 
 /// Prepare to "flow" towards "interesting" grids (method 4)
@@ -752,17 +723,12 @@ fn borg_flow_dark_4(st: &mut BorgState, b_stair: i32) -> bool {
     let leash = borg_flow_misc::borg_get_leash(st, false);
 
     /* Not in town */
-    if st.borg.tr(BI_CDEPTH) == 0 {
-        return false;
-    }
-
-    /* Not if a vault is on the level */
-    if st.borg.status.vault {
+    if !can_explore_dungeon(st, true) {
         return false;
     }
 
     /* Local region */
-    let (y1, x1, y2, x2) = local_region(st, 11);
+    let (y1, x1, y2, x2) = local_region(st, track_r::dark_extent(Extent::PanelScan, 11));
 
     /* Nothing yet */
     st.flow.temp_n = 0;
@@ -787,18 +753,14 @@ fn borg_flow_dark_4(st: &mut BorgState, b_stair: i32) -> bool {
     borg_flow_border(st, y1, x1, y2, x2, true);
 
     /* Spread the flow (limit depth Leash) */
-    if st.borg.tr(BI_CLEVEL) < 15 {
-        /* Short Leash */
-        crate::borg_flow::borg_flow_spread(st, leash, true, true, false, -1, false);
-    } else {
-        /* Long Leash */
-        crate::borg_flow::borg_flow_spread(st, 250, true, true, false, -1, false);
-    }
+    let level = st.borg.tr(BI_CLEVEL);
+    let range = track_r::dark_extent(Extent::PanelSpread { level, leash }, if level < 15 { leash } else { 250 });
+    crate::borg_flow::borg_flow_spread(st, range, true, true, false, -1, false);
 
     /* Clear the edges (C bug 31: also forgets marks set before) */
     borg_flow_border(st, y1, x1, y2, x2, false);
 
-    commit_and_step(st, c"dark-4")
+    commit_and_step(st, Method::Panel)
 }
 
 /// Prepare to "flow" towards "interesting" grids (method 5)
@@ -806,7 +768,7 @@ fn borg_flow_dark_5(st: &mut BorgState, b_stair: i32) -> bool {
     let leash = borg_flow_misc::borg_get_leash(st, false);
 
     /* Not in town */
-    if st.borg.tr(BI_CDEPTH) == 0 {
+    if !can_explore_dungeon(st, false) {
         return false;
     }
 
@@ -831,15 +793,12 @@ fn borg_flow_dark_5(st: &mut BorgState, b_stair: i32) -> bool {
     /* (C has two identical "Short Leash" branches, for clevel <= 5 and
      * clevel <= 30; the tests have no side effects) */
     let brave = i32::from(st.borg.avoidance) <= st.borg.tr(BI_CURHP);
-    if (st.borg.tr(BI_CLEVEL) <= 5 && brave) || (st.borg.tr(BI_CLEVEL) <= 30 && brave) {
-        /* Short Leash */
-        crate::borg_flow::borg_flow_spread(st, leash, true, true, false, -1, false);
-    } else {
-        /* Long Leash */
-        crate::borg_flow::borg_flow_spread(st, 250, true, true, false, -1, false);
-    }
+    let level = st.borg.tr(BI_CLEVEL);
+    let native = if (level <= 5 && brave) || (level <= 30 && brave) { leash } else { 250 };
+    let range = track_r::dark_extent(Extent::LevelSpread { level, brave, leash }, native);
+    crate::borg_flow::borg_flow_spread(st, range, true, true, false, -1, false);
 
-    commit_and_step(st, c"dark-5")
+    commit_and_step(st, Method::Level)
 }
 
 /// Prepare to "flow" towards "interesting" grids
@@ -851,7 +810,9 @@ pub fn borg_flow_dark(st: &mut BorgState, neer: bool) -> bool {
     let mut b_stair = -1;
 
     /* Not if sitting in a sea of runes and we saw Morgoth recently */
-    if st.borg.morgoth_position && st.borg.near.morgoth {
+    let rune_sea = st.borg.morgoth_position;
+    let morgoth = rune_sea && st.borg.near.morgoth;
+    if !track_r::dark_check(Check::Start { rune_sea, morgoth }, !(rune_sea && morgoth)) {
         return false;
     }
 
@@ -871,7 +832,7 @@ pub fn borg_flow_dark(st: &mut BorgState, neer: bool) -> bool {
         let j = engine::distance(st.borg.c, loc { x, y });
 
         /* skip the closer ones */
-        if b_j >= j {
+        if !track_r::dark_check(Check::FarthestStair { best: b_j, distance: j }, b_j < j) {
             i += 1;
             continue;
         }
@@ -882,39 +843,18 @@ pub fn borg_flow_dark(st: &mut BorgState, neer: bool) -> bool {
         i += 1;
     }
 
-    if neer {
-        /* Near */
-
-        /* Method 1 */
-        if borg_flow_dark_1(st, b_stair) {
-            return true;
-        }
-
-        /* Method 2 */
-        if borg_flow_dark_2(st, b_stair) {
-            return true;
-        }
-
-        /* Method 3 */
-        if borg_flow_dark_3(st, b_stair) {
-            return true;
-        }
+    let native = if neer {
+        Methods(&[Method::Torch, Method::TorchEdge, Method::Local])
     } else {
-        /* Far */
-
-        /* Method 4 */
-        if borg_flow_dark_4(st, b_stair) {
-            return true;
-        }
-
-        /* Method 5 */
-        if borg_flow_dark_5(st, b_stair) {
-            return true;
-        }
-    }
-
-    /* Fail */
-    false
+        Methods(&[Method::Panel, Method::Level])
+    };
+    track_r::dark_methods(neer, native).0.iter().any(|method| match method {
+        Method::Torch => borg_flow_dark_1(st, b_stair),
+        Method::TorchEdge => borg_flow_dark_2(st, b_stair),
+        Method::Local => borg_flow_dark_3(st, b_stair),
+        Method::Panel => borg_flow_dark_4(st, b_stair),
+        Method::Level => borg_flow_dark_5(st, b_stair),
+    })
 }
 
 #[cfg(test)]

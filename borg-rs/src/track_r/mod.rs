@@ -33,6 +33,7 @@ pub(crate) mod use_items;
 pub(crate) mod item_maintenance;
 pub(crate) mod magic_play;
 pub(crate) mod floor_items;
+pub(crate) mod dark_flow;
 pub(crate) mod monster_pursuit;
 pub(crate) mod monster_dig;
 pub(crate) mod monster_aim;
@@ -237,6 +238,11 @@ enum Entry {
     MagicTestPrompt,
     BuffOrder,
     MonsterPursuitCheck,
+    DarkTarget,
+    DarkCheck,
+    DarkClumsy,
+    DarkMethods,
+    DarkExtent,
     MonsterDigCheck,
     MonsterDigSources,
     MonsterDigPlacements,
@@ -429,6 +435,11 @@ const ENTRIES: &[Entry] = &[
     Entry::MagicTestPrompt,
     Entry::BuffOrder,
     Entry::MonsterPursuitCheck,
+    Entry::DarkTarget,
+    Entry::DarkCheck,
+    Entry::DarkClumsy,
+    Entry::DarkMethods,
+    Entry::DarkExtent,
     Entry::MonsterDigCheck,
     Entry::MonsterDigSources,
     Entry::MonsterDigPlacements,
@@ -623,6 +634,11 @@ impl Entry {
             Self::MagicTestPrompt => "magic_test_prompt",
             Self::BuffOrder => "buff_order",
             Self::MonsterPursuitCheck => "monster_pursuit_check",
+            Self::DarkTarget => "dark_target",
+            Self::DarkCheck => "dark_check",
+            Self::DarkClumsy => "dark_clumsy",
+            Self::DarkMethods => "dark_methods",
+            Self::DarkExtent => "dark_extent",
             Self::MonsterDigCheck => "monster_dig_check",
             Self::MonsterDigSources => "monster_dig_sources",
             Self::MonsterDigPlacements => "monster_dig_placements",
@@ -1700,6 +1716,26 @@ pub(crate) fn monster_dig_rank(input: monster_dig::DistanceRank, native: bool) -
 
 pub(crate) fn monster_dig_range(route: monster_dig::Route, native: i32) -> i32 {
     decide(Entry::MonsterDigRange, native, || monster_dig::range(route), || format!("\"{route:?}\""))
+}
+
+pub(crate) fn dark_target(feature: u32, native: dark_flow::Target) -> dark_flow::Target {
+    decide(Entry::DarkTarget, native, || dark_flow::target(feature), || feature.to_string())
+}
+
+pub(crate) fn dark_check(input: dark_flow::Check, native: bool) -> bool {
+    decide(Entry::DarkCheck, native, || input.allowed(), || format!("\"{input:?}\""))
+}
+
+pub(crate) fn dark_clumsy(physical: i32, magical: i32, level: i32, native: bool) -> bool {
+    decide(Entry::DarkClumsy, native, || dark_flow::clumsy(physical, magical, level), || format!("{{\"physical\":{physical},\"magical\":{magical},\"level\":{level}}}"))
+}
+
+pub(crate) fn dark_methods(near: bool, native: dark_flow::Methods) -> dark_flow::Methods {
+    decide(Entry::DarkMethods, native, || dark_flow::methods(near), || near.to_string())
+}
+
+pub(crate) fn dark_extent(input: dark_flow::Extent, native: i32) -> i32 {
+    decide(Entry::DarkExtent, native, || input.distance(), || format!("\"{input:?}\""))
 }
 
 pub(crate) fn monster_pursuit_check(input: monster_pursuit::Check, native: bool) -> bool {
