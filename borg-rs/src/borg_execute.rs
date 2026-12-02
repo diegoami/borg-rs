@@ -37,6 +37,23 @@ pub enum Command {
     Aim(i32),
     /// Activate the equipment in this item slot (an equipment slot).
     Activate(i32),
+    /// Wear or wield the item in this item slot (pack letter).
+    Wear(i32),
+    /// Wear the backup swap in this pack slot. C reads the byte before the
+    /// letter array for slot -1 (an armour swap with no weapon swap,
+    /// docs/c-bugs.md): that byte is padding, so the key is 0 and
+    /// `borg_keypress` notes `BAD KEY`.
+    WearBackup(i32),
+    /// Take off the equipment in this item slot.
+    TakeOff(i32),
+    /// Start dropping an item (in the home: put it there); the item follows.
+    Drop,
+    /// Choose the ware with this store menu letter.
+    ChooseWare(u8),
+    /// Purchase the chosen ware (`p`).
+    Purchase,
+    /// Rest for this many player turns (`R`, the count, Enter).
+    RestTurns(i32),
     /// Accept the highlighted choice or end a text prompt (Enter).
     Accept,
     /// Answer a yes/no prompt with yes.
@@ -82,6 +99,18 @@ pub fn command_keys(cmd: Command) -> Vec<keycode_t> {
         Command::Use(i) => vec![key(b'u'), letter(i)],
         Command::Aim(i) => vec![key(b'a'), letter(i)],
         Command::Activate(i) => vec![key(b'A'), letter(i - inven_wield())],
+        Command::Wear(i) => vec![key(b'w'), letter(i)],
+        Command::WearBackup(i) => vec![key(b'w'), if i == -1 { 0 } else { letter(i) }],
+        Command::TakeOff(i) => vec![key(b't'), letter(i - inven_wield())],
+        Command::Drop => vec![key(b'd')],
+        Command::ChooseWare(menu) => vec![menu as i8 as keycode_t],
+        Command::Purchase => vec![key(b'p')],
+        Command::RestTurns(n) => {
+            let mut keys = vec![key(b'R')];
+            keys.extend(n.to_string().bytes().map(keycode_t::from));
+            keys.push(KC_ENTER);
+            keys
+        }
         Command::Accept => vec![KC_ENTER],
         Command::Yes => vec![key(b'y')],
         Command::Inscribe => vec![key(b'{')],
