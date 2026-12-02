@@ -38,6 +38,7 @@ pub(crate) enum Effect {
     RecoveryDraw(i32),
     CombatHealingDraw(i32),
     AttackRoll { draw: i32, threshold: i32 },
+    MonsterPursuit { count: i16, committed: bool, moved: bool },
     StairPrep { prep: super::stair_prep::Prep, completed: bool, previous: i32, no_rest: i32 },
     FloorItemFlow { purpose: super::floor_items::Purpose, count: i16, committed: bool, moved: bool },
     BuffSelected { buff: super::permanent_buffs::Buff, score: i32, executed_score: i32, simulated: bool },
@@ -97,6 +98,9 @@ impl Effect {
             }
             Self::AttackRoll { draw, threshold } => {
                 writeln!(out, "{{\"event\":\"attack_roll\",\"draw\":{draw},\"threshold\":{threshold}}}")
+            }
+            Self::MonsterPursuit { count, committed, moved } => {
+                writeln!(out, "{{\"event\":\"monster_pursuit\",\"count\":{count},\"committed\":{committed},\"moved\":{moved}}}")
             }
             Self::StairPrep { prep, completed, previous, no_rest } => {
                 writeln!(out, "{{\"event\":\"stair_prep\",\"prep\":\"{prep:?}\",\"completed\":{completed},\"previous\":{previous},\"no_rest\":{no_rest}}}")
