@@ -16,7 +16,8 @@
 
 use crate::borg_cave::BorgGrid;
 use crate::borg_cave_util::{borg_cave_floor_bold, borg_cave_floor_grid};
-use crate::borg_io::{borg_keypress, borg_note, borg_note_bytes};
+use crate::borg_execute::{borg_execute, Command};
+use crate::borg_io::{borg_note, borg_note_bytes};
 use crate::borg_headers::borg_trait_h::{BI_CURHP, BI_MAXHP};
 use crate::headers::list_mon_race_flags_h::RF_PASS_WALL;
 use crate::headers::list_terrain_h::{FEAT_FLOOR, FEAT_GRANITE, FEAT_NONE, FEAT_PASS_RUBBLE};
@@ -664,64 +665,9 @@ pub fn borg_target(st: &mut BorgState, t: loc, require_monster: bool) -> bool {
         borg_note(st, &format!("# Targeting location ({},{})", t.y, t.x));
     }
 
-    /* Target mode */
-    borg_keypress(st, u32::from(b'*'));
-
-    /* Target a location */
-    borg_keypress(st, u32::from(b'p'));
-
-    /* Determine "path" */
-    let mut x1 = st.borg.c.x;
-    let mut y1 = st.borg.c.y;
-    let x2 = t.x;
-    let y2 = t.y;
-
-    /* Move to the location (diagonals) */
-    while y1 < y2 && x1 < x2 {
-        borg_keypress(st, u32::from(b'3'));
-        y1 += 1;
-        x1 += 1;
-    }
-    while y1 < y2 && x1 > x2 {
-        borg_keypress(st, u32::from(b'1'));
-        y1 += 1;
-        x1 -= 1;
-    }
-    while y1 > y2 && x1 < x2 {
-        borg_keypress(st, u32::from(b'9'));
-        y1 -= 1;
-        x1 += 1;
-    }
-    while y1 > y2 && x1 > x2 {
-        borg_keypress(st, u32::from(b'7'));
-        y1 -= 1;
-        x1 -= 1;
-    }
-
-    /* Move to the location */
-    while y1 < y2 {
-        borg_keypress(st, u32::from(b'2'));
-        y1 += 1;
-    }
-    while y1 > y2 {
-        borg_keypress(st, u32::from(b'8'));
-        y1 -= 1;
-    }
-    while x1 < x2 {
-        borg_keypress(st, u32::from(b'6'));
-        x1 += 1;
-    }
-    while x1 > x2 {
-        borg_keypress(st, u32::from(b'4'));
-        x1 -= 1;
-    }
-
-    if require_monster {
-        borg_keypress(st, u32::from(b'm'));
-    }
-
-    /* Select the target */
-    borg_keypress(st, u32::from(b'5'));
+    /* Target mode: walk the cursor from the Borg to the location */
+    let from = st.borg.c;
+    borg_execute(st, Command::Target { from, to: t, require_monster });
 
     /* Carry these variables to be used on reporting spell
      * pathway

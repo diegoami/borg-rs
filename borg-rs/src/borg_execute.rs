@@ -15,6 +15,7 @@
 use crate::borg_io::{borg_keypress, KC_ENTER, ESCAPE};
 use crate::borg_item::{inven_wield, quiver_start};
 use crate::engine;
+use crate::headers::z_type_h::loc;
 use crate::headers::ui_event_h::keycode_t;
 use crate::state::BorgState;
 
@@ -72,15 +73,36 @@ pub enum Command {
     Study(i32),
     /// Choose the spell at this offset of a book's menu.
     ChooseSpell(i32),
-    /// Answer a direction prompt by targeting (C's comment: target self:
-    /// `*`, `t`).
-    TargetSelf,
-    /// Answer a monster prompt with this monster symbol.
-    MonsterSymbol(u8),
+    /// Answer a direction prompt by entering targeting (`*`) and picking
+    /// the first target with this key (`t` or `5`); the donor's comments
+    /// call it targeting self.
+    TargetPick(u8),
+    /// Answer a monster prompt with this monster symbol (as the key the
+    /// donor computed from it).
+    MonsterSymbol(keycode_t),
+    /// Shift the map panel in this direction (`L`, direction).
+    LocatePanel(i32),
     /// Refuel the light from this pack slot (`F`).
     Refuel(i32),
     /// Answer a direction prompt with this direction (`'0' + dir`).
     Direction(i32),
+    /// Target a location (`borg_target`): target mode (`*`), location
+    /// targeting (`p`), the cursor moves from `from` to `to` (diagonals
+    /// first, then straight), `m` when a monster is required, and `5` to
+    /// select it.
+    Target { from: loc, to: loc, require_monster: bool },
+    /// Alter (attack, tunnel, open) the grid in this direction (`+`).
+    Alter(i32),
+    /// Fire the missile in this quiver slot (an item slot) (`f`, digit).
+    Fire(i32),
+    /// Throw the item in this pack slot (`v`, letter).
+    Throw(i32),
+    /// Answer a direction prompt with the current target (`5`).
+    UseTarget,
+    /// Hold still for a turn (`,`).
+    Hold,
+    /// Choose an effect of a multi-effect device (`'b' + selection`).
+    ChooseEffect(i32),
     /// Accept the highlighted choice or end a text prompt (Enter).
     Accept,
     /// Answer a yes/no prompt with yes.
@@ -110,9 +132,68 @@ fn key(c: u8) -> keycode_t {
     keycode_t::from(c)
 }
 
+/// A direction key (`I2D`).
+fn direction(dir: i32) -> keycode_t {
+    (dir + i32::from(b'0')) as keycode_t
+}
+
 /// The quiver digit of an item slot, as the donor computed it.
 fn quiver_digit(slot: i32) -> keycode_t {
     (i32::from(b'0') + (slot - quiver_start())) as keycode_t
+}
+
+/// The keys of `borg_target`, in the donor's order.
+fn target_keys(from: loc, to: loc, require_monster: bool) -> Vec<keycode_t> {
+    let mut keys = vec![key(b'*'), key(b'p')];
+    let (mut x1, mut y1, x2, y2) = (from.x, from.y, to.x, to.y);
+
+    /* Move to the location (diagonals) */
+    while y1 < y2 && x1 < x2 {
+        keys.push(key(b'3'));
+        y1 += 1;
+        x1 += 1;
+    }
+    while y1 < y2 && x1 > x2 {
+        keys.push(key(b'1'));
+        y1 += 1;
+        x1 -= 1;
+    }
+    while y1 > y2 && x1 < x2 {
+        keys.push(key(b'9'));
+        y1 -= 1;
+        x1 += 1;
+    }
+    while y1 > y2 && x1 > x2 {
+        keys.push(key(b'7'));
+        y1 -= 1;
+        x1 -= 1;
+    }
+
+    /* Move to the location */
+    while y1 < y2 {
+        keys.push(key(b'2'));
+        y1 += 1;
+    }
+    while y1 > y2 {
+        keys.push(key(b'8'));
+        y1 -= 1;
+    }
+    while x1 < x2 {
+        keys.push(key(b'6'));
+        x1 += 1;
+    }
+    while x1 > x2 {
+        keys.push(key(b'4'));
+        x1 -= 1;
+    }
+
+    if require_monster {
+        keys.push(key(b'm'));
+    }
+
+    /* Select the target */
+    keys.push(key(b'5'));
+    keys
 }
 
 /// The keys of one command, in queue order.
@@ -158,10 +239,18 @@ pub fn command_keys(cmd: Command) -> Vec<keycode_t> {
         Command::Cast { book, spell } => vec![key(b'm'), letter(book), letter(spell)],
         Command::Study(book) => vec![key(b'G'), letter(book)],
         Command::ChooseSpell(spell) => vec![letter(spell)],
-        Command::TargetSelf => vec![key(b'*'), key(b't')],
-        Command::MonsterSymbol(c) => vec![key(c)],
+        Command::TargetPick(pick) => vec![key(b'*'), key(pick)],
+        Command::MonsterSymbol(k) => vec![k],
+        Command::LocatePanel(dir) => vec![key(b'L'), direction(dir)],
         Command::Refuel(i) => vec![key(b'F'), letter(i)],
-        Command::Direction(dir) => vec![(dir + i32::from(b'0')) as keycode_t],
+        Command::Direction(dir) => vec![direction(dir)],
+        Command::Target { from, to, require_monster } => target_keys(from, to, require_monster),
+        Command::Alter(dir) => vec![key(b'+'), direction(dir)],
+        Command::Fire(i) => vec![key(b'f'), quiver_digit(i)],
+        Command::Throw(i) => vec![key(b'v'), letter(i)],
+        Command::UseTarget => vec![key(b'5')],
+        Command::Hold => vec![key(b',')],
+        Command::ChooseEffect(selection) => vec![(i32::from(b'b') + selection) as keycode_t],
         Command::Accept => vec![KC_ENTER],
         Command::Yes => vec![key(b'y')],
         Command::Inscribe => vec![key(b'{')],
@@ -186,5 +275,25 @@ pub fn command_keys(cmd: Command) -> Vec<keycode_t> {
 pub fn borg_execute(st: &mut BorgState, cmd: Command) {
     for k in command_keys(cmd) {
         borg_keypress(st, k);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn keys(s: &[u8]) -> Vec<keycode_t> {
+        s.iter().map(|&c| keycode_t::from(c)).collect()
+    }
+
+    #[test]
+    fn target_walks_diagonals_then_straight() {
+        let from = loc { x: 10, y: 10 };
+        assert_eq!(target_keys(from, loc { x: 13, y: 11 }, false), keys(b"*p3665"));
+        assert_eq!(target_keys(from, loc { x: 8, y: 14 }, true), keys(b"*p1122m5"));
+        assert_eq!(target_keys(from, loc { x: 12, y: 7 }, false), keys(b"*p9985"));
+        assert_eq!(target_keys(from, loc { x: 9, y: 9 }, false), keys(b"*p75"));
+        assert_eq!(target_keys(from, from, false), keys(b"*p5"));
+        assert_eq!(target_keys(from, loc { x: 6, y: 10 }, false), keys(b"*p44445"));
     }
 }

@@ -227,13 +227,13 @@ pub fn borg_play_magic(st: &mut BorgState, bored: bool) -> bool {
             let effect = u32::from(as_.effect_index);
             if effect_aim(as_.effect_index) || effect == EF_RANDOM || effect == EF_TELEPORT_TO {
                 // Target self
-                borg_execute(st, Command::TargetSelf);
+                borg_execute(st, Command::TargetPick(b't'));
             }
 
             // Allow spells that require selection of a monster type
             if effect == EF_BANISH {
                 // Target Maggot
-                borg_execute(st, Command::MonsterSymbol(b'h'));
+                borg_execute(st, Command::MonsterSymbol(crate::headers::ui_event_h::keycode_t::from(b'h')));
             }
 
             // Success
