@@ -24,7 +24,8 @@ use std::ffi::CStr;
 use crate::borg_cave::{BorgGrid, AUTO_MAX_X, AUTO_MAX_Y};
 use crate::borg_danger::borg_danger;
 use crate::borg_flow_stairs::StairTrack;
-use crate::borg_io::{borg_keypress, borg_note, borg_note_bytes, borg_queue_direction};
+use crate::borg_execute::{borg_execute, Command};
+use crate::borg_io::{borg_note, borg_note_bytes, borg_queue_direction};
 use crate::borg_item_use::{borg_activate_item, borg_activate_ring, borg_equips_item, borg_equips_ring};
 use crate::borg_magic::{borg_spell, borg_spell_okay, borg_spell_okay_fail};
 use crate::borg_projection::borg_target;
@@ -831,7 +832,7 @@ fn close_breeder_door(st: &mut BorgState, y2: i32, x2: i32) -> bool {
 
     /* Close */
     borg_note(st, "# Closing a door");
-    borg_keypress(st, keycode_t::from(b'c'));
+    borg_execute(st, Command::Close);
     borg_queue_direction(st, i2d(dir));
 
     /* Check for an existing flag */
@@ -887,7 +888,7 @@ fn step_take(st: &mut BorgState, ag: &BorgGrid, dir: i32, y2: i32, x2: i32) -> b
             note_at(st, "# Disarming a '", name, i32::from(take.y), i32::from(take.x));
 
             /* Open it */
-            borg_keypress(st, keycode_t::from(b'D'));
+            borg_execute(st, Command::Disarm);
             borg_queue_direction(st, i2d(dir));
             return true;
         }
@@ -897,7 +898,7 @@ fn step_take(st: &mut BorgState, ag: &BorgGrid, dir: i32, y2: i32, x2: i32) -> b
             note_at(st, "# Opening a '", name, i32::from(take.y), i32::from(take.x));
 
             /* Open it */
-            borg_keypress(st, keycode_t::from(b'o'));
+            borg_execute(st, Command::Open);
             borg_queue_direction(st, i2d(dir));
             return true;
         }
@@ -932,7 +933,7 @@ fn step_take(st: &mut BorgState, ag: &BorgGrid, dir: i32, y2: i32, x2: i32) -> b
         borg_note(st, "# Orbing an object to check for cursed item.");
 
         /* use the old target */
-        borg_keypress(st, keycode_t::from(b'5'));
+        borg_execute(st, Command::UseTarget);
 
         /* Change the take flag */
         st.takes.takes[t].orbed = true;
@@ -967,7 +968,7 @@ fn step_take(st: &mut BorgState, ag: &BorgGrid, dir: i32, y2: i32, x2: i32) -> b
     borg_flow_take::borg_delete_take(st, i32::from(ag.take));
 
     /* Walk onto it */
-    borg_keypress(st, i2d(dir));
+    borg_execute(st, Command::Move(dir));
 
     true
 }
@@ -1022,7 +1023,7 @@ fn step_closed_door(st: &mut BorgState, dir: i32) -> bool {
         /* Mega-Hack -- allow "stone to mud" */
         if melt(st) {
             borg_note(st, "# Melting a door");
-            borg_keypress(st, i2d(dir));
+            borg_execute(st, Command::Direction(dir));
 
             /* Remove this closed door from the list.
              * Its faster to clear all doors from the list
@@ -1037,11 +1038,11 @@ fn step_closed_door(st: &mut BorgState, dir: i32) -> bool {
 
     /* Open */
     if st.borg.status.need_alter {
-        borg_keypress(st, keycode_t::from(b'+'));
+        borg_execute(st, Command::AlterStart);
         st.borg.status.need_alter = false;
     } else {
         borg_note(st, "# Opening a door");
-        borg_keypress(st, keycode_t::from(b'o'));
+        borg_execute(st, Command::Open);
     }
     borg_queue_direction(st, i2d(dir));
 
@@ -1072,7 +1073,7 @@ fn borg_play_step(st: &mut BorgState, y2: i32, x2: i32) -> bool {
          * (cave_feat[borg.c.y][borg.c.x] == FEAT_LESS) */
         if u32::from(feat) == FEAT_LESS && !engine::player_opt(OPT_birth_force_descend) {
             st.borg.goal.less = false;
-            borg_keypress(st, keycode_t::from(b'<'));
+            borg_execute(st, Command::GoUp);
 
             /* Success */
             return true;
@@ -1132,12 +1133,11 @@ fn borg_play_step(st: &mut BorgState, y2: i32, x2: i32) -> bool {
 
         /* Walk into it */
         if st.borg.status.no_alter {
-            borg_keypress(st, keycode_t::from(b';'));
             st.borg.status.no_alter = false;
+            borg_execute(st, Command::Walk(dir));
         } else {
-            borg_keypress(st, keycode_t::from(b'+'));
+            borg_execute(st, Command::Alter(dir));
         }
-        borg_keypress(st, i2d(dir));
         return true;
     }
 
@@ -1152,7 +1152,7 @@ fn borg_play_step(st: &mut BorgState, y2: i32, x2: i32) -> bool {
         borg_note(st, "# Walking onto a glyph of warding.");
 
         /* Walk onto it */
-        borg_keypress(st, i2d(dir));
+        borg_execute(st, Command::Move(dir));
         return true;
     }
 
@@ -1193,7 +1193,7 @@ fn borg_play_step(st: &mut BorgState, y2: i32, x2: i32) -> bool {
 
         /* Disarm */
         borg_note(st, "# Disarming a trap");
-        borg_keypress(st, keycode_t::from(b'D'));
+        borg_execute(st, Command::Disarm);
         borg_queue_direction(st, i2d(dir));
 
         /* We are not sure if the trap will get 'untrapped'. pretend it will*/
@@ -1235,7 +1235,7 @@ fn borg_play_step(st: &mut BorgState, y2: i32, x2: i32) -> bool {
         /* Use Stone to Mud when available */
         if melt(st) {
             borg_note(st, "# Melting a wall/etc");
-            borg_keypress(st, i2d(dir));
+            borg_execute(st, Command::Direction(dir));
 
             /* Forget number of mineral veins to force rebuild of vein list */
             st.flow_misc.track_vein.num = 0;
@@ -1252,8 +1252,7 @@ fn borg_play_step(st: &mut BorgState, y2: i32, x2: i32) -> bool {
 
         /* Dig */
         borg_note(st, "# Digging through wall/etc");
-        borg_keypress(st, keycode_t::from(b'T'));
-        borg_keypress(st, i2d(dir));
+        borg_execute(st, Command::Tunnel(dir));
 
         /* Forget number of mineral veins to force rebuild of vein list */
         /* XXX Maybe only do this if successful? */
@@ -1268,18 +1267,18 @@ fn borg_play_step(st: &mut BorgState, y2: i32, x2: i32) -> bool {
         borg_note(st, &format!("# Entering a '{}' shop", ag.store));
 
         /* Enter the shop */
-        borg_keypress(st, i2d(dir));
+        borg_execute(st, Command::Move(dir));
         return true;
     }
 
     /* Walk in that direction */
-    if st.borg.status.need_alter {
-        borg_keypress(st, keycode_t::from(b'+'));
+    let alter = st.borg.status.need_alter;
+    if alter {
         st.borg.status.need_alter = false;
     }
 
     /* Actually enter the direction */
-    borg_keypress(st, i2d(dir));
+    borg_execute(st, if alter { Command::Alter(dir) } else { Command::Move(dir) });
 
     /* I'm not in a store */
     st.borg.in_shop = false;
