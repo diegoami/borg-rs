@@ -35,6 +35,7 @@ pub(crate) struct Snap {
     buffer: Vec<u8>,
     wares: Vec<Vec<BorgItem>>,
     scum: (i32, i32),
+    cfg: Vec<i32>,
 }
 
 impl Snap {
@@ -51,6 +52,7 @@ impl Snap {
             buffer: st.prepared.buffer.clone(),
             wares: st.store.shops.iter().map(|s| s.ware.clone()).collect(),
             scum: (st.buy.money_scum_who, st.buy.money_scum_ware),
+            cfg: st.core.cfg.clone(),
         }
     }
 
@@ -71,6 +73,7 @@ impl Snap {
             shop.ware = w;
         }
         (st.buy.money_scum_who, st.buy.money_scum_ware) = self.scum;
+        st.core.cfg = self.cfg;
     }
 }
 
@@ -176,6 +179,9 @@ pub(crate) fn compare(st: &BorgState, last: Option<&Kit>, donor: &Snap, what: &s
     }
     if donor.scum != (st.buy.money_scum_who, st.buy.money_scum_ware) {
         diff.push("money scum".into());
+    }
+    if donor.cfg != st.core.cfg {
+        diff.push("cfg".into());
     }
     if donor.borg.goal.shop != st.borg.goal.shop || donor.borg.goal.ware != st.borg.goal.ware {
         diff.push("goal".into());
