@@ -31,7 +31,8 @@ use crate::borg_flow::{
     borg_flow_spread, flow_commit,
 };
 use crate::borg_flow_stairs::{borg_flow_cost_stair, StairTrack};
-use crate::borg_io::{borg_keypress, borg_note, KC_ENTER};
+use crate::borg_execute::{borg_execute, Command};
+use crate::borg_io::borg_note;
 use crate::borg_item_use::{borg_activate_item, borg_read_scroll};
 use crate::borg_magic::{borg_primarily_caster, borg_spell_fail};
 use crate::borg_projection::{borg_distance, borg_los};
@@ -48,7 +49,6 @@ use crate::headers::list_terrain_h::{
     FEAT_MORE, FEAT_NONE, FEAT_OPEN, FEAT_PASS_RUBBLE, FEAT_PERM, FEAT_QUARTZ, FEAT_QUARTZ_K,
     FEAT_RUBBLE, FEAT_SECRET,
 };
-use crate::headers::ui_event_h::keycode_t;
 use crate::headers::z_type_h::loc;
 use crate::state::BorgState;
 use crate::engine;
@@ -97,15 +97,6 @@ fn screen_hgt_wid() -> (i32, i32) {
         (t.hgt - t.row_top_map - t.row_bottom_map) / t.tile_height,
         (t.wid - t.col_map - 1) / t.tile_width,
     )
-}
-
-/// `I2D(dir)`: the key of a direction.
-fn i2d(dir: i32) -> keycode_t {
-    (dir + i32::from(b'0')) as keycode_t
-}
-
-fn key(c: u8) -> keycode_t {
-    keycode_t::from(c)
 }
 
 /// The index of the farthest up staircase in `track_less` (the first of
@@ -862,7 +853,7 @@ pub fn borg_flow_shop_entry(st: &mut BorgState, i: i32) -> bool {
         borg_note(st, "# Re-entering a shop");
 
         /* Enter the store */
-        borg_keypress(st, key(b'5'));
+        borg_execute(st, Command::StayInPlace);
 
         /* Success */
         return true;
@@ -1133,11 +1124,7 @@ pub fn borg_twitchy(st: &mut BorgState) -> bool {
         }
         if all_walls {
             /* Rest until done */
-            borg_keypress(st, key(b'R'));
-            borg_keypress(st, key(b'1'));
-            borg_keypress(st, key(b'0'));
-            borg_keypress(st, key(b'0'));
-            borg_keypress(st, KC_ENTER);
+            borg_execute(st, Command::RestTurns(100));
             /* We did something */
             return true;
         }
@@ -1148,12 +1135,10 @@ pub fn borg_twitchy(st: &mut BorgState) -> bool {
     /* if afraid, we need to try to dig. We have tried everything else */
     /* digging will at least take an action so maybe give time to not be */
     /* afraid */
-    if afraid(st) {
-        borg_keypress(st, key(b'+'));
-    }
+    let alter = afraid(st);
 
     /* Send direction */
-    borg_keypress(st, i2d(dir));
+    borg_execute(st, if alter { Command::Alter(dir) } else { Command::Move(dir) });
 
     /* We did something */
     true

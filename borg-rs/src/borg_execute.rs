@@ -103,6 +103,27 @@ pub enum Command {
     Hold,
     /// Choose an effect of a multi-effect device (`'b' + selection`).
     ChooseEffect(i32),
+    /// Move one step in this direction (the bare direction key).
+    Move(i32),
+    /// Walk one step in this direction without altering (`;`, direction).
+    Walk(i32),
+    /// Tunnel in this direction (`T`, direction).
+    Tunnel(i32),
+    /// Start altering; the direction is queued separately (`+`).
+    AlterStart,
+    /// Start opening; the direction is queued separately (`o`).
+    Open,
+    /// Start closing; the direction is queued separately (`c`).
+    Close,
+    /// Start disarming; the direction is queued separately (`D`).
+    Disarm,
+    /// Stay in place for a turn, which enters a shop the Borg stands on
+    /// (`5` as a movement key).
+    StayInPlace,
+    /// Take the up staircase (`<`).
+    GoUp,
+    /// Take the down staircase (`>`).
+    GoDown,
     /// Accept the highlighted choice or end a text prompt (Enter).
     Accept,
     /// Answer a yes/no prompt with yes.
@@ -251,6 +272,16 @@ pub fn command_keys(cmd: Command) -> Vec<keycode_t> {
         Command::UseTarget => vec![key(b'5')],
         Command::Hold => vec![key(b',')],
         Command::ChooseEffect(selection) => vec![(i32::from(b'b') + selection) as keycode_t],
+        Command::Move(dir) => vec![direction(dir)],
+        Command::Walk(dir) => vec![key(b';'), direction(dir)],
+        Command::Tunnel(dir) => vec![key(b'T'), direction(dir)],
+        Command::AlterStart => vec![key(b'+')],
+        Command::Open => vec![key(b'o')],
+        Command::Close => vec![key(b'c')],
+        Command::Disarm => vec![key(b'D')],
+        Command::StayInPlace => vec![key(b'5')],
+        Command::GoUp => vec![key(b'<')],
+        Command::GoDown => vec![key(b'>')],
         Command::Accept => vec![KC_ENTER],
         Command::Yes => vec![key(b'y')],
         Command::Inscribe => vec![key(b'{')],
