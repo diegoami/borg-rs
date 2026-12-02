@@ -17,7 +17,8 @@
 
 use crate::borg::BorgTime;
 use crate::borg_inventory::borg_slot;
-use crate::borg_io::{borg_keypress, borg_note_bytes, ESCAPE};
+use crate::borg_execute::{borg_execute, Command};
+use crate::borg_io::borg_note_bytes;
 use crate::borg_item::inven_wield;
 use crate::borg_item_analyze::borg_obj_has_effect;
 use crate::borg_magic::{borg_spell, borg_spell_fail, borg_spell_okay_fail};
@@ -35,7 +36,6 @@ use crate::headers::list_effects_h::EF_NOURISH;
 use crate::headers::list_tvals_h::{
     TV_DRAG_ARMOR, TV_FOOD, TV_MUSHROOM, TV_POTION, TV_RING, TV_ROD, TV_SCROLL, TV_STAFF, TV_WAND,
 };
-use crate::headers::ui_event_h::keycode_t;
 use crate::state::BorgState;
 
 /// borg-item-use.c function statics.
@@ -43,17 +43,6 @@ use crate::state::BorgState;
 pub struct ItemUseState {
     /// `when_last_quaff` (static in `borg_quaff_crit`).
     pub when_last_quaff: BorgTime,
-}
-
-/// `all_letters_nohjkl[i]` as a key (a C `char`, sign-extended to
-/// `keycode_t`).
-fn letter(i: i32) -> keycode_t {
-    engine::all_letters_nohjkl(i) as i8 as keycode_t
-}
-
-/// A key for a character literal.
-fn key(c: u8) -> keycode_t {
-    keycode_t::from(c)
 }
 
 /// The item description up to its NUL (`%s` of `item->desc`).
@@ -183,8 +172,7 @@ pub fn borg_quaff_potion(st: &mut BorgState, sval: i32) -> bool {
     crate::borg_object_log::log_use(st, "quaff", &st.items.items[i as usize]);
 
     /* Perform the action */
-    borg_keypress(st, key(b'q'));
-    borg_keypress(st, letter(i));
+    borg_execute(st, Command::Quaff(i));
 
     /* Clear "shop" goals. Inventory changed so goals need to be redone. */
     clear_shop_goals(st);
@@ -209,8 +197,7 @@ pub fn borg_quaff_unknown(st: &mut BorgState) -> bool {
     crate::borg_object_log::log_use(st, "quaff", &st.items.items[n as usize]);
 
     /* Perform the action */
-    borg_keypress(st, key(b'q'));
-    borg_keypress(st, letter(n));
+    borg_execute(st, Command::Quaff(n));
 
     /* Clear "shop" goals. Inventory changed so goals need to be redone. */
     clear_shop_goals(st);
@@ -251,10 +238,9 @@ pub fn borg_read_scroll(st: &mut BorgState, sval: i32) -> bool {
     crate::borg_object_log::log_use(st, "read", &st.items.items[i as usize]);
 
     /* Perform the action */
-    borg_keypress(st, ESCAPE);
-    borg_keypress(st, ESCAPE);
-    borg_keypress(st, key(b'r'));
-    borg_keypress(st, letter(i));
+    borg_execute(st, Command::Escape);
+    borg_execute(st, Command::Escape);
+    borg_execute(st, Command::Read(i));
 
     /* Clear "shop" goals */
     clear_shop_goals(st);
@@ -289,11 +275,10 @@ pub fn borg_read_unknown(st: &mut BorgState) -> bool {
     crate::borg_object_log::log_use(st, "read", &st.items.items[n as usize]);
 
     /* Perform the action */
-    borg_keypress(st, key(b'r'));
-    borg_keypress(st, letter(n));
+    borg_execute(st, Command::Read(n));
 
     /* In case it is ID scroll, ESCAPE out. */
-    borg_keypress(st, ESCAPE);
+    borg_execute(st, Command::Escape);
 
     /* Clear "shop" goals */
     clear_shop_goals(st);
@@ -318,8 +303,7 @@ pub fn borg_eat(st: &mut BorgState, tval: i32, sval: i32) -> bool {
     note_desc(st, b"# Eating ", i as usize, b".");
 
     /* Perform the action */
-    borg_keypress(st, key(b'E'));
-    borg_keypress(st, letter(i));
+    borg_execute(st, Command::Eat(i));
 
     /* Clear "shop" goals */
     clear_shop_goals(st);
@@ -341,8 +325,7 @@ pub fn borg_eat_unknown(st: &mut BorgState) -> bool {
     note_desc(st, b"# Eating unknown mushroom ", n as usize, b".");
 
     /* Perform the action */
-    borg_keypress(st, key(b'E'));
-    borg_keypress(st, letter(n));
+    borg_execute(st, Command::Eat(n));
 
     /* Clear "shop" goals */
     clear_shop_goals(st);
@@ -519,8 +502,7 @@ pub fn borg_zap_rod(st: &mut BorgState, sval: i32) -> bool {
     crate::borg_object_log::log_use(st, "zap", &st.items.items[i as usize]);
 
     /* Perform the action */
-    borg_keypress(st, key(b'z'));
-    borg_keypress(st, letter(i));
+    borg_execute(st, Command::Zap(i));
 
     /* Success */
     true
@@ -548,8 +530,7 @@ pub fn borg_use_staff(st: &mut BorgState, sval: i32) -> bool {
     crate::borg_object_log::log_use(st, "use", &st.items.items[i as usize]);
 
     /* Perform the action */
-    borg_keypress(st, key(b'u'));
-    borg_keypress(st, letter(i));
+    borg_execute(st, Command::Use(i));
 
     /* Success */
     true
@@ -571,11 +552,10 @@ pub fn borg_use_unknown(st: &mut BorgState) -> bool {
     crate::borg_object_log::log_use(st, "use", &st.items.items[n as usize]);
 
     /* Perform the action */
-    borg_keypress(st, key(b'u'));
-    borg_keypress(st, letter(n));
+    borg_execute(st, Command::Use(n));
 
     /* In case it is ID staff, ESCAPE out. */
-    borg_keypress(st, ESCAPE);
+    borg_execute(st, Command::Escape);
 
     st.borg.trying_unknown = true;
 
@@ -630,8 +610,7 @@ pub fn borg_use_staff_fail(st: &mut BorgState, sval: i32) -> bool {
     crate::borg_object_log::log_use(st, "use", &st.items.items[i as usize]);
 
     /* Perform the action */
-    borg_keypress(st, key(b'u'));
-    borg_keypress(st, letter(i));
+    borg_execute(st, Command::Use(i));
 
     /* Success */
     true
@@ -710,8 +689,7 @@ pub fn borg_aim_wand(st: &mut BorgState, sval: i32) -> bool {
     crate::borg_object_log::log_use(st, "aim", &st.items.items[i as usize]);
 
     /* Perform the action */
-    borg_keypress(st, key(b'a'));
-    borg_keypress(st, letter(i));
+    borg_execute(st, Command::Aim(i));
 
     /* Success */
     true
@@ -824,8 +802,7 @@ pub fn borg_activate_ring(st: &mut BorgState, ring_sval: i32) -> bool {
         crate::borg_object_log::log_use(st, "activate", &st.items.items[i as usize]);
 
         /* Perform the action */
-        borg_keypress(st, key(b'A'));
-        borg_keypress(st, letter(i - inven_wield()));
+        borg_execute(st, Command::Activate(i));
 
         /* Success */
         return true;
@@ -922,8 +899,7 @@ pub fn borg_activate_dragon(st: &mut BorgState, drag_sval: i32) -> bool {
     crate::borg_object_log::log_use(st, "activate", &st.items.items[body as usize]);
 
     /* Perform the action */
-    borg_keypress(st, key(b'A'));
-    borg_keypress(st, letter(body - inven_wield()));
+    borg_execute(st, Command::Activate(body));
 
     /* Success */
     true
@@ -961,8 +937,7 @@ pub fn borg_activate_item(st: &mut BorgState, activation: i32) -> bool {
         crate::borg_object_log::log_use(st, "activate", &st.items.items[i as usize]);
 
         /* Perform the action */
-        borg_keypress(st, key(b'A'));
-        borg_keypress(st, letter(i - inven_wield()));
+        borg_execute(st, Command::Activate(i));
 
         /* Success */
         return true;
@@ -1270,7 +1245,7 @@ pub fn borg_recharging(st: &mut BorgState) -> bool {
             borg_note_bytes(st, &note);
 
             /* Recharge the item */
-            borg_keypress(st, letter(i));
+            borg_execute(st, Command::ChoosePack(i));
 
             /* Success */
             return true;
