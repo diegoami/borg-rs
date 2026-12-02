@@ -25,6 +25,7 @@
 
 use crate::borg_formulas::borg_power_dynamic;
 use crate::borg_item::borg_item_weight;
+use crate::borg_item_activation::ActivationIds;
 use crate::borg_item_analyze::borg_ego_has_random_power;
 use crate::borg_magic::{borg_get_spell_entry, borg_spell_stat};
 use crate::borg_headers::borg_h::{
@@ -39,7 +40,7 @@ use crate::headers::list_tvals_h::{TV_ARROW, TV_DIGGING, TV_POTION, TV_SCROLL};
 use crate::state::BorgState;
 use crate::track_r;
 use crate::track_r::equipment_details::{
-    self, ArmorWeight, EquipmentCurses, EquipmentProtection, EquipmentProtectionScore,
+    ArmorWeight, EquipmentCurses, EquipmentProtection, EquipmentProtectionScore,
     LowStrengthArmorWeights, ScoringClass,
 };
 use crate::track_r::inventory_power::{InventorySupplies, SupplyCounts, SupplyPlayer, SupplyScore};
@@ -972,6 +973,214 @@ fn scoring_class(class: i32) -> ScoringClass {
     }
 }
 
+/// The bonus of one activation, the `else if` chain of
+/// `borg_power_equipment()` in C order (the first matching index wins; an
+/// index no entry names gets 0).
+fn activation_bonus(a: &ActivationIds, class: i32, clevel: i32, act: i32) -> i32 {
+    let tele_other = if class == CLASS_MAGE { 500 } else { 500 + 500 };
+    let rem_fear_pois = if class == CLASS_MAGE || class == CLASS_PRIEST || class == CLASS_DRUID {
+        500
+    } else {
+        500 + 200
+    };
+    let resist_all = (500 + 150) + if class != CLASS_MAGE { 25000 } else { 0 };
+    let sleepii = 500
+        + if class != CLASS_DRUID && class != CLASS_NECROMANCER {
+            200
+        } else {
+            0
+        };
+    let recharge = 500
+        + if class != CLASS_MAGE && class != CLASS_ROGUE {
+            100
+        } else {
+            0
+        };
+    let rage_bless_resist = (500 + 150) + if class != CLASS_MAGE { 25000 } else { 0 };
+    let dispel_evil = 500 + (10 + clevel.wrapping_mul(5) / 2);
+
+    let chain: [(i32, i32); 160] = [
+        (a.illumination, 500),
+        (a.mapping, 550),
+        (a.clairvoyance, 600),
+        (a.fire_bolt, 500 + (9 * (8 + 1) / 2)),
+        (a.cold_bolt, 500 + (6 * (8 + 1) / 2)),
+        (a.elec_bolt, 500 + (4 * (8 + 1) / 2)),
+        (a.acid_bolt, 500 + (5 * (8 + 1) / 2)),
+        (a.mana_bolt, 500 + (12 * (8 + 1) / 2)),
+        (a.stinking_cloud, 500 + 24),
+        (a.cold_ball50, 500 + 96),
+        (a.cold_ball100, 500 + 200),
+        (a.fire_ball72, 500 + 72),
+        (a.cold_bolt2, 500 + (12 * (8 + 1) / 2)),
+        (a.fire_ball, 500 + 144),
+        (a.dispel_evil, dispel_evil),
+        (a.confuse2, 0),
+        (a.haste, 0),
+        (a.haste1, 0),
+        (a.haste2, 0),
+        (a.detect_objects, 10),
+        (a.probing, 0),
+        (a.stone_to_mud, 0),
+        (a.tele_other, tele_other),
+        (a.drain_life1, 500 + 90),
+        (a.drain_life2, 500 + 120),
+        (a.berserker, 500),
+        (a.cure_light, 0),
+        (a.cure_serious, 0),
+        (a.cure_critical, 0),
+        (a.cure_full2, 0),
+        (a.loskill, 500 + 200),
+        (a.recall, 0),
+        (a.arrow, 500 + 150),
+        (a.rem_fear_pois, rem_fear_pois),
+        (a.tele_phase, 500),
+        (a.detect_all, 0),
+        (a.cure_full, 0),
+        (a.heal1, 0),
+        (a.heal2, 0),
+        (a.heal3, 0),
+        (a.cure_nonorlybig, 0),
+        (a.protevil, 0),
+        (a.destroy_doors, 50),
+        (a.banishment, 1000),
+        (a.resist_all, resist_all),
+        (a.sleepii, sleepii),
+        (a.recharge, recharge),
+        (a.tele_long, 300),
+        (a.missile, 500 + (2 * (6 + 1) / 2)),
+        (a.cure_temp, 500),
+        (a.starlight2, 100 + (10 * (8 + 1)) / 2),
+        (a.bizarre, 999999),
+        (a.star_ball, 500 + 300),
+        (a.rage_bless_resist, rage_bless_resist),
+        (a.polymorph, 0),
+        (a.starlight, 100 + (6 * (8 + 1)) / 2),
+        (a.light, 0),
+        (a.firebrand, 500),
+        (a.restore_life, 0),
+        (a.restore_exp, 0),
+        (a.restore_st_lev, 0),
+        (a.enlightenment, 500),
+        (a.hero, 500),
+        (a.shero, 500),
+        (a.cure_paranoia, 100),
+        (a.cure_mind, 1000),
+        (a.cure_body, 1000),
+        (a.mon_slow, 500),
+        (a.mon_confuse, 500),
+        (a.sleep_all, 500),
+        (a.mon_scare, 500),
+        (a.light_line, 50),
+        (a.disable_traps, 50),
+        (a.drain_life3, 500 + 150),
+        (a.drain_life4, 500 + 250),
+        (a.elec_ball, 500 + 64),
+        (a.elec_ball2, 500 + 250),
+        (a.acid_bolt2, 500 + (10 * (8 + 1) / 2)),
+        (a.acid_bolt3, 500 + (12 * (8 + 1) / 2)),
+        (a.acid_ball, 500 + 120),
+        (a.cold_ball160, 500 + 160),
+        (a.cold_ball2, 500 + 200),
+        (a.fire_ball2, 500 + 120),
+        (a.fire_ball200, 500 + 200),
+        (a.fire_bolt2, 500 + (12 * (8 + 1) / 2)),
+        (a.fire_bolt3, 500 + (16 * (8 + 1) / 2)),
+        (a.dispel_evil60, 500 + 60),
+        (a.dispel_undead, 500 + 60),
+        (a.dispel_all, 500 + 60 * 2),
+        (a.deep_descent, 0),
+        (a.earthquakes, 500),
+        (a.destruction2, 500),
+        (a.losslow, 50),
+        (a.lossleep, 100),
+        (a.losconf, 100),
+        (a.satisfy, 50),
+        (a.blessing, 50),
+        (a.blessing2, 50),
+        (a.blessing3, 50),
+        (a.glyph, 0),
+        (a.tele_level, 5000),
+        (a.confusing, 0),
+        (a.enchant_tohit, 0),
+        (a.enchant_todam, 0),
+        (a.enchant_weapon, 0),
+        (a.enchant_armor, 0),
+        (a.enchant_armor2, 0),
+        (a.remove_curse, 9000),
+        (a.remove_curse2, 10000),
+        (a.detect_treasure, 0),
+        (a.detect_invis, 50),
+        (a.detect_evil, 50),
+        (a.restore_mana, 5000),
+        (a.brawn, 0),
+        (a.intellect, 0),
+        (a.contemplation, 0),
+        (a.toughness, 0),
+        (a.nimbleness, 0),
+        (a.restore_str, 50),
+        (a.restore_int, 50),
+        (a.restore_wis, 50),
+        (a.restore_dex, 50),
+        (a.restore_con, 50),
+        (a.restore_all, 150),
+        (a.tmd_free_act, 0),
+        (a.tmd_infra, 0),
+        (a.tmd_sinvis, 50),
+        (a.tmd_esp, 50),
+        (a.resist_acid, 100),
+        (a.resist_elec, 100),
+        (a.resist_fire, 100),
+        (a.resist_cold, 100),
+        (a.resist_pois, 150),
+        (a.cure_confusion, 50),
+        (a.wonder, 300),
+        (a.wand_breath, 0),
+        (a.staff_magi, 0),
+        (a.staff_holy, 1000),
+        (a.drink_breath, 0),
+        (a.food_waybread, 50),
+        (a.shroom_emergency, 0),
+        (a.shroom_terror, 0),
+        (a.shroom_stone, 50),
+        (a.shroom_debility, 0),
+        (a.shroom_sprinting, 0),
+        (a.shroom_purging, 50),
+        (a.ring_acid, 10000),
+        (a.ring_flames, 25000),
+        (a.ring_ice, 15000),
+        (a.ring_lightning, 10000),
+        (a.dragon_blue, 1100),
+        (a.dragon_green, 2750),
+        (a.dragon_red, 1100),
+        (a.dragon_multihued, 3250),
+        (a.dragon_gold, 5150),
+        (a.dragon_chaos, 5150),
+        (a.dragon_law, 5150),
+        (a.dragon_balance, 5150),
+        (a.dragon_shining, 5150),
+        (a.dragon_power, 5150),
+    ];
+
+    chain
+        .iter()
+        .find(|&&(id, _)| id == act)
+        .map_or(0, |&(_, bonus)| bonus)
+}
+
+fn native_activation_power(ids: &ActivationIds, class: i32, level: i32, counts: &[i32]) -> i32 {
+    let mut value = 0;
+    for act in 1..counts.len() {
+        let n = counts[act];
+        if n == 0 {
+            continue;
+        }
+        let bonus = activation_bonus(ids, class, level, act as i32);
+        value = addi(value, bonus.wrapping_mul(n));
+    }
+    value
+}
+
 fn native_equipment_protection(input: EquipmentProtection) -> EquipmentProtectionScore {
     let mut value = 0;
     // *** Reward powerful armor ***
@@ -1219,8 +1428,11 @@ pub(crate) fn borg_power_equipment(st: &BorgState) -> i32 {
 
     let class = scoring_class(tr(BI_CLASS));
     let act_max = usize::from(engine::z_info().act_max);
-    let activation = equipment_details::activation_power(
-        &st.act, class, tr(BI_CLEVEL), &st.borg.activation[..act_max],
+    let activation_counts = &st.borg.activation[..act_max];
+    let level = tr(BI_CLEVEL);
+    let activation = track_r::activation_power(
+        &st.act, class, level, activation_counts,
+        native_activation_power(&st.act, tr(BI_CLASS), level, activation_counts),
     );
 
     let unidentified_random_cloak = if items[inven(OUTER)].iqty != 0 {
