@@ -17,7 +17,8 @@
 
 use crate::borg_danger::borg_danger;
 use crate::borg_inventory::borg_slot;
-use crate::borg_io::{borg_keypress, borg_note, KC_ENTER};
+use crate::borg_execute::{borg_execute, Command};
+use crate::borg_io::borg_note;
 use crate::borg_item_use::{
     borg_activate_item, borg_eat, borg_quaff_crit, borg_quaff_potion, borg_read_scroll,
     borg_use_staff_fail, borg_zap_rod,
@@ -37,22 +38,14 @@ use crate::borg_headers::borg_trait_h::{
     BI_ISWEAK, BI_MAXHP, BI_MAXSP,
 };
 use crate::headers::list_tvals_h::{TV_FOOD, TV_MUSHROOM, TV_ROD};
-use crate::headers::ui_event_h::keycode_t;
 use crate::state::BorgState;
 
 /// `GOAL_RECOVER` (borg-flow.h): the goal of flowing somewhere safe to rest.
 const GOAL_RECOVER: i16 = 9;
 
-/// A literal key (`borg_keypress('R')` etc.).
-fn key(c: u8) -> keycode_t {
-    keycode_t::from(c)
-}
-
 /// The rest keys `R`, `c`, Enter (`c` is `'&'` or `'*'`).
 fn rest(st: &mut BorgState, c: u8) {
-    borg_keypress(st, key(b'R'));
-    borg_keypress(st, key(c));
-    borg_keypress(st, KC_ENTER);
+    borg_execute(st, Command::RestMode(c));
 }
 
 /// `borg_items[borg_slot(TV_ROD, sval)].pval == 0`: the rod is charging.
@@ -395,11 +388,7 @@ pub fn borg_recover(st: &mut BorgState) -> bool {
         st.borg.antibounce_count = 0;
 
         // Rest until done
-        borg_keypress(st, key(b'R'));
-        borg_keypress(st, key(b'1'));
-        borg_keypress(st, key(b'0'));
-        borg_keypress(st, key(b'0'));
-        borg_keypress(st, KC_ENTER);
+        borg_execute(st, Command::RestTurns(100));
 
         // I'm not in a store
         st.borg.in_shop = false;
