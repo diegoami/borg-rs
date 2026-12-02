@@ -102,7 +102,7 @@ fn max_stack(tval: u32) -> i32 {
 }
 
 /// Helper function -- calculate power of equipment in the home
-fn borg_power_home_aux1(st: &mut BorgState) -> i32 {
+fn borg_power_home_aux1(st: &BorgState) -> i32 {
     let mut value: i32 = 0;
 
     // This would be better separated by item type (so 1 bonus for resist
@@ -225,7 +225,7 @@ fn stack(value: i32, lim: i32, n: i32, base: i64, step: i64) -> i32 {
 /// Helper function -- calculate power of items in the home
 ///
 /// The weird calculations help spread out the purchase order
-fn borg_power_home_aux2(st: &mut BorgState) -> i32 {
+fn borg_power_home_aux2(st: &BorgState) -> i32 {
     let mut value: i32 = 0;
 
     // *** Basic abilities ***
@@ -461,7 +461,7 @@ fn borg_power_home_aux2(st: &mut BorgState) -> i32 {
 }
 
 /// Calculate the "power" of the home
-pub fn borg_power_home(st: &mut BorgState) -> i32 {
+pub fn borg_power_home(st: &BorgState) -> i32 {
     let mut value: i32 = 0;
 
     // Process the home equipment

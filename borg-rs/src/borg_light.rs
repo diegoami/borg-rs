@@ -81,7 +81,7 @@ fn inven_light() -> i32 {
 /// True if one of the four panels around (q_x, q_y) is not yet marked in
 /// the given detection array (the four `if (!borg_detect_x[..][..])`
 /// tests; all four are read, as in C).
-fn undetected(st: &mut BorgState, what: Detect, q_y: i32, q_x: i32) -> bool {
+fn undetected(st: &BorgState, what: Detect, q_y: i32, q_x: i32) -> bool {
     let a = st.update.detect(what, q_y, q_x);
     let b = st.update.detect(what, q_y, q_x + 1);
     let c = st.update.detect(what, q_y + 1, q_x);

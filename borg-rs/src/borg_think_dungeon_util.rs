@@ -657,7 +657,7 @@ pub fn borg_think_stair_scum(st: &mut BorgState) -> bool {
 }
 
 /// how long should the borg explore?
-fn borg_time_to_stay_on_level(st: &mut BorgState, bored: bool) -> i32 {
+fn borg_time_to_stay_on_level(st: &BorgState, bored: bool) -> i32 {
     let feeling_stuff = st.think_dungeon.feeling_stuff;
 
     if st.borg.tr(BI_CLEVEL) < 5 || feeling_stuff == 0 {
@@ -693,7 +693,7 @@ fn prepared(st: &mut BorgState, depth: i32) -> Option<PreparedC> {
 }
 
 /// The text a `borg_prepared()` pointer reads now.
-fn prep_text(st: &mut BorgState, p: &PreparedC) -> Vec<u8> {
+fn prep_text(st: &BorgState, p: &PreparedC) -> Vec<u8> {
     match p {
         PreparedC::Text(t) => t.clone(),
         PreparedC::Buffer => crate::borg_prepared::prepared_buffer(st),

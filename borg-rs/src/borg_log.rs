@@ -114,7 +114,7 @@ fn exp_line(exp: i64, au: i32) -> Vec<u8> {
 }
 
 /// Write a death to borg-log.txt
-pub fn borg_log_death(st: &mut BorgState) {
+pub fn borg_log_death(st: &BorgState) {
     if st.cfg(BORG_SAVE_DEATH) == 0 {
         return;
     }
@@ -174,7 +174,7 @@ pub fn borg_log_death(st: &mut BorgState) {
 }
 
 /// Write a death to borg.dat
-pub fn borg_log_death_data(st: &mut BorgState) {
+pub fn borg_log_death_data(st: &BorgState) {
     if st.cfg(BORG_SAVE_DEATH) == 0 {
         return;
     }
@@ -754,7 +754,7 @@ fn borg_prt_binary(flags: u32, row: i32, mut col: i32) {
 ///
 /// `f` holds `object_flags()` of the game object (`item2` in C), read by
 /// the caller.
-pub fn borg_display_item(st: &mut BorgState, f: &[u8; OF_SIZE], n: i32) {
+pub fn borg_display_item(st: &BorgState, f: &[u8; OF_SIZE], n: i32) {
     let j = 0;
 
     let item = st.items.items[n as usize];

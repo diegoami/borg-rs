@@ -229,7 +229,7 @@ fn contains(hay: &[u8], needle: &[u8]) -> bool {
 /// Check if the borg can dig.
 ///   check_fail = check if the spell failure rate is too high
 ///   feat = the type of terrain to dig
-pub fn borg_can_dig(st: &mut BorgState, check_fail: bool, feat: u8) -> bool {
+pub fn borg_can_dig(st: &BorgState, check_fail: bool, feat: u8) -> bool {
     let feat = u32::from(feat);
 
     /* No digging when hungry */

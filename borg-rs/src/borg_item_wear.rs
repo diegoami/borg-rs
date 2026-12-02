@@ -100,7 +100,7 @@ fn randarts() -> bool {
 }
 
 /// `borg_danger(borg.c.y, borg.c.x, 1, true, false)`: the danger here.
-fn danger_here(st: &mut BorgState) -> i32 {
+fn danger_here(st: &BorgState) -> i32 {
     let (y, x) = (st.borg.c.y, st.borg.c.x);
     borg_danger(st, y, x, 1, true, false)
 }

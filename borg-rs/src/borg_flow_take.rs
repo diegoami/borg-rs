@@ -440,7 +440,7 @@ pub fn observe_take_move(st: &mut BorgState, y: i32, x: i32, d: i32, a: u8, c: w
 /// The up-stair scan shared by the object and vein flows. Upstream picks the
 /// farthest stair and the patched Borg picks the nearest. Ties keep the first.
 /// `(-1, -1)` when there is none.
-fn nearest_up_stair(st: &mut BorgState) -> (i32, i32) {
+fn nearest_up_stair(st: &BorgState) -> (i32, i32) {
     let mut b_stair = -1;
     let mut b_j = -1;
     let mut i: i32 = 0;

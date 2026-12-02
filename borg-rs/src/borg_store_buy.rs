@@ -200,7 +200,7 @@ fn note_desc(st: &mut BorgState, before: &str, item: &borg_item, after: &str) {
 
 /// `borg_min_item_quantity(&borg_shops[k].ware[n])` (borg-store-sell.c),
 /// on the ware as it is now.
-fn min_quantity(st: &mut BorgState, k: i32, n: i32) -> i32 {
+fn min_quantity(st: &BorgState, k: i32, n: i32) -> i32 {
     let w = *ware(st, k, n);
     crate::borg_store_sell::borg_min_item_quantity(st, &w)
 }
@@ -1237,7 +1237,7 @@ enum Swap {
 }
 
 /// `weapon_swap_value` or `armour_swap_value`, read now.
-fn swap_value(st: &mut BorgState, which: Swap) -> i32 {
+fn swap_value(st: &BorgState, which: Swap) -> i32 {
     match which {
         Swap::Weapon => st.trait_swap.weapon_swap_value,
         Swap::Armour => st.trait_swap.armour_swap_value,

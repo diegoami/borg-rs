@@ -106,7 +106,7 @@ thread_local! {
 /// the game waits for a key, and the state does not change between those
 /// thinks. The state *does* change when the player buys, and that change
 /// is what the next record carries.
-pub fn dump_town_state(st: &mut BorgState) {
+pub fn dump_town_state(st: &BorgState) {
     let states = states_file();
     if states.is_none() {
         return;
@@ -614,7 +614,7 @@ pub(crate) fn push_integer_record_at(
 
 /// Record one town visit: the state, the shop stock, and the decision the
 /// current policy took with the Borg's own reason for it.
-pub fn dump_town_visit(st: &mut BorgState) {
+pub fn dump_town_visit(st: &BorgState) {
     let descriptive = dump_file();
     let integers = integers_file();
     if descriptive.is_none() && integers.is_none() {
@@ -770,7 +770,7 @@ pub fn dump_town_visit(st: &mut BorgState) {
 }
 
 /// Record a purchase that was actually carried out.
-pub fn dump_purchase(st: &mut BorgState, shop: i32, item: &borg_item) {
+pub fn dump_purchase(st: &BorgState, shop: i32, item: &borg_item) {
     let descriptive = dump_file();
     let integers = integers_file();
     if descriptive.is_none() && integers.is_none() {

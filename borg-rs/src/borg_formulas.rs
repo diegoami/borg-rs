@@ -1076,7 +1076,7 @@ fn used_immediately(st: &BorgState, item: &crate::borg_headers::borg_item_h::bor
 /// `total - (n * k)` computed in `long` and stored back in an `int32_t`.
 /// `borg_get_spell_entry(book, entry)` (borg-magic.c): the spell's
 /// `(level, power)`, or `None` for NULL.
-fn spell_entry(st: &mut BorgState, book: i32, entry: i32) -> Option<(u8, u8)> {
+fn spell_entry(st: &BorgState, book: i32, entry: i32) -> Option<(u8, u8)> {
     crate::borg_magic::borg_get_spell_entry(st, book, entry).map(|i| {
         let m = &st.magic.magics[i];
         (m.level, m.power)

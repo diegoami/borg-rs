@@ -295,7 +295,7 @@ pub fn borg_surrounded(st: &mut BorgState) -> bool {
 /// This method is used in town to chase the stairs.
 ///
 /// XXX XXX XXX We should attempt to walk "around" buildings.
-pub fn borg_freedom(st: &mut BorgState, y: i32, x: i32) -> i32 {
+pub fn borg_freedom(st: &BorgState, y: i32, x: i32) -> i32 {
     let mut f = 0;
 
     // Chase down stairs in town
@@ -490,7 +490,7 @@ pub fn borg_caution_teleport(st: &mut BorgState, emergency: i32, turns: i32) -> 
 }
 
 /// `borg_detect_wall[y][x] == true` (borg-update.c's detection map).
-fn detect_wall(st: &mut BorgState, y: i32, x: i32) -> bool {
+fn detect_wall(st: &BorgState, y: i32, x: i32) -> bool {
     st.update.detect(Detect::Wall, y, x)
 }
 
@@ -515,7 +515,7 @@ fn borg_escape_stair(st: &mut BorgState) -> bool {
 }
 
 /// Is teleport currently allowed
-pub fn borg_allow_teleport(st: &mut BorgState) -> bool {
+pub fn borg_allow_teleport(st: &BorgState) -> bool {
     // No teleporting in arena levels
     if engine::player_arena_level() {
         return false;

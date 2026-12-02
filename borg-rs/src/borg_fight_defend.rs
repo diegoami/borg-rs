@@ -138,7 +138,7 @@ fn avoid(st: &BorgState) -> i32 {
 }
 
 /// `borg_simulate` (still a borg-trait.c global).
-fn simulating(st: &mut BorgState) -> bool {
+fn simulating(st: &BorgState) -> bool {
     st.traits.simulate
 }
 
@@ -208,13 +208,13 @@ fn max_range() -> i32 {
 }
 
 /// `borg_danger(borg.c.y, borg.c.x, 1, average, false)`
-fn danger_here(st: &mut BorgState, average: bool) -> i32 {
+fn danger_here(st: &BorgState, average: bool) -> i32 {
     let (y, x) = (st.borg.c.y, st.borg.c.x);
     borg_danger(st, y, x, 1, average, false)
 }
 
 /// `borg_danger_one_kill(borg.c.y, borg.c.x, 1, i, true, full_damage)`
-fn danger_one_here(st: &mut BorgState, i: i32, full_damage: bool) -> i32 {
+fn danger_one_here(st: &BorgState, i: i32, full_damage: bool) -> i32 {
     let (y, x) = (st.borg.c.y, st.borg.c.x);
     borg_danger_one_kill(st, y, x, 1, i, true, full_damage)
 }

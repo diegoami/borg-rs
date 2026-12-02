@@ -202,7 +202,7 @@ fn inven_light() -> usize {
 }
 
 /// Item `i` of the home scan: the home's wares, then the equipment.
-fn home_item(st: &mut BorgState, i: i32) -> borg_item {
+fn home_item(st: &BorgState, i: i32) -> borg_item {
     if i < store_inven_max() {
         st.store.shops[BORG_HOME].ware[i as usize]
     } else {

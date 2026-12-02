@@ -97,7 +97,7 @@ fn borg_timer(st: &BorgState, t: BorgTime) -> BorgTime {
 /// A grid is "interesting" if it is a closed door, rubble, hidden treasure,
 /// or an "unknown" grid.
 /// or a non-perma-wall adjacent to a perma-wall. (GCV)
-fn borg_flow_dark_interesting(st: &mut BorgState, y: i32, x: i32) -> bool {
+fn borg_flow_dark_interesting(st: &BorgState, y: i32, x: i32) -> bool {
     /* Get the borg_grid */
     let mut ag = *st.cave.grid(x, y);
     let feat = u32::from(ag.feat);

@@ -434,7 +434,7 @@ pub fn borg_eat_food_any(st: &mut BorgState) -> bool {
 }
 
 /// Checks rod (by sval) and make a fail check on it.
-pub fn borg_equips_rod(st: &mut BorgState, sval: i32) -> bool {
+pub fn borg_equips_rod(st: &BorgState, sval: i32) -> bool {
     /* Look for that staff */
     let i = borg_slot(st, TV_ROD as i32, sval);
 
@@ -617,7 +617,7 @@ pub fn borg_use_staff_fail(st: &mut BorgState, sval: i32) -> bool {
 }
 
 /// Checks staff (by sval) and make a fail check on it.
-pub fn borg_equips_staff_fail(st: &mut BorgState, sval: i32) -> bool {
+pub fn borg_equips_staff_fail(st: &BorgState, sval: i32) -> bool {
     /* Look for that staff */
     let i = borg_slot(st, TV_STAFF as i32, sval);
 
@@ -717,7 +717,7 @@ fn inven_total() -> i32 {
 
 /// Check and see if borg is wielding a ring and if he will pass a fail
 /// check.
-pub fn borg_equips_ring(st: &mut BorgState, ring_sval: i32) -> bool {
+pub fn borg_equips_ring(st: &BorgState, ring_sval: i32) -> bool {
     for i in inven_right()..=inven_left() {
         let item = &st.items.items[i as usize];
 
@@ -841,7 +841,7 @@ fn dragon_ready(item: &borg_item, drag_sval: i32) -> bool {
 
 /// Check and see if borg is wielding a dragon armor and if he will pass a
 /// fail check.
-pub fn borg_equips_dragon(st: &mut BorgState, drag_sval: i32) -> bool {
+pub fn borg_equips_dragon(st: &BorgState, drag_sval: i32) -> bool {
     /* Check the equipment */
     let item = &st.items.items[inven_body() as usize];
 
@@ -948,7 +948,7 @@ pub fn borg_activate_item(st: &mut BorgState, activation: i32) -> bool {
 }
 
 /// Check and see if borg is wielding an item with this activation.
-pub fn borg_equips_item(st: &mut BorgState, activation: i32, check_charge: bool) -> bool {
+pub fn borg_equips_item(st: &BorgState, activation: i32, check_charge: bool) -> bool {
     /* a quick check of the array */
     if st.borg.activation[activation as usize] == 0 {
         return false;
@@ -986,7 +986,7 @@ pub fn borg_equips_item(st: &mut BorgState, activation: i32, check_charge: bool)
 /// The lower the number, the better the chance of success
 /// 200 is 80% of success
 /// 600 is 40% chance of success
-pub fn borg_activate_failure(st: &mut BorgState, tval: i32, sval: i32) -> i32 {
+pub fn borg_activate_failure(st: &BorgState, tval: i32, sval: i32) -> i32 {
     /* Look for that item */
     let i = borg_slot(st, tval, sval);
 

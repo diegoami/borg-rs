@@ -95,7 +95,7 @@ fn randarts() -> bool {
 }
 
 /// `borg_danger(borg.c.y, borg.c.x, 1, true, false)`: the danger here.
-fn danger_here(st: &mut BorgState) -> i32 {
+fn danger_here(st: &BorgState) -> i32 {
     let (y, x) = (st.borg.c.y, st.borg.c.x);
     borg_danger(st, y, x, 1, true, false)
 }
@@ -107,7 +107,7 @@ fn off_floor(st: &BorgState) -> bool {
 
 /// `i == weapon_swap - 1` or `i == armour_swap - 1` (each swap is the
 /// slot + 1, 0 = none; both read now, as C reads the globals).
-fn is_swap(st: &mut BorgState, i: i32) -> bool {
+fn is_swap(st: &BorgState, i: i32) -> bool {
     let w = st.trait_swap.weapon_swap;
     if w != 0 && i == w - 1 {
         return true;
