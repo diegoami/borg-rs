@@ -112,21 +112,6 @@ fn danger_here_as(st: &BorgState, me: &Me) -> i32 {
     crate::borg_danger::borg_danger_as(st, me, y, x, 1, true, false)
 }
 
-/// The donor's trial restored a slot it had changed from the safety
-/// inventory (`safe_items`, the last full read), which can be older than
-/// the live inventory: the trials keep that mark on the live inventory
-/// (donor defect, see `docs/TRACK-O.md` O4 notes).
-fn restore_from_safe(st: &mut BorgState, slot: i32) {
-    st.items.items[slot as usize] = st.items.safe_items[slot as usize];
-}
-
-/// The donor's trial moved an item into an empty slot and emptied it again
-/// by its quantity only: the copy stays there (donor defect, as
-/// `restore_from_safe`).
-fn leave_in_hole(st: &mut BorgState, hole: i32, item: borg_item) {
-    st.items.items[hole as usize] = borg_item { iqty: 0, ..item };
-}
-
 /// `memcpy(&borg_items[to], &safe_items[from], sizeof(borg_item))`
 #[cfg(feature = "track-o-shadow")]
 fn from_safe(st: &mut BorgState, to: i32, from: i32) {
@@ -407,8 +392,8 @@ pub fn borg_swap_rings(st: &mut BorgState) -> bool {
 
         /* The donor's restore: the ring, the hole */
         let moved = st.items.items[left as usize];
-        restore_from_safe(st, left);
-        leave_in_hole(st, hole, moved);
+        crate::borg_trait::restore_from_safe(st, left);
+        crate::borg_trait::leave_in_hole(st, hole, moved);
 
         last = Some(kit);
         #[cfg(feature = "track-o-shadow")]
@@ -447,8 +432,8 @@ pub fn borg_swap_rings(st: &mut BorgState) -> bool {
 
     /* The donor's restore: the ring, the hole */
     let moved = st.items.items[right as usize];
-    restore_from_safe(st, right);
-    leave_in_hole(st, hole, moved);
+    crate::borg_trait::restore_from_safe(st, right);
+    crate::borg_trait::leave_in_hole(st, hole, moved);
     #[cfg(feature = "track-o-shadow")]
     crate::borg_shadow::compare(st, Some(&kit), &donor, "swap_rings right", &[(donor_v, v2)]);
 
@@ -479,10 +464,7 @@ pub fn borg_swap_rings(st: &mut BorgState) -> bool {
 
     /* fix the inventory: the trials left the live records as they were
      * (the donor's restoring notice recomputed them) */
-    crate::borg_trait::notice_home_counts(st);
-    #[cfg(feature = "track-o-shadow")]
-    crate::borg_shadow::restoring_notice(st, Some(&kit), true, "swap_rings restore");
-    drop(kit);
+    crate::borg_trait::end_trials(st, &mut Some(kit), "swap_rings restore");
 
     /* Nope */
     false
@@ -607,7 +589,7 @@ pub fn borg_wear_rings(st: &mut BorgState) -> bool {
 
         /* The donor's restore: the ring stays on the hand, emptied */
         let moved = st.items.items[i as usize];
-        leave_in_hole(st, left as i32, moved);
+        crate::borg_trait::leave_in_hole(st, left as i32, moved);
 
         last = Some(kit);
         #[cfg(feature = "track-o-shadow")]
@@ -626,13 +608,8 @@ pub fn borg_wear_rings(st: &mut BorgState) -> bool {
     /* Restore bonuses: the trials left the live records as they were (the
      * donor's restoring notice recomputed them from the live inventory) */
     if fix {
-        crate::borg_trait::notice_home_counts(st);
+        crate::borg_trait::end_trials(st, &mut last, "wear_rings restore");
     }
-    #[cfg(feature = "track-o-shadow")]
-    if fix {
-        crate::borg_shadow::restoring_notice(st, last.as_ref(), true, "wear_rings restore");
-    }
-    drop(last);
 
     /* No item */
     if (b_i >= 0) && (b_p > st.borg.power) {
@@ -703,8 +680,8 @@ fn backup_try(st: &mut BorgState, i: i32) -> Option<(i32, i32, Kit)> {
     let d = danger_here_as(st, &kit.me());
 
     /* The donor's restore (in the caller): the old item, the new item */
-    restore_from_safe(st, slot);
-    restore_from_safe(st, i);
+    crate::borg_trait::restore_from_safe(st, slot);
+    crate::borg_trait::restore_from_safe(st, i);
     #[cfg(feature = "track-o-shadow")]
     crate::borg_shadow::compare(st, Some(&kit), &donor, "backup_swap", &[(donor_d, d)]);
     Some((slot, d, kit))
@@ -799,10 +776,7 @@ pub fn borg_backup_swap(st: &mut BorgState, p: i32) -> bool {
 
         /* Restore bonuses: the trial left the live records as they were
          * (the donor's restoring notice recomputed them) */
-        crate::borg_trait::notice_home_counts(st);
-        #[cfg(feature = "track-o-shadow")]
-        crate::borg_shadow::restoring_notice(st, Some(&kit), true, "backup_swap restore");
-        drop(kit);
+        crate::borg_trait::end_trials(st, &mut Some(kit), "backup_swap restore");
 
         /*  skip random artifact not star id'd  */
         /* skip it if it has not been decursed */
@@ -838,10 +812,7 @@ pub fn borg_backup_swap(st: &mut BorgState, p: i32) -> bool {
 
         /* Restore bonuses: the trial left the live records as they were
          * (the donor's restoring notice recomputed them) */
-        crate::borg_trait::notice_home_counts(st);
-        #[cfg(feature = "track-o-shadow")]
-        crate::borg_shadow::restoring_notice(st, Some(&kit), true, "backup_swap restore");
-        drop(kit);
+        crate::borg_trait::end_trials(st, &mut Some(kit), "backup_swap restore");
 
         /*  skip random artifact not star id'd  */
         /* skip it if it has not been decursed */
@@ -924,9 +895,9 @@ fn wear_trial(st: &mut BorgState, last: &mut Option<Kit>, hole: i32, slot: i32, 
 
     /* The donor's restore: the old item, the new item, the hole */
     let moved = st.items.safe_items[slot as usize];
-    restore_from_safe(st, slot);
-    restore_from_safe(st, i);
-    leave_in_hole(st, hole, moved);
+    crate::borg_trait::restore_from_safe(st, slot);
+    crate::borg_trait::restore_from_safe(st, i);
+    crate::borg_trait::leave_in_hole(st, hole, moved);
 
     *last = Some(kit);
     #[cfg(feature = "track-o-shadow")]
@@ -1070,7 +1041,7 @@ pub fn borg_wear_stuff(st: &mut BorgState) -> bool {
 
         /* Do not wear certain items if I am over weight limit.  It induces
          * loops */
-        if Kit::view(st, last.as_ref()).borg.tr(BI_ISENCUMB) != 0 {
+        if Kit::view(st, &last).borg.tr(BI_ISENCUMB) != 0 {
             /* Compare Str bonuses */
             let m = OBJ_MOD_STR as usize;
             if st.items.items[slot as usize].modifiers[m] > item.modifiers[m] {
@@ -1079,7 +1050,7 @@ pub fn borg_wear_stuff(st: &mut BorgState) -> bool {
         }
 
         /* Obtain danger */
-        let danger = danger_here_as(st, &Kit::view(st, last.as_ref()));
+        let danger = danger_here_as(st, &Kit::view(st, &last));
 
         /* If this is a ring and both hands are full, then check each hand
          * and compare the two.  If needed the tight ring can be removed then
@@ -1160,13 +1131,8 @@ pub fn borg_wear_stuff(st: &mut BorgState) -> bool {
     /* Restore bonuses: the trials left the live records as they were (the
      * donor's restoring notice recomputed them from the live inventory) */
     if fix {
-        crate::borg_trait::notice_home_counts(st);
+        crate::borg_trait::end_trials(st, &mut last, "wear_stuff restore");
     }
-    #[cfg(feature = "track-o-shadow")]
-    if fix {
-        crate::borg_shadow::restoring_notice(st, last.as_ref(), true, "wear_stuff restore");
-    }
-    drop(last);
 
     /* item */
     if (b_i >= 0) && (b_p > st.borg.power) {
@@ -1673,7 +1639,7 @@ pub fn borg_best_stuff(st: &mut BorgState) -> bool {
 
     /* The donor's restores of the equipment */
     for &slot in &trial.restored {
-        restore_from_safe(st, slot);
+        crate::borg_trait::restore_from_safe(st, slot);
     }
 
     #[cfg(feature = "track-o-shadow")]
@@ -1685,10 +1651,7 @@ pub fn borg_best_stuff(st: &mut BorgState) -> bool {
 
     /* Restore bonuses: the search left the live records as they were (the
      * donor's restoring notice recomputed them from the live inventory) */
-    crate::borg_trait::notice_home_counts(st);
-    #[cfg(feature = "track-o-shadow")]
-    crate::borg_shadow::restoring_notice(st, trial.last.as_ref(), true, "best_stuff restore");
-    drop(trial);
+    crate::borg_trait::end_trials(st, &mut trial.last, "best_stuff restore");
 
     /* convert the list into a list of items we can find even if they */
     /* change locations due to picking up and dropping items */

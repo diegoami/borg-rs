@@ -602,7 +602,7 @@ impl Kit {
 
     /// The view the donor's code read after a trial: the trial's loadout
     /// (`last`) or the live records.
-    pub(crate) fn view<'a>(st: &'a BorgState, last: Option<&'a Kit>) -> Me<'a> {
+    pub(crate) fn view<'a>(st: &'a BorgState, last: &'a Option<Kit>) -> Me<'a> {
         match last {
             Some(k) => k.me(),
             None => Me::of(st),
@@ -632,6 +632,84 @@ impl Kit {
     /// loadout.
     pub(crate) fn split(&mut self) -> (Me<'_>, &mut HomeState) {
         (Me::new(&self.borg, &self.traits, &self.items, &self.trait_swap), &mut self.home)
+    }
+}
+
+/// The donor's trial restored a slot it had changed from the safety
+/// inventory (`safe_items`, the last full read), which can be older than
+/// the live inventory: the trials keep that mark on the live inventory
+/// (donor defect, borg-rs#264).
+pub(crate) fn restore_from_safe(st: &mut BorgState, slot: i32) {
+    st.items.items[slot as usize] = st.items.safe_items[slot as usize];
+}
+
+/// The donor's trial moved an item into an empty slot and emptied it again
+/// by its quantity only: the copy stays there (donor defect, as
+/// `restore_from_safe`).
+pub(crate) fn leave_in_hole(st: &mut BorgState, hole: i32, item: crate::borg_item::BorgItem) {
+    st.items.items[hole as usize] = crate::borg_item::BorgItem { iqty: 0, ..item };
+}
+
+/// The writes `borg_notice` makes into the equipment records (in
+/// `borg_notice_equipment`): the "net-zero armour" hack (`to_a = -20`) on a
+/// worn, not cursed, plain armour whose total armour class is not positive,
+/// and the bare-hands reset of an empty or cursed weapon and bow. A trial's
+/// restore from the safety inventory undoes them, and the donor's restoring
+/// notice made them again (borg-rs#264); the converted trials make only
+/// these writes where the donor restored.
+pub(crate) fn notice_item_marks(items: &mut [crate::borg_item::BorgItem]) {
+    let wield = inven_wield() as usize;
+    for item in &mut items[wield..wield + 12] {
+        if item.iqty == 0 || cursed_nonartifact(item) {
+            continue;
+        }
+        if (item.art_idx == 0 && item.ego_idx == 0)
+            && item.ac >= 1
+            && i32::from(item.to_a) + i32::from(item.ac) <= 0
+        {
+            item.to_a = -20;
+        }
+    }
+    let bow = &mut items[wield + 1];
+    if bow.iqty == 0 || cursed_nonartifact(bow) {
+        bow.ds = 0;
+        bow.dd = 0;
+        bow.to_d = 0;
+        bow.to_h = 0;
+        bow.weight = 0;
+        bow.ident = true;
+        bow.sval = 0;
+    }
+    let weapon = &mut items[wield];
+    if weapon.iqty == 0 || cursed_nonartifact(weapon) {
+        weapon.ds = 0;
+        weapon.dd = 0;
+        weapon.to_d = 0;
+        weapon.to_h = 0;
+        weapon.weight = 0;
+        weapon.ident = true;
+    }
+}
+
+/// The end of a sequence of trials, where the donor's restoring notice
+/// recomputed the live records from the live inventory: the converted
+/// trials left them as they were, so only the notice's equipment writes are
+/// made again ([`notice_item_marks`]), the home counts reset
+/// ([`notice_home_counts`]) and the last trial's loadout dropped.
+pub(crate) fn end_trials(st: &mut BorgState, last: &mut Option<Kit>, what: &str) {
+    notice_item_marks(&mut st.items.items);
+    notice_home_counts(st);
+    #[cfg(feature = "track-o-shadow")]
+    crate::borg_shadow::restoring_notice(st, last.as_ref(), true, what);
+    let _ = what;
+    *last = None;
+}
+
+/// The donor returned after trials without a restoring notice: its live
+/// records kept the last trial's traits until the next think's notice.
+pub(crate) fn leave_trials(st: &mut BorgState, last: &mut Option<Kit>) {
+    if let Some(k) = last.take() {
+        k.leave(st);
     }
 }
 

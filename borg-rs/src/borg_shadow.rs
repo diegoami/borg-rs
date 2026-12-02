@@ -151,7 +151,14 @@ pub(crate) fn compare(st: &BorgState, last: Option<&Kit>, donor: &Snap, what: &s
         diff.push("traits".into());
     }
     if donor.home != *home {
-        diff.push("home".into());
+        let (a, b) = (format!("{:?}", donor.home), format!("{:?}", home));
+        let fields: Vec<String> = a
+            .split(", ")
+            .zip(b.split(", "))
+            .filter(|(x, y)| x != y)
+            .map(|(x, y)| format!("{x} -> {y}"))
+            .collect();
+        diff.push(format!("home [{}]", fields.join("; ")));
     }
     if donor.magic != magic(st) || donor.do_spell != st.think.do_spell {
         diff.push("magic".into());
