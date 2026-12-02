@@ -38,6 +38,7 @@ pub(crate) enum Effect {
     RecoveryDraw(i32),
     CombatHealingDraw(i32),
     AttackRoll { draw: i32, threshold: i32 },
+    RecoveryFlow { count: i16, committed: bool, moved: bool },
     TerrainFlow { route: super::terrain_flow::Route, committed: bool, moved: bool },
     DarkFlow { method: super::dark_flow::Method, committed: bool, moved: bool },
     MonsterDig { route: super::monster_dig::Route, committed: bool, moved: bool },
@@ -102,6 +103,9 @@ impl Effect {
             }
             Self::AttackRoll { draw, threshold } => {
                 writeln!(out, "{{\"event\":\"attack_roll\",\"draw\":{draw},\"threshold\":{threshold}}}")
+            }
+            Self::RecoveryFlow { count, committed, moved } => {
+                writeln!(out, "{{\"event\":\"recovery_flow\",\"count\":{count},\"committed\":{committed},\"moved\":{moved}}}")
             }
             Self::TerrainFlow { route, committed, moved } => {
                 writeln!(out, "{{\"event\":\"terrain_flow\",\"route\":\"{route:?}\",\"committed\":{committed},\"moved\":{moved}}}")

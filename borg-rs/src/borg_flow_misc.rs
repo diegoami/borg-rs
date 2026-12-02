@@ -53,6 +53,7 @@ use crate::headers::z_type_h::loc;
 use crate::state::BorgState;
 use crate::track_r::{self, effects::Effect};
 use crate::track_r::floor_items::Check as FloorCheck;
+use crate::track_r::recovery_flow::{Cell as RecoveryCell, Check as RecoveryCheck, Shapes};
 use crate::track_r::terrain_flow::{Check as TerrainCheck, Plan as TerrainPlan, Route as TerrainRoute};
 use crate::track_r::navigation::{ExplorationLeash, RouteLeash};
 use crate::engine;
@@ -230,190 +231,102 @@ pub fn borg_get_leash(st: &BorgState, pick_up: bool) -> i32 {
 /// Stepped on grids are good because they likely stem from an area
 /// which has been cleared of monsters.
 pub fn borg_happy_grid_bold(st: &BorgState, y: i32, x: i32) -> bool {
-    /* Bounds Check */
-    if y >= AUTO_MAX_Y - 2 || y <= 2 || x >= AUTO_MAX_X - 2 || x <= 2 {
+    if !track_r::recovery_flow_check(
+        RecoveryCheck::Bounds { x, y, width: AUTO_MAX_X, height: AUTO_MAX_Y },
+        !(y >= AUTO_MAX_Y - 2 || y <= 2 || x >= AUTO_MAX_X - 2 || x <= 2),
+    ) {
         return false;
     }
 
     let ag = st.cave.grid(x, y);
     let feat = u32::from(ag.feat);
+    let stairs = feat == FEAT_LESS || feat == FEAT_MORE;
+    let glyph = ag.glyph;
+    if track_r::recovery_flow_check(RecoveryCheck::Anchor { stairs, glyph }, stairs || glyph) {
+        return true;
+    }
 
-    /* Accept stairs */
-    if feat == FEAT_LESS {
-        return true;
-    }
-    if feat == FEAT_MORE {
-        return true;
-    }
-    if ag.glyph {
-        return true;
-    }
-    if feat == FEAT_LAVA && st.borg.tr(BI_IFIRE) == 0 {
+    let lava = feat == FEAT_LAVA;
+    let immune = lava && st.borg.tr(BI_IFIRE) != 0;
+    let weak = (!lava || immune) && st.borg.tr(BI_ISWEAK) != 0;
+    let lit = (!lava || immune) && !weak && st.borg.tr(BI_LIGHT) != 0;
+    let elapsed = if lit { borg_timer(st, st.borg.time.level) } else { 0 };
+    if !track_r::recovery_flow_check(
+        RecoveryCheck::Mood { lava, immune, weak, lit, elapsed },
+        (!lava || immune) && !weak && lit && elapsed < 2_000,
+    ) {
         return false;
     }
 
-    /* Weak/dark is very unhappy */
-    if st.borg.tr(BI_ISWEAK) != 0 || st.borg.tr(BI_LIGHT) == 0 {
-        return false;
-    }
-
-    /* Apply a control effect so that he does not get stuck in a loop */
-    if borg_timer(st, st.borg.time.level) >= 2000 {
-        return false;
-    }
-
-    let fl = |dy: i32, dx: i32| borg_cave_floor_bold(st, y + dy, x + dx);
-
-    /* Case 1a: north-south corridor */
-    if fl(-1, 0)
-        && fl(1, 0)
-        && !fl(0, -1)
-        && !fl(0, 1)
-        && !fl(1, -1)
-        && !fl(1, 1)
-        && !fl(-1, -1)
-        && !fl(-1, 1)
-    {
-        /* Happy */
+    use RecoveryCell::{Floor as F, Wall as W};
+    const NATIVE_SHAPES: Shapes = Shapes(&[
+        &[F(-1, 0), F(1, 0), W(0, -1), W(0, 1), W(1, -1), W(1, 1), W(-1, -1), W(-1, 1)],
+        &[F(0, -1), F(0, 1), W(-1, 0), W(1, 0), W(1, -1), W(1, 1), W(-1, -1), W(-1, 1)],
+        &[F(-1, 0), F(1, 0), W(0, -1), W(0, 1)],
+        &[F(0, -1), F(0, 1), W(-1, 0), W(1, 0)],
+        &[W(-1, 0), F(-1, -1), F(-1, 1), F(-2, 0)],
+        &[W(1, 0), F(1, -1), F(1, 1), F(2, 0)],
+        &[W(0, 1), F(-1, 1), F(1, 1), F(0, 2)],
+        &[W(0, -1), F(-1, -1), F(1, -1), F(0, -2)],
+    ]);
+    if track_r::recovery_flow_shapes(NATIVE_SHAPES).0.iter().any(|shape| {
+        shape.iter().all(|cell| match *cell {
+            F(dy, dx) => borg_cave_floor_bold(st, y + dy, x + dx),
+            W(dy, dx) => !borg_cave_floor_bold(st, y + dy, x + dx),
+        })
+    }) {
         return true;
     }
 
-    /* Case 1b: east-west corridor */
-    if fl(0, -1)
-        && fl(0, 1)
-        && !fl(-1, 0)
-        && !fl(1, 0)
-        && !fl(1, -1)
-        && !fl(1, 1)
-        && !fl(-1, -1)
-        && !fl(-1, 1)
-    {
-        /* Happy */
-        return true;
-    }
-
-    /* Case 1aa: north-south doorway */
-    if fl(-1, 0) && fl(1, 0) && !fl(0, -1) && !fl(0, 1) {
-        /* Happy */
-        return true;
-    }
-
-    /* Case 1ba: east-west doorway */
-    if fl(0, -1) && fl(0, 1) && !fl(-1, 0) && !fl(1, 0) {
-        /* Happy */
-        return true;
-    }
-
-    /* Case 2a: north pillar */
-    if !fl(-1, 0) && fl(-1, -1) && fl(-1, 1) && fl(-2, 0) {
-        /* Happy */
-        return true;
-    }
-
-    /* Case 2b: south pillar */
-    if !fl(1, 0) && fl(1, -1) && fl(1, 1) && fl(2, 0) {
-        /* Happy */
-        return true;
-    }
-
-    /* Case 2c: east pillar */
-    if !fl(0, 1) && fl(-1, 1) && fl(1, 1) && fl(0, 2) {
-        /* Happy */
-        return true;
-    }
-
-    /* Case 2d: west pillar */
-    if !fl(0, -1) && fl(-1, -1) && fl(1, -1) && fl(0, -2) {
-        /* Happy */
-        return true;
-    }
-
-    /* check for grids that have been stepped on before */
     let t = &st.flow.track_step;
-    let mut i = 0;
-    while i < i32::from(t.num) {
-        /* Enqueue the grid */
-        if t.y[i as usize] == y && t.x[i as usize] == x {
-            /* Recent step is good */
-            if i < 25 {
-                return true;
-            }
-        }
-        i += 1;
-    }
-
-    /* Not happy */
-    false
+    (0..i32::from(t.num)).any(|index| {
+        t.y[index as usize] == y && t.x[index as usize] == x
+            && track_r::recovery_flow_check(RecoveryCheck::RecentStep { index }, index < 25)
+    })
 }
 
-/// Attempt to flow to a safe grid in order to rest up properly.  Following a
-/// battle, a borg needs to heal up. He will attempt to heal up right where the
-/// fight was, but if he cannot, then he needs to retreat a bit. This will help
-/// him find a good safe place to hide.
-pub fn borg_flow_recover(st: &mut BorgState, dist: i32) -> bool {
+fn needs_recovery_flow(st: &BorgState) -> bool {
     let b = &st.borg;
-
-    /* Sometimes we loop on this */
-    if b.antibounce_count > 500 {
+    let bounce = i32::from(b.antibounce_count);
+    let level = if bounce <= 500 { b.tr(BI_CLEVEL) } else { 0 };
+    if !track_r::recovery_flow_check(
+        RecoveryCheck::Recovery { bounce, level }, bounce <= 500 && level > 5,
+    ) {
         return false;
     }
 
-    /* No retreating and recovering when low level */
-    if b.tr(BI_CLEVEL) <= 5 {
+    let caster = borg_primarily_caster();
+    let hp = b.tr(BI_CURHP);
+    let max_hp = b.tr(BI_MAXHP);
+    let healthy_hp = hp > max_hp / 3;
+    let mana = (caster && healthy_hp).then(|| (b.tr(BI_CURSP), b.tr(BI_MAXSP)));
+    let healthy_mana = mana.is_none_or(|(current, maximum)| current > maximum / 4 || maximum == 0);
+    let ailments = healthy_hp && healthy_mana
+        && (b.tr(BI_ISCUT) != 0 || b.tr(BI_ISSTUN) != 0 || b.tr(BI_ISHEAVYSTUN) != 0 || b.tr(BI_ISAFRAID) != 0);
+    if !track_r::recovery_flow_check(
+        RecoveryCheck::Need { hp, max_hp, mana, ailments },
+        !(healthy_hp && healthy_mana && !ailments),
+    ) {
         return false;
     }
 
-    /* Mana for spell casters */
-    if borg_primarily_caster() {
-        if b.tr(BI_CURHP) > b.tr(BI_MAXHP) / 3
-            && (b.tr(BI_CURSP) > b.tr(BI_MAXSP) / 4 || b.tr(BI_MAXSP) == 0)
-            /* Non spell casters? */
-            && b.tr(BI_ISCUT) == 0
-            && b.tr(BI_ISSTUN) == 0
-            && b.tr(BI_ISHEAVYSTUN) == 0
-            && b.tr(BI_ISAFRAID) == 0
-        {
-            return false;
-        }
-    } else
-    /* Non Spell Casters */
-    {
-        /* do I need to recover some? */
-        if b.tr(BI_CURHP) > b.tr(BI_MAXHP) / 3
-            && b.tr(BI_ISCUT) == 0
-            && b.tr(BI_ISSTUN) == 0
-            && b.tr(BI_ISHEAVYSTUN) == 0
-            && b.tr(BI_ISAFRAID) == 0
-        {
-            return false;
-        }
-    }
+    let fleeing = b.goal.fleeing;
+    let hungry = !fleeing && b.tr(BI_ISHUNGRY) != 0;
+    track_r::recovery_flow_check(RecoveryCheck::Ready { fleeing, hungry }, !fleeing && !hungry)
+}
 
-    /* If Fleeing, then do not rest */
-    if b.goal.fleeing {
+/// Flow to a safe grid in order to rest properly.
+pub fn borg_flow_recover(st: &mut BorgState, dist: i32) -> bool {
+    if !needs_recovery_flow(st) {
         return false;
     }
-
-    /* No need if hungry */
-    if b.tr(BI_ISHUNGRY) != 0 {
-        return false;
-    }
-
-    /* Nothing found */
     st.flow.temp_n = 0;
-
-    /* Scan some known Grids
-     * Favor the following types of grids:
-     * 1. Happy grids
-     */
-
-    /* look at grids within 20 grids of me */
-    let mut y = st.borg.c.y - 25;
-    while y < st.borg.c.y + 25 {
-        let mut x = st.borg.c.x - 25;
-        while x < st.borg.c.x + 25 {
+    let radius = track_r::recovery_flow_radius(25);
+    let mut y = st.borg.c.y - radius;
+    while y < st.borg.c.y + radius {
+        let mut x = st.borg.c.x - radius;
+        while x < st.borg.c.x + radius {
             if recover_grid_ok(st, y, x) {
-                /* Careful -- Remember it */
                 st.flow.temp_push(y, x);
             }
             x += 1;
@@ -421,54 +334,35 @@ pub fn borg_flow_recover(st: &mut BorgState, dist: i32) -> bool {
         y += 1;
     }
 
-    /* Nothing to kill */
-    if st.flow.temp_n == 0 {
+    let count = st.flow.temp_n;
+    if count == 0 {
         return false;
     }
-
-    /* Clear the flow codes */
     borg_flow_clear(st);
-
-    /* Look through the good grids */
     enqueue_temp(st);
-
-    /* Spread the flow */
     borg_flow_spread(st, dist, false, true, false, -1, false);
-
-    commit_and_step(st, c"Recover Grid", GOAL_RECOVER)
+    let (committed, moved) = finish_flow(st, c"Recover Grid", GOAL_RECOVER);
+    track_r::observe(Effect::RecoveryFlow { count, committed, moved });
+    moved
 }
 
-/// The tests of one grid of `borg_flow_recover()`'s scan, in C's order.
 fn recover_grid_ok(st: &mut BorgState, y: i32, x: i32) -> bool {
-    /* Stay in bounds */
-    if !engine::square_in_bounds(x, y) {
+    if !engine::square_in_bounds(x, y) || (y == st.borg.c.y && x == st.borg.c.x) {
+        return false;
+    }
+    let distance = engine::distance(st.borg.c, loc { x, y });
+    if !track_r::recovery_flow_check(RecoveryCheck::RecoveryDistance { distance }, distance >= 7)
+        || !borg_happy_grid_bold(st, y, x)
+    {
         return false;
     }
 
-    /* Skip my own grid */
-    if y == st.borg.c.y && x == st.borg.c.x {
-        return false;
-    }
-
-    /* Skip grids that are too close to me */
-    if engine::distance(st.borg.c, loc { x, y }) < 7 {
-        return false;
-    }
-
-    /* Is this grid a happy grid? */
-    if !borg_happy_grid_bold(st, y, x) {
-        return false;
-    }
-
-    /* Can't rest on a wall grid. */
-    /* HACK depends on FEAT order, kinda evil */
     let feat = u32::from(st.cave.grid(x, y).feat);
-    if feat >= FEAT_SECRET && feat != FEAT_PASS_RUBBLE {
-        return false;
-    }
-
-    /* Can I rest on that one? */
-    borg_check_rest(st, y, x)
+    let wall = feat >= FEAT_SECRET;
+    let passable_rubble = feat == FEAT_PASS_RUBBLE;
+    track_r::recovery_flow_check(
+        RecoveryCheck::RestSurface { wall, passable_rubble }, !wall || passable_rubble,
+    ) && borg_check_rest(st, y, x)
 }
 
 /// Prepare to "flow" towards mineral veins with treasure
