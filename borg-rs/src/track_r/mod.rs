@@ -36,6 +36,7 @@ pub(crate) mod floor_items;
 pub(crate) mod dark_flow;
 pub(crate) mod terrain_flow;
 pub(crate) mod recovery_flow;
+pub(crate) mod secret_door_flow;
 pub(crate) mod monster_pursuit;
 pub(crate) mod monster_dig;
 pub(crate) mod monster_aim;
@@ -240,6 +241,10 @@ enum Entry {
     MagicTestPrompt,
     BuffOrder,
     MonsterPursuitCheck,
+    SecretDoorCheck,
+    SecretDoorEvidence,
+    SecretDoorValue,
+    SecretDoorCount,
     RecoveryFlowCheck,
     RecoveryFlowShapes,
     RecoveryFlowRadius,
@@ -443,6 +448,10 @@ const ENTRIES: &[Entry] = &[
     Entry::MagicTestPrompt,
     Entry::BuffOrder,
     Entry::MonsterPursuitCheck,
+    Entry::SecretDoorCheck,
+    Entry::SecretDoorEvidence,
+    Entry::SecretDoorValue,
+    Entry::SecretDoorCount,
     Entry::RecoveryFlowCheck,
     Entry::RecoveryFlowShapes,
     Entry::RecoveryFlowRadius,
@@ -648,6 +657,10 @@ impl Entry {
             Self::MagicTestPrompt => "magic_test_prompt",
             Self::BuffOrder => "buff_order",
             Self::MonsterPursuitCheck => "monster_pursuit_check",
+            Self::SecretDoorCheck => "secret_door_check",
+            Self::SecretDoorEvidence => "secret_door_evidence",
+            Self::SecretDoorValue => "secret_door_value",
+            Self::SecretDoorCount => "secret_door_count",
             Self::RecoveryFlowCheck => "recovery_flow_check",
             Self::RecoveryFlowShapes => "recovery_flow_shapes",
             Self::RecoveryFlowRadius => "recovery_flow_radius",
@@ -1780,6 +1793,22 @@ pub(crate) fn recovery_flow_shapes(native: recovery_flow::Shapes) -> recovery_fl
 
 pub(crate) fn recovery_flow_radius(native: i32) -> i32 {
     decide(Entry::RecoveryFlowRadius, native, || recovery_flow::SCAN_RADIUS, || "null".into())
+}
+
+pub(crate) fn secret_door_check(input: secret_door_flow::Check, native: bool) -> bool {
+    decide(Entry::SecretDoorCheck, native, || input.allowed(), || format!("\"{input:?}\""))
+}
+
+pub(crate) fn secret_door_evidence(near: [secret_door_flow::Grid; 8], native: secret_door_flow::Evidence) -> secret_door_flow::Evidence {
+    decide(Entry::SecretDoorEvidence, native, || secret_door_flow::evidence(near), || format!("\"{near:?}\""))
+}
+
+pub(crate) fn secret_door_value(input: secret_door_flow::SearchScore, native: i32) -> i32 {
+    decide(Entry::SecretDoorValue, native, || input.value(), || format!("\"{input:?}\""))
+}
+
+pub(crate) fn secret_door_count(count: u8, native: u8) -> u8 {
+    decide(Entry::SecretDoorCount, native, || secret_door_flow::next_search_count(count), || count.to_string())
 }
 
 pub(crate) fn monster_pursuit_check(input: monster_pursuit::Check, native: bool) -> bool {
