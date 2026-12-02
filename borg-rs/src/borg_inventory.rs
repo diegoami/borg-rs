@@ -54,7 +54,7 @@ pub fn borg_wield_slot(item: &borg_item) -> i32 {
 /// Find the pack slot of an aware item with the given tval/sval, or -1
 /// (`borg_slot`). Prefers the smallest pile; the "largest pval" test is
 /// dead code in C (see docs/c-bugs.md) and kept.
-pub fn borg_slot(st: &mut BorgState, tval: i32, sval: i32) -> i32 {
+pub fn borg_slot(st: &BorgState, tval: i32, sval: i32) -> i32 {
     let mut n: i32 = -1;
     let items = &st.items.items;
 
@@ -198,7 +198,7 @@ pub fn borg_inventory(st: &mut BorgState) {
 
 /// The first empty pack slot after the last used one, or -1
 /// (`borg_first_empty_inventory_slot`). An empty pack gives slot 0.
-pub fn borg_first_empty_inventory_slot(st: &mut BorgState) -> i32 {
+pub fn borg_first_empty_inventory_slot(st: &BorgState) -> i32 {
     /* PACK_SLOTS */
     let pack_slots = i32::from(engine::z_info().pack_size) - st.borg.tr(BI_QUIVER_SLOTS);
 
@@ -218,7 +218,7 @@ pub fn borg_first_empty_inventory_slot(st: &mut BorgState) -> i32 {
 
 /// Is it worth using ID on an item (`borg_item_worth_id`)? Also a general
 /// test for whether an unidentified item is worth keeping.
-pub fn borg_item_worth_id(st: &mut BorgState, item: &borg_item) -> bool {
+pub fn borg_item_worth_id(st: &BorgState, item: &borg_item) -> bool {
     if !crate::borg_item_id::borg_item_note_needs_id(st, item) {
         return false;
     }

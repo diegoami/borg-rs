@@ -135,7 +135,7 @@ fn borg_timer(st: &BorgState, t: BorgTime) -> BorgTime {
 }
 
 /// `borg_simulate` (borg-trait.c)
-fn simulating(st: &mut BorgState) -> bool {
+fn simulating(st: &BorgState) -> bool {
     st.traits.simulate
 }
 
@@ -187,7 +187,7 @@ fn cant_aim(st: &BorgState) -> bool {
 
 /// "Paranoia": `borg_simulate && randint0(100) < pct` (the RNG is drawn
 /// only while simulating).
-fn paranoia(st: &mut BorgState, pct: i32) -> bool {
+fn paranoia(st: &BorgState, pct: i32) -> bool {
     simulating(st) && engine::randint0(100) < pct
 }
 
@@ -199,13 +199,13 @@ fn low_on_food(st: &BorgState) -> bool {
 }
 
 /// `borg_danger_one_kill(borg.c.y, borg.c.x, c, i, true, full)`
-fn danger_one_here(st: &mut BorgState, c: i32, i: i32, full_damage: bool) -> i32 {
+fn danger_one_here(st: &BorgState, c: i32, i: i32, full_damage: bool) -> i32 {
     let (y, x) = (st.borg.c.y, st.borg.c.x);
     borg_danger_one_kill(st, y, x, c, i, true, full_damage)
 }
 
 /// `borg_danger(borg.c.y, borg.c.x, c, average, false)`
-fn danger_here(st: &mut BorgState, c: i32, average: bool) -> i32 {
+fn danger_here(st: &BorgState, c: i32, average: bool) -> i32 {
     let (y, x) = (st.borg.c.y, st.borg.c.x);
     borg_danger(st, y, x, c, average, false)
 }
@@ -468,7 +468,7 @@ pub fn borg_thrust_damage_one(st: &BorgState, i: i32) -> i32 {
 /// (or reachable) monster with damage `d` at `(x, y)`, `None` to skip it
 /// ("hard" sleeping monsters, sleeping town monsters), else the damage
 /// plus the danger bonus.
-fn melee_score(st: &mut BorgState, k: i32, x: i32, y: i32, mut d: i32) -> Option<i32> {
+fn melee_score(st: &BorgState, k: i32, x: i32, y: i32, mut d: i32) -> Option<i32> {
     /* Avoid waking most "hard" sleeping monsters */
     if !st.kills.kills[k as usize].awake && d <= power(st, k as usize) {
         /* Calculate danger */

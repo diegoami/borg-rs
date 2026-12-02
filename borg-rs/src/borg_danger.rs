@@ -110,7 +110,7 @@ struct SpellFlags {
 }
 
 impl SpellFlags {
-    fn read(st: &mut BorgState) -> Self {
+    fn read(st: &BorgState) -> Self {
         SpellFlags {
             attacking: st.traits.attacking,
             on_glyph: st.traits.on_glyph,
@@ -150,7 +150,7 @@ fn pfe_applies(st: &BorgState, kill: &BorgKill) -> bool {
 /// We reduce the danger from distant "sleeping" monsters.
 /// PFE reduces my fear of an area.
 fn borg_danger_physical(
-    st: &mut BorgState,
+    st: &BorgState,
     kill: &BorgKill,
     flags: SpellFlags,
     full_damage: bool,
@@ -743,7 +743,7 @@ fn count_safe_spots(st: &BorgState, kill: &BorgKill, spot_safe: &mut i32) {
 ///
 /// We reduce the danger if the monster is immobile or not LOS
 fn borg_danger_spell(
-    st: &mut BorgState,
+    st: &BorgState,
     kill: &BorgKill,
     flags: SpellFlags,
     y: i32,
@@ -2053,7 +2053,7 @@ fn sleepable(st: &BorgState, kill: &BorgKill) -> bool {
 /// We attempt to take into account things like monsters which sometimes
 /// "stumble", and monsters which only "sometimes" use powerful spells.
 pub fn borg_danger_one_kill(
-    st: &mut BorgState,
+    st: &BorgState,
     y: i32,
     x: i32,
     c: i32,
@@ -2068,7 +2068,7 @@ pub fn borg_danger_one_kill(
 /// `borg_danger_one_kill()` on a copy of `borg_kills[i]`.
 #[allow(clippy::too_many_arguments)]
 fn danger_one_kill(
-    st: &mut BorgState,
+    st: &BorgState,
     kill: &BorgKill,
     y: i32,
     x: i32,
@@ -2592,7 +2592,7 @@ fn crushable(st: &BorgState, kill: &BorgKill) -> bool {
 ///
 /// Generally bool Average is true.
 pub fn borg_danger(
-    st: &mut BorgState,
+    st: &BorgState,
     y: i32,
     x: i32,
     c: i32,

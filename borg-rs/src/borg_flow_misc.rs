@@ -422,7 +422,7 @@ pub fn borg_flow_recover(st: &mut BorgState, dist: i32) -> bool {
 }
 
 /// The tests of one grid of `borg_flow_recover()`'s scan, in C's order.
-fn recover_grid_ok(st: &mut BorgState, y: i32, x: i32) -> bool {
+fn recover_grid_ok(st: &BorgState, y: i32, x: i32) -> bool {
     /* Stay in bounds */
     if !engine::square_in_bounds(x, y) {
         return false;
@@ -1285,7 +1285,7 @@ pub fn borg_goto_dir(st: &BorgState, y1: i32, x1: i32, y2: i32, x2: i32) -> i32 
 }
 
 /// check to make sure there are no monsters around that should prevent resting
-pub fn borg_check_rest(st: &mut BorgState, y: i32, x: i32) -> bool {
+pub fn borg_check_rest(st: &BorgState, y: i32, x: i32) -> bool {
     let mut borg_in_vault = false;
 
     /* never rest to recover SP (if HP at max) if you only recover */

@@ -147,7 +147,7 @@ fn home_ware(st: &mut BorgState, n: i32) -> &mut borg_item {
 
 /// `weapon_swap && i == weapon_swap - 1` or the same for `armour_swap`:
 /// slot `i` holds a swap item.
-fn is_swap(st: &mut BorgState, i: i32) -> bool {
+fn is_swap(st: &BorgState, i: i32) -> bool {
     let weapon_swap = st.trait_swap.weapon_swap;
     if weapon_swap != 0 && i == weapon_swap - 1 {
         return true;
@@ -357,7 +357,7 @@ pub(crate) fn borg_object_similar(st: &BorgState, o_ptr: &borg_item, j_ptr: &bor
 /// Find the minimum amount of some item to buy/sell. For most
 /// items this is 1, but for certain items (such as ammunition)
 /// it may be higher.  -- RML
-pub fn borg_min_item_quantity(st: &mut BorgState, item: &borg_item) -> i32 {
+pub fn borg_min_item_quantity(st: &BorgState, item: &borg_item) -> i32 {
     // Only trade in bunches if sufficient cash
     if st.borg.tr(BI_GOLD) < 250 {
         return 1;
@@ -753,7 +753,7 @@ pub fn borg_think_home_sell_useful(st: &mut BorgState, best_home_power: &mut i32
 
 /// scan inventory and equipment to see if we have
 /// more than one of this (`borg_has_mutiple(&borg_items[idx])`)
-fn borg_has_mutiple(st: &mut BorgState, idx: i32) -> bool {
+fn borg_has_mutiple(st: &BorgState, idx: i32) -> bool {
     let in_item = st.items.items[idx as usize];
     if in_item.iqty > 1 {
         return true;
@@ -850,7 +850,7 @@ pub(crate) fn borg_store_buys(item: &borg_item, who: i32) -> bool {
 }
 
 /// Determine if an item should be sold (`borg_good_sell(&borg_items[i], who)`)
-fn borg_good_sell(st: &mut BorgState, i: i32, who: i32) -> bool {
+fn borg_good_sell(st: &BorgState, i: i32, who: i32) -> bool {
     let item = st.items.items[i as usize];
     // do I have more than one, even if not stacked
     // only used for non-IDd items
