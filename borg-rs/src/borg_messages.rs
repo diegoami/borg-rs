@@ -25,7 +25,8 @@
 //! buffer with `strnfmt` the same truncation is applied (`strnfmt_s`).
 
 use crate::borg::BorgTemp;
-use crate::borg_io::{borg_flush, borg_keypress, borg_note, borg_note_bytes, borg_what_text, ESCAPE};
+use crate::borg_execute::{borg_execute, Command};
+use crate::borg_io::{borg_flush, borg_note, borg_note_bytes, borg_what_text};
 use crate::borg_messages_react::{borg_react, borg_react_prompted};
 use crate::borg_util::borg_trim;
 use crate::borg_headers::borg_h::BORG_VERBOSE;
@@ -1014,16 +1015,16 @@ fn borg_parse_aux(st: &mut BorgState, msg: &[u8], len: i32) {
 
     // Hack to protect against clock overflows and errors
     if prefix(msg, b"Illegal ") {
-        borg_keypress(st, ESCAPE);
-        borg_keypress(st, ESCAPE);
+        borg_execute(st, Command::Escape);
+        borg_execute(st, Command::Escape);
         st.borg.antibounce_count = (i32::from(st.borg.antibounce_count) + 100) as i16;
         return;
     }
 
     // Hack to protect against clock overflows and errors
     if prefix(msg, b"You have nothing to identify") {
-        borg_keypress(st, ESCAPE);
-        borg_keypress(st, ESCAPE);
+        borg_execute(st, Command::Escape);
+        borg_execute(st, Command::Escape);
         st.borg.antibounce_count = (i32::from(st.borg.antibounce_count) + 100) as i16;
 
         // ID all items (equipment, INVEN_WIELD ..= INVEN_FEET)
@@ -1048,8 +1049,8 @@ fn borg_parse_aux(st: &mut BorgState, msg: &[u8], len: i32) {
         // ID item (equipment, INVEN_LIGHT)
         st.items.items[inven_wield() + 5].ident = true;
 
-        borg_keypress(st, ESCAPE);
-        borg_keypress(st, ESCAPE);
+        borg_execute(st, Command::Escape);
+        borg_execute(st, Command::Escape);
         st.borg.antibounce_count = (i32::from(st.borg.antibounce_count) + 100) as i16;
     }
 

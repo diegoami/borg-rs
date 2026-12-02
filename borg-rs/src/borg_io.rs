@@ -241,15 +241,6 @@ pub fn borg_save_keypress(st: &mut BorgState, kp: keypress) -> keypress {
     kp
 }
 
-/// Queue a string of keys (`borg_keypresses`). Each byte is a C `char`
-/// (signed), converted to a keycode the way C does it.
-pub fn borg_keypresses(st: &mut BorgState, s: &[u8]) -> i32 {
-    for &c in s {
-        borg_keypress(st, c as i8 as i32 as keycode_t);
-    }
-    0
-}
-
 /// Get (and maybe take) the next queued key, 0 if none (`borg_inkey`).
 pub fn borg_inkey(st: &mut BorgState, take: bool) -> keycode_t {
     let io = &mut st.io;

@@ -71,8 +71,9 @@ pub enum Command {
     Cast { book: i32, spell: i32 },
     /// Start studying from the book at this pack slot (`G`).
     Study(i32),
-    /// Choose the spell at this offset of a book's menu.
-    ChooseSpell(i32),
+    /// Choose the entry with this index of a lettered menu (a spell in a
+    /// book, a race or a class at birth).
+    ChooseMenu(i32),
     /// Answer a direction prompt by entering targeting (`*`) and picking
     /// the first target with this key (`t` or `5`); the donor's comments
     /// call it targeting self.
@@ -127,6 +128,17 @@ pub enum Command {
     /// Rest in this mode (`R`, the mode key, Enter): `&` as needed, `*`
     /// for hit points and mana.
     RestMode(u8),
+    /// Save the game (`^S`, as the keys `^` and `S`).
+    SaveGame,
+    /// Leave a changed shape: the throw command checks the form (`v`), and
+    /// `r` answers its prompt.
+    RevertShape,
+    /// Kill the character (`Q`, `y`, `@`).
+    Suicide,
+    /// Start a new character at the death screen (`n`, `y`).
+    NewCharacter,
+    /// Ask the birth menu for a random name (`*`, Enter).
+    RandomName,
     /// Accept the highlighted choice or end a text prompt (Enter).
     Accept,
     /// Answer a yes/no prompt with yes.
@@ -225,7 +237,6 @@ fn target_keys(from: loc, to: loc, require_monster: bool) -> Vec<keycode_t> {
 /// The keys of one command, in queue order.
 pub fn command_keys(cmd: Command) -> Vec<keycode_t> {
     match cmd {
-        Command::Escape => vec![ESCAPE],
         Command::Quaff(i) => vec![key(b'q'), letter(i)],
         Command::Read(i) => vec![key(b'r'), letter(i)],
         Command::Eat(i) => vec![key(b'E'), letter(i)],
@@ -236,6 +247,41 @@ pub fn command_keys(cmd: Command) -> Vec<keycode_t> {
         Command::Wear(i) => vec![key(b'w'), letter(i)],
         Command::WearBackup(i) => vec![key(b'w'), if i == -1 { 0 } else { letter(i) }],
         Command::TakeOff(i) => vec![key(b't'), letter(i - inven_wield())],
+        Command::ChooseItem(i) => {
+            if i < inven_wield() {
+                vec![letter(i)]
+            } else if i < quiver_start() {
+                vec![key(b'/'), letter(i - inven_wield())]
+            } else {
+                vec![key(b'|'), quiver_digit(i)]
+            }
+        }
+        Command::Cast { book, spell } => vec![key(b'm'), letter(book), letter(spell)],
+        Command::Study(book) => vec![key(b'G'), letter(book)],
+        Command::ChooseMenu(i) => vec![letter(i)],
+        Command::Refuel(i) => vec![key(b'F'), letter(i)],
+        Command::Fire(i) => vec![key(b'f'), quiver_digit(i)],
+        Command::Throw(i) => vec![key(b'v'), letter(i)],
+        Command::ChoosePack(i) => vec![letter(i)],
+        Command::ChooseEquip { slot, switch } => {
+            let mut keys = if switch { vec![key(b'/')] } else { vec![] };
+            keys.push(letter(slot - inven_wield()));
+            keys
+        }
+        Command::ChooseQuiver { slot, switch } => {
+            let mut keys = if switch { vec![key(b'|')] } else { vec![] };
+            keys.push(quiver_digit(slot));
+            keys
+        }
+        other => literal_keys(other).expect("an item command has no literal keys"),
+    }
+}
+
+/// The keys of a command that names no item, or `None`: these need no
+/// engine table, so a test without the engine checks them.
+fn literal_keys(cmd: Command) -> Option<Vec<keycode_t>> {
+    Some(match cmd {
+        Command::Escape => vec![ESCAPE],
         Command::Drop => vec![key(b'd')],
         Command::ChooseWare(menu) => vec![menu as i8 as keycode_t],
         Command::Purchase => vec![key(b'p')],
@@ -253,27 +299,12 @@ pub fn command_keys(cmd: Command) -> Vec<keycode_t> {
             keys
         }
         Command::QuantityAll => vec![key(b'*'), KC_ENTER],
-        Command::ChooseItem(i) => {
-            if i < inven_wield() {
-                vec![letter(i)]
-            } else if i < quiver_start() {
-                vec![key(b'/'), letter(i - inven_wield())]
-            } else {
-                vec![key(b'|'), quiver_digit(i)]
-            }
-        }
-        Command::Cast { book, spell } => vec![key(b'm'), letter(book), letter(spell)],
-        Command::Study(book) => vec![key(b'G'), letter(book)],
-        Command::ChooseSpell(spell) => vec![letter(spell)],
         Command::TargetPick(pick) => vec![key(b'*'), key(pick)],
         Command::MonsterSymbol(k) => vec![k],
         Command::LocatePanel(dir) => vec![key(b'L'), direction(dir)],
-        Command::Refuel(i) => vec![key(b'F'), letter(i)],
         Command::Direction(dir) => vec![direction(dir)],
         Command::Target { from, to, require_monster } => target_keys(from, to, require_monster),
         Command::Alter(dir) => vec![key(b'+'), direction(dir)],
-        Command::Fire(i) => vec![key(b'f'), quiver_digit(i)],
-        Command::Throw(i) => vec![key(b'v'), letter(i)],
         Command::UseTarget => vec![key(b'5')],
         Command::Hold => vec![key(b',')],
         Command::ChooseEffect(selection) => vec![(i32::from(b'b') + selection) as keycode_t],
@@ -288,25 +319,20 @@ pub fn command_keys(cmd: Command) -> Vec<keycode_t> {
         Command::GoUp => vec![key(b'<')],
         Command::GoDown => vec![key(b'>')],
         Command::RestMode(mode) => vec![key(b'R'), key(mode), KC_ENTER],
+        Command::SaveGame => vec![key(b'^'), key(b'S')],
+        Command::RevertShape => vec![key(b'v'), key(b'r')],
+        Command::Suicide => vec![key(b'Q'), key(b'y'), key(b'@')],
+        Command::NewCharacter => vec![key(b'n'), key(b'y')],
+        Command::RandomName => vec![key(b'*'), KC_ENTER],
         Command::Accept => vec![KC_ENTER],
         Command::Yes => vec![key(b'y')],
         Command::No => vec![key(b'n')],
         Command::Inscribe => vec![key(b'{')],
-        // borg_keypresses: each byte as a C `char`, sign-extended.
+        // As the donor's borg_keypresses: each byte as a C `char`, sign-extended.
         Command::Inscription(text) => text.iter().map(|&c| c as i8 as i32 as keycode_t).collect(),
         Command::Uninscribe => vec![key(b'}')],
-        Command::ChoosePack(i) => vec![letter(i)],
-        Command::ChooseEquip { slot, switch } => {
-            let mut keys = if switch { vec![key(b'/')] } else { vec![] };
-            keys.push(letter(slot - inven_wield()));
-            keys
-        }
-        Command::ChooseQuiver { slot, switch } => {
-            let mut keys = if switch { vec![key(b'|')] } else { vec![] };
-            keys.push(quiver_digit(slot));
-            keys
-        }
-    }
+        _ => return None,
+    })
 }
 
 /// Queue the keys of one command (the executor).
@@ -322,6 +348,63 @@ mod tests {
 
     fn keys(s: &[u8]) -> Vec<keycode_t> {
         s.iter().map(|&c| keycode_t::from(c)).collect()
+    }
+
+    /// Every command whose keys need no engine table, against the key
+    /// list the donor queued at its call sites.
+    #[test]
+    fn commands_queue_the_donors_literal_keys() {
+        let cases: Vec<(Command, Vec<keycode_t>)> = vec![
+            (Command::Escape, vec![ESCAPE]),
+            (Command::Accept, vec![KC_ENTER]),
+            (Command::Yes, keys(b"y")),
+            (Command::No, keys(b"n")),
+            (Command::Inscribe, keys(b"{")),
+            (Command::Inscription(b"borg ignore".to_vec()), keys(b"borg ignore")),
+            (Command::Uninscribe, keys(b"}")),
+            (Command::Drop, keys(b"d")),
+            (Command::ChooseWare(b'c'), keys(b"c")),
+            (Command::Purchase, keys(b"p")),
+            (Command::Sell, keys(b"s")),
+            (Command::RestTurns(75), [keys(b"R75"), vec![KC_ENTER]].concat()),
+            (Command::RestTurns(100), [keys(b"R100"), vec![KC_ENTER]].concat()),
+            (Command::RestTurns(9), [keys(b"R9"), vec![KC_ENTER]].concat()),
+            (Command::RestMode(b'&'), [keys(b"R&"), vec![KC_ENTER]].concat()),
+            (Command::RestMode(b'*'), [keys(b"R*"), vec![KC_ENTER]].concat()),
+            (Command::IgnoreFloor, keys(b"k-aa")),
+            (Command::Quantity(1), [keys(b"1"), vec![KC_ENTER]].concat()),
+            (Command::Quantity(12), [keys(b"12"), vec![KC_ENTER]].concat()),
+            (Command::QuantityAll, [keys(b"*"), vec![KC_ENTER]].concat()),
+            (Command::TargetPick(b't'), keys(b"*t")),
+            (Command::TargetPick(b'5'), keys(b"*5")),
+            (Command::MonsterSymbol(keycode_t::from(b'h')), keys(b"h")),
+            (Command::MonsterSymbol(-3i8 as keycode_t), vec![-3i8 as keycode_t]),
+            (Command::LocatePanel(6), keys(b"L6")),
+            (Command::Direction(7), keys(b"7")),
+            (Command::Alter(2), keys(b"+2")),
+            (Command::UseTarget, keys(b"5")),
+            (Command::Hold, keys(b",")),
+            (Command::ChooseEffect(-1 + 1), keys(b"b")),
+            (Command::ChooseEffect(2), keys(b"d")),
+            (Command::Move(3), keys(b"3")),
+            (Command::Walk(4), keys(b";4")),
+            (Command::Tunnel(8), keys(b"T8")),
+            (Command::AlterStart, keys(b"+")),
+            (Command::Open, keys(b"o")),
+            (Command::Close, keys(b"c")),
+            (Command::Disarm, keys(b"D")),
+            (Command::StayInPlace, keys(b"5")),
+            (Command::GoUp, keys(b"<")),
+            (Command::GoDown, keys(b">")),
+            (Command::SaveGame, keys(b"^S")),
+            (Command::RevertShape, keys(b"vr")),
+            (Command::Suicide, keys(b"Qy@")),
+            (Command::NewCharacter, keys(b"ny")),
+            (Command::RandomName, [keys(b"*"), vec![KC_ENTER]].concat()),
+        ];
+        for (cmd, expected) in cases {
+            assert_eq!(literal_keys(cmd.clone()), Some(expected), "{cmd:?}");
+        }
     }
 
     #[test]

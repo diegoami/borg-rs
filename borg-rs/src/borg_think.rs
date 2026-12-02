@@ -21,7 +21,8 @@
 //! `borg_do_spell` and the statics of `borg_check_save` live in
 //! `ThinkState`. C bugs kept are listed in `docs/c-bugs.md` (section 51).
 use crate::borg::BorgTime;
-use crate::borg_io::{borg_flush, borg_keypress, borg_note, borg_warning, borg_what_text, ESCAPE};
+use crate::borg_execute::{borg_execute, Command};
+use crate::borg_io::{borg_flush, borg_note, borg_warning, borg_what_text};
 use crate::cctype::{c_isalpha, c_iscntrl, c_isdigit};
 use crate::engine;
 use crate::borg_headers::borg_h::BORG_DUMP_LEVEL;
@@ -77,16 +78,15 @@ pub fn borg_oops(st: &mut BorgState, what: &str) {
 /// Attempt to save the game (`borg_save_game`). Always true.
 fn borg_save_game(st: &mut BorgState) -> bool {
     /* Cancel everything */
-    borg_keypress(st, ESCAPE);
-    borg_keypress(st, ESCAPE);
+    borg_execute(st, Command::Escape);
+    borg_execute(st, Command::Escape);
 
     /* Save the game */
-    borg_keypress(st, '^' as u32);
-    borg_keypress(st, 'S' as u32);
+    borg_execute(st, Command::SaveGame);
 
     /* Cancel everything */
-    borg_keypress(st, ESCAPE);
-    borg_keypress(st, ESCAPE);
+    borg_execute(st, Command::Escape);
+    borg_execute(st, Command::Escape);
 
     /* Success */
     true
@@ -191,8 +191,7 @@ pub fn borg_think(st: &mut BorgState) -> bool {
     if engine::player_is_shapechanged() {
         /* it looks like throw is a good command that checks */
         /* your form without a prerequisite check */
-        borg_keypress(st, 'v' as u32);
-        borg_keypress(st, 'r' as u32);
+        borg_execute(st, Command::RevertShape);
         return true;
     }
 
