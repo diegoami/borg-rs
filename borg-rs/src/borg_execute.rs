@@ -50,6 +50,9 @@ pub enum Command {
     Drop,
     /// Choose the ware with this store menu letter.
     ChooseWare(u8),
+    /// Start selling an item to the store (in the home: leave it there);
+    /// the item follows.
+    Sell,
     /// Purchase the chosen ware (`p`).
     Purchase,
     /// Rest for this many player turns (`R`, the count, Enter).
@@ -114,6 +117,7 @@ pub fn command_keys(cmd: Command) -> Vec<keycode_t> {
         Command::Drop => vec![key(b'd')],
         Command::ChooseWare(menu) => vec![menu as i8 as keycode_t],
         Command::Purchase => vec![key(b'p')],
+        Command::Sell => vec![key(b's')],
         Command::RestTurns(n) => {
             let mut keys = vec![key(b'R')];
             keys.extend(n.to_string().bytes().map(keycode_t::from));
