@@ -96,7 +96,7 @@ fn goal_shop_name(st: &BorgState) -> Vec<u8> {
 }
 
 /// `borg_note(format(...))` from byte pieces.
-fn note(st: &mut BorgState, parts: &[&[u8]]) {
+fn note(st: &BorgState, parts: &[&[u8]]) {
     let s = parts.concat();
     // The town-visit dump reads this back as the reason for the decision.
     crate::borg_town_dump::record_reason(&s);
@@ -104,14 +104,14 @@ fn note(st: &mut BorgState, parts: &[&[u8]]) {
 }
 
 /// `"# <what> '<ware>' at '<shop>'<after>"` for the goal ware.
-fn note_ware_at(st: &mut BorgState, what: &str, after: &str) {
+fn note_ware_at(st: &BorgState, what: &str, after: &str) {
     let desc = goal_ware_desc(st);
     let name = goal_shop_name(st);
     note(st, &[what.as_bytes(), b" '", &desc, b"' at '", &name, b"'", after.as_bytes()]);
 }
 
 /// `"# <what> '<ware>'<after>"` for the goal ware.
-fn note_ware(st: &mut BorgState, what: &str, after: &str) {
+fn note_ware(st: &BorgState, what: &str, after: &str) {
     let desc = goal_ware_desc(st);
     note(st, &[what.as_bytes(), b" '", &desc, b"'", after.as_bytes()]);
 }

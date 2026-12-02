@@ -87,7 +87,7 @@ fn desc(item: &borg_item) -> Vec<u8> {
 }
 
 /// `borg_note(format(fmt, desc))` with one `%s` (written as `{}`).
-fn note_desc(st: &mut BorgState, before: &str, item: &borg_item, after: &str) {
+fn note_desc(st: &BorgState, before: &str, item: &borg_item, after: &str) {
     let mut s = before.as_bytes().to_vec();
     s.extend_from_slice(&desc(item));
     s.extend_from_slice(after.as_bytes());

@@ -271,14 +271,14 @@ impl Notes {
     }
 
     /// Emit the notes of a score, in order.
-    pub fn flush(self, st: &mut BorgState) {
+    pub fn flush(self, st: &BorgState) {
         for (_, what) in self.0.into_iter().filter(|(when_performing, _)| !when_performing) {
             borg_note_bytes(&st.log, &what);
         }
     }
 
     /// Emit all the notes, in order, as the donor's perform pass did.
-    pub fn flush_all(self, st: &mut BorgState) {
+    pub fn flush_all(self, st: &BorgState) {
         for (_, what) in self.0 {
             borg_note_bytes(&st.log, &what);
         }
@@ -399,7 +399,7 @@ pub fn borg_massage_special_chars(name: &[u8]) -> Vec<u8> {
 }
 
 /// Show the last `num` keys sent (`borg_dump_recent_keys`).
-pub fn borg_dump_recent_keys(st: &mut BorgState, num: i32) {
+pub fn borg_dump_recent_keys(st: &BorgState, num: i32) {
     let end = i32::from(st.io.key_history_head);
     let mut start = if end < num { 0 } else { end - num };
     while start < end {

@@ -52,7 +52,7 @@ fn desc(item: &borg_item) -> Vec<u8> {
 }
 
 /// `borg_note(format("<pre>%s<post>", item->desc))`.
-fn note_desc(st: &mut BorgState, pre: &[u8], item_idx: usize, post: &[u8]) {
+fn note_desc(st: &BorgState, pre: &[u8], item_idx: usize, post: &[u8]) {
     let mut note = pre.to_vec();
     note.extend_from_slice(&desc(&st.items.items[item_idx]));
     note.extend_from_slice(post);

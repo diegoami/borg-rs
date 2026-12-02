@@ -85,7 +85,7 @@ fn pack_slots(st: &BorgState) -> i32 {
     i32::from(engine::z_info().pack_size) - st.borg.tr(BI_QUIVER_SLOTS)
 }
 
-fn note(st: &mut BorgState, parts: &[&[u8]]) {
+fn note(st: &BorgState, parts: &[&[u8]]) {
     let v = parts.concat();
     borg_io::borg_note_bytes(&st.log, &v);
 }

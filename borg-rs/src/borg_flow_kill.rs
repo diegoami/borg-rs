@@ -249,7 +249,7 @@ fn rsf_has(r_idx: impl Into<u32>, flag: u32) -> bool {
 }
 
 /// `borg_note(...)` from byte pieces (race names are raw bytes).
-fn note(st: &mut BorgState, parts: &[&[u8]]) {
+fn note(st: &BorgState, parts: &[&[u8]]) {
     let msg: Vec<u8> = parts.concat();
     borg_note_bytes(&st.log, &msg);
 }
@@ -1264,7 +1264,7 @@ fn search_last_le(text: &[Vec<u8>], who: &[u8]) -> usize {
 /// named "The xxx", we assume it must be a "player ghost". Then we search
 /// the "normal" names (the search finds the last matching entry, and we
 /// scan backwards over the matches). Finally, we assume a "player ghost".
-fn borg_guess_race_name(st: &mut BorgState, who: &[u8]) -> u32 {
+fn borg_guess_race_name(st: &BorgState, who: &[u8]) -> u32 {
     let ghost = u32::from(engine::z_info().r_max) - 1;
     let cdepth = st.borg.tr(BI_CDEPTH);
     let score = |i: u32| 1000 - (engine::race(i as usize).level - cdepth).abs();
@@ -2842,7 +2842,7 @@ pub fn borg_near_monster_type(st: &mut BorgState, dist: i32) {
 /// tolerate. The pattern of ShootN'Scoot: shoot a far monster as it walks
 /// closer; when it gets within 1 grid of the borg, phase away; repeat.
 ///
-pub fn borg_shoot_scoot_safe(st: &mut BorgState, emergency: i32, turns: i32, b_p: i32) -> bool {
+pub fn borg_shoot_scoot_safe(st: &BorgState, emergency: i32, turns: i32, b_p: i32) -> bool {
     let dis = 10;
     let min = dis / 2;
 

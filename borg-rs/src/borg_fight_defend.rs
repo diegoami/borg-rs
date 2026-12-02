@@ -247,7 +247,7 @@ fn rf(r_idx: u16, flag: u32) -> bool {
 
 /// Log the pathway and feature of the spell pathway
 /// (`borg_log_spellpath`). Useful for debugging beams and Tport Other spell.
-fn borg_log_spellpath(st: &mut BorgState) {
+fn borg_log_spellpath(st: &BorgState) {
     let y = st.projection.target_loc.y;
     let x = st.projection.target_loc.x;
     let mut n_x = st.borg.c.x;
@@ -2692,7 +2692,7 @@ fn borg_defend_aux_teleportlevel_score(st: &BorgState, p1: i32, notes: &mut Note
 /// The kill's danger to the Borg's grid for the banishment notes:
 /// `borg_danger_one_kill(borg.c.y, borg.c.x, 1, ag->kill, true, full)`,
 /// where `ag` is the grid the kill is on (C bug: not always kill `i`).
-fn banish_note(st: &mut BorgState, kill_idx: i32, full_damage: bool, what: &str) {
+fn banish_note(st: &BorgState, kill_idx: i32, full_damage: bool, what: &str) {
     let kill = st.kills.kills[kill_idx as usize];
     let ag_kill = i32::from(grid(st, kill.pos.x, kill.pos.y).kill);
     let d = danger_one_here(st, ag_kill, full_damage);

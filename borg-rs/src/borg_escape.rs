@@ -150,7 +150,7 @@ pub fn borg_recall(st: &mut BorgState) -> bool {
 /// will see that several monsters are approaching him and he may
 /// become surrounded then die.  This routine looks at near-by monsters
 /// and determines the likelihood of him getting surrounded.
-pub fn borg_surrounded(st: &mut BorgState) -> bool {
+pub fn borg_surrounded(st: &BorgState) -> bool {
     let mut notes = Notes::default();
     let surrounded = borg_surrounded_notes(st, &mut notes);
     notes.flush(st);
@@ -438,7 +438,7 @@ fn count_scary(
 }
 
 /// Help determine if PHASE_DOOR seems like a good idea
-pub fn borg_safe_to_phase(st: &mut BorgState, emergency: i32, turns: i32) -> bool {
+pub fn borg_safe_to_phase(st: &BorgState, emergency: i32, turns: i32) -> bool {
     // must have the ability
     if st.borg.tr(BI_APHASE) == 0 {
         return false;

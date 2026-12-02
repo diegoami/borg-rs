@@ -822,7 +822,7 @@ pub fn flow_commit(st: &mut BorgState, map: &FlowMap, who: Option<&[u8]>, why: i
 }
 
 /// A note `prefix` + `name` + `' at (y,x)`.
-fn note_at(st: &mut BorgState, prefix: &str, name: &[u8], y: i32, x: i32) {
+fn note_at(st: &BorgState, prefix: &str, name: &[u8], y: i32, x: i32) {
     let mut msg = prefix.as_bytes().to_vec();
     msg.extend_from_slice(name);
     msg.extend_from_slice(format!("' at ({y},{x})").as_bytes());

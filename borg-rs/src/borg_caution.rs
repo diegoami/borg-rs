@@ -762,7 +762,7 @@ fn borg_heal(st: &mut BorgState, danger: i32) -> bool {
 /// Notes on where the Borg stands: on a glyph, on stairs. Returns
 /// `(on_upstair, on_dnstair)`, which C sets to `false` when the Borg stands
 /// on such stairs (and leaves `false` otherwise).
-fn note_standing(st: &mut BorgState) -> (bool, bool) {
+fn note_standing(st: &BorgState) -> (bool, bool) {
     let mut on_upstair = false;
     let mut on_dnstair = false;
 
@@ -1970,7 +1970,7 @@ pub fn borg_caution(st: &mut BorgState) -> bool {
 /// `borg_note(format("<prefix>%s", reason))` for a `borg_restock()` reason.
 /// A NULL reason prints as empty in Angband's `format()` (it cannot be NULL
 /// here: the caller has just seen a non-NULL one for the same depth).
-fn note_with_reason(st: &mut BorgState, prefix: &[u8], reason: Option<Vec<u8>>) {
+fn note_with_reason(st: &BorgState, prefix: &[u8], reason: Option<Vec<u8>>) {
     let mut note = prefix.to_vec();
     note.extend_from_slice(reason.as_deref().unwrap_or(b""));
     borg_note_bytes(&st.log, &note);

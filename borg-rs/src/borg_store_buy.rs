@@ -193,7 +193,7 @@ fn sub_iqty(q: &mut u8, qty: i32) {
 }
 
 /// `borg_note(format(before "%s" after, item->desc))`
-fn note_desc(st: &mut BorgState, before: &str, item: &borg_item, after: &str) {
+fn note_desc(st: &BorgState, before: &str, item: &borg_item, after: &str) {
     let mut s = before.as_bytes().to_vec();
     s.extend(item.desc.iter().take_while(|&&c| c != 0).map(|&c| c as u8));
     s.extend_from_slice(after.as_bytes());

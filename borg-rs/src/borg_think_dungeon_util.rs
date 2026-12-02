@@ -701,7 +701,7 @@ fn prep_text(st: &BorgState, p: &PreparedC) -> Vec<u8> {
 }
 
 /// `borg_note(format("<prefix>%s<suffix>", text))`
-fn note_with(st: &mut BorgState, prefix: &[u8], text: &[u8], suffix: &[u8]) {
+fn note_with(st: &BorgState, prefix: &[u8], text: &[u8], suffix: &[u8]) {
     let note = [prefix, text, suffix].concat();
     borg_note_bytes(&st.log, &note);
 }
