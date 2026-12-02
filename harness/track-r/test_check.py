@@ -280,6 +280,17 @@ class GateTests(unittest.TestCase):
         receipt.write_text(receipt.read_text().replace('"restored": 5', '"restored": 31'))
         self.assertFalse(self.gate())
 
+    def test_injected_recharge_selection_queues_the_wrong_target(self):
+        receipt = self.dirs["switch"] / EFFECTS_LOG
+        receipt.write_text(receipt.read_text().replace(
+            '"event": "recharge_selection", "staff": true, "queue_matches": true',
+            '"event": "recharge_selection", "staff": true, "queue_matches": false',
+        ))
+        self.assertFalse(self.gate())
+        report = json.loads((self.output / "comparison.json").read_text())
+        self.assertTrue(any("selected recharge queued a different target" in failure
+                            for failure in report["failures"]))
+
     def test_injected_removal_trial_leaves_pack_occupied(self):
         receipt = self.dirs["switch"] / EFFECTS_LOG
         receipt.write_text(receipt.read_text().replace('"pack_empty": true', '"pack_empty": false'))
