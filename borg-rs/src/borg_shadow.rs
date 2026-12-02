@@ -256,14 +256,29 @@ pub(crate) fn restoring_notice(st: &mut BorgState, last: Option<&Kit>, notice_sw
 /// The shadow check of a whole trial function: run the donor's version on
 /// the state, put the state back, run the converted one and compare the
 /// results and the records each left.
-pub(crate) fn whole(
+pub(crate) fn whole<R: Copy + Into<ShadowValue>>(
     st: &mut BorgState,
     what: &str,
-    donor: impl FnOnce(&mut BorgState) -> bool,
-    converted: impl FnOnce(&mut BorgState) -> bool,
-) -> bool {
+    donor: impl FnOnce(&mut BorgState) -> R,
+    converted: impl FnOnce(&mut BorgState) -> R,
+) -> R {
     let (d, snap) = run_donor(st, None, donor);
     let r = converted(st);
-    compare(st, None, &snap, what, &[(i32::from(d), i32::from(r))]);
+    compare(st, None, &snap, what, &[(d.into().0, r.into().0)]);
     r
+}
+
+/// A trial function's result as a number to compare.
+pub(crate) struct ShadowValue(i32);
+
+impl From<bool> for ShadowValue {
+    fn from(b: bool) -> Self {
+        ShadowValue(i32::from(b))
+    }
+}
+
+impl From<i32> for ShadowValue {
+    fn from(v: i32) -> Self {
+        ShadowValue(v)
+    }
 }

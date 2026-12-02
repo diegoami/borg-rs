@@ -409,7 +409,7 @@ fn borg_notice_home_dupe(
 }
 
 /// Helper function -- notice the home inventory
-fn borg_notice_home_aux(st: &mut BorgState, me: &Me, home: &mut HomeState, in_item: Option<&borg_item>, no_items: bool) {
+fn borg_notice_home_aux(st: &BorgState, me: &Me, home: &mut HomeState, in_item: Option<&borg_item>, no_items: bool) {
     let n = store_inven_max() + INVEN_EQUIP;
 
     // The scanned items, copied once (see borg_notice_home_dupe). Only the
@@ -1055,7 +1055,7 @@ pub fn borg_notice_home(st: &mut BorgState, in_item: Option<&borg_item>, no_item
 /// `in_item` is passed in if you want to pretend that `in_item` is the
 /// only item in the home. `no_items` is passed in as true if you want to
 /// pretend that the home is empty.
-pub fn borg_notice_home_as(st: &mut BorgState, me: &Me, home: &mut HomeState, in_item: Option<&borg_item>, no_items: bool) {
+pub fn borg_notice_home_as(st: &BorgState, me: &Me, home: &mut HomeState, in_item: Option<&borg_item>, no_items: bool) {
     // Notice the home equipment
     borg_notice_home_clear(home, in_item.is_some(), no_items);
 

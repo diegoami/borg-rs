@@ -148,8 +148,9 @@ pub(crate) struct Me<'a> {
     /// The equipment and pack (`borg_items`).
     pub items: &'a [borg_item],
     /// The swap weapon and armour and their traits.
-    #[allow(dead_code)] // read by the trials (O4 phase 2)
     pub trait_swap: &'a TraitSwapState,
+    /// The home counts (`borg_notice_home`).
+    pub home: &'a crate::borg_home_notice::HomeState,
 }
 
 impl<'a> Me<'a> {
@@ -160,6 +161,7 @@ impl<'a> Me<'a> {
             tp_other: &NO_TP_OTHER,
             items: &st.items.items,
             trait_swap: &st.trait_swap,
+            home: &st.home,
         }
     }
 
@@ -169,8 +171,9 @@ impl<'a> Me<'a> {
         traits: &'a TraitState,
         items: &'a [borg_item],
         trait_swap: &'a TraitSwapState,
+        home: &'a crate::borg_home_notice::HomeState,
     ) -> Self {
-        Me { borg, traits, tp_other: &NO_TP_OTHER, items, trait_swap }
+        Me { borg, traits, tp_other: &NO_TP_OTHER, items, trait_swap, home }
     }
 
     /// The same records with other trait flags (a score's assumption).
@@ -190,6 +193,10 @@ impl<'a> Me<'a> {
 }
 
 static NO_TP_OTHER: TpOther = TpOther::empty();
+
+/// No home counts: the view the home notice reads while it writes them.
+pub(crate) static NO_HOME: std::sync::LazyLock<crate::borg_home_notice::HomeState> =
+    std::sync::LazyLock::new(Default::default);
 
 /// `borg_danger_one_kill` with the live records (see [`borg_danger_one_kill_as`]).
 #[allow(clippy::too_many_arguments)]

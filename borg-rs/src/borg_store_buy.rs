@@ -23,14 +23,17 @@
 //! pointer does). C's pointer `item` into a ware is read again
 //! at each use (`ware`), never cached across a call.
 
+#[cfg(feature = "track-o-shadow")]
+use crate::borg_home_notice::borg_notice_home;
+#[cfg(feature = "track-o-shadow")]
+use crate::borg_home_power::borg_power_home;
 use crate::borg_danger::Me;
 use crate::borg_trait::Trials;
 use crate::borg_buy_strategy::{
     buy_identify_enabled, is_learning_candidate, reserve410_unmet, RESERVE410_CURE,
     RESERVE410_PHASE,
 };
-use crate::borg_home_notice::borg_notice_home;
-use crate::borg_home_power::borg_power_home;
+use crate::borg_home_power::borg_power_home_as;
 use crate::borg_inventory::{borg_first_empty_inventory_slot, borg_first_empty_inventory_slot_as, borg_slot_as, borg_wield_slot};
 use crate::borg_execute::{borg_execute, Command};
 use crate::borg_io::{borg_note, borg_note_bytes};
@@ -135,6 +138,7 @@ fn inven_light() -> i32 {
 }
 
 /// `PACK_SLOTS`: the pack slots not taken by the quiver.
+#[cfg(feature = "track-o-shadow")]
 fn pack_slots(st: &BorgState) -> i32 {
     pack_slots_as(st, &Me::of(st))
 }
@@ -199,6 +203,7 @@ fn item_from_safe(st: &mut BorgState, to: i32, from: i32) {
 }
 
 /// `borg_items[i]`
+#[cfg(feature = "track-o-shadow")]
 fn item_mut(st: &mut BorgState, i: i32) -> &mut borg_item {
     &mut st.items.items[i as usize]
 }
@@ -229,6 +234,7 @@ fn note_desc(st: &mut BorgState, before: &str, item: &borg_item, after: &str) {
 
 /// `borg_min_item_quantity(&borg_shops[k].ware[n])` (borg-store-sell.c),
 /// on the ware as it is now.
+#[cfg(feature = "track-o-shadow")]
 fn min_quantity(st: &BorgState, k: i32, n: i32) -> i32 {
     min_quantity_as(st, &Me::of(st), k, n)
 }
@@ -291,7 +297,7 @@ fn borg_good_buy_in(st: &mut BorgState, tr: &mut crate::borg_trait::Trials, who:
     /* Don't buy from the BM until we are rich */
     if who == 6 {
         let iv = &st.item_val;
-        let b = &st.borg;
+        let b = tr.view(st).borg;
 
         /* buying Remove Curse scroll is acceptable */
         if tval == TV_SCROLL && sval == iv.sv_scroll_remove_curse && b.tr(BI_FIRST_CURSED) != 0 {
@@ -332,7 +338,7 @@ fn borg_good_buy_in(st: &mut BorgState, tr: &mut crate::borg_trait::Trials, who:
             if st.core.cfg[BORG_SELF_SCUM as usize] != 0 /* borg is allowed to scum */
                 && b.tr(BI_CLEVEL) >= 10 /* Be of sufficient level */
                 && b.tr(BI_LIGHT) != 0 /* Have some Perma lite source */
-                && b.tr(BI_FOOD) + i32::from(tr.home(st).num_food) >= 100 /* Have plenty of food */
+                && b.tr(BI_FOOD) + i32::from(tr.home().num_food) >= 100 /* Have plenty of food */
                 && item.cost <= 85000
             /* Its not too expensive */
             {
@@ -497,10 +503,7 @@ fn borg_buy_identify(st: &mut BorgState) -> bool {
 /// Step 3 -- buy "useful" things from a shop (to be used)
 /// (`borg_think_shop_buy_useful`).
 pub fn borg_think_shop_buy_useful(st: &mut BorgState) -> bool {
-  #[cfg(feature = "track-o-shadow")]
-  return crate::borg_shadow::whole(st, "borg_think_shop_buy_useful", |st| borg_think_shop_buy_useful_donor(st), |st| borg_think_shop_buy_useful_trials(st));
-  #[cfg(not(feature = "track-o-shadow"))]
-  borg_think_shop_buy_useful_trials(st)
+    borg_think_shop_buy_useful_trials(st)
 }
 
 /// `borg_think_shop_buy_useful` with its trials on candidate loadouts.
@@ -526,10 +529,25 @@ fn borg_think_shop_buy_useful_trials(st: &mut BorgState) -> bool {
         return true;
     }
 
-    let mut tr = crate::borg_trait::Trials::new(st);
-    let r = borg_think_shop_buy_useful_in(st, &mut tr, hole);
-    tr.finish(st);
-    r
+    #[cfg(feature = "track-o-shadow")]
+    return crate::borg_shadow::whole(
+        st,
+        "borg_think_shop_buy_useful",
+        |st| borg_think_shop_buy_useful_valuation_donor(st, hole),
+        |st| {
+            let mut tr = crate::borg_trait::Trials::new(st);
+            let r = borg_think_shop_buy_useful_in(st, &mut tr, hole);
+            tr.finish(st);
+            r
+        },
+    );
+    #[cfg(not(feature = "track-o-shadow"))]
+    {
+        let mut tr = crate::borg_trait::Trials::new(st);
+        let r = borg_think_shop_buy_useful_in(st, &mut tr, hole);
+        tr.finish(st);
+        r
+    }
 }
 
 /// `borg_think_shop_buy_useful` on a sequence of trials (Track O, O4; see
@@ -754,35 +772,15 @@ fn borg_think_shop_buy_useful_in(st: &mut BorgState, tr: &mut crate::borg_trait:
     false
 }
 
-/// The donor's `borg_think_shop_buy_useful`, for the shadow check.
+/// The donor's `borg_think_shop_buy_useful` from its valuation on, for the
+/// shadow check.
 #[cfg(feature = "track-o-shadow")]
-fn borg_think_shop_buy_useful_donor(st: &mut BorgState) -> bool {
-    let hole = borg_first_empty_inventory_slot(st);
-
+fn borg_think_shop_buy_useful_valuation_donor(st: &mut BorgState, hole: i32) -> bool {
     let mut b_k: i32 = -1;
     let mut b_n: i32 = -1;
     let mut b_c: i32 = 0;
 
     let mut fix = false;
-
-    /* Require one empty slot */
-    if hole == -1 {
-        return false;
-    }
-
-    /* Already have a target 9-4-05*/
-    if st.borg.goal.ware != -1 {
-        return false;
-    }
-
-    // Post-M10 family variant: only an explicitly selected reserve410 changes
-    // this decision. `current` goes straight to the v10 valuation below.
-    if reserve410_unmet(st) {
-        return borg_buy_reserve410(st);
-    }
-    if buy_identify_enabled(st) && borg_buy_identify(st) {
-        return true;
-    }
 
     /* Extract the "power" */
     let mut b_p: i32 = st.borg.power;
@@ -996,6 +994,7 @@ fn borg_think_shop_buy_useful_donor(st: &mut BorgState) -> bool {
     /* Nope */
     false
 }
+
 
 /// Step 4 -- buy "useful" things from the home (to be used)
 /// (`borg_think_home_buy_useful`).
@@ -1528,6 +1527,177 @@ fn borg_think_home_buy_useful_donor(st: &mut BorgState) -> bool {
 /// Step 5 -- buy "interesting" things from a shop (to be used later)
 /// (`borg_think_shop_grab_interesting`).
 pub fn borg_think_shop_grab_interesting(st: &mut BorgState) -> bool {
+  #[cfg(feature = "track-o-shadow")]
+  return crate::borg_shadow::whole(st, "borg_think_shop_grab_interesting", |st| borg_think_shop_grab_interesting_donor(st), |st| borg_think_shop_grab_interesting_trials(st));
+  #[cfg(not(feature = "track-o-shadow"))]
+  borg_think_shop_grab_interesting_trials(st)
+}
+
+/// `borg_think_shop_grab_interesting` with its trials on candidate loadouts.
+fn borg_think_shop_grab_interesting_trials(st: &mut BorgState) -> bool {
+    let mut tr = crate::borg_trait::Trials::new(st);
+    let r = borg_think_shop_grab_interesting_in(st, &mut tr);
+    tr.finish(st);
+    r
+}
+
+/// `borg_think_shop_grab_interesting` on a sequence of trials (Track O, O4; see `Trials`).
+fn borg_think_shop_grab_interesting_in(st: &mut BorgState, tr: &mut crate::borg_trait::Trials) -> bool {
+    let mut b_k: i32 = -1;
+    let mut b_n: i32 = -1;
+    // keeps its value from one ware to the next, as in C
+    let mut charge_each: i32 = 0;
+
+    let mut s: i32 = 0;
+    let mut b_c: i32 = 0;
+
+    /* Don't do this if Sauron is dead */
+    if tr.view(st).borg.tr(BI_SAURON_DEAD) != 0 {
+        return false;
+    }
+
+    /* not until later-- use that money for better equipment */
+    if tr.view(st).borg.tr(BI_CLEVEL) < 15 {
+        return false;
+    }
+
+    /* get what an empty home would have for power */
+    tr.notice_home(st, None, true);
+    let borg_empty_home_power = borg_power_home_as(st, &tr.view(st), tr.home());
+
+    let hole = borg_first_empty_inventory_slot_as(st, &tr.view(st));
+
+    /* Require two empty slots */
+    if hole == -1 {
+        return false;
+    }
+    if hole + 1 >= pack_slots_as(st, &tr.view(st)) {
+        return false;
+    }
+
+    /* Examine the home */
+    tr.notice_home(st, None, false);
+
+    /* Evaluate the home */
+    let mut b_s: i32 = borg_power_home_as(st, &tr.view(st), tr.home());
+
+    /* Check the shops (max -1 to skip home) */
+    for k in 0..(store_max() - 1) {
+        /* Scan the wares */
+        for n in 0..store_inven_max() {
+            /* Skip empty items */
+            if ware(st, k, n).iqty == 0 {
+                continue;
+            }
+
+            /* Skip "bad" buys */
+            if !borg_good_buy_in(st, tr, k, n) {
+                continue;
+            }
+
+            /* Don't buy easy spell books late in the game */
+            /* Require some "extra" cash */
+            // `1000L + cost * 5`: the product is an int32_t, the sum a long
+            if i64::from(tr.view(st).borg.tr(BI_GOLD))
+                < 1000 + i64::from(ware(st, k, n).cost.wrapping_mul(5))
+            {
+                continue;
+            }
+
+            /* for wands and staffs adjust charges */
+            if is_device(ware(st, k, n).tval) {
+                let w = ware(st, k, n);
+                charge_each = i32::from(w.pval) / i32::from(w.iqty);
+            }
+
+            /* make this the next to last item that the player has */
+            /* (can't make it the last or it thinks that both player and */
+            /*  home are full) */
+            tr.items[hole as usize] = *ware(st, k, n);
+
+            /* Save the number */
+            let qty = min_quantity_as(st, &tr.view(st), k, n);
+
+            /* Give a single item */
+            tr_item(tr, hole).iqty = qty as u8;
+
+            /* for wands and staffs adjust charges */
+            if is_device(ware(st, k, n).tval) {
+                tr_item(tr, hole).pval = (charge_each * qty) as i16;
+            }
+
+            /* make sure this item would help an empty home */
+            let w = *ware(st, k, n);
+            tr.notice_home(st, Some(&w), false);
+            if borg_empty_home_power >= borg_power_home_as(st, &tr.view(st), tr.home()) {
+                continue;
+            }
+
+            /* optimize the home inventory */
+            if !crate::borg_store_sell::borg_think_home_sell_useful_in(st, tr, &mut s) {
+                continue;
+            }
+
+            /* Obtain the "cost" of the item */
+            let c = ware(st, k, n).cost.wrapping_mul(qty);
+
+            /* Penalize expensive items */
+            if c > tr.view(st).borg.tr(BI_GOLD) / 10 {
+                s = s.wrapping_sub(c);
+            }
+
+            /* Ignore "bad" sales */
+            if s < b_s {
+                continue;
+            }
+
+            /* Ignore "expensive" purchases */
+            if (s == b_s) && (c >= b_c) {
+                continue;
+            }
+
+            /* Save the item and cost */
+            b_k = k;
+            b_n = n;
+            b_s = s;
+            b_c = c;
+        }
+    }
+
+    /* restore inventory hole (just make sure the last slot goes back to */
+    /* empty) */
+    tr_item(tr, hole).iqty = 0;
+
+    /* Examine the real home */
+    tr.notice_home(st, None, false);
+
+    /* Evaluate the home */
+    borg_power_home_as(st, &tr.view(st), tr.home());
+
+    /* remove the target that optimizing the home gave */
+    st.borg.goal.item = -1;
+    st.borg.goal.ware = -1;
+    st.borg.goal.shop = -1;
+
+    /* Buy something */
+    if (b_k >= 0) && (b_n >= 0) {
+        /* Visit that shop */
+        st.borg.goal.shop = b_k as i16;
+
+        /* Buy that item */
+        st.borg.goal.ware = b_n as i16;
+
+        /* Success */
+        return true;
+    }
+
+    /* Nope */
+    false
+}
+
+/// The donor's `borg_think_shop_grab_interesting`, for the shadow check.
+#[cfg(feature = "track-o-shadow")]
+fn borg_think_shop_grab_interesting_donor(st: &mut BorgState) -> bool {
     let mut b_k: i32 = -1;
     let mut b_n: i32 = -1;
     // keeps its value from one ware to the next, as in C
@@ -1619,7 +1789,7 @@ pub fn borg_think_shop_grab_interesting(st: &mut BorgState) -> bool {
             }
 
             /* optimize the home inventory */
-            if !crate::borg_store_sell::borg_think_home_sell_useful(st, &mut s) {
+            if !crate::borg_store_sell::borg_think_home_sell_useful_donor(st, &mut s) {
                 continue;
             }
 
@@ -1683,6 +1853,126 @@ pub fn borg_think_shop_grab_interesting(st: &mut BorgState) -> bool {
 /// Step 6 -- take "useless" things from the home (to be sold)
 /// (`borg_think_home_grab_useless`).
 pub fn borg_think_home_grab_useless(st: &mut BorgState) -> bool {
+  #[cfg(feature = "track-o-shadow")]
+  return crate::borg_shadow::whole(st, "borg_think_home_grab_useless", |st| borg_think_home_grab_useless_donor(st), |st| borg_think_home_grab_useless_trials(st));
+  #[cfg(not(feature = "track-o-shadow"))]
+  borg_think_home_grab_useless_trials(st)
+}
+
+/// `borg_think_home_grab_useless` with its trials on candidate loadouts.
+fn borg_think_home_grab_useless_trials(st: &mut BorgState) -> bool {
+    let mut tr = crate::borg_trait::Trials::new(st);
+    let r = borg_think_home_grab_useless_in(st, &mut tr);
+    tr.finish(st);
+    r
+}
+
+/// `borg_think_home_grab_useless` on a sequence of trials (Track O, O4; see `Trials`).
+fn borg_think_home_grab_useless_in(st: &mut BorgState, tr: &mut crate::borg_trait::Trials) -> bool {
+    let home = BORG_HOME as i32;
+    let mut b_n: i32 = -1;
+    // this keeps its value from one ware to the next, as in C
+    let mut charge_each: i32 = 0;
+    let hole = borg_first_empty_inventory_slot_as(st, &tr.view(st));
+
+    /* Require two empty slots */
+    if hole == -1 {
+        return false;
+    }
+    if hole + 1 >= pack_slots_as(st, &tr.view(st)) {
+        return false;
+    }
+
+    /* Examine the home */
+    tr.notice_home(st, None, false);
+
+    /* Evaluate the home */
+    let mut b_s: i32 = borg_power_home_as(st, &tr.view(st), tr.home());
+
+    /* Scan the home */
+    for n in 0..store_inven_max() {
+        /* Skip empty items */
+        if ware(st, home, n).iqty == 0 {
+            continue;
+        }
+
+        /* skip stuff if we sold bought it */
+        let mut skip_it = false;
+        let mut p = 0;
+        while p < st.store_sell.sold_item_num {
+            let (s_tval, s_sval, s_store) = crate::borg_store_sell::sold_item(st, p as usize);
+            let w = ware(st, home, n);
+            if s_tval == i32::from(w.tval) && s_sval == i32::from(w.sval) && s_store == home {
+                skip_it = true;
+            }
+            p += 1;
+        }
+        if skip_it {
+            continue;
+        }
+
+        /* for wands and staffs adjust charges */
+        if is_device(ware(st, home, n).tval) {
+            let w = ware(st, home, n);
+            charge_each = i32::from(w.pval) / i32::from(w.iqty);
+        }
+
+        /* Save the number */
+        let qty = min_quantity_as(st, &tr.view(st), home, n);
+
+        /* Remove one item from shop */
+        sub_iqty(&mut ware_mut(st, home, n).iqty, qty);
+
+        /* for wands and staffs adjust charges */
+        if is_device(ware(st, home, n).tval) {
+            let w = ware_mut(st, home, n);
+            w.pval = (i32::from(w.pval) - charge_each * qty) as i16;
+        }
+
+        /* Examine the home */
+        tr.notice_home(st, None, false);
+
+        /* Evaluate the home */
+        let s = borg_power_home_as(st, &tr.view(st), tr.home());
+
+        /* Restore shop item */
+        restore_ware(st, home, n);
+
+        /* Ignore "bad" sales */
+        if s < b_s {
+            continue;
+        }
+
+        /* Maintain the "best" */
+        b_n = n;
+        b_s = s;
+    }
+
+    /* Examine the home */
+    tr.notice_home(st, None, false);
+
+    /* Evaluate the home */
+    borg_power_home_as(st, &tr.view(st), tr.home());
+
+    /* Stockpile */
+    if b_n >= 0 {
+        /* Visit the home */
+        st.borg.goal.shop = BORG_HOME as i16;
+
+        /* Grab that item */
+        st.borg.goal.ware = b_n as i16;
+
+        /* Success */
+        return true;
+    }
+
+    /* Assume not */
+    false
+}
+
+/// The donor's `borg_think_home_grab_useless`, for the shadow check.
+#[cfg(feature = "track-o-shadow")]
+fn borg_think_home_grab_useless_donor(st: &mut BorgState) -> bool {
     let home = BORG_HOME as i32;
     let mut b_n: i32 = -1;
     // this keeps its value from one ware to the next, as in C

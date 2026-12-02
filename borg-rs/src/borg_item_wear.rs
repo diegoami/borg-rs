@@ -303,6 +303,9 @@ pub fn borg_test_stuff(st: &mut BorgState) -> bool {
 /// finger (`borg_swap_rings`), so that the other functions can assume the
 /// right ring is "good for us" and should never be removed.
 pub fn borg_swap_rings(st: &mut BorgState) -> bool {
+    /* The loadout of the last trial (what the donor's live records held) */
+    let mut last: Option<Kit> = None;
+
     let hole = borg_first_empty_inventory_slot(st);
     let left = inven_left();
     let right = inven_right();
@@ -323,7 +326,7 @@ pub fn borg_swap_rings(st: &mut BorgState) -> bool {
     if borg_timer(st, st.borg.time.level) > 1000 {
         return false;
     }
-    if st.borg.tr(BI_CDEPTH) != 0 {
+    if Kit::view(st, &last).borg.tr(BI_CDEPTH) != 0 {
         return false;
     }
 
@@ -360,9 +363,6 @@ pub fn borg_swap_rings(st: &mut BorgState) -> bool {
     }
 
     /*** Remove nasty "tight" rings ***/
-
-    /* The loadout of the last trial (what the donor's live records held) */
-    let mut last: Option<Kit> = None;
 
     let v1: i32 = if st.items.items[left as usize].iqty == 0 {
         #[cfg(feature = "track-o-shadow")]
@@ -507,7 +507,7 @@ pub fn borg_wear_rings(st: &mut BorgState) -> bool {
     }
 
     /* hack prevent the swap till you drop loop */
-    if st.borg.tr(BI_ISHUNGRY) != 0 || st.borg.tr(BI_ISWEAK) != 0 {
+    if Kit::view(st, &last).borg.tr(BI_ISHUNGRY) != 0 || Kit::view(st, &last).borg.tr(BI_ISWEAK) != 0 {
         return false;
     }
 
@@ -963,7 +963,7 @@ pub fn borg_wear_stuff(st: &mut BorgState) -> bool {
     let mut b_p: i32 = st.borg.power;
 
     /*  hack to prevent the swap till you drop loop */
-    if st.borg.tr(BI_ISHUNGRY) != 0 || st.borg.tr(BI_ISWEAK) != 0 {
+    if Kit::view(st, &last).borg.tr(BI_ISHUNGRY) != 0 || Kit::view(st, &last).borg.tr(BI_ISWEAK) != 0 {
         return false;
     }
 

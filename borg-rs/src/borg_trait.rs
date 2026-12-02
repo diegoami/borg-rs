@@ -561,7 +561,7 @@ impl Kit {
 
     /// The kit as the Borg's own records, for the functions that read them.
     pub(crate) fn me(&self) -> Me<'_> {
-        Me::new(&self.borg, &self.traits, &self.items, &self.trait_swap)
+        Me::new(&self.borg, &self.traits, &self.items, &self.trait_swap, &self.home)
     }
 
     /// The records a trial starts from: the live ones, with the loadout an
@@ -631,7 +631,7 @@ impl Kit {
     /// The view and the home counts, to compute the home counts from the
     /// loadout.
     pub(crate) fn split(&mut self) -> (Me<'_>, &mut HomeState) {
-        (Me::new(&self.borg, &self.traits, &self.items, &self.trait_swap), &mut self.home)
+        (Me::new(&self.borg, &self.traits, &self.items, &self.trait_swap, &crate::borg_danger::NO_HOME), &mut self.home)
     }
 }
 
@@ -660,73 +660,97 @@ pub(crate) fn leave_in_hole(st: &mut BorgState, hole: i32, item: crate::borg_ite
 pub(crate) struct Trials {
     pub items: Vec<crate::borg_item::BorgItem>,
     pub last: Option<Kit>,
+    /// The home counts as the donor's live ones were: a trial's notice and
+    /// power (preparedness) and the home notices of the trial code write
+    /// them.
+    pub home: crate::borg_home_notice::HomeState,
 }
 
 impl Trials {
-    /// The trials start from the live inventory (kitcheck shows that the
-    /// trial code reads the inventory and the traits only through `view`).
+    /// The trials start from the live inventory and home counts (kitcheck
+    /// shows that the trial code reads them and the traits only through
+    /// `view` and `home`).
     pub(crate) fn new(st: &BorgState) -> Trials {
-        Trials { items: st.items.items.clone(), last: None }
+        Trials { items: st.items.items.clone(), last: None, home: st.home.clone() }
     }
 
     /// The Borg's records as the donor's code read them during the trials.
     pub(crate) fn view<'a>(&'a self, st: &'a BorgState) -> Me<'a> {
         match &self.last {
-            Some(k) => Me::new(&k.borg, &k.traits, &self.items, &k.trait_swap),
-            None => Me::new(&st.borg, &st.traits, &self.items, &st.trait_swap),
+            Some(k) => Me::new(&k.borg, &k.traits, &self.items, &k.trait_swap, &self.home),
+            None => Me::new(&st.borg, &st.traits, &self.items, &st.trait_swap, &self.home),
         }
     }
 
-    /// The home counts as the donor's code read them during the trials
-    /// (a deep notice or preparedness recomputes them with the loadout).
-    pub(crate) fn home<'a>(&'a self, st: &'a BorgState) -> &'a crate::borg_home_notice::HomeState {
-        match &self.last {
-            Some(k) => &k.home,
-            None => &st.home,
-        }
+    /// `&borg_items[i]` on the trials' inventory.
+    pub(crate) fn item_mut(&mut self, i: i32) -> &mut crate::borg_item::BorgItem {
+        &mut self.items[i as usize]
+    }
+
+    /// The home counts as the donor's code read them during the trials.
+    pub(crate) fn home(&self) -> &crate::borg_home_notice::HomeState {
+        &self.home
     }
 
     /// `borg_notice` on the trial's inventory.
     pub(crate) fn notice(&mut self, st: &mut BorgState, notice_swap: bool) {
         let mut kit = Kit::effective(st, self.last.as_ref());
         kit.items.clone_from(&self.items);
+        kit.home.clone_from(&self.home);
         kit.notice(st, notice_swap);
         // The notice writes the equipment records it examines (see
         // `notice_item_marks`); the donor's notice wrote the live ones.
         self.items.clone_from(&kit.items);
+        self.home.clone_from(&kit.home);
         self.last = Some(kit);
     }
 
     /// `borg_power` after the trial's notice.
     pub(crate) fn power(&mut self, st: &mut BorgState) -> i32 {
         match &mut self.last {
-            Some(k) => k.power(st),
-            None => crate::borg_power::borg_power(st),
+            Some(k) => {
+                let p = k.power(st);
+                self.home.clone_from(&k.home);
+                p
+            }
+            None => {
+                let mut kit = Kit::copy_of(st);
+                kit.items.clone_from(&self.items);
+                kit.home.clone_from(&self.home);
+                let p = kit.power(st);
+                self.home = kit.home;
+                p
+            }
         }
+    }
+
+    /// `borg_notice_home` in the trial code: the home as the donor's code
+    /// saw it, examined with the trial's records.
+    pub(crate) fn notice_home(&mut self, st: &BorgState, in_item: Option<&crate::borg_item::BorgItem>, no_items: bool) {
+        let mut home = std::mem::take(&mut self.home);
+        crate::borg_home_notice::borg_notice_home_as(st, &self.view(st), &mut home, in_item, no_items);
+        self.home = home;
     }
 
     /// The donor's restoring notice: the live records were not changed, so
-    /// only the notice's equipment writes and the home counts are made
-    /// again (see [`end_trials`]).
+    /// only the notice's equipment writes and, from max depth 99, the home
+    /// counts are made again (see [`end_trials`]).
     pub(crate) fn end(&mut self, st: &mut BorgState) {
         notice_item_marks(&mut self.items);
-        keep_trial_home(st, self.last.as_ref());
-        if st.borg.tr(BI_MAXDEPTH) >= 99 {
-            let mut kit = Kit::copy_of(st);
-            kit.items.clone_from(&self.items);
-            let (me, home) = kit.split();
-            crate::borg_home_notice::borg_notice_home_as(st, &me, home, None, false);
-            st.home = kit.home;
-        }
         self.last = None;
+        if st.borg.tr(BI_MAXDEPTH) >= 99 {
+            self.notice_home(st, None, false);
+        }
     }
 
-    /// The end of the trial code: the inventory takes the donor's marks,
-    /// and the live records the last trial's traits when the donor's code
-    /// returned without a restoring notice.
+    /// The end of the trial code: the inventory and the home counts take
+    /// what the donor's code left in them, and the live records the last
+    /// trial's traits when the donor's code returned without a restoring
+    /// notice.
     pub(crate) fn finish(mut self, st: &mut BorgState) {
         st.items.items = std::mem::take(&mut self.items);
         leave_trials(st, &mut self.last);
+        st.home = self.home;
     }
 }
 
