@@ -29,6 +29,8 @@ class GateTests(unittest.TestCase):
                 "# Junking 0 power (slow) value 1\n# Junking 0 power (slow) value 1\n"
                 "# Destroying floor item.\n# Dumping arrow. Bad ammo in quiver.\n"
                 "# Removing hat. Power with: (5) Power w/o (5)\n# Identifying item.\n"
+                "# Flowing toward item at cost 1\n# Flowing toward Scum item at cost 3\n"
+                "0 0 0 # Flowing toward item at cost 2\n"
                 "# Performing perma-spell type 7 with value 1\n"
                 "Recharging Staff with current charge of 1\nRecharging Wand with current charge of 0\n"
             )
@@ -44,6 +46,7 @@ class GateTests(unittest.TestCase):
         entries["junk_preference"]["calls"] = 1
         entries["disposal_rank"]["calls"] = 3
         entries["removal_preference"]["calls"] = 1
+        entries["floor_item_flow"]["calls"] = 2
         entries["magic_test_prompt"]["calls"] = 1
         entries["decurse_target"]["calls"] = 1
         entries["wear_preference"]["calls"] = 1
@@ -111,6 +114,8 @@ class GateTests(unittest.TestCase):
             {"event": "combat_wait", "effect": "NoteMonster"},
             {"event": "combat_wait", "effect": "SetWaiting"},
             {"event": "clear_combat_waiting", "waiting": False},
+            {"event": "floor_item_flow", "purpose": "Collect", "count": 1, "committed": True, "moved": True},
+            {"event": "floor_item_flow", "purpose": "StairScum", "count": 3, "committed": True, "moved": True},
             {"event": "buff_selected", "buff": 7, "score": 1, "executed_score": 1, "simulated": False},
             {"event": "magic_study", "explicit": True, "queue_matches": True},
             {"event": "magic_study", "explicit": False, "queue_matches": True},

@@ -38,6 +38,7 @@ pub(crate) enum Effect {
     RecoveryDraw(i32),
     CombatHealingDraw(i32),
     AttackRoll { draw: i32, threshold: i32 },
+    FloorItemFlow { purpose: super::floor_items::Purpose, count: i16, committed: bool, moved: bool },
     BuffSelected { buff: super::permanent_buffs::Buff, score: i32, executed_score: i32, simulated: bool },
     MagicStudy { explicit: bool, queue_matches: bool },
     MagicTestPrompt { prompt: super::magic_play::TestPrompt, queue_matches: bool },
@@ -95,6 +96,9 @@ impl Effect {
             }
             Self::AttackRoll { draw, threshold } => {
                 writeln!(out, "{{\"event\":\"attack_roll\",\"draw\":{draw},\"threshold\":{threshold}}}")
+            }
+            Self::FloorItemFlow { purpose, count, committed, moved } => {
+                writeln!(out, "{{\"event\":\"floor_item_flow\",\"purpose\":\"{purpose:?}\",\"count\":{count},\"committed\":{committed},\"moved\":{moved}}}")
             }
             Self::BuffSelected { buff, score, executed_score, simulated } => {
                 writeln!(out, "{{\"event\":\"buff_selected\",\"buff\":{},\"score\":{score},\"executed_score\":{executed_score},\"simulated\":{simulated}}}", buff as i32)

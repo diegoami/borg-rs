@@ -285,3 +285,36 @@ mod tests {
         assert!(!RecallWait::SafeGrid { danger: 1 }.should_wait());
     }
 }
+
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct ExplorationLeash {
+    pub pickup: bool,
+    pub level: i32,
+    pub depth: i32,
+    pub twitch: i32,
+}
+
+impl ExplorationLeash {
+    pub(crate) fn distance(self) -> i32 {
+        let limited = if self.pickup { self.level < 20 } else { self.depth >= self.level - 5 };
+        let base = if limited { self.level * 3 + 9 } else { 250 };
+        base + if self.twitch > 21 { self.twitch } else { 0 }
+    }
+}
+
+#[derive(Clone, Copy, Debug)]
+pub(crate) enum RouteLeash {
+    PickupProbe { nearness: i32, level: i32 },
+    ExplorationProbe { depth: i32, level: i32 },
+    InRange { cost: i32, limit: i32 },
+}
+
+impl RouteLeash {
+    pub(crate) fn applies(self) -> bool {
+        match self {
+            Self::PickupProbe { nearness, level } => nearness > 5 && level < 20,
+            Self::ExplorationProbe { depth, level } => level < 20 && depth >= level - 5,
+            Self::InRange { cost, limit } => cost <= limit,
+        }
+    }
+}

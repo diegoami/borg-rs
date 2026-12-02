@@ -51,6 +51,8 @@ use crate::headers::list_terrain_h::{
 use crate::headers::ui_event_h::keycode_t;
 use crate::headers::z_type_h::loc;
 use crate::state::BorgState;
+use crate::track_r;
+use crate::track_r::navigation::{ExplorationLeash, RouteLeash};
 use crate::engine;
 
 /// Goals (borg-flow.h).
@@ -189,23 +191,17 @@ pub fn borg_flow_reverse(
 /// returning to the stairs and trying to explore in anohter direction.
 /// The leash is different for exploring vs trying to get something.
 pub fn borg_get_leash(st: &BorgState, pick_up: bool) -> i32 {
-    let mut leash = 250;
-
-    if pick_up && st.borg.tr(BI_CLEVEL) < 20 {
-        leash = st.borg.tr(BI_CLEVEL) * 3 + 9;
+    let level = st.borg.tr(BI_CLEVEL);
+    let depth = if pick_up { 0 } else { st.borg.tr(BI_CDEPTH) };
+    let twitch = i32::from(st.borg.times_twitch);
+    let mut native = 250;
+    if (pick_up && level < 20) || (!pick_up && depth >= level - 5) {
+        native = level * 3 + 9;
     }
-
-    if !pick_up && st.borg.tr(BI_CDEPTH) >= st.borg.tr(BI_CLEVEL) - 5 {
-        leash = st.borg.tr(BI_CLEVEL) * 3 + 9;
+    if twitch > 21 {
+        native += twitch;
     }
-
-    /* if the borg has run out of things to do, allow him to go a */
-    /* little further afield */
-    if st.borg.times_twitch > 21 {
-        leash += i32::from(st.borg.times_twitch);
-    }
-
-    leash
+    track_r::exploration_leash(ExplorationLeash { pickup: pick_up, level, depth, twitch }, native)
 }
 
 /// Check a floor grid for "happy" status
@@ -1485,17 +1481,16 @@ pub fn borg_flow_far_from_stairs_dist(
     b_stair: i32,
     distance: i32,
 ) -> bool {
-    if st.borg.tr(BI_CDEPTH) >= st.borg.tr(BI_CLEVEL) - 5 && st.borg.tr(BI_CLEVEL) < 20 {
-        /* obtain the number of steps from this take to the stairs */
-        let cost = borg_flow_cost_stair(st, y, x, b_stair);
-
-        /* Check the distance to stair for this proposed grid */
-        if cost > distance {
-            return true;
-        }
+    let depth = st.borg.tr(BI_CDEPTH);
+    let level = st.borg.tr(BI_CLEVEL);
+    if !track_r::route_leash(
+        RouteLeash::ExplorationProbe { depth, level },
+        depth >= level - 5 && level < 20,
+    ) {
+        return false;
     }
-
-    false
+    let cost = borg_flow_cost_stair(st, y, x, b_stair);
+    !track_r::route_leash(RouteLeash::InRange { cost, limit: distance }, cost <= distance)
 }
 
 /// `borg_init_flow_misc()`.

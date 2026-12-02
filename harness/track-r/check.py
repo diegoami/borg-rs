@@ -57,6 +57,7 @@ ENTRIES = (
     "use_check", "use_order", "use_plan",
     "maintenance_check", "identify_score", "maintenance_plan",
     "buff_order", "resistance_activation_order", "buff_gate", "buff_failure", "buff_preference", "buff_result",
+    "floor_item_check", "floor_item_stair", "floor_item_capacity", "floor_item_flow", "exploration_leash", "route_leash",
     "magic_play_check", "magic_test_prompt",
     "decurse_eligibility", "decurse_methods", "decurse_target",
 )
@@ -97,7 +98,8 @@ ITEM_USE_EFFECTS = ("recharge_staff", "recharge_wand", "immediate_potion", "imme
 MAINTENANCE_EFFECTS = ("maintenance_Identify", "maintenance_Armour", "maintenance_Hit",
                        "maintenance_Damage", "maintenance_Brand")
 MAGIC_EFFECTS = ("magic_study_explicit", "magic_study_random", "magic_test_prompt", "magic_test_SelfTarget")
-SAVED_EFFECTS = ("buff_selected", *MAGIC_EFFECTS, "decurse_selection", "maintenance_Identify", "maintenance_Armour", *ITEM_USE_EFFECTS, *CLEANUP_NOTES, "removal_trial", "junk_trial", "junk_command", "disposal_trial",
+FLOOR_FLOW_NOTES = {"Collect": b"# Flowing toward item at cost ", "StairScum": b"# Flowing toward Scum item at cost "}
+SAVED_EFFECTS = ("floor_item_Collect", "floor_item_StairScum", "buff_selected", *MAGIC_EFFECTS, "decurse_selection", "maintenance_Identify", "maintenance_Armour", *ITEM_USE_EFFECTS, *CLEANUP_NOTES, "removal_trial", "junk_trial", "junk_command", "disposal_trial",
                  "disposal_Space", "disposal_Overweight_consume", "disposal_Overweight_drop", "clear_combat_waiting", "wear_trial", "wear_command", "flow_tie_draw", "flow_cache_reset", "recall_wait",
                  "trade_Buy", "trade_Sell", "trade_TakeFromHome", "trade_DepositAtHome",
                  "command_Buy", "command_Sell", "command_TakeFromHome", "command_DepositAtHome",
@@ -389,6 +391,7 @@ def effect_receipt(path, policy_calls):
                            "trade_trial", "trade_Buy", "trade_Sell", "trade_TakeFromHome",
                            "trade_DepositAtHome", "trade_command", "command_Buy", "command_Sell",
                            "command_TakeFromHome", "command_DepositAtHome", "flow_tie_draw", "flow_cache_reset",
+                           "floor_item_flow", "floor_item_Collect", "floor_item_StairScum",
                            "buff_selected", *MAGIC_EFFECTS, "decurse_selection", *MAINTENANCE_EFFECTS, *ITEM_USE_EFFECTS, *CLEANUP_NOTES, "removal_trial", "disposal_trial", "disposal_Space", "disposal_Overweight",
                            "disposal_Overweight_consume", "disposal_Overweight_drop",
                            "recall_wait", "dungeon_phase", "level_timeout", *DUNGEON_PHASE_EFFECTS), 0)
@@ -438,6 +441,13 @@ def effect_receipt(path, policy_calls):
                         or not 0 <= before <= mask or raised != mask or restored != before):
                     raise ValueError(f"{path}: resistance projection did not restore its flags")
                 counts[kind] += 1
+            elif kind == "floor_item_flow":
+                purpose, count, committed, moved = (event[name] for name in ("purpose", "count", "committed", "moved"))
+                if (purpose not in FLOOR_FLOW_NOTES or type(count) is not int or count < 1
+                        or type(committed) is not bool or type(moved) is not bool or (moved and not committed)):
+                    raise ValueError(f"{path}: invalid floor item flow execution")
+                counts[kind] += 1
+                counts[f"floor_item_{purpose}"] += int(committed)
             elif kind == "buff_selected":
                 buff, score, executed = (event[name] for name in ("buff", "score", "executed_score"))
                 if (type(buff) is not int or buff not in range(15) or buff == 13
@@ -613,6 +623,7 @@ def effect_receipt(path, policy_calls):
                            ("combat_cures", "combat_cure"),
                            ("resistance_projection", "resistance_projection"),
                            ("combat_wait", "attack_wait_effects"),
+                           ("floor_item_flow", "floor_item_flow"),
                            ("magic_test_prompt", "magic_test_prompt"),
                            ("decurse_selection", "decurse_target"),
                            ("junk_trial", "junk_preference"),
@@ -666,7 +677,7 @@ def comparison(paths, builds, diff, output, outcomes, planned_cells, required_en
                 else:
                     counts = receipt(directory / "track-r.json", arm)
                     effects = effect_receipt(directory / EFFECTS_LOG, counts)
-                    if {"junk_command", "removal_trial", "recharge_staff", "maintenance_Identify", "buff_selected"}.intersection(required_effects):
+                    if {"junk_command", "removal_trial", "recharge_staff", "maintenance_Identify", "buff_selected", "floor_item_Collect"}.intersection(required_effects):
                         messages = (directory / "messages.log").read_bytes()
                     if "junk_command" in required_effects:
                         if messages.count(b"# Dropping junk ") != effects["counts"]["junk_command"]:
@@ -689,6 +700,12 @@ def comparison(paths, builds, diff, output, outcomes, planned_cells, required_en
                     if "maintenance_Identify" in required_effects:
                         if messages.count(b"# Identifying ") != effects["counts"]["maintenance_Identify"]:
                             raise ValueError(f"{directory}: expected one target for each identification")
+                    if "floor_item_Collect" in required_effects:
+                        # Captured saves can carry old notes marked with a zero key and turn.
+                        replayed = [line for line in messages.splitlines() if not line.startswith(b"0 0 ")]
+                        for purpose, note in FLOOR_FLOW_NOTES.items():
+                            if sum(note in line for line in replayed) != effects["counts"][f"floor_item_{purpose}"]:
+                                raise ValueError(f"{directory}: expected one commit for each {purpose} flow")
                     if "buff_selected" in required_effects:
                         if messages.count(b"# Performing perma-spell ") != effects["counts"]["buff_selected"]:
                             raise ValueError(f"{directory}: expected one execution for each permanent buff selection")
