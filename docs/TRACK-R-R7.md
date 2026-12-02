@@ -52,6 +52,7 @@ and its execution. [R6 issue and pinned replay](https://github.com/diegoami/borg
 | `borg_test_stuff`, `borg_enchanting` | `item_maintenance.rs` covers rune scoring and strict identification ties, enchant availability and rank, and the ordered identification, enchant, brand, and decurse dispatch. | The adapter keeps the two identification scans and ordered observations, effectful attempts, and pack, equipment, and quiver target queues. |
 | `borg_decurse_armour`, `borg_decurse_weapon`, `borg_decurse_any` | `decurse.rs` governs eligibility, the six-method order, and pack, equipment, and quiver targeting. | The adapter keeps the separate short-circuited availability query and execution, re-reads the selected slot after a successful method, and sends the selected item and first curse keys once. |
 | `borg_play_magic` | `magic_play.rs` governs study readiness, rating and ties, town testing, spell exclusions and any follow-up prompt. | The adapter keeps the reverse spell traversal and existing cast attempts. The engine provides books, status, effect aiming, class study mode, and the menu keys. The adapter verifies the one study queue or the follow-up keys of a successful test cast. |
+| `borg_perma_spell`, `borg_perma_aux_*` | `permanent_buffs.rs` governs eligibility, threat-based failure caps, affordability, activation order, simulation scores and ties, and the selected attempt's outcome. | The adapter preserves the original state changes on early exits, observes readiness and costs in order, and runs the selected spell, item, or activation once. It applies the planned rest and see-invisible timers. |
 
 ## Remaining source work
 
@@ -62,7 +63,6 @@ the full reachable route and rejects a legacy policy callback.
 
 | Source family | Work to carry forward |
 | --- | --- |
-| `borg_fight_perm.rs` | Permanent buff selection and individual buffs still contain native decision rules. Follow the buff route from the typed dungeon plan and record the remaining policy rows in #195. |
 | Helpers in `borg_item_use.rs`, `borg_item_id.rs` and `borg_item_enchant.rs` | Reconcile the remaining native helpers reached from the typed policies above with the observation and execution inventories. |
 | `borg_flow_take.rs`, `borg_flow_kill.rs`, `borg_flow_dark.rs`, `borg_flow_glyph.rs`, `borg_flow_misc.rs`, `borg_flow_stairs.rs` | R5 maps flow spread, risk, tie order, stair eligibility and dungeon priorities. Target filtering, terrain and special movement subpaths need a source-by-source review for remaining policy and the engine's geometry boundary. [R5 source map](TRACK-R-R5.md) |
 | `borg_caution.rs`, `borg_recover.rs`, `borg_escape.rs`, `borg_danger.rs`, `borg_fight_attack.rs`, `borg_fight_defend.rs` | Carry forward the R2 and R3 coverage and inspect their remaining subpaths as part of the full-route check. [Caution and recovery](TRACK-R-R2.md) · [Combat](TRACK-R-R3.md) |

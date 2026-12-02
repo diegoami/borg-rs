@@ -56,6 +56,7 @@ ENTRIES = (
     "cleanup_check", "quiver_capacity", "removal_preference",
     "use_check", "use_order", "use_plan",
     "maintenance_check", "identify_score", "maintenance_plan",
+    "buff_order", "resistance_activation_order", "buff_gate", "buff_failure", "buff_preference", "buff_result",
     "magic_play_check", "magic_test_prompt",
     "decurse_eligibility", "decurse_methods", "decurse_target",
 )
@@ -67,6 +68,7 @@ SAVED_COVERAGE = frozenset({
     "recall_wait", "junk_value", "junk_preference", "disposal_value", "disposal_rank",
     "quiver_capacity", "removal_preference", "identify_score", "maintenance_plan",
     "decurse_methods", "decurse_target", "magic_test_prompt",
+    "buff_order", "resistance_activation_order", "buff_failure", "buff_preference", "buff_result",
 })
 OPTIONAL_DUNGEON_COVERAGE = frozenset({"money_rest", "money_movement", "excavation_plan"})
 FORMULA_COVERAGE = frozenset({"formula_adjustments", "book_power"})
@@ -95,7 +97,7 @@ ITEM_USE_EFFECTS = ("recharge_staff", "recharge_wand", "immediate_potion", "imme
 MAINTENANCE_EFFECTS = ("maintenance_Identify", "maintenance_Armour", "maintenance_Hit",
                        "maintenance_Damage", "maintenance_Brand")
 MAGIC_EFFECTS = ("magic_study_explicit", "magic_study_random", "magic_test_prompt", "magic_test_SelfTarget")
-SAVED_EFFECTS = (*MAGIC_EFFECTS, "decurse_selection", "maintenance_Identify", "maintenance_Armour", *ITEM_USE_EFFECTS, *CLEANUP_NOTES, "removal_trial", "junk_trial", "junk_command", "disposal_trial",
+SAVED_EFFECTS = ("buff_selected", *MAGIC_EFFECTS, "decurse_selection", "maintenance_Identify", "maintenance_Armour", *ITEM_USE_EFFECTS, *CLEANUP_NOTES, "removal_trial", "junk_trial", "junk_command", "disposal_trial",
                  "disposal_Space", "disposal_Overweight_consume", "disposal_Overweight_drop", "clear_combat_waiting", "wear_trial", "wear_command", "flow_tie_draw", "flow_cache_reset", "recall_wait",
                  "trade_Buy", "trade_Sell", "trade_TakeFromHome", "trade_DepositAtHome",
                  "command_Buy", "command_Sell", "command_TakeFromHome", "command_DepositAtHome",
@@ -387,7 +389,7 @@ def effect_receipt(path, policy_calls):
                            "trade_trial", "trade_Buy", "trade_Sell", "trade_TakeFromHome",
                            "trade_DepositAtHome", "trade_command", "command_Buy", "command_Sell",
                            "command_TakeFromHome", "command_DepositAtHome", "flow_tie_draw", "flow_cache_reset",
-                           *MAGIC_EFFECTS, "decurse_selection", *MAINTENANCE_EFFECTS, *ITEM_USE_EFFECTS, *CLEANUP_NOTES, "removal_trial", "disposal_trial", "disposal_Space", "disposal_Overweight",
+                           "buff_selected", *MAGIC_EFFECTS, "decurse_selection", *MAINTENANCE_EFFECTS, *ITEM_USE_EFFECTS, *CLEANUP_NOTES, "removal_trial", "disposal_trial", "disposal_Space", "disposal_Overweight",
                            "disposal_Overweight_consume", "disposal_Overweight_drop",
                            "recall_wait", "dungeon_phase", "level_timeout", *DUNGEON_PHASE_EFFECTS), 0)
     with path.open() as stream:
@@ -435,6 +437,14 @@ def effect_receipt(path, policy_calls):
                 if (any(type(value) is not int for value in (before, raised, restored, event["danger"]))
                         or not 0 <= before <= mask or raised != mask or restored != before):
                     raise ValueError(f"{path}: resistance projection did not restore its flags")
+                counts[kind] += 1
+            elif kind == "buff_selected":
+                buff, score, executed = (event[name] for name in ("buff", "score", "executed_score"))
+                if (type(buff) is not int or buff not in range(15) or buff == 13
+                        or type(score) is not int or score <= 0
+                        or type(executed) is not int or executed not in (0, 1 if buff == 6 else score)
+                        or event["simulated"] is not False):
+                    raise ValueError(f"{path}: selected buff did not finish in execution mode")
                 counts[kind] += 1
             elif kind == "magic_study":
                 if type(event["explicit"]) is not bool or event["queue_matches"] is not True:
@@ -656,7 +666,7 @@ def comparison(paths, builds, diff, output, outcomes, planned_cells, required_en
                 else:
                     counts = receipt(directory / "track-r.json", arm)
                     effects = effect_receipt(directory / EFFECTS_LOG, counts)
-                    if {"junk_command", "removal_trial", "recharge_staff", "maintenance_Identify"}.intersection(required_effects):
+                    if {"junk_command", "removal_trial", "recharge_staff", "maintenance_Identify", "buff_selected"}.intersection(required_effects):
                         messages = (directory / "messages.log").read_bytes()
                     if "junk_command" in required_effects:
                         if messages.count(b"# Dropping junk ") != effects["counts"]["junk_command"]:
@@ -679,6 +689,9 @@ def comparison(paths, builds, diff, output, outcomes, planned_cells, required_en
                     if "maintenance_Identify" in required_effects:
                         if messages.count(b"# Identifying ") != effects["counts"]["maintenance_Identify"]:
                             raise ValueError(f"{directory}: expected one target for each identification")
+                    if "buff_selected" in required_effects:
+                        if messages.count(b"# Performing perma-spell ") != effects["counts"]["buff_selected"]:
+                            raise ValueError(f"{directory}: expected one execution for each permanent buff selection")
                     row["arms"][arm]["effects"] = effects
                     effect_coverage[arm].update(effects["counts"])
                     row["arms"][arm]["policy_calls"] = counts

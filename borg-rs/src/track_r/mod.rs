@@ -32,6 +32,7 @@ pub(crate) mod cleanup;
 pub(crate) mod use_items;
 pub(crate) mod item_maintenance;
 pub(crate) mod magic_play;
+pub(crate) mod permanent_buffs;
 pub(crate) mod decurse;
 pub(crate) mod disposal;
 pub(crate) mod junk;
@@ -229,6 +230,12 @@ enum Entry {
     MaintenancePlan,
     MagicPlayCheck,
     MagicTestPrompt,
+    BuffOrder,
+    ResistanceActivationOrder,
+    BuffGate,
+    BuffFailure,
+    BuffPreference,
+    BuffResult,
     DecurseEligibility,
     DecurseMethods,
     DecurseTarget,
@@ -392,6 +399,12 @@ const ENTRIES: &[Entry] = &[
     Entry::MaintenancePlan,
     Entry::MagicPlayCheck,
     Entry::MagicTestPrompt,
+    Entry::BuffOrder,
+    Entry::ResistanceActivationOrder,
+    Entry::BuffGate,
+    Entry::BuffFailure,
+    Entry::BuffPreference,
+    Entry::BuffResult,
     Entry::DecurseEligibility,
     Entry::DecurseMethods,
     Entry::DecurseTarget,
@@ -557,6 +570,12 @@ impl Entry {
             Self::MaintenancePlan => "maintenance_plan",
             Self::MagicPlayCheck => "magic_play_check",
             Self::MagicTestPrompt => "magic_test_prompt",
+            Self::BuffOrder => "buff_order",
+            Self::ResistanceActivationOrder => "resistance_activation_order",
+            Self::BuffGate => "buff_gate",
+            Self::BuffFailure => "buff_failure",
+            Self::BuffPreference => "buff_preference",
+            Self::BuffResult => "buff_result",
             Self::DecurseEligibility => "decurse_eligibility",
             Self::DecurseMethods => "decurse_methods",
             Self::DecurseTarget => "decurse_target",
@@ -1531,6 +1550,30 @@ pub(crate) fn magic_play_check(input: magic_play::Check, native: bool) -> bool {
 
 pub(crate) fn magic_test_prompt(effect: u32, aims: bool, native: magic_play::TestPrompt) -> magic_play::TestPrompt {
     decide(Entry::MagicTestPrompt, native, || magic_play::test_prompt(effect, aims), || format!("{{\"effect\":{effect},\"aims\":{aims}}}"))
+}
+
+pub(crate) fn buff_order(native: permanent_buffs::BuffOrder) -> permanent_buffs::BuffOrder {
+    decide(Entry::BuffOrder, native, permanent_buffs::order, || "null".into())
+}
+
+pub(crate) fn resistance_activation_order(native: permanent_buffs::ResistanceOrder) -> permanent_buffs::ResistanceOrder {
+    decide(Entry::ResistanceActivationOrder, native, permanent_buffs::resistance_order, || "null".into())
+}
+
+pub(crate) fn buff_gate(input: permanent_buffs::Gate, native: bool) -> bool {
+    decide(Entry::BuffGate, native, || input.eligible(), || format!("\"{input:?}\""))
+}
+
+pub(crate) fn buff_allowed_failure(input: permanent_buffs::Threat, native: i32) -> i32 {
+    decide(Entry::BuffFailure, native, || input.allowed_failure(), || format!("\"{input:?}\""))
+}
+
+pub(crate) fn buff_preferred(best: i32, candidate: permanent_buffs::Choice, native: bool) -> bool {
+    decide(Entry::BuffPreference, native, || permanent_buffs::preferred(best, candidate), || format!("{{\"best\":{best},\"candidate\":{candidate}}}"))
+}
+
+pub(crate) fn buff_result(buff: permanent_buffs::Buff, phase: permanent_buffs::Phase, native: permanent_buffs::Result) -> permanent_buffs::Result {
+    decide(Entry::BuffResult, native, || buff.result(phase), || format!("\"{buff:?} {phase:?}\""))
 }
 
 pub(crate) fn decurse_eligibility(input: decurse::Eligibility, native: bool) -> bool {
