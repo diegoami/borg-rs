@@ -30,6 +30,7 @@ pub(crate) mod prepared;
 pub(crate) mod recovery;
 pub(crate) mod cleanup;
 pub(crate) mod use_items;
+pub(crate) mod item_maintenance;
 pub(crate) mod disposal;
 pub(crate) mod junk;
 pub(crate) mod sell_count;
@@ -221,6 +222,9 @@ enum Entry {
     UseCheck,
     UseOrder,
     UsePlan,
+    MaintenanceCheck,
+    IdentifyScore,
+    MaintenancePlan,
     QuiverCapacity,
     RemovalPreference,
 }
@@ -376,6 +380,9 @@ const ENTRIES: &[Entry] = &[
     Entry::UseCheck,
     Entry::UseOrder,
     Entry::UsePlan,
+    Entry::MaintenanceCheck,
+    Entry::IdentifyScore,
+    Entry::MaintenancePlan,
     Entry::QuiverCapacity,
     Entry::RemovalPreference,
 ];
@@ -533,6 +540,9 @@ impl Entry {
             Self::UseCheck => "use_check",
             Self::UseOrder => "use_order",
             Self::UsePlan => "use_plan",
+            Self::MaintenanceCheck => "maintenance_check",
+            Self::IdentifyScore => "identify_score",
+            Self::MaintenancePlan => "maintenance_plan",
             Self::QuiverCapacity => "quiver_capacity",
             Self::RemovalPreference => "removal_preference",
         }
@@ -1496,6 +1506,18 @@ pub(crate) fn use_check(input: use_items::UseCheck, native: bool) -> bool {
 
 pub(crate) fn use_order(native: use_items::UseOrder) -> use_items::UseOrder {
     decide(Entry::UseOrder, native, use_items::utility_order, || "null".into())
+}
+
+pub(crate) fn maintenance_check(input: item_maintenance::Check, native: bool) -> bool {
+    decide(Entry::MaintenanceCheck, native, || input.applies(), || format!("\"{input:?}\""))
+}
+
+pub(crate) fn identify_score(input: item_maintenance::IdentifyScore, native: fn(item_maintenance::IdentifyScore) -> i32) -> i32 {
+    decide(Entry::IdentifyScore, native(input), || input.score(), || format!("\"{input:?}\""))
+}
+
+pub(crate) fn maintenance_plan(stage: item_maintenance::Stage, native: item_maintenance::Plan) -> item_maintenance::Plan {
+    decide(Entry::MaintenancePlan, native, || stage.plan(), || format!("\"{stage:?}\""))
 }
 
 pub(crate) fn use_plan(

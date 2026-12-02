@@ -47,6 +47,7 @@ use crate::headers::list_tvals_h::*;
 use crate::headers::ui_event_h::keycode_t;
 use crate::state::BorgState;
 use crate::track_r;
+use crate::track_r::item_maintenance::{Action, Check, IdentifyScore, Plan, Selection, Stage, UnknownKind};
 use crate::track_r::effects::Effect;
 use crate::track_r::equipment::{BackupSwap, WearPreference, WearTarget};
 
@@ -147,176 +148,151 @@ fn add_long(a: i32, b: i64) -> i32 {
     (i64::from(a) + b) as i32
 }
 
-/// Identify items if possible (`borg_test_stuff`).
-///
-/// Note that "borg_parse()" will "cancel" the identification if it
-/// detects a "You failed..." message.  This is VERY important!!!
-/// Otherwise the "identify" might induce bizarre actions by sending
-/// the "index" of an item as a command.
-///
-/// We instantly identify items known to be "good" (or "terrible"), and
-/// most un-aware and un-known items as soon as possible.
+fn native_identify_score(input: IdentifyScore) -> i32 {
+    match input {
+        IdentifyScore::Equipment { value, artifact, random_ego, marked } => {
+            let mut score = 0;
+            if artifact { score = add_long(value, 150000); }
+            if random_ego { score = add_long(value, 100000); }
+            if marked { score = add_long(value, 20000); }
+            score
+        }
+        IdentifyScore::Pack { value, artifact, marked, worth_id } => {
+            let mut score = 0;
+            if artifact { score = add_long(value, 150000); }
+            if marked { score = add_long(value, 20000); }
+            else if worth_id { score = value; }
+            score
+        }
+        IdentifyScore::Unaware { score, depth, kind } => {
+            let depth = i64::from(depth);
+            match kind {
+                UnknownKind::Jewelry => add_long(score, depth * 5000),
+                UnknownKind::Rod => add_long(score, depth * 3000),
+                UnknownKind::Device => add_long(score, depth * 2000),
+                UnknownKind::Consumable if depth >= 5 => add_long(score, depth * 500),
+                UnknownKind::Food => add_long(score, depth * 10),
+                _ => score,
+            }
+        }
+    }
+}
+
+fn identify_priority(input: IdentifyScore) -> i32 {
+    track_r::identify_score(input, native_identify_score)
+}
+
+/// Identify items if possible. Failure message handling can cancel the
+/// selected keys if the identify action fails in the engine.
 pub fn borg_test_stuff(st: &mut BorgState) -> bool {
-    let mut b_i: i32 = -1;
-    let mut b_v: i32 = -1;
+    let mut selected = None;
+    let mut best = -1;
     let mut inv_item_needs_id = false;
     let free_id = borg_spell_legal(st, IDENTIFY_RUNE);
 
-    /* don't ID stuff when you can't recover spent spell point immediately */
-    if st.borg.tr(BI_CURSP) < 50 && borg_spell_legal(st, IDENTIFY_RUNE) && {
+    let mana = st.borg.tr(BI_CURSP);
+    let legal = mana < 50 && borg_spell_legal(st, IDENTIFY_RUNE);
+    if track_r::maintenance_check(Check::IdentifyRest { mana, legal }, mana < 50 && legal) {
         let (y, x) = (st.borg.c.y, st.borg.c.x);
-        !borg_flow_misc::borg_check_rest(st, y, x)
-    } {
+        if !borg_flow_misc::borg_check_rest(st, y, x) {
+            return false;
+        }
+    }
+
+    let danger = danger_here(st);
+    if !track_r::maintenance_check(Check::IdentifyDanger(danger), danger <= 1) {
         return false;
     }
 
-    /* No ID if in danger */
-    if danger_here(st) > 1 {
-        return false;
+    let needs_rune = |item: &borg_item| track_r::maintenance_check(
+        Check::IdentifyCandidate { quantity: item.iqty, needs_rune: item.needs_ident },
+        item.iqty != 0 && item.needs_ident,
+    );
+    let prefers = |score, best| track_r::maintenance_check(
+        Check::IdentifyPreference { score, best }, score != 0 && score > best,
+    );
+    for slot in inven_wield()..quiver_end() {
+        let item = &st.items.items[slot as usize];
+        if !needs_rune(item) {
+            continue;
+        }
+        let score = identify_priority(IdentifyScore::Equipment {
+            value: item.value,
+            artifact: item.art_idx != 0,
+            random_ego: borg_ego_has_random_power(usize::from(item.ego_idx)),
+            marked: borg_item_note_needs_id(st, item),
+        });
+        if prefers(score, best) {
+            selected = Some(slot);
+            best = score;
+        }
     }
 
-    /* Look for an item to identify (equipment) */
-    for i in inven_wield()..quiver_end() {
-        let mut v: i32 = 0;
-        let item = &st.items.items[i as usize];
-
-        /* Skip empty items */
-        if item.iqty == 0 {
+    for slot in 0..quiver_end() {
+        let item = st.items.items[slot as usize];
+        if !needs_rune(&item) {
             continue;
         }
-        if !item.needs_ident {
-            continue;
-        }
-
-        /* Preferentially ID egos and artifacts */
-        if item.art_idx != 0 {
-            v = add_long(item.value, 150000);
-        }
-
-        if borg_ego_has_random_power(usize::from(item.ego_idx)) {
-            v = add_long(item.value, 100000);
-        }
-
-        /* Prioritize the ID */
-        if borg_item_note_needs_id(st, item) {
-            v = add_long(item.value, 20000);
-        }
-
-        /* Ignore */
-        if v == 0 {
-            continue;
-        }
-
-        /* Track the best */
-        if v <= b_v {
-            continue;
-        }
-
-        /* Track it */
-        b_i = i;
-        b_v = v;
-    }
-
-    /* Look for an item to identify  */
-    for i in 0..quiver_end() {
-        let mut v: i32 = 0;
-        let item = st.items.items[i as usize];
-
-        /* Skip empty and ID'd items */
-        if item.iqty == 0 {
-            continue;
-        }
-        if !item.needs_ident {
-            continue;
-        }
-
-        if i < inven_wield() {
+        if slot < inven_wield() {
             inv_item_needs_id = true;
         }
 
-        /* Preferentially ID artifacts */
-        if item.art_idx != 0 {
-            v = add_long(item.value, 150000);
-        }
-
-        /* Identify "good" items */
-        if borg_item_note_needs_id(st, &item) {
-            v = add_long(item.value, 20000);
-        } else if free_id || borg_item_worth_id(st, &item) {
-            v = item.value;
-        }
-
-        /* Reward "unaware" items */
+        let marked = borg_item_note_needs_id(st, &item);
+        let worth_id = !marked && (free_id || borg_item_worth_id(st, &item));
+        let mut score = identify_priority(IdentifyScore::Pack {
+            value: item.value, artifact: item.art_idx != 0, marked, worth_id,
+        });
         if !item.aware {
-            let maxdepth = i64::from(st.borg.tr(BI_MAXDEPTH));
-            /* Analyze the type */
-            match u32::from(item.tval) {
-                TV_RING | TV_AMULET => v = add_long(v, maxdepth * 5000),
-                TV_ROD => v = add_long(v, maxdepth * 3000),
-                TV_WAND | TV_STAFF => v = add_long(v, maxdepth * 2000),
-                TV_POTION | TV_SCROLL => {
-                    /* Boring levels */
-                    if maxdepth >= 5 {
-                        /* Reward depth */
-                        v = add_long(v, maxdepth * 500);
-                    }
-                }
-                TV_FOOD => v = add_long(v, maxdepth * 10),
-                _ => {}
-            }
+            let depth = st.borg.tr(BI_MAXDEPTH);
+            let kind = match u32::from(item.tval) {
+                TV_RING | TV_AMULET => UnknownKind::Jewelry,
+                TV_ROD => UnknownKind::Rod,
+                TV_WAND | TV_STAFF => UnknownKind::Device,
+                TV_POTION | TV_SCROLL => UnknownKind::Consumable,
+                TV_FOOD => UnknownKind::Food,
+                _ => UnknownKind::Other,
+            };
+            score = identify_priority(IdentifyScore::Unaware { score, depth, kind });
         }
-
-        /* Ignore */
-        if v == 0 {
-            continue;
-        }
-
-        /* Track the best */
-        if v <= b_v {
-            continue;
-        }
-
-        /* Track it */
-        b_i = i;
-        b_v = v;
-    }
-
-    /* Found something */
-    if b_i >= 0 {
-        /* Use an item to identify */
-        let sv = st.item_val.sv_scroll_identify;
-        if borg_spell(st, IDENTIFY_RUNE) || crate::borg_item_use::borg_read_scroll(st, sv) {
-            /* Log -- may be cancelled */
-            let item = st.items.items[b_i as usize];
-            note_desc(st, "# Identifying ", &item, ".");
-
-            if b_i >= inven_wield() && b_i < quiver_start() {
-                /* Equipment */
-                if inv_item_needs_id {
-                    borg_keypress(st, keycode_t::from(b'/'));
-                }
-
-                /* Select the item */
-                borg_keypress(st, letter(b_i - inven_wield()));
-            } else if b_i >= quiver_start() {
-                /* Select quiver */
-                borg_keypress(st, keycode_t::from(b'|'));
-
-                /* Select the item (I2D) */
-                borg_keypress(st, (b_i - quiver_start() + i32::from(b'0')) as keycode_t);
-            } else {
-                /* Inventory: select the item */
-                borg_keypress(st, letter(b_i));
-            }
-
-            borg_keypress(st, ESCAPE);
-
-            return true;
+        if prefers(score, best) {
+            selected = Some(slot);
+            best = score;
         }
     }
 
-    /* Nothing to do */
-    false
+    let Some(slot) = selected else { return false; };
+    let scroll = st.item_val.sv_scroll_identify;
+    let plan = track_r::maintenance_plan(Stage::Identify, Plan(&[Action::IdentifySpell, Action::IdentifyScroll]));
+    if !plan.0.iter().any(|action| match action {
+        Action::IdentifySpell => borg_spell(st, IDENTIFY_RUNE),
+        Action::IdentifyScroll => crate::borg_item_use::borg_read_scroll(st, scroll),
+        _ => unreachable!("identify action"),
+    }) {
+        return false;
+    }
+
+    let item = st.items.items[slot as usize];
+    note_desc(st, "# Identifying ", &item, ".");
+    let start = track_r::observing().then(|| st.io.queued_position());
+    let (prefix, item_key) = if slot >= inven_wield() && slot < quiver_start() {
+        (inv_item_needs_id.then_some(keycode_t::from(b'/')), letter(slot - inven_wield()))
+    } else if slot >= quiver_start() {
+        (Some(keycode_t::from(b'|')), (slot - quiver_start() + i32::from(b'0')) as keycode_t)
+    } else {
+        (None, letter(slot))
+    };
+
+    let keys = prefix.into_iter().chain([item_key, ESCAPE]);
+    for key in keys.clone() {
+        borg_keypress(st, key);
+    }
+    if let Some(start) = start {
+        track_r::observe(Effect::MaintenanceSelection {
+            selection: Selection::Identify,
+            queue_matches: st.io.queued_since(start).eq(keys),
+        });
+    }
+    true
 }
 
 /// Make sure that, if possible, the "best" ring is on the "right" (tight)

@@ -28,7 +28,7 @@ class GateTests(unittest.TestCase):
                 "# Dropping junk item\n# Junking 0 gold (full)\n"
                 "# Junking 0 power (slow) value 1\n# Junking 0 power (slow) value 1\n"
                 "# Destroying floor item.\n# Dumping arrow. Bad ammo in quiver.\n"
-                "# Removing hat. Power with: (5) Power w/o (5)\n"
+                "# Removing hat. Power with: (5) Power w/o (5)\n# Identifying item.\n"
                 "Recharging Staff with current charge of 1\nRecharging Wand with current charge of 0\n"
             )
         for arm in ARMS[1:]:
@@ -108,6 +108,8 @@ class GateTests(unittest.TestCase):
             {"event": "combat_wait", "effect": "NoteMonster"},
             {"event": "combat_wait", "effect": "SetWaiting"},
             {"event": "clear_combat_waiting", "waiting": False},
+            *({"event": "maintenance_selection", "selection": selection, "queue_matches": True}
+              for selection in ("Identify", "Armour")),
             *({"event": "recharge_selection", "staff": staff, "queue_matches": True}
               for staff in (True, False)),
             *({"event": "used_immediate_item", "scroll": scroll} for scroll in (True, False)),

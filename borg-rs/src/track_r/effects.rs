@@ -38,6 +38,7 @@ pub(crate) enum Effect {
     RecoveryDraw(i32),
     CombatHealingDraw(i32),
     AttackRoll { draw: i32, threshold: i32 },
+    MaintenanceSelection { selection: super::item_maintenance::Selection, queue_matches: bool },
     UsedImmediateItem { scroll: bool },
     RechargeSelection { staff: bool, queue_matches: bool },
     CleanupCommand { action: CleanupAction, queue_matches: bool },
@@ -90,6 +91,9 @@ impl Effect {
             }
             Self::AttackRoll { draw, threshold } => {
                 writeln!(out, "{{\"event\":\"attack_roll\",\"draw\":{draw},\"threshold\":{threshold}}}")
+            }
+            Self::MaintenanceSelection { selection, queue_matches } => {
+                writeln!(out, "{{\"event\":\"maintenance_selection\",\"selection\":\"{selection:?}\",\"queue_matches\":{queue_matches}}}")
             }
             Self::UsedImmediateItem { scroll } => {
                 writeln!(out, "{{\"event\":\"used_immediate_item\",\"scroll\":{scroll}}}")

@@ -55,6 +55,7 @@ ENTRIES = (
     "disposal_check", "disposal_value", "disposal_rank",
     "cleanup_check", "quiver_capacity", "removal_preference",
     "use_check", "use_order", "use_plan",
+    "maintenance_check", "identify_score", "maintenance_plan",
 )
 SAVED_COVERAGE = frozenset({
     "minimum_late", "pack_encumbrance", "swap_value", "swap_preference", "swap_enchant",
@@ -62,7 +63,7 @@ SAVED_COVERAGE = frozenset({
     "back_away_danger", "ammo_choice", "defence_improvement", "resistance_projection",
     "attack_wait_effects", "device_failure", "device_readiness", "activation_match", "backup_swap",
     "recall_wait", "junk_value", "junk_preference", "disposal_value", "disposal_rank",
-    "quiver_capacity", "removal_preference",
+    "quiver_capacity", "removal_preference", "identify_score", "maintenance_plan",
 })
 OPTIONAL_DUNGEON_COVERAGE = frozenset({"money_rest", "money_movement", "excavation_plan"})
 FORMULA_COVERAGE = frozenset({"formula_adjustments", "book_power"})
@@ -88,7 +89,9 @@ CLEANUP_NOTES = {
     "cleanup_Equipment": b"Power w/o (",
 }
 ITEM_USE_EFFECTS = ("recharge_staff", "recharge_wand", "immediate_potion", "immediate_scroll")
-SAVED_EFFECTS = (*ITEM_USE_EFFECTS, *CLEANUP_NOTES, "removal_trial", "junk_trial", "junk_command", "disposal_trial",
+MAINTENANCE_EFFECTS = ("maintenance_Identify", "maintenance_Armour", "maintenance_Hit",
+                       "maintenance_Damage", "maintenance_Brand")
+SAVED_EFFECTS = ("maintenance_Identify", "maintenance_Armour", *ITEM_USE_EFFECTS, *CLEANUP_NOTES, "removal_trial", "junk_trial", "junk_command", "disposal_trial",
                  "disposal_Space", "disposal_Overweight_consume", "disposal_Overweight_drop", "clear_combat_waiting", "wear_trial", "wear_command", "flow_tie_draw", "flow_cache_reset", "recall_wait",
                  "trade_Buy", "trade_Sell", "trade_TakeFromHome", "trade_DepositAtHome",
                  "command_Buy", "command_Sell", "command_TakeFromHome", "command_DepositAtHome",
@@ -380,7 +383,7 @@ def effect_receipt(path, policy_calls):
                            "trade_trial", "trade_Buy", "trade_Sell", "trade_TakeFromHome",
                            "trade_DepositAtHome", "trade_command", "command_Buy", "command_Sell",
                            "command_TakeFromHome", "command_DepositAtHome", "flow_tie_draw", "flow_cache_reset",
-                           *ITEM_USE_EFFECTS, *CLEANUP_NOTES, "removal_trial", "disposal_trial", "disposal_Space", "disposal_Overweight",
+                           *MAINTENANCE_EFFECTS, *ITEM_USE_EFFECTS, *CLEANUP_NOTES, "removal_trial", "disposal_trial", "disposal_Space", "disposal_Overweight",
                            "disposal_Overweight_consume", "disposal_Overweight_drop",
                            "recall_wait", "dungeon_phase", "level_timeout", *DUNGEON_PHASE_EFFECTS), 0)
     with path.open() as stream:
@@ -429,6 +432,11 @@ def effect_receipt(path, policy_calls):
                         or not 0 <= before <= mask or raised != mask or restored != before):
                     raise ValueError(f"{path}: resistance projection did not restore its flags")
                 counts[kind] += 1
+            elif kind == "maintenance_selection":
+                selection = f"maintenance_{event['selection']}"
+                if selection not in MAINTENANCE_EFFECTS or event["queue_matches"] is not True:
+                    raise ValueError(f"{path}: selected maintenance action queued a different target")
+                counts[selection] += 1
             elif kind == "recharge_selection":
                 if type(event["staff"]) is not bool or event["queue_matches"] is not True:
                     raise ValueError(f"{path}: selected recharge queued a different target")
@@ -626,7 +634,7 @@ def comparison(paths, builds, diff, output, outcomes, planned_cells, required_en
                 else:
                     counts = receipt(directory / "track-r.json", arm)
                     effects = effect_receipt(directory / EFFECTS_LOG, counts)
-                    if {"junk_command", "removal_trial", "recharge_staff"}.intersection(required_effects):
+                    if {"junk_command", "removal_trial", "recharge_staff", "maintenance_Identify"}.intersection(required_effects):
                         messages = (directory / "messages.log").read_bytes()
                     if "junk_command" in required_effects:
                         if messages.count(b"# Dropping junk ") != effects["counts"]["junk_command"]:
@@ -646,6 +654,9 @@ def comparison(paths, builds, diff, output, outcomes, planned_cells, required_en
                                        for line in messages.splitlines())
                         if selected != effects["counts"]["recharge_staff"] + effects["counts"]["recharge_wand"]:
                             raise ValueError(f"{directory}: expected one target for each selected recharge")
+                    if "maintenance_Identify" in required_effects:
+                        if messages.count(b"# Identifying ") != effects["counts"]["maintenance_Identify"]:
+                            raise ValueError(f"{directory}: expected one target for each identification")
                     row["arms"][arm]["effects"] = effects
                     effect_coverage[arm].update(effects["counts"])
                     row["arms"][arm]["policy_calls"] = counts
@@ -833,6 +844,14 @@ def saved_controls(builds, output, jobs):
             captured_save=CapturedSave(
                 ROOT / "harness/saves/captured-extended/ext-druid-checkpoint-000001-t0001000029.save",
                 "de59e7da32131e85a7c6d2aa105bbe3acc7f5a9714158af9f9be83818c06ca2d",
+            ),
+        ),
+        SavedControl(
+            3100, 8, 8, 3_000_387, 3_022_000, depth=40,
+            required_message=b"# Identifying ",
+            captured_save=CapturedSave(
+                ROOT / "harness/saves/captured-extended/ext-long-blackguard-3100-checkpoint-000003-t0003000387.save",
+                "290bf6f9f36f172b8697682ed091ffe6b224edf02418417a18b29c61c589e829",
             ),
         ),
         SavedControl(
