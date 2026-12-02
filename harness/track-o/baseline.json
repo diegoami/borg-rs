@@ -35,7 +35,7 @@
     "engine_in_borg": 997,
     "engine_rng": 33,
     "fn_mut_state": 581,
-    "fn_ref_state": 285,
+    "fn_ref_state": 300,
     "goal_writes": 200,
     "keypress": 0,
     "note_with_state": 354,
