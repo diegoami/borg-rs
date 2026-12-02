@@ -56,6 +56,7 @@ ENTRIES = (
     "cleanup_check", "quiver_capacity", "removal_preference",
     "use_check", "use_order", "use_plan",
     "maintenance_check", "identify_score", "maintenance_plan",
+    "decurse_eligibility", "decurse_methods", "decurse_target",
 )
 SAVED_COVERAGE = frozenset({
     "minimum_late", "pack_encumbrance", "swap_value", "swap_preference", "swap_enchant",
@@ -64,6 +65,7 @@ SAVED_COVERAGE = frozenset({
     "attack_wait_effects", "device_failure", "device_readiness", "activation_match", "backup_swap",
     "recall_wait", "junk_value", "junk_preference", "disposal_value", "disposal_rank",
     "quiver_capacity", "removal_preference", "identify_score", "maintenance_plan",
+    "decurse_methods", "decurse_target",
 })
 OPTIONAL_DUNGEON_COVERAGE = frozenset({"money_rest", "money_movement", "excavation_plan"})
 FORMULA_COVERAGE = frozenset({"formula_adjustments", "book_power"})
@@ -91,7 +93,7 @@ CLEANUP_NOTES = {
 ITEM_USE_EFFECTS = ("recharge_staff", "recharge_wand", "immediate_potion", "immediate_scroll")
 MAINTENANCE_EFFECTS = ("maintenance_Identify", "maintenance_Armour", "maintenance_Hit",
                        "maintenance_Damage", "maintenance_Brand")
-SAVED_EFFECTS = ("maintenance_Identify", "maintenance_Armour", *ITEM_USE_EFFECTS, *CLEANUP_NOTES, "removal_trial", "junk_trial", "junk_command", "disposal_trial",
+SAVED_EFFECTS = ("decurse_selection", "maintenance_Identify", "maintenance_Armour", *ITEM_USE_EFFECTS, *CLEANUP_NOTES, "removal_trial", "junk_trial", "junk_command", "disposal_trial",
                  "disposal_Space", "disposal_Overweight_consume", "disposal_Overweight_drop", "clear_combat_waiting", "wear_trial", "wear_command", "flow_tie_draw", "flow_cache_reset", "recall_wait",
                  "trade_Buy", "trade_Sell", "trade_TakeFromHome", "trade_DepositAtHome",
                  "command_Buy", "command_Sell", "command_TakeFromHome", "command_DepositAtHome",
@@ -383,7 +385,7 @@ def effect_receipt(path, policy_calls):
                            "trade_trial", "trade_Buy", "trade_Sell", "trade_TakeFromHome",
                            "trade_DepositAtHome", "trade_command", "command_Buy", "command_Sell",
                            "command_TakeFromHome", "command_DepositAtHome", "flow_tie_draw", "flow_cache_reset",
-                           *MAINTENANCE_EFFECTS, *ITEM_USE_EFFECTS, *CLEANUP_NOTES, "removal_trial", "disposal_trial", "disposal_Space", "disposal_Overweight",
+                           "decurse_selection", *MAINTENANCE_EFFECTS, *ITEM_USE_EFFECTS, *CLEANUP_NOTES, "removal_trial", "disposal_trial", "disposal_Space", "disposal_Overweight",
                            "disposal_Overweight_consume", "disposal_Overweight_drop",
                            "recall_wait", "dungeon_phase", "level_timeout", *DUNGEON_PHASE_EFFECTS), 0)
     with path.open() as stream:
@@ -431,6 +433,11 @@ def effect_receipt(path, policy_calls):
                 if (any(type(value) is not int for value in (before, raised, restored, event["danger"]))
                         or not 0 <= before <= mask or raised != mask or restored != before):
                     raise ValueError(f"{path}: resistance projection did not restore its flags")
+                counts[kind] += 1
+            elif kind == "decurse_selection":
+                if (event["method"] not in ("Scroll", "Staff", "Spell", "StarScroll", "Activation", "SecondActivation")
+                        or event["queue_matches"] is not True):
+                    raise ValueError(f"{path}: selected curse removal queued a different target")
                 counts[kind] += 1
             elif kind == "maintenance_selection":
                 selection = f"maintenance_{event['selection']}"
@@ -583,6 +590,7 @@ def effect_receipt(path, policy_calls):
                            ("combat_cures", "combat_cure"),
                            ("resistance_projection", "resistance_projection"),
                            ("combat_wait", "attack_wait_effects"),
+                           ("decurse_selection", "decurse_target"),
                            ("junk_trial", "junk_preference"),
                            ("disposal_trial", "disposal_rank"),
                            ("removal_trial", "removal_preference"),
@@ -852,6 +860,14 @@ def saved_controls(builds, output, jobs):
             captured_save=CapturedSave(
                 ROOT / "harness/saves/captured-extended/ext-long-blackguard-3100-checkpoint-000003-t0003000387.save",
                 "290bf6f9f36f172b8697682ed091ffe6b224edf02418417a18b29c61c589e829",
+            ),
+        ),
+        SavedControl(
+            2000, 0, 0, 3_000_005, 3_045_000, depth=0,
+            required_message=b"The steelskin curse is removed!",
+            captured_save=CapturedSave(
+                ROOT / "harness/saves/captured-extended/ext-long-warrior-2000-checkpoint-000003-t0003000005.save",
+                "89c8d0a6d585d8f166226220818c7b6925f5519598f90e0870a8c706fae9159a",
             ),
         ),
         SavedControl(

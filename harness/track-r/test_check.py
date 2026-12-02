@@ -43,6 +43,7 @@ class GateTests(unittest.TestCase):
         entries["junk_preference"]["calls"] = 1
         entries["disposal_rank"]["calls"] = 3
         entries["removal_preference"]["calls"] = 1
+        entries["decurse_target"]["calls"] = 1
         entries["wear_preference"]["calls"] = 1
         entries["trade_preference"]["calls"] = 4
         entries["trade_keys"]["calls"] = 4
@@ -108,6 +109,7 @@ class GateTests(unittest.TestCase):
             {"event": "combat_wait", "effect": "NoteMonster"},
             {"event": "combat_wait", "effect": "SetWaiting"},
             {"event": "clear_combat_waiting", "waiting": False},
+            {"event": "decurse_selection", "method": "Scroll", "queue_matches": True},
             *({"event": "maintenance_selection", "selection": selection, "queue_matches": True}
               for selection in ("Identify", "Armour")),
             *({"event": "recharge_selection", "staff": staff, "queue_matches": True}
