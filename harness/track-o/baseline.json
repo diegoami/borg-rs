@@ -51,6 +51,46 @@
         "file": "borg.rs",
         "fn": "force_nested_entry",
         "reason": "test-force-nested only (not in a play build): it lends the state to the engine"
+      },
+      {
+        "file": "borg_trait.rs",
+        "fn": "borg_notice",
+        "reason": "O4: the live entry of a loadout computation: moves the Borg's records into a Kit, computes on it and puts them back"
+      },
+      {
+        "file": "borg_trait.rs",
+        "fn": "borg_notice_player",
+        "reason": "O4: the live entry of a loadout computation: moves the Borg's records into a Kit, computes on it and puts them back"
+      },
+      {
+        "file": "borg_home_notice.rs",
+        "fn": "borg_notice_home",
+        "reason": "O4: the live entry of a loadout computation: moves the Borg's records into a Kit, computes on it and puts them back"
+      },
+      {
+        "file": "borg_magic.rs",
+        "fn": "borg_cheat_spells",
+        "reason": "O4: the live entry of a loadout computation: moves the Borg's records into a Kit, computes on it and puts them back"
+      },
+      {
+        "file": "borg_power.rs",
+        "fn": "borg_power",
+        "reason": "O4: the live entry of a view computation: copies the Borg's records into a Kit and computes on its view"
+      },
+      {
+        "file": "borg_prepared.rs",
+        "fn": "borg_prepared",
+        "reason": "O4: the live entry of a view computation: copies the Borg's records into a Kit and computes on its view"
+      },
+      {
+        "file": "borg_prepared.rs",
+        "fn": "borg_prepared_c",
+        "reason": "O4: the live entry of a view computation: copies the Borg's records into a Kit and computes on its view"
+      },
+      {
+        "file": "borg_prepared.rs",
+        "fn": "borg_restock",
+        "reason": "O4: the live entry of a view computation: copies the Borg's records into a Kit and computes on its view"
       }
     ],
     "keypress": [
@@ -64,8 +104,8 @@
   "measures": {
     "engine_in_borg": 990,
     "engine_rng": 33,
-    "fn_mut_state": 569,
-    "fn_ref_state": 368,
+    "fn_mut_state": 562,
+    "fn_ref_state": 390,
     "goal_writes": 198,
     "keypress": 0,
     "note_with_state": 348,

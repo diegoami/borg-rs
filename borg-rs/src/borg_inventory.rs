@@ -15,6 +15,7 @@
 //!    and not for profit purposes provided that this copyright and statement
 //!    are included in all such copies.  Other copyrights may also apply.
 
+use crate::borg_danger::Me;
 use crate::borg_item::{blank_item, borg_deinscribe, inven_wield, quiver_start};
 use crate::borg_item_analyze::borg_item_analyze;
 use crate::engine::{self, CarriedObject};
@@ -55,8 +56,13 @@ pub fn borg_wield_slot(item: &borg_item) -> i32 {
 /// (`borg_slot`). Prefers the smallest pile; the "largest pval" test is
 /// dead code in C (see docs/c-bugs.md) and kept.
 pub fn borg_slot(st: &BorgState, tval: i32, sval: i32) -> i32 {
+    borg_slot_as(st, &Me::of(st), tval, sval)
+}
+
+/// `borg_slot` reading the Borg's own records from `me` (Track O, O4).
+pub fn borg_slot_as(_st: &BorgState, me: &Me, tval: i32, sval: i32) -> i32 {
     let mut n: i32 = -1;
-    let items = &st.items.items;
+    let items = &me.items;
 
     /* Scan the pack */
     for i in 0..i32::from(engine::z_info().pack_size) {

@@ -14,6 +14,7 @@
 //!    and not for profit purposes provided that this copyright and statement
 //!    are included in all such copies.  Other copyrights may also apply.
 
+use crate::borg_danger::Me;
 use crate::borg_execute::{borg_execute, Command};
 use crate::borg_item::{inven_wield, quiver_end};
 use crate::borg_headers::borg_item_h::borg_item;
@@ -157,6 +158,11 @@ pub fn borg_object_fully_id(st: &mut BorgState) -> bool {
 /// powers. This helper keeps the check isolated in case this ever changes
 /// (`borg_item_note_needs_id`).
 pub fn borg_item_note_needs_id(st: &BorgState, item: &borg_item) -> bool {
+    borg_item_note_needs_id_as(st, &Me::of(st), item)
+}
+
+/// `borg_item_note_needs_id` reading the Borg's own records from `me` (Track O, O4).
+pub fn borg_item_note_needs_id_as(st: &BorgState, me: &Me, item: &borg_item) -> bool {
     if item.ident {
         return false;
     }
@@ -166,7 +172,7 @@ pub fn borg_item_note_needs_id(st: &BorgState, item: &borg_item) -> bool {
         return true;
     }
 
-    contains(&crate::borg_item::item_note(st, item), b"{??}")
+    contains(&crate::borg_item::item_note_as(st, me, item), b"{??}")
 }
 
 /// Consumables whose unknown flavour can be learned by a successful sale.

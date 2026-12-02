@@ -15,8 +15,9 @@
 //!    and not for profit purposes provided that this copyright and statement
 //!    are included in all such copies.  Other copyrights may also apply.
 
+use crate::borg_danger::Me;
 use crate::borg::BorgTime;
-use crate::borg_inventory::borg_slot;
+use crate::borg_inventory::{borg_slot, borg_slot_as};
 use crate::borg_execute::{borg_execute, Command};
 use crate::borg_io::borg_note_bytes;
 use crate::borg_item::inven_wield;
@@ -68,11 +69,16 @@ fn clear_shop_goals(st: &mut BorgState) {
 /// `skill = BI_DEV`, cut by confusion: the device skill used for the
 /// fail checks.
 fn device_skill(st: &BorgState) -> i32 {
+    device_skill_as(st, &Me::of(st))
+}
+
+/// `device_skill` reading the Borg's own records from `me` (Track O, O4).
+fn device_skill_as(_st: &BorgState, me: &Me) -> i32 {
     /* Base chance of success */
-    let mut skill = st.borg.tr(BI_DEV);
+    let mut skill = me.borg.tr(BI_DEV);
 
     /* Confusion hurts skill */
-    if st.borg.tr(BI_ISCONFUSED) != 0 {
+    if me.borg.tr(BI_ISCONFUSED) != 0 {
         skill = skill * 75 / 100;
     }
     skill
@@ -718,8 +724,13 @@ fn inven_total() -> i32 {
 /// Check and see if borg is wielding a ring and if he will pass a fail
 /// check.
 pub fn borg_equips_ring(st: &BorgState, ring_sval: i32) -> bool {
+    borg_equips_ring_as(st, &Me::of(st), ring_sval)
+}
+
+/// `borg_equips_ring` reading the Borg's own records from `me` (Track O, O4).
+pub fn borg_equips_ring_as(st: &BorgState, me: &Me, ring_sval: i32) -> bool {
     for i in inven_right()..=inven_left() {
-        let item = &st.items.items[i as usize];
+        let item = &me.items[i as usize];
 
         if item.iqty == 0 || !item.aware {
             continue;
@@ -749,7 +760,7 @@ pub fn borg_equips_ring(st: &BorgState, ring_sval: i32) -> bool {
         let lev = i32::from(item.level);
 
         /* Base chance of success, confusion hurts skill */
-        let skill = device_skill(st);
+        let skill = device_skill_as(st, me);
 
         /* High level objects are harder */
         let fail = device_fail(skill, lev);
@@ -949,8 +960,13 @@ pub fn borg_activate_item(st: &mut BorgState, activation: i32) -> bool {
 
 /// Check and see if borg is wielding an item with this activation.
 pub fn borg_equips_item(st: &BorgState, activation: i32, check_charge: bool) -> bool {
+    borg_equips_item_as(st, &Me::of(st), activation, check_charge)
+}
+
+/// `borg_equips_item` reading the Borg's own records from `me` (Track O, O4).
+pub fn borg_equips_item_as(_st: &BorgState, me: &Me, activation: i32, check_charge: bool) -> bool {
     /* a quick check of the array */
-    if st.borg.activation[activation as usize] == 0 {
+    if me.borg.activation[activation as usize] == 0 {
         return false;
     } else if !check_charge {
         return true;
@@ -958,7 +974,7 @@ pub fn borg_equips_item(st: &BorgState, activation: i32, check_charge: bool) -> 
 
     /* Check the equipment */
     for i in inven_wield()..inven_total() {
-        let item = &st.items.items[i as usize];
+        let item = &me.items[i as usize];
 
         if item.iqty == 0 {
             continue;
@@ -987,15 +1003,20 @@ pub fn borg_equips_item(st: &BorgState, activation: i32, check_charge: bool) -> 
 /// 200 is 80% of success
 /// 600 is 40% chance of success
 pub fn borg_activate_failure(st: &BorgState, tval: i32, sval: i32) -> i32 {
+    borg_activate_failure_as(st, &Me::of(st), tval, sval)
+}
+
+/// `borg_activate_failure` reading the Borg's own records from `me` (Track O, O4).
+pub fn borg_activate_failure_as(st: &BorgState, me: &Me, tval: i32, sval: i32) -> i32 {
     /* Look for that item */
-    let i = borg_slot(st, tval, sval);
+    let i = borg_slot_as(st, me, tval, sval);
 
     /* None available */
     if i < 0 {
         return 100;
     }
 
-    let item = &st.items.items[i as usize];
+    let item = &me.items[i as usize];
 
     /* No charges */
     if item.pval == 0 {
@@ -1011,7 +1032,7 @@ pub fn borg_activate_failure(st: &BorgState, tval: i32, sval: i32) -> i32 {
     let lev = i32::from(item.level);
 
     /* Base chance of success, confusion hurts skill */
-    let skill = device_skill(st);
+    let skill = device_skill_as(st, me);
 
     /* High level objects are harder */
     device_fail(skill, lev)
