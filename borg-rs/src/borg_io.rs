@@ -181,20 +181,39 @@ pub fn borg_warning(st: &mut BorgState, what: &str) {
 
 /// Notes asked for by a function that only reads the state (Track O, O3):
 /// the caller emits them with `borg_note`, in order, right after the call,
-/// which is where the donor emitted them.
+/// which is where the donor emitted them. Some notes the donor wrote only
+/// when it performed (not while it simulated) are kept apart:
+/// [`Notes::flush`] emits the others, [`Notes::flush_all`] emits all.
 #[derive(Default)]
-pub struct Notes(Vec<String>);
+pub struct Notes(Vec<(bool, Vec<u8>)>);
 
 impl Notes {
     /// Ask for a note.
     pub fn note(&mut self, what: &str) {
-        self.0.push(what.to_owned());
+        self.0.push((false, what.as_bytes().to_vec()));
     }
 
-    /// Emit the notes asked for, in order.
+    /// Ask for a note given as bytes.
+    pub fn note_bytes(&mut self, what: &[u8]) {
+        self.0.push((false, what.to_vec()));
+    }
+
+    /// Ask for a note that the donor wrote only when performing.
+    pub fn note_when_performing(&mut self, what: &[u8]) {
+        self.0.push((true, what.to_vec()));
+    }
+
+    /// Emit the notes of a score, in order.
     pub fn flush(self, st: &mut BorgState) {
-        for what in self.0 {
-            borg_note(st, &what);
+        for (_, what) in self.0.into_iter().filter(|(when_performing, _)| !when_performing) {
+            borg_note_bytes(st, &what);
+        }
+    }
+
+    /// Emit all the notes, in order, as the donor's perform pass did.
+    pub fn flush_all(self, st: &mut BorgState) {
+        for (_, what) in self.0 {
+            borg_note_bytes(st, &what);
         }
     }
 }

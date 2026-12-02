@@ -22,7 +22,7 @@ use crate::borg_cave_util::{
 use crate::borg_danger::borg_danger;
 use crate::borg_flow_kill::borg_shoot_scoot_safe;
 use crate::borg_execute::{borg_execute, Command};
-use crate::borg_io::borg_note;
+use crate::borg_io::{borg_note, Notes};
 use crate::borg_item_use::{
     borg_activate_item, borg_read_scroll, borg_use_staff, borg_use_staff_fail, borg_zap_rod,
 };
@@ -338,10 +338,10 @@ pub fn borg_freedom(st: &BorgState, y: i32, x: i32) -> i32 {
 /// looked at (it starts as the Borg's own grid and carries over from one
 /// attempt to the next).
 fn count_scary(
-    st: &mut BorgState,
+    st: &BorgState,
     dis: i32,
     turns: i32,
-    mut skip_unknown: impl FnMut(&mut BorgState, i32, i32) -> bool,
+    mut skip_unknown: impl FnMut(&BorgState, i32, i32) -> bool,
 ) -> i32 {
     let min = dis / 2;
 
@@ -457,7 +457,10 @@ pub fn borg_safe_to_phase(st: &mut BorgState, emergency: i32, turns: i32) -> boo
 }
 
 /// Help determine if "Teleport" seems like a good idea
-pub fn borg_caution_teleport(st: &mut BorgState, emergency: i32, turns: i32) -> bool {
+/// (`borg_caution_teleport`). It only reads the state: its note comes back in
+/// `notes` for the caller to emit (Track O, O3). It draws the landing
+/// samples from the game's generator, as the donor did.
+pub fn borg_caution_teleport_notes(st: &BorgState, emergency: i32, turns: i32, notes: &mut Notes) -> bool {
     // Extract panel
     let q_x = st.core.w_x / borg_panel_wid();
     let q_y = st.core.w_y / borg_panel_hgt();
@@ -481,7 +484,7 @@ pub fn borg_caution_teleport(st: &mut BorgState, emergency: i32, turns: i32) -> 
     // Too much danger
     // in an emergency try with extra danger allowed
     if n > emergency {
-        borg_note(st, &format!("# No Teleport. scary squares: {n}"));
+        notes.note(&format!("# No Teleport. scary squares: {n}"));
         return false;
     }
 

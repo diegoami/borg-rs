@@ -29,7 +29,7 @@ use crate::borg_cave_util::{
 use crate::borg::Borg;
 use crate::borg_danger::{borg_danger, borg_danger_as, borg_danger_one_kill, Me};
 use crate::borg_trait::TraitState;
-use crate::borg_escape::{borg_caution_teleport, borg_surrounded};
+use crate::borg_escape::{borg_caution_teleport_notes, borg_surrounded};
 use crate::borg_fight_attack::borg_launch_bolt;
 use crate::borg_flow_kill::{borg_delete_kill, borg_race_name};
 use crate::borg_inventory::borg_slot;
@@ -40,7 +40,7 @@ use crate::borg_item_use::{
     borg_equips_ring, borg_equips_rod, borg_equips_staff_fail, borg_quaff_potion,
     borg_read_scroll, borg_use_staff, borg_zap_rod,
 };
-use crate::borg_light::borg_light_beam;
+use crate::borg_light::{borg_light_beam, borg_light_beam_dir};
 use crate::borg_magic::{borg_heroism_level, borg_spell, borg_spell_fail, borg_spell_okay_fail};
 use crate::borg_projection::{
     borg_inc_motion, borg_los, borg_projectable, borg_projectable_dark, borg_projectable_pure,
@@ -1841,12 +1841,55 @@ fn borg_defend_aux_create_door_score(st: &BorgState, p1: i32) -> Option<(i32, (i
 /// This will simulate and cast the mass genocide spell
 /// (`borg_defend_aux_mass_genocide`).
 fn borg_defend_aux_mass_genocide(st: &mut BorgState, p1: i32) -> i32 {
+    let Some((_, (p2, ))) = borg_defend_aux_mass_genocide_score(st, p1) else {
+        return 0;
+    };
+
+    /* Cast the spell */
+    if borg_read_scroll(st, st.item_val.sv_scroll_mass_banishment)
+        || borg_activate_item(st, st.act.banishment)
+        || borg_spell(st, MASS_BANISHMENT)
+    {
+        /* Remove monsters from the borg_kill */
+        for i in 1..i32::from(st.kills.nxt) {
+            /* Monster */
+            let r_idx = st.kills.kills[i as usize].r_idx;
+
+            /* dead monsters */
+            if r_idx == 0 {
+                continue;
+            }
+
+            /* "player ghosts" */
+            if is_ghost(r_idx) {
+                continue;
+            }
+
+            /* Cant kill uniques like this */
+            if engine::race_flag_has(usize::from(r_idx), RF_UNIQUE) {
+                continue;
+            }
+
+            /* remove this monster */
+            borg_delete_kill(st, i);
+        }
+
+        /* Value */
+        return p1 - p2;
+    }
+
+    0
+}
+
+/// The score of `borg_defend_aux_mass_genocide` (Track O, O3): the donor's simulation of it,
+/// with the locals its act part reads. `None` where the donor returned 0.
+fn borg_defend_aux_mass_genocide_score(st: &BorgState, p1: i32) -> Option<(i32, (i32, ))> {
     let mut hit = 0;
     let mut b_p = 0;
 
     /* Cant when screwed */
     if screwed(st) {
-        return 0;
+        return None;
     }
 
     /* see if prayer is legal */
@@ -1855,12 +1898,13 @@ fn borg_defend_aux_mass_genocide(st: &mut BorgState, p1: i32) -> i32 {
         && tr(st, BI_AMASSBAN) == 0
     {
         /* Mass Banishment scroll */
-        return 0;
+        return None;
     }
 
-    /* See if he is in real danger */
-    if p1 < avoid(st) * 12 / 10 && simulating(st) {
-        return 0;
+    /* See if he is in real danger (the donor tested this only while
+     * simulating; a performed choice passed it) */
+    if p1 < avoid(st) * 12 / 10 {
+        return None;
     }
 
     /* Find a monster and calculate its danger */
@@ -1906,7 +1950,7 @@ fn borg_defend_aux_mass_genocide(st: &mut BorgState, p1: i32) -> i32 {
      * is greater than hp, don't cast it
      */
     if (hit * 12 / 10) >= tr(st, BI_CURHP) {
-        return 0;
+        return None;
     }
 
     /* Penalize the strain from casting the spell */
@@ -1920,46 +1964,10 @@ fn borg_defend_aux_mass_genocide(st: &mut BorgState, p1: i32) -> i32 {
     /* if this is an improvement and we may not avoid monster now and */
     /* we may have before */
     if p1 > p2 && p2 <= limit(st) {
-        /* Simulation */
-        if simulating(st) {
-            return p1 - p2;
-        }
-
-        /* Cast the spell */
-        if borg_read_scroll(st, st.item_val.sv_scroll_mass_banishment)
-            || borg_activate_item(st, st.act.banishment)
-            || borg_spell(st, MASS_BANISHMENT)
-        {
-            /* Remove monsters from the borg_kill */
-            for i in 1..i32::from(st.kills.nxt) {
-                /* Monster */
-                let r_idx = st.kills.kills[i as usize].r_idx;
-
-                /* dead monsters */
-                if r_idx == 0 {
-                    continue;
-                }
-
-                /* "player ghosts" */
-                if is_ghost(r_idx) {
-                    continue;
-                }
-
-                /* Cant kill uniques like this */
-                if engine::race_flag_has(usize::from(r_idx), RF_UNIQUE) {
-                    continue;
-                }
-
-                /* remove this monster */
-                borg_delete_kill(st, i);
-            }
-
-            /* Value */
-            return p1 - p2;
-        }
+        return Some((p1 - p2, (p2, )));
     }
     /* Not worth it */
-    0
+    None
 }
 
 /// This will simulate and cast the genocide spell
@@ -1974,7 +1982,100 @@ fn borg_defend_aux_mass_genocide(st: &mut BorgState, p1: i32) -> i32 {
 ///    and they must be dealt with. The first option may be called at any
 ///    time.  While the 2nd option is only called when the borg is in
 ///    relatively good health.
-fn borg_defend_aux_genocide(st: &mut BorgState, mut p1: i32) -> i32 {
+fn borg_defend_aux_genocide(st: &mut BorgState, p1: i32) -> i32 {
+    let mut notes = Notes::default();
+    let scored = borg_defend_aux_genocide_score(st, p1, &mut notes);
+    notes.flush_all(st);
+    let Some((_, Genocide { p1, p_without_kill, b_kill_count, b_threat, tmp_genocide_target, biggest_danger, biggest_threat })) = scored else {
+        return 0;
+    };
+
+    if biggest_danger != 0 {
+        let mut m = b"# Banishing race '".to_vec();
+        m.push(tmp_genocide_target as u8);
+        m.extend_from_slice(
+            format!(
+                "' (qty:{}).  Danger after spell:{}",
+                b_kill_count[usize::from(biggest_danger)],
+                p_without_kill
+            )
+            .as_bytes(),
+        );
+        borg_note_bytes(st, &m);
+    }
+    if biggest_threat != 0 {
+        let mut m = b"# Banishing race '".to_vec();
+        m.push(tmp_genocide_target as u8);
+        m.extend_from_slice(
+            format!(
+                "' (qty:{}).  Danger from them:{}",
+                b_kill_count[usize::from(biggest_threat)],
+                b_threat[usize::from(biggest_threat)]
+            )
+            .as_bytes(),
+        );
+        borg_note_bytes(st, &m);
+    }
+
+    /* do it! ---use scrolls first since they clutter inventory */
+    if borg_read_scroll(st, st.item_val.sv_scroll_banishment)
+        || borg_spell(st, BANISHMENT)
+        || borg_activate_item(st, st.act.banishment)
+        || borg_use_staff(st, st.item_val.sv_staff_banishment)
+    {
+        /* and the winner is.....*/
+        borg_execute(st, Command::MonsterSymbol(tmp_genocide_target as keycode_t));
+
+        /* Remove this race from the borg_kill */
+        for i in 1..i32::from(st.kills.nxt) {
+            /* Monster (dead ones too: they read r_info[0]) */
+            let r_idx = usize::from(st.kills.kills[i as usize].r_idx);
+
+            /* Our char of the monster */
+            if engine::race(r_idx).d_char != i32::from(tmp_genocide_target) {
+                continue;
+            }
+
+            /* we do not genocide uniques */
+            if engine::race_flag_has(r_idx, RF_UNIQUE) {
+                continue;
+            }
+
+            /* remove this monster */
+            borg_delete_kill(st, i);
+        }
+    }
+
+    /* immediate danger to borg */
+    if biggest_danger != 0 {
+        return p1 - p_without_kill;
+    }
+
+    /* threat to level */
+    if biggest_threat != 0 {
+        return b_threat[usize::from(biggest_threat)];
+    }
+
+    /* default to can't do it. */
+    0
+}
+
+/// What `borg_defend_aux_genocide` decided while scoring, for its act part.
+struct Genocide {
+    p1: i32,
+    p_without_kill: i32,
+    b_kill_count: [i32; UCHAR_MAX],
+    b_threat: [i32; UCHAR_MAX],
+    tmp_genocide_target: i8,
+    biggest_danger: u8,
+    biggest_threat: u8,
+}
+
+/// The score of `borg_defend_aux_genocide` (Track O, O3): the donor's
+/// simulation of it. `None` where the donor returned 0. The notes it wrote
+/// in both passes and the ones it wrote only when performing come back in
+/// `notes`.
+fn borg_defend_aux_genocide_score(st: &BorgState, mut p1: i32, notes: &mut Notes) -> Option<(i32, Genocide)> {
     /* power of danger without this kill */
     let mut p_without_kill = 0;
 
@@ -1995,7 +2096,7 @@ fn borg_defend_aux_genocide(st: &mut BorgState, mut p1: i32) -> i32 {
 
     /* Cant when screwed */
     if screwed(st) {
-        return 0;
+        return None;
     }
 
     /* Normalize the p1 value.  It contains danger added from
@@ -2019,12 +2120,12 @@ fn borg_defend_aux_genocide(st: &mut BorgState, mut p1: i32) -> i32 {
         || (-1 != borg_slot(st, TV_SCROLL as i32, st.item_val.sv_scroll_banishment));
 
     if !genocide_spell {
-        return 0;
+        return None;
     }
 
     /* Don't try it if really weak */
     if tr(st, BI_CURHP) <= 75 {
-        return 0;
+        return None;
     }
 
     /* two methods to calculate the threat:
@@ -2116,19 +2217,18 @@ fn borg_defend_aux_genocide(st: &mut BorgState, mut p1: i32) -> i32 {
             biggest_threat = i as u8;
         }
 
-        /* Leave an interesting note for debugging */
-        if !simulating(st) {
-            let mut m = b"# Race '".to_vec();
-            m.push(i as u8);
-            m.extend_from_slice(
-                format!(
-                    "' is a threat with total danger {} from {} individuals.",
-                    b_threat[i], b_kill_count[i]
-                )
-                .as_bytes(),
-            );
-            borg_note_bytes(st, &m);
-        }
+        /* Leave an interesting note for debugging (the donor wrote it only
+         * when performing) */
+        let mut m = b"# Race '".to_vec();
+        m.push(i as u8);
+        m.extend_from_slice(
+            format!(
+                "' is a threat with total danger {} from {} individuals.",
+                b_threat[i], b_kill_count[i]
+            )
+            .as_bytes(),
+        );
+        notes.note_when_performing(&m);
     }
 
     /* This will track and decide if it is worth genociding this dangerous race
@@ -2173,7 +2273,7 @@ fn borg_defend_aux_genocide(st: &mut BorgState, mut p1: i32) -> i32 {
                 )
                 .as_bytes(),
             );
-            borg_note_bytes(st, &m);
+            notes.note_bytes(&m);
         }
 
         /* Genociding this race would reduce the danger of the level */
@@ -2209,86 +2309,22 @@ fn borg_defend_aux_genocide(st: &mut BorgState, mut p1: i32) -> i32 {
 
     /* Complete the genocide routine */
     if tmp_genocide_target != 0 {
-        if simulating(st) {
-            /* Simulation for immediate danger */
-            if biggest_danger != 0 {
-                return p1 - p_without_kill;
-            }
-
-            /* Simulation for threat to level */
-            if biggest_threat != 0 {
-                return b_threat[usize::from(biggest_threat)];
-            }
-        }
-
+        /* Simulation for immediate danger */
         if biggest_danger != 0 {
-            let mut m = b"# Banishing race '".to_vec();
-            m.push(tmp_genocide_target as u8);
-            m.extend_from_slice(
-                format!(
-                    "' (qty:{}).  Danger after spell:{}",
-                    b_kill_count[usize::from(biggest_danger)],
-                    p_without_kill
-                )
-                .as_bytes(),
-            );
-            borg_note_bytes(st, &m);
+            return Some((p1 - p_without_kill, Genocide { p1, p_without_kill, b_kill_count, b_threat, tmp_genocide_target, biggest_danger, biggest_threat }));
         }
+
+        /* Simulation for threat to level */
         if biggest_threat != 0 {
-            let mut m = b"# Banishing race '".to_vec();
-            m.push(tmp_genocide_target as u8);
-            m.extend_from_slice(
-                format!(
-                    "' (qty:{}).  Danger from them:{}",
-                    b_kill_count[usize::from(biggest_threat)],
-                    b_threat[usize::from(biggest_threat)]
-                )
-                .as_bytes(),
-            );
-            borg_note_bytes(st, &m);
+            return Some((b_threat[usize::from(biggest_threat)], Genocide { p1, p_without_kill, b_kill_count, b_threat, tmp_genocide_target, biggest_danger, biggest_threat }));
         }
 
-        /* do it! ---use scrolls first since they clutter inventory */
-        if borg_read_scroll(st, st.item_val.sv_scroll_banishment)
-            || borg_spell(st, BANISHMENT)
-            || borg_activate_item(st, st.act.banishment)
-            || borg_use_staff(st, st.item_val.sv_staff_banishment)
-        {
-            /* and the winner is.....*/
-            borg_execute(st, Command::MonsterSymbol(tmp_genocide_target as keycode_t));
-
-            /* Remove this race from the borg_kill */
-            for i in 1..i32::from(st.kills.nxt) {
-                /* Monster (dead ones too: they read r_info[0]) */
-                let r_idx = usize::from(st.kills.kills[i as usize].r_idx);
-
-                /* Our char of the monster */
-                if engine::race(r_idx).d_char != i32::from(tmp_genocide_target) {
-                    continue;
-                }
-
-                /* we do not genocide uniques */
-                if engine::race_flag_has(r_idx, RF_UNIQUE) {
-                    continue;
-                }
-
-                /* remove this monster */
-                borg_delete_kill(st, i);
-            }
-        }
-
-        /* immediate danger to borg */
-        if biggest_danger != 0 {
-            return p1 - p_without_kill;
-        }
-
-        /* threat to level */
-        if biggest_threat != 0 {
-            return b_threat[usize::from(biggest_threat)];
-        }
+        /* A target is always the biggest threat or the biggest danger, so
+         * the donor's simulation never went past this point. */
     }
+
     /* default to can't do it. */
-    0
+    None
 }
 
 /// This will cast the genocide spell on Hounds and other really nasty guys
@@ -2390,30 +2426,38 @@ fn borg_defend_aux_genocide_nasties_score(st: &BorgState, p1: i32) -> Option<(i3
 }
 
 /// Earthquake, priest and mage spells (`borg_defend_aux_earthquake`).
-fn borg_defend_aux_earthquake(st: &mut BorgState, p1: i32) -> i32 {
+fn borg_defend_aux_earthquake(st: &mut BorgState, _p1: i32) -> i32 {
+    /* the donor's starting value, returned by the spells without aim */
+    let p2 = 9999;
+
+    /* Must make a new Sea too */
+    st.glyph.needs_new_sea = true;
+
+    /* for now aim Tremor around the borg */
+    if borg_spell(st, TREMOR) {
+        borg_execute(st, Command::TargetPick(b'5'));
+    } else if borg_spell(st, QUAKE)
+        || borg_spell(st, GRONDS_BLOW)
+        || borg_activate_item(st, st.act.earthquakes)
+    {
+        /* other spells don't need aim */
+        return p2;
+    }
+
+    /* The donor then fell through into its simulation, which only reads,
+     * and returned 0. */
+    0
+}
+
+/// The score of `borg_defend_aux_earthquake` (Track O, O3): the donor's
+/// simulation of it. `None` where the donor returned 0.
+fn borg_defend_aux_earthquake_score(st: &BorgState, p1: i32) -> Option<(i32, ())> {
     let mut p2 = 9999;
     let mut threat_count = 0;
 
-    /* Cast the spell */
-    if !simulating(st) {
-        /* Must make a new Sea too */
-        st.glyph.needs_new_sea = true;
-
-        /* for now aim Tremor around the borg */
-        if borg_spell(st, TREMOR) {
-            borg_execute(st, Command::TargetPick(b'5'));
-        } else if borg_spell(st, QUAKE)
-            || borg_spell(st, GRONDS_BLOW)
-            || borg_activate_item(st, st.act.earthquakes)
-        {
-            /* other spells don't need aim */
-            return p2;
-        }
-    }
-
     /* Can't when screwed */
     if screwed(st) {
-        return 0;
+        return None;
     }
 
     /* Can I cast the spell? */
@@ -2422,12 +2466,12 @@ fn borg_defend_aux_earthquake(st: &mut BorgState, p1: i32) -> i32 {
         && !borg_spell_okay_fail(st, GRONDS_BLOW, 35)
         && !borg_equips_item(st, st.act.earthquakes, true)
     {
-        return 0;
+        return None;
     }
 
     /* See if he is in real danger or fighting summoner*/
     if p1 < avoid(st) * 6 / 10 && !st.borg.near.summoner {
-        return 0;
+        return None;
     }
 
     /* Several monsters can see the borg and they have ranged attacks */
@@ -2455,44 +2499,49 @@ fn borg_defend_aux_earthquake(st: &mut BorgState, p1: i32) -> i32 {
 
     if improves(st, p1, p2, 5) {
         /* Simulation */
-        if simulating(st) {
-            return p1 - p2;
-        }
+        return Some((p1 - p2, ()));
     }
-    0
+    None
 }
 
 /// Word of Destruction, priest and mage spells.  Death is right around the
 /// corner, so kill everything (`borg_defend_aux_destruction`).
-fn borg_defend_aux_destruction(st: &mut BorgState, p1: i32) -> i32 {
-    let mut spell = false;
-    let mut real_danger = false;
-
+fn borg_defend_aux_destruction(st: &mut BorgState, _p1: i32) -> i32 {
     /* Cant when screwed */
     if screwed(st) {
         return 0;
     }
 
     /* Cast the spell */
-    if !simulating(st) {
-        if borg_spell(st, WORD_OF_DESTRUCTION)
-            || borg_use_staff(st, st.item_val.sv_staff_destruction)
-            || borg_activate_item(st, st.act.destruction2)
-        {
-            /* Must make a new Sea too */
-            st.glyph.needs_new_sea = true;
+    if borg_spell(st, WORD_OF_DESTRUCTION)
+        || borg_use_staff(st, st.item_val.sv_staff_destruction)
+        || borg_activate_item(st, st.act.destruction2)
+    {
+        /* Must make a new Sea too */
+        st.glyph.needs_new_sea = true;
 
-            /* borg9.c will check for the success of the spell and remove the
-             * danger from the grids.
-             */
-        }
+        /* borg9.c will check for the success of the spell and remove the
+         * danger from the grids.
+         */
+    }
 
-        return 500;
+    500
+}
+
+/// The score of `borg_defend_aux_destruction` (Track O, O3): the donor's
+/// simulation of it. `None` where the donor returned 0.
+fn borg_defend_aux_destruction_score(st: &BorgState, p1: i32, notes: &mut Notes) -> Option<(i32, ())> {
+    let mut spell = false;
+    let mut real_danger = false;
+
+    /* Cant when screwed */
+    if screwed(st) {
+        return None;
     }
 
     /* Not if in a sea of runes */
     if st.borg.morgoth_position {
-        return 0;
+        return None;
     }
 
     /* See if he is in real danger */
@@ -2505,7 +2554,7 @@ fn borg_defend_aux_destruction(st: &mut BorgState, p1: i32) -> i32 {
     }
 
     if !real_danger {
-        return 0;
+        return None;
     }
 
     /* Borg_defend() is called before borg_escape().  He may have some
@@ -2523,14 +2572,14 @@ fn borg_defend_aux_destruction(st: &mut BorgState, p1: i32) -> i32 {
         && tr(st, BI_ISCONFUSED) == 0
         && st.borg.near.unique <= 4
         && tr(st, BI_CURHP) >= 275
-        && borg_caution_teleport(st, 75, 2)
+        && borg_caution_teleport_notes(st, 75, 2, notes)
     {
-        return 0;
+        return None;
     }
 
     /* Examine Landing zones from teleport staff instead of WoD */
-    if tr(st, BI_AESCAPE) >= 2 && tr(st, BI_CURHP) >= 275 && borg_caution_teleport(st, 75, 2) {
-        return 0;
+    if tr(st, BI_AESCAPE) >= 2 && tr(st, BI_CURHP) >= 275 && borg_caution_teleport_notes(st, 75, 2, notes) {
+        return None;
     }
 
     /* capable of casting the spell */
@@ -2549,7 +2598,7 @@ fn borg_defend_aux_destruction(st: &mut BorgState, p1: i32) -> i32 {
     }
 
     if !spell {
-        return 0;
+        return None;
     }
 
     /* What effect is there? */
@@ -2567,31 +2616,38 @@ fn borg_defend_aux_destruction(st: &mut BorgState, p1: i32) -> i32 {
     }
 
     /* Simulation */
-    if simulating(st) {
-        return d;
-    }
-
-    0
+    Some((d, ()))
 }
 
 /// Teleport Level, priest and mage spells.  Death is right around the
 /// corner, Get off the level now (`borg_defend_aux_teleportlevel`).
 fn borg_defend_aux_teleportlevel(st: &mut BorgState, p1: i32) -> i32 {
     /* Cast the spell */
-    if !simulating(st) && borg_spell(st, TELEPORT_LEVEL) {
+    if borg_spell(st, TELEPORT_LEVEL) {
         /* Must make a new Sea too */
         st.glyph.needs_new_sea = true;
         return 500;
     }
 
+    /* The donor then fell through into its simulation, which draws landing
+     * samples and may note, and returned 0. */
+    let mut notes = Notes::default();
+    let _ = borg_defend_aux_teleportlevel_score(st, p1, &mut notes);
+    notes.flush_all(st);
+    0
+}
+
+/// The score of `borg_defend_aux_teleportlevel` (Track O, O3): the donor's
+/// simulation of it. `None` where the donor returned 0.
+fn borg_defend_aux_teleportlevel_score(st: &BorgState, p1: i32, notes: &mut Notes) -> Option<(i32, ())> {
     /* Cant when screwed */
     if screwed(st) {
-        return 0;
+        return None;
     }
 
     /* See if he is in real danger */
     if p1 < avoid(st) * 2 {
-        return 0;
+        return None;
     }
 
     /* Borg_defend() is called before borg_escape().  He may have some
@@ -2607,32 +2663,28 @@ fn borg_defend_aux_teleportlevel(st: &mut BorgState, p1: i32) -> i32 {
     if (tr(st, BI_ATELEPORT) != 0 || tr(st, BI_ATELEPORTLVL) != 0)
         && tr(st, BI_ISBLIND) == 0
         && tr(st, BI_ISCONFUSED) == 0
-        && borg_caution_teleport(st, 65, 2)
+        && borg_caution_teleport_notes(st, 65, 2, notes)
     {
-        return 0;
+        return None;
     }
 
     /* Use teleport staff instead if safe to land */
-    if tr(st, BI_AESCAPE) >= 2 && borg_caution_teleport(st, 65, 2) {
-        return 0;
+    if tr(st, BI_AESCAPE) >= 2 && borg_caution_teleport_notes(st, 65, 2, notes) {
+        return None;
     }
 
     /* capable of casting the spell */
     if !borg_spell_okay_fail(st, TELEPORT_LEVEL, 55) {
-        return 0;
+        return None;
     }
 
     /* Try not to cast this against special uniques */
     if st.borg.near.morgoth || (st.borg.near.unique >= 1 && st.borg.status.anti_summon) {
-        return 0;
+        return None;
     }
 
     /* Simulation */
-    if simulating(st) {
-        return p1;
-    }
-
-    0
+    Some((p1, ()))
 }
 
 /// The kill's danger to the Borg's grid for the banishment notes:
@@ -2650,7 +2702,77 @@ fn banish_note(st: &mut BorgState, kill_idx: i32, full_damage: bool, what: &str)
 
 /// Remove Evil guys within LOS.  The Priest Spell
 /// (`borg_defend_aux_banishment`).
-fn borg_defend_aux_banishment(st: &mut BorgState, mut p1: i32) -> i32 {
+fn borg_defend_aux_banishment(st: &mut BorgState, p1: i32) -> i32 {
+    let Some((value, (using_artifact, ))) = borg_defend_aux_banishment_score(st, p1) else {
+        return 0;
+    };
+
+    /* The donor's second pass scanned the monsters again, noting each one
+     * in view and deleting the booted ones, then cast. Its sums only fed
+     * the value it returned, which the caller ignores. */
+    for i in 1..i32::from(st.kills.nxt) {
+        /* Monster */
+        let kill = st.kills.kills[i as usize];
+
+        /* Skip dead monsters */
+        if kill.r_idx == 0 {
+            continue;
+        }
+
+        /* "player ghosts" */
+        if is_ghost(kill.r_idx) {
+            continue;
+        }
+
+        /* Check the LOS */
+        let (cy, cx) = (st.borg.c.y, st.borg.c.x);
+        if !borg_projectable(st, cy, cx, kill.pos.y, kill.pos.x) {
+            continue;
+        }
+
+        /* Note who gets considered */
+        banish_note(st, i, false, "is considered.");
+
+        /* Non evil monsters*/
+        if !engine::race_flag_has(usize::from(kill.r_idx), RF_EVIL) {
+            /* Note who gets to stay */
+            banish_note(st, i, false, "Stays (not evil).");
+            continue;
+        }
+
+        /* Unique Monster in good health*/
+        if engine::race_flag_has(usize::from(kill.r_idx), RF_UNIQUE) && kill.injury > 60 {
+            /* Note who gets to stay */
+            let what = format!("Unique not considered: Injury {}.", kill.injury);
+            banish_note(st, i, false, &what);
+            continue;
+        }
+
+        /* Monsters in walls cant be booted */
+        if !borg_cave_floor_bold(st, kill.pos.y, kill.pos.x) {
+            /* Note who gets banished */
+            banish_note(st, i, true, "Stays (in wall).");
+            continue;
+        }
+
+        /* Note who gets banished */
+        banish_note(st, i, true, "Booted.");
+        borg_delete_kill(st, i);
+    }
+
+    /* attempt the banish */
+    if using_artifact && borg_activate_item(st, st.act.loskill) {
+        return value;
+    }
+    if borg_spell(st, BANISH_EVIL) {
+        return value;
+    }
+    0
+}
+
+/// The score of `borg_defend_aux_banishment` (Track O, O3): the donor's
+/// simulation of it. `None` where the donor returned 0.
+fn borg_defend_aux_banishment_score(st: &BorgState, mut p1: i32) -> Option<(i32, (bool, ))> {
     let mut fail_allowed = 15;
     let mut banished_monsters = 0;
 
@@ -2658,7 +2780,7 @@ fn borg_defend_aux_banishment(st: &mut BorgState, mut p1: i32) -> i32 {
 
     /* Only tell away if scared */
     if p1 < a / 10 {
-        return 0;
+        return None;
     }
 
     /* if very scary, do not allow for much chance of fail */
@@ -2668,13 +2790,13 @@ fn borg_defend_aux_banishment(st: &mut BorgState, mut p1: i32) -> i32 {
 
     /* Cant when screwed */
     if screwed(st) {
-        return 0;
+        return None;
     }
 
     let using_artifact = borg_equips_item(st, st.act.loskill, true) && st.borg.tr(BI_CURHP) > 100;
 
     if !using_artifact && !borg_spell_okay_fail(st, BANISH_EVIL, fail_allowed) {
-        return 0;
+        return None;
     }
 
     /* reset initial danger */
@@ -2727,45 +2849,19 @@ fn borg_defend_aux_banishment(st: &mut BorgState, mut p1: i32) -> i32 {
             continue;
         }
 
-        /* Note who gets considered */
-        if !simulating(st) {
-            banish_note(st, i, false, "is considered.");
-        }
-
         /* Non evil monsters*/
         if !engine::race_flag_has(usize::from(kill.r_idx), RF_EVIL) {
-            /* Note who gets to stay */
-            if !simulating(st) {
-                banish_note(st, i, false, "Stays (not evil).");
-            }
-
             continue;
         }
 
         /* Unique Monster in good health*/
         if engine::race_flag_has(usize::from(kill.r_idx), RF_UNIQUE) && kill.injury > 60 {
-            /* Note who gets to stay */
-            if !simulating(st) {
-                let what = format!("Unique not considered: Injury {}.", kill.injury);
-                banish_note(st, i, false, &what);
-            }
-
             continue;
         }
 
         /* Monsters in walls cant be booted */
         if !borg_cave_floor_bold(st, kill.pos.y, kill.pos.x) {
-            /* Note who gets banished */
-            if !simulating(st) {
-                banish_note(st, i, true, "Stays (in wall).");
-            }
             continue;
-        }
-
-        /* Note who gets banished */
-        if !simulating(st) {
-            banish_note(st, i, true, "Booted.");
-            borg_delete_kill(st, i);
         }
 
         /* Count */
@@ -2773,16 +2869,6 @@ fn borg_defend_aux_banishment(st: &mut BorgState, mut p1: i32) -> i32 {
 
         /* Calculate danger of who is left over */
         p2 -= danger_one_here(st, i, true);
-    }
-
-    if !simulating(st) {
-        /* attempt the banish */
-        if using_artifact && borg_activate_item(st, st.act.loskill) {
-            return p1 - p2;
-        }
-        if borg_spell(st, BANISH_EVIL) {
-            return p1 - p2;
-        }
     }
 
     /* p2 is the danger after all the bad guys are removed. */
@@ -2807,11 +2893,9 @@ fn borg_defend_aux_banishment(st: &mut BorgState, mut p1: i32) -> i32 {
     /* check to see if I am left better off */
     if p1 > p2 && p2 <= limit(st) {
         /* Simulation */
-        if simulating(st) {
-            return p1 - p2;
-        }
+        return Some((p1 - p2, (using_artifact, )));
     }
-    0
+    None
 }
 
 /// Detect Inviso/Monsters (`borg_defend_aux_inviso`). Used only if I am hit
@@ -2906,19 +2990,33 @@ fn borg_defend_aux_inviso_score(st: &BorgState, p1: i32) -> Option<(i32, (i32, )
 /// Light Beam to spot lurkers (`borg_defend_aux_lbeam`). Used only if I am
 /// hit by an unseen guy. Lights up a hallway.
 fn borg_defend_aux_lbeam(st: &mut BorgState, p1: i32) -> i32 {
+    let Some((_, ())) = borg_defend_aux_lbeam_score(st, p1) else {
+        return 0;
+    };
+
+    /* if in a hallway call the Light Beam routine */
+    if borg_light_beam(st) {
+        return 10;
+    }
+    0
+}
+
+/// The score of `borg_defend_aux_lbeam` (Track O, O3): the donor's simulation of it,
+/// with the locals its act part reads. `None` where the donor returned 0.
+fn borg_defend_aux_lbeam_score(st: &BorgState, p1: i32) -> Option<(i32, ())> {
     let mut hallway = false;
     let x = st.borg.c.x;
     let y = st.borg.c.y;
 
     /* Cant when screwed */
     if screwed(st) {
-        return 0;
+        return None;
     }
 
     /* Light Beam section to spot non seen guys */
     /* not recent, don't bother */
     if borg_timer(st, st.borg.need_see_invis) < 48 {
-        return 0;
+        return None;
     }
 
     let floor = |dy: i32, dx: i32| borg_cave_floor_bold(st, y + dy, x + dx);
@@ -2966,29 +3064,22 @@ fn borg_defend_aux_lbeam(st: &mut BorgState, p1: i32) -> i32 {
 
     /* not in a hallway */
     if !hallway {
-        return 0;
+        return None;
     }
 
-    /* Make sure I am not in too much danger */
-    if simulating(st) && p1 > (avoid(st) * 3) / 4 {
-        return 0;
+    /* Make sure I am not in too much danger (the donor tested this only
+     * while simulating; a performed choice passed it) */
+    if p1 > (avoid(st) * 3) / 4 {
+        return None;
     }
 
     /* test the beam function */
-    if !borg_light_beam(st, true) {
-        return 0;
+    if borg_light_beam_dir(st).is_none() {
+        return None;
     }
 
     /* return some value */
-    if simulating(st) {
-        return 10;
-    }
-
-    /* if in a hallway call the Light Beam routine */
-    if borg_light_beam(st, false) {
-        return 10;
-    }
-    0
+    Some((10, ()))
 }
 
 /// The keys and note of a panel shift "as a precaution", with the time
@@ -3119,7 +3210,7 @@ fn borg_defend_panel_shift(st: &mut BorgState) -> bool {
 fn borg_defend_aux_rest(st: &mut BorgState) -> i32 {
     let mut notes = Notes::default();
     let scored = borg_defend_aux_rest_score(st, &mut notes);
-    notes.flush(st);
+    notes.flush_all(st);
     let Some((_, ())) = scored else {
         return 0;
     };
@@ -3354,16 +3445,56 @@ fn borg_defend_aux_tele_away_morgoth(st: &mut BorgState) -> i32 {
 /// Try to get rid of all of the monsters while I build my Sea of Runes
 /// (`borg_defend_aux_banishment_morgoth`).
 fn borg_defend_aux_banishment_morgoth(st: &mut BorgState) -> i32 {
+    let Some((_, (count, ))) = borg_defend_aux_banishment_morgoth_score(st) else {
+        return 0;
+    };
+
+    borg_note(
+        st,
+        &format!("# Attempting to cast Banishment for depth 100.  {} monsters ", count),
+    );
+
+    /* Cast the spell */
+    if borg_spell(st, MASS_BANISHMENT) || borg_spell(st, BANISH_EVIL) {
+        /* Remove this race from the borg_kill */
+        for i in 0..i32::from(st.kills.nxt) {
+            /* Monster */
+            let r_idx = st.kills.kills[i as usize].r_idx;
+
+            /* dead monsters or "player ghosts" */
+            if r_idx == 0 || is_ghost(r_idx) {
+                continue;
+            }
+
+            /* Cant kill uniques like this */
+            if engine::race_flag_has(usize::from(r_idx), RF_UNIQUE) {
+                continue;
+            }
+
+            /* remove this monster */
+            borg_delete_kill(st, i);
+        }
+
+        /* Value */
+        return 1000;
+    }
+
+    0
+}
+
+/// The score of `borg_defend_aux_banishment_morgoth` (Track O, O3): the donor's simulation of it,
+/// with the locals its act part reads. `None` where the donor returned 0.
+fn borg_defend_aux_banishment_morgoth_score(st: &BorgState) -> Option<(i32, (i32, ))> {
     let fail_allowed = 50;
 
     /* Not if Morgoth is not on this level */
     if !st.borg.near.morgoth {
-        return 0;
+        return None;
     }
 
     /* Cant when screwed */
     if screwed(st) {
-        return 0;
+        return None;
     }
 
     /* (C has a disabled "#if 0" glyph count here) */
@@ -3373,12 +3504,14 @@ fn borg_defend_aux_banishment_morgoth(st: &mut BorgState) -> i32 {
 
     /* Do I have the spell? (Banish Evil) */
     if !banishment && !banish_evil {
-        return 0;
+        return None;
     }
 
     /* Nobody around so dont worry */
-    if st.kills.cnt == 0 && simulating(st) {
-        return 0;
+    /* (the donor tested this only while simulating; a performed choice
+     * passed it) */
+    if st.kills.cnt == 0 {
+        return None;
     }
 
     /* Find "nearby" monsters */
@@ -3429,52 +3562,47 @@ fn borg_defend_aux_banishment_morgoth(st: &mut BorgState) -> i32 {
     }
 
     /* No destinations */
-    if count <= 7 && simulating(st) {
-        return 0;
+    /* (the donor tested this only while simulating; a performed choice
+     * passed it) */
+    if count <= 7 {
+        return None;
     }
 
     /* Return a good score to make him do it */
-    if simulating(st) {
-        return 1500;
-    }
-
-    borg_note(
-        st,
-        &format!("# Attempting to cast Banishment for depth 100.  {} monsters ", count),
-    );
-
-    /* Cast the spell */
-    if borg_spell(st, MASS_BANISHMENT) || borg_spell(st, BANISH_EVIL) {
-        /* Remove this race from the borg_kill */
-        for i in 0..i32::from(st.kills.nxt) {
-            /* Monster */
-            let r_idx = st.kills.kills[i as usize].r_idx;
-
-            /* dead monsters or "player ghosts" */
-            if r_idx == 0 || is_ghost(r_idx) {
-                continue;
-            }
-
-            /* Cant kill uniques like this */
-            if engine::race_flag_has(usize::from(r_idx), RF_UNIQUE) {
-                continue;
-            }
-
-            /* remove this monster */
-            borg_delete_kill(st, i);
-        }
-
-        /* Value */
-        return 1000;
-    }
-
-    0
+    Some((1500, (count, )))
 }
 
 /// Sometimes the borg will not fire on Morgoth as he approaches while
 /// tunneling through rock (`borg_defend_aux_light_morgoth`).  The borg
 /// still remembers and assumes that the rock is unknown grid.
 fn borg_defend_aux_light_morgoth(st: &mut BorgState) -> i32 {
+    let Some((_, (best, ))) = borg_defend_aux_light_morgoth_score(st) else {
+        return 0;
+    };
+
+    borg_note(st, &format!("# Attempting to Illuminate a Pathway to ({}, {})", best.y, best.x));
+
+    /* Target Morgoth Grid */
+    let _ = borg_target(st, best, false);
+
+    /* Cast the spell */
+    if borg_spell(st, SPEAR_OF_LIGHT)
+        || borg_spell(st, CLAIRVOYANCE)
+        || borg_spell(st, FUME_OF_MORDOR)
+    {
+        /* Select the target */
+        borg_execute(st, Command::UseTarget);
+
+        /* Value */
+        return 200;
+    }
+
+    0
+}
+
+/// The score of `borg_defend_aux_light_morgoth` (Track O, O3): the donor's simulation of it,
+/// with the locals its act part reads. `None` where the donor returned 0.
+fn borg_defend_aux_light_morgoth_score(st: &BorgState) -> Option<(i32, (loc, ))> {
     let fail_allowed = 50;
     /* C leaves `best` uninitialised; it is only read after a simulation of
      * the same state found Morgoth (count > 0), which sets it */
@@ -3483,17 +3611,17 @@ fn borg_defend_aux_light_morgoth(st: &mut BorgState) -> i32 {
 
     /* Only if on level 100 and in a sea of runes */
     if !st.borg.morgoth_position {
-        return 0;
+        return None;
     }
 
     /* Not if Morgoth is not on this level */
     if !st.borg.near.morgoth {
-        return 0;
+        return None;
     }
 
     /* Cant when screwed */
     if screwed(st) {
-        return 0;
+        return None;
     }
 
     /* Do I have the spell? */
@@ -3501,12 +3629,14 @@ fn borg_defend_aux_light_morgoth(st: &mut BorgState) -> i32 {
         && !borg_spell_okay_fail(st, CLAIRVOYANCE, fail_allowed)
         && !borg_spell_okay_fail(st, FUME_OF_MORDOR, fail_allowed)
     {
-        return 0;
+        return None;
     }
 
     /* Nobody around so dont worry */
-    if st.kills.cnt == 0 && simulating(st) {
-        return 0;
+    /* (the donor tested this only while simulating; a performed choice
+     * passed it) */
+    if st.kills.cnt == 0 {
+        return None;
     }
 
     /* Find "nearby" monsters */
@@ -3553,33 +3683,14 @@ fn borg_defend_aux_light_morgoth(st: &mut BorgState) -> i32 {
     }
 
     /* No destinations */
-    if count <= 0 && simulating(st) {
-        return 0;
+    /* (the donor tested this only while simulating; a performed choice
+     * passed it) */
+    if count <= 0 {
+        return None;
     }
 
     /* Return a good score to make him do it */
-    if simulating(st) {
-        return 500;
-    }
-
-    borg_note(st, &format!("# Attempting to Illuminate a Pathway to ({}, {})", best.y, best.x));
-
-    /* Target Morgoth Grid */
-    let _ = borg_target(st, best, false);
-
-    /* Cast the spell */
-    if borg_spell(st, SPEAR_OF_LIGHT)
-        || borg_spell(st, CLAIRVOYANCE)
-        || borg_spell(st, FUME_OF_MORDOR)
-    {
-        /* Select the target */
-        borg_execute(st, Command::UseTarget);
-
-        /* Value */
-        return 200;
-    }
-
-    0
+    Some((500, (best, )))
 }
 
 /// Simulate/Apply the optimal result of using the given "type" of defense
@@ -3646,15 +3757,30 @@ fn borg_calculate_defense_score(st: &mut BorgState, what: i32, p1: i32) -> i32 {
         BD_TELE_AWAY => borg_defend_aux_tele_away(st, p1),
         BD_GLYPH => borg_defend_aux_glyph_score(st, p1).map_or(0, |(value, _)| value),
         BD_CREATE_DOOR => borg_defend_aux_create_door_score(st, p1).map_or(0, |(value, _)| value),
-        BD_MASS_GENOCIDE => borg_defend_aux_mass_genocide(st, p1),
-        BD_GENOCIDE => borg_defend_aux_genocide(st, p1),
+        BD_MASS_GENOCIDE => borg_defend_aux_mass_genocide_score(st, p1).map_or(0, |(value, _)| value),
+        BD_GENOCIDE => {
+            let mut notes = Notes::default();
+            let value = borg_defend_aux_genocide_score(st, p1, &mut notes).map_or(0, |(value, _)| value);
+            notes.flush(st);
+            value
+        }
         BD_GENOCIDE_NASTIES => borg_defend_aux_genocide_nasties_score(st, p1).map_or(0, |(value, _)| value),
-        BD_EARTHQUAKE => borg_defend_aux_earthquake(st, p1),
-        BD_TPORTLEVEL => borg_defend_aux_teleportlevel(st, p1),
-        BD_DESTRUCTION => borg_defend_aux_destruction(st, p1),
-        BD_BANISHMENT => borg_defend_aux_banishment(st, p1),
+        BD_EARTHQUAKE => borg_defend_aux_earthquake_score(st, p1).map_or(0, |(value, _)| value),
+        BD_TPORTLEVEL => {
+            let mut notes = Notes::default();
+            let value = borg_defend_aux_teleportlevel_score(st, p1, &mut notes).map_or(0, |(value, _)| value);
+            notes.flush(st);
+            value
+        }
+        BD_DESTRUCTION => {
+            let mut notes = Notes::default();
+            let value = borg_defend_aux_destruction_score(st, p1, &mut notes).map_or(0, |(value, _)| value);
+            notes.flush(st);
+            value
+        }
+        BD_BANISHMENT => borg_defend_aux_banishment_score(st, p1).map_or(0, |(value, _)| value),
         BD_DETECT_INVISO => borg_defend_aux_inviso_score(st, p1).map_or(0, |(value, _)| value),
-        BD_LIGHT_BEAM => borg_defend_aux_lbeam(st, p1),
+        BD_LIGHT_BEAM => borg_defend_aux_lbeam_score(st, p1).map_or(0, |(value, _)| value),
         BD_REST => {
             let mut notes = Notes::default();
             let value = borg_defend_aux_rest_score(st, &mut notes).map_or(0, |(value, _)| value);
@@ -3662,8 +3788,8 @@ fn borg_calculate_defense_score(st: &mut BorgState, what: i32, p1: i32) -> i32 {
             value
         }
         BD_TELE_AWAY_MORGOTH => borg_defend_aux_tele_away_morgoth(st),
-        BD_BANISHMENT_MORGOTH => borg_defend_aux_banishment_morgoth(st),
-        BD_LIGHT_MORGOTH => borg_defend_aux_light_morgoth(st),
+        BD_BANISHMENT_MORGOTH => borg_defend_aux_banishment_morgoth_score(st).map_or(0, |(value, _)| value),
+        BD_LIGHT_MORGOTH => borg_defend_aux_light_morgoth_score(st).map_or(0, |(value, _)| value),
         _ => 0,
     }
 }
