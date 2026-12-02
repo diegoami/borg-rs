@@ -1,5 +1,6 @@
 //! Ordered observations made at the native boundary after a draw or effect.
 
+use super::cleanup::CleanupAction;
 use super::disposal::DisposalPath;
 use std::io::{self, Write};
 
@@ -37,6 +38,8 @@ pub(crate) enum Effect {
     RecoveryDraw(i32),
     CombatHealingDraw(i32),
     AttackRoll { draw: i32, threshold: i32 },
+    CleanupCommand { action: CleanupAction, queue_matches: bool },
+    RemovalTrial { equipment_restored: bool, pack_empty: bool },
     DisposalTrial { path: DisposalPath, restored: bool },
     DisposalCommand { path: DisposalPath, consumed: bool, queued: bool },
     JunkTrial { restored: bool },
@@ -85,6 +88,12 @@ impl Effect {
             }
             Self::AttackRoll { draw, threshold } => {
                 writeln!(out, "{{\"event\":\"attack_roll\",\"draw\":{draw},\"threshold\":{threshold}}}")
+            }
+            Self::CleanupCommand { action, queue_matches } => {
+                writeln!(out, "{{\"event\":\"cleanup_command\",\"action\":\"{action:?}\",\"queue_matches\":{queue_matches}}}")
+            }
+            Self::RemovalTrial { equipment_restored, pack_empty } => {
+                writeln!(out, "{{\"event\":\"removal_trial\",\"equipment_restored\":{equipment_restored},\"pack_empty\":{pack_empty}}}")
             }
             Self::DisposalTrial { path, restored } => {
                 writeln!(out, "{{\"event\":\"disposal_trial\",\"path\":\"{path:?}\",\"restored\":{restored}}}")

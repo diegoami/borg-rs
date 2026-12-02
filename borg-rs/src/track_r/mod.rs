@@ -28,6 +28,7 @@ pub(crate) mod inventory_valuation;
 pub(crate) mod power;
 pub(crate) mod prepared;
 pub(crate) mod recovery;
+pub(crate) mod cleanup;
 pub(crate) mod disposal;
 pub(crate) mod junk;
 pub(crate) mod sell_count;
@@ -215,6 +216,9 @@ enum Entry {
     DisposalCheck,
     DisposalValue,
     DisposalRank,
+    CleanupCheck,
+    QuiverCapacity,
+    RemovalPreference,
 }
 
 const ENTRIES: &[Entry] = &[
@@ -364,6 +368,9 @@ const ENTRIES: &[Entry] = &[
     Entry::DisposalCheck,
     Entry::DisposalValue,
     Entry::DisposalRank,
+    Entry::CleanupCheck,
+    Entry::QuiverCapacity,
+    Entry::RemovalPreference,
 ];
 
 impl Entry {
@@ -515,6 +522,9 @@ impl Entry {
             Self::DisposalCheck => "disposal_check",
             Self::DisposalValue => "disposal_value",
             Self::DisposalRank => "disposal_rank",
+            Self::CleanupCheck => "cleanup_check",
+            Self::QuiverCapacity => "quiver_capacity",
+            Self::RemovalPreference => "removal_preference",
         }
     }
 }
@@ -1468,6 +1478,20 @@ pub(crate) fn disposal_check(input: disposal::DisposalCheck, native: fn(disposal
 
 pub(crate) fn disposal_value(input: disposal::DisposalValue, native: fn(disposal::DisposalValue) -> i32) -> i32 {
     decide(Entry::DisposalValue, native(input), || input.score(), || format!("\"{input:?}\""))
+}
+
+pub(crate) fn cleanup_check(input: cleanup::CleanupCheck, native: bool) -> bool {
+    decide(Entry::CleanupCheck, native, || input.applies(), || format!("\"{input:?}\""))
+}
+
+pub(crate) fn quiver_capacity(stack_limit: i32, slots: i32, martial: bool, native: i32) -> i32 {
+    decide(Entry::QuiverCapacity, native, || cleanup::quiver_capacity(stack_limit, slots, martial),
+        || format!("[{stack_limit},{slots},{martial}]"))
+}
+
+pub(crate) fn removal_preference(after: i32, baseline: i32, native: bool) -> bool {
+    decide(Entry::RemovalPreference, native, || cleanup::accepts_removal(after, baseline),
+        || format!("[{after},{baseline}]"))
 }
 
 pub(crate) fn disposal_rank(input: disposal::DisposalCheck, native: fn(disposal::DisposalCheck) -> bool) -> bool {

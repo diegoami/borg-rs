@@ -27,6 +27,8 @@ class GateTests(unittest.TestCase):
             (directory / "messages.log").write_text(
                 "# Dropping junk item\n# Junking 0 gold (full)\n"
                 "# Junking 0 power (slow) value 1\n# Junking 0 power (slow) value 1\n"
+                "# Destroying floor item.\n# Dumping arrow. Bad ammo in quiver.\n"
+                "# Removing hat. Power with: (5) Power w/o (5)\n"
             )
         for arm in ARMS[1:]:
             self.write_receipt(arm, 42)
@@ -39,6 +41,7 @@ class GateTests(unittest.TestCase):
         entries["attack_roll"]["calls"] = 1
         entries["junk_preference"]["calls"] = 1
         entries["disposal_rank"]["calls"] = 3
+        entries["removal_preference"]["calls"] = 1
         entries["wear_preference"]["calls"] = 1
         entries["trade_preference"]["calls"] = 4
         entries["trade_keys"]["calls"] = 4
@@ -104,6 +107,9 @@ class GateTests(unittest.TestCase):
             {"event": "combat_wait", "effect": "NoteMonster"},
             {"event": "combat_wait", "effect": "SetWaiting"},
             {"event": "clear_combat_waiting", "waiting": False},
+            *({"event": "cleanup_command", "action": action, "queue_matches": True}
+              for action in ("Floor", "Quiver", "Equipment")),
+            {"event": "removal_trial", "equipment_restored": True, "pack_empty": True},
             *({"event": "disposal_trial", "path": path, "restored": True}
               for path in ("Space", "Overweight", "Overweight")),
             *({"event": "disposal_command", "path": path, "consumed": consumed, "queued": True}
@@ -270,9 +276,19 @@ class GateTests(unittest.TestCase):
         receipt.write_text(receipt.read_text().replace('"restored": 5', '"restored": 31'))
         self.assertFalse(self.gate())
 
+    def test_injected_removal_trial_leaves_pack_occupied(self):
+        receipt = self.dirs["switch"] / EFFECTS_LOG
+        receipt.write_text(receipt.read_text().replace('"pack_empty": true', '"pack_empty": false'))
+        self.assertFalse(self.gate())
+        report = json.loads((self.output / "comparison.json").read_text())
+        self.assertTrue(any("removal trial did not restore" in failure for failure in report["failures"]))
+
     def test_injected_wear_trial_leaves_equipment_displaced(self):
         receipt = self.dirs["switch"] / EFFECTS_LOG
-        receipt.write_text(receipt.read_text().replace('"equipment_restored": true', '"equipment_restored": false'))
+        receipt.write_text(receipt.read_text().replace(
+            '"event": "wear_trial", "pack_restored": true, "equipment_restored": true',
+            '"event": "wear_trial", "pack_restored": true, "equipment_restored": false',
+        ))
         self.assertFalse(self.gate())
         report = json.loads((self.output / "comparison.json").read_text())
         self.assertTrue(any("wear trial did not restore its slots" in failure for failure in report["failures"]))
