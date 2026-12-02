@@ -29,7 +29,10 @@ use crate::borg_cave_util::{
 use crate::borg_cave_light::BORG_LIGHT;
 use crate::borg_cave_view::BORG_VIEW;
 use crate::borg_danger::{borg_danger, borg_danger_one_kill};
-use crate::borg_fight_attack::{borg_attack_aux_launch, borg_attack_aux_spell_bolt};
+use crate::borg_fight_attack::{
+    borg_attack_aux_launch, borg_attack_aux_launch_score, borg_attack_aux_spell_bolt,
+    borg_attack_aux_spell_bolt_score, FightScratch,
+};
 use crate::borg_io::borg_note_bytes;
 use crate::borg_magic::{borg_primarily_caster, borg_spell_okay};
 use crate::borg_projection::{borg_distance, borg_los, borg_projectable};
@@ -2035,6 +2038,28 @@ pub fn borg_flow_kill(st: &mut BorgState, viewable: bool, nearness: i32) -> bool
 /// The borg can take a shot from a distance (`borg_has_distance_attack`)
 fn borg_has_distance_attack(st: &mut BorgState) -> bool {
     let max_range = i32::from(engine::z_info().max_range);
+
+    /* Donor defect (borg-rs#251): these calls only score while the simulate
+     * flag the last fight decision left is set, and act when it is clear.
+     * Track O keeps that: it reads the flag here and calls the scores or
+     * the performs. */
+    if st.traits.simulate {
+        let mut sc = FightScratch::scoring(st);
+        // line up Magic Missile shots (covers Mages)
+        let found = borg_attack_aux_spell_bolt_score(
+            st, &mut sc, MAGIC_MISSILE, 0, 10, BORG_ATTACK_MISSILE as i32, max_range, false,
+        )
+        .is_some_and(|(value, _)| value > 0)
+            // line up Nether Bolt shots (covers Necromancers)
+            || borg_attack_aux_spell_bolt_score(
+                st, &mut sc, NETHER_BOLT, 0, 10, BORG_ATTACK_NETHER as i32, max_range, false,
+            )
+            .is_some_and(|(value, _)| value > 0)
+            // or arrows (covers warrior/ranger/paladins/rogues)
+            || borg_attack_aux_launch_score(st, &mut sc).is_some_and(|(value, _)| value > 0);
+        sc.end_scoring(st);
+        return found;
+    }
 
     // line up Magic Missile shots (covers Mages)
     if borg_attack_aux_spell_bolt(

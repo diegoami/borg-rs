@@ -50,6 +50,7 @@ use crate::headers::list_terrain_h::{
     FEAT_RUBBLE,
 };
 use crate::borg::Borg;
+use crate::borg_fight_attack::TpOther;
 use crate::borg_trait::TraitState;
 use crate::state::BorgState;
 use crate::engine;
@@ -135,13 +136,19 @@ impl SpellFlags {
 pub(crate) struct Me<'a> {
     pub borg: &'a Borg,
     pub traits: &'a TraitState,
+    /// The monsters a Teleport Other being scored would remove: the danger
+    /// leaves them out. Empty outside such a score (the donor's live list
+    /// was always empty there).
+    pub tp_other: &'a TpOther,
 }
 
 impl<'a> Me<'a> {
     pub(crate) fn of(st: &'a BorgState) -> Self {
-        Me { borg: &st.borg, traits: &st.traits }
+        Me { borg: &st.borg, traits: &st.traits, tp_other: &NO_TP_OTHER }
     }
 }
+
+static NO_TP_OTHER: TpOther = TpOther::empty();
 
 /// `borg_danger_one_kill` with the live records (see [`borg_danger_one_kill_as`]).
 #[allow(clippy::too_many_arguments)]
@@ -2151,11 +2158,11 @@ fn danger_one_kill(
     // Skip certain monster indexes.
     // These have been listed mainly in Teleport Other
     // checks in borg6.c in the defense maneuvers.
-    let tp_other_n = st.fight_attack.tp_other_n;
+    let tp_other_n = me.tp_other.n;
     if tp_other_n != 0 {
         for ii in 0..i32::from(tp_other_n) {
             // Is the current danger check same as a saved monster index?
-            if i == st.fight_attack.tp_other_index[ii as usize] {
+            if i == me.tp_other.index[ii as usize] {
                 return 0;
             }
         }

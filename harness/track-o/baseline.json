@@ -33,9 +33,14 @@
         "reason": "Notes: as flush, with the notes the donor wrote only when performing"
       },
       {
-        "file": "borg_fight_defend.rs",
-        "fn": "borg_calculate_defense_score",
-        "reason": "transitional (O3): takes &mut until borg_defend_aux_tele_away and _tele_away_morgoth are split; then &BorgState"
+        "file": "borg_fight_attack.rs",
+        "fn": "borg_attack_aux_spell_bolt_reserve_score",
+        "reason": "O3: scores with the mana raised on the live state and restores it, as the donor did (the spell checks read the live trait)"
+      },
+      {
+        "file": "borg_fight_attack.rs",
+        "fn": "attack_score_mut",
+        "reason": "O3: dispatches the one score above that needs the live state"
       }
     ],
     "keypress": [
@@ -49,12 +54,12 @@
   "measures": {
     "engine_in_borg": 990,
     "engine_rng": 33,
-    "fn_mut_state": 579,
-    "fn_ref_state": 333,
-    "goal_writes": 200,
+    "fn_mut_state": 569,
+    "fn_ref_state": 370,
+    "goal_writes": 198,
     "keypress": 0,
-    "note_with_state": 352,
+    "note_with_state": 348,
     "notice": 52,
-    "simulating": 41
+    "simulating": 0
   }
 }
