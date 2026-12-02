@@ -34,6 +34,7 @@ pub(crate) mod item_maintenance;
 pub(crate) mod magic_play;
 pub(crate) mod floor_items;
 pub(crate) mod monster_pursuit;
+pub(crate) mod monster_aim;
 pub(crate) mod stair_prep;
 pub(crate) mod permanent_buffs;
 pub(crate) mod decurse;
@@ -235,6 +236,9 @@ enum Entry {
     MagicTestPrompt,
     BuffOrder,
     MonsterPursuitCheck,
+    MonsterAimCheck,
+    MonsterAimSources,
+    MonsterAimOffsets,
     MonsterPursuitStair,
     MonsterPursuitHallCheck,
     MonsterPursuitHallStep,
@@ -419,6 +423,9 @@ const ENTRIES: &[Entry] = &[
     Entry::MagicTestPrompt,
     Entry::BuffOrder,
     Entry::MonsterPursuitCheck,
+    Entry::MonsterAimCheck,
+    Entry::MonsterAimSources,
+    Entry::MonsterAimOffsets,
     Entry::MonsterPursuitStair,
     Entry::MonsterPursuitHallCheck,
     Entry::MonsterPursuitHallStep,
@@ -605,6 +612,9 @@ impl Entry {
             Self::MagicTestPrompt => "magic_test_prompt",
             Self::BuffOrder => "buff_order",
             Self::MonsterPursuitCheck => "monster_pursuit_check",
+            Self::MonsterAimCheck => "monster_aim_check",
+            Self::MonsterAimSources => "monster_aim_sources",
+            Self::MonsterAimOffsets => "monster_aim_offsets",
             Self::MonsterPursuitStair => "monster_pursuit_stair",
             Self::MonsterPursuitHallCheck => "monster_pursuit_hall_check",
             Self::MonsterPursuitHallStep => "monster_pursuit_hall_step",
@@ -1642,6 +1652,18 @@ pub(crate) fn stair_prep_spells(prep: stair_prep::Prep, native: stair_prep::Spel
 
 pub(crate) fn stair_prep_rest(prep: stair_prep::Prep, native: permanent_buffs::Rest) -> permanent_buffs::Rest {
     decide(Entry::StairPrepRest, native, || prep.rest(), || format!("\"{prep:?}\""))
+}
+
+pub(crate) fn monster_aim_check(input: monster_aim::Check, native: bool) -> bool {
+    decide(Entry::MonsterAimCheck, native, || input.allowed(), || format!("\"{input:?}\""))
+}
+
+pub(crate) fn monster_aim_sources(native: monster_aim::Sources) -> monster_aim::Sources {
+    decide(Entry::MonsterAimSources, native, monster_aim::sources, || "null".into())
+}
+
+pub(crate) fn monster_aim_offsets(native: monster_aim::Offsets) -> monster_aim::Offsets {
+    decide(Entry::MonsterAimOffsets, native, monster_aim::offsets, || "null".into())
 }
 
 pub(crate) fn monster_pursuit_check(input: monster_pursuit::Check, native: bool) -> bool {

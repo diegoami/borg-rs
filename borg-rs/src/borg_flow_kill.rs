@@ -66,6 +66,7 @@ use crate::headers::z_type_h::loc;
 use crate::state::BorgState;
 use crate::track_r::{self, effects::Effect};
 use crate::track_r::monster_pursuit::{Check, HallCheck, HallState, HallStep};
+use crate::track_r::monster_aim::{Check as AimCheck, Offsets, Source as AimSource, Sources};
 use crate::{borg_flow, borg_flow_misc};
 
 /// `GOAL_KILL`, `GOAL_DIGGING` (borg-flow.h)
@@ -2006,143 +2007,94 @@ pub fn borg_flow_kill(st: &mut BorgState, viewable: bool, nearness: i32) -> bool
     moved
 }
 
-/// The borg can take a shot from a distance (`borg_has_distance_attack`)
+const NATIVE_AIM_SOURCES: Sources = Sources([AimSource::MagicMissile, AimSource::NetherBolt, AimSource::Launcher]);
+
+/// Test the available ranged attacks in the donor's order.
 fn borg_has_distance_attack(st: &mut BorgState) -> bool {
     let max_range = i32::from(engine::z_info().max_range);
-
-    // line up Magic Missile shots (covers Mages)
-    if borg_attack_aux_spell_bolt(
-        st,
-        MAGIC_MISSILE,
-        0,
-        10,
-        BORG_ATTACK_MISSILE as i32,
-        max_range,
-        false,
-    ) > 0
-    {
-        return true;
-    }
-
-    // line up Nether Bolt shots (covers Necromancers)
-    if borg_attack_aux_spell_bolt(
-        st,
-        NETHER_BOLT,
-        0,
-        10,
-        BORG_ATTACK_NETHER as i32,
-        max_range,
-        false,
-    ) > 0
-    {
-        return true;
-    }
-
-    // or arrows (covers warrior/ranger/paladins/rogues)
-    if borg_attack_aux_launch(st) > 0 {
-        return true;
-    }
-
-    false
+    track_r::monster_aim_sources(NATIVE_AIM_SOURCES).0.into_iter().any(|source| {
+        let score = match source {
+            AimSource::MagicMissile => borg_attack_aux_spell_bolt(
+                st, MAGIC_MISSILE, 0, 10, BORG_ATTACK_MISSILE as i32, max_range, false,
+            ),
+            AimSource::NetherBolt => borg_attack_aux_spell_bolt(
+                st, NETHER_BOLT, 0, 10, BORG_ATTACK_NETHER as i32, max_range, false,
+            ),
+            AimSource::Launcher => borg_attack_aux_launch(st),
+        };
+        track_r::monster_aim_check(AimCheck::Worthwhile { score }, score > 0)
+    })
 }
 
-/// Take a couple of steps to line up a shot (`borg_flow_kill_aim`)
-pub fn borg_flow_kill_aim(st: &mut BorgState, viewable: bool) -> bool {
-    let s_c_y = st.borg.c.y;
-    let s_c_x = st.borg.c.x;
-
-    // Efficiency -- Nothing to kill
-    if st.kills.cnt == 0 {
-        return false;
-    }
-
-    // Sometimes we loop on this if we back up to a point where
-    // the monster is out of site
-    if st.borg.antibounce_count > 500 {
-        return false;
-    }
-
-    // Not if Weak from hunger or no food
-    if st.borg.tr(BI_ISHUNGRY) != 0 || st.borg.tr(BI_ISWEAK) != 0 || st.borg.tr(BI_FOOD) == 0 {
-        return false;
-    }
-
-    // If you can shoot from where you are, don't bother reaiming
-    if borg_has_distance_attack(st) {
-        return false;
-    }
-
-    // Consider each adjacent spot
-    for o_x in -2..=2 {
-        for o_y in -2..=2 {
-            // borg_attack would have already checked
-            // for a shot from where I currently am
-            if o_x == 0 && o_y == 0 {
-                continue;
-            }
-
-            // XXX  Mess with where the program thinks the player is
-            st.borg.c.x = s_c_x + o_x;
-            st.borg.c.y = s_c_y + o_y;
-
-            // avoid screen edges
-            if st.borg.c.x > AUTO_MAX_X - 2
-                || st.borg.c.x < 2
-                || st.borg.c.y > AUTO_MAX_Y - 2
-                || st.borg.c.y < 2
-            {
-                continue;
-            }
-
-            // Make sure we do not end up next to a monster (all slots
-            // from 0, dead ones included, as in C)
-            let nxt = i32::from(st.kills.nxt);
-            let mut i = 0;
-            while i < nxt {
-                if engine::distance(st.borg.c, st.kills.kills[i as usize].pos) == 1 {
-                    break;
-                }
+fn native_aim_offsets() -> Offsets {
+    let mut offsets = [(0, 0); 24];
+    let mut i = 0;
+    for dx in -2..=2 {
+        for dy in -2..=2 {
+            if dx != 0 || dy != 0 {
+                offsets[i] = (dx, dy);
                 i += 1;
-            }
-            if i != nxt {
-                continue;
-            }
-
-            // Check for a distance attack from here
-            if borg_has_distance_attack(st) {
-                // Clear the flow codes
-                borg_flow::borg_flow_clear(st);
-
-                // Enqueue the grid
-                let (cy, cx) = (st.borg.c.y, st.borg.c.x);
-                borg_flow::borg_flow_enqueue_grid(st, cy, cx);
-
-                // restore the saved player position
-                st.borg.c.x = s_c_x;
-                st.borg.c.y = s_c_y;
-
-                // Spread the flow
-                borg_flow::borg_flow_spread(st, 5, true, !viewable, false, -1, false);
-
-                // Attempt to Commit the flow
-                if !borg_flow::borg_flow_commit(st, c"targetable position", i32::from(GOAL_KILL)) {
-                    return false;
-                }
-
-                // Take one step
-                if !borg_flow::borg_flow_old(st, i32::from(GOAL_KILL)) {
-                    return false;
-                }
-
-                return true;
             }
         }
     }
+    Offsets(offsets)
+}
 
-    // restore the saved player position
-    st.borg.c.x = s_c_x;
-    st.borg.c.y = s_c_y;
+fn can_look_for_aim(st: &BorgState) -> bool {
+    let monsters = st.kills.cnt != 0;
+    let bounce = i32::from(st.borg.antibounce_count);
+    let hungry = monsters && bounce <= 500 && st.borg.tr(BI_ISHUNGRY) != 0;
+    let weak = monsters && bounce <= 500 && !hungry && st.borg.tr(BI_ISWEAK) != 0;
+    let food = if monsters && bounce <= 500 && !hungry && !weak { st.borg.tr(BI_FOOD) } else { 0 };
+    track_r::monster_aim_check(
+        AimCheck::Ready { monsters, bounce, hungry, weak, food },
+        monsters && bounce <= 500 && !(hungry || weak || food == 0),
+    )
+}
 
+/// Take a couple of steps to line up a shot.
+pub fn borg_flow_kill_aim(st: &mut BorgState, viewable: bool) -> bool {
+    let saved = st.borg.c;
+    if !can_look_for_aim(st) || borg_has_distance_attack(st) {
+        return false;
+    }
+
+    for (dx, dy) in track_r::monster_aim_offsets(native_aim_offsets()).0 {
+        let (x, y) = (saved.x + dx, saved.y + dy);
+        st.borg.c.x = x;
+        st.borg.c.y = y;
+        if !track_r::monster_aim_check(
+            AimCheck::Position { x, y, width: AUTO_MAX_X, height: AUTO_MAX_Y },
+            !(x > AUTO_MAX_X - 2 || x < 2 || y > AUTO_MAX_Y - 2 || y < 2),
+        ) {
+            continue;
+        }
+
+        // Include slot zero and dead entries in the adjacency test.
+        let adjacent_monster = (0..i32::from(st.kills.nxt)).any(|i| {
+            engine::distance(st.borg.c, st.kills.kills[i as usize].pos) == 1
+        });
+        if !track_r::monster_aim_check(AimCheck::Clear { adjacent_monster }, !adjacent_monster)
+            || !borg_has_distance_attack(st)
+        {
+            continue;
+        }
+
+        borg_flow::borg_flow_clear(st);
+        let (cy, cx) = (st.borg.c.y, st.borg.c.x);
+        borg_flow::borg_flow_enqueue_grid(st, cy, cx);
+        st.borg.c = saved;
+        let restored = st.borg.c.x == saved.x && st.borg.c.y == saved.y;
+        borg_flow::borg_flow_spread(st, 5, true, !viewable, false, -1, false);
+        let committed = borg_flow::borg_flow_commit(st, c"targetable position", i32::from(GOAL_KILL));
+        let moved = committed && borg_flow::borg_flow_old(st, i32::from(GOAL_KILL));
+        track_r::observe(Effect::MonsterAim { restored, found: true, committed, moved });
+        return moved;
+    }
+
+    st.borg.c = saved;
+    let restored = st.borg.c.x == saved.x && st.borg.c.y == saved.y;
+    track_r::observe(Effect::MonsterAim { restored, found: false, committed: false, moved: false });
     false
 }
 

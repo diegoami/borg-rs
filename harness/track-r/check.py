@@ -57,6 +57,7 @@ ENTRIES = (
     "use_check", "use_order", "use_plan",
     "maintenance_check", "identify_score", "maintenance_plan",
     "buff_order", "resistance_activation_order", "buff_gate", "buff_failure", "buff_preference", "buff_result",
+    "monster_aim_check", "monster_aim_sources", "monster_aim_offsets",
     "monster_pursuit_check", "monster_pursuit_stair", "monster_pursuit_hall_check", "monster_pursuit_hall_step",
     "floor_item_check", "floor_item_stair", "floor_item_capacity", "floor_item_flow", "exploration_leash", "route_leash",
     "stair_prep_order", "stair_prep_check", "stair_prep_failure", "stair_prep_spells", "stair_prep_rest",
@@ -72,6 +73,7 @@ SAVED_COVERAGE = frozenset({
     "quiver_capacity", "removal_preference", "identify_score", "maintenance_plan",
     "decurse_methods", "decurse_target", "magic_test_prompt",
     "buff_order", "resistance_activation_order", "buff_failure", "buff_preference", "buff_result",
+    "monster_aim_sources", "monster_aim_offsets",
 })
 OPTIONAL_DUNGEON_COVERAGE = frozenset({"money_rest", "money_movement", "excavation_plan"})
 FORMULA_COVERAGE = frozenset({"formula_adjustments", "book_power"})
@@ -103,7 +105,7 @@ MAINTENANCE_EFFECTS = ("maintenance_Identify", "maintenance_Armour", "maintenanc
                        "maintenance_Damage", "maintenance_Brand")
 MAGIC_EFFECTS = ("magic_study_explicit", "magic_study_random", "magic_test_prompt", "magic_test_SelfTarget")
 FLOOR_FLOW_NOTES = {"Collect": b"# Flowing toward item at cost ", "StairScum": b"# Flowing toward Scum item at cost "}
-SAVED_EFFECTS = ("monster_pursuit_flow", "floor_item_Collect", "floor_item_StairScum", "buff_selected", *MAGIC_EFFECTS, "decurse_selection", "maintenance_Identify", "maintenance_Armour", *ITEM_USE_EFFECTS, *CLEANUP_NOTES, "removal_trial", "junk_trial", "junk_command", "disposal_trial",
+SAVED_EFFECTS = ("monster_aim_flow", "monster_pursuit_flow", "floor_item_Collect", "floor_item_StairScum", "buff_selected", *MAGIC_EFFECTS, "decurse_selection", "maintenance_Identify", "maintenance_Armour", *ITEM_USE_EFFECTS, *CLEANUP_NOTES, "removal_trial", "junk_trial", "junk_command", "disposal_trial",
                  "disposal_Space", "disposal_Overweight_consume", "disposal_Overweight_drop", "clear_combat_waiting", "wear_trial", "wear_command", "flow_tie_draw", "flow_cache_reset", "recall_wait",
                  "trade_Buy", "trade_Sell", "trade_TakeFromHome", "trade_DepositAtHome",
                  "command_Buy", "command_Sell", "command_TakeFromHome", "command_DepositAtHome",
@@ -396,6 +398,7 @@ def effect_receipt(path, policy_calls):
                            "trade_DepositAtHome", "trade_command", "command_Buy", "command_Sell",
                            "command_TakeFromHome", "command_DepositAtHome", "flow_tie_draw", "flow_cache_reset",
                            "monster_pursuit_attempt", "monster_pursuit_flow",
+                           "monster_aim_search", "monster_aim_flow", "monster_aim_no_target",
                            "stair_prep_selected", "stair_prep_low_heroism",
                            "floor_item_flow", "floor_item_Collect", "floor_item_StairScum",
                            "buff_selected", *MAGIC_EFFECTS, "decurse_selection", *MAINTENANCE_EFFECTS, *ITEM_USE_EFFECTS, *CLEANUP_NOTES, "removal_trial", "disposal_trial", "disposal_Space", "disposal_Overweight",
@@ -447,6 +450,14 @@ def effect_receipt(path, policy_calls):
                         or not 0 <= before <= mask or raised != mask or restored != before):
                     raise ValueError(f"{path}: resistance projection did not restore its flags")
                 counts[kind] += 1
+            elif kind == "monster_aim":
+                found, committed, moved = (event[name] for name in ("found", "committed", "moved"))
+                if (event["restored"] is not True or any(type(value) is not bool for value in (found, committed, moved))
+                        or (committed and not found) or (moved and not committed)):
+                    raise ValueError(f"{path}: monster aim did not restore the player position or executed out of order")
+                counts["monster_aim_search"] += 1
+                counts["monster_aim_flow"] += int(committed)
+                counts["monster_aim_no_target"] += int(not found)
             elif kind == "monster_pursuit":
                 count, committed, moved = (event[name] for name in ("count", "committed", "moved"))
                 if (type(count) is not int or count < 1 or type(committed) is not bool
@@ -652,6 +663,7 @@ def effect_receipt(path, policy_calls):
                            ("combat_cures", "combat_cure"),
                            ("resistance_projection", "resistance_projection"),
                            ("combat_wait", "attack_wait_effects"),
+                           ("monster_aim_search", "monster_aim_offsets"),
                            ("stair_prep_selected", "stair_prep_rest"),
                            ("floor_item_flow", "floor_item_flow"),
                            ("magic_test_prompt", "magic_test_prompt"),
@@ -707,7 +719,7 @@ def comparison(paths, builds, diff, output, outcomes, planned_cells, required_en
                 else:
                     counts = receipt(directory / "track-r.json", arm)
                     effects = effect_receipt(directory / EFFECTS_LOG, counts)
-                    if {"junk_command", "removal_trial", "recharge_staff", "maintenance_Identify", "buff_selected", "floor_item_Collect", "stair_prep_selected", "monster_pursuit_flow"}.intersection(required_effects):
+                    if {"junk_command", "removal_trial", "recharge_staff", "maintenance_Identify", "buff_selected", "floor_item_Collect", "stair_prep_selected", "monster_pursuit_flow", "monster_aim_flow"}.intersection(required_effects):
                         messages = (directory / "messages.log").read_bytes()
                     if "junk_command" in required_effects:
                         if messages.count(b"# Dropping junk ") != effects["counts"]["junk_command"]:
@@ -733,11 +745,12 @@ def comparison(paths, builds, diff, output, outcomes, planned_cells, required_en
                     if "stair_prep_selected" in required_effects:
                         if messages.count(b" before leaving level.") != effects["counts"]["stair_prep_selected"]:
                             raise ValueError(f"{directory}: expected one completed preparation per departure spell note")
-                    if {"floor_item_Collect", "monster_pursuit_flow"}.intersection(required_effects):
+                    if {"floor_item_Collect", "monster_pursuit_flow", "monster_aim_flow"}.intersection(required_effects):
                         # Captured saves can carry old notes marked with a zero key and turn.
                         replayed = [line for line in messages.splitlines() if not line.startswith(b"0 0 ")]
                         flow_notes = {f"floor_item_{purpose}": note for purpose, note in FLOOR_FLOW_NOTES.items()}
                         flow_notes["monster_pursuit_flow"] = b"# Flowing toward kill at cost "
+                        flow_notes["monster_aim_flow"] = b"# Flowing toward targetable position at cost "
                         for effect, note in flow_notes.items():
                             if effect in required_effects and sum(note in line for line in replayed) != effects["counts"][effect]:
                                 raise ValueError(f"{directory}: expected one commit for each {effect}")
