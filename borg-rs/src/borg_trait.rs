@@ -710,6 +710,7 @@ impl Trials {
     /// again (see [`end_trials`]).
     pub(crate) fn end(&mut self, st: &mut BorgState) {
         notice_item_marks(&mut self.items);
+        keep_trial_home(st, self.last.as_ref());
         if st.borg.tr(BI_MAXDEPTH) >= 99 {
             let mut kit = Kit::copy_of(st);
             kit.items.clone_from(&self.items);
@@ -773,10 +774,12 @@ pub(crate) fn notice_item_marks(items: &mut [crate::borg_item::BorgItem]) {
 /// The end of a sequence of trials, where the donor's restoring notice
 /// recomputed the live records from the live inventory: the converted
 /// trials left them as they were, so only the notice's equipment writes are
-/// made again ([`notice_item_marks`]), the home counts reset
-/// ([`notice_home_counts`]) and the last trial's loadout dropped.
+/// made again ([`notice_item_marks`]), the home counts are those of the last
+/// trial ([`keep_trial_home`]) or, from max depth 99, recomputed
+/// ([`notice_home_counts`]), and the last trial's loadout is dropped.
 pub(crate) fn end_trials(st: &mut BorgState, last: &mut Option<Kit>, what: &str) {
     notice_item_marks(&mut st.items.items);
+    keep_trial_home(st, last.as_ref());
     notice_home_counts(st);
     #[cfg(feature = "track-o-shadow")]
     crate::borg_shadow::restoring_notice(st, last.as_ref(), true, what);
@@ -789,6 +792,17 @@ pub(crate) fn end_trials(st: &mut BorgState, last: &mut Option<Kit>, what: &str)
 pub(crate) fn leave_trials(st: &mut BorgState, last: &mut Option<Kit>) {
     if let Some(k) = last.take() {
         k.leave(st);
+    }
+}
+
+/// The home counts the last trial computed: a trial's power examines the
+/// home when it evaluates the preparedness for depth 82 and deeper, and the
+/// donor's restoring notice recomputes the home counts only from max depth
+/// 99 (see [`notice_home_counts`]), so below that the donor's live home
+/// counts stayed as the last trial left them.
+pub(crate) fn keep_trial_home(st: &mut BorgState, last: Option<&Kit>) {
+    if let Some(k) = last {
+        st.home.clone_from(&k.home);
     }
 }
 

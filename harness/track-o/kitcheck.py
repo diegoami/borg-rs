@@ -45,9 +45,12 @@ STRICT = re.compile(
 )
 # On a candidate loadout the rest of the Borg record is the live one (the
 # loadout is a copy); only the loadout's own fields may not be read live.
+# (A write is not a read: `st.x.f = ...` and `&mut st.x` write the live
+# record, as the donor's code did; only reads must come from the loadout.)
 LOADOUT = re.compile(
-    r"\bst\.borg\.(?:tr\b|trait_\b|has\b|activation\b|need_statgain\b|amt_statgain\b|amt_book\b)"
-    r"|\bst\.(?:items\b(?!\.safe_items)|traits\b|trait_swap\b|home\b)"
+    r"(?<!&mut )\bst\.borg\.(?:tr\b|trait_\b|has\b|activation\b|need_statgain\b|amt_statgain\b|amt_book\b)"
+    r"(?!(?:\[[^]]*\])?(?:\.\w+)?\s*[-+|]?=[^=])"
+    r"|(?<!&mut )\bst\.(?:items\b(?!\.safe_items)|traits\b|trait_swap\b|home\b)(?!(?:\.\w+)*\s*[-+|]?=[^=])"
     r"|\bBorgState\s*\{[^}]*\b(?:borg|items|traits|trait_swap)\b"
     r"|\bMe::of\s*\(|\bKit::(?:take|copy_of)\s*\("
 )
