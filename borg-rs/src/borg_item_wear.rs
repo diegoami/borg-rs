@@ -22,8 +22,9 @@
 //! pack hole holding the old equipment reads the candidate's `desc` while
 //! the candidate is worn (review of 4c06cec08, finding 1).
 
+use crate::borg_danger::Me;
+use crate::borg_trait::Kit;
 use crate::borg::BorgBest;
-use crate::borg_danger::borg_danger;
 use crate::borg_inventory::{borg_first_empty_inventory_slot, borg_item_worth_id, borg_wield_slot};
 use crate::borg_execute::{borg_execute, Command};
 use crate::borg_io::{borg_note, borg_note_bytes};
@@ -101,8 +102,13 @@ fn randarts() -> bool {
 
 /// `borg_danger(borg.c.y, borg.c.x, 1, true, false)`: the danger here.
 fn danger_here(st: &BorgState) -> i32 {
+    danger_here_as(st, &Me::of(st))
+}
+
+/// `danger_here` with the Borg's records from `me`.
+fn danger_here_as(st: &BorgState, me: &Me) -> i32 {
     let (y, x) = (st.borg.c.y, st.borg.c.x);
-    borg_danger(st, y, x, 1, true, false)
+    crate::borg_danger::borg_danger_as(st, me, y, x, 1, true, false)
 }
 
 /// `memcpy(&borg_items[to], &safe_items[from], sizeof(borg_item))`
@@ -781,9 +787,50 @@ pub fn borg_backup_swap(st: &mut BorgState, p: i32) -> bool {
     false
 }
 
-/// Wear `safe_items[i]` in `slot` (the old item goes to `hole`), evaluate
-/// power and danger, then restore (`borg_wear_stuff`'s trial block).
-fn wear_trial(st: &mut BorgState, hole: i32, slot: i32, i: i32) -> (i32, i32) {
+/// Wear `safe_items[i]` in `slot` (the old item goes to `hole`) and
+/// evaluate power and danger (`borg_wear_stuff`'s trial block), on a
+/// candidate loadout: the live inventory is not changed. The donor wore the
+/// candidate in the live inventory and restored the items but not the
+/// traits; the candidate loadout goes to `last`, which stands for what the
+/// donor's live records held until its restoring notice.
+fn wear_trial(st: &mut BorgState, last: &mut Option<Kit>, hole: i32, slot: i32, i: i32) -> (i32, i32) {
+    #[cfg(feature = "track-o-shadow")]
+    let (donor_r, donor) = crate::borg_shadow::run_donor(st, last.as_ref(), |st| wear_trial_donor(st, hole, slot, i));
+
+    let mut kit = Kit::effective(st, last.as_ref());
+    let safe = &st.items.safe_items;
+
+    /* Take off old item */
+    kit.items[hole as usize] = safe[slot as usize];
+
+    /* Wear new item */
+    kit.items[slot as usize] = safe[i as usize];
+
+    /* Only a single item */
+    kit.items[slot as usize].iqty = 1;
+
+    /* Reduce the inventory quantity by one */
+    let q = &mut kit.items[i as usize].iqty;
+    *q = q.wrapping_sub(1);
+
+    /* Examine the inventory */
+    kit.notice(st, true);
+
+    /* Evaluate the inventory */
+    let p = kit.power(st);
+
+    /* Evaluate local danger */
+    let d = danger_here_as(st, &kit.me());
+
+    *last = Some(kit);
+    #[cfg(feature = "track-o-shadow")]
+    crate::borg_shadow::compare(st, last.as_ref(), &donor, "wear_trial", &[(donor_r.0, p), (donor_r.1, d)]);
+    (p, d)
+}
+
+/// The donor's trial (see `wear_trial`), for the shadow check.
+#[cfg(feature = "track-o-shadow")]
+fn wear_trial_donor(st: &mut BorgState, hole: i32, slot: i32, i: i32) -> (i32, i32) {
     /* Take off old item */
     from_safe(st, hole, slot);
 
@@ -831,6 +878,9 @@ pub fn borg_wear_stuff(st: &mut BorgState) -> bool {
     let mut b_ii: i32 = -1;
 
     let mut fix = false;
+
+    /* The loadout of the last trial (what the donor's live records held) */
+    let mut last: Option<Kit> = None;
 
     /* Start with current power */
     let mut b_p: i32 = st.borg.power;
@@ -914,7 +964,7 @@ pub fn borg_wear_stuff(st: &mut BorgState) -> bool {
 
         /* Do not wear certain items if I am over weight limit.  It induces
          * loops */
-        if st.borg.tr(BI_ISENCUMB) != 0 {
+        if Kit::view(st, last.as_ref()).borg.tr(BI_ISENCUMB) != 0 {
             /* Compare Str bonuses */
             let m = OBJ_MOD_STR as usize;
             if st.items.items[slot as usize].modifiers[m] > item.modifiers[m] {
@@ -923,7 +973,7 @@ pub fn borg_wear_stuff(st: &mut BorgState) -> bool {
         }
 
         /* Obtain danger */
-        let danger = danger_here(st);
+        let danger = danger_here_as(st, &Kit::view(st, last.as_ref()));
 
         /* If this is a ring and both hands are full, then check each hand
          * and compare the two.  If needed the tight ring can be removed then
@@ -938,7 +988,7 @@ pub fn borg_wear_stuff(st: &mut BorgState) -> bool {
         {
             /* Fix later */
             fix = true;
-            let (mut p, d) = wear_trial(st, hole, slot, i);
+            let (mut p, d) = wear_trial(st, &mut last, hole, slot, i);
 
             /* Need to be careful not to put the One Ring onto
              * the Left Hand
@@ -973,7 +1023,7 @@ pub fn borg_wear_stuff(st: &mut BorgState) -> bool {
                 for ii in right..=left {
                     /* Does One Ring need to be handled here? */
                     fix = true;
-                    let (mut p, d) = wear_trial(st, hole, ii, i);
+                    let (mut p, d) = wear_trial(st, &mut last, hole, ii, i);
 
                     /* Need to be careful not to put the One Ring onto
                      * the Left Hand
@@ -1001,10 +1051,14 @@ pub fn borg_wear_stuff(st: &mut BorgState) -> bool {
         } /* Random ring check */
     } /* end scanning inventory */
 
-    /* Restore bonuses */
+    /* Restore bonuses: the trials left the live records as they were (the
+     * donor's restoring notice recomputed them from the live inventory) */
+    #[cfg(feature = "track-o-shadow")]
     if fix {
-        crate::borg_trait::borg_notice(st, true);
+        crate::borg_shadow::restoring_notice(st, last.as_ref(), true, "wear_stuff restore");
     }
+    let _ = fix;
+    drop(last);
 
     /* item */
     if (b_i >= 0) && (b_p > st.borg.power) {

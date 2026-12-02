@@ -97,6 +97,8 @@ pub(crate) mod borg_town_utility;
 pub(crate) mod borg_town_live;
 pub(crate) mod borg_trip;
 pub(crate) mod borg_trait;
+#[cfg(feature = "track-o-shadow")]
+pub(crate) mod borg_shadow;
 pub(crate) mod borg_trait_swap;
 pub(crate) mod borg_update;
 pub(crate) mod borg_util;

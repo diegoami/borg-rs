@@ -549,7 +549,6 @@ impl Kit {
     }
 
     /// A copy of the live records, to examine a candidate loadout.
-    #[allow(dead_code)] // used by the trials (O4 phase 2)
     pub(crate) fn copy_of(st: &BorgState) -> Kit {
         Kit {
             borg: st.borg.clone(),
@@ -563,6 +562,55 @@ impl Kit {
     /// The kit as the Borg's own records, for the functions that read them.
     pub(crate) fn me(&self) -> Me<'_> {
         Me::new(&self.borg, &self.traits, &self.items, &self.trait_swap)
+    }
+
+    /// The records a trial starts from: the live ones, with the loadout an
+    /// earlier trial left (`last`) where the donor's live records would
+    /// still hold it (the traits it computed, the swap traits, the trait
+    /// globals and the home counts). The items are the live ones: the
+    /// donor restored them after each trial.
+    pub(crate) fn effective(st: &BorgState, last: Option<&Kit>) -> Kit {
+        let mut kit = Kit::copy_of(st);
+        if let Some(l) = last {
+            kit.borg.trait_.clone_from(&l.borg.trait_);
+            kit.borg.has.clone_from(&l.borg.has);
+            kit.borg.activation.clone_from(&l.borg.activation);
+            kit.borg.amt_book = l.borg.amt_book;
+            kit.borg.need_statgain = l.borg.need_statgain;
+            kit.borg.amt_statgain = l.borg.amt_statgain;
+            kit.trait_swap.clone_from(&l.trait_swap);
+            kit.traits.clone_from(&l.traits);
+            kit.home.clone_from(&l.home);
+        }
+        kit
+    }
+
+    /// The view the donor's code read after a trial: the trial's loadout
+    /// (`last`) or the live records.
+    pub(crate) fn view<'a>(st: &'a BorgState, last: Option<&'a Kit>) -> Me<'a> {
+        match last {
+            Some(k) => k.me(),
+            None => Me::of(st),
+        }
+    }
+
+    /// A trial's `borg_notice` on a candidate loadout. When it cheats the
+    /// spells (`do_spell`), the book locations it finds go to the live
+    /// record, as the donor's did: no restoring notice recomputes them.
+    pub(crate) fn notice(&mut self, st: &mut BorgState, notice_swap: bool) {
+        let cheat = st.think.do_spell;
+        borg_notice_into(st, self, notice_swap);
+        if cheat {
+            st.borg.book_idx = self.borg.book_idx;
+        }
+    }
+
+    /// A trial's `borg_power` on a candidate loadout (its home counts go
+    /// into the loadout; `ready_morgoth` and the preparedness buffer into
+    /// the live state, as the donor's did).
+    pub(crate) fn power(&mut self, st: &mut BorgState) -> i32 {
+        let (me, home) = self.split();
+        crate::borg_power::borg_power_as(st, &me, home)
     }
 
     /// The view and the home counts, to compute the home counts from the
