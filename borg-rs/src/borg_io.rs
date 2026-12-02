@@ -178,6 +178,27 @@ pub fn borg_warning(st: &mut BorgState, what: &str) {
     borg_note_internal(st, true, what.as_bytes());
 }
 
+
+/// Notes asked for by a function that only reads the state (Track O, O3):
+/// the caller emits them with `borg_note`, in order, right after the call,
+/// which is where the donor emitted them.
+#[derive(Default)]
+pub struct Notes(Vec<String>);
+
+impl Notes {
+    /// Ask for a note.
+    pub fn note(&mut self, what: &str) {
+        self.0.push(what.to_owned());
+    }
+
+    /// Emit the notes asked for, in order.
+    pub fn flush(self, st: &mut BorgState) {
+        for what in self.0 {
+            borg_note(st, &what);
+        }
+    }
+}
+
 /// Memorize and show a note (`borg_note`).
 pub fn borg_note(st: &mut BorgState, what: &str) {
     borg_note_internal(st, false, what.as_bytes());

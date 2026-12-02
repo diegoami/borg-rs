@@ -26,13 +26,15 @@ use crate::borg_cave::BorgGrid;
 use crate::borg_cave_util::{
     borg_cave_floor_bold, borg_cave_floor_grid, borg_panel_hgt, borg_panel_wid,
 };
-use crate::borg_danger::{borg_danger, borg_danger_one_kill};
+use crate::borg::Borg;
+use crate::borg_danger::{borg_danger, borg_danger_as, borg_danger_one_kill, Me};
+use crate::borg_trait::TraitState;
 use crate::borg_escape::{borg_caution_teleport, borg_surrounded};
 use crate::borg_fight_attack::borg_launch_bolt;
 use crate::borg_flow_kill::{borg_delete_kill, borg_race_name};
 use crate::borg_inventory::borg_slot;
 use crate::borg_execute::{borg_execute, Command};
-use crate::borg_io::{borg_note, borg_note_bytes};
+use crate::borg_io::{borg_note, borg_note_bytes, Notes};
 use crate::borg_item_use::{
     borg_activate_item, borg_activate_ring, borg_aim_wand, borg_eat, borg_equips_item,
     borg_equips_ring, borg_equips_rod, borg_equips_staff_fail, borg_quaff_potion,
@@ -213,6 +215,25 @@ fn danger_here(st: &BorgState, average: bool) -> i32 {
     borg_danger(st, y, x, 1, average, false)
 }
 
+
+/// The danger here, computed on copies of the Borg's player and trait
+/// records changed by `assume` (Track O, O3). The donor set the flags on the
+/// live state, computed the danger and restored them; every flag it set
+/// here was restored to its value before (the guards before each one
+/// return when it is already set, and `on_glyph` and `create_door` are
+/// only ever set here).
+fn danger_here_assuming(
+    st: &BorgState,
+    average: bool,
+    assume: impl FnOnce(&mut Borg, &mut TraitState),
+) -> i32 {
+    let mut borg = st.borg.clone();
+    let mut traits = st.traits.clone();
+    assume(&mut borg, &mut traits);
+    let (y, x) = (st.borg.c.y, st.borg.c.x);
+    borg_danger_as(st, &Me { borg: &borg, traits: &traits }, y, x, 1, average, false)
+}
+
 /// `borg_danger_one_kill(borg.c.y, borg.c.x, 1, i, true, full_damage)`
 fn danger_one_here(st: &BorgState, i: i32, full_damage: bool) -> i32 {
     let (y, x) = (st.borg.c.y, st.borg.c.x);
@@ -279,23 +300,50 @@ fn borg_log_spellpath(st: &mut BorgState) {
 
 /// Bless/Prayer to prepare for battle (`borg_defend_aux_bless`).
 fn borg_defend_aux_bless(st: &mut BorgState, p1: i32) -> i32 {
+    let Some((_, ())) = borg_defend_aux_bless_score(st, p1) else {
+        return 0;
+    };
+
+    borg_note(st, "# Attempting to cast Bless");
+
+    /* No resting to recoup mana */
+    st.borg.no_rest_prep = 11000;
+
+    /* do it! */
+    if borg_spell(st, BLESS)
+        || borg_activate_item(st, st.act.blessing)
+        || borg_activate_item(st, st.act.blessing2)
+        || borg_activate_item(st, st.act.blessing3)
+        || borg_read_scroll(st, st.item_val.sv_scroll_blessing)
+        || borg_read_scroll(st, st.item_val.sv_scroll_holy_chant)
+        || borg_read_scroll(st, st.item_val.sv_scroll_holy_prayer)
+    {
+        return 1;
+    }
+
+    0
+}
+
+/// The score of `borg_defend_aux_bless` (Track O, O3): the donor's simulation of it,
+/// with the locals its act part reads. `None` where the donor returned 0.
+fn borg_defend_aux_bless_score(st: &BorgState, p1: i32) -> Option<(i32, ())> {
     let fail_allowed = 25;
 
     let mut borg_near_kill = false;
 
     /* already blessed */
     if st.borg.temp.bless {
-        return 0;
+        return None;
     }
 
     /* Cant when Blind */
     if screwed(st) {
-        return 0;
+        return None;
     }
 
     /* Dark */
     if dark_here(st) {
-        return 0;
+        return None;
     }
 
     /* no spell */
@@ -307,7 +355,7 @@ fn borg_defend_aux_bless(st: &mut BorgState, p1: i32) -> i32 {
         && -1 == borg_slot(st, TV_SCROLL as i32, st.item_val.sv_scroll_holy_chant)
         && -1 == borg_slot(st, TV_SCROLL as i32, st.item_val.sv_scroll_holy_prayer)
     {
-        return 0;
+        return None;
     }
 
     /* Check if a monster is close to me . */
@@ -338,33 +386,44 @@ fn borg_defend_aux_bless(st: &mut BorgState, p1: i32) -> i32 {
     if (p1 > a / 12 || tr(st, BI_CLEVEL) <= 15) && p1 > 0 && borg_near_kill && p1 < a / 2 {
         /* Simulation */
         /* bless is a low priority */
-        if simulating(st) {
-            return 1;
-        }
+        return Some((1, ()));
+    }
+    None
+}
 
-        borg_note(st, "# Attempting to cast Bless");
+/// Speed to prepare for battle (`borg_defend_aux_speed`).
+fn borg_defend_aux_speed(st: &mut BorgState, p1: i32) -> i32 {
+    let Some((_, (fail_allowed, p2, ))) = borg_defend_aux_speed_score(st, p1) else {
+        return 0;
+    };
 
-        /* No resting to recoup mana */
-        st.borg.no_rest_prep = 11000;
+    borg_note(st, "# Attempting to cast Speed");
 
-        /* do it! */
-        if borg_spell(st, BLESS)
-            || borg_activate_item(st, st.act.blessing)
-            || borg_activate_item(st, st.act.blessing2)
-            || borg_activate_item(st, st.act.blessing3)
-            || borg_read_scroll(st, st.item_val.sv_scroll_blessing)
-            || borg_read_scroll(st, st.item_val.sv_scroll_holy_chant)
-            || borg_read_scroll(st, st.item_val.sv_scroll_holy_prayer)
-        {
-            return 1;
-        }
+    /* No resting to recoup mana */
+    st.borg.no_rest_prep = tr(st, BI_CLEVEL) * 1000;
+
+    /* do it! */
+    if borg_zap_rod(st, st.item_val.sv_rod_speed)
+        || borg_activate_item(st, st.act.haste)
+        || borg_activate_item(st, st.act.haste1)
+        || borg_activate_item(st, st.act.haste2)
+        || borg_use_staff(st, st.item_val.sv_staff_speed)
+        || borg_quaff_potion(st, st.item_val.sv_potion_speed)
+    {
+        /* Value */
+        return p1 - p2;
+    }
+
+    if borg_spell_fail(st, HASTE_SELF, fail_allowed) {
+        return p1 - p2;
     }
 
     0
 }
 
-/// Speed to prepare for battle (`borg_defend_aux_speed`).
-fn borg_defend_aux_speed(st: &mut BorgState, p1: i32) -> i32 {
+/// The score of `borg_defend_aux_speed` (Track O, O3): the donor's simulation of it,
+/// with the locals its act part reads. `None` where the donor returned 0.
+fn borg_defend_aux_speed_score(st: &BorgState, p1: i32) -> Option<(i32, (i32, i32, ))> {
     let mut good_speed = false;
     let mut speed_spell = false;
     let mut speed_staff = false;
@@ -372,12 +431,12 @@ fn borg_defend_aux_speed(st: &mut BorgState, p1: i32) -> i32 {
 
     /* already fast */
     if st.borg.temp.fast {
-        return 0;
+        return None;
     }
 
     /* Cant when screwed */
     if screwed(st) {
-        return 0;
+        return None;
     }
 
     /* if very scary, do not allow for much chance of fail */
@@ -407,7 +466,7 @@ fn borg_defend_aux_speed(st: &mut BorgState, p1: i32) -> i32 {
         && !borg_equips_item(st, st.act.haste1, true)
         && !borg_equips_item(st, st.act.haste2, true)
     {
-        return 0;
+        return None;
     }
 
     /* if we have an infinite/large suppy of speed we can */
@@ -423,9 +482,9 @@ fn borg_defend_aux_speed(st: &mut BorgState, p1: i32) -> i32 {
     }
 
     /* pretend we are protected and look again */
-    st.borg.temp.fast = true;
-    let mut p2 = danger_here(st, true);
-    st.borg.temp.fast = false;
+    let mut p2 = danger_here_assuming(st, true, |borg, _traits| {
+        borg.temp.fast = true;
+    });
 
     /* if scaryguy around cast it. */
     if st.borg.mon.scary {
@@ -476,57 +535,52 @@ fn borg_defend_aux_speed(st: &mut BorgState, p1: i32) -> i32 {
     if ((p1 > p2) && p2 <= (if u { (a * 2) / 3 } else { a / 2 }) && (p1 > (a / 5)) && good_speed)
         || ((p1 > p2) && p2 <= (if u { (a * 2) / 3 } else { a / 3 }) && (p1 > (a / 7)))
     {
-        /* Simulation */
-        if simulating(st) {
-            return p1 - p2;
-        }
-
-        borg_note(st, "# Attempting to cast Speed");
-
-        /* No resting to recoup mana */
-        st.borg.no_rest_prep = tr(st, BI_CLEVEL) * 1000;
-
-        /* do it! */
-        if borg_zap_rod(st, st.item_val.sv_rod_speed)
-            || borg_activate_item(st, st.act.haste)
-            || borg_activate_item(st, st.act.haste1)
-            || borg_activate_item(st, st.act.haste2)
-            || borg_use_staff(st, st.item_val.sv_staff_speed)
-            || borg_quaff_potion(st, st.item_val.sv_potion_speed)
-        {
-            /* Value */
-            return p1 - p2;
-        }
-
-        if borg_spell_fail(st, HASTE_SELF, fail_allowed) {
-            return p1 - p2;
-        }
+        return Some((p1 - p2, (fail_allowed, p2, )));
     }
     /* default to can't do it. */
-    0
+    None
 }
 
 /// Grim Purpose (`borg_defend_aux_grim_purpose`).
-fn borg_defend_aux_grim_purpose(st: &mut BorgState, mut p1: i32) -> i32 {
+fn borg_defend_aux_grim_purpose(st: &mut BorgState, p1: i32) -> i32 {
+    let Some((_, (p2, p1, ))) = borg_defend_aux_grim_purpose_score(st, p1) else {
+        return 0;
+    };
+
+    borg_note(st, "# Attempting to cast Grim Purpose");
+
+    /* do it! */
+    if borg_spell(st, GRIM_PURPOSE) {
+        /* No resting to recoup mana */
+        st.borg.no_rest_prep = 13000;
+    }
+
+    /* Value */
+    return p1 - p2 + 2;
+}
+
+/// The score of `borg_defend_aux_grim_purpose` (Track O, O3): the donor's simulation of it,
+/// with the locals its act part reads. `None` where the donor returned 0.
+fn borg_defend_aux_grim_purpose_score(st: &BorgState, mut p1: i32) -> Option<(i32, (i32, i32, ))> {
     /* C keeps the two traits in `bool`s and writes them back as 0/1 */
     let save_conf = tr(st, BI_RCONF) != 0;
     let save_fa = tr(st, BI_FRACT) != 0;
 
     /* already protected */
     if save_conf && save_fa {
-        return 0;
+        return None;
     }
 
     /* Cant when screwed */
     if screwed(st) {
-        return 0;
+        return None;
     }
 
     /* if very scary, do not allow for much chance of fail */
     let fail_allowed = scaled_fail(st, p1, 25, 10, 10);
 
     if !borg_spell_okay_fail(st, GRIM_PURPOSE, fail_allowed) {
-        return 0;
+        return None;
     }
 
     /* elemental and PFE use the 'averaging' method for danger.  Redefine p1 as
@@ -534,52 +588,58 @@ fn borg_defend_aux_grim_purpose(st: &mut BorgState, mut p1: i32) -> i32 {
     p1 = danger_here(st, false);
 
     /* pretend we are protected and look again */
-    st.borg.trait_[BI_RCONF as usize] = 1;
-    st.borg.trait_[BI_FRACT as usize] = 1;
-    let p2 = danger_here(st, false);
-    st.borg.trait_[BI_RCONF as usize] = i32::from(save_conf);
-    st.borg.trait_[BI_FRACT as usize] = i32::from(save_fa);
+    let p2 = danger_here_assuming(st, false, |borg, _traits| {
+        borg.trait_[BI_RCONF as usize] = 1;
+        borg.trait_[BI_FRACT as usize] = 1;
+    });
 
     /* if this is an improvement and we may not avoid monster now and */
     /* we may have before */
     if improves(st, p1, p2, 7) {
-        /* Simulation */
-        if simulating(st) {
-            return p1 - p2 + 2;
-        }
-
-        borg_note(st, "# Attempting to cast Grim Purpose");
-
-        /* do it! */
-        if borg_spell(st, GRIM_PURPOSE) {
-            /* No resting to recoup mana */
-            st.borg.no_rest_prep = 13000;
-        }
-
-        /* Value */
-        return p1 - p2 + 2;
+        return Some((p1 - p2 + 2, (p2, p1, )));
     }
 
     /* default to can't do it. */
-    0
+    None
 }
 
 /// All resists (`borg_defend_aux_resist_fecap`).
-fn borg_defend_aux_resist_fecap(st: &mut BorgState, mut p1: i32) -> i32 {
+fn borg_defend_aux_resist_fecap(st: &mut BorgState, p1: i32) -> i32 {
+    let Some((_, (p2, p1, ))) = borg_defend_aux_resist_fecap_score(st, p1) else {
+        return 0;
+    };
+
+    borg_note(st, "# Attempting to cast FECAP");
+
+    /* do it! */
+    if borg_activate_item(st, st.act.resist_all)
+        || borg_activate_item(st, st.act.rage_bless_resist)
+    {
+        /* No resting to recoup mana */
+        st.borg.no_rest_prep = 21000;
+    }
+
+    /* Value */
+    return p1 - p2 + 2;
+}
+
+/// The score of `borg_defend_aux_resist_fecap` (Track O, O3): the donor's simulation of it,
+/// with the locals its act part reads. `None` where the donor returned 0.
+fn borg_defend_aux_resist_fecap_score(st: &BorgState, mut p1: i32) -> Option<(i32, (i32, i32, ))> {
     let t = &st.borg.temp;
     if t.res_fire && t.res_acid && t.res_pois && t.res_elec && t.res_cold {
-        return 0;
+        return None;
     }
 
     /* Cant when screwed */
     if screwed(st) {
-        return 0;
+        return None;
     }
 
     if !borg_equips_item(st, st.act.resist_all, true)
         && !borg_equips_item(st, st.act.rage_bless_resist, true)
     {
-        return 0;
+        return None;
     }
 
     /* elemental and PFE use the 'averaging' method for danger.  Redefine p1 as
@@ -587,22 +647,13 @@ fn borg_defend_aux_resist_fecap(st: &mut BorgState, mut p1: i32) -> i32 {
     p1 = danger_here(st, false);
 
     /* pretend we are protected and look again */
-    let save_fire = st.borg.temp.res_fire;
-    let save_elec = st.borg.temp.res_elec;
-    let save_cold = st.borg.temp.res_cold;
-    let save_acid = st.borg.temp.res_acid;
-    let save_poison = st.borg.temp.res_pois;
-    st.borg.temp.res_fire = true;
-    st.borg.temp.res_elec = true;
-    st.borg.temp.res_cold = true;
-    st.borg.temp.res_acid = true;
-    st.borg.temp.res_pois = true;
-    let mut p2 = danger_here(st, false);
-    st.borg.temp.res_fire = save_fire;
-    st.borg.temp.res_elec = save_elec;
-    st.borg.temp.res_cold = save_cold;
-    st.borg.temp.res_acid = save_acid;
-    st.borg.temp.res_pois = save_poison;
+    let mut p2 = danger_here_assuming(st, false, |borg, _traits| {
+        borg.temp.res_fire = true;
+        borg.temp.res_elec = true;
+        borg.temp.res_cold = true;
+        borg.temp.res_acid = true;
+        borg.temp.res_pois = true;
+    });
 
     /* If the borg is fighting a particular unique enhance the
      * benefit of the spell. */
@@ -619,40 +670,53 @@ fn borg_defend_aux_resist_fecap(st: &mut BorgState, mut p1: i32) -> i32 {
     /* if this is an improvement and we may not avoid monster now and */
     /* we may have before */
     if improves(st, p1, p2, 7) {
-        /* Simulation */
-        if simulating(st) {
-            return p1 - p2 + 2;
-        }
-
-        borg_note(st, "# Attempting to cast FECAP");
-
-        /* do it! */
-        if borg_activate_item(st, st.act.resist_all)
-            || borg_activate_item(st, st.act.rage_bless_resist)
-        {
-            /* No resting to recoup mana */
-            st.borg.no_rest_prep = 21000;
-        }
-
-        /* Value */
-        return p1 - p2 + 2;
+        return Some((p1 - p2 + 2, (p2, p1, )));
     }
 
     /* default to can't do it. */
-    0
+    None
 }
 
 /// Fire (`borg_defend_aux_resist_f`).
-fn borg_defend_aux_resist_f(st: &mut BorgState, mut p1: i32) -> i32 {
-    let save_fire = st.borg.temp.res_fire;
+fn borg_defend_aux_resist_f(st: &mut BorgState, p1: i32) -> i32 {
+    let Some((_, (fail_allowed, p2, p1, ))) = borg_defend_aux_resist_f_score(st, p1) else {
+        return 0;
+    };
+
+    borg_note(st, "# Attempting to cast RFire");
+    /* do it! */
+    if borg_activate_ring(st, st.item_val.sv_ring_flames)
+        || borg_activate_item(st, st.act.ring_flames)
+    {
+        /* Ring also attacks so target self */
+        borg_execute(st, Command::TargetPick(b'5'));
+        return p1 - p2;
+    }
+    if borg_activate_item(st, st.act.resist_all)
+        || borg_activate_item(st, st.act.resist_fire)
+        || borg_activate_item(st, st.act.rage_bless_resist)
+        || borg_spell_fail(st, RESISTANCE, fail_allowed)
+        || borg_quaff_potion(st, st.item_val.sv_potion_resist_heat)
+    {
+        /* No resting to recoup mana */
+        st.borg.no_rest_prep = 21000;
+    }
+
+    /* Value */
+    return p1 - p2;
+}
+
+/// The score of `borg_defend_aux_resist_f` (Track O, O3): the donor's simulation of it,
+/// with the locals its act part reads. `None` where the donor returned 0.
+fn borg_defend_aux_resist_f_score(st: &BorgState, mut p1: i32) -> Option<(i32, (i32, i32, i32, ))> {
 
     if st.borg.temp.res_fire {
-        return 0;
+        return None;
     }
 
     /* Cant when screwed */
     if screwed(st) {
-        return 0;
+        return None;
     }
 
     /* if very scary, do not allow for much chance of fail */
@@ -666,7 +730,7 @@ fn borg_defend_aux_resist_f(st: &mut BorgState, mut p1: i32) -> i32 {
         && !borg_equips_item(st, st.act.ring_flames, true)
         && -1 == borg_slot(st, TV_POTION as i32, st.item_val.sv_potion_resist_heat)
     {
-        return 0;
+        return None;
     }
 
     /* elemental and PFE use the 'averaging' method for danger.  Redefine p1 as
@@ -674,9 +738,9 @@ fn borg_defend_aux_resist_f(st: &mut BorgState, mut p1: i32) -> i32 {
     p1 = danger_here(st, false);
 
     /* pretend we are protected and look again */
-    st.borg.temp.res_fire = true;
-    let mut p2 = danger_here(st, false);
-    st.borg.temp.res_fire = save_fire;
+    let mut p2 = danger_here_assuming(st, false, |borg, _traits| {
+        borg.temp.res_fire = true;
+    });
 
     /* If the borg is fighting a particular unique enhance the
      * benefit of the spell. */
@@ -687,47 +751,52 @@ fn borg_defend_aux_resist_f(st: &mut BorgState, mut p1: i32) -> i32 {
     /* if this is an improvement and we may not avoid monster now and */
     /* we may have before */
     if improves(st, p1, p2, 7) {
-        /* Simulation */
-        if simulating(st) {
-            return p1 - p2;
-        }
-
-        borg_note(st, "# Attempting to cast RFire");
-        /* do it! */
-        if borg_activate_ring(st, st.item_val.sv_ring_flames)
-            || borg_activate_item(st, st.act.ring_flames)
-        {
-            /* Ring also attacks so target self */
-            borg_execute(st, Command::TargetPick(b'5'));
-            return p1 - p2;
-        }
-        if borg_activate_item(st, st.act.resist_all)
-            || borg_activate_item(st, st.act.resist_fire)
-            || borg_activate_item(st, st.act.rage_bless_resist)
-            || borg_spell_fail(st, RESISTANCE, fail_allowed)
-            || borg_quaff_potion(st, st.item_val.sv_potion_resist_heat)
-        {
-            /* No resting to recoup mana */
-            st.borg.no_rest_prep = 21000;
-        }
-
-        /* Value */
-        return p1 - p2;
+        return Some((p1 - p2, (fail_allowed, p2, p1, )));
     }
 
     /* default to can't do it. */
-    0
+    None
 }
 
 /// Cold (`borg_defend_aux_resist_c`).
-fn borg_defend_aux_resist_c(st: &mut BorgState, mut p1: i32) -> i32 {
-    if st.borg.temp.res_cold {
+fn borg_defend_aux_resist_c(st: &mut BorgState, p1: i32) -> i32 {
+    let Some((_, (fail_allowed, p2, p1, ))) = borg_defend_aux_resist_c_score(st, p1) else {
         return 0;
+    };
+
+    borg_note(st, "# Attempting to cast RCold");
+
+    /* do it! */
+    if borg_activate_ring(st, st.item_val.sv_ring_ice) || borg_activate_item(st, st.act.ring_ice)
+    {
+        /* Ring also attacks so target self */
+        borg_execute(st, Command::TargetPick(b'5'));
+        return p1 - p2;
+    }
+    if borg_activate_item(st, st.act.resist_all)
+        || borg_activate_item(st, st.act.rage_bless_resist)
+        || borg_activate_item(st, st.act.resist_cold)
+        || borg_spell_fail(st, RESISTANCE, fail_allowed)
+        || borg_quaff_potion(st, st.item_val.sv_potion_resist_cold)
+    {
+        /* No resting to recoup mana */
+        st.borg.no_rest_prep = 21000;
+    }
+
+    /* Value */
+    return p1 - p2;
+}
+
+/// The score of `borg_defend_aux_resist_c` (Track O, O3): the donor's simulation of it,
+/// with the locals its act part reads. `None` where the donor returned 0.
+fn borg_defend_aux_resist_c_score(st: &BorgState, mut p1: i32) -> Option<(i32, (i32, i32, i32, ))> {
+    if st.borg.temp.res_cold {
+        return None;
     }
 
     /* Cant when screwed */
     if screwed(st) {
-        return 0;
+        return None;
     }
 
     /* if very scary, do not allow for much chance of fail */
@@ -741,18 +810,17 @@ fn borg_defend_aux_resist_c(st: &mut BorgState, mut p1: i32) -> i32 {
         && !borg_equips_item(st, st.act.ring_ice, true)
         && -1 == borg_slot(st, TV_POTION as i32, st.item_val.sv_potion_resist_cold)
     {
-        return 0;
+        return None;
     }
 
     /* elemental and PFE use the 'averaging' method for danger.  Redefine p1 as
      * such. */
     p1 = danger_here(st, false);
 
-    let save_cold = st.borg.temp.res_cold;
     /* pretend we are protected and look again */
-    st.borg.temp.res_cold = true;
-    let mut p2 = danger_here(st, false);
-    st.borg.temp.res_cold = save_cold;
+    let mut p2 = danger_here_assuming(st, false, |borg, _traits| {
+        borg.temp.res_cold = true;
+    });
 
     /* If the borg is fighting a particular unique enhance the
      * benefit of the spell. */
@@ -763,47 +831,56 @@ fn borg_defend_aux_resist_c(st: &mut BorgState, mut p1: i32) -> i32 {
     /* if this is an improvement and we may not avoid monster now and */
     /* we may have before */
     if improves(st, p1, p2, 7) {
-        /* Simulation */
-        if simulating(st) {
-            return p1 - p2;
-        }
-
-        borg_note(st, "# Attempting to cast RCold");
-
-        /* do it! */
-        if borg_activate_ring(st, st.item_val.sv_ring_ice) || borg_activate_item(st, st.act.ring_ice)
-        {
-            /* Ring also attacks so target self */
-            borg_execute(st, Command::TargetPick(b'5'));
-            return p1 - p2;
-        }
-        if borg_activate_item(st, st.act.resist_all)
-            || borg_activate_item(st, st.act.rage_bless_resist)
-            || borg_activate_item(st, st.act.resist_cold)
-            || borg_spell_fail(st, RESISTANCE, fail_allowed)
-            || borg_quaff_potion(st, st.item_val.sv_potion_resist_cold)
-        {
-            /* No resting to recoup mana */
-            st.borg.no_rest_prep = 21000;
-        }
-
-        /* Value */
-        return p1 - p2;
+        return Some((p1 - p2, (fail_allowed, p2, p1, )));
     }
 
     /* default to can't do it. */
-    0
+    None
 }
 
 /// Acid (`borg_defend_aux_resist_a`).
-fn borg_defend_aux_resist_a(st: &mut BorgState, mut p1: i32) -> i32 {
-    if st.borg.temp.res_acid {
+fn borg_defend_aux_resist_a(st: &mut BorgState, p1: i32) -> i32 {
+    let Some((_, (p2, p1, ))) = borg_defend_aux_resist_a_score(st, p1) else {
         return 0;
+    };
+
+    borg_note(st, "# Attempting to cast RAcid");
+
+    /* do it! */
+    if borg_spell(st, RESISTANCE) {
+        return p1 - p2;
+    }
+
+    if borg_activate_ring(st, st.item_val.sv_ring_acid)
+        || borg_activate_item(st, st.act.ring_acid)
+    {
+        /* Ring also attacks so target self */
+        borg_execute(st, Command::TargetPick(b'5'));
+        return p1 - p2;
+    }
+
+    if borg_activate_item(st, st.act.resist_acid)
+        || borg_activate_item(st, st.act.resist_all)
+        || borg_activate_item(st, st.act.rage_bless_resist)
+    {
+        /* No resting to recoup mana */
+        st.borg.no_rest_prep = 21000;
+    }
+
+    /* Value */
+    return p1 - p2;
+}
+
+/// The score of `borg_defend_aux_resist_a` (Track O, O3): the donor's simulation of it,
+/// with the locals its act part reads. `None` where the donor returned 0.
+fn borg_defend_aux_resist_a_score(st: &BorgState, mut p1: i32) -> Option<(i32, (i32, i32, ))> {
+    if st.borg.temp.res_acid {
+        return None;
     }
 
     /* Cant when screwed */
     if screwed(st) {
-        return 0;
+        return None;
     }
 
     /* if very scary, do not allow for much chance of fail */
@@ -815,66 +892,71 @@ fn borg_defend_aux_resist_a(st: &mut BorgState, mut p1: i32) -> i32 {
         && !borg_equips_item(st, st.act.rage_bless_resist, true)
         && !borg_equips_ring(st, st.item_val.sv_ring_acid)
     {
-        return 0;
+        return None;
     }
 
     /* elemental and PFE use the 'averaging' method for danger.  Redefine p1 as
      * such. */
     p1 = danger_here(st, false);
 
-    let save_acid = st.borg.temp.res_acid;
     /* pretend we are protected and look again */
-    st.borg.temp.res_acid = true;
-    let p2 = danger_here(st, false);
-    st.borg.temp.res_acid = save_acid;
+    let p2 = danger_here_assuming(st, false, |borg, _traits| {
+        borg.temp.res_acid = true;
+    });
 
     /* if this is an improvement and we may not avoid monster now and */
     /* we may have before */
     if improves(st, p1, p2, 7) {
-        /* Simulation */
-        if simulating(st) {
-            return p1 - p2;
-        }
-
-        borg_note(st, "# Attempting to cast RAcid");
-
-        /* do it! */
-        if borg_spell(st, RESISTANCE) {
-            return p1 - p2;
-        }
-
-        if borg_activate_ring(st, st.item_val.sv_ring_acid)
-            || borg_activate_item(st, st.act.ring_acid)
-        {
-            /* Ring also attacks so target self */
-            borg_execute(st, Command::TargetPick(b'5'));
-            return p1 - p2;
-        }
-
-        if borg_activate_item(st, st.act.resist_acid)
-            || borg_activate_item(st, st.act.resist_all)
-            || borg_activate_item(st, st.act.rage_bless_resist)
-        {
-            /* No resting to recoup mana */
-            st.borg.no_rest_prep = 21000;
-        }
-
-        /* Value */
-        return p1 - p2;
+        return Some((p1 - p2, (p2, p1, )));
     }
     /* default to can't do it. */
-    0
+    None
 }
 
 /// Electricity (`borg_defend_aux_resist_e`).
-fn borg_defend_aux_resist_e(st: &mut BorgState, mut p1: i32) -> i32 {
-    if st.borg.temp.res_elec {
+fn borg_defend_aux_resist_e(st: &mut BorgState, p1: i32) -> i32 {
+    let Some((_, (p2, p1, ))) = borg_defend_aux_resist_e_score(st, p1) else {
         return 0;
+    };
+
+    /* (C's note says RAcid here too) */
+    borg_note(st, "# Attempting to cast RElec");
+
+    /* do it! */
+    if borg_spell(st, RESISTANCE) {
+        return p1 - p2;
+    }
+
+    if borg_activate_ring(st, st.item_val.sv_ring_lightning)
+        || borg_activate_item(st, st.act.ring_lightning)
+    {
+        /* Ring also attacks so target self */
+        borg_execute(st, Command::TargetPick(b'5'));
+        return p1 - p2;
+    }
+
+    if borg_activate_item(st, st.act.resist_elec)
+        || borg_activate_item(st, st.act.resist_all)
+        || borg_activate_item(st, st.act.rage_bless_resist)
+    {
+        /* No resting to recoup mana */
+        st.borg.no_rest_prep = 21000;
+    }
+
+    /* Value */
+    return p1 - p2;
+}
+
+/// The score of `borg_defend_aux_resist_e` (Track O, O3): the donor's simulation of it,
+/// with the locals its act part reads. `None` where the donor returned 0.
+fn borg_defend_aux_resist_e_score(st: &BorgState, mut p1: i32) -> Option<(i32, (i32, i32, ))> {
+    if st.borg.temp.res_elec {
+        return None;
     }
 
     /* Cant when screwed */
     if screwed(st) {
-        return 0;
+        return None;
     }
 
     /* if very scary, do not allow for much chance of fail */
@@ -887,67 +969,60 @@ fn borg_defend_aux_resist_e(st: &mut BorgState, mut p1: i32) -> i32 {
         && !borg_equips_ring(st, st.item_val.sv_ring_lightning)
         && !borg_equips_item(st, st.act.ring_lightning, true)
     {
-        return 0;
+        return None;
     }
 
     /* elemental and PFE use the 'averaging' method for danger.  Redefine p1 as
      * such. */
     p1 = danger_here(st, false);
 
-    let save_elec = st.borg.temp.res_elec;
     /* pretend we are protected and look again */
-    st.borg.temp.res_elec = true;
-    let p2 = danger_here(st, false);
-    st.borg.temp.res_elec = save_elec;
+    let p2 = danger_here_assuming(st, false, |borg, _traits| {
+        borg.temp.res_elec = true;
+    });
 
     /* if this is an improvement and we may not avoid monster now and */
     /* we may have before */
     if improves(st, p1, p2, 7) {
-        /* Simulation */
-        if simulating(st) {
-            return p1 - p2;
-        }
-
-        /* (C's note says RAcid here too) */
-        borg_note(st, "# Attempting to cast RElec");
-
-        /* do it! */
-        if borg_spell(st, RESISTANCE) {
-            return p1 - p2;
-        }
-
-        if borg_activate_ring(st, st.item_val.sv_ring_lightning)
-            || borg_activate_item(st, st.act.ring_lightning)
-        {
-            /* Ring also attacks so target self */
-            borg_execute(st, Command::TargetPick(b'5'));
-            return p1 - p2;
-        }
-
-        if borg_activate_item(st, st.act.resist_elec)
-            || borg_activate_item(st, st.act.resist_all)
-            || borg_activate_item(st, st.act.rage_bless_resist)
-        {
-            /* No resting to recoup mana */
-            st.borg.no_rest_prep = 21000;
-        }
-
-        /* Value */
-        return p1 - p2;
+        return Some((p1 - p2, (p2, p1, )));
     }
     /* default to can't do it. */
-    0
+    None
 }
 
 /// Poison (`borg_defend_aux_resist_p`).
-fn borg_defend_aux_resist_p(st: &mut BorgState, mut p1: i32) -> i32 {
-    if st.borg.temp.res_pois {
+fn borg_defend_aux_resist_p(st: &mut BorgState, p1: i32) -> i32 {
+    let Some((_, (fail_allowed, p2, p1, ))) = borg_defend_aux_resist_p_score(st, p1) else {
         return 0;
+    };
+
+    borg_note(st, "# Attempting to cast RPois");
+
+    /* do it! */
+    if borg_spell_fail(st, RESIST_POISON, fail_allowed)
+        || borg_activate_item(st, st.act.resist_pois)
+        || borg_activate_item(st, st.act.resist_all)
+        || borg_activate_item(st, st.act.rage_bless_resist)
+        || borg_quaff_potion(st, st.item_val.sv_potion_resist_pois)
+    {
+        /* No resting to recoup mana */
+        st.borg.no_rest_prep = 21000;
+    }
+
+    /* Value */
+    return p1 - p2;
+}
+
+/// The score of `borg_defend_aux_resist_p` (Track O, O3): the donor's simulation of it,
+/// with the locals its act part reads. `None` where the donor returned 0.
+fn borg_defend_aux_resist_p_score(st: &BorgState, mut p1: i32) -> Option<(i32, (i32, i32, i32, ))> {
+    if st.borg.temp.res_pois {
+        return None;
     }
 
     /* Cant when screwed */
     if screwed(st) {
-        return 0;
+        return None;
     }
 
     /* if very scary, do not allow for much chance of fail */
@@ -959,60 +1034,62 @@ fn borg_defend_aux_resist_p(st: &mut BorgState, mut p1: i32) -> i32 {
         && !borg_equips_item(st, st.act.rage_bless_resist, true)
         && -1 == borg_slot(st, TV_POTION as i32, st.item_val.sv_potion_resist_pois)
     {
-        return 0;
+        return None;
     }
 
     /* elemental and PFE use the 'averaging' method for danger.  Redefine p1 as
      * such. */
     p1 = danger_here(st, false);
 
-    let save_poison = st.borg.temp.res_pois;
     /* pretend we are protected and look again */
-    st.borg.temp.res_pois = true;
-    let p2 = danger_here(st, false);
-    st.borg.temp.res_pois = save_poison;
+    let p2 = danger_here_assuming(st, false, |borg, _traits| {
+        borg.temp.res_pois = true;
+    });
 
     /* if this is an improvement and we may not avoid monster now and */
     /* we may have before */
     if improves(st, p1, p2, 7) {
-        /* Simulation */
-        if simulating(st) {
-            return p1 - p2;
-        }
-
-        borg_note(st, "# Attempting to cast RPois");
-
-        /* do it! */
-        if borg_spell_fail(st, RESIST_POISON, fail_allowed)
-            || borg_activate_item(st, st.act.resist_pois)
-            || borg_activate_item(st, st.act.resist_all)
-            || borg_activate_item(st, st.act.rage_bless_resist)
-            || borg_quaff_potion(st, st.item_val.sv_potion_resist_pois)
-        {
-            /* No resting to recoup mana */
-            st.borg.no_rest_prep = 21000;
-        }
-
-        /* Value */
-        return p1 - p2;
+        return Some((p1 - p2, (fail_allowed, p2, p1, )));
     }
 
     /* default to can't do it. */
-    0
+    None
 }
 
 /// Protection from Evil (`borg_defend_aux_prot_evil`).
-fn borg_defend_aux_prot_evil(st: &mut BorgState, mut p1: i32) -> i32 {
+fn borg_defend_aux_prot_evil(st: &mut BorgState, p1: i32) -> i32 {
+    let Some((_, (fail_allowed, p2, p1, ))) = borg_defend_aux_prot_evil_score(st, p1) else {
+        return 0;
+    };
+
+    borg_note(st, "# Attempting to cast PFE");
+
+    /* do it! */
+    if borg_spell_fail(st, PROTECTION_FROM_EVIL, fail_allowed)
+        || borg_activate_item(st, st.act.protevil)
+        || borg_read_scroll(st, st.item_val.sv_scroll_protection_from_evil)
+    {
+        /* No resting to recoup mana */
+        st.borg.no_rest_prep = tr(st, BI_CLEVEL) * 1000;
+    }
+
+    /* Value */
+    return p1 - p2;
+}
+
+/// The score of `borg_defend_aux_prot_evil` (Track O, O3): the donor's simulation of it,
+/// with the locals its act part reads. `None` where the donor returned 0.
+fn borg_defend_aux_prot_evil_score(st: &BorgState, mut p1: i32) -> Option<(i32, (i32, i32, i32, ))> {
     let mut pfe_spell = false;
 
     /* if already protected */
     if st.borg.temp.prot_from_evil {
-        return 0;
+        return None;
     }
 
     /* Cant when screwed */
     if screwed(st) {
-        return 0;
+        return None;
     }
 
     /* if very scary, do not allow for much chance of fail */
@@ -1039,7 +1116,7 @@ fn borg_defend_aux_prot_evil(st: &mut BorgState, mut p1: i32) -> i32 {
     }
 
     if !pfe_spell {
-        return 0;
+        return None;
     }
 
     /* elemental and PFE use the 'averaging' method for danger.  Redefine p1 as
@@ -1047,61 +1124,65 @@ fn borg_defend_aux_prot_evil(st: &mut BorgState, mut p1: i32) -> i32 {
     p1 = danger_here(st, false);
 
     /* pretend we are protected and look again */
-    st.borg.temp.prot_from_evil = true;
-    let p2 = danger_here(st, false);
-    st.borg.temp.prot_from_evil = false;
+    let p2 = danger_here_assuming(st, false, |borg, _traits| {
+        borg.temp.prot_from_evil = true;
+    });
 
     /* if this is an improvement and we may not avoid monster now and */
     /* we may have before */
     if improves(st, p1, p2, 7)
         || (st.core.cfg[BORG_MONEY_SCUM_AMOUNT as usize] >= 1 && tr(st, BI_CDEPTH) == 0)
     {
-        /* Simulation */
-        if simulating(st) {
-            return p1 - p2;
-        }
-
-        borg_note(st, "# Attempting to cast PFE");
-
-        /* do it! */
-        if borg_spell_fail(st, PROTECTION_FROM_EVIL, fail_allowed)
-            || borg_activate_item(st, st.act.protevil)
-            || borg_read_scroll(st, st.item_val.sv_scroll_protection_from_evil)
-        {
-            /* No resting to recoup mana */
-            st.borg.no_rest_prep = tr(st, BI_CLEVEL) * 1000;
-        }
-
-        /* Value */
-        return p1 - p2;
+        return Some((p1 - p2, (fail_allowed, p2, p1, )));
     }
 
     /* default to can't do it. */
-    0
+    None
 }
 
 /// Shield (`borg_defend_aux_shield`).
 fn borg_defend_aux_shield(st: &mut BorgState, p1: i32) -> i32 {
+    let Some((_, (p2, ))) = borg_defend_aux_shield_score(st, p1) else {
+        return 0;
+    };
+
+    borg_note(st, "# Attempting to eat a stone skin");
+
+    /* do it! */
+    if borg_eat(st, TV_MUSHROOM as i32, st.item_val.sv_mush_stoneskin)
+        || borg_activate_item(st, st.act.shroom_stone)
+    {
+        /* No resting to recoup mana */
+        st.borg.no_rest_prep = 2000;
+        return p1 - p2;
+    }
+
+    0
+}
+
+/// The score of `borg_defend_aux_shield` (Track O, O3): the donor's simulation of it,
+/// with the locals its act part reads. `None` where the donor returned 0.
+fn borg_defend_aux_shield_score(st: &BorgState, p1: i32) -> Option<(i32, (i32, ))> {
     /* if already protected */
     if st.borg.temp.shield {
-        return 0;
+        return None;
     }
 
     /* Cant when screwed */
     if screwed(st) {
-        return 0;
+        return None;
     }
 
     if st.borg.has[st.item_val.kv_mush_stoneskin as usize] <= 0
         && !borg_equips_item(st, st.act.shroom_stone, true)
     {
-        return 0;
+        return None;
     }
 
     /* pretend we are protected and look again */
-    st.borg.temp.shield = true;
-    let mut p2 = danger_here(st, true);
-    st.borg.temp.shield = false;
+    let mut p2 = danger_here_assuming(st, true, |borg, _traits| {
+        borg.temp.shield = true;
+    });
 
     /* slightly enhance the value if fighting a unique */
     if st.borg.near.unique != 0 {
@@ -1111,25 +1192,11 @@ fn borg_defend_aux_shield(st: &mut BorgState, p1: i32) -> i32 {
     /* if this is an improvement and we may not avoid monster now and */
     /* we may have before */
     if improves(st, p1, p2, 7) {
-        /* Simulation */
-        if simulating(st) {
-            return p1 - p2;
-        }
-
-        borg_note(st, "# Attempting to eat a stone skin");
-
-        /* do it! */
-        if borg_eat(st, TV_MUSHROOM as i32, st.item_val.sv_mush_stoneskin)
-            || borg_activate_item(st, st.act.shroom_stone)
-        {
-            /* No resting to recoup mana */
-            st.borg.no_rest_prep = 2000;
-            return p1 - p2;
-        }
+        return Some((p1 - p2, (p2, )));
     }
 
     /* default to can't do it. */
-    0
+    None
 }
 
 /// Try to get rid of all of the non-uniques around so you can go at it
@@ -1317,16 +1384,37 @@ fn borg_defend_aux_tele_away(st: &mut BorgState, p1: i32) -> i32 {
 
 /// Hero to prepare for battle, +12 tohit (`borg_defend_aux_hero`).
 fn borg_defend_aux_hero(st: &mut BorgState, p1: i32) -> i32 {
+    let Some((_, (spell, ))) = borg_defend_aux_hero_score(st, p1) else {
+        return 0;
+    };
+
+    borg_note(st, "# Attempting to cast Hero");
+
+    /* do it! */
+    if (spell && borg_spell(st, HEROISM))
+        || borg_quaff_potion(st, st.item_val.sv_potion_heroism)
+    {
+        /* No resting to recoup mana */
+        st.borg.no_rest_prep = 10000;
+        return 1;
+    }
+
+    0
+}
+
+/// The score of `borg_defend_aux_hero` (Track O, O3): the donor's simulation of it,
+/// with the locals its act part reads. `None` where the donor returned 0.
+fn borg_defend_aux_hero_score(st: &BorgState, p1: i32) -> Option<(i32, (bool, ))> {
     let fail_allowed = 15;
 
     /* already hero */
     if st.borg.temp.hero {
-        return 0;
+        return None;
     }
 
     /* Cant when screwed */
     if screwed(st) {
-        return 0;
+        return None;
     }
 
     /* Heroism part of the heroism spell only kicks in after level 19 */
@@ -1334,7 +1422,7 @@ fn borg_defend_aux_hero(st: &mut BorgState, p1: i32) -> i32 {
         && tr(st, BI_CLEVEL) >= borg_heroism_level(st);
     let potion = -1 != borg_slot(st, TV_POTION as i32, st.item_val.sv_potion_heroism);
     if !potion && !spell {
-        return 0;
+        return None;
     }
 
     /* if we are in some danger but not much, go for a quick bless */
@@ -1344,80 +1432,93 @@ fn borg_defend_aux_hero(st: &mut BorgState, p1: i32) -> i32 {
     if some_danger(st, p1) {
         /* Simulation */
         /* hero is a low priority */
-        if simulating(st) {
-            return 1;
-        }
+        return Some((1, (spell, )));
+    }
+    None
+}
 
-        borg_note(st, "# Attempting to cast Hero");
+/// Rapid Regen to prepare for battle (`borg_defend_aux_regen`).
+fn borg_defend_aux_regen(st: &mut BorgState, p1: i32) -> i32 {
+    let Some((_, ())) = borg_defend_aux_regen_score(st, p1) else {
+        return 0;
+    };
 
-        /* do it! */
-        if (spell && borg_spell(st, HEROISM))
-            || borg_quaff_potion(st, st.item_val.sv_potion_heroism)
-        {
-            /* No resting to recoup mana */
-            st.borg.no_rest_prep = 10000;
-            return 1;
-        }
+    /* do it! */
+    if borg_spell(st, RAPID_REGENERATION) {
+        /* No resting to recoup mana */
+        st.borg.no_rest_prep = 10000;
+        return 1;
     }
 
     0
 }
 
-/// Rapid Regen to prepare for battle (`borg_defend_aux_regen`).
-fn borg_defend_aux_regen(st: &mut BorgState, p1: i32) -> i32 {
+/// The score of `borg_defend_aux_regen` (Track O, O3): the donor's simulation of it,
+/// with the locals its act part reads. `None` where the donor returned 0.
+fn borg_defend_aux_regen_score(st: &BorgState, p1: i32) -> Option<(i32, ())> {
     let fail_allowed = 15;
 
     /* already regenerating */
     if st.borg.temp.regen {
-        return 0;
+        return None;
     }
 
     /* Cant when screwed */
     if screwed(st) {
-        return 0;
+        return None;
     }
 
     /* don't bother if not much to regenerate */
     if tr(st, BI_MAXHP) < 100 {
-        return 0;
+        return None;
     }
 
     if !borg_spell_okay_fail(st, RAPID_REGENERATION, fail_allowed) {
-        return 0;
+        return None;
     }
 
     /* if we are in some danger but not much, go for a quick regen */
     if some_danger(st, p1) {
         /* Simulation */
         /* regen is a low priority */
-        if simulating(st) {
-            return 1;
-        }
-
-        /* do it! */
-        if borg_spell(st, RAPID_REGENERATION) {
-            /* No resting to recoup mana */
-            st.borg.no_rest_prep = 10000;
-            return 1;
-        }
+        return Some((1, ()));
     }
-
-    0
+    None
 }
 
 /// Berserk to prepare for battle, +24 tohit, -10 AC
 /// (`borg_defend_aux_berserk`).
 fn borg_defend_aux_berserk(st: &mut BorgState, p1: i32) -> i32 {
+    let Some((_, ())) = borg_defend_aux_berserk_score(st, p1) else {
+        return 0;
+    };
+
+    /* do it! */
+    if borg_spell(st, BERSERK_STRENGTH)
+        || borg_activate_item(st, st.act.berserker)
+        || borg_activate_item(st, st.act.rage_bless_resist)
+        || borg_activate_item(st, st.act.shero)
+        || borg_quaff_potion(st, st.item_val.sv_potion_berserk)
+    {
+        return 5;
+    }
+
+    0
+}
+
+/// The score of `borg_defend_aux_berserk` (Track O, O3): the donor's simulation of it,
+/// with the locals its act part reads. `None` where the donor returned 0.
+fn borg_defend_aux_berserk_score(st: &BorgState, p1: i32) -> Option<(i32, ())> {
     let fail_allowed = 15;
 
     /* already berserk */
     if st.borg.temp.berserk {
-        return 0;
+        return None;
     }
 
     /* Cant when screwed */
     if screwed(st) {
-        return 0;
+        return None;
     }
 
     if !borg_spell_okay_fail(st, BERSERK_STRENGTH, fail_allowed)
@@ -1426,29 +1527,16 @@ fn borg_defend_aux_berserk(st: &mut BorgState, p1: i32) -> i32 {
         && !borg_equips_item(st, st.act.rage_bless_resist, true)
         && !borg_equips_item(st, st.act.shero, true)
     {
-        return 0;
+        return None;
     }
 
     /* if we are in some danger but not much, go for a quick bless */
     if some_danger(st, p1) {
         /* Simulation */
         /* berserk is a low priority */
-        if simulating(st) {
-            return 5;
-        }
-
-        /* do it! */
-        if borg_spell(st, BERSERK_STRENGTH)
-            || borg_activate_item(st, st.act.berserker)
-            || borg_activate_item(st, st.act.rage_bless_resist)
-            || borg_activate_item(st, st.act.shero)
-            || borg_quaff_potion(st, st.item_val.sv_potion_berserk)
-        {
-            return 5;
-        }
+        return Some((5, ()));
     }
-
-    0
+    None
 }
 
 /// See if the borg is near something evil (`near_evil`).
@@ -1497,51 +1585,92 @@ fn near_evil(st: &BorgState) -> bool {
 
 /// Smite Evil to prepare for battle (`borg_defend_aux_smite_evil`).
 fn borg_defend_aux_smite_evil(st: &mut BorgState, p1: i32) -> i32 {
+    let Some((_, ())) = borg_defend_aux_smite_evil_score(st, p1) else {
+        return 0;
+    };
+
+    /* do it! */
+    if borg_spell(st, SMITE_EVIL) {
+        return 5;
+    }
+
+    0
+}
+
+/// The score of `borg_defend_aux_smite_evil` (Track O, O3): the donor's simulation of it,
+/// with the locals its act part reads. `None` where the donor returned 0.
+fn borg_defend_aux_smite_evil_score(st: &BorgState, p1: i32) -> Option<(i32, ())> {
     let fail_allowed = 15;
 
     /* already smiting evil */
     if st.borg.temp.smite_evil || tr(st, BI_WS_EVIL) != 0 {
-        return 0;
+        return None;
     }
 
     /* Cant when screwed */
     if screwed(st) {
-        return 0;
+        return None;
     }
 
     if !borg_spell_okay_fail(st, SMITE_EVIL, fail_allowed) {
-        return 0;
+        return None;
     }
 
     /* if the borg is not about to fight something evil. */
     if !near_evil(st) {
-        return 0;
+        return None;
     }
 
     /* if we are in some danger but not much, go for a quick smite */
     if some_danger(st, p1) {
         /* Simulation */
         /* smite evil is a low priority */
-        if simulating(st) {
-            return 5;
+        return Some((5, ()));
+    }
+    None
+}
+
+/// Glyph of Warding and Rune of Protection (`borg_defend_aux_glyph`).
+fn borg_defend_aux_glyph(st: &mut BorgState, p1: i32) -> i32 {
+    let Some((_, (fail_allowed, p2, ))) = borg_defend_aux_glyph_score(st, p1) else {
+        return 0;
+    };
+
+    /* do it! */
+    if borg_spell_fail(st, GLYPH_OF_WARDING, fail_allowed)
+        || borg_read_scroll(st, st.item_val.sv_scroll_rune_of_protection)
+        || borg_activate_item(st, st.act.glyph)
+    {
+        /* Check for an existing glyph */
+        for i in 0..st.glyph.track.num as usize {
+            /* Stop if we already new about this glyph */
+            if st.glyph.track.x[i] == st.borg.c.x && st.glyph.track.y[i] == st.borg.c.y {
+                return p1 - p2;
+            }
         }
 
-        /* do it! */
-        if borg_spell(st, SMITE_EVIL) {
-            return 5;
+        /* Track the newly discovered glyph */
+        if st.glyph.track.num < st.glyph.track.size {
+            borg_note(st, "# Noting the creation of a glyph.");
+            let n = st.glyph.track.num as usize;
+            st.glyph.track.x[n] = st.borg.c.x;
+            st.glyph.track.y[n] = st.borg.c.y;
+            st.glyph.track.num += 1;
         }
+        return p1 - p2;
     }
 
     0
 }
 
-/// Glyph of Warding and Rune of Protection (`borg_defend_aux_glyph`).
-fn borg_defend_aux_glyph(st: &mut BorgState, p1: i32) -> i32 {
+/// The score of `borg_defend_aux_glyph` (Track O, O3): the donor's simulation of it,
+/// with the locals its act part reads. `None` where the donor returned 0.
+fn borg_defend_aux_glyph_score(st: &BorgState, p1: i32) -> Option<(i32, (i32, i32, ))> {
     let mut glyph_spell = false;
 
     /* Cant when screwed */
     if screwed(st) {
-        return 0;
+        return None;
     }
 
     /* He should not cast it while on an object.
@@ -1559,12 +1688,12 @@ fn borg_defend_aux_glyph(st: &mut BorgState, p1: i32) -> i32 {
         || feat == FEAT_OPEN
         || feat == FEAT_BROKEN
     {
-        return 0;
+        return None;
     }
 
     /* Morgoth breaks these in one try so its a waste of mana against him */
     if st.borg.near.unique >= 10 {
-        return 0;
+        return None;
     }
 
     /* if very scary, do not allow for much chance of fail */
@@ -1593,70 +1722,65 @@ fn borg_defend_aux_glyph(st: &mut BorgState, p1: i32) -> i32 {
     }
 
     if !glyph_spell {
-        return 0;
+        return None;
     }
 
     /* pretend we are protected and look again */
-    st.traits.on_glyph = true;
-    let p2 = danger_here(st, true);
-    st.traits.on_glyph = false;
+    let p2 = danger_here_assuming(st, true, |_borg, traits| {
+        traits.on_glyph = true;
+    });
 
     /* if this is an improvement and we may not avoid monster now and */
     /* we may have before */
     if improves(st, p1, p2, 7) {
-        /* Simulation */
-        if simulating(st) {
-            return p1 - p2;
-        }
-
-        /* do it! */
-        if borg_spell_fail(st, GLYPH_OF_WARDING, fail_allowed)
-            || borg_read_scroll(st, st.item_val.sv_scroll_rune_of_protection)
-            || borg_activate_item(st, st.act.glyph)
-        {
-            /* Check for an existing glyph */
-            for i in 0..st.glyph.track.num as usize {
-                /* Stop if we already new about this glyph */
-                if st.glyph.track.x[i] == st.borg.c.x && st.glyph.track.y[i] == st.borg.c.y {
-                    return p1 - p2;
-                }
-            }
-
-            /* Track the newly discovered glyph */
-            if st.glyph.track.num < st.glyph.track.size {
-                borg_note(st, "# Noting the creation of a glyph.");
-                let n = st.glyph.track.num as usize;
-                st.glyph.track.x[n] = st.borg.c.x;
-                st.glyph.track.y[n] = st.borg.c.y;
-                st.glyph.track.num += 1;
-            }
-            return p1 - p2;
-        }
+        return Some((p1 - p2, (fail_allowed, p2, )));
     }
 
     /* default to can't do it. */
-    0
+    None
 }
 
 /// Create Door (`borg_defend_aux_create_door`).
 fn borg_defend_aux_create_door(st: &mut BorgState, p1: i32) -> i32 {
+    let Some((_, (fail_allowed, p2, ))) = borg_defend_aux_create_door_score(st, p1) else {
+        return 0;
+    };
+
+    /* do it! */
+    if borg_spell_fail(st, DOOR_CREATION, fail_allowed) {
+        /* Set the breeder flag to keep doors closed. Avoid summons */
+        st.borg.near.breeder = true;
+
+        /* Must make a new Sea too */
+        st.glyph.needs_new_sea = true;
+
+        /* Value */
+        return p1 - p2;
+    }
+
+    0
+}
+
+/// The score of `borg_defend_aux_create_door` (Track O, O3): the donor's simulation of it,
+/// with the locals its act part reads. `None` where the donor returned 0.
+fn borg_defend_aux_create_door_score(st: &BorgState, p1: i32) -> Option<(i32, (i32, i32, ))> {
     let mut door_bad = 0;
 
     /* Cant when screwed */
     if screwed(st) {
-        return 0;
+        return None;
     }
 
     /* any summoners near?*/
     if !st.borg.near.summoner {
-        return 0;
+        return None;
     }
 
     /* if very scary, do not allow for much chance of fail */
     let fail_allowed = scaled_fail(st, p1, 30, 5, 20);
 
     if !borg_spell_okay_fail(st, DOOR_CREATION, fail_allowed) {
-        return 0;
+        return None;
     }
 
     /* Do not cast if surounded by doors or something */
@@ -1696,37 +1820,22 @@ fn borg_defend_aux_create_door(st: &mut BorgState, p1: i32) -> i32 {
     /* lets make sure that we going to be benifited */
     if door_bad >= 6 {
         /* not really worth it.  Only 2 spaces protected */
-        return 0;
+        return None;
     }
 
     /* pretend we are protected and look again */
-    st.traits.create_door = true;
-    let p2 = danger_here(st, true);
-    st.traits.create_door = false;
+    let p2 = danger_here_assuming(st, true, |_borg, traits| {
+        traits.create_door = true;
+    });
 
     /* if this is an improvement and we may not avoid monster now and */
     /* we may have before */
     if improves(st, p1, p2, 7) {
-        /* Simulation */
-        if simulating(st) {
-            return p1 - p2;
-        }
-
-        /* do it! */
-        if borg_spell_fail(st, DOOR_CREATION, fail_allowed) {
-            /* Set the breeder flag to keep doors closed. Avoid summons */
-            st.borg.near.breeder = true;
-
-            /* Must make a new Sea too */
-            st.glyph.needs_new_sea = true;
-
-            /* Value */
-            return p1 - p2;
-        }
+        return Some((p1 - p2, (fail_allowed, p2, )));
     }
 
     /* default to can't do it. */
-    0
+    None
 }
 
 /// This will simulate and cast the mass genocide spell
@@ -2188,51 +2297,9 @@ fn borg_defend_aux_genocide(st: &mut BorgState, mut p1: i32) -> i32 {
 /// acceptable numbers are `borg_nasties_limit[]`; the list is
 /// `borg_nasties[7] = "ZAVULWD"`.
 fn borg_defend_aux_genocide_nasties(st: &mut BorgState, p1: i32) -> i32 {
-    let mut b_i: i32 = -1;
-
-    /* Not if I am weak */
-    if tr(st, BI_CURHP) < (tr(st, BI_MAXHP) * 7 / 10) || tr(st, BI_CURHP) < 250 {
+    let Some((_, (b_i, ))) = borg_defend_aux_genocide_nasties_score(st, p1) else {
         return 0;
-    }
-
-    /* only do it when Hounds start to show up, */
-    if tr(st, BI_CDEPTH) < 25 {
-        return 0;
-    }
-
-    /* Cant when screwed */
-    if screwed(st) {
-        return 0;
-    }
-
-    /* Do not perform in Danger */
-    if p1 > avoid(st) / 4 {
-        return 0;
-    }
-
-    let genocide_spell = borg_spell_okay_fail(st, BANISHMENT, 35)
-        || borg_equips_item(st, st.act.banishment, true)
-        || borg_equips_staff_fail(st, st.item_val.sv_staff_banishment);
-
-    if !genocide_spell {
-        return 0;
-    }
-
-    /* Find the numerous nasty in order of nastiness */
-    for i in 0..usize::from(st.kills.nasties_num) {
-        if st.kills.nasties_count[i] >= st.kills.nasties_limit[i] {
-            b_i = i as i32;
-        }
-    }
-
-    /* Nothing good to Genocide */
-    if b_i == -1 {
-        return 0;
-    }
-
-    if simulating(st) {
-        return 10;
-    }
+    };
 
     let b = b_i as usize;
     let nasty = st.kills.nasties[b];
@@ -2273,6 +2340,53 @@ fn borg_defend_aux_genocide_nasties(st: &mut BorgState, p1: i32) -> i32 {
 
     /* default to can't do it. */
     0
+}
+
+/// The score of `borg_defend_aux_genocide_nasties` (Track O, O3): the donor's simulation of it,
+/// with the locals its act part reads. `None` where the donor returned 0.
+fn borg_defend_aux_genocide_nasties_score(st: &BorgState, p1: i32) -> Option<(i32, (i32, ))> {
+    let mut b_i: i32 = -1;
+
+    /* Not if I am weak */
+    if tr(st, BI_CURHP) < (tr(st, BI_MAXHP) * 7 / 10) || tr(st, BI_CURHP) < 250 {
+        return None;
+    }
+
+    /* only do it when Hounds start to show up, */
+    if tr(st, BI_CDEPTH) < 25 {
+        return None;
+    }
+
+    /* Cant when screwed */
+    if screwed(st) {
+        return None;
+    }
+
+    /* Do not perform in Danger */
+    if p1 > avoid(st) / 4 {
+        return None;
+    }
+
+    let genocide_spell = borg_spell_okay_fail(st, BANISHMENT, 35)
+        || borg_equips_item(st, st.act.banishment, true)
+        || borg_equips_staff_fail(st, st.item_val.sv_staff_banishment);
+
+    if !genocide_spell {
+        return None;
+    }
+
+    /* Find the numerous nasty in order of nastiness */
+    for i in 0..usize::from(st.kills.nasties_num) {
+        if st.kills.nasties_count[i] >= st.kills.nasties_limit[i] {
+            b_i = i as i32;
+        }
+    }
+
+    /* Nothing good to Genocide */
+    if b_i == -1 {
+        return None;
+    }
+    Some((10, (b_i, )))
 }
 
 /// Earthquake, priest and mage spells (`borg_defend_aux_earthquake`).
@@ -2703,52 +2817,9 @@ fn borg_defend_aux_banishment(st: &mut BorgState, mut p1: i32) -> i32 {
 /// Detect Inviso/Monsters (`borg_defend_aux_inviso`). Used only if I am hit
 /// by an unseen guy. Casts detect invis.
 fn borg_defend_aux_inviso(st: &mut BorgState, p1: i32) -> i32 {
-    let fail_allowed = 25;
-
-    /* no need */
-    if tr(st, BI_ISFORGET) != 0
-        || tr(st, BI_ISBLIND) != 0
-        || tr(st, BI_ISCONFUSED) != 0
-        || st.borg.see_inv != 0
-    {
+    let Some((_, (fail_allowed, ))) = borg_defend_aux_inviso_score(st, p1) else {
         return 0;
-    }
-
-    /* not recent */
-    if borg_timer(st, st.borg.need_see_invis) > 45 {
-        return 0;
-    }
-
-    /* too dangerous to cast */
-    if p1 > avoid(st) * 2 {
-        return 0;
-    }
-
-    /* Do I have anything that will work? */
-    if -1 == borg_slot(st, TV_POTION as i32, st.item_val.sv_potion_detect_invis)
-        && -1 == borg_slot(st, TV_SCROLL as i32, st.item_val.sv_scroll_detect_invis)
-        && !borg_equips_staff_fail(st, st.item_val.sv_staff_detect_invis)
-        && !borg_equips_staff_fail(st, st.item_val.sv_staff_detect_evil)
-        && !borg_spell_okay_fail(st, SENSE_INVISIBLE, fail_allowed)
-        && !borg_spell_okay_fail(st, DETECTION, fail_allowed)
-        && !borg_spell_okay_fail(st, REVEAL_MONSTERS, fail_allowed)
-        && !borg_equips_item(st, st.act.detect_invis, true)
-        && !borg_equips_item(st, st.act.tmd_sinvis, true)
-        && !borg_equips_item(st, st.act.tmd_esp, true)
-        && !borg_equips_item(st, st.act.detect_evil, true)
-    {
-        return 0;
-    }
-
-    /* Darkness */
-    if dark_here(st) {
-        return 0;
-    }
-
-    /* No real value known, but lets cast it to find the bad guys. */
-    if simulating(st) {
-        return 10;
-    }
+    };
 
     /* smoke em if you got em */
     /* short time */
@@ -2781,6 +2852,55 @@ fn borg_defend_aux_inviso(st: &mut BorgState, p1: i32) -> i32 {
 
     /* ah crap, I guess I won't be able to see them */
     0
+}
+
+/// The score of `borg_defend_aux_inviso` (Track O, O3): the donor's simulation of it,
+/// with the locals its act part reads. `None` where the donor returned 0.
+fn borg_defend_aux_inviso_score(st: &BorgState, p1: i32) -> Option<(i32, (i32, ))> {
+    let fail_allowed = 25;
+
+    /* no need */
+    if tr(st, BI_ISFORGET) != 0
+        || tr(st, BI_ISBLIND) != 0
+        || tr(st, BI_ISCONFUSED) != 0
+        || st.borg.see_inv != 0
+    {
+        return None;
+    }
+
+    /* not recent */
+    if borg_timer(st, st.borg.need_see_invis) > 45 {
+        return None;
+    }
+
+    /* too dangerous to cast */
+    if p1 > avoid(st) * 2 {
+        return None;
+    }
+
+    /* Do I have anything that will work? */
+    if -1 == borg_slot(st, TV_POTION as i32, st.item_val.sv_potion_detect_invis)
+        && -1 == borg_slot(st, TV_SCROLL as i32, st.item_val.sv_scroll_detect_invis)
+        && !borg_equips_staff_fail(st, st.item_val.sv_staff_detect_invis)
+        && !borg_equips_staff_fail(st, st.item_val.sv_staff_detect_evil)
+        && !borg_spell_okay_fail(st, SENSE_INVISIBLE, fail_allowed)
+        && !borg_spell_okay_fail(st, DETECTION, fail_allowed)
+        && !borg_spell_okay_fail(st, REVEAL_MONSTERS, fail_allowed)
+        && !borg_equips_item(st, st.act.detect_invis, true)
+        && !borg_equips_item(st, st.act.tmd_sinvis, true)
+        && !borg_equips_item(st, st.act.tmd_esp, true)
+        && !borg_equips_item(st, st.act.detect_evil, true)
+    {
+        return None;
+    }
+
+    /* Darkness */
+    if dark_here(st) {
+        return None;
+    }
+
+    /* No real value known, but lets cast it to find the bad guys. */
+    Some((10, (fail_allowed, )))
 }
 
 /// Light Beam to spot lurkers (`borg_defend_aux_lbeam`). Used only if I am
@@ -2997,27 +3117,46 @@ fn borg_defend_panel_shift(st: &mut BorgState) -> bool {
 ///
 /// Only borgs with teleport away and a good attack spell do this routine.
 fn borg_defend_aux_rest(st: &mut BorgState) -> i32 {
+    let mut notes = Notes::default();
+    let scored = borg_defend_aux_rest_score(st, &mut notes);
+    notes.flush(st);
+    let Some((_, ())) = scored else {
+        return 0;
+    };
+
+    /* Rest */
+    borg_execute(st, Command::Hold);
+    let (cy, cx) = (st.borg.c.y, st.borg.c.x);
+    borg_note(st, &format!("# Resting on grid ({}, {}), waiting for Morgoth.", cy, cx));
+
+    /* All done */
+    200
+}
+
+/// The score of `borg_defend_aux_rest` (Track O, O3): the donor's simulation of it,
+/// with the locals its act part reads. `None` where the donor returned 0.
+fn borg_defend_aux_rest_score(st: &BorgState, notes: &mut Notes) -> Option<(i32, ())> {
     if !st.borg.morgoth_position
         && (!st.borg.status.anti_summon || borg_timer(st, st.borg.time.antisummon) >= 50)
     {
-        return 0;
+        return None;
     }
 
     /* Not if Morgoth is not on this level */
     if !st.borg.near.morgoth
         && (!st.borg.status.anti_summon || borg_timer(st, st.borg.time.antisummon) >= 50)
     {
-        return 0;
+        return None;
     }
 
     /* never in town */
     if tr(st, BI_CDEPTH) == 0 {
-        return 0;
+        return None;
     }
 
     /* Not if I can not teleport others away */
     if borg_spell_okay_fail(st, TELEPORT_OTHER, 30) {
-        return 0;
+        return None;
     }
 
     /* Not if a monster can see me */
@@ -3050,8 +3189,8 @@ fn borg_defend_aux_rest(st: &mut BorgState) -> i32 {
             && (u32::from(kill.r_idx) == st.borg.id.morgoth || kill.ranged_attack != 0)
             && avoid(st) <= tr(st, BI_CURHP)
         {
-            borg_note(st, "# Not resting. I can see Morgoth or a shooter.");
-            return 0;
+            notes.note("# Not resting. I can see Morgoth or a shooter.");
+            return None;
         }
 
         /* If a little twitchy, its ok to stay put (C: `continue` at the end
@@ -3059,17 +3198,7 @@ fn borg_defend_aux_rest(st: &mut BorgState) -> i32 {
     }
 
     /* Return some value for this rest */
-    if simulating(st) {
-        return 200;
-    }
-
-    /* Rest */
-    borg_execute(st, Command::Hold);
-    let (cy, cx) = (st.borg.c.y, st.borg.c.x);
-    borg_note(st, &format!("# Resting on grid ({}, {}), waiting for Morgoth.", cy, cx));
-
-    /* All done */
-    200
+    Some((200, ()))
 }
 
 /// Try to get rid of all of the monsters while I build my Sea of Runes
@@ -3494,6 +3623,51 @@ fn borg_calculate_defense_effectiveness(st: &mut BorgState, what: i32, p1: i32) 
     }
 }
 
+/// The score of a defence (Track O, O3): what the donor's simulation pass
+/// returned. Functions not yet split still run with the simulate flag set.
+fn borg_calculate_defense_score(st: &mut BorgState, what: i32, p1: i32) -> i32 {
+    /* Analyze */
+    match what {
+        BD_SPEED => borg_defend_aux_speed_score(st, p1).map_or(0, |(value, _)| value),
+        BD_PROT_FROM_EVIL => borg_defend_aux_prot_evil_score(st, p1).map_or(0, |(value, _)| value),
+        BD_GRIM_PURPOSE => borg_defend_aux_grim_purpose_score(st, p1).map_or(0, |(value, _)| value),
+        BD_RESIST_FECAP => borg_defend_aux_resist_fecap_score(st, p1).map_or(0, |(value, _)| value),
+        BD_RESIST_F => borg_defend_aux_resist_f_score(st, p1).map_or(0, |(value, _)| value),
+        BD_RESIST_C => borg_defend_aux_resist_c_score(st, p1).map_or(0, |(value, _)| value),
+        BD_RESIST_A => borg_defend_aux_resist_a_score(st, p1).map_or(0, |(value, _)| value),
+        BD_RESIST_E => borg_defend_aux_resist_e_score(st, p1).map_or(0, |(value, _)| value),
+        BD_RESIST_P => borg_defend_aux_resist_p_score(st, p1).map_or(0, |(value, _)| value),
+        BD_BLESS => borg_defend_aux_bless_score(st, p1).map_or(0, |(value, _)| value),
+        BD_HERO => borg_defend_aux_hero_score(st, p1).map_or(0, |(value, _)| value),
+        BD_BERSERK => borg_defend_aux_berserk_score(st, p1).map_or(0, |(value, _)| value),
+        BD_SMITE_EVIL => borg_defend_aux_smite_evil_score(st, p1).map_or(0, |(value, _)| value),
+        BD_REGEN => borg_defend_aux_regen_score(st, p1).map_or(0, |(value, _)| value),
+        BD_SHIELD => borg_defend_aux_shield_score(st, p1).map_or(0, |(value, _)| value),
+        BD_TELE_AWAY => borg_defend_aux_tele_away(st, p1),
+        BD_GLYPH => borg_defend_aux_glyph_score(st, p1).map_or(0, |(value, _)| value),
+        BD_CREATE_DOOR => borg_defend_aux_create_door_score(st, p1).map_or(0, |(value, _)| value),
+        BD_MASS_GENOCIDE => borg_defend_aux_mass_genocide(st, p1),
+        BD_GENOCIDE => borg_defend_aux_genocide(st, p1),
+        BD_GENOCIDE_NASTIES => borg_defend_aux_genocide_nasties_score(st, p1).map_or(0, |(value, _)| value),
+        BD_EARTHQUAKE => borg_defend_aux_earthquake(st, p1),
+        BD_TPORTLEVEL => borg_defend_aux_teleportlevel(st, p1),
+        BD_DESTRUCTION => borg_defend_aux_destruction(st, p1),
+        BD_BANISHMENT => borg_defend_aux_banishment(st, p1),
+        BD_DETECT_INVISO => borg_defend_aux_inviso_score(st, p1).map_or(0, |(value, _)| value),
+        BD_LIGHT_BEAM => borg_defend_aux_lbeam(st, p1),
+        BD_REST => {
+            let mut notes = Notes::default();
+            let value = borg_defend_aux_rest_score(st, &mut notes).map_or(0, |(value, _)| value);
+            notes.flush(st);
+            value
+        }
+        BD_TELE_AWAY_MORGOTH => borg_defend_aux_tele_away_morgoth(st),
+        BD_BANISHMENT_MORGOTH => borg_defend_aux_banishment_morgoth(st),
+        BD_LIGHT_MORGOTH => borg_defend_aux_light_morgoth(st),
+        _ => 0,
+    }
+}
+
 /// Prepare to attack... this is setup for a battle (`borg_defend`).
 pub fn borg_defend(st: &mut BorgState, p1: i32) -> bool {
     let mut b_n = 0;
@@ -3538,8 +3712,8 @@ pub fn borg_defend(st: &mut BorgState, p1: i32) -> bool {
 
     /* Analyze the possible setup moves */
     for g in 0..BD_MAX {
-        /* Simulate */
-        let n = borg_calculate_defense_effectiveness(st, g, p1);
+        /* Score */
+        let n = borg_calculate_defense_score(st, g, p1);
 
         /* Track "best" attack */
         if n <= b_n {
