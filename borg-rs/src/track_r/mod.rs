@@ -28,6 +28,7 @@ pub(crate) mod inventory_valuation;
 pub(crate) mod power;
 pub(crate) mod prepared;
 pub(crate) mod recovery;
+pub(crate) mod disposal;
 pub(crate) mod junk;
 pub(crate) mod sell_count;
 pub(crate) mod shop_route;
@@ -211,6 +212,9 @@ enum Entry {
     JunkGuard,
     JunkValue,
     JunkPreference,
+    DisposalCheck,
+    DisposalValue,
+    DisposalRank,
 }
 
 const ENTRIES: &[Entry] = &[
@@ -357,6 +361,9 @@ const ENTRIES: &[Entry] = &[
     Entry::JunkGuard,
     Entry::JunkValue,
     Entry::JunkPreference,
+    Entry::DisposalCheck,
+    Entry::DisposalValue,
+    Entry::DisposalRank,
 ];
 
 impl Entry {
@@ -505,6 +512,9 @@ impl Entry {
             Self::JunkGuard => "junk_guard",
             Self::JunkValue => "junk_value",
             Self::JunkPreference => "junk_preference",
+            Self::DisposalCheck => "disposal_check",
+            Self::DisposalValue => "disposal_value",
+            Self::DisposalRank => "disposal_rank",
         }
     }
 }
@@ -1450,6 +1460,18 @@ pub(crate) fn shop_plan(
 
 pub(crate) fn sell_greed(input: sell_count::SellGreed, native: i32) -> i32 {
     decide(Entry::SellGreed, native, || input.threshold(), || format!("\"{input:?}\""))
+}
+
+pub(crate) fn disposal_check(input: disposal::DisposalCheck, native: fn(disposal::DisposalCheck) -> bool) -> bool {
+    decide(Entry::DisposalCheck, native(input), || input.applies(), || format!("\"{input:?}\""))
+}
+
+pub(crate) fn disposal_value(input: disposal::DisposalValue, native: fn(disposal::DisposalValue) -> i32) -> i32 {
+    decide(Entry::DisposalValue, native(input), || input.score(), || format!("\"{input:?}\""))
+}
+
+pub(crate) fn disposal_rank(input: disposal::DisposalCheck, native: fn(disposal::DisposalCheck) -> bool) -> bool {
+    decide(Entry::DisposalRank, native(input), || input.applies(), || format!("\"{input:?}\""))
 }
 
 pub(crate) fn junk_guard(input: junk::JunkGuard, native: fn(junk::JunkGuard) -> bool) -> bool {
