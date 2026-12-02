@@ -1,6 +1,6 @@
 # borg-rs status and milestone history
 
-For the patched C, vanilla, Borg family and Track R checkpoints, see the [developer guide](DEVELOPMENT.md#development-and-parity-tracks). The entries below record decisions and test results at their respective milestones.
+For the patched C, vanilla, Borg family, Track R and Track O checkpoints, see the [developer guide](DEVELOPMENT.md#development-and-parity-tracks). The entries below record decisions and test results at their respective milestones.
 
 Owner-directed town/trip integration (2026-11-15): the experimental feature
 is integrated with accepted M13 and the current recording/cemetery

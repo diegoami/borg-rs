@@ -8,6 +8,9 @@ measures the rewrite against that exact Rust donor.
 The [GitHub epic](https://github.com/diegoami/borg-rs/issues/115) tracks
 implementation issues, dependencies, and milestone exit criteria.
 
+[Track O](TRACK-O.md) restructures the same donor in place, in parallel,
+on its own branch. The two tracks do not merge into each other.
+
 [Reborn Track R](https://github.com/diegoami/borg-reborn-rs/issues/217)
 started with a read-only view of native state and a pure danger helper
 behind a shadow check. Its accepted

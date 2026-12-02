@@ -38,6 +38,7 @@ harness/diff --suite smoke harness/out/c/smoke harness/out/rust/smoke
 | Vanilla Angband parity | Rust and stock upstream C on the same starts | For donor [#114](https://github.com/diegoami/borg-rs/pull/114), all three opening smoke cases match. The wider pilot matched 3 of 18 starts. The [follow-up](TRACK-R.md#vanilla-parity-follow-up) describes the first difference and criteria for publishing a reference. |
 | Borg family | A strategy variant and its declared control | The [registry](FAMILY.md) records the impact-v10 base, configuration and evidence for each experiment. |
 | Track R | A rewrite and its exact Rust donor | At the first [accepted R5 checkpoint](TRACK-R.md#accepted-r5-checkpoint), check and switch modes matched the donor across 138 replay runs. |
+| Track O | The donor restructured in place and that same Rust donor | The [roadmap](TRACK-O.md) sets the steps, the two-arm gate and the ratchet. Work starts with [O0](https://github.com/diegoami/borg-rs/issues/229) on `feature/track-o`. |
 
 ## Where to find evidence
 
