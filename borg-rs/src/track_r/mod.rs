@@ -38,6 +38,7 @@ pub(crate) mod terrain_flow;
 pub(crate) mod recovery_flow;
 pub(crate) mod rest_safety;
 pub(crate) mod twitchy;
+pub(crate) mod glyph_flow;
 pub(crate) mod secret_door_flow;
 pub(crate) mod monster_pursuit;
 pub(crate) mod monster_dig;
@@ -243,6 +244,10 @@ enum Entry {
     MagicTestPrompt,
     BuffOrder,
     MonsterPursuitCheck,
+    GlyphFlowCheck,
+    GlyphCenter,
+    GlyphRim,
+    GlyphMethods,
     TwitchyMethods,
     TwitchyDraw,
     TwitchyCell,
@@ -455,6 +460,10 @@ const ENTRIES: &[Entry] = &[
     Entry::MagicTestPrompt,
     Entry::BuffOrder,
     Entry::MonsterPursuitCheck,
+    Entry::GlyphFlowCheck,
+    Entry::GlyphCenter,
+    Entry::GlyphRim,
+    Entry::GlyphMethods,
     Entry::TwitchyMethods,
     Entry::TwitchyDraw,
     Entry::TwitchyCell,
@@ -669,6 +678,10 @@ impl Entry {
             Self::MagicTestPrompt => "magic_test_prompt",
             Self::BuffOrder => "buff_order",
             Self::MonsterPursuitCheck => "monster_pursuit_check",
+            Self::GlyphFlowCheck => "glyph_flow_check",
+            Self::GlyphCenter => "glyph_center",
+            Self::GlyphRim => "glyph_rim",
+            Self::GlyphMethods => "glyph_methods",
             Self::TwitchyMethods => "twitchy_methods",
             Self::TwitchyDraw => "twitchy_draw",
             Self::TwitchyCell => "twitchy_cell",
@@ -1846,6 +1859,22 @@ pub(crate) fn twitchy_cell(input: twitchy::Cell, native: bool) -> bool {
 
 pub(crate) fn twitchy_move(direction: i32, afraid: bool, boxed: bool, native: twitchy::Move) -> twitchy::Move {
     decide(Entry::TwitchyMove, native, || twitchy::movement(direction, afraid, boxed), || format!("{{\"direction\":{direction},\"afraid\":{afraid},\"boxed\":{boxed}}}"))
+}
+
+pub(crate) fn glyph_flow_check(input: glyph_flow::Check, native: bool) -> bool {
+    decide(Entry::GlyphFlowCheck, native, || input.applies(), || format!("\"{input:?}\""))
+}
+
+pub(crate) fn glyph_center(input: glyph_flow::Center, native: i32) -> i32 {
+    decide(Entry::GlyphCenter, native, || input.value(), || format!("\"{input:?}\""))
+}
+
+pub(crate) fn glyph_rim(cost: i32, native: i32) -> i32 {
+    decide(Entry::GlyphRim, native, || glyph_flow::rim_value(cost), || cost.to_string())
+}
+
+pub(crate) fn glyph_methods(native: glyph_flow::Methods) -> glyph_flow::Methods {
+    decide(Entry::GlyphMethods, native, glyph_flow::methods, || "null".into())
 }
 
 pub(crate) fn monster_pursuit_check(input: monster_pursuit::Check, native: bool) -> bool {
