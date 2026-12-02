@@ -35,8 +35,6 @@ use crate::borg_item::{borg_item_weight, inven_feet, inven_wield, quiver_end, qu
 use crate::borg_item_analyze::borg_ego_has_random_power;
 use crate::borg_item_id::borg_item_note_needs_id;
 use crate::borg_item_use::{borg_eat, borg_quaff_potion, borg_read_scroll};
-#[cfg(feature = "track-o-shadow")]
-use crate::borg_power::borg_power;
 use crate::engine;
 use crate::borg_headers::borg_h::{BORG_MONEY_SCUM_AMOUNT, BORG_WORSHIPS_GOLD};
 use crate::borg_headers::borg_item_h::borg_item;
@@ -118,19 +116,6 @@ fn is_swap_as(_st: &BorgState, me: &Me, i: i32) -> bool {
     }
     let a = me.trait_swap.armour_swap;
     a != 0 && i == a - 1
-}
-
-/// `memcpy(&borg_items[to], &safe_items[from], sizeof(borg_item))`
-#[cfg(feature = "track-o-shadow")]
-fn from_safe(st: &mut BorgState, to: i32, from: i32) {
-    st.items.items[to as usize] = st.items.safe_items[from as usize];
-}
-
-/// `borg_items[i].iqty += d` (an `uint8_t`).
-#[cfg(feature = "track-o-shadow")]
-fn add_iqty(st: &mut BorgState, i: i32, d: i8) {
-    let q = &mut st.items.items[i as usize].iqty;
-    *q = q.wrapping_add_signed(d);
 }
 
 /// `borg.antibounce_count++` (an `int16_t`).
@@ -587,15 +572,6 @@ pub fn borg_drop_junk(st: &mut BorgState) -> bool {
             continue;
         }
 
-        #[cfg(feature = "track-o-shadow")]
-        let (donor_p, donor) = crate::borg_shadow::run_donor(st, last.as_ref(), |st| {
-            add_iqty(st, i, -1);
-            crate::borg_trait::borg_notice(st, true);
-            let p = borg_power(st);
-            from_safe(st, i, i);
-            p
-        });
-
         let mut kit = Kit::effective(st, last.as_ref());
 
         /* Destroy one item */
@@ -615,8 +591,6 @@ pub fn borg_drop_junk(st: &mut BorgState) -> bool {
         crate::borg_trait::restore_from_safe(st, i);
 
         last = Some(kit);
-        #[cfg(feature = "track-o-shadow")]
-        crate::borg_shadow::compare(st, last.as_ref(), &donor, "drop_junk", &[(donor_p, p)]);
 
         /* skip things we are using */
         if p > b_p {
@@ -921,15 +895,6 @@ pub fn borg_drop_hole(st: &mut BorgState, desperate: bool) -> bool {
         /* save the items weight */
         let w = i32::from(borg_item_weight(&item));
 
-        #[cfg(feature = "track-o-shadow")]
-        let (donor_p, donor) = crate::borg_shadow::run_donor(st, last.as_ref(), |st| {
-            st.items.items[i as usize].iqty = 0;
-            crate::borg_trait::borg_notice(st, true);
-            let p = borg_power(st);
-            from_safe(st, i, i);
-            p
-        });
-
         let mut kit = Kit::effective(st, last.as_ref());
 
         /* Destroy the item */
@@ -948,8 +913,6 @@ pub fn borg_drop_hole(st: &mut BorgState, desperate: bool) -> bool {
         crate::borg_trait::restore_from_safe(st, i);
 
         last = Some(kit);
-        #[cfg(feature = "track-o-shadow")]
-        crate::borg_shadow::compare(st, last.as_ref(), &donor, "drop_hole", &[(donor_p, p)]);
 
         /* (C reads the item through its pointer from here on) */
         let item = st.items.items[i as usize];
@@ -1195,15 +1158,6 @@ pub fn borg_drop_slow(st: &mut BorgState) -> bool {
             continue;
         }
 
-        #[cfg(feature = "track-o-shadow")]
-        let (donor_p, donor) = crate::borg_shadow::run_donor(st, last.as_ref(), |st| {
-            add_iqty(st, i, -1);
-            crate::borg_trait::borg_notice(st, true);
-            let p = borg_power(st);
-            add_iqty(st, i, 1);
-            p
-        });
-
         let mut kit = Kit::effective(st, last.as_ref());
 
         /* Destroy one of the items */
@@ -1220,8 +1174,6 @@ pub fn borg_drop_slow(st: &mut BorgState) -> bool {
         let mut p = kit.power(st);
 
         last = Some(kit);
-        #[cfg(feature = "track-o-shadow")]
-        crate::borg_shadow::compare(st, last.as_ref(), &donor, "drop_slow", &[(donor_p, p)]);
 
         /* (C reads the item through its pointer from here on) */
         let item = st.items.items[i as usize];
@@ -1461,17 +1413,6 @@ pub fn borg_remove_stuff(st: &mut BorgState) -> bool {
             continue;
         }
 
-        #[cfg(feature = "track-o-shadow")]
-        let (donor_p, donor) = crate::borg_shadow::run_donor(st, last.as_ref(), |st| {
-            st.items.items[hole as usize] = st.items.items[i as usize];
-            from_safe(st, i, hole);
-            crate::borg_trait::borg_notice(st, true);
-            let p = borg_power(st);
-            from_safe(st, i, i);
-            st.items.items[hole as usize].iqty = 0;
-            p
-        });
-
         let mut kit = Kit::effective(st, last.as_ref());
 
         /* Take off the item */
@@ -1496,8 +1437,6 @@ pub fn borg_remove_stuff(st: &mut BorgState) -> bool {
         crate::borg_trait::leave_in_hole(st, hole, moved);
 
         last = Some(kit);
-        #[cfg(feature = "track-o-shadow")]
-        crate::borg_shadow::compare(st, last.as_ref(), &donor, "remove_stuff", &[(donor_p, p)]);
 
         /* Track the crappy items */
         /* crappy includes things that do not add to power */

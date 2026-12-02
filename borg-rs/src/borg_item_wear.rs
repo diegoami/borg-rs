@@ -32,8 +32,6 @@ use crate::borg_item::{inven_wield, quiver_end, quiver_start};
 use crate::borg_item_analyze::borg_ego_has_random_power;
 use crate::borg_item_id::borg_item_note_needs_id;
 use crate::borg_magic::{borg_spell, borg_spell_legal};
-#[cfg(feature = "track-o-shadow")]
-use crate::borg_power::borg_power;
 use crate::borg_store::{borg_home_full, borg_inventory_full, BORG_HOME, SHOP_MENU_ITEMS};
 use crate::borg_flow_misc;
 use crate::engine;
@@ -110,19 +108,6 @@ fn danger_here(st: &BorgState) -> i32 {
 fn danger_here_as(st: &BorgState, me: &Me) -> i32 {
     let (y, x) = (st.borg.c.y, st.borg.c.x);
     crate::borg_danger::borg_danger_as(st, me, y, x, 1, true, false)
-}
-
-/// `memcpy(&borg_items[to], &safe_items[from], sizeof(borg_item))`
-#[cfg(feature = "track-o-shadow")]
-fn from_safe(st: &mut BorgState, to: i32, from: i32) {
-    st.items.items[to as usize] = st.items.safe_items[from as usize];
-}
-
-/// `borg_items[i].iqty--` / `++` (an `uint8_t`).
-#[cfg(feature = "track-o-shadow")]
-fn add_iqty(st: &mut BorgState, i: i32, d: i8) {
-    let q = &mut st.items.items[i as usize].iqty;
-    *q = q.wrapping_add_signed(d);
 }
 
 /// `borg.antibounce_count++` (an `int16_t`).
@@ -365,16 +350,6 @@ pub fn borg_swap_rings(st: &mut BorgState) -> bool {
     /*** Remove nasty "tight" rings ***/
 
     let v1: i32 = if st.items.items[left as usize].iqty == 0 {
-        #[cfg(feature = "track-o-shadow")]
-        let (donor_v, donor) = crate::borg_shadow::run_donor(st, None, |st| {
-            st.items.items[hole as usize] = st.items.items[left as usize];
-            st.items.items[left as usize].iqty = 0;
-            crate::borg_trait::borg_notice(st, true);
-            let v1 = borg_power(st);
-            from_safe(st, left, left);
-            st.items.items[hole as usize].iqty = 0;
-            v1
-        });
 
         let mut kit = Kit::effective(st, None);
 
@@ -396,25 +371,12 @@ pub fn borg_swap_rings(st: &mut BorgState) -> bool {
         crate::borg_trait::leave_in_hole(st, hole, moved);
 
         last = Some(kit);
-        #[cfg(feature = "track-o-shadow")]
-        crate::borg_shadow::compare(st, last.as_ref(), &donor, "swap_rings left", &[(donor_v, v1)]);
         v1
     } else {
         st.borg.power
     };
 
     /*** Consider taking off the "right" ring ***/
-
-    #[cfg(feature = "track-o-shadow")]
-    let (donor_v, donor) = crate::borg_shadow::run_donor(st, last.as_ref(), |st| {
-        st.items.items[hole as usize] = st.items.items[right as usize];
-        st.items.items[right as usize].iqty = 0;
-        crate::borg_trait::borg_notice(st, false);
-        let v2 = borg_power(st);
-        from_safe(st, right, right);
-        st.items.items[hole as usize].iqty = 0;
-        v2
-    });
 
     let mut kit = Kit::effective(st, last.as_ref());
 
@@ -434,8 +396,6 @@ pub fn borg_swap_rings(st: &mut BorgState) -> bool {
     let moved = st.items.items[right as usize];
     crate::borg_trait::restore_from_safe(st, right);
     crate::borg_trait::leave_in_hole(st, hole, moved);
-    #[cfg(feature = "track-o-shadow")]
-    crate::borg_shadow::compare(st, Some(&kit), &donor, "swap_rings right", &[(donor_v, v2)]);
 
     /*** Swap rings if necessary ***/
 
@@ -546,21 +506,6 @@ pub fn borg_wear_rings(st: &mut BorgState) -> bool {
             continue;
         }
 
-        #[cfg(feature = "track-o-shadow")]
-        let (donor_p, donor) = crate::borg_shadow::run_donor(st, last.as_ref(), |st| {
-            st.items.items[left] = st.items.items[i as usize];
-            st.items.items[left].iqty = 1;
-            add_iqty(st, i, -1);
-            crate::borg_trait::borg_notice(st, true);
-            let mut p = borg_power(st);
-            if st.items.items[i as usize].one_ring {
-                p = st.borg.power.wrapping_mul(2);
-            }
-            st.items.items[left].iqty = 0;
-            add_iqty(st, i, 1);
-            p
-        });
-
         let mut kit = Kit::effective(st, last.as_ref());
 
         /* Wear new item */
@@ -592,8 +537,6 @@ pub fn borg_wear_rings(st: &mut BorgState) -> bool {
         crate::borg_trait::leave_in_hole(st, left as i32, moved);
 
         last = Some(kit);
-        #[cfg(feature = "track-o-shadow")]
-        crate::borg_shadow::compare(st, last.as_ref(), &donor, "wear_rings", &[(donor_p, p)]);
 
         /* Ignore "bad" swaps */
         if (b_i >= 0) && (p < b_p) {
@@ -649,18 +592,6 @@ fn backup_try(st: &mut BorgState, i: i32) -> Option<(i32, i32, Kit)> {
         return None;
     }
 
-    #[cfg(feature = "track-o-shadow")]
-    let (donor_d, donor) = crate::borg_shadow::run_donor(st, None, |st| {
-        from_safe(st, slot, i);
-        st.items.items[slot as usize].iqty = 1;
-        add_iqty(st, i, -1);
-        crate::borg_trait::borg_notice(st, false);
-        let d = danger_here(st);
-        from_safe(st, slot, slot);
-        from_safe(st, i, i);
-        d
-    });
-
     let mut kit = Kit::effective(st, None);
 
     /* Wear new item */
@@ -682,8 +613,6 @@ fn backup_try(st: &mut BorgState, i: i32) -> Option<(i32, i32, Kit)> {
     /* The donor's restore (in the caller): the old item, the new item */
     crate::borg_trait::restore_from_safe(st, slot);
     crate::borg_trait::restore_from_safe(st, i);
-    #[cfg(feature = "track-o-shadow")]
-    crate::borg_shadow::compare(st, Some(&kit), &donor, "backup_swap", &[(donor_d, d)]);
     Some((slot, d, kit))
 }
 
@@ -865,8 +794,6 @@ pub fn borg_backup_swap(st: &mut BorgState, p: i32) -> bool {
 /// traits; the candidate loadout goes to `last`, which stands for what the
 /// donor's live records held until its restoring notice.
 fn wear_trial(st: &mut BorgState, last: &mut Option<Kit>, hole: i32, slot: i32, i: i32) -> (i32, i32) {
-    #[cfg(feature = "track-o-shadow")]
-    let (donor_r, donor) = crate::borg_shadow::run_donor(st, last.as_ref(), |st| wear_trial_donor(st, hole, slot, i));
 
     let mut kit = Kit::effective(st, last.as_ref());
     let safe = &st.items.safe_items;
@@ -900,44 +827,6 @@ fn wear_trial(st: &mut BorgState, last: &mut Option<Kit>, hole: i32, slot: i32, 
     crate::borg_trait::leave_in_hole(st, hole, moved);
 
     *last = Some(kit);
-    #[cfg(feature = "track-o-shadow")]
-    crate::borg_shadow::compare(st, last.as_ref(), &donor, "wear_trial", &[(donor_r.0, p), (donor_r.1, d)]);
-    (p, d)
-}
-
-/// The donor's trial (see `wear_trial`), for the shadow check.
-#[cfg(feature = "track-o-shadow")]
-fn wear_trial_donor(st: &mut BorgState, hole: i32, slot: i32, i: i32) -> (i32, i32) {
-    /* Take off old item */
-    from_safe(st, hole, slot);
-
-    /* Wear new item */
-    from_safe(st, slot, i);
-
-    /* Only a single item */
-    st.items.items[slot as usize].iqty = 1;
-
-    /* Reduce the inventory quantity by one */
-    add_iqty(st, i, -1);
-
-    /* Examine the inventory */
-    crate::borg_trait::borg_notice(st, true);
-
-    /* Evaluate the inventory */
-    let p = borg_power(st);
-
-    /* Evaluate local danger */
-    let d = danger_here(st);
-
-    /* Restore the old item */
-    from_safe(st, slot, slot);
-
-    /* Restore the new item */
-    from_safe(st, i, i);
-
-    /* Restore the hole */
-    st.items.items[hole as usize].iqty = 0;
-
     (p, d)
 }
 
@@ -1480,120 +1369,6 @@ fn borg_best_stuff_aux(
     }
 }
 
-/// The donor's `borg_best_stuff_aux`, for the shadow check.
-#[cfg(feature = "track-o-shadow")]
-fn borg_best_stuff_aux_donor(st: &mut BorgState, n: i32, test: &mut [u16], best: &mut [u16], vp: &mut i32) {
-    /* Extract the slot */
-    let order = borg_best_stuff_order(n);
-
-    /* All done */
-    if order == NO_SLOT {
-        /* Examine */
-        crate::borg_trait::borg_notice(st, true);
-
-        /* Evaluate */
-        let p = borg_power(st);
-
-        /* Track best */
-        if p > *vp {
-            /* Save the results */
-            let k = equip_slots_max();
-            best[..k].copy_from_slice(&test[..k]);
-
-            /* Use it */
-            *vp = p;
-        }
-
-        /* Success */
-        return;
-    }
-    let slot = i32::from(order);
-    let nu = n as usize;
-
-    /* Note the attempt */
-    test[nu] = order;
-
-    /* Evaluate the default item */
-    borg_best_stuff_aux_donor(st, n + 1, test, best, vp);
-
-    let pack_size = i32::from(engine::z_info().pack_size);
-    let total = pack_size + i32::from(engine::z_info().store_inven_max);
-
-    /* Try other possible object combination */
-    for i in 0..total {
-        let in_pack = i < pack_size;
-        /* the test list entry: pack index, or home index + 100 */
-        let mark = if in_pack { i } else { (i - pack_size) + 100 };
-        {
-            let item = if in_pack {
-                &st.items.items[i as usize]
-            } else {
-                &st.store.shops[BORG_HOME].ware[(i - pack_size) as usize]
-            };
-
-            /* Skip empty items */
-            if item.iqty == 0 {
-                continue;
-            }
-
-            /* Require aware */
-            if !item.aware {
-                continue;
-            }
-
-            /* Ignore "worthless" items */
-            if item.value == 0 {
-                continue;
-            }
-
-            /* Skip it if it is not decursable */
-            if item.cursed && !item.uncursable {
-                continue;
-            }
-
-            /* Do not wear not *idd* artifacts */
-            if randarts() && item.art_idx != 0 && !item.ident {
-                continue;
-            }
-
-            /* Make sure it goes in this slot, special consideration for checking
-             * rings */
-            let ws = borg_wield_slot(item);
-            if !((slot == ws) || (slot == inven_right() && ws == inven_left())) {
-                continue;
-            }
-        }
-
-        /* don't test the same item in both ring slots; the left ring is
-         * chosen first, so only the right ring needs the check */
-        if slot == inven_right() && i32::from(test[nu - 1]) == mark {
-            continue;
-        }
-
-        /* Make sure that slot does not have an item that can't be removed */
-        if st.items.items[slot as usize].one_ring {
-            continue;
-        }
-
-        /* Wear the new item */
-        st.items.items[slot as usize] = if in_pack {
-            st.items.items[i as usize]
-        } else {
-            st.store.shops[BORG_HOME].ware[(i - pack_size) as usize]
-        };
-
-        /* Note the attempt */
-        /* if in home, note by adding 100 to item number. */
-        test[nu] = mark as u16;
-
-        /* Use recursion to test other slot changes */
-        borg_best_stuff_aux_donor(st, n + 1, test, best, vp);
-
-        /* Restore equipment */
-        from_safe(st, slot, slot);
-    }
-}
-
 /// Attempt to instantiate the *best* possible equipment
 /// (`borg_best_stuff`): out of everything worn, in the pack and in the
 /// home. Only at home, once per trip to town; the changes are then made
@@ -1626,13 +1401,6 @@ pub fn borg_best_stuff(st: &mut BorgState) -> bool {
     /* Evaluate the inventory */
     let mut value = st.borg.power;
 
-    #[cfg(feature = "track-o-shadow")]
-    let ((donor_best, donor_value), donor) = crate::borg_shadow::run_donor(st, None, |st| {
-        let (mut t, mut b, mut v) = (test.clone(), best.clone(), value);
-        borg_best_stuff_aux_donor(st, 0, &mut t, &mut b, &mut v);
-        (b, v)
-    });
-
     /* Determine the best possible equipment */
     let mut trial = BestTrial { items: st.items.items.clone(), last: None, restored: Vec::new() };
     borg_best_stuff_aux(st, &mut trial, 0, &mut test, &mut best, &mut value);
@@ -1640,13 +1408,6 @@ pub fn borg_best_stuff(st: &mut BorgState) -> bool {
     /* The donor's restores of the equipment */
     for &slot in &trial.restored {
         crate::borg_trait::restore_from_safe(st, slot);
-    }
-
-    #[cfg(feature = "track-o-shadow")]
-    {
-        let mut values = vec![(donor_value, value)];
-        values.extend(donor_best.iter().zip(&best).map(|(a, b)| (i32::from(*a), i32::from(*b))));
-        crate::borg_shadow::compare(st, trial.last.as_ref(), &donor, "best_stuff", &values);
     }
 
     /* Restore bonuses: the search left the live records as they were (the

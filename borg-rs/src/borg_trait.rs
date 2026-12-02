@@ -805,8 +805,6 @@ pub(crate) fn end_trials(st: &mut BorgState, last: &mut Option<Kit>, what: &str)
     notice_item_marks(&mut st.items.items);
     keep_trial_home(st, last.as_ref());
     notice_home_counts(st);
-    #[cfg(feature = "track-o-shadow")]
-    crate::borg_shadow::restoring_notice(st, last.as_ref(), true, what);
     let _ = what;
     *last = None;
 }

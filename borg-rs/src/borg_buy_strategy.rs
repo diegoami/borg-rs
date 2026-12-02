@@ -183,13 +183,6 @@ pub fn is_reserve410_item(st: &BorgState, item: &borg_item) -> bool {
                 || sval == st.item_val.sv_potion_cure_critical))
 }
 
-/// Keep a carried reserve item out of the home-sell pass while it is still
-/// needed. This is the anti-buy/store-loop half of the #410 experiment.
-#[cfg(feature = "track-o-shadow")]
-pub fn retain_reserve410_item(st: &BorgState, item: &borg_item) -> bool {
-    retain_reserve410_item_as(st, &Me::of(st), item)
-}
-
 /// `retain_reserve410_item` reading the Borg's own records from `me` (Track O, O4).
 pub fn retain_reserve410_item_as(st: &BorgState, me: &Me, item: &borg_item) -> bool {
     item.iqty != 0 && reserve410_unmet_as(st, me) && is_reserve410_item(st, item)
