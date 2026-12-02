@@ -1062,8 +1062,8 @@ pub fn borg_twitchy(st: &mut BorgState) -> bool {
         count -= 1;
 
         /* Set goal */
-        st.borg.goal.g.x = st.borg.c.x + i32::from(engine::ddx(dir as usize));
-        st.borg.goal.g.y = st.borg.c.y + i32::from(engine::ddy(dir as usize));
+        st.borg.goal.aim_x(st.borg.c.x + i32::from(engine::ddx(dir as usize)));
+        st.borg.goal.aim_y(st.borg.c.y + i32::from(engine::ddy(dir as usize)));
 
         if !engine::square_in_bounds_fully(st.borg.goal.g.x, st.borg.goal.g.y) {
             continue;

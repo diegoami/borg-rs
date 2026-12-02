@@ -974,7 +974,7 @@ pub fn borg_escape(st: &mut BorgState, b_q: i32) -> bool {
             borg_note(st, "# Fleeing (failed to teleport)");
 
             // Start fleeing
-            st.borg.goal.fleeing = true;
+            st.borg.goal.set_fleeing(true);
         }
 
         // Flee now
@@ -986,7 +986,7 @@ pub fn borg_escape(st: &mut BorgState, b_q: i32) -> bool {
             borg_note(st, "# Leaving (failed to teleport)");
 
             // Start leaving
-            st.borg.goal.leaving = true;
+            st.borg.goal.set_leaving(true);
         }
     }
 
@@ -1047,7 +1047,7 @@ pub fn borg_escape(st: &mut BorgState, b_q: i32) -> bool {
             borg_note(st, "# Fleeing (failed to teleport)");
 
             // Start fleeing
-            st.borg.goal.fleeing = true;
+            st.borg.goal.set_fleeing(true);
         }
 
         // Flee now
@@ -1056,7 +1056,7 @@ pub fn borg_escape(st: &mut BorgState, b_q: i32) -> bool {
             borg_note(st, "# Leaving (failed to teleport)");
 
             // Start leaving
-            st.borg.goal.leaving = true;
+            st.borg.goal.set_leaving(true);
         }
         // Emergency Phase door if a weak mage
         if ((st.borg.tr(BI_CLASS) == CLASS_MAGE || st.borg.tr(BI_CLASS) == CLASS_NECROMANCER)
@@ -1124,7 +1124,7 @@ pub fn borg_escape(st: &mut BorgState, b_q: i32) -> bool {
             borg_note(st, "# Fleeing (failed to teleport)");
 
             // Start fleeing
-            st.borg.goal.fleeing = true;
+            st.borg.goal.set_fleeing(true);
         }
 
         // Flee now
@@ -1133,7 +1133,7 @@ pub fn borg_escape(st: &mut BorgState, b_q: i32) -> bool {
             borg_note(st, "# Leaving (failed to teleport)");
 
             // Start leaving
-            st.borg.goal.leaving = true;
+            st.borg.goal.set_leaving(true);
         }
         // Emergency Phase door if a weak mage
         if ((st.borg.tr(BI_CLASS) == CLASS_MAGE || st.borg.tr(BI_CLASS) == CLASS_NECROMANCER)

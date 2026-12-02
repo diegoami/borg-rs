@@ -118,9 +118,9 @@ fn note_ware(st: &mut BorgState, what: &str, after: &str) {
 
 /// `borg.goal.shop = borg.goal.ware = borg.goal.item = -1`
 fn clear_shop_goal(st: &mut BorgState) {
-    st.borg.goal.item = -1;
-    st.borg.goal.ware = st.borg.goal.item;
-    st.borg.goal.shop = st.borg.goal.ware;
+    st.borg.goal.choose_item(-1);
+    st.borg.goal.choose_ware(st.borg.goal.item);
+    st.borg.goal.visit_shop(st.borg.goal.ware);
 }
 
 /// Four `ESCAPE`s: clear possible errors and leave the store.
@@ -191,9 +191,9 @@ fn borg_choose_shop_inner(st: &mut BorgState) -> bool {
      * "+", "-"): it overrides the strategy's own choice and holds until
      * the Borg has been to that shop. */
     if let Some(shop) = st.borg.shop_override {
-        st.borg.goal.shop = shop;
-        st.borg.goal.ware = -1;
-        st.borg.goal.item = -1;
+        st.borg.goal.visit_shop(shop);
+        st.borg.goal.choose_ware(-1);
+        st.borg.goal.choose_item(-1);
         return true;
     }
 
@@ -213,18 +213,18 @@ fn borg_choose_shop_inner(st: &mut BorgState) -> bool {
 
     /* If poisoned or bleeding -- flow to the Alchemy shop */
     if st.borg.tr(BI_ISCUT) != 0 || st.borg.tr(BI_ISPOISONED) != 0 {
-        st.borg.goal.shop = 4;
+        st.borg.goal.visit_shop(4);
     }
 
     /* If Starving  -- flow to general store */
     if st.borg.tr(BI_FOOD) == 0 || (st.borg.tr(BI_LIGHT) == 0 && st.borg.tr(BI_CLEVEL) >= 2) {
         /* G Store first */
-        st.borg.goal.shop = 0;
+        st.borg.goal.visit_shop(0);
     }
 
     /* if No Lantern -- flow to general store */
     if st.borg.tr(BI_LIGHT) == 1 && st.borg.tr(BI_GOLD) >= 100 {
-        st.borg.goal.shop = 0;
+        st.borg.goal.visit_shop(0);
     }
 
     /* If poisoned, bleeding, or needing to shop instantly
@@ -265,7 +265,7 @@ fn borg_choose_shop_inner(st: &mut BorgState) -> bool {
     /* If it is time to try to put on our best stuff, and we have free slots, go
      * home */
     if st.borg.goal.do_best && !borg_home_full(st) && !borg_inventory_full(st) {
-        st.borg.goal.shop = BORG_HOME as i16;
+        st.borg.goal.visit_shop(BORG_HOME as i16);
         return true;
     }
 
@@ -439,7 +439,7 @@ fn store_shop_override(st: &mut BorgState) -> bool {
 
 fn store_forget_goal(st: &mut BorgState) -> bool {
     /* Clear the goal (the goal was probably going to a shop number) */
-    st.borg.goal.type_0 = 0;
+    st.borg.goal.forget();
     false
 }
 
@@ -553,9 +553,9 @@ mod tests {
     #[test]
     fn no_stores_fires_and_clears_the_goal() {
         let mut st = state(1);
-        st.borg.goal.shop = 0;
-        st.borg.goal.ware = 3;
-        st.borg.goal.item = 2;
+        st.borg.goal.visit_shop(0);
+        st.borg.goal.choose_ware(3);
+        st.borg.goal.choose_item(2);
         assert!(null_arm_gate(&mut st));
         assert_eq!(st.borg.goal.shop, -1);
         assert_eq!(st.borg.goal.ware, -1);
@@ -565,9 +565,9 @@ mod tests {
     #[test]
     fn no_stores_false_is_inert() {
         let mut st = state(0);
-        st.borg.goal.shop = 0;
-        st.borg.goal.ware = 3;
-        st.borg.goal.item = 2;
+        st.borg.goal.visit_shop(0);
+        st.borg.goal.choose_ware(3);
+        st.borg.goal.choose_item(2);
         assert!(!null_arm_gate(&mut st));
         assert_eq!(st.borg.goal.shop, 0);
         assert_eq!(st.borg.goal.ware, 3);

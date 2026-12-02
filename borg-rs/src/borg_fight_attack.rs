@@ -193,7 +193,7 @@ impl FightScratch {
             match event {
                 FightEvent::Note(what) => borg_note_bytes(st, &what),
                 FightEvent::TempList(list) => set_temp_list(st, &list),
-                FightEvent::ClearWaiting => st.borg.goal.waiting = false,
+                FightEvent::ClearWaiting => st.borg.goal.set_waiting(false),
                 FightEvent::NoteWhenPerforming(_) | FightEvent::Target(..) => {}
             }
         }
@@ -208,10 +208,10 @@ impl FightScratch {
             match event {
                 FightEvent::Note(what) | FightEvent::NoteWhenPerforming(what) => borg_note_bytes(st, &what),
                 FightEvent::TempList(list) => set_temp_list(st, &list),
-                FightEvent::ClearWaiting => st.borg.goal.waiting = false,
+                FightEvent::ClearWaiting => st.borg.goal.set_waiting(false),
                 FightEvent::Target(g, require_monster) => {
                     /* Save the location */
-                    st.borg.goal.g = g;
+                    st.borg.goal.aim(g);
 
                     /* Target the location */
                     let _ = borg_target(st, g, require_monster);
@@ -629,8 +629,8 @@ fn borg_attack_aux_thrust(st: &mut BorgState) -> i32 {
 
     /* Save the location */
     let (ty, tx) = st.flow.temp_at(b_i as usize);
-    st.borg.goal.g.x = tx;
-    st.borg.goal.g.y = ty;
+    st.borg.goal.aim_x(tx);
+    st.borg.goal.aim_y(ty);
 
     let g = st.borg.goal.g;
     let kill = st.kills.kills[usize::from(grid(st, g.x, g.y).kill)];
@@ -2426,7 +2426,7 @@ fn borg_attack_aux_rest(st: &mut BorgState) -> i32 {
     m.extend_from_slice(engine::race_name(usize::from(st.kills.kills[i as usize].r_idx)));
     m.extend_from_slice(b"' to approach.");
     borg_note_bytes(st, &m);
-    st.borg.goal.waiting = true;
+    st.borg.goal.set_waiting(true);
 
     /* All done */
     1
@@ -3601,8 +3601,8 @@ fn borg_attack_aux_leap_into_battle(st: &mut BorgState) -> i32 {
 
     /* Save the location */
     let (ty, tx) = st.flow.temp_at(b_i as usize);
-    st.borg.goal.g.x = tx;
-    st.borg.goal.g.y = ty;
+    st.borg.goal.aim_x(tx);
+    st.borg.goal.aim_y(ty);
 
     let g = st.borg.goal.g;
     let kill = st.kills.kills[usize::from(grid(st, g.x, g.y).kill)];
@@ -3733,8 +3733,8 @@ fn borg_attack_aux_maim_foe(st: &mut BorgState) -> i32 {
 
     /* Save the location */
     let (ty, tx) = st.flow.temp_at(b_i as usize);
-    st.borg.goal.g.x = tx;
-    st.borg.goal.g.y = ty;
+    st.borg.goal.aim_x(tx);
+    st.borg.goal.aim_y(ty);
 
     /* Get a direction for attacking */
     let g = st.borg.goal.g;

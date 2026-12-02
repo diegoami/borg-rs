@@ -138,9 +138,9 @@ pub fn buy_rejected(st: &BorgState, shop: i16, slot: usize) -> bool {
 pub fn active(st: &BorgState) -> bool { st.cfg(BORG_TOWN_PLAN) == 1 }
 
 fn clear(st: &mut BorgState) {
-    st.borg.goal.shop = -1;
-    st.borg.goal.ware = -1;
-    st.borg.goal.item = -1;
+    st.borg.goal.visit_shop(-1);
+    st.borg.goal.choose_ware(-1);
+    st.borg.goal.choose_item(-1);
     st.think.town_action = None;
 }
 
@@ -164,7 +164,7 @@ fn visit_gate(st: &mut BorgState) -> Option<bool> {
     if st.cfg(BORG_TOWN_NO_STORES) != 0 { clear(st); return Some(false); }
     if let Some(shop) = st.borg.shop_override {
         clear(st);
-        st.borg.goal.shop = shop;
+        st.borg.goal.visit_shop(shop);
         return Some(true);
     }
     None
@@ -182,9 +182,9 @@ pub fn choose(st: &mut BorgState) -> bool {
     }
     let a = crate::borg_town_shadow::live_action(st);
     let Some((shop, ware, item)) = goal(a) else { clear(st); return false; };
-    st.borg.goal.shop = shop;
-    st.borg.goal.ware = ware;
-    st.borg.goal.item = item;
+    st.borg.goal.visit_shop(shop);
+    st.borg.goal.choose_ware(ware);
+    st.borg.goal.choose_item(item);
     st.think.town_action = Some(a);
     true
 }
@@ -269,9 +269,9 @@ pub(crate) fn test_home_attempt(st: &mut BorgState, stored: bool, success: bool,
     st.items.items = vec![if stored { item } else { crate::borg_item::blank_item() }];
     st.store.shops = (0..8).map(|_| crate::borg_store::BorgShop::default()).collect();
     st.store.shops[BORG_HOME].ware = vec![item];
-    st.borg.goal.shop = 7;
-    st.borg.goal.ware = if stored { -1 } else { 0 };
-    st.borg.goal.item = if stored { 0 } else { -1 };
+    st.borg.goal.visit_shop(7);
+    st.borg.goal.choose_ware(if stored { -1 } else { 0 });
+    st.borg.goal.choose_item(if stored { 0 } else { -1 });
     st.think.shop_num = 7;
     st.borg.in_shop = true;
     st.think.town_action = Some(TownAction {
@@ -323,7 +323,7 @@ mod tests {
     fn disabled_stores_cancel_a_live_destination() {
         let mut st = state();
         st.core.cfg[BORG_TOWN_NO_STORES as usize] = 1;
-        st.borg.goal.shop = 4;
+        st.borg.goal.visit_shop(4);
         st.think.town_action = Some(TownAction { code: action::BUY, at: [4, 2, 1, 10] });
         assert_eq!(visit_gate(&mut st), Some(false));
         assert_eq!(st.borg.goal.shop, -1);

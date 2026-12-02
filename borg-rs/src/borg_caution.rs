@@ -108,7 +108,7 @@ fn rod_ok(st: &BorgState, rod_good: bool) -> bool {
 fn start_leaving(st: &mut BorgState, why: &str) {
     if !st.borg.goal.leaving {
         borg_note(st, why);
-        st.borg.goal.leaving = true;
+        st.borg.goal.set_leaving(true);
     }
 }
 
@@ -116,7 +116,7 @@ fn start_leaving(st: &mut BorgState, why: &str) {
 fn start_fleeing(st: &mut BorgState, why: &str) {
     if !st.borg.goal.fleeing {
         borg_note(st, why);
-        st.borg.goal.fleeing = true;
+        st.borg.goal.set_fleeing(true);
     }
 }
 
@@ -1088,8 +1088,8 @@ fn retreat(st: &mut BorgState, pos_danger: i32, borg_surround: bool) -> bool {
         let b_d = crate::borg_flow_misc::borg_goto_dir(st, st.borg.c.y, st.borg.c.x, b_y, b_x);
 
         // Set goal
-        st.borg.goal.g.x = st.borg.c.x + i32::from(engine::ddx(b_d as usize));
-        st.borg.goal.g.y = st.borg.c.y + i32::from(engine::ddy(b_d as usize));
+        st.borg.goal.aim_x(st.borg.c.x + i32::from(engine::ddx(b_d as usize)));
+        st.borg.goal.aim_y(st.borg.c.y + i32::from(engine::ddy(b_d as usize)));
 
         // Note
         let note = format!(
@@ -1102,7 +1102,7 @@ fn retreat(st: &mut BorgState, pos_danger: i32, borg_surround: bool) -> bool {
         borg_execute(st, Command::Move(b_d));
 
         // Reset my Movement and Flow Goals
-        st.borg.goal.type_0 = 0;
+        st.borg.goal.forget();
 
         // Success
         return true;
@@ -1270,8 +1270,8 @@ fn back_away(st: &mut BorgState, pos_danger: i32, borg_surround: bool) -> bool {
         let bi = b_i as usize;
 
         // Set goal
-        st.borg.goal.g.x = st.borg.c.x + i32::from(engine::ddx_ddd(bi));
-        st.borg.goal.g.y = st.borg.c.y + i32::from(engine::ddy_ddd(bi));
+        st.borg.goal.aim_x(st.borg.c.x + i32::from(engine::ddx_ddd(bi)));
+        st.borg.goal.aim_y(st.borg.c.y + i32::from(engine::ddy_ddd(bi)));
 
         // Note
         let note = format!(
@@ -1284,7 +1284,7 @@ fn back_away(st: &mut BorgState, pos_danger: i32, borg_surround: bool) -> bool {
         borg_execute(st, Command::Move(i32::from(engine::ddd(bi))));
 
         // Reset my Movement and Flow Goals
-        st.borg.goal.type_0 = 0;
+        st.borg.goal.forget();
 
         // Success
         return true;
@@ -1438,7 +1438,7 @@ pub fn borg_caution(st: &mut BorgState) -> bool {
             borg_note(st, "# Leaving (Not ready for Morgoth now)");
 
             // Start leaving
-            st.borg.goal.leaving = true;
+            st.borg.goal.set_leaving(true);
             if borg_flow_stair_less(st, GOAL_FLEE, false) {
                 return true;
             }
@@ -1479,7 +1479,7 @@ pub fn borg_caution(st: &mut BorgState) -> bool {
 
         // Return to town quickly after leaving town
         if st.borg.tr(BI_CDEPTH) == 0 {
-            st.borg.goal.fleeing_to_town = true;
+            st.borg.goal.set_fleeing_to_town(true);
         }
     }
 
@@ -1643,7 +1643,7 @@ pub fn borg_caution(st: &mut BorgState) -> bool {
             note_with_reason(st, b"# Leaving (restock) ", r);
 
             // Start leaving
-            st.borg.goal.leaving = true;
+            st.borg.goal.set_leaving(true);
         }
         // Start fleeing
         if !st.borg.goal.fleeing
@@ -1657,7 +1657,7 @@ pub fn borg_caution(st: &mut BorgState) -> bool {
             note_with_reason(st, b"# Fleeing (restock) ", r);
 
             // Start fleeing
-            st.borg.goal.fleeing = true;
+            st.borg.goal.set_fleeing(true);
         }
     }
     // Excessive danger
@@ -1679,7 +1679,7 @@ pub fn borg_caution(st: &mut BorgState) -> bool {
             borg_note(st, "# Fleeing (excessive danger)");
 
             // Start fleeing
-            st.borg.goal.fleeing = true;
+            st.borg.goal.set_fleeing(true);
         }
     }
     // Potential danger (near death) in town
@@ -1812,7 +1812,7 @@ pub fn borg_caution(st: &mut BorgState) -> bool {
         st.borg.escapes = st.borg.escapes.wrapping_add(1);
 
         // Clear any Flow queues
-        st.borg.goal.type_0 = 0;
+        st.borg.goal.forget();
 
         // Success
         return true;

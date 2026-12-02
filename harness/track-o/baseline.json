@@ -151,7 +151,7 @@
     "engine_rng": 33,
     "fn_mut_state": 549,
     "fn_ref_state": 408,
-    "goal_writes": 198,
+    "goal_writes": 0,
     "keypress": 0,
     "note_with_state": 348,
     "notice": 8,

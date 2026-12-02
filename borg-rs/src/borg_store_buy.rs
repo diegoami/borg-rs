@@ -373,9 +373,9 @@ fn borg_good_buy_in(st: &mut BorgState, tr: &mut crate::borg_trait::Trials, who:
 /// (`goal.item`) is cleared first: `borg_think_shop_sell` would otherwise sell
 /// it on entering the chosen shop instead of buying the ware.
 fn set_buy_goal(st: &mut BorgState, k: i32, n: i32) {
-    st.borg.goal.item = -1;
-    st.borg.goal.shop = k as i16;
-    st.borg.goal.ware = n as i16;
+    st.borg.goal.choose_item(-1);
+    st.borg.goal.visit_shop(k as i16);
+    st.borg.goal.choose_ware(n as i16);
 }
 
 /// Buy the cheapest affordable deficit toward the experimental #410 reserve.
@@ -702,10 +702,10 @@ fn borg_think_shop_buy_useful_in(st: &mut BorgState, tr: &mut crate::borg_trait:
     /* Buy something */
     if (b_k >= 0) && (b_n >= 0) {
         /* Visit that shop */
-        st.borg.goal.shop = b_k as i16;
+        st.borg.goal.visit_shop(b_k as i16);
 
         /* Buy that item */
-        st.borg.goal.ware = b_n as i16;
+        st.borg.goal.choose_ware(b_n as i16);
 
         /* Success */
         return true;
@@ -967,10 +967,10 @@ fn borg_think_home_buy_useful_in(st: &mut BorgState, tr: &mut crate::borg_trait:
     /* Buy something */
     if (b_n >= 0) && (b_p > st.borg.power) {
         /* Go to the home */
-        st.borg.goal.shop = BORG_HOME as i16;
+        st.borg.goal.visit_shop(BORG_HOME as i16);
 
         /* Buy that item */
-        st.borg.goal.ware = b_n as i16;
+        st.borg.goal.choose_ware(b_n as i16);
 
         /* Success */
         return true;
@@ -1123,17 +1123,17 @@ fn borg_think_shop_grab_interesting_in(st: &mut BorgState, tr: &mut crate::borg_
     borg_power_home_as(st, &tr.view(st), tr.home());
 
     /* remove the target that optimizing the home gave */
-    st.borg.goal.item = -1;
-    st.borg.goal.ware = -1;
-    st.borg.goal.shop = -1;
+    st.borg.goal.choose_item(-1);
+    st.borg.goal.choose_ware(-1);
+    st.borg.goal.visit_shop(-1);
 
     /* Buy something */
     if (b_k >= 0) && (b_n >= 0) {
         /* Visit that shop */
-        st.borg.goal.shop = b_k as i16;
+        st.borg.goal.visit_shop(b_k as i16);
 
         /* Buy that item */
-        st.borg.goal.ware = b_n as i16;
+        st.borg.goal.choose_ware(b_n as i16);
 
         /* Success */
         return true;
@@ -1242,10 +1242,10 @@ fn borg_think_home_grab_useless_in(st: &mut BorgState, tr: &mut crate::borg_trai
     /* Stockpile */
     if b_n >= 0 {
         /* Visit the home */
-        st.borg.goal.shop = BORG_HOME as i16;
+        st.borg.goal.visit_shop(BORG_HOME as i16);
 
         /* Grab that item */
-        st.borg.goal.ware = b_n as i16;
+        st.borg.goal.choose_ware(b_n as i16);
 
         /* Success */
         return true;
@@ -1394,10 +1394,10 @@ fn home_buy_swap_in(st: &mut BorgState, tr: &mut crate::borg_trait::Trials, whic
     /* Buy something */
     if (b_n >= 0) && (b_p > swap_value_as(st, &tr.view(st), which)) {
         /* Go to the home */
-        st.borg.goal.shop = BORG_HOME as i16;
+        st.borg.goal.visit_shop(BORG_HOME as i16);
 
         /* Buy that item */
-        st.borg.goal.ware = b_n as i16;
+        st.borg.goal.choose_ware(b_n as i16);
 
         /* Restore the values */
         set_swaps(st, old);
@@ -1429,9 +1429,9 @@ pub fn borg_think_home_buy_swap_armour(st: &mut BorgState) -> bool {
 /// `borg.antibounce_count++` (an `int16_t`).
 fn purchase_done(st: &mut BorgState) {
     /* The purchase is complete */
-    st.borg.goal.item = -1;
-    st.borg.goal.ware = -1;
-    st.borg.goal.shop = -1;
+    st.borg.goal.choose_item(-1);
+    st.borg.goal.choose_ware(-1);
+    st.borg.goal.visit_shop(-1);
 
     /* Increment our anti-bounce count to avoid loops */
     st.borg.antibounce_count = st.borg.antibounce_count.wrapping_add(1);
@@ -1560,7 +1560,7 @@ mod tests {
     #[test]
     fn buy_goal_clears_a_pending_pack_sale() {
         let mut st = BorgState::default();
-        st.borg.goal.item = 5;
+        st.borg.goal.choose_item(5);
         set_buy_goal(&mut st, 4, 2);
         assert_eq!(st.borg.goal.item, -1);
         assert_eq!(st.borg.goal.shop, 4);
