@@ -18,7 +18,7 @@
 //! C (bonus, traits and scroll differ); here they are one function,
 //! `enchant_weapon`, with the same tests in the same order.
 
-use crate::borg_io::borg_keypress;
+use crate::borg_execute::{borg_execute, Command};
 use crate::borg_item::{inven_wield, quiver_end, quiver_start};
 use crate::borg_item_decurse::{borg_decurse_any, borg_decurse_armour, borg_decurse_weapon};
 use crate::borg_item_use::{borg_activate_item, borg_read_scroll};
@@ -38,19 +38,7 @@ use crate::headers::list_tvals_h::{
     TV_BOOTS, TV_BOW, TV_CLOAK, TV_CROWN, TV_DIGGING, TV_DRAG_ARMOR, TV_GLOVES, TV_HAFTED,
     TV_HARD_ARMOR, TV_HELM, TV_POLEARM, TV_SHIELD, TV_SOFT_ARMOR, TV_SWORD,
 };
-use crate::headers::ui_event_h::keycode_t;
 use crate::state::BorgState;
-
-/// `all_letters_nohjkl[i]` as a key (a C `char`, sign-extended to
-/// `keycode_t`). `i` is never negative here.
-fn letter(i: i32) -> keycode_t {
-    engine::all_letters_nohjkl(i) as i8 as keycode_t
-}
-
-/// A key for a character literal.
-fn key(c: u8) -> keycode_t {
-    keycode_t::from(c)
-}
 
 /// `INVEN_BOW`
 fn inven_bow() -> i32 {
@@ -116,15 +104,11 @@ fn borg_pick_armor(st: &mut BorgState, i: i32) {
                 TV_DRAG_ARMOR,
             ],
         );
-        if found {
-            borg_keypress(st, key(b'/'));
-        }
-
         /* Choose that item */
-        borg_keypress(st, letter(i - inven_wield()));
+        borg_execute(st, Command::ChooseEquip { slot: i, switch: found });
     } else {
         /* Choose that item */
-        borg_keypress(st, letter(i));
+        borg_execute(st, Command::ChoosePack(i));
     }
 }
 
@@ -132,27 +116,20 @@ fn borg_pick_armor(st: &mut BorgState, i: i32) {
 fn borg_pick_weapon(st: &mut BorgState, i: i32) {
     /* Choose from equipment */
     if i < inven_wield() {
-        borg_keypress(st, letter(i));
+        borg_execute(st, Command::ChoosePack(i));
     } else {
         /* if there is a weapon in inventory, you have to press */
         /* '/' to get to equipment or '|' to go to quiver */
         let found = pack_has(st, &[TV_BOW, TV_DIGGING, TV_HAFTED, TV_POLEARM, TV_SWORD]);
 
         if i < quiver_start() {
-            if found {
-                borg_keypress(st, key(b'/'));
-            }
-
-            borg_keypress(st, letter(i - inven_wield()));
+            borg_execute(st, Command::ChooseEquip { slot: i, switch: found });
         } else {
             /* Quiver Slot */
-            if found
+            let switch = found
                 || st.items.items[inven_wield() as usize].iqty != 0
-                || st.items.items[inven_bow() as usize].iqty != 0
-            {
-                borg_keypress(st, key(b'|'));
-            }
-            borg_keypress(st, (i32::from(b'0') + (i - quiver_start())) as keycode_t);
+                || st.items.items[inven_bow() as usize].iqty != 0;
+            borg_execute(st, Command::ChooseQuiver { slot: i, switch });
         }
     }
 }
