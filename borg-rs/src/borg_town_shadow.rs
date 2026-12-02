@@ -131,16 +131,17 @@ fn try_on(st: &mut BorgState, stock: &Stock) -> (Vec<TryOn>, Vec<(usize, i32)>) 
         return (Vec::new(), Vec::new());
     }
 
-    // The snapshot of everything a try-on can write.
-    let borg = st.borg.clone();
-    let traits = st.traits.clone();
-    let trait_swap = st.trait_swap.clone();
+    // The try-ons evaluate candidate loadouts (Track O, O4): what they
+    // write besides the traits is put back after them, as the snapshot and
+    // restore by assignment did; the home counts keep what they left.
     let items = st.items.items.clone();
+    let (ready_morgoth, book_idx) = (st.borg.ready_morgoth, st.borg.book_idx);
     let buffer = st.prepared.buffer.clone();
     let do_spell = st.think.do_spell;
 
     let base = i64::from(crate::borg_power::borg_power(st));
     let base_light = i64::from(crate::borg_power::borg_power_equipment(st));
+    let mut tr = crate::borg_trait::Trials::new(st);
     let mut tryon = Vec::new();
     let mut slots = Vec::new();
     for (i, eq) in wearables {
@@ -148,22 +149,21 @@ fn try_on(st: &mut BorgState, stock: &Stock) -> (Vec<TryOn>, Vec<(usize, i32)>) 
         let mut ware = st.store.shops[usize::from(c.shop)].ware[usize::from(c.slot)];
         ware.iqty = 1;
         let worn = items[eq];
-        st.items.items[hole] = worn;
-        st.items.items[eq] = ware;
-        crate::borg_trait::borg_notice(st, true);
+        tr.items[hole] = worn;
+        tr.items[eq] = ware;
+        tr.notice(st, true);
         let (p, before) = if u32::from(ware.tval) == TV_LIGHT {
-            (i64::from(crate::borg_power::borg_power_equipment(st)), base_light)
-        } else { (i64::from(crate::borg_power::borg_power(st)), base) };
-        st.items.items[eq] = items[eq];
-        st.items.items[hole] = items[hole];
+            (i64::from(crate::borg_power::borg_power_equipment_as(st, &tr.view(st))), base_light)
+        } else { (i64::from(tr.power(st)), base) };
+        tr.items[eq] = items[eq];
+        tr.items[hole] = items[hole];
         tryon.push(TryOn { shop: c.shop, slot: c.slot, eq_slot: (eq - wield) as u8, value: p - before });
         slots.push((i, i32::from(worn.iqty != 0)));
     }
 
-    st.borg = borg;
-    st.traits = traits;
-    st.trait_swap = trait_swap;
-    st.items.items = items;
+    st.home = tr.home;
+    st.borg.ready_morgoth = ready_morgoth;
+    st.borg.book_idx = book_idx;
     st.prepared.buffer = buffer;
     st.think.do_spell = do_spell;
     (tryon, slots)
@@ -244,17 +244,16 @@ fn kit_of(st: &mut BorgState) -> Vec<KitItem> {
         }
     };
 
-    // The snapshot of everything a try-off can write (as try_on).
-    let borg = st.borg.clone();
-    let traits = st.traits.clone();
-    let trait_swap = st.trait_swap.clone();
+    // The try-offs and try-ons evaluate candidate loadouts (as try_on).
     let items = st.items.items.clone();
+    let (ready_morgoth, book_idx) = (st.borg.ready_morgoth, st.borg.book_idx);
     let buffer = st.prepared.buffer.clone();
     let do_spell = st.think.do_spell;
     let hole = usize::try_from(crate::borg_inventory::borg_first_empty_inventory_slot(st)).ok();
     let base = i64::from(crate::borg_power::borg_power(st));
     let base_light = i64::from(crate::borg_power::borg_power_equipment(st));
     let light_slot = pack_end + 5;
+    let mut tr = crate::borg_trait::Trials::new(st);
 
     let mut kit = Vec::new();
     for (slot, &it) in items.iter().enumerate().take(pack_end) {
@@ -262,11 +261,11 @@ fn kit_of(st: &mut BorgState) -> Vec<KitItem> {
             continue;
         }
         if u32::from(it.tval) == crate::headers::list_tvals_h::TV_LIGHT {
-            st.items.items[light_slot] = it;
-            crate::borg_trait::borg_notice(st, true);
-            let gain = i64::from(crate::borg_power::borg_power_equipment(st)) - base_light;
-            st.items.items[light_slot] = items[light_slot];
-            crate::borg_trait::borg_notice(st, true);
+            tr.items[light_slot] = it;
+            tr.notice(st, true);
+            let gain = i64::from(crate::borg_power::borg_power_equipment_as(st, &tr.view(st))) - base_light;
+            tr.items[light_slot] = items[light_slot];
+            tr.end(st);
             kit.push(fact(st, &it, Place::Pack, slot, gain.max(0)));
             continue;
         }
@@ -274,11 +273,11 @@ fn kit_of(st: &mut BorgState) -> Vec<KitItem> {
             kit.push(fact(st, &it, Place::Pack, slot, 0));
             continue;
         }
-        st.items.items[slot].iqty = 0;
-        crate::borg_trait::borg_notice(st, true);
-        let loss = base - i64::from(crate::borg_power::borg_power(st));
-        st.items.items[slot] = it;
-        crate::borg_trait::borg_notice(st, true);
+        tr.items[slot].iqty = 0;
+        tr.notice(st, true);
+        let loss = base - i64::from(tr.power(st));
+        tr.items[slot] = it;
+        tr.end(st);
         kit.push(fact(st, &it, Place::Pack, slot, loss));
     }
     let home: Vec<borg_item> = st.store.shops.get(BORG_HOME).map_or(Vec::new(), |h| h.ware.clone());
@@ -287,29 +286,28 @@ fn kit_of(st: &mut BorgState) -> Vec<KitItem> {
             continue;
         }
         let gain = if u32::from(it.tval) == crate::headers::list_tvals_h::TV_LIGHT {
-            st.items.items[light_slot] = *it;
-            crate::borg_trait::borg_notice(st, true);
-            let gain = i64::from(crate::borg_power::borg_power_equipment(st)) - base_light;
-            st.items.items[light_slot] = items[light_slot];
+            tr.items[light_slot] = *it;
+            tr.notice(st, true);
+            let gain = i64::from(crate::borg_power::borg_power_equipment_as(st, &tr.view(st))) - base_light;
+            tr.items[light_slot] = items[light_slot];
             gain.max(0)
         } else { match hole.filter(|_| has_inventory_power(it)) {
             Some(h) => {
-                st.items.items[h] = *it;
-                crate::borg_trait::borg_notice(st, true);
-                let p = i64::from(crate::borg_power::borg_power(st));
-                st.items.items[h] = items[h];
+                tr.items[h] = *it;
+                tr.notice(st, true);
+                let p = i64::from(tr.power(st));
+                tr.items[h] = items[h];
                 p - base
             }
             None => 0,
         } };
-        crate::borg_trait::borg_notice(st, true);
+        tr.end(st);
         kit.push(fact(st, it, Place::Home, slot, gain));
     }
 
-    st.borg = borg;
-    st.traits = traits;
-    st.trait_swap = trait_swap;
-    st.items.items = items;
+    st.home = tr.home;
+    st.borg.ready_morgoth = ready_morgoth;
+    st.borg.book_idx = book_idx;
     st.prepared.buffer = buffer;
     st.think.do_spell = do_spell;
     kit
@@ -611,3 +609,4 @@ mod missile_and_light_tests {
         assert!(!super::unusable_torch(true, TV_FLASK as u8, 1, 1));
     }
 }
+

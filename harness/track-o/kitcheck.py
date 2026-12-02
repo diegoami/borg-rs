@@ -11,8 +11,9 @@ Two kinds of roots:
   `st.borg`, `st.items`, `st.traits`, `st.trait_swap` or `st.home` at all (nor
   destructure them out of `BorgState`, nor call `Me::of(st)`, `Kit::take`
   or `Kit::copy_of`);
-* a function that takes a view of the records (`me: &Me`) also runs on a
-  candidate loadout, a copy of the live records. It, and every function it
+* a function that takes a view of the records (`me: &Me`), or a sequence
+  of trials (`tr: &mut Trials`, which it reads through `tr.view`), runs on a
+  candidate loadout. It, and every function it
   calls with the state, may not read the loadout's own fields live: the
   traits (`st.borg.tr`, `trait_`, `has`, `activation`, `need_statgain`,
   `amt_statgain`, `amt_book`), `st.items`, `st.traits`, `st.trait_swap`,
@@ -38,22 +39,35 @@ import ratchet  # noqa: E402
 
 # Inside the live refresh the whole Borg record is moved out: no read of it.
 STRICT = re.compile(
-    r"\bst\.(?:borg\b(?!\.ready_morgoth)|items\b|traits\b|trait_swap\b|home\b)"
+    r"\bst\.(?:borg\b(?!\.ready_morgoth)|items\b(?!\.safe_items)|traits\b|trait_swap\b|home\b)"
     r"|\bBorgState\s*\{[^}]*\b(?:borg|items|traits|trait_swap)\b"
     r"|\bMe::of\s*\(|\bKit::(?:take|copy_of)\s*\("
 )
 # On a candidate loadout the rest of the Borg record is the live one (the
 # loadout is a copy); only the loadout's own fields may not be read live.
+# (A write is not a read: `st.x.f = ...` and `&mut st.x` write the live
+# record, as the donor's code did; only reads must come from the loadout.)
 LOADOUT = re.compile(
-    r"\bst\.borg\.(?:tr\b|trait_\b|has\b|activation\b|need_statgain\b|amt_statgain\b|amt_book\b)"
-    r"|\bst\.(?:items\b|traits\b|trait_swap\b|home\b)"
+    r"(?<!&mut )\bst\.borg\.(?:tr\b|trait_\b|has\b|activation\b|need_statgain\b|amt_statgain\b|amt_book\b)"
+    r"(?!(?:\[[^]]*\])?(?:\.\w+)?\s*[-+|]?=[^=])"
+    r"|(?<!&mut )\bst\.(?:items\b(?!\.safe_items)|traits\b|trait_swap\b|home\b)(?!(?:\.\w+)*\s*[-+|]?=[^=])"
+    # a borrow of the whole Borg record, read through the alias
+    r"|(?<!mut )&st\.borg\b(?!\.)"
     r"|\bBorgState\s*\{[^}]*\b(?:borg|items|traits|trait_swap)\b"
     r"|\bMe::of\s*\(|\bKit::(?:take|copy_of)\s*\("
 )
 CALL = re.compile(r"(?<![\w.:])((?:(?:crate|super|[a-z_]\w*)::)*)(\w+!?)\s*\(\s*(?:&\s*mut\s*\*|&\s*\*)?st\b")
 MACRO = re.compile(r"\bmacro_rules!\s*(\w+)\s*\{")
+TRAITS = re.compile(
+    r"(?<!&mut )\bst\.borg\.(?:tr\b|trait_\b|has\b|activation\b|need_statgain\b|amt_statgain\b|amt_book\b)"
+    r"(?!(?:\[[^]]*\])?(?:\.\w+)?\s*[-+|]?=[^=])"
+    r"|(?<!&mut )\bst\.(?:traits\b|trait_swap\b|home\b)(?!(?:\.\w+)*\s*[-+|]?=[^=])"
+    r"|(?<!mut )&st\.borg\b(?!\.)"
+)
+SHADOW_ONLY = re.compile(r'#\[cfg\(feature = "track-o-shadow"\)\]\s*$')
+LAST_DECL = re.compile(r"\blet\s+mut\s+last\s*:\s*Option<Kit>")
 KIT_SIG = re.compile(r"\bkit\s*:\s*&(?:mut\s+)?Kit\b")
-ME_SIG = re.compile(r"\bme\s*:\s*&Me\b")
+ME_SIG = re.compile(r"\bme\s*:\s*&Me\b|\btr\s*:\s*&(?:mut\s+)?(?:crate::borg_trait::)?Trials\b")
 
 
 def resolve(fns, path, prefix, name):
@@ -105,6 +119,16 @@ def check(src):
                 for m in CALL.finditer(body):
                     kit_roots.update(resolve(fns, path, m.group(1), m.group(2)))
     me_roots = {k for k, defs in fns.items() for (_, f, _, _) in defs if ME_SIG.search(f.signature)}
+    # A function that keeps the last trial's loadout (`last: Option<Kit>`)
+    # reads the traits through `Kit::view(st, &last)` throughout (its own
+    # body only: the live inventory carries the donor's marks, and the
+    # helpers it calls during the trials take the view).
+    for k, defs in fns.items():
+        for path, f, body, code in defs:
+            if LAST_DECL.search(body):
+                for m in TRAITS.finditer(body):
+                    line = code.count("\n", 0, f.start + m.start()) + 1
+                    findings.append(f"{path.name}:{line}: {m.group(0)!r} in {f.name} (trial function)")
     strict = walk(fns, kit_roots, STRICT, findings, set())
     walk(fns, me_roots, LOADOUT, findings, set(strict))
     return kit_roots, me_roots, strict, findings
@@ -127,6 +151,8 @@ def walk(fns, roots, live, findings, seen):
             continue
         seen.add(key)
         for path, f, body, code in fns.get(key, []):
+            if path.name == "borg_shadow.rs" or SHADOW_ONLY.search(code[max(0, f.start - len(f.signature) - 80): f.start - len(f.signature)]):
+                continue
             if "#[cfg(test)]" in code[: f.start] and "mod tests" in code[code.rfind("#[cfg(test)]", 0, f.start): f.start]:
                 continue
             for m in live.finditer(body):
