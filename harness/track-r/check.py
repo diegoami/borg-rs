@@ -51,13 +51,14 @@ ENTRIES = (
     "bounce", "breeders", "dungeon_guard", "money_rest", "money_movement", "excavation_plan",
     "swap_value", "swap_preference", "swap_check", "swap_enchant",
     "shop_urgency", "shop_guard", "shop_plan", "sell_greed", "sell_count_check",
+    "junk_guard", "junk_value", "junk_preference",
 )
 SAVED_COVERAGE = frozenset({
     "minimum_late", "pack_encumbrance", "swap_value", "swap_preference", "swap_enchant",
     "rod_rest", "elemental_spell", "summon_threat", "breath_threat", "special_spell_threat",
     "back_away_danger", "ammo_choice", "defence_improvement", "resistance_projection",
     "attack_wait_effects", "device_failure", "device_readiness", "activation_match", "backup_swap",
-    "recall_wait",
+    "recall_wait", "junk_value", "junk_preference",
 })
 OPTIONAL_DUNGEON_COVERAGE = frozenset({"money_rest", "money_movement", "excavation_plan"})
 FORMULA_COVERAGE = frozenset({"formula_adjustments", "book_power"})
@@ -77,7 +78,7 @@ DUNGEON_PHASE_ACTIONS = {
     "BraveExplore": 13,
 }
 DUNGEON_PHASE_EFFECTS = tuple(f"dungeon_{phase}" for phase in DUNGEON_PHASE_ACTIONS)
-SAVED_EFFECTS = ("clear_combat_waiting", "wear_trial", "wear_command", "flow_tie_draw", "flow_cache_reset", "recall_wait",
+SAVED_EFFECTS = ("junk_trial", "junk_command", "clear_combat_waiting", "wear_trial", "wear_command", "flow_tie_draw", "flow_cache_reset", "recall_wait",
                  "trade_Buy", "trade_Sell", "trade_TakeFromHome", "trade_DepositAtHome",
                  "command_Buy", "command_Sell", "command_TakeFromHome", "command_DepositAtHome",
                  *DUNGEON_PHASE_EFFECTS)
@@ -364,7 +365,7 @@ def effect_receipt(path, policy_calls):
                            "emergency_kept_mana", "active_cures",
                            "successful_cures", "first_cures", "later_cures", "combat_cures",
                            "attack_selection", "defence_selection", "attack_decisions", "defence_decisions",
-                           "resistance_projection", "clear_combat_waiting", "combat_wait", "wear_trial", "wear_command",
+                           "resistance_projection", "clear_combat_waiting", "combat_wait", "junk_trial", "junk_command", "wear_trial", "wear_command",
                            "trade_trial", "trade_Buy", "trade_Sell", "trade_TakeFromHome",
                            "trade_DepositAtHome", "trade_command", "command_Buy", "command_Sell",
                            "command_TakeFromHome", "command_DepositAtHome", "flow_tie_draw", "flow_cache_reset",
@@ -414,6 +415,14 @@ def effect_receipt(path, policy_calls):
                 if (any(type(value) is not int for value in (before, raised, restored, event["danger"]))
                         or not 0 <= before <= mask or raised != mask or restored != before):
                     raise ValueError(f"{path}: resistance projection did not restore its flags")
+                counts[kind] += 1
+            elif kind == "junk_trial":
+                if event["restored"] is not True:
+                    raise ValueError(f"{path}: junk trial did not restore its slot")
+                counts[kind] += 1
+            elif kind == "junk_command":
+                if event["queue_matches"] is not True:
+                    raise ValueError(f"{path}: selected junk command queued different keys")
                 counts[kind] += 1
             elif kind == "wear_trial":
                 if (event["pack_restored"] is not True or event["equipment_restored"] is not True
@@ -525,6 +534,7 @@ def effect_receipt(path, policy_calls):
                            ("combat_cures", "combat_cure"),
                            ("resistance_projection", "resistance_projection"),
                            ("combat_wait", "attack_wait_effects"),
+                           ("junk_trial", "junk_preference"),
                            ("wear_trial", "wear_preference"),
                            ("trade_trial", "trade_preference"),
                            ("trade_command", "trade_keys"),
@@ -573,6 +583,10 @@ def comparison(paths, builds, diff, output, outcomes, planned_cells, required_en
                 else:
                     counts = receipt(directory / "track-r.json", arm)
                     effects = effect_receipt(directory / EFFECTS_LOG, counts)
+                    if "junk_command" in required_effects:
+                        messages = (directory / "messages.log").read_bytes()
+                        if messages.count(b"# Dropping junk ") != effects["counts"]["junk_command"]:
+                            raise ValueError(f"{directory}: expected one queue for each selected junk drop")
                     row["arms"][arm]["effects"] = effects
                     effect_coverage[arm].update(effects["counts"])
                     row["arms"][arm]["policy_calls"] = counts
@@ -752,6 +766,7 @@ def saved_controls(builds, output, jobs):
         SavedControl(603, 0, 0, 1000, 25000, depth=100, fixture_options=("-near-morgoth",),
                      required_message=b"You smite Morgoth, Lord of Darkness."),
         SavedControl(614, 5, 3, 1000, 45000, depth=65,
+                     required_message=b"# Dropping junk ",
                      required_escape_stages=("TierSixPhase", "TierSixTeleport", "ShootAndScoot")),
         SavedControl(
             2007, 0, 0, 3_000_001, 3_010_001, depth=78,
