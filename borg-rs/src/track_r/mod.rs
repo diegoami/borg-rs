@@ -29,6 +29,7 @@ pub(crate) mod power;
 pub(crate) mod prepared;
 pub(crate) mod recovery;
 pub(crate) mod cleanup;
+pub(crate) mod use_items;
 pub(crate) mod disposal;
 pub(crate) mod junk;
 pub(crate) mod sell_count;
@@ -217,6 +218,9 @@ enum Entry {
     DisposalValue,
     DisposalRank,
     CleanupCheck,
+    UseCheck,
+    UseOrder,
+    UsePlan,
     QuiverCapacity,
     RemovalPreference,
 }
@@ -369,6 +373,9 @@ const ENTRIES: &[Entry] = &[
     Entry::DisposalValue,
     Entry::DisposalRank,
     Entry::CleanupCheck,
+    Entry::UseCheck,
+    Entry::UseOrder,
+    Entry::UsePlan,
     Entry::QuiverCapacity,
     Entry::RemovalPreference,
 ];
@@ -523,6 +530,9 @@ impl Entry {
             Self::DisposalValue => "disposal_value",
             Self::DisposalRank => "disposal_rank",
             Self::CleanupCheck => "cleanup_check",
+            Self::UseCheck => "use_check",
+            Self::UseOrder => "use_order",
+            Self::UsePlan => "use_plan",
             Self::QuiverCapacity => "quiver_capacity",
             Self::RemovalPreference => "removal_preference",
         }
@@ -1478,6 +1488,21 @@ pub(crate) fn disposal_check(input: disposal::DisposalCheck, native: fn(disposal
 
 pub(crate) fn disposal_value(input: disposal::DisposalValue, native: fn(disposal::DisposalValue) -> i32) -> i32 {
     decide(Entry::DisposalValue, native(input), || input.score(), || format!("\"{input:?}\""))
+}
+
+pub(crate) fn use_check(input: use_items::UseCheck, native: bool) -> bool {
+    decide(Entry::UseCheck, native, || input.applies(), || format!("\"{input:?}\""))
+}
+
+pub(crate) fn use_order(native: use_items::UseOrder) -> use_items::UseOrder {
+    decide(Entry::UseOrder, native, use_items::utility_order, || "null".into())
+}
+
+pub(crate) fn use_plan(
+    stage: use_items::UseStage,
+    native: fn(use_items::UseStage) -> use_items::UsePlan,
+) -> use_items::UsePlan {
+    decide(Entry::UsePlan, native(stage), || stage.plan(), || format!("\"{stage:?}\""))
 }
 
 pub(crate) fn cleanup_check(input: cleanup::CleanupCheck, native: bool) -> bool {

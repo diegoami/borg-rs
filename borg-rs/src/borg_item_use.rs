@@ -38,6 +38,8 @@ use crate::headers::list_tvals_h::{
 use crate::headers::ui_event_h::keycode_t;
 use crate::state::BorgState;
 use crate::track_r;
+use crate::track_r::effects::Effect;
+use crate::track_r::use_items::{UseAction, UseCheck, UseOrder, UsePlan, UseStage};
 use crate::track_r::item::{ActivationItem, ActivationRule, DeviceFailure, DeviceUse};
 
 /// borg-item-use.c function statics.
@@ -939,145 +941,158 @@ pub fn borg_activate_failure(st: &mut BorgState, tval: i32, sval: i32) -> i32 {
     item_failure(st, item, false)
 }
 
+fn native_use_plan(stage: UseStage) -> UsePlan {
+    use UseAction::*;
+    use UseStage::*;
+    UsePlan(match stage {
+        Experience => &[
+            Revitalize, Remembrance, UnholyReprieve, RestoreExp,
+            RestoreStLev, RestoreLife, DrinkRestoreLife,
+        ],
+        StatGains => &[GainStr, GainInt, GainWis, GainDex, GainCon],
+        RestoreStr => &[GainStr, Purging, ActivatePurging, ActivateRestoreStr, RestoreAll, Restoring],
+        RestoreInt => &[GainInt, ActivateRestoreInt, RestoreAll, Restoring],
+        RestoreWis => &[GainWis, ActivateRestoreWis, RestoreAll, Restoring],
+        RestoreDex => &[GainDex, ActivateRestoreDex, RestoreAll, Restoring],
+        RestoreCon => &[GainCon, ActivateRestoreCon, RestoreAll, Purging, ActivatePurging, Restoring],
+        Hunger => &[
+            RemoveHunger, HerbalCuring, DrinkSlimeMold, EatSlimeMold,
+            EatSlice, EatApple, EatPint, EatHandful,
+            EatHoneyCake, EatRation, EatWaybread, EatDraught,
+            ActivateWaybread,
+        ],
+        Immediate => &[],
+        Recharge => &[RechargeScroll, RechargeSpell, RechargeActivation],
+    })
+}
+
+fn run_use_plan(st: &mut BorgState, stage: UseStage) -> bool {
+    use UseAction::*;
+    let plan = track_r::use_plan(stage, native_use_plan);
+    plan.0.iter().any(|action| match action {
+        UnholyReprieve => st.borg.tr(BI_CURHP) > 90 && borg_spell(st, UNHOLY_REPRIEVE),
+        DrinkRestoreLife => borg_quaff_potion(st, st.item_val.sv_potion_restore_life),
+        DrinkSlimeMold => borg_quaff_potion(st, st.item_val.sv_potion_slime_mold),
+        RestoreExp => borg_activate_item(st, st.act.restore_exp),
+        RestoreStLev => borg_activate_item(st, st.act.restore_st_lev),
+        RestoreLife => borg_activate_item(st, st.act.restore_life),
+        RestoreAll => borg_activate_item(st, st.act.restore_all),
+        Purging => borg_eat(st, TV_MUSHROOM as i32, st.item_val.sv_mush_purging),
+        Restoring => borg_eat(st, TV_MUSHROOM as i32, st.item_val.sv_mush_restoring),
+        ActivatePurging => borg_activate_item(st, st.act.shroom_purging),
+        ActivateWaybread => borg_activate_item(st, st.act.food_waybread),
+        RechargeScroll => borg_read_scroll(st, st.item_val.sv_scroll_recharging),
+        RechargeSpell => borg_spell_fail(st, RECHARGING, 96),
+        RechargeActivation => borg_activate_item(st, st.act.recharge),
+        Revitalize => borg_spell(st, REVITALIZE),
+        Remembrance => borg_spell(st, REMEMBRANCE),
+        RemoveHunger => borg_spell(st, REMOVE_HUNGER),
+        HerbalCuring => borg_spell(st, HERBAL_CURING),
+        GainStr => borg_quaff_potion(st, st.item_val.sv_potion_inc_str),
+        ActivateRestoreStr => borg_activate_item(st, st.act.restore_str),
+        GainInt => borg_quaff_potion(st, st.item_val.sv_potion_inc_int),
+        ActivateRestoreInt => borg_activate_item(st, st.act.restore_int),
+        GainWis => borg_quaff_potion(st, st.item_val.sv_potion_inc_wis),
+        ActivateRestoreWis => borg_activate_item(st, st.act.restore_wis),
+        GainDex => borg_quaff_potion(st, st.item_val.sv_potion_inc_dex),
+        ActivateRestoreDex => borg_activate_item(st, st.act.restore_dex),
+        GainCon => borg_quaff_potion(st, st.item_val.sv_potion_inc_con),
+        ActivateRestoreCon => borg_activate_item(st, st.act.restore_con),
+        EatSlimeMold => borg_eat(st, TV_FOOD as i32, st.item_val.sv_food_slime_mold),
+        EatSlice => borg_eat(st, TV_FOOD as i32, st.item_val.sv_food_slice),
+        EatApple => borg_eat(st, TV_FOOD as i32, st.item_val.sv_food_apple),
+        EatPint => borg_eat(st, TV_FOOD as i32, st.item_val.sv_food_pint),
+        EatHandful => borg_eat(st, TV_FOOD as i32, st.item_val.sv_food_handful),
+        EatHoneyCake => borg_eat(st, TV_FOOD as i32, st.item_val.sv_food_honey_cake),
+        EatRation => borg_eat(st, TV_FOOD as i32, st.item_val.sv_food_ration),
+        EatWaybread => borg_eat(st, TV_FOOD as i32, st.item_val.sv_food_waybread),
+        EatDraught => borg_eat(st, TV_FOOD as i32, st.item_val.sv_food_draught),
+    })
+}
+
+fn can_read_for_use(st: &BorgState) -> bool {
+    let blind = st.borg.tr(BI_ISBLIND) != 0;
+    let confused = !blind && st.borg.tr(BI_ISCONFUSED) != 0;
+    track_r::use_check(UseCheck::CanRead { blind, confused }, !blind && !confused)
+}
+
 /// Use things in a useful, but non-essential, manner.
 pub fn borg_use_things(st: &mut BorgState) -> bool {
-    /* Quaff experience restoration potion */
-    if st.borg.tr(BI_ISFIXEXP) != 0
-        && (borg_spell(st, REVITALIZE)
-            || borg_spell(st, REMEMBRANCE)
-            || (st.borg.tr(BI_CURHP) > 90 && borg_spell(st, UNHOLY_REPRIEVE))
-            || borg_activate_item(st, st.act.restore_exp)
-            || borg_activate_item(st, st.act.restore_st_lev)
-            || borg_activate_item(st, st.act.restore_life)
-            || borg_quaff_potion(st, st.item_val.sv_potion_restore_life))
-    {
-        return true;
+    use UseStage::*;
+    let native = UseOrder(&[
+        Experience, StatGains,
+        RestoreStr, RestoreInt, RestoreWis, RestoreDex, RestoreCon,
+        Immediate, Hunger,
+    ]);
+    for &stage in track_r::use_order(native).0 {
+        let eligible = match stage {
+            Experience => st.borg.tr(BI_ISFIXEXP) != 0,
+            StatGains => true,
+            RestoreStr => st.borg.tr(BI_ISFIXSTR) != 0,
+            RestoreInt => st.borg.tr(BI_ISFIXINT) != 0,
+            RestoreWis => st.borg.tr(BI_ISFIXWIS) != 0,
+            RestoreDex => st.borg.tr(BI_ISFIXDEX) != 0,
+            RestoreCon => st.borg.tr(BI_ISFIXCON) != 0,
+            Hunger => st.borg.tr(BI_ISHUNGRY) != 0,
+            Immediate => {
+                if use_immediate_items(st) {
+                    return true;
+                }
+                continue;
+            }
+            Recharge => unreachable!("recharging has its own entry point"),
+        };
+        if eligible && run_use_plan(st, stage) {
+            return true;
+        }
     }
 
-    /* just drink the stat gains, at this dlevel we won't need cash */
-    if borg_quaff_potion(st, st.item_val.sv_potion_inc_str)
-        || borg_quaff_potion(st, st.item_val.sv_potion_inc_int)
-        || borg_quaff_potion(st, st.item_val.sv_potion_inc_wis)
-        || borg_quaff_potion(st, st.item_val.sv_potion_inc_dex)
-        || borg_quaff_potion(st, st.item_val.sv_potion_inc_con)
-    {
-        return true;
-    }
+    false
+}
 
-    let mush = TV_MUSHROOM as i32;
-
-    /* Quaff potions of "restore" stat if needed */
-    if (st.borg.tr(BI_ISFIXSTR) != 0
-        && (borg_quaff_potion(st, st.item_val.sv_potion_inc_str)
-            || borg_eat(st, mush, st.item_val.sv_mush_purging)
-            || borg_activate_item(st, st.act.shroom_purging)
-            || borg_activate_item(st, st.act.restore_str)
-            || borg_activate_item(st, st.act.restore_all)
-            || borg_eat(st, mush, st.item_val.sv_mush_restoring)))
-        || (st.borg.tr(BI_ISFIXINT) != 0
-            && (borg_quaff_potion(st, st.item_val.sv_potion_inc_int)
-                || borg_activate_item(st, st.act.restore_int)
-                || borg_activate_item(st, st.act.restore_all)
-                || borg_eat(st, mush, st.item_val.sv_mush_restoring)))
-        || (st.borg.tr(BI_ISFIXWIS) != 0
-            && (borg_quaff_potion(st, st.item_val.sv_potion_inc_wis)
-                || borg_activate_item(st, st.act.restore_wis)
-                || borg_activate_item(st, st.act.restore_all)
-                || borg_eat(st, mush, st.item_val.sv_mush_restoring)))
-        || (st.borg.tr(BI_ISFIXDEX) != 0
-            && (borg_quaff_potion(st, st.item_val.sv_potion_inc_dex)
-                || borg_activate_item(st, st.act.restore_dex)
-                || borg_activate_item(st, st.act.restore_all)
-                || borg_eat(st, mush, st.item_val.sv_mush_restoring)))
-        || (st.borg.tr(BI_ISFIXCON) != 0
-            && (borg_quaff_potion(st, st.item_val.sv_potion_inc_con)
-                || borg_activate_item(st, st.act.restore_con)
-                || borg_activate_item(st, st.act.restore_all)
-                || borg_eat(st, mush, st.item_val.sv_mush_purging)
-                || borg_activate_item(st, st.act.shroom_purging)
-                || borg_eat(st, mush, st.item_val.sv_mush_restoring)))
-    {
-        return true;
-    }
-
-    /* Use some items right away */
+fn use_immediate_items(st: &mut BorgState) -> bool {
     for i in 0..usize::from(engine::z_info().pack_size) {
         let item = &st.items.items[i];
-
-        /* Skip empty items */
-        if item.iqty == 0 || !item.aware {
+        if !track_r::use_check(
+            UseCheck::Known { quantity: item.iqty, aware: item.aware },
+            item.iqty != 0 && item.aware,
+        ) {
             continue;
         }
 
         let sval = i32::from(item.sval);
-
-        /* Process "force" items */
         match u32::from(item.tval) {
             TV_POTION => {
-                /* Check the potion */
-                if sval == st.item_val.sv_potion_enlightenment {
-                    /* Never quaff these in town */
-                    if st.borg.tr(BI_CDEPTH) != 0 && borg_quaff_potion(st, sval) {
-                        return true;
-                    }
-                } else if sval == st.item_val.sv_potion_inc_all {
-                    /* Try quaffing the potion */
-                    if borg_quaff_potion(st, sval) {
-                        return true;
-                    }
+                let enlightenment = sval == st.item_val.sv_potion_enlightenment;
+                let augmentation = !enlightenment && sval == st.item_val.sv_potion_inc_all;
+                let in_dungeon = enlightenment && st.borg.tr(BI_CDEPTH) != 0;
+                let native = (enlightenment && in_dungeon) || augmentation;
+                if track_r::use_check(
+                    UseCheck::ImmediatePotion { enlightenment, augmentation, in_dungeon }, native,
+                ) && borg_quaff_potion(st, sval) {
+                    track_r::observe(Effect::UsedImmediateItem { scroll: false });
+                    return true;
                 }
             }
             TV_SCROLL => {
-                /* Check Blind/Confused */
-                if st.borg.tr(BI_ISBLIND) != 0 || st.borg.tr(BI_ISCONFUSED) != 0 {
+                if !can_read_for_use(st) {
                     continue;
                 }
-
-                /* XXX XXX XXX Dark */
-
-                /* Check the scroll */
-                if sval == st.item_val.sv_scroll_mapping
+                let useful = sval == st.item_val.sv_scroll_mapping
                     || sval == st.item_val.sv_scroll_acquirement
-                    || sval == st.item_val.sv_scroll_star_acquirement
-                {
-                    /* Never read these in town */
-                    if st.borg.tr(BI_CDEPTH) == 0 {
-                        continue;
-                    }
-
-                    /* Try reading the scroll */
-                    if borg_read_scroll(st, sval) {
-                        return true;
-                    }
+                    || sval == st.item_val.sv_scroll_star_acquirement;
+                let in_dungeon = useful && st.borg.tr(BI_CDEPTH) != 0;
+                if track_r::use_check(
+                    UseCheck::ImmediateScroll { useful, in_dungeon }, useful && in_dungeon,
+                ) && borg_read_scroll(st, sval) {
+                    track_r::observe(Effect::UsedImmediateItem { scroll: true });
+                    return true;
                 }
             }
             _ => {}
         }
     }
 
-    /* Eat food */
-    if st.borg.tr(BI_ISHUNGRY) != 0 {
-        let food = TV_FOOD as i32;
-        /* Attempt to satisfy hunger */
-        if borg_spell(st, REMOVE_HUNGER)
-            || borg_spell(st, HERBAL_CURING)
-            || borg_quaff_potion(st, st.item_val.sv_potion_slime_mold)
-            || borg_eat(st, food, st.item_val.sv_food_slime_mold)
-            || borg_eat(st, food, st.item_val.sv_food_slice)
-            || borg_eat(st, food, st.item_val.sv_food_apple)
-            || borg_eat(st, food, st.item_val.sv_food_pint)
-            || borg_eat(st, food, st.item_val.sv_food_handful)
-            || borg_eat(st, food, st.item_val.sv_food_honey_cake)
-            || borg_eat(st, food, st.item_val.sv_food_ration)
-            || borg_eat(st, food, st.item_val.sv_food_waybread)
-            || borg_eat(st, food, st.item_val.sv_food_draught)
-            || borg_activate_item(st, st.act.food_waybread)
-        {
-            return true;
-        }
-    }
-
-    /* Nothing to do */
     false
 }
 
@@ -1085,98 +1100,65 @@ pub fn borg_use_things(st: &mut BorgState) -> bool {
 ///
 /// XXX XXX XXX Prioritize available items
 pub fn borg_recharging(st: &mut BorgState) -> bool {
-    /* Forbid blind/confused */
-    if st.borg.tr(BI_ISBLIND) != 0 || st.borg.tr(BI_ISCONFUSED) != 0 {
+    if !can_read_for_use(st) {
         return false;
     }
 
-    /* XXX XXX XXX Dark */
-
-    /* Look for an item to recharge */
     for i in 0..i32::from(engine::z_info().pack_size) {
         let item = st.items.items[i as usize];
-
-        /* Skip empty items */
-        if item.iqty == 0 {
+        if !track_r::use_check(
+            UseCheck::RechargeKnown { quantity: item.iqty, aware: item.aware, identified: item.ident },
+            item.iqty != 0 && item.ident && item.aware,
+        ) {
             continue;
         }
 
-        /* Skip non-identified items */
-        if !item.ident || !item.aware {
-            continue;
-        }
-
-        /* assume we can't charge it. */
-        let mut charge = false;
-
-        let tval = u32::from(item.tval);
         let sval = i32::from(item.sval);
-        let pval = i32::from(item.pval);
-
-        /* Wands with no charges can be charged */
-        if tval == TV_WAND && pval <= 1 {
-            charge = true;
-        }
-
-        /* recharge staves sometimes */
-        if tval == TV_STAFF {
-            /* Allow staves to be recharged at 2 charges if
-             * the borg has the big recharge spell. And its not a *Dest*
-             */
-            if pval < 2
-                && borg_spell_okay_fail(st, RECHARGING, 96)
-                && sval < st.item_val.sv_staff_power
-            {
-                charge = true;
+        let charges = i32::from(item.pval);
+        let eligible = match u32::from(item.tval) {
+            TV_WAND => track_r::use_check(UseCheck::RechargeWand { charges }, charges <= 1),
+            TV_STAFF => {
+                // Preserve the donor spell query even though every staff with
+                // fewer than two charges already passes the low-charge rule.
+                let spell_allows = charges < 2 && borg_spell_okay_fail(st, RECHARGING, 96)
+                    && sval < st.item_val.sv_staff_power;
+                let teleport_in_town = sval == st.item_val.sv_staff_teleportation
+                    && charges < 3 && st.borg.tr(BI_CDEPTH) == 0;
+                let enough = i32::from(item.iqty) + charges >= 4 && charges >= 1;
+                track_r::use_check(
+                    UseCheck::RechargeStaff { charges, quantity: item.iqty, teleport_in_town },
+                    (spell_allows || charges <= 1 || teleport_in_town) && !enough,
+                )
             }
-
-            /* recharge any staff at 0 charges */
-            if pval <= 1 {
-                charge = true;
-            }
-
-            /* Staves of teleport get recharged at 2 charges in town */
-            if sval == st.item_val.sv_staff_teleportation && pval < 3 && st.borg.tr(BI_CDEPTH) == 0
-            {
-                charge = true;
-            }
-
-            /* They stack.  If quantity is 4 and pval is 1, then there are 4
-             * charges. */
-            if i32::from(item.iqty) + pval >= 4 && pval >= 1 {
-                charge = false;
-            }
-        }
-
-        /* get the next item if we are not to charge this one */
-        if !charge {
+            _ => false,
+        };
+        if !eligible {
             continue;
         }
 
-        /* Attempt to recharge */
-        if borg_read_scroll(st, st.item_val.sv_scroll_recharging)
-            || borg_spell_fail(st, RECHARGING, 96)
-            || borg_activate_item(st, st.act.recharge)
-        {
-            /* Message (the item is unchanged by the calls above) */
-            let mut note = b"Recharging ".to_vec();
-            note.extend_from_slice(&desc(&st.items.items[i as usize]));
-            note.extend_from_slice(
-                format!(" with current charge of {}", st.items.items[i as usize].pval).as_bytes(),
-            );
-            borg_note_bytes(st, &note);
-
-            /* Recharge the item */
-            borg_keypress(st, letter(i));
-
-            /* Success */
-            return true;
-        } else {
-            /* if we fail once, no need to try again. */
+        if !run_use_plan(st, UseStage::Recharge) {
+            // The first eligible device ends the scan even if all methods fail.
             break;
         }
+
+        let mut note = b"Recharging ".to_vec();
+        note.extend_from_slice(&desc(&st.items.items[i as usize]));
+        note.extend_from_slice(
+            format!(" with current charge of {}", st.items.items[i as usize].pval).as_bytes(),
+        );
+        borg_note_bytes(st, &note);
+
+        let start = track_r::observing().then(|| st.io.queued_position());
+        let target = letter(i);
+        borg_keypress(st, target);
+        if let Some(start) = start {
+            track_r::observe(Effect::RechargeSelection {
+                staff: u32::from(item.tval) == TV_STAFF,
+                queue_matches: st.io.queued_since(start).eq([target]),
+            });
+        }
+        return true;
     }
 
-    /* Nope */
     false
 }
