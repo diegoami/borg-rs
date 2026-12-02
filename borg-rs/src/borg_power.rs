@@ -23,7 +23,8 @@
 //! that same width. The callers compare the results for ties (what-if
 //! loops in wear/junk/store code), so the order of additions is kept too.
 
-use crate::borg_formulas::borg_power_dynamic;
+use crate::borg_formulas::borg_power_dynamic_as;
+use crate::borg_danger::Me;
 use crate::borg_item::borg_item_weight;
 use crate::borg_item_activation::ActivationIds;
 use crate::borg_item_analyze::borg_ego_has_random_power;
@@ -299,9 +300,14 @@ fn activation_bonus(a: &ActivationIds, class: i32, clevel: i32, act: i32) -> i32
 
 /// Helper function -- calculate "power" of equipment
 pub(crate) fn borg_power_equipment(st: &BorgState) -> i32 {
-    let tr = |i: u32| st.borg.tr(i);
+    borg_power_equipment_as(st, &Me::of(st))
+}
+
+/// `borg_power_equipment` reading the Borg's own records from `me` (Track O, O4).
+pub(crate) fn borg_power_equipment_as(st: &BorgState, me: &Me) -> i32 {
+    let tr = |i: u32| me.borg.tr(i);
     let cfg = |i: u32| st.cfg(i) != 0;
-    let items = &st.items.items;
+    let items = &me.items;
 
     let mut value: i32 = 0;
 
@@ -1049,7 +1055,7 @@ pub(crate) fn borg_power_equipment(st: &BorgState) -> i32 {
 
     let act_max = i32::from(engine::z_info().act_max);
     for act in 1..act_max {
-        let n = st.borg.activation[act as usize];
+        let n = me.borg.activation[act as usize];
         if n == 0 {
             continue;
         }
@@ -1124,10 +1130,10 @@ pub(crate) fn borg_power_equipment(st: &BorgState) -> i32 {
     value
 }
 
-/// Helper function -- calculate power of inventory
-fn borg_power_inventory(st: &BorgState) -> i32 {
-    let tr = |i: u32| st.borg.tr(i);
-    let has = |kv: i32| st.borg.has[kv as usize];
+/// `borg_power_inventory` reading the Borg's own records from `me` (Track O, O4).
+fn borg_power_inventory_as(st: &BorgState, me: &Me) -> i32 {
+    let tr = |i: u32| me.borg.tr(i);
+    let has = |kv: i32| me.borg.has[kv as usize];
     let iv = &st.item_val;
 
     let mut value: i32 = 0;
@@ -1571,7 +1577,7 @@ fn borg_power_inventory(st: &BorgState) -> i32 {
     count_up(v, &mut k, 6, tr(BI_AROD2), 12000);
 
     // Reward being at max stat
-    let need = &st.borg.need_statgain;
+    let need = &me.borg.need_statgain;
     if !need[STAT_STR as usize] {
         *v = addi(*v, 50000);
     }
@@ -1594,7 +1600,7 @@ fn borg_power_inventory(st: &BorgState) -> i32 {
     }
 
     // Reward stat potions
-    let amt = &st.borg.amt_statgain;
+    let amt = &me.borg.amt_statgain;
     if amt[STAT_STR as usize] != 0 && tr(BI_CSTR) < 18 + 100 {
         *v = addi(*v, 550000);
     }
@@ -1672,7 +1678,7 @@ fn borg_power_inventory(st: &BorgState) -> i32 {
     if tr(BI_MAXDEPTH) <= 40
         && tr(BI_MAXDEPTH) >= 25
         && tr(BI_GOLD) < 100000
-        && u32::from(st.items.items[inven(WIELD)].tval) != TV_DIGGING
+        && u32::from(me.items[inven(WIELD)].tval) != TV_DIGGING
         && tr(BI_ADIGGER) == 1
     {
         *v = add(*v, 5000);
@@ -1681,7 +1687,7 @@ fn borg_power_inventory(st: &BorgState) -> i32 {
     // *** Books ***
     //   Reward books
     for book in 0..9 {
-        let copies = i32::from(st.borg.amt_book[book as usize]);
+        let copies = i32::from(me.borg.amt_book[book as usize]);
 
         // No copies
         if copies == 0 {
@@ -1757,8 +1763,8 @@ fn borg_power_inventory(st: &BorgState) -> i32 {
         let mut found = None;
         let mut i = pack_slots;
         while i >= 0 {
-            if st.items.items[i as usize].iqty != 0 {
-                found = Some(&st.items.items[i as usize]);
+            if me.items[i as usize].iqty != 0 {
+                found = Some(&me.items[i as usize]);
                 break;
             }
             i -= 1;
@@ -1805,16 +1811,22 @@ fn borg_power_inventory(st: &BorgState) -> i32 {
 
 /// Calculate the "power" of the Borg
 pub fn borg_power(st: &mut BorgState) -> i32 {
+    let kit = crate::borg_trait::Kit::copy_of(st);
+    borg_power_as(st, &kit.me())
+}
+
+/// `borg_power` reading the Borg's own records from `me` (Track O, O4).
+pub fn borg_power_as(st: &mut BorgState, me: &Me) -> i32 {
     let mut value: i32 = 0;
 
     if st.cfg(BORG_USES_DYNAMIC_CALCS) != 0 {
-        value = value.wrapping_add(borg_power_dynamic(st));
+        value = value.wrapping_add(borg_power_dynamic_as(st, me));
     } else {
         // Process the equipment
-        value = value.wrapping_add(borg_power_equipment(st));
+        value = value.wrapping_add(borg_power_equipment_as(st, me));
 
         // Process the inventory
-        value = value.wrapping_add(borg_power_inventory(st));
+        value = value.wrapping_add(borg_power_inventory_as(st, me));
     }
 
     // Add a bonus for deep level prep
@@ -1822,9 +1834,9 @@ pub fn borg_power(st: &mut BorgState) -> i32 {
     // Scan from surface to deep , stop when not preped
     // (`borg_prepared_c`, so `borg_prepared_buffer` is written as in C)
     let mut i = 1;
-    while i <= st.borg.tr(BI_MAXDEPTH) + 50 {
+    while i <= me.borg.tr(BI_MAXDEPTH) + 50 {
         // Dump fear code
-        if crate::borg_prepared::borg_prepared_c(st, i).is_some() {
+        if crate::borg_prepared::borg_prepared_c_as(st, me, i).is_some() {
             break;
         }
         i += 1;
@@ -1832,8 +1844,8 @@ pub fn borg_power(st: &mut BorgState) -> i32 {
     value = add(value, i64::from(i - 1) * 40000);
 
     // Add the value for the swap items
-    value = value.wrapping_add(st.trait_swap.weapon_swap_value);
-    value = value.wrapping_add(st.trait_swap.armour_swap_value);
+    value = value.wrapping_add(me.trait_swap.weapon_swap_value);
+    value = value.wrapping_add(me.trait_swap.armour_swap_value);
 
     // Return the value
     value

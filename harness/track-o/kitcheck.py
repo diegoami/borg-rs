@@ -4,8 +4,9 @@ from their loadout (O4).
 
 Two kinds of roots:
 
-* a function that takes a loadout (`kit: &Kit` / `kit: &mut Kit`) runs
-  inside the live refresh, while the Borg's records have been moved out of
+* a function that takes a loadout (`kit: &Kit` / `kit: &mut Kit`), or
+  that a live refresh (a function calling `Kit::take`) calls with the
+  state, runs inside the live refresh, while the Borg's records have been moved out of
   the state. It, and every function it calls with the state, may not read
   `st.borg`, `st.items`, `st.traits` or `st.trait_swap` at all (nor
   destructure them out of `BorgState`, nor call `Me::of(st)`, `Kit::take`
@@ -48,7 +49,8 @@ LOADOUT = re.compile(
     r"|\bBorgState\s*\{[^}]*\b(?:borg|items|traits|trait_swap)\b"
     r"|\bMe::of\s*\(|\bKit::(?:take|copy_of)\s*\("
 )
-CALL = re.compile(r"(?<![\w.:])((?:(?:crate|super|[a-z_]\w*)::)*)(\w+)\s*\(\s*(?:&\s*mut\s*\*|&\s*\*)?st\b")
+CALL = re.compile(r"(?<![\w.:])((?:(?:crate|super|[a-z_]\w*)::)*)(\w+!?)\s*\(\s*(?:&\s*mut\s*\*|&\s*\*)?st\b")
+MACRO = re.compile(r"\bmacro_rules!\s*(\w+)\s*\{")
 KIT_SIG = re.compile(r"\bkit\s*:\s*&(?:mut\s+)?Kit\b")
 ME_SIG = re.compile(r"\bme\s*:\s*&Me\b")
 
@@ -74,6 +76,18 @@ def load(src):
             body = code[f.start:f.end]
             # Leave out nested test modules' helpers: they never run in play.
             fns.setdefault((path.name, f.name), []).append((path, f, body, code))
+        # A macro is followed like a function named `name!`, with its
+        # metavariables read as the names they stand for (`$st` as `st`).
+        for m in MACRO.finditer(code):
+            depth, k = 0, m.end() - 1
+            while k < len(code):
+                depth += {"{": 1, "}": -1}.get(code[k], 0)
+                if depth == 0:
+                    break
+                k += 1
+            body = re.sub(r"\$(\w+)", r"\1", code[m.end():k])
+            f = ratchet.Function(m.group(1) + "!", m.end(), k, "")
+            fns.setdefault((path.name, f.name), []).append((path, f, body, code))
     return fns
 
 
@@ -82,6 +96,13 @@ def check(src):
     fns = load(src)
     findings = []
     kit_roots = {k for k, defs in fns.items() for (_, f, _, _) in defs if KIT_SIG.search(f.signature)}
+    # What a live refresh (`Kit::take` ... `put`) calls runs with the
+    # records moved out, whatever it takes.
+    for k, defs in fns.items():
+        for path, f, body, code in defs:
+            if re.search(r"\bKit::take\s*\(", body):
+                for m in CALL.finditer(body):
+                    kit_roots.update(resolve(fns, path, m.group(1), m.group(2)))
     me_roots = {k for k, defs in fns.items() for (_, f, _, _) in defs if ME_SIG.search(f.signature)}
     strict = walk(fns, kit_roots, STRICT, findings, set())
     walk(fns, me_roots, LOADOUT, findings, set(strict))

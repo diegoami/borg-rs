@@ -20,6 +20,7 @@
 //! bytes up to the first NUL (or the end of the buffer). That keeps the
 //! texts in the error notes exactly as C prints them.
 
+use crate::borg_danger::Me;
 use std::ffi::{CStr, CString};
 
 use crate::borg_formulas_calc::{
@@ -259,6 +260,12 @@ pub(crate) trait FormulaEnv {
     fn lookup_sval(&mut self, tval: i32, name: &[u8]) -> i32;
     /// `env.lookup_kind(tval, sval)`
     fn lookup_kind(&mut self, tval: i32, sval: i32) -> i32;
+    /// `calculate_from_value(value, range_index)` on the Borg's records
+    /// (the live ones unless the environment carries a view, Track O O4).
+    fn value(&mut self, value: &ValueSec, range_index: i32) -> i32 {
+        let st = &*self.st();
+        calculate_from_value(st, &Me::of(st), value, range_index)
+    }
 }
 
 /// The real environment.
@@ -287,6 +294,37 @@ impl FormulaEnv for StEnv<'_> {
     }
 }
 
+/// The real environment computing on a view of the Borg's records
+/// (Track O, O4): the values come from `me`, everything else as `StEnv`.
+struct MeEnv<'a, 'm> {
+    st: &'a mut BorgState,
+    me: &'a Me<'m>,
+}
+
+impl FormulaEnv for MeEnv<'_, '_> {
+    fn st(&mut self) -> &mut BorgState {
+        self.st
+    }
+    fn note(&mut self, what: &[u8]) {
+        StEnv(self.st).note(what)
+    }
+    fn findact(&mut self, name: &[u8]) -> i32 {
+        StEnv(self.st).findact(name)
+    }
+    fn find_class(&mut self, name: &[u8]) -> i32 {
+        StEnv(self.st).find_class(name)
+    }
+    fn lookup_sval(&mut self, tval: i32, name: &[u8]) -> i32 {
+        StEnv(self.st).lookup_sval(tval, name)
+    }
+    fn lookup_kind(&mut self, tval: i32, sval: i32) -> i32 {
+        StEnv(self.st).lookup_kind(tval, sval)
+    }
+    fn value(&mut self, value: &ValueSec, range_index: i32) -> i32 {
+        calculate_from_value(self.st, self.me, value, range_index)
+    }
+}
+
 /// The calculator's environment: `value()`s and errors come back here.
 struct Calc<'a, E>(&'a mut E);
 
@@ -295,7 +333,7 @@ impl<E: FormulaEnv> CalcEnv for Calc<'_, E> {
         parse_value_in(self.0, value, full_line)
     }
     fn calculate_from_value(&mut self, value: &ValueSec, range_index: i32) -> i32 {
-        calculate_from_value(self.0.st(), value, range_index)
+        self.0.value(value, range_index)
     }
     fn formula_error(&mut self, section: &[u8], full_line: &[u8], label: &str, error: &str) {
         formula_error(self.0, section, full_line, label, Some(error.as_bytes()))
@@ -673,15 +711,15 @@ fn get_value_index<E: FormulaEnv>(
 
 /// `calculate_from_value()`: turn a value into a number that can be used
 /// in a formula.
-pub fn calculate_from_value(st: &BorgState, value: &ValueSec, range_index: i32) -> i32 {
+pub fn calculate_from_value(st: &BorgState, me: &Me, value: &ValueSec, range_index: i32) -> i32 {
     let index = value.index as usize;
     match value.vtype {
-        VT_ACTIVATION => st.borg.activation[index],
-        VT_TRAIT => st.borg.trait_[index],
+        VT_ACTIVATION => me.borg.activation[index],
+        VT_TRAIT => me.borg.trait_[index],
         VT_CONFIG => st.core.cfg[index],
-        VT_CLASS => (st.borg.tr(BI_CLASS) == value.index) as i32,
+        VT_CLASS => (me.borg.tr(BI_CLASS) == value.index) as i32,
         VT_RANGE_INDEX => range_index,
-        _ => st.borg.has[index],
+        _ => me.borg.has[index],
     }
 }
 
@@ -1032,7 +1070,7 @@ fn calc_power<E: FormulaEnv>(env: &mut E, p: &PowerLine) -> i32 {
     if let Some(range) = p.range {
         // loop from the "from" to the count or the "to", whichever is lower
         let value = p.value.expect("range() comes with value()");
-        let end = calculate_from_value(env.st(), &value, 0).min(range.to);
+        let end = env.value(&value, 0).min(range.to);
         let mut i = range.from;
         while i <= end {
             total = total.wrapping_add(reward_value(env, p.reward, i - 1));
@@ -1044,9 +1082,8 @@ fn calc_power<E: FormulaEnv>(env: &mut E, p: &PowerLine) -> i32 {
     total.wrapping_add(reward_value(env, p.reward, 0))
 }
 
-/// Is this (the last item in the pack) one that will be used right away,
-/// so it should not count towards encumbrance?
-fn used_immediately(st: &BorgState, item: &crate::borg_headers::borg_item_h::borg_item) -> bool {
+/// `used_immediately` reading the Borg's own records from `me` (Track O, O4).
+fn used_immediately_as(st: &BorgState, me: &Me, item: &crate::borg_headers::borg_item_h::borg_item) -> bool {
     let iv = &st.item_val;
     let sval = i32::from(item.sval);
     let tval = u32::from(item.tval);
@@ -1054,14 +1091,14 @@ fn used_immediately(st: &BorgState, item: &crate::borg_headers::borg_item_h::bor
         && item.aware
         && ((tval == TV_SCROLL
             && ((sval == iv.sv_scroll_enchant_armor
-                && st.borg.tr(BI_AENCH_ARM) < 1000
-                && st.borg.tr(BI_NEED_ENCHANT_TO_A) != 0)
+                && me.borg.tr(BI_AENCH_ARM) < 1000
+                && me.borg.tr(BI_NEED_ENCHANT_TO_A) != 0)
                 || (sval == iv.sv_scroll_enchant_weapon_to_hit
-                    && st.borg.tr(BI_AENCH_TOH) < 1000
-                    && st.borg.tr(BI_NEED_ENCHANT_TO_H) != 0)
+                    && me.borg.tr(BI_AENCH_TOH) < 1000
+                    && me.borg.tr(BI_NEED_ENCHANT_TO_H) != 0)
                 || (sval == iv.sv_scroll_enchant_weapon_to_dam
-                    && st.borg.tr(BI_AENCH_TOD) < 1000
-                    && st.borg.tr(BI_NEED_ENCHANT_TO_D) != 0)
+                    && me.borg.tr(BI_AENCH_TOD) < 1000
+                    && me.borg.tr(BI_NEED_ENCHANT_TO_D) != 0)
                 || sval == iv.sv_scroll_star_enchant_weapon
                 || sval == iv.sv_scroll_star_enchant_armor))
             || (tval == TV_POTION
@@ -1087,13 +1124,13 @@ fn sub_long(total: i32, n: i32, k: i64) -> i32 {
     (i64::from(total) - i64::from(n) * k) as i32
 }
 
-/// `borg_power_dynamic()`: calculate the basic "power".
-pub fn borg_power_dynamic(st: &mut BorgState) -> i32 {
+/// `borg_power_dynamic` reading the Borg's own records from `me` (Track O, O4).
+pub fn borg_power_dynamic_as(st: &mut BorgState, me: &Me) -> i32 {
     let mut total: i32 = 0;
 
     for i in 0..st.formulas.power.len() {
         let p = st.formulas.power[i];
-        total = total.wrapping_add(calc_power(&mut StEnv(st), &p));
+        total = total.wrapping_add(calc_power(&mut MeEnv { st, me }, &p));
     }
 
     // HUGE HACK need some extra stuff that is hard to make dynamic
@@ -1121,24 +1158,24 @@ pub fn borg_power_dynamic(st: &mut BorgState) -> i32 {
 
     // Hack-- Reward the borg for carrying a NON-ID items that have random
     // powers
-    let outer = st.items.items[inven_outer as usize];
+    let outer = me.items[inven_outer as usize];
     if outer.iqty != 0 && borg_ego_has_random_power(usize::from(outer.ego_idx)) && !outer.ident {
         total = total.wrapping_add(999999);
     }
 
     // Penalize armor weight
-    if st.borg.tr(BI_STR_INDEX) < 15 {
-        let body = i32::from(crate::borg_item::borg_item_weight(&st.items.items[inven_body as usize]));
+    if me.borg.tr(BI_STR_INDEX) < 15 {
+        let body = i32::from(crate::borg_item::borg_item_weight(&me.items[inven_body as usize]));
         if body > 200 {
             total = total.wrapping_sub((body - 200) * 15);
         }
-        if i32::from(crate::borg_item::borg_item_weight(&st.items.items[inven_head as usize])) > 30 {
+        if i32::from(crate::borg_item::borg_item_weight(&me.items[inven_head as usize])) > 30 {
             total = total.wrapping_sub(250);
         }
-        if i32::from(crate::borg_item::borg_item_weight(&st.items.items[inven_arm as usize])) > 10 {
+        if i32::from(crate::borg_item::borg_item_weight(&me.items[inven_arm as usize])) > 10 {
             total = total.wrapping_sub(250);
         }
-        if i32::from(crate::borg_item::borg_item_weight(&st.items.items[inven_feet as usize])) > 50 {
+        if i32::from(crate::borg_item::borg_item_weight(&me.items[inven_feet as usize])) > 50 {
             total = total.wrapping_sub(250);
         }
     }
@@ -1153,7 +1190,7 @@ pub fn borg_power_dynamic(st: &mut BorgState) -> i32 {
         inven_hands,
         inven_feet,
     ] {
-        cur_wgt += i32::from(crate::borg_item::borg_item_weight(&st.items.items[slot as usize]));
+        cur_wgt += i32::from(crate::borg_item::borg_item_weight(&me.items[slot as usize]));
     }
 
     // Determine the weight allowance
@@ -1163,7 +1200,7 @@ pub fn borg_power_dynamic(st: &mut BorgState) -> i32 {
     if crate::borg_magic::borg_can_cast() && (cur_wgt - max_wgt) / 10 > 0 {
         let lost = (cur_wgt - max_wgt) / 10;
         // max sp must be calculated in case it changed with the armor
-        let mut max_sp = st.borg.tr(BI_SP_ADJ) / 100 + 1;
+        let mut max_sp = me.borg.tr(BI_SP_ADJ) / 100 + 1;
         max_sp -= lost;
         // Mega-Hack -- Penalize heavy armor which hurts mana
         if (300..=350).contains(&max_sp) {
@@ -1183,18 +1220,18 @@ pub fn borg_power_dynamic(st: &mut BorgState) -> i32 {
     // SECOND MAJOR HACK for inventory
 
     // Reward carrying a shovel if low level
-    if st.borg.tr(BI_MAXDEPTH) <= 40
-        && st.borg.tr(BI_MAXDEPTH) >= 25
-        && st.borg.tr(BI_GOLD) < 100000
-        && u32::from(st.items.items[inven_wield as usize].tval) != TV_DIGGING
-        && st.borg.tr(BI_ADIGGER) == 1
+    if me.borg.tr(BI_MAXDEPTH) <= 40
+        && me.borg.tr(BI_MAXDEPTH) >= 25
+        && me.borg.tr(BI_GOLD) < 100000
+        && u32::from(me.items[inven_wield as usize].tval) != TV_DIGGING
+        && me.borg.tr(BI_ADIGGER) == 1
     {
         total = total.wrapping_add(5000);
     }
 
     // HACK: Books: reward books
     for book in 0..9i32 {
-        let amt = i32::from(st.borg.amt_book[book as usize]);
+        let amt = i32::from(me.borg.amt_book[book as usize]);
         // No copies
         if amt == 0 {
             continue;
@@ -1208,12 +1245,12 @@ pub fn borg_power_dynamic(st: &mut BorgState) -> i32 {
                 };
 
                 // Track minimum level
-                if i32::from(level) > st.borg.tr(BI_MAXCLEVEL) {
+                if i32::from(level) > me.borg.tr(BI_MAXCLEVEL) {
                     continue;
                 }
 
                 // Track Mana req.
-                if i32::from(power) > st.borg.tr(BI_MAXSP) {
+                if i32::from(power) > me.borg.tr(BI_MAXSP) {
                     continue;
                 }
 
@@ -1235,7 +1272,7 @@ pub fn borg_power_dynamic(st: &mut BorgState) -> i32 {
             }
 
             // HACK: Ignore "difficult" normal books
-            if when > 5 && when >= st.borg.tr(BI_MAXCLEVEL) + 2 {
+            if when > 5 && when >= me.borg.tr(BI_MAXCLEVEL) + 2 {
                 continue;
             }
 
@@ -1245,7 +1282,7 @@ pub fn borg_power_dynamic(st: &mut BorgState) -> i32 {
                 total = total.wrapping_add(500000);
                 k += 1;
             }
-            if st.borg.tr(BI_STR) > 5 {
+            if me.borg.tr(BI_STR) > 5 {
                 while k < 2 && k < amt {
                     total = total.wrapping_add(10000);
                     k += 1;
@@ -1255,13 +1292,13 @@ pub fn borg_power_dynamic(st: &mut BorgState) -> i32 {
     }
 
     // HACK: Apply "encumbrance" from weight
-    if st.borg.tr(BI_WEIGHT) > st.borg.tr(BI_CARRY) / 2 {
+    if me.borg.tr(BI_WEIGHT) > me.borg.tr(BI_CARRY) / 2 {
         // *HACK* when testing items, the borg puts them in the last empty
         // slot so this is POSSIBLY just a test item
         let mut item = None;
-        let mut i = pack_size - st.borg.tr(BI_QUIVER_SLOTS);
+        let mut i = pack_size - me.borg.tr(BI_QUIVER_SLOTS);
         while i >= 0 {
-            let it = st.items.items[i as usize];
+            let it = me.items[i as usize];
             if it.iqty != 0 {
                 item = Some(it);
                 break;
@@ -1271,9 +1308,9 @@ pub fn borg_power_dynamic(st: &mut BorgState) -> i32 {
 
         // Some items will be used immediately and should not contribute to
         // encumbrance
-        if !item.is_some_and(|it| used_immediately(st, &it)) {
-            let carry = st.borg.tr(BI_CARRY);
-            let over = (st.borg.tr(BI_WEIGHT) - carry / 2) / (carry / 10);
+        if !item.is_some_and(|it| used_immediately_as(st, me, &it)) {
+            let carry = me.borg.tr(BI_CARRY);
+            let over = (me.borg.tr(BI_WEIGHT) - carry / 2) / (carry / 10);
             total = sub_long(total, over, 1000);
         }
     }
@@ -1308,16 +1345,15 @@ fn dynamic_reason<E: FormulaEnv>(env: &mut E, restock: bool, depth: i32) -> Opti
     None
 }
 
-/// `borg_prepared_dynamic()`: determine what level the borg is prepared to
-/// dive to. Returns the reason it is not prepared for `depth`.
-pub fn borg_prepared_dynamic(st: &mut BorgState, depth: i32) -> Option<&CStr> {
-    let i = dynamic_reason(&mut StEnv(st), false, depth)?;
+/// `borg_prepared_dynamic` reading the Borg's own records from `me` (Track O, O4).
+pub fn borg_prepared_dynamic_as<'s>(st: &'s mut BorgState, me: &Me, depth: i32) -> Option<&'s CStr> {
+    let i = dynamic_reason(&mut MeEnv { st, me }, false, depth)?;
     Some(st.formulas.depth[i].reason.as_c_str())
 }
 
-/// `borg_restock_dynamic()`: determine if the borg needs to restock.
-pub fn borg_restock_dynamic(st: &mut BorgState, depth: i32) -> Option<&CStr> {
-    let i = dynamic_reason(&mut StEnv(st), true, depth)?;
+/// `borg_restock_dynamic` reading the Borg's own records from `me` (Track O, O4).
+pub fn borg_restock_dynamic_as<'s>(st: &'s mut BorgState, me: &Me, depth: i32) -> Option<&'s CStr> {
+    let i = dynamic_reason(&mut MeEnv { st, me }, true, depth)?;
     Some(st.formulas.restock[i].reason.as_c_str())
 }
 
