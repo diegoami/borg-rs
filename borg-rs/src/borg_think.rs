@@ -29,6 +29,16 @@ use crate::borg_headers::borg_h::BORG_DUMP_LEVEL;
 use crate::borg_headers::borg_trait_h::{BI_CDEPTH, BI_CLEVEL, BI_MAXCLEVEL, BI_MAXDEPTH};
 use crate::state::BorgState;
 
+/// One check of a think (Track O, O2): it acts and ends the think (true),
+/// or passes to the next check (false). Its name is stable, for traces and
+/// tests. A think is an ordered table of checks.
+pub(crate) struct Check {
+    // Read by traces and tests, not by play.
+    #[allow(dead_code)]
+    pub name: &'static str,
+    pub run: fn(&mut BorgState) -> bool,
+}
+
 /// `BORG_TIME_MAX` (borg.h: `INT32_MAX`)
 const BORG_TIME_MAX: BorgTime = i32::MAX;
 
