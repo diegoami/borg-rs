@@ -541,7 +541,7 @@ pub fn borg_delete_kill(st: &mut BorgState, i: i32) {
     // Clear goals if I am flowing to this monster.
     let (fy, fx) = st.flow.first();
     if st.borg.goal.type_0 == GOAL_KILL && fy == kill.pos.y && fx == kill.pos.x {
-        st.borg.goal.type_0 = 0;
+        st.borg.goal.forget();
     }
 
     // Update the grids
@@ -586,7 +586,7 @@ pub fn borg_sleep_kill(st: &mut BorgState, i: i32) {
     st.kills.kills[i].awake = false;
 
     // Wipe flow goals
-    st.borg.goal.type_0 = 0;
+    st.borg.goal.forget();
 
     // Recalculate danger
     st.danger.wipe = true;
@@ -662,7 +662,7 @@ fn clear_goal_after_move(st: &mut BorgState, pos: loc) {
         && st.borg.goal.type_0 == GOAL_KILL
         && (fy == pos.y && fx == pos.x)
     {
-        st.borg.goal.type_0 = 0;
+        st.borg.goal.forget();
     }
 }
 
@@ -976,7 +976,7 @@ fn borg_new_kill(st: &mut BorgState, r_idx: u32, y: i32, x: i32) -> i32 {
     // Wipe goals only if I have some light source
     if st.borg.tr(BI_LIGHT) != 0 && borg_los(st, kill.pos.y, kill.pos.x, st.borg.c.y, st.borg.c.x)
     {
-        st.borg.goal.type_0 = 0;
+        st.borg.goal.forget();
     }
 
     #[cfg(feature = "vanilla-angband")]
@@ -1167,7 +1167,7 @@ pub fn observe_kill_move(
             st.danger.wipe = true;
 
             // Clear monster flow goals
-            st.borg.goal.type_0 = 0;
+            st.borg.goal.forget();
         }
 
         // Actual movement
@@ -1611,7 +1611,7 @@ pub fn borg_locate_kill(st: &mut BorgState, who: &[u8], mut c: loc, r: i32) -> i
         st.danger.wipe = true;
 
         // Clear goals
-        st.borg.goal.type_0 = 0;
+        st.borg.goal.forget();
 
         // Index
         return b_i;

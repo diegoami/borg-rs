@@ -183,7 +183,7 @@ fn start_leaving_fleeing(st: &mut BorgState, why: &str) {
         borg_note(st, &format!("# Leaving ({why})"));
 
         /* Start leaving */
-        st.borg.goal.leaving = true;
+        st.borg.goal.set_leaving(true);
     }
 
     /* Start fleeing */
@@ -192,7 +192,7 @@ fn start_leaving_fleeing(st: &mut BorgState, why: &str) {
         borg_note(st, &format!("# Fleeing ({why})"));
 
         /* Start fleeing */
-        st.borg.goal.fleeing = true;
+        st.borg.goal.set_fleeing(true);
     }
 }
 
@@ -444,7 +444,7 @@ fn borg_think_dungeon_brave(st: &mut BorgState) -> bool {
 fn borg_check_bounciness(st: &mut BorgState) -> bool {
     if st.borg.tr(BI_CDEPTH) != 0 && (300..=303).contains(&st.borg.antibounce_count) {
         /* Clear Goals */
-        st.borg.goal.type_0 = 0;
+        st.borg.goal.forget();
     }
     if st.borg.tr(BI_CDEPTH) != 0 && (500..=503).contains(&st.borg.antibounce_count) {
         /* Forget old objects */
@@ -493,7 +493,7 @@ fn borg_check_breeders(st: &mut BorgState) -> bool {
             borg_note(st, "# Ignoring breeders (no recall)");
 
             /* Ignore multipliers */
-            st.borg.goal.ignoring = true;
+            st.borg.goal.set_ignoring(true);
         }
 
         start_leaving_fleeing(st, "no recall");
@@ -833,7 +833,7 @@ fn dungeon_leash(st: &mut BorgState) -> bool {
                 borg_note(st, &format!("# Return to Stair (wandered too far.  Leash: {leash})"));
 
                 /* Start returning */
-                st.borg.goal.less = true;
+                st.borg.goal.set_less(true);
             }
         }
         /* Clear the flag to Return to the upstair-- we are close enough now */
@@ -842,8 +842,8 @@ fn dungeon_leash(st: &mut BorgState) -> bool {
             borg_note(st, "# Close enough to Stair.");
 
             /* Clear the flag */
-            st.borg.goal.less = false;
-            st.borg.goal.type_0 = 0;
+            st.borg.goal.set_less(false);
+            st.borg.goal.forget();
         }
     }
     false
@@ -865,7 +865,7 @@ fn dungeon_correct_depth(st: &mut BorgState) -> bool {
         borg_note(st, "# Needing to get back on correct depth");
 
         /* Start returning */
-        st.borg.goal.less = true;
+        st.borg.goal.set_less(true);
 
         /* Take stairs */
         if feat_at(st, st.borg.c.x, st.borg.c.y) == FEAT_LESS && !force_descend() {
@@ -897,7 +897,7 @@ fn dungeon_no_retreat_countdown(st: &mut BorgState) -> bool {
 fn dungeon_twitch_flee(st: &mut BorgState) -> bool {
     /* if we twitch a lot, time to leave */
     if st.borg.times_twitch > 20 {
-        st.borg.goal.fleeing = true;
+        st.borg.goal.set_fleeing(true);
     }
     false
 }
@@ -1146,7 +1146,7 @@ fn dungeon_stair_hug(st: &mut BorgState) -> bool {
                 /* I am standing on a stair */
 
                 /* reset the goal_less flag */
-                st.borg.goal.less = false;
+                st.borg.goal.set_less(false);
 
                 /* if not dangerous, wait here */
                 if borg_danger(st, st.borg.c.y, st.borg.c.x, 1, true, false) == 0 {
@@ -1207,7 +1207,7 @@ fn dungeon_broke_in_town(st: &mut BorgState) -> bool {
         && borg_count_sell(st) < 5
     {
         borg_note(st, "# Nothing to sell in town (leaving).");
-        st.borg.goal.leaving = true;
+        st.borg.goal.set_leaving(true);
 
         /* Continue fleeing the level */
         if borg_flow_old(st, GOAL_FLEE) {
@@ -1897,15 +1897,15 @@ fn dungeon_boost_bravery_3(st: &mut BorgState) -> bool {
             st.borg.near.breeder = false;
 
             /* Forget goals */
-            st.borg.goal.type_0 = 0;
+            st.borg.goal.forget();
 
             /* Cannot rise past town */
             if st.borg.tr(BI_CDEPTH) == 0 {
-                st.borg.goal.rising = false;
+                st.borg.goal.set_rising(false);
             }
 
             /* Assume not ignoring monsters */
-            st.borg.goal.ignoring = false;
+            st.borg.goal.set_ignoring(false);
 
             /* No known stairs */
             st.stairs.less.num = 0;

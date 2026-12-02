@@ -743,8 +743,8 @@ fn borg_fear_spell(st: &mut BorgState, i: i32) -> i32 {
 
                 // If low level borg.  Get off the level now.
                 if st.borg.tr(BI_CLEVEL) <= 5 {
-                    st.borg.goal.leaving = true;
-                    st.borg.goal.fleeing = st.borg.goal.leaving;
+                    st.borg.goal.set_leaving(true);
+                    st.borg.goal.set_fleeing(st.borg.goal.leaving);
                 }
             }
             RSF_WHIP => p = 100,
@@ -1311,7 +1311,7 @@ pub fn borg_update(st: &mut BorgState) {
         st.update.old_c = st.borg.c;
 
         // Fake goal location
-        st.borg.goal.g = st.borg.c;
+        st.borg.goal.aim(st.borg.c);
     }
 
     // Player moved
@@ -1512,7 +1512,7 @@ pub fn borg_update(st: &mut BorgState) {
         || st.borg.tr(BI_ISAFRAID) != 0
         || st.borg.tr(BI_ISIMAGE) != 0
     {
-        st.borg.goal.type_0 = 0;
+        st.borg.goal.forget();
     }
 
     // Forget goals while "bleeding" in any way
@@ -1522,7 +1522,7 @@ pub fn borg_update(st: &mut BorgState) {
         || st.borg.tr(BI_ISSTUN) != 0
         || st.borg.tr(BI_ISHEAVYSTUN) != 0
     {
-        st.borg.goal.type_0 = 0;
+        st.borg.goal.forget();
     }
 
     // Save the hit points
@@ -1547,7 +1547,7 @@ pub fn borg_update(st: &mut BorgState) {
     // *** Defaults ***
 
     // Default "goal" location
-    st.borg.goal.g = st.borg.c;
+    st.borg.goal.aim(st.borg.c);
 }
 
 /// Scan the monsters: clear their flags and expire the ones not seen for
@@ -1993,12 +1993,12 @@ fn new_level(st: &mut BorgState) {
 
     let b = &mut st.borg;
     // No goal yet
-    b.goal.type_0 = 0;
+    b.goal.forget();
 
     // Clear "shop" goals
-    b.goal.item = -1;
-    b.goal.ware = -1;
-    b.goal.shop = -1;
+    b.goal.choose_item(-1);
+    b.goal.choose_ware(-1);
+    b.goal.visit_shop(-1);
 
     // Do not use any stairs
     b.stair_more = false;
@@ -2006,17 +2006,17 @@ fn new_level(st: &mut BorgState) {
 
     // Cannot rise past town
     if b.tr(BI_CDEPTH) == 0 {
-        b.goal.rising = false;
+        b.goal.set_rising(false);
     }
 
     // Assume not leaving the level
-    b.goal.leaving = false;
+    b.goal.set_leaving(false);
 
     // Assume not fleeing the level
-    b.goal.fleeing = false;
+    b.goal.set_fleeing(false);
 
     // Assume not ignoring monsters
-    b.goal.ignoring = false;
+    b.goal.set_ignoring(false);
 
     // clear stuff feeling - danger feeling is automatic
     st.think_dungeon.feeling_stuff = 0;
@@ -2028,10 +2028,10 @@ fn new_level(st: &mut BorgState) {
 
     // Assume not fleeing the level
     if st.borg.tr(BI_CDEPTH) == 0 {
-        st.borg.goal.fleeing_to_town = false;
+        st.borg.goal.set_fleeing_to_town(false);
     }
     if st.borg.tr(BI_CDEPTH) >= 2 {
-        st.borg.goal.fleeing_to_town = false;
+        st.borg.goal.set_fleeing_to_town(false);
     }
 
     // No known stairs, glyph, steps, doors, veins
@@ -2206,11 +2206,11 @@ fn old_level(st: &mut BorgState) {
     // Count down to blast off
     if st.borg.goal.recalling >= 1 {
         let r = st.traits.game_ratio;
-        st.borg.goal.recalling -= i32::from(r);
+        st.borg.goal.count_down_recall(i32::from(r));
 
         // dont let it get to 0 or borg will recast the spell
         if st.borg.goal.recalling <= 0 {
-            st.borg.goal.recalling = 1;
+            st.borg.goal.recall_in(1);
         }
     }
 

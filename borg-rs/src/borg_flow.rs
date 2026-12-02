@@ -759,7 +759,7 @@ pub fn flow_commit(st: &mut BorgState, who: Option<&[u8]>, why: i32) -> bool {
     copy_data(&mut f.data_flow, &f.data_cost);
 
     /* Save the goal type */
-    st.borg.goal.type_0 = why as i16;
+    st.borg.goal.flow(why as i16);
 
     /* Success */
     true
@@ -827,8 +827,8 @@ fn close_breeder_door(st: &mut BorgState, y2: i32, x2: i32) -> bool {
     let y = st.borg.c.y + i32::from(engine::ddy(dir as usize));
 
     /* Set goal */
-    st.borg.goal.g.x = x;
-    st.borg.goal.g.y = y;
+    st.borg.goal.aim_x(x);
+    st.borg.goal.aim_y(y);
 
     /* Close */
     borg_note(st, "# Closing a door");
@@ -1072,7 +1072,7 @@ fn borg_play_step(st: &mut BorgState, y2: i32, x2: i32) -> bool {
         /* Up stairs. Cheat the game grid info in.
          * (cave_feat[borg.c.y][borg.c.x] == FEAT_LESS) */
         if u32::from(feat) == FEAT_LESS && !engine::player_opt(OPT_birth_force_descend) {
-            st.borg.goal.less = false;
+            st.borg.goal.set_less(false);
             borg_execute(st, Command::GoUp);
 
             /* Success */
@@ -1096,8 +1096,8 @@ fn borg_play_step(st: &mut BorgState, y2: i32, x2: i32) -> bool {
     let ag = *st.cave.grid(x, y);
 
     /* Set goal */
-    st.borg.goal.g.x = x;
-    st.borg.goal.g.y = y;
+    st.borg.goal.aim_x(x);
+    st.borg.goal.aim_y(y);
 
     /* Monsters -- Attack */
     if ag.kill != 0 {
@@ -1228,7 +1228,7 @@ fn borg_play_step(st: &mut BorgState, y2: i32, x2: i32) -> bool {
 
         /* Don't bother digging without sufficient dig ability */
         if !borg_can_dig(st, false, ag.feat) {
-            st.borg.goal.type_0 = 0;
+            st.borg.goal.forget();
             return false;
         }
 
@@ -1338,7 +1338,7 @@ pub fn borg_flow_old(st: &mut BorgState, why: i32) -> bool {
     }
 
     /* Cancel goal */
-    st.borg.goal.type_0 = 0;
+    st.borg.goal.forget();
 
     /* Nothing to do */
     false

@@ -698,8 +698,8 @@ pub(crate) fn borg_think_home_sell_useful_in(st: &mut BorgState, tr: &mut crate:
                 continue;
             }
 
-            st.borg.goal.shop = BORG_HOME as i16;
-            st.borg.goal.item = (best - sim) as i16;
+            st.borg.goal.visit_shop(BORG_HOME as i16);
+            st.borg.goal.choose_item((best - sim) as i16);
 
             return true;
         }
@@ -736,8 +736,8 @@ pub(crate) fn borg_think_home_sell_useful_in(st: &mut BorgState, tr: &mut crate:
                     }
                 }
 
-                st.borg.goal.shop = BORG_HOME as i16;
-                st.borg.goal.ware = i as i16;
+                st.borg.goal.visit_shop(BORG_HOME as i16);
+                st.borg.goal.choose_ware(i as i16);
 
                 return true;
             }
@@ -755,8 +755,8 @@ pub(crate) fn borg_think_home_sell_useful_in(st: &mut BorgState, tr: &mut crate:
                 return false;
             }
 
-            st.borg.goal.shop = BORG_HOME as i16;
-            st.borg.goal.item = (best - sim) as i16;
+            st.borg.goal.visit_shop(BORG_HOME as i16);
+            st.borg.goal.choose_item((best - sim) as i16);
 
             return true;
         }
@@ -1132,10 +1132,10 @@ fn borg_think_shop_sell_useless_in(st: &mut BorgState, tr: &mut crate::borg_trai
     // Sell something (if useless)
     if b_k >= 0 && b_i >= 0 {
         // Visit that shop
-        st.borg.goal.shop = b_k as i16;
+        st.borg.goal.visit_shop(b_k as i16);
 
         // Sell that item
-        st.borg.goal.item = b_i as i16;
+        st.borg.goal.choose_item(b_i as i16);
 
         // Success
         return true;
@@ -1212,9 +1212,9 @@ fn sell_selected(st: &mut BorgState, one: bool) -> bool {
         }
 
         // The purchase is complete
-        st.borg.goal.item = -1;
-        st.borg.goal.ware = st.borg.goal.item;
-        st.borg.goal.shop = st.borg.goal.ware;
+        st.borg.goal.choose_item(-1);
+        st.borg.goal.choose_ware(st.borg.goal.item);
+        st.borg.goal.visit_shop(st.borg.goal.ware);
 
         // Increment our anti-bounce count to avoid loops
         st.borg.antibounce_count = st.borg.antibounce_count.wrapping_add(1);

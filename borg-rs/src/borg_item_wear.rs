@@ -1140,7 +1140,7 @@ fn borg_one_step_wearing_best(st: &mut BorgState, skip: i32) -> bool {
             /* if we are skipping and got to the end, we probably need */
             /*  to start over */
             if skip == 0 {
-                st.borg.goal.do_best = false;
+                st.borg.goal.set_do_best(false);
             }
 
             return false;
@@ -1199,7 +1199,7 @@ fn borg_one_step_wearing_best(st: &mut BorgState, skip: i32) -> bool {
                 borg_execute(st, Command::Accept);
             }
 
-            st.borg.goal.best_item[item_num].home = false;
+            st.borg.goal.best_mut(item_num as usize).home = false;
             return true;
         }
         crate::borg_think::borg_oops(st, "unable to find item in home");
@@ -1221,7 +1221,7 @@ fn borg_one_step_wearing_best(st: &mut BorgState, skip: i32) -> bool {
             }
             borg_execute(st, Command::Wear(i));
 
-            st.borg.goal.best_item[item_num] = BorgBest::default();
+            *st.borg.goal.best_mut(item_num as usize) = BorgBest::default();
             return true;
         }
         crate::borg_think::borg_oops(st, "unable to find item in inventory");
@@ -1417,7 +1417,7 @@ pub fn borg_best_stuff(st: &mut BorgState) -> bool {
     /* convert the list into a list of items we can find even if they */
     /* change locations due to picking up and dropping items */
     /* Make first change. */
-    st.borg.goal.best_item = vec![BorgBest::default(); esm];
+    st.borg.goal.set_best_list(vec![BorgBest::default(); esm]);
     let mut found = false;
     for (k, &i) in best.iter().enumerate() {
         /* Get choice: i */
@@ -1431,13 +1431,13 @@ pub fn borg_best_stuff(st: &mut BorgState) -> bool {
         let item = if i < 100 {
             &st.items.items[usize::from(i)]
         } else {
-            st.borg.goal.best_item[k].home = true;
+            st.borg.goal.best_mut(k as usize).home = true;
             &st.store.shops[BORG_HOME].ware[usize::from(i - 100)]
         };
 
         /* hopefully this is enough to get a unique item */
         let (tval, pval, sval) = (item.tval, item.pval, item.sval);
-        let b = &mut st.borg.goal.best_item[k];
+        let b = st.borg.goal.best_mut(k);
         b.tval = tval;
         b.pval = pval;
         b.sval = sval;
@@ -1448,7 +1448,7 @@ pub fn borg_best_stuff(st: &mut BorgState) -> bool {
     }
 
     /* we have done our best optimization.  */
-    st.borg.goal.do_best = false;
+    st.borg.goal.set_do_best(false);
 
     /* if we are being super chatty, spit out the new list of best */
     if st.cfg(BORG_VERBOSE) != 0 {
@@ -1472,8 +1472,8 @@ pub fn borg_best_stuff(st: &mut BorgState) -> bool {
 /// Clear out the "best" swap list and trigger to do another
 /// (`borg_clear_best`).
 pub fn borg_clear_best(st: &mut BorgState) {
-    st.borg.goal.best_item = Vec::new();
-    st.borg.goal.do_best = true;
+    st.borg.goal.set_best_list(Vec::new());
+    st.borg.goal.set_do_best(true);
 }
 
 /// Scan the item list and recharge items before leaving the level

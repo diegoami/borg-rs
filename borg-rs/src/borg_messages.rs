@@ -811,7 +811,7 @@ fn borg_parse_aux(st: &mut BorgState, msg: &[u8], len: i32) {
             set_ag_feat(st, FEAT_BROKEN);
 
             // Clear goals
-            st.borg.goal.type_0 = 0;
+            st.borg.goal.forget();
         }
         return;
     }
@@ -824,7 +824,7 @@ fn borg_parse_aux(st: &mut BorgState, msg: &[u8], len: i32) {
             set_ag_feat(st, FEAT_PERM);
 
             // Clear goals
-            st.borg.goal.type_0 = 0;
+            st.borg.goal.forget();
         }
 
         return;
@@ -841,7 +841,7 @@ fn borg_parse_aux(st: &mut BorgState, msg: &[u8], len: i32) {
             set_ag_feat(st, FEAT_GRANITE);
 
             // Clear goals
-            st.borg.goal.type_0 = 0;
+            st.borg.goal.forget();
         }
 
         return;
@@ -852,11 +852,11 @@ fn borg_parse_aux(st: &mut BorgState, msg: &[u8], len: i32) {
         if ag_feat(st) == FEAT_MAGMA_K as i32 {
             // Process magma veins with treasure
             set_ag_feat(st, FEAT_QUARTZ_K);
-            st.borg.goal.type_0 = 0;
+            st.borg.goal.forget();
         } else if ag_feat(st) == FEAT_MAGMA as i32 {
             // Process magma veins
             set_ag_feat(st, FEAT_QUARTZ);
-            st.borg.goal.type_0 = 0;
+            st.borg.goal.forget();
         }
 
         return;
@@ -867,11 +867,11 @@ fn borg_parse_aux(st: &mut BorgState, msg: &[u8], len: i32) {
         if ag_feat(st) == FEAT_QUARTZ_K as i32 {
             // Process quartz veins with treasure
             set_ag_feat(st, FEAT_MAGMA_K);
-            st.borg.goal.type_0 = 0;
+            st.borg.goal.forget();
         } else if ag_feat(st) == FEAT_QUARTZ as i32 {
             // Process quartz veins
             set_ag_feat(st, FEAT_MAGMA);
-            st.borg.goal.type_0 = 0;
+            st.borg.goal.forget();
         }
 
         return;
@@ -894,7 +894,7 @@ fn borg_parse_aux(st: &mut BorgState, msg: &[u8], len: i32) {
         // Initiate recall
         // Guess how long it will take to lift off
         // Guess. game turns x 1000 ( 15+rand(20))
-        st.borg.goal.recalling = 15000 + 5000;
+        st.borg.goal.recall_in(15000 + 5000);
         return;
     }
 
@@ -902,7 +902,7 @@ fn borg_parse_aux(st: &mut BorgState, msg: &[u8], len: i32) {
     if prefix(msg, b"The air around you starts ") {
         // Initiate descent
         // Guess. game turns x 1000 ( 3+rand(4))
-        st.borg.goal.descending = 3000 + 2000;
+        st.borg.goal.descend_in(3000 + 2000);
         return;
     }
 
@@ -914,7 +914,7 @@ fn borg_parse_aux(st: &mut BorgState, msg: &[u8], len: i32) {
         borg_flush(st);
 
         // Recall complete
-        st.borg.goal.recalling = 0;
+        st.borg.goal.recall_in(0);
         return;
     }
 
@@ -924,19 +924,19 @@ fn borg_parse_aux(st: &mut BorgState, msg: &[u8], len: i32) {
         borg_flush(st);
 
         // Recall complete
-        st.borg.goal.descending = 0;
+        st.borg.goal.descend_in(0);
         return;
     }
 
     // Word of Recall -- Cancelled
     if prefix(msg, b"A tension leaves ") {
-        st.borg.goal.recalling = 0;
+        st.borg.goal.recall_in(0);
         return;
     }
 
     // Deep Descent -- Cancelled (only happens on death)
     if prefix(msg, b"The air around you stops ") {
-        st.borg.goal.descending = 0;
+        st.borg.goal.descend_in(0);
         return;
     }
 
@@ -966,7 +966,7 @@ fn borg_parse_aux(st: &mut BorgState, msg: &[u8], len: i32) {
     if prefix(msg, b"There is a wall ") && st.borg.tr(BI_ISCONFUSED) == 0 {
         st.borg.status.redraw = true;
         st.borg.status.need_alter = true;
-        st.borg.goal.type_0 = 0;
+        st.borg.goal.forget();
         return;
     }
 
@@ -977,7 +977,7 @@ fn borg_parse_aux(st: &mut BorgState, msg: &[u8], len: i32) {
     {
         st.borg.status.redraw = true;
         st.borg.status.need_alter = true;
-        st.borg.goal.type_0 = 0;
+        st.borg.goal.forget();
         return;
     }
 
@@ -987,7 +987,7 @@ fn borg_parse_aux(st: &mut BorgState, msg: &[u8], len: i32) {
         delete_kills_near(st, false, 4);
 
         st.borg.status.no_alter = true;
-        st.borg.goal.type_0 = 0;
+        st.borg.goal.forget();
         return;
     }
 
@@ -1009,7 +1009,7 @@ fn borg_parse_aux(st: &mut BorgState, msg: &[u8], len: i32) {
 
         st.borg.status.no_alter = true;
         // Clear goals
-        st.borg.goal.type_0 = 0;
+        st.borg.goal.forget();
         return;
     }
 

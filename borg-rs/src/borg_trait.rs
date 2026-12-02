@@ -3068,10 +3068,10 @@ pub fn borg_notice_player_into(st: &BorgState, kit: &mut Kit) {
     /* timed spells */
     let b = &mut kit.borg;
     if b.goal.recalling == 0 && p.word_recall != 0 {
-        b.goal.recalling = i32::from(p.word_recall) * 1000;
+        b.goal.recall_in(i32::from(p.word_recall) * 1000);
     }
     if b.goal.recalling != 0 && p.word_recall == 0 {
-        b.goal.recalling = 0;
+        b.goal.recall_in(0);
     }
     if !b.temp.prot_from_evil && timed(TMD_PROTEVIL) != 0 {
         b.temp.prot_from_evil = timed(TMD_PROTEVIL) != 0;

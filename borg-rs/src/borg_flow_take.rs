@@ -129,7 +129,7 @@ pub fn borg_delete_take(st: &mut BorgState, i: i32) {
 
     /* Wipe goals */
     if st.borg.goal.type_0 == GOAL_TAKE {
-        st.borg.goal.type_0 = 0;
+        st.borg.goal.forget();
     }
 }
 
@@ -301,7 +301,7 @@ fn borg_new_take(st: &mut BorgState, kind: &engine::ObjectKind, y: i32, x: i32) 
 
     /* Wipe goals only if I have some light source */
     if st.borg.tr(BI_LIGHT) != 0 {
-        st.borg.goal.type_0 = 0;
+        st.borg.goal.forget();
     }
 
     /* Force the object to sit on a floor grid */
@@ -412,7 +412,7 @@ pub fn observe_take_move(st: &mut BorgState, y: i32, x: i32, d: i32, a: u8, c: w
 
             /* Clear goals */
             if st.borg.goal.type_0 == GOAL_TAKE {
-                st.borg.goal.type_0 = 0;
+                st.borg.goal.forget();
             }
         }
 

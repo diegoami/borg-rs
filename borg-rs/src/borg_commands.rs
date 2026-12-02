@@ -1473,9 +1473,9 @@ fn borg_cmd_shop(st: &mut BorgState, key: u8) {
             st.borg.shop_override = Some(shop);
             // The goal follows the override, so the Borg walks there now
             // instead of to the store the strategy had picked.
-            st.borg.goal.shop = shop;
-            st.borg.goal.ware = -1;
-            st.borg.goal.item = -1;
+            st.borg.goal.visit_shop(shop);
+            st.borg.goal.choose_ware(-1);
+            st.borg.goal.choose_item(-1);
             let name = engine::store_feat_name(shop as usize);
             msg(
                 st,

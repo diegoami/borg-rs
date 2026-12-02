@@ -61,9 +61,9 @@ fn note_desc(st: &mut BorgState, pre: &[u8], item_idx: usize, post: &[u8]) {
 
 /// `borg.goal.shop = borg.goal.ware = borg.goal.item = -1;`
 fn clear_shop_goals(st: &mut BorgState) {
-    st.borg.goal.item = -1;
-    st.borg.goal.ware = st.borg.goal.item;
-    st.borg.goal.shop = st.borg.goal.ware;
+    st.borg.goal.choose_item(-1);
+    st.borg.goal.choose_ware(st.borg.goal.item);
+    st.borg.goal.visit_shop(st.borg.goal.ware);
 }
 
 /// `skill = BI_DEV`, cut by confusion: the device skill used for the
