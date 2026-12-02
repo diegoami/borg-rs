@@ -40,7 +40,8 @@ use crate::borg_flow_misc::{
 };
 use crate::borg_flow_stairs::{borg_flow_stair_both, borg_flow_stair_less, borg_flow_stair_more};
 use crate::borg_flow_take::{borg_delete_take, borg_flow_take};
-use crate::borg_io::{borg_keypress, borg_note, ESCAPE, KC_ENTER};
+use crate::borg_execute::{borg_execute, Command};
+use crate::borg_io::borg_note;
 use crate::borg_item_enchant::borg_enchanting;
 use crate::borg_item_use::{
     borg_activate_item, borg_read_scroll, borg_recharging, borg_use_staff, borg_use_things,
@@ -78,7 +79,6 @@ use crate::headers::list_options_h::OPT_birth_force_descend;
 use crate::headers::list_player_flags_h::PF_COMBAT_REGEN;
 use crate::headers::list_terrain_h::{FEAT_LESS, FEAT_MORE};
 use crate::headers::list_tvals_h::TV_DIGGING;
-use crate::headers::ui_event_h::keycode_t;
 use crate::headers::z_type_h::loc;
 use crate::state::BorgState;
 
@@ -121,11 +121,6 @@ const TERM_XTRA_DELAY: i32 = 13;
 /// `borg_timer(t)`: game turns since `t`.
 fn borg_timer(st: &BorgState, t: BorgTime) -> BorgTime {
     st.borg.time.now.wrapping_sub(t)
-}
-
-/// A literal key (`'<'`, `'R'`, ...).
-fn key(c: u8) -> keycode_t {
-    keycode_t::from(c)
 }
 
 /// `INVEN_WIELD` (`z_info->pack_size`).
@@ -238,7 +233,7 @@ fn borg_think_dungeon_brave(st: &mut BorgState) -> bool {
     if feat_at(st, st.borg.c.x, st.borg.c.y) == FEAT_MORE {
         /* Take the stairs */
         borg_note(st, "# Fleeing via stairs.");
-        borg_keypress(st, key(b'>'));
+        borg_execute(st, Command::GoDown);
 
         /* Success */
         return true;
@@ -569,10 +564,10 @@ pub fn borg_think_dungeon(st: &mut BorgState) -> bool {
     let now = st.borg.time.now;
     if (12000..=12025).contains(&now) || (25000..=25025).contains(&now) {
         /* Clear Possible errors */
-        borg_keypress(st, ESCAPE);
-        borg_keypress(st, ESCAPE);
-        borg_keypress(st, ESCAPE);
-        borg_keypress(st, ESCAPE);
+        borg_execute(st, Command::Escape);
+        borg_execute(st, Command::Escape);
+        borg_execute(st, Command::Escape);
+        borg_execute(st, Command::Escape);
 
         /* enter a special routine to handle this behavior.  Messing with
          * the old_level forces him to re-explore this level, and reshop,
@@ -712,7 +707,7 @@ pub fn borg_think_dungeon(st: &mut BorgState) -> bool {
 
         /* Take stairs */
         if feat_at(st, st.borg.c.x, st.borg.c.y) == FEAT_LESS && !force_descend() {
-            borg_keypress(st, key(b'<'));
+            borg_execute(st, Command::GoUp);
             return true;
         }
     }
@@ -914,7 +909,7 @@ pub fn borg_think_dungeon(st: &mut BorgState) -> bool {
                 if borg_danger(st, st.borg.c.y, st.borg.c.x, 1, true, false) == 0 {
                     /* rest here a moment */
                     borg_note(st, "# Resting on stair to gain Mana.");
-                    borg_keypress(st, key(b','));
+                    borg_execute(st, Command::Hold);
                     return true;
                 }
             }
@@ -939,7 +934,7 @@ pub fn borg_think_dungeon(st: &mut BorgState) -> bool {
                 if borg_danger(st, st.borg.c.y, st.borg.c.x, 1, true, false) == 0 {
                     /* rest here a moment */
                     borg_note(st, "# Resting on town stair to gain Mana.");
-                    borg_keypress(st, key(b','));
+                    borg_execute(st, Command::Hold);
                     return true;
                 }
             }
@@ -1404,9 +1399,7 @@ pub fn borg_think_dungeon(st: &mut BorgState) -> bool {
         borg_note(st, "# Waiting for Recall...");
 
         /* Rest until done */
-        borg_keypress(st, key(b'R'));
-        borg_keypress(st, key(b'9'));
-        borg_keypress(st, KC_ENTER);
+        borg_execute(st, Command::RestTurns(9));
 
         /* Done */
         return true;
