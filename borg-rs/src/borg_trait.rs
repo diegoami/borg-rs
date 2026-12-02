@@ -585,6 +585,21 @@ impl Kit {
         kit
     }
 
+    /// Leave this trial's loadout in the live records (not the items): the
+    /// donor left a trial's traits there when it returned without a
+    /// restoring notice, until the next think's notice.
+    pub(crate) fn leave(self, st: &mut BorgState) {
+        st.borg.trait_ = self.borg.trait_;
+        st.borg.has = self.borg.has;
+        st.borg.activation = self.borg.activation;
+        st.borg.amt_book = self.borg.amt_book;
+        st.borg.need_statgain = self.borg.need_statgain;
+        st.borg.amt_statgain = self.borg.amt_statgain;
+        st.trait_swap = self.trait_swap;
+        st.traits = self.traits;
+        st.home = self.home;
+    }
+
     /// The view the donor's code read after a trial: the trial's loadout
     /// (`last`) or the live records.
     pub(crate) fn view<'a>(st: &'a BorgState, last: Option<&'a Kit>) -> Me<'a> {
@@ -617,6 +632,17 @@ impl Kit {
     /// loadout.
     pub(crate) fn split(&mut self) -> (Me<'_>, &mut HomeState) {
         (Me::new(&self.borg, &self.traits, &self.items, &self.trait_swap), &mut self.home)
+    }
+}
+
+/// The home counts as a restoring `borg_notice` leaves them (Track O, O4):
+/// from max depth 99 the notice examines the home (`borg_notice_home`),
+/// which resets counts a home trial left for a pretended home. A converted
+/// trial does not change the live traits, so it does not repeat the notice,
+/// only this part of it.
+pub(crate) fn notice_home_counts(st: &mut BorgState) {
+    if st.borg.tr(BI_MAXDEPTH) >= 99 {
+        crate::borg_home_notice::borg_notice_home(st, None, false);
     }
 }
 
