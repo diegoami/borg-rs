@@ -31,6 +31,8 @@ use crate::borg_headers::borg_trait_h::{BI_FIRST_CURSED, BI_WHERE_CURSED, BORG_E
 use crate::headers::list_tvals_h::TV_SCROLL;
 use crate::headers::ui_event_h::keycode_t;
 use crate::state::BorgState;
+use crate::track_r::{self, effects::Effect};
+use crate::track_r::decurse::{Eligibility, Method, Methods, Phase, Request, Target};
 
 /// `all_letters_nohjkl[i]` as a key (a C `char`, sign-extended to
 /// `keycode_t`). `i` is -1 only for a swap index of 0 (a decurse flag
@@ -50,118 +52,126 @@ fn key(c: u8) -> keycode_t {
     keycode_t::from(c)
 }
 
-/// The "Ability for curses" test: false when the Borg has no scroll,
-/// staff, spell or activation that removes a curse.
-fn can_decurse(st: &mut BorgState) -> bool {
-    let sv_scroll = st.item_val.sv_scroll_remove_curse;
-    let sv_staff = st.item_val.sv_staff_remove_curse;
-    let sv_star = st.item_val.sv_scroll_star_remove_curse;
-    let (act1, act2) = (st.act.remove_curse, st.act.remove_curse2);
-
-    !(-1 == borg_slot(st, TV_SCROLL as i32, sv_scroll)
-        && !borg_equips_staff_fail(st, sv_staff)
-        && !borg_spell_okay_fail(st, REMOVE_CURSE, 40)
-        && -1 == borg_slot(st, TV_SCROLL as i32, sv_star)
-        && !borg_equips_item(st, act1, true)
-        && !borg_equips_item(st, act2, true))
+/// Item identities are observed separately for the availability and action
+/// chains, as in the donor.
+struct DecurseSources {
+    scroll: i32,
+    staff: i32,
+    star: i32,
+    activation: i32,
+    second_activation: i32,
 }
 
-/// "remove the curse": read, use, cast or activate the first thing that
-/// works (C's `||` chain, same order).
-fn start_decurse(st: &mut BorgState) -> bool {
-    let sv_scroll = st.item_val.sv_scroll_remove_curse;
-    let sv_staff = st.item_val.sv_staff_remove_curse;
-    let sv_star = st.item_val.sv_scroll_star_remove_curse;
-    let (act1, act2) = (st.act.remove_curse, st.act.remove_curse2);
+impl DecurseSources {
+    fn observe(st: &BorgState) -> Self {
+        Self {
+            scroll: st.item_val.sv_scroll_remove_curse,
+            staff: st.item_val.sv_staff_remove_curse,
+            star: st.item_val.sv_scroll_star_remove_curse,
+            activation: st.act.remove_curse,
+            second_activation: st.act.remove_curse2,
+        }
+    }
+}
 
-    borg_read_scroll(st, sv_scroll)
-        || borg_use_staff(st, sv_staff)
-        || borg_spell(st, REMOVE_CURSE)
-        || borg_read_scroll(st, sv_star)
-        || borg_activate_item(st, act1)
-        || borg_activate_item(st, act2)
+const NATIVE_METHODS: Methods = Methods(&[
+    Method::Scroll, Method::Staff, Method::Spell, Method::StarScroll,
+    Method::Activation, Method::SecondActivation,
+]);
+
+fn can_decurse(st: &mut BorgState) -> bool {
+    let source = DecurseSources::observe(st);
+    track_r::decurse_methods(Phase::Availability, NATIVE_METHODS).0.iter().any(|method| match method {
+        Method::Scroll => borg_slot(st, TV_SCROLL as i32, source.scroll) != -1,
+        Method::Staff => borg_equips_staff_fail(st, source.staff),
+        Method::Spell => borg_spell_okay_fail(st, REMOVE_CURSE, 40),
+        Method::StarScroll => borg_slot(st, TV_SCROLL as i32, source.star) != -1,
+        Method::Activation => borg_equips_item(st, source.activation, true),
+        Method::SecondActivation => borg_equips_item(st, source.second_activation, true),
+    })
+}
+
+fn start_decurse(st: &mut BorgState) -> Option<Method> {
+    let source = DecurseSources::observe(st);
+    track_r::decurse_methods(Phase::Execute, NATIVE_METHODS).0.iter().copied().find(|method| match method {
+        Method::Scroll => borg_read_scroll(st, source.scroll),
+        Method::Staff => borg_use_staff(st, source.staff),
+        Method::Spell => borg_spell(st, REMOVE_CURSE),
+        Method::StarScroll => borg_read_scroll(st, source.star),
+        Method::Activation => borg_activate_item(st, source.activation),
+        Method::SecondActivation => borg_activate_item(st, source.second_activation),
+    })
+}
+
+fn queue_target(st: &mut BorgState, target: Target, method: Method) {
+    let (prefix, selection) = match target {
+        Target::Pack(slot) => (None, letter(slot)),
+        Target::Equipment { offset, prefix } => (prefix.then_some(key(b'/')), letter(offset)),
+        Target::Quiver { offset, prefix } => (prefix.then_some(key(b'|')), (i32::from(b'0') + offset) as keycode_t),
+    };
+    let start = track_r::observing().then(|| st.io.queued_position());
+    let keys = prefix.into_iter().chain([selection, KC_ENTER]);
+    for key in keys.clone() {
+        borg_keypress(st, key);
+    }
+    if let Some(start) = start {
+        track_r::observe(Effect::DecurseSelection {
+            method,
+            queue_matches: st.io.queued_since(start).eq(keys),
+        });
+    }
 }
 
 /// Remove the curse of a swap item in pack slot `swap - 1`.
 fn decurse_swap(st: &mut BorgState, swap: fn(&BorgState) -> i32) -> bool {
-    /* Ability for curses */
     if !can_decurse(st) {
         return false;
     }
-
-    /* remove the curse */
-    if start_decurse(st) {
-        /* pick the item */
-        let i = swap(st) - 1;
-        borg_keypress(st, letter(i));
-        /* pick first curse */
-        borg_keypress(st, KC_ENTER);
-
-        /* Shekockazol! */
-        return true;
-    }
-
-    /* Nothing to do */
-    false
+    let Some(method) = start_decurse(st) else { return false; };
+    let one_based = swap(st);
+    let target = track_r::decurse_target(Request::Swap { one_based }, Target::Pack(one_based - 1));
+    queue_target(st, target, method);
+    true
 }
 
-/// Remove Curse swap armour
 pub fn borg_decurse_armour(st: &mut BorgState) -> bool {
-    /* Nothing to decurse */
-    if !crate::borg_trait::borg_uses_swaps(st) || !st.trait_swap.armour.decurse {
-        return false;
-    }
-
-    decurse_swap(st, |st| st.trait_swap.armour_swap)
+    let enabled = crate::borg_trait::borg_uses_swaps(st);
+    let cursed = enabled && st.trait_swap.armour.decurse;
+    track_r::decurse_eligibility(Eligibility::Swap { enabled, cursed }, enabled && cursed)
+        && decurse_swap(st, |st| st.trait_swap.armour_swap)
 }
 
-/// Remove Curse swap weapon
 pub fn borg_decurse_weapon(st: &mut BorgState) -> bool {
-    /* Nothing to decurse */
-    if !crate::borg_trait::borg_uses_swaps(st) || !st.trait_swap.weapon.decurse {
-        return false;
-    }
-
-    decurse_swap(st, |st| st.trait_swap.weapon_swap)
+    let enabled = crate::borg_trait::borg_uses_swaps(st);
+    let cursed = enabled && st.trait_swap.weapon.decurse;
+    track_r::decurse_eligibility(Eligibility::Swap { enabled, cursed }, enabled && cursed)
+        && decurse_swap(st, |st| st.trait_swap.weapon_swap)
 }
 
-/// Remove Curse any
 pub fn borg_decurse_any(st: &mut BorgState) -> bool {
-    if st.borg.tr(BI_FIRST_CURSED) != 0 {
-        if !can_decurse(st) {
-            return false;
-        }
-
-        /* remove the curse */
-        if start_decurse(st) {
-            /* pick the item */
-            let first = st.borg.tr(BI_FIRST_CURSED);
-            let where_ = st.borg.tr(BI_WHERE_CURSED);
-            if first <= inven_wield() {
-                borg_keypress(st, letter(first - 1));
-            } else if first <= quiver_start() {
-                if where_ & BORG_INVEN as i32 != 0 {
-                    borg_keypress(st, key(b'/'));
-                }
-
-                borg_keypress(st, letter(first - inven_wield() - 1));
-            } else {
-                if where_ & 1 != 0 || where_ & BORG_EQUIP as i32 != 0 {
-                    borg_keypress(st, key(b'|'));
-                }
-                borg_keypress(
-                    st,
-                    (i32::from(b'0') + (first - 1 - quiver_start())) as keycode_t,
-                );
-            }
-            /* pick first curse */
-            borg_keypress(st, KC_ENTER);
-
-            /* Shekockazol! */
-            return true;
-        }
+    let first = st.borg.tr(BI_FIRST_CURSED);
+    if !track_r::decurse_eligibility(Eligibility::FirstCursed(first), first != 0) || !can_decurse(st) {
+        return false;
     }
+    let Some(method) = start_decurse(st) else { return false; };
 
-    /* Nothing to do */
-    false
+    // The donor rereads the slot and menu flags after starting the effect.
+    let first = st.borg.tr(BI_FIRST_CURSED);
+    let where_ = st.borg.tr(BI_WHERE_CURSED);
+    let equipment_start = inven_wield();
+    let quiver_start = if first > equipment_start { quiver_start() } else { equipment_start };
+    let pack_shown = where_ & BORG_INVEN as i32 != 0;
+    let equipment_shown = where_ & BORG_EQUIP as i32 != 0;
+    let native = if first <= equipment_start {
+        Target::Pack(first - 1)
+    } else if first <= quiver_start {
+        Target::Equipment { offset: first - equipment_start - 1, prefix: pack_shown }
+    } else {
+        Target::Quiver { offset: first - 1 - quiver_start, prefix: where_ & 1 != 0 || equipment_shown }
+    };
+    let target = track_r::decurse_target(Request::First {
+        one_based: first, equipment_start, quiver_start, pack_shown, equipment_shown,
+    }, native);
+    queue_target(st, target, method);
+    true
 }

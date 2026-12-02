@@ -31,6 +31,7 @@ pub(crate) mod recovery;
 pub(crate) mod cleanup;
 pub(crate) mod use_items;
 pub(crate) mod item_maintenance;
+pub(crate) mod decurse;
 pub(crate) mod disposal;
 pub(crate) mod junk;
 pub(crate) mod sell_count;
@@ -225,6 +226,9 @@ enum Entry {
     MaintenanceCheck,
     IdentifyScore,
     MaintenancePlan,
+    DecurseEligibility,
+    DecurseMethods,
+    DecurseTarget,
     QuiverCapacity,
     RemovalPreference,
 }
@@ -383,6 +387,9 @@ const ENTRIES: &[Entry] = &[
     Entry::MaintenanceCheck,
     Entry::IdentifyScore,
     Entry::MaintenancePlan,
+    Entry::DecurseEligibility,
+    Entry::DecurseMethods,
+    Entry::DecurseTarget,
     Entry::QuiverCapacity,
     Entry::RemovalPreference,
 ];
@@ -543,6 +550,9 @@ impl Entry {
             Self::MaintenanceCheck => "maintenance_check",
             Self::IdentifyScore => "identify_score",
             Self::MaintenancePlan => "maintenance_plan",
+            Self::DecurseEligibility => "decurse_eligibility",
+            Self::DecurseMethods => "decurse_methods",
+            Self::DecurseTarget => "decurse_target",
             Self::QuiverCapacity => "quiver_capacity",
             Self::RemovalPreference => "removal_preference",
         }
@@ -1506,6 +1516,18 @@ pub(crate) fn use_check(input: use_items::UseCheck, native: bool) -> bool {
 
 pub(crate) fn use_order(native: use_items::UseOrder) -> use_items::UseOrder {
     decide(Entry::UseOrder, native, use_items::utility_order, || "null".into())
+}
+
+pub(crate) fn decurse_eligibility(input: decurse::Eligibility, native: bool) -> bool {
+    decide(Entry::DecurseEligibility, native, || input.applies(), || format!("\"{input:?}\""))
+}
+
+pub(crate) fn decurse_methods(phase: decurse::Phase, native: decurse::Methods) -> decurse::Methods {
+    decide(Entry::DecurseMethods, native, decurse::methods, || format!("\"{phase:?}\""))
+}
+
+pub(crate) fn decurse_target(input: decurse::Request, native: decurse::Target) -> decurse::Target {
+    decide(Entry::DecurseTarget, native, || input.target(), || format!("\"{input:?}\""))
 }
 
 pub(crate) fn maintenance_check(input: item_maintenance::Check, native: bool) -> bool {
