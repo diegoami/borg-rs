@@ -21,7 +21,8 @@ use crate::borg_cave_util::{
 };
 use crate::borg_danger::borg_danger;
 use crate::borg_flow_kill::borg_shoot_scoot_safe;
-use crate::borg_io::{borg_keypress, borg_note, ESCAPE};
+use crate::borg_execute::{borg_execute, Command};
+use crate::borg_io::borg_note;
 use crate::borg_item_use::{
     borg_activate_item, borg_read_scroll, borg_use_staff, borg_use_staff_fail, borg_zap_rod,
 };
@@ -42,7 +43,6 @@ use crate::borg_headers::borg_trait_h::{
 use crate::headers::list_mon_race_flags_h::{RF_KILL_WALL, RF_PASS_WALL};
 use crate::headers::list_options_h::OPT_birth_force_descend;
 use crate::headers::list_terrain_h::{FEAT_LAVA, FEAT_LESS, FEAT_NONE};
-use crate::headers::ui_event_h::keycode_t;
 use crate::headers::z_type_h::loc;
 use crate::state::BorgState;
 
@@ -50,11 +50,6 @@ const CLASS_WARRIOR: i32 = 0;
 const CLASS_MAGE: i32 = 1;
 const CLASS_PRIEST: i32 = 3;
 const CLASS_NECROMANCER: i32 = 4;
-
-/// A literal key (`borg_keypress('y')` etc.).
-fn key(c: u8) -> keycode_t {
-    keycode_t::from(c)
-}
 
 /// `borg_timer(t)`: game turns since `t`.
 fn borg_timer(st: &BorgState, t: BorgTime) -> BorgTime {
@@ -115,30 +110,30 @@ pub fn borg_recall(st: &mut BorgState) -> bool {
                     {
                         // Do reset Depth
                         borg_note(st, "# Resetting recall depth.");
-                        borg_keypress(st, key(b'y'));
+                        borg_execute(st, Command::Yes);
                     } else if st.borg.tr(BI_CDEPTH) >= 100 && st.borg.tr(BI_KING) == 0 {
                         // Do not reset Depth
                         borg_note(st, "# Not Resetting recall depth.");
-                        borg_keypress(st, key(b'n'));
+                        borg_execute(st, Command::No);
                     } else if st.borg.tr(BI_MAXDEPTH) == 99 && st.prepared.numb_live_unique < 5 {
                         // Do reset Depth, cleaning up last uniques to hit
                         // Morgoth.
                         borg_note(st, "# Resetting recall depth.");
-                        borg_keypress(st, key(b'y'));
+                        borg_execute(st, Command::Yes);
                     } else {
                         // Do reset Depth
                         borg_note(st, "# Resetting recall depth.");
-                        borg_keypress(st, key(b'y'));
+                        borg_execute(st, Command::Yes);
                     }
                 } else {
                     // reset recall depth in dungeon?
                     // Do not reset Depth
                     borg_note(st, "# Not resetting recall depth.");
-                    borg_keypress(st, key(b'n'));
+                    borg_execute(st, Command::No);
                 }
             }
 
-            borg_keypress(st, ESCAPE);
+            borg_execute(st, Command::Escape);
 
             // Success
             return true;
@@ -510,7 +505,7 @@ fn borg_escape_stair(st: &mut BorgState) -> bool {
     if u32::from(feat) == FEAT_LESS && !engine::player_opt(OPT_birth_force_descend) {
         // Take the stairs
         borg_note(st, "# Escaping level via stairs.");
-        borg_keypress(st, key(b'<'));
+        borg_execute(st, Command::GoUp);
 
         // Success
         return true;
@@ -609,7 +604,7 @@ pub fn borg_dimension_door(st: &mut BorgState, allow_fail: i32) -> bool {
         borg_spell(st, DIMENSION_DOOR);
 
         // pick target
-        borg_keypress(st, key(b'5'));
+        borg_execute(st, Command::UseTarget);
         return true;
     }
     false

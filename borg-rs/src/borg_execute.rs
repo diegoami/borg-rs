@@ -131,6 +131,8 @@ pub enum Command {
     Accept,
     /// Answer a yes/no prompt with yes.
     Yes,
+    /// Answer a yes/no prompt with no.
+    No,
     /// Start inscribing an item; the item and the text follow.
     Inscribe,
     /// The text of an inscription.
@@ -288,6 +290,7 @@ pub fn command_keys(cmd: Command) -> Vec<keycode_t> {
         Command::RestMode(mode) => vec![key(b'R'), key(mode), KC_ENTER],
         Command::Accept => vec![KC_ENTER],
         Command::Yes => vec![key(b'y')],
+        Command::No => vec![key(b'n')],
         Command::Inscribe => vec![key(b'{')],
         // borg_keypresses: each byte as a C `char`, sign-extended.
         Command::Inscription(text) => text.iter().map(|&c| c as i8 as i32 as keycode_t).collect(),

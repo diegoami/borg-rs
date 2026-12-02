@@ -26,7 +26,8 @@ use crate::borg_flow_stairs::{
     borg_flow_stair_less, borg_flow_stair_more, borg_prep_leave_level_spells,
 };
 use crate::borg_inventory::borg_slot;
-use crate::borg_io::{borg_keypress, borg_note, borg_note_bytes, KC_ENTER};
+use crate::borg_execute::{borg_execute, Command};
+use crate::borg_io::{borg_note, borg_note_bytes};
 use crate::borg_item_use::{
     borg_activate_failure, borg_activate_item, borg_eat, borg_eat_food_any, borg_eat_unknown,
     borg_equips_staff_fail, borg_quaff_crit, borg_quaff_potion, borg_quaff_unknown,
@@ -55,7 +56,6 @@ use crate::headers::list_options_h::OPT_birth_force_descend;
 use crate::headers::list_player_timed_h::TMD_OPP_ACID;
 use crate::headers::list_terrain_h::{FEAT_LAVA, FEAT_LESS, FEAT_MORE};
 use crate::headers::list_tvals_h::{TV_MUSHROOM, TV_POTION, TV_ROD, TV_STAFF};
-use crate::headers::ui_event_h::keycode_t;
 use crate::headers::z_type_h::loc;
 use crate::state::BorgState;
 
@@ -68,16 +68,6 @@ const CLASS_PALADIN: i32 = 5;
 
 /// `GOAL_FLEE` (borg-flow.h): flee the level.
 const GOAL_FLEE: i32 = 7;
-
-/// A literal key (`borg_keypress('R')` etc.).
-fn key(c: u8) -> keycode_t {
-    keycode_t::from(c)
-}
-
-/// `I2D(dir)`: the key of a direction.
-fn i2d(dir: i32) -> keycode_t {
-    (dir + i32::from(b'0')) as keycode_t
-}
 
 /// `borg_timer(t)`: game turns since `t`.
 fn borg_timer(st: &BorgState, t: BorgTime) -> BorgTime {
@@ -1109,7 +1099,7 @@ fn retreat(st: &mut BorgState, pos_danger: i32, borg_surround: bool) -> bool {
         borg_note(st, &note);
 
         // Strategic retreat
-        borg_keypress(st, i2d(b_d));
+        borg_execute(st, Command::Move(b_d));
 
         // Reset my Movement and Flow Goals
         st.borg.goal.type_0 = 0;
@@ -1291,7 +1281,7 @@ fn back_away(st: &mut BorgState, pos_danger: i32, borg_surround: bool) -> bool {
         borg_note(st, &note);
 
         // Back away from danger
-        borg_keypress(st, i2d(i32::from(engine::ddd(bi))));
+        borg_execute(st, Command::Move(i32::from(engine::ddd(bi))));
 
         // Reset my Movement and Flow Goals
         st.borg.goal.type_0 = 0;
@@ -1619,11 +1609,7 @@ pub fn borg_caution(st: &mut BorgState) -> bool {
     {
         // rest here until lift off
         borg_note(st, "# Resting for Recall.");
-        borg_keypress(st, key(b'R'));
-        borg_keypress(st, key(b'5'));
-        borg_keypress(st, key(b'0'));
-        borg_keypress(st, key(b'0'));
-        borg_keypress(st, KC_ENTER);
+        borg_execute(st, Command::RestTurns(500));
 
         // I'm not in a store
         st.borg.in_shop = false;
@@ -1727,7 +1713,7 @@ pub fn borg_caution(st: &mut BorgState) -> bool {
             borg_note(st, "# Leaving via up stairs.");
 
             // Take the stairs
-            borg_keypress(st, key(b'<'));
+            borg_execute(st, Command::GoUp);
 
             // Success
             return true;
@@ -1743,7 +1729,7 @@ pub fn borg_caution(st: &mut BorgState) -> bool {
             }
 
             // Take the stairs
-            borg_keypress(st, key(b'>'));
+            borg_execute(st, Command::GoDown);
 
             // Success
             return true;
