@@ -51,7 +51,9 @@ use crate::headers::list_terrain_h::{
 use crate::headers::ui_event_h::keycode_t;
 use crate::headers::z_type_h::loc;
 use crate::state::BorgState;
-use crate::track_r;
+use crate::track_r::{self, effects::Effect};
+use crate::track_r::floor_items::Check as FloorCheck;
+use crate::track_r::terrain_flow::{Check as TerrainCheck, Plan as TerrainPlan, Route as TerrainRoute};
 use crate::track_r::navigation::{ExplorationLeash, RouteLeash};
 use crate::engine;
 
@@ -126,7 +128,7 @@ fn farthest_up_stair(st: &BorgState) -> i32 {
         let j = engine::distance(st.borg.c, loc { x, y });
 
         /* skip the closer ones */
-        if b_j >= j {
+        if !track_r::terrain_flow_check(TerrainCheck::FarthestStair { best: b_j, distance: j }, b_j < j) {
             i += 1;
             continue;
         }
@@ -141,18 +143,28 @@ fn farthest_up_stair(st: &BorgState) -> i32 {
 
 /// Commit the flow and take one step (the common end of the flows).
 fn commit_and_step(st: &mut BorgState, who: &std::ffi::CStr, why: i32) -> bool {
-    /* Attempt to Commit the flow */
-    if !borg_flow_commit(st, who, why) {
-        return false;
-    }
+    finish_flow(st, who, why).1
+}
 
-    /* Take one step */
-    if !borg_flow_old(st, why) {
-        return false;
-    }
+fn finish_flow(st: &mut BorgState, who: &std::ffi::CStr, why: i32) -> (bool, bool) {
+    let committed = borg_flow_commit(st, who, why);
+    let moved = committed && borg_flow_old(st, why);
+    (committed, moved)
+}
 
-    /* Success */
-    true
+fn finish_terrain_flow(
+    st: &mut BorgState, route: TerrainRoute, native: TerrainPlan, viewable: bool, goal: i32,
+) -> bool {
+    let plan = track_r::terrain_flow_plan(route, native.range, viewable, native);
+    borg_flow_spread(st, plan.range, true, plan.avoid_unknown, false, -1, false);
+    let label = match route {
+        TerrainRoute::Vein => c"vein",
+        TerrainRoute::Light => c"a lighted area",
+        TerrainRoute::Vault => c"vault excavation",
+    };
+    let (committed, moved) = finish_flow(st, label, goal);
+    track_r::observe(Effect::TerrainFlow { route, committed, moved });
+    moved
 }
 
 /// Enqueue the `borg_temp_*` grids in list order.
@@ -463,22 +475,15 @@ fn recover_grid_ok(st: &mut BorgState, y: i32, x: i32) -> bool {
 pub fn borg_flow_vein(st: &mut BorgState, viewable: bool, nearness: i32) -> bool {
     let leash = borg_get_leash(st, true);
 
-    /* Efficiency -- Nothing to take */
-    if st.flow_misc.track_vein.num == 0 {
+    let known = st.flow_misc.track_vein.num != 0;
+    let gold = if known { st.borg.tr(BI_GOLD) } else { 0 };
+    if !track_r::terrain_flow_check(TerrainCheck::Vein { known, gold }, known && gold < 100_000) {
         return false;
     }
 
-    /* Not needed if rich */
-    if st.borg.tr(BI_GOLD) >= 100000 {
-        return false;
-    }
-
-    /* Require digger, capacity, or skill to dig  */
-    /* note, if twitchy we will try digging out magma */
-    let mut min_feat = FEAT_QUARTZ_K as u8;
-    if st.borg.times_twitch > 21 {
-        min_feat = FEAT_MAGMA_K as u8;
-    }
+    let twitch = i32::from(st.borg.times_twitch);
+    let native = if twitch > 21 { FEAT_MAGMA_K } else { FEAT_QUARTZ_K };
+    let min_feat = track_r::terrain_flow_rock(twitch, native as u8);
     if !borg_can_dig(st, true, min_feat) {
         return false;
     }
@@ -500,21 +505,16 @@ pub fn borg_flow_vein(st: &mut BorgState, viewable: bool, nearness: i32) -> bool
         /* Get the grid */
         let ag = *st.cave.grid(x, y);
 
-        /* Require line of sight if requested */
-        if viewable && ag.info & BORG_VIEW == 0 {
+        let visible = ag.info & BORG_VIEW != 0;
+        if !track_r::floor_item_check(FloorCheck::View { requested: viewable, visible }, !viewable || visible) {
             continue;
         }
 
-        /* Clear the flow codes */
         borg_flow_clear(st);
-
-        /* obtain the number of steps from this take to the stairs */
-        if nearness > 5 && st.borg.tr(BI_CLEVEL) < 20 {
+        let level = if nearness > 5 { st.borg.tr(BI_CLEVEL) } else { 0 };
+        if track_r::route_leash(RouteLeash::PickupProbe { nearness, level }, nearness > 5 && level < 20) {
             let cost = borg_flow_cost_stair(st, y, x, b_stair);
-
-            /* Check the distance to stair for this proposed grid, unless i am
-             * looking for very close items (leash) */
-            if cost > leash {
+            if !track_r::route_leash(RouteLeash::InRange { cost, limit: leash }, cost <= leash) {
                 continue;
             }
         }
@@ -533,13 +533,7 @@ pub fn borg_flow_vein(st: &mut BorgState, viewable: bool, nearness: i32) -> bool
     /* Look for something to take */
     enqueue_temp(st);
 
-    /* Spread the flow */
-    /* if we are not flowing toward items that we can see, make sure they */
-    /* are at least easily reachable.  The second flag is weather or not  */
-    /* to avoid unkown squares.  This was for performance. */
-    borg_flow_spread(st, nearness, true, !viewable, false, -1, false);
-
-    commit_and_step(st, c"vein", GOAL_TAKE)
+    finish_terrain_flow(st, TerrainRoute::Vein, TerrainPlan { range: nearness, avoid_unknown: !viewable }, viewable, GOAL_TAKE)
 }
 
 /// The secret door "value" of a reachable floor grid for
@@ -900,14 +894,12 @@ pub fn borg_flow_light(st: &mut BorgState, why: i32) -> bool {
     /* Scan map (a large terminal can show more than the map) */
     for y in w_y..(w_y + screen_hgt).min(AUTO_MAX_Y) {
         for x in w_x..(w_x + screen_wid).min(AUTO_MAX_X) {
-            /* Not a perma-lit, and not our spot. */
-            if st.cave.grid(x, y).info & BORG_GLOW == 0 {
-                continue;
-            }
-
-            /* Stop when the glow arrays are full: the panel can hold
-             * more glowing grids than AUTO_LIGHT_MAX. */
-            if st.light.glow_n as usize >= AUTO_LIGHT_MAX {
+            let glowing = st.cave.grid(x, y).info & BORG_GLOW != 0;
+            let count = st.light.glow_n as usize;
+            if !track_r::terrain_flow_check(
+                TerrainCheck::Glow { glowing, count, capacity: AUTO_LIGHT_MAX },
+                glowing && count < AUTO_LIGHT_MAX,
+            ) {
                 continue;
             }
 
@@ -937,10 +929,7 @@ pub fn borg_flow_light(st: &mut BorgState, why: i32) -> bool {
         i += 1;
     }
 
-    /* Spread the flow */
-    borg_flow_spread(st, 250, true, false, false, -1, false);
-
-    commit_and_step(st, c"a lighted area", why)
+    finish_terrain_flow(st, TerrainRoute::Light, TerrainPlan { range: 250, avoid_unknown: false }, false, why)
 }
 
 /// Prepare to flow towards a vault grid which can be excavated
@@ -967,24 +956,19 @@ pub fn borg_flow_vault(st: &mut BorgState, nearness: i32) -> bool {
      * the map) */
     for y in w_y..(w_y + screen_hgt).min(AUTO_MAX_Y) {
         for x in w_x..(w_x + screen_wid).min(AUTO_MAX_X) {
-            /* only bother with near ones */
-            if engine::distance(st.borg.c, loc { x, y }) > nearness {
+            let distance = engine::distance(st.borg.c, loc { x, y });
+            if !track_r::terrain_flow_check(TerrainCheck::VaultRange { distance, nearness }, distance <= nearness) {
                 continue;
             }
 
             let feat = u32::from(st.cave.grid(x, y).feat);
-
-            /* only deal with excavatable walls */
-            if feat != FEAT_RUBBLE
-                && feat != FEAT_QUARTZ
-                && feat != FEAT_MAGMA
-                && feat != FEAT_QUARTZ_K
-                && feat != FEAT_MAGMA_K
-            {
-                /* only deal with granite if we are good diggers */
-                if !can_dig_hard || feat != FEAT_GRANITE {
-                    continue;
-                }
+            let native = feat == FEAT_RUBBLE || feat == FEAT_QUARTZ || feat == FEAT_MAGMA
+                || feat == FEAT_QUARTZ_K || feat == FEAT_MAGMA_K || (can_dig_hard && feat == FEAT_GRANITE);
+            if !track_r::terrain_flow_check(
+                TerrainCheck::VaultWall { feature: feat, dig_granite: can_dig_hard },
+                native,
+            ) {
+                continue;
             }
 
             /* Examine grids adjacent to this grid to see if there is a perma
@@ -1017,10 +1001,7 @@ pub fn borg_flow_vault(st: &mut BorgState, nearness: i32) -> bool {
     /* Examine each ones (C bug 39: the flow is not cleared first) */
     enqueue_temp(st);
 
-    /* Spread the flow */
-    borg_flow_spread(st, 250, true, false, false, -1, false);
-
-    commit_and_step(st, c"vault excavation", GOAL_VAULT)
+    finish_terrain_flow(st, TerrainRoute::Vault, TerrainPlan { range: 250, avoid_unknown: false }, false, GOAL_VAULT)
 }
 
 /// Is the grid a wall the Borg must not twitch into (`FEAT_SECRET` to
