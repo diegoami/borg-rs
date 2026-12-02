@@ -33,6 +33,8 @@ pub(crate) struct Snap {
     magic: Vec<(u8, i32)>,
     do_spell: bool,
     buffer: Vec<u8>,
+    wares: Vec<Vec<BorgItem>>,
+    scum: (i32, i32),
 }
 
 impl Snap {
@@ -47,6 +49,8 @@ impl Snap {
             magic: magic(st),
             do_spell: st.think.do_spell,
             buffer: st.prepared.buffer.clone(),
+            wares: st.store.shops.iter().map(|s| s.ware.clone()).collect(),
+            scum: (st.buy.money_scum_who, st.buy.money_scum_ware),
         }
     }
 
@@ -63,6 +67,10 @@ impl Snap {
         }
         st.think.do_spell = self.do_spell;
         st.prepared.buffer = self.buffer;
+        for (shop, w) in st.store.shops.iter_mut().zip(self.wares) {
+            shop.ware = w;
+        }
+        (st.buy.money_scum_who, st.buy.money_scum_ware) = self.scum;
     }
 }
 
@@ -166,6 +174,19 @@ pub(crate) fn compare(st: &BorgState, last: Option<&Kit>, donor: &Snap, what: &s
     if donor.buffer != st.prepared.buffer {
         diff.push("prepared buffer".into());
     }
+    if donor.scum != (st.buy.money_scum_who, st.buy.money_scum_ware) {
+        diff.push("money scum".into());
+    }
+    if donor.borg.goal.shop != st.borg.goal.shop || donor.borg.goal.ware != st.borg.goal.ware {
+        diff.push("goal".into());
+    }
+    for (k, (a, b)) in donor.wares.iter().zip(&st.store.shops).enumerate() {
+        for (n, (x, y)) in a.iter().zip(&b.ware).enumerate() {
+            if let Some(f) = item_diff(x, y) {
+                diff.push(format!("ware[{k}][{n}].{f}"));
+            }
+        }
+    }
     for (i, (a, b)) in donor.items.iter().zip(&st.items.items).enumerate() {
         if let Some(f) = item_diff(a, b) {
             diff.push(format!("item[{i}].{f}"));
@@ -210,6 +231,39 @@ fn item_diff(a: &BorgItem, b: &BorgItem) -> Option<&'static str> {
 /// state the donor had and compare with the live records, which the
 /// converted trials never changed.
 pub(crate) fn restoring_notice(st: &mut BorgState, last: Option<&Kit>, notice_swap: bool, what: &str) {
-    let ((), donor) = run_donor(st, last, |st| crate::borg_trait::borg_notice(st, notice_swap));
+    let conv_home = st.home.clone();
+    let ((), donor) = run_donor(st, last, |st| {
+        if std::env::var_os("TRACK_O_HOME_DEBUG").is_some() && st.borg.tr(crate::borg_headers::borg_trait_h::BI_MAXDEPTH) >= 99 {
+            let mut probe = crate::borg_trait::Kit::copy_of(st);
+            let (me, home) = probe.split();
+            crate::borg_home_notice::borg_notice_home_as(st, &me, home, None, false);
+            let pre = probe.home.clone();
+            let traits_pre = st.borg.trait_.clone();
+            crate::borg_trait::borg_notice(st, notice_swap);
+            let diff = |a: &crate::borg_home_notice::HomeState, b: &crate::borg_home_notice::HomeState| {
+                let (x, y) = (format!("{a:?}"), format!("{b:?}"));
+                x.split(", ").zip(y.split(", ")).filter(|(p, q)| p != q).map(|(p, q)| format!("{p}->{q}")).collect::<Vec<_>>().join("; ")
+            };
+            let tdiff: Vec<String> = traits_pre.iter().zip(&st.borg.trait_).enumerate().filter(|(_, (a, b))| a != b).map(|(i, (a, b))| format!("{i}:{a}->{b}")).collect();
+            eprintln!("track-o-homedebug {what}: conv-vs-probe [{}] probe-vs-donor [{}] traits(installed->notice) [{}]", diff(&conv_home, &pre), diff(&pre, &st.home), tdiff.join(" "));
+        } else {
+            crate::borg_trait::borg_notice(st, notice_swap);
+        }
+    });
     compare(st, None, &donor, what, &[]);
+}
+
+/// The shadow check of a whole trial function: run the donor's version on
+/// the state, put the state back, run the converted one and compare the
+/// results and the records each left.
+pub(crate) fn whole(
+    st: &mut BorgState,
+    what: &str,
+    donor: impl FnOnce(&mut BorgState) -> bool,
+    converted: impl FnOnce(&mut BorgState) -> bool,
+) -> bool {
+    let (d, snap) = run_donor(st, None, donor);
+    let r = converted(st);
+    compare(st, None, &snap, what, &[(i32::from(d), i32::from(r))]);
+    r
 }

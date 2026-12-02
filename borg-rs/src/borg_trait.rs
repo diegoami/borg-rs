@@ -650,6 +650,85 @@ pub(crate) fn leave_in_hole(st: &mut BorgState, hole: i32, item: crate::borg_ite
     st.items.items[hole as usize] = crate::borg_item::BorgItem { iqty: 0, ..item };
 }
 
+/// A sequence of trials on candidate loadouts (Track O, O4), for the trial
+/// code whose item changes are interleaved (the store trials): `items` is
+/// the inventory as the donor's live one was during the trials (the
+/// donor's code writes it instead of the live inventory), `last` the
+/// loadout of the last notice (what the donor's live records held). The
+/// live inventory goes back at the end, with the marks the donor's restores
+/// left on it (borg-rs#264).
+pub(crate) struct Trials {
+    pub items: Vec<crate::borg_item::BorgItem>,
+    pub last: Option<Kit>,
+}
+
+impl Trials {
+    /// The trials start from the live inventory (kitcheck shows that the
+    /// trial code reads the inventory and the traits only through `view`).
+    pub(crate) fn new(st: &BorgState) -> Trials {
+        Trials { items: st.items.items.clone(), last: None }
+    }
+
+    /// The Borg's records as the donor's code read them during the trials.
+    pub(crate) fn view<'a>(&'a self, st: &'a BorgState) -> Me<'a> {
+        match &self.last {
+            Some(k) => Me::new(&k.borg, &k.traits, &self.items, &k.trait_swap),
+            None => Me::new(&st.borg, &st.traits, &self.items, &st.trait_swap),
+        }
+    }
+
+    /// The home counts as the donor's code read them during the trials
+    /// (a deep notice or preparedness recomputes them with the loadout).
+    pub(crate) fn home<'a>(&'a self, st: &'a BorgState) -> &'a crate::borg_home_notice::HomeState {
+        match &self.last {
+            Some(k) => &k.home,
+            None => &st.home,
+        }
+    }
+
+    /// `borg_notice` on the trial's inventory.
+    pub(crate) fn notice(&mut self, st: &mut BorgState, notice_swap: bool) {
+        let mut kit = Kit::effective(st, self.last.as_ref());
+        kit.items.clone_from(&self.items);
+        kit.notice(st, notice_swap);
+        // The notice writes the equipment records it examines (see
+        // `notice_item_marks`); the donor's notice wrote the live ones.
+        self.items.clone_from(&kit.items);
+        self.last = Some(kit);
+    }
+
+    /// `borg_power` after the trial's notice.
+    pub(crate) fn power(&mut self, st: &mut BorgState) -> i32 {
+        match &mut self.last {
+            Some(k) => k.power(st),
+            None => crate::borg_power::borg_power(st),
+        }
+    }
+
+    /// The donor's restoring notice: the live records were not changed, so
+    /// only the notice's equipment writes and the home counts are made
+    /// again (see [`end_trials`]).
+    pub(crate) fn end(&mut self, st: &mut BorgState) {
+        notice_item_marks(&mut self.items);
+        if st.borg.tr(BI_MAXDEPTH) >= 99 {
+            let mut kit = Kit::copy_of(st);
+            kit.items.clone_from(&self.items);
+            let (me, home) = kit.split();
+            crate::borg_home_notice::borg_notice_home_as(st, &me, home, None, false);
+            st.home = kit.home;
+        }
+        self.last = None;
+    }
+
+    /// The end of the trial code: the inventory takes the donor's marks,
+    /// and the live records the last trial's traits when the donor's code
+    /// returned without a restoring notice.
+    pub(crate) fn finish(mut self, st: &mut BorgState) {
+        st.items.items = std::mem::take(&mut self.items);
+        leave_trials(st, &mut self.last);
+    }
+}
+
 /// The writes `borg_notice` makes into the equipment records (in
 /// `borg_notice_equipment`): the "net-zero armour" hack (`to_a = -20`) on a
 /// worn, not cursed, plain armour whose total armour class is not positive,

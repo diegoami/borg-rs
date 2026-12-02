@@ -11,8 +11,9 @@ Two kinds of roots:
   `st.borg`, `st.items`, `st.traits`, `st.trait_swap` or `st.home` at all (nor
   destructure them out of `BorgState`, nor call `Me::of(st)`, `Kit::take`
   or `Kit::copy_of`);
-* a function that takes a view of the records (`me: &Me`) also runs on a
-  candidate loadout, a copy of the live records. It, and every function it
+* a function that takes a view of the records (`me: &Me`), or a sequence
+  of trials (`tr: &mut Trials`, which it reads through `tr.view`), runs on a
+  candidate loadout. It, and every function it
   calls with the state, may not read the loadout's own fields live: the
   traits (`st.borg.tr`, `trait_`, `has`, `activation`, `need_statgain`,
   `amt_statgain`, `amt_book`), `st.items`, `st.traits`, `st.trait_swap`,
@@ -38,7 +39,7 @@ import ratchet  # noqa: E402
 
 # Inside the live refresh the whole Borg record is moved out: no read of it.
 STRICT = re.compile(
-    r"\bst\.(?:borg\b(?!\.ready_morgoth)|items\b|traits\b|trait_swap\b|home\b)"
+    r"\bst\.(?:borg\b(?!\.ready_morgoth)|items\b(?!\.safe_items)|traits\b|trait_swap\b|home\b)"
     r"|\bBorgState\s*\{[^}]*\b(?:borg|items|traits|trait_swap)\b"
     r"|\bMe::of\s*\(|\bKit::(?:take|copy_of)\s*\("
 )
@@ -46,14 +47,14 @@ STRICT = re.compile(
 # loadout is a copy); only the loadout's own fields may not be read live.
 LOADOUT = re.compile(
     r"\bst\.borg\.(?:tr\b|trait_\b|has\b|activation\b|need_statgain\b|amt_statgain\b|amt_book\b)"
-    r"|\bst\.(?:items\b|traits\b|trait_swap\b|home\b)"
+    r"|\bst\.(?:items\b(?!\.safe_items)|traits\b|trait_swap\b|home\b)"
     r"|\bBorgState\s*\{[^}]*\b(?:borg|items|traits|trait_swap)\b"
     r"|\bMe::of\s*\(|\bKit::(?:take|copy_of)\s*\("
 )
 CALL = re.compile(r"(?<![\w.:])((?:(?:crate|super|[a-z_]\w*)::)*)(\w+!?)\s*\(\s*(?:&\s*mut\s*\*|&\s*\*)?st\b")
 MACRO = re.compile(r"\bmacro_rules!\s*(\w+)\s*\{")
 KIT_SIG = re.compile(r"\bkit\s*:\s*&(?:mut\s+)?Kit\b")
-ME_SIG = re.compile(r"\bme\s*:\s*&Me\b")
+ME_SIG = re.compile(r"\bme\s*:\s*&Me\b|\btr\s*:\s*&(?:mut\s+)?(?:crate::borg_trait::)?Trials\b")
 
 
 def resolve(fns, path, prefix, name):

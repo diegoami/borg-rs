@@ -23,6 +23,8 @@
 //! pointer does). C's pointer `item` into a ware is read again
 //! at each use (`ware`), never cached across a call.
 
+use crate::borg_danger::Me;
+use crate::borg_trait::Trials;
 use crate::borg_buy_strategy::{
     buy_identify_enabled, is_learning_candidate, reserve410_unmet, RESERVE410_CURE,
     RESERVE410_PHASE,
@@ -131,7 +133,12 @@ fn inven_light() -> i32 {
 
 /// `PACK_SLOTS`: the pack slots not taken by the quiver.
 fn pack_slots(st: &BorgState) -> i32 {
-    i32::from(engine::z_info().pack_size) - st.borg.tr(BI_QUIVER_SLOTS)
+    pack_slots_as(st, &Me::of(st))
+}
+
+/// `pack_slots` reading the Borg's own records from `me` (Track O, O4).
+fn pack_slots_as(_st: &BorgState, me: &Me) -> i32 {
+    i32::from(engine::z_info().pack_size) - me.borg.tr(BI_QUIVER_SLOTS)
 }
 
 /// `z_info->store_max`
@@ -162,6 +169,23 @@ fn restore_ware(st: &mut BorgState, k: i32, n: i32) {
 /// `memcpy(&borg_items[to], &borg_safe_shops[k].ware[n], ...)`
 fn item_from_safe_ware(st: &mut BorgState, to: i32, k: i32, n: i32) {
     st.items.items[to as usize] = st.store.safe_shops[k as usize].ware[n as usize];
+}
+
+/// `memcpy(&borg_items[to], &safe_items[from], ...)` on the trials'
+/// inventory.
+fn tr_from_safe(st: &BorgState, tr: &mut Trials, to: i32, from: i32) {
+    tr.items[to as usize] = st.items.safe_items[from as usize];
+}
+
+/// `memcpy(&borg_items[to], &borg_safe_shops[k].ware[n], ...)` on the
+/// trials' inventory.
+fn tr_from_safe_ware(st: &BorgState, tr: &mut Trials, to: i32, k: i32, n: i32) {
+    tr.items[to as usize] = st.store.safe_shops[k as usize].ware[n as usize];
+}
+
+/// `&borg_items[i]` on the trials' inventory.
+fn tr_item(tr: &mut Trials, i: i32) -> &mut borg_item {
+    &mut tr.items[i as usize]
 }
 
 /// `memcpy(&borg_items[to], &safe_items[from], ...)`
@@ -201,8 +225,13 @@ fn note_desc(st: &mut BorgState, before: &str, item: &borg_item, after: &str) {
 /// `borg_min_item_quantity(&borg_shops[k].ware[n])` (borg-store-sell.c),
 /// on the ware as it is now.
 fn min_quantity(st: &BorgState, k: i32, n: i32) -> i32 {
+    min_quantity_as(st, &Me::of(st), k, n)
+}
+
+/// `min_quantity` reading the Borg's own records from `me` (Track O, O4).
+fn min_quantity_as(st: &BorgState, me: &Me, k: i32, n: i32) -> i32 {
     let w = *ware(st, k, n);
-    crate::borg_store_sell::borg_min_item_quantity(st, &w)
+    crate::borg_store_sell::borg_min_item_quantity_as(st, me, &w)
 }
 
 /// Help decide if an item should be bought from a real store
@@ -220,6 +249,14 @@ fn min_quantity(st: &BorgState, k: i32, n: i32) -> i32 {
 /// which are often available at normal stores, currently,
 /// this includes low level books, and all wands and staffs.
 fn borg_good_buy(st: &mut BorgState, who: i32, ware_n: i32) -> bool {
+    let mut tr = crate::borg_trait::Trials::new(st);
+    let r = borg_good_buy_in(st, &mut tr, who, ware_n);
+    tr.finish(st);
+    r
+}
+
+/// `borg_good_buy` on a sequence of trials (Track O, O4; see `Trials`).
+fn borg_good_buy_in(st: &mut BorgState, tr: &mut crate::borg_trait::Trials, who: i32, ware_n: i32) -> bool {
     // the item does not change in here
     let item = *ware(st, who, ware_n);
     let tval = u32::from(item.tval);
@@ -228,7 +265,7 @@ fn borg_good_buy(st: &mut BorgState, who: i32, ware_n: i32) -> bool {
     /* Check the object */
     match tval {
         TV_SHOT | TV_ARROW | TV_BOLT => {
-            if st.borg.tr(BI_CLEVEL) < 35 {
+            if tr.view(st).borg.tr(BI_CLEVEL) < 35 {
                 if item.to_h != 0 {
                     return false;
                 }
@@ -290,7 +327,7 @@ fn borg_good_buy(st: &mut BorgState, who: i32, ware_n: i32) -> bool {
             if st.core.cfg[BORG_SELF_SCUM as usize] != 0 /* borg is allowed to scum */
                 && b.tr(BI_CLEVEL) >= 10 /* Be of sufficient level */
                 && b.tr(BI_LIGHT) != 0 /* Have some Perma lite source */
-                && b.tr(BI_FOOD) + i32::from(st.home.num_food) >= 100 /* Have plenty of food */
+                && b.tr(BI_FOOD) + i32::from(tr.home(st).num_food) >= 100 /* Have plenty of food */
                 && item.cost <= 85000
             /* Its not too expensive */
             {
@@ -336,14 +373,14 @@ fn borg_good_buy(st: &mut BorgState, who: i32, ware_n: i32) -> bool {
         /* scan for an existing digger */
         for ii in 0..i32::from(engine::z_info().pack_size) {
             /* skip non diggers */
-            if u32::from(st.items.items[ii as usize].tval) == TV_DIGGING {
+            if u32::from(tr.items[ii as usize].tval) == TV_DIGGING {
                 return false;
             }
         }
     }
 
     /* Low level borgs should not waste the money on certain things */
-    if st.borg.tr(BI_MAXCLEVEL) < 5 {
+    if tr.view(st).borg.tr(BI_MAXCLEVEL) < 5 {
         /* next book, cant read it */
         if can_browse(&item) && sval >= 1 {
             return false;
@@ -352,7 +389,7 @@ fn borg_good_buy(st: &mut BorgState, who: i32, ware_n: i32) -> bool {
 
     /* Not direct spell casters and the extra books */
     /* classes that are direct spell casters get more than 3 books */
-    if !borg_primarily_caster() && st.borg.tr(BI_MAXCLEVEL) <= 8 && can_browse(&item) && sval >= 1 {
+    if !borg_primarily_caster() && tr.view(st).borg.tr(BI_MAXCLEVEL) <= 8 && can_browse(&item) && sval >= 1 {
         return false;
     }
 
@@ -455,6 +492,266 @@ fn borg_buy_identify(st: &mut BorgState) -> bool {
 /// Step 3 -- buy "useful" things from a shop (to be used)
 /// (`borg_think_shop_buy_useful`).
 pub fn borg_think_shop_buy_useful(st: &mut BorgState) -> bool {
+  #[cfg(feature = "track-o-shadow")]
+  return crate::borg_shadow::whole(st, "borg_think_shop_buy_useful", |st| borg_think_shop_buy_useful_donor(st), |st| borg_think_shop_buy_useful_trials(st));
+  #[cfg(not(feature = "track-o-shadow"))]
+  borg_think_shop_buy_useful_trials(st)
+}
+
+/// `borg_think_shop_buy_useful` with its trials on candidate loadouts.
+fn borg_think_shop_buy_useful_trials(st: &mut BorgState) -> bool {
+    let hole = borg_first_empty_inventory_slot(st);
+
+    /* Require one empty slot */
+    if hole == -1 {
+        return false;
+    }
+
+    /* Already have a target 9-4-05*/
+    if st.borg.goal.ware != -1 {
+        return false;
+    }
+
+    // Post-M10 family variant: only an explicitly selected reserve410 changes
+    // this decision. `current` goes straight to the v10 valuation below.
+    if reserve410_unmet(st) {
+        return borg_buy_reserve410(st);
+    }
+    if buy_identify_enabled(st) && borg_buy_identify(st) {
+        return true;
+    }
+
+    let mut tr = crate::borg_trait::Trials::new(st);
+    let r = borg_think_shop_buy_useful_in(st, &mut tr, hole);
+    tr.finish(st);
+    r
+}
+
+/// `borg_think_shop_buy_useful` on a sequence of trials (Track O, O4; see
+/// `Trials`), from its valuation on.
+fn borg_think_shop_buy_useful_in(st: &mut BorgState, tr: &mut crate::borg_trait::Trials, hole: i32) -> bool {
+    let mut b_k: i32 = -1;
+    let mut b_n: i32 = -1;
+    let mut b_c: i32 = 0;
+
+    let mut fix = false;
+
+    /* Extract the "power" */
+    let mut b_p: i32 = st.borg.power;
+
+    /* Check the shops */
+    for k in 0..(store_max() - 1) {
+        /* If I am bad shape up, only see certain stores */
+        if (tr.view(st).borg.tr(BI_LIGHT) == 0 || tr.view(st).borg.tr(BI_FOOD) == 0)
+            && k != 0
+            && k != BORG_HOME as i32
+            && !(tr.view(st).borg.tr(BI_FOOD) == 0 && k == 4)
+        {
+            continue;
+        }
+        /* Cures for poison and cuts are sold in the Alchemy shop */
+        if (tr.view(st).borg.tr(BI_ISCUT) != 0 || tr.view(st).borg.tr(BI_ISPOISONED) != 0) && k != 4 {
+            continue;
+        }
+
+        /* Scan the wares */
+        for n in 0..store_inven_max() {
+            /* Skip empty items */
+            if ware(st, k, n).iqty == 0 {
+                continue;
+            }
+
+            /* Skip "bad" buys */
+            if !borg_good_buy_in(st, tr, k, n) {
+                continue;
+            }
+
+            /* Attempting to scum money, don't buy other stuff unless it is our
+             * home or food-store */
+            if st.core.cfg[BORG_MONEY_SCUM_AMOUNT as usize] != 0
+                && (k != st.buy.money_scum_who || n != st.buy.money_scum_ware)
+            {
+                continue;
+            }
+
+            /* Require "sufficient" cash */
+            if tr.view(st).borg.tr(BI_GOLD) < ware(st, k, n).cost {
+                continue;
+            }
+
+            let tval = u32::from(ware(st, k, n).tval);
+            let sval = i32::from(ware(st, k, n).sval);
+
+            /* Special check for 'immediate shopping' */
+            if tr.view(st).borg.tr(BI_FOOD) == 0
+                && tval != TV_FOOD
+                && !(tval == TV_SCROLL && sval == st.item_val.sv_scroll_satisfy_hunger)
+            {
+                continue;
+            }
+
+            /* Don't fill up on attack wands, its ok to buy a few */
+            if tval == TV_WAND
+                && (sval == st.item_val.sv_wand_magic_missile
+                    || sval == st.item_val.sv_wand_stinking_cloud)
+                && tr.view(st).borg.tr(BI_GOOD_W_CHG) > 40
+            {
+                continue;
+            }
+
+            /* These wands are not useful later on, we need beefier attacks */
+            if tval == TV_WAND
+                && (sval == st.item_val.sv_wand_magic_missile
+                    || sval == st.item_val.sv_wand_stinking_cloud)
+                && tr.view(st).borg.tr(BI_MAXCLEVEL) > 30
+            {
+                continue;
+            }
+
+            /* Save the number to trade */
+            let qty = min_quantity_as(st, &tr.view(st), k, n);
+
+            /* Remove one item from shop (sometimes) */
+            sub_iqty(&mut ware_mut(st, k, n).iqty, qty);
+
+            let mut slot: i32 = -1;
+
+            /* require two empty slots to buy things to wield */
+            if (hole + 1) < pack_slots_as(st, &tr.view(st)) {
+                /* Obtain "slot" */
+                slot = borg_wield_slot(ware(st, k, n));
+
+                /* XXX what if the item is a ring?  we have 2 ring slots --- copy it
+                 * from the Home code */
+
+                /* special cases for buying torches */
+                if tval == TV_LIGHT && sval == st.item_val.sv_light_torch {
+                    let light = &tr.items[inven_light() as usize];
+
+                    /* the borg will not replace his Brightness Torch with a plain one,
+                     * so it ends up not buying any torches.  Force plain torches for
+                     * purchase to be seen as fuel only
+                     */
+                    if engine::flag_has(&light.flags, OF_BURNS_OUT as i32) {
+                        slot = -1;
+                    }
+
+                    /* the borg will buy torches to replace a lantern when he should
+                     *  just refuel the lantern.  Again, make the torches just go to
+                     *  inventory rather than equipment.
+                     */
+                    if i32::from(light.sval) == st.item_val.sv_light_lantern
+                        && engine::flag_has(&light.flags, OF_TAKES_FUEL as i32)
+                    {
+                        slot = -1;
+                    }
+                }
+
+                /* Hack, we keep diggers as a back-up, not to
+                 * replace our current weapon
+                 */
+                if tval == TV_DIGGING {
+                    slot = -1;
+                }
+            }
+
+            let p: i32;
+
+            /* Consider new equipment */
+            if slot >= 0 {
+                /* Move equipment into inventory */
+                tr_from_safe(st, tr, hole, slot);
+
+                /* Move new item into equipment */
+                tr_from_safe_ware(st, tr, slot, k, n);
+
+                /* Only a single item */
+                tr_item(tr, slot).iqty = qty as u8;
+
+                /* Fix later */
+                fix = true;
+
+                /* Examine the inventory */
+                tr.notice(st, true);
+
+                /* Evaluate the inventory */
+                p = tr.power(st);
+
+                /* Restore old item */
+                tr_from_safe(st, tr, slot, slot);
+
+                /* restore the hole */
+                tr_item(tr, hole).iqty = 0;
+            }
+            /* Consider new inventory */
+            else {
+                /* Move new item into inventory */
+                tr_from_safe_ware(st, tr, hole, k, n);
+
+                /* Only a single item */
+                tr_item(tr, hole).iqty = qty as u8;
+
+                /* Fix later */
+                fix = true;
+
+                /* Examine the inventory */
+                tr.notice(st, true);
+
+                /* Evaluate the equipment */
+                p = tr.power(st);
+            }
+
+            /* Restore hole */
+            tr_item(tr, hole).iqty = 0;
+
+            /* Restore shop item */
+            restore_ware(st, k, n);
+
+            /* Obtain the "cost" of the item */
+            let c = ware(st, k, n).cost.wrapping_mul(qty);
+
+            /* Ignore "bad" purchases */
+            if p <= b_p {
+                continue;
+            }
+
+            /* Ignore "expensive" purchases */
+            if (p == b_p) && (c >= b_c) {
+                continue;
+            }
+
+            /* Save the item and cost */
+            b_k = k;
+            b_n = n;
+            b_p = p;
+            b_c = c;
+        }
+    }
+
+    /* Examine the inventory */
+    if fix {
+        tr.end(st);
+    }
+
+    /* Buy something */
+    if (b_k >= 0) && (b_n >= 0) {
+        /* Visit that shop */
+        st.borg.goal.shop = b_k as i16;
+
+        /* Buy that item */
+        st.borg.goal.ware = b_n as i16;
+
+        /* Success */
+        return true;
+    }
+
+    /* Nope */
+    false
+}
+
+/// The donor's `borg_think_shop_buy_useful`, for the shadow check.
+#[cfg(feature = "track-o-shadow")]
+fn borg_think_shop_buy_useful_donor(st: &mut BorgState) -> bool {
     let hole = borg_first_empty_inventory_slot(st);
 
     let mut b_k: i32 = -1;

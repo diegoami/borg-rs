@@ -21,6 +21,7 @@
 //! (struct copies: a copied item's `note` keeps pointing into the
 //! original's `desc`, as with `memcpy`).
 
+use crate::borg_danger::Me;
 use crate::borg_buy_strategy::{reserve410_unmet, retain_reserve410_item};
 use crate::borg_home_notice::borg_notice_home;
 use crate::borg_home_power::borg_power_home;
@@ -358,8 +359,13 @@ pub(crate) fn borg_object_similar(st: &BorgState, o_ptr: &borg_item, j_ptr: &bor
 /// items this is 1, but for certain items (such as ammunition)
 /// it may be higher.  -- RML
 pub fn borg_min_item_quantity(st: &BorgState, item: &borg_item) -> i32 {
+    borg_min_item_quantity_as(st, &Me::of(st), item)
+}
+
+/// `borg_min_item_quantity` reading the Borg's own records from `me` (Track O, O4).
+pub fn borg_min_item_quantity_as(_st: &BorgState, me: &Me, item: &borg_item) -> i32 {
     // Only trade in bunches if sufficient cash
-    if st.borg.tr(BI_GOLD) < 250 {
+    if me.borg.tr(BI_GOLD) < 250 {
         return 1;
     }
 
