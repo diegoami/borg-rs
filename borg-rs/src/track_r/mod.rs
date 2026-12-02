@@ -33,6 +33,7 @@ pub(crate) mod use_items;
 pub(crate) mod item_maintenance;
 pub(crate) mod magic_play;
 pub(crate) mod floor_items;
+pub(crate) mod monster_pursuit;
 pub(crate) mod stair_prep;
 pub(crate) mod permanent_buffs;
 pub(crate) mod decurse;
@@ -233,6 +234,10 @@ enum Entry {
     MagicPlayCheck,
     MagicTestPrompt,
     BuffOrder,
+    MonsterPursuitCheck,
+    MonsterPursuitStair,
+    MonsterPursuitHallCheck,
+    MonsterPursuitHallStep,
     StairPrepOrder,
     StairPrepCheck,
     StairPrepFailure,
@@ -413,6 +418,10 @@ const ENTRIES: &[Entry] = &[
     Entry::MagicPlayCheck,
     Entry::MagicTestPrompt,
     Entry::BuffOrder,
+    Entry::MonsterPursuitCheck,
+    Entry::MonsterPursuitStair,
+    Entry::MonsterPursuitHallCheck,
+    Entry::MonsterPursuitHallStep,
     Entry::StairPrepOrder,
     Entry::StairPrepCheck,
     Entry::StairPrepFailure,
@@ -595,6 +604,10 @@ impl Entry {
             Self::MagicPlayCheck => "magic_play_check",
             Self::MagicTestPrompt => "magic_test_prompt",
             Self::BuffOrder => "buff_order",
+            Self::MonsterPursuitCheck => "monster_pursuit_check",
+            Self::MonsterPursuitStair => "monster_pursuit_stair",
+            Self::MonsterPursuitHallCheck => "monster_pursuit_hall_check",
+            Self::MonsterPursuitHallStep => "monster_pursuit_hall_step",
             Self::StairPrepOrder => "stair_prep_order",
             Self::StairPrepCheck => "stair_prep_check",
             Self::StairPrepFailure => "stair_prep_failure",
@@ -1629,6 +1642,22 @@ pub(crate) fn stair_prep_spells(prep: stair_prep::Prep, native: stair_prep::Spel
 
 pub(crate) fn stair_prep_rest(prep: stair_prep::Prep, native: permanent_buffs::Rest) -> permanent_buffs::Rest {
     decide(Entry::StairPrepRest, native, || prep.rest(), || format!("\"{prep:?}\""))
+}
+
+pub(crate) fn monster_pursuit_check(input: monster_pursuit::Check, native: bool) -> bool {
+    decide(Entry::MonsterPursuitCheck, native, || input.allowed(), || format!("\"{input:?}\""))
+}
+
+pub(crate) fn monster_pursuit_stair(best: i32, distance: i32, native: bool) -> bool {
+    decide(Entry::MonsterPursuitStair, native, || monster_pursuit::closer_stair(best, distance), || format!("{{\"best\":{best},\"distance\":{distance}}}"))
+}
+
+pub(crate) fn monster_pursuit_hall_check(input: monster_pursuit::HallCheck, native: bool) -> bool {
+    decide(Entry::MonsterPursuitHallCheck, native, || input.applies(), || format!("\"{input:?}\""))
+}
+
+pub(crate) fn monster_pursuit_hall_step(state: monster_pursuit::HallState, step: monster_pursuit::HallStep, native: monster_pursuit::HallState) -> monster_pursuit::HallState {
+    decide(Entry::MonsterPursuitHallStep, native, || state.next(step), || format!("\"{state:?} {step:?}\""))
 }
 
 pub(crate) fn buff_order(native: permanent_buffs::BuffOrder) -> permanent_buffs::BuffOrder {

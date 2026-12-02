@@ -64,6 +64,8 @@ use crate::headers::list_terrain_h::{
 };
 use crate::headers::z_type_h::loc;
 use crate::state::BorgState;
+use crate::track_r::{self, effects::Effect};
+use crate::track_r::monster_pursuit::{Check, HallCheck, HallState, HallStep};
 use crate::{borg_flow, borg_flow_misc};
 
 /// `GOAL_KILL`, `GOAL_DIGGING` (borg-flow.h)
@@ -1772,264 +1774,236 @@ fn hall_wall(st: &BorgState, x: i32, y: i32) -> bool {
     ag.glyph || (FEAT_MAGMA..=FEAT_PERM).contains(&f)
 }
 
-/// Prepare to "flow" towards monsters to "kill" (`borg_flow_kill`)
-/// But in a few phases, viewable, near and far.
-/// Note that monsters under the player are always deleted
-pub fn borg_flow_kill(st: &mut BorgState, viewable: bool, nearness: i32) -> bool {
-    let mut b_j: i32 = -1;
-    let mut b_stair: i32 = -1;
-
-    let mut borg_in_hall = false;
-    let mut hall_walls = 0;
-    let mut skip_monster = false;
-
-    // Efficiency -- Nothing to kill
+fn pursuit_allowed(st: &BorgState) -> bool {
     if st.kills.cnt == 0 {
         return false;
     }
 
-    // Don't chase down town monsters when you are just starting out
-    if st.borg.tr(BI_CDEPTH) == 0
-        && st.borg.tr(BI_CLEVEL) < 20
-        && st.cfg(BORG_MONEY_SCUM_AMOUNT) == 0
+    let depth = st.borg.tr(BI_CDEPTH);
+    let level = if depth == 0 { st.borg.tr(BI_CLEVEL) } else { 0 };
+    let scum_amount = if depth == 0 && level < 20 { st.cfg(BORG_MONEY_SCUM_AMOUNT) } else { 0 };
+    if !track_r::monster_pursuit_check(
+        Check::Town { depth, level, scum_amount },
+        !(depth == 0 && level < 20 && scum_amount == 0),
+    ) {
+        return false;
+    }
+
+    let class = st.borg.tr(BI_CLASS);
+    let fragile = class == CLASS_MAGE || class == CLASS_NECROMANCER;
+    let (level, depth) = if fragile { (st.borg.tr(BI_CLEVEL), st.borg.tr(BI_CDEPTH)) } else { (0, 0) };
+    if !track_r::monster_pursuit_check(
+        Check::Caster { fragile, depth, level },
+        !(fragile && level < if depth != 0 { 35 } else { 25 }),
+    ) {
+        return false;
+    }
+
+    let hungry = st.borg.tr(BI_ISHUNGRY) != 0;
+    let weak = !hungry && st.borg.tr(BI_ISWEAK) != 0;
+    let food = if hungry || weak { 0 } else { st.borg.tr(BI_FOOD) };
+    let rune_sea = !hungry && !weak && food != 0 && st.borg.morgoth_position;
+    track_r::monster_pursuit_check(
+        Check::Travel { hungry, weak, food, rune_sea },
+        !(hungry || weak || food == 0 || rune_sea),
+    )
+}
+
+fn pursuit_target(st: &mut BorgState, kill: BorgKill, distance: i32, viewable: bool) -> bool {
+    let afraid = distance == 1 && st.borg.tr(BI_ISAFRAID) != 0;
+    let curse_fear = distance == 1 && !afraid && st.borg.tr(BI_CRSFEAR) != 0;
+    if !track_r::monster_pursuit_check(
+        Check::Adjacent { distance, afraid, curse_fear },
+        !(distance == 1 && (afraid || curse_fear)),
+    ) {
+        return false;
+    }
+
+    let ignoring = st.borg.goal.ignoring;
+    let afraid = ignoring && st.borg.tr(BI_ISAFRAID) != 0;
+    let multiplies = ignoring && !afraid && rf_has(kill.r_idx, RF_MULTIPLY);
+    if !track_r::monster_pursuit_check(
+        Check::IgnoreBreeder { ignoring, afraid, multiplies },
+        !(ignoring && !afraid && multiplies),
+    ) {
+        return false;
+    }
+
+    let maximum_level = st.borg.tr(BI_MAXCLEVEL);
+    let never_moves = maximum_level < 10 && rf_has(kill.r_idx, RF_NEVER_MOVE);
+    let scary = st.borg.mon.scary;
+    if !track_r::monster_pursuit_check(
+        Check::Immobile { maximum_level, never_moves },
+        !(maximum_level < 10 && never_moves),
+    ) || !track_r::monster_pursuit_check(Check::Scary { present: scary }, !scary)
     {
         return false;
     }
 
-    // YOU ARE NOT A WARRIOR!! DON'T ACT LIKE ONE!!
-    if (st.borg.tr(BI_CLASS) == CLASS_MAGE || st.borg.tr(BI_CLASS) == CLASS_NECROMANCER)
-        && st.borg.tr(BI_CLEVEL) < (if st.borg.tr(BI_CDEPTH) != 0 { 35 } else { 25 })
-    {
+    let level = st.borg.tr(BI_CLEVEL);
+    let multiplies = level < 10 && rf_has(kill.r_idx, RF_MULTIPLY);
+    if !track_r::monster_pursuit_check(Check::Breeder { level, multiplies }, !(level < 10 && multiplies)) {
         return false;
     }
 
-    // Not if Weak from hunger or no food
-    if st.borg.tr(BI_ISHUNGRY) != 0 || st.borg.tr(BI_ISWEAK) != 0 || st.borg.tr(BI_FOOD) == 0 {
+    let unique = rf_has(kill.r_idx, RF_UNIQUE);
+    let depth = if unique { st.borg.tr(BI_CDEPTH) } else { 0 };
+    let level = if unique && depth == 0 { st.borg.tr(BI_CLEVEL) } else { 0 };
+    if !track_r::monster_pursuit_check(
+        Check::EarlyUnique { unique, depth, level },
+        !(unique && depth == 0 && level < 5),
+    ) {
         return false;
     }
 
-    // Not if sitting in a sea of runes
-    if st.borg.morgoth_position {
+    let (x, y) = (kill.pos.x, kill.pos.y);
+    let visible = viewable && st.cave.grid(x, y).info & BORG_VIEW != 0;
+    if !track_r::monster_pursuit_check(
+        Check::View { requested: viewable, visible },
+        !viewable || visible,
+    ) {
         return false;
     }
 
-    // Nothing found
+    let danger = borg_danger(st, y, x, 1, true, false);
+    let level = st.borg.tr(BI_CLEVEL);
+    let unique = level > 25 && rf_has(kill.r_idx, RF_UNIQUE);
+    let avoidance = i32::from(st.borg.avoidance);
+    track_r::monster_pursuit_check(
+        Check::Danger { level, unique, danger, avoidance },
+        !(level > 25 && !unique && danger > avoidance / 2)
+            && !(level <= 15 && danger > avoidance / 3),
+    )
+}
+
+fn pursuit_stair_leash(st: &BorgState, stair: i32, player: i32, y: i32, x: i32) -> bool {
+    let present = stair != -1;
+    let level = if present { st.borg.tr(BI_CLEVEL) } else { 0 };
+    if !track_r::monster_pursuit_check(
+        Check::StairProbe { present, level },
+        present && level < 10,
+    ) {
+        return true;
+    }
+    let (sy, sx) = st.stairs.less.at(stair as usize);
+    let target = borg_distance(sy, sx, y, x);
+    let leash = level * 5 + 9;
+    track_r::monster_pursuit_check(
+        Check::StairDistance { player, target, level },
+        !(player <= leash && target >= leash),
+    )
+}
+
+fn native_hall_step(mut state: HallState, step: HallStep) -> HallState {
+    match step {
+        HallStep::NewCandidate { vanilla } if !vanilla => state.skip = false,
+        HallStep::StartGroup { vanilla } if !vanilla => state.walls = 0,
+        HallStep::GroupGrid { wall, vanilla } => {
+            if wall {
+                state.walls += 1;
+            }
+            if vanilla && state.walls < 4 {
+                state.skip = true;
+            }
+        }
+        HallStep::EndGroup if state.walls < 4 => state.skip = true,
+        HallStep::Space { distance, ranged, never_moves } if distance == 2 && !ranged && !never_moves => {
+            state.skip = true;
+        }
+        _ => {}
+    }
+    state
+}
+
+fn hallway_step(state: HallState, step: HallStep) -> HallState {
+    track_r::monster_pursuit_hall_step(state, step, native_hall_step(state, step))
+}
+
+fn pursuit_hallway(st: &BorgState, mut hall: HallState, kill: BorgKill, in_hall: bool, distance: i32) -> HallState {
+    let group_ai = in_hall && rf_has(kill.r_idx, RF_GROUP_AI);
+    if track_r::monster_pursuit_hall_check(
+        HallCheck::Group { in_hall, group_ai },
+        in_hall && group_ai,
+    ) {
+        let vanilla = cfg!(feature = "vanilla-angband");
+        hall = hallway_step(hall, HallStep::StartGroup { vanilla });
+        for dx in -1..=1 {
+            for dy in -1..=1 {
+                let x = kill.pos.x + dx;
+                let y = kill.pos.y + dy;
+                if !engine::square_in_bounds_fully(x, y) {
+                    continue;
+                }
+                hall = hallway_step(hall, HallStep::GroupGrid { wall: hall_wall(st, x, y), vanilla });
+            }
+        }
+        hall = hallway_step(hall, HallStep::EndGroup);
+    }
+
+    let ranged = kill.ranged_attack != 0;
+    let never_moves = distance == 2 && !ranged && rf_has(kill.r_idx, RF_NEVER_MOVE);
+    hallway_step(hall, HallStep::Space { distance, ranged, never_moves })
+}
+
+/// Flow toward eligible monsters. The adapter observes geometry and executes the flow.
+pub fn borg_flow_kill(st: &mut BorgState, viewable: bool, nearness: i32) -> bool {
+    if !pursuit_allowed(st) {
+        return false;
+    }
     st.flow.temp_n = 0;
 
-    // check to see if in a hall, used later
-    for hall_x in -1..=1 {
-        for hall_y in -1..=1 {
-            // Acquire location
-            let x = hall_x + st.borg.c.x;
-            let y = hall_y + st.borg.c.y;
-
-            // track walls
-            if hall_wall(st, x, y) {
-                hall_walls += 1;
-            }
-
-            // addem up
-            if hall_walls >= 5 {
-                borg_in_hall = true;
-            }
+    let mut hall = HallState::default();
+    for dx in -1..=1 {
+        for dy in -1..=1 {
+            hall.walls += i32::from(hall_wall(st, st.borg.c.x + dx, st.borg.c.y + dy));
         }
     }
+    let in_hall = track_r::monster_pursuit_hall_check(HallCheck::Player { walls: hall.walls }, hall.walls >= 5);
 
-    // Check distance away from stairs, used later
-
-    // Check for an existing "up stairs"
+    let (mut closest, mut stair) = (-1, -1);
     for i in 0..i32::from(st.stairs.less.num) {
         let (y, x) = st.stairs.less.at(i as usize);
-
-        // How far is the nearest up stairs
-        let j = engine::distance(st.borg.c, loc { x, y });
-
-        // skip the further ones
-        if b_j < j && b_j != -1 {
-            continue;
+        let distance = engine::distance(st.borg.c, loc { x, y });
+        if track_r::monster_pursuit_stair(closest, distance, !(closest < distance && closest != -1)) {
+            closest = distance;
+            stair = i;
         }
-
-        // track it
-        b_j = j;
-        b_stair = i;
     }
 
-    // Scan the monster list
+    let vanilla = cfg!(feature = "vanilla-angband");
     for i in 1..i32::from(st.kills.nxt) {
         let kill = st.kills.kills[i as usize];
-        let x9 = kill.pos.x;
-        let y9 = kill.pos.y;
-
-        // Upstream carries the skip flag from one candidate to the next.
-        if !cfg!(feature = "vanilla-angband") {
-            skip_monster = false;
-        }
-
-        // Skip dead monsters
+        hall = hallway_step(hall, HallStep::NewCandidate { vanilla });
         if kill.r_idx == 0 {
             continue;
         }
 
-        // Distance components
-        let ax = if x9 > st.borg.c.x { x9 - st.borg.c.x } else { st.borg.c.x - x9 };
-        let ay = if y9 > st.borg.c.y { y9 - st.borg.c.y } else { st.borg.c.y - y9 };
-
-        // Distance
-        let d = ax.max(ay);
-
-        // don't bother flowing to an adjacent monster when I am afraid
-        if d == 1 && (st.borg.tr(BI_ISAFRAID) != 0 || st.borg.tr(BI_CRSFEAR) != 0) {
+        let (x, y) = (kill.pos.x, kill.pos.y);
+        let distance = (x - st.borg.c.x).abs().max((y - st.borg.c.y).abs());
+        if !pursuit_target(st, kill, distance, viewable) || !pursuit_stair_leash(st, stair, closest, y, x) {
             continue;
         }
-
-        // Ignore multiplying monsters
-        if st.borg.goal.ignoring
-            && st.borg.tr(BI_ISAFRAID) == 0
-            && rf_has(kill.r_idx, RF_MULTIPLY)
-        {
+        hall = pursuit_hallway(st, hall, kill, in_hall, distance);
+        if hall.skip || borg_flow_misc::borg_flow_far_from_stairs(st, x, y, stair) {
             continue;
         }
-
-        // Ignore molds when low level
-        if st.borg.tr(BI_MAXCLEVEL) < 10 && rf_has(kill.r_idx, RF_NEVER_MOVE) {
-            continue;
-        }
-
-        // Avoid flowing to a fight if a scary guy is on the level
-        if st.borg.mon.scary {
-            continue;
-        }
-
-        // Avoid multiplying monsters when low level
-        if st.borg.tr(BI_CLEVEL) < 10 && rf_has(kill.r_idx, RF_MULTIPLY) {
-            continue;
-        }
-
-        // Ignore Maggot until later.
-        if rf_has(kill.r_idx, RF_UNIQUE)
-            && st.borg.tr(BI_CDEPTH) == 0
-            && st.borg.tr(BI_CLEVEL) < 5
-        {
-            continue;
-        }
-
-        // Access the location
-        let x = kill.pos.x;
-        let y = kill.pos.y;
-
-        // Require line of sight if requested
-        if viewable && st.cave.grid(x, y).info & BORG_VIEW == 0 {
-            continue;
-        }
-
-        // Calculate danger
-        let p = borg_danger(st, y, x, 1, true, false);
-
-        // Skip "deadly" monsters unless uniques
-        if st.borg.tr(BI_CLEVEL) > 25
-            && !rf_has(kill.r_idx, RF_UNIQUE)
-            && p > i32::from(st.borg.avoidance) / 2
-        {
-            continue;
-        }
-        if st.borg.tr(BI_CLEVEL) <= 15 && p > i32::from(st.borg.avoidance) / 3 {
-            continue;
-        }
-
-        // Skip ones that make me wander too far
-        if b_stair != -1 && st.borg.tr(BI_CLEVEL) < 10 {
-            // Check the distance of this monster to the stair
-            let (sy, sx) = st.stairs.less.at(b_stair as usize);
-            let j = borg_distance(sy, sx, y, x);
-            // skip far away monsters while I am close to stair
-            let leash = st.borg.tr(BI_CLEVEL) * 5 + 9;
-            if b_j <= leash && j >= leash {
-                continue;
-            }
-        }
-
-        // Avoid getting surrounded
-        if borg_in_hall && rf_has(kill.r_idx, RF_GROUP_AI) {
-            // check to see if monster is in a hall
-            if !cfg!(feature = "vanilla-angband") {
-                hall_walls = 0;
-            }
-            for hall_x in -1..=1 {
-                for hall_y in -1..=1 {
-                    if !engine::square_in_bounds_fully(hall_x + x, hall_y + y) {
-                        continue;
-                    }
-
-                    // track walls
-                    if hall_wall(st, hall_x + x, hall_y + y) {
-                        hall_walls += 1;
-                    }
-                    if cfg!(feature = "vanilla-angband") && hall_walls < 4 {
-                        skip_monster = true;
-                    }
-                }
-            }
-
-            // we want the monster to be in a hall also
-            if hall_walls < 4 {
-                // This monster is not in a hallway.
-                // It may not be safe to fight.
-                skip_monster = true;
-            }
-        }
-
-        // Skip this one if it is just 2 grids from me and it can attack me
-        // as soon as I move 1 grid closer to it.
-        if d == 2 && kill.ranged_attack == 0 && !rf_has(kill.r_idx, RF_NEVER_MOVE) {
-            skip_monster = true;
-        }
-
-        // skip certain ones
-        if skip_monster {
-            continue;
-        }
-
-        // don't go too far from the stairs
-        if borg_flow_misc::borg_flow_far_from_stairs(st, x, y, b_stair) {
-            continue;
-        }
-
-        // Careful -- Remember it
         st.flow.temp_push(y, x);
     }
 
-    // Nothing to kill
-    let n = st.flow.temp_n;
-    if n == 0 {
+    let count = st.flow.temp_n;
+    if count == 0 {
         return false;
     }
-
-    // Clear the flow codes
     borg_flow::borg_flow_clear(st);
-
-    // Look for something to kill
-    for i in 0..usize::from(n as u16) {
-        // Enqueue the grid
+    for i in 0..usize::from(count as u16) {
         let (y, x) = st.flow.temp_at(i);
         borg_flow::borg_flow_enqueue_grid(st, y, x);
     }
-
-    // Spread the flow: if we are not flowing toward monsters that we can
-    // see, make sure they are at least easily reachable.
     borg_flow::borg_flow_spread(st, nearness, true, !viewable, false, -1, false);
-
-    // Attempt to Commit the flow
-    if !borg_flow::borg_flow_commit(st, c"kill", i32::from(GOAL_KILL)) {
-        return false;
-    }
-
-    // Take one step
-    if !borg_flow::borg_flow_old(st, i32::from(GOAL_KILL)) {
-        return false;
-    }
-
-    // Success
-    true
+    let committed = borg_flow::borg_flow_commit(st, c"kill", i32::from(GOAL_KILL));
+    let moved = committed && borg_flow::borg_flow_old(st, i32::from(GOAL_KILL));
+    track_r::observe(Effect::MonsterPursuit { count, committed, moved });
+    moved
 }
 
 /// The borg can take a shot from a distance (`borg_has_distance_attack`)
