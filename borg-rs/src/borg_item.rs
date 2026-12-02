@@ -14,7 +14,7 @@
 //!    and not for profit purposes provided that this copyright and statement
 //!    are included in all such copies.  Other copyrights may also apply.
 
-use crate::borg_io::borg_keypress;
+use crate::borg_execute::{borg_execute, Command};
 use crate::borg_headers::borg_item_h::borg_item;
 use crate::headers::list_tvals_h::TV_FOOD;
 use crate::state::BorgState;
@@ -215,7 +215,7 @@ pub fn borg_get_note(st: &BorgState, i: usize) -> Vec<u8> {
 /// Does the note of slot `j` start with `{` (an inscription)? C reads
 /// `borg_items[j].note[0]` without a check; a NULL note would crash C, so
 /// it panics here.
-fn note_starts_with_brace(st: &mut BorgState, j: i32) -> bool {
+fn note_starts_with_brace(st: &BorgState, j: i32) -> bool {
     let n = st.items.items[j as usize].note.unwrap_or_else(|| panic!("borg_items[{j}].note is NULL"));
     note_origin_desc(st, n.origin)[usize::from(n.offset)] as u8 == b'{'
 }
@@ -229,30 +229,23 @@ pub fn borg_deinscribe(st: &mut BorgState, i: i32) {
         return;
     }
 
-    borg_keypress(st, u32::from(b'}'));
+    borg_execute(st, Command::Uninscribe);
 
-    let letter = |n: i32| engine::all_letters_nohjkl(n) as i8 as i32 as u32;
     if i < inven_wield() {
-        borg_keypress(st, letter(i));
+        borg_execute(st, Command::ChoosePack(i));
     } else if i < inven_feet() {
-        for j in 0..inven_wield() {
-            if st.items.items[j as usize].iqty != 0 && note_starts_with_brace(st, j) {
-                borg_keypress(st, u32::from(b'/'));
-                break;
-            }
-        }
-        borg_keypress(st, letter(i - inven_wield()));
+        // The prompt opens on the pack when a pack item is inscribed.
+        let switch = (0..inven_wield())
+            .any(|j| st.items.items[j as usize].iqty != 0 && note_starts_with_brace(st, j));
+        borg_execute(st, Command::ChooseEquip { slot: i, switch });
     } else {
-        for j in 0..=inven_feet() {
-            if st.items.items[j as usize].iqty != 0 && note_starts_with_brace(st, j) {
-                borg_keypress(st, u32::from(b'|'));
-                break;
-            }
-        }
-        borg_keypress(st, (i32::from(b'0') + (i - quiver_start())) as u32);
+        // C sends the feet slot down this quiver branch too (donor kept).
+        let switch = (0..=inven_feet())
+            .any(|j| st.items.items[j as usize].iqty != 0 && note_starts_with_brace(st, j));
+        borg_execute(st, Command::ChooseQuiver { slot: i, switch });
     }
-    borg_keypress(st, u32::from(b'y'));
-    borg_keypress(st, u32::from(b'y'));
+    borg_execute(st, Command::Yes);
+    borg_execute(st, Command::Yes);
 }
 
 /// Weight of the whole stack, as C's `int16_t` (`borg_item_weight`).
