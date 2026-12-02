@@ -410,25 +410,25 @@ pub fn borg_think_store(st: &mut BorgState) -> bool {
 
 /// The store think's checks, in the donor's order (`borg_think_store`); after them the Borg leaves the store.
 pub(crate) const STORE_CHECKS: &[Check] = &[
-    Check { name: "shop_number", run: check_shop_number },
-    Check { name: "shop_override", run: check_shop_override },
-    Check { name: "forget_goal", run: check_forget_goal },
-    Check { name: "allow_spell", run: check_allow_spell },
-    Check { name: "cancel", run: check_cancel },
-    Check { name: "in_shop", run: check_in_shop },
-    Check { name: "night_leave", run: check_night_leave },
-    Check { name: "best_stuff", run: check_best_stuff },
-    Check { name: "wield_digger", run: check_wield_digger },
-    Check { name: "choose_shop", run: check_choose_shop },
+    Check { name: "shop_number", run: store_shop_number },
+    Check { name: "shop_override", run: store_shop_override },
+    Check { name: "forget_goal", run: store_forget_goal },
+    Check { name: "allow_spell", run: store_allow_spell },
+    Check { name: "cancel", run: store_cancel },
+    Check { name: "in_shop", run: store_in_shop },
+    Check { name: "night_leave", run: store_night_leave },
+    Check { name: "best_stuff", run: store_best_stuff },
+    Check { name: "wield_digger", run: store_wield_digger },
+    Check { name: "choose_shop", run: store_choose_shop },
 ];
 
-fn check_shop_number(st: &mut BorgState) -> bool {
+fn store_shop_number(st: &mut BorgState) -> bool {
     /* Cheat the store number */
     st.think.shop_num = engine::player_square_shopnum() as i16;
     false
 }
 
-fn check_shop_override(st: &mut BorgState) -> bool {
+fn store_shop_override(st: &mut BorgState) -> bool {
     /* The Borg is in the store the human asked for: the override has been
      * served, so the strategy chooses the next shop itself. */
     if st.borg.shop_override == Some(st.think.shop_num) {
@@ -437,19 +437,19 @@ fn check_shop_override(st: &mut BorgState) -> bool {
     false
 }
 
-fn check_forget_goal(st: &mut BorgState) -> bool {
+fn store_forget_goal(st: &mut BorgState) -> bool {
     /* Clear the goal (the goal was probably going to a shop number) */
     st.borg.goal.type_0 = 0;
     false
 }
 
-fn check_allow_spell(st: &mut BorgState) -> bool {
+fn store_allow_spell(st: &mut BorgState) -> bool {
     /* Recheck spells */
     st.think.do_spell = true;
     false
 }
 
-fn check_cancel(st: &mut BorgState) -> bool {
+fn store_cancel(st: &mut BorgState) -> bool {
     /* Allow user abort */
     if st.borg.status.cancel {
         return true;
@@ -457,13 +457,13 @@ fn check_cancel(st: &mut BorgState) -> bool {
     false
 }
 
-fn check_in_shop(st: &mut BorgState) -> bool {
+fn store_in_shop(st: &mut BorgState) -> bool {
     /* Do not allow a user key to interrupt the borg while in a store */
     st.borg.in_shop = true;
     false
 }
 
-fn check_night_leave(st: &mut BorgState) -> bool {
+fn store_night_leave(st: &mut BorgState) -> bool {
     /* HACK: Prevent clock wrapping */
     if borg_timer(st, st.borg.time.level) >= 20000 && borg_timer(st, st.borg.time.level) <= 20010
     {
@@ -474,7 +474,7 @@ fn check_night_leave(st: &mut BorgState) -> bool {
     false
 }
 
-fn check_best_stuff(st: &mut BorgState) -> bool {
+fn store_best_stuff(st: &mut BorgState) -> bool {
     /* Wear "optimal" equipment */
     if borg_best_stuff(st) {
         return true;
@@ -482,7 +482,7 @@ fn check_best_stuff(st: &mut BorgState) -> bool {
     false
 }
 
-fn check_wield_digger(st: &mut BorgState) -> bool {
+fn store_wield_digger(st: &mut BorgState) -> bool {
     /* If using a digger, Wear "useful" equipment.
      * unless that digger is an artifact, then treat
      * it as a normal weapon
@@ -494,7 +494,7 @@ fn check_wield_digger(st: &mut BorgState) -> bool {
     false
 }
 
-fn check_choose_shop(st: &mut BorgState) -> bool {
+fn store_choose_shop(st: &mut BorgState) -> bool {
     /* Choose a shop to visit.  Goal_shop indicates he is trying to sell
      * something somewhere. */
     if borg_choose_shop(st) {

@@ -570,114 +570,114 @@ pub fn borg_think_dungeon(st: &mut BorgState) -> bool {
 
 /// The dungeon think's checks, in the donor's order (`borg_think_dungeon`). Each one is the donor's statement or statements at that place, with their guards, state writes and early returns.
 pub(crate) const DUNGEON_CHECKS: &[Check] = &[
-    Check { name: "clock_wrap_escape", run: check_clock_wrap_escape },
-    Check { name: "clock_reset", run: check_clock_reset },
-    Check { name: "clear_trying_unknown", run: check_clear_trying_unknown },
-    Check { name: "destroy_floor", run: check_destroy_floor },
-    Check { name: "viewing_delay", run: check_viewing_delay },
-    Check { name: "redraw", run: check_redraw },
-    Check { name: "boredom", run: check_boredom },
-    Check { name: "near_monster_type", run: check_near_monster_type },
-    Check { name: "stair_scum", run: check_stair_scum },
-    Check { name: "bounciness", run: check_bounciness },
-    Check { name: "breeders", run: check_breeders },
-    Check { name: "reset_avoidance", run: check_reset_avoidance },
-    Check { name: "leash", run: check_leash },
-    Check { name: "notice", run: check_notice },
-    Check { name: "correct_depth", run: check_correct_depth },
-    Check { name: "light", run: check_light },
-    Check { name: "no_retreat_countdown", run: check_no_retreat_countdown },
-    Check { name: "twitch_flee", run: check_twitch_flee },
-    Check { name: "continue_digging", run: check_continue_digging },
-    Check { name: "caution", run: check_caution },
-    Check { name: "bad_shape", run: check_bad_shape },
-    Check { name: "must_return_to_town", run: check_must_return_to_town },
-    Check { name: "learn_spells", run: check_learn_spells },
-    Check { name: "wear_with_digger", run: check_wear_with_digger },
-    Check { name: "wear_empty_handed", run: check_wear_empty_handed },
-    Check { name: "kill_corridor", run: check_kill_corridor },
-    Check { name: "attack", run: check_attack },
-    Check { name: "wear_stuff", run: check_wear_stuff },
-    Check { name: "swap_rings", run: check_swap_rings },
-    Check { name: "wear_rings", run: check_wear_rings },
-    Check { name: "continue_take_first", run: check_continue_take_first },
-    Check { name: "take_close_5", run: check_take_close_5 },
-    Check { name: "repair_rings", run: check_repair_rings },
-    Check { name: "remove_stuff", run: check_remove_stuff },
-    Check { name: "dump_quiver", run: check_dump_quiver },
-    Check { name: "check_light", run: check_check_light },
-    Check { name: "continue_recover", run: check_continue_recover },
-    Check { name: "recover", run: check_recover },
-    Check { name: "flow_recover", run: check_flow_recover },
-    Check { name: "perma_spell", run: check_perma_spell },
-    Check { name: "stair_hug", run: check_stair_hug },
-    Check { name: "broke_in_town", run: check_broke_in_town },
-    Check { name: "return_to_stair", run: check_return_to_stair },
-    Check { name: "flee_level", run: check_flee_level },
-    Check { name: "morgoth_glyph", run: check_morgoth_glyph },
-    Check { name: "continue_take_near", run: check_continue_take_near },
-    Check { name: "take_near_5", run: check_take_near_5 },
-    Check { name: "vein_near_5", run: check_vein_near_5 },
-    Check { name: "continue_kill_near", run: check_continue_kill_near },
-    Check { name: "kill_near_20", run: check_kill_near_20 },
-    Check { name: "continue_take_mid", run: check_continue_take_mid },
-    Check { name: "take_mid_10", run: check_take_mid_10 },
-    Check { name: "vein_mid_10", run: check_vein_mid_10 },
-    Check { name: "continue_kill", run: check_continue_kill },
-    Check { name: "continue_vault_first", run: check_continue_vault_first },
-    Check { name: "kill_aim", run: check_kill_aim },
-    Check { name: "use_things", run: check_use_things },
-    Check { name: "test_stuff", run: check_test_stuff },
-    Check { name: "enchant", run: check_enchant },
-    Check { name: "recharge", run: check_recharge },
-    Check { name: "drop_junk", run: check_drop_junk },
-    Check { name: "drop_hole", run: check_drop_hole },
-    Check { name: "drop_slow", run: check_drop_slow },
-    Check { name: "continue_take_far", run: check_continue_take_far },
-    Check { name: "take_far_250", run: check_take_far_250 },
-    Check { name: "vein_far_250", run: check_vein_far_250 },
-    Check { name: "leave_level_goal", run: check_leave_level_goal },
-    Check { name: "power_dive", run: check_power_dive },
-    Check { name: "continue_misc", run: check_continue_misc },
-    Check { name: "continue_dark", run: check_continue_dark },
-    Check { name: "continue_xtra", run: check_continue_xtra },
-    Check { name: "continue_bore", run: check_continue_bore },
-    Check { name: "continue_vault", run: check_continue_vault },
-    Check { name: "vault", run: check_vault },
-    Check { name: "kill_old", run: check_kill_old },
-    Check { name: "take_old", run: check_take_old },
-    Check { name: "vein_old", run: check_vein_old },
-    Check { name: "dark_close", run: check_dark_close },
-    Check { name: "leave_level_unless_scumming", run: check_leave_level_unless_scumming },
-    Check { name: "dark_far", run: check_dark_far },
-    Check { name: "visit_shops", run: check_visit_shops },
-    Check { name: "play_magic", run: check_play_magic },
-    Check { name: "door_light_first", run: check_door_light_first },
-    Check { name: "spastic_close", run: check_spastic_close },
-    Check { name: "kill_direct_first", run: check_kill_direct_first },
-    Check { name: "wear_recharge", run: check_wear_recharge },
-    Check { name: "leave_level_or_scum", run: check_leave_level_or_scum },
-    Check { name: "door_light", run: check_door_light },
-    Check { name: "spastic", run: check_spastic },
-    Check { name: "kill_direct", run: check_kill_direct },
-    Check { name: "wait_for_recall", run: check_wait_for_recall },
-    Check { name: "reset_stale_level", run: check_reset_stale_level },
-    Check { name: "no_retreat_5", run: check_no_retreat_5 },
-    Check { name: "boost_bravery_1", run: check_boost_bravery_1 },
-    Check { name: "count_twitch_phase", run: check_count_twitch_phase },
-    Check { name: "twitch_phase", run: check_twitch_phase },
-    Check { name: "no_retreat_10", run: check_no_retreat_10 },
-    Check { name: "boost_bravery_2", run: check_boost_bravery_2 },
-    Check { name: "boost_bravery_3", run: check_boost_bravery_3 },
-    Check { name: "count_twitch_teleport", run: check_count_twitch_teleport },
-    Check { name: "twitch_teleport", run: check_twitch_teleport },
-    Check { name: "twitch_recall", run: check_twitch_recall },
-    Check { name: "jumpstart", run: check_jumpstart },
-    Check { name: "dig_to_center", run: check_dig_to_center },
-    Check { name: "twitchy", run: check_twitchy },
+    Check { name: "clock_wrap_escape", run: dungeon_clock_wrap_escape },
+    Check { name: "clock_reset", run: dungeon_clock_reset },
+    Check { name: "clear_trying_unknown", run: dungeon_clear_trying_unknown },
+    Check { name: "destroy_floor", run: dungeon_destroy_floor },
+    Check { name: "viewing_delay", run: dungeon_viewing_delay },
+    Check { name: "redraw", run: dungeon_redraw },
+    Check { name: "boredom", run: dungeon_boredom },
+    Check { name: "near_monster_type", run: dungeon_near_monster_type },
+    Check { name: "stair_scum", run: dungeon_stair_scum },
+    Check { name: "bounciness", run: dungeon_bounciness },
+    Check { name: "breeders", run: dungeon_breeders },
+    Check { name: "reset_avoidance", run: dungeon_reset_avoidance },
+    Check { name: "leash", run: dungeon_leash },
+    Check { name: "notice", run: dungeon_notice },
+    Check { name: "correct_depth", run: dungeon_correct_depth },
+    Check { name: "light", run: dungeon_light },
+    Check { name: "no_retreat_countdown", run: dungeon_no_retreat_countdown },
+    Check { name: "twitch_flee", run: dungeon_twitch_flee },
+    Check { name: "continue_digging", run: dungeon_continue_digging },
+    Check { name: "caution", run: dungeon_caution },
+    Check { name: "bad_shape", run: dungeon_bad_shape },
+    Check { name: "must_return_to_town", run: dungeon_must_return_to_town },
+    Check { name: "learn_spells", run: dungeon_learn_spells },
+    Check { name: "wear_with_digger", run: dungeon_wear_with_digger },
+    Check { name: "wear_empty_handed", run: dungeon_wear_empty_handed },
+    Check { name: "kill_corridor", run: dungeon_kill_corridor },
+    Check { name: "attack", run: dungeon_attack },
+    Check { name: "wear_stuff", run: dungeon_wear_stuff },
+    Check { name: "swap_rings", run: dungeon_swap_rings },
+    Check { name: "wear_rings", run: dungeon_wear_rings },
+    Check { name: "continue_take_first", run: dungeon_continue_take_first },
+    Check { name: "take_close_5", run: dungeon_take_close_5 },
+    Check { name: "repair_rings", run: dungeon_repair_rings },
+    Check { name: "remove_stuff", run: dungeon_remove_stuff },
+    Check { name: "dump_quiver", run: dungeon_dump_quiver },
+    Check { name: "check_light", run: dungeon_check_light },
+    Check { name: "continue_recover", run: dungeon_continue_recover },
+    Check { name: "recover", run: dungeon_recover },
+    Check { name: "flow_recover", run: dungeon_flow_recover },
+    Check { name: "perma_spell", run: dungeon_perma_spell },
+    Check { name: "stair_hug", run: dungeon_stair_hug },
+    Check { name: "broke_in_town", run: dungeon_broke_in_town },
+    Check { name: "return_to_stair", run: dungeon_return_to_stair },
+    Check { name: "flee_level", run: dungeon_flee_level },
+    Check { name: "morgoth_glyph", run: dungeon_morgoth_glyph },
+    Check { name: "continue_take_near", run: dungeon_continue_take_near },
+    Check { name: "take_near_5", run: dungeon_take_near_5 },
+    Check { name: "vein_near_5", run: dungeon_vein_near_5 },
+    Check { name: "continue_kill_near", run: dungeon_continue_kill_near },
+    Check { name: "kill_near_20", run: dungeon_kill_near_20 },
+    Check { name: "continue_take_mid", run: dungeon_continue_take_mid },
+    Check { name: "take_mid_10", run: dungeon_take_mid_10 },
+    Check { name: "vein_mid_10", run: dungeon_vein_mid_10 },
+    Check { name: "continue_kill", run: dungeon_continue_kill },
+    Check { name: "continue_vault_first", run: dungeon_continue_vault_first },
+    Check { name: "kill_aim", run: dungeon_kill_aim },
+    Check { name: "use_things", run: dungeon_use_things },
+    Check { name: "test_stuff", run: dungeon_test_stuff },
+    Check { name: "enchant", run: dungeon_enchant },
+    Check { name: "recharge", run: dungeon_recharge },
+    Check { name: "drop_junk", run: dungeon_drop_junk },
+    Check { name: "drop_hole", run: dungeon_drop_hole },
+    Check { name: "drop_slow", run: dungeon_drop_slow },
+    Check { name: "continue_take_far", run: dungeon_continue_take_far },
+    Check { name: "take_far_250", run: dungeon_take_far_250 },
+    Check { name: "vein_far_250", run: dungeon_vein_far_250 },
+    Check { name: "leave_level_goal", run: dungeon_leave_level_goal },
+    Check { name: "power_dive", run: dungeon_power_dive },
+    Check { name: "continue_misc", run: dungeon_continue_misc },
+    Check { name: "continue_dark", run: dungeon_continue_dark },
+    Check { name: "continue_xtra", run: dungeon_continue_xtra },
+    Check { name: "continue_bore", run: dungeon_continue_bore },
+    Check { name: "continue_vault", run: dungeon_continue_vault },
+    Check { name: "vault", run: dungeon_vault },
+    Check { name: "kill_old", run: dungeon_kill_old },
+    Check { name: "take_old", run: dungeon_take_old },
+    Check { name: "vein_old", run: dungeon_vein_old },
+    Check { name: "dark_close", run: dungeon_dark_close },
+    Check { name: "leave_level_unless_scumming", run: dungeon_leave_level_unless_scumming },
+    Check { name: "dark_far", run: dungeon_dark_far },
+    Check { name: "visit_shops", run: dungeon_visit_shops },
+    Check { name: "play_magic", run: dungeon_play_magic },
+    Check { name: "door_light_first", run: dungeon_door_light_first },
+    Check { name: "spastic_close", run: dungeon_spastic_close },
+    Check { name: "kill_direct_first", run: dungeon_kill_direct_first },
+    Check { name: "wear_recharge", run: dungeon_wear_recharge },
+    Check { name: "leave_level_or_scum", run: dungeon_leave_level_or_scum },
+    Check { name: "door_light", run: dungeon_door_light },
+    Check { name: "spastic", run: dungeon_spastic },
+    Check { name: "kill_direct", run: dungeon_kill_direct },
+    Check { name: "wait_for_recall", run: dungeon_wait_for_recall },
+    Check { name: "reset_stale_level", run: dungeon_reset_stale_level },
+    Check { name: "no_retreat_5", run: dungeon_no_retreat_5 },
+    Check { name: "boost_bravery_1", run: dungeon_boost_bravery_1 },
+    Check { name: "count_twitch_phase", run: dungeon_count_twitch_phase },
+    Check { name: "twitch_phase", run: dungeon_twitch_phase },
+    Check { name: "no_retreat_10", run: dungeon_no_retreat_10 },
+    Check { name: "boost_bravery_2", run: dungeon_boost_bravery_2 },
+    Check { name: "boost_bravery_3", run: dungeon_boost_bravery_3 },
+    Check { name: "count_twitch_teleport", run: dungeon_count_twitch_teleport },
+    Check { name: "twitch_teleport", run: dungeon_twitch_teleport },
+    Check { name: "twitch_recall", run: dungeon_twitch_recall },
+    Check { name: "jumpstart", run: dungeon_jumpstart },
+    Check { name: "dig_to_center", run: dungeon_dig_to_center },
+    Check { name: "twitchy", run: dungeon_twitchy },
 ];
 
-fn check_clock_wrap_escape(st: &mut BorgState) -> bool {
+fn dungeon_clock_wrap_escape(st: &mut BorgState) -> bool {
     /* HACK: Prevent clock wrapping Step 1 */
     let now = st.borg.time.now;
     if (12000..=12025).contains(&now) || (25000..=25025).contains(&now) {
@@ -699,7 +699,7 @@ fn check_clock_wrap_escape(st: &mut BorgState) -> bool {
     false
 }
 
-fn check_clock_reset(st: &mut BorgState) -> bool {
+fn dungeon_clock_reset(st: &mut BorgState) -> bool {
     /* Prevent clock wrapping Step 2: reset the clock gracefully and keep
      * playing.  This must run before any panic: the borg_think() overflow
      * check remains as a failsafe in case the reset was somehow missed. */
@@ -710,13 +710,13 @@ fn check_clock_reset(st: &mut BorgState) -> bool {
     false
 }
 
-fn check_clear_trying_unknown(st: &mut BorgState) -> bool {
+fn dungeon_clear_trying_unknown(st: &mut BorgState) -> bool {
     /* no longer trying an unknown object */
     st.borg.trying_unknown = false;
     false
 }
 
-fn check_destroy_floor(st: &mut BorgState) -> bool {
+fn dungeon_destroy_floor(st: &mut BorgState) -> bool {
     /* if standing on something valueless, destroy it */
     /* this can be done first because it takes no "turns" */
     if borg_destroy_floor(st) {
@@ -725,7 +725,7 @@ fn check_destroy_floor(st: &mut BorgState) -> bool {
     false
 }
 
-fn check_viewing_delay(st: &mut BorgState) -> bool {
+fn dungeon_viewing_delay(st: &mut BorgState) -> bool {
     /* add a short pause to slow the borg down for viewing */
     let delay = i32::from(engine::player_delay_factor());
     let cfg_delay = st.cfg(BORG_DELAY_FACTOR);
@@ -734,7 +734,7 @@ fn check_viewing_delay(st: &mut BorgState) -> bool {
     false
 }
 
-fn check_redraw(st: &mut BorgState) -> bool {
+fn dungeon_redraw(st: &mut BorgState) -> bool {
     /* redraw the screen if we need to */
     if st.borg.status.redraw {
         borg_note(st, "#  Redrawing screen.");
@@ -744,7 +744,7 @@ fn check_redraw(st: &mut BorgState) -> bool {
     false
 }
 
-fn check_boredom(st: &mut BorgState) -> bool {
+fn dungeon_boredom(st: &mut BorgState) -> bool {
     /* Prevent clock overflow */
     if borg_timer(st, st.borg.time.level) >= 10000 {
         start_leaving_fleeing(st, "boredom");
@@ -752,7 +752,7 @@ fn check_boredom(st: &mut BorgState) -> bool {
     false
 }
 
-fn check_near_monster_type(st: &mut BorgState) -> bool {
+fn dungeon_near_monster_type(st: &mut BorgState) -> bool {
     /* am I fighting a unique or a summoner, or scaryguy? */
     let dist = if st.borg.tr(BI_MAXCLEVEL) < 15 {
         i32::from(engine::z_info().max_sight)
@@ -763,7 +763,7 @@ fn check_near_monster_type(st: &mut BorgState) -> bool {
     false
 }
 
-fn check_stair_scum(st: &mut BorgState) -> bool {
+fn dungeon_stair_scum(st: &mut BorgState) -> bool {
     /* Allow borg to jump back up to town if needed.  He probably fled town
      * because he saw a scaryguy (BSV, SER, Maggot).  Since he is here on depth
      * 1, do a quick check for items near the stairs that I can pick up before
@@ -780,7 +780,7 @@ fn check_stair_scum(st: &mut BorgState) -> bool {
     false
 }
 
-fn check_bounciness(st: &mut BorgState) -> bool {
+fn dungeon_bounciness(st: &mut BorgState) -> bool {
     /* check if we need to do something due to bouncing between spots
      * this will set flags to change behavior even if it doesn't force
      * an action */
@@ -790,7 +790,7 @@ fn check_bounciness(st: &mut BorgState) -> bool {
     false
 }
 
-fn check_breeders(st: &mut BorgState) -> bool {
+fn dungeon_breeders(st: &mut BorgState) -> bool {
     /* check if we need to do something due to breeders */
     if borg_check_breeders(st) {
         return true;
@@ -798,7 +798,7 @@ fn check_breeders(st: &mut BorgState) -> bool {
     false
 }
 
-fn check_reset_avoidance(st: &mut BorgState) -> bool {
+fn dungeon_reset_avoidance(st: &mut BorgState) -> bool {
     /* Reset avoidance */
     if i32::from(st.borg.avoidance) != st.borg.tr(BI_CURHP) {
         /* Reset "avoidance" */
@@ -812,7 +812,7 @@ fn check_reset_avoidance(st: &mut BorgState) -> bool {
     false
 }
 
-fn check_leash(st: &mut BorgState) -> bool {
+fn dungeon_leash(st: &mut BorgState) -> bool {
     let mut b_j = -1;
 
     /* Keep borg on a short leash */
@@ -849,13 +849,13 @@ fn check_leash(st: &mut BorgState) -> bool {
     false
 }
 
-fn check_notice(st: &mut BorgState) -> bool {
+fn dungeon_notice(st: &mut BorgState) -> bool {
     /* examine equipment and swaps */
     borg_notice(st, true);
     false
 }
 
-fn check_correct_depth(st: &mut BorgState) -> bool {
+fn dungeon_correct_depth(st: &mut BorgState) -> bool {
     /* Keep borg on a suitable level */
     if st.stairs.less.num != 0 && st.borg.tr(BI_CLEVEL) < 10 && !st.borg.goal.less && {
         let d = st.borg.tr(BI_CDEPTH);
@@ -876,7 +876,7 @@ fn check_correct_depth(st: &mut BorgState) -> bool {
     false
 }
 
-fn check_light(st: &mut BorgState) -> bool {
+fn dungeon_light(st: &mut BorgState) -> bool {
     /*** crucial goals ***/
 
     /* require light-- Special handle for being out of a light source.*/
@@ -886,7 +886,7 @@ fn check_light(st: &mut BorgState) -> bool {
     false
 }
 
-fn check_no_retreat_countdown(st: &mut BorgState) -> bool {
+fn dungeon_no_retreat_countdown(st: &mut BorgState) -> bool {
     /* Decrease the amount of time not allowed to retreat */
     if st.borg.no_retreat > 0 {
         st.borg.no_retreat -= 1;
@@ -894,7 +894,7 @@ fn check_no_retreat_countdown(st: &mut BorgState) -> bool {
     false
 }
 
-fn check_twitch_flee(st: &mut BorgState) -> bool {
+fn dungeon_twitch_flee(st: &mut BorgState) -> bool {
     /* if we twitch a lot, time to leave */
     if st.borg.times_twitch > 20 {
         st.borg.goal.fleeing = true;
@@ -902,7 +902,7 @@ fn check_twitch_flee(st: &mut BorgState) -> bool {
     false
 }
 
-fn check_continue_digging(st: &mut BorgState) -> bool {
+fn dungeon_continue_digging(st: &mut BorgState) -> bool {
     /*** Important goals ***/
 
     /* Continue flowing towards good anti-summon grid */
@@ -912,7 +912,7 @@ fn check_continue_digging(st: &mut BorgState) -> bool {
     false
 }
 
-fn check_caution(st: &mut BorgState) -> bool {
+fn dungeon_caution(st: &mut BorgState) -> bool {
     /* Try not to die */
     if borg_caution(st) {
         return true;
@@ -920,7 +920,7 @@ fn check_caution(st: &mut BorgState) -> bool {
     false
 }
 
-fn check_bad_shape(st: &mut BorgState) -> bool {
+fn dungeon_bad_shape(st: &mut BorgState) -> bool {
     /*** if returning from dungeon in bad shape...***/
     if st.borg.tr(BI_LIGHT) == 0
         || st.borg.tr(BI_ISCUT) != 0
@@ -962,7 +962,7 @@ fn check_bad_shape(st: &mut BorgState) -> bool {
     false
 }
 
-fn check_must_return_to_town(st: &mut BorgState) -> bool {
+fn dungeon_must_return_to_town(st: &mut BorgState) -> bool {
     /* if I must go to town without delay */
     if borg_must_return_to_town(st).is_some() && borg_leave_level(st, false) {
         return true;
@@ -970,7 +970,7 @@ fn check_must_return_to_town(st: &mut BorgState) -> bool {
     false
 }
 
-fn check_learn_spells(st: &mut BorgState) -> bool {
+fn dungeon_learn_spells(st: &mut BorgState) -> bool {
     /* Learn useful spells immediately */
     if borg_play_magic(st, false) {
         return true;
@@ -978,7 +978,7 @@ fn check_learn_spells(st: &mut BorgState) -> bool {
     false
 }
 
-fn check_wear_with_digger(st: &mut BorgState) -> bool {
+fn dungeon_wear_with_digger(st: &mut BorgState) -> bool {
     /* If using a digger, Wear "useful" equipment before fighting monsters */
     if u32::from(st.items.items[inven_wield()].tval) == TV_DIGGING && borg_wear_stuff(st) {
         return true;
@@ -986,7 +986,7 @@ fn check_wear_with_digger(st: &mut BorgState) -> bool {
     false
 }
 
-fn check_wear_empty_handed(st: &mut BorgState) -> bool {
+fn dungeon_wear_empty_handed(st: &mut BorgState) -> bool {
     /* If not using anything, Wear "useful" equipment before fighting monsters
      */
     if st.items.items[inven_wield()].tval == 0 && borg_wear_stuff(st) {
@@ -995,7 +995,7 @@ fn check_wear_empty_handed(st: &mut BorgState) -> bool {
     false
 }
 
-fn check_kill_corridor(st: &mut BorgState) -> bool {
+fn dungeon_kill_corridor(st: &mut BorgState) -> bool {
     /* Dig an anti-summon corridor */
     if borg_flow_kill_corridor(st) {
         return true;
@@ -1003,7 +1003,7 @@ fn check_kill_corridor(st: &mut BorgState) -> bool {
     false
 }
 
-fn check_attack(st: &mut BorgState) -> bool {
+fn dungeon_attack(st: &mut BorgState) -> bool {
     /* Attack monsters */
     if crate::borg_fight_attack::borg_attack(st, false) {
         return true;
@@ -1011,7 +1011,7 @@ fn check_attack(st: &mut BorgState) -> bool {
     false
 }
 
-fn check_wear_stuff(st: &mut BorgState) -> bool {
+fn dungeon_wear_stuff(st: &mut BorgState) -> bool {
     /* Wear things that need to be worn, but try to avoid swap loops */
     /* if (borg_best_stuff()) return true; */
     if borg_wear_stuff(st) {
@@ -1020,21 +1020,21 @@ fn check_wear_stuff(st: &mut BorgState) -> bool {
     false
 }
 
-fn check_swap_rings(st: &mut BorgState) -> bool {
+fn dungeon_swap_rings(st: &mut BorgState) -> bool {
     if borg_swap_rings(st) {
         return true;
     }
     false
 }
 
-fn check_wear_rings(st: &mut BorgState) -> bool {
+fn dungeon_wear_rings(st: &mut BorgState) -> bool {
     if borg_wear_rings(st) {
         return true;
     }
     false
 }
 
-fn check_continue_take_first(st: &mut BorgState) -> bool {
+fn dungeon_continue_take_first(st: &mut BorgState) -> bool {
     /* Continue flowing towards objects */
     if borg_flow_old(st, GOAL_TAKE) {
         return true;
@@ -1042,7 +1042,7 @@ fn check_continue_take_first(st: &mut BorgState) -> bool {
     false
 }
 
-fn check_take_close_5(st: &mut BorgState) -> bool {
+fn dungeon_take_close_5(st: &mut BorgState) -> bool {
     /* Find a really close object */
     if borg_flow_take(st, true, 5) {
         return true;
@@ -1050,7 +1050,7 @@ fn check_take_close_5(st: &mut BorgState) -> bool {
     false
 }
 
-fn check_repair_rings(st: &mut BorgState) -> bool {
+fn dungeon_repair_rings(st: &mut BorgState) -> bool {
     /* Remove "backwards" rings */
     /* Only do this in Stores to avoid loops     if (borg_swap_rings()) return
      * (true); */
@@ -1062,7 +1062,7 @@ fn check_repair_rings(st: &mut BorgState) -> bool {
     false
 }
 
-fn check_remove_stuff(st: &mut BorgState) -> bool {
+fn dungeon_remove_stuff(st: &mut BorgState) -> bool {
     /* Remove stuff that is useless or detrimental */
     if borg_remove_stuff(st) {
         return true;
@@ -1070,14 +1070,14 @@ fn check_remove_stuff(st: &mut BorgState) -> bool {
     false
 }
 
-fn check_dump_quiver(st: &mut BorgState) -> bool {
+fn dungeon_dump_quiver(st: &mut BorgState) -> bool {
     if borg_dump_quiver(st) {
         return true;
     }
     false
 }
 
-fn check_check_light(st: &mut BorgState) -> bool {
+fn dungeon_check_light(st: &mut BorgState) -> bool {
     /* Check the light */
     if borg_check_light(st) {
         return true;
@@ -1085,7 +1085,7 @@ fn check_check_light(st: &mut BorgState) -> bool {
     false
 }
 
-fn check_continue_recover(st: &mut BorgState) -> bool {
+fn dungeon_continue_recover(st: &mut BorgState) -> bool {
     /* Continue flowing to a safe grid on which I may recover */
     if borg_flow_old(st, GOAL_RECOVER) {
         return true;
@@ -1093,7 +1093,7 @@ fn check_continue_recover(st: &mut BorgState) -> bool {
     false
 }
 
-fn check_recover(st: &mut BorgState) -> bool {
+fn dungeon_recover(st: &mut BorgState) -> bool {
     /* Recover from damage */
     if borg_recover(st) {
         return true;
@@ -1101,7 +1101,7 @@ fn check_recover(st: &mut BorgState) -> bool {
     false
 }
 
-fn check_flow_recover(st: &mut BorgState) -> bool {
+fn dungeon_flow_recover(st: &mut BorgState) -> bool {
     /* Attempt to find a grid which is safe and I can recover on it.  This
      * should work closely with borg_recover. */
     if borg_flow_recover(st, 50) {
@@ -1110,7 +1110,7 @@ fn check_flow_recover(st: &mut BorgState) -> bool {
     false
 }
 
-fn check_perma_spell(st: &mut BorgState) -> bool {
+fn dungeon_perma_spell(st: &mut BorgState) -> bool {
     /* Perform "cool" perma spells */
     if borg_perma_spell(st) {
         return true;
@@ -1118,7 +1118,7 @@ fn check_perma_spell(st: &mut BorgState) -> bool {
     false
 }
 
-fn check_stair_hug(st: &mut BorgState) -> bool {
+fn dungeon_stair_hug(st: &mut BorgState) -> bool {
     /* Try to stick close to stairs if weak */
     if st.borg.tr(BI_CLEVEL) < 10
         && st.borg.tr(BI_MAXSP) != 0
@@ -1197,7 +1197,7 @@ fn check_stair_hug(st: &mut BorgState) -> bool {
     false
 }
 
-fn check_broke_in_town(st: &mut BorgState) -> bool {
+fn dungeon_broke_in_town(st: &mut BorgState) -> bool {
     /* If in town and have no money, and nothing to sell,
      * then do not stay in town, its too dangerous.
      */
@@ -1222,7 +1222,7 @@ fn check_broke_in_town(st: &mut BorgState) -> bool {
     false
 }
 
-fn check_return_to_stair(st: &mut BorgState) -> bool {
+fn dungeon_return_to_stair(st: &mut BorgState) -> bool {
     /*** Flee the level XXX XXX XXX ***/
 
     /* Return to Stairs, but not use them */
@@ -1246,7 +1246,7 @@ fn check_return_to_stair(st: &mut BorgState) -> bool {
     false
 }
 
-fn check_flee_level(st: &mut BorgState) -> bool {
+fn dungeon_flee_level(st: &mut BorgState) -> bool {
     /* Flee the level */
     if st.borg.goal.fleeing && st.borg.goal.recalling == 0 {
         /* Take the next stairs */
@@ -1282,7 +1282,7 @@ fn check_flee_level(st: &mut BorgState) -> bool {
     false
 }
 
-fn check_morgoth_glyph(st: &mut BorgState) -> bool {
+fn dungeon_morgoth_glyph(st: &mut BorgState) -> bool {
     /* Flee to a safe Morgoth grid if appropriate */
     if st.borg.tr(BI_KING) == 0
         && st.borg.near.morgoth
@@ -1305,7 +1305,7 @@ fn check_morgoth_glyph(st: &mut BorgState) -> bool {
     false
 }
 
-fn check_continue_take_near(st: &mut BorgState) -> bool {
+fn dungeon_continue_take_near(st: &mut BorgState) -> bool {
     /* Continue flowing towards objects */
     if borg_flow_old(st, GOAL_TAKE) {
         return true;
@@ -1313,7 +1313,7 @@ fn check_continue_take_near(st: &mut BorgState) -> bool {
     false
 }
 
-fn check_take_near_5(st: &mut BorgState) -> bool {
+fn dungeon_take_near_5(st: &mut BorgState) -> bool {
     /* Find a really close object */
     if borg_flow_take(st, false, 5) {
         return true;
@@ -1321,14 +1321,14 @@ fn check_take_near_5(st: &mut BorgState) -> bool {
     false
 }
 
-fn check_vein_near_5(st: &mut BorgState) -> bool {
+fn dungeon_vein_near_5(st: &mut BorgState) -> bool {
     if borg_flow_vein(st, true, 5) {
         return true;
     }
     false
 }
 
-fn check_continue_kill_near(st: &mut BorgState) -> bool {
+fn dungeon_continue_kill_near(st: &mut BorgState) -> bool {
     /* Continue flowing towards (the hopefully close) monsters */
     if borg_flow_old(st, GOAL_KILL) {
         return true;
@@ -1336,7 +1336,7 @@ fn check_continue_kill_near(st: &mut BorgState) -> bool {
     false
 }
 
-fn check_kill_near_20(st: &mut BorgState) -> bool {
+fn dungeon_kill_near_20(st: &mut BorgState) -> bool {
     /* Find a really close monster */
     if borg_flow_kill(st, true, 20) {
         return true;
@@ -1344,7 +1344,7 @@ fn check_kill_near_20(st: &mut BorgState) -> bool {
     false
 }
 
-fn check_continue_take_mid(st: &mut BorgState) -> bool {
+fn dungeon_continue_take_mid(st: &mut BorgState) -> bool {
     /* Continue flowing towards objects */
     if borg_flow_old(st, GOAL_TAKE) {
         return true;
@@ -1352,7 +1352,7 @@ fn check_continue_take_mid(st: &mut BorgState) -> bool {
     false
 }
 
-fn check_take_mid_10(st: &mut BorgState) -> bool {
+fn dungeon_take_mid_10(st: &mut BorgState) -> bool {
     /* Find a really close object */
     if borg_flow_take(st, false, 10) {
         return true;
@@ -1360,14 +1360,14 @@ fn check_take_mid_10(st: &mut BorgState) -> bool {
     false
 }
 
-fn check_vein_mid_10(st: &mut BorgState) -> bool {
+fn dungeon_vein_mid_10(st: &mut BorgState) -> bool {
     if borg_flow_vein(st, false, 10) {
         return true;
     }
     false
 }
 
-fn check_continue_kill(st: &mut BorgState) -> bool {
+fn dungeon_continue_kill(st: &mut BorgState) -> bool {
     /* Continue flowing towards monsters */
     if borg_flow_old(st, GOAL_KILL) {
         return true;
@@ -1375,7 +1375,7 @@ fn check_continue_kill(st: &mut BorgState) -> bool {
     false
 }
 
-fn check_continue_vault_first(st: &mut BorgState) -> bool {
+fn dungeon_continue_vault_first(st: &mut BorgState) -> bool {
     /* Continue towards a vault */
     if borg_flow_old(st, GOAL_VAULT) {
         return true;
@@ -1383,7 +1383,7 @@ fn check_continue_vault_first(st: &mut BorgState) -> bool {
     false
 }
 
-fn check_kill_aim(st: &mut BorgState) -> bool {
+fn dungeon_kill_aim(st: &mut BorgState) -> bool {
     /* Find a viewable monster and line up a shot on him */
     if borg_flow_kill_aim(st, true) {
         return true;
@@ -1391,7 +1391,7 @@ fn check_kill_aim(st: &mut BorgState) -> bool {
     false
 }
 
-fn check_use_things(st: &mut BorgState) -> bool {
+fn dungeon_use_things(st: &mut BorgState) -> bool {
     /*** Deal with inventory objects ***/
 
     /* check for anything that should be inscribed */
@@ -1404,7 +1404,7 @@ fn check_use_things(st: &mut BorgState) -> bool {
     false
 }
 
-fn check_test_stuff(st: &mut BorgState) -> bool {
+fn dungeon_test_stuff(st: &mut BorgState) -> bool {
     /* Identify unknown things */
     if borg_test_stuff(st) {
         return true;
@@ -1412,7 +1412,7 @@ fn check_test_stuff(st: &mut BorgState) -> bool {
     false
 }
 
-fn check_enchant(st: &mut BorgState) -> bool {
+fn dungeon_enchant(st: &mut BorgState) -> bool {
     /* Enchant things */
     if borg_enchanting(st) {
         return true;
@@ -1420,7 +1420,7 @@ fn check_enchant(st: &mut BorgState) -> bool {
     false
 }
 
-fn check_recharge(st: &mut BorgState) -> bool {
+fn dungeon_recharge(st: &mut BorgState) -> bool {
     /* Recharge things */
     if borg_recharging(st) {
         return true;
@@ -1428,7 +1428,7 @@ fn check_recharge(st: &mut BorgState) -> bool {
     false
 }
 
-fn check_drop_junk(st: &mut BorgState) -> bool {
+fn dungeon_drop_junk(st: &mut BorgState) -> bool {
     /* Drop junk */
     if borg_drop_junk(st) {
         return true;
@@ -1436,7 +1436,7 @@ fn check_drop_junk(st: &mut BorgState) -> bool {
     false
 }
 
-fn check_drop_hole(st: &mut BorgState) -> bool {
+fn dungeon_drop_hole(st: &mut BorgState) -> bool {
     /* Drop items to make space */
     if borg_drop_hole(st, false) {
         return true;
@@ -1444,7 +1444,7 @@ fn check_drop_hole(st: &mut BorgState) -> bool {
     false
 }
 
-fn check_drop_slow(st: &mut BorgState) -> bool {
+fn dungeon_drop_slow(st: &mut BorgState) -> bool {
     /* Drop items if we are slow */
     if borg_drop_slow(st) {
         return true;
@@ -1452,7 +1452,7 @@ fn check_drop_slow(st: &mut BorgState) -> bool {
     false
 }
 
-fn check_continue_take_far(st: &mut BorgState) -> bool {
+fn dungeon_continue_take_far(st: &mut BorgState) -> bool {
     /*** Flow towards objects ***/
 
     /* Continue flowing towards objects */
@@ -1462,7 +1462,7 @@ fn check_continue_take_far(st: &mut BorgState) -> bool {
     false
 }
 
-fn check_take_far_250(st: &mut BorgState) -> bool {
+fn dungeon_take_far_250(st: &mut BorgState) -> bool {
     /* Find a (viewable) object */
     if borg_flow_take(st, true, 250) {
         return true;
@@ -1470,14 +1470,14 @@ fn check_take_far_250(st: &mut BorgState) -> bool {
     false
 }
 
-fn check_vein_far_250(st: &mut BorgState) -> bool {
+fn dungeon_vein_far_250(st: &mut BorgState) -> bool {
     if borg_flow_vein(st, true, 250) {
         return true;
     }
     false
 }
 
-fn check_leave_level_goal(st: &mut BorgState) -> bool {
+fn dungeon_leave_level_goal(st: &mut BorgState) -> bool {
     /*** Leave the level XXX XXX XXX ***/
 
     /* Leave the level */
@@ -1520,7 +1520,7 @@ fn check_leave_level_goal(st: &mut BorgState) -> bool {
     false
 }
 
-fn check_power_dive(st: &mut BorgState) -> bool {
+fn dungeon_power_dive(st: &mut BorgState) -> bool {
     /* Power dive if I am playing too shallow
      * This is also seen in leave_level().  If
      * this formula is modified here, change it
@@ -1556,7 +1556,7 @@ fn check_power_dive(st: &mut BorgState) -> bool {
     false
 }
 
-fn check_continue_misc(st: &mut BorgState) -> bool {
+fn dungeon_continue_misc(st: &mut BorgState) -> bool {
     /*** Exploration ***/
 
     /* Continue flowing (see below) */
@@ -1566,7 +1566,7 @@ fn check_continue_misc(st: &mut BorgState) -> bool {
     false
 }
 
-fn check_continue_dark(st: &mut BorgState) -> bool {
+fn dungeon_continue_dark(st: &mut BorgState) -> bool {
     /* Continue flowing (see below) */
     if borg_flow_old(st, GOAL_DARK) {
         return true;
@@ -1574,7 +1574,7 @@ fn check_continue_dark(st: &mut BorgState) -> bool {
     false
 }
 
-fn check_continue_xtra(st: &mut BorgState) -> bool {
+fn dungeon_continue_xtra(st: &mut BorgState) -> bool {
     /* Continue flowing (see below) */
     if borg_flow_old(st, GOAL_XTRA) {
         return true;
@@ -1582,7 +1582,7 @@ fn check_continue_xtra(st: &mut BorgState) -> bool {
     false
 }
 
-fn check_continue_bore(st: &mut BorgState) -> bool {
+fn dungeon_continue_bore(st: &mut BorgState) -> bool {
     /* Continue flowing (see below) */
     if borg_flow_old(st, GOAL_BORE) {
         return true;
@@ -1590,14 +1590,14 @@ fn check_continue_bore(st: &mut BorgState) -> bool {
     false
 }
 
-fn check_continue_vault(st: &mut BorgState) -> bool {
+fn dungeon_continue_vault(st: &mut BorgState) -> bool {
     if borg_flow_old(st, GOAL_VAULT) {
         return true;
     }
     false
 }
 
-fn check_vault(st: &mut BorgState) -> bool {
+fn dungeon_vault(st: &mut BorgState) -> bool {
     /*** Explore the dungeon ***/
 
     if st.borg.status.vault {
@@ -1632,7 +1632,7 @@ fn check_vault(st: &mut BorgState) -> bool {
     false
 }
 
-fn check_kill_old(st: &mut BorgState) -> bool {
+fn dungeon_kill_old(st: &mut BorgState) -> bool {
     /* Chase old monsters */
     if borg_flow_kill(st, false, 250) {
         return true;
@@ -1640,7 +1640,7 @@ fn check_kill_old(st: &mut BorgState) -> bool {
     false
 }
 
-fn check_take_old(st: &mut BorgState) -> bool {
+fn dungeon_take_old(st: &mut BorgState) -> bool {
     /* Chase old objects */
     if borg_flow_take(st, false, 250) {
         return true;
@@ -1648,14 +1648,14 @@ fn check_take_old(st: &mut BorgState) -> bool {
     false
 }
 
-fn check_vein_old(st: &mut BorgState) -> bool {
+fn dungeon_vein_old(st: &mut BorgState) -> bool {
     if borg_flow_vein(st, false, 250) {
         return true;
     }
     false
 }
 
-fn check_dark_close(st: &mut BorgState) -> bool {
+fn dungeon_dark_close(st: &mut BorgState) -> bool {
     /* Explore interesting grids */
     if borg_flow_dark(st, true) {
         return true;
@@ -1663,7 +1663,7 @@ fn check_dark_close(st: &mut BorgState) -> bool {
     false
 }
 
-fn check_leave_level_unless_scumming(st: &mut BorgState) -> bool {
+fn dungeon_leave_level_unless_scumming(st: &mut BorgState) -> bool {
     /* Leave the level (if needed) */
     if st.borg.tr(BI_GOLD) < st.cfg(BORG_MONEY_SCUM_AMOUNT)
         && st.cfg(BORG_MONEY_SCUM_AMOUNT) != 0
@@ -1677,7 +1677,7 @@ fn check_leave_level_unless_scumming(st: &mut BorgState) -> bool {
     false
 }
 
-fn check_dark_far(st: &mut BorgState) -> bool {
+fn dungeon_dark_far(st: &mut BorgState) -> bool {
     /* Explore interesting grids */
     if borg_flow_dark(st, false) {
         return true;
@@ -1685,7 +1685,7 @@ fn check_dark_far(st: &mut BorgState) -> bool {
     false
 }
 
-fn check_visit_shops(st: &mut BorgState) -> bool {
+fn dungeon_visit_shops(st: &mut BorgState) -> bool {
     /*** Deal with shops ***/
 
     /* Visit the shops */
@@ -1700,7 +1700,7 @@ fn check_visit_shops(st: &mut BorgState) -> bool {
     false
 }
 
-fn check_play_magic(st: &mut BorgState) -> bool {
+fn dungeon_play_magic(st: &mut BorgState) -> bool {
     /*** Leave the Level ***/
 
     /* Study/Test boring spells/prayers */
@@ -1710,7 +1710,7 @@ fn check_play_magic(st: &mut BorgState) -> bool {
     false
 }
 
-fn check_door_light_first(st: &mut BorgState) -> bool {
+fn dungeon_door_light_first(st: &mut BorgState) -> bool {
     /* Search for secret door via spell before spastic */
     if check_light_for_doors(st) {
         return true;
@@ -1718,7 +1718,7 @@ fn check_door_light_first(st: &mut BorgState) -> bool {
     false
 }
 
-fn check_spastic_close(st: &mut BorgState) -> bool {
+fn dungeon_spastic_close(st: &mut BorgState) -> bool {
     /* Search for secret doors */
     if borg_flow_spastic(st, false) {
         return true;
@@ -1726,7 +1726,7 @@ fn check_spastic_close(st: &mut BorgState) -> bool {
     false
 }
 
-fn check_kill_direct_first(st: &mut BorgState) -> bool {
+fn dungeon_kill_direct_first(st: &mut BorgState) -> bool {
     /* Flow directly to a monster if not able to be spastic */
     if borg_flow_kill_direct(st, false) {
         return true;
@@ -1734,7 +1734,7 @@ fn check_kill_direct_first(st: &mut BorgState) -> bool {
     false
 }
 
-fn check_wear_recharge(st: &mut BorgState) -> bool {
+fn dungeon_wear_recharge(st: &mut BorgState) -> bool {
     /* Recharge items before leaving the level */
     if borg_wear_recharge(st) {
         return true;
@@ -1742,7 +1742,7 @@ fn check_wear_recharge(st: &mut BorgState) -> bool {
     false
 }
 
-fn check_leave_level_or_scum(st: &mut BorgState) -> bool {
+fn dungeon_leave_level_or_scum(st: &mut BorgState) -> bool {
     /* Leave the level (if possible) */
     if st.borg.tr(BI_GOLD) < st.cfg(BORG_MONEY_SCUM_AMOUNT)
         && st.cfg(BORG_MONEY_SCUM_AMOUNT) != 0
@@ -1761,7 +1761,7 @@ fn check_leave_level_or_scum(st: &mut BorgState) -> bool {
     false
 }
 
-fn check_door_light(st: &mut BorgState) -> bool {
+fn dungeon_door_light(st: &mut BorgState) -> bool {
     /* Search for secret door via spell before spastic */
     if check_light_for_doors(st) {
         return true;
@@ -1769,7 +1769,7 @@ fn check_door_light(st: &mut BorgState) -> bool {
     false
 }
 
-fn check_spastic(st: &mut BorgState) -> bool {
+fn dungeon_spastic(st: &mut BorgState) -> bool {
     /* Search for secret doors */
     if borg_flow_spastic(st, true) {
         return true;
@@ -1777,7 +1777,7 @@ fn check_spastic(st: &mut BorgState) -> bool {
     false
 }
 
-fn check_kill_direct(st: &mut BorgState) -> bool {
+fn dungeon_kill_direct(st: &mut BorgState) -> bool {
     /* Flow directly to a monster if not able to be spastic */
     if borg_flow_kill_direct(st, false) {
         return true;
@@ -1785,7 +1785,7 @@ fn check_kill_direct(st: &mut BorgState) -> bool {
     false
 }
 
-fn check_wait_for_recall(st: &mut BorgState) -> bool {
+fn dungeon_wait_for_recall(st: &mut BorgState) -> bool {
     /*** Wait for recall ***/
 
     /* Wait for recall, unless in danger */
@@ -1804,7 +1804,7 @@ fn check_wait_for_recall(st: &mut BorgState) -> bool {
     false
 }
 
-fn check_reset_stale_level(st: &mut BorgState) -> bool {
+fn dungeon_reset_stale_level(st: &mut BorgState) -> bool {
     /*** Nothing to do ***/
 
     /* Twitching in town can be fatal.  Really he should not become twitchy
@@ -1820,13 +1820,13 @@ fn check_reset_stale_level(st: &mut BorgState) -> bool {
     false
 }
 
-fn check_no_retreat_5(st: &mut BorgState) -> bool {
+fn dungeon_no_retreat_5(st: &mut BorgState) -> bool {
     /* Set a flag that the borg is  not allowed to retreat for 5 rounds */
     st.borg.no_retreat = 5;
     false
 }
 
-fn check_boost_bravery_1(st: &mut BorgState) -> bool {
+fn dungeon_boost_bravery_1(st: &mut BorgState) -> bool {
     /* Boost slightly */
     let to = st.borg.tr(BI_CURHP).wrapping_mul(2);
     if i32::from(st.borg.avoidance) < to && boost_bravery(st, 1, to, |_| {}) {
@@ -1835,13 +1835,13 @@ fn check_boost_bravery_1(st: &mut BorgState) -> bool {
     false
 }
 
-fn check_count_twitch_phase(st: &mut BorgState) -> bool {
+fn dungeon_count_twitch_phase(st: &mut BorgState) -> bool {
     /* try phase before boosting bravery further and acting goofy */
     st.borg.times_twitch = st.borg.times_twitch.wrapping_add(1);
     false
 }
 
-fn check_twitch_phase(st: &mut BorgState) -> bool {
+fn dungeon_twitch_phase(st: &mut BorgState) -> bool {
     /* Phase to get out of being twitchy up to 3 times per level. */
     if st.borg.times_twitch < 3 {
         borg_note(st, "# Considering Phase (twitchy)");
@@ -1869,14 +1869,14 @@ fn check_twitch_phase(st: &mut BorgState) -> bool {
     false
 }
 
-fn check_no_retreat_10(st: &mut BorgState) -> bool {
+fn dungeon_no_retreat_10(st: &mut BorgState) -> bool {
     /* Set a flag that the borg is not allowed */
     /*  to retreat for 10 rounds */
     st.borg.no_retreat = 10;
     false
 }
 
-fn check_boost_bravery_2(st: &mut BorgState) -> bool {
+fn dungeon_boost_bravery_2(st: &mut BorgState) -> bool {
     /* Boost some more */
     let to = st.borg.tr(BI_MAXHP).wrapping_mul(4);
     if i32::from(st.borg.avoidance) < to && boost_bravery(st, 2, to, |_| {}) {
@@ -1885,7 +1885,7 @@ fn check_boost_bravery_2(st: &mut BorgState) -> bool {
     false
 }
 
-fn check_boost_bravery_3(st: &mut BorgState) -> bool {
+fn dungeon_boost_bravery_3(st: &mut BorgState) -> bool {
     /* Boost a lot */
     if st.borg.avoidance < 30000
         && boost_bravery(st, 3, 30000, |st| {
@@ -1936,13 +1936,13 @@ fn check_boost_bravery_3(st: &mut BorgState) -> bool {
     false
 }
 
-fn check_count_twitch_teleport(st: &mut BorgState) -> bool {
+fn dungeon_count_twitch_teleport(st: &mut BorgState) -> bool {
     /* try teleporting before acting goofy */
     st.borg.times_twitch = st.borg.times_twitch.wrapping_add(1);
     false
 }
 
-fn check_twitch_teleport(st: &mut BorgState) -> bool {
+fn dungeon_twitch_teleport(st: &mut BorgState) -> bool {
     /* Teleport to get out of being twitchy up to 5 times per level. */
     if st.borg.times_twitch < 5 {
         /* Teleport */
@@ -1976,7 +1976,7 @@ fn check_twitch_teleport(st: &mut BorgState) -> bool {
     false
 }
 
-fn check_twitch_recall(st: &mut BorgState) -> bool {
+fn dungeon_twitch_recall(st: &mut BorgState) -> bool {
     /* Recall to town */
     if st.borg.tr(BI_CDEPTH) != 0 && borg_recall(st) {
         /* Note */
@@ -1988,7 +1988,7 @@ fn check_twitch_recall(st: &mut BorgState) -> bool {
     false
 }
 
-fn check_jumpstart(st: &mut BorgState) -> bool {
+fn dungeon_jumpstart(st: &mut BorgState) -> bool {
     /* Reset multiple factors to jumpstart the borg */
     st.borg.mon.unique = 0;
     st.borg.mon.scary = false;
@@ -2006,7 +2006,7 @@ fn check_jumpstart(st: &mut BorgState) -> bool {
     false
 }
 
-fn check_dig_to_center(st: &mut BorgState) -> bool {
+fn dungeon_dig_to_center(st: &mut BorgState) -> bool {
     /* Attempt to dig to the center of the dungeon */
     if borg_flow_kill_direct(st, true) {
         return true;
@@ -2014,7 +2014,7 @@ fn check_dig_to_center(st: &mut BorgState) -> bool {
     false
 }
 
-fn check_twitchy(st: &mut BorgState) -> bool {
+fn dungeon_twitchy(st: &mut BorgState) -> bool {
     /* Twitch around */
     if borg_twitchy(st) {
         return true;

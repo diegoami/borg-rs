@@ -162,6 +162,11 @@ class RatchetTests(unittest.TestCase):
         rules = {"keypress": [{"file": "borg_x.rs", "fn": "prompt", "reason": "r"}]}
         self.assertEqual(self.count(code, "keypress", rules), 1)
 
+    def test_exception_by_function_pattern(self):
+        code = "fn dungeon_a(st: &mut BorgState) {}\nfn dungeon_b(st: &mut BorgState) {}\nfn other(st: &mut BorgState) {}\n"
+        rules = {"fn_mut_state": [{"file": "borg_x.rs", "fn": "dungeon_*", "reason": "r"}]}
+        self.assertEqual(self.count(code, "fn_mut_state", rules), 1)
+
     def test_goal_writes(self):
         code = '''fn f(st: &mut S) {
             st.borg.goal.type_0 = 1;

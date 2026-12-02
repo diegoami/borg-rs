@@ -6,6 +6,21 @@
         "file": "borg_execute.rs",
         "fn": "borg_execute",
         "reason": "the executor queues keys into the state's key queue"
+      },
+      {
+        "file": "borg_think.rs",
+        "fn": "think_*",
+        "reason": "O2: the checks of a think are the statements of a function that took &mut BorgState; O6 narrows them to update, decide and act"
+      },
+      {
+        "file": "borg_think_dungeon.rs",
+        "fn": "dungeon_*",
+        "reason": "O2: the checks of a think are the statements of a function that took &mut BorgState; O6 narrows them to update, decide and act"
+      },
+      {
+        "file": "borg_think_store.rs",
+        "fn": "store_*",
+        "reason": "O2: the checks of a think are the statements of a function that took &mut BorgState; O6 narrows them to update, decide and act"
       }
     ],
     "keypress": [
