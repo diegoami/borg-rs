@@ -52,13 +52,14 @@ ENTRIES = (
     "swap_value", "swap_preference", "swap_check", "swap_enchant",
     "shop_urgency", "shop_guard", "shop_plan", "sell_greed", "sell_count_check",
     "junk_guard", "junk_value", "junk_preference",
+    "disposal_check", "disposal_value", "disposal_rank",
 )
 SAVED_COVERAGE = frozenset({
     "minimum_late", "pack_encumbrance", "swap_value", "swap_preference", "swap_enchant",
     "rod_rest", "elemental_spell", "summon_threat", "breath_threat", "special_spell_threat",
     "back_away_danger", "ammo_choice", "defence_improvement", "resistance_projection",
     "attack_wait_effects", "device_failure", "device_readiness", "activation_match", "backup_swap",
-    "recall_wait", "junk_value", "junk_preference",
+    "recall_wait", "junk_value", "junk_preference", "disposal_value", "disposal_rank",
 })
 OPTIONAL_DUNGEON_COVERAGE = frozenset({"money_rest", "money_movement", "excavation_plan"})
 FORMULA_COVERAGE = frozenset({"formula_adjustments", "book_power"})
@@ -78,7 +79,8 @@ DUNGEON_PHASE_ACTIONS = {
     "BraveExplore": 13,
 }
 DUNGEON_PHASE_EFFECTS = tuple(f"dungeon_{phase}" for phase in DUNGEON_PHASE_ACTIONS)
-SAVED_EFFECTS = ("junk_trial", "junk_command", "clear_combat_waiting", "wear_trial", "wear_command", "flow_tie_draw", "flow_cache_reset", "recall_wait",
+SAVED_EFFECTS = ("junk_trial", "junk_command", "disposal_trial",
+                 "disposal_Space", "disposal_Overweight_consume", "disposal_Overweight_drop", "clear_combat_waiting", "wear_trial", "wear_command", "flow_tie_draw", "flow_cache_reset", "recall_wait",
                  "trade_Buy", "trade_Sell", "trade_TakeFromHome", "trade_DepositAtHome",
                  "command_Buy", "command_Sell", "command_TakeFromHome", "command_DepositAtHome",
                  *DUNGEON_PHASE_EFFECTS)
@@ -369,6 +371,8 @@ def effect_receipt(path, policy_calls):
                            "trade_trial", "trade_Buy", "trade_Sell", "trade_TakeFromHome",
                            "trade_DepositAtHome", "trade_command", "command_Buy", "command_Sell",
                            "command_TakeFromHome", "command_DepositAtHome", "flow_tie_draw", "flow_cache_reset",
+                           "disposal_trial", "disposal_Space", "disposal_Overweight",
+                           "disposal_Overweight_consume", "disposal_Overweight_drop",
                            "recall_wait", "dungeon_phase", "level_timeout", *DUNGEON_PHASE_EFFECTS), 0)
     with path.open() as stream:
         rows = (json.loads(line) for line in stream)
@@ -416,6 +420,17 @@ def effect_receipt(path, policy_calls):
                         or not 0 <= before <= mask or raised != mask or restored != before):
                     raise ValueError(f"{path}: resistance projection did not restore its flags")
                 counts[kind] += 1
+            elif kind == "disposal_trial":
+                if event["path"] not in ("Space", "Overweight") or event["restored"] is not True:
+                    raise ValueError(f"{path}: disposal trial did not restore its slot")
+                counts[kind] += 1
+            elif kind == "disposal_command":
+                route, consumed = event["path"], event["consumed"]
+                if route not in ("Space", "Overweight") or type(consumed) is not bool or event["queued"] is not True:
+                    raise ValueError(f"{path}: selected disposal did not queue its effect")
+                counts[f"disposal_{route}"] += 1
+                if route == "Overweight":
+                    counts["disposal_Overweight_consume" if consumed else "disposal_Overweight_drop"] += 1
             elif kind == "junk_trial":
                 if event["restored"] is not True:
                     raise ValueError(f"{path}: junk trial did not restore its slot")
@@ -535,6 +550,7 @@ def effect_receipt(path, policy_calls):
                            ("resistance_projection", "resistance_projection"),
                            ("combat_wait", "attack_wait_effects"),
                            ("junk_trial", "junk_preference"),
+                           ("disposal_trial", "disposal_rank"),
                            ("wear_trial", "wear_preference"),
                            ("trade_trial", "trade_preference"),
                            ("trade_command", "trade_keys"),
@@ -587,6 +603,12 @@ def comparison(paths, builds, diff, output, outcomes, planned_cells, required_en
                         messages = (directory / "messages.log").read_bytes()
                         if messages.count(b"# Dropping junk ") != effects["counts"]["junk_command"]:
                             raise ValueError(f"{directory}: expected one queue for each selected junk drop")
+                        selections = [line for line in messages.splitlines() if b"# Junking " in line]
+                        if "disposal_Space" in required_effects:
+                            for route, reason in (("Space", b" gold (full)"), ("Overweight", b" power (slow)")):
+                                notes = sum(reason in line for line in selections)
+                                if notes != effects["counts"][f"disposal_{route}"]:
+                                    raise ValueError(f"{directory}: expected one queue for each {route} selection")
                     row["arms"][arm]["effects"] = effects
                     effect_coverage[arm].update(effects["counts"])
                     row["arms"][arm]["policy_calls"] = counts
@@ -768,6 +790,14 @@ def saved_controls(builds, output, jobs):
         SavedControl(614, 5, 3, 1000, 45000, depth=65,
                      required_message=b"# Dropping junk ",
                      required_escape_stages=("TierSixPhase", "TierSixTeleport", "ShootAndScoot")),
+        SavedControl(
+            4002, 1, 2, 1_000_029, 1_050_029, depth=11,
+            required_message=b" power (slow)",
+            captured_save=CapturedSave(
+                ROOT / "harness/saves/captured-extended/ext-druid-checkpoint-000001-t0001000029.save",
+                "de59e7da32131e85a7c6d2aa105bbe3acc7f5a9714158af9f9be83818c06ca2d",
+            ),
+        ),
         SavedControl(
             2007, 0, 0, 3_000_001, 3_010_001, depth=78,
             required_message=b"# Resting to recharge a rod...",

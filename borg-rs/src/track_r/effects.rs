@@ -1,5 +1,6 @@
 //! Ordered observations made at the native boundary after a draw or effect.
 
+use super::disposal::DisposalPath;
 use std::io::{self, Write};
 
 use super::caution::{CautionAction, CautionGoal, CautionResponse, GoalEffect, MoveEffect, StairChange, StairRule};
@@ -36,6 +37,8 @@ pub(crate) enum Effect {
     RecoveryDraw(i32),
     CombatHealingDraw(i32),
     AttackRoll { draw: i32, threshold: i32 },
+    DisposalTrial { path: DisposalPath, restored: bool },
+    DisposalCommand { path: DisposalPath, consumed: bool, queued: bool },
     JunkTrial { restored: bool },
     JunkCommand { queue_matches: bool },
     WearTrial { pack_restored: bool, equipment_restored: bool, hole_quantity: u8 },
@@ -82,6 +85,12 @@ impl Effect {
             }
             Self::AttackRoll { draw, threshold } => {
                 writeln!(out, "{{\"event\":\"attack_roll\",\"draw\":{draw},\"threshold\":{threshold}}}")
+            }
+            Self::DisposalTrial { path, restored } => {
+                writeln!(out, "{{\"event\":\"disposal_trial\",\"path\":\"{path:?}\",\"restored\":{restored}}}")
+            }
+            Self::DisposalCommand { path, consumed, queued } => {
+                writeln!(out, "{{\"event\":\"disposal_command\",\"path\":\"{path:?}\",\"consumed\":{consumed},\"queued\":{queued}}}")
             }
             Self::JunkTrial { restored } => {
                 writeln!(out, "{{\"event\":\"junk_trial\",\"restored\":{restored}}}")

@@ -24,7 +24,10 @@ class GateTests(unittest.TestCase):
             (directory / "user/borg.txt").write_text("stock")
             for stream in STREAMS:
                 (directory / stream).write_text("stream")
-            (directory / "messages.log").write_text("# Dropping junk item\n")
+            (directory / "messages.log").write_text(
+                "# Dropping junk item\n# Junking 0 gold (full)\n"
+                "# Junking 0 power (slow) value 1\n# Junking 0 power (slow) value 1\n"
+            )
         for arm in ARMS[1:]:
             self.write_receipt(arm, 42)
             self.write_effects(arm)
@@ -35,6 +38,7 @@ class GateTests(unittest.TestCase):
         entries["combat_healing_roll"]["calls"] = 1
         entries["attack_roll"]["calls"] = 1
         entries["junk_preference"]["calls"] = 1
+        entries["disposal_rank"]["calls"] = 3
         entries["wear_preference"]["calls"] = 1
         entries["trade_preference"]["calls"] = 4
         entries["trade_keys"]["calls"] = 4
@@ -100,6 +104,10 @@ class GateTests(unittest.TestCase):
             {"event": "combat_wait", "effect": "NoteMonster"},
             {"event": "combat_wait", "effect": "SetWaiting"},
             {"event": "clear_combat_waiting", "waiting": False},
+            *({"event": "disposal_trial", "path": path, "restored": True}
+              for path in ("Space", "Overweight", "Overweight")),
+            *({"event": "disposal_command", "path": path, "consumed": consumed, "queued": True}
+              for path, consumed in (("Space", False), ("Overweight", True), ("Overweight", False))),
             {"event": "junk_trial", "restored": True},
             {"event": "junk_command", "queue_matches": True},
             {"event": "wear_trial", "pack_restored": True, "equipment_restored": True, "hole_quantity": 0},

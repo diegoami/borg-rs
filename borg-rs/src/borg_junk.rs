@@ -46,7 +46,7 @@ use crate::headers::list_terrain_h::FEAT_FLOOR;
 use crate::headers::list_tvals_h::*;
 use crate::headers::ui_event_h::keycode_t;
 use crate::state::BorgState;
-use crate::track_r::{self, effects::Effect, junk::{JunkGuard, JunkValue}};
+use crate::track_r::{self, disposal::{DisposalCheck, DisposalPath, DisposalValue, KnowledgeKind, PotionClass, PotionStat, ReserveReason, StackPricing}, effects::Effect, junk::{JunkGuard, JunkValue}};
 
 /// `CLASS_WARRIOR` .. `CLASS_RANGER` (player-calcs.h class indexes)
 const CLASS_WARRIOR: i32 = 0;
@@ -153,21 +153,6 @@ fn add_long(value: i32, n: i64) -> i32 {
     (i64::from(value) + n) as i32
 }
 
-/// `iqty * n` with a `long` constant, stored into an `int32_t`.
-fn qty_long(item: &borg_item, n: i64) -> i32 {
-    (i64::from(item.iqty) * n) as i32
-}
-
-/// `iqty * v` in C `int` arithmetic.
-fn qty_int(item: &borg_item, v: i32) -> i32 {
-    i32::from(item.iqty).wrapping_mul(v)
-}
-
-/// `trait * n` with a `long` constant, stored into an `int32_t`.
-fn trait_long(st: &BorgState, t: u32, n: i64) -> i32 {
-    (i64::from(st.borg.tr(t)) * n) as i32
-}
-
 /// The item gives a bonus to a stat (`modifiers[OBJ_MOD_STR..CON] > 0`).
 fn stat_bonus(item: &borg_item) -> bool {
     [OBJ_MOD_STR, OBJ_MOD_INT, OBJ_MOD_WIS, OBJ_MOD_DEX, OBJ_MOD_CON]
@@ -244,7 +229,13 @@ pub fn borg_destroy_floor(st: &mut BorgState) -> bool {
 fn borg_consume(st: &mut BorgState, i: i32) -> bool {
     let item = st.items.items[i as usize];
     let sval = i32::from(item.sval);
-    let class = st.borg.tr(BI_CLASS);
+    let class = match st.borg.tr(BI_CLASS) {
+        CLASS_MAGE => PotionClass::Mage,
+        CLASS_DRUID => PotionClass::Druid,
+        CLASS_PRIEST => PotionClass::Priest,
+        CLASS_NECROMANCER => PotionClass::Necromancer,
+        _ => PotionClass::Other,
+    };
     let v = &st.item_val;
 
     if !item.aware {
@@ -289,81 +280,26 @@ fn borg_consume(st: &mut BorgState, i: i32) -> bool {
                 v.sv_potion_inc_dex2,
                 v.sv_potion_inc_con2,
             );
+            let accepts = |stat, current| disposal_check(DisposalCheck::ConsumeStat { stat, current, class });
             if sval == str2 {
-                /* Maxed out no need. Don't lose another stat */
-                if st.borg.tr(BI_CSTR) >= 118 {
+                if !accepts(PotionStat::Strength, st.borg.tr(BI_CSTR)) {
                     return false;
                 }
-
-                /* This class does not want to risk losing a different stat */
-                if class == CLASS_MAGE || class == CLASS_DRUID || class == CLASS_NECROMANCER {
-                    return false;
-                }
-
-                /* Otherwise, it should be ok */
                 if borg_quaff_potion(st, sval) {
                     return true;
                 }
-                /* (no break in C: falls through to the other tests) */
+                // Failed strength quaffs can fall through on colliding item IDs.
             }
 
-            if sval == int2 {
-                /* Maxed out no need. Don't lose another stat */
-                if st.borg.tr(BI_CINT) >= 118 {
-                    return false;
+            for (id, stat, trait_id) in [
+                (int2, PotionStat::Intelligence, BI_CINT),
+                (wis2, PotionStat::Wisdom, BI_CWIS),
+                (dex2, PotionStat::Dexterity, BI_CDEX),
+                (con2, PotionStat::Constitution, BI_CCON),
+            ] {
+                if sval == id {
+                    return accepts(stat, st.borg.tr(trait_id)) && borg_quaff_potion(st, sval);
                 }
-
-                /* This class does not want to risk losing a different stat */
-                if class != CLASS_MAGE && class != CLASS_NECROMANCER {
-                    return false;
-                }
-
-                /* Otherwise, it should be ok */
-                return borg_quaff_potion(st, sval);
-            }
-
-            if sval == wis2 {
-                /* Maxed out no need. Don't lose another stat */
-                if st.borg.tr(BI_CWIS) >= 118 {
-                    return false;
-                }
-
-                /* This class does not want to risk losing a different stat */
-                if class != CLASS_PRIEST && class != CLASS_DRUID {
-                    return false;
-                }
-
-                /* Otherwise, it should be ok */
-                return borg_quaff_potion(st, sval);
-            }
-
-            if sval == dex2 {
-                /* Maxed out no need. Don't lose another stat */
-                if st.borg.tr(BI_CDEX) >= 118 {
-                    return false;
-                }
-
-                /* This class does not want to risk losing a different stat */
-                if class == CLASS_MAGE
-                    || class == CLASS_PRIEST
-                    || class == CLASS_DRUID
-                    || class == CLASS_NECROMANCER
-                {
-                    return false;
-                }
-
-                /* Otherwise, it should be ok */
-                return borg_quaff_potion(st, sval);
-            }
-
-            if sval == con2 {
-                /* Maxed out no need. Don't lose another stat */
-                if st.borg.tr(BI_CCON) >= 118 {
-                    return false;
-                }
-
-                /* Otherwise, it should be ok */
-                return borg_quaff_potion(st, sval);
             }
         }
 
@@ -392,7 +328,7 @@ fn borg_consume(st: &mut BorgState, i: i32) -> bool {
             /* Check the grub */
             if grub.contains(&sval) {
                 /* Try eating the food (unless Bloated) */
-                return st.borg.tr(BI_ISFULL) == 0
+                return disposal_check(DisposalCheck::ConsumeFood { full: st.borg.tr(BI_ISFULL) != 0 })
                     && borg_eat(st, i32::from(item.tval), sval);
             }
         }
@@ -414,7 +350,7 @@ fn borg_consume(st: &mut BorgState, i: i32) -> bool {
             /* Check the grub */
             if grub.contains(&sval) {
                 /* Try eating the food (unless Bloated) */
-                return st.borg.tr(BI_ISFULL) == 0
+                return disposal_check(DisposalCheck::ConsumeFood { full: st.borg.tr(BI_ISFULL) != 0 })
                     && borg_eat(st, i32::from(item.tval), sval);
             }
         }
@@ -694,120 +630,208 @@ pub fn borg_drop_junk(st: &mut BorgState) -> bool {
 /// later" (aware items only).
 fn hole_cool_stuff(st: &BorgState, item: &borg_item) -> bool {
     let v = &st.item_val;
-    let sval = i32::from(item.sval);
-    let warrior = st.borg.tr(BI_CLASS) == CLASS_WARRIOR;
-    (is(item, TV_POTION, v.sv_potion_restore_mana) && st.borg.tr(BI_MAXSP) >= 1)
-        || is(item, TV_POTION, v.sv_potion_healing)
-        || is(item, TV_POTION, v.sv_potion_star_healing)
-        || is(item, TV_POTION, v.sv_potion_life)
-        || is(item, TV_POTION, v.sv_potion_speed)
-        || is(item, TV_SCROLL, v.sv_scroll_protection_from_evil)
-        || is(item, TV_SCROLL, v.sv_scroll_rune_of_protection)
-        || (is(item, TV_SCROLL, v.sv_scroll_teleport_level)
-            && st.borg.tr(BI_ATELEPORTLVL) < 1000)
-        || (u32::from(item.tval) == TV_ROD
-            && (sval == v.sv_rod_healing || (sval == v.sv_rod_mapping && warrior))
-            && item.iqty <= 5)
-        || (is(item, TV_WAND, v.sv_wand_teleport_away)
-            && warrior
-            && st.borg.tr(BI_ATPORTOTHER) <= 8)
-        || (is(item, TV_ROD, v.sv_rod_light) && st.borg.tr(BI_LIGHT) <= 0)
+    disposal_check(DisposalCheck::KeepSpaceSupply {
+        guaranteed: is(item, TV_POTION, v.sv_potion_healing)
+            || is(item, TV_POTION, v.sv_potion_star_healing)
+            || is(item, TV_POTION, v.sv_potion_life)
+            || is(item, TV_POTION, v.sv_potion_speed)
+            || is(item, TV_SCROLL, v.sv_scroll_protection_from_evil)
+            || is(item, TV_SCROLL, v.sv_scroll_rune_of_protection),
+        restore_mana: is(item, TV_POTION, v.sv_potion_restore_mana),
+        mana: st.borg.tr(BI_MAXSP),
+        teleport_level: is(item, TV_SCROLL, v.sv_scroll_teleport_level),
+        escape_scrolls: st.borg.tr(BI_ATELEPORTLVL),
+        healing_rod: is(item, TV_ROD, v.sv_rod_healing),
+        mapping_rod: is(item, TV_ROD, v.sv_rod_mapping),
+        quantity: item.iqty,
+        teleport_wand: is(item, TV_WAND, v.sv_wand_teleport_away),
+        teleports: st.borg.tr(BI_ATPORTOTHER),
+        warrior: st.borg.tr(BI_CLASS) == CLASS_WARRIOR,
+        light_rod: is(item, TV_ROD, v.sv_rod_light),
+        light: st.borg.tr(BI_LIGHT),
+    })
 }
 
-/// `borg_drop_hole`: the value of an aware item when the Borg is above
-/// level 35 (the `switch (item->tval)`; the `!=` chains are C's, see
-/// docs/c-bugs.md).
-fn hole_high_level_value(st: &BorgState, item: &borg_item, value: i32) -> i32 {
+fn native_disposal_check(input: DisposalCheck) -> bool {
+    use DisposalCheck::*;
+    match input {
+        BlockedTown { town_plan } => town_plan,
+        MakeSpace { full, on_floor } => full && on_floor,
+        CheckSpaceDanger { danger, hp } => danger > hp / 10,
+        CheckSpaceDangerAgain { hp, max_hp } => hp == max_hp,
+        ExcessSpaceDanger { danger, hp } => danger > (hp * 2) / 3,
+        OverweightDanger { danger, hp } => danger > hp / 20,
+        Overweight { depth, speed } => depth != 0 && speed < 110,
+        KeepProtected { desperate } => !desperate,
+        ConsumeFood { full } => !full,
+        ConsumeStat { stat, current, class } => {
+            use PotionClass::*;
+            if current >= 118 {
+                return false;
+            }
+            match stat {
+                PotionStat::Strength => !matches!(class, Mage | Druid | Necromancer),
+                PotionStat::Intelligence => matches!(class, Mage | Necromancer),
+                PotionStat::Wisdom => matches!(class, Priest | Druid),
+                PotionStat::Dexterity => !matches!(class, Mage | Priest | Druid | Necromancer),
+                PotionStat::Constitution => true,
+            }
+        }
+        KeepSpaceSupply {
+            guaranteed, restore_mana, mana, teleport_level, escape_scrolls,
+            healing_rod, mapping_rod, quantity, teleport_wand, teleports, warrior, light_rod, light,
+        } => {
+            (restore_mana && mana >= 1) || guaranteed || (teleport_level && escape_scrolls < 1000)
+                || ((healing_rod || (mapping_rod && warrior)) && quantity <= 5)
+                || (teleport_wand && warrior && teleports <= 8) || (light_rod && light <= 0)
+        }
+        KeepFood { food, supply } => food && supply < 5,
+        KeepOverweightRod { light_rod, healing_rod, light } => (light_rod && light <= 0) || healing_rod,
+        SpaceRank { found, after, best, weight, best_weight } => {
+            !(found && after < best) && !(best == after && weight < best_weight)
+        }
+        OverweightRank { after, best } => !(after < best),
+        AcceptOverweight { found, best, baseline } => found && best >= baseline,
+        RetrySpace { desperate } => !desperate,
+    }
+}
+
+fn native_disposal_value(input: DisposalValue) -> i32 {
+    use DisposalValue::*;
+    match input {
+        Greed { gold, level, speed } => {
+            let mut greed = (i64::from(gold) / 100 + 100) as i32;
+            if greed < 500 && level > 35 { greed = 500; }
+            if greed > 25000 { greed = 25000; }
+            greed = greed.wrapping_sub((110 - speed).wrapping_mul(500));
+            if greed <= 0 { greed = 0; }
+            greed
+        }
+        AdjustWeight { mut power, value, weight, greed } => {
+            let mut price = if value < 30000 { value } else { 30000 };
+            if price < greed { price = 0; }
+            power = power.wrapping_sub(price);
+            power.wrapping_add(weight.wrapping_mul(100))
+        }
+        AdjustSpace { power, mut value, town_without_food } => {
+            value /= 100;
+            if town_without_food { value /= 500; }
+            power.wrapping_sub(value)
+        }
+        SpaceBoost { mut value, stat, ammo, missiles, depth } => {
+            if stat { value = add_long(value, 20000); }
+            if ammo && value > 0 && missiles <= 35 && depth >= 1 {
+                value = add_long(value, 5000);
+            }
+            value
+        }
+        SpaceReserve(reason) => match reason {
+            ReserveReason::BootsOrWeapon => 10000,
+            ReserveReason::Runes => 5000,
+            ReserveReason::DesperatePass => 7000,
+            ReserveReason::RandomEgo => 10000,
+        },
+        UnknownDepth { depth, kind, value } => match kind {
+            KnowledgeKind::Jewelry => (i64::from(depth) * 5000) as i32,
+            KnowledgeKind::Rod => (i64::from(depth) * 3000) as i32,
+            KnowledgeKind::Device => (i64::from(depth) * 2000) as i32,
+            KnowledgeKind::Consumable => (i64::from(depth) * 500) as i32,
+            KnowledgeKind::Food => (i64::from(depth) * 10) as i32,
+            _ => value,
+        },
+        UnidentifiedValue { value, kind } => match kind {
+            KnowledgeKind::Ammo => add_long(value, 100),
+            KnowledgeKind::Bow => add_long(value, 20000),
+            KnowledgeKind::Digger => add_long(value, 10),
+            KnowledgeKind::Weapon => add_long(value, 10000),
+            KnowledgeKind::Armor => add_long(value, 15000),
+            KnowledgeKind::Jewelry => add_long(value, 5000),
+            KnowledgeKind::Device => add_long(value, 1000),
+            _ => value,
+        },
+        StackPrice { quantity, unit, pricing } => {
+            let qty = |value: i32| i32::from(quantity).wrapping_mul(value);
+            let reserve = |value: i64| (i64::from(quantity) * value) as i32;
+            use StackPricing::*;
+            match pricing {
+                Standard => qty(unit),
+                Ring => qty(unit).wrapping_mul(10),
+                Gear => qty(unit).wrapping_mul(5),
+                Cloak { random_ego } => if random_ego { reserve(300000) } else { qty(unit) },
+                Rod { reserve: keep } => if keep { reserve(300000) } else { qty(unit) },
+                Staff { always, strong, strong_charges, destroys, destruction_charges } => {
+                    if always || (strong && strong_charges < 2) || (destroys && destruction_charges < 2) {
+                        reserve(300000)
+                    } else { qty(unit / 2) }
+                }
+                Wand { reserve: keep } => if keep { reserve(300000) } else { qty(unit / 2) },
+                Scroll { reserve: keep } => if keep { reserve(30000) } else { qty(unit / 10) },
+                Potion { reserve: keep } => if keep { reserve(300000) } else { qty(unit / 10) },
+                Other => qty(unit / 3),
+            }
+        },
+    }
+}
+
+fn disposal_check(input: DisposalCheck) -> bool {
+    track_r::disposal_check(input, native_disposal_check)
+}
+
+fn disposal_value(input: DisposalValue) -> i32 {
+    track_r::disposal_value(input, native_disposal_value)
+}
+
+fn hole_stack_pricing(st: &BorgState, item: &borg_item) -> StackPricing {
     let v = &st.item_val;
     let sval = i32::from(item.sval);
     match u32::from(item.tval) {
-        /* rings are under valued. */
-        TV_RING => qty_int(item, value).wrapping_mul(10),
-
+        TV_RING => StackPricing::Ring,
         TV_AMULET | TV_BOW | TV_HAFTED | TV_POLEARM | TV_SWORD | TV_BOOTS | TV_GLOVES
-        | TV_HELM | TV_CROWN | TV_SHIELD | TV_SOFT_ARMOR | TV_HARD_ARMOR | TV_DRAG_ARMOR => {
-            qty_int(item, value).wrapping_mul(5)
-        }
+        | TV_HELM | TV_CROWN | TV_SHIELD | TV_SOFT_ARMOR | TV_HARD_ARMOR | TV_DRAG_ARMOR => StackPricing::Gear,
+        TV_CLOAK => StackPricing::Cloak {
+            random_ego: item.ego_idx != 0 && borg_ego_has_random_power(usize::from(item.ego_idx)),
+        },
+        TV_ROD => StackPricing::Rod {
+            reserve: [v.sv_rod_drain_life, v.sv_rod_acid_ball, v.sv_rod_elec_ball,
+                v.sv_rod_fire_ball, v.sv_rod_cold_ball].contains(&sval),
+        },
+        TV_STAFF => StackPricing::Staff {
+            always: sval == v.sv_staff_dispel_evil,
+            strong: sval == v.sv_staff_power || sval == v.sv_staff_holiness,
+            strong_charges: st.borg.tr(BI_GOOD_S_CHG),
+            destroys: sval == v.sv_staff_destruction,
+            destruction_charges: st.borg.tr(BI_ASTFDEST),
+        },
+        TV_WAND => StackPricing::Wand {
+            reserve: [v.sv_wand_drain_life, v.sv_wand_teleport_away, v.sv_wand_acid_ball,
+                v.sv_wand_elec_ball, v.sv_wand_fire_ball, v.sv_wand_cold_ball, v.sv_wand_annihilation,
+                v.sv_wand_dragon_fire, v.sv_wand_dragon_cold].contains(&sval),
+        },
+        TV_SCROLL => StackPricing::Scroll {
+            reserve: sval == v.sv_scroll_protection_from_evil || sval == v.sv_scroll_rune_of_protection,
+        },
+        TV_POTION => StackPricing::Potion {
+            reserve: [v.sv_potion_healing, v.sv_potion_star_healing, v.sv_potion_life,
+                v.sv_potion_restore_mana].contains(&sval),
+        },
+        _ => StackPricing::Other,
+    }
+}
 
-        TV_CLOAK => {
-            if item.ego_idx != 0 && borg_ego_has_random_power(usize::from(item.ego_idx)) {
-                qty_long(item, 300000)
-            } else {
-                qty_int(item, value)
-            }
-        }
-
-        TV_ROD => {
-            /* BIG HACK! don't crush cool stuff. */
-            if (sval == v.sv_rod_drain_life)
-                || (sval == v.sv_rod_acid_ball)
-                || (sval == v.sv_rod_elec_ball)
-                || (sval == v.sv_rod_fire_ball)
-                || (sval == v.sv_rod_cold_ball)
-            {
-                qty_long(item, 300000) /* value at 30k */
-            } else {
-                qty_int(item, value)
-            }
-        }
-
-        TV_STAFF => {
-            /* BIG HACK! don't crush cool stuff. */
-            if sval == v.sv_staff_dispel_evil
-                || ((sval == v.sv_staff_power || sval == v.sv_staff_holiness)
-                    && st.borg.tr(BI_GOOD_S_CHG) < 2)
-                || (sval == v.sv_staff_destruction && st.borg.tr(BI_ASTFDEST) < 2)
-            {
-                qty_long(item, 300000) /* value at 30k */
-            } else {
-                qty_int(item, value / 2)
-            }
-        }
-
-        TV_WAND => {
-            /* BIG HACK! don't crush cool stuff. */
-            if (sval == v.sv_wand_drain_life)
-                || (sval == v.sv_wand_teleport_away)
-                || (sval == v.sv_wand_acid_ball)
-                || (sval == v.sv_wand_elec_ball)
-                || (sval == v.sv_wand_fire_ball)
-                || (sval == v.sv_wand_cold_ball)
-                || (sval == v.sv_wand_annihilation)
-                || (sval == v.sv_wand_dragon_fire)
-                || (sval == v.sv_wand_dragon_cold)
-            {
-                qty_long(item, 300000) /* value at 30k */
-            } else {
-                qty_int(item, value / 2)
-            }
-        }
-
-        /* scrolls and potions crush easy */
-        TV_SCROLL => {
-            if (sval == v.sv_scroll_protection_from_evil)
-                || (sval == v.sv_scroll_rune_of_protection)
-            {
-                qty_long(item, 30000)
-            } else {
-                qty_int(item, value / 10)
-            }
-        }
-
-        TV_POTION => {
-            /* BIG HACK! don't crush heal/mana potions.  It could be */
-            /* that we are in town and are collecting them. */
-            if (sval == v.sv_potion_healing)
-                || (sval == v.sv_potion_star_healing)
-                || (sval == v.sv_potion_life)
-                || (sval == v.sv_potion_restore_mana)
-            {
-                qty_long(item, 300000) /* value at 30k */
-            } else {
-                qty_int(item, value / 10)
-            }
-        }
-
-        _ => qty_int(item, value / 3),
+fn knowledge_kind(tval: u32) -> KnowledgeKind {
+    match tval {
+        TV_SHOT | TV_ARROW | TV_BOLT => KnowledgeKind::Ammo,
+        TV_BOW => KnowledgeKind::Bow,
+        TV_DIGGING => KnowledgeKind::Digger,
+        TV_HAFTED | TV_POLEARM | TV_SWORD => KnowledgeKind::Weapon,
+        TV_BOOTS | TV_GLOVES | TV_HELM | TV_CROWN | TV_SHIELD | TV_CLOAK
+        | TV_SOFT_ARMOR | TV_HARD_ARMOR | TV_DRAG_ARMOR => KnowledgeKind::Armor,
+        TV_AMULET | TV_RING => KnowledgeKind::Jewelry,
+        TV_ROD => KnowledgeKind::Rod,
+        TV_STAFF | TV_WAND => KnowledgeKind::Device,
+        TV_SCROLL | TV_POTION => KnowledgeKind::Consumable,
+        TV_FOOD => KnowledgeKind::Food,
+        _ => KnowledgeKind::Other,
     }
 }
 
@@ -828,29 +852,39 @@ fn hole_high_level_value(st: &BorgState, item: &borg_item, value: i32) -> i32 {
 /// If the Borg cannot find something to drop, which should only
 /// happen if he fills up with artifacts, then he will probably act
 /// rather twitchy for a while.
+fn observe_disposal_command(st: &BorgState, start: Option<usize>, path: DisposalPath, consumed: bool) {
+    if let Some(start) = start {
+        let queued = st.io.queued_since(start).next().is_some();
+        track_r::observe(Effect::DisposalCommand { path, consumed, queued });
+    }
+}
+
 pub fn borg_drop_hole(st: &mut BorgState, desperate: bool) -> bool {
-    if st.borg.tr(crate::borg_headers::borg_trait_h::BI_CDEPTH) == 0 && crate::borg_town_live::active(st) && st.cfg(crate::borg_headers::borg_h::BORG_TOWN_NO_STORES) == 0 { return false; }
+    let town_plan = st.borg.tr(BI_CDEPTH) == 0 && crate::borg_town_live::active(st)
+        && st.cfg(crate::borg_headers::borg_h::BORG_TOWN_NO_STORES) == 0;
+    if disposal_check(DisposalCheck::BlockedTown { town_plan }) {
+        return false;
+    }
     let mut b_i: i32 = -1;
     let mut b_p: i32 = 0;
     let mut b_w: i32 = 0;
 
     let mut fix = false;
 
-    /* Do not destroy items unless we need the space */
-    if st.items.items[(pack_slots(st) - 1) as usize].iqty == 0 {
+    let full = st.items.items[(pack_slots(st) - 1) as usize].iqty != 0;
+    if !disposal_check(DisposalCheck::MakeSpace { full, on_floor: full && !off_floor(st) }) {
         return false;
     }
 
-    /* only on the floor */
-    if off_floor(st) {
-        return false;
-    }
-
-    /* No crush if even slightly dangerous */
     if st.borg.tr(BI_CDEPTH) != 0
-        && (danger_here(st) > st.borg.tr(BI_CURHP) / 10
-            && (st.borg.tr(BI_CURHP) != st.borg.tr(BI_MAXHP)
-                || danger_here(st) > (st.borg.tr(BI_CURHP) * 2) / 3))
+        && disposal_check(DisposalCheck::CheckSpaceDanger {
+            danger: danger_here(st), hp: st.borg.tr(BI_CURHP),
+        })
+        && (!disposal_check(DisposalCheck::CheckSpaceDangerAgain {
+            hp: st.borg.tr(BI_CURHP), max_hp: st.borg.tr(BI_MAXHP),
+        }) || disposal_check(DisposalCheck::ExcessSpaceDanger {
+            danger: danger_here(st), hp: st.borg.tr(BI_CURHP),
+        }))
     {
         return false;
     }
@@ -873,7 +907,7 @@ pub fn borg_drop_hole(st: &mut BorgState, desperate: bool) -> bool {
         }
 
         /* skip food */
-        if tval == TV_FOOD && st.borg.tr(BI_FOOD) < 5 {
+        if disposal_check(DisposalCheck::KeepFood { food: tval == TV_FOOD, supply: st.borg.tr(BI_FOOD) }) {
             continue;
         }
 
@@ -887,57 +921,41 @@ pub fn borg_drop_hole(st: &mut BorgState, desperate: bool) -> bool {
             continue;
         }
 
-        /* Do not crush Boots, they could be SPEED */
+        let keep_protected = || disposal_check(DisposalCheck::KeepProtected { desperate });
         if tval == TV_BOOTS && !item.ident {
-            if desperate {
-                value_boost = 10000;
-            } else {
+            if keep_protected() {
                 continue;
             }
+            value_boost = disposal_value(DisposalValue::SpaceReserve(ReserveReason::BootsOrWeapon));
         }
-
-        /* Don't crush weapons if we are wielding a digger */
         if weapon_while_digging(st, &item) {
-            if desperate {
-                value_boost = 10000;
-            } else {
+            if keep_protected() {
                 continue;
             }
+            value_boost = disposal_value(DisposalValue::SpaceReserve(ReserveReason::BootsOrWeapon));
         }
-
-        /* Skip "artifacts" */
         if item.art_idx != 0 && !item.ident {
             continue;
         }
-
-        /* things with unknown runes */
         if borg_item_note_needs_id(st, &item) {
-            if desperate {
-                value_boost = 5000;
-            } else {
+            if keep_protected() {
                 continue;
             }
+            value_boost = disposal_value(DisposalValue::SpaceReserve(ReserveReason::Runes));
         }
-
-        /* never crush cool stuff that we might be needing later */
-        if !desperate {
-            if item.aware && hole_cool_stuff(st, &item) {
-                continue;
-            }
-        } else {
-            value_boost = 7000;
+        if desperate {
+            value_boost = disposal_value(DisposalValue::SpaceReserve(ReserveReason::DesperatePass));
+        } else if item.aware && hole_cool_stuff(st, &item) {
+            continue;
         }
-
-        /* a boost for things with random powers */
         if item.ego_idx != 0
             && borg_ego_has_random_power(usize::from(item.ego_idx))
             && !item.ident
         {
-            if desperate {
-                value_boost = 10000;
-            } else {
+            if keep_protected() {
                 continue;
             }
+            value_boost = disposal_value(DisposalValue::SpaceReserve(ReserveReason::RandomEgo));
         }
 
         /* save the items value */
@@ -960,90 +978,46 @@ pub fn borg_drop_hole(st: &mut BorgState, desperate: bool) -> bool {
 
         /* Restore the item */
         from_safe(st, i, i);
+        if track_r::observing() {
+            track_r::observe(Effect::DisposalTrial {
+                path: DisposalPath::Space,
+                restored: st.items.items[i as usize] == st.items.safe_items[i as usize],
+            });
+        }
 
         /* (C reads the item through its pointer from here on) */
         let item = st.items.items[i as usize];
         let tval = u32::from(item.tval);
 
-        /* Penalize loss of "gold" */
-
-        /* if the item gives a bonus to a stat, boost its value */
-        if stat_bonus(&item) {
-            value = add_long(value, 20000);
-        }
-
-        /* Keep the correct types of missiles which have value
-         * if we do have have tons already. unless in town, you can junk em in
-         * town.
-         */
-        if (i32::from(item.tval) == st.borg.tr(BI_AMMO_TVAL))
-            && (value > 0)
-            && (st.borg.tr(BI_AMISSILES) <= 35)
-            && st.borg.tr(BI_CDEPTH) >= 1
-        {
-            value = add_long(value, 5000);
-        }
-
-        /* Show preference for destroying things we will not use */
-        /* if we are high enough level not to worry about gold. */
-        if st.borg.tr(BI_CLEVEL) > 35 && item.aware {
-            value = hole_high_level_value(st, &item, value);
+        value = disposal_value(DisposalValue::SpaceBoost {
+            value,
+            stat: stat_bonus(&item),
+            ammo: i32::from(item.tval) == st.borg.tr(BI_AMMO_TVAL),
+            missiles: st.borg.tr(BI_AMISSILES),
+            depth: st.borg.tr(BI_CDEPTH),
+        });
+        let pricing = if st.borg.tr(BI_CLEVEL) > 35 && item.aware {
+            hole_stack_pricing(st, &item)
         } else {
-            value = qty_int(&item, value);
+            StackPricing::Standard
+        };
+        value = disposal_value(DisposalValue::StackPrice { quantity: item.iqty, unit: value, pricing });
+
+        let kind = knowledge_kind(tval);
+        if !item.aware && value > 0 {
+            value = disposal_value(DisposalValue::UnknownDepth { depth: st.borg.tr(BI_MAXDEPTH), kind, value });
         }
 
-        /* Try not to destroy "unaware" items
-         * unless deep
-         */
-        if !item.aware && (value > 0) {
-            /* Reward "unaware" items */
-            match tval {
-                TV_RING | TV_AMULET => value = trait_long(st, BI_MAXDEPTH, 5000),
-                TV_ROD => value = trait_long(st, BI_MAXDEPTH, 3000),
-                TV_STAFF | TV_WAND => value = trait_long(st, BI_MAXDEPTH, 2000),
-                TV_SCROLL | TV_POTION => value = trait_long(st, BI_MAXDEPTH, 500),
-                TV_FOOD => value = trait_long(st, BI_MAXDEPTH, 10),
-                _ => {}
-            }
+        if !item.ident && value > 0 && borg_item_worth_id(st, &item) {
+            value = disposal_value(DisposalValue::UnidentifiedValue { value, kind });
         }
 
-        /* Try not to destroy "unknown" items */
-        if !item.ident && (value > 0) && borg_item_worth_id(st, &item) {
-            /* Reward "unknown" items */
-            match tval {
-                TV_SHOT | TV_ARROW | TV_BOLT => value = add_long(value, 100),
-                TV_BOW => value = add_long(value, 20000),
-                TV_DIGGING => value = add_long(value, 10),
-                TV_HAFTED | TV_POLEARM | TV_SWORD => value = add_long(value, 10000),
-                TV_BOOTS | TV_GLOVES | TV_HELM | TV_CROWN | TV_SHIELD | TV_CLOAK => {
-                    value = add_long(value, 15000)
-                }
-                TV_SOFT_ARMOR | TV_HARD_ARMOR | TV_DRAG_ARMOR => value = add_long(value, 15000),
-                TV_AMULET | TV_RING => value = add_long(value, 5000),
-                TV_STAFF | TV_WAND => value = add_long(value, 1000),
-                _ => {}
-            }
-        }
-
-        /* power is much more important than gold. */
-        value /= 100;
-
-        /* If I have no food, and in town, I must have a free spot to buy food
-         */
-        if st.borg.tr(BI_CDEPTH) == 0 && st.borg.tr(BI_FOOD) == 0 {
-            /* Power is way more important than gold */
-            value /= 500;
-        }
-
-        p = p.wrapping_sub(value);
-
-        /* Ignore "bad" swaps */
-        if (b_i >= 0) && (p < b_p) {
-            continue;
-        }
-
-        /* all things being equal, get rid of heavy stuff first */
-        if b_p == p && w < b_w {
+        p = disposal_value(DisposalValue::AdjustSpace {
+            power: p, value, town_without_food: st.borg.tr(BI_CDEPTH) == 0 && st.borg.tr(BI_FOOD) == 0,
+        });
+        if !track_r::disposal_rank(DisposalCheck::SpaceRank {
+            found: b_i >= 0, after: p, best: b_p, weight: w, best_weight: b_w,
+        }, native_disposal_check) {
             continue;
         }
 
@@ -1064,8 +1038,9 @@ pub fn borg_drop_hole(st: &mut BorgState, desperate: bool) -> bool {
         let gold = i64::from(st.borg.power) * 100 - i64::from(b_p);
         borg_note(st, &format!("# Junking {} gold (full)", gold));
 
-        /* Try to consume the junk */
+        let start = track_r::observing().then(|| st.io.queued_position());
         if borg_consume(st, b_i) {
+            observe_disposal_command(st, start, DisposalPath::Space, true);
             return true;
         }
 
@@ -1088,13 +1063,14 @@ pub fn borg_drop_hole(st: &mut BorgState, desperate: bool) -> bool {
             borg_keypress(st, KC_ENTER);
         }
 
+        observe_disposal_command(st, start, DisposalPath::Space, false);
         /* Success */
         return true;
     }
 
     /* if we got to here, we need to make room but have nothing we can crush */
     /* try again but allow more things to be crushed */
-    if !desperate {
+    if disposal_check(DisposalCheck::RetrySpace { desperate }) {
         return borg_drop_hole(st, true);
     }
 
@@ -1108,43 +1084,27 @@ pub fn borg_drop_hole(st: &mut BorgState, desperate: bool) -> bool {
 /// is worth one gold per tenth of a pound.  This causes things like
 /// lanterns and chests and spikes to be considered "annoying".
 pub fn borg_drop_slow(st: &mut BorgState) -> bool {
-    if st.borg.tr(crate::borg_headers::borg_trait_h::BI_CDEPTH) == 0 && crate::borg_town_live::active(st) && st.cfg(crate::borg_headers::borg_h::BORG_TOWN_NO_STORES) == 0 { return false; }
+    let town_plan = st.borg.tr(BI_CDEPTH) == 0 && crate::borg_town_live::active(st)
+        && st.cfg(crate::borg_headers::borg_h::BORG_TOWN_NO_STORES) == 0;
+    if disposal_check(DisposalCheck::BlockedTown { town_plan }) {
+        return false;
+    }
     let mut b_i: i32 = -1;
     let mut b_p: i32 = 0;
 
     let mut fix = false;
 
-    /* No crush if even slightly dangerous */
-    if danger_here(st) > st.borg.tr(BI_CURHP) / 20 {
+    if disposal_check(DisposalCheck::OverweightDanger {
+        danger: danger_here(st), hp: st.borg.tr(BI_CURHP),
+    }) || !disposal_check(DisposalCheck::Overweight {
+        depth: st.borg.tr(BI_CDEPTH), speed: st.borg.tr(BI_SPEED),
+    }) {
         return false;
     }
 
-    /* Never in town */
-    if st.borg.tr(BI_CDEPTH) == 0 {
-        return false;
-    }
-
-    /* Do not crush items unless we are slow */
-    if st.borg.tr(BI_SPEED) >= 110 {
-        return false;
-    }
-
-    /* Calculate "greed" factor */
-    let mut greed = (i64::from(st.borg.tr(BI_GOLD)) / 100 + 100) as i32;
-
-    /* Minimal and maximal greed */
-    if greed < 500 && st.borg.tr(BI_CLEVEL) > 35 {
-        greed = 500;
-    }
-    if greed > 25000 {
-        greed = 25000;
-    }
-
-    /* Decrease greed by our slowness */
-    greed = greed.wrapping_sub((110 - st.borg.tr(BI_SPEED)).wrapping_mul(500));
-    if greed <= 0 {
-        greed = 0;
-    }
+    let greed = disposal_value(DisposalValue::Greed {
+        gold: st.borg.tr(BI_GOLD), level: st.borg.tr(BI_CLEVEL), speed: st.borg.tr(BI_SPEED),
+    });
 
     /* Scan for junk */
     for i in 0..quiver_end() {
@@ -1190,16 +1150,12 @@ pub fn borg_drop_slow(st: &mut BorgState) -> bool {
             continue;
         }
 
-        /* Don't crush it if it is our only source of light */
-        if tval == TV_ROD
-            && item.aware
-            && (sval == st.item_val.sv_rod_light && st.borg.tr(BI_LIGHT) <= 0)
-        {
-            continue;
-        }
-
-        /* Rods of healing are too hard to come by */
-        if tval == TV_ROD && item.aware && sval == st.item_val.sv_rod_healing {
+        let rod = tval == TV_ROD && item.aware;
+        if disposal_check(DisposalCheck::KeepOverweightRod {
+            light_rod: rod && sval == st.item_val.sv_rod_light,
+            healing_rod: rod && sval == st.item_val.sv_rod_healing,
+            light: st.borg.tr(BI_LIGHT),
+        }) {
             continue;
         }
 
@@ -1219,27 +1175,20 @@ pub fn borg_drop_slow(st: &mut BorgState) -> bool {
         add_iqty(st, i, 1);
 
         /* (C reads the item through its pointer from here on) */
-        let item = st.items.items[i as usize];
-
-        /* Obtain the base price */
-        let mut temp = if item.value < 30000 { item.value } else { 30000 };
-
-        /* Ignore very cheap items */
-        if temp < greed {
-            temp = 0;
+        let restored = st.items.items[i as usize];
+        if track_r::observing() {
+            track_r::observe(Effect::DisposalTrial {
+                path: DisposalPath::Overweight,
+                restored: restored == item,
+            });
         }
 
-        /* Penalize */
-        p = p.wrapping_sub(temp);
-
-        /* Obtain the base weight */
-        temp = i32::from(item.weight);
-
-        /* Reward */
-        p = p.wrapping_add(temp.wrapping_mul(100));
-
-        /* Ignore "bad" swaps */
-        if p < b_p {
+        p = disposal_value(DisposalValue::AdjustWeight {
+            power: p, value: restored.value, weight: i32::from(restored.weight), greed,
+        });
+        if !track_r::disposal_rank(DisposalCheck::OverweightRank {
+            after: p, best: b_p,
+        }, native_disposal_check) {
             continue;
         }
 
@@ -1254,14 +1203,15 @@ pub fn borg_drop_slow(st: &mut BorgState) -> bool {
     }
 
     /* Destroy "useless" things */
-    if (b_i >= 0) && (b_p >= st.borg.power) {
+    if disposal_check(DisposalCheck::AcceptOverweight { found: b_i >= 0, best: b_p, baseline: st.borg.power }) {
         /* Message */
         let gain = i64::from(b_p) - i64::from(st.borg.power);
         let value = st.items.items[b_i as usize].value;
         borg_note(st, &format!("# Junking {} power (slow) value {}", gain, value));
 
-        /* Attempt to consume it */
+        let start = track_r::observing().then(|| st.io.queued_position());
         if borg_consume(st, b_i) {
+            observe_disposal_command(st, start, DisposalPath::Overweight, true);
             return true;
         }
 
@@ -1283,6 +1233,7 @@ pub fn borg_drop_slow(st: &mut BorgState) -> bool {
             borg_keypress(st, KC_ENTER);
         }
 
+        observe_disposal_command(st, start, DisposalPath::Overweight, false);
         return true;
     }
     /* Nothing to destroy */
