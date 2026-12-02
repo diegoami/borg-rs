@@ -19,11 +19,13 @@
 //! `borg_kills` (`st.kills`, borg-flow-kill.c), copied once per monster,
 //! and its race from the engine's `r_info`.
 
+use crate::borg_projection::borg_projectable_as;
+use crate::borg_magic::borg_spell_legal_as;
 use crate::borg_cave::{BorgGrid, AUTO_MAX_X, AUTO_MAX_Y};
 use crate::borg_cave_util::{borg_cave_floor_bold, borg_cave_floor_grid, borg_feature_protected};
 use crate::borg_cave_view::BORG_VIEW;
-use crate::borg_magic::{borg_spell_legal, borg_spell_stat};
-use crate::borg_projection::{borg_distance, borg_projectable, borg_projectable_pure};
+use crate::borg_magic::borg_spell_stat;
+use crate::borg_projection::{borg_distance, borg_projectable_pure};
 // the MONBLOW_* blow effects (borg-danger.h)
 use crate::borg_headers::borg_danger_h::*;
 use crate::borg_flow_kill::BorgKill;
@@ -400,7 +402,7 @@ fn borg_danger_physical(
             MONBLOW_EAT_LIGHT => 'b: {
                 z = d_dice * d_side;
                 power = 5;
-                let light = &st.items.items[inven_light()];
+                let light = &me.items[inven_light()];
                 if light.timeout == 0 || engine::flag_has(&light.flags, OF_NO_FUEL as i32) {
                     break 'b;
                 }
@@ -566,13 +568,13 @@ fn borg_danger_physical(
                 if me.borg.tr(BI_CSTR) <= 3 {
                     break 'b;
                 }
-                if borg_spell_legal(st, RESTORATION) {
+                if borg_spell_legal_as(st, me, RESTORATION) {
                     break 'b;
                 }
-                if borg_spell_legal(st, REVITALIZE) {
+                if borg_spell_legal_as(st, me, REVITALIZE) {
                     break 'b;
                 }
-                if borg_spell_legal(st, UNHOLY_REPRIEVE) {
+                if borg_spell_legal_as(st, me, UNHOLY_REPRIEVE) {
                     break 'b;
                 }
                 z += 150;
@@ -593,10 +595,10 @@ fn borg_danger_physical(
                 if me.borg.tr(BI_CDEX) <= 3 {
                     break 'b;
                 }
-                if borg_spell_legal(st, RESTORATION) {
+                if borg_spell_legal_as(st, me, RESTORATION) {
                     break 'b;
                 }
-                if borg_spell_legal(st, REVITALIZE) {
+                if borg_spell_legal_as(st, me, REVITALIZE) {
                     break 'b;
                 }
                 z += 150;
@@ -617,13 +619,13 @@ fn borg_danger_physical(
                 if me.borg.tr(BI_CCON) <= 3 {
                     break 'b;
                 }
-                if borg_spell_legal(st, RESTORATION) {
+                if borg_spell_legal_as(st, me, RESTORATION) {
                     break 'b;
                 }
-                if borg_spell_legal(st, REVITALIZE) {
+                if borg_spell_legal_as(st, me, REVITALIZE) {
                     break 'b;
                 }
-                if borg_spell_legal(st, UNHOLY_REPRIEVE) {
+                if borg_spell_legal_as(st, me, UNHOLY_REPRIEVE) {
                     break 'b;
                 }
                 // Add fear for the effect
@@ -645,13 +647,13 @@ fn borg_danger_physical(
                 if me.borg.tr(BI_CINT) <= 3 {
                     break 'b;
                 }
-                if borg_spell_legal(st, RESTORATION) {
+                if borg_spell_legal_as(st, me, RESTORATION) {
                     break 'b;
                 }
-                if borg_spell_legal(st, REVITALIZE) {
+                if borg_spell_legal_as(st, me, REVITALIZE) {
                     break 'b;
                 }
-                if borg_spell_legal(st, UNHOLY_REPRIEVE) {
+                if borg_spell_legal_as(st, me, UNHOLY_REPRIEVE) {
                     break 'b;
                 }
                 z += 150;
@@ -672,10 +674,10 @@ fn borg_danger_physical(
                 if me.borg.tr(BI_CWIS) <= 3 {
                     break 'b;
                 }
-                if borg_spell_legal(st, RESTORATION) {
+                if borg_spell_legal_as(st, me, RESTORATION) {
                     break 'b;
                 }
-                if borg_spell_legal(st, REVITALIZE) {
+                if borg_spell_legal_as(st, me, REVITALIZE) {
                     break 'b;
                 }
                 z += 150;
@@ -721,9 +723,9 @@ fn borg_danger_physical(
                 if at_50 {
                     break 'b;
                 }
-                if borg_spell_legal(st, REMEMBRANCE)
-                    || borg_spell_legal(st, UNHOLY_REPRIEVE)
-                    || borg_spell_legal(st, REVITALIZE)
+                if borg_spell_legal_as(st, me, REMEMBRANCE)
+                    || borg_spell_legal_as(st, me, UNHOLY_REPRIEVE)
+                    || borg_spell_legal_as(st, me, REVITALIZE)
                 {
                     break 'b;
                 }
@@ -2468,7 +2470,7 @@ fn danger_one_kill(
 
     // Verify line of sight (both ways) for monsters who can only move 1
     // grid.
-    if q <= 10 && !borg_projectable(st, y9, x9, y, x) && !borg_projectable(st, y, x, y9, x9) {
+    if q <= 10 && !borg_projectable_as(st, me, y9, x9, y, x) && !borg_projectable_as(st, me, y, x, y9, x9) {
         v2 = 0;
     }
 
@@ -2532,15 +2534,15 @@ fn danger_one_kill(
             // Cannot occupy a wall/seam grid (unless pass_wall or kill_wall)
             if wall_like(feat) || (cfg!(feature = "vanilla-angband") && feat >= FEAT_GRANITE) {
                 // legally on a wall of some sort, check for LOS
-                if rf(kill, RF_PASS_WALL) && borg_projectable(st, y_temp, x_temp, y, x) {
+                if rf(kill, RF_PASS_WALL) && borg_projectable_as(st, me, y_temp, x_temp, y, x) {
                     b_v2 = v2 * b_q / 10;
                 }
-                if rf(kill, RF_KILL_WALL) && borg_projectable(st, y_temp, x_temp, y, x) {
+                if rf(kill, RF_KILL_WALL) && borg_projectable_as(st, me, y_temp, x_temp, y, x) {
                     b_v2 = v2 * b_q / 10;
                 }
             }
             // Monster on a legal floor grid.  Can he see me?
-            else if borg_projectable(st, y_temp, x_temp, y, x) {
+            else if borg_projectable_as(st, me, y_temp, x_temp, y, x) {
                 b_v2 = v2 * b_q / 10;
             }
         }

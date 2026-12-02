@@ -1,0 +1,121 @@
+#!/usr/bin/env python3
+"""Check that the Track O loadout computations read the Borg's records only
+from their loadout (O4).
+
+Two kinds of roots:
+
+* a function that takes a loadout (`kit: &Kit` / `kit: &mut Kit`) runs
+  inside the live refresh, while the Borg's records have been moved out of
+  the state. It, and every function it calls with the state, may not read
+  `st.borg`, `st.items`, `st.traits` or `st.trait_swap` at all (nor
+  destructure them out of `BorgState`, nor call `Me::of(st)`, `Kit::take`
+  or `Kit::copy_of`);
+* a function that takes a view of the records (`me: &Me`) also runs on a
+  candidate loadout, a copy of the live records. It, and every function it
+  calls with the state, may not read the loadout's own fields live: the
+  traits (`st.borg.tr`, `trait_`, `has`, `activation`, `need_statgain`,
+  `amt_statgain`, `amt_book`), `st.items`, `st.traits`, `st.trait_swap`.
+  The rest of the Borg record (position, timers, ...) is the same in the
+  copy and may be read live.
+
+Allowed everywhere: `st.borg.ready_morgoth`, which the power computation
+reads and writes in the live state as the donor did.
+
+The call graph is approximated from the source: a call is `name(st, ...)`
+(also `&*st`, `&mut *st`, `path::name(st`); a name resolves to the named
+module's function, else this file's, else every file's. Calls through
+closures or with the state in another position are not followed. The
+check prints every finding with its call chain and exits 1 if there is any.
+"""
+import re
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import ratchet  # noqa: E402
+
+# Inside the live refresh the whole Borg record is moved out: no read of it.
+STRICT = re.compile(
+    r"\bst\.(?:borg\b(?!\.ready_morgoth)|items\b|traits\b|trait_swap\b)"
+    r"|\bBorgState\s*\{[^}]*\b(?:borg|items|traits|trait_swap)\b"
+    r"|\bMe::of\s*\(|\bKit::(?:take|copy_of)\s*\("
+)
+# On a candidate loadout the rest of the Borg record is the live one (the
+# loadout is a copy); only the loadout's own fields may not be read live.
+LOADOUT = re.compile(
+    r"\bst\.borg\.(?:tr\b|trait_\b|has\b|activation\b|need_statgain\b|amt_statgain\b|amt_book\b)"
+    r"|\bst\.(?:items\b|traits\b|trait_swap\b)"
+    r"|\bBorgState\s*\{[^}]*\b(?:borg|items|traits|trait_swap)\b"
+    r"|\bMe::of\s*\(|\bKit::(?:take|copy_of)\s*\("
+)
+CALL = re.compile(r"(?<![\w.:])((?:(?:crate|super|[a-z_]\w*)::)*)(\w+)\s*\(\s*(?:&\s*mut\s*\*|&\s*\*)?st\b")
+KIT_SIG = re.compile(r"\bkit\s*:\s*&(?:mut\s+)?Kit\b")
+ME_SIG = re.compile(r"\bme\s*:\s*&Me\b")
+
+
+def resolve(fns, path, prefix, name):
+    """The definitions a call can reach: the named module's, else this
+    file's, else every file's (an imported function)."""
+    mods = [p for p in prefix.split("::") if p and p not in ("crate", "super", "self")]
+    if mods:
+        key = (mods[-1] + ".rs", name)
+        return [key] if key in fns else []
+    if (path.name, name) in fns:
+        return [(path.name, name)]
+    return [k for k in fns if k[1] == name]
+
+
+def load(src):
+    fns = {}
+    for path in ratchet.sources(src):
+        text = path.read_text()
+        code = ratchet.blank(text)
+        for f in ratchet.functions(code):
+            body = code[f.start:f.end]
+            # Leave out nested test modules' helpers: they never run in play.
+            fns.setdefault((path.name, f.name), []).append((path, f, body, code))
+    return fns
+
+
+def check(src):
+    """Return (kit roots, view roots, refresh functions, findings)."""
+    fns = load(src)
+    findings = []
+    kit_roots = {k for k, defs in fns.items() for (_, f, _, _) in defs if KIT_SIG.search(f.signature)}
+    me_roots = {k for k, defs in fns.items() for (_, f, _, _) in defs if ME_SIG.search(f.signature)}
+    strict = walk(fns, kit_roots, STRICT, findings, set())
+    walk(fns, me_roots, LOADOUT, findings, set(strict))
+    return kit_roots, me_roots, strict, findings
+
+
+def main():
+    src = Path(sys.argv[1]) if len(sys.argv) > 1 else ratchet.SOURCE
+    kit_roots, me_roots, strict, findings = check(src)
+    print(f"kitcheck: {len(kit_roots)} loadout and {len(me_roots)} view roots, {len(strict)} functions in the refresh")
+    for x in findings:
+        print(x)
+    return 1 if findings else 0
+
+
+def walk(fns, roots, live, findings, seen):
+    stack = [(r, (r[1],)) for r in sorted(roots)]
+    while stack:
+        key, chain = stack.pop()
+        if key in seen:
+            continue
+        seen.add(key)
+        for path, f, body, code in fns.get(key, []):
+            if "#[cfg(test)]" in code[: f.start] and "mod tests" in code[code.rfind("#[cfg(test)]", 0, f.start): f.start]:
+                continue
+            for m in live.finditer(body):
+                line = code.count("\n", 0, f.start + m.start()) + 1
+                findings.append(f"{path.name}:{line}: {m.group(0)!r} in {' -> '.join(chain)}")
+            for m in CALL.finditer(body):
+                for callee in resolve(fns, path, m.group(1), m.group(2)):
+                    if callee not in seen:
+                        stack.append((callee, chain + (callee[1],)))
+    return seen
+
+
+if __name__ == "__main__":
+    sys.exit(main())

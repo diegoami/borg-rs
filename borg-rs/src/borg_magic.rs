@@ -15,6 +15,7 @@
 //!    and not for profit purposes provided that this copyright and statement
 //!    are included in all such copies.  Other copyrights may also apply.
 
+use crate::borg_trait::Kit;
 use core::ffi::CStr;
 
 use crate::borg_danger::Me;
@@ -705,13 +706,13 @@ pub fn borg_spell(st: &mut BorgState, spell: borg_spells) -> bool {
 }
 
 /// Cheat the "spell" info for a single book (`borg_cheat_spell`)
-fn borg_cheat_spell(st: &mut BorgState, book_num: i32) {
+fn borg_cheat_spell(magic: &mut MagicState, kit: &Kit, book_num: i32) {
     let book = engine::class_book(book_num);
     for spell_num in 0..book.num_spells {
         let cspell = engine::class_book_spell(book_num, spell_num);
         let flags = i32::from(engine::player_spell_flags(cspell.sidx));
-        let clevel = st.borg.tr(BI_CLEVEL);
-        let as_ = &mut st.magic.magics[cspell.sidx as usize];
+        let clevel = kit.borg.tr(BI_CLEVEL);
+        let as_ = &mut magic.magics[cspell.sidx as usize];
 
         // Note "forgotten" spells
         if flags & PY_SPELL_FORGOTTEN != 0 {
@@ -742,27 +743,35 @@ fn borg_cheat_spell(st: &mut BorgState, book_num: i32) {
 }
 
 /// `(borg_items[i].tval, borg_items[i].sval)` for a pack slot.
-fn item_tval_sval(st: &BorgState, i: i32) -> (u8, u8) {
+fn item_tval_sval(kit: &Kit, i: i32) -> (u8, u8) {
     assert!(i >= 0 && i < i32::from(engine::z_info().pack_size));
-    let it = &st.items.items[i as usize];
+    let it = &kit.items[i as usize];
     (it.tval, it.sval)
 }
 
-/// Cheat the "spell" info (`borg_cheat_spells`)
+/// Cheat the "spell" info (`borg_cheat_spells`).
 pub fn borg_cheat_spells(st: &mut BorgState) {
+    let mut kit = Kit::take(st);
+    borg_cheat_spells_into(st, &mut kit);
+    kit.put(st);
+}
+
+/// `borg_cheat_spells` for the Borg's records in `kit` (Track O, O4): the
+/// book locations go into the loadout, the spell states into the state.
+pub fn borg_cheat_spells_into(st: &mut BorgState, kit: &mut Kit) {
     // Assume no books
-    st.borg.book_idx.fill(-1);
+    kit.borg.book_idx.fill(-1);
 
     // Scan the pack
     for i in 0..i32::from(engine::z_info().pack_size) {
-        let (tval, sval) = item_tval_sval(st, i);
+        let (tval, sval) = item_tval_sval(kit, i);
 
         let mut book_num = 0;
         while book_num < engine::class_num_books() {
             let book = engine::class_book(book_num);
             if i32::from(tval) == book.tval && i32::from(sval) == book.sval {
                 // Note book locations
-                st.borg.book_idx[book_num as usize] = i as i16;
+                kit.borg.book_idx[book_num as usize] = i as i16;
                 break;
             }
             book_num += 1;
@@ -778,12 +787,12 @@ pub fn borg_cheat_spells(st: &mut BorgState) {
 
     for book_idx in 0..8 {
         // Look for the book
-        let i = st.borg.book_idx[book_idx as usize];
+        let i = kit.borg.book_idx[book_idx as usize];
 
         // Cheat the "spell" screens (all of them)
         if i >= 0 {
             // Cheat that page
-            borg_cheat_spell(st, book_idx);
+            borg_cheat_spell(&mut st.magic, kit, book_idx);
         }
     }
 }

@@ -39,7 +39,7 @@ use crate::borg_item_analyze::borg_obj_has_effect;
 use crate::borg_item_use::borg_equips_item;
 use crate::borg_item_wear::borg_is_ammo;
 use crate::borg_magic::{
-    borg_cheat_spells, borg_get_book_num, borg_spell_stat,
+    borg_cheat_spells_into, borg_get_book_num, borg_spell_stat,
 };
 use crate::borg::Borg;
 use crate::borg_danger::Me;
@@ -938,8 +938,8 @@ fn borg_notice_equipment(st: &mut BorgState, kit: &mut Kit) {
         // `desc`, as C's pointer does), taken before the field borrows;
         // nothing below changes an item before C's test.
         let needs_id = borg_item_note_needs_id_as(st, &kit.me(), &kit.items[i as usize]);
-        let BorgState { borg, items, .. } = &mut *st;
-        let item = &mut items.items[i as usize];
+        let Kit { borg, items, .. } = &mut *kit;
+        let item = &mut items[i as usize];
         let mut t = Traits(&mut borg.trait_);
 
         /* Skip empty items */
@@ -1431,8 +1431,9 @@ fn borg_notice_equipment(st: &mut BorgState, kit: &mut Kit) {
 
     /* Examine the "current bow" */
     {
-        let BorgState { borg, items, item_val, .. } = &mut *st;
-        let item = &mut items.items[(wield + 1) as usize];
+        let item_val = &st.item_val;
+        let Kit { borg, items, .. } = &mut *kit;
+        let item = &mut items[(wield + 1) as usize];
         let mut t = Traits(&mut borg.trait_);
 
         /* attacking with bare hands */
@@ -1518,8 +1519,8 @@ fn borg_notice_equipment(st: &mut BorgState, kit: &mut Kit) {
 
     /* Examine the "main weapon" */
     let weapon = {
-        let BorgState { borg, items, .. } = &mut *st;
-        let item = &mut items.items[wield as usize];
+        let Kit { borg, items, .. } = &mut *kit;
+        let item = &mut items[wield as usize];
         let mut t = Traits(&mut borg.trait_);
 
         /* attacking with bare hands */
@@ -2622,7 +2623,7 @@ pub fn borg_notice_into(st: &mut BorgState, kit: &mut Kit, notice_swap: bool) {
 
     /*** Process books/spells ***/
     if st.think.do_spell {
-        borg_cheat_spells(st);
+        borg_cheat_spells_into(st, kit);
         st.think.do_spell = false;
     }
 

@@ -14,6 +14,7 @@
 //!    and not for profit purposes provided that this copyright and statement
 //!    are included in all such copies.  Other copyrights may also apply.
 
+use crate::borg_danger::Me;
 use crate::borg_cave::BorgGrid;
 use crate::borg_cave_util::{borg_cave_floor_bold, borg_cave_floor_grid};
 use crate::borg_execute::{borg_execute, Command};
@@ -257,6 +258,11 @@ fn fear_region_scary(st: &BorgState) -> bool {
 /// HACK: We refuse to assume that unknown grids are floors
 /// Adapted from "projectable()" in "spells1.c".
 pub fn borg_projectable(st: &BorgState, y1: i32, x1: i32, y2: i32, x2: i32) -> bool {
+    borg_projectable_as(st, &Me::of(st), y1, x1, y2, x2)
+}
+
+/// `borg_projectable` reading the Borg's own records from `me` (Track O, O4).
+pub fn borg_projectable_as(st: &BorgState, me: &Me, y1: i32, x1: i32, y2: i32, x2: i32) -> bool {
     /* Start at the initial location */
     let mut y = y1;
     let mut x = x1;
@@ -267,9 +273,9 @@ pub fn borg_projectable(st: &BorgState, y1: i32, x1: i32, y2: i32, x2: i32) -> b
         /* Get the grid */
         let ag = *st.cave.grid(x, y);
 
-        if st.borg.tr(BI_CURHP) < st.borg.tr(BI_MAXHP) / 3
-            || st.borg.morgoth_position
-            || st.borg.mon.scary
+        if me.borg.tr(BI_CURHP) < me.borg.tr(BI_MAXHP) / 3
+            || me.borg.morgoth_position
+            || me.borg.mon.scary
         {
             /* Assume all unknown grids more than distance 20 from you
              * are walls--when I am wounded. This will make me more fearful
@@ -280,7 +286,7 @@ pub fn borg_projectable(st: &BorgState, y1: i32, x1: i32, y2: i32, x2: i32) -> b
             if dist > 20 && feat_is(&ag, FEAT_NONE) {
                 break;
             }
-        } else if st.borg.tr(BI_CURHP) < st.borg.tr(BI_MAXHP) / 2 {
+        } else if me.borg.tr(BI_CURHP) < me.borg.tr(BI_MAXHP) / 2 {
             /* Assume all unknow grids more than distance 10 from you
              * are walls--when I am wounded. This will make me more fearful
              * of the grids that are up to 9 spaces away.  I treat them as

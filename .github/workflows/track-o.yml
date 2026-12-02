@@ -24,6 +24,8 @@ jobs:
         run: python3 -m unittest discover -s harness/track-o -v
       - name: Count the ratchet measures against the baseline
         run: python3 harness/track-o/ratchet.py
+      - name: Loadout computations read only their loadout (O4)
+        run: python3 harness/track-o/kitcheck.py
       - name: The baseline may not rise above feature/track-o's
         run: |
           git show "origin/feature/track-o:harness/track-o/baseline.json" > "$RUNNER_TEMP/base-baseline.json" 2>/dev/null || {
