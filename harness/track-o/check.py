@@ -527,6 +527,7 @@ def main():
     suite.add_argument("--saved-controls", action="store_true", help="replay living saves and deep fixtures from the donor")
     suite.add_argument("--formula-controls", action="store_true", help="replay with opt-in formula power")
     suite.add_argument("--money-control", action="store_true", help="replay with opt-in town money scumming")
+    suite.add_argument("--town-plan-control", action="store_true", help="replay with the opt-in live town planner")
     suite.add_argument("--vault-control", action="store_true", help="rebuild both stages for a positive vault excavation")
     suite.add_argument("--negative-control", action="store_true",
                        help="rebuild the candidate with one changed key; succeed only if the gate rejects it")
@@ -566,6 +567,11 @@ def main():
             paths, outcomes, planned = configured_controls(
                 builds, output, args.jobs, cases, "menu,cheat,borg_money_scum_amount=5000",
                 required_message=b"# Waiting for towns people to breed.")
+        elif args.town_plan_control:
+            cases = {"town-plan-warrior": (42, 0, 0, 20000), "town-plan-mage": (12345, 1, 1, 20000)}
+            paths, outcomes, planned = configured_controls(
+                builds, output, args.jobs, cases, "menu,cheat,borg_town_plan=1",
+                contrast_flags="menu,cheat")
         else:
             paths, outcomes, planned = smoke(builds, output, args.jobs)
         return 0 if comparison(paths, builds, diff, output, outcomes, planned) else 1

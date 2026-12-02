@@ -282,3 +282,20 @@ impl From<i32> for ShadowValue {
         ShadowValue(v)
     }
 }
+
+/// `whole` for a trial function whose result is compared as a value.
+pub(crate) fn whole_eq<R: PartialEq + std::fmt::Debug>(
+    st: &mut BorgState,
+    what: &str,
+    donor: impl FnOnce(&mut BorgState) -> R,
+    converted: impl FnOnce(&mut BorgState) -> R,
+) -> R {
+    let (d, snap) = run_donor(st, None, donor);
+    let r = converted(st);
+    let same = d == r;
+    compare(st, None, &snap, what, &[(i32::from(!same), 0)]);
+    if !same {
+        eprintln!("track-o-shadow: MISMATCH {what}: result donor={d:?} converted={r:?}");
+    }
+    r
+}

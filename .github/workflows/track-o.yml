@@ -55,7 +55,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        lane: [smoke, saved, formula, money, zoo-classes-18, zoo-classes-18-300k, vault, negative]
+        lane: [smoke, saved, formula, money, town-plan, zoo-classes-18, zoo-classes-18-300k, vault, negative]
     steps:
       - uses: actions/checkout@v4
         with:
@@ -84,6 +84,7 @@ jobs:
             saved) lane=(--saved-controls) ;;
             formula) lane=(--formula-controls) ;;
             money) lane=(--money-control) ;;
+            town-plan) lane=(--town-plan-control) ;;
             zoo-classes-18) lane=(--zoo-checkout "$RUNNER_TEMP/track-o-zoo-checkout" --zoo-suite classes-18) ;;
             zoo-classes-18-300k) lane=(--zoo-checkout "$RUNNER_TEMP/track-o-zoo-checkout" --zoo-suite classes-18-300k) ;;
             vault) lane=(--vault-control) ;;
