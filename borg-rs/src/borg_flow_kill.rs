@@ -67,6 +67,10 @@ use crate::state::BorgState;
 use crate::track_r::{self, effects::Effect};
 use crate::track_r::monster_pursuit::{Check, HallCheck, HallState, HallStep};
 use crate::track_r::monster_aim::{Check as AimCheck, Offsets, Source as AimSource, Sources};
+use crate::track_r::monster_dig::{
+    Check as DigCheck, Direction, DistanceRank, Placement, Placements, Route,
+    Source as DigSource, Sources as DigSources,
+};
 use crate::{borg_flow, borg_flow_misc};
 
 /// `GOAL_KILL`, `GOAL_DIGGING` (borg-flow.h)
@@ -2147,388 +2151,210 @@ fn pattern_score(st: &BorgState, p: &Pattern, o_x: i32, o_y: i32) -> i32 {
         let f = u32::from(st.cave.grid(m_x, m_y).feat);
         let wall_like = (FEAT_MAGMA..=FEAT_QUARTZ_K).contains(&f) || f == FEAT_GRANITE;
 
-        // Certain grids must not be floor types
-        if p.array[i] == 0 && (f == FEAT_NONE || wall_like) {
-            // This is a good grid
-            walls += 1;
-        }
-        if p.array[i] == 1 && (f <= FEAT_MORE || wall_like) {
-            // A good wall would score 25.
+        let needs_wall = p.array[i] == 0;
+        let unseen = f == FEAT_NONE;
+        let floor = f <= FEAT_MORE;
+        let native = (needs_wall && (unseen || wall_like)) || (!needs_wall && (floor || wall_like));
+        if track_r::monster_dig_check(
+            DigCheck::PatternCell { needs_wall, unseen, wall: wall_like, floor },
+            native,
+        ) {
             walls += 1;
         }
     }
     walls
 }
 
-/// Enqueue a hiding grid, dig to it and take one step.
-fn dig_to(st: &mut BorgState, y: i32, x: i32, depth: i32, who: &CStr, twice: bool) -> bool {
-    // Clear the flow codes
+const NATIVE_DIG_SOURCES: DigSources = DigSources([
+    DigSource::StoneToMud, DigSource::ShatterStone, DigSource::Ring, DigSource::Activation,
+]);
+
+const NATIVE_PLACEMENTS: Placements = Placements([
+    Placement { direction: Direction::North, first_offset: -2, anchor: 7, reassert_digging: false },
+    Placement { direction: Direction::South, first_offset: -1, anchor: 17, reassert_digging: false },
+    Placement { direction: Direction::East, first_offset: -1, anchor: 13, reassert_digging: true },
+    Placement { direction: Direction::West, first_offset: -2, anchor: 11, reassert_digging: false },
+]);
+
+fn corridor_ready(st: &BorgState) -> bool {
+    let monsters = st.kills.cnt != 0;
+    let summoner = monsters && st.borg.near.summoner_idx != -1;
+    let hungry = summoner && st.borg.tr(BI_ISHUNGRY) != 0;
+    let weak = summoner && !hungry && st.borg.tr(BI_ISWEAK) != 0;
+    let bounce = i32::from(st.borg.antibounce_count);
+    let awake_enough = summoner && !hungry && !weak && bounce <= 500;
+    let confused = awake_enough && st.borg.tr(BI_ISCONFUSED) != 0;
+    let lit = awake_enough && !confused && st.borg.tr(BI_LIGHT) != 0;
+    let rune_sea = lit && st.borg.morgoth_position;
+    let active = lit && !rune_sea && st.borg.status.anti_summon;
+    track_r::monster_dig_check(
+        DigCheck::Corridor { monsters, summoner, hungry, weak, bounce, confused, lit, rune_sea, active },
+        monsters && summoner && !hungry && !weak && bounce <= 500 && !confused && lit
+            && !rune_sea && !active,
+    )
+}
+
+fn can_lure(st: &mut BorgState, kill: BorgKill) -> bool {
+    if borg_los(st, kill.pos.y, kill.pos.x, st.borg.c.y, st.borg.c.x) {
+        return true;
+    }
+
+    let q_x = st.core.w_x / borg_panel_wid();
+    let q_y = st.core.w_y / borg_panel_hgt();
+    let mapped = st.update.detect(Detect::Wall, q_y, q_x)
+        && st.update.detect(Detect::Wall, q_y, q_x + 1)
+        && st.update.detect(Detect::Wall, q_y + 1, q_x)
+        && st.update.detect(Detect::Wall, q_y + 1, q_x + 1);
+    let route = Route::SummonerPath;
+    let range = track_r::monster_dig_range(route, 10);
     borg_flow::borg_flow_clear(st);
-
-    // Enqueue the grid where I will hide
     st.borg.status.digging = true;
-    borg_flow::borg_flow_enqueue_grid(st, y, x);
+    borg_flow::borg_flow_enqueue_grid(st, kill.pos.y, kill.pos.x);
+    borg_flow::borg_flow_spread(st, range, true, !mapped, false, -1, false);
+    let committed = borg_flow::borg_flow_commit(st, c"Monster Path", i32::from(GOAL_KILL));
+    track_r::observe(Effect::MonsterDig { route, committed, moved: false });
+    committed
+}
 
-    // Spread the flow
-    if twice {
+fn trace_dig(st: &mut BorgState, route: Route, target: loc, depth: i32, label: &CStr, reassert: bool) -> bool {
+    borg_flow::borg_flow_clear(st);
+    let corridor = matches!(route, Route::Corridor(_));
+    if corridor {
+        st.borg.status.digging = true;
+    }
+    borg_flow::borg_flow_enqueue_grid(st, target.y, target.x);
+    if reassert {
         st.borg.status.digging = true;
     }
     borg_flow::borg_flow_spread(st, depth, true, false, true, -1, false);
-
-    // Attempt to Commit the flow
-    if !borg_flow::borg_flow_commit(st, who, GOAL_DIGGING) {
-        return false;
-    }
-
-    // Take one step
-    if !borg_flow::borg_flow_old(st, GOAL_DIGGING) {
-        return false;
-    }
-
-    true
+    let committed = borg_flow::borg_flow_commit(st, label, GOAL_DIGGING);
+    let moved = committed && borg_flow::borg_flow_old(st, GOAL_DIGGING);
+    track_r::observe(Effect::MonsterDig { route, committed, moved });
+    moved
 }
 
-/// Dig an anti-summon corridor. Type I (`borg_flow_kill_corridor`)
-///
-/// We want the borg to dig a tunnel which limits the LOS of summoned
-/// monsters; it works better in hallways. The Borg looks at the grids
-/// near him for these patterns (N, S, W, E):
-///
-/// ```text
-/// #####  ..@..  ####.  .####
-/// ##.##  ##.##  ##.#.  .#.##
-/// #.#.#  #.#.#  #.#.@  @.#.#
-/// ##.##  ##.##  ##.#.  .#.##
-/// ..@..  #####  ####.  .####
-/// ```
+fn read_hide_distance(player: loc, target: loc, direction: Direction) -> i32 {
+    match direction {
+        Direction::North => engine::distance(player, target),
+        _ => borg_distance(player.y, player.x, target.y, target.x),
+    }
+}
+
+/// Dig a matched anti-summon corridor to approach a nearby summoner.
 pub fn borg_flow_kill_corridor(st: &mut BorgState) -> bool {
-    let mut b_y = 0;
-    let mut b_x = 0;
-    let mut b_distance = 99;
-
-    let mut b_n = false;
-    let mut b_s = false;
-    let mut b_e = false;
-    let mut b_w = false;
-
     st.borg.status.digging = false;
-
-    // Efficiency -- Nothing to kill
-    if st.kills.cnt == 0 {
+    if !corridor_ready(st) {
         return false;
     }
 
-    // Only do this to summoners when they are close
-    if st.borg.near.summoner_idx == -1 {
-        return false;
-    }
-
-    // Hungry,starving
-    if st.borg.tr(BI_ISHUNGRY) != 0 || st.borg.tr(BI_ISWEAK) != 0 {
-        return false;
-    }
-
-    // Sometimes we loop on this
-    if st.borg.antibounce_count > 500 {
-        return false;
-    }
-
-    // Do not dig when confused
-    if st.borg.tr(BI_ISCONFUSED) != 0 {
-        return false;
-    }
-
-    // Not when darkened
-    if st.borg.tr(BI_LIGHT) == 0 {
-        return false;
-    }
-
-    // Not if sitting in a sea of runes
-    if st.borg.morgoth_position {
-        return false;
-    }
-    if st.borg.status.anti_summon {
-        return false;
-    }
-
-    // get the summoning monster
     let kill = st.kills.kills[st.borg.near.summoner_idx as usize];
-
-    // Summoner must be mobile
-    if rf_has(kill.r_idx, RF_NEVER_MOVE) {
-        return false;
-    }
-    // Summoner must be able to pass through walls
-    if rf_has(kill.r_idx, RF_PASS_WALL) {
-        return false;
-    }
-    if rf_has(kill.r_idx, RF_KILL_WALL) {
-        return false;
-    }
-
-    // Summoner has to be awake (so he will chase me
-    if !kill.awake {
+    let stationary = rf_has(kill.r_idx, RF_NEVER_MOVE);
+    let passes_walls = !stationary && rf_has(kill.r_idx, RF_PASS_WALL);
+    let destroys_walls = !stationary && !passes_walls && rf_has(kill.r_idx, RF_KILL_WALL);
+    let awake = kill.awake;
+    if !track_r::monster_dig_check(
+        DigCheck::Summoner { stationary, passes_walls, destroys_walls, awake },
+        !(stationary || passes_walls || destroys_walls || !awake),
+    ) {
         return false;
     }
 
-    // Must have Stone to Mud spell
-    if !borg_spell_okay(st, TURN_STONE_TO_MUD)
-        && !borg_spell_okay(st, SHATTER_STONE)
-        && !crate::borg_item_use::borg_equips_ring(st, st.item_val.sv_ring_digging)
-        && !crate::borg_item_use::borg_equips_item(st, st.act.stone_to_mud, true)
-    {
+    let can_dig = track_r::monster_dig_sources(NATIVE_DIG_SOURCES).0.into_iter().any(|source| match source {
+        DigSource::StoneToMud => borg_spell_okay(st, TURN_STONE_TO_MUD),
+        DigSource::ShatterStone => borg_spell_okay(st, SHATTER_STONE),
+        DigSource::Ring => crate::borg_item_use::borg_equips_ring(st, st.item_val.sv_ring_digging),
+        DigSource::Activation => crate::borg_item_use::borg_equips_item(st, st.act.stone_to_mud, true),
+    });
+    if !can_dig || !can_lure(st, kill) {
         return false;
     }
 
-    // Summoner needs to be able to follow me.
-    // So I either need to be able to
-    // 1) have LOS on him or
-    // 2) this panel needs to have had Magic Map or Wizard light cast on it.
-    // If Mapped, then the flow codes needs to be used.
-    if !borg_los(st, kill.pos.y, kill.pos.x, st.borg.c.y, st.borg.c.x) {
-        // Extract panel
-        let q_x = st.core.w_x / borg_panel_wid();
-        let q_y = st.core.w_y / borg_panel_hgt();
+    let mut best = None;
+    let mut best_distance = 99;
+    for placement in track_r::monster_dig_placements(NATIVE_PLACEMENTS).0 {
+        let pattern = match placement.direction {
+            Direction::North => &NORTH,
+            Direction::South => &SOUTH,
+            Direction::East => &EAST,
+            Direction::West => &WEST,
+        };
+        for shift in placement.first_offset..placement.first_offset + 3 {
+            let (dx, dy) = placement.offset(shift);
+            let score = pattern_score(st, pattern, dx, dy);
+            if !track_r::monster_dig_check(DigCheck::Fits { score }, score == 25) {
+                continue;
+            }
 
-        let mapped = st.update.detect(Detect::Wall, q_y, q_x)
-            && st.update.detect(Detect::Wall, q_y, q_x + 1)
-            && st.update.detect(Detect::Wall, q_y + 1, q_x)
-            && st.update.detect(Detect::Wall, q_y + 1, q_x + 1);
-        borg_flow::borg_flow_clear(st);
-        st.borg.status.digging = true;
-        borg_flow::borg_flow_enqueue_grid(st, kill.pos.y, kill.pos.x);
-        borg_flow::borg_flow_spread(st, 10, true, !mapped, false, -1, false);
-        if !borg_flow::borg_flow_commit(st, c"Monster Path", i32::from(GOAL_KILL)) {
-            return false;
-        }
-    }
-
-    // NORTH -- Consider each area near the borg, looking for a good spot
-    // to hide
-    for o_y in -2..1 {
-        // No E-W offset when looking North-South
-        let o_x = 0;
-
-        // If I found 25 grids, then that spot will work well
-        if pattern_score(st, &NORTH, o_x, o_y) == 25 {
-            let spot = loc { x: st.borg.c.x + o_x + NORTH.dx[7], y: st.borg.c.y + o_y + NORTH.dy[7] };
-            if engine::distance(st.borg.c, spot) < b_distance {
-                b_y = o_y;
-                b_x = o_x;
-                b_n = true;
-                b_distance = engine::distance(st.borg.c, spot);
+            let player = st.borg.c;
+            let target = loc { x: player.x + dx + pattern.dx[placement.anchor], y: player.y + dy + pattern.dy[placement.anchor] };
+            let distance = read_hide_distance(player, target, placement.direction);
+            if track_r::monster_dig_rank(
+                DistanceRank::Corridor { best: best_distance, candidate: distance },
+                distance < best_distance,
+            ) {
+                best = Some((placement, target));
+                best_distance = read_hide_distance(player, target, placement.direction);
             }
         }
     }
 
-    // SOUTH -- Consider each area near the borg, looking for a good spot
-    // to hide
-    for o_y in -1..2 {
-        // No lateral offset on South check
-        let o_x = 0;
-
-        // If I found 25 grids, then that spot will work well
-        if pattern_score(st, &SOUTH, o_x, o_y) == 25 {
-            let (cy, cx) = (st.borg.c.y, st.borg.c.x);
-            if borg_distance(cy, cx, cy + o_y + SOUTH.dy[17], cx + o_x + SOUTH.dx[17])
-                < b_distance
-            {
-                b_y = o_y;
-                b_x = o_x;
-                b_s = true;
-                b_n = false;
-                b_distance =
-                    borg_distance(cy, cx, cy + b_y + SOUTH.dy[17], cx + b_x + SOUTH.dx[17]);
-            }
-        }
-    }
-
-    // EAST -- Consider each area near the borg, looking for a good spot to
-    // hide
-    for o_x in -1..2 {
-        // No N-S offset check when looking E-W
-        let o_y = 0;
-
-        // If I found 25 grids, then that spot will work well
-        if pattern_score(st, &EAST, o_x, o_y) == 25 {
-            let (cy, cx) = (st.borg.c.y, st.borg.c.x);
-            if borg_distance(cy, cx, cy + o_y + EAST.dy[13], cx + o_x + EAST.dx[13]) < b_distance
-            {
-                b_y = o_y;
-                b_x = o_x;
-                b_e = true;
-                b_s = false;
-                b_n = false;
-                b_distance =
-                    borg_distance(cy, cx, cy + b_y + EAST.dy[13], cx + b_x + EAST.dx[13]);
-            }
-        }
-    }
-
-    // WEST -- Consider each area near the borg, looking for a good spot to
-    // hide
-    for o_x in -2..1 {
-        // No N-S offset check when looking E-W
-        let o_y = 0;
-
-        // If I found 25 grids, then that spot will work well
-        if pattern_score(st, &WEST, o_x, o_y) == 25 {
-            let (cy, cx) = (st.borg.c.y, st.borg.c.x);
-            if borg_distance(cy, cx, cy + o_y + WEST.dy[11], cx + o_x + WEST.dx[11]) < b_distance
-            {
-                b_y = o_y;
-                b_x = o_x;
-                b_w = true;
-                b_e = false;
-                b_s = false;
-                b_n = false;
-                b_distance =
-                    borg_distance(cy, cx, cy + o_y + WEST.dy[11], cx + o_x + WEST.dx[11]);
-            }
-        }
-    }
-
-    // Attempt to enqueue the grids that should be floor grids and have the
-    // borg move onto those grids
-    let (cy, cx) = (st.borg.c.y, st.borg.c.x);
-    if b_n {
-        return dig_to(
-            st,
-            cy + b_y + NORTH.dy[7],
-            cx + b_x + NORTH.dx[7],
-            5,
-            c"anti-summon corridor north type 1",
-            false,
-        );
-    }
-    if b_s {
-        return dig_to(
-            st,
-            cy + b_y + SOUTH.dy[17],
-            cx + b_x + SOUTH.dx[17],
-            6,
-            c"anti-summon corridor south type 1",
-            false,
-        );
-    }
-    if b_e {
-        return dig_to(
-            st,
-            cy + b_y + EAST.dy[13],
-            cx + b_x + EAST.dx[13],
-            5,
-            c"anti-summon corridor east type 1",
-            true,
-        );
-    }
-    if b_w {
-        return dig_to(
-            st,
-            cy + b_y + WEST.dy[11],
-            cx + b_x + WEST.dx[11],
-            5,
-            c"anti-summon corridor west type 1",
-            false,
-        );
-    }
-
-    false
+    let Some((placement, target)) = best else {
+        return false;
+    };
+    let (label, native_range) = match placement.direction {
+        Direction::North => (c"anti-summon corridor north type 1", 5),
+        Direction::South => (c"anti-summon corridor south type 1", 6),
+        Direction::East => (c"anti-summon corridor east type 1", 5),
+        Direction::West => (c"anti-summon corridor west type 1", 5),
+    };
+    let route = Route::Corridor(placement.direction);
+    let range = track_r::monster_dig_range(route, native_range);
+    trace_dig(st, route, target, range, label, placement.reassert_digging)
 }
 
-/// Dig a straight Tunnel to a close monster (`borg_flow_kill_direct`)
+fn direct_dig_ready(st: &BorgState, twitchy: bool) -> bool {
+    let hungry = !twitchy && st.borg.tr(BI_ISHUNGRY) != 0;
+    let weak = !twitchy && !hungry && st.borg.tr(BI_ISWEAK) != 0;
+    let food = if twitchy || hungry || weak { 0 } else { st.borg.tr(BI_FOOD) };
+    let elapsed = if !twitchy && !hungry && !weak && food != 0 { borg_timer(st, st.borg.time.level) } else { 0 };
+    let twitch = i32::from(st.borg.times_twitch);
+    let ready = twitchy || (!hungry && !weak && food != 0 && (elapsed >= 3000 || twitch >= 5));
+    let confused = ready && st.borg.tr(BI_ISCONFUSED) != 0;
+    let lit = ready && !confused && st.borg.tr(BI_LIGHT) != 0;
+    track_r::monster_dig_check(
+        DigCheck::Direct { twitchy, hungry, weak, food, elapsed, twitch, confused, lit },
+        ready && !confused && lit,
+    )
+}
+
+/// Dig a straight tunnel to a close monster or to the center of the map.
 pub fn borg_flow_kill_direct(st: &mut BorgState, twitchy: bool) -> bool {
-    let mut b_i: i32 = -1;
-    let mut b_d = i32::from(engine::z_info().max_sight);
-
-    // Assume we need to dig granite
-    if !borg_flow::borg_can_dig(st, false, FEAT_GRANITE as u8) {
+    let mut selected = None;
+    let mut best = i32::from(engine::z_info().max_sight);
+    if !borg_flow::borg_can_dig(st, false, FEAT_GRANITE as u8) || !direct_dig_ready(st, twitchy) {
         return false;
     }
 
-    // Not if Weak from hunger or no food
-    if !twitchy
-        && (st.borg.tr(BI_ISHUNGRY) != 0 || st.borg.tr(BI_ISWEAK) != 0 || st.borg.tr(BI_FOOD) == 0)
-    {
-        return false;
-    }
-
-    // Only when sitting for too long or twitchy
-    if !twitchy && borg_timer(st, st.borg.time.level) < 3000 && st.borg.times_twitch < 5 {
-        return false;
-    }
-
-    // Do not dig when confused
-    if st.borg.tr(BI_ISCONFUSED) != 0 {
-        return false;
-    }
-
-    // Not when darkened
-    if st.borg.tr(BI_LIGHT) == 0 {
-        return false;
-    }
-
-    // Efficiency -- Nothing to kill
     if st.kills.cnt != 0 {
-        // Scan the monsters
         for i in 1..i32::from(st.kills.nxt) {
             let kill = st.kills.kills[i as usize];
-
-            // Skip "dead" monsters
             if kill.r_idx == 0 {
                 continue;
             }
-
-            // Distance away
-            let d = engine::distance(kill.pos, st.borg.c);
-
-            // Track closest one
-            if d > b_d {
-                continue;
+            let candidate = engine::distance(kill.pos, st.borg.c);
+            if track_r::monster_dig_rank(DistanceRank::Direct { best, candidate }, candidate <= best) {
+                best = candidate;
+                selected = Some(i as usize);
             }
-
-            // Track it
-            b_i = i;
-            b_d = d;
         }
     }
 
-    // If no Kill, then pick the center of the map
-    if b_i == -1 {
-        return dig_to_direct(st, AUTO_MAX_Y / 2, AUTO_MAX_X / 2, 150, c"center direct");
-    }
-
-    // don't want it near permawall
-    if b_i != 0 {
-        // get the closest monster
-        let kill = st.kills.kills[b_i as usize];
-        return dig_to_direct(st, kill.pos.y, kill.pos.x, 15, c"kill direct");
-    }
-
-    false
-}
-
-/// The flow of `borg_flow_kill_direct` (no `digging` flag).
-fn dig_to_direct(st: &mut BorgState, y: i32, x: i32, depth: i32, who: &CStr) -> bool {
-    // Clear the flow codes
-    borg_flow::borg_flow_clear(st);
-
-    // Enqueue the grid
-    borg_flow::borg_flow_enqueue_grid(st, y, x);
-
-    // Spread the flow
-    borg_flow::borg_flow_spread(st, depth, true, false, true, -1, false);
-
-    // Attempt to Commit the flow
-    if !borg_flow::borg_flow_commit(st, who, GOAL_DIGGING) {
-        return false;
-    }
-
-    // Take one step
-    if !borg_flow::borg_flow_old(st, GOAL_DIGGING) {
-        return false;
-    }
-
-    true
+    let (route, target, native_range, label) = match selected {
+        Some(i) => (Route::Monster, st.kills.kills[i].pos, 15, c"kill direct"),
+        None => (Route::Center, loc { x: AUTO_MAX_X / 2, y: AUTO_MAX_Y / 2 }, 150, c"center direct"),
+    };
+    let range = track_r::monster_dig_range(route, native_range);
+    trace_dig(st, route, target, range, label, false)
 }
 
 /// Scan the monster lists for certain types of monster that we should be

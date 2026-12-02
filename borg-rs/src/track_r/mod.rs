@@ -34,6 +34,7 @@ pub(crate) mod item_maintenance;
 pub(crate) mod magic_play;
 pub(crate) mod floor_items;
 pub(crate) mod monster_pursuit;
+pub(crate) mod monster_dig;
 pub(crate) mod monster_aim;
 pub(crate) mod stair_prep;
 pub(crate) mod permanent_buffs;
@@ -236,6 +237,11 @@ enum Entry {
     MagicTestPrompt,
     BuffOrder,
     MonsterPursuitCheck,
+    MonsterDigCheck,
+    MonsterDigSources,
+    MonsterDigPlacements,
+    MonsterDigRank,
+    MonsterDigRange,
     MonsterAimCheck,
     MonsterAimSources,
     MonsterAimOffsets,
@@ -423,6 +429,11 @@ const ENTRIES: &[Entry] = &[
     Entry::MagicTestPrompt,
     Entry::BuffOrder,
     Entry::MonsterPursuitCheck,
+    Entry::MonsterDigCheck,
+    Entry::MonsterDigSources,
+    Entry::MonsterDigPlacements,
+    Entry::MonsterDigRank,
+    Entry::MonsterDigRange,
     Entry::MonsterAimCheck,
     Entry::MonsterAimSources,
     Entry::MonsterAimOffsets,
@@ -612,6 +623,11 @@ impl Entry {
             Self::MagicTestPrompt => "magic_test_prompt",
             Self::BuffOrder => "buff_order",
             Self::MonsterPursuitCheck => "monster_pursuit_check",
+            Self::MonsterDigCheck => "monster_dig_check",
+            Self::MonsterDigSources => "monster_dig_sources",
+            Self::MonsterDigPlacements => "monster_dig_placements",
+            Self::MonsterDigRank => "monster_dig_rank",
+            Self::MonsterDigRange => "monster_dig_range",
             Self::MonsterAimCheck => "monster_aim_check",
             Self::MonsterAimSources => "monster_aim_sources",
             Self::MonsterAimOffsets => "monster_aim_offsets",
@@ -1664,6 +1680,26 @@ pub(crate) fn monster_aim_sources(native: monster_aim::Sources) -> monster_aim::
 
 pub(crate) fn monster_aim_offsets(native: monster_aim::Offsets) -> monster_aim::Offsets {
     decide(Entry::MonsterAimOffsets, native, monster_aim::offsets, || "null".into())
+}
+
+pub(crate) fn monster_dig_check(input: monster_dig::Check, native: bool) -> bool {
+    decide(Entry::MonsterDigCheck, native, || input.allowed(), || format!("\"{input:?}\""))
+}
+
+pub(crate) fn monster_dig_sources(native: monster_dig::Sources) -> monster_dig::Sources {
+    decide(Entry::MonsterDigSources, native, monster_dig::sources, || "null".into())
+}
+
+pub(crate) fn monster_dig_placements(native: monster_dig::Placements) -> monster_dig::Placements {
+    decide(Entry::MonsterDigPlacements, native, monster_dig::placements, || "null".into())
+}
+
+pub(crate) fn monster_dig_rank(input: monster_dig::DistanceRank, native: bool) -> bool {
+    decide(Entry::MonsterDigRank, native, || input.preferred(), || format!("\"{input:?}\""))
+}
+
+pub(crate) fn monster_dig_range(route: monster_dig::Route, native: i32) -> i32 {
+    decide(Entry::MonsterDigRange, native, || monster_dig::range(route), || format!("\"{route:?}\""))
 }
 
 pub(crate) fn monster_pursuit_check(input: monster_pursuit::Check, native: bool) -> bool {

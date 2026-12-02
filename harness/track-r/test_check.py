@@ -29,6 +29,7 @@ class GateTests(unittest.TestCase):
                 "# Junking 0 power (slow) value 1\n# Junking 0 power (slow) value 1\n"
                 "# Destroying floor item.\n# Dumping arrow. Bad ammo in quiver.\n"
                 "# Removing hat. Power with: (5) Power w/o (5)\n# Identifying item.\n"
+                "# Flowing toward anti-summon corridor north type 1 at cost 1\n"
                 "# Flowing toward targetable position at cost 2\n"
                 "# Flowing toward kill at cost 5\n"
                 "# Flowing toward item at cost 1\n# Flowing toward Scum item at cost 3\n"
@@ -48,6 +49,7 @@ class GateTests(unittest.TestCase):
         entries["junk_preference"]["calls"] = 1
         entries["disposal_rank"]["calls"] = 3
         entries["removal_preference"]["calls"] = 1
+        entries["monster_dig_range"]["calls"] = 1
         entries["monster_aim_offsets"]["calls"] = 1
         entries["stair_prep_rest"]["calls"] = 1
         entries["floor_item_flow"]["calls"] = 2
@@ -118,6 +120,7 @@ class GateTests(unittest.TestCase):
             {"event": "combat_wait", "effect": "NoteMonster"},
             {"event": "combat_wait", "effect": "SetWaiting"},
             {"event": "clear_combat_waiting", "waiting": False},
+            {"event": "monster_dig", "route": "Corridor(North)", "committed": True, "moved": True},
             {"event": "monster_aim", "restored": True, "found": True, "committed": True, "moved": True},
             {"event": "monster_pursuit", "count": 2, "committed": True, "moved": True},
             {"event": "stair_prep", "prep": "Heroism", "completed": False, "previous": 0, "no_rest": 0},
