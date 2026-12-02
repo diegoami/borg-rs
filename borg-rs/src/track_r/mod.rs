@@ -28,6 +28,7 @@ pub(crate) mod inventory_valuation;
 pub(crate) mod power;
 pub(crate) mod prepared;
 pub(crate) mod recovery;
+pub(crate) mod junk;
 pub(crate) mod sell_count;
 pub(crate) mod shop_route;
 pub(crate) mod startup;
@@ -207,9 +208,12 @@ enum Entry {
     ShopPlan,
     SellGreed,
     SellCountCheck,
+    JunkGuard,
+    JunkValue,
+    JunkPreference,
 }
 
-const ENTRIES: [Entry; 140] = [
+const ENTRIES: &[Entry] = &[
     Entry::WallLike,
     Entry::MonsterDanger,
     Entry::GridDanger,
@@ -350,6 +354,9 @@ const ENTRIES: [Entry; 140] = [
     Entry::ShopPlan,
     Entry::SellGreed,
     Entry::SellCountCheck,
+    Entry::JunkGuard,
+    Entry::JunkValue,
+    Entry::JunkPreference,
 ];
 
 impl Entry {
@@ -495,6 +502,9 @@ impl Entry {
             Self::ShopPlan => "shop_plan",
             Self::SellGreed => "sell_greed",
             Self::SellCountCheck => "sell_count_check",
+            Self::JunkGuard => "junk_guard",
+            Self::JunkValue => "junk_value",
+            Self::JunkPreference => "junk_preference",
         }
     }
 }
@@ -1440,6 +1450,21 @@ pub(crate) fn shop_plan(
 
 pub(crate) fn sell_greed(input: sell_count::SellGreed, native: i32) -> i32 {
     decide(Entry::SellGreed, native, || input.threshold(), || format!("\"{input:?}\""))
+}
+
+pub(crate) fn junk_guard(input: junk::JunkGuard, native: fn(junk::JunkGuard) -> bool) -> bool {
+    decide(Entry::JunkGuard, native(input), || input.applies(), || format!("\"{input:?}\""))
+}
+
+pub(crate) fn junk_value(input: junk::JunkValue, native: fn(junk::JunkValue) -> i32) -> i32 {
+    decide(Entry::JunkValue, native(input), || input.score(), || format!("\"{input:?}\""))
+}
+
+pub(crate) fn junk_preference(after: i32, best: i32, native: bool) -> bool {
+    decide(
+        Entry::JunkPreference, native, || junk::prefers_trial(after, best),
+        || format!("[{after},{best}]"),
+    )
 }
 
 pub(crate) fn sell_count_check(

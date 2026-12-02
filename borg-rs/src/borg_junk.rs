@@ -46,6 +46,7 @@ use crate::headers::list_terrain_h::FEAT_FLOOR;
 use crate::headers::list_tvals_h::*;
 use crate::headers::ui_event_h::keycode_t;
 use crate::state::BorgState;
+use crate::track_r::{self, effects::Effect, junk::{JunkGuard, JunkValue}};
 
 /// `CLASS_WARRIOR` .. `CLASS_RANGER` (player-calcs.h class indexes)
 const CLASS_WARRIOR: i32 = 0;
@@ -425,80 +426,119 @@ fn borg_consume(st: &mut BorgState, i: i32) -> bool {
     false
 }
 
-/// `borg_drop_junk`: the items worth keeping by value at this depth.
-fn junk_worth_keeping(st: &BorgState, value: i32) -> bool {
-    /* up to level 5, keep anything of any value */
-    /* up to level 10, keep anything of any value */
-    /* up to level 15, keep anything of value 100 or better */
-    /* up to level 30, keep anything of value 500 or better */
-    /* up to level 40, keep anything of value 1000 or better */
-    /* up to level 60, keep anything of value 1200 or better */
-    /* up to level 80, keep anything of value 1400 or better */
-    /* up to level 90, keep anything of value 1600 or better */
-    /* up to level 95, keep anything of value 4800 or better */
-    /* below level 127, keep anything of value 2000 or better */
-    const TIERS: [(i32, i32); 10] = [
-        (5, 0),
-        (10, 15),
-        (15, 100),
-        (30, 500),
-        (40, 1000),
-        (60, 1200),
-        (80, 1400),
-        (90, 1600),
-        (95, 4800),
-        (127, 5600),
-    ];
-    let depth = st.borg.tr(BI_CDEPTH);
-    TIERS.iter().any(|&(d, v)| depth < d && value > v)
+fn native_junk_guard(input: JunkGuard) -> bool {
+    use JunkGuard::*;
+    match input {
+        Available { town_plan, requested, recalling } => !town_plan && requested && !recalling,
+        Dangerous { danger, hp } => danger > hp / 10,
+        KeepUnidentified { scroll, boots, aware, identified } => {
+            (scroll && !aware) || (boots && !identified)
+        }
+        KeepUnvalued { below_chest, identified, value } => below_chest || (!identified && value > 0),
+        ReserveSupply { always, restore_mana, max_mana, warrior_supply, warrior } => {
+            (restore_mana && max_mana >= 1) || always || (warrior && warrior_supply)
+        }
+        ReserveTeleportLevel { scroll, available } => scroll && available < 1000,
+        KeepForGold { value, worship, level, target, gold, cursed } => {
+            value > 0 && ((worship || level < 10) || (target < gold && target != 0))
+                && level <= 20 && !cursed
+        }
+        KeepAtDepth { depth, value } => [
+            (5, 0), (10, 15), (15, 100), (30, 500), (40, 1000),
+            (60, 1200), (80, 1400), (90, 1600), (95, 4800), (127, 5600),
+        ].iter().any(|&(d, v)| depth < d && value > v),
+        KeepRandomArtifact { enabled, artifact, identified } => enabled && artifact && !identified,
+        SplitStack { quantity } => quantity > 1,
+    }
+}
+
+fn native_junk_value(input: JunkValue) -> i32 {
+    use JunkValue::*;
+    match input {
+        Uncharged { mut value, device, aware, quantity, charges } => {
+            if device && aware && i32::from(quantity) > i32::from(charges) {
+                value = 0;
+            }
+            value
+        }
+        Bonuses { mut value, raises_stat, matching_ammo } => {
+            if raises_stat && value > 0 {
+                value = add_long(value, 2000);
+            }
+            if matching_ammo && value > 0 {
+                value = add_long(value, 5000);
+            }
+            value
+        }
+        Supply { mut value, reserve, digger, mismatched_ammo } => {
+            if reserve {
+                value = add_long(value, 5000);
+            }
+            if digger || mismatched_ammo {
+                value = 0;
+            }
+            value
+        }
+    }
 }
 
 /// `borg_drop_junk`: "keep some stuff" (the +5000 list).
 fn junk_keep_some(st: &BorgState, item: &borg_item) -> bool {
+    if !item.aware {
+        return false;
+    }
+
     let v = &st.item_val;
-    let warrior = st.borg.tr(BI_CLASS) == CLASS_WARRIOR;
-    item.aware
-        && ((is(item, TV_POTION, v.sv_potion_restore_mana) && st.borg.tr(BI_MAXSP) >= 1)
-            || is(item, TV_POTION, v.sv_potion_healing)
-            || is(item, TV_POTION, v.sv_potion_star_healing)
-            || is(item, TV_POTION, v.sv_potion_life)
-            || is(item, TV_POTION, v.sv_potion_speed)
-            || is(item, TV_ROD, v.sv_rod_drain_life)
-            || is(item, TV_ROD, v.sv_rod_healing)
-            || (is(item, TV_ROD, v.sv_rod_mapping) && warrior)
-            || is(item, TV_STAFF, v.sv_staff_dispel_evil)
-            || is(item, TV_STAFF, v.sv_staff_power)
-            || is(item, TV_STAFF, v.sv_staff_holiness)
-            || is(item, TV_WAND, v.sv_wand_drain_life)
-            || is(item, TV_WAND, v.sv_wand_annihilation)
-            || (is(item, TV_WAND, v.sv_wand_teleport_away) && warrior)
-            || (item.ego_idx != 0 && borg_ego_has_random_power(usize::from(item.ego_idx)))
-            || (is(item, TV_SCROLL, v.sv_scroll_teleport_level)
-                && st.borg.tr(BI_ATELEPORTLVL) < 1000)
-            || is(item, TV_SCROLL, v.sv_scroll_protection_from_evil))
+    let always = is(item, TV_POTION, v.sv_potion_healing)
+        || is(item, TV_POTION, v.sv_potion_star_healing)
+        || is(item, TV_POTION, v.sv_potion_life)
+        || is(item, TV_POTION, v.sv_potion_speed)
+        || is(item, TV_ROD, v.sv_rod_drain_life)
+        || is(item, TV_ROD, v.sv_rod_healing)
+        || is(item, TV_STAFF, v.sv_staff_dispel_evil)
+        || is(item, TV_STAFF, v.sv_staff_power)
+        || is(item, TV_STAFF, v.sv_staff_holiness)
+        || is(item, TV_WAND, v.sv_wand_drain_life)
+        || is(item, TV_WAND, v.sv_wand_annihilation);
+    let restore_mana = is(item, TV_POTION, v.sv_potion_restore_mana);
+    let warrior_supply = is(item, TV_ROD, v.sv_rod_mapping)
+        || is(item, TV_WAND, v.sv_wand_teleport_away);
+    let supply = JunkGuard::ReserveSupply {
+        always,
+        restore_mana,
+        max_mana: st.borg.tr(BI_MAXSP),
+        warrior_supply,
+        warrior: st.borg.tr(BI_CLASS) == CLASS_WARRIOR,
+    };
+    track_r::junk_guard(supply, native_junk_guard)
+        || (item.ego_idx != 0 && borg_ego_has_random_power(usize::from(item.ego_idx)))
+        || track_r::junk_guard(JunkGuard::ReserveTeleportLevel {
+            scroll: is(item, TV_SCROLL, v.sv_scroll_teleport_level),
+            available: st.borg.tr(BI_ATELEPORTLVL),
+        }, native_junk_guard)
+        || is(item, TV_SCROLL, v.sv_scroll_protection_from_evil)
 }
 
 /// Drop "junk" items, marking them for destruction (`borg_drop_junk`).
 pub fn borg_drop_junk(st: &mut BorgState) -> bool {
-    if st.borg.tr(crate::borg_headers::borg_trait_h::BI_CDEPTH) == 0 && crate::borg_town_live::active(st) && st.cfg(crate::borg_headers::borg_h::BORG_TOWN_NO_STORES) == 0 { return false; }
+    let guard = |input| track_r::junk_guard(input, native_junk_guard);
+    let score = |input| track_r::junk_value(input, native_junk_value);
+    let town_plan = st.borg.tr(BI_CDEPTH) == 0 && crate::borg_town_live::active(st)
+        && st.cfg(crate::borg_headers::borg_h::BORG_TOWN_NO_STORES) == 0;
+    if !guard(JunkGuard::Available {
+        town_plan,
+        requested: st.inventory.do_crush_junk,
+        recalling: st.borg.goal.recalling != 0,
+    }) {
+        return false;
+    }
+
     let mut b_i: i32 = -1;
     let mut fix = false;
     let mut b_p: i32 = st.borg.power;
     let mut value: i32 = 0;
 
-    /* No need */
-    if !st.inventory.do_crush_junk {
-        return false;
-    }
-
-    /* not while recalling since this is a two step process */
-    /* and if the recall kicks in in the middle it confuses things */
-    if st.borg.goal.recalling != 0 {
-        return false;
-    }
-
-    /* No crush if even slightly dangerous */
-    if danger_here(st) > st.borg.tr(BI_CURHP) / 10 {
+    if guard(JunkGuard::Dangerous { danger: danger_here(st), hp: st.borg.tr(BI_CURHP) }) {
         return false;
     }
 
@@ -522,93 +562,61 @@ pub fn borg_drop_junk(st: &mut BorgState) -> bool {
             continue;
         }
 
-        /* Do not crush unID'd Scrolls, sell them in town */
-        if tval == TV_SCROLL && !item.aware {
+        if guard(JunkGuard::KeepUnidentified {
+            scroll: tval == TV_SCROLL,
+            boots: tval == TV_BOOTS,
+            aware: item.aware,
+            identified: item.ident,
+        }) {
             continue;
         }
 
-        /* Do not crush Boots, they could be SPEED */
-        if tval == TV_BOOTS && !item.ident {
+        // The eventual note uses the last evaluated value, even for an item
+        // rejected after this point.
+        value = score(JunkValue::Uncharged {
+            value: item.value,
+            device: tval == TV_STAFF || tval == TV_WAND,
+            aware: item.aware,
+            quantity: item.iqty,
+            charges: item.pval,
+        });
+        if guard(JunkGuard::KeepUnvalued {
+            below_chest: tval < TV_CHEST,
+            identified: item.ident,
+            value,
+        }) {
             continue;
         }
 
-        /* save the items value */
-        value = item.value;
+        let ammo_type = i32::from(item.tval) == st.borg.tr(BI_AMMO_TVAL);
+        value = score(JunkValue::Bonuses {
+            value,
+            raises_stat: stat_bonus(&item),
+            matching_ammo: ammo_type,
+        });
+        value = score(JunkValue::Supply {
+            value,
+            reserve: junk_keep_some(st, &item),
+            digger: tval == TV_DIGGING,
+            mismatched_ammo: matches!(tval, TV_SHOT | TV_ARROW | TV_BOLT) && !ammo_type,
+        });
 
-        /* Crush Stacked Wands and Staves that are empty.
-         * ie. 5 Staffs of Teleportation (2 charges).
-         * Only 2 charges in 5 staves means top 3 are empty.
-         */
-        if (tval == TV_STAFF || tval == TV_WAND)
-            && item.aware
-            && i32::from(item.iqty) > i32::from(item.pval)
-        {
-            value = 0;
-        }
-
-        /* Skip non "worthless" items */
-        if tval < TV_CHEST {
+        if guard(JunkGuard::KeepForGold {
+            value: item.value,
+            worship: st.cfg(BORG_WORSHIPS_GOLD) != 0,
+            level: st.borg.tr(BI_MAXCLEVEL),
+            target: st.cfg(BORG_MONEY_SCUM_AMOUNT),
+            gold: st.borg.tr(BI_GOLD),
+            cursed: item.cursed,
+        }) || guard(JunkGuard::KeepAtDepth { depth: st.borg.tr(BI_CDEPTH), value }) {
             continue;
         }
 
-        /* unknown and not worthless */
-        if !item.ident && value > 0 {
-            continue;
-        }
-
-        /* skip items that are 'valuable'.  This is level dependent */
-        /* try to make the borg junk +1,+1 dagger at level 40 */
-
-        /* if the item gives a bonus to a stat, boost its value */
-        if stat_bonus(&item) && value > 0 {
-            value = add_long(value, 2000);
-        }
-
-        /* Keep some stuff */
-        if i32::from(item.tval) == st.borg.tr(BI_AMMO_TVAL) && value > 0 {
-            value = add_long(value, 5000);
-        }
-
-        if junk_keep_some(st, &item) {
-            value = add_long(value, 5000);
-        }
-
-        /* Go Ahead and crush diggers */
-        if tval == TV_DIGGING {
-            value = 0;
-        }
-
-        /* Crush missiles that aren't mine */
-        if (tval == TV_SHOT || tval == TV_ARROW || tval == TV_BOLT)
-            && i32::from(item.tval) != st.borg.tr(BI_AMMO_TVAL)
-        {
-            value = 0;
-        }
-
-        /* borg_worships_gold will sell all kinds of stuff,
-         * except {cursed} is junk
-         */
-        let scum = st.cfg(BORG_MONEY_SCUM_AMOUNT);
-        if item.value > 0
-            && ((st.cfg(BORG_WORSHIPS_GOLD) != 0 || st.borg.tr(BI_MAXCLEVEL) < 10)
-                || (scum < st.borg.tr(BI_GOLD) && scum != 0))
-            && st.borg.tr(BI_MAXCLEVEL) <= 20
-            && !item.cursed
-        {
-            continue;
-        }
-
-        if junk_worth_keeping(st, value) {
-            continue;
-        }
-
-        /* Skip good un-id'd "artifacts" */
-        if borg_item_note_needs_id(st, &item) {
-            continue;
-        }
-
-        /* With random artifacts some are good and bad so check them all */
-        if randarts() && item.art_idx != 0 && !item.ident {
+        if borg_item_note_needs_id(st, &item) || guard(JunkGuard::KeepRandomArtifact {
+            enabled: randarts(),
+            artifact: item.art_idx != 0,
+            identified: item.ident,
+        }) {
             continue;
         }
 
@@ -627,32 +635,43 @@ pub fn borg_drop_junk(st: &mut BorgState) -> bool {
         /* Restore the item */
         from_safe(st, i, i);
 
-        /* skip things we are using */
-        if p > b_p {
+        if track_r::observing() {
+            track_r::observe(Effect::JunkTrial {
+                restored: st.items.items[i as usize] == st.items.safe_items[i as usize],
+            });
+        }
+        if track_r::junk_preference(p, b_p, p > b_p) {
             b_p = p;
             b_i = i;
         }
     }
 
-    /* if we found something junky, junk it */
     if b_i != -1 {
-        /* Message (C prints the value of the last item scanned) */
         note_desc(st, "# Dropping junk ", b_i, &format!(" (valued at {})", value));
 
-        /* inscribe "borg ignore". The borg crushes all items */
-        /* on the floor that are inscribed this way */
+        let start = track_r::observing().then(|| st.io.queued_position());
+        let slot_key = letter(b_i);
         borg_keypress(st, key(b'{'));
-        borg_keypress(st, letter(b_i));
+        borg_keypress(st, slot_key);
         borg_keypresses(st, b"borg ignore");
         borg_keypress(st, KC_ENTER);
 
-        /* drop it then ignore it */
         borg_keypress(st, key(b'd'));
-        borg_keypress(st, letter(b_i));
-
-        if st.items.items[b_i as usize].iqty > 1 {
+        let drop_key = letter(b_i);
+        borg_keypress(st, drop_key);
+        let split = guard(JunkGuard::SplitStack { quantity: st.items.items[b_i as usize].iqty });
+        if split {
             borg_keypress(st, key(b'1'));
             borg_keypress(st, KC_ENTER);
+        }
+        if let Some(start) = start {
+            let expected = [key(b'{'), slot_key]
+                .into_iter().chain(b"borg ignore".iter().copied().map(key))
+                .chain([KC_ENTER, key(b'd'), drop_key])
+                .chain(split.then_some([key(b'1'), KC_ENTER]).into_iter().flatten());
+            track_r::observe(Effect::JunkCommand {
+                queue_matches: st.io.queued_since(start).eq(expected),
+            });
         }
 
         /* Success */
