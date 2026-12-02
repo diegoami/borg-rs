@@ -21,6 +21,9 @@ CONFIGS = [
     ['cargo', 'check', '--release', '--message-format=json'],
     ['cargo', 'check', '--release', '--tests', '--message-format=json', '--features', 'vanilla-angband'],
     ['cargo', 'check', '--release', '--tests', '--message-format=json'],
+    # Test-only features compile code that the others leave out.
+    ['cargo', 'check', '--release', '--tests', '--message-format=json', '--features', 'test-town-review'],
+    ['cargo', 'check', '--release', '--tests', '--message-format=json', '--features', 'test-force-nested'],
 ]
 
 orig = {p: p.read_text() for p in SRC.rglob('*.rs')}

@@ -556,7 +556,7 @@ fn generate_keypress(st: &mut BorgState, flush_first: bool) -> keypress {
 /// input hook again while this turn runs: a nested entry (see
 /// `engine::enter` and docs/SELF-REVIEW.md U1).
 #[cfg(feature = "test-force-nested")]
-fn force_nested_entry(st: &BorgState) {
+fn force_nested_entry(st: &mut BorgState) {
     use std::sync::atomic::{AtomicU32, Ordering};
     static STEPS: AtomicU32 = AtomicU32::new(0);
     if STEPS.fetch_add(1, Ordering::Relaxed) % 500 == 499 {
