@@ -36,6 +36,7 @@ pub(crate) mod floor_items;
 pub(crate) mod dark_flow;
 pub(crate) mod terrain_flow;
 pub(crate) mod recovery_flow;
+pub(crate) mod rest_safety;
 pub(crate) mod secret_door_flow;
 pub(crate) mod monster_pursuit;
 pub(crate) mod monster_dig;
@@ -241,6 +242,7 @@ enum Entry {
     MagicTestPrompt,
     BuffOrder,
     MonsterPursuitCheck,
+    RestSafetyCheck,
     SecretDoorCheck,
     SecretDoorEvidence,
     SecretDoorValue,
@@ -448,6 +450,7 @@ const ENTRIES: &[Entry] = &[
     Entry::MagicTestPrompt,
     Entry::BuffOrder,
     Entry::MonsterPursuitCheck,
+    Entry::RestSafetyCheck,
     Entry::SecretDoorCheck,
     Entry::SecretDoorEvidence,
     Entry::SecretDoorValue,
@@ -657,6 +660,7 @@ impl Entry {
             Self::MagicTestPrompt => "magic_test_prompt",
             Self::BuffOrder => "buff_order",
             Self::MonsterPursuitCheck => "monster_pursuit_check",
+            Self::RestSafetyCheck => "rest_safety_check",
             Self::SecretDoorCheck => "secret_door_check",
             Self::SecretDoorEvidence => "secret_door_evidence",
             Self::SecretDoorValue => "secret_door_value",
@@ -1809,6 +1813,10 @@ pub(crate) fn secret_door_value(input: secret_door_flow::SearchScore, native: i3
 
 pub(crate) fn secret_door_count(count: u8, native: u8) -> u8 {
     decide(Entry::SecretDoorCount, native, || secret_door_flow::next_search_count(count), || count.to_string())
+}
+
+pub(crate) fn rest_safety_check(input: rest_safety::Check, native: bool) -> bool {
+    decide(Entry::RestSafetyCheck, native, || input.allowed(), || format!("\"{input:?}\""))
 }
 
 pub(crate) fn monster_pursuit_check(input: monster_pursuit::Check, native: bool) -> bool {

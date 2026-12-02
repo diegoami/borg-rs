@@ -59,7 +59,7 @@ ENTRIES = (
     "buff_order", "resistance_activation_order", "buff_gate", "buff_failure", "buff_preference", "buff_result",
     "dark_target", "dark_check", "dark_clumsy", "dark_methods", "dark_extent",
     "terrain_flow_check", "terrain_flow_rock", "terrain_flow_plan",
-    "recovery_flow_check", "recovery_flow_shapes", "recovery_flow_radius",
+    "recovery_flow_check", "recovery_flow_shapes", "recovery_flow_radius", "rest_safety_check",
     "secret_door_check", "secret_door_evidence", "secret_door_value", "secret_door_count",
     "monster_dig_check", "monster_dig_sources", "monster_dig_placements", "monster_dig_rank", "monster_dig_range",
     "monster_aim_check", "monster_aim_sources", "monster_aim_offsets",

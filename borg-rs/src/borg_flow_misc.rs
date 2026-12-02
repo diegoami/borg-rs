@@ -54,6 +54,7 @@ use crate::state::BorgState;
 use crate::track_r::{self, effects::Effect};
 use crate::track_r::floor_items::Check as FloorCheck;
 use crate::track_r::recovery_flow::{Cell as RecoveryCell, Check as RecoveryCheck, Shapes};
+use crate::track_r::rest_safety::Check as RestCheck;
 use crate::track_r::secret_door_flow::{
     Check as SecretCheck, Evidence as SecretEvidence, Grid as SecretGrid, SearchScore,
 };
@@ -1081,174 +1082,171 @@ pub fn borg_goto_dir(st: &BorgState, y1: i32, x1: i32, y2: i32, x2: i32) -> i32 
 
 /// check to make sure there are no monsters around that should prevent resting
 pub fn borg_check_rest(st: &mut BorgState, y: i32, x: i32) -> bool {
-    let mut borg_in_vault = false;
-
-    /* never rest to recover SP (if HP at max) if you only recover */
-    /* sp in combat */
-    if st.borg.tr(BI_CURHP) == st.borg.tr(BI_MAXHP) && engine::player_has(PF_COMBAT_REGEN) {
+    let hp = st.borg.tr(BI_CURHP);
+    let max_hp = st.borg.tr(BI_MAXHP);
+    let combat_regen = hp == max_hp && engine::player_has(PF_COMBAT_REGEN);
+    if !track_r::rest_safety_check(
+        RestCheck::CombatRegen { hp, max_hp, combat_regen },
+        !(hp == max_hp && combat_regen),
+    ) {
         return false;
     }
 
-    /* Do not rest recently after killing a multiplier */
-    /* This will avoid the problem of resting next to */
-    /* an unkown area full of breeders */
-    if borg_timer(st, st.borg.time.last_kill_mult) < 4 && borg_timer(st, st.borg.time.last_kill_mult) > 0 {
+    let elapsed = borg_timer(st, st.borg.time.last_kill_mult);
+    let repeat = elapsed < 4 && borg_timer(st, st.borg.time.last_kill_mult) > 0;
+    if !track_r::rest_safety_check(RestCheck::BreederCooldown { elapsed }, !repeat) {
         return false;
     }
 
-    /* No resting if Blessed and good HP and good SP */
-    /* don't rest for SP if you do combat regen */
     let b = &st.borg;
     let t = &b.temp;
-    if (t.bless || t.hero || t.berserk || t.fastcast || t.regen || t.smite_evil)
-        && b.tr(BI_CURHP) >= b.tr(BI_MAXHP) * 8 / 10
-        && b.tr(BI_CURSP) >= b.tr(BI_MAXSP) * 7 / 10
-    {
+    let buffed = t.bless || t.hero || t.berserk || t.fastcast || t.regen || t.smite_evil;
+    let (hp, max_hp) = if buffed { (b.tr(BI_CURHP), b.tr(BI_MAXHP)) } else { (0, 0) };
+    let healthy = buffed && hp >= max_hp * 8 / 10;
+    let (sp, max_sp) = if healthy { (b.tr(BI_CURSP), b.tr(BI_MAXSP)) } else { (0, 0) };
+    if !track_r::rest_safety_check(
+        RestCheck::ActiveBuff { buffed, hp, max_hp, sp, max_sp },
+        !(healthy && sp >= max_sp * 7 / 10),
+    ) {
         return false;
     }
 
-    /* Most of the time, its ok to rest in a vault
-     * (C bug 39: only the 2x2 grids up and left of the Borg) */
+    // Keep the donor's two-by-two scan above and to the left of the player.
+    let mut in_vault = false;
     if st.borg.status.vault {
-        for i in -1..1 {
-            for ii in -1..1 {
-                let (gx, gy) = (st.borg.c.x + ii, st.borg.c.y + i);
-
-                /* check bounds */
-                if !engine::square_in_bounds_fully(gx, gy) {
-                    continue;
-                }
-
-                if u32::from(st.cave.grid(gx, gy).feat) == FEAT_PERM {
-                    borg_in_vault = true;
+        for dy in -1..1 {
+            for dx in -1..1 {
+                let (gx, gy) = (st.borg.c.x + dx, st.borg.c.y + dy);
+                if engine::square_in_bounds_fully(gx, gy) && u32::from(st.cave.grid(gx, gy).feat) == FEAT_PERM {
+                    in_vault = true;
                 }
             }
         }
     }
 
-    let b = &st.borg;
-
-    /* No resting to recover if I just cast a prepatory spell
-     * which is what I like to do right before I take a stair,
-     * Unless I am down by three quarters of my SP.
-     */
-    if b.no_rest_prep >= 1 && b.tr(BI_CURSP) > b.tr(BI_MAXSP) / 4 && b.tr(BI_CDEPTH) < 85 {
+    if !rest_grid_safe(st, y, x, in_vault) {
         return false;
     }
 
-    /* Don't rest on lava unless we are immune to fire */
-    if u32::from(st.cave.grid(x, y).feat) == FEAT_LAVA && b.tr(BI_IFIRE) == 0 {
-        return false;
-    }
-
-    /* Dont worry about fears if in a vault */
-    if !borg_in_vault {
-        /* Be concerned about the Regional Fear. */
-        if i32::from(st.danger.fear_region[(y / 11) as usize][(x / 11) as usize]) > b.tr(BI_CURHP) / 20
-            && b.tr(BI_CDEPTH) != 100
-        {
-            return false;
-        }
-
-        /* Be concerned about the Monster Fear. */
-        if i32::from(st.danger.fear_monsters[y as usize][x as usize]) > b.tr(BI_CURHP) / 10
-            && b.tr(BI_CDEPTH) != 100
-        {
-            return false;
-        }
-
-        /* Be concerned about the Monster Danger. */
-        if borg_danger(st, y, x, 1, true, false) > st.borg.tr(BI_CURHP) / 40 && st.borg.tr(BI_CDEPTH) >= 85 {
-            return false;
-        }
-
-        let b = &st.borg;
-
-        /* Be concerned if low on food */
-        if b.tr(BI_LIGHT) == 0 || b.tr(BI_ISWEAK) != 0 || b.tr(BI_FOOD) < 2 {
-            return false;
-        }
-    }
-
-    /* Examine all the monsters */
-    let max_range = i32::from(engine::z_info().max_range);
-    let mut i = 1;
-    while i < i32::from(st.kills.nxt) {
+    let maximum = i32::from(engine::z_info().max_range);
+    for i in 1..i32::from(st.kills.nxt) {
         let kill = st.kills.kills[i as usize];
+        if kill.r_idx == 0 {
+            continue;
+        }
         let r_idx = usize::from(kill.r_idx);
-
         let x9 = kill.pos.x;
         let y9 = kill.pos.y;
-
-        /* Skip dead monsters */
-        if kill.r_idx == 0 {
-            i += 1;
+        let distance = (x9 - x).abs().max((y9 - y).abs());
+        if !track_r::rest_safety_check(RestCheck::InRange { distance, maximum }, distance <= maximum) {
             continue;
         }
 
-        /* Distance components */
-        let ax = if x9 > x { x9 - x } else { x - x9 };
-        let ay = if y9 > y { y9 - y } else { y - y9 };
+        let stationary = distance < 2 && engine::race_flag_has(r_idx, RF_NEVER_MOVE);
+        if !track_r::rest_safety_check(
+            RestCheck::Spacing { distance, stationary },
+            !(distance < 2 && !stationary) && distance != 1,
+        ) {
+            return false;
+        }
+        let multiplies = distance < 10 && engine::race_flag_has(r_idx, RF_MULTIPLY);
+        if !track_r::rest_safety_check(RestCheck::Breeder { distance, multiplies }, !(distance < 10 && multiplies)) {
+            return false;
+        }
 
-        /* Distance */
-        let d = ax.max(ay);
-
-        /* Minimal distance */
-        if d > max_range {
-            i += 1;
+        if !track_r::rest_safety_check(
+            RestCheck::ThreatProbe { awake: kill.awake, distance },
+            kill.awake || distance <= 8,
+        ) {
             continue;
         }
 
-        /* if too close to a Mold or other Never-Mover, don't rest */
-        if d < 2 && !engine::race_flag_has(r_idx, RF_NEVER_MOVE) {
-            return false;
-        }
-        if d == 1 {
-            return false;
-        }
-
-        /* if too close to a Multiplier, don't rest */
-        if d < 10 && engine::race_flag_has(r_idx, RF_MULTIPLY) {
+        // Danger is projected at the monster's own grid, even in a vault.
+        let danger = borg_danger_one_kill(st, y9, x9, 1, i, true, true);
+        let avoidance = i32::from(st.borg.avoidance);
+        if !track_r::rest_safety_check(
+            RestCheck::Threat { in_vault, distance, danger, avoidance },
+            !(!in_vault && distance < 5 && danger > avoidance / 3),
+        ) {
             return false;
         }
 
-        /* If monster is asleep, dont worry */
-        if !kill.awake && d > 8 {
-            i += 1;
-            continue;
-        }
-
-        /* Rate the monster at its own grid, not at (y, x): this is the
-         * danger it poses once it has closed in, so a melee monster a few
-         * grids away still counts against resting here. (patch 0130) */
-        let p = borg_danger_one_kill(st, y9, x9, 1, i, true, true);
-
-        /* Ignore proximity checks while inside a vault */
-        if !borg_in_vault {
-            /* Real scary guys pretty close */
-            if d < 5 && p > i32::from(st.borg.avoidance) / 3 {
-                return false;
-            }
-
-            /* scary guys far away */
-            /*if (d < 17 && d > 5 && (p > borg.avoidance/3)) return false; */
-        }
-
-        /* should check LOS... monster to me concerned for Ranged Attacks */
-        if borg_los(st, y9, x9, y, x) && kill.ranged_attack != 0 {
+        let line_of_sight = borg_los(st, y9, x9, y, x);
+        let ranged = kill.ranged_attack != 0;
+        if !track_r::rest_safety_check(
+            RestCheck::Ranged { line_of_sight, ranged }, !(line_of_sight && ranged),
+        ) {
             return false;
         }
 
-        /* if it walks through walls, not safe */
-        if engine::race_flag_has(r_idx, RF_PASS_WALL) && !borg_in_vault {
+        let passes_walls = engine::race_flag_has(r_idx, RF_PASS_WALL);
+        if !track_r::rest_safety_check(
+            RestCheck::Walls { in_vault, crosses_walls: passes_walls }, !(passes_walls && !in_vault),
+        ) {
             return false;
         }
-        if engine::race_flag_has(r_idx, RF_KILL_WALL) && !borg_in_vault {
+        let destroys_walls = engine::race_flag_has(r_idx, RF_KILL_WALL);
+        if !track_r::rest_safety_check(
+            RestCheck::Walls { in_vault, crosses_walls: destroys_walls }, !(destroys_walls && !in_vault),
+        ) {
             return false;
         }
-        i += 1;
     }
     true
+}
+
+fn rest_grid_safe(st: &mut BorgState, y: i32, x: i32, in_vault: bool) -> bool {
+    let b = &st.borg;
+    let timer = b.no_rest_prep;
+    let (sp, max_sp) = if timer >= 1 { (b.tr(BI_CURSP), b.tr(BI_MAXSP)) } else { (0, 0) };
+    let depth = if timer >= 1 && sp > max_sp / 4 { b.tr(BI_CDEPTH) } else { 0 };
+    if !track_r::rest_safety_check(
+        RestCheck::Prepared { timer, sp, max_sp, depth },
+        !(timer >= 1 && sp > max_sp / 4 && depth < 85),
+    ) {
+        return false;
+    }
+
+    let lava = u32::from(st.cave.grid(x, y).feat) == FEAT_LAVA;
+    let immune = lava && st.borg.tr(BI_IFIRE) != 0;
+    if !track_r::rest_safety_check(RestCheck::Lava { lava, immune }, !lava || immune) {
+        return false;
+    }
+    if in_vault {
+        return true;
+    }
+
+    let fear = i32::from(st.danger.fear_region[(y / 11) as usize][(x / 11) as usize]);
+    let hp = st.borg.tr(BI_CURHP);
+    let depth = if fear > hp / 20 { st.borg.tr(BI_CDEPTH) } else { 100 };
+    if !track_r::rest_safety_check(
+        RestCheck::Fear { fear, hp, depth, regional: true }, !(fear > hp / 20 && depth != 100),
+    ) {
+        return false;
+    }
+
+    let fear = i32::from(st.danger.fear_monsters[y as usize][x as usize]);
+    let hp = st.borg.tr(BI_CURHP);
+    let depth = if fear > hp / 10 { st.borg.tr(BI_CDEPTH) } else { 100 };
+    if !track_r::rest_safety_check(
+        RestCheck::Fear { fear, hp, depth, regional: false }, !(fear > hp / 10 && depth != 100),
+    ) {
+        return false;
+    }
+
+    let danger = borg_danger(st, y, x, 1, true, false);
+    let hp = st.borg.tr(BI_CURHP);
+    let depth = if danger > hp / 40 { st.borg.tr(BI_CDEPTH) } else { 0 };
+    if !track_r::rest_safety_check(
+        RestCheck::GridDanger { danger, hp, depth }, !(danger > hp / 40 && depth >= 85),
+    ) {
+        return false;
+    }
+
+    let lit = st.borg.tr(BI_LIGHT) != 0;
+    let weak = lit && st.borg.tr(BI_ISWEAK) != 0;
+    let food = if lit && !weak { st.borg.tr(BI_FOOD) } else { 0 };
+    track_r::rest_safety_check(RestCheck::Supplies { lit, weak, food }, lit && !weak && food >= 2)
 }
 
 /// check if this spot is too far from the stairs
