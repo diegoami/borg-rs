@@ -29,6 +29,7 @@ class GateTests(unittest.TestCase):
                 "# Junking 0 power (slow) value 1\n# Junking 0 power (slow) value 1\n"
                 "# Destroying floor item.\n# Dumping arrow. Bad ammo in quiver.\n"
                 "# Removing hat. Power with: (5) Power w/o (5)\n# Identifying item.\n"
+                "# Flowing toward vein at cost 2\n# Flowing toward vault excavation at cost 4\n"
                 "# Flowing toward dark-3 at cost 3\n"
                 "# Flowing toward anti-summon corridor north type 1 at cost 1\n"
                 "# Flowing toward targetable position at cost 2\n"
@@ -50,6 +51,7 @@ class GateTests(unittest.TestCase):
         entries["junk_preference"]["calls"] = 1
         entries["disposal_rank"]["calls"] = 3
         entries["removal_preference"]["calls"] = 1
+        entries["terrain_flow_plan"]["calls"] = 2
         entries["monster_dig_range"]["calls"] = 1
         entries["monster_aim_offsets"]["calls"] = 1
         entries["stair_prep_rest"]["calls"] = 1
@@ -121,6 +123,8 @@ class GateTests(unittest.TestCase):
             {"event": "combat_wait", "effect": "NoteMonster"},
             {"event": "combat_wait", "effect": "SetWaiting"},
             {"event": "clear_combat_waiting", "waiting": False},
+            {"event": "terrain_flow", "route": "Vein", "committed": True, "moved": True},
+            {"event": "terrain_flow", "route": "Vault", "committed": True, "moved": False},
             {"event": "dark_flow", "method": "Local", "committed": True, "moved": True},
             {"event": "monster_dig", "route": "Corridor(North)", "committed": True, "moved": True},
             {"event": "monster_aim", "restored": True, "found": True, "committed": True, "moved": True},

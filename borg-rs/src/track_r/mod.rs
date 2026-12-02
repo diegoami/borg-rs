@@ -34,6 +34,7 @@ pub(crate) mod item_maintenance;
 pub(crate) mod magic_play;
 pub(crate) mod floor_items;
 pub(crate) mod dark_flow;
+pub(crate) mod terrain_flow;
 pub(crate) mod monster_pursuit;
 pub(crate) mod monster_dig;
 pub(crate) mod monster_aim;
@@ -238,6 +239,9 @@ enum Entry {
     MagicTestPrompt,
     BuffOrder,
     MonsterPursuitCheck,
+    TerrainFlowCheck,
+    TerrainFlowRock,
+    TerrainFlowPlan,
     DarkTarget,
     DarkCheck,
     DarkClumsy,
@@ -435,6 +439,9 @@ const ENTRIES: &[Entry] = &[
     Entry::MagicTestPrompt,
     Entry::BuffOrder,
     Entry::MonsterPursuitCheck,
+    Entry::TerrainFlowCheck,
+    Entry::TerrainFlowRock,
+    Entry::TerrainFlowPlan,
     Entry::DarkTarget,
     Entry::DarkCheck,
     Entry::DarkClumsy,
@@ -634,6 +641,9 @@ impl Entry {
             Self::MagicTestPrompt => "magic_test_prompt",
             Self::BuffOrder => "buff_order",
             Self::MonsterPursuitCheck => "monster_pursuit_check",
+            Self::TerrainFlowCheck => "terrain_flow_check",
+            Self::TerrainFlowRock => "terrain_flow_rock",
+            Self::TerrainFlowPlan => "terrain_flow_plan",
             Self::DarkTarget => "dark_target",
             Self::DarkCheck => "dark_check",
             Self::DarkClumsy => "dark_clumsy",
@@ -1736,6 +1746,18 @@ pub(crate) fn dark_methods(near: bool, native: dark_flow::Methods) -> dark_flow:
 
 pub(crate) fn dark_extent(input: dark_flow::Extent, native: i32) -> i32 {
     decide(Entry::DarkExtent, native, || input.distance(), || format!("\"{input:?}\""))
+}
+
+pub(crate) fn terrain_flow_check(input: terrain_flow::Check, native: bool) -> bool {
+    decide(Entry::TerrainFlowCheck, native, || input.allowed(), || format!("\"{input:?}\""))
+}
+
+pub(crate) fn terrain_flow_rock(twitch: i32, native: u8) -> u8 {
+    decide(Entry::TerrainFlowRock, native, || terrain_flow::minimum_vein(twitch), || twitch.to_string())
+}
+
+pub(crate) fn terrain_flow_plan(route: terrain_flow::Route, nearness: i32, viewable: bool, native: terrain_flow::Plan) -> terrain_flow::Plan {
+    decide(Entry::TerrainFlowPlan, native, || route.plan(nearness, viewable), || format!("\"{route:?} {nearness} {viewable}\""))
 }
 
 pub(crate) fn monster_pursuit_check(input: monster_pursuit::Check, native: bool) -> bool {
