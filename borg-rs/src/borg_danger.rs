@@ -50,6 +50,8 @@ use crate::headers::list_terrain_h::{
     FEAT_RUBBLE,
 };
 use crate::borg::Borg;
+use crate::borg_headers::borg_item_h::borg_item;
+use crate::borg_trait_swap::TraitSwapState;
 use crate::borg_fight_attack::TpOther;
 use crate::borg_trait::TraitState;
 use crate::state::BorgState;
@@ -133,6 +135,7 @@ impl SpellFlags {
 /// ones; a fight score passes a copy with a resistance, a protection or a
 /// spell flag assumed, where the donor set the flag on the live state,
 /// computed the danger and restored it.
+#[derive(Clone, Copy)]
 pub(crate) struct Me<'a> {
     pub borg: &'a Borg,
     pub traits: &'a TraitState,
@@ -140,11 +143,47 @@ pub(crate) struct Me<'a> {
     /// leaves them out. Empty outside such a score (the donor's live list
     /// was always empty there).
     pub tp_other: &'a TpOther,
+    /// The equipment and pack (`borg_items`).
+    pub items: &'a [borg_item],
+    /// The swap weapon and armour and their traits.
+    #[allow(dead_code)] // read by the trials (O4 phase 2)
+    pub trait_swap: &'a TraitSwapState,
 }
 
 impl<'a> Me<'a> {
     pub(crate) fn of(st: &'a BorgState) -> Self {
-        Me { borg: &st.borg, traits: &st.traits, tp_other: &NO_TP_OTHER }
+        Me {
+            borg: &st.borg,
+            traits: &st.traits,
+            tp_other: &NO_TP_OTHER,
+            items: &st.items.items,
+            trait_swap: &st.trait_swap,
+        }
+    }
+
+    /// A view of separate records (a loadout being examined).
+    pub(crate) fn new(
+        borg: &'a Borg,
+        traits: &'a TraitState,
+        items: &'a [borg_item],
+        trait_swap: &'a TraitSwapState,
+    ) -> Self {
+        Me { borg, traits, tp_other: &NO_TP_OTHER, items, trait_swap }
+    }
+
+    /// The same records with other trait flags (a score's assumption).
+    pub(crate) fn with_traits(&self, traits: &'a TraitState) -> Self {
+        Me { traits, ..*self }
+    }
+
+    /// The same records with another player record (a score's assumption).
+    pub(crate) fn with_borg(&self, borg: &'a Borg) -> Self {
+        Me { borg, ..*self }
+    }
+
+    /// The same records with a Teleport Other list (a score's list).
+    pub(crate) fn with_tp_other(&self, tp_other: &'a TpOther) -> Self {
+        Me { tp_other, ..*self }
     }
 }
 

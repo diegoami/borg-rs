@@ -17,7 +17,9 @@
 //! Integer semantics: the counters are `int16_t` globals. Every C
 //! `n += x` is done in `int` and truncated back to `int16_t` (`add`).
 
-use crate::borg_magic::{borg_spell_legal, borg_spell_legal_fail};
+use crate::borg_item_use::borg_equips_item_as;
+use crate::borg_magic::borg_spell_legal_as;
+use crate::borg_magic::borg_spell_legal_fail_as;
 use crate::borg_headers::borg_item_h::borg_item;
 use crate::borg_headers::borg_magic_h::{
     ENCHANT_WEAPON, GLYPH_OF_WARDING, HERBAL_CURING, IDENTIFY_RUNE, PROTECTION_FROM_EVIL,
@@ -48,9 +50,9 @@ use crate::headers::list_tvals_h::{
     TV_OTHER_BOOK, TV_POLEARM, TV_POTION, TV_PRAYER_BOOK, TV_RING, TV_ROD, TV_SCROLL,
     TV_SHADOW_BOOK, TV_SHIELD, TV_SHOT, TV_SOFT_ARMOR, TV_STAFF, TV_SWORD,
 };
+use crate::borg_trait::Kit;
 use crate::state::BorgState;
 use crate::borg_item_analyze::borg_ego_has_random_power;
-use crate::borg_item_use::borg_equips_item;
 use crate::engine;
 
 /// `BORG_HOME` (borg-store.h): the home's index in `borg_shops`.
@@ -202,11 +204,11 @@ fn inven_light() -> usize {
 }
 
 /// Item `i` of the home scan: the home's wares, then the equipment.
-fn home_item(st: &BorgState, i: i32) -> borg_item {
+fn home_item(st: &BorgState, kit: &Kit, i: i32) -> borg_item {
     if i < store_inven_max() {
         st.store.shops[BORG_HOME].ware[i as usize]
     } else {
-        st.items.items[(i - store_inven_max() + inven_wield()) as usize]
+        kit.items[(i - store_inven_max() + inven_wield()) as usize]
     }
 }
 
@@ -406,13 +408,13 @@ fn borg_notice_home_dupe(
 }
 
 /// Helper function -- notice the home inventory
-fn borg_notice_home_aux(st: &mut BorgState, in_item: Option<&borg_item>, no_items: bool) {
+fn borg_notice_home_aux(st: &mut BorgState, kit: &mut Kit, in_item: Option<&borg_item>, no_items: bool) {
     let n = store_inven_max() + INVEN_EQUIP;
 
     // The scanned items, copied once (see borg_notice_home_dupe). Only the
     // full scan reads them.
     let scan: Vec<borg_item> = if in_item.is_none() && !no_items {
-        (0..n).map(|i| home_item(st, i)).collect()
+        (0..n).map(|i| home_item(st, kit, i)).collect()
     } else {
         Vec::new()
     };
@@ -638,14 +640,14 @@ fn borg_notice_home_aux(st: &mut BorgState, in_item: Option<&borg_item>, no_item
 
             TV_FLASK => {
                 // Use as fuel if we equip a lantern
-                if i32::from(st.items.items[inven_light()].sval) == st.item_val.sv_light_lantern {
+                if i32::from(kit.items[inven_light()].sval) == st.item_val.sv_light_lantern {
                     add(&mut st.home.num_fuel, iqty);
                 }
             }
 
             TV_LIGHT => {
                 // Fuel
-                if i32::from(st.items.items[inven_light()].sval) == st.item_val.sv_light_torch {
+                if i32::from(kit.items[inven_light()].sval) == st.item_val.sv_light_torch {
                     add(&mut st.home.num_fuel, iqty);
                 }
 
@@ -673,14 +675,14 @@ fn borg_notice_home_aux(st: &mut BorgState, in_item: Option<&borg_item>, no_item
                     add(&mut st.home.num_edged_weapon, iqty);
                 }
 
-                let num_blow = crate::borg_trait::borg_calc_blows(st, item) as i16;
+                let num_blow = crate::borg_trait::borg_calc_blows_as(st, &kit.me(), item) as i16;
                 let dice = i32::from(item.dd) * i32::from(item.ds);
-                if item.to_d > 8 || st.borg.tr(BI_CLEVEL) < 15 {
+                if item.to_d > 8 || kit.borg.tr(BI_CLEVEL) < 15 {
                     let x = i32::from(num_blow)
-                        * (dice + (st.borg.tr(BI_TODAM) + i32::from(item.to_d)));
+                        * (dice + (kit.borg.tr(BI_TODAM) + i32::from(item.to_d)));
                     add(&mut st.home.home_damage, x);
                 } else {
-                    let x = i32::from(num_blow) * (dice + (st.borg.tr(BI_TODAM) + 8));
+                    let x = i32::from(num_blow) * (dice + (kit.borg.tr(BI_TODAM) + 8));
                     add(&mut st.home.home_damage, x);
                 }
 
@@ -833,7 +835,7 @@ fn borg_notice_home_aux(st: &mut BorgState, in_item: Option<&borg_item>, no_item
             // Staffs
             TV_STAFF => {
                 // only collect staves with more than 3 charges at high level
-                let skip = item.pval <= 3 && st.borg.tr(BI_CLEVEL) > 30;
+                let skip = item.pval <= 3 && kit.borg.tr(BI_CLEVEL) > 30;
 
                 // Analyze
                 if !skip && i32::from(item.sval) == st.item_val.sv_staff_teleportation {
@@ -847,7 +849,7 @@ fn borg_notice_home_aux(st: &mut BorgState, in_item: Option<&borg_item>, no_item
             // !FIX !TODO: be willing to switch to a better weapon.
             // Ignore worthless missiles
             TV_SHOT | TV_ARROW | TV_BOLT
-                if i32::from(item.tval) == st.borg.tr(BI_AMMO_TVAL) && item.value > 0 =>
+                if i32::from(item.tval) == kit.borg.tr(BI_AMMO_TVAL) && item.value > 0 =>
             {
                 // Count them
                 add(&mut st.home.num_missile, iqty);
@@ -865,46 +867,46 @@ fn borg_notice_home_aux(st: &mut BorgState, in_item: Option<&borg_item>, no_item
     // *** Process the Spells and Prayers ***
 
     // Handle "satisfy hunger" -> infinite food
-    if borg_spell_legal(st, REMOVE_HUNGER) || borg_spell_legal(st, HERBAL_CURING) {
+    if borg_spell_legal_as(st, &kit.me(), REMOVE_HUNGER) || borg_spell_legal_as(st, &kit.me(), HERBAL_CURING) {
         add(&mut st.home.num_food, 1000);
     }
 
     // Handle "identify" -> infinite identifies
-    if borg_spell_legal(st, IDENTIFY_RUNE) {
+    if borg_spell_legal_as(st, &kit.me(), IDENTIFY_RUNE) {
         add(&mut st.home.num_ident, 1000);
     }
 
     // Handle ENCHANT_WEAPON
-    if borg_spell_legal_fail(st, ENCHANT_WEAPON, 65) {
+    if borg_spell_legal_fail_as(st, &kit.me(), ENCHANT_WEAPON, 65) {
         add(&mut st.home.num_enchant_to_h, 1000);
         add(&mut st.home.num_enchant_to_d, 1000);
     }
 
     //  Handle PROTECTION_FROM_EVIL
-    if borg_spell_legal(st, PROTECTION_FROM_EVIL) {
+    if borg_spell_legal_as(st, &kit.me(), PROTECTION_FROM_EVIL) {
         add(&mut st.home.num_pfe, 1000);
     }
 
     //  Handle "rune of protection" glyph
     let act_glyph = st.act.glyph;
-    if borg_spell_legal(st, GLYPH_OF_WARDING) || borg_equips_item(st, act_glyph, false) {
+    if borg_spell_legal_as(st, &kit.me(), GLYPH_OF_WARDING) || borg_equips_item_as(st, &kit.me(), act_glyph, false) {
         add(&mut st.home.num_glyph, 1000);
     }
 
     // handle restore
 
     // Handle recall
-    if borg_spell_legal(st, WORD_OF_RECALL) {
+    if borg_spell_legal_as(st, &kit.me(), WORD_OF_RECALL) {
         add(&mut st.home.num_recall, 1000);
     }
 
     // Handle teleport_level
-    if borg_spell_legal(st, TELEPORT_LEVEL) {
+    if borg_spell_legal_as(st, &kit.me(), TELEPORT_LEVEL) {
         add(&mut st.home.num_teleport_level, 1000);
     }
 
     // Handle recharge
-    if borg_spell_legal(st, RECHARGING) {
+    if borg_spell_legal_as(st, &kit.me(), RECHARGING) {
         add(&mut st.home.num_recharge, 1000);
     }
 
@@ -918,7 +920,7 @@ fn borg_notice_home_aux(st: &mut BorgState, in_item: Option<&borg_item>, no_item
         (BI_SDEX, STAT_DEX),
         (BI_SCON, STAT_CON),
     ] {
-        if st.borg.tr(bi) != 0 {
+        if kit.borg.tr(bi) != 0 {
             add(&mut st.home.num_fix_stat[s as usize], 1000);
         }
     }
@@ -1039,17 +1041,24 @@ fn borg_notice_home_aux(st: &mut BorgState, in_item: Option<&borg_item>, no_item
     }
 }
 
+/// `borg_notice_home` on the live records (see [`borg_notice_home_into`]).
+pub fn borg_notice_home(st: &mut BorgState, in_item: Option<&borg_item>, no_items: bool) {
+    let mut kit = Kit::take(st);
+    borg_notice_home_into(st, &mut kit, in_item, no_items);
+    kit.put(st);
+}
+
 /// Extract the bonuses for items in the home.
 ///
 /// `in_item` is passed in if you want to pretend that `in_item` is the
 /// only item in the home. `no_items` is passed in as true if you want to
 /// pretend that the home is empty.
-pub fn borg_notice_home(st: &mut BorgState, in_item: Option<&borg_item>, no_items: bool) {
+pub fn borg_notice_home_into(st: &mut BorgState, kit: &mut Kit, in_item: Option<&borg_item>, no_items: bool) {
     // Notice the home equipment
     borg_notice_home_clear(&mut st.home, in_item.is_some(), no_items);
 
     // Notice the home inventory
-    borg_notice_home_aux(st, in_item, no_items);
+    borg_notice_home_aux(st, kit, in_item, no_items);
 }
 
 #[cfg(test)]

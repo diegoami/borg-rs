@@ -17,6 +17,7 @@
 
 use core::ffi::CStr;
 
+use crate::borg_danger::Me;
 use crate::borg_execute::{borg_execute, Command};
 use crate::borg_io::borg_note_bytes;
 use crate::borg_headers::borg_magic_h::*;
@@ -335,10 +336,15 @@ pub fn borg_primarily_caster() -> bool {
 /// Get the level at which Heroism (spell) grants Heroism (effect)
 /// (`borg_heroism_level`)
 pub fn borg_heroism_level(st: &BorgState) -> i32 {
-    if st.borg.tr(BI_CLASS) == CLASS_PRIEST {
+    borg_heroism_level_as(st, &Me::of(st))
+}
+
+/// `borg_heroism_level` reading the Borg's own records from `me` (Track O, O4).
+pub fn borg_heroism_level_as(_st: &BorgState, me: &Me) -> i32 {
+    if me.borg.tr(BI_CLASS) == CLASS_PRIEST {
         return 20;
     }
-    if st.borg.tr(BI_CLASS) == CLASS_PALADIN {
+    if me.borg.tr(BI_CLASS) == CLASS_PALADIN {
         return 15;
     }
     99
@@ -434,6 +440,11 @@ pub fn borg_get_spell_power(st: &BorgState, spell: borg_spells) -> i32 {
 /// Determine if borg can cast a given spell (when fully rested)
 /// (`borg_spell_legal`)
 pub fn borg_spell_legal(st: &BorgState, spell: borg_spells) -> bool {
+    borg_spell_legal_as(st, &Me::of(st), spell)
+}
+
+/// `borg_spell_legal` reading the Borg's own records from `me` (Track O, O4).
+pub fn borg_spell_legal_as(st: &BorgState, me: &Me, spell: borg_spells) -> bool {
     let spell_num = borg_get_spell_number(st, spell);
     if spell_num < 0 {
         return false;
@@ -442,7 +453,7 @@ pub fn borg_spell_legal(st: &BorgState, spell: borg_spells) -> bool {
     let as_ = &st.magic.magics[spell_num as usize];
 
     // The book must be possessed
-    if st.borg.book_idx[as_.book as usize] < 0 {
+    if me.borg.book_idx[as_.book as usize] < 0 {
         return false;
     }
 
@@ -452,7 +463,7 @@ pub fn borg_spell_legal(st: &BorgState, spell: borg_spells) -> bool {
     }
 
     // The spell must be affordable (when rested)
-    if i32::from(as_.power) > st.borg.tr(BI_MAXSP) {
+    if i32::from(as_.power) > me.borg.tr(BI_MAXSP) {
         return false;
     }
 
@@ -467,6 +478,11 @@ fn borg_spell_has_effect(spell_num: i32, effect: u16) -> bool {
 
 /// Determine if borg can cast a given spell (right now) (`borg_spell_okay`)
 pub fn borg_spell_okay(st: &BorgState, spell: borg_spells) -> bool {
+    borg_spell_okay_as(st, &Me::of(st), spell)
+}
+
+/// `borg_spell_okay` reading the Borg's own records from `me` (Track O, O4).
+pub fn borg_spell_okay_as(st: &BorgState, me: &Me, spell: borg_spells) -> bool {
     let mut reserve_mana = 0;
 
     let spell_num = borg_get_spell_number(st, spell);
@@ -482,7 +498,7 @@ pub fn borg_spell_okay(st: &BorgState, spell: borg_spells) -> bool {
     }
 
     // Define reserve_mana for each class
-    match st.borg.tr(BI_CLASS) {
+    match me.borg.tr(BI_CLASS) {
         CLASS_MAGE => reserve_mana = 6,
         CLASS_RANGER => reserve_mana = 22,
         CLASS_ROGUE => reserve_mana = 20,
@@ -494,27 +510,27 @@ pub fn borg_spell_okay(st: &BorgState, spell: borg_spells) -> bool {
     }
 
     // Low level spell casters should not worry about this
-    if st.borg.tr(BI_CLEVEL) < 35 {
+    if me.borg.tr(BI_CLEVEL) < 35 {
         reserve_mana = 0;
     }
 
     // Require ability (when rested)
-    if !borg_spell_legal(st, spell) {
+    if !borg_spell_legal_as(st, me, spell) {
         return false;
     }
 
     // Blind/confused/amnesia
-    if st.borg.tr(BI_ISBLIND) != 0 || st.borg.tr(BI_ISCONFUSED) != 0 {
+    if me.borg.tr(BI_ISBLIND) != 0 || me.borg.tr(BI_ISCONFUSED) != 0 {
         return false;
     }
 
     // The spell must be affordable (now)
-    if i32::from(as_.power) > st.borg.tr(BI_CURSP) {
+    if i32::from(as_.power) > me.borg.tr(BI_CURSP) {
         return false;
     }
 
     // Do not cut into reserve mana (for final teleport)
-    if st.borg.tr(BI_CURSP) - i32::from(as_.power) < reserve_mana {
+    if me.borg.tr(BI_CURSP) - i32::from(as_.power) < reserve_mana {
         // nourishing spells okay
         if borg_spell_has_effect(spell_num, EF_NOURISH as u16) {
             return true;
@@ -526,7 +542,7 @@ pub fn borg_spell_okay(st: &BorgState, spell: borg_spells) -> bool {
         }
 
         // Magic Missile OK
-        if MAGIC_MISSILE == spell && st.borg.tr(BI_CDEPTH) <= 35 {
+        if MAGIC_MISSILE == spell && me.borg.tr(BI_CDEPTH) <= 35 {
             return true;
         }
 
@@ -540,6 +556,11 @@ pub fn borg_spell_okay(st: &BorgState, spell: borg_spells) -> bool {
 
 /// Fail rate on a spell (`borg_spell_fail_rate`)
 pub fn borg_spell_fail_rate(st: &BorgState, spell: borg_spells) -> i32 {
+    borg_spell_fail_rate_as(st, &Me::of(st), spell)
+}
+
+/// `borg_spell_fail_rate` reading the Borg's own records from `me` (Track O, O4).
+pub fn borg_spell_fail_rate_as(st: &BorgState, me: &Me, spell: borg_spells) -> i32 {
     let spell_num = borg_get_spell_number(st, spell);
     if spell_num < 0 {
         return 100;
@@ -551,18 +572,18 @@ pub fn borg_spell_fail_rate(st: &BorgState, spell: borg_spells) -> i32 {
     let mut chance = i32::from(as_.sfail);
 
     // Reduce failure rate by "effective" level adjustment
-    chance -= 3 * (st.borg.tr(BI_CLEVEL) - i32::from(as_.level));
+    chance -= 3 * (me.borg.tr(BI_CLEVEL) - i32::from(as_.level));
 
     // Reduce failure rate by stat adjustment
-    chance -= st.borg.tr(BI_FAIL1);
+    chance -= me.borg.tr(BI_FAIL1);
 
     // Fear makes the failrate higher
-    if st.borg.tr(BI_ISAFRAID) != 0 {
+    if me.borg.tr(BI_ISAFRAID) != 0 {
         chance += 20;
     }
 
     // Extract the minimum failure rate
-    let mut minfail = st.borg.tr(BI_FAIL2);
+    let mut minfail = me.borg.tr(BI_FAIL2);
 
     // Non mage characters never get too good
     if !engine::player_has(PF_ZERO_FAIL) && minfail < 5 {
@@ -573,9 +594,9 @@ pub fn borg_spell_fail_rate(st: &BorgState, spell: borg_spells) -> i32 {
     // them (their own light, permanent light, a monster's light)
     // FORK (0099 guard): just after a level change the Borg's position can
     // still be on the previous, larger level
-    if st.borg.tr(BI_CLASS) == CLASS_NECROMANCER
-        && engine::square_in_bounds(st.borg.c.x, st.borg.c.y)
-        && engine::square_islit(st.borg.c.x, st.borg.c.y)
+    if me.borg.tr(BI_CLASS) == CLASS_NECROMANCER
+        && engine::square_in_bounds(me.borg.c.x, me.borg.c.y)
+        && engine::square_islit(me.borg.c.x, me.borg.c.y)
     {
         chance += 25;
     }
@@ -589,15 +610,15 @@ pub fn borg_spell_fail_rate(st: &BorgState, spell: borg_spells) -> i32 {
     }
 
     // Stunning makes spells harder
-    if st.borg.tr(BI_ISHEAVYSTUN) != 0 {
+    if me.borg.tr(BI_ISHEAVYSTUN) != 0 {
         chance += 25;
     }
-    if st.borg.tr(BI_ISSTUN) != 0 {
+    if me.borg.tr(BI_ISSTUN) != 0 {
         chance += 15;
     }
 
     // Amnesia makes it harder
-    if st.borg.tr(BI_ISFORGET) != 0 {
+    if me.borg.tr(BI_ISFORGET) != 0 {
         chance *= 2;
     }
 
@@ -612,10 +633,15 @@ pub fn borg_spell_fail_rate(st: &BorgState, spell: borg_spells) -> i32 {
 
 /// Same as `borg_spell_okay` with a fail % check (`borg_spell_okay_fail`)
 pub fn borg_spell_okay_fail(st: &BorgState, spell: borg_spells, allow_fail: i32) -> bool {
-    if borg_spell_fail_rate(st, spell) > allow_fail {
+    borg_spell_okay_fail_as(st, &Me::of(st), spell, allow_fail)
+}
+
+/// `borg_spell_okay_fail` reading the Borg's own records from `me` (Track O, O4).
+pub fn borg_spell_okay_fail_as(st: &BorgState, me: &Me, spell: borg_spells, allow_fail: i32) -> bool {
+    if borg_spell_fail_rate_as(st, me, spell) > allow_fail {
         return false;
     }
-    borg_spell_okay(st, spell)
+    borg_spell_okay_as(st, me, spell)
 }
 
 /// Same as `borg_spell` with a fail % check (`borg_spell_fail`)
@@ -628,10 +654,15 @@ pub fn borg_spell_fail(st: &mut BorgState, spell: borg_spells, allow_fail: i32) 
 
 /// Same as `borg_spell_legal` with a fail % check (`borg_spell_legal_fail`)
 pub fn borg_spell_legal_fail(st: &BorgState, spell: borg_spells, allow_fail: i32) -> bool {
-    if borg_spell_fail_rate(st, spell) > allow_fail {
+    borg_spell_legal_fail_as(st, &Me::of(st), spell, allow_fail)
+}
+
+/// `borg_spell_legal_fail` reading the Borg's own records from `me` (Track O, O4).
+pub fn borg_spell_legal_fail_as(st: &BorgState, me: &Me, spell: borg_spells, allow_fail: i32) -> bool {
+    if borg_spell_fail_rate_as(st, me, spell) > allow_fail {
         return false;
     }
-    borg_spell_legal(st, spell)
+    borg_spell_legal_as(st, me, spell)
 }
 
 /// Attempt to cast a spell (`borg_spell`)

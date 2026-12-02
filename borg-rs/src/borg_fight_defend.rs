@@ -30,7 +30,7 @@ use crate::borg::Borg;
 use crate::borg_danger::{borg_danger, borg_danger_as, borg_danger_one_kill, Me};
 use crate::borg_trait::TraitState;
 use crate::borg_escape::{borg_caution_teleport_notes, borg_surrounded_notes};
-use crate::borg_fight_attack::{borg_launch_bolt_score_on, FightEvent, FightScratch, TpOther};
+use crate::borg_fight_attack::{borg_launch_bolt_score_on, FightEvent, FightScratch};
 use crate::borg_flow_kill::{borg_delete_kill, borg_race_name};
 use crate::borg_inventory::borg_slot;
 use crate::borg_execute::{borg_execute, Command};
@@ -226,7 +226,7 @@ fn danger_here_assuming(
     let mut traits = st.traits.clone();
     assume(&mut borg, &mut traits);
     let (y, x) = (st.borg.c.y, st.borg.c.x);
-    borg_danger_as(st, &Me { borg: &borg, traits: &traits, tp_other: &TpOther::empty() }, y, x, 1, average, false)
+    borg_danger_as(st, &Me::of(st).with_borg(&borg).with_traits(&traits), y, x, 1, average, false)
 }
 
 /// `borg_danger_one_kill(borg.c.y, borg.c.x, 1, i, true, full_damage)`

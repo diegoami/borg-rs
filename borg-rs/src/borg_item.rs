@@ -14,6 +14,7 @@
 //!    and not for profit purposes provided that this copyright and statement
 //!    are included in all such copies.  Other copyrights may also apply.
 
+use crate::borg_danger::Me;
 use crate::borg_execute::{borg_execute, Command};
 use crate::borg_headers::borg_item_h::borg_item;
 use crate::headers::list_tvals_h::TV_FOOD;
@@ -196,10 +197,18 @@ fn note_origin_desc(st: &BorgState, origin: NoteOrigin) -> &[core::ffi::c_char; 
 /// origin's current `desc`; "" when `note` is NULL. Panics when the buffer
 /// has no NUL after the offset (C would read past `desc`).
 pub fn item_note(st: &BorgState, item: &borg_item) -> Vec<u8> {
+    item_note_as(st, &Me::of(st), item)
+}
+
+/// `item_note` reading the item descriptions from `me` (Track O, O4).
+pub fn item_note_as(st: &BorgState, me: &Me, item: &borg_item) -> Vec<u8> {
     match item.note {
         None => Vec::new(),
         Some(n) => {
-            let desc = note_origin_desc(st, n.origin);
+            let desc = match n.origin {
+                NoteOrigin::Item(i) => &me.items[usize::from(i)].desc,
+                NoteOrigin::Ware { shop, slot } => &st.store.shops[usize::from(shop)].ware[usize::from(slot)].desc,
+            };
             let tail = &desc[usize::from(n.offset)..];
             let len = tail.iter().position(|&c| c == 0).expect("note runs past desc without a NUL");
             tail[..len].iter().map(|&c| c as u8).collect()

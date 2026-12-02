@@ -822,7 +822,7 @@ fn traits_with(st: &BorgState, f: SpellFlag, v: bool) -> TraitState {
 fn commission_value(st: &BorgState, sc: &FightScratch, i: i32, f: SpellFlag, afraid_bonus: bool) -> i32 {
     let (y, x) = (st.borg.c.y, st.borg.c.x);
     let without = traits_with(st, f, false);
-    let me = Me { borg: &st.borg, traits: &without, tp_other: &sc.tp_other };
+    let me = Me::of(st).with_traits(&without).with_tp_other(&sc.tp_other);
     let mut p1 = borg_danger_one_kill_as(st, &me, y, x, 1, i, true, true);
     /* Make certain monsters appear to have more danger so the borg is more
      * likely to use this attack */
@@ -830,7 +830,7 @@ fn commission_value(st: &BorgState, sc: &FightScratch, i: i32, f: SpellFlag, afr
         p1 += 20;
     }
     let with = traits_with(st, f, true);
-    let me = Me { borg: &st.borg, traits: &with, tp_other: &sc.tp_other };
+    let me = Me::of(st).with_traits(&with).with_tp_other(&sc.tp_other);
     let p2 = borg_danger_one_kill_as(st, &me, y, x, 1, i, true, true);
     p1 - p2
 }
@@ -1998,7 +1998,7 @@ pub(crate) fn borg_launch_bolt_score_on(
                      * of considered monsters (borg_tp_other array)
                      */
                     let (cy, cx) = (st.borg.c.y, st.borg.c.x);
-                    let me = Me { borg: &st.borg, traits: &st.traits, tp_other: &sc.tp_other };
+                    let me = Me::of(st).with_tp_other(&sc.tp_other);
                     n = borg_danger_as(st, &me, cy, cx, 1, true, false);
 
                     /* since this is the danger after monster removal */
@@ -3962,12 +3962,12 @@ fn danger_with_flag(st: &BorgState, f: SpellFlag) -> (i32, i32) {
 
     /* Obtain initial danger */
     let without = traits_with(st, f, false);
-    let me = Me { borg: &st.borg, traits: &without, tp_other: &TpOther::empty() };
+    let me = Me::of(st).with_traits(&without);
     let p1 = borg_danger_as(st, &me, y, x, 4, true, false);
 
     /* What effect is there? */
     let with = traits_with(st, f, true);
-    let me = Me { borg: &st.borg, traits: &with, tp_other: &TpOther::empty() };
+    let me = Me::of(st).with_traits(&with);
     let p2 = borg_danger_as(st, &me, y, x, 4, true, false);
     (p1, p2)
 }
