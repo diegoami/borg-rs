@@ -17,7 +17,8 @@
 
 use core::ffi::CStr;
 
-use crate::borg_io::{borg_keypress, borg_note_bytes};
+use crate::borg_execute::{borg_execute, Command};
+use crate::borg_io::borg_note_bytes;
 use crate::borg_headers::borg_magic_h::*;
 use crate::borg_headers::borg_trait_h::{
     BI_CDEPTH, BI_CLASS, BI_CLEVEL, BI_CURSP, BI_FAIL1, BI_FAIL2, BI_ISAFRAID, BI_ISBLIND,
@@ -28,7 +29,6 @@ use crate::headers::list_player_flags_h::PF_ZERO_FAIL;
 use crate::headers::list_tvals_h::{
     TV_MAGIC_BOOK, TV_NATURE_BOOK, TV_OTHER_BOOK, TV_PRAYER_BOOK, TV_SHADOW_BOOK,
 };
-use crate::headers::ui_event_h::keycode_t;
 use crate::state::BorgState;
 use crate::engine;
 
@@ -634,11 +634,6 @@ pub fn borg_spell_legal_fail(st: &BorgState, spell: borg_spells, allow_fail: i32
     borg_spell_legal(st, spell)
 }
 
-/// `all_letters_nohjkl[i]` as a key (a C `char` widened to `keycode_t`).
-fn menu_letter(i: i32) -> keycode_t {
-    engine::all_letters_nohjkl(i) as i8 as keycode_t
-}
-
 /// Attempt to cast a spell (`borg_spell`)
 pub fn borg_spell(st: &mut BorgState, spell: borg_spells) -> bool {
     let spell_num = borg_get_spell_number(st, spell);
@@ -669,9 +664,7 @@ pub fn borg_spell(st: &mut BorgState, spell: borg_spells) -> bool {
     borg_note_bytes(st, &note);
 
     // Cast a spell
-    borg_keypress(st, keycode_t::from(b'm'));
-    borg_keypress(st, menu_letter(i));
-    borg_keypress(st, menu_letter(as_.book_offset));
+    borg_execute(st, Command::Cast { book: i, spell: as_.book_offset });
 
     // increment the spell counter
     st.magic.magics[spell_num].times += 1;
