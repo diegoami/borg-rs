@@ -32,6 +32,7 @@ pub(crate) mod cleanup;
 pub(crate) mod use_items;
 pub(crate) mod item_maintenance;
 pub(crate) mod magic_play;
+pub(crate) mod floor_items;
 pub(crate) mod permanent_buffs;
 pub(crate) mod decurse;
 pub(crate) mod disposal;
@@ -231,6 +232,12 @@ enum Entry {
     MagicPlayCheck,
     MagicTestPrompt,
     BuffOrder,
+    FloorItemCheck,
+    FloorItemStair,
+    FloorItemCapacity,
+    FloorItemFlow,
+    ExplorationLeash,
+    RouteLeash,
     ResistanceActivationOrder,
     BuffGate,
     BuffFailure,
@@ -400,6 +407,12 @@ const ENTRIES: &[Entry] = &[
     Entry::MagicPlayCheck,
     Entry::MagicTestPrompt,
     Entry::BuffOrder,
+    Entry::FloorItemCheck,
+    Entry::FloorItemStair,
+    Entry::FloorItemCapacity,
+    Entry::FloorItemFlow,
+    Entry::ExplorationLeash,
+    Entry::RouteLeash,
     Entry::ResistanceActivationOrder,
     Entry::BuffGate,
     Entry::BuffFailure,
@@ -571,6 +584,12 @@ impl Entry {
             Self::MagicPlayCheck => "magic_play_check",
             Self::MagicTestPrompt => "magic_test_prompt",
             Self::BuffOrder => "buff_order",
+            Self::FloorItemCheck => "floor_item_check",
+            Self::FloorItemStair => "floor_item_stair",
+            Self::FloorItemCapacity => "floor_item_capacity",
+            Self::FloorItemFlow => "floor_item_flow",
+            Self::ExplorationLeash => "exploration_leash",
+            Self::RouteLeash => "route_leash",
             Self::ResistanceActivationOrder => "resistance_activation_order",
             Self::BuffGate => "buff_gate",
             Self::BuffFailure => "buff_failure",
@@ -1550,6 +1569,30 @@ pub(crate) fn magic_play_check(input: magic_play::Check, native: bool) -> bool {
 
 pub(crate) fn magic_test_prompt(effect: u32, aims: bool, native: magic_play::TestPrompt) -> magic_play::TestPrompt {
     decide(Entry::MagicTestPrompt, native, || magic_play::test_prompt(effect, aims), || format!("{{\"effect\":{effect},\"aims\":{aims}}}"))
+}
+
+pub(crate) fn floor_item_check(input: floor_items::Check, native: bool) -> bool {
+    decide(Entry::FloorItemCheck, native, || input.allowed(), || format!("\"{input:?}\""))
+}
+
+pub(crate) fn floor_item_stair(input: floor_items::StairChoice, native: bool) -> bool {
+    decide(Entry::FloorItemStair, native, || input.preferred(), || format!("\"{input:?}\""))
+}
+
+pub(crate) fn floor_item_capacity(slot_size: i32, fast_shots: bool, native: i32) -> i32 {
+    decide(Entry::FloorItemCapacity, native, || floor_items::quiver_capacity(slot_size, fast_shots), || format!("{{\"slot_size\":{slot_size},\"fast_shots\":{fast_shots}}}"))
+}
+
+pub(crate) fn floor_item_flow(purpose: floor_items::Purpose, viewable: bool, native: floor_items::Flow) -> floor_items::Flow {
+    decide(Entry::FloorItemFlow, native, || purpose.flow(viewable), || format!("\"{purpose:?} viewable={viewable}\""))
+}
+
+pub(crate) fn exploration_leash(input: navigation::ExplorationLeash, native: i32) -> i32 {
+    decide(Entry::ExplorationLeash, native, || input.distance(), || format!("\"{input:?}\""))
+}
+
+pub(crate) fn route_leash(input: navigation::RouteLeash, native: bool) -> bool {
+    decide(Entry::RouteLeash, native, || input.applies(), || format!("\"{input:?}\""))
 }
 
 pub(crate) fn buff_order(native: permanent_buffs::BuffOrder) -> permanent_buffs::BuffOrder {
