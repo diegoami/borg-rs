@@ -45,8 +45,10 @@ or switch mode.
   arms. It runs the same inputs: smoke, the saved controls and deep
   fixtures, the opt-in formula and money controls, the vault control, and
   the Zoo `classes-18` and `classes-18-300k` suites at the pinned Zoo commit.
-  O4 adds an opt-in town-plan control (`borg_town_plan = 1`), so that the
-  town planner's try-on and try-off evaluations run in the gate.
+  O4 adds a town-plan control: with `BORG_TOWN_PLAN_RECORD` set, the town
+  planner evaluates (its try-on and try-off) at every town decision while
+  the historical chooser acts, and the two arms' plan records must be the
+  same bytes.
 - It requires identical keys, messages, game state and deterministic
   summary fields for every case, and retains receipts and raw streams for
   failed cells.

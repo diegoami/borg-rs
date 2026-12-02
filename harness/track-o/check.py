@@ -215,20 +215,31 @@ def saved_outcome(attempt, save_hash, origin_turn, binary_hash):
     return stop_outcome(summary)
 
 
-def configured_controls(builds, output, jobs, cases, flags, required_message=None, contrast_flags=None):
+def configured_controls(builds, output, jobs, cases, flags, required_message=None, contrast_flags=None,
+                        record_env=None):
     """Fresh starts with opt-in settings. The donor must reach the opt-in path.
 
     The evidence is a message the opt-in path emits, or, where it emits none,
     a donor run of the same start without the setting that plays other keys.
+    With `record_env`, that environment variable names a record file next to
+    each run; the donor's must not be empty and the candidate's must be the
+    same bytes.
     """
     paths = {name: {arm: output / arm / name for arm in ARMS} for name in cases}
     outcomes = {name: {} for name in paths}
 
+    def record(name, arm):
+        return output / arm / f"{name}.record"
+
     def run(name, arm):
         build = builds[arm]
         directory = paths[name][arm]
+        extra = {}
+        if record_env is not None:
+            directory.parent.mkdir(parents=True, exist_ok=True)
+            extra[record_env] = str(record(name, arm))
         result = subprocess.run([build.source / "harness/run.sh", directory,
-                                 *map(str, cases[name]), flags], env=run_env(build))
+                                 *map(str, cases[name]), flags], env=run_env(build, **extra))
         if result.returncode or not verified_process(directory, build):
             return name, arm, "harness_failure"
         return name, arm, stop_outcome(json.loads((directory / "summary.json").read_text()))
@@ -249,6 +260,18 @@ def configured_controls(builds, output, jobs, cases, flags, required_message=Non
                 differs.append(name)
         if not differs:
             raise ValueError(f"the opt-in setting ({flags}) changed no donor key: the control is empty")
+    if record_env is not None:
+        written = [name for name in cases if record(name, "donor").is_file() and record(name, "donor").stat().st_size]
+        if not written:
+            raise ValueError(f"no donor control wrote a {record_env} record")
+        for name in cases:
+            donor_bytes = record(name, "donor").read_bytes() if record(name, "donor").is_file() else b""
+            candidate_bytes = record(name, "candidate").read_bytes() if record(name, "candidate").is_file() else b""
+            if donor_bytes != candidate_bytes:
+                print(f"== {name}: {record_env} record DIFFERS ({len(donor_bytes)} vs {len(candidate_bytes)} bytes)")
+                outcomes[name]["candidate"] = "record_differs"
+            else:
+                print(f"{name}: {record_env} record identical ({len(donor_bytes)} bytes)")
     if required_message is not None:
         reached = [name for name in cases if outcomes[name]["donor"] != "harness_failure"
                    and required_message in (paths[name]["donor"] / "messages.log").read_bytes()]
@@ -568,10 +591,12 @@ def main():
                 builds, output, args.jobs, cases, "menu,cheat,borg_money_scum_amount=5000",
                 required_message=b"# Waiting for towns people to breed.")
         elif args.town_plan_control:
+            # The vanilla stage's borg.txt has no borg_town_plan line; the
+            # plan record makes the town planner evaluate (try-on, try-off)
+            # at every town decision while the historical chooser acts.
             cases = {"town-plan-warrior": (42, 0, 0, 20000), "town-plan-mage": (12345, 1, 1, 20000)}
             paths, outcomes, planned = configured_controls(
-                builds, output, args.jobs, cases, "menu,cheat,borg_town_plan=1",
-                contrast_flags="menu,cheat")
+                builds, output, args.jobs, cases, "menu,cheat", record_env="BORG_TOWN_PLAN_RECORD")
         else:
             paths, outcomes, planned = smoke(builds, output, args.jobs)
         return 0 if comparison(paths, builds, diff, output, outcomes, planned) else 1
