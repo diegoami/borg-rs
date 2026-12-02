@@ -151,6 +151,15 @@ pub fn borg_recall(st: &mut BorgState) -> bool {
 /// become surrounded then die.  This routine looks at near-by monsters
 /// and determines the likelihood of him getting surrounded.
 pub fn borg_surrounded(st: &mut BorgState) -> bool {
+    let mut notes = Notes::default();
+    let surrounded = borg_surrounded_notes(st, &mut notes);
+    notes.flush(st);
+    surrounded
+}
+
+/// `borg_surrounded`, which only reads the state: its note comes back in
+/// `notes` for the caller to emit (Track O, O3).
+pub fn borg_surrounded_notes(st: &BorgState, notes: &mut Notes) -> bool {
     let mut safe_grids = 8;
     let mut non_safe_grids = 0;
     let mut monsters = 0;
@@ -259,12 +268,9 @@ pub fn borg_surrounded(st: &mut BorgState) -> bool {
 
     // I am likely to get surrounded
     if monsters > safe_grids {
-        borg_note(
-            st,
-            &format!(
-                "# Possibility of being surrounded (monsters/safegrids)({monsters}/{safe_grids})"
-            ),
-        );
+        notes.note(&format!(
+            "# Possibility of being surrounded (monsters/safegrids)({monsters}/{safe_grids})"
+        ));
 
         // The borg can get trapped by continuing to flee into a dead-end.
         // So he needs to be able to trump this routine (`borg.goal.ignoring`

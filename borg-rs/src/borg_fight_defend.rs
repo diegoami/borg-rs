@@ -29,8 +29,8 @@ use crate::borg_cave_util::{
 use crate::borg::Borg;
 use crate::borg_danger::{borg_danger, borg_danger_as, borg_danger_one_kill, Me};
 use crate::borg_trait::TraitState;
-use crate::borg_escape::{borg_caution_teleport_notes, borg_surrounded};
-use crate::borg_fight_attack::borg_launch_bolt;
+use crate::borg_escape::{borg_caution_teleport_notes, borg_surrounded_notes};
+use crate::borg_fight_attack::{borg_launch_bolt_score_on, FightEvent, FightScratch, TpOther};
 use crate::borg_flow_kill::{borg_delete_kill, borg_race_name};
 use crate::borg_inventory::borg_slot;
 use crate::borg_execute::{borg_execute, Command};
@@ -139,11 +139,6 @@ fn avoid(st: &BorgState) -> i32 {
     i32::from(st.borg.avoidance)
 }
 
-/// `borg_simulate` (still a borg-trait.c global).
-fn simulating(st: &BorgState) -> bool {
-    st.traits.simulate
-}
-
 /// A copy of `borg_grids[y][x]`.
 fn grid(st: &BorgState, x: i32, y: i32) -> BorgGrid {
     *st.cave.grid(x, y)
@@ -231,7 +226,7 @@ fn danger_here_assuming(
     let mut traits = st.traits.clone();
     assume(&mut borg, &mut traits);
     let (y, x) = (st.borg.c.y, st.borg.c.x);
-    borg_danger_as(st, &Me { borg: &borg, traits: &traits }, y, x, 1, average, false)
+    borg_danger_as(st, &Me { borg: &borg, traits: &traits, tp_other: &TpOther::empty() }, y, x, 1, average, false)
 }
 
 /// `borg_danger_one_kill(borg.c.y, borg.c.x, 1, i, true, full_damage)`
@@ -248,12 +243,6 @@ fn unique_is(st: &BorgState, name: &[u8]) -> bool {
 /// `rf_has(r_info[r_idx].flags, flag)`
 fn rf(r_idx: u16, flag: u32) -> bool {
     engine::race_flag_has(usize::from(r_idx), flag)
-}
-
-/// `borg_temp_n = 0; borg_tp_other_n = 0;` ("Reset list").
-fn reset_lists(st: &mut BorgState) {
-    st.flow.temp_n = 0;
-    st.fight_attack.tp_other_n = 0;
 }
 
 /// Log the pathway and feature of the spell pathway
@@ -1208,27 +1197,68 @@ fn borg_defend_aux_shield_score(st: &BorgState, p1: i32) -> Option<(i32, (i32, )
 /// 'mano-e-mano' with the unique. Teleport Other
 /// (`borg_defend_aux_tele_away`).
 fn borg_defend_aux_tele_away(st: &mut BorgState, p1: i32) -> i32 {
+    let mut sc = FightScratch::performing(st);
+    let scored = borg_defend_aux_tele_away_score(st, &mut sc, p1);
+    sc.end_performing(st);
+    let Some((p2, ())) = scored else {
+        return 0;
+    };
+    let _ = p2;
+
+    /* Log the Path for Debug */
+    borg_log_spellpath(st);
+
+    /* (the donor logged its Teleport Other list here; the list was
+     * always empty at this point) */
+
+    /* Reset list */
+    st.flow.temp_n = 0;
+
+    /* Cast the spell */
+    if borg_spell(st, TELEPORT_OTHER)
+        || borg_activate_item(st, st.act.tele_other)
+        || borg_aim_wand(st, st.item_val.sv_wand_teleport_away)
+        || borg_zap_rod(st, st.item_val.sv_rod_teleport_other)
+    {
+        /* Use target */
+        borg_execute(st, Command::UseTarget);
+
+        /* Set our shooting flag */
+        st.fight_attack.successful_target = -1;
+
+        /* Value */
+        return p2;
+    }
+
+    0
+}
+
+/// The score of `borg_defend_aux_tele_away` (Track O, O3): the donor's simulation of it, over
+/// a target list of its own. The donor filled the live list (`borg_temp_*`)
+/// and left it filled or reset; that is recorded in `sc` and written back.
+/// `None` where the donor returned 0.
+fn borg_defend_aux_tele_away_score(st: &BorgState, sc: &mut FightScratch, p1: i32) -> Option<(i32, ())> {
     let mut fail_allowed = 50;
 
     /* Cant when screwed */
     if screwed(st) {
-        return 0;
+        return None;
     }
 
     let a = avoid(st);
 
     /* Only tport monster away if scared or getting low on mana */
     if st.borg.near.unique != 0 {
-        if p1 < a * 7 / 10 && tr(st, BI_CURSP) > 30 && simulating(st) {
-            return 0;
+        if p1 < a * 7 / 10 && tr(st, BI_CURSP) > 30 {
+            return None;
         }
-    } else if p1 < a * 5 / 10 && tr(st, BI_CURSP) > 30 && simulating(st) {
-        return 0;
+    } else if p1 < a * 5 / 10 && tr(st, BI_CURSP) > 30 {
+        return None;
     }
 
     /* No real Danger to speak of */
-    if p1 < a * 4 / 10 && simulating(st) {
-        return 0;
+    if p1 < a * 4 / 10 {
+        return None;
     }
 
     /* if very scary, do not allow for much chance of fail */
@@ -1249,12 +1279,15 @@ fn borg_defend_aux_tele_away(st: &mut BorgState, p1: i32) -> i32 {
         || borg_equips_rod(st, st.item_val.sv_rod_teleport_other);
 
     if !spell_ok {
-        return 0;
+        return None;
     }
 
     /* No Teleport Other if surrounded */
-    if borg_surrounded(st) {
-        return 0;
+    let mut notes = Notes::default();
+    let surrounded = borg_surrounded_notes(st, &mut notes);
+    sc.add_notes(notes);
+    if surrounded {
+        return None;
     }
 
     /* Borg_temp_n temporarily stores several things.
@@ -1271,12 +1304,12 @@ fn borg_defend_aux_tele_away(st: &mut BorgState, p1: i32) -> i32 {
      * array in borg_attack() should be included here also.
      */
     /* Nobody around so don't worry */
-    if st.kills.cnt == 0 && simulating(st) {
-        return 0;
+    if st.kills.cnt == 0 {
+        return None;
     }
 
-    /* Reset list */
-    reset_lists(st);
+    /* Reset list (the donor's live list; see TempList) */
+    let mut targets: Vec<(i32, i32)> = Vec::new();
 
     /* Find "nearby" monsters */
     for i in 1..i32::from(st.kills.nxt) {
@@ -1314,15 +1347,13 @@ fn borg_defend_aux_tele_away(st: &mut BorgState, p1: i32) -> i32 {
         }
 
         /* Save the location (careful) */
-        let n = st.flow.temp_n as usize;
-        st.flow.temp_x[n] = kill.pos.x as u8;
-        st.flow.temp_y[n] = kill.pos.y as u8;
-        st.flow.temp_n += 1;
+        targets.push((i32::from(kill.pos.y as u8), i32::from(kill.pos.x as u8)));
     }
 
     /* No targets for me. */
-    if st.flow.temp_n == 0 && simulating(st) {
-        return 0;
+    if targets.is_empty() {
+        sc.events.push(FightEvent::TempList(targets));
+        return None;
     }
 
     /* choose, then target a bad guy.
@@ -1334,57 +1365,23 @@ fn borg_defend_aux_tele_away(st: &mut BorgState, p1: i32) -> i32 {
      * end up 500, since p1 - his danger is 500-0. If we are fighting two guys
      * each creating 500 danger, then p2 will be 500, since 1000-500 = 500.
      */
-    let p2 = borg_launch_bolt(st, 0, p1, BORG_ATTACK_AWAY_ALL as i32, max_range(), 0);
+    let p2 = borg_launch_bolt_score_on(st, sc, &targets, 0, p1, BORG_ATTACK_AWAY_ALL as i32, max_range(), 0);
     if p2 <= 0 {
-        return 0;
+        /* the donor left its list filled */
+        sc.events.push(FightEvent::TempList(targets));
+        return None;
     }
 
     /* check to see if I am left better off */
-    if simulating(st) {
-        /* Reset list */
-        reset_lists(st);
-
-        if p2 != 0 && p2 > avoid(st) / 2 {
-            /* Simulation */
-            return p2;
-        } else {
-            return 0;
-        }
-    }
-
-    /* Log the Path for Debug */
-    borg_log_spellpath(st);
-
-    /* Log additional info for debug */
-    let mut i = 0;
-    while i < i32::from(st.fight_attack.tp_other_n) {
-        let n = st.fight_attack.tp_other_n;
-        let idx = st.fight_attack.tp_other_index[i as usize];
-        let (ty, tx) = (st.fight_attack.tp_other_y[i as usize], st.fight_attack.tp_other_x[i as usize]);
-        borg_note(st, &format!("# T.O. {}, index {} ({},{})", n, idx, ty, tx));
-        i += 1;
-    }
-
     /* Reset list */
-    reset_lists(st);
+    sc.events.push(FightEvent::TempList(Vec::new()));
 
-    /* Cast the spell */
-    if borg_spell(st, TELEPORT_OTHER)
-        || borg_activate_item(st, st.act.tele_other)
-        || borg_aim_wand(st, st.item_val.sv_wand_teleport_away)
-        || borg_zap_rod(st, st.item_val.sv_rod_teleport_other)
-    {
-        /* Use target */
-        borg_execute(st, Command::UseTarget);
-
-        /* Set our shooting flag */
-        st.fight_attack.successful_target = -1;
-
-        /* Value */
-        return p2;
+    if p2 != 0 && p2 > avoid(st) / 2 {
+        /* Simulation */
+        Some((p2, ()))
+    } else {
+        None
     }
-
-    0
 }
 
 /// Hero to prepare for battle, +12 tohit (`borg_defend_aux_hero`).
@@ -3300,48 +3297,90 @@ fn borg_defend_aux_rest_score(st: &BorgState, notes: &mut Notes) -> Option<(i32,
 /// Try to get rid of all of the monsters while I build my Sea of Runes
 /// (`borg_defend_aux_tele_away_morgoth`).
 fn borg_defend_aux_tele_away_morgoth(st: &mut BorgState) -> i32 {
+    let mut sc = FightScratch::performing(st);
+    let scored = borg_defend_aux_tele_away_morgoth_score(st, &mut sc);
+    sc.end_performing(st);
+    let Some((p2, ())) = scored else {
+        return 0;
+    };
+    let _ = p2;
+
+    /* Log the Path for Debug */
+    borg_log_spellpath(st);
+
+    /* (the donor logged its Teleport Other list here; the list was
+     * always empty at this point) */
+
+    borg_note(st, "# Attempting to cast T.O. for depth 100.");
+
+    /* Cast the spell */
+    if borg_spell(st, TELEPORT_OTHER)
+        || borg_activate_item(st, st.act.tele_other)
+        || borg_aim_wand(st, st.item_val.sv_wand_teleport_away)
+    {
+        /* Use target */
+        borg_execute(st, Command::UseTarget);
+
+        /* Set our shooting flag */
+        st.fight_attack.successful_target = -1;
+
+        /* Value */
+        return p2;
+    }
+
+    0
+}
+
+/// The score of `borg_defend_aux_tele_away_morgoth` (Track O, O3): the donor's simulation of it, over
+/// a target list of its own. The donor filled the live list (`borg_temp_*`)
+/// and left it filled or reset; that is recorded in `sc` and written back.
+/// `None` where the donor returned 0.
+fn borg_defend_aux_tele_away_morgoth_score(st: &BorgState, sc: &mut FightScratch) -> Option<(i32, ())> {
     let fail_allowed = 40;
 
     /* Only if on level 100 */
     if tr(st, BI_CDEPTH) != 100 {
-        return 0;
+        return None;
     }
 
     /* Not if Morgoth is not on this level */
     if !st.borg.near.morgoth {
-        return 0;
+        return None;
     }
 
     /* Cant when screwed */
     if screwed(st) {
-        return 0;
+        return None;
     }
 
     /* Do I have the T.O. spell? */
     if !borg_spell_okay_fail(st, TELEPORT_OTHER, fail_allowed) {
-        return 0;
+        return None;
     }
 
     /* Do I have the Glyph spell? No good to use TO if I cant build the sea of
      * runes */
     if tr(st, BI_AGLYPH) < 10 {
-        return 0;
+        return None;
     }
 
     /* No Teleport Other if surrounded */
-    if borg_surrounded(st) {
-        return 0;
+    let mut notes = Notes::default();
+    let surrounded = borg_surrounded_notes(st, &mut notes);
+    sc.add_notes(notes);
+    if surrounded {
+        return None;
     }
 
     /* (see borg_defend_aux_tele_away about borg_temp_n) */
 
     /* Nobody around so dont worry */
-    if st.kills.cnt == 0 && simulating(st) {
-        return 0;
+    if st.kills.cnt == 0 {
+        return None;
     }
 
-    /* Reset list */
-    reset_lists(st);
+    /* Reset list (the donor's live list; see TempList) */
+    let mut targets: Vec<(i32, i32)> = Vec::new();
 
     /* Find "nearby" monsters */
     for i in 0..i32::from(st.kills.nxt) {
@@ -3383,15 +3422,13 @@ fn borg_defend_aux_tele_away_morgoth(st: &mut BorgState) -> i32 {
         }
 
         /* Save the location (careful) */
-        let n = st.flow.temp_n as usize;
-        st.flow.temp_x[n] = kill.pos.x as u8;
-        st.flow.temp_y[n] = kill.pos.y as u8;
-        st.flow.temp_n += 1;
+        targets.push((i32::from(kill.pos.y as u8), i32::from(kill.pos.x as u8)));
     }
 
     /* No destinations */
-    if st.flow.temp_n == 0 && simulating(st) {
-        return 0;
+    if targets.is_empty() {
+        sc.events.push(FightEvent::TempList(targets));
+        return None;
     }
 
     /* choose then target a bad guy or several
@@ -3399,7 +3436,7 @@ fn borg_defend_aux_tele_away_morgoth(st: &mut BorgState) -> i32 {
      * If left as beam, he targets the collection of monsters.
      */
     let mut p2 =
-        borg_launch_bolt(st, 0, 50, BORG_ATTACK_AWAY_ALL_MORGOTH as i32, max_range(), 0);
+        borg_launch_bolt_score_on(st, sc, &targets, 0, 50, BORG_ATTACK_AWAY_ALL_MORGOTH as i32, max_range(), 0);
 
     /* Normalize the value a bit */
     if p2 > 1000 {
@@ -3407,44 +3444,10 @@ fn borg_defend_aux_tele_away_morgoth(st: &mut BorgState) -> i32 {
     }
 
     /* Reset list */
-    reset_lists(st);
+    sc.events.push(FightEvent::TempList(Vec::new()));
 
     /* Return a good score to make him do it */
-    if simulating(st) {
-        return p2;
-    }
-
-    /* Log the Path for Debug */
-    borg_log_spellpath(st);
-
-    /* Log additional info for debug (the list was just reset, as in C) */
-    let mut i = 0;
-    while i < i32::from(st.fight_attack.tp_other_n) {
-        let n = st.fight_attack.tp_other_n;
-        let idx = st.fight_attack.tp_other_index[i as usize];
-        let (ty, tx) = (st.fight_attack.tp_other_y[i as usize], st.fight_attack.tp_other_x[i as usize]);
-        borg_note(st, &format!("# {}, index {} ({},{})", n, idx, ty, tx));
-        i += 1;
-    }
-
-    borg_note(st, "# Attempting to cast T.O. for depth 100.");
-
-    /* Cast the spell */
-    if borg_spell(st, TELEPORT_OTHER)
-        || borg_activate_item(st, st.act.tele_other)
-        || borg_aim_wand(st, st.item_val.sv_wand_teleport_away)
-    {
-        /* Use target */
-        borg_execute(st, Command::UseTarget);
-
-        /* Set our shooting flag */
-        st.fight_attack.successful_target = -1;
-
-        /* Value */
-        return p2;
-    }
-
-    0
+    Some((p2, ()))
 }
 
 /// Try to get rid of all of the monsters while I build my Sea of Runes
@@ -3741,7 +3744,7 @@ fn borg_calculate_defense_effectiveness(st: &mut BorgState, what: i32, p1: i32) 
 
 /// The score of a defence (Track O, O3): what the donor's simulation pass
 /// returned. Functions not yet split still run with the simulate flag set.
-fn borg_calculate_defense_score(st: &mut BorgState, what: i32, p1: i32) -> i32 {
+fn borg_calculate_defense_score(st: &BorgState, sc: &mut FightScratch, what: i32, p1: i32) -> i32 {
     /* Analyze */
     match what {
         BD_SPEED => borg_defend_aux_speed_score(st, p1).map_or(0, |(value, _)| value),
@@ -3759,14 +3762,14 @@ fn borg_calculate_defense_score(st: &mut BorgState, what: i32, p1: i32) -> i32 {
         BD_SMITE_EVIL => borg_defend_aux_smite_evil_score(st, p1).map_or(0, |(value, _)| value),
         BD_REGEN => borg_defend_aux_regen_score(st, p1).map_or(0, |(value, _)| value),
         BD_SHIELD => borg_defend_aux_shield_score(st, p1).map_or(0, |(value, _)| value),
-        BD_TELE_AWAY => borg_defend_aux_tele_away(st, p1),
+        BD_TELE_AWAY => borg_defend_aux_tele_away_score(st, sc, p1).map_or(0, |(value, _)| value),
         BD_GLYPH => borg_defend_aux_glyph_score(st, p1).map_or(0, |(value, _)| value),
         BD_CREATE_DOOR => borg_defend_aux_create_door_score(st, p1).map_or(0, |(value, _)| value),
         BD_MASS_GENOCIDE => borg_defend_aux_mass_genocide_score(st, p1).map_or(0, |(value, _)| value),
         BD_GENOCIDE => {
             let mut notes = Notes::default();
             let value = borg_defend_aux_genocide_score(st, p1, &mut notes).map_or(0, |(value, _)| value);
-            notes.flush(st);
+            sc.add_notes(notes);
             value
         }
         BD_GENOCIDE_NASTIES => borg_defend_aux_genocide_nasties_score(st, p1).map_or(0, |(value, _)| value),
@@ -3774,13 +3777,13 @@ fn borg_calculate_defense_score(st: &mut BorgState, what: i32, p1: i32) -> i32 {
         BD_TPORTLEVEL => {
             let mut notes = Notes::default();
             let value = borg_defend_aux_teleportlevel_score(st, p1, &mut notes).map_or(0, |(value, _)| value);
-            notes.flush(st);
+            sc.add_notes(notes);
             value
         }
         BD_DESTRUCTION => {
             let mut notes = Notes::default();
             let value = borg_defend_aux_destruction_score(st, p1, &mut notes).map_or(0, |(value, _)| value);
-            notes.flush(st);
+            sc.add_notes(notes);
             value
         }
         BD_BANISHMENT => borg_defend_aux_banishment_score(st, p1).map_or(0, |(value, _)| value),
@@ -3789,10 +3792,10 @@ fn borg_calculate_defense_score(st: &mut BorgState, what: i32, p1: i32) -> i32 {
         BD_REST => {
             let mut notes = Notes::default();
             let value = borg_defend_aux_rest_score(st, &mut notes).map_or(0, |(value, _)| value);
-            notes.flush(st);
+            sc.add_notes(notes);
             value
         }
-        BD_TELE_AWAY_MORGOTH => borg_defend_aux_tele_away_morgoth(st),
+        BD_TELE_AWAY_MORGOTH => borg_defend_aux_tele_away_morgoth_score(st, sc).map_or(0, |(value, _)| value),
         BD_BANISHMENT_MORGOTH => borg_defend_aux_banishment_morgoth_score(st).map_or(0, |(value, _)| value),
         BD_LIGHT_MORGOTH => borg_defend_aux_light_morgoth_score(st).map_or(0, |(value, _)| value),
         _ => 0,
@@ -3842,9 +3845,10 @@ pub fn borg_defend(st: &mut BorgState, p1: i32) -> bool {
     }
 
     /* Analyze the possible setup moves */
+    let mut sc = FightScratch::scoring(st);
     for g in 0..BD_MAX {
         /* Score */
-        let n = borg_calculate_defense_score(st, g, p1);
+        let n = borg_calculate_defense_score(st, &mut sc, g, p1);
 
         /* Track "best" attack */
         if n <= b_n {
@@ -3855,6 +3859,8 @@ pub fn borg_defend(st: &mut BorgState, p1: i32) -> bool {
         b_g = g;
         b_n = n;
     }
+
+    sc.end_scoring(st);
 
     /* Nothing good */
     if b_n <= 0 {

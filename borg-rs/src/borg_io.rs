@@ -203,6 +203,12 @@ impl Notes {
         self.0.push((true, what.to_vec()));
     }
 
+    /// The notes asked for, in order, with whether the donor wrote them only
+    /// when performing.
+    pub fn into_entries(self) -> Vec<(bool, Vec<u8>)> {
+        self.0
+    }
+
     /// Emit the notes of a score, in order.
     pub fn flush(self, st: &mut BorgState) {
         for (_, what) in self.0.into_iter().filter(|(when_performing, _)| !when_performing) {
