@@ -2008,21 +2008,21 @@ pub fn borg_flow_kill(st: &mut BorgState, viewable: bool, nearness: i32) -> bool
     }
 
     // Clear the flow codes
-    borg_flow::borg_flow_clear(st);
+    let mut map = borg_flow::borg_flow_clear(st);
 
     // Look for something to kill
     for i in 0..usize::from(n as u16) {
         // Enqueue the grid
         let (y, x) = st.flow.temp_at(i);
-        borg_flow::borg_flow_enqueue_grid(st, y, x);
+        borg_flow::borg_flow_enqueue_grid(st, &mut map, y, x);
     }
 
     // Spread the flow: if we are not flowing toward monsters that we can
     // see, make sure they are at least easily reachable.
-    borg_flow::borg_flow_spread(st, nearness, true, !viewable, false, -1, false);
+    borg_flow::borg_flow_spread(st, &mut map, nearness, true, !viewable, false, -1, false);
 
     // Attempt to Commit the flow
-    if !borg_flow::borg_flow_commit(st, c"kill", i32::from(GOAL_KILL)) {
+    if !borg_flow::borg_flow_commit(st, &map, c"kill", i32::from(GOAL_KILL)) {
         return false;
     }
 
@@ -2162,21 +2162,21 @@ pub fn borg_flow_kill_aim(st: &mut BorgState, viewable: bool) -> bool {
             // Check for a distance attack from here
             if borg_has_distance_attack(st) {
                 // Clear the flow codes
-                borg_flow::borg_flow_clear(st);
+                let mut map = borg_flow::borg_flow_clear(st);
 
                 // Enqueue the grid
                 let (cy, cx) = (st.borg.c.y, st.borg.c.x);
-                borg_flow::borg_flow_enqueue_grid(st, cy, cx);
+                borg_flow::borg_flow_enqueue_grid(st, &mut map, cy, cx);
 
                 // restore the saved player position
                 st.borg.c.x = s_c_x;
                 st.borg.c.y = s_c_y;
 
                 // Spread the flow
-                borg_flow::borg_flow_spread(st, 5, true, !viewable, false, -1, false);
+                borg_flow::borg_flow_spread(st, &mut map, 5, true, !viewable, false, -1, false);
 
                 // Attempt to Commit the flow
-                if !borg_flow::borg_flow_commit(st, c"targetable position", i32::from(GOAL_KILL)) {
+                if !borg_flow::borg_flow_commit(st, &map, c"targetable position", i32::from(GOAL_KILL)) {
                     return false;
                 }
 
@@ -2262,20 +2262,20 @@ fn pattern_score(st: &BorgState, p: &Pattern, o_x: i32, o_y: i32) -> i32 {
 /// Enqueue a hiding grid, dig to it and take one step.
 fn dig_to(st: &mut BorgState, y: i32, x: i32, depth: i32, who: &CStr, twice: bool) -> bool {
     // Clear the flow codes
-    borg_flow::borg_flow_clear(st);
+    let mut map = borg_flow::borg_flow_clear(st);
 
     // Enqueue the grid where I will hide
     st.borg.status.digging = true;
-    borg_flow::borg_flow_enqueue_grid(st, y, x);
+    borg_flow::borg_flow_enqueue_grid(st, &mut map, y, x);
 
     // Spread the flow
     if twice {
         st.borg.status.digging = true;
     }
-    borg_flow::borg_flow_spread(st, depth, true, false, true, -1, false);
+    borg_flow::borg_flow_spread(st, &mut map, depth, true, false, true, -1, false);
 
     // Attempt to Commit the flow
-    if !borg_flow::borg_flow_commit(st, who, GOAL_DIGGING) {
+    if !borg_flow::borg_flow_commit(st, &map, who, GOAL_DIGGING) {
         return false;
     }
 
@@ -2393,11 +2393,11 @@ pub fn borg_flow_kill_corridor(st: &mut BorgState) -> bool {
             && st.update.detect(Detect::Wall, q_y, q_x + 1)
             && st.update.detect(Detect::Wall, q_y + 1, q_x)
             && st.update.detect(Detect::Wall, q_y + 1, q_x + 1);
-        borg_flow::borg_flow_clear(st);
+        let mut map = borg_flow::borg_flow_clear(st);
         st.borg.status.digging = true;
-        borg_flow::borg_flow_enqueue_grid(st, kill.pos.y, kill.pos.x);
-        borg_flow::borg_flow_spread(st, 10, true, !mapped, false, -1, false);
-        if !borg_flow::borg_flow_commit(st, c"Monster Path", i32::from(GOAL_KILL)) {
+        borg_flow::borg_flow_enqueue_grid(st, &mut map, kill.pos.y, kill.pos.x);
+        borg_flow::borg_flow_spread(st, &mut map, 10, true, !mapped, false, -1, false);
+        if !borg_flow::borg_flow_commit(st, &map, c"Monster Path", i32::from(GOAL_KILL)) {
             return false;
         }
     }
@@ -2609,16 +2609,16 @@ pub fn borg_flow_kill_direct(st: &mut BorgState, twitchy: bool) -> bool {
 /// The flow of `borg_flow_kill_direct` (no `digging` flag).
 fn dig_to_direct(st: &mut BorgState, y: i32, x: i32, depth: i32, who: &CStr) -> bool {
     // Clear the flow codes
-    borg_flow::borg_flow_clear(st);
+    let mut map = borg_flow::borg_flow_clear(st);
 
     // Enqueue the grid
-    borg_flow::borg_flow_enqueue_grid(st, y, x);
+    borg_flow::borg_flow_enqueue_grid(st, &mut map, y, x);
 
     // Spread the flow
-    borg_flow::borg_flow_spread(st, depth, true, false, true, -1, false);
+    borg_flow::borg_flow_spread(st, &mut map, depth, true, false, true, -1, false);
 
     // Attempt to Commit the flow
-    if !borg_flow::borg_flow_commit(st, who, GOAL_DIGGING) {
+    if !borg_flow::borg_flow_commit(st, &map, who, GOAL_DIGGING) {
         return false;
     }
 

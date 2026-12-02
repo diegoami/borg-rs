@@ -129,9 +129,9 @@ fn farthest_up_stair(st: &BorgState) -> i32 {
 }
 
 /// Commit the flow and take one step (the common end of the flows).
-fn commit_and_step(st: &mut BorgState, who: &std::ffi::CStr, why: i32) -> bool {
+fn commit_and_step(st: &mut BorgState, map: &crate::borg_flow::FlowMap, who: &std::ffi::CStr, why: i32) -> bool {
     /* Attempt to Commit the flow */
-    if !borg_flow_commit(st, who, why) {
+    if !borg_flow_commit(st, map, who, why) {
         return false;
     }
 
@@ -145,12 +145,12 @@ fn commit_and_step(st: &mut BorgState, who: &std::ffi::CStr, why: i32) -> bool {
 }
 
 /// Enqueue the `borg_temp_*` grids in list order.
-fn enqueue_temp(st: &mut BorgState) {
+fn enqueue_temp(st: &mut BorgState, map: &mut crate::borg_flow::FlowMap) {
     let mut i = 0;
     while i < i32::from(st.flow.temp_n) {
         /* Enqueue the grid */
         let (y, x) = st.flow.temp_at(i as usize);
-        borg_flow_enqueue_grid(st, y, x);
+        borg_flow_enqueue_grid(st, map, y, x);
         i += 1;
     }
 }
@@ -164,15 +164,16 @@ pub fn borg_flow_reverse(
     tunneling: bool,
     stair_idx: i32,
     sneak: bool,
-) {
+) -> crate::borg_flow::FlowMap {
     /* Clear the flow codes */
-    borg_flow_clear(st);
+    let mut map = borg_flow_clear(st);
 
     /* Enqueue the player's grid */
-    borg_flow_enqueue_grid(st, st.borg.c.y, st.borg.c.x);
+    borg_flow_enqueue_grid(st, &mut map, st.borg.c.y, st.borg.c.x);
 
     /* Spread, but do NOT optimize */
-    borg_flow_spread(st, depth, optimize, avoid, tunneling, stair_idx, sneak);
+    borg_flow_spread(st, &mut map, depth, optimize, avoid, tunneling, stair_idx, sneak);
+    map
 }
 
 /// Get the borgs "leash"
@@ -410,15 +411,15 @@ pub fn borg_flow_recover(st: &mut BorgState, dist: i32) -> bool {
     }
 
     /* Clear the flow codes */
-    borg_flow_clear(st);
+    let mut map = borg_flow_clear(st);
 
     /* Look through the good grids */
-    enqueue_temp(st);
+    enqueue_temp(st, &mut map);
 
     /* Spread the flow */
-    borg_flow_spread(st, dist, false, true, false, -1, false);
+    borg_flow_spread(st, &mut map, dist, false, true, false, -1, false);
 
-    commit_and_step(st, c"Recover Grid", GOAL_RECOVER)
+    commit_and_step(st, &map, c"Recover Grid", GOAL_RECOVER)
 }
 
 /// The tests of one grid of `borg_flow_recover()`'s scan, in C's order.
@@ -500,8 +501,9 @@ pub fn borg_flow_vein(st: &mut BorgState, viewable: bool, nearness: i32) -> bool
             continue;
         }
 
-        /* Clear the flow codes */
-        borg_flow_clear(st);
+        /* Clear the flow codes (the map is not used here; the clearing
+         * wipes the danger flags and is the latest map, as in C) */
+        let _map = borg_flow_clear(st);
 
         /* obtain the number of steps from this take to the stairs */
         if nearness > 5 && st.borg.tr(BI_CLEVEL) < 20 {
@@ -523,18 +525,18 @@ pub fn borg_flow_vein(st: &mut BorgState, viewable: bool, nearness: i32) -> bool
     }
 
     /* Clear the flow codes */
-    borg_flow_clear(st);
+    let mut map = borg_flow_clear(st);
 
     /* Look for something to take */
-    enqueue_temp(st);
+    enqueue_temp(st, &mut map);
 
     /* Spread the flow */
     /* if we are not flowing toward items that we can see, make sure they */
     /* are at least easily reachable.  The second flag is weather or not  */
     /* to avoid unkown squares.  This was for performance. */
-    borg_flow_spread(st, nearness, true, !viewable, false, -1, false);
+    borg_flow_spread(st, &mut map, nearness, true, !viewable, false, -1, false);
 
-    commit_and_step(st, c"vein", GOAL_TAKE)
+    commit_and_step(st, &map, c"vein", GOAL_TAKE)
 }
 
 /// The secret door "value" of a reachable floor grid for
@@ -690,7 +692,7 @@ pub fn borg_flow_spastic(st: &mut BorgState, bored: bool) -> bool {
 
     /* Reverse flow, not optimized: it starts at the borg's own grid (cost 0)
      * and an optimized spread stops before reaching any other grid. */
-    borg_flow_reverse(st, 250, cfg!(feature = "vanilla-angband"), false, false, -1, false);
+    let map = borg_flow_reverse(st, 250, cfg!(feature = "vanilla-angband"), false, false, -1, false);
 
     let panel_hgt = borg_panel_hgt();
     let panel_wid = borg_panel_wid();
@@ -718,7 +720,7 @@ pub fn borg_flow_spastic(st: &mut BorgState, bored: bool) -> bool {
             }
 
             /* Acquire the cost */
-            let cost = i32::from(st.flow.cost_at(y, x));
+            let cost = i32::from(map.cost_at(y, x));
 
             /* Skip "unreachable" grids */
             if cost >= 250 {
@@ -811,7 +813,7 @@ pub fn borg_flow_spastic(st: &mut BorgState, bored: bool) -> bool {
     }
 
     /* Clear the flow codes */
-    borg_flow_clear(st);
+    let mut map = borg_flow_clear(st);
 
     /* Nothing found */
     if b_v < 0 {
@@ -823,12 +825,12 @@ pub fn borg_flow_spastic(st: &mut BorgState, bored: bool) -> bool {
     st.flow_misc.spastic_y = b_y as u8;
 
     /* Enqueue the grid */
-    borg_flow_enqueue_grid(st, b_y, b_x);
+    borg_flow_enqueue_grid(st, &mut map, b_y, b_x);
 
     /* Spread the flow */
-    borg_flow_spread(st, 250, true, false, false, -1, false);
+    borg_flow_spread(st, &mut map, 250, true, false, false, -1, false);
 
-    commit_and_step(st, c"spastic", GOAL_XTRA)
+    commit_and_step(st, &map, c"spastic", GOAL_XTRA)
 }
 
 /// Prepare to "flow" towards a specific shop entry
@@ -860,17 +862,17 @@ pub fn borg_flow_shop_entry(st: &mut BorgState, i: i32) -> bool {
     }
 
     /* Clear the flow codes */
-    borg_flow_clear(st);
+    let mut map = borg_flow_clear(st);
 
     /* Enqueue the grid */
-    borg_flow_enqueue_grid(st, y, x);
+    borg_flow_enqueue_grid(st, &mut map, y, x);
 
     /* Spread the flow */
-    borg_flow_spread(st, 250, true, false, false, -1, false);
+    borg_flow_spread(st, &mut map, 250, true, false, false, -1, false);
 
     /* Attempt to Commit the flow (as the store's feature name) */
     let name = engine::store_feat_name(i as usize);
-    if !flow_commit(st, Some(&name), GOAL_MISC) {
+    if !flow_commit(st, &map, Some(&name), GOAL_MISC) {
         return false;
     }
 
@@ -920,7 +922,7 @@ pub fn borg_flow_light(st: &mut BorgState, why: i32) -> bool {
     }
 
     /* Clear the flow codes */
-    borg_flow_clear(st);
+    let mut map = borg_flow_clear(st);
 
     /* Enqueue useful grids */
     let mut i = 0;
@@ -928,14 +930,14 @@ pub fn borg_flow_light(st: &mut BorgState, why: i32) -> bool {
         /* Enqueue the grid */
         let y = i32::from(st.light.glow_y[i as usize]);
         let x = i32::from(st.light.glow_x[i as usize]);
-        borg_flow_enqueue_grid(st, y, x);
+        borg_flow_enqueue_grid(st, &mut map, y, x);
         i += 1;
     }
 
     /* Spread the flow */
-    borg_flow_spread(st, 250, true, false, false, -1, false);
+    borg_flow_spread(st, &mut map, 250, true, false, false, -1, false);
 
-    commit_and_step(st, c"a lighted area", why)
+    commit_and_step(st, &map, c"a lighted area", why)
 }
 
 /// Prepare to flow towards a vault grid which can be excavated
@@ -1009,13 +1011,15 @@ pub fn borg_flow_vault(st: &mut BorgState, nearness: i32) -> bool {
         return false;
     }
 
-    /* Examine each ones (C bug 39: the flow is not cleared first) */
-    enqueue_temp(st);
+    /* Examine each ones (C bug 39: the flow is not cleared first, so it
+     * spreads over the map the last flow left) */
+    let mut map = crate::borg_flow::FlowMap::resume(st);
+    enqueue_temp(st, &mut map);
 
     /* Spread the flow */
-    borg_flow_spread(st, 250, true, false, false, -1, false);
+    borg_flow_spread(st, &mut map, 250, true, false, false, -1, false);
 
-    commit_and_step(st, c"vault excavation", GOAL_VAULT)
+    commit_and_step(st, &map, c"vault excavation", GOAL_VAULT)
 }
 
 /// Is the grid a wall the Borg must not twitch into (`FEAT_SECRET` to

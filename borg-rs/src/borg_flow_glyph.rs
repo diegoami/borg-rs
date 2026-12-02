@@ -165,7 +165,7 @@ pub fn borg_flow_glyph(st: &mut BorgState) -> bool {
     // Reverse flow, not optimized: it starts at the borg's own grid (cost 0)
     // and an optimized spread stops before reaching any other grid
     // (better-borg-c milestone7 patch 0065, formerly local correction #345).
-    borg_flow_misc::borg_flow_reverse(st, 250, false, false, false, -1, false);
+    let map = borg_flow_misc::borg_flow_reverse(st, 250, false, false, false, -1, false);
 
     let needs_new_sea = st.glyph.needs_new_sea;
     let cx = i32::from(st.glyph.center_x);
@@ -183,7 +183,7 @@ pub fn borg_flow_glyph(st: &mut BorgState) -> bool {
             }
 
             /* Acquire the cost */
-            let cost = i32::from(st.flow.cost_at(y, x));
+            let cost = i32::from(map.cost_at(y, x));
 
             /* Skip grids that are really far away.  He probably
              * won't be able to safely get there
@@ -310,7 +310,7 @@ pub fn borg_flow_glyph(st: &mut BorgState) -> bool {
     }
 
     /* Clear the flow codes */
-    borg_flow::borg_flow_clear(st);
+    let mut map = borg_flow::borg_flow_clear(st);
 
     /* Nothing found */
     if b_v < 0 {
@@ -322,13 +322,13 @@ pub fn borg_flow_glyph(st: &mut BorgState) -> bool {
     st.glyph.glyph_y = b_y as u8;
 
     /* Enqueue the grid */
-    borg_flow::borg_flow_enqueue_grid(st, b_y, b_x);
+    borg_flow::borg_flow_enqueue_grid(st, &mut map, b_y, b_x);
 
     /* Spread the flow */
-    borg_flow::borg_flow_spread(st, 250, true, false, false, -1, false);
+    borg_flow::borg_flow_spread(st, &mut map, 250, true, false, false, -1, false);
 
     /* Attempt to Commit the flow */
-    if !borg_flow::borg_flow_commit(st, c"Glyph", GOAL_MISC) {
+    if !borg_flow::borg_flow_commit(st, &map, c"Glyph", GOAL_MISC) {
         return false;
     }
 

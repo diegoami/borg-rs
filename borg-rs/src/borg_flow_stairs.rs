@@ -93,7 +93,7 @@ fn track(st: &BorgState, which: Which) -> &StairTrack {
 
 /// The "Enqueue useful grids" loop: every stair of the list without a
 /// monster parked on it, in list order.
-fn enqueue_stairs(st: &mut BorgState, which: Which) {
+fn enqueue_stairs(st: &mut BorgState, map: &mut crate::borg_flow::FlowMap, which: Which) {
     let mut i = 0;
     while i < i32::from(track(st, which).num) {
         let (y, x) = track(st, which).at(i as usize);
@@ -105,15 +105,15 @@ fn enqueue_stairs(st: &mut BorgState, which: Which) {
         }
 
         /* Enqueue the grid */
-        borg_flow::borg_flow_enqueue_grid(st, y, x);
+        borg_flow::borg_flow_enqueue_grid(st, map, y, x);
         i += 1;
     }
 }
 
 /// Commit the flow and take one step (the common end of the three flows).
-fn commit_and_step(st: &mut BorgState, who: &std::ffi::CStr, why: i32) -> bool {
+fn commit_and_step(st: &mut BorgState, map: &crate::borg_flow::FlowMap, who: &std::ffi::CStr, why: i32) -> bool {
     /* Attempt to Commit the flow */
-    if !borg_flow::borg_flow_commit(st, who, why) {
+    if !borg_flow::borg_flow_commit(st, map, who, why) {
         return false;
     }
 
@@ -129,7 +129,7 @@ fn commit_and_step(st: &mut BorgState, who: &std::ffi::CStr, why: i32) -> bool {
 /// Do a Stair-Flow. Look at how far away this grid is to my closest stair.
 pub fn borg_flow_cost_stair(st: &mut BorgState, y: i32, x: i32, b_stair: i32) -> i32 {
     /* Clear the flow codes */
-    borg_flow::borg_flow_clear(st);
+    let mut map = borg_flow::borg_flow_clear(st);
 
     /* Paranoid */
     if b_stair == -1 {
@@ -139,13 +139,13 @@ pub fn borg_flow_cost_stair(st: &mut BorgState, y: i32, x: i32, b_stair: i32) ->
     /* Enqueue the player's grid (C reads any allocated entry) */
     let sy = st.stairs.less.y[b_stair as usize];
     let sx = st.stairs.less.x[b_stair as usize];
-    borg_flow::borg_flow_enqueue_grid(st, sy, sx);
+    borg_flow::borg_flow_enqueue_grid(st, &mut map, sy, sx);
 
     /* Spread, but do NOT optimize */
-    borg_flow::borg_flow_spread(st, 250, false, false, false, b_stair, false);
+    borg_flow::borg_flow_spread(st, &mut map, 250, false, false, false, b_stair, false);
 
     /* Distance from the grid to the stair */
-    let cost = i32::from(st.flow.cost_at(y, x));
+    let cost = i32::from(map.cost_at(y, x));
 
     /* if it is impossible to get to the stairs, go off leash */
     if cost == 255 {
@@ -178,16 +178,16 @@ pub fn borg_flow_stair_both(st: &mut BorgState, why: i32, sneak: bool) -> bool {
     }
 
     /* Clear the flow codes */
-    borg_flow::borg_flow_clear(st);
+    let mut map = borg_flow::borg_flow_clear(st);
 
     /* Enqueue useful grids */
-    enqueue_stairs(st, Which::Less);
-    enqueue_stairs(st, Which::More);
+    enqueue_stairs(st, &mut map, Which::Less);
+    enqueue_stairs(st, &mut map, Which::More);
 
     /* Spread the flow */
-    borg_flow::borg_flow_spread(st, 250, false, false, false, -1, sneak);
+    borg_flow::borg_flow_spread(st, &mut map, 250, false, false, false, -1, sneak);
 
-    commit_and_step(st, c"stairs", why)
+    commit_and_step(st, &map, c"stairs", why)
 }
 
 /// Prepare to flow towards "up" stairs.
@@ -203,21 +203,21 @@ pub fn borg_flow_stair_less(st: &mut BorgState, why: i32, sneak: bool) -> bool {
     }
 
     /* Clear the flow codes */
-    borg_flow::borg_flow_clear(st);
+    let mut map = borg_flow::borg_flow_clear(st);
 
     /* Enqueue useful grids */
-    enqueue_stairs(st, Which::Less);
+    enqueue_stairs(st, &mut map, Which::Less);
 
     if st.borg.tr(BI_CLEVEL) > 35 || st.borg.tr(BI_LIGHT) == 0 {
         /* Spread the flow */
-        borg_flow::borg_flow_spread(st, 250, true, false, false, -1, sneak);
+        borg_flow::borg_flow_spread(st, &mut map, 250, true, false, false, -1, sneak);
     } else {
         /* Spread the flow, No Optimize, Avoid */
         let avoid = !st.borg.status.desperate;
-        borg_flow::borg_flow_spread(st, 250, false, avoid, false, -1, sneak);
+        borg_flow::borg_flow_spread(st, &mut map, 250, false, avoid, false, -1, sneak);
     }
 
-    commit_and_step(st, c"up-stairs", why)
+    commit_and_step(st, &map, c"up-stairs", why)
 }
 
 /// Prepare to flow towards "down" stairs.
@@ -266,15 +266,15 @@ pub fn borg_flow_stair_more(st: &mut BorgState, why: i32, sneak: bool, brave: bo
     }
 
     /* Clear the flow codes */
-    borg_flow::borg_flow_clear(st);
+    let mut map = borg_flow::borg_flow_clear(st);
 
     /* Enqueue useful grids */
-    enqueue_stairs(st, Which::More);
+    enqueue_stairs(st, &mut map, Which::More);
 
     /* Spread the flow */
-    borg_flow::borg_flow_spread(st, 250, true, false, false, -1, sneak);
+    borg_flow::borg_flow_spread(st, &mut map, 250, true, false, false, -1, sneak);
 
-    commit_and_step(st, c"down-stairs", why)
+    commit_and_step(st, &map, c"down-stairs", why)
 }
 
 /// Note a spell cast before leaving the level and keep from resting.
