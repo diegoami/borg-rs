@@ -29,6 +29,7 @@ class GateTests(unittest.TestCase):
                 "# Junking 0 power (slow) value 1\n# Junking 0 power (slow) value 1\n"
                 "# Destroying floor item.\n# Dumping arrow. Bad ammo in quiver.\n"
                 "# Removing hat. Power with: (5) Power w/o (5)\n# Identifying item.\n"
+                "# Flowing toward targetable position at cost 2\n"
                 "# Flowing toward kill at cost 5\n"
                 "# Flowing toward item at cost 1\n# Flowing toward Scum item at cost 3\n"
                 "0 0 0 # Flowing toward item at cost 2\n"
@@ -47,6 +48,7 @@ class GateTests(unittest.TestCase):
         entries["junk_preference"]["calls"] = 1
         entries["disposal_rank"]["calls"] = 3
         entries["removal_preference"]["calls"] = 1
+        entries["monster_aim_offsets"]["calls"] = 1
         entries["stair_prep_rest"]["calls"] = 1
         entries["floor_item_flow"]["calls"] = 2
         entries["magic_test_prompt"]["calls"] = 1
@@ -116,6 +118,7 @@ class GateTests(unittest.TestCase):
             {"event": "combat_wait", "effect": "NoteMonster"},
             {"event": "combat_wait", "effect": "SetWaiting"},
             {"event": "clear_combat_waiting", "waiting": False},
+            {"event": "monster_aim", "restored": True, "found": True, "committed": True, "moved": True},
             {"event": "monster_pursuit", "count": 2, "committed": True, "moved": True},
             {"event": "stair_prep", "prep": "Heroism", "completed": False, "previous": 0, "no_rest": 0},
             {"event": "stair_prep", "prep": "Bless", "completed": True, "previous": 0, "no_rest": 11000},
@@ -299,6 +302,17 @@ class GateTests(unittest.TestCase):
         receipt = self.dirs["switch"] / EFFECTS_LOG
         receipt.write_text(receipt.read_text().replace('"restored": 5', '"restored": 31'))
         self.assertFalse(self.gate())
+
+    def test_injected_monster_aim_leaves_the_player_projected(self):
+        receipt = self.dirs["switch"] / EFFECTS_LOG
+        receipt.write_text(receipt.read_text().replace(
+            '"event": "monster_aim", "restored": true',
+            '"event": "monster_aim", "restored": false',
+        ))
+        self.assertFalse(self.gate())
+        report = json.loads((self.output / "comparison.json").read_text())
+        self.assertTrue(any("monster aim did not restore the player position" in failure
+                            for failure in report["failures"]))
 
     def test_injected_spell_test_queues_the_wrong_prompt(self):
         receipt = self.dirs["switch"] / EFFECTS_LOG
