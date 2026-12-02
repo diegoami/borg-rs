@@ -41,6 +41,16 @@
         "file": "borg_fight_attack.rs",
         "fn": "attack_score_mut",
         "reason": "O3: dispatches the one score above that needs the live state"
+      },
+      {
+        "file": "borg_town_live.rs",
+        "fn": "test_home_attempt",
+        "reason": "test-town-review fixture only (not in a play build): it resets and drives the state"
+      },
+      {
+        "file": "borg.rs",
+        "fn": "force_nested_entry",
+        "reason": "test-force-nested only (not in a play build): it lends the state to the engine"
       }
     ],
     "keypress": [
@@ -55,7 +65,7 @@
     "engine_in_borg": 990,
     "engine_rng": 33,
     "fn_mut_state": 569,
-    "fn_ref_state": 370,
+    "fn_ref_state": 368,
     "goal_writes": 198,
     "keypress": 0,
     "note_with_state": 348,
