@@ -1,0 +1,217 @@
+"""Unit tests for the two-arm Track O gate and the ratchet. No engine needed."""
+import contextlib
+import io
+import json
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from types import SimpleNamespace
+import unittest
+
+from check import ARMS, STREAMS, comparison, inject_key_change, load_diff, saved_outcome, zoo_paths
+import ratchet
+
+KEYS = "".join(f"{100 + i} 1 {0x61 + i % 3:x} 0\n" for i in range(5))
+STATE = "".join(f"{100 + i} p0 e0 r0\n" for i in range(5))
+MESSAGES = "5 104 0 You hit the kobold.\n"
+
+
+class GateTests(unittest.TestCase):
+    def setUp(self):
+        scratch = TemporaryDirectory()
+        self.addCleanup(scratch.cleanup)
+        self.output = Path(scratch.name)
+        self.dirs = {arm: self.output / arm for arm in ARMS}
+        self.builds = {arm: SimpleNamespace(build_id={"arm": arm}) for arm in ARMS}
+        self.outcomes = {"1": {arm: "turn_cap" for arm in ARMS}}
+        self.diff = load_diff()
+        for directory in self.dirs.values():
+            (directory / "user").mkdir(parents=True)
+            (directory / "user/borg.txt").write_text("stock")
+            (directory / "keys.log").write_text(KEYS)
+            (directory / "state.log").write_text(STATE)
+            (directory / "messages.log").write_text(MESSAGES)
+            self.summary(directory)
+
+    def summary(self, directory, **extra):
+        row = {"seed": 1, "keys": 5, "game_turns": 104, "stop_reason": "turns",
+               "exact_turns": True, "depth": 1, **extra}
+        (directory / "summary.json").write_text(json.dumps(row))
+
+    def gate(self, planned=2):
+        with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+            ok = comparison({"1": self.dirs}, self.builds, self.diff, self.output, self.outcomes, planned)
+        return ok, json.loads((self.output / "comparison.json").read_text())
+
+    def test_identical_arms_pass(self):
+        ok, report = self.gate()
+        self.assertTrue(ok, report["failures"])
+        self.assertEqual(report["examined_cells"], 2)
+
+    def test_one_changed_key_fails(self):
+        keys = KEYS.splitlines(keepends=True)
+        keys[2] = "102 1 64 0\n"
+        self.assertNotEqual("".join(keys), KEYS)
+        (self.dirs["candidate"] / "keys.log").write_text("".join(keys))
+        ok, report = self.gate()
+        self.assertFalse(ok)
+        self.assertFalse(report["pairs"][0]["same_play"])
+
+    def test_changed_message_fails(self):
+        (self.dirs["candidate"] / "messages.log").write_text("5 104 0 You miss the kobold.\n")
+        self.assertFalse(self.gate()[0])
+
+    def test_changed_state_fails(self):
+        (self.dirs["candidate"] / "state.log").write_text(STATE.replace("e0", "e1", 1))
+        self.assertFalse(self.gate()[0])
+
+    def test_changed_summary_field_fails(self):
+        self.summary(self.dirs["candidate"], depth=2)
+        self.assertFalse(self.gate()[0])
+
+    def test_wall_clock_is_ignored(self):
+        self.summary(self.dirs["candidate"], wall_seconds=9.5)
+        self.assertTrue(self.gate()[0])
+
+    def test_different_final_save_fails(self):
+        (self.dirs["donor"] / "final.save").write_bytes(b"save-a")
+        (self.dirs["candidate"] / "final.save").write_bytes(b"save-b")
+        self.assertFalse(self.gate()[0])
+
+    def test_different_configuration_fails(self):
+        (self.dirs["candidate"] / "user/borg.txt").write_text("changed")
+        self.assertFalse(self.gate()[0])
+
+    def test_different_outcome_fails(self):
+        self.outcomes["1"]["candidate"] = "death"
+        self.assertFalse(self.gate()[0])
+
+    def test_harness_failure_fails(self):
+        self.outcomes["1"]["candidate"] = "harness_failure"
+        self.assertFalse(self.gate()[0])
+
+    def test_missing_stream_fails(self):
+        (self.dirs["candidate"] / "state.log").unlink()
+        self.assertFalse(self.gate()[0])
+
+    def test_missing_arm_fails(self):
+        del self.dirs["candidate"]
+        self.assertFalse(self.gate(planned=1)[0])
+
+    def test_cell_count_is_enforced(self):
+        self.assertFalse(self.gate(planned=4)[0])
+
+    def test_saved_outcome_requires_the_loaded_save(self):
+        attempt = self.dirs["donor"]
+        (attempt / "config.txt").write_text("save_sha256=abc\n")
+        (attempt / "process.json").write_text(json.dumps(
+            {"exit_code": 0, "executable_sha256_before": "b", "executable_sha256_after": "b"}))
+        self.summary(attempt, loaded=True, loaded_turn=50)
+        self.assertEqual(saved_outcome(attempt, "abc", 50, "b"), "turn_cap")
+        self.assertEqual(saved_outcome(attempt, "abd", 50, "b"), "harness_failure")
+        self.assertEqual(saved_outcome(attempt, "abc", 51, "b"), "harness_failure")
+        self.assertEqual(saved_outcome(attempt, "abc", 50, "c"), "harness_failure")
+
+    def test_zoo_paths_pair_arms_by_start(self):
+        cells = [{"suite": "s", "profile": "p", "seed": 1, "specimen": arm} for arm in ARMS]
+        paths = zoo_paths(cells, self.output, lambda c: f"{c['specimen']}-{c['seed']}")
+        self.assertEqual(set(paths["s/p/1"]), set(ARMS))
+        with self.assertRaises(ValueError):
+            zoo_paths(cells + cells[:1], self.output, lambda c: f"{c['specimen']}-{c['seed']}")
+
+    def test_negative_control_injection_applies_to_the_donor_source(self):
+        source = self.output / "stage"
+        target = source / "borg-rs/src/borg_io.rs"
+        target.parent.mkdir(parents=True)
+        donor_io = Path(__file__).resolve().parents[2] / "borg-rs/src/borg_io.rs"
+        target.write_text(donor_io.read_text())
+        inject_key_change(source, 7)
+        text = target.read_text()
+        self.assertIn("+ 1 == 7", text)
+        with self.assertRaises(ValueError):
+            inject_key_change(source, 7)
+
+
+class RatchetTests(unittest.TestCase):
+    def count(self, code, name, exceptions=None, filename="borg_x.rs"):
+        with TemporaryDirectory() as scratch:
+            root = Path(scratch)
+            (root / filename).write_text(code)
+            counts, _, _ = ratchet.measure(root, exceptions or {}, [name])
+        return counts[name]
+
+    def test_comments_and_strings_do_not_count(self):
+        code = '''
+        // borg_keypress(st, 1);
+        /* borg_keypress(st, 1); /* nested */ borg_keypress(st, 2); */
+        fn f(st: &mut BorgState) { let s = "borg_keypress(st, 1)"; let r = r#"borg_keypress("#; let c = '"'; borg_keypress(st, b'x'); }
+        '''
+        self.assertEqual(self.count(code, "keypress"), 1)
+
+    def test_definitions_and_uses_do_not_count(self):
+        code = "use crate::borg_io::{borg_keypress, borg_keypresses};\n" \
+               "pub fn borg_keypress(st: &mut BorgState, k: i32) -> i32 { 0 }\n" \
+               "fn g(st: &mut BorgState) { borg_keypresses(st, b\"ab\"); let f = borg_keypress; }\n"
+        self.assertEqual(self.count(code, "keypress"), 2)
+
+    def test_executor_file_is_exempt(self):
+        self.assertEqual(self.count("fn g(st: &mut S) { borg_keypress(st, 1); }", "keypress",
+                                    filename="borg_io.rs"), 0)
+
+    def test_exception_by_function(self):
+        code = "fn prompt(st: &mut S) { borg_keypress(st, 1); }\nfn other(st: &mut S) { borg_keypress(st, 1); }\n"
+        rules = {"keypress": [{"file": "borg_x.rs", "fn": "prompt", "reason": "r"}]}
+        self.assertEqual(self.count(code, "keypress", rules), 1)
+
+    def test_goal_writes(self):
+        code = '''fn f(st: &mut S) {
+            st.borg.goal.type_0 = 1;
+            b.goal.item -= 1;
+            st.borg.goal.best_item[k] = 3;
+            let g = &mut st.borg.goal;
+            if st.borg.goal.type_0 == 1 || st.borg.goal.item <= 2 || st.borg.goal.item >= 2 {}
+            let x = st.borg.goal.ware != 0;
+        }'''
+        self.assertEqual(self.count(code, "goal_writes"), 4)
+
+    def test_note_with_state(self):
+        code = 'fn f(st: &mut S) { borg_note(st, "a"); borg_note( st,"b"); borg_note(&st.log, "c"); borg_note(stx, "d"); }'
+        self.assertEqual(self.count(code, "note_with_state"), 2)
+
+    def test_mut_state_signatures(self):
+        code = '''fn a(st: &mut BorgState) {}
+        pub(crate) fn b<'a>(x: i32, st: &'a mut crate::state::BorgState) -> i32 { 0 }
+        fn c(st: &BorgState) -> bool { true }
+        fn d(f: impl Fn(&mut BorgState)) {}'''
+        self.assertEqual(self.count(code, "fn_mut_state"), 3)
+        self.assertEqual(self.count(code, "fn_ref_state"), 1)
+
+    def test_engine_paths_and_imports(self):
+        code = '''use crate::engine;
+        use crate::engine::{self, randint1};
+        fn f() { engine::cave_size(); randint1(3); crate::engine::turn(); }'''
+        # `engine::` in the import list and two paths, and one imported name.
+        self.assertEqual(self.count(code, "engine_in_borg"), 4)
+        self.assertEqual(self.count(code, "engine_in_borg", filename="state.rs"), 0)
+
+    def test_engine_rng(self):
+        code = "fn f() { engine::randint0(3); engine::set_rand_state(true, 1); engine::rand_state(); engine::turn(); }"
+        self.assertEqual(self.count(code, "engine_rng"), 3)
+
+    def test_baseline_comparison(self):
+        base = {"measures": {name: 5 for name in ratchet.MEASURES}}
+        counts = {name: 5 for name in ratchet.MEASURES}
+        self.assertEqual(ratchet.compare(counts, base), ([], []))
+        counts["keypress"] = 6
+        counts["notice"] = 4
+        problems, lowered = ratchet.compare(counts, base)
+        self.assertEqual(len(problems), 1)
+        self.assertEqual(len(lowered), 1)
+
+    def test_committed_baseline_matches_the_source(self):
+        baseline = ratchet.load_baseline(ratchet.BASELINE)
+        counts, _, _ = ratchet.measure(ratchet.SOURCE, baseline.get("exceptions", {}), list(ratchet.MEASURES))
+        self.assertEqual(ratchet.compare(counts, baseline), ([], []))
+
+
+if __name__ == "__main__":
+    unittest.main()
