@@ -38,6 +38,7 @@ pub(crate) enum Effect {
     RecoveryDraw(i32),
     CombatHealingDraw(i32),
     AttackRoll { draw: i32, threshold: i32 },
+    MonsterDig { route: super::monster_dig::Route, committed: bool, moved: bool },
     MonsterAim { restored: bool, found: bool, committed: bool, moved: bool },
     MonsterPursuit { count: i16, committed: bool, moved: bool },
     StairPrep { prep: super::stair_prep::Prep, completed: bool, previous: i32, no_rest: i32 },
@@ -99,6 +100,9 @@ impl Effect {
             }
             Self::AttackRoll { draw, threshold } => {
                 writeln!(out, "{{\"event\":\"attack_roll\",\"draw\":{draw},\"threshold\":{threshold}}}")
+            }
+            Self::MonsterDig { route, committed, moved } => {
+                writeln!(out, "{{\"event\":\"monster_dig\",\"route\":\"{route:?}\",\"committed\":{committed},\"moved\":{moved}}}")
             }
             Self::MonsterAim { restored, found, committed, moved } => {
                 writeln!(out, "{{\"event\":\"monster_aim\",\"restored\":{restored},\"found\":{found},\"committed\":{committed},\"moved\":{moved}}}")
