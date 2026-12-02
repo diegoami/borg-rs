@@ -390,19 +390,19 @@ mod tests {
         item.tval = TV_SCROLL as u8;
         item.sval = 10;
         item.iqty = 1;
-        assert!(retain_reserve410_item(&st, &item));
+        assert!(retain_reserve410_item_as(&st, &Me::of(&st), &item));
         st.borg.trait_[BI_APHASE as usize] = RESERVE410_PHASE;
         st.borg.trait_[BI_ACLW as usize] = RESERVE410_CURE;
-        assert!(!retain_reserve410_item(&st, &item));
+        assert!(!retain_reserve410_item_as(&st, &Me::of(&st), &item));
         st.borg.trait_[BI_APHASE as usize] = 0;
         st.borg.trait_[BI_ACLW as usize] = 0;
         item.sval = 11;
-        assert!(!retain_reserve410_item(&st, &item));
+        assert!(!retain_reserve410_item_as(&st, &Me::of(&st), &item));
         item.sval = 10;
         item.iqty = 0;
-        assert!(!retain_reserve410_item(&st, &item));
+        assert!(!retain_reserve410_item_as(&st, &Me::of(&st), &item));
         item.iqty = 1;
         st.core.cfg[BORG_BUY_STRATEGY_DEFAULT as usize] = 0;
-        assert!(!retain_reserve410_item(&st, &item));
+        assert!(!retain_reserve410_item_as(&st, &Me::of(&st), &item));
     }
 }
