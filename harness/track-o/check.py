@@ -166,12 +166,13 @@ def comparison(paths, builds, diff, output, outcomes, planned_cells, quiet=False
     return not failures
 
 
-def mage_fallback_start(build, attempt, env):
+def mage_fallback_start(build, attempt, env, arm):
     result = subprocess.run([build.source / "harness/run.sh", attempt, "660", "0", "1", "85000",
                              "menu", "--", "-exact-turns"], env=env)
     if result.returncode != 0 or not verified_process(attempt, build):
         return "harness_failure"
-    if b"# Danger Level 5.3" not in (attempt / "messages.log").read_bytes():
+    # The donor must reach the targeted escape; the candidate must match it.
+    if arm == "donor" and b"# Danger Level 5.3" not in (attempt / "messages.log").read_bytes():
         raise ValueError("Human Mage seed 660 did not reach its danger-5.3 escape")
     return stop_outcome(json.loads((attempt / "summary.json").read_text()))
 
@@ -196,7 +197,7 @@ def smoke(builds, output, jobs):
             if result.returncode == 0 and verified and summary_path.is_file():
                 outcome = stop_outcome(json.loads(summary_path.read_text()))
             outcomes[name][arm] = outcome
-        outcomes[targeted][arm] = mage_fallback_start(build, paths[targeted][arm], env)
+        outcomes[targeted][arm] = mage_fallback_start(build, paths[targeted][arm], env, arm)
     return paths, outcomes, len(paths) * len(ARMS)
 
 
