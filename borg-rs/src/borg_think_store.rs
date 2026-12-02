@@ -47,6 +47,7 @@
 
 use crate::borg::BorgTime;
 use crate::borg_execute::{borg_execute, Command};
+use crate::borg_think::Check;
 use crate::borg_io::borg_note_bytes;
 use crate::borg_item::inven_wield;
 use crate::borg_item_wear::{borg_best_stuff, borg_wear_stuff};
@@ -391,29 +392,78 @@ fn borg_choose_shop_inner(st: &mut BorgState) -> bool {
 
 /// Deal with being in a store (`borg_think_store`).
 pub fn borg_think_store(st: &mut BorgState) -> bool {
+    for check in STORE_CHECKS {
+        if (check.run)(st) {
+            return true;
+        }
+    }
+    /* No shop */
+    if crate::borg_town_live::active(st) { st.borg.in_shop = false; }
+    clear_shop_goal(st);
+
+    /* Leave the store */
+    leave(st);
+
+    /* Done */
+    true
+}
+
+/// The store think's checks, in the donor's order (`borg_think_store`); after them the Borg leaves the store.
+pub(crate) const STORE_CHECKS: &[Check] = &[
+    Check { name: "shop_number", run: store_shop_number },
+    Check { name: "shop_override", run: store_shop_override },
+    Check { name: "forget_goal", run: store_forget_goal },
+    Check { name: "allow_spell", run: store_allow_spell },
+    Check { name: "cancel", run: store_cancel },
+    Check { name: "in_shop", run: store_in_shop },
+    Check { name: "night_leave", run: store_night_leave },
+    Check { name: "best_stuff", run: store_best_stuff },
+    Check { name: "wield_digger", run: store_wield_digger },
+    Check { name: "choose_shop", run: store_choose_shop },
+];
+
+fn store_shop_number(st: &mut BorgState) -> bool {
     /* Cheat the store number */
     st.think.shop_num = engine::player_square_shopnum() as i16;
+    false
+}
 
+fn store_shop_override(st: &mut BorgState) -> bool {
     /* The Borg is in the store the human asked for: the override has been
      * served, so the strategy chooses the next shop itself. */
     if st.borg.shop_override == Some(st.think.shop_num) {
         st.borg.shop_override = None;
     }
+    false
+}
 
+fn store_forget_goal(st: &mut BorgState) -> bool {
     /* Clear the goal (the goal was probably going to a shop number) */
     st.borg.goal.type_0 = 0;
+    false
+}
 
+fn store_allow_spell(st: &mut BorgState) -> bool {
     /* Recheck spells */
     st.think.do_spell = true;
+    false
+}
 
+fn store_cancel(st: &mut BorgState) -> bool {
     /* Allow user abort */
     if st.borg.status.cancel {
         return true;
     }
+    false
+}
 
+fn store_in_shop(st: &mut BorgState) -> bool {
     /* Do not allow a user key to interrupt the borg while in a store */
     st.borg.in_shop = true;
+    false
+}
 
+fn store_night_leave(st: &mut BorgState) -> bool {
     /* HACK: Prevent clock wrapping */
     if borg_timer(st, st.borg.time.level) >= 20000 && borg_timer(st, st.borg.time.level) <= 20010
     {
@@ -421,12 +471,18 @@ pub fn borg_think_store(st: &mut BorgState) -> bool {
         leave(st);
         return true;
     }
+    false
+}
 
+fn store_best_stuff(st: &mut BorgState) -> bool {
     /* Wear "optimal" equipment */
     if borg_best_stuff(st) {
         return true;
     }
+    false
+}
 
+fn store_wield_digger(st: &mut BorgState) -> bool {
     /* If using a digger, Wear "useful" equipment.
      * unless that digger is an artifact, then treat
      * it as a normal weapon
@@ -435,7 +491,10 @@ pub fn borg_think_store(st: &mut BorgState) -> bool {
     if i32::from(wield.tval) == TV_DIGGING as i32 && wield.art_idx == 0 && borg_wear_stuff(st) {
         return true;
     }
+    false
+}
 
+fn store_choose_shop(st: &mut BorgState) -> bool {
     /* Choose a shop to visit.  Goal_shop indicates he is trying to sell
      * something somewhere. */
     if borg_choose_shop(st) {
@@ -469,17 +528,9 @@ pub fn borg_think_store(st: &mut BorgState) -> bool {
             return true;
         }
     }
-
-    /* No shop */
-    if crate::borg_town_live::active(st) { st.borg.in_shop = false; }
-    clear_shop_goal(st);
-
-    /* Leave the store */
-    leave(st);
-
-    /* Done */
-    true
+    false
 }
+
 
 #[cfg(test)]
 mod tests {

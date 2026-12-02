@@ -87,7 +87,8 @@ O0 fixed these definitions (`harness/track-o/ratchet.py`; donor values in
 `borg-rs/src/**/*.rs` after comments, string literals and character
 literals are blanked, so a note or a doc comment never counts. A position
 inside a named exception (`baseline.json`, `exceptions`: file, enclosing
-function or `*`, and a reason) does not count; the exceptions are printed on
+function, a pattern of function names such as `dungeon_*`, or `*`, and a
+reason) does not count; the exceptions are printed on
 every run so that the list cannot grow unseen.
 
 | Measure | Exact definition | Donor |

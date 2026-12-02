@@ -10,11 +10,12 @@ in docs/TRACK-O.md, section "Ratchet definitions".
 
 Exceptions are named in `baseline.json` under "exceptions": a list of
 {"file", "fn", "reason"} per measure. `fn` is the name of the enclosing
-function (the innermost `fn` item that contains the position) or "*" for the
-whole file. Positions inside an exception do not count. Every exception has
+function (the innermost `fn` item that contains the position), a shell
+pattern of such names (`dungeon_*`), or "*" for the whole file. Positions inside an exception do not count. Every exception has
 a reason, and the list is printed so that a reviewer sees it grow.
 """
 import argparse
+from fnmatch import fnmatchcase
 from collections import Counter
 from dataclasses import dataclass
 import json
@@ -280,7 +281,8 @@ def measure(root, exceptions=None, names=None):
                     # A signature measure names its own function.
                     own = FN.match(code, pos)
                     fn = own.group(1) if own else enclosing(funcs, pos)
-                    if any(rule["file"] == rel and rule["fn"] in ("*", fn) for rule in rules):
+                    if any(rule["file"] == rel and fn is not None and fnmatchcase(fn, rule["fn"])
+                           or rule["file"] == rel and rule["fn"] == "*" for rule in rules):
                         excepted[name][rel] += 1
                         continue
                 counts[name] += 1

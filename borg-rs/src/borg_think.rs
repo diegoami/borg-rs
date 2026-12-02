@@ -29,6 +29,16 @@ use crate::borg_headers::borg_h::BORG_DUMP_LEVEL;
 use crate::borg_headers::borg_trait_h::{BI_CDEPTH, BI_CLEVEL, BI_MAXCLEVEL, BI_MAXDEPTH};
 use crate::state::BorgState;
 
+/// One check of a think (Track O, O2): it acts and ends the think (true),
+/// or passes to the next check (false). Its name is stable, for traces and
+/// tests. A think is an ordered table of checks.
+pub(crate) struct Check {
+    // Read by traces and tests, not by play.
+    #[allow(dead_code)]
+    pub name: &'static str,
+    pub run: fn(&mut BorgState) -> bool,
+}
+
 /// `BORG_TIME_MAX` (borg.h: `INT32_MAX`)
 const BORG_TIME_MAX: BorgTime = i32::MAX;
 
@@ -160,33 +170,75 @@ fn cstr(buf: &[u8]) -> &[u8] {
 /// Check inventory/equipment/spells/panel once per "turn"; process the
 /// store and the dungeon when necessary.
 pub fn borg_think(st: &mut BorgState) -> bool {
-    let mut t_a: u8 = 0;
-    let mut buf = [0u8; 128];
+    for check in THINK_CHECKS {
+        if (check.run)(st) {
+            return true;
+        }
+    }
+    /* Do something */
+    crate::borg_think_dungeon::borg_think_dungeon(st)
+}
 
+/// The top-level think's checks, in the donor's order (`borg_think`); after them the dungeon think runs. The store check returns the store think's result, which is always true.
+pub(crate) const THINK_CHECKS: &[Check] = &[
+    Check { name: "find_items", run: think_find_items },
+    Check { name: "log_acquisitions", run: think_log_acquisitions },
+    Check { name: "dump_town_state", run: think_dump_town_state },
+    Check { name: "save", run: think_save },
+    Check { name: "cheat_spells", run: think_cheat_spells },
+    Check { name: "revert_shape", run: think_revert_shape },
+    Check { name: "notice", run: think_notice },
+    Check { name: "update", run: think_update },
+    Check { name: "observe_town", run: think_observe_town },
+    Check { name: "power", run: think_power },
+    Check { name: "store", run: think_store },
+    Check { name: "check_spells_later", run: think_check_spells_later },
+    Check { name: "track_maxima", run: think_track_maxima },
+    Check { name: "clock", run: think_clock },
+    Check { name: "antibounce", run: think_antibounce },
+    Check { name: "cancel", run: think_cancel },
+];
+
+fn think_find_items(st: &mut BorgState) -> bool {
     /* find all items currently in use */
     crate::borg_item::borg_find_all_items(st);
+    false
+}
 
+fn think_log_acquisitions(st: &mut BorgState) -> bool {
     /* The session object log: what appeared in the pack since the last
      * look. */
     crate::borg_object_log::log_acquisitions(st);
+    false
+}
 
+fn think_dump_town_state(st: &mut BorgState) -> bool {
     /* Record the state, if the state file is on and the character is in
      * town. A human-in-the-loop session needs this: the human's choices
      * come from the game's messages, and the states they were made in come
      * from here. */
     crate::borg_town_dump::dump_town_state(st);
+    false
+}
 
+fn think_save(st: &mut BorgState) -> bool {
     /* check to see if we should save */
     if borg_check_save(st) {
         return true;
     }
+    false
+}
 
+fn think_cheat_spells(st: &mut BorgState) -> bool {
     /*** Process books/spells ***/
     if st.think.do_spell {
         crate::borg_magic::borg_cheat_spells(st);
         st.think.do_spell = false;
     }
+    false
+}
 
+fn think_revert_shape(st: &mut BorgState) -> bool {
     /* Always revert shapechanged players to normal form. */
     if engine::player_is_shapechanged() {
         /* it looks like throw is a good command that checks */
@@ -194,30 +246,56 @@ pub fn borg_think(st: &mut BorgState) -> bool {
         borg_execute(st, Command::RevertShape);
         return true;
     }
+    false
+}
 
+fn think_notice(st: &mut BorgState) -> bool {
     /* Examine the equipment/inventory */
     crate::borg_trait::borg_notice(st, true);
+    false
+}
 
+fn think_update(st: &mut BorgState) -> bool {
     /* Examine the screen */
     crate::borg_update::borg_update(st);
+    false
+}
 
+fn think_observe_town(st: &mut BorgState) -> bool {
     // Remember learning opportunities only while actually in town. The
     // dungeon decision must not inspect freshly restocked hidden shop data.
     crate::borg_trip::observe_town(st);
+    false
+}
 
+fn think_power(st: &mut BorgState) -> bool {
     /* Evaluate the current world */
     st.borg.power = crate::borg_power::borg_power(st);
+    false
+}
+
+fn think_store(st: &mut BorgState) -> bool {
+    let mut t_a: u8 = 0;
+    let mut buf = [0u8; 128];
 
     /*** Handle stores ***/
 
     /* Check for being in a store */
     if 0 == borg_what_text(1, 3, 4, &mut t_a, &mut buf) && matches!(cstr(&buf), b"Stor" | b"Home") {
+        // borg_think_store returns true on every path, so the think ends
+        // here as in the donor.
         return crate::borg_think_store::borg_think_store(st);
     }
+    false
+}
 
+fn think_check_spells_later(st: &mut BorgState) -> bool {
     /* Check spells again later */
     st.think.do_spell = true;
+    false
+}
 
+fn think_track_maxima(st: &mut BorgState) -> bool {
     /*** Analyze status ***/
 
     /* Track best level */
@@ -227,7 +305,10 @@ pub fn borg_think(st: &mut BorgState) -> bool {
     if st.borg.tr(BI_CDEPTH) > st.borg.tr(BI_MAXDEPTH) {
         st.borg.trait_[BI_MAXDEPTH as usize] = st.borg.tr(BI_CDEPTH);
     }
+    false
+}
 
+fn think_clock(st: &mut BorgState) -> bool {
     /* Increment the clock */
     st.borg.time.now += 1;
 
@@ -237,15 +318,20 @@ pub fn borg_think(st: &mut BorgState) -> bool {
         /* `msg` may wait for a key: it lends the state (engine::msg) */
         borg_warning(st, "*****WARNING***** Borg Clock Overflow");
     }
+    false
+}
 
+fn think_antibounce(st: &mut BorgState) -> bool {
     /* Increment our anti-bounce count to avoid loops */
     st.borg.antibounce_count = st.borg.antibounce_count.wrapping_add(1);
+    false
+}
 
+fn think_cancel(st: &mut BorgState) -> bool {
     /* Allow user abort */
     if st.borg.status.cancel {
         return true;
     }
-
-    /* Do something */
-    crate::borg_think_dungeon::borg_think_dungeon(st)
+    false
 }
+
