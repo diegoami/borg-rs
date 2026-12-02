@@ -3,7 +3,8 @@
 use crate::borg_headers::borg_h::{BORG_TOWN_NO_STORES, BORG_TOWN_PLAN};
 use crate::borg_store::BORG_HOME;
 use crate::borg_headers::borg_trait_h::BI_CDEPTH;
-use crate::borg_io::{borg_keypress, borg_keypresses, borg_note, KC_ENTER};
+use crate::borg_execute::{borg_execute, Command};
+use crate::borg_io::borg_note;
 use crate::borg_town_record::action;
 use crate::borg_town_shadow::TownAction;
 use crate::state::BorgState;
@@ -237,17 +238,15 @@ pub fn execute_outside(st: &mut BorgState) -> bool {
     let Some(item) = st.items.items.get(slot) else { clear(st); return false; };
     let qty = item.iqty;
     if qty == 0 || slot >= crate::borg_item::inven_wield() as usize { clear(st); return false; }
-    let letter = crate::engine::all_letters_nohjkl(slot as i32) as i8 as u32;
     borg_note(st, "# Town plan dropping worthless stack");
-    borg_keypress(st, u32::from(b'{'));
-    borg_keypress(st, letter);
-    borg_keypresses(st, b"borg ignore");
-    borg_keypress(st, KC_ENTER);
-    borg_keypress(st, u32::from(b'd'));
-    borg_keypress(st, letter);
+    borg_execute(st, Command::Inscribe);
+    borg_execute(st, Command::ChoosePack(slot as i32));
+    borg_execute(st, Command::Inscription(b"borg ignore".to_vec()));
+    borg_execute(st, Command::Accept);
+    borg_execute(st, Command::Drop);
+    borg_execute(st, Command::ChoosePack(slot as i32));
     if qty > 1 {
-        borg_keypresses(st, qty.to_string().as_bytes());
-        borg_keypress(st, KC_ENTER);
+        borg_execute(st, Command::Quantity(i32::from(qty)));
     }
     clear(st);
     true

@@ -181,7 +181,7 @@ pub fn borg_play_magic(st: &mut BorgState, bored: bool) -> bool {
         // Specify the spell
         if engine::player_has(PF_CHOOSE_SPELLS) {
             // Specify the spell
-            borg_execute(st, Command::ChooseSpell(as_.book_offset));
+            borg_execute(st, Command::ChooseMenu(as_.book_offset));
         }
 
         // Success

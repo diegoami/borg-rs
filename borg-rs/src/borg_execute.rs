@@ -71,8 +71,9 @@ pub enum Command {
     Cast { book: i32, spell: i32 },
     /// Start studying from the book at this pack slot (`G`).
     Study(i32),
-    /// Choose the spell at this offset of a book's menu.
-    ChooseSpell(i32),
+    /// Choose the entry with this index of a lettered menu (a spell in a
+    /// book, a race or a class at birth).
+    ChooseMenu(i32),
     /// Answer a direction prompt by entering targeting (`*`) and picking
     /// the first target with this key (`t` or `5`); the donor's comments
     /// call it targeting self.
@@ -127,6 +128,17 @@ pub enum Command {
     /// Rest in this mode (`R`, the mode key, Enter): `&` as needed, `*`
     /// for hit points and mana.
     RestMode(u8),
+    /// Save the game (`^S`, as the keys `^` and `S`).
+    SaveGame,
+    /// Leave a changed shape: the throw command checks the form (`v`), and
+    /// `r` answers its prompt.
+    RevertShape,
+    /// Kill the character (`Q`, `y`, `@`).
+    Suicide,
+    /// Start a new character at the death screen (`n`, `y`).
+    NewCharacter,
+    /// Ask the birth menu for a random name (`*`, Enter).
+    RandomName,
     /// Accept the highlighted choice or end a text prompt (Enter).
     Accept,
     /// Answer a yes/no prompt with yes.
@@ -264,7 +276,7 @@ pub fn command_keys(cmd: Command) -> Vec<keycode_t> {
         }
         Command::Cast { book, spell } => vec![key(b'm'), letter(book), letter(spell)],
         Command::Study(book) => vec![key(b'G'), letter(book)],
-        Command::ChooseSpell(spell) => vec![letter(spell)],
+        Command::ChooseMenu(i) => vec![letter(i)],
         Command::TargetPick(pick) => vec![key(b'*'), key(pick)],
         Command::MonsterSymbol(k) => vec![k],
         Command::LocatePanel(dir) => vec![key(b'L'), direction(dir)],
@@ -288,11 +300,16 @@ pub fn command_keys(cmd: Command) -> Vec<keycode_t> {
         Command::GoUp => vec![key(b'<')],
         Command::GoDown => vec![key(b'>')],
         Command::RestMode(mode) => vec![key(b'R'), key(mode), KC_ENTER],
+        Command::SaveGame => vec![key(b'^'), key(b'S')],
+        Command::RevertShape => vec![key(b'v'), key(b'r')],
+        Command::Suicide => vec![key(b'Q'), key(b'y'), key(b'@')],
+        Command::NewCharacter => vec![key(b'n'), key(b'y')],
+        Command::RandomName => vec![key(b'*'), KC_ENTER],
         Command::Accept => vec![KC_ENTER],
         Command::Yes => vec![key(b'y')],
         Command::No => vec![key(b'n')],
         Command::Inscribe => vec![key(b'{')],
-        // borg_keypresses: each byte as a C `char`, sign-extended.
+        // As the donor's borg_keypresses: each byte as a C `char`, sign-extended.
         Command::Inscription(text) => text.iter().map(|&c| c as i8 as i32 as keycode_t).collect(),
         Command::Uninscribe => vec![key(b'}')],
         Command::ChoosePack(i) => vec![letter(i)],

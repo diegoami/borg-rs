@@ -17,12 +17,12 @@
     ]
   },
   "measures": {
-    "engine_in_borg": 999,
+    "engine_in_borg": 997,
     "engine_rng": 33,
-    "fn_mut_state": 644,
+    "fn_mut_state": 643,
     "fn_ref_state": 223,
     "goal_writes": 200,
-    "keypress": 38,
+    "keypress": 0,
     "note_with_state": 354,
     "notice": 52,
     "simulating": 86
