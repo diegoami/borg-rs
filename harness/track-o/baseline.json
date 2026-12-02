@@ -1,13 +1,28 @@
 {
   "donor": "a4ccd0db06a35f680074a6a0218f1c5ab18285bf",
-  "exceptions": {},
+  "exceptions": {
+    "fn_mut_state": [
+      {
+        "file": "borg_execute.rs",
+        "fn": "borg_execute",
+        "reason": "the executor queues keys into the state's key queue"
+      }
+    ],
+    "keypress": [
+      {
+        "file": "borg_execute.rs",
+        "fn": "*",
+        "reason": "the executor: the one place that queues a command's keys (O1)"
+      }
+    ]
+  },
   "measures": {
     "engine_in_borg": 1011,
     "engine_rng": 33,
     "fn_mut_state": 646,
     "fn_ref_state": 222,
     "goal_writes": 200,
-    "keypress": 374,
+    "keypress": 341,
     "note_with_state": 354,
     "notice": 52,
     "simulating": 86

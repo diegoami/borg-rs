@@ -35,6 +35,7 @@ pub(crate) mod borg_cave_util;
 pub(crate) mod borg_commands;
 pub(crate) mod borg_danger;
 pub(crate) mod borg_escape;
+pub(crate) mod borg_execute;
 pub(crate) mod borg_fight_attack;
 pub(crate) mod borg_fight_defend;
 pub(crate) mod borg_fight_perm;
