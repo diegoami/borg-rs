@@ -223,6 +223,7 @@ enum Entry {
     SpellAttackCheck,
     SpellAttackProfile,
     SpellAttackFailure,
+    AreaSpellCost,
     DeviceAttackCheck,
     DeviceAttackScore,
     PhysicalBuffResult,
@@ -531,6 +532,7 @@ const ENTRIES: &[Entry] = &[
     Entry::SpellAttackCheck,
     Entry::SpellAttackProfile,
     Entry::SpellAttackFailure,
+    Entry::AreaSpellCost,
     Entry::DeviceAttackCheck,
     Entry::DeviceAttackScore,
     Entry::PhysicalBuffResult,
@@ -841,6 +843,7 @@ impl Entry {
             Self::SpellAttackCheck => "spell_attack_check",
             Self::SpellAttackProfile => "spell_attack_profile",
             Self::SpellAttackFailure => "spell_attack_failure",
+            Self::AreaSpellCost => "area_spell_cost",
             Self::DeviceAttackCheck => "device_attack_check",
             Self::DeviceAttackScore => "device_attack_score",
             Self::PhysicalBuffResult => "physical_buff_result",
@@ -3076,4 +3079,8 @@ pub(crate) fn projectile_control_check(input: projectile_control::Check, native:
 
 pub(crate) fn projectile_control_reduction(input: projectile_control::Reduction, native: i32) -> i32 {
     decide(Entry::ProjectileControlReduction, native, || input.score(), || format!("\"{input:?}\""))
+}
+
+pub(crate) fn area_spell_cost(input: spell_attack::AreaSpellCost, native: i32) -> i32 {
+    decide(Entry::AreaSpellCost, native, || input.adjusted(), || format!("\"{input:?}\""))
 }

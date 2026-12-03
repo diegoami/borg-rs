@@ -107,6 +107,20 @@ pub(crate) enum Check {
         depth: i32,
     },
     BorrowCount(i32),
+    MissedTap {
+        target: i32,
+        tap_unlife: bool,
+        score: i32,
+    },
+    CrushHealth {
+        hp: i32,
+        level: i32,
+    },
+    CrushProjected {
+        simulation: bool,
+        danger: i32,
+        hp: i32,
+    },
 }
 
 impl Check {
@@ -133,6 +147,32 @@ impl Check {
             Self::Nearby(distance) => distance < 7,
             Self::BorrowTarget { hp, damage, depth } => hp <= damage + 4 && depth != 0,
             Self::BorrowCount(nearby) => nearby <= 1,
+            Self::MissedTap {
+                target,
+                tap_unlife,
+                score,
+            } => target < 0 && tap_unlife && score > 0,
+            Self::CrushHealth { hp, level } => hp + 10 >= level * 4,
+            Self::CrushProjected {
+                simulation,
+                danger,
+                hp,
+            } => !simulation || (hp > 50 && danger < hp * 2),
         }
+    }
+}
+
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct AreaSpellCost {
+    pub before: i32,
+    pub after: i32,
+    pub mana: i32,
+    pub below_half: bool,
+}
+
+impl AreaSpellCost {
+    pub(crate) fn adjusted(self) -> i32 {
+        let reduction = self.before - self.after - self.mana;
+        reduction - if self.below_half { self.mana * 10 } else { 0 }
     }
 }

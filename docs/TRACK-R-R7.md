@@ -101,6 +101,7 @@ and its execution. [R6 issue and pinned replay](https://github.com/diegoami/borg
 | Bolt and arc path interruption | `projectile_path.rs` values partial beam and dispel paths, governs the follow-up miss and forget rule, and sets the unmapped fear cutoff. | The adapter retains the four ordered panel probes, directional projection, and the one-time target reset. |
 | Blast and arc damage to floor items | `projectile_path::Collateral` applies the donor penalties for threatened boots, unknown rings, speed rings and potions. | Preserve item awareness, stat need order, and the higher potion cost. |
 | Projectile confusion, fear, slow, sleep, polymorph and turning | `projectile_control.rs` governs level and condition eligibility and signed danger reduction. | Preserve affinity checks, the unique penalty, the low-level fear bonus, and the flag being cleared after each projection. |
+| Dispel, Crush and Trance | The existing spell-cost policy handles dispel reserves. `spell_attack.rs` covers area spell mana use, Crush health and danger checks, and the missed Tap Unlife gate. | Preserve spell and RNG query order, effect flag clearing, the target reset, and the active result after a failed cast. |
 | Aimed attack devices and unknown wands or rods | `device_attack.rs` scores staff and wand charge use and governs the unknown-device scan, device failure, Wand of Wonder danger and dragon armour eligibility. | The adapter preserves the last eligible slot, the conditional text read, failure queries, notes, target keys and the unknown-item flag. |
 | `danger_one_kill` melee and ranged reach | `threat_reach.rs` covers the movement gates, candidate terrain guards, and the score adjustments for movement, sleep and confusion. | Preserve terrain and projection query order, last viable neighbor behavior, signed integer truncation, and the build-specific Crush assignment. |
 | Grim Purpose, Protection from Evil and Shield | `defensive_wards.rs` covers overlapping protections, masking spell and scroll sources, the town exception and score adjustments. | The adapter preserves ordered availability and execution queries, trait restoration, signed improvement, and result timing when a selected execution fails. |
@@ -136,7 +137,7 @@ opt-in formula starts, and one start each for town money scumming,
 live town, disabled stores, dungeon trip planning, reserve purchases, and
 learning purchases. It runs eighteen
 Zoo starts at each of the 100,000 and 300,000 turn caps. The same workflow
-requires the fourteen constructed controls listed below. The Zoo catalogue is
+requires the fifteen constructed controls listed below. The Zoo catalogue is
 `207efe2eddf6ea6fb6bf487dd87f08333222d502`. Each suite compares native
 Rust against candidate `check` and `switch`, with exact gameplay
 streams and identical ordered effects between candidate modes. Runnable
@@ -164,7 +165,8 @@ starts from one common living save and verifies the transition to
 depth 99 in each arm. A weak Warrior save verifies one successful meal
 through the caution path in all three arms. A wounded depth-100 save
 verifies a single questor healing potion and the resulting HP gain. A
-bleeding Warrior save verifies one conditional roll and one treatment.
+bleeding Warrior save verifies one conditional roll and one treatment. The
+Trance Druid save verifies the signed score and one selected spell cast.
 
 The additional local evidence in #195 includes extracted donor
 comparisons of the scoring contributions, temporary logging of full

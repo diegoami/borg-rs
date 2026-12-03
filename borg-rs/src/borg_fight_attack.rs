@@ -77,8 +77,8 @@ use crate::track_r::{projectile_control_check as check_control, projectile_contr
 use crate::track_r::projectile_path::{Collateral, Miss, Unmapped};
 use crate::track_r::{projectile_miss, projectile_stopped_score, projectile_unmapped};
 use crate::track_r::{device_attack_check, device_attack_score};
-use crate::track_r::spell_attack::{Caster, Check as SpellCheck, Primary, Profile};
-use crate::track_r::{spell_attack_check, spell_attack_failure, spell_attack_profile};
+use crate::track_r::spell_attack::{AreaSpellCost, Caster, Check as SpellCheck, Primary, Profile};
+use crate::track_r::{area_spell_cost, spell_attack_check, spell_attack_failure, spell_attack_profile};
 
 /// The module's globals (borg-fight-attack.c).
 pub struct FightAttackState {
@@ -219,13 +219,6 @@ fn roll_attack_skip(threshold: i32) -> bool {
 
 fn native_attack_roll(roll: AttackRoll) -> bool {
     roll.draw < roll.threshold
-}
-
-/// "Not if low on food": no food, weak and able to cure it by magic.
-fn low_on_food(st: &BorgState) -> bool {
-    tr(st, BI_FOOD) == 0
-        && (tr(st, BI_ISWEAK) != 0
-            && (borg_spell_legal(st, REMOVE_HUNGER) || borg_spell_legal(st, HERBAL_CURING)))
 }
 
 /// `borg_danger_one_kill(borg.c.y, borg.c.x, c, i, true, full)`
@@ -2779,12 +2772,12 @@ fn borg_attack_aux_spell_bolt_reserve(
 /// (`borg_attack_aux_spell_dispel`).
 fn borg_attack_aux_spell_dispel(st: &mut BorgState, spell: borg_spells, dam: i32, typ: i32) -> i32 {
     /* No firing while blind, confused, or hallucinating */
-    if cant_aim(st) {
+    if !may_aim_attack(st) {
         return 0;
     }
 
     /* Not if low on food */
-    if low_on_food(st) {
+    if spell_hunger(st, true) {
         return 0;
     }
 
@@ -2799,31 +2792,28 @@ fn borg_attack_aux_spell_dispel(st: &mut BorgState, spell: borg_spells, dam: i32
     }
 
     /* Choose optimal location--radius defined as 10 */
-    let mut b_n = borg_launch_bolt(st, 10, dam, typ, max_range(), 0);
+    let score = borg_launch_bolt(st, 10, dam, typ, max_range(), 0);
+    let mana = borg_get_spell_power(st, spell);
+    let remaining = tr(st, BI_CURSP) - mana;
+    let max_mana = tr(st, BI_MAXSP);
+    let below_half = remaining < max_mana / 2;
+    let below_third = remaining < max_mana / 3;
+    let escape_mana = attack_spell_profile(st).escape_mana;
+    let cost = SpellCost {
+        score,
+        mana,
+        ordinary: Some(ManaReserves { small_pool: false, below_half, below_third }),
+        uses_escape_reserve: max_mana > 30 && remaining < escape_mana,
+    };
+    let b_n = crate::track_r::spell_cost(cost, native_spell_cost);
 
-    let spell_power = borg_get_spell_power(st, spell);
-
-    /* Penalize mana usage */
-    b_n -= spell_power;
-
-    /* Penalize use of reserve mana */
-    if tr(st, BI_CURSP) - spell_power < tr(st, BI_MAXSP) / 2 {
-        b_n -= spell_power * 3;
-    }
-
-    /* Penalize use of deep reserve mana */
-    if tr(st, BI_CURSP) - spell_power < tr(st, BI_MAXSP) / 3 {
-        b_n -= spell_power * 5;
-    }
-
-    /* Really penalize use of mana needed for final teleport */
-    let penalty = attack_spell_profile(st).escape_mana;
-    if tr(st, BI_MAXSP) > 30 && tr(st, BI_CURSP) - spell_power < penalty {
-        b_n -= spell_power * 750;
-    }
-
-    /* never tap if we previously missed a tap */
-    if st.fight_attack.target_closest < 0 && BORG_ATTACK_TAP_UNLIFE as i32 == typ && b_n > 0 {
+    /* Never tap if we previously missed a tap. */
+    let target = st.fight_attack.target_closest;
+    let tap_unlife = BORG_ATTACK_TAP_UNLIFE as i32 == typ;
+    if spell_attack_check(
+        SpellCheck::MissedTap { target, tap_unlife, score: b_n },
+        target < 0 && tap_unlife && b_n > 0,
+    ) {
         st.fight_attack.target_closest = 0;
         return 0;
     }
@@ -3664,6 +3654,17 @@ fn danger_with_flag(st: &mut BorgState, f: SpellFlag) -> (i32, i32) {
     (p1, p2)
 }
 
+fn area_spell_value(st: &BorgState, before: i32, after: i32, mana: i32) -> i32 {
+    let below_half = tr(st, BI_CURSP) - mana < tr(st, BI_MAXSP) / 2;
+    let input = AreaSpellCost { before, after, mana, below_half };
+    let mut native = before - after;
+    native -= mana;
+    if below_half {
+        native -= mana * 10;
+    }
+    area_spell_cost(input, native)
+}
+
 /// trying the Crush spell (`borg_attack_aux_crush`): right now it is coded
 /// so that if a monster is partially crushed, it is still fully a danger
 fn borg_attack_aux_crush(st: &mut BorgState) -> i32 {
@@ -3673,31 +3674,25 @@ fn borg_attack_aux_crush(st: &mut BorgState) -> i32 {
     }
 
     /* don't kill yourself or leave less than 10hp */
-    if (tr(st, BI_CURHP) + 10) < (tr(st, BI_CLEVEL) * 4) {
+    let hp = tr(st, BI_CURHP);
+    let level = tr(st, BI_CLEVEL);
+    if !spell_attack_check(SpellCheck::CrushHealth { hp, level }, hp + 10 >= level * 4) {
         return 0;
     }
 
     let (p1, p2) = danger_with_flag(st, SpellFlag::Crush);
 
-    /* damage is reduction in danger */
-    let mut d = p1 - p2;
-
-    /* if there is still danger afterward, make sure the reductioning in HP */
-    /* doesn't make this put us in danger */
-    let new_hp = tr(st, BI_CURHP) - (tr(st, BI_CLEVEL) * 2);
-    if simulating(st) && (p2 >= (new_hp * 2) || new_hp <= 50) {
+    let new_hp = tr(st, BI_CURHP) - tr(st, BI_CLEVEL) * 2;
+    let simulation = simulating(st);
+    if !spell_attack_check(
+        SpellCheck::CrushProjected { simulation, danger: p2, hp: new_hp },
+        !(simulation && (p2 >= new_hp * 2 || new_hp <= 50)),
+    ) {
         return 0;
     }
 
     let spell_power = borg_get_spell_power(st, CRUSH);
-
-    /* Penalize mana usage */
-    d -= spell_power;
-
-    /* Penalize use of reserve mana */
-    if tr(st, BI_CURSP) - spell_power < tr(st, BI_MAXSP) / 2 {
-        d -= spell_power * 10;
-    }
+    let d = area_spell_value(st, p1, p2, spell_power);
 
     /* Simulation */
     if simulating(st) {
@@ -3730,20 +3725,8 @@ fn borg_attack_aux_trance(st: &mut BorgState) -> i32 {
 
     let (p1, p2) = danger_with_flag(st, SpellFlag::SleepII);
 
-    /* value is d, enhance the value for rogues and rangers so that
-     * they can use their critical hits.
-     */
-    let mut d = p1 - p2;
-
     let spell_power = borg_get_spell_power(st, TRANCE);
-
-    /* Penalize mana usage */
-    d -= spell_power;
-
-    /* Penalize use of reserve mana */
-    if tr(st, BI_CURSP) - spell_power < tr(st, BI_MAXSP) / 2 {
-        d -= spell_power * 10;
-    }
+    let d = area_spell_value(st, p1, p2, spell_power);
 
     /* Simulation */
     if simulating(st) {
