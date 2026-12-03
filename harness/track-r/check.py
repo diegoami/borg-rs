@@ -35,7 +35,7 @@ ENTRIES = (
     "spell_effect_threat", "spell_mean", "spell_score", "utility_spell", "breath_threat",
     "special_spell_threat", "stair_rule", "back_away_danger", "back_away_tie", "critical_escape", "standard_escape", "retreat_route", "threat_speed",
     "combat_healing", "combat_condition_check", "combat_injury_check", "combat_injury_recipe", "healing_band", "healing_methods",
-    "questor_stat_drains", "questor_healing_check", "questor_healing_order", "combat_healing_roll", "combat_cure", "threat_pressure", "caution_goal", "caution_response", "attack_selection", "defence_selection", "physical_defence_check", "physical_buff_result", "physical_berserk_order", "melee_score", "melee_target",
+    "questor_stat_drains", "questor_healing_check", "questor_healing_order", "combat_healing_roll", "combat_cure", "threat_pressure", "caution_goal", "caution_response", "attack_selection", "defence_selection", "physical_defence_check", "physical_buff_result", "physical_berserk_order", "resistance_defence_sources", "resistance_defence_projection", "melee_score", "melee_target",
     "melee_damage", "melee_hit", "melee_priority", "projectile_damage", "ranged_target", "ammo_choice", "spell_cost",
     "defence_failure", "defence_improvement", "defence_window", "resistance_projection", "attack_wait", "attack_wait_effects", "attack_roll",
     "device_failure", "device_readiness", "activation_match", "pack_slot", "wear_preference", "wear_selection_check", "backup_swap",
@@ -91,7 +91,7 @@ ENTRIES = (
 SAVED_COVERAGE = frozenset({
     "minimum_late", "pack_encumbrance", "swap_value", "swap_preference", "swap_enchant",
     "rod_rest", "elemental_spell", "summon_threat", "breath_threat", "special_spell_threat",
-    "physical_buff_result", "healing_band", "healing_methods", "escape_stair_proximity", "level_escape_methods", "back_away_danger", "ammo_choice", "defence_improvement", "resistance_projection",
+    "resistance_defence_projection", "physical_buff_result", "healing_band", "healing_methods", "escape_stair_proximity", "level_escape_methods", "back_away_danger", "ammo_choice", "defence_improvement", "resistance_projection",
     "attack_wait_effects", "device_failure", "device_readiness", "activation_match", "backup_swap",
     "recall_wait", "recall_depth", "junk_value", "junk_preference", "disposal_value", "disposal_rank",
     "quiver_capacity", "removal_preference", "identify_score", "maintenance_plan",

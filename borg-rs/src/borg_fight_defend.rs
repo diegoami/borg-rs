@@ -68,6 +68,7 @@ use crate::headers::list_tvals_h::{TV_MUSHROOM, TV_POTION, TV_SCROLL, TV_WAND};
 use crate::headers::ui_event_h::keycode_t;
 use crate::headers::z_type_h::loc;
 use crate::state::BorgState;
+use crate::track_r::resistance_defence::{Projection as ResistanceProjection, Source as ResistanceSource, Sources as ResistanceSources};
 use crate::track_r::physical_defence::{BerserkOrder, BerserkSource, Buff as PhysicalBuff, Check as PhysicalCheck, Result as BuffResult};
 use crate::track_r::physical_defence_check as check_physical;
 use crate::track_r::combat::{
@@ -674,412 +675,169 @@ fn projected_resistance_danger(st: &mut BorgState, profile: ResistanceProfile, s
     danger
 }
 
-/// All resists (`borg_defend_aux_resist_fecap`).
-fn borg_defend_aux_resist_fecap(st: &mut BorgState, mut p1: i32) -> i32 {
-    let t = &st.borg.temp;
-    if t.res_fire && t.res_acid && t.res_pois && t.res_elec && t.res_cold {
-        return 0;
-    }
+fn native_resistance_sources(profile: ResistanceProfile, execution: bool) -> ResistanceSources {
+    use Resistance::*;
+    use ResistanceProfile::*;
+    use ResistanceSource::*;
 
-    /* Cant when screwed */
-    if screwed(st) {
-        return 0;
-    }
-
-    if !borg_equips_item(st, st.act.resist_all, true)
-        && !borg_equips_item(st, st.act.rage_bless_resist, true)
-    {
-        return 0;
-    }
-
-    /* elemental and PFE use the 'averaging' method for danger.  Redefine p1 as
-     * such. */
-    p1 = danger_here(st, false);
-
-    /* pretend we are protected and look again */
-    let mut p2 = projected_resistance_danger(st, ResistanceProfile::All, None);
-
-    /* If the borg is fighting a particular unique enhance the
-     * benefit of the spell. */
-    if st.borg.near.unique != 0 && unique_is(st, b"The Tarrasque") {
-        p2 = p2 * 8 / 10;
-    }
-
-    /* If borg is high enough level, he does not need to worry
-     * about mana consumption.  Cast the good spell. */
-    if tr(st, BI_CLEVEL) >= 45 {
-        p2 = p2 * 8 / 10;
-    }
-
-    /* if this is an improvement and we may not avoid monster now and */
-    /* we may have before */
-    if improves(st, p1, p2, 7) {
-        /* Simulation */
-        if simulating(st) {
-            return p1 - p2 + 2;
-        }
-
-        borg_note(st, "# Attempting to cast FECAP");
-
-        /* do it! */
-        if borg_activate_item(st, st.act.resist_all)
-            || borg_activate_item(st, st.act.rage_bless_resist)
-        {
-            /* No resting to recoup mana */
-            st.borg.no_rest_prep = 21000;
-        }
-
-        /* Value */
-        return p1 - p2 + 2;
-    }
-
-    /* default to can't do it. */
-    0
+    ResistanceSources(match (profile, execution) {
+        (All, _) => &[AllActivation, RageActivation],
+        (Single(Fire), false) => &[Spell, AllActivation, ElementActivation, RageActivation, Ring, RingActivation, Potion],
+        (Single(Cold), false) => &[Spell, AllActivation, RageActivation, ElementActivation, Ring, RingActivation, Potion],
+        (Single(Acid), false) => &[Spell, ElementActivation, AllActivation, RageActivation, Ring],
+        (Single(Electricity), false) => &[Spell, ElementActivation, AllActivation, RageActivation, Ring, RingActivation],
+        (Single(Poison), false) => &[Spell, ElementActivation, AllActivation, RageActivation, Potion],
+        (Single(Fire), true) => &[Ring, RingActivation, AllActivation, ElementActivation, RageActivation, Spell, Potion],
+        (Single(Cold), true) => &[Ring, RingActivation, AllActivation, RageActivation, ElementActivation, Spell, Potion],
+        (Single(Acid | Electricity), true) => &[UncheckedSpell, Ring, RingActivation, ElementActivation, AllActivation, RageActivation],
+        (Single(Poison), true) => &[Spell, ElementActivation, AllActivation, RageActivation, Potion],
+    })
 }
 
-/// Fire (`borg_defend_aux_resist_f`).
-fn borg_defend_aux_resist_f(st: &mut BorgState, mut p1: i32) -> i32 {
-    let save_fire = st.borg.temp.res_fire;
-
-    if st.borg.temp.res_fire {
-        return 0;
-    }
-
-    /* Cant when screwed */
-    if screwed(st) {
-        return 0;
-    }
-
-    /* if very scary, do not allow for much chance of fail */
-    let fail_allowed = scaled_fail(st, p1, 25, 10, 10);
-
-    if !borg_spell_okay_fail(st, RESISTANCE, fail_allowed)
-        && !borg_equips_item(st, st.act.resist_all, true)
-        && !borg_equips_item(st, st.act.resist_fire, true)
-        && !borg_equips_item(st, st.act.rage_bless_resist, true)
-        && !borg_equips_ring(st, st.item_val.sv_ring_flames)
-        && !borg_equips_item(st, st.act.ring_flames, true)
-        && -1 == borg_slot(st, TV_POTION as i32, st.item_val.sv_potion_resist_heat)
-    {
-        return 0;
-    }
-
-    /* elemental and PFE use the 'averaging' method for danger.  Redefine p1 as
-     * such. */
-    p1 = danger_here(st, false);
-
-    /* pretend we are protected and look again */
-    let mut p2 = projected_resistance_danger(st, ResistanceProfile::Single(Resistance::Fire), Some(save_fire));
-
-    /* If the borg is fighting a particular unique enhance the
-     * benefit of the spell. */
-    if st.borg.near.unique != 0 && unique_is(st, b"The Tarrasque") {
-        p2 = p2 * 8 / 10;
-    }
-
-    /* if this is an improvement and we may not avoid monster now and */
-    /* we may have before */
-    if improves(st, p1, p2, 7) {
-        /* Simulation */
-        if simulating(st) {
-            return p1 - p2;
-        }
-
-        borg_note(st, "# Attempting to cast RFire");
-        /* do it! */
-        if borg_activate_ring(st, st.item_val.sv_ring_flames)
-            || borg_activate_item(st, st.act.ring_flames)
-        {
-            /* Ring also attacks so target self */
-            borg_keypress(st, key(b'*'));
-            borg_keypress(st, key(b'5'));
-            return p1 - p2;
-        }
-        if borg_activate_item(st, st.act.resist_all)
-            || borg_activate_item(st, st.act.resist_fire)
-            || borg_activate_item(st, st.act.rage_bless_resist)
-            || borg_spell_fail(st, RESISTANCE, fail_allowed)
-            || borg_quaff_potion(st, st.item_val.sv_potion_resist_heat)
-        {
-            /* No resting to recoup mana */
-            st.borg.no_rest_prep = 21000;
-        }
-
-        /* Value */
-        return p1 - p2;
-    }
-
-    /* default to can't do it. */
-    0
+/// Engine identities for the sources named in the resistance order.
+struct ResistanceItems {
+    activation: i32,
+    ring: i32,
+    ring_activation: i32,
+    potion: i32,
+    spell: crate::borg_headers::borg_magic_h::borg_spells,
+    note: &'static str,
 }
 
-/// Cold (`borg_defend_aux_resist_c`).
-fn borg_defend_aux_resist_c(st: &mut BorgState, mut p1: i32) -> i32 {
-    if st.borg.temp.res_cold {
-        return 0;
+impl ResistanceItems {
+    fn observe(st: &BorgState, profile: ResistanceProfile) -> Self {
+        use Resistance::*;
+        use ResistanceProfile::*;
+        let (activation, ring, ring_activation, potion, spell, note) = match profile {
+            All => (0, 0, 0, 0, RESISTANCE, "# Attempting to cast FECAP"),
+            Single(Fire) => (st.act.resist_fire, st.item_val.sv_ring_flames, st.act.ring_flames,
+                             st.item_val.sv_potion_resist_heat, RESISTANCE, "# Attempting to cast RFire"),
+            Single(Cold) => (st.act.resist_cold, st.item_val.sv_ring_ice, st.act.ring_ice,
+                             st.item_val.sv_potion_resist_cold, RESISTANCE, "# Attempting to cast RCold"),
+            Single(Acid) => (st.act.resist_acid, st.item_val.sv_ring_acid, st.act.ring_acid,
+                             0, RESISTANCE, "# Attempting to cast RAcid"),
+            Single(Electricity) => (st.act.resist_elec, st.item_val.sv_ring_lightning,
+                                    st.act.ring_lightning, 0, RESISTANCE, "# Attempting to cast RElec"),
+            Single(Poison) => (st.act.resist_pois, 0, 0, st.item_val.sv_potion_resist_pois,
+                               RESIST_POISON, "# Attempting to cast RPois"),
+        };
+        Self { activation, ring, ring_activation, potion, spell, note }
     }
-
-    /* Cant when screwed */
-    if screwed(st) {
-        return 0;
-    }
-
-    /* if very scary, do not allow for much chance of fail */
-    let fail_allowed = scaled_fail(st, p1, 25, 10, 10);
-
-    if !borg_spell_okay_fail(st, RESISTANCE, fail_allowed)
-        && !borg_equips_item(st, st.act.resist_all, true)
-        && !borg_equips_item(st, st.act.rage_bless_resist, true)
-        && !borg_equips_item(st, st.act.resist_cold, true)
-        && !borg_equips_ring(st, st.item_val.sv_ring_ice)
-        && !borg_equips_item(st, st.act.ring_ice, true)
-        && -1 == borg_slot(st, TV_POTION as i32, st.item_val.sv_potion_resist_cold)
-    {
-        return 0;
-    }
-
-    /* elemental and PFE use the 'averaging' method for danger.  Redefine p1 as
-     * such. */
-    p1 = danger_here(st, false);
-
-    let mut p2 = projected_resistance_danger(st, ResistanceProfile::Single(Resistance::Cold), None);
-
-    /* If the borg is fighting a particular unique enhance the
-     * benefit of the spell. */
-    if st.borg.near.unique != 0 && unique_is(st, b"The Tarrasque") {
-        p2 = p2 * 8 / 10;
-    }
-
-    /* if this is an improvement and we may not avoid monster now and */
-    /* we may have before */
-    if improves(st, p1, p2, 7) {
-        /* Simulation */
-        if simulating(st) {
-            return p1 - p2;
-        }
-
-        borg_note(st, "# Attempting to cast RCold");
-
-        /* do it! */
-        if borg_activate_ring(st, st.item_val.sv_ring_ice) || borg_activate_item(st, st.act.ring_ice)
-        {
-            /* Ring also attacks so target self */
-            borg_keypress(st, key(b'*'));
-            borg_keypress(st, key(b'5'));
-            return p1 - p2;
-        }
-        if borg_activate_item(st, st.act.resist_all)
-            || borg_activate_item(st, st.act.rage_bless_resist)
-            || borg_activate_item(st, st.act.resist_cold)
-            || borg_spell_fail(st, RESISTANCE, fail_allowed)
-            || borg_quaff_potion(st, st.item_val.sv_potion_resist_cold)
-        {
-            /* No resting to recoup mana */
-            st.borg.no_rest_prep = 21000;
-        }
-
-        /* Value */
-        return p1 - p2;
-    }
-
-    /* default to can't do it. */
-    0
 }
 
-/// Acid (`borg_defend_aux_resist_a`).
-fn borg_defend_aux_resist_a(st: &mut BorgState, mut p1: i32) -> i32 {
-    if st.borg.temp.res_acid {
-        return 0;
+fn can_resist(st: &mut BorgState, ids: &ResistanceItems, source: ResistanceSource, fail: i32) -> bool {
+    use ResistanceSource::*;
+
+    match source {
+        Spell => borg_spell_okay_fail(st, ids.spell, fail),
+        UncheckedSpell => unreachable!("unchecked cast in resistance observation"),
+        AllActivation => borg_equips_item(st, st.act.resist_all, true),
+        RageActivation => borg_equips_item(st, st.act.rage_bless_resist, true),
+        ElementActivation => borg_equips_item(st, ids.activation, true),
+        Ring => borg_equips_ring(st, ids.ring),
+        RingActivation => borg_equips_item(st, ids.ring_activation, true),
+        Potion => borg_slot(st, TV_POTION as i32, ids.potion) != -1,
     }
-
-    /* Cant when screwed */
-    if screwed(st) {
-        return 0;
-    }
-
-    /* if very scary, do not allow for much chance of fail */
-    let fail_allowed = scaled_fail(st, p1, 25, 10, 10);
-
-    if !borg_spell_okay_fail(st, RESISTANCE, fail_allowed)
-        && !borg_equips_item(st, st.act.resist_acid, true)
-        && !borg_equips_item(st, st.act.resist_all, true)
-        && !borg_equips_item(st, st.act.rage_bless_resist, true)
-        && !borg_equips_ring(st, st.item_val.sv_ring_acid)
-    {
-        return 0;
-    }
-
-    /* elemental and PFE use the 'averaging' method for danger.  Redefine p1 as
-     * such. */
-    p1 = danger_here(st, false);
-
-    let p2 = projected_resistance_danger(st, ResistanceProfile::Single(Resistance::Acid), None);
-
-    /* if this is an improvement and we may not avoid monster now and */
-    /* we may have before */
-    if improves(st, p1, p2, 7) {
-        /* Simulation */
-        if simulating(st) {
-            return p1 - p2;
-        }
-
-        borg_note(st, "# Attempting to cast RAcid");
-
-        /* do it! */
-        if borg_spell(st, RESISTANCE) {
-            return p1 - p2;
-        }
-
-        if borg_activate_ring(st, st.item_val.sv_ring_acid)
-            || borg_activate_item(st, st.act.ring_acid)
-        {
-            /* Ring also attacks so target self */
-            borg_keypress(st, key(b'*'));
-            borg_keypress(st, key(b'5'));
-            return p1 - p2;
-        }
-
-        if borg_activate_item(st, st.act.resist_acid)
-            || borg_activate_item(st, st.act.resist_all)
-            || borg_activate_item(st, st.act.rage_bless_resist)
-        {
-            /* No resting to recoup mana */
-            st.borg.no_rest_prep = 21000;
-        }
-
-        /* Value */
-        return p1 - p2;
-    }
-    /* default to can't do it. */
-    0
 }
 
-/// Electricity (`borg_defend_aux_resist_e`).
-fn borg_defend_aux_resist_e(st: &mut BorgState, mut p1: i32) -> i32 {
-    if st.borg.temp.res_elec {
-        return 0;
+fn do_resist(st: &mut BorgState, ids: &ResistanceItems, source: ResistanceSource, fail: i32) -> bool {
+    use ResistanceSource::*;
+
+    match source {
+        Spell => borg_spell_fail(st, ids.spell, fail),
+        UncheckedSpell => borg_spell(st, ids.spell),
+        AllActivation => borg_activate_item(st, st.act.resist_all),
+        RageActivation => borg_activate_item(st, st.act.rage_bless_resist),
+        ElementActivation => borg_activate_item(st, ids.activation),
+        Ring => borg_activate_ring(st, ids.ring),
+        RingActivation => borg_activate_item(st, ids.ring_activation),
+        Potion => borg_quaff_potion(st, ids.potion),
     }
-
-    /* Cant when screwed */
-    if screwed(st) {
-        return 0;
-    }
-
-    /* if very scary, do not allow for much chance of fail */
-    let fail_allowed = scaled_fail(st, p1, 25, 10, 10);
-
-    if !borg_spell_okay_fail(st, RESISTANCE, fail_allowed)
-        && !borg_equips_item(st, st.act.resist_elec, true)
-        && !borg_equips_item(st, st.act.resist_all, true)
-        && !borg_equips_item(st, st.act.rage_bless_resist, true)
-        && !borg_equips_ring(st, st.item_val.sv_ring_lightning)
-        && !borg_equips_item(st, st.act.ring_lightning, true)
-    {
-        return 0;
-    }
-
-    /* elemental and PFE use the 'averaging' method for danger.  Redefine p1 as
-     * such. */
-    p1 = danger_here(st, false);
-
-    let p2 = projected_resistance_danger(st, ResistanceProfile::Single(Resistance::Electricity), None);
-
-    /* if this is an improvement and we may not avoid monster now and */
-    /* we may have before */
-    if improves(st, p1, p2, 7) {
-        /* Simulation */
-        if simulating(st) {
-            return p1 - p2;
-        }
-
-        /* (C's note says RAcid here too) */
-        borg_note(st, "# Attempting to cast RElec");
-
-        /* do it! */
-        if borg_spell(st, RESISTANCE) {
-            return p1 - p2;
-        }
-
-        if borg_activate_ring(st, st.item_val.sv_ring_lightning)
-            || borg_activate_item(st, st.act.ring_lightning)
-        {
-            /* Ring also attacks so target self */
-            borg_keypress(st, key(b'*'));
-            borg_keypress(st, key(b'5'));
-            return p1 - p2;
-        }
-
-        if borg_activate_item(st, st.act.resist_elec)
-            || borg_activate_item(st, st.act.resist_all)
-            || borg_activate_item(st, st.act.rage_bless_resist)
-        {
-            /* No resting to recoup mana */
-            st.borg.no_rest_prep = 21000;
-        }
-
-        /* Value */
-        return p1 - p2;
-    }
-    /* default to can't do it. */
-    0
 }
 
-/// Poison (`borg_defend_aux_resist_p`).
-fn borg_defend_aux_resist_p(st: &mut BorgState, mut p1: i32) -> i32 {
-    if st.borg.temp.res_pois {
-        return 0;
-    }
+fn defend_resistance(st: &mut BorgState, danger: i32, profile: ResistanceProfile) -> i32 {
+    use ResistanceProfile::*;
 
-    /* Cant when screwed */
-    if screwed(st) {
-        return 0;
-    }
-
-    /* if very scary, do not allow for much chance of fail */
-    let fail_allowed = scaled_fail(st, p1, 25, 10, 10);
-
-    if !borg_spell_okay_fail(st, RESIST_POISON, fail_allowed)
-        && !borg_equips_item(st, st.act.resist_pois, true)
-        && !borg_equips_item(st, st.act.resist_all, true)
-        && !borg_equips_item(st, st.act.rage_bless_resist, true)
-        && -1 == borg_slot(st, TV_POTION as i32, st.item_val.sv_potion_resist_pois)
-    {
-        return 0;
-    }
-
-    /* elemental and PFE use the 'averaging' method for danger.  Redefine p1 as
-     * such. */
-    p1 = danger_here(st, false);
-
-    let p2 = projected_resistance_danger(st, ResistanceProfile::Single(Resistance::Poison), None);
-
-    /* if this is an improvement and we may not avoid monster now and */
-    /* we may have before */
-    if improves(st, p1, p2, 7) {
-        /* Simulation */
-        if simulating(st) {
-            return p1 - p2;
+    let all = matches!(profile, All);
+    let active = match profile {
+        All => {
+            let t = &st.borg.temp;
+            t.res_fire && t.res_acid && t.res_pois && t.res_elec && t.res_cold
         }
+        Single(element) => resistance_value(st, element),
+    };
+    if active || screwed(st) {
+        return 0;
+    }
+    let saved_fire = matches!(profile, Single(Resistance::Fire)).then_some(active);
 
-        borg_note(st, "# Attempting to cast RPois");
-
-        /* do it! */
-        if borg_spell_fail(st, RESIST_POISON, fail_allowed)
-            || borg_activate_item(st, st.act.resist_pois)
-            || borg_activate_item(st, st.act.resist_all)
-            || borg_activate_item(st, st.act.rage_bless_resist)
-            || borg_quaff_potion(st, st.item_val.sv_potion_resist_pois)
-        {
-            /* No resting to recoup mana */
-            st.borg.no_rest_prep = 21000;
-        }
-
-        /* Value */
-        return p1 - p2;
+    let fail = if all { 0 } else { scaled_fail(st, danger, 25, 10, 10) };
+    let ids = ResistanceItems::observe(st, profile);
+    let observed = crate::track_r::resistance_defence_sources(profile, false, native_resistance_sources(profile, false));
+    if !observed.0.iter().copied().any(|source| can_resist(st, &ids, source, fail)) {
+        return 0;
     }
 
-    /* default to can't do it. */
-    0
+    let before = danger_here(st, false);
+    let projected = projected_resistance_danger(st, profile, saved_fire);
+    let tarrasque = matches!(profile, All | Single(Resistance::Fire | Resistance::Cold))
+        && st.borg.near.unique != 0 && unique_is(st, b"The Tarrasque");
+    let level = if all { tr(st, BI_CLEVEL) } else { 0 };
+    let mut native = projected;
+    if tarrasque {
+        native = native * 8 / 10;
+    }
+    if all && level >= 45 {
+        native = native * 8 / 10;
+    }
+    let after = crate::track_r::resistance_defence_projection(
+        ResistanceProjection { profile, danger: projected, tarrasque, level },
+        native,
+    );
+    if !improves(st, before, after, 7) {
+        return 0;
+    }
+
+    let score = before - after + if all { 2 } else { 0 };
+    if !simulating(st) {
+        borg_note(st, ids.note);
+        let order = crate::track_r::resistance_defence_sources(profile, true, native_resistance_sources(profile, true));
+        if let Some(source) = order.0.iter().copied().find(|&source| do_resist(st, &ids, source, fail)) {
+            match source {
+                ResistanceSource::Ring | ResistanceSource::RingActivation => {
+                    borg_keypress(st, key(b'*'));
+                    borg_keypress(st, key(b'5'));
+                }
+                ResistanceSource::UncheckedSpell => {}
+                _ => st.borg.no_rest_prep = 21000,
+            }
+        }
+    }
+    score
+}
+
+fn borg_defend_aux_resist_fecap(st: &mut BorgState, danger: i32) -> i32 {
+    defend_resistance(st, danger, ResistanceProfile::All)
+}
+
+fn borg_defend_aux_resist_f(st: &mut BorgState, danger: i32) -> i32 {
+    defend_resistance(st, danger, ResistanceProfile::Single(Resistance::Fire))
+}
+
+fn borg_defend_aux_resist_c(st: &mut BorgState, danger: i32) -> i32 {
+    defend_resistance(st, danger, ResistanceProfile::Single(Resistance::Cold))
+}
+
+fn borg_defend_aux_resist_a(st: &mut BorgState, danger: i32) -> i32 {
+    defend_resistance(st, danger, ResistanceProfile::Single(Resistance::Acid))
+}
+
+fn borg_defend_aux_resist_e(st: &mut BorgState, danger: i32) -> i32 {
+    defend_resistance(st, danger, ResistanceProfile::Single(Resistance::Electricity))
+}
+
+fn borg_defend_aux_resist_p(st: &mut BorgState, danger: i32) -> i32 {
+    defend_resistance(st, danger, ResistanceProfile::Single(Resistance::Poison))
 }
 
 /// Protection from Evil (`borg_defend_aux_prot_evil`).

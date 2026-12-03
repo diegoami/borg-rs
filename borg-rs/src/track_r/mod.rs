@@ -11,6 +11,7 @@ pub(crate) mod assessment;
 pub(crate) mod caution;
 pub(crate) mod combat;
 pub(crate) mod physical_defence;
+pub(crate) mod resistance_defence;
 pub(crate) mod departure;
 pub(crate) mod dungeon;
 pub(crate) mod dungeon_checks;
@@ -199,6 +200,8 @@ enum Entry {
     AttackSelection,
     DefenceSelection,
     PhysicalDefenceCheck,
+    ResistanceDefenceSources,
+    ResistanceDefenceProjection,
     PhysicalBuffResult,
     PhysicalBerserkOrder,
     MeleeScore,
@@ -482,6 +485,8 @@ const ENTRIES: &[Entry] = &[
     Entry::AttackSelection,
     Entry::DefenceSelection,
     Entry::PhysicalDefenceCheck,
+    Entry::ResistanceDefenceSources,
+    Entry::ResistanceDefenceProjection,
     Entry::PhysicalBuffResult,
     Entry::PhysicalBerserkOrder,
     Entry::MeleeScore,
@@ -767,6 +772,8 @@ impl Entry {
             Self::AttackSelection => "attack_selection",
             Self::DefenceSelection => "defence_selection",
             Self::PhysicalDefenceCheck => "physical_defence_check",
+            Self::ResistanceDefenceSources => "resistance_defence_sources",
+            Self::ResistanceDefenceProjection => "resistance_defence_projection",
             Self::PhysicalBuffResult => "physical_buff_result",
             Self::PhysicalBerserkOrder => "physical_berserk_order",
             Self::MeleeScore => "melee_score",
@@ -2883,4 +2890,16 @@ pub(crate) fn physical_buff_result(buff: physical_defence::Buff, native: physica
 
 pub(crate) fn physical_berserk_order(simulation: bool, native: physical_defence::BerserkOrder) -> physical_defence::BerserkOrder {
     decide(Entry::PhysicalBerserkOrder, native, || physical_defence::berserk_order(simulation), || simulation.to_string())
+}
+
+pub(crate) fn resistance_defence_sources(
+    profile: combat::ResistanceProfile, execution: bool, native: resistance_defence::Sources,
+) -> resistance_defence::Sources {
+    decide(Entry::ResistanceDefenceSources, native, || resistance_defence::sources(profile, execution), || {
+        format!("\"{profile:?}, execution={execution}\"")
+    })
+}
+
+pub(crate) fn resistance_defence_projection(input: resistance_defence::Projection, native: i32) -> i32 {
+    decide(Entry::ResistanceDefenceProjection, native, || input.adjusted(), || format!("\"{input:?}\""))
 }
