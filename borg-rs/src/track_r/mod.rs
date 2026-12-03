@@ -311,6 +311,8 @@ enum Entry {
     SwapEnchant,
     TripCheck,
     TripDecision,
+    TripNewOpportunity,
+    TripLearning,
     TripHeading,
     LiveTownCheck,
     LiveTownVisit,
@@ -604,6 +606,8 @@ const ENTRIES: &[Entry] = &[
     Entry::SwapEnchant,
     Entry::TripCheck,
     Entry::TripDecision,
+    Entry::TripNewOpportunity,
+    Entry::TripLearning,
     Entry::TripHeading,
     Entry::LiveTownCheck,
     Entry::LiveTownVisit,
@@ -899,6 +903,8 @@ impl Entry {
             Self::SwapEnchant => "swap_enchant",
             Self::TripCheck => "trip_check",
             Self::TripDecision => "trip_decision",
+            Self::TripNewOpportunity => "trip_new_opportunity",
+            Self::TripLearning => "trip_learning",
             Self::TripHeading => "trip_heading",
             Self::LiveTownCheck => "live_town_check",
             Self::LiveTownVisit => "live_town_visit",
@@ -2961,4 +2967,12 @@ pub(crate) fn reactive_speed_projection(input: reactive_speed::SpeedProjection, 
 
 pub(crate) fn reactive_speed_use(input: reactive_speed::SpeedUse, native: bool) -> bool {
     decide(Entry::ReactiveSpeedUse, native, || input.worthwhile(), || format!("\"{input:?}\""))
+}
+
+pub(crate) fn trip_new_opportunity(input: trip_policy::NewOpportunity, native: bool) -> bool {
+    decide(Entry::TripNewOpportunity, native, || input.available(), || format!("\"{input:?}\""))
+}
+
+pub(crate) fn trip_learning(input: trip_policy::LearningOpportunity, native: trip_policy::Learning) -> trip_policy::Learning {
+    decide(Entry::TripLearning, native, || input.classify(), || format!("\"{input:?}\""))
 }

@@ -23,6 +23,65 @@ impl Check {
     }
 }
 
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct NewOpportunity {
+    pub gold: i64,
+    pub ids: i32,
+    pub spell: bool,
+    pub departure_gold: i64,
+    pub departure_ids: i32,
+    pub departure_spell: bool,
+    pub id_price: Option<i64>,
+}
+
+impl NewOpportunity {
+    pub(crate) fn available(self) -> bool {
+        if self.spell {
+            return !self.departure_spell;
+        }
+        (!self.departure_spell && self.ids > self.departure_ids)
+            || (self.ids == 0 && crossed_quote(self.gold, self.departure_gold, self.id_price))
+    }
+}
+
+pub(crate) fn crossed_quote(gold: i64, departure_gold: i64, price: Option<i64>) -> bool {
+    price.is_some_and(|price| departure_gold < price && gold >= price)
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Learning {
+    Actionable,
+    Exploratory,
+    Deferred,
+}
+
+impl fmt::Display for Learning {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "\"{self:?}\"")
+    }
+}
+
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct LearningOpportunity {
+    pub already_tried: bool,
+    pub new_opportunity: bool,
+    pub rune_resource: bool,
+    pub sale_learning: bool,
+    pub stores: bool,
+    pub gold: i64,
+}
+
+impl LearningOpportunity {
+    pub(crate) fn classify(self) -> Learning {
+        match self {
+            Self { already_tried: true, new_opportunity: false, .. } => Learning::Deferred,
+            Self { rune_resource: true, .. } | Self { sale_learning: true, .. } => Learning::Actionable,
+            Self { stores: true, gold, .. } if gold > 0 => Learning::Exploratory,
+            _ => Learning::Deferred,
+        }
+    }
+}
+
 pub(crate) fn decision(inputs: &TripInputs, params: &TripParams) -> Decision {
     let target = (inputs.prepared_depth - params.depth_margin).clamp(1, MAX_DEPTH);
     let mut reasons = Vec::new();

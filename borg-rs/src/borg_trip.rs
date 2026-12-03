@@ -41,7 +41,7 @@ use crate::borg_headers::borg_trait_h::{
     BI_CDEPTH, BI_CLASS, BI_CLEVEL, BI_GOLD, BI_MAXCLEVEL, BI_MAXDEPTH, BI_RECALL,
 };
 use crate::state::BorgState;
-use crate::track_r::{self, effects::Effect, trip_policy::{Check, Heading}};
+use crate::track_r::{self, effects::Effect, trip_policy::{Check, Heading, Learning, LearningOpportunity, NewOpportunity}};
 
 /// The shallowest depth from which a return reads Word of Recall
 /// (`borg_leave_level` recalls only from depth 5 down).
@@ -62,22 +62,32 @@ pub struct TripState {
 
 impl TripState {
     fn new_opportunity(&self, gold: i64, ids: i32, spell: bool) -> bool {
-        (!spell && !self.departure_spell && ids > self.departure_id) || spell && !self.departure_spell
-            || !spell && ids == 0 && self.id_price.is_some_and(|p| gold >= p && self.departure_gold < p)
+        track_r::trip_new_opportunity(
+            NewOpportunity {
+                gold, ids, spell,
+                departure_gold: self.departure_gold,
+                departure_ids: self.departure_id,
+                departure_spell: self.departure_spell,
+                id_price: self.id_price,
+            },
+            (!spell && !self.departure_spell && ids > self.departure_id) || spell && !self.departure_spell
+                || !spell && ids == 0 && self.id_price.is_some_and(|p| gold >= p && self.departure_gold < p),
+        )
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Learning { Actionable, Exploratory, Deferred }
-
-/// Pure opportunity rule. New unknowns may justify exploring town stock;
-/// unchanged tasks already taken through town do not trigger a bounce.
+/// A previously tried task needs a materially new opportunity before
+/// it can influence the next return to town.
 fn learning_opportunity(already_tried: bool, new_opportunity: bool,
     rune_resource: bool, sale_learning: bool, stores: bool, gold: i64) -> Learning {
-    if already_tried && !new_opportunity { return Learning::Deferred; }
-    if rune_resource || sale_learning { Learning::Actionable }
-    else if stores && gold > 0 { Learning::Exploratory }
-    else { Learning::Deferred }
+    let native = if already_tried && !new_opportunity { Learning::Deferred }
+        else if rune_resource || sale_learning { Learning::Actionable }
+        else if stores && gold > 0 { Learning::Exploratory }
+        else { Learning::Deferred };
+    track_r::trip_learning(
+        LearningOpportunity { already_tried, new_opportunity, rune_resource, sale_learning, stores, gold },
+        native,
+    )
 }
 
 fn is_unknown(st: &BorgState, item: &crate::borg_headers::borg_item_h::borg_item) -> bool {
@@ -160,7 +170,7 @@ fn learning_counts(st: &BorgState) -> (i32, i32, i32) {
         let sale_learning = stores && !item.aware && crate::borg_item_id::flavour_sale_type(item.tval)
             && item.value > 0 && (0..7).any(|shop| crate::borg_store_sell::borg_store_buys(item, shop));
         let relevant_new = runes && rune_resource && new_opportunity || !runes && stores
-            && st.trip.learning_price.is_some_and(|p| gold >= p && st.trip.departure_gold < p);
+            && track_r::trip_policy::crossed_quote(gold, st.trip.departure_gold, st.trip.learning_price);
         match learning_opportunity(st.trip.town_seen && previous.is_some(), relevant_new,
             rune_resource, sale_learning, stores, gold) {
             Learning::Actionable => counts.0 += 1,

@@ -73,7 +73,7 @@ ENTRIES = (
     "flow_terrain_check", "flow_digging_threshold", "flow_melt_sources",
     "flow_contact_check",
     "best_equipment_check", "best_equipment_slot", "best_equipment_next", "best_equipment_move",
-    "trip_check", "trip_decision", "trip_heading",
+    "trip_check", "trip_decision", "trip_heading", "trip_new_opportunity", "trip_learning",
     "live_town_check", "live_town_visit", "live_town_destination", "live_town_transaction", "live_town_dispatch",
     "targeted_escape_check",
     "wear_recharge_candidate", "wear_recharge_action",
@@ -105,7 +105,7 @@ SAVED_COVERAGE = frozenset({
 })
 TWITCHY_COVERAGE = ("twitchy_methods", "twitchy_draw", "twitchy_cell", "twitchy_move")
 GLYPH_COVERAGE = ("glyph_flow_check", "glyph_center", "glyph_rim", "glyph_methods")
-OPTIONAL_DUNGEON_COVERAGE = frozenset({"money_rest", "money_movement", "excavation_plan", "ring_score", "caution_bailout_order", "caution_food_order", "questor_healing_order", "combat_injury_check", "combat_injury_recipe", "trip_decision", "trip_heading", "live_town_visit", "live_town_destination", "live_town_transaction", "live_town_dispatch", *TWITCHY_COVERAGE, *GLYPH_COVERAGE})
+OPTIONAL_DUNGEON_COVERAGE = frozenset({"money_rest", "money_movement", "excavation_plan", "ring_score", "caution_bailout_order", "caution_food_order", "questor_healing_order", "combat_injury_check", "combat_injury_recipe", "trip_decision", "trip_heading", "trip_new_opportunity", "trip_learning", "live_town_visit", "live_town_destination", "live_town_transaction", "live_town_dispatch", *TWITCHY_COVERAGE, *GLYPH_COVERAGE})
 FORMULA_COVERAGE = frozenset({"formula_adjustments", "book_power"})
 MONEY_COVERAGE = frozenset({"money_rest", "money_movement"})
 ZOO_COVERAGE = frozenset({"back_away_tie", "town_departure", "stair_scumming", "bravery_fallback",
@@ -1174,7 +1174,7 @@ def saved_outcome(attempt, save_hash, origin_turn, binary_hash):
     return {"turns": "turn_cap", "death": "death"}.get(summary["stop_reason"], "harness_failure")
 
 
-def configured_controls(builds, output, jobs, cases, flags, required_entry, config_lines=(), *, record_town=False):
+def configured_controls(builds, output, jobs, cases, flags, required_entry, config_lines=(), *, record=None):
     paths = {name: {arm: output / arm / name for arm in ARMS} for name in cases}
     outcomes = {name: {} for name in paths}
 
@@ -1202,8 +1202,9 @@ def configured_controls(builds, output, jobs, cases, flags, required_entry, conf
                "BORG_SHADOW": "off" if arm == "native" else arm,
                "BORGH_DATA_ROOT": str(build.source / "angband/lib"), "RUN_TIMEOUT_SECONDS": "120"}
         env["ANGBAND_BIN"] = str(build.binary)
-        if record_town:
-            env["BORG_TOWN_PLAN_RECORD"] = str(directory / "town-plans.jsonl")
+        if record:
+            variable, filename = record
+            env[variable] = str(directory / filename)
         result = subprocess.run([runners[arm], directory,
                                  *map(str, cases[name]), flags], env=env)
         if result.returncode:
@@ -1392,6 +1393,22 @@ def compare_town_plans(arms):
     print(f"Town model matched {len(baseline.splitlines())} plan records in each mode.")
 
 
+def compare_trip_records(arms):
+    native_path = arms["native"] / "trip.jsonl"
+    baseline = native_path.read_bytes()
+    records = [json.loads(line) for line in baseline.splitlines()]
+    if not any(row.get("decision") for row in records):
+        raise ValueError(f"{native_path}: missing trip decisions")
+    if not any(row["inputs"]["knowledge_actionable"] or row["inputs"]["knowledge_exploratory"]
+               or row["inputs"]["knowledge_deferred"] for row in records if "inputs" in row):
+        raise ValueError(f"{native_path}: trip replay found no item-learning opportunities")
+    for arm in ARMS[1:]:
+        candidate = arms[arm] / native_path.name
+        if candidate.read_bytes() != baseline:
+            raise ValueError(f"{candidate}: trip inputs, decisions or applications differ from donor")
+    print(f"Trip model matched {len(records)} records in each mode.")
+
+
 def zoo_start(cell):
     return f"{cell['suite']}/{cell['profile']}/{cell['seed']}"
 
@@ -1543,7 +1560,10 @@ def main():
             paths, outcomes, planned = configured_controls(
                 builds, output, args.jobs, cases, "menu,borg_trip_policy=1", "trip_decision",
                 config_lines=(b"borg_trip_policy = 0",),
+                record=("BORG_TRIP_RECORD", "trip.jsonl"),
             )
+            for arms in paths.values():
+                compare_trip_records(arms)
         elif args.town_control:
             disabled = args.town_control == "no-stores"
             cases = {f"town-{args.town_control}-warrior": (42, 0, 0, 50000)}
@@ -1553,7 +1573,7 @@ def main():
             paths, outcomes, planned = configured_controls(
                 builds, output, args.jobs, cases, flags, "live_town_visit",
                 config_lines=(b"borg_town_plan = 0", b"borg_town_no_stores = FALSE"),
-                record_town=not disabled,
+                record=None if disabled else ("BORG_TOWN_PLAN_RECORD", "town-plans.jsonl"),
             )
             if not disabled:
                 for arms in paths.values():
@@ -1581,7 +1601,7 @@ def main():
         elif args.buying_control:
             required_entries = ("buying_strategy", "buying_strategy_check")
         elif args.trip_control:
-            required_entries = ("trip_check", "trip_decision", "trip_heading")
+            required_entries = ("trip_check", "trip_decision", "trip_heading", "trip_new_opportunity", "trip_learning")
         elif args.town_control:
             required_entries = ["live_town_check", "live_town_visit"]
             if args.town_control == "live":

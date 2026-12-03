@@ -67,7 +67,7 @@ evidence establish which paths are covered.
 | `borg_town_budget.rs`, `borg_town_dispose.rs`, `borg_town_solve.rs`, `borg_town_usefulness.rs`, `borg_town_utility.rs` | The typed constrained solver now runs in `track_r/town_solve.rs`. The opt-in live replay compares the full plan records. Reconcile the remaining budget, value, packing burden and disposal choices separately from the live entry and effects. |
 | `borg_town_capability.rs`, `borg_town_packing.rs`, `borg_town_shadow.rs`, `borg_town_stock.rs`, `borg_town_traits.rs` | These supply planner context, item effects, stock, pack capacity, try-on data and trait mappings. Keep trial reads/restoration in R8/R9 and reconcile capability projection and item classification as policy wherever they influence the solver. |
 | `borg_town_dump.rs`, `borg_town_record.rs` | Planner scenario capture, records and diagnostics. Engine/diagnostic responsibility. Preserve recorded inputs and order for replay. |
-| `borg_trip.rs` | `trip_policy.rs` covers route choice and legacy sale hold. R8 owns learned-opportunity and stock observations. Review candidate and opportunity filters in the policy inventory. R9 owns the selected route and recording effects. |
+| `borg_trip.rs` | `trip_policy.rs` covers route choice, legacy sale hold, and whether an item-learning opportunity is new, actionable, exploratory or deferred. R8 owns unchanged-item matching, cached public quotes and carried-item observations. Record the remaining item filters and thresholds in the policy inventory. R9 owns the selected route and recording effects. |
 
 ## Engine lifecycle and diagnostics
 
