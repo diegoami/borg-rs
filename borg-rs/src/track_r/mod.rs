@@ -11,6 +11,7 @@ pub(crate) mod assessment;
 pub(crate) mod caution;
 pub(crate) mod combat;
 pub(crate) mod physical_defence;
+pub(crate) mod reactive_speed;
 pub(crate) mod resistance_defence;
 pub(crate) mod spell_attack;
 pub(crate) mod device_attack;
@@ -202,6 +203,9 @@ enum Entry {
     AttackSelection,
     DefenceSelection,
     PhysicalDefenceCheck,
+    ReactiveBlessing,
+    ReactiveSpeedProjection,
+    ReactiveSpeedUse,
     ResistanceDefenceSources,
     ResistanceDefenceProjection,
     SpellAttackCheck,
@@ -492,6 +496,9 @@ const ENTRIES: &[Entry] = &[
     Entry::AttackSelection,
     Entry::DefenceSelection,
     Entry::PhysicalDefenceCheck,
+    Entry::ReactiveBlessing,
+    Entry::ReactiveSpeedProjection,
+    Entry::ReactiveSpeedUse,
     Entry::ResistanceDefenceSources,
     Entry::ResistanceDefenceProjection,
     Entry::SpellAttackCheck,
@@ -784,6 +791,9 @@ impl Entry {
             Self::AttackSelection => "attack_selection",
             Self::DefenceSelection => "defence_selection",
             Self::PhysicalDefenceCheck => "physical_defence_check",
+            Self::ReactiveBlessing => "reactive_blessing",
+            Self::ReactiveSpeedProjection => "reactive_speed_projection",
+            Self::ReactiveSpeedUse => "reactive_speed_use",
             Self::ResistanceDefenceSources => "resistance_defence_sources",
             Self::ResistanceDefenceProjection => "resistance_defence_projection",
             Self::SpellAttackCheck => "spell_attack_check",
@@ -2939,4 +2949,16 @@ pub(crate) fn device_attack_check(input: device_attack::Check, native: bool) -> 
 
 pub(crate) fn device_attack_score(input: device_attack::Score, native: i32) -> i32 {
     decide(Entry::DeviceAttackScore, native, || input.adjusted(), || format!("\"{input:?}\""))
+}
+
+pub(crate) fn reactive_blessing(input: reactive_speed::Blessing, native: bool) -> bool {
+    decide(Entry::ReactiveBlessing, native, || input.worthwhile(), || format!("\"{input:?}\""))
+}
+
+pub(crate) fn reactive_speed_projection(input: reactive_speed::SpeedProjection, native: fn(reactive_speed::SpeedProjection) -> i32) -> i32 {
+    decide(Entry::ReactiveSpeedProjection, native(input), || input.adjusted(), || format!("\"{input:?}\""))
+}
+
+pub(crate) fn reactive_speed_use(input: reactive_speed::SpeedUse, native: bool) -> bool {
+    decide(Entry::ReactiveSpeedUse, native, || input.worthwhile(), || format!("\"{input:?}\""))
 }

@@ -71,6 +71,8 @@ use crate::state::BorgState;
 use crate::track_r::resistance_defence::{Projection as ResistanceProjection, Source as ResistanceSource, Sources as ResistanceSources};
 use crate::track_r::physical_defence::{BerserkOrder, BerserkSource, Buff as PhysicalBuff, Check as PhysicalCheck, Result as BuffResult};
 use crate::track_r::physical_defence_check as check_physical;
+use crate::track_r::reactive_speed::{Blessing, SpeedProjection, SpeedUse};
+use crate::track_r::{reactive_blessing, reactive_speed_projection, reactive_speed_use};
 use crate::track_r::combat::{
     CombatChoice, CombatDomain, CombatSelection, DefenceFailure, DefenceImprovement, DefenceWindow,
     Resistance, ResistancePlan, ResistanceProfile,
@@ -381,7 +383,11 @@ fn borg_defend_aux_bless(st: &mut BorgState, p1: i32) -> i32 {
 
     /* if we are in some danger but not much, go for a quick bless */
     let a = avoid(st);
-    if (p1 > a / 12 || tr(st, BI_CLEVEL) <= 15) && p1 > 0 && borg_near_kill && p1 < a / 2 {
+    let level = tr(st, BI_CLEVEL);
+    if reactive_blessing(
+        Blessing { danger: p1, avoidance: a, level, nearby_monster: borg_near_kill },
+        (p1 > a / 12 || level <= 15) && p1 > 0 && borg_near_kill && p1 < a / 2,
+    ) {
         /* Simulation */
         /* bless is a low priority */
         if simulating(st) {
@@ -470,58 +476,37 @@ fn borg_defend_aux_speed(st: &mut BorgState, p1: i32) -> i32 {
 
     /* pretend we are protected and look again */
     st.borg.temp.fast = true;
-    let mut p2 = danger_here(st, true);
+    let projected = danger_here(st, true);
     st.borg.temp.fast = false;
 
-    /* if scaryguy around cast it. */
-    if st.borg.mon.scary {
-        /* Further reduce danger to encourage speed use against scary or
-         * unique monsters. */
-        p2 = p2 * 3 / 10;
-    }
-
-    /* if we are fighting a unique cast it. */
-    if good_speed && st.borg.near.unique != 0 {
-        p2 = p2 * 7 / 10;
-    }
-    /* if we are fighting a unique and a summoner cast it. */
-    if st.borg.near.summoner && st.borg.near.unique != 0 {
-        p2 = p2 * 7 / 10;
-    }
-    /* if the unique is Sauron cast it */
-    if tr(st, BI_CDEPTH) == 99 && st.borg.near.unique >= 10 {
-        p2 = p2 * 6 / 10;
-    }
-
-    /* if the unique is a rather nasty one. */
-    if st.borg.near.unique != 0
+    let unique = i32::from(st.borg.near.unique);
+    let named_unique = unique != 0
         && (unique_is(st, b"Bullroarer the Hobbit")
             || unique_is(st, b"Mughash the Kobold Lord")
             || unique_is(st, b"Wormtongue, Agent of Saruman")
             || unique_is(st, b"Lagduf, the Snaga")
             || unique_is(st, b"Brodda, the Easterling")
-            || unique_is(st, b"Orfax, Son of Boldor"))
-    {
-        p2 = p2 * 6 / 10;
-    }
+            || unique_is(st, b"Orfax, Son of Boldor"));
+    let p2 = reactive_speed_projection(
+        SpeedProjection {
+            danger: projected,
+            scary_monster: st.borg.mon.scary,
+            renewable_speed: good_speed,
+            summoner: st.borg.near.summoner,
+            unique,
+            depth: tr(st, BI_CDEPTH),
+            named_unique,
+        },
+        native_speed_projection,
+    );
 
-    /* if the unique is Morgoth cast it */
-    if tr(st, BI_CDEPTH) == 100 && st.borg.near.unique >= 10 {
-        p2 = p2 * 5 / 10;
-    }
-
-    /* Attempt to conserve Speed at end of game */
-    if tr(st, BI_CDEPTH) >= 97 && st.borg.near.unique == 0 && !good_speed {
-        p2 = 9999;
-    }
-
-    /* if this is an improvement and we may not avoid monster now and */
-    /* we may have before */
     let a = avoid(st);
-    let u = st.borg.near.unique != 0;
-    if ((p1 > p2) && p2 <= (if u { (a * 2) / 3 } else { a / 2 }) && (p1 > (a / 5)) && good_speed)
-        || ((p1 > p2) && p2 <= (if u { (a * 2) / 3 } else { a / 3 }) && (p1 > (a / 7)))
-    {
+    let u = unique != 0;
+    if reactive_speed_use(
+        SpeedUse { before: p1, after: p2, avoidance: a, unique: u, renewable_speed: good_speed },
+        ((p1 > p2) && p2 <= (if u { (a * 2) / 3 } else { a / 2 }) && (p1 > (a / 5)) && good_speed)
+            || ((p1 > p2) && p2 <= (if u { (a * 2) / 3 } else { a / 3 }) && (p1 > (a / 7))),
+    ) {
         /* Simulation */
         if simulating(st) {
             return p1 - p2;
@@ -550,6 +535,32 @@ fn borg_defend_aux_speed(st: &mut BorgState, p1: i32) -> i32 {
     }
     /* default to can't do it. */
     0
+}
+
+fn native_speed_projection(input: SpeedProjection) -> i32 {
+    let mut danger = input.danger;
+    if input.scary_monster {
+        danger = danger * 3 / 10;
+    }
+    if input.renewable_speed && input.unique != 0 {
+        danger = danger * 7 / 10;
+    }
+    if input.summoner && input.unique != 0 {
+        danger = danger * 7 / 10;
+    }
+    if input.depth == 99 && input.unique >= 10 {
+        danger = danger * 6 / 10;
+    }
+    if input.unique != 0 && input.named_unique {
+        danger = danger * 6 / 10;
+    }
+    if input.depth == 100 && input.unique >= 10 {
+        danger = danger * 5 / 10;
+    }
+    if input.depth >= 97 && input.unique == 0 && !input.renewable_speed {
+        danger = 9999;
+    }
+    danger
 }
 
 /// Grim Purpose (`borg_defend_aux_grim_purpose`).
