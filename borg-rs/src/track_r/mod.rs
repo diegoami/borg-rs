@@ -32,6 +32,7 @@ pub(crate) mod throwing;
 pub(crate) mod attack_targets;
 pub(crate) mod attack_profiles;
 pub(crate) mod historical_town;
+pub(crate) mod town_ware;
 pub(crate) mod unseen_fear;
 pub(crate) mod fear_spread;
 pub(crate) mod departure;
@@ -207,6 +208,8 @@ enum Entry {
     CombatHealing,
     HealingBand,
     HealingGuard,
+    TownWareNeeds,
+    TownWareReduction,
     CombatConditionCheck,
     CombatInjuryCheck,
     CombatInjuryRecipe,
@@ -549,6 +552,8 @@ const ENTRIES: &[Entry] = &[
     Entry::CombatHealing,
     Entry::HealingBand,
     Entry::HealingGuard,
+    Entry::TownWareNeeds,
+    Entry::TownWareReduction,
     Entry::CombatConditionCheck,
     Entry::CombatInjuryCheck,
     Entry::CombatInjuryRecipe,
@@ -893,6 +898,8 @@ impl Entry {
             Self::CombatHealing => "combat_healing",
             Self::HealingBand => "healing_band",
             Self::HealingGuard => "healing_guard",
+            Self::TownWareNeeds => "town_ware_needs",
+            Self::TownWareReduction => "town_ware_reduction",
             Self::CombatConditionCheck => "combat_condition_check",
             Self::CombatInjuryCheck => "combat_injury_check",
             Self::CombatInjuryRecipe => "combat_injury_recipe",
@@ -3354,4 +3361,12 @@ pub(crate) fn recovery_rest_gate(input: recovery::RestGate, native: bool) -> boo
 
 pub(crate) fn healing_guard(input: healing_ladder::Guard, native: bool) -> bool {
     decide(Entry::HealingGuard, native, || input.matches(), || format!("\"{input:?}\""))
+}
+
+pub(crate) fn town_ware_needs(input: town_ware::Needs, native: town_ware::NeedList) -> town_ware::NeedList {
+    decide(Entry::TownWareNeeds, native, || input.ordered(), || format!("\"{input:?}\""))
+}
+
+pub(crate) fn town_ware_reduction(input: town_ware::Role, unit: i64, native: town_ware::Reduction) -> town_ware::Reduction {
+    decide(Entry::TownWareReduction, native, || input.reduction(unit), || format!("\"{input:?}, {unit}\""))
 }

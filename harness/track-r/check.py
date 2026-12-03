@@ -34,7 +34,7 @@ ENTRIES = (
     "blow_armor", "impact_blow", "elemental_spell", "summon_threat",
     "spell_effect_threat", "spell_mean", "spell_score", "utility_spell", "breath_threat",
     "special_spell_threat", "stair_rule", "back_away_danger", "back_away_tie", "critical_escape", "standard_escape", "retreat_route", "threat_speed",
-    "combat_healing", "combat_condition_check", "combat_injury_check", "combat_injury_recipe", "healing_band", "healing_guard", "healing_methods",
+    "combat_healing", "combat_condition_check", "combat_injury_check", "combat_injury_recipe", "healing_band", "healing_guard", "town_ware_needs", "town_ware_reduction", "healing_methods",
     "questor_stat_drains", "questor_healing_check", "questor_healing_order", "combat_healing_roll", "combat_cure", "threat_pressure", "caution_goal", "caution_response", "attack_selection", "defence_selection", "spell_attack_check", "spell_attack_profile", "spell_attack_failure", "spell_attack_estimate", "area_spell_cost", "special_melee_check", "special_melee_blows", "teleport_other_check", "teleport_other_failure", "teleport_other_sources", "emergency_defence_check", "emergency_defence_projection", "banishment_check", "mass_banishment_projection", "banishment_symbol_rank", "evil_banishment_projection", "morgoth_defence_check", "morgoth_teleport_score", "morgoth_banishment_weight", "reactive_detection_check", "reactive_detection_sources", "reactive_detection_duration", "defensive_position_check", "defensive_panel_direction", "throwing_check", "throwing_score", "defensive_terrain_check", "defensive_door_penalty", "attack_target_check", "missile_affinity", "unseen_spell_fear", "fear_grid_spread", "fear_region_spread", "defensive_ward_check", "defensive_ward_score", "reactive_blessing", "reactive_speed_projection", "reactive_speed_use", "physical_defence_check", "physical_buff_result", "physical_berserk_order", "resistance_defence_sources", "resistance_defence_projection", "melee_score", "melee_target",
     "melee_damage", "melee_hit", "melee_priority", "projectile_damage", "projectile_priority", "bolt_target_check", "bolt_target_score", "projectile_unmapped", "projectile_miss", "projectile_stopped_score", "projectile_collateral", "projectile_control_check", "projectile_control_reduction", "ranged_target", "ammo_choice", "spell_cost",
     "defence_failure", "defence_improvement", "defence_window", "resistance_projection", "attack_wait", "attack_wait_effects", "attack_roll",
@@ -106,7 +106,7 @@ SAVED_COVERAGE = frozenset({
 })
 TWITCHY_COVERAGE = ("twitchy_methods", "twitchy_draw", "twitchy_cell", "twitchy_move")
 GLYPH_COVERAGE = ("glyph_flow_check", "glyph_center", "glyph_rim", "glyph_methods")
-OPTIONAL_DUNGEON_COVERAGE = frozenset({"money_rest", "money_movement", "excavation_plan", "ring_score", "caution_bailout_order", "caution_food_order", "questor_healing_order", "combat_injury_check", "combat_injury_recipe", "area_spell_cost", "emergency_defence_projection", "morgoth_teleport_score", "morgoth_banishment_weight", "evil_banishment_projection", "defensive_door_penalty", "missile_affinity", "trip_decision", "trip_heading", "trip_new_opportunity", "trip_learning", "live_town_visit", "live_town_destination", "live_town_transaction", "live_town_dispatch", *TWITCHY_COVERAGE, *GLYPH_COVERAGE})
+OPTIONAL_DUNGEON_COVERAGE = frozenset({"town_ware_needs", "town_ware_reduction", "money_rest", "money_movement", "excavation_plan", "ring_score", "caution_bailout_order", "caution_food_order", "questor_healing_order", "combat_injury_check", "combat_injury_recipe", "area_spell_cost", "emergency_defence_projection", "morgoth_teleport_score", "morgoth_banishment_weight", "evil_banishment_projection", "defensive_door_penalty", "missile_affinity", "trip_decision", "trip_heading", "trip_new_opportunity", "trip_learning", "live_town_visit", "live_town_destination", "live_town_transaction", "live_town_dispatch", *TWITCHY_COVERAGE, *GLYPH_COVERAGE})
 FORMULA_COVERAGE = frozenset({"formula_adjustments", "book_power"})
 MONEY_COVERAGE = frozenset({"money_rest", "money_movement"})
 ZOO_COVERAGE = frozenset({"back_away_tie", "town_departure", "stair_scumming", "bravery_fallback",
@@ -1606,7 +1606,10 @@ def main():
         elif args.town_control:
             required_entries = ["live_town_check", "live_town_visit"]
             if args.town_control == "live":
-                required_entries.extend(("live_town_destination", "live_town_transaction", "live_town_dispatch"))
+                required_entries.extend((
+                    "live_town_destination", "live_town_transaction", "live_town_dispatch",
+                    "town_ware_needs", "town_ware_reduction",
+                ))
         else:
             required_entries = coverage_entries(saved=args.saved_controls, zoo=bool(args.zoo_checkout))
         required_effects = SAVED_EFFECTS if args.saved_controls else ZOO_EFFECTS if args.zoo_checkout else ()
