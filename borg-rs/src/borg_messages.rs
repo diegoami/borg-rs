@@ -574,7 +574,7 @@ fn set_temp(st: &mut BorgState, msg: &[u8], effects: &[TempEffect]) -> bool {
 
 /// `INVEN_WIELD` (`z_info->pack_size`)
 fn inven_wield() -> usize {
-    usize::from(engine::z_info().pack_size)
+    usize::from(crate::knowledge::z_info().pack_size)
 }
 
 /// Parse one message (`borg_parse_aux`).
@@ -1589,7 +1589,7 @@ fn borg_insert_pain(list: &mut Vec<Vec<u8>>, pain: &[u8]) {
 fn borg_init_pain_messages(st: &mut BorgState) {
     let mut list = Vec::new();
 
-    for idx in 0..usize::from(engine::z_info().mp_max) {
+    for idx in 0..usize::from(crate::knowledge::z_info().mp_max) {
         for m in engine::pain_texts(idx) {
             let Some(m) = m else { break };
             borg_insert_pain(&mut list, &m);

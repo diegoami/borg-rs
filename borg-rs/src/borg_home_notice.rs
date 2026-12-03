@@ -188,12 +188,12 @@ fn res_level(item: &borg_item, elem: u32) -> i16 {
 
 /// `z_info->store_inven_max`
 fn store_inven_max() -> i32 {
-    i32::from(engine::z_info().store_inven_max)
+    i32::from(crate::knowledge::z_info().store_inven_max)
 }
 
 /// `INVEN_WIELD` (`z_info->pack_size`)
 fn inven_wield() -> i32 {
-    i32::from(engine::z_info().pack_size)
+    i32::from(crate::knowledge::z_info().pack_size)
 }
 
 /// `INVEN_TOTAL - INVEN_WIELD`
@@ -201,7 +201,7 @@ const INVEN_EQUIP: i32 = 12;
 
 /// `INVEN_LIGHT` (`z_info->pack_size + 5`)
 fn inven_light() -> usize {
-    usize::from(engine::z_info().pack_size) + 5
+    usize::from(crate::knowledge::z_info().pack_size) + 5
 }
 
 /// Item `i` of the home scan: the home's wares, then the equipment.

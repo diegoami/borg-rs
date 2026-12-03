@@ -26,7 +26,7 @@ use crate::borg_cave::{AUTO_MAX_X, AUTO_MAX_Y};
 use crate::borg_cave_util::borg_cave_floor_grid;
 use crate::borg_cave_view::BORG_VIEW;
 use crate::borg_danger::borg_danger;
-use crate::{borg_flow_misc, engine};
+use crate::borg_flow_misc;
 use crate::borg_headers::borg_trait_h::{
     BI_CDEPTH, BI_CLEVEL, BI_CURHP, BI_DISM, BI_DISP, BI_FOOD, BI_GOLD, BI_IFIRE, BI_ISCONFUSED,
     BI_ISWEAK, BI_LIGHT, BI_MAXCLEVEL,
@@ -210,8 +210,8 @@ fn clumsy(st: &BorgState) -> bool {
 fn borg_flow_dark_reachable(st: &BorgState, y: i32, x: i32) -> bool {
     /* Scan neighbors */
     for j in 0..8 {
-        let y2 = y + i32::from(engine::ddy_ddd(j));
-        let x2 = x + i32::from(engine::ddx_ddd(j));
+        let y2 = y + i32::from(crate::knowledge::ddy_ddd(j));
+        let x2 = x + i32::from(crate::knowledge::ddx_ddd(j));
 
         /* Get the grid */
         let ag = st.cave.grid(x2, y2);
@@ -587,8 +587,8 @@ fn borg_flow_dark_2(st: &mut BorgState, b_stair: i32) -> bool {
 
     /* Four directions */
     for i in 0..4 {
-        let y = st.borg.c.y + i32::from(engine::ddy_ddd(i)) * r;
-        let x = st.borg.c.x + i32::from(engine::ddx_ddd(i)) * r;
+        let y = st.borg.c.y + i32::from(crate::knowledge::ddy_ddd(i)) * r;
+        let x = st.borg.c.x + i32::from(crate::knowledge::ddx_ddd(i)) * r;
 
         /* Check legality */
         if y < 1 || x < 1 || y > AUTO_MAX_Y - 2 || x > AUTO_MAX_X - 2 {

@@ -131,17 +131,17 @@ fn inven_light() -> i32 {
 
 /// `pack_slots` reading the Borg's own records from `me` (Track O, O4).
 fn pack_slots_as(_st: &BorgState, me: &Me) -> i32 {
-    i32::from(engine::z_info().pack_size) - me.borg.tr(BI_QUIVER_SLOTS)
+    i32::from(crate::knowledge::z_info().pack_size) - me.borg.tr(BI_QUIVER_SLOTS)
 }
 
 /// `z_info->store_max`
 fn store_max() -> i32 {
-    i32::from(engine::z_info().store_max)
+    i32::from(crate::knowledge::z_info().store_max)
 }
 
 /// `z_info->store_inven_max`
 fn store_inven_max() -> i32 {
-    i32::from(engine::z_info().store_inven_max)
+    i32::from(crate::knowledge::z_info().store_inven_max)
 }
 
 /// `&borg_shops[k].ware[n]`
@@ -343,7 +343,7 @@ fn borg_good_buy_in(st: &mut BorgState, tr: &mut crate::borg_trait::Trials, who:
     /* Do not buy a second digger */
     if tval == TV_DIGGING {
         /* scan for an existing digger */
-        for ii in 0..i32::from(engine::z_info().pack_size) {
+        for ii in 0..i32::from(crate::knowledge::z_info().pack_size) {
             /* skip non diggers */
             if u32::from(tr.items[ii as usize].tval) == TV_DIGGING {
                 return false;

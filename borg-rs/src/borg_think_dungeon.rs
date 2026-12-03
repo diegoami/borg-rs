@@ -126,14 +126,14 @@ fn borg_timer(st: &BorgState, t: BorgTime) -> BorgTime {
 
 /// `INVEN_WIELD` (`z_info->pack_size`).
 fn inven_wield() -> usize {
-    usize::from(engine::z_info().pack_size)
+    usize::from(crate::knowledge::z_info().pack_size)
 }
 
 /// `borg_items[PACK_SLOTS - back].iqty` (`PACK_SLOTS` is
 /// `z_info->pack_size - borg.trait[BI_QUIVER_SLOTS]`). A negative index
 /// panics (C reads before `borg_items`).
 fn pack_slot_iqty(st: &BorgState, back: i32) -> u8 {
-    let i = i32::from(engine::z_info().pack_size) - st.borg.tr(BI_QUIVER_SLOTS) - back;
+    let i = i32::from(crate::knowledge::z_info().pack_size) - st.borg.tr(BI_QUIVER_SLOTS) - back;
     st.items.items[usize::try_from(i).expect("PACK_SLOTS index")].iqty
 }
 
@@ -755,7 +755,7 @@ fn dungeon_boredom(st: &mut BorgState) -> bool {
 fn dungeon_near_monster_type(st: &mut BorgState) -> bool {
     /* am I fighting a unique or a summoner, or scaryguy? */
     let dist = if st.borg.tr(BI_MAXCLEVEL) < 15 {
-        i32::from(engine::z_info().max_sight)
+        i32::from(crate::knowledge::z_info().max_sight)
     } else {
         12
     };
@@ -1602,7 +1602,7 @@ fn dungeon_vault(st: &mut BorgState) -> bool {
 
     if st.borg.status.vault {
         /* Chase close monsters */
-        if borg_flow_kill(st, false, i32::from(engine::z_info().max_range) + 1) {
+        if borg_flow_kill(st, false, i32::from(crate::knowledge::z_info().max_range) + 1) {
             return true;
         }
 
@@ -1615,7 +1615,7 @@ fn dungeon_vault(st: &mut BorgState) -> bool {
         }
 
         /* Excavate a vault safely */
-        if borg_excavate_vault(st, i32::from(engine::z_info().max_range) - 2) {
+        if borg_excavate_vault(st, i32::from(crate::knowledge::z_info().max_range) - 2) {
             return true;
         }
 

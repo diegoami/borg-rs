@@ -170,7 +170,7 @@ fn previous_pack() -> &'static Mutex<Option<Vec<Slot>>> {
 /// The pack now: the slots that hold something.
 fn current_pack(st: &BorgState) -> Vec<Slot> {
     let mut out = Vec::new();
-    let n = i32::from(crate::engine::z_info().pack_size);
+    let n = i32::from(crate::knowledge::z_info().pack_size);
     for i in 0..n {
         let item = &st.items.items[i as usize];
         if item.iqty == 0 {

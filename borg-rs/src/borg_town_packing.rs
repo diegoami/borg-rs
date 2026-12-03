@@ -16,17 +16,17 @@ fn ammo(tval: u8) -> bool { matches!(u32::from(tval), TV_ARROW | TV_BOLT | TV_SH
 
 pub fn quiver_units(st: &BorgState) -> i64 {
     let start = crate::borg_item::quiver_start() as usize;
-    let mult = i64::from(crate::engine::z_info().thrown_quiver_mult).max(1);
+    let mult = i64::from(crate::knowledge::z_info().thrown_quiver_mult).max(1);
     st.items.items.iter().skip(start).filter(|i| i.iqty > 0)
         .map(|i| i64::from(i.iqty) * if ammo(i.tval) { 1 } else { mult }).sum()
 }
 pub fn reserved(st: &BorgState) -> i32 {
-    let block = i64::from(crate::engine::z_info().quiver_slot_size).max(1);
+    let block = i64::from(crate::knowledge::z_info().quiver_slot_size).max(1);
     (quiver_units(st) as u64).div_ceil(block as u64) as i32
 }
 impl Packing {
     pub fn of(st: &BorgState, stock: &Stock) -> Self {
-        let block = i64::from(crate::engine::z_info().quiver_slot_size).max(1);
+        let block = i64::from(crate::knowledge::z_info().quiver_slot_size).max(1);
         let mut classes = BTreeMap::<u16, i64>::new();
         for c in stock.candidates.iter().filter(|c| ammo(c.tval)) {
             let room = crate::engine::store_stock(&st.access, usize::from(c.shop))

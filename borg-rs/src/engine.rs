@@ -81,6 +81,7 @@ pub(crate) fn enter<R>(f: impl FnOnce(&mut BorgState) -> R) -> R {
     // SAFETY: plain reads of two pointer globals.
     let ready = unsafe { !headers::init_h::z_info.is_null() && !headers::player_h::player.is_null() };
     assert!(ready, "borg-rs: Borg entered before the engine was set up");
+    crate::knowledge::load(read_knowledge);
     let me = std::thread::current().id();
     // SAFETY: ROOT is only touched in this function, `lend` and
     // `check_access`, never through a kept reference. The thread check
@@ -201,9 +202,9 @@ fn check_access(a: &Access) {
     assert!(ok, "borg-rs: object handle requested without the Borg state's access token");
 }
 
-/// The game's constants (`z_info`), set up by the engine before the Borg
-/// can be started.
-pub fn z_info() -> &'static headers::init_h::angband_constants {
+/// The game's constants (`z_info`), for the engine boundary's own checks
+/// (the Borg reads them from the knowledge table, `knowledge::z_info`).
+fn z_info() -> &'static headers::init_h::angband_constants {
     // SAFETY: z_info is allocated by init_angband() before any Borg code
     // runs (`enter` checks it) and is never freed while the game runs. It
     // is only written while the game data is parsed, so a `'static` shared
@@ -1888,34 +1889,44 @@ pub fn feat_is_trap_holding(feat: i32) -> bool {
     unsafe { headers::cave_h::feat_is_trap_holding(feat) }
 }
 
-/// `ddx_ddd[i]` (cave.c): the x offsets of the 8 directions (and 0).
-pub fn ddx_ddd(i: usize) -> i16 {
-    // SAFETY: a constant table of the engine; nothing writes it.
-    unsafe { headers::cave_h::ddx_ddd[i] }
+/// The game's static facts (Track O, O7), copied once from the engine's
+/// tables for the knowledge table (`knowledge::load`).
+fn read_knowledge() -> crate::knowledge::Knowledge {
+    // SAFETY: z_info is allocated by init_angband() before any Borg code
+    // runs (`enter` checks it) and is never freed while the game runs; the
+    // direction tables are constant tables of the engine. Copied at once.
+    unsafe {
+        crate::knowledge::Knowledge {
+            z: *headers::init_h::z_info,
+            ddx: headers::cave_h::ddx,
+            ddy: headers::cave_h::ddy,
+            ddd: headers::cave_h::ddd,
+            ddx_ddd: headers::cave_h::ddx_ddd,
+            ddy_ddd: headers::cave_h::ddy_ddd,
+        }
+    }
 }
 
-/// `ddy_ddd[i]` (cave.c): the y offsets of the 8 directions (and 0).
-pub fn ddy_ddd(i: usize) -> i16 {
-    // SAFETY: a constant table of the engine; nothing writes it.
-    unsafe { headers::cave_h::ddy_ddd[i] }
-}
-
-/// `ddd[i]` (cave.c): the keypad directions in `ddx_ddd` order (and 5).
-pub fn ddd(i: usize) -> i16 {
-    // SAFETY: a constant table of the engine; nothing writes it.
-    unsafe { headers::cave_h::ddd[i] }
-}
-
-/// `ddx[dir]` (cave.c): the x offset of keypad direction `dir` (0..9).
-pub fn ddx(dir: usize) -> i16 {
-    // SAFETY: a constant table of the engine; nothing writes it.
-    unsafe { headers::cave_h::ddx[dir] }
-}
-
-/// `ddy[dir]` (cave.c): the y offset of keypad direction `dir` (0..9).
-pub fn ddy(dir: usize) -> i16 {
-    // SAFETY: a constant table of the engine; nothing writes it.
-    unsafe { headers::cave_h::ddy[dir] }
+/// The game's constants as `lib/gamedata/constants.txt` sets them, for
+/// engine-free tests (`knowledge::for_tests`): only the values the Borg
+/// reads; the rest are zero.
+#[cfg(test)]
+pub(crate) fn constants_for_tests() -> headers::init_h::angband_constants {
+    // SAFETY: a plain C struct of integers and one pointer; all-zero bytes
+    // are a valid value of each (the pointer is NULL and never read here).
+    let mut z: headers::init_h::angband_constants = unsafe { core::mem::zeroed() };
+    z.pack_size = 23;
+    z.quiver_size = 10;
+    z.quiver_slot_size = 40;
+    z.thrown_quiver_mult = 5;
+    z.store_inven_max = 24;
+    z.max_sight = 20;
+    z.max_range = 20;
+    z.fuel_torch = 5000;
+    z.fuel_lamp = 15000;
+    z.day_length = 10000;
+    z.feeling_need = 10;
+    z
 }
 
 /// `feat_is_shop(feat)` (cave-square.c): the terrain is a shop entrance.

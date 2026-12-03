@@ -19,7 +19,6 @@ use crate::borg_execute::{borg_execute, Command};
 use crate::borg_headers::borg_item_h::borg_item;
 use crate::headers::list_tvals_h::TV_FOOD;
 use crate::state::BorgState;
-use crate::engine;
 
 /// One item as the Borg sees it (`borg_item`), with the C field names.
 #[derive(Copy, Clone)]
@@ -86,7 +85,7 @@ pub struct ItemState {
 
 /// `INVEN_WIELD`: the first equipment slot.
 pub fn inven_wield() -> i32 {
-    i32::from(engine::z_info().pack_size)
+    i32::from(crate::knowledge::z_info().pack_size)
 }
 
 /// `INVEN_FEET`: the last equipment slot that has a letter.
@@ -101,7 +100,7 @@ pub fn quiver_start() -> i32 {
 
 /// `QUIVER_END`: the number of item slots.
 pub fn quiver_end() -> i32 {
-    let z = engine::z_info();
+    let z = crate::knowledge::z_info();
     i32::from(z.pack_size) + 12 + i32::from(z.quiver_size)
 }
 

@@ -196,8 +196,8 @@ pub fn borg_check_light_only(st: &mut BorgState) -> bool {
          */
         for i in 4..8 {
             /* Get location */
-            let x = cx + i32::from(engine::ddx_ddd(i));
-            let y = cy + i32::from(engine::ddy_ddd(i));
+            let x = cx + i32::from(crate::knowledge::ddx_ddd(i));
+            let y = cy + i32::from(crate::knowledge::ddy_ddd(i));
 
             /* Bounds check */
             if !engine::square_in_bounds_fully(x, y) {
@@ -466,7 +466,7 @@ pub fn borg_check_light(st: &mut BorgState) -> bool {
 
 /// Refuel a lantern (`borg_refuel_lantern`).
 fn borg_refuel_lantern(st: &mut BorgState) -> bool {
-    let pack_size = i32::from(engine::z_info().pack_size);
+    let pack_size = i32::from(crate::knowledge::z_info().pack_size);
     let lantern = st.item_val.sv_light_lantern;
 
     /* Look for a flask of oil */

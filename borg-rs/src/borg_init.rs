@@ -680,7 +680,7 @@ pub fn borg_init_txt_file(st: &mut BorgState) -> bool {
 /// (if `borg_restore_ignore_settings` is on) and drop the saved copy
 /// (`borg_reset_ignore`).
 pub fn borg_reset_ignore(st: &mut BorgState) {
-    let e_max = usize::from(engine::z_info().e_max);
+    let e_max = usize::from(crate::knowledge::z_info().e_max);
 
     if st.cfg(BORG_RESTORE_IGNORE_SETTINGS) != 0 {
         let save = &st.borg.init_save;
@@ -724,7 +724,7 @@ fn borg_init_ignore(st: &mut BorgState) {
     save.ignore_level = engine::ignore_level();
 
     // Clear ego ignore
-    let e_max = usize::from(engine::z_info().e_max);
+    let e_max = usize::from(crate::knowledge::z_info().e_max);
     save.ego_ignore_types = (0..e_max).map(engine::ego_ignore_types).collect();
 
     // clear the saved flags

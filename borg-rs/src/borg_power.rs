@@ -55,7 +55,7 @@ const CLASS_BLACKGUARD: i32 = 8;
 /// `INVEN_WIELD + off` (`z_info->pack_size + off`): an equipment slot of
 /// `borg_items`.
 fn inven(off: usize) -> usize {
-    usize::from(engine::z_info().pack_size) + off
+    usize::from(crate::knowledge::z_info().pack_size) + off
 }
 
 const WIELD: usize = 0;
@@ -1054,7 +1054,7 @@ pub(crate) fn borg_power_equipment_as(st: &BorgState, me: &Me) -> i32 {
     // bonus for wearing something that needs an ID
     value = add(value, 10000 * i64::from(tr(BI_WORN_NEED_ID)));
 
-    let act_max = i32::from(engine::z_info().act_max);
+    let act_max = i32::from(crate::knowledge::z_info().act_max);
     for act in 1..act_max {
         let n = me.borg.activation[act as usize];
         if n == 0 {
@@ -1760,7 +1760,7 @@ fn borg_power_inventory_as(st: &BorgState, me: &Me) -> i32 {
         // *HACK*  when testing items, the borg puts them in the last empty
         // slot so this is POSSIBLY just a test item
         // (C starts at `PACK_SLOTS`, one past the last usable pack slot)
-        let pack_slots = i32::from(engine::z_info().pack_size) - tr(BI_QUIVER_SLOTS);
+        let pack_slots = i32::from(crate::knowledge::z_info().pack_size) - tr(BI_QUIVER_SLOTS);
         let mut found = None;
         let mut i = pack_slots;
         while i >= 0 {

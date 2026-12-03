@@ -2485,7 +2485,7 @@ fn borg_notice_inventory(st: &BorgState, kit: &mut Kit) {
     /* Scan the inventory (PACK_SLOTS is re-read at each step, as C's
      * macro) */
     let mut i = 0i32;
-    while i < i32::from(engine::z_info().pack_size) - kit.borg.tr(BI_QUIVER_SLOTS) {
+    while i < i32::from(crate::knowledge::z_info().pack_size) - kit.borg.tr(BI_QUIVER_SLOTS) {
         let item = kit.items[i as usize];
         i += 1;
         let slot = i - 1;
@@ -3203,7 +3203,7 @@ pub fn borg_notice_player_into(st: &BorgState, kit: &mut Kit) {
 pub fn borg_trait_init(st: &mut BorgState) {
     borg_trait_free(st);
 
-    let z = engine::z_info();
+    let z = crate::knowledge::z_info();
     st.borg.has = vec![0; usize::from(z.k_max)];
     st.borg.trait_ = vec![0; BI_MAX as usize];
     st.borg.activation = vec![0; usize::from(z.act_max)];

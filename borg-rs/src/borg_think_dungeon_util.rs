@@ -95,12 +95,12 @@ fn borg_timer(st: &BorgState, t: BorgTime) -> BorgTime {
 
 /// `INVEN_LIGHT` (`z_info->pack_size + 5`).
 fn inven_light() -> usize {
-    usize::from(engine::z_info().pack_size) + 5
+    usize::from(crate::knowledge::z_info().pack_size) + 5
 }
 
 /// `PACK_SLOTS` (`z_info->pack_size - borg.trait[BI_QUIVER_SLOTS]`).
 fn pack_slots(st: &BorgState) -> i32 {
-    i32::from(engine::z_info().pack_size) - st.borg.tr(BI_QUIVER_SLOTS)
+    i32::from(crate::knowledge::z_info().pack_size) - st.borg.tr(BI_QUIVER_SLOTS)
 }
 
 /// `borg_grids[y][x].feat` as a terrain index.
@@ -110,7 +110,7 @@ fn feat_at(st: &BorgState, x: i32, y: i32) -> u32 {
 
 /// `(ddx_ddd[i], ddy_ddd[i])`
 fn dd(i: usize) -> (i32, i32) {
-    (i32::from(engine::ddx_ddd(i)), i32::from(engine::ddy_ddd(i)))
+    (i32::from(crate::knowledge::ddx_ddd(i)), i32::from(crate::knowledge::ddy_ddd(i)))
 }
 
 /// money Scumming is a type of town scumming for money
@@ -145,7 +145,7 @@ pub fn borg_money_scum(st: &mut BorgState) -> bool {
      * townsfolk are on the level
      */
     /* Night or day up in town */
-    let day = 10 * i64::from(engine::z_info().day_length);
+    let day = 10 * i64::from(crate::knowledge::z_info().day_length);
     if i64::from(engine::game_turn()) % day < day / 2 {
         divisor = 5;
     }
@@ -160,7 +160,7 @@ pub fn borg_money_scum(st: &mut BorgState) -> bool {
             let (dx, dy) = dd(i);
             let (nx, ny) = (st.borg.c.x + dx, st.borg.c.y + dy);
             if engine::square_in_bounds_fully(nx, ny) && feat_at(st, nx, ny) == FEAT_FLOOR {
-                dirs[count] = i32::from(engine::ddd(i));
+                dirs[count] = i32::from(crate::knowledge::ddd(i));
                 count += 1;
             }
         }
@@ -169,8 +169,8 @@ pub fn borg_money_scum(st: &mut BorgState) -> bool {
         if count != 0 {
             let dir = dirs[engine::randint0(count as u32) as usize];
             st.borg.goal.aim(loc {
-                x: st.borg.c.x + i32::from(engine::ddx(dir as usize)),
-                y: st.borg.c.y + i32::from(engine::ddy(dir as usize)),
+                x: st.borg.c.x + i32::from(crate::knowledge::ddx(dir as usize)),
+                y: st.borg.c.y + i32::from(crate::knowledge::ddy(dir as usize)),
             });
             borg_execute(st, Command::Escape);
             borg_execute(st, Command::Move(dir));
@@ -674,7 +674,7 @@ fn borg_time_to_stay_on_level(st: &BorgState, bored: bool) -> i32 {
         /* at low level, don't stay too long, */
         /* but long enough to hope for a feeling */
         if st.borg.tr(BI_MAXCLEVEL) < 20 && feeling_stuff == 0 {
-            return i32::from(engine::z_info().feeling_need) * 10;
+            return i32::from(crate::knowledge::z_info().feeling_need) * 10;
         }
     }
 

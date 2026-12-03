@@ -231,7 +231,7 @@ fn scan_strip(
 pub fn borg_update_view(st: &mut BorgState) {
     /*** Initialize ***/
 
-    let max_sight = i32::from(engine::z_info().max_sight);
+    let max_sight = i32::from(crate::knowledge::z_info().max_sight);
 
     /* Full radius (20) */
     let full = max_sight;

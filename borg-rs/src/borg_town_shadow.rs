@@ -512,8 +512,8 @@ fn evaluate(st: &mut BorgState, live: bool) -> TownAction {
         params,
         limits: [budget.gold, i64::from(budget.pack_slots), i64::from(budget.home_slots), budget.weight],
         caps: [
-            i64::from(engine::z_info().pack_size),
-            i64::from(engine::z_info().store_inven_max),
+            i64::from(crate::knowledge::z_info().pack_size),
+            i64::from(crate::knowledge::z_info().store_inven_max),
         ],
         urgent: budget
             .urgent
@@ -593,6 +593,7 @@ mod tests {
 
     #[test]
     fn consumables_do_not_inherit_inventory_powers_level_gates() {
+        crate::knowledge::for_tests();
         for tval in [TV_POTION, TV_SCROLL, TV_FOOD, TV_MUSHROOM, TV_FLASK, TV_WAND, TV_STAFF, TV_ROD, TV_ARROW, TV_MAGIC_BOOK] {
             let mut it = crate::borg_item::blank_item();
             it.tval = tval as u8;

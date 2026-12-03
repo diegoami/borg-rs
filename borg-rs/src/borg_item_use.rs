@@ -97,7 +97,7 @@ fn last_unaware(st: &BorgState, tval_ok: impl Fn(u32) -> bool) -> i32 {
     let mut n = -1;
 
     /* Scan the pack */
-    for i in 0..i32::from(engine::z_info().pack_size) {
+    for i in 0..i32::from(crate::knowledge::z_info().pack_size) {
         let item = &st.items.items[i as usize];
 
         /* Skip empty items */
@@ -344,7 +344,7 @@ pub fn borg_eat_unknown(st: &mut BorgState) -> bool {
 
 /// Prevent starvation by any means possible.
 pub fn borg_eat_food_any(st: &mut BorgState) -> bool {
-    let pack_size = usize::from(engine::z_info().pack_size);
+    let pack_size = usize::from(crate::knowledge::z_info().pack_size);
 
     /* Scan the inventory for "normal" food */
     for i in 0..pack_size {
@@ -1100,7 +1100,7 @@ pub fn borg_use_things(st: &mut BorgState) -> bool {
     }
 
     /* Use some items right away */
-    for i in 0..usize::from(engine::z_info().pack_size) {
+    for i in 0..usize::from(crate::knowledge::z_info().pack_size) {
         let item = &st.items.items[i];
 
         /* Skip empty items */
@@ -1192,7 +1192,7 @@ pub fn borg_recharging(st: &mut BorgState) -> bool {
     /* XXX XXX XXX Dark */
 
     /* Look for an item to recharge */
-    for i in 0..i32::from(engine::z_info().pack_size) {
+    for i in 0..i32::from(crate::knowledge::z_info().pack_size) {
         let item = st.items.items[i as usize];
 
         /* Skip empty items */

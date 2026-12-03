@@ -1147,7 +1147,7 @@ pub fn borg_power_dynamic_as(st: &mut BorgState, me: &Me) -> i32 {
         }
     }
 
-    let pack_size = i32::from(engine::z_info().pack_size);
+    let pack_size = i32::from(crate::knowledge::z_info().pack_size);
     let inven_wield = pack_size;
     let inven_body = pack_size + 6;
     let inven_outer = pack_size + 7;

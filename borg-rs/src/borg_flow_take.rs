@@ -82,7 +82,7 @@ pub struct TakeState {
 
 /// `PACK_SLOTS`
 fn pack_slots(st: &BorgState) -> i32 {
-    i32::from(engine::z_info().pack_size) - st.borg.tr(BI_QUIVER_SLOTS)
+    i32::from(crate::knowledge::z_info().pack_size) - st.borg.tr(BI_QUIVER_SLOTS)
 }
 
 fn note(st: &BorgState, parts: &[&[u8]]) {
@@ -101,7 +101,7 @@ pub fn borg_delete_take(st: &mut BorgState, i: i32) {
 
     /* Note */
     if st.cfg(BORG_VERBOSE) != 0 {
-        if take.kidx >= u32::from(engine::z_info().k_max) {
+        if take.kidx >= u32::from(crate::knowledge::z_info().k_max) {
             borg_io::borg_note(&st.log,
                 &format!("# Forgetting an object at ({},{})", take.y, take.x),
             );
@@ -501,7 +501,7 @@ fn take_select(st: &mut BorgState, viewable: bool, nearness: i32) -> bool {
 
     /* Missile carry limit */
     /* allow shooters to two quiver slots full */
-    let qss = i32::from(engine::z_info().quiver_slot_size);
+    let qss = i32::from(crate::knowledge::z_info().quiver_slot_size);
     let full_quiver = if st.borg.tr(BI_FAST_SHOTS) != 0 { (qss - 1) * 2 } else { qss - 1 };
 
     /* Efficiency -- Nothing to take */
