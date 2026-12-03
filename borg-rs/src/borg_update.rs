@@ -93,7 +93,7 @@ pub struct BorgWank {
 }
 
 /// The panel detection arrays (`borg_detect_wall/trap/door/evil/obj`).
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Detect {
     Wall,
     Trap,
@@ -1079,6 +1079,8 @@ fn unseen_spell_fear_matches_pinned_rules_across_spell_flags() {
 /// Handle DETECTION spells and "call lite" (`borg_handle_self`). Uses the
 /// "old" player location and panel.
 fn borg_handle_self(st: &mut BorgState, s: &[u8]) {
+    use crate::track_r::observations::DetectionMessage;
+
     // Extract panel.  The offsets are from the panel the Borg last saw:
     // a reaction queued before a level change can address panels outside
     // the detection arrays resized for the new cave, so drop the panel
@@ -1088,76 +1090,52 @@ fn borg_handle_self(st: &mut BorgState, s: &[u8]) {
     let range = format!("({},{} to {},{})", q_y, q_x, q_y + 1, q_x + 1);
     let ok = detect_panel_ok(st, q_y, q_x);
 
-    if st.update.failure {
-        // Handle failure
-        borg_note(st, "# Something failed");
-    } else if s.starts_with(b"lite") {
-        // Handle "call lite"
-        let note = format!(
-            "# Called lite at ({},{})",
-            st.update.old_c.y, st.update.old_c.x
-        );
-        borg_note(st, &note);
+    match DetectionMessage::observe(s, st.update.failure, ok) {
+        DetectionMessage::Failed => borg_note(st, "# Something failed"),
+        DetectionMessage::Lit => {
+            // Handle "call lite"
+            let note = format!(
+                "# Called lite at ({},{})",
+                st.update.old_c.y, st.update.old_c.x
+            );
+            borg_note(st, &note);
 
-        // If not holding a lite, then glow adjacent grids. The spells do
-        // some goofy radius thing.
-        if st.borg.tr(BI_LIGHT) == 0 {
-            let mut y = st.borg.c.y - 1;
-            while y <= st.borg.c.y + 1 {
-                let mut x = st.borg.c.x - 1;
-                while x <= st.borg.c.x + 1 {
-                    let ag = st.cave.grid_mut(x, y);
+            // If not holding a lite, then glow adjacent grids. The spells do
+            // some goofy radius thing.
+            if st.borg.tr(BI_LIGHT) == 0 {
+                let mut y = st.borg.c.y - 1;
+                while y <= st.borg.c.y + 1 {
+                    let mut x = st.borg.c.x - 1;
+                    while x <= st.borg.c.x + 1 {
+                        let ag = st.cave.grid_mut(x, y);
 
-                    // Mark as perma-lit, not dark
-                    ag.info |= BORG_GLOW;
-                    ag.info &= !BORG_DARK;
-                    x += 1;
+                        // Mark as perma-lit, not dark
+                        ag.info |= BORG_GLOW;
+                        ag.info &= !BORG_DARK;
+                        x += 1;
+                    }
+                    y += 1;
                 }
-                y += 1;
+            }
+
+            // Convert torch-lit grids to perma-lit grids
+            for i in 0..usize::try_from(st.light.light_n).expect("light count") {
+                let x = i32::from(st.light.light_x[i]);
+                let y = i32::from(st.light.light_y[i]);
+                let ag = st.cave.grid_mut(x, y);
+
+                // Mark as perma-lit, not dark
+                ag.info |= BORG_GLOW;
+                ag.info &= !BORG_DARK;
             }
         }
-
-        // Convert torch-lit grids to perma-lit grids
-        for i in 0..usize::try_from(st.light.light_n).expect("light count") {
-            let x = i32::from(st.light.light_x[i]);
-            let y = i32::from(st.light.light_y[i]);
-            let ag = st.cave.grid_mut(x, y);
-
-            // Mark as perma-lit, not dark
-            ag.info |= BORG_GLOW;
-            ag.info &= !BORG_DARK;
+        DetectionMessage::Panels { note, marks } => {
+            borg_note(st, &format!("# Detected {note} {range}"));
+            for &kind in marks {
+                st.update.mark4(kind, q_y, q_x, true);
+            }
         }
-    } else if ok && s.starts_with(b"wall") {
-        // Handle "detect walls"
-        borg_note(st, &format!("# Detected walls {range}"));
-        st.update.mark4(Detect::Wall, q_y, q_x, true);
-    } else if ok && s.starts_with(b"trap") {
-        // Handle "detect traps"
-        borg_note(st, &format!("# Detected traps {range}"));
-        st.update.mark4(Detect::Trap, q_y, q_x, true);
-    } else if ok && s.starts_with(b"door") {
-        // Handle "detect doors"
-        borg_note(st, &format!("# Detected doors {range}"));
-        st.update.mark4(Detect::Door, q_y, q_x, true);
-    } else if ok && s.starts_with(b"both") {
-        // Handle "detect traps and doors"
-        borg_note(st, &format!("# Detected traps and doors {range}"));
-        st.update.mark4(Detect::Trap, q_y, q_x, true);
-        st.update.mark4(Detect::Door, q_y, q_x, true);
-    } else if ok && s.starts_with(b"TDE") {
-        // Handle "detect traps and doors and evil"
-        borg_note(st, &format!("# Detected traps, doors & evil {range}"));
-        st.update.mark4(Detect::Trap, q_y, q_x, true);
-        st.update.mark4(Detect::Door, q_y, q_x, true);
-        st.update.mark4(Detect::Evil, q_y, q_x, true);
-    } else if ok && s.starts_with(b"evil") {
-        // Handle DETECT_EVIL
-        borg_note(st, &format!("# Detected evil {range}"));
-        st.update.mark4(Detect::Evil, q_y, q_x, true);
-    } else if ok && s.starts_with(b"obj") {
-        // Handle "detect objects"
-        borg_note(st, &format!("# Detected objects {range}"));
-        st.update.mark4(Detect::Obj, q_y, q_x, true);
+        DetectionMessage::Unhandled => {}
     }
 }
 

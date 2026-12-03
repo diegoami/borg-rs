@@ -205,3 +205,64 @@ fn rune_knowledge_reads_inscription_only_without_an_explicit_fact() {
     );
     assert_eq!(RuneKnowledge::observe(false, false, || b"{?}".to_vec()), RuneKnowledge::Known);
 }
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum DetectionMessage {
+    Failed,
+    Lit,
+    Panels {
+        note: &'static str,
+        marks: &'static [crate::borg_update::Detect],
+    },
+    Unhandled,
+}
+
+impl DetectionMessage {
+    pub(crate) fn observe(message: &[u8], failed: bool, current_panel: bool) -> Self {
+        use crate::borg_update::Detect::{Door, Evil, Obj, Trap, Wall};
+
+        if failed {
+            return Self::Failed;
+        }
+        if message.starts_with(b"lite") {
+            return Self::Lit;
+        }
+        if !current_panel {
+            return Self::Unhandled;
+        }
+        let (note, marks): (&'static str, &'static [crate::borg_update::Detect]) =
+            if message.starts_with(b"wall") {
+                ("walls", &[Wall])
+            } else if message.starts_with(b"trap") {
+                ("traps", &[Trap])
+            } else if message.starts_with(b"door") {
+                ("doors", &[Door])
+            } else if message.starts_with(b"both") {
+                ("traps and doors", &[Trap, Door])
+            } else if message.starts_with(b"TDE") {
+                ("traps, doors & evil", &[Trap, Door, Evil])
+            } else if message.starts_with(b"evil") {
+                ("evil", &[Evil])
+            } else if message.starts_with(b"obj") {
+                ("objects", &[Obj])
+            } else {
+                return Self::Unhandled;
+            };
+        Self::Panels { note, marks }
+    }
+}
+
+#[cfg(test)]
+#[test]
+fn detection_keeps_failure_precedence_and_ignores_stale_panel_marks() {
+    use crate::borg_update::Detect::{Door, Evil, Trap};
+
+    use DetectionMessage::*;
+    assert_eq!(DetectionMessage::observe(b"lite", true, false), Failed);
+    assert_eq!(DetectionMessage::observe(b"lite trailing", false, false), Lit);
+    assert_eq!(DetectionMessage::observe(b"TDE", false, false), Unhandled);
+    assert_eq!(
+        DetectionMessage::observe(b"TDE trailing", false, true),
+        Panels { note: "traps, doors & evil", marks: &[Trap, Door, Evil] },
+    );
+}
