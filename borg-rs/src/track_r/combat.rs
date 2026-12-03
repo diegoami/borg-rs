@@ -184,6 +184,40 @@ impl ProjectileRule {
 }
 
 #[derive(Clone, Copy, Debug)]
+pub(crate) struct ProjectilePriority {
+    pub damage: i32,
+    pub nonunique_cap: Option<i32>,
+    pub player_depth: i32,
+    pub player_level: i32,
+    pub breeder: bool,
+    pub summoner: bool,
+    pub questor: bool,
+    pub conserve_arrow: bool,
+}
+
+impl ProjectilePriority {
+    pub(crate) fn adjusted(self) -> i32 {
+        let mut value = match self.nonunique_cap {
+            Some(cap) => self.damage.min(cap),
+            None if self.player_depth >= 1 => self.damage * 3,
+            None if self.player_depth == 0 && self.player_level < 5 => 0,
+            None if self.player_depth == 0 => self.damage * 2 / 3,
+            None => self.damage,
+        };
+        if self.breeder {
+            value = value * 3 / 2;
+        }
+        if self.summoner {
+            value += value * 3 / 2;
+        }
+        if self.questor {
+            value += value * 9;
+        }
+        if self.conserve_arrow { 0 } else { value }
+    }
+}
+
+#[derive(Clone, Copy, Debug)]
 pub(crate) struct RangedTarget {
     pub(crate) has_target: bool,
     pub(crate) score: i32,
