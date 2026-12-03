@@ -360,7 +360,7 @@ fn borg_danger_physical(
                     z += 50;
                 }
                 power = 5;
-                if 100 <= engine::adj_dex_safe(me.borg.tr(BI_DEX_INDEX) as usize)
+                if 100 <= crate::knowledge::adj_dex_safe(me.borg.tr(BI_DEX_INDEX) as usize)
                     + me.borg.tr(BI_CLEVEL)
                 {
                     break 'b;
@@ -381,7 +381,7 @@ fn borg_danger_physical(
             MONBLOW_EAT_ITEM => 'b: {
                 z = d_dice * d_side;
                 power = 5;
-                if 100 <= engine::adj_dex_safe(me.borg.tr(BI_DEX_INDEX) as usize)
+                if 100 <= crate::knowledge::adj_dex_safe(me.borg.tr(BI_DEX_INDEX) as usize)
                     + me.borg.tr(BI_CLEVEL)
                 {
                     break 'b;
@@ -2252,13 +2252,13 @@ fn danger_one_kill(
     }
 
     // Player energy per game turn
-    let mut e = i32::from(engine::extract_energy(fake_speed as usize));
+    let mut e = i32::from(crate::knowledge::extract_energy(fake_speed as usize));
 
     // Game turns per player move
     let t = (100 + (e - 1)) / e;
 
     // Monster energy per game turn
-    e = i32::from(engine::extract_energy(monster_speed as usize));
+    e = i32::from(crate::knowledge::extract_energy(monster_speed as usize));
 
     // Monster moves
     q = c * ((t * e) / 10);

@@ -491,13 +491,13 @@ fn borg_update_kill_old(st: &mut BorgState, i: usize) {
     kill.speed = m.mspeed;
 
     // Player energy per game turn
-    let mut e = i32::from(engine::extract_energy(st.borg.tr(BI_SPEED) as usize));
+    let mut e = i32::from(crate::knowledge::extract_energy(st.borg.tr(BI_SPEED) as usize));
 
     // Game turns per player move
     let t = (100 + (e - 1)) / e;
 
     // Monster energy per game turn
-    e = i32::from(engine::extract_energy(usize::from(kill.speed)));
+    e = i32::from(crate::knowledge::extract_energy(usize::from(kill.speed)));
 
     // Monster moves (times ten)
     kill.moves = (t * e / 10) as u8;

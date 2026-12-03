@@ -288,7 +288,7 @@ fn borg_object_value_guess(item: &borg_item) -> i32 {
 fn borg_set_slays(item: &mut borg_item, o_slays: &[bool]) {
     for (i, &has) in o_slays.iter().enumerate() {
         if has {
-            let (race_flag, multiplier) = engine::slay_race_flag_multiplier(i);
+            let (race_flag, multiplier) = crate::knowledge::slay_race_flag_multiplier(i);
             item.slays[race_flag as usize] = multiplier;
         }
     }
@@ -340,7 +340,7 @@ fn borg_set_curses(item: &mut borg_item, powers: &[i32]) {
             if power < 100 {
                 item.uncursable = true;
             }
-            item.curses[borg_curse_index(engine::curse_name(i)) as usize] = true;
+            item.curses[borg_curse_index(crate::knowledge::curse_name(i)) as usize] = true;
         }
     }
 }

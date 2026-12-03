@@ -304,7 +304,7 @@ fn borg_good_buy_in(st: &mut BorgState, tr: &mut crate::borg_trait::Trials, who:
             /* Its not too expensive */
             {
                 /* Good chance to thwart mugging */
-                if engine::adj_dex_safe(b.tr(BI_DEX_INDEX) as usize) + b.tr(BI_CLEVEL) > 90 {
+                if crate::knowledge::adj_dex_safe(b.tr(BI_DEX_INDEX) as usize) + b.tr(BI_CLEVEL) > 90 {
                     /* Record the amount that I need to make purchase */
                     st.core.cfg[BORG_MONEY_SCUM_AMOUNT as usize] = item.cost;
                     st.buy.money_scum_who = who;
