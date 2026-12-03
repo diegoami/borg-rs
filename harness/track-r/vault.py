@@ -77,27 +77,42 @@ def install_fixture(root):
         object_prep(scroll, lookup_kind(TV_SCROLL, sval), 1, MINIMISE);
         fixture_carry(scroll, false);
     }
+    if (getenv("BORG_TRACK_R_MORGOTH_DEFENCE_FIXTURE")) {
+        struct object *glyphs = object_new();
+        int sval = lookup_sval(TV_SCROLL, "Rune of Protection");
+        object_prep(glyphs, lookup_kind(TV_SCROLL, sval), 1, MINIMISE);
+        glyphs->number = 12;
+        fixture_carry(glyphs, false);
+        player->stat_cur[STAT_INT] = player->stat_max[STAT_INT] = 18 + 100;
+    }
     const char *fixture_spell = getenv("BORG_TRACK_R_VAULT_FIXTURE") ? "Turn Stone to Mud"
         : getenv("BORG_TRACK_R_TARGETED_ESCAPE_FIXTURE") ? "Dimension Door"
         : getenv("BORG_TRACK_R_AREA_SPELL_FIXTURE") ? "Trance"
-        : getenv("BORG_TRACK_R_DESTRUCTION_FIXTURE") ? "Word of Destruction" : NULL;
+        : getenv("BORG_TRACK_R_DESTRUCTION_FIXTURE") ? "Word of Destruction"
+        : getenv("BORG_TRACK_R_MORGOTH_DEFENCE_FIXTURE") ? "Teleport Other" : NULL;
     if (fixture_spell) {
         int book_index, spell_index;
         bool learned = false;
+        bool learned_mass = false;
+        bool morgoth_defence = getenv("BORG_TRACK_R_MORGOTH_DEFENCE_FIXTURE") != NULL;
         for (book_index = 0; book_index < player->class->magic.num_books; ++book_index) {
             const struct class_book *book = &player->class->magic.books[book_index];
             for (spell_index = 0; spell_index < book->num_spells; ++spell_index) {
                 const struct class_spell *spell = &book->spells[spell_index];
-                if (streq(spell->name, fixture_spell)) {
+                bool primary = streq(spell->name, fixture_spell);
+                bool mass = morgoth_defence && streq(spell->name, "Mass Banishment");
+                if (primary || mass) {
                     struct object *book_object = object_new();
                     object_prep(book_object, lookup_kind(book->tval, book->sval), 1, MINIMISE);
                     fixture_carry(book_object, false);
                     player->spell_flags[spell->sidx] |= PY_SPELL_LEARNED;
-                    learned = true;
+                    learned |= primary;
+                    learned_mass |= mass;
                 }
             }
         }
         if (!learned) quit_fmt("fixture class does not learn %s", fixture_spell);
+        if (morgoth_defence && !learned_mass) quit("fixture class does not learn Mass Banishment");
     }
 ''' + anchor)
     anchor = '\ton_new_level();\n\tif (opt_near_morgoth) {'
@@ -138,10 +153,12 @@ def install_fixture(root):
 
     p = root / "borg-rs/src/borg_fight_defend.rs"
     s = p.read_text()
-    anchor = "fn borg_defend_aux_destruction(st: &mut BorgState, p1: i32) -> i32 {"
-    if s.count(anchor) != 1:
-        raise ValueError(f"{p}: missing or ambiguous fixture destruction entry")
-    p.write_text(s.replace(anchor, "pub(crate) " + anchor, 1))
+    for name in ("destruction", "tele_away_morgoth", "banishment_morgoth"):
+        anchor = f"fn borg_defend_aux_{name}("
+        if s.count(anchor) != 1:
+            raise ValueError(f"{p}: missing or ambiguous fixture defence entry {name}")
+        s = s.replace(anchor, "pub(crate) " + anchor, 1)
+    p.write_text(s)
 
     p = root / "borg-rs/src/borg_think_dungeon.rs"
     s = p.read_text()
@@ -149,6 +166,31 @@ def install_fixture(root):
     if s.count(anchor) != 1:
         raise ValueError(f"{p}: missing or ambiguous fixture insertion point")
     s = s.replace(anchor, anchor + '''
+    if std::env::var_os("BORG_TRACK_R_MORGOTH_DEFENCE_FIXTURE").is_some() {
+        use std::sync::atomic::{AtomicBool, Ordering};
+        static MORGOTH_DEFENCE_ATTEMPTED: AtomicBool = AtomicBool::new(false);
+        if st.borg.tr(BI_CDEPTH) == 100 && !MORGOTH_DEFENCE_ATTEMPTED.swap(true, Ordering::Relaxed) {
+            crate::borg_magic::borg_cheat_spells(st);
+            let simulation = st.traits.simulate;
+            let near = st.borg.near.morgoth;
+            let position = st.borg.morgoth_position;
+            let flow = (st.flow.temp_n, st.flow.temp_x.clone(), st.flow.temp_y.clone());
+            let teleported = (st.fight_attack.tp_other_n, st.fight_attack.tp_other_x,
+                              st.fight_attack.tp_other_y, st.fight_attack.tp_other_index);
+            st.traits.simulate = true;
+            st.borg.near.morgoth = true;
+            st.borg.morgoth_position = false;
+            let teleport = crate::borg_fight_defend::borg_defend_aux_tele_away_morgoth(st);
+            let banishment = crate::borg_fight_defend::borg_defend_aux_banishment_morgoth(st);
+            st.traits.simulate = simulation;
+            st.borg.near.morgoth = near;
+            st.borg.morgoth_position = position;
+            (st.flow.temp_n, st.flow.temp_x, st.flow.temp_y) = flow;
+            (st.fight_attack.tp_other_n, st.fight_attack.tp_other_x,
+             st.fight_attack.tp_other_y, st.fight_attack.tp_other_index) = teleported;
+            eprintln!("morgoth-defence-control-result: {teleport} {banishment}");
+        }
+    }
     if std::env::var_os("BORG_TRACK_R_DESTRUCTION_FIXTURE").is_some() {
         use std::sync::atomic::{AtomicBool, Ordering};
         static DESTRUCTION_ATTEMPTED: AtomicBool = AtomicBool::new(false);
@@ -408,7 +450,7 @@ def instrument(build, output):
     return replace(build, build_id=identity)
 
 
-def run_fixture(build, output, mode, turns, flags, *options, save_root=None, twitchy=None, glyph=None, light=None, ring=False, targeted_escape=False, bailout=False, hunger=False, questor=False, bleeding=False, area_spell=False, destruction=False, seed=721):
+def run_fixture(build, output, mode, turns, flags, *options, save_root=None, twitchy=None, glyph=None, light=None, ring=False, targeted_escape=False, bailout=False, hunger=False, questor=False, bleeding=False, area_spell=False, destruction=False, morgoth_defence=False, seed=721):
     env = {
         "PATH": os.environ["PATH"], "BORG_IMPL": "rust", "BORG_SHADOW": mode,
         "BORG_TRACK_R_VAULT_FIXTURE": "1", "RUN_TIMEOUT_SECONDS": "120",
@@ -447,9 +489,12 @@ def run_fixture(build, output, mode, turns, flags, *options, save_root=None, twi
     if destruction:
         del env["BORG_TRACK_R_VAULT_FIXTURE"]
         env["BORG_TRACK_R_DESTRUCTION_FIXTURE"] = "1"
+    if morgoth_defence:
+        del env["BORG_TRACK_R_VAULT_FIXTURE"]
+        env["BORG_TRACK_R_MORGOTH_DEFENCE_FIXTURE"] = "1"
     if save_root:
         env["SAVE_ROOT"] = str(save_root)
-    cls = "0" if bailout or hunger or questor or bleeding else "1" if targeted_escape else "3" if destruction else "2"
+    cls = "0" if bailout or hunger or questor or bleeding else "1" if targeted_escape or morgoth_defence else "3" if destruction else "2"
     subprocess.run([build.source / "harness/run.sh", output, str(seed), "0", cls,
                     str(turns), flags, "--", *options], env=env, check=True)
     process = json.loads((output / "process.json").read_text())
@@ -504,7 +549,8 @@ def vault_control(builds, output, diff):
     bleeding = bleeding_control(builds, output / "bleeding", diff)
     area_spell = area_spell_control(builds, output / "area-spell", diff)
     destruction = destruction_control(builds, output / "destruction", diff)
-    return destruction and area_spell and bleeding and questor and hunger and bailout and escape and ring and light and glyph and twitchy and vault
+    morgoth_defence = morgoth_defence_control(builds, output / "morgoth-defence", diff)
+    return morgoth_defence and destruction and area_spell and bleeding and questor and hunger and bailout and escape and ring and light and glyph and twitchy and vault
 
 
 def twitchy_controls(builds, output, diff, origin, start, save_hash):
@@ -871,3 +917,40 @@ def destruction_control(builds, output, diff):
         outcomes[name][arm] = "completion"
     return comparison(paths, builds, diff, output, outcomes, len(ARMS),
                       ("emergency_defence_check", "emergency_defence_projection"))
+
+def morgoth_defence_control(builds, output, diff):
+    origin = output / "origin"
+    start = run_fixture(
+        builds["native"], origin, "off", 1000, "menu,living-save", "-make-fixture", "100", "-near-morgoth",
+        morgoth_defence=True,
+    )
+    if start["stop_reason"] != "fixture" or start["dead"] or start["depth"] != 100:
+        raise ValueError("Morgoth defence control did not create the depth-100 Mage save")
+    save_hash = sha(origin / "final.save")
+    (origin / "save-sha256.txt").write_text(save_hash + "\n")
+
+    name = "morgoth-displacement"
+    paths = {name: {arm: output / arm for arm in ARMS}}
+    outcomes = {name: {}}
+    scores = {}
+    for arm, directory in paths[name].items():
+        result = run_fixture(
+            builds[arm], directory, "off" if arm == "native" else arm, 5000,
+            "menu,keep-load-rng,save=final.save,key-limit=8", "-exact-turns",
+            save_root=origin, morgoth_defence=True,
+        )
+        stderr = (directory / "stderr.log").read_bytes().splitlines()
+        recorded = [line.split()[1:] for line in stderr if line.startswith(b"morgoth-defence-control-result: ")]
+        if (result.get("loaded") is not True or result["loaded_turn"] != start["game_turns"]
+                or result.get("exact_turns") is not True or result["stop_reason"] != "keys"
+                or result["keys"] != 8
+                or read_id(directory / "config.txt").get("save_sha256") != save_hash
+                or len(recorded) != 1):
+            raise ValueError(f"{arm}: expected one simulation of each Morgoth defence")
+        scores[arm] = tuple(map(int, recorded[0]))
+        outcomes[name][arm] = "completion"
+    if len(set(scores.values())) != 1:
+        raise ValueError(f"Morgoth defence scores differ across arms: {scores}")
+    (output / "morgoth-defence-scores.json").write_text(json.dumps(scores, sort_keys=True) + "\n")
+    return comparison(paths, builds, diff, output, outcomes, len(ARMS),
+                      ("morgoth_defence_check", "morgoth_teleport_score", "morgoth_banishment_weight"))

@@ -80,6 +80,8 @@ use crate::track_r::combat::{
 use crate::track_r::defensive_wards::{Check as WardCheck, Score as WardScore};
 use crate::track_r::{defensive_ward_check as check_ward, defensive_ward_score as score_ward};
 use crate::track_r::effects::{observe_combat_scores, Effect, OrderedPairs};
+use crate::track_r::morgoth_defence::Check as MorgothDefence;
+use crate::track_r::{morgoth_defence_check as check_morgoth, morgoth_teleport_score, morgoth_banishment_weight};
 use crate::track_r::banishment::{Check as Banishment, MassProjection};
 use crate::track_r::{banishment_check as check_banishment, mass_banishment_projection};
 use crate::track_r::emergency_defence::{Check as EmergencyDefence, Projection as EmergencyProjection};
@@ -2891,7 +2893,8 @@ fn borg_defend_aux_tele_away_morgoth(st: &mut BorgState) -> i32 {
     let fail_allowed = 40;
 
     /* Only if on level 100 */
-    if tr(st, BI_CDEPTH) != 100 {
+    let depth = tr(st, BI_CDEPTH);
+    if !check_morgoth(MorgothDefence::Depth(depth), depth == 100) {
         return 0;
     }
 
@@ -2912,7 +2915,8 @@ fn borg_defend_aux_tele_away_morgoth(st: &mut BorgState) -> i32 {
 
     /* Do I have the Glyph spell? No good to use TO if I cant build the sea of
      * runes */
-    if tr(st, BI_AGLYPH) < 10 {
+    let glyphs = tr(st, BI_AGLYPH);
+    if !check_morgoth(MorgothDefence::GlyphSupply(glyphs), glyphs >= 10) {
         return 0;
     }
 
@@ -2924,7 +2928,9 @@ fn borg_defend_aux_tele_away_morgoth(st: &mut BorgState) -> i32 {
     /* (see borg_defend_aux_tele_away about borg_temp_n) */
 
     /* Nobody around so dont worry */
-    if st.kills.cnt == 0 && simulating(st) {
+    let empty = st.kills.cnt == 0;
+    let simulation = empty && simulating(st);
+    if !check_morgoth(MorgothDefence::Empty { empty, simulation }, !(empty && simulation)) {
         return 0;
     }
 
@@ -2942,7 +2948,8 @@ fn borg_defend_aux_tele_away_morgoth(st: &mut BorgState) -> i32 {
         }
 
         /* Require current knowledge */
-        if borg_timer(st, kill.when) > 2 {
+        let age = borg_timer(st, kill.when);
+        if !check_morgoth(MorgothDefence::Fresh(age), age <= 2) {
             continue;
         }
 
@@ -2978,7 +2985,9 @@ fn borg_defend_aux_tele_away_morgoth(st: &mut BorgState) -> i32 {
     }
 
     /* No destinations */
-    if st.flow.temp_n == 0 && simulating(st) {
+    let empty = st.flow.temp_n == 0;
+    let simulation = empty && simulating(st);
+    if !check_morgoth(MorgothDefence::Empty { empty, simulation }, !(empty && simulation)) {
         return 0;
     }
 
@@ -2986,13 +2995,8 @@ fn borg_defend_aux_tele_away_morgoth(st: &mut BorgState) -> i32 {
      * If left as bolt, he targets the single most nasty guy.
      * If left as beam, he targets the collection of monsters.
      */
-    let mut p2 =
-        borg_launch_bolt(st, 0, 50, BORG_ATTACK_AWAY_ALL_MORGOTH as i32, max_range(), 0);
-
-    /* Normalize the value a bit */
-    if p2 > 1000 {
-        p2 = 1000;
-    }
+    let value = borg_launch_bolt(st, 0, 50, BORG_ATTACK_AWAY_ALL_MORGOTH as i32, max_range(), 0);
+    let p2 = morgoth_teleport_score(value, if value > 1000 { 1000 } else { value });
 
     /* Reset list */
     reset_lists(st);
@@ -3082,7 +3086,8 @@ fn borg_defend_aux_banishment_morgoth(st: &mut BorgState) -> i32 {
         }
 
         /* Require current knowledge */
-        if borg_timer(st, kill.when) > 2 {
+        let age = borg_timer(st, kill.when);
+        if !check_morgoth(MorgothDefence::Fresh(age), age <= 2) {
             continue;
         }
 
@@ -3104,16 +3109,17 @@ fn borg_defend_aux_banishment_morgoth(st: &mut BorgState) -> i32 {
         }
 
         /* Count the number of monsters too close double*/
-        if engine::distance(st.borg.c, kill.pos) <= 7 {
-            count += 1;
-        }
-
-        /* Count the number of monster on screen */
-        count += 1;
+        let distance = engine::distance(st.borg.c, kill.pos);
+        count += morgoth_banishment_weight(distance, if distance <= 7 { 2 } else { 1 });
     }
 
     /* No destinations */
-    if count <= 7 && simulating(st) {
+    let count_candidate = count;
+    let simulation = count_candidate < 8 && simulating(st);
+    if !check_morgoth(
+        MorgothDefence::ProjectedCount { count: count_candidate, minimum: 8, simulation },
+        !simulation || count_candidate >= 8,
+    ) {
         return 0;
     }
 
@@ -3209,7 +3215,8 @@ fn borg_defend_aux_light_morgoth(st: &mut BorgState) -> i32 {
         }
 
         /* Require current knowledge */
-        if borg_timer(st, kill.when) > 2 {
+        let age = borg_timer(st, kill.when);
+        if !check_morgoth(MorgothDefence::Fresh(age), age <= 2) {
             continue;
         }
 
@@ -3221,7 +3228,8 @@ fn borg_defend_aux_light_morgoth(st: &mut BorgState) -> i32 {
         if engine::distance(st.borg.c, kill.pos) > max_range() {
             continue;
         }
-        if engine::distance(st.borg.c, kill.pos) <= 5 {
+        let distance = engine::distance(st.borg.c, kill.pos);
+        if !check_morgoth(MorgothDefence::LightDistance(distance), distance > 5) {
             continue;
         }
 
@@ -3237,7 +3245,12 @@ fn borg_defend_aux_light_morgoth(st: &mut BorgState) -> i32 {
     }
 
     /* No destinations */
-    if count <= 0 && simulating(st) {
+    let count_candidate = count;
+    let simulation = count_candidate < 1 && simulating(st);
+    if !check_morgoth(
+        MorgothDefence::ProjectedCount { count: count_candidate, minimum: 1, simulation },
+        !simulation || count_candidate >= 1,
+    ) {
         return 0;
     }
 

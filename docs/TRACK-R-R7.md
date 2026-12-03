@@ -110,6 +110,7 @@ and its execution. [R6 issue and pinned replay](https://github.com/diegoami/borg
 | Reactive Teleport Other | `teleport_other.rs` governs danger and reserve thresholds, target-grid eligibility, signed improvement and ordered spell, activation, wand and rod sources. | Preserve targeting list reset order, the double wand lookup, query and effect order, and committed targeting keys. |
 | Reactive Earthquake, Destruction and Teleport Level | `emergency_defence.rs` covers danger and health bands, the earthquake threat-count projection, Destruction score and the unique exclusions for level escape. | Preserve source and landing probe order, committed return scores, and all rune-sea writes. |
 | Mass Banishment and periodic banishment | `banishment.rs` covers danger, strain, signed projection and nasty population thresholds. | Preserve the last qualifying symbol, ordered execution, and the difference between bounded simulated targets and engine-visible removal. |
+| Morgoth displacement and illumination | `morgoth_defence.rs` covers the glyph supply, freshness and distance gates, near-target weighting, simulation minimums and Teleport Other cap. | Preserve projection and source order, list clearing, and each distinct committed and simulated score. |
 | Reactive Blessing and Speed | `reactive_speed.rs` covers the Blessing danger window, unique and summoner adjustments to projected speed danger, and renewable versus scarce speed use. | Preserve effect source order, the temporary speed flag, sequential signed truncation, and the delay and note timing. |
 | `borg_heal` confusion, blindness and mana | `combat_conditions.rs` governs urgent cure eligibility, when a teleport staff takes priority, blindness and mana rolls, and the low-mana danger gate. | The adapter retains ordered device checks, each conditional draw, and the existing treatment sequence and effects. |
 | `borg_heal` poison and wounds | `combat_injury.rs` governs treatment gates, the bleeding draw and ordered remedies. | The adapter borrows mana only at the donor's two sites and restores it at the original failure points. It preserves source effects and their original stopping order. |
@@ -142,7 +143,7 @@ opt-in formula starts, and one start each for town money scumming,
 live town, disabled stores, dungeon trip planning, reserve purchases, and
 learning purchases. It runs eighteen
 Zoo starts at each of the 100,000 and 300,000 turn caps. The same workflow
-requires the sixteen constructed controls listed below. The Zoo catalogue is
+requires the seventeen constructed controls listed below. The Zoo catalogue is
 `207efe2eddf6ea6fb6bf487dd87f08333222d502`. Each suite compares native
 Rust against candidate `check` and `switch`, with exact gameplay
 streams and identical ordered effects between candidate modes. Runnable
@@ -173,7 +174,8 @@ verifies a single questor healing potion and the resulting HP gain. A
 bleeding Warrior save verifies one conditional roll and one treatment. The
 Trance Druid save verifies the signed score and one selected spell cast.
 The Destruction Priest save verifies the projection and committed score
-and one selected Word of Destruction cast.
+and one selected Word of Destruction cast. A depth-100 Mage save
+reaches the reactive Teleport Other and Banishment scoring routes.
 
 The additional local evidence in #195 includes extracted donor
 comparisons of the scoring contributions, temporary logging of full
