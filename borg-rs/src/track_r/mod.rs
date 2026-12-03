@@ -29,6 +29,7 @@ pub(crate) mod reactive_detection;
 pub(crate) mod defensive_position;
 pub(crate) mod defensive_terrain;
 pub(crate) mod throwing;
+pub(crate) mod attack_targets;
 pub(crate) mod departure;
 pub(crate) mod dungeon;
 pub(crate) mod dungeon_checks;
@@ -257,6 +258,7 @@ enum Entry {
     ThrowingScore,
     DefensiveTerrainCheck,
     DefensiveDoorPenalty,
+    AttackTargetCheck,
     DeviceAttackCheck,
     DeviceAttackScore,
     BreathChoice,
@@ -590,6 +592,7 @@ const ENTRIES: &[Entry] = &[
     Entry::ThrowingScore,
     Entry::DefensiveTerrainCheck,
     Entry::DefensiveDoorPenalty,
+    Entry::AttackTargetCheck,
     Entry::DeviceAttackCheck,
     Entry::DeviceAttackScore,
     Entry::BreathChoice,
@@ -925,6 +928,7 @@ impl Entry {
             Self::ThrowingScore => "throwing_score",
             Self::DefensiveTerrainCheck => "defensive_terrain_check",
             Self::DefensiveDoorPenalty => "defensive_door_penalty",
+            Self::AttackTargetCheck => "attack_target_check",
             Self::DeviceAttackCheck => "device_attack_check",
             Self::DeviceAttackScore => "device_attack_score",
             Self::BreathChoice => "breath_choice",
@@ -3274,4 +3278,8 @@ pub(crate) fn defensive_terrain_check(input: defensive_terrain::Check, native: b
 
 pub(crate) fn defensive_door_penalty(input: defensive_terrain::Grid, native: i32) -> i32 {
     decide(Entry::DefensiveDoorPenalty, native, || input.door_penalty(), || format!("\"{input:?}\""))
+}
+
+pub(crate) fn attack_target_check(input: attack_targets::Check, native: bool) -> bool {
+    decide(Entry::AttackTargetCheck, native, || input.matches(), || format!("\"{input:?}\""))
 }
