@@ -33,6 +33,7 @@ pub(crate) mod power;
 pub(crate) mod prepared;
 pub(crate) mod recall;
 pub(crate) mod recovery;
+pub(crate) mod healing_ladder;
 pub(crate) mod cleanup;
 pub(crate) mod use_items;
 pub(crate) mod item_maintenance;
@@ -166,6 +167,8 @@ enum Entry {
     RetreatRoute,
     ThreatSpeed,
     CombatHealing,
+    HealingBand,
+    HealingMethods,
     CombatHealingRoll,
     CombatCure,
     ThreatPressure,
@@ -435,6 +438,8 @@ const ENTRIES: &[Entry] = &[
     Entry::RetreatRoute,
     Entry::ThreatSpeed,
     Entry::CombatHealing,
+    Entry::HealingBand,
+    Entry::HealingMethods,
     Entry::CombatHealingRoll,
     Entry::CombatCure,
     Entry::ThreatPressure,
@@ -706,6 +711,8 @@ impl Entry {
             Self::RetreatRoute => "retreat_route",
             Self::ThreatSpeed => "threat_speed",
             Self::CombatHealing => "combat_healing",
+            Self::HealingBand => "healing_band",
+            Self::HealingMethods => "healing_methods",
             Self::CombatHealingRoll => "combat_healing_roll",
             Self::CombatCure => "combat_cure",
             Self::ThreatPressure => "threat_pressure",
@@ -2777,4 +2784,12 @@ pub(crate) fn level_escape_check(input: level_escape::Check, native: bool) -> bo
 
 pub(crate) fn level_escape_methods(allow_delayed: bool, native: level_escape::Methods) -> level_escape::Methods {
     decide(Entry::LevelEscapeMethods, native, || level_escape::methods(allow_delayed), || allow_delayed.to_string())
+}
+
+pub(crate) fn healing_band(wound: healing_ladder::Wound, band: healing_ladder::Band, native: bool) -> bool {
+    decide(Entry::HealingBand, native, || wound.accepts(band), || format!("\"{band:?}: {wound:?}\""))
+}
+
+pub(crate) fn healing_methods(band: healing_ladder::Band, native: healing_ladder::Methods) -> healing_ladder::Methods {
+    decide(Entry::HealingMethods, native, || healing_ladder::methods(band), || format!("\"{band:?}\""))
 }
