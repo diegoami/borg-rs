@@ -72,6 +72,7 @@ and its execution. [R6 issue and pinned replay](https://github.com/diegoami/borg
 | `borg_check_light_only`, `borg_check_dark_only` | `room_lighting.rs` governs room and wizard cooldowns, the build-specific scan, tile thresholds, and source order for illumination and darkness. | The engine adapter keeps bounded terrain and glow observations in donor order, runs the first successful source, and applies its message, reaction and timer once. |
 | `borg_swap_rings`, `borg_wear_rings` | `rings.rs` governs the town swap window, tight-finger protection, eligible initial candidates, signed rank with later ties, and strict acceptance. | The adapter retains the ordered notice and power trials, restores quantities and the right slot in donor order, and queues each selected wear or removal once. |
 | `borg_wear_recharge` | `wear_recharge.rs` governs which uncharged candidates are eligible and whether the last candidate calls for rest, wear and rest, or neither. | The adapter preserves the rest-safety query and slot lookups, then emits only the selected wear and 75-turn rest keys. The engine owns item observations and the resulting equipment and recharge effects. |
+| `borg_allow_teleport`, `borg_shadow_shift`, `borg_dimension_door` | `targeted_escape.rs` governs teleport restrictions, the Shadow Shift HP threshold, landing eligibility, search extent, and strict danger comparison. | The adapter preserves ordered arena and grid queries, the X-major landing search, the current fear reread, and the selected target, spell, and confirmation key sequence. |
 
 ## Remaining source work
 
@@ -114,7 +115,9 @@ loads the same living depth-65 save for each action and reaches one
 successful wear or refuel. The gate compares gameplay streams and
 verifies the selected two-key queue in both candidate modes. A separate
 Druid save with both fingers empty verifies the initial ring power
-trial's restoration and one successful wear.
+trial's restoration and one successful wear. A Mage save verifies the
+Dimension Door target, the confirmation key, and the engine landing at
+the selected grid.
 
 The additional local evidence in #195 includes extracted donor
 comparisons of the scoring contributions, temporary logging of full

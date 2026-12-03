@@ -65,14 +65,16 @@ def install_fixture(root):
         object_prep(scroll, lookup_kind(TV_SCROLL, sval), 1, MINIMISE);
         fixture_carry(scroll, false);
     }
-    if (getenv("BORG_TRACK_R_VAULT_FIXTURE")) {
+    const char *fixture_spell = getenv("BORG_TRACK_R_VAULT_FIXTURE") ? "Turn Stone to Mud"
+        : getenv("BORG_TRACK_R_TARGETED_ESCAPE_FIXTURE") ? "Dimension Door" : NULL;
+    if (fixture_spell) {
         int book_index, spell_index;
         bool learned = false;
         for (book_index = 0; book_index < player->class->magic.num_books; ++book_index) {
             const struct class_book *book = &player->class->magic.books[book_index];
             for (spell_index = 0; spell_index < book->num_spells; ++spell_index) {
                 const struct class_spell *spell = &book->spells[spell_index];
-                if (streq(spell->name, "Turn Stone to Mud")) {
+                if (streq(spell->name, fixture_spell)) {
                     struct object *book_object = object_new();
                     object_prep(book_object, lookup_kind(book->tval, book->sval), 1, MINIMISE);
                     fixture_carry(book_object, false);
@@ -81,7 +83,7 @@ def install_fixture(root):
                 }
             }
         }
-        if (!learned) quit("vault control requires a class that learns Turn Stone to Mud");
+        if (!learned) quit_fmt("fixture class does not learn %s", fixture_spell);
     }
 ''' + anchor)
     anchor = '\ton_new_level();\n\tif (opt_near_morgoth) {'
@@ -106,6 +108,51 @@ def install_fixture(root):
     if s.count(anchor) != 1:
         raise ValueError(f"{p}: missing or ambiguous fixture insertion point")
     s = s.replace(anchor, anchor + '''
+    if std::env::var_os("BORG_TRACK_R_TARGETED_ESCAPE_FIXTURE").is_some() {
+        use std::sync::atomic::{AtomicBool, Ordering};
+        static ESCAPE_ATTEMPTED: AtomicBool = AtomicBool::new(false);
+        if st.borg.tr(BI_CDEPTH) != 0 && !ESCAPE_ATTEMPTED.swap(true, Ordering::Relaxed) {
+            use crate::headers::list_terrain_h::{FEAT_FLOOR, FEAT_NONE};
+            let origin = st.borg.c;
+            let region = |x: i32, y: i32| ((x / 11) as usize, (y / 11) as usize);
+            let (rx, ry) = region(origin.x, origin.y);
+            let (target_x, target_y) = (origin.x - 14..=origin.x + 14)
+                .flat_map(|x| (origin.y - 14..=origin.y + 14).map(move |y| (x, y)))
+                .find(|&(x, y)| {
+                    engine::square_in_bounds_fully(x, y)
+                        && region(x, y) != (rx, ry)
+                        && u32::from(engine::square_feat(x, y)) == FEAT_FLOOR
+                        && !engine::square_isno_teleport(x, y)
+                        && engine::square_monster_midx(x, y).is_none()
+                })
+                .expect("targeted escape control requires a nearby unoccupied floor in another region");
+            let mut cells = Vec::new();
+            for x in origin.x - 50..origin.x + 50 {
+                for y in origin.y - 50..origin.y + 50 {
+                    if engine::square_in_bounds_fully(x, y) {
+                        let cell = st.cave.grid_mut(x, y);
+                        if u32::from(cell.feat) != FEAT_NONE || (x, y) == (target_x, target_y) {
+                            cells.push((x, y, *cell));
+                            cell.feat = FEAT_NONE as u8;
+                        }
+                    }
+                }
+            }
+            let target = st.cave.grid_mut(target_x, target_y);
+            target.feat = FEAT_FLOOR as u8;
+            target.kill = 0;
+            let fear = st.danger.fear_region[ry][rx];
+            st.danger.fear_region[ry][rx] = 10000;
+            crate::borg_magic::borg_cheat_spells(st);
+            let result = crate::borg_escape::borg_dimension_door(st, 100);
+            st.danger.fear_region[ry][rx] = fear;
+            for (x, y, original) in cells {
+                *st.cave.grid_mut(x, y) = original;
+            }
+            eprintln!("targeted-escape-control: {result} {target_x},{target_y}");
+            if result { return true; }
+        }
+    }
     if std::env::var_os("BORG_TRACK_R_RING_FIXTURE").is_some() {
         use std::sync::atomic::{AtomicBool, Ordering};
         static RING_ATTEMPTED: AtomicBool = AtomicBool::new(false);
@@ -236,7 +283,7 @@ def instrument(build, output):
     return replace(build, build_id=identity)
 
 
-def run_fixture(build, output, mode, turns, flags, *options, save_root=None, twitchy=None, glyph=None, light=None, ring=False):
+def run_fixture(build, output, mode, turns, flags, *options, save_root=None, twitchy=None, glyph=None, light=None, ring=False, targeted_escape=False):
     env = {
         "PATH": os.environ["PATH"], "BORG_IMPL": "rust", "BORG_SHADOW": mode,
         "BORG_TRACK_R_VAULT_FIXTURE": "1", "RUN_TIMEOUT_SECONDS": "120",
@@ -254,9 +301,12 @@ def run_fixture(build, output, mode, turns, flags, *options, save_root=None, twi
     if ring:
         del env["BORG_TRACK_R_VAULT_FIXTURE"]
         env["BORG_TRACK_R_RING_FIXTURE"] = "1"
+    if targeted_escape:
+        del env["BORG_TRACK_R_VAULT_FIXTURE"]
+        env["BORG_TRACK_R_TARGETED_ESCAPE_FIXTURE"] = "1"
     if save_root:
         env["SAVE_ROOT"] = str(save_root)
-    subprocess.run([build.source / "harness/run.sh", output, "721", "0", "2",
+    subprocess.run([build.source / "harness/run.sh", output, "721", "0", "1" if targeted_escape else "2",
                     str(turns), flags, "--", *options], env=env, check=True)
     process = json.loads((output / "process.json").read_text())
     binary_sha = build.build_id["binary_sha256"]
@@ -303,7 +353,8 @@ def vault_control(builds, output, diff):
     glyph = glyph_controls(builds, output / "glyph", diff)
     light = light_controls(builds, output / "light", diff)
     ring = ring_control(builds, output / "ring", diff)
-    return ring and light and glyph and twitchy and vault
+    escape = targeted_escape_control(builds, output / "targeted-escape", diff)
+    return escape and ring and light and glyph and twitchy and vault
 
 
 def twitchy_controls(builds, output, diff, origin, start, save_hash):
@@ -436,3 +487,35 @@ def ring_control(builds, output, diff):
         outcomes[name][arm] = "completion"
     return comparison(paths, builds, diff, output, outcomes, len(ARMS), ("ring_score",),
                       required_effects=("ring_trial", "ring_change_Wear"))
+
+def targeted_escape_control(builds, output, diff):
+    origin = output / "origin"
+    start = run_fixture(builds["native"], origin, "off", 1000, "menu,living-save", "-make-fixture", "65",
+                        targeted_escape=True)
+    if start["stop_reason"] != "fixture" or start["dead"] or start["depth"] != 65:
+        raise ValueError("targeted escape control did not create a living depth-65 save")
+    save_hash = sha(origin / "final.save")
+    (origin / "save-sha256.txt").write_text(save_hash + "\n")
+    name = "dimension-door"
+    paths = {name: {arm: output / arm for arm in ARMS}}
+    outcomes = {name: {}}
+    for arm, directory in paths[name].items():
+        result = run_fixture(
+            builds[arm], directory, "off" if arm == "native" else arm, 5000,
+            "menu,keep-load-rng,save=final.save,key-limit=24", "-exact-turns",
+            save_root=origin, targeted_escape=True,
+        )
+        steps = [line.split()[1] for line in (directory / "state.log").read_bytes().splitlines()]
+        marker = b"targeted-escape-control: true "
+        targets = [line.removeprefix(marker)
+                   for line in (directory / "stderr.log").read_bytes().splitlines() if line.startswith(marker)]
+        if (result.get("loaded") is not True or result["loaded_turn"] != start["game_turns"]
+                or result.get("exact_turns") is not True or result["stop_reason"] != "keys"
+                or result["keys"] != 24
+                or read_id(directory / "config.txt").get("save_sha256") != save_hash
+                or (directory / "messages.log").read_bytes().count(b"# Casting Dimension Door ") != 1
+                or len(targets) != 1 or targets[0] not in steps or steps[0] == targets[0]):
+            raise ValueError(f"{arm}: expected one successful Dimension Door landing from the common save")
+        outcomes[name][arm] = "completion"
+    return comparison(paths, builds, diff, output, outcomes, len(ARMS), ("targeted_escape_check",),
+                      required_effects=("targeted_escape",))

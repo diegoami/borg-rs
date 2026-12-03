@@ -46,6 +46,7 @@ use crate::headers::ui_event_h::keycode_t;
 use crate::headers::z_type_h::loc;
 use crate::state::BorgState;
 use crate::track_r::effects::{Effect, OrderedPairs};
+use crate::track_r::targeted_escape::{Check as TargetedEscapeCheck, SEARCH_RANGE};
 use crate::track_r::escape::{
     self, CastingRisk, CriticalEscapePlan, DirectEscape, EmergencyCast, EmergencyPlan, EscapeThreshold,
     LandingRisk, StandardEscapePlan, StandardEscapeStage,
@@ -540,28 +541,20 @@ fn borg_escape_stair(st: &mut BorgState) -> bool {
 
 /// Is teleport currently allowed
 pub fn borg_allow_teleport(st: &mut BorgState) -> bool {
-    // No teleporting in arena levels
-    if engine::player_arena_level() {
-        return false;
-    }
-
-    // Check for a no teleport grid
-    if engine::square_isno_teleport(st.borg.c.x, st.borg.c.y) {
-        return false;
-    }
-
-    // Check for a no teleport curse
-    if st.borg.tr(BI_CRSNOTEL) != 0 {
-        return false;
-    }
-
-    true
+    let arena = engine::player_arena_level();
+    let forbidden_grid = !arena && engine::square_isno_teleport(st.borg.c.x, st.borg.c.y);
+    let cursed = !arena && !forbidden_grid && st.borg.tr(BI_CRSNOTEL) != 0;
+    crate::track_r::targeted_escape_check(
+        TargetedEscapeCheck::Teleport { arena, forbidden_grid, cursed },
+        !arena && !forbidden_grid && !cursed,
+    )
 }
 
 /// short range teleport + pain
 pub fn borg_shadow_shift(st: &mut BorgState, allow_fail: i32) -> bool {
     // disallow if hp too low
-    if st.borg.tr(BI_CURHP) < 12 {
+    let hp = st.borg.tr(BI_CURHP);
+    if !crate::track_r::targeted_escape_check(TargetedEscapeCheck::ShadowShift { hp }, hp >= 12) {
         return false;
     }
     borg_spell_fail(st, SHADOW_SHIFT, allow_fail)
@@ -569,9 +562,6 @@ pub fn borg_shadow_shift(st: &mut BorgState, allow_fail: i32) -> bool {
 
 /// medium range teleport
 pub fn borg_dimension_door(st: &mut BorgState, allow_fail: i32) -> bool {
-    // for now keep the range at under 50, for performance
-    let range = 50;
-
     // Require ability (right now)
     if !borg_spell_okay_fail(st, DIMENSION_DOOR, allow_fail) {
         return false;
@@ -588,8 +578,8 @@ pub fn borg_dimension_door(st: &mut BorgState, allow_fail: i32) -> bool {
     let mut best = loc { x: 0, y: 0 };
 
     // Pick a location
-    for x_off in -range..range {
-        for y_off in -range..range {
+    for x_off in -SEARCH_RANGE..SEARCH_RANGE {
+        for y_off in -SEARCH_RANGE..SEARCH_RANGE {
             let t_x = st.borg.c.x + x_off;
             let t_y = st.borg.c.y + y_off;
 
@@ -605,16 +595,22 @@ pub fn borg_dimension_door(st: &mut BorgState, allow_fail: i32) -> bool {
              * game moves the player elsewhere when the target is not a
              * legal landing grid (better-borg-c milestone8 patch 0086) */
             let ag = st.cave.grid(t_x, t_y);
-            if u32::from(ag.feat) == FEAT_NONE
-                || u32::from(ag.feat) == FEAT_LAVA
-                || !borg_cave_floor_grid(ag)
-                || ag.kill != 0
-            {
+            let feat = u32::from(ag.feat);
+            let lava = feat == FEAT_LAVA;
+            let known_floor = feat != FEAT_NONE && !lava && borg_cave_floor_grid(ag);
+            let occupied = known_floor && ag.kill != 0;
+            if !crate::track_r::targeted_escape_check(
+                TargetedEscapeCheck::Landing { known_floor, lava, occupied },
+                known_floor && !occupied,
+            ) {
                 continue;
             }
 
             let d = borg_danger(st, t_y, t_x, 2, true, false);
-            if d < best_d {
+            if crate::track_r::targeted_escape_check(
+                TargetedEscapeCheck::Improves { danger: d, best_danger: best_d },
+                d < best_d,
+            ) {
                 best_d = d;
                 best.x = t_x;
                 best.y = t_y;
@@ -622,13 +618,21 @@ pub fn borg_dimension_door(st: &mut BorgState, allow_fail: i32) -> bool {
         }
     }
 
-    if best_d < region(st) {
+    let best_danger = region(st);
+    if crate::track_r::targeted_escape_check(
+        TargetedEscapeCheck::Improves { danger: best_d, best_danger },
+        best_d < best_danger,
+    ) {
         borg_target(st, best, false);
-
         borg_spell(st, DIMENSION_DOOR);
 
-        // pick target
-        borg_keypress(st, key(b'5'));
+        let position = crate::track_r::observing().then(|| st.io.queued_position());
+        let key = key(b'5');
+        borg_keypress(st, key);
+        if let Some(position) = position {
+            let queue_matches = st.io.queued_since(position).eq([key]);
+            crate::track_r::observe(Effect::TargetedEscape { x: best.x, y: best.y, queue_matches });
+        }
         return true;
     }
     false

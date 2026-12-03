@@ -65,6 +65,7 @@ ENTRIES = (
     "glyph_flow_check", "glyph_center", "glyph_rim", "glyph_methods",
     "local_direction", "local_shop_entry", "shoot_scoot_check",
     "detection_eligibility", "detection_order", "detection_needed", "detection_sources",
+    "targeted_escape_check",
     "wear_recharge_candidate", "wear_recharge_action",
     "ring_check", "ring_swap", "ring_score",
     "room_light_check", "room_light_scan", "room_light_sources",
@@ -424,7 +425,7 @@ def effect_receipt(path, policy_calls):
                            "secret_door_flow_attempt", "secret_door_flow_commit", "secret_door_search",
                            "twitchy_direction", "twitchy_keys", "twitchy_rest", "twitchy_move",
                            "glyph_created", "glyph_flow_attempt", "glyph_flow_commit", "shop_reentry",
-                           "wear_recharge_Rest", "wear_recharge_WearAndRest",
+                           "targeted_escape", "wear_recharge_Rest", "wear_recharge_WearAndRest",
                            "ring_trial", "ring_swap_trial", "ring_change_Loose", "ring_change_Tight", "ring_change_Wear",
                            "room_lighting_WizardLight", "room_lighting_Light", "room_lighting_Darkness",
                            "panel_detection_General", "panel_detection_Monsters", "panel_detection_TrapsDoorsStairs",
@@ -727,6 +728,12 @@ def effect_receipt(path, policy_calls):
                         or any(row["event"] != kind for row in move)
                         or move[0]["step"] != move[2]["step"]):
                     raise ValueError(f"{path}: invalid caution movement effect order")
+                counts[kind] += 1
+            elif kind == "targeted_escape":
+                if (type(event.get("x")) is not int or event["x"] <= 0
+                        or type(event.get("y")) is not int or event["y"] <= 0
+                        or event.get("queue_matches") is not True):
+                    raise ValueError(f"{path}: invalid targeted escape")
                 counts[kind] += 1
             elif kind == "wear_recharge":
                 if event.get("queue_matches") is not True:
