@@ -336,9 +336,28 @@ fn literal_keys(cmd: Command) -> Option<Vec<keycode_t>> {
 }
 
 /// Queue the keys of one command (the executor).
-pub fn borg_execute(st: &mut BorgState, cmd: Command) {
-    for k in command_keys(cmd) {
-        borg_keypress(st, k);
+pub fn borg_execute(st: &BorgState, cmd: Command) {
+    st.cmds.0.borrow_mut().push_back(cmd);
+}
+
+/// The commands decided and not yet queued as keys (Track O, O6): deciding
+/// code records them with [`borg_execute`], which only needs the state to
+/// read; [`apply_commands`] queues their keys, in order, before anything
+/// reads or clears the key queue and before the Borg returns to the
+/// engine or lends it the state.
+#[derive(Default)]
+pub struct CommandLog(std::cell::RefCell<std::collections::VecDeque<Command>>);
+
+/// Queue the keys of the commands recorded so far, in order (each as the
+/// donor's call site queued them, through `borg_keypress`).
+pub fn apply_commands(st: &mut BorgState) {
+    // Taken all at once: `borg_keypress` applies pending commands first,
+    // and finds none.
+    let cmds = std::mem::take(&mut *st.cmds.0.borrow_mut());
+    for cmd in cmds {
+        for k in command_keys(cmd) {
+            borg_keypress(st, k);
+        }
     }
 }
 

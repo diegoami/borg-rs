@@ -297,6 +297,7 @@ pub fn borg_note_bytes(log: &NoteLog, what: &[u8]) {
 
 /// Add a keypress to the queue (`borg_keypress`).
 pub fn borg_keypress(st: &mut BorgState, k: keycode_t) -> i32 {
+    crate::borg_execute::apply_commands(st);
     if k == 0 {
         borg_note(&st.log, " & Key * *BAD KEY * *");
         return -1;
@@ -350,6 +351,7 @@ pub fn borg_save_keypress(st: &mut BorgState, kp: keypress) -> keypress {
 
 /// Get (and maybe take) the next queued key, 0 if none (`borg_inkey`).
 pub fn borg_inkey(st: &mut BorgState, take: bool) -> keycode_t {
+    crate::borg_execute::apply_commands(st);
     let io = &mut st.io;
     if io.key_head == io.key_tail {
         return 0;
@@ -367,6 +369,7 @@ pub fn borg_inkey(st: &mut BorgState, take: bool) -> keycode_t {
 
 /// Forget all queued keys (`borg_flush`).
 pub fn borg_flush(st: &mut BorgState) {
+    crate::borg_execute::apply_commands(st);
     st.io.key_tail = st.io.key_head;
     st.io.queued_direction = 0;
 }

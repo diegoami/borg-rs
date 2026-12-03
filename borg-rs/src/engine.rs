@@ -114,6 +114,7 @@ pub(crate) fn enter<R>(f: impl FnOnce(&mut BorgState) -> R) -> R {
     // before those of the entry it interrupted.
     let saved_notes = st.log.suspend();
     let r = f(st);
+    crate::borg_execute::apply_commands(st);
     crate::borg_io::flush_notes(st);
     st.log.resume(saved_notes);
     // SAFETY: as above.
@@ -128,8 +129,9 @@ pub(crate) fn enter<R>(f: impl FnOnce(&mut BorgState) -> R) -> R {
 /// Run an engine call that may enter the Borg again (see above) with the
 /// caller's state lent to that entry.
 fn lend<R>(st: &mut BorgState, f: impl FnOnce() -> R) -> R {
-    // The notes made so far are shown before the engine call (Track O, O6;
-    // see `borg_io::NoteLog`).
+    // The commands decided so far are queued and the notes made so far are
+    // shown before the engine call (Track O, O6; see `borg_io::NoteLog`).
+    crate::borg_execute::apply_commands(st);
     crate::borg_io::flush_notes(st);
     let p: *mut BorgState = st;
     // SAFETY: engine thread only; see `enter`.
