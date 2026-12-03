@@ -79,7 +79,8 @@ def install_fixture(root):
     }
     const char *fixture_spell = getenv("BORG_TRACK_R_VAULT_FIXTURE") ? "Turn Stone to Mud"
         : getenv("BORG_TRACK_R_TARGETED_ESCAPE_FIXTURE") ? "Dimension Door"
-        : getenv("BORG_TRACK_R_AREA_SPELL_FIXTURE") ? "Trance" : NULL;
+        : getenv("BORG_TRACK_R_AREA_SPELL_FIXTURE") ? "Trance"
+        : getenv("BORG_TRACK_R_DESTRUCTION_FIXTURE") ? "Word of Destruction" : NULL;
     if (fixture_spell) {
         int book_index, spell_index;
         bool learned = false;
@@ -135,12 +136,41 @@ def install_fixture(root):
     s = s.replace(anchor, "pub(crate) " + anchor, 1)
     p.write_text(s)
 
+    p = root / "borg-rs/src/borg_fight_defend.rs"
+    s = p.read_text()
+    anchor = "fn borg_defend_aux_destruction(st: &mut BorgState, p1: i32) -> i32 {"
+    if s.count(anchor) != 1:
+        raise ValueError(f"{p}: missing or ambiguous fixture destruction entry")
+    p.write_text(s.replace(anchor, "pub(crate) " + anchor, 1))
+
     p = root / "borg-rs/src/borg_think_dungeon.rs"
     s = p.read_text()
     anchor = 'pub fn borg_think_dungeon(st: &mut BorgState) -> bool {'
     if s.count(anchor) != 1:
         raise ValueError(f"{p}: missing or ambiguous fixture insertion point")
     s = s.replace(anchor, anchor + '''
+    if std::env::var_os("BORG_TRACK_R_DESTRUCTION_FIXTURE").is_some() {
+        use std::sync::atomic::{AtomicBool, Ordering};
+        static DESTRUCTION_ATTEMPTED: AtomicBool = AtomicBool::new(false);
+        if st.borg.tr(BI_CDEPTH) != 0 && !DESTRUCTION_ATTEMPTED.swap(true, Ordering::Relaxed) {
+            use crate::borg_headers::borg_trait_h::BI_CURHP;
+            crate::borg_magic::borg_cheat_spells(st);
+            let hp = st.borg.tr(BI_CURHP);
+            let avoidance = st.borg.avoidance;
+            let simulation = st.traits.simulate;
+            st.borg.trait_[BI_CURHP as usize] = hp.min(250);
+            st.borg.avoidance = 100;
+            st.traits.simulate = true;
+            let score = crate::borg_fight_defend::borg_defend_aux_destruction(st, 3000);
+            st.traits.simulate = false;
+            let result = crate::borg_fight_defend::borg_defend_aux_destruction(st, 3000);
+            st.traits.simulate = simulation;
+            st.borg.avoidance = avoidance;
+            st.borg.trait_[BI_CURHP as usize] = hp;
+            eprintln!("destruction-control-result: {score} {result}");
+            return true;
+        }
+    }
     if std::env::var_os("BORG_TRACK_R_AREA_SPELL_FIXTURE").is_some() {
         use std::sync::atomic::{AtomicBool, Ordering};
         static AREA_SPELL_ATTEMPTED: AtomicBool = AtomicBool::new(false);
@@ -378,7 +408,7 @@ def instrument(build, output):
     return replace(build, build_id=identity)
 
 
-def run_fixture(build, output, mode, turns, flags, *options, save_root=None, twitchy=None, glyph=None, light=None, ring=False, targeted_escape=False, bailout=False, hunger=False, questor=False, bleeding=False, area_spell=False, seed=721):
+def run_fixture(build, output, mode, turns, flags, *options, save_root=None, twitchy=None, glyph=None, light=None, ring=False, targeted_escape=False, bailout=False, hunger=False, questor=False, bleeding=False, area_spell=False, destruction=False, seed=721):
     env = {
         "PATH": os.environ["PATH"], "BORG_IMPL": "rust", "BORG_SHADOW": mode,
         "BORG_TRACK_R_VAULT_FIXTURE": "1", "RUN_TIMEOUT_SECONDS": "120",
@@ -414,9 +444,12 @@ def run_fixture(build, output, mode, turns, flags, *options, save_root=None, twi
     if area_spell:
         del env["BORG_TRACK_R_VAULT_FIXTURE"]
         env["BORG_TRACK_R_AREA_SPELL_FIXTURE"] = "1"
+    if destruction:
+        del env["BORG_TRACK_R_VAULT_FIXTURE"]
+        env["BORG_TRACK_R_DESTRUCTION_FIXTURE"] = "1"
     if save_root:
         env["SAVE_ROOT"] = str(save_root)
-    cls = "0" if bailout or hunger or questor or bleeding else "1" if targeted_escape else "2"
+    cls = "0" if bailout or hunger or questor or bleeding else "1" if targeted_escape else "3" if destruction else "2"
     subprocess.run([build.source / "harness/run.sh", output, str(seed), "0", cls,
                     str(turns), flags, "--", *options], env=env, check=True)
     process = json.loads((output / "process.json").read_text())
@@ -470,7 +503,8 @@ def vault_control(builds, output, diff):
     questor = questor_control(builds, output / "questor", diff)
     bleeding = bleeding_control(builds, output / "bleeding", diff)
     area_spell = area_spell_control(builds, output / "area-spell", diff)
-    return area_spell and bleeding and questor and hunger and bailout and escape and ring and light and glyph and twitchy and vault
+    destruction = destruction_control(builds, output / "destruction", diff)
+    return destruction and area_spell and bleeding and questor and hunger and bailout and escape and ring and light and glyph and twitchy and vault
 
 
 def twitchy_controls(builds, output, diff, origin, start, save_hash):
@@ -806,3 +840,34 @@ def area_spell_control(builds, output, diff):
         raise ValueError(f"Trance score differed across arms: {scores}")
     (output / "trance-scores.json").write_text(json.dumps(scores, sort_keys=True) + "\n")
     return comparison(paths, builds, diff, output, outcomes, len(ARMS), ("area_spell_cost",))
+
+def destruction_control(builds, output, diff):
+    origin = output / "origin"
+    start = run_fixture(builds["native"], origin, "off", 1000, "menu,living-save", "-make-fixture", "5",
+                        destruction=True, seed=722)
+    if start["stop_reason"] != "fixture" or start["dead"] or start["depth"] != 5:
+        raise ValueError("destruction control did not create the depth-5 Priest save")
+    save_hash = sha(origin / "final.save")
+    (origin / "save-sha256.txt").write_text(save_hash + "\n")
+
+    name = "word-of-destruction"
+    paths = {name: {arm: output / arm for arm in ARMS}}
+    outcomes = {name: {}}
+    for arm, directory in paths[name].items():
+        result = run_fixture(
+            builds[arm], directory, "off" if arm == "native" else arm, 5000,
+            "menu,keep-load-rng,save=final.save,key-limit=6", "-exact-turns",
+            save_root=origin, destruction=True, seed=722,
+        )
+        messages = (directory / "messages.log").read_bytes()
+        stderr = (directory / "stderr.log").read_bytes()
+        if (result.get("loaded") is not True or result["loaded_turn"] != start["game_turns"]
+                or result.get("exact_turns") is not True or result["stop_reason"] != "keys"
+                or result["keys"] != 6
+                or read_id(directory / "config.txt").get("save_sha256") != save_hash
+                or stderr.count(b"destruction-control-result: 3000 500\n") != 1
+                or messages.count(b"# Casting Word of Destruction") != 1):
+            raise ValueError(f"{arm}: expected one Destruction cast and scores 3000 and 500")
+        outcomes[name][arm] = "completion"
+    return comparison(paths, builds, diff, output, outcomes, len(ARMS),
+                      ("emergency_defence_check", "emergency_defence_projection"))

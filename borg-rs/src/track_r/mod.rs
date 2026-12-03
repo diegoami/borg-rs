@@ -22,6 +22,7 @@ pub(crate) mod projectile_path;
 pub(crate) mod projectile_control;
 pub(crate) mod special_melee;
 pub(crate) mod teleport_other;
+pub(crate) mod emergency_defence;
 pub(crate) mod departure;
 pub(crate) mod dungeon;
 pub(crate) mod dungeon_checks;
@@ -231,6 +232,8 @@ enum Entry {
     TeleportOtherCheck,
     TeleportOtherFailure,
     TeleportOtherSources,
+    EmergencyDefenceCheck,
+    EmergencyDefenceProjection,
     DeviceAttackCheck,
     DeviceAttackScore,
     BreathChoice,
@@ -546,6 +549,8 @@ const ENTRIES: &[Entry] = &[
     Entry::TeleportOtherCheck,
     Entry::TeleportOtherFailure,
     Entry::TeleportOtherSources,
+    Entry::EmergencyDefenceCheck,
+    Entry::EmergencyDefenceProjection,
     Entry::DeviceAttackCheck,
     Entry::DeviceAttackScore,
     Entry::BreathChoice,
@@ -863,6 +868,8 @@ impl Entry {
             Self::TeleportOtherCheck => "teleport_other_check",
             Self::TeleportOtherFailure => "teleport_other_failure",
             Self::TeleportOtherSources => "teleport_other_sources",
+            Self::EmergencyDefenceCheck => "emergency_defence_check",
+            Self::EmergencyDefenceProjection => "emergency_defence_projection",
             Self::DeviceAttackCheck => "device_attack_check",
             Self::DeviceAttackScore => "device_attack_score",
             Self::BreathChoice => "breath_choice",
@@ -3129,4 +3136,12 @@ pub(crate) fn teleport_other_failure(danger: i32, avoidance: i32, native: i32) -
 
 pub(crate) fn teleport_other_sources(native: teleport_other::Sources) -> teleport_other::Sources {
     decide(Entry::TeleportOtherSources, native, teleport_other::sources, || "null".into())
+}
+
+pub(crate) fn emergency_defence_check(input: emergency_defence::Check, native: bool) -> bool {
+    decide(Entry::EmergencyDefenceCheck, native, || input.allowed(), || format!("\"{input:?}\""))
+}
+
+pub(crate) fn emergency_defence_projection(input: emergency_defence::Projection, native: i32) -> i32 {
+    decide(Entry::EmergencyDefenceProjection, native, || input.adjusted(), || format!("\"{input:?}\""))
 }
