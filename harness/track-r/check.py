@@ -28,7 +28,7 @@ ENTRIES = (
     "fear_weight", "regional_fear_limit",
     "player_cadence", "monster_moves",
     "recovery_risk", "recovery_roll", "healing_rest", "mana_rest",
-    "escape_casting_risk", "escape_threshold", "landing_risk", "escape_tier", "escape_spacing_check", "escape_stair_proximity", "desperate_stairs", "retreat_step",
+    "escape_casting_risk", "escape_threshold", "landing_risk", "escape_landing_check", "escape_tier", "escape_spacing_check", "escape_stair_proximity", "desperate_stairs", "retreat_step",
     "caution_move", "emergency_escape", "rest_need", "cheap_recovery", "later_recovery",
     "rod_rest", "reduced_blow", "blow_hit_chance", "elemental_blow", "status_blow", "loss_blow",
     "blow_armor", "impact_blow", "elemental_spell", "summon_threat",

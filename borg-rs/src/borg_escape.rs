@@ -46,6 +46,8 @@ use crate::headers::ui_event_h::keycode_t;
 use crate::headers::z_type_h::loc;
 use crate::state::BorgState;
 use crate::track_r::effects::{Effect, OrderedPairs};
+use crate::track_r::escape_landing::{ATTEMPTS, Check as Landing, PHASE_RANGE, TELEPORT_RANGE, TRIALS};
+use crate::track_r::escape_landing_check as check_landing;
 use crate::track_r::escape_tiers::{Threat as EscapeThreat, Tier as EscapeTier};
 use crate::track_r::escape_spacing::Check as Spacing;
 use crate::track_r::escape_spacing_check as check_spacing;
@@ -303,13 +305,13 @@ fn count_scary(
 
     // Simulate 100 attempts
     let mut n = 0;
-    for _k in 0..100 {
+    for _ in 0..TRIALS {
         let mut x = 0;
         let mut y = 0;
 
         // Pick a location
         let mut i = 0;
-        while i < 100 {
+        while i < ATTEMPTS {
             // Pick a (possibly illegal) location
             loop {
                 y = rand_spread(st.borg.c.y, dis);
@@ -318,13 +320,16 @@ fn count_scary(
                     draws.record(y, x);
                 }
                 let d = engine::distance(st.borg.c, loc { x, y });
-                if d >= min && d <= dis {
+                if check_landing(Landing::Distance { distance: d, extent: dis }, d >= min && d <= dis) {
                     break;
                 }
             }
 
             // Ignore illegal locations
-            if y <= 0 || y >= AUTO_MAX_Y - 1 || x <= 0 || x >= AUTO_MAX_X - 1 {
+            if !check_landing(
+                Landing::Interior { x, y, width: AUTO_MAX_X, height: AUTO_MAX_Y },
+                y > 0 && y < AUTO_MAX_Y - 1 && x > 0 && x < AUTO_MAX_X - 1,
+            ) {
                 i += 1;
                 continue;
             }
@@ -339,20 +344,10 @@ fn count_scary(
                 continue;
             }
 
-            // Skip walls
-            if !borg_cave_floor_bold(st, y, x) {
-                i += 1;
-                continue;
-            }
-
-            // Skip monsters
-            if g.kill != 0 {
-                i += 1;
-                continue;
-            }
-
-            // Skip webs
-            if g.web {
+            let floor = borg_cave_floor_bold(st, y, x);
+            let occupied = g.kill != 0;
+            let web = g.web;
+            if check_landing(Landing::Blocked { floor, occupied, web }, !floor || occupied || web) {
                 i += 1;
                 continue;
             }
@@ -361,17 +356,13 @@ fn count_scary(
             break;
         }
 
-        // If low level, unknown squares are scary
-        if u32::from(st.cave.grid(ag.0, ag.1).feat) == FEAT_NONE && st.borg.tr(BI_MAXHP) < 30 {
-            n += 1;
-            continue;
-        }
-
-        // No location
-        // in the real code it would keep trying but here we should
-        // assume that there is unknown spots that you would be able
-        // to go but may be dangerous.
-        if i >= 100 {
+        // Preserve the final observed grid even if all attempts were rejected.
+        let unknown = u32::from(st.cave.grid(ag.0, ag.1).feat) == FEAT_NONE;
+        let max_hp = if unknown { st.borg.tr(BI_MAXHP) } else { 0 };
+        if check_landing(
+            Landing::Unreliable { unknown, max_hp, attempts: i },
+            (unknown && max_hp < 30) || i >= 100,
+        ) {
             n += 1;
             continue;
         }
@@ -380,7 +371,8 @@ fn count_scary(
         let p = borg_danger(st, y, x, turns, true, false);
 
         // if *very* scary, do not allow jumps at all
-        if p > st.borg.tr(BI_CURHP) {
+        let hp = st.borg.tr(BI_CURHP);
+        if check_landing(Landing::Fatal { danger: p, hp }, p > hp) {
             n += 1;
         }
     }
@@ -393,12 +385,13 @@ fn count_scary(
 /// Help determine if PHASE_DOOR seems like a good idea
 pub fn borg_safe_to_phase(st: &mut BorgState, emergency: i32, turns: i32) -> bool {
     // must have the ability
-    if st.borg.tr(BI_APHASE) == 0 {
+    let phase_or_teleport = st.borg.tr(BI_APHASE);
+    if !check_landing(Landing::Supplies { phase_or_teleport, escape: 0 }, phase_or_teleport != 0) {
         return false;
     }
 
     // Skip unknown grids
-    let n = count_scary(st, 10, turns, |st, x, y| {
+    let n = count_scary(st, PHASE_RANGE, turns, |st, x, y| {
         u32::from(st.cave.grid(x, y).feat) == FEAT_NONE
     });
 
@@ -423,19 +416,27 @@ pub fn borg_caution_teleport(st: &mut BorgState, emergency: i32, turns: i32) -> 
     let q_y = st.core.w_y / borg_panel_hgt();
 
     // must have the ability
-    if st.borg.tr(BI_ATELEPORT) == 0 && st.borg.tr(BI_AESCAPE) == 0 {
+    let phase_or_teleport = st.borg.tr(BI_ATELEPORT);
+    let escape = if phase_or_teleport == 0 { st.borg.tr(BI_AESCAPE) } else { 0 };
+    if !check_landing(
+        Landing::Supplies { phase_or_teleport, escape },
+        phase_or_teleport != 0 || escape != 0,
+    ) {
         return false;
     }
 
     // Skip unknown grids if explored, or been on level for a while,
     // otherwise, consider ok
-    let n = count_scary(st, 100, turns, |st, x, y| {
-        u32::from(st.cave.grid(x, y).feat) == FEAT_NONE
-            && ((detect_wall(st, q_y, q_x)
-                && detect_wall(st, q_y, q_x + 1)
-                && detect_wall(st, q_y + 1, q_x)
-                && detect_wall(st, q_y + 1, q_x + 1))
-                || borg_timer(st, st.borg.time.level) > 2000)
+    let n = count_scary(st, TELEPORT_RANGE, turns, |st, x, y| {
+        if u32::from(st.cave.grid(x, y).feat) != FEAT_NONE {
+            return false;
+        }
+        let detected = detect_wall(st, q_y, q_x)
+            && detect_wall(st, q_y, q_x + 1)
+            && detect_wall(st, q_y + 1, q_x)
+            && detect_wall(st, q_y + 1, q_x + 1);
+        let age = if detected { 0 } else { borg_timer(st, st.borg.time.level) };
+        check_landing(Landing::TeleportUnknown { detected, age }, detected || age > 2000)
     });
 
     // Too much danger
