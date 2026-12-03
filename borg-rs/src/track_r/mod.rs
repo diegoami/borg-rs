@@ -238,6 +238,7 @@ enum Entry {
     ProjectileUnmapped,
     ProjectileMiss,
     ProjectileStoppedScore,
+    ProjectileCollateral,
     RangedTarget,
     AmmoChoice,
     SpellCost,
@@ -543,6 +544,7 @@ const ENTRIES: &[Entry] = &[
     Entry::ProjectileUnmapped,
     Entry::ProjectileMiss,
     Entry::ProjectileStoppedScore,
+    Entry::ProjectileCollateral,
     Entry::RangedTarget,
     Entry::AmmoChoice,
     Entry::SpellCost,
@@ -850,6 +852,7 @@ impl Entry {
             Self::ProjectileUnmapped => "projectile_unmapped",
             Self::ProjectileMiss => "projectile_miss",
             Self::ProjectileStoppedScore => "projectile_stopped_score",
+            Self::ProjectileCollateral => "projectile_collateral",
             Self::RangedTarget => "ranged_target",
             Self::AmmoChoice => "ammo_choice",
             Self::SpellCost => "spell_cost",
@@ -3054,4 +3057,8 @@ pub(crate) fn projectile_stopped_score(radius: i32, partial: i32, native: i32) -
     decide(Entry::ProjectileStoppedScore, native, || projectile_path::stopped_score(radius, partial), || {
         format!("[{radius},{partial}]")
     })
+}
+
+pub(crate) fn projectile_collateral(input: projectile_path::Collateral, native: i32) -> i32 {
+    decide(Entry::ProjectileCollateral, native, || input.penalty(), || format!("\"{input:?}\""))
 }
