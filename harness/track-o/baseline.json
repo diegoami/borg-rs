@@ -157,7 +157,7 @@
     ]
   },
   "measures": {
-    "engine_in_borg": 381,
+    "engine_in_borg": 369,
     "engine_rng": 33,
     "fn_mut_state": 511,
     "fn_ref_state": 451,

@@ -4,6 +4,7 @@ use crate::borg_town_solve::{Choice, Group, GroupKey};
 use crate::borg_town_stock::{Candidate, Stock};
 use crate::headers::list_tvals_h::{TV_ARROW, TV_BOLT, TV_SHOT};
 use crate::state::BorgState;
+use crate::game_view::{ObjectAt, ObjectQuery};
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Packing {
@@ -29,8 +30,8 @@ impl Packing {
         let block = i64::from(crate::knowledge::z_info().quiver_slot_size).max(1);
         let mut classes = BTreeMap::<u16, i64>::new();
         for c in stock.candidates.iter().filter(|c| ammo(c.tval)) {
-            let room = crate::engine::store_stock(&st.access, usize::from(c.shop))
-                .get(usize::from(c.slot)).map_or(0, |o| i64::from(o.quiver_stack_room()));
+            let room = st.game.objects.get(ObjectAt::Ware(usize::from(c.shop), usize::from(c.slot)), ObjectQuery::QuiverStackRoom)
+                .map_or(0, |a| i64::from(a.number()));
             if room == 0 && c.slots_cost == 0 { continue; }
             classes.entry(c.class).and_modify(|v| *v = (*v).min(room)).or_insert(room);
         }

@@ -86,11 +86,12 @@ fn is_unknown(st: &BorgState, item: &crate::borg_headers::borg_item_h::borg_item
 fn learning_key(st: &BorgState, slot: usize) -> Vec<u8> {
     let wield = crate::borg_item::inven_wield() as usize;
     let quiver = crate::borg_item::quiver_start() as usize;
-    let obj = if slot < wield { crate::engine::inven_object(&st.access, slot) }
-        else if slot < quiver { crate::engine::equip_object(&st.access, slot - wield) }
-        else { crate::engine::quiver_object(&st.access, slot - quiver) };
+    use crate::game_view::{ObjectAnswer, ObjectAt, ObjectQuery};
+    let at = if slot < wield { ObjectAt::Pack(slot) }
+        else if slot < quiver { ObjectAt::Equip(slot - wield) }
+        else { ObjectAt::Quiver(slot - quiver) };
     let mut key = vec![st.items.items[slot].tval];
-    if let Some(obj) = obj { key.extend(crate::engine::object_learning_key(obj)); }
+    if let Some(ObjectAnswer::Key(k)) = st.game.objects.get(at, ObjectQuery::LearningKey) { key.extend(k); }
     key
 }
 

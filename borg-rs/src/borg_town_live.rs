@@ -8,6 +8,7 @@ use crate::borg_io::borg_note;
 use crate::borg_town_record::action;
 use crate::borg_town_shadow::TownAction;
 use crate::state::BorgState;
+use crate::game_view::{ObjectAt, ObjectQuery};
 
 #[derive(Clone, PartialEq, Eq)]
 struct SaleStamp {
@@ -198,8 +199,8 @@ pub fn execute_store(st: &mut BorgState) -> bool {
         let Some(item) = st.store.shops[shop].ware.get(slot).copied().filter(|i| i.iqty > 0) else { clear(st); return false; };
         let attempt = BuyAttempt { offer: SaleStamp::of(shop as i16, slot, &item),
             context: CarryContext::of(st), item, keep: a.code != action::SELL_HOME };
-        let fits = crate::engine::store_stock(&st.access, shop).get(slot)
-            .is_some_and(|o| o.carry_capacity() > 0);
+        let fits = st.game.objects.get(ObjectAt::Ware(shop, slot), ObjectQuery::CarryCapacity)
+            .is_some_and(|a| a.number() > 0);
         if !fits {
             st.think.town_live.rejected_buys.push(attempt);
             borg_note(&st.log, "# Town plan: native carrying preflight rejected purchase");

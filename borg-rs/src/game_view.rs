@@ -69,6 +69,87 @@ pub struct GameView {
     pub squares: Squares,
     /// `player->grid`
     pub player_grid: loc,
+    /// The engine's answers about live objects, read on first use (see
+    /// `Objects`)
+    pub objects: Objects,
+}
+
+/// Where a live object is.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum ObjectAt {
+    /// `player->upkeep->inven[slot]`, `player->body.slots[slot].obj`,
+    /// `player->upkeep->quiver[slot]` (an object with a kind)
+    Pack(usize),
+    Equip(usize),
+    Quiver(usize),
+    /// entry `slot` of `store_stock_list(&stores[shop], ...)`
+    Ware(usize, usize),
+}
+
+/// A question about a live object, answered by the engine's own function.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum ObjectQuery {
+    /// `inven_carry_num(player, obj)`, `inven_quiver_stack_room(player,
+    /// obj)`, `inven_merge_num(player, obj)` (wares only)
+    CarryCapacity,
+    QuiverStackRoom,
+    MergeCapacity,
+    /// the native sale quote of `quantity` copies to `shop`
+    SaleQuote { shop: usize, quantity: i32 },
+    /// the object's learning key (carried objects only)
+    LearningKey,
+}
+
+/// The engine's answer.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum ObjectAnswer {
+    Number(i32),
+    Key(Vec<u8>),
+}
+
+impl ObjectAnswer {
+    /// The number (panics for a key).
+    pub fn number(&self) -> i32 {
+        match self {
+            ObjectAnswer::Number(n) => *n,
+            ObjectAnswer::Key(_) => panic!("borg-rs: a number was asked of a key"),
+        }
+    }
+}
+
+/// The engine's answers about live objects as they are when the record is
+/// read: like `Squares`, an answer is read on its first use (by the reader
+/// the engine boundary supplies; `None` where there is no object) and kept
+/// until the record is read again, at every point where the game may have
+/// run. A test holds the answers it needs and has no reader.
+#[derive(Clone, Debug, Default)]
+pub struct Objects {
+    read: Option<fn(ObjectAt, ObjectQuery) -> Option<ObjectAnswer>>,
+    cells: std::cell::RefCell<std::collections::HashMap<(ObjectAt, ObjectQuery), Option<ObjectAnswer>>>,
+}
+
+impl Objects {
+    /// Answers read by `read` on first use.
+    pub fn new(read: Option<fn(ObjectAt, ObjectQuery) -> Option<ObjectAnswer>>) -> Objects {
+        Objects { read, cells: Default::default() }
+    }
+
+    /// Answers already known (for tests).
+    #[cfg(test)]
+    pub fn known(cells: impl IntoIterator<Item = ((ObjectAt, ObjectQuery), Option<ObjectAnswer>)>) -> Objects {
+        Objects { read: None, cells: std::cell::RefCell::new(cells.into_iter().collect()) }
+    }
+
+    /// The answer to `query` about the object at `at` (`None` for no object).
+    pub fn get(&self, at: ObjectAt, query: ObjectQuery) -> Option<ObjectAnswer> {
+        if let Some(a) = self.cells.borrow().get(&(at, query)) {
+            return a.clone();
+        }
+        let read = self.read.expect("borg-rs: no game to ask about an object");
+        let a = read(at, query);
+        self.cells.borrow_mut().insert((at, query), a.clone());
+        a
+    }
 }
 
 /// What the Borg reads of one grid of the current level.
@@ -366,6 +447,21 @@ mod tests {
         let g = GameView { squares: Squares::known([((1, 2), lit)]), ..Default::default() };
         assert!(g.square(1, 2).lit);
         assert_eq!(g.top_floor_object(1, 2).map(|o| o.pval), Some(2));
+    }
+
+    #[test]
+    fn object_answers_are_kept_per_record() {
+        let quote = ObjectQuery::SaleQuote { shop: 2, quantity: 1 };
+        let g = GameView {
+            objects: Objects::known([
+                ((ObjectAt::Ware(7, 0), ObjectQuery::MergeCapacity), Some(ObjectAnswer::Number(3))),
+                ((ObjectAt::Pack(1), quote), None),
+            ]),
+            ..Default::default()
+        };
+        assert_eq!(g.objects.get(ObjectAt::Ware(7, 0), ObjectQuery::MergeCapacity).map(|a| a.number()), Some(3));
+        // no object in the slot
+        assert_eq!(g.objects.get(ObjectAt::Pack(1), quote), None);
     }
 
     #[test]

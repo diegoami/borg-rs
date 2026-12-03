@@ -232,6 +232,7 @@ pub(crate) fn read_game_view() -> crate::game_view::GameView {
         term: (!unsafe { crate::headers::ui_term_h::Term }.is_null()).then(term_geometry),
         panel_hook: unsafe { headers::game_input_h::panel_contains_hook }.is_some(),
         player_grid: p.grid,
+        objects: crate::game_view::Objects::new(Some(read_object)),
         squares: crate::game_view::Squares::new(cave_size.is_some().then_some(read_square as fn(i32, i32) -> crate::game_view::Square)),
         opts: p.opts.opt.to_vec(),
         timed,
@@ -2286,6 +2287,42 @@ fn top_floor_object_ptr(x: i32, y: i32) -> *mut object {
             o = (*o).next;
         }
         o
+    }
+}
+
+/// The engine's answer to a question about a live object (see
+/// `game_view::Objects`): the reader of `GameView::objects`. Panics where
+/// the engine accessors did (a slot or store out of range, a quantity
+/// beyond the stack, a question the object's place has no answer to).
+fn read_object(at: crate::game_view::ObjectAt, query: crate::game_view::ObjectQuery) -> Option<crate::game_view::ObjectAnswer> {
+    use crate::game_view::{ObjectAnswer::*, ObjectAt, ObjectQuery as Q};
+    // The reader runs inside a Borg entry (a record's reader is used only
+    // by the state that holds it); the handles live in this function.
+    // SAFETY: engine thread only (see `enter`); the root state exists
+    // while an entry runs, and only its `access` field is borrowed, which
+    // nothing writes.
+    let access: &Access = unsafe { &*core::ptr::addr_of!((*(*root()).state).access) };
+    match at {
+        ObjectAt::Ware(shop, slot) => store_stock(access, shop).get(slot).map(|o| match query {
+            Q::CarryCapacity => Number(o.carry_capacity()),
+            Q::QuiverStackRoom => Number(o.quiver_stack_room()),
+            Q::MergeCapacity => Number(o.merge_capacity()),
+            Q::SaleQuote { shop, quantity } => Number(o.sale_quote(shop, quantity)),
+            Q::LearningKey => panic!("borg-rs: a ware has no learning key"),
+        }),
+        ObjectAt::Pack(_) | ObjectAt::Equip(_) | ObjectAt::Quiver(_) => {
+            let o = match at {
+                ObjectAt::Pack(i) => inven_object(access, i),
+                ObjectAt::Equip(i) => equip_object(access, i),
+                ObjectAt::Quiver(i) => quiver_object(access, i),
+                ObjectAt::Ware(..) => unreachable!(),
+            };
+            o.map(|o| match query {
+                Q::SaleQuote { shop, quantity } => Number(o.sale_quote(shop, quantity)),
+                Q::LearningKey => Key(object_learning_key(o)),
+                q => panic!("borg-rs: {q:?} is asked of wares only"),
+            })
+        }
     }
 }
 
