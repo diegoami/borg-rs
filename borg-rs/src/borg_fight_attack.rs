@@ -4463,6 +4463,9 @@ pub fn borg_calculate_attack_effectiveness(st: &mut BorgState, attack_type: i32)
 /// we should "expect" certain results, and take note of failure to observe
 /// those effects.  XXX XXX XXX
 pub fn borg_attack(st: &mut BorgState, boosted_bravery: bool) -> bool {
+    use crate::track_r::attack_target_check as check_target;
+    use crate::track_r::attack_targets::Check;
+
     let mut best = CombatChoice::NONE;
     let mut adjacent_monster = false;
 
@@ -4498,77 +4501,99 @@ pub fn borg_attack(st: &mut BorgState, boosted_bravery: bool) -> bool {
             continue;
         }
 
-        /* Require current knowledge */
-        if borg_timer(st, kill.when) > 2 {
+        let age = borg_timer(st, kill.when);
+        if !check_target(Check::Fresh(age), age <= 2) {
             continue;
         }
 
-        /* Ignore multiplying monsters and when fleeing from scaries*/
-        if st.borg.goal.ignoring && tr(st, BI_ISAFRAID) == 0 && rf(r, RF_MULTIPLY) {
+        let ignoring = st.borg.goal.ignoring;
+        let afraid = ignoring && tr(st, BI_ISAFRAID) != 0;
+        let multiplies = ignoring && !afraid && rf(r, RF_MULTIPLY);
+        if check_target(
+            Check::IgnoreBreeder { ignoring, afraid, multiplies },
+            ignoring && !afraid && multiplies,
+        ) {
             continue;
         }
 
-        /* Low level mages need to conserve the mana in town. These guys
-         * don't fight back */
+        /* Low level mages conserve mana in town. */
         let name = engine::race_name(usize::from(r));
-        if tr(st, BI_CLASS) == CLASS_MAGE
-            && tr(st, BI_MAXCLEVEL) < 10
-            && tr(st, BI_CDEPTH) == 0
-            && contains(name, b"Farmer")
-        {
+        let mage = tr(st, BI_CLASS) == CLASS_MAGE;
+        let level = if mage { tr(st, BI_MAXCLEVEL) } else { 0 };
+        let depth = if mage && level < 10 { tr(st, BI_CDEPTH) } else { 0 };
+        let farmer = mage && level < 10 && depth == 0 && contains(name, b"Farmer");
+        if check_target(
+            Check::SpareFarmer { mage, level, depth, farmer },
+            mage && level < 10 && depth == 0 && farmer,
+        ) {
             continue;
         }
 
-        /* Check if there is a monster adjacent to me or he's close and
-         * fast. */
-        if (i32::from(kill.speed) > tr(st, BI_SPEED) && engine::distance(st.borg.c, kill.pos) <= 2)
-            || engine::distance(st.borg.c, kill.pos) <= 1
-        {
+        let close_and_fast = i32::from(kill.speed) > tr(st, BI_SPEED) && {
+            let distance = engine::distance(st.borg.c, kill.pos);
+            check_target(Check::Close { distance, limit: 2 }, distance <= 2)
+        };
+        if close_and_fast || {
+            let distance = engine::distance(st.borg.c, kill.pos);
+            check_target(Check::Close { distance, limit: 1 }, distance <= 1)
+        } {
             adjacent_monster = true;
         }
 
-        /* no attacking most scaryguys, try to get off the level */
         if st.borg.mon.scary {
             if contains(name, b"Grip") || contains(name, b"Fang") {
-                /* probably Grip or Fang. Try to fight Grip and Fang. */
-            } else if tr(st, BI_CDEPTH) <= 5 && tr(st, BI_CDEPTH) != 0 && rf(r, RF_MULTIPLY) {
-                /* Try to fight single worms and mice. */
-            } else if borg_timer(st, st.borg.time.level) >= 2000 || borg_timer(st, st.borg.time.town) >= 3000 {
-                /* Try to fight been there too long. */
-            } else if boosted_bravery
-                || st.borg.no_retreat >= 1
-                || st.borg.goal.recalling != 0
-                || st.borg.goal.descending != 0
-            {
-                /* Try to fight if being Boosted or recall engaged. */
+                /* Fight Grip and Fang. */
+            } else if {
+                let depth = tr(st, BI_CDEPTH);
+                let multiplies = depth <= 5 && depth != 0 && rf(r, RF_MULTIPLY);
+                check_target(
+                    Check::ShallowBreeder { depth, multiplies },
+                    depth <= 5 && depth != 0 && multiplies,
+                )
+            } {
+                /* Fight shallow worms and mice. */
+            } else if {
+                let level_age = borg_timer(st, st.borg.time.level);
+                let town_age = if level_age < 2000 { borg_timer(st, st.borg.time.town) } else { 0 };
+                check_target(
+                    Check::Lingering { level_age, town_age },
+                    level_age >= 2000 || town_age >= 3000,
+                )
+            } {
+                /* Fight after spending too long in the area. */
+            } else if {
+                let no_retreat = i32::from(st.borg.no_retreat);
+                let recalling = st.borg.goal.recalling != 0;
+                let descending = st.borg.goal.descending != 0;
+                check_target(
+                    Check::Forced { boosted: boosted_bravery, no_retreat, recalling, descending },
+                    boosted_bravery || no_retreat >= 1 || recalling || descending,
+                )
+            } {
                 borg_note(st, "# Bored, or recalling and fighting a monster on Scaryguy Level.");
-            } else if tr(st, BI_CDEPTH) * 4 <= tr(st, BI_CLEVEL) && tr(st, BI_CLEVEL) > 10 {
-                /* Try to fight anyway. */
+            } else if {
+                let depth = tr(st, BI_CDEPTH);
+                let level = tr(st, BI_CLEVEL);
+                check_target(Check::HighLevel { depth, level }, depth * 4 <= level && level > 10)
+            } {
                 borg_note(st, "# High clevel fighting monster on Scaryguy Level.");
             } else if adjacent_monster {
-                /* Try to fight if there is a monster next to me */
                 borg_note(st, "# Adjacent to monster on Scaryguy Level.");
             } else {
-                /* Flee from other scary guys */
                 continue;
             }
         }
 
-        /* Get grid */
         let ag = grid(st, kill.pos.x, kill.pos.y);
-
-        /* Never shoot off-screen */
-        if ag.info & BORG_OKAY == 0 {
+        let on_panel = ag.info & BORG_OKAY != 0;
+        let in_view = ag.info & BORG_VIEW != 0;
+        if !check_target(Check::OnScreen { on_panel, in_view }, on_panel && in_view) {
             continue;
         }
 
-        /* Never shoot through walls */
-        if ag.info & BORG_VIEW == 0 {
-            continue;
-        }
-
-        /* Check the distance XXX XXX XXX */
-        if engine::distance(st.borg.c, kill.pos) > max_range() {
+        let distance = engine::distance(st.borg.c, kill.pos);
+        let limit = max_range();
+        if !check_target(Check::Close { distance, limit }, distance <= limit) {
             continue;
         }
 
