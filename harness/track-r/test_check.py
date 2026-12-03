@@ -29,6 +29,7 @@ class GateTests(unittest.TestCase):
                 "# Junking 0 power (slow) value 1\n# Junking 0 power (slow) value 1\n"
                 "# Destroying floor item.\n# Dumping arrow. Bad ammo in quiver.\n"
                 "# Removing hat. Power with: (5) Power w/o (5)\n# Identifying item.\n"
+                "# Re-entering a shop\n"
                 "# Flowing toward spastic at cost 0\n# Spastic Searching at (1,1)...value:0\n"
                 "# Flowing toward Recover Grid at cost 7\n"
                 "# Flowing toward vein at cost 2\n# Flowing toward vault excavation at cost 4\n"
@@ -128,6 +129,7 @@ class GateTests(unittest.TestCase):
             {"event": "combat_wait", "effect": "NoteMonster"},
             {"event": "combat_wait", "effect": "SetWaiting"},
             {"event": "clear_combat_waiting", "waiting": False},
+            {"event": "shop_reentry", "queue_matches": True},
             {"event": "secret_door_search", "valid": True},
             {"event": "secret_door_flow", "committed": True, "moved": False},
             {"event": "recovery_flow", "count": 2, "committed": True, "moved": True},

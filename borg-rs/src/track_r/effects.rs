@@ -38,6 +38,7 @@ pub(crate) enum Effect {
     RecoveryDraw(i32),
     CombatHealingDraw(i32),
     AttackRoll { draw: i32, threshold: i32 },
+    ShopReentry { queue_matches: bool },
     GlyphCreated { method: super::glyph_flow::Method, tracked: bool },
     GlyphFlow { committed: bool, moved: bool },
     TwitchyDirection { direction: i32, remaining: i32 },
@@ -109,6 +110,9 @@ impl Effect {
             }
             Self::AttackRoll { draw, threshold } => {
                 writeln!(out, "{{\"event\":\"attack_roll\",\"draw\":{draw},\"threshold\":{threshold}}}")
+            }
+            Self::ShopReentry { queue_matches } => {
+                writeln!(out, "{{\"event\":\"shop_reentry\",\"queue_matches\":{queue_matches}}}")
             }
             Self::GlyphCreated { method, tracked } => {
                 writeln!(out, "{{\"event\":\"glyph_created\",\"method\":\"{method:?}\",\"tracked\":{tracked}}}")
