@@ -103,6 +103,7 @@ pub(crate) enum Effect {
     CautionLifecycle { action: &'static str },
     RecallAnswer(super::recall::Answer),
     ConfiguredPurchase { learning: bool },
+    CriticalPotionRoll { draw: i32 },
     WearSelectionRoll { draw: i32 },
     LateCautionRoll { kind: super::late_caution::Roll, draw: i32 },
     FlowTerrainRoll { kind: super::flow_terrain::Roll, draw: i32 },
@@ -350,6 +351,9 @@ impl Effect {
             }
             Self::CautionLifecycle { action } => {
                 writeln!(out, "{{\"event\":\"caution_lifecycle\",\"action\":\"{action}\"}}")
+            }
+            Self::CriticalPotionRoll { draw } => {
+                writeln!(out, r#"{{"event":"critical_potion_roll","draw":{draw}}}"#)
             }
             Self::ConfiguredPurchase { learning } => {
                 writeln!(out, r#"{{"event":"configured_purchase","learning":{learning}}}"#)

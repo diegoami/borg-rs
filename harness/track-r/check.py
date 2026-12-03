@@ -55,7 +55,7 @@ ENTRIES = (
     "junk_guard", "junk_value", "junk_preference",
     "disposal_check", "disposal_value", "disposal_rank",
     "cleanup_check", "quiver_capacity", "removal_preference",
-    "use_check", "use_order", "use_plan",
+    "use_check", "consumable_check", "use_order", "use_plan",
     "maintenance_check", "identify_score", "maintenance_plan",
     "buff_order", "resistance_activation_order", "buff_gate", "buff_failure", "buff_preference", "buff_result",
     "dark_target", "dark_check", "dark_clumsy", "dark_methods", "dark_extent",
@@ -359,17 +359,31 @@ def emergency_receipt(start, rows, path):
     raise ValueError(f"{path}: unfinished emergency mana borrow")
 
 
-def cure_receipt(rows, path):
-    attempted, succeeded = False, False
+def critical_potion_draw(event, path):
+    draw = event["draw"]
+    if type(draw) is not int or not 0 <= draw < 100:
+        raise ValueError(f"{path}: invalid cure critical rationing roll")
+
+
+def cure_receipt(rows, path, counts):
+    attempted, succeeded, pending_draw = False, False, False
     for event in rows:
+        if event["event"] == "critical_potion_roll":
+            if pending_draw or succeeded:
+                raise ValueError(f"{path}: invalid recovery treatment order")
+            critical_potion_draw(event, path)
+            counts["critical_potion_roll"] += 1
+            pending_draw = True
+            continue
         if event["event"] == "end_cure":
-            if not attempted or event["succeeded"] is not succeeded:
+            if pending_draw or not attempted or event["succeeded"] is not succeeded:
                 raise ValueError(f"{path}: invalid cure outcome")
             return succeeded
         if (event["event"] != "treatment" or succeeded or type(event["succeeded"]) is not bool
-                or not isinstance(event["treatment"], str)):
+                or not isinstance(event["treatment"], str)
+                or (pending_draw and not event["treatment"].startswith(("CureCritical { force: false", "CureCriticalBelow(")))):
             raise ValueError(f"{path}: invalid recovery treatment order")
-        attempted, succeeded = True, event["succeeded"]
+        attempted, succeeded, pending_draw = True, event["succeeded"], False
     raise ValueError(f"{path}: unfinished recovery cure")
 
 
@@ -447,6 +461,7 @@ def effect_receipt(path, policy_calls):
                            "secret_door_flow_attempt", "secret_door_flow_commit", "secret_door_search",
                            "twitchy_direction", "twitchy_keys", "twitchy_rest", "twitchy_move",
                            "glyph_created", "glyph_flow_attempt", "glyph_flow_commit", "shop_reentry",
+                           "critical_potion_roll",
                            "configured_buy_reserve", "configured_buy_learning",
                            "recall_answer_NoPrompt", "recall_answer_KeepDepth", "recall_answer_KeepEndgameDepth", "recall_answer_ResetDepth",
                            "late_caution_Fear", "late_caution_LowHp", "late_caution_Bleeding",
@@ -489,7 +504,7 @@ def effect_receipt(path, policy_calls):
                     raise ValueError(f"{path}: unknown recovery pass {phase}")
                 counts[f"{phase}_cures"] += 1
                 counts["active_cures"] += 1
-                if cure_receipt(rows, path):
+                if cure_receipt(rows, path, counts):
                     counts["successful_cures"] += 1
             elif kind == "direct_escape_attempt":
                 counts[direct_escape_receipt(event, rows, path)] += 1
@@ -767,6 +782,9 @@ def effect_receipt(path, policy_calls):
                 draw = event["draw"]
                 if type(draw) is not int or not 0 <= draw < 100:
                     raise ValueError(f"{path}: invalid wear selection roll")
+                counts[kind] += 1
+            elif kind == "critical_potion_roll":
+                critical_potion_draw(event, path)
                 counts[kind] += 1
             elif kind == "configured_purchase":
                 learning = event["learning"]
