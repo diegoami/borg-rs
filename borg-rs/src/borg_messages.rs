@@ -470,7 +470,7 @@ fn rebuild_glyphs(st: &mut BorgState) {
     // Check for glyphs under player -- Cheat.  The position may still be on
     // the previous level when this is parsed just after a level change.
     let c = st.borg.c;
-    if engine::square_in_bounds(c.x, c.y) && engine::square_iswarded(c.x, c.y) {
+    if st.game.in_bounds(c.x, c.y) && engine::square_iswarded(c.x, c.y) {
         let t = &mut st.glyph.track;
         t.x[t.num as usize] = c.x;
         t.y[t.num as usize] = c.y;
@@ -629,7 +629,7 @@ fn borg_parse_aux(st: &mut BorgState, msg: &[u8], len: i32) {
     if prefix(msg, b"You die.") {
         // Abort (unless cheating)
         if !(engine::player_wizard()
-            || engine::player_opt(OPT_cheat_live)
+            || st.game.opt(OPT_cheat_live)
             || st.borg.status.cheat_death)
         {
             // Abort
@@ -1121,7 +1121,7 @@ fn borg_parse_aux(st: &mut BorgState, msg: &[u8], len: i32) {
             let c = st.borg.c;
             for y in c.y - 1..=c.y + 1 {
                 for x in c.x - 1..=c.x + 1 {
-                    if engine::square_in_bounds(x, y) {
+                    if st.game.in_bounds(x, y) {
                         let grid = st.cave.grid_mut(x, y);
                         if grid.feat == FEAT_RUBBLE as u8 {
                             grid.feat = FEAT_BROKEN as u8;

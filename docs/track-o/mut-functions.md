@@ -324,7 +324,7 @@ signature does.
 | borg_projection.rs | `borg_target_unknown_wall` | `st.cave` |  |  |
 | borg_recover.rs | `borg_recover` | `st.borg.antibounce_count`, `st.borg.in_shop`, `st.borg.need_see_invis` |  | `borg_check_light_only`, `borg_eat`, `borg_maintain_light`, `borg_quaff_crit`, `borg_quaff_potion`, `borg_read_scroll`, `borg_spell` |
 | borg_reincarnate.rs | `borg_force_reincarnate` |  |  | `borg_reincarnate_start` |
-| borg_reincarnate.rs | `borg_reincarnate_end` | `st.borg.status` |  | `borg_clear_reactions`, `borg_notice_player`, `borg_prepare_race_class_info`, `borg_reinit_options` |
+| borg_reincarnate.rs | `borg_reincarnate_end` | `st.borg.status`, `st.game` |  | `borg_clear_reactions`, `borg_notice_player`, `borg_prepare_race_class_info`, `borg_reinit_options` |
 | borg_reincarnate.rs | `borg_reincarnate_start` | `st.borg.status` |  | `borg_clear_reactions` |
 | borg_store_buy.rs | `borg_buy_identify` |  |  | `borg_good_buy`, `set_buy_goal` |
 | borg_store_buy.rs | `borg_buy_reserve410` |  |  | `borg_good_buy`, `set_buy_goal` |
@@ -523,7 +523,7 @@ signature does.
 | borg_town_live.rs | `execute_store` | `st.think.town_action`, `st.think.town_live` |  | `borg_think_shop_buy`, `clear`, `sell_one_selected`, `take_selected_for_sale` |
 | borg_town_live.rs | `settle_home` | `st.think.town_live` |  |  |
 | borg_town_live.rs | `settle_sale` | `st.think.town_live` |  | `confirm_purchase`, `settle_home` |
-| borg_town_live.rs | `test_home_attempt [cfg(feature = "test-town-review")]` | `st.borg.goal`, `st.borg.in_shop`, `st.borg.time`, `st.borg.trait_`, `st.core.cfg`, `st.items.items`, `st.store.shops`, `st.think.shop_num`, `st.think.town_action`, `st.think.town_live` |  | `borg_free_io`, `borg_init_io`, `execute_store`, `settle_sale` |
+| borg_town_live.rs | `test_home_attempt [cfg(feature = "test-town-review")]` | `st.borg.goal`, `st.borg.in_shop`, `st.borg.time`, `st.borg.trait_`, `st.core.cfg`, `st.game`, `st.items.items`, `st.store.shops`, `st.think.shop_num`, `st.think.town_action`, `st.think.town_live` |  | `borg_free_io`, `borg_init_io`, `execute_store`, `settle_sale` |
 | borg_town_live.rs | `visit_gate` | `st.borg.goal` |  | `clear` |
 | borg_town_record.rs | `apply_need` | `st.items.items` |  | `(a closure taking the state mutably)` |
 | borg_town_shadow.rs | `evaluate` |  |  | `kit_of`, `observe`, `try_on` |
@@ -553,14 +553,14 @@ signature does.
 | engine.rs | `Menu::select` |  |  | `lend` |
 | engine.rs | `do_cmd_redraw` |  |  | `lend` |
 | engine.rs | `do_cmd_wiz_cure_all` |  |  | `lend` |
-| engine.rs | `enter` |  |  | `apply_commands`, `flush_notes` |
+| engine.rs | `enter` | `st.game` |  | `apply_commands`, `flush_notes` |
 | engine.rs | `event_signal` |  |  | `lend` |
 | engine.rs | `event_signal_message_null` |  |  | `lend` |
 | engine.rs | `get_com` |  |  | `lend` |
 | engine.rs | `get_com_ex` |  |  | `lend` |
 | engine.rs | `get_quantity` |  |  | `lend` |
 | engine.rs | `get_string` |  |  | `lend` |
-| engine.rs | `lend` |  |  | `apply_commands`, `flush_notes` |
+| engine.rs | `lend` | `st.game` |  | `apply_commands`, `flush_notes` |
 | engine.rs | `msg` |  |  | `lend` |
 | engine.rs | `project_from_player` |  |  | `lend` |
 | engine.rs | `screen_load` |  |  | `lend` |
@@ -615,13 +615,13 @@ signature does.
 | borg_init.rs | `birth_option_failure` | `st.init.init_failure` |  |  |
 | borg_init.rs | `borg_free` |  |  | `borg_free_cave`, `borg_free_flow`, `borg_free_flow_kill`, `borg_free_flow_take`, `borg_free_io`, `borg_free_item`, `borg_free_item_wear`, `borg_free_messages`, `borg_free_store`, `borg_free_txt_file`, `borg_free_update` |
 | borg_init.rs | `borg_free_txt_file` | `st.core.cfg` |  | `borg_free_formulas`, `borg_trait_free` |
-| borg_init.rs | `borg_init` | `st.borg.status`, `st.borg.time`, `st.core.rand_local`, `st.init.init_failure`, `st.init.initialized` | `do_cmd_redraw` | `birth_option_failure`, `borg_init_cave`, `borg_init_flow`, `borg_init_flow_kill`, `borg_init_flow_take`, `borg_init_io`, `borg_init_item`, `borg_init_item_activation`, `borg_init_item_val`, `borg_init_item_wear`, `borg_init_messages`, `borg_init_store`, `borg_init_txt_file`, `borg_init_update`, `borg_prepare_race_class_info`, `do_cmd_redraw` |
+| borg_init.rs | `borg_init` | `st.borg.status`, `st.borg.time`, `st.core.rand_local`, `st.game`, `st.init.init_failure`, `st.init.initialized` | `do_cmd_redraw` | `birth_option_failure`, `borg_init_cave`, `borg_init_flow`, `borg_init_flow_kill`, `borg_init_flow_take`, `borg_init_io`, `borg_init_item`, `borg_init_item_activation`, `borg_init_item_val`, `borg_init_item_wear`, `borg_init_messages`, `borg_init_store`, `borg_init_txt_file`, `borg_init_update`, `borg_prepare_race_class_info`, `do_cmd_redraw` |
 | borg_init.rs | `borg_init_ignore` | `st.borg.init_save` |  |  |
 | borg_init.rs | `borg_init_txt_file` | `st.core.cfg`, `st.init.init_failure` | `event_signal`, `msg` | `(an environment holding the state)`, `borg_free_txt_file`, `borg_trait_init`, `borg_warning`, `event_signal`, `msg` |
 | borg_init.rs | `borg_prepare_race_class_info` | `st.init.game_closed` |  | `borg_prepare_book_info` |
-| borg_init.rs | `borg_reinit_options` | `st.borg.init_save` |  | `borg_init_ignore` |
+| borg_init.rs | `borg_reinit_options` | `st.borg.init_save`, `st.game` |  | `borg_init_ignore` |
 | borg_init.rs | `borg_reset_ignore` | `st.borg.init_save` |  |  |
-| borg_init.rs | `borg_reset_settings` |  |  | `borg_free_detection`, `borg_reset_ignore` |
+| borg_init.rs | `borg_reset_settings` | `st.game` |  | `borg_free_detection`, `borg_reset_ignore` |
 | borg_item.rs | `borg_free_item` | `st.items.items`, `st.items.safe_items` |  |  |
 | borg_item.rs | `borg_init_item` | `st.items.items`, `st.items.safe_items` |  |  |
 | borg_item_activation.rs | `borg_init_item_activation` | `st.act.acid_ball`, `st.act.acid_bolt`, `st.act.acid_bolt2`, `st.act.acid_bolt3`, `st.act.arrow`, `st.act.banishment`, `st.act.berserker`, `st.act.bizarre`, `st.act.blessing`, `st.act.blessing2`, `st.act.blessing3`, `st.act.brawn`, `st.act.clairvoyance`, `st.act.cold_ball100`, `st.act.cold_ball160`, `st.act.cold_ball2`, `st.act.cold_ball50`, `st.act.cold_bolt`, `st.act.cold_bolt2`, `st.act.confuse2`, `st.act.confusing`, `st.act.contemplation`, `st.act.cure_body`, `st.act.cure_confusion`, `st.act.cure_critical`, `st.act.cure_full`, `st.act.cure_full2`, `st.act.cure_light`, `st.act.cure_mind`, `st.act.cure_nonorlybig`, `st.act.cure_paranoia`, `st.act.cure_serious`, `st.act.cure_temp`, `st.act.deep_descent`, `st.act.destroy_doors`, `st.act.destruction2`, `st.act.detect_all`, `st.act.detect_evil`, `st.act.detect_invis`, `st.act.detect_objects`, `st.act.detect_treasure`, `st.act.disable_traps`, `st.act.dispel_all`, `st.act.dispel_evil`, `st.act.dispel_evil60`, `st.act.dispel_undead`, `st.act.door_dest`, `st.act.dragon_balance`, `st.act.dragon_blue`, `st.act.dragon_chaos`, `st.act.dragon_gold`, `st.act.dragon_green`, `st.act.dragon_law`, `st.act.dragon_multihued`, `st.act.dragon_power`, `st.act.dragon_red`, `st.act.dragon_shining`, `st.act.drain_life1`, `st.act.drain_life2`, `st.act.drain_life3`, `st.act.drain_life4`, `st.act.drink_breath`, `st.act.earthquakes`, `st.act.elec_ball`, `st.act.elec_ball2`, `st.act.elec_bolt`, `st.act.enchant_armor`, `st.act.enchant_armor2`, `st.act.enchant_todam`, `st.act.enchant_tohit`, `st.act.enchant_weapon`, `st.act.enlightenment`, `st.act.fire_ball`, `st.act.fire_ball2`, `st.act.fire_ball200`, `st.act.fire_ball72`, `st.act.fire_bolt`, `st.act.fire_bolt2`, `st.act.fire_bolt3`, `st.act.firebrand`, `st.act.food_waybread`, `st.act.glyph`, `st.act.haste`, `st.act.haste1`, `st.act.haste2`, `st.act.heal1`, `st.act.heal2`, `st.act.heal3`, `st.act.hero`, `st.act.illumination`, `st.act.intellect`, `st.act.light`, `st.act.light_line`, `st.act.losconf`, `st.act.loskill`, `st.act.lossleep`, `st.act.losslow`, `st.act.mana_bolt`, `st.act.mapping`, `st.act.missile`, `st.act.mon_confuse`, `st.act.mon_scare`, `st.act.mon_slow`, `st.act.nimbleness`, `st.act.polymorph`, `st.act.probing`, `st.act.protevil`, `st.act.rage_bless_resist`, `st.act.recall`, `st.act.recharge`, `st.act.rem_fear_pois`, `st.act.remove_curse`, `st.act.remove_curse2`, `st.act.resist_acid`, `st.act.resist_all`, `st.act.resist_cold`, `st.act.resist_elec`, `st.act.resist_fire`, `st.act.resist_pois`, `st.act.restore_all`, `st.act.restore_con`, `st.act.restore_dex`, `st.act.restore_exp`, `st.act.restore_int`, `st.act.restore_life`, `st.act.restore_mana`, `st.act.restore_st_lev`, `st.act.restore_str`, `st.act.restore_wis`, `st.act.ring_acid`, `st.act.ring_flames`, `st.act.ring_ice`, `st.act.ring_lightning`, `st.act.satisfy`, `st.act.shero`, `st.act.shroom_debility`, `st.act.shroom_emergency`, `st.act.shroom_purging`, `st.act.shroom_sprinting`, `st.act.shroom_stone`, `st.act.shroom_terror`, `st.act.sleep_all`, `st.act.sleepii`, `st.act.staff_holy`, `st.act.staff_magi`, `st.act.star_ball`, `st.act.starlight`, `st.act.starlight2`, `st.act.stinking_cloud`, `st.act.stone_to_mud`, `st.act.tele_level`, `st.act.tele_long`, `st.act.tele_other`, `st.act.tele_phase`, `st.act.tmd_esp`, `st.act.tmd_free_act`, `st.act.tmd_infra`, `st.act.tmd_sinvis`, `st.act.toughness`, `st.act.wand_breath`, `st.act.wonder` |  | `borg_findact` |
@@ -675,7 +675,7 @@ signature does.
 | borg_messages_react.rs | `borg_react_prompted` | `st.borg.time`, `st.io.confirm_target` | `do_cmd_wiz_cure_all` | `borg_flush`, `borg_get_queued_direction`, `borg_inkey`, `borg_oops`, `borg_parse`, `borg_reincarnate_start`, `borg_write_map`, `do_cmd_wiz_cure_all` |
 | borg_power.rs | `borg_power` | `st.home` |  | `borg_power_as` |
 | borg_power.rs | `borg_power_as` |  |  | `borg_power_dynamic_as`, `borg_prepared_c_as` |
-| borg_store.rs | `borg_notice_store` | `st.access`, `st.act`, `st.item_val`, `st.store` |  |  |
+| borg_store.rs | `borg_notice_store` | `st.access`, `st.act`, `st.game`, `st.item_val`, `st.store` |  |  |
 | borg_trait.rs | `Kit::leave` | `st.borg.activation`, `st.borg.amt_book`, `st.borg.amt_statgain`, `st.borg.has`, `st.borg.need_statgain`, `st.borg.trait_`, `st.home`, `st.trait_swap`, `st.traits` |  |  |
 | borg_trait.rs | `Kit::notice` | `st.borg.book_idx` |  | `borg_notice_into`, `keep_player_marks` |
 | borg_trait.rs | `Kit::power` |  |  | `borg_power_as` |

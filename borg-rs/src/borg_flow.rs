@@ -418,7 +418,7 @@ fn monster_adjacent(st: &BorgState, x: i32, y: i32) -> bool {
         let yy = y + i32::from(crate::knowledge::ddy_ddd(ii));
 
         /* only on legal grids */
-        if !engine::square_in_bounds_fully(xx, yy) {
+        if !st.game.in_bounds_fully(xx, yy) {
             continue;
         }
 
@@ -664,7 +664,7 @@ pub fn borg_flow_spread(
             let y = y1 + i32::from(crate::knowledge::ddy_ddd(i));
 
             /* only on legal grids */
-            if !engine::square_in_bounds_fully(x, y) {
+            if !st.game.in_bounds_fully(x, y) {
                 continue;
             }
 
@@ -1002,7 +1002,7 @@ fn step_take(st: &mut BorgState, ag: &BorgGrid, dir: i32, y2: i32, x2: i32) -> b
             let yy = i32::from(st.takes.takes[t].y) + dy;
 
             /* Check the grid for a take */
-            if !engine::square_in_bounds_fully(xx, yy) {
+            if !st.game.in_bounds_fully(xx, yy) {
                 continue;
             }
             let t2 = st.cave.grid(xx, yy).take;
@@ -1127,7 +1127,7 @@ fn borg_play_step(st: &mut BorgState, y2: i32, x2: i32) -> bool {
 
         /* Up stairs. Cheat the game grid info in.
          * (cave_feat[borg.c.y][borg.c.x] == FEAT_LESS) */
-        if u32::from(feat) == FEAT_LESS && !engine::player_opt(OPT_birth_force_descend) {
+        if u32::from(feat) == FEAT_LESS && !st.game.opt(OPT_birth_force_descend) {
             st.borg.goal.set_less(false);
             borg_execute(st, Command::GoUp);
 

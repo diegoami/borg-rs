@@ -120,8 +120,8 @@ fn pack_slots_as(_st: &BorgState, me: &Me) -> i32 {
 }
 
 /// `OPT(player, birth_randarts)`
-fn randarts() -> bool {
-    engine::player_opt(OPT_birth_randarts)
+fn randarts(game: &crate::game_view::GameView) -> bool {
+    game.opt(OPT_birth_randarts)
 }
 
 /// `item->tval == TV_STAFF || item->tval == TV_WAND`
@@ -421,7 +421,7 @@ fn borg_think_home_sell_bad_in(st: &mut BorgState, tr: &mut crate::borg_trait::T
     // this is good with random artifacts.
     {
         let item = tr.item_mut(i);
-        if randarts() && item.art_idx != 0 && !item.ident {
+        if randarts(&st.game) && item.art_idx != 0 && !item.ident {
             return true;
         }
 
@@ -809,7 +809,7 @@ fn borg_has_mutiple_as(_st: &BorgState, me: &Me, idx: i32) -> bool {
     false
 }
 
-pub(crate) fn borg_store_buys(item: &borg_item, who: i32) -> bool {
+pub(crate) fn borg_store_buys(game: &crate::game_view::GameView, item: &borg_item, who: i32) -> bool {
     let tval = u32::from(item.tval);
     match who + 1 {
         // General Store
@@ -856,7 +856,7 @@ pub(crate) fn borg_store_buys(item: &borg_item, who: i32) -> bool {
         7 => {
             // if we don't get money on sales, allow anything to be
             // sold to the black market
-            if engine::player_opt(OPT_birth_no_selling) {
+            if game.opt(OPT_birth_no_selling) {
                 return true;
             }
 
@@ -884,7 +884,7 @@ fn borg_good_sell_as(st: &BorgState, me: &Me, i: i32, who: i32) -> bool {
     }
 
     // make sure we are in the shop that buys this
-    if !borg_store_buys(&item, who) {
+    if !borg_store_buys(&st.game, &item, who) {
         return false;
     }
 
@@ -950,7 +950,7 @@ fn borg_good_sell_as(st: &BorgState, me: &Me, i: i32, who: i32) -> bool {
     }
 
     // Do not sell stuff that is not fully id'd and should be
-    if randarts() && item.art_idx != 0 && !item.ident {
+    if randarts(&st.game) && item.art_idx != 0 && !item.ident {
         // CHECK THE ARTIFACTS
         // For now check all artifacts
         return false;
@@ -1388,18 +1388,20 @@ mod tests {
 
     #[test]
     fn store_buys_tables() {
+        // the store tables do not read the options for these kinds
+        let game = crate::game_view::GameView::default();
         let mut it = blank();
         it.tval = TV_FLASK as u8;
-        assert!(borg_store_buys(&it, 0));
-        assert!(!borg_store_buys(&it, 1));
+        assert!(borg_store_buys(&game, &it, 0));
+        assert!(!borg_store_buys(&game, &it, 1));
         it.tval = TV_MAGIC_BOOK as u8;
-        assert!(borg_store_buys(&it, 3));
-        assert!(borg_store_buys(&it, 5));
-        assert!(!borg_store_buys(&it, 7));
-        assert!(!borg_store_buys(&it, -1));
+        assert!(borg_store_buys(&game, &it, 3));
+        assert!(borg_store_buys(&game, &it, 5));
+        assert!(!borg_store_buys(&game, &it, 7));
+        assert!(!borg_store_buys(&game, &it, -1));
         it.tval = TV_DRAG_ARMOR as u8;
-        assert!(borg_store_buys(&it, 1));
-        assert!(!borg_store_buys(&it, 2));
+        assert!(borg_store_buys(&game, &it, 1));
+        assert!(!borg_store_buys(&game, &it, 2));
     }
 
     #[test]

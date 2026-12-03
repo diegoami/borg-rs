@@ -886,7 +886,7 @@ fn desperate_for_stairs(st: &mut BorgState, pos_danger: i32) -> bool {
             let y = st.borg.c.y + i32::from(crate::knowledge::ddy_ddd(i));
 
             // check for bounds
-            if !engine::square_in_bounds(x, y) {
+            if !st.game.in_bounds(x, y) {
                 continue;
             }
 
@@ -1528,7 +1528,7 @@ pub fn borg_caution(st: &mut BorgState) -> bool {
             let note = format!(
                 "# Protected by Resistance (borg turns:{}; game turns:{})",
                 i32::from(st.borg.resistance) / ratio,
-                engine::player_timed(TMD_OPP_ACID)
+                st.game.timed(TMD_OPP_ACID)
             );
             borg_note(&st.log, &note);
         }
@@ -1706,7 +1706,7 @@ pub fn borg_caution(st: &mut BorgState) -> bool {
     }
 
     // Take stairs up
-    if st.borg.stair_less && !engine::player_opt(OPT_birth_force_descend) {
+    if st.borg.stair_less && !st.game.opt(OPT_birth_force_descend) {
         // Usable stairs
         if u32::from(st.cave.grid(st.borg.c.x, st.borg.c.y).feat) == FEAT_LESS || on_upstair {
             // Log it
@@ -1980,7 +1980,7 @@ fn note_with_reason(st: &BorgState, prefix: &[u8], reason: Option<Vec<u8>>) {
 /// "Leaving or Fleeing, take stairs" test of `borg_caution`): sets
 /// `borg.stair_less` / `borg.stair_more`.
 fn choose_stairs(st: &mut BorgState, pos_danger: i32) {
-    let force_descend = engine::player_opt(OPT_birth_force_descend);
+    let force_descend = st.game.opt(OPT_birth_force_descend);
     if st.borg.ready_morgoth == 0 && st.borg.tr(BI_KING) == 0 && !force_descend {
         st.borg.stair_less = true;
         if st.borg.mon.scary {
@@ -1994,7 +1994,7 @@ fn choose_stairs(st: &mut BorgState, pos_danger: i32) {
         }
     }
 
-    if st.borg.mon.scary && !engine::player_opt(OPT_birth_force_descend) {
+    if st.borg.mon.scary && !st.game.opt(OPT_birth_force_descend) {
         st.borg.stair_less = true;
     }
 

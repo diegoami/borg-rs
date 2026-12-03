@@ -157,7 +157,7 @@ fn learning_counts(st: &BorgState) -> (i32, i32, i32) {
         // Learning by disposal is allowed for unaware consumables, including
         // mushrooms/food. Unknown equipment/devices remain protected.
         let sale_learning = stores && !item.aware && crate::borg_item_id::flavour_sale_type(item.tval)
-            && item.value > 0 && (0..7).any(|shop| crate::borg_store_sell::borg_store_buys(item, shop));
+            && item.value > 0 && (0..7).any(|shop| crate::borg_store_sell::borg_store_buys(&st.game, item, shop));
         let relevant_new = runes && rune_resource && new_opportunity || !runes && stores
             && st.trip.learning_price.is_some_and(|p| gold >= p && st.trip.departure_gold < p);
         match learning_opportunity(st.trip.town_seen && previous.is_some(), relevant_new,
@@ -709,7 +709,7 @@ pub fn consult(st: &mut BorgState, sellable: i32) -> Option<Decision> {
             changed
         };
         if changed || inputs_changed {
-            let mut line = record_line(st.borg.time.now, crate::engine::game_turn(), &inputs, &params, &decision);
+            let mut line = record_line(st.borg.time.now, st.game.turn, &inputs, &params, &decision);
             line.pop();
             line.push_str(&format!(",\"pack\":{pack}}}"));
             let mut f = f.lock().unwrap_or_else(|e| e.into_inner());
@@ -735,7 +735,7 @@ fn application_line(turn: i32, game_turn: i32, depth: i32, decision: &Decision,
 
 pub fn record_application(st: &BorgState, decision: &Decision, before: (i32, bool), after: (i32, bool)) {
     let Some(file) = record_file() else { return; };
-    let line = application_line(st.borg.time.now, crate::engine::game_turn(), st.borg.tr(BI_CDEPTH), decision, before, after);
+    let line = application_line(st.borg.time.now, st.game.turn, st.borg.tr(BI_CDEPTH), decision, before, after);
     let mut file = file.lock().unwrap_or_else(|e| e.into_inner());
     let _ = writeln!(file, "{line}");
 }

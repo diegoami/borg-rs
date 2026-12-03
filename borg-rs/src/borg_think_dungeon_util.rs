@@ -146,7 +146,7 @@ pub fn borg_money_scum(st: &mut BorgState) -> bool {
      */
     /* Night or day up in town */
     let day = 10 * i64::from(crate::knowledge::z_info().day_length);
-    if i64::from(engine::game_turn()) % day < day / 2 {
+    if i64::from(st.game.turn) % day < day / 2 {
         divisor = 5;
     }
 
@@ -159,7 +159,7 @@ pub fn borg_money_scum(st: &mut BorgState) -> bool {
         for i in 0..8 {
             let (dx, dy) = dd(i);
             let (nx, ny) = (st.borg.c.x + dx, st.borg.c.y + dy);
-            if engine::square_in_bounds_fully(nx, ny) && feat_at(st, nx, ny) == FEAT_FLOOR {
+            if st.game.in_bounds_fully(nx, ny) && feat_at(st, nx, ny) == FEAT_FLOOR {
                 dirs[count] = i32::from(crate::knowledge::ddd(i));
                 count += 1;
             }
@@ -235,7 +235,7 @@ pub fn borg_think_dungeon_light(st: &mut BorgState) -> bool {
     }
 
     /* Test for stairs */
-    if !engine::player_opt(OPT_birth_force_descend)
+    if !st.game.opt(OPT_birth_force_descend)
         && feat_at(st, st.borg.c.x, st.borg.c.y) == FEAT_LESS
     {
         /* Usable stairs */
@@ -265,7 +265,7 @@ pub fn borg_think_dungeon_light(st: &mut BorgState) -> bool {
             let (x, y) = (st.borg.c.x + dx, st.borg.c.y + dy);
 
             /* Bounds check */
-            if !engine::square_in_bounds_fully(x, y) {
+            if !st.game.in_bounds_fully(x, y) {
                 continue;
             }
 
@@ -309,7 +309,7 @@ pub fn borg_think_dungeon_light(st: &mut BorgState) -> bool {
             let (x, y) = (st.borg.c.x + dx, st.borg.c.y + dy);
 
             /* Bounds check */
-            if !engine::square_in_bounds_fully(x, y) {
+            if !st.game.in_bounds_fully(x, y) {
                 continue;
             }
 
@@ -385,7 +385,7 @@ pub fn borg_think_dungeon_light(st: &mut BorgState) -> bool {
     }
 
     /* Try to flow to upstairs if on level one */
-    if borg_flow_stair_less(st, GOAL_FLEE, false) && !engine::player_opt(OPT_birth_force_descend)
+    if borg_flow_stair_less(st, GOAL_FLEE, false) && !st.game.opt(OPT_birth_force_descend)
     {
         /* Usable stairs */
         if feat_at(st, st.borg.c.x, st.borg.c.y) == FEAT_LESS {
@@ -625,7 +625,7 @@ pub fn borg_think_stair_scum(st: &mut BorgState) -> bool {
                 return true;
             }
 
-            if feat_at(st, tx, ty) == FEAT_LESS && !engine::player_opt(OPT_birth_force_descend) {
+            if feat_at(st, tx, ty) == FEAT_LESS && !st.game.opt(OPT_birth_force_descend) {
                 /* Take the Up Stair */
                 borg_execute(st, Command::GoUp);
                 return true;
@@ -990,7 +990,7 @@ pub fn borg_leave_level(st: &mut BorgState, mut bored: bool) -> bool {
 
     /* Go Up */
     if g < 0 {
-        if !engine::player_opt(OPT_birth_force_descend) {
+        if !st.game.opt(OPT_birth_force_descend) {
             /* Take next stairs */
             borg_note(&st.log, "# Looking for up stairs.  Going up.");
             st.borg.stair_less = true;
@@ -1176,7 +1176,7 @@ pub fn borg_excavate_vault(st: &mut BorgState, range: i32) -> bool {
                 let (b_x, b_y) = (x + dx, y + dy);
 
                 /* Bounds check */
-                if !engine::square_in_bounds_fully(b_x, b_y) {
+                if !st.game.in_bounds_fully(b_x, b_y) {
                     continue;
                 }
 

@@ -2401,7 +2401,7 @@ fn danger_one_kill(
             let x_temp = x9 + i32::from(crate::knowledge::ddx_ddd(ii));
 
             // Check for legality
-            if !engine::square_in_bounds_fully(x_temp, y_temp) {
+            if !st.game.in_bounds_fully(x_temp, y_temp) {
                 continue;
             }
 
@@ -2516,7 +2516,7 @@ fn danger_one_kill(
             let x_temp = x9 + i32::from(crate::knowledge::ddx_ddd(ii));
 
             // Check for legality
-            if !engine::square_in_bounds_fully(x_temp, y_temp) {
+            if !st.game.in_bounds_fully(x_temp, y_temp) {
                 continue;
             }
 
@@ -2705,7 +2705,7 @@ pub fn borg_danger_as(
 ) -> i32 {
     let mut p: i32 = 0;
 
-    if !engine::square_in_bounds(x, y) {
+    if !st.game.in_bounds(x, y) {
         return 2000;
     }
 

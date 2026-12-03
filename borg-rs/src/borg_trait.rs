@@ -865,7 +865,7 @@ pub fn borg_uses_swaps_as(st: &BorgState, me: &Me) -> bool {
 }
 
 /// `borg_calc_blows` reading the Borg's own records from `me` (Track O, O4).
-pub fn borg_calc_blows_as(_st: &BorgState, me: &Me, item: &borg_item) -> i32 {
+pub fn borg_calc_blows_as(st: &BorgState, me: &Me, item: &borg_item) -> i32 {
     let class = engine::player_class_info();
 
     /* The engine weighs one weapon (object_weight_one): blows per
@@ -894,7 +894,7 @@ pub fn borg_calc_blows_as(_st: &BorgState, me: &Me, item: &borg_item) -> i32 {
     let blows = (10000 / blow_energy).min(100 * class.max_attacks);
 
     /* Require at least one blow, two for O-combat */
-    let min = if engine::player_opt(OPT_birth_percent_damage) { 200 } else { 100 };
+    let min = if st.game.opt(OPT_birth_percent_damage) { 200 } else { 100 };
     (blows + 100 * (i32::from(item.modifiers[OBJ_MOD_BLOWS as usize]) + tm(me, BI_EXTRA_BLOWS)))
         .max(min)
         / 100
@@ -1168,9 +1168,9 @@ fn borg_notice_equipment(st: &BorgState, kit: &mut Kit) {
         }
 
         /* if hasting */
-        if engine::player_timed(TMD_FAST) != 0 || engine::player_timed(TMD_SPRINT) != 0 {
+        if st.game.timed(TMD_FAST) != 0 || st.game.timed(TMD_SPRINT) != 0 {
             t[BI_SPEED] += 10;
-        } else if engine::player_timed(TMD_TERROR) != 0 {
+        } else if st.game.timed(TMD_TERROR) != 0 {
             t[BI_SPEED] += 5;
         }
     }
@@ -1750,7 +1750,7 @@ fn borg_notice_equipment(st: &BorgState, kit: &mut Kit) {
             t[BI_AMMO_POWER] += extra_might;
 
             /* Reward High Level Rangers using Bows */
-            if engine::player_has(PF_FAST_SHOT) {
+            if st.game.has(PF_FAST_SHOT) {
                 if t[BI_AMMO_TVAL] == TV_ARROW as i32 {
                     /* Extra shot at level 20 */
                     if t[BI_CLEVEL] >= 20 {
@@ -1825,7 +1825,7 @@ fn borg_notice_equipment(st: &BorgState, kit: &mut Kit) {
 
     {
         /* Reward High Level Warriors with Res Fear */
-        if engine::player_has(PF_BRAVERY_30) {
+        if st.game.has(PF_BRAVERY_30) {
             /* Resist fear at level 30 */
             if kit.borg.tr(BI_CLEVEL) >= 30 {
                 Traits(&mut kit.borg.trait_)[BI_RFEAR] = 1;
@@ -1900,7 +1900,7 @@ fn borg_notice_equipment(st: &BorgState, kit: &mut Kit) {
         }
 
         /* priest weapon penalty for non-blessed edged weapons */
-        if engine::player_has(PF_BLESS_WEAPON)
+        if st.game.has(PF_BLESS_WEAPON)
             && (u32::from(weapon.tval) == TV_HAFTED || of_has(&weapon.flags, OF_BLESSED))
         {
             /* Reduce the real bonuses */
@@ -2987,7 +2987,7 @@ pub fn borg_notice_into(st: &mut BorgState, kit: &mut Kit, notice_swap: bool) {
 /// (`borg_notice_player`).
 pub fn borg_notice_player_into(st: &BorgState, kit: &mut Kit) {
     let p = engine::player_notice();
-    let timed = |i: u32| i32::from(engine::player_timed(i));
+    let timed = |i: u32| i32::from(st.game.timed(i));
     let (food_weak, food_hungry, food_full, food_max) = crate::knowledge::py_food_levels();
 
     {

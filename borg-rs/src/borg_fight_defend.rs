@@ -3832,7 +3832,7 @@ pub fn borg_defend(st: &mut BorgState, p1: i32) -> bool {
                 &format!(
                     "# Refreshing Resistance.  borg.resistance={}, player->={}, (ratio={})",
                     st.borg.resistance,
-                    engine::player_timed(TMD_OPP_ACID),
+                    st.game.timed(TMD_OPP_ACID),
                     ratio
                 ),
             );

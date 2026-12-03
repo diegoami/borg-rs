@@ -231,7 +231,7 @@ pub fn borg_surrounded_notes(st: &BorgState, notes: &mut Notes) -> bool {
         let y = st.borg.c.y + i32::from(crate::knowledge::ddy_ddd(i));
 
         // Bound check
-        if !engine::square_in_bounds_fully(x, y) {
+        if !st.game.in_bounds_fully(x, y) {
             continue;
         }
 
@@ -511,7 +511,7 @@ fn borg_escape_stair(st: &BorgState) -> bool {
     let feat = st.cave.grid(st.borg.c.x, st.borg.c.y).feat;
 
     // Usable stairs
-    if u32::from(feat) == FEAT_LESS && !engine::player_opt(OPT_birth_force_descend) {
+    if u32::from(feat) == FEAT_LESS && !st.game.opt(OPT_birth_force_descend) {
         // Take the stairs
         borg_note(&st.log, "# Escaping level via stairs.");
         borg_execute(st, Command::GoUp);
@@ -582,7 +582,7 @@ pub fn borg_dimension_door(st: &mut BorgState, allow_fail: i32) -> bool {
                 continue;
             }
 
-            if !engine::square_in_bounds_fully(t_x, t_y) {
+            if !st.game.in_bounds_fully(t_x, t_y) {
                 continue;
             }
 

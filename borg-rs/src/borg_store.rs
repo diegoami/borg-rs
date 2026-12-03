@@ -73,7 +73,7 @@ fn min_value(obj: StoreObject, qty: i32) -> i32 {
     }
 }
 
-fn borg_price_item(obj: StoreObject, store_buying: bool, qty: i32, this_store: i32) -> i32 {
+fn borg_price_item(game: &crate::game_view::GameView, obj: StoreObject, store_buying: bool, qty: i32, this_store: i32) -> i32 {
     let mut adjust: i32 = 100;
     let mut price: i32;
 
@@ -115,7 +115,7 @@ fn borg_price_item(obj: StoreObject, store_buying: bool, qty: i32, this_store: i
         }
 
         // Check for no_selling option
-        if engine::player_opt(OPT_birth_no_selling) {
+        if game.opt(OPT_birth_no_selling) {
             return 0;
         }
     } else {
@@ -163,7 +163,7 @@ pub fn borg_notice_store(st: &mut BorgState) {
         // The store's wares and the two tables the analyzer reads are
         // borrowed as separate fields of the state, next to the access
         // token the store objects borrow (docs/SELF-REVIEW.md L4).
-        let BorgState { access, store, act, item_val, .. } = &mut *st;
+        let BorgState { access, store, act, item_val, game, .. } = &mut *st;
 
         // Clear the Inventory from memory
         store.shops[store_num].ware.fill(blank_item());
@@ -193,7 +193,7 @@ pub fn borg_notice_store(st: &mut BorgState) {
             // Save the declared cost
             store.shops[store_num].ware[slot].cost = if live && store_num != BORG_HOME {
                 o_ptr.purchase_quote(store_num)
-            } else { borg_price_item(o_ptr, false, 1, store_num as i32) };
+            } else { borg_price_item(game, o_ptr, false, 1, store_num as i32) };
         }
 
         // save a backup copy of the store.  This list should never change

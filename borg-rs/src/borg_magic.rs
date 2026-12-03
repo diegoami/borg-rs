@@ -587,7 +587,7 @@ pub fn borg_spell_fail_rate_as(st: &BorgState, me: &Me, spell: borg_spells) -> i
     let mut minfail = me.borg.tr(BI_FAIL2);
 
     // Non mage characters never get too good
-    if !engine::player_has(PF_ZERO_FAIL) && minfail < 5 {
+    if !st.game.has(PF_ZERO_FAIL) && minfail < 5 {
         minfail = 5;
     }
 
@@ -596,7 +596,7 @@ pub fn borg_spell_fail_rate_as(st: &BorgState, me: &Me, spell: borg_spells) -> i
     // FORK (0099 guard): just after a level change the Borg's position can
     // still be on the previous, larger level
     if me.borg.tr(BI_CLASS) == CLASS_NECROMANCER
-        && engine::square_in_bounds(me.borg.c.x, me.borg.c.y)
+        && st.game.in_bounds(me.borg.c.x, me.borg.c.y)
         && engine::square_islit(me.borg.c.x, me.borg.c.y)
     {
         chance += 25;

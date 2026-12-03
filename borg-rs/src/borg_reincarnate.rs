@@ -62,7 +62,7 @@ pub fn borg_reincarnate_end(st: &mut BorgState) {
     crate::borg_init::borg_reinit_options(st);
 
     // We need the borg to keep playing after he dies
-    engine::option_set(c"cheat_live", true);
+    engine::option_set(&mut st.game, c"cheat_live", true);
 
     // Message
     borg_note(&st.log, "# Done respawning");

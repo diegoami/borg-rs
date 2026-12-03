@@ -735,7 +735,7 @@ fn borg_init_ignore(st: &mut BorgState) {
 /// (`borg_reinit_options`).
 pub fn borg_reinit_options(st: &mut BorgState) {
     // Save current key mode
-    st.borg.init_save.key_mode = if engine::player_opt(OPT_rogue_like_commands) {
+    st.borg.init_save.key_mode = if st.game.opt(OPT_rogue_like_commands) {
         KEYMAP_MODE_ROGUE as i32
     } else {
         KEYMAP_MODE_ORIG as i32
@@ -744,35 +744,35 @@ pub fn borg_reinit_options(st: &mut BorgState) {
     borg_init_ignore(st);
 
     // The Borg uses the original keypress codes
-    engine::option_set(c"rogue_like_commands", false);
+    engine::option_set(&mut st.game, c"rogue_like_commands", false);
 
     // No auto_more
-    engine::option_set(c"auto_more", false);
+    engine::option_set(&mut st.game, c"auto_more", false);
 
     // We pick up items when we step on them
-    engine::option_set(c"pickup_always", true);
+    engine::option_set(&mut st.game, c"pickup_always", true);
 
     // We do not want verbose messages
-    engine::option_set(c"pickup_detail", false);
+    engine::option_set(&mut st.game, c"pickup_detail", false);
 
     // We specify targets by hand
-    engine::option_set(c"use_old_target", false);
+    engine::option_set(&mut st.game, c"use_old_target", false);
 
     // We must pick items up without verification
-    engine::option_set(c"pickup_inven", true);
+    engine::option_set(&mut st.game, c"pickup_inven", true);
 
     // Pile symbol '&' confuse the borg
-    engine::option_set(c"show_piles", false);
+    engine::option_set(&mut st.game, c"show_piles", false);
 
     // We need space
-    engine::option_set(c"show_labels", false);
+    engine::option_set(&mut st.game, c"show_labels", false);
 
     // flavors are confusing
-    engine::option_set(c"show_flavors", false);
+    engine::option_set(&mut st.game, c"show_flavors", false);
 
     // The "easy" options confuse the Borg
-    engine::option_set(c"easy_open", false);
-    engine::option_set(c"easy_alter", false);
+    engine::option_set(&mut st.game, c"easy_open", false);
+    engine::option_set(&mut st.game, c"easy_alter", false);
 
     // Efficiency
     engine::set_player_hitpoint_warn(0);
@@ -782,9 +782,9 @@ pub fn borg_reinit_options(st: &mut BorgState) {
 pub fn borg_reset_settings(st: &mut BorgState) {
     // Restore user key mode
     if st.borg.init_save.key_mode == KEYMAP_MODE_ROGUE as i32 {
-        engine::option_set(c"rogue_like_commands", true);
+        engine::option_set(&mut st.game, c"rogue_like_commands", true);
     } else if st.borg.init_save.key_mode == KEYMAP_MODE_ORIG as i32 {
-        engine::option_set(c"rogue_like_commands", false);
+        engine::option_set(&mut st.game, c"rogue_like_commands", false);
     }
 
     borg_reset_ignore(st);
@@ -860,7 +860,7 @@ pub fn borg_init(st: &mut BorgState) {
     // Make sure it rolls up a new guy at death
     if engine::screensaver() || st.cfg(BORG_CHEAT_DEATH) != 0 {
         // We need the borg to keep playing after he dies
-        engine::option_set(c"cheat_live", true);
+        engine::option_set(&mut st.game, c"cheat_live", true);
     }
 
     // Redraw map
@@ -880,7 +880,7 @@ pub fn borg_init(st: &mut BorgState) {
     st.borg.status.cheat_death = false;
 
     // set the continuous play mode if the game cheat death is on
-    if engine::player_opt(OPT_cheat_live) {
+    if st.game.opt(OPT_cheat_live) {
         st.borg.status.cheat_death = true;
     }
 
@@ -952,19 +952,19 @@ pub fn borg_init(st: &mut BorgState) {
             st.init.init_failure = true;
         }
 
-        if engine::player_opt(OPT_birth_force_descend) {
+        if st.game.opt(OPT_birth_force_descend) {
             birth_option_failure(st, "**STARTUP FAILURE** must allow up stairs");
         }
 
-        if !engine::player_opt(OPT_birth_connect_stairs) {
+        if !st.game.opt(OPT_birth_connect_stairs) {
             birth_option_failure(st, "**STARTUP FAILURE** must connect stairs");
         }
 
-        if engine::player_opt(OPT_birth_no_recall) {
+        if st.game.opt(OPT_birth_no_recall) {
             birth_option_failure(st, "**STARTUP FAILURE** must allow recall");
         }
 
-        if engine::player_opt(OPT_birth_percent_damage) {
+        if st.game.opt(OPT_birth_percent_damage) {
             birth_option_failure(st, "**STARTUP FAILURE** strange damage calculation");
         }
     }

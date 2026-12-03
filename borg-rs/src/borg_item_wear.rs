@@ -95,8 +95,8 @@ fn note_desc(st: &BorgState, before: &str, item: &borg_item, after: &str) {
 }
 
 /// `OPT(player, birth_randarts)`
-fn randarts() -> bool {
-    engine::player_opt(OPT_birth_randarts)
+fn randarts(game: &crate::game_view::GameView) -> bool {
+    game.opt(OPT_birth_randarts)
 }
 
 /// `borg_danger(borg.c.y, borg.c.x, 1, true, false)`: the danger here.
@@ -497,7 +497,7 @@ pub fn borg_wear_rings(st: &mut BorgState) -> bool {
         }
 
         /* skip artifact rings not star id'd  */
-        if randarts() && !item.ident && item.art_idx != 0 {
+        if randarts(&st.game) && !item.ident && item.art_idx != 0 {
             continue;
         }
 
@@ -632,7 +632,7 @@ fn lost_critical(me: &Me, save_rconf: i32, save_rblind: i32, save_fract: i32) ->
 /// curse that cannot be removed.
 fn backup_forbidden(st: &BorgState, i: i32) -> [bool; 2] {
     let item = &st.items.items[i as usize];
-    [randarts() && item.art_idx != 0 && !item.ident, item.cursed && !item.uncursable]
+    [randarts(&st.game) && item.art_idx != 0 && !item.ident, item.cursed && !item.uncursable]
 }
 
 /// The emergency-swap choice (`borg_backup_swap`).
@@ -894,7 +894,7 @@ pub fn borg_wear_stuff(st: &mut BorgState) -> bool {
         }
 
         /* do not wear not *idd* artifacts */
-        if randarts() && item.art_idx != 0 && !item.ident {
+        if randarts(&st.game) && item.art_idx != 0 && !item.ident {
             continue;
         }
 
@@ -1326,7 +1326,7 @@ fn borg_best_stuff_aux(
             }
 
             /* Do not wear not *idd* artifacts */
-            if randarts() && item.art_idx != 0 && !item.ident {
+            if randarts(&st.game) && item.art_idx != 0 && !item.ident {
                 continue;
             }
 

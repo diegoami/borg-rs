@@ -109,7 +109,7 @@ fn borg_check_dark_only(st: &mut BorgState) -> bool {
     for y in cy - 2..=cy + 2 {
         for x in cx - 2..=cx + 2 {
             /* Bounds check */
-            if !engine::square_in_bounds_fully(x, y) {
+            if !st.game.in_bounds_fully(x, y) {
                 continue;
             }
 
@@ -200,7 +200,7 @@ pub fn borg_check_light_only(st: &mut BorgState) -> bool {
             let y = cy + i32::from(crate::knowledge::ddy_ddd(i));
 
             /* Bounds check */
-            if !engine::square_in_bounds_fully(x, y) {
+            if !st.game.in_bounds_fully(x, y) {
                 continue;
             }
 
@@ -232,7 +232,7 @@ pub fn borg_check_light_only(st: &mut BorgState) -> bool {
         for y in cy - 2..=cy + 2 {
             for x in cx - 2..=cx + 2 {
                 /* Bounds check */
-                if !engine::square_in_bounds_fully(x, y) {
+                if !st.game.in_bounds_fully(x, y) {
                     continue;
                 }
 
