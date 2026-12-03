@@ -1232,13 +1232,14 @@ fn locate(st: &mut BorgState, what: &[u8], c: loc, r: i32, i: i32, used: i16) ->
 
 /// One tracking pass over the wanks (`Pass 1` .. `Pass 5` of
 /// `borg_update`), from the last to the first: `observe` is tried on the
-/// monster (`kill`) or object part of each wank; an entry with neither
+/// monster or object part of each wank; an entry with neither
 /// left is replaced by the last one.
 fn track_wanks(
     st: &mut BorgState,
-    kill: bool,
+    pass: crate::track_r::observations::ScreenMatch,
     mut observe: impl FnMut(&mut BorgState, BorgWank) -> bool,
 ) {
+    let kill = pass.is_monster();
     let mut i = st.update.wank_num - 1;
     while i >= 0 {
         let wank = st.update.wanks[idx(i)];
@@ -1273,7 +1274,7 @@ pub fn borg_update(st: &mut BorgState) {
     let mut floor_grid = 0;
     let mut floor_glyphed = 0;
 
-    use crate::track_r::observations::{CaveExtent, PanelOffsets, panels_along};
+    use crate::track_r::observations::{CaveExtent, PanelOffsets, SCREEN_MATCH_ORDER, ScreenMatch, panels_along};
 
     let panel = PanelOffsets::current();
     st.core.w_y = panel.y;
@@ -1476,39 +1477,21 @@ pub fn borg_update(st: &mut BorgState) {
         }
     }
 
-    // *** Track objects and monsters ***
-    let y = |w: BorgWank| i32::from(w.y);
-    let x = |w: BorgWank| i32::from(w.x);
-    // Pass 1 -- stationary monsters
-    track_wanks(st, true, |st, w| {
-        observe_kill_move(st, y(w), x(w), 0, w.t_a, w.t_c, false)
-    });
-    // Pass 2 -- stationary objects
-    track_wanks(st, false, |st, w| {
-        observe_take_move(st, y(w), x(w), 0, w.t_a, w.t_c)
-    });
-    // Pass 3a -- moving monsters (distance 1)
-    track_wanks(st, true, |st, w| {
-        observe_kill_move(st, y(w), x(w), 1, w.t_a, w.t_c, false)
-    });
-    // Pass 3b -- moving monsters (distance 2)
-    track_wanks(st, true, |st, w| {
-        observe_kill_move(st, y(w), x(w), 2, w.t_a, w.t_c, false)
-    });
-    // Pass 3c -- moving monsters (distance 3)
-    track_wanks(st, true, |st, w| {
-        observe_kill_move(st, y(w), x(w), 3, w.t_a, w.t_c, false)
-    });
-    // Pass 3d -- moving monsters (distance 7, allow changes)
-    track_wanks(st, true, |st, w| {
-        observe_kill_move(st, y(w), x(w), 7, w.t_a, w.t_c, true)
-    });
-    // Pass 4 -- new objects
-    track_wanks(st, false, |st, w| {
-        observe_take_diff(st, y(w), x(w), w.t_a, w.t_c)
-    });
-    // Pass 5 -- new monsters (the screen attr/char are not used)
-    track_wanks(st, true, |st, w| observe_kill_diff(st, y(w), x(w)));
+    // Associate already known observations before creating new records.
+    for pass in SCREEN_MATCH_ORDER {
+        track_wanks(st, pass, |st, w| {
+            let y = i32::from(w.y);
+            let x = i32::from(w.x);
+            match pass {
+                ScreenMatch::KnownMonster { radius, allow_form_change } => {
+                    observe_kill_move(st, y, x, radius, w.t_a, w.t_c, allow_form_change)
+                }
+                ScreenMatch::KnownObject => observe_take_move(st, y, x, 0, w.t_a, w.t_c),
+                ScreenMatch::NewObject => observe_take_diff(st, y, x, w.t_a, w.t_c),
+                ScreenMatch::NewMonster => observe_kill_diff(st, y, x),
+            }
+        });
+    }
 
     // *** Handle messages ***
     handle_late_messages(st, hit_dist);

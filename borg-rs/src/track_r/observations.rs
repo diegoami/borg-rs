@@ -72,3 +72,46 @@ mod tests {
         assert!(cave.old_panel_exceeds_cave(PanelOffsets { x: 60, y: 31 }));
     }
 }
+
+#[derive(Clone, Copy)]
+pub(crate) enum ScreenMatch {
+    KnownMonster {
+        radius: i32,
+        allow_form_change: bool,
+    },
+    KnownObject,
+    NewObject,
+    NewMonster,
+}
+
+impl ScreenMatch {
+    pub(crate) fn is_monster(self) -> bool {
+        matches!(self, Self::KnownMonster { .. } | Self::NewMonster)
+    }
+}
+
+pub(crate) const SCREEN_MATCH_ORDER: [ScreenMatch; 8] = [
+    ScreenMatch::KnownMonster {
+        radius: 0,
+        allow_form_change: false,
+    },
+    ScreenMatch::KnownObject,
+    ScreenMatch::KnownMonster {
+        radius: 1,
+        allow_form_change: false,
+    },
+    ScreenMatch::KnownMonster {
+        radius: 2,
+        allow_form_change: false,
+    },
+    ScreenMatch::KnownMonster {
+        radius: 3,
+        allow_form_change: false,
+    },
+    ScreenMatch::KnownMonster {
+        radius: 7,
+        allow_form_change: true,
+    },
+    ScreenMatch::NewObject,
+    ScreenMatch::NewMonster,
+];
