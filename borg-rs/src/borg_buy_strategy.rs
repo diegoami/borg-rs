@@ -169,7 +169,7 @@ pub fn is_learning_candidate_kind(st: &BorgState, item: &borg_item, aware: bool)
 /// records the real kind index; the engine changes `kind->aware` after the
 /// purchase, which makes the next copy ineligible.
 pub fn is_learning_candidate(st: &BorgState, item: &borg_item) -> bool {
-    is_learning_candidate_kind(st, item, engine::kind(item.kind as usize).aware)
+    is_learning_candidate_kind(st, item, engine::kind_aware(item.kind as usize))
 }
 
 /// An item counted toward, and therefore retained for, the #410 reserve.

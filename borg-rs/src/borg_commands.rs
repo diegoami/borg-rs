@@ -1274,7 +1274,7 @@ fn borg_cmd_has(st: &mut BorgState) {
             HasWhat::Any => {
                 if st.borg.has[i] != 0 {
                     let mut text = format!("Item-Kind:{item:03} name=").into_bytes();
-                    text.extend_from_slice(engine::kind_name_or_empty(i));
+                    text.extend_from_slice(crate::knowledge::kind_name_or_empty(i));
                     text.extend_from_slice(format!(" value= {}.", st.borg.has[i]).as_bytes());
                     borg_note_bytes(&st.log, &text);
                 }

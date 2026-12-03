@@ -1443,7 +1443,7 @@ pub fn borg_locate_kill(st: &mut BorgState, who: &[u8], mut c: loc, r: i32) -> i
         }
 
         // Access kind
-        let k_ptr = engine::kind(take.kidx as usize);
+        let k_ptr = crate::knowledge::kind(take.kidx as usize);
 
         // Verify char
         if k_ptr.d_char != rr.d_char {
@@ -1451,7 +1451,7 @@ pub fn borg_locate_kill(st: &mut BorgState, who: &[u8], mut c: loc, r: i32) -> i
         }
 
         // Verify attr (unless clear or multi-hued), unless flavored
-        if !attr_free && k_ptr.flavor.is_null() && k_ptr.d_attr != rr.d_attr {
+        if !attr_free && !k_ptr.has_flavor && k_ptr.d_attr != rr.d_attr {
             continue;
         }
 
@@ -1482,7 +1482,7 @@ pub fn borg_locate_kill(st: &mut BorgState, who: &[u8], mut c: loc, r: i32) -> i
             st,
             &[
                 b"# Converting an object '",
-                engine::kind_name(take.kidx as usize),
+                crate::knowledge::kind_name(take.kidx as usize),
                 format!("' at ({},{})", take.y, take.x).as_bytes(),
             ],
         );

@@ -1584,19 +1584,19 @@ fn monster_damage_cap(power: i16) -> i32 {
 /// (`borg_launch_destroy_stuff`).
 fn borg_launch_destroy_stuff(st: &BorgState, ag: &BorgGrid, typ: i32) -> i32 {
     let take = &st.takes.takes[usize::from(ag.take)];
-    let k_ptr = engine::kind(take.kidx as usize);
+    let k_ptr = crate::knowledge::kind(take.kidx as usize);
     let iv = &st.item_val;
 
     match typ as u32 {
         BORG_ATTACK_ACID => {
             /* rings/boots cost extra (might be speed!) */
-            if k_ptr.tval == TV_BOOTS as i32 && !k_ptr.aware {
+            if k_ptr.tval == TV_BOOTS as i32 && !engine::kind_aware(take.kidx as usize) {
                 return 20;
             }
         }
         BORG_ATTACK_ELEC => {
             /* rings/boots cost extra (might be speed!) */
-            if k_ptr.tval == TV_RING as i32 && !k_ptr.aware {
+            if k_ptr.tval == TV_RING as i32 && !engine::kind_aware(take.kidx as usize) {
                 return 20;
             }
             if k_ptr.tval == TV_RING as i32 && k_ptr.sval == iv.sv_ring_speed {
@@ -1605,7 +1605,7 @@ fn borg_launch_destroy_stuff(st: &BorgState, ag: &BorgGrid, typ: i32) -> i32 {
         }
         BORG_ATTACK_FIRE => {
             /* rings/boots cost extra (might be speed!) */
-            if k_ptr.tval == TV_BOOTS as i32 && !k_ptr.aware {
+            if k_ptr.tval == TV_BOOTS as i32 && !engine::kind_aware(take.kidx as usize) {
                 return 20;
             }
         }
@@ -1613,7 +1613,7 @@ fn borg_launch_destroy_stuff(st: &BorgState, ag: &BorgGrid, typ: i32) -> i32 {
             if k_ptr.tval == TV_POTION as i32 {
                 let need = &st.borg.need_statgain;
                 /* Extra penalty for cool potions */
-                if !k_ptr.aware
+                if !engine::kind_aware(take.kidx as usize)
                     || k_ptr.sval == iv.sv_potion_healing
                     || k_ptr.sval == iv.sv_potion_star_healing
                     || k_ptr.sval == iv.sv_potion_life
@@ -2609,7 +2609,7 @@ fn borg_attack_aux_object_score(st: &BorgState, sc: &mut FightScratch) -> Option
         }
 
         /* Determine average damage from object */
-        let kind = engine::kind(item.kind as usize);
+        let kind = crate::knowledge::kind(item.kind as usize);
         let d = kind.dd * (kind.ds + 1) / 2;
 
         /* Skip things that are worth money unless they do a lot of damage */

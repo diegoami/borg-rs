@@ -46,7 +46,7 @@ const DESC_SIZE: usize = 80;
 /// the stat bonus test reads the positive `OBJ_MOD_*` modifiers
 /// (better-borg-c milestone8 patch 0082).
 fn borg_object_value_known(iv: &ItemValState, item: &borg_item) -> i32 {
-    let k_ptr = engine::kind(item.kind as usize);
+    let k_ptr = crate::knowledge::kind(item.kind as usize);
 
     /* Worthless items */
     if k_ptr.cost == 0 {
@@ -595,7 +595,7 @@ pub fn borg_item_analyze(
 /// (`borg_obj_has_effect`): `index` is the effect index, `subtype` its
 /// subtype (-1: any).
 pub fn borg_obj_has_effect(kind: u32, index: i32, subtype: i32) -> bool {
-    engine::kind_effects(kind as usize)
+    crate::knowledge::kind_effects(kind as usize)
         .into_iter()
         .any(|(i, s)| i32::from(i) == index && (s == subtype || subtype == -1))
 }

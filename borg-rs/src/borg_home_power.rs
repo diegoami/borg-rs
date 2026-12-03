@@ -28,7 +28,6 @@ use crate::borg_headers::borg_trait_h::{
 use crate::headers::list_stats_h::{STAT_CON, STAT_DEX, STAT_STR};
 use crate::headers::list_tvals_h::{TV_FOOD, TV_POTION, TV_SCROLL, TV_STAFF};
 use crate::state::BorgState;
-use crate::engine;
 
 /// `CLASS_WARRIOR` (borg-trait.h).
 const CLASS_WARRIOR: i32 = 0;
@@ -100,7 +99,7 @@ fn stat_tiers(
 
 /// `kb_info[tval].max_stack`
 fn max_stack(tval: u32) -> i32 {
-    engine::kb_info()[tval as usize].max_stack
+    crate::knowledge::base_max_stack(tval as usize)
 }
 
 /// `borg_power_home_aux1` reading the Borg's own records from `me` (Track O, O4).

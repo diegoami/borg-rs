@@ -182,9 +182,9 @@ pub fn borg_destroy_floor(st: &BorgState) -> bool {
         return false;
     }
 
-    let base = if take.kidx != 0 { engine::kind_base_name(take.kidx as usize) } else { None };
+    let base = if take.kidx != 0 { crate::knowledge::kind_base_name(take.kidx as usize) } else { None };
     if let Some(base) = base {
-        let s = [b"# Destroying floor item ", base, engine::kind_name(take.kidx as usize)].concat();
+        let s = [b"# Destroying floor item ", base, crate::knowledge::kind_name(take.kidx as usize)].concat();
         borg_note_bytes(&st.log, &s);
     } else {
         borg_note(&st.log, "# Destroying floor item.");
@@ -1276,7 +1276,7 @@ pub fn borg_dump_quiver(st: &mut BorgState) -> bool {
     }
 
     /* How many should I carry */
-    let max_stack = engine::kb_info()[TV_ARROW as usize].max_stack;
+    let max_stack = crate::knowledge::base_max_stack(TV_ARROW as usize);
     let class = st.borg.tr(BI_CLASS);
     let mut quiver_capacity = if class == CLASS_RANGER || class == CLASS_WARRIOR {
         (max_stack - 1) * 2

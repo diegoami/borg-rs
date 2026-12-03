@@ -349,7 +349,7 @@ pub(crate) fn borg_object_similar_as(st: &BorgState, me: &Me, o_ptr: &borg_item,
     }
 
     // Maximal "stacking" limit
-    if total >= engine::kind_max_stack(o_ptr.kind as usize) {
+    if total >= crate::knowledge::kind_max_stack(o_ptr.kind as usize) {
         return false;
     }
 
