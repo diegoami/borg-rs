@@ -49,6 +49,8 @@ use crate::headers::list_tvals_h::*;
 use crate::headers::ui_event_h::keycode_t;
 use crate::state::BorgState;
 use crate::track_r;
+use crate::track_r::buying_strategy::Check as BuyCheck;
+use crate::track_r::buying_strategy_check as check_buy;
 use crate::track_r::effects::Effect;
 use crate::track_r::town::{TradeMenu, TradePreference, TradeTrial};
 
@@ -393,18 +395,22 @@ fn borg_buy_reserve410(st: &mut BorgState) -> bool {
 
             let tval = u32::from(item.tval);
             let sval = i32::from(item.sval);
-            let phase_ware = need_phase > 0
-                && tval == TV_SCROLL
-                && sval == st.item_val.sv_scroll_phase_door;
-            let cure_ware = need_cure > 0
+            let phase_item = need_phase > 0 && tval == TV_SCROLL && sval == st.item_val.sv_scroll_phase_door;
+            let healing_item = need_cure > 0
                 && tval == TV_POTION
                 && (sval == st.item_val.sv_potion_cure_light
                     || sval == st.item_val.sv_potion_cure_serious
                     || sval == st.item_val.sv_potion_cure_critical);
-            if (!phase_ware && !cure_ware) || st.borg.tr(BI_GOLD) < item.cost {
+            if !check_buy(
+                BuyCheck::MissingStock { phase_item, healing_item, phase_needed: need_phase, cures_needed: need_cure },
+                phase_item || healing_item,
+            ) {
                 continue;
             }
-            if b_kr >= 0 && item.cost >= b_cr {
+            let gold = st.borg.tr(BI_GOLD);
+            let price = item.cost;
+            let best = (b_kr >= 0).then_some(b_cr);
+            if !check_buy(BuyCheck::Preferred { gold, price, best }, gold >= price && (b_kr < 0 || price < b_cr)) {
                 continue;
             }
             b_kr = k;
@@ -415,6 +421,7 @@ fn borg_buy_reserve410(st: &mut BorgState) -> bool {
 
     if b_kr >= 0 {
         set_buy_goal(st, b_kr, b_nr);
+        track_r::observe(Effect::ConfiguredPurchase { learning: false });
         return true;
     }
 
@@ -437,7 +444,10 @@ fn borg_buy_identify(st: &mut BorgState) -> bool {
             if item.iqty == 0 || !borg_good_buy(st, k, n) || !is_learning_candidate(st, &item) {
                 continue;
             }
-            if st.borg.tr(BI_GOLD) < item.cost || (b_k >= 0 && item.cost >= b_cost) {
+            let gold = st.borg.tr(BI_GOLD);
+            let price = item.cost;
+            let best = (b_k >= 0).then_some(b_cost);
+            if !check_buy(BuyCheck::Preferred { gold, price, best }, gold >= price && (b_k < 0 || price < b_cost)) {
                 continue;
             }
             b_k = k;
@@ -450,6 +460,7 @@ fn borg_buy_identify(st: &mut BorgState) -> bool {
         let item = *ware(st, b_k, b_n);
         note_desc(st, "# Learning '", &item, "'");
         set_buy_goal(st, b_k, b_n);
+        track_r::observe(Effect::ConfiguredPurchase { learning: true });
         return true;
     }
     false

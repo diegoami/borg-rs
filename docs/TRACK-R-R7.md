@@ -44,6 +44,7 @@ and its execution. [R6 issue and pinned replay](https://github.com/diegoami/borg
 | `borg_power_home`; home trial callers in `borg_store_buy.rs` and `borg_store_sell.rs` | `home_power.rs` values spares, stats, duplicates, stack limits and supplies using the observed home counts. | `borg_home_notice` runs in the original place for empty, item-only and full-home observations, including the trial's temporary writes. The adapter supplies the spell stat and the engine's stack limits. |
 | `borg_notice_weapon_swap`, `borg_notice_armour_swap` | `swap_power.rs` covers candidate value, the 1,000-point rejection, the later-slot tie, eligibility and enchantment targets. | The slot walk, flag observations, spell queries and selected-state writes stay at the existing boundary. The R4 emergency swap route still compares trial danger. |
 | `borg_choose_shop`, `borg_think_store` | `shop_route.rs` covers urgent and routine priorities, human money scumming, home stocking and sell-before-buy order. `town.rs` continues to provide earlier price, quantity, trial comparison and key decisions. | The engine handles shop observations, explicit menu overrides, slot trials, goals and transactions. The next row covers the opt-in entry and destination policy. |
+| `borg_buy_strategy`, `borg_buy_reserve410`, `borg_buy_identify` | `buying_strategy.rs` governs configured class precedence, urgent supply holds, the buy-to-identify and reserve stock filters, and cheapest affordable choice with first ties. | The adapter validates parsed settings, retains the original awareness query, observes shop stock and prices, and applies the chosen buy goal once. |
 | `borg_town_live::choose`, disabled town strategy | `live_town.rs` governs mode and visit gates, explicit shop overrides, timeout, retained destinations, and model-action projection onto pack and store slots. | The adapter settles old attempts before the visit gate, clears or updates the existing goals, observes the planner's stock and inventory, and retains the executor. |
 | `borg_town_live::execute_store`, `execute_outside`, and settlement | `live_town.rs` governs transaction dispatch, store match, pack drops, retry confirmation from observed progress and visit resets. | The engine adapter keeps the live preflight, sale stamps, observed inventory fingerprints, pending effects and queue execution. Home movement settles only after the observed carried quantity changes in the expected direction. |
 | `borg_trip::consult`, `apply_return`, `legacy_sale_hold` | `trip_policy.rs` governs the opt-in ordered reasons, target depth, route, return application, and legacy sale hold. | The adapter keeps the engine observations, temporary preparedness and home-state restoration, and diagnostic recording. The departure controller applies the result through its existing goals and commands. |
@@ -115,7 +116,8 @@ the full reachable route and rejects a legacy policy callback.
 The review pull request records the full candidate SHA, its tree and the
 hosted runs. The gate uses four fresh starts, nine saved starts, two
 opt-in formula starts, and one start each for town money scumming,
-live town, disabled stores, and dungeon trip planning. It runs eighteen
+live town, disabled stores, dungeon trip planning, reserve purchases, and
+learning purchases. It runs eighteen
 Zoo starts at each of the 100,000 and 300,000 turn caps. The same workflow
 requires the thirteen constructed controls listed below. The Zoo catalogue is
 `207efe2eddf6ea6fb6bf487dd87f08333222d502`. Each suite compares native

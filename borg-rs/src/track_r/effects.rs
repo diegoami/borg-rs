@@ -102,6 +102,7 @@ pub(crate) enum Effect {
     StairChoice { rule: StairRule, change: StairChange },
     CautionLifecycle { action: &'static str },
     RecallAnswer(super::recall::Answer),
+    ConfiguredPurchase { learning: bool },
     WearSelectionRoll { draw: i32 },
     LateCautionRoll { kind: super::late_caution::Roll, draw: i32 },
     FlowTerrainRoll { kind: super::flow_terrain::Roll, draw: i32 },
@@ -349,6 +350,9 @@ impl Effect {
             }
             Self::CautionLifecycle { action } => {
                 writeln!(out, "{{\"event\":\"caution_lifecycle\",\"action\":\"{action}\"}}")
+            }
+            Self::ConfiguredPurchase { learning } => {
+                writeln!(out, r#"{{"event":"configured_purchase","learning":{learning}}}"#)
             }
             Self::RecallAnswer(answer) => {
                 writeln!(out, r#"{{"event":"recall_answer","answer":"{answer:?}"}}"#)

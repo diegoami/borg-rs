@@ -77,6 +77,7 @@ pub(crate) mod shop_route;
 pub(crate) mod startup;
 pub(crate) mod swap_power;
 pub(crate) mod town;
+pub(crate) mod buying_strategy;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Mode {
@@ -224,6 +225,8 @@ enum Entry {
     TradeQuantity,
     StorePrice,
     TradePreference,
+    BuyingStrategy,
+    BuyingStrategyCheck,
     TradeKeys,
     FlowTerrainCheck,
     FlowDiggingThreshold,
@@ -498,6 +501,8 @@ const ENTRIES: &[Entry] = &[
     Entry::TradeQuantity,
     Entry::StorePrice,
     Entry::TradePreference,
+    Entry::BuyingStrategy,
+    Entry::BuyingStrategyCheck,
     Entry::TradeKeys,
     Entry::FlowTerrainCheck,
     Entry::FlowDiggingThreshold,
@@ -774,6 +779,8 @@ impl Entry {
             Self::TradeQuantity => "trade_quantity",
             Self::StorePrice => "store_price",
             Self::TradePreference => "trade_preference",
+            Self::BuyingStrategy => "buying_strategy",
+            Self::BuyingStrategyCheck => "buying_strategy_check",
             Self::TradeKeys => "trade_keys",
             Self::FlowTerrainCheck => "flow_terrain_check",
             Self::FlowDiggingThreshold => "flow_digging_threshold",
@@ -2814,4 +2821,12 @@ pub(crate) fn questor_healing_check(input: questor_healing::Check, native: bool)
 
 pub(crate) fn questor_healing_order(native: questor_healing::Order) -> questor_healing::Order {
     decide(Entry::QuestorHealingOrder, native, questor_healing::order, || "null".into())
+}
+
+pub(crate) fn buying_strategy(input: buying_strategy::Settings, native: buying_strategy::BuyingStrategy) -> buying_strategy::BuyingStrategy {
+    decide(Entry::BuyingStrategy, native, || input.strategy(), || format!("\"{input:?}\""))
+}
+
+pub(crate) fn buying_strategy_check(input: buying_strategy::Check, native: bool) -> bool {
+    decide(Entry::BuyingStrategyCheck, native, || input.matches(), || format!("\"{input:?}\""))
 }
