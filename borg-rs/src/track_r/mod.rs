@@ -46,6 +46,7 @@ pub(crate) mod rings;
 pub(crate) mod wear_recharge;
 pub(crate) mod targeted_escape;
 pub(crate) mod live_town;
+pub(crate) mod trip_policy;
 pub(crate) mod local_navigation;
 pub(crate) mod shoot_scoot;
 pub(crate) mod secret_door_flow;
@@ -237,6 +238,9 @@ enum Entry {
     SwapPreference,
     SwapCheck,
     SwapEnchant,
+    TripCheck,
+    TripDecision,
+    TripHeading,
     LiveTownCheck,
     LiveTownVisit,
     LiveTownTransaction,
@@ -479,6 +483,9 @@ const ENTRIES: &[Entry] = &[
     Entry::SwapPreference,
     Entry::SwapCheck,
     Entry::SwapEnchant,
+    Entry::TripCheck,
+    Entry::TripDecision,
+    Entry::TripHeading,
     Entry::LiveTownCheck,
     Entry::LiveTownVisit,
     Entry::LiveTownTransaction,
@@ -723,6 +730,9 @@ impl Entry {
             Self::SwapPreference => "swap_preference",
             Self::SwapCheck => "swap_check",
             Self::SwapEnchant => "swap_enchant",
+            Self::TripCheck => "trip_check",
+            Self::TripDecision => "trip_decision",
+            Self::TripHeading => "trip_heading",
             Self::LiveTownCheck => "live_town_check",
             Self::LiveTownVisit => "live_town_visit",
             Self::LiveTownTransaction => "live_town_transaction",
@@ -2556,4 +2566,20 @@ pub(crate) fn live_town_transaction(input: live_town::TransactionCheck, native: 
 
 pub(crate) fn live_town_dispatch(code: i64, native: live_town::Dispatch) -> live_town::Dispatch {
     decide(Entry::LiveTownDispatch, native, || live_town::dispatch(code), || format!("{code}"))
+}
+
+pub(crate) fn trip_check(input: trip_policy::Check, native: bool) -> bool {
+    decide(Entry::TripCheck, native, || input.matches(), || format!("\"{input:?}\""))
+}
+
+pub(crate) fn trip_decision(
+    input: &crate::borg_trip::TripInputs, params: &crate::borg_trip::TripParams, native: crate::borg_trip::Decision,
+) -> crate::borg_trip::Decision {
+    decide(Entry::TripDecision, native, || trip_policy::decision(input, params), || format!("\"{input:?}, {params:?}\""))
+}
+
+pub(crate) fn trip_heading(
+    action: crate::borg_trip::Action, input: trip_policy::Heading, native: trip_policy::Heading,
+) -> trip_policy::Heading {
+    decide(Entry::TripHeading, native, || trip_policy::apply(action, input), || format!("\"{action:?}, {input:?}\""))
 }
