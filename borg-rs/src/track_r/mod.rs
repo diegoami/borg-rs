@@ -24,6 +24,7 @@ pub(crate) mod special_melee;
 pub(crate) mod teleport_other;
 pub(crate) mod emergency_defence;
 pub(crate) mod banishment;
+pub(crate) mod morgoth_defence;
 pub(crate) mod departure;
 pub(crate) mod dungeon;
 pub(crate) mod dungeon_checks;
@@ -237,6 +238,9 @@ enum Entry {
     EmergencyDefenceProjection,
     BanishmentCheck,
     MassBanishmentProjection,
+    MorgothDefenceCheck,
+    MorgothTeleportScore,
+    MorgothBanishmentWeight,
     DeviceAttackCheck,
     DeviceAttackScore,
     BreathChoice,
@@ -556,6 +560,9 @@ const ENTRIES: &[Entry] = &[
     Entry::EmergencyDefenceProjection,
     Entry::BanishmentCheck,
     Entry::MassBanishmentProjection,
+    Entry::MorgothDefenceCheck,
+    Entry::MorgothTeleportScore,
+    Entry::MorgothBanishmentWeight,
     Entry::DeviceAttackCheck,
     Entry::DeviceAttackScore,
     Entry::BreathChoice,
@@ -877,6 +884,9 @@ impl Entry {
             Self::EmergencyDefenceProjection => "emergency_defence_projection",
             Self::BanishmentCheck => "banishment_check",
             Self::MassBanishmentProjection => "mass_banishment_projection",
+            Self::MorgothDefenceCheck => "morgoth_defence_check",
+            Self::MorgothTeleportScore => "morgoth_teleport_score",
+            Self::MorgothBanishmentWeight => "morgoth_banishment_weight",
             Self::DeviceAttackCheck => "device_attack_check",
             Self::DeviceAttackScore => "device_attack_score",
             Self::BreathChoice => "breath_choice",
@@ -3159,4 +3169,16 @@ pub(crate) fn banishment_check(input: banishment::Check, native: bool) -> bool {
 
 pub(crate) fn mass_banishment_projection(input: banishment::MassProjection, native: i32) -> i32 {
     decide(Entry::MassBanishmentProjection, native, || input.adjusted(), || format!("\"{input:?}\""))
+}
+
+pub(crate) fn morgoth_defence_check(input: morgoth_defence::Check, native: bool) -> bool {
+    decide(Entry::MorgothDefenceCheck, native, || input.allowed(), || format!("\"{input:?}\""))
+}
+
+pub(crate) fn morgoth_teleport_score(input: i32, native: i32) -> i32 {
+    decide(Entry::MorgothTeleportScore, native, || morgoth_defence::teleport_score(input), || input.to_string())
+}
+
+pub(crate) fn morgoth_banishment_weight(distance: i32, native: i32) -> i32 {
+    decide(Entry::MorgothBanishmentWeight, native, || morgoth_defence::banishment_weight(distance), || distance.to_string())
 }
