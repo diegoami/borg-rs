@@ -111,6 +111,8 @@ pub(crate) mod screen;
 mod engine_free;
 #[cfg(test)]
 mod test_state;
+#[cfg(test)]
+mod test_tables;
 pub(crate) mod knowledge;
 pub(crate) mod state;
 pub mod regress;

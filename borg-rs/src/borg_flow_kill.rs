@@ -383,7 +383,7 @@ fn set_health(kill: &mut BorgKill, m: &crate::game_view::MonsterView) {
 }
 
 /// Preload the spells from the race into this individual monster.
-fn load_spells(kill: &mut BorgKill) {
+pub(crate) fn load_spells(kill: &mut BorgKill) {
     let r = crate::knowledge::race(usize::from(kill.r_idx));
     kill.spell_flags[0] = u32::from(r.spell_flags[0]);
     kill.spell_flags[1] = u32::from(r.spell_flags[1]);

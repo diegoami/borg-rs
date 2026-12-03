@@ -4,8 +4,10 @@
 //! read, with nothing read from the engine.
 //!
 //! The table holds what these tests need of the game data: a Human and a
-//! Warrior (p_race.txt, class.txt), the object bases' stack size and the
-//! terrain's shop flags; it has no object kinds, monster races or spells.
+//! Warrior (p_race.txt, class.txt), the object bases' stack size, the
+//! terrain's shop flags, and, generated from the game's sources
+//! (`test_tables.rs`), the energy and stat tables and a few monster races;
+//! it has no object kinds or spells.
 
 use crate::state::BorgState;
 
@@ -22,9 +24,16 @@ pub(crate) fn warrior_in_a_room() -> BorgState {
     // borg_init_item_activation, set-up code that reads the engine).
     k.z.k_max = 1;
     k.z.act_max = 1;
-    // One monster race count: index 0, which the unset unique ids
-    // (`st.borg.id`, read from the game's races at set-up) name.
-    k.z.r_max = 1;
+    // The test races (monster.txt; index 0 the game's blank race, which
+    // the unset unique ids, `st.borg.id`, name) and the game's tables.
+    k.z.mon_blows_max = u16::from(crate::test_tables::MON_BLOWS_MAX);
+    k.races = crate::test_tables::races(usize::from(k.z.mon_blows_max));
+    k.z.r_max = k.races.len() as u16;
+    k.extract_energy = crate::test_tables::EXTRACT_ENERGY;
+    k.adj_dex_safe = crate::test_tables::ADJ_DEX_SAFE;
+    k.adj_str_hold = crate::test_tables::ADJ_STR_HOLD;
+    k.adj_str_blow = crate::test_tables::ADJ_STR_BLOW;
+    k.food_levels = crate::test_tables::FOOD_LEVELS;
     // Every object base stacks to object_base.txt's default, 40 (TV_MAX 36)
     k.base_max_stack = vec![40; 36];
     // A Human (p_race.txt: no adjustments, no skills, no infravision) and a
@@ -55,7 +64,7 @@ pub(crate) fn warrior_in_a_room() -> BorgState {
     st.core.cfg = crate::borg_init::BORG_SETTINGS.iter().map(|s| s.default_value).collect();
     crate::borg_trait::borg_trait_init(&mut st);
     // borg_init_flow_kill's arrays (its dead-unique seeding reads the
-    // engine, and the test table has no monster races)
+    // engine; no unique is dead here)
     let r_max = usize::from(crate::knowledge::z_info().r_max);
     st.kills.cnt = 0;
     st.kills.nxt = 1;
@@ -80,7 +89,8 @@ pub(crate) fn warrior_in_a_room() -> BorgState {
 }
 
 /// The live game values of a lit, empty floor level of the game's usual
-/// size (198 x 66): no options set, no timed effects, no player flags.
+/// size (198 x 66): no options set, no timed effects but food (fed), no
+/// player flags.
 pub(crate) fn level_view() -> crate::game_view::GameView {
     use crate::game_view::{GameView, Objects, Square, SquareFlags, Squares, TermGeometry};
     fn floor(_x: i32, _y: i32) -> Square {
@@ -123,7 +133,12 @@ pub(crate) fn level_view() -> crate::game_view::GameView {
         }),
         no_light: Some(false),
         opts: vec![false; crate::headers::option_h::OPT_MAX as usize],
-        timed: vec![0; crate::headers::player_timed_h::TMD_MAX as usize],
+        // Fed: between Hungry and Fed's upper bound (player_timed.txt)
+        timed: {
+            let mut timed = vec![0; crate::headers::player_timed_h::TMD_MAX as usize];
+            timed[crate::headers::list_player_timed_h::TMD_FOOD as usize] = 5000;
+            timed
+        },
         cave_size: Some((198, 66)),
         squares: Squares::new(Some(floor)),
         objects: Objects::new(None),
@@ -173,4 +188,40 @@ fn room(st: &mut BorgState) {
     }
     st.borg.c = crate::headers::z_type_h::loc { x: 50, y: 30 };
     st.game.player_grid = st.borg.c;
+}
+
+/// Put a monster of race `r_idx` with `hp` hit points on the Borg's map at
+/// (`x`, `y`), as `borg_new_kill` records one the game shows (the game's
+/// monster: the race's speed, unhurt, asleep or awake as given), and return
+/// its index.
+pub(crate) fn add_monster(st: &mut BorgState, r_idx: u16, x: i32, y: i32, hp: i16, awake: bool) -> usize {
+    use crate::borg_headers::borg_trait_h::BI_SPEED;
+    let n = st.kills.nxt as usize;
+    st.kills.nxt += 1;
+    st.kills.cnt += 1;
+    let race = crate::knowledge::race(usize::from(r_idx));
+    let mut kill = crate::borg_flow_kill::BorgKill::BLANK;
+    kill.r_idx = r_idx;
+    kill.pos = crate::headers::z_type_h::loc { x, y };
+    kill.ox = x as u8;
+    kill.oy = y as u8;
+    kill.m_idx = n as i16;
+    kill.when = st.borg.time.now;
+    kill.speed = race.speed as u8;
+    // set_health on an unhurt monster: ten stars, the full hit points
+    kill.power = hp;
+    kill.injury = 0;
+    kill.level = race.level as i16;
+    kill.awake = awake || crate::knowledge::race_flag_has(usize::from(r_idx), crate::headers::list_mon_race_flags_h::RF_NEVER_MOVE);
+    // borg_update_kill_old's moves (times ten)
+    let t = {
+        let e = i32::from(crate::knowledge::extract_energy(st.borg.tr(BI_SPEED) as usize));
+        (100 + (e - 1)) / e
+    };
+    kill.moves = (t * i32::from(crate::knowledge::extract_energy(usize::from(kill.speed))) / 10) as u8;
+    crate::borg_flow_kill::load_spells(&mut kill);
+    st.kills.kills[n] = kill;
+    st.cave.grid_mut(x, y).kill = n as u8;
+    st.danger.wipe = true;
+    n
 }
