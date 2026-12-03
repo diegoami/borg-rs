@@ -68,6 +68,8 @@ use crate::headers::list_tvals_h::{TV_MUSHROOM, TV_POTION, TV_SCROLL, TV_WAND};
 use crate::headers::ui_event_h::keycode_t;
 use crate::headers::z_type_h::loc;
 use crate::state::BorgState;
+use crate::track_r::physical_defence::{BerserkOrder, BerserkSource, Buff as PhysicalBuff, Check as PhysicalCheck, Result as BuffResult};
+use crate::track_r::physical_defence_check as check_physical;
 use crate::track_r::combat::{
     CombatChoice, CombatDomain, CombatSelection, DefenceFailure, DefenceImprovement, DefenceWindow,
     Resistance, ResistancePlan, ResistanceProfile,
@@ -1394,223 +1396,148 @@ fn borg_defend_aux_tele_away(st: &mut BorgState, p1: i32) -> i32 {
     0
 }
 
-/// Hero to prepare for battle, +12 tohit (`borg_defend_aux_hero`).
+fn physical_buff_ready(st: &BorgState, active: bool) -> bool {
+    let impaired = !active && screwed(st);
+    check_physical(PhysicalCheck::Ready { active, impaired }, !active && !impaired)
+}
+
+fn physical_buff_result(st: &mut BorgState, buff: PhysicalBuff, native: BuffResult, apply: bool) -> i32 {
+    let result = crate::track_r::physical_buff_result(buff, native);
+    if apply {
+        if let Some(delay) = result.rest_delay {
+            st.borg.no_rest_prep = delay;
+        }
+    }
+    result.score
+}
+
+/// Hero to prepare for battle, +12 tohit.
 fn borg_defend_aux_hero(st: &mut BorgState, p1: i32) -> i32 {
-    let fail_allowed = 15;
-
-    /* already hero */
-    if st.borg.temp.hero {
+    if !physical_buff_ready(st, st.borg.temp.hero) {
         return 0;
     }
-
-    /* Cant when screwed */
-    if screwed(st) {
-        return 0;
-    }
-
-    /* Heroism part of the heroism spell only kicks in after level 19 */
-    let spell = borg_spell_okay_fail(st, HEROISM, fail_allowed)
-        && tr(st, BI_CLEVEL) >= borg_heroism_level(st);
+    let spell = borg_spell_okay_fail(st, HEROISM, 15) && {
+        let level = tr(st, BI_CLEVEL);
+        let minimum = borg_heroism_level(st);
+        check_physical(PhysicalCheck::HeroTier { level, minimum }, level >= minimum)
+    };
     let potion = -1 != borg_slot(st, TV_POTION as i32, st.item_val.sv_potion_heroism);
-    if !potion && !spell {
+    if (!potion && !spell) || !some_danger(st, p1) {
         return 0;
     }
-
-    /* if we are in some danger but not much, go for a quick bless */
-    /* "some danger" defined as "10% of x and not more than 50% of x */
-    /* (not more than 70% when fighting a unique) */
-    /* where x is the danger we are avoiding, usually current hp */
-    if some_danger(st, p1) {
-        /* Simulation */
-        /* hero is a low priority */
-        if simulating(st) {
-            return 1;
-        }
-
-        borg_note(st, "# Attempting to cast Hero");
-
-        /* do it! */
-        if (spell && borg_spell(st, HEROISM))
-            || borg_quaff_potion(st, st.item_val.sv_potion_heroism)
-        {
-            /* No resting to recoup mana */
-            st.borg.no_rest_prep = 10000;
-            return 1;
-        }
+    let native = BuffResult { score: 1, rest_delay: Some(10000) };
+    if simulating(st) {
+        return physical_buff_result(st, PhysicalBuff::Hero, native, false);
     }
-
+    borg_note(st, "# Attempting to cast Hero");
+    if (spell && borg_spell(st, HEROISM)) || borg_quaff_potion(st, st.item_val.sv_potion_heroism) {
+        return physical_buff_result(st, PhysicalBuff::Hero, native, true);
+    }
     0
 }
 
-/// Rapid Regen to prepare for battle (`borg_defend_aux_regen`).
 fn borg_defend_aux_regen(st: &mut BorgState, p1: i32) -> i32 {
-    let fail_allowed = 15;
-
-    /* already regenerating */
-    if st.borg.temp.regen {
+    if !physical_buff_ready(st, st.borg.temp.regen) {
         return 0;
     }
-
-    /* Cant when screwed */
-    if screwed(st) {
-        return 0;
-    }
-
-    /* don't bother if not much to regenerate */
-    if tr(st, BI_MAXHP) < 100 {
-        return 0;
-    }
-
-    if !borg_spell_okay_fail(st, RAPID_REGENERATION, fail_allowed) {
-        return 0;
-    }
-
-    /* if we are in some danger but not much, go for a quick regen */
-    if some_danger(st, p1) {
-        /* Simulation */
-        /* regen is a low priority */
-        if simulating(st) {
-            return 1;
-        }
-
-        /* do it! */
-        if borg_spell(st, RAPID_REGENERATION) {
-            /* No resting to recoup mana */
-            st.borg.no_rest_prep = 10000;
-            return 1;
-        }
-    }
-
-    0
-}
-
-/// Berserk to prepare for battle, +24 tohit, -10 AC
-/// (`borg_defend_aux_berserk`).
-fn borg_defend_aux_berserk(st: &mut BorgState, p1: i32) -> i32 {
-    let fail_allowed = 15;
-
-    /* already berserk */
-    if st.borg.temp.berserk {
-        return 0;
-    }
-
-    /* Cant when screwed */
-    if screwed(st) {
-        return 0;
-    }
-
-    if !borg_spell_okay_fail(st, BERSERK_STRENGTH, fail_allowed)
-        && -1 == borg_slot(st, TV_POTION as i32, st.item_val.sv_potion_berserk)
-        && !borg_equips_item(st, st.act.berserker, true)
-        && !borg_equips_item(st, st.act.rage_bless_resist, true)
-        && !borg_equips_item(st, st.act.shero, true)
+    let hp = tr(st, BI_MAXHP);
+    if !check_physical(PhysicalCheck::RegenHp(hp), hp >= 100)
+        || !borg_spell_okay_fail(st, RAPID_REGENERATION, 15)
+        || !some_danger(st, p1)
     {
         return 0;
     }
-
-    /* if we are in some danger but not much, go for a quick bless */
-    if some_danger(st, p1) {
-        /* Simulation */
-        /* berserk is a low priority */
-        if simulating(st) {
-            return 5;
-        }
-
-        /* do it! */
-        if borg_spell(st, BERSERK_STRENGTH)
-            || borg_activate_item(st, st.act.berserker)
-            || borg_activate_item(st, st.act.rage_bless_resist)
-            || borg_activate_item(st, st.act.shero)
-            || borg_quaff_potion(st, st.item_val.sv_potion_berserk)
-        {
-            return 5;
-        }
+    let native = BuffResult { score: 1, rest_delay: Some(10000) };
+    if simulating(st) {
+        return physical_buff_result(st, PhysicalBuff::Regen, native, false);
     }
-
+    if borg_spell(st, RAPID_REGENERATION) {
+        return physical_buff_result(st, PhysicalBuff::Regen, native, true);
+    }
     0
 }
 
-/// See if the borg is near something evil (`near_evil`).
+fn check_berserk_source(st: &mut BorgState, source: BerserkSource) -> bool {
+    match source {
+        BerserkSource::Spell => borg_spell_okay_fail(st, BERSERK_STRENGTH, 15),
+        BerserkSource::Potion => -1 != borg_slot(st, TV_POTION as i32, st.item_val.sv_potion_berserk),
+        BerserkSource::Berserker => borg_equips_item(st, st.act.berserker, true),
+        BerserkSource::RageBlessResist => borg_equips_item(st, st.act.rage_bless_resist, true),
+        BerserkSource::Shero => borg_equips_item(st, st.act.shero, true),
+    }
+}
+
+fn cast_berserk_source(st: &mut BorgState, source: BerserkSource) -> bool {
+    match source {
+        BerserkSource::Spell => borg_spell(st, BERSERK_STRENGTH),
+        BerserkSource::Potion => borg_quaff_potion(st, st.item_val.sv_potion_berserk),
+        BerserkSource::Berserker => borg_activate_item(st, st.act.berserker),
+        BerserkSource::RageBlessResist => borg_activate_item(st, st.act.rage_bless_resist),
+        BerserkSource::Shero => borg_activate_item(st, st.act.shero),
+    }
+}
+
+/// Berserk to prepare for battle, +24 tohit, -10 AC.
+fn borg_defend_aux_berserk(st: &mut BorgState, p1: i32) -> i32 {
+    use BerserkSource::*;
+
+    if !physical_buff_ready(st, st.borg.temp.berserk) {
+        return 0;
+    }
+    let observed = BerserkOrder([Spell, Potion, Berserker, RageBlessResist, Shero]);
+    if !crate::track_r::physical_berserk_order(true, observed).0.into_iter().any(|source| check_berserk_source(st, source))
+        || !some_danger(st, p1)
+    {
+        return 0;
+    }
+    let native = BuffResult { score: 5, rest_delay: None };
+    if simulating(st) {
+        return physical_buff_result(st, PhysicalBuff::Berserk, native, false);
+    }
+    let methods = BerserkOrder([Spell, Berserker, RageBlessResist, Shero, Potion]);
+    if crate::track_r::physical_berserk_order(false, methods).0.into_iter().any(|source| cast_berserk_source(st, source)) {
+        return physical_buff_result(st, PhysicalBuff::Berserk, native, true);
+    }
+    0
+}
+
 fn near_evil(st: &BorgState) -> bool {
-    /* Find "nearby" monsters */
     for i in 1..i32::from(st.kills.nxt) {
-        /* Monster */
         let kill = &st.kills.kills[i as usize];
-
-        /* Skip dead monsters */
-        if kill.r_idx == 0 {
+        if kill.r_idx == 0 || is_ghost(kill.r_idx) {
             continue;
         }
-
-        /* "player ghosts" */
-        if is_ghost(kill.r_idx) {
+        let age = borg_timer(st, kill.when);
+        let on_screen = age <= 2 && st.cave.grid(kill.pos.x, kill.pos.y).info & BORG_OKAY != 0;
+        if !check_physical(PhysicalCheck::Seen { age, on_screen }, age <= 2 && on_screen) {
             continue;
         }
-
-        /* Require current knowledge */
-        if borg_timer(st, kill.when) > 2 {
-            continue;
-        }
-
-        /* Get grid */
-        let ag = st.cave.grid(kill.pos.x, kill.pos.y);
-
-        /* don't count off-screen */
-        if ag.info & BORG_OKAY == 0 {
-            continue;
-        }
-
-        /* Check the distance XXX XXX XXX */
-        if engine::distance(st.borg.c, kill.pos) > 3 {
-            continue;
-        }
-
-        /* Monster race is evil */
-        if engine::race_flag_has(usize::from(kill.r_idx), RF_EVIL) {
+        let distance = engine::distance(st.borg.c, kill.pos);
+        if check_physical(PhysicalCheck::Close(distance), distance <= 3)
+            && engine::race_flag_has(usize::from(kill.r_idx), RF_EVIL)
+        {
             return true;
         }
     }
-
     false
 }
 
-/// Smite Evil to prepare for battle (`borg_defend_aux_smite_evil`).
 fn borg_defend_aux_smite_evil(st: &mut BorgState, p1: i32) -> i32 {
-    let fail_allowed = 15;
-
-    /* already smiting evil */
-    if st.borg.temp.smite_evil || tr(st, BI_WS_EVIL) != 0 {
+    let active = st.borg.temp.smite_evil || tr(st, BI_WS_EVIL) != 0;
+    if !physical_buff_ready(st, active)
+        || !borg_spell_okay_fail(st, SMITE_EVIL, 15)
+        || !near_evil(st)
+        || !some_danger(st, p1)
+    {
         return 0;
     }
-
-    /* Cant when screwed */
-    if screwed(st) {
-        return 0;
+    let native = BuffResult { score: 5, rest_delay: None };
+    if simulating(st) {
+        return physical_buff_result(st, PhysicalBuff::SmiteEvil, native, false);
     }
-
-    if !borg_spell_okay_fail(st, SMITE_EVIL, fail_allowed) {
-        return 0;
+    if borg_spell(st, SMITE_EVIL) {
+        return physical_buff_result(st, PhysicalBuff::SmiteEvil, native, true);
     }
-
-    /* if the borg is not about to fight something evil. */
-    if !near_evil(st) {
-        return 0;
-    }
-
-    /* if we are in some danger but not much, go for a quick smite */
-    if some_danger(st, p1) {
-        /* Simulation */
-        /* smite evil is a low priority */
-        if simulating(st) {
-            return 5;
-        }
-
-        /* do it! */
-        if borg_spell(st, SMITE_EVIL) {
-            return 5;
-        }
-    }
-
     0
 }
 

@@ -10,6 +10,7 @@ use std::sync::{Mutex, OnceLock};
 pub(crate) mod assessment;
 pub(crate) mod caution;
 pub(crate) mod combat;
+pub(crate) mod physical_defence;
 pub(crate) mod departure;
 pub(crate) mod dungeon;
 pub(crate) mod dungeon_checks;
@@ -197,6 +198,9 @@ enum Entry {
     CautionResponse,
     AttackSelection,
     DefenceSelection,
+    PhysicalDefenceCheck,
+    PhysicalBuffResult,
+    PhysicalBerserkOrder,
     MeleeScore,
     MeleeTarget,
     MeleeDamage,
@@ -477,6 +481,9 @@ const ENTRIES: &[Entry] = &[
     Entry::CautionResponse,
     Entry::AttackSelection,
     Entry::DefenceSelection,
+    Entry::PhysicalDefenceCheck,
+    Entry::PhysicalBuffResult,
+    Entry::PhysicalBerserkOrder,
     Entry::MeleeScore,
     Entry::MeleeTarget,
     Entry::MeleeDamage,
@@ -759,6 +766,9 @@ impl Entry {
             Self::CautionResponse => "caution_response",
             Self::AttackSelection => "attack_selection",
             Self::DefenceSelection => "defence_selection",
+            Self::PhysicalDefenceCheck => "physical_defence_check",
+            Self::PhysicalBuffResult => "physical_buff_result",
+            Self::PhysicalBerserkOrder => "physical_berserk_order",
             Self::MeleeScore => "melee_score",
             Self::MeleeTarget => "melee_target",
             Self::MeleeDamage => "melee_damage",
@@ -2861,4 +2871,16 @@ pub(crate) fn combat_injury_check(input: combat_injury::Check, native: bool) -> 
 
 pub(crate) fn combat_injury_recipe(stage: combat_injury::Stage, native: combat_injury::Recipe) -> combat_injury::Recipe {
     decide(Entry::CombatInjuryRecipe, native, || combat_injury::recipe(stage), || format!("\"{stage:?}\""))
+}
+
+pub(crate) fn physical_defence_check(input: physical_defence::Check, native: bool) -> bool {
+    decide(Entry::PhysicalDefenceCheck, native, || input.matches(), || format!("\"{input:?}\""))
+}
+
+pub(crate) fn physical_buff_result(buff: physical_defence::Buff, native: physical_defence::Result) -> physical_defence::Result {
+    decide(Entry::PhysicalBuffResult, native, || physical_defence::result(buff), || format!("\"{buff:?}\""))
+}
+
+pub(crate) fn physical_berserk_order(simulation: bool, native: physical_defence::BerserkOrder) -> physical_defence::BerserkOrder {
+    decide(Entry::PhysicalBerserkOrder, native, || physical_defence::berserk_order(simulation), || simulation.to_string())
 }
