@@ -3,6 +3,43 @@
 use crate::borg_town_usefulness::Need;
 use std::fmt;
 
+use crate::headers::list_tvals_h::{TV_FLASK, TV_FOOD, TV_LIGHT, TV_MUSHROOM, TV_POTION, TV_SCROLL};
+
+#[derive(Clone, Copy, Debug)]
+pub(crate) enum Admission {
+    InventoryPower { tval: u8 },
+    UnknownDurable { tval: u8, identified: bool, aware: bool, needs_ident: bool },
+    UnknownFlavour { aware: bool, consumable: bool },
+    Saleable { value: i32 },
+    SaleQuote { no_selling: bool, shop: i8 },
+    UnusableTorch { unlight: bool, tval: u8, sval: u8, torch: i32 },
+    TeachesKnowledge { shop: u8, needs_ident: bool, flavour_aware: bool },
+}
+
+impl Admission {
+    pub(crate) fn matches(self) -> bool {
+        match self {
+            Self::InventoryPower { tval } => !is_consumable(tval),
+            Self::UnknownDurable { tval, identified, aware, needs_ident } => {
+                (!identified || !aware || needs_ident) && !is_consumable(tval)
+            }
+            Self::UnknownFlavour { aware, consumable } => !aware && consumable,
+            Self::Saleable { value } => value > 0,
+            Self::SaleQuote { no_selling, shop } => !no_selling && shop >= 0,
+            Self::UnusableTorch { unlight, tval, sval, torch } => {
+                unlight && u32::from(tval) == TV_LIGHT && i32::from(sval) == torch
+            }
+            Self::TeachesKnowledge { shop, needs_ident, flavour_aware } => {
+                shop != 7 && (needs_ident || !flavour_aware)
+            }
+        }
+    }
+}
+
+fn is_consumable(tval: u8) -> bool {
+    matches!(u32::from(tval), TV_FLASK | TV_FOOD | TV_MUSHROOM | TV_POTION | TV_SCROLL)
+}
+
 #[derive(Clone, Copy, Debug, Default)]
 pub(crate) struct Needs {
     pub hunger_scroll: bool,

@@ -39,6 +39,8 @@ use crate::engine;
 use crate::state::BorgState;
 
 /// The index of a need in [`Need::ALL`].
+use crate::track_r::{town_admission, town_ware::Admission};
+
 fn need_index(need: Need) -> i8 {
     Need::ALL.iter().position(|&n| n == need).map_or(-1, |i| i as i8)
 }
@@ -185,20 +187,25 @@ fn try_on(st: &mut BorgState, stock: &Stock) -> (Vec<TryOn>, Vec<(usize, i32)>) 
 /// power's level-gated bonuses. Durable gear/tools retain the try-off.
 fn has_inventory_power(it: &borg_item) -> bool {
     use crate::headers::list_tvals_h::{TV_FLASK, TV_FOOD, TV_MUSHROOM, TV_POTION, TV_SCROLL};
-    !matches!(u32::from(it.tval), TV_FLASK | TV_FOOD | TV_MUSHROOM | TV_POTION | TV_SCROLL)
-        && crate::borg_inventory::borg_wield_slot(it) >= 0
+    town_admission(
+        Admission::InventoryPower { tval: it.tval },
+        !matches!(u32::from(it.tval), TV_FLASK | TV_FOOD | TV_MUSHROOM | TV_POTION | TV_SCROLL),
+    ) && crate::borg_inventory::borg_wield_slot(it) >= 0
 }
 
 fn unknown_durable(it: &borg_item) -> bool {
     use crate::headers::list_tvals_h::{TV_FLASK, TV_FOOD, TV_MUSHROOM, TV_POTION, TV_SCROLL};
-    (!it.ident || !it.aware || it.needs_ident)
-        && !matches!(u32::from(it.tval), TV_FLASK | TV_FOOD | TV_MUSHROOM | TV_POTION | TV_SCROLL)
+    town_admission(
+        Admission::UnknownDurable { tval: it.tval, identified: it.ident, aware: it.aware, needs_ident: it.needs_ident },
+        (!it.ident || !it.aware || it.needs_ident)
+            && !matches!(u32::from(it.tval), TV_FLASK | TV_FOOD | TV_MUSHROOM | TV_POTION | TV_SCROLL),
+    )
 }
 
 fn apparently_saleable(it: &borg_item) -> bool {
     // The engine refuses apparently worthless goods. Unknown durable
     // rune exceptions under no-selling are protected, not disposal stock.
-    it.value > 0
+    town_admission(Admission::Saleable { value: it.value }, it.value > 0)
 }
 
 /// The kit: the pack's and the Home's stacks, with what the dispositions
@@ -218,19 +225,24 @@ fn kit_of(st: &mut BorgState) -> Vec<KitItem> {
     let fact = |st: &BorgState, it: &borg_item, place: Place, slot: usize, power: i64| -> KitItem {
         let (mut need, mut reduction) = ware_role(st, it);
         let consumable = crate::borg_item_id::flavour_sale_type(it.tval);
-        let unknown_flavour = !it.aware && consumable;
+        let unknown_flavour = town_admission(
+            Admission::UnknownFlavour { aware: it.aware, consumable }, !it.aware && consumable,
+        );
         if unknown_flavour { need = -1; reduction = 0; }
         let sell_shop = (0..7i8).find(|&who| apparently_saleable(it)
             && !crate::borg_town_live::sale_rejected(st, i16::from(who), it)
             && crate::borg_store_sell::borg_store_buys(it, i32::from(who))).unwrap_or(-1);
-        let proceeds = if no_selling || sell_shop < 0 { 0 } else {
+        let can_quote = town_admission(
+            Admission::SaleQuote { no_selling, shop: sell_shop }, !(no_selling || sell_shop < 0),
+        );
+        let proceeds = if can_quote {
             match place {
                 Place::Pack => engine::inven_object(&st.access, slot)
                     .map_or(0, |o| i64::from(o.sale_quote(sell_shop as usize, i32::from(it.iqty)))),
                 Place::Home => engine::store_stock(&st.access, BORG_HOME).get(slot)
                     .map_or(0, |o| i64::from(o.sale_quote(sell_shop as usize, i32::from(it.iqty)))),
             }
-        };
+        } else { 0 };
         let bought = &st.buy;
         let just_bought = (0..usize::try_from(bought.bought_item_num).unwrap_or(0).min(10))
             .any(|i| bought.bought_item_tval[i] == i32::from(it.tval) && bought.bought_item_sval[i] == i32::from(it.sval));
@@ -357,7 +369,10 @@ pub fn live_action(st: &mut BorgState) -> TownAction {
 }
 
 fn unusable_torch(unlight: bool, tval: u8, sval: u8, torch: i32) -> bool {
-    unlight && u32::from(tval) == crate::headers::list_tvals_h::TV_LIGHT && i32::from(sval) == torch
+    town_admission(
+        Admission::UnusableTorch { unlight, tval, sval, torch },
+        unlight && u32::from(tval) == crate::headers::list_tvals_h::TV_LIGHT && i32::from(sval) == torch,
+    )
 }
 
 fn evaluate(st: &mut BorgState, live: bool) -> TownAction {
@@ -435,7 +450,12 @@ fn evaluate(st: &mut BorgState, live: bool) -> TownAction {
                 // makes the flavour aware and learns every rune
                 // (store.c, "Learn flavor, any effect and all the runes").
                 serves: mask(&needs_served(st, item))
-                    | if c.shop != 7 && (item.needs_ident || !item.flavour_aware) { 1 << need_index(Need::Knowledge) } else { 0 },
+                    | if town_admission(
+                        Admission::TeachesKnowledge {
+                            shop: c.shop, needs_ident: item.needs_ident, flavour_aware: item.flavour_aware,
+                        },
+                        c.shop != 7 && (item.needs_ident || !item.flavour_aware),
+                    ) { 1 << need_index(Need::Knowledge) } else { 0 },
             }
         })
         .collect();

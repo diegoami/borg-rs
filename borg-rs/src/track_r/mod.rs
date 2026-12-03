@@ -210,6 +210,7 @@ enum Entry {
     HealingGuard,
     TownWareNeeds,
     TownWareReduction,
+    TownAdmission,
     CombatConditionCheck,
     CombatInjuryCheck,
     CombatInjuryRecipe,
@@ -555,6 +556,7 @@ const ENTRIES: &[Entry] = &[
     Entry::HealingGuard,
     Entry::TownWareNeeds,
     Entry::TownWareReduction,
+    Entry::TownAdmission,
     Entry::CombatConditionCheck,
     Entry::CombatInjuryCheck,
     Entry::CombatInjuryRecipe,
@@ -902,6 +904,7 @@ impl Entry {
             Self::HealingGuard => "healing_guard",
             Self::TownWareNeeds => "town_ware_needs",
             Self::TownWareReduction => "town_ware_reduction",
+            Self::TownAdmission => "town_admission",
             Self::CombatConditionCheck => "combat_condition_check",
             Self::CombatInjuryCheck => "combat_injury_check",
             Self::CombatInjuryRecipe => "combat_injury_recipe",
@@ -3376,4 +3379,8 @@ pub(crate) fn town_ware_reduction(input: town_ware::Role, unit: i64, native: tow
 
 pub(crate) fn trip_learning_gate(input: trip_policy::LearningGate, native: bool) -> bool {
     decide(Entry::TripLearningGate, native, || input.allowed(), || format!("\"{input:?}\""))
+}
+
+pub(crate) fn town_admission(input: town_ware::Admission, native: bool) -> bool {
+    decide(Entry::TownAdmission, native, || input.matches(), || format!("\"{input:?}\""))
 }
