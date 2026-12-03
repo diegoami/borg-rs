@@ -36,7 +36,24 @@ pub(crate) struct Check {
     // Read by traces and tests, not by play.
     #[allow(dead_code)]
     pub name: &'static str,
-    pub run: fn(&mut BorgState) -> bool,
+    pub run: Run,
+}
+
+/// A check's function: `Draws` for a check that draws from the generator
+/// (Track O, O8), which it is given; `Plain` for one that does not.
+#[derive(Clone, Copy)]
+pub(crate) enum Run {
+    Plain(fn(&mut BorgState) -> bool),
+    Draws(fn(&mut BorgState, &mut dyn crate::rng::Draw) -> bool),
+}
+
+impl Run {
+    pub(crate) fn call(self, st: &mut BorgState, rng: &mut dyn crate::rng::Draw) -> bool {
+        match self {
+            Run::Plain(f) => f(st),
+            Run::Draws(f) => f(st, rng),
+        }
+    }
 }
 
 /// `BORG_TIME_MAX` (borg.h: `INT32_MAX`)
@@ -169,34 +186,34 @@ fn cstr(buf: &[u8]) -> &[u8] {
 ///
 /// Check inventory/equipment/spells/panel once per "turn"; process the
 /// store and the dungeon when necessary.
-pub fn borg_think(st: &mut BorgState) -> bool {
+pub fn borg_think(st: &mut BorgState, rng: &mut dyn crate::rng::Draw) -> bool {
     for check in THINK_CHECKS {
-        if (check.run)(st) {
+        if check.run.call(st, rng) {
             return true;
         }
     }
     /* Do something */
-    crate::borg_think_dungeon::borg_think_dungeon(st)
+    crate::borg_think_dungeon::borg_think_dungeon(st, rng)
 }
 
 /// The top-level think's checks, in the donor's order (`borg_think`); after them the dungeon think runs. The store check returns the store think's result, which is always true.
 pub(crate) const THINK_CHECKS: &[Check] = &[
-    Check { name: "find_items", run: think_find_items },
-    Check { name: "log_acquisitions", run: think_log_acquisitions },
-    Check { name: "dump_town_state", run: think_dump_town_state },
-    Check { name: "save", run: think_save },
-    Check { name: "cheat_spells", run: think_cheat_spells },
-    Check { name: "revert_shape", run: think_revert_shape },
-    Check { name: "notice", run: think_notice },
-    Check { name: "update", run: think_update },
-    Check { name: "observe_town", run: think_observe_town },
-    Check { name: "power", run: think_power },
-    Check { name: "store", run: think_store },
-    Check { name: "check_spells_later", run: think_check_spells_later },
-    Check { name: "track_maxima", run: think_track_maxima },
-    Check { name: "clock", run: think_clock },
-    Check { name: "antibounce", run: think_antibounce },
-    Check { name: "cancel", run: think_cancel },
+    Check { name: "find_items", run: Run::Plain(think_find_items) },
+    Check { name: "log_acquisitions", run: Run::Plain(think_log_acquisitions) },
+    Check { name: "dump_town_state", run: Run::Plain(think_dump_town_state) },
+    Check { name: "save", run: Run::Plain(think_save) },
+    Check { name: "cheat_spells", run: Run::Plain(think_cheat_spells) },
+    Check { name: "revert_shape", run: Run::Plain(think_revert_shape) },
+    Check { name: "notice", run: Run::Plain(think_notice) },
+    Check { name: "update", run: Run::Draws(think_update) },
+    Check { name: "observe_town", run: Run::Plain(think_observe_town) },
+    Check { name: "power", run: Run::Plain(think_power) },
+    Check { name: "store", run: Run::Draws(think_store) },
+    Check { name: "check_spells_later", run: Run::Plain(think_check_spells_later) },
+    Check { name: "track_maxima", run: Run::Plain(think_track_maxima) },
+    Check { name: "clock", run: Run::Plain(think_clock) },
+    Check { name: "antibounce", run: Run::Plain(think_antibounce) },
+    Check { name: "cancel", run: Run::Plain(think_cancel) },
 ];
 
 fn think_find_items(st: &mut BorgState) -> bool {
@@ -255,9 +272,9 @@ fn think_notice(st: &mut BorgState) -> bool {
     false
 }
 
-fn think_update(st: &mut BorgState) -> bool {
+fn think_update(st: &mut BorgState, rng: &mut dyn crate::rng::Draw) -> bool {
     /* Examine the screen */
-    crate::borg_update::borg_update(st);
+    crate::borg_update::borg_update(st, rng);
     false
 }
 
@@ -274,7 +291,7 @@ fn think_power(st: &mut BorgState) -> bool {
     false
 }
 
-fn think_store(st: &mut BorgState) -> bool {
+fn think_store(st: &mut BorgState, rng: &mut dyn crate::rng::Draw) -> bool {
     let mut t_a: u8 = 0;
     let mut buf = [0u8; 128];
 
@@ -286,7 +303,7 @@ fn think_store(st: &mut BorgState) -> bool {
     if 0 == borg_what_text(1, 3, 4, &mut t_a, &mut buf) && matches!(cstr(&buf), b"Stor" | b"Home") {
         // borg_think_store returns true on every path, so the think ends
         // here as in the donor.
-        return crate::borg_think_store::borg_think_store(st);
+        return crate::borg_think_store::borg_think_store(st, rng);
     }
     false
 }

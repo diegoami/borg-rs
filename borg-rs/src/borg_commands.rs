@@ -1061,7 +1061,7 @@ fn ld_of_int32(v: i32) -> u32 {
 
 /// Refresh the Borg's view of the items, the screen and the home, as the
 /// info commands do before they report.
-fn find_notice_update(st: &mut BorgState) {
+fn find_notice_update(st: &mut BorgState, rng: &mut dyn crate::rng::Draw) {
     // find all items currently in use
     crate::borg_item::borg_find_all_items(st);
 
@@ -1069,12 +1069,14 @@ fn find_notice_update(st: &mut BorgState) {
     crate::borg_trait::borg_notice(st, true);
 
     // Examine the screen
-    crate::borg_update::borg_update(st);
+    crate::borg_update::borg_update(st, rng);
 }
 
 /// Show the Borg's power (`borg_cmd_power`).
 fn borg_cmd_power(st: &mut BorgState) {
-    find_notice_update(st);
+    // The game's generator, as the donor's command drew from it (O8)
+    let rng = &mut engine::GameRng::new();
+    find_notice_update(st, rng);
 
     // Examine the inventory
     crate::borg_item_id::borg_object_fully_id(st);
@@ -1092,7 +1094,9 @@ fn borg_cmd_power(st: &mut BorgState) {
 
 /// Show the Borg's preparation level for depth (`borg_cmd_prepare`).
 fn borg_cmd_prepare(st: &mut BorgState) {
-    find_notice_update(st);
+    // The game's generator, as the donor's command drew from it (O8)
+    let rng = &mut engine::GameRng::new();
+    find_notice_update(st, rng);
 
     // Examine the inventory
     crate::borg_item_id::borg_object_fully_id(st);
@@ -1151,6 +1155,8 @@ fn swap_text(st: &BorgState, what: &str, swap: i32, value: i32) -> Vec<u8> {
 
 /// Show the Borg's current swap items (`borg_cmd_swaps`).
 fn borg_cmd_swaps(st: &mut BorgState) {
+    // The game's generator, as the donor's command drew from it (O8)
+    let rng = &mut engine::GameRng::new();
     // find all items currently in use
     crate::borg_item::borg_find_all_items(st);
 
@@ -1162,7 +1168,7 @@ fn borg_cmd_swaps(st: &mut BorgState) {
     borg_power(st);
 
     // Examine the screen
-    crate::borg_update::borg_update(st);
+    crate::borg_update::borg_update(st, rng);
 
     // note the swap items
     let (swap, value) = (st.trait_swap.weapon_swap, st.trait_swap.weapon_swap_value);
@@ -1248,6 +1254,8 @@ enum HasWhat {
 /// Dump the Borg's items/inventory/worn/artifacts/skills
 /// (`borg_cmd_has`).
 fn borg_cmd_has(st: &mut BorgState) {
+    // The game's generator, as the donor's command drew from it (O8)
+    let rng = &mut engine::GameRng::new();
     // Get a "Borg command", or abort
     let (ok, cmd) = engine::get_com(st, c"Dynamic Borg Has What: ((a)ny/(i)nv/(w)orn/a(r)tifact/(s)kill) ");
     if !ok {
@@ -1263,7 +1271,7 @@ fn borg_cmd_has(st: &mut BorgState) {
         _ => (HasWhat::Trait, 0, BI_MAX as i32),
     };
 
-    find_notice_update(st);
+    find_notice_update(st, rng);
 
     // Examine the inventory
     crate::borg_item_id::borg_object_fully_id(st);
@@ -1327,6 +1335,8 @@ fn borg_cmd_version(st: &mut BorgState) {
 /// Show what the Borg believes about a pack item
 /// (`borg_cmd_object_desc`).
 fn borg_cmd_object_desc(st: &mut BorgState) {
+    // The game's generator, as the donor's command drew from it (O8)
+    let rng = &mut engine::GameRng::new();
     // use this item
     let n = engine::get_quantity(st, c"Which item?", i32::from(crate::knowledge::z_info().pack_size));
 
@@ -1341,7 +1351,7 @@ fn borg_cmd_object_desc(st: &mut BorgState) {
     borg_power(st);
 
     // Examine the screen
-    crate::borg_update::borg_update(st);
+    crate::borg_update::borg_update(st, rng);
 
     // Save the screen
     engine::term_save();

@@ -836,7 +836,7 @@ fn wear_trial(st: &mut BorgState, last: &mut Option<Kit>, hole: i32, slot: i32, 
 /// current equipment, and take one step towards the world with the most
 /// "power". With both hands full, a ring is now and then (or always, the
 /// One Ring) tried on each hand.
-pub fn borg_wear_stuff(st: &mut BorgState) -> bool {
+pub fn borg_wear_stuff(st: &mut BorgState, rng: &mut dyn crate::rng::Draw) -> bool {
     let left = inven_left();
     let right = inven_right();
 
@@ -980,7 +980,7 @@ pub fn borg_wear_stuff(st: &mut BorgState) -> bool {
             b_p = p;
         } /* non-rings, non full */
 
-        if engine::randint0(100) == 10 || st.items.items[i as usize].one_ring {
+        if rng.randint0(100) == 10 || st.items.items[i as usize].one_ring {
             /* ring, full hands */
             if slot == left
                 && st.items.items[left as usize].iqty != 0

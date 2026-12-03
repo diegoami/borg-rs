@@ -23,7 +23,6 @@ use crate::borg_io::borg_note_bytes;
 use crate::borg_item::inven_wield;
 use crate::borg_item_analyze::borg_obj_has_effect;
 use crate::borg_magic::{borg_spell, borg_spell_fail, borg_spell_okay_fail};
-use crate::engine;
 use crate::borg_headers::borg_item_h::borg_item;
 use crate::borg_headers::borg_magic_h::{
     HERBAL_CURING, RECHARGING, REMEMBRANCE, REMOVE_HUNGER, REVITALIZE, UNHOLY_REPRIEVE,
@@ -128,7 +127,7 @@ fn last_unaware(st: &BorgState, tval_ok: impl Fn(u32) -> bool) -> i32 {
 ///   3) if we are burning through them fast we should probably teleport out
 ///      of the fight.
 ///   4) When it is the only/best way out of danger, drink away
-pub fn borg_quaff_crit(st: &mut BorgState, no_check: bool) -> bool {
+pub fn borg_quaff_crit(st: &mut BorgState, no_check: bool, rng: &mut dyn crate::rng::Draw) -> bool {
     if no_check {
         if borg_quaff_potion(st, st.item_val.sv_potion_cure_critical) {
             st.item_use.when_last_quaff = st.borg.time.now;
@@ -145,7 +144,7 @@ pub fn borg_quaff_crit(st: &mut BorgState, no_check: bool) -> bool {
     } else {
         last != 0 && (1..=4).contains(&elapsed)
     };
-    if ration && engine::randint0(100) + 1 < 75 {
+    if ration && rng.randint0(100) + 1 < 75 {
         return false;
     }
 

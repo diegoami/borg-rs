@@ -104,6 +104,7 @@ pub(crate) mod borg_util;
 #[allow(unsafe_code)]
 pub(crate) mod engine;
 pub(crate) mod game_view;
+pub(crate) mod rng;
 pub(crate) mod knowledge;
 pub(crate) mod state;
 pub mod regress;

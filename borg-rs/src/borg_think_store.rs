@@ -47,7 +47,7 @@
 
 use crate::borg::BorgTime;
 use crate::borg_execute::{borg_execute, Command};
-use crate::borg_think::Check;
+use crate::borg_think::{Check, Run};
 use crate::borg_io::borg_note_bytes;
 use crate::borg_item::inven_wield;
 use crate::borg_item_wear::{borg_best_stuff, borg_wear_stuff};
@@ -390,9 +390,9 @@ fn borg_choose_shop_inner(st: &mut BorgState) -> bool {
 }
 
 /// Deal with being in a store (`borg_think_store`).
-pub fn borg_think_store(st: &mut BorgState) -> bool {
+pub fn borg_think_store(st: &mut BorgState, rng: &mut dyn crate::rng::Draw) -> bool {
     for check in STORE_CHECKS {
-        if (check.run)(st) {
+        if check.run.call(st, rng) {
             return true;
         }
     }
@@ -409,16 +409,16 @@ pub fn borg_think_store(st: &mut BorgState) -> bool {
 
 /// The store think's checks, in the donor's order (`borg_think_store`); after them the Borg leaves the store.
 pub(crate) const STORE_CHECKS: &[Check] = &[
-    Check { name: "shop_number", run: store_shop_number },
-    Check { name: "shop_override", run: store_shop_override },
-    Check { name: "forget_goal", run: store_forget_goal },
-    Check { name: "allow_spell", run: store_allow_spell },
-    Check { name: "cancel", run: store_cancel },
-    Check { name: "in_shop", run: store_in_shop },
-    Check { name: "night_leave", run: store_night_leave },
-    Check { name: "best_stuff", run: store_best_stuff },
-    Check { name: "wield_digger", run: store_wield_digger },
-    Check { name: "choose_shop", run: store_choose_shop },
+    Check { name: "shop_number", run: Run::Plain(store_shop_number) },
+    Check { name: "shop_override", run: Run::Plain(store_shop_override) },
+    Check { name: "forget_goal", run: Run::Plain(store_forget_goal) },
+    Check { name: "allow_spell", run: Run::Plain(store_allow_spell) },
+    Check { name: "cancel", run: Run::Plain(store_cancel) },
+    Check { name: "in_shop", run: Run::Plain(store_in_shop) },
+    Check { name: "night_leave", run: Run::Plain(store_night_leave) },
+    Check { name: "best_stuff", run: Run::Plain(store_best_stuff) },
+    Check { name: "wield_digger", run: Run::Draws(store_wield_digger) },
+    Check { name: "choose_shop", run: Run::Plain(store_choose_shop) },
 ];
 
 fn store_shop_number(st: &mut BorgState) -> bool {
@@ -481,13 +481,13 @@ fn store_best_stuff(st: &mut BorgState) -> bool {
     false
 }
 
-fn store_wield_digger(st: &mut BorgState) -> bool {
+fn store_wield_digger(st: &mut BorgState, rng: &mut dyn crate::rng::Draw) -> bool {
     /* If using a digger, Wear "useful" equipment.
      * unless that digger is an artifact, then treat
      * it as a normal weapon
      */
     let wield = &st.items.items[inven_wield() as usize];
-    if i32::from(wield.tval) == TV_DIGGING as i32 && wield.art_idx == 0 && borg_wear_stuff(st) {
+    if i32::from(wield.tval) == TV_DIGGING as i32 && wield.art_idx == 0 && borg_wear_stuff(st, rng) {
         return true;
     }
     false

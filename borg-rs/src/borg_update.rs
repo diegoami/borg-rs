@@ -1168,8 +1168,8 @@ fn kill_found(st: &mut BorgState, k: i32, i: i32, used: i16, count: bool) {
 }
 
 /// `borg_locate_kill(what, c, r) > 0`, marking the message as `used`.
-fn locate(st: &mut BorgState, what: &[u8], c: loc, r: i32, i: i32, used: i16) -> i32 {
-    let k = borg_locate_kill(st, what, c, r);
+fn locate(st: &mut BorgState, what: &[u8], c: loc, r: i32, i: i32, used: i16, rng: &mut dyn crate::rng::Draw) -> i32 {
+    let k = borg_locate_kill(st, what, c, r, rng);
     if k > 0 {
         set_msg_use(st, i, used);
     }
@@ -1214,7 +1214,7 @@ fn track_wanks(
 /// the world, which may have changed in drastic ways. `borg_t` roughly
 /// counts player turns and is not incremented until the Borg is about to
 /// act, so nothing ever has a time-stamp of the current time.
-pub fn borg_update(st: &mut BorgState) {
+pub fn borg_update(st: &mut BorgState, rng: &mut dyn crate::rng::Draw) {
     let mut reset = false;
     let mut floor_grid = 0;
     let mut floor_glyphed = 0;
@@ -1252,7 +1252,7 @@ pub fn borg_update(st: &mut BorgState) {
     expire_takes(st);
 
     // *** Handle messages ***
-    let hit_dist = handle_messages(st);
+    let hit_dist = handle_messages(st, rng);
 
     // *** Handle new levels ***
     if i32::from(st.borg.status.old_depth) != st.borg.tr(BI_CDEPTH) {
@@ -1455,13 +1455,13 @@ pub fn borg_update(st: &mut BorgState) {
     });
     // Pass 4 -- new objects
     track_wanks(st, false, |st, w| {
-        observe_take_diff(st, y(w), x(w), w.t_a, w.t_c)
+        observe_take_diff(st, y(w), x(w), w.t_a, w.t_c, rng)
     });
     // Pass 5 -- new monsters (the screen attr/char are not used)
-    track_wanks(st, true, |st, w| observe_kill_diff(st, y(w), x(w)));
+    track_wanks(st, true, |st, w| observe_kill_diff(st, y(w), x(w), rng));
 
     // *** Handle messages ***
-    handle_late_messages(st, hit_dist);
+    handle_late_messages(st, hit_dist, rng);
 
     // *** Notice missing monsters ***
     let mut i = 1;
@@ -1476,7 +1476,7 @@ pub fn borg_update(st: &mut BorgState) {
             && st.borg.tr(BI_ISIMAGE) == 0
         {
             // Predict the monster
-            borg_follow_kill(st, i);
+            borg_follow_kill(st, i, rng);
         }
         i += 1;
     }
@@ -1626,7 +1626,7 @@ fn expire_takes(st: &mut BorgState) {
 /// feelings, then the monsters near the goal, then near the old location
 /// (with a wider hit distance after teleports or a quake). Returns that
 /// hit distance.
-fn handle_messages(st: &mut BorgState) -> i32 {
+fn handle_messages(st: &mut BorgState, rng: &mut dyn crate::rng::Draw) -> i32 {
     // Process messages: note them
     let mut i = 0;
     while i < i32::from(st.msgs.num) {
@@ -1667,7 +1667,7 @@ fn handle_messages(st: &mut BorgState) -> i32 {
     while i < i32::from(st.msgs.num) {
         if !msg_used(st, i) {
             let msg = msg_text(st, i);
-            goal_message(st, i, &msg);
+            goal_message(st, i, &msg, rng);
         }
         i += 1;
     }
@@ -1708,7 +1708,7 @@ fn handle_messages(st: &mut BorgState) -> i32 {
     while i < i32::from(st.msgs.num) {
         if !msg_used(st, i) {
             let msg = msg_text(st, i);
-            if old_location_message(st, i, &msg, hit_dist) {
+            if old_location_message(st, i, &msg, hit_dist, rng) {
                 created_traps = true;
             }
 
@@ -1736,48 +1736,48 @@ fn handle_messages(st: &mut BorgState) -> i32 {
 }
 
 /// One message of the "monsters at the goal" pass (use 2).
-fn goal_message(st: &mut BorgState, i: i32, msg: &[u8]) {
+fn goal_message(st: &mut BorgState, i: i32, msg: &[u8], rng: &mut dyn crate::rng::Draw) {
     let what = msg_args(msg);
     let g = st.borg.goal.g;
 
     if msg.starts_with(b"HIT:") || msg.starts_with(b"MISS:") {
         // Handle "You hit xxx." / "You miss xxx."
-        locate(st, args(what), g, 0, i, 2);
+        locate(st, args(what), g, 0, i, 2, rng);
     } else if msg.starts_with(b"AFRAID:") {
         // Handle "You too afraid of xxx."
         if st.cave.grid(g.x, g.y).kill > 0 {
             set_msg_use(st, i, 2);
         } else {
-            borg_create_kill(st, args(what), g);
+            borg_create_kill(st, args(what), g, rng);
         }
     } else if msg.starts_with(b"KILL:") {
         // Handle "You have killed xxx."
-        let k = borg_locate_kill(st, args(what), g, 0);
+        let k = borg_locate_kill(st, args(what), g, 0, rng);
         if k > 0 {
             kill_found(st, k, i, 2, true);
         }
         target_worked(st);
     } else if msg.starts_with(b"BLINK:") {
         // Handle "The xxx disappears!" via teleport other, and blinks away
-        let k = borg_locate_kill(st, args(what), g, 0);
+        let k = borg_locate_kill(st, args(what), g, 0, rng);
         if k > 0 {
             kill_found(st, k, i, 2, false);
         }
         target_worked(st);
     } else if msg.starts_with(b"DIED:") {
         // Handle "xxx dies."
-        let k = borg_locate_kill(st, args(what), g, 3);
+        let k = borg_locate_kill(st, args(what), g, 3, rng);
         if k > 0 {
             kill_found(st, k, i, 2, true);
         }
         target_worked(st);
     } else if msg.starts_with(b"PAIN:") {
         // Handle "xxx screams in pain."
-        locate(st, args(what), g, 3, i, 2);
+        locate(st, args(what), g, 3, i, 2, rng);
         target_worked(st);
     } else if msg.starts_with(b"STATE__FEAR:") || msg.starts_with(b"STATE__BOLD:") {
         // Handle "sleep"
-        locate(st, args(what), g, 0, i, 2);
+        locate(st, args(what), g, 0, i, 2, rng);
     } else if msg.starts_with(b"STATE_SLEEP:") || msg.starts_with(b"STATE_CONFUSED:") {
         // C tests "STATE__FEAR:" a second time between these two (never
         // reached, C bug 46)
@@ -1787,24 +1787,24 @@ fn goal_message(st: &mut BorgState, i: i32, msg: &[u8]) {
 
 /// One message of the "monsters near the old location" pass (use 3).
 /// Returns whether it was a monster creating traps.
-fn old_location_message(st: &mut BorgState, i: i32, msg: &[u8], hit_dist: i32) -> bool {
+fn old_location_message(st: &mut BorgState, i: i32, msg: &[u8], hit_dist: i32, rng: &mut dyn crate::rng::Draw) -> bool {
     let what = msg_args(msg);
     let g = st.borg.goal.g;
     let old_c = st.update.old_c;
 
     if msg.starts_with(b"HIT:") || msg.starts_with(b"MISS:") {
         // Handle "You hit xxx." / "You miss xxx."
-        locate(st, args(what), g, hit_dist, i, 3);
+        locate(st, args(what), g, hit_dist, i, 3, rng);
     } else if msg.starts_with(b"KILL:") {
         // Handle "You have killed xxx."
-        let k = borg_locate_kill(st, args(what), g, 1);
+        let k = borg_locate_kill(st, args(what), g, 1, rng);
         if k > 0 {
             kill_found(st, k, i, 3, true);
         }
         target_worked(st);
     } else if msg.starts_with(b"BLINK:") {
         // Handle "The xxx disappears!" via teleport other, and blinks away
-        let k = borg_locate_kill(st, args(what), g, 1);
+        let k = borg_locate_kill(st, args(what), g, 1, rng);
         if k > 0 {
             kill_found(st, k, i, 3, false);
         }
@@ -1814,21 +1814,21 @@ fn old_location_message(st: &mut BorgState, i: i32, msg: &[u8], hit_dist: i32) -
         }
     } else if msg.starts_with(b"DIED:") {
         // Handle "xxx dies."
-        let k = borg_locate_kill(st, args(what), old_c, 20);
+        let k = borg_locate_kill(st, args(what), old_c, 20, rng);
         if k > 0 {
             kill_found(st, k, i, 3, true);
         }
         target_worked(st);
     } else if msg.starts_with(b"PAIN:") {
         // Handle "xxx screams in pain."
-        locate(st, args(what), old_c, 20, i, 3);
+        locate(st, args(what), old_c, 20, i, 3, rng);
         target_worked(st);
     } else if msg.starts_with(b"HIT_BY:") || msg.starts_with(b"MISS_BY:") {
         // Handle "xxx hits you." / "xxx misses you."
-        locate(st, args(what), old_c, 1, i, 3);
+        locate(st, args(what), old_c, 1, i, 3, rng);
     } else if msg.starts_with(b"STATE_SLEEP:") {
         // Handle "sleep"
-        let k = borg_locate_kill(st, args(what), old_c, 20);
+        let k = borg_locate_kill(st, args(what), old_c, 20, rng);
         if k > 0 {
             borg_sleep_kill(st, k);
             set_msg_use(st, i, 3);
@@ -1838,10 +1838,10 @@ fn old_location_message(st: &mut BorgState, i: i32, msg: &[u8], hit_dist: i32) -
         || msg.starts_with(b"STATE__BOLD:")
     {
         // Handle "awake", "afraid", "bold"
-        locate(st, args(what), old_c, 20, i, 3);
+        locate(st, args(what), old_c, 20, i, 3, rng);
     } else if msg.starts_with(b"SPELL_") {
         // Handle "spell"
-        locate(st, args(what), old_c, 20, i, 3);
+        locate(st, args(what), old_c, 20, i, 3, rng);
         if atoi(&msg[6..]) == RSF_TRAPS as i32 {
             return true;
         }
@@ -2336,7 +2336,7 @@ fn old_level(st: &mut BorgState) {
 /// The message passes after the monster tracking: monsters near the Borg
 /// (use 4), then regional fear for unseen attackers (use 5), then the
 /// final notes.
-fn handle_late_messages(st: &mut BorgState, hit_dist: i32) {
+fn handle_late_messages(st: &mut BorgState, hit_dist: i32, rng: &mut dyn crate::rng::Draw) {
     // Process messages
     let mut i = 0;
     while i < i32::from(st.msgs.num) {
@@ -2347,7 +2347,7 @@ fn handle_late_messages(st: &mut BorgState, hit_dist: i32) {
 
             if msg.starts_with(b"DIED:") {
                 // Handle "xxx dies."
-                let k = borg_locate_kill(st, args(what), c, 20);
+                let k = borg_locate_kill(st, args(what), c, 20, rng);
                 if k > 0 {
                     borg_count_death(st, k);
                     borg_delete_kill(st, k);
@@ -2355,13 +2355,13 @@ fn handle_late_messages(st: &mut BorgState, hit_dist: i32) {
                 }
             } else if msg.starts_with(b"PAIN:") {
                 // Handle "xxx screams in pain."
-                locate(st, args(what), c, 20, i, 4);
+                locate(st, args(what), c, 20, i, 4, rng);
             } else if msg.starts_with(b"HIT_BY:") || msg.starts_with(b"MISS_BY:") {
                 // Handle "xxx hits you." / "xxx misses you."
-                locate(st, args(what), c, hit_dist, i, 4);
+                locate(st, args(what), c, hit_dist, i, 4, rng);
             } else if msg.starts_with(b"STATE_SLEEP:") {
                 // Handle "sleep"
-                let k = borg_locate_kill(st, args(what), c, 20);
+                let k = borg_locate_kill(st, args(what), c, 20, rng);
                 if k > 0 {
                     borg_sleep_kill(st, k);
                     set_msg_use(st, i, 4);
@@ -2372,7 +2372,7 @@ fn handle_late_messages(st: &mut BorgState, hit_dist: i32) {
                 || msg.starts_with(b"SPELL_")
             {
                 // Handle "awake", "afraid", "bold", "spell"
-                locate(st, args(what), c, 20, i, 4);
+                locate(st, args(what), c, 20, i, 4, rng);
             }
         }
         i += 1;
