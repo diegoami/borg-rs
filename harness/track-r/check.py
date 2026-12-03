@@ -65,6 +65,7 @@ ENTRIES = (
     "glyph_flow_check", "glyph_center", "glyph_rim", "glyph_methods",
     "local_direction", "local_shop_entry", "shoot_scoot_check",
     "detection_eligibility", "detection_order", "detection_needed", "detection_sources",
+    "room_light_check", "room_light_scan", "room_light_sources",
     "light_upkeep", "beam_rays", "beam_bounds", "beam_allowed", "beam_sources",
     "monster_dig_check", "monster_dig_sources", "monster_dig_placements", "monster_dig_rank", "monster_dig_range",
     "monster_aim_check", "monster_aim_sources", "monster_aim_offsets",
@@ -421,6 +422,7 @@ def effect_receipt(path, policy_calls):
                            "secret_door_flow_attempt", "secret_door_flow_commit", "secret_door_search",
                            "twitchy_direction", "twitchy_keys", "twitchy_rest", "twitchy_move",
                            "glyph_created", "glyph_flow_attempt", "glyph_flow_commit", "shop_reentry",
+                           "room_lighting_WizardLight", "room_lighting_Light", "room_lighting_Darkness",
                            "panel_detection_General", "panel_detection_Monsters", "panel_detection_TrapsDoorsStairs",
                            "panel_detection_Traps", "panel_detection_Doors", "panel_detection_Walls", "panel_detection_Objects",
                            "light_wear", "light_refuel", "light_beam",
@@ -722,6 +724,8 @@ def effect_receipt(path, policy_calls):
                         or move[0]["step"] != move[2]["step"]):
                     raise ValueError(f"{path}: invalid caution movement effect order")
                 counts[kind] += 1
+            elif kind == "room_lighting":
+                counts[f"room_lighting_{event['action']}"] += 1
             elif kind == "panel_detection":
                 counts[f"panel_detection_{event['detection']}"] += 1
             elif kind == "light_item":

@@ -45,6 +45,9 @@ use crate::headers::ui_event_h::keycode_t;
 use crate::state::BorgState;
 use crate::track_r::{self, effects::Effect};
 use crate::track_r::light_detection::{Cooldowns, Detection, Eligibility, Order, Panel, Source, Sources};
+use crate::track_r::room_lighting::{
+    Action as RoomAction, Check as RoomCheck, Scan, Source as RoomSource, Sources as RoomSources,
+};
 use crate::track_r::light_equipment::{BeamSource, BeamSources, Light, Ray, Rays, Upkeep};
 
 /// `CLASS_NECROMANCER` (list-classes.h order).
@@ -106,14 +109,10 @@ fn undetected(st: &mut BorgState, what: Detect, q_y: i32, q_x: i32) -> bool {
 /// Check to see if the surrounding dungeon should be darkened
 /// (`borg_check_dark_only`). This is only done for necromancers.
 fn borg_check_dark_only(st: &mut BorgState) -> bool {
-    /* Only necromancers like the dark */
-    if st.borg.tr(BI_CLASS) != CLASS_NECROMANCER {
-        return false;
-    }
-
-    /* Don't bother because we only just did it */
-    /* necromancers borrow the call light counter for darkness */
-    if st.borg.time.call_light != 0 && borg_timer(st, st.borg.time.call_light) < 7 {
+    let necromancer = st.borg.tr(BI_CLASS) == CLASS_NECROMANCER;
+    if !track_r::room_light_check(RoomCheck::Darkness { necromancer }, necromancer)
+        || !room_light_due(st)
+    {
         return false;
     }
     let mut floors = 0;
@@ -134,19 +133,10 @@ fn borg_check_dark_only(st: &mut BorgState) -> bool {
         }
     }
 
-    /* Don't bother unless there are enough unlit floors */
-    /* 11 is the empirical cutoff point for sensible behaviour here */
-    if floors < 11 {
-        return false;
-    }
+    let scan = Scan::Glowing;
+    track_r::room_light_check(RoomCheck::Qualified { scan, count: floors }, floors >= 11)
+        && apply_room_lighting(st, RoomAction::Darkness)
 
-    if borg_spell_fail(st, CREATE_DARKNESS, 40) {
-        borg_note(st, "# Calling Darkness in the dungeon");
-        st.borg.time.call_light = st.borg.time.now;
-        return true;
-    }
-
-    false
 }
 
 /// Check to see if the surrounding dungeon should be illuminated, and if
@@ -158,43 +148,44 @@ fn borg_check_dark_only(st: &mut BorgState) -> bool {
 ///
 /// Returns true if it did something, false otherwise.
 pub fn borg_check_light_only(st: &mut BorgState) -> bool {
-    /* Never in town, when blind or when hallucinating */
-    if st.borg.tr(BI_CDEPTH) == 0 {
-        return false;
-    }
-    if st.borg.tr(BI_ISBLIND) != 0 || st.borg.tr(BI_ISIMAGE) != 0 {
+    let depth = st.borg.tr(BI_CDEPTH);
+    let blind = st.borg.tr(BI_ISBLIND) != 0;
+    let hallucinating = st.borg.tr(BI_ISIMAGE) != 0;
+    if !track_r::room_light_check(
+        RoomCheck::Visible { depth, blind, hallucinating },
+        depth != 0 && !blind && !hallucinating,
+    ) {
         return false;
     }
 
-    /* Use wizard light sometimes */
-    if due(st, st.borg.time.wizard_light, 1000)
-        && (borg_activate_item(st, st.act.clairvoyance)
-            || borg_activate_item(st, st.act.enlightenment)
-            || borg_spell_fail(st, FUME_OF_MORDOR, 40)
-            || borg_spell_fail(st, CLAIRVOYANCE, 40))
+    let now = st.borg.time.now;
+    let last = st.borg.time.wizard_light;
+    if track_r::room_light_check(RoomCheck::WizardLight { now, last }, due(st, last, 1000))
+        && apply_room_lighting(st, RoomAction::WizardLight)
     {
-        borg_note(st, "# Wizard lighting the dungeon");
-        st.borg.time.wizard_light = st.borg.time.now;
         return true;
     }
 
-    /* necromancers like the dark */
     if st.borg.tr(BI_CLASS) == CLASS_NECROMANCER {
         return borg_check_dark_only(st);
     }
-
-    /* Work out if there's any reason to light */
-
-    /* Don't bother because we only just did it */
-    if st.borg.time.call_light != 0 && borg_timer(st, st.borg.time.call_light) < 7 {
+    if !room_light_due(st) {
         return false;
     }
 
     let (cx, cy) = (st.borg.c.x, st.borg.c.y);
-    // Strength two lights a radius of one. Stronger lights use the 5x5 scan.
     let light = st.borg.tr(BI_LIGHT);
-    let small_radius = if cfg!(feature = "vanilla-angband") { 1 } else { 2 };
-    if light <= small_radius && (!cfg!(feature = "vanilla-angband") || light == 1) {
+    let vanilla = cfg!(feature = "vanilla-angband");
+    let small_radius = if vanilla { 1 } else { 2 };
+    let native = if light <= small_radius && (!vanilla || light == 1) {
+        Scan::Corners
+    } else if light > small_radius {
+        Scan::Torchlit
+    } else {
+        Scan::None
+    };
+    let scan = track_r::room_light_scan(light, vanilla, native);
+    if scan == Scan::Corners {
         let mut corners = 0;
 
         /* Scan diagonal neighbors.
@@ -232,10 +223,10 @@ pub fn borg_check_light_only(st: &mut BorgState) -> bool {
         }
 
         /* This is quite an arbitrary cutoff */
-        if corners > 2 {
+        if !track_r::room_light_check(RoomCheck::Qualified { scan, count: corners }, corners <= 2) {
             return false;
         }
-    } else if light > small_radius {
+    } else if scan == Scan::Torchlit {
         let mut floors = 0;
 
         /* Scan the surrounding 5x5 area for unlit tiles.
@@ -264,27 +255,63 @@ pub fn borg_check_light_only(st: &mut BorgState) -> bool {
 
         /* Don't bother unless there are enough unlit floors */
         /* 11 is the empirical cutoff point for sensible behaviour here */
-        if floors < 11 {
+        if !track_r::room_light_check(RoomCheck::Qualified { scan, count: floors }, floors >= 11) {
             return false;
         }
     }
 
-    /* Light it up! */
-    if borg_activate_item(st, st.act.illumination)
-        || borg_activate_item(st, st.act.light)
-        || borg_zap_rod(st, st.item_val.sv_rod_illumination)
-        || borg_use_staff(st, st.item_val.sv_staff_light)
-        || borg_read_scroll(st, st.item_val.sv_scroll_light)
-        || borg_spell_fail(st, LIGHT_ROOM, 40)
-        || borg_spell_fail(st, CALL_LIGHT, 40)
-    {
-        borg_note(st, "# Illuminating the dungeon");
-        borg_react(st, b"SELF:lite", b"SELF:lite");
-        st.borg.time.call_light = st.borg.time.now;
-        return true;
+    apply_room_lighting(st, RoomAction::Light)
+}
+
+fn room_light_due(st: &BorgState) -> bool {
+    let now = st.borg.time.now;
+    let last = st.borg.time.call_light;
+    track_r::room_light_check(RoomCheck::Room { now, last }, due(st, last, 7))
+}
+
+fn apply_room_lighting(st: &mut BorgState, action: RoomAction) -> bool {
+    use RoomSource::*;
+    let native = RoomSources(match action {
+        RoomAction::WizardLight => &[
+            ActivateClairvoyance, ActivateEnlightenment, Spell(FUME_OF_MORDOR), Spell(CLAIRVOYANCE),
+        ],
+        RoomAction::Light => &[
+            ActivateIllumination, ActivateLight, RodIllumination, StaffLight, ScrollLight,
+            Spell(LIGHT_ROOM), Spell(CALL_LIGHT),
+        ],
+        RoomAction::Darkness => &[Spell(CREATE_DARKNESS)],
+    });
+    let sources = track_r::room_light_sources(action, native);
+    if !sources.0.iter().any(|&source| match source {
+        ActivateClairvoyance => borg_activate_item(st, st.act.clairvoyance),
+        ActivateEnlightenment => borg_activate_item(st, st.act.enlightenment),
+        ActivateIllumination => borg_activate_item(st, st.act.illumination),
+        ActivateLight => borg_activate_item(st, st.act.light),
+        RodIllumination => borg_zap_rod(st, st.item_val.sv_rod_illumination),
+        StaffLight => borg_use_staff(st, st.item_val.sv_staff_light),
+        ScrollLight => borg_read_scroll(st, st.item_val.sv_scroll_light),
+        Spell(spell) => borg_spell_fail(st, spell, 40),
+    }) {
+        return false;
     }
 
-    false
+    match action {
+        RoomAction::WizardLight => {
+            borg_note(st, "# Wizard lighting the dungeon");
+            st.borg.time.wizard_light = st.borg.time.now;
+        }
+        RoomAction::Light => {
+            borg_note(st, "# Illuminating the dungeon");
+            borg_react(st, b"SELF:lite", b"SELF:lite");
+            st.borg.time.call_light = st.borg.time.now;
+        }
+        RoomAction::Darkness => {
+            borg_note(st, "# Calling Darkness in the dungeon");
+            st.borg.time.call_light = st.borg.time.now;
+        }
+    }
+    track_r::observe(Effect::RoomLighting { action });
+    true
 }
 
 /// Refuel, call lite, detect traps/doors/walls/evil, etc
