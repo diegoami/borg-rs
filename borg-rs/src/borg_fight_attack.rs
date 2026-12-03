@@ -2334,6 +2334,9 @@ fn native_wait_effects() -> WaitEffects {
 /// munchkin attacks, removed with the mode in borg-rs#60).
 /// Rust returns `b_n`, as the c2rust translation did.
 fn borg_attack_aux_object(st: &mut BorgState) -> i32 {
+    use crate::track_r::throwing::{Check as ThrowCheck, Score as ThrowScore};
+    use crate::track_r::{throwing_check, throwing_score};
+
     // The shopping supply estimate is needed only for a throwable flask
     // while a fuel-burning lantern is worn. It is independent of the return
     // policy and reused within this evaluation.
@@ -2360,22 +2363,17 @@ fn borg_attack_aux_object(st: &mut BorgState) -> i32 {
             continue;
         }
 
-        /* Determine average damage from object */
         let kind = engine::kind(item.kind as usize);
-        let d = kind.dd * (kind.ds + 1) / 2;
-
-        /* Skip things that are worth money unless they do a lot of damage */
-        if item.value > 100 && d < 5 {
-            continue;
-        }
-
-        /* Skip useless stuff */
-        if d <= 0 {
-            continue;
-        }
-
-        /* Save Heals and cool stuff */
-        if u32::from(item.tval) == TV_POTION {
+        let d = throwing_score(
+            ThrowScore::AverageDamage { dice: kind.dd, sides: kind.ds },
+            kind.dd * (kind.ds + 1) / 2,
+        );
+        let potion = u32::from(item.tval) == TV_POTION;
+        let value = item.value;
+        if !throwing_check(
+            ThrowCheck::WorthThrowing { value, damage: d, potion },
+            !(value > 100 && d < 5) && d > 0 && !potion,
+        ) {
             continue;
         }
 
@@ -2392,16 +2390,21 @@ fn borg_attack_aux_object(st: &mut BorgState) -> i32 {
                 ((journey.turns - i64::from(light.timeout)).max(0) as u64)
                     .div_ceil(i64::from(item.pval).max(1) as u64) as i32
             } else { 0 };
-            if oil_reserved(policy, reserve, tr(st, BI_AFUEL), st.borg.near.unique != 0) { continue; }
+            let fuel = tr(st, BI_AFUEL);
+            let unique = st.borg.near.unique != 0;
+            if throwing_check(
+                ThrowCheck::ReserveOil { planned: policy, reserve, fuel, unique },
+                oil_reserved(policy, reserve, fuel, unique),
+            ) {
+                continue;
+            }
         }
 
-        /* Dont throw wands or rods */
-        if u32::from(item.tval) == TV_WAND || u32::from(item.tval) == TV_ROD {
-            continue;
-        }
-
-        /* Ignore worse damage */
-        if b_k >= 0 && d <= b_d {
+        let device = u32::from(item.tval) == TV_WAND || u32::from(item.tval) == TV_ROD;
+        if !throwing_check(
+            ThrowCheck::BetterCandidate { device, best: (b_k >= 0).then_some(b_d), damage: d },
+            !device && (b_k < 0 || d > b_d),
+        ) {
             continue;
         }
 
@@ -2425,7 +2428,8 @@ fn borg_attack_aux_object(st: &mut BorgState) -> i32 {
     }
 
     /* Choose optimal location */
-    let power = 6 + 2 * tr(st, BI_AMMO_POWER);
+    let ammo_power = tr(st, BI_AMMO_POWER);
+    let power = throwing_score(ThrowScore::TargetRange(ammo_power), 6 + 2 * ammo_power);
     let b_n = borg_launch_bolt(st, 0, b_d, BORG_ATTACK_ARROW as i32, power, b_k);
 
     /* Simulation */
