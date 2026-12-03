@@ -9,7 +9,7 @@ A row's reasons are what its body shows; a function in a check
 or command table takes the state mutably because the table's
 signature does.
 
-676 functions (the ratchet's raw `fn_mut_state` less the definitions in test modules). ^Z commands: 40, decision (decides and acts in one step): 481, engine boundary: 20, executor and key queue: 14, set-up: 58, update: 63.
+675 functions (the ratchet's raw `fn_mut_state` less the definitions in test modules). ^Z commands: 40, decision (decides and acts in one step): 481, engine boundary: 20, executor and key queue: 14, set-up: 58, update: 62.
 
 ## ^Z commands
 
@@ -531,7 +531,7 @@ signature does.
 | borg_town_shadow.rs | `live_action` |  |  | `evaluate` |
 | borg_town_shadow.rs | `shadow_visit` |  |  | `evaluate` |
 | borg_town_shadow.rs | `try_on` | `st.borg.book_idx`, `st.borg.goal`, `st.borg.ready_morgoth`, `st.borg.see_inv`, `st.borg.temp`, `st.home`, `st.prepared.buffer`, `st.think.do_spell` |  | `Kit::notice`, `Kit::power`, `Trials::notice`, `Trials::power`, `borg_power` |
-| borg_trait.rs | `end_trials` | `st.home`, `st.items.items` |  | `notice_home_counts`, `restoring_refresh` |
+| borg_trait.rs | `end_trials` | `st.home`, `st.items.items` |  | `restoring_refresh` |
 | borg_trait.rs | `leave_trials` |  |  | `Kit::leave` |
 | borg_trip.rs | `consult` |  |  | `observe` |
 | borg_trip.rs | `legacy_sale_hold` |  |  | `borg_count_sell` |
@@ -689,7 +689,6 @@ signature does.
 | borg_trait.rs | `borg_notice_into` | `st.think.do_spell` |  | `borg_cheat_spells_into` |
 | borg_trait.rs | `borg_notice_player` |  |  | `Kit::put`, `Kit::take` |
 | borg_trait.rs | `keep_player_marks` | `st.borg.goal`, `st.borg.see_inv`, `st.borg.temp` |  |  |
-| borg_trait.rs | `notice_home_counts` |  |  | `borg_notice_home` |
 | borg_trait.rs | `restoring_refresh` |  |  | `Kit::notice`, `Trials::notice` |
 | borg_update.rs | `borg_alloc_detection` | `st.update` |  | `borg_free_detection` |
 | borg_update.rs | `borg_fear_grid` | `st.danger.fear_monsters` |  |  |
