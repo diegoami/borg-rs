@@ -101,6 +101,7 @@ pub(crate) enum Effect {
     CautionGoal { goal: CautionGoal, effect: GoalEffect },
     StairChoice { rule: StairRule, change: StairChange },
     CautionLifecycle { action: &'static str },
+    WearSelectionRoll { draw: i32 },
     LateCautionRoll { kind: super::late_caution::Roll, draw: i32 },
     FlowTerrainRoll { kind: super::flow_terrain::Roll, draw: i32 },
     FlowContact { contact: super::flow_contact::Contact },
@@ -347,6 +348,9 @@ impl Effect {
             }
             Self::CautionLifecycle { action } => {
                 writeln!(out, "{{\"event\":\"caution_lifecycle\",\"action\":\"{action}\"}}")
+            }
+            Self::WearSelectionRoll { draw } => {
+                writeln!(out, r#"{{"event":"wear_selection_roll","draw":{draw}}}"#)
             }
             Self::LateCautionRoll { kind, draw } => {
                 writeln!(out, r#"{{"event":"late_caution_roll","kind":"{kind:?}","draw":{draw}}}"#)

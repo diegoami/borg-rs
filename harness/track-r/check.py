@@ -37,7 +37,7 @@ ENTRIES = (
     "combat_healing", "combat_healing_roll", "combat_cure", "threat_pressure", "caution_goal", "caution_response", "attack_selection", "defence_selection", "melee_score", "melee_target",
     "melee_damage", "melee_hit", "melee_priority", "projectile_damage", "ranged_target", "ammo_choice", "spell_cost",
     "defence_failure", "defence_improvement", "defence_window", "resistance_projection", "attack_wait", "attack_wait_effects", "attack_roll",
-    "device_failure", "device_readiness", "activation_match", "pack_slot", "wear_preference", "backup_swap",
+    "device_failure", "device_readiness", "activation_match", "pack_slot", "wear_preference", "wear_selection_check", "backup_swap",
     "trade_quantity", "store_price", "trade_preference", "trade_keys",
     "flow_risk", "flow_budget", "flow_tie", "flow_cell",
     "stair_eligibility", "up_stair_search", "dungeon_plan", "stair_leash", "recall_wait", "direct_grid",
@@ -133,7 +133,7 @@ MAINTENANCE_EFFECTS = ("maintenance_Identify", "maintenance_Armour", "maintenanc
 MAGIC_EFFECTS = ("magic_study_explicit", "magic_study_random", "magic_test_prompt", "magic_test_SelfTarget")
 FLOOR_FLOW_NOTES = {"Collect": b"# Flowing toward item at cost ", "StairScum": b"# Flowing toward Scum item at cost "}
 SAVED_EFFECTS = ("shoot_scoot_draws", "shop_reentry", "secret_door_flow_commit", "secret_door_search", "recovery_flow_commit", "terrain_flow_Vein", "terrain_flow_Vault", "dark_flow_commit", "monster_dig_corridor", "monster_aim_flow", "monster_pursuit_flow", "floor_item_Collect", "floor_item_StairScum", "buff_selected", *MAGIC_EFFECTS, "decurse_selection", "maintenance_Identify", "maintenance_Armour", *ITEM_USE_EFFECTS, *CLEANUP_NOTES, "removal_trial", "junk_trial", "junk_command", "disposal_trial",
-                 "disposal_Space", "disposal_Overweight_consume", "disposal_Overweight_drop", "clear_combat_waiting", "wear_trial", "wear_command", "flow_tie_draw", "flow_cache_reset", "recall_wait",
+                 "disposal_Space", "disposal_Overweight_consume", "disposal_Overweight_drop", "clear_combat_waiting", "wear_trial", "wear_command", "wear_selection_roll", "flow_tie_draw", "flow_cache_reset", "recall_wait",
                  "trade_Buy", "trade_Sell", "trade_TakeFromHome", "trade_DepositAtHome",
                  "command_Buy", "command_Sell", "command_TakeFromHome", "command_DepositAtHome",
                  *DUNGEON_PHASE_EFFECTS)
@@ -430,7 +430,7 @@ def effect_receipt(path, policy_calls):
                            "emergency_kept_mana", "active_cures",
                            "successful_cures", "first_cures", "later_cures", "combat_cures",
                            "attack_selection", "defence_selection", "attack_decisions", "defence_decisions",
-                           "resistance_projection", "clear_combat_waiting", "combat_wait", "junk_trial", "junk_command", "wear_trial", "wear_command",
+                           "resistance_projection", "clear_combat_waiting", "combat_wait", "junk_trial", "junk_command", "wear_trial", "wear_command", "wear_selection_roll",
                            "trade_trial", "trade_Buy", "trade_Sell", "trade_TakeFromHome",
                            "trade_DepositAtHome", "trade_command", "command_Buy", "command_Sell",
                            "command_TakeFromHome", "command_DepositAtHome", "flow_tie_draw", "flow_cache_reset",
@@ -756,6 +756,11 @@ def effect_receipt(path, policy_calls):
                         or any(row["event"] != kind for row in move)
                         or move[0]["step"] != move[2]["step"]):
                     raise ValueError(f"{path}: invalid caution movement effect order")
+                counts[kind] += 1
+            elif kind == "wear_selection_roll":
+                draw = event["draw"]
+                if type(draw) is not int or not 0 <= draw < 100:
+                    raise ValueError(f"{path}: invalid wear selection roll")
                 counts[kind] += 1
             elif kind == "late_caution_roll":
                 source, draw = event["kind"], event["draw"]
