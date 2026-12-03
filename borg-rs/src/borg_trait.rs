@@ -878,7 +878,7 @@ pub fn borg_calc_blows_as(_st: &BorgState, me: &Me, item: &borg_item) -> i32 {
 
     /* Get the strength vs weight */
     let mut str_index =
-        engine::adj_str_blow(tm(me, BI_STR_INDEX) as usize) * class.att_multiply / div;
+        crate::knowledge::adj_str_blow(tm(me, BI_STR_INDEX) as usize) * class.att_multiply / div;
 
     /* Maximal value */
     if str_index > 11 {
@@ -1683,7 +1683,7 @@ fn borg_notice_equipment(st: &BorgState, kit: &mut Kit) {
         t[BI_TOHIT] += BORG_ADJ_STR_TH[t[BI_STR_INDEX] as usize];
 
         /* Obtain the "hold" value */
-        hold = engine::adj_str_hold(t[BI_STR_INDEX] as usize);
+        hold = crate::knowledge::adj_str_hold(t[BI_STR_INDEX] as usize);
 
         /* digging */
         t[BI_DIG] += BORG_ADJ_STR_DIG[t[BI_STR_INDEX] as usize];
@@ -2988,7 +2988,7 @@ pub fn borg_notice_into(st: &mut BorgState, kit: &mut Kit, notice_swap: bool) {
 pub fn borg_notice_player_into(st: &BorgState, kit: &mut Kit) {
     let p = engine::player_notice();
     let timed = |i: u32| i32::from(engine::player_timed(i));
-    let (food_weak, food_hungry, food_full, food_max) = engine::py_food_levels();
+    let (food_weak, food_hungry, food_full, food_max) = crate::knowledge::py_food_levels();
 
     {
         let mut t = Traits(&mut kit.borg.trait_);

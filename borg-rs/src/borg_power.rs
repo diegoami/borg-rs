@@ -313,7 +313,7 @@ pub(crate) fn borg_power_equipment_as(st: &BorgState, me: &Me) -> i32 {
     let mut value: i32 = 0;
 
     // Obtain the "hold" value (weight limit for weapons)
-    let hold = engine::adj_str_hold(tr(BI_STR_INDEX) as usize);
+    let hold = crate::knowledge::adj_str_hold(tr(BI_STR_INDEX) as usize);
 
     // *** Analyze weapon ***
 

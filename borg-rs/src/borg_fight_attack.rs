@@ -725,7 +725,7 @@ fn borg_best_mult(obj: &borg_item, r_idx: u16) -> i32 {
 
     /* Brands */
     for i in 1..i32::from(crate::knowledge::z_info().brand_max) {
-        let (resist_flag, vuln_flag, multiplier) = engine::brand_resist_vuln_multiplier(i as usize);
+        let (resist_flag, vuln_flag, multiplier) = crate::knowledge::brand_resist_vuln_multiplier(i as usize);
         if obj.iqty != 0 {
             /* Brand is on an object */
             if !obj.brands[i as usize] {
@@ -750,7 +750,7 @@ fn borg_best_mult(obj: &borg_item, r_idx: u16) -> i32 {
 
     /* Slays */
     for i in 1..i32::from(crate::knowledge::z_info().slay_max) {
-        let (race_flag, multiplier) = engine::slay_race_flag_multiplier(i as usize);
+        let (race_flag, multiplier) = crate::knowledge::slay_race_flag_multiplier(i as usize);
         if obj.iqty != 0 {
             /* Slay is on an object */
             if obj.slays[i as usize] == 0 {
@@ -2205,8 +2205,8 @@ fn borg_launch_arc_at_location(st: &BorgState, sc: &mut FightScratch, y: i32, x:
             /* Find the angular difference (/2) between the lines to
              * the end of the arc's center-line and to the current grid.
              */
-            let rotate = 90 - i32::from(engine::get_angle_to_grid(n1y as usize, n1x as usize));
-            let tmp = (i32::from(engine::get_angle_to_grid(n2y as usize, n2x as usize)) + rotate).abs() % 180;
+            let rotate = 90 - i32::from(crate::knowledge::get_angle_to_grid(n1y as usize, n1x as usize));
+            let tmp = (i32::from(crate::knowledge::get_angle_to_grid(n2y as usize, n2x as usize)) + rotate).abs() % 180;
             let diff = (90 - tmp).abs();
 
             /* If difference is greater then that allowed, skip it,
@@ -2659,7 +2659,7 @@ fn borg_attack_aux_object_score(st: &BorgState, sc: &mut FightScratch) -> Option
 
         /* (C also computes a throwing range here, `b_r`, which is never
          * used; it only reads `adj_str_blow`) */
-        let _ = engine::adj_str_blow(tr(st, BI_STR_INDEX) as usize);
+        let _ = crate::knowledge::adj_str_blow(tr(st, BI_STR_INDEX) as usize);
     }
 
     /* Nothing to use */

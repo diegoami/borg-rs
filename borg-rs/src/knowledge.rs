@@ -43,6 +43,24 @@ pub struct Knowledge {
     pub kinds: Vec<Kind>,
     /// `kb_info[tval].max_stack`, indexed by tval (`TV_MAX` entries).
     pub base_max_stack: Vec<i32>,
+    /// The game's constant tables: `adj_dex_safe`, `adj_str_hold`,
+    /// `adj_str_blow` (player-calcs.c), `extract_energy` (game-world.c),
+    /// `get_angle_to_grid` (generate.c).
+    pub adj_dex_safe: [i32; 38],
+    pub adj_str_hold: [i32; 38],
+    pub adj_str_blow: [i32; 38],
+    pub extract_energy: [u8; 200],
+    pub angle_to_grid: [[u8; 41]; 41],
+    /// `(PY_FOOD_WEAK, PY_FOOD_HUNGRY, PY_FOOD_FULL, PY_FOOD_MAX)`
+    /// (player-timed.c, set when the game data is loaded).
+    pub food_levels: (i32, i32, i32, i32),
+    /// `(slays[i].race_flag, slays[i].multiplier)` for `i < slay_max`.
+    pub slays: Vec<(i32, i32)>,
+    /// `(brands[i].resist_flag, brands[i].vuln_flag, brands[i].multiplier)`
+    /// for `i < brand_max`.
+    pub brands: Vec<(i32, i32, i32)>,
+    /// `curses[i].name` for `i < curse_max` (`None` for NULL).
+    pub curse_names: Vec<Option<Vec<u8>>>,
 }
 
 /// What the game data fixes of an object kind (`k_info[kidx]`): the
@@ -180,6 +198,15 @@ pub(crate) fn for_tests() {
         races: Vec::new(),
         kinds: Vec::new(),
         base_max_stack: Vec::new(),
+        adj_dex_safe: [0; 38],
+        adj_str_hold: [0; 38],
+        adj_str_blow: [0; 38],
+        extract_energy: [0; 200],
+        angle_to_grid: [[0; 41]; 41],
+        food_levels: (0, 0, 0, 0),
+        slays: Vec::new(),
+        brands: Vec::new(),
+        curse_names: Vec::new(),
     });
 }
 
@@ -322,6 +349,59 @@ pub fn kind_recharge_average(kidx: usize) -> i32 {
 /// `kb_info[tval].max_stack`.
 pub fn base_max_stack(tval: usize) -> i32 {
     know().base_max_stack[tval]
+}
+
+/// `adj_dex_safe[i]` (player-calcs.c); panics out of range.
+pub fn adj_dex_safe(i: usize) -> i32 {
+    know().adj_dex_safe[i]
+}
+
+/// `adj_str_hold[i]` (player-calcs.c); panics out of range.
+pub fn adj_str_hold(i: usize) -> i32 {
+    know().adj_str_hold[i]
+}
+
+/// `adj_str_blow[i]` (player-calcs.c); panics out of range.
+pub fn adj_str_blow(i: usize) -> i32 {
+    know().adj_str_blow[i]
+}
+
+/// `extract_energy[speed]` (game-world.c); panics out of range.
+pub fn extract_energy(speed: usize) -> u8 {
+    know().extract_energy[speed]
+}
+
+/// `get_angle_to_grid[y][x]` (generate.c); panics out of range.
+pub fn get_angle_to_grid(y: usize, x: usize) -> u8 {
+    know().angle_to_grid[y][x]
+}
+
+/// The food levels of player-timed.c: (`PY_FOOD_WEAK`, `PY_FOOD_HUNGRY`,
+/// `PY_FOOD_FULL`, `PY_FOOD_MAX`).
+pub fn py_food_levels() -> (i32, i32, i32, i32) {
+    know().food_levels
+}
+
+/// `(slays[i].race_flag, slays[i].multiplier)` (i < slay_max).
+pub fn slay_race_flag_multiplier(i: usize) -> (i32, i32) {
+    let slays = &know().slays;
+    assert!(i < slays.len(), "slay index out of range");
+    slays[i]
+}
+
+/// `(brands[i].resist_flag, brands[i].vuln_flag, brands[i].multiplier)`
+/// (i < brand_max).
+pub fn brand_resist_vuln_multiplier(i: usize) -> (i32, i32, i32) {
+    let brands = &know().brands;
+    assert!(i < brands.len(), "brand index out of range");
+    brands[i]
+}
+
+/// `curses[i].name` (i < curse_max; panics where C would read NULL).
+pub fn curse_name(i: usize) -> &'static [u8] {
+    let names = &know().curse_names;
+    assert!(i < names.len(), "curse index out of range");
+    names[i].as_deref().unwrap_or_else(|| panic!("curse {i} has no name"))
 }
 
 /// `ddx_ddd[i]` (cave.c): the x offsets of the 8 directions (and 0).

@@ -1788,24 +1788,6 @@ pub fn square_isno_teleport(x: i32, y: i32) -> bool {
     unsafe { headers::cave_h::square_isno_teleport(headers::cave_h::cave, loc { x, y }) }
 }
 
-/// `adj_dex_safe[i]` (player-calcs.c); panics out of range.
-pub fn adj_dex_safe(i: usize) -> i32 {
-    // SAFETY: a constant table of the engine; nothing writes it.
-    unsafe { headers::player_calcs_h::adj_dex_safe[i] }
-}
-
-/// `adj_str_hold[i]` (player-calcs.c); panics out of range.
-pub fn adj_str_hold(i: usize) -> i32 {
-    // SAFETY: a constant table of the engine; nothing writes it.
-    unsafe { headers::player_calcs_h::adj_str_hold[i] }
-}
-
-/// `extract_energy[speed]` (game-world.c); panics out of range.
-pub fn extract_energy(speed: usize) -> u8 {
-    // SAFETY: a constant table of the engine; nothing writes it.
-    unsafe { headers::game_world_h::extract_energy[speed] }
-}
-
 /// `square_isglow(cave, loc(x, y))` on the current level. Panics if the
 /// grid is out of bounds (as `square_isvault`).
 pub fn square_isglow(x: i32, y: i32) -> bool {
@@ -1848,7 +1830,10 @@ pub fn feat_is_trap_holding(feat: i32) -> bool {
 fn read_knowledge() -> crate::knowledge::Knowledge {
     // SAFETY: z_info is allocated by init_angband() before any Borg code
     // runs (`enter` checks it) and is never freed while the game runs; the
-    // direction tables are constant tables of the engine. Copied at once.
+    // direction and other tables are constant tables of the engine; the
+    // curse list has curse_max entries, loaded at startup and kept for the
+    // game, and a non-NULL curse name is a C string kept for the game.
+    // Copied at once.
     unsafe {
         crate::knowledge::Knowledge {
             z: *headers::init_h::z_info,
@@ -1860,6 +1845,21 @@ fn read_knowledge() -> crate::knowledge::Knowledge {
             races: (0..r_max()).map(read_race).collect(),
             kinds: (0..k_max()).map(read_kind).collect(),
             base_max_stack: kb_info().iter().map(|b| b.max_stack).collect(),
+            adj_dex_safe: headers::player_calcs_h::adj_dex_safe,
+            adj_str_hold: headers::player_calcs_h::adj_str_hold,
+            adj_str_blow: headers::player_calcs_h::adj_str_blow,
+            extract_energy: headers::game_world_h::extract_energy,
+            // generate.c declares it without `const`; nothing writes it.
+            angle_to_grid: *(&raw const headers::generate_h::get_angle_to_grid),
+            food_levels: py_food_levels(),
+            slays: (0..usize::from(z_info().slay_max)).map(slay_race_flag_multiplier).collect(),
+            brands: (0..usize::from(z_info().brand_max)).map(brand_resist_vuln_multiplier).collect(),
+            curse_names: (0..usize::from(z_info().curse_max))
+                .map(|i| {
+                    let name = (*crate::headers::obj_curse_h::curses.add(i)).name;
+                    (!name.is_null()).then(|| CStr::from_ptr(name).to_bytes().to_vec())
+                })
+                .collect(),
         }
     }
 }
@@ -2211,17 +2211,6 @@ pub fn ego(eidx: usize) -> EgoItem {
     unsafe { *crate::headers::object_h::e_info.add(eidx) }
 }
 
-/// `curses[i].name` (i < curse_max; panics where C would read NULL).
-pub fn curse_name(i: usize) -> &'static [u8] {
-    assert!(i < usize::from(z_info().curse_max), "curse index out of range");
-    // SAFETY: curses has z_info->curse_max entries (index checked), loaded
-    // at startup and kept for the game.
-    let name = unsafe { (*crate::headers::obj_curse_h::curses.add(i)).name };
-    assert!(!name.is_null(), "curse {i} has no name");
-    // SAFETY: a non-NULL curse name is a C string that lives for the game.
-    unsafe { CStr::from_ptr(name).to_bytes() }
-}
-
 /// `(slays[i].race_flag, slays[i].multiplier)` (i < slay_max).
 pub fn slay_race_flag_multiplier(i: usize) -> (i32, i32) {
     assert!(i < usize::from(z_info().slay_max), "slay index out of range");
@@ -2252,13 +2241,6 @@ pub fn player_has_temporary_brand(idx: i32) -> bool {
 pub fn player_has_temporary_slay(idx: i32) -> bool {
     // SAFETY: as player_has_temporary_brand.
     unsafe { crate::headers::obj_slays_h::player_has_temporary_slay(crate::headers::player_h::player, idx) }
-}
-
-/// `get_angle_to_grid[y][x]` (generate.c, 41x41); panics out of range.
-pub fn get_angle_to_grid(y: usize, x: usize) -> u8 {
-    // SAFETY: a constant table of the engine (declared with its C size);
-    // nothing writes it.
-    unsafe { headers::generate_h::get_angle_to_grid[y][x] }
 }
 
 /// `lookup_obj_property(OBJ_PROPERTY_FLAG, flag)->power`, or `None` where
@@ -3221,12 +3203,6 @@ pub fn player_notice() -> PlayerNotice {
     }
 }
 
-
-/// `adj_str_blow[i]` (player-calcs.c); panics out of range.
-pub fn adj_str_blow(i: usize) -> i32 {
-    // SAFETY: a constant table of the engine; nothing writes it.
-    unsafe { headers::player_calcs_h::adj_str_blow[i] }
-}
 
 /// The food levels of player-timed.c: (`PY_FOOD_WEAK`, `PY_FOOD_HUNGRY`,
 /// `PY_FOOD_FULL`, `PY_FOOD_MAX`).
