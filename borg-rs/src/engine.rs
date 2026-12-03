@@ -852,6 +852,28 @@ pub fn all_letters(i: usize) -> u8 {
     unsafe { crate::headers::ui_menu_h::all_letters[i] as u8 }
 }
 
+/// The game's generator as the Borg's `Draw` (Track O, O8). It holds no
+/// state: each draw is the engine's `randint0`, from the generator as it
+/// is at that moment (while the Borg thinks, its simple mode on the
+/// Borg's seed; before that, and in a ^Z command, the game's own), so
+/// every draw is the one the donor made, in the same order.
+pub struct GameRng {
+    _private: (),
+}
+
+impl GameRng {
+    /// Made where a Borg entry starts (`borg.rs`) and by the ^Z commands.
+    pub(crate) fn new() -> Self {
+        GameRng { _private: () }
+    }
+}
+
+impl crate::rng::Draw for GameRng {
+    fn randint0(&mut self, m: u32) -> i32 {
+        randint0(m)
+    }
+}
+
 /// `randint0(m)` (z-rand.h): `(int32_t) Rand_div(m)` from the game RNG
 /// (the Borg's own RNG while it thinks, see `borg::generate_keypress`).
 /// Panics for `m > 0x10000000`, where `Rand_div` divides by zero (its

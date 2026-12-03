@@ -51,7 +51,6 @@ use crate::headers::list_terrain_h::{
 };
 use crate::headers::z_type_h::loc;
 use crate::state::BorgState;
-use crate::engine;
 
 /// Goals (borg-flow.h).
 const GOAL_TAKE: i32 = 2;
@@ -129,14 +128,14 @@ fn farthest_up_stair(st: &BorgState) -> i32 {
 }
 
 /// Commit the flow and take one step (the common end of the flows).
-fn commit_and_step(st: &mut BorgState, map: &crate::borg_flow::FlowMap, who: &std::ffi::CStr, why: i32) -> bool {
+fn commit_and_step(st: &mut BorgState, map: &crate::borg_flow::FlowMap, who: &std::ffi::CStr, why: i32, rng: &mut dyn crate::rng::Draw) -> bool {
     /* Attempt to Commit the flow */
     if !borg_flow_commit(st, map, who, why) {
         return false;
     }
 
     /* Take one step */
-    if !borg_flow_old(st, why) {
+    if !borg_flow_old(st, why, rng) {
         return false;
     }
 
@@ -334,7 +333,7 @@ pub fn borg_happy_grid_bold(st: &BorgState, y: i32, x: i32) -> bool {
 /// battle, a borg needs to heal up. He will attempt to heal up right where the
 /// fight was, but if he cannot, then he needs to retreat a bit. This will help
 /// him find a good safe place to hide.
-pub fn borg_flow_recover(st: &mut BorgState, dist: i32) -> bool {
+pub fn borg_flow_recover(st: &mut BorgState, dist: i32, rng: &mut dyn crate::rng::Draw) -> bool {
     let b = &st.borg;
 
     /* Sometimes we loop on this */
@@ -419,7 +418,7 @@ pub fn borg_flow_recover(st: &mut BorgState, dist: i32) -> bool {
     /* Spread the flow */
     borg_flow_spread(st, &mut map, dist, false, true, false, -1, false);
 
-    commit_and_step(st, &map, c"Recover Grid", GOAL_RECOVER)
+    commit_and_step(st, &map, c"Recover Grid", GOAL_RECOVER, rng)
 }
 
 /// The tests of one grid of `borg_flow_recover()`'s scan, in C's order.
@@ -456,7 +455,7 @@ fn recover_grid_ok(st: &BorgState, y: i32, x: i32) -> bool {
 }
 
 /// Prepare to "flow" towards mineral veins with treasure
-pub fn borg_flow_vein(st: &mut BorgState, viewable: bool, nearness: i32) -> bool {
+pub fn borg_flow_vein(st: &mut BorgState, viewable: bool, nearness: i32, rng: &mut dyn crate::rng::Draw) -> bool {
     let leash = borg_get_leash(st, true);
 
     /* Efficiency -- Nothing to take */
@@ -536,7 +535,7 @@ pub fn borg_flow_vein(st: &mut BorgState, viewable: bool, nearness: i32) -> bool
     /* to avoid unkown squares.  This was for performance. */
     borg_flow_spread(st, &mut map, nearness, true, !viewable, false, -1, false);
 
-    commit_and_step(st, &map, c"vein", GOAL_TAKE)
+    commit_and_step(st, &map, c"vein", GOAL_TAKE, rng)
 }
 
 /// The secret door "value" of a reachable floor grid for
@@ -623,7 +622,7 @@ fn spastic_value(st: &BorgState, nb: &[BorgGrid; 8], xtra: u8, cost: i32, bored:
 }
 
 /// Search carefully for secret doors and such
-pub fn borg_flow_spastic(st: &mut BorgState, bored: bool) -> bool {
+pub fn borg_flow_spastic(st: &mut BorgState, bored: bool, rng: &mut dyn crate::rng::Draw) -> bool {
     let mut b_x = st.borg.c.x;
     let mut b_y = st.borg.c.y;
     let mut b_v = -1;
@@ -830,11 +829,11 @@ pub fn borg_flow_spastic(st: &mut BorgState, bored: bool) -> bool {
     /* Spread the flow */
     borg_flow_spread(st, &mut map, 250, true, false, false, -1, false);
 
-    commit_and_step(st, &map, c"spastic", GOAL_XTRA)
+    commit_and_step(st, &map, c"spastic", GOAL_XTRA, rng)
 }
 
 /// Prepare to "flow" towards a specific shop entry
-pub fn borg_flow_shop_entry(st: &mut BorgState, i: i32) -> bool {
+pub fn borg_flow_shop_entry(st: &mut BorgState, i: i32, rng: &mut dyn crate::rng::Draw) -> bool {
     /* Must be in town */
     if st.borg.tr(BI_CDEPTH) != 0 {
         return false;
@@ -877,7 +876,7 @@ pub fn borg_flow_shop_entry(st: &mut BorgState, i: i32) -> bool {
     }
 
     /* Take one step */
-    if !borg_flow_old(st, GOAL_MISC) {
+    if !borg_flow_old(st, GOAL_MISC, rng) {
         return false;
     }
 
@@ -886,7 +885,7 @@ pub fn borg_flow_shop_entry(st: &mut BorgState, i: i32) -> bool {
 }
 
 /// Prepare to flow towards light
-pub fn borg_flow_light(st: &mut BorgState, why: i32) -> bool {
+pub fn borg_flow_light(st: &mut BorgState, why: i32, rng: &mut dyn crate::rng::Draw) -> bool {
     let (screen_hgt, screen_wid) = screen_hgt_wid(&st.game);
     let (w_x, w_y) = (st.core.w_x, st.core.w_y);
 
@@ -937,11 +936,11 @@ pub fn borg_flow_light(st: &mut BorgState, why: i32) -> bool {
     /* Spread the flow */
     borg_flow_spread(st, &mut map, 250, true, false, false, -1, false);
 
-    commit_and_step(st, &map, c"a lighted area", why)
+    commit_and_step(st, &map, c"a lighted area", why, rng)
 }
 
 /// Prepare to flow towards a vault grid which can be excavated
-pub fn borg_flow_vault(st: &mut BorgState, nearness: i32) -> bool {
+pub fn borg_flow_vault(st: &mut BorgState, nearness: i32, rng: &mut dyn crate::rng::Draw) -> bool {
     /* reset counters */
     st.flow.temp_n = 0;
 
@@ -1019,7 +1018,7 @@ pub fn borg_flow_vault(st: &mut BorgState, nearness: i32) -> bool {
     /* Spread the flow */
     borg_flow_spread(st, &mut map, 250, true, false, false, -1, false);
 
-    commit_and_step(st, &map, c"vault excavation", GOAL_VAULT)
+    commit_and_step(st, &map, c"vault excavation", GOAL_VAULT, rng)
 }
 
 /// Is the grid a wall the Borg must not twitch into (`FEAT_SECRET` to
@@ -1029,7 +1028,7 @@ fn is_wall(g: &BorgGrid) -> bool {
 }
 
 /// Act twitchy
-pub fn borg_twitchy(st: &mut BorgState) -> bool {
+pub fn borg_twitchy(st: &mut BorgState, rng: &mut dyn crate::rng::Draw) -> bool {
     let mut dir;
 
     /* This is a bad thing */
@@ -1037,7 +1036,7 @@ pub fn borg_twitchy(st: &mut BorgState) -> bool {
 
     /* try to phase out of it */
     if borg_allow_teleport(st)
-        && borg_safe_to_phase(st, 15, 2)
+        && borg_safe_to_phase(st, 15, 2, rng)
         && (borg_spell_fail(st, PHASE_DOOR, 40)
             || borg_spell_fail(st, PORTAL, 40)
             || borg_shadow_shift(st, 40)
@@ -1054,7 +1053,7 @@ pub fn borg_twitchy(st: &mut BorgState) -> bool {
     /* Pick a random direction */
     let mut count = 20;
     loop {
-        dir = engine::randint0(10);
+        dir = rng.randint0(10);
         if dir == 5 || dir == 0 {
             continue;
         }

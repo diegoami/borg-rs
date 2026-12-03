@@ -677,7 +677,7 @@ fn clear_goal_after_move(st: &mut BorgState, pos: loc) {
 /// C bug 24: every path that gets past the checks deletes the monster
 /// (the "did not really move" test compares the unchanged position), so
 /// the tail that moves it is dead code. Kept.
-pub fn borg_follow_kill(st: &mut BorgState, i: i32) {
+pub fn borg_follow_kill(st: &mut BorgState, i: i32, rng: &mut dyn crate::rng::Draw) {
     let iu = i as usize;
     let kill = st.kills.kills[iu];
 
@@ -713,7 +713,7 @@ pub fn borg_follow_kill(st: &mut BorgState, i: i32) {
     }
 
     // Prevent loops (never true, but it draws a random number)
-    if engine::randint0(100) + 1 < 1 {
+    if rng.randint0(100) + 1 < 1 {
         // Just delete the monster
         borg_delete_kill(st, i);
         return;
@@ -840,7 +840,7 @@ pub fn borg_follow_kill(st: &mut BorgState, i: i32) {
 
 /// Obtain a new "kill" index (`borg_new_kill`); -1 when the game has no
 /// monster at the grid.
-fn borg_new_kill(st: &mut BorgState, r_idx: u32, y: i32, x: i32) -> i32 {
+fn borg_new_kill(st: &mut BorgState, r_idx: u32, y: i32, x: i32, rng: &mut dyn crate::rng::Draw) -> i32 {
     let mut n: i32 = -1;
 
     // Look for a "dead" monster
@@ -866,7 +866,7 @@ fn borg_new_kill(st: &mut BorgState, r_idx: u32, y: i32, x: i32) -> i32 {
         note(st, &[b"# Too many monsters"]);
 
         // The tracking scans visit active slots 1..nxt.
-        n = engine::randint0((st.kills.nxt - 1) as u32) + 1;
+        n = rng.randint0((st.kills.nxt - 1) as u32) + 1;
 
         // Kill it
         borg_delete_kill(st, n);
@@ -1012,7 +1012,7 @@ fn borg_guess_race(y: i32, x: i32) -> u32 {
 }
 
 /// Attempt to notice a changing "kill" (`observe_kill_diff`)
-pub fn observe_kill_diff(st: &mut BorgState, y: i32, x: i32) -> bool {
+pub fn observe_kill_diff(st: &mut BorgState, y: i32, x: i32, rng: &mut dyn crate::rng::Draw) -> bool {
     // Guess the race
     let r_idx = borg_guess_race(y, x);
 
@@ -1027,7 +1027,7 @@ pub fn observe_kill_diff(st: &mut BorgState, y: i32, x: i32) -> bool {
     }
 
     // Create a new monster (never -1 here: the game has a monster there)
-    let i = borg_new_kill(st, r_idx, y, x);
+    let i = borg_new_kill(st, r_idx, y, x, rng);
 
     // Get the object (C indexes with -1 unchecked)
     let now = st.borg.time.now;
@@ -1370,7 +1370,7 @@ pub fn guess_race_name(
 /// monster, then we attempt to convert "similar" monsters into the desired
 /// monster, then we attempt to match an existing monster, and finally, we
 /// give up.
-pub fn borg_locate_kill(st: &mut BorgState, who: &[u8], mut c: loc, r: i32) -> i32 {
+pub fn borg_locate_kill(st: &mut BorgState, who: &[u8], mut c: loc, r: i32, rng: &mut dyn crate::rng::Draw) -> i32 {
     // Handle invisible monsters
     if strnieq(who, b"Something", 9) || strnieq(who, b"It", 3) {
         // Note
@@ -1495,7 +1495,7 @@ pub fn borg_locate_kill(st: &mut BorgState, who: &[u8], mut c: loc, r: i32) -> i
         crate::borg_flow_take::borg_delete_take(st, b_i);
 
         // Make a new monster
-        let b_i = borg_new_kill(st, r_idx, c.y, c.x);
+        let b_i = borg_new_kill(st, r_idx, c.y, c.x, rng);
         if b_i < 0 {
             return b_i;
         }
@@ -1777,7 +1777,7 @@ fn hall_wall(st: &BorgState, x: i32, y: i32) -> bool {
 /// Prepare to "flow" towards monsters to "kill" (`borg_flow_kill`)
 /// But in a few phases, viewable, near and far.
 /// Note that monsters under the player are always deleted
-pub fn borg_flow_kill(st: &mut BorgState, viewable: bool, nearness: i32) -> bool {
+pub fn borg_flow_kill(st: &mut BorgState, viewable: bool, nearness: i32, rng: &mut dyn crate::rng::Draw) -> bool {
     let mut b_j: i32 = -1;
     let mut b_stair: i32 = -1;
 
@@ -2026,7 +2026,7 @@ pub fn borg_flow_kill(st: &mut BorgState, viewable: bool, nearness: i32) -> bool
     }
 
     // Take one step
-    if !borg_flow::borg_flow_old(st, i32::from(GOAL_KILL)) {
+    if !borg_flow::borg_flow_old(st, i32::from(GOAL_KILL), rng) {
         return false;
     }
 
@@ -2035,7 +2035,7 @@ pub fn borg_flow_kill(st: &mut BorgState, viewable: bool, nearness: i32) -> bool
 }
 
 /// The borg can take a shot from a distance (`borg_has_distance_attack`)
-fn borg_has_distance_attack(st: &mut BorgState) -> bool {
+fn borg_has_distance_attack(st: &mut BorgState, rng: &mut dyn crate::rng::Draw) -> bool {
     let max_range = i32::from(crate::knowledge::z_info().max_range);
 
     /* Donor defect (borg-rs#251): these calls only score while the simulate
@@ -2045,14 +2045,10 @@ fn borg_has_distance_attack(st: &mut BorgState) -> bool {
     if st.traits.simulate {
         let mut sc = FightScratch::scoring(st);
         // line up Magic Missile shots (covers Mages)
-        let found = borg_attack_aux_spell_bolt_score(
-            st, &mut sc, MAGIC_MISSILE, 0, 10, BORG_ATTACK_MISSILE as i32, max_range, false,
-        )
+        let found = borg_attack_aux_spell_bolt_score(st, &mut sc, MAGIC_MISSILE, 0, 10, BORG_ATTACK_MISSILE as i32, max_range, false, rng)
         .is_some_and(|(value, _)| value > 0)
             // line up Nether Bolt shots (covers Necromancers)
-            || borg_attack_aux_spell_bolt_score(
-                st, &mut sc, NETHER_BOLT, 0, 10, BORG_ATTACK_NETHER as i32, max_range, false,
-            )
+            || borg_attack_aux_spell_bolt_score(st, &mut sc, NETHER_BOLT, 0, 10, BORG_ATTACK_NETHER as i32, max_range, false, rng)
             .is_some_and(|(value, _)| value > 0)
             // or arrows (covers warrior/ranger/paladins/rogues)
             || borg_attack_aux_launch_score(st, &mut sc).is_some_and(|(value, _)| value > 0);
@@ -2069,6 +2065,7 @@ fn borg_has_distance_attack(st: &mut BorgState) -> bool {
         BORG_ATTACK_MISSILE as i32,
         max_range,
         false,
+        rng,
     ) > 0
     {
         return true;
@@ -2083,6 +2080,7 @@ fn borg_has_distance_attack(st: &mut BorgState) -> bool {
         BORG_ATTACK_NETHER as i32,
         max_range,
         false,
+        rng,
     ) > 0
     {
         return true;
@@ -2097,7 +2095,7 @@ fn borg_has_distance_attack(st: &mut BorgState) -> bool {
 }
 
 /// Take a couple of steps to line up a shot (`borg_flow_kill_aim`)
-pub fn borg_flow_kill_aim(st: &mut BorgState, viewable: bool) -> bool {
+pub fn borg_flow_kill_aim(st: &mut BorgState, viewable: bool, rng: &mut dyn crate::rng::Draw) -> bool {
     let s_c_y = st.borg.c.y;
     let s_c_x = st.borg.c.x;
 
@@ -2118,7 +2116,7 @@ pub fn borg_flow_kill_aim(st: &mut BorgState, viewable: bool) -> bool {
     }
 
     // If you can shoot from where you are, don't bother reaiming
-    if borg_has_distance_attack(st) {
+    if borg_has_distance_attack(st, rng) {
         return false;
     }
 
@@ -2159,7 +2157,7 @@ pub fn borg_flow_kill_aim(st: &mut BorgState, viewable: bool) -> bool {
             }
 
             // Check for a distance attack from here
-            if borg_has_distance_attack(st) {
+            if borg_has_distance_attack(st, rng) {
                 // Clear the flow codes
                 let mut map = borg_flow::borg_flow_clear(st);
 
@@ -2180,7 +2178,7 @@ pub fn borg_flow_kill_aim(st: &mut BorgState, viewable: bool) -> bool {
                 }
 
                 // Take one step
-                if !borg_flow::borg_flow_old(st, i32::from(GOAL_KILL)) {
+                if !borg_flow::borg_flow_old(st, i32::from(GOAL_KILL), rng) {
                     return false;
                 }
 
@@ -2259,7 +2257,7 @@ fn pattern_score(st: &BorgState, p: &Pattern, o_x: i32, o_y: i32) -> i32 {
 }
 
 /// Enqueue a hiding grid, dig to it and take one step.
-fn dig_to(st: &mut BorgState, y: i32, x: i32, depth: i32, who: &CStr, twice: bool) -> bool {
+fn dig_to(st: &mut BorgState, y: i32, x: i32, depth: i32, who: &CStr, twice: bool, rng: &mut dyn crate::rng::Draw) -> bool {
     // Clear the flow codes
     let mut map = borg_flow::borg_flow_clear(st);
 
@@ -2279,7 +2277,7 @@ fn dig_to(st: &mut BorgState, y: i32, x: i32, depth: i32, who: &CStr, twice: boo
     }
 
     // Take one step
-    if !borg_flow::borg_flow_old(st, GOAL_DIGGING) {
+    if !borg_flow::borg_flow_old(st, GOAL_DIGGING, rng) {
         return false;
     }
 
@@ -2299,7 +2297,7 @@ fn dig_to(st: &mut BorgState, y: i32, x: i32, depth: i32, who: &CStr, twice: boo
 /// ##.##  ##.##  ##.#.  .#.##
 /// ..@..  #####  ####.  .####
 /// ```
-pub fn borg_flow_kill_corridor(st: &mut BorgState) -> bool {
+pub fn borg_flow_kill_corridor(st: &mut BorgState, rng: &mut dyn crate::rng::Draw) -> bool {
     let mut b_y = 0;
     let mut b_x = 0;
     let mut b_distance = 99;
@@ -2497,6 +2495,7 @@ pub fn borg_flow_kill_corridor(st: &mut BorgState) -> bool {
             5,
             c"anti-summon corridor north type 1",
             false,
+            rng,
         );
     }
     if b_s {
@@ -2507,6 +2506,7 @@ pub fn borg_flow_kill_corridor(st: &mut BorgState) -> bool {
             6,
             c"anti-summon corridor south type 1",
             false,
+            rng,
         );
     }
     if b_e {
@@ -2517,6 +2517,7 @@ pub fn borg_flow_kill_corridor(st: &mut BorgState) -> bool {
             5,
             c"anti-summon corridor east type 1",
             true,
+            rng,
         );
     }
     if b_w {
@@ -2527,6 +2528,7 @@ pub fn borg_flow_kill_corridor(st: &mut BorgState) -> bool {
             5,
             c"anti-summon corridor west type 1",
             false,
+            rng,
         );
     }
 
@@ -2534,7 +2536,7 @@ pub fn borg_flow_kill_corridor(st: &mut BorgState) -> bool {
 }
 
 /// Dig a straight Tunnel to a close monster (`borg_flow_kill_direct`)
-pub fn borg_flow_kill_direct(st: &mut BorgState, twitchy: bool) -> bool {
+pub fn borg_flow_kill_direct(st: &mut BorgState, twitchy: bool, rng: &mut dyn crate::rng::Draw) -> bool {
     let mut b_i: i32 = -1;
     let mut b_d = i32::from(crate::knowledge::z_info().max_sight);
 
@@ -2592,21 +2594,21 @@ pub fn borg_flow_kill_direct(st: &mut BorgState, twitchy: bool) -> bool {
 
     // If no Kill, then pick the center of the map
     if b_i == -1 {
-        return dig_to_direct(st, AUTO_MAX_Y / 2, AUTO_MAX_X / 2, 150, c"center direct");
+        return dig_to_direct(st, AUTO_MAX_Y / 2, AUTO_MAX_X / 2, 150, c"center direct", rng);
     }
 
     // don't want it near permawall
     if b_i != 0 {
         // get the closest monster
         let kill = st.kills.kills[b_i as usize];
-        return dig_to_direct(st, kill.pos.y, kill.pos.x, 15, c"kill direct");
+        return dig_to_direct(st, kill.pos.y, kill.pos.x, 15, c"kill direct", rng);
     }
 
     false
 }
 
 /// The flow of `borg_flow_kill_direct` (no `digging` flag).
-fn dig_to_direct(st: &mut BorgState, y: i32, x: i32, depth: i32, who: &CStr) -> bool {
+fn dig_to_direct(st: &mut BorgState, y: i32, x: i32, depth: i32, who: &CStr, rng: &mut dyn crate::rng::Draw) -> bool {
     // Clear the flow codes
     let mut map = borg_flow::borg_flow_clear(st);
 
@@ -2622,7 +2624,7 @@ fn dig_to_direct(st: &mut BorgState, y: i32, x: i32, depth: i32, who: &CStr) -> 
     }
 
     // Take one step
-    if !borg_flow::borg_flow_old(st, GOAL_DIGGING) {
+    if !borg_flow::borg_flow_old(st, GOAL_DIGGING, rng) {
         return false;
     }
 
@@ -2841,7 +2843,7 @@ pub fn borg_near_monster_type(st: &mut BorgState, dist: i32) {
 /// tolerate. The pattern of ShootN'Scoot: shoot a far monster as it walks
 /// closer; when it gets within 1 grid of the borg, phase away; repeat.
 ///
-pub fn borg_shoot_scoot_safe(st: &BorgState, emergency: i32, turns: i32, b_p: i32) -> bool {
+pub fn borg_shoot_scoot_safe(st: &BorgState, emergency: i32, turns: i32, b_p: i32, rng: &mut dyn crate::rng::Draw) -> bool {
     let dis = 10;
     let min = dis / 2;
 
@@ -2956,8 +2958,8 @@ pub fn borg_shoot_scoot_safe(st: &BorgState, emergency: i32, turns: i32, b_p: i3
         while i < 100 {
             // Pick a (possibly illegal) location
             loop {
-                y = st.borg.c.y + engine::randint0((1 + dis + dis) as u32) - dis;
-                x = st.borg.c.x + engine::randint0((1 + dis + dis) as u32) - dis;
+                y = st.borg.c.y + rng.randint0((1 + dis + dis) as u32) - dis;
+                x = st.borg.c.x + rng.randint0((1 + dis + dis) as u32) - dis;
                 let d = crate::knowledge::distance(st.borg.c, loc { x, y });
                 if d >= min && d <= dis {
                     break;
@@ -3044,9 +3046,9 @@ pub fn borg_shoot_scoot_safe(st: &BorgState, emergency: i32, turns: i32, b_p: i3
 }
 
 /// Create a kill at the given location (`borg_create_kill`)
-pub fn borg_create_kill(st: &mut BorgState, who: &[u8], c: loc) -> i32 {
+pub fn borg_create_kill(st: &mut BorgState, who: &[u8], c: loc, rng: &mut dyn crate::rng::Draw) -> i32 {
     let r_idx = borg_guess_race_name(st, who);
-    borg_new_kill(st, r_idx, c.y, c.x)
+    borg_new_kill(st, r_idx, c.y, c.x, rng)
 }
 
 /// Sort a name table with the Borg's quicksort (strcmp, then index).

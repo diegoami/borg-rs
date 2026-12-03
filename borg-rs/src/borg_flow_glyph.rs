@@ -117,7 +117,7 @@ fn track_new_glyph(st: &mut BorgState) -> bool {
 ///
 /// The 24 grids around a grid are taken in `borg_ddx_ddd`/`borg_ddy_ddd`
 /// order.
-pub fn borg_flow_glyph(st: &mut BorgState) -> bool {
+pub fn borg_flow_glyph(st: &mut BorgState, rng: &mut dyn crate::rng::Draw) -> bool {
     let mut b_x = st.borg.c.x;
     let mut b_y = st.borg.c.y;
     let mut b_v: i32 = -1;
@@ -333,7 +333,7 @@ pub fn borg_flow_glyph(st: &mut BorgState) -> bool {
     }
 
     /* Take one step */
-    if !borg_flow::borg_flow_old(st, GOAL_MISC) {
+    if !borg_flow::borg_flow_old(st, GOAL_MISC, rng) {
         return false;
     }
 

@@ -200,7 +200,7 @@ pub fn borg_follow_take(st: &mut BorgState, i: i32) {
 }
 
 /// Obtain a new "take" index (`borg_new_take`).
-fn borg_new_take(st: &mut BorgState, kind: &engine::ObjectKind, y: i32, x: i32) -> i32 {
+fn borg_new_take(st: &mut BorgState, kind: &engine::ObjectKind, y: i32, x: i32, rng: &mut dyn crate::rng::Draw) -> i32 {
     /* (C gets the top object here, `o_ptr`; it is looked up below, where it
      * is read: the engine object handle cannot be kept across the `&mut st`
      * calls in between, and nothing in between changes the floor) */
@@ -229,7 +229,7 @@ fn borg_new_take(st: &mut BorgState, kind: &engine::ObjectKind, y: i32, x: i32) 
         borg_io::borg_note(&st.log, "# Too many objects");
 
         /* Pick a random object */
-        n = engine::randint0((i32::from(st.takes.nxt) - 1) as u32) + 1;
+        n = rng.randint0((i32::from(st.takes.nxt) - 1) as u32) + 1;
 
         /* Delete it */
         borg_delete_take(st, n);
@@ -311,7 +311,7 @@ fn borg_new_take(st: &mut BorgState, kind: &engine::ObjectKind, y: i32, x: i32) 
 }
 
 /// Attempt to notice a changing "take" (`observe_take_diff`).
-pub fn observe_take_diff(st: &mut BorgState, y: i32, x: i32, _a: u8, _c: wchar_t) -> bool {
+pub fn observe_take_diff(st: &mut BorgState, y: i32, x: i32, _a: u8, _c: wchar_t, rng: &mut dyn crate::rng::Draw) -> bool {
     /* Guess the kind (borg_guess_kind: the actual top object, a cheat) */
     let Some(o) = engine::top_floor_object(&st.access, x, y) else {
         /* Oops */
@@ -325,7 +325,7 @@ pub fn observe_take_diff(st: &mut BorgState, y: i32, x: i32, _a: u8, _c: wchar_t
     }
 
     /* Make a new object */
-    let i = borg_new_take(st, &kind, y, x);
+    let i = borg_new_take(st, &kind, y, x, rng);
 
     /* Timestamp */
     st.takes.takes[i as usize].when = st.borg.time.now;
@@ -487,11 +487,11 @@ fn spread_to_temp(st: &mut BorgState, nearness: i32, optimize: bool, viewable: b
 /// Prepare to "flow" towards objects to "take" (`borg_flow_take`).
 ///
 /// Note that objects under the player are always deleted
-pub fn borg_flow_take(st: &mut BorgState, viewable: bool, nearness: i32) -> bool {
+pub fn borg_flow_take(st: &mut BorgState, viewable: bool, nearness: i32, rng: &mut dyn crate::rng::Draw) -> bool {
     if !take_select(st, viewable, nearness) {
         return false;
     }
-    take_flow(st, viewable, nearness)
+    take_flow(st, viewable, nearness, rng)
 }
 
 /// The object selection of `borg_flow_take`: fills `borg_temp_*`; false when
@@ -617,7 +617,7 @@ fn take_select(st: &mut BorgState, viewable: bool, nearness: i32) -> bool {
 }
 
 /// The flow part of `borg_flow_take`, after `take_select`.
-fn take_flow(st: &mut BorgState, viewable: bool, nearness: i32) -> bool {
+fn take_flow(st: &mut BorgState, viewable: bool, nearness: i32, rng: &mut dyn crate::rng::Draw) -> bool {
     let map = spread_to_temp(st, nearness, true, viewable, false);
 
     /* Attempt to Commit the flow */
@@ -626,7 +626,7 @@ fn take_flow(st: &mut BorgState, viewable: bool, nearness: i32) -> bool {
     }
 
     /* Take one step */
-    if !borg_flow::borg_flow_old(st, i32::from(GOAL_TAKE)) {
+    if !borg_flow::borg_flow_old(st, i32::from(GOAL_TAKE), rng) {
         return false;
     }
 
@@ -636,11 +636,11 @@ fn take_flow(st: &mut BorgState, viewable: bool, nearness: i32) -> bool {
 
 /// Prepare to "flow" towards special objects to "take"
 /// (`borg_flow_take_scum`).
-pub fn borg_flow_take_scum(st: &mut BorgState, viewable: bool, nearness: i32) -> bool {
+pub fn borg_flow_take_scum(st: &mut BorgState, viewable: bool, nearness: i32, rng: &mut dyn crate::rng::Draw) -> bool {
     if !scum_select(st, viewable) {
         return false;
     }
-    scum_flow(st, viewable, nearness)
+    scum_flow(st, viewable, nearness, rng)
 }
 
 /// The object selection of `borg_flow_take_scum`: fills `borg_temp_*`; false when
@@ -701,7 +701,7 @@ fn scum_select(st: &mut BorgState, viewable: bool) -> bool {
 }
 
 /// The flow part of `borg_flow_take_scum`, after `scum_select`.
-fn scum_flow(st: &mut BorgState, viewable: bool, nearness: i32) -> bool {
+fn scum_flow(st: &mut BorgState, viewable: bool, nearness: i32, rng: &mut dyn crate::rng::Draw) -> bool {
     let map = spread_to_temp(st, nearness, true, viewable, true);
 
     /* Attempt to Commit the flow */
@@ -710,7 +710,7 @@ fn scum_flow(st: &mut BorgState, viewable: bool, nearness: i32) -> bool {
     }
 
     /* Take one step */
-    if !borg_flow::borg_flow_old(st, i32::from(GOAL_TAKE)) {
+    if !borg_flow::borg_flow_old(st, i32::from(GOAL_TAKE), rng) {
         return false;
     }
 
