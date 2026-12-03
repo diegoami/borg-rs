@@ -20,10 +20,10 @@ use crate::borg_inventory::borg_slot;
 use crate::borg_io::{borg_keypress, borg_note, KC_ENTER};
 use crate::borg_item_use::{
     borg_activate_item, borg_eat, borg_quaff_crit, borg_quaff_potion, borg_read_scroll,
-    borg_use_staff_fail, borg_zap_rod,
+    borg_use_staff, borg_use_staff_fail, borg_zap_rod, borg_quaff_unknown, borg_eat_unknown, borg_use_unknown,
 };
 use crate::borg_light::{borg_check_light_only, borg_maintain_light, BorgNeed};
-use crate::borg_magic::{borg_spell, borg_spell_okay};
+use crate::borg_magic::{borg_spell, borg_spell_fail, borg_spell_okay};
 use crate::borg_flow_misc;
 use crate::engine;
 use crate::borg_headers::borg_magic_h::{
@@ -537,7 +537,7 @@ pub(crate) fn try_cure(st: &mut BorgState, cure: Cure, treatments: &[Treatment])
     succeeded
 }
 
-fn apply_treatment(st: &mut BorgState, treatment: Treatment) -> bool {
+pub(crate) fn apply_treatment(st: &mut BorgState, treatment: Treatment) -> bool {
     match treatment {
         Treatment::Activate(activation) => {
             let item = match activation {
@@ -558,6 +558,9 @@ fn apply_treatment(st: &mut BorgState, treatment: Treatment) -> bool {
                 Activation::CureConfusion => st.act.cure_confusion,
                 Activation::Satisfy => st.act.satisfy,
                 Activation::CureSerious => st.act.cure_serious,
+                Activation::CureLarge => st.act.cure_nonorlybig,
+                Activation::PurgingMushroom => st.act.shroom_purging,
+                Activation::RestoreMana => st.act.restore_mana,
             };
             borg_activate_item(st, item)
         }
@@ -567,7 +570,12 @@ fn apply_treatment(st: &mut BorgState, treatment: Treatment) -> bool {
         Treatment::CureMindMushroom => {
             borg_eat(st, TV_MUSHROOM as i32, st.item_val.sv_mush_cure_mind)
         }
+        Treatment::PurgingMushroom => borg_eat(st, TV_MUSHROOM as i32, st.item_val.sv_mush_purging),
+        Treatment::QuaffUnknown => borg_quaff_unknown(st),
+        Treatment::EatUnknown => borg_eat_unknown(st),
+        Treatment::UseUnknown => borg_use_unknown(st),
         Treatment::Waybread => borg_eat(st, TV_FOOD as i32, st.item_val.sv_food_waybread),
+        Treatment::StaffCuringUnchecked => borg_use_staff(st, st.item_val.sv_staff_curing),
         Treatment::StaffCuring => borg_use_staff_fail(st, st.item_val.sv_staff_curing),
         Treatment::StaffHealing => borg_use_staff_fail(st, st.item_val.sv_staff_healing),
         Treatment::HungerScroll => borg_read_scroll(st, st.item_val.sv_scroll_satisfy_hunger),
@@ -582,6 +590,8 @@ fn apply_treatment(st: &mut BorgState, treatment: Treatment) -> bool {
                 Potion::Boldness => st.item_val.sv_potion_boldness,
                 Potion::Heroism => st.item_val.sv_potion_heroism,
                 Potion::Berserk => st.item_val.sv_potion_berserk,
+                Potion::CureCritical => st.item_val.sv_potion_cure_critical,
+                Potion::RestoreMana => st.item_val.sv_potion_restore_mana,
             };
             borg_quaff_potion(st, item)
         }
@@ -597,6 +607,7 @@ fn apply_treatment(st: &mut BorgState, treatment: Treatment) -> bool {
             borg_quaff_crit(st, st.borg.tr(BI_CURHP) < threshold)
         }
         Treatment::Cast(spell) => borg_spell(st, spell),
+        Treatment::CastWithFailure(spell, cap) => borg_spell_fail(st, spell, cap),
         Treatment::CastAtHp(spell, threshold) => {
             st.borg.tr(BI_CURHP) > threshold && borg_spell(st, spell)
         }

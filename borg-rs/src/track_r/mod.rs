@@ -34,6 +34,7 @@ pub(crate) mod prepared;
 pub(crate) mod recall;
 pub(crate) mod recovery;
 pub(crate) mod combat_conditions;
+pub(crate) mod combat_injury;
 pub(crate) mod healing_ladder;
 pub(crate) mod questor_healing;
 pub(crate) mod cleanup;
@@ -174,6 +175,8 @@ enum Entry {
     CombatHealing,
     HealingBand,
     CombatConditionCheck,
+    CombatInjuryCheck,
+    CombatInjuryRecipe,
     HealingMethods,
     QuestorStatDrains,
     QuestorHealingCheck,
@@ -452,6 +455,8 @@ const ENTRIES: &[Entry] = &[
     Entry::CombatHealing,
     Entry::HealingBand,
     Entry::CombatConditionCheck,
+    Entry::CombatInjuryCheck,
+    Entry::CombatInjuryRecipe,
     Entry::HealingMethods,
     Entry::QuestorStatDrains,
     Entry::QuestorHealingCheck,
@@ -732,6 +737,8 @@ impl Entry {
             Self::CombatHealing => "combat_healing",
             Self::HealingBand => "healing_band",
             Self::CombatConditionCheck => "combat_condition_check",
+            Self::CombatInjuryCheck => "combat_injury_check",
+            Self::CombatInjuryRecipe => "combat_injury_recipe",
             Self::HealingMethods => "healing_methods",
             Self::QuestorStatDrains => "questor_stat_drains",
             Self::QuestorHealingCheck => "questor_healing_check",
@@ -2846,4 +2853,12 @@ pub(crate) fn consumable_check(input: consumable_attempts::Check, native: bool) 
 
 pub(crate) fn combat_condition_check(input: combat_conditions::Check, native: bool) -> bool {
     decide(Entry::CombatConditionCheck, native, || input.matches(), || format!("\"{input:?}\""))
+}
+
+pub(crate) fn combat_injury_check(input: combat_injury::Check, native: bool) -> bool {
+    decide(Entry::CombatInjuryCheck, native, || input.matches(), || format!("\"{input:?}\""))
+}
+
+pub(crate) fn combat_injury_recipe(stage: combat_injury::Stage, native: combat_injury::Recipe) -> combat_injury::Recipe {
+    decide(Entry::CombatInjuryRecipe, native, || combat_injury::recipe(stage), || format!("\"{stage:?}\""))
 }

@@ -93,6 +93,7 @@ and its execution. [R6 issue and pinned replay](https://github.com/diegoami/borg
 | Late `borg_caution` cures, flight and Recall | `late_caution.rs` governs confusion and fear cures, low-health and bleeding flight, reserve healing, Recall and unknown-item order. | The adapter reads traits, draws each eligible RNG value once and executes the first available source. |
 | `borg_heal` treatment ladder | `healing_ladder.rs` governs wound bands, post-heal danger and benefit cutoffs, reserve eligibility, and the method order for each band. | The adapter reads live health for each band, keeps the priest and endgame supply hold in its original place, runs the first available method, and preserves duplicate rod and potion attempts where reachable. |
 | `borg_heal` confusion, blindness and mana | `combat_conditions.rs` governs urgent cure eligibility, when a teleport staff takes priority, blindness and mana rolls, and the low-mana danger gate. | The adapter retains ordered device checks, each conditional draw, and the existing treatment sequence and effects. |
+| `borg_heal` poison and wounds | `combat_injury.rs` governs treatment gates, the bleeding draw and ordered remedies. | The adapter borrows mana only at the donor's two sites and restores it at the original failure points. It preserves source effects and their original stopping order. |
 | `stats_needing_fix`, `borg_heal` questor response | `questor_healing.rs` governs stat restoration weights, Life reserves, the thirteen ordered sources and the questor healing cutoffs. | The adapter retains current HP reads at each Holy Word threshold, the conditional inventory lookup before a Life attempt, and the first successful effect. |
 | `borg_recall`, `buy_time_for_recall` | `recall.rs` governs the pending gate, source order, depth prompt answer, and mana, Phase Door and cure choices while waiting. | The adapter retains the post-success depth reads, conditional Sauron and winner checks, Phase Door safety query and ordered command attempts. It queues the answer when needed and then Escape. |
 
@@ -122,7 +123,7 @@ opt-in formula starts, and one start each for town money scumming,
 live town, disabled stores, dungeon trip planning, reserve purchases, and
 learning purchases. It runs eighteen
 Zoo starts at each of the 100,000 and 300,000 turn caps. The same workflow
-requires the thirteen constructed controls listed below. The Zoo catalogue is
+requires the fourteen constructed controls listed below. The Zoo catalogue is
 `207efe2eddf6ea6fb6bf487dd87f08333222d502`. Each suite compares native
 Rust against candidate `check` and `switch`, with exact gameplay
 streams and identical ordered effects between candidate modes. Runnable
@@ -149,7 +150,8 @@ three glyph paths, and a successful escape from depth 100. The escape
 starts from one common living save and verifies the transition to
 depth 99 in each arm. A weak Warrior save verifies one successful meal
 through the caution path in all three arms. A wounded depth-100 save
-verifies a single questor healing potion and the resulting HP gain.
+verifies a single questor healing potion and the resulting HP gain. A
+bleeding Warrior save verifies one conditional roll and one treatment.
 
 The additional local evidence in #195 includes extracted donor
 comparisons of the scoring contributions, temporary logging of full
