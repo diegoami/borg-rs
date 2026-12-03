@@ -411,7 +411,7 @@ pub(crate) fn is_rune_sea(glyphs: i32) -> bool {
     glyphs == 24
 }
 
-pub(crate) fn corridor_open_cell(index: i32, floor_or_stairs: bool, visible: impl FnOnce() -> bool) -> bool {
+pub(crate) fn corridor_open_cell(index: usize, floor_or_stairs: bool, visible: impl FnOnce() -> bool) -> bool {
     floor_or_stairs && (index <= 7 || visible())
 }
 
