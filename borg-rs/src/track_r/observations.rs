@@ -1,0 +1,74 @@
+//! Engine observations consumed by a Borg world update.
+
+#[derive(Clone, Copy)]
+pub(crate) struct PanelOffsets {
+    pub x: i32,
+    pub y: i32,
+}
+
+#[derive(Clone, Copy)]
+pub(crate) struct CaveExtent {
+    pub width: i32,
+    pub height: i32,
+}
+
+impl CaveExtent {
+    pub(crate) fn read() -> Self {
+        let (width, height) = crate::engine::cave_size();
+        Self { width, height }
+    }
+
+    pub(crate) fn old_panel_exceeds_cave(self, old: PanelOffsets) -> bool {
+        old.x > self.width || old.y > self.height
+    }
+}
+
+impl PanelOffsets {
+    pub(crate) fn current() -> Self {
+        let panel = crate::engine::term_geometry();
+        Self {
+            x: panel.offset_x,
+            y: panel.offset_y,
+        }
+    }
+}
+
+pub(crate) fn panels_along(extent: i32, mut panel_size: impl FnMut() -> i32) -> i32 {
+    // Notice traditionally reads these values in order. A small cave only
+    // takes the first observation; a wide cave also reads both term sizes.
+    if extent > panel_size() {
+        ((extent - panel_size()) * 2) / panel_size() + 1
+    } else {
+        1
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{panels_along, CaveExtent, PanelOffsets};
+
+    #[test]
+    fn compact_caves_take_one_panel_size_observation() {
+        let mut widths = [20].into_iter();
+        assert_eq!(panels_along(20, || widths.next().unwrap()), 1);
+        assert_eq!(widths.next(), None);
+    }
+
+    #[test]
+    fn larger_caves_read_the_subtraction_and_divisor_in_order() {
+        let mut widths = [20, 18, 12].into_iter();
+        assert_eq!(panels_along(30, || widths.next().unwrap()), 3);
+        assert_eq!(widths.next(), None);
+    }
+
+    #[test]
+    fn stale_offsets_reset_only_after_exceeding_an_extent() {
+        let cave = CaveExtent {
+            width: 60,
+            height: 30,
+        };
+        assert!(!cave.old_panel_exceeds_cave(PanelOffsets { x: 60, y: 30 }));
+        assert!(cave.old_panel_exceeds_cave(PanelOffsets { x: 61, y: 30 }));
+        assert!(cave.old_panel_exceeds_cave(PanelOffsets { x: 60, y: 31 }));
+    }
+}

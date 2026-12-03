@@ -1273,27 +1273,22 @@ pub fn borg_update(st: &mut BorgState) {
     let mut floor_grid = 0;
     let mut floor_glyphed = 0;
 
-    // *** cheat the panel information ***
-    let g = engine::term_geometry();
-    st.core.w_y = g.offset_y;
-    st.core.w_x = g.offset_x;
+    use crate::track_r::observations::{CaveExtent, PanelOffsets, panels_along};
 
-    // get the current panel count
-    let (width, height) = engine::cave_size();
+    let panel = PanelOffsets::current();
+    st.core.w_y = panel.y;
+    st.core.w_x = panel.x;
+
+    let cave = CaveExtent::read();
+    let (width, height) = (cave.width, cave.height);
     st.borg.panels.x = 1;
-    if width > borg_panel_wid() {
-        st.borg.panels.x = ((width - borg_panel_wid()) * 2) / borg_panel_wid() + 1;
-    }
+    st.borg.panels.x = panels_along(width, borg_panel_wid);
     st.borg.panels.y = 1;
-    if height > borg_panel_hgt() {
-        st.borg.panels.y = ((height - borg_panel_hgt()) * 2) / borg_panel_hgt() + 1;
-    }
+    st.borg.panels.y = panels_along(height, borg_panel_hgt);
 
-    // if the old panel info is larger than the cave, reset it. This can
-    // happen if the player changes levels while there are messages
-    // waiting to be processed (stale panels left in range are dropped by
-    // the queued-detection bounds checks)
-    if st.update.o_w_x > width || st.update.o_w_y > height {
+    // Discard old panel offsets outside a new level before using detection messages.
+    let previous_panel = PanelOffsets { x: st.update.o_w_x, y: st.update.o_w_y };
+    if cave.old_panel_exceeds_cave(previous_panel) {
         st.update.o_w_y = 0;
         st.update.o_w_x = 0;
     }
