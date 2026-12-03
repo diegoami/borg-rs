@@ -383,3 +383,49 @@ fn message_kind_keeps_complete_prefixes_and_the_spell_exception() {
     assert_eq!(MessageKind::observe(b"STATE__FEAR:it"), MessageKind::FearState);
     assert_eq!(MessageKind::observe(b"STATE_FEAR:it"), MessageKind::Other);
 }
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum LevelChange {
+    Same,
+    FromTown,
+    BetweenLevels,
+}
+
+impl LevelChange {
+    pub(crate) fn observe(previous: i32, current: i32) -> Self {
+        if previous == current {
+            Self::Same
+        } else if previous == 0 {
+            Self::FromTown
+        } else {
+            Self::BetweenLevels
+        }
+    }
+}
+
+pub(crate) fn can_check_rune_sea(x: i32, y: i32, width: i32, height: i32) -> bool {
+    (15..=height - 15).contains(&y) && (50..=width - 50).contains(&x)
+}
+
+pub(crate) fn is_rune_sea(glyphs: i32) -> bool {
+    glyphs == 24
+}
+
+pub(crate) fn corridor_open_cell(index: i32, floor_or_stairs: bool, visible: impl FnOnce() -> bool) -> bool {
+    floor_or_stairs && (index <= 7 || visible())
+}
+
+#[cfg(test)]
+#[test]
+fn level_change_preserves_town_origin_and_corridor_visibility_order() {
+    assert_eq!(LevelChange::observe(0, 0), LevelChange::Same);
+    assert_eq!(LevelChange::observe(0, 1), LevelChange::FromTown);
+    assert_eq!(LevelChange::observe(1, 0), LevelChange::BetweenLevels);
+    assert!(can_check_rune_sea(50, 15, 198, 66));
+    assert!(!can_check_rune_sea(49, 15, 198, 66));
+    assert!(!is_rune_sea(23));
+    assert!(is_rune_sea(24));
+    assert!(corridor_open_cell(7, true, || panic!("near cell visibility read")));
+    assert!(!corridor_open_cell(8, false, || panic!("wall visibility read")));
+    assert!(corridor_open_cell(8, true, || true));
+}

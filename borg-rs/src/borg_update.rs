@@ -1253,7 +1253,10 @@ pub fn borg_update(st: &mut BorgState) {
     let mut floor_grid = 0;
     let mut floor_glyphed = 0;
 
-    use crate::track_r::observations::{CaveExtent, PanelOffsets, SCREEN_MATCH_ORDER, ScreenMatch, panels_along};
+    use crate::track_r::observations::{
+        can_check_rune_sea, corridor_open_cell, is_rune_sea, panels_along,
+        CaveExtent, LevelChange, PanelOffsets, ScreenMatch, SCREEN_MATCH_ORDER,
+    };
 
     let panel = PanelOffsets::current();
     st.core.w_y = panel.y;
@@ -1284,8 +1287,9 @@ pub fn borg_update(st: &mut BorgState) {
     let hit_dist = handle_messages(st);
 
     // *** Handle new levels ***
-    if i32::from(st.borg.status.old_depth) != st.borg.tr(BI_CDEPTH) {
-        new_level(st);
+    let level_change = LevelChange::observe(i32::from(st.borg.status.old_depth), st.borg.tr(BI_CDEPTH));
+    if level_change != LevelChange::Same {
+        new_level(st, level_change);
 
         // Reset
         reset = true;
@@ -1392,7 +1396,7 @@ pub fn borg_update(st: &mut BorgState) {
     if st.borg.tr(BI_KING) == 0 && st.borg.near.morgoth {
         let c = st.borg.c;
         // Must be in a fairly central region
-        if c.y >= 15 && c.y <= AUTO_MAX_Y - 15 && c.x >= 50 && c.x <= AUTO_MAX_X - 50 {
+        if can_check_rune_sea(c.x, c.y, AUTO_MAX_X, AUTO_MAX_Y) {
             // Scan neighbors
             for j in 0..24 {
                 let (dx, dy) = borg_ddxy_ddd(j);
@@ -1402,7 +1406,7 @@ pub fn borg_update(st: &mut BorgState) {
             }
 
             // Number of perfect grids
-            if floor_glyphed == 24 {
+            if is_rune_sea(floor_glyphed) {
                 st.borg.morgoth_position = true;
             }
         }
@@ -1424,10 +1428,9 @@ pub fn borg_update(st: &mut BorgState) {
         // Skip unknown grids (important to make sure next one in line is
         // not LOS floor)
         let feat = u32::from(st.cave.grid(x, y).feat);
-        if j <= 7 && feat <= FEAT_MORE {
-            floor_grid += 1;
-        }
-        if j >= 8 && feat <= FEAT_MORE && borg_los(st, st.borg.c.y, st.borg.c.x, y, x) {
+        if corridor_open_cell(j, feat <= FEAT_MORE, || {
+            borg_los(st, st.borg.c.y, st.borg.c.x, y, x)
+        }) {
             floor_grid += 1;
         }
     }
@@ -1912,7 +1915,7 @@ fn created_traps_here(st: &mut BorgState) {
 }
 
 /// The level changed: reset the clocks, goals, lists and the map.
-fn new_level(st: &mut BorgState) {
+fn new_level(st: &mut BorgState, change: crate::track_r::observations::LevelChange) {
     let b = &mut st.borg;
     // Restart the clock
     b.time.level = b.time.now;
@@ -1920,7 +1923,7 @@ fn new_level(st: &mut BorgState) {
     b.time.antisummon = 0;
 
     // When leaving town, reset the town clock
-    if b.status.old_depth == 0 {
+    if change == crate::track_r::observations::LevelChange::FromTown {
         b.time.town = b.time.now;
     }
 
