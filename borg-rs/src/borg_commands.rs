@@ -278,13 +278,13 @@ fn avoidance_colour(p: i32, avoidance: i32) -> Option<u8> {
 
 /// `"(%d,%d of %d,%d)"`: the Borg's grid and the panel.
 fn panel_text(st: &BorgState) -> String {
-    let t = engine::term_geometry();
+    let t = st.game.term();
     format!(
         "({},{} of {},{})",
         st.borg.c.y,
         st.borg.c.x,
-        t.offset_y / borg_panel_hgt(),
-        t.offset_x / borg_panel_wid()
+        t.offset_y / borg_panel_hgt(&st.game),
+        t.offset_x / borg_panel_wid(&st.game)
     )
 }
 
@@ -988,14 +988,14 @@ fn borg_cmd_time(st: &mut BorgState) {
 }
 
 /// `SCREEN_HGT`, read from the term at each use.
-fn screen_hgt() -> i32 {
-    let t = engine::term_geometry();
+fn screen_hgt(game: &crate::game_view::GameView) -> i32 {
+    let t = game.term();
     (t.hgt - t.row_top_map - t.row_bottom_map) / t.tile_height
 }
 
 /// `SCREEN_WID`, read from the term at each use.
-fn screen_wid() -> i32 {
-    let t = engine::term_geometry();
+fn screen_wid(game: &crate::game_view::GameView) -> i32 {
+    let t = game.term();
     (t.wid - t.col_map - 1) / t.tile_width
 }
 
@@ -1003,9 +1003,9 @@ fn screen_wid() -> i32 {
 fn borg_cmd_grid_line_of_sight(st: &mut BorgState) {
     // Scan map
     let mut y = st.core.w_y;
-    while y < st.core.w_y + screen_hgt() {
+    while y < st.core.w_y + screen_hgt(&st.game) {
         let mut x = st.core.w_x;
-        while x < st.core.w_x + screen_wid() {
+        while x < st.core.w_x + screen_wid(&st.game) {
             if borg_los(st, st.borg.c.y, st.borg.c.x, y, x) {
                 engine::print_rel(b'*', COLOUR_RED, y, x);
             }
@@ -1020,9 +1020,9 @@ fn borg_cmd_grid_line_of_sight(st: &mut BorgState) {
 
     // Scan map
     let mut y = st.core.w_y;
-    while y < st.core.w_y + screen_hgt() {
+    while y < st.core.w_y + screen_hgt(&st.game) {
         let mut x = st.core.w_x;
-        while x < st.core.w_x + screen_wid() {
+        while x < st.core.w_x + screen_wid(&st.game) {
             if st.game.in_bounds(x, y) && borg_projectable_dark(st, st.borg.c.y, st.borg.c.x, y, x) {
                 engine::print_rel(b'*', COLOUR_YELLOW, y, x);
             }
@@ -1035,9 +1035,9 @@ fn borg_cmd_grid_line_of_sight(st: &mut BorgState) {
 
     // Scan map
     let mut y = st.core.w_y;
-    while y < st.core.w_y + screen_hgt() {
+    while y < st.core.w_y + screen_hgt(&st.game) {
         let mut x = st.core.w_x;
-        while x < st.core.w_x + screen_wid() {
+        while x < st.core.w_x + screen_wid(&st.game) {
             if borg_los(st, st.borg.c.y, st.borg.c.x, y, x) {
                 engine::print_rel(b'*', COLOUR_GREEN, y, x);
             }
@@ -1476,7 +1476,7 @@ fn borg_cmd_shop(st: &mut BorgState, key: u8) {
             st.borg.goal.visit_shop(shop);
             st.borg.goal.choose_ware(-1);
             st.borg.goal.choose_item(-1);
-            let name = engine::store_feat_name(shop as usize);
+            let name = crate::knowledge::store_feat_name(shop as usize);
             msg(
                 st,
                 format!("The Borg will visit the {}.", String::from_utf8_lossy(&name)).as_bytes(),

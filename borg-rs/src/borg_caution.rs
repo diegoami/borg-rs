@@ -1153,7 +1153,7 @@ fn back_away(st: &mut BorgState, pos_danger: i32, borg_surround: bool) -> bool {
         }
 
         // Mega-Hack -- skip stores XXX XXX XXX
-        if engine::feat_is_shop(i32::from(ag.feat)) {
+        if crate::knowledge::feat_is_shop(i32::from(ag.feat)) {
             continue;
         }
 

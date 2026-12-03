@@ -46,7 +46,6 @@ use crate::borg_projection::{
     borg_inc_motion, borg_los, borg_projectable, borg_projectable_dark, borg_projectable_pure,
     borg_target,
 };
-use crate::engine;
 use crate::borg_headers::borg_fight_attack_h::{BORG_ATTACK_AWAY_ALL, BORG_ATTACK_AWAY_ALL_MORGOTH};
 use crate::borg_headers::borg_h::BORG_MONEY_SCUM_AMOUNT;
 use crate::borg_headers::borg_magic_h::{
@@ -3104,7 +3103,7 @@ fn borg_defend_panel_shift(st: &mut BorgState) -> bool {
     let mut panel_num_x = 1;
     let mut panel_num_y = 1;
 
-    let term = engine::term_geometry();
+    let term = st.game.term();
     let pos_on_panel_x = st.borg.c.x - term.offset_x;
     let pos_on_panel_y = st.borg.c.y - term.offset_y;
 
@@ -3121,18 +3120,18 @@ fn borg_defend_panel_shift(st: &mut BorgState) -> bool {
         return false;
     }
 
-    if term.offset_x > borg_panel_wid() {
-        panel_num_x = ((term.offset_x * 2) / borg_panel_wid()) + 1;
+    if term.offset_x > borg_panel_wid(&st.game) {
+        panel_num_x = ((term.offset_x * 2) / borg_panel_wid(&st.game)) + 1;
     }
 
-    if term.offset_y > borg_panel_hgt() {
-        panel_num_y = ((term.offset_y * 2) / borg_panel_hgt()) + 1;
+    if term.offset_y > borg_panel_hgt(&st.game) {
+        panel_num_y = ((term.offset_y * 2) / borg_panel_hgt(&st.game)) + 1;
     }
 
     /* Shift if within 5 spaces of the edge */
     /* Which direction do we need to move? */
     /* Shift panel to the right */
-    if (borg_panel_wid() - pos_on_panel_x) < 5 && panel_num_x < st.borg.panels.x {
+    if (borg_panel_wid(&st.game) - pos_on_panel_x) < 5 && panel_num_x < st.borg.panels.x {
         dir = 6;
     }
     /* Shift panel to the left */
@@ -3140,7 +3139,7 @@ fn borg_defend_panel_shift(st: &mut BorgState) -> bool {
         dir = 4;
     }
     /* Shift panel to the down */
-    if (borg_panel_hgt() - pos_on_panel_y) < 5 && panel_num_y < st.borg.panels.y {
+    if (borg_panel_hgt(&st.game) - pos_on_panel_y) < 5 && panel_num_y < st.borg.panels.y {
         dir = 2;
     }
     /* Shift panel to the up */

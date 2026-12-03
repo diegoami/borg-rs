@@ -91,8 +91,8 @@ fn borg_timer(st: &BorgState, t: BorgTime) -> BorgTime {
 }
 
 /// `SCREEN_HGT`, `SCREEN_WID` (ui-term.h)
-fn screen_hgt_wid() -> (i32, i32) {
-    let t = engine::term_geometry();
+fn screen_hgt_wid(game: &crate::game_view::GameView) -> (i32, i32) {
+    let t = game.term();
     (
         (t.hgt - t.row_top_map - t.row_bottom_map) / t.tile_height,
         (t.wid - t.col_map - 1) / t.tile_width,
@@ -694,8 +694,8 @@ pub fn borg_flow_spastic(st: &mut BorgState, bored: bool) -> bool {
      * and an optimized spread stops before reaching any other grid. */
     let map = borg_flow_reverse(st, 250, cfg!(feature = "vanilla-angband"), false, false, -1, false);
 
-    let panel_hgt = borg_panel_hgt();
-    let panel_wid = borg_panel_wid();
+    let panel_hgt = borg_panel_hgt(&st.game);
+    let panel_wid = borg_panel_wid(&st.game);
     let clevel = st.borg.tr(BI_CLEVEL);
 
     /* Scan the entire map */
@@ -871,7 +871,7 @@ pub fn borg_flow_shop_entry(st: &mut BorgState, i: i32) -> bool {
     borg_flow_spread(st, &mut map, 250, true, false, false, -1, false);
 
     /* Attempt to Commit the flow (as the store's feature name) */
-    let name = engine::store_feat_name(i as usize);
+    let name = crate::knowledge::store_feat_name(i as usize);
     if !flow_commit(st, &map, Some(&name), GOAL_MISC) {
         return false;
     }
@@ -887,7 +887,7 @@ pub fn borg_flow_shop_entry(st: &mut BorgState, i: i32) -> bool {
 
 /// Prepare to flow towards light
 pub fn borg_flow_light(st: &mut BorgState, why: i32) -> bool {
-    let (screen_hgt, screen_wid) = screen_hgt_wid();
+    let (screen_hgt, screen_wid) = screen_hgt_wid(&st.game);
     let (w_x, w_y) = (st.core.w_x, st.core.w_y);
 
     /* reset counters */
@@ -957,7 +957,7 @@ pub fn borg_flow_vault(st: &mut BorgState, nearness: i32) -> bool {
 
     let can_dig_hard = borg_can_dig(st, false, FEAT_GRANITE as u8);
 
-    let (screen_hgt, screen_wid) = screen_hgt_wid();
+    let (screen_hgt, screen_wid) = screen_hgt_wid(&st.game);
     let (w_x, w_y) = (st.core.w_x, st.core.w_y);
 
     /* build the array -- Scan screen (a large terminal can show more than

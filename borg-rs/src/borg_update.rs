@@ -217,14 +217,14 @@ fn borg_timer(st: &BorgState, t: BorgTime) -> BorgTime {
 }
 
 /// `SCREEN_HGT` (ui-term.h), read from the term at each use.
-fn screen_hgt() -> i32 {
-    let t = engine::term_geometry();
+fn screen_hgt(game: &crate::game_view::GameView) -> i32 {
+    let t = game.term();
     (t.hgt - t.row_top_map - t.row_bottom_map) / t.tile_height
 }
 
 /// `SCREEN_WID` (ui-term.h), read from the term at each use.
-fn screen_wid() -> i32 {
-    let t = engine::term_geometry();
+fn screen_wid(game: &crate::game_view::GameView) -> i32 {
+    let t = game.term();
     (t.wid - t.col_map - 1) / t.tile_width
 }
 
@@ -315,10 +315,10 @@ fn borg_forget_map(st: &mut BorgState) {
 fn borg_update_map(st: &mut BorgState) {
     // Analyze the current map panel
     let mut dy = 0;
-    while dy < screen_hgt() {
+    while dy < screen_hgt(&st.game) {
         // Scan the row
         let mut dx = 0;
-        while dx < screen_wid() {
+        while dx < screen_wid(&st.game) {
             update_map_grid(st, st.core.w_x + dx, st.core.w_y + dy);
             dx += 1;
         }
@@ -376,7 +376,7 @@ fn update_map_grid(st: &mut BorgState, x: i32, y: i32) {
     };
 
     // Analyze know information about grid
-    if engine::feat_is_shop(g.f_idx as i32) {
+    if crate::knowledge::feat_is_shop(g.f_idx as i32) {
         // Shop Doors
         let i = engine::square_shopnum(x, y);
         let ag = st.cave.grid_mut(x, y);
@@ -1029,8 +1029,8 @@ fn borg_handle_self(st: &mut BorgState, s: &[u8]) {
     // a reaction queued before a level change can address panels outside
     // the detection arrays resized for the new cave, so drop the panel
     // marks of such stale reactions.
-    let q_x = st.update.o_w_x / borg_panel_wid();
-    let q_y = st.update.o_w_y / borg_panel_hgt();
+    let q_x = st.update.o_w_x / borg_panel_wid(&st.game);
+    let q_y = st.update.o_w_y / borg_panel_hgt(&st.game);
     let range = format!("({},{} to {},{})", q_y, q_x, q_y + 1, q_x + 1);
     let ok = detect_panel_ok(st, q_y, q_x);
 
@@ -1220,19 +1220,19 @@ pub fn borg_update(st: &mut BorgState) {
     let mut floor_glyphed = 0;
 
     // *** cheat the panel information ***
-    let g = engine::term_geometry();
+    let g = st.game.term();
     st.core.w_y = g.offset_y;
     st.core.w_x = g.offset_x;
 
     // get the current panel count
     let (width, height) = st.game.cave_size();
     st.borg.panels.x = 1;
-    if width > borg_panel_wid() {
-        st.borg.panels.x = ((width - borg_panel_wid()) * 2) / borg_panel_wid() + 1;
+    if width > borg_panel_wid(&st.game) {
+        st.borg.panels.x = ((width - borg_panel_wid(&st.game)) * 2) / borg_panel_wid(&st.game) + 1;
     }
     st.borg.panels.y = 1;
-    if height > borg_panel_hgt() {
-        st.borg.panels.y = ((height - borg_panel_hgt()) * 2) / borg_panel_hgt() + 1;
+    if height > borg_panel_hgt(&st.game) {
+        st.borg.panels.y = ((height - borg_panel_hgt(&st.game)) * 2) / borg_panel_hgt(&st.game) + 1;
     }
 
     // if the old panel info is larger than the cave, reset it. This can
@@ -1858,8 +1858,8 @@ fn created_traps_here(st: &mut BorgState) {
     // Remove the flag which tells borg that Trap Detection was done here.
     // The old offsets can address a panel outside the arrays resized for
     // a new cave.
-    let q_y = st.update.o_w_y / borg_panel_hgt();
-    let q_x = st.update.o_w_x / borg_panel_wid();
+    let q_y = st.update.o_w_y / borg_panel_hgt(&st.game);
+    let q_x = st.update.o_w_x / borg_panel_wid(&st.game);
     if detect_panel_ok(st, q_y, q_x) {
         st.update.mark4(Detect::Trap, q_y, q_x, false);
     }
@@ -2310,9 +2310,9 @@ fn old_level(st: &mut BorgState) {
     if st.update.o_w_x != st.core.w_x || st.update.o_w_y != st.core.w_y {
         // Forget the previous map panel
         let mut dy = 0;
-        while dy < screen_hgt() {
+        while dy < screen_hgt(&st.game) {
             let mut dx = 0;
-            while dx < screen_wid() {
+            while dx < screen_wid(&st.game) {
                 // Access the actual location
                 let x = st.update.o_w_x + dx;
                 let y = st.update.o_w_y + dy;

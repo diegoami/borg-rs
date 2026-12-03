@@ -54,7 +54,6 @@ use crate::headers::list_tvals_h::{
 use crate::borg_trait::Kit;
 use crate::state::BorgState;
 use crate::borg_item_analyze::borg_ego_has_random_power;
-use crate::engine;
 
 /// `BORG_HOME` (borg-store.h): the home's index in `borg_shops`.
 pub const BORG_HOME: usize = 7;
@@ -969,7 +968,7 @@ fn borg_notice_home_aux(st: &BorgState, me: &Me, home: &mut HomeState, in_item: 
     // Bad flags
 
     // Immunity flags
-    let race = engine::player_race_res_level;
+    let race = |elem: u32| st.game.race().res_level[elem as usize];
     if race(ELEM_FIRE) == 3 {
         add(&mut h.num_immune_fire, 1);
     }
