@@ -722,7 +722,58 @@ fn borg_fear_regional(
 
 /// Base danger from a spell attack by an invisible monster
 /// (`borg_fear_spell`), taking account of resistances.
-fn borg_fear_spell(st: &mut BorgState, i: i32) -> i32 {
+fn borg_fear_spell(st: &mut BorgState, spell: i32) -> i32 {
+    use crate::track_r::unseen_fear::Reaction;
+
+    let report = crate::track_r::unseen_spell_fear(
+        observe_fear_player(st), spell as u32, native_fear_spell(st, spell),
+    );
+    match report.reaction {
+        Some(Reaction::MarkLevelUnsafe) => {
+            st.borg.goal.leaving = true;
+            st.borg.goal.fleeing = st.borg.goal.leaving;
+        }
+        Some(Reaction::MysteryAttack) => borg_note(st, "# Mystery attack.  BUG."),
+        None => {}
+    }
+    report.score
+}
+
+fn observe_fear_player(st: &BorgState) -> crate::track_r::unseen_fear::Player {
+    let has = |trait_id| st.borg.tr(trait_id) != 0;
+    crate::track_r::unseen_fear::Player {
+        old_hp: i32::from(st.borg.oldchp),
+        hp: st.borg.tr(BI_CURHP),
+        mana: st.borg.tr(BI_CURSP),
+        max_mana: st.borg.tr(BI_MAXSP),
+        level: st.borg.tr(BI_CLEVEL),
+        depth: st.borg.tr(BI_CDEPTH),
+        immune_acid: has(BI_IACID),
+        immune_electricity: has(BI_IELEC),
+        immune_fire: has(BI_IFIRE),
+        immune_cold: has(BI_ICOLD),
+        immune_poison: has(BI_IPOIS),
+        resist_poison: has(BI_RPOIS),
+        temporary_poison: st.borg.temp.res_pois,
+        resist_nether: has(BI_RNTHR),
+        hold_life: has(BI_HLIFE),
+        resist_light: has(BI_RLITE),
+        resist_dark: has(BI_RDARK),
+        resist_blind: has(BI_RBLIND),
+        resist_sound: has(BI_RSND),
+        resist_chaos: has(BI_RKAOS),
+        resist_confusion: has(BI_RCONF),
+        resist_disenchantment: has(BI_RDIS),
+        resist_nexus: has(BI_RNXUS),
+        resist_shards: has(BI_RSHRD),
+        stunned: has(BI_ISSTUN),
+        heavily_stunned: has(BI_ISHEAVYSTUN),
+    }
+}
+
+fn native_fear_spell(st: &BorgState, i: i32) -> crate::track_r::unseen_fear::Report {
+    use crate::track_r::unseen_fear::{Reaction, Report};
+    let mut reaction = None;
     let mut z = 0;
     let mut p = 0;
 
@@ -743,8 +794,7 @@ fn borg_fear_spell(st: &mut BorgState, i: i32) -> i32 {
 
                 // If low level borg.  Get off the level now.
                 if st.borg.tr(BI_CLEVEL) <= 5 {
-                    st.borg.goal.leaving = true;
-                    st.borg.goal.fleeing = st.borg.goal.leaving;
+                    reaction = Some(Reaction::MarkLevelUnsafe);
                 }
             }
             RSF_WHIP => p = 100,
@@ -1010,7 +1060,7 @@ fn borg_fear_spell(st: &mut BorgState, i: i32) -> i32 {
             RSF_S_UNIQUE => p += 50,
             _ => {
                 p += 1000;
-                borg_note(st, "# Mystery attack.  BUG.");
+                reaction = Some(Reaction::MysteryAttack);
             }
         }
     }
@@ -1019,7 +1069,37 @@ fn borg_fear_spell(st: &mut BorgState, i: i32) -> i32 {
     // never reads it again (no effect).
 
     // Notice damage
-    p + z + st.borg.tr(BI_CDEPTH) * 2
+    Report { score: p + z + st.borg.tr(BI_CDEPTH) * 2, reaction }
+}
+
+#[cfg(test)]
+#[test]
+fn unseen_spell_fear_matches_pinned_rules_across_spell_flags() {
+    let mut st = BorgState::default();
+    st.borg.trait_.resize(crate::borg_headers::borg_trait_h::BI_MAX as usize, 0);
+    let defenses = [
+        BI_IACID, BI_IELEC, BI_IFIRE, BI_ICOLD, BI_IPOIS, BI_RPOIS, BI_RNTHR, BI_HLIFE,
+        BI_RLITE, BI_RDARK, BI_RBLIND, BI_RSND, BI_RKAOS, BI_RCONF, BI_RDIS, BI_RNXUS,
+        BI_RSHRD, BI_ISSTUN, BI_ISHEAVYSTUN,
+    ];
+    let mut pattern = 0_u32;
+    for sample in 0..256 {
+        for (index, &trait_id) in defenses.iter().enumerate() {
+            st.borg.trait_[trait_id as usize] = i32::from(pattern & (1 << index) != 0);
+        }
+        st.borg.oldchp = 80;
+        st.borg.trait_[BI_CURHP as usize] = [0, 79, 80, 81][sample % 4];
+        st.borg.trait_[BI_CLEVEL as usize] = [5, 6, 49, 50, 51][sample % 5];
+        st.borg.trait_[BI_CDEPTH as usize] = [0, 1, 100][sample % 3];
+        st.borg.trait_[BI_CURSP as usize] = [0, 10, 11][sample % 3];
+        st.borg.trait_[BI_MAXSP as usize] = [0, 10][sample % 2];
+        st.borg.temp.res_pois = sample % 2 == 0;
+        let player = observe_fear_player(&st);
+        for spell in 0..=RSF_MAX {
+            assert_eq!(player.fear(spell), native_fear_spell(&st, spell as i32), "{player:?}, flag {spell}");
+        }
+        pattern = pattern.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+    }
 }
 
 /// Handle DETECTION spells and "call lite" (`borg_handle_self`). Uses the

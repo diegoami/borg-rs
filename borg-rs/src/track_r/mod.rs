@@ -30,6 +30,7 @@ pub(crate) mod defensive_position;
 pub(crate) mod defensive_terrain;
 pub(crate) mod throwing;
 pub(crate) mod attack_targets;
+pub(crate) mod unseen_fear;
 pub(crate) mod departure;
 pub(crate) mod dungeon;
 pub(crate) mod dungeon_checks;
@@ -260,6 +261,7 @@ enum Entry {
     DefensiveTerrainCheck,
     DefensiveDoorPenalty,
     AttackTargetCheck,
+    UnseenSpellFear,
     DeviceAttackCheck,
     DeviceAttackScore,
     BreathChoice,
@@ -595,6 +597,7 @@ const ENTRIES: &[Entry] = &[
     Entry::DefensiveTerrainCheck,
     Entry::DefensiveDoorPenalty,
     Entry::AttackTargetCheck,
+    Entry::UnseenSpellFear,
     Entry::DeviceAttackCheck,
     Entry::DeviceAttackScore,
     Entry::BreathChoice,
@@ -932,6 +935,7 @@ impl Entry {
             Self::DefensiveTerrainCheck => "defensive_terrain_check",
             Self::DefensiveDoorPenalty => "defensive_door_penalty",
             Self::AttackTargetCheck => "attack_target_check",
+            Self::UnseenSpellFear => "unseen_spell_fear",
             Self::DeviceAttackCheck => "device_attack_check",
             Self::DeviceAttackScore => "device_attack_score",
             Self::BreathChoice => "breath_choice",
@@ -3289,4 +3293,14 @@ pub(crate) fn defensive_door_penalty(input: defensive_terrain::Grid, native: i32
 
 pub(crate) fn attack_target_check(input: attack_targets::Check, native: bool) -> bool {
     decide(Entry::AttackTargetCheck, native, || input.matches(), || format!("\"{input:?}\""))
+}
+
+pub(crate) fn unseen_spell_fear(
+    player: unseen_fear::Player,
+    spell: u32,
+    native: unseen_fear::Report,
+) -> unseen_fear::Report {
+    decide(Entry::UnseenSpellFear, native, || player.fear(spell), || {
+        format!("\"{spell}, {player:?}\"")
+    })
 }
