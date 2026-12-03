@@ -30,6 +30,7 @@ pub(crate) mod defensive_position;
 pub(crate) mod defensive_terrain;
 pub(crate) mod throwing;
 pub(crate) mod attack_targets;
+pub(crate) mod attack_profiles;
 pub(crate) mod unseen_fear;
 pub(crate) mod fear_spread;
 pub(crate) mod departure;

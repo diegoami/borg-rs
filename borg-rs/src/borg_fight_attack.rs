@@ -3845,10 +3845,23 @@ pub fn borg_calculate_attack_effectiveness(st: &mut BorgState, attack_type: i32)
     let iv = st.item_val;
     let act = st.act;
 
-    /* the wands, staffs, rings and dragon armour of this type */
-    let wand = |st: &mut BorgState, sval: i32, rad: i32, dam: i32, typ: u32| {
-        borg_attack_aux_wand_bolt(st, sval, rad, dam, typ as i32, -1)
-    };
+    use crate::track_r::attack_profiles::{fixed_device, Attack, Source};
+
+    if let Some(Attack { source, radius, damage, effect }) = fixed_device(attack_type as u32, &iv, &act) {
+        let effect = effect as i32;
+        return match source {
+            Source::Staff(sval) => borg_attack_aux_staff_dispel(st, sval, radius, damage, effect),
+            Source::Wand(sval) => borg_attack_aux_wand_bolt(st, sval, radius, damage, effect, -1),
+            Source::Rod(sval) => borg_attack_aux_rod_bolt(st, sval, radius, damage, effect),
+            Source::Ring(sval) => borg_attack_aux_ring(st, sval, radius, damage, effect),
+            Source::DragonArmour(sval) => borg_attack_aux_dragon(st, sval, radius, damage, effect, -1),
+            Source::Activation { id, aimed } => {
+                borg_attack_aux_activation(st, id, radius, damage, effect, aimed, -1)
+            }
+        };
+    }
+
+    /* Remaining context-dependent device and spell routes. */
     let activation = |st: &mut BorgState, a: i32, rad: i32, dam: i32, typ: u32, aim: bool| {
         borg_attack_aux_activation(st, a, rad, dam, typ as i32, aim, -1)
     };
@@ -3858,17 +3871,8 @@ pub fn borg_calculate_attack_effectiveness(st: &mut BorgState, attack_type: i32)
     let dispel = |st: &mut BorgState, spell: borg_spells, dam: i32, typ: u32| {
         borg_attack_aux_spell_dispel(st, spell, dam, typ as i32)
     };
-    let rod = |st: &mut BorgState, sval: i32, rad: i32, dam: i32, typ: u32| {
-        borg_attack_aux_rod_bolt(st, sval, rad, dam, typ as i32)
-    };
     let staff = |st: &mut BorgState, sval: i32, dam: i32, typ: u32| {
         borg_attack_aux_staff_dispel(st, sval, 10, dam, typ as i32)
-    };
-    let ring = |st: &mut BorgState, sval: i32, dam: i32, typ: u32| {
-        borg_attack_aux_ring(st, sval, 2, dam, typ as i32)
-    };
-    let dragon = |st: &mut BorgState, sval: i32, rad: i32, dam: i32, typ: u32| {
-        borg_attack_aux_dragon(st, sval, rad, dam, typ as i32, -1)
     };
 
     /* Analyze */
@@ -4109,119 +4113,11 @@ pub fn borg_calculate_attack_effectiveness(st: &mut BorgState, attack_type: i32)
         /* spell - Howl of the Damned */
         BF_SPELL_HOWL_OF_THE_DAMNED => dispel(st, HOWL_OF_THE_DAMNED, estimate(Estimate::HowlOfTheDamned, cl), BORG_ATTACK_TURN_ALL),
 
-        /* ROD -- slow monster */
-        BF_ROD_SLOW_MONSTER => rod(st, iv.sv_rod_slow_monster, 0, 10, BORG_ATTACK_OLD_SLOW),
-
-        /* ROD -- sleep monster */
-        BF_ROD_SLEEP_MONSTER => rod(st, iv.sv_rod_sleep_monster, 0, 10, BORG_ATTACK_OLD_SLEEP),
-
-        /* Rod -- elec bolt */
-        BF_ROD_ELEC_BOLT => rod(st, iv.sv_rod_elec_bolt, -1, 6 * (6 + 1) / 2, BORG_ATTACK_ELEC),
-
-        /* Rod -- cold bolt */
-        BF_ROD_COLD_BOLT => rod(st, iv.sv_rod_cold_bolt, 0, 12 * (8 + 1) / 2, BORG_ATTACK_COLD),
-
-        /* Rod -- acid bolt */
-        BF_ROD_ACID_BOLT => rod(st, iv.sv_rod_acid_bolt, 0, 12 * (8 + 1) / 2, BORG_ATTACK_ACID),
-
-        /* Rod -- fire bolt */
-        BF_ROD_FIRE_BOLT => rod(st, iv.sv_rod_fire_bolt, 0, 12 * (8 + 1) / 2, BORG_ATTACK_FIRE),
-
-        /* Rod -- light beam */
-        BF_ROD_LIGHT_BEAM => rod(st, iv.sv_rod_light, -1, 6 * (8 + 1) / 2, BORG_ATTACK_LIGHT_WEAK),
-
-        /* Rod -- drain life */
-        BF_ROD_DRAIN_LIFE => rod(st, iv.sv_rod_drain_life, 0, 150, BORG_ATTACK_OLD_DRAIN),
-
-        /* Rod -- elec ball */
-        BF_ROD_ELEC_BALL => rod(st, iv.sv_rod_elec_ball, 2, 64, BORG_ATTACK_ELEC),
-
-        /* Rod -- acid ball */
-        BF_ROD_COLD_BALL => rod(st, iv.sv_rod_cold_ball, 2, 100, BORG_ATTACK_COLD),
-
-        /* Rod -- acid ball */
-        BF_ROD_ACID_BALL => rod(st, iv.sv_rod_acid_ball, 2, 120, BORG_ATTACK_ACID),
-
-        /* Rod -- fire ball */
-        BF_ROD_FIRE_BALL => rod(st, iv.sv_rod_fire_ball, 2, 144, BORG_ATTACK_FIRE),
-
         /* Rod -- unid'd rod */
         BF_ROD_UNKNOWN => borg_attack_aux_bolt_unknown(st, 75, BORG_ATTACK_MISSILE as i32, true),
 
         /* Wand -- unid'd wand */
         BF_WAND_UNKNOWN => borg_attack_aux_bolt_unknown(st, 75, BORG_ATTACK_MISSILE as i32, false),
-
-        /* Wand -- magic missile */
-        BF_WAND_MAGIC_MISSILE => wand(st, iv.sv_wand_magic_missile, 0, 3 * (4 + 1) / 2, BORG_ATTACK_MISSILE),
-
-        /* Wand -- slow monster */
-        BF_WAND_SLOW_MONSTER => wand(st, iv.sv_wand_slow_monster, 0, 10, BORG_ATTACK_OLD_SLOW),
-
-        /* Wand -- sleep monster */
-        BF_WAND_HOLD_MONSTER => wand(st, iv.sv_wand_hold_monster, 0, 10, BORG_ATTACK_OLD_SLEEP),
-
-        /* Wand -- fear monster */
-        BF_WAND_FEAR_MONSTER => wand(st, iv.sv_wand_fear_monster, 0, 2 * (6 + 1) / 2, BORG_ATTACK_TURN_ALL),
-
-        /* Wand -- conf monster */
-        BF_WAND_CONFUSE_MONSTER => wand(st, iv.sv_wand_confuse_monster, 0, 2 * (6 + 1) / 2, BORG_ATTACK_OLD_CONF),
-
-        /* Wand -- elec bolt */
-        BF_WAND_ELEC_BOLT => wand(st, iv.sv_wand_elec_bolt, -1, 6 * (6 + 1) / 2, BORG_ATTACK_ELEC),
-
-        /* Wand -- cold bolt */
-        BF_WAND_COLD_BOLT => wand(st, iv.sv_wand_cold_bolt, 0, 12 * (8 + 1) / 2, BORG_ATTACK_COLD),
-
-        /* Wand -- acid bolt */
-        BF_WAND_ACID_BOLT => wand(st, iv.sv_wand_acid_bolt, 0, 5 * (8 + 1) / 2, BORG_ATTACK_ACID),
-
-        /* Wand -- fire bolt */
-        BF_WAND_FIRE_BOLT => wand(st, iv.sv_wand_fire_bolt, 0, 12 * (8 + 1) / 2, BORG_ATTACK_FIRE),
-
-        /* Wand -- light beam */
-        BF_WAND_LIGHT_BEAM => wand(st, iv.sv_wand_light, -1, 6 * (8 + 1) / 2, BORG_ATTACK_LIGHT_WEAK),
-
-        /* Wand -- stinking cloud */
-        BF_WAND_STINKING_CLOUD => wand(st, iv.sv_wand_stinking_cloud, 2, 12, BORG_ATTACK_POIS),
-
-        /* Wand -- elec ball */
-        BF_WAND_ELEC_BALL => wand(st, iv.sv_wand_elec_ball, 2, 64, BORG_ATTACK_ELEC),
-
-        /* Wand -- acid ball */
-        BF_WAND_COLD_BALL => wand(st, iv.sv_wand_cold_ball, 2, 100, BORG_ATTACK_COLD),
-
-        /* Wand -- acid ball */
-        BF_WAND_ACID_BALL => wand(st, iv.sv_wand_acid_ball, 2, 120, BORG_ATTACK_ACID),
-
-        /* Wand -- fire ball */
-        BF_WAND_FIRE_BALL => wand(st, iv.sv_wand_fire_ball, 2, 144, BORG_ATTACK_FIRE),
-
-        /* Wand -- dragon cold */
-        BF_WAND_DRAGON_COLD => wand(st, iv.sv_wand_dragon_cold, 3, 160, BORG_ATTACK_COLD),
-
-        /* Wand -- dragon fire */
-        BF_WAND_DRAGON_FIRE => wand(st, iv.sv_wand_dragon_fire, 3, 200, BORG_ATTACK_FIRE),
-
-        /* Wand -- annihilation */
-        BF_WAND_ANNIHILATION => wand(st, iv.sv_wand_annihilation, 0, 250, BORG_ATTACK_OLD_DRAIN),
-
-        /* Wand -- drain life */
-        BF_WAND_DRAIN_LIFE => wand(st, iv.sv_wand_drain_life, 0, 150, BORG_ATTACK_OLD_DRAIN),
-
-        /* Wand -- wand of wonder */
-        BF_WAND_WONDER => wand(st, iv.sv_wand_wonder, 0, 35, BORG_ATTACK_MISSILE),
-
-        /* Staff -- Sleep Monsters */
-        BF_STAFF_SLEEP_MONSTERS => staff(st, iv.sv_staff_sleep_monsters, 60, BORG_ATTACK_OLD_SLEEP),
-
-        /* Staff -- Slow Monsters */
-        BF_STAFF_SLOW_MONSTERS => staff(st, iv.sv_staff_slow_monsters, 60, BORG_ATTACK_OLD_SLOW),
-
-        /* Staff -- Dispel Evil */
-        BF_STAFF_DISPEL_EVIL => staff(st, iv.sv_staff_dispel_evil, 60, BORG_ATTACK_DISP_EVIL),
-
-        /* Staff -- Power */
-        BF_STAFF_POWER => staff(st, iv.sv_staff_power, 120, BORG_ATTACK_TURN_ALL),
 
         /* Staff -- holiness */
         BF_STAFF_HOLINESS => {
@@ -4232,119 +4128,11 @@ pub fn borg_calculate_attack_effectiveness(st: &mut BorgState, attack_type: i32)
             staff(st, iv.sv_staff_holiness, dam, BORG_ATTACK_DISP_EVIL)
         }
 
-        /* Artifact -- Narthanc- fire bolt 9d8*/
-        BF_ACT_FIRE_BOLT => activation(st, act.fire_bolt, 0, 9 * (8 + 1) / 2, BORG_ATTACK_FIRE, true),
-
-        /* Artifact -- Anduril & Firestar- fire ball 72*/
-        BF_ACT_FIRE_BALL72 => activation(st, act.fire_ball72, 2, 72, BORG_ATTACK_FIRE, true),
-
-        /* Artifact -- Gothmog- FIRE BALL 144 */
-        BF_ACT_FIRE_BALL => activation(st, act.fire_ball, 2, 144, BORG_ATTACK_FIRE, true),
-
-        /* Artifact -- Nimthanc & Paurnimmen- frost bolt 6d8*/
-        BF_ACT_COLD_BOLT => activation(st, act.cold_bolt, 0, 6 * (8 + 1) / 2, BORG_ATTACK_COLD, true),
-
-        /* Artifact -- Belangil- frost ball 50 */
-        BF_ACT_COLD_BALL50 => activation(st, act.cold_ball50, 2, 50, BORG_ATTACK_COLD, true),
-
-        /* Artifact -- Aranr(u + acute accent)th- frost bolt 12d8*/
-        BF_ACT_COLD_BOLT2 => activation(st, act.cold_bolt2, 0, 12 * (8 + 1) / 2, BORG_ATTACK_COLD, true),
-
-        /* Artifact -- Ringil- frost ball 100*/
-        BF_ACT_COLD_BALL100 => activation(st, act.cold_ball100, 2, 100, BORG_ATTACK_COLD, true),
-
-        /* Artifact -- Dethanc- electric bolt 6d6*/
-        BF_ACT_ELEC_BOLT => activation(st, act.elec_bolt, -1, 6 * (6 + 1) / 2, BORG_ATTACK_ELEC, true),
-
-        /* Artifact -- Rilia- poison gas 12*/
-        BF_ACT_STINKING_CLOUD => activation(st, act.stinking_cloud, 2, 12, BORG_ATTACK_POIS, true),
-
-        /* Artifact -- Theoden- drain Life 120*/
-        BF_ACT_DRAIN_LIFE2 => activation(st, act.drain_life2, 0, 120, BORG_ATTACK_OLD_DRAIN, true),
-
-        /* Artifact -- Totila- confustion */
-        BF_ACT_CONFUSE2 => activation(st, act.confuse2, 0, 20, BORG_ATTACK_OLD_CONF, true),
-
         /* Artifact -- Holcolleth -- sleep ii and sanctuary */
         BF_ACT_SLEEPII => borg_attack_aux_artifact_holcolleth(st),
 
-        /* Artifact -- TURMIL- drain life 90 */
-        BF_ACT_DRAIN_LIFE1 => activation(st, act.drain_life1, 0, 90, BORG_ATTACK_OLD_DRAIN, true),
-
-        /* Artifact -- Fingolfin- spikes 150 */
-        BF_ACT_ARROW => activation(st, act.arrow, 0, 150, BORG_ATTACK_MISSILE, true),
-
-        /* Artifact -- Cammithrim- Magic Missile 3d4 */
-        BF_ACT_MISSILE => activation(st, act.missile, 0, 3 * (4 + 1) / 2, BORG_ATTACK_MISSILE, true),
-
-        /* Artifact -- Paurnen- ACID bolt 5d8 */
-        BF_ACT_ACID_BOLT => activation(st, act.acid_bolt, 0, 5 * (8 + 1) / 2, BORG_ATTACK_ACID, true),
-
         /* Artifact -- INGWE- DISPEL EVIL X5 */
         BF_ACT_DISPEL_EVIL => activation(st, act.dispel_evil, 10, estimate(Estimate::ActivationDispelEvil, 10 + (cl * 5) / 2), BORG_ATTACK_DISP_EVIL, true),
-
-        /* Artifact -- E(o + diaresis)l -- Mana Bolt 12d8 */
-        BF_ACT_MANA_BOLT => activation(st, act.mana_bolt, 0, (12 * (8 + 1)) / 2, BORG_ATTACK_MANA, true),
-
-        /* Artifact -- Razorback and Mediator */
-        BF_ACT_STAR_BALL => activation(st, act.star_ball, 3, 150, BORG_ATTACK_ELEC, true),
-
-        /* Artifact -- Gil-galad */
-        BF_ACT_STARLIGHT2 => activation(st, act.starlight2, 7, (10 * (8 + 1)) / 2, BORG_ATTACK_LIGHT, false),
-
-        /* Artifact -- randarts */
-        BF_ACT_STARLIGHT => activation(st, act.starlight, 7, (6 * (8 + 1)) / 2, BORG_ATTACK_LIGHT, false),
-
-        BF_ACT_MON_SLOW => activation(st, act.mon_slow, 0, 20, BORG_ATTACK_OLD_SLOW, true),
-
-        BF_ACT_MON_CONFUSE => activation(st, act.mon_confuse, 0, 2 * (6 + 1) / 2, BORG_ATTACK_OLD_CONF, true),
-
-        BF_ACT_SLEEP_ALL => activation(st, act.sleep_all, 0, 60, BORG_ATTACK_OLD_SLEEP, true),
-
-        BF_ACT_FEAR_MONSTER => activation(st, act.mon_scare, 0, 2 * (6 + 1) / 2, BORG_ATTACK_TURN_ALL, true),
-
-        BF_ACT_LIGHT_BEAM => activation(st, act.light_line, -1, 6 * (8 + 1) / 2, BORG_ATTACK_LIGHT_WEAK, true),
-
-        BF_ACT_DRAIN_LIFE3 => activation(st, act.drain_life3, 0, 150, BORG_ATTACK_OLD_DRAIN, true),
-
-        BF_ACT_DRAIN_LIFE4 => activation(st, act.drain_life4, 0, 250, BORG_ATTACK_OLD_DRAIN, true),
-
-        BF_ACT_ELEC_BALL => activation(st, act.elec_ball, 2, 64, BORG_ATTACK_ELEC, true),
-
-        BF_ACT_ELEC_BALL2 => activation(st, act.elec_ball2, 2, 250, BORG_ATTACK_ELEC, true),
-
-        BF_ACT_ACID_BOLT2 => activation(st, act.acid_bolt2, 0, 10 * (8 + 1) / 2, BORG_ATTACK_ACID, true),
-
-        BF_ACT_ACID_BOLT3 => activation(st, act.acid_bolt3, 0, 12 * (8 + 1) / 2, BORG_ATTACK_ACID, true),
-
-        BF_ACT_ACID_BALL => activation(st, act.acid_ball, 2, 120, BORG_ATTACK_ACID, true),
-
-        BF_ACT_COLD_BALL160 => activation(st, act.cold_ball160, 2, 160, BORG_ATTACK_COLD, true),
-
-        BF_ACT_COLD_BALL2 => activation(st, act.cold_ball2, 2, 200, BORG_ATTACK_COLD, true),
-
-        BF_ACT_FIRE_BALL2 => activation(st, act.fire_ball2, 2, 120, BORG_ATTACK_FIRE, true),
-
-        BF_ACT_FIRE_BALL200 => activation(st, act.fire_ball200, 2, 200, BORG_ATTACK_FIRE, true),
-
-        BF_ACT_FIRE_BOLT2 => activation(st, act.fire_bolt2, 0, 12 * (8 + 1) / 2, BORG_ATTACK_FIRE, true),
-
-        BF_ACT_FIRE_BOLT3 => activation(st, act.fire_bolt3, 0, 16 * (8 + 1) / 2, BORG_ATTACK_FIRE, true),
-
-        BF_ACT_DISPEL_EVIL60 => activation(st, act.dispel_evil60, 10, 60, BORG_ATTACK_DISP_EVIL, false),
-
-        BF_ACT_DISPEL_UNDEAD => activation(st, act.dispel_undead, 10, 60, BORG_ATTACK_DISP_UNDEAD, false),
-
-        BF_ACT_DISPEL_ALL => activation(st, act.dispel_all, 10, 60, BORG_ATTACK_DISP_ALL, false),
-
-        BF_ACT_LOSSLOW => activation(st, act.losslow, 10, 20, BORG_ATTACK_OLD_SLOW, false),
-
-        BF_ACT_LOSSLEEP => activation(st, act.lossleep, 10, 20, BORG_ATTACK_OLD_SLEEP, false),
-
-        BF_ACT_LOSCONF => activation(st, act.losconf, 10, 5 + ((5 + 1) / 2), BORG_ATTACK_OLD_CONF, false),
-
-        /* (rad is still 0 here) */
-        BF_ACT_WONDER => activation(st, act.wonder, 0, 5 + ((5 + 1) / 2), BORG_ATTACK_MISSILE, true),
 
         BF_ACT_STAFF_HOLY => {
             let hp = tr(st, BI_CURHP);
@@ -4356,27 +4144,11 @@ pub fn borg_calculate_attack_effectiveness(st: &mut BorgState, attack_type: i32)
             activation(st, act.staff_holy, 10, dam, BORG_ATTACK_DISP_EVIL, false)
         }
 
-        BF_ACT_RING_ACID => activation(st, act.ring_acid, 2, 70, BORG_ATTACK_ACID, true),
-
-        BF_ACT_RING_FIRE => activation(st, act.ring_flames, 2, 80, BORG_ATTACK_FIRE, true),
-
-        BF_ACT_RING_ICE => activation(st, act.ring_ice, 2, 75, BORG_ATTACK_ICE, true),
-
-        BF_ACT_RING_LIGHTNING => activation(st, act.ring_lightning, 2, 85, BORG_ATTACK_ELEC, true),
-
-        BF_ACT_DRAGON_BLUE => activation(st, act.dragon_blue, 2, 150, BORG_ATTACK_ELEC, true),
-
-        BF_ACT_DRAGON_GREEN => activation(st, act.dragon_green, 2, 150, BORG_ATTACK_POIS, true),
-
-        BF_ACT_DRAGON_RED => activation(st, act.dragon_red, 2, 200, BORG_ATTACK_FIRE, true),
-
         BF_ACT_DRAGON_MULTIHUED => best_of(
             st,
             &[BORG_ATTACK_ELEC, BORG_ATTACK_COLD, BORG_ATTACK_ACID, BORG_ATTACK_POIS, BORG_ATTACK_FIRE],
             |st, t, x| borg_attack_aux_activation(st, act.dragon_multihued, 2, 250, t, true, x),
         ),
-
-        BF_ACT_DRAGON_GOLD => activation(st, act.dragon_gold, 2, 150, BORG_ATTACK_SOUND, true),
 
         BF_ACT_DRAGON_CHAOS => best_of(st, &[BORG_ATTACK_CHAOS, BORG_ATTACK_DISEN], |st, t, x| {
             borg_attack_aux_activation(st, act.dragon_chaos, 2, 220, t, true, x)
@@ -4396,38 +4168,11 @@ pub fn borg_calculate_attack_effectiveness(st: &mut BorgState, attack_type: i32)
             borg_attack_aux_activation(st, act.dragon_shining, 2, 200, t, true, x)
         }),
 
-        BF_ACT_DRAGON_POWER => activation(st, act.dragon_power, 2, 300, BORG_ATTACK_MISSILE, true),
-
-        /* Ring of ACID */
-        BF_RING_ACID => ring(st, iv.sv_ring_acid, 70, BORG_ATTACK_ACID),
-
-        /* Ring of FLAMES */
-        BF_RING_FIRE => ring(st, iv.sv_ring_flames, 80, BORG_ATTACK_FIRE),
-
-        /* Ring of ICE */
-        BF_RING_ICE => ring(st, iv.sv_ring_ice, 75, BORG_ATTACK_ICE),
-
-        /* Ring of LIGHTNING */
-        BF_RING_LIGHTNING => ring(st, iv.sv_ring_lightning, 85, BORG_ATTACK_ELEC),
-
-        /* Dragon Scale Mail can be activated as well */
-        BF_DRAGON_BLUE => dragon(st, iv.sv_dragon_blue, 20, 150, BORG_ATTACK_ELEC),
-
-        BF_DRAGON_WHITE => dragon(st, iv.sv_dragon_white, 20, 100, BORG_ATTACK_COLD),
-
-        BF_DRAGON_BLACK => dragon(st, iv.sv_dragon_black, 20, 120, BORG_ATTACK_ACID),
-
-        BF_DRAGON_GREEN => dragon(st, iv.sv_dragon_green, 20, 150, BORG_ATTACK_POIS),
-
-        BF_DRAGON_RED => dragon(st, iv.sv_dragon_red, 2, 200, BORG_ATTACK_FIRE),
-
         BF_DRAGON_MULTIHUED => best_of(
             st,
             &[BORG_ATTACK_ELEC, BORG_ATTACK_COLD, BORG_ATTACK_ACID, BORG_ATTACK_POIS, BORG_ATTACK_FIRE],
             |st, t, x| borg_attack_aux_dragon(st, iv.sv_dragon_multihued, 20, 250, t, x),
         ),
-
-        BF_DRAGON_GOLD => dragon(st, iv.sv_dragon_gold, 20, 150, BORG_ATTACK_SOUND),
 
         BF_DRAGON_CHAOS => best_of(st, &[BORG_ATTACK_CHAOS, BORG_ATTACK_DISEN], |st, t, x| {
             borg_attack_aux_dragon(st, iv.sv_dragon_chaos, 20, 220, t, x)
@@ -4446,8 +4191,6 @@ pub fn borg_calculate_attack_effectiveness(st: &mut BorgState, attack_type: i32)
         BF_DRAGON_SHINING => best_of(st, &[BORG_ATTACK_LIGHT, BORG_ATTACK_DARK], |st, t, x| {
             borg_attack_aux_dragon(st, iv.sv_dragon_shining, 20, 200, t, x)
         }),
-
-        BF_DRAGON_POWER => dragon(st, iv.sv_dragon_power, 20, 300, BORG_ATTACK_MISSILE),
 
         /* Oops */
         _ => 0,
