@@ -22,6 +22,10 @@ temporary trial mutations, and committed game changes.
 | `borg_inventory.rs`, `borg_item.rs`, `borg_item_id.rs` | Read equipment before pack and quiver. Preserve the occupied pack extent and the distinctions among seen, aware, known and fully identified objects and runes. The old inventory trial callers keep their read timing. |
 | `borg_store::borg_notice_store` | Observe stores and wares in slot order. Keep home item knowledge separate from store knowledge, preserve the selected public or legacy price observation, and duplicate the finished snapshot into the trial baseline. |
 
+| `borg_messages.rs` and prompted reactions | The engine owns terminal text, continuation, prompt recognition and message arrival timing. The observation model classifies queued messages and preserves their ordered consumption and clearing. Prompt key writes belong to R9. |
+| Engine bridge and area state | The engine provides live grid, player, pack, equipment, quiver and shop queries. The Borg adapter keeps the original query order, tracks remembered knowledge, and applies the selected observation deltas. |
+| Temporary wear, home and trade trials | Observe the trial inventory and home inputs at the original notice calls. R9 owns temporary writes, restoration and transaction effects. The normal saved replay retains the earlier checks for those effects. |
+
 ## Validation
 
 The uninstrumented replay uses the existing fresh and saved gates. The
@@ -39,10 +43,14 @@ updates. The saved run covered depths 85, 0, 1, 2, 3 and 4, with cave,
 monster, object, inventory and detection changes.
 [Local level-observation evidence](https://github.com/diegoami/borg-rs/issues/196#issuecomment-7368046671)
 
-Before the R8 review, rerun on the integrated candidate and extend the
-boundary checks to player and shop snapshots, message-driven resets, and
-the ordered observations inside temporary wear, home and trade trials.
-This is a preparation record. The integration and review receipt will
-pin the final observation candidate.
+The hosted gate uses the same fixed fresh and saved seed-602 controls to
+compare ordered query fingerprints and per-kind counts. It records
+terminal, cave, grid, player, pack, equipment, quiver and stock reads,
+inventory and home notice inputs, and the reaction queue before clears.
+The observation hook excludes its own cave read. The defensive panel adapter
+retains the donor’s separate size queries for eligibility, division and
+edge checks. Receipts retain both
+instrumentation patches and the raw traces for all three arms. The
+ordinary replay remains the wider check for gameplay and effects.
 
 [Local depth and track-removal evidence](https://github.com/diegoami/borg-rs/issues/196#issuecomment-7368310463)

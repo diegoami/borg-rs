@@ -2727,36 +2727,33 @@ fn borg_defend_panel_shift(st: &mut BorgState) -> bool {
         return false;
     }
 
+    // The donor re-reads the panel size for the division and for the edge.
+    let width_for_index = (term.offset_x > borg_panel_wid()).then(borg_panel_wid);
+    let height_for_index = (term.offset_y > borg_panel_hgt()).then(borg_panel_hgt);
     let horizontal = PanelAxis {
         offset: term.offset_x,
         player: st.borg.c.x - term.offset_x,
-        size: borg_panel_wid(),
+        index_divisor: width_for_index,
+        edge_size: borg_panel_wid(),
         count: st.borg.panels.x,
     };
     let vertical = PanelAxis {
         offset: term.offset_y,
         player: st.borg.c.y - term.offset_y,
-        size: borg_panel_hgt(),
+        index_divisor: height_for_index,
+        edge_size: borg_panel_hgt(),
         count: st.borg.panels.y,
     };
-    let panel_num_x = if horizontal.offset > horizontal.size {
-        ((horizontal.offset * 2) / horizontal.size) + 1
-    } else {
-        1
-    };
-    let panel_num_y = if vertical.offset > vertical.size {
-        ((vertical.offset * 2) / vertical.size) + 1
-    } else {
-        1
-    };
+    let panel_num_x = width_for_index.map_or(1, |width| ((term.offset_x * 2) / width) + 1);
+    let panel_num_y = height_for_index.map_or(1, |height| ((term.offset_y * 2) / height) + 1);
     let mut native = 0;
-    if horizontal.size - horizontal.player < 5 && panel_num_x < horizontal.count {
+    if horizontal.edge_size - horizontal.player < 5 && panel_num_x < horizontal.count {
         native = 6;
     }
     if horizontal.player < 5 && panel_num_x > 1 {
         native = 4;
     }
-    if vertical.size - vertical.player < 5 && panel_num_y < vertical.count {
+    if vertical.edge_size - vertical.player < 5 && panel_num_y < vertical.count {
         native = 2;
     }
     if vertical.player < 5 && panel_num_y > 1 {

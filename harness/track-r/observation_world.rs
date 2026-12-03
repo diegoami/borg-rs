@@ -12,7 +12,15 @@ fn track_r_world_trace(st: &BorgState) {
         })
     }
 
+    let (reads_hash, reads_counts) = engine::fixture_take_reads();
+    eprint!("track-r-reads {reads_hash:016x}");
+    for count in reads_counts {
+        eprint!(" {count}");
+    }
+    eprintln!();
     let (width, height) = engine::cave_size();
+    // The fingerprint needs the dimensions. Exclude its own read from the next update.
+    engine::fixture_take_reads();
     let grids = fingerprint((0..height).flat_map(|y| {
         (0..width).flat_map(move |x| {
             let grid = st.cave.grid(x, y);

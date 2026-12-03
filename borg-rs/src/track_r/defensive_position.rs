@@ -33,13 +33,14 @@ impl Check {
 pub(crate) struct PanelAxis {
     pub offset: i32,
     pub player: i32,
-    pub size: i32,
+    pub index_divisor: Option<i32>,
+    pub edge_size: i32,
     pub count: i32,
 }
 
 impl PanelAxis {
     fn towards_end(self) -> bool {
-        self.size - self.player < 5 && self.number() < self.count
+        self.edge_size - self.player < 5 && self.number() < self.count
     }
 
     fn towards_start(self) -> bool {
@@ -47,11 +48,7 @@ impl PanelAxis {
     }
 
     fn number(self) -> i32 {
-        if self.offset > self.size {
-            (self.offset * 2) / self.size + 1
-        } else {
-            1
-        }
+        self.index_divisor.map_or(1, |size| (self.offset * 2) / size + 1)
     }
 }
 
@@ -72,11 +69,11 @@ pub(crate) fn direction(horizontal: PanelAxis, vertical: PanelAxis) -> i32 {
 #[cfg(test)]
 #[test]
 fn precaution_prefers_vertical_shift_and_excludes_the_five_space_boundary() {
-    let horizontal = PanelAxis { offset: 0, player: 19, size: 20, count: 3 };
-    let vertical = PanelAxis { offset: 21, player: 2, size: 20, count: 3 };
+    let horizontal = PanelAxis { offset: 0, player: 19, index_divisor: None, edge_size: 20, count: 3 };
+    let vertical = PanelAxis { offset: 21, player: 2, index_divisor: Some(20), edge_size: 20, count: 3 };
     assert_eq!(direction(horizontal, vertical), 8);
-    assert_eq!(direction(horizontal, PanelAxis { offset: 20, ..vertical }), 6);
+    assert_eq!(direction(horizontal, PanelAxis { offset: 20, index_divisor: None, ..vertical }), 6);
     assert_eq!(direction(PanelAxis { player: 15, ..horizontal }, PanelAxis {
-        offset: 20, ..vertical
+        offset: 20, index_divisor: None, ..vertical
     }), 0);
 }
