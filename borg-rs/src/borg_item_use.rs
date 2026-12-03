@@ -38,6 +38,8 @@ use crate::headers::list_tvals_h::{
 use crate::headers::ui_event_h::keycode_t;
 use crate::state::BorgState;
 use crate::track_r;
+use crate::track_r::consumable_attempts::Check as Consumable;
+use crate::track_r::consumable_check as check_consumable;
 use crate::track_r::effects::Effect;
 use crate::track_r::use_items::{UseAction, UseCheck, UseOrder, UsePlan, UseStage};
 use crate::track_r::item::{ActivationItem, ActivationRule, DeviceFailure, DeviceUse};
@@ -211,18 +213,13 @@ fn last_unaware(st: &BorgState, tval_ok: impl Fn(u32) -> bool) -> i32 {
     for i in 0..i32::from(engine::z_info().pack_size) {
         let item = &st.items.items[i as usize];
 
-        /* Skip empty items */
-        if item.iqty == 0 {
-            continue;
-        }
-
-        /* Require correct tval */
-        if !tval_ok(u32::from(item.tval)) {
-            continue;
-        }
-
-        /* Skip aware items */
-        if item.aware {
+        let quantity = item.iqty;
+        let type_matches = quantity != 0 && tval_ok(u32::from(item.tval));
+        let aware = item.aware;
+        if !check_consumable(
+            Consumable::UnknownMatch { quantity, type_matches, aware },
+            quantity != 0 && type_matches && !aware,
+        ) {
             continue;
         }
 
@@ -251,17 +248,19 @@ pub fn borg_quaff_crit(st: &mut BorgState, no_check: bool) -> bool {
     /* Avoid drinking CCW twice in a row. */
     let last = st.item_use.when_last_quaff;
     let elapsed = st.borg.time.now - last;
-    let ration = if cfg!(feature = "vanilla-angband") {
-        elapsed > 4
-    } else {
-        last != 0 && (1..=4).contains(&elapsed)
-    };
-    if ration && engine::randint0(100) + 1 < 75 {
-        return false;
+    let vanilla = cfg!(feature = "vanilla-angband");
+    let native = if vanilla { elapsed > 4 } else { last != 0 && (1..=4).contains(&elapsed) };
+    if check_consumable(Consumable::CriticalRation { vanilla, last, elapsed }, native) {
+        let draw = engine::randint0(100);
+        track_r::observe(Effect::CriticalPotionRoll { draw });
+        if check_consumable(Consumable::CriticalRoll(draw), draw + 1 < 75) {
+            return false;
+        }
     }
 
     /* Save the last two for when we really need them */
-    if st.borg.tr(BI_ACCW) < 2 {
+    let quantity = st.borg.tr(BI_ACCW);
+    if !check_consumable(Consumable::CriticalStock(quantity), quantity >= 2) {
         return false;
     }
 
@@ -327,18 +326,20 @@ pub fn borg_quaff_unknown(st: &mut BorgState) -> bool {
     true
 }
 
+fn can_read_scroll(st: &BorgState, unknown: bool) -> bool {
+    let dark = engine::no_light();
+    let blind = !dark && st.borg.tr(BI_ISBLIND) != 0;
+    let confused = !dark && !blind && st.borg.tr(BI_ISCONFUSED) != 0;
+    let forgetful = !unknown && !dark && !blind && !confused && st.borg.tr(BI_ISFORGET) != 0;
+    check_consumable(
+        Consumable::Read { dark, blind, confused, forgetful, unknown },
+        !dark && !blind && !confused && !forgetful,
+    )
+}
+
 /// Attempt to read the given scroll (by sval).
 pub fn borg_read_scroll(st: &mut BorgState, sval: i32) -> bool {
-    /* Dark */
-    if engine::no_light() {
-        return false;
-    }
-
-    /* Blind or Confused or Amnesia*/
-    if st.borg.tr(BI_ISBLIND) != 0
-        || st.borg.tr(BI_ISCONFUSED) != 0
-        || st.borg.tr(BI_ISFORGET) != 0
-    {
+    if !can_read_scroll(st, false) {
         return false;
     }
 
@@ -378,13 +379,7 @@ pub fn borg_read_unknown(st: &mut BorgState) -> bool {
         return false;
     }
 
-    /* Dark */
-    if engine::no_light() {
-        return false;
-    }
-
-    /* Blind or Confused */
-    if st.borg.tr(BI_ISBLIND) != 0 || st.borg.tr(BI_ISCONFUSED) != 0 {
+    if !can_read_scroll(st, true) {
         return false;
     }
 
@@ -467,18 +462,14 @@ pub fn borg_eat_food_any(st: &mut BorgState) -> bool {
     for i in 0..pack_size {
         let item = &st.items.items[i];
 
-        /* Skip empty items */
-        if item.iqty == 0 {
-            continue;
-        }
-
-        /* Skip unknown food */
-        if !item.aware {
-            continue;
-        }
-
-        /* Skip non-food */
-        if u32::from(item.tval) != TV_FOOD {
+        let quantity = item.iqty;
+        let aware = item.aware;
+        let tval = u32::from(item.tval);
+        let edible = tval == TV_FOOD;
+        if !check_consumable(
+            Consumable::Food { quantity, aware, edible },
+            quantity != 0 && aware && edible,
+        ) {
             continue;
         }
 
@@ -493,18 +484,14 @@ pub fn borg_eat_food_any(st: &mut BorgState) -> bool {
     for i in 0..pack_size {
         let item = &st.items.items[i];
 
-        /* Skip empty items */
-        if item.iqty == 0 {
-            continue;
-        }
-
-        /* Skip unknown food */
-        if !item.aware {
-            continue;
-        }
-
-        /* Skip non-food */
-        if u32::from(item.tval) != TV_FOOD && u32::from(item.tval) != TV_MUSHROOM {
+        let quantity = item.iqty;
+        let aware = item.aware;
+        let tval = u32::from(item.tval);
+        let edible = tval == TV_FOOD || tval == TV_MUSHROOM;
+        if !check_consumable(
+            Consumable::Food { quantity, aware, edible },
+            quantity != 0 && aware && edible,
+        ) {
             continue;
         }
 

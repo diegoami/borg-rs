@@ -37,6 +37,7 @@ pub(crate) mod healing_ladder;
 pub(crate) mod questor_healing;
 pub(crate) mod cleanup;
 pub(crate) mod use_items;
+pub(crate) mod consumable_attempts;
 pub(crate) mod item_maintenance;
 pub(crate) mod magic_play;
 pub(crate) mod floor_items;
@@ -305,6 +306,7 @@ enum Entry {
     DisposalRank,
     CleanupCheck,
     UseCheck,
+    ConsumableCheck,
     UseOrder,
     UsePlan,
     MaintenanceCheck,
@@ -581,6 +583,7 @@ const ENTRIES: &[Entry] = &[
     Entry::DisposalRank,
     Entry::CleanupCheck,
     Entry::UseCheck,
+    Entry::ConsumableCheck,
     Entry::UseOrder,
     Entry::UsePlan,
     Entry::MaintenanceCheck,
@@ -859,6 +862,7 @@ impl Entry {
             Self::DisposalRank => "disposal_rank",
             Self::CleanupCheck => "cleanup_check",
             Self::UseCheck => "use_check",
+            Self::ConsumableCheck => "consumable_check",
             Self::UseOrder => "use_order",
             Self::UsePlan => "use_plan",
             Self::MaintenanceCheck => "maintenance_check",
@@ -2829,4 +2833,8 @@ pub(crate) fn buying_strategy(input: buying_strategy::Settings, native: buying_s
 
 pub(crate) fn buying_strategy_check(input: buying_strategy::Check, native: bool) -> bool {
     decide(Entry::BuyingStrategyCheck, native, || input.matches(), || format!("\"{input:?}\""))
+}
+
+pub(crate) fn consumable_check(input: consumable_attempts::Check, native: bool) -> bool {
+    decide(Entry::ConsumableCheck, native, || input.matches(), || format!("\"{input:?}\""))
 }

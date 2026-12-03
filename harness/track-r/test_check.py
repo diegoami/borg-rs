@@ -8,7 +8,7 @@ from types import SimpleNamespace
 import unittest
 
 from check import (ARMS, DUNGEON_PHASE_ACTIONS, EFFECTS_LOG, ENTRIES, SAVED_EFFECTS, STREAMS, Build, comparison,
-                   coverage_entries, missing_escape_stages, saved_outcome, zoo_paths)
+                   coverage_entries, cure_receipt, missing_escape_stages, saved_outcome, zoo_paths)
 
 
 class GateTests(unittest.TestCase):
@@ -483,6 +483,17 @@ class GateTests(unittest.TestCase):
         self.assertFalse(self.gate())
         report = json.loads((self.output / "comparison.json").read_text())
         self.assertTrue(any("invalid emergency mana resolution" in row for row in report["failures"]))
+
+    def test_recovery_accepts_only_a_draw_for_the_next_critical_treatment(self):
+        draw = {"event": "critical_potion_roll", "draw": 30}
+        treatment = {"event": "treatment", "treatment": "CureCritical { force: false }", "succeeded": False}
+        end = {"event": "end_cure", "succeeded": False}
+        counts = {"critical_potion_roll": 0}
+        self.assertFalse(cure_receipt(iter((draw, treatment, end)), "fixture", counts))
+        self.assertEqual(counts["critical_potion_roll"], 1)
+        other = {**treatment, "treatment": "Quaff(Healing)"}
+        with self.assertRaisesRegex(ValueError, "invalid recovery treatment order"):
+            cure_receipt(iter((draw, other, end)), "fixture", counts)
 
     def test_recovery_stops_after_first_successful_treatment(self):
         for arm in ARMS[1:]:
