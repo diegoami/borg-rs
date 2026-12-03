@@ -333,7 +333,7 @@ pub fn borg_race_name(r_idx: i32) -> &'static CStr {
     }
 
     // "player ghosts"
-    if r_idx >= i32::from(engine::z_info().r_max) - 1 {
+    if r_idx >= i32::from(crate::knowledge::z_info().r_max) - 1 {
         return c"player ghost";
     }
 
@@ -600,7 +600,7 @@ fn borg_follow_kill_aux(st: &BorgState, i: usize, y: i32, x: i32) -> bool {
     let d = crate::knowledge::distance(st.borg.c, loc { x, y });
 
     // Too far away
-    if d > i32::from(engine::z_info().max_sight) {
+    if d > i32::from(crate::knowledge::z_info().max_sight) {
         return false;
     }
 
@@ -739,8 +739,8 @@ pub fn borg_follow_kill(st: &mut BorgState, i: i32) {
     // Scan locations
     for j in 0..8 {
         // Access offset
-        let dx = i32::from(engine::ddx_ddd(j));
-        let dy = i32::from(engine::ddy_ddd(j));
+        let dx = i32::from(crate::knowledge::ddx_ddd(j));
+        let dy = i32::from(crate::knowledge::ddy_ddd(j));
 
         // Access location
         let x = ox + dx;
@@ -1265,7 +1265,7 @@ fn search_last_le(text: &[Vec<u8>], who: &[u8]) -> usize {
 /// the "normal" names (the search finds the last matching entry, and we
 /// scan backwards over the matches). Finally, we assume a "player ghost".
 fn borg_guess_race_name(st: &BorgState, who: &[u8]) -> u32 {
-    let ghost = u32::from(engine::z_info().r_max) - 1;
+    let ghost = u32::from(crate::knowledge::z_info().r_max) - 1;
     let cdepth = st.borg.tr(BI_CDEPTH);
     let score = |i: u32| 1000 - (engine::race(i as usize).level - cdepth).abs();
     let (r_idx, notes) = guess_race_name(&st.kills, who, ghost, &score);
@@ -2037,7 +2037,7 @@ pub fn borg_flow_kill(st: &mut BorgState, viewable: bool, nearness: i32) -> bool
 
 /// The borg can take a shot from a distance (`borg_has_distance_attack`)
 fn borg_has_distance_attack(st: &mut BorgState) -> bool {
-    let max_range = i32::from(engine::z_info().max_range);
+    let max_range = i32::from(crate::knowledge::z_info().max_range);
 
     /* Donor defect (borg-rs#251): these calls only score while the simulate
      * flag the last fight decision left is set, and act when it is clear.
@@ -2537,7 +2537,7 @@ pub fn borg_flow_kill_corridor(st: &mut BorgState) -> bool {
 /// Dig a straight Tunnel to a close monster (`borg_flow_kill_direct`)
 pub fn borg_flow_kill_direct(st: &mut BorgState, twitchy: bool) -> bool {
     let mut b_i: i32 = -1;
-    let mut b_d = i32::from(engine::z_info().max_sight);
+    let mut b_d = i32::from(crate::knowledge::z_info().max_sight);
 
     // Assume we need to dig granite
     if !borg_flow::borg_can_dig(st, false, FEAT_GRANITE as u8) {
@@ -2652,7 +2652,7 @@ pub fn borg_near_monster_type(st: &mut BorgState, dist: i32) {
         }
 
         // "player ghosts"
-        if i32::from(kill.r_idx) >= i32::from(engine::z_info().r_max) - 1 {
+        if i32::from(kill.r_idx) >= i32::from(crate::knowledge::z_info().r_max) - 1 {
             continue;
         }
 
@@ -2897,8 +2897,8 @@ pub fn borg_shoot_scoot_safe(st: &BorgState, emergency: i32, turns: i32, b_p: i3
     // scan the adjacent grids for an awake monster
     for i in 0..8 {
         // Grid in that direction
-        let x = st.borg.c.x + i32::from(engine::ddx_ddd(i));
-        let y = st.borg.c.y + i32::from(engine::ddy_ddd(i));
+        let x = st.borg.c.x + i32::from(crate::knowledge::ddx_ddd(i));
+        let y = st.borg.c.y + i32::from(crate::knowledge::ddy_ddd(i));
 
         // Access the grid, obtain the monster
         let ag_kill = st.cave.grid(x, y).kill;
@@ -3022,7 +3022,7 @@ pub fn borg_shoot_scoot_safe(st: &BorgState, emergency: i32, turns: i32, b_p: i3
             // Access the grid, obtain the monster
             let ag_kill = st
                 .cave
-                .grid(x + i32::from(engine::ddx_ddd(u)), y + i32::from(engine::ddy_ddd(u)))
+                .grid(x + i32::from(crate::knowledge::ddx_ddd(u)), y + i32::from(crate::knowledge::ddy_ddd(u)))
                 .kill;
             let kill = &st.kills.kills[usize::from(ag_kill)];
 
@@ -3148,7 +3148,7 @@ fn note_monster_id(st: &mut BorgState, name: &[u8], ridx: u32) {
 /// Build the sorted unique and normal name tables
 /// (`borg_init_monster_names`), and note the race ids used in the code.
 fn borg_init_monster_names(st: &mut BorgState) {
-    let r_max = u32::from(engine::z_info().r_max.wrapping_sub(1));
+    let r_max = u32::from(crate::knowledge::z_info().r_max.wrapping_sub(1));
 
     // *** Parse "unique" monster names ***
     let mut text: Vec<Vec<u8>> = Vec::new();
@@ -3236,7 +3236,7 @@ pub fn borg_init_flow_kill(st: &mut BorgState) {
     // Array of monsters
     st.kills.kills = vec![BorgKill::BLANK; KILLS_MAX];
 
-    let r_max = usize::from(engine::z_info().r_max);
+    let r_max = usize::from(crate::knowledge::z_info().r_max);
 
     // Count racial appearances
     st.kills.race_count = vec![0; r_max];

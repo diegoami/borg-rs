@@ -335,7 +335,7 @@ impl Stock {
     /// read them, the pack, and the Home, with `borg_object_similar` as
     /// the stacking predicate.
     pub fn of(st: &BorgState) -> Self {
-        let pack_slots = usize::from(crate::engine::z_info().pack_size);
+        let pack_slots = usize::from(crate::knowledge::z_info().pack_size);
         let shops: Vec<&[borg_item]> = st.store.shops.iter().map(|s| s.ware.as_slice()).collect();
         let home: &[borg_item] = st
             .store

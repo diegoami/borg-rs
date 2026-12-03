@@ -504,7 +504,7 @@ pub fn audit(st: &BorgState, journey: Journey, model: &Model) {
     let ctx = Context { st, journey, lantern: light.iqty > 0 && i32::from(light.sval) == st.item_val.sv_light_lantern
         && !crate::knowledge::flag_has(&light.flags, crate::headers::list_object_flags_h::OF_NO_FUEL as i32) };
     let _ = writeln!(file, "{{\"hypothetical_known_items\":1,\"class\":{},\"level\":{},\"curves\":{:?}}}", st.borg.tr(BI_CLASS), journey.level, model.curves);
-    for kind in 1..usize::from(engine::z_info().k_max) {
+    for kind in 1..usize::from(crate::knowledge::z_info().k_max) {
         let k = engine::kind(kind);
         if k.name.is_null() { continue; }
         let mut item = crate::borg_item::blank_item();
@@ -516,7 +516,7 @@ pub fn audit(st: &BorgState, journey: Journey, model: &Model) {
         item.flags = k.flags;
         if matches!(k.tval as u32, TV_WAND | TV_STAFF) { item.pval = engine::kind_value_average(k.charge) as i16; }
         if k.tval as u32 == TV_LIGHT {
-            item.timeout = if k.sval == st.item_val.sv_light_torch { engine::z_info().fuel_torch } else { engine::z_info().fuel_lamp } as i16;
+            item.timeout = if k.sval == st.item_val.sv_light_torch { crate::knowledge::z_info().fuel_torch } else { crate::knowledge::z_info().fuel_lamp } as i16;
         }
         let units = supplies(&item, &ctx, (0, 0));
         let units_json = units.iter().map(|(id, n)| format!("[{id},{n}]")).collect::<Vec<_>>().join(",");

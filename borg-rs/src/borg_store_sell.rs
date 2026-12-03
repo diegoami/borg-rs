@@ -96,12 +96,12 @@ impl Default for StoreSellState {
 
 /// `z_info->store_inven_max`
 fn store_inven_max() -> i32 {
-    i32::from(engine::z_info().store_inven_max)
+    i32::from(crate::knowledge::z_info().store_inven_max)
 }
 
 /// `z_info->pack_size`
 fn pack_size() -> i32 {
-    i32::from(engine::z_info().pack_size)
+    i32::from(crate::knowledge::z_info().pack_size)
 }
 
 /// `INVEN_TOTAL`
@@ -1003,7 +1003,7 @@ fn borg_think_shop_sell_useless_in(st: &mut BorgState, tr: &mut crate::borg_trai
     let mut b_c: i32 = 30001;
 
     // Check each shop
-    for k in 0..(i32::from(engine::z_info().store_max) - 1) {
+    for k in 0..(i32::from(crate::knowledge::z_info().store_max) - 1) {
         // Skip "full" shops
         if st.store.shops[k as usize].ware[icky].iqty != 0 {
             continue;
@@ -1367,7 +1367,7 @@ fn borg_count_sell_in(st: &mut BorgState, tr: &mut crate::borg_trait::Trials) ->
 pub fn borg_init_store_sell(st: &mut BorgState) {
     borg_free_store_sell(st);
 
-    let sim = usize::from(engine::z_info().store_inven_max);
+    let sim = usize::from(crate::knowledge::z_info().store_inven_max);
     st.store_sell.test_item = vec![0; sim];
     st.store_sell.best_item = vec![0; sim];
 }

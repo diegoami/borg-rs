@@ -859,8 +859,8 @@ fn borg_cmd_flow(st: &mut BorgState) {
         // Look around
         for i in 0..8 {
             // Grid in that direction
-            let x = false_x + i32::from(engine::ddx_ddd(i));
-            let y = false_y + i32::from(engine::ddy_ddd(i));
+            let x = false_x + i32::from(crate::knowledge::ddx_ddd(i));
+            let y = false_y + i32::from(crate::knowledge::ddy_ddd(i));
 
             // Flow cost at that grid (panics off the map, where C reads
             // outside the array)
@@ -890,8 +890,8 @@ fn borg_cmd_flow(st: &mut BorgState) {
         // Try it
         if b_i >= 0 {
             // Access the location
-            let x = false_x + i32::from(engine::ddx_ddd(b_i as usize));
-            let y = false_y + i32::from(engine::ddy_ddd(b_i as usize));
+            let x = false_x + i32::from(crate::knowledge::ddx_ddd(b_i as usize));
+            let y = false_y + i32::from(crate::knowledge::ddy_ddd(b_i as usize));
 
             // Display
             engine::print_rel(b'*', COLOUR_RED, y, x);
@@ -1254,7 +1254,7 @@ fn borg_cmd_has(st: &mut BorgState) {
         return;
     }
 
-    let z = engine::z_info();
+    let z = crate::knowledge::z_info();
     let (what, mut item, to) = match cmd {
         b'a' | b'A' => (HasWhat::Any, 0, i32::from(z.k_max)),
         b'i' | b'I' => (HasWhat::Inven, 0, i32::from(z.pack_size)),
@@ -1328,7 +1328,7 @@ fn borg_cmd_version(st: &mut BorgState) {
 /// (`borg_cmd_object_desc`).
 fn borg_cmd_object_desc(st: &mut BorgState) {
     // use this item
-    let n = engine::get_quantity(st, c"Which item?", i32::from(engine::z_info().pack_size));
+    let n = engine::get_quantity(st, c"Which item?", i32::from(crate::knowledge::z_info().pack_size));
 
     // find all items currently in use
     crate::borg_item::borg_find_all_items(st);

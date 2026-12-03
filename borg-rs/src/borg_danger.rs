@@ -231,7 +231,7 @@ fn rf(kill: &BorgKill, flag: u32) -> bool {
 
 /// `INVEN_LIGHT` (`z_info->pack_size + 5`)
 fn inven_light() -> usize {
-    usize::from(engine::z_info().pack_size) + 5
+    usize::from(crate::knowledge::z_info().pack_size) + 5
 }
 
 /// Does protection from evil work against this monster?
@@ -275,7 +275,7 @@ fn borg_danger_physical(
     if kill.r_idx == 0 {
         return 1000;
     }
-    if i32::from(kill.r_idx) >= i32::from(engine::z_info().r_max) - 1 {
+    if i32::from(kill.r_idx) >= i32::from(crate::knowledge::z_info().r_max) - 1 {
         return 1000;
     }
 
@@ -284,7 +284,7 @@ fn borg_danger_physical(
     let half = !flags.attacking && pfe;
 
     // Analyze each physical attack
-    for k in 0..usize::from(engine::z_info().mon_blows_max) {
+    for k in 0..usize::from(crate::knowledge::z_info().mon_blows_max) {
         let mut z: i32 = 0;
 
         // Extract the attack infomation
@@ -885,7 +885,7 @@ fn borg_danger_spell(
     if kill.r_idx == 0 {
         return 1000;
     }
-    if i32::from(kill.r_idx) >= i32::from(engine::z_info().r_max) - 1 {
+    if i32::from(kill.r_idx) >= i32::from(crate::knowledge::z_info().r_max) - 1 {
         return 1000;
     }
 
@@ -2196,7 +2196,7 @@ fn danger_one_kill(
     }
 
     // "player ghosts"
-    if i32::from(kill.r_idx) >= i32::from(engine::z_info().r_max) - 1 {
+    if i32::from(kill.r_idx) >= i32::from(crate::knowledge::z_info().r_max) - 1 {
         return 100;
     }
 
@@ -2397,8 +2397,8 @@ fn danger_one_kill(
         // action.
         for ii in 0..8 {
             // Obtain a grid to which the monster might move
-            let y_temp = y9 + i32::from(engine::ddy_ddd(ii));
-            let x_temp = x9 + i32::from(engine::ddx_ddd(ii));
+            let y_temp = y9 + i32::from(crate::knowledge::ddy_ddd(ii));
+            let x_temp = x9 + i32::from(crate::knowledge::ddx_ddd(ii));
 
             // Check for legality
             if !engine::square_in_bounds_fully(x_temp, y_temp) {
@@ -2471,7 +2471,7 @@ fn danger_one_kill(
     }
 
     // Verify distance
-    if borg_distance(y9, x9, y, x) > i32::from(engine::z_info().max_range) {
+    if borg_distance(y9, x9, y, x) > i32::from(crate::knowledge::z_info().max_range) {
         v2 = 0;
     }
 
@@ -2512,8 +2512,8 @@ fn danger_one_kill(
         // action.
         for ii in 0..8 {
             // Obtain a grid to which the monster might move
-            let y_temp = y9 + i32::from(engine::ddy_ddd(ii));
-            let x_temp = x9 + i32::from(engine::ddx_ddd(ii));
+            let y_temp = y9 + i32::from(crate::knowledge::ddy_ddd(ii));
+            let x_temp = x9 + i32::from(crate::knowledge::ddx_ddd(ii));
 
             // Check for legality
             if !engine::square_in_bounds_fully(x_temp, y_temp) {

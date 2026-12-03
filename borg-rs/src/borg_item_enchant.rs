@@ -23,7 +23,6 @@ use crate::borg_item::{inven_wield, quiver_end, quiver_start};
 use crate::borg_item_decurse::{borg_decurse_any, borg_decurse_armour, borg_decurse_weapon};
 use crate::borg_item_use::{borg_activate_item, borg_read_scroll};
 use crate::borg_magic::{borg_spell_fail, borg_spell_okay_fail};
-use crate::engine;
 use crate::borg_headers::borg_h::BORG_ENCHANT_LIMIT;
 use crate::borg_headers::borg_item_h::borg_item;
 use crate::borg_headers::borg_magic_h::{
@@ -63,7 +62,7 @@ fn borg_timer(st: &BorgState, t: i32) -> i32 {
 /// Is there a pack item (`iqty` set) with one of these tvals? (The
 /// `found` scans of `borg_pick_armor` / `borg_pick_weapon`.)
 fn pack_has(st: &BorgState, tvals: &[u32]) -> bool {
-    let pack = i32::from(engine::z_info().pack_size);
+    let pack = i32::from(crate::knowledge::z_info().pack_size);
     (0..pack).any(|e| {
         let it = &st.items.items[e as usize];
         it.iqty != 0 && tvals.contains(&u32::from(it.tval))

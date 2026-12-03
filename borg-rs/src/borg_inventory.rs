@@ -65,7 +65,7 @@ pub fn borg_slot_as(_st: &BorgState, me: &Me, tval: i32, sval: i32) -> i32 {
     let items = &me.items;
 
     /* Scan the pack */
-    for i in 0..i32::from(engine::z_info().pack_size) {
+    for i in 0..i32::from(crate::knowledge::z_info().pack_size) {
         let item = &items[i as usize];
 
         /* Skip empty items */
@@ -144,7 +144,7 @@ fn deinscribe_if_marked(st: &BorgState, i: i32) {
 
 /// Cheat the quiver part of the equipment (`borg_cheat_quiver`).
 fn borg_cheat_quiver(st: &mut BorgState) {
-    let quiver_size = i32::from(engine::z_info().quiver_size);
+    let quiver_size = i32::from(crate::knowledge::z_info().quiver_size);
     for j in 0..quiver_size {
         let i = quiver_start() + j;
         st.items.items[i as usize] = blank_item();
@@ -155,7 +155,7 @@ fn borg_cheat_quiver(st: &mut BorgState) {
 
 /// Cheat the "equip" screen (`borg_equipment`), then the quiver.
 pub fn borg_equipment(st: &mut BorgState) {
-    let pack_size = i32::from(engine::z_info().pack_size);
+    let pack_size = i32::from(crate::knowledge::z_info().pack_size);
     let count = i32::from(engine::body_count()) + pack_size;
     for (j, i) in (pack_size..count).enumerate() {
         st.items.items[i as usize] = blank_item();
@@ -167,7 +167,7 @@ pub fn borg_equipment(st: &mut BorgState) {
 
 /// Cheat the "inven" screen (`borg_inventory`).
 pub fn borg_inventory(st: &mut BorgState) {
-    for i in 0..i32::from(engine::z_info().pack_size) {
+    for i in 0..i32::from(crate::knowledge::z_info().pack_size) {
         let BorgState { access, items, act, item_val, .. } = &mut *st;
         let obj = engine::inven_object(access, i as usize);
         items.items[i as usize] = blank_item();
@@ -211,7 +211,7 @@ pub fn borg_first_empty_inventory_slot(st: &BorgState) -> i32 {
 /// `borg_first_empty_inventory_slot` reading the Borg's own records from `me` (Track O, O4).
 pub fn borg_first_empty_inventory_slot_as(_st: &BorgState, me: &Me) -> i32 {
     /* PACK_SLOTS */
-    let pack_slots = i32::from(engine::z_info().pack_size) - me.borg.tr(BI_QUIVER_SLOTS);
+    let pack_slots = i32::from(crate::knowledge::z_info().pack_size) - me.borg.tr(BI_QUIVER_SLOTS);
 
     /* Find the last used slot (-1 when the pack is empty) */
     let mut i = pack_slots - 1;

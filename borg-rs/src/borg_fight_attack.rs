@@ -266,12 +266,12 @@ fn grid(st: &BorgState, x: i32, y: i32) -> BorgGrid {
 
 /// `z_info->max_range`
 fn max_range() -> i32 {
-    i32::from(engine::z_info().max_range)
+    i32::from(crate::knowledge::z_info().max_range)
 }
 
 /// `kill->r_idx >= z_info->r_max - 1` ("player ghosts").
 fn is_ghost(r_idx: u16) -> bool {
-    i32::from(r_idx) >= i32::from(engine::z_info().r_max) - 1
+    i32::from(r_idx) >= i32::from(crate::knowledge::z_info().r_max) - 1
 }
 
 /// `rf_has(r_info[r_idx].flags, flag)`
@@ -724,7 +724,7 @@ fn borg_best_mult(obj: &borg_item, r_idx: u16) -> i32 {
     let mut max_mult = 1;
 
     /* Brands */
-    for i in 1..i32::from(engine::z_info().brand_max) {
+    for i in 1..i32::from(crate::knowledge::z_info().brand_max) {
         let (resist_flag, vuln_flag, multiplier) = engine::brand_resist_vuln_multiplier(i as usize);
         if obj.iqty != 0 {
             /* Brand is on an object */
@@ -749,7 +749,7 @@ fn borg_best_mult(obj: &borg_item, r_idx: u16) -> i32 {
     }
 
     /* Slays */
-    for i in 1..i32::from(engine::z_info().slay_max) {
+    for i in 1..i32::from(crate::knowledge::z_info().slay_max) {
         let (race_flag, multiplier) = engine::slay_race_flag_multiplier(i as usize);
         if obj.iqty != 0 {
             /* Slay is on an object */
@@ -1146,8 +1146,8 @@ fn borg_launch_damage_one(st: &BorgState, sc: &mut FightScratch, i: i32, mut dam
                     /* Unique in a vault, get rid of it, clean vault */
                     /* Scan grids adjacent to monster */
                     for ii in 0..8 {
-                        let x = kill.pos.x + i32::from(engine::ddx_ddd(ii));
-                        let y = kill.pos.y + i32::from(engine::ddy_ddd(ii));
+                        let x = kill.pos.x + i32::from(crate::knowledge::ddx_ddd(ii));
+                        let y = kill.pos.y + i32::from(crate::knowledge::ddy_ddd(ii));
 
                         /* Access the grid */
                         let ag = grid(st, x, y);
@@ -1187,8 +1187,8 @@ fn borg_launch_damage_one(st: &BorgState, sc: &mut FightScratch, i: i32, mut dam
 
             /* If its touching a glyph grid, nail it. */
             for j in 0..8 {
-                let y2 = kill.pos.y + i32::from(engine::ddy_ddd(j));
-                let x2 = kill.pos.x + i32::from(engine::ddx_ddd(j));
+                let y2 = kill.pos.y + i32::from(crate::knowledge::ddy_ddd(j));
+                let x2 = kill.pos.x + i32::from(crate::knowledge::ddx_ddd(j));
 
                 /* If its touching a glyph grid, nail it. */
                 if grid(st, x2, y2).glyph {
@@ -2590,7 +2590,7 @@ fn borg_attack_aux_object_score(st: &BorgState, sc: &mut FightScratch) -> Option
     let mut b_d: i32 = -1;
 
     /* Scan the pack */
-    for k in 0..i32::from(engine::z_info().pack_size) {
+    for k in 0..i32::from(crate::knowledge::z_info().pack_size) {
         let item = st.items.items[k as usize];
 
         /* Skip empty items */
@@ -3312,7 +3312,7 @@ fn borg_attack_aux_bolt_unknown_score(st: &BorgState, sc: &mut FightScratch, dam
     let tval = if rod { TV_ROD } else { TV_WAND };
 
     /* Look for an un-id'd wand */
-    for i in 0..i32::from(engine::z_info().pack_size) {
+    for i in 0..i32::from(crate::knowledge::z_info().pack_size) {
         let item = &st.items.items[i as usize];
         if item.iqty == 0 {
             continue;

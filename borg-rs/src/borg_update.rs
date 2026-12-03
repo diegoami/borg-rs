@@ -1870,8 +1870,8 @@ fn created_traps_here(st: &mut BorgState) {
     // Mark Adjacent grids to borg as Traps
     for ii in 0..8 {
         // Grid in that direction
-        let x = st.borg.c.x + i32::from(engine::ddx_ddd(ii));
-        let y = st.borg.c.y + i32::from(engine::ddy_ddd(ii));
+        let x = st.borg.c.x + i32::from(crate::knowledge::ddx_ddd(ii));
+        let y = st.borg.c.y + i32::from(crate::knowledge::ddy_ddd(ii));
 
         let ag = *st.cave.grid(x, y);
 
@@ -2082,7 +2082,7 @@ fn new_level(st: &mut BorgState) {
     st.kills.kills[..256].fill(BorgKill::BLANK);
 
     // Forget race counters
-    let r_max = usize::from(engine::z_info().r_max);
+    let r_max = usize::from(crate::knowledge::z_info().r_max);
     st.kills.race_count[..r_max].fill(0);
 
     // Rarely, a Unique can die off screen and the borg will miss it. This
@@ -2106,7 +2106,7 @@ fn count_live_uniques(st: &mut BorgState) {
     let mut unique_depths = [0i32; 4];
 
     // Extract dead uniques and set some Prep code numbers
-    let r_max = i32::from(engine::z_info().r_max);
+    let r_max = i32::from(crate::knowledge::z_info().r_max);
     let mut u_i: u32 = 1;
     while u_i < (r_max - 1) as u32 {
         let u = u_i as usize;
@@ -2455,8 +2455,8 @@ fn spread_monster_fear(st: &mut BorgState) {
             // Check adjacent grids to monster
             for ii in 0..8 {
                 // Grid in that direction
-                let x = kill.pos.x + i32::from(engine::ddx_ddd(ii));
-                let y = kill.pos.y + i32::from(engine::ddy_ddd(ii));
+                let x = kill.pos.x + i32::from(crate::knowledge::ddx_ddd(ii));
+                let y = kill.pos.y + i32::from(crate::knowledge::ddy_ddd(ii));
 
                 // Legal grid
                 if !engine::square_in_bounds_fully(x, y) {

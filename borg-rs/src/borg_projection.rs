@@ -244,7 +244,7 @@ fn los_with(
 
 /// `z_info->max_range`
 fn max_range() -> i32 {
-    i32::from(engine::z_info().max_range)
+    i32::from(crate::knowledge::z_info().max_range)
 }
 
 /// `borg_fear_region[borg.c.y / 11][borg.c.x / 11] >= borg.avoidance / 20`

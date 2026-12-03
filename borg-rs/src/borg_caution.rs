@@ -76,7 +76,7 @@ fn borg_timer(st: &BorgState, t: BorgTime) -> BorgTime {
 
 /// `INVEN_LIGHT` (`z_info->pack_size + 5`, the light slot of `borg_items`).
 fn inven_light() -> usize {
-    usize::from(engine::z_info().pack_size) + 5
+    usize::from(crate::knowledge::z_info().pack_size) + 5
 }
 
 /// `borg.trait[BI_CURSP] = v` (the "pretend to have full mana" hacks).
@@ -882,8 +882,8 @@ fn desperate_for_stairs(st: &mut BorgState, pos_danger: i32) -> bool {
 
         // do not attempt it if an adjacent monster is faster than me
         for i in 0..8 {
-            let x = st.borg.c.x + i32::from(engine::ddx_ddd(i));
-            let y = st.borg.c.y + i32::from(engine::ddy_ddd(i));
+            let x = st.borg.c.x + i32::from(crate::knowledge::ddx_ddd(i));
+            let y = st.borg.c.y + i32::from(crate::knowledge::ddy_ddd(i));
 
             // check for bounds
             if !engine::square_in_bounds(x, y) {
@@ -983,8 +983,8 @@ fn retreat(st: &mut BorgState, pos_danger: i32, borg_surround: bool) -> bool {
             r += 1;
 
             // Simulate the step
-            y1 += i32::from(engine::ddy(d as usize));
-            x1 += i32::from(engine::ddx(d as usize));
+            y1 += i32::from(crate::knowledge::ddy(d as usize));
+            x1 += i32::from(crate::knowledge::ddx(d as usize));
 
             // Lets make one more check that we are not bouncing
             if bouncing(st, y1, x1) {
@@ -1088,8 +1088,8 @@ fn retreat(st: &mut BorgState, pos_danger: i32, borg_surround: bool) -> bool {
         let b_d = crate::borg_flow_misc::borg_goto_dir(st, st.borg.c.y, st.borg.c.x, b_y, b_x);
 
         // Set goal
-        st.borg.goal.aim_x(st.borg.c.x + i32::from(engine::ddx(b_d as usize)));
-        st.borg.goal.aim_y(st.borg.c.y + i32::from(engine::ddy(b_d as usize)));
+        st.borg.goal.aim_x(st.borg.c.x + i32::from(crate::knowledge::ddx(b_d as usize)));
+        st.borg.goal.aim_y(st.borg.c.y + i32::from(crate::knowledge::ddy(b_d as usize)));
 
         // Note
         let note = format!(
@@ -1131,8 +1131,8 @@ fn back_away(st: &mut BorgState, pos_danger: i32, borg_surround: bool) -> bool {
 
     // Attempt to find a better grid
     for i in 0..8 {
-        let x = st.borg.c.x + i32::from(engine::ddx_ddd(i));
-        let y = st.borg.c.y + i32::from(engine::ddy_ddd(i));
+        let x = st.borg.c.x + i32::from(crate::knowledge::ddx_ddd(i));
+        let y = st.borg.c.y + i32::from(crate::knowledge::ddy_ddd(i));
 
         // Cant if confused: no way to predict motion
         if st.borg.tr(BI_ISCONFUSED) != 0 {
@@ -1270,8 +1270,8 @@ fn back_away(st: &mut BorgState, pos_danger: i32, borg_surround: bool) -> bool {
         let bi = b_i as usize;
 
         // Set goal
-        st.borg.goal.aim_x(st.borg.c.x + i32::from(engine::ddx_ddd(bi)));
-        st.borg.goal.aim_y(st.borg.c.y + i32::from(engine::ddy_ddd(bi)));
+        st.borg.goal.aim_x(st.borg.c.x + i32::from(crate::knowledge::ddx_ddd(bi)));
+        st.borg.goal.aim_y(st.borg.c.y + i32::from(crate::knowledge::ddy_ddd(bi)));
 
         // Note
         let note = format!(
@@ -1281,7 +1281,7 @@ fn back_away(st: &mut BorgState, pos_danger: i32, borg_surround: bool) -> bool {
         borg_note(&st.log, &note);
 
         // Back away from danger
-        borg_execute(st, Command::Move(i32::from(engine::ddd(bi))));
+        borg_execute(st, Command::Move(i32::from(crate::knowledge::ddd(bi))));
 
         // Reset my Movement and Flow Goals
         st.borg.goal.forget();

@@ -165,7 +165,7 @@ pub fn borg_surrounded_notes(st: &BorgState, notes: &mut Notes) -> bool {
     let mut monsters = 0;
     let mut adjacent_monsters = 0;
 
-    let r_max = i32::from(engine::z_info().r_max);
+    let r_max = i32::from(crate::knowledge::z_info().r_max);
 
     // Evaluate the local monsters
     for i in 1..i32::from(st.kills.nxt) {
@@ -227,8 +227,8 @@ pub fn borg_surrounded_notes(st: &BorgState, notes: &mut Notes) -> bool {
 
     // Evaluate the Non Safe Grids, (walls, closed doors, traps, monsters)
     for i in 0..8 {
-        let x = st.borg.c.x + i32::from(engine::ddx_ddd(i));
-        let y = st.borg.c.y + i32::from(engine::ddy_ddd(i));
+        let x = st.borg.c.x + i32::from(crate::knowledge::ddx_ddd(i));
+        let y = st.borg.c.y + i32::from(crate::knowledge::ddy_ddd(i));
 
         // Bound check
         if !engine::square_in_bounds_fully(x, y) {
@@ -697,8 +697,8 @@ pub fn borg_escape(st: &mut BorgState, b_q: i32) -> bool {
         // Scan neighbors
         let mut glyphs = 0;
         for j in 0..8 {
-            let y = st.borg.c.y + i32::from(engine::ddy_ddd(j));
-            let x = st.borg.c.x + i32::from(engine::ddx_ddd(j));
+            let y = st.borg.c.y + i32::from(crate::knowledge::ddy_ddd(j));
+            let x = st.borg.c.x + i32::from(crate::knowledge::ddx_ddd(j));
 
             // Skip unknown grids (important)
             if st.cave.grid(x, y).glyph {

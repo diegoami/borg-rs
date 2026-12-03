@@ -414,8 +414,8 @@ fn monster_adjacent(st: &BorgState, x: i32, y: i32) -> bool {
     /* Scan the neighbors */
     for ii in 0..8 {
         /* Neighbor grid */
-        let xx = x + i32::from(engine::ddx_ddd(ii));
-        let yy = y + i32::from(engine::ddy_ddd(ii));
+        let xx = x + i32::from(crate::knowledge::ddx_ddd(ii));
+        let yy = y + i32::from(crate::knowledge::ddy_ddd(ii));
 
         /* only on legal grids */
         if !engine::square_in_bounds_fully(xx, yy) {
@@ -660,8 +660,8 @@ pub fn borg_flow_spread(
         /* Queue the "children" */
         for i in 0..8 {
             /* Neighbor grid */
-            let x = x1 + i32::from(engine::ddx_ddd(i));
-            let y = y1 + i32::from(engine::ddy_ddd(i));
+            let x = x1 + i32::from(crate::knowledge::ddx_ddd(i));
+            let y = y1 + i32::from(crate::knowledge::ddy_ddd(i));
 
             /* only on legal grids */
             if !engine::square_in_bounds_fully(x, y) {
@@ -879,8 +879,8 @@ fn close_breeder_door(st: &mut BorgState, y2: i32, x2: i32) -> bool {
     let dir = borg_flow_misc::borg_goto_dir(st, cy, cx, cy + o_y, cx + o_x);
 
     /* Obtain the destination */
-    let x = st.borg.c.x + i32::from(engine::ddx(dir as usize));
-    let y = st.borg.c.y + i32::from(engine::ddy(dir as usize));
+    let x = st.borg.c.x + i32::from(crate::knowledge::ddx(dir as usize));
+    let y = st.borg.c.y + i32::from(crate::knowledge::ddy(dir as usize));
 
     /* Set goal */
     st.borg.goal.aim_x(x);
@@ -1052,8 +1052,8 @@ fn step_closed_door(st: &mut BorgState, dir: i32) -> bool {
     /* scan the adjacent grids */
     for i in 0..8 {
         /* Grid in that direction */
-        let x = st.borg.c.x + i32::from(engine::ddx_ddd(i));
-        let y = st.borg.c.y + i32::from(engine::ddy_ddd(i));
+        let x = st.borg.c.x + i32::from(crate::knowledge::ddx_ddd(i));
+        let y = st.borg.c.y + i32::from(crate::knowledge::ddy_ddd(i));
 
         /* If monster adjacent to me and I'm weak, don't
          * even try to open the door
@@ -1145,8 +1145,8 @@ fn borg_play_step(st: &mut BorgState, y2: i32, x2: i32) -> bool {
     }
 
     /* Obtain the destination */
-    let x = st.borg.c.x + i32::from(engine::ddx(dir as usize));
-    let y = st.borg.c.y + i32::from(engine::ddy(dir as usize));
+    let x = st.borg.c.x + i32::from(crate::knowledge::ddx(dir as usize));
+    let y = st.borg.c.y + i32::from(crate::knowledge::ddy(dir as usize));
 
     /* Access the grid we are stepping on */
     let ag = *st.cave.grid(x, y);
@@ -1161,7 +1161,7 @@ fn borg_play_step(st: &mut BorgState, y2: i32, x2: i32) -> bool {
         let r_idx = i32::from(kill.r_idx);
 
         /* dead monsters or "player ghosts" */
-        if r_idx == 0 || r_idx >= i32::from(engine::z_info().r_max) - 1 {
+        if r_idx == 0 || r_idx >= i32::from(crate::knowledge::z_info().r_max) - 1 {
             return false;
         }
 
@@ -1378,8 +1378,8 @@ pub fn borg_flow_old(st: &mut BorgState, why: i32) -> bool {
     /* Try it */
     if b_i >= 0 {
         /* Access the location */
-        let x = st.borg.c.x + i32::from(engine::ddx_ddd(b_i as usize));
-        let y = st.borg.c.y + i32::from(engine::ddy_ddd(b_i as usize));
+        let x = st.borg.c.x + i32::from(crate::knowledge::ddx_ddd(b_i as usize));
+        let y = st.borg.c.y + i32::from(crate::knowledge::ddy_ddd(b_i as usize));
 
         /* Attempt motion */
         if borg_play_step(st, y, x) {
@@ -1415,8 +1415,8 @@ fn select_step(st: &BorgState) -> i32 {
     /* Look around */
     for i in 0..8 {
         /* Grid in that direction */
-        let x = st.borg.c.x + i32::from(engine::ddx_ddd(i));
-        let y = st.borg.c.y + i32::from(engine::ddy_ddd(i));
+        let x = st.borg.c.x + i32::from(crate::knowledge::ddx_ddd(i));
+        let y = st.borg.c.y + i32::from(crate::knowledge::ddy_ddd(i));
 
         /* Flow cost at that grid */
         let c = i32::from(st.flow.data_flow[y as usize][x as usize]) * 10;
@@ -1451,7 +1451,7 @@ fn select_step(st: &BorgState) -> i32 {
 
         /* Special case when digging anti-summon corridor */
         if i32::from(st.borg.goal.type_0) == GOAL_DIGGING
-            && (engine::ddx_ddd(i) == 0 || engine::ddy_ddd(i) == 0)
+            && (crate::knowledge::ddx_ddd(i) == 0 || crate::knowledge::ddy_ddd(i) == 0)
         {
             /* No straight lines */
             let (fy, fx) = st.flow.first();

@@ -24,7 +24,6 @@ use crate::borg_cave_util::borg_cave_floor_bold;
 use crate::borg_cave_view::BORG_VIEW;
 #[cfg(not(feature = "vanilla-angband"))]
 use crate::borg_projection::borg_los;
-use crate::engine;
 #[cfg(not(feature = "vanilla-angband"))]
 use crate::headers::z_type_h::loc;
 use crate::state::BorgState;
@@ -86,7 +85,7 @@ fn borg_cave_light_hack(st: &mut BorgState, y: i32, x: i32) {
 
 /// `INVEN_LIGHT` (`z_info->pack_size + 5`, the light slot of `borg_items`).
 fn inven_light() -> usize {
-    usize::from(engine::z_info().pack_size) + 5
+    usize::from(crate::knowledge::z_info().pack_size) + 5
 }
 
 /// Update the set of grids "illuminated" by the player's lite
@@ -137,7 +136,7 @@ fn collect_light(st: &mut BorgState, cy: i32, cx: i32, light: i32) {
     } else {
         (light - 1).max(0)
     };
-    let radius = radius.min(i32::from(engine::z_info().max_sight));
+    let radius = radius.min(i32::from(crate::knowledge::z_info().max_sight));
 
     for y in (cy - radius).max(0)..=(cy + radius).min(AUTO_MAX_Y - 1) {
         for x in (cx - radius).max(0)..=(cx + radius).min(AUTO_MAX_X - 1) {

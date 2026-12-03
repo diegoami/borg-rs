@@ -196,12 +196,12 @@ fn dark_here(st: &BorgState) -> bool {
 
 /// `kill->r_idx >= z_info->r_max - 1` ("player ghosts").
 fn is_ghost(r_idx: u16) -> bool {
-    i32::from(r_idx) >= i32::from(engine::z_info().r_max) - 1
+    i32::from(r_idx) >= i32::from(crate::knowledge::z_info().r_max) - 1
 }
 
 /// `z_info->max_range`
 fn max_range() -> i32 {
-    i32::from(engine::z_info().max_range)
+    i32::from(crate::knowledge::z_info().max_range)
 }
 
 /// `borg_danger(borg.c.y, borg.c.x, 1, average, false)`

@@ -60,12 +60,12 @@ const CLASS_RANGER: i32 = 7;
 
 /// `pack_slots` reading the Borg's own records from `me` (Track O, O4).
 fn pack_slots_as(_st: &BorgState, me: &Me) -> i32 {
-    i32::from(engine::z_info().pack_size) - me.borg.tr(BI_QUIVER_SLOTS)
+    i32::from(crate::knowledge::z_info().pack_size) - me.borg.tr(BI_QUIVER_SLOTS)
 }
 
 /// `z_info->pack_size`
 fn pack_size() -> i32 {
-    i32::from(engine::z_info().pack_size)
+    i32::from(crate::knowledge::z_info().pack_size)
 }
 
 /// `INVEN_TOTAL`
@@ -1284,7 +1284,7 @@ pub fn borg_dump_quiver(st: &mut BorgState) -> bool {
         max_stack - 1
     };
 
-    quiver_capacity *= i32::from(engine::z_info().quiver_size);
+    quiver_capacity *= i32::from(crate::knowledge::z_info().quiver_size);
 
     /* Scan equip */
     for i in (quiver_start()..quiver_end()).rev() {

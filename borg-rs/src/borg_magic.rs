@@ -744,7 +744,7 @@ fn borg_cheat_spell(magic: &mut MagicState, kit: &Kit, book_num: i32) {
 
 /// `(borg_items[i].tval, borg_items[i].sval)` for a pack slot.
 fn item_tval_sval(kit: &Kit, i: i32) -> (u8, u8) {
-    assert!(i >= 0 && i < i32::from(engine::z_info().pack_size));
+    assert!(i >= 0 && i < i32::from(crate::knowledge::z_info().pack_size));
     let it = &kit.items[i as usize];
     (it.tval, it.sval)
 }
@@ -763,7 +763,7 @@ pub fn borg_cheat_spells_into(st: &mut BorgState, kit: &mut Kit) {
     kit.borg.book_idx.fill(-1);
 
     // Scan the pack
-    for i in 0..i32::from(engine::z_info().pack_size) {
+    for i in 0..i32::from(crate::knowledge::z_info().pack_size) {
         let (tval, sval) = item_tval_sval(kit, i);
 
         let mut book_num = 0;

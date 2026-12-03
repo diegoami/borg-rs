@@ -674,8 +674,8 @@ pub fn borg_flow_spastic(st: &mut BorgState, bored: bool) -> bool {
         /* Count searching */
         for i in 0..9 {
             /* Extract the location */
-            let xx = cx + i32::from(engine::ddx_ddd(i));
-            let yy = cy + i32::from(engine::ddy_ddd(i));
+            let xx = cx + i32::from(crate::knowledge::ddx_ddd(i));
+            let yy = cy + i32::from(crate::knowledge::ddy_ddd(i));
 
             /* Current grid */
             let ag = st.cave.grid_mut(xx, yy);
@@ -789,8 +789,8 @@ pub fn borg_flow_spastic(st: &mut BorgState, bored: bool) -> bool {
             let mut nb = [BorgGrid::default(); 8];
             for (i, g) in nb.iter_mut().enumerate() {
                 /* Extract the location */
-                let xx = x + i32::from(engine::ddx_ddd(i));
-                let yy = y + i32::from(engine::ddy_ddd(i));
+                let xx = x + i32::from(crate::knowledge::ddx_ddd(i));
+                let yy = y + i32::from(crate::knowledge::ddy_ddd(i));
 
                 /* Get the grid contents */
                 *g = *st.cave.grid(xx, yy);
@@ -987,8 +987,8 @@ pub fn borg_flow_vault(st: &mut BorgState, nearness: i32) -> bool {
             /* Examine grids adjacent to this grid to see if there is a perma
              * wall adjacent (C bug 39: the grid is listed once per wall) */
             for i in 0..8 {
-                let b_x = x + i32::from(engine::ddx_ddd(i));
-                let b_y = y + i32::from(engine::ddy_ddd(i));
+                let b_x = x + i32::from(crate::knowledge::ddx_ddd(i));
+                let b_y = y + i32::from(crate::knowledge::ddy_ddd(i));
 
                 /* Bounds check */
                 if !engine::square_in_bounds_fully(b_x, b_y) {
@@ -1066,8 +1066,8 @@ pub fn borg_twitchy(st: &mut BorgState) -> bool {
         count -= 1;
 
         /* Set goal */
-        st.borg.goal.aim_x(st.borg.c.x + i32::from(engine::ddx(dir as usize)));
-        st.borg.goal.aim_y(st.borg.c.y + i32::from(engine::ddy(dir as usize)));
+        st.borg.goal.aim_x(st.borg.c.x + i32::from(crate::knowledge::ddx(dir as usize)));
+        st.borg.goal.aim_y(st.borg.c.y + i32::from(crate::knowledge::ddy(dir as usize)));
 
         if !engine::square_in_bounds_fully(st.borg.goal.g.x, st.borg.goal.g.y) {
             continue;
@@ -1100,8 +1100,8 @@ pub fn borg_twitchy(st: &mut BorgState) -> bool {
             }
 
             /* get the location of position + direction */
-            let lx = st.borg.c.x + i32::from(engine::ddx(dir as usize));
-            let ly = st.borg.c.y + i32::from(engine::ddy(dir as usize));
+            let lx = st.borg.c.x + i32::from(crate::knowledge::ddx(dir as usize));
+            let ly = st.borg.c.y + i32::from(crate::knowledge::ddy(dir as usize));
 
             if !engine::square_in_bounds_fully(lx, ly) {
                 dir += 1;
@@ -1201,8 +1201,8 @@ pub fn borg_goto_dir(st: &BorgState, y1: i32, x1: i32, y2: i32, x2: i32) -> i32 
     let open = |d: i32| {
         borg_cave_floor_bold(
             st,
-            y1 + i32::from(engine::ddy(d as usize)),
-            x1 + i32::from(engine::ddx(d as usize)),
+            y1 + i32::from(crate::knowledge::ddy(d as usize)),
+            x1 + i32::from(crate::knowledge::ddx(d as usize)),
         )
     };
 
@@ -1380,7 +1380,7 @@ pub fn borg_check_rest(st: &BorgState, y: i32, x: i32) -> bool {
     }
 
     /* Examine all the monsters */
-    let max_range = i32::from(engine::z_info().max_range);
+    let max_range = i32::from(crate::knowledge::z_info().max_range);
     let mut i = 1;
     while i < i32::from(st.kills.nxt) {
         let kill = st.kills.kills[i as usize];

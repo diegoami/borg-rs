@@ -216,7 +216,7 @@ pub fn borg_log_death_data(st: &BorgState) {
 ///
 /// Note that the label does NOT distinguish inven/equip.
 fn borg_index_to_label(i: i32) -> u8 {
-    let pack_size = i32::from(engine::z_info().pack_size);
+    let pack_size = i32::from(crate::knowledge::z_info().pack_size);
 
     // Indexes for "inven" are easy
     if i < pack_size {
@@ -438,7 +438,7 @@ pub fn borg_write_map(st: &mut BorgState, ask: bool) {
         );
     }
     putf(f, b"\n\n  [Character Quiver]\n\n");
-    for i in 0..i32::from(engine::z_info().quiver_size) {
+    for i in 0..i32::from(crate::knowledge::z_info().quiver_size) {
         let o_name = engine::quiver_desc(i as usize, ODESC_PREFIX | ODESC_FULL);
         putf(
             f,
@@ -450,7 +450,7 @@ pub fn borg_write_map(st: &mut BorgState, ask: bool) {
 
     // Dump the inventory
     putf(f, b"  [Character Inventory]\n\n");
-    for i in 0..i32::from(engine::z_info().pack_size) {
+    for i in 0..i32::from(crate::knowledge::z_info().pack_size) {
         let item = st.items.items[i as usize];
         let desc = c_chars(&item.desc);
 
@@ -478,7 +478,7 @@ pub fn borg_write_map(st: &mut BorgState, ask: bool) {
     // Dump the Home (page 1)
     putf(f, b"  [Home Inventory (page 1)]\n\n");
     let home = engine::store_stock_descs(BORG_HOME, ODESC_PREFIX | ODESC_FULL);
-    let max = i32::from(engine::z_info().store_inven_max);
+    let max = i32::from(crate::knowledge::z_info().store_inven_max);
     for i in 0..max / 2 {
         let letter = engine::all_letters_nohjkl(i % 12);
         putf(f, &cat(&[&chr(letter), b") ", &home[i as usize], b"\n"]));
@@ -624,7 +624,7 @@ pub fn borg_write_map(st: &mut BorgState, ask: bool) {
         f,
         format!("borg.mon.unique: {}\n", st.borg.mon.unique as i32).as_bytes(),
     );
-    let day = 10 * i64::from(engine::z_info().day_length);
+    let day = 10 * i64::from(crate::knowledge::z_info().day_length);
     if i64::from(engine::game_turn()) % day < day / 2 {
         putf(f, b"It is daytime in town.\n");
     } else {

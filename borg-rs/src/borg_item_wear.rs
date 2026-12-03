@@ -73,7 +73,7 @@ fn inven_left() -> i32 {
 
 /// `PACK_SLOTS`: the pack slots not taken by the quiver.
 fn pack_slots(st: &BorgState) -> i32 {
-    i32::from(engine::z_info().pack_size) - st.borg.tr(BI_QUIVER_SLOTS)
+    i32::from(crate::knowledge::z_info().pack_size) - st.borg.tr(BI_QUIVER_SLOTS)
 }
 
 /// `borg_timer(t)`: the turns since `t`.
@@ -1096,7 +1096,7 @@ fn borg_best_stuff_order(n: i32) -> u16 {
 
 /// `z_info->equip_slots_max`
 fn equip_slots_max() -> usize {
-    usize::from(engine::z_info().equip_slots_max)
+    usize::from(crate::knowledge::z_info().equip_slots_max)
 }
 
 /// Take one step in wearing the optimized equipment
@@ -1183,7 +1183,7 @@ fn borg_one_step_wearing_best(st: &mut BorgState, skip: i32) -> bool {
             return borg_one_step_wearing_best(st, skip + 1);
         }
 
-        let n = usize::from(engine::z_info().store_inven_max);
+        let n = usize::from(crate::knowledge::z_info().store_inven_max);
         for (i, &menu) in SHOP_MENU_ITEMS.iter().enumerate().take(n) {
             let item = &st.store.shops[BORG_HOME].ware[i];
 
@@ -1290,8 +1290,8 @@ fn borg_best_stuff_aux(
     /* Evaluate the default item */
     borg_best_stuff_aux(st, trial, n + 1, test, best, vp);
 
-    let pack_size = i32::from(engine::z_info().pack_size);
-    let total = pack_size + i32::from(engine::z_info().store_inven_max);
+    let pack_size = i32::from(crate::knowledge::z_info().pack_size);
+    let total = pack_size + i32::from(crate::knowledge::z_info().store_inven_max);
 
     /* Try other possible object combination */
     for i in 0..total {
@@ -1589,7 +1589,7 @@ pub fn borg_init_item_wear(st: &mut BorgState) {
     w.track_worn_time = 0;
     w.track_worn_name1 = vec![0; w.track_worn_size as usize];
 
-    let z = engine::z_info();
+    let z = crate::knowledge::z_info();
     if i32::from(z.equip_slots_max) + i32::from(z.pack_size) >= 100 {
         engine::msg(st, b"pack size plus equipment slots exceeds 100.  Need a rewrite of best_item code");
         st.init.init_failure = true;
