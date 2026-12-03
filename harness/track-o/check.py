@@ -220,15 +220,24 @@ def saved_outcome(attempt, save_hash, origin_turn, binary_hash):
     return stop_outcome(summary)
 
 
+def dump_contains(directory, needle):
+    """Whether the run in `directory` dumped its map (`archive/Borg.map`)
+    and the dump contains `needle`."""
+    dump = directory / "archive/Borg.map"
+    return dump.is_file() and needle in dump.read_bytes()
+
+
 def configured_controls(builds, output, jobs, cases, flags, required_message=None, contrast_flags=None,
-                        record_env=None):
+                        record_env=None, required_dump=None):
     """Fresh starts with opt-in settings. The donor must reach the opt-in path.
 
     The evidence is a message the opt-in path emits, or, where it emits none,
     a donor run of the same start without the setting that plays other keys.
     With `record_env`, that environment variable names a record file next to
     each run; the donor's must not be empty and the candidate's must be the
-    same bytes.
+    same bytes. With `required_dump`, the donor's map dump
+    (`archive/Borg.map`) must exist and contain it (the comparison then
+    checks that the candidate's dump is the same bytes).
     """
     paths = {name: {arm: output / arm / name for arm in ARMS} for name in cases}
     outcomes = {name: {} for name in paths}
@@ -282,6 +291,10 @@ def configured_controls(builds, output, jobs, cases, flags, required_message=Non
                    and required_message in (paths[name]["donor"] / "messages.log").read_bytes()]
         if not reached:
             raise ValueError(f"no donor control emitted {required_message!r}")
+    if required_dump is not None:
+        for name in cases:
+            if not dump_contains(paths[name]["donor"], required_dump):
+                raise ValueError(f"{name}: the donor's map dump is missing or lacks {required_dump!r}")
     return paths, outcomes, len(paths) * len(ARMS)
 
 
@@ -609,7 +622,8 @@ def main():
             # notes it and dumps its map (archive/Borg.map, compared below).
             cases = {"death-dump": (226104090, 0, 7, 30000)}
             paths, outcomes, planned = configured_controls(
-                builds, output, args.jobs, cases, "menu,cheat", required_message=b"# Cheating death...")
+                builds, output, args.jobs, cases, "menu,cheat", required_message=b"# Cheating death...",
+                required_dump=b"# Cheating death...")
         else:
             paths, outcomes, planned = smoke(builds, output, args.jobs)
         return 0 if comparison(paths, builds, diff, output, outcomes, planned) else 1
