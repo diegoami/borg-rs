@@ -111,14 +111,14 @@ fn enqueue_stairs(st: &mut BorgState, map: &mut crate::borg_flow::FlowMap, which
 }
 
 /// Commit the flow and take one step (the common end of the three flows).
-fn commit_and_step(st: &mut BorgState, map: &crate::borg_flow::FlowMap, who: &std::ffi::CStr, why: i32) -> bool {
+fn commit_and_step(st: &mut BorgState, map: &crate::borg_flow::FlowMap, who: &std::ffi::CStr, why: i32, rng: &mut dyn crate::rng::Draw) -> bool {
     /* Attempt to Commit the flow */
     if !borg_flow::borg_flow_commit(st, map, who, why) {
         return false;
     }
 
     /* Take one step */
-    if !borg_flow::borg_flow_old(st, why) {
+    if !borg_flow::borg_flow_old(st, why, rng) {
         return false;
     }
 
@@ -156,7 +156,7 @@ pub fn borg_flow_cost_stair(st: &mut BorgState, y: i32, x: i32, b_stair: i32) ->
 }
 
 /// Prepare to flee the level via stairs.
-pub fn borg_flow_stair_both(st: &mut BorgState, why: i32, sneak: bool) -> bool {
+pub fn borg_flow_stair_both(st: &mut BorgState, why: i32, sneak: bool, rng: &mut dyn crate::rng::Draw) -> bool {
     /* None to flow to */
     if st.stairs.less.num == 0 && st.stairs.more.num == 0 {
         return false;
@@ -187,11 +187,11 @@ pub fn borg_flow_stair_both(st: &mut BorgState, why: i32, sneak: bool) -> bool {
     /* Spread the flow */
     borg_flow::borg_flow_spread(st, &mut map, 250, false, false, false, -1, sneak);
 
-    commit_and_step(st, &map, c"stairs", why)
+    commit_and_step(st, &map, c"stairs", why, rng)
 }
 
 /// Prepare to flow towards "up" stairs.
-pub fn borg_flow_stair_less(st: &mut BorgState, why: i32, sneak: bool) -> bool {
+pub fn borg_flow_stair_less(st: &mut BorgState, why: i32, sneak: bool, rng: &mut dyn crate::rng::Draw) -> bool {
     /* forced to go up */
     if st.game.opt(OPT_birth_force_descend) {
         return false;
@@ -217,11 +217,11 @@ pub fn borg_flow_stair_less(st: &mut BorgState, why: i32, sneak: bool) -> bool {
         borg_flow::borg_flow_spread(st, &mut map, 250, false, avoid, false, -1, sneak);
     }
 
-    commit_and_step(st, &map, c"up-stairs", why)
+    commit_and_step(st, &map, c"up-stairs", why, rng)
 }
 
 /// Prepare to flow towards "down" stairs.
-pub fn borg_flow_stair_more(st: &mut BorgState, why: i32, sneak: bool, brave: bool) -> bool {
+pub fn borg_flow_stair_more(st: &mut BorgState, why: i32, sneak: bool, brave: bool, rng: &mut dyn crate::rng::Draw) -> bool {
     /* None to flow to */
     if st.stairs.more.num == 0 {
         return false;
@@ -274,7 +274,7 @@ pub fn borg_flow_stair_more(st: &mut BorgState, why: i32, sneak: bool, brave: bo
     /* Spread the flow */
     borg_flow::borg_flow_spread(st, &mut map, 250, true, false, false, -1, sneak);
 
-    commit_and_step(st, &map, c"down-stairs", why)
+    commit_and_step(st, &map, c"down-stairs", why, rng)
 }
 
 /// Note a spell cast before leaving the level and keep from resting.

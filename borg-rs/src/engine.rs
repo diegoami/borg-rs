@@ -191,7 +191,49 @@ pub(crate) fn read_game_view() -> crate::game_view::GameView {
         }).collect()
     });
     let player_flags = if race.is_some() && class.is_some() { player_flags() } else { [0; OF_SIZE] };
+    // The dice with expressions: of the kinds that have them, and of the
+    // player's class's spells.
+    let kind_dice = crate::knowledge::know()
+        .kinds
+        .iter()
+        .filter(|k| k.effect_list.iter().any(|e| e.dice == crate::knowledge::Dice::Expression))
+        .map(|k| (k.kidx as usize, live_dice(kind(k.kidx as usize).effect)))
+        .collect();
+    let spell_dice = (0..spell_flags_total()).map(|i| live_dice(spell_by_index_ref(i).effect)).collect();
+    let know = crate::knowledge::know();
+    // SAFETY: `upkeep` is NULL or allocated with the player.
+    let arena_level = unsafe { p.upkeep.as_ref().is_some_and(|u| u.arena_level) };
+    let pp: *const crate::headers::player_h::player = p;
+    // SAFETY: the callees only read the player (its timed effects and
+    // shape) and the static timed-effect table.
+    let (temporary_brands, temporary_slays, shapechanged) = unsafe {
+        (
+            (0..i32::from(know.z.brand_max)).map(|i| crate::headers::obj_slays_h::player_has_temporary_brand(pp, i)).collect(),
+            (0..i32::from(know.z.slay_max)).map(|i| crate::headers::obj_slays_h::player_has_temporary_slay(pp, i)).collect(),
+            crate::headers::player_util_h::player_is_shapechanged(pp),
+        )
+    };
+    // no_light reads the player's grid on the level.
+    // SAFETY: called only while there is a level.
+    let no_light = cave_size.is_some().then(|| unsafe { crate::headers::cave_h::no_light(crate::headers::player_h::player) });
+    let notice = (!p.upkeep.is_null() && !p.obj_k.is_null()).then(player_notice);
     crate::game_view::GameView {
+        kind_aware: (0..know.kinds.len()).map(|k| kind(k).aware).collect(),
+        temporary_brands,
+        temporary_slays,
+        arena_level,
+        shapechanged,
+        delay_factor: p.opts.delay_factor,
+        died_from: p.died_from.iter().take_while(|&&c| c != 0).map(|&c| c as u8).collect(),
+        full_name: c_array_bytes(&p.full_name),
+        notice,
+        no_light,
+        // SAFETY: plain reads of the Term pointer and the hook.
+        term: (!unsafe { crate::headers::ui_term_h::Term }.is_null()).then(term_geometry),
+        panel_hook: unsafe { headers::game_input_h::panel_contains_hook }.is_some(),
+        player_grid: p.grid,
+        objects: crate::game_view::Objects::new(Some(read_object)),
+        squares: crate::game_view::Squares::new(cave_size.is_some().then_some(read_square as fn(i32, i32) -> crate::game_view::Square)),
         opts: p.opts.opt.to_vec(),
         timed,
         pflags: p.state.pflags,
@@ -202,6 +244,8 @@ pub(crate) fn read_game_view() -> crate::game_view::GameView {
         spell_flags,
         spell_chances,
         player_flags,
+        kind_dice,
+        spell_dice,
     }
 }
 
@@ -272,32 +316,16 @@ use crate::headers::z_type_h::loc;
 use crate::knowledge::{check_flag_has, flag_has};
 
 
-/// Panel geometry of the current terminal (`Term`), as read by
-/// `borg_panel_hgt()` / `borg_panel_wid()`.
-#[derive(Clone, Copy, Debug)]
-pub struct TermGeometry {
-    /// `Term == angband_term[0]`
-    pub is_main: bool,
-    pub wid: i32,
-    pub hgt: i32,
-    pub offset_x: i32,
-    pub offset_y: i32,
-    pub row_top_map: i32,
-    pub row_bottom_map: i32,
-    pub col_map: i32,
-    pub tile_width: i32,
-    pub tile_height: i32,
-}
 
 /// Read the current terminal's geometry.
-pub fn term_geometry() -> TermGeometry {
+fn term_geometry() -> crate::game_view::TermGeometry {
     use crate::headers::ui_term_h as t;
     // SAFETY: Term and the map/tile globals are set up by the frontend
     // before the Borg runs; we only read plain values.
     unsafe {
         let term = &*t::Term;
         let mode = term.sidebar_mode as usize;
-        TermGeometry {
+        crate::game_view::TermGeometry {
             is_main: t::Term == t::angband_term[0],
             wid: term.wid,
             hgt: term.hgt,
@@ -526,18 +554,6 @@ pub fn player_died_from() -> Vec<u8> {
     d.iter().take_while(|&&c| c != 0).map(|&c| c as u8).collect()
 }
 
-/// `player->full_name` (bytes up to the NUL).
-pub fn player_full_name() -> Vec<u8> {
-    c_array_bytes(&player_ref().full_name)
-}
-
-/// `player_is_shapechanged(player)`.
-pub fn player_is_shapechanged() -> bool {
-    let p: *const crate::headers::player_h::player = player_ref();
-    // SAFETY: p is the live player; the call only reads `p->shape`.
-    unsafe { crate::headers::player_util_h::player_is_shapechanged(p) }
-}
-
 /// A copy of the game's `savefile` buffer (ui-game.c, `char savefile[1024]`).
 pub fn savefile() -> [u8; 1024] {
     // SAFETY: plain copy of a char array global; engine thread.
@@ -572,12 +588,6 @@ pub fn savefile_path_build_archive(leaf: &[u8]) {
 pub fn player_resting() -> i32 {
     // SAFETY: upkeep is allocated with the player.
     unsafe { (*player_ref().upkeep).resting }
-}
-
-/// `player->upkeep->arena_level`
-pub fn player_arena_level() -> bool {
-    // SAFETY: upkeep is allocated with the player.
-    unsafe { (*player_ref().upkeep).arena_level }
 }
 
 /// `cmd_get_nrepeats()`
@@ -689,12 +699,6 @@ pub fn kind(kind: usize) -> ObjectKind {
     unsafe { *p }
 }
 
-/// `k_info[kidx].aware`: the player knows the flavour of the kind (changes
-/// while the game runs; the knowledge table does not hold it).
-pub fn kind_aware(kidx: usize) -> bool {
-    kind(kidx).aware
-}
-
 /// `k_info[kidx].ignore` (changes while the game runs).
 pub fn kind_ignore(kidx: usize) -> u8 {
     kind(kidx).ignore
@@ -769,29 +773,13 @@ pub fn race_max_num(r_idx: usize) -> u8 {
     race(r_idx).max_num
 }
 
-/// The fields of a game monster (`struct monster`) the Borg cheats.
-#[derive(Clone, Copy, Debug)]
-pub struct MonsterView {
-    pub midx: i32,
-    pub grid: loc,
-    pub hp: i16,
-    pub maxhp: i16,
-    pub m_timed: [i16; crate::headers::list_mon_timed_h::MON_TMD_MAX as usize],
-    pub mspeed: u8,
-    /// `race->ridx`, `None` for a NULL race (an unused slot).
-    pub ridx: Option<u32>,
-    /// `attr`: the colour the monster is drawn in
-    pub attr: u8,
-    /// `mimicked_obj != NULL`: the monster mimics an object
-    pub mimics: bool,
-}
 
 /// Copy the fields of a monster.
 ///
 /// SAFETY (caller): `m` points at a `struct monster` of the current level.
-unsafe fn monster_view(m: *const crate::headers::monster_h::monster) -> MonsterView {
+unsafe fn monster_view(m: *const crate::headers::monster_h::monster) -> crate::game_view::MonsterView {
     let m = &*m;
-    MonsterView {
+    crate::game_view::MonsterView {
         midx: m.midx,
         grid: m.grid,
         hp: m.hp,
@@ -807,7 +795,7 @@ unsafe fn monster_view(m: *const crate::headers::monster_h::monster) -> MonsterV
 /// `square_monster(cave, loc(x, y))`, `None` for no monster (or a grid
 /// out of bounds: `square_monster` checks it itself, with or without
 /// NDEBUG).
-pub fn square_monster(x: i32, y: i32) -> Option<MonsterView> {
+pub fn square_monster(x: i32, y: i32) -> Option<crate::game_view::MonsterView> {
     // SAFETY: `cave` is the current level; square_monster returns NULL for
     // a grid out of bounds (its own check), else NULL or a live monster of
     // the level, whose race (if any) points into r_info.
@@ -818,7 +806,7 @@ pub fn square_monster(x: i32, y: i32) -> Option<MonsterView> {
 }
 
 /// `cave->monsters[m_idx]` (any slot, live or not).
-pub fn cave_monster(m_idx: i32) -> MonsterView {
+pub fn cave_monster(m_idx: i32) -> crate::game_view::MonsterView {
     let max = i32::from(z_info().level_monster_max);
     assert!((0..max).contains(&m_idx), "monster index {m_idx} out of range");
     // SAFETY: `cave->monsters` has z_info->level_monster_max entries
@@ -846,12 +834,6 @@ fn spell_by_index_ref(index: i32) -> &'static crate::headers::player_h::class_sp
     unsafe { &*p }
 }
 
-/// `no_light(player)`: the player's grid is not lit.
-pub fn no_light() -> bool {
-    // SAFETY: reads the player and the current level.
-    unsafe { crate::headers::cave_h::no_light(crate::headers::player_h::player) }
-}
-
 /// `all_letters_nohjkl[i]` (ui-menu.c): the menu letters without h/j/k/l
 /// (49 bytes with the NUL; panics past it, where C would read out of bounds).
 pub fn all_letters_nohjkl(i: i32) -> u8 {
@@ -868,6 +850,28 @@ pub fn all_letters(i: usize) -> u8 {
     // SAFETY: a constant array defined in ui-menu.c, declared with its C
     // length (`[c_char; 53]`); nothing writes it.
     unsafe { crate::headers::ui_menu_h::all_letters[i] as u8 }
+}
+
+/// The game's generator as the Borg's `Draw` (Track O, O8). It holds no
+/// state: each draw is the engine's `randint0`, from the generator as it
+/// is at that moment (while the Borg thinks, its simple mode on the
+/// Borg's seed; before that, and in a ^Z command, the game's own), so
+/// every draw is the one the donor made, in the same order.
+pub struct GameRng {
+    _private: (),
+}
+
+impl GameRng {
+    /// Made where a Borg entry starts (`borg.rs`) and by the ^Z commands.
+    pub(crate) fn new() -> Self {
+        GameRng { _private: () }
+    }
+}
+
+impl crate::rng::Draw for GameRng {
+    fn randint0(&mut self, m: u32) -> i32 {
+        randint0(m)
+    }
 }
 
 /// `randint0(m)` (z-rand.h): `(int32_t) Rand_div(m)` from the game RNG
@@ -952,14 +956,6 @@ pub fn player_flags() -> [u8; OF_SIZE] {
         crate::headers::player_h::player_flags(crate::headers::player_h::player, f.as_mut_ptr())
     };
     f
-}
-
-/// `player->race->el_info[elem].res_level`.
-pub fn player_race_res_level(elem: u32) -> i16 {
-    // SAFETY: the race is set at birth and points into the race table,
-    // which lives for the game.
-    let race = unsafe { &*player_ref().race };
-    race.el_info[elem as usize].res_level
 }
 
 // ---------------------------------------------------------------------------
@@ -1171,13 +1167,6 @@ pub fn player_summary() -> PlayerSummary {
         died_from: c_array_bytes(&p.died_from),
         word_recall: p.word_recall,
     }
-}
-
-/// `player->timed[idx]` (idx < TMD_MAX).
-pub fn player_timed(idx: u32) -> i16 {
-    assert!(idx < crate::headers::player_timed_h::TMD_MAX, "timed index out of range");
-    // SAFETY: timed is allocated with TMD_MAX entries with the player.
-    unsafe { *player_ref().timed.add(idx as usize) }
 }
 
 /// `player_of_has(player, flag)`: an object flag on the player.
@@ -1392,21 +1381,13 @@ pub fn store_owner_max_cost(store: usize) -> i32 {
     }
 }
 
-/// `f_info[feat].shopnum`
-pub fn feat_shopnum(feat: usize) -> u8 {
-    assert!(feat < crate::headers::cave_h::FEAT_MAX as usize, "feature out of range");
-    // SAFETY: f_info is allocated with FEAT_MAX entries when the game data
-    // is loaded (index checked).
-    unsafe { (*crate::headers::cave_h::f_info.add(feat)).shopnum }
-}
-
 /// `z_info->store_max`: the number of stores.
 pub fn store_max() -> u16 {
     z_info().store_max
 }
 
 /// `f_info[stores[store].feat].name` (bytes up to the NUL).
-pub fn store_feat_name(store: usize) -> Vec<u8> {
+fn read_store_feat_name(store: usize) -> Vec<u8> {
     assert!(store < usize::from(z_info().store_max), "store index out of range");
     // SAFETY: stores has store_max entries (checked); each store's feature
     // is a valid f_info index whose name is a NUL-terminated string set
@@ -1421,14 +1402,6 @@ pub fn store_feat_name(store: usize) -> Vec<u8> {
         assert!(!name.is_null(), "feature without a name");
         std::ffi::CStr::from_ptr(name).to_bytes().to_vec()
     }
-}
-
-/// `square_shopnum(cave, player->grid)`: the store at the player's grid,
-/// or -1.
-pub fn player_square_shopnum() -> i32 {
-    // SAFETY: `cave` is the current level and the player's grid is inside
-    // it; the call only reads the square.
-    unsafe { crate::headers::cave_h::square_shopnum(headers::cave_h::cave, player_ref().grid) }
 }
 
 // ---------------------------------------------------------------------------
@@ -1618,16 +1591,6 @@ pub fn square_isvault(x: i32, y: i32) -> bool {
     unsafe { headers::cave_h::square_isvault(headers::cave_h::cave, loc { x, y }) }
 }
 
-/// `square_isno_teleport(cave, loc(x, y))` on the current level: the
-/// grid forbids teleporting (borg-escape.c). Panics if the grid is out of
-/// bounds (the engine would read outside the level).
-pub fn square_isno_teleport(x: i32, y: i32) -> bool {
-    assert!(square_in_bounds(x, y), "grid out of bounds");
-    // SAFETY: `cave` is the current level, valid while the game runs; the
-    // grid is in bounds (checked above).
-    unsafe { headers::cave_h::square_isno_teleport(headers::cave_h::cave, loc { x, y }) }
-}
-
 /// `square_isglow(cave, loc(x, y))` on the current level. Panics if the
 /// grid is out of bounds (as `square_isvault`).
 pub fn square_isglow(x: i32, y: i32) -> bool {
@@ -1644,14 +1607,6 @@ pub fn square_islit(x: i32, y: i32) -> bool {
     // SAFETY: `cave` is the current level, valid while the game runs; the
     // grid is in bounds (checked above).
     unsafe { headers::cave_h::square_islit(headers::cave_h::cave, loc { x, y }) }
-}
-
-/// `panel_contains(y, x)` (game-input.c, `textui_panel_contains`): is the
-/// grid on the current map panel? The arguments are C `unsigned int`s (a
-/// negative value wraps, as in C).
-pub fn panel_contains(y: i32, x: i32) -> bool {
-    // SAFETY: plain call; the hook reads the main term's offsets and size.
-    unsafe { headers::game_input_h::panel_contains(y as u32, x as u32) }
 }
 
 /// `feat_is_trap_holding(feat)` (cave.c): can the terrain feature hold a
@@ -1700,6 +1655,9 @@ fn read_knowledge() -> crate::knowledge::Knowledge {
                     (!name.is_null()).then(|| CStr::from_ptr(name).to_bytes().to_vec())
                 })
                 .collect(),
+            feat_shop: (0..crate::headers::cave_h::FEAT_MAX as i32).map(|f| headers::cave_h::feat_is_shop(f)).collect(),
+            feat_shopnum: (0..crate::headers::cave_h::FEAT_MAX as usize).map(|f| (*crate::headers::cave_h::f_info.add(f)).shopnum).collect(),
+            store_feat_names: (0..usize::from(z_info().store_max)).map(read_store_feat_name).collect(),
             player_races: read_player_races(),
             classes: read_classes(),
         }
@@ -1773,6 +1731,7 @@ fn read_classes() -> Vec<crate::knowledge::PlayerClass> {
                                 sfail: s.sfail,
                                 realm_stat: (!s.realm.is_null()).then(|| (*s.realm).stat),
                                 effects,
+                                effect_list: read_effect_list(s.effect),
                             }
                         })
                         .collect(),
@@ -1820,6 +1779,7 @@ fn read_kind(kidx: usize) -> crate::knowledge::Kind {
         has_flavor: !k.flavor.is_null(),
         is_book: tval_is_book_k(kidx),
         effects: kind_effects(kidx),
+        effect_list: read_effect_list(k.effect),
         pval_average: kind_value_average(k.pval),
         charge_average: kind_value_average(k.charge),
         recharge_average: kind_recharge_average(kidx),
@@ -1899,13 +1859,6 @@ pub(crate) fn constants_for_tests() -> headers::init_h::angband_constants {
     z.day_length = 10000;
     z.feeling_need = 10;
     z
-}
-
-/// `feat_is_shop(feat)` (cave-square.c): the terrain is a shop entrance.
-pub fn feat_is_shop(feat: i32) -> bool {
-    assert!((0..crate::headers::cave_h::FEAT_MAX as i32).contains(&feat), "feature out of range");
-    // SAFETY: plain call; reads `f_info[feat]` (index checked above).
-    unsafe { headers::cave_h::feat_is_shop(feat) }
 }
 
 // ---------------------------------------------------------------------------
@@ -2162,19 +2115,6 @@ pub fn brand_resist_vuln_multiplier(i: usize) -> (i32, i32, i32) {
     (b.resist_flag, b.vuln_flag, b.multiplier)
 }
 
-/// `player_has_temporary_brand(player, idx)` (obj-slays.c).
-pub fn player_has_temporary_brand(idx: i32) -> bool {
-    // SAFETY: `player` lives for the game; the callee only reads the
-    // player's timed effects and the brand list.
-    unsafe { crate::headers::obj_slays_h::player_has_temporary_brand(crate::headers::player_h::player, idx) }
-}
-
-/// `player_has_temporary_slay(player, idx)` (obj-slays.c).
-pub fn player_has_temporary_slay(idx: i32) -> bool {
-    // SAFETY: as player_has_temporary_brand.
-    unsafe { crate::headers::obj_slays_h::player_has_temporary_slay(crate::headers::player_h::player, idx) }
-}
-
 /// `lookup_obj_property(OBJ_PROPERTY_FLAG, flag)->power`, or `None` where
 /// the lookup gives NULL.
 pub fn obj_flag_power(flag: i32) -> Option<i32> {
@@ -2217,31 +2157,48 @@ pub fn kind_recharge_average(kind: usize) -> i32 {
     unsafe { crate::headers::z_rand_h::randcalc(self::kind(kind).time, 0, crate::headers::z_rand_h::AVERAGE) }
 }
 
-/// Average effect magnitudes, read without advancing the game's RNG.
-/// The list and dice expressions belong to immutable loaded kind data.
-pub fn kind_effect_values(kind: usize, level: i32) -> Vec<(u16, i32, i64)> {
-    effect_values(self::kind(kind).effect, level)
-}
-
-pub fn spell_effect_values(index: i32, level: i32) -> Vec<(u16, i32, i64)> {
-    effect_values(spell_by_index_ref(index).effect, level)
-}
-
-fn effect_values(mut e: *const crate::headers::object_h::effect, level: i32) -> Vec<(u16, i32, i64)> {
+/// An effect list with what the game data fixes of its dice (see
+/// `knowledge::EffectEntry`).
+fn read_effect_list(mut e: *const crate::headers::object_h::effect) -> Vec<crate::knowledge::EffectEntry> {
+    use crate::knowledge::{Dice, RandomValue};
     let mut out = Vec::new();
     while !e.is_null() {
-        // SAFETY: same loaded NULL-terminated list as kind_effects; AVERAGE
-        // evaluates bound dice expressions without rolling random numbers.
+        // SAFETY: effects form a NULL-terminated list loaded at startup and
+        // kept for the game; a non-NULL `dice` is a `dice_t` (layout in
+        // z_dice_h) owned by the effect.
         unsafe {
-            let mut value = crate::headers::z_rand_h::random_value { base: 0, dice: 0, sides: 0, m_bonus: 0 };
-            let mut amount = if (*e).dice.is_null() { 0 } else {
-                crate::headers::z_dice_h::dice_evaluate((*e).dice, level,
-                    crate::headers::z_rand_h::AVERAGE, &mut value)
+            let d = (*e).dice;
+            let dice = if d.is_null() {
+                Dice::None
+            } else if (*d).ex_b || (*d).ex_x || (*d).ex_y || (*d).ex_m {
+                Dice::Expression
+            } else {
+                // dice_random_value copies b, x, y and m when no part is
+                // an expression (z-dice.c).
+                Dice::Fixed(RandomValue { base: (*d).b, dice: (*d).x, sides: (*d).y, m_bonus: (*d).m })
             };
-            if u32::from((*e).index) == crate::headers::list_effects_h::EF_TIMED_DEC && (*e).other > 0 {
-                amount = i32::from(player_timed((*e).subtype as u32)) / (*e).other;
+            out.push(crate::knowledge::EffectEntry { index: (*e).index, subtype: (*e).subtype, other: (*e).other, dice });
+            e = (*e).next;
+        }
+    }
+    out
+}
+
+/// `dice_random_value(dice, &v)` for each effect of a list whose dice have
+/// an expression, in list order.
+fn live_dice(mut e: *const crate::headers::object_h::effect) -> Vec<crate::knowledge::RandomValue> {
+    let mut out = Vec::new();
+    while !e.is_null() {
+        // SAFETY: as in read_effect_list; dice_random_value evaluates the
+        // bound expressions, which read the player and draw no random
+        // numbers, and writes `v`.
+        unsafe {
+            let d = (*e).dice;
+            if !d.is_null() && ((*d).ex_b || (*d).ex_x || (*d).ex_y || (*d).ex_m) {
+                let mut v = crate::headers::z_rand_h::random_value { base: 0, dice: 0, sides: 0, m_bonus: 0 };
+                crate::headers::z_dice_h::dice_random_value(d, &mut v);
+                out.push(crate::knowledge::RandomValue { base: v.base, dice: v.dice, sides: v.sides, m_bonus: v.m_bonus });
             }
-            out.push(((*e).index, (*e).subtype, i64::from(amount)));
             e = (*e).next;
         }
     }
@@ -2305,17 +2262,6 @@ impl FloorObject<'_> {
         }
     }
 
-    /// `obj->pval`.
-    pub fn pval(self) -> i16 {
-        // SAFETY: a live floor object (plain field read).
-        unsafe { (*self.0).pval }
-    }
-
-    /// `obj->known != NULL`.
-    pub fn has_known(self) -> bool {
-        // SAFETY: a live floor object (plain field read).
-        unsafe { !(*self.0).known.is_null() }
-    }
 }
 
 /// `borg_get_top_object(cave, loc(x, y))` (borg-flow-take.c): the first
@@ -2323,8 +2269,14 @@ impl FloorObject<'_> {
 /// (`known->notice & OBJ_NOTICE_IGNORE`) nor of an ignored kind, or `None`.
 /// An out-of-bounds grid has no pile (`square_object` checks it).
 pub fn top_floor_object(access: &Access, x: i32, y: i32) -> Option<FloorObject<'_>> {
-    use crate::headers::object_h::OBJ_NOTICE_IGNORE;
     check_access(access);
+    let o = top_floor_object_ptr(x, y);
+    (!o.is_null()).then_some(FloorObject(o, PhantomData))
+}
+
+/// The object `top_floor_object` finds, or NULL.
+fn top_floor_object_ptr(x: i32, y: i32) -> *mut object {
+    use crate::headers::object_h::OBJ_NOTICE_IGNORE;
     // SAFETY: `cave` is the current level, valid while the game runs;
     // square_object returns NULL for a grid out of bounds (its own check,
     // kept with NDEBUG), else the head of the grid's pile (or NULL). Each
@@ -2340,8 +2292,71 @@ pub fn top_floor_object(access: &Access, x: i32, y: i32) -> Option<FloorObject<'
             }
             o = (*o).next;
         }
-        (!o.is_null()).then_some(FloorObject(o, PhantomData))
+        o
     }
+}
+
+/// The engine's answer to a question about a live object (see
+/// `game_view::Objects`): the reader of `GameView::objects`. Panics where
+/// the engine accessors did (a slot or store out of range, a quantity
+/// beyond the stack, a question the object's place has no answer to).
+fn read_object(at: crate::game_view::ObjectAt, query: crate::game_view::ObjectQuery) -> Option<crate::game_view::ObjectAnswer> {
+    use crate::game_view::{ObjectAnswer::*, ObjectAt, ObjectQuery as Q};
+    // The reader runs inside a Borg entry (a record's reader is used only
+    // by the state that holds it); the handles live in this function.
+    // SAFETY: engine thread only (see `enter`); the root state exists
+    // while an entry runs, and only its `access` field is borrowed, which
+    // nothing writes.
+    let access: &Access = unsafe { &*core::ptr::addr_of!((*(*root()).state).access) };
+    match at {
+        ObjectAt::Ware(shop, slot) => store_stock(access, shop).get(slot).map(|o| match query {
+            Q::CarryCapacity => Number(o.carry_capacity()),
+            Q::QuiverStackRoom => Number(o.quiver_stack_room()),
+            Q::MergeCapacity => Number(o.merge_capacity()),
+            Q::SaleQuote { shop, quantity } => Number(o.sale_quote(shop, quantity)),
+            Q::PurchaseQuote => Number(o.purchase_quote(shop)),
+            Q::LearningKey => panic!("borg-rs: a ware has no learning key"),
+        }),
+        ObjectAt::Pack(_) | ObjectAt::Equip(_) | ObjectAt::Quiver(_) => {
+            let o = match at {
+                ObjectAt::Pack(i) => inven_object(access, i),
+                ObjectAt::Equip(i) => equip_object(access, i),
+                ObjectAt::Quiver(i) => quiver_object(access, i),
+                ObjectAt::Ware(..) => unreachable!(),
+            };
+            o.map(|o| match query {
+                Q::SaleQuote { shop, quantity } => Number(o.sale_quote(shop, quantity)),
+                Q::LearningKey => Key(object_learning_key(o)),
+                q => panic!("borg-rs: {q:?} is asked of wares only"),
+            })
+        }
+    }
+}
+
+/// What the Borg reads of the grid at `(x, y)` of the current level (see
+/// `game_view::Square`): the reader of `GameView::squares`.
+fn read_square(x: i32, y: i32) -> crate::game_view::Square {
+    let grid = loc { x, y };
+    // SAFETY: `cave` is the current level (the reader is only supplied
+    // while there is one), valid while the game runs; the accessors read
+    // an in-bounds grid (checked).
+    let flags = square_in_bounds(x, y).then(|| unsafe {
+        let c = headers::cave_h::cave;
+        crate::game_view::SquareFlags {
+            vault: headers::cave_h::square_isvault(c, grid),
+            no_teleport: headers::cave_h::square_isno_teleport(c, grid),
+            glow: headers::cave_h::square_isglow(c, grid),
+            lit: headers::cave_h::square_islit(c, grid),
+            feat: (*headers::cave_h::square(c, grid)).feat,
+            shopnum: headers::cave_h::square_shopnum(c, grid),
+        }
+    });
+    let o = top_floor_object_ptr(x, y);
+    // SAFETY: a live floor object (plain field reads).
+    let floor = (!o.is_null()).then(|| unsafe {
+        crate::game_view::FloorTop { pval: (*o).pval, has_known: !(*o).known.is_null() }
+    });
+    crate::game_view::Square { flags, floor }
 }
 
 
@@ -2350,6 +2365,28 @@ pub fn top_floor_object(access: &Access, x: i32, y: i32) -> Option<FloorObject<'
 
 /// `do_cmd_redraw()`: redraw the whole screen (signals events: lends the
 /// state).
+/// The game's screen as the Borg's `Screen` (Track O, O7): each request is
+/// the engine call the donor made at that point.
+pub struct GameScreen {
+    _private: (),
+}
+
+impl GameScreen {
+    /// Made where a Borg entry starts (`borg.rs`).
+    pub(crate) fn new() -> Self {
+        GameScreen { _private: () }
+    }
+}
+
+impl crate::screen::Screen for GameScreen {
+    fn delay(&mut self, msec: i32) {
+        term_xtra(TERM_XTRA_DELAY, msec);
+    }
+    fn redraw(&mut self, st: &mut BorgState) {
+        do_cmd_redraw(st);
+    }
+}
+
 pub fn do_cmd_redraw(st: &mut BorgState) {
     // SAFETY: plain call on the engine thread.
     lend(st, || unsafe { crate::headers::ui_command_h::do_cmd_redraw() })
@@ -2460,11 +2497,6 @@ pub fn player_lazymove_delay() -> u8 {
 pub fn set_player_lazymove_delay(v: u8) {
     // SAFETY: `player` is allocated at startup; single-threaded write.
     unsafe { (*crate::headers::player_h::player).opts.lazymove_delay = v }
-}
-
-/// `player->opts.delay_factor`
-pub fn player_delay_factor() -> u8 {
-    player_ref().opts.delay_factor
 }
 
 /// `player->opts.delay_factor = v`
@@ -3037,41 +3069,15 @@ pub fn blow_method_texts() -> Vec<(i32, Vec<Option<Vec<u8>>>)> {
 // ---------------------------------------------------------------------------
 // The player as borg-trait.c reads it
 
-/// The player fields that borg-trait.c reads (`borg_notice_player`,
-/// `borg_notice_equipment`), copied.
-#[derive(Clone, Copy, Debug)]
-pub struct PlayerNotice {
-    pub lev: i16,
-    pub max_lev: i16,
-    pub total_winner: u16,
-    pub exp: i32,
-    pub max_exp: i32,
-    pub depth: i16,
-    pub max_depth: i16,
-    pub au: i32,
-    pub word_recall: i16,
-    pub chp: i16,
-    pub mhp: i16,
-    pub csp: i16,
-    pub msp: i16,
-    pub stat_cur: [i16; 5],
-    pub stat_max: [i16; 5],
-    /// `player->player_hp` (hit points per level)
-    pub player_hp: [i16; 50],
-    /// `player->upkeep->new_spells`
-    pub new_spells: i32,
-    /// `player->obj_k->modifiers` (the modifier runes the player knows)
-    pub obj_k_modifiers: [i16; 16],
-}
 
 /// Read the player fields of `PlayerNotice`.
-pub fn player_notice() -> PlayerNotice {
+fn player_notice() -> crate::game_view::PlayerNotice {
     let p = player_ref();
     assert!(!p.upkeep.is_null() && !p.obj_k.is_null(), "player not set up");
     // SAFETY: `upkeep` and `obj_k` are allocated with the player (checked
     // non-NULL above) and live for the game.
     let (new_spells, obj_k_modifiers) = unsafe { ((*p.upkeep).new_spells, (*p.obj_k).modifiers) };
-    PlayerNotice {
+    crate::game_view::PlayerNotice {
         lev: p.lev,
         max_lev: p.max_lev,
         total_winner: p.total_winner,

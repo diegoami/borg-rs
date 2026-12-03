@@ -46,7 +46,6 @@ use crate::borg_projection::{
     borg_target,
 };
 use crate::borg_update::Detect;
-use crate::engine;
 use crate::borg_headers::borg_danger_h::*;
 use crate::borg_headers::borg_fight_attack_h::*;
 use crate::borg_headers::borg_item_h::borg_item;
@@ -307,8 +306,8 @@ fn cant_aim(st: &BorgState) -> bool {
 
 /// "Paranoia": `borg_simulate && randint0(100) < pct` (the RNG is drawn
 /// only while simulating).
-fn paranoia(sc: &FightScratch, pct: i32) -> bool {
-    sc.roll_paranoia && engine::randint0(100) < pct
+fn paranoia(sc: &FightScratch, pct: i32, rng: &mut dyn crate::rng::Draw) -> bool {
+    sc.roll_paranoia && rng.randint0(100) < pct
 }
 
 /// "Not if low on food": no food, weak and able to cure it by magic.
@@ -719,7 +718,7 @@ fn borg_attack_aux_thrust_score(st: &BorgState, _sc: &mut FightScratch) -> Optio
 /// The best brand/slay multiplier of an object (or of the player's
 /// temporary brands and slays for an empty slot) against a race
 /// (`borg_best_mult`, adapted from player_attack.c make_ranged_shot()).
-fn borg_best_mult(obj: &borg_item, r_idx: u16) -> i32 {
+fn borg_best_mult(game: &crate::game_view::GameView, obj: &borg_item, r_idx: u16) -> i32 {
     let flags = &crate::knowledge::race(usize::from(r_idx)).flags;
     let mut max_mult = 1;
 
@@ -733,7 +732,7 @@ fn borg_best_mult(obj: &borg_item, r_idx: u16) -> i32 {
             }
         } else {
             /* Temporary brand */
-            if !engine::player_has_temporary_brand(i) {
+            if !game.has_temporary_brand(i) {
                 continue;
             }
         }
@@ -758,7 +757,7 @@ fn borg_best_mult(obj: &borg_item, r_idx: u16) -> i32 {
             }
         } else {
             /* Temporary slay */
-            if !engine::player_has_temporary_slay(i) {
+            if !game.has_temporary_slay(i) {
                 continue;
             }
         }
@@ -893,8 +892,8 @@ fn borg_launch_damage_one(st: &BorgState, sc: &mut FightScratch, i: i32, mut dam
         BORG_ATTACK_MISSILE => {}
 
         BORG_ATTACK_ARROW => {
-            let mut mult = borg_best_mult(&bow, r);
-            mult = mult.max(borg_best_mult(&ammo, r));
+            let mut mult = borg_best_mult(&st.game, &bow, r);
+            mult = mult.max(borg_best_mult(&st.game, &ammo, r));
             dam *= mult;
             /* don't point blank non-uniques */
             if cur_dis == 1 && !rf(r, RF_UNIQUE) {
@@ -1590,13 +1589,13 @@ fn borg_launch_destroy_stuff(st: &BorgState, ag: &BorgGrid, typ: i32) -> i32 {
     match typ as u32 {
         BORG_ATTACK_ACID => {
             /* rings/boots cost extra (might be speed!) */
-            if k_ptr.tval == TV_BOOTS as i32 && !engine::kind_aware(take.kidx as usize) {
+            if k_ptr.tval == TV_BOOTS as i32 && !st.game.kind_aware(take.kidx as usize) {
                 return 20;
             }
         }
         BORG_ATTACK_ELEC => {
             /* rings/boots cost extra (might be speed!) */
-            if k_ptr.tval == TV_RING as i32 && !engine::kind_aware(take.kidx as usize) {
+            if k_ptr.tval == TV_RING as i32 && !st.game.kind_aware(take.kidx as usize) {
                 return 20;
             }
             if k_ptr.tval == TV_RING as i32 && k_ptr.sval == iv.sv_ring_speed {
@@ -1605,7 +1604,7 @@ fn borg_launch_destroy_stuff(st: &BorgState, ag: &BorgGrid, typ: i32) -> i32 {
         }
         BORG_ATTACK_FIRE => {
             /* rings/boots cost extra (might be speed!) */
-            if k_ptr.tval == TV_BOOTS as i32 && !engine::kind_aware(take.kidx as usize) {
+            if k_ptr.tval == TV_BOOTS as i32 && !st.game.kind_aware(take.kidx as usize) {
                 return 20;
             }
         }
@@ -1613,7 +1612,7 @@ fn borg_launch_destroy_stuff(st: &BorgState, ag: &BorgGrid, typ: i32) -> i32 {
             if k_ptr.tval == TV_POTION as i32 {
                 let need = &st.borg.need_statgain;
                 /* Extra penalty for cool potions */
-                if !engine::kind_aware(take.kidx as usize)
+                if !st.game.kind_aware(take.kidx as usize)
                     || k_ptr.sval == iv.sv_potion_healing
                     || k_ptr.sval == iv.sv_potion_star_healing
                     || k_ptr.sval == iv.sv_potion_life
@@ -1695,8 +1694,8 @@ fn borg_launch_bolt_at_location(
     ammo_location: i32,
 ) -> i32 {
     /* Extract panel */
-    let q_x = st.core.w_x / borg_panel_wid();
-    let q_y = st.core.w_y / borg_panel_hgt();
+    let q_x = st.core.w_x / borg_panel_wid(&st.game);
+    let q_y = st.core.w_y / borg_panel_hgt(&st.game);
 
     /* Reset damage */
     let mut n = 0;
@@ -2068,8 +2067,8 @@ fn borg_launch_arc_at_location(st: &BorgState, sc: &mut FightScratch, y: i32, x:
     let mut path_grids = [loc { x: 0, y: 0 }; 256];
 
     /* Extract panel */
-    let q_x = st.core.w_x / borg_panel_wid();
-    let q_y = st.core.w_y / borg_panel_hgt();
+    let q_x = st.core.w_x / borg_panel_wid(&st.game);
+    let q_y = st.core.w_y / borg_panel_hgt(&st.game);
 
     /* Reset damage */
     let mut n = 0;
@@ -2724,9 +2723,10 @@ pub fn borg_attack_aux_spell_bolt(
     typ: i32,
     max_range: i32,
     is_arc: bool,
+    rng: &mut dyn crate::rng::Draw,
 ) -> i32 {
     let mut sc = FightScratch::performing(st);
-    let scored = borg_attack_aux_spell_bolt_score(st, &mut sc, spell, rad, dam, typ, max_range, is_arc);
+    let scored = borg_attack_aux_spell_bolt_score(st, &mut sc, spell, rad, dam, typ, max_range, is_arc, rng);
     sc.end_performing(st);
     let Some((_, (b_n, ))) = scored else {
         return 0;
@@ -2759,6 +2759,7 @@ pub(crate) fn borg_attack_aux_spell_bolt_score(
     typ: i32,
     max_range: i32,
     is_arc: bool,
+    rng: &mut dyn crate::rng::Draw,
 ) -> Option<(i32, (i32, ))> {
     /* No firing while blind, confused, or hallucinating */
     if cant_aim(st) {
@@ -2769,7 +2770,7 @@ pub(crate) fn borg_attack_aux_spell_bolt_score(
     if sc.roll_paranoia
         && ((tr(st, BI_CLASS) != CLASS_MAGE && tr(st, BI_CLASS) != CLASS_NECROMANCER)
             && tr(st, BI_CLEVEL) <= 2)
-        && engine::randint0(100) < 1
+        && rng.randint0(100) < 1
     {
         return None;
     }
@@ -2987,9 +2988,9 @@ fn borg_attack_aux_spell_bolt_reserve_score(
 
 /// Simulate/Apply the optimal result of using a "dispel" attack spell
 /// (`borg_attack_aux_spell_dispel`).
-fn borg_attack_aux_spell_dispel(st: &mut BorgState, spell: borg_spells, dam: i32, typ: i32) -> i32 {
+fn borg_attack_aux_spell_dispel(st: &mut BorgState, spell: borg_spells, dam: i32, typ: i32, rng: &mut dyn crate::rng::Draw) -> i32 {
     let mut sc = FightScratch::performing(st);
-    let scored = borg_attack_aux_spell_dispel_score(st, &mut sc, spell, dam, typ);
+    let scored = borg_attack_aux_spell_dispel_score(st, &mut sc, spell, dam, typ, rng);
     sc.end_performing(st);
     let Some((_, (b_n, ))) = scored else {
         return 0;
@@ -3004,7 +3005,7 @@ fn borg_attack_aux_spell_dispel(st: &mut BorgState, spell: borg_spells, dam: i32
 
 /// The score of `borg_attack_aux_spell_dispel` (Track O, O3): the donor's simulation of it,
 /// with the locals its act part reads. `None` where the donor returned 0.
-fn borg_attack_aux_spell_dispel_score(st: &BorgState, sc: &mut FightScratch, spell: borg_spells, dam: i32, typ: i32) -> Option<(i32, (i32, ))> {
+fn borg_attack_aux_spell_dispel_score(st: &BorgState, sc: &mut FightScratch, spell: borg_spells, dam: i32, typ: i32, rng: &mut dyn crate::rng::Draw) -> Option<(i32, (i32, ))> {
     /* No firing while blind, confused, or hallucinating */
     if cant_aim(st) {
         return None;
@@ -3016,7 +3017,7 @@ fn borg_attack_aux_spell_dispel_score(st: &BorgState, sc: &mut FightScratch, spe
     }
 
     /* Paranoia */
-    if paranoia(sc, 2) {
+    if paranoia(sc, 2, rng) {
         return None;
     }
 
@@ -3061,9 +3062,9 @@ fn borg_attack_aux_spell_dispel_score(st: &BorgState, sc: &mut FightScratch, spe
 /// Simulate/Apply the optimal result of using a "dispel" staff
 /// (`borg_attack_aux_staff_dispel`): dispel evil, power, holiness.
 /// Genocide handled later.
-fn borg_attack_aux_staff_dispel(st: &mut BorgState, sval: i32, rad: i32, dam: i32, typ: i32) -> i32 {
+fn borg_attack_aux_staff_dispel(st: &mut BorgState, sval: i32, rad: i32, dam: i32, typ: i32, rng: &mut dyn crate::rng::Draw) -> i32 {
     let mut sc = FightScratch::performing(st);
-    let scored = borg_attack_aux_staff_dispel_score(st, &mut sc, sval, rad, dam, typ);
+    let scored = borg_attack_aux_staff_dispel_score(st, &mut sc, sval, rad, dam, typ, rng);
     sc.end_performing(st);
     let Some((_, (b_n, ))) = scored else {
         return 0;
@@ -3078,14 +3079,14 @@ fn borg_attack_aux_staff_dispel(st: &mut BorgState, sval: i32, rad: i32, dam: i3
 
 /// The score of `borg_attack_aux_staff_dispel` (Track O, O3): the donor's simulation of it,
 /// with the locals its act part reads. `None` where the donor returned 0.
-fn borg_attack_aux_staff_dispel_score(st: &BorgState, sc: &mut FightScratch, sval: i32, rad: i32, dam: i32, typ: i32) -> Option<(i32, (i32, ))> {
+fn borg_attack_aux_staff_dispel_score(st: &BorgState, sc: &mut FightScratch, sval: i32, rad: i32, dam: i32, typ: i32, rng: &mut dyn crate::rng::Draw) -> Option<(i32, (i32, ))> {
     /* No firing while blind, confused, or hallucinating */
     if cant_aim(st) {
         return None;
     }
 
     /* Paranoia */
-    if paranoia(sc, 2) {
+    if paranoia(sc, 2, rng) {
         return None;
     }
 
@@ -3105,9 +3106,9 @@ fn borg_attack_aux_staff_dispel_score(st: &BorgState, sc: &mut FightScratch, sva
 
 /// Simulate/Apply the optimal result of using a "normal" attack rod
 /// (`borg_attack_aux_rod_bolt`).
-fn borg_attack_aux_rod_bolt(st: &mut BorgState, sval: i32, rad: i32, dam: i32, typ: i32) -> i32 {
+fn borg_attack_aux_rod_bolt(st: &mut BorgState, sval: i32, rad: i32, dam: i32, typ: i32, rng: &mut dyn crate::rng::Draw) -> i32 {
     let mut sc = FightScratch::performing(st);
-    let scored = borg_attack_aux_rod_bolt_score(st, &mut sc, sval, rad, dam, typ);
+    let scored = borg_attack_aux_rod_bolt_score(st, &mut sc, sval, rad, dam, typ, rng);
     sc.end_performing(st);
     let Some((_, (b_n, ))) = scored else {
         return 0;
@@ -3128,14 +3129,14 @@ fn borg_attack_aux_rod_bolt(st: &mut BorgState, sval: i32, rad: i32, dam: i32, t
 
 /// The score of `borg_attack_aux_rod_bolt` (Track O, O3): the donor's simulation of it,
 /// with the locals its act part reads. `None` where the donor returned 0.
-fn borg_attack_aux_rod_bolt_score(st: &BorgState, sc: &mut FightScratch, sval: i32, rad: i32, dam: i32, typ: i32) -> Option<(i32, (i32, ))> {
+fn borg_attack_aux_rod_bolt_score(st: &BorgState, sc: &mut FightScratch, sval: i32, rad: i32, dam: i32, typ: i32, rng: &mut dyn crate::rng::Draw) -> Option<(i32, (i32, ))> {
     /* No firing while blind, confused, or hallucinating */
     if cant_aim(st) {
         return None;
     }
 
     /* Paranoia */
-    if paranoia(sc, 2) {
+    if paranoia(sc, 2, rng) {
         return None;
     }
 
@@ -3165,9 +3166,9 @@ fn select_effect(st: &BorgState, selection: i32) {
 
 /// Simulate/Apply the optimal result of using a "normal" attack wand
 /// (`borg_attack_aux_wand_bolt`).
-fn borg_attack_aux_wand_bolt(st: &mut BorgState, sval: i32, rad: i32, dam: i32, typ: i32, selection: i32) -> i32 {
+fn borg_attack_aux_wand_bolt(st: &mut BorgState, sval: i32, rad: i32, dam: i32, typ: i32, selection: i32, rng: &mut dyn crate::rng::Draw) -> i32 {
     let mut sc = FightScratch::performing(st);
-    let scored = borg_attack_aux_wand_bolt_score(st, &mut sc, sval, rad, dam, typ, selection);
+    let scored = borg_attack_aux_wand_bolt_score(st, &mut sc, sval, rad, dam, typ, selection, rng);
     sc.end_performing(st);
     let Some((_, (b_n, ))) = scored else {
         return 0;
@@ -3191,7 +3192,7 @@ fn borg_attack_aux_wand_bolt(st: &mut BorgState, sval: i32, rad: i32, dam: i32, 
 
 /// The score of `borg_attack_aux_wand_bolt` (Track O, O3): the donor's simulation of it,
 /// with the locals its act part reads. `None` where the donor returned 0.
-fn borg_attack_aux_wand_bolt_score(st: &BorgState, sc: &mut FightScratch, sval: i32, rad: i32, dam: i32, typ: i32, _selection: i32) -> Option<(i32, (i32, ))> {
+fn borg_attack_aux_wand_bolt_score(st: &BorgState, sc: &mut FightScratch, sval: i32, rad: i32, dam: i32, typ: i32, _selection: i32, rng: &mut dyn crate::rng::Draw) -> Option<(i32, (i32, ))> {
     /* No firing while blind, confused, or hallucinating */
     if cant_aim(st) {
         return None;
@@ -3203,7 +3204,7 @@ fn borg_attack_aux_wand_bolt_score(st: &BorgState, sc: &mut FightScratch, sval: 
     }
 
     /* Paranoia */
-    if paranoia(sc, 2) {
+    if paranoia(sc, 2, rng) {
         return None;
     }
 
@@ -3259,9 +3260,9 @@ fn borg_attack_aux_wand_bolt_score(st: &BorgState, sc: &mut FightScratch, sval: 
 /// (`borg_attack_aux_wand_bolt_unknown`, `borg_attack_aux_rod_bolt_unknown`):
 /// the same code with the tval, the "tried" test (rods), the command key
 /// and the `trying_unknown` flag (wands).
-fn borg_attack_aux_bolt_unknown(st: &mut BorgState, dam: i32, typ: i32, rod: bool) -> i32 {
+fn borg_attack_aux_bolt_unknown(st: &mut BorgState, dam: i32, typ: i32, rod: bool, rng: &mut dyn crate::rng::Draw) -> i32 {
     let mut sc = FightScratch::performing(st);
-    let scored = borg_attack_aux_bolt_unknown_score(st, &mut sc, dam, typ, rod);
+    let scored = borg_attack_aux_bolt_unknown_score(st, &mut sc, dam, typ, rod, rng);
     sc.end_performing(st);
     let Some((_, (b_i, b_n, ))) = scored else {
         return 0;
@@ -3296,7 +3297,7 @@ fn borg_attack_aux_bolt_unknown(st: &mut BorgState, dam: i32, typ: i32, rod: boo
 
 /// The score of `borg_attack_aux_bolt_unknown` (Track O, O3): the donor's simulation of it,
 /// with the locals its act part reads. `None` where the donor returned 0.
-fn borg_attack_aux_bolt_unknown_score(st: &BorgState, sc: &mut FightScratch, dam: i32, typ: i32, rod: bool) -> Option<(i32, (i32, i32, ))> {
+fn borg_attack_aux_bolt_unknown_score(st: &BorgState, sc: &mut FightScratch, dam: i32, typ: i32, rod: bool, rng: &mut dyn crate::rng::Draw) -> Option<(i32, (i32, i32, ))> {
     let mut b_i: i32 = -1;
 
     /* No firing while blind, confused, or hallucinating */
@@ -3305,7 +3306,7 @@ fn borg_attack_aux_bolt_unknown_score(st: &BorgState, sc: &mut FightScratch, dam
     }
 
     /* Paranoia */
-    if paranoia(sc, 5) {
+    if paranoia(sc, 5, rng) {
         return None;
     }
 
@@ -3362,9 +3363,10 @@ fn borg_attack_aux_activation(
     typ: i32,
     aim: bool,
     selection: i32,
+    rng: &mut dyn crate::rng::Draw,
 ) -> i32 {
     let mut sc = FightScratch::performing(st);
-    let scored = borg_attack_aux_activation_score(st, &mut sc, activation, rad, dam, typ, aim, selection);
+    let scored = borg_attack_aux_activation_score(st, &mut sc, activation, rad, dam, typ, aim, selection, rng);
     sc.end_performing(st);
     let Some((_, (b_n, ))) = scored else {
         return 0;
@@ -3398,6 +3400,7 @@ fn borg_attack_aux_activation_score(
     typ: i32,
     _aim: bool,
     _selection: i32,
+    rng: &mut dyn crate::rng::Draw,
 ) -> Option<(i32, (i32, ))> {
     /* No firing while blind, confused, or hallucinating */
     if cant_aim(st) {
@@ -3405,7 +3408,7 @@ fn borg_attack_aux_activation_score(
     }
 
     /* Paranoia */
-    if paranoia(sc, 2) {
+    if paranoia(sc, 2, rng) {
         return None;
     }
 
@@ -3422,9 +3425,9 @@ fn borg_attack_aux_activation_score(
 
 /// Simulate/Apply the optimal result of ACTIVATING an attack ring
 /// (`borg_attack_aux_ring`).
-fn borg_attack_aux_ring(st: &mut BorgState, ring_name: i32, rad: i32, dam: i32, typ: i32) -> i32 {
+fn borg_attack_aux_ring(st: &mut BorgState, ring_name: i32, rad: i32, dam: i32, typ: i32, rng: &mut dyn crate::rng::Draw) -> i32 {
     let mut sc = FightScratch::performing(st);
-    let scored = borg_attack_aux_ring_score(st, &mut sc, ring_name, rad, dam, typ);
+    let scored = borg_attack_aux_ring_score(st, &mut sc, ring_name, rad, dam, typ, rng);
     sc.end_performing(st);
     let Some((_, (b_n, ))) = scored else {
         return 0;
@@ -3445,14 +3448,14 @@ fn borg_attack_aux_ring(st: &mut BorgState, ring_name: i32, rad: i32, dam: i32, 
 
 /// The score of `borg_attack_aux_ring` (Track O, O3): the donor's simulation of it,
 /// with the locals its act part reads. `None` where the donor returned 0.
-fn borg_attack_aux_ring_score(st: &BorgState, sc: &mut FightScratch, ring_name: i32, rad: i32, dam: i32, typ: i32) -> Option<(i32, (i32, ))> {
+fn borg_attack_aux_ring_score(st: &BorgState, sc: &mut FightScratch, ring_name: i32, rad: i32, dam: i32, typ: i32, rng: &mut dyn crate::rng::Draw) -> Option<(i32, (i32, ))> {
     /* No firing while blind, confused, or hallucinating */
     if cant_aim(st) {
         return None;
     }
 
     /* Paranoia */
-    if paranoia(sc, 2) {
+    if paranoia(sc, 2, rng) {
         return None;
     }
 
@@ -3469,9 +3472,9 @@ fn borg_attack_aux_ring_score(st: &BorgState, sc: &mut FightScratch, ring_name: 
 
 /// Simulate/Apply the optimal result of ACTIVATING a DRAGON ARMOUR
 /// (`borg_attack_aux_dragon`).
-fn borg_attack_aux_dragon(st: &mut BorgState, sval: i32, rad: i32, dam: i32, typ: i32, selection: i32) -> i32 {
+fn borg_attack_aux_dragon(st: &mut BorgState, sval: i32, rad: i32, dam: i32, typ: i32, selection: i32, rng: &mut dyn crate::rng::Draw) -> i32 {
     let mut sc = FightScratch::performing(st);
-    let scored = borg_attack_aux_dragon_score(st, &mut sc, sval, rad, dam, typ, selection);
+    let scored = borg_attack_aux_dragon_score(st, &mut sc, sval, rad, dam, typ, selection, rng);
     sc.end_performing(st);
     let Some((_, (b_n, ))) = scored else {
         return 0;
@@ -3495,14 +3498,14 @@ fn borg_attack_aux_dragon(st: &mut BorgState, sval: i32, rad: i32, dam: i32, typ
 
 /// The score of `borg_attack_aux_dragon` (Track O, O3): the donor's simulation of it,
 /// with the locals its act part reads. `None` where the donor returned 0.
-fn borg_attack_aux_dragon_score(st: &BorgState, sc: &mut FightScratch, sval: i32, rad: i32, dam: i32, typ: i32, _selection: i32) -> Option<(i32, (i32, ))> {
+fn borg_attack_aux_dragon_score(st: &BorgState, sc: &mut FightScratch, sval: i32, rad: i32, dam: i32, typ: i32, _selection: i32, rng: &mut dyn crate::rng::Draw) -> Option<(i32, (i32, ))> {
     /* No firing while blind, confused, or hallucinating */
     if cant_aim(st) {
         return None;
     }
 
     /* Paranoia */
-    if paranoia(sc, 2) {
+    if paranoia(sc, 2, rng) {
         return None;
     }
 
@@ -4683,7 +4686,7 @@ fn attack_move(st: &BorgState, attack_type: i32) -> AttackMove {
 
 
 /// The score of an attack move (the donor's simulation of it).
-fn attack_score(st: &BorgState, sc: &mut FightScratch, mv: AttackMove) -> i32 {
+fn attack_score(st: &BorgState, sc: &mut FightScratch, mv: AttackMove, rng: &mut dyn crate::rng::Draw) -> i32 {
     match mv {
         AttackMove::Nothing => 0,
         AttackMove::Rest => borg_attack_aux_rest_score(st, sc).map_or(0, |(value, _)| value),
@@ -4691,23 +4694,23 @@ fn attack_score(st: &BorgState, sc: &mut FightScratch, mv: AttackMove) -> i32 {
         AttackMove::Launch => borg_attack_aux_launch_score(st, sc).map_or(0, |(value, _)| value),
         AttackMove::Object => borg_attack_aux_object_score(st, sc).map_or(0, |(value, _)| value),
         AttackMove::Bolt { spell, rad, dam, typ, max, is_arc } => {
-            borg_attack_aux_spell_bolt_score(st, sc, spell, rad, dam, typ, max, is_arc).map_or(0, |(value, _)| value)
+            borg_attack_aux_spell_bolt_score(st, sc, spell, rad, dam, typ, max, is_arc, rng).map_or(0, |(value, _)| value)
         }
         AttackMove::BoltReserve { .. } => unreachable!("scored by attack_score_mut"),
-        AttackMove::Dispel { spell, dam, typ } => borg_attack_aux_spell_dispel_score(st, sc, spell, dam, typ).map_or(0, |(value, _)| value),
-        AttackMove::Rod { sval, rad, dam, typ } => borg_attack_aux_rod_bolt_score(st, sc, sval, rad, dam, typ).map_or(0, |(value, _)| value),
-        AttackMove::Staff { sval, dam, typ } => borg_attack_aux_staff_dispel_score(st, sc, sval, 10, dam, typ).map_or(0, |(value, _)| value),
-        AttackMove::Ring { sval, dam, typ } => borg_attack_aux_ring_score(st, sc, sval, 2, dam, typ).map_or(0, |(value, _)| value),
+        AttackMove::Dispel { spell, dam, typ } => borg_attack_aux_spell_dispel_score(st, sc, spell, dam, typ, rng).map_or(0, |(value, _)| value),
+        AttackMove::Rod { sval, rad, dam, typ } => borg_attack_aux_rod_bolt_score(st, sc, sval, rad, dam, typ, rng).map_or(0, |(value, _)| value),
+        AttackMove::Staff { sval, dam, typ } => borg_attack_aux_staff_dispel_score(st, sc, sval, 10, dam, typ, rng).map_or(0, |(value, _)| value),
+        AttackMove::Ring { sval, dam, typ } => borg_attack_aux_ring_score(st, sc, sval, 2, dam, typ, rng).map_or(0, |(value, _)| value),
         AttackMove::Dragon { sval, rad, dam, typ, selection } => {
-            borg_attack_aux_dragon_score(st, sc, sval, rad, dam, typ, selection).map_or(0, |(value, _)| value)
+            borg_attack_aux_dragon_score(st, sc, sval, rad, dam, typ, selection, rng).map_or(0, |(value, _)| value)
         }
         AttackMove::Wand { sval, rad, dam, typ, selection } => {
-            borg_attack_aux_wand_bolt_score(st, sc, sval, rad, dam, typ, selection).map_or(0, |(value, _)| value)
+            borg_attack_aux_wand_bolt_score(st, sc, sval, rad, dam, typ, selection, rng).map_or(0, |(value, _)| value)
         }
         AttackMove::Activation { activation, rad, dam, typ, aim, selection } => {
-            borg_attack_aux_activation_score(st, sc, activation, rad, dam, typ, aim, selection).map_or(0, |(value, _)| value)
+            borg_attack_aux_activation_score(st, sc, activation, rad, dam, typ, aim, selection, rng).map_or(0, |(value, _)| value)
         }
-        AttackMove::Unknown { dam, typ, rod } => borg_attack_aux_bolt_unknown_score(st, sc, dam, typ, rod).map_or(0, |(value, _)| value),
+        AttackMove::Unknown { dam, typ, rod } => borg_attack_aux_bolt_unknown_score(st, sc, dam, typ, rod, rng).map_or(0, |(value, _)| value),
         AttackMove::Crush => borg_attack_aux_crush_score(st, sc).map_or(0, |(value, _)| value),
         AttackMove::Trance => borg_attack_aux_trance_score(st, sc).map_or(0, |(value, _)| value),
         AttackMove::VampireStrike => borg_attack_aux_vampire_strike_score(st, sc).map_or(0, |(value, _)| value),
@@ -4715,29 +4718,29 @@ fn attack_score(st: &BorgState, sc: &mut FightScratch, mv: AttackMove) -> i32 {
         AttackMove::Leap => borg_attack_aux_leap_into_battle_score(st, sc).map_or(0, |(value, _)| value),
         AttackMove::Maim => borg_attack_aux_maim_foe_score(st, sc).map_or(0, |(value, _)| value),
         AttackMove::Holcolleth => borg_attack_aux_artifact_holcolleth_score(st, sc).map_or(0, |(value, _)| value),
-        AttackMove::BestOf { types, each } => best_of_scores(st, sc, types, each).1,
+        AttackMove::BestOf { types, each } => best_of_scores(st, sc, types, each, rng).1,
     }
 }
 
 /// The score of an attack move, for the one move whose score fakes the mana
 /// on the live state ([`borg_attack_aux_spell_bolt_reserve_score`]).
-fn attack_score_mut(st: &mut BorgState, sc: &mut FightScratch, mv: AttackMove) -> i32 {
+fn attack_score_mut(st: &mut BorgState, sc: &mut FightScratch, mv: AttackMove, rng: &mut dyn crate::rng::Draw) -> i32 {
     match mv {
         AttackMove::BoltReserve { spell, rad, dam, typ, max } => borg_attack_aux_spell_bolt_reserve_score(
             st, sc, spell, rad, dam, typ, max,
         )
         .map_or(0, |(value, _)| value),
-        _ => attack_score(st, sc, mv),
+        _ => attack_score(st, sc, mv, rng),
     }
 }
 
 /// The best effect of a breath weapon and its score (the donor's
 /// `best_of` while simulating: each effect simulated, the first best kept).
-fn best_of_scores(st: &BorgState, sc: &mut FightScratch, types: &[u32], each: Breath) -> (usize, i32) {
+fn best_of_scores(st: &BorgState, sc: &mut FightScratch, types: &[u32], each: Breath, rng: &mut dyn crate::rng::Draw) -> (usize, i32) {
     let mut value = [0i32; 5];
     let mut biggest = 0;
     for (x, &t) in types.iter().enumerate() {
-        value[x] = attack_score(st, sc, each.effect(t, x as i32));
+        value[x] = attack_score(st, sc, each.effect(t, x as i32), rng);
     }
     for x in 1..types.len() {
         if value[x] > value[biggest] {
@@ -4748,7 +4751,7 @@ fn best_of_scores(st: &BorgState, sc: &mut FightScratch, types: &[u32], each: Br
 }
 
 /// Perform an attack move (the donor's second pass over it).
-fn attack_perform(st: &mut BorgState, mv: AttackMove) -> i32 {
+fn attack_perform(st: &mut BorgState, mv: AttackMove, rng: &mut dyn crate::rng::Draw) -> i32 {
     match mv {
         AttackMove::Nothing => 0,
         AttackMove::Rest => borg_attack_aux_rest(st),
@@ -4756,21 +4759,21 @@ fn attack_perform(st: &mut BorgState, mv: AttackMove) -> i32 {
         AttackMove::Launch => borg_attack_aux_launch(st),
         AttackMove::Object => borg_attack_aux_object(st),
         AttackMove::Bolt { spell, rad, dam, typ, max, is_arc } => {
-            borg_attack_aux_spell_bolt(st, spell, rad, dam, typ, max, is_arc)
+            borg_attack_aux_spell_bolt(st, spell, rad, dam, typ, max, is_arc, rng)
         }
         AttackMove::BoltReserve { spell, rad, dam, typ, max } => {
             borg_attack_aux_spell_bolt_reserve(st, spell, rad, dam, typ, max)
         }
-        AttackMove::Dispel { spell, dam, typ } => borg_attack_aux_spell_dispel(st, spell, dam, typ),
-        AttackMove::Rod { sval, rad, dam, typ } => borg_attack_aux_rod_bolt(st, sval, rad, dam, typ),
-        AttackMove::Staff { sval, dam, typ } => borg_attack_aux_staff_dispel(st, sval, 10, dam, typ),
-        AttackMove::Ring { sval, dam, typ } => borg_attack_aux_ring(st, sval, 2, dam, typ),
-        AttackMove::Dragon { sval, rad, dam, typ, selection } => borg_attack_aux_dragon(st, sval, rad, dam, typ, selection),
-        AttackMove::Wand { sval, rad, dam, typ, selection } => borg_attack_aux_wand_bolt(st, sval, rad, dam, typ, selection),
+        AttackMove::Dispel { spell, dam, typ } => borg_attack_aux_spell_dispel(st, spell, dam, typ, rng),
+        AttackMove::Rod { sval, rad, dam, typ } => borg_attack_aux_rod_bolt(st, sval, rad, dam, typ, rng),
+        AttackMove::Staff { sval, dam, typ } => borg_attack_aux_staff_dispel(st, sval, 10, dam, typ, rng),
+        AttackMove::Ring { sval, dam, typ } => borg_attack_aux_ring(st, sval, 2, dam, typ, rng),
+        AttackMove::Dragon { sval, rad, dam, typ, selection } => borg_attack_aux_dragon(st, sval, rad, dam, typ, selection, rng),
+        AttackMove::Wand { sval, rad, dam, typ, selection } => borg_attack_aux_wand_bolt(st, sval, rad, dam, typ, selection, rng),
         AttackMove::Activation { activation, rad, dam, typ, aim, selection } => {
-            borg_attack_aux_activation(st, activation, rad, dam, typ, aim, selection)
+            borg_attack_aux_activation(st, activation, rad, dam, typ, aim, selection, rng)
         }
-        AttackMove::Unknown { dam, typ, rod } => borg_attack_aux_bolt_unknown(st, dam, typ, rod),
+        AttackMove::Unknown { dam, typ, rod } => borg_attack_aux_bolt_unknown(st, dam, typ, rod, rng),
         AttackMove::Crush => borg_attack_aux_crush(st),
         AttackMove::Trance => borg_attack_aux_trance(st),
         AttackMove::VampireStrike => borg_attack_aux_vampire_strike(st),
@@ -4782,9 +4785,9 @@ fn attack_perform(st: &mut BorgState, mv: AttackMove) -> i32 {
             /* The donor's second pass simulated every effect again (rolls
              * included), then performed the best one. */
             let mut sc = FightScratch::scoring(st);
-            let (biggest, _) = best_of_scores(st, &mut sc, types, each);
+            let (biggest, _) = best_of_scores(st, &mut sc, types, each, rng);
             sc.end_scoring(st);
-            attack_perform(st, each.effect(types[biggest], biggest as i32))
+            attack_perform(st, each.effect(types[biggest], biggest as i32), rng)
         }
     }
 }
@@ -4808,7 +4811,7 @@ fn attack_perform(st: &mut BorgState, mv: AttackMove) -> i32 {
 /// again, and attack with distance attacks, which have no effect.  Perhaps
 /// we should "expect" certain results, and take note of failure to observe
 /// those effects.  XXX XXX XXX
-pub fn borg_attack(st: &mut BorgState, boosted_bravery: bool) -> bool {
+pub fn borg_attack(st: &mut BorgState, boosted_bravery: bool, rng: &mut dyn crate::rng::Draw) -> bool {
     let mut b_n = 0;
     let mut b_g: i32 = -1;
     let mut adjacent_monster = false;
@@ -4952,7 +4955,7 @@ pub fn borg_attack(st: &mut BorgState, boosted_bravery: bool) -> bool {
     let mut sc = FightScratch::scoring(st);
     for g in 0..max_attacks {
         /* Simulate */
-        let n = attack_score_mut(st, &mut sc, attack_move(st, g));
+        let n = attack_score_mut(st, &mut sc, attack_move(st, g), rng);
 
         /* Track "best" attack  <= */
         if n <= b_n {
@@ -4978,7 +4981,7 @@ pub fn borg_attack(st: &mut BorgState, boosted_bravery: bool) -> bool {
     st.traits.simulate = false;
 
     /* Instantiate */
-    let _ = attack_perform(st, attack_move(st, b_g));
+    let _ = attack_perform(st, attack_move(st, b_g), rng);
 
     st.traits.attacking = false;
 

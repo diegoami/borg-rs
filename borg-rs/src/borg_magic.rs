@@ -32,7 +32,6 @@ use crate::headers::list_tvals_h::{
     TV_MAGIC_BOOK, TV_NATURE_BOOK, TV_OTHER_BOOK, TV_PRAYER_BOOK, TV_SHADOW_BOOK,
 };
 use crate::state::BorgState;
-use crate::engine;
 
 /// Spell status values (borg-magic.h)
 #[allow(dead_code)] // the default 0 of a zeroed entry; never named, as in C
@@ -494,7 +493,7 @@ pub fn borg_spell_okay_as(st: &BorgState, me: &Me, spell: borg_spells) -> bool {
     let as_ = &st.magic.magics[spell_num as usize];
 
     // Dark
-    if engine::no_light() {
+    if st.game.no_light() {
         return false;
     }
 
@@ -597,7 +596,7 @@ pub fn borg_spell_fail_rate_as(st: &BorgState, me: &Me, spell: borg_spells) -> i
     // still be on the previous, larger level
     if me.borg.tr(BI_CLASS) == CLASS_NECROMANCER
         && st.game.in_bounds(me.borg.c.x, me.borg.c.y)
-        && engine::square_islit(me.borg.c.x, me.borg.c.y)
+        && st.game.square(me.borg.c.x, me.borg.c.y).lit
     {
         chance += 25;
     }

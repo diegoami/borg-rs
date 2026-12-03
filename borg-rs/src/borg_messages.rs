@@ -341,8 +341,8 @@ fn patterns(t: &Option<Vec<ReadMessage>>) -> impl Iterator<Item = &ReadMessage> 
 // Reading the screen
 
 /// `(Term->wid - 1) / tile_width`: the width of the message line.
-fn message_line_width() -> i32 {
-    let g = engine::term_geometry();
+fn message_line_width(game: &crate::game_view::GameView) -> i32 {
+    let g = game.term();
     (g.wid - 1) / g.tile_width
 }
 
@@ -356,7 +356,7 @@ pub fn borg_get_messages(st: &mut BorgState, key: &mut keypress, cursor: loc) ->
     let mut t_a: u8 = 0;
 
     // get everything on the message line
-    borg_what_text(0, 0, message_line_width(), &mut t_a, &mut buffer);
+    borg_what_text(0, 0, message_line_width(&st.game), &mut t_a, &mut buffer);
 
     // Trim whitespace
     let off = borg_trim(&mut buffer);
@@ -428,7 +428,7 @@ pub fn borg_get_messages(st: &mut BorgState, key: &mut keypress, cursor: loc) ->
             borg_note(&st.log, "# parse normal message");
         }
         // Get the message(s)
-        if 0 == borg_what_text(0, 0, message_line_width(), &mut t_a, &mut buffer) {
+        if 0 == borg_what_text(0, 0, message_line_width(&st.game), &mut t_a, &mut buffer) {
             let mut k = cstr(&buffer).len();
 
             // Strip trailing spaces

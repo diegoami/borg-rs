@@ -35,8 +35,8 @@ use crate::borg_town_record::{first_action, step, PlanRecord, StepInput, TryOn, 
 use crate::borg_town_solve::Limits;
 use crate::borg_town_stock::{needs_served, Stock};
 use crate::borg_town_usefulness::{Need, Trip};
-use crate::engine;
 use crate::state::BorgState;
+use crate::game_view::{ObjectAt, ObjectQuery};
 
 /// The index of a need in [`Need::ALL`].
 fn need_index(need: Need) -> i8 {
@@ -217,10 +217,10 @@ fn kit_of(st: &mut BorgState) -> Vec<KitItem> {
             && crate::borg_store_sell::borg_store_buys(&st.game, it, i32::from(who))).unwrap_or(-1);
         let proceeds = if no_selling || sell_shop < 0 { 0 } else {
             match place {
-                Place::Pack => engine::inven_object(&st.access, slot)
-                    .map_or(0, |o| i64::from(o.sale_quote(sell_shop as usize, i32::from(it.iqty)))),
-                Place::Home => engine::store_stock(&st.access, BORG_HOME).get(slot)
-                    .map_or(0, |o| i64::from(o.sale_quote(sell_shop as usize, i32::from(it.iqty)))),
+                Place::Pack => st.game.objects.get(ObjectAt::Pack(slot), ObjectQuery::SaleQuote { shop: sell_shop as usize, quantity: i32::from(it.iqty) })
+                    .map_or(0, |a| i64::from(a.number())),
+                Place::Home => st.game.objects.get(ObjectAt::Ware(BORG_HOME, slot), ObjectQuery::SaleQuote { shop: sell_shop as usize, quantity: i32::from(it.iqty) })
+                    .map_or(0, |a| i64::from(a.number())),
             }
         };
         let bought = &st.buy;
@@ -228,8 +228,8 @@ fn kit_of(st: &mut BorgState) -> Vec<KitItem> {
             .any(|i| bought.bought_item_tval[i] == i32::from(it.tval) && bought.bought_item_sval[i] == i32::from(it.sval));
         KitItem {
             joins_pack: if place == Place::Home {
-                engine::store_stock(&st.access, BORG_HOME).get(slot)
-                    .is_some_and(|o| o.merge_capacity() >= i32::from(it.iqty))
+                st.game.objects.get(ObjectAt::Ware(BORG_HOME, slot), ObjectQuery::MergeCapacity)
+                    .is_some_and(|a| a.number() >= i32::from(it.iqty))
             } else { false },
             place,
             slot: slot as u8,
@@ -401,8 +401,7 @@ fn evaluate(st: &mut BorgState, live: bool) -> TownAction {
         if item.iqty == 0 { continue; }
         let available = item.aware && !unusable_torch(unlight, item.tval, item.sval, st.item_val.sv_light_torch) && !(live && crate::borg_town_live::buy_rejected(st, 7, slot))
             && !(live && crate::borg_town_live::home_moved(st, item.kind, true));
-        let native = engine::store_stock(&st.access, BORG_HOME);
-        let joins = native.get(slot).is_some_and(|o| o.merge_capacity() >= 1);
+        let joins = st.game.objects.get(ObjectAt::Ware(BORG_HOME, slot), ObjectQuery::MergeCapacity).is_some_and(|a| a.number() >= 1);
         stock.candidates.push(crate::borg_town_stock::Candidate { shop:7,slot:slot as u8,
             kind:item.kind,tval:item.tval,sval:item.sval,price:0,qty:i32::from(available),weight:i32::from(item.weight),
             slots_cost:i32::from(!joins),stack_count:0,class });
@@ -493,11 +492,11 @@ fn evaluate(st: &mut BorgState, live: bool) -> TownAction {
             // Charged devices need native splitting even for the one-copy
             // action; a whole-stack average can differ from the first sale.
             act[3] = if paction == crate::borg_town_record::action::SELL {
-                engine::inven_object(&st.access, act[1] as usize)
-                    .map_or(0, |o| i64::from(o.sale_quote(act[0] as usize, 1)))
+                st.game.objects.get(ObjectAt::Pack(act[1] as usize), ObjectQuery::SaleQuote { shop: act[0] as usize, quantity: 1 })
+                    .map_or(0, |a| i64::from(a.number()))
             } else {
-                engine::store_stock(&st.access, BORG_HOME).get(act[1] as usize)
-                    .map_or(0, |o| i64::from(o.sale_quote(act[0] as usize, 1)))
+                st.game.objects.get(ObjectAt::Ware(BORG_HOME, act[1] as usize), ObjectQuery::SaleQuote { shop: act[0] as usize, quantity: 1 })
+                    .map_or(0, |a| i64::from(a.number()))
             };
         }
         act[2] = 1;

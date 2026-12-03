@@ -35,7 +35,8 @@ RUST_ENTRY = '''
 RUST_FIXTURE = {
     "donor": ('pub fn borg_think_dungeon(st: &mut BorgState) -> bool {', RUST_ENTRY),
     # O7: the level size is one of the live game values (`st.game`).
-    "candidate": ('pub fn borg_think_dungeon(st: &mut BorgState) -> bool {',
+    # O8, O7: the dungeon think is given the generator and the screen.
+    "candidate": ('pub fn borg_think_dungeon(st: &mut BorgState, rng: &mut dyn crate::rng::Draw, screen: &mut dyn crate::screen::Screen) -> bool {',
                   RUST_ENTRY.replace("engine::cave_size()", "st.game.cave_size()")),
 }
 

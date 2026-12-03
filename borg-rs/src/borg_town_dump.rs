@@ -402,7 +402,7 @@ fn decision_action(shop: i16, ware: i16, item: i16) -> (i64, &'static str) {
 
 /// The state the town strategy reads.
 fn push_state(out: &mut String, st: &BorgState) {
-    let notice = engine::player_notice();
+    let notice = st.game.notice();
     let summary = engine::player_summary();
 
     out.push_str("\"turn\":");
@@ -464,7 +464,7 @@ pub(crate) fn push_integer_record_at(
     turn: i64,
     decision: bool,
 ) {
-    let notice = engine::player_notice();
+    let notice = st.game.notice();
     let shop = st.borg.goal.shop;
     let ware = st.borg.goal.ware;
     let item = st.borg.goal.item;
@@ -694,7 +694,7 @@ pub fn dump_town_visit(st: &BorgState) {
             out.push_str("{\"shop\":");
             push_num(&mut out, shop);
             out.push_str(",\"name\":");
-            push_str(&mut out, &engine::store_feat_name(shop));
+            push_str(&mut out, &crate::knowledge::store_feat_name(shop));
             out.push_str(",\"wares\":[");
             let mut first_ware = true;
             for (slot, item) in stock.ware.iter().enumerate() {
@@ -723,7 +723,7 @@ pub fn dump_town_visit(st: &BorgState) {
         push_num(&mut out, shop);
         out.push_str(",\"shop_name\":");
         if shop >= 0 && usize::from(shop as u16) < st.store.shops.len() {
-            push_str(&mut out, &engine::store_feat_name(shop as usize));
+            push_str(&mut out, &crate::knowledge::store_feat_name(shop as usize));
         } else {
             push_str(&mut out, b"");
         }
@@ -788,7 +788,7 @@ pub fn dump_purchase(st: &BorgState, shop: i32, item: &borg_item) {
         push_num(&mut out, shop);
         out.push_str(",\"shop_name\":");
         if shop >= 0 && usize::from(shop as u16) < st.store.shops.len() {
-            push_str(&mut out, &engine::store_feat_name(shop as usize));
+            push_str(&mut out, &crate::knowledge::store_feat_name(shop as usize));
         } else {
             push_str(&mut out, b"");
         }

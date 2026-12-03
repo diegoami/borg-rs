@@ -85,7 +85,8 @@ def owners(code):
 
 def state_calls(body):
     """The callees (bare names) of every call with the state as one of its
-    arguments, and whether the body runs a check table (`(check.run)(st)`)."""
+    arguments, and whether the body runs a check table (`(check.run)(st)`,
+    `check.run.call(st, rng)`, or `Run::call`'s `f(st)`/`f(st, rng)`)."""
     names = set()
     for m in re.finditer(r"(\w+)!?\s*\(", body):
         depth, j, start, args = 1, m.end(), m.end(), []
@@ -103,7 +104,7 @@ def state_calls(body):
             j += 1
         if any(STATE_ARG.match(x) for x in args):
             names.add(m.group(1))
-    table = bool(re.search(r"\)\s*\(\s*st\s*\)", body))
+    table = bool(re.search(r"\)\s*\(\s*st\s*\)|\.run\.call\(\s*st\b|Run::\w+\(f\)\s*=>\s*f\(st\b", body))
     return names, table
 
 
@@ -115,7 +116,7 @@ def load(src):
         raw = path.read_text()
         code = ratchet.blank(raw)
         spans = owners(code)
-        tests = [m.start() for m in re.finditer(r"#\[cfg\(test\)\]\s*mod\s+\w+", code)]
+        tests = [m.start() for m in re.finditer(r"#\[cfg\(test\)\]\s*(?:pub(?:\([^)]*\))?\s+)?mod\s+\w+", code)]
         for f in ratchet.functions(code):
             sig_start = f.start - len(f.signature)
             if any(t < sig_start for t in tests) and any(t < sig_start and _block_end(code, t) > sig_start for t in tests):
@@ -152,7 +153,7 @@ def collect(src=ratchet.SOURCE):
     # the functions named in the check tables (`Check { name, run: f }`)
     checks = set()
     for path in ratchet.sources(src):
-        checks |= set(re.findall(r"\b(?:run|function):\s*(\w+)", path.read_text()))
+        checks |= set(re.findall(r"\b(?:run|function):\s*(?:Run::\w+\()?(\w+)", path.read_text()))
     rows = []
     for key, (path, f, body) in sorted(mut.items()):
         writes = set()

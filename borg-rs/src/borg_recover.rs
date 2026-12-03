@@ -26,7 +26,6 @@ use crate::borg_item_use::{
 use crate::borg_light::{borg_check_light_only, borg_maintain_light, BorgNeed};
 use crate::borg_magic::{borg_spell, borg_spell_okay};
 use crate::borg_flow_misc;
-use crate::engine;
 use crate::borg_headers::borg_magic_h::{
     BERSERK_STRENGTH, CURE_POISON, HEALING, HERBAL_CURING, HEROISM, HOLY_WORD, MINOR_HEALING,
     RECHARGING, REMEMBRANCE, REMOVE_HUNGER, RESTORATION, REVITALIZE, UNHOLY_REPRIEVE,
@@ -75,7 +74,7 @@ fn rod_charging(st: &BorgState, sval: i32) -> bool {
 /// this is only true if the "danger" is less than the "reward" of doing
 /// the healing spell, and if there are no monsters which might soon step
 /// around the corner and attack.
-pub fn borg_recover(st: &mut BorgState) -> bool {
+pub fn borg_recover(st: &mut BorgState, rng: &mut dyn crate::rng::Draw) -> bool {
     /*** Handle annoying situations ***/
     let need = borg_maintain_light(st);
     if need == BorgNeed::MetNeed {
@@ -97,7 +96,7 @@ pub fn borg_recover(st: &mut BorgState) -> bool {
     /*** Roll for "paranoia" ***/
 
     // Base roll
-    let mut q = engine::randint0(100);
+    let mut q = rng.randint0(100);
 
     // Half dead
     if st.borg.tr(BI_CURHP) < st.borg.tr(BI_MAXHP) / 2 {
@@ -260,7 +259,7 @@ pub fn borg_recover(st: &mut BorgState) -> bool {
         && (borg_use_staff_fail(st, st.item_val.sv_staff_curing)
             || borg_zap_rod(st, st.item_val.sv_rod_curing)
             || borg_zap_rod(st, st.item_val.sv_rod_healing)
-            || borg_quaff_crit(st, false))
+            || borg_quaff_crit(st, false, rng))
     {
         return true;
     }
@@ -268,7 +267,7 @@ pub fn borg_recover(st: &mut BorgState) -> bool {
     // Cure heavy stun
     if st.borg.tr(BI_ISHEAVYSTUN) != 0
         && q < 95
-        && (borg_quaff_crit(st, true)
+        && (borg_quaff_crit(st, true, rng)
             || borg_use_staff_fail(st, st.item_val.sv_staff_curing)
             || borg_zap_rod(st, st.item_val.sv_rod_curing)
             || borg_zap_rod(st, st.item_val.sv_rod_healing))
@@ -284,7 +283,7 @@ pub fn borg_recover(st: &mut BorgState) -> bool {
             || borg_zap_rod(st, st.item_val.sv_rod_healing)
             || borg_activate_item(st, st.act.heal1)
             || borg_activate_item(st, st.act.heal2)
-            || borg_quaff_crit(st, st.borg.tr(BI_CURHP) < 10))
+            || borg_quaff_crit(st, st.borg.tr(BI_CURHP) < 10, rng))
     {
         return true;
     }
@@ -296,7 +295,7 @@ pub fn borg_recover(st: &mut BorgState) -> bool {
             || borg_quaff_potion(st, st.item_val.sv_potion_cure_poison)
             || borg_eat(st, TV_FOOD as i32, st.item_val.sv_food_waybread)
             || borg_eat(st, TV_MUSHROOM as i32, st.item_val.sv_mush_fast_recovery)
-            || borg_quaff_crit(st, st.borg.tr(BI_CURHP) < 10)
+            || borg_quaff_crit(st, st.borg.tr(BI_CURHP) < 10, rng)
             || borg_use_staff_fail(st, st.item_val.sv_staff_curing)
             || borg_zap_rod(st, st.item_val.sv_rod_curing)
             || borg_activate_item(st, st.act.rem_fear_pois)
@@ -312,7 +311,7 @@ pub fn borg_recover(st: &mut BorgState) -> bool {
         && (borg_eat(st, TV_MUSHROOM as i32, st.item_val.sv_mush_fast_recovery)
             || borg_quaff_potion(st, st.item_val.sv_potion_cure_light)
             || borg_quaff_potion(st, st.item_val.sv_potion_cure_serious)
-            || borg_quaff_crit(st, false)
+            || borg_quaff_crit(st, false, rng)
             || borg_use_staff_fail(st, st.item_val.sv_staff_curing)
             || borg_zap_rod(st, st.item_val.sv_rod_curing))
     {
@@ -324,7 +323,7 @@ pub fn borg_recover(st: &mut BorgState) -> bool {
         && q < 25
         && (borg_eat(st, TV_MUSHROOM as i32, st.item_val.sv_mush_cure_mind)
             || borg_quaff_potion(st, st.item_val.sv_potion_cure_serious)
-            || borg_quaff_crit(st, false)
+            || borg_quaff_crit(st, false, rng)
             || borg_use_staff_fail(st, st.item_val.sv_staff_curing)
             || borg_activate_item(st, st.act.cure_confusion)
             || borg_zap_rod(st, st.item_val.sv_rod_curing))
@@ -359,7 +358,7 @@ pub fn borg_recover(st: &mut BorgState) -> bool {
         && q < 25
         && (borg_zap_rod(st, st.item_val.sv_rod_healing)
             || borg_quaff_potion(st, st.item_val.sv_potion_cure_serious)
-            || borg_quaff_crit(st, false)
+            || borg_quaff_crit(st, false, rng)
             || borg_activate_item(st, st.act.cure_serious))
     {
         return true;

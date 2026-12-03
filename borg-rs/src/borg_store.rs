@@ -60,7 +60,7 @@ pub fn borg_inventory_full(st: &BorgState) -> bool {
 
 /// `f_info[feat].shopnum - 1`: the store index of a shop feature.
 fn feat_store(feat: u32) -> i32 {
-    i32::from(engine::feat_shopnum(feat as usize)) - 1
+    i32::from(crate::knowledge::feat_shopnum(feat as usize)) - 1
 }
 
 /// `MIN(object_value_real(obj, qty), object_value(obj, qty))`, evaluated

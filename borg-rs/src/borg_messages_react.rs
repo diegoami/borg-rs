@@ -169,7 +169,7 @@ pub fn borg_react_prompted(st: &mut BorgState, buf: &[u8], cursor: loc) -> Optio
 
             // Dump the Character Map
             if st.borg.tr(BI_CLEVEL) >= st.cfg(BORG_DUMP_LEVEL)
-                || engine::player_died_from().windows(10).any(|w| w == b"starvation")
+                || st.game.died_from.windows(10).any(|w| w == b"starvation")
             {
                 crate::borg_log::borg_write_map(st, false);
             }

@@ -46,7 +46,6 @@ use crate::borg_projection::{
     borg_inc_motion, borg_los, borg_projectable, borg_projectable_dark, borg_projectable_pure,
     borg_target,
 };
-use crate::engine;
 use crate::borg_headers::borg_fight_attack_h::{BORG_ATTACK_AWAY_ALL, BORG_ATTACK_AWAY_ALL_MORGOTH};
 use crate::borg_headers::borg_h::BORG_MONEY_SCUM_AMOUNT;
 use crate::borg_headers::borg_magic_h::{
@@ -2532,7 +2531,7 @@ fn borg_defend_aux_destruction(st: &mut BorgState, _p1: i32) -> i32 {
 
 /// The score of `borg_defend_aux_destruction` (Track O, O3): the donor's
 /// simulation of it. `None` where the donor returned 0.
-fn borg_defend_aux_destruction_score(st: &BorgState, p1: i32, notes: &mut Notes) -> Option<(i32, ())> {
+fn borg_defend_aux_destruction_score(st: &BorgState, p1: i32, notes: &mut Notes, rng: &mut dyn crate::rng::Draw) -> Option<(i32, ())> {
     let mut spell = false;
     let mut real_danger = false;
 
@@ -2574,13 +2573,13 @@ fn borg_defend_aux_destruction_score(st: &BorgState, p1: i32, notes: &mut Notes)
         && tr(st, BI_ISCONFUSED) == 0
         && st.borg.near.unique <= 4
         && tr(st, BI_CURHP) >= 275
-        && borg_caution_teleport_notes(st, 75, 2, notes)
+        && borg_caution_teleport_notes(st, 75, 2, notes, rng)
     {
         return None;
     }
 
     /* Examine Landing zones from teleport staff instead of WoD */
-    if tr(st, BI_AESCAPE) >= 2 && tr(st, BI_CURHP) >= 275 && borg_caution_teleport_notes(st, 75, 2, notes) {
+    if tr(st, BI_AESCAPE) >= 2 && tr(st, BI_CURHP) >= 275 && borg_caution_teleport_notes(st, 75, 2, notes, rng) {
         return None;
     }
 
@@ -2623,7 +2622,7 @@ fn borg_defend_aux_destruction_score(st: &BorgState, p1: i32, notes: &mut Notes)
 
 /// Teleport Level, priest and mage spells.  Death is right around the
 /// corner, Get off the level now (`borg_defend_aux_teleportlevel`).
-fn borg_defend_aux_teleportlevel(st: &mut BorgState, p1: i32) -> i32 {
+fn borg_defend_aux_teleportlevel(st: &mut BorgState, p1: i32, rng: &mut dyn crate::rng::Draw) -> i32 {
     /* Cast the spell */
     if borg_spell(st, TELEPORT_LEVEL) {
         /* Must make a new Sea too */
@@ -2634,14 +2633,14 @@ fn borg_defend_aux_teleportlevel(st: &mut BorgState, p1: i32) -> i32 {
     /* The donor then fell through into its simulation, which draws landing
      * samples and may note, and returned 0. */
     let mut notes = Notes::default();
-    let _ = borg_defend_aux_teleportlevel_score(st, p1, &mut notes);
+    let _ = borg_defend_aux_teleportlevel_score(st, p1, &mut notes, rng);
     notes.flush_all(st);
     0
 }
 
 /// The score of `borg_defend_aux_teleportlevel` (Track O, O3): the donor's
 /// simulation of it. `None` where the donor returned 0.
-fn borg_defend_aux_teleportlevel_score(st: &BorgState, p1: i32, notes: &mut Notes) -> Option<(i32, ())> {
+fn borg_defend_aux_teleportlevel_score(st: &BorgState, p1: i32, notes: &mut Notes, rng: &mut dyn crate::rng::Draw) -> Option<(i32, ())> {
     /* Cant when screwed */
     if screwed(st) {
         return None;
@@ -2665,13 +2664,13 @@ fn borg_defend_aux_teleportlevel_score(st: &BorgState, p1: i32, notes: &mut Note
     if (tr(st, BI_ATELEPORT) != 0 || tr(st, BI_ATELEPORTLVL) != 0)
         && tr(st, BI_ISBLIND) == 0
         && tr(st, BI_ISCONFUSED) == 0
-        && borg_caution_teleport_notes(st, 65, 2, notes)
+        && borg_caution_teleport_notes(st, 65, 2, notes, rng)
     {
         return None;
     }
 
     /* Use teleport staff instead if safe to land */
-    if tr(st, BI_AESCAPE) >= 2 && borg_caution_teleport_notes(st, 65, 2, notes) {
+    if tr(st, BI_AESCAPE) >= 2 && borg_caution_teleport_notes(st, 65, 2, notes, rng) {
         return None;
     }
 
@@ -3104,7 +3103,7 @@ fn borg_defend_panel_shift(st: &mut BorgState) -> bool {
     let mut panel_num_x = 1;
     let mut panel_num_y = 1;
 
-    let term = engine::term_geometry();
+    let term = st.game.term();
     let pos_on_panel_x = st.borg.c.x - term.offset_x;
     let pos_on_panel_y = st.borg.c.y - term.offset_y;
 
@@ -3121,18 +3120,18 @@ fn borg_defend_panel_shift(st: &mut BorgState) -> bool {
         return false;
     }
 
-    if term.offset_x > borg_panel_wid() {
-        panel_num_x = ((term.offset_x * 2) / borg_panel_wid()) + 1;
+    if term.offset_x > borg_panel_wid(&st.game) {
+        panel_num_x = ((term.offset_x * 2) / borg_panel_wid(&st.game)) + 1;
     }
 
-    if term.offset_y > borg_panel_hgt() {
-        panel_num_y = ((term.offset_y * 2) / borg_panel_hgt()) + 1;
+    if term.offset_y > borg_panel_hgt(&st.game) {
+        panel_num_y = ((term.offset_y * 2) / borg_panel_hgt(&st.game)) + 1;
     }
 
     /* Shift if within 5 spaces of the edge */
     /* Which direction do we need to move? */
     /* Shift panel to the right */
-    if (borg_panel_wid() - pos_on_panel_x) < 5 && panel_num_x < st.borg.panels.x {
+    if (borg_panel_wid(&st.game) - pos_on_panel_x) < 5 && panel_num_x < st.borg.panels.x {
         dir = 6;
     }
     /* Shift panel to the left */
@@ -3140,7 +3139,7 @@ fn borg_defend_panel_shift(st: &mut BorgState) -> bool {
         dir = 4;
     }
     /* Shift panel to the down */
-    if (borg_panel_hgt() - pos_on_panel_y) < 5 && panel_num_y < st.borg.panels.y {
+    if (borg_panel_hgt(&st.game) - pos_on_panel_y) < 5 && panel_num_y < st.borg.panels.y {
         dir = 2;
     }
     /* Shift panel to the up */
@@ -3703,7 +3702,7 @@ fn borg_defend_aux_light_morgoth_score(st: &BorgState) -> Option<(i32, (loc, ))>
 /// Simulate/Apply the optimal result of using the given "type" of defense
 /// (`borg_calculate_defense_effectiveness`). p1 is the current danger level
 /// (passed in for effiency).
-fn borg_calculate_defense_effectiveness(st: &mut BorgState, what: i32, p1: i32) -> i32 {
+fn borg_calculate_defense_effectiveness(st: &mut BorgState, what: i32, p1: i32, rng: &mut dyn crate::rng::Draw) -> i32 {
     /* Analyze */
     match what {
         BD_SPEED => borg_defend_aux_speed(st, p1),
@@ -3728,7 +3727,7 @@ fn borg_calculate_defense_effectiveness(st: &mut BorgState, what: i32, p1: i32) 
         BD_GENOCIDE => borg_defend_aux_genocide(st, p1),
         BD_GENOCIDE_NASTIES => borg_defend_aux_genocide_nasties(st, p1),
         BD_EARTHQUAKE => borg_defend_aux_earthquake(st, p1),
-        BD_TPORTLEVEL => borg_defend_aux_teleportlevel(st, p1),
+        BD_TPORTLEVEL => borg_defend_aux_teleportlevel(st, p1, rng),
         BD_DESTRUCTION => borg_defend_aux_destruction(st, p1),
         BD_BANISHMENT => borg_defend_aux_banishment(st, p1),
         BD_DETECT_INVISO => borg_defend_aux_inviso(st, p1),
@@ -3743,7 +3742,7 @@ fn borg_calculate_defense_effectiveness(st: &mut BorgState, what: i32, p1: i32) 
 
 /// The score of a defence (Track O, O3): what the donor's simulation pass
 /// returned. Functions not yet split still run with the simulate flag set.
-fn borg_calculate_defense_score(st: &BorgState, sc: &mut FightScratch, what: i32, p1: i32) -> i32 {
+fn borg_calculate_defense_score(st: &BorgState, sc: &mut FightScratch, what: i32, p1: i32, rng: &mut dyn crate::rng::Draw) -> i32 {
     /* Analyze */
     match what {
         BD_SPEED => borg_defend_aux_speed_score(st, p1).map_or(0, |(value, _)| value),
@@ -3775,13 +3774,13 @@ fn borg_calculate_defense_score(st: &BorgState, sc: &mut FightScratch, what: i32
         BD_EARTHQUAKE => borg_defend_aux_earthquake_score(st, p1).map_or(0, |(value, _)| value),
         BD_TPORTLEVEL => {
             let mut notes = Notes::default();
-            let value = borg_defend_aux_teleportlevel_score(st, p1, &mut notes).map_or(0, |(value, _)| value);
+            let value = borg_defend_aux_teleportlevel_score(st, p1, &mut notes, rng).map_or(0, |(value, _)| value);
             sc.add_notes(notes);
             value
         }
         BD_DESTRUCTION => {
             let mut notes = Notes::default();
-            let value = borg_defend_aux_destruction_score(st, p1, &mut notes).map_or(0, |(value, _)| value);
+            let value = borg_defend_aux_destruction_score(st, p1, &mut notes, rng).map_or(0, |(value, _)| value);
             sc.add_notes(notes);
             value
         }
@@ -3802,7 +3801,7 @@ fn borg_calculate_defense_score(st: &BorgState, sc: &mut FightScratch, what: i32
 }
 
 /// Prepare to attack... this is setup for a battle (`borg_defend`).
-pub fn borg_defend(st: &mut BorgState, p1: i32) -> bool {
+pub fn borg_defend(st: &mut BorgState, p1: i32, rng: &mut dyn crate::rng::Draw) -> bool {
     let mut b_n = 0;
     let mut b_g = -1;
 
@@ -3846,7 +3845,7 @@ pub fn borg_defend(st: &mut BorgState, p1: i32) -> bool {
     let mut sc = FightScratch::scoring(st);
     for g in 0..BD_MAX {
         /* Score */
-        let n = borg_calculate_defense_score(st, &mut sc, g, p1);
+        let n = borg_calculate_defense_score(st, &mut sc, g, p1, rng);
 
         /* Track "best" attack */
         if n <= b_n {
@@ -3872,7 +3871,7 @@ pub fn borg_defend(st: &mut BorgState, p1: i32) -> bool {
     st.traits.simulate = false;
 
     /* Instantiate */
-    let _ = borg_calculate_defense_effectiveness(st, b_g, p1);
+    let _ = borg_calculate_defense_effectiveness(st, b_g, p1, rng);
 
     /* Success */
     true

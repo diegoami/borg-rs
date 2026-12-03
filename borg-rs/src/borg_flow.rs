@@ -48,7 +48,7 @@ use crate::headers::list_tvals_h::{TV_DIGGING, TV_SHOT, TV_STAFF};
 use crate::headers::ui_event_h::keycode_t;
 use crate::headers::z_type_h::loc;
 use crate::state::BorgState;
-use crate::{borg_flow_glyph, borg_flow_kill, borg_flow_misc, borg_flow_stairs, borg_flow_take, engine};
+use crate::{borg_flow_glyph, borg_flow_kill, borg_flow_misc, borg_flow_stairs, borg_flow_take};
 
 /// Size of the circular flow queue (`AUTO_FLOW_MAX`).
 pub const AUTO_FLOW_MAX: i32 = 1536;
@@ -495,7 +495,7 @@ fn spread_blocked(
         y != b.c.y || x != b.c.x
     };
     if b.goal.shop >= 0
-        && engine::feat_is_shop(i32::from(ag.feat))
+        && crate::knowledge::feat_is_shop(i32::from(ag.feat))
         && i32::from(ag.store) != i32::from(b.goal.shop)
         && avoid_shop
     {
@@ -928,7 +928,7 @@ fn step_take(st: &mut BorgState, ag: &BorgGrid, dir: i32, y2: i32, x2: i32) -> b
      */
 
     if contains(name, b"chest") && !contains(name, b"Ruined") {
-        let Some(o) = engine::top_floor_object(&st.access, x2, y2) else {
+        let Some(o) = st.game.top_floor_object(x2, y2) else {
             /* this should only happen when something picks up the chest */
             /* outside the borgs view.  */
             borg_flow_take::borg_delete_take(st, i32::from(ag.take));
@@ -936,9 +936,9 @@ fn step_take(st: &mut BorgState, ag: &BorgGrid, dir: i32, y2: i32, x2: i32) -> b
         };
 
         /* Traps. Disarm it w/ fail check */
-        let pval = i32::from(o.pval());
+        let pval = i32::from(o.pval);
         if pval > 1
-            && o.has_known()
+            && o.has_known
             && st.borg.tr(BI_DEV) - pval >= st.core.cfg[BORG_CHEST_FAIL_TOLERANCE as usize]
         {
             note_at(st, "# Disarming a '", name, i32::from(take.y), i32::from(take.x));
@@ -950,7 +950,7 @@ fn step_take(st: &mut BorgState, ag: &BorgGrid, dir: i32, y2: i32, x2: i32) -> b
         }
 
         /* No trap, or unknown trap that passed above checks - Open it */
-        if pval < 0 || !o.has_known() {
+        if pval < 0 || !o.has_known {
             note_at(st, "# Opening a '", name, i32::from(take.y), i32::from(take.x));
 
             /* Open it */
@@ -1039,9 +1039,9 @@ fn melt(st: &mut BorgState) -> bool {
 }
 
 /// Step into a closed door: open (or melt) it.
-fn step_closed_door(st: &mut BorgState, dir: i32) -> bool {
+fn step_closed_door(st: &mut BorgState, dir: i32, rng: &mut dyn crate::rng::Draw) -> bool {
     /* Paranoia XXX XXX XXX */
-    if engine::randint0(100) == 0 {
+    if rng.randint0(100) == 0 {
         return false;
     }
 
@@ -1067,7 +1067,7 @@ fn step_closed_door(st: &mut BorgState, dir: i32) -> bool {
     }
 
     /* Use other techniques from time to time */
-    if engine::randint0(100) == 0 || st.borg.antibounce_count >= 500 {
+    if rng.randint0(100) == 0 || st.borg.antibounce_count >= 500 {
         /* Mega-Hack -- allow "destroy doors" */
         if borg_spell(st, DISABLE_TRAPS_DESTROY_DOORS)
             || borg_activate_item(st, st.act.destroy_doors)
@@ -1114,7 +1114,7 @@ fn step_closed_door(st: &mut BorgState, dir: i32) -> bool {
 }
 
 /// Take one "step" towards the given location, return true if possible.
-fn borg_play_step(st: &mut BorgState, y2: i32, x2: i32) -> bool {
+fn borg_play_step(st: &mut BorgState, y2: i32, x2: i32, rng: &mut dyn crate::rng::Draw) -> bool {
     /* Breeder levels, close all doors */
     if st.borg.near.breeder && close_breeder_door(st, y2, x2) {
         return true;
@@ -1261,7 +1261,7 @@ fn borg_play_step(st: &mut BorgState, y2: i32, x2: i32) -> bool {
 
     /* Closed Doors -- Open */
     if feat == FEAT_CLOSED {
-        return step_closed_door(st, dir);
+        return step_closed_door(st, dir, rng);
     }
 
     /* eliminate things we can't step on */
@@ -1300,7 +1300,7 @@ fn borg_play_step(st: &mut BorgState, y2: i32, x2: i32) -> bool {
         }
 
         /* Mega-Hack -- prevent infinite loops */
-        if engine::randint0(500) <= 5 && !st.borg.status.vault {
+        if rng.randint0(500) <= 5 && !st.borg.status.vault {
             return false;
         }
 
@@ -1318,7 +1318,7 @@ fn borg_play_step(st: &mut BorgState, y2: i32, x2: i32) -> bool {
     }
 
     /* Shops -- Enter */
-    if engine::feat_is_shop(i32::from(ag.feat)) {
+    if crate::knowledge::feat_is_shop(i32::from(ag.feat)) {
         /* Message */
         borg_note(&st.log, &format!("# Entering a '{}' shop", ag.store));
 
@@ -1366,14 +1366,14 @@ fn borg_play_step(st: &mut BorgState, y2: i32, x2: i32) -> bool {
 /// choice of locations based on some useful computations.
 ///
 /// If it works, return true, otherwise, cancel the goal and return false.
-pub fn borg_flow_old(st: &mut BorgState, why: i32) -> bool {
+pub fn borg_flow_old(st: &mut BorgState, why: i32, rng: &mut dyn crate::rng::Draw) -> bool {
     /* Continue */
     if i32::from(st.borg.goal.type_0) != why {
         /* Nothing to do */
         return false;
     }
 
-    let b_i = select_step(st);
+    let b_i = select_step(st, rng);
 
     /* Try it */
     if b_i >= 0 {
@@ -1382,7 +1382,7 @@ pub fn borg_flow_old(st: &mut BorgState, why: i32) -> bool {
         let y = st.borg.c.y + i32::from(crate::knowledge::ddy_ddd(b_i as usize));
 
         /* Attempt motion */
-        if borg_play_step(st, y, x) {
+        if borg_play_step(st, y, x, rng) {
             return true;
         }
     }
@@ -1402,7 +1402,7 @@ pub fn borg_flow_old(st: &mut BorgState, why: i32) -> bool {
 
 /// The "Look around" part of `borg_flow_old()`: the direction index
 /// (`ddx_ddd`) of the best next grid along the committed flow, or -1.
-fn select_step(st: &BorgState) -> i32 {
+fn select_step(st: &BorgState, rng: &mut dyn crate::rng::Draw) -> i32 {
     let mut b_n = 0;
     let mut b_i: i32 = -1;
 
@@ -1439,7 +1439,7 @@ fn select_step(st: &BorgState) -> i32 {
         /* Apply the randomizer to equivalent values */
         if st.borg.tr(BI_CDEPTH) == 0 {
             b_n += 1;
-            if b_n >= 2 && engine::randint0(b_n as u32) != 0 {
+            if b_n >= 2 && rng.randint0(b_n as u32) != 0 {
                 continue;
             }
         } else if st.borg.tr(BI_CDEPTH) >= 1 {

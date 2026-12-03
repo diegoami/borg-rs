@@ -61,6 +61,11 @@ pub struct Knowledge {
     pub brands: Vec<(i32, i32, i32)>,
     /// `curses[i].name` for `i < curse_max` (`None` for NULL).
     pub curse_names: Vec<Option<Vec<u8>>>,
+    /// `feat_is_shop(feat)` and `f_info[feat].shopnum`, for `feat < FEAT_MAX`.
+    pub feat_shop: Vec<bool>,
+    pub feat_shopnum: Vec<u8>,
+    /// `f_info[stores[store].feat].name` for `store < store_max`.
+    pub store_feat_names: Vec<Vec<u8>>,
     /// The player races (`races`), indexed by `ridx`.
     pub player_races: Vec<PlayerRace>,
     /// The player classes (`classes`), indexed by `cidx`.
@@ -125,6 +130,75 @@ pub struct ClassSpell {
     pub realm_stat: Option<i32>,
     /// The `index` of each effect in `effect`, in list order.
     pub effects: Vec<u16>,
+    /// The effects with their dice (see `EffectEntry`), in list order.
+    pub effect_list: Vec<EffectEntry>,
+}
+
+/// An effect (`struct effect`) with what the game data fixes of its dice.
+#[derive(Clone, Debug, Default)]
+pub struct EffectEntry {
+    pub index: u16,
+    pub subtype: i32,
+    pub other: i32,
+    pub dice: Dice,
+}
+
+/// An effect's dice (`dice_t`).
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub enum Dice {
+    /// no dice (`effect->dice` is NULL)
+    #[default]
+    None,
+    /// dice without expressions: `dice_random_value` always gives this
+    Fixed(RandomValue),
+    /// dice with an expression: the value depends on the player, so it is
+    /// one of the live game values (`GameView`)
+    Expression,
+}
+
+/// `random_value` (z-rand.h).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct RandomValue {
+    pub base: i32,
+    pub dice: i32,
+    pub sides: i32,
+    pub m_bonus: i32,
+}
+
+/// `MAX_RAND_DEPTH` (z-rand.h).
+const MAX_RAND_DEPTH: i32 = 128;
+
+/// `randcalc(v, level, AVERAGE)` (z-rand.c): `v.base + damcalc(v.dice,
+/// v.sides, AVERAGE) + m_bonus_calc(v.m_bonus, level, AVERAGE)`, where
+/// `damcalc` gives `num * (sides + 1) / 2` and `m_bonus_calc` (an
+/// `int16_t`) gives `max * level / MAX_RAND_DEPTH`. C's `int` arithmetic
+/// wraps here as it does on the engine's targets.
+pub fn randcalc_average(v: RandomValue, level: i32) -> i32 {
+    let dmg = v.dice.wrapping_mul(v.sides.wrapping_add(1)) / 2;
+    let bonus = (v.m_bonus.wrapping_mul(level) / MAX_RAND_DEPTH) as i16;
+    v.base.wrapping_add(dmg).wrapping_add(i32::from(bonus))
+}
+
+/// The average magnitude of each effect of a list, as the engine's
+/// `dice_evaluate(dice, level, AVERAGE, ...)` gives it (0 without dice),
+/// except that a timed decrease with `other > 0` is `player->timed[subtype]
+/// / other`. `live` holds the values of the dice with expressions, in list
+/// order; `timed` reads `player->timed`.
+pub fn effect_values(list: &[EffectEntry], live: &[RandomValue], level: i32, timed: impl Fn(u32) -> i16) -> Vec<(u16, i32, i64)> {
+    let mut live = live.iter();
+    list.iter()
+        .map(|e| {
+            let mut amount = match e.dice {
+                Dice::None => 0,
+                Dice::Fixed(v) => randcalc_average(v, level),
+                Dice::Expression => randcalc_average(*live.next().expect("borg-rs: a live dice value is missing"), level),
+            };
+            if u32::from(e.index) == crate::headers::list_effects_h::EF_TIMED_DEC && e.other > 0 {
+                amount = i32::from(timed(e.subtype as u32)) / e.other;
+            }
+            (e.index, e.subtype, i64::from(amount))
+        })
+        .collect()
 }
 
 impl PlayerClass {
@@ -166,6 +240,27 @@ impl PlayerClass {
     pub fn can_browse(&self, tval: i32, sval: i32) -> bool {
         self.books.iter().any(|b| tval == b.tval && sval == b.sval)
     }
+}
+
+/// `feat_is_shop(feat)` (cave.c): the terrain is a shop entrance.
+pub fn feat_is_shop(feat: i32) -> bool {
+    let t = &know().feat_shop;
+    assert!(feat >= 0 && (feat as usize) < t.len(), "feature out of range");
+    t[feat as usize]
+}
+
+/// `f_info[feat].shopnum`.
+pub fn feat_shopnum(feat: usize) -> u8 {
+    let t = &know().feat_shopnum;
+    assert!(feat < t.len(), "feature out of range");
+    t[feat]
+}
+
+/// `f_info[stores[store].feat].name` (bytes up to the NUL).
+pub fn store_feat_name(store: usize) -> Vec<u8> {
+    let t = &know().store_feat_names;
+    assert!(store < t.len(), "store index out of range");
+    t[store].clone()
 }
 
 /// `classes[cidx]` (panics for a class the game does not have).
@@ -220,6 +315,8 @@ pub struct Kind {
     pub is_book: bool,
     /// The effects as `(index, subtype)`, in list order.
     pub effects: Vec<(u16, i32)>,
+    /// The effects with their dice (see `EffectEntry`), in list order.
+    pub effect_list: Vec<EffectEntry>,
     /// `randcalc(pval, 0, AVERAGE)`
     pub pval_average: i32,
     /// `randcalc(charge, 0, AVERAGE)`
@@ -343,6 +440,9 @@ pub(crate) fn for_tests_table() -> Knowledge {
         slays: Vec::new(),
         brands: Vec::new(),
         curse_names: Vec::new(),
+        feat_shop: Vec::new(),
+        feat_shopnum: Vec::new(),
+        store_feat_names: Vec::new(),
         player_races: Vec::new(),
         classes: Vec::new(),
     }
@@ -699,6 +799,38 @@ mod tests {
         assert!(c.can_browse(90, 2));
         assert!(!c.can_browse(90, 3));
         assert!(!c.can_browse(91, 1));
+    }
+
+    #[test]
+    fn randcalc_average_follows_z_rand() {
+        let v = |base, dice, sides, m_bonus| RandomValue { base, dice, sides, m_bonus };
+        // base + num * (sides + 1) / 2 + m_bonus * level / MAX_RAND_DEPTH
+        assert_eq!(randcalc_average(v(5, 3, 6, 0), 40), 5 + 10);
+        assert_eq!(randcalc_average(v(0, 1, 4, 0), 0), 2);
+        assert_eq!(randcalc_average(v(0, 0, 0, 10), 64), 5);
+        assert_eq!(randcalc_average(v(0, 0, 0, 10), 127), 9);
+        // C's division truncates toward zero
+        assert_eq!(randcalc_average(v(0, 0, 0, -10), 13), -1);
+        assert_eq!(randcalc_average(v(-3, 2, 3, 0), 0), -3 + 4);
+    }
+
+    #[test]
+    fn effect_values_take_live_dice_in_order() {
+        let e = |index: u32, subtype, other, dice| EffectEntry { index: index as u16, subtype, other, dice };
+        let fixed = Dice::Fixed(RandomValue { base: 10, dice: 0, sides: 0, m_bonus: 0 });
+        let list = [
+            e(1, 0, 0, Dice::None),
+            e(2, 0, 0, fixed),
+            e(3, 0, 0, Dice::Expression),
+            e(4, 0, 0, Dice::Expression),
+            // a timed decrease with `other` reads the player's timed effect
+            e(crate::headers::list_effects_h::EF_TIMED_DEC, 7, 2, fixed),
+        ];
+        let live = [RandomValue { base: 30, ..Default::default() }, RandomValue { base: 0, dice: 2, sides: 5, m_bonus: 0 }];
+        let got = effect_values(&list, &live, 0, |t| if t == 7 { 9 } else { 0 });
+        let amounts: Vec<i64> = got.iter().map(|g| g.2).collect();
+        assert_eq!(amounts, [0, 10, 30, 6, 4]);
+        assert_eq!(got[4].1, 7);
     }
 
     #[test]

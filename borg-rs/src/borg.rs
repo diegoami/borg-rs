@@ -428,6 +428,10 @@ fn player_in_town(st: &BorgState) -> bool {
 
 /// Return one keypress to the game (`generate_keypress`).
 fn generate_keypress(st: &mut BorgState, flush_first: bool) -> keypress {
+    // The game's generator, for the draws of this entry (Track O, O8)
+    let rng = &mut engine::GameRng::new();
+    // The game's screen, for the screen actions of the dungeon think (O7)
+    let screen = &mut engine::GameScreen::new();
     let mut key = keypress { type_0: EVT_KBRD, code: 0, mods: 0 };
 
     let (cx, cy) = engine::term_locate();
@@ -447,7 +451,7 @@ fn generate_keypress(st: &mut BorgState, flush_first: bool) -> keypress {
         // Look at the screen, so the Borg knows the town the player is
         // walking through (the store doors, the walls, the player). The
         // Borg needs that to visit a store on its own later.
-        crate::borg_update::borg_update(st);
+        crate::borg_update::borg_update(st, rng);
         crate::borg_item::borg_find_all_items(st);
         crate::borg_town_dump::dump_town_state(st);
         // borg_update above is where the Borg notices a new level (the
@@ -524,7 +528,7 @@ fn generate_keypress(st: &mut BorgState, flush_first: bool) -> keypress {
     #[cfg(feature = "test-force-nested")]
     force_nested_entry(st);
 
-    while !crate::borg_think::borg_think(st) {}
+    while !crate::borg_think::borg_think(st, rng, screen) {}
 
     crate::borg_log::borg_display_status(st);
 
