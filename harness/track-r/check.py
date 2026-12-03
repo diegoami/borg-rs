@@ -28,7 +28,7 @@ ENTRIES = (
     "fear_weight", "regional_fear_limit",
     "player_cadence", "monster_moves",
     "recovery_risk", "recovery_roll", "healing_rest", "mana_rest",
-    "escape_casting_risk", "escape_threshold", "landing_risk", "escape_landing_check", "escape_tier", "escape_spacing_check", "escape_stair_proximity", "desperate_stairs", "retreat_step",
+    "escape_casting_risk", "escape_threshold", "landing_risk", "level_escape_check", "level_escape_methods", "escape_landing_check", "escape_tier", "escape_spacing_check", "escape_stair_proximity", "desperate_stairs", "retreat_step",
     "caution_move", "emergency_escape", "rest_need", "cheap_recovery", "later_recovery",
     "rod_rest", "reduced_blow", "blow_hit_chance", "elemental_blow", "status_blow", "loss_blow",
     "blow_armor", "impact_blow", "elemental_spell", "summon_threat",
@@ -90,7 +90,7 @@ ENTRIES = (
 SAVED_COVERAGE = frozenset({
     "minimum_late", "pack_encumbrance", "swap_value", "swap_preference", "swap_enchant",
     "rod_rest", "elemental_spell", "summon_threat", "breath_threat", "special_spell_threat",
-    "escape_stair_proximity", "back_away_danger", "ammo_choice", "defence_improvement", "resistance_projection",
+    "escape_stair_proximity", "level_escape_methods", "back_away_danger", "ammo_choice", "defence_improvement", "resistance_projection",
     "attack_wait_effects", "device_failure", "device_readiness", "activation_match", "backup_swap",
     "recall_wait", "recall_depth", "junk_value", "junk_preference", "disposal_value", "disposal_rank",
     "quiver_capacity", "removal_preference", "identify_score", "maintenance_plan",

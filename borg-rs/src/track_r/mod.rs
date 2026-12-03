@@ -17,6 +17,7 @@ pub(crate) mod effects;
 pub(crate) mod equipment;
 pub(crate) mod escape;
 pub(crate) mod escape_spacing;
+pub(crate) mod level_escape;
 pub(crate) mod escape_landing;
 pub(crate) mod escape_tiers;
 pub(crate) mod fallback;
@@ -129,6 +130,8 @@ enum Entry {
     EscapeThreshold,
     LandingRisk,
     EscapeSpacingCheck,
+    LevelEscapeCheck,
+    LevelEscapeMethods,
     EscapeLandingCheck,
     EscapeTier,
     EscapeStairProximity,
@@ -396,6 +399,8 @@ const ENTRIES: &[Entry] = &[
     Entry::EscapeThreshold,
     Entry::LandingRisk,
     Entry::EscapeSpacingCheck,
+    Entry::LevelEscapeCheck,
+    Entry::LevelEscapeMethods,
     Entry::EscapeLandingCheck,
     Entry::EscapeTier,
     Entry::EscapeStairProximity,
@@ -665,6 +670,8 @@ impl Entry {
             Self::EscapeThreshold => "escape_threshold",
             Self::LandingRisk => "landing_risk",
             Self::EscapeSpacingCheck => "escape_spacing_check",
+            Self::LevelEscapeCheck => "level_escape_check",
+            Self::LevelEscapeMethods => "level_escape_methods",
             Self::EscapeLandingCheck => "escape_landing_check",
             Self::EscapeTier => "escape_tier",
             Self::EscapeStairProximity => "escape_stair_proximity",
@@ -2762,4 +2769,12 @@ pub(crate) fn escape_tier(input: escape_tiers::Threat, tier: escape_tiers::Tier,
 
 pub(crate) fn escape_landing_check(input: escape_landing::Check, native: bool) -> bool {
     decide(Entry::EscapeLandingCheck, native, || input.matches(), || format!("\"{input:?}\""))
+}
+
+pub(crate) fn level_escape_check(input: level_escape::Check, native: bool) -> bool {
+    decide(Entry::LevelEscapeCheck, native, || input.matches(), || format!("\"{input:?}\""))
+}
+
+pub(crate) fn level_escape_methods(allow_delayed: bool, native: level_escape::Methods) -> level_escape::Methods {
+    decide(Entry::LevelEscapeMethods, native, || level_escape::methods(allow_delayed), || allow_delayed.to_string())
 }
