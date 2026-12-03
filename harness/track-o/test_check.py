@@ -7,7 +7,7 @@ from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 import unittest
 
-from check import ARMS, STREAMS, comparison, inject_key_change, load_diff, saved_outcome, zoo_paths
+from check import ARMS, STREAMS, comparison, dump_contains, inject_key_change, load_diff, saved_outcome, zoo_paths
 import ratchet
 
 KEYS = "".join(f"{100 + i} 1 {0x61 + i % 3:x} 0\n" for i in range(5))
@@ -110,6 +110,22 @@ class GateTests(unittest.TestCase):
         self.assertEqual(saved_outcome(attempt, "abd", 50, "b"), "harness_failure")
         self.assertEqual(saved_outcome(attempt, "abc", 51, "b"), "harness_failure")
         self.assertEqual(saved_outcome(attempt, "abc", 50, "c"), "harness_failure")
+
+    def test_map_dump_must_exist_and_hold_the_note(self):
+        directory = self.dirs["donor"]
+        self.assertFalse(dump_contains(directory, b"# Cheating death..."))
+        (directory / "archive").mkdir()
+        (directory / "archive/Borg.map").write_bytes(b"")
+        self.assertFalse(dump_contains(directory, b"# Cheating death..."))
+        (directory / "archive/Borg.map").write_bytes(b"map\n# Cheating death...\n")
+        self.assertTrue(dump_contains(directory, b"# Cheating death..."))
+
+    def test_different_map_dumps_fail(self):
+        for arm, text in (("donor", b"a"), ("candidate", b"b")):
+            (self.dirs[arm] / "archive").mkdir()
+            (self.dirs[arm] / "archive/Borg.map").write_bytes(text)
+        ok, report = self.gate()
+        self.assertFalse(ok)
 
     def test_zoo_paths_pair_arms_by_start(self):
         cells = [{"suite": "s", "profile": "p", "seed": 1, "specimen": arm} for arm in ARMS]
