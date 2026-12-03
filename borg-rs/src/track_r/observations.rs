@@ -266,3 +266,52 @@ fn detection_keeps_failure_precedence_and_ignores_stale_panel_marks() {
         Panels { note: "traps, doors & evil", marks: &[Trap, Door, Evil] },
     );
 }
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum InventoryPass {
+    EquippedAndQuiver,
+    Pack,
+    Store,
+}
+
+pub(crate) const INVENTORY_READ_ORDER: [InventoryPass; 3] = [
+    InventoryPass::EquippedAndQuiver,
+    InventoryPass::Pack,
+    InventoryPass::Store,
+];
+
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct PackExtent {
+    pub pack_slots: i32,
+    pub quiver_slots: i32,
+}
+
+impl PackExtent {
+    pub(crate) fn first_tail_slot(self, mut empty: impl FnMut(usize) -> bool) -> Option<i32> {
+        let open = self.pack_slots - self.quiver_slots;
+        let mut slot = open - 1;
+        while slot >= 0 && empty(slot as usize) {
+            slot -= 1;
+        }
+        (slot + 1 < open).then_some(slot + 1)
+    }
+}
+
+#[cfg(test)]
+#[test]
+fn pack_observation_reads_backwards_and_never_fills_an_earlier_hole() {
+    let extent = PackExtent { pack_slots: 5, quiver_slots: 1 };
+    let mut seen = Vec::new();
+    let found = extent.first_tail_slot(|slot| {
+        seen.push(slot);
+        slot != 1
+    });
+    assert_eq!(found, Some(2));
+    assert_eq!(seen, [3, 2, 1]);
+    assert_eq!(extent.first_tail_slot(|_| false), None);
+    assert_eq!(extent.first_tail_slot(|_| true), Some(0));
+    assert_eq!(
+        PackExtent { quiver_slots: 5, ..extent }.first_tail_slot(|_| panic!("pack read")),
+        None,
+    );
+}
