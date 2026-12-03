@@ -84,7 +84,7 @@ SAVED_COVERAGE = frozenset({
     "monster_aim_sources", "monster_aim_offsets",
     "monster_dig_sources", "monster_dig_placements", "monster_dig_rank", "monster_dig_range",
     "dark_clumsy", "terrain_flow_rock", "terrain_flow_plan", "recovery_flow_shapes", "recovery_flow_radius",
-    "secret_door_evidence", "secret_door_value", "secret_door_count", "local_shop_entry",
+    "secret_door_evidence", "secret_door_value", "secret_door_count", "local_shop_entry", "shoot_scoot_check",
 })
 TWITCHY_COVERAGE = ("twitchy_methods", "twitchy_draw", "twitchy_cell", "twitchy_move")
 GLYPH_COVERAGE = ("glyph_flow_check", "glyph_center", "glyph_rim", "glyph_methods")
