@@ -66,6 +66,7 @@ ENTRIES = (
     "local_direction", "local_shop_entry", "shoot_scoot_check",
     "detection_eligibility", "detection_order", "detection_needed", "detection_sources",
     "caution_lifecycle_check", "caution_bailout_order",
+    "late_caution_check", "late_cure_order",
     "flow_terrain_check", "flow_digging_threshold", "flow_melt_sources",
     "flow_contact_check",
     "best_equipment_check", "best_equipment_slot", "best_equipment_next", "best_equipment_move",
@@ -442,6 +443,7 @@ def effect_receipt(path, policy_calls):
                            "secret_door_flow_attempt", "secret_door_flow_commit", "secret_door_search",
                            "twitchy_direction", "twitchy_keys", "twitchy_rest", "twitchy_move",
                            "glyph_created", "glyph_flow_attempt", "glyph_flow_commit", "shop_reentry",
+                           "late_caution_Fear", "late_caution_LowHp", "late_caution_Bleeding",
                            "caution_lifecycle_bailout", "caution_lifecycle_flee_danger",
                            "flow_terrain_DoorPause", "flow_terrain_DoorAlternate", "flow_terrain_DigAbort",
                            "flow_contact_Climb", "flow_contact_Attack", "flow_contact_ChestDisarm",
@@ -755,6 +757,11 @@ def effect_receipt(path, policy_calls):
                         or move[0]["step"] != move[2]["step"]):
                     raise ValueError(f"{path}: invalid caution movement effect order")
                 counts[kind] += 1
+            elif kind == "late_caution_roll":
+                source, draw = event["kind"], event["draw"]
+                if source not in ("Fear", "LowHp", "Bleeding") or type(draw) is not int or not 0 <= draw < 100:
+                    raise ValueError(f"{path}: invalid late caution roll")
+                counts[f"late_caution_{source}"] += 1
             elif kind == "caution_lifecycle":
                 counts[f"caution_lifecycle_{event['action']}"] += 1
             elif kind == "best_equipment_step":

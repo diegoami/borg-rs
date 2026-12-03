@@ -64,6 +64,10 @@ use crate::track_r::caution::{
     StairApproach, StairChange, StairPlan, StairRule,
 };
 use crate::track_r::effects::Effect;
+use crate::track_r::late_caution::{
+    Check as Late, Cure as LateCure, CureSituation, Roll as LateRoll,
+};
+use crate::track_r::late_caution_check as check_late_caution;
 use crate::track_r::caution_lifecycle::{Bailout, BailoutOrder, Check as Lifecycle};
 use crate::track_r::recovery::cures::{Activation, CombatCure, CombatCurePlan, Cure, Potion, Treatment};
 use crate::track_r::recovery::{CombatHealing, CombatHealingRoll, HealingAmounts, HealingUrgency};
@@ -1992,136 +1996,162 @@ pub fn borg_caution(st: &mut BorgState) -> bool {
 
     /*** Cures ***/
 
-    // cure confusion, second check, first (slightly different) in
-    // borg_heal
     if st.borg.tr(BI_ISCONFUSED) != 0 {
-        if st.borg.tr(BI_MAXHP) - st.borg.tr(BI_CURHP) >= 300
-            && (borg_quaff_potion(st, st.item_val.sv_potion_healing)
-                || borg_quaff_potion(st, st.item_val.sv_potion_star_healing)
-                || borg_quaff_potion(st, st.item_val.sv_potion_life))
-        {
-            borg_note(st, "# Healing.  Confusion.");
-            return true;
-        }
-        if borg_eat(st, TV_MUSHROOM as i32, st.item_val.sv_mush_cure_mind)
-            || borg_quaff_potion(st, st.item_val.sv_potion_cure_serious)
-            || borg_quaff_crit(st, false)
-            || borg_quaff_potion(st, st.item_val.sv_potion_healing)
-            || borg_activate_item(st, st.act.cure_confusion)
-            || borg_use_staff_fail(st, st.item_val.sv_staff_healing)
+        let missing_hp = st.borg.tr(BI_MAXHP) - st.borg.tr(BI_CURHP);
+        if (check_late_caution(Late::Confusion { missing_hp }, missing_hp >= 300)
+            && try_late_cures(st, CureSituation::SevereConfusion))
+            || try_late_cures(st, CureSituation::Confusion)
         {
             borg_note(st, "# Healing.  Confusion.");
             return true;
         }
     }
 
-    // Cure fear when afraid
-    if (st.borg.tr(BI_ISAFRAID) != 0 && st.borg.tr(BI_CRSFEAR) == 0)
-        && (engine::randint0(100) < 70
-            || (st.borg.tr(BI_CLASS) == CLASS_WARRIOR && st.borg.tr(BI_AMISSILES) <= 0))
-        && (borg_eat(st, TV_MUSHROOM as i32, st.item_val.sv_mush_cure_mind)
-            || borg_quaff_potion(st, st.item_val.sv_potion_boldness)
-            || borg_quaff_potion(st, st.item_val.sv_potion_heroism)
-            || borg_quaff_potion(st, st.item_val.sv_potion_berserk)
-            || borg_spell_fail(st, BERSERK_STRENGTH, 25) // berserk
-            || borg_spell_fail(st, HEROISM, 25) // hero
-            || borg_activate_item(st, st.act.cure_paranoia)
-            || borg_activate_item(st, st.act.hero)
-            || borg_activate_item(st, st.act.shero)
-            || borg_activate_item(st, st.act.cure_mind)
-            || borg_activate_item(st, st.act.rage_bless_resist)
-            || borg_activate_item(st, st.act.rem_fear_pois)
-            || borg_spell_fail(st, HOLY_WORD, 25))
-    {
-        return true;
+    let afraid = st.borg.tr(BI_ISAFRAID) != 0;
+    let cursed = afraid && st.borg.tr(BI_CRSFEAR) != 0;
+    if check_late_caution(Late::Fear { afraid, cursed }, afraid && !cursed) {
+        let draw = late_caution_draw(LateRoll::Fear);
+        let unarmed_warrior = draw >= 70
+            && st.borg.tr(BI_CLASS) == CLASS_WARRIOR
+            && st.borg.tr(BI_AMISSILES) <= 0;
+        if check_late_caution(Late::FearRoll { draw, unarmed_warrior }, draw < 70 || unarmed_warrior)
+            && try_late_cures(st, CureSituation::Fear)
+        {
+            return true;
+        }
     }
 
-    /*** Note impending death XXX XXX XXX ***/
-
-    // Flee from low hit-points
-    if (st.borg.tr(BI_CURHP) < st.borg.tr(BI_MAXHP) / 3
-        || (st.borg.tr(BI_CURHP) < st.borg.tr(BI_MAXHP) / 2
-            && st.borg.tr(BI_CURHP) < st.borg.tr(BI_CLEVEL) * 3))
-        && st.borg.tr(BI_ACCW) < 3
-        && st.borg.tr(BI_AHEAL) < 1
-        // Flee from low hit-points
-        && st.borg.tr(BI_CDEPTH) != 0
-        && engine::randint0(100) < 25
+    let hp = st.borg.tr(BI_CURHP);
+    let max_hp = st.borg.tr(BI_MAXHP);
+    let level = st.borg.tr(BI_CLEVEL);
+    let cures = st.borg.tr(BI_ACCW);
+    let heals = st.borg.tr(BI_AHEAL);
+    let depth = st.borg.tr(BI_CDEPTH);
+    let native = (hp < max_hp / 3 || (hp < max_hp / 2 && hp < level * 3))
+        && cures < 3
+        && heals < 1
+        && depth != 0;
+    if check_late_caution(Late::LowHp { hp, max_hp, level, cures, heals, depth }, native)
+        && late_caution_flee_roll(LateRoll::LowHp)
     {
         start_goal(st, CautionGoal::Leaving, "# Leaving (low hit-points)");
         start_goal(st, CautionGoal::Fleeing, "# Fleeing (low hit-points)");
     }
 
-    // Flee from bleeding wounds or poison and no heals
-    if (st.borg.tr(BI_ISCUT) != 0 || st.borg.tr(BI_ISPOISONED) != 0)
-        && st.borg.tr(BI_CURHP) < st.borg.tr(BI_MAXHP) / 2
-        // Flee from bleeding wounds
-        && st.borg.tr(BI_CDEPTH) != 0
-        && engine::randint0(100) < 25
+    let hurt = st.borg.tr(BI_ISCUT) != 0 || st.borg.tr(BI_ISPOISONED) != 0;
+    if check_late_caution(
+        Late::Bleeding { hurt, hp, max_hp, depth },
+        hurt && hp < max_hp / 2 && depth != 0,
+    ) && late_caution_flee_roll(LateRoll::Bleeding)
     {
         start_goal(st, CautionGoal::Leaving, "# Leaving (bleeding/poison)");
         start_goal(st, CautionGoal::Fleeing, "# Fleeing (bleeding/poison)");
     }
 
-    // Emergency check on healing.  Borg_heal has already been checked but
-    // but we did not use our ez_heal potions.  All other attempts to save
-    // ourselves have failed.  Use the ez_heal if I have it.
-    if (st.borg.tr(BI_CURHP) < st.borg.tr(BI_MAXHP) / 10 // dangerously low HP -OR-
-        || (pos_danger > st.borg.tr(BI_CURHP) // extreme danger -AND-
-            && (st.borg.tr(BI_ATELEPORT) + st.borg.tr(BI_AESCAPE) <= 2
-                && st.borg.tr(BI_CURHP) < st.borg.tr(BI_MAXHP) / 4))
-        // low on escapes
-        || (st.borg.tr(BI_AEZHEAL) > 5 && st.borg.tr(BI_CURHP) < st.borg.tr(BI_MAXHP) / 4)
-        // moderate danger, lots of heals
-        || (st.borg.tr(BI_MAXHP) - st.borg.tr(BI_CURHP) >= 600
-            && st.borg.near.unique != 0
-            && st.borg.tr(BI_CDEPTH) >= 85))
-        // moderate danger, unique, deep
-        && (borg_quaff_potion(st, st.item_val.sv_potion_star_healing)
-            || borg_quaff_potion(st, st.item_val.sv_potion_healing)
-            || borg_quaff_potion(st, st.item_val.sv_potion_life))
+    // Reserve healing comes after ordinary healing, retreat and escape.
+    let escapes = st.borg.tr(BI_ATELEPORT) + st.borg.tr(BI_AESCAPE);
+    let reserve = st.borg.tr(BI_AEZHEAL);
+    let unique = st.borg.near.unique != 0;
+    let danger = pos_danger;
+    let native = hp < max_hp / 10
+        || (danger > hp && escapes <= 2 && hp < max_hp / 4)
+        || (reserve > 5 && hp < max_hp / 4)
+        || (max_hp - hp >= 600 && unique && depth >= 85);
+    if check_late_caution(Late::Reserve { hp, max_hp, danger, escapes, reserve, unique, depth }, native)
+        && try_late_cures(st, CureSituation::Reserve)
     {
         borg_note(st, "# Using reserve EZ_Heal.");
         return true;
     }
 
-    // Use "recall" to flee if possible
-    if st.borg.goal.fleeing
-        && !st.borg.goal.fleeing_to_town
-        && st.borg.tr(BI_CDEPTH) >= 1
-        && borg_recall(st)
+    let fleeing = st.borg.goal.fleeing;
+    let to_town = st.borg.goal.fleeing_to_town;
+    if check_late_caution(
+        Late::FleeRecall { fleeing, to_town, depth },
+        fleeing && !to_town && depth >= 1,
+    ) && borg_recall(st)
     {
-        // Note
         borg_note(st, "# Fleeing the level (recall)");
-
-        // Success
         return true;
     }
 
-    // If I am waiting for recall,and in danger, buy time with
-    // phase and cure_anythings.
-    if st.borg.goal.recalling != 0
-        && pos_danger > i32::from(st.borg.avoidance) * 2
-        && buy_time_for_recall(st)
+    let recalling = st.borg.goal.recalling != 0;
+    let avoidance = i32::from(st.borg.avoidance);
+    if check_late_caution(
+        Late::RecallDanger { recalling, danger, avoidance },
+        recalling && danger > avoidance * 2,
+    ) && buy_time_for_recall(st)
     {
         return true;
     }
 
-    // if I am gonna die next round, and I have no way to escape
-    // use the unknown stuff (if I am low level).
-    if pos_danger > st.borg.tr(BI_CURHP) * 4
-        && st.borg.tr(BI_CLEVEL) < 20
-        && st.borg.tr(BI_MAXSP) == 0
-        && (borg_use_unknown(st)
-            || borg_read_unknown(st)
-            || borg_quaff_unknown(st)
-            || borg_eat_unknown(st))
+    let hp = st.borg.tr(BI_CURHP);
+    let level = st.borg.tr(BI_CLEVEL);
+    let max_mana = st.borg.tr(BI_MAXSP);
+    if check_late_caution(
+        Late::LastResort { danger, hp, level, max_mana },
+        danger > hp * 4 && level < 20 && max_mana == 0,
+    ) && try_late_cures(st, CureSituation::Unknown)
     {
         return true;
     }
 
     // Nothing
     false
+}
+
+fn late_caution_draw(kind: LateRoll) -> i32 {
+    let draw = engine::randint0(100);
+    crate::track_r::observe(Effect::LateCautionRoll { kind, draw });
+    draw
+}
+
+fn late_caution_flee_roll(kind: LateRoll) -> bool {
+    let draw = late_caution_draw(kind);
+    check_late_caution(Late::FleeRoll { draw }, draw < 25)
+}
+
+fn try_late_cures(st: &mut BorgState, situation: CureSituation) -> bool {
+    use LateCure::*;
+
+    let native: &[LateCure] = match situation {
+        CureSituation::SevereConfusion => &[Healing, StarHealing, Life],
+        CureSituation::Confusion => &[Mushroom, Serious, Critical, Healing, CureConfusion, HealingStaff],
+        CureSituation::Fear => &[
+            Mushroom, Boldness, HeroismPotion, BerserkPotion, BerserkSpell, HeroismSpell,
+            CureParanoia, Hero, Shero, CureMind, RageBlessResist, RemoveFearPoison, HolyWord,
+        ],
+        CureSituation::Reserve => &[StarHealing, Healing, Life],
+        CureSituation::Unknown => &[UseUnknown, ReadUnknown, QuaffUnknown, EatUnknown],
+    };
+    crate::track_r::late_cure_order(situation, native)
+        .iter()
+        .any(|method| match method {
+            Healing => borg_quaff_potion(st, st.item_val.sv_potion_healing),
+            StarHealing => borg_quaff_potion(st, st.item_val.sv_potion_star_healing),
+            Life => borg_quaff_potion(st, st.item_val.sv_potion_life),
+            Mushroom => borg_eat(st, TV_MUSHROOM as i32, st.item_val.sv_mush_cure_mind),
+            Serious => borg_quaff_potion(st, st.item_val.sv_potion_cure_serious),
+            Critical => borg_quaff_crit(st, false),
+            CureConfusion => borg_activate_item(st, st.act.cure_confusion),
+            HealingStaff => borg_use_staff_fail(st, st.item_val.sv_staff_healing),
+            Boldness => borg_quaff_potion(st, st.item_val.sv_potion_boldness),
+            HeroismPotion => borg_quaff_potion(st, st.item_val.sv_potion_heroism),
+            BerserkPotion => borg_quaff_potion(st, st.item_val.sv_potion_berserk),
+            BerserkSpell => borg_spell_fail(st, BERSERK_STRENGTH, 25),
+            HeroismSpell => borg_spell_fail(st, HEROISM, 25),
+            CureParanoia => borg_activate_item(st, st.act.cure_paranoia),
+            Hero => borg_activate_item(st, st.act.hero),
+            Shero => borg_activate_item(st, st.act.shero),
+            CureMind => borg_activate_item(st, st.act.cure_mind),
+            RageBlessResist => borg_activate_item(st, st.act.rage_bless_resist),
+            RemoveFearPoison => borg_activate_item(st, st.act.rem_fear_pois),
+            HolyWord => borg_spell_fail(st, HOLY_WORD, 25),
+            UseUnknown => borg_use_unknown(st),
+            ReadUnknown => borg_read_unknown(st),
+            QuaffUnknown => borg_quaff_unknown(st),
+            EatUnknown => borg_eat_unknown(st),
+        })
 }
 
 /// `borg_note(format("<prefix>%s", reason))` for a `borg_restock()` reason.
