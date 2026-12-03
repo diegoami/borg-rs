@@ -49,6 +49,7 @@ pub(crate) mod live_town;
 pub(crate) mod trip_policy;
 pub(crate) mod best_equipment;
 pub(crate) mod flow_contact;
+pub(crate) mod flow_terrain;
 pub(crate) mod local_navigation;
 pub(crate) mod shoot_scoot;
 pub(crate) mod secret_door_flow;
@@ -192,6 +193,9 @@ enum Entry {
     StorePrice,
     TradePreference,
     TradeKeys,
+    FlowTerrainCheck,
+    FlowDiggingThreshold,
+    FlowMeltSources,
     FlowContactCheck,
     FlowRisk,
     FlowBudget,
@@ -442,6 +446,9 @@ const ENTRIES: &[Entry] = &[
     Entry::StorePrice,
     Entry::TradePreference,
     Entry::TradeKeys,
+    Entry::FlowTerrainCheck,
+    Entry::FlowDiggingThreshold,
+    Entry::FlowMeltSources,
     Entry::FlowContactCheck,
     Entry::FlowRisk,
     Entry::FlowBudget,
@@ -694,6 +701,9 @@ impl Entry {
             Self::StorePrice => "store_price",
             Self::TradePreference => "trade_preference",
             Self::TradeKeys => "trade_keys",
+            Self::FlowTerrainCheck => "flow_terrain_check",
+            Self::FlowDiggingThreshold => "flow_digging_threshold",
+            Self::FlowMeltSources => "flow_melt_sources",
             Self::FlowContactCheck => "flow_contact_check",
             Self::FlowRisk => "flow_risk",
             Self::FlowBudget => "flow_budget",
@@ -2623,4 +2633,18 @@ pub(crate) fn best_equipment_move(home: bool, occupied: bool, native: best_equip
 
 pub(crate) fn flow_contact_check(input: flow_contact::Check, native: bool) -> bool {
     decide(Entry::FlowContactCheck, native, || input.matches(), || format!("\"{input:?}\""))
+}
+
+pub(crate) fn flow_terrain_check(input: flow_terrain::Check, native: bool) -> bool {
+    decide(Entry::FlowTerrainCheck, native, || input.matches(), || format!("\"{input:?}\""))
+}
+
+pub(crate) fn flow_digging_threshold(feature: u32, twitch: i32, native: i32) -> i32 {
+    decide(Entry::FlowDiggingThreshold, native, || flow_terrain::digging_threshold(feature, twitch), || {
+        format!("{{\"feature\":{feature},\"twitch\":{twitch}}}")
+    })
+}
+
+pub(crate) fn flow_melt_sources(native: flow_terrain::MeltSources) -> flow_terrain::MeltSources {
+    decide(Entry::FlowMeltSources, native, flow_terrain::melt_sources, || "null".to_owned())
 }

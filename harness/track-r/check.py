@@ -65,6 +65,7 @@ ENTRIES = (
     "glyph_flow_check", "glyph_center", "glyph_rim", "glyph_methods",
     "local_direction", "local_shop_entry", "shoot_scoot_check",
     "detection_eligibility", "detection_order", "detection_needed", "detection_sources",
+    "flow_terrain_check", "flow_digging_threshold", "flow_melt_sources",
     "flow_contact_check",
     "best_equipment_check", "best_equipment_slot", "best_equipment_next", "best_equipment_move",
     "trip_check", "trip_decision", "trip_heading",
@@ -93,6 +94,7 @@ SAVED_COVERAGE = frozenset({
     "buff_order", "resistance_activation_order", "buff_failure", "buff_preference", "buff_result",
     "monster_aim_sources", "monster_aim_offsets",
     "monster_dig_sources", "monster_dig_placements", "monster_dig_rank", "monster_dig_range",
+    "flow_digging_threshold", "flow_melt_sources",
     "best_equipment_slot", "best_equipment_next", "best_equipment_move", "wear_recharge_action", "ring_swap", "beam_sources", "dark_clumsy", "terrain_flow_rock", "terrain_flow_plan", "recovery_flow_shapes", "recovery_flow_radius",
     "secret_door_evidence", "secret_door_value", "secret_door_count", "local_shop_entry", "shoot_scoot_check",
 })
@@ -372,7 +374,7 @@ def valid_fingerprint(checksum):
 
 # These standalone navigation observations may precede the stair outcome.
 # The outcome and cleanup records must still arrive together and in order.
-STAIR_OBSERVATIONS = {"flow_tie_draw", "flow_cache_reset", "dungeon_phase", "recall_wait", "level_timeout", "flow_contact"}
+STAIR_OBSERVATIONS = {"flow_tie_draw", "flow_cache_reset", "dungeon_phase", "recall_wait", "level_timeout", "flow_contact", "flow_terrain_roll"}
 
 
 def navigation_observation(event, counts, path):
@@ -409,6 +411,13 @@ def navigation_observation(event, counts, path):
     elif kind == "flow_contact":
         counts[f"flow_contact_{event['contact']}"] += 1
         return
+    elif kind == "flow_terrain_roll":
+        roll, draw = event["kind"], event["draw"]
+        bounds = {"DoorPause": 100, "DoorAlternate": 100, "DigAbort": 500}
+        if type(draw) is not int or not 0 <= draw < bounds[roll]:
+            raise ValueError(f"{path}: invalid flow terrain draw")
+        counts[f"flow_terrain_{roll}"] += 1
+        return
     counts[kind] += 1
 
 
@@ -432,6 +441,7 @@ def effect_receipt(path, policy_calls):
                            "secret_door_flow_attempt", "secret_door_flow_commit", "secret_door_search",
                            "twitchy_direction", "twitchy_keys", "twitchy_rest", "twitchy_move",
                            "glyph_created", "glyph_flow_attempt", "glyph_flow_commit", "shop_reentry",
+                           "flow_terrain_DoorPause", "flow_terrain_DoorAlternate", "flow_terrain_DigAbort",
                            "flow_contact_Climb", "flow_contact_Attack", "flow_contact_ChestDisarm",
                            "flow_contact_ChestOpen", "flow_contact_Orb", "flow_contact_Pickup",
                            "flow_contact_DisableTrapActivation", "flow_contact_DisableTrapSpell", "flow_contact_DisarmTrap",
