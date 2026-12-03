@@ -164,15 +164,15 @@ The default dispatcher arm returns zero. Terminal panel shifts run before
 this table and use `defensive_position.rs`. The adapter supplies current
 spell, item and monster knowledge and applies the resulting world changes.
 
-## Remaining source work
+## Source reconciliation and engine boundaries
 
 [Donor source index](TRACK-R-SOURCE.md) links the donor modules to the
 policy, observation and execution inventories.
 
-The checkpoint is a review of the assessment and policy slice above. These
-rows record open work discovered by following its callers. Review the
-classification as part of the checkpoint. The final gate in #193 covers
-the full reachable route and rejects a legacy policy callback.
+The R6 driver map above leads to the policy callers and engine boundaries
+below. These rows supplement the caller inventory with the ownership of
+queries, effects and build-dependent routes. The execution work in #193
+will exercise the full route with legacy policy callbacks disabled.
 
 | Source family | Work to carry forward |
 | --- | --- |
@@ -180,7 +180,11 @@ the full reachable route and rejects a legacy policy callback.
 | `borg_item_id.rs` | `trip_policy.rs` selects item kinds eligible for flavour learning by sale. #196 owns the ordered identification facts used by wear, sale and retention. The manual Power, Prepare and Has What commands call `borg_object_fully_id` to format and queue inscriptions. That diagnostic output path belongs to the command boundary in #193. |
 | `borg_item_enchant.rs` | `item_maintenance.rs` owns spell and scroll order, target eligibility and ranking, timing and action selection. The adapter supplies item observations and retains the ordered slot and prompt keys for #193. |
 | `borg_flow_misc.rs` | The recovery, vein, light, vault, secret-door, shop, twitch, rest, and stair-leash rows above account for this module's policy entry points. The engine maps coordinate deltas to keypad directions, supplies grid memory, queues targets in order, initializes and clears scratch arrays, and commits flow and movement. [R5 source map](TRACK-R-R5.md) |
-| `borg_caution.rs`, `borg_recover.rs`, `borg_escape.rs`, `borg_danger.rs`, `borg_fight_attack.rs`, `borg_fight_defend.rs` | Carry forward the R2 and R3 coverage and inspect their remaining subpaths as part of the full-route check. [Caution and recovery](TRACK-R-R2.md) · [Combat](TRACK-R-R3.md) |
+| `borg_caution.rs`, `borg_recover.rs`, `borg_escape.rs` | The early and late caution, combat and questor treatment, ordinary recovery and rest, and escape tiers, landing and staircase checks above extend the [R2 map](TRACK-R-R2.md). R8 supplies conditions, availability and projected danger in caller order. R9 preserves conditional RNG, borrowed-mana lifetimes, first successful source and goal changes. |
+| `borg_danger.rs`, fear-producing paths in `borg_update.rs` | The blow, spell and aggregate assessments in [R2](TRACK-R-R2.md) and [R3](TRACK-R-R3.md), typed reach and fear rows above cover score, cutoff and spread. R8 owns race records, player traits, walls, distances and message-derived observations. R9 owns ordered writes to the grid and region maps and the warning and leaving effects. |
+| `borg_fight_attack.rs` | [R3](TRACK-R-R3.md) and the attack rows above cover melee and missile ranking, partial projections, signed control danger, fixed and scaled attack profiles, spell reserves, device risks, and special melee. R8 owns monster knowledge, item and spell observations, and path geometry. R9 owns aim, simulated state and rollback, then one selected command and its effects. |
+| `borg_fight_defend.rs`, `borg_fight_perm.rs` | The reactive dispatch table accounts for the scored methods, the no-op slot and the trailing visit. The permanent-buff row covers its separate ordered scan. R8 owns the facts supplied to projections. R9 owns temporary state, first-success alternatives, and final effects. |
+| `borg_town_stock.rs`, `borg_town_shadow.rs`, `borg_town_record.rs`, `borg_town_dispose.rs`, `borg_trip.rs` | Modern plans use typed stock and ware service, eligibility and utility rules. Historical records use typed ordered dispositions. Trip planning uses the typed rune-resource, sale and changed-resource gates. R8 owns public knowledge, quotes, stock and slot order. R9 owns state restoration after kit trials, settlement and route effects. |
 | `borg_update.rs`, `borg_messages*.rs`, notice and inventory modules, monster and object tracking, and the cave modules | #196 owns the typed per-think observations, knowledge, messages, updates, and resets. Include the order of the home and inventory trial observations where they feed R7. |
 | `borg_think.rs`, `borg_commands.rs`, `borg_io.rs`, action and flow executors, and shop and wear commands | #193 owns the native command and effect routes, prompt handling, queue order and explicit mutation; verify that observations create no extra writes and that the selected effect executes once. Save and input lifecycle remain engine services. |
 
