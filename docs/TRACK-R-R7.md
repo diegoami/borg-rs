@@ -106,6 +106,11 @@ identities, the source diffs, the common save, and its replay streams.
 The lane exercises the successful cast. The focused Rust test checks
 the order of the fallback actions.
 
+The same instrumented builds run two lantern upkeep controls. Each arm
+loads the same living depth-65 save for each action and reaches one
+successful wear or refuel. The gate compares gameplay streams and
+verifies the selected two-key queue in both candidate modes.
+
 The additional local evidence in #195 includes extracted donor
 comparisons of the scoring contributions, temporary logging of full
 scores, and preparedness and restock controls. Hosted receipts compare
