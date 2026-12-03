@@ -34,7 +34,8 @@ ENTRIES = (
     "blow_armor", "impact_blow", "elemental_spell", "summon_threat",
     "spell_effect_threat", "spell_mean", "spell_score", "utility_spell", "breath_threat",
     "special_spell_threat", "stair_rule", "back_away_danger", "back_away_tie", "critical_escape", "standard_escape", "retreat_route", "threat_speed",
-    "combat_healing", "healing_band", "healing_methods", "combat_healing_roll", "combat_cure", "threat_pressure", "caution_goal", "caution_response", "attack_selection", "defence_selection", "melee_score", "melee_target",
+    "combat_healing", "healing_band", "healing_methods",
+    "questor_stat_drains", "questor_healing_check", "questor_healing_order", "combat_healing_roll", "combat_cure", "threat_pressure", "caution_goal", "caution_response", "attack_selection", "defence_selection", "melee_score", "melee_target",
     "melee_damage", "melee_hit", "melee_priority", "projectile_damage", "ranged_target", "ammo_choice", "spell_cost",
     "defence_failure", "defence_improvement", "defence_window", "resistance_projection", "attack_wait", "attack_wait_effects", "attack_roll",
     "device_failure", "device_readiness", "activation_match", "pack_slot", "wear_preference", "wear_selection_check", "backup_swap",
@@ -104,7 +105,7 @@ SAVED_COVERAGE = frozenset({
 })
 TWITCHY_COVERAGE = ("twitchy_methods", "twitchy_draw", "twitchy_cell", "twitchy_move")
 GLYPH_COVERAGE = ("glyph_flow_check", "glyph_center", "glyph_rim", "glyph_methods")
-OPTIONAL_DUNGEON_COVERAGE = frozenset({"money_rest", "money_movement", "excavation_plan", "ring_score", "caution_bailout_order", "caution_food_order", "trip_decision", "trip_heading", "live_town_visit", "live_town_destination", "live_town_transaction", "live_town_dispatch", *TWITCHY_COVERAGE, *GLYPH_COVERAGE})
+OPTIONAL_DUNGEON_COVERAGE = frozenset({"money_rest", "money_movement", "excavation_plan", "ring_score", "caution_bailout_order", "caution_food_order", "questor_healing_order", "trip_decision", "trip_heading", "live_town_visit", "live_town_destination", "live_town_transaction", "live_town_dispatch", *TWITCHY_COVERAGE, *GLYPH_COVERAGE})
 FORMULA_COVERAGE = frozenset({"formula_adjustments", "book_power"})
 MONEY_COVERAGE = frozenset({"money_rest", "money_movement"})
 ZOO_COVERAGE = frozenset({"back_away_tie", "town_departure", "stair_scumming", "bravery_fallback",

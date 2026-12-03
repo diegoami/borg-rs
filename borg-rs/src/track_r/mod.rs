@@ -34,6 +34,7 @@ pub(crate) mod prepared;
 pub(crate) mod recall;
 pub(crate) mod recovery;
 pub(crate) mod healing_ladder;
+pub(crate) mod questor_healing;
 pub(crate) mod cleanup;
 pub(crate) mod use_items;
 pub(crate) mod item_maintenance;
@@ -169,6 +170,9 @@ enum Entry {
     CombatHealing,
     HealingBand,
     HealingMethods,
+    QuestorStatDrains,
+    QuestorHealingCheck,
+    QuestorHealingOrder,
     CombatHealingRoll,
     CombatCure,
     ThreatPressure,
@@ -440,6 +444,9 @@ const ENTRIES: &[Entry] = &[
     Entry::CombatHealing,
     Entry::HealingBand,
     Entry::HealingMethods,
+    Entry::QuestorStatDrains,
+    Entry::QuestorHealingCheck,
+    Entry::QuestorHealingOrder,
     Entry::CombatHealingRoll,
     Entry::CombatCure,
     Entry::ThreatPressure,
@@ -713,6 +720,9 @@ impl Entry {
             Self::CombatHealing => "combat_healing",
             Self::HealingBand => "healing_band",
             Self::HealingMethods => "healing_methods",
+            Self::QuestorStatDrains => "questor_stat_drains",
+            Self::QuestorHealingCheck => "questor_healing_check",
+            Self::QuestorHealingOrder => "questor_healing_order",
             Self::CombatHealingRoll => "combat_healing_roll",
             Self::CombatCure => "combat_cure",
             Self::ThreatPressure => "threat_pressure",
@@ -2792,4 +2802,16 @@ pub(crate) fn healing_band(wound: healing_ladder::Wound, band: healing_ladder::B
 
 pub(crate) fn healing_methods(band: healing_ladder::Band, native: healing_ladder::Methods) -> healing_ladder::Methods {
     decide(Entry::HealingMethods, native, || healing_ladder::methods(band), || format!("\"{band:?}\""))
+}
+
+pub(crate) fn questor_stat_drains(input: questor_healing::Drains, native: i32) -> i32 {
+    decide(Entry::QuestorStatDrains, native, || input.urgency(), || format!("\"{input:?}\""))
+}
+
+pub(crate) fn questor_healing_check(input: questor_healing::Check, native: bool) -> bool {
+    decide(Entry::QuestorHealingCheck, native, || input.matches(), || format!("\"{input:?}\""))
+}
+
+pub(crate) fn questor_healing_order(native: questor_healing::Order) -> questor_healing::Order {
+    decide(Entry::QuestorHealingOrder, native, questor_healing::order, || "null".into())
 }
