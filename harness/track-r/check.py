@@ -64,6 +64,7 @@ ENTRIES = (
     "twitchy_methods", "twitchy_draw", "twitchy_cell", "twitchy_move",
     "glyph_flow_check", "glyph_center", "glyph_rim", "glyph_methods",
     "local_direction", "local_shop_entry", "shoot_scoot_check",
+    "light_upkeep", "beam_rays", "beam_bounds", "beam_allowed", "beam_sources",
     "monster_dig_check", "monster_dig_sources", "monster_dig_placements", "monster_dig_rank", "monster_dig_range",
     "monster_aim_check", "monster_aim_sources", "monster_aim_offsets",
     "monster_pursuit_check", "monster_pursuit_stair", "monster_pursuit_hall_check", "monster_pursuit_hall_step",
@@ -83,7 +84,7 @@ SAVED_COVERAGE = frozenset({
     "buff_order", "resistance_activation_order", "buff_failure", "buff_preference", "buff_result",
     "monster_aim_sources", "monster_aim_offsets",
     "monster_dig_sources", "monster_dig_placements", "monster_dig_rank", "monster_dig_range",
-    "dark_clumsy", "terrain_flow_rock", "terrain_flow_plan", "recovery_flow_shapes", "recovery_flow_radius",
+    "beam_sources", "dark_clumsy", "terrain_flow_rock", "terrain_flow_plan", "recovery_flow_shapes", "recovery_flow_radius",
     "secret_door_evidence", "secret_door_value", "secret_door_count", "local_shop_entry", "shoot_scoot_check",
 })
 TWITCHY_COVERAGE = ("twitchy_methods", "twitchy_draw", "twitchy_cell", "twitchy_move")
@@ -419,6 +420,7 @@ def effect_receipt(path, policy_calls):
                            "secret_door_flow_attempt", "secret_door_flow_commit", "secret_door_search",
                            "twitchy_direction", "twitchy_keys", "twitchy_rest", "twitchy_move",
                            "glyph_created", "glyph_flow_attempt", "glyph_flow_commit", "shop_reentry",
+                           "light_wear", "light_refuel", "light_beam",
                            "stair_prep_selected", "stair_prep_low_heroism",
                            "floor_item_flow", "floor_item_Collect", "floor_item_StairScum",
                            "buff_selected", *MAGIC_EFFECTS, "decurse_selection", *MAINTENANCE_EFFECTS, *ITEM_USE_EFFECTS, *CLEANUP_NOTES, "removal_trial", "disposal_trial", "disposal_Space", "disposal_Overweight",
@@ -717,6 +719,14 @@ def effect_receipt(path, policy_calls):
                         or move[0]["step"] != move[2]["step"]):
                     raise ValueError(f"{path}: invalid caution movement effect order")
                 counts[kind] += 1
+            elif kind == "light_item":
+                if event.get("command") not in (ord("w"), ord("F")) or event.get("queue_matches") is not True:
+                    raise ValueError(f"{path}: invalid light item queue")
+                counts["light_wear" if event["command"] == ord("w") else "light_refuel"] += 1
+            elif kind == "light_beam":
+                if event.get("direction") not in (2, 4, 6, 8) or event.get("queue_matches") is not True:
+                    raise ValueError(f"{path}: invalid light beam direction queue")
+                counts[kind] += 1
             elif kind == "shoot_scoot_draws":
                 pairs, checksum, scary = event["pairs"], event["checksum"], event["scary"]
                 if (type(pairs) is not int or pairs < 100
@@ -823,6 +833,12 @@ def comparison(paths, builds, diff, output, outcomes, planned_cells, required_en
                     effects = effect_receipt(directory / EFFECTS_LOG, counts)
                     if {"junk_command", "removal_trial", "recharge_staff", "maintenance_Identify", "buff_selected", "floor_item_Collect", "stair_prep_selected", "monster_pursuit_flow", "monster_aim_flow", "monster_dig_corridor", "dark_flow_commit", "terrain_flow_Vein", "terrain_flow_Vault", "recovery_flow_commit", "secret_door_flow_commit", "secret_door_search", "shop_reentry"}.intersection(required_effects):
                         messages = (directory / "messages.log").read_bytes()
+                    if "light_beam" in required_effects:
+                        notes = (directory / "messages.log").read_bytes().splitlines()
+                        beams = sum(b"# Illuminating this hallway" in line
+                                    for line in notes if not line.startswith(b"0 0 "))
+                        if beams != effects["counts"]["light_beam"]:
+                            raise ValueError(f"{directory}: expected one direction key for each hallway beam")
                     if "shoot_scoot_draws" in required_effects:
                         notes = (directory / "messages.log").read_bytes().splitlines()
                         simulations = sum(b"Shoot'N'Scoot. scary squares: " in line

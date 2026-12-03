@@ -39,6 +39,7 @@ pub(crate) mod recovery_flow;
 pub(crate) mod rest_safety;
 pub(crate) mod twitchy;
 pub(crate) mod glyph_flow;
+pub(crate) mod light_equipment;
 pub(crate) mod local_navigation;
 pub(crate) mod shoot_scoot;
 pub(crate) mod secret_door_flow;
@@ -246,6 +247,11 @@ enum Entry {
     MagicTestPrompt,
     BuffOrder,
     MonsterPursuitCheck,
+    LightUpkeep,
+    BeamRays,
+    BeamBounds,
+    BeamAllowed,
+    BeamSources,
     LocalDirection,
     ShootScootCheck,
     LocalShopEntry,
@@ -465,6 +471,11 @@ const ENTRIES: &[Entry] = &[
     Entry::MagicTestPrompt,
     Entry::BuffOrder,
     Entry::MonsterPursuitCheck,
+    Entry::LightUpkeep,
+    Entry::BeamRays,
+    Entry::BeamBounds,
+    Entry::BeamAllowed,
+    Entry::BeamSources,
     Entry::LocalDirection,
     Entry::ShootScootCheck,
     Entry::LocalShopEntry,
@@ -686,6 +697,11 @@ impl Entry {
             Self::MagicTestPrompt => "magic_test_prompt",
             Self::BuffOrder => "buff_order",
             Self::MonsterPursuitCheck => "monster_pursuit_check",
+            Self::LightUpkeep => "light_upkeep",
+            Self::BeamRays => "beam_rays",
+            Self::BeamBounds => "beam_bounds",
+            Self::BeamAllowed => "beam_allowed",
+            Self::BeamSources => "beam_sources",
             Self::LocalDirection => "local_direction",
             Self::ShootScootCheck => "shoot_scoot_check",
             Self::LocalShopEntry => "local_shop_entry",
@@ -2366,4 +2382,25 @@ mod tests {
 
 pub(crate) fn shoot_scoot_check(input: shoot_scoot::Check, native: bool) -> bool {
     decide(Entry::ShootScootCheck, native, || input.allowed(), || format!("\"{input:?}\""))
+}
+
+
+pub(crate) fn light_upkeep(input: light_equipment::Light, native: light_equipment::Upkeep) -> light_equipment::Upkeep {
+    decide(Entry::LightUpkeep, native, || input.upkeep(), || format!("\"{input:?}\""))
+}
+
+pub(crate) fn beam_rays(native: light_equipment::Rays) -> light_equipment::Rays {
+    decide(Entry::BeamRays, native, light_equipment::rays, || "null".to_string())
+}
+
+pub(crate) fn beam_bounds(ray: light_equipment::Ray, x: i32, y: i32, radius: i32, width: i32, height: i32, native: bool) -> bool {
+    decide(Entry::BeamBounds, native, || ray.inside(x, y, radius, width, height), || format!("\"{ray:?} at ({x},{y}) range {radius} in ({width},{height})\""))
+}
+
+pub(crate) fn beam_allowed(dir: i32, available: bool, blocked: bool, near_panel_edge: bool, native: bool) -> bool {
+    decide(Entry::BeamAllowed, native, || light_equipment::beam_allowed(dir, available, blocked, near_panel_edge), || format!("{{\"dir\":{dir},\"available\":{available},\"blocked\":{blocked},\"near_panel_edge\":{near_panel_edge}}}"))
+}
+
+pub(crate) fn beam_sources(native: light_equipment::BeamSources) -> light_equipment::BeamSources {
+    decide(Entry::BeamSources, native, light_equipment::beam_sources, || "null".to_string())
 }

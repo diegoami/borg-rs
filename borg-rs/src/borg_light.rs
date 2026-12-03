@@ -43,6 +43,8 @@ use crate::headers::list_terrain_h::FEAT_NONE;
 use crate::headers::list_tvals_h::{TV_FLASK, TV_LIGHT, TV_WAND};
 use crate::headers::ui_event_h::keycode_t;
 use crate::state::BorgState;
+use crate::track_r::{self, effects::Effect};
+use crate::track_r::light_equipment::{BeamSource, BeamSources, Light, Ray, Rays, Upkeep};
 
 /// `CLASS_NECROMANCER` (list-classes.h order).
 const CLASS_NECROMANCER: i32 = 4;
@@ -534,8 +536,7 @@ fn borg_refuel_lantern(st: &mut BorgState) -> bool {
     borg_note_bytes(st, &note);
 
     /* Perform the action */
-    borg_keypress(st, key(b'F'));
-    borg_keypress(st, letter(i));
+    queue_light_item(st, b'F', i);
 
     /* Clear "shop" goals */
     st.borg.goal.item = -1;
@@ -546,58 +547,72 @@ fn borg_refuel_lantern(st: &mut BorgState) -> bool {
     true
 }
 
+fn queue_light_item(st: &mut BorgState, command: u8, slot: i32) {
+    let position = track_r::observing().then(|| st.io.queued_position());
+    let command_key = key(command);
+    borg_keypress(st, command_key);
+    let slot_key = letter(slot);
+    borg_keypress(st, slot_key);
+    if let Some(position) = position {
+        let queue_matches = st.io.queued_since(position).eq([command_key, slot_key]);
+        track_r::observe(Effect::LightItem { command, queue_matches });
+    }
+}
+
 /// Refuel the light if it is needed (`borg_maintain_light`).
 pub fn borg_maintain_light(st: &mut BorgState) -> BorgNeed {
     let light = &st.items.items[inven_light() as usize];
-
-    if engine::flag_has(&light.flags, OF_NO_FUEL as i32) {
-        return BorgNeed::NoNeed;
-    }
-
-    /* necromancers like the dark */
-    if st.borg.tr(BI_CLASS) == CLASS_NECROMANCER {
-        return BorgNeed::NoNeed;
-    }
-
-    /* current torch */
-    if u32::from(light.tval) == TV_LIGHT {
-        if i32::from(light.sval) == st.item_val.sv_light_torch {
-            if light.timeout > 250 {
-                return BorgNeed::NoNeed;
-            }
-            /* Look for another torch */
+    let input = Light {
+        no_fuel: engine::flag_has(&light.flags, OF_NO_FUEL as i32),
+        necromancer: st.borg.tr(BI_CLASS) == CLASS_NECROMANCER,
+        equipped: u32::from(light.tval) == TV_LIGHT,
+        torch: i32::from(light.sval) == st.item_val.sv_light_torch,
+        lantern: i32::from(light.sval) == st.item_val.sv_light_lantern,
+        timeout: i32::from(light.timeout),
+    };
+    let native = if input.no_fuel || input.necromancer {
+        Upkeep::Keep
+    } else if input.equipped {
+        if input.torch && input.timeout <= 250 {
+            Upkeep::CheckSpareTorch
+        } else if !input.torch && input.lantern && input.timeout < 1000 {
+            Upkeep::Refuel
+        } else {
+            Upkeep::Keep
+        }
+    } else {
+        Upkeep::Equip
+    };
+    match track_r::light_upkeep(input, native) {
+        Upkeep::Keep => BorgNeed::NoNeed,
+        Upkeep::CheckSpareTorch => {
             if borg_slot(st, TV_LIGHT as i32, st.item_val.sv_light_torch) < 0 {
+                BorgNeed::UnmetNeed
+            } else {
+                // A spent torch disappears on its own.
+                BorgNeed::NoNeed
+            }
+        }
+        Upkeep::Refuel => {
+            if borg_refuel_lantern(st) {
+                BorgNeed::MetNeed
+            } else {
+                BorgNeed::UnmetNeed
+            }
+        }
+        Upkeep::Equip => {
+            let mut i = borg_slot(st, TV_LIGHT as i32, st.item_val.sv_light_lantern);
+            if i < 0 {
+                i = borg_slot(st, TV_LIGHT as i32, st.item_val.sv_light_torch);
+            }
+            if i < 0 {
                 return BorgNeed::UnmetNeed;
             }
-
-            /* Torches automatically disappear when they get to 0 turns
-             * so we don't need to actively swap them out */
-            return BorgNeed::NoNeed;
-        }
-
-        /* Refuel current lantern if needed */
-        if i32::from(light.sval) == st.item_val.sv_light_lantern && light.timeout < 1000 {
-            if borg_refuel_lantern(st) {
-                return BorgNeed::MetNeed;
-            }
-
-            return BorgNeed::UnmetNeed;
-        }
-        BorgNeed::NoNeed
-    } else {
-        let mut i = borg_slot(st, TV_LIGHT as i32, st.item_val.sv_light_lantern);
-        if i < 0 {
-            i = borg_slot(st, TV_LIGHT as i32, st.item_val.sv_light_torch);
-        }
-
-        if i < 0 {
-            BorgNeed::UnmetNeed
-        } else {
-            borg_keypress(st, key(b'w'));
-            borg_keypress(st, letter(i));
+            queue_light_item(st, b'w', i);
             BorgNeed::MetNeed
         }
     }
+
 }
 
 /// One direction test of `borg_light_beam`: are the grids `0..=light`
@@ -667,39 +682,45 @@ pub fn borg_light_beam(st: &mut BorgState, simulation: bool) -> bool {
      * later test runs only while no direction was found (`dir == 5`) and
      * resets `blocked`; a test that applies sets `dir` (or 5 and
      * `blocked` when the way is blocked). */
-    let tests = [
-        (cy - light - 1 > 0, 0, -1, 0, 8),
-        (cy + light + 1 < AUTO_MAX_Y, 0, 1, 0, 2),
-        (cx + light + 1 < AUTO_MAX_X, 1, 0, 0, 6),
-        (cx - light - 1 > 0, -1, 0, 1, 4),
-    ];
-    for (k, &(in_map, dx, dy, first, d)) in tests.iter().enumerate() {
-        /* Quick Boundary check */
-        if !in_map || (k > 0 && dir != 5) {
+    let rays = track_r::beam_rays(Rays([
+        Ray { dx: 0, dy: -1, first: 0, key: 8 },
+        Ray { dx: 0, dy: 1, first: 0, key: 2 },
+        Ray { dx: 1, dy: 0, first: 0, key: 6 },
+        Ray { dx: -1, dy: 0, first: 1, key: 4 },
+    ]));
+    for (k, ray) in rays.0.into_iter().enumerate() {
+        let in_map = match ray.key {
+            8 => cy - light - 1 > 0,
+            2 => cy + light + 1 < AUTO_MAX_Y,
+            6 => cx + light + 1 < AUTO_MAX_X,
+            4 => cx - light - 1 > 0,
+            _ => unreachable!("light beams use the four cardinal directions"),
+        };
+        if !track_r::beam_bounds(ray, cx, cy, light, AUTO_MAX_X, AUTO_MAX_Y, in_map)
+            || (k > 0 && dir != 5)
+        {
             continue;
         }
         if k > 0 {
             blocked = false;
         }
-        match beam_blocked(st, dx, dy, first, light) {
+        match beam_blocked(st, ray.dx, ray.dy, ray.first, light) {
             None => {}
             Some(true) => {
                 dir = 5;
                 blocked = true;
             }
             /* a loop that ran at least once notes the direction */
-            Some(false) if light >= first => dir = d,
+            Some(false) if light >= ray.first => dir = ray.key,
             Some(false) => {}
         }
     }
 
     /* Don't do it if on the edge of shifting the panel. */
-    if dir == 5
-        || !spell_ok
-        || blocked
-        || (dir == 2 && cy - engine::term_geometry().offset_y > borg_panel_hgt() - 2)
-        || (dir == 8 && cy - engine::term_geometry().offset_y > borg_panel_hgt() - 2)
-    {
+    let otherwise_allowed = dir != 5 && spell_ok && !blocked;
+    let near_panel_edge = otherwise_allowed && (dir == 2 || dir == 8)
+        && cy - engine::term_geometry().offset_y > borg_panel_hgt() - 2;
+    if !track_r::beam_allowed(dir, spell_ok, blocked, near_panel_edge, otherwise_allowed && !near_panel_edge) {
         return false;
     }
 
@@ -708,15 +729,24 @@ pub fn borg_light_beam(st: &mut BorgState, simulation: bool) -> bool {
         return true;
     }
 
-    /* cast the light beam */
-    if borg_spell_fail(st, SPEAR_OF_LIGHT, 20)
-        || borg_zap_rod(st, st.item_val.sv_rod_light)
-        || borg_aim_wand(st, st.item_val.sv_wand_light)
-    {
-        /* apply the direction */
-        borg_keypress(st, (dir + i32::from(b'0')) as keycode_t);
-        borg_note(st, "# Illuminating this hallway");
-        return true;
+    let sources = track_r::beam_sources(BeamSources([BeamSource::Spell, BeamSource::Rod, BeamSource::Wand]));
+    for source in sources.0 {
+        let used = match source {
+            BeamSource::Spell => borg_spell_fail(st, SPEAR_OF_LIGHT, 20),
+            BeamSource::Rod => borg_zap_rod(st, st.item_val.sv_rod_light),
+            BeamSource::Wand => borg_aim_wand(st, st.item_val.sv_wand_light),
+        };
+        if used {
+            let position = track_r::observing().then(|| st.io.queued_position());
+            let direction = (dir + i32::from(b'0')) as keycode_t;
+            borg_keypress(st, direction);
+            if let Some(position) = position {
+                let queue_matches = st.io.queued_since(position).eq([direction]);
+                track_r::observe(Effect::LightBeam { direction: dir, queue_matches });
+            }
+            borg_note(st, "# Illuminating this hallway");
+            return true;
+        }
     }
 
     /* cant do it */
