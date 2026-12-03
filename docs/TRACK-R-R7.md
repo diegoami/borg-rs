@@ -78,6 +78,7 @@ and its execution. [R6 issue and pinned replay](https://github.com/diegoami/borg
 | `borg_allow_teleport`, `borg_shadow_shift`, `borg_dimension_door` | `targeted_escape.rs` governs teleport restrictions, the Shadow Shift HP threshold, landing eligibility, search extent, and strict danger comparison. | The adapter preserves ordered arena and grid queries, the X-major landing search, the current fear reread, and the selected target, spell, and confirmation key sequence. |
 | `borg_best_stuff`, `borg_best_stuff_aux`, `borg_best_stuff_order` | `best_equipment.rs` governs slot and candidate order, item eligibility, distinct rings, and strict power improvement for the home search. | The adapter retains ordered pack and home reads, recursive trial mutation and restoration, and goal materialization. |
 | `borg_one_step_wearing_best` | `best_equipment.rs` governs the next pending change, full-slot retries, home or pack dispatch, and first matching item identity. | The adapter retains the original store and inventory retries, clears only the consumed pending change, and queues exactly one chosen step. |
+| `borg_play_step` direct contact and `step_take` | `flow_contact.rs` governs the immediate up-stair, monster, chest, Orb of Draining and trap conditions. | The adapter keeps grid observation order, terrain and spell queries, directed commands, temporary trap resets and tracked-object orbing. Door and digging decisions still need their own source rows. |
 
 ## Remaining source work
 

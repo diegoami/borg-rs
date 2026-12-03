@@ -49,6 +49,7 @@ use crate::headers::z_type_h::loc;
 use crate::state::BorgState;
 use crate::track_r;
 use crate::track_r::effects::Effect;
+use crate::track_r::flow_contact::{Check as ContactCheck, Contact};
 use crate::track_r::navigation::{FlowBudget, FlowCell, FlowCellPlan, FlowRisk, FlowTie, FlowTiePlan};
 use crate::{borg_flow_glyph, borg_flow_kill, borg_flow_misc, borg_flow_stairs, borg_flow_take, engine};
 
@@ -898,10 +899,17 @@ fn step_take(st: &mut BorgState, ag: &BorgGrid, dir: i32, y2: i32, x2: i32) -> b
 
         /* Traps. Disarm it w/ fail check */
         let pval = i32::from(o.pval());
-        if pval > 1
-            && o.has_known()
-            && st.borg.tr(BI_DEV) - pval >= st.core.cfg[BORG_CHEST_FAIL_TOLERANCE as usize]
-        {
+        let known = pval > 1 && o.has_known();
+        let (skill, failure) = if known {
+            (st.borg.tr(BI_DEV), st.core.cfg[BORG_CHEST_FAIL_TOLERANCE as usize])
+        } else {
+            (0, 0)
+        };
+        if track_r::flow_contact_check(
+            ContactCheck::ChestDisarm { power: pval, known, skill, failure },
+            known && skill - pval >= failure,
+        ) {
+            track_r::observe(Effect::FlowContact { contact: Contact::ChestDisarm });
             note_at(st, "# Disarming a '", name, i32::from(take.y), i32::from(take.x));
 
             /* Open it */
@@ -911,7 +919,11 @@ fn step_take(st: &mut BorgState, ag: &BorgGrid, dir: i32, y2: i32, x2: i32) -> b
         }
 
         /* No trap, or unknown trap that passed above checks - Open it */
-        if pval < 0 || !o.has_known() {
+        let unknown = pval >= 0 && !o.has_known();
+        if track_r::flow_contact_check(
+            ContactCheck::ChestOpen { power: pval, unknown }, pval < 0 || unknown,
+        ) {
+            track_r::observe(Effect::FlowContact { contact: Contact::ChestOpen });
             note_at(st, "# Opening a '", name, i32::from(take.y), i32::from(take.x));
 
             /* Open it */
@@ -935,8 +947,9 @@ fn step_take(st: &mut BorgState, ag: &BorgGrid, dir: i32, y2: i32, x2: i32) -> b
      * If the borg gets close to an item, and the conditions are favorable,
      * he will cast OoD on the item and change the flag.
      */
-    if !take.orbed
-        && (take.tval >= TV_SHOT as i32 && take.tval < TV_STAFF as i32)
+    let (first, end) = (TV_SHOT as i32, TV_STAFF as i32);
+    let orb_type = ContactCheck::OrbType { orbed: take.orbed, tval: take.tval, first, end };
+    if track_r::flow_contact_check(orb_type, !take.orbed && take.tval >= first && take.tval < end)
         && engine::distance(loc { x: i32::from(take.x), y: i32::from(take.y) }, st.borg.c) == 1
         && borg_spell_okay_fail(st, ORB_OF_DRAINING, 25)
     {
@@ -954,6 +967,7 @@ fn step_take(st: &mut BorgState, ag: &BorgGrid, dir: i32, y2: i32, x2: i32) -> b
 
         /* Change the take flag */
         st.takes.takes[t].orbed = true;
+        track_r::observe(Effect::FlowContact { contact: Contact::Orb });
 
         /* check the blast radius of the prayer for other items */
         for i in 0..24 {
@@ -979,6 +993,7 @@ fn step_take(st: &mut BorgState, ag: &BorgGrid, dir: i32, y2: i32, x2: i32) -> b
 
     /*** Handle other takes ***/
     /* Message */
+    track_r::observe(Effect::FlowContact { contact: Contact::Pickup });
     note_at(st, "# Walking onto and deleting a '", name, i32::from(take.y), i32::from(take.x));
 
     /* Delete the item from the list */
@@ -1088,9 +1103,12 @@ fn borg_play_step(st: &mut BorgState, y2: i32, x2: i32) -> bool {
 
         /* Up stairs. Cheat the game grid info in.
          * (cave_feat[borg.c.y][borg.c.x] == FEAT_LESS) */
-        if u32::from(feat) == FEAT_LESS && !engine::player_opt(OPT_birth_force_descend) {
+        let up = u32::from(feat) == FEAT_LESS;
+        let forced_descent = up && engine::player_opt(OPT_birth_force_descend);
+        if track_r::flow_contact_check(ContactCheck::Climb { up, forced_descent }, up && !forced_descent) {
             st.borg.goal.less = false;
             borg_keypress(st, keycode_t::from(b'<'));
+            track_r::observe(Effect::FlowContact { contact: Contact::Climb });
 
             /* Success */
             return true;
@@ -1121,21 +1139,23 @@ fn borg_play_step(st: &mut BorgState, y2: i32, x2: i32) -> bool {
         let kill = st.kills.kills[usize::from(ag.kill)];
         let r_idx = i32::from(kill.r_idx);
 
-        /* dead monsters or "player ghosts" */
-        if r_idx == 0 || r_idx >= i32::from(engine::z_info().r_max) - 1 {
+        let max_race = if r_idx == 0 { 1 } else { i32::from(engine::z_info().r_max) };
+        if !track_r::flow_contact_check(
+            ContactCheck::Monster { race: r_idx, max_race },
+            r_idx != 0 && r_idx < max_race - 1,
+        ) {
             return false;
         }
 
-        /* can't attack someone if afraid! */
-        if st.borg.tr(BI_ISAFRAID) != 0 || st.borg.tr(BI_CRSFEAR) != 0 {
-            return false;
-        }
-
-        /* Ignore Maggot until later. */
-        if engine::race_flag_has(r_idx as usize, RF_UNIQUE)
+        let afraid = st.borg.tr(BI_ISAFRAID) != 0 || st.borg.tr(BI_CRSFEAR) != 0;
+        // The town unique is avoided until the Borg reaches level five.
+        let protected_town_unique = !afraid
+            && engine::race_flag_has(r_idx as usize, RF_UNIQUE)
             && st.borg.tr(BI_CDEPTH) == 0
-            && st.borg.tr(BI_CLEVEL) < 5
-        {
+            && st.borg.tr(BI_CLEVEL) < 5;
+        if !track_r::flow_contact_check(
+            ContactCheck::Attack { afraid, protected_town_unique }, !afraid && !protected_town_unique,
+        ) {
             return false;
         }
 
@@ -1156,6 +1176,7 @@ fn borg_play_step(st: &mut BorgState, y2: i32, x2: i32) -> bool {
             borg_keypress(st, keycode_t::from(b'+'));
         }
         borg_keypress(st, i2d(dir));
+        track_r::observe(Effect::FlowContact { contact: Contact::Attack });
         return true;
     }
 
@@ -1177,12 +1198,15 @@ fn borg_play_step(st: &mut BorgState, y2: i32, x2: i32) -> bool {
     /* Traps -- disarm -- */
     /* NOTE: If a scary guy is on the level, we allow the borg to run over */
     /* the trap in order to escape this level. */
-    if st.borg.tr(BI_LIGHT) != 0
-        && st.borg.tr(BI_ISBLIND) == 0
-        && st.borg.tr(BI_ISCONFUSED) == 0
-        && !st.borg.mon.scary
-        && ag.trap
-    {
+    let light = st.borg.tr(BI_LIGHT) != 0;
+    let blind = st.borg.tr(BI_ISBLIND) != 0;
+    let confused = st.borg.tr(BI_ISCONFUSED) != 0;
+    let frightening = st.borg.mon.scary;
+    let trap = ag.trap;
+    if track_r::flow_contact_check(
+        ContactCheck::Trap { light, blind, confused, frightening, trap },
+        light && !blind && !confused && !frightening && trap,
+    ) {
         /* allow "destroy doors" activation */
         if borg_activate_item(st, st.act.disable_traps) {
             borg_note(st, "# Activation to Disable Traps, Destroy Doors");
@@ -1193,12 +1217,15 @@ fn borg_play_step(st: &mut BorgState, y2: i32, x2: i32) -> bool {
 
             /* the activation needs to target the trap */
             borg_target(st, st.borg.goal.g, false);
+            track_r::observe(Effect::FlowContact { contact: Contact::DisableTrapActivation });
             return true;
         }
 
         /* allow "destroy doors" spell */
         /* don't bother unless we are near full mana */
-        if st.borg.tr(BI_CURSP) > (st.borg.tr(BI_MAXSP) * 4) / 5
+        let mana = st.borg.tr(BI_CURSP);
+        let max_mana = st.borg.tr(BI_MAXSP);
+        if track_r::flow_contact_check(ContactCheck::TrapSpell { mana, max_mana }, mana > max_mana * 4 / 5)
             && borg_spell(st, DISABLE_TRAPS_DESTROY_DOORS)
         {
             borg_note(st, "# Disable Traps, Destroy Doors");
@@ -1206,6 +1233,7 @@ fn borg_play_step(st: &mut BorgState, y2: i32, x2: i32) -> bool {
             /* since this just disables the trap and doesn't remove it, */
             /* don't rest next to it */
             st.borg.no_rest_prep = 3000;
+            track_r::observe(Effect::FlowContact { contact: Contact::DisableTrapSpell });
             return true;
         }
 
@@ -1216,6 +1244,7 @@ fn borg_play_step(st: &mut BorgState, y2: i32, x2: i32) -> bool {
 
         /* We are not sure if the trap will get 'untrapped'. pretend it will*/
         st.cave.grid_mut(x, y).trap = false;
+        track_r::observe(Effect::FlowContact { contact: Contact::DisarmTrap });
         return true;
     }
 
