@@ -1584,8 +1584,10 @@ fn may_move_away(
         return false;
     }
     let hp = st.borg.tr(BI_CURHP);
+    let vanilla = cfg!(feature = "vanilla-angband");
     check_travel(Travel::Health(hp), hp < 500)
-        && !(!cfg!(feature = "vanilla-angband") && retreat && borg_adjacent_kill_in_one_blow(st))
+        && !(check_travel(Travel::CheckOneHit { vanilla, retreat }, !vanilla && retreat)
+            && borg_adjacent_kill_in_one_blow(st))
 }
 
 /// A lone adjacent known monster that one blow would kill does not justify
@@ -1596,7 +1598,8 @@ fn may_move_away(
 ///
 /// (Consumer improvement unit I-001, better-borg-c `4.2.6-impact-v10`.)
 fn borg_adjacent_kill_in_one_blow(st: &BorgState) -> bool {
-    if st.borg.tr(BI_ISAFRAID) != 0 {
+    let afraid = st.borg.tr(BI_ISAFRAID) != 0;
+    if !check_travel(Travel::CanFight { afraid }, !afraid) {
         return false;
     }
 
@@ -1613,23 +1616,27 @@ fn borg_adjacent_kill_in_one_blow(st: &BorgState) -> bool {
         // C: `kill->r_idx >= z_info->r_max - 1`. `r_max` is a `uint16_t`
         // promoted to `int`, so the comparison is signed; with an empty
         // race table `r_max - 1` is -1 and every kill is skipped.
-        if engine::r_max() == 0 || kill.r_idx as i32 >= engine::r_max() as i32 - 1 {
+        let count = engine::r_max();
+        let index = i32::from(kill.r_idx);
+        let count = if count == 0 { 0 } else { engine::r_max() as i32 };
+        if !check_travel(Travel::KnownRace { index, count }, index < count - 1) {
             continue;
         }
-        if borg_timer(st, kill.when) > 2 {
-            continue;
-        }
-        if engine::distance(st.borg.c, kill.pos) != 1 {
+        let age = borg_timer(st, kill.when);
+        let distance = if age <= 2 { engine::distance(st.borg.c, kill.pos) } else { 0 };
+        if !check_travel(Travel::RecentAdjacent { age, distance }, age <= 2 && distance == 1) {
             continue;
         }
 
         adjacent += 1;
-        if crate::borg_fight_attack::borg_thrust_damage_one(st, i) >= kill.power as i32 {
+        let damage = crate::borg_fight_attack::borg_thrust_damage_one(st, i);
+        let hp = kill.power as i32;
+        if check_travel(Travel::LethalHit { damage, hp }, damage >= hp) {
             killable += 1;
         }
     }
 
-    adjacent == 1 && killable == 1
+    check_travel(Travel::LoneKillable { adjacent, killable }, adjacent == 1 && killable == 1)
 }
 
 /// Be "cautious" and attempt to prevent death or dishonor.
@@ -1832,11 +1839,15 @@ pub fn borg_caution(st: &mut BorgState) -> bool {
         } else {
             CautionResponse::HealFirst
         }
-    } else if !cfg!(feature = "vanilla-angband") && pos_danger < st.borg.tr(BI_CURHP) {
-        // Consumer improvement I-002 permits healing while fleeing from a survivable grid.
-        CautionResponse::HealWhileFleeing
     } else {
-        CautionResponse::KeepFleeing
+        // Consumer improvement I-002 permits healing while fleeing from a survivable grid.
+        let vanilla = cfg!(feature = "vanilla-angband");
+        let hp = if vanilla { 0 } else { st.borg.tr(BI_CURHP) };
+        if check_travel(Travel::HealWhileFleeing { vanilla, danger: pos_danger, hp }, !vanilla && pos_danger < hp) {
+            CautionResponse::HealWhileFleeing
+        } else {
+            CautionResponse::KeepFleeing
+        }
     };
     if try_caution_response(st, pos_danger, response) {
         return true;
