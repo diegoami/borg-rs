@@ -372,7 +372,7 @@ def valid_fingerprint(checksum):
 
 # These standalone navigation observations may precede the stair outcome.
 # The outcome and cleanup records must still arrive together and in order.
-STAIR_OBSERVATIONS = {"flow_tie_draw", "flow_cache_reset", "dungeon_phase", "recall_wait", "level_timeout"}
+STAIR_OBSERVATIONS = {"flow_tie_draw", "flow_cache_reset", "dungeon_phase", "recall_wait", "level_timeout", "flow_contact"}
 
 
 def navigation_observation(event, counts, path):
@@ -406,6 +406,9 @@ def navigation_observation(event, counts, path):
             raise ValueError(f"{path}: invalid level timeout action or draw")
         if type(direction) is not int or direction != expected:
             raise ValueError(f"{path}: level timeout direction disagrees with action or draw")
+    elif kind == "flow_contact":
+        counts[f"flow_contact_{event['contact']}"] += 1
+        return
     counts[kind] += 1
 
 
@@ -740,8 +743,6 @@ def effect_receipt(path, policy_calls):
                         or move[0]["step"] != move[2]["step"]):
                     raise ValueError(f"{path}: invalid caution movement effect order")
                 counts[kind] += 1
-            elif kind == "flow_contact":
-                counts[f"flow_contact_{event['contact']}"] += 1
             elif kind == "best_equipment_step":
                 if event.get("queue_matches") is not True:
                     raise ValueError(f"{path}: invalid best equipment choice queue")
