@@ -80,7 +80,7 @@ pub(crate) fn warrior_in_a_room() -> BorgState {
     crate::borg_flow_take::borg_init_flow_take(&mut st);
     crate::borg_item::borg_init_item(&mut st);
     crate::borg_update::borg_init_update(&mut st);
-    st.game = level_view();
+    st.game = crate::game_view::LiveGame::known(level_view());
     // The panel count, as borg_update computes it from the level and the
     // terminal, and the detection arrays it sizes
     let (width, height) = st.game.cave_size();
@@ -150,7 +150,7 @@ pub(crate) fn level_view() -> crate::game_view::GameView {
             new_spells: 0,
             obj_k_modifiers: [0; 16],
         }),
-        no_light: Some(false),
+        no_light: crate::game_view::Lazy::known(Some(false)),
         opts: vec![false; crate::headers::option_h::OPT_MAX as usize],
         // Fed: between Hungry and Fed's upper bound (player_timed.txt)
         timed: {

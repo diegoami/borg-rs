@@ -111,7 +111,7 @@ pub(crate) fn enter<R>(f: impl FnOnce(&mut BorgState) -> R) -> R {
     // cannot use it until the call returns, which is after `f` returns.
     let st = unsafe { &mut *p };
     // The live game values as the game left them (Track O, O7).
-    st.game = read_game_view();
+    st.game = crate::game_view::LiveGame::reading(read_game_view);
     // The notes made in this entry are shown before the engine runs again
     // (Track O, O6; see `borg_io::NoteLog`); a nested entry shows its own
     // before those of the entry it interrupted.
@@ -149,7 +149,7 @@ fn lend<R>(st: &mut BorgState, f: impl FnOnce() -> R) -> R {
     // SAFETY: as above.
     unsafe { (*root()).lent = saved };
     // The engine call may have run the game (Track O, O7).
-    st.game = read_game_view();
+    st.game = crate::game_view::LiveGame::reading(read_game_view);
     r
 }
 
@@ -187,52 +187,22 @@ fn read_game_view_now() -> crate::game_view::GameView {
         let flags = if p.spell_flags.is_null() { Vec::new() } else { std::slice::from_raw_parts(p.spell_flags, n).to_vec() };
         (race, class, flags)
     };
-    // spell_chance reads the player's grid on the level (PF_UNLIGHT), so
-    // the rates are read only while there is a level.
-    let spell_chances = (cave_size.is_some() && class.is_some()).then(|| {
-        (0..spell_flags_total()).map(|i| {
-            // SAFETY: plain call; the engine checks the index itself.
-            unsafe { crate::headers::player_spell_h::spell_chance(i) }
-        }).collect()
-    });
     let player_flags = if race.is_some() && class.is_some() { player_flags() } else { [0; OF_SIZE] };
-    // The dice with expressions: of the kinds that have them, and of the
-    // player's class's spells.
-    let kind_dice = crate::knowledge::know()
-        .kinds
-        .iter()
-        .filter(|k| k.effect_list.iter().any(|e| e.dice == crate::knowledge::Dice::Expression))
-        .map(|k| (k.kidx as usize, live_dice(kind(k.kidx as usize).effect)))
-        .collect();
-    let spell_dice = (0..spell_flags_total()).map(|i| live_dice(spell_by_index_ref(i).effect)).collect();
     let know = crate::knowledge::know();
     // SAFETY: `upkeep` is NULL or allocated with the player.
     let arena_level = unsafe { p.upkeep.as_ref().is_some_and(|u| u.arena_level) };
-    let pp: *const crate::headers::player_h::player = p;
-    // SAFETY: the callees only read the player (its timed effects and
-    // shape) and the static timed-effect table.
-    let (temporary_brands, temporary_slays, shapechanged) = unsafe {
-        (
-            (0..i32::from(know.z.brand_max)).map(|i| crate::headers::obj_slays_h::player_has_temporary_brand(pp, i)).collect(),
-            (0..i32::from(know.z.slay_max)).map(|i| crate::headers::obj_slays_h::player_has_temporary_slay(pp, i)).collect(),
-            crate::headers::player_util_h::player_is_shapechanged(pp),
-        )
-    };
-    // no_light reads the player's grid on the level.
-    // SAFETY: called only while there is a level.
-    let no_light = cave_size.is_some().then(|| unsafe { crate::headers::cave_h::no_light(crate::headers::player_h::player) });
     let notice = (!p.upkeep.is_null() && !p.obj_k.is_null()).then(player_notice);
     crate::game_view::GameView {
         kind_aware: (0..know.kinds.len()).map(|k| kind(k).aware).collect(),
-        temporary_brands,
-        temporary_slays,
+        temporary_brands: crate::game_view::Lazy::reading(read_temporary_brands),
+        temporary_slays: crate::game_view::Lazy::reading(read_temporary_slays),
         arena_level,
-        shapechanged,
+        shapechanged: crate::game_view::Lazy::reading(read_shapechanged),
         delay_factor: p.opts.delay_factor,
         died_from: p.died_from.iter().take_while(|&&c| c != 0).map(|&c| c as u8).collect(),
         full_name: c_array_bytes(&p.full_name),
         notice,
-        no_light,
+        no_light: crate::game_view::Lazy::reading(read_no_light),
         // SAFETY: plain reads of the Term pointer and the hook.
         term: (!unsafe { crate::headers::ui_term_h::Term }.is_null()).then(term_geometry),
         panel_hook: unsafe { headers::game_input_h::panel_contains_hook }.is_some(),
@@ -247,11 +217,80 @@ fn read_game_view_now() -> crate::game_view::GameView {
         race,
         class,
         spell_flags,
-        spell_chances,
+        spell_chances: crate::game_view::Lazy::reading(read_spell_chances),
         player_flags,
-        kind_dice,
-        spell_dice,
+        kind_dice: crate::game_view::Lazy::reading(read_kind_dice),
+        spell_dice: crate::game_view::Lazy::reading(read_spell_dice),
     }
+}
+
+// The values of the view read on their first use (`game_view::Lazy`).
+
+/// `spell_chance(i)` for each spell of the player's class, while there is
+/// a level and a class (spell_chance reads the player's grid on the level,
+/// PF_UNLIGHT).
+fn read_spell_chances() -> Option<Vec<i16>> {
+    read_checked("spell chances", || {
+        // SAFETY: `cave` and `player->class` are plain pointer reads.
+        let ready = unsafe { !headers::cave_h::cave.is_null() && !player_ref().class.is_null() };
+        ready.then(|| {
+            (0..spell_flags_total()).map(|i| {
+                // SAFETY: plain call; the engine checks the index itself.
+                unsafe { crate::headers::player_spell_h::spell_chance(i) }
+            }).collect()
+        })
+    })
+}
+
+/// The dice with expressions of the kinds that have them, by kidx.
+fn read_kind_dice() -> Vec<(usize, Vec<crate::knowledge::RandomValue>)> {
+    read_checked("kind dice", || {
+        crate::knowledge::know()
+            .kinds
+            .iter()
+            .filter(|k| k.effect_list.iter().any(|e| e.dice == crate::knowledge::Dice::Expression))
+            .map(|k| (k.kidx as usize, live_dice(kind(k.kidx as usize).effect)))
+            .collect()
+    })
+}
+
+/// The dice of each spell of the player's class, by spell index.
+fn read_spell_dice() -> Vec<Vec<crate::knowledge::RandomValue>> {
+    read_checked("spell dice", || (0..spell_flags_total()).map(|i| live_dice(spell_by_index_ref(i).effect)).collect())
+}
+
+/// `player_has_temporary_brand(player, i)` for `i < brand_max`.
+fn read_temporary_brands() -> Vec<bool> {
+    read_checked("temporary brands", || {
+        let pp: *const crate::headers::player_h::player = player_ref();
+        // SAFETY: the callee only reads the player's timed effects and the
+        // static timed-effect table.
+        (0..i32::from(crate::knowledge::know().z.brand_max)).map(|i| unsafe { crate::headers::obj_slays_h::player_has_temporary_brand(pp, i) }).collect()
+    })
+}
+
+/// `player_has_temporary_slay(player, i)` for `i < slay_max`.
+fn read_temporary_slays() -> Vec<bool> {
+    read_checked("temporary slays", || {
+        let pp: *const crate::headers::player_h::player = player_ref();
+        // SAFETY: as `read_temporary_brands`.
+        (0..i32::from(crate::knowledge::know().z.slay_max)).map(|i| unsafe { crate::headers::obj_slays_h::player_has_temporary_slay(pp, i) }).collect()
+    })
+}
+
+/// `player_is_shapechanged(player)`.
+fn read_shapechanged() -> bool {
+    // SAFETY: the callee only reads the player's shape.
+    read_checked("shapechanged", || unsafe { crate::headers::player_util_h::player_is_shapechanged(player_ref()) })
+}
+
+/// `no_light(player)`, while there is a level (it reads the player's grid).
+fn read_no_light() -> Option<bool> {
+    read_checked("no light", || {
+        // SAFETY: `cave` is a plain pointer read; no_light is called only
+        // while there is a level.
+        unsafe { (!headers::cave_h::cave.is_null()).then(|| crate::headers::cave_h::no_light(crate::headers::player_h::player)) }
+    })
 }
 
 /// The engine's call into the Borg commands (`do_cmd_borg`, called by
@@ -911,11 +950,11 @@ pub fn do_cmd_wiz_cure_all(st: &mut BorgState) {
 }
 
 /// `option_set(name, val)` (option.c): returns whether the option exists.
-pub fn option_set(game: &mut crate::game_view::GameView, name: &CStr, val: bool) -> bool {
+pub fn option_set(game: &mut crate::game_view::LiveGame, name: &CStr, val: bool) -> bool {
     // SAFETY: option_set only reads the NUL-terminated name.
     let r = unsafe { crate::headers::option_h::option_set(name.as_ptr(), i32::from(val)) };
     // The option is one of the live game values (Track O, O7).
-    *game = read_game_view();
+    *game = crate::game_view::LiveGame::reading(read_game_view);
     r
 }
 
