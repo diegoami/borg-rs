@@ -527,7 +527,7 @@ signature does.
 | borg_town_live.rs | `visit_gate` | `st.borg.goal` |  | `clear` |
 | borg_town_record.rs | `apply_need` | `st.items.items` |  | `(a closure taking the state mutably)` |
 | borg_town_shadow.rs | `evaluate` |  |  | `kit_of`, `observe`, `try_on` |
-| borg_town_shadow.rs | `kit_of` | `st.borg.book_idx`, `st.borg.goal`, `st.borg.ready_morgoth`, `st.borg.see_inv`, `st.borg.temp`, `st.home`, `st.prepared.buffer`, `st.think.do_spell` |  | `Kit::notice`, `Kit::power`, `Trials::end`, `Trials::notice`, `Trials::power`, `borg_power` |
+| borg_town_shadow.rs | `kit_of` | `st.borg`, `st.home`, `st.prepared.buffer`, `st.think.do_spell`, `st.trait_swap`, `st.traits` |  | `Kit::notice`, `Kit::power`, `Trials::end`, `Trials::notice`, `Trials::power`, `borg_power` |
 | borg_town_shadow.rs | `live_action` |  |  | `evaluate` |
 | borg_town_shadow.rs | `shadow_visit` |  |  | `evaluate` |
 | borg_town_shadow.rs | `try_on` | `st.borg.book_idx`, `st.borg.goal`, `st.borg.ready_morgoth`, `st.borg.see_inv`, `st.borg.temp`, `st.home`, `st.prepared.buffer`, `st.think.do_spell` |  | `Kit::notice`, `Kit::power`, `Trials::notice`, `Trials::power`, `borg_power` |
