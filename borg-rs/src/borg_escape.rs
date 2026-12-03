@@ -46,6 +46,7 @@ use crate::headers::ui_event_h::keycode_t;
 use crate::headers::z_type_h::loc;
 use crate::state::BorgState;
 use crate::track_r::effects::{Effect, OrderedPairs};
+use crate::track_r::recall::{Answer, Check as RecallCheck, Depth, Method as RecallMethod, Stage as RecallStage};
 use crate::track_r::targeted_escape::{Check as TargetedEscapeCheck, SEARCH_RANGE};
 use crate::track_r::escape::{
     self, CastingRisk, CriticalEscapePlan, DirectEscape, EmergencyCast, EmergencyPlan, EscapeThreshold,
@@ -93,66 +94,71 @@ fn phase_not_escape(st: &mut BorgState) {
 /// Attempt to induce WORD_OF_RECALL
 /// artifact activations added throughout this code
 pub fn borg_recall(st: &mut BorgState) -> bool {
-    // Multiple "recall" fails
-    if st.borg.goal.recalling == 0 {
-        // Try to "recall"
-        if borg_zap_rod(st, st.item_val.sv_rod_recall)
-            || borg_activate_item(st, st.act.recall)
-            || borg_spell_fail(st, WORD_OF_RECALL, 60)
-            || borg_read_scroll(st, st.item_val.sv_scroll_word_of_recall)
-        {
-            // do we need to answer "Set recall depth to current depth? [y/n]"
-            if st.borg.tr(BI_CDEPTH) < st.borg.tr(BI_MAXDEPTH) && st.borg.tr(BI_CDEPTH) != 0 {
-                let diff_max_from_desired_depth =
-                    st.borg.tr(BI_MAXDEPTH) - st.prepared.depth_hunted_unique;
-                let diff_cur_from_desired_depth =
-                    st.borg.tr(BI_CDEPTH) - st.prepared.depth_hunted_unique;
+    let pending = st.borg.goal.recalling;
+    if crate::track_r::recall_check(RecallCheck::Pending(pending), pending != 0) {
+        return false;
+    }
 
-                // Reset max depth when current depth is way deeper (5) than
-                // the third deepest unique.
-                if diff_max_from_desired_depth > 5
-                    && diff_cur_from_desired_depth <= 5
-                    && diff_cur_from_desired_depth > -5
-                {
-                    if st.borg.tr(BI_CDEPTH) >= 80
-                        && st.borg.tr(BI_CDEPTH) < 100
-                        // Deep, and Sauron is dead
-                        && st.kills.race_death[st.borg.id.sauron as usize] != 0
-                    {
-                        // Do reset Depth
-                        borg_note(st, "# Resetting recall depth.");
-                        borg_keypress(st, key(b'y'));
-                    } else if st.borg.tr(BI_CDEPTH) >= 100 && st.borg.tr(BI_KING) == 0 {
-                        // Do not reset Depth
-                        borg_note(st, "# Not Resetting recall depth.");
-                        borg_keypress(st, key(b'n'));
-                    } else if st.borg.tr(BI_MAXDEPTH) == 99 && st.prepared.numb_live_unique < 5 {
-                        // Do reset Depth, cleaning up last uniques to hit
-                        // Morgoth.
-                        borg_note(st, "# Resetting recall depth.");
-                        borg_keypress(st, key(b'y'));
-                    } else {
-                        // Do reset Depth
-                        borg_note(st, "# Resetting recall depth.");
-                        borg_keypress(st, key(b'y'));
-                    }
+    use RecallMethod::{RecallActivation, RecallRod, RecallScroll, RecallSpell};
+    let methods = crate::track_r::recall_order(
+        RecallStage::Initiate,
+        &[RecallRod, RecallActivation, RecallSpell, RecallScroll],
+    );
+    if !methods.iter().any(|method| match method {
+        RecallRod => borg_zap_rod(st, st.item_val.sv_rod_recall),
+        RecallActivation => borg_activate_item(st, st.act.recall),
+        RecallSpell => borg_spell_fail(st, WORD_OF_RECALL, 60),
+        RecallScroll => borg_read_scroll(st, st.item_val.sv_scroll_word_of_recall),
+        _ => unreachable!("Recall initiation method"),
+    }) {
+        return false;
+    }
+
+    let current = st.borg.tr(BI_CDEPTH);
+    let maximum = st.borg.tr(BI_MAXDEPTH);
+    let mut unique = 0;
+    let mut king = false;
+    let native = if current < maximum && current != 0 {
+        unique = st.prepared.depth_hunted_unique;
+        let diff_max = maximum - unique;
+        let diff_cur = current - unique;
+        if diff_max > 5 && diff_cur <= 5 && diff_cur > -5 {
+            if current >= 80 && current < 100 && st.kills.race_death[st.borg.id.sauron as usize] != 0 {
+                Answer::ResetDepth
+            } else {
+                king = current >= 100 && st.borg.tr(BI_KING) != 0;
+                if current >= 100 && !king {
+                    Answer::KeepEndgameDepth
                 } else {
-                    // reset recall depth in dungeon?
-                    // Do not reset Depth
-                    borg_note(st, "# Not resetting recall depth.");
-                    borg_keypress(st, key(b'n'));
+                    Answer::ResetDepth
                 }
             }
-
-            borg_keypress(st, ESCAPE);
-
-            // Success
-            return true;
+        } else {
+            Answer::KeepDepth
+        }
+    } else {
+        Answer::NoPrompt
+    };
+    let answer = crate::track_r::recall_depth(Depth { current, maximum, unique, king }, native);
+    crate::track_r::observe(Effect::RecallAnswer(answer));
+    match answer {
+        Answer::NoPrompt => {}
+        Answer::KeepDepth => {
+            borg_note(st, "# Not resetting recall depth.");
+            borg_keypress(st, key(b'n'));
+        }
+        Answer::KeepEndgameDepth => {
+            borg_note(st, "# Not Resetting recall depth.");
+            borg_keypress(st, key(b'n'));
+        }
+        Answer::ResetDepth => {
+            borg_note(st, "# Resetting recall depth.");
+            borg_keypress(st, key(b'y'));
         }
     }
 
-    // Nothing
-    false
+    borg_keypress(st, ESCAPE);
+    true
 }
 
 /// Evaluate the likelihood of the borg getting surrounded

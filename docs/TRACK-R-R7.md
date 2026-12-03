@@ -83,6 +83,7 @@ and its execution. [R6 issue and pinned replay](https://github.com/diegoami/borg
 | `borg_flow_old`, `select_step`, terrain paths in `borg_play_step` | `navigation.rs` retains flow ties. `flow_terrain.rs` governs progress, corridor arrival, dig thresholds, door selection and vetoes, and ordered melting methods. | The adapter keeps geometry and danger observations, one draw at each original site, terrain queries and queues, and goal and cache writes. |
 | Early `borg_caution` lifecycle | `caution_lifecycle.rs` governs danger states, the Morgoth bailout, excessive escapes, pending Recall rest and preparation, and restock and danger-driven leaving. | The adapter retains ordered rest, preparedness and danger queries, including the repeated restock reason query, and applies the selected notes, flags and commands. |
 | Late `borg_caution` cures, flight and Recall | `late_caution.rs` governs confusion and fear cures, low-health and bleeding flight, reserve healing, Recall and unknown-item order. | The adapter reads traits, draws each eligible RNG value once and executes the first available source. |
+| `borg_recall`, `buy_time_for_recall` | `recall.rs` governs the pending gate, source order, depth prompt answer, and mana, Phase Door and cure choices while waiting. | The adapter retains the post-success depth reads, conditional Sauron and winner checks, Phase Door safety query and ordered command attempts. It queues the answer when needed and then Escape. |
 
 ## Remaining source work
 
