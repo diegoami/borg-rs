@@ -96,6 +96,9 @@ def install_fixture(root):
     if s.count(anchor) != 1:
         raise ValueError(f"{p}: missing or ambiguous fixture insertion point")
     s = s.replace(anchor, '''\ton_new_level();
+    if (getenv("BORG_TRACK_R_HUNGER_FIXTURE")) {
+        player_set_timed(player, TMD_FOOD, PY_FOOD_WEAK - 1, false, false);
+    }
     if (getenv("BORG_TRACK_R_VAULT_FIXTURE")) {
         struct loc wall = player->grid;
         struct loc boundary;
@@ -114,6 +117,15 @@ def install_fixture(root):
     if s.count(anchor) != 1:
         raise ValueError(f"{p}: missing or ambiguous fixture insertion point")
     s = s.replace(anchor, anchor + '''
+    if std::env::var_os("BORG_TRACK_R_HUNGER_FIXTURE").is_some() {
+        use std::sync::atomic::{AtomicBool, Ordering};
+        static HUNGER_ATTEMPTED: AtomicBool = AtomicBool::new(false);
+        if st.borg.tr(BI_CDEPTH) != 0 && !HUNGER_ATTEMPTED.swap(true, Ordering::Relaxed) {
+            let result = crate::borg_caution::borg_caution(st);
+            eprintln!("hunger-control-result: {result}");
+            if result { return true; }
+        }
+    }
     if std::env::var_os("BORG_TRACK_R_BAILOUT_FIXTURE").is_some() {
         use std::sync::atomic::{AtomicBool, Ordering};
         static BAILOUT_ATTEMPTED: AtomicBool = AtomicBool::new(false);
@@ -307,7 +319,7 @@ def instrument(build, output):
     return replace(build, build_id=identity)
 
 
-def run_fixture(build, output, mode, turns, flags, *options, save_root=None, twitchy=None, glyph=None, light=None, ring=False, targeted_escape=False, bailout=False):
+def run_fixture(build, output, mode, turns, flags, *options, save_root=None, twitchy=None, glyph=None, light=None, ring=False, targeted_escape=False, bailout=False, hunger=False):
     env = {
         "PATH": os.environ["PATH"], "BORG_IMPL": "rust", "BORG_SHADOW": mode,
         "BORG_TRACK_R_VAULT_FIXTURE": "1", "RUN_TIMEOUT_SECONDS": "120",
@@ -331,9 +343,12 @@ def run_fixture(build, output, mode, turns, flags, *options, save_root=None, twi
     if bailout:
         del env["BORG_TRACK_R_VAULT_FIXTURE"]
         env["BORG_TRACK_R_BAILOUT_FIXTURE"] = "1"
+    if hunger:
+        del env["BORG_TRACK_R_VAULT_FIXTURE"]
+        env["BORG_TRACK_R_HUNGER_FIXTURE"] = "1"
     if save_root:
         env["SAVE_ROOT"] = str(save_root)
-    cls = "0" if bailout else "1" if targeted_escape else "2"
+    cls = "0" if bailout or hunger else "1" if targeted_escape else "2"
     subprocess.run([build.source / "harness/run.sh", output, "721", "0", cls,
                     str(turns), flags, "--", *options], env=env, check=True)
     process = json.loads((output / "process.json").read_text())
@@ -383,7 +398,8 @@ def vault_control(builds, output, diff):
     ring = ring_control(builds, output / "ring", diff)
     escape = targeted_escape_control(builds, output / "targeted-escape", diff)
     bailout = bailout_control(builds, output / "bailout", diff)
-    return bailout and escape and ring and light and glyph and twitchy and vault
+    hunger = hunger_control(builds, output / "hunger", diff)
+    return hunger and bailout and escape and ring and light and glyph and twitchy and vault
 
 
 def twitchy_controls(builds, output, diff, origin, start, save_hash):
@@ -583,3 +599,35 @@ def bailout_control(builds, output, diff):
     return comparison(paths, builds, diff, output, outcomes, len(ARMS),
                       ("caution_lifecycle_check", "caution_bailout_order"),
                       required_effects=("caution_lifecycle_bailout",))
+
+
+def hunger_control(builds, output, diff):
+    origin = output / "origin"
+    start = run_fixture(builds["native"], origin, "off", 1000, "menu,living-save", "-make-fixture", "5",
+                        hunger=True)
+    if start["stop_reason"] != "fixture" or start["dead"] or start["depth"] != 5:
+        raise ValueError("hunger control did not create a living depth-5 save")
+    save_hash = sha(origin / "final.save")
+    (origin / "save-sha256.txt").write_text(save_hash + "\n")
+
+    name = "caution-hunger"
+    paths = {name: {arm: output / arm for arm in ARMS}}
+    outcomes = {name: {}}
+    for arm, directory in paths[name].items():
+        result = run_fixture(
+            builds[arm], directory, "off" if arm == "native" else arm, 5000,
+            "menu,keep-load-rng,save=final.save,key-limit=6", "-exact-turns",
+            save_root=origin, hunger=True,
+        )
+        messages = (directory / "messages.log").read_bytes()
+        stderr = (directory / "stderr.log").read_bytes()
+        if (result.get("loaded") is not True or result["loaded_turn"] != start["game_turns"]
+                or result.get("exact_turns") is not True or result["stop_reason"] != "keys"
+                or result["keys"] != 6
+                or read_id(directory / "config.txt").get("save_sha256") != save_hash
+                or stderr.count(b"hunger-control-result: true\n") != 1
+                or messages.count(b"# Eating ") != 1):
+            raise ValueError(f"{arm}: expected one successful caution meal from the common save")
+        outcomes[name][arm] = "completion"
+    return comparison(paths, builds, diff, output, outcomes, len(ARMS),
+                      ("caution_travel_check", "caution_food_order"))

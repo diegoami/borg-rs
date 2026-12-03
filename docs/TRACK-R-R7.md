@@ -82,6 +82,7 @@ and its execution. [R6 issue and pinned replay](https://github.com/diegoami/borg
 | `borg_play_step` direct contact and `step_take` | `flow_contact.rs` governs the immediate up-stair, monster, chest, Orb of Draining and trap conditions. | The adapter keeps grid observation order, terrain and spell queries, directed commands, temporary trap resets and tracked-object orbing. |
 | `borg_flow_old`, `select_step`, terrain paths in `borg_play_step` | `navigation.rs` retains flow ties. `flow_terrain.rs` governs progress, corridor arrival, dig thresholds, door selection and vetoes, and ordered melting methods. | The adapter keeps geometry and danger observations, one draw at each original site, terrain queries and queues, and goal and cache writes. |
 | Early `borg_caution` lifecycle | `caution_lifecycle.rs` governs danger states, the Morgoth bailout, excessive escapes, pending Recall rest and preparation, and restock and danger-driven leaving. | The adapter retains ordered rest, preparedness and danger queries, including the repeated restock reason query, and applies the selected notes, flags and commands. |
+| `borg_caution` movement, light and starvation | `caution_travel.rs` owns stair planning and use, local survival choices, food and mana source order, and the thresholds for desperate stairs, strategic retreat and back-away. | The adapter keeps the forced-descent option, vault and terrain queries, preparation before descent, goal writes and first successful escape. |
 | Late `borg_caution` cures, flight and Recall | `late_caution.rs` governs confusion and fear cures, low-health and bleeding flight, reserve healing, Recall and unknown-item order. | The adapter reads traits, draws each eligible RNG value once and executes the first available source. |
 | `borg_recall`, `buy_time_for_recall` | `recall.rs` governs the pending gate, source order, depth prompt answer, and mana, Phase Door and cure choices while waiting. | The adapter retains the post-success depth reads, conditional Sauron and winner checks, Phase Door safety query and ordered command attempts. It queues the answer when needed and then Escape. |
 
@@ -107,7 +108,7 @@ hosted runs. The gate uses four fresh starts, nine saved starts, two
 opt-in formula starts, and one start each for town money scumming,
 live town, disabled stores, and dungeon trip planning. It runs eighteen
 Zoo starts at each of the 100,000 and 300,000 turn caps. The same workflow
-requires the eleven constructed controls listed below. The Zoo catalogue is
+requires the twelve constructed controls listed below. The Zoo catalogue is
 `207efe2eddf6ea6fb6bf487dd87f08333222d502`. Each suite compares native
 Rust against candidate `check` and `switch`, with exact gameplay
 streams and identical ordered effects between candidate modes. Runnable
@@ -132,7 +133,8 @@ Dimension Door target, the confirmation key, and the engine landing at
 the selected grid. The remaining controls exercise two twitchy paths,
 three glyph paths, and a successful escape from depth 100. The escape
 starts from one common living save and verifies the transition to
-depth 99 in each arm.
+depth 99 in each arm. A weak Warrior save verifies one successful meal
+through the caution path in all three arms.
 
 The additional local evidence in #195 includes extracted donor
 comparisons of the scoring contributions, temporary logging of full
