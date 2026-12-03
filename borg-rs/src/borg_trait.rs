@@ -2649,9 +2649,10 @@ pub fn borg_notice(st: &mut BorgState, notice_swap: bool) {
 /// Update the Borg based on the current player values
 /// (`borg_notice_player`).
 pub fn borg_notice_player(st: &mut BorgState) {
+    use crate::track_r::observations::{experience_drained, observed_recall, Nutrition};
     let p = engine::player_notice();
     let timed = |i: u32| i32::from(engine::player_timed(i));
-    let (food_weak, food_hungry, food_full, food_max) = engine::py_food_levels();
+    let food_levels = engine::py_food_levels();
 
     {
         let mut t = tr(st);
@@ -2685,22 +2686,9 @@ pub fn borg_notice_player(st: &mut BorgState) {
         /* Access max depth Cheat */
         t[BI_MAXDEPTH] = i32::from(p.max_depth);
 
-        /* Note "Exp" vs "EXP" and am I lower than level 50*/
-        if p.exp < p.max_exp {
-            /* fix it if in town */
-            if t[BI_CLEVEL] == 50 && t[BI_CDEPTH] == 0 {
-                t[BI_ISFIXEXP] = 1;
-            }
-
-            /* don't worry about fixing it in the dungeon */
-            if t[BI_CLEVEL] == 50 && t[BI_CDEPTH] >= 1 {
-                t[BI_ISFIXEXP] = 0;
-            }
-
-            /* Not at Max Level */
-            if t[BI_CLEVEL] != 50 {
-                t[BI_ISFIXEXP] = 1;
-            }
+        /* Note "Exp" vs "EXP"; a level-50 player can restore in town. */
+        if experience_drained(p.exp, p.max_exp, t[BI_CLEVEL], t[BI_CDEPTH]) {
+            t[BI_ISFIXEXP] = 1;
         }
 
         /* Extract "AU xxxxxxxxx" */
@@ -2710,11 +2698,8 @@ pub fn borg_notice_player(st: &mut BorgState) {
     /* A quick cheat to see if I missed a message about my status on some */
     /* timed spells */
     let b = &mut st.borg;
-    if b.goal.recalling == 0 && p.word_recall != 0 {
-        b.goal.recalling = i32::from(p.word_recall) * 1000;
-    }
-    if b.goal.recalling != 0 && p.word_recall == 0 {
-        b.goal.recalling = 0;
+    if let Some(recalling) = observed_recall(b.goal.recalling, p.word_recall) {
+        b.goal.recalling = recalling;
     }
     if !b.temp.prot_from_evil && timed(TMD_PROTEVIL) != 0 {
         b.temp.prot_from_evil = timed(TMD_PROTEVIL) != 0;
@@ -2776,24 +2761,18 @@ pub fn borg_notice_player(st: &mut BorgState) {
         t[bi] = 0;
     }
 
-    let food = timed(TMD_FOOD);
-    if food < food_weak {
-        /* Check for "Weak" */
-        t[BI_ISWEAK] = 1;
-        t[BI_ISHUNGRY] = 1;
-    } else if food < food_hungry {
-        /* Check for "Hungry" */
-        t[BI_ISHUNGRY] = 1;
-    } else if food < food_full {
-        /* Check for "Normal" */
-        /* Nothing */
-    } else if food < food_max {
-        /* Check for "Full" */
-        t[BI_ISFULL] = 1;
-    } else {
-        /* Check for "Gorged" */
-        t[BI_ISGORGED] = 1;
-        t[BI_ISFULL] = 1;
+    match Nutrition::observe(timed(TMD_FOOD), food_levels) {
+        Nutrition::Weak => {
+            t[BI_ISWEAK] = 1;
+            t[BI_ISHUNGRY] = 1;
+        }
+        Nutrition::Hungry => t[BI_ISHUNGRY] = 1,
+        Nutrition::Normal => {}
+        Nutrition::Full => t[BI_ISFULL] = 1,
+        Nutrition::Gorged => {
+            t[BI_ISGORGED] = 1;
+            t[BI_ISFULL] = 1;
+        }
     }
 
     /* Check for "Blind" */

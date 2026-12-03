@@ -84,7 +84,7 @@ def replay(source, label, mode, save):
     trace = [line.split()[1:] for line in raw if line.startswith(b'track-r-world ')]
     if not trace:
         raise ValueError(f'{directory}: no observation traces')
-    fields = ['grid', 'monsters', 'objects', 'inventory', 'detections', 'uniques']
+    fields = ['grid', 'monsters', 'objects', 'inventory', 'detections', 'uniques', 'player']
     deltas = Counter()
     for prev, current in zip(trace, trace[1:]):
         for index, field in enumerate(fields, 8):

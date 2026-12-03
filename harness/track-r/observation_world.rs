@@ -49,8 +49,14 @@ fn track_r_world_trace(st: &BorgState) {
         i64::from(st.prepared.first_living_unique),
         i64::from(st.prepared.depth_hunted_unique),
     ].into_iter().chain(st.kills.race_death.iter().copied().map(i64::from)));
+    let player = fingerprint([
+        BI_CLEVEL, BI_MAXCLEVEL, BI_ISFIXLEV, BI_ISFIXEXP, BI_CDEPTH, BI_MAXDEPTH,
+        BI_CURHP, BI_MAXHP, BI_CURSP, BI_MAXSP, BI_GOLD, BI_ISWEAK, BI_ISHUNGRY,
+        BI_ISFULL, BI_ISGORGED, BI_ISBLIND, BI_ISCONFUSED, BI_ISAFRAID, BI_ISPOISONED,
+        BI_ISCUT, BI_ISSTUN, BI_ISHEAVYSTUN, BI_ISIMAGE, BI_ISSTUDY, BI_ISPARALYZED, BI_ISFORGET,
+    ].into_iter().map(|id| i64::from(st.borg.tr(id))).chain([i64::from(st.borg.goal.recalling)]));
     eprintln!(
-        "track-r-world {} {} {} {} {} {} {} {} {grids:016x} {monsters:016x} {objects:016x} {inventory:016x} {detections:016x} {uniques:016x}",
+        "track-r-world {} {} {} {} {} {} {} {} {grids:016x} {monsters:016x} {objects:016x} {inventory:016x} {detections:016x} {uniques:016x} {player:016x}",
         st.borg.time.now, st.borg.tr(BI_CDEPTH), st.borg.c.x, st.borg.c.y,
         width, height, st.core.w_x, st.core.w_y,
     );
