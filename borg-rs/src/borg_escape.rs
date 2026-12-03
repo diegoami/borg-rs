@@ -506,7 +506,7 @@ fn detect_wall(st: &BorgState, y: i32, x: i32) -> bool {
 /// If the borg is standing on a stair and is in some danger, just leave
 /// the level. No need to hang around on that level, try conserving the
 /// teleport scrolls
-fn borg_escape_stair(st: &mut BorgState) -> bool {
+fn borg_escape_stair(st: &BorgState) -> bool {
     // Current grid
     let feat = st.cave.grid(st.borg.c.x, st.borg.c.y).feat;
 

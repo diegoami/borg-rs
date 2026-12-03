@@ -44,7 +44,7 @@ use crate::state::BorgState;
 const GOAL_RECOVER: i16 = 9;
 
 /// The rest keys `R`, `c`, Enter (`c` is `'&'` or `'*'`).
-fn rest(st: &mut BorgState, c: u8) {
+fn rest(st: &BorgState, c: u8) {
     borg_execute(st, Command::RestMode(c));
 }
 

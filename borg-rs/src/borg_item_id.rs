@@ -52,7 +52,7 @@ fn res_level(item: &borg_item, elem: u32) -> i16 {
 ///
 /// This goes through inventory and equipment and inscribes items with
 /// random powers (egos with a random power, artifacts) with their powers.
-pub fn borg_object_fully_id(st: &mut BorgState) -> bool {
+pub fn borg_object_fully_id(st: &BorgState) -> bool {
     // look in inventory and equipment for something to *id*
     // (or INVEN_TOTAL)
     for i in 0..quiver_end() {

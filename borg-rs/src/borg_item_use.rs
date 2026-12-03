@@ -473,7 +473,7 @@ pub fn borg_equips_rod(st: &BorgState, sval: i32) -> bool {
 }
 
 /// Attempt to zap the given (charged) rod (by sval).
-pub fn borg_zap_rod(st: &mut BorgState, sval: i32) -> bool {
+pub fn borg_zap_rod(st: &BorgState, sval: i32) -> bool {
     /* Look for that rod */
     let i = borg_slot(st, TV_ROD as i32, sval);
 
@@ -515,7 +515,7 @@ pub fn borg_zap_rod(st: &mut BorgState, sval: i32) -> bool {
 }
 
 /// Attempt to use the given (charged) staff (by sval).
-pub fn borg_use_staff(st: &mut BorgState, sval: i32) -> bool {
+pub fn borg_use_staff(st: &BorgState, sval: i32) -> bool {
     /* Look for that staff */
     let i = borg_slot(st, TV_STAFF as i32, sval);
 
@@ -571,7 +571,7 @@ pub fn borg_use_unknown(st: &mut BorgState) -> bool {
 
 /// Attempt to use the given (charged) staff (by sval) and make a fail
 /// check on it.
-pub fn borg_use_staff_fail(st: &mut BorgState, sval: i32) -> bool {
+pub fn borg_use_staff_fail(st: &BorgState, sval: i32) -> bool {
     /* Look for that staff */
     let i = borg_slot(st, TV_STAFF as i32, sval);
 
@@ -674,7 +674,7 @@ pub fn borg_equips_staff_fail(st: &BorgState, sval: i32) -> bool {
 }
 
 /// Attempt to aim the given (charged) wand (by sval).
-pub fn borg_aim_wand(st: &mut BorgState, sval: i32) -> bool {
+pub fn borg_aim_wand(st: &BorgState, sval: i32) -> bool {
     /* Look for that wand */
     let i = borg_slot(st, TV_WAND as i32, sval);
 
@@ -778,7 +778,7 @@ pub fn borg_equips_ring_as(st: &BorgState, me: &Me, ring_sval: i32) -> bool {
 }
 
 /// Attempt to use the given ring.
-pub fn borg_activate_ring(st: &mut BorgState, ring_sval: i32) -> bool {
+pub fn borg_activate_ring(st: &BorgState, ring_sval: i32) -> bool {
     /* Check the equipment */
     for i in inven_right()..=inven_left() {
         let item = &st.items.items[i as usize];
@@ -896,7 +896,7 @@ pub fn borg_equips_dragon(st: &BorgState, drag_sval: i32) -> bool {
 }
 
 /// Attempt to use the given dragon armour.
-pub fn borg_activate_dragon(st: &mut BorgState, drag_sval: i32) -> bool {
+pub fn borg_activate_dragon(st: &BorgState, drag_sval: i32) -> bool {
     /* Check the equipment */
     let body = inven_body();
     if !dragon_ready(&st.items.items[body as usize], drag_sval) {
@@ -917,7 +917,7 @@ pub fn borg_activate_dragon(st: &mut BorgState, drag_sval: i32) -> bool {
 }
 
 /// Attempt to use the given artifact.
-pub fn borg_activate_item(st: &mut BorgState, activation: i32) -> bool {
+pub fn borg_activate_item(st: &BorgState, activation: i32) -> bool {
     /* a quick check of the array */
     if st.borg.activation[activation as usize] == 0 {
         return false;

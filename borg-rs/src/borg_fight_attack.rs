@@ -3157,7 +3157,7 @@ fn borg_attack_aux_rod_bolt_score(st: &BorgState, sc: &mut FightScratch, sval: i
 
 /// `borg_keypress('b' + selection)` for a breath choice (`selection` is
 /// -1 for none).
-fn select_effect(st: &mut BorgState, selection: i32) {
+fn select_effect(st: &BorgState, selection: i32) {
     if selection != -1 {
         borg_execute(st, Command::ChooseEffect(selection));
     }

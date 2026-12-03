@@ -86,7 +86,7 @@ pub fn borg_oops(st: &mut BorgState, what: &str) {
 }
 
 /// Attempt to save the game (`borg_save_game`). Always true.
-fn borg_save_game(st: &mut BorgState) -> bool {
+fn borg_save_game(st: &BorgState) -> bool {
     /* Cancel everything */
     borg_execute(st, Command::Escape);
     borg_execute(st, Command::Escape);

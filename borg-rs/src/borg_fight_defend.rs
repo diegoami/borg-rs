@@ -3209,7 +3209,7 @@ fn borg_defend_panel_shift(st: &mut BorgState) -> bool {
 /// right here.
 ///
 /// Only borgs with teleport away and a good attack spell do this routine.
-fn borg_defend_aux_rest(st: &mut BorgState) -> i32 {
+fn borg_defend_aux_rest(st: &BorgState) -> i32 {
     let mut notes = Notes::default();
     let scored = borg_defend_aux_rest_score(st, &mut notes);
     notes.flush_all(st);

@@ -83,7 +83,7 @@ fn enchanted(st: &BorgState, spell: borg_spells, star_trait: u32, a: i32, limit:
 }
 
 /// select the given armor
-fn borg_pick_armor(st: &mut BorgState, i: i32) {
+fn borg_pick_armor(st: &BorgState, i: i32) {
     /* Choose from equipment */
     if i >= inven_wield() {
         /* if there is armor in inventory, you have to press */
@@ -113,7 +113,7 @@ fn borg_pick_armor(st: &mut BorgState, i: i32) {
 }
 
 /// select the given weapon
-fn borg_pick_weapon(st: &mut BorgState, i: i32) {
+fn borg_pick_weapon(st: &BorgState, i: i32) {
     /* Choose from equipment */
     if i < inven_wield() {
         borg_execute(st, Command::ChoosePack(i));

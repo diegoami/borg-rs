@@ -124,7 +124,7 @@ fn clear_shop_goal(st: &mut BorgState) {
 }
 
 /// Four `ESCAPE`s: clear possible errors and leave the store.
-fn leave(st: &mut BorgState) {
+fn leave(st: &BorgState) {
     borg_execute(st, Command::Escape);
     borg_execute(st, Command::Escape);
     borg_execute(st, Command::Escape);

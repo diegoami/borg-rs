@@ -230,7 +230,7 @@ fn note_starts_with_brace(st: &BorgState, j: i32) -> bool {
 }
 
 /// Remove the inscription of slot `i` (`borg_deinscribe`).
-pub fn borg_deinscribe(st: &mut BorgState, i: i32) {
+pub fn borg_deinscribe(st: &BorgState, i: i32) {
     let it = &st.items.items[i as usize];
     if u32::from(it.tval) == TV_FOOD
         && i32::from(it.sval) == st.item_val.sv_food_slime_mold

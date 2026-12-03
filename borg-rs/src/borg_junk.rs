@@ -164,7 +164,7 @@ fn weapon_while_digging(st: &BorgState, item: &borg_item) -> bool {
 
 /// Check if there is an object that needs to be trashed under the borg
 /// and destroy it (`borg_destroy_floor`).
-pub fn borg_destroy_floor(st: &mut BorgState) -> bool {
+pub fn borg_destroy_floor(st: &BorgState) -> bool {
     let (x, y) = (st.borg.c.x, st.borg.c.y);
     let t = st.cave.grid(x, y).take;
     if t == 0 {
