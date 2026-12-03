@@ -526,7 +526,7 @@ fn borg_escape_stair(st: &BorgState) -> bool {
 /// Is teleport currently allowed
 pub fn borg_allow_teleport(st: &BorgState) -> bool {
     // No teleporting in arena levels
-    if engine::player_arena_level() {
+    if st.game.arena_level {
         return false;
     }
 

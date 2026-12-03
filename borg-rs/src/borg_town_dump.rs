@@ -402,7 +402,7 @@ fn decision_action(shop: i16, ware: i16, item: i16) -> (i64, &'static str) {
 
 /// The state the town strategy reads.
 fn push_state(out: &mut String, st: &BorgState) {
-    let notice = engine::player_notice();
+    let notice = st.game.notice();
     let summary = engine::player_summary();
 
     out.push_str("\"turn\":");
@@ -464,7 +464,7 @@ pub(crate) fn push_integer_record_at(
     turn: i64,
     decision: bool,
 ) {
-    let notice = engine::player_notice();
+    let notice = st.game.notice();
     let shop = st.borg.goal.shop;
     let ware = st.borg.goal.ware;
     let item = st.borg.goal.item;

@@ -217,7 +217,7 @@ pub fn borg_quaff_unknown(st: &mut BorgState) -> bool {
 /// Attempt to read the given scroll (by sval).
 pub fn borg_read_scroll(st: &mut BorgState, sval: i32) -> bool {
     /* Dark */
-    if engine::no_light() {
+    if st.game.no_light() {
         return false;
     }
 
@@ -265,7 +265,7 @@ pub fn borg_read_unknown(st: &mut BorgState) -> bool {
     }
 
     /* Dark */
-    if engine::no_light() {
+    if st.game.no_light() {
         return false;
     }
 

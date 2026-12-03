@@ -789,7 +789,7 @@ fn borg_cmd_grid_objects(st: &mut BorgState) {
 
 /// Show the Borg's path to the current target (`borg_cmd_targeting`).
 fn borg_cmd_targeting(st: &mut BorgState) {
-    let sv_delay = engine::player_delay_factor();
+    let sv_delay = st.game.delay_factor;
     engine::set_player_delay_factor(200);
 
     // Determine "path"

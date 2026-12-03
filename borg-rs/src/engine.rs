@@ -200,7 +200,34 @@ pub(crate) fn read_game_view() -> crate::game_view::GameView {
         .map(|k| (k.kidx as usize, live_dice(kind(k.kidx as usize).effect)))
         .collect();
     let spell_dice = (0..spell_flags_total()).map(|i| live_dice(spell_by_index_ref(i).effect)).collect();
+    let know = crate::knowledge::know();
+    // SAFETY: `upkeep` is NULL or allocated with the player.
+    let arena_level = unsafe { p.upkeep.as_ref().is_some_and(|u| u.arena_level) };
+    let pp: *const crate::headers::player_h::player = p;
+    // SAFETY: the callees only read the player (its timed effects and
+    // shape) and the static timed-effect table.
+    let (temporary_brands, temporary_slays, shapechanged) = unsafe {
+        (
+            (0..i32::from(know.z.brand_max)).map(|i| crate::headers::obj_slays_h::player_has_temporary_brand(pp, i)).collect(),
+            (0..i32::from(know.z.slay_max)).map(|i| crate::headers::obj_slays_h::player_has_temporary_slay(pp, i)).collect(),
+            crate::headers::player_util_h::player_is_shapechanged(pp),
+        )
+    };
+    // no_light reads the player's grid on the level.
+    // SAFETY: called only while there is a level.
+    let no_light = cave_size.is_some().then(|| unsafe { crate::headers::cave_h::no_light(crate::headers::player_h::player) });
+    let notice = (!p.upkeep.is_null() && !p.obj_k.is_null()).then(player_notice);
     crate::game_view::GameView {
+        kind_aware: (0..know.kinds.len()).map(|k| kind(k).aware).collect(),
+        temporary_brands,
+        temporary_slays,
+        arena_level,
+        shapechanged,
+        delay_factor: p.opts.delay_factor,
+        died_from: p.died_from.iter().take_while(|&&c| c != 0).map(|&c| c as u8).collect(),
+        full_name: c_array_bytes(&p.full_name),
+        notice,
+        no_light,
         opts: p.opts.opt.to_vec(),
         timed,
         pflags: p.state.pflags,
@@ -537,18 +564,6 @@ pub fn player_died_from() -> Vec<u8> {
     d.iter().take_while(|&&c| c != 0).map(|&c| c as u8).collect()
 }
 
-/// `player->full_name` (bytes up to the NUL).
-pub fn player_full_name() -> Vec<u8> {
-    c_array_bytes(&player_ref().full_name)
-}
-
-/// `player_is_shapechanged(player)`.
-pub fn player_is_shapechanged() -> bool {
-    let p: *const crate::headers::player_h::player = player_ref();
-    // SAFETY: p is the live player; the call only reads `p->shape`.
-    unsafe { crate::headers::player_util_h::player_is_shapechanged(p) }
-}
-
 /// A copy of the game's `savefile` buffer (ui-game.c, `char savefile[1024]`).
 pub fn savefile() -> [u8; 1024] {
     // SAFETY: plain copy of a char array global; engine thread.
@@ -583,12 +598,6 @@ pub fn savefile_path_build_archive(leaf: &[u8]) {
 pub fn player_resting() -> i32 {
     // SAFETY: upkeep is allocated with the player.
     unsafe { (*player_ref().upkeep).resting }
-}
-
-/// `player->upkeep->arena_level`
-pub fn player_arena_level() -> bool {
-    // SAFETY: upkeep is allocated with the player.
-    unsafe { (*player_ref().upkeep).arena_level }
 }
 
 /// `cmd_get_nrepeats()`
@@ -698,12 +707,6 @@ pub fn kind(kind: usize) -> ObjectKind {
     // SAFETY: p points at a live entry of k_info (see kind_ptr); copied at
     // once, no reference is kept.
     unsafe { *p }
-}
-
-/// `k_info[kidx].aware`: the player knows the flavour of the kind (changes
-/// while the game runs; the knowledge table does not hold it).
-pub fn kind_aware(kidx: usize) -> bool {
-    kind(kidx).aware
 }
 
 /// `k_info[kidx].ignore` (changes while the game runs).
@@ -855,12 +858,6 @@ fn spell_by_index_ref(index: i32) -> &'static crate::headers::player_h::class_sp
     assert!(!p.is_null(), "spell_by_index: no such spell");
     // SAFETY: non-NULL pointer into the class data, which lives for the game.
     unsafe { &*p }
-}
-
-/// `no_light(player)`: the player's grid is not lit.
-pub fn no_light() -> bool {
-    // SAFETY: reads the player and the current level.
-    unsafe { crate::headers::cave_h::no_light(crate::headers::player_h::player) }
 }
 
 /// `all_letters_nohjkl[i]` (ui-menu.c): the menu letters without h/j/k/l
@@ -2168,19 +2165,6 @@ pub fn brand_resist_vuln_multiplier(i: usize) -> (i32, i32, i32) {
     (b.resist_flag, b.vuln_flag, b.multiplier)
 }
 
-/// `player_has_temporary_brand(player, idx)` (obj-slays.c).
-pub fn player_has_temporary_brand(idx: i32) -> bool {
-    // SAFETY: `player` lives for the game; the callee only reads the
-    // player's timed effects and the brand list.
-    unsafe { crate::headers::obj_slays_h::player_has_temporary_brand(crate::headers::player_h::player, idx) }
-}
-
-/// `player_has_temporary_slay(player, idx)` (obj-slays.c).
-pub fn player_has_temporary_slay(idx: i32) -> bool {
-    // SAFETY: as player_has_temporary_brand.
-    unsafe { crate::headers::obj_slays_h::player_has_temporary_slay(crate::headers::player_h::player, idx) }
-}
-
 /// `lookup_obj_property(OBJ_PROPERTY_FLAG, flag)->power`, or `None` where
 /// the lookup gives NULL.
 pub fn obj_flag_power(flag: i32) -> Option<i32> {
@@ -2483,11 +2467,6 @@ pub fn player_lazymove_delay() -> u8 {
 pub fn set_player_lazymove_delay(v: u8) {
     // SAFETY: `player` is allocated at startup; single-threaded write.
     unsafe { (*crate::headers::player_h::player).opts.lazymove_delay = v }
-}
-
-/// `player->opts.delay_factor`
-pub fn player_delay_factor() -> u8 {
-    player_ref().opts.delay_factor
 }
 
 /// `player->opts.delay_factor = v`
@@ -3060,41 +3039,15 @@ pub fn blow_method_texts() -> Vec<(i32, Vec<Option<Vec<u8>>>)> {
 // ---------------------------------------------------------------------------
 // The player as borg-trait.c reads it
 
-/// The player fields that borg-trait.c reads (`borg_notice_player`,
-/// `borg_notice_equipment`), copied.
-#[derive(Clone, Copy, Debug)]
-pub struct PlayerNotice {
-    pub lev: i16,
-    pub max_lev: i16,
-    pub total_winner: u16,
-    pub exp: i32,
-    pub max_exp: i32,
-    pub depth: i16,
-    pub max_depth: i16,
-    pub au: i32,
-    pub word_recall: i16,
-    pub chp: i16,
-    pub mhp: i16,
-    pub csp: i16,
-    pub msp: i16,
-    pub stat_cur: [i16; 5],
-    pub stat_max: [i16; 5],
-    /// `player->player_hp` (hit points per level)
-    pub player_hp: [i16; 50],
-    /// `player->upkeep->new_spells`
-    pub new_spells: i32,
-    /// `player->obj_k->modifiers` (the modifier runes the player knows)
-    pub obj_k_modifiers: [i16; 16],
-}
 
 /// Read the player fields of `PlayerNotice`.
-pub fn player_notice() -> PlayerNotice {
+fn player_notice() -> crate::game_view::PlayerNotice {
     let p = player_ref();
     assert!(!p.upkeep.is_null() && !p.obj_k.is_null(), "player not set up");
     // SAFETY: `upkeep` and `obj_k` are allocated with the player (checked
     // non-NULL above) and live for the game.
     let (new_spells, obj_k_modifiers) = unsafe { ((*p.upkeep).new_spells, (*p.obj_k).modifiers) };
-    PlayerNotice {
+    crate::game_view::PlayerNotice {
         lev: p.lev,
         max_lev: p.max_lev,
         total_winner: p.total_winner,
