@@ -447,7 +447,7 @@ fn nearest_up_stair(st: &BorgState) -> (i32, i32) {
         let (y, x) = st.stairs.less.at(i as usize);
 
         /* How far is the nearest up stairs */
-        let j = engine::distance(st.borg.c, crate::headers::z_type_h::loc { x, y });
+        let j = crate::knowledge::distance(st.borg.c, crate::headers::z_type_h::loc { x, y });
 
         /* skip the farther ones */
         let preferred = if cfg!(feature = "vanilla-angband") { j > b_j } else { j < b_j };

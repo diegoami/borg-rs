@@ -28,7 +28,6 @@
 use crate::borg_magic::borg_spell_legal_fail_as;
 use crate::borg_inventory::borg_wield_slot;
 use crate::borg_item::inven_wield;
-use crate::engine;
 use crate::borg_headers::borg_item_h::{
     borg_item, BORG_CURSE_ANTI_TELEPORTATION, BORG_CURSE_DEMON_SUMMON, BORG_CURSE_DRAGON_SUMMON,
     BORG_CURSE_HALLUCINATION, BORG_CURSE_PARALYSIS, BORG_CURSE_POISON, BORG_CURSE_SIREN,
@@ -300,7 +299,7 @@ pub struct TraitSwapState {
 
 /// `of_has(item->flags, flag)`
 fn of_has(item: &borg_item, flag: u32) -> bool {
-    engine::flag_has(&item.flags, flag as i32)
+    crate::knowledge::flag_has(&item.flags, flag as i32)
 }
 
 /// `borg.trait[bi]`
@@ -819,7 +818,7 @@ mod tests {
         // (before it, C never wrote the flag and it stayed false).
         let mut item = crate::borg_item::blank_item();
         // flags are bit-packed from FLAG_START = 1: flag 6 is bit 5 of byte 0
-        let bit = OF_PROT_FEAR as i32 - crate::engine::FLAG_START;
+        let bit = OF_PROT_FEAR as i32 - crate::knowledge::FLAG_START;
         item.flags[(bit / 8) as usize] |= 1 << (bit % 8);
         let mut f = SwapFlags::default();
         f.note(&item);

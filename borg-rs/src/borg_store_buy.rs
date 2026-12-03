@@ -598,7 +598,7 @@ fn borg_think_shop_buy_useful_in(st: &mut BorgState, tr: &mut crate::borg_trait:
                      * so it ends up not buying any torches.  Force plain torches for
                      * purchase to be seen as fuel only
                      */
-                    if engine::flag_has(&light.flags, OF_BURNS_OUT as i32) {
+                    if crate::knowledge::flag_has(&light.flags, OF_BURNS_OUT as i32) {
                         slot = -1;
                     }
 
@@ -607,7 +607,7 @@ fn borg_think_shop_buy_useful_in(st: &mut BorgState, tr: &mut crate::borg_trait:
                      *  inventory rather than equipment.
                      */
                     if i32::from(light.sval) == st.item_val.sv_light_lantern
-                        && engine::flag_has(&light.flags, OF_TAKES_FUEL as i32)
+                        && crate::knowledge::flag_has(&light.flags, OF_TAKES_FUEL as i32)
                     {
                         slot = -1;
                     }

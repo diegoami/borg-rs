@@ -2446,7 +2446,7 @@ fn spread_monster_fear(st: &mut BorgState) {
         }
 
         // Skip monsters that are far away
-        if engine::distance(kill.pos, st.borg.c) >= 20 {
+        if crate::knowledge::distance(kill.pos, st.borg.c) >= 20 {
             continue;
         }
 

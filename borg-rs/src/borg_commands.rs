@@ -683,7 +683,7 @@ fn borg_cmd_grid_target_info(st: &mut BorgState) {
     }
 
     for i in 0..SQUARE_MAX as i32 {
-        if engine::flag_has(&engine::square_info(l.x, l.y), i) {
+        if crate::knowledge::flag_has(&engine::square_info(l.x, l.y), i) {
             // C passes the text as the format of `msg` (it has no '%')
             msg(st, format!("Sys Info for grid ({y}, {x}) is {i}"));
         }
