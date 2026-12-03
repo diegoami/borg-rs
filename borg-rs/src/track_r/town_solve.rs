@@ -40,8 +40,7 @@
 //!
 //! The urgent needs are not here: the budget (phase 2) bought them first, and
 //! [`groups`] removes their copies from the wares before it builds the
-//! tables. Nothing in production calls this module yet; every public item
-//! carries the self-removing `expect(dead_code)` marker of phases 1-2.
+//! tables. The live and recorded town paths share this solver.
 
 use std::collections::BTreeMap;
 

@@ -529,11 +529,11 @@ pub fn audit(st: &BorgState, journey: Journey, model: &Model) {
 /// Merge intersecting capabilities, so substitute devices/consumables do
 /// not each claim the same shortage. Preserve pure options plus a bounded
 /// deterministic mixed path; the surrogate is not a global exact optimum.
-pub fn shared_groups(groups: Vec<crate::borg_town_solve::Group>, input: &crate::borg_town_record::StepInput,
-                     candidates: &[crate::borg_town_stock::Candidate], model: &Model, limits: &crate::borg_town_solve::Limits,
-                     economics: (i64, i64, i64)) -> Vec<crate::borg_town_solve::Group> {
+pub fn shared_groups(groups: Vec<crate::track_r::town_solve::Group>, input: &crate::borg_town_record::StepInput,
+                     candidates: &[crate::borg_town_stock::Candidate], model: &Model, limits: &crate::track_r::town_solve::Limits,
+                     economics: (i64, i64, i64)) -> Vec<crate::track_r::town_solve::Group> {
     let (space, carry, knowledge) = economics;
-    use crate::borg_town_solve::{Choice, Group, GroupKey};
+    use crate::track_r::town_solve::{Choice, Group, GroupKey};
     let facts: BTreeMap<_, _> = input.facts.iter().map(|f| ((f.shop, f.slot), f)).collect();
     let mut out = Vec::new();
     let mut gear = BTreeMap::<usize,i64>::new();
@@ -828,7 +828,7 @@ mod tests {
     #[test]
     fn wearable_and_fuel_share_one_curve_and_keep_slot_exclusivity() {
         use crate::borg_town_stock::Candidate;
-        use crate::borg_town_solve::{Choice,Group,GroupKey,Limits};
+        use crate::track_r::town_solve::{Choice,Group,GroupKey,Limits};
         let cs:Vec<_>=(0..3).map(|i|Candidate {shop:0,slot:i,kind:u32::from(i)+1,tval:0,sval:0,
             price:1,qty:1,weight:0,slots_cost:1,stack_count:0,class:u16::from(i)}).collect();
         let mut m=model();m.supplies=(0..3).map(|i|[0,i,LIGHT as i64,UNIT]).collect();
