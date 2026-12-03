@@ -19,7 +19,29 @@ def install_fixture(root):
     anchor = '\t/* Sauron must be dead for the depth-100 quest to be reachable. */'
     if s.count(anchor) != 1:
         raise ValueError(f"{p}: missing or ambiguous fixture insertion point")
-    s = s.replace(anchor, '''    if (getenv("BORG_TRACK_R_GLYPH_FIXTURE")) {
+    s = s.replace(anchor, '''    const char *light_fixture = getenv("BORG_TRACK_R_LIGHT_FIXTURE");
+    if (light_fixture) {
+        bool refuel = streq(light_fixture, "refuel");
+        bool none_left = false;
+        struct object *old = equipped_item_by_slot_name(player, "light");
+        struct object *lamp = object_new();
+        int lantern_sval = lookup_sval(TV_LIGHT, "Lantern");
+        if (old) {
+            old = gear_object_for_use(player, old, old->number, false, &none_left);
+            object_delete(NULL, NULL, &old->known);
+            object_delete(NULL, NULL, &old);
+        }
+        object_prep(lamp, lookup_kind(TV_LIGHT, lantern_sval), 1, MINIMISE);
+        lamp->timeout = refuel ? 999 : 1500;
+        fixture_carry(lamp, refuel);
+        if (refuel) {
+            struct object *oil = object_new();
+            int oil_sval = lookup_sval(TV_FLASK, "Flask of Oil");
+            object_prep(oil, lookup_kind(TV_FLASK, oil_sval), 1, MINIMISE);
+            fixture_carry(oil, false);
+        }
+    }
+    if (getenv("BORG_TRACK_R_GLYPH_FIXTURE")) {
         struct object *scroll = object_new();
         int sval = lookup_sval(TV_SCROLL, "Rune of Protection");
         object_prep(scroll, lookup_kind(TV_SCROLL, sval), 1, MINIMISE);
@@ -66,6 +88,15 @@ def install_fixture(root):
     if s.count(anchor) != 1:
         raise ValueError(f"{p}: missing or ambiguous fixture insertion point")
     s = s.replace(anchor, anchor + '''
+    if let Ok(light) = std::env::var("BORG_TRACK_R_LIGHT_FIXTURE") {
+        use std::sync::atomic::{AtomicBool, Ordering};
+        static LIGHT_ATTEMPTED: AtomicBool = AtomicBool::new(false);
+        if st.borg.tr(BI_CDEPTH) != 0 && !LIGHT_ATTEMPTED.swap(true, Ordering::Relaxed) {
+            let result = borg_maintain_light(st);
+            eprintln!("light-control-result: {light} {result:?}");
+            if result == BorgNeed::MetNeed { return true; }
+        }
+    }
     if let Ok(glyph) = std::env::var("BORG_TRACK_R_GLYPH_FIXTURE") {
         use std::sync::atomic::{AtomicBool, Ordering};
         static GLYPH_ATTEMPTED: AtomicBool = AtomicBool::new(false);
@@ -175,7 +206,7 @@ def instrument(build, output):
     return replace(build, build_id=identity)
 
 
-def run_fixture(build, output, mode, turns, flags, *options, save_root=None, twitchy=None, glyph=None):
+def run_fixture(build, output, mode, turns, flags, *options, save_root=None, twitchy=None, glyph=None, light=None):
     env = {
         "PATH": os.environ["PATH"], "BORG_IMPL": "rust", "BORG_SHADOW": mode,
         "BORG_TRACK_R_VAULT_FIXTURE": "1", "RUN_TIMEOUT_SECONDS": "120",
@@ -187,6 +218,9 @@ def run_fixture(build, output, mode, turns, flags, *options, save_root=None, twi
     if glyph:
         del env["BORG_TRACK_R_VAULT_FIXTURE"]
         env["BORG_TRACK_R_GLYPH_FIXTURE"] = glyph
+    if light:
+        del env["BORG_TRACK_R_VAULT_FIXTURE"]
+        env["BORG_TRACK_R_LIGHT_FIXTURE"] = light
     if save_root:
         env["SAVE_ROOT"] = str(save_root)
     subprocess.run([build.source / "harness/run.sh", output, "721", "0", "2",
@@ -233,7 +267,9 @@ def vault_control(builds, output, diff):
         outcomes[label][arm] = "completion"
     vault = comparison(paths, builds, diff, output, outcomes, len(ARMS), ("excavation_plan",))
     twitchy = twitchy_controls(builds, output / "twitchy", diff, origin, start, save_hash)
-    return glyph_controls(builds, output / "glyph", diff) and twitchy and vault
+    glyph = glyph_controls(builds, output / "glyph", diff)
+    light = light_controls(builds, output / "light", diff)
+    return light and glyph and twitchy and vault
 
 
 def twitchy_controls(builds, output, diff, origin, start, save_hash):
@@ -303,3 +339,35 @@ def glyph_controls(builds, output, diff):
             outcomes[name][arm] = "completion"
     return comparison(paths, builds, diff, output, outcomes, len(ARMS) * 3, GLYPH_COVERAGE,
                       required_effects=("glyph_created", "glyph_flow_commit"))
+
+def light_controls(builds, output, diff):
+    paths, outcomes = {}, {}
+    for action, message in (("wear", b"Your light source is"), ("refuel", b"You fuel your lamp.")):
+        origin = output / f"{action}-origin"
+        start = run_fixture(builds["native"], origin, "off", 1000, "menu,living-save", "-make-fixture", "65",
+                            light=action)
+        if start["stop_reason"] != "fixture" or start["dead"] or start["depth"] != 65:
+            raise ValueError(f"light {action} control did not create a living depth-65 fixture")
+        save_hash = sha(origin / "final.save")
+        (origin / "save-sha256.txt").write_text(save_hash + "\n")
+        name = f"light-{action}"
+        paths[name] = {arm: output / name / arm for arm in ARMS}
+        outcomes[name] = {}
+        for arm, directory in paths[name].items():
+            result = run_fixture(
+                builds[arm], directory, "off" if arm == "native" else arm, 5000,
+                "menu,keep-load-rng,save=final.save,key-limit=5", "-exact-turns",
+                save_root=origin, light=action,
+            )
+            messages = (directory / "messages.log").read_bytes().splitlines()
+            committed = sum(message in line for line in messages if not line.startswith(b"0 0 "))
+            if (result.get("loaded") is not True or result["loaded_turn"] != start["game_turns"]
+                    or result.get("exact_turns") is not True or result["stop_reason"] != "keys"
+                    or result["keys"] != 5
+                    or read_id(directory / "config.txt").get("save_sha256") != save_hash
+                    or (directory / "stderr.log").read_bytes().count(f"light-control-result: {action} MetNeed\n".encode()) != 1
+                    or committed != 1):
+                raise ValueError(f"{arm}: expected one successful light {action} from the common save")
+            outcomes[name][arm] = "completion"
+    return comparison(paths, builds, diff, output, outcomes, 2 * len(ARMS), ("light_upkeep",),
+                      required_effects=("light_wear", "light_refuel"))
