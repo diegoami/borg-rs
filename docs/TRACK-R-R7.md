@@ -94,7 +94,7 @@ and its execution. [R6 issue and pinned replay](https://github.com/diegoami/borg
 | `borg_flow_old`, `select_step`, terrain paths in `borg_play_step` | `navigation.rs` retains flow ties. `flow_terrain.rs` governs progress, corridor arrival, dig thresholds, door selection and vetoes, and ordered melting methods. | The adapter keeps geometry and danger observations, one draw at each original site, terrain queries and queues, and goal and cache writes. |
 | Early `borg_caution` lifecycle | `caution_lifecycle.rs` governs danger states, the Morgoth bailout, excessive escapes, pending Recall rest and preparation, and restock and danger-driven leaving. | The adapter retains ordered rest, preparedness and danger queries, including the repeated restock reason query, and applies the selected notes, flags and commands. |
 | `borg_caution` movement, light and starvation | `caution_travel.rs` owns stair planning, first nearest free stair, and use, local survival choices, food and mana source order, and the thresholds for desperate stairs, strategic retreat and back-away. | The adapter keeps the forced-descent option, vault and terrain queries, preparation before descent, goal writes and first successful escape. |
-| Consumer build retreat and fleeing | `caution_travel.rs` covers the exception for exactly one fresh, adjacent enemy that a single blow kills and the strict danger-versus-HP gate for healing while fleeing. | The original build gate and order of race, age, distance and damage probes remain in the adapter. The vanilla replay does not exercise the consumer-only outcomes. |
+| Consumer build retreat and fleeing | `caution_travel.rs` covers the exception for exactly one fresh, adjacent enemy that a single blow kills and the strict danger-versus-HP gate for healing while fleeing. | The adapter retains the build gate and the order of race, age, distance and damage probes. The focused Rust test exercises the pure predicates. Consumer adapter, dispatch and replay evidence belongs to #193. |
 | Late `borg_caution` cures, flight and Recall | `late_caution.rs` governs confusion and fear cures, low-health and bleeding flight, reserve healing, Recall and unknown-item order. | The adapter reads traits, draws each eligible RNG value once and executes the first available source. |
 | `borg_heal` treatment ladder | `healing_ladder.rs` governs wound bands, post-heal danger and benefit cutoffs, reserve eligibility, and the method order for each band. | The adapter reads live health for each band, keeps the priest and endgame supply hold in its original place, runs the first available method, and preserves duplicate rod and potion attempts where reachable. |
 | Combat wound and reserve guards | `healing_ladder.rs` covers healing rod failure, admission for missing HP and urgent conditions, deferral, and the questor reserves. | The adapter reads device failure only after finding a rod slot, reads status and class at their original gates, and keeps the shared healing draw intact. |
@@ -141,9 +141,10 @@ and its execution. [R6 issue and pinned replay](https://github.com/diegoami/borg
 
 `borg_calculate_defense_effectiveness` visits the following donor choices in
 numeric `BD_*` order. `combat.rs` ranks the returned signed scores, retaining
-the first strict maximum. The adapter temporarily sets the simulation flag,
-preserves the resistance refresh early exit, and invokes the selected branch
-once in execution mode. The world and command effects are tracked in #193.
+the first strict maximum. The adapter sets the simulation flag before the
+scan and preserves the donor's resistance refresh early exit, which leaves
+it set. The normal selected branch runs once in execution mode. The world
+and command effects are tracked in #193.
 
 | Dispatcher arms | Typed family |
 | --- | --- |
@@ -164,15 +165,15 @@ The default dispatcher arm returns zero. Terminal panel shifts run before
 this table and use `defensive_position.rs`. The adapter supplies current
 spell, item and monster knowledge and applies the resulting world changes.
 
-## Remaining source work
+## Source reconciliation and engine boundaries
 
 [Donor source index](TRACK-R-SOURCE.md) links the donor modules to the
 policy, observation and execution inventories.
 
-The checkpoint is a review of the assessment and policy slice above. These
-rows record open work discovered by following its callers. Review the
-classification as part of the checkpoint. The final gate in #193 covers
-the full reachable route and rejects a legacy policy callback.
+The R6 driver map above leads to the policy callers and engine boundaries
+below. These rows supplement the caller inventory with the ownership of
+queries, effects and build-dependent routes. The execution work in #193
+will exercise the full route with legacy policy callbacks disabled.
 
 | Source family | Work to carry forward |
 | --- | --- |
@@ -180,7 +181,11 @@ the full reachable route and rejects a legacy policy callback.
 | `borg_item_id.rs` | `trip_policy.rs` selects item kinds eligible for flavour learning by sale. #196 owns the ordered identification facts used by wear, sale and retention. The manual Power, Prepare and Has What commands call `borg_object_fully_id` to format and queue inscriptions. That diagnostic output path belongs to the command boundary in #193. |
 | `borg_item_enchant.rs` | `item_maintenance.rs` owns spell and scroll order, target eligibility and ranking, timing and action selection. The adapter supplies item observations and retains the ordered slot and prompt keys for #193. |
 | `borg_flow_misc.rs` | The recovery, vein, light, vault, secret-door, shop, twitch, rest, and stair-leash rows above account for this module's policy entry points. The engine maps coordinate deltas to keypad directions, supplies grid memory, queues targets in order, initializes and clears scratch arrays, and commits flow and movement. [R5 source map](TRACK-R-R5.md) |
-| `borg_caution.rs`, `borg_recover.rs`, `borg_escape.rs`, `borg_danger.rs`, `borg_fight_attack.rs`, `borg_fight_defend.rs` | Carry forward the R2 and R3 coverage and inspect their remaining subpaths as part of the full-route check. [Caution and recovery](TRACK-R-R2.md) · [Combat](TRACK-R-R3.md) |
+| `borg_caution.rs`, `borg_recover.rs`, `borg_escape.rs` | The early and late caution, combat and questor treatment, ordinary recovery and rest, and escape tiers, landing and staircase checks above extend the [R2 map](TRACK-R-R2.md). R8 supplies conditions, availability and projected danger in caller order. R9 preserves conditional RNG, borrowed-mana lifetimes, first successful source and goal changes. |
+| `borg_danger.rs`, fear-producing paths in `borg_update.rs` | The blow, spell and aggregate assessments in [R2](TRACK-R-R2.md) and [R3](TRACK-R-R3.md), typed reach and fear rows above cover score, cutoff and spread. R8 owns race records, player traits, walls, distances and message-derived observations. R9 owns ordered writes to the grid and region maps and the warning and leaving effects. |
+| `borg_fight_attack.rs` | [R3](TRACK-R-R3.md) and the attack rows above cover melee and missile ranking, partial projections, signed control danger, fixed and scaled attack profiles, spell reserves, device risks, and special melee. R8 owns monster knowledge, item and spell observations, and path geometry. R9 owns aim, simulated state and rollback, then one selected command and its effects. |
+| `borg_fight_defend.rs`, `borg_fight_perm.rs` | The reactive dispatch table accounts for the scored methods, the no-op slot and the trailing visit. The permanent-buff row covers its separate ordered scan. R8 owns the facts supplied to projections. R9 owns temporary state, first-success alternatives, and final effects. |
+| `borg_town_stock.rs`, `borg_town_shadow.rs`, `borg_town_record.rs`, `borg_town_dispose.rs`, `borg_trip.rs` | Modern plans use typed stock and ware service, eligibility and utility rules. Historical records use typed ordered dispositions. Trip planning uses the typed rune-resource, sale and changed-resource gates. R8 owns public knowledge, quotes, stock and slot order. R9 owns state restoration after kit trials, settlement and route effects. |
 | `borg_update.rs`, `borg_messages*.rs`, notice and inventory modules, monster and object tracking, and the cave modules | #196 owns the typed per-think observations, knowledge, messages, updates, and resets. Include the order of the home and inventory trial observations where they feed R7. |
 | `borg_think.rs`, `borg_commands.rs`, `borg_io.rs`, action and flow executors, and shop and wear commands | #193 owns the native command and effect routes, prompt handling, queue order and explicit mutation; verify that observations create no extra writes and that the selected effect executes once. Save and input lifecycle remain engine services. |
 
@@ -192,7 +197,7 @@ opt-in formula starts, and one start each for town money scumming,
 live town, disabled stores, dungeon trip planning, reserve purchases, and
 learning purchases. It runs eighteen
 Zoo starts at each of the 100,000 and 300,000 turn caps. The same workflow
-requires the seventeen constructed controls listed below. The Zoo catalogue is
+requires the eighteen constructed controls listed below. The Zoo catalogue is
 `207efe2eddf6ea6fb6bf487dd87f08333222d502`. Each suite compares native
 Rust against candidate `check` and `switch`, with exact gameplay
 streams and identical ordered effects between candidate modes. Runnable
@@ -220,7 +225,10 @@ starts from one common living save and verifies the transition to
 depth 99 in each arm. A weak Warrior save verifies one successful meal
 through the caution path in all three arms. A wounded depth-100 save
 verifies a single questor healing potion and the resulting HP gain. A
-bleeding Warrior save verifies one conditional roll and one treatment. The
+bleeding Warrior save verifies one conditional roll and one treatment. A
+wounded Priest save verifies one healing activation through ordinary
+recovery and the exact donor note. Heavy stun and experience restoration
+remain candidates for focused execution controls in #193. The
 Trance Druid save verifies the signed score and one selected spell cast.
 The Destruction Priest save verifies the projection and committed score
 and one selected Word of Destruction cast after a Banish Evil projection.
@@ -234,7 +242,10 @@ scores, and preparedness and restock controls. Hosted receipts compare
 typed decisions with the native candidate implementations and compare
 gameplay across both candidate modes and the pinned Rust donor. The
 activation scorer retains the pinned donor table for the per-call
-comparison. An audit invocation count establishes that the decision
+comparison. The fixed attack profile check compares 100 device profiles,
+seven spells and ten ordered breath profiles with the pinned Rust donor
+source. Panel detection receipts require one recorded effect per live note
+of each kind. An audit invocation count establishes that the decision
 was reached. Branch and effect coverage require separate evidence.
 
 Independently review the named candidate's signed arithmetic, setup and

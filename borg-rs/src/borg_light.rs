@@ -433,7 +433,6 @@ fn detect_panel(st: &mut BorgState, detection: Detection) -> bool {
     };
     borg_note(st, note);
     borg_react(st, message, message);
-    track_r::observe(Effect::PanelDetection { detection });
 
     let time = &mut st.borg.time;
     match detection {

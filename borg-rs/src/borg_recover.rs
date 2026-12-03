@@ -133,10 +133,11 @@ pub fn borg_recover(st: &mut BorgState) -> bool {
                 CheapCure::Cuts => Some("Cure Cuts"),
                 CheapCure::Poison => Some("Cure poison"),
                 CheapCure::Fear => Some("Cure fear"),
-                CheapCure::Damage => Some("heal damage (recovering)"),
                 _ => None,
             };
-            if let Some(reason) = reason {
+            if matches!(cure, CheapCure::Damage) {
+                borg_note(st, "# heal damage (recovering)");
+            } else if let Some(reason) = reason {
                 borg_note(st, &format!("# {reason} - danger {p}"));
             }
             return true;
