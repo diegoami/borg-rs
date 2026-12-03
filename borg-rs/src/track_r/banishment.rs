@@ -239,3 +239,21 @@ impl EvilProjection {
         }
     }
 }
+
+#[cfg(test)]
+#[test]
+fn evil_projection_keeps_questor_hp_boundaries_and_empty_removals() {
+    let projection = EvilProjection {
+        remaining: -4,
+        removed: 1,
+        unique: 10,
+        hp: 250,
+        depth: 99,
+    };
+    assert_eq!(projection.adjusted(), 0);
+    assert_eq!(EvilProjection { hp: 251, ..projection }.adjusted(), 9999);
+    assert_eq!(EvilProjection { remaining: 9, hp: 350, depth: 100, ..projection }.adjusted(), 9);
+    assert_eq!(EvilProjection { hp: 351, depth: 100, ..projection }.adjusted(), 9999);
+    assert_eq!(EvilProjection { unique: 9, hp: 351, depth: 100, ..projection }.adjusted(), 0);
+    assert_eq!(EvilProjection { removed: 0, ..projection }.adjusted(), 9999);
+}

@@ -176,8 +176,9 @@ verifies a single questor healing potion and the resulting HP gain. A
 bleeding Warrior save verifies one conditional roll and one treatment. The
 Trance Druid save verifies the signed score and one selected spell cast.
 The Destruction Priest save verifies the projection and committed score
-and one selected Word of Destruction cast. A depth-100 Mage save
-reaches the reactive Teleport Other and Banishment scoring routes.
+and one selected Word of Destruction cast after a Banish Evil projection.
+A depth-100 Mage save reaches the reactive Teleport Other and Banishment
+scoring routes.
 
 The additional local evidence in #195 includes extracted donor
 comparisons of the scoring contributions, temporary logging of full
