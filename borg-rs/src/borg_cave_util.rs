@@ -29,7 +29,7 @@ fn feat_is(g: &BorgGrid, feats: &[u32]) -> bool {
 /// Is the grid at (x, y) a "floor" the Borg can walk on
 /// (`borg_cave_floor_bold`)?
 pub fn borg_cave_floor_bold(st: &BorgState, y: i32, x: i32) -> bool {
-    if engine::square_in_bounds_fully(x, y) {
+    if st.game.in_bounds_fully(x, y) {
         let g = st.cave.grid(x, y);
         if u32::from(g.feat) == FEAT_FLOOR
             || g.trap

@@ -1023,7 +1023,7 @@ fn borg_cmd_grid_line_of_sight(st: &mut BorgState) {
     while y < st.core.w_y + screen_hgt() {
         let mut x = st.core.w_x;
         while x < st.core.w_x + screen_wid() {
-            if engine::square_in_bounds(x, y) && borg_projectable_dark(st, st.borg.c.y, st.borg.c.x, y, x) {
+            if st.game.in_bounds(x, y) && borg_projectable_dark(st, st.borg.c.y, st.borg.c.x, y, x) {
                 engine::print_rel(b'*', COLOUR_YELLOW, y, x);
             }
             x += 1;

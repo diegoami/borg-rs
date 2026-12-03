@@ -93,8 +93,8 @@ fn note_desc(st: &BorgState, before: &str, i: i32, after: &str) {
 }
 
 /// `OPT(player, birth_randarts)`
-fn randarts() -> bool {
-    engine::player_opt(OPT_birth_randarts)
+fn randarts(game: &crate::game_view::GameView) -> bool {
+    game.opt(OPT_birth_randarts)
 }
 
 /// `danger_here` reading the Borg's own records from `me` (Track O, O4).
@@ -568,7 +568,7 @@ pub fn borg_drop_junk(st: &mut BorgState) -> bool {
         }
 
         /* With random artifacts some are good and bad so check them all */
-        if randarts() && item.art_idx != 0 && !item.ident {
+        if randarts(&st.game) && item.art_idx != 0 && !item.ident {
             continue;
         }
 
@@ -1133,7 +1133,7 @@ pub fn borg_drop_slow(st: &mut BorgState) -> bool {
         }
 
         /* Skip artifacts */
-        if randarts() && item.art_idx != 0 && !item.ident {
+        if randarts(&st.game) && item.art_idx != 0 && !item.ident {
             continue;
         }
         if borg_item_note_needs_id_as(st, &Kit::view(st, &last), &item) {

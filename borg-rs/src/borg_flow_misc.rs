@@ -425,7 +425,7 @@ pub fn borg_flow_recover(st: &mut BorgState, dist: i32) -> bool {
 /// The tests of one grid of `borg_flow_recover()`'s scan, in C's order.
 fn recover_grid_ok(st: &BorgState, y: i32, x: i32) -> bool {
     /* Stay in bounds */
-    if !engine::square_in_bounds(x, y) {
+    if !st.game.in_bounds(x, y) {
         return false;
     }
 
@@ -991,7 +991,7 @@ pub fn borg_flow_vault(st: &mut BorgState, nearness: i32) -> bool {
                 let b_y = y + i32::from(crate::knowledge::ddy_ddd(i));
 
                 /* Bounds check */
-                if !engine::square_in_bounds_fully(b_x, b_y) {
+                if !st.game.in_bounds_fully(b_x, b_y) {
                     continue;
                 }
 
@@ -1069,7 +1069,7 @@ pub fn borg_twitchy(st: &mut BorgState) -> bool {
         st.borg.goal.aim_x(st.borg.c.x + i32::from(crate::knowledge::ddx(dir as usize)));
         st.borg.goal.aim_y(st.borg.c.y + i32::from(crate::knowledge::ddy(dir as usize)));
 
-        if !engine::square_in_bounds_fully(st.borg.goal.g.x, st.borg.goal.g.y) {
+        if !st.game.in_bounds_fully(st.borg.goal.g.x, st.borg.goal.g.y) {
             continue;
         }
 
@@ -1103,7 +1103,7 @@ pub fn borg_twitchy(st: &mut BorgState) -> bool {
             let lx = st.borg.c.x + i32::from(crate::knowledge::ddx(dir as usize));
             let ly = st.borg.c.y + i32::from(crate::knowledge::ddy(dir as usize));
 
-            if !engine::square_in_bounds_fully(lx, ly) {
+            if !st.game.in_bounds_fully(lx, ly) {
                 dir += 1;
                 continue;
             }
@@ -1294,7 +1294,7 @@ pub fn borg_check_rest(st: &BorgState, y: i32, x: i32) -> bool {
 
     /* never rest to recover SP (if HP at max) if you only recover */
     /* sp in combat */
-    if st.borg.tr(BI_CURHP) == st.borg.tr(BI_MAXHP) && engine::player_has(PF_COMBAT_REGEN) {
+    if st.borg.tr(BI_CURHP) == st.borg.tr(BI_MAXHP) && st.game.has(PF_COMBAT_REGEN) {
         return false;
     }
 
@@ -1324,7 +1324,7 @@ pub fn borg_check_rest(st: &BorgState, y: i32, x: i32) -> bool {
                 let (gx, gy) = (st.borg.c.x + ii, st.borg.c.y + i);
 
                 /* check bounds */
-                if !engine::square_in_bounds_fully(gx, gy) {
+                if !st.game.in_bounds_fully(gx, gy) {
                     continue;
                 }
 

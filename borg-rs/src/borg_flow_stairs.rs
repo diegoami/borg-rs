@@ -27,7 +27,7 @@ use crate::borg_headers::borg_trait_h::{
 };
 use crate::headers::list_options_h::OPT_birth_force_descend;
 use crate::state::BorgState;
-use crate::{borg_flow, borg_io, borg_magic, engine};
+use crate::{borg_flow, borg_io, borg_magic};
 
 /// A list of known stairs (`struct borg_track` as used for `track_less`
 /// and `track_more`). C semantics: `size` entries are allocated (zeroed),
@@ -193,7 +193,7 @@ pub fn borg_flow_stair_both(st: &mut BorgState, why: i32, sneak: bool) -> bool {
 /// Prepare to flow towards "up" stairs.
 pub fn borg_flow_stair_less(st: &mut BorgState, why: i32, sneak: bool) -> bool {
     /* forced to go up */
-    if engine::player_opt(OPT_birth_force_descend) {
+    if st.game.opt(OPT_birth_force_descend) {
         return false;
     }
 

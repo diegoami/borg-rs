@@ -103,12 +103,12 @@ fn borg_timer(st: &BorgState, t: i32) -> i32 {
 }
 
 /// The "Exp: ... Gold: ... Turn: ..." line, with C's `%lu` of a `long`.
-fn exp_line(exp: i64, au: i32) -> Vec<u8> {
+fn exp_line(exp: i64, au: i32, turn: i32) -> Vec<u8> {
     format!(
         "Exp: {}  Gold: {}  Turn: {}\n",
         exp as u64,
         i64::from(au) as u64,
-        i64::from(engine::game_turn()) as u64
+        i64::from(turn) as u64
     )
     .into_bytes()
 }
@@ -151,7 +151,7 @@ pub fn borg_log_death(st: &BorgState) {
 
     // (long)player->max_exp + (100 * player->max_depth)
     let exp = i64::from(p.max_exp) + i64::from(100 * i32::from(p.max_depth));
-    putf(&mut f, &exp_line(exp, p.au));
+    putf(&mut f, &exp_line(exp, p.au, st.game.turn));
     putf(
         &mut f,
         &cat(&[
@@ -302,7 +302,7 @@ pub fn borg_write_map(st: &mut BorgState, ask: bool) {
 
     // (long)(player->max_exp + (100 * player->max_depth)): int arithmetic
     let exp = p.max_exp.wrapping_add(100 * i32::from(p.max_depth));
-    putf(f, &exp_line(i64::from(exp), p.au));
+    putf(f, &exp_line(i64::from(exp), p.au, st.game.turn));
     putf(
         f,
         &cat(&[
@@ -520,7 +520,7 @@ pub fn borg_write_map(st: &mut BorgState, ask: bool) {
         format!("Current speed: {}. \n", st.borg.tr(BI_SPEED)).as_bytes(),
     );
 
-    let timed = |t| engine::player_timed(t) != 0;
+    let timed = |t| st.game.timed(t) != 0;
     if timed(TMD_BLIND) {
         putf(f, b"You cannot see.\n");
     }
@@ -625,7 +625,7 @@ pub fn borg_write_map(st: &mut BorgState, ask: bool) {
         format!("borg.mon.unique: {}\n", st.borg.mon.unique as i32).as_bytes(),
     );
     let day = 10 * i64::from(crate::knowledge::z_info().day_length);
-    if i64::from(engine::game_turn()) % day < day / 2 {
+    if i64::from(st.game.turn) % day < day / 2 {
         putf(f, b"It is daytime in town.\n");
     } else {
         putf(f, b"It is night-time in town.\n");

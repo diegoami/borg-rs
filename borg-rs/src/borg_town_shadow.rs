@@ -205,7 +205,7 @@ fn apparently_saleable(it: &borg_item) -> bool {
 /// names.
 fn kit_of(st: &mut BorgState) -> Vec<KitItem> {
     use crate::headers::list_options_h::OPT_birth_no_selling;
-    let no_selling = engine::player_opt(OPT_birth_no_selling);
+    let no_selling = st.game.opt(OPT_birth_no_selling);
     let pack_end = inven_wield() as usize;
     let fact = |st: &BorgState, it: &borg_item, place: Place, slot: usize, power: i64| -> KitItem {
         let (mut need, mut reduction) = ware_role(st, it);
@@ -214,7 +214,7 @@ fn kit_of(st: &mut BorgState) -> Vec<KitItem> {
         if unknown_flavour { need = -1; reduction = 0; }
         let sell_shop = (0..7i8).find(|&who| apparently_saleable(it)
             && !crate::borg_town_live::sale_rejected(st, i16::from(who), it)
-            && crate::borg_store_sell::borg_store_buys(it, i32::from(who))).unwrap_or(-1);
+            && crate::borg_store_sell::borg_store_buys(&st.game, it, i32::from(who))).unwrap_or(-1);
         let proceeds = if no_selling || sell_shop < 0 { 0 } else {
             match place {
                 Place::Pack => engine::inven_object(&st.access, slot)
@@ -385,7 +385,7 @@ fn evaluate(st: &mut BorgState, live: bool) -> TownAction {
     }
     // Rejections apply only while the observed carrying/purse context is
     // unchanged. Keep zero-quantity rows to preserve recorded candidate order.
-    let unlight = engine::player_has(crate::headers::list_player_flags_h::PF_UNLIGHT);
+    let unlight = st.game.has(crate::headers::list_player_flags_h::PF_UNLIGHT);
     for c in &mut stock.candidates {
         // Unlight supplies sight without a carried torch. Keep this physical
         // suitability gate ahead of fuel, gear try-on and learning bonuses.
@@ -506,7 +506,7 @@ fn evaluate(st: &mut BorgState, live: bool) -> TownAction {
         mode: u8::from(live),
         visit,
         step: step_no,
-        gturn: i64::from(engine::game_turn()),
+        gturn: i64::from(st.game.turn),
         power: i64::from(st.borg.power),
         spells: u8::from(cure_spell),
         params,

@@ -746,7 +746,7 @@ pub fn borg_follow_kill(st: &mut BorgState, i: i32) {
         let y = oy + dy;
 
         // legal
-        if !engine::square_in_bounds_fully(x, y) {
+        if !st.game.in_bounds_fully(x, y) {
             continue;
         }
 
@@ -1958,7 +1958,7 @@ pub fn borg_flow_kill(st: &mut BorgState, viewable: bool, nearness: i32) -> bool
             }
             for hall_x in -1..=1 {
                 for hall_y in -1..=1 {
-                    if !engine::square_in_bounds_fully(hall_x + x, hall_y + y) {
+                    if !st.game.in_bounds_fully(hall_x + x, hall_y + y) {
                         continue;
                     }
 
@@ -2238,7 +2238,7 @@ fn pattern_score(st: &BorgState, p: &Pattern, o_x: i32, o_y: i32) -> i32 {
         let m_x = st.borg.c.x + o_x + p.dx[i];
 
         // avoid screen edges
-        if !engine::square_in_bounds_fully(m_x, m_y) {
+        if !st.game.in_bounds_fully(m_x, m_y) {
             continue;
         }
 

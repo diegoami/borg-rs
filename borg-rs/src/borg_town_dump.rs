@@ -121,7 +121,7 @@ pub fn dump_town_state(st: &BorgState) {
      * so nothing takes a number between the load and the store. */
     let seq = STATE_SEQ.load(Ordering::Relaxed);
     let mut out = String::with_capacity(2048);
-    push_integer_record_at(&mut out, st, seq, STATE_SCHEMA, i64::from(engine::game_turn()), false);
+    push_integer_record_at(&mut out, st, seq, STATE_SCHEMA, i64::from(st.game.turn), false);
     /* The same state again: the Borg is thinking while the game waits for a
      * key. */
     let comparable = state_key(&out);

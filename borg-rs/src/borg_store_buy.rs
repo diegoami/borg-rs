@@ -1515,7 +1515,7 @@ fn buy_selected(st: &mut BorgState, keep_purchase: bool) -> bool {
         /* Buy the desired item */
         borg_execute(st, Command::ChooseWare(purchase_target));
         if cfg!(feature = "vanilla-angband")
-            || !crate::engine::player_opt(crate::headers::list_options_h::OPT_store_buy_direct)
+            || !st.game.opt(crate::headers::list_options_h::OPT_store_buy_direct)
         {
             borg_execute(st, Command::Purchase);
 

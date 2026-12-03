@@ -24,7 +24,6 @@ use crate::headers::list_mon_race_flags_h::RF_PASS_WALL;
 use crate::headers::list_terrain_h::{FEAT_FLOOR, FEAT_GRANITE, FEAT_NONE, FEAT_PASS_RUBBLE};
 use crate::headers::z_type_h::loc;
 use crate::state::BorgState;
-use crate::engine;
 
 /// The module's globals.
 #[derive(Default)]
@@ -46,7 +45,7 @@ pub fn borg_los(st: &BorgState, y1: i32, x1: i32, y2: i32, x2: i32) -> bool {
         x1,
         y2,
         x2,
-        || engine::square_in_bounds_fully(x1, y1),
+        || st.game.in_bounds_fully(x1, y1),
         |y, x| borg_cave_floor_bold(st, y, x),
     )
 }

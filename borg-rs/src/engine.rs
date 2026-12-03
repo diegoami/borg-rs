@@ -110,6 +110,8 @@ pub(crate) fn enter<R>(f: impl FnOnce(&mut BorgState) -> R) -> R {
     // Borg code lent to the engine call that led here (`lend`); that code
     // cannot use it until the call returns, which is after `f` returns.
     let st = unsafe { &mut *p };
+    // The live game values as the game left them (Track O, O7).
+    st.game = read_game_view();
     // The notes made in this entry are shown before the engine runs again
     // (Track O, O6; see `borg_io::NoteLog`); a nested entry shows its own
     // before those of the entry it interrupted.
@@ -146,7 +148,31 @@ fn lend<R>(st: &mut BorgState, f: impl FnOnce() -> R) -> R {
     let r = f();
     // SAFETY: as above.
     unsafe { (*root()).lent = saved };
+    // The engine call may have run the game (Track O, O7).
+    st.game = read_game_view();
     r
+}
+
+/// The live game values the Borg reads (Track O, O7; see `game_view`).
+pub(crate) fn read_game_view() -> crate::game_view::GameView {
+    let p = player_ref();
+    // SAFETY: `cave` is NULL or the current level, valid while the game
+    // runs; `player->timed` is allocated with TMD_MAX entries with the
+    // player (or NULL before).
+    let (cave_size, timed) = unsafe {
+        let c = headers::cave_h::cave;
+        let size = (!c.is_null()).then(|| ((*c).width, (*c).height));
+        let n = crate::headers::player_timed_h::TMD_MAX as usize;
+        let timed = if p.timed.is_null() { Vec::new() } else { std::slice::from_raw_parts(p.timed, n).to_vec() };
+        (size, timed)
+    };
+    crate::game_view::GameView {
+        opts: p.opts.opt.to_vec(),
+        timed,
+        pflags: p.state.pflags,
+        turn: game_turn(),
+        cave_size,
+    }
 }
 
 /// The engine's call into the Borg commands (`do_cmd_borg`, called by
@@ -214,12 +240,6 @@ fn z_info() -> &'static headers::init_h::angband_constants {
 
 use crate::headers::z_type_h::loc;
 use crate::knowledge::{check_flag_has, flag_has};
-
-/// `square_in_bounds_fully(cave, loc(x, y))` on the current level.
-pub fn square_in_bounds_fully(x: i32, y: i32) -> bool {
-    // SAFETY: `cave` is the current level, valid while the game runs.
-    unsafe { headers::cave_h::square_in_bounds_fully(headers::cave_h::cave, loc { x, y }) }
-}
 
 
 /// Panel geometry of the current terminal (`Term`), as read by
@@ -939,13 +959,6 @@ pub fn player_spell_flags(sidx: i32) -> u8 {
     unsafe { *player_ref().spell_flags.add(sidx as usize) }
 }
 
-/// `player_has(player, flag)`: a player flag in `player->state.pflags`.
-pub fn player_has(flag: u32) -> bool {
-    // A copy of the PF_SIZE-byte array; `flag_has` checks the flag.
-    let f = player_ref().state.pflags;
-    flag_has(&f, flag as i32)
-}
-
 /// `no_light(player)`: the player's grid is not lit.
 pub fn no_light() -> bool {
     // SAFETY: reads the player and the current level.
@@ -1009,9 +1022,12 @@ pub fn do_cmd_wiz_cure_all(st: &mut BorgState) {
 }
 
 /// `option_set(name, val)` (option.c): returns whether the option exists.
-pub fn option_set(name: &CStr, val: bool) -> bool {
+pub fn option_set(game: &mut crate::game_view::GameView, name: &CStr, val: bool) -> bool {
     // SAFETY: option_set only reads the NUL-terminated name.
-    unsafe { crate::headers::option_h::option_set(name.as_ptr(), i32::from(val)) }
+    let r = unsafe { crate::headers::option_h::option_set(name.as_ptr(), i32::from(val)) };
+    // The option is one of the live game values (Track O, O7).
+    *game = read_game_view();
+    r
 }
 
 // ---------------------------------------------------------------------------
@@ -1584,11 +1600,6 @@ pub fn player_square_shopnum() -> i32 {
     // SAFETY: `cave` is the current level and the player's grid is inside
     // it; the call only reads the square.
     unsafe { crate::headers::cave_h::square_shopnum(headers::cave_h::cave, player_ref().grid) }
-}
-
-/// `player->opts.opt[opt]` (the `OPT(player, ...)` macro).
-pub fn player_opt(opt: u32) -> bool {
-    player_ref().opts.opt[opt as usize]
 }
 
 // ---------------------------------------------------------------------------
@@ -2869,15 +2880,6 @@ pub fn inven_object_flags(n: i32) -> [u8; OF_SIZE] {
 
 // ---------------------------------------------------------------------------
 // Map updates (borg-update.c)
-
-/// `cave->width`, `cave->height` of the current level.
-pub fn cave_size() -> (i32, i32) {
-    // SAFETY: `cave` is the current level, valid while the game runs.
-    unsafe {
-        let c = &*headers::cave_h::cave;
-        (c.width, c.height)
-    }
-}
 
 /// What `map_info()` reports about a grid (the fields the Borg reads).
 #[derive(Clone, Copy, Debug)]

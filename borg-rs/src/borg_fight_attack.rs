@@ -1710,7 +1710,7 @@ fn borg_launch_bolt_at_location(
     let y2 = y;
 
     /* Bounds Check */
-    if !engine::square_in_bounds_fully(x, y) {
+    if !st.game.in_bounds_fully(x, y) {
         return 0;
     }
 
@@ -1734,7 +1734,7 @@ fn borg_launch_bolt_at_location(
         borg_inc_motion(&mut y, &mut x, y1, x1, y2, x2);
 
         /* Bounds Check */
-        if !engine::square_in_bounds_fully(x, y) {
+        if !st.game.in_bounds_fully(x, y) {
             break;
         }
 
@@ -1855,7 +1855,7 @@ fn borg_launch_bolt_at_location(
     for ry in (y2 - rad)..=(y2 + rad) {
         for rx in (x2 - rad)..=(x2 + rad) {
             /* Bounds check */
-            if !engine::square_in_bounds(rx, ry) {
+            if !st.game.in_bounds(rx, ry) {
                 continue;
             }
 
@@ -1969,7 +1969,7 @@ pub(crate) fn borg_launch_bolt_score_on(
                 let mut n = 0;
 
                 /* Bounds check */
-                if !engine::square_in_bounds(x, y) {
+                if !st.game.in_bounds(x, y) {
                     continue;
                 }
 
@@ -2083,7 +2083,7 @@ fn borg_launch_arc_at_location(st: &BorgState, sc: &mut FightScratch, y: i32, x:
     let y2 = y;
 
     /* Bounds Check */
-    if !engine::square_in_bounds_fully(x, y) {
+    if !st.game.in_bounds_fully(x, y) {
         return 0;
     }
 
@@ -2111,7 +2111,7 @@ fn borg_launch_arc_at_location(st: &BorgState, sc: &mut FightScratch, y: i32, x:
         borg_inc_motion(&mut y, &mut x, y1, x1, y2, x2);
 
         /* Bounds Check */
-        if !engine::square_in_bounds_fully(x, y) {
+        if !st.game.in_bounds_fully(x, y) {
             break;
         }
 
@@ -2177,7 +2177,7 @@ fn borg_launch_arc_at_location(st: &BorgState, sc: &mut FightScratch, y: i32, x:
     for ry in (y1 - max)..=(y1 + max) {
         for rx in (x1 - max)..=(x1 + max) {
             /* Bounds check */
-            if !engine::square_in_bounds(rx, ry) {
+            if !st.game.in_bounds(rx, ry) {
                 continue;
             }
 
@@ -4942,7 +4942,7 @@ pub fn borg_attack(st: &mut BorgState, boosted_bravery: bool) -> bool {
     /* some attacks are only possible for random artifacts */
     /* those are lumped at the end so people without random artifacts */
     /* don't look for them. */
-    let max_attacks = if engine::player_opt(OPT_birth_randarts) {
+    let max_attacks = if st.game.opt(OPT_birth_randarts) {
         BF_MAX as i32
     } else {
         BF_ACT_STARLIGHT as i32

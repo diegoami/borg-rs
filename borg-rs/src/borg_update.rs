@@ -331,7 +331,7 @@ fn borg_update_map(st: &mut BorgState) {
 fn update_map_grid(st: &mut BorgState, x: i32, y: i32) {
     // Since the map is now dynamically sized, double check we are in
     // bounds
-    if !engine::square_in_bounds(x, y) {
+    if !st.game.in_bounds(x, y) {
         return;
     }
 
@@ -447,7 +447,7 @@ fn update_map_grid(st: &mut BorgState, x: i32, y: i32) {
     } else if g.f_idx == FEAT_GRANITE || g.f_idx == FEAT_PERM {
         // Walls. A humongo cheat: is it a perma grid? Only counts for
         // being a vault if not in town and not on the edge of the map.
-        let (width, height) = engine::cave_size();
+        let (width, height) = st.game.cave_size();
         if u32::from(st.cave.grid(x, y).feat) == FEAT_PERM
             && st.borg.tr(BI_CDEPTH) != 0
             && x != 0
@@ -1225,7 +1225,7 @@ pub fn borg_update(st: &mut BorgState) {
     st.core.w_x = g.offset_x;
 
     // get the current panel count
-    let (width, height) = engine::cave_size();
+    let (width, height) = st.game.cave_size();
     st.borg.panels.x = 1;
     if width > borg_panel_wid() {
         st.borg.panels.x = ((width - borg_panel_wid()) * 2) / borg_panel_wid() + 1;
@@ -1387,7 +1387,7 @@ pub fn borg_update(st: &mut BorgState) {
         let x = st.borg.c.x + dx;
 
         // Stay in the bounds
-        if !engine::square_in_bounds(x, y) {
+        if !st.game.in_bounds(x, y) {
             floor_grid += 1;
             continue;
         }
@@ -2459,7 +2459,7 @@ fn spread_monster_fear(st: &mut BorgState) {
                 let y = kill.pos.y + i32::from(crate::knowledge::ddy_ddd(ii));
 
                 // Legal grid
-                if !engine::square_in_bounds_fully(x, y) {
+                if !st.game.in_bounds_fully(x, y) {
                     continue;
                 }
 

@@ -143,8 +143,8 @@ fn feat_at(st: &BorgState, x: i32, y: i32) -> u32 {
 }
 
 /// `OPT(player, birth_force_descend)`
-fn force_descend() -> bool {
-    engine::player_opt(OPT_birth_force_descend)
+fn force_descend(st: &BorgState) -> bool {
+    st.game.opt(OPT_birth_force_descend)
 }
 
 /// `(char *)NULL == borg_prepared(depth)`. Goes through
@@ -271,7 +271,7 @@ fn borg_think_dungeon_brave(st: &mut BorgState) -> bool {
             st.borg.stair_less = true;
         }
 
-        if force_descend() {
+        if force_descend(st) {
             st.borg.stair_less = false;
         }
 
@@ -868,7 +868,7 @@ fn dungeon_correct_depth(st: &mut BorgState) -> bool {
         st.borg.goal.set_less(true);
 
         /* Take stairs */
-        if feat_at(st, st.borg.c.x, st.borg.c.y) == FEAT_LESS && !force_descend() {
+        if feat_at(st, st.borg.c.x, st.borg.c.y) == FEAT_LESS && !force_descend(st) {
             borg_execute(st, Command::GoUp);
             return true;
         }
@@ -1128,7 +1128,7 @@ fn dungeon_stair_hug(st: &mut BorgState) -> bool {
         && !st.borg.temp.hero
         && !st.borg.temp.berserk
         && !st.borg.temp.fastcast
-        && !engine::player_has(PF_COMBAT_REGEN)
+        && !st.game.has(PF_COMBAT_REGEN)
     {
         if st.borg.tr(BI_CDEPTH) != 0 {
             /* Check for an existing "up stairs" */
@@ -1252,7 +1252,7 @@ fn dungeon_flee_level(st: &mut BorgState) -> bool {
         /* Take the next stairs */
         st.borg.stair_more = true;
         st.borg.stair_less = true;
-        if force_descend() {
+        if force_descend(st) {
             st.borg.stair_less = false;
         }
 
@@ -1484,7 +1484,7 @@ fn dungeon_leave_level_goal(st: &mut BorgState) -> bool {
     if (st.borg.goal.leaving && st.borg.goal.recalling == 0 && st.borg.mon.unique == 0)
         || borg_trip::legacy_sale_hold(st)
     {
-        if st.borg.ready_morgoth == 0 && !force_descend() {
+        if st.borg.ready_morgoth == 0 && !force_descend(st) {
             borg_note(&st.log, "# Fleeing and leaving the level (Looking for Up Stair).");
             st.borg.stair_less = true;
         }

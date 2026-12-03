@@ -670,7 +670,7 @@ fn borg_notice_home_aux(st: &BorgState, me: &Me, home: &mut HomeState, in_item: 
                 add(&mut home.num_weapons, iqty);
                 //  most edged weapons hurt magic for priests
                 // Penalize non-blessed edged weapons
-                if engine::player_has(PF_BLESS_WEAPON)
+                if st.game.has(PF_BLESS_WEAPON)
                     && !(u32::from(item.tval) == TV_HAFTED || of_has(item, OF_BLESSED))
                 {
                     add(&mut home.num_edged_weapon, iqty);
