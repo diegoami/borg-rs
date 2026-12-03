@@ -65,6 +65,7 @@ ENTRIES = (
     "glyph_flow_check", "glyph_center", "glyph_rim", "glyph_methods",
     "local_direction", "local_shop_entry", "shoot_scoot_check",
     "detection_eligibility", "detection_order", "detection_needed", "detection_sources",
+    "wear_recharge_candidate", "wear_recharge_action",
     "ring_check", "ring_swap", "ring_score",
     "room_light_check", "room_light_scan", "room_light_sources",
     "light_upkeep", "beam_rays", "beam_bounds", "beam_allowed", "beam_sources",
@@ -87,7 +88,7 @@ SAVED_COVERAGE = frozenset({
     "buff_order", "resistance_activation_order", "buff_failure", "buff_preference", "buff_result",
     "monster_aim_sources", "monster_aim_offsets",
     "monster_dig_sources", "monster_dig_placements", "monster_dig_rank", "monster_dig_range",
-    "ring_swap", "beam_sources", "dark_clumsy", "terrain_flow_rock", "terrain_flow_plan", "recovery_flow_shapes", "recovery_flow_radius",
+    "wear_recharge_action", "ring_swap", "beam_sources", "dark_clumsy", "terrain_flow_rock", "terrain_flow_plan", "recovery_flow_shapes", "recovery_flow_radius",
     "secret_door_evidence", "secret_door_value", "secret_door_count", "local_shop_entry", "shoot_scoot_check",
 })
 TWITCHY_COVERAGE = ("twitchy_methods", "twitchy_draw", "twitchy_cell", "twitchy_move")
@@ -423,6 +424,7 @@ def effect_receipt(path, policy_calls):
                            "secret_door_flow_attempt", "secret_door_flow_commit", "secret_door_search",
                            "twitchy_direction", "twitchy_keys", "twitchy_rest", "twitchy_move",
                            "glyph_created", "glyph_flow_attempt", "glyph_flow_commit", "shop_reentry",
+                           "wear_recharge_Rest", "wear_recharge_WearAndRest",
                            "ring_trial", "ring_swap_trial", "ring_change_Loose", "ring_change_Tight", "ring_change_Wear",
                            "room_lighting_WizardLight", "room_lighting_Light", "room_lighting_Darkness",
                            "panel_detection_General", "panel_detection_Monsters", "panel_detection_TrapsDoorsStairs",
@@ -726,6 +728,10 @@ def effect_receipt(path, policy_calls):
                         or move[0]["step"] != move[2]["step"]):
                     raise ValueError(f"{path}: invalid caution movement effect order")
                 counts[kind] += 1
+            elif kind == "wear_recharge":
+                if event.get("queue_matches") is not True:
+                    raise ValueError(f"{path}: invalid equipment recharge queue")
+                counts[f"wear_recharge_{event['action']}"] += 1
             elif kind == "ring_trial":
                 if event.get("pack_restored") is not True or event.get("loose_empty") is not True:
                     raise ValueError(f"{path}: initial ring trial left changed inventory")
@@ -856,6 +862,14 @@ def comparison(paths, builds, diff, output, outcomes, planned_cells, required_en
                     effects = effect_receipt(directory / EFFECTS_LOG, counts)
                     if {"junk_command", "removal_trial", "recharge_staff", "maintenance_Identify", "buff_selected", "floor_item_Collect", "stair_prep_selected", "monster_pursuit_flow", "monster_aim_flow", "monster_dig_corridor", "dark_flow_commit", "terrain_flow_Vein", "terrain_flow_Vault", "recovery_flow_commit", "secret_door_flow_commit", "secret_door_search", "shop_reentry"}.intersection(required_effects):
                         messages = (directory / "messages.log").read_bytes()
+                    if "wear_recharge_Rest" in required_effects or "wear_recharge_WearAndRest" in required_effects:
+                        notes = (directory / "messages.log").read_bytes().splitlines()
+                        notes = [line for line in notes if not line.startswith(b"0 0 ")]
+                        rests = sum(b"# Waiting for '" in line and b"to Recharge." in line for line in notes)
+                        wears = sum(b"# Swapping Item for Recharge." in line for line in notes)
+                        if (rests != effects["counts"]["wear_recharge_Rest"]
+                                or wears != effects["counts"]["wear_recharge_WearAndRest"]):
+                            raise ValueError(f"{directory}: expected one queue for each selected recharge action")
                     if "light_beam" in required_effects:
                         notes = (directory / "messages.log").read_bytes().splitlines()
                         beams = sum(b"# Illuminating this hallway" in line

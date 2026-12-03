@@ -43,6 +43,7 @@ pub(crate) mod light_detection;
 pub(crate) mod light_equipment;
 pub(crate) mod room_lighting;
 pub(crate) mod rings;
+pub(crate) mod wear_recharge;
 pub(crate) mod local_navigation;
 pub(crate) mod shoot_scoot;
 pub(crate) mod secret_door_flow;
@@ -173,6 +174,8 @@ enum Entry {
     RingCheck,
     RingSwap,
     RingScore,
+    WearRechargeCandidate,
+    WearRechargeAction,
     WearPreference,
     BackupSwap,
     TradeQuantity,
@@ -407,6 +410,8 @@ const ENTRIES: &[Entry] = &[
     Entry::RingCheck,
     Entry::RingSwap,
     Entry::RingScore,
+    Entry::WearRechargeCandidate,
+    Entry::WearRechargeAction,
     Entry::WearPreference,
     Entry::BackupSwap,
     Entry::TradeQuantity,
@@ -643,6 +648,8 @@ impl Entry {
             Self::RingCheck => "ring_check",
             Self::RingSwap => "ring_swap",
             Self::RingScore => "ring_score",
+            Self::WearRechargeCandidate => "wear_recharge_candidate",
+            Self::WearRechargeAction => "wear_recharge_action",
             Self::WearPreference => "wear_preference",
             Self::BackupSwap => "backup_swap",
             Self::TradeQuantity => "trade_quantity",
@@ -2487,4 +2494,17 @@ pub(crate) fn ring_swap(input: rings::Fingers, native: rings::Swap) -> rings::Sw
 
 pub(crate) fn ring_score(one_ring: bool, measured: i32, baseline: i32, native: i32) -> i32 {
     decide(Entry::RingScore, native, || rings::score(one_ring, measured, baseline), || format!("{{\"one_ring\":{one_ring},\"measured\":{measured},\"baseline\":{baseline}}}"))
+}
+
+
+pub(crate) fn wear_recharge_candidate(input: wear_recharge::Candidate, native: bool) -> bool {
+    decide(Entry::WearRechargeCandidate, native, || input.wanted(), || format!("\"{input:?}\""))
+}
+
+pub(crate) fn wear_recharge_action(
+    equipped: bool, rod: bool, wearable: bool, native: wear_recharge::Action,
+) -> wear_recharge::Action {
+    decide(Entry::WearRechargeAction, native, || wear_recharge::action(equipped, rod, wearable), || {
+        format!("{{\"equipped\":{equipped},\"rod\":{rod},\"wearable\":{wearable}}}")
+    })
 }

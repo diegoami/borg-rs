@@ -51,6 +51,7 @@ use crate::track_r::item_maintenance::{Action, Check, IdentifyScore, Plan, Selec
 use crate::track_r::effects::{Effect, RingChange};
 use crate::track_r::equipment::{BackupSwap, WearPreference, WearTarget};
 use crate::track_r::rings::{Check as RingCheck, Fingers, Swap as RingSwap};
+use crate::track_r::wear_recharge::{Action as RechargeAction, Candidate as RechargeCandidate, REST_TURNS};
 
 /// borg-item-wear.c globals: the artifacts worn recently, to avoid
 /// wear/take-off loops.
@@ -1529,22 +1530,14 @@ pub fn borg_wear_recharge(st: &mut BorgState) -> bool {
         /* Where can it be worn? */
         let slot = borg_wield_slot(item);
 
-        /* if this is a rod, only count it if it is a rod of recall */
-        /* and we are in town.  This is to prevent walking down when */
-        /* the borg has a perfectly serviceable rod */
-        if u32::from(item.tval) == TV_ROD
-            && i32::from(item.sval) != st.item_val.sv_rod_recall
-            && st.borg.tr(BI_CDEPTH) == 0
-        {
-            continue;
-        }
-
-        /* skip non-ego lights, No need to rest to recharge a torch, which uses
-         * fuels turns in o_ptr->timeout */
-        if u32::from(item.tval) == TV_LIGHT
+        let rod = u32::from(item.tval) == TV_ROD;
+        let recall = i32::from(item.sval) == st.item_val.sv_rod_recall;
+        let town = rod && !recall && st.borg.tr(BI_CDEPTH) == 0;
+        let plain_light = u32::from(item.tval) == TV_LIGHT
             && (i32::from(item.sval) == st.item_val.sv_light_torch
-                || i32::from(item.sval) == st.item_val.sv_light_lantern)
-        {
+                || i32::from(item.sval) == st.item_val.sv_light_lantern);
+        let input = RechargeCandidate { rod, recall, town, plain_light };
+        if !track_r::wear_recharge_candidate(input, !(rod && !recall && town || plain_light)) {
             continue;
         }
 
@@ -1558,42 +1551,51 @@ pub fn borg_wear_recharge(st: &mut BorgState) -> bool {
         return false;
     }
 
-    let rest = |st: &mut BorgState| {
-        borg_keypress(st, keycode_t::from(b'R'));
-        borg_keypress(st, keycode_t::from(b'7'));
-        borg_keypress(st, keycode_t::from(b'5'));
-        borg_keypress(st, KC_ENTER);
+    let equipped = b_i >= inven_wield();
+    let rod = u32::from(st.items.items[b_i as usize].tval) == TV_ROD;
+    let wearable = !(equipped || rod) && b_slot >= inven_wield();
+    let native = if equipped || rod {
+        RechargeAction::Rest
+    } else if wearable {
+        RechargeAction::WearAndRest
+    } else {
+        RechargeAction::Ignore
     };
-
-    if b_i >= inven_wield() || u32::from(st.items.items[b_i as usize].tval) == TV_ROD {
-        /* Item is worn, no swap is nec. */
-        let item = st.items.items[b_i as usize];
-        note_desc(st, "# Waiting for '", &item, "' to Recharge.");
-
-        /* Rest for a while */
-        rest(st);
-
-        /* done */
-        return true;
+    let action = track_r::wear_recharge_action(equipped, rod, wearable, native);
+    let observing = track_r::observing();
+    let position = observing.then(|| st.io.queued_position());
+    let wear_keys = match action {
+        RechargeAction::Ignore => return false,
+        RechargeAction::Rest => {
+            let item = st.items.items[b_i as usize];
+            note_desc(st, "# Waiting for '", &item, "' to Recharge.");
+            None
+        }
+        RechargeAction::WearAndRest => {
+            borg_note(st, "# Swapping Item for Recharge.");
+            borg_keypress(st, ESCAPE);
+            borg_keypress(st, keycode_t::from(b'w'));
+            let selection = letter(b_i);
+            borg_keypress(st, selection);
+            Some([ESCAPE, keycode_t::from(b'w'), selection])
+        }
+    };
+    let rest_keys = [
+        keycode_t::from(b'R'),
+        keycode_t::from(b'0' + REST_TURNS / 10),
+        keycode_t::from(b'0' + REST_TURNS % 10),
+        KC_ENTER,
+    ];
+    for key in rest_keys {
+        borg_keypress(st, key);
     }
-    /* Item must be worn to be recharged
-     */
-    if b_slot >= inven_wield() {
-        /* wear the item */
-        borg_note(st, "# Swapping Item for Recharge.");
-        borg_keypress(st, ESCAPE);
-        borg_keypress(st, keycode_t::from(b'w'));
-        borg_keypress(st, letter(b_i));
-
-        /* rest for a while */
-        rest(st);
-
-        /* done */
-        return true;
+    if let Some(position) = position {
+        let expected = wear_keys.into_iter().flatten().chain(rest_keys);
+        let queue_matches = st.io.queued_since(position).eq(expected);
+        track_r::observe(Effect::WearRecharge { action, queue_matches });
     }
+    true
 
-    /* nothing to recharge */
-    false
 }
 
 /// Check an item for being ammo (`borg_is_ammo`).
