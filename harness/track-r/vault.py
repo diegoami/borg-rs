@@ -109,6 +109,11 @@ def install_fixture(root):
         square_set_feat(cave, boundary, FEAT_PERM);
     }
 \tif (opt_near_morgoth) {''')
+    anchor = "\tplayer->chp = player->mhp;\n\tplayer->csp = player->msp;"
+    if s.count(anchor) != 1:
+        raise ValueError(f"{p}: missing or ambiguous fixture health initialization")
+    s = s.replace(anchor, '''    player->chp = getenv("BORG_TRACK_R_QUESTOR_FIXTURE") ? 550 : player->mhp;
+    player->csp = player->msp;''')
     p.write_text(s)
 
     p = root / "borg-rs/src/borg_think_dungeon.rs"
@@ -117,6 +122,21 @@ def install_fixture(root):
     if s.count(anchor) != 1:
         raise ValueError(f"{p}: missing or ambiguous fixture insertion point")
     s = s.replace(anchor, anchor + '''
+    if std::env::var_os("BORG_TRACK_R_QUESTOR_FIXTURE").is_some() {
+        use std::sync::atomic::{AtomicBool, Ordering};
+        static QUESTOR_ATTEMPTED: AtomicBool = AtomicBool::new(false);
+        if st.borg.tr(BI_CDEPTH) == 100 && !QUESTOR_ATTEMPTED.swap(true, Ordering::Relaxed) {
+            let ready = st.borg.ready_morgoth;
+            let near_unique = st.borg.near.unique;
+            st.borg.ready_morgoth = 1;
+            st.borg.near.unique = 10;
+            let result = crate::borg_caution::borg_caution(st);
+            st.borg.ready_morgoth = ready;
+            st.borg.near.unique = near_unique;
+            eprintln!("questor-control-result: {result}");
+            if result { return true; }
+        }
+    }
     if std::env::var_os("BORG_TRACK_R_HUNGER_FIXTURE").is_some() {
         use std::sync::atomic::{AtomicBool, Ordering};
         static HUNGER_ATTEMPTED: AtomicBool = AtomicBool::new(false);
@@ -319,7 +339,7 @@ def instrument(build, output):
     return replace(build, build_id=identity)
 
 
-def run_fixture(build, output, mode, turns, flags, *options, save_root=None, twitchy=None, glyph=None, light=None, ring=False, targeted_escape=False, bailout=False, hunger=False):
+def run_fixture(build, output, mode, turns, flags, *options, save_root=None, twitchy=None, glyph=None, light=None, ring=False, targeted_escape=False, bailout=False, hunger=False, questor=False):
     env = {
         "PATH": os.environ["PATH"], "BORG_IMPL": "rust", "BORG_SHADOW": mode,
         "BORG_TRACK_R_VAULT_FIXTURE": "1", "RUN_TIMEOUT_SECONDS": "120",
@@ -346,9 +366,12 @@ def run_fixture(build, output, mode, turns, flags, *options, save_root=None, twi
     if hunger:
         del env["BORG_TRACK_R_VAULT_FIXTURE"]
         env["BORG_TRACK_R_HUNGER_FIXTURE"] = "1"
+    if questor:
+        del env["BORG_TRACK_R_VAULT_FIXTURE"]
+        env["BORG_TRACK_R_QUESTOR_FIXTURE"] = "1"
     if save_root:
         env["SAVE_ROOT"] = str(save_root)
-    cls = "0" if bailout or hunger else "1" if targeted_escape else "2"
+    cls = "0" if bailout or hunger or questor else "1" if targeted_escape else "2"
     subprocess.run([build.source / "harness/run.sh", output, "721", "0", cls,
                     str(turns), flags, "--", *options], env=env, check=True)
     process = json.loads((output / "process.json").read_text())
@@ -399,7 +422,8 @@ def vault_control(builds, output, diff):
     escape = targeted_escape_control(builds, output / "targeted-escape", diff)
     bailout = bailout_control(builds, output / "bailout", diff)
     hunger = hunger_control(builds, output / "hunger", diff)
-    return hunger and bailout and escape and ring and light and glyph and twitchy and vault
+    questor = questor_control(builds, output / "questor", diff)
+    return questor and hunger and bailout and escape and ring and light and glyph and twitchy and vault
 
 
 def twitchy_controls(builds, output, diff, origin, start, save_hash):
@@ -631,3 +655,36 @@ def hunger_control(builds, output, diff):
         outcomes[name][arm] = "completion"
     return comparison(paths, builds, diff, output, outcomes, len(ARMS),
                       ("caution_travel_check", "caution_food_order"))
+
+
+def questor_control(builds, output, diff):
+    origin = output / "origin"
+    start = run_fixture(builds["native"], origin, "off", 1000, "menu,living-save", "-make-fixture", "100",
+                        questor=True)
+    if start["stop_reason"] != "fixture" or start["dead"] or start["depth"] != 100 or start["hp"] != 550:
+        raise ValueError("questor control did not create a wounded depth-100 save")
+    save_hash = sha(origin / "final.save")
+    (origin / "save-sha256.txt").write_text(save_hash + "\n")
+
+    name = "questor-healing"
+    paths = {name: {arm: output / arm for arm in ARMS}}
+    outcomes = {name: {}}
+    for arm, directory in paths[name].items():
+        result = run_fixture(
+            builds[arm], directory, "off" if arm == "native" else arm, 5000,
+            "menu,keep-load-rng,save=final.save,key-limit=8", "-exact-turns",
+            save_root=origin, questor=True,
+        )
+        messages = (directory / "messages.log").read_bytes()
+        stderr = (directory / "stderr.log").read_bytes()
+        if (result.get("loaded") is not True or result["loaded_turn"] != start["game_turns"]
+                or result.get("exact_turns") is not True or result["stop_reason"] != "keys"
+                or result["keys"] != 8 or result["hp"] <= start["hp"]
+                or read_id(directory / "config.txt").get("save_sha256") != save_hash
+                or stderr.count(b"questor-control-result: true\n") != 1
+                or messages.count(b"# Healing in Questor Combat.") != 1
+                or messages.count(b"# Quaffing ") != 1):
+            raise ValueError(f"{arm}: expected one successful questor treatment from the common save")
+        outcomes[name][arm] = "completion"
+    return comparison(paths, builds, diff, output, outcomes, len(ARMS),
+                      ("questor_stat_drains", "questor_healing_check", "questor_healing_order"))

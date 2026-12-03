@@ -72,6 +72,8 @@ use crate::track_r::late_caution::{
 };
 use crate::track_r::late_caution_check as check_late_caution;
 use crate::track_r::caution_lifecycle::{Bailout, BailoutOrder, Check as Lifecycle};
+use crate::track_r::questor_healing::{Check as Questor, Drains, Method as QuestorMethod, Order as QuestorOrder, Role};
+use crate::track_r::questor_healing_check as check_questor;
 use crate::track_r::recall::{Check as RecallCheck, Method as RecallMethod, Stage as RecallStage};
 use crate::track_r::recall_check;
 use crate::track_r::recovery::cures::{Activation, CombatCure, CombatCurePlan, Cure, Potion, Treatment};
@@ -236,43 +238,45 @@ fn native_combat_healing_roll(input: CombatHealingRoll) -> bool {
 /// (`stats_needing_fix`).
 fn stats_needing_fix(st: &BorgState) -> i32 {
     let tr = |i| st.borg.tr(i);
-    let mut n = 0;
-    for f in [BI_ISFIXSTR, BI_ISFIXINT, BI_ISFIXWIS, BI_ISFIXDEX, BI_ISFIXCON] {
-        if tr(f) != 0 {
-            n += 1;
-        }
+    let attributes = [BI_ISFIXSTR, BI_ISFIXINT, BI_ISFIXWIS, BI_ISFIXDEX, BI_ISFIXCON]
+        .map(|id| tr(id) != 0);
+    let [_, intelligence, wisdom, _, constitution] = attributes;
+    let class = tr(BI_CLASS);
+    let max_hp = tr(BI_MAXHP);
+    let max_mana = if class == CLASS_PRIEST || class == CLASS_MAGE { tr(BI_MAXSP) } else { 0 };
+
+    let mut native = attributes.into_iter().filter(|drained| *drained).count() as i32;
+    if (class == CLASS_MAGE || class == CLASS_NECROMANCER) && intelligence {
+        native += 1;
+    }
+    if (class == CLASS_PRIEST || class == CLASS_DRUID) && wisdom {
+        native += 1;
+    }
+    if class == CLASS_WARRIOR && constitution {
+        native += 1;
+    }
+    if max_hp <= 850 && constitution {
+        native += 1;
+    }
+    if max_hp <= 700 && constitution {
+        native += 3;
+    }
+    if class == CLASS_PRIEST && max_mana < 100 && wisdom {
+        native += 5;
+    }
+    if class == CLASS_MAGE && max_mana < 100 && intelligence {
+        native += 5;
     }
 
-    // Special cases get a second vote
-    let class = tr(BI_CLASS);
-    if class == CLASS_MAGE && tr(BI_ISFIXINT) != 0 {
-        n += 1;
-    }
-    if class == CLASS_PRIEST && tr(BI_ISFIXWIS) != 0 {
-        n += 1;
-    }
-    if class == CLASS_DRUID && tr(BI_ISFIXWIS) != 0 {
-        n += 1;
-    }
-    if class == CLASS_NECROMANCER && tr(BI_ISFIXINT) != 0 {
-        n += 1;
-    }
-    if class == CLASS_WARRIOR && tr(BI_ISFIXCON) != 0 {
-        n += 1;
-    }
-    if tr(BI_MAXHP) <= 850 && tr(BI_ISFIXCON) != 0 {
-        n += 1;
-    }
-    if tr(BI_MAXHP) <= 700 && tr(BI_ISFIXCON) != 0 {
-        n += 3;
-    }
-    if class == CLASS_PRIEST && tr(BI_MAXSP) < 100 && tr(BI_ISFIXWIS) != 0 {
-        n += 5;
-    }
-    if class == CLASS_MAGE && tr(BI_MAXSP) < 100 && tr(BI_ISFIXINT) != 0 {
-        n += 5;
-    }
-    n
+    let role = match class {
+        CLASS_MAGE => Role::Mage,
+        CLASS_NECROMANCER => Role::IntelligenceCaster,
+        CLASS_PRIEST => Role::Priest,
+        CLASS_DRUID => Role::WisdomCaster,
+        CLASS_WARRIOR => Role::Warrior,
+        _ => Role::Other,
+    };
+    crate::track_r::questor_stat_drains(Drains { attributes, role, max_hp, max_mana }, native)
 }
 
 fn native_combat_cure(cure: CombatCure) -> CombatCurePlan {
@@ -442,33 +446,15 @@ fn borg_heal(st: &mut BorgState, danger: i32) -> bool {
         return true;
     }
 
-    // Healing and fighting Morgoth.
-    if st.borg.near.unique >= 10
-        && st.borg.tr(BI_CURHP) <= 700
-        && ((st.borg.tr(BI_CURHP) > 250 && borg_spell_fail(st, HOLY_WORD, 14))
-            // Choose Life over *Healing* to fix stats
-            || (stats_needing_fix >= 5 && borg_quaff_potion(st, st.item_val.sv_potion_life))
-            // Choose Life over Healing if way down on pts
-            || (hp_down > 500
-                && {
-                    let sv = st.item_val.sv_potion_star_healing;
-                    let k = borg_lookup_kind(st, TV_POTION as i32, sv);
-                    st.borg.has[k as usize]
-                } <= 0
-                && borg_quaff_potion(st, st.item_val.sv_potion_life))
-            || borg_quaff_potion(st, st.item_val.sv_potion_star_healing)
-            || borg_quaff_potion(st, st.item_val.sv_potion_healing)
-            || borg_activate_item(st, st.act.heal1)
-            || borg_activate_item(st, st.act.heal2)
-            || borg_activate_item(st, st.act.heal3)
-            || (st.borg.tr(BI_CURHP) < 250 && borg_spell_fail(st, HOLY_WORD, 5))
-            || (st.borg.tr(BI_CURHP) > 550 && borg_spell_fail(st, HOLY_WORD, 15))
-            || borg_spell_fail(st, HEALING, 15)
-            || borg_quaff_potion(st, st.item_val.sv_potion_life)
-            || borg_zap_rod(st, st.item_val.sv_rod_healing))
-    {
-        borg_note(st, "# Healing in Questor Combat.");
-        return true;
+    let unique = st.borg.near.unique;
+    if check_questor(Questor::Combat(i32::from(unique)), unique >= 10) {
+        let hp = st.borg.tr(BI_CURHP);
+        if check_questor(Questor::Heal(hp), hp <= 700)
+            && heal_questor(st, hp_down, stats_needing_fix)
+        {
+            borg_note(st, "# Healing in Questor Combat.");
+            return true;
+        }
     }
 
     // restore Mana
@@ -510,19 +496,21 @@ fn borg_heal(st: &mut BorgState, danger: i32) -> bool {
     }
 
     // Restoring while fighting Morgoth
-    if stats_needing_fix >= 5
-        && st.borg.near.unique >= 10
-        && st.borg.tr(BI_CURHP) > 650
-        && (borg_eat(st, TV_MUSHROOM as i32, st.item_val.sv_mush_restoring)
-            || borg_activate_item(st, st.act.restore_all))
+    let urgency = stats_needing_fix;
+    let unique = i32::from(st.borg.near.unique);
+    let hp = if urgency >= 5 && unique >= 10 { st.borg.tr(BI_CURHP) } else { 0 };
+    if check_questor(
+        Questor::Restore { urgency, unique, hp },
+        urgency >= 5 && unique >= 10 && hp > 650,
+    ) && (borg_eat(st, TV_MUSHROOM as i32, st.item_val.sv_mush_restoring)
+        || borg_activate_item(st, st.act.restore_all))
     {
         borg_note(st, "# Trying to fix stats in combat.");
         return true;
     }
 
-    // No further Healing considerations if fighting Questors
-    if st.borg.near.unique >= 10 {
-        // No further healing considerations right now
+    let unique = i32::from(st.borg.near.unique);
+    if check_questor(Questor::Combat(unique), unique >= 10) {
         return false;
     }
 
@@ -873,6 +861,50 @@ fn borg_heal(st: &mut BorgState, danger: i32) -> bool {
 
     // nothing to do
     false
+}
+
+fn heal_questor(st: &mut BorgState, missing: i32, urgency: i32) -> bool {
+    use QuestorMethod::*;
+
+    let native = QuestorOrder([
+        HolyWordBalanced, FixStatsWithLife, LifeWithoutStarHealing, StarHealing, HealingPotion,
+        HealOne, HealTwo, HealThree, HolyWordLow, HolyWordHigh, HealingSpell, Life, HealingRod,
+    ]);
+    crate::track_r::questor_healing_order(native).0.into_iter().any(|method| match method {
+        HolyWordBalanced => {
+            let hp = st.borg.tr(BI_CURHP);
+            check_questor(Questor::BalancedHp(hp), hp > 250) && borg_spell_fail(st, HOLY_WORD, 14)
+        }
+        FixStatsWithLife => {
+            check_questor(Questor::UrgentStats(urgency), urgency >= 5)
+                && borg_quaff_potion(st, st.item_val.sv_potion_life)
+        }
+        LifeWithoutStarHealing => {
+            check_questor(Questor::LifeFallback(missing), missing > 500)
+                && {
+                    let sv = st.item_val.sv_potion_star_healing;
+                    let kind = borg_lookup_kind(st, TV_POTION as i32, sv);
+                    st.borg.has[kind as usize] <= 0
+                }
+                && borg_quaff_potion(st, st.item_val.sv_potion_life)
+        }
+        StarHealing => borg_quaff_potion(st, st.item_val.sv_potion_star_healing),
+        HealingPotion => borg_quaff_potion(st, st.item_val.sv_potion_healing),
+        HealOne => borg_activate_item(st, st.act.heal1),
+        HealTwo => borg_activate_item(st, st.act.heal2),
+        HealThree => borg_activate_item(st, st.act.heal3),
+        HolyWordLow => {
+            let hp = st.borg.tr(BI_CURHP);
+            check_questor(Questor::LowHp(hp), hp < 250) && borg_spell_fail(st, HOLY_WORD, 5)
+        }
+        HolyWordHigh => {
+            let hp = st.borg.tr(BI_CURHP);
+            check_questor(Questor::HighHp(hp), hp > 550) && borg_spell_fail(st, HOLY_WORD, 15)
+        }
+        HealingSpell => borg_spell_fail(st, HEALING, 15),
+        Life => borg_quaff_potion(st, st.item_val.sv_potion_life),
+        HealingRod => borg_zap_rod(st, st.item_val.sv_rod_healing),
+    })
 }
 
 fn try_healing_band(st: &mut BorgState, band: HealingBand, allow_fail: i32, rod_good: bool) -> bool {
