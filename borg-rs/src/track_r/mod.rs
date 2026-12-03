@@ -239,6 +239,7 @@ enum Entry {
     EmergencyDefenceProjection,
     BanishmentCheck,
     MassBanishmentProjection,
+    BanishmentSymbolRank,
     MorgothDefenceCheck,
     MorgothTeleportScore,
     MorgothBanishmentWeight,
@@ -561,6 +562,7 @@ const ENTRIES: &[Entry] = &[
     Entry::EmergencyDefenceProjection,
     Entry::BanishmentCheck,
     Entry::MassBanishmentProjection,
+    Entry::BanishmentSymbolRank,
     Entry::MorgothDefenceCheck,
     Entry::MorgothTeleportScore,
     Entry::MorgothBanishmentWeight,
@@ -885,6 +887,7 @@ impl Entry {
             Self::EmergencyDefenceProjection => "emergency_defence_projection",
             Self::BanishmentCheck => "banishment_check",
             Self::MassBanishmentProjection => "mass_banishment_projection",
+            Self::BanishmentSymbolRank => "banishment_symbol_rank",
             Self::MorgothDefenceCheck => "morgoth_defence_check",
             Self::MorgothTeleportScore => "morgoth_teleport_score",
             Self::MorgothBanishmentWeight => "morgoth_banishment_weight",
@@ -3182,4 +3185,10 @@ pub(crate) fn morgoth_teleport_score(input: i32, native: i32) -> i32 {
 
 pub(crate) fn morgoth_banishment_weight(distance: i32, native: i32) -> i32 {
     decide(Entry::MorgothBanishmentWeight, native, || morgoth_defence::banishment_weight(distance), || distance.to_string())
+}
+
+pub(crate) fn banishment_symbol_rank(previous: banishment::SymbolRank, candidate: banishment::SymbolThreat, native: banishment::SymbolRank) -> banishment::SymbolRank {
+    decide(Entry::BanishmentSymbolRank, native, || previous.advance(candidate), || {
+        format!("\"{previous:?}, {candidate:?}\"")
+    })
 }

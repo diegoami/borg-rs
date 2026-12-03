@@ -82,7 +82,7 @@ use crate::track_r::{defensive_ward_check as check_ward, defensive_ward_score as
 use crate::track_r::effects::{observe_combat_scores, Effect, OrderedPairs};
 use crate::track_r::morgoth_defence::Check as MorgothDefence;
 use crate::track_r::{morgoth_defence_check as check_morgoth, morgoth_teleport_score, morgoth_banishment_weight};
-use crate::track_r::banishment::{Check as Banishment, MassProjection};
+use crate::track_r::banishment::{Check as Banishment, MassProjection, SymbolRank, SymbolThreat};
 use crate::track_r::{banishment_check as check_banishment, mass_banishment_projection};
 use crate::track_r::emergency_defence::{Check as EmergencyDefence, Projection as EmergencyProjection};
 use crate::track_r::{emergency_defence_check as check_emergency_defence, emergency_defence_projection};
@@ -1661,9 +1661,6 @@ fn borg_defend_aux_mass_genocide(st: &mut BorgState, p1: i32) -> i32 {
 ///    time.  While the 2nd option is only called when the borg is in
 ///    relatively good health.
 fn borg_defend_aux_genocide(st: &mut BorgState, mut p1: i32) -> i32 {
-    /* power of danger without this kill */
-    let mut p_without_kill = 0;
-
     /* arrays based on kill's char (`UCHAR_MAX` entries, as C) */
     let mut b_kill_count = [0i32; UCHAR_MAX];
     /* current danger to the borg */
@@ -1709,7 +1706,8 @@ fn borg_defend_aux_genocide(st: &mut BorgState, mut p1: i32) -> i32 {
     }
 
     /* Don't try it if really weak */
-    if tr(st, BI_CURHP) <= 75 {
+    let hp = tr(st, BI_CURHP);
+    if !check_banishment(Banishment::SymbolHealth { hp, minimum: 76 }, hp > 75) {
         return 0;
     }
 
@@ -1720,12 +1718,8 @@ fn borg_defend_aux_genocide(st: &mut BorgState, mut p1: i32) -> i32 {
      *    sum collective threat of each char in general
      */
 
-    /* Clear previous dangers */
-    let mut biggest_danger: u8 = 0;
-    let mut biggest_threat: u8 = 0;
-
-    /* start with a danger of 1 so non-dangerous (0) will not be saved */
-    let mut max_threat = 1;
+    /* Start at one to exclude zero for both rankings. */
+    let mut rank = SymbolRank { maximum: 1, immediate: 0, level: 0, remaining: 0 };
 
     /* Find a monster and calculate its danger */
     for i in 1..i32::from(st.kills.nxt) {
@@ -1780,27 +1774,23 @@ fn borg_defend_aux_genocide(st: &mut BorgState, mut p1: i32) -> i32 {
             continue;
         }
 
-        /* for the race threatening me right now */
-        if b_danger[i] > max_threat {
-            /* track the race */
-            max_threat = b_danger[i];
-            biggest_danger = i as u8;
-
-            /* note the danger with this race gone.  Note that the borg does max
-             * his danger from a single monster at 2000 points.  It could be
-             * much, much higher at depth 99 or so. What the borg should do is
-             * recalculate the danger without considering this monster instead
-             * of this hack which does not yield the true danger.
-             */
-            p_without_kill = total_danger_to_me - b_danger[usize::from(biggest_danger)];
+        let candidate = SymbolThreat {
+            symbol: i as u8,
+            immediate: b_danger[i],
+            level: b_threat[i],
+            total_immediate: total_danger_to_me,
+        };
+        let mut native = rank;
+        if b_danger[i] > native.maximum {
+            native.maximum = b_danger[i];
+            native.immediate = i as u8;
+            native.remaining = total_danger_to_me - b_danger[usize::from(native.immediate)];
         }
-
-        /* for this race on the whole level */
-        if b_threat[i] > max_threat {
-            /* track the race */
-            max_threat = b_threat[i];
-            biggest_threat = i as u8;
+        if b_threat[i] > native.maximum {
+            native.maximum = b_threat[i];
+            native.level = i as u8;
         }
+        rank = crate::track_r::banishment_symbol_rank(rank, candidate, native);
 
         /* Leave an interesting note for debugging */
         if !simulating(st) {
@@ -1817,33 +1807,44 @@ fn borg_defend_aux_genocide(st: &mut BorgState, mut p1: i32) -> i32 {
         }
     }
 
+    let mut biggest_danger = rank.immediate;
+    let mut biggest_threat = rank.level;
+    let p_without_kill = rank.remaining;
+
     /* This will track and decide if it is worth genociding this dangerous race
      * for the level */
     if biggest_threat != 0 {
         /* Not if I am weak (should have 400 HP really in case of a Pit) */
-        if tr(st, BI_CURHP) < 375 {
+        let hp = tr(st, BI_CURHP);
+        if !check_banishment(Banishment::SymbolHealth { hp, minimum: 375 }, hp >= 375) {
             biggest_threat = 0;
         }
 
         /* The threat must be real */
-        if b_threat[usize::from(biggest_threat)] < tr(st, BI_MAXHP) * 3 {
+        let threat = b_threat[usize::from(biggest_threat)];
+        let max_hp = tr(st, BI_MAXHP);
+        if !check_banishment(Banishment::SymbolThreat { threat, max_hp }, threat >= max_hp * 3) {
             biggest_threat = 0;
         }
 
         /* Too painful to cast it (padded to be safe in case of unknown monsters)
          */
-        if (b_kill_count[usize::from(biggest_threat)] * 4) * 12 / 10 >= tr(st, BI_CURHP) {
+        let count = b_kill_count[usize::from(biggest_threat)];
+        let hp = tr(st, BI_CURHP);
+        if !check_banishment(Banishment::SymbolStrain { count, hp }, (count * 4) * 12 / 10 < hp) {
             biggest_threat = 0;
         }
 
         /* Loads of monsters might be a pit, in which case, try not to nuke them
          */
-        if b_kill_count[usize::from(biggest_threat)] >= 75 {
+        let count = b_kill_count[usize::from(biggest_threat)];
+        if !check_banishment(Banishment::SymbolPit(count), count < 75) {
             biggest_threat = 0;
         }
 
         /* Do not perform in Danger */
-        if p1 > avoid(st) / 5 {
+        let avoidance = avoid(st);
+        if !check_banishment(Banishment::SymbolQuiet { danger: p1, avoidance }, p1 <= avoidance / 5) {
             biggest_threat = 0;
         }
 
@@ -1870,7 +1871,9 @@ fn borg_defend_aux_genocide(st: &mut BorgState, mut p1: i32) -> i32 {
     if biggest_danger != 0 {
         /* Too painful to cast it (padded to be safe in case of unknown monsters)
          */
-        if (b_kill_count[usize::from(biggest_danger)] * 4) * 12 / 10 >= tr(st, BI_CURHP) {
+        let count = b_kill_count[usize::from(biggest_danger)];
+        let hp = tr(st, BI_CURHP);
+        if !check_banishment(Banishment::SymbolStrain { count, hp }, (count * 4) * 12 / 10 < hp) {
             biggest_danger = 0;
         }
 
@@ -1878,12 +1881,20 @@ fn borg_defend_aux_genocide(st: &mut BorgState, mut p1: i32) -> i32 {
          * or deeper in the dungeon, conservatively,
          */
         let a = avoid(st);
-        if p1 < a * 7 / 10 || (tr(st, BI_CDEPTH) > 75 && p1 < a * 6 / 10) {
+        let below = p1 < a * 7 / 10;
+        let depth = if below { 0 } else { tr(st, BI_CDEPTH) };
+        if !check_banishment(
+            Banishment::SymbolImmediate { danger: p1, avoidance: a, depth },
+            !(below || (depth > 75 && p1 < a * 6 / 10)),
+        ) {
             biggest_danger = 0;
         }
 
         /* Did this help improve my situation? */
-        if p_without_kill <= (a / 2) {
+        if !check_banishment(
+            Banishment::SymbolRemaining { remaining: p_without_kill, avoidance: a },
+            p_without_kill > a / 2,
+        ) {
             biggest_danger = 0;
         }
 
