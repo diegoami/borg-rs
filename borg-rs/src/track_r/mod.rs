@@ -23,6 +23,7 @@ pub(crate) mod projectile_control;
 pub(crate) mod special_melee;
 pub(crate) mod teleport_other;
 pub(crate) mod emergency_defence;
+pub(crate) mod banishment;
 pub(crate) mod departure;
 pub(crate) mod dungeon;
 pub(crate) mod dungeon_checks;
@@ -234,6 +235,8 @@ enum Entry {
     TeleportOtherSources,
     EmergencyDefenceCheck,
     EmergencyDefenceProjection,
+    BanishmentCheck,
+    MassBanishmentProjection,
     DeviceAttackCheck,
     DeviceAttackScore,
     BreathChoice,
@@ -551,6 +554,8 @@ const ENTRIES: &[Entry] = &[
     Entry::TeleportOtherSources,
     Entry::EmergencyDefenceCheck,
     Entry::EmergencyDefenceProjection,
+    Entry::BanishmentCheck,
+    Entry::MassBanishmentProjection,
     Entry::DeviceAttackCheck,
     Entry::DeviceAttackScore,
     Entry::BreathChoice,
@@ -870,6 +875,8 @@ impl Entry {
             Self::TeleportOtherSources => "teleport_other_sources",
             Self::EmergencyDefenceCheck => "emergency_defence_check",
             Self::EmergencyDefenceProjection => "emergency_defence_projection",
+            Self::BanishmentCheck => "banishment_check",
+            Self::MassBanishmentProjection => "mass_banishment_projection",
             Self::DeviceAttackCheck => "device_attack_check",
             Self::DeviceAttackScore => "device_attack_score",
             Self::BreathChoice => "breath_choice",
@@ -3144,4 +3151,12 @@ pub(crate) fn emergency_defence_check(input: emergency_defence::Check, native: b
 
 pub(crate) fn emergency_defence_projection(input: emergency_defence::Projection, native: i32) -> i32 {
     decide(Entry::EmergencyDefenceProjection, native, || input.adjusted(), || format!("\"{input:?}\""))
+}
+
+pub(crate) fn banishment_check(input: banishment::Check, native: bool) -> bool {
+    decide(Entry::BanishmentCheck, native, || input.allowed(), || format!("\"{input:?}\""))
+}
+
+pub(crate) fn mass_banishment_projection(input: banishment::MassProjection, native: i32) -> i32 {
+    decide(Entry::MassBanishmentProjection, native, || input.adjusted(), || format!("\"{input:?}\""))
 }

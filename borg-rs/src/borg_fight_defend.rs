@@ -80,6 +80,8 @@ use crate::track_r::combat::{
 use crate::track_r::defensive_wards::{Check as WardCheck, Score as WardScore};
 use crate::track_r::{defensive_ward_check as check_ward, defensive_ward_score as score_ward};
 use crate::track_r::effects::{observe_combat_scores, Effect, OrderedPairs};
+use crate::track_r::banishment::{Check as Banishment, MassProjection};
+use crate::track_r::{banishment_check as check_banishment, mass_banishment_projection};
 use crate::track_r::emergency_defence::{Check as EmergencyDefence, Projection as EmergencyProjection};
 use crate::track_r::{emergency_defence_check as check_emergency_defence, emergency_defence_projection};
 use crate::track_r::teleport_other::{Check as TeleOther, Source as TeleOtherSource, Sources as TeleOtherSources};
@@ -1526,7 +1528,13 @@ fn borg_defend_aux_mass_genocide(st: &mut BorgState, p1: i32) -> i32 {
     }
 
     /* See if he is in real danger */
-    if p1 < avoid(st) * 12 / 10 && simulating(st) {
+    let avoidance = avoid(st);
+    let low = p1 < avoidance * 12 / 10;
+    let simulation = low && simulating(st);
+    if !check_banishment(
+        Banishment::MassDanger { danger: p1, avoidance, simulation },
+        !(low && simulation),
+    ) {
         return 0;
     }
 
@@ -1572,7 +1580,8 @@ fn borg_defend_aux_mass_genocide(st: &mut BorgState, p1: i32) -> i32 {
     /* if strain (plus a pad in case we did not know about some monsters)
      * is greater than hp, don't cast it
      */
-    if (hit * 12 / 10) >= tr(st, BI_CURHP) {
+    let hp = tr(st, BI_CURHP);
+    if !check_banishment(Banishment::MassStrain { strain: hit, hp }, hit * 12 / 10 < hp) {
         return 0;
     }
 
@@ -1580,13 +1589,21 @@ fn borg_defend_aux_mass_genocide(st: &mut BorgState, p1: i32) -> i32 {
     p2 += hit;
 
     /* Be more likely to use this if fighting Morgoth */
-    if st.borg.near.unique >= 10 && (hit / 3 > 8) {
+    let unique = i32::from(st.borg.near.unique);
+    if unique >= 10 && hit / 3 > 8 {
         p2 = p2 * 6 / 10;
     }
+    let p2 = mass_banishment_projection(
+        MassProjection { danger: p1, removed: b_p, strain: hit, unique }, p2,
+    );
 
     /* if this is an improvement and we may not avoid monster now and */
     /* we may have before */
-    if p1 > p2 && p2 <= limit(st) {
+    let danger_limit = if p1 > p2 { limit(st) } else { 0 };
+    if check_banishment(
+        Banishment::Improvement { before: p1, after: p2, limit: danger_limit },
+        p1 > p2 && p2 <= danger_limit,
+    ) {
         /* Simulation */
         if simulating(st) {
             return p1 - p2;
@@ -1967,12 +1984,15 @@ fn borg_defend_aux_genocide_nasties(st: &mut BorgState, p1: i32) -> i32 {
     let mut b_i: i32 = -1;
 
     /* Not if I am weak */
-    if tr(st, BI_CURHP) < (tr(st, BI_MAXHP) * 7 / 10) || tr(st, BI_CURHP) < 250 {
+    let hp = tr(st, BI_CURHP);
+    let max_hp = tr(st, BI_MAXHP);
+    if !check_banishment(Banishment::NastyHealth { hp, max_hp }, hp >= max_hp * 7 / 10 && hp >= 250) {
         return 0;
     }
 
     /* only do it when Hounds start to show up, */
-    if tr(st, BI_CDEPTH) < 25 {
+    let depth = tr(st, BI_CDEPTH);
+    if !check_banishment(Banishment::NastyDepth(depth), depth >= 25) {
         return 0;
     }
 
@@ -1982,7 +2002,10 @@ fn borg_defend_aux_genocide_nasties(st: &mut BorgState, p1: i32) -> i32 {
     }
 
     /* Do not perform in Danger */
-    if p1 > avoid(st) / 4 {
+    let avoidance = avoid(st);
+    if !check_banishment(
+        Banishment::NastyDanger { danger: p1, avoidance }, p1 <= avoidance / 4,
+    ) {
         return 0;
     }
 
@@ -1996,7 +2019,9 @@ fn borg_defend_aux_genocide_nasties(st: &mut BorgState, p1: i32) -> i32 {
 
     /* Find the numerous nasty in order of nastiness */
     for i in 0..usize::from(st.kills.nasties_num) {
-        if st.kills.nasties_count[i] >= st.kills.nasties_limit[i] {
+        let population = i32::from(st.kills.nasties_count[i]);
+        let limit = i32::from(st.kills.nasties_limit[i]);
+        if check_banishment(Banishment::NastyCount { population, limit }, population >= limit) {
             b_i = i as i32;
         }
     }
