@@ -54,6 +54,9 @@ use crate::state::BorgState;
 use crate::track_r::{self, effects::Effect};
 use crate::track_r::floor_items::Check as FloorCheck;
 use crate::track_r::recovery_flow::{Cell as RecoveryCell, Check as RecoveryCheck, Shapes};
+use crate::track_r::secret_door_flow::{
+    Check as SecretCheck, Evidence as SecretEvidence, Grid as SecretGrid, SearchScore,
+};
 use crate::track_r::terrain_flow::{Check as TerrainCheck, Plan as TerrainPlan, Route as TerrainRoute};
 use crate::track_r::navigation::{ExplorationLeash, RouteLeash};
 use crate::engine;
@@ -142,11 +145,7 @@ fn farthest_up_stair(st: &BorgState) -> i32 {
     b_stair
 }
 
-/// Commit the flow and take one step (the common end of the flows).
-fn commit_and_step(st: &mut BorgState, who: &std::ffi::CStr, why: i32) -> bool {
-    finish_flow(st, who, why).1
-}
-
+/// Commit the flow, then take a step only when the commit succeeds.
 fn finish_flow(st: &mut BorgState, who: &std::ffi::CStr, why: i32) -> (bool, bool) {
     let committed = borg_flow_commit(st, who, why);
     let moved = committed && borg_flow_old(st, why);
@@ -430,87 +429,50 @@ pub fn borg_flow_vein(st: &mut BorgState, viewable: bool, nearness: i32) -> bool
     finish_terrain_flow(st, TerrainRoute::Vein, TerrainPlan { range: nearness, avoid_unknown: !viewable }, viewable, GOAL_TAKE)
 }
 
-/// The secret door "value" of a reachable floor grid for
-/// `borg_flow_spastic()`, or `None` when the grid is skipped. `nb` are the
-/// 8 grids around it in `ddx_ddd` order; `xtra` is the grid's own search
-/// count.
+fn native_secret_evidence(nb: &[BorgGrid; 8]) -> SecretEvidence {
+    if !nb[..4].iter().any(|grid| u32::from(grid.feat) >= FEAT_GRANITE) {
+        return SecretEvidence::Reject;
+    }
+    let mut cardinal = 0;
+    for grid in &nb[..4] {
+        let f = u32::from(grid.feat);
+        if f == FEAT_RUBBLE {
+            continue;
+        }
+        if (FEAT_SECRET..=FEAT_GRANITE).contains(&f) || f == FEAT_OPEN || f == FEAT_BROKEN || f == FEAT_CLOSED {
+            cardinal += 1;
+        }
+    }
+    let mut diagonal = 0;
+    for grid in &nb[4..] {
+        let f = u32::from(grid.feat);
+        if f != FEAT_RUBBLE && f >= FEAT_SECRET {
+            diagonal += 1;
+        }
+    }
+    if diagonal < 2 || nb.iter().any(|grid| grid.kill != 0) {
+        return SecretEvidence::Reject;
+    }
+    SecretEvidence::Support { cardinal, diagonal }
+}
+
 fn spastic_value(st: &BorgState, nb: &[BorgGrid; 8], xtra: u8, cost: i32, bored: bool) -> Option<i32> {
-    /* Count possible door locations */
-    let wall = nb[..4].iter().filter(|g| u32::from(g.feat) >= FEAT_GRANITE).count();
-
-    /* No possible secret doors */
-    if wall < 1 {
+    let observed = nb.map(|grid| SecretGrid { feature: u32::from(grid.feat), occupied: grid.kill != 0 });
+    let SecretEvidence::Support { cardinal, diagonal } =
+        track_r::secret_door_evidence(observed, native_secret_evidence(nb))
+    else {
         return None;
-    }
-
-    /* Count supporting evidence for secret doors */
-    let mut supp = 0;
-    for g in &nb[..4] {
-        let f = u32::from(g.feat);
-
-        /* Rubble */
-        if f == FEAT_RUBBLE {
-            continue;
-        }
-
-        /* Walls, Doors */
-        if (FEAT_SECRET..=FEAT_GRANITE).contains(&f)
-            || (f == FEAT_OPEN || f == FEAT_BROKEN)
-            || f == FEAT_CLOSED
-        {
-            supp += 1;
-        }
-    }
-
-    /* Count supporting evidence for secret doors */
-    let mut diag = 0;
-    for g in &nb[4..] {
-        let f = u32::from(g.feat);
-
-        /* Rubble */
-        if f == FEAT_RUBBLE {
-            continue;
-        }
-
-        /* Walls */
-        if f >= FEAT_SECRET {
-            diag += 1;
-        }
-    }
-
-    /* No possible secret doors */
-    if diag < 2 {
-        return None;
-    }
-
-    /* Count monsters */
-    let monsters = nb.iter().filter(|g| g.kill != 0).count();
-
-    /* No search near monsters */
-    if monsters >= 1 {
-        return None;
-    }
-
-    /* Tweak -- Reward walls, punish visitation, distance, time on level
-     * (the candidate grid's own search count: better-borg-c milestone8
-     * patch 0089) */
-    let mut v = (supp * 500) + (diag * 100) - (i32::from(xtra) * 40) - (cost * 2)
-        - borg_timer(st, st.borg.time.level);
-
-    /* Punish low level and searching too much */
-    v -= (50 - st.borg.tr(BI_CLEVEL)) * 5;
-
-    /* The grid is not searchable */
-    if v <= 0 {
-        return None;
-    }
-
-    /* Tweak -- Minimal interest until bored */
-    if !bored && v < 1500 {
-        return None;
-    }
-
-    Some(v)
+    };
+    let elapsed = borg_timer(st, st.borg.time.level);
+    let level = st.borg.tr(BI_CLEVEL);
+    let v = (cardinal * 500) + (diagonal * 100) - (i32::from(xtra) * 40) - (cost * 2) - elapsed
+        - (50 - level) * 5;
+    let native = if v <= 0 || (!bored && v < 1500) { -1 } else { v };
+    let value = track_r::secret_door_value(
+        SearchScore { cardinal, diagonal, searches: xtra, cost, elapsed, level, bored },
+        native,
+    );
+    (value > 0).then_some(value)
 }
 
 /// Search carefully for secret doors and such
@@ -519,30 +481,24 @@ pub fn borg_flow_spastic(st: &mut BorgState, bored: bool) -> bool {
     let mut b_y = st.borg.c.y;
     let mut b_v = -1;
 
-    /* Not in town */
-    if st.borg.tr(BI_CDEPTH) == 0 {
+    let depth = st.borg.tr(BI_CDEPTH);
+    let weak = depth != 0 && st.borg.tr(BI_ISWEAK) != 0;
+    let elapsed = if depth != 0 && !weak { borg_timer(st, st.borg.time.level) } else { 0 };
+    let safe = elapsed > 3000 && i32::from(st.borg.avoidance) <= st.borg.tr(BI_CURHP);
+    if !track_r::secret_door_check(
+        SecretCheck::Start { depth, weak, elapsed, safe },
+        depth != 0 && !weak && !(elapsed > 3000 && safe),
+    ) {
         return false;
     }
 
-    /* Not if starving */
-    if st.borg.tr(BI_ISWEAK) != 0 {
+    let danger = if bored { 0 } else { borg_danger(st, st.borg.c.y, st.borg.c.x, 1, true, false) };
+    let avoidance = i32::from(st.borg.avoidance);
+    if !track_r::secret_door_check(
+        SecretCheck::Risk { bored, danger, avoidance },
+        bored || danger <= avoidance / 4,
+    ) {
         return false;
-    }
-
-    /* Not if hopeless unless twitchy */
-    if borg_timer(st, st.borg.time.level) > 3000 && i32::from(st.borg.avoidance) <= st.borg.tr(BI_CURHP) {
-        return false;
-    }
-
-    /* Not bored */
-    if !bored {
-        /* Look around for danger */
-        let p = borg_danger(st, st.borg.c.y, st.borg.c.x, 1, true, false);
-
-        /* Avoid searching when in danger */
-        if p > i32::from(st.borg.avoidance) / 4 {
-            return false;
-        }
     }
 
     /* Check distance away from stairs, used later */
@@ -562,22 +518,17 @@ pub fn borg_flow_spastic(st: &mut BorgState, bored: bool) -> bool {
         /* Take note */
         borg_note(st, &format!("# Spastic Searching at ({cx},{cy})...value:{xtra}"));
 
-        /* Count searching */
+        let mut valid = true;
         for i in 0..9 {
-            /* Extract the location */
             let xx = cx + i32::from(engine::ddx_ddd(i));
             let yy = cy + i32::from(engine::ddy_ddd(i));
-
-            /* Current grid */
             let ag = st.cave.grid_mut(xx, yy);
-
-            /* Tweak -- Remember the search */
-            if ag.xtra < 100 {
-                ag.xtra += 5;
-            }
+            let previous = ag.xtra;
+            let native = if previous < 100 { previous + 5 } else { previous };
+            ag.xtra = track_r::secret_door_count(previous, native);
+            valid &= ag.xtra == native;
         }
-
-        /* we searched here */
+        track_r::observe(Effect::SecretDoorSearch { valid });
         return false;
     }
 
@@ -595,83 +546,39 @@ pub fn borg_flow_spastic(st: &mut BorgState, bored: bool) -> bool {
             /* Acquire the grid */
             let ag = *st.cave.grid(x, y);
 
-            /* Skip unknown grids */
-            if u32::from(ag.feat) == FEAT_NONE {
+            let known = u32::from(ag.feat) != FEAT_NONE;
+            let trap = ag.trap;
+            let floor = known && !trap && borg_cave_floor_grid(&ag);
+            if !track_r::secret_door_check(
+                SecretCheck::Surface { known, trap, floor }, known && !trap && floor,
+            ) {
                 continue;
             }
 
-            /* Skip trap grids */
-            if ag.trap {
-                continue;
-            }
-
-            /* Skip walls/doors */
-            if !borg_cave_floor_grid(&ag) {
-                continue;
-            }
-
-            /* Acquire the cost */
             let cost = i32::from(st.flow.cost_at(y, x));
-
-            /* Skip "unreachable" grids */
-            if cost >= 250 {
+            let searches = ag.xtra;
+            let native = !(cost >= 250 || (cost >= 25 && clevel < 30) || cost >= 50
+                || searches >= 50 || i32::from(searches) >= clevel || (!bored && searches > 5));
+            if !track_r::secret_door_check(SecretCheck::Target { cost, level: clevel, searches, bored }, native)
+                || st.update.detect(Detect::Door, y / panel_hgt, x / panel_wid)
+            {
                 continue;
             }
 
-            /* Skip grids that are really far away.  He probably
-             * won't find anything and it takes lots of turns
-             */
-            if cost >= 25 && clevel < 30 {
-                continue;
-            }
-            if cost >= 50 {
-                continue;
-            }
-
-            /* Tweak -- Limit total searches */
-            if ag.xtra >= 50 {
-                continue;
-            }
-            if i32::from(ag.xtra) >= clevel {
-                continue;
-            }
-
-            /* Limit initial searches until bored */
-            if !bored && ag.xtra > 5 {
-                continue;
-            }
-
-            /* Avoid searching detected sectors */
-            if st.update.detect(Detect::Door, y / panel_hgt, x / panel_wid) {
-                continue;
-            }
-
-            /* Skip ones that make me wander too far unless twitchy (Leash)*/
-            if b_stair != -1 && clevel < 15 && i32::from(st.borg.avoidance) <= st.borg.tr(BI_CURHP) {
+            let has_stair = b_stair != -1;
+            let safe = has_stair && clevel < 15 && i32::from(st.borg.avoidance) <= st.borg.tr(BI_CURHP);
+            if track_r::secret_door_check(
+                SecretCheck::LeashProbe { has_stair, level: clevel, safe },
+                has_stair && clevel < 15 && safe,
+            ) {
                 let (sy, sx) = (st.stairs.less.y[b_stair as usize], st.stairs.less.x[b_stair as usize]);
-
-                /* Check the distance of this grid to the stair */
-                let j = borg_distance(sy, sx, y, x);
-                /* Distance of me to the stairs */
-                let b_j = borg_distance(st.borg.c.y, st.borg.c.x, sy, sx);
-
-                /* skip far away grids while I am close to stair*/
-                if b_j <= clevel * 3 + 9 && j >= clevel * 3 + 9 {
-                    continue;
-                }
-
-                /* If really low level don't do this much */
-                if clevel <= 3 && b_j <= clevel + 9 && j >= clevel + 9 {
-                    continue;
-                }
-
-                /* Do not Venture too far from stair */
-                if clevel <= 3 && j >= clevel + 5 {
-                    continue;
-                }
-
-                /* Do not Venture too far from stair */
-                if clevel <= 10 && j >= clevel + 9 {
+                let target = borg_distance(sy, sx, y, x);
+                let player = borg_distance(st.borg.c.y, st.borg.c.x, sy, sx);
+                let native = !((player <= clevel * 3 + 9 && target >= clevel * 3 + 9)
+                    || (clevel <= 3 && player <= clevel + 9 && target >= clevel + 9)
+                    || (clevel <= 3 && target >= clevel + 5)
+                    || (clevel <= 10 && target >= clevel + 9));
+                if !track_r::secret_door_check(SecretCheck::Leash { level: clevel, player, target }, native) {
                     continue;
                 }
             }
@@ -692,7 +599,7 @@ pub fn borg_flow_spastic(st: &mut BorgState, bored: bool) -> bool {
             };
 
             /* Track "best" grid */
-            if b_v >= 0 && v < b_v {
+            if !track_r::secret_door_check(SecretCheck::Prefer { best: b_v, value: v }, !(b_v >= 0 && v < b_v)) {
                 continue;
             }
 
@@ -721,7 +628,9 @@ pub fn borg_flow_spastic(st: &mut BorgState, bored: bool) -> bool {
     /* Spread the flow */
     borg_flow_spread(st, 250, true, false, false, -1, false);
 
-    commit_and_step(st, c"spastic", GOAL_XTRA)
+    let (committed, moved) = finish_flow(st, c"spastic", GOAL_XTRA);
+    track_r::observe(Effect::SecretDoorFlow { committed, moved });
+    moved
 }
 
 /// Prepare to "flow" towards a specific shop entry
