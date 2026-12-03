@@ -390,9 +390,9 @@ fn borg_choose_shop_inner(st: &mut BorgState) -> bool {
 }
 
 /// Deal with being in a store (`borg_think_store`).
-pub fn borg_think_store(st: &mut BorgState, rng: &mut dyn crate::rng::Draw) -> bool {
+pub fn borg_think_store(st: &mut BorgState, rng: &mut dyn crate::rng::Draw, screen: &mut dyn crate::screen::Screen) -> bool {
     for check in STORE_CHECKS {
-        if check.run.call(st, rng) {
+        if check.run.call(st, rng, screen) {
             return true;
         }
     }

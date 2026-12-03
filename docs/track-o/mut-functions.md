@@ -9,7 +9,7 @@ A row's reasons are what its body shows; a function in a check
 or command table takes the state mutably because the table's
 signature does.
 
-676 functions (the ratchet's raw `fn_mut_state` less the definitions in test modules). ^Z commands: 40, decision (decides and acts in one step): 482, engine boundary: 20, executor and key queue: 14, set-up: 58, update: 62.
+676 functions (the ratchet's raw `fn_mut_state` less the definitions in test modules). ^Z commands: 40, decision (decides and acts in one step): 481, engine boundary: 21, executor and key queue: 14, set-up: 58, update: 62.
 
 ## ^Z commands
 
@@ -243,7 +243,6 @@ signature does.
 | borg_flow_take.rs | `take_select` | `st.flow`, `st.flow.temp_n` |  | `borg_flow_clear`, `borg_flow_cost_stair` |
 | borg_formulas.rs | `MeEnv::st` | `(hands out the state mutably)` |  |  |
 | borg_formulas.rs | `StEnv::st` | `(hands out the state mutably)` |  |  |
-| borg_formulas.rs | `TestEnv::st` | `(hands out the state mutably)` |  |  |
 | borg_formulas.rs | `borg_load_formulas_from` |  |  | `(an environment holding the state)` |
 | borg_formulas.rs | `borg_power_dynamic_as` |  |  | `(an environment holding the state)` |
 | borg_formulas.rs | `borg_prepared_dynamic_as` |  |  | `(an environment holding the state)` |
@@ -458,7 +457,7 @@ signature does.
 | borg_think_dungeon.rs | `dungeon_power_dive` | `(in a check or command table: the table's signature)`, `st.borg.stair_more` |  | `borg_flow_old`, `borg_flow_stair_more`, `legacy_sale_hold`, `prepared_null` |
 | borg_think_dungeon.rs | `dungeon_recharge` | `(in a check or command table: the table's signature)` |  | `borg_recharging` |
 | borg_think_dungeon.rs | `dungeon_recover` | `(in a check or command table: the table's signature)` |  | `borg_recover` |
-| borg_think_dungeon.rs | `dungeon_redraw` | `(in a check or command table: the table's signature)`, `st.borg.status` | `do_cmd_redraw` | `do_cmd_redraw` |
+| borg_think_dungeon.rs | `dungeon_redraw` | `(in a check or command table: the table's signature)`, `st.borg.status` |  | `GameScreen::redraw` |
 | borg_think_dungeon.rs | `dungeon_remove_stuff` | `(in a check or command table: the table's signature)` |  | `borg_remove_stuff` |
 | borg_think_dungeon.rs | `dungeon_repair_rings` | `(in a check or command table: the table's signature)` |  | `borg_wear_rings` |
 | borg_think_dungeon.rs | `dungeon_return_to_stair` | `(in a check or command table: the table's signature)` |  | `borg_flow_old`, `borg_flow_stair_both`, `borg_flow_stair_less` |
@@ -524,7 +523,7 @@ signature does.
 | borg_town_live.rs | `execute_store` | `st.think.town_action`, `st.think.town_live` |  | `borg_think_shop_buy`, `clear`, `sell_one_selected`, `take_selected_for_sale` |
 | borg_town_live.rs | `settle_home` | `st.think.town_live` |  |  |
 | borg_town_live.rs | `settle_sale` | `st.think.town_live` |  | `confirm_purchase`, `settle_home` |
-| borg_town_live.rs | `test_home_attempt [cfg(feature = "test-town-review")]` | `st.borg.goal`, `st.borg.in_shop`, `st.borg.time`, `st.borg.trait_`, `st.core.cfg`, `st.items.items`, `st.store.shops`, `st.think.shop_num`, `st.think.town_action`, `st.think.town_live` |  | `borg_free_io`, `borg_init_io`, `execute_store`, `settle_sale` |
+| borg_town_live.rs | `test_home_attempt [cfg(feature = "test-town-review")]` | `st.borg.goal`, `st.borg.in_shop`, `st.borg.time`, `st.borg.trait_`, `st.core.cfg`, `st.game`, `st.items.items`, `st.store.shops`, `st.think.shop_num`, `st.think.town_action`, `st.think.town_live` |  | `borg_free_io`, `borg_init_io`, `execute_store`, `settle_sale` |
 | borg_town_live.rs | `visit_gate` | `st.borg.goal` |  | `clear` |
 | borg_town_record.rs | `apply_need` | `st.items.items` |  | `(a closure taking the state mutably)` |
 | borg_town_shadow.rs | `evaluate` |  |  | `kit_of`, `observe`, `try_on` |
@@ -551,6 +550,7 @@ signature does.
 | borg.rs | `force_nested_entry [cfg(feature = "test-force-nested")]` |  | `msg` | `msg` |
 | borg.rs | `generate_keypress` | `st.borg.dont_react`, `st.borg.in_shop`, `st.borg.status`, `st.borg.targeting`, `st.core.rand_local`, `st.core.step` |  | `borg_display_status`, `borg_find_all_items`, `borg_flush`, `borg_get_messages`, `borg_inkey`, `borg_notice_player`, `borg_oops`, `borg_parse`, `borg_reincarnate_end`, `borg_think`, `borg_update`, `check_for_deactivate_or_death`, `user_abort` |
 | borg.rs | `user_abort` |  |  | `borg_oops` |
+| engine.rs | `GameScreen::redraw` |  |  | `do_cmd_redraw` |
 | engine.rs | `Menu::select` |  |  | `lend` |
 | engine.rs | `do_cmd_redraw` |  |  | `lend` |
 | engine.rs | `do_cmd_wiz_cure_all` |  |  | `lend` |
