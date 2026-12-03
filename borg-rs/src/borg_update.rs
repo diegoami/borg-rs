@@ -1608,9 +1608,9 @@ fn expire_takes(st: &mut BorgState) {
             } else if borg_timer(st, take.when) >= 2000 {
                 let kidx = take.kidx as usize;
                 let mut note = b"# Expiring an object '".to_vec();
-                note.extend_from_slice(pct_s(engine::kind_name_or_empty(kidx)));
+                note.extend_from_slice(pct_s(crate::knowledge::kind_name_or_empty(kidx)));
                 note.extend_from_slice(
-                    format!("' ({}) at ({},{})", engine::kind(kidx).kidx, ty, tx).as_bytes(),
+                    format!("' ({}) at ({},{})", crate::knowledge::kind(kidx).kidx, ty, tx).as_bytes(),
                 );
                 borg_note_bytes(&st.log, &note);
 

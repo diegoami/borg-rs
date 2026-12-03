@@ -917,7 +917,7 @@ fn close_breeder_door(st: &mut BorgState, y2: i32, x2: i32) -> bool {
 fn step_take(st: &mut BorgState, ag: &BorgGrid, dir: i32, y2: i32, x2: i32) -> bool {
     let t = usize::from(ag.take);
     let take = st.takes.takes[t];
-    let name = engine::kind_name(take.kidx as usize);
+    let name = crate::knowledge::kind_name(take.kidx as usize);
 
     /*** Handle Chests ***/
     /* The borg will cheat when it comes to chests.

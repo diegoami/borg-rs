@@ -110,7 +110,7 @@ pub fn borg_delete_take(st: &mut BorgState, i: i32) {
                 st,
                 &[
                     b"# Forgetting an object '",
-                    engine::kind_name(take.kidx as usize),
+                    crate::knowledge::kind_name(take.kidx as usize),
                     format!("' at ({},{})", take.y, take.x).as_bytes(),
                 ],
             );
@@ -190,7 +190,7 @@ pub fn borg_follow_take(st: &mut BorgState, i: i32) {
         st,
         &[
             b"# There was an object '",
-            engine::kind_name(old_kidx),
+            crate::knowledge::kind_name(old_kidx),
             format!("' at ({},{})", ox, oy).as_bytes(),
         ],
     );
@@ -293,7 +293,7 @@ fn borg_new_take(st: &mut BorgState, kind: &engine::ObjectKind, y: i32, x: i32) 
         st,
         &[
             b"# Creating an object '",
-            engine::kind_name(take.kidx as usize),
+            crate::knowledge::kind_name(take.kidx as usize),
             format!("' at ({},{})", take.x, take.y).as_bytes(),
         ],
     );
@@ -368,7 +368,7 @@ pub fn observe_take_move(st: &mut BorgState, y: i32, x: i32, d: i32, a: u8, c: w
         }
 
         /* Access the kind */
-        let k = engine::kind(take.kidx as usize);
+        let k = crate::knowledge::kind(take.kidx as usize);
         let image = st.borg.tr(BI_ISIMAGE) != 0;
 
         /* Require matching char if not hallucinating*/
@@ -380,7 +380,7 @@ pub fn observe_take_move(st: &mut BorgState, y: i32, x: i32, d: i32, a: u8, c: w
          * potions whose attr is not 11) */
         if !image && a != k.d_attr && (k.d_attr != 11 && k.d_char == b'!' as wchar_t) {
             /* Ignore "flavored" colors */
-            if k.flavor.is_null() {
+            if !k.has_flavor {
                 continue;
             }
         }
@@ -404,7 +404,7 @@ pub fn observe_take_move(st: &mut BorgState, y: i32, x: i32, d: i32, a: u8, c: w
                 st,
                 &[
                     b"# Tracking an object '",
-                    engine::kind_name(take.kidx as usize),
+                    crate::knowledge::kind_name(take.kidx as usize),
                     format!("' at ({},{}) from ({},{})", ty, tx, ox, oy).as_bytes(),
                 ],
             );
@@ -584,7 +584,7 @@ fn take_select(st: &mut BorgState, viewable: bool, nearness: i32) -> bool {
                 continue;
             }
             let kidx = take.kidx as usize;
-            if engine::tval_is_book_k(kidx) && !engine::obj_kind_can_browse(kidx) {
+            if crate::knowledge::tval_is_book_k(kidx) && !engine::obj_kind_can_browse(kidx) {
                 continue;
             }
             if (take.tval == TV_SHOT as i32

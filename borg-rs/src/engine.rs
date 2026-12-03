@@ -639,16 +639,15 @@ pub fn kind(kind: usize) -> ObjectKind {
     unsafe { *p }
 }
 
-/// `k_info[kind].base->max_stack`: how many objects of this kind fit in
-/// one stack (panics past `k_max` or for a kind without a base, where C
-/// would read out of bounds or through NULL).
-pub fn kind_max_stack(kind: usize) -> i32 {
-    let base = self::kind(kind).base;
-    assert!(!base.is_null(), "k_info[{}] has no base", kind);
-    // SAFETY: a kind's base points into kb_info, which is allocated with
-    // the game data before any Borg code runs and lives for the game
-    // (checked non-NULL above).
-    unsafe { (*base).max_stack }
+/// `k_info[kidx].aware`: the player knows the flavour of the kind (changes
+/// while the game runs; the knowledge table does not hold it).
+pub fn kind_aware(kidx: usize) -> bool {
+    kind(kidx).aware
+}
+
+/// `k_info[kidx].ignore` (changes while the game runs).
+pub fn kind_ignore(kidx: usize) -> u8 {
+    kind(kidx).ignore
 }
 
 /// An object base (`struct object_base`).
@@ -718,15 +717,6 @@ pub fn race(r_idx: usize) -> MonsterRace {
 /// not hold it).
 pub fn race_max_num(r_idx: usize) -> u8 {
     race(r_idx).max_num
-}
-
-/// `k_info[kidx].name` (bytes up to the NUL).
-pub fn kind_name(kidx: usize) -> &'static [u8] {
-    let name = self::kind(kidx).name;
-    assert!(!name.is_null(), "kind {kidx} has no name");
-    // SAFETY: a kind's name is a C string allocated when the game data is
-    // loaded and kept for the game; checked non-null.
-    unsafe { CStr::from_ptr(name).to_bytes() }
 }
 
 /// The fields of a game monster (`struct monster`) the Borg cheats.
@@ -1868,7 +1858,39 @@ fn read_knowledge() -> crate::knowledge::Knowledge {
             ddx_ddd: headers::cave_h::ddx_ddd,
             ddy_ddd: headers::cave_h::ddy_ddd,
             races: (0..r_max()).map(read_race).collect(),
+            kinds: (0..k_max()).map(read_kind).collect(),
+            base_max_stack: kb_info().iter().map(|b| b.max_stack).collect(),
         }
+    }
+}
+
+/// What the game data fixes of `k_info[kidx]` (see `knowledge::Kind`).
+fn read_kind(kidx: usize) -> crate::knowledge::Kind {
+    let k = kind(kidx);
+    // SAFETY: a non-NULL kind base points into kb_info, which (with its
+    // names) lives for the game; a non-NULL name is a C string kept for
+    // the game.
+    let base = (!k.base.is_null()).then(|| unsafe { &*k.base });
+    crate::knowledge::Kind {
+        kidx: k.kidx,
+        tval: k.tval,
+        sval: k.sval,
+        dd: k.dd,
+        ds: k.ds,
+        cost: k.cost,
+        d_attr: k.d_attr,
+        d_char: k.d_char,
+        flags: k.flags,
+        kind_flags: k.kind_flags,
+        name: (!k.name.is_null()).then(|| unsafe { CStr::from_ptr(k.name) }.to_owned()),
+        base_name: base.map(|b| c_bytes(b.name).to_vec()),
+        base_max_stack: base.map(|b| b.max_stack),
+        has_flavor: !k.flavor.is_null(),
+        is_book: tval_is_book_k(kidx),
+        effects: kind_effects(kidx),
+        pval_average: kind_value_average(k.pval),
+        charge_average: kind_value_average(k.charge),
+        recharge_average: kind_recharge_average(kidx),
     }
 }
 
@@ -2314,15 +2336,6 @@ fn effect_values(mut e: *const crate::headers::object_h::effect, level: i32) -> 
 
 // ---------------------------------------------------------------------------
 // Floor objects and object kinds (borg-flow-take.c)
-
-/// `k_info[kidx].base->name` (bytes up to the NUL), or `None` when the
-/// kind has no base (`base` is NULL). Panics for `kidx >= z_info->k_max`.
-pub fn kind_base_name(kidx: usize) -> Option<&'static [u8]> {
-    let base = self::kind(kidx).base;
-    // SAFETY: a non-NULL kind base points into kb_info, which (with its
-    // names) lives for the game.
-    (!base.is_null()).then(|| c_bytes(unsafe { (*base).name }))
-}
 
 /// `tval_is_book_k(&k_info[kidx])`.
 pub fn tval_is_book_k(kidx: usize) -> bool {
@@ -2850,11 +2863,6 @@ pub fn feat_name(feat: i32) -> &'static [u8] {
     assert!(!name.is_null(), "feature without a name");
     // SAFETY: a non-NULL game data string.
     unsafe { CStr::from_ptr(name).to_bytes() }
-}
-
-/// `k_info[kidx].name` as `%s` prints it (NULL prints as "").
-pub fn kind_name_or_empty(kidx: usize) -> &'static [u8] {
-    c_bytes(self::kind(kidx).name)
 }
 
 /// `a_info[aidx].name` as `%s` prints it (NULL prints as "").

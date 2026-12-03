@@ -5,8 +5,10 @@
 //!
 //! * the game's static facts, copied from the engine once, the first time
 //!   the Borg is entered ([`Knowledge`], [`load`]): the game's constants
-//!   (`z_info`), the direction tables and the monster races (what the
-//!   game data fixes of them: not `cur_num`/`max_num`, which change). The game never changes them once
+//!   (`z_info`), the direction tables, the monster races and the object
+//!   kinds and bases (what the game data fixes of them: not a race's
+//!   `cur_num`/`max_num` or a kind's `aware`/`ignore`/`everseen`, which
+//!   change while the game runs). The game never changes them once
 //!   its data is loaded, so a copy reads the same values the engine would;
 //!   a test installs its own table ([`install`]);
 //! * the game's formulas the Borg computes itself:
@@ -37,6 +39,45 @@ pub struct Knowledge {
     pub ddy_ddd: [i16; 9],
     /// The monster races (`r_info`), indexed by `ridx`.
     pub races: Vec<Race>,
+    /// The object kinds (`k_info`), indexed by `kidx`.
+    pub kinds: Vec<Kind>,
+    /// `kb_info[tval].max_stack`, indexed by tval (`TV_MAX` entries).
+    pub base_max_stack: Vec<i32>,
+}
+
+/// What the game data fixes of an object kind (`k_info[kidx]`): the
+/// fields of `struct object_kind` the Borg reads, without `aware`,
+/// `ignore`, `tried` and `everseen`, which change while the game runs.
+#[derive(Clone, Debug, Default)]
+pub struct Kind {
+    pub kidx: u32,
+    pub tval: i32,
+    pub sval: i32,
+    pub dd: i32,
+    pub ds: i32,
+    pub cost: i32,
+    pub d_attr: u8,
+    pub d_char: i32,
+    pub flags: [u8; 5],
+    pub kind_flags: [u8; 2],
+    /// `name` (`None` for NULL)
+    pub name: Option<CString>,
+    /// `base->name` (`None` for a NULL base)
+    pub base_name: Option<Vec<u8>>,
+    /// `base->max_stack` (`None` for a NULL base)
+    pub base_max_stack: Option<i32>,
+    /// `flavor != NULL`
+    pub has_flavor: bool,
+    /// `tval_is_book_k(kind)`
+    pub is_book: bool,
+    /// The effects as `(index, subtype)`, in list order.
+    pub effects: Vec<(u16, i32)>,
+    /// `randcalc(pval, 0, AVERAGE)`
+    pub pval_average: i32,
+    /// `randcalc(charge, 0, AVERAGE)`
+    pub charge_average: i32,
+    /// `randcalc(time, 0, AVERAGE)`: the rod's recharge time
+    pub recharge_average: i32,
 }
 
 /// What the game data fixes of a monster race (`r_info[r_idx]`): the
@@ -137,6 +178,8 @@ pub(crate) fn for_tests() {
         ddx_ddd: [0, 0, 1, -1, 1, -1, 1, -1, 0],
         ddy_ddd: [1, -1, 0, 0, 1, 1, -1, -1, 0],
         races: Vec::new(),
+        kinds: Vec::new(),
+        base_max_stack: Vec::new(),
     });
 }
 
@@ -220,6 +263,65 @@ pub fn race_blow_effect_name(r_idx: usize, k: usize) -> Option<&'static [u8]> {
 /// The blow array of a race (panics for a NULL array).
 fn blows(r_idx: usize) -> &'static [RaceBlow] {
     race(r_idx).blows.as_deref().unwrap_or_else(|| panic!("race {r_idx} has no blow array"))
+}
+
+/// `z_info->k_max`: the number of object kinds.
+pub fn k_max() -> usize {
+    know().kinds.len()
+}
+
+/// `k_info[kidx]` (panics for `kidx >= k_max`).
+pub fn kind(kidx: usize) -> &'static Kind {
+    let kinds = &know().kinds;
+    assert!(kidx < kinds.len(), "object kind {kidx} out of range");
+    &kinds[kidx]
+}
+
+/// `k_info[kidx].name` (bytes up to the NUL).
+pub fn kind_name(kidx: usize) -> &'static [u8] {
+    kind(kidx).name.as_deref().unwrap_or_else(|| panic!("kind {kidx} has no name")).to_bytes()
+}
+
+/// `k_info[kidx].name` as `%s` prints it (NULL prints as "").
+pub fn kind_name_or_empty(kidx: usize) -> &'static [u8] {
+    kind(kidx).name.as_deref().map_or(b"", CStr::to_bytes)
+}
+
+/// `k_info[kind].base->max_stack`: how many objects of this kind fit in
+/// one stack (panics for a kind without a base, where C would read
+/// through NULL).
+pub fn kind_max_stack(kidx: usize) -> i32 {
+    kind(kidx).base_max_stack.unwrap_or_else(|| panic!("k_info[{kidx}] has no base"))
+}
+
+/// `k_info[kidx].base->name`, `None` for a NULL base.
+pub fn kind_base_name(kidx: usize) -> Option<&'static [u8]> {
+    kind(kidx).base_name.as_deref()
+}
+
+/// `tval_is_book_k(&k_info[kidx])`.
+pub fn tval_is_book_k(kidx: usize) -> bool {
+    kind(kidx).is_book
+}
+
+/// The effects of `k_info[kind]` as `(index, subtype)`, in list order.
+pub fn kind_effects(kidx: usize) -> Vec<(u16, i32)> {
+    kind(kidx).effects.clone()
+}
+
+/// `randcalc(k_info[kind].charge, 0, AVERAGE)`.
+pub fn kind_charge_average(kidx: usize) -> i32 {
+    kind(kidx).charge_average
+}
+
+/// Loaded rod cooldown (`randcalc(k_info[kind].time, 0, AVERAGE)`).
+pub fn kind_recharge_average(kidx: usize) -> i32 {
+    kind(kidx).recharge_average
+}
+
+/// `kb_info[tval].max_stack`.
+pub fn base_max_stack(tval: usize) -> i32 {
+    know().base_max_stack[tval]
 }
 
 /// `ddx_ddd[i]` (cave.c): the x offsets of the 8 directions (and 0).
