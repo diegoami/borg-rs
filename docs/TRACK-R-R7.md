@@ -123,6 +123,33 @@ and its execution. [R6 issue and pinned replay](https://github.com/diegoami/borg
 | `stats_needing_fix`, `borg_heal` questor response | `questor_healing.rs` governs stat restoration weights, Life reserves, the thirteen ordered sources and the questor healing cutoffs. | The adapter retains current HP reads at each Holy Word threshold, the conditional inventory lookup before a Life attempt, and the first successful effect. |
 | `borg_recall`, `buy_time_for_recall` | `recall.rs` governs the pending gate, source order, depth prompt answer, and mana, Phase Door and cure choices while waiting. | The adapter retains the post-success depth reads, conditional Sauron and winner checks, Phase Door safety query and ordered command attempts. It queues the answer when needed and then Escape. |
 
+## Reactive defence dispatch
+
+`borg_calculate_defense_effectiveness` visits the following donor choices in
+numeric `BD_*` order. `combat.rs` ranks the returned signed scores, retaining
+the first strict maximum. The adapter temporarily sets the simulation flag,
+preserves the resistance refresh early exit, and invokes the selected branch
+once in execution mode. The world and command effects are tracked in #193.
+
+| Dispatcher arms | Typed family |
+| --- | --- |
+| Speed and Bless | `reactive_speed.rs` |
+| Protection from Evil, Grim Purpose and Shield | `defensive_wards.rs` |
+| Resist All, fire, cold, acid, electricity and poison | `resistance_defence.rs` |
+| Heroism, Berserk, Smite Evil and Rapid Regeneration | `physical_defence.rs` |
+| Teleport Other | `teleport_other.rs` |
+| Glyph and Create Door | `defensive_terrain.rs`, `glyph_flow.rs` |
+| Mass Banishment, symbol Banishment and periodic nasty removal | `banishment.rs` |
+| Earthquake, Teleport Level and Destruction | `emergency_defence.rs` |
+| Banish Evil | `banishment.rs` |
+| Detect Invisible and hallway light | `reactive_detection.rs` |
+| Wait for Morgoth | `defensive_position.rs` |
+| Displace, banish around, or illuminate Morgoth | `morgoth_defence.rs` |
+
+The default dispatcher arm returns zero. Terminal panel shifts run before
+this table and use `defensive_position.rs`. The adapter supplies current
+spell, item and monster knowledge and applies the resulting world changes.
+
 ## Remaining source work
 
 [Donor source index](TRACK-R-SOURCE.md) links the donor modules to the
@@ -135,8 +162,10 @@ the full reachable route and rejects a legacy policy callback.
 
 | Source family | Work to carry forward |
 | --- | --- |
-| Helpers in `borg_item_use.rs`, `borg_item_id.rs` and `borg_item_enchant.rs` | Reconcile the remaining native helpers reached from the typed policies above with the observation and execution inventories. |
-| `borg_flow_misc.rs` | R5 maps flow spread, risk, tie order, stair eligibility and dungeon priorities. Target filtering, terrain and special movement subpaths need a source-by-source review for remaining policy and the engine's geometry boundary. [R5 source map](TRACK-R-R5.md) |
+| `borg_item_use.rs` | Rod, staff and wand helpers read slots, charges and failure observations. `item.rs` selects failure limits and activation matching. `consumable_attempts.rs` and `use_items.rs` hold consumable and recharge choices. #193 owns notes, item-use command queues, flags and retry effects. |
+| `borg_item_id.rs` | `trip_policy.rs` selects item kinds eligible for flavour learning by sale. #196 owns the ordered identification facts used by wear, sale and retention. The manual Power, Prepare and Has What commands call `borg_object_fully_id` to format and queue inscriptions. That diagnostic output path belongs to the command boundary in #193. |
+| `borg_item_enchant.rs` | `item_maintenance.rs` owns spell and scroll order, target eligibility and ranking, timing and action selection. The adapter supplies item observations and retains the ordered slot and prompt keys for #193. |
+| `borg_flow_misc.rs` | The recovery, vein, light, vault, secret-door, shop, twitch, rest, and stair-leash rows above account for this module's policy entry points. The engine maps coordinate deltas to keypad directions, supplies grid memory, queues targets in order, initializes and clears scratch arrays, and commits flow and movement. [R5 source map](TRACK-R-R5.md) |
 | `borg_caution.rs`, `borg_recover.rs`, `borg_escape.rs`, `borg_danger.rs`, `borg_fight_attack.rs`, `borg_fight_defend.rs` | Carry forward the R2 and R3 coverage and inspect their remaining subpaths as part of the full-route check. [Caution and recovery](TRACK-R-R2.md) · [Combat](TRACK-R-R3.md) |
 | `borg_update.rs`, `borg_messages*.rs`, notice and inventory modules, monster and object tracking, and the cave modules | #196 owns the typed per-think observations, knowledge, messages, updates, and resets. Include the order of the home and inventory trial observations where they feed R7. |
 | `borg_think.rs`, `borg_commands.rs`, `borg_io.rs`, action and flow executors, and shop and wear commands | #193 owns the native command and effect routes, prompt handling, queue order and explicit mutation; verify that observations create no extra writes and that the selected effect executes once. Save and input lifecycle remain engine services. |
