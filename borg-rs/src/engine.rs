@@ -161,6 +161,11 @@ fn spell_flags_total() -> i32 {
 
 /// The live game values the Borg reads (Track O, O7; see `game_view`).
 pub(crate) fn read_game_view() -> crate::game_view::GameView {
+    read_checked("view", read_game_view_now)
+}
+
+/// The view, read now (see `read_game_view`).
+fn read_game_view_now() -> crate::game_view::GameView {
     let p = player_ref();
     // SAFETY: `cave` is NULL or the current level, valid while the game
     // runs; `player->timed` is allocated with TMD_MAX entries with the
@@ -2310,6 +2315,11 @@ fn top_floor_object_ptr(x: i32, y: i32) -> *mut object {
 /// the engine accessors did (a slot or store out of range, a quantity
 /// beyond the stack, a question the object's place has no answer to).
 fn read_object(at: crate::game_view::ObjectAt, query: crate::game_view::ObjectQuery) -> Option<crate::game_view::ObjectAnswer> {
+    read_checked("object", || read_object_now(at, query))
+}
+
+/// The answer, read now (see `read_object`).
+fn read_object_now(at: crate::game_view::ObjectAt, query: crate::game_view::ObjectQuery) -> Option<crate::game_view::ObjectAnswer> {
     use crate::game_view::{ObjectAnswer::*, ObjectAt, ObjectQuery as Q};
     // The reader runs inside a Borg entry (a record's reader is used only
     // by the state that holds it); the handles live in this function.
@@ -2345,6 +2355,11 @@ fn read_object(at: crate::game_view::ObjectAt, query: crate::game_view::ObjectQu
 /// What the Borg reads of the grid at `(x, y)` of the current level (see
 /// `game_view::Square`): the reader of `GameView::squares`.
 fn read_square(x: i32, y: i32) -> crate::game_view::Square {
+    read_checked("square", || read_square_now(x, y))
+}
+
+/// The square, read now (see `read_square`).
+fn read_square_now(x: i32, y: i32) -> crate::game_view::Square {
     let grid = loc { x, y };
     // SAFETY: `cave` is the current level (the reader is only supplied
     // while there is one), valid while the game runs; the accessors read
@@ -2368,6 +2383,78 @@ fn read_square(x: i32, y: i32) -> crate::game_view::Square {
     crate::game_view::Square { flags, floor }
 }
 
+
+/// A read of the game view (`read_game_view`, `read_square`,
+/// `read_object`). Track O's rule 1 lets a read move only if it has no
+/// effect; with the `track-o-read-check` feature (a diagnostic build, never
+/// shipped), each read is checked: it may not draw from the generator (it
+/// runs in the simple mode on a sentinel value, which any draw changes) and
+/// may not change the player, its upkeep or timed effects, the level's
+/// record, the stores or the game turn. A read that does is reported on
+/// standard error (`readcheck EFFECT`); the count of reads of each kind is
+/// reported at every power of two (`readcheck ok`).
+#[cfg(feature = "track-o-read-check")]
+fn read_checked<T>(what: &'static str, read: impl FnOnce() -> T) -> T {
+    use std::cell::RefCell;
+    thread_local!(static COUNTS: RefCell<std::collections::HashMap<&'static str, u64>> = RefCell::default());
+    const SENTINEL: u32 = 0x5eed_0b0e;
+    let before = game_fingerprint();
+    let (quick, value) = rand_state();
+    set_rand_state(true, SENTINEL);
+    let r = read();
+    let drew = rand_state().1 != SENTINEL;
+    set_rand_state(quick, value);
+    let changed = game_fingerprint() != before;
+    if drew || changed {
+        eprintln!("readcheck EFFECT {what} drew={drew} changed={changed}");
+    }
+    let n = COUNTS.with(|c| {
+        let mut c = c.borrow_mut();
+        let n = c.entry(what).or_insert(0);
+        *n += 1;
+        *n
+    });
+    if n.is_power_of_two() {
+        eprintln!("readcheck ok {what} {n}");
+    }
+    r
+}
+
+#[cfg(not(feature = "track-o-read-check"))]
+#[inline(always)]
+fn read_checked<T>(_what: &'static str, read: impl FnOnce() -> T) -> T {
+    read()
+}
+
+/// A hash of the game state a read could change (see `read_checked`).
+#[cfg(feature = "track-o-read-check")]
+fn game_fingerprint() -> u64 {
+    use std::hash::Hasher;
+    fn bytes<T>(h: &mut std::collections::hash_map::DefaultHasher, p: *const T, n: usize) {
+        if !p.is_null() {
+            // SAFETY: a diagnostic read of `n` live values of type T (see
+            // the callers); padding is hashed as it is.
+            h.write(unsafe { std::slice::from_raw_parts(p as *const u8, n * core::mem::size_of::<T>()) });
+        }
+    }
+    let mut h = std::collections::hash_map::DefaultHasher::new();
+    // SAFETY: the engine's globals, each NULL or live while the game runs;
+    // `timed` has TMD_MAX entries, `stores` has `store_max`.
+    unsafe {
+        let p = crate::headers::player_h::player;
+        bytes(&mut h, p, 1);
+        if !p.is_null() {
+            bytes(&mut h, (*p).upkeep, 1);
+            bytes(&mut h, (*p).timed, crate::headers::player_timed_h::TMD_MAX as usize);
+        }
+        bytes(&mut h, headers::cave_h::cave, 1);
+        if !headers::init_h::z_info.is_null() {
+            bytes(&mut h, crate::headers::store_h::stores, usize::from((*headers::init_h::z_info).store_max));
+        }
+        h.write_i32(crate::headers::game_world_h::turn);
+    }
+    h.finish()
+}
 
 // ---------------------------------------------------------------------------
 // Borg start-up (borg-init.c)
