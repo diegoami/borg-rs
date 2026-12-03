@@ -2043,7 +2043,10 @@ mod engine_free_tests {
         assert!(acted);
         // With nothing to fight, take or flee, and no door, the think
         // searches the walls for one (the spastic check): one step east.
-        assert_eq!(cmds, vec![crate::borg_execute::Command::Move(6)]);
+        // (In the build of upstream's own Borg, `vanilla-angband`, the
+        // search finds no grid and the Borg twitches: south-west.)
+        let step = if cfg!(feature = "vanilla-angband") { 1 } else { 6 };
+        assert_eq!(cmds, vec![crate::borg_execute::Command::Move(step)]);
         // It paused once for viewing (the delay factors are 0) and did not
         // redraw.
         assert_eq!(screen, Recorded { delays: vec![0], redraws: 0 });
@@ -2078,7 +2081,9 @@ mod engine_free_tests {
         // Borg walks to a wall to search for one.
         let mut st = crate::test_state::warrior_in_a_room();
         let (name, cmds) = test_acting(&mut st, 1);
-        assert_eq!((name, cmds), (Some("spastic"), vec![Command::Move(6)]));
+        // (vanilla-angband: the search finds no grid; the Borg twitches)
+        let expected = if cfg!(feature = "vanilla-angband") { ("twitchy", 1) } else { ("spastic", 6) };
+        assert_eq!((name, cmds), (Some(expected.0), vec![Command::Move(expected.1)]));
     }
 
     #[test]
@@ -2108,6 +2113,7 @@ mod engine_free_tests {
         // Out of reach of a blow, and asleep: the Borg leaves it be and
         // searches the room's walls, as in the empty room.
         let (name, cmds) = test_acting(&mut st, 1);
-        assert_eq!((name, cmds), (Some("spastic"), vec![Command::Move(6)]));
+        let expected = if cfg!(feature = "vanilla-angband") { ("twitchy", 9) } else { ("spastic", 6) };
+        assert_eq!((name, cmds), (Some(expected.0), vec![Command::Move(expected.1)]));
     }
 }
