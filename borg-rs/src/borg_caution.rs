@@ -65,6 +65,8 @@ use crate::track_r::caution::{
 };
 use crate::track_r::caution_travel::{Check as Travel, FoodMethod, FoodOrder};
 use crate::track_r::caution_travel_check as check_travel;
+use crate::track_r::combat_conditions::{Check as Condition, Roll as ConditionRoll};
+use crate::track_r::combat_condition_check as check_condition;
 use crate::track_r::effects::Effect;
 use crate::track_r::healing_ladder::{Band as HealingBand, Method as HealingMethod, Methods, Wound};
 use crate::track_r::late_caution::{
@@ -357,90 +359,103 @@ fn borg_heal(st: &mut BorgState, danger: i32) -> bool {
     // stats.  So we need to add up the ones that are dropped.
     let stats_needing_fix = stats_needing_fix(st);
 
-    // Heal when confused. This is deadly.
-    // This is checked twice, once, here, to see if he is in low danger
-    // and again at the end of borg_caution, when all other avenues have
-    // failed
+    // Try to cure confusion while healing can keep us alive.
     if st.borg.tr(BI_ISCONFUSED) != 0 {
-        if pct_down >= 80
-            && danger - heal_heal < st.borg.tr(BI_CURHP)
-            && borg_quaff_potion(st, st.item_val.sv_potion_healing)
+        let hp = st.borg.tr(BI_CURHP);
+        let percent = pct_down;
+        let healing = heal_heal;
+        if check_condition(
+            Condition::DeepConfusion { percent, danger, hp, healing },
+            percent >= 80 && danger - healing < hp,
+        ) && borg_quaff_potion(st, st.item_val.sv_potion_healing)
         {
             borg_note(st, "# Fixing Confusion. Level 1");
             return true;
         }
-        if pct_down >= 85
-            && danger >= st.borg.tr(BI_CURHP) * 2
-            && try_combat_cure(st, CombatCure::SevereConfusion)
+
+        let hp = st.borg.tr(BI_CURHP);
+        if check_condition(
+            Condition::LethalConfusion { percent, danger, hp },
+            percent >= 85 && danger >= hp * 2,
+        ) && try_combat_cure(st, CombatCure::SevereConfusion)
         {
             borg_note(st, "# Fixing Confusion. Level 1.a");
             return true;
         }
-        if danger < st.borg.tr(BI_CURHP) + csw_heal
-            && try_combat_cure(st, CombatCure::ManageableConfusion)
+
+        let hp = st.borg.tr(BI_CURHP);
+        let healing = csw_heal;
+        if check_condition(
+            Condition::TreatableConfusion { danger, hp, healing },
+            danger < hp + healing,
+        ) && try_combat_cure(st, CombatCure::ManageableConfusion)
         {
             borg_note(st, "# Fixing Confusion. Level 2");
             return true;
         }
 
-        // If my ability to use a teleport staff is really
-        // bad, then I should heal up then use the staff.
-        // Check for a charged teleport staff
         if borg_equips_staff_fail(st, st.item_val.sv_staff_teleportation) {
-            // check my skill, drink a potion
-            if borg_activate_failure(st, TV_STAFF as i32, st.item_val.sv_staff_teleportation)
-                > 650
-                && danger < (avoidance(st) + ccw_heal) * 15 / 10
-                && try_combat_cure(st, CombatCure::ConfusionWithStaff)
+            let failure = borg_activate_failure(st, TV_STAFF as i32, st.item_val.sv_staff_teleportation);
+            let limit = avoidance(st);
+            let healing = ccw_heal;
+            if check_condition(
+                Condition::StaffFailure { failure, danger, avoidance: limit, healing },
+                failure > 650 && danger < (limit + healing) * 15 / 10,
+            ) && try_combat_cure(st, CombatCure::ConfusionWithStaff)
             {
                 borg_note(st, "# Fixing Confusion. Level 3");
                 return true;
             }
-            // However, if I am in really big trouble and there is no way
-            // I am going to be able to survive another round, take my
-            // chances on the staff.
-            else if danger > avoidance(st) * 2 {
+
+            let limit = avoidance(st);
+            if check_condition(Condition::StaffEscape { danger, avoidance: limit }, danger > limit * 2) {
                 borg_note(st, "# Too scary to fix Confusion. Level 4");
                 return false;
             }
-        } else {
-            // If I do not have a staff to teleport, take the potion
-            // and try to fix the confusion
-            if try_combat_cure(st, CombatCure::ConfusionWithoutStaff)
-            {
-                borg_note(st, "# Fixing Confusion. Level 5");
-                return true;
-            }
-        }
-    }
-    // Heal when blind. This is deadly.
-    if st.borg.tr(BI_ISBLIND) != 0 && engine::randint0(100) < 85 {
-        // if in extreme danger, use teleport then fix the
-        // blindness later.
-        // Check for a charged teleport staff
-        if danger > avoidance(st) * 25 / 10
-            && borg_equips_staff_fail(st, st.item_val.sv_staff_teleportation)
-        {
-            return false;
-        }
-        if hp_down >= 300 && borg_quaff_potion(st, st.item_val.sv_potion_healing) {
-            return true;
-        }
-        // Warriors with ESP won't need it so quickly
-        if !(st.borg.tr(BI_CLASS) == CLASS_WARRIOR
-            && st.borg.tr(BI_CURHP) > st.borg.tr(BI_MAXHP) / 4
-            && st.borg.tr(BI_ESP) != 0)
-            && try_combat_cure(st, CombatCure::Blindness)
-        {
-            borg_note(st, "# Fixing Blindness.");
+        } else if try_combat_cure(st, CombatCure::ConfusionWithoutStaff) {
+            borg_note(st, "# Fixing Confusion. Level 5");
             return true;
         }
     }
 
-    // We generally try to conserve ez-heal pots
-    if (st.borg.tr(BI_ISBLIND) != 0 || st.borg.tr(BI_ISCONFUSED) != 0)
-        && (hp_down >= 400 || (danger > st.borg.tr(BI_CURHP) * 5 && hp_down > 100))
-        && borg_quaff_potion(st, st.item_val.sv_potion_star_healing)
+    if st.borg.tr(BI_ISBLIND) != 0 {
+        let draw = combat_condition_draw(ConditionRoll::Blindness);
+        if check_condition(Condition::BlindRoll(draw), draw < 85) {
+            let limit = avoidance(st);
+            if check_condition(
+                Condition::BlindEscape { danger, avoidance: limit },
+                danger > limit * 25 / 10,
+            ) && borg_equips_staff_fail(st, st.item_val.sv_staff_teleportation)
+            {
+                return false;
+            }
+            if check_condition(Condition::BlindPotion(hp_down), hp_down >= 300)
+                && borg_quaff_potion(st, st.item_val.sv_potion_healing)
+            {
+                return true;
+            }
+
+            let warrior = st.borg.tr(BI_CLASS) == CLASS_WARRIOR;
+            let (hp, max_hp) = if warrior { (st.borg.tr(BI_CURHP), st.borg.tr(BI_MAXHP)) } else { (0, 0) };
+            let esp = warrior && hp > max_hp / 4 && st.borg.tr(BI_ESP) != 0;
+            if !check_condition(
+                Condition::CanWaitBlind { warrior, hp, max_hp, esp },
+                warrior && hp > max_hp / 4 && esp,
+            ) && try_combat_cure(st, CombatCure::Blindness)
+            {
+                borg_note(st, "# Fixing Blindness.");
+                return true;
+            }
+        }
+    }
+
+    // Reserve potions can justify curing both ailments in severe danger.
+    let impaired = st.borg.tr(BI_ISBLIND) != 0 || st.borg.tr(BI_ISCONFUSED) != 0;
+    let hp = if impaired && hp_down < 400 { st.borg.tr(BI_CURHP) } else { 0 };
+    if check_condition(
+        Condition::ReserveCure { impaired, missing: hp_down, danger, hp },
+        impaired && (hp_down >= 400 || (danger > hp * 5 && hp_down > 100)),
+    ) && borg_quaff_potion(st, st.item_val.sv_potion_star_healing)
     {
         borg_note(st, "# Fixing Confusion/Blind.");
         return true;
@@ -457,32 +472,44 @@ fn borg_heal(st: &mut BorgState, danger: i32) -> bool {
         }
     }
 
-    // restore Mana
-    // note, blow the staff charges easy because the staff will not last.
-    if st.borg.tr(BI_CURSP) < st.borg.tr(BI_MAXSP) / 5
-        && engine::randint0(100) < 50
-        && (borg_use_staff_fail(st, st.item_val.sv_staff_the_magi)
-            || borg_activate_item(st, st.act.staff_magi))
-    {
-        borg_note(st, "# Use Magi Staff");
-        return true;
+    // Use the staff readily. Save potions for more pressing fights.
+    let current = st.borg.tr(BI_CURSP);
+    let maximum = st.borg.tr(BI_MAXSP);
+    if check_condition(Condition::ManaStaff { current, maximum }, current < maximum / 5) {
+        let draw = combat_condition_draw(ConditionRoll::ManaStaff);
+        if check_condition(Condition::ManaRoll(draw), draw < 50)
+            && (borg_use_staff_fail(st, st.item_val.sv_staff_the_magi)
+                || borg_activate_item(st, st.act.staff_magi))
+        {
+            borg_note(st, "# Use Magi Staff");
+            return true;
+        }
     }
-    // blowing potions is harder
-    // NOTE: must have enough mana to keep up or do a HEAL
-    if (st.borg.tr(BI_CURSP) < st.borg.tr(BI_MAXSP) / 10
-        || (st.borg.tr(BI_CURSP) < 70 && st.borg.tr(BI_MAXSP) > 200))
-        // use the potion if battling a unique and not too dangerous
-        && (st.borg.near.unique >= 10
-            || (st.borg.near.unique != 0 && danger < avoidance(st) * 2)
-            || (st.borg.tr(BI_ATELEPORT) + st.borg.tr(BI_AESCAPE) == 0
-                && danger > avoidance(st)))
-        && (borg_use_staff_fail(st, st.item_val.sv_staff_the_magi)
+
+    let current = st.borg.tr(BI_CURSP);
+    let maximum = st.borg.tr(BI_MAXSP);
+    if check_condition(
+        Condition::LowMana { current, maximum },
+        current < maximum / 10 || (current < 70 && maximum > 200),
+    ) {
+        let unique = i32::from(st.borg.near.unique);
+        let limit = avoidance(st);
+        let escapes = if unique < 10 && (unique == 0 || danger >= limit * 2) {
+            st.borg.tr(BI_ATELEPORT) + st.borg.tr(BI_AESCAPE)
+        } else {
+            0
+        };
+        if check_condition(
+            Condition::ManaPressure { unique, danger, avoidance: limit, escapes },
+            unique >= 10 || (unique != 0 && danger < limit * 2) || (escapes == 0 && danger > limit),
+        ) && (borg_use_staff_fail(st, st.item_val.sv_staff_the_magi)
             || borg_quaff_potion(st, st.item_val.sv_potion_restore_mana)
             || borg_activate_item(st, st.act.restore_mana)
             || borg_activate_item(st, st.act.staff_magi))
-    {
-        borg_note(st, "# Restored My Mana");
-        return true;
+        {
+            borg_note(st, "# Restored My Mana");
+            return true;
+        }
     }
 
     // if unhurt no healing needed
@@ -861,6 +888,12 @@ fn borg_heal(st: &mut BorgState, danger: i32) -> bool {
 
     // nothing to do
     false
+}
+
+fn combat_condition_draw(kind: ConditionRoll) -> i32 {
+    let draw = engine::randint0(100);
+    crate::track_r::observe(Effect::CombatConditionRoll { kind, draw });
+    draw
 }
 
 fn heal_questor(st: &mut BorgState, missing: i32, urgency: i32) -> bool {
