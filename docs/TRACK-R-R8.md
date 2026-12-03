@@ -1,0 +1,41 @@
+# Track R typed world observations
+
+The observation boundary follows the Rust donor at
+`a4ccd0db06a35f680074a6a0218f1c5ab18285bf` against Angband
+`c14fa18b0c94c29904ce834f243a5d2af1152935`. R7 callers consume these
+observations and select policy. R9 owns commands, prompt effects,
+temporary trial mutations, and committed game changes.
+[Donor source index](TRACK-R-SOURCE.md) ·
+[R8 issue and evidence](https://github.com/diegoami/borg-rs/issues/196)
+
+## Observation routes
+
+| Donor path | Observation contract |
+| --- | --- |
+| `borg_update::borg_update` panel and cave passes | Observe cave and panel extents and offsets in donor order. Match screen entries by the original exact, nearby and relaxed passes. Each pass consumes the original scan order. |
+| `borg_update::expire_kills`, `expire_takes` | Distinguish missing, stale and otherwise retained tracks using the same visible knowledge and ages. Keep object and monster scans in slot order. |
+| `borg_update::borg_handle_self`, message passes and location fallback | Interpret detection report categories and queued message kinds. Preserve the original stage order, location and radius probes, and message-consumption flags. |
+| `borg_update::new_level`, position observations | Distinguish a town departure, another depth change, and remaining on the same floor. Read corridor and rune-sea tiles in the donor order, including conditional visibility. |
+| `borg_update::count_live_uniques` | Observe death, questor, seasonal and shape exclusions without moving the race queries. Preserve observation-order first race and the donor's shallowest-depth selection, including its unsorted fourth entry. |
+| `borg_inventory.rs`, `borg_item.rs`, `borg_item_id.rs` | Read equipment before pack and quiver. Preserve the occupied pack extent and the distinctions among seen, aware, known and fully identified objects and runes. The old inventory trial callers keep their read timing. |
+
+## Validation
+
+The uninstrumented replay uses the existing fresh and saved gates. The
+additional `harness/track-r/observation_world.py` comparison applies the
+same test hook to separate copies of the verified donor and candidate.
+It records the update order and hashes ordered grid, monster, object,
+inventory, detection and unique observations. Each mode must also match
+the raw key, state and message streams. Its receipt records both source
+pins, Angband, the instrumentation hash, and the exact living save.
+
+The level-observation preparation matched 2,262 fresh and 1,678 saved
+updates. The saved run covered depths 85, 0, 1, 2, 3 and 4, with cave,
+monster, object, inventory and detection changes.
+[Local level-observation evidence](https://github.com/diegoami/borg-rs/issues/196#issuecomment-7368046671)
+
+Before the R8 review, rerun on the integrated candidate and extend the
+boundary checks to player and shop snapshots, message-driven resets, and
+the ordered observations inside temporary wear, home and trade trials.
+This is a preparation record. The integration and review receipt will
+pin the final observation candidate.
