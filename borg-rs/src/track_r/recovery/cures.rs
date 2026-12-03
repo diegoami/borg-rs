@@ -89,7 +89,7 @@ pub(crate) enum CheapCure {
     Reprieve,
 }
 
-const CURES: [CheapCure; 11] = [
+pub(crate) const CHEAP_CURES: [CheapCure; 11] = [
     CheapCure::Stun,
     CheapCure::HeavyStun,
     CheapCure::Cuts,
@@ -104,11 +104,11 @@ const CURES: [CheapCure; 11] = [
 ];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) struct CheapPlan(pub(crate) [&'static [Treatment]; CURES.len()]);
+pub(crate) struct CheapPlan(pub(crate) [&'static [Treatment]; CHEAP_CURES.len()]);
 
 impl CheapPlan {
     pub(crate) fn new() -> Self {
-        Self(CURES.map(CheapCure::recipe))
+        Self(CHEAP_CURES.map(CheapCure::recipe))
     }
 
     pub(crate) fn treatments(&self, cure: CheapCure) -> &'static [Treatment] {
@@ -217,7 +217,7 @@ pub(crate) enum LaterCure {
     Damage,
 }
 
-const LATER_CURES: [LaterCure; 9] = [
+pub(crate) const LATER_CURES: [LaterCure; 9] = [
     LaterCure::Stun,
     LaterCure::HeavyStun,
     LaterCure::Cuts,
@@ -374,4 +374,47 @@ impl std::fmt::Display for CombatCurePlan {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         write!(f, "\"{:?}\"", self.0)
     }
+}
+
+#[derive(Clone, Copy, Debug)]
+pub(crate) enum Gate {
+    Cheap { cure: CheapCure, active: bool, roll: i32 },
+    Later { cure: LaterCure, active: bool, roll: i32 },
+    CurableFear { afraid: bool, cursed: bool },
+    BelowHalfHp { hp: i32, maximum: i32 },
+    CanHealCheaply { danger: i32, mana: i32, max_mana: i32 },
+    ReprieveHp(i32),
+}
+
+impl Gate {
+    pub(crate) fn allowed(self) -> bool {
+        match self {
+            Self::Cheap { cure, active, roll } => active && match cure {
+                CheapCure::HeavyStun | CheapCure::Experience | CheapCure::Stats | CheapCure::Reprieve => true,
+                _ => roll < 75,
+            },
+            Self::Later { cure, active, roll } => active && match cure {
+                LaterCure::HeavyStun => roll < 95,
+                _ => roll < 25,
+            },
+            Self::CurableFear { afraid, cursed } => afraid && !cursed,
+            Self::BelowHalfHp { hp, maximum } => hp < maximum / 2,
+            Self::CanHealCheaply { danger, mana, max_mana } => danger == 0 && mana > max_mana / 4,
+            Self::ReprieveHp(hp) => hp > 90,
+        }
+    }
+}
+
+#[cfg(test)]
+#[test]
+fn recovery_gates_keep_distinct_cheap_and_later_roll_thresholds() {
+    use CheapCure::{HeavyStun, Poison};
+
+    assert!(Gate::Cheap { cure: HeavyStun, active: true, roll: 99 }.allowed());
+    assert!(Gate::Cheap { cure: Poison, active: true, roll: 74 }.allowed());
+    assert!(!Gate::Cheap { cure: Poison, active: true, roll: 75 }.allowed());
+    assert!(Gate::Later { cure: LaterCure::HeavyStun, active: true, roll: 94 }.allowed());
+    assert!(!Gate::Later { cure: LaterCure::HeavyStun, active: true, roll: 95 }.allowed());
+    assert!(Gate::Later { cure: LaterCure::Poison, active: true, roll: 24 }.allowed());
+    assert!(!Gate::Later { cure: LaterCure::Poison, active: true, roll: 25 }.allowed());
 }

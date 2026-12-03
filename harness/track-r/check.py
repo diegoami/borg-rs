@@ -29,7 +29,7 @@ ENTRIES = (
     "player_cadence", "monster_moves", "threat_reach", "threat_reach_adjustment",
     "recovery_risk", "recovery_roll", "healing_rest", "mana_rest",
     "escape_casting_risk", "escape_threshold", "landing_risk", "level_escape_check", "level_escape_methods", "escape_landing_check", "escape_tier", "escape_spacing_check", "escape_stair_proximity", "desperate_stairs", "retreat_step",
-    "caution_move", "emergency_escape", "rest_need", "cheap_recovery", "later_recovery",
+    "caution_move", "emergency_escape", "rest_need", "cheap_recovery", "recovery_cure_gate", "later_recovery",
     "rod_rest", "reduced_blow", "blow_hit_chance", "elemental_blow", "status_blow", "loss_blow",
     "blow_armor", "impact_blow", "elemental_spell", "summon_threat",
     "spell_effect_threat", "spell_mean", "spell_score", "utility_spell", "breath_threat",

@@ -40,8 +40,10 @@ use crate::headers::list_tvals_h::{TV_FOOD, TV_MUSHROOM, TV_ROD};
 use crate::headers::ui_event_h::keycode_t;
 use crate::state::BorgState;
 use crate::track_r::effects::Effect;
+use crate::track_r::recovery_cure_gate as cure_gate;
 use crate::track_r::recovery::cures::{
-    Activation, CheapCure, CheapPlan, Cure, LaterCure, LaterPlan, Potion, Rod, Treatment,
+    Activation, CheapCure, CheapPlan, Cure, Gate, LaterCure, LaterPlan, Potion, Rod, Treatment,
+    CHEAP_CURES, LATER_CURES,
 };
 use crate::track_r::recovery::{RestEffect, RestKind, RestNeed, RestPlan, RestResource};
 
@@ -122,184 +124,30 @@ pub fn borg_recover(st: &mut BorgState) -> bool {
     };
     let q = crate::track_r::recovery_roll(roll, native_recovery_roll);
 
-    /*** Use "cheap" cures ***/
     let cheap = crate::track_r::cheap_recovery(native_cheap_recovery);
-
-    // Cure stun
-    if st.borg.tr(BI_ISSTUN) != 0
-        && q < 75
-        && try_cheap_cure(st, CheapCure::Stun, &cheap)
-    {
-        borg_note(st, &format!("# Cure Stun - danger {p}"));
-        return true;
+    for cure in CHEAP_CURES {
+        if cheap_cure_ready(st, cure, q, p) && try_cheap_cure(st, cure, &cheap) {
+            let reason = match cure {
+                CheapCure::Stun => Some("Cure Stun"),
+                CheapCure::HeavyStun => Some("Cure Heavy Stun"),
+                CheapCure::Cuts => Some("Cure Cuts"),
+                CheapCure::Poison => Some("Cure poison"),
+                CheapCure::Fear => Some("Cure fear"),
+                CheapCure::Damage => Some("heal damage (recovering)"),
+                _ => None,
+            };
+            if let Some(reason) = reason {
+                borg_note(st, &format!("# {reason} - danger {p}"));
+            }
+            return true;
+        }
     }
 
-    // Cure stun
-    if st.borg.tr(BI_ISHEAVYSTUN) != 0
-        && try_cheap_cure(st, CheapCure::HeavyStun, &cheap)
-    {
-        borg_note(st, &format!("# Cure Heavy Stun - danger {p}"));
-        return true;
-    }
-
-    // Cure cuts
-    if st.borg.tr(BI_ISCUT) != 0
-        && q < 75
-        && try_cheap_cure(st, CheapCure::Cuts, &cheap)
-    {
-        borg_note(st, &format!("# Cure Cuts - danger {p}"));
-        return true;
-    }
-
-    // Cure poison
-    if st.borg.tr(BI_ISPOISONED) != 0
-        && q < 75
-        && try_cheap_cure(st, CheapCure::Poison, &cheap)
-    {
-        borg_note(st, &format!("# Cure poison - danger {p}"));
-        return true;
-    }
-
-    // Cure fear
-    if st.borg.tr(BI_ISAFRAID) != 0
-        && st.borg.tr(BI_CRSFEAR) == 0
-        && q < 75
-        && try_cheap_cure(st, CheapCure::Fear, &cheap)
-    {
-        borg_note(st, &format!("# Cure fear - danger {p}"));
-        return true;
-    }
-
-    // Satisfy hunger
-    if (st.borg.tr(BI_ISHUNGRY) != 0 || st.borg.tr(BI_ISWEAK) != 0)
-        && q < 75
-        && try_cheap_cure(st, CheapCure::Hunger, &cheap)
-    {
-        return true;
-    }
-
-    // Hallucination
-    if st.borg.tr(BI_ISIMAGE) != 0
-        && q < 75
-        && try_cheap_cure(st, CheapCure::Hallucination, &cheap)
-    {
-        return true;
-    }
-
-    // Heal damage
-    if st.borg.tr(BI_CURHP) < st.borg.tr(BI_MAXHP) / 2
-        && q < 75
-        && p == 0
-        && st.borg.tr(BI_CURSP) > st.borg.tr(BI_MAXSP) / 4
-        && try_cheap_cure(st, CheapCure::Damage, &cheap)
-    {
-        borg_note(st, "# heal damage (recovering)");
-        return true;
-    }
-
-    // cure experience loss with prayer
-    if st.borg.tr(BI_ISFIXEXP) != 0
-        && try_cheap_cure(st, CheapCure::Experience, &cheap)
-    {
-        return true;
-    }
-
-    // cure stat drain with prayer
-    if (st.borg.tr(BI_ISFIXSTR) != 0
-        || st.borg.tr(BI_ISFIXINT) != 0
-        || st.borg.tr(BI_ISFIXWIS) != 0
-        || st.borg.tr(BI_ISFIXDEX) != 0
-        || st.borg.tr(BI_ISFIXCON) != 0
-        || st.borg.tr(BI_ISFIXALL) != 0)
-        && try_cheap_cure(st, CheapCure::Stats, &cheap)
-    {
-        return true;
-    }
-
-    // cure stat drain with prayer
-    if (st.borg.tr(BI_ISFIXSTR) != 0 || st.borg.tr(BI_ISFIXINT) != 0 || st.borg.tr(BI_ISFIXCON) != 0)
-        && st.borg.tr(BI_CURHP) > 90
-        && try_cheap_cure(st, CheapCure::Reprieve, &cheap)
-    {
-        return true;
-    }
-
-    /*** Use "expensive" cures ***/
     let later = crate::track_r::later_recovery(native_later_recovery);
-
-    // Cure stun
-    // (the HEAL1 and HEAL2 activations cure only cuts, not stun; patch 0134)
-    if st.borg.tr(BI_ISSTUN) != 0
-        && q < 25
-        && try_later_cure(st, LaterCure::Stun, &later)
-    {
-        return true;
-    }
-
-    // Cure heavy stun
-    if st.borg.tr(BI_ISHEAVYSTUN) != 0
-        && q < 95
-        && try_later_cure(st, LaterCure::HeavyStun, &later)
-    {
-        return true;
-    }
-
-    // Cure cuts
-    if st.borg.tr(BI_ISCUT) != 0
-        && q < 25
-        && try_later_cure(st, LaterCure::Cuts, &later)
-    {
-        return true;
-    }
-
-    // Cure poison
-    if st.borg.tr(BI_ISPOISONED) != 0
-        && q < 25
-        && try_later_cure(st, LaterCure::Poison, &later)
-    {
-        return true;
-    }
-
-    // Cure blindness
-    // (Waybread cures only poison, so it is not tried here; patch 0134)
-    if st.borg.tr(BI_ISBLIND) != 0
-        && q < 25
-        && try_later_cure(st, LaterCure::Blindness, &later)
-    {
-        return true;
-    }
-
-    // Cure confusion
-    if st.borg.tr(BI_ISCONFUSED) != 0
-        && q < 25
-        && try_later_cure(st, LaterCure::Confusion, &later)
-    {
-        return true;
-    }
-
-    // Cure fear
-    if st.borg.tr(BI_ISAFRAID) != 0
-        && st.borg.tr(BI_CRSFEAR) == 0
-        && q < 25
-        && try_later_cure(st, LaterCure::Fear, &later)
-    {
-        return true;
-    }
-
-    // Satisfy hunger
-    if (st.borg.tr(BI_ISHUNGRY) != 0 || st.borg.tr(BI_ISWEAK) != 0)
-        && q < 25
-        && try_later_cure(st, LaterCure::Hunger, &later)
-    {
-        return true;
-    }
-
-    // Heal damage
-    if st.borg.tr(BI_CURHP) < st.borg.tr(BI_MAXHP) / 2
-        && q < 25
-        && try_later_cure(st, LaterCure::Damage, &later)
-    {
-        return true;
+    for cure in LATER_CURES {
+        if later_cure_ready(st, cure, q) && try_later_cure(st, cure, &later) {
+            return true;
+        }
     }
 
     // Rest to recharge Rods of Healing or Recall
@@ -375,6 +223,72 @@ pub fn borg_recover(st: &mut BorgState) -> bool {
 
     // Nope
     false
+}
+
+fn curable_fear(st: &BorgState) -> bool {
+    let afraid = st.borg.tr(BI_ISAFRAID) != 0;
+    let cursed = afraid && st.borg.tr(BI_CRSFEAR) != 0;
+    cure_gate(Gate::CurableFear { afraid, cursed }, afraid && !cursed)
+}
+
+fn below_half_hp(st: &BorgState) -> bool {
+    let hp = st.borg.tr(BI_CURHP);
+    let maximum = st.borg.tr(BI_MAXHP);
+    cure_gate(Gate::BelowHalfHp { hp, maximum }, hp < maximum / 2)
+}
+
+fn cheap_cure_ready(st: &BorgState, cure: CheapCure, roll: i32, danger: i32) -> bool {
+    use CheapCure::*;
+
+    let active = match cure {
+        Stun => st.borg.tr(BI_ISSTUN) != 0,
+        HeavyStun => st.borg.tr(BI_ISHEAVYSTUN) != 0,
+        Cuts => st.borg.tr(BI_ISCUT) != 0,
+        Poison => st.borg.tr(BI_ISPOISONED) != 0,
+        Fear => curable_fear(st),
+        Hunger => st.borg.tr(BI_ISHUNGRY) != 0 || st.borg.tr(BI_ISWEAK) != 0,
+        Hallucination => st.borg.tr(BI_ISIMAGE) != 0,
+        Damage => below_half_hp(st),
+        Experience => st.borg.tr(BI_ISFIXEXP) != 0,
+        Stats => [BI_ISFIXSTR, BI_ISFIXINT, BI_ISFIXWIS, BI_ISFIXDEX, BI_ISFIXCON, BI_ISFIXALL]
+            .into_iter().any(|stat| st.borg.tr(stat) != 0),
+        Reprieve => [BI_ISFIXSTR, BI_ISFIXINT, BI_ISFIXCON].into_iter().any(|stat| st.borg.tr(stat) != 0)
+            && {
+                let hp = st.borg.tr(BI_CURHP);
+                cure_gate(Gate::ReprieveHp(hp), hp > 90)
+            },
+    };
+    let native = active && (matches!(cure, HeavyStun | Experience | Stats | Reprieve) || roll < 75);
+    if !cure_gate(Gate::Cheap { cure, active, roll }, native) {
+        return false;
+    }
+    if matches!(cure, Damage) {
+        let (mana, max_mana) = if danger == 0 {
+            (st.borg.tr(BI_CURSP), st.borg.tr(BI_MAXSP))
+        } else {
+            (0, 0)
+        };
+        return cure_gate(Gate::CanHealCheaply { danger, mana, max_mana }, danger == 0 && mana > max_mana / 4);
+    }
+    true
+}
+
+fn later_cure_ready(st: &BorgState, cure: LaterCure, roll: i32) -> bool {
+    use LaterCure::*;
+
+    let active = match cure {
+        Stun => st.borg.tr(BI_ISSTUN) != 0,
+        HeavyStun => st.borg.tr(BI_ISHEAVYSTUN) != 0,
+        Cuts => st.borg.tr(BI_ISCUT) != 0,
+        Poison => st.borg.tr(BI_ISPOISONED) != 0,
+        Blindness => st.borg.tr(BI_ISBLIND) != 0,
+        Confusion => st.borg.tr(BI_ISCONFUSED) != 0,
+        Fear => curable_fear(st),
+        Hunger => st.borg.tr(BI_ISHUNGRY) != 0 || st.borg.tr(BI_ISWEAK) != 0,
+        Damage => below_half_hp(st),
+    };
+    let threshold = if matches!(cure, HeavyStun) { 95 } else { 25 };
+    cure_gate(Gate::Later { cure, active, roll }, active && roll < threshold)
 }
 
 fn native_cheap_recovery() -> CheapPlan {
