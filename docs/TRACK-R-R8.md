@@ -30,7 +30,7 @@ same test hook to separate copies of the verified donor and candidate.
 It records the update order and hashes ordered grid, monster, object,
 inventory, detection, unique, player and shop observations. Each mode must also match
 the raw key, state and message streams. The control requires a depth
-transition and fewer tracked monsters and objects on the same floor.
+transition and fewer tracked monsters and objects at the same depth.
 Its receipt records both source pins, Angband, the instrumentation hash,
 and the exact living save.
 
@@ -44,3 +44,5 @@ boundary checks to player and shop snapshots, message-driven resets, and
 the ordered observations inside temporary wear, home and trade trials.
 This is a preparation record. The integration and review receipt will
 pin the final observation candidate.
+
+[Local depth and track-removal evidence](https://github.com/diegoami/borg-rs/issues/196#issuecomment-7368310463)
