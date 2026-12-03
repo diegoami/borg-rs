@@ -429,3 +429,52 @@ fn level_change_preserves_town_origin_and_corridor_visibility_order() {
     assert!(!corridor_open_cell(8, false, || panic!("wall visibility read")));
     assert!(corridor_open_cell(8, true, || true));
 }
+
+/// Observed live unique count and the depth order used by preparedness.
+#[derive(Default)]
+pub(crate) struct UniqueDepths {
+    depth: [i32; 4],
+    pub count: i32,
+}
+
+impl UniqueDepths {
+    pub(crate) fn record(&mut self, depth: i32) {
+        let previous = self.count;
+        if previous < 4 {
+            self.depth[previous as usize] = depth;
+            if previous == 2 {
+                self.depth[..3].sort_unstable();
+            }
+        } else if depth < self.depth[2] {
+            self.depth[3] = depth;
+            self.depth.sort_unstable();
+        }
+        self.count += 1;
+    }
+
+    pub(crate) fn hunted_depth(&self) -> i32 {
+        match self.count {
+            0 => 127,
+            1 | 2 => self.depth[self.count as usize - 1],
+            _ => self.depth[2],
+        }
+    }
+}
+
+#[cfg(test)]
+#[test]
+fn unique_observations_preserve_first_depths_and_the_unsorted_fourth() {
+    let mut observation = UniqueDepths::default();
+    assert_eq!(observation.hunted_depth(), 127);
+    observation.record(54);
+    assert_eq!(observation.hunted_depth(), 54);
+    observation.record(60);
+    assert_eq!(observation.hunted_depth(), 60);
+    observation.record(29);
+    assert_eq!(observation.hunted_depth(), 60);
+    observation.record(3);
+    assert_eq!(observation.hunted_depth(), 60);
+    observation.record(55);
+    assert_eq!(observation.hunted_depth(), 54);
+    assert_eq!(observation.count, 5);
+}

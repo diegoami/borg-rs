@@ -44,8 +44,13 @@ fn track_r_world_trace(st: &BorgState) {
         &st.update.detect_wall, &st.update.detect_trap,
         &st.update.detect_door, &st.update.detect_evil, &st.update.detect_obj,
     ].into_iter().flat_map(|panel| panel.iter().flat_map(|row| row.iter().copied().map(i64::from))));
+    let uniques = fingerprint([
+        i64::from(st.prepared.numb_live_unique),
+        i64::from(st.prepared.first_living_unique),
+        i64::from(st.prepared.depth_hunted_unique),
+    ].into_iter().chain(st.kills.race_death.iter().copied().map(i64::from)));
     eprintln!(
-        "track-r-world {} {} {} {} {} {} {} {} {grids:016x} {monsters:016x} {objects:016x} {inventory:016x} {detections:016x}",
+        "track-r-world {} {} {} {} {} {} {} {} {grids:016x} {monsters:016x} {objects:016x} {inventory:016x} {detections:016x} {uniques:016x}",
         st.borg.time.now, st.borg.tr(BI_CDEPTH), st.borg.c.x, st.borg.c.y,
         width, height, st.core.w_x, st.core.w_y,
     );

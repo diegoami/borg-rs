@@ -2127,7 +2127,7 @@ fn count_live_uniques(st: &mut BorgState) {
     st.prepared.numb_live_unique = 0;
     st.prepared.first_living_unique = 0;
     st.prepared.depth_hunted_unique = 0;
-    let mut unique_depths = [0i32; 4];
+    let mut unique_depths = crate::track_r::observations::UniqueDepths::default();
 
     // Extract dead uniques and set some Prep code numbers
     let r_max = i32::from(engine::z_info().r_max);
@@ -2167,46 +2167,14 @@ fn count_live_uniques(st: &mut BorgState) {
             continue;
         }
 
-        // Keep track of the three shallowest uniques; they might not be in
-        // depth order
-        let p = &mut st.prepared;
-        if p.numb_live_unique < 4 {
-            // track the depth of the three shallowest live uniques
-            unique_depths[idx(p.numb_live_unique)] = r.level;
-
-            p.numb_live_unique += 1;
-
-            // this is the first living unique
-            if p.numb_live_unique == 1 {
-                p.first_living_unique = u as u32;
-            }
-
-            // sort the top 3
-            if p.numb_live_unique == 3 {
-                unique_depths[..3].sort_unstable();
-            }
-        } else {
-            p.numb_live_unique += 1;
-
-            // sort this in to only keep top (lowest) 3
-            if r.level < unique_depths[2] {
-                unique_depths[3] = r.level;
-                unique_depths.sort_unstable();
-            }
+        // Keep the first race in observation order, independent of depth.
+        unique_depths.record(r.level);
+        st.prepared.numb_live_unique = unique_depths.count;
+        if unique_depths.count == 1 {
+            st.prepared.first_living_unique = u as u32;
         }
     }
-
-    // slight cheat here since we know if there is less than 3 live uniques
-    // the deepest one is likely to be morgoth and if there is 3 or more we
-    // have sorted the list
-    let p = &mut st.prepared;
-    if p.numb_live_unique >= 3 {
-        p.depth_hunted_unique = unique_depths[2];
-    } else if p.numb_live_unique != 0 {
-        p.depth_hunted_unique = unique_depths[idx(p.numb_live_unique - 1)];
-    } else {
-        p.depth_hunted_unique = 127;
-    }
+    st.prepared.depth_hunted_unique = unique_depths.hunted_depth();
 }
 
 /// Still on the same level: count down the timers, guess where Morgoth
