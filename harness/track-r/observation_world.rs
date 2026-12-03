@@ -1,4 +1,11 @@
 fn track_r_world_trace(st: &BorgState) {
+    use crate::borg_headers::borg_trait_h::{
+        BI_CDEPTH, BI_CLEVEL, BI_CURHP, BI_CURSP, BI_GOLD, BI_ISAFRAID, BI_ISBLIND,
+        BI_ISCONFUSED, BI_ISCUT, BI_ISFIXEXP, BI_ISFIXLEV, BI_ISFORGET, BI_ISFULL,
+        BI_ISGORGED, BI_ISHEAVYSTUN, BI_ISHUNGRY, BI_ISIMAGE, BI_ISPARALYZED, BI_ISPOISONED,
+        BI_ISSTUDY, BI_ISSTUN, BI_ISWEAK, BI_MAXCLEVEL, BI_MAXDEPTH, BI_MAXHP, BI_MAXSP,
+    };
+
     fn fingerprint(values: impl IntoIterator<Item = i64>) -> u64 {
         values.into_iter().fold(0xcbf29ce484222325, |hash, value| {
             (hash ^ value as u64).wrapping_mul(0x100000001b3)
