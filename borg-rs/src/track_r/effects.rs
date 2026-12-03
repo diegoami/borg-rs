@@ -100,6 +100,7 @@ pub(crate) enum Effect {
     BeginCautionGoal { goal: CautionGoal, active: bool },
     CautionGoal { goal: CautionGoal, effect: GoalEffect },
     StairChoice { rule: StairRule, change: StairChange },
+    WearRecharge { action: super::wear_recharge::Action, queue_matches: bool },
     RingTrial { pack_restored: bool, loose_empty: bool },
     RingSwapTrial { right_restored: bool, hole_empty: bool },
     RingChange { change: RingChange, queue_matches: bool },
@@ -330,6 +331,9 @@ impl Effect {
             }
             Self::StairChoice { rule, change } => {
                 writeln!(out, "{{\"event\":\"stair_choice\",\"rule\":\"{rule:?}\",\"change\":{change}}}")
+            }
+            Self::WearRecharge { action, queue_matches } => {
+                writeln!(out, "{{\"event\":\"wear_recharge\",\"action\":\"{action:?}\",\"queue_matches\":{queue_matches}}}")
             }
             Self::RingTrial { pack_restored, loose_empty } => {
                 writeln!(out, "{{\"event\":\"ring_trial\",\"pack_restored\":{pack_restored},\"loose_empty\":{loose_empty}}}")
