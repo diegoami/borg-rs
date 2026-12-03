@@ -64,6 +64,7 @@ use crate::track_r::caution::{
     StairApproach, StairChange, StairPlan, StairRule,
 };
 use crate::track_r::effects::Effect;
+use crate::track_r::caution_lifecycle::{Bailout, BailoutOrder, Check as Lifecycle};
 use crate::track_r::recovery::cures::{Activation, CombatCure, CombatCurePlan, Cure, Potion, Treatment};
 use crate::track_r::recovery::{CombatHealing, CombatHealingRoll, HealingAmounts, HealingUrgency};
 
@@ -1564,34 +1565,30 @@ fn borg_adjacent_kill_in_one_blow(st: &BorgState) -> bool {
 ///
 /// (See borg-caution.c for the full commentary.)
 pub fn borg_caution(st: &mut BorgState) -> bool {
-    let mut nasty = false;
-
-    /*** Notice "nasty" situations ***/
-
-    // About to run out of light is extremely nasty
-    if st.borg.tr(BI_LIGHT) == 0 && st.items.items[inven_light()].timeout < 250 {
-        nasty = true;
+    let dark = st.borg.tr(BI_LIGHT) == 0;
+    let fuel = if dark { i32::from(st.items.items[inven_light()].timeout) } else { 0 };
+    let mut ill = false;
+    for trait_id in [BI_ISWEAK, BI_ISBLIND, BI_ISCONFUSED, BI_ISIMAGE] {
+        ill |= st.borg.tr(trait_id) != 0;
     }
+    let nasty = crate::track_r::caution_lifecycle_check(Lifecycle::Nasty { dark, fuel, ill }, dark && fuel < 250 || ill);
 
-    // Starvation, blindness, confusion, hallucination are nasty
-    for f in [BI_ISWEAK, BI_ISBLIND, BI_ISCONFUSED, BI_ISIMAGE] {
-        if st.borg.tr(f) != 0 {
-            nasty = true;
-        }
-    }
-
-    // if on level 100 and not ready for Morgoth, run
-    if st.borg.tr(BI_CDEPTH) == 100
-        && borg_timer(st, st.borg.time.level) < 10
-        && !st.borg.morgoth_position
-        && st.borg.ready_morgoth <= 0
-        && st.borg.tr(BI_KING) == 0
-    {
-        // teleport level up to 99 to finish uniques
-        if borg_spell(st, TELEPORT_LEVEL)
-            || borg_read_scroll(st, st.item_val.sv_scroll_teleport_level)
-            || borg_activate_item(st, st.act.tele_level)
-        {
+    let depth = st.borg.tr(BI_CDEPTH);
+    let age = if depth == 100 { borg_timer(st, st.borg.time.level) } else { 0 };
+    let prepared_position = st.borg.morgoth_position;
+    let ready = st.borg.ready_morgoth;
+    let king = depth == 100 && age < 10 && !prepared_position && ready <= 0 && st.borg.tr(BI_KING) != 0;
+    if crate::track_r::caution_lifecycle_check(
+        Lifecycle::Bailout { depth, age, prepared_position, ready, king },
+        depth == 100 && age < 10 && !prepared_position && ready <= 0 && !king,
+    ) {
+        let native = BailoutOrder([Bailout::Spell, Bailout::Scroll, Bailout::Activation]);
+        if crate::track_r::caution_bailout_order(native).0.into_iter().any(|method| match method {
+            Bailout::Spell => borg_spell(st, TELEPORT_LEVEL),
+            Bailout::Scroll => borg_read_scroll(st, st.item_val.sv_scroll_teleport_level),
+            Bailout::Activation => borg_activate_item(st, st.act.tele_level),
+        }) {
+            crate::track_r::observe(Effect::CautionLifecycle { action: "bailout" });
             borg_note(st, "# Rising one dlevel (Not ready for Morgoth)");
             return true;
         }
@@ -1616,11 +1613,12 @@ pub fn borg_caution(st: &mut BorgState) -> bool {
 
     // Only allow three 'escapes' per level unless heading for morogoth
     // or fighting a unique, then allow 85.
-    if ((st.borg.escapes > 3 && st.borg.mon.unique == 0 && st.borg.ready_morgoth == 0)
-        || st.borg.escapes > 55)
-        // No leaving if going after questors
-        && st.borg.tr(BI_CDEPTH) <= 98
-    {
+    let escapes = st.borg.escapes;
+    let unique = i32::from(st.borg.mon.unique != 0);
+    let ready = st.borg.ready_morgoth;
+    let depth = st.borg.tr(BI_CDEPTH);
+    let native = ((escapes > 3 && unique == 0 && ready == 0) || escapes > 55) && depth <= 98;
+    if crate::track_r::caution_lifecycle_check(Lifecycle::ExcessEscapes { escapes, unique, ready, depth }, native) {
         // Start leaving
         start_goal(st, CautionGoal::Leaving, "# Leaving (Too many escapes)");
 
@@ -1746,12 +1744,14 @@ pub fn borg_caution(st: &mut BorgState) -> bool {
         return true;
     }
 
-    // If I am waiting for recall,  & safe, then stay put.
-    if st.borg.goal.recalling != 0
-        && crate::borg_flow_misc::borg_check_rest(st, st.borg.c.y, st.borg.c.x)
-        && st.borg.tr(BI_CDEPTH) != 0
-        && st.borg.tr(BI_ISHUNGRY) == 0
-    {
+    // A rest-safety observation is only needed while Recall is pending.
+    let recalling = st.borg.goal.recalling != 0;
+    let safe = recalling && crate::borg_flow_misc::borg_check_rest(st, st.borg.c.y, st.borg.c.x);
+    let dungeon = safe && st.borg.tr(BI_CDEPTH) != 0;
+    let hungry = dungeon && st.borg.tr(BI_ISHUNGRY) != 0;
+    if crate::track_r::caution_lifecycle_check(
+        Lifecycle::RecallRest { recalling, safe, dungeon, hungry }, recalling && safe && dungeon && !hungry,
+    ) {
         // rest here until lift off
         borg_note(st, "# Resting for Recall.");
         borg_keypress(st, key(b'R'));
@@ -1766,12 +1766,13 @@ pub fn borg_caution(st: &mut BorgState) -> bool {
         return true;
     }
 
-    // If I am waiting for recall in town
-    if st.borg.goal.recalling != 0
-        && st.borg.goal.recalling <= i32::from(st.traits.game_ratio) * 2
-        && st.borg.tr(BI_CDEPTH) == 0
-        && borg_prep_leave_level_spells(st)
-    {
+    let recalling = st.borg.goal.recalling;
+    let ratio = i32::from(st.traits.game_ratio);
+    let depth = st.borg.tr(BI_CDEPTH);
+    if crate::track_r::caution_lifecycle_check(
+        Lifecycle::RecallTown { recalling, ratio, depth },
+        recalling != 0 && recalling <= ratio * 2 && depth == 0,
+    ) && borg_prep_leave_level_spells(st) {
         return true;
     }
 
@@ -1781,8 +1782,9 @@ pub fn borg_caution(st: &mut BorgState) -> bool {
     // Don't take off in the middle of a fight
     // just to restock and it is useless to restock
     // if you have just left town.
-    if st.borg.near.unique == 0
-        && borg_timer(st, st.borg.time.town) > 200
+    let unique = st.borg.near.unique;
+    let town_age = if unique == 0 { borg_timer(st, st.borg.time.town) } else { 0 };
+    if crate::track_r::caution_lifecycle_check(Lifecycle::Restock { unique, town_age }, unique == 0 && town_age > 200)
         && crate::borg_prepared::borg_restock_c(st, st.borg.tr(BI_CDEPTH)).is_some()
     {
         // Start leaving
@@ -1795,12 +1797,16 @@ pub fn borg_caution(st: &mut BorgState) -> bool {
             st.borg.goal.leaving = true;
         }
         // Start fleeing
-        if !st.borg.goal.fleeing
-            && st.borg.tr(BI_ACCW) < 2
-            && st.borg.tr(BI_FOOD) > 3
-            && st.borg.tr(BI_AFUEL) > 2
-            && borg_timer(st, st.borg.time.level) > 400
-        {
+        let fleeing = st.borg.goal.fleeing;
+        let cures = st.borg.tr(BI_ACCW);
+        let food = st.borg.tr(BI_FOOD);
+        let fuel = st.borg.tr(BI_AFUEL);
+        let eligible = !fleeing && cures < 2 && food > 3 && fuel > 2;
+        let level_age = if eligible { borg_timer(st, st.borg.time.level) } else { 0 };
+        if crate::track_r::caution_lifecycle_check(
+            Lifecycle::FleeRestock { fleeing, cures, food, fuel, level_age },
+            eligible && level_age > 400,
+        ) {
             // Flee
             let r = crate::borg_prepared::borg_restock_c(st, st.borg.tr(BI_CDEPTH));
             note_with_reason(st, b"# Fleeing (restock) ", r);
@@ -1809,35 +1815,37 @@ pub fn borg_caution(st: &mut BorgState) -> bool {
             st.borg.goal.fleeing = true;
         }
     }
-    // Excessive danger
-    else if pos_danger > st.borg.tr(BI_CURHP) * 2 {
-        // Start fleeing
-        // do not flee level if going after Morgoth or fighting a unique
-        if !st.borg.goal.fleeing
-            && st.borg.near.unique == 0
-            && st.borg.tr(BI_CLEVEL) < 50
-            && !st.borg.status.vault
-            && st.borg.tr(BI_CDEPTH) < 100
-            && (if cfg!(feature = "vanilla-angband") {
-                st.borg.ready_morgoth == 1
-            } else {
-                st.borg.ready_morgoth != 1
-            })
-        {
-            // Note
-            borg_note(st, "# Fleeing (excessive danger)");
-
-            // Start fleeing
-            st.borg.goal.fleeing = true;
+    else {
+        let hp = st.borg.tr(BI_CURHP);
+        if crate::track_r::caution_lifecycle_check(
+            Lifecycle::ExcessDanger { danger: pos_danger, hp }, pos_danger > hp * 2,
+        ) {
+            let fleeing = st.borg.goal.fleeing;
+            let unique = st.borg.near.unique;
+            let level = st.borg.tr(BI_CLEVEL);
+            let vault = st.borg.status.vault;
+            let depth = st.borg.tr(BI_CDEPTH);
+            let ready = st.borg.ready_morgoth;
+            let vanilla = cfg!(feature = "vanilla-angband");
+            let ready_allowed = if vanilla { ready == 1 } else { ready != 1 };
+            if crate::track_r::caution_lifecycle_check(
+                Lifecycle::FleeDanger { fleeing, unique, level, vault, depth, ready, vanilla },
+                !fleeing && unique == 0 && level < 50 && !vault && depth < 100 && ready_allowed,
+            ) {
+                borg_note(st, "# Fleeing (excessive danger)");
+                st.borg.goal.fleeing = true;
+                crate::track_r::observe(Effect::CautionLifecycle { action: "flee_danger" });
+            }
+        } else {
+            let depth = st.borg.tr(BI_CDEPTH);
+            let level = st.borg.tr(BI_CLEVEL);
+            if crate::track_r::caution_lifecycle_check(
+                Lifecycle::TownDanger { depth, danger: pos_danger, hp, level },
+                depth == 0 && pos_danger > hp && level < 50,
+            ) {
+                start_goal(st, CautionGoal::Leaving, "# Leaving (potential danger)");
+            }
         }
-    }
-    // Potential danger (near death) in town
-    else if st.borg.tr(BI_CDEPTH) == 0
-        && pos_danger > st.borg.tr(BI_CURHP)
-        && st.borg.tr(BI_CLEVEL) < 50
-    {
-        // Flee now
-        start_goal(st, CautionGoal::Leaving, "# Leaving (potential danger)");
     }
 
     /*** Stairs ***/
