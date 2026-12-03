@@ -31,6 +31,7 @@ pub(crate) mod defensive_terrain;
 pub(crate) mod throwing;
 pub(crate) mod attack_targets;
 pub(crate) mod unseen_fear;
+pub(crate) mod fear_spread;
 pub(crate) mod departure;
 pub(crate) mod dungeon;
 pub(crate) mod dungeon_checks;
@@ -262,6 +263,8 @@ enum Entry {
     DefensiveDoorPenalty,
     AttackTargetCheck,
     UnseenSpellFear,
+    FearGridSpread,
+    FearRegionSpread,
     DeviceAttackCheck,
     DeviceAttackScore,
     BreathChoice,
@@ -598,6 +601,8 @@ const ENTRIES: &[Entry] = &[
     Entry::DefensiveDoorPenalty,
     Entry::AttackTargetCheck,
     Entry::UnseenSpellFear,
+    Entry::FearGridSpread,
+    Entry::FearRegionSpread,
     Entry::DeviceAttackCheck,
     Entry::DeviceAttackScore,
     Entry::BreathChoice,
@@ -936,6 +941,8 @@ impl Entry {
             Self::DefensiveDoorPenalty => "defensive_door_penalty",
             Self::AttackTargetCheck => "attack_target_check",
             Self::UnseenSpellFear => "unseen_spell_fear",
+            Self::FearGridSpread => "fear_grid_spread",
+            Self::FearRegionSpread => "fear_region_spread",
             Self::DeviceAttackCheck => "device_attack_check",
             Self::DeviceAttackScore => "device_attack_score",
             Self::BreathChoice => "breath_choice",
@@ -3302,5 +3309,17 @@ pub(crate) fn unseen_spell_fear(
 ) -> unseen_fear::Report {
     decide(Entry::UnseenSpellFear, native, || player.fear(spell), || {
         format!("\"{spell}, {player:?}\"")
+    })
+}
+
+pub(crate) fn fear_grid_spread(level: i32, score: i32, native: fear_spread::GridPlan) -> fear_spread::GridPlan {
+    decide(Entry::FearGridSpread, native, || fear_spread::GridPlan::based_on(level, score), || {
+        format!("[{level}, {score}]")
+    })
+}
+
+pub(crate) fn fear_region_spread(y: i32, x: i32, score: i32, native: fear_spread::RegionPlan) -> fear_spread::RegionPlan {
+    decide(Entry::FearRegionSpread, native, || fear_spread::RegionPlan::based_on(y, x, score), || {
+        format!("[{y}, {x}, {score}]")
     })
 }
