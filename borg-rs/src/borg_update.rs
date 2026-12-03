@@ -685,7 +685,7 @@ fn borg_fear_regional(
         (y2, x0, k / 2),
         (y1, x1, k / 2),
         (y1, x2, k / 3),
-        (y2, x1, k / 2),
+        (y2, x1, k / 3),
         (y2, x2, k / 3),
     ]);
     let plan = crate::track_r::fear_region_spread(y, x, k, native);

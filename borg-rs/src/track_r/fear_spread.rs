@@ -62,9 +62,10 @@ impl fmt::Display for RegionPlan {
 #[test]
 fn fear_spread_keeps_repeated_edge_updates_and_signed_truncation() {
     let plan = RegionPlan::based_on(0, 0, -11);
-    assert_eq!(plan.0[..6], [
+    assert_eq!(plan.0, [
         (0, 0, -11), (0, 0, -11), (0, 1, -11),
         (0, 0, -5), (1, 0, -5), (0, 0, -5),
+        (0, 1, -3), (1, 0, -3), (1, 1, -3),
     ]);
     let [outer, _, middle, _, center] = GridPlan::based_on(50, -21).0;
     assert_eq!(outer, GridBand { radius: 6, score: -1 });
