@@ -585,7 +585,9 @@ fn add_fear(v: &mut u16, d: i32) {
 /// Increase the "grid danger" from lots of monsters (`borg_fear_grid`).
 /// Each monster gives some danger to the grids it can see within 6
 /// grids, more the closer they are.
-fn borg_fear_grid(st: &mut BorgState, y: i32, x: i32, mut k: i32) {
+fn borg_fear_grid(st: &mut BorgState, y: i32, x: i32, k: i32) {
+    use crate::track_r::fear_spread::{GridBand, GridPlan};
+
     // Not in town
     if st.borg.tr(BI_CDEPTH) == 0 {
         return;
@@ -604,15 +606,22 @@ fn borg_fear_grid(st: &mut BorgState, y: i32, x: i32, mut k: i32) {
     // Access the grid info
     let kill = st.kills.kills[usize::from(st.cave.grid(x, y).kill)].pos;
 
-    // Level 50 borgs have greatly reduced Monster Fear
-    if st.borg.tr(BI_CLEVEL) == 50 {
-        k = k * 5 / 10;
-    }
-
-    // Collect "fear", spread around
-    for x1 in -6..=6 {
-        for y1 in -6..=6 {
-            // careful
+    let level = st.borg.tr(BI_CLEVEL);
+    let native = if level == 50 { k * 5 / 10 } else { k };
+    let plan = crate::track_r::fear_grid_spread(
+        level,
+        k,
+        GridPlan([
+            GridBand { radius: 6, score: native / 8 },
+            GridBand { radius: 4, score: native / 5 },
+            GridBand { radius: 2, score: native / 3 },
+            GridBand { radius: 1, score: native / 2 },
+            GridBand { radius: 0, score: native },
+        ]),
+    );
+    let radius = plan.0[0].radius;
+    for x1 in -radius..=radius {
+        for y1 in -radius..=radius {
             if x + x1 <= 0 || x1 + x >= AUTO_MAX_X {
                 continue;
             }
@@ -620,50 +629,11 @@ fn borg_fear_grid(st: &mut BorgState, y: i32, x: i32, mut k: i32) {
                 continue;
             }
             let (fy, fx) = (idx(y + y1), idx(x + x1));
-
-            // Very Weak Fear at this range
-            if borg_los(st, kill.y, kill.x, y + y1, x + x1) {
-                add_fear(&mut st.danger.fear_monsters[fy][fx], k / 8);
-            }
-
-            // Next range set
-            if x1 <= -5 || x1 >= 5 || y1 <= -5 || y1 >= 5 {
-                continue;
-            }
-
-            // Weak Fear at this range
-            if borg_los(st, kill.y, kill.x, y + y1, x + x1) {
-                add_fear(&mut st.danger.fear_monsters[fy][fx], k / 5);
-            }
-
-            // Next range set
-            if x1 <= -3 || x1 >= 3 || y1 <= -3 || y1 >= 3 {
-                continue;
-            }
-
-            // Fear at this range
-            if borg_los(st, kill.y, kill.x, y + y1, x + x1) {
-                add_fear(&mut st.danger.fear_monsters[fy][fx], k / 3);
-            }
-
-            // Next range set
-            if x1 <= -2 || x1 >= 2 || y1 <= -2 || y1 >= 2 {
-                continue;
-            }
-
-            // Mild Fear at this range
-            if borg_los(st, kill.y, kill.x, y + y1, x + x1) {
-                add_fear(&mut st.danger.fear_monsters[fy][fx], k / 2);
-            }
-
-            // Next range set
-            if x1 <= -1 || x1 >= 1 || y1 <= -1 || y1 >= 1 {
-                continue;
-            }
-
-            // Full fear close to this monster
-            if borg_los(st, kill.y, kill.x, y + y1, x + x1) {
-                add_fear(&mut st.danger.fear_monsters[fy][fx], k);
+            let edge = x1.abs().max(y1.abs());
+            for band in plan.0.iter().take_while(|band| edge <= band.radius) {
+                if borg_los(st, kill.y, kill.x, y + y1, x + x1) {
+                    add_fear(&mut st.danger.fear_monsters[fy][fx], band.score);
+                }
             }
         }
     }
@@ -707,17 +677,21 @@ fn borg_fear_regional(
     let y2 = if y0 < 5 { y0 + 1 } else { 5 };
     let x2 = if x0 < 17 { x0 + 1 } else { 17 };
 
-    // Collect "fear", spread around
-    let r = &mut st.danger.fear_region;
-    add_fear(&mut r[idx(y0)][idx(x0)], k);
-    add_fear(&mut r[idx(y0)][idx(x1)], k);
-    add_fear(&mut r[idx(y0)][idx(x2)], k);
-    add_fear(&mut r[idx(y1)][idx(x0)], k / 2);
-    add_fear(&mut r[idx(y2)][idx(x0)], k / 2);
-    add_fear(&mut r[idx(y1)][idx(x1)], k / 2);
-    add_fear(&mut r[idx(y1)][idx(x2)], k / 3);
-    add_fear(&mut r[idx(y2)][idx(x1)], k / 3);
-    add_fear(&mut r[idx(y2)][idx(x2)], k / 3);
+    let native = crate::track_r::fear_spread::RegionPlan([
+        (y0, x0, k),
+        (y0, x1, k),
+        (y0, x2, k),
+        (y1, x0, k / 2),
+        (y2, x0, k / 2),
+        (y1, x1, k / 2),
+        (y1, x2, k / 3),
+        (y2, x1, k / 2),
+        (y2, x2, k / 3),
+    ]);
+    let plan = crate::track_r::fear_region_spread(y, x, k, native);
+    for (row, column, score) in plan.0 {
+        add_fear(&mut st.danger.fear_region[idx(row)][idx(column)], score);
+    }
 }
 
 /// Base danger from a spell attack by an invisible monster
