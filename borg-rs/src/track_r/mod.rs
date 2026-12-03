@@ -21,6 +21,7 @@ pub(crate) mod bolt_targets;
 pub(crate) mod projectile_path;
 pub(crate) mod projectile_control;
 pub(crate) mod special_melee;
+pub(crate) mod teleport_other;
 pub(crate) mod departure;
 pub(crate) mod dungeon;
 pub(crate) mod dungeon_checks;
@@ -227,6 +228,9 @@ enum Entry {
     AreaSpellCost,
     SpecialMeleeCheck,
     SpecialMeleeBlows,
+    TeleportOtherCheck,
+    TeleportOtherFailure,
+    TeleportOtherSources,
     DeviceAttackCheck,
     DeviceAttackScore,
     BreathChoice,
@@ -539,6 +543,9 @@ const ENTRIES: &[Entry] = &[
     Entry::AreaSpellCost,
     Entry::SpecialMeleeCheck,
     Entry::SpecialMeleeBlows,
+    Entry::TeleportOtherCheck,
+    Entry::TeleportOtherFailure,
+    Entry::TeleportOtherSources,
     Entry::DeviceAttackCheck,
     Entry::DeviceAttackScore,
     Entry::BreathChoice,
@@ -853,6 +860,9 @@ impl Entry {
             Self::AreaSpellCost => "area_spell_cost",
             Self::SpecialMeleeCheck => "special_melee_check",
             Self::SpecialMeleeBlows => "special_melee_blows",
+            Self::TeleportOtherCheck => "teleport_other_check",
+            Self::TeleportOtherFailure => "teleport_other_failure",
+            Self::TeleportOtherSources => "teleport_other_sources",
             Self::DeviceAttackCheck => "device_attack_check",
             Self::DeviceAttackScore => "device_attack_score",
             Self::BreathChoice => "breath_choice",
@@ -3105,4 +3115,18 @@ pub(crate) fn special_melee_check(input: special_melee::Check, native: bool) -> 
 
 pub(crate) fn special_melee_blows(input: special_melee::Blows, native: i32) -> i32 {
     decide(Entry::SpecialMeleeBlows, native, || input.count(), || format!("\"{input:?}\""))
+}
+
+pub(crate) fn teleport_other_check(input: teleport_other::Check, native: bool) -> bool {
+    decide(Entry::TeleportOtherCheck, native, || input.matches(), || format!("\"{input:?}\""))
+}
+
+pub(crate) fn teleport_other_failure(danger: i32, avoidance: i32, native: i32) -> i32 {
+    decide(Entry::TeleportOtherFailure, native, || teleport_other::failure(danger, avoidance), || {
+        format!("[{danger},{avoidance}]")
+    })
+}
+
+pub(crate) fn teleport_other_sources(native: teleport_other::Sources) -> teleport_other::Sources {
+    decide(Entry::TeleportOtherSources, native, teleport_other::sources, || "null".into())
 }

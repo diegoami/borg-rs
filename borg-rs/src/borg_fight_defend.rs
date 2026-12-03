@@ -80,6 +80,8 @@ use crate::track_r::combat::{
 use crate::track_r::defensive_wards::{Check as WardCheck, Score as WardScore};
 use crate::track_r::{defensive_ward_check as check_ward, defensive_ward_score as score_ward};
 use crate::track_r::effects::{observe_combat_scores, Effect, OrderedPairs};
+use crate::track_r::teleport_other::{Check as TeleOther, Source as TeleOtherSource, Sources as TeleOtherSources};
+use crate::track_r::{teleport_other_check as check_tele_other, teleport_other_failure, teleport_other_sources};
 
 /// The module's globals (borg-fight-defend.c).
 #[derive(Default)]
@@ -974,7 +976,7 @@ fn borg_defend_aux_shield(st: &mut BorgState, p1: i32) -> i32 {
 /// 'mano-e-mano' with the unique. Teleport Other
 /// (`borg_defend_aux_tele_away`).
 fn borg_defend_aux_tele_away(st: &mut BorgState, p1: i32) -> i32 {
-    let mut fail_allowed = 50;
+    use TeleOtherSource::{Activation, Rod, Spell, Wand};
 
     /* Cant when screwed */
     if screwed(st) {
@@ -983,36 +985,39 @@ fn borg_defend_aux_tele_away(st: &mut BorgState, p1: i32) -> i32 {
 
     let a = avoid(st);
 
-    /* Only tport monster away if scared or getting low on mana */
-    if st.borg.near.unique != 0 {
-        if p1 < a * 7 / 10 && tr(st, BI_CURSP) > 30 && simulating(st) {
-            return 0;
-        }
-    } else if p1 < a * 5 / 10 && tr(st, BI_CURSP) > 30 && simulating(st) {
+    /* Hold the spell for danger or scarce mana. */
+    let unique = st.borg.near.unique != 0;
+    let low = p1 < a * (if unique { 7 } else { 5 }) / 10;
+    let mana = if low { tr(st, BI_CURSP) } else { 0 };
+    let simulation = low && mana > 30 && simulating(st);
+    if check_tele_other(
+        TeleOther::HoldMana { danger: p1, avoidance: a, unique, mana, simulation },
+        low && mana > 30 && simulation,
+    ) {
         return 0;
     }
 
-    /* No real Danger to speak of */
-    if p1 < a * 4 / 10 && simulating(st) {
+    let no_danger = p1 < a * 4 / 10;
+    let simulation = no_danger && simulating(st);
+    if check_tele_other(
+        TeleOther::LowDanger { danger: p1, avoidance: a, simulation },
+        no_danger && simulation,
+    ) {
         return 0;
     }
 
-    /* if very scary, do not allow for much chance of fail */
-    if p1 > a * 3 {
-        fail_allowed -= 10;
-    } else if p1 > a * 2 {
-        /* scary */
-        fail_allowed -= 5;
-    }
-
-    /* do I have the ability? */
-    let spell_ok = borg_spell_okay_fail(st, TELEPORT_OTHER, fail_allowed)
-        || borg_equips_item(st, st.act.tele_other, true)
-        || (-1 != borg_slot(st, TV_WAND as i32, st.item_val.sv_wand_teleport_away) && {
-            let s = borg_slot(st, TV_WAND as i32, st.item_val.sv_wand_teleport_away);
-            st.items.items[s as usize].pval != 0
-        })
-        || borg_equips_rod(st, st.item_val.sv_rod_teleport_other);
+    let native_failure = if p1 > a * 3 { 40 } else if p1 > a * 2 { 45 } else { 50 };
+    let fail_allowed = teleport_other_failure(p1, a, native_failure);
+    let sources = teleport_other_sources(TeleOtherSources(&[Spell, Activation, Wand, Rod]));
+    let spell_ok = sources.0.iter().any(|source| match source {
+        Spell => borg_spell_okay_fail(st, TELEPORT_OTHER, fail_allowed),
+        Activation => borg_equips_item(st, st.act.tele_other, true),
+        Wand => -1 != borg_slot(st, TV_WAND as i32, st.item_val.sv_wand_teleport_away) && {
+            let slot = borg_slot(st, TV_WAND as i32, st.item_val.sv_wand_teleport_away);
+            st.items.items[slot as usize].pval != 0
+        },
+        Rod => borg_equips_rod(st, st.item_val.sv_rod_teleport_other),
+    });
 
     if !spell_ok {
         return 0;
@@ -1037,7 +1042,9 @@ fn borg_defend_aux_tele_away(st: &mut BorgState, p1: i32) -> i32 {
      * array in borg_attack() should be included here also.
      */
     /* Nobody around so don't worry */
-    if st.kills.cnt == 0 && simulating(st) {
+    let empty = st.kills.cnt == 0;
+    let simulation = empty && simulating(st);
+    if check_tele_other(TeleOther::EmptySimulation { empty, simulation }, simulation) {
         return 0;
     }
 
@@ -1061,16 +1068,13 @@ fn borg_defend_aux_tele_away(st: &mut BorgState, p1: i32) -> i32 {
         /* Get grid */
         let ag = grid(st, kill.pos.x, kill.pos.y);
 
-        /* Never shoot off-screen */
-        if ag.info & BORG_OKAY == 0 {
-            continue;
-        }
-
-        /* Never shoot through walls */
-        if ag.info & BORG_VIEW == 0 {
-            continue;
-        }
-        if u32::from(ag.feat) >= FEAT_RUBBLE && u32::from(ag.feat) <= FEAT_PERM {
+        let on_panel = ag.info & BORG_OKAY != 0;
+        let visible = ag.info & BORG_VIEW != 0;
+        let solid = (FEAT_RUBBLE..=FEAT_PERM).contains(&u32::from(ag.feat));
+        if !check_tele_other(
+            TeleOther::TargetGrid { on_panel, visible, solid },
+            on_panel && visible && !solid,
+        ) {
             continue;
         }
 
@@ -1087,7 +1091,9 @@ fn borg_defend_aux_tele_away(st: &mut BorgState, p1: i32) -> i32 {
     }
 
     /* No targets for me. */
-    if st.flow.temp_n == 0 && simulating(st) {
+    let empty = st.flow.temp_n == 0;
+    let simulation = empty && simulating(st);
+    if check_tele_other(TeleOther::EmptySimulation { empty, simulation }, simulation) {
         return 0;
     }
 
@@ -1110,7 +1116,11 @@ fn borg_defend_aux_tele_away(st: &mut BorgState, p1: i32) -> i32 {
         /* Reset list */
         reset_lists(st);
 
-        if p2 != 0 && p2 > avoid(st) / 2 {
+        let avoidance = avoid(st);
+        if check_tele_other(
+            TeleOther::Improvement { score: p2, avoidance },
+            p2 != 0 && p2 > avoidance / 2,
+        ) {
             /* Simulation */
             return p2;
         } else {
@@ -1135,11 +1145,12 @@ fn borg_defend_aux_tele_away(st: &mut BorgState, p1: i32) -> i32 {
     reset_lists(st);
 
     /* Cast the spell */
-    if borg_spell(st, TELEPORT_OTHER)
-        || borg_activate_item(st, st.act.tele_other)
-        || borg_aim_wand(st, st.item_val.sv_wand_teleport_away)
-        || borg_zap_rod(st, st.item_val.sv_rod_teleport_other)
-    {
+    if sources.0.iter().any(|source| match source {
+        Spell => borg_spell(st, TELEPORT_OTHER),
+        Activation => borg_activate_item(st, st.act.tele_other),
+        Wand => borg_aim_wand(st, st.item_val.sv_wand_teleport_away),
+        Rod => borg_zap_rod(st, st.item_val.sv_rod_teleport_other),
+    }) {
         /* Use target */
         borg_keypress(st, key(b'5'));
 
