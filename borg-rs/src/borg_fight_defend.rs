@@ -80,6 +80,8 @@ use crate::track_r::combat::{
 use crate::track_r::defensive_wards::{Check as WardCheck, Score as WardScore};
 use crate::track_r::{defensive_ward_check as check_ward, defensive_ward_score as score_ward};
 use crate::track_r::effects::{observe_combat_scores, Effect, OrderedPairs};
+use crate::track_r::emergency_defence::{Check as EmergencyDefence, Projection as EmergencyProjection};
+use crate::track_r::{emergency_defence_check as check_emergency_defence, emergency_defence_projection};
 use crate::track_r::teleport_other::{Check as TeleOther, Source as TeleOtherSource, Sources as TeleOtherSources};
 use crate::track_r::{teleport_other_check as check_tele_other, teleport_other_failure, teleport_other_sources};
 
@@ -2051,7 +2053,6 @@ fn borg_defend_aux_genocide_nasties(st: &mut BorgState, p1: i32) -> i32 {
 
 /// Earthquake, priest and mage spells (`borg_defend_aux_earthquake`).
 fn borg_defend_aux_earthquake(st: &mut BorgState, p1: i32) -> i32 {
-    let mut p2 = 9999;
     let mut threat_count = 0;
 
     /* Cast the spell */
@@ -2068,7 +2069,7 @@ fn borg_defend_aux_earthquake(st: &mut BorgState, p1: i32) -> i32 {
             || borg_activate_item(st, st.act.earthquakes)
         {
             /* other spells don't need aim */
-            return p2;
+            return 9999;
         }
     }
 
@@ -2087,7 +2088,12 @@ fn borg_defend_aux_earthquake(st: &mut BorgState, p1: i32) -> i32 {
     }
 
     /* See if he is in real danger or fighting summoner*/
-    if p1 < avoid(st) * 6 / 10 && !st.borg.near.summoner {
+    let avoidance = avoid(st);
+    let summoner = st.borg.near.summoner;
+    if !check_emergency_defence(
+        EmergencyDefence::QuakeDanger { danger: p1, avoidance, summoner },
+        !(p1 < avoidance * 6 / 10 && !summoner),
+    ) {
         return 0;
     }
 
@@ -2107,12 +2113,13 @@ fn borg_defend_aux_earthquake(st: &mut BorgState, p1: i32) -> i32 {
 
     /* Real danger? */
     let a = avoid(st);
-    if threat_count >= 4 && p1 > a * 7 / 10 {
-        p2 = p1 / 3;
-    }
-    if threat_count == 3 && p1 > a * 7 / 10 {
-        p2 = p1 * 6 / 10;
-    }
+    let native = if threat_count >= 4 && p1 > a * 7 / 10 { p1 / 3 }
+        else if threat_count == 3 && p1 > a * 7 / 10 { p1 * 6 / 10 }
+        else { 9999 };
+    let p2 = emergency_defence_projection(
+        EmergencyProjection::Quake { danger: p1, avoidance: a, threats: threat_count },
+        native,
+    );
 
     if improves(st, p1, p2, 5) {
         /* Simulation */
@@ -2127,7 +2134,6 @@ fn borg_defend_aux_earthquake(st: &mut BorgState, p1: i32) -> i32 {
 /// corner, so kill everything (`borg_defend_aux_destruction`).
 fn borg_defend_aux_destruction(st: &mut BorgState, p1: i32) -> i32 {
     let mut spell = false;
-    let mut real_danger = false;
 
     /* Cant when screwed */
     if screwed(st) {
@@ -2158,14 +2164,12 @@ fn borg_defend_aux_destruction(st: &mut BorgState, p1: i32) -> i32 {
 
     /* See if he is in real danger */
     let a = avoid(st);
-    if p1 > a {
-        real_danger = true;
-    }
-    if p1 > a * 8 / 10 && tr(st, BI_CDEPTH) >= 90 && tr(st, BI_CURHP) <= 300 {
-        real_danger = true;
-    }
-
-    if !real_danger {
+    let danger_in_depth = p1 > a * 8 / 10;
+    let deep_and_wounded = danger_in_depth && tr(st, BI_CDEPTH) >= 90 && tr(st, BI_CURHP) <= 300;
+    if !check_emergency_defence(
+        EmergencyDefence::DestructionDanger { danger: p1, avoidance: a, deep_and_wounded },
+        p1 > a || deep_and_wounded,
+    ) {
         return 0;
     }
 
@@ -2203,8 +2207,12 @@ fn borg_defend_aux_destruction(st: &mut BorgState, p1: i32) -> i32 {
     }
 
     /* Special check for super danger--no fail check */
-    if (p1 > (a * 4) || (p1 > a && tr(st, BI_CURHP) <= 150))
-        && borg_equips_staff_fail(st, st.item_val.sv_staff_destruction)
+    let desperate = p1 > a * 4;
+    let low_hp = !desperate && p1 > a && tr(st, BI_CURHP) <= 150;
+    if check_emergency_defence(
+        EmergencyDefence::DestructionStaff { danger: p1, avoidance: a, low_hp },
+        desperate || low_hp,
+    ) && borg_equips_staff_fail(st, st.item_val.sv_staff_destruction)
     {
         spell = true;
     }
@@ -2213,19 +2221,13 @@ fn borg_defend_aux_destruction(st: &mut BorgState, p1: i32) -> i32 {
         return 0;
     }
 
-    /* What effect is there? */
-    let p2 = 0;
-
-    /* value is d */
-    let mut d = p1 - p2;
-
-    /* Try not to cast this against uniques */
-    if st.borg.near.unique <= 2 && p1 < a * 2 {
-        d = 0;
-    }
-    if st.borg.near.unique >= 10 {
-        d = 0;
-    }
+    /* Try not to use destruction against uniques. */
+    let unique = i32::from(st.borg.near.unique);
+    let native = if (unique <= 2 && p1 < a * 2) || unique >= 10 { 0 } else { p1 };
+    let d = emergency_defence_projection(
+        EmergencyProjection::Destruction { danger: p1, avoidance: a, unique },
+        native,
+    );
 
     /* Simulation */
     if simulating(st) {
@@ -2251,7 +2253,10 @@ fn borg_defend_aux_teleportlevel(st: &mut BorgState, p1: i32) -> i32 {
     }
 
     /* See if he is in real danger */
-    if p1 < avoid(st) * 2 {
+    let avoidance = avoid(st);
+    if !check_emergency_defence(
+        EmergencyDefence::LevelDanger { danger: p1, avoidance }, p1 >= avoidance * 2,
+    ) {
         return 0;
     }
 
@@ -2284,7 +2289,13 @@ fn borg_defend_aux_teleportlevel(st: &mut BorgState, p1: i32) -> i32 {
     }
 
     /* Try not to cast this against special uniques */
-    if st.borg.near.morgoth || (st.borg.near.unique >= 1 && st.borg.status.anti_summon) {
+    let morgoth = st.borg.near.morgoth;
+    let unique = i32::from(st.borg.near.unique);
+    let anti_summon = st.borg.status.anti_summon;
+    if !check_emergency_defence(
+        EmergencyDefence::LevelUnique { morgoth, unique, anti_summon },
+        !(morgoth || (unique >= 1 && anti_summon)),
+    ) {
         return 0;
     }
 
