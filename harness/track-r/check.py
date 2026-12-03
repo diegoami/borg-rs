@@ -36,7 +36,7 @@ ENTRIES = (
     "special_spell_threat", "stair_rule", "back_away_danger", "back_away_tie", "critical_escape", "standard_escape", "retreat_route", "threat_speed",
     "combat_healing", "combat_condition_check", "combat_injury_check", "combat_injury_recipe", "healing_band", "healing_methods",
     "questor_stat_drains", "questor_healing_check", "questor_healing_order", "combat_healing_roll", "combat_cure", "threat_pressure", "caution_goal", "caution_response", "attack_selection", "defence_selection", "spell_attack_check", "spell_attack_profile", "spell_attack_failure", "defensive_ward_check", "defensive_ward_score", "reactive_blessing", "reactive_speed_projection", "reactive_speed_use", "physical_defence_check", "physical_buff_result", "physical_berserk_order", "resistance_defence_sources", "resistance_defence_projection", "melee_score", "melee_target",
-    "melee_damage", "melee_hit", "melee_priority", "projectile_damage", "ranged_target", "ammo_choice", "spell_cost",
+    "melee_damage", "melee_hit", "melee_priority", "projectile_damage", "projectile_priority", "ranged_target", "ammo_choice", "spell_cost",
     "defence_failure", "defence_improvement", "defence_window", "resistance_projection", "attack_wait", "attack_wait_effects", "attack_roll",
     "device_failure", "device_readiness", "device_attack_check", "device_attack_score", "activation_match", "pack_slot", "wear_preference", "wear_selection_check", "backup_swap",
     "trade_quantity", "store_price", "trade_preference", "buying_strategy", "buying_strategy_check", "trade_keys",

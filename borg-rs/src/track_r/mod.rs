@@ -230,6 +230,7 @@ enum Entry {
     MeleeHit,
     MeleePriority,
     ProjectileDamage,
+    ProjectilePriority,
     RangedTarget,
     AmmoChoice,
     SpellCost,
@@ -529,6 +530,7 @@ const ENTRIES: &[Entry] = &[
     Entry::MeleeHit,
     Entry::MeleePriority,
     Entry::ProjectileDamage,
+    Entry::ProjectilePriority,
     Entry::RangedTarget,
     Entry::AmmoChoice,
     Entry::SpellCost,
@@ -830,6 +832,7 @@ impl Entry {
             Self::MeleeHit => "melee_hit",
             Self::MeleePriority => "melee_priority",
             Self::ProjectileDamage => "projectile_damage",
+            Self::ProjectilePriority => "projectile_priority",
             Self::RangedTarget => "ranged_target",
             Self::AmmoChoice => "ammo_choice",
             Self::SpellCost => "spell_cost",
@@ -3008,4 +3011,8 @@ pub(crate) fn defensive_ward_check(input: defensive_wards::Check, native: bool) 
 
 pub(crate) fn defensive_ward_score(input: defensive_wards::Score, native: i32) -> i32 {
     decide(Entry::DefensiveWardScore, native, || input.adjusted(), || format!("\"{input:?}\""))
+}
+
+pub(crate) fn projectile_priority(input: combat::ProjectilePriority, native: fn(combat::ProjectilePriority) -> i32) -> i32 {
+    decide(Entry::ProjectilePriority, native(input), || input.adjusted(), || format!("\"{input:?}\""))
 }

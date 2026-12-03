@@ -65,7 +65,7 @@ use crate::headers::z_type_h::loc;
 use crate::state::BorgState;
 use crate::track_r::combat::{
     AmmoChoice, AttackRoll, AttackWait, CombatChoice, CombatDomain, CombatSelection, MeleeDamage, MeleeHit, MeleePriority,
-    ManaReserves, MeleeScore, MeleeSlays, MeleeTarget, ProjectileRule, RangedTarget, SpellCost,
+    ManaReserves, MeleeScore, MeleeSlays, MeleeTarget, ProjectilePriority, ProjectileRule, RangedTarget, SpellCost,
     WaitDecision, WaitEffect, WaitEffects,
 };
 use crate::track_r::device_attack::{Check as DeviceCheck, Score as DeviceScore};
@@ -1206,60 +1206,46 @@ fn borg_launch_damage_one(st: &mut BorgState, i: i32, mut dam: i32, typ: i32, am
         return dam;
     }
 
-    /* Limit damage to twice maximal hitpoints */
-    if !rf(r, RF_UNIQUE) {
-        // A monster can still be alive at zero HP.
-        dam = dam.min(monster_damage_cap(kill.power));
+    let priority = ProjectilePriority {
+        damage: dam,
+        nonunique_cap: (!rf(r, RF_UNIQUE)).then(|| monster_damage_cap(kill.power)),
+        player_depth: tr(st, BI_CDEPTH),
+        player_level: tr(st, BI_CLEVEL),
+        breeder: rf(r, RF_MULTIPLY),
+        summoner: is_summoner(r, true),
+        questor: rf(r, RF_QUESTOR),
+        conserve_arrow: typ as u32 == BORG_ATTACK_ARROW && !borg_use_missile,
+    };
+    crate::track_r::projectile_priority(priority, native_projectile_priority)
+}
+
+fn native_projectile_priority(input: ProjectilePriority) -> i32 {
+    let mut damage = input.damage;
+    if let Some(cap) = input.nonunique_cap {
+        damage = damage.min(cap);
     }
-
-    /* give a small bonus for whacking a unique */
-    /* this should be just enough to give preference to whacking uniques */
-    if rf(r, RF_UNIQUE) && tr(st, BI_CDEPTH) >= 1 {
-        dam *= 3;
+    if input.nonunique_cap.is_none() && input.player_depth >= 1 {
+        damage *= 3;
     }
-
-    /* Ignore Maggot until later.  Player will chase Maggot
-     * down all across the screen waking up all the monsters.  Then
-     * he is stuck in a compromised situation.
-     */
-    if rf(r, RF_UNIQUE) && tr(st, BI_CDEPTH) == 0 {
-        dam = dam * 2 / 3;
-
-        /* Don't hunt maggot until later */
-        if tr(st, BI_CLEVEL) < 5 {
-            dam = 0;
+    if input.nonunique_cap.is_none() && input.player_depth == 0 {
+        damage = damage * 2 / 3;
+        if input.player_level < 5 {
+            damage = 0;
         }
     }
-
-    /* give a small bonus for whacking a breeder */
-    if rf(r, RF_MULTIPLY) {
-        dam = dam * 3 / 2;
+    if input.breeder {
+        damage = damage * 3 / 2;
     }
-
-    /* Enhance the perceived damage to summoner in order to influence the
-     * choice of targets.
-     */
-    if is_summoner(r, true) {
-        dam += (dam * 3) / 2;
+    if input.summoner {
+        damage += (damage * 3) / 2;
     }
-
-    /*
-     * Apply massive damage bonus to Questor monsters to
-     * encourage borg to strike them.
-     */
-    if rf(r, RF_QUESTOR) {
-        dam += dam * 9;
+    if input.questor {
+        damage += damage * 9;
     }
-
-    /*  Try to conserve missiles.
-     */
-    if typ as u32 == BORG_ATTACK_ARROW && !borg_use_missile {
-        /* set damage to zero, force borg to melee attack */
-        dam = 0;
+    if input.conserve_arrow {
+        damage = 0;
     }
-
-    /* Damage */
-    dam
+    damage
 }
 
 fn native_projectile_damage(rule: ProjectileRule, mut damage: i32) -> i32 {
