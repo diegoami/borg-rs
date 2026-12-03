@@ -77,6 +77,8 @@ use crate::track_r::combat::{
     CombatChoice, CombatDomain, CombatSelection, DefenceFailure, DefenceImprovement, DefenceWindow,
     Resistance, ResistancePlan, ResistanceProfile,
 };
+use crate::track_r::defensive_wards::{Check as WardCheck, Score as WardScore};
+use crate::track_r::{defensive_ward_check as check_ward, defensive_ward_score as score_ward};
 use crate::track_r::effects::{observe_combat_scores, Effect, OrderedPairs};
 
 /// The module's globals (borg-fight-defend.c).
@@ -570,7 +572,7 @@ fn borg_defend_aux_grim_purpose(st: &mut BorgState, mut p1: i32) -> i32 {
     let save_fa = tr(st, BI_FRACT) != 0;
 
     /* already protected */
-    if save_conf && save_fa {
+    if check_ward(WardCheck::GrimCovered { confusion: save_conf, free_action: save_fa }, save_conf && save_fa) {
         return 0;
     }
 
@@ -600,9 +602,10 @@ fn borg_defend_aux_grim_purpose(st: &mut BorgState, mut p1: i32) -> i32 {
     /* if this is an improvement and we may not avoid monster now and */
     /* we may have before */
     if improves(st, p1, p2, 7) {
+        let score = score_ward(WardScore::GrimPurpose { before: p1, after: p2 }, p1 - p2 + 2);
         /* Simulation */
         if simulating(st) {
-            return p1 - p2 + 2;
+            return score;
         }
 
         borg_note(st, "# Attempting to cast Grim Purpose");
@@ -614,7 +617,7 @@ fn borg_defend_aux_grim_purpose(st: &mut BorgState, mut p1: i32) -> i32 {
         }
 
         /* Value */
-        return p1 - p2 + 2;
+        return score;
     }
 
     /* default to can't do it. */
@@ -853,42 +856,24 @@ fn borg_defend_aux_resist_p(st: &mut BorgState, danger: i32) -> i32 {
 
 /// Protection from Evil (`borg_defend_aux_prot_evil`).
 fn borg_defend_aux_prot_evil(st: &mut BorgState, mut p1: i32) -> i32 {
-    let mut pfe_spell = false;
-
-    /* if already protected */
-    if st.borg.temp.prot_from_evil {
-        return 0;
-    }
-
-    /* Cant when screwed */
-    if screwed(st) {
+    let active = st.borg.temp.prot_from_evil;
+    let impaired = !active && screwed(st);
+    if !check_ward(WardCheck::React { active, impaired }, !active && !impaired) {
         return 0;
     }
 
     /* if very scary, do not allow for much chance of fail */
     let fail_allowed = scaled_fail(st, p1, 25, 5, 10);
 
-    if borg_spell_okay_fail(st, PROTECTION_FROM_EVIL, fail_allowed) {
-        pfe_spell = true;
-    }
-
-    if 0 <= borg_slot(st, TV_SCROLL as i32, st.item_val.sv_scroll_protection_from_evil) {
-        pfe_spell = true;
-    }
-
-    if tr(st, BI_ISBLIND) != 0 || tr(st, BI_ISCONFUSED) != 0 || tr(st, BI_ISIMAGE) != 0 {
-        pfe_spell = false;
-    }
-
-    if dark_here(st) {
-        pfe_spell = false;
-    }
-
-    if borg_equips_item(st, st.act.protevil, true) {
-        pfe_spell = true;
-    }
-
-    if !pfe_spell {
+    let spell = borg_spell_okay_fail(st, PROTECTION_FROM_EVIL, fail_allowed);
+    let scroll = borg_slot(st, TV_SCROLL as i32, st.item_val.sv_scroll_protection_from_evil) >= 0;
+    let disoriented = tr(st, BI_ISBLIND) != 0 || tr(st, BI_ISCONFUSED) != 0 || tr(st, BI_ISIMAGE) != 0;
+    let dark = dark_here(st);
+    let activation = borg_equips_item(st, st.act.protevil, true);
+    if !check_ward(
+        WardCheck::EvilMagic { spell, scroll, disoriented, dark, activation },
+        ((spell || scroll) && !disoriented && !dark) || activation,
+    ) {
         return 0;
     }
 
@@ -904,7 +889,11 @@ fn borg_defend_aux_prot_evil(st: &mut BorgState, mut p1: i32) -> i32 {
     /* if this is an improvement and we may not avoid monster now and */
     /* we may have before */
     if improves(st, p1, p2, 7)
-        || (st.core.cfg[BORG_MONEY_SCUM_AMOUNT as usize] >= 1 && tr(st, BI_CDEPTH) == 0)
+        || {
+            let money_goal = st.core.cfg[BORG_MONEY_SCUM_AMOUNT as usize];
+            let depth = tr(st, BI_CDEPTH);
+            check_ward(WardCheck::EvilInTown { money_goal, depth }, money_goal >= 1 && depth == 0)
+        }
     {
         /* Simulation */
         if simulating(st) {
@@ -932,17 +921,14 @@ fn borg_defend_aux_prot_evil(st: &mut BorgState, mut p1: i32) -> i32 {
 
 /// Shield (`borg_defend_aux_shield`).
 fn borg_defend_aux_shield(st: &mut BorgState, p1: i32) -> i32 {
-    /* if already protected */
-    if st.borg.temp.shield {
+    let active = st.borg.temp.shield;
+    let impaired = !active && screwed(st);
+    if !check_ward(WardCheck::React { active, impaired }, !active && !impaired) {
         return 0;
     }
 
-    /* Cant when screwed */
-    if screwed(st) {
-        return 0;
-    }
-
-    if st.borg.has[st.item_val.kv_mush_stoneskin as usize] <= 0
+    let stoneskin = i32::from(st.borg.has[st.item_val.kv_mush_stoneskin as usize]);
+    if !check_ward(WardCheck::ShieldMushroom(stoneskin), stoneskin > 0)
         && !borg_equips_item(st, st.act.shroom_stone, true)
     {
         return 0;
@@ -950,13 +936,15 @@ fn borg_defend_aux_shield(st: &mut BorgState, p1: i32) -> i32 {
 
     /* pretend we are protected and look again */
     st.borg.temp.shield = true;
-    let mut p2 = danger_here(st, true);
+    let danger = danger_here(st, true);
     st.borg.temp.shield = false;
 
     /* slightly enhance the value if fighting a unique */
-    if st.borg.near.unique != 0 {
-        p2 = p2 * 7 / 10;
-    }
+    let unique = st.borg.near.unique != 0;
+    let p2 = score_ward(
+        WardScore::ShieldProjection { danger, unique },
+        if unique { danger * 7 / 10 } else { danger },
+    );
 
     /* if this is an improvement and we may not avoid monster now and */
     /* we may have before */
