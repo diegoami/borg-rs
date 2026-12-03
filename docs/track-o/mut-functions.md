@@ -690,7 +690,7 @@ signature does.
 | borg_trait.rs | `borg_notice_player` |  |  | `Kit::put`, `Kit::take` |
 | borg_trait.rs | `keep_player_marks` | `st.borg.goal`, `st.borg.see_inv`, `st.borg.temp` |  |  |
 | borg_trait.rs | `notice_home_counts` |  |  | `borg_notice_home` |
-| borg_trait.rs | `restoring_refresh` | `st.borg.book_idx`, `st.think.do_spell` |  | `borg_cheat_spells_into`, `keep_player_marks` |
+| borg_trait.rs | `restoring_refresh` |  |  | `Kit::notice`, `Trials::notice` |
 | borg_update.rs | `borg_alloc_detection` | `st.update` |  | `borg_free_detection` |
 | borg_update.rs | `borg_fear_grid` | `st.danger.fear_monsters` |  |  |
 | borg_update.rs | `borg_fear_regional` | `st.borg.need_shift_panel`, `st.danger.fear_region` |  |  |

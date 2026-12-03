@@ -812,22 +812,18 @@ fn keep_player_marks(st: &mut BorgState, trial: &Kit) {
 }
 
 /// What the donor's restoring notice did besides recomputing the traits
-/// (which a converted sequence of trials left as they were): its player
-/// part ([`keep_player_marks`]) and, when a spell refresh is pending
-/// (`do_spell`), the spell cheat on the inventory it examined (`items`, or
-/// the live one), which also clears the request.
+/// (which a converted sequence of trials left as they were): the notice,
+/// run on a copy with the inventory it examined (`items`, or the live one),
+/// hands back the player fields it refreshes ([`keep_player_marks`]: the
+/// recall countdown, the temporary effects, which the equipment part also
+/// sets for an immunity, and the see-invisible timer) and, when a spell
+/// refresh was pending (`do_spell`, which it clears), the book locations.
 fn restoring_refresh(st: &mut BorgState, items: Option<&Vec<crate::borg_item::BorgItem>>) {
     let mut kit = Kit::copy_of(st);
     if let Some(items) = items {
         kit.items.clone_from(items);
     }
-    borg_notice_player_into(st, &mut kit);
-    if st.think.do_spell {
-        borg_cheat_spells_into(st, &mut kit);
-        st.think.do_spell = false;
-        st.borg.book_idx = kit.borg.book_idx;
-    }
-    keep_player_marks(st, &kit);
+    kit.notice(st, true);
 }
 
 /// The end of a sequence of trials, where the donor's restoring notice
