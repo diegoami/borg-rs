@@ -12,6 +12,7 @@ pub(crate) mod caution;
 pub(crate) mod combat;
 pub(crate) mod physical_defence;
 pub(crate) mod reactive_speed;
+pub(crate) mod defensive_wards;
 pub(crate) mod threat_reach;
 pub(crate) mod resistance_defence;
 pub(crate) mod spell_attack;
@@ -211,6 +212,8 @@ enum Entry {
     ReactiveBlessing,
     ReactiveSpeedProjection,
     ReactiveSpeedUse,
+    DefensiveWardCheck,
+    DefensiveWardScore,
     ResistanceDefenceSources,
     ResistanceDefenceProjection,
     SpellAttackCheck,
@@ -508,6 +511,8 @@ const ENTRIES: &[Entry] = &[
     Entry::ReactiveBlessing,
     Entry::ReactiveSpeedProjection,
     Entry::ReactiveSpeedUse,
+    Entry::DefensiveWardCheck,
+    Entry::DefensiveWardScore,
     Entry::ResistanceDefenceSources,
     Entry::ResistanceDefenceProjection,
     Entry::SpellAttackCheck,
@@ -807,6 +812,8 @@ impl Entry {
             Self::ReactiveBlessing => "reactive_blessing",
             Self::ReactiveSpeedProjection => "reactive_speed_projection",
             Self::ReactiveSpeedUse => "reactive_speed_use",
+            Self::DefensiveWardCheck => "defensive_ward_check",
+            Self::DefensiveWardScore => "defensive_ward_score",
             Self::ResistanceDefenceSources => "resistance_defence_sources",
             Self::ResistanceDefenceProjection => "resistance_defence_projection",
             Self::SpellAttackCheck => "spell_attack_check",
@@ -2992,4 +2999,12 @@ pub(crate) fn threat_reach(input: threat_reach::Reach, native: bool) -> bool {
 
 pub(crate) fn threat_reach_adjustment(input: threat_reach::Adjustment, native: i32) -> i32 {
     decide(Entry::ThreatReachAdjustment, native, || input.adjusted(), || format!("\"{input:?}\""))
+}
+
+pub(crate) fn defensive_ward_check(input: defensive_wards::Check, native: bool) -> bool {
+    decide(Entry::DefensiveWardCheck, native, || input.matches(), || format!("\"{input:?}\""))
+}
+
+pub(crate) fn defensive_ward_score(input: defensive_wards::Score, native: i32) -> i32 {
+    decide(Entry::DefensiveWardScore, native, || input.adjusted(), || format!("\"{input:?}\""))
 }
