@@ -49,7 +49,7 @@ use crate::state::BorgState;
 use crate::track_r;
 use crate::track_r::item_maintenance::{Action, Check, IdentifyScore, Plan, Selection, Stage, UnknownKind};
 use crate::track_r::effects::{Effect, RingChange};
-use crate::track_r::best_equipment::{Check as BestEquipmentCheck, NO_SLOT};
+use crate::track_r::best_equipment::{Check as BestEquipmentCheck, Movement, Step as BestStep, NO_SLOT};
 use crate::track_r::equipment::{BackupSwap, WearPreference, WearTarget};
 use crate::track_r::rings::{Check as RingCheck, Fingers, Swap as RingSwap};
 use crate::track_r::wear_recharge::{Action as RechargeAction, Candidate as RechargeCandidate, REST_TURNS};
@@ -1148,134 +1148,136 @@ fn equip_slots_max() -> usize {
 /// (`borg_one_step_wearing_best`). The `skipping` counter is set once,
 /// before the loop (better-borg-c milestone7 patch 0075).
 fn borg_one_step_wearing_best(st: &mut BorgState, skip: i32) -> bool {
-    let mut item_num: usize = 0;
-
+    let mut item_num = 0;
     if st.borg.goal.best_item.is_empty() {
         return false;
     }
 
-    /* skip some if there are issues with full inventory */
-    let mut skipping = skip;
-
-    /* find a change */
+    let mut remaining = skip;
     loop {
-        let b = st.borg.goal.best_item[item_num];
-        if b.tval != 0 || b.pval != 0 || b.sval != 0 {
-            if skipping != 0 {
-                item_num += 1;
-                skipping -= 1;
-
-                /* skipping the last item means we need to make room */
-                /* before continuing */
-                if item_num >= equip_slots_max() {
-                    return false;
-                }
-
-                continue;
-            }
-
+        let item = st.borg.goal.best_item[item_num];
+        let change = item.tval != 0 || item.pval != 0 || item.sval != 0;
+        if track_r::best_equipment_next(
+            BestStep::Select { change, remaining },
+            change && remaining == 0,
+        ) {
             break;
         }
-
         item_num += 1;
+        if change {
+            remaining -= 1;
+        }
         if item_num >= equip_slots_max() {
-            borg_clear_best(st);
-
-            /* If we aren't skipping we have done our best optimization.  */
-            /* if we are skipping and got to the end, we probably need */
-            /*  to start over */
-            if skip == 0 {
-                st.borg.goal.do_best = false;
+            if !track_r::best_equipment_next(BestStep::RetainPending { skipped_last: change }, change) {
+                borg_clear_best(st);
+                if skip == 0 {
+                    st.borg.goal.do_best = false;
+                }
             }
-
             return false;
         }
     }
 
-    /* Extract the slot */
     let slot = i32::from(borg_best_stuff_order(item_num as i32));
     let want = st.borg.goal.best_item[item_num];
+    // Re-find the item because previous moves may have reordered the lists.
     let matches = |item: &borg_item| {
-        item.pval == want.pval && item.tval == want.tval && item.sval == want.sval
+        let item = (item.pval, item.tval, item.sval);
+        let wanted = (want.pval, want.tval, want.sval);
+        track_r::best_equipment_next(BestStep::Match { item, wanted }, item == wanted)
     };
 
-    /* if the item is a home item to be worn, */
-    /*  * drop any item you already have in the slot */
-    /*  * if the slot is empty, pick up the item and mark */
-    /*    as not in the home */
-    /* if the item is not a home item to be worn, */
-    /*      it is an inventory item.  */
-    /*  * take off any item you already have in the slot */
-    /*  * if the slot is empty, wear the item */
-    /* NOTE that items need to be found again because they could have */
-    /*   moved slots since other objects are being taken off and dropped */
-    /*   into inventory and the home*/
-    if want.home {
-        /* if wearing an item in that slot, drop it */
-        if st.items.items[slot as usize].iqty != 0 {
-            /* if we can't drop an item into the home try the next change */
+    let occupied = st.items.items[slot as usize].iqty != 0;
+    let native = if want.home {
+        if occupied { Movement::StoreCurrent } else { Movement::FetchHome }
+    } else if occupied {
+        Movement::RemoveCurrent
+    } else {
+        Movement::Wear
+    };
+    let movement = track_r::best_equipment_move(want.home, occupied, native);
+    let position = track_r::observing().then(|| st.io.queued_position());
+    match movement {
+        Movement::StoreCurrent => {
             if borg_home_full(st) {
                 return borg_one_step_wearing_best(st, skip + 1);
             }
 
-            borg_keypress(st, keycode_t::from(b'd'));
-            borg_keypress(st, keycode_t::from(b'/'));
-            borg_keypress(st, letter(slot - inven_wield()));
-            return true;
+            let command = keycode_t::from(b'd');
+            let prompt = keycode_t::from(b'/');
+            borg_keypress(st, command);
+            borg_keypress(st, prompt);
+            let selection = letter(slot - inven_wield());
+            borg_keypress(st, selection);
+            observe_best_step(st, position, movement, [command, prompt, selection]);
+            true
         }
-
-        /* if we can't get an item from the home, try the next change */
-        if borg_inventory_full(st) {
-            return borg_one_step_wearing_best(st, skip + 1);
-        }
-
-        let n = usize::from(engine::z_info().store_inven_max);
-        for (i, &menu) in SHOP_MENU_ITEMS.iter().enumerate().take(n) {
-            let item = &st.store.shops[BORG_HOME].ware[i];
-
-            if !matches(item) {
-                continue;
-            }
-            let qty = item.iqty;
-
-            /* "Buy" the desired item from the home */
-            borg_keypress(st, menu as i8 as keycode_t);
-            borg_keypress(st, keycode_t::from(b'p'));
-            if qty > 1 {
-                borg_keypress(st, KC_ENTER);
-            }
-
-            st.borg.goal.best_item[item_num].home = false;
-            return true;
-        }
-        crate::borg_think::borg_oops(st, "unable to find item in home");
-    } else {
-        /* if wearing an item in that slot, take it off */
-        if st.items.items[slot as usize].iqty != 0 {
-            /* take off an item because there is no room, try next */
+        Movement::FetchHome => {
             if borg_inventory_full(st) {
                 return borg_one_step_wearing_best(st, skip + 1);
             }
 
-            borg_keypress(st, keycode_t::from(b't'));
-            borg_keypress(st, letter(slot - inven_wield()));
-            return true;
-        }
-        /* (INVEN_TOTAL: the pack and the equipment) */
-        for i in 0..quiver_start() {
-            if !matches(&st.items.items[i as usize]) {
-                continue;
+            let n = usize::from(engine::z_info().store_inven_max);
+            for (i, &menu) in SHOP_MENU_ITEMS.iter().enumerate().take(n) {
+                let item = &st.store.shops[BORG_HOME].ware[i];
+                if !matches(item) {
+                    continue;
+                }
+                let qty = item.iqty;
+                let menu = menu as i8 as keycode_t;
+                let take = keycode_t::from(b'p');
+                borg_keypress(st, menu);
+                borg_keypress(st, take);
+                if qty > 1 {
+                    borg_keypress(st, KC_ENTER);
+                }
+
+                st.borg.goal.best_item[item_num].home = false;
+                let keys = [menu, take].into_iter().chain((qty > 1).then_some(KC_ENTER));
+                observe_best_step(st, position, movement, keys);
+                return true;
             }
-            borg_keypress(st, keycode_t::from(b'w'));
-            borg_keypress(st, letter(i));
-
-            st.borg.goal.best_item[item_num] = BorgBest::default();
-            return true;
+            crate::borg_think::borg_oops(st, "unable to find item in home");
+            false
         }
-        crate::borg_think::borg_oops(st, "unable to find item in inventory");
-    }
+        Movement::RemoveCurrent => {
+            if borg_inventory_full(st) {
+                return borg_one_step_wearing_best(st, skip + 1);
+            }
 
-    false
+            let command = keycode_t::from(b't');
+            borg_keypress(st, command);
+            let selection = letter(slot - inven_wield());
+            borg_keypress(st, selection);
+            observe_best_step(st, position, movement, [command, selection]);
+            true
+        }
+        Movement::Wear => {
+            for i in 0..quiver_start() {
+                if !matches(&st.items.items[i as usize]) {
+                    continue;
+                }
+                let command = keycode_t::from(b'w');
+                borg_keypress(st, command);
+                let selection = letter(i);
+                borg_keypress(st, selection);
+                st.borg.goal.best_item[item_num] = BorgBest::default();
+                observe_best_step(st, position, movement, [command, selection]);
+                return true;
+            }
+            crate::borg_think::borg_oops(st, "unable to find item in inventory");
+            false
+        }
+    }
+}
+
+fn observe_best_step(
+    st: &BorgState, position: Option<usize>, movement: Movement, keys: impl IntoIterator<Item = keycode_t>,
+) {
+    if let Some(position) = position {
+        let queue_matches = st.io.queued_since(position).eq(keys);
+        track_r::observe(Effect::BestEquipmentStep { movement, queue_matches });
+    }
 }
 
 /// Helper of `borg_best_stuff` (`borg_best_stuff_aux`): try every usable

@@ -80,3 +80,51 @@ impl Check {
         }
     }
 }
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Movement {
+    StoreCurrent,
+    FetchHome,
+    RemoveCurrent,
+    Wear,
+}
+
+impl std::fmt::Display for Movement {
+    fn fmt(&self, out: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(out, "\"{self:?}\"")
+    }
+}
+
+pub(crate) fn movement(home: bool, occupied: bool) -> Movement {
+    match (home, occupied) {
+        (true, true) => Movement::StoreCurrent,
+        (true, false) => Movement::FetchHome,
+        (false, true) => Movement::RemoveCurrent,
+        (false, false) => Movement::Wear,
+    }
+}
+
+#[derive(Clone, Copy, Debug)]
+pub(crate) enum Step {
+    Select {
+        change: bool,
+        remaining: i32,
+    },
+    RetainPending {
+        skipped_last: bool,
+    },
+    Match {
+        item: (i16, u8, u8),
+        wanted: (i16, u8, u8),
+    },
+}
+
+impl Step {
+    pub(crate) fn matches(self) -> bool {
+        match self {
+            Self::Select { change, remaining } => change && remaining == 0,
+            Self::RetainPending { skipped_last } => skipped_last,
+            Self::Match { item, wanted } => item == wanted,
+        }
+    }
+}
