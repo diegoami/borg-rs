@@ -3881,6 +3881,30 @@ pub fn borg_calculate_attack_effectiveness(st: &mut BorgState, attack_type: i32)
         };
     }
 
+    if let Some(profile) = crate::track_r::attack_profiles::fixed_spell(attack_type as u32) {
+        use crate::track_r::attack_profiles::SpellProjection;
+
+        let effect = profile.effect as i32;
+        return match profile.projection {
+            SpellProjection::Aimed { radius } => {
+                borg_attack_aux_spell_bolt(st, profile.spell, radius, profile.damage, effect, mr, false)
+            }
+            SpellProjection::Dispel => borg_attack_aux_spell_dispel(st, profile.spell, profile.damage, effect),
+        };
+    }
+    if let Some(profile) = crate::track_r::attack_profiles::selectable_breath(attack_type as u32, &iv, &act) {
+        use crate::track_r::attack_profiles::BreathSource;
+
+        return best_of(st, profile.effects, |st, effect, selection| match profile.source {
+            BreathSource::Activation(id) => {
+                borg_attack_aux_activation(st, id, profile.radius, profile.damage, effect, true, selection)
+            }
+            BreathSource::DragonArmour(sval) => {
+                borg_attack_aux_dragon(st, sval, profile.radius, profile.damage, effect, selection)
+            }
+        });
+    }
+
     /* Remaining context-dependent device and spell routes. */
     let activation = |st: &mut BorgState, a: i32, rad: i32, dam: i32, typ: u32, aim: bool| {
         borg_attack_aux_activation(st, a, rad, dam, typ as i32, aim, -1)
@@ -3909,14 +3933,6 @@ pub fn borg_calculate_attack_effectiveness(st: &mut BorgState, attack_type: i32)
         /* Object attack */
         BF_OBJECT => borg_attack_aux_object(st),
 
-        /* Spell -- slow monster */
-        BF_SPELL_SLOW_MONSTER => bolt(st, SLOW_MONSTER, 0, 10, BORG_ATTACK_OLD_SLOW, mr),
-
-        /* Spell -- confuse monster */
-        BF_SPELL_CONFUSE_MONSTER => bolt(st, CONFUSE_MONSTER, 0, 10, BORG_ATTACK_OLD_CONF, mr),
-
-        BF_SPELL_SLEEP_III => dispel(st, MASS_SLEEP, 10, BORG_ATTACK_OLD_SLEEP),
-
         /* Spell -- magic missile */
         BF_SPELL_MAGIC_MISSILE => {
             bolt(st, MAGIC_MISSILE, 0, estimate(Estimate::MagicMissile, ((((cl - 1) / 5) + 3) * (4 + 1)) / 2), BORG_ATTACK_MISSILE, mr)
@@ -3934,12 +3950,6 @@ pub fn borg_calculate_attack_effectiveness(st: &mut BorgState, attack_type: i32)
 
         /* Spell -- cold bolt */
         BF_SPELL_COLD_BOLT => bolt(st, FROST_BOLT, 0, estimate(Estimate::FrostBolt, ((((cl - 5) / 3) + 6) * (8 + 1)) / 2), BORG_ATTACK_COLD, mr),
-
-        /* Spell -- kill wall */
-        BF_SPELL_STONE_TO_MUD => bolt(st, TURN_STONE_TO_MUD, 0, 20 + (30 / 2), BORG_ATTACK_KILL_WALL, mr),
-
-        /* Spell -- light beam */
-        BF_SPELL_LIGHT_BEAM => bolt(st, SPEAR_OF_LIGHT, -1, 6 * (8 + 1) / 2, BORG_ATTACK_LIGHT_WEAK, mr),
 
         /* Spell -- stinking cloud */
         BF_SPELL_STINK_CLOUD => bolt(st, STINKING_CLOUD, 2, estimate(Estimate::StinkingCloud, 10 + (cl / 2)), BORG_ATTACK_POIS, mr),
@@ -3977,11 +3987,6 @@ pub fn borg_calculate_attack_effectiveness(st: &mut BorgState, attack_type: i32)
             mr,
         ),
 
-        /* Prayer -- blind creature */
-        /* Frighten is a fear effect; scoring it as confusion made the
-         * Borg expect a confused monster where the game applies fear. */
-        BF_SPELL_BLIND_CREATURE => bolt(st, FRIGHTEN, 0, 10, BORG_ATTACK_TURN_ALL, mr),
-
         /* Druid - Trance */
         BF_SPELL_TRANCE => borg_attack_aux_trance(st),
 
@@ -3990,9 +3995,6 @@ pub fn borg_calculate_attack_effectiveness(st: &mut BorgState, attack_type: i32)
 
         /* Prayer -- Dispel Evil */
         BF_PRAYER_DISP_EVIL => dispel(st, DISPEL_EVIL, estimate(Estimate::DispelEvil, ((cl * 5) + 1) / 2), BORG_ATTACK_DISP_EVIL),
-
-        /* Prayer -- Dispel Undead */
-        BF_PRAYER_DISP_SPIRITS => dispel(st, BANISH_SPIRITS, 100, BORG_ATTACK_DISP_SPIRITS),
 
         /* Prayer -- Banishment (teleport evil away)*/
         /* This is a defense spell:  done in borg_defense() */
@@ -4163,54 +4165,6 @@ pub fn borg_calculate_attack_effectiveness(st: &mut BorgState, attack_type: i32)
              * dispel, not a single-target bolt. */
             activation(st, act.staff_holy, 10, dam, BORG_ATTACK_DISP_EVIL, false)
         }
-
-        BF_ACT_DRAGON_MULTIHUED => best_of(
-            st,
-            &[BORG_ATTACK_ELEC, BORG_ATTACK_COLD, BORG_ATTACK_ACID, BORG_ATTACK_POIS, BORG_ATTACK_FIRE],
-            |st, t, x| borg_attack_aux_activation(st, act.dragon_multihued, 2, 250, t, true, x),
-        ),
-
-        BF_ACT_DRAGON_CHAOS => best_of(st, &[BORG_ATTACK_CHAOS, BORG_ATTACK_DISEN], |st, t, x| {
-            borg_attack_aux_activation(st, act.dragon_chaos, 2, 220, t, true, x)
-        }),
-
-        BF_ACT_DRAGON_LAW => best_of(st, &[BORG_ATTACK_SOUND, BORG_ATTACK_SHARD], |st, t, x| {
-            borg_attack_aux_activation(st, act.dragon_law, 2, 220, t, true, x)
-        }),
-
-        BF_ACT_DRAGON_BALANCE => best_of(
-            st,
-            &[BORG_ATTACK_CHAOS, BORG_ATTACK_DISEN, BORG_ATTACK_SOUND, BORG_ATTACK_SHARD],
-            |st, t, x| borg_attack_aux_activation(st, act.dragon_balance, 2, 250, t, true, x),
-        ),
-
-        BF_ACT_DRAGON_SHINING => best_of(st, &[BORG_ATTACK_LIGHT, BORG_ATTACK_DARK], |st, t, x| {
-            borg_attack_aux_activation(st, act.dragon_shining, 2, 200, t, true, x)
-        }),
-
-        BF_DRAGON_MULTIHUED => best_of(
-            st,
-            &[BORG_ATTACK_ELEC, BORG_ATTACK_COLD, BORG_ATTACK_ACID, BORG_ATTACK_POIS, BORG_ATTACK_FIRE],
-            |st, t, x| borg_attack_aux_dragon(st, iv.sv_dragon_multihued, 20, 250, t, x),
-        ),
-
-        BF_DRAGON_CHAOS => best_of(st, &[BORG_ATTACK_CHAOS, BORG_ATTACK_DISEN], |st, t, x| {
-            borg_attack_aux_dragon(st, iv.sv_dragon_chaos, 20, 220, t, x)
-        }),
-
-        BF_DRAGON_LAW => best_of(st, &[BORG_ATTACK_SOUND, BORG_ATTACK_SHARD], |st, t, x| {
-            borg_attack_aux_dragon(st, iv.sv_dragon_law, 20, 220, t, x)
-        }),
-
-        BF_DRAGON_BALANCE => best_of(
-            st,
-            &[BORG_ATTACK_CHAOS, BORG_ATTACK_DISEN, BORG_ATTACK_SOUND, BORG_ATTACK_SHARD],
-            |st, t, x| borg_attack_aux_dragon(st, iv.sv_dragon_balance, 20, 250, t, x),
-        ),
-
-        BF_DRAGON_SHINING => best_of(st, &[BORG_ATTACK_LIGHT, BORG_ATTACK_DARK], |st, t, x| {
-            borg_attack_aux_dragon(st, iv.sv_dragon_shining, 20, 200, t, x)
-        }),
 
         /* Oops */
         _ => 0,
