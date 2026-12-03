@@ -65,6 +65,7 @@ ENTRIES = (
     "glyph_flow_check", "glyph_center", "glyph_rim", "glyph_methods",
     "local_direction", "local_shop_entry", "shoot_scoot_check",
     "detection_eligibility", "detection_order", "detection_needed", "detection_sources",
+    "trip_check", "trip_decision", "trip_heading",
     "live_town_check", "live_town_visit", "live_town_destination", "live_town_transaction", "live_town_dispatch",
     "targeted_escape_check",
     "wear_recharge_candidate", "wear_recharge_action",
@@ -95,7 +96,7 @@ SAVED_COVERAGE = frozenset({
 })
 TWITCHY_COVERAGE = ("twitchy_methods", "twitchy_draw", "twitchy_cell", "twitchy_move")
 GLYPH_COVERAGE = ("glyph_flow_check", "glyph_center", "glyph_rim", "glyph_methods")
-OPTIONAL_DUNGEON_COVERAGE = frozenset({"money_rest", "money_movement", "excavation_plan", "ring_score", "live_town_visit", "live_town_destination", "live_town_transaction", "live_town_dispatch", *TWITCHY_COVERAGE, *GLYPH_COVERAGE})
+OPTIONAL_DUNGEON_COVERAGE = frozenset({"money_rest", "money_movement", "excavation_plan", "ring_score", "trip_decision", "trip_heading", "live_town_visit", "live_town_destination", "live_town_transaction", "live_town_dispatch", *TWITCHY_COVERAGE, *GLYPH_COVERAGE})
 FORMULA_COVERAGE = frozenset({"formula_adjustments", "book_power"})
 MONEY_COVERAGE = frozenset({"money_rest", "money_movement"})
 ZOO_COVERAGE = frozenset({"back_away_tie", "town_departure", "stair_scumming", "bravery_fallback",
@@ -426,7 +427,7 @@ def effect_receipt(path, policy_calls):
                            "secret_door_flow_attempt", "secret_door_flow_commit", "secret_door_search",
                            "twitchy_direction", "twitchy_keys", "twitchy_rest", "twitchy_move",
                            "glyph_created", "glyph_flow_attempt", "glyph_flow_commit", "shop_reentry",
-                           "live_town_destination", "live_town_disabled", "live_town_confirmed_home", "live_town_confirmed_purchase",
+                           "trip_decision", "live_town_destination", "live_town_disabled", "live_town_confirmed_home", "live_town_confirmed_purchase",
                            "live_town_confirmed_sale", "live_town_rejected_home", "live_town_rejected_purchase",
                            "live_town_rejected_sale", "live_town_store", "live_town_drop", "targeted_escape", "wear_recharge_Rest", "wear_recharge_WearAndRest",
                            "ring_trial", "ring_swap_trial", "ring_change_Loose", "ring_change_Tight", "ring_change_Wear",
@@ -732,6 +733,13 @@ def effect_receipt(path, policy_calls):
                         or move[0]["step"] != move[2]["step"]):
                     raise ValueError(f"{path}: invalid caution movement effect order")
                 counts[kind] += 1
+            elif kind == "trip_decision":
+                target = event["target"]
+                if (type(target) is not int or not 1 <= target <= 127
+                        or event["action"] not in ("continue", "descend", "ascend", "return")
+                        or type(event.get("applied")) is not bool):
+                    raise ValueError(f"{path}: invalid trip decision")
+                counts[kind] += int(event["applied"])
             elif kind == "live_town_disabled":
                 counts[kind] += 1
             elif kind == "live_town_settlement":
@@ -1368,6 +1376,7 @@ def main():
     suite.add_argument("--saved-controls", action="store_true", help="replay living saves and deep fixtures from the donor")
     suite.add_argument("--formula-controls", action="store_true", help="replay with opt-in formula power")
     suite.add_argument("--money-control", action="store_true", help="replay with opt-in town money scumming")
+    suite.add_argument("--trip-control", action="store_true", help="replay the opt-in dungeon trip policy")
     suite.add_argument("--town-control", choices=("live", "no-stores"),
                        help="replay the opt-in town planner with stores enabled or disabled")
     suite.add_argument("--vault-control", action="store_true", help="rebuild both stages for a positive vault excavation")
@@ -1409,6 +1418,12 @@ def main():
             cases = {"money-warrior": (42, 0, 0, 100000)}
             paths, outcomes, planned = configured_controls(builds, output, args.jobs, cases,
                 "menu,cheat,borg_money_scum_amount=5000", "money_rest")
+        elif args.trip_control:
+            cases = {"trip-warrior": (42, 0, 0, 50000)}
+            paths, outcomes, planned = configured_controls(
+                builds, output, args.jobs, cases, "menu,borg_trip_policy=1", "trip_decision",
+                config_lines=(b"borg_trip_policy = 0",),
+            )
         elif args.town_control:
             disabled = args.town_control == "no-stores"
             cases = {f"town-{args.town_control}-warrior": (42, 0, 0, 50000)}
@@ -1438,6 +1453,8 @@ def main():
             required_entries = FORMULA_COVERAGE
         elif args.money_control:
             required_entries = MONEY_COVERAGE
+        elif args.trip_control:
+            required_entries = ("trip_check", "trip_decision", "trip_heading")
         elif args.town_control:
             required_entries = ["live_town_check", "live_town_visit"]
             if args.town_control == "live":
@@ -1445,6 +1462,8 @@ def main():
         else:
             required_entries = coverage_entries(saved=args.saved_controls, zoo=bool(args.zoo_checkout))
         required_effects = SAVED_EFFECTS if args.saved_controls else ZOO_EFFECTS if args.zoo_checkout else ()
+        if args.trip_control:
+            required_effects = ("trip_decision",)
         if args.town_control == "live":
             required_effects = ("live_town_destination", "live_town_store", "live_town_drop",
                                 "live_town_confirmed_home", "live_town_confirmed_purchase", "live_town_confirmed_sale")

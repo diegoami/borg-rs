@@ -41,6 +41,7 @@ use crate::borg_headers::borg_trait_h::{
     BI_CDEPTH, BI_CLASS, BI_CLEVEL, BI_GOLD, BI_MAXCLEVEL, BI_MAXDEPTH, BI_RECALL,
 };
 use crate::state::BorgState;
+use crate::track_r::{self, effects::Effect, trip_policy::{Check, Heading}};
 
 /// The shallowest depth from which a return reads Word of Recall
 /// (`borg_leave_level` recalls only from depth 5 down).
@@ -228,7 +229,8 @@ pub fn config_error(cfg: &[i32]) -> Option<&'static str> {
 
 /// Is the policy acting (`borg_trip_policy = 1`)?
 pub fn acting(st: &BorgState) -> bool {
-    !st.core.cfg.is_empty() && st.cfg(BORG_TRIP_POLICY) == 1
+    let option = if st.core.cfg.is_empty() { 0 } else { st.cfg(BORG_TRIP_POLICY) };
+    track_r::trip_check(Check::Enabled { option }, option == 1)
 }
 
 /// What the decision reads: what the player knows, nothing hidden.
@@ -386,6 +388,12 @@ pub struct Decision {
     pub reasons: Vec<Reason>,
 }
 
+impl std::fmt::Display for Decision {
+    fn fmt(&self, out: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(out, "\"{self:?}\"")
+    }
+}
+
 impl Decision {
     /// `return via recall: pack(free 1 <= 2) unknown(5 >= 4)`
     pub fn summary(&self) -> String {
@@ -402,7 +410,10 @@ impl Decision {
 
 /// Add a town-return request without changing the inherited depth decisions.
 pub fn apply_return(action: Action, before: (i32, bool)) -> (i32, bool) {
-    if action == Action::Return { (before.0.min(-1), true) } else { before }
+    let input = Heading(before.0, before.1);
+    let native = if action == Action::Return { Heading(before.0.min(-1), true) } else { input };
+    let Heading(direction, rising) = track_r::trip_heading(action, input, native);
+    (direction, rising)
 }
 
 /// The planned depth: the deepest prepared level less the margin, never
@@ -689,7 +700,8 @@ pub fn consult(st: &mut BorgState, sellable: i32) -> Option<Decision> {
     }
     let params = TripParams::of(&st.core.cfg);
     let inputs = observe(st, sellable);
-    let decision = decide(&inputs, &params);
+    let decision = track_r::trip_decision(&inputs, &params, decide(&inputs, &params));
+    track_r::observe(Effect::TripDecision { action: decision.action, target: decision.target, applied: act });
 
     let summary = decision.summary();
     let key = (inputs.depth, st.borg.time.level, summary.clone());
@@ -747,8 +759,14 @@ pub fn record_application(st: &BorgState, decision: &Decision, before: (i32, boo
 /// the C evaluation order (so `borg_count_sell` runs exactly when it did).
 /// This backstop remains active with the trip policy enabled.
 pub fn legacy_sale_hold(st: &mut BorgState) -> bool {
-    legacy_sale_gate(st.borg.tr(BI_CDEPTH), st.borg.tr(BI_CLEVEL), st.borg.tr(BI_GOLD))
-        && crate::borg_store_sell::borg_count_sell(st) >= 13
+    let depth = st.borg.tr(BI_CDEPTH);
+    let level = st.borg.tr(BI_CLEVEL);
+    let gold = st.borg.tr(BI_GOLD);
+    if !track_r::trip_check(Check::SaleGate { depth, level, gold }, legacy_sale_gate(depth, level, gold)) {
+        return false;
+    }
+    let count = crate::borg_store_sell::borg_count_sell(st);
+    track_r::trip_check(Check::Sellable { count }, count >= 13)
 }
 
 /// The part of [`legacy_sale_hold`] before `borg_count_sell`: in the

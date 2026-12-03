@@ -100,6 +100,7 @@ pub(crate) enum Effect {
     BeginCautionGoal { goal: CautionGoal, active: bool },
     CautionGoal { goal: CautionGoal, effect: GoalEffect },
     StairChoice { rule: StairRule, change: StairChange },
+    TripDecision { action: crate::borg_trip::Action, target: i32, applied: bool },
     LiveTownDisabled,
     LiveTownSettlement { kind: super::live_town::Settlement, confirmed: bool },
     LiveTownStore { action: super::live_town::Dispatch, executed: bool },
@@ -337,6 +338,10 @@ impl Effect {
             }
             Self::StairChoice { rule, change } => {
                 writeln!(out, "{{\"event\":\"stair_choice\",\"rule\":\"{rule:?}\",\"change\":{change}}}")
+            }
+            Self::TripDecision { action, target, applied } => {
+                let action = action.name();
+                writeln!(out, "{{\"event\":\"trip_decision\",\"action\":\"{action}\",\"target\":{target},\"applied\":{applied}}}")
             }
             Self::LiveTownDisabled => {
                 writeln!(out, "{{\"event\":\"live_town_disabled\"}}")
