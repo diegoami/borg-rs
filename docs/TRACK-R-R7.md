@@ -94,6 +94,9 @@ and its execution. [R6 issue and pinned replay](https://github.com/diegoami/borg
 
 ## Remaining source work
 
+[Donor source index](TRACK-R-SOURCE.md) links the donor modules to the
+policy, observation and execution inventories.
+
 The checkpoint is a review of the assessment and policy slice above. These
 rows record open work discovered by following its callers. Review the
 classification as part of the checkpoint. The final gate in #193 covers
