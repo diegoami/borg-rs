@@ -19,7 +19,13 @@ def install_fixture(root):
     anchor = '\t/* Sauron must be dead for the depth-100 quest to be reachable. */'
     if s.count(anchor) != 1:
         raise ValueError(f"{p}: missing or ambiguous fixture insertion point")
-    s = s.replace(anchor, '''    if (getenv("BORG_TRACK_R_BAILOUT_FIXTURE")) {
+    s = s.replace(anchor, '''    if (getenv("BORG_TRACK_R_BLEEDING_FIXTURE")) {
+        struct object *potion = object_new();
+        int sval = lookup_sval(TV_POTION, "Cure Serious Wounds");
+        object_prep(potion, lookup_kind(TV_POTION, sval), 1, MINIMISE);
+        fixture_carry(potion, false);
+    }
+    if (getenv("BORG_TRACK_R_BAILOUT_FIXTURE")) {
         struct object *scroll = object_new();
         int sval = lookup_sval(TV_SCROLL, "Teleport Level");
         object_prep(scroll, lookup_kind(TV_SCROLL, sval), 1, MINIMISE);
@@ -113,7 +119,19 @@ def install_fixture(root):
     if s.count(anchor) != 1:
         raise ValueError(f"{p}: missing or ambiguous fixture health initialization")
     s = s.replace(anchor, '''    player->chp = getenv("BORG_TRACK_R_QUESTOR_FIXTURE") ? 550 : player->mhp;
+    if (getenv("BORG_TRACK_R_BLEEDING_FIXTURE")) {
+        player->chp = player->mhp - 1;
+        player_set_timed(player, TMD_CUT, 20, false, false);
+    }
     player->csp = player->msp;''')
+    p.write_text(s)
+
+    p = root / "borg-rs/src/borg_caution.rs"
+    s = p.read_text()
+    anchor = "fn borg_heal(st: &mut BorgState, danger: i32) -> bool {"
+    if s.count(anchor) != 1:
+        raise ValueError(f"{p}: missing or ambiguous fixture healing entry")
+    s = s.replace(anchor, "pub(crate) " + anchor, 1)
     p.write_text(s)
 
     p = root / "borg-rs/src/borg_think_dungeon.rs"
@@ -122,6 +140,15 @@ def install_fixture(root):
     if s.count(anchor) != 1:
         raise ValueError(f"{p}: missing or ambiguous fixture insertion point")
     s = s.replace(anchor, anchor + '''
+    if std::env::var_os("BORG_TRACK_R_BLEEDING_FIXTURE").is_some() {
+        use std::sync::atomic::{AtomicBool, Ordering};
+        static BLEEDING_ATTEMPTED: AtomicBool = AtomicBool::new(false);
+        if st.borg.tr(BI_CDEPTH) != 0 && !BLEEDING_ATTEMPTED.swap(true, Ordering::Relaxed) {
+            let result = crate::borg_caution::borg_heal(st, 0);
+            eprintln!("bleeding-control-result: {result}");
+            if result { return true; }
+        }
+    }
     if std::env::var_os("BORG_TRACK_R_QUESTOR_FIXTURE").is_some() {
         use std::sync::atomic::{AtomicBool, Ordering};
         static QUESTOR_ATTEMPTED: AtomicBool = AtomicBool::new(false);
@@ -339,7 +366,7 @@ def instrument(build, output):
     return replace(build, build_id=identity)
 
 
-def run_fixture(build, output, mode, turns, flags, *options, save_root=None, twitchy=None, glyph=None, light=None, ring=False, targeted_escape=False, bailout=False, hunger=False, questor=False):
+def run_fixture(build, output, mode, turns, flags, *options, save_root=None, twitchy=None, glyph=None, light=None, ring=False, targeted_escape=False, bailout=False, hunger=False, questor=False, bleeding=False, seed=721):
     env = {
         "PATH": os.environ["PATH"], "BORG_IMPL": "rust", "BORG_SHADOW": mode,
         "BORG_TRACK_R_VAULT_FIXTURE": "1", "RUN_TIMEOUT_SECONDS": "120",
@@ -369,10 +396,13 @@ def run_fixture(build, output, mode, turns, flags, *options, save_root=None, twi
     if questor:
         del env["BORG_TRACK_R_VAULT_FIXTURE"]
         env["BORG_TRACK_R_QUESTOR_FIXTURE"] = "1"
+    if bleeding:
+        del env["BORG_TRACK_R_VAULT_FIXTURE"]
+        env["BORG_TRACK_R_BLEEDING_FIXTURE"] = "1"
     if save_root:
         env["SAVE_ROOT"] = str(save_root)
-    cls = "0" if bailout or hunger or questor else "1" if targeted_escape else "2"
-    subprocess.run([build.source / "harness/run.sh", output, "721", "0", cls,
+    cls = "0" if bailout or hunger or questor or bleeding else "1" if targeted_escape else "2"
+    subprocess.run([build.source / "harness/run.sh", output, str(seed), "0", cls,
                     str(turns), flags, "--", *options], env=env, check=True)
     process = json.loads((output / "process.json").read_text())
     binary_sha = build.build_id["binary_sha256"]
@@ -423,7 +453,8 @@ def vault_control(builds, output, diff):
     bailout = bailout_control(builds, output / "bailout", diff)
     hunger = hunger_control(builds, output / "hunger", diff)
     questor = questor_control(builds, output / "questor", diff)
-    return questor and hunger and bailout and escape and ring and light and glyph and twitchy and vault
+    bleeding = bleeding_control(builds, output / "bleeding", diff)
+    return bleeding and questor and hunger and bailout and escape and ring and light and glyph and twitchy and vault
 
 
 def twitchy_controls(builds, output, diff, origin, start, save_hash):
@@ -688,3 +719,38 @@ def questor_control(builds, output, diff):
         outcomes[name][arm] = "completion"
     return comparison(paths, builds, diff, output, outcomes, len(ARMS),
                       ("questor_stat_drains", "questor_healing_check", "questor_healing_order"))
+
+
+def bleeding_control(builds, output, diff):
+    origin = output / "origin"
+    start = run_fixture(builds["native"], origin, "off", 1000, "menu,living-save", "-make-fixture", "5",
+                        bleeding=True, seed=722)
+    if start["stop_reason"] != "fixture" or start["dead"] or start["depth"] != 5 or start["hp"] != start["max_hp"] - 1:
+        raise ValueError("bleeding control did not create the wounded depth-5 save")
+    save_hash = sha(origin / "final.save")
+    (origin / "save-sha256.txt").write_text(save_hash + "\n")
+
+    name = "bleeding-treatment"
+    paths = {name: {arm: output / arm for arm in ARMS}}
+    outcomes = {name: {}}
+    for arm, directory in paths[name].items():
+        result = run_fixture(
+            builds[arm], directory, "off" if arm == "native" else arm, 5000,
+            "menu,keep-load-rng,save=final.save,key-limit=6", "-exact-turns",
+            save_root=origin, bleeding=True, seed=722,
+        )
+        messages = (directory / "messages.log").read_bytes()
+        stderr = (directory / "stderr.log").read_bytes()
+        if (result.get("loaded") is not True or result["loaded_turn"] != start["game_turns"]
+                or result.get("exact_turns") is not True or result["stop_reason"] != "keys"
+                or result["keys"] != 6
+                or read_id(directory / "config.txt").get("save_sha256") != save_hash
+                or stderr.count(b"bleeding-control-result: true\n") != 1
+                or messages.count(b"# Quaffing ") != 1
+                or b"# Quaffing Potion of Cure Serious Wounds." not in messages
+                or messages.count(b"You are no longer bleeding.") != 1):
+            raise ValueError(f"{arm}: expected one successful bleeding treatment from the common save")
+        outcomes[name][arm] = "completion"
+    return comparison(paths, builds, diff, output, outcomes, len(ARMS),
+                      ("combat_injury_check", "combat_injury_recipe"),
+                      required_effects=("bleeding_treatment_roll",))

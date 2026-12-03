@@ -104,6 +104,7 @@ pub(crate) enum Effect {
     RecallAnswer(super::recall::Answer),
     ConfiguredPurchase { learning: bool },
     CriticalPotionRoll { draw: i32 },
+    BleedingTreatmentRoll { draw: i32 },
     CombatConditionRoll { kind: super::combat_conditions::Roll, draw: i32 },
     WearSelectionRoll { draw: i32 },
     LateCautionRoll { kind: super::late_caution::Roll, draw: i32 },
@@ -352,6 +353,9 @@ impl Effect {
             }
             Self::CautionLifecycle { action } => {
                 writeln!(out, "{{\"event\":\"caution_lifecycle\",\"action\":\"{action}\"}}")
+            }
+            Self::BleedingTreatmentRoll { draw } => {
+                writeln!(out, r#"{{"event":"bleeding_treatment_roll","draw":{draw}}}"#)
             }
             Self::CombatConditionRoll { kind, draw } => {
                 writeln!(out, r#"{{"event":"combat_condition_roll","kind":"{kind:?}","draw":{draw}}}"#)

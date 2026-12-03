@@ -25,6 +25,9 @@ pub(crate) enum Activation {
     CureConfusion,
     Satisfy,
     CureSerious,
+    CureLarge,
+    PurgingMushroom,
+    RestoreMana,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -38,6 +41,8 @@ pub(crate) enum Potion {
     Boldness,
     Heroism,
     Berserk,
+    CureCritical,
+    RestoreMana,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -51,10 +56,16 @@ pub(crate) enum Treatment {
     Activate(Activation),
     FastRecoveryMushroom,
     CureMindMushroom,
+    PurgingMushroom,
+    QuaffUnknown,
+    EatUnknown,
+    UseUnknown,
     Cast(borg_spells),
     CastAtHp(borg_spells, i32),
+    CastWithFailure(borg_spells, i32),
     Waybread,
     StaffCuring,
+    StaffCuringUnchecked,
     StaffHealing,
     HungerScroll,
     Quaff(Potion),

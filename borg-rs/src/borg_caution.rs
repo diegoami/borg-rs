@@ -30,7 +30,7 @@ use crate::borg_io::{borg_keypress, borg_note, borg_note_bytes, KC_ENTER};
 use crate::borg_item_use::{
     borg_activate_failure, borg_activate_item, borg_eat, borg_eat_food_any, borg_eat_unknown,
     borg_equips_staff_fail, borg_quaff_crit, borg_quaff_potion, borg_quaff_unknown,
-    borg_read_scroll, borg_read_unknown, borg_use_staff, borg_use_staff_fail, borg_use_unknown,
+    borg_read_scroll, borg_read_unknown, borg_use_staff_fail, borg_use_unknown,
     borg_zap_rod,
 };
 use crate::borg_item_val::borg_lookup_kind;
@@ -65,6 +65,8 @@ use crate::track_r::caution::{
 };
 use crate::track_r::caution_travel::{Check as Travel, FoodMethod, FoodOrder};
 use crate::track_r::caution_travel_check as check_travel;
+use crate::track_r::combat_injury::{Check as Injury, Recipe as InjuryRecipe, Stage as InjuryStage};
+use crate::track_r::combat_injury_check as check_injury;
 use crate::track_r::combat_conditions::{Check as Condition, Roll as ConditionRoll};
 use crate::track_r::combat_condition_check as check_condition;
 use crate::track_r::effects::Effect;
@@ -724,170 +726,139 @@ fn borg_heal(st: &mut BorgState, danger: i32) -> bool {
 
     /*** Cures ***/
 
-    // Dont do these in the middle of a fight, teleport out then try it
-    if danger > avoidance(st) * 2 / 10 {
+    let limit = avoidance(st);
+    if check_injury(Injury::LeaveToEscape { danger, avoidance: limit }, danger > limit * 2 / 10) {
         return false;
     }
 
-    // Cure poison when poisoned
-    // This was moved from borg_caution.
-    if st.borg.tr(BI_ISPOISONED) != 0 && st.borg.tr(BI_CURHP) < st.borg.tr(BI_MAXHP) / 2 {
-        if borg_spell_fail(st, CURE_POISON, 60)
-            || borg_spell_fail(st, HERBAL_CURING, 60)
-            || borg_quaff_potion(st, st.item_val.sv_potion_cure_poison)
-            || borg_activate_item(st, st.act.cure_body)
-            || borg_activate_item(st, st.act.cure_critical)
-            || borg_activate_item(st, st.act.cure_temp)
-            || borg_activate_item(st, st.act.rem_fear_pois)
-            || borg_activate_item(st, st.act.cure_full)
-            || borg_activate_item(st, st.act.cure_full2)
-            || borg_activate_item(st, st.act.cure_nonorlybig)
-            || borg_use_staff(st, st.item_val.sv_staff_curing)
-            || borg_eat(st, TV_MUSHROOM as i32, st.item_val.sv_mush_fast_recovery)
-            || borg_eat(st, TV_MUSHROOM as i32, st.item_val.sv_mush_purging)
-            || borg_activate_item(st, st.act.shroom_purging)
-            // buy time
-            || borg_quaff_crit(st, true)
-            || borg_spell_fail(st, HEALING, 60)
-            || borg_spell_fail(st, HOLY_WORD, 60)
-            || borg_use_staff_fail(st, st.item_val.sv_staff_healing)
-        {
+    let poisoned = st.borg.tr(BI_ISPOISONED) != 0;
+    let (hp, max_hp) = if poisoned {
+        (st.borg.tr(BI_CURHP), st.borg.tr(BI_MAXHP))
+    } else {
+        (0, 0)
+    };
+    if check_injury(
+        Injury::PoisonConcerning { poisoned, hp, max_hp },
+        poisoned && hp < max_hp / 2,
+    ) {
+        if try_injury_treatment(st, InjuryStage::Poison) {
             borg_note(st, "# Curing.");
             return true;
         }
-
-        // attempt to fix mana then poison on next round
         if (borg_spell_legal(st, CURE_POISON) || borg_spell_legal(st, HERBAL_CURING))
-            && (borg_quaff_potion(st, st.item_val.sv_potion_restore_mana)
-                || borg_activate_item(st, st.act.restore_mana))
+            && try_injury_treatment(st, InjuryStage::RestoreMana)
         {
             borg_note(st, "# Curing next round.");
             return true;
         }
     }
 
-    // Cure poison when poisoned CRITICAL CHECK
-    if st.borg.tr(BI_ISPOISONED) != 0
-        && (st.borg.tr(BI_CURHP) < 2 || st.borg.tr(BI_CURHP) < st.borg.tr(BI_MAXHP) / 20)
-    {
-        let sv_mana = st.borg.tr(BI_CURSP);
-
+    if critical_injury(st, BI_ISPOISONED) {
+        let saved = st.borg.tr(BI_CURSP);
         set_cursp(st, st.borg.tr(BI_MAXSP));
-
-        if borg_spell(st, CURE_POISON)
-            || borg_spell(st, HERBAL_CURING)
-            || borg_spell(st, HOLY_WORD)
-            || borg_spell(st, HEALING)
-        {
-            // verify use of spell
-            // borg_keypress('y');
-
-            // Flee!
+        if try_injury_treatment(st, InjuryStage::EmergencyPoison) {
             borg_note(st, "# Emergency Cure Poison! Gasp!!!....");
-
             return true;
         }
-        set_cursp(st, sv_mana);
+        set_cursp(st, saved);
 
-        // Quaff healing pots to buy some time- in this emergency.
-        if borg_quaff_potion(st, st.item_val.sv_potion_cure_light)
-            || borg_quaff_potion(st, st.item_val.sv_potion_cure_serious)
+        if try_injury_treatment(st, InjuryStage::BuyTime)
+            || try_injury_treatment(st, InjuryStage::RestoreMana)
         {
             return true;
         }
-
-        // Try to Restore Mana
-        if borg_quaff_potion(st, st.item_val.sv_potion_restore_mana)
-            || borg_activate_item(st, st.act.restore_mana)
-        {
-            return true;
-        }
-
-        // Emergency check on healing.  Borg_heal has already been checked
-        // but we did not use our ez_heal potions.  All other attempts to
-        // save ourself have failed.  Use the ez_heal if I have it.
-        if st.borg.tr(BI_CURHP) < st.borg.tr(BI_MAXHP) / 20
-            && (borg_quaff_potion(st, st.item_val.sv_potion_star_healing)
-                || borg_quaff_potion(st, st.item_val.sv_potion_life)
-                || borg_quaff_potion(st, st.item_val.sv_potion_healing))
-        {
+        if reserve_injury(st) && try_injury_treatment(st, InjuryStage::PoisonReserve) {
             borg_note(st, "# Healing. Curing section.");
             return true;
         }
-
-        // Quaff unknown potions / eat unknown mushrooms / use unknown
-        // staffs in this emergency.  We might get lucky.
-        if borg_quaff_unknown(st) || borg_eat_unknown(st) || borg_use_unknown(st) {
+        if try_injury_treatment(st, InjuryStage::UnknownItems) {
             return true;
         }
     }
 
-    // Cure wounds when bleeding, also critical check
-    if st.borg.tr(BI_ISCUT) != 0
-        && (st.borg.tr(BI_CURHP) < st.borg.tr(BI_MAXHP) / 3 || engine::randint0(100) < 20)
-        && (borg_quaff_potion(st, st.item_val.sv_potion_cure_serious)
-            || borg_quaff_potion(st, st.item_val.sv_potion_cure_light)
-            || borg_quaff_crit(st, st.borg.tr(BI_CURHP) < 10)
-            || borg_spell(st, MINOR_HEALING)
-            || borg_quaff_potion(st, st.item_val.sv_potion_cure_critical))
-    {
-        return true;
+    if st.borg.tr(BI_ISCUT) != 0 {
+        let hp = st.borg.tr(BI_CURHP);
+        let max_hp = st.borg.tr(BI_MAXHP);
+        let wound_needs_treatment = check_injury(Injury::BleedingLowHp { hp, max_hp }, hp < max_hp / 3);
+        if (wound_needs_treatment || {
+            let draw = engine::randint0(100);
+            crate::track_r::observe(Effect::BleedingTreatmentRoll { draw });
+            check_injury(Injury::BleedingRoll(draw), draw < 20)
+        }) && try_injury_treatment(st, InjuryStage::Bleeding)
+        {
+            return true;
+        }
     }
-    // bleeding and about to die CRITICAL CHECK
-    if st.borg.tr(BI_ISCUT) != 0
-        && (st.borg.tr(BI_CURHP) < 2 || st.borg.tr(BI_CURHP) < st.borg.tr(BI_MAXHP) / 20)
-    {
-        let sv_mana = st.borg.tr(BI_CURSP);
-
+    if critical_injury(st, BI_ISCUT) {
+        let saved = st.borg.tr(BI_CURSP);
         set_cursp(st, st.borg.tr(BI_MAXSP));
 
-        // Quaff healing pots to buy some time- in this emergency.
-        if borg_quaff_potion(st, st.item_val.sv_potion_cure_light)
-            || borg_quaff_potion(st, st.item_val.sv_potion_cure_serious)
+        if try_injury_treatment(st, InjuryStage::BuyTime)
+            || try_injury_treatment(st, InjuryStage::RestoreMana)
         {
             return true;
         }
-
-        // Try to Restore Mana
-        if borg_quaff_potion(st, st.item_val.sv_potion_restore_mana)
-            || borg_activate_item(st, st.act.restore_mana)
-        {
-            return true;
-        }
-
-        // Emergency check on healing.  Borg_heal has already been checked
-        // but we did not use our ez_heal potions.  All other attempts to
-        // save ourselves have failed.  Use the ez_heal if I have it.
-        if st.borg.tr(BI_CURHP) < st.borg.tr(BI_MAXHP) / 20
-            && (borg_quaff_potion(st, st.item_val.sv_potion_healing)
-                || borg_quaff_potion(st, st.item_val.sv_potion_star_healing)
-                || borg_quaff_potion(st, st.item_val.sv_potion_life))
-        {
+        if reserve_injury(st) && try_injury_treatment(st, InjuryStage::BleedingReserve) {
             borg_note(st, "# Healing.  Bleeding.");
             return true;
         }
-
-        // Cast a spell, go into negative mana
         if borg_spell(st, MINOR_HEALING) {
-            // verify use of spell
-            // borg_keypress('y');
-
-            // Flee!
             borg_note(st, "# Emergency Wound Patch! Gasp!!!....");
-
             return true;
         }
-        set_cursp(st, sv_mana);
+        set_cursp(st, saved);
 
-        // Quaff unknown potions / eat unknown mushrooms / use unknown
-        // staffs in this emergency.  We might get lucky.
-        if borg_quaff_unknown(st) || borg_eat_unknown(st) || borg_use_unknown(st) {
+        if try_injury_treatment(st, InjuryStage::UnknownItems) {
             return true;
         }
     }
-
-    // nothing to do
     false
+}
+
+fn critical_injury(st: &BorgState, status: u32) -> bool {
+    let afflicted = st.borg.tr(status) != 0;
+    let hp = if afflicted { st.borg.tr(BI_CURHP) } else { 0 };
+    let max_hp = if afflicted && hp >= 2 { st.borg.tr(BI_MAXHP) } else { 0 };
+    check_injury(
+        Injury::Critical { afflicted, hp, max_hp },
+        afflicted && (hp < 2 || hp < max_hp / 20),
+    )
+}
+
+fn reserve_injury(st: &BorgState) -> bool {
+    let hp = st.borg.tr(BI_CURHP);
+    let max_hp = st.borg.tr(BI_MAXHP);
+    check_injury(Injury::Reserve { hp, max_hp }, hp < max_hp / 20)
+}
+
+fn try_injury_treatment(st: &mut BorgState, stage: InjuryStage) -> bool {
+    use Treatment::*;
+
+    let native = InjuryRecipe(match stage {
+        InjuryStage::Poison => &[
+            CastWithFailure(CURE_POISON, 60), CastWithFailure(HERBAL_CURING, 60),
+            Quaff(Potion::CurePoison), Activate(Activation::CureBody),
+            Activate(Activation::CureCritical), Activate(Activation::CureTemp),
+            Activate(Activation::RemFearPois), Activate(Activation::CureFull),
+            Activate(Activation::CureFull2), Activate(Activation::CureLarge),
+            StaffCuringUnchecked, FastRecoveryMushroom, PurgingMushroom,
+            Activate(Activation::PurgingMushroom), CureCritical { force: true },
+            CastWithFailure(HEALING, 60), CastWithFailure(HOLY_WORD, 60), StaffHealing,
+        ],
+        InjuryStage::RestoreMana => &[Quaff(Potion::RestoreMana), Activate(Activation::RestoreMana)],
+        InjuryStage::EmergencyPoison => &[Cast(CURE_POISON), Cast(HERBAL_CURING), Cast(HOLY_WORD), Cast(HEALING)],
+        InjuryStage::BuyTime => &[Quaff(Potion::CureLight), Quaff(Potion::CureSerious)],
+        InjuryStage::PoisonReserve => &[Quaff(Potion::StarHealing), Quaff(Potion::Life), Quaff(Potion::Healing)],
+        InjuryStage::UnknownItems => &[QuaffUnknown, EatUnknown, UseUnknown],
+        InjuryStage::Bleeding => &[
+            Quaff(Potion::CureSerious), Quaff(Potion::CureLight), CureCriticalBelow(10),
+            Cast(MINOR_HEALING), Quaff(Potion::CureCritical),
+        ],
+        InjuryStage::BleedingReserve => &[Quaff(Potion::Healing), Quaff(Potion::StarHealing), Quaff(Potion::Life)],
+    });
+    crate::track_r::combat_injury_recipe(stage, native).0.iter().copied().any(|method| {
+        crate::borg_recover::apply_treatment(st, method)
+    })
 }
 
 fn combat_condition_draw(kind: ConditionRoll) -> i32 {
