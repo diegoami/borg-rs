@@ -17,7 +17,6 @@
 use crate::borg_execute::{borg_execute, Command};
 use crate::borg_io::{borg_note, borg_note_bytes};
 use crate::borg_magic::{borg_spell, BorgMagic, BORG_MAGIC_OKAY, BORG_MAGIC_TEST};
-use crate::engine;
 use crate::borg_headers::borg_magic_h::{
     COMMAND, CURSE, DECOY, FORCEFUL_BLOW, GLYPH_OF_WARDING, GRONDS_BLOW, LIGHTNING_STRIKE,
     MAIM_FOE, REMOVE_CURSE, SINGLE_COMBAT, TAP_MAGICAL_ENERGY, TAP_UNLIFE, TREMOR,
@@ -108,7 +107,7 @@ pub fn borg_play_magic(st: &mut BorgState, bored: bool) -> bool {
 
     // Must use magic or prayers
     // !FIX !TODO add to borg struct and check that
-    let total_spells = engine::class_total_spells();
+    let total_spells = st.game.class().total_spells;
     if total_spells == 0 {
         return false;
     }

@@ -478,7 +478,7 @@ pub fn borg_drop_junk(st: &mut BorgState) -> bool {
         }
 
         /* dont crush our spell books */
-        if engine::obj_kind_can_browse(item.kind as usize) {
+        if st.game.can_browse(item.kind as usize) {
             continue;
         }
 
@@ -832,7 +832,7 @@ pub fn borg_drop_hole(st: &mut BorgState, desperate: bool) -> bool {
         }
 
         /* don't crush our spell books */
-        if engine::obj_kind_can_browse(item.kind as usize) {
+        if st.game.can_browse(item.kind as usize) {
             continue;
         }
 

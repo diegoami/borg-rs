@@ -284,7 +284,7 @@ impl FormulaEnv for StEnv<'_> {
         borg_findact(self.0, &String::from_utf8_lossy(name))
     }
     fn find_class(&mut self, name: &[u8]) -> i32 {
-        engine::find_class(name)
+        crate::knowledge::find_class(name)
     }
     fn lookup_sval(&mut self, tval: i32, name: &[u8]) -> i32 {
         engine::lookup_sval_bytes(tval, name)
@@ -1134,15 +1134,15 @@ pub fn borg_power_dynamic_as(st: &mut BorgState, me: &Me) -> i32 {
     }
 
     // HUGE HACK need some extra stuff that is hard to make dynamic
-    if crate::borg_magic::borg_spell_stat() > 0 {
-        let chance = i32::from(engine::spell_chance(0));
+    if crate::borg_magic::borg_spell_stat(&st.game) > 0 {
+        let chance = i32::from(st.game.spell_chance(0));
         total = total.wrapping_add((100 - chance).wrapping_mul(100));
     }
 
     // should try to get min fail to 0
     if st.game.has(PF_ZERO_FAIL) {
         // other fail rates
-        if i32::from(engine::spell_chance(0)) < 1 {
+        if i32::from(st.game.spell_chance(0)) < 1 {
             total = total.wrapping_add(30000);
         }
     }
@@ -1194,10 +1194,10 @@ pub fn borg_power_dynamic_as(st: &mut BorgState, me: &Me) -> i32 {
     }
 
     // Determine the weight allowance
-    let max_wgt = engine::class_spell_weight();
+    let max_wgt = st.game.class().spell_weight;
 
     // HACK: Heavy armor hurts magic
-    if crate::borg_magic::borg_can_cast() && (cur_wgt - max_wgt) / 10 > 0 {
+    if crate::borg_magic::borg_can_cast(&st.game) && (cur_wgt - max_wgt) / 10 > 0 {
         let lost = (cur_wgt - max_wgt) / 10;
         // max sp must be calculated in case it changed with the armor
         let mut max_sp = me.borg.tr(BI_SP_ADJ) / 100 + 1;
@@ -1237,7 +1237,7 @@ pub fn borg_power_dynamic_as(st: &mut BorgState, me: &Me) -> i32 {
             continue;
         }
 
-        if engine::class_book_dungeon(book) {
+        if st.game.class().book(book).dungeon {
             // The "hard" books: scan the spells
             for what in 0..9 {
                 let Some((level, power)) = spell_entry(st, book, what) else {

@@ -2871,7 +2871,7 @@ pub fn borg_shoot_scoot_safe(st: &BorgState, emergency: i32, turns: i32, b_p: i3
     // *** Need Missiles or cheap spells ***
 
     // classes that are mainly spellcaster
-    if borg_primarily_caster() {
+    if borg_primarily_caster(&st.game) {
         // Low mana
         if st.borg.tr(BI_CLEVEL) >= 45 && st.borg.tr(BI_CURSP) < 15 {
             return false;

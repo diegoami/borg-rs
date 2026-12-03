@@ -61,6 +61,136 @@ pub struct Knowledge {
     pub brands: Vec<(i32, i32, i32)>,
     /// `curses[i].name` for `i < curse_max` (`None` for NULL).
     pub curse_names: Vec<Option<Vec<u8>>>,
+    /// The player races (`races`), indexed by `ridx`.
+    pub player_races: Vec<PlayerRace>,
+    /// The player classes (`classes`), indexed by `cidx`.
+    pub classes: Vec<PlayerClass>,
+}
+
+/// What the game data fixes of a player race (`struct player_race`): the
+/// fields the Borg reads.
+#[derive(Clone, Debug, Default)]
+pub struct PlayerRace {
+    pub ridx: u32,
+    pub r_adj: [i32; 5],
+    pub r_skills: [i32; 10],
+    pub infra: i32,
+    /// `el_info[elem].res_level`
+    pub res_level: Vec<i16>,
+}
+
+/// What the game data fixes of a player class (`struct player_class`):
+/// the fields the Borg reads, and its magic.
+#[derive(Clone, Debug, Default)]
+pub struct PlayerClass {
+    pub cidx: u32,
+    /// `name` (bytes up to the NUL)
+    pub name: Vec<u8>,
+    pub c_adj: [i32; 5],
+    pub c_skills: [i32; 10],
+    pub x_skills: [i32; 10],
+    pub max_attacks: i32,
+    pub min_weight: i32,
+    pub att_multiply: i32,
+    /// `magic.spell_first`, `magic.spell_weight`, `magic.total_spells`
+    pub spell_first: i32,
+    pub spell_weight: i32,
+    pub total_spells: i32,
+    /// `magic.books[0..num_books]`
+    pub books: Vec<ClassBook>,
+}
+
+/// A class book (`struct class_book`) and its spells.
+#[derive(Clone, Debug, Default)]
+pub struct ClassBook {
+    pub tval: i32,
+    pub sval: i32,
+    pub dungeon: bool,
+    pub num_spells: i32,
+    /// `spells[0..num_spells]`
+    pub spells: Vec<ClassSpell>,
+}
+
+/// A class spell (`struct class_spell`): the fields the Borg reads.
+#[derive(Clone, Debug, Default)]
+pub struct ClassSpell {
+    /// `name` (bytes up to the NUL)
+    pub name: Vec<u8>,
+    pub sidx: i32,
+    pub bidx: i32,
+    pub slevel: i32,
+    pub smana: i32,
+    pub sfail: i32,
+    /// `realm->stat` (`None` for a NULL realm)
+    pub realm_stat: Option<i32>,
+    /// The `index` of each effect in `effect`, in list order.
+    pub effects: Vec<u16>,
+}
+
+impl PlayerClass {
+    /// `magic.num_books`
+    pub fn num_books(&self) -> i32 {
+        self.books.len() as i32
+    }
+
+    /// `magic.books[book]` (panics for a book the class does not have).
+    pub fn book(&self, book: i32) -> &ClassBook {
+        assert!(book >= 0 && (book as usize) < self.books.len(), "class book index out of range");
+        &self.books[book as usize]
+    }
+
+    /// `magic.books[book].spells[n]`.
+    pub fn book_spell(&self, book: i32, n: i32) -> &ClassSpell {
+        let b = self.book(book);
+        assert!(n >= 0 && (n as usize) < b.spells.len(), "book spell index out of range");
+        &b.spells[n as usize]
+    }
+
+    /// `spell_by_index(p, index)` (player-spell.c) for a player of this
+    /// class: the spell with this index counting through the books, or
+    /// `None` where C returns NULL.
+    pub fn spell_by_index(&self, index: i32) -> Option<&ClassSpell> {
+        if index < 0 || index >= self.total_spells {
+            return None;
+        }
+        let (mut book, mut count) = (0usize, 0i32);
+        while count + self.books[book].num_spells - 1 < index {
+            count += self.books[book].num_spells;
+            book += 1;
+        }
+        Some(&self.books[book].spells[(index - count) as usize])
+    }
+
+    /// `obj_kind_can_browse(kind)` (obj-util.c) for a player of this class:
+    /// one of the class's books has the kind's tval and sval.
+    pub fn can_browse(&self, tval: i32, sval: i32) -> bool {
+        self.books.iter().any(|b| tval == b.tval && sval == b.sval)
+    }
+}
+
+/// `classes[cidx]` (panics for a class the game does not have).
+pub fn class(cidx: u32) -> &'static PlayerClass {
+    let classes = &know().classes;
+    assert!((cidx as usize) < classes.len(), "class {cidx} out of range");
+    &classes[cidx as usize]
+}
+
+/// `player_id2class(id)->name` (panics where C would read through NULL).
+pub fn class_name_by_id(id: u32) -> &'static [u8] {
+    &class(id).name
+}
+
+/// The `cidx` of the first class in the `classes` list whose name equals
+/// `name` ignoring ASCII case (`my_stricmp`), or -1.
+pub fn find_class(name: &[u8]) -> i32 {
+    know().classes.iter().find(|c| c.name.eq_ignore_ascii_case(name)).map_or(-1, |c| c.cidx as i32)
+}
+
+/// `races[ridx]` (the player race; panics for a race the game does not have).
+pub fn player_race(ridx: u32) -> &'static PlayerRace {
+    let races = &know().player_races;
+    assert!((ridx as usize) < races.len(), "player race {ridx} out of range");
+    &races[ridx as usize]
 }
 
 /// What the game data fixes of an object kind (`k_info[kidx]`): the
@@ -188,7 +318,13 @@ pub(crate) fn install(table: Knowledge) -> bool {
 /// tables of cave.c. Installed on the test's thread (a no-op if it has one).
 #[cfg(test)]
 pub(crate) fn for_tests() {
-    install(Knowledge {
+    install(for_tests_table());
+}
+
+/// The table `for_tests` installs, for a test that adds to it first.
+#[cfg(test)]
+pub(crate) fn for_tests_table() -> Knowledge {
+    Knowledge {
         z: crate::engine::constants_for_tests(),
         ddx: [0, -1, 0, 1, -1, 0, 1, -1, 0, 1],
         ddy: [0, 1, 1, 1, 0, 0, 0, -1, -1, -1],
@@ -207,7 +343,9 @@ pub(crate) fn for_tests() {
         slays: Vec::new(),
         brands: Vec::new(),
         curse_names: Vec::new(),
-    });
+        player_races: Vec::new(),
+        classes: Vec::new(),
+    }
 }
 
 /// The table. Panics before it is loaded.
@@ -536,6 +674,46 @@ mod tests {
     //! `flag_has`/`flag_next` need no engine: these are the boundaries of
     //! review finding 2 (docs/SELF-REVIEW.md F2).
     use super::*;
+
+    fn book(tval: i32, sval: i32, spells: &[i32]) -> ClassBook {
+        ClassBook {
+            tval,
+            sval,
+            dungeon: false,
+            num_spells: spells.len() as i32,
+            spells: spells.iter().map(|&sidx| ClassSpell { sidx, ..Default::default() }).collect(),
+        }
+    }
+
+    #[test]
+    fn spell_by_index_counts_through_the_books() {
+        // player-spell.c: spell_by_index walks the books, counting spells.
+        let c = PlayerClass { total_spells: 5, books: vec![book(90, 1, &[0, 1]), book(90, 2, &[2, 3, 4])], ..Default::default() };
+        assert_eq!(c.spell_by_index(-1).map(|s| s.sidx), None);
+        assert_eq!(c.spell_by_index(0).map(|s| s.sidx), Some(0));
+        assert_eq!(c.spell_by_index(1).map(|s| s.sidx), Some(1));
+        assert_eq!(c.spell_by_index(2).map(|s| s.sidx), Some(2));
+        assert_eq!(c.spell_by_index(4).map(|s| s.sidx), Some(4));
+        assert_eq!(c.spell_by_index(5).map(|s| s.sidx), None);
+        // obj_kind_can_browse: the tval and sval of one of the books
+        assert!(c.can_browse(90, 2));
+        assert!(!c.can_browse(90, 3));
+        assert!(!c.can_browse(91, 1));
+    }
+
+    #[test]
+    fn find_class_ignores_case() {
+        let mut t = for_tests_table();
+        t.classes = vec![
+            PlayerClass { cidx: 0, name: b"Warrior".to_vec(), ..Default::default() },
+            PlayerClass { cidx: 1, name: b"Mage".to_vec(), ..Default::default() },
+        ];
+        assert!(install(t));
+        assert_eq!(find_class(b"mage"), 1);
+        assert_eq!(find_class(b"WARRIOR"), 0);
+        assert_eq!(find_class(b"Mag"), -1);
+        assert_eq!(class_name_by_id(1), b"Mage");
+    }
 
     #[test]
     fn the_test_table_is_the_games() {

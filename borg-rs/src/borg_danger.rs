@@ -665,7 +665,7 @@ fn borg_danger_physical(
                 }
                 z += 150;
                 // extra scary for spell caster
-                if borg_spell_stat() == STAT_INT as i32 {
+                if borg_spell_stat(&st.game) == STAT_INT as i32 {
                     z += 50;
                 }
                 if half {
@@ -689,7 +689,7 @@ fn borg_danger_physical(
                 }
                 z += 150;
                 // extra scary for pray'er
-                if borg_spell_stat() == STAT_WIS as i32 {
+                if borg_spell_stat(&st.game) == STAT_WIS as i32 {
                     z += 50;
                 }
                 if half {

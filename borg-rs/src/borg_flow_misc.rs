@@ -348,7 +348,7 @@ pub fn borg_flow_recover(st: &mut BorgState, dist: i32) -> bool {
     }
 
     /* Mana for spell casters */
-    if borg_primarily_caster() {
+    if borg_primarily_caster(&st.game) {
         if b.tr(BI_CURHP) > b.tr(BI_MAXHP) / 3
             && (b.tr(BI_CURSP) > b.tr(BI_MAXSP) / 4 || b.tr(BI_MAXSP) == 0)
             /* Non spell casters? */

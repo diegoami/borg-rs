@@ -1187,10 +1187,10 @@ fn borg_cmd_spells(st: &mut BorgState) {
     engine::term_save();
 
     // Dump the spells
-    if crate::borg_magic::borg_can_cast() {
+    if crate::borg_magic::borg_can_cast(&st.game) {
         let mut book = -1;
 
-        for i in 0..engine::class_total_spells() {
+        for i in 0..st.game.class().total_spells {
             let i = i as usize;
             if st.magic.magics[i].level < 99 {
                 if book != st.magic.magics[i].book {

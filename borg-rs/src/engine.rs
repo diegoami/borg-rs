@@ -153,6 +153,12 @@ fn lend<R>(st: &mut BorgState, f: impl FnOnce() -> R) -> R {
     r
 }
 
+/// `player->class->magic.total_spells` (0 without a class).
+fn spell_flags_total() -> i32 {
+    // SAFETY: `player->class` is NULL or an entry of the class list.
+    unsafe { player_ref().class.as_ref().map_or(0, |c| c.magic.total_spells) }
+}
+
 /// The live game values the Borg reads (Track O, O7; see `game_view`).
 pub(crate) fn read_game_view() -> crate::game_view::GameView {
     let p = player_ref();
@@ -166,12 +172,36 @@ pub(crate) fn read_game_view() -> crate::game_view::GameView {
         let timed = if p.timed.is_null() { Vec::new() } else { std::slice::from_raw_parts(p.timed, n).to_vec() };
         (size, timed)
     };
+    // SAFETY: `player->race` and `player->class` are NULL or entries of
+    // the lists loaded at startup; `spell_flags` is NULL or allocated with
+    // the class's total_spells entries at birth.
+    let (race, class, spell_flags) = unsafe {
+        let race = (!p.race.is_null()).then(|| (*p.race).ridx);
+        let class = (!p.class.is_null()).then(|| (*p.class).cidx);
+        let n = if p.class.is_null() { 0 } else { (*p.class).magic.total_spells.max(0) as usize };
+        let flags = if p.spell_flags.is_null() { Vec::new() } else { std::slice::from_raw_parts(p.spell_flags, n).to_vec() };
+        (race, class, flags)
+    };
+    // spell_chance reads the player's grid on the level (PF_UNLIGHT), so
+    // the rates are read only while there is a level.
+    let spell_chances = (cave_size.is_some() && class.is_some()).then(|| {
+        (0..spell_flags_total()).map(|i| {
+            // SAFETY: plain call; the engine checks the index itself.
+            unsafe { crate::headers::player_spell_h::spell_chance(i) }
+        }).collect()
+    });
+    let player_flags = if race.is_some() && class.is_some() { player_flags() } else { [0; OF_SIZE] };
     crate::game_view::GameView {
         opts: p.opts.opt.to_vec(),
         timed,
         pflags: p.state.pflags,
         turn: game_turn(),
         cave_size,
+        race,
+        class,
+        spell_flags,
+        spell_chances,
+        player_flags,
     }
 }
 
@@ -805,110 +835,6 @@ pub fn cave_monster(m_idx: i32) -> MonsterView {
 
 use core::ffi::CStr;
 
-fn class_magic_ref() -> &'static crate::headers::player_h::class_magic {
-    // SAFETY: `player->class` points into the class list loaded at startup
-    // (it is set at birth and lives for the game).
-    unsafe { &(*player_ref().class).magic }
-}
-
-/// `player->class->cidx`, or `None` while `player` or `player->class` is
-/// not set
-pub fn class_cidx_if_set() -> Option<u32> {
-    // SAFETY: `player` and `player->class` are only read when non-null; the
-    // class list lives for the game.
-    unsafe {
-        let p = crate::headers::player_h::player;
-        if p.is_null() || (*p).class.is_null() {
-            return None;
-        }
-        Some((*(*p).class).cidx)
-    }
-}
-
-/// `player->class->cidx`
-pub fn class_cidx() -> u32 {
-    // SAFETY: as in class_magic_ref().
-    unsafe { (*player_ref().class).cidx }
-}
-
-/// `player->class->magic.num_books`
-pub fn class_num_books() -> i32 {
-    class_magic_ref().num_books
-}
-
-/// `player->class->magic.total_spells`
-pub fn class_total_spells() -> i32 {
-    class_magic_ref().total_spells
-}
-
-/// The plain data of a `struct class_book`.
-#[derive(Clone, Copy, Debug)]
-pub struct ClassBook {
-    pub tval: i32,
-    pub sval: i32,
-    pub dungeon: bool,
-    pub num_spells: i32,
-}
-
-fn class_book_ref(book: i32) -> &'static crate::headers::player_h::class_book {
-    let m = class_magic_ref();
-    assert!(book >= 0 && book < m.num_books, "class book index out of range");
-    // SAFETY: `books` has `num_books` entries (checked above).
-    unsafe { &*m.books.add(book as usize) }
-}
-
-/// `player->class->magic.books[book]` (0 <= book < num_books).
-pub fn class_book(book: i32) -> ClassBook {
-    let b = class_book_ref(book);
-    ClassBook { tval: b.tval, sval: b.sval, dungeon: b.dungeon, num_spells: b.num_spells }
-}
-
-/// The plain data of a `struct class_spell`.
-#[derive(Clone, Copy, Debug)]
-pub struct ClassSpell {
-    /// `name` (bytes up to the NUL)
-    pub name: &'static [u8],
-    pub sidx: i32,
-    pub bidx: i32,
-    pub slevel: i32,
-    pub smana: i32,
-    pub sfail: i32,
-}
-
-fn class_spell_data(s: &'static crate::headers::player_h::class_spell) -> ClassSpell {
-    // SAFETY: spell names are C strings loaded from class.txt that live
-    // for the game.
-    let name = unsafe { CStr::from_ptr(s.name).to_bytes() };
-    ClassSpell {
-        name,
-        sidx: s.sidx,
-        bidx: s.bidx,
-        slevel: s.slevel,
-        smana: s.smana,
-        sfail: s.sfail,
-    }
-}
-
-fn class_book_spell_ref(book: i32, n: i32) -> &'static crate::headers::player_h::class_spell {
-    let b = class_book_ref(book);
-    assert!(n >= 0 && n < b.num_spells, "book spell index out of range");
-    // SAFETY: `spells` has `num_spells` entries (checked above).
-    unsafe { &*b.spells.add(n as usize) }
-}
-
-/// `player->class->magic.books[book].spells[n]`.
-pub fn class_book_spell(book: i32, n: i32) -> ClassSpell {
-    class_spell_data(class_book_spell_ref(book, n))
-}
-
-/// `player->class->magic.books[book].spells[n].realm->stat`.
-pub fn class_book_spell_realm_stat(book: i32, n: i32) -> i32 {
-    let s = class_book_spell_ref(book, n);
-    assert!(!s.realm.is_null(), "class spell without a realm");
-    // SAFETY: realm points into the static realm list (checked non-NULL).
-    unsafe { (*s.realm).stat }
-}
-
 fn spell_by_index_ref(index: i32) -> &'static crate::headers::player_h::class_spell {
     // SAFETY: spell_by_index only reads the player's class data and
     // returns NULL or a pointer into it.
@@ -918,45 +844,6 @@ fn spell_by_index_ref(index: i32) -> &'static crate::headers::player_h::class_sp
     assert!(!p.is_null(), "spell_by_index: no such spell");
     // SAFETY: non-NULL pointer into the class data, which lives for the game.
     unsafe { &*p }
-}
-
-/// `spell_by_index(player, index)` (panics where C would get NULL).
-pub fn spell_by_index(index: i32) -> ClassSpell {
-    class_spell_data(spell_by_index_ref(index))
-}
-
-/// The effect indices of `spell_by_index(player, index)->effect`, in list
-/// order (following `next` until NULL).
-pub fn spell_effect_indices(index: i32) -> Vec<u16> {
-    let s = spell_by_index_ref(index);
-    let mut out = Vec::new();
-    let mut eff = s.effect;
-    while !eff.is_null() {
-        // SAFETY: effects form a NULL-terminated list loaded at startup.
-        unsafe {
-            out.push((*eff).index);
-            eff = (*eff).next;
-        }
-    }
-    out
-}
-
-/// `spell_okay_to_cast(player, index)` (0 <= index < total_spells; C reads
-/// `p->spell_flags[index]` without a check).
-pub fn spell_okay_to_cast(index: i32) -> bool {
-    assert!(index >= 0 && index < class_total_spells(), "spell index out of range");
-    // SAFETY: reads `player->spell_flags[index]`; spell_flags is allocated
-    // with total_spells entries at birth (index checked above).
-    unsafe {
-        crate::headers::player_spell_h::spell_okay_to_cast(crate::headers::player_h::player, index)
-    }
-}
-
-/// `player->spell_flags[sidx]`.
-pub fn player_spell_flags(sidx: i32) -> u8 {
-    assert!(sidx >= 0 && sidx < class_total_spells(), "spell index out of range");
-    // SAFETY: spell_flags is allocated with total_spells entries at birth.
-    unsafe { *player_ref().spell_flags.add(sidx as usize) }
 }
 
 /// `no_light(player)`: the player's grid is not lit.
@@ -994,13 +881,6 @@ pub fn randint0(m: u32) -> i32 {
     unsafe { crate::headers::z_rand_h::Rand_div(m) as i32 }
 }
 
-/// `player->race->ridx`
-pub fn race_ridx() -> u32 {
-    // SAFETY: `player->race` points into the race list loaded at startup
-    // (set at birth, lives for the game).
-    unsafe { (*player_ref().race).ridx }
-}
-
 /// `player->noscore`
 pub fn player_noscore() -> u16 {
     player_ref().noscore
@@ -1032,48 +912,6 @@ pub fn option_set(game: &mut crate::game_view::GameView, name: &CStr, val: bool)
 
 // ---------------------------------------------------------------------------
 // Player class
-
-fn player_class_ref() -> &'static crate::headers::player_h::player_class {
-    // SAFETY: the player's class is set at birth, before the Borg runs,
-    // and points into the static class list.
-    unsafe { &*player_ref().class }
-}
-
-/// The `cidx` of the first class in the `classes` list whose name equals
-/// `name` ignoring case (`my_stricmp`), or -1.
-pub fn find_class(name: &[u8]) -> i32 {
-    let cname = CString::new(name).expect("no NUL in name");
-    // SAFETY: `classes` is loaded at startup, linked through `next` and
-    // terminated by NULL; names are C strings.
-    unsafe {
-        let mut c = crate::headers::player_h::classes;
-        while !c.is_null() {
-            if crate::headers::z_util_h::my_stricmp((*c).name, cname.as_ptr()) == 0 {
-                return (*c).cidx as i32;
-            }
-            c = (*c).next;
-        }
-    }
-    -1
-}
-
-/// `player->class->magic.spell_weight`
-pub fn class_spell_weight() -> i32 {
-    player_class_ref().magic.spell_weight
-}
-
-/// `player->class->magic.books[book].dungeon`
-pub fn class_book_dungeon(book: i32) -> bool {
-    // Panics on a book the class does not have (C does not check; callers
-    // only pass books the Borg holds, `borg.amt_book[book] != 0`).
-    class_book_ref(book).dungeon
-}
-
-/// `spell_chance(spell_index)`: the player's fail rate for a spell.
-pub fn spell_chance(spell_index: i32) -> i16 {
-    // SAFETY: plain call; the engine checks the index itself.
-    unsafe { crate::headers::player_spell_h::spell_chance(spell_index) }
-}
 
 // ---------------------------------------------------------------------------
 // Files
@@ -1122,15 +960,6 @@ pub fn player_race_res_level(elem: u32) -> i16 {
     // which lives for the game.
     let race = unsafe { &*player_ref().race };
     race.el_info[elem as usize].res_level
-}
-
-/// `obj_kind_can_browse(&k_info[kind])`: the player's class can browse
-/// books of this kind.
-pub fn obj_kind_can_browse(kind: usize) -> bool {
-    let k = kind_ptr(kind);
-    // SAFETY: k points into k_info (index checked by kind_ptr); the callee only
-    // reads the kind and the player's class.
-    unsafe { crate::headers::obj_util_h::obj_kind_can_browse(k) }
 }
 
 // ---------------------------------------------------------------------------
@@ -1871,8 +1700,100 @@ fn read_knowledge() -> crate::knowledge::Knowledge {
                     (!name.is_null()).then(|| CStr::from_ptr(name).to_bytes().to_vec())
                 })
                 .collect(),
+            player_races: read_player_races(),
+            classes: read_classes(),
         }
     }
+}
+
+/// Collects a NULL-terminated engine list (`next` links) whose entries
+/// carry their own index, into a vector indexed by it.
+fn by_index<T, U>(mut p: *const T, next: impl Fn(&T) -> *const T, read: impl Fn(&T) -> (u32, U)) -> Vec<U> {
+    let mut out: Vec<(u32, U)> = Vec::new();
+    while !p.is_null() {
+        // SAFETY: the callers pass lists loaded at startup that live for
+        // the game, linked through `next` and terminated by NULL.
+        let e = unsafe { &*p };
+        out.push(read(e));
+        p = next(e);
+    }
+    out.sort_by_key(|(i, _)| *i);
+    assert!(out.iter().enumerate().all(|(n, (i, _))| *i as usize == n), "list indices are not 0..n");
+    out.into_iter().map(|(_, u)| u).collect()
+}
+
+/// The player races (`races`, see `knowledge::PlayerRace`).
+fn read_player_races() -> Vec<crate::knowledge::PlayerRace> {
+    // SAFETY: plain read of the list head, loaded at startup.
+    let head = unsafe { crate::headers::player_h::races };
+    by_index(head, |r| r.next, |r| {
+        (r.ridx, crate::knowledge::PlayerRace {
+            ridx: r.ridx,
+            r_adj: r.r_adj,
+            r_skills: r.r_skills,
+            infra: r.infra,
+            res_level: r.el_info.iter().map(|e| e.res_level).collect(),
+        })
+    })
+}
+
+/// The player classes (`classes`, see `knowledge::PlayerClass`).
+fn read_classes() -> Vec<crate::knowledge::PlayerClass> {
+    // SAFETY: plain read of the list head, loaded at startup.
+    let head = unsafe { crate::headers::player_h::classes };
+    by_index(head, |c| c.next, |c| {
+        let m = &c.magic;
+        // SAFETY: `books` has `num_books` entries and each book's `spells`
+        // has `num_spells` entries, loaded from class.txt for the game;
+        // names are C strings, realms point into the realm list and
+        // effects form NULL-terminated lists, all kept for the game.
+        let books = (0..m.num_books.max(0) as usize)
+            .map(|b| unsafe {
+                let b = &*m.books.add(b);
+                crate::knowledge::ClassBook {
+                    tval: b.tval,
+                    sval: b.sval,
+                    dungeon: b.dungeon,
+                    num_spells: b.num_spells,
+                    spells: (0..b.num_spells.max(0) as usize)
+                        .map(|s| {
+                            let s = &*b.spells.add(s);
+                            let mut effects = Vec::new();
+                            let mut e = s.effect;
+                            while !e.is_null() {
+                                effects.push((*e).index);
+                                e = (*e).next;
+                            }
+                            crate::knowledge::ClassSpell {
+                                name: CStr::from_ptr(s.name).to_bytes().to_vec(),
+                                sidx: s.sidx,
+                                bidx: s.bidx,
+                                slevel: s.slevel,
+                                smana: s.smana,
+                                sfail: s.sfail,
+                                realm_stat: (!s.realm.is_null()).then(|| (*s.realm).stat),
+                                effects,
+                            }
+                        })
+                        .collect(),
+                }
+            })
+            .collect();
+        (c.cidx, crate::knowledge::PlayerClass {
+            cidx: c.cidx,
+            name: c_bytes(c.name).to_vec(),
+            c_adj: c.c_adj,
+            c_skills: c.c_skills,
+            x_skills: c.x_skills,
+            max_attacks: c.max_attacks,
+            min_weight: c.min_weight,
+            att_multiply: c.att_multiply,
+            spell_first: m.spell_first,
+            spell_weight: m.spell_weight,
+            total_spells: m.total_spells,
+            books,
+        })
+    })
 }
 
 /// What the game data fixes of `k_info[kidx]` (see `knowledge::Kind`).
@@ -2466,17 +2387,6 @@ pub fn player_redraw_add(flags: u32) {
 pub fn set_player_hitpoint_warn(v: u8) {
     // SAFETY: `player` is allocated at startup; single-threaded write.
     unsafe { (*crate::headers::player_h::player).opts.hitpoint_warn = v }
-}
-
-/// `player_id2class(id)->name` (panics where C would read through NULL).
-pub fn class_name_by_id(id: u32) -> &'static [u8] {
-    // SAFETY: player_id2class returns NULL or an entry of the static class
-    // list, whose name is a C string that lives for the game.
-    unsafe {
-        let c = crate::headers::player_h::player_id2class(id);
-        assert!(!c.is_null(), "player_id2class returned NULL");
-        CStr::from_ptr((*c).name).to_bytes()
-    }
 }
 
 /// `ITYPE_MAX` (obj-ignore.h): the number of ignore types.
@@ -3126,28 +3036,6 @@ pub fn blow_method_texts() -> Vec<(i32, Vec<Option<Vec<u8>>>)> {
 
 // ---------------------------------------------------------------------------
 // The player as borg-trait.c reads it
-
-/// `player->race`: the player's race (race list entry, set at birth).
-pub fn player_race_info() -> &'static crate::headers::player_h::player_race {
-    let r = player_ref().race;
-    assert!(!r.is_null(), "player has no race");
-    // SAFETY: `player->race` points into the race list loaded at startup
-    // (set at birth, lives for the game); non-NULL (checked above). The
-    // race list is only written while it is parsed (no runtime field),
-    // so a `'static` shared reference never overlaps a write.
-    unsafe { &*r }
-}
-
-/// `player->class`: the player's class (class list entry, set at birth).
-pub fn player_class_info() -> &'static crate::headers::player_h::player_class {
-    let c = player_ref().class;
-    assert!(!c.is_null(), "player has no class");
-    // SAFETY: `player->class` points into the class list loaded at
-    // startup (set at birth, lives for the game); non-NULL (checked above).
-    // The class list (with its magic) is only written while it is parsed,
-    // so a `'static` shared reference never overlaps a write.
-    unsafe { &*c }
-}
 
 /// The player fields that borg-trait.c reads (`borg_notice_player`,
 /// `borg_notice_equipment`), copied.

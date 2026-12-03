@@ -2599,7 +2599,7 @@ fn borg_attack_aux_object_score(st: &BorgState, sc: &mut FightScratch) -> Option
         }
 
         /* Skip my spell/prayer book */
-        if engine::obj_kind_can_browse(item.kind as usize) {
+        if st.game.can_browse(item.kind as usize) {
             continue;
         }
 

@@ -334,10 +334,10 @@ fn supplies(item: &borg_item, ctx: &Context, origin: (i64, usize)) -> Vec<(usize
     }
     if tval == TV_DIGGING { return vec![(DIG, UNIT)]; }
     if crate::knowledge::tval_is_book_k(item.kind as usize) {
-        for b in 0..engine::class_num_books().min(9) {
-            let book = engine::class_book(b);
+        for b in 0..st.game.class().num_books().min(9) {
+            let book = st.game.class().book(b);
             if book.tval != i32::from(item.tval) || book.sval != i32::from(item.sval) { continue; }
-            let usable = (0..book.num_spells).map(|s| engine::class_book_spell(b, s))
+            let usable = (0..book.num_spells).map(|s| st.game.class().book_spell(b, s))
                 .filter(|s| s.slevel <= ctx.journey.level as i32 && s.smana <= st.borg.tr(BI_MAXSP)).count();
             if usable > 0 { return vec![(BOOKS + b as usize, UNIT)]; }
         }

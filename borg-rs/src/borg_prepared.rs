@@ -459,7 +459,7 @@ fn borg_prepared_aux_as<'s>(st: &'s mut BorgState, me: &Me, depth: i32) -> Optio
         return Some("low STR");
     }
 
-    let spell_stat = borg_spell_stat();
+    let spell_stat = borg_spell_stat(&st.game);
     // `borg.trait[BI_STR + spell_stat]`
     let spell_stat_trait = || b.trait_[(BI_STR as i32 + spell_stat) as usize];
     if spell_stat != -1 && spell_stat_trait() < 7 {

@@ -96,13 +96,13 @@ pub fn borg_reincarnate_start(st: &mut BorgState) {
     };
 
     // pick race
-    if race != engine::race_ridx() {
+    if race != st.game.race().ridx {
         borg_execute(st, Command::ChooseMenu(race as i32));
     }
     borg_execute(st, Command::Accept);
 
     // pick class
-    if class != engine::class_cidx() {
+    if class != st.game.class().cidx {
         borg_execute(st, Command::ChooseMenu(class as i32));
     }
     borg_execute(st, Command::Accept);
