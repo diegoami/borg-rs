@@ -116,6 +116,7 @@ and its execution. [R6 issue and pinned replay](https://github.com/diegoami/borg
 | Reactive invisible detection and hallway beam fallback | `reactive_detection.rs` covers both age gates, danger, ordered detection source selection and the resulting sight and rest timers. | Preserve the original hallway geometry and source queries, and write the timers once after the first successful effect. |
 | Precautionary panel shifts and waiting near Morgoth | `defensive_position.rs` covers shift bounds and priority, cooldown, approach freshness and threats that interrupt waiting. | The adapter observes the terminal and monster tracks, evaluates corridor and line-of-sight queries, and queues the legacy commands. |
 | Pack-object throwing | `throwing.rs` covers dice damage, value and item exclusions, fuel reservation, first ties and range. | The adapter keeps pack order, browse and equipment queries, the opt-in supply forecast, aiming and throw commands. |
+| Reactive glyph, door creation and resistance refresh | `defensive_terrain.rs` covers blocked grid features, total door penalties, protected opponents and resistance refresh thresholds. Glyph sources reuse `glyph_flow.rs`. | The adapter keeps exhaustive availability checks, first-success execution, radius-one grid traversal, temporary defence traits and the ordered engine writes. |
 | Reactive Blessing and Speed | `reactive_speed.rs` covers the Blessing danger window, unique and summoner adjustments to projected speed danger, and renewable versus scarce speed use. | Preserve effect source order, the temporary speed flag, sequential signed truncation, and the delay and note timing. |
 | `borg_heal` confusion, blindness and mana | `combat_conditions.rs` governs urgent cure eligibility, when a teleport staff takes priority, blindness and mana rolls, and the low-mana danger gate. | The adapter retains ordered device checks, each conditional draw, and the existing treatment sequence and effects. |
 | `borg_heal` poison and wounds | `combat_injury.rs` governs treatment gates, the bleeding draw and ordered remedies. | The adapter borrows mana only at the donor's two sites and restores it at the original failure points. It preserves source effects and their original stopping order. |
@@ -180,8 +181,8 @@ bleeding Warrior save verifies one conditional roll and one treatment. The
 Trance Druid save verifies the signed score and one selected spell cast.
 The Destruction Priest save verifies the projection and committed score
 and one selected Word of Destruction cast after a Banish Evil projection.
-A depth-100 Mage save reaches the reactive Teleport Other and Banishment
-scoring routes.
+A depth-100 Mage save reaches the reactive Teleport Other, Banishment
+and Door Creation scoring routes.
 
 The additional local evidence in #195 includes extracted donor
 comparisons of the scoring contributions, temporary logging of full

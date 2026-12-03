@@ -79,6 +79,8 @@ use crate::track_r::combat::{
 };
 use crate::track_r::defensive_position::{Check as PositionCheck, PanelAxis};
 use crate::track_r::{defensive_panel_direction, defensive_position_check as check_position};
+use crate::track_r::defensive_terrain::{Check as TerrainCheck, Grid as DefensiveGrid};
+use crate::track_r::{defensive_door_penalty, defensive_terrain_check as check_terrain};
 use crate::track_r::defensive_wards::{Check as WardCheck, Score as WardScore};
 use crate::track_r::{defensive_ward_check as check_ward, defensive_ward_score as score_ward};
 use crate::track_r::effects::{observe_combat_scores, Effect, OrderedPairs};
@@ -1321,62 +1323,50 @@ fn borg_defend_aux_smite_evil(st: &mut BorgState, p1: i32) -> i32 {
 
 /// Glyph of Warding and Rune of Protection (`borg_defend_aux_glyph`).
 fn borg_defend_aux_glyph(st: &mut BorgState, p1: i32) -> i32 {
-    let mut glyph_spell = false;
+    use crate::track_r::glyph_flow::{Method, Methods};
+    use Method::{Activation, Scroll, Spell};
 
-    /* Cant when screwed */
     if screwed(st) {
         return 0;
     }
 
-    /* He should not cast it while on an object.
-     * I have addressed this inadequately in borg9.c when dealing with
-     * messages.  The message "the object resists" will delete the glyph
-     * from the array.  Then I set a broken door on that spot, the borg ignores
-     * broken doors, so he won't loop.
-     */
     let ag = grid(st, st.borg.c.x, st.borg.c.y);
-    let feat = u32::from(ag.feat);
-    if ag.take != 0
-        || ag.trap
-        || feat == FEAT_LESS
-        || feat == FEAT_MORE
-        || feat == FEAT_OPEN
-        || feat == FEAT_BROKEN
-    {
+    let observed = DefensiveGrid {
+        feature: u32::from(ag.feat),
+        glyph: ag.glyph,
+        monster: ag.kill != 0,
+        object: ag.take != 0,
+        trap: ag.trap,
+    };
+    if !check_terrain(
+        TerrainCheck::GlyphGrid(observed),
+        !observed.object && !observed.trap
+            && !matches!(observed.feature, FEAT_LESS | FEAT_MORE | FEAT_OPEN | FEAT_BROKEN),
+    ) {
         return 0;
     }
 
-    /* Morgoth breaks these in one try so its a waste of mana against him */
-    if st.borg.near.unique >= 10 {
+    let unique = i32::from(st.borg.near.unique);
+    if !check_terrain(TerrainCheck::GlyphOpponent(unique), unique < 10) {
         return 0;
     }
 
-    /* if very scary, do not allow for much chance of fail */
     let fail_allowed = scaled_fail(st, p1, 25, 5, 20);
-
-    if borg_spell_okay_fail(st, GLYPH_OF_WARDING, fail_allowed) {
-        glyph_spell = true;
+    let methods = crate::track_r::glyph_methods(Methods([Spell, Scroll, Activation]));
+    let mut available = false;
+    for method in methods.0 {
+        available |= match method {
+            Spell => borg_spell_okay_fail(st, GLYPH_OF_WARDING, fail_allowed),
+            Scroll => borg_slot(st, TV_SCROLL as i32, st.item_val.sv_scroll_rune_of_protection) >= 0,
+            Activation => borg_equips_item(st, st.act.glyph, true),
+        };
     }
-
-    if 0 <= borg_slot(st, TV_SCROLL as i32, st.item_val.sv_scroll_rune_of_protection) {
-        glyph_spell = true;
-    }
-
-    if borg_equips_item(st, st.act.glyph, true) {
-        glyph_spell = true;
-    }
-
-    if (tr(st, BI_ISBLIND) != 0 || tr(st, BI_ISCONFUSED) != 0 || tr(st, BI_ISIMAGE) != 0)
-        && glyph_spell
-    {
-        glyph_spell = false;
-    }
-
-    if dark_here(st) {
-        glyph_spell = false;
-    }
-
-    if !glyph_spell {
+    let impaired = tr(st, BI_ISBLIND) != 0 || tr(st, BI_ISCONFUSED) != 0 || tr(st, BI_ISIMAGE) != 0;
+    let dark = dark_here(st);
+    if !check_terrain(
+        TerrainCheck::GlyphUsable { available, impaired, dark },
+        available && !impaired && !dark,
+    ) {
         return 0;
     }
 
@@ -1394,10 +1384,11 @@ fn borg_defend_aux_glyph(st: &mut BorgState, p1: i32) -> i32 {
         }
 
         /* do it! */
-        if borg_spell_fail(st, GLYPH_OF_WARDING, fail_allowed)
-            || borg_read_scroll(st, st.item_val.sv_scroll_rune_of_protection)
-            || borg_activate_item(st, st.act.glyph)
-        {
+        if methods.0.into_iter().any(|method| match method {
+            Spell => borg_spell_fail(st, GLYPH_OF_WARDING, fail_allowed),
+            Scroll => borg_read_scroll(st, st.item_val.sv_scroll_rune_of_protection),
+            Activation => borg_activate_item(st, st.act.glyph),
+        }) {
             /* Check for an existing glyph */
             for i in 0..st.glyph.track.num as usize {
                 /* Stop if we already new about this glyph */
@@ -1454,32 +1445,26 @@ fn borg_defend_aux_create_door(st: &mut BorgState, p1: i32) -> i32 {
             let ag = grid(st, x, y);
             let feat = u32::from(ag.feat);
 
-            /* track spaces already protected */
-            if ag.glyph
-                || ag.kill != 0
-                || (feat == FEAT_GRANITE || feat == FEAT_PERM || feat == FEAT_CLOSED)
-            {
-                door_bad += 1;
-            }
-
-            /* track spaces that cannot be protected */
-            if ag.take != 0
-                || ag.trap
-                || feat == FEAT_LESS
-                || feat == FEAT_MORE
-                || feat == FEAT_OPEN
-                || feat == FEAT_BROKEN
-                || ag.kill != 0
-            {
-                door_bad += 1;
-            }
+            let observed = DefensiveGrid {
+                feature: feat,
+                glyph: ag.glyph,
+                monster: ag.kill != 0,
+                object: ag.take != 0,
+                trap: ag.trap,
+            };
+            let protected = ag.glyph || ag.kill != 0
+                || matches!(feat, FEAT_GRANITE | FEAT_PERM | FEAT_CLOSED);
+            let cannot_protect = ag.take != 0 || ag.trap
+                || matches!(feat, FEAT_LESS | FEAT_MORE | FEAT_OPEN | FEAT_BROKEN)
+                || ag.kill != 0;
+            door_bad += defensive_door_penalty(
+                observed,
+                i32::from(protected) + i32::from(cannot_protect),
+            );
         }
     }
 
-    /* Track it */
-    /* lets make sure that we going to be benifited */
-    if door_bad >= 6 {
-        /* not really worth it.  Only 2 spaces protected */
+    if !check_terrain(TerrainCheck::DoorWorthwhile(door_bad), door_bad < 6) {
         return 0;
     }
 
@@ -3372,14 +3357,20 @@ pub fn borg_defend(st: &mut BorgState, p1: i32) -> bool {
     /* if you have Resist All and it is about to drop, */
     /* refresh it (if you can) */
     let ratio = i32::from(st.traits.game_ratio);
-    if st.borg.resistance != 0 && i32::from(st.borg.resistance) < ratio * 2 {
+    let remaining = i32::from(st.borg.resistance);
+    if check_terrain(
+        TerrainCheck::RefreshExpiring { remaining, ratio },
+        remaining != 0 && remaining < ratio * 2,
+    ) {
         /* check 'true' danger. This will make sure we do not */
         /* refresh our Resistance if no-one is around */
         st.traits.attacking = true;
         let p = danger_here(st, false); /* Note false for danger!! */
         st.traits.attacking = false;
         let (cy, cx) = (st.borg.c.y as usize, st.borg.c.x as usize);
-        if (p > i32::from(st.danger.fear_region[cy / 11][cx / 11]) || st.borg.near.unique != 0)
+        let fear = i32::from(st.danger.fear_region[cy / 11][cx / 11]);
+        let unique = st.borg.near.unique != 0;
+        if check_terrain(TerrainCheck::RefreshThreat { danger: p, fear, unique }, p > fear || unique)
             && borg_spell(st, RESISTANCE)
         {
             let ratio = st.traits.game_ratio;
