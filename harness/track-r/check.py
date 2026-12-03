@@ -65,6 +65,7 @@ ENTRIES = (
     "glyph_flow_check", "glyph_center", "glyph_rim", "glyph_methods",
     "local_direction", "local_shop_entry", "shoot_scoot_check",
     "detection_eligibility", "detection_order", "detection_needed", "detection_sources",
+    "live_town_check", "live_town_visit", "live_town_destination",
     "targeted_escape_check",
     "wear_recharge_candidate", "wear_recharge_action",
     "ring_check", "ring_swap", "ring_score",
@@ -94,7 +95,7 @@ SAVED_COVERAGE = frozenset({
 })
 TWITCHY_COVERAGE = ("twitchy_methods", "twitchy_draw", "twitchy_cell", "twitchy_move")
 GLYPH_COVERAGE = ("glyph_flow_check", "glyph_center", "glyph_rim", "glyph_methods")
-OPTIONAL_DUNGEON_COVERAGE = frozenset({"money_rest", "money_movement", "excavation_plan", "ring_score", *TWITCHY_COVERAGE, *GLYPH_COVERAGE})
+OPTIONAL_DUNGEON_COVERAGE = frozenset({"money_rest", "money_movement", "excavation_plan", "ring_score", "live_town_visit", "live_town_destination", *TWITCHY_COVERAGE, *GLYPH_COVERAGE})
 FORMULA_COVERAGE = frozenset({"formula_adjustments", "book_power"})
 MONEY_COVERAGE = frozenset({"money_rest", "money_movement"})
 ZOO_COVERAGE = frozenset({"back_away_tie", "town_departure", "stair_scumming", "bravery_fallback",
@@ -425,7 +426,7 @@ def effect_receipt(path, policy_calls):
                            "secret_door_flow_attempt", "secret_door_flow_commit", "secret_door_search",
                            "twitchy_direction", "twitchy_keys", "twitchy_rest", "twitchy_move",
                            "glyph_created", "glyph_flow_attempt", "glyph_flow_commit", "shop_reentry",
-                           "targeted_escape", "wear_recharge_Rest", "wear_recharge_WearAndRest",
+                           "live_town_destination", "live_town_disabled", "targeted_escape", "wear_recharge_Rest", "wear_recharge_WearAndRest",
                            "ring_trial", "ring_swap_trial", "ring_change_Loose", "ring_change_Tight", "ring_change_Wear",
                            "room_lighting_WizardLight", "room_lighting_Light", "room_lighting_Darkness",
                            "panel_detection_General", "panel_detection_Monsters", "panel_detection_TrapsDoorsStairs",
@@ -728,6 +729,21 @@ def effect_receipt(path, policy_calls):
                         or any(row["event"] != kind for row in move)
                         or move[0]["step"] != move[2]["step"]):
                     raise ValueError(f"{path}: invalid caution movement effect order")
+                counts[kind] += 1
+            elif kind == "live_town_disabled":
+                counts[kind] += 1
+            elif kind == "live_town_destination":
+                action, shop, ware, item = (event[key] for key in ("action", "shop", "ware", "item"))
+                bounds_match = {
+                    1: 0 <= shop <= 6 and ware >= 0 and item == -1,
+                    2: shop == 7 and ware >= 0 and item == -1,
+                    3: 0 <= shop <= 6 and ware == -1 and item >= 0,
+                    4: shop == 7 and ware >= 0 and item == -1,
+                    5: shop == 7 and ware == -1 and item >= 0,
+                    6: shop == -1 and ware == -1 and item >= 0,
+                }
+                if not bounds_match.get(action, False):
+                    raise ValueError(f"{path}: invalid live town destination")
                 counts[kind] += 1
             elif kind == "targeted_escape":
                 if (type(event.get("x")) is not int or event["x"] <= 0
@@ -1043,9 +1059,26 @@ def saved_outcome(attempt, save_hash, origin_turn, binary_hash):
     return {"turns": "turn_cap", "death": "death"}.get(summary["stop_reason"], "harness_failure")
 
 
-def configured_controls(builds, output, jobs, cases, flags, required_entry):
+def configured_controls(builds, output, jobs, cases, flags, required_entry, config_lines=()):
     paths = {name: {arm: output / arm / name for arm in ARMS} for name in cases}
     outcomes = {name: {} for name in paths}
+
+    runners = {arm: build.source / "harness/run.sh" for arm, build in builds.items()}
+    if config_lines:
+        # The vanilla template has no Rust-only options. Keep the verified
+        # build inputs intact and give each runner the same extra defaults.
+        for arm, build in builds.items():
+            harness = output / "runners" / arm / "harness"
+            harness.mkdir(parents=True)
+            for name in ("run.sh", "supervise.py"):
+                shutil.copy2(build.source / "harness" / name, harness / name)
+            template = build.config.read_bytes()
+            for line in config_lines:
+                option = line.split(b" = ", 1)[0] + b" = "
+                if not any(row.startswith(option) for row in template.splitlines()):
+                    template = template.rstrip(b"\n") + b"\n" + line + b"\n"
+            (harness / "borg.txt").write_bytes(template)
+            runners[arm] = harness / "run.sh"
 
     def run(name, arm):
         build = builds[arm]
@@ -1053,7 +1086,8 @@ def configured_controls(builds, output, jobs, cases, flags, required_entry):
         env = {"PATH": os.environ["PATH"], "BORG_IMPL": "rust",
                "BORG_SHADOW": "off" if arm == "native" else arm,
                "BORGH_DATA_ROOT": str(build.source / "angband/lib"), "RUN_TIMEOUT_SECONDS": "120"}
-        result = subprocess.run([build.source / "harness/run.sh", directory,
+        env["ANGBAND_BIN"] = str(build.binary)
+        result = subprocess.run([runners[arm], directory,
                                  *map(str, cases[name]), flags], env=env)
         if result.returncode:
             return name, arm, "harness_failure"
@@ -1319,6 +1353,8 @@ def main():
     suite.add_argument("--saved-controls", action="store_true", help="replay living saves and deep fixtures from the donor")
     suite.add_argument("--formula-controls", action="store_true", help="replay with opt-in formula power")
     suite.add_argument("--money-control", action="store_true", help="replay with opt-in town money scumming")
+    suite.add_argument("--town-control", choices=("live", "no-stores"),
+                       help="replay the opt-in town planner with stores enabled or disabled")
     suite.add_argument("--vault-control", action="store_true", help="rebuild both stages for a positive vault excavation")
     parser.add_argument("--zoo-suite", choices=ZOO_SUITES, help=f"Zoo suite, default {ZOO_SUITES[0]}")
     parser.add_argument("--jobs", type=int, default=3)
@@ -1358,15 +1394,44 @@ def main():
             cases = {"money-warrior": (42, 0, 0, 100000)}
             paths, outcomes, planned = configured_controls(builds, output, args.jobs, cases,
                 "menu,cheat,borg_money_scum_amount=5000", "money_rest")
+        elif args.town_control:
+            disabled = args.town_control == "no-stores"
+            cases = {f"town-{args.town_control}-warrior": (42, 0, 0, 50000)}
+            flags = "menu,borg_town_plan=1"
+            if disabled:
+                flags += ",borg_town_no_stores=TRUE"
+            paths, outcomes, planned = configured_controls(
+                builds, output, args.jobs, cases, flags, "live_town_visit",
+                config_lines=(b"borg_town_plan = 0", b"borg_town_no_stores = FALSE"),
+            )
+            for arms in paths.values():
+                for arm, path in arms.items():
+                    config = (path / "user/borg.txt").read_bytes().splitlines()
+                    no_stores = b"TRUE" if disabled else b"FALSE"
+                    if b"borg_town_plan = 1" not in config or b"borg_town_no_stores = " + no_stores not in config:
+                        raise ValueError(f"{path}: unexpected opt-in town settings")
+                    if not disabled and b"# Town plan executing action " not in (path / "messages.log").read_bytes():
+                        raise ValueError(f"{path}: live town planner did not execute an action")
+                    if disabled and arm != "native":
+                        events = (path / EFFECTS_LOG).read_bytes().splitlines()
+                        if any(json.loads(line)["event"] in ("trade_command", "live_town_destination")
+                               for line in events):
+                            raise ValueError(f"{path}: disabled stores selected a transaction or destination")
         else:
             paths, outcomes, planned = smoke(builds, output, args.jobs)
         if args.formula_controls:
             required_entries = FORMULA_COVERAGE
         elif args.money_control:
             required_entries = MONEY_COVERAGE
+        elif args.town_control:
+            required_entries = ["live_town_check", "live_town_visit"]
+            if args.town_control == "live":
+                required_entries.append("live_town_destination")
         else:
             required_entries = coverage_entries(saved=args.saved_controls, zoo=bool(args.zoo_checkout))
         required_effects = SAVED_EFFECTS if args.saved_controls else ZOO_EFFECTS if args.zoo_checkout else ()
+        if args.town_control:
+            required_effects = ("live_town_destination",) if args.town_control == "live" else ("live_town_disabled",)
         return 0 if comparison(paths, builds, diff, output, outcomes, planned, required_entries,
                                required_effects=required_effects) else 1
     except (OSError, ValueError, KeyError, TypeError, subprocess.CalledProcessError) as err:

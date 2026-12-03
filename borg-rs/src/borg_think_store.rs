@@ -135,7 +135,8 @@ fn leave(st: &mut BorgState) {
 /// inventory strategy does nothing at all and the Borg never walks into
 /// a shop, not even the one a human asked for.
 pub fn town_strategy_disabled(st: &BorgState) -> bool {
-    st.cfg(BORG_TOWN_NO_STORES) != 0
+    let config = st.cfg(BORG_TOWN_NO_STORES);
+    track_r::live_town_check(track_r::live_town::Check::StoresDisabled { config }, config != 0)
 }
 
 /// The negative-baseline arm's gate, extracted pure so a test binary can

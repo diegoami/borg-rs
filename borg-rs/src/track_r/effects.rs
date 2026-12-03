@@ -100,6 +100,8 @@ pub(crate) enum Effect {
     BeginCautionGoal { goal: CautionGoal, active: bool },
     CautionGoal { goal: CautionGoal, effect: GoalEffect },
     StairChoice { rule: StairRule, change: StairChange },
+    LiveTownDisabled,
+    LiveTownDestination { shop: i16, ware: i16, item: i16, action: i64 },
     TargetedEscape { x: i32, y: i32, queue_matches: bool },
     WearRecharge { action: super::wear_recharge::Action, queue_matches: bool },
     RingTrial { pack_restored: bool, loose_empty: bool },
@@ -332,6 +334,12 @@ impl Effect {
             }
             Self::StairChoice { rule, change } => {
                 writeln!(out, "{{\"event\":\"stair_choice\",\"rule\":\"{rule:?}\",\"change\":{change}}}")
+            }
+            Self::LiveTownDisabled => {
+                writeln!(out, "{{\"event\":\"live_town_disabled\"}}")
+            }
+            Self::LiveTownDestination { shop, ware, item, action } => {
+                writeln!(out, "{{\"event\":\"live_town_destination\",\"shop\":{shop},\"ware\":{ware},\"item\":{item},\"action\":{action}}}")
             }
             Self::TargetedEscape { x, y, queue_matches } => {
                 writeln!(out, "{{\"event\":\"targeted_escape\",\"x\":{x},\"y\":{y},\"queue_matches\":{queue_matches}}}")
