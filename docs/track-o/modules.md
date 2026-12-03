@@ -547,8 +547,8 @@ part's mutable borrow.
 ## borg_town_shadow.rs
 
 - owns: nothing
-- writes: `st.borg.book_idx`, `st.borg.goal`, `st.borg.ready_morgoth`, `st.borg.see_inv`, `st.borg.temp`, `st.home`, `st.prepared.buffer`, `st.think.do_spell` (5 functions take the state mutably)
-- reads: `st.borg`, `st.buy`, `st.game`, `st.item_val`, `st.items`, `st.prepared`, `st.store`, `st.think`
+- writes: `st.borg`, `st.borg.book_idx`, `st.borg.goal`, `st.borg.ready_morgoth`, `st.borg.see_inv`, `st.borg.temp`, `st.home`, `st.prepared.buffer`, `st.think.do_spell`, `st.trait_swap`, `st.traits` (5 functions take the state mutably)
+- reads: `st.buy`, `st.game`, `st.item_val`, `st.items`, `st.prepared`, `st.store`, `st.think`
 - lends the state to: `borg_power.rs`, `borg_trait.rs`, `borg_trip.rs`
 - game: game view, knowledge table
 
