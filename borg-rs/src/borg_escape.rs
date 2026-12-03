@@ -51,6 +51,8 @@ use crate::track_r::escape_landing_check as check_landing;
 use crate::track_r::escape_tiers::{Threat as EscapeThreat, Tier as EscapeTier};
 use crate::track_r::escape_spacing::Check as Spacing;
 use crate::track_r::escape_spacing_check as check_spacing;
+use crate::track_r::level_escape::{Check as LevelEscape, Method as LevelMethod, Methods as LevelMethods};
+use crate::track_r::level_escape_check as check_level_escape;
 use crate::track_r::recall::{Answer, Check as RecallCheck, Depth, Method as RecallMethod, Stage as RecallStage};
 use crate::track_r::targeted_escape::{Check as TargetedEscapeCheck, SEARCH_RANGE};
 use crate::track_r::escape::{
@@ -464,19 +466,16 @@ fn detect_wall(st: &mut BorgState, y: i32, x: i32) -> bool {
 /// the level. No need to hang around on that level, try conserving the
 /// teleport scrolls
 fn borg_escape_stair(st: &mut BorgState) -> bool {
-    // Current grid
-    let feat = st.cave.grid(st.borg.c.x, st.borg.c.y).feat;
-
-    // Usable stairs
-    if u32::from(feat) == FEAT_LESS && !engine::player_opt(OPT_birth_force_descend) {
-        // Take the stairs
+    let on_stair = u32::from(st.cave.grid(st.borg.c.x, st.borg.c.y).feat) == FEAT_LESS;
+    let forced_down = on_stair && engine::player_opt(OPT_birth_force_descend);
+    if check_level_escape(
+        LevelEscape::Ascending { on_stair, forced_down },
+        on_stair && !forced_down,
+    ) {
         borg_note(st, "# Escaping level via stairs.");
         borg_keypress(st, key(b'<'));
-
-        // Success
         return true;
     }
-
     false
 }
 
@@ -580,26 +579,24 @@ pub fn borg_dimension_door(st: &mut BorgState, allow_fail: i32) -> bool {
 }
 
 fn borg_teleport_off_level(st: &mut BorgState, allow_delayed: bool) -> bool {
-    // don't if we are already recalling or waiting for
-    // deep descent
-    if !(st.borg.goal.recalling != 0 || st.borg.goal.descending != 0) {
-        // teleport level before deep descent because there is no delay
-        if borg_read_scroll(st, st.item_val.sv_scroll_teleport_level)
-            || borg_activate_item(st, st.act.tele_level)
-        {
-            return true;
-        }
-
-        // Deep Descent takes several turns, so only use it when delay is safe.
-        if allow_delayed
-            && (borg_activate_item(st, st.act.deep_descent)
-                || borg_read_scroll(st, st.item_val.sv_scroll_deep_descent))
-        {
-            return true;
-        }
+    let recall = st.borg.goal.recalling;
+    let descent = st.borg.goal.descending;
+    if check_level_escape(LevelEscape::Pending { recall, descent }, recall != 0 || descent != 0) {
+        return false;
     }
 
-    false
+    use LevelMethod::*;
+    let native = if allow_delayed {
+        LevelMethods(&[TeleportScroll, TeleportActivation, DescentActivation, DescentScroll])
+    } else {
+        LevelMethods(&[TeleportScroll, TeleportActivation])
+    };
+    crate::track_r::level_escape_methods(allow_delayed, native).0.iter().any(|method| match method {
+        TeleportScroll => borg_read_scroll(st, st.item_val.sv_scroll_teleport_level),
+        TeleportActivation => borg_activate_item(st, st.act.tele_level),
+        DescentActivation => borg_activate_item(st, st.act.deep_descent),
+        DescentScroll => borg_read_scroll(st, st.item_val.sv_scroll_deep_descent),
+    })
 }
 
 /// `borg.avoidance * (tenths + risky_boost) / 10`
@@ -965,17 +962,18 @@ pub fn borg_escape(st: &mut BorgState, b_q: i32) -> bool {
     // shop.  He knows to make a bee-line for the temple but the danger
     // trips this routine.  So we must bypass this routine for some
     // particular circumstances.
-    if st.borg.tr(BI_CDEPTH) == 0
-        && (st.borg.tr(BI_ISPOISONED) != 0
-            || st.borg.tr(BI_ISWEAK) != 0
-            || st.borg.tr(BI_ISCUT) != 0)
-    {
+    let depth = st.borg.tr(BI_CDEPTH);
+    let needs_shop = depth == 0 && (st.borg.tr(BI_ISPOISONED) != 0
+        || st.borg.tr(BI_ISWEAK) != 0 || st.borg.tr(BI_ISCUT) != 0);
+    if check_level_escape(LevelEscape::TownAilment { depth, needs_shop }, depth == 0 && needs_shop) {
         return false;
     }
 
     // Borgs who are in a sea of runes or trying to build one
     // and mostly healthy stay put
-    if st.borg.tr(BI_CDEPTH) == 100 && st.borg.tr(BI_CURHP) >= st.borg.tr(BI_MAXHP) * 5 / 10 {
+    let depth = st.borg.tr(BI_CDEPTH);
+    let (hp, max_hp) = if depth == 100 { (st.borg.tr(BI_CURHP), st.borg.tr(BI_MAXHP)) } else { (0, 0) };
+    if check_level_escape(LevelEscape::SeaOfRunes { depth, hp, max_hp }, depth == 100 && hp >= max_hp * 5 / 10) {
         // In a sea of runes
         if st.borg.morgoth_position {
             return false;
@@ -993,7 +991,7 @@ pub fn borg_escape(st: &mut BorgState, b_q: i32) -> bool {
             }
         }
         // Touching at least 3 glyphs
-        if glyphs >= 3 {
+        if check_level_escape(LevelEscape::EnoughGlyphs(glyphs), glyphs >= 3) {
             return false;
         }
     }
@@ -1001,8 +999,9 @@ pub fn borg_escape(st: &mut BorgState, b_q: i32) -> bool {
     // If the borg is weak (no food, starving) on depth 1 and he has no
     // idea where the stairs may be, run the risk of diving deeper against
     // the benefit of rising to town.
-    if st.borg.tr(BI_ISWEAK) != 0
-        && st.borg.tr(BI_CDEPTH) == 1
+    let weak = st.borg.tr(BI_ISWEAK) != 0;
+    let depth = if weak { st.borg.tr(BI_CDEPTH) } else { 0 };
+    if check_level_escape(LevelEscape::StarvingAtOne { weak, depth }, weak && depth == 1)
         && borg_teleport_off_level(st, true)
     {
         borg_note(st, "# Attempting to leave via teleport level/deep descent");
