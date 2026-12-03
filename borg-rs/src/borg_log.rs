@@ -402,6 +402,9 @@ pub fn borg_write_map(st: &mut BorgState, ask: bool) {
     }
 
     // *** Dump the last few messages ***
+    // (the notes made so far are in the message history first, as the
+    // donor's were: Track O, O6)
+    crate::borg_io::flush_notes(st);
     let mut i = i32::from(engine::messages_num());
     if i > 250 {
         i = 250;

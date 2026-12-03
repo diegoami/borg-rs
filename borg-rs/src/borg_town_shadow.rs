@@ -136,6 +136,7 @@ fn try_on(st: &mut BorgState, stock: &Stock) -> (Vec<TryOn>, Vec<(usize, i32)>) 
     // restore by assignment did; the home counts keep what they left.
     let items = st.items.items.clone();
     let (ready_morgoth, book_idx) = (st.borg.ready_morgoth, st.borg.book_idx);
+    let (temp, see_inv, recalling) = (st.borg.temp, st.borg.see_inv, st.borg.goal.recalling);
     let buffer = st.prepared.buffer.clone();
     let do_spell = st.think.do_spell;
 
@@ -164,6 +165,9 @@ fn try_on(st: &mut BorgState, stock: &Stock) -> (Vec<TryOn>, Vec<(usize, i32)>) 
     st.home = tr.home;
     st.borg.ready_morgoth = ready_morgoth;
     st.borg.book_idx = book_idx;
+    st.borg.temp = temp;
+    st.borg.see_inv = see_inv;
+    st.borg.goal.recall_in(recalling);
     st.prepared.buffer = buffer;
     st.think.do_spell = do_spell;
     (tryon, slots)
@@ -247,6 +251,7 @@ fn kit_of(st: &mut BorgState) -> Vec<KitItem> {
     // The try-offs and try-ons evaluate candidate loadouts (as try_on).
     let items = st.items.items.clone();
     let (ready_morgoth, book_idx) = (st.borg.ready_morgoth, st.borg.book_idx);
+    let (temp, see_inv, recalling) = (st.borg.temp, st.borg.see_inv, st.borg.goal.recalling);
     let buffer = st.prepared.buffer.clone();
     let do_spell = st.think.do_spell;
     let hole = usize::try_from(crate::borg_inventory::borg_first_empty_inventory_slot(st)).ok();
@@ -308,6 +313,9 @@ fn kit_of(st: &mut BorgState) -> Vec<KitItem> {
     st.home = tr.home;
     st.borg.ready_morgoth = ready_morgoth;
     st.borg.book_idx = book_idx;
+    st.borg.temp = temp;
+    st.borg.see_inv = see_inv;
+    st.borg.goal.recall_in(recalling);
     st.prepared.buffer = buffer;
     st.think.do_spell = do_spell;
     kit

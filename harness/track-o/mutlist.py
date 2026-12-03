@@ -35,7 +35,7 @@ ROOT = Path(__file__).resolve().parents[2]
 OUT = ROOT / "docs/track-o/mut-functions.md"
 MUT = re.compile(r"&\s*(?:'\w+\s+)?mut\s+(?:crate::state::)?BorgState\b")
 WRITE = re.compile(
-    r"(?<!&)\bst\.(\w+)(?:\.(\w+))?[\w.]*(?:\[[^\]]*\])*\s*(?:[-+*/|&^]|<<|>>)?=(?!=)"
+    r"(?<!&)\bst\.(\w+)(?:\.(\w+))?(?:[\w.]|\[[^\]]*\])*\s*(?:[-+*/|&^]|<<|>>)?=(?!=)"
     r"|&mut\s+st\.(\w+)(?:\.(\w+))?"
 )
 # A transition of the goal record, or a mutating method on a state part.
@@ -62,16 +62,97 @@ def phase(path, name):
     return "decision (decides and acts in one step)"
 
 
+IMPL = re.compile(r"\bimpl\b(?:\s*<[^>{]*>)?\s+(?:[\w:]+(?:<[^>{]*>)?\s+for\s+)?([\w:]+)")
+STATE_ARG = re.compile(r"^\s*(?:&\s*mut\s*\*\s*|&\s*\*\s*)?st\s*$")
+
+
+def owners(code):
+    """(start, end, owner) of every `impl` block."""
+    spans = []
+    for m in IMPL.finditer(code):
+        k = code.find("{", m.end())
+        if k < 0:
+            continue
+        depth, j = 0, k
+        while j < len(code):
+            depth += {"{": 1, "}": -1}.get(code[j], 0)
+            if depth == 0:
+                break
+            j += 1
+        spans.append((k, j, m.group(1).split("::")[-1]))
+    return spans
+
+
+def state_calls(body):
+    """The callees (bare names) of every call with the state as one of its
+    arguments, and whether the body runs a check table (`(check.run)(st)`)."""
+    names = set()
+    for m in re.finditer(r"(\w+)!?\s*\(", body):
+        depth, j, start, args = 1, m.end(), m.end(), []
+        while j < len(body) and depth:
+            c = body[j]
+            if c in "([{":
+                depth += 1
+            elif c in ")]}":
+                depth -= 1
+                if depth == 0:
+                    args.append(body[start:j])
+            elif c == "," and depth == 1:
+                args.append(body[start:j])
+                start = j + 1
+            j += 1
+        if any(STATE_ARG.match(x) for x in args):
+            names.add(m.group(1))
+    table = bool(re.search(r"\)\s*\(\s*st\s*\)", body))
+    return names, table
+
+
+def load(src):
+    """Every function (with test modules left out), keyed by file and its
+    name qualified by the type of its `impl` block."""
+    out = {}
+    for path in ratchet.sources(src):
+        raw = path.read_text()
+        code = ratchet.blank(raw)
+        spans = owners(code)
+        tests = [m.start() for m in re.finditer(r"#\[cfg\(test\)\]\s*mod\s+\w+", code)]
+        for f in ratchet.functions(code):
+            sig_start = f.start - len(f.signature)
+            if any(t < sig_start for t in tests) and any(t < sig_start and _block_end(code, t) > sig_start for t in tests):
+                continue
+            owner = [o for (k, j, o) in spans if k < sig_start < j]
+            name = f"{owner[-1]}::{f.name}" if owner else f.name
+            line_start = code.rfind("\n", 0, sig_start)
+            attrs = re.findall(r"#\[cfg\(([^\]]*)\)\]", raw[code.rfind("\n\n", 0, line_start) + 1:line_start])
+            if attrs:
+                name += f" [cfg({attrs[-1]})]"
+            out[(path.name, name)] = (path, f, code[f.start:f.end])
+    return out
+
+
+def _block_end(code, t):
+    k = code.find("{", t)
+    depth, j = 0, k
+    while j < len(code):
+        depth += {"{": 1, "}": -1}.get(code[j], 0)
+        if depth == 0:
+            return j
+        j += 1
+    return len(code)
+
+
 def collect(src=ratchet.SOURCE):
-    fns = kitcheck.load(src)
-    mut = {}
-    for key, defs in fns.items():
-        for path, f, body, code in defs:
-            if f.name.endswith("!") or not MUT.search(f.signature):
-                continue
-            if "#[cfg(test)]" in code[:f.start] and "mod tests" in code[code.rfind("#[cfg(test)]", 0, f.start):f.start]:
-                continue
-            mut.setdefault(key, (path, f, body))
+    fns = load(src)
+    by_name = defaultdict(list)
+    for key in fns:
+        by_name[key[1].split("::")[-1]].append(key)
+    mut = {k: v for k, v in fns.items() if MUT.search(v[1].signature)}
+    # the methods that take `&mut self`
+    mut_methods = {f.name for (path, f, body) in fns.values() if re.search(r"&\s*(?:'\w+\s+)?mut\s+self\b", f.signature)}
+    # the functions named in the check tables (`Check { name, run: f }`)
+    checks = set()
+    for path in ratchet.sources(src):
+        checks |= set(re.findall(r"\b(?:run|function):\s*(\w+)", path.read_text()))
     rows = []
     for key, (path, f, body) in sorted(mut.items()):
         writes = set()
@@ -82,12 +163,32 @@ def collect(src=ratchet.SOURCE):
             a, b = (m.group(1), m.group(2)) if m.group(1) else (m.group(3), m.group(4))
             writes.add(f"st.{a}.{b}")
         lends = sorted({m.group(1) for m in LEND.finditer(body)})
+        names, table = state_calls(body)
         calls = set()
-        for m in kitcheck.CALL.finditer(body):
-            for c in kitcheck.resolve(fns, path, m.group(1), m.group(2)):
+        for n in names:
+            # this file's definition, else any file's
+            cands = [k for k in by_name.get(n, []) if k[0] == path.name] or by_name.get(n, [])
+            for c in cands:
                 if c in mut and c != key:
                     calls.add(c[1])
-        rows.append((phase(path, f.name), path.name, f.name, sorted(writes), lends, sorted(calls)))
+        for m in re.finditer(r"\bst\.(\w+)(?:\.(\w+))?(?:[\w.]|\[[^\]]*\])*\.(\w+)\s*\(", body):
+            if m.group(3) in mut_methods:
+                writes.add(f"st.{m.group(1)}.{m.group(2)}" if m.group(2) else f"st.{m.group(1)}")
+        for m in re.finditer(r"let\s+BorgState\s*\{([^}]*)\}\s*=\s*(?:&\s*mut\s*\*?\s*)?st\b", body):
+            for part in re.findall(r"\b(\w+)\b(?!\s*:)", m.group(1)):
+                if part != "..":
+                    writes.add(f"st.{part}")
+        if re.search(r"\b[A-Z]\w*\s*\{(?:\s*st\s*[,}]|[^}]*(?:,\s*st\s*[,}]|:\s*st\s*[,}]))|\b[A-Z]\w*\(\s*st\s*\)", body):
+            calls.add("(an environment holding the state)")
+        if table:
+            calls.add("(a check table)")
+        if re.search(r"\|\s*\w+\s*:\s*&\s*mut\s+BorgState", body):
+            calls.add("(a closure taking the state mutably)")
+        if f.name in checks:
+            writes.add("(in a check or command table: the table's signature)")
+        if re.search(r"->\s*&\s*mut\s+BorgState", f.signature):
+            writes.add("(hands out the state mutably)")
+        rows.append((phase(path, f.name), path.name, key[1], sorted(writes), lends, sorted(calls)))
     return rows
 
 
@@ -99,8 +200,12 @@ def render(rows):
            "Generated by `harness/track-o/mutlist.py` (Track O, O6); CI checks it",
            "is current. For each function: the state it writes (first two path",
            "components), the engine calls that lend it the state, and the",
-           "functions it calls that take the state mutably.", ""]
-    out.append(f"{len(rows)} functions. " + ", ".join(f"{k}: {len(v)}" for k, v in sorted(by.items())) + ".")
+           "functions it calls that take the state mutably (a method call is",
+           "resolved by name, so it lists every owner of that method name).",
+           "A row's reasons are what its body shows; a function in a check",
+           "or command table takes the state mutably because the table's",
+           "signature does.", ""]
+    out.append(f"{len(rows)} functions (the ratchet's raw `fn_mut_state` less the definitions in test modules). " + ", ".join(f"{k}: {len(v)}" for k, v in sorted(by.items())) + ".")
     for ph in sorted(by):
         out += ["", f"## {ph}", "", "| file | function | writes | lends | calls |", "|---|---|---|---|---|"]
         for _, file, name, w, l, c in by[ph]:
@@ -110,7 +215,12 @@ def render(rows):
 
 
 def main(argv):
-    text = render(collect())
+    rows = collect()
+    text = render(rows)
+    unexplained = [f"{r[1]}::{r[2]}" for r in rows if not (r[3] or r[4] or r[5])]
+    if unexplained:
+        print("mutlist: no reason found for " + ", ".join(unexplained))
+        return 1
     if "--check" in argv:
         if not OUT.is_file() or OUT.read_text() != text:
             print("mutlist: docs/track-o/mut-functions.md is not current (run harness/track-o/mutlist.py)")
