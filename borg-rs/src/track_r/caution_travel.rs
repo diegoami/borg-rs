@@ -1,0 +1,142 @@
+//! Stair, survival and movement decisions during caution.
+
+#[derive(Clone, Copy, Debug)]
+pub(crate) enum Check {
+    StairPlan {
+        leaving: bool,
+        fleeing: bool,
+        scary: bool,
+        danger: i32,
+        avoidance: i32,
+        novice: bool,
+        on_up: bool,
+    },
+    Ascend {
+        allowed: bool,
+        forced_down: bool,
+    },
+    Descend {
+        allowed: bool,
+        recalling: i32,
+    },
+    Stair {
+        here: bool,
+        tracked: bool,
+    },
+    Dungeon(i32),
+    Breeders {
+        nearby: bool,
+        level: i32,
+    },
+    Desperate {
+        stairs: bool,
+        fleeing: bool,
+        scary: bool,
+        danger: i32,
+        avoidance: i32,
+        level: i32,
+    },
+    Danger {
+        retreat: bool,
+        danger: i32,
+        avoidance: i32,
+    },
+    Pressure {
+        high: bool,
+        nasty: bool,
+        no_retreat: bool,
+        surrounded: bool,
+        danger: i32,
+    },
+    Move {
+        sea: bool,
+        corridor_age: i32,
+        confused: bool,
+    },
+    Health(i32),
+}
+
+impl Check {
+    pub(crate) fn matches(self) -> bool {
+        match self {
+            Self::StairPlan {
+                leaving,
+                fleeing,
+                scary,
+                danger,
+                avoidance,
+                novice,
+                on_up,
+            } => {
+                leaving
+                    || fleeing
+                    || scary
+                    || (on_up && (danger > avoidance || (novice && danger > avoidance / 2)))
+            }
+            Self::Ascend {
+                allowed,
+                forced_down,
+            } => allowed && !forced_down,
+            Self::Descend { allowed, recalling } => allowed && recalling == 0,
+            Self::Stair { here, tracked } => here || tracked,
+            Self::Dungeon(depth) => depth != 0,
+            Self::Breeders { nearby, level } => nearby && level < 15,
+            Self::Desperate {
+                stairs,
+                fleeing,
+                scary,
+                danger,
+                avoidance,
+                level,
+            } => stairs && (fleeing || scary || (danger > avoidance && level < 35)),
+            Self::Danger {
+                retreat,
+                danger,
+                avoidance,
+            } => {
+                danger
+                    > if retreat {
+                        avoidance / 3
+                    } else {
+                        avoidance * 4 / 10
+                    }
+            }
+            Self::Pressure {
+                high,
+                nasty,
+                no_retreat,
+                surrounded,
+                danger,
+            } => (high && !nasty && !no_retreat) || (surrounded && danger != 0),
+            Self::Move {
+                sea,
+                corridor_age,
+                confused,
+            } => !sea && corridor_age >= 50 && !confused,
+            Self::Health(hp) => hp < 500,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum FoodMethod {
+    Eat,
+    RemoveHunger,
+    HerbalCuring,
+    ManaPotion,
+    ManaActivation,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct FoodOrder(pub [FoodMethod; 5]);
+
+impl std::fmt::Display for FoodOrder {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "\"{:?}\"", self.0)
+    }
+}
+
+pub(crate) fn food_order() -> FoodOrder {
+    use FoodMethod::*;
+    FoodOrder([Eat, RemoveHunger, HerbalCuring, ManaPotion, ManaActivation])
+}

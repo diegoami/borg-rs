@@ -63,6 +63,8 @@ use crate::track_r::caution::{
     GoalPlan, MoveEffect, MovePlan, ResponsePlan, RetreatPosition, RetreatRouteRule, RetreatStep,
     StairApproach, StairChange, StairPlan, StairRule,
 };
+use crate::track_r::caution_travel::{Check as Travel, FoodMethod, FoodOrder};
+use crate::track_r::caution_travel_check as check_travel;
 use crate::track_r::effects::Effect;
 use crate::track_r::late_caution::{
     Check as Late, Cure as LateCure, CureSituation, Roll as LateRoll,
@@ -1479,12 +1481,26 @@ fn may_move_away(
     pos_danger: i32,
     retreat: bool,
 ) -> bool {
-    ((danger_test && !nasty && st.borg.no_retreat == 0) || (borg_surround && pos_danger != 0))
-        && !st.borg.morgoth_position
-        && borg_timer(st, st.borg.time.antisummon) >= 50
-        && st.borg.tr(BI_ISCONFUSED) == 0
-        && !engine::square_isvault(st.borg.c.x, st.borg.c.y)
-        && st.borg.tr(BI_CURHP) < 500
+    let no_retreat = danger_test && !nasty && st.borg.no_retreat != 0;
+    if !check_travel(
+        Travel::Pressure { high: danger_test, nasty, no_retreat, surrounded: borg_surround, danger: pos_danger },
+        (danger_test && !nasty && !no_retreat) || (borg_surround && pos_danger != 0),
+    ) {
+        return false;
+    }
+
+    let sea = st.borg.morgoth_position;
+    let corridor_age = if sea { 0 } else { borg_timer(st, st.borg.time.antisummon) };
+    let confused = !sea && corridor_age >= 50 && st.borg.tr(BI_ISCONFUSED) != 0;
+    if !check_travel(
+        Travel::Move { sea, corridor_age, confused },
+        !sea && corridor_age >= 50 && !confused,
+    ) || engine::square_isvault(st.borg.c.x, st.borg.c.y)
+    {
+        return false;
+    }
+    let hp = st.borg.tr(BI_CURHP);
+    check_travel(Travel::Health(hp), hp < 500)
         && !(!cfg!(feature = "vanilla-angband") && retreat && borg_adjacent_kill_in_one_blow(st))
 }
 
@@ -1857,110 +1873,106 @@ pub fn borg_caution(st: &mut BorgState) -> bool {
     /*** Stairs ***/
 
     let avoidance = i32::from(st.borg.avoidance);
-    // Leaving or Fleeing, take stairs
-    if st.borg.goal.leaving
-        || st.borg.goal.fleeing
-        || st.borg.mon.scary
-        || ((pos_danger > avoidance || (st.borg.tr(BI_CLEVEL) < 5 && pos_danger > avoidance / 2))
-            && on_upstair)
-    // danger and standing on stair
-    {
+    let leaving = st.borg.goal.leaving;
+    let fleeing = st.borg.goal.fleeing;
+    let scary = st.borg.mon.scary;
+    let novice = !leaving && !fleeing && !scary && pos_danger <= avoidance
+        && st.borg.tr(BI_CLEVEL) < 5;
+    if check_travel(
+        Travel::StairPlan { leaving, fleeing, scary, danger: pos_danger, avoidance, novice, on_up: on_upstair },
+        leaving || fleeing || scary || ((pos_danger > avoidance || (novice && pos_danger > avoidance / 2)) && on_upstair),
+    ) {
         choose_stairs(st, pos_danger);
     }
 
-    // Take stairs up
-    if st.borg.stair_less && !engine::player_opt(OPT_birth_force_descend) {
-        // Usable stairs
-        if u32::from(st.cave.grid(st.borg.c.x, st.borg.c.y).feat) == FEAT_LESS || on_upstair {
-            // Log it
+    let allowed = st.borg.stair_less;
+    let forced_down = allowed && engine::player_opt(OPT_birth_force_descend);
+    if check_travel(Travel::Ascend { allowed, forced_down }, allowed && !forced_down) {
+        let here = u32::from(st.cave.grid(st.borg.c.x, st.borg.c.y).feat) == FEAT_LESS;
+        if check_travel(Travel::Stair { here, tracked: on_upstair }, here || on_upstair) {
             borg_note(st, "# Leaving via up stairs.");
-
-            // Take the stairs
             borg_keypress(st, key(b'<'));
-
-            // Success
             return true;
         }
     }
 
-    // Take stairs down
-    if st.borg.stair_more && st.borg.goal.recalling == 0 {
-        // Usable stairs
-        if u32::from(st.cave.grid(st.borg.c.x, st.borg.c.y).feat) == FEAT_MORE || on_dnstair {
+    let allowed = st.borg.stair_more;
+    let recalling = st.borg.goal.recalling;
+    if check_travel(Travel::Descend { allowed, recalling }, allowed && recalling == 0) {
+        let here = u32::from(st.cave.grid(st.borg.c.x, st.borg.c.y).feat) == FEAT_MORE;
+        if check_travel(Travel::Stair { here, tracked: on_dnstair }, here || on_dnstair) {
             if borg_prep_leave_level_spells(st) {
                 return true;
             }
-
-            // Take the stairs
             borg_keypress(st, key(b'>'));
-
-            // Success
             return true;
         }
     }
 
     /*** Deal with critical situations ***/
 
-    // Require light
     if st.borg.tr(BI_LIGHT) == 0 {
-        // No Lite, AND Not Glowing
-        let need = borg_maintain_light(st);
-        if need == BorgNeed::MetNeed {
-            return true;
-        } else if need == BorgNeed::UnmetNeed && st.borg.tr(BI_CDEPTH) != 0 {
-            // Flee for fuel
-            start_goal(st, CautionGoal::Leaving, "# Leaving (need fuel)");
+        match borg_maintain_light(st) {
+            BorgNeed::MetNeed => return true,
+            BorgNeed::UnmetNeed => {
+                let depth = st.borg.tr(BI_CDEPTH);
+                if check_travel(Travel::Dungeon(depth), depth != 0) {
+                    start_goal(st, CautionGoal::Leaving, "# Leaving (need fuel)");
+                }
+            }
+            _ => {}
         }
     }
 
-    // Prevent starvation
     if st.borg.tr(BI_ISWEAK) != 0 {
-        // Attempt to satisfy hunger
-        if borg_eat_food_any(st) || borg_spell(st, REMOVE_HUNGER) || borg_spell(st, HERBAL_CURING)
-        {
-            // Success
+        use FoodMethod::*;
+        let native = FoodOrder([Eat, RemoveHunger, HerbalCuring, ManaPotion, ManaActivation]);
+        if crate::track_r::caution_food_order(native).0.into_iter().any(|method| match method {
+            Eat => borg_eat_food_any(st),
+            RemoveHunger => borg_spell(st, REMOVE_HUNGER),
+            HerbalCuring => borg_spell(st, HERBAL_CURING),
+            ManaPotion => borg_quaff_potion(st, st.item_val.sv_potion_restore_mana),
+            ManaActivation => borg_activate_item(st, st.act.restore_mana),
+        }) {
             return true;
         }
-
-        // Try to restore mana then cast the spell next round
-        if borg_quaff_potion(st, st.item_val.sv_potion_restore_mana)
-            || borg_activate_item(st, st.act.restore_mana)
-        {
-            return true;
-        }
-
-        // Flee for food
-        if st.borg.tr(BI_CDEPTH) != 0 {
+        let depth = st.borg.tr(BI_CDEPTH);
+        if check_travel(Travel::Dungeon(depth), depth != 0) {
             start_goal(st, CautionGoal::Leaving, "# Leaving (need food)");
             start_goal(st, CautionGoal::Fleeing, "# Fleeing (need food)");
         }
     }
 
-    // Prevent breeder explosions when low level
-    if st.borg.near.breeder && st.borg.tr(BI_CLEVEL) < 15 {
+    let nearby = st.borg.near.breeder;
+    let level = if nearby { st.borg.tr(BI_CLEVEL) } else { 0 };
+    if check_travel(Travel::Breeders { nearby, level }, nearby && level < 15) {
         start_goal(st, CautionGoal::Fleeing, "# Fleeing (breeder level)");
     }
 
     /*** Flee on foot ***/
 
-    // Desperation Head for stairs
-    if (st.stairs.less.num != 0 || st.stairs.more.num != 0)
-        && (st.borg.goal.fleeing
-            || st.borg.mon.scary
-            || (pos_danger > i32::from(st.borg.avoidance) && st.borg.tr(BI_CLEVEL) < 35))
-        && desperate_for_stairs(st, pos_danger)
+    let stairs = st.stairs.less.num != 0 || st.stairs.more.num != 0;
+    let fleeing = st.borg.goal.fleeing;
+    let scary = st.borg.mon.scary;
+    let avoidance = i32::from(st.borg.avoidance);
+    let level = if stairs && !fleeing && !scary && pos_danger > avoidance {
+        st.borg.tr(BI_CLEVEL)
+    } else {
+        0
+    };
+    if check_travel(
+        Travel::Desperate { stairs, fleeing, scary, danger: pos_danger, avoidance, level },
+        stairs && (fleeing || scary || (pos_danger > avoidance && level < 35)),
+    ) && desperate_for_stairs(st, pos_danger)
     {
         return true;
     }
 
-    // Strategic retreat
-    //
-    // Do not retreat if
-    // 1) we are icky (poisoned, blind, confused etc
-    // 2) we have boosted our avoidance because we are stuck
-    // 3) we are in a Sea of Runes
-    // 4) we are not in a vault
-    let danger_test = pos_danger > i32::from(st.borg.avoidance) / 3;
+    let avoidance = i32::from(st.borg.avoidance);
+    let danger_test = check_travel(
+        Travel::Danger { retreat: true, danger: pos_danger, avoidance },
+        pos_danger > avoidance / 3,
+    );
     if may_move_away(st, danger_test, nasty, borg_surround, pos_danger, true)
         && retreat(st, pos_danger, borg_surround)
     {
@@ -1989,7 +2001,11 @@ pub fn borg_caution(st: &mut BorgState) -> bool {
     // 4) the monster causing concern is asleep
     // 5) we are not in a vault
     // 6) loads of HP
-    let danger_test = pos_danger > i32::from(st.borg.avoidance) * 4 / 10;
+    let avoidance = i32::from(st.borg.avoidance);
+    let danger_test = check_travel(
+        Travel::Danger { retreat: false, danger: pos_danger, avoidance },
+        pos_danger > avoidance * 4 / 10,
+    );
     if may_move_away(st, danger_test, nasty, borg_surround, pos_danger, false)
         && back_away(st, pos_danger, borg_surround)
     {

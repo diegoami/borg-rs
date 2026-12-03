@@ -53,6 +53,7 @@ pub(crate) mod best_equipment;
 pub(crate) mod flow_contact;
 pub(crate) mod flow_terrain;
 pub(crate) mod caution_lifecycle;
+pub(crate) mod caution_travel;
 pub(crate) mod late_caution;
 pub(crate) mod local_navigation;
 pub(crate) mod shoot_scoot;
@@ -164,6 +165,8 @@ enum Entry {
     LateCautionCheck,
     LateCureOrder,
     CautionLifecycleCheck,
+    CautionTravelCheck,
+    CautionFoodOrder,
     CautionBailoutOrder,
     CautionGoal,
     CautionResponse,
@@ -425,6 +428,8 @@ const ENTRIES: &[Entry] = &[
     Entry::LateCautionCheck,
     Entry::LateCureOrder,
     Entry::CautionLifecycleCheck,
+    Entry::CautionTravelCheck,
+    Entry::CautionFoodOrder,
     Entry::CautionBailoutOrder,
     Entry::CautionGoal,
     Entry::CautionResponse,
@@ -688,6 +693,8 @@ impl Entry {
             Self::LateCautionCheck => "late_caution_check",
             Self::LateCureOrder => "late_cure_order",
             Self::CautionLifecycleCheck => "caution_lifecycle_check",
+            Self::CautionTravelCheck => "caution_travel_check",
+            Self::CautionFoodOrder => "caution_food_order",
             Self::CautionBailoutOrder => "caution_bailout_order",
             Self::CautionGoal => "caution_goal",
             Self::CautionResponse => "caution_response",
@@ -2714,4 +2721,12 @@ pub(crate) fn recall_order(stage: recall::Stage, native: &'static [recall::Metho
     decide(Entry::RecallOrder, recall::Order(native), || recall::methods(stage), || {
         format!("\"{stage:?}\"")
     }).0
+}
+
+pub(crate) fn caution_travel_check(input: caution_travel::Check, native: bool) -> bool {
+    decide(Entry::CautionTravelCheck, native, || input.matches(), || format!("\"{input:?}\""))
+}
+
+pub(crate) fn caution_food_order(native: caution_travel::FoodOrder) -> caution_travel::FoodOrder {
+    decide(Entry::CautionFoodOrder, native, caution_travel::food_order, || "null".into())
 }
