@@ -44,6 +44,7 @@ use crate::headers::list_tvals_h::{TV_FLASK, TV_LIGHT, TV_WAND};
 use crate::headers::ui_event_h::keycode_t;
 use crate::state::BorgState;
 use crate::track_r::{self, effects::Effect};
+use crate::track_r::light_detection::{Cooldowns, Detection, Eligibility, Order, Panel, Source, Sources};
 use crate::track_r::light_equipment::{BeamSource, BeamSources, Light, Ray, Rays, Upkeep};
 
 /// `CLASS_NECROMANCER` (list-classes.h order).
@@ -298,183 +299,143 @@ pub fn borg_check_light_only(st: &mut BorgState) -> bool {
 /// processing of DETECTION and "call lite" until we know if it has
 /// worked or not.
 pub fn borg_check_light(st: &mut BorgState) -> bool {
-    /* Never in town when mature (scary guy) */
-    if st.borg.tr(BI_MAXCLEVEL) > 10 && st.borg.tr(BI_CDEPTH) == 0 {
+    let eligibility = Eligibility {
+        max_level: st.borg.tr(BI_MAXCLEVEL),
+        depth: st.borg.tr(BI_CDEPTH),
+        impaired: st.borg.tr(BI_ISBLIND) != 0
+            || st.borg.tr(BI_ISCONFUSED) != 0
+            || st.borg.tr(BI_ISIMAGE) != 0
+            || st.borg.tr(BI_ISPOISONED) != 0
+            || st.borg.tr(BI_ISCUT) != 0
+            || st.borg.tr(BI_ISWEAK) != 0,
+    };
+    let eligible = !(eligibility.max_level > 10 && eligibility.depth == 0) && !eligibility.impaired;
+    if !track_r::detection_eligibility(eligibility, eligible) {
         return false;
     }
 
-    /* Never when compromised, save your mana */
-    if st.borg.tr(BI_ISBLIND) != 0
-        || st.borg.tr(BI_ISCONFUSED) != 0
-        || st.borg.tr(BI_ISIMAGE) != 0
-        || st.borg.tr(BI_ISPOISONED) != 0
-        || st.borg.tr(BI_ISCUT) != 0
-        || st.borg.tr(BI_ISWEAK) != 0
-    {
-        return false;
-    }
-
-    /* Extract the panel */
     let q_x = st.core.w_x / borg_panel_wid();
     let q_y = st.core.w_y / borg_panel_hgt();
+    let panel = Panel {
+        traps: undetected(st, Detect::Trap, q_y, q_x),
+        doors: undetected(st, Detect::Door, q_y, q_x),
+        walls: undetected(st, Detect::Wall, q_y, q_x),
+        monsters: undetected(st, Detect::Evil, q_y, q_x),
+        objects: undetected(st, Detect::Obj, q_y, q_x),
+        dungeon: st.borg.tr(BI_CDEPTH) != 0,
+        telepathy: st.borg.tr(BI_ESP) != 0,
+    };
+    let traps = panel.traps && panel.dungeon;
+    let doors = panel.doors && panel.dungeon;
+    let walls = panel.walls && panel.dungeon;
+    let monsters = panel.monsters && !panel.telepathy;
 
-    /* Determine if we need to detect traps, doors, walls, evil, objects */
-    let mut do_trap = undetected(st, Detect::Trap, q_y, q_x);
-    let mut do_door = undetected(st, Detect::Door, q_y, q_x);
-    let mut do_wall = undetected(st, Detect::Wall, q_y, q_x);
-    let mut do_evil = undetected(st, Detect::Evil, q_y, q_x);
-    let do_obj = undetected(st, Detect::Obj, q_y, q_x);
+    use Detection::*;
+    let order = track_r::detection_order(Order([General, Monsters, TrapsDoorsStairs, Traps, Doors, Walls, Objects]));
+    for detection in order.0 {
+        let time = st.borg.time;
+        let cooldowns = Cooldowns {
+            now: time.now,
+            traps: time.detect_traps,
+            doors: time.detect_doors,
+            walls: time.detect_walls,
+            monsters: time.detect_evil,
+            objects: time.detect_obj,
+        };
+        let native = match detection {
+            General => {
+                (traps || doors || monsters)
+                    && (due(st, time.detect_traps, 5) || due(st, time.detect_evil, 5) || due(st, time.detect_doors, 5))
+                    && panel.dungeon
+            }
+            Monsters => monsters && due(st, time.detect_evil, 20),
+            TrapsDoorsStairs => {
+                (traps || doors) && (due(st, time.detect_traps, 5) || due(st, time.detect_doors, 5))
+                    && panel.dungeon
+            }
+            Traps => traps && due(st, time.detect_traps, 7) && panel.dungeon,
+            Doors => doors && due(st, time.detect_doors, 9) && panel.dungeon,
+            Walls => walls && due(st, time.detect_walls, 15) && panel.dungeon,
+            Objects => panel.objects && due(st, time.detect_obj, 20),
+        };
+        if track_r::detection_needed(detection, panel, cooldowns, native) && detect_panel(st, detection) {
+            return true;
+        }
+    }
+    borg_check_light_only(st)
+}
 
-    /* Dont bother if I have ESP */
-    if st.borg.tr(BI_ESP) != 0 {
-        do_evil = false;
+fn detect_panel(st: &mut BorgState, detection: Detection) -> bool {
+    use Detection::*;
+    use Source::*;
+    let native = Sources(match detection {
+        General => &[ActivateAll, ActivateMapping, RodDetection, Spell(SENSE_SURROUNDINGS)],
+        Monsters => &[Spell(DETECT_EVIL), Spell(DETECT_MONSTERS), Spell(READ_MINDS), Spell(SEEK_BATTLE)],
+        TrapsDoorsStairs => &[
+            ActivateAll, ActivateMapping, Spell(DETECTION), Spell(FIND_TRAPS_DOORS_STAIRS), Spell(DETECT_STAIRS),
+        ],
+        Traps => &[Spell(DETECTION), Spell(FIND_TRAPS_DOORS_STAIRS)],
+        Doors => &[ActivateAll, ActivateMapping, Spell(DETECTION), Spell(FIND_TRAPS_DOORS_STAIRS)],
+        Walls => &[ActivateMapping, ScrollMapping, StaffMapping, RodMapping, SpellWithoutFailureLimit(SENSE_SURROUNDINGS)],
+        Objects => &[ActivateObjects, Spell(OBJECT_DETECTION)],
+    });
+    let sources = track_r::detection_sources(detection, native);
+    let used = sources.0.iter().any(|&source| match source {
+        ActivateAll => borg_activate_item(st, st.act.detect_all),
+        ActivateMapping => borg_activate_item(st, st.act.mapping),
+        ActivateObjects => borg_activate_item(st, st.act.detect_objects),
+        RodDetection => borg_zap_rod(st, st.item_val.sv_rod_detection),
+        ScrollMapping => borg_read_scroll(st, st.item_val.sv_scroll_mapping),
+        StaffMapping => borg_use_staff(st, st.item_val.sv_staff_mapping),
+        RodMapping => borg_zap_rod(st, st.item_val.sv_rod_mapping),
+        Spell(spell) => borg_spell_fail(st, spell, 40),
+        SpellWithoutFailureLimit(spell) => borg_spell(st, spell),
+    });
+    if !used {
+        return false;
     }
 
-    /* Only look for monsters in town, not walls, etc (scary guy) */
-    if st.borg.tr(BI_CDEPTH) == 0 {
-        do_trap = false;
-        do_door = false;
-        do_wall = false;
-    }
+    let (note, message): (&str, &[u8]) = match detection {
+        General => ("# Checking for traps, doors, and evil.", b"SELF:TDE"),
+        Monsters => ("# Checking for monsters.", b"SELF:evil"),
+        TrapsDoorsStairs => ("# Checking for traps, doors & stairs.", b"SELF:both"),
+        Traps => ("# Checking for traps.", b"SELF:trap"),
+        Doors => ("# Checking for doors.", b"SELF:door"),
+        Walls => ("# Checking for walls.", b"SELF:wall"),
+        Objects => ("# Checking for objects.", b"SELF:obj"),
+    };
+    borg_note(st, note);
+    borg_react(st, message, message);
+    track_r::observe(Effect::PanelDetection { detection });
 
-    /*** Do Things ***/
-    let t = st.borg.time;
-
-    /* Find traps and doors and evil */
-    if (do_trap || do_door || do_evil)
-        && (due(st, t.detect_traps, 5) || due(st, t.detect_evil, 5) || due(st, t.detect_doors, 5))
-        && st.borg.tr(BI_CDEPTH) != 0
-        && (borg_activate_item(st, st.act.detect_all)
-            || borg_activate_item(st, st.act.mapping)
-            || borg_zap_rod(st, st.item_val.sv_rod_detection)
-            || borg_spell_fail(st, SENSE_SURROUNDINGS, 40))
-    {
-        borg_note(st, "# Checking for traps, doors, and evil.");
-
-        borg_react(st, b"SELF:TDE", b"SELF:TDE");
-
-        st.borg.time.detect_traps = st.borg.time.now;
-        st.borg.time.detect_doors = st.borg.time.now;
-        st.borg.time.detect_evil = st.borg.time.now;
-        st.borg.time.detect_obj = st.borg.time.now;
-
-        return true;
-    }
-
-    /* Find evil */
-    if do_evil
-        && due(st, st.borg.time.detect_evil, 20)
-        && (borg_spell_fail(st, DETECT_EVIL, 40)
-            || borg_spell_fail(st, DETECT_MONSTERS, 40)
-            || borg_spell_fail(st, READ_MINDS, 40)
-            || borg_spell_fail(st, SEEK_BATTLE, 40))
-    {
-        borg_note(st, "# Checking for monsters.");
-
-        borg_react(st, b"SELF:evil", b"SELF:evil");
-
-        st.borg.time.detect_evil = st.borg.time.now;
-
-        return true;
-    }
-
-    /* Find traps and doors (and stairs) */
-    if (do_trap || do_door)
-        && (due(st, st.borg.time.detect_traps, 5) || due(st, st.borg.time.detect_doors, 5))
-        && st.borg.tr(BI_CDEPTH) != 0
-        && (borg_activate_item(st, st.act.detect_all)
-            || borg_activate_item(st, st.act.mapping)
-            || borg_spell_fail(st, DETECTION, 40)
-            || borg_spell_fail(st, FIND_TRAPS_DOORS_STAIRS, 40)
-            || borg_spell_fail(st, DETECT_STAIRS, 40))
-    {
-        borg_note(st, "# Checking for traps, doors & stairs.");
-
-        borg_react(st, b"SELF:both", b"SELF:both");
-
-        st.borg.time.detect_traps = st.borg.time.now;
-        st.borg.time.detect_doors = st.borg.time.now;
-
-        return true;
-    }
-
-    /* Find traps */
-    if do_trap
-        && due(st, st.borg.time.detect_traps, 7)
-        && st.borg.tr(BI_CDEPTH) != 0
-        && (borg_spell_fail(st, DETECTION, 40) || borg_spell_fail(st, FIND_TRAPS_DOORS_STAIRS, 40))
-    {
-        borg_note(st, "# Checking for traps.");
-
-        borg_react(st, b"SELF:trap", b"SELF:trap");
-
-        st.borg.time.detect_traps = st.borg.time.now;
-
-        return true;
-    }
-
-    /* Find doors */
-    if do_door
-        && due(st, st.borg.time.detect_doors, 9)
-        && st.borg.tr(BI_CDEPTH) != 0
-        && (borg_activate_item(st, st.act.detect_all)
-            || borg_activate_item(st, st.act.mapping)
-            || borg_spell_fail(st, DETECTION, 40)
-            || borg_spell_fail(st, FIND_TRAPS_DOORS_STAIRS, 40))
-    {
-        borg_note(st, "# Checking for doors.");
-
-        borg_react(st, b"SELF:door", b"SELF:door");
-
-        st.borg.time.detect_doors = st.borg.time.now;
-
-        return true;
-    }
-
-    /* Find walls */
-    if do_wall
-        && due(st, st.borg.time.detect_walls, 15)
-        && st.borg.tr(BI_CDEPTH) != 0
-        && (borg_activate_item(st, st.act.mapping)
-            || borg_read_scroll(st, st.item_val.sv_scroll_mapping)
-            || borg_use_staff(st, st.item_val.sv_staff_mapping)
-            || borg_zap_rod(st, st.item_val.sv_rod_mapping)
-            || borg_spell(st, SENSE_SURROUNDINGS))
-    {
-        borg_note(st, "# Checking for walls.");
-
-        borg_react(st, b"SELF:wall", b"SELF:wall");
-
-        st.borg.time.detect_walls = st.borg.time.now;
-
-        /* Clear the BORG_IGNORE_MAP flag:  immediately after detection
-         * want to use the map's information rather than what the borg
-         * remembers. */
-        for y in 0..AUTO_MAX_Y {
-            for g in st.cave.row_mut(y) {
-                g.info &= !BORG_IGNORE_MAP;
+    let time = &mut st.borg.time;
+    match detection {
+        General => {
+            time.detect_traps = time.now;
+            time.detect_doors = time.now;
+            time.detect_evil = time.now;
+            time.detect_obj = time.now;
+        }
+        Monsters => time.detect_evil = time.now,
+        TrapsDoorsStairs => {
+            time.detect_traps = time.now;
+            time.detect_doors = time.now;
+        }
+        Traps => time.detect_traps = time.now,
+        Doors => time.detect_doors = time.now,
+        Walls => {
+            time.detect_walls = time.now;
+            // Immediately use the game map after detecting walls.
+            for y in 0..AUTO_MAX_Y {
+                for grid in st.cave.row_mut(y) {
+                    grid.info &= !BORG_IGNORE_MAP;
+                }
             }
         }
-        return true;
+        Objects => time.detect_obj = time.now,
     }
-
-    /* Find objects */
-    if do_obj
-        && due(st, st.borg.time.detect_obj, 20)
-        && (borg_activate_item(st, st.act.detect_objects)
-            || borg_spell_fail(st, OBJECT_DETECTION, 40))
-    {
-        borg_note(st, "# Checking for objects.");
-
-        borg_react(st, b"SELF:obj", b"SELF:obj");
-
-        st.borg.time.detect_obj = st.borg.time.now;
-
-        return true;
-    }
-
-    /* Do the actual illumination bit */
-    borg_check_light_only(st)
+    track_r::observe(Effect::PanelDetection { detection });
+    true
 }
 
 /// Refuel a lantern (`borg_refuel_lantern`).

@@ -39,6 +39,7 @@ pub(crate) mod recovery_flow;
 pub(crate) mod rest_safety;
 pub(crate) mod twitchy;
 pub(crate) mod glyph_flow;
+pub(crate) mod light_detection;
 pub(crate) mod light_equipment;
 pub(crate) mod local_navigation;
 pub(crate) mod shoot_scoot;
@@ -247,6 +248,10 @@ enum Entry {
     MagicTestPrompt,
     BuffOrder,
     MonsterPursuitCheck,
+    DetectionEligibility,
+    DetectionOrder,
+    DetectionNeeded,
+    DetectionSources,
     LightUpkeep,
     BeamRays,
     BeamBounds,
@@ -471,6 +476,10 @@ const ENTRIES: &[Entry] = &[
     Entry::MagicTestPrompt,
     Entry::BuffOrder,
     Entry::MonsterPursuitCheck,
+    Entry::DetectionEligibility,
+    Entry::DetectionOrder,
+    Entry::DetectionNeeded,
+    Entry::DetectionSources,
     Entry::LightUpkeep,
     Entry::BeamRays,
     Entry::BeamBounds,
@@ -697,6 +706,10 @@ impl Entry {
             Self::MagicTestPrompt => "magic_test_prompt",
             Self::BuffOrder => "buff_order",
             Self::MonsterPursuitCheck => "monster_pursuit_check",
+            Self::DetectionEligibility => "detection_eligibility",
+            Self::DetectionOrder => "detection_order",
+            Self::DetectionNeeded => "detection_needed",
+            Self::DetectionSources => "detection_sources",
             Self::LightUpkeep => "light_upkeep",
             Self::BeamRays => "beam_rays",
             Self::BeamBounds => "beam_bounds",
@@ -2403,4 +2416,29 @@ pub(crate) fn beam_allowed(dir: i32, available: bool, blocked: bool, near_panel_
 
 pub(crate) fn beam_sources(native: light_equipment::BeamSources) -> light_equipment::BeamSources {
     decide(Entry::BeamSources, native, light_equipment::beam_sources, || "null".to_string())
+}
+
+
+pub(crate) fn detection_eligibility(input: light_detection::Eligibility, native: bool) -> bool {
+    decide(Entry::DetectionEligibility, native, || input.allowed(), || format!("\"{input:?}\""))
+}
+
+pub(crate) fn detection_order(native: light_detection::Order) -> light_detection::Order {
+    decide(Entry::DetectionOrder, native, light_detection::order, || "null".to_string())
+}
+
+pub(crate) fn detection_needed(
+    action: light_detection::Detection,
+    panel: light_detection::Panel,
+    time: light_detection::Cooldowns,
+    native: bool,
+) -> bool {
+    decide(Entry::DetectionNeeded, native, || action.needed(panel, time), || format!("\"{action:?}, {panel:?}, {time:?}\""))
+}
+
+
+pub(crate) fn detection_sources(
+    action: light_detection::Detection, native: light_detection::Sources,
+) -> light_detection::Sources {
+    decide(Entry::DetectionSources, native, || action.sources(), || format!("\"{action:?}\""))
 }
