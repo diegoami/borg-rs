@@ -118,10 +118,10 @@ pub fn observe_town(st: &mut BorgState) {
                 }
                 continue;
             }
-            let native = crate::engine::store_stock(&st.access, shop);
             for (slot, item) in stock.ware.iter().enumerate().filter(|(_, i)| i.iqty > 0) {
-                let Some(obj) = native.get(slot) else { continue; };
-                let price = i64::from(obj.purchase_quote(shop));
+                use crate::game_view::{ObjectAt, ObjectQuery};
+                let Some(quote) = st.game.objects.get(ObjectAt::Ware(shop, slot), ObjectQuery::PurchaseQuote) else { continue; };
+                let price = i64::from(quote.number());
                 if u32::from(item.tval) == TV_SCROLL && i32::from(item.sval) == st.item_val.sv_scroll_identify {
                     id_price = Some(id_price.map_or(price, |p: i64| p.min(price)));
                 }

@@ -74,6 +74,23 @@ pub struct GameView {
     pub objects: Objects,
 }
 
+/// The fields of a game monster (`struct monster`) the Borg cheats.
+#[derive(Clone, Copy, Debug)]
+pub struct MonsterView {
+    pub midx: i32,
+    pub grid: loc,
+    pub hp: i16,
+    pub maxhp: i16,
+    pub m_timed: [i16; crate::headers::list_mon_timed_h::MON_TMD_MAX as usize],
+    pub mspeed: u8,
+    /// `race->ridx`, `None` for a NULL race (an unused slot).
+    pub ridx: Option<u32>,
+    /// `attr`: the colour the monster is drawn in
+    pub attr: u8,
+    /// `mimicked_obj != NULL`: the monster mimics an object
+    pub mimics: bool,
+}
+
 /// Where a live object is.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum ObjectAt {
@@ -96,6 +113,9 @@ pub enum ObjectQuery {
     MergeCapacity,
     /// the native sale quote of `quantity` copies to `shop`
     SaleQuote { shop: usize, quantity: i32 },
+    /// the store's public price of one copy, `price_item(store, obj,
+    /// false, 1)` (wares only; the ware's own shop)
+    PurchaseQuote,
     /// the object's learning key (carried objects only)
     LearningKey,
 }

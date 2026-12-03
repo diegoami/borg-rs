@@ -773,29 +773,13 @@ pub fn race_max_num(r_idx: usize) -> u8 {
     race(r_idx).max_num
 }
 
-/// The fields of a game monster (`struct monster`) the Borg cheats.
-#[derive(Clone, Copy, Debug)]
-pub struct MonsterView {
-    pub midx: i32,
-    pub grid: loc,
-    pub hp: i16,
-    pub maxhp: i16,
-    pub m_timed: [i16; crate::headers::list_mon_timed_h::MON_TMD_MAX as usize],
-    pub mspeed: u8,
-    /// `race->ridx`, `None` for a NULL race (an unused slot).
-    pub ridx: Option<u32>,
-    /// `attr`: the colour the monster is drawn in
-    pub attr: u8,
-    /// `mimicked_obj != NULL`: the monster mimics an object
-    pub mimics: bool,
-}
 
 /// Copy the fields of a monster.
 ///
 /// SAFETY (caller): `m` points at a `struct monster` of the current level.
-unsafe fn monster_view(m: *const crate::headers::monster_h::monster) -> MonsterView {
+unsafe fn monster_view(m: *const crate::headers::monster_h::monster) -> crate::game_view::MonsterView {
     let m = &*m;
-    MonsterView {
+    crate::game_view::MonsterView {
         midx: m.midx,
         grid: m.grid,
         hp: m.hp,
@@ -811,7 +795,7 @@ unsafe fn monster_view(m: *const crate::headers::monster_h::monster) -> MonsterV
 /// `square_monster(cave, loc(x, y))`, `None` for no monster (or a grid
 /// out of bounds: `square_monster` checks it itself, with or without
 /// NDEBUG).
-pub fn square_monster(x: i32, y: i32) -> Option<MonsterView> {
+pub fn square_monster(x: i32, y: i32) -> Option<crate::game_view::MonsterView> {
     // SAFETY: `cave` is the current level; square_monster returns NULL for
     // a grid out of bounds (its own check), else NULL or a live monster of
     // the level, whose race (if any) points into r_info.
@@ -822,7 +806,7 @@ pub fn square_monster(x: i32, y: i32) -> Option<MonsterView> {
 }
 
 /// `cave->monsters[m_idx]` (any slot, live or not).
-pub fn cave_monster(m_idx: i32) -> MonsterView {
+pub fn cave_monster(m_idx: i32) -> crate::game_view::MonsterView {
     let max = i32::from(z_info().level_monster_max);
     assert!((0..max).contains(&m_idx), "monster index {m_idx} out of range");
     // SAFETY: `cave->monsters` has z_info->level_monster_max entries
@@ -2308,6 +2292,7 @@ fn read_object(at: crate::game_view::ObjectAt, query: crate::game_view::ObjectQu
             Q::QuiverStackRoom => Number(o.quiver_stack_room()),
             Q::MergeCapacity => Number(o.merge_capacity()),
             Q::SaleQuote { shop, quantity } => Number(o.sale_quote(shop, quantity)),
+            Q::PurchaseQuote => Number(o.purchase_quote(shop)),
             Q::LearningKey => panic!("borg-rs: a ware has no learning key"),
         }),
         ObjectAt::Pack(_) | ObjectAt::Equip(_) | ObjectAt::Quiver(_) => {
