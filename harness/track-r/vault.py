@@ -78,7 +78,8 @@ def install_fixture(root):
         fixture_carry(scroll, false);
     }
     const char *fixture_spell = getenv("BORG_TRACK_R_VAULT_FIXTURE") ? "Turn Stone to Mud"
-        : getenv("BORG_TRACK_R_TARGETED_ESCAPE_FIXTURE") ? "Dimension Door" : NULL;
+        : getenv("BORG_TRACK_R_TARGETED_ESCAPE_FIXTURE") ? "Dimension Door"
+        : getenv("BORG_TRACK_R_AREA_SPELL_FIXTURE") ? "Trance" : NULL;
     if (fixture_spell) {
         int book_index, spell_index;
         bool learned = false;
@@ -140,6 +141,17 @@ def install_fixture(root):
     if s.count(anchor) != 1:
         raise ValueError(f"{p}: missing or ambiguous fixture insertion point")
     s = s.replace(anchor, anchor + '''
+    if std::env::var_os("BORG_TRACK_R_AREA_SPELL_FIXTURE").is_some() {
+        use std::sync::atomic::{AtomicBool, Ordering};
+        static AREA_SPELL_ATTEMPTED: AtomicBool = AtomicBool::new(false);
+        if st.borg.tr(BI_CDEPTH) != 0 && !AREA_SPELL_ATTEMPTED.swap(true, Ordering::Relaxed) {
+            use crate::borg_headers::borg_fight_attack_h::BF_SPELL_TRANCE;
+            crate::borg_magic::borg_cheat_spells(st);
+            let result = crate::borg_fight_attack::borg_calculate_attack_effectiveness(st, BF_SPELL_TRANCE as i32);
+            eprintln!("area-spell-control-result: {result}");
+            return true;
+        }
+    }
     if std::env::var_os("BORG_TRACK_R_BLEEDING_FIXTURE").is_some() {
         use std::sync::atomic::{AtomicBool, Ordering};
         static BLEEDING_ATTEMPTED: AtomicBool = AtomicBool::new(false);
@@ -366,7 +378,7 @@ def instrument(build, output):
     return replace(build, build_id=identity)
 
 
-def run_fixture(build, output, mode, turns, flags, *options, save_root=None, twitchy=None, glyph=None, light=None, ring=False, targeted_escape=False, bailout=False, hunger=False, questor=False, bleeding=False, seed=721):
+def run_fixture(build, output, mode, turns, flags, *options, save_root=None, twitchy=None, glyph=None, light=None, ring=False, targeted_escape=False, bailout=False, hunger=False, questor=False, bleeding=False, area_spell=False, seed=721):
     env = {
         "PATH": os.environ["PATH"], "BORG_IMPL": "rust", "BORG_SHADOW": mode,
         "BORG_TRACK_R_VAULT_FIXTURE": "1", "RUN_TIMEOUT_SECONDS": "120",
@@ -399,6 +411,9 @@ def run_fixture(build, output, mode, turns, flags, *options, save_root=None, twi
     if bleeding:
         del env["BORG_TRACK_R_VAULT_FIXTURE"]
         env["BORG_TRACK_R_BLEEDING_FIXTURE"] = "1"
+    if area_spell:
+        del env["BORG_TRACK_R_VAULT_FIXTURE"]
+        env["BORG_TRACK_R_AREA_SPELL_FIXTURE"] = "1"
     if save_root:
         env["SAVE_ROOT"] = str(save_root)
     cls = "0" if bailout or hunger or questor or bleeding else "1" if targeted_escape else "2"
@@ -454,7 +469,8 @@ def vault_control(builds, output, diff):
     hunger = hunger_control(builds, output / "hunger", diff)
     questor = questor_control(builds, output / "questor", diff)
     bleeding = bleeding_control(builds, output / "bleeding", diff)
-    return bleeding and questor and hunger and bailout and escape and ring and light and glyph and twitchy and vault
+    area_spell = area_spell_control(builds, output / "area-spell", diff)
+    return area_spell and bleeding and questor and hunger and bailout and escape and ring and light and glyph and twitchy and vault
 
 
 def twitchy_controls(builds, output, diff, origin, start, save_hash):
@@ -754,3 +770,39 @@ def bleeding_control(builds, output, diff):
     return comparison(paths, builds, diff, output, outcomes, len(ARMS),
                       ("combat_injury_check", "combat_injury_recipe"),
                       required_effects=("bleeding_treatment_roll",))
+
+def area_spell_control(builds, output, diff):
+    origin = output / "origin"
+    start = run_fixture(builds["native"], origin, "off", 1000, "menu,living-save", "-make-fixture", "5",
+                        area_spell=True, seed=722)
+    if start["stop_reason"] != "fixture" or start["dead"] or start["depth"] != 5:
+        raise ValueError("area spell control did not create the depth-5 Druid save")
+    save_hash = sha(origin / "final.save")
+    (origin / "save-sha256.txt").write_text(save_hash + "\n")
+
+    name = "trance-cast"
+    paths = {name: {arm: output / arm for arm in ARMS}}
+    outcomes = {name: {}}
+    scores = {}
+    for arm, directory in paths[name].items():
+        result = run_fixture(
+            builds[arm], directory, "off" if arm == "native" else arm, 5000,
+            "menu,keep-load-rng,save=final.save,key-limit=6", "-exact-turns",
+            save_root=origin, area_spell=True, seed=722,
+        )
+        messages = (directory / "messages.log").read_bytes()
+        stderr = (directory / "stderr.log").read_bytes().splitlines()
+        recorded = [line.split()[1] for line in stderr if line.startswith(b"area-spell-control-result: ")]
+        if (result.get("loaded") is not True or result["loaded_turn"] != start["game_turns"]
+                or result.get("exact_turns") is not True or result["stop_reason"] != "keys"
+                or result["keys"] != 6
+                or read_id(directory / "config.txt").get("save_sha256") != save_hash
+                or len(recorded) != 1
+                or messages.count(b"# Casting Trance") != 1):
+            raise ValueError(f"{arm}: expected one selected Trance cast from the common save")
+        scores[arm] = int(recorded[0])
+        outcomes[name][arm] = "completion"
+    if len(set(scores.values())) != 1:
+        raise ValueError(f"Trance score differed across arms: {scores}")
+    (output / "trance-scores.json").write_text(json.dumps(scores, sort_keys=True) + "\n")
+    return comparison(paths, builds, diff, output, outcomes, len(ARMS), ("area_spell_cost",))
