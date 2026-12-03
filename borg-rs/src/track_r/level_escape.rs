@@ -8,6 +8,16 @@ pub(crate) enum Check {
     SeaOfRunes { depth: i32, hp: i32, max_hp: i32 },
     EnoughGlyphs(i32),
     StarvingAtOne { weak: bool, depth: i32 },
+    AfterFailedTeleport {
+        tier: FailedTier,
+        goal: Goal,
+        already_set: bool,
+        unique: bool,
+        level: i32,
+        vault: bool,
+    },
+    PhaseAfterAntisummon(i32),
+    WeakCaster { caster: bool, level: i32, limit: i32 },
 }
 
 impl Check {
@@ -22,8 +32,46 @@ impl Check {
             Self::SeaOfRunes { depth, hp, max_hp } => depth == 100 && hp >= max_hp * 5 / 10,
             Self::EnoughGlyphs(count) => count >= 3,
             Self::StarvingAtOne { weak, depth } => weak && depth == 1,
+            Self::AfterFailedTeleport { tier, goal, already_set, unique, level, vault } => {
+                !already_set && match (tier, goal) {
+                    (FailedTier::StunOrFear, _) => !vault && (!unique || level < 35),
+                    (FailedTier::Compromised, Goal::Flee) => !vault && !unique && level < 25,
+                    (FailedTier::Compromised, Goal::Leave) => !vault && !unique,
+                    (FailedTier::NewCharacter, _) => !unique,
+                }
+            }
+            Self::PhaseAfterAntisummon(age) => age > 50,
+            Self::WeakCaster { caster, level, limit } => caster && level <= limit,
         }
     }
+}
+
+#[derive(Clone, Copy, Debug)]
+pub(crate) enum FailedTier {
+    StunOrFear,
+    Compromised,
+    NewCharacter,
+}
+
+#[derive(Clone, Copy, Debug)]
+pub(crate) enum Goal {
+    Flee,
+    Leave,
+}
+
+#[cfg(test)]
+#[test]
+fn failed_teleport_flee_and_leave_keep_distinct_thresholds() {
+    let eligible = |tier, goal, level, unique, vault| Check::AfterFailedTeleport {
+        tier, goal, already_set: false, unique, level, vault,
+    }.matches();
+    assert!(eligible(FailedTier::StunOrFear, Goal::Flee, 34, true, false));
+    assert!(!eligible(FailedTier::StunOrFear, Goal::Flee, 35, true, false));
+    assert!(!eligible(FailedTier::Compromised, Goal::Flee, 25, false, false));
+    assert!(eligible(FailedTier::Compromised, Goal::Leave, 25, false, false));
+    assert!(eligible(FailedTier::NewCharacter, Goal::Leave, 8, false, true));
+    assert!(!Check::PhaseAfterAntisummon(50).matches());
+    assert!(Check::PhaseAfterAntisummon(51).matches());
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

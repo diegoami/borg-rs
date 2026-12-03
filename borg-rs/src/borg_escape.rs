@@ -51,7 +51,10 @@ use crate::track_r::escape_landing_check as check_landing;
 use crate::track_r::escape_tiers::{Threat as EscapeThreat, Tier as EscapeTier};
 use crate::track_r::escape_spacing::Check as Spacing;
 use crate::track_r::escape_spacing_check as check_spacing;
-use crate::track_r::level_escape::{Check as LevelEscape, Method as LevelMethod, Methods as LevelMethods};
+use crate::track_r::level_escape::{
+    Check as LevelEscape, FailedTier, Goal as EscapeGoal, Method as LevelMethod,
+    Methods as LevelMethods,
+};
 use crate::track_r::level_escape_check as check_level_escape;
 use crate::track_r::recall::{Answer, Check as RecallCheck, Depth, Method as RecallMethod, Stage as RecallStage};
 use crate::track_r::targeted_escape::{Check as TargetedEscapeCheck, SEARCH_RANGE};
@@ -942,6 +945,55 @@ fn escape_tier(st: &BorgState, danger: i32, risky_boost: i32, tier: EscapeTier, 
     crate::track_r::escape_tier(threat, tier, native)
 }
 
+fn phase_after_antisummon(st: &BorgState) -> bool {
+    let age = borg_timer(st, st.borg.time.antisummon);
+    check_level_escape(LevelEscape::PhaseAfterAntisummon(age), age > 50)
+}
+
+fn weak_phase_caster(st: &BorgState, limit: i32) -> bool {
+    let caster = matches!(st.borg.tr(BI_CLASS), CLASS_MAGE | CLASS_NECROMANCER);
+    let level = if caster { st.borg.tr(BI_CLEVEL) } else { 0 };
+    check_level_escape(LevelEscape::WeakCaster { caster, level, limit }, caster && level <= limit)
+}
+
+fn apply_failed_teleport(st: &mut BorgState, tier: FailedTier) {
+    for goal in [EscapeGoal::Flee, EscapeGoal::Leave] {
+        let already_set = match goal {
+            EscapeGoal::Flee => st.borg.goal.fleeing,
+            EscapeGoal::Leave => st.borg.goal.leaving,
+        };
+        let unique = !already_set && st.borg.near.unique != 0;
+        let reads_level = match (tier, goal) {
+            (FailedTier::StunOrFear, _) => unique,
+            (FailedTier::Compromised, EscapeGoal::Flee) => !unique,
+            _ => false,
+        };
+        let level = if !already_set && reads_level { st.borg.tr(BI_CLEVEL) } else { 0 };
+        let vault = st.borg.status.vault;
+        let native = !already_set && match (tier, goal) {
+            (FailedTier::StunOrFear, _) => (!unique || level < 35) && !vault,
+            (FailedTier::Compromised, EscapeGoal::Flee) => !unique && level < 25 && !vault,
+            (FailedTier::Compromised, EscapeGoal::Leave) => !unique && !vault,
+            (FailedTier::NewCharacter, _) => !unique,
+        };
+        if check_level_escape(
+            LevelEscape::AfterFailedTeleport { tier, goal, already_set, unique, level, vault },
+            native,
+        ) {
+            match goal {
+                EscapeGoal::Flee => {
+                    borg_note(st, "# Fleeing (failed to teleport)");
+                    st.borg.goal.fleeing = true;
+                }
+                EscapeGoal::Leave => {
+                    borg_note(st, "# Leaving (failed to teleport)");
+                    st.borg.goal.leaving = true;
+                }
+            }
+        }
+    }
+}
+
 /// Try to phase door or teleport
 /// b_q is the danger of the least dangerous square around us.
 pub fn borg_escape(st: &mut BorgState, b_q: i32) -> bool {
@@ -1084,7 +1136,7 @@ pub fn borg_escape(st: &mut BorgState, b_q: i32) -> bool {
         }
         // Phase door, if useful
         if borg_safe_to_phase(st, 50, 2)
-            && borg_timer(st, st.borg.time.antisummon) > 50
+            && phase_after_antisummon(st)
             && try_standard_escape(
                 st, StandardEscapeStage::TierTwoPhase, allow_fail,
                 native_tier_two_phase, escape::tier_two_phase,
@@ -1110,7 +1162,7 @@ pub fn borg_escape(st: &mut BorgState, b_q: i32) -> bool {
         // Phase door, if useful
         if borg_escape_stair(st)
             || (borg_safe_to_phase(st, 25, 2)
-                && borg_timer(st, st.borg.time.antisummon) > 50
+                && phase_after_antisummon(st)
                 && try_standard_escape(
                     st, StandardEscapeStage::TierThreePhase, allow_fail,
                     native_tier_three_phase, escape::tier_three_phase,
@@ -1141,7 +1193,7 @@ pub fn borg_escape(st: &mut BorgState, b_q: i32) -> bool {
         }
         // Phase door, if useful
         if borg_safe_to_phase(st, 75, 2)
-            && borg_timer(st, st.borg.time.antisummon) > 50
+            && phase_after_antisummon(st)
             && try_standard_escape(
                 st, StandardEscapeStage::TierThreeFallbackPhase, allow_fail,
                 native_tier_three_fallback_phase, escape::tier_three_fallback_phase,
@@ -1166,30 +1218,7 @@ pub fn borg_escape(st: &mut BorgState, b_q: i32) -> bool {
             return true;
         }
 
-        // if we got this far we tried to escape but couldn't...
-        // time to flee
-        if !st.borg.goal.fleeing
-            && (st.borg.near.unique == 0 || st.borg.tr(BI_CLEVEL) < 35)
-            && !st.borg.status.vault
-        {
-            // Note
-            borg_note(st, "# Fleeing (failed to teleport)");
-
-            // Start fleeing
-            st.borg.goal.fleeing = true;
-        }
-
-        // Flee now
-        if !st.borg.goal.leaving
-            && (st.borg.near.unique == 0 || st.borg.tr(BI_CLEVEL) < 35)
-            && !st.borg.status.vault
-        {
-            // Flee!
-            borg_note(st, "# Leaving (failed to teleport)");
-
-            // Start leaving
-            st.borg.goal.leaving = true;
-        }
+        apply_failed_teleport(st, FailedTier::StunOrFear);
     }
 
     // 4- not too scary but I'm compromised
@@ -1204,7 +1233,7 @@ pub fn borg_escape(st: &mut BorgState, b_q: i32) -> bool {
         // Phase door, if useful
         if borg_escape_stair(st)
             || (borg_safe_to_phase(st, 20, 2)
-                && borg_timer(st, st.borg.time.antisummon) > 50
+                && phase_after_antisummon(st)
                 && try_standard_escape(
                     st, StandardEscapeStage::TierFourPhase, allow_fail,
                     native_phase_then_shadow, escape::phase_then_shadow,
@@ -1234,33 +1263,11 @@ pub fn borg_escape(st: &mut BorgState, b_q: i32) -> bool {
             return true;
         }
 
-        // if we got this far we tried to escape but couldn't...
-        // time to flee
-        if !st.borg.goal.fleeing
-            && st.borg.near.unique == 0
-            && st.borg.tr(BI_CLEVEL) < 25
-            && !st.borg.status.vault
-        {
-            // Note
-            borg_note(st, "# Fleeing (failed to teleport)");
-
-            // Start fleeing
-            st.borg.goal.fleeing = true;
-        }
-
-        // Flee now
-        if !st.borg.goal.leaving && st.borg.near.unique == 0 && !st.borg.status.vault {
-            // Flee!
-            borg_note(st, "# Leaving (failed to teleport)");
-
-            // Start leaving
-            st.borg.goal.leaving = true;
-        }
+        apply_failed_teleport(st, FailedTier::Compromised);
         // Emergency Phase door if a weak mage
-        if ((st.borg.tr(BI_CLASS) == CLASS_MAGE || st.borg.tr(BI_CLASS) == CLASS_NECROMANCER)
-            && st.borg.tr(BI_CLEVEL) <= 35)
+        if weak_phase_caster(st, 35)
             && borg_safe_to_phase(st, 65, 2)
-            && borg_timer(st, st.borg.time.antisummon) > 50
+            && phase_after_antisummon(st)
             && try_standard_escape(
                 st, StandardEscapeStage::TierFourFallbackPhase, allow_fail,
                 native_tier_four_fallback_phase, escape::tier_four_fallback_phase,
@@ -1311,27 +1318,9 @@ pub fn borg_escape(st: &mut BorgState, b_q: i32) -> bool {
             return true;
         }
 
-        // if we got this far we tried to escape but couldn't...
-        // time to flee
-        if !st.borg.goal.fleeing && st.borg.near.unique == 0 {
-            // Note
-            borg_note(st, "# Fleeing (failed to teleport)");
-
-            // Start fleeing
-            st.borg.goal.fleeing = true;
-        }
-
-        // Flee now
-        if !st.borg.goal.leaving && st.borg.near.unique == 0 {
-            // Flee!
-            borg_note(st, "# Leaving (failed to teleport)");
-
-            // Start leaving
-            st.borg.goal.leaving = true;
-        }
+        apply_failed_teleport(st, FailedTier::NewCharacter);
         // Emergency Phase door if a weak mage
-        if ((st.borg.tr(BI_CLASS) == CLASS_MAGE || st.borg.tr(BI_CLASS) == CLASS_NECROMANCER)
-            && st.borg.tr(BI_CLEVEL) <= 8)
+        if weak_phase_caster(st, 8)
             && borg_safe_to_phase(st, 65, 2)
             && try_standard_escape(
                 st, StandardEscapeStage::TierFiveFallbackPhase, allow_fail,
@@ -1358,7 +1347,7 @@ pub fn borg_escape(st: &mut BorgState, b_q: i32) -> bool {
         // Phase door, if useful
         if borg_escape_stair(st)
             || (borg_safe_to_phase(st, 20, 2)
-                && borg_timer(st, st.borg.time.antisummon) > 50
+                && phase_after_antisummon(st)
                 && try_standard_escape(
                     st, StandardEscapeStage::TierSixPhase, allow_fail,
                     native_tier_three_phase, escape::tier_three_phase,
@@ -1412,7 +1401,7 @@ pub fn borg_escape(st: &mut BorgState, b_q: i32) -> bool {
         // Phase door, if useful
         if borg_escape_stair(st)
             || (borg_safe_to_phase(st, 20, 2)
-                && borg_timer(st, st.borg.time.antisummon) > 50
+                && phase_after_antisummon(st)
                 && try_standard_escape(
                     st, StandardEscapeStage::TierEightPhase, allow_fail,
                     native_tier_three_phase, escape::tier_three_phase,
