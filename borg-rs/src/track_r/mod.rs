@@ -50,6 +50,7 @@ pub(crate) mod trip_policy;
 pub(crate) mod best_equipment;
 pub(crate) mod flow_contact;
 pub(crate) mod flow_terrain;
+pub(crate) mod caution_lifecycle;
 pub(crate) mod local_navigation;
 pub(crate) mod shoot_scoot;
 pub(crate) mod secret_door_flow;
@@ -154,6 +155,8 @@ enum Entry {
     CombatHealingRoll,
     CombatCure,
     ThreatPressure,
+    CautionLifecycleCheck,
+    CautionBailoutOrder,
     CautionGoal,
     CautionResponse,
     AttackSelection,
@@ -407,6 +410,8 @@ const ENTRIES: &[Entry] = &[
     Entry::CombatHealingRoll,
     Entry::CombatCure,
     Entry::ThreatPressure,
+    Entry::CautionLifecycleCheck,
+    Entry::CautionBailoutOrder,
     Entry::CautionGoal,
     Entry::CautionResponse,
     Entry::AttackSelection,
@@ -662,6 +667,8 @@ impl Entry {
             Self::CombatHealingRoll => "combat_healing_roll",
             Self::CombatCure => "combat_cure",
             Self::ThreatPressure => "threat_pressure",
+            Self::CautionLifecycleCheck => "caution_lifecycle_check",
+            Self::CautionBailoutOrder => "caution_bailout_order",
             Self::CautionGoal => "caution_goal",
             Self::CautionResponse => "caution_response",
             Self::AttackSelection => "attack_selection",
@@ -2647,4 +2654,12 @@ pub(crate) fn flow_digging_threshold(feature: u32, twitch: i32, native: i32) -> 
 
 pub(crate) fn flow_melt_sources(native: flow_terrain::MeltSources) -> flow_terrain::MeltSources {
     decide(Entry::FlowMeltSources, native, flow_terrain::melt_sources, || "null".to_owned())
+}
+
+pub(crate) fn caution_lifecycle_check(input: caution_lifecycle::Check, native: bool) -> bool {
+    decide(Entry::CautionLifecycleCheck, native, || input.matches(), || format!("\"{input:?}\""))
+}
+
+pub(crate) fn caution_bailout_order(native: caution_lifecycle::BailoutOrder) -> caution_lifecycle::BailoutOrder {
+    decide(Entry::CautionBailoutOrder, native, caution_lifecycle::bailout_order, || "null".into())
 }
