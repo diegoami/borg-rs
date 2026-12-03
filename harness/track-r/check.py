@@ -34,7 +34,7 @@ ENTRIES = (
     "blow_armor", "impact_blow", "elemental_spell", "summon_threat",
     "spell_effect_threat", "spell_mean", "spell_score", "utility_spell", "breath_threat",
     "special_spell_threat", "stair_rule", "back_away_danger", "back_away_tie", "critical_escape", "standard_escape", "retreat_route", "threat_speed",
-    "combat_healing", "healing_band", "healing_methods",
+    "combat_healing", "combat_condition_check", "healing_band", "healing_methods",
     "questor_stat_drains", "questor_healing_check", "questor_healing_order", "combat_healing_roll", "combat_cure", "threat_pressure", "caution_goal", "caution_response", "attack_selection", "defence_selection", "melee_score", "melee_target",
     "melee_damage", "melee_hit", "melee_priority", "projectile_damage", "ranged_target", "ammo_choice", "spell_cost",
     "defence_failure", "defence_improvement", "defence_window", "resistance_projection", "attack_wait", "attack_wait_effects", "attack_roll",
@@ -462,6 +462,7 @@ def effect_receipt(path, policy_calls):
                            "twitchy_direction", "twitchy_keys", "twitchy_rest", "twitchy_move",
                            "glyph_created", "glyph_flow_attempt", "glyph_flow_commit", "shop_reentry",
                            "critical_potion_roll",
+                           "combat_condition_Blindness", "combat_condition_ManaStaff",
                            "configured_buy_reserve", "configured_buy_learning",
                            "recall_answer_NoPrompt", "recall_answer_KeepDepth", "recall_answer_KeepEndgameDepth", "recall_answer_ResetDepth",
                            "late_caution_Fear", "late_caution_LowHp", "late_caution_Bleeding",
@@ -783,6 +784,11 @@ def effect_receipt(path, policy_calls):
                 if type(draw) is not int or not 0 <= draw < 100:
                     raise ValueError(f"{path}: invalid wear selection roll")
                 counts[kind] += 1
+            elif kind == "combat_condition_roll":
+                source, draw = event["kind"], event["draw"]
+                if source not in ("Blindness", "ManaStaff") or type(draw) is not int or not 0 <= draw < 100:
+                    raise ValueError(f"{path}: invalid combat condition roll")
+                counts[f"combat_condition_{source}"] += 1
             elif kind == "critical_potion_roll":
                 critical_potion_draw(event, path)
                 counts[kind] += 1

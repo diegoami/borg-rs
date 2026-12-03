@@ -33,6 +33,7 @@ pub(crate) mod power;
 pub(crate) mod prepared;
 pub(crate) mod recall;
 pub(crate) mod recovery;
+pub(crate) mod combat_conditions;
 pub(crate) mod healing_ladder;
 pub(crate) mod questor_healing;
 pub(crate) mod cleanup;
@@ -171,6 +172,7 @@ enum Entry {
     ThreatSpeed,
     CombatHealing,
     HealingBand,
+    CombatConditionCheck,
     HealingMethods,
     QuestorStatDrains,
     QuestorHealingCheck,
@@ -448,6 +450,7 @@ const ENTRIES: &[Entry] = &[
     Entry::ThreatSpeed,
     Entry::CombatHealing,
     Entry::HealingBand,
+    Entry::CombatConditionCheck,
     Entry::HealingMethods,
     Entry::QuestorStatDrains,
     Entry::QuestorHealingCheck,
@@ -727,6 +730,7 @@ impl Entry {
             Self::ThreatSpeed => "threat_speed",
             Self::CombatHealing => "combat_healing",
             Self::HealingBand => "healing_band",
+            Self::CombatConditionCheck => "combat_condition_check",
             Self::HealingMethods => "healing_methods",
             Self::QuestorStatDrains => "questor_stat_drains",
             Self::QuestorHealingCheck => "questor_healing_check",
@@ -2837,4 +2841,8 @@ pub(crate) fn buying_strategy_check(input: buying_strategy::Check, native: bool)
 
 pub(crate) fn consumable_check(input: consumable_attempts::Check, native: bool) -> bool {
     decide(Entry::ConsumableCheck, native, || input.matches(), || format!("\"{input:?}\""))
+}
+
+pub(crate) fn combat_condition_check(input: combat_conditions::Check, native: bool) -> bool {
+    decide(Entry::CombatConditionCheck, native, || input.matches(), || format!("\"{input:?}\""))
 }
