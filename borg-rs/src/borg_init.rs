@@ -937,7 +937,7 @@ pub fn borg_init(st: &mut BorgState) {
     if CLASSES
         .iter()
         .enumerate()
-        .any(|(c, &name)| engine::class_name_by_id(c as u32) != name)
+        .any(|(c, &name)| crate::knowledge::class_name_by_id(c as u32) != name)
     {
         borg_note(&st.log, "**STARTUP FAILURE** classes do not match");
         st.init.init_failure = true;

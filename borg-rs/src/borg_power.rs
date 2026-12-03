@@ -40,7 +40,6 @@ use crate::headers::list_stats_h::{STAT_CON, STAT_DEX, STAT_INT, STAT_STR, STAT_
 use crate::headers::list_tvals_h::{TV_ARROW, TV_DIGGING, TV_POTION, TV_SCROLL};
 use crate::headers::player_h::STAT_MAX;
 use crate::state::BorgState;
-use crate::engine;
 
 const CLASS_WARRIOR: i32 = 0;
 const CLASS_MAGE: i32 = 1;
@@ -593,7 +592,7 @@ pub(crate) fn borg_power_equipment_as(st: &BorgState, me: &Me) -> i32 {
     value = add(value, i64::from(tr(BI_STR_INDEX)) * 100);
 
     // Reward spell stat bonus
-    let spell_stat = borg_spell_stat();
+    let spell_stat = borg_spell_stat(&st.game);
     if spell_stat >= 0 {
         value = add(value, i64::from(tr(BI_STR_INDEX + spell_stat as u32)) * 500);
 
@@ -607,13 +606,13 @@ pub(crate) fn borg_power_equipment_as(st: &BorgState, me: &Me) -> i32 {
         // bonus for low fail rate
         value = addi(
             value,
-            (100 - i32::from(engine::spell_chance(0))).wrapping_mul(100),
+            (100 - i32::from(st.game.spell_chance(0))).wrapping_mul(100),
         );
 
         // should try to get min fail to 0
         if st.game.has(PF_ZERO_FAIL) {
             // other fail rates
-            if i32::from(engine::spell_chance(0)) < 1 {
+            if i32::from(st.game.spell_chance(0)) < 1 {
                 value = add(value, 30000);
             }
         }
@@ -1104,10 +1103,10 @@ pub(crate) fn borg_power_equipment_as(st: &BorgState, me: &Me) -> i32 {
     cur_wgt += weight(FEET);
 
     // Determine the weight allowance
-    let max_wgt = engine::class_spell_weight();
+    let max_wgt = st.game.class().spell_weight;
 
     // Heavy armor hurts magic
-    if engine::class_total_spells() != 0 && (cur_wgt - max_wgt) / 10 > 0 {
+    if st.game.class().total_spells != 0 && (cur_wgt - max_wgt) / 10 > 0 {
         let over = (cur_wgt - max_wgt) / 10;
         // max sp must be calculated in case it changed with the armor
         let mut max_sp = tr(BI_SP_ADJ) / 100 + 1;
@@ -1595,7 +1594,7 @@ fn borg_power_inventory_as(st: &BorgState, me: &Me) -> i32 {
         *v = addi(*v, 50000);
     }
 
-    let spell_stat = borg_spell_stat();
+    let spell_stat = borg_spell_stat(&st.game);
     if spell_stat >= 0 && !need[spell_stat as usize] {
         *v = addi(*v, 50000);
     }
@@ -1696,7 +1695,7 @@ fn borg_power_inventory_as(st: &BorgState, me: &Me) -> i32 {
         }
 
         // The "hard" books
-        if engine::class_book_dungeon(book) {
+        if st.game.class().book(book).dungeon {
             // Scan the spells
             for what in 0..9 {
                 let Some(si) = borg_get_spell_entry(st, book, what) else {

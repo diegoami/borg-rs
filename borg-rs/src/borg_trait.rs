@@ -866,7 +866,7 @@ pub fn borg_uses_swaps_as(st: &BorgState, me: &Me) -> bool {
 
 /// `borg_calc_blows` reading the Borg's own records from `me` (Track O, O4).
 pub fn borg_calc_blows_as(st: &BorgState, me: &Me, item: &borg_item) -> i32 {
-    let class = engine::player_class_info();
+    let class = st.game.class();
 
     /* The engine weighs one weapon (object_weight_one): blows per
      * weapon must not depend on how many weapons are stacked. */
@@ -1017,19 +1017,19 @@ fn cursed_nonartifact(item: &borg_item) -> bool {
 
 /// The skill of the race plus the class (`rb_ptr->r_skills[s] +
 /// cb_ptr->c_skills[s]`).
-fn base_skill(s: u32) -> i32 {
-    engine::player_race_info().r_skills[s as usize] + engine::player_class_info().c_skills[s as usize]
+fn base_skill(game: &crate::game_view::GameView, s: u32) -> i32 {
+    game.race().r_skills[s as usize] + game.class().c_skills[s as usize]
 }
 
 /// `level_skill` reading the Borg's own records from `me` (Track O, O4).
-fn level_skill_as(_st: &BorgState, me: &Me, s: u32) -> i32 {
-    engine::player_class_info().x_skills[s as usize] * tm(me, BI_MAXCLEVEL) / 10
+fn level_skill_as(st: &BorgState, me: &Me, s: u32) -> i32 {
+    st.game.class().x_skills[s as usize] * tm(me, BI_MAXCLEVEL) / 10
 }
 
 /// Helper function -- notice the player equipment (`borg_notice_equipment`).
 fn borg_notice_equipment(st: &BorgState, kit: &mut Kit) {
-    let rb = engine::player_race_info();
-    let cb = engine::player_class_info();
+    let rb = st.game.race();
+    let cb = st.game.class();
     let p = engine::player_notice();
 
     let mut extra_shots = 0i32;
@@ -1038,7 +1038,7 @@ fn borg_notice_equipment(st: &BorgState, kit: &mut Kit) {
     /* Start with a single shot per turn */
     let mut my_num_fire = 1i32;
 
-    let res = |e: u32| i32::from(rb.el_info[e as usize].res_level);
+    let res = |e: u32| i32::from(rb.res_level[e as usize]);
 
     {
         let mut t = Traits(&mut kit.borg.trait_);
@@ -1047,37 +1047,37 @@ fn borg_notice_equipment(st: &BorgState, kit: &mut Kit) {
         t[BI_INFRA] = rb.infra;
 
         /* Base skill -- disarming */
-        t[BI_DISP] = base_skill(SKILL_DISARM_PHYS);
-        t[BI_DISM] = base_skill(SKILL_DISARM_MAGIC);
+        t[BI_DISP] = base_skill(&st.game, SKILL_DISARM_PHYS);
+        t[BI_DISM] = base_skill(&st.game, SKILL_DISARM_MAGIC);
 
         /* Base skill -- magic devices */
-        t[BI_DEV] = base_skill(SKILL_DEVICE);
+        t[BI_DEV] = base_skill(&st.game, SKILL_DEVICE);
 
         /* Base skill -- saving throw */
-        t[BI_SAV] = base_skill(SKILL_SAVE);
+        t[BI_SAV] = base_skill(&st.game, SKILL_SAVE);
 
         /* Base skill -- stealth */
-        t[BI_STL] = base_skill(SKILL_STEALTH);
+        t[BI_STL] = base_skill(&st.game, SKILL_STEALTH);
 
         /* Base skill -- searching ability */
-        t[BI_SRCH] = base_skill(SKILL_SEARCH);
+        t[BI_SRCH] = base_skill(&st.game, SKILL_SEARCH);
 
         /* Base skill -- combat (normal) */
-        t[BI_THN] = base_skill(SKILL_TO_HIT_MELEE);
+        t[BI_THN] = base_skill(&st.game, SKILL_TO_HIT_MELEE);
 
         /* Base skill -- combat (shooting) */
-        t[BI_THB] = base_skill(SKILL_TO_HIT_BOW);
+        t[BI_THB] = base_skill(&st.game, SKILL_TO_HIT_BOW);
 
         /* Base skill -- combat (throwing) */
-        t[BI_THT] = base_skill(SKILL_TO_HIT_THROW);
+        t[BI_THT] = base_skill(&st.game, SKILL_TO_HIT_THROW);
 
         /* Affect Skill -- digging (STR) */
-        t[BI_DIG] = base_skill(SKILL_DIGGING);
+        t[BI_DIG] = base_skill(&st.game, SKILL_DIGGING);
 
         /* Racial Skills */
 
         /* Extract the player flags */
-        let f = engine::player_flags();
+        let f = st.game.player_flags;
 
         /* Good flags */
         for (flag, bi) in [
@@ -1657,12 +1657,12 @@ fn borg_notice_equipment(st: &BorgState, kit: &mut Kit) {
     }
 
     /* 'Mana' is actually the 'mana adjustment' */
-    let spell_stat = borg_spell_stat();
+    let spell_stat = borg_spell_stat(&st.game);
     if spell_stat >= 0 {
         let mut t = Traits(&mut kit.borg.trait_);
         let ind = t[BI_STR_INDEX + spell_stat as u32] as usize;
         t[BI_SP_ADJ] =
-            (BORG_ADJ_MAG_MANA[ind] * (t[BI_CLEVEL] - cb.magic.spell_first + 1)) / 2;
+            (BORG_ADJ_MAG_MANA[ind] * (t[BI_CLEVEL] - cb.spell_first + 1)) / 2;
         t[BI_FAIL1] = BORG_ADJ_MAG_STAT[ind];
         t[BI_FAIL2] = BORG_ADJ_MAG_FAIL[ind];
     }
@@ -2159,12 +2159,12 @@ fn notice_pack_item(st: &BorgState, kit: &mut Kit, item: &borg_item, remove_hung
         /* Books */
         TV_MAGIC_BOOK | TV_PRAYER_BOOK | TV_NATURE_BOOK | TV_SHADOW_BOOK | TV_OTHER_BOOK => {
             /* Skip incorrect books (if we can browse this book, it is good) */
-            if !engine::obj_kind_can_browse(item.kind as usize) {
+            if !st.game.can_browse(item.kind as usize) {
                 return;
             }
             /* Count the books (a book number of -1 panics where C writes
              * out of bounds) */
-            let n = borg_get_book_num(sval);
+            let n = borg_get_book_num(&st.game, sval);
             add_i16(&mut kit.borg.amt_book[n as usize], iqty);
         }
 
@@ -2994,7 +2994,7 @@ pub fn borg_notice_player_into(st: &BorgState, kit: &mut Kit) {
         let mut t = Traits(&mut kit.borg.trait_);
 
         /*** Extract class Cheat ***/
-        t[BI_CLASS] = engine::class_cidx() as i32;
+        t[BI_CLASS] = st.game.class().cidx as i32;
 
         /* Assume level is fine */
         t[BI_ISFIXLEV] = 0;

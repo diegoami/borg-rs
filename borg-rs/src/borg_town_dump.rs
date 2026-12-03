@@ -486,12 +486,12 @@ pub(crate) fn push_integer_record_at(
     out.push_str(",\"gold\":");
     push_num(out, st.borg.tr(BI_GOLD));
     out.push_str(",\"race\":");
-    push_num(out, engine::race_ridx());
+    push_num(out, st.game.race().ridx);
     out.push_str(",\"class\":");
     /* The absent value is -1, like every other absent value in the record. */
     push_num(
         out,
-        engine::class_cidx_if_set().map(i64::from).unwrap_or(-1),
+        st.game.class.map(i64::from).unwrap_or(-1),
     );
     /* The whole trait vector, sparsely: the record carries what the
      * usefulness function reads, not what the town strategy reads today. */

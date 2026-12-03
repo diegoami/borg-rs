@@ -36,7 +36,6 @@ use crate::borg_io::{borg_note, borg_note_bytes};
 use crate::borg_item::inven_wield;
 use crate::borg_magic::{borg_get_book_num, borg_is_dungeon_book, borg_primarily_caster};
 use crate::borg_store::{BORG_HOME, SHOP_MENU_ITEMS};
-use crate::engine;
 use crate::borg_headers::borg_h::{BORG_MONEY_SCUM_AMOUNT, BORG_SELF_SCUM, BORG_VERBOSE};
 use crate::borg_headers::borg_item_h::borg_item;
 use crate::borg_headers::borg_trait_h::{
@@ -183,8 +182,8 @@ fn is_device(tval: u8) -> bool {
 }
 
 /// `obj_kind_can_browse(&k_info[item->kind])`
-fn can_browse(item: &borg_item) -> bool {
-    engine::obj_kind_can_browse(item.kind as usize)
+fn can_browse(game: &crate::game_view::GameView, item: &borg_item) -> bool {
+    game.can_browse(item.kind as usize)
 }
 
 /// `iqty -= qty` on an `uint8_t`.
@@ -248,7 +247,7 @@ fn borg_good_buy_in(st: &mut BorgState, tr: &mut crate::borg_trait::Trials, who:
         }
         /* not our book */
         TV_PRAYER_BOOK | TV_MAGIC_BOOK | TV_NATURE_BOOK | TV_SHADOW_BOOK | TV_OTHER_BOOK
-            if !can_browse(&item) =>
+            if !can_browse(&st.game, &item) =>
         {
             return false;
         }
@@ -289,9 +288,9 @@ fn borg_good_buy_in(st: &mut BorgState, tr: &mut crate::borg_trait::Trials, who:
                         && class != CLASS_MAGE
                         && class != CLASS_ROGUE)
                     || (sval == iv.sv_rod_illumination && b.tr(BI_ALITE) == 0)))
-            || (can_browse(&item)
-                && b.amt_book[borg_get_book_num(sval) as usize] == 0
-                && borg_is_dungeon_book(tval as i32, sval))
+            || (can_browse(&st.game, &item)
+                && b.amt_book[borg_get_book_num(&st.game, sval) as usize] == 0
+                && borg_is_dungeon_book(&st.game, tval as i32, sval))
             || (tval == TV_SCROLL
                 && (sval == iv.sv_scroll_teleport_level || sval == iv.sv_scroll_teleport))
         {
@@ -354,14 +353,14 @@ fn borg_good_buy_in(st: &mut BorgState, tr: &mut crate::borg_trait::Trials, who:
     /* Low level borgs should not waste the money on certain things */
     if tr.view(st).borg.tr(BI_MAXCLEVEL) < 5 {
         /* next book, cant read it */
-        if can_browse(&item) && sval >= 1 {
+        if can_browse(&st.game, &item) && sval >= 1 {
             return false;
         }
     }
 
     /* Not direct spell casters and the extra books */
     /* classes that are direct spell casters get more than 3 books */
-    if !borg_primarily_caster() && tr.view(st).borg.tr(BI_MAXCLEVEL) <= 8 && can_browse(&item) && sval >= 1 {
+    if !borg_primarily_caster(&st.game) && tr.view(st).borg.tr(BI_MAXCLEVEL) <= 8 && can_browse(&st.game, &item) && sval >= 1 {
         return false;
     }
 

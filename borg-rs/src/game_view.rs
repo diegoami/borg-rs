@@ -25,9 +25,56 @@ pub struct GameView {
     pub turn: i32,
     /// `(cave->width, cave->height)`, `None` when there is no level
     pub cave_size: Option<(i32, i32)>,
+    /// `player->race->ridx`, `player->class->cidx` (`None` while unset)
+    pub race: Option<u32>,
+    pub class: Option<u32>,
+    /// `player->spell_flags[0..total_spells]`
+    pub spell_flags: Vec<u8>,
+    /// `spell_chance(i)` for `i < total_spells`, read while there is a
+    /// level and a class (`None` otherwise)
+    pub spell_chances: Option<Vec<i16>>,
+    /// `player_flags(player, f)`: the race and class object flags (zero
+    /// while the race or class is unset)
+    pub player_flags: [u8; 5],
 }
 
 impl GameView {
+    /// The player's race (`player->race`).
+    pub fn race(&self) -> &'static crate::knowledge::PlayerRace {
+        crate::knowledge::player_race(self.race.expect("borg-rs: the player has no race"))
+    }
+
+    /// The player's class (`player->class`).
+    pub fn class(&self) -> &'static crate::knowledge::PlayerClass {
+        crate::knowledge::class(self.class.expect("borg-rs: the player has no class"))
+    }
+
+    /// `player->spell_flags[sidx]` (panics out of range).
+    pub fn spell_flags(&self, sidx: i32) -> u8 {
+        assert!(sidx >= 0 && (sidx as usize) < self.spell_flags.len(), "spell index out of range");
+        self.spell_flags[sidx as usize]
+    }
+
+    /// `spell_okay_to_cast(player, index)`: the spell is learned.
+    pub fn spell_okay_to_cast(&self, index: i32) -> bool {
+        // PY_SPELL_LEARNED (player.h)
+        self.spell_flags(index) & 0x01 != 0
+    }
+
+    /// `spell_chance(index)`: the fail rate of a spell; 100 where C finds
+    /// no spell.
+    pub fn spell_chance(&self, index: i32) -> i16 {
+        let chances = self.spell_chances.as_ref().expect("borg-rs: spell chances read without a level");
+        usize::try_from(index).ok().and_then(|i| chances.get(i)).copied().unwrap_or(100)
+    }
+
+    /// `obj_kind_can_browse(&k_info[kidx])`: the player's class can
+    /// browse books of this kind.
+    pub fn can_browse(&self, kidx: usize) -> bool {
+        let k = crate::knowledge::kind(kidx);
+        self.class().can_browse(k.tval, k.sval)
+    }
+
     /// `player_opt(opt)`: `player->opts.opt[opt]`.
     pub fn opt(&self, opt: u32) -> bool {
         self.opts[opt as usize]

@@ -31,7 +31,6 @@ use crate::borg_item::inven_wield;
 use crate::borg_item_analyze::borg_ego_has_random_power;
 use crate::borg_item_id::borg_item_note_needs_id_as;
 use crate::borg_store::BORG_HOME;
-use crate::engine;
 use crate::borg_headers::borg_h::{BORG_MONEY_SCUM_AMOUNT, BORG_WORSHIPS_GOLD};
 use crate::borg_headers::borg_item_h::{borg_item, BORG_CURSE_MAX};
 use crate::borg_headers::borg_trait_h::{
@@ -1305,7 +1304,7 @@ fn borg_count_sell_in(st: &mut BorgState, tr: &mut crate::borg_trait::Trials) ->
         }
 
         // Don't sell my books
-        if engine::obj_kind_can_browse(item.kind as usize) {
+        if st.game.can_browse(item.kind as usize) {
             continue;
         }
 

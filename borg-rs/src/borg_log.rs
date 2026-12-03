@@ -675,10 +675,10 @@ pub fn borg_write_map(st: &mut BorgState, ask: bool) {
     putf(f, b"\n\n");
 
     // Dump the spells
-    if crate::borg_magic::borg_can_cast() {
+    if crate::borg_magic::borg_can_cast(&st.game) {
         putf(f, b"\n\n   [ Spells ] \n\n");
         putf(f, b"Name                           Legal Times cast\n");
-        for i in 0..engine::class_total_spells() {
+        for i in 0..st.game.class().total_spells {
             let as_ = &st.magic.magics[i as usize];
 
             if as_.level < 99 {

@@ -597,7 +597,7 @@ pub fn observe(st: &mut BorgState, sellable: i32) -> TripInputs {
         clevel: st.borg.tr(BI_CLEVEL),
         max_clevel: st.borg.tr(BI_MAXCLEVEL),
         class: st.borg.tr(BI_CLASS),
-        race: crate::engine::race_ridx() as i32,
+        race: st.game.race().ridx as i32,
         depth,
         max_depth: st.borg.tr(BI_MAXDEPTH),
         prepared_depth,

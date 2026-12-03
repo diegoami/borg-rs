@@ -584,7 +584,7 @@ fn take_select(st: &mut BorgState, viewable: bool, nearness: i32) -> bool {
                 continue;
             }
             let kidx = take.kidx as usize;
-            if crate::knowledge::tval_is_book_k(kidx) && !engine::obj_kind_can_browse(kidx) {
+            if crate::knowledge::tval_is_book_k(kidx) && !st.game.can_browse(kidx) {
                 continue;
             }
             if (take.tval == TV_SHOT as i32
