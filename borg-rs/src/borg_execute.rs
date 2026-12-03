@@ -348,6 +348,15 @@ pub fn borg_execute(st: &BorgState, cmd: Command) {
 #[derive(Default)]
 pub struct CommandLog(std::cell::RefCell<std::collections::VecDeque<Command>>);
 
+impl CommandLog {
+    /// The commands recorded and not yet queued as keys, in order (for
+    /// tests: what a decision told the game).
+    #[cfg(test)]
+    pub(crate) fn recorded(&self) -> Vec<Command> {
+        self.0.borrow().iter().cloned().collect()
+    }
+}
+
 /// Queue the keys of the commands recorded so far, in order (each as the
 /// donor's call site queued them, through `borg_keypress`).
 pub fn apply_commands(st: &mut BorgState) {

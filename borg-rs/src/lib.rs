@@ -106,6 +106,11 @@ pub(crate) mod engine;
 pub(crate) mod game_view;
 pub(crate) mod rng;
 pub(crate) mod screen;
+#[cfg(test)]
+#[allow(unsafe_code)]
+mod engine_free;
+#[cfg(test)]
+mod test_state;
 pub(crate) mod knowledge;
 pub(crate) mod state;
 pub mod regress;
