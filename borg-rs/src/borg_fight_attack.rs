@@ -72,6 +72,8 @@ use crate::track_r::combat::{
 };
 use crate::track_r::device_attack::{Check as DeviceCheck, Score as DeviceScore};
 use crate::track_r::effects::{observe_combat_scores, Effect, OrderedPairs};
+use crate::track_r::projectile_path::{Miss, Unmapped};
+use crate::track_r::{projectile_miss, projectile_stopped_score, projectile_unmapped};
 use crate::track_r::{device_attack_check, device_attack_score};
 use crate::track_r::spell_attack::{Caster, Check as SpellCheck, Primary, Profile};
 use crate::track_r::{spell_attack_check, spell_attack_failure, spell_attack_profile};
@@ -1480,38 +1482,41 @@ fn borg_launch_destroy_stuff(st: &BorgState, ag: &BorgGrid, typ: i32) -> i32 {
 /// "dispels" (`rad == 10`) keep what they collected, everything else
 /// scores 0.
 fn path_stop(rad: i32, n: i32) -> i32 {
-    if rad != -1 && rad != 10 {
-        0
-    } else {
-        n
-    }
+    projectile_stopped_score(rad, n, if rad != -1 && rad != 10 { 0 } else { n })
 }
 
 /// "Stop at unseen walls / we just shot and missed": with
 /// `successful_target < 0` the shot is skipped (a miss of -12 or worse is
 /// forgotten, so only one round is skipped). `true` = stop.
 fn missed_before(st: &mut BorgState) -> bool {
-    if st.fight_attack.successful_target < 0 {
-        /* When throwing things, it is common to just 'miss' */
-        /* Skip only one round in this case */
-        if st.fight_attack.successful_target <= -12 {
-            st.fight_attack.successful_target = 0;
-        }
-        return true;
+    let previous = st.fight_attack.successful_target;
+    let native = if previous < 0 {
+        if previous <= -12 { Miss::SkipAndForget } else { Miss::Skip }
+    } else {
+        Miss::Continue
+    };
+    let result = projectile_miss(previous, native);
+    if result == Miss::SkipAndForget {
+        st.fight_attack.successful_target = 0;
     }
-    false
+    result != Miss::Continue
 }
 
 /// "if this area has been magic mapped, ok to shoot in the dark" is
 /// false: no wall detection in the four panels around `(q_x, q_y)` and
 /// the region's fear below `avoidance / 20` (C's `&&` order).
 fn not_mapped(st: &BorgState, q_x: i32, q_y: i32) -> bool {
-    !st.update.detect(Detect::Wall, q_y, q_x)
-        && !st.update.detect(Detect::Wall, q_y, q_x + 1)
-        && !st.update.detect(Detect::Wall, q_y + 1, q_x)
-        && !st.update.detect(Detect::Wall, q_y + 1, q_x + 1)
-        && i32::from(st.danger.fear_region[(st.borg.c.y / 11) as usize][(st.borg.c.x / 11) as usize])
-            < avoid(st) / 20
+    let detected = st.update.detect(Detect::Wall, q_y, q_x)
+        || st.update.detect(Detect::Wall, q_y, q_x + 1)
+        || st.update.detect(Detect::Wall, q_y + 1, q_x)
+        || st.update.detect(Detect::Wall, q_y + 1, q_x + 1);
+    let (fear, avoidance) = if detected {
+        (0, 0)
+    } else {
+        let fear = i32::from(st.danger.fear_region[(st.borg.c.y / 11) as usize][(st.borg.c.x / 11) as usize]);
+        (fear, avoid(st))
+    };
+    projectile_unmapped(Unmapped { detected, fear, avoidance }, !detected && fear < avoidance / 20)
 }
 
 /// Determine the "reward" of launching a beam/bolt/ball at a location
