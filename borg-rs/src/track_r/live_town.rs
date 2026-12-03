@@ -90,3 +90,113 @@ pub(crate) fn destination(plan: TownAction) -> Destination {
     };
     Destination(Some(destination))
 }
+
+#[derive(Clone, Copy, Debug)]
+pub(crate) enum Settlement {
+    Home,
+    Purchase,
+    Sale,
+}
+
+impl Settlement {
+    pub(crate) fn as_str(self) -> &'static str {
+        match self {
+            Self::Home => "home",
+            Self::Purchase => "purchase",
+            Self::Sale => "sale",
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug)]
+pub(crate) enum TransactionCheck {
+    NewVisit {
+        recorded: Option<i32>,
+        level: i32,
+    },
+    Purchase {
+        before_qty: u32,
+        after_qty: u32,
+        before_gold: i32,
+        after_gold: i32,
+    },
+    HomeMove {
+        stored: bool,
+        before: u32,
+        after: u32,
+    },
+    SaleRejected {
+        unchanged_offer: bool,
+    },
+    MatchingStore {
+        planned: i16,
+        current: i16,
+    },
+    DropStack {
+        present: bool,
+        in_pack: bool,
+    },
+}
+
+impl TransactionCheck {
+    pub(crate) fn matches(self) -> bool {
+        match self {
+            Self::NewVisit { recorded, level } => recorded != Some(level),
+            Self::Purchase {
+                before_qty,
+                after_qty,
+                before_gold,
+                after_gold,
+            } => after_qty > before_qty || after_gold < before_gold,
+            Self::HomeMove {
+                stored,
+                before,
+                after,
+            } => {
+                if stored {
+                    after < before
+                } else {
+                    after > before
+                }
+            }
+            Self::SaleRejected { unchanged_offer } => unchanged_offer,
+            Self::MatchingStore { planned, current } => current >= 0 && planned == current,
+            Self::DropStack { present, in_pack } => present && in_pack,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Dispatch {
+    Buy,
+    TakeHome,
+    SellHome,
+    Sell,
+    Store,
+    Drop,
+    None,
+}
+
+impl fmt::Display for Dispatch {
+    fn fmt(&self, out: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(out, "\"{self:?}\"")
+    }
+}
+
+pub(crate) fn dispatch(code: i64) -> Dispatch {
+    match code {
+        action::BUY => Dispatch::Buy,
+        action::TAKE_HOME => Dispatch::TakeHome,
+        action::SELL_HOME => Dispatch::SellHome,
+        action::SELL => Dispatch::Sell,
+        action::STORE => Dispatch::Store,
+        action::DROP => Dispatch::Drop,
+        _ => Dispatch::None,
+    }
+}
+
+impl Dispatch {
+    pub(crate) fn needs_carry_check(self) -> bool {
+        matches!(self, Self::Buy | Self::TakeHome | Self::SellHome)
+    }
+}

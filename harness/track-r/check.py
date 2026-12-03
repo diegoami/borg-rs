@@ -65,7 +65,7 @@ ENTRIES = (
     "glyph_flow_check", "glyph_center", "glyph_rim", "glyph_methods",
     "local_direction", "local_shop_entry", "shoot_scoot_check",
     "detection_eligibility", "detection_order", "detection_needed", "detection_sources",
-    "live_town_check", "live_town_visit", "live_town_destination",
+    "live_town_check", "live_town_visit", "live_town_destination", "live_town_transaction", "live_town_dispatch",
     "targeted_escape_check",
     "wear_recharge_candidate", "wear_recharge_action",
     "ring_check", "ring_swap", "ring_score",
@@ -95,7 +95,7 @@ SAVED_COVERAGE = frozenset({
 })
 TWITCHY_COVERAGE = ("twitchy_methods", "twitchy_draw", "twitchy_cell", "twitchy_move")
 GLYPH_COVERAGE = ("glyph_flow_check", "glyph_center", "glyph_rim", "glyph_methods")
-OPTIONAL_DUNGEON_COVERAGE = frozenset({"money_rest", "money_movement", "excavation_plan", "ring_score", "live_town_visit", "live_town_destination", *TWITCHY_COVERAGE, *GLYPH_COVERAGE})
+OPTIONAL_DUNGEON_COVERAGE = frozenset({"money_rest", "money_movement", "excavation_plan", "ring_score", "live_town_visit", "live_town_destination", "live_town_transaction", "live_town_dispatch", *TWITCHY_COVERAGE, *GLYPH_COVERAGE})
 FORMULA_COVERAGE = frozenset({"formula_adjustments", "book_power"})
 MONEY_COVERAGE = frozenset({"money_rest", "money_movement"})
 ZOO_COVERAGE = frozenset({"back_away_tie", "town_departure", "stair_scumming", "bravery_fallback",
@@ -426,7 +426,9 @@ def effect_receipt(path, policy_calls):
                            "secret_door_flow_attempt", "secret_door_flow_commit", "secret_door_search",
                            "twitchy_direction", "twitchy_keys", "twitchy_rest", "twitchy_move",
                            "glyph_created", "glyph_flow_attempt", "glyph_flow_commit", "shop_reentry",
-                           "live_town_destination", "live_town_disabled", "targeted_escape", "wear_recharge_Rest", "wear_recharge_WearAndRest",
+                           "live_town_destination", "live_town_disabled", "live_town_confirmed_home", "live_town_confirmed_purchase",
+                           "live_town_confirmed_sale", "live_town_rejected_home", "live_town_rejected_purchase",
+                           "live_town_rejected_sale", "live_town_store", "live_town_drop", "targeted_escape", "wear_recharge_Rest", "wear_recharge_WearAndRest",
                            "ring_trial", "ring_swap_trial", "ring_change_Loose", "ring_change_Tight", "ring_change_Wear",
                            "room_lighting_WizardLight", "room_lighting_Light", "room_lighting_Darkness",
                            "panel_detection_General", "panel_detection_Monsters", "panel_detection_TrapsDoorsStairs",
@@ -731,6 +733,19 @@ def effect_receipt(path, policy_calls):
                     raise ValueError(f"{path}: invalid caution movement effect order")
                 counts[kind] += 1
             elif kind == "live_town_disabled":
+                counts[kind] += 1
+            elif kind == "live_town_settlement":
+                if type(event.get("confirmed")) is not bool:
+                    raise ValueError(f"{path}: invalid town settlement")
+                outcome = "confirmed" if event["confirmed"] else "rejected"
+                counts[f"live_town_{outcome}_{event['kind']}"] += 1
+            elif kind == "live_town_store":
+                if type(event.get("executed")) is not bool:
+                    raise ValueError(f"{path}: invalid town store execution")
+                counts[kind] += event["executed"]
+            elif kind == "live_town_drop":
+                if event.get("queue_matches") is not True:
+                    raise ValueError(f"{path}: invalid town drop queue")
                 counts[kind] += 1
             elif kind == "live_town_destination":
                 action, shop, ware, item = (event[key] for key in ("action", "shop", "ware", "item"))
@@ -1414,7 +1429,7 @@ def main():
                         raise ValueError(f"{path}: live town planner did not execute an action")
                     if disabled and arm != "native":
                         events = (path / EFFECTS_LOG).read_bytes().splitlines()
-                        if any(json.loads(line)["event"] in ("trade_command", "live_town_destination")
+                        if any(json.loads(line)["event"] in ("trade_command", "live_town_destination", "live_town_store", "live_town_drop")
                                for line in events):
                             raise ValueError(f"{path}: disabled stores selected a transaction or destination")
         else:
@@ -1426,12 +1441,15 @@ def main():
         elif args.town_control:
             required_entries = ["live_town_check", "live_town_visit"]
             if args.town_control == "live":
-                required_entries.append("live_town_destination")
+                required_entries.extend(("live_town_destination", "live_town_transaction", "live_town_dispatch"))
         else:
             required_entries = coverage_entries(saved=args.saved_controls, zoo=bool(args.zoo_checkout))
         required_effects = SAVED_EFFECTS if args.saved_controls else ZOO_EFFECTS if args.zoo_checkout else ()
-        if args.town_control:
-            required_effects = ("live_town_destination",) if args.town_control == "live" else ("live_town_disabled",)
+        if args.town_control == "live":
+            required_effects = ("live_town_destination", "live_town_store", "live_town_drop",
+                                "live_town_confirmed_home", "live_town_confirmed_purchase", "live_town_confirmed_sale")
+        elif args.town_control == "no-stores":
+            required_effects = ("live_town_disabled",)
         return 0 if comparison(paths, builds, diff, output, outcomes, planned, required_entries,
                                required_effects=required_effects) else 1
     except (OSError, ValueError, KeyError, TypeError, subprocess.CalledProcessError) as err:

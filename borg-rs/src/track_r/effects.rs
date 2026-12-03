@@ -101,6 +101,9 @@ pub(crate) enum Effect {
     CautionGoal { goal: CautionGoal, effect: GoalEffect },
     StairChoice { rule: StairRule, change: StairChange },
     LiveTownDisabled,
+    LiveTownSettlement { kind: super::live_town::Settlement, confirmed: bool },
+    LiveTownStore { action: super::live_town::Dispatch, executed: bool },
+    LiveTownDrop { queue_matches: bool },
     LiveTownDestination { shop: i16, ware: i16, item: i16, action: i64 },
     TargetedEscape { x: i32, y: i32, queue_matches: bool },
     WearRecharge { action: super::wear_recharge::Action, queue_matches: bool },
@@ -337,6 +340,16 @@ impl Effect {
             }
             Self::LiveTownDisabled => {
                 writeln!(out, "{{\"event\":\"live_town_disabled\"}}")
+            }
+            Self::LiveTownSettlement { kind, confirmed } => {
+                let kind = kind.as_str();
+                writeln!(out, "{{\"event\":\"live_town_settlement\",\"kind\":\"{kind}\",\"confirmed\":{confirmed}}}")
+            }
+            Self::LiveTownStore { action, executed } => {
+                writeln!(out, "{{\"event\":\"live_town_store\",\"action\":\"{action:?}\",\"executed\":{executed}}}")
+            }
+            Self::LiveTownDrop { queue_matches } => {
+                writeln!(out, "{{\"event\":\"live_town_drop\",\"queue_matches\":{queue_matches}}}")
             }
             Self::LiveTownDestination { shop, ware, item, action } => {
                 writeln!(out, "{{\"event\":\"live_town_destination\",\"shop\":{shop},\"ware\":{ware},\"item\":{item},\"action\":{action}}}")
