@@ -263,9 +263,15 @@ pub fn borg_item_weight(item: &borg_item) -> i16 {
 /// Read the equipment, the pack and the store, then snapshot the items
 /// (`borg_find_all_items`).
 pub fn borg_find_all_items(st: &mut BorgState) {
-    crate::borg_inventory::borg_equipment(st);
-    crate::borg_inventory::borg_inventory(st);
-    crate::borg_store::borg_notice_store(st);
+    use crate::track_r::observations::{InventoryPass, INVENTORY_READ_ORDER};
+
+    for pass in INVENTORY_READ_ORDER {
+        match pass {
+            InventoryPass::EquippedAndQuiver => crate::borg_inventory::borg_equipment(st),
+            InventoryPass::Pack => crate::borg_inventory::borg_inventory(st),
+            InventoryPass::Store => crate::borg_store::borg_notice_store(st),
+        }
+    }
     let n = quiver_end() as usize;
     let snapshot = st.items.items[..n].to_vec();
     st.items.safe_items[..n].copy_from_slice(&snapshot);

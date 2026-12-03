@@ -155,16 +155,11 @@ pub fn borg_object_fully_id(st: &mut BorgState) -> bool {
 /// powers. This helper keeps the check isolated in case this ever changes
 /// (`borg_item_note_needs_id`).
 pub fn borg_item_note_needs_id(st: &BorgState, item: &borg_item) -> bool {
-    if item.ident {
-        return false;
-    }
+    use crate::track_r::observations::RuneKnowledge;
 
-    // save a string check
-    if item.needs_ident {
-        return true;
-    }
-
-    contains(&crate::borg_item::item_note(st, item), b"{??}")
+    RuneKnowledge::observe(item.ident, item.needs_ident, || {
+        crate::borg_item::item_note(st, item)
+    }) == RuneKnowledge::Unknown
 }
 
 /// Consumables whose unknown flavour can be learned by a successful sale.

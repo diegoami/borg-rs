@@ -210,21 +210,11 @@ pub fn borg_inventory(st: &mut BorgState) {
 /// The first empty pack slot after the last used one, or -1
 /// (`borg_first_empty_inventory_slot`). An empty pack gives slot 0.
 pub fn borg_first_empty_inventory_slot(st: &mut BorgState) -> i32 {
-    /* PACK_SLOTS */
-    let pack_slots = i32::from(engine::z_info().pack_size) - st.borg.tr(BI_QUIVER_SLOTS);
-
-    /* Find the last used slot (-1 when the pack is empty) */
-    let mut i = pack_slots - 1;
-    while i >= 0 && st.items.items[i as usize].iqty == 0 {
-        i -= 1;
-    }
-
-    /* The slot after it is the first empty one, if the pack has room */
-    if (i + 1) < pack_slots {
-        i + 1
-    } else {
-        -1
-    }
+    let extent = crate::track_r::observations::PackExtent {
+        pack_slots: i32::from(engine::z_info().pack_size),
+        quiver_slots: st.borg.tr(BI_QUIVER_SLOTS),
+    };
+    extent.first_tail_slot(|slot| st.items.items[slot].iqty == 0).unwrap_or(-1)
 }
 
 /// Is it worth using ID on an item (`borg_item_worth_id`)? Also a general

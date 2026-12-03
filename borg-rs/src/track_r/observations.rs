@@ -171,3 +171,215 @@ fn object_memory_forgets_occupied_or_hallucinated_objects_before_reading_age() {
     assert_eq!(ObjectMemory::observe(false, || false, || 1999), ObjectMemory::Retain);
     assert_eq!(ObjectMemory::observe(false, || false, || 2000), ObjectMemory::Expire);
 }
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum RuneKnowledge {
+    Known,
+    Unknown,
+}
+
+impl RuneKnowledge {
+    pub(crate) fn observe(
+        identified: bool,
+        needs_identification: bool,
+        inscription: impl FnOnce() -> Vec<u8>,
+    ) -> Self {
+        if identified {
+            Self::Known
+        } else if needs_identification || inscription().windows(4).any(|part| part == b"{??}") {
+            Self::Unknown
+        } else {
+            Self::Known
+        }
+    }
+}
+
+#[cfg(test)]
+#[test]
+fn rune_knowledge_reads_inscription_only_without_an_explicit_fact() {
+    assert_eq!(RuneKnowledge::observe(true, true, || panic!("inscription read")), RuneKnowledge::Known);
+    assert_eq!(RuneKnowledge::observe(false, true, || panic!("inscription read")), RuneKnowledge::Unknown);
+    assert_eq!(
+        RuneKnowledge::observe(false, false, || b"magic {??} x".to_vec()),
+        RuneKnowledge::Unknown,
+    );
+    assert_eq!(RuneKnowledge::observe(false, false, || b"{?}".to_vec()), RuneKnowledge::Known);
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum DetectionMessage {
+    Failed,
+    Lit,
+    Panels {
+        note: &'static str,
+        marks: &'static [crate::borg_update::Detect],
+    },
+    Unhandled,
+}
+
+impl DetectionMessage {
+    pub(crate) fn observe(message: &[u8], failed: bool, current_panel: bool) -> Self {
+        use crate::borg_update::Detect::{Door, Evil, Obj, Trap, Wall};
+
+        if failed {
+            return Self::Failed;
+        }
+        if message.starts_with(b"lite") {
+            return Self::Lit;
+        }
+        if !current_panel {
+            return Self::Unhandled;
+        }
+        let (note, marks): (&'static str, &'static [crate::borg_update::Detect]) =
+            if message.starts_with(b"wall") {
+                ("walls", &[Wall])
+            } else if message.starts_with(b"trap") {
+                ("traps", &[Trap])
+            } else if message.starts_with(b"door") {
+                ("doors", &[Door])
+            } else if message.starts_with(b"both") {
+                ("traps and doors", &[Trap, Door])
+            } else if message.starts_with(b"TDE") {
+                ("traps, doors & evil", &[Trap, Door, Evil])
+            } else if message.starts_with(b"evil") {
+                ("evil", &[Evil])
+            } else if message.starts_with(b"obj") {
+                ("objects", &[Obj])
+            } else {
+                return Self::Unhandled;
+            };
+        Self::Panels { note, marks }
+    }
+}
+
+#[cfg(test)]
+#[test]
+fn detection_keeps_failure_precedence_and_ignores_stale_panel_marks() {
+    use crate::borg_update::Detect::{Door, Evil, Trap};
+
+    use DetectionMessage::*;
+    assert_eq!(DetectionMessage::observe(b"lite", true, false), Failed);
+    assert_eq!(DetectionMessage::observe(b"lite trailing", false, false), Lit);
+    assert_eq!(DetectionMessage::observe(b"TDE", false, false), Unhandled);
+    assert_eq!(
+        DetectionMessage::observe(b"TDE trailing", false, true),
+        Panels { note: "traps, doors & evil", marks: &[Trap, Door, Evil] },
+    );
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum InventoryPass {
+    EquippedAndQuiver,
+    Pack,
+    Store,
+}
+
+pub(crate) const INVENTORY_READ_ORDER: [InventoryPass; 3] = [
+    InventoryPass::EquippedAndQuiver,
+    InventoryPass::Pack,
+    InventoryPass::Store,
+];
+
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct PackExtent {
+    pub pack_slots: i32,
+    pub quiver_slots: i32,
+}
+
+impl PackExtent {
+    pub(crate) fn first_tail_slot(self, mut empty: impl FnMut(usize) -> bool) -> Option<i32> {
+        let open = self.pack_slots - self.quiver_slots;
+        let mut slot = open - 1;
+        while slot >= 0 && empty(slot as usize) {
+            slot -= 1;
+        }
+        (slot + 1 < open).then_some(slot + 1)
+    }
+}
+
+#[cfg(test)]
+#[test]
+fn pack_observation_reads_backwards_and_never_fills_an_earlier_hole() {
+    let extent = PackExtent { pack_slots: 5, quiver_slots: 1 };
+    let mut seen = Vec::new();
+    let found = extent.first_tail_slot(|slot| {
+        seen.push(slot);
+        slot != 1
+    });
+    assert_eq!(found, Some(2));
+    assert_eq!(seen, [3, 2, 1]);
+    assert_eq!(extent.first_tail_slot(|_| false), None);
+    assert_eq!(extent.first_tail_slot(|_| true), Some(0));
+    assert_eq!(
+        PackExtent { quiver_slots: 5, ..extent }.first_tail_slot(|_| panic!("pack read")),
+        None,
+    );
+}
+
+/// A reaction written by the engine message parser. No payload is consumed here.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum MessageKind {
+    SelfEffect,
+    DangerFeeling,
+    TreasureFeeling,
+    Quake,
+    Hit,
+    Miss,
+    Afraid,
+    Kill,
+    Blink,
+    Died,
+    Pain,
+    FearState,
+    BoldState,
+    Sleep,
+    ConfusedState,
+    HitBy,
+    MissBy,
+    Awake,
+    Spell,
+    Other,
+}
+
+impl MessageKind {
+    pub(crate) fn observe(message: &[u8]) -> Self {
+        if message.starts_with(b"SPELL_") {
+            return Self::Spell;
+        }
+        let Some(colon) = message.iter().position(|&byte| byte == b':') else {
+            return Self::Other;
+        };
+        match &message[..colon] {
+            b"SELF" => Self::SelfEffect,
+            b"FEELING_DANGER" => Self::DangerFeeling,
+            b"FEELING_STUFF" => Self::TreasureFeeling,
+            b"QUAKE" => Self::Quake,
+            b"HIT" => Self::Hit,
+            b"MISS" => Self::Miss,
+            b"AFRAID" => Self::Afraid,
+            b"KILL" => Self::Kill,
+            b"BLINK" => Self::Blink,
+            b"DIED" => Self::Died,
+            b"PAIN" => Self::Pain,
+            b"STATE__FEAR" => Self::FearState,
+            b"STATE__BOLD" => Self::BoldState,
+            b"STATE_SLEEP" => Self::Sleep,
+            b"STATE_CONFUSED" => Self::ConfusedState,
+            b"HIT_BY" => Self::HitBy,
+            b"MISS_BY" => Self::MissBy,
+            b"STATE_AWAKE" => Self::Awake,
+            _ => Self::Other,
+        }
+    }
+}
+
+#[cfg(test)]
+#[test]
+fn message_kind_keeps_complete_prefixes_and_the_spell_exception() {
+    assert_eq!(MessageKind::observe(b"HIT:it:details"), MessageKind::Hit);
+    assert_eq!(MessageKind::observe(b"HIT_BY:it"), MessageKind::HitBy);
+    assert_eq!(MessageKind::observe(b"HIT_BY"), MessageKind::Other);
+    assert_eq!(MessageKind::observe(b"SPELL_"), MessageKind::Spell);
+    assert_eq!(MessageKind::observe(b"STATE__FEAR:it"), MessageKind::FearState);
+    assert_eq!(MessageKind::observe(b"STATE_FEAR:it"), MessageKind::Other);
+}
