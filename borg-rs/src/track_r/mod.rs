@@ -181,6 +181,8 @@ enum Entry {
     RingScore,
     WearRechargeCandidate,
     WearRechargeAction,
+    BestEquipmentNext,
+    BestEquipmentMove,
     BestEquipmentSlot,
     BestEquipmentCheck,
     WearPreference,
@@ -428,6 +430,8 @@ const ENTRIES: &[Entry] = &[
     Entry::RingScore,
     Entry::WearRechargeCandidate,
     Entry::WearRechargeAction,
+    Entry::BestEquipmentNext,
+    Entry::BestEquipmentMove,
     Entry::BestEquipmentSlot,
     Entry::BestEquipmentCheck,
     Entry::WearPreference,
@@ -677,6 +681,8 @@ impl Entry {
             Self::RingScore => "ring_score",
             Self::WearRechargeCandidate => "wear_recharge_candidate",
             Self::WearRechargeAction => "wear_recharge_action",
+            Self::BestEquipmentNext => "best_equipment_next",
+            Self::BestEquipmentMove => "best_equipment_move",
             Self::BestEquipmentSlot => "best_equipment_slot",
             Self::BestEquipmentCheck => "best_equipment_check",
             Self::WearPreference => "wear_preference",
@@ -2599,4 +2605,14 @@ pub(crate) fn best_equipment_slot(index: i32, wield: i32, native: u16) -> u16 {
 
 pub(crate) fn best_equipment_check(input: best_equipment::Check, native: bool) -> bool {
     decide(Entry::BestEquipmentCheck, native, || input.allowed(), || format!("\"{input:?}\""))
+}
+
+pub(crate) fn best_equipment_next(input: best_equipment::Step, native: bool) -> bool {
+    decide(Entry::BestEquipmentNext, native, || input.matches(), || format!("\"{input:?}\""))
+}
+
+pub(crate) fn best_equipment_move(home: bool, occupied: bool, native: best_equipment::Movement) -> best_equipment::Movement {
+    decide(Entry::BestEquipmentMove, native, || best_equipment::movement(home, occupied), || {
+        format!("{{\"home\":{home},\"occupied\":{occupied}}}")
+    })
 }

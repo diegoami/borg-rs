@@ -100,6 +100,7 @@ pub(crate) enum Effect {
     BeginCautionGoal { goal: CautionGoal, active: bool },
     CautionGoal { goal: CautionGoal, effect: GoalEffect },
     StairChoice { rule: StairRule, change: StairChange },
+    BestEquipmentStep { movement: super::best_equipment::Movement, queue_matches: bool },
     BestEquipmentSearch { initial: i32, selected: i32, restored: bool },
     TripDecision { action: crate::borg_trip::Action, target: i32, applied: bool },
     LiveTownDisabled,
@@ -339,6 +340,9 @@ impl Effect {
             }
             Self::StairChoice { rule, change } => {
                 writeln!(out, "{{\"event\":\"stair_choice\",\"rule\":\"{rule:?}\",\"change\":{change}}}")
+            }
+            Self::BestEquipmentStep { movement, queue_matches } => {
+                writeln!(out, "{{\"event\":\"best_equipment_step\",\"movement\":\"{movement:?}\",\"queue_matches\":{queue_matches}}}")
             }
             Self::BestEquipmentSearch { initial, selected, restored } => {
                 writeln!(out, "{{\"event\":\"best_equipment_search\",\"initial\":{initial},\"selected\":{selected},\"restored\":{restored}}}")
