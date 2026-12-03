@@ -146,7 +146,12 @@ def comparison(paths, builds, diff, output, outcomes, planned_cells, quiet=False
             row["same_play"] = same_play
             row["same_config"] = base["config_sha256"] == candidate["config_sha256"]
             row["same_outcome"] = base["outcome"] == candidate["outcome"]
-            row["match"] = same_play and row["same_config"] and row["same_outcome"]
+            # The map the Borg dumps when it dies or cheats death
+            dumps = [dirs[arm] / "archive/Borg.map" for arm in ARMS]
+            present = [d.is_file() for d in dumps]
+            row["same_map_dump"] = present[0] == present[1] and (
+                not present[0] or dumps[0].read_bytes() == dumps[1].read_bytes())
+            row["match"] = same_play and row["same_config"] and row["same_outcome"] and row["same_map_dump"]
             if not row["match"]:
                 failures.append(f"{name}: gameplay, configuration or outcome differs")
         pairs.append(row)
@@ -551,6 +556,8 @@ def main():
     suite.add_argument("--formula-controls", action="store_true", help="replay with opt-in formula power")
     suite.add_argument("--money-control", action="store_true", help="replay with opt-in town money scumming")
     suite.add_argument("--town-plan-control", action="store_true", help="replay with the opt-in live town planner")
+    suite.add_argument("--death-control", action="store_true",
+                       help="a start whose Borg cheats death (and dumps its map) twice")
     suite.add_argument("--vault-control", action="store_true", help="rebuild both stages for a positive vault excavation")
     suite.add_argument("--negative-control", action="store_true",
                        help="rebuild the candidate with one changed key; succeed only if the gate rejects it")
@@ -597,6 +604,12 @@ def main():
             cases = {"town-plan-warrior": (42, 0, 0, 20000), "town-plan-mage": (12345, 1, 1, 20000)}
             paths, outcomes, planned = configured_controls(
                 builds, output, args.jobs, cases, "menu,cheat", record_env="BORG_TOWN_PLAN_RECORD")
+        elif args.death_control:
+            # The cheat flag lets the Borg cheat death: at each "Die?" it
+            # notes it and dumps its map (archive/Borg.map, compared below).
+            cases = {"death-dump": (226104090, 0, 7, 30000)}
+            paths, outcomes, planned = configured_controls(
+                builds, output, args.jobs, cases, "menu,cheat", required_message=b"# Cheating death...")
         else:
             paths, outcomes, planned = smoke(builds, output, args.jobs)
         return 0 if comparison(paths, builds, diff, output, outcomes, planned) else 1

@@ -24,11 +24,16 @@ Two kinds of roots:
 Allowed everywhere: `st.borg.ready_morgoth`, which the power computation
 reads and writes in the live state as the donor did.
 
-The call graph is approximated from the source: a call is `name(st, ...)`
-(also `&*st`, `&mut *st`, `path::name(st`); a name resolves to the named
-module's function, else this file's, else every file's. Calls through
-closures or with the state in another position are not followed. The
-check prints every finding with its call chain and exits 1 if there is any.
+This is a lint for direct reads, not a proof. The call graph is
+approximated from the source: a call is `name(st, ...)` (also `&*st`,
+`&mut *st`, `path::name(st`); a name resolves to the named module's
+function, else this file's, else every file's. It does not see reads
+through an alias of the state (`let s = st`), through a closure's own
+parameter, a read inside a compound assignment (`st.x[0] += 1`), renamed
+imports, method dispatch or calls with the state in another argument
+position; macros are followed only for the repository's `$st`
+convention. The check prints every finding with its call chain and exits 1
+if there is any.
 """
 import re
 import sys

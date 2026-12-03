@@ -604,7 +604,10 @@ impl Kit {
     /// (`last`) or the live records.
     pub(crate) fn view<'a>(st: &'a BorgState, last: &'a Option<Kit>) -> Me<'a> {
         match last {
-            Some(k) => k.me(),
+            // The donor's live records held the trial's traits, but its live
+            // inventory was restored after the trial (with its marks): the
+            // live items, not the candidate's.
+            Some(k) => Me::new(&k.borg, &k.traits, &st.items.items, &k.trait_swap, &k.home),
             None => Me::of(st),
         }
     }
@@ -618,6 +621,7 @@ impl Kit {
         if cheat {
             st.borg.book_idx = self.borg.book_idx;
         }
+        keep_player_marks(st, self);
     }
 
     /// A trial's `borg_power` on a candidate loadout (its home counts go
@@ -735,7 +739,8 @@ impl Trials {
     /// The donor's restoring notice: the live records were not changed, so
     /// only the notice's equipment writes and, from max depth 99, the home
     /// counts are made again (see [`end_trials`]).
-    pub(crate) fn end(&mut self, st: &BorgState) {
+    pub(crate) fn end(&mut self, st: &mut BorgState) {
+        restoring_refresh(st, Some(&self.items));
         notice_item_marks(&mut self.items);
         self.last = None;
         if st.borg.tr(BI_MAXDEPTH) >= 99 {
@@ -795,6 +800,36 @@ pub(crate) fn notice_item_marks(items: &mut [crate::borg_item::BorgItem]) {
     }
 }
 
+/// What `borg_notice`'s player part (`borg_notice_player`) writes into the
+/// Borg record besides the trait arrays: the recall countdown, the
+/// temporary effects and the see-invisible timer, each refreshed from the
+/// game only in some states. The donor's notice wrote them into the live
+/// record, so a trial's notice, made on a copy, hands them back.
+fn keep_player_marks(st: &mut BorgState, trial: &Kit) {
+    st.borg.goal.recall_in(trial.borg.goal.recalling);
+    st.borg.temp = trial.borg.temp;
+    st.borg.see_inv = trial.borg.see_inv;
+}
+
+/// What the donor's restoring notice did besides recomputing the traits
+/// (which a converted sequence of trials left as they were): its player
+/// part ([`keep_player_marks`]) and, when a spell refresh is pending
+/// (`do_spell`), the spell cheat on the inventory it examined (`items`, or
+/// the live one), which also clears the request.
+fn restoring_refresh(st: &mut BorgState, items: Option<&Vec<crate::borg_item::BorgItem>>) {
+    let mut kit = Kit::copy_of(st);
+    if let Some(items) = items {
+        kit.items.clone_from(items);
+    }
+    borg_notice_player_into(st, &mut kit);
+    if st.think.do_spell {
+        borg_cheat_spells_into(st, &mut kit);
+        st.think.do_spell = false;
+        st.borg.book_idx = kit.borg.book_idx;
+    }
+    keep_player_marks(st, &kit);
+}
+
 /// The end of a sequence of trials, where the donor's restoring notice
 /// recomputed the live records from the live inventory: the converted
 /// trials left them as they were, so only the notice's equipment writes are
@@ -802,6 +837,7 @@ pub(crate) fn notice_item_marks(items: &mut [crate::borg_item::BorgItem]) {
 /// trial ([`keep_trial_home`]) or, from max depth 99, recomputed
 /// ([`notice_home_counts`]), and the last trial's loadout is dropped.
 pub(crate) fn end_trials(st: &mut BorgState, last: &mut Option<Kit>, what: &str) {
+    restoring_refresh(st, None);
     notice_item_marks(&mut st.items.items);
     keep_trial_home(&mut st.home, last.as_ref());
     notice_home_counts(st);
@@ -3250,6 +3286,28 @@ mod tests {
         assert_eq!(PREFIX_PREF[BI_CRSUNKNO as usize], b"unknown curse");
         assert_eq!(PREFIX_PREF[BI_WB_POIS as usize], b"wep brand poison");
         assert_eq!(PREFIX_PREF[BI_PREP_BIG_FIGHT as usize], b"prep big fight");
+    }
+
+    /// After a trial, the donor's live records held the trial's traits
+    /// but its inventory was the restored one: the view the trial code reads
+    /// between trials is the trial's records with the live items (review
+    /// of O4-O6, finding 1).
+    #[test]
+    fn the_view_after_a_trial_has_its_traits_and_the_live_items() {
+        let mut st = BorgState::default();
+        st.items.items = vec![crate::borg_item::blank_item(); 3];
+        st.items.items[1].sval = 7;
+        st.borg.trait_ = vec![0; BI_MAX as usize];
+        let mut trial = Kit::copy_of(&st);
+        trial.items[1].sval = 9;
+        trial.borg.trait_[BI_LIGHT as usize] = 3;
+        let last = Some(trial);
+        let view = Kit::view(&st, &last);
+        assert_eq!(view.items[1].sval, 7);
+        assert_eq!(view.borg.tr(BI_LIGHT), 3);
+        let none = None;
+        let live = Kit::view(&st, &none);
+        assert_eq!((live.items[1].sval, live.borg.tr(BI_LIGHT)), (7, 0));
     }
 
     #[test]
