@@ -77,6 +77,8 @@ use crate::track_r::{projectile_control_check as check_control, projectile_contr
 use crate::track_r::projectile_path::{Collateral, Miss, Unmapped};
 use crate::track_r::{projectile_miss, projectile_stopped_score, projectile_unmapped};
 use crate::track_r::{device_attack_check, device_attack_score};
+use crate::track_r::special_melee::{Blows, Check as SpecialMelee};
+use crate::track_r::{special_melee_check as check_special_melee, special_melee_blows};
 use crate::track_r::spell_attack::{AreaSpellCost, Caster, Check as SpellCheck, Primary, Profile};
 use crate::track_r::{area_spell_cost, spell_attack_check, spell_attack_failure, spell_attack_profile};
 
@@ -3241,11 +3243,14 @@ fn borg_attack_aux_whirlwind_attack(st: &mut BorgState) -> i32 {
     let mut total_d = 0;
 
     /* Can I do it */
-    if !borg_spell_okay_fail(st, WHIRLWIND_ATTACK, if st.borg.near.unique != 0 { 40 } else { 25 }) {
+    let unique = st.borg.near.unique != 0;
+    let failure = spell_attack_failure(unique, if unique { 40 } else { 25 });
+    if !borg_spell_okay_fail(st, WHIRLWIND_ATTACK, failure) {
         return 0;
     }
 
-    let blows = (tr(st, BI_CLEVEL) + 10) / 15;
+    let level = tr(st, BI_CLEVEL);
+    let blows = special_melee_blows(Blows::Whirlwind(level), (level + 10) / 15);
 
     /* Examine possible destinations */
     let mut i = 0;
@@ -3254,7 +3259,8 @@ fn borg_attack_aux_whirlwind_attack(st: &mut BorgState) -> i32 {
         i += 1;
 
         /* Require "adjacent" */
-        if dist_to(st, x, y) > 1 {
+        let distance = dist_to(st, x, y);
+        if !check_special_melee(SpecialMelee::Reach { distance, limit: 1 }, distance <= 1) {
             continue;
         }
 
@@ -3302,16 +3308,21 @@ fn borg_attack_aux_leap_into_battle(st: &mut BorgState) -> i32 {
     let mut b_d: i32 = -1;
 
     /* Can I do it */
-    if !borg_spell_okay_fail(st, LEAP_INTO_BATTLE, if st.borg.near.unique != 0 { 40 } else { 25 }) {
+    let unique = st.borg.near.unique != 0;
+    let failure = spell_attack_failure(unique, if unique { 40 } else { 25 });
+    if !borg_spell_okay_fail(st, LEAP_INTO_BATTLE, failure) {
         return 0;
     }
 
     /* Too afraid to attack */
-    if tr(st, BI_ISAFRAID) != 0 || tr(st, BI_CRSFEAR) != 0 {
+    let afraid = tr(st, BI_ISAFRAID) != 0;
+    let cursed = !afraid && tr(st, BI_CRSFEAR) != 0;
+    if check_special_melee(SpecialMelee::Fear { afraid, cursed }, afraid || cursed) {
         return 0;
     }
 
-    if st.fight_attack.target_closest < 10 {
+    let closest = st.fight_attack.target_closest;
+    if !check_special_melee(SpecialMelee::LeapReadiness(closest), closest >= 10) {
         return 0;
     }
 
@@ -3323,7 +3334,7 @@ fn borg_attack_aux_leap_into_battle(st: &mut BorgState) -> i32 {
 
         /* Require up to distance 4 */
         let m_dist = dist_to(st, x, y);
-        if m_dist > 4 {
+        if !check_special_melee(SpecialMelee::Reach { distance: m_dist, limit: 4 }, m_dist <= 4) {
             continue;
         }
 
@@ -3336,8 +3347,8 @@ fn borg_attack_aux_leap_into_battle(st: &mut BorgState) -> i32 {
 
         /* Calculate "average" damage */
         let mut d = borg_thrust_damage_one(st, k);
-        let mut blows = (tr(st, BI_CLEVEL) + 5) / 15;
-        blows = ((blows * m_dist + 2) / 4) + 1;
+        let level = tr(st, BI_CLEVEL);
+        let blows = special_melee_blows(Blows::Leap { level, distance: m_dist }, (((level + 5) / 15 * m_dist + 2) / 4) + 1);
         d *= blows;
 
         /* No damage */
@@ -3355,7 +3366,8 @@ fn borg_attack_aux_leap_into_battle(st: &mut BorgState) -> i32 {
         };
 
         /* Ignore lower damage */
-        if b_i >= 0 && d < b_d {
+        let target = MeleeTarget { previous: (b_i >= 0).then_some(b_d), score: d };
+        if !crate::track_r::melee_target(target, native_melee_target) {
             continue;
         }
 
@@ -3427,16 +3439,21 @@ fn borg_attack_aux_maim_foe(st: &mut BorgState) -> i32 {
     let mut d: i32 = -1;
 
     /* Too afraid to attack */
-    if tr(st, BI_ISAFRAID) != 0 || tr(st, BI_CRSFEAR) != 0 {
+    let afraid = tr(st, BI_ISAFRAID) != 0;
+    let cursed = !afraid && tr(st, BI_CRSFEAR) != 0;
+    if check_special_melee(SpecialMelee::Fear { afraid, cursed }, afraid || cursed) {
         return 0;
     }
 
     /* Can I do it */
-    if !borg_spell_okay_fail(st, MAIM_FOE, if st.borg.near.unique != 0 { 40 } else { 25 }) {
+    let unique = st.borg.near.unique != 0;
+    let failure = spell_attack_failure(unique, if unique { 40 } else { 25 });
+    if !borg_spell_okay_fail(st, MAIM_FOE, failure) {
         return 0;
     }
 
-    let blows = tr(st, BI_CLEVEL) / 15;
+    let level = tr(st, BI_CLEVEL);
+    let blows = special_melee_blows(Blows::Maim(level), level / 15);
 
     /* Examine possible destinations */
     let mut i = 0;
@@ -3445,7 +3462,8 @@ fn borg_attack_aux_maim_foe(st: &mut BorgState) -> i32 {
         i += 1;
 
         /* Require "adjacent" */
-        if dist_to(st, x, y) > 1 {
+        let distance = dist_to(st, x, y);
+        if !check_special_melee(SpecialMelee::Reach { distance, limit: 1 }, distance <= 1) {
             continue;
         }
 
@@ -3471,7 +3489,8 @@ fn borg_attack_aux_maim_foe(st: &mut BorgState) -> i32 {
         d = dd;
 
         /* Ignore lower damage */
-        if b_i >= 0 && d < b_d {
+        let target = MeleeTarget { previous: (b_i >= 0).then_some(b_d), score: d };
+        if !crate::track_r::melee_target(target, native_melee_target) {
             continue;
         }
 
@@ -3516,7 +3535,9 @@ fn borg_attack_aux_vampire_strike(st: &mut BorgState) -> i32 {
     let mut best_dist = max_range();
 
     /* Can I do it */
-    if !borg_spell_okay_fail(st, VAMPIRE_STRIKE, if st.borg.near.unique != 0 { 40 } else { 25 }) {
+    let unique = st.borg.near.unique != 0;
+    let failure = spell_attack_failure(unique, if unique { 40 } else { 25 });
+    if !borg_spell_okay_fail(st, VAMPIRE_STRIKE, failure) {
         return 0;
     }
 
@@ -3527,7 +3548,10 @@ fn borg_attack_aux_vampire_strike(st: &mut BorgState) -> i32 {
 
         /* closest distance */
         let dist = dist_to(st, x, y);
-        if dist <= best_dist {
+        if check_special_melee(
+            SpecialMelee::VampireRank { distance: dist, best_distance: best_dist },
+            dist <= best_dist,
+        ) {
             best_dist = dist;
             b_i = i;
         }
@@ -3540,7 +3564,7 @@ fn borg_attack_aux_vampire_strike(st: &mut BorgState) -> i32 {
     }
 
     /* Nothing to attack, require relatively close */
-    if best_dist >= 20 {
+    if !check_special_melee(SpecialMelee::Reach { distance: best_dist, limit: 19 }, best_dist < 20) {
         return 0;
     }
 
@@ -3560,12 +3584,13 @@ fn borg_attack_aux_vampire_strike(st: &mut BorgState) -> i32 {
                 let y2 = y + o_y;
 
                 let ag = grid(st, x2, y2);
-                if ag.kill == 0
-                    && u32::from(ag.feat) == FEAT_FLOOR
-                    && !ag.web
-                    && !ag.glyph
-                    && (y2 != st.borg.c.y || x2 != st.borg.c.x)
-                {
+                let occupied = ag.kill != 0;
+                let floor = u32::from(ag.feat) == FEAT_FLOOR;
+                let player_grid = y2 == st.borg.c.y && x2 == st.borg.c.x;
+                if check_special_melee(
+                    SpecialMelee::VampireLanding { occupied, floor, web: ag.web, glyph: ag.glyph, player_grid },
+                    !occupied && floor && !ag.web && !ag.glyph && !player_grid,
+                ) {
                     found = true;
                 }
             }
@@ -3606,7 +3631,8 @@ fn borg_attack_aux_vampire_strike(st: &mut BorgState) -> i32 {
         /* Calculate danger */
         let p = borg_danger_one_kill(st, y, x, 1, k, true, true);
 
-        if p > avoid(st) * 2 {
+        let avoidance = avoid(st);
+        if check_special_melee(SpecialMelee::VampireSleeper { danger: p, avoidance }, p > avoidance * 2) {
             return 0;
         }
     }
@@ -3623,7 +3649,8 @@ fn borg_attack_aux_vampire_strike(st: &mut BorgState) -> i32 {
     d += p;
 
     /* never vampire strike if we previously missed a vampire strike (or other shot) */
-    if st.fight_attack.target_closest < 0 && d > 0 {
+    let target = st.fight_attack.target_closest;
+    if check_special_melee(SpecialMelee::PreviousMiss { target, score: d }, target < 0 && d > 0) {
         st.fight_attack.target_closest = 0;
         return 0;
     }

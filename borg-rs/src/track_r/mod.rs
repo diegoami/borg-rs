@@ -20,6 +20,7 @@ pub(crate) mod device_attack;
 pub(crate) mod bolt_targets;
 pub(crate) mod projectile_path;
 pub(crate) mod projectile_control;
+pub(crate) mod special_melee;
 pub(crate) mod departure;
 pub(crate) mod dungeon;
 pub(crate) mod dungeon_checks;
@@ -224,6 +225,8 @@ enum Entry {
     SpellAttackProfile,
     SpellAttackFailure,
     AreaSpellCost,
+    SpecialMeleeCheck,
+    SpecialMeleeBlows,
     DeviceAttackCheck,
     DeviceAttackScore,
     BreathChoice,
@@ -534,6 +537,8 @@ const ENTRIES: &[Entry] = &[
     Entry::SpellAttackProfile,
     Entry::SpellAttackFailure,
     Entry::AreaSpellCost,
+    Entry::SpecialMeleeCheck,
+    Entry::SpecialMeleeBlows,
     Entry::DeviceAttackCheck,
     Entry::DeviceAttackScore,
     Entry::BreathChoice,
@@ -846,6 +851,8 @@ impl Entry {
             Self::SpellAttackProfile => "spell_attack_profile",
             Self::SpellAttackFailure => "spell_attack_failure",
             Self::AreaSpellCost => "area_spell_cost",
+            Self::SpecialMeleeCheck => "special_melee_check",
+            Self::SpecialMeleeBlows => "special_melee_blows",
             Self::DeviceAttackCheck => "device_attack_check",
             Self::DeviceAttackScore => "device_attack_score",
             Self::BreathChoice => "breath_choice",
@@ -3090,4 +3097,12 @@ pub(crate) fn area_spell_cost(input: spell_attack::AreaSpellCost, native: i32) -
 
 pub(crate) fn breath_choice(scores: &[i32], native: fn(&[i32]) -> usize) -> usize {
     decide(Entry::BreathChoice, native(scores), || combat::first_best_breath(scores), || format!("{scores:?}"))
+}
+
+pub(crate) fn special_melee_check(input: special_melee::Check, native: bool) -> bool {
+    decide(Entry::SpecialMeleeCheck, native, || input.matches(), || format!("\"{input:?}\""))
+}
+
+pub(crate) fn special_melee_blows(input: special_melee::Blows, native: i32) -> i32 {
+    decide(Entry::SpecialMeleeBlows, native, || input.count(), || format!("\"{input:?}\""))
 }
