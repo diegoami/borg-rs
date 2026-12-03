@@ -298,6 +298,18 @@ class GateTests(unittest.TestCase):
                 for arm in ARMS[1:]:
                     self.assertIn(f"{arm}: dungeon_{phase} has no effect coverage", report["failures"])
 
+    def test_accepts_flow_observations_before_desperate_stair_outcome(self):
+        for arm in ARMS[1:]:
+            receipt = self.dirs[arm] / EFFECTS_LOG
+            lines = receipt.read_text().splitlines()
+            outcome = next(i for i, line in enumerate(lines) if '"stair_flow"' in line)
+            lines[outcome:outcome] = [
+                json.dumps({"event": "flow_terrain_roll", "kind": "DoorAlternate", "draw": 71}),
+                json.dumps({"event": "flow_contact", "contact": "Climb"}),
+            ]
+            receipt.write_text("\n".join(lines) + "\n")
+        self.assertTrue(self.gate())
+
     def test_rejects_an_invalid_draw_inside_desperate_stairs(self):
         receipt = self.dirs["switch"] / EFFECTS_LOG
         receipt.write_text(receipt.read_text().replace('"bound": 3, "draw": 1', '"bound": 3, "draw": 3'))
