@@ -19,6 +19,7 @@ pub(crate) mod spell_attack;
 pub(crate) mod device_attack;
 pub(crate) mod bolt_targets;
 pub(crate) mod projectile_path;
+pub(crate) mod projectile_control;
 pub(crate) mod departure;
 pub(crate) mod dungeon;
 pub(crate) mod dungeon_checks;
@@ -239,6 +240,8 @@ enum Entry {
     ProjectileMiss,
     ProjectileStoppedScore,
     ProjectileCollateral,
+    ProjectileControlCheck,
+    ProjectileControlReduction,
     RangedTarget,
     AmmoChoice,
     SpellCost,
@@ -545,6 +548,8 @@ const ENTRIES: &[Entry] = &[
     Entry::ProjectileMiss,
     Entry::ProjectileStoppedScore,
     Entry::ProjectileCollateral,
+    Entry::ProjectileControlCheck,
+    Entry::ProjectileControlReduction,
     Entry::RangedTarget,
     Entry::AmmoChoice,
     Entry::SpellCost,
@@ -853,6 +858,8 @@ impl Entry {
             Self::ProjectileMiss => "projectile_miss",
             Self::ProjectileStoppedScore => "projectile_stopped_score",
             Self::ProjectileCollateral => "projectile_collateral",
+            Self::ProjectileControlCheck => "projectile_control_check",
+            Self::ProjectileControlReduction => "projectile_control_reduction",
             Self::RangedTarget => "ranged_target",
             Self::AmmoChoice => "ammo_choice",
             Self::SpellCost => "spell_cost",
@@ -3061,4 +3068,12 @@ pub(crate) fn projectile_stopped_score(radius: i32, partial: i32, native: i32) -
 
 pub(crate) fn projectile_collateral(input: projectile_path::Collateral, native: i32) -> i32 {
     decide(Entry::ProjectileCollateral, native, || input.penalty(), || format!("\"{input:?}\""))
+}
+
+pub(crate) fn projectile_control_check(input: projectile_control::Check, native: bool) -> bool {
+    decide(Entry::ProjectileControlCheck, native, || input.matches(), || format!("\"{input:?}\""))
+}
+
+pub(crate) fn projectile_control_reduction(input: projectile_control::Reduction, native: i32) -> i32 {
+    decide(Entry::ProjectileControlReduction, native, || input.score(), || format!("\"{input:?}\""))
 }
