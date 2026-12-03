@@ -480,3 +480,62 @@ fn unique_observations_preserve_first_depths_and_the_unsorted_fourth() {
     assert_eq!(observation.hunted_depth(), 54);
     assert_eq!(observation.count, 6);
 }
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum GridKnowledge {
+    Keep,
+    Observe { clear_ignore: bool },
+}
+
+impl GridKnowledge {
+    pub(crate) fn read(has_feature: bool, in_view: bool, ignore: bool) -> Self {
+        if has_feature && (in_view || !ignore) {
+            Self::Observe { clear_ignore: in_view }
+        } else {
+            Self::Keep
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum WallChange {
+    Unchanged,
+    Opened,
+    Blocked,
+}
+
+impl WallChange {
+    pub(crate) fn observe(old: bool, new: bool) -> Self {
+        match (old, new) {
+            (false, true) => Self::Blocked,
+            (true, false) => Self::Opened,
+            _ => Self::Unchanged,
+        }
+    }
+}
+
+/// Preserve what the display can support when monsters obscure objects.
+pub(crate) struct ScreenEntity {
+    pub object: bool,
+    pub monster: bool,
+}
+
+impl ScreenEntity {
+    pub(crate) fn observe(has_object: bool, has_monster: bool, mimic: bool) -> Self {
+        Self { object: has_object || mimic, monster: has_monster && !mimic }
+    }
+}
+
+#[cfg(test)]
+#[test]
+fn grid_knowledge_keeps_ignored_unseen_features_and_repairs_visible_ones() {
+    assert_eq!(GridKnowledge::read(false, true, false), GridKnowledge::Keep);
+    assert_eq!(GridKnowledge::read(true, false, true), GridKnowledge::Keep);
+    assert_eq!(GridKnowledge::read(true, true, true), GridKnowledge::Observe { clear_ignore: true });
+    assert_eq!(GridKnowledge::read(true, false, false), GridKnowledge::Observe { clear_ignore: false });
+    let entity = ScreenEntity::observe(false, true, true);
+    assert!(entity.object);
+    assert!(!entity.monster);
+    assert_eq!(WallChange::observe(false, true), WallChange::Blocked);
+    assert_eq!(WallChange::observe(true, false), WallChange::Opened);
+}

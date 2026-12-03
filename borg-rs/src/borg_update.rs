@@ -330,6 +330,7 @@ fn borg_update_map(st: &mut BorgState) {
 /// One grid of `borg_update_map` (the body of its loop; a C `continue` is
 /// a `return`).
 fn update_map_grid(st: &mut BorgState, x: i32, y: i32) {
+    use crate::track_r::observations::{GridKnowledge, ScreenEntity, WallChange};
     // Since the map is now dynamically sized, double check we are in
     // bounds
     if !engine::square_in_bounds(x, y) {
@@ -351,8 +352,9 @@ fn update_map_grid(st: &mut BorgState, x: i32, y: i32) {
     // Notice "knowledge": if this square is not in view and the borg
     // previously cast stone to mud here, ignore the map info so repeated
     // stone to mud aren't cast
-    if g.f_idx != FEAT_NONE && (g.in_view || ag.info & BORG_IGNORE_MAP == 0) {
-        if g.in_view {
+    let knowledge = GridKnowledge::read(g.f_idx != FEAT_NONE, g.in_view, ag.info & BORG_IGNORE_MAP != 0);
+    if let GridKnowledge::Observe { clear_ignore } = knowledge {
+        if clear_ignore {
             ag.info &= !BORG_IGNORE_MAP;
         }
         ag.info |= BORG_MARK;
@@ -544,8 +546,9 @@ fn update_map_grid(st: &mut BorgState, x: i32, y: i32) {
             wank.t_a = d_attr;
             wank.t_c = d_char;
         }
-        wank.is_take = g.first_kind.is_some() || is_mimic;
-        wank.is_kill = g.m_idx != 0 && !is_mimic;
+        let entity = ScreenEntity::observe(g.first_kind.is_some(), g.m_idx != 0, is_mimic);
+        wank.is_take = entity.object;
+        wank.is_kill = entity.monster;
         st.update.wanks[idx(n)] = wank;
     }
 
@@ -554,9 +557,10 @@ fn update_map_grid(st: &mut BorgState, x: i32, y: i32) {
     let new_wall = !borg_cave_floor_grid(&ag);
 
     // Notice wall changes
-    if old_wall != new_wall {
+    let change = WallChange::observe(old_wall, new_wall);
+    if change != WallChange::Unchanged {
         // Remove this grid from any flow
-        if new_wall {
+        if change == WallChange::Blocked {
             st.flow.data_flow[idx(y)][idx(x)] = 255;
         }
         st.flow.data_know[idx(y)][idx(x)] = 0;
