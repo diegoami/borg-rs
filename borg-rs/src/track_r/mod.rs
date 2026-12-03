@@ -17,6 +17,7 @@ pub(crate) mod effects;
 pub(crate) mod equipment;
 pub(crate) mod escape;
 pub(crate) mod escape_spacing;
+pub(crate) mod escape_tiers;
 pub(crate) mod fallback;
 pub(crate) mod item;
 pub(crate) mod light;
@@ -127,6 +128,7 @@ enum Entry {
     EscapeThreshold,
     LandingRisk,
     EscapeSpacingCheck,
+    EscapeTier,
     EscapeStairProximity,
     DesperateStairs,
     RetreatStep,
@@ -392,6 +394,7 @@ const ENTRIES: &[Entry] = &[
     Entry::EscapeThreshold,
     Entry::LandingRisk,
     Entry::EscapeSpacingCheck,
+    Entry::EscapeTier,
     Entry::EscapeStairProximity,
     Entry::DesperateStairs,
     Entry::RetreatStep,
@@ -659,6 +662,7 @@ impl Entry {
             Self::EscapeThreshold => "escape_threshold",
             Self::LandingRisk => "landing_risk",
             Self::EscapeSpacingCheck => "escape_spacing_check",
+            Self::EscapeTier => "escape_tier",
             Self::EscapeStairProximity => "escape_stair_proximity",
             Self::DesperateStairs => "desperate_stairs",
             Self::RetreatStep => "retreat_step",
@@ -2746,4 +2750,8 @@ pub(crate) fn escape_stair_proximity(distance: Option<i32>, native: i32) -> i32 
     decide(Entry::EscapeStairProximity, native, || escape_spacing::stair_proximity(distance), || {
         distance.map_or_else(|| "null".into(), |distance| distance.to_string())
     })
+}
+
+pub(crate) fn escape_tier(input: escape_tiers::Threat, tier: escape_tiers::Tier, native: bool) -> bool {
+    decide(Entry::EscapeTier, native, || input.eligible(tier), || format!("\"{tier:?}: {input:?}\""))
 }

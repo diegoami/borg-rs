@@ -46,6 +46,7 @@ use crate::headers::ui_event_h::keycode_t;
 use crate::headers::z_type_h::loc;
 use crate::state::BorgState;
 use crate::track_r::effects::{Effect, OrderedPairs};
+use crate::track_r::escape_tiers::{Threat as EscapeThreat, Tier as EscapeTier};
 use crate::track_r::escape_spacing::Check as Spacing;
 use crate::track_r::escape_spacing_check as check_spacing;
 use crate::track_r::recall::{Answer, Check as RecallCheck, Depth, Method as RecallMethod, Stage as RecallStage};
@@ -914,6 +915,35 @@ fn try_emergency_escape(st: &mut BorgState, danger: i32, risky_boost: i32, saved
     true
 }
 
+fn escape_tier(st: &BorgState, danger: i32, risky_boost: i32, tier: EscapeTier, native: bool) -> bool {
+    if !crate::track_r::observing() {
+        return native;
+    }
+    let class = st.borg.tr(BI_CLASS);
+    let threat = EscapeThreat {
+        danger,
+        avoidance: i32::from(st.borg.avoidance),
+        risky_boost,
+        heavy_stun: st.borg.tr(BI_ISHEAVYSTUN) != 0,
+        unique: i32::from(st.borg.near.unique),
+        depth: st.borg.tr(BI_CDEPTH),
+        hp: st.borg.tr(BI_CURHP),
+        max_hp: st.borg.tr(BI_MAXHP),
+        level: st.borg.tr(BI_CLEVEL),
+        max_level: st.borg.tr(BI_MAXCLEVEL),
+        mana: st.borg.tr(BI_CURSP),
+        max_mana: st.borg.tr(BI_MAXSP),
+        mage: class == CLASS_MAGE,
+        priest: class == CLASS_PRIEST,
+        necromancer: class == CLASS_NECROMANCER,
+        warrior: class == CLASS_WARRIOR,
+        afraid: st.borg.tr(BI_ISAFRAID) != 0,
+        missiles: st.borg.tr(BI_AMISSILES),
+        twitch: i32::from(st.borg.times_twitch),
+    };
+    crate::track_r::escape_tier(threat, tier, native)
+}
+
 /// Try to phase door or teleport
 /// b_q is the danger of the least dangerous square around us.
 pub fn borg_escape(st: &mut BorgState, b_q: i32) -> bool {
@@ -987,7 +1017,7 @@ pub fn borg_escape(st: &mut BorgState, b_q: i32) -> bool {
 
     // 1. really scary, I'm about to die
     // Try an emergency teleport, or phase door as last resort
-    if st.borg.tr(BI_ISHEAVYSTUN) != 0
+    if escape_tier(st, b_q, rb, EscapeTier::ImminentDeath, st.borg.tr(BI_ISHEAVYSTUN) != 0
         || b_q > avoid(st, 45, rb)
         || (b_q > avoid(st, 40, rb)
             && st.borg.near.unique >= 10
@@ -1002,7 +1032,7 @@ pub fn borg_escape(st: &mut BorgState, b_q: i32) -> bool {
             && st.borg.tr(BI_CDEPTH) >= 95
             && st.borg.tr(BI_CURHP) < 550)
         || (b_q > avoid(st, 17, rb) && near_unique_1_8(st) && st.borg.tr(BI_CDEPTH) < 95)
-        || (b_q > avoid(st, 15, rb) && st.borg.near.unique == 0)
+        || (b_q > avoid(st, 15, rb) && st.borg.near.unique == 0))
     {
         if borg_escape_stair(st) || try_critical_escape(st) {
             // Flee!
@@ -1018,10 +1048,10 @@ pub fn borg_escape(st: &mut BorgState, b_q: i32) -> bool {
 
     // If fighting a unique and at the end of the game try to stay and
     // finish the fight.  Only bail out in extreme danger as above.
-    if b_q < avoid(st, 25, rb)
+    if escape_tier(st, b_q, rb, EscapeTier::StayWithUnique, b_q < avoid(st, 25, rb)
         && st.borg.near.unique >= 1
         && st.borg.near.unique <= 3
-        && st.borg.tr(BI_CDEPTH) >= 97
+        && st.borg.tr(BI_CDEPTH) >= 97)
     {
         return false;
     }
@@ -1029,13 +1059,13 @@ pub fn borg_escape(st: &mut BorgState, b_q: i32) -> bool {
     // 2 - a bit more scary/
     // Attempt to teleport (usually)
     // do not escape from uniques so quick
-    if st.borg.tr(BI_ISHEAVYSTUN) != 0
+    if escape_tier(st, b_q, rb, EscapeTier::Teleport, st.borg.tr(BI_ISHEAVYSTUN) != 0
         || (b_q > avoid(st, 3, rb)
             && st.borg.tr(BI_CLASS) == CLASS_MAGE
             && st.borg.tr(BI_CURSP) <= 20
             && st.borg.tr(BI_MAXCLEVEL) >= 45)
         || (b_q > avoid(st, 13, rb) && near_unique_1_8(st) && st.borg.tr(BI_CDEPTH) != 99)
-        || (b_q > avoid(st, 11, rb) && st.borg.near.unique == 0)
+        || (b_q > avoid(st, 11, rb) && st.borg.near.unique == 0))
     {
         // Try teleportation
         if borg_escape_stair(st)
@@ -1070,12 +1100,12 @@ pub fn borg_escape(st: &mut BorgState, b_q: i32) -> bool {
 
     // 3- not too bad
     // also run if stunned or it is scary here
-    if st.borg.tr(BI_ISHEAVYSTUN) != 0
+    if escape_tier(st, b_q, rb, EscapeTier::StunOrFear, st.borg.tr(BI_ISHEAVYSTUN) != 0
         || (b_q > avoid(st, 13, rb) && st.borg.near.unique >= 2 && st.borg.near.unique <= 8)
         || (b_q > avoid(st, 10, rb) && st.borg.near.unique == 0)
         || (b_q > avoid(st, 10, rb)
             && st.borg.tr(BI_ISAFRAID) != 0
-            && (st.borg.tr(BI_AMISSILES) <= 0 && st.borg.tr(BI_CLASS) == CLASS_WARRIOR))
+            && (st.borg.tr(BI_AMISSILES) <= 0 && st.borg.tr(BI_CLASS) == CLASS_WARRIOR)))
     {
         // Phase door, if useful
         if borg_escape_stair(st)
@@ -1163,13 +1193,13 @@ pub fn borg_escape(st: &mut BorgState, b_q: i32) -> bool {
     }
 
     // 4- not too scary but I'm compromised
-    if (b_q > avoid(st, 8, rb)
+    if escape_tier(st, b_q, rb, EscapeTier::Compromised, (b_q > avoid(st, 8, rb)
         && (st.borg.tr(BI_CLEVEL) < 35 || st.borg.tr(BI_CURHP) <= st.borg.tr(BI_MAXHP) / 3))
         || (b_q > avoid(st, 9, rb)
             && near_unique_1_8(st)
             && (st.borg.tr(BI_CLEVEL) < 35 || st.borg.tr(BI_CURHP) <= st.borg.tr(BI_MAXHP) / 3))
         || (b_q > avoid(st, 6, rb) && st.borg.tr(BI_CLEVEL) <= 20 && st.borg.near.unique == 0)
-        || (b_q > avoid(st, 6, rb) && st.borg.tr(BI_CLEVEL) <= 35)
+        || (b_q > avoid(st, 6, rb) && st.borg.tr(BI_CLEVEL) <= 35))
     {
         // Phase door, if useful
         if borg_escape_stair(st)
@@ -1247,8 +1277,8 @@ pub fn borg_escape(st: &mut BorgState, b_q: i32) -> bool {
     }
 
     // 5- not too scary but I'm very low level
-    if st.borg.tr(BI_CLEVEL) < 10
-        && (b_q > avoid(st, 5, rb) || (b_q > avoid(st, 7, rb) && near_unique_1_8(st)))
+    if escape_tier(st, b_q, rb, EscapeTier::NewCharacter, st.borg.tr(BI_CLEVEL) < 10
+        && (b_q > avoid(st, 5, rb) || (b_q > avoid(st, 7, rb) && near_unique_1_8(st))))
     {
         // Phase door, if useful
         if borg_escape_stair(st)
@@ -1319,11 +1349,11 @@ pub fn borg_escape(st: &mut BorgState, b_q: i32) -> bool {
     }
 
     // 6- not too scary but I'm out of mana
-    if (st.borg.tr(BI_CLASS) == CLASS_MAGE
+    if escape_tier(st, b_q, rb, EscapeTier::LowMana, (st.borg.tr(BI_CLASS) == CLASS_MAGE
         || st.borg.tr(BI_CLASS) == CLASS_PRIEST
         || st.borg.tr(BI_CLASS) == CLASS_NECROMANCER)
         && (b_q > avoid(st, 6, rb) || (b_q > avoid(st, 8, rb) && near_unique_1_8(st)))
-        && (st.borg.tr(BI_CURSP) <= st.borg.tr(BI_MAXSP) / 10 && st.borg.tr(BI_MAXSP) >= 100)
+        && (st.borg.tr(BI_CURSP) <= st.borg.tr(BI_MAXSP) / 10 && st.borg.tr(BI_MAXSP) >= 100))
     {
         // Phase door, if useful
         if borg_escape_stair(st)
@@ -1378,7 +1408,7 @@ pub fn borg_escape(st: &mut BorgState, b_q: i32) -> bool {
     }
 
     // 8- not too scary but twitching
-    if st.borg.times_twitch > 50 {
+    if escape_tier(st, b_q, rb, EscapeTier::Twitching, st.borg.times_twitch > 50) {
         // Phase door, if useful
         if borg_escape_stair(st)
             || (borg_safe_to_phase(st, 20, 2)
