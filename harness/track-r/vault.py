@@ -163,6 +163,13 @@ def install_fixture(root):
     s = s.replace(anchor, "pub(crate) " + anchor, 1)
     p.write_text(s)
 
+    p = root / "borg-rs/src/borg_fight_attack.rs"
+    s = p.read_text()
+    anchor = "fn borg_best_mult("
+    if s.count(anchor) != 1:
+        raise ValueError(f"{p}: missing or ambiguous fixture missile affinity entry")
+    p.write_text(s.replace(anchor, "pub(crate) " + anchor, 1))
+
     p = root / "borg-rs/src/borg_fight_defend.rs"
     s = p.read_text()
     for name in ("destruction", "banishment", "tele_away_morgoth", "banishment_morgoth", "create_door"):
@@ -207,6 +214,33 @@ def install_fixture(root):
             (st.fight_attack.tp_other_n, st.fight_attack.tp_other_x,
              st.fight_attack.tp_other_y, st.fight_attack.tp_other_index) = teleported;
             eprintln!("morgoth-defence-control-result: {teleport} {banishment} {door}");
+            use crate::engine;
+            let z = engine::z_info();
+            let mut scores = None;
+            for race in 1..z.r_max.saturating_sub(1) {
+                let flags = &engine::race(usize::from(race)).flags;
+                let brand = (1..usize::from(z.brand_max)).find(|&index| {
+                    let (resist, _, multiplier) = engine::brand_resist_vuln_multiplier(index);
+                    multiplier > 1 && !engine::flag_has(flags, resist)
+                });
+                let slay = (1..usize::from(z.slay_max)).find(|&index| {
+                    let (race_flag, multiplier) = engine::slay_race_flag_multiplier(index);
+                    multiplier > 1 && engine::flag_has(flags, race_flag)
+                });
+                if let (Some(brand), Some(slay)) = (brand, slay) {
+                    let mut ammo = crate::borg_item::blank_item();
+                    ammo.iqty = 1;
+                    ammo.brands[brand] = true;
+                    let branded = crate::borg_fight_attack::borg_best_mult(&ammo, race);
+                    ammo.brands[brand] = false;
+                    ammo.slays[slay] = 1;
+                    let slaying = crate::borg_fight_attack::borg_best_mult(&ammo, race);
+                    scores = Some((branded, slaying));
+                    break;
+                }
+            }
+            let (branded, slaying) = scores.expect("no applicable fixture brand and slay");
+            eprintln!("missile-affinity-control-result: {branded} {slaying}");
         }
     }
     if std::env::var_os("BORG_TRACK_R_DESTRUCTION_FIXTURE").is_some() {
@@ -970,17 +1004,20 @@ def morgoth_defence_control(builds, output, diff):
         )
         stderr = (directory / "stderr.log").read_bytes().splitlines()
         recorded = [line.split()[1:] for line in stderr if line.startswith(b"morgoth-defence-control-result: ")]
+        affinity = [line.split()[1:] for line in stderr if line.startswith(b"missile-affinity-control-result: ")]
         if (result.get("loaded") is not True or result["loaded_turn"] != start["game_turns"]
                 or result.get("exact_turns") is not True or result["stop_reason"] != "keys"
                 or result["keys"] != 8
                 or read_id(directory / "config.txt").get("save_sha256") != save_hash
                 or len(recorded) != 1 or len(recorded[0]) != 3):
             raise ValueError(f"{arm}: expected one simulation of each Morgoth defence and Door Creation")
-        scores[arm] = tuple(map(int, recorded[0]))
+        if len(affinity) != 1 or len(affinity[0]) != 2 or any(int(value) <= 1 for value in affinity[0]):
+            raise ValueError(f"{arm}: expected one applicable brand and slay")
+        scores[arm] = tuple(map(int, recorded[0] + affinity[0]))
         outcomes[name][arm] = "completion"
     if len(set(scores.values())) != 1:
         raise ValueError(f"Morgoth defence scores differ across arms: {scores}")
     (output / "morgoth-defence-scores.json").write_text(json.dumps(scores, sort_keys=True) + "\n")
     return comparison(paths, builds, diff, output, outcomes, len(ARMS),
                       ("morgoth_defence_check", "morgoth_teleport_score", "morgoth_banishment_weight",
-                       "defensive_door_penalty"))
+                       "defensive_door_penalty", "missile_affinity"))

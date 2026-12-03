@@ -218,7 +218,8 @@ Trance Druid save verifies the signed score and one selected spell cast.
 The Destruction Priest save verifies the projection and committed score
 and one selected Word of Destruction cast after a Banish Evil projection.
 A depth-100 Mage save reaches the reactive Teleport Other, Banishment
-and Door Creation scoring routes.
+and Door Creation scoring routes. A second observation in the Mage control
+compares the actual available missile brand and slay multipliers.
 
 The additional local evidence in #195 includes extracted donor
 comparisons of the scoring contributions, temporary logging of full
