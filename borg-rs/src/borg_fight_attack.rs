@@ -3837,7 +3837,10 @@ fn native_breath_choice(value: &[i32]) -> usize {
 /// Simulate/Apply the optimal result of using the given "type" of attack
 /// (`borg_calculate_attack_effectiveness`).
 pub fn borg_calculate_attack_effectiveness(st: &mut BorgState, attack_type: i32) -> i32 {
+    use crate::track_r::spell_attack::Estimate;
+
     let cl = tr(st, BI_CLEVEL);
+    let estimate = |kind, native| crate::track_r::spell_attack_estimate(kind, cl, native);
     let mr = max_range();
     let iv = st.item_val;
     let act = st.act;
@@ -3892,7 +3895,7 @@ pub fn borg_calculate_attack_effectiveness(st: &mut BorgState, attack_type: i32)
 
         /* Spell -- magic missile */
         BF_SPELL_MAGIC_MISSILE => {
-            bolt(st, MAGIC_MISSILE, 0, ((((cl - 1) / 5) + 3) * (4 + 1)) / 2, BORG_ATTACK_MISSILE, mr)
+            bolt(st, MAGIC_MISSILE, 0, estimate(Estimate::MagicMissile, ((((cl - 1) / 5) + 3) * (4 + 1)) / 2), BORG_ATTACK_MISSILE, mr)
         }
 
         /* Spell -- magic missile EMERGENCY*/
@@ -3900,13 +3903,13 @@ pub fn borg_calculate_attack_effectiveness(st: &mut BorgState, attack_type: i32)
             st,
             MAGIC_MISSILE,
             0,
-            (((cl - 1) / 5) + 3) * (4 + 1),
+            estimate(Estimate::ReserveMissile, (((cl - 1) / 5) + 3) * (4 + 1)),
             BORG_ATTACK_MISSILE as i32,
             mr,
         ),
 
         /* Spell -- cold bolt */
-        BF_SPELL_COLD_BOLT => bolt(st, FROST_BOLT, 0, ((((cl - 5) / 3) + 6) * (8 + 1)) / 2, BORG_ATTACK_COLD, mr),
+        BF_SPELL_COLD_BOLT => bolt(st, FROST_BOLT, 0, estimate(Estimate::FrostBolt, ((((cl - 5) / 3) + 6) * (8 + 1)) / 2), BORG_ATTACK_COLD, mr),
 
         /* Spell -- kill wall */
         BF_SPELL_STONE_TO_MUD => bolt(st, TURN_STONE_TO_MUD, 0, 20 + (30 / 2), BORG_ATTACK_KILL_WALL, mr),
@@ -3915,37 +3918,37 @@ pub fn borg_calculate_attack_effectiveness(st: &mut BorgState, attack_type: i32)
         BF_SPELL_LIGHT_BEAM => bolt(st, SPEAR_OF_LIGHT, -1, 6 * (8 + 1) / 2, BORG_ATTACK_LIGHT_WEAK, mr),
 
         /* Spell -- stinking cloud */
-        BF_SPELL_STINK_CLOUD => bolt(st, STINKING_CLOUD, 2, 10 + (cl / 2), BORG_ATTACK_POIS, mr),
+        BF_SPELL_STINK_CLOUD => bolt(st, STINKING_CLOUD, 2, estimate(Estimate::StinkingCloud, 10 + (cl / 2)), BORG_ATTACK_POIS, mr),
 
         /* Spell -- fire ball */
-        BF_SPELL_FIRE_BALL => bolt(st, FIRE_BALL, 2, cl * 2, BORG_ATTACK_FIRE, mr),
+        BF_SPELL_FIRE_BALL => bolt(st, FIRE_BALL, 2, estimate(Estimate::FireBall, cl * 2), BORG_ATTACK_FIRE, mr),
 
         /* Spell -- Ice Storm */
-        BF_SPELL_COLD_STORM => dispel(st, ICE_STORM, (3 * ((cl * 3) + 1)) / 2, BORG_ATTACK_ICE),
+        BF_SPELL_COLD_STORM => dispel(st, ICE_STORM, estimate(Estimate::IceStorm, (3 * ((cl * 3) + 1)) / 2), BORG_ATTACK_ICE),
 
         /* Spell -- Meteor Swarm */
         BF_SPELL_METEOR_SWARM => {
-            bolt(st, METEOR_SWARM, 1, (30 + cl / 2) + (cl / 20) + 2, BORG_ATTACK_METEOR, mr)
+            bolt(st, METEOR_SWARM, 1, estimate(Estimate::MeteorSwarm, (30 + cl / 2) + (cl / 20) + 2), BORG_ATTACK_METEOR, mr)
         }
 
         /* Spell -- Rift */
-        BF_SPELL_RIFT => bolt(st, RIFT, -1, (cl * 3) + 40, BORG_ATTACK_GRAVITY, mr),
+        BF_SPELL_RIFT => bolt(st, RIFT, -1, estimate(Estimate::Rift, (cl * 3) + 40), BORG_ATTACK_GRAVITY, mr),
 
         /* Spell -- mana storm */
-        BF_SPELL_MANA_STORM => bolt(st, MANA_STORM, 3, 300 + (cl * 2), BORG_ATTACK_MANA, mr),
+        BF_SPELL_MANA_STORM => bolt(st, MANA_STORM, 3, estimate(Estimate::ManaStorm, 300 + (cl * 2)), BORG_ATTACK_MANA, mr),
 
         /* Spell -- Shock Wave */
-        BF_SPELL_SHOCK_WAVE => bolt(st, SHOCK_WAVE, 2, cl * 2, BORG_ATTACK_SOUND, mr),
+        BF_SPELL_SHOCK_WAVE => bolt(st, SHOCK_WAVE, 2, estimate(Estimate::ShockWave, cl * 2), BORG_ATTACK_SOUND, mr),
 
         /* Spell -- Explosion (hack pretend it is all shards) */
-        BF_SPELL_EXPLOSION => bolt(st, EXPLOSION, 2, (cl * 2) + (cl / 5), BORG_ATTACK_SHARD, mr),
+        BF_SPELL_EXPLOSION => bolt(st, EXPLOSION, 2, estimate(Estimate::Explosion, (cl * 2) + (cl / 5)), BORG_ATTACK_SHARD, mr),
 
         /* Prayer -- orb of draining */
         BF_PRAYER_HOLY_ORB_BALL => bolt(
             st,
             ORB_OF_DRAINING,
-            if cl >= 30 { 3 } else { 2 },
-            ((cl * 3) / 2) + (3 * (6 + 1)) / 2,
+            estimate(Estimate::HolyOrbRadius, if cl >= 30 { 3 } else { 2 }),
+            estimate(Estimate::OrbOfDraining, ((cl * 3) / 2) + (3 * (6 + 1)) / 2),
             BORG_ATTACK_HOLY_ORB,
             mr,
         ),
@@ -3959,10 +3962,10 @@ pub fn borg_calculate_attack_effectiveness(st: &mut BorgState, attack_type: i32)
         BF_SPELL_TRANCE => borg_attack_aux_trance(st),
 
         /* Prayer -- Dispel Undead */
-        BF_PRAYER_DISP_UNDEAD => dispel(st, DISPEL_UNDEAD, ((cl * 5) + 1) / 2, BORG_ATTACK_DISP_UNDEAD),
+        BF_PRAYER_DISP_UNDEAD => dispel(st, DISPEL_UNDEAD, estimate(Estimate::DispelUndead, ((cl * 5) + 1) / 2), BORG_ATTACK_DISP_UNDEAD),
 
         /* Prayer -- Dispel Evil */
-        BF_PRAYER_DISP_EVIL => dispel(st, DISPEL_EVIL, ((cl * 5) + 1) / 2, BORG_ATTACK_DISP_EVIL),
+        BF_PRAYER_DISP_EVIL => dispel(st, DISPEL_EVIL, estimate(Estimate::DispelEvil, ((cl * 5) + 1) / 2), BORG_ATTACK_DISP_EVIL),
 
         /* Prayer -- Dispel Undead */
         BF_PRAYER_DISP_SPIRITS => dispel(st, BANISH_SPIRITS, 100, BORG_ATTACK_DISP_SPIRITS),
@@ -3973,46 +3976,47 @@ pub fn borg_calculate_attack_effectiveness(st: &mut BorgState, attack_type: i32)
         /* Prayer -- Holy Word also has heal effect and is considered in
          * borg_heal */
         BF_PRAYER_HOLY_WORD => {
-            if tr(st, BI_MAXHP) - tr(st, BI_CURHP) >= 300 {
+            let missing = tr(st, BI_MAXHP) - tr(st, BI_CURHP);
+            if spell_attack_check(SpellCheck::HolyWordMissingHp(missing), missing >= 300) {
                 /* force him to think the spell is more deadly to get him to
                  * cast it.  This will provide some healing for him.
                  */
-                dispel(st, HOLY_WORD, cl * 10, BORG_ATTACK_DISP_EVIL)
+                dispel(st, HOLY_WORD, estimate(Estimate::HolyWord, cl * 10), BORG_ATTACK_DISP_EVIL)
             } else {
                 /* If he is not wounded don't cast this, use Disp Evil
                  * instead. */
-                dispel(st, DISPEL_EVIL, ((cl * 3) / 2) - 50, BORG_ATTACK_DISP_EVIL)
+                dispel(st, DISPEL_EVIL, estimate(Estimate::HolyWordFallback, ((cl * 3) / 2) - 50), BORG_ATTACK_DISP_EVIL)
             }
         }
 
         /* Prayer -- Annihilate */
-        BF_SPELL_ANNIHILATE => bolt(st, ANNIHILATE, 0, cl * 4, BORG_ATTACK_OLD_DRAIN, mr),
+        BF_SPELL_ANNIHILATE => bolt(st, ANNIHILATE, 0, estimate(Estimate::Annihilate, cl * 4), BORG_ATTACK_OLD_DRAIN, mr),
 
         /* Spell -- Electric Arc */
-        BF_SPELL_ELECTRIC_ARC => bolt(st, ELECTRIC_ARC, 0, ((((cl - 1) / 5) + 3) * (6 + 1)) / 2, BORG_ATTACK_ELEC, cl),
+        BF_SPELL_ELECTRIC_ARC => bolt(st, ELECTRIC_ARC, 0, estimate(Estimate::ElectricArc, ((((cl - 1) / 5) + 3) * (6 + 1)) / 2), BORG_ATTACK_ELEC, cl),
 
         BF_SPELL_ACID_SPRAY => borg_attack_aux_spell_bolt(
             st,
             ACID_SPRAY,
             60,
-            ((cl / 2) * (8 + 1)) / 2,
+            estimate(Estimate::AcidSpray, ((cl / 2) * (8 + 1)) / 2),
             BORG_ATTACK_ACID as i32,
             10,
             true,
         ),
 
         /* Spell -- mana bolt */
-        BF_SPELL_MANA_BOLT => bolt(st, MANA_BOLT, 0, (cl - 10) * (8 + 1) / 2, BORG_ATTACK_MANA, mr),
+        BF_SPELL_MANA_BOLT => bolt(st, MANA_BOLT, 0, estimate(Estimate::ManaBolt, (cl - 10) * (8 + 1) / 2), BORG_ATTACK_MANA, mr),
 
         /* Spell -- thrust away */
-        BF_SPELL_THRUST_AWAY => bolt(st, THRUST_AWAY, 0, cl * (8 + 1) / 2, BORG_ATTACK_FORCE, (cl / 10) + 1),
+        BF_SPELL_THRUST_AWAY => bolt(st, THRUST_AWAY, 0, estimate(Estimate::ThrustAway, cl * (8 + 1) / 2), BORG_ATTACK_FORCE, estimate(Estimate::ThrustRange, (cl / 10) + 1)),
 
         /* Spell -- Lightning Strike (HACK pretend it is all elec) */
         BF_SPELL_LIGHTNING_STRIKE => bolt(
             st,
             LIGHTNING_STRIKE,
             0,
-            ((cl / 4) * (4 + 1) / 2) + cl + 5,
+            estimate(Estimate::LightningStrike, ((cl / 4) * (4 + 1) / 2) + cl + 5),
             BORG_ATTACK_ELEC_STRIKE,
             mr,
         ),
@@ -4022,16 +4026,16 @@ pub fn borg_calculate_attack_effectiveness(st: &mut BorgState, attack_type: i32)
             st,
             EARTH_RISING,
             0,
-            (((cl / 3) + 2) * (6 + 1) / 2) + cl + 5,
+            estimate(Estimate::EarthRising, (((cl / 3) + 2) * (6 + 1) / 2) + cl + 5),
             BORG_ATTACK_SHARD,
-            (cl / 5) + 4,
+            estimate(Estimate::EarthRange, (cl / 5) + 4),
         ),
 
         /* Spell -- Volcanic Eruption */
         /* just count the damage.  The earthquake defense is a side bennie,
          * perhaps... */
         BF_SPELL_VOLCANIC_ERUPTION => {
-            bolt(st, VOLCANIC_ERUPTION, 0, (((cl * 3) / 2) * ((cl * 3) + 1)) / 2, BORG_ATTACK_FIRE, mr)
+            bolt(st, VOLCANIC_ERUPTION, 0, estimate(Estimate::VolcanicEruption, (((cl * 3) / 2) * ((cl * 3) + 1)) / 2), BORG_ATTACK_FIRE, mr)
         }
 
         /* Spell -- River of Lightning */
@@ -4039,54 +4043,55 @@ pub fn borg_calculate_attack_effectiveness(st: &mut BorgState, attack_type: i32)
             st,
             RIVER_OF_LIGHTNING,
             20,
-            (cl + 10) * (8 + 1) / 2,
+            estimate(Estimate::RiverOfLightning, (cl + 10) * (8 + 1) / 2),
             BORG_ATTACK_PLASMA as i32,
             20,
             true,
         ),
 
         /* spell -- Spear of Orom(e + diaresis) */
-        BF_SPELL_SPEAR_OF_OROME => bolt(st, SPEAR_OF_OROME, 0, ((cl / 2) + (8 + 1)) / 2, BORG_ATTACK_HOLY_ORB, mr),
+        BF_SPELL_SPEAR_OF_OROME => bolt(st, SPEAR_OF_OROME, 0, estimate(Estimate::SpearOfOrome, ((cl / 2) + (8 + 1)) / 2), BORG_ATTACK_HOLY_ORB, mr),
 
         /* spell -- Light of Varda */
-        BF_SPELL_LIGHT_OF_VARDA => bolt(st, LIGHT_OF_VARDA, 0, cl * 5 + 100, BORG_ATTACK_LIGHT, mr),
+        BF_SPELL_LIGHT_OF_VARDA => bolt(st, LIGHT_OF_VARDA, 0, estimate(Estimate::LightOfVarda, cl * 5 + 100), BORG_ATTACK_LIGHT, mr),
 
         /* spell -- Nether Bolt */
-        BF_SPELL_NETHER_BOLT => bolt(st, NETHER_BOLT, 0, (((cl / 4) + 3) * (4 + 1)) / 2, BORG_ATTACK_NETHER, mr),
+        BF_SPELL_NETHER_BOLT => bolt(st, NETHER_BOLT, 0, estimate(Estimate::NetherBolt, (((cl / 4) + 3) * (4 + 1)) / 2), BORG_ATTACK_NETHER, mr),
 
         /* spell -- Tap Unlife */
-        BF_SPELL_TAP_UNLIFE => dispel(st, TAP_UNLIFE, (((cl / 4) + 3) * (4 + 1)) / 2, BORG_ATTACK_TAP_UNLIFE),
+        BF_SPELL_TAP_UNLIFE => dispel(st, TAP_UNLIFE, estimate(Estimate::TapUnlife, (((cl / 4) + 3) * (4 + 1)) / 2), BORG_ATTACK_TAP_UNLIFE),
 
         /* Spell - Crush */
         BF_SPELL_CRUSH => borg_attack_aux_crush(st),
 
-        BF_SPELL_SLEEP_EVIL => dispel(st, SLEEP_EVIL, cl * 10 + 500, BORG_ATTACK_SLEEP_EVIL),
+        BF_SPELL_SLEEP_EVIL => dispel(st, SLEEP_EVIL, estimate(Estimate::SleepEvil, cl * 10 + 500), BORG_ATTACK_SLEEP_EVIL),
 
         /* spell -- Disenchant */
-        BF_SPELL_DISENCHANT => bolt(st, DISENCHANT, 0, ((((cl * 2) + 10) + 1) / 2) * 2, BORG_ATTACK_DISEN, mr),
+        BF_SPELL_DISENCHANT => bolt(st, DISENCHANT, 0, estimate(Estimate::Disenchant, ((((cl * 2) + 10) + 1) / 2) * 2), BORG_ATTACK_DISEN, mr),
 
         /* spell -- Frighten */
-        BF_SPELL_FRIGHTEN => bolt(st, FRIGHTEN, 0, cl, BORG_ATTACK_TURN_ALL, mr),
+        BF_SPELL_FRIGHTEN => bolt(st, FRIGHTEN, 0, estimate(Estimate::Frighten, cl), BORG_ATTACK_TURN_ALL, mr),
 
         /* Spell - Vampire Strike*/
         BF_SPELL_VAMPIRE_STRIKE => borg_attack_aux_vampire_strike(st),
 
         /* Spell - Dispel Life */
-        BF_PRAYER_DISPEL_LIFE => bolt(st, DISPEL_LIFE, 0, ((cl * 3) + 1) / 2, BORG_ATTACK_DRAIN_LIFE, mr),
+        BF_PRAYER_DISPEL_LIFE => bolt(st, DISPEL_LIFE, 0, estimate(Estimate::DispelLife, ((cl * 3) + 1) / 2), BORG_ATTACK_DRAIN_LIFE, mr),
 
         /* spell -- Dark Spear */
-        BF_SPELL_DARK_SPEAR => bolt(st, DARK_SPEAR, 0, (((cl * 2) + 1) / 2) * 2, BORG_ATTACK_DARK, mr),
+        BF_SPELL_DARK_SPEAR => bolt(st, DARK_SPEAR, 0, estimate(Estimate::DarkSpear, (((cl * 2) + 1) / 2) * 2), BORG_ATTACK_DARK, mr),
 
         /* spell -- Unleash Chaos */
-        BF_SPELL_UNLEASH_CHAOS => bolt(st, UNLEASH_CHAOS, 0, ((cl + 1) / 2) * 8, BORG_ATTACK_CHAOS, mr),
+        BF_SPELL_UNLEASH_CHAOS => bolt(st, UNLEASH_CHAOS, 0, estimate(Estimate::UnleashChaos, ((cl + 1) / 2) * 8), BORG_ATTACK_CHAOS, mr),
 
         /* Spell -- Storm of Darkness */
-        BF_SPELL_STORM_OF_DARKNESS => bolt(st, STORM_OF_DARKNESS, 4, (((cl * 2) + 1) / 2) * 4, BORG_ATTACK_DARK, mr),
+        BF_SPELL_STORM_OF_DARKNESS => bolt(st, STORM_OF_DARKNESS, 4, estimate(Estimate::StormOfDarkness, (((cl * 2) + 1) / 2) * 4), BORG_ATTACK_DARK, mr),
 
         /* Spell - Curse */
         BF_SPELL_CURSE => {
             /* costs 100hp to cast.  Don't kill yourself doing it */
-            if tr(st, BI_CURHP) < 120 {
+            let hp = tr(st, BI_CURHP);
+            if !spell_attack_check(SpellCheck::CurseHp(hp), hp >= 120) {
                 return 0;
             }
             bolt(st, CURSE, 0, -1, BORG_ATTACK_CURSE, mr)
@@ -4102,7 +4107,7 @@ pub fn borg_calculate_attack_effectiveness(st: &mut BorgState, attack_type: i32)
         BF_SPELL_MAIM_FOE => borg_attack_aux_maim_foe(st),
 
         /* spell - Howl of the Damned */
-        BF_SPELL_HOWL_OF_THE_DAMNED => dispel(st, HOWL_OF_THE_DAMNED, cl, BORG_ATTACK_TURN_ALL),
+        BF_SPELL_HOWL_OF_THE_DAMNED => dispel(st, HOWL_OF_THE_DAMNED, estimate(Estimate::HowlOfTheDamned, cl), BORG_ATTACK_TURN_ALL),
 
         /* ROD -- slow monster */
         BF_ROD_SLOW_MONSTER => rod(st, iv.sv_rod_slow_monster, 0, 10, BORG_ATTACK_OLD_SLOW),
@@ -4220,7 +4225,10 @@ pub fn borg_calculate_attack_effectiveness(st: &mut BorgState, attack_type: i32)
 
         /* Staff -- holiness */
         BF_STAFF_HOLINESS => {
-            let dam = if tr(st, BI_CURHP) < tr(st, BI_MAXHP) / 2 { 500 } else { 120 };
+            let hp = tr(st, BI_CURHP);
+            let max_hp = tr(st, BI_MAXHP);
+            let boosted = spell_attack_check(SpellCheck::HolinessBoost { hp, max_hp }, hp < max_hp / 2);
+            let dam = if boosted { 500 } else { 120 };
             staff(st, iv.sv_staff_holiness, dam, BORG_ATTACK_DISP_EVIL)
         }
 
@@ -4273,7 +4281,7 @@ pub fn borg_calculate_attack_effectiveness(st: &mut BorgState, attack_type: i32)
         BF_ACT_ACID_BOLT => activation(st, act.acid_bolt, 0, 5 * (8 + 1) / 2, BORG_ATTACK_ACID, true),
 
         /* Artifact -- INGWE- DISPEL EVIL X5 */
-        BF_ACT_DISPEL_EVIL => activation(st, act.dispel_evil, 10, 10 + (cl * 5) / 2, BORG_ATTACK_DISP_EVIL, true),
+        BF_ACT_DISPEL_EVIL => activation(st, act.dispel_evil, 10, estimate(Estimate::ActivationDispelEvil, 10 + (cl * 5) / 2), BORG_ATTACK_DISP_EVIL, true),
 
         /* Artifact -- E(o + diaresis)l -- Mana Bolt 12d8 */
         BF_ACT_MANA_BOLT => activation(st, act.mana_bolt, 0, (12 * (8 + 1)) / 2, BORG_ATTACK_MANA, true),
@@ -4339,7 +4347,10 @@ pub fn borg_calculate_attack_effectiveness(st: &mut BorgState, attack_type: i32)
         BF_ACT_WONDER => activation(st, act.wonder, 0, 5 + ((5 + 1) / 2), BORG_ATTACK_MISSILE, true),
 
         BF_ACT_STAFF_HOLY => {
-            let dam = if tr(st, BI_CURHP) < tr(st, BI_MAXHP) / 2 { 500 } else { 120 };
+            let hp = tr(st, BI_CURHP);
+            let max_hp = tr(st, BI_MAXHP);
+            let boosted = spell_attack_check(SpellCheck::HolinessBoost { hp, max_hp }, hp < max_hp / 2);
+            let dam = if boosted { 500 } else { 120 };
             /* The effect floods the area with goodness: an area-of-sight
              * dispel, not a single-target bolt. */
             activation(st, act.staff_holy, 10, dam, BORG_ATTACK_DISP_EVIL, false)
