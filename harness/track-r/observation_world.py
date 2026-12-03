@@ -135,6 +135,19 @@ def replay(source, label, mode, save):
                 deltas[field] += 1
     return trace, reads, directory, deltas
 
+def trial_counts(directory):
+    trials = {"wear_trial", "trade_trial"}
+    counts = Counter()
+    with (directory / 'track-r-effects.jsonl').open() as stream:
+        for line in stream:
+            event = json.loads(line)["event"]
+            if event in trials:
+                counts[event] += 1
+    if counts.keys() != trials:
+        raise ValueError(f"{directory}: did not exercise both wear and trade trials")
+    return dict(counts)
+
+
 sources = {name: instrument(name, root) for name, root in (('donor', donor), ('candidate', candidate))}
 report = {
     'pin': {
@@ -152,8 +165,10 @@ report = {
 read_totals = Counter()
 for case in ('fresh', 'saved'):
     native, native_reads, directory, deltas = replay(sources['donor'], 'native', 'off', case)
+    trials_by_mode = {}
     for mode in ('check', 'switch'):
         actual, actual_reads, current, _ = replay(sources['candidate'], mode, mode, case)
+        trials_by_mode[mode] = trial_counts(current)
         for index, (before, after) in enumerate(zip(native, actual)):
             if before != after:
                 raise ValueError(f'{case}/{mode} first differing update {index}: {before} != {after}')
@@ -165,6 +180,8 @@ for case in ('fresh', 'saved'):
         for stream in ('keys.log', 'state.log', 'messages.log'):
             if (directory / stream).read_bytes() != (current / stream).read_bytes():
                 raise ValueError(f'{case}/{mode} differing {stream}')
+    if trials_by_mode['check'] != trials_by_mode['switch']:
+        raise ValueError(f'{case}: different wear or trade trial counts between modes')
     for required in ('depth_transitions', 'monsters_decreased_on_same_depth', 'objects_decreased_on_same_depth'):
         if not deltas[required]:
             raise ValueError(f'{case}: no observations for {required}')
@@ -178,6 +195,7 @@ for case in ('fresh', 'saved'):
         'deltas': dict(deltas),
         'trace_sha256': sha256(b'\n'.join(b' '.join(line) for line in native)).hexdigest(),
         'read_counts': dict(read_counts),
+        'candidate_trial_effects': trials_by_mode['check'],
         'ordered_reads_sha256': sha256(b'\n'.join(b' '.join(line) for line in native_reads)).hexdigest(),
     }
 for kind in read_kinds:

@@ -47,6 +47,7 @@ The hosted gate uses the same fixed fresh and saved seed-602 controls to
 compare ordered query fingerprints and per-kind counts. It records
 terminal, cave, grid, player, pack, equipment, quiver and stock reads,
 inventory and home notice inputs, and the reaction queue before clears.
+Both candidate modes must also reach wear and trade trials in each case.
 The observation hook excludes its own cave read. The defensive panel adapter
 retains the donor’s separate size queries for eligibility, division and
 edge checks. Receipts retain both
