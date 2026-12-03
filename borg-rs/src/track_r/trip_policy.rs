@@ -2,6 +2,8 @@
 
 use std::fmt;
 
+use crate::headers::list_tvals_h::{TV_FLASK, TV_FOOD, TV_MUSHROOM, TV_POTION, TV_SCROLL};
+
 use crate::borg_trip::{
     Action, Decision, Reason, Route, TripInputs, TripParams, MAX_DEPTH, RECALL_MIN_DEPTH,
 };
@@ -11,6 +13,7 @@ pub(crate) enum Check {
     Enabled { option: i32 },
     SaleGate { depth: i32, level: i32, gold: i32 },
     Sellable { count: i32 },
+    LearnFromSale(u8),
 }
 
 impl Check {
@@ -19,6 +22,9 @@ impl Check {
             Self::Enabled { option } => option == 1,
             Self::SaleGate { depth, level, gold } => depth != 0 && level < 25 && gold < 25000,
             Self::Sellable { count } => count >= 13,
+            Self::LearnFromSale(tval) => {
+                matches!(u32::from(tval), TV_POTION | TV_SCROLL | TV_FOOD | TV_MUSHROOM | TV_FLASK)
+            }
         }
     }
 }
