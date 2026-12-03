@@ -87,6 +87,12 @@ def replay(source, label, mode, save):
     fields = ['grid', 'monsters', 'objects', 'inventory', 'detections', 'uniques', 'player', 'shops']
     deltas = Counter()
     for prev, current in zip(trace, trace[1:]):
+        if prev[1] != current[1]:
+            deltas['depth_transitions'] += 1
+        else:
+            for index, field in enumerate(('monsters', 'objects'), 8 + len(fields)):
+                if int(current[index]) < int(prev[index]):
+                    deltas[f'{field}_decreased_on_same_depth'] += 1
         for index, field in enumerate(fields, 8):
             if prev[index] != current[index]:
                 deltas[field] += 1
@@ -114,6 +120,9 @@ for case in ('fresh', 'saved'):
         for stream in ('keys.log', 'state.log', 'messages.log'):
             if (directory / stream).read_bytes() != (current / stream).read_bytes():
                 raise ValueError(f'{case}/{mode} differing {stream}')
+    for required in ('depth_transitions', 'monsters_decreased_on_same_depth', 'objects_decreased_on_same_depth'):
+        if not deltas[required]:
+            raise ValueError(f'{case}: no observations for {required}')
     report[case] = {
         'updates': len(native),
         'depths': sorted({int(row[1]) for row in native}),

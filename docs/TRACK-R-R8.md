@@ -29,8 +29,10 @@ additional `harness/track-r/observation_world.py` comparison applies the
 same test hook to separate copies of the verified donor and candidate.
 It records the update order and hashes ordered grid, monster, object,
 inventory, detection, unique, player and shop observations. Each mode must also match
-the raw key, state and message streams. Its receipt records both source
-pins, Angband, the instrumentation hash, and the exact living save.
+the raw key, state and message streams. The control requires a depth
+transition and fewer tracked monsters and objects on the same floor.
+Its receipt records both source pins, Angband, the instrumentation hash,
+and the exact living save.
 
 The level-observation preparation matched 2,262 fresh and 1,678 saved
 updates. The saved run covered depths 85, 0, 1, 2, 3 and 4, with cave,

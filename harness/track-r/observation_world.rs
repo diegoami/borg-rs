@@ -67,8 +67,12 @@ fn track_r_world_trace(st: &BorgState) {
         i64::from(item.sval), i64::from(item.cost), i64::from(item.aware),
         i64::from(item.flavour_aware), i64::from(item.needs_ident),
     ])));
+    let active_monsters = st.kills.kills.iter().take(st.kills.nxt as usize)
+        .filter(|kill| kill.r_idx != 0).count();
+    let active_objects = st.takes.takes.iter().take(st.takes.nxt as usize)
+        .filter(|take| take.kidx != 0).count();
     eprintln!(
-        "track-r-world {} {} {} {} {} {} {} {} {grids:016x} {monsters:016x} {objects:016x} {inventory:016x} {detections:016x} {uniques:016x} {player:016x} {shops:016x}",
+        "track-r-world {} {} {} {} {} {} {} {} {grids:016x} {monsters:016x} {objects:016x} {inventory:016x} {detections:016x} {uniques:016x} {player:016x} {shops:016x} {active_monsters} {active_objects}",
         st.borg.time.now, st.borg.tr(BI_CDEPTH), st.borg.c.x, st.borg.c.y,
         width, height, st.core.w_x, st.core.w_y,
     );
