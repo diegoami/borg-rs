@@ -72,6 +72,8 @@ use crate::track_r::combat::{
 };
 use crate::track_r::device_attack::{Check as DeviceCheck, Score as DeviceScore};
 use crate::track_r::effects::{observe_combat_scores, Effect, OrderedPairs};
+use crate::track_r::projectile_control::{Check as ControlCheck, Reduction};
+use crate::track_r::{projectile_control_check as check_control, projectile_control_reduction};
 use crate::track_r::projectile_path::{Collateral, Miss, Unmapped};
 use crate::track_r::{projectile_miss, projectile_stopped_score, projectile_unmapped};
 use crate::track_r::{device_attack_check, device_attack_score};
@@ -682,8 +684,10 @@ fn strchr_egv(d_char: i32) -> bool {
 /// The "out of commission" spells (confuse, scare, slow, sleep): the level
 /// test shared by all of them.
 fn too_high_level(st: &BorgState, level: i16) -> bool {
-    let cl = tr(st, BI_CLEVEL);
-    i32::from(level) > if cl < 13 { 10 } else { (((cl - 10) / 4) * 3) + 10 }
+    let player = tr(st, BI_CLEVEL);
+    let monster = i32::from(level);
+    let native_max = if player < 13 { 10 } else { ((player - 10) / 4) * 3 + 10 };
+    check_control(ControlCheck::Level { player, monster }, monster > native_max)
 }
 
 /// Which borg-trait.c spell flag a "put out of commission" simulation sets.
@@ -714,16 +718,13 @@ fn set_flag(st: &mut BorgState, f: SpellFlag, v: bool) {
 /// flag = false; dam = p1 - p2`.
 fn commission_value(st: &mut BorgState, i: i32, f: SpellFlag, afraid_bonus: bool) -> i32 {
     set_flag(st, f, false);
-    let mut p1 = danger_one_here(st, 1, i, true);
-    /* Make certain monsters appear to have more danger so the borg is more
-     * likely to use this attack */
-    if afraid_bonus && st.kills.kills[i as usize].afraid && tr(st, BI_CLEVEL) <= 10 {
-        p1 += 20;
-    }
+    let before = danger_one_here(st, 1, i, true);
+    let afraid_at_low_level = afraid_bonus && st.kills.kills[i as usize].afraid && tr(st, BI_CLEVEL) <= 10;
     set_flag(st, f, true);
-    let p2 = danger_one_here(st, 1, i, true);
+    let after = danger_one_here(st, 1, i, true);
     set_flag(st, f, false);
-    p1 - p2
+    let native_before = if afraid_at_low_level { before + 20 } else { before };
+    projectile_control_reduction(Reduction { before, after, afraid_at_low_level }, native_before - after)
 }
 
 /// Guess how much damage a spell attack will do to a monster
@@ -1032,65 +1033,23 @@ fn borg_launch_damage_one(st: &mut BorgState, i: i32, mut dam: i32, typ: i32, am
             }
         }
 
-        BORG_ATTACK_OLD_CONF => {
-            dam = 0;
-            if !(rf(r, RF_NO_CONF)
-                || rf(r, RF_MULTIPLY)
-                || i32::from(kill.speed) < r_ptr.speed - 5
-                || kill.confused
-                || !kill.awake
-                || too_high_level(st, kill.level))
-            {
-                dam = -999;
-                if !rf(r, RF_UNIQUE) {
-                    dam = commission_value(st, i, SpellFlag::Confuse, true);
-                }
-            }
-        }
-
-        BORG_ATTACK_TURN_ALL => {
-            dam = 0;
-            if !(i32::from(kill.speed) < r_ptr.speed - 5
-                || rf(r, RF_NO_FEAR)
-                || kill.confused
-                || !kill.awake
-                || too_high_level(st, kill.level))
-            {
-                dam = -999;
-                if !rf(r, RF_UNIQUE) {
-                    dam = commission_value(st, i, SpellFlag::FearMon, true);
-                }
-            }
-        }
-
-        BORG_ATTACK_OLD_SLOW => {
-            dam = 0;
-            if !(i32::from(kill.speed) < r_ptr.speed - 5
-                || kill.confused
-                || !kill.awake
-                || too_high_level(st, kill.level))
-            {
-                dam = -999;
-                if !rf(r, RF_UNIQUE) {
-                    dam = commission_value(st, i, SpellFlag::Slow, true);
-                }
-            }
-        }
-
+        BORG_ATTACK_OLD_CONF | BORG_ATTACK_TURN_ALL | BORG_ATTACK_OLD_SLOW |
         BORG_ATTACK_OLD_SLEEP | BORG_ATTACK_SLEEP_EVIL => {
-            dam = 0;
-            if !(rf(r, RF_NO_SLEEP)
-                || (!rf(r, RF_EVIL) && typ as u32 == BORG_ATTACK_SLEEP_EVIL)
-                || i32::from(kill.speed) < r_ptr.speed - 5
-                || kill.confused
-                || !kill.awake
-                || too_high_level(st, kill.level))
-            {
-                dam = -999;
-                if !rf(r, RF_UNIQUE) {
-                    dam = commission_value(st, i, SpellFlag::Sleep, true);
-                }
-            }
+            let slowed = i32::from(kill.speed) < r_ptr.speed - 5;
+            let (flag, blocked) = match typ as u32 {
+                BORG_ATTACK_OLD_CONF => (SpellFlag::Confuse, rf(r, RF_NO_CONF) || rf(r, RF_MULTIPLY)),
+                BORG_ATTACK_TURN_ALL => (SpellFlag::FearMon, !slowed && rf(r, RF_NO_FEAR)),
+                BORG_ATTACK_OLD_SLOW => (SpellFlag::Slow, false),
+                _ => (SpellFlag::Sleep, rf(r, RF_NO_SLEEP) || (!rf(r, RF_EVIL) && typ as u32 == BORG_ATTACK_SLEEP_EVIL)),
+            };
+            let high_level = !blocked && !slowed && !kill.confused && kill.awake && too_high_level(st, kill.level);
+            let ready = check_control(
+                ControlCheck::Ready { blocked, slowed, confused: kill.confused, awake: kill.awake, high_level },
+                !(blocked || slowed || kill.confused || !kill.awake || high_level),
+            );
+            dam = if !ready { 0 }
+                else if rf(r, RF_UNIQUE) { -999 }
+                else { commission_value(st, i, flag, true) };
         }
 
         BORG_ATTACK_OLD_POLY => {
@@ -1100,7 +1059,11 @@ fn borg_launch_damage_one(st: &mut BorgState, i: i32, mut dam: i32, typ: i32, am
                 if !rf(r, RF_UNIQUE) {
                     dam = danger_one_here(st, 2, i, true);
                     /* don't bother unless he is a scary monster */
-                    if dam < avoid(st) * 2 && !kill.afraid {
+                    let avoidance = avoid(st);
+                    if !check_control(
+                        ControlCheck::Polymorph { danger: dam, avoidance, afraid: kill.afraid },
+                        !(dam < avoidance * 2 && !kill.afraid),
+                    ) {
                         dam = 0;
                     }
                 }
@@ -1108,17 +1071,17 @@ fn borg_launch_damage_one(st: &mut BorgState, i: i32, mut dam: i32, typ: i32, am
         }
 
         BORG_ATTACK_TURN_UNDEAD => {
+            dam = 0;
             if rf(r, RF_UNDEAD) {
-                dam = 0;
-                if !(kill.confused
-                    || i32::from(kill.speed) < r_ptr.speed - 5
-                    || !kill.awake
-                    || i32::from(kill.level) > tr(st, BI_CLEVEL) - 5)
-                {
+                let slowed = i32::from(kill.speed) < r_ptr.speed - 5;
+                let player = if !kill.confused && !slowed && kill.awake { tr(st, BI_CLEVEL) } else { 0 };
+                let monster = i32::from(kill.level);
+                if check_control(
+                    ControlCheck::TurnUndead { confused: kill.confused, slowed, awake: kill.awake, monster, player },
+                    !(kill.confused || slowed || !kill.awake || monster > player - 5),
+                ) {
                     dam = commission_value(st, i, SpellFlag::FearMon, false);
                 }
-            } else {
-                dam = 0;
             }
         }
 
