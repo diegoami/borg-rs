@@ -2041,8 +2041,10 @@ mod engine_free_tests {
         let (acted, cmds, screen, _) = think(1);
         assert!(acted);
         // With nothing to fight, take or flee, the think falls through to
-        // its last check and wanders: one step east.
-        assert_eq!(cmds, vec![crate::borg_execute::Command::Move(6)]);
+        // its last checks: one step east. (In the build of upstream's own
+        // Borg, `vanilla-angband`, the step drawn is south-west.)
+        let step = if cfg!(feature = "vanilla-angband") { 1 } else { 6 };
+        assert_eq!(cmds, vec![crate::borg_execute::Command::Move(step)]);
         // It paused once for viewing (the delay factors are 0) and did not
         // redraw.
         assert_eq!(screen, Recorded { delays: vec![0], redraws: 0 });
