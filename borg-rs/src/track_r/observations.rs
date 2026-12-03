@@ -539,3 +539,80 @@ fn grid_knowledge_keeps_ignored_unseen_features_and_repairs_visible_ones() {
     assert_eq!(WallChange::observe(false, true), WallChange::Blocked);
     assert_eq!(WallChange::observe(true, false), WallChange::Opened);
 }
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Nutrition {
+    Weak,
+    Hungry,
+    Normal,
+    Full,
+    Gorged,
+}
+
+impl Nutrition {
+    pub(crate) fn observe(food: i32, thresholds: (i32, i32, i32, i32)) -> Self {
+        let (weak, hungry, full, max) = thresholds;
+        if food < weak {
+            Self::Weak
+        } else if food < hungry {
+            Self::Hungry
+        } else if food < full {
+            Self::Normal
+        } else if food < max {
+            Self::Full
+        } else {
+            Self::Gorged
+        }
+    }
+}
+
+pub(crate) fn experience_drained(exp: i32, maximum: i32, level: i32, depth: i32) -> bool {
+    exp < maximum && (level != 50 || depth == 0)
+}
+
+pub(crate) fn observed_recall(current: i32, observed: i16) -> Option<i32> {
+    match (current, observed) {
+        (0, 0) => None,
+        (0, started) => Some(i32::from(started) * 1000),
+        (_, 0) => Some(0),
+        _ => None,
+    }
+}
+
+#[cfg(test)]
+#[test]
+fn player_observations_preserve_exact_food_and_recall_thresholds() {
+    let thresholds = (1, 2, 5, 8);
+    assert_eq!(Nutrition::observe(0, thresholds), Nutrition::Weak);
+    assert_eq!(Nutrition::observe(1, thresholds), Nutrition::Hungry);
+    assert_eq!(Nutrition::observe(2, thresholds), Nutrition::Normal);
+    assert_eq!(Nutrition::observe(5, thresholds), Nutrition::Full);
+    assert_eq!(Nutrition::observe(8, thresholds), Nutrition::Gorged);
+    assert!(experience_drained(1, 2, 50, 0));
+    assert!(!experience_drained(1, 2, 50, 1));
+    assert!(experience_drained(1, 2, 49, 1));
+    assert_eq!(observed_recall(0, 4), Some(4000));
+    assert_eq!(observed_recall(2000, 4), None);
+    assert_eq!(observed_recall(2000, 0), Some(0));
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum WareRead {
+    Home,
+    LegacyStore,
+    PublicQuote,
+}
+
+impl WareRead {
+    pub(crate) fn observe(home: bool, live_town: bool) -> Self {
+        match (home, live_town) {
+            (true, _) => Self::Home,
+            (false, false) => Self::LegacyStore,
+            (false, true) => Self::PublicQuote,
+        }
+    }
+
+    pub(crate) fn in_store(self) -> bool {
+        self != Self::Home
+    }
+}

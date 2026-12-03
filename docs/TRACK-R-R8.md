@@ -18,7 +18,9 @@ temporary trial mutations, and committed game changes.
 | `borg_update::borg_handle_self`, message passes and location fallback | Interpret detection report categories and queued message kinds. Preserve the original stage order, location and radius probes, and message-consumption flags. |
 | `borg_update::new_level`, position observations | Distinguish a town departure, another depth change, and remaining on the same floor. Read corridor and rune-sea tiles in the donor order, including conditional visibility. |
 | `borg_update::count_live_uniques` | Observe death, questor, seasonal and shape exclusions without moving the race queries. Preserve observation-order first race and the donor's shallowest-depth selection, including its unsorted fourth entry. |
+| `borg_trait::borg_notice_player` | Read the player snapshot and food thresholds before timed flags. Observe nutrition, restoration and Recall without changing the original conditional timed queries. |
 | `borg_inventory.rs`, `borg_item.rs`, `borg_item_id.rs` | Read equipment before pack and quiver. Preserve the occupied pack extent and the distinctions among seen, aware, known and fully identified objects and runes. The old inventory trial callers keep their read timing. |
+| `borg_store::borg_notice_store` | Observe stores and wares in slot order. Keep home item knowledge separate from store knowledge, preserve the selected public or legacy price observation, and duplicate the finished snapshot into the trial baseline. |
 
 ## Validation
 
@@ -26,9 +28,11 @@ The uninstrumented replay uses the existing fresh and saved gates. The
 additional `harness/track-r/observation_world.py` comparison applies the
 same test hook to separate copies of the verified donor and candidate.
 It records the update order and hashes ordered grid, monster, object,
-inventory, detection and unique observations. Each mode must also match
-the raw key, state and message streams. Its receipt records both source
-pins, Angband, the instrumentation hash, and the exact living save.
+inventory, detection, unique, player and shop observations. Each mode must also match
+the raw key, state and message streams. The control requires a depth
+transition and fewer tracked monsters and objects at the same depth.
+Its receipt records both source pins, Angband, the instrumentation hash,
+and the exact living save.
 
 The level-observation preparation matched 2,262 fresh and 1,678 saved
 updates. The saved run covered depths 85, 0, 1, 2, 3 and 4, with cave,
@@ -40,3 +44,5 @@ boundary checks to player and shop snapshots, message-driven resets, and
 the ordered observations inside temporary wear, home and trade trials.
 This is a preparation record. The integration and review receipt will
 pin the final observation candidate.
+
+[Local depth and track-removal evidence](https://github.com/diegoami/borg-rs/issues/196#issuecomment-7368310463)
