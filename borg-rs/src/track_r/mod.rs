@@ -40,6 +40,7 @@ pub(crate) mod rest_safety;
 pub(crate) mod twitchy;
 pub(crate) mod glyph_flow;
 pub(crate) mod local_navigation;
+pub(crate) mod shoot_scoot;
 pub(crate) mod secret_door_flow;
 pub(crate) mod monster_pursuit;
 pub(crate) mod monster_dig;
@@ -246,6 +247,7 @@ enum Entry {
     BuffOrder,
     MonsterPursuitCheck,
     LocalDirection,
+    ShootScootCheck,
     LocalShopEntry,
     GlyphFlowCheck,
     GlyphCenter,
@@ -464,6 +466,7 @@ const ENTRIES: &[Entry] = &[
     Entry::BuffOrder,
     Entry::MonsterPursuitCheck,
     Entry::LocalDirection,
+    Entry::ShootScootCheck,
     Entry::LocalShopEntry,
     Entry::GlyphFlowCheck,
     Entry::GlyphCenter,
@@ -684,6 +687,7 @@ impl Entry {
             Self::BuffOrder => "buff_order",
             Self::MonsterPursuitCheck => "monster_pursuit_check",
             Self::LocalDirection => "local_direction",
+            Self::ShootScootCheck => "shoot_scoot_check",
             Self::LocalShopEntry => "local_shop_entry",
             Self::GlyphFlowCheck => "glyph_flow_check",
             Self::GlyphCenter => "glyph_center",
@@ -2357,4 +2361,9 @@ mod tests {
             Some("{\"input\":5000,\"native\":2000,\"candidate\":2001}"),
         );
     }
+}
+
+
+pub(crate) fn shoot_scoot_check(input: shoot_scoot::Check, native: bool) -> bool {
+    decide(Entry::ShootScootCheck, native, || input.allowed(), || format!("\"{input:?}\""))
 }
