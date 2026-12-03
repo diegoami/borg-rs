@@ -248,10 +248,13 @@ fn kit_of(st: &mut BorgState) -> Vec<KitItem> {
         }
     };
 
-    // The try-offs and try-ons evaluate candidate loadouts (as try_on).
+    // The try-offs and try-ons evaluate candidate loadouts (as try_on), and
+    // the donor's snapshot of the records their restoring notices write,
+    // reinstated at the exit.
+    let borg = st.borg.clone();
+    let traits = st.traits.clone();
+    let trait_swap = st.trait_swap.clone();
     let items = st.items.items.clone();
-    let (ready_morgoth, book_idx) = (st.borg.ready_morgoth, st.borg.book_idx);
-    let (temp, see_inv, recalling) = (st.borg.temp, st.borg.see_inv, st.borg.goal.recalling);
     let buffer = st.prepared.buffer.clone();
     let do_spell = st.think.do_spell;
     let hole = usize::try_from(crate::borg_inventory::borg_first_empty_inventory_slot(st)).ok();
@@ -310,12 +313,13 @@ fn kit_of(st: &mut BorgState) -> Vec<KitItem> {
         kit.push(fact(st, it, Place::Home, slot, gain));
     }
 
+    // The home counts are the last restoring notice's; the Borg record,
+    // the trait globals and the swap traits are the entry's (the donor's
+    // outer exit).
     st.home = tr.home;
-    st.borg.ready_morgoth = ready_morgoth;
-    st.borg.book_idx = book_idx;
-    st.borg.temp = temp;
-    st.borg.see_inv = see_inv;
-    st.borg.goal.recall_in(recalling);
+    st.borg = borg;
+    st.traits = traits;
+    st.trait_swap = trait_swap;
     st.prepared.buffer = buffer;
     st.think.do_spell = do_spell;
     kit
