@@ -532,7 +532,7 @@ fn update_map_grid(st: &mut BorgState, x: i32, y: i32) {
             let ridx = m
                 .ridx
                 .expect("visible monster without a race (C NULL dereference)");
-            wank.t_c = engine::race(ridx as usize).d_char;
+            wank.t_c = crate::knowledge::race(ridx as usize).d_char;
 
             // HACK Check if the monster is a mimic. The borg shouldn't
             // auto-know what is and isn't a mimic
@@ -1349,7 +1349,7 @@ pub fn borg_update(st: &mut BorgState) {
         }
 
         // Ignore monsters who can pass through walls
-        if engine::race_flag_has(usize::from(kill.r_idx), RF_PASS_WALL) {
+        if crate::knowledge::race_flag_has(usize::from(kill.r_idx), RF_PASS_WALL) {
             continue;
         }
 
@@ -2111,20 +2111,20 @@ fn count_live_uniques(st: &mut BorgState) {
     while u_i < (r_max - 1) as u32 {
         let u = u_i as usize;
         u_i += 1;
-        let r = engine::race(u);
+        let r = crate::knowledge::race(u);
 
         // Skip non-monsters
-        if r.name.is_null() {
+        if r.name.is_none() {
             continue;
         }
 
         // Skip non-uniques
-        if !engine::race_flag_has(u, RF_UNIQUE) {
+        if !crate::knowledge::race_flag_has(u, RF_UNIQUE) {
             continue;
         }
 
         // Mega-Hack -- Access "dead unique" list
-        if r.max_num == 0 {
+        if engine::race_max_num(u) == 0 {
             st.kills.race_death[u] = 1;
         }
 
@@ -2134,7 +2134,7 @@ fn count_live_uniques(st: &mut BorgState) {
         }
 
         // skip certain questor or seasonal Monsters
-        if engine::race_flag_has(u, RF_QUESTOR) || engine::race_flag_has(u, RF_SEASONAL) {
+        if crate::knowledge::race_flag_has(u, RF_QUESTOR) || crate::knowledge::race_flag_has(u, RF_SEASONAL) {
             continue;
         }
 
@@ -2436,12 +2436,12 @@ fn spread_monster_fear(st: &mut BorgState) {
         }
 
         let r_idx = usize::from(kill.r_idx);
-        if engine::race_flag_has(r_idx, RF_MULTIPLY) {
+        if crate::knowledge::race_flag_has(r_idx, RF_MULTIPLY) {
             st.borg.mon.breeders = st.borg.mon.breeders.wrapping_add(1);
         }
 
         // Skip monsters that dont chase
-        if engine::race_flag_has(r_idx, RF_NEVER_MOVE) {
+        if crate::knowledge::race_flag_has(r_idx, RF_NEVER_MOVE) {
             continue;
         }
 

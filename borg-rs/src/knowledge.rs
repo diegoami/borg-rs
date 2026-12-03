@@ -5,7 +5,8 @@
 //!
 //! * the game's static facts, copied from the engine once, the first time
 //!   the Borg is entered ([`Knowledge`], [`load`]): the game's constants
-//!   (`z_info`) and the direction tables. The game never changes them once
+//!   (`z_info`), the direction tables and the monster races (what the
+//!   game data fixes of them: not `cur_num`/`max_num`, which change). The game never changes them once
 //!   its data is loaded, so a copy reads the same values the engine would;
 //!   a test installs its own table ([`install`]);
 //! * the game's formulas the Borg computes itself:
@@ -15,12 +16,13 @@
 //! does not depend on the engine and runs in tests without it.
 
 use std::cell::Cell;
+use std::ffi::{CStr, CString};
 
 use crate::headers::init_h::angband_constants;
 use crate::headers::z_type_h::loc;
 
 /// The game's static facts the Borg reads.
-#[derive(Clone, Copy)]
+#[derive(Clone)]
 pub struct Knowledge {
     /// The game's constants (`z_info`).
     pub z: angband_constants,
@@ -33,6 +35,66 @@ pub struct Knowledge {
     /// `ddx_ddd[i]`, `ddy_ddd[i]`: the offsets of the 8 directions (and 0).
     pub ddx_ddd: [i16; 9],
     pub ddy_ddd: [i16; 9],
+    /// The monster races (`r_info`), indexed by `ridx`.
+    pub races: Vec<Race>,
+}
+
+/// What the game data fixes of a monster race (`r_info[r_idx]`): the
+/// fields of `struct monster_race` the Borg reads, without `cur_num` and
+/// `max_num`, which change while the game runs.
+#[derive(Clone, Debug, Default)]
+pub struct Race {
+    pub ridx: u32,
+    /// `name` (`None` for NULL)
+    pub name: Option<CString>,
+    /// `plural` (`None` for NULL)
+    pub plural: Option<Vec<u8>>,
+    /// `base->name` (`None` for a NULL base or name)
+    pub base_name: Option<Vec<u8>>,
+    pub ac: i32,
+    pub sleep: i32,
+    pub speed: i32,
+    pub light: i32,
+    pub freq_innate: i32,
+    pub freq_spell: i32,
+    pub spell_power: i32,
+    pub flags: [u8; 11],
+    pub spell_flags: [u8; 12],
+    pub level: i32,
+    pub rarity: i32,
+    pub d_attr: u8,
+    pub d_char: i32,
+    /// `friends != NULL || friends_base != NULL`
+    pub has_friends: bool,
+    /// `blow[k]` for `k < z_info->mon_blows_max` (`None` for a NULL blow
+    /// array)
+    pub blows: Option<Vec<RaceBlow>>,
+}
+
+/// One blow of a monster race (`r_info[r_idx].blow[k]`).
+#[derive(Clone, Debug, Default)]
+pub struct RaceBlow {
+    /// `method != NULL`
+    pub has_method: bool,
+    /// `effect != NULL`
+    pub has_effect: bool,
+    /// `effect->name`, `None` for a NULL effect or name
+    pub effect_name: Option<CString>,
+    /// `dice.dice`
+    pub dice: i32,
+    /// `dice.sides`
+    pub sides: i32,
+}
+
+/// A blow with a method, as the Borg's danger reads it.
+#[derive(Clone, Copy)]
+pub struct Blow {
+    /// `effect->name`
+    pub effect_name: &'static CStr,
+    /// `dice.dice`
+    pub dice: i32,
+    /// `dice.sides`
+    pub sides: i32,
 }
 
 thread_local! {
@@ -74,6 +136,7 @@ pub(crate) fn for_tests() {
         ddd: [2, 8, 6, 4, 3, 1, 9, 7, 5],
         ddx_ddd: [0, 0, 1, -1, 1, -1, 1, -1, 0],
         ddy_ddd: [1, -1, 0, 0, 1, 1, -1, -1, 0],
+        races: Vec::new(),
     });
 }
 
@@ -85,6 +148,78 @@ pub fn know() -> &'static Knowledge {
 /// The game's constants (`z_info`).
 pub fn z_info() -> &'static angband_constants {
     &know().z
+}
+
+/// `z_info->r_max`: the number of monster races.
+pub fn r_max() -> usize {
+    know().races.len()
+}
+
+/// `r_info[r_idx]` (panics for `r_idx >= r_max`).
+pub fn race(r_idx: usize) -> &'static Race {
+    let races = &know().races;
+    assert!(r_idx < races.len(), "monster race {r_idx} out of range");
+    &races[r_idx]
+}
+
+/// `r_info[r_idx].name` (bytes up to the NUL).
+pub fn race_name(r_idx: usize) -> &'static [u8] {
+    race_name_cstr(r_idx).to_bytes()
+}
+
+/// `r_info[r_idx].name` as a C string.
+pub fn race_name_cstr(r_idx: usize) -> &'static CStr {
+    race(r_idx).name.as_deref().unwrap_or_else(|| panic!("race {r_idx} has no name"))
+}
+
+/// `r_info[r_idx].plural` (bytes up to the NUL), `None` for NULL.
+pub fn race_plural(r_idx: usize) -> Option<&'static [u8]> {
+    race(r_idx).plural.as_deref()
+}
+
+/// `r_info[r_idx].base->name` (bytes up to the NUL).
+pub fn race_base_name(r_idx: usize) -> &'static [u8] {
+    race(r_idx).base_name.as_deref().unwrap_or_else(|| panic!("race {r_idx} has no base or base name"))
+}
+
+/// `rf_has(r_info[r_idx].flags, flag)`.
+pub fn race_flag_has(r_idx: usize, flag: u32) -> bool {
+    // The flag is checked against the RF_SIZE-byte array by `flag_has`
+    // (as the `int` C gets: a value past `i32::MAX` is negative and
+    // panics).
+    flag_has(&race(r_idx).flags, flag as i32)
+}
+
+/// `r_info[r_idx].blow[k]` for `k < z_info->mon_blows_max`, or `None` when
+/// the blow has no method (the end of the race's blows).
+pub fn race_blow(r_idx: usize, k: usize) -> Option<Blow> {
+    assert!(k < usize::from(z_info().mon_blows_max));
+    let b = &blows(r_idx)[k];
+    if !b.has_method {
+        return None;
+    }
+    assert!(b.has_effect, "race {r_idx} blow {k} has no effect");
+    let name = b.effect_name.as_deref().unwrap_or_else(|| panic!("race {r_idx} blow {k} effect has no name"));
+    Some(Blow { effect_name: name, dice: b.dice, sides: b.sides })
+}
+
+/// `r_info[r_idx].blow[k].effect->name` (bytes), or `None` when the blow
+/// has no effect (`effect == NULL`), for `k < z_info->mon_blows_max`. Unlike
+/// `race_blow` this does not look at the method (borg-fight-attack.c tests
+/// only the effect).
+pub fn race_blow_effect_name(r_idx: usize, k: usize) -> Option<&'static [u8]> {
+    assert!(k < usize::from(z_info().mon_blows_max));
+    let b = &blows(r_idx)[k];
+    if !b.has_effect {
+        return None;
+    }
+    let name = b.effect_name.as_deref().unwrap_or_else(|| panic!("race {r_idx} blow {k} effect has no name"));
+    Some(name.to_bytes())
+}
+
+/// The blow array of a race (panics for a NULL array).
+fn blows(r_idx: usize) -> &'static [RaceBlow] {
+    race(r_idx).blows.as_deref().unwrap_or_else(|| panic!("race {r_idx} has no blow array"))
 }
 
 /// `ddx_ddd[i]` (cave.c): the x offsets of the 8 directions (and 0).
@@ -230,7 +365,7 @@ mod tests {
             assert_eq!((ddx(d), ddy(d)), (ddx_ddd(i), ddy_ddd(i)));
         }
         // a second table is refused
-        assert!(!install(*know()));
+        assert!(!install(know().clone()));
     }
 
     #[test]

@@ -226,7 +226,7 @@ pub fn borg_danger(
 
 /// `rf_has(r_info[kill->r_idx].flags, flag)`
 fn rf(kill: &BorgKill, flag: u32) -> bool {
-    engine::race_flag_has(usize::from(kill.r_idx), flag)
+    crate::knowledge::race_flag_has(usize::from(kill.r_idx), flag)
 }
 
 /// `INVEN_LIGHT` (`z_info->pack_size + 5`)
@@ -236,7 +236,7 @@ fn inven_light() -> usize {
 
 /// Does protection from evil work against this monster?
 fn pfe_applies(me: &Me, kill: &BorgKill) -> bool {
-    let r_ptr = engine::race(usize::from(kill.r_idx));
+    let r_ptr = crate::knowledge::race(usize::from(kill.r_idx));
     me.borg.temp.prot_from_evil && rf(kill, RF_EVIL) && me.borg.tr(BI_CLEVEL) >= r_ptr.level
 }
 
@@ -280,7 +280,7 @@ fn borg_danger_physical(
     }
 
     let r_idx = usize::from(kill.r_idx);
-    let level = engine::race(r_idx).level;
+    let level = crate::knowledge::race(r_idx).level;
     let half = !flags.attacking && pfe;
 
     // Analyze each physical attack
@@ -288,7 +288,7 @@ fn borg_danger_physical(
         let mut z: i32 = 0;
 
         // Extract the attack infomation
-        let Some(blow) = engine::race_blow(r_idx, k) else {
+        let Some(blow) = crate::knowledge::race_blow(r_idx, k) else {
             // Done
             break;
         };
@@ -894,7 +894,7 @@ fn borg_danger_spell(
         return 0;
     }
 
-    let spell_power = engine::race(usize::from(kill.r_idx)).spell_power;
+    let spell_power = crate::knowledge::race(usize::from(kill.r_idx)).spell_power;
     let unique = rf(kill, RF_UNIQUE);
     let near_unique = me.borg.near.unique != 0;
     let create_door = flags.create_door;
@@ -2200,7 +2200,7 @@ fn danger_one_kill(
         return 100;
     }
 
-    let r_ptr = engine::race(usize::from(kill.r_idx));
+    let r_ptr = crate::knowledge::race(usize::from(kill.r_idx));
     let flags = SpellFlags::read(me);
 
     // Skip certain monster indexes.
@@ -2317,7 +2317,7 @@ fn danger_one_kill(
         v1 += v1 * 15 / 10;
     }
 
-    let has_friends = !r_ptr.friends.is_null() || !r_ptr.friends_base.is_null();
+    let has_friends = r_ptr.has_friends;
 
     // Friends yield some trouble when I am weak
     if has_friends && me.borg.tr(BI_CLEVEL) < 20 {

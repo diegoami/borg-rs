@@ -43,7 +43,6 @@ use crate::borg_headers::borg_trait_h::{
     BI_STR,
 };
 use crate::state::BorgState;
-use crate::engine;
 
 const CLASS_WARRIOR: i32 = 0;
 const CLASS_MAGE: i32 = 1;
@@ -859,7 +858,7 @@ pub fn borg_prepared_as(st: &mut BorgState, me: &Me, home: &mut HomeState, depth
         }
 
         // Reset our description for not diving
-        let name = engine::race_name(pr.first_living_unique as usize);
+        let name = crate::knowledge::race_name(pr.first_living_unique as usize);
         return Some(Reason::Formatted([b"Must kill ", name, b"."].concat()));
     } else if me.borg.tr(BI_MAXDEPTH) >= 98 && depth >= 98 {
         // check to make sure the borg does not go to level 100
@@ -888,7 +887,7 @@ pub fn borg_prepared_as(st: &mut BorgState, me: &Me, home: &mut HomeState, depth
         }
 
         // Access the living unique obtained from borg_update()
-        let name = engine::race_name(st.prepared.first_living_unique as usize);
+        let name = crate::knowledge::race_name(st.prepared.first_living_unique as usize);
         return Some(Reason::Formatted([name, b" still alive!"].concat()));
     }
     None

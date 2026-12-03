@@ -713,39 +713,11 @@ pub fn race(r_idx: usize) -> MonsterRace {
     unsafe { *crate::headers::monster_h::r_info.add(r_idx) }
 }
 
-/// `r_info[r_idx].name` (bytes up to the NUL).
-pub fn race_name(r_idx: usize) -> &'static [u8] {
-    race_name_cstr(r_idx).to_bytes()
-}
-
-/// `r_info[r_idx].name` as a C string.
-pub fn race_name_cstr(r_idx: usize) -> &'static CStr {
-    let name = race(r_idx).name;
-    assert!(!name.is_null(), "race {r_idx} has no name");
-    // SAFETY: a race's name is a C string allocated when the game data is
-    // loaded and kept for the game; checked non-null.
-    unsafe { CStr::from_ptr(name) }
-}
-
-/// `r_info[r_idx].plural` (bytes up to the NUL), `None` for NULL.
-pub fn race_plural(r_idx: usize) -> Option<&'static [u8]> {
-    let p = race(r_idx).plural;
-    // SAFETY: a non-NULL plural is a C string allocated when the game data
-    // is loaded and kept for the game.
-    (!p.is_null()).then(|| unsafe { CStr::from_ptr(p).to_bytes() })
-}
-
-/// `r_info[r_idx].base->name` (bytes up to the NUL).
-pub fn race_base_name(r_idx: usize) -> &'static [u8] {
-    let base = race(r_idx).base;
-    assert!(!base.is_null(), "race {r_idx} has no base");
-    // SAFETY: a race's base points into rb_info, loaded with the game data
-    // and kept for the game (checked non-null); its name is checked too.
-    unsafe {
-        let name = (*base).name;
-        assert!(!name.is_null(), "race {r_idx} base has no name");
-        CStr::from_ptr(name).to_bytes()
-    }
+/// `r_info[r_idx].max_num`: how many of the race may still be born (0 for
+/// a dead unique). It changes while the game runs (the knowledge table does
+/// not hold it).
+pub fn race_max_num(r_idx: usize) -> u8 {
+    race(r_idx).max_num
 }
 
 /// `k_info[kidx].name` (bytes up to the NUL).
@@ -816,14 +788,6 @@ pub fn cave_monster(m_idx: i32) -> MonsterView {
         let c = &*crate::headers::cave_h::cave;
         monster_view(c.monsters.add(m_idx as usize))
     }
-}
-
-/// `rf_has(r_info[r_idx].flags, flag)`.
-pub fn race_flag_has(r_idx: usize, flag: u32) -> bool {
-    // The flag is checked against the RF_SIZE-byte array by `flag_has`
-    // (as the `int` C gets: a value past `i32::MAX` is negative and
-    // panics).
-    flag_has(&race(r_idx).flags, flag as i32)
 }
 
 // ---------------------------------------------------------------------------
@@ -1903,7 +1867,61 @@ fn read_knowledge() -> crate::knowledge::Knowledge {
             ddd: headers::cave_h::ddd,
             ddx_ddd: headers::cave_h::ddx_ddd,
             ddy_ddd: headers::cave_h::ddy_ddd,
+            races: (0..r_max()).map(read_race).collect(),
         }
+    }
+}
+
+/// What the game data fixes of `r_info[r_idx]` (see `knowledge::Race`).
+fn read_race(r_idx: usize) -> crate::knowledge::Race {
+    let r = race(r_idx);
+    let text = |p: *mut core::ffi::c_char| {
+        // SAFETY: a non-NULL string of a race is a C string allocated when
+        // the game data is loaded and kept for the game.
+        (!p.is_null()).then(|| unsafe { CStr::from_ptr(p) })
+    };
+    // SAFETY: a non-NULL base points into rb_info, loaded with the game
+    // data and kept for the game.
+    let base_name = (!r.base.is_null()).then(|| unsafe { (*r.base).name }).and_then(text);
+    let blows = (!r.blow.is_null()).then(|| {
+        (0..usize::from(z_info().mon_blows_max))
+            .map(|k| {
+                // SAFETY: a race's blow array has z_info->mon_blows_max
+                // entries, allocated when the game data is loaded and kept
+                // for the game; a non-NULL effect points into the blow
+                // effect list, kept for the game.
+                let b = unsafe { &*r.blow.add(k) };
+                let effect_name = (!b.effect.is_null()).then(|| unsafe { (*b.effect).name }).and_then(text);
+                crate::knowledge::RaceBlow {
+                    has_method: !b.method.is_null(),
+                    has_effect: !b.effect.is_null(),
+                    effect_name: effect_name.map(CStr::to_owned),
+                    dice: b.dice.dice,
+                    sides: b.dice.sides,
+                }
+            })
+            .collect()
+    });
+    crate::knowledge::Race {
+        ridx: r.ridx,
+        name: text(r.name).map(CStr::to_owned),
+        plural: text(r.plural).map(|p| p.to_bytes().to_vec()),
+        base_name: base_name.map(|n| n.to_bytes().to_vec()),
+        ac: r.ac,
+        sleep: r.sleep,
+        speed: r.speed,
+        light: r.light,
+        freq_innate: r.freq_innate,
+        freq_spell: r.freq_spell,
+        spell_power: r.spell_power,
+        flags: r.flags,
+        spell_flags: r.spell_flags,
+        level: r.level,
+        rarity: r.rarity,
+        d_attr: r.d_attr,
+        d_char: r.d_char,
+        has_friends: !r.friends.is_null() || !r.friends_base.is_null(),
+        blows,
     }
 }
 
@@ -1934,39 +1952,6 @@ pub fn feat_is_shop(feat: i32) -> bool {
     assert!((0..crate::headers::cave_h::FEAT_MAX as i32).contains(&feat), "feature out of range");
     // SAFETY: plain call; reads `f_info[feat]` (index checked above).
     unsafe { headers::cave_h::feat_is_shop(feat) }
-}
-
-/// One blow of a monster race (`r_info[r_idx].blow[k]`).
-#[derive(Clone, Copy)]
-pub struct RaceBlow {
-    /// `effect->name`
-    pub effect_name: &'static CStr,
-    /// `dice.dice`
-    pub dice: i32,
-    /// `dice.sides`
-    pub sides: i32,
-}
-
-/// `r_info[r_idx].blow[k]` for `k < z_info->mon_blows_max`, or `None` when
-/// the blow has no method (the end of the race's blows).
-pub fn race_blow(r_idx: usize, k: usize) -> Option<RaceBlow> {
-    assert!(k < usize::from(z_info().mon_blows_max));
-    let blows = race(r_idx).blow;
-    assert!(!blows.is_null(), "race {r_idx} has no blow array");
-    // SAFETY: a race's blow array has z_info->mon_blows_max entries
-    // (checked above), allocated when the game data is loaded and kept
-    // for the game. A blow with a method has an effect with a name (the
-    // C code dereferences both without a check; asserted here).
-    unsafe {
-        let b = &*blows.add(k);
-        if b.method.is_null() {
-            return None;
-        }
-        assert!(!b.effect.is_null(), "race {r_idx} blow {k} has no effect");
-        let name = (*b.effect).name;
-        assert!(!name.is_null(), "race {r_idx} blow {k} effect has no name");
-        Some(RaceBlow { effect_name: CStr::from_ptr(name), dice: b.dice.dice, sides: b.dice.sides })
-    }
 }
 
 // ---------------------------------------------------------------------------
@@ -2222,30 +2207,6 @@ pub fn slay_race_flag_multiplier(i: usize) -> (i32, i32) {
     // startup and kept for the game.
     let s = unsafe { &*crate::headers::obj_slays_h::slays.add(i) };
     (s.race_flag, s.multiplier)
-}
-
-/// `r_info[r_idx].blow[k].effect->name` (bytes), or `None` when the blow
-/// has no effect (`effect == NULL`), for `k < z_info->mon_blows_max`. Unlike
-/// `race_blow` this does not look at the method (borg-fight-attack.c tests
-/// only the effect).
-pub fn race_blow_effect_name(r_idx: usize, k: usize) -> Option<&'static [u8]> {
-    assert!(k < usize::from(z_info().mon_blows_max));
-    let blows = race(r_idx).blow;
-    assert!(!blows.is_null(), "race {r_idx} has no blow array");
-    // SAFETY: a race's blow array has z_info->mon_blows_max entries
-    // (checked above), allocated when the game data is loaded and kept for
-    // the game; a non-NULL effect points into the blow effect list, whose
-    // names are C strings kept for the game (checked non-NULL: C would
-    // pass NULL to strcmp).
-    unsafe {
-        let b = &*blows.add(k);
-        if b.effect.is_null() {
-            return None;
-        }
-        let name = (*b.effect).name;
-        assert!(!name.is_null(), "race {r_idx} blow {k} effect has no name");
-        Some(CStr::from_ptr(name).to_bytes())
-    }
 }
 
 /// `(brands[i].resist_flag, brands[i].vuln_flag, brands[i].multiplier)`

@@ -178,8 +178,8 @@ pub fn borg_follow_take(st: &mut BorgState, i: i32) {
     let kill = st.cave.grid(gx, gy).kill;
     if kill != 0 {
         let r_idx = usize::from(st.kills.kills[usize::from(kill)].r_idx);
-        if !engine::race_flag_has(r_idx, RF_TAKE_ITEM)
-            && !engine::race_flag_has(r_idx, RF_KILL_ITEM)
+        if !crate::knowledge::race_flag_has(r_idx, RF_TAKE_ITEM)
+            && !crate::knowledge::race_flag_has(r_idx, RF_KILL_ITEM)
         {
             return;
         }

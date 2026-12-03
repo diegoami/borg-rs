@@ -276,18 +276,18 @@ fn is_ghost(r_idx: u16) -> bool {
 
 /// `rf_has(r_info[r_idx].flags, flag)`
 fn rf(r_idx: u16, flag: u32) -> bool {
-    engine::race_flag_has(usize::from(r_idx), flag)
+    crate::knowledge::race_flag_has(usize::from(r_idx), flag)
 }
 
 /// `rsf_has(r_info[r_idx].spell_flags, flag)`
 fn rsf(r_idx: u16, flag: u32) -> bool {
-    crate::knowledge::flag_has(&engine::race(usize::from(r_idx)).spell_flags, flag as i32)
+    crate::knowledge::flag_has(&crate::knowledge::race(usize::from(r_idx)).spell_flags, flag as i32)
 }
 
 /// `r_ptr->friends || r_ptr->friends_base`
 fn has_friends(r_idx: u16) -> bool {
-    let r = engine::race(usize::from(r_idx));
-    !r.friends.is_null() || !r.friends_base.is_null()
+    let r = crate::knowledge::race(usize::from(r_idx));
+    r.has_friends
 }
 
 /// `strstr(hay, needle) != NULL` on C strings.
@@ -444,7 +444,7 @@ pub fn borg_thrust_damage_one(st: &BorgState, i: i32) -> i32 {
     if is_ghost(r) {
         return 0;
     }
-    let r_ptr = engine::race(usize::from(r));
+    let r_ptr = crate::knowledge::race(usize::from(r));
 
     /* Damage */
     let mut dam = i32::from(item.dd) * (i32::from(item.ds) + 1) / 2;
@@ -720,7 +720,7 @@ fn borg_attack_aux_thrust_score(st: &BorgState, _sc: &mut FightScratch) -> Optio
 /// temporary brands and slays for an empty slot) against a race
 /// (`borg_best_mult`, adapted from player_attack.c make_ranged_shot()).
 fn borg_best_mult(obj: &borg_item, r_idx: u16) -> i32 {
-    let flags = &engine::race(usize::from(r_idx)).flags;
+    let flags = &crate::knowledge::race(usize::from(r_idx)).flags;
     let mut max_mult = 1;
 
     /* Brands */
@@ -864,7 +864,7 @@ fn borg_launch_damage_one(st: &BorgState, sc: &mut FightScratch, i: i32, mut dam
     }
 
     /* Monster race */
-    let r_ptr = engine::race(usize::from(r));
+    let r_ptr = crate::knowledge::race(usize::from(r));
 
     /* How far away is the target? */
     let cur_dis = crate::knowledge::distance(st.borg.c, kill.pos);
@@ -1456,7 +1456,7 @@ fn breath_third(dam: &mut i32, r: u16, flag: u32) {
 /// `r_ptr->blow[k].effect ? r_ptr->blow[k].effect->name : NULL` for the
 /// gold-eater scan (blows past the race's last one have no effect).
 fn blow_effect_name(r_idx: usize, k: usize) -> Option<&'static [u8]> {
-    engine::race_blow_effect_name(r_idx, k)
+    crate::knowledge::race_blow_effect_name(r_idx, k)
 }
 
 /// Simulate / Invoke the launching of a bolt at a monster
@@ -1725,7 +1725,7 @@ fn borg_launch_bolt_at_location(
     if is_ghost(kill_r) {
         return 0;
     }
-    let r_light = engine::race(usize::from(kill_r)).light;
+    let r_light = crate::knowledge::race(usize::from(kill_r)).light;
 
     /* Simulate the spell/missile path */
     let mut dist = 1;
@@ -2098,7 +2098,7 @@ fn borg_launch_arc_at_location(st: &BorgState, sc: &mut FightScratch, y: i32, x:
     if is_ghost(kill_r) {
         return 0;
     }
-    let r_light = engine::race(usize::from(kill_r)).light;
+    let r_light = crate::knowledge::race(usize::from(kill_r)).light;
 
     /* starting square is always good */
     path_grids[0].x = x;
@@ -2423,7 +2423,7 @@ fn borg_attack_aux_rest(st: &mut BorgState) -> i32 {
     /* Rest */
     borg_execute(st, Command::Hold);
     let mut m = b"# Waiting for monster '".to_vec();
-    m.extend_from_slice(engine::race_name(usize::from(st.kills.kills[i as usize].r_idx)));
+    m.extend_from_slice(crate::knowledge::race_name(usize::from(st.kills.kills[i as usize].r_idx)));
     m.extend_from_slice(b"' to approach.");
     borg_note_bytes(&st.log, &m);
     st.borg.goal.set_waiting(true);
@@ -4857,7 +4857,7 @@ pub fn borg_attack(st: &mut BorgState, boosted_bravery: bool) -> bool {
 
         /* Low level mages need to conserve the mana in town. These guys
          * don't fight back */
-        let name = engine::race_name(usize::from(r));
+        let name = crate::knowledge::race_name(usize::from(r));
         if tr(st, BI_CLASS) == CLASS_MAGE
             && tr(st, BI_MAXCLEVEL) < 10
             && tr(st, BI_CDEPTH) == 0
