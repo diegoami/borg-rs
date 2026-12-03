@@ -16,6 +16,7 @@ pub(crate) mod dungeon_checks;
 pub(crate) mod effects;
 pub(crate) mod equipment;
 pub(crate) mod escape;
+pub(crate) mod escape_spacing;
 pub(crate) mod fallback;
 pub(crate) mod item;
 pub(crate) mod light;
@@ -125,6 +126,8 @@ enum Entry {
     TargetedEscapeCheck,
     EscapeThreshold,
     LandingRisk,
+    EscapeSpacingCheck,
+    EscapeStairProximity,
     DesperateStairs,
     RetreatStep,
     CautionMove,
@@ -388,6 +391,8 @@ const ENTRIES: &[Entry] = &[
     Entry::TargetedEscapeCheck,
     Entry::EscapeThreshold,
     Entry::LandingRisk,
+    Entry::EscapeSpacingCheck,
+    Entry::EscapeStairProximity,
     Entry::DesperateStairs,
     Entry::RetreatStep,
     Entry::CautionMove,
@@ -653,6 +658,8 @@ impl Entry {
             Self::TargetedEscapeCheck => "targeted_escape_check",
             Self::EscapeThreshold => "escape_threshold",
             Self::LandingRisk => "landing_risk",
+            Self::EscapeSpacingCheck => "escape_spacing_check",
+            Self::EscapeStairProximity => "escape_stair_proximity",
             Self::DesperateStairs => "desperate_stairs",
             Self::RetreatStep => "retreat_step",
             Self::CautionMove => "caution_move",
@@ -2729,4 +2736,14 @@ pub(crate) fn caution_travel_check(input: caution_travel::Check, native: bool) -
 
 pub(crate) fn caution_food_order(native: caution_travel::FoodOrder) -> caution_travel::FoodOrder {
     decide(Entry::CautionFoodOrder, native, caution_travel::food_order, || "null".into())
+}
+
+pub(crate) fn escape_spacing_check(input: escape_spacing::Check, native: bool) -> bool {
+    decide(Entry::EscapeSpacingCheck, native, || input.matches(), || format!("\"{input:?}\""))
+}
+
+pub(crate) fn escape_stair_proximity(distance: Option<i32>, native: i32) -> i32 {
+    decide(Entry::EscapeStairProximity, native, || escape_spacing::stair_proximity(distance), || {
+        distance.map_or_else(|| "null".into(), |distance| distance.to_string())
+    })
 }

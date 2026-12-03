@@ -46,6 +46,8 @@ use crate::headers::ui_event_h::keycode_t;
 use crate::headers::z_type_h::loc;
 use crate::state::BorgState;
 use crate::track_r::effects::{Effect, OrderedPairs};
+use crate::track_r::escape_spacing::Check as Spacing;
+use crate::track_r::escape_spacing_check as check_spacing;
 use crate::track_r::recall::{Answer, Check as RecallCheck, Depth, Method as RecallMethod, Stage as RecallStage};
 use crate::track_r::targeted_escape::{Check as TargetedEscapeCheck, SEARCH_RANGE};
 use crate::track_r::escape::{
@@ -168,130 +170,80 @@ pub fn borg_recall(st: &mut BorgState) -> bool {
 /// become surrounded then die.  This routine looks at near-by monsters
 /// and determines the likelihood of him getting surrounded.
 pub fn borg_surrounded(st: &mut BorgState) -> bool {
-    let mut safe_grids = 8;
-    let mut non_safe_grids = 0;
+    let mut blocked = 0;
     let mut monsters = 0;
-    let mut adjacent_monsters = 0;
+    let mut adjacent = 0;
+    let limit = i32::from(engine::z_info().r_max);
 
-    let r_max = i32::from(engine::z_info().r_max);
-
-    // Evaluate the local monsters
     for i in 1..i32::from(st.kills.nxt) {
         let kill = &st.kills.kills[i as usize];
         let r_idx = kill.r_idx;
         let awake = kill.awake;
-        let x9 = kill.pos.x;
-        let y9 = kill.pos.y;
-
-        // Skip dead monsters
-        if r_idx == 0 {
+        let x = kill.pos.x;
+        let y = kill.pos.y;
+        let id = i32::from(r_idx);
+        if !check_spacing(Spacing::Race { id, limit }, id != 0 && id < limit - 1) {
             continue;
         }
 
-        // "player ghosts"
-        if i32::from(r_idx) >= r_max - 1 {
-            continue;
-        }
-
-        // Distance components
         let c = st.borg.c;
-        let ax = if x9 > c.x { x9 - c.x } else { c.x - x9 };
-        let ay = if y9 > c.y { y9 - c.y } else { c.y - y9 };
-
-        // Distance
-        let d = ax.max(ay);
-
-        // if the monster is too far then skip it.
-        if d > 3 {
+        let ax = if x > c.x { x - c.x } else { c.x - x };
+        let ay = if y > c.y { y - c.y } else { c.y - y };
+        let distance = ax.max(ay);
+        if !check_spacing(Spacing::Nearby(distance), distance <= 3)
+            || !borg_los(st, c.y, c.x, y, x)
+            || !awake
+        {
             continue;
         }
 
-        // if he cant see me then forget it.
-        if !borg_los(st, c.y, c.x, y9, x9) {
+        let passes = engine::race_flag_has(usize::from(r_idx), RF_PASS_WALL);
+        let digs = !passes && engine::race_flag_has(usize::from(r_idx), RF_KILL_WALL);
+        if check_spacing(Spacing::WallWalker { passes, digs }, passes || digs) {
             continue;
         }
 
-        // if asleep, don't consider this one
-        if !awake {
-            continue;
-        }
-
-        // Monsters with Pass Wall are dangerous, no escape from them
-        if engine::race_flag_has(usize::from(r_idx), RF_PASS_WALL) {
-            continue;
-        }
-        if engine::race_flag_has(usize::from(r_idx), RF_KILL_WALL) {
-            continue;
-        }
-
-        // keep track of monsters touching me
-        if d == 1 {
-            adjacent_monsters += 1;
-        }
-
-        // Add them up.
+        adjacent += i32::from(check_spacing(Spacing::Adjoins(distance), distance == 1));
         monsters += 1;
     }
 
-    // Evaluate the Non Safe Grids, (walls, closed doors, traps, monsters)
     for i in 0..8 {
         let x = st.borg.c.x + i32::from(engine::ddx_ddd(i));
         let y = st.borg.c.y + i32::from(engine::ddy_ddd(i));
-
-        // Bound check
         if !engine::square_in_bounds_fully(x, y) {
             continue;
         }
 
-        // Access the grid
-        let ag = *st.cave.grid(x, y);
-
-        if !borg_cave_floor_grid(&ag) {
-            // Skip walls/doors
-            non_safe_grids += 1;
-        } else if u32::from(ag.feat) == FEAT_NONE {
-            // Skip unknown grids
-            non_safe_grids += 1;
-        } else if ag.kill != 0 {
-            // Skip monster grids
-            non_safe_grids += 1;
-        } else if engine::feat_is_shop(i32::from(ag.feat)) {
-            // Mega-Hack -- skip stores XXX XXX XXX
-            non_safe_grids += 1;
-        } else if ag.trap && !ag.glyph {
-            // Mega-Hack -- skip traps XXX XXX XXX
-            // (part of the same chain: a trapped wall is one non-safe
-            // grid, not two)
-            non_safe_grids += 1;
+        let grid = *st.cave.grid(x, y);
+        let floor = borg_cave_floor_grid(&grid);
+        let unknown = u32::from(grid.feat) == FEAT_NONE;
+        let occupied = grid.kill != 0;
+        if check_spacing(
+            Spacing::Blocked { floor, unknown, occupied },
+            !floor || unknown || occupied,
+        ) {
+            blocked += 1;
+            continue;
         }
+
+        let shop = engine::feat_is_shop(i32::from(grid.feat));
+        let trap = grid.trap;
+        let glyph = grid.glyph;
+        blocked += i32::from(check_spacing(Spacing::Unsafe { shop, trap, glyph }, shop || (trap && !glyph)));
     }
 
-    // Safe grids are decreased
-    safe_grids -= non_safe_grids;
-
-    // Am I in hallway? If so don't worry about it
-    if safe_grids == 1 && adjacent_monsters == 1 {
-        return false;
-    }
-
-    // I am likely to get surrounded
-    if monsters > safe_grids {
+    let safe = 8 - blocked;
+    if check_spacing(
+        Spacing::Crowded { blocked, adjacent, monsters },
+        !(safe == 1 && adjacent == 1) && monsters > safe,
+    ) {
         borg_note(
             st,
-            &format!(
-                "# Possibility of being surrounded (monsters/safegrids)({monsters}/{safe_grids})"
-            ),
+            &format!("# Possibility of being surrounded (monsters/safegrids)({monsters}/{safe})"),
         );
-
-        // The borg can get trapped by continuing to flee into a dead-end.
-        // So he needs to be able to trump this routine (`borg.goal.ignoring`
-        // keeps going, the "ignore" note is commented out in C).
-        if !st.borg.goal.ignoring {
-            return true;
-        }
+        return !st.borg.goal.ignoring;
     }
 
-    // Probably will not be surrounded
     false
 }
 
@@ -313,38 +265,19 @@ pub fn borg_surrounded(st: &mut BorgState) -> bool {
 ///
 /// XXX XXX XXX We should attempt to walk "around" buildings.
 pub fn borg_freedom(st: &mut BorgState, y: i32, x: i32) -> i32 {
-    let mut f = 0;
-
-    // Chase down stairs in town
-    if st.borg.tr(BI_CDEPTH) == 0 && st.stairs.more.num != 0 {
-        // Love the stairs!
-        let d = double_distance(y, x, st.stairs.more.y[0], st.stairs.more.x[0]);
-
-        // Proximity is good
-        f += 1000 - d;
-
-        // Close proximity is great
-        if d < 4 {
-            f += 2000 - d * 500;
+    let down = (st.borg.tr(BI_CDEPTH) == 0 && st.stairs.more.num != 0)
+        .then(|| double_distance(y, x, st.stairs.more.y[0], st.stairs.more.x[0]));
+    let up = (st.borg.tr(BI_CDEPTH) != 0 && st.stairs.less.num != 0)
+        .then(|| double_distance(y, x, st.stairs.less.y[0], st.stairs.less.x[0]));
+    let distance = down.or(up);
+    let mut native = 0;
+    if let Some(distance) = distance {
+        native += 1000 - distance;
+        if distance < 4 {
+            native += 2000 - distance * 500;
         }
     }
-
-    // Chase Up Stairs in dungeon
-    if st.borg.tr(BI_CDEPTH) != 0 && st.stairs.less.num != 0 {
-        // Love the stairs!
-        let d = double_distance(y, x, st.stairs.less.y[0], st.stairs.less.x[0]);
-
-        // Proximity is good
-        f += 1000 - d;
-
-        // Close proximity is great
-        if d < 4 {
-            f += 2000 - d * 500;
-        }
-    }
-
-    // Freedom
-    f
+    crate::track_r::escape_stair_proximity(distance, native)
 }
 
 /// The common part of `borg_safe_to_phase` and `borg_caution_teleport`:
