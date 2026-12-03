@@ -8,8 +8,6 @@ use crate::track_r::town_utility::{self, DispositionContext};
 
 pub use town_utility::{index, purchase_value, shared_groups, urgent_needs, Journey, Utility, UNIT};
 
-pub(crate) use town_utility::burden;
-
 pub fn dispositions(input: &StepInput, utility: &mut Utility, st: &BorgState) -> (Vec<Disposition>, Freed) {
     town_utility::dispositions(
         input,
