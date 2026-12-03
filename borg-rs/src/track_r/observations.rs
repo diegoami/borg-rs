@@ -115,3 +115,59 @@ pub(crate) const SCREEN_MATCH_ORDER: [ScreenMatch; 8] = [
     ScreenMatch::NewObject,
     ScreenMatch::NewMonster,
 ];
+
+const MEMORY_AGE_LIMIT: i32 = 2000;
+
+pub(crate) fn retain_monster(
+    age: i32,
+    hallucinating: impl FnOnce() -> bool,
+    afraid: impl FnOnce() -> bool,
+) -> bool {
+    age < MEMORY_AGE_LIMIT && !(hallucinating() && afraid())
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum ObjectMemory {
+    Retain,
+    Forget,
+    Expire,
+}
+
+impl ObjectMemory {
+    pub(crate) fn observe(
+        occupied: bool,
+        hallucinating: impl FnOnce() -> bool,
+        age: impl FnOnce() -> i32,
+    ) -> Self {
+        if occupied || hallucinating() {
+            Self::Forget
+        } else if age() >= MEMORY_AGE_LIMIT {
+            Self::Expire
+        } else {
+            Self::Retain
+        }
+    }
+}
+
+#[cfg(test)]
+#[test]
+fn monster_memory_preserves_short_circuit_and_age_boundary() {
+    assert!(!retain_monster(2000, || panic!("status read"), || panic!("fear read")));
+    assert!(retain_monster(1999, || false, || panic!("fear read")));
+    assert!(!retain_monster(1999, || true, || true));
+}
+
+#[cfg(test)]
+#[test]
+fn object_memory_forgets_occupied_or_hallucinated_objects_before_reading_age() {
+    assert_eq!(
+        ObjectMemory::observe(true, || panic!("status read"), || panic!("age read")),
+        ObjectMemory::Forget,
+    );
+    assert_eq!(
+        ObjectMemory::observe(false, || true, || panic!("age read")),
+        ObjectMemory::Forget,
+    );
+    assert_eq!(ObjectMemory::observe(false, || false, || 1999), ObjectMemory::Retain);
+    assert_eq!(ObjectMemory::observe(false, || false, || 2000), ObjectMemory::Expire);
+}

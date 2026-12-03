@@ -1582,9 +1582,8 @@ pub fn borg_update(st: &mut BorgState) {
     st.borg.goal.g = st.borg.c;
 }
 
-/// Scan the monsters: clear their flags and expire the ones not seen for
-/// a long time (kept while hallucinating and afraid, so the Borg does not
-/// get trapped by monsters it is afraid to attack).
+/// Clear current visibility and expire old monster tracks, including recent
+/// tracks when the Borg is both hallucinating and afraid.
 fn expire_kills(st: &mut BorgState) {
     let mut i = 1;
     while i < i32::from(st.kills.nxt) {
@@ -1597,9 +1596,11 @@ fn expire_kills(st: &mut BorgState) {
             st.kills.kills[k].used = false;
 
             let kill = st.kills.kills[k];
-            // Skip recently seen monsters (unless hallucinating and afraid)
-            let recent = borg_timer(st, kill.when) < 2000
-                && !(st.borg.tr(BI_ISIMAGE) != 0 && st.borg.tr(BI_ISAFRAID) != 0);
+            let recent = crate::track_r::observations::retain_monster(
+                borg_timer(st, kill.when),
+                || st.borg.tr(BI_ISIMAGE) != 0,
+                || st.borg.tr(BI_ISAFRAID) != 0,
+            );
             if !recent {
                 let mut note = b"# Expiring a monster '".to_vec();
                 note.extend_from_slice(pct_s(borg_race_name(i32::from(kill.r_idx)).to_bytes()));
@@ -1631,24 +1632,27 @@ fn expire_takes(st: &mut BorgState) {
 
             let take = st.takes.takes[k];
             let (ty, tx) = (i32::from(take.y), i32::from(take.x));
-            if (ty == st.borg.c.y && tx == st.borg.c.x)
-                || (ty == st.update.old_c.y && tx == st.update.old_c.x)
-                || st.borg.tr(BI_ISIMAGE) != 0
-            {
-                // delete them if they are under me or if I am
-                // Hallucinating
-                borg_delete_take(st, i);
-            } else if borg_timer(st, take.when) >= 2000 {
-                let kidx = take.kidx as usize;
-                let mut note = b"# Expiring an object '".to_vec();
-                note.extend_from_slice(pct_s(engine::kind_name_or_empty(kidx)));
-                note.extend_from_slice(
-                    format!("' ({}) at ({},{})", engine::kind(kidx).kidx, ty, tx).as_bytes(),
-                );
-                borg_note_bytes(st, &note);
+            use crate::track_r::observations::ObjectMemory;
 
-                // Kill the object
-                borg_delete_take(st, i);
+            let occupied = (ty == st.borg.c.y && tx == st.borg.c.x)
+                || (ty == st.update.old_c.y && tx == st.update.old_c.x);
+            match ObjectMemory::observe(
+                occupied,
+                || st.borg.tr(BI_ISIMAGE) != 0,
+                || borg_timer(st, take.when),
+            ) {
+                ObjectMemory::Retain => {}
+                ObjectMemory::Forget => borg_delete_take(st, i),
+                ObjectMemory::Expire => {
+                    let kidx = take.kidx as usize;
+                    let mut note = b"# Expiring an object '".to_vec();
+                    note.extend_from_slice(pct_s(engine::kind_name_or_empty(kidx)));
+                    note.extend_from_slice(
+                        format!("' ({}) at ({},{})", engine::kind(kidx).kidx, ty, tx).as_bytes(),
+                    );
+                    borg_note_bytes(st, &note);
+                    borg_delete_take(st, i);
+                }
             }
         }
         i += 1;
