@@ -478,18 +478,24 @@ fn native_melee_hit(input: MeleeHit) -> i32 {
 /// ("hard" sleeping monsters, sleeping town monsters), else the damage
 /// plus the danger bonus.
 fn melee_score(st: &mut BorgState, k: i32, x: i32, y: i32, d: i32) -> Option<i32> {
+    use crate::track_r::attack_target_check as check_target;
+    use crate::track_r::attack_targets::Check;
+
     /* Avoid waking most "hard" sleeping monsters */
     if !st.kills.kills[k as usize].awake && d <= power(st, k as usize) {
         /* Calculate danger */
         let p = borg_danger_one_kill(st, y, x, 1, k, true, true);
 
-        if p > avoid(st) * 2 {
+        let avoidance = avoid(st);
+        if check_target(Check::SleepingThreat { danger: p, avoidance }, p > avoidance * 2) {
             return None;
         }
     }
 
     /* Ignore sleeping town monsters */
-    if tr(st, BI_CDEPTH) == 0 && !st.kills.kills[k as usize].awake {
+    let depth = tr(st, BI_CDEPTH);
+    let awake = depth == 0 && st.kills.kills[k as usize].awake;
+    if check_target(Check::SleepingInTown { depth, awake }, depth == 0 && !awake) {
         return None;
     }
 
@@ -525,11 +531,16 @@ fn native_melee_target(input: MeleeTarget) -> bool {
 /// Simulate/Apply the optimal result of making a physical attack
 /// (`borg_attack_aux_thrust`).
 fn borg_attack_aux_thrust(st: &mut BorgState) -> i32 {
+    use crate::track_r::attack_target_check as check_target;
+    use crate::track_r::attack_targets::Check;
+
     let mut b_i: i32 = -1;
     let mut b_d: i32 = -1;
 
     /* Too afraid to attack */
-    if tr(st, BI_ISAFRAID) != 0 || tr(st, BI_CRSFEAR) != 0 {
+    let afraid = tr(st, BI_ISAFRAID) != 0;
+    let fear_curse = !afraid && tr(st, BI_CRSFEAR) != 0;
+    if !check_target(Check::MeleeReady { afraid, fear_curse }, !afraid && !fear_curse) {
         return 0;
     }
 
@@ -541,7 +552,8 @@ fn borg_attack_aux_thrust(st: &mut BorgState) -> i32 {
 
         // FORK: reject stale targets on the player's square, matching C.
         // Queuing +5 there aborts play (docs/c-bugs.md section 54).
-        if borg_distance(st.borg.c.y, st.borg.c.x, y, x) != 1 {
+        let distance = borg_distance(st.borg.c.y, st.borg.c.x, y, x);
+        if !check_target(Check::MeleeAdjacent(distance), distance == 1) {
             continue;
         }
 
@@ -552,7 +564,7 @@ fn borg_attack_aux_thrust(st: &mut BorgState) -> i32 {
         let d = borg_thrust_damage_one(st, k);
 
         /* No damage */
-        if d <= 0 {
+        if !check_target(Check::PositiveDamage(d), d > 0) {
             continue;
         }
 
@@ -619,6 +631,8 @@ fn borg_attack_aux_thrust(st: &mut BorgState) -> i32 {
 /// temporary brands and slays for an empty slot) against a race
 /// (`borg_best_mult`, adapted from player_attack.c make_ranged_shot()).
 fn borg_best_mult(obj: &borg_item, r_idx: u16) -> i32 {
+    use crate::track_r::combat::Affinity;
+
     let flags = &engine::race(usize::from(r_idx)).flags;
     let mut max_mult = 1;
 
@@ -639,11 +653,13 @@ fn borg_best_mult(obj: &borg_item, r_idx: u16) -> i32 {
 
         /* Is the monster vulnerable? */
         if !engine::flag_has(flags, resist_flag) {
-            let mut mult = multiplier;
-            if vuln_flag != 0 && engine::flag_has(flags, vuln_flag) {
-                mult *= 2;
-            }
-            max_mult = mult.max(max_mult);
+            let vulnerable = vuln_flag != 0 && engine::flag_has(flags, vuln_flag);
+            let native = if vulnerable { multiplier * 2 } else { multiplier };
+            max_mult = crate::track_r::missile_affinity(
+                Affinity::Brand { multiplier, vulnerable },
+                max_mult,
+                native.max(max_mult),
+            );
         }
     }
 
@@ -663,7 +679,11 @@ fn borg_best_mult(obj: &borg_item, r_idx: u16) -> i32 {
         }
 
         if engine::flag_has(flags, race_flag) {
-            max_mult = multiplier.max(max_mult);
+            max_mult = crate::track_r::missile_affinity(
+                Affinity::Slay(multiplier),
+                max_mult,
+                multiplier.max(max_mult),
+            );
         }
     }
     max_mult

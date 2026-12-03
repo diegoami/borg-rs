@@ -510,3 +510,28 @@ mod breath_choice_tests {
         assert_eq!(first_best_breath(&[4, 2, 8, 8, 5]), 2);
     }
 }
+
+/// An observed applicable missile brand or slay.
+#[derive(Clone, Copy, Debug)]
+pub(crate) enum Affinity {
+    Brand { multiplier: i32, vulnerable: bool },
+    Slay(i32),
+}
+
+impl Affinity {
+    pub(crate) fn best(self, previous: i32) -> i32 {
+        let strength = match self {
+            Self::Brand { multiplier, vulnerable: true } => multiplier * 2,
+            Self::Brand { multiplier, vulnerable: false } | Self::Slay(multiplier) => multiplier,
+        };
+        previous.max(strength)
+    }
+}
+
+#[cfg(test)]
+#[test]
+fn missile_affinity_doubles_only_vulnerable_brands_and_keeps_the_maximum() {
+    assert_eq!(Affinity::Brand { multiplier: 3, vulnerable: true }.best(5), 6);
+    assert_eq!(Affinity::Brand { multiplier: 3, vulnerable: false }.best(5), 5);
+    assert_eq!(Affinity::Slay(6).best(6), 6);
+}

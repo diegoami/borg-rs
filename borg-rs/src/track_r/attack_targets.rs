@@ -11,6 +11,11 @@ pub(crate) enum Check {
     Forced { boosted: bool, no_retreat: i32, recalling: bool, descending: bool },
     HighLevel { depth: i32, level: i32 },
     OnScreen { on_panel: bool, in_view: bool },
+    MeleeReady { afraid: bool, fear_curse: bool },
+    MeleeAdjacent(i32),
+    PositiveDamage(i32),
+    SleepingThreat { danger: i32, avoidance: i32 },
+    SleepingInTown { depth: i32, awake: bool },
 }
 
 impl Check {
@@ -27,6 +32,11 @@ impl Check {
             }
             Self::HighLevel { depth, level } => depth * 4 <= level && level > 10,
             Self::OnScreen { on_panel, in_view } => on_panel && in_view,
+            Self::MeleeReady { afraid, fear_curse } => !afraid && !fear_curse,
+            Self::MeleeAdjacent(distance) => distance == 1,
+            Self::PositiveDamage(damage) => damage > 0,
+            Self::SleepingThreat { danger, avoidance } => danger > avoidance * 2,
+            Self::SleepingInTown { depth, awake } => depth == 0 && !awake,
         }
     }
 }

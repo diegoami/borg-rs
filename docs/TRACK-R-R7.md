@@ -122,6 +122,7 @@ and its execution. [R6 issue and pinned replay](https://github.com/diegoami/borg
 | Precautionary panel shifts and waiting near Morgoth | `defensive_position.rs` covers shift bounds and priority, cooldown, approach freshness and threats that interrupt waiting. | The adapter observes the terminal and monster tracks, evaluates corridor and line-of-sight queries, and queues the legacy commands. |
 | Pack-object throwing | `throwing.rs` covers dice damage, value and item exclusions, fuel reservation, first ties and range. | The adapter keeps pack order, browse and equipment queries, the opt-in supply forecast, aiming and throw commands. |
 | `borg_attack` target list | `attack_targets.rs` covers freshness, ignored breeders, the town Mage exception, adjacent threats, scary-level exceptions and visible range. | The adapter reads race, spell and grid observations, preserves the order of the exceptions, repairs the tracked grid index, and evaluates attacks in donor order. |
+| Adjacent melee eligibility and missile affinity | `attack_targets.rs` covers fear, adjacency, positive damage, and the sleeping target exclusions. `combat::Affinity` selects the strongest observed slay or applicable brand, including doubled vulnerability. | The adapter preserves monster lookup and threat order, brand and slay identity reads, temporary effects, and the original command queues. |
 | Reactive glyph, door creation and resistance refresh | `defensive_terrain.rs` covers blocked grid features, total door penalties, protected opponents and resistance refresh thresholds. Glyph sources reuse `glyph_flow.rs`. | The adapter keeps exhaustive availability checks, first-success execution, radius-one grid traversal, temporary defence traits and the ordered engine writes. |
 | Reactive Blessing and Speed | `reactive_speed.rs` covers the Blessing danger window, unique and summoner adjustments to projected speed danger, and renewable versus scarce speed use. | Preserve effect source order, the temporary speed flag, sequential signed truncation, and the delay and note timing. |
 | `borg_heal` confusion, blindness and mana | `combat_conditions.rs` governs urgent cure eligibility, when a teleport staff takes priority, blindness and mana rolls, and the low-mana danger gate. | The adapter retains ordered device checks, each conditional draw, and the existing treatment sequence and effects. |
@@ -217,7 +218,8 @@ Trance Druid save verifies the signed score and one selected spell cast.
 The Destruction Priest save verifies the projection and committed score
 and one selected Word of Destruction cast after a Banish Evil projection.
 A depth-100 Mage save reaches the reactive Teleport Other, Banishment
-and Door Creation scoring routes.
+and Door Creation scoring routes. A second observation in the Mage control
+compares the actual available missile brand and slay multipliers.
 
 The additional local evidence in #195 includes extracted donor
 comparisons of the scoring contributions, temporary logging of full
