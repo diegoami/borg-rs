@@ -66,6 +66,7 @@ use crate::track_r::caution::{
 use crate::track_r::caution_travel::{Check as Travel, FoodMethod, FoodOrder};
 use crate::track_r::caution_travel_check as check_travel;
 use crate::track_r::effects::Effect;
+use crate::track_r::healing_ladder::{Band as HealingBand, Method as HealingMethod, Methods, Wound};
 use crate::track_r::late_caution::{
     Check as Late, Cure as LateCure, CureSituation, Roll as LateRoll,
 };
@@ -552,46 +553,64 @@ fn borg_heal(st: &mut BorgState, danger: i32) -> bool {
         return false;
     }
 
+    let current_wound = |st: &BorgState, healing| Wound {
+        percent: pct_down,
+        hp: st.borg.tr(BI_CURHP),
+        danger,
+        healing,
+        ..Wound::default()
+    };
+
     // Cure light Wounds (20)
-    if pct_down >= 30
-        && (pct_down <= 40 || st.borg.tr(BI_CLEVEL) < 10)
-        && danger < st.borg.tr(BI_CURHP) + clw_heal
-        && clw_heal > danger / 3 // No rope-a-doping
-        && (borg_spell_fail(st, MINOR_HEALING, allow_fail)
-            || borg_quaff_potion(st, st.item_val.sv_potion_cure_light)
-            || borg_activate_item(st, st.act.cure_light))
+    let wound = Wound {
+        level: st.borg.tr(BI_CLEVEL),
+        ..current_wound(st, clw_heal)
+    };
+    if crate::track_r::healing_band(wound, HealingBand::Light, pct_down >= 30
+        && (pct_down <= 40 || wound.level < 10)
+        && danger < wound.hp + clw_heal
+        && clw_heal > danger / 3)
+        && try_healing_band(st, HealingBand::Light, allow_fail, rod_good)
     {
         borg_note(st, "# Healing Level 1.");
         return true;
     }
     // Cure Serious Wounds (40)
-    if pct_down >= 40
-        && (pct_down <= 50 || st.borg.tr(BI_CLEVEL) < 20)
-        && danger < st.borg.tr(BI_CURHP) + csw_heal
-        && csw_heal > danger / 3 // No rope-a-doping
-        && (borg_quaff_potion(st, st.item_val.sv_potion_cure_serious)
-            || borg_activate_item(st, st.act.cure_serious))
+    let wound = Wound {
+        level: st.borg.tr(BI_CLEVEL),
+        ..current_wound(st, csw_heal)
+    };
+    if crate::track_r::healing_band(wound, HealingBand::Serious, pct_down >= 40
+        && (pct_down <= 50 || wound.level < 20)
+        && danger < wound.hp + csw_heal
+        && csw_heal > danger / 3)
+        && try_healing_band(st, HealingBand::Serious, allow_fail, rod_good)
     {
         borg_note(st, "# Healing Level 2.");
         return true;
     }
 
     // Cure Critical Wounds (60)
-    if (50..=55).contains(&pct_down)
-        && danger < st.borg.tr(BI_CURHP) + ccw_heal
-        && ccw_heal > danger / 3 // No rope-a-doping
-        && (borg_activate_item(st, st.act.cure_critical) || borg_quaff_crit(st, false))
+    let wound = current_wound(st, ccw_heal);
+    if crate::track_r::healing_band(wound, HealingBand::Critical, (50..=55).contains(&pct_down)
+        && danger < wound.hp + ccw_heal
+        && ccw_heal > danger / 3)
+        && try_healing_band(st, HealingBand::Critical, allow_fail, rod_good)
     {
         borg_note(st, "# Healing Level 3.");
         return true;
     }
 
     // If in danger try  one more Cure Critical if it will help
-    if danger >= st.borg.tr(BI_CURHP)
-        && danger < st.borg.tr(BI_MAXHP)
-        && st.borg.tr(BI_CURHP) < 50
-        && danger < ccw_heal
-        && borg_quaff_crit(st, true)
+    let wound = Wound {
+        max_hp: st.borg.tr(BI_MAXHP),
+        ..current_wound(st, ccw_heal)
+    };
+    if crate::track_r::healing_band(wound, HealingBand::ImmediateCritical, danger >= wound.hp
+        && danger < wound.max_hp
+        && wound.hp < 50
+        && danger < ccw_heal)
+        && try_healing_band(st, HealingBand::ImmediateCritical, allow_fail, rod_good)
     {
         borg_note(st, "# Healing Level 5.");
         return true;
@@ -599,27 +618,24 @@ fn borg_heal(st: &mut BorgState, danger: i32) -> bool {
 
     // if deep, and low on HP, but in a zero danger spot, drink some CCW to
     // add a few HP before resting
-    if st.borg.tr(BI_CDEPTH) >= 80
+    let wound = Wound {
+        depth: st.borg.tr(BI_CDEPTH),
+        ..current_wound(st, ccw_heal)
+    };
+    if crate::track_r::healing_band(wound, HealingBand::DeepCritical, wound.depth >= 80
         && danger < 50
-        && pct_down >= 20
-        && borg_quaff_potion(st, st.item_val.sv_potion_cure_critical)
+        && pct_down >= 20)
+        && try_healing_band(st, HealingBand::DeepCritical, allow_fail, rod_good)
     {
         borg_note(st, "# Healing Level 5B.");
         return true;
     }
 
     // Heal step one (200hp)
-    if pct_down >= 55
-        && danger < st.borg.tr(BI_CURHP) + heal_heal
-        && ((rod_ok(st, rod_good) && borg_zap_rod(st, st.item_val.sv_rod_healing))
-            || borg_activate_item(st, st.act.cure_full)
-            || borg_activate_item(st, st.act.cure_full2)
-            || borg_activate_item(st, st.act.cure_nonorlybig)
-            || borg_activate_item(st, st.act.heal1)
-            || borg_activate_item(st, st.act.heal2)
-            || borg_activate_item(st, st.act.heal3)
-            || borg_use_staff_fail(st, st.item_val.sv_staff_healing)
-            || borg_spell_fail(st, HEALING, allow_fail))
+    let wound = current_wound(st, heal_heal);
+    if crate::track_r::healing_band(wound, HealingBand::FirstMajor, pct_down >= 55
+        && danger < wound.hp + heal_heal)
+        && try_healing_band(st, HealingBand::FirstMajor, allow_fail, rod_good)
     {
         borg_note(st, "# Healing Level 6.");
         return true;
@@ -639,56 +655,30 @@ fn borg_heal(st: &mut BorgState, danger: i32) -> bool {
     }
 
     // Heal step two (300hp)
-    if pct_down > 50
-        && danger < st.borg.tr(BI_CURHP) + heal_heal
-        && (borg_use_staff_fail(st, st.item_val.sv_staff_healing)
-            || (st.borg.near.evil_unique && borg_spell_fail(st, HOLY_WORD, allow_fail))
-            || borg_spell_fail(st, HEALING, allow_fail)
-            || (rod_ok(st, rod_good) && borg_zap_rod(st, st.item_val.sv_rod_healing))
-            || borg_zap_rod(st, st.item_val.sv_rod_healing)
-            || borg_quaff_potion(st, st.item_val.sv_potion_healing))
+    let wound = current_wound(st, heal_heal);
+    if crate::track_r::healing_band(wound, HealingBand::SecondMajor, pct_down > 50
+        && danger < wound.hp + heal_heal)
+        && try_healing_band(st, HealingBand::SecondMajor, allow_fail, rod_good)
     {
         borg_note(st, "# Healing Level 7.");
         return true;
     }
 
     // Healing step three (300hp).
-    if pct_down > 60
-        && danger < st.borg.tr(BI_CURHP) + heal_heal
-        && ((st.borg.near.evil_unique && borg_spell_fail(st, HOLY_WORD, allow_fail))
-            || (rod_ok(st, rod_good) && borg_zap_rod(st, st.item_val.sv_rod_healing))
-            || borg_spell_fail(st, HEALING, allow_fail)
-            || borg_use_staff_fail(st, st.item_val.sv_staff_healing)
-            || borg_quaff_potion(st, st.item_val.sv_potion_healing)
-            || borg_activate_item(st, st.act.cure_full)
-            || borg_activate_item(st, st.act.cure_full2)
-            || borg_activate_item(st, st.act.cure_nonorlybig)
-            || borg_activate_item(st, st.act.heal1)
-            || borg_activate_item(st, st.act.heal2)
-            || borg_activate_item(st, st.act.heal3))
+    let wound = current_wound(st, heal_heal);
+    if crate::track_r::healing_band(wound, HealingBand::ThirdMajor, pct_down > 60
+        && danger < wound.hp + heal_heal)
+        && try_healing_band(st, HealingBand::ThirdMajor, allow_fail, rod_good)
     {
         borg_note(st, "# Healing Level 8.");
         return true;
     }
 
     // Healing.  First use of EZ_Heals
-    if pct_down > 65
-        && danger < st.borg.tr(BI_CURHP) + heal_heal
-        && ((st.borg.near.evil_unique && borg_spell_fail(st, HOLY_WORD, allow_fail))
-            || borg_spell_fail(st, HEALING, allow_fail)
-            || borg_use_staff_fail(st, st.item_val.sv_staff_healing)
-            || (rod_ok(st, rod_good) && borg_zap_rod(st, st.item_val.sv_rod_healing))
-            || borg_quaff_potion(st, st.item_val.sv_potion_healing)
-            || borg_activate_item(st, st.act.cure_full)
-            || borg_activate_item(st, st.act.cure_full2)
-            || borg_activate_item(st, st.act.cure_nonorlybig)
-            || borg_activate_item(st, st.act.heal1)
-            || borg_activate_item(st, st.act.heal2)
-            || borg_activate_item(st, st.act.heal3)
-            || (st.borg.near.unique != 0
-                && (borg_quaff_potion(st, st.item_val.sv_potion_star_healing)
-                    || borg_quaff_potion(st, st.item_val.sv_potion_healing)
-                    || borg_quaff_potion(st, st.item_val.sv_potion_life))))
+    let wound = current_wound(st, heal_heal);
+    if crate::track_r::healing_band(wound, HealingBand::UniqueReserve, pct_down > 65
+        && danger < wound.hp + heal_heal)
+        && try_healing_band(st, HealingBand::UniqueReserve, allow_fail, rod_good)
     {
         borg_note(st, "# Healing Level 9.");
         return true;
@@ -698,12 +688,20 @@ fn borg_heal(st: &mut BorgState, danger: i32) -> bool {
     // wasted.  They are saved for Morgoth and emergencies.  The
     // Emergency check is at the end of borg_caution() which is after the
     // borg_escape() routine.
-    if pct_down > 75
-        && danger > st.borg.tr(BI_CURHP)
-        && st.borg.tr(BI_ATELEPORT) + st.borg.tr(BI_AESCAPE) <= 0
-        && (borg_quaff_potion(st, st.item_val.sv_potion_healing)
-            || borg_quaff_potion(st, st.item_val.sv_potion_star_healing)
-            || borg_quaff_potion(st, st.item_val.sv_potion_life))
+    let wound = current_wound(st, heal_heal);
+    let escapes = if pct_down > 75 && danger > wound.hp {
+        st.borg.tr(BI_ATELEPORT) + st.borg.tr(BI_AESCAPE)
+    } else {
+        0
+    };
+    let wound = Wound {
+        escapes,
+        ..wound
+    };
+    if crate::track_r::healing_band(wound, HealingBand::LastResort, pct_down > 75
+        && danger > wound.hp
+        && wound.escapes <= 0)
+        && try_healing_band(st, HealingBand::LastResort, allow_fail, rod_good)
     {
         borg_note(st, "# Healing Level 10.");
         return true;
@@ -876,6 +874,57 @@ fn borg_heal(st: &mut BorgState, danger: i32) -> bool {
     // nothing to do
     false
 }
+
+fn try_healing_band(st: &mut BorgState, band: HealingBand, allow_fail: i32, rod_good: bool) -> bool {
+    use HealingMethod::*;
+
+    let native = Methods(match band {
+        HealingBand::Light => &[MinorHealing, LightPotion, LightActivation],
+        HealingBand::Serious => &[SeriousPotion, SeriousActivation],
+        HealingBand::Critical => &[CriticalActivation, CriticalPotion],
+        HealingBand::ImmediateCritical => &[EmergencyCriticalPotion],
+        HealingBand::DeepCritical => &[StandardCriticalPotion],
+        HealingBand::FirstMajor => &[ReliableRod, FullCure, FullCureTwo, CureLargeWounds, HealOne,
+                                     HealTwo, HealThree, Staff, HealingSpell],
+        HealingBand::SecondMajor => &[Staff, HolyWord, HealingSpell, ReliableRod, Rod, HealingPotion],
+        HealingBand::ThirdMajor => &[HolyWord, ReliableRod, HealingSpell, Staff, HealingPotion, FullCure,
+                                     FullCureTwo, CureLargeWounds, HealOne, HealTwo, HealThree],
+        HealingBand::UniqueReserve => &[HolyWord, HealingSpell, Staff, ReliableRod, HealingPotion,
+                                         FullCure, FullCureTwo, CureLargeWounds, HealOne, HealTwo,
+                                         HealThree, UniquePotions],
+        HealingBand::LastResort => &[HealingPotion, StarHealing, Life],
+    });
+    crate::track_r::healing_methods(band, native).0.iter().any(|method| match method {
+        MinorHealing => borg_spell_fail(st, MINOR_HEALING, allow_fail),
+        LightPotion => borg_quaff_potion(st, st.item_val.sv_potion_cure_light),
+        LightActivation => borg_activate_item(st, st.act.cure_light),
+        SeriousPotion => borg_quaff_potion(st, st.item_val.sv_potion_cure_serious),
+        SeriousActivation => borg_activate_item(st, st.act.cure_serious),
+        CriticalPotion => borg_quaff_crit(st, false),
+        CriticalActivation => borg_activate_item(st, st.act.cure_critical),
+        EmergencyCriticalPotion => borg_quaff_crit(st, true),
+        StandardCriticalPotion => borg_quaff_potion(st, st.item_val.sv_potion_cure_critical),
+        ReliableRod => rod_ok(st, rod_good) && borg_zap_rod(st, st.item_val.sv_rod_healing),
+        Rod => borg_zap_rod(st, st.item_val.sv_rod_healing),
+        FullCure => borg_activate_item(st, st.act.cure_full),
+        FullCureTwo => borg_activate_item(st, st.act.cure_full2),
+        CureLargeWounds => borg_activate_item(st, st.act.cure_nonorlybig),
+        HealOne => borg_activate_item(st, st.act.heal1),
+        HealTwo => borg_activate_item(st, st.act.heal2),
+        HealThree => borg_activate_item(st, st.act.heal3),
+        Staff => borg_use_staff_fail(st, st.item_val.sv_staff_healing),
+        HealingSpell => borg_spell_fail(st, HEALING, allow_fail),
+        HolyWord => st.borg.near.evil_unique && borg_spell_fail(st, HOLY_WORD, allow_fail),
+        HealingPotion => borg_quaff_potion(st, st.item_val.sv_potion_healing),
+        StarHealing => borg_quaff_potion(st, st.item_val.sv_potion_star_healing),
+        Life => borg_quaff_potion(st, st.item_val.sv_potion_life),
+        UniquePotions => st.borg.near.unique != 0
+            && (borg_quaff_potion(st, st.item_val.sv_potion_star_healing)
+                || borg_quaff_potion(st, st.item_val.sv_potion_healing)
+                || borg_quaff_potion(st, st.item_val.sv_potion_life)),
+    })
+}
+
 
 /// Notes on where the Borg stands: on a glyph, on stairs. Returns
 /// `(on_upstair, on_dnstair)`, which C sets to `false` when the Borg stands
