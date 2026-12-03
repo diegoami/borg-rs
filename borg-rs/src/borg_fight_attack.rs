@@ -72,7 +72,7 @@ use crate::track_r::combat::{
 };
 use crate::track_r::device_attack::{Check as DeviceCheck, Score as DeviceScore};
 use crate::track_r::effects::{observe_combat_scores, Effect, OrderedPairs};
-use crate::track_r::projectile_path::{Miss, Unmapped};
+use crate::track_r::projectile_path::{Collateral, Miss, Unmapped};
 use crate::track_r::{projectile_miss, projectile_stopped_score, projectile_unmapped};
 use crate::track_r::{device_attack_check, device_attack_score};
 use crate::track_r::spell_attack::{Caster, Check as SpellCheck, Primary, Profile};
@@ -1428,54 +1428,32 @@ fn borg_launch_destroy_stuff(st: &BorgState, ag: &BorgGrid, typ: i32) -> i32 {
     let k_ptr = engine::kind(take.kidx as usize);
     let iv = &st.item_val;
 
-    match typ as u32 {
-        BORG_ATTACK_ACID => {
-            /* rings/boots cost extra (might be speed!) */
-            if k_ptr.tval == TV_BOOTS as i32 && !k_ptr.aware {
-                return 20;
-            }
+    let (input, native) = match (typ as u32, k_ptr.tval as u32) {
+        (BORG_ATTACK_ACID | BORG_ATTACK_FIRE, TV_BOOTS) => {
+            (Collateral::Boots { aware: k_ptr.aware }, if k_ptr.aware { 0 } else { 20 })
         }
-        BORG_ATTACK_ELEC => {
-            /* rings/boots cost extra (might be speed!) */
-            if k_ptr.tval == TV_RING as i32 && !k_ptr.aware {
-                return 20;
-            }
-            if k_ptr.tval == TV_RING as i32 && k_ptr.sval == iv.sv_ring_speed {
-                return 2000;
-            }
+        (BORG_ATTACK_ELEC, TV_RING) => {
+            let aware = k_ptr.aware;
+            let speed = aware && k_ptr.sval == iv.sv_ring_speed;
+            let native = if !aware { 20 } else if speed { 2000 } else { 0 };
+            (Collateral::Ring { aware, speed }, native)
         }
-        BORG_ATTACK_FIRE => {
-            /* rings/boots cost extra (might be speed!) */
-            if k_ptr.tval == TV_BOOTS as i32 && !k_ptr.aware {
-                return 20;
-            }
+        (BORG_ATTACK_COLD, TV_POTION) => {
+            let need = &st.borg.need_statgain;
+            let important = !k_ptr.aware
+                || k_ptr.sval == iv.sv_potion_healing
+                || k_ptr.sval == iv.sv_potion_star_healing
+                || k_ptr.sval == iv.sv_potion_life
+                || (k_ptr.sval == iv.sv_potion_inc_str && need[STAT_STR as usize])
+                || (k_ptr.sval == iv.sv_potion_inc_int && need[STAT_INT as usize])
+                || (k_ptr.sval == iv.sv_potion_inc_wis && need[STAT_WIS as usize])
+                || (k_ptr.sval == iv.sv_potion_inc_dex && need[STAT_DEX as usize])
+                || (k_ptr.sval == iv.sv_potion_inc_con && need[STAT_CON as usize]);
+            (Collateral::Potion { important }, if important { 2000 } else { 20 })
         }
-        BORG_ATTACK_COLD => {
-            if k_ptr.tval == TV_POTION as i32 {
-                let need = &st.borg.need_statgain;
-                /* Extra penalty for cool potions */
-                if !k_ptr.aware
-                    || k_ptr.sval == iv.sv_potion_healing
-                    || k_ptr.sval == iv.sv_potion_star_healing
-                    || k_ptr.sval == iv.sv_potion_life
-                    || (k_ptr.sval == iv.sv_potion_inc_str && need[STAT_STR as usize])
-                    || (k_ptr.sval == iv.sv_potion_inc_int && need[STAT_INT as usize])
-                    || (k_ptr.sval == iv.sv_potion_inc_wis && need[STAT_WIS as usize])
-                    || (k_ptr.sval == iv.sv_potion_inc_dex && need[STAT_DEX as usize])
-                    || (k_ptr.sval == iv.sv_potion_inc_con && need[STAT_CON as usize])
-                {
-                    return 2000;
-                }
-
-                return 20;
-            }
-        }
-        /* Used against uniques, allow the stuff to burn */
-        BORG_ATTACK_MANA => {}
-        _ => {}
-    }
-
-    0
+        _ => (Collateral::Unexposed, 0),
+    };
+    crate::track_r::projectile_collateral(input, native)
 }
 
 /// The "stop here" result of the path scans: beams (`rad == -1`) and

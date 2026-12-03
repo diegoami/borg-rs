@@ -40,3 +40,32 @@ pub(crate) fn stopped_score(radius: i32, partial: i32) -> i32 {
         _ => 0,
     }
 }
+
+#[derive(Clone, Copy, Debug)]
+pub(crate) enum Collateral {
+    Unexposed,
+    Boots { aware: bool },
+    Ring { aware: bool, speed: bool },
+    Potion { important: bool },
+}
+
+impl Collateral {
+    pub(crate) fn penalty(self) -> i32 {
+        match self {
+            Self::Unexposed
+            | Self::Boots { aware: true }
+            | Self::Ring {
+                aware: true,
+                speed: false,
+            } => 0,
+            Self::Boots { aware: false }
+            | Self::Ring { aware: false, .. }
+            | Self::Potion { important: false } => 20,
+            Self::Ring {
+                aware: true,
+                speed: true,
+            }
+            | Self::Potion { important: true } => 2000,
+        }
+    }
+}
