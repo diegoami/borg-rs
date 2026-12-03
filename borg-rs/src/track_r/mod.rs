@@ -263,6 +263,7 @@ enum Entry {
     DefensiveTerrainCheck,
     DefensiveDoorPenalty,
     AttackTargetCheck,
+    MissileAffinity,
     UnseenSpellFear,
     FearGridSpread,
     FearRegionSpread,
@@ -601,6 +602,7 @@ const ENTRIES: &[Entry] = &[
     Entry::DefensiveTerrainCheck,
     Entry::DefensiveDoorPenalty,
     Entry::AttackTargetCheck,
+    Entry::MissileAffinity,
     Entry::UnseenSpellFear,
     Entry::FearGridSpread,
     Entry::FearRegionSpread,
@@ -941,6 +943,7 @@ impl Entry {
             Self::DefensiveTerrainCheck => "defensive_terrain_check",
             Self::DefensiveDoorPenalty => "defensive_door_penalty",
             Self::AttackTargetCheck => "attack_target_check",
+            Self::MissileAffinity => "missile_affinity",
             Self::UnseenSpellFear => "unseen_spell_fear",
             Self::FearGridSpread => "fear_grid_spread",
             Self::FearRegionSpread => "fear_region_spread",
@@ -3322,5 +3325,11 @@ pub(crate) fn fear_grid_spread(level: i32, score: i32, native: fear_spread::Grid
 pub(crate) fn fear_region_spread(y: i32, x: i32, score: i32, native: fear_spread::RegionPlan) -> fear_spread::RegionPlan {
     decide(Entry::FearRegionSpread, native, || fear_spread::RegionPlan::based_on(y, x, score), || {
         format!("[{y}, {x}, {score}]")
+    })
+}
+
+pub(crate) fn missile_affinity(input: combat::Affinity, previous: i32, native: i32) -> i32 {
+    decide(Entry::MissileAffinity, native, || input.best(previous), || {
+        format!("\"{input:?}, {previous}\"")
     })
 }
