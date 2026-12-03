@@ -67,7 +67,7 @@ use crate::borg_think_dungeon_util::{
 };
 use crate::borg_think_store::borg_choose_shop;
 use crate::borg_trait::borg_notice;
-use crate::engine;
+
 use crate::borg_headers::borg_h::{
     BORG_DELAY_FACTOR, BORG_MONEY_SCUM_AMOUNT, BORG_PLAYS_RISKY,
 };
@@ -115,9 +115,6 @@ const GOAL_DIGGING: i32 = 10;
 
 /// `BORG_TIME_MAX` (borg.h: `INT32_MAX`)
 const BORG_TIME_MAX: BorgTime = i32::MAX;
-
-/// `TERM_XTRA_DELAY` (ui-term.h)
-const TERM_XTRA_DELAY: i32 = 13;
 
 /// `borg_timer(t)`: game turns since `t`.
 fn borg_timer(st: &BorgState, t: BorgTime) -> BorgTime {
@@ -558,9 +555,9 @@ fn boost_bravery(st: &mut BorgState, n: i32, to: i32, before: impl FnOnce(&mut B
 /// XXX XXX XXX The poor Borg often kills a nasty monster, and
 /// then takes a nap to recover from damage, but gets yanked
 /// back to town before he can collect his reward.
-pub fn borg_think_dungeon(st: &mut BorgState, rng: &mut dyn crate::rng::Draw) -> bool {
+pub fn borg_think_dungeon(st: &mut BorgState, rng: &mut dyn crate::rng::Draw, screen: &mut dyn crate::screen::Screen) -> bool {
     for check in DUNGEON_CHECKS {
-        if check.run.call(st, rng) {
+        if check.run.call(st, rng, screen) {
             return true;
         }
     }
@@ -574,8 +571,8 @@ pub(crate) const DUNGEON_CHECKS: &[Check] = &[
     Check { name: "clock_reset", run: Run::Plain(dungeon_clock_reset) },
     Check { name: "clear_trying_unknown", run: Run::Plain(dungeon_clear_trying_unknown) },
     Check { name: "destroy_floor", run: Run::Plain(dungeon_destroy_floor) },
-    Check { name: "viewing_delay", run: Run::Plain(dungeon_viewing_delay) },
-    Check { name: "redraw", run: Run::Plain(dungeon_redraw) },
+    Check { name: "viewing_delay", run: Run::Shows(dungeon_viewing_delay) },
+    Check { name: "redraw", run: Run::Shows(dungeon_redraw) },
     Check { name: "boredom", run: Run::Plain(dungeon_boredom) },
     Check { name: "near_monster_type", run: Run::Plain(dungeon_near_monster_type) },
     Check { name: "stair_scum", run: Run::Draws(dungeon_stair_scum) },
@@ -725,20 +722,20 @@ fn dungeon_destroy_floor(st: &mut BorgState) -> bool {
     false
 }
 
-fn dungeon_viewing_delay(st: &mut BorgState) -> bool {
+fn dungeon_viewing_delay(st: &mut BorgState, screen: &mut dyn crate::screen::Screen) -> bool {
     /* add a short pause to slow the borg down for viewing */
     let delay = i32::from(st.game.delay_factor);
     let cfg_delay = st.cfg(BORG_DELAY_FACTOR);
     let msec = (delay * delay).wrapping_add(cfg_delay.wrapping_mul(cfg_delay));
-    engine::term_xtra(TERM_XTRA_DELAY, msec);
+    screen.delay(msec);
     false
 }
 
-fn dungeon_redraw(st: &mut BorgState) -> bool {
+fn dungeon_redraw(st: &mut BorgState, screen: &mut dyn crate::screen::Screen) -> bool {
     /* redraw the screen if we need to */
     if st.borg.status.redraw {
         borg_note(&st.log, "#  Redrawing screen.");
-        engine::do_cmd_redraw(st);
+        screen.redraw(st);
         st.borg.status.redraw = false;
     }
     false

@@ -17,10 +17,10 @@ for source in files:
     relative = source.relative_to(root)
     data = source.read_bytes()
     if relative == Path('borg-rs/src/borg.rs'):
-        old = b'while !crate::borg_think::borg_think(st, rng) {}'
+        old = b'while !crate::borg_think::borg_think(st, rng, screen) {}'
         new = b'''while {
         engine::borgh_measure(st, true);
-        !crate::borg_think::borg_think(st, rng)
+        !crate::borg_think::borg_think(st, rng, screen)
     } {}'''
         assert data.count(old) == 1, 'Rust decision site changed'
         data = data.replace(old, new)

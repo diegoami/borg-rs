@@ -138,16 +138,6 @@
         "reason": "O7: an engine action the donor takes directly (not keys the executor queues), not a read: saves and quits after a death"
       },
       {
-        "file": "borg_think_dungeon.rs",
-        "fn": "dungeon_redraw",
-        "reason": "O7: an engine action the donor takes directly (not keys the executor queues), not a read: redraws the screen"
-      },
-      {
-        "file": "borg_think_dungeon.rs",
-        "fn": "dungeon_viewing_delay",
-        "reason": "O7: an engine action the donor takes directly (not keys the executor queues), not a read: the viewing delay"
-      },
-      {
         "file": "borg_messages_react.rs",
         "fn": "borg_react_prompted",
         "reason": "O7: an engine action the donor takes directly (not keys the executor queues), not a read: the cure-all cheat on a starvation prompt"
@@ -330,6 +320,16 @@
         "file": "borg_think.rs",
         "fn": "call",
         "reason": "O8: runs one check of a think table (Run::call), giving the generator to a check that draws"
+      },
+      {
+        "file": "engine.rs",
+        "fn": "redraw",
+        "reason": "O7: the game's screen (GameScreen) redraws through do_cmd_redraw, which lends the state to the engine"
+      },
+      {
+        "file": "screen.rs",
+        "fn": "redraw",
+        "reason": "O7: the Screen's redraw is given the state to lend to the engine (the recording screen of the tests does not use it)"
       }
     ],
     "keypress": [

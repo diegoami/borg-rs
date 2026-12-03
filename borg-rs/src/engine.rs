@@ -2365,6 +2365,28 @@ fn read_square(x: i32, y: i32) -> crate::game_view::Square {
 
 /// `do_cmd_redraw()`: redraw the whole screen (signals events: lends the
 /// state).
+/// The game's screen as the Borg's `Screen` (Track O, O7): each request is
+/// the engine call the donor made at that point.
+pub struct GameScreen {
+    _private: (),
+}
+
+impl GameScreen {
+    /// Made where a Borg entry starts (`borg.rs`).
+    pub(crate) fn new() -> Self {
+        GameScreen { _private: () }
+    }
+}
+
+impl crate::screen::Screen for GameScreen {
+    fn delay(&mut self, msec: i32) {
+        term_xtra(TERM_XTRA_DELAY, msec);
+    }
+    fn redraw(&mut self, st: &mut BorgState) {
+        do_cmd_redraw(st);
+    }
+}
+
 pub fn do_cmd_redraw(st: &mut BorgState) {
     // SAFETY: plain call on the engine thread.
     lend(st, || unsafe { crate::headers::ui_command_h::do_cmd_redraw() })
