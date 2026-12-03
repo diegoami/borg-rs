@@ -48,6 +48,7 @@ pub(crate) mod targeted_escape;
 pub(crate) mod live_town;
 pub(crate) mod trip_policy;
 pub(crate) mod best_equipment;
+pub(crate) mod flow_contact;
 pub(crate) mod local_navigation;
 pub(crate) mod shoot_scoot;
 pub(crate) mod secret_door_flow;
@@ -191,6 +192,7 @@ enum Entry {
     StorePrice,
     TradePreference,
     TradeKeys,
+    FlowContactCheck,
     FlowRisk,
     FlowBudget,
     FlowTie,
@@ -440,6 +442,7 @@ const ENTRIES: &[Entry] = &[
     Entry::StorePrice,
     Entry::TradePreference,
     Entry::TradeKeys,
+    Entry::FlowContactCheck,
     Entry::FlowRisk,
     Entry::FlowBudget,
     Entry::FlowTie,
@@ -691,6 +694,7 @@ impl Entry {
             Self::StorePrice => "store_price",
             Self::TradePreference => "trade_preference",
             Self::TradeKeys => "trade_keys",
+            Self::FlowContactCheck => "flow_contact_check",
             Self::FlowRisk => "flow_risk",
             Self::FlowBudget => "flow_budget",
             Self::FlowTie => "flow_tie",
@@ -2615,4 +2619,8 @@ pub(crate) fn best_equipment_move(home: bool, occupied: bool, native: best_equip
     decide(Entry::BestEquipmentMove, native, || best_equipment::movement(home, occupied), || {
         format!("{{\"home\":{home},\"occupied\":{occupied}}}")
     })
+}
+
+pub(crate) fn flow_contact_check(input: flow_contact::Check, native: bool) -> bool {
+    decide(Entry::FlowContactCheck, native, || input.matches(), || format!("\"{input:?}\""))
 }

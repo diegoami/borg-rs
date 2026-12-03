@@ -100,6 +100,7 @@ pub(crate) enum Effect {
     BeginCautionGoal { goal: CautionGoal, active: bool },
     CautionGoal { goal: CautionGoal, effect: GoalEffect },
     StairChoice { rule: StairRule, change: StairChange },
+    FlowContact { contact: super::flow_contact::Contact },
     BestEquipmentStep { movement: super::best_equipment::Movement, queue_matches: bool },
     BestEquipmentSearch { initial: i32, selected: i32, restored: bool },
     TripDecision { action: crate::borg_trip::Action, target: i32, applied: bool },
@@ -340,6 +341,9 @@ impl Effect {
             }
             Self::StairChoice { rule, change } => {
                 writeln!(out, "{{\"event\":\"stair_choice\",\"rule\":\"{rule:?}\",\"change\":{change}}}")
+            }
+            Self::FlowContact { contact } => {
+                writeln!(out, "{{\"event\":\"flow_contact\",\"contact\":\"{contact:?}\"}}")
             }
             Self::BestEquipmentStep { movement, queue_matches } => {
                 writeln!(out, "{{\"event\":\"best_equipment_step\",\"movement\":\"{movement:?}\",\"queue_matches\":{queue_matches}}}")

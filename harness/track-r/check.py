@@ -65,6 +65,7 @@ ENTRIES = (
     "glyph_flow_check", "glyph_center", "glyph_rim", "glyph_methods",
     "local_direction", "local_shop_entry", "shoot_scoot_check",
     "detection_eligibility", "detection_order", "detection_needed", "detection_sources",
+    "flow_contact_check",
     "best_equipment_check", "best_equipment_slot", "best_equipment_next", "best_equipment_move",
     "trip_check", "trip_decision", "trip_heading",
     "live_town_check", "live_town_visit", "live_town_destination", "live_town_transaction", "live_town_dispatch",
@@ -371,7 +372,7 @@ def valid_fingerprint(checksum):
 
 # These standalone navigation observations may precede the stair outcome.
 # The outcome and cleanup records must still arrive together and in order.
-STAIR_OBSERVATIONS = {"flow_tie_draw", "flow_cache_reset", "dungeon_phase", "recall_wait", "level_timeout"}
+STAIR_OBSERVATIONS = {"flow_tie_draw", "flow_cache_reset", "dungeon_phase", "recall_wait", "level_timeout", "flow_contact"}
 
 
 def navigation_observation(event, counts, path):
@@ -405,6 +406,9 @@ def navigation_observation(event, counts, path):
             raise ValueError(f"{path}: invalid level timeout action or draw")
         if type(direction) is not int or direction != expected:
             raise ValueError(f"{path}: level timeout direction disagrees with action or draw")
+    elif kind == "flow_contact":
+        counts[f"flow_contact_{event['contact']}"] += 1
+        return
     counts[kind] += 1
 
 
@@ -428,6 +432,9 @@ def effect_receipt(path, policy_calls):
                            "secret_door_flow_attempt", "secret_door_flow_commit", "secret_door_search",
                            "twitchy_direction", "twitchy_keys", "twitchy_rest", "twitchy_move",
                            "glyph_created", "glyph_flow_attempt", "glyph_flow_commit", "shop_reentry",
+                           "flow_contact_Climb", "flow_contact_Attack", "flow_contact_ChestDisarm",
+                           "flow_contact_ChestOpen", "flow_contact_Orb", "flow_contact_Pickup",
+                           "flow_contact_DisableTrapActivation", "flow_contact_DisableTrapSpell", "flow_contact_DisarmTrap",
                            "best_equipment_StoreCurrent", "best_equipment_FetchHome",
                            "best_equipment_RemoveCurrent", "best_equipment_Wear",
                            "best_equipment_search", "best_equipment_improved", "trip_decision", "live_town_destination", "live_town_disabled", "live_town_confirmed_home", "live_town_confirmed_purchase",
