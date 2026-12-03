@@ -65,6 +65,7 @@ ENTRIES = (
     "glyph_flow_check", "glyph_center", "glyph_rim", "glyph_methods",
     "local_direction", "local_shop_entry", "shoot_scoot_check",
     "detection_eligibility", "detection_order", "detection_needed", "detection_sources",
+    "best_equipment_check", "best_equipment_slot",
     "trip_check", "trip_decision", "trip_heading",
     "live_town_check", "live_town_visit", "live_town_destination", "live_town_transaction", "live_town_dispatch",
     "targeted_escape_check",
@@ -91,7 +92,7 @@ SAVED_COVERAGE = frozenset({
     "buff_order", "resistance_activation_order", "buff_failure", "buff_preference", "buff_result",
     "monster_aim_sources", "monster_aim_offsets",
     "monster_dig_sources", "monster_dig_placements", "monster_dig_rank", "monster_dig_range",
-    "wear_recharge_action", "ring_swap", "beam_sources", "dark_clumsy", "terrain_flow_rock", "terrain_flow_plan", "recovery_flow_shapes", "recovery_flow_radius",
+    "best_equipment_slot", "wear_recharge_action", "ring_swap", "beam_sources", "dark_clumsy", "terrain_flow_rock", "terrain_flow_plan", "recovery_flow_shapes", "recovery_flow_radius",
     "secret_door_evidence", "secret_door_value", "secret_door_count", "local_shop_entry", "shoot_scoot_check",
 })
 TWITCHY_COVERAGE = ("twitchy_methods", "twitchy_draw", "twitchy_cell", "twitchy_move")
@@ -427,7 +428,7 @@ def effect_receipt(path, policy_calls):
                            "secret_door_flow_attempt", "secret_door_flow_commit", "secret_door_search",
                            "twitchy_direction", "twitchy_keys", "twitchy_rest", "twitchy_move",
                            "glyph_created", "glyph_flow_attempt", "glyph_flow_commit", "shop_reentry",
-                           "trip_decision", "live_town_destination", "live_town_disabled", "live_town_confirmed_home", "live_town_confirmed_purchase",
+                           "best_equipment_search", "best_equipment_improved", "trip_decision", "live_town_destination", "live_town_disabled", "live_town_confirmed_home", "live_town_confirmed_purchase",
                            "live_town_confirmed_sale", "live_town_rejected_home", "live_town_rejected_purchase",
                            "live_town_rejected_sale", "live_town_store", "live_town_drop", "targeted_escape", "wear_recharge_Rest", "wear_recharge_WearAndRest",
                            "ring_trial", "ring_swap_trial", "ring_change_Loose", "ring_change_Tight", "ring_change_Wear",
@@ -733,6 +734,12 @@ def effect_receipt(path, policy_calls):
                         or move[0]["step"] != move[2]["step"]):
                     raise ValueError(f"{path}: invalid caution movement effect order")
                 counts[kind] += 1
+            elif kind == "best_equipment_search":
+                initial, selected = event["initial"], event["selected"]
+                if type(initial) is not int or type(selected) is not int or selected < initial or event.get("restored") is not True:
+                    raise ValueError(f"{path}: invalid best equipment score or restoration")
+                counts[kind] += 1
+                counts["best_equipment_improved"] += selected > initial
             elif kind == "trip_decision":
                 target = event["target"]
                 if (type(target) is not int or not 1 <= target <= 127
