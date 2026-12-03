@@ -13,7 +13,6 @@ use crate::headers::list_tvals_h::*;
 use crate::headers::list_effects_h::*;
 use crate::headers::list_player_timed_h::*;
 use crate::state::BorgState;
-use crate::engine;
 
 pub const PACK: i64 = 8;
 pub const HOME: i64 = 9;
@@ -301,7 +300,7 @@ fn supplies(item: &borg_item, ctx: &Context, origin: (i64, usize)) -> Vec<(usize
     if !item.aware { return Vec::new(); }
     let st = ctx.st;
     let qty = i64::from(item.iqty).max(1);
-    let mut effects = engine::kind_effect_values(item.kind as usize, ctx.journey.level as i32);
+    let mut effects = st.game.kind_effect_values(item.kind as usize, ctx.journey.level as i32);
     if tval == TV_SCROLL && i32::from(item.sval) == st.item_val.sv_scroll_phase_door {
         return vec![(PHASE, UNIT)]; // TELEPORT(10) is not full Teleportation.
     }
@@ -475,7 +474,7 @@ pub fn observe(st: &BorgState, stock: &Stock, kit: &[KitItem], journey: Journey)
     for (si, spell) in st.magic.magics.iter().enumerate() {
         if spell.status < crate::borg_magic::BORG_MAGIC_TEST || spell.rating == 0
             || !crate::borg_magic::borg_spell_legal_fail(st, spell.spell_enum, 20) { continue; }
-        let effects = engine::spell_effect_values(si as i32, journey.level as i32);
+        let effects = st.game.spell_effect_values(si as i32, journey.level as i32);
         // Only information/access services suppress duplicate purchases.
         // Mana-free attacks and healing remain valuable alongside spells.
         if effects.iter().any(|&(e, _, amount)| u32::from(e) == EF_TELEPORT && amount <= 10) { model.curves[PHASE][1] = 0; }

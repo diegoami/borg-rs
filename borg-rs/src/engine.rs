@@ -191,6 +191,15 @@ pub(crate) fn read_game_view() -> crate::game_view::GameView {
         }).collect()
     });
     let player_flags = if race.is_some() && class.is_some() { player_flags() } else { [0; OF_SIZE] };
+    // The dice with expressions: of the kinds that have them, and of the
+    // player's class's spells.
+    let kind_dice = crate::knowledge::know()
+        .kinds
+        .iter()
+        .filter(|k| k.effect_list.iter().any(|e| e.dice == crate::knowledge::Dice::Expression))
+        .map(|k| (k.kidx as usize, live_dice(kind(k.kidx as usize).effect)))
+        .collect();
+    let spell_dice = (0..spell_flags_total()).map(|i| live_dice(spell_by_index_ref(i).effect)).collect();
     crate::game_view::GameView {
         opts: p.opts.opt.to_vec(),
         timed,
@@ -202,6 +211,8 @@ pub(crate) fn read_game_view() -> crate::game_view::GameView {
         spell_flags,
         spell_chances,
         player_flags,
+        kind_dice,
+        spell_dice,
     }
 }
 
@@ -1173,13 +1184,6 @@ pub fn player_summary() -> PlayerSummary {
     }
 }
 
-/// `player->timed[idx]` (idx < TMD_MAX).
-pub fn player_timed(idx: u32) -> i16 {
-    assert!(idx < crate::headers::player_timed_h::TMD_MAX, "timed index out of range");
-    // SAFETY: timed is allocated with TMD_MAX entries with the player.
-    unsafe { *player_ref().timed.add(idx as usize) }
-}
-
 /// `player_of_has(player, flag)`: an object flag on the player.
 pub fn player_of_has(flag: u32) -> bool {
     // C: `of_has(p->state.flags, flag)`, i.e. `flag_has` on OF_SIZE bytes.
@@ -1773,6 +1777,7 @@ fn read_classes() -> Vec<crate::knowledge::PlayerClass> {
                                 sfail: s.sfail,
                                 realm_stat: (!s.realm.is_null()).then(|| (*s.realm).stat),
                                 effects,
+                                effect_list: read_effect_list(s.effect),
                             }
                         })
                         .collect(),
@@ -1820,6 +1825,7 @@ fn read_kind(kidx: usize) -> crate::knowledge::Kind {
         has_flavor: !k.flavor.is_null(),
         is_book: tval_is_book_k(kidx),
         effects: kind_effects(kidx),
+        effect_list: read_effect_list(k.effect),
         pval_average: kind_value_average(k.pval),
         charge_average: kind_value_average(k.charge),
         recharge_average: kind_recharge_average(kidx),
@@ -2217,31 +2223,48 @@ pub fn kind_recharge_average(kind: usize) -> i32 {
     unsafe { crate::headers::z_rand_h::randcalc(self::kind(kind).time, 0, crate::headers::z_rand_h::AVERAGE) }
 }
 
-/// Average effect magnitudes, read without advancing the game's RNG.
-/// The list and dice expressions belong to immutable loaded kind data.
-pub fn kind_effect_values(kind: usize, level: i32) -> Vec<(u16, i32, i64)> {
-    effect_values(self::kind(kind).effect, level)
-}
-
-pub fn spell_effect_values(index: i32, level: i32) -> Vec<(u16, i32, i64)> {
-    effect_values(spell_by_index_ref(index).effect, level)
-}
-
-fn effect_values(mut e: *const crate::headers::object_h::effect, level: i32) -> Vec<(u16, i32, i64)> {
+/// An effect list with what the game data fixes of its dice (see
+/// `knowledge::EffectEntry`).
+fn read_effect_list(mut e: *const crate::headers::object_h::effect) -> Vec<crate::knowledge::EffectEntry> {
+    use crate::knowledge::{Dice, RandomValue};
     let mut out = Vec::new();
     while !e.is_null() {
-        // SAFETY: same loaded NULL-terminated list as kind_effects; AVERAGE
-        // evaluates bound dice expressions without rolling random numbers.
+        // SAFETY: effects form a NULL-terminated list loaded at startup and
+        // kept for the game; a non-NULL `dice` is a `dice_t` (layout in
+        // z_dice_h) owned by the effect.
         unsafe {
-            let mut value = crate::headers::z_rand_h::random_value { base: 0, dice: 0, sides: 0, m_bonus: 0 };
-            let mut amount = if (*e).dice.is_null() { 0 } else {
-                crate::headers::z_dice_h::dice_evaluate((*e).dice, level,
-                    crate::headers::z_rand_h::AVERAGE, &mut value)
+            let d = (*e).dice;
+            let dice = if d.is_null() {
+                Dice::None
+            } else if (*d).ex_b || (*d).ex_x || (*d).ex_y || (*d).ex_m {
+                Dice::Expression
+            } else {
+                // dice_random_value copies b, x, y and m when no part is
+                // an expression (z-dice.c).
+                Dice::Fixed(RandomValue { base: (*d).b, dice: (*d).x, sides: (*d).y, m_bonus: (*d).m })
             };
-            if u32::from((*e).index) == crate::headers::list_effects_h::EF_TIMED_DEC && (*e).other > 0 {
-                amount = i32::from(player_timed((*e).subtype as u32)) / (*e).other;
+            out.push(crate::knowledge::EffectEntry { index: (*e).index, subtype: (*e).subtype, other: (*e).other, dice });
+            e = (*e).next;
+        }
+    }
+    out
+}
+
+/// `dice_random_value(dice, &v)` for each effect of a list whose dice have
+/// an expression, in list order.
+fn live_dice(mut e: *const crate::headers::object_h::effect) -> Vec<crate::knowledge::RandomValue> {
+    let mut out = Vec::new();
+    while !e.is_null() {
+        // SAFETY: as in read_effect_list; dice_random_value evaluates the
+        // bound expressions, which read the player and draw no random
+        // numbers, and writes `v`.
+        unsafe {
+            let d = (*e).dice;
+            if !d.is_null() && ((*d).ex_b || (*d).ex_x || (*d).ex_y || (*d).ex_m) {
+                let mut v = crate::headers::z_rand_h::random_value { base: 0, dice: 0, sides: 0, m_bonus: 0 };
+                crate::headers::z_dice_h::dice_random_value(d, &mut v);
+                out.push(crate::knowledge::RandomValue { base: v.base, dice: v.dice, sides: v.sides, m_bonus: v.m_bonus });
             }
-            out.push(((*e).index, (*e).subtype, i64::from(amount)));
             e = (*e).next;
         }
     }
