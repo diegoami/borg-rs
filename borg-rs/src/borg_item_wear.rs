@@ -48,8 +48,9 @@ use crate::headers::ui_event_h::keycode_t;
 use crate::state::BorgState;
 use crate::track_r;
 use crate::track_r::item_maintenance::{Action, Check, IdentifyScore, Plan, Selection, Stage, UnknownKind};
-use crate::track_r::effects::Effect;
+use crate::track_r::effects::{Effect, RingChange};
 use crate::track_r::equipment::{BackupSwap, WearPreference, WearTarget};
+use crate::track_r::rings::{Check as RingCheck, Fingers, Swap as RingSwap};
 
 /// borg-item-wear.c globals: the artifacts worn recently, to avoid
 /// wear/take-off loops.
@@ -303,57 +304,44 @@ pub fn borg_swap_rings(st: &mut BorgState) -> bool {
     let left = inven_left();
     let right = inven_right();
 
-    /*** Check conditions ***/
-
-    /* Require two empty slots */
     if hole == -1 {
         return false;
     }
-
-    if (hole + 1) >= pack_slots(st) {
+    let slots = pack_slots(st);
+    if !track_r::ring_check(RingCheck::TwoPackSlots { hole, slots }, (hole + 1) < slots) {
         return false;
     }
 
-    /* Forbid if been sitting on level forever */
-    /*    Just come back and work through the loop later */
-    if borg_timer(st, st.borg.time.level) > 1000 {
-        return false;
-    }
-    if st.borg.tr(BI_CDEPTH) != 0 {
+    let level_age = borg_timer(st, st.borg.time.level);
+    let depth = st.borg.tr(BI_CDEPTH);
+    if !track_r::ring_check(
+        RingCheck::SwapWindow { level_age, depth },
+        level_age <= 1000 && depth == 0,
+    ) {
         return false;
     }
 
-    /*** Remove naked "loose" rings ***/
-
-    /* Remove any naked loose ring */
-    {
-        let items = &st.items.items;
-        if items[left as usize].iqty != 0
-            && items[right as usize].iqty == 0
-            && !items[left as usize].one_ring
-        {
-            /* Log */
+    let fingers = Fingers {
+        loose: st.items.items[left as usize].iqty != 0,
+        tight: st.items.items[right as usize].iqty != 0,
+        loose_one_ring: st.items.items[left as usize].one_ring,
+        tight_one_ring: st.items.items[right as usize].one_ring,
+    };
+    let native = if fingers.loose && !fingers.tight && !fingers.loose_one_ring {
+        RingSwap::RemoveLoose
+    } else if !fingers.tight || fingers.tight_one_ring {
+        RingSwap::Keep
+    } else {
+        RingSwap::Compare
+    };
+    match track_r::ring_swap(fingers, native) {
+        RingSwap::Keep => return false,
+        RingSwap::RemoveLoose => {
             borg_note(st, "# Taking off naked loose ring.");
-
-            /* Remove it */
-            borg_keypress(st, keycode_t::from(b't'));
-            borg_keypress(st, letter(left - inven_wield()));
-
-            /* Success */
+            queue_ring_change(st, RingChange::Loose, b't', left - inven_wield());
             return true;
         }
-    }
-
-    /*** Check conditions ***/
-
-    /* Require "tight" ring */
-    if st.items.items[right as usize].iqty == 0 {
-        return false;
-    }
-
-    /* Cannot remove the One Ring */
-    if st.items.items[right as usize].one_ring {
-        return false;
+        RingSwap::Compare => {}
     }
 
     /*** Remove nasty "tight" rings ***/
@@ -401,24 +389,29 @@ pub fn borg_swap_rings(st: &mut BorgState) -> bool {
     /* Restore the hole */
     st.items.items[hole as usize].iqty = 0;
 
+    if track_r::observing() {
+        track_r::observe(Effect::RingSwapTrial {
+            right_restored: st.items.items[right as usize] == st.items.safe_items[right as usize],
+            hole_empty: st.items.items[hole as usize].iqty == 0,
+        });
+    }
+
     /*** Swap rings if necessary ***/
 
     /* Remove "useless" ring */
-    if v2 > v1 {
+    if track_r::ring_check(RingCheck::Improves { score: v2, power: v1 }, v2 > v1) {
         /* Log */
         borg_note(st, "# Taking off less valuable right ring.");
 
         /* Take it off */
         if st.items.items[right as usize].iqty != 0 {
-            borg_keypress(st, keycode_t::from(b't'));
-            borg_keypress(st, letter(right - inven_wield()));
+            queue_ring_change(st, RingChange::Tight, b't', right - inven_wield());
         }
 
         /* make sure one is on the left */
         if st.items.items[left as usize].iqty != 0 {
             borg_note(st, "# Taking off more valuable left ring.");
-            borg_keypress(st, keycode_t::from(b't'));
-            borg_keypress(st, letter(left - inven_wield()));
+            queue_ring_change(st, RingChange::Loose, b't', left - inven_wield());
         }
 
         /* Success */
@@ -449,30 +442,26 @@ pub fn borg_wear_rings(st: &mut BorgState) -> bool {
         return false;
     }
 
-    /* Require no rings */
-    if st.items.items[left].iqty != 0 {
-        return false;
-    }
-    if st.items.items[inven_right() as usize].iqty != 0 {
-        return false;
-    }
-
-    /* Require two empty slots */
-    if hole + 1 >= pack_slots(st) {
-        return false;
-    }
-    if st.items.items[(hole + 1) as usize].iqty != 0 {
+    let loose = st.items.items[left].iqty != 0;
+    let tight = st.items.items[inven_right() as usize].iqty != 0;
+    if !track_r::ring_check(RingCheck::EmptyFingers { loose, tight }, !loose && !tight) {
         return false;
     }
 
-    /* hack prevent the swap till you drop loop */
-    if st.borg.tr(BI_ISHUNGRY) != 0 || st.borg.tr(BI_ISWEAK) != 0 {
+    let slots = pack_slots(st);
+    if !track_r::ring_check(RingCheck::TwoPackSlots { hole, slots }, hole + 1 < slots) {
         return false;
     }
-
-    /* Forbid if been sitting on level forever */
-    /*    Just come back and work through the loop later */
-    if borg_timer(st, st.borg.time.level) > 2000 {
+    let next_slot_empty = st.items.items[(hole + 1) as usize].iqty == 0;
+    let hungry = st.borg.tr(BI_ISHUNGRY) != 0;
+    let weak = st.borg.tr(BI_ISWEAK) != 0;
+    // The timer is only observed after the donor's other gates.
+    let eligible = next_slot_empty && !hungry && !weak;
+    let level_age = if eligible { borg_timer(st, st.borg.time.level) } else { 0 };
+    if !track_r::ring_check(
+        RingCheck::InitialWindow { next_slot_empty, hungry, weak, level_age },
+        eligible && level_age <= 2000,
+    ) {
         return false;
     }
 
@@ -480,30 +469,22 @@ pub fn borg_wear_rings(st: &mut BorgState) -> bool {
     for i in 0..inven_wield() {
         let item = &st.items.items[i as usize];
 
-        /* Skip empty items */
-        if item.iqty == 0 {
+        let (present, aware, value) = (item.iqty != 0, item.aware, item.value);
+        if !track_r::ring_check(
+            RingCheck::Candidate { present, aware, value },
+            present && aware && value != 0,
+        ) {
             continue;
         }
-
-        /* Require aware */
-        if !item.aware {
+        let randarts = randarts();
+        let (artifact, identified, ring) = (item.art_idx != 0, item.ident, u32::from(item.tval) == TV_RING);
+        if !track_r::ring_check(
+            RingCheck::RingKind { randarts, artifact, identified, ring },
+            !(randarts && !identified && artifact) && ring,
+        ) {
             continue;
         }
-
-        /* Ignore "worthless" items */
-        if item.value == 0 {
-            continue;
-        }
-
-        /* skip artifact rings not star id'd  */
-        if randarts() && !item.ident && item.art_idx != 0 {
-            continue;
-        }
-
-        /* Only process "rings" */
-        if u32::from(item.tval) != TV_RING {
-            continue;
-        }
+        let pack_before = track_r::observing().then(|| st.items.items[i as usize]);
 
         /* Wear new item */
         st.items.items[left] = st.items.items[i as usize];
@@ -521,21 +502,25 @@ pub fn borg_wear_rings(st: &mut BorgState) -> bool {
         crate::borg_trait::borg_notice(st, true);
 
         /* Evaluate the inventory */
-        let mut p = borg_power(st);
+        let measured = borg_power(st);
+        let one_ring = st.items.items[i as usize].one_ring;
+        let baseline = st.borg.power;
+        let native = if one_ring { baseline.wrapping_mul(2) } else { measured };
+        let p = track_r::ring_score(one_ring, measured, baseline, native);
 
-        /* the One Ring would be awesome */
-        if st.items.items[i as usize].one_ring {
-            p = st.borg.power.wrapping_mul(2);
-        }
-
-        /* Restore the old item (empty) */
         st.items.items[left].iqty = 0;
-
-        /* Restore the item in inventory */
         add_iqty(st, i, 1);
-
-        /* Ignore "bad" swaps */
-        if (b_i >= 0) && (p < b_p) {
+        if let Some(pack_before) = pack_before {
+            track_r::observe(Effect::RingTrial {
+                pack_restored: st.items.items[i as usize] == pack_before,
+                loose_empty: st.items.items[left].iqty == 0,
+            });
+        }
+        let existing = b_i >= 0;
+        if !track_r::ring_check(
+            RingCheck::ReplaceBest { score: p, best: b_p, existing },
+            !(existing && p < b_p),
+        ) {
             continue;
         }
 
@@ -550,7 +535,8 @@ pub fn borg_wear_rings(st: &mut BorgState) -> bool {
     }
 
     /* No item */
-    if (b_i >= 0) && (b_p > st.borg.power) {
+    let power = st.borg.power;
+    if b_i >= 0 && track_r::ring_check(RingCheck::Improves { score: b_p, power }, b_p > power) {
         /* Get the item */
         let item = st.items.items[b_i as usize];
 
@@ -561,8 +547,7 @@ pub fn borg_wear_rings(st: &mut BorgState) -> bool {
         note_desc(st, "# Wearing ", &item, ".");
 
         /* Wear it */
-        borg_keypress(st, keycode_t::from(b'w'));
-        borg_keypress(st, letter(b_i));
+        queue_ring_change(st, RingChange::Wear, b'w', b_i);
 
         /* Did something */
         antibounce(st);
@@ -571,6 +556,18 @@ pub fn borg_wear_rings(st: &mut BorgState) -> bool {
 
     /* Nope */
     false
+}
+
+fn queue_ring_change(st: &mut BorgState, change: RingChange, command: u8, slot: i32) {
+    let start = track_r::observing().then(|| st.io.queued_position());
+    let command = keycode_t::from(command);
+    borg_keypress(st, command);
+    let selection = letter(slot);
+    borg_keypress(st, selection);
+    if let Some(start) = start {
+        let queue_matches = st.io.queued_since(start).eq([command, selection]);
+        track_r::observe(Effect::RingChange { change, queue_matches });
+    }
 }
 
 /// Try one backup item in its slot (`borg_backup_swap`'s per-item block,

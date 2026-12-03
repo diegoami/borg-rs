@@ -42,6 +42,7 @@ pub(crate) mod glyph_flow;
 pub(crate) mod light_detection;
 pub(crate) mod light_equipment;
 pub(crate) mod room_lighting;
+pub(crate) mod rings;
 pub(crate) mod local_navigation;
 pub(crate) mod shoot_scoot;
 pub(crate) mod secret_door_flow;
@@ -169,6 +170,9 @@ enum Entry {
     DeviceReadiness,
     ActivationMatch,
     PackSlot,
+    RingCheck,
+    RingSwap,
+    RingScore,
     WearPreference,
     BackupSwap,
     TradeQuantity,
@@ -400,6 +404,9 @@ const ENTRIES: &[Entry] = &[
     Entry::DeviceReadiness,
     Entry::ActivationMatch,
     Entry::PackSlot,
+    Entry::RingCheck,
+    Entry::RingSwap,
+    Entry::RingScore,
     Entry::WearPreference,
     Entry::BackupSwap,
     Entry::TradeQuantity,
@@ -633,6 +640,9 @@ impl Entry {
             Self::DeviceReadiness => "device_readiness",
             Self::ActivationMatch => "activation_match",
             Self::PackSlot => "pack_slot",
+            Self::RingCheck => "ring_check",
+            Self::RingSwap => "ring_swap",
+            Self::RingScore => "ring_score",
             Self::WearPreference => "wear_preference",
             Self::BackupSwap => "backup_swap",
             Self::TradeQuantity => "trade_quantity",
@@ -2464,4 +2474,17 @@ pub(crate) fn room_light_scan(radius: i32, vanilla: bool, native: room_lighting:
 
 pub(crate) fn room_light_sources(action: room_lighting::Action, native: room_lighting::Sources) -> room_lighting::Sources {
     decide(Entry::RoomLightSources, native, || action.sources(), || format!("\"{action:?}\""))
+}
+
+
+pub(crate) fn ring_check(input: rings::Check, native: bool) -> bool {
+    decide(Entry::RingCheck, native, || input.allowed(), || format!("\"{input:?}\""))
+}
+
+pub(crate) fn ring_swap(input: rings::Fingers, native: rings::Swap) -> rings::Swap {
+    decide(Entry::RingSwap, native, || input.swap(), || format!("\"{input:?}\""))
+}
+
+pub(crate) fn ring_score(one_ring: bool, measured: i32, baseline: i32, native: i32) -> i32 {
+    decide(Entry::RingScore, native, || rings::score(one_ring, measured, baseline), || format!("{{\"one_ring\":{one_ring},\"measured\":{measured},\"baseline\":{baseline}}}"))
 }

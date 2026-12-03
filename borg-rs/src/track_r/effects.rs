@@ -33,6 +33,13 @@ impl OrderedPairs {
     }
 }
 
+#[derive(Clone, Copy, Debug)]
+pub(crate) enum RingChange {
+    Loose,
+    Tight,
+    Wear,
+}
+
 #[derive(Clone, Copy)]
 pub(crate) enum Effect {
     RecoveryDraw(i32),
@@ -93,6 +100,9 @@ pub(crate) enum Effect {
     BeginCautionGoal { goal: CautionGoal, active: bool },
     CautionGoal { goal: CautionGoal, effect: GoalEffect },
     StairChoice { rule: StairRule, change: StairChange },
+    RingTrial { pack_restored: bool, loose_empty: bool },
+    RingSwapTrial { right_restored: bool, hole_empty: bool },
+    RingChange { change: RingChange, queue_matches: bool },
     RoomLighting { action: super::room_lighting::Action },
     PanelDetection { detection: super::light_detection::Detection },
     LightItem { command: u8, queue_matches: bool },
@@ -320,6 +330,15 @@ impl Effect {
             }
             Self::StairChoice { rule, change } => {
                 writeln!(out, "{{\"event\":\"stair_choice\",\"rule\":\"{rule:?}\",\"change\":{change}}}")
+            }
+            Self::RingTrial { pack_restored, loose_empty } => {
+                writeln!(out, "{{\"event\":\"ring_trial\",\"pack_restored\":{pack_restored},\"loose_empty\":{loose_empty}}}")
+            }
+            Self::RingSwapTrial { right_restored, hole_empty } => {
+                writeln!(out, "{{\"event\":\"ring_swap_trial\",\"right_restored\":{right_restored},\"hole_empty\":{hole_empty}}}")
+            }
+            Self::RingChange { change, queue_matches } => {
+                writeln!(out, "{{\"event\":\"ring_change\",\"change\":\"{change:?}\",\"queue_matches\":{queue_matches}}}")
             }
             Self::RoomLighting { action } => {
                 writeln!(out, "{{\"event\":\"room_lighting\",\"action\":\"{action:?}\"}}")

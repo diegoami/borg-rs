@@ -19,7 +19,25 @@ def install_fixture(root):
     anchor = '\t/* Sauron must be dead for the depth-100 quest to be reachable. */'
     if s.count(anchor) != 1:
         raise ValueError(f"{p}: missing or ambiguous fixture insertion point")
-    s = s.replace(anchor, '''    const char *light_fixture = getenv("BORG_TRACK_R_LIGHT_FIXTURE");
+    s = s.replace(anchor, '''    if (getenv("BORG_TRACK_R_RING_FIXTURE")) {
+        const char *fingers[] = { "right hand", "left hand" };
+        struct object *ring = object_new();
+        int sval = lookup_sval(TV_RING, "Speed");
+        size_t finger;
+        for (finger = 0; finger < N_ELEMENTS(fingers); ++finger) {
+            bool none_left = false;
+            struct object *old = equipped_item_by_slot_name(player, fingers[finger]);
+            if (old) {
+                old = gear_object_for_use(player, old, old->number, false, &none_left);
+                object_delete(NULL, NULL, &old->known);
+                object_delete(NULL, NULL, &old);
+            }
+        }
+        object_prep(ring, lookup_kind(TV_RING, sval), 65, MINIMISE);
+        ring->modifiers[OBJ_MOD_SPEED] = 8;
+        fixture_carry(ring, false);
+    }
+    const char *light_fixture = getenv("BORG_TRACK_R_LIGHT_FIXTURE");
     if (light_fixture) {
         bool refuel = streq(light_fixture, "refuel");
         bool none_left = false;
@@ -88,6 +106,18 @@ def install_fixture(root):
     if s.count(anchor) != 1:
         raise ValueError(f"{p}: missing or ambiguous fixture insertion point")
     s = s.replace(anchor, anchor + '''
+    if std::env::var_os("BORG_TRACK_R_RING_FIXTURE").is_some() {
+        use std::sync::atomic::{AtomicBool, Ordering};
+        static RING_ATTEMPTED: AtomicBool = AtomicBool::new(false);
+        if st.borg.tr(BI_CDEPTH) != 0 && !RING_ATTEMPTED.swap(true, Ordering::Relaxed) {
+            let level_time = st.borg.time.level;
+            st.borg.time.level = st.borg.time.now;
+            let result = crate::borg_item_wear::borg_wear_rings(st);
+            st.borg.time.level = level_time;
+            eprintln!("ring-control-result: {result}");
+            if result { return true; }
+        }
+    }
     if let Ok(light) = std::env::var("BORG_TRACK_R_LIGHT_FIXTURE") {
         use std::sync::atomic::{AtomicBool, Ordering};
         static LIGHT_ATTEMPTED: AtomicBool = AtomicBool::new(false);
@@ -206,7 +236,7 @@ def instrument(build, output):
     return replace(build, build_id=identity)
 
 
-def run_fixture(build, output, mode, turns, flags, *options, save_root=None, twitchy=None, glyph=None, light=None):
+def run_fixture(build, output, mode, turns, flags, *options, save_root=None, twitchy=None, glyph=None, light=None, ring=False):
     env = {
         "PATH": os.environ["PATH"], "BORG_IMPL": "rust", "BORG_SHADOW": mode,
         "BORG_TRACK_R_VAULT_FIXTURE": "1", "RUN_TIMEOUT_SECONDS": "120",
@@ -221,6 +251,9 @@ def run_fixture(build, output, mode, turns, flags, *options, save_root=None, twi
     if light:
         del env["BORG_TRACK_R_VAULT_FIXTURE"]
         env["BORG_TRACK_R_LIGHT_FIXTURE"] = light
+    if ring:
+        del env["BORG_TRACK_R_VAULT_FIXTURE"]
+        env["BORG_TRACK_R_RING_FIXTURE"] = "1"
     if save_root:
         env["SAVE_ROOT"] = str(save_root)
     subprocess.run([build.source / "harness/run.sh", output, "721", "0", "2",
@@ -269,7 +302,8 @@ def vault_control(builds, output, diff):
     twitchy = twitchy_controls(builds, output / "twitchy", diff, origin, start, save_hash)
     glyph = glyph_controls(builds, output / "glyph", diff)
     light = light_controls(builds, output / "light", diff)
-    return light and glyph and twitchy and vault
+    ring = ring_control(builds, output / "ring", diff)
+    return ring and light and glyph and twitchy and vault
 
 
 def twitchy_controls(builds, output, diff, origin, start, save_hash):
@@ -371,3 +405,34 @@ def light_controls(builds, output, diff):
             outcomes[name][arm] = "completion"
     return comparison(paths, builds, diff, output, outcomes, 2 * len(ARMS), ("light_upkeep",),
                       required_effects=("light_wear", "light_refuel"))
+
+def ring_control(builds, output, diff):
+    origin = output / "origin"
+    start = run_fixture(builds["native"], origin, "off", 1000, "menu,living-save", "-make-fixture", "65",
+                        ring=True)
+    if start["stop_reason"] != "fixture" or start["dead"] or start["depth"] != 65:
+        raise ValueError("ring control did not create a living depth-65 fixture")
+    save_hash = sha(origin / "final.save")
+    (origin / "save-sha256.txt").write_text(save_hash + "\n")
+    name = "tight-ring"
+    paths = {name: {arm: output / arm for arm in ARMS}}
+    outcomes = {name: {}}
+    for arm, directory in paths[name].items():
+        result = run_fixture(
+            builds[arm], directory, "off" if arm == "native" else arm, 5000,
+            "menu,keep-load-rng,save=final.save,key-limit=5", "-exact-turns",
+            save_root=origin, ring=True,
+        )
+        messages = (directory / "messages.log").read_bytes().splitlines()
+        changes = [line for line in messages if not line.startswith(b"0 0 ")]
+        if (result.get("loaded") is not True or result["loaded_turn"] != start["game_turns"]
+                or result.get("exact_turns") is not True or result["stop_reason"] != "keys"
+                or result["keys"] != 5
+                or read_id(directory / "config.txt").get("save_sha256") != save_hash
+                or (directory / "stderr.log").read_bytes().count(b"ring-control-result: true\n") != 1
+                or sum(b"# Putting on best tight ring." in line for line in changes) != 1
+                or sum(b"You are wearing" in line and b"Speed" in line for line in changes) != 1):
+            raise ValueError(f"{arm}: expected one successful initial ring wear from the common save")
+        outcomes[name][arm] = "completion"
+    return comparison(paths, builds, diff, output, outcomes, len(ARMS), ("ring_score",),
+                      required_effects=("ring_trial", "ring_change_Wear"))

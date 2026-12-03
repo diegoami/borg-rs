@@ -70,6 +70,7 @@ and its execution. [R6 issue and pinned replay](https://github.com/diegoami/borg
 | `borg_maintain_light`, `borg_light_beam` | `light_equipment.rs` governs light upkeep, the directional search and panel veto, and the beam source order. | The adapter retains the oil and spare-lantern inventory scan, refueling's shop-goal reset, ordered beam terrain observations, simulation without a command, and one queue for each selected effect. |
 | `borg_check_light` | `light_detection.rs` governs panel detection entry conditions, cooldowns, priority and source order. | The engine adapter retains all twenty ordered panel observations and handles the selected command and reaction, timer writes, and wall map refresh. |
 | `borg_check_light_only`, `borg_check_dark_only` | `room_lighting.rs` governs room and wizard cooldowns, the build-specific scan, tile thresholds, and source order for illumination and darkness. | The engine adapter keeps bounded terrain and glow observations in donor order, runs the first successful source, and applies its message, reaction and timer once. |
+| `borg_swap_rings`, `borg_wear_rings` | `rings.rs` governs the town swap window, tight-finger protection, eligible initial candidates, signed rank with later ties, and strict acceptance. | The adapter retains the ordered notice and power trials, restores quantities and the right slot in donor order, and queues each selected wear or removal once. |
 
 ## Remaining source work
 
@@ -110,7 +111,9 @@ the order of the fallback actions.
 The same instrumented builds run two lantern upkeep controls. Each arm
 loads the same living depth-65 save for each action and reaches one
 successful wear or refuel. The gate compares gameplay streams and
-verifies the selected two-key queue in both candidate modes.
+verifies the selected two-key queue in both candidate modes. A separate
+Druid save with both fingers empty verifies the initial ring power
+trial's restoration and one successful wear.
 
 The additional local evidence in #195 includes extracted donor
 comparisons of the scoring contributions, temporary logging of full

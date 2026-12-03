@@ -65,6 +65,7 @@ ENTRIES = (
     "glyph_flow_check", "glyph_center", "glyph_rim", "glyph_methods",
     "local_direction", "local_shop_entry", "shoot_scoot_check",
     "detection_eligibility", "detection_order", "detection_needed", "detection_sources",
+    "ring_check", "ring_swap", "ring_score",
     "room_light_check", "room_light_scan", "room_light_sources",
     "light_upkeep", "beam_rays", "beam_bounds", "beam_allowed", "beam_sources",
     "monster_dig_check", "monster_dig_sources", "monster_dig_placements", "monster_dig_rank", "monster_dig_range",
@@ -86,12 +87,12 @@ SAVED_COVERAGE = frozenset({
     "buff_order", "resistance_activation_order", "buff_failure", "buff_preference", "buff_result",
     "monster_aim_sources", "monster_aim_offsets",
     "monster_dig_sources", "monster_dig_placements", "monster_dig_rank", "monster_dig_range",
-    "beam_sources", "dark_clumsy", "terrain_flow_rock", "terrain_flow_plan", "recovery_flow_shapes", "recovery_flow_radius",
+    "ring_swap", "beam_sources", "dark_clumsy", "terrain_flow_rock", "terrain_flow_plan", "recovery_flow_shapes", "recovery_flow_radius",
     "secret_door_evidence", "secret_door_value", "secret_door_count", "local_shop_entry", "shoot_scoot_check",
 })
 TWITCHY_COVERAGE = ("twitchy_methods", "twitchy_draw", "twitchy_cell", "twitchy_move")
 GLYPH_COVERAGE = ("glyph_flow_check", "glyph_center", "glyph_rim", "glyph_methods")
-OPTIONAL_DUNGEON_COVERAGE = frozenset({"money_rest", "money_movement", "excavation_plan", *TWITCHY_COVERAGE, *GLYPH_COVERAGE})
+OPTIONAL_DUNGEON_COVERAGE = frozenset({"money_rest", "money_movement", "excavation_plan", "ring_score", *TWITCHY_COVERAGE, *GLYPH_COVERAGE})
 FORMULA_COVERAGE = frozenset({"formula_adjustments", "book_power"})
 MONEY_COVERAGE = frozenset({"money_rest", "money_movement"})
 ZOO_COVERAGE = frozenset({"back_away_tie", "town_departure", "stair_scumming", "bravery_fallback",
@@ -422,6 +423,7 @@ def effect_receipt(path, policy_calls):
                            "secret_door_flow_attempt", "secret_door_flow_commit", "secret_door_search",
                            "twitchy_direction", "twitchy_keys", "twitchy_rest", "twitchy_move",
                            "glyph_created", "glyph_flow_attempt", "glyph_flow_commit", "shop_reentry",
+                           "ring_trial", "ring_swap_trial", "ring_change_Loose", "ring_change_Tight", "ring_change_Wear",
                            "room_lighting_WizardLight", "room_lighting_Light", "room_lighting_Darkness",
                            "panel_detection_General", "panel_detection_Monsters", "panel_detection_TrapsDoorsStairs",
                            "panel_detection_Traps", "panel_detection_Doors", "panel_detection_Walls", "panel_detection_Objects",
@@ -724,6 +726,18 @@ def effect_receipt(path, policy_calls):
                         or move[0]["step"] != move[2]["step"]):
                     raise ValueError(f"{path}: invalid caution movement effect order")
                 counts[kind] += 1
+            elif kind == "ring_trial":
+                if event.get("pack_restored") is not True or event.get("loose_empty") is not True:
+                    raise ValueError(f"{path}: initial ring trial left changed inventory")
+                counts[kind] += 1
+            elif kind == "ring_swap_trial":
+                if event.get("right_restored") is not True or event.get("hole_empty") is not True:
+                    raise ValueError(f"{path}: ring swap trial left changed inventory")
+                counts[kind] += 1
+            elif kind == "ring_change":
+                if event.get("queue_matches") is not True:
+                    raise ValueError(f"{path}: invalid selected ring queue")
+                counts[f"ring_change_{event['change']}"] += 1
             elif kind == "room_lighting":
                 counts[f"room_lighting_{event['action']}"] += 1
             elif kind == "panel_detection":
