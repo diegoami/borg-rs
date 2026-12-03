@@ -973,6 +973,28 @@ def coverage_entries(*, saved=False, zoo=False):
                  and (zoo or entry not in ZOO_COVERAGE))
 
 
+PANEL_DETECTION_NOTES = {
+    "General": b"# Checking for traps, doors, and evil.",
+    "Monsters": b"# Checking for monsters.",
+    "TrapsDoorsStairs": b"# Checking for traps, doors & stairs.",
+    "Traps": b"# Checking for traps.",
+    "Doors": b"# Checking for doors.",
+    "Walls": b"# Checking for walls.",
+    "Objects": b"# Checking for objects.",
+}
+
+
+def check_panel_detection(path, counts):
+    notes = Counter(
+        line.split(b" ", 3)[-1]
+        for line in path.read_bytes().splitlines()
+        if not line.startswith(b"0 0 ") and b" # Checking for " in line
+    )
+    for detection, note in PANEL_DETECTION_NOTES.items():
+        if notes[note] != counts[f"panel_detection_{detection}"]:
+            raise ValueError(f"{path}: expected one panel detection effect per {detection} note")
+
+
 def comparison(paths, builds, diff, output, outcomes, planned_cells, required_entries=ENTRIES,
                *, required_effects=()):
     failures, pairs = [], []
@@ -999,6 +1021,7 @@ def comparison(paths, builds, diff, output, outcomes, planned_cells, required_en
                 else:
                     counts = receipt(directory / "track-r.json", arm)
                     effects = effect_receipt(directory / EFFECTS_LOG, counts)
+                    check_panel_detection(directory / "messages.log", effects["counts"])
                     if {"junk_command", "removal_trial", "recharge_staff", "maintenance_Identify", "buff_selected", "floor_item_Collect", "stair_prep_selected", "monster_pursuit_flow", "monster_aim_flow", "monster_dig_corridor", "dark_flow_commit", "terrain_flow_Vein", "terrain_flow_Vault", "recovery_flow_commit", "secret_door_flow_commit", "secret_door_search", "shop_reentry"}.intersection(required_effects):
                         messages = (directory / "messages.log").read_bytes()
                     if "wear_recharge_Rest" in required_effects or "wear_recharge_WearAndRest" in required_effects:

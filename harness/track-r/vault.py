@@ -6,6 +6,7 @@ import json
 import os
 import subprocess
 
+from attack_profiles import compare_attack_profiles
 from check import ARMS, Build, GLYPH_COVERAGE, TWITCHY_COVERAGE, comparison, git, read_id, sha
 
 
@@ -148,6 +149,9 @@ def install_fixture(root):
     if s.count(anchor) != 1:
         raise ValueError(f"{p}: missing or ambiguous fixture health initialization")
     s = s.replace(anchor, '''    player->chp = getenv("BORG_TRACK_R_QUESTOR_FIXTURE") ? 550 : player->mhp;
+    if (getenv("BORG_TRACK_R_CHEAP_HEAL_FIXTURE")) {
+        player->chp = player->mhp / 5;
+    }
     if (getenv("BORG_TRACK_R_BLEEDING_FIXTURE")) {
         player->chp = player->mhp - 1;
         player_set_timed(player, TMD_CUT, 20, false, false);
@@ -276,6 +280,15 @@ def install_fixture(root):
             let result = crate::borg_fight_attack::borg_calculate_attack_effectiveness(st, BF_SPELL_TRANCE as i32);
             eprintln!("area-spell-control-result: {result}");
             return true;
+        }
+    }
+    if std::env::var_os("BORG_TRACK_R_CHEAP_HEAL_FIXTURE").is_some() {
+        use std::sync::atomic::{AtomicBool, Ordering};
+        static CHEAP_HEAL_ATTEMPTED: AtomicBool = AtomicBool::new(false);
+        if st.borg.tr(BI_CDEPTH) != 0 && !CHEAP_HEAL_ATTEMPTED.swap(true, Ordering::Relaxed) {
+            let result = crate::borg_recover::borg_recover(st);
+            eprintln!("cheap-heal-control-result: {result}");
+            if result { return true; }
         }
     }
     if std::env::var_os("BORG_TRACK_R_BLEEDING_FIXTURE").is_some() {
@@ -504,7 +517,7 @@ def instrument(build, output):
     return replace(build, build_id=identity)
 
 
-def run_fixture(build, output, mode, turns, flags, *options, save_root=None, twitchy=None, glyph=None, light=None, ring=False, targeted_escape=False, bailout=False, hunger=False, questor=False, bleeding=False, area_spell=False, destruction=False, morgoth_defence=False, seed=721):
+def run_fixture(build, output, mode, turns, flags, *options, save_root=None, twitchy=None, glyph=None, light=None, ring=False, targeted_escape=False, bailout=False, hunger=False, questor=False, bleeding=False, area_spell=False, destruction=False, morgoth_defence=False, cheap_heal=False, seed=721):
     env = {
         "PATH": os.environ["PATH"], "BORG_IMPL": "rust", "BORG_SHADOW": mode,
         "BORG_TRACK_R_VAULT_FIXTURE": "1", "RUN_TIMEOUT_SECONDS": "120",
@@ -546,9 +559,12 @@ def run_fixture(build, output, mode, turns, flags, *options, save_root=None, twi
     if morgoth_defence:
         del env["BORG_TRACK_R_VAULT_FIXTURE"]
         env["BORG_TRACK_R_MORGOTH_DEFENCE_FIXTURE"] = "1"
+    if cheap_heal:
+        del env["BORG_TRACK_R_VAULT_FIXTURE"]
+        env["BORG_TRACK_R_CHEAP_HEAL_FIXTURE"] = "1"
     if save_root:
         env["SAVE_ROOT"] = str(save_root)
-    cls = "0" if bailout or hunger or questor or bleeding else "1" if targeted_escape or morgoth_defence else "3" if destruction else "2"
+    cls = "0" if bailout or hunger or questor or bleeding else "1" if targeted_escape or morgoth_defence else "3" if destruction or cheap_heal else "2"
     subprocess.run([build.source / "harness/run.sh", output, str(seed), "0", cls,
                     str(turns), flags, "--", *options], env=env, check=True)
     process = json.loads((output / "process.json").read_text())
@@ -561,6 +577,14 @@ def run_fixture(build, output, mode, turns, flags, *options, save_root=None, twi
 
 
 def vault_control(builds, output, diff):
+    profiles = compare_attack_profiles(builds["native"].source, builds["check"].source)
+    (output / "attack-profiles.json").write_text(json.dumps({
+        "donor": builds["native"].identity["port_commit"],
+        "candidate": builds["check"].identity["port_commit"],
+        "matched": profiles,
+    }, indent=2) + "\n")
+    print(f"Fixed attack profiles match the staged donor: {profiles}", flush=True)
+
     native = instrument(builds["native"], output / "donor-build")
     candidate = instrument(builds["check"], output / "candidate-build")
     builds = {"native": native, "check": candidate, "switch": candidate}
@@ -601,10 +625,11 @@ def vault_control(builds, output, diff):
     hunger = hunger_control(builds, output / "hunger", diff)
     questor = questor_control(builds, output / "questor", diff)
     bleeding = bleeding_control(builds, output / "bleeding", diff)
+    cheap_heal = cheap_heal_control(builds, output / "cheap-heal", diff)
     area_spell = area_spell_control(builds, output / "area-spell", diff)
     destruction = destruction_control(builds, output / "destruction", diff)
     morgoth_defence = morgoth_defence_control(builds, output / "morgoth-defence", diff)
-    return morgoth_defence and destruction and area_spell and bleeding and questor and hunger and bailout and escape and ring and light and glyph and twitchy and vault
+    return morgoth_defence and destruction and area_spell and cheap_heal and bleeding and questor and hunger and bailout and escape and ring and light and glyph and twitchy and vault
 
 
 def twitchy_controls(builds, output, diff, origin, start, save_hash):
@@ -904,6 +929,46 @@ def bleeding_control(builds, output, diff):
     return comparison(paths, builds, diff, output, outcomes, len(ARMS),
                       ("combat_injury_check", "combat_injury_recipe"),
                       required_effects=("bleeding_treatment_roll",))
+
+
+def cheap_heal_control(builds, output, diff):
+    origin = output / "origin"
+    start = run_fixture(builds["native"], origin, "off", 1000, "menu,living-save", "-make-fixture", "1",
+                        cheap_heal=True)
+    if start["stop_reason"] != "fixture" or start["dead"] or start["depth"] != 1 or start["hp"] != start["max_hp"] // 5:
+        raise ValueError("cheap-heal control did not create its wounded Priest save")
+    save_hash = sha(origin / "final.save")
+    (origin / "save-sha256.txt").write_text(save_hash + "\n")
+
+    name = "cheap-heal"
+    paths = {name: {arm: output / arm for arm in ARMS}}
+    outcomes = {name: {}}
+    for arm, directory in paths[name].items():
+        result = run_fixture(
+            builds[arm], directory, "off" if arm == "native" else arm, 5000,
+            "menu,keep-load-rng,save=final.save,key-limit=4", "-exact-turns",
+            save_root=origin, cheap_heal=True,
+        )
+        notes = [
+            line.split(b" ", 3)[-1]
+            for line in (directory / "messages.log").read_bytes().splitlines()
+            if not line.startswith(b"0 0 ")
+        ]
+        stderr = (directory / "stderr.log").read_bytes()
+        if (result.get("loaded") is not True or result["loaded_turn"] != start["game_turns"]
+                or result.get("exact_turns") is not True or result["stop_reason"] != "keys"
+                or result["keys"] != 4
+                or read_id(directory / "config.txt").get("save_sha256") != save_hash
+                or stderr.count(b"cheap-heal-control-result: true\n") != 1
+                or notes.count(b"# heal damage (recovering)") != 1
+                or sum(note.startswith(b"# Activating item Elfstone ") for note in notes) != 1
+                or notes.count(b"You activate it.") != 1 or result["hp"] <= start["hp"]):
+            raise ValueError(f"{arm}: expected one cheap healing activation and its exact donor note")
+        outcomes[name][arm] = "completion"
+    return comparison(paths, builds, diff, output, outcomes, len(ARMS),
+                      ("recovery_roll", "cheap_recovery", "recovery_cure_gate"))
+
+
 
 def area_spell_control(builds, output, diff):
     origin = output / "origin"

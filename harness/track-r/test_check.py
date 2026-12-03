@@ -8,7 +8,7 @@ from types import SimpleNamespace
 import unittest
 
 from check import (ARMS, DUNGEON_PHASE_ACTIONS, EFFECTS_LOG, ENTRIES, SAVED_EFFECTS, STREAMS, Build, comparison,
-                   coverage_entries, cure_receipt, missing_escape_stages, saved_outcome, zoo_paths)
+                   check_panel_detection, coverage_entries, cure_receipt, missing_escape_stages, saved_outcome, zoo_paths)
 
 
 class GateTests(unittest.TestCase):
@@ -206,6 +206,20 @@ class GateTests(unittest.TestCase):
             return comparison({"1": self.dirs}, self.builds, diff, self.output,
                               self.outcomes, planned_cells, required,
                               required_effects=SAVED_EFFECTS if require_saved else ())
+
+    def test_panel_detection_counts_one_live_note_per_effect(self):
+        path = self.output / "panel-messages.log"
+        path.write_bytes(b"0 0 0 # Checking for monsters.\n7 9 0 # Checking for monsters.\n")
+        counts = dict.fromkeys(
+            (f"panel_detection_{kind}" for kind in
+             ("General", "Monsters", "TrapsDoorsStairs", "Traps", "Doors", "Walls", "Objects")),
+            0,
+        )
+        counts["panel_detection_Monsters"] = 1
+        check_panel_detection(path, counts)
+        counts["panel_detection_Monsters"] = 2
+        with self.assertRaisesRegex(ValueError, "one panel detection effect per Monsters note"):
+            check_panel_detection(path, counts)
 
     def test_valid(self):
         self.assertTrue(self.gate())

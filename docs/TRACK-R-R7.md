@@ -94,7 +94,7 @@ and its execution. [R6 issue and pinned replay](https://github.com/diegoami/borg
 | `borg_flow_old`, `select_step`, terrain paths in `borg_play_step` | `navigation.rs` retains flow ties. `flow_terrain.rs` governs progress, corridor arrival, dig thresholds, door selection and vetoes, and ordered melting methods. | The adapter keeps geometry and danger observations, one draw at each original site, terrain queries and queues, and goal and cache writes. |
 | Early `borg_caution` lifecycle | `caution_lifecycle.rs` governs danger states, the Morgoth bailout, excessive escapes, pending Recall rest and preparation, and restock and danger-driven leaving. | The adapter retains ordered rest, preparedness and danger queries, including the repeated restock reason query, and applies the selected notes, flags and commands. |
 | `borg_caution` movement, light and starvation | `caution_travel.rs` owns stair planning, first nearest free stair, and use, local survival choices, food and mana source order, and the thresholds for desperate stairs, strategic retreat and back-away. | The adapter keeps the forced-descent option, vault and terrain queries, preparation before descent, goal writes and first successful escape. |
-| Consumer build retreat and fleeing | `caution_travel.rs` covers the exception for exactly one fresh, adjacent enemy that a single blow kills and the strict danger-versus-HP gate for healing while fleeing. | The original build gate and order of race, age, distance and damage probes remain in the adapter. The vanilla replay does not exercise the consumer-only outcomes. |
+| Consumer build retreat and fleeing | `caution_travel.rs` covers the exception for exactly one fresh, adjacent enemy that a single blow kills and the strict danger-versus-HP gate for healing while fleeing. | The adapter retains the build gate and the order of race, age, distance and damage probes. The focused Rust test exercises the pure predicates. Consumer adapter, dispatch and replay evidence belongs to #193. |
 | Late `borg_caution` cures, flight and Recall | `late_caution.rs` governs confusion and fear cures, low-health and bleeding flight, reserve healing, Recall and unknown-item order. | The adapter reads traits, draws each eligible RNG value once and executes the first available source. |
 | `borg_heal` treatment ladder | `healing_ladder.rs` governs wound bands, post-heal danger and benefit cutoffs, reserve eligibility, and the method order for each band. | The adapter reads live health for each band, keeps the priest and endgame supply hold in its original place, runs the first available method, and preserves duplicate rod and potion attempts where reachable. |
 | Combat wound and reserve guards | `healing_ladder.rs` covers healing rod failure, admission for missing HP and urgent conditions, deferral, and the questor reserves. | The adapter reads device failure only after finding a rod slot, reads status and class at their original gates, and keeps the shared healing draw intact. |
@@ -141,9 +141,10 @@ and its execution. [R6 issue and pinned replay](https://github.com/diegoami/borg
 
 `borg_calculate_defense_effectiveness` visits the following donor choices in
 numeric `BD_*` order. `combat.rs` ranks the returned signed scores, retaining
-the first strict maximum. The adapter temporarily sets the simulation flag,
-preserves the resistance refresh early exit, and invokes the selected branch
-once in execution mode. The world and command effects are tracked in #193.
+the first strict maximum. The adapter sets the simulation flag before the
+scan and preserves the donor's resistance refresh early exit, which leaves
+it set. The normal selected branch runs once in execution mode. The world
+and command effects are tracked in #193.
 
 | Dispatcher arms | Typed family |
 | --- | --- |
@@ -196,7 +197,7 @@ opt-in formula starts, and one start each for town money scumming,
 live town, disabled stores, dungeon trip planning, reserve purchases, and
 learning purchases. It runs eighteen
 Zoo starts at each of the 100,000 and 300,000 turn caps. The same workflow
-requires the seventeen constructed controls listed below. The Zoo catalogue is
+requires the eighteen constructed controls listed below. The Zoo catalogue is
 `207efe2eddf6ea6fb6bf487dd87f08333222d502`. Each suite compares native
 Rust against candidate `check` and `switch`, with exact gameplay
 streams and identical ordered effects between candidate modes. Runnable
@@ -224,7 +225,10 @@ starts from one common living save and verifies the transition to
 depth 99 in each arm. A weak Warrior save verifies one successful meal
 through the caution path in all three arms. A wounded depth-100 save
 verifies a single questor healing potion and the resulting HP gain. A
-bleeding Warrior save verifies one conditional roll and one treatment. The
+bleeding Warrior save verifies one conditional roll and one treatment. A
+wounded Priest save verifies one healing activation through ordinary
+recovery and the exact donor note. Heavy stun and experience restoration
+remain candidates for focused execution controls in #193. The
 Trance Druid save verifies the signed score and one selected spell cast.
 The Destruction Priest save verifies the projection and committed score
 and one selected Word of Destruction cast after a Banish Evil projection.
@@ -238,7 +242,10 @@ scores, and preparedness and restock controls. Hosted receipts compare
 typed decisions with the native candidate implementations and compare
 gameplay across both candidate modes and the pinned Rust donor. The
 activation scorer retains the pinned donor table for the per-call
-comparison. An audit invocation count establishes that the decision
+comparison. The fixed attack profile check compares 100 device profiles,
+seven spells and ten ordered breath profiles with the pinned Rust donor
+source. Panel detection receipts require one recorded effect per live note
+of each kind. An audit invocation count establishes that the decision
 was reached. Branch and effect coverage require separate evidence.
 
 Independently review the named candidate's signed arithmetic, setup and
