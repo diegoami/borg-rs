@@ -171,3 +171,37 @@ fn object_memory_forgets_occupied_or_hallucinated_objects_before_reading_age() {
     assert_eq!(ObjectMemory::observe(false, || false, || 1999), ObjectMemory::Retain);
     assert_eq!(ObjectMemory::observe(false, || false, || 2000), ObjectMemory::Expire);
 }
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum RuneKnowledge {
+    Known,
+    Unknown,
+}
+
+impl RuneKnowledge {
+    pub(crate) fn observe(
+        identified: bool,
+        needs_identification: bool,
+        inscription: impl FnOnce() -> Vec<u8>,
+    ) -> Self {
+        if identified {
+            Self::Known
+        } else if needs_identification || inscription().windows(4).any(|part| part == b"{??}") {
+            Self::Unknown
+        } else {
+            Self::Known
+        }
+    }
+}
+
+#[cfg(test)]
+#[test]
+fn rune_knowledge_reads_inscription_only_without_an_explicit_fact() {
+    assert_eq!(RuneKnowledge::observe(true, true, || panic!("inscription read")), RuneKnowledge::Known);
+    assert_eq!(RuneKnowledge::observe(false, true, || panic!("inscription read")), RuneKnowledge::Unknown);
+    assert_eq!(
+        RuneKnowledge::observe(false, false, || b"magic {??} x".to_vec()),
+        RuneKnowledge::Unknown,
+    );
+    assert_eq!(RuneKnowledge::observe(false, false, || b"{?}".to_vec()), RuneKnowledge::Known);
+}
