@@ -727,7 +727,7 @@ fn dungeon_destroy_floor(st: &mut BorgState) -> bool {
 
 fn dungeon_viewing_delay(st: &mut BorgState) -> bool {
     /* add a short pause to slow the borg down for viewing */
-    let delay = i32::from(engine::player_delay_factor());
+    let delay = i32::from(st.game.delay_factor);
     let cfg_delay = st.cfg(BORG_DELAY_FACTOR);
     let msec = (delay * delay).wrapping_add(cfg_delay.wrapping_mul(cfg_delay));
     engine::term_xtra(TERM_XTRA_DELAY, msec);

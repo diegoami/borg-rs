@@ -494,7 +494,7 @@ pub fn borg_spell_okay_as(st: &BorgState, me: &Me, spell: borg_spells) -> bool {
     let as_ = &st.magic.magics[spell_num as usize];
 
     // Dark
-    if engine::no_light() {
+    if st.game.no_light() {
         return false;
     }
 

@@ -22,7 +22,6 @@ use crate::borg_headers::borg_trait_h::{
 };
 use crate::headers::list_tvals_h::{TV_POTION, TV_SCROLL};
 use crate::state::BorgState;
-use crate::engine;
 
 /// `borg_buy_strategy_default = 0`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -169,7 +168,7 @@ pub fn is_learning_candidate_kind(st: &BorgState, item: &borg_item, aware: bool)
 /// records the real kind index; the engine changes `kind->aware` after the
 /// purchase, which makes the next copy ineligible.
 pub fn is_learning_candidate(st: &BorgState, item: &borg_item) -> bool {
-    is_learning_candidate_kind(st, item, engine::kind_aware(item.kind as usize))
+    is_learning_candidate_kind(st, item, st.game.kind_aware(item.kind as usize))
 }
 
 /// An item counted toward, and therefore retained for, the #410 reserve.

@@ -41,9 +41,84 @@ pub struct GameView {
     /// of each spell of the player's class, by spell index.
     pub kind_dice: Vec<(usize, Vec<crate::knowledge::RandomValue>)>,
     pub spell_dice: Vec<Vec<crate::knowledge::RandomValue>>,
+    /// `k_info[kidx].aware`, by kidx
+    pub kind_aware: Vec<bool>,
+    /// `player_has_temporary_brand(player, i)` for `i < brand_max`, and
+    /// `player_has_temporary_slay(player, i)` for `i < slay_max`
+    pub temporary_brands: Vec<bool>,
+    pub temporary_slays: Vec<bool>,
+    /// `player->upkeep->arena_level` (false without upkeep)
+    pub arena_level: bool,
+    /// `player_is_shapechanged(player)`
+    pub shapechanged: bool,
+    /// `player->opts.delay_factor`
+    pub delay_factor: u8,
+    /// `player->died_from`, `player->full_name` (bytes up to the NUL)
+    pub died_from: Vec<u8>,
+    pub full_name: Vec<u8>,
+    /// The player fields borg-trait.c reads (`None` before the player is
+    /// set up)
+    pub notice: Option<PlayerNotice>,
+    /// `no_light(player)`, read while there is a level
+    pub no_light: Option<bool>,
 }
 
+/// The player fields that borg-trait.c reads (`borg_notice_player`,
+/// `borg_notice_equipment`), copied.
+#[derive(Clone, Copy, Debug)]
+pub struct PlayerNotice {
+    pub lev: i16,
+    pub max_lev: i16,
+    pub total_winner: u16,
+    pub exp: i32,
+    pub max_exp: i32,
+    pub depth: i16,
+    pub max_depth: i16,
+    pub au: i32,
+    pub word_recall: i16,
+    pub chp: i16,
+    pub mhp: i16,
+    pub csp: i16,
+    pub msp: i16,
+    pub stat_cur: [i16; 5],
+    pub stat_max: [i16; 5],
+    /// `player->player_hp` (hit points per level)
+    pub player_hp: [i16; 50],
+    /// `player->upkeep->new_spells`
+    pub new_spells: i32,
+    /// `player->obj_k->modifiers` (the modifier runes the player knows)
+    pub obj_k_modifiers: [i16; 16],
+}
+
+
 impl GameView {
+    /// `k_info[kidx].aware` (panics out of range).
+    pub fn kind_aware(&self, kidx: usize) -> bool {
+        assert!(kidx < self.kind_aware.len(), "object kind {kidx} out of range");
+        self.kind_aware[kidx]
+    }
+
+    /// `player_has_temporary_brand(player, idx)`: a timed effect with this
+    /// temporary brand is on (false for an index no brand has).
+    pub fn has_temporary_brand(&self, idx: i32) -> bool {
+        usize::try_from(idx).ok().and_then(|i| self.temporary_brands.get(i)).copied().unwrap_or(false)
+    }
+
+    /// `player_has_temporary_slay(player, idx)`.
+    pub fn has_temporary_slay(&self, idx: i32) -> bool {
+        usize::try_from(idx).ok().and_then(|i| self.temporary_slays.get(i)).copied().unwrap_or(false)
+    }
+
+    /// The player fields borg-trait.c reads.
+    pub fn notice(&self) -> PlayerNotice {
+        self.notice.expect("player not set up")
+    }
+
+    /// `no_light(player)`: the player's grid is not seen.
+    pub fn no_light(&self) -> bool {
+        self.no_light.expect("borg-rs: no current level")
+    }
+
     /// The player's race (`player->race`).
     pub fn race(&self) -> &'static crate::knowledge::PlayerRace {
         crate::knowledge::player_race(self.race.expect("borg-rs: the player has no race"))

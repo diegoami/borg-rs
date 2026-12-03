@@ -77,7 +77,6 @@ use crate::headers::player_h::{
     SKILL_SEARCH, SKILL_STEALTH, SKILL_TO_HIT_BOW, SKILL_TO_HIT_MELEE, SKILL_TO_HIT_THROW,
     STAT_MAX,
 };
-use crate::engine;
 use crate::state::BorgState;
 
 const CLASS_NECROMANCER: i32 = 4;
@@ -1030,7 +1029,7 @@ fn level_skill_as(st: &BorgState, me: &Me, s: u32) -> i32 {
 fn borg_notice_equipment(st: &BorgState, kit: &mut Kit) {
     let rb = st.game.race();
     let cb = st.game.class();
-    let p = engine::player_notice();
+    let p = st.game.notice();
 
     let mut extra_shots = 0i32;
     let mut extra_might = 0i32;
@@ -2986,7 +2985,7 @@ pub fn borg_notice_into(st: &mut BorgState, kit: &mut Kit, notice_swap: bool) {
 /// Update the Borg based on the current player values
 /// (`borg_notice_player`).
 pub fn borg_notice_player_into(st: &BorgState, kit: &mut Kit) {
-    let p = engine::player_notice();
+    let p = st.game.notice();
     let timed = |i: u32| i32::from(st.game.timed(i));
     let (food_weak, food_hungry, food_full, food_max) = crate::knowledge::py_food_levels();
 

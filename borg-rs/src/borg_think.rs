@@ -114,13 +114,13 @@ fn borg_check_save(st: &mut BorgState) -> bool {
 
         /* Create a scum file */
         if st.borg.tr(BI_CLEVEL) >= st.cfg(BORG_DUMP_LEVEL)
-            || engine::player_died_from().windows(10).any(|w| w == b"starvation")
+            || st.game.died_from.windows(10).any(|w| w == b"starvation")
         {
             st.think.sv_savefile.copy_from_slice(&engine::savefile());
 
             /* Process the player name (`svSavefile2`) */
             let mut name: Vec<u8> = Vec::new();
-            for mut c in engine::player_full_name() {
+            for mut c in st.game.full_name.clone() {
                 /* No control characters */
                 if c_iscntrl(c) {
                     /* Illegal characters (`%02X` of the signed char) */
@@ -240,7 +240,7 @@ fn think_cheat_spells(st: &mut BorgState) -> bool {
 
 fn think_revert_shape(st: &mut BorgState) -> bool {
     /* Always revert shapechanged players to normal form. */
-    if engine::player_is_shapechanged() {
+    if st.game.shapechanged {
         /* it looks like throw is a good command that checks */
         /* your form without a prerequisite check */
         borg_execute(st, Command::RevertShape);

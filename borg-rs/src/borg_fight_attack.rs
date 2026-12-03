@@ -719,7 +719,7 @@ fn borg_attack_aux_thrust_score(st: &BorgState, _sc: &mut FightScratch) -> Optio
 /// The best brand/slay multiplier of an object (or of the player's
 /// temporary brands and slays for an empty slot) against a race
 /// (`borg_best_mult`, adapted from player_attack.c make_ranged_shot()).
-fn borg_best_mult(obj: &borg_item, r_idx: u16) -> i32 {
+fn borg_best_mult(game: &crate::game_view::GameView, obj: &borg_item, r_idx: u16) -> i32 {
     let flags = &crate::knowledge::race(usize::from(r_idx)).flags;
     let mut max_mult = 1;
 
@@ -733,7 +733,7 @@ fn borg_best_mult(obj: &borg_item, r_idx: u16) -> i32 {
             }
         } else {
             /* Temporary brand */
-            if !engine::player_has_temporary_brand(i) {
+            if !game.has_temporary_brand(i) {
                 continue;
             }
         }
@@ -758,7 +758,7 @@ fn borg_best_mult(obj: &borg_item, r_idx: u16) -> i32 {
             }
         } else {
             /* Temporary slay */
-            if !engine::player_has_temporary_slay(i) {
+            if !game.has_temporary_slay(i) {
                 continue;
             }
         }
@@ -893,8 +893,8 @@ fn borg_launch_damage_one(st: &BorgState, sc: &mut FightScratch, i: i32, mut dam
         BORG_ATTACK_MISSILE => {}
 
         BORG_ATTACK_ARROW => {
-            let mut mult = borg_best_mult(&bow, r);
-            mult = mult.max(borg_best_mult(&ammo, r));
+            let mut mult = borg_best_mult(&st.game, &bow, r);
+            mult = mult.max(borg_best_mult(&st.game, &ammo, r));
             dam *= mult;
             /* don't point blank non-uniques */
             if cur_dis == 1 && !rf(r, RF_UNIQUE) {
@@ -1590,13 +1590,13 @@ fn borg_launch_destroy_stuff(st: &BorgState, ag: &BorgGrid, typ: i32) -> i32 {
     match typ as u32 {
         BORG_ATTACK_ACID => {
             /* rings/boots cost extra (might be speed!) */
-            if k_ptr.tval == TV_BOOTS as i32 && !engine::kind_aware(take.kidx as usize) {
+            if k_ptr.tval == TV_BOOTS as i32 && !st.game.kind_aware(take.kidx as usize) {
                 return 20;
             }
         }
         BORG_ATTACK_ELEC => {
             /* rings/boots cost extra (might be speed!) */
-            if k_ptr.tval == TV_RING as i32 && !engine::kind_aware(take.kidx as usize) {
+            if k_ptr.tval == TV_RING as i32 && !st.game.kind_aware(take.kidx as usize) {
                 return 20;
             }
             if k_ptr.tval == TV_RING as i32 && k_ptr.sval == iv.sv_ring_speed {
@@ -1605,7 +1605,7 @@ fn borg_launch_destroy_stuff(st: &BorgState, ag: &BorgGrid, typ: i32) -> i32 {
         }
         BORG_ATTACK_FIRE => {
             /* rings/boots cost extra (might be speed!) */
-            if k_ptr.tval == TV_BOOTS as i32 && !engine::kind_aware(take.kidx as usize) {
+            if k_ptr.tval == TV_BOOTS as i32 && !st.game.kind_aware(take.kidx as usize) {
                 return 20;
             }
         }
@@ -1613,7 +1613,7 @@ fn borg_launch_destroy_stuff(st: &BorgState, ag: &BorgGrid, typ: i32) -> i32 {
             if k_ptr.tval == TV_POTION as i32 {
                 let need = &st.borg.need_statgain;
                 /* Extra penalty for cool potions */
-                if !engine::kind_aware(take.kidx as usize)
+                if !st.game.kind_aware(take.kidx as usize)
                     || k_ptr.sval == iv.sv_potion_healing
                     || k_ptr.sval == iv.sv_potion_star_healing
                     || k_ptr.sval == iv.sv_potion_life
