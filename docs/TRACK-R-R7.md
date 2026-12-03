@@ -103,10 +103,11 @@ the full reachable route and rejects a legacy policy callback.
 ## Replay and review
 
 The review pull request records the full candidate SHA, its tree and the
-hosted runs. The gate uses four fresh starts, six saved starts, two
-opt-in formula starts, one opt-in town money-scumming start, one constructed vault start, and eighteen
-Zoo starts at each of the 100,000 and 300,000 turn caps. All lanes are
-required for every run of the workflow. The Zoo catalogue is
+hosted runs. The gate uses four fresh starts, nine saved starts, two
+opt-in formula starts, and one start each for town money scumming,
+live town, disabled stores, and dungeon trip planning. It runs eighteen
+Zoo starts at each of the 100,000 and 300,000 turn caps. The same workflow
+requires the eleven constructed controls listed below. The Zoo catalogue is
 `207efe2eddf6ea6fb6bf487dd87f08333222d502`. Each suite compares native
 Rust against candidate `check` and `switch`, with exact gameplay
 streams and identical ordered effects between candidate modes. Runnable
@@ -128,7 +129,10 @@ verifies the selected two-key queue in both candidate modes. A separate
 Druid save with both fingers empty verifies the initial ring power
 trial's restoration and one successful wear. A Mage save verifies the
 Dimension Door target, the confirmation key, and the engine landing at
-the selected grid.
+the selected grid. The remaining controls exercise two twitchy paths,
+three glyph paths, and a successful escape from depth 100. The escape
+starts from one common living save and verifies the transition to
+depth 99 in each arm.
 
 The additional local evidence in #195 includes extracted donor
 comparisons of the scoring contributions, temporary logging of full

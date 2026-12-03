@@ -19,7 +19,13 @@ def install_fixture(root):
     anchor = '\t/* Sauron must be dead for the depth-100 quest to be reachable. */'
     if s.count(anchor) != 1:
         raise ValueError(f"{p}: missing or ambiguous fixture insertion point")
-    s = s.replace(anchor, '''    if (getenv("BORG_TRACK_R_RING_FIXTURE")) {
+    s = s.replace(anchor, '''    if (getenv("BORG_TRACK_R_BAILOUT_FIXTURE")) {
+        struct object *scroll = object_new();
+        int sval = lookup_sval(TV_SCROLL, "Teleport Level");
+        object_prep(scroll, lookup_kind(TV_SCROLL, sval), 1, MINIMISE);
+        fixture_carry(scroll, false);
+    }
+    if (getenv("BORG_TRACK_R_RING_FIXTURE")) {
         const char *fingers[] = { "right hand", "left hand" };
         struct object *ring = object_new();
         int sval = lookup_sval(TV_RING, "Speed");
@@ -108,6 +114,24 @@ def install_fixture(root):
     if s.count(anchor) != 1:
         raise ValueError(f"{p}: missing or ambiguous fixture insertion point")
     s = s.replace(anchor, anchor + '''
+    if std::env::var_os("BORG_TRACK_R_BAILOUT_FIXTURE").is_some() {
+        use std::sync::atomic::{AtomicBool, Ordering};
+        static BAILOUT_ATTEMPTED: AtomicBool = AtomicBool::new(false);
+        if st.borg.tr(BI_CDEPTH) == 100 && !BAILOUT_ATTEMPTED.swap(true, Ordering::Relaxed) {
+            let original_entry = st.borg.time.level;
+            let original_ready = st.borg.ready_morgoth;
+            let original_position = st.borg.morgoth_position;
+            st.borg.time.level = st.borg.time.now;
+            st.borg.ready_morgoth = 0;
+            st.borg.morgoth_position = false;
+            let result = crate::borg_caution::borg_caution(st);
+            st.borg.time.level = original_entry;
+            st.borg.ready_morgoth = original_ready;
+            st.borg.morgoth_position = original_position;
+            eprintln!("bailout-control-result: {result}");
+            if result { return true; }
+        }
+    }
     if std::env::var_os("BORG_TRACK_R_TARGETED_ESCAPE_FIXTURE").is_some() {
         use std::sync::atomic::{AtomicBool, Ordering};
         static ESCAPE_ATTEMPTED: AtomicBool = AtomicBool::new(false);
@@ -283,7 +307,7 @@ def instrument(build, output):
     return replace(build, build_id=identity)
 
 
-def run_fixture(build, output, mode, turns, flags, *options, save_root=None, twitchy=None, glyph=None, light=None, ring=False, targeted_escape=False):
+def run_fixture(build, output, mode, turns, flags, *options, save_root=None, twitchy=None, glyph=None, light=None, ring=False, targeted_escape=False, bailout=False):
     env = {
         "PATH": os.environ["PATH"], "BORG_IMPL": "rust", "BORG_SHADOW": mode,
         "BORG_TRACK_R_VAULT_FIXTURE": "1", "RUN_TIMEOUT_SECONDS": "120",
@@ -304,9 +328,13 @@ def run_fixture(build, output, mode, turns, flags, *options, save_root=None, twi
     if targeted_escape:
         del env["BORG_TRACK_R_VAULT_FIXTURE"]
         env["BORG_TRACK_R_TARGETED_ESCAPE_FIXTURE"] = "1"
+    if bailout:
+        del env["BORG_TRACK_R_VAULT_FIXTURE"]
+        env["BORG_TRACK_R_BAILOUT_FIXTURE"] = "1"
     if save_root:
         env["SAVE_ROOT"] = str(save_root)
-    subprocess.run([build.source / "harness/run.sh", output, "721", "0", "1" if targeted_escape else "2",
+    cls = "0" if bailout else "1" if targeted_escape else "2"
+    subprocess.run([build.source / "harness/run.sh", output, "721", "0", cls,
                     str(turns), flags, "--", *options], env=env, check=True)
     process = json.loads((output / "process.json").read_text())
     binary_sha = build.build_id["binary_sha256"]
@@ -354,7 +382,8 @@ def vault_control(builds, output, diff):
     light = light_controls(builds, output / "light", diff)
     ring = ring_control(builds, output / "ring", diff)
     escape = targeted_escape_control(builds, output / "targeted-escape", diff)
-    return escape and ring and light and glyph and twitchy and vault
+    bailout = bailout_control(builds, output / "bailout", diff)
+    return bailout and escape and ring and light and glyph and twitchy and vault
 
 
 def twitchy_controls(builds, output, diff, origin, start, save_hash):
@@ -519,3 +548,38 @@ def targeted_escape_control(builds, output, diff):
         outcomes[name][arm] = "completion"
     return comparison(paths, builds, diff, output, outcomes, len(ARMS), ("targeted_escape_check",),
                       required_effects=("targeted_escape",))
+
+
+def bailout_control(builds, output, diff):
+    origin = output / "origin"
+    start = run_fixture(builds["native"], origin, "off", 1000, "menu,living-save", "-make-fixture", "100",
+                        bailout=True)
+    if start["stop_reason"] != "fixture" or start["dead"] or start["depth"] != 100:
+        raise ValueError("bailout control did not create a living depth-100 save")
+    save_hash = sha(origin / "final.save")
+    (origin / "save-sha256.txt").write_text(save_hash + "\n")
+
+    name = "morgoth-bailout"
+    paths = {name: {arm: output / arm for arm in ARMS}}
+    outcomes = {name: {}}
+    for arm, directory in paths[name].items():
+        result = run_fixture(
+            builds[arm], directory, "off" if arm == "native" else arm, 5000,
+            "menu,keep-load-rng,save=final.save,key-limit=12", "-exact-turns",
+            save_root=origin, bailout=True,
+        )
+        messages = (directory / "messages.log").read_bytes()
+        depths = {line.split()[2] for line in (directory / "state.log").read_bytes().splitlines()}
+        stderr = (directory / "stderr.log").read_bytes()
+        if (result.get("loaded") is not True or result["loaded_turn"] != start["game_turns"]
+                or result.get("exact_turns") is not True or result["stop_reason"] != "keys"
+                or result["keys"] != 12
+                or read_id(directory / "config.txt").get("save_sha256") != save_hash
+                or stderr.count(b"bailout-control-result: true\n") != 1
+                or messages.count(b"# Rising one dlevel (Not ready for Morgoth)") != 1
+                or result["depth"] != 99 or b"d99/100" not in depths):
+            raise ValueError(f"{arm}: expected one successful Morgoth bailout to depth 99 from the common save")
+        outcomes[name][arm] = "completion"
+    return comparison(paths, builds, diff, output, outcomes, len(ARMS),
+                      ("caution_lifecycle_check", "caution_bailout_order"),
+                      required_effects=("caution_lifecycle_bailout",))
