@@ -77,6 +77,8 @@ use crate::track_r::combat::{
     CombatChoice, CombatDomain, CombatSelection, DefenceFailure, DefenceImprovement, DefenceWindow,
     Resistance, ResistancePlan, ResistanceProfile,
 };
+use crate::track_r::defensive_position::{Check as PositionCheck, PanelAxis};
+use crate::track_r::{defensive_panel_direction, defensive_position_check as check_position};
 use crate::track_r::defensive_wards::{Check as WardCheck, Score as WardScore};
 use crate::track_r::{defensive_ward_check as check_ward, defensive_ward_score as score_ward};
 use crate::track_r::effects::{observe_combat_scores, Effect, OrderedPairs};
@@ -2726,54 +2728,56 @@ fn shift_as_precaution(st: &mut BorgState, dir: i32) {
 /// Shift the panel to locate offscreen monsters
 /// (`borg_defend_panel_shift`).
 fn borg_defend_panel_shift(st: &mut BorgState) -> bool {
-    let mut dir = 0;
-
-    let mut panel_num_x = 1;
-    let mut panel_num_y = 1;
-
     let term = engine::term_geometry();
-    let pos_on_panel_x = st.borg.c.x - term.offset_x;
-    let pos_on_panel_y = st.borg.c.y - term.offset_y;
-
-    /* no need */
-    if !st.borg.need_shift_panel && tr(st, BI_CDEPTH) < 70 {
+    let needed = st.borg.need_shift_panel;
+    let depth = tr(st, BI_CDEPTH);
+    if !check_position(PositionCheck::ShiftNeeded { requested: needed, depth }, needed || depth >= 70) {
         return false;
     }
 
-    /* if Morgy is on my panel, dont do it */
-    if tr(st, BI_CDEPTH) == 100
+    let same_panel = depth == 100
         && st.core.w_y == st.borg.mon.morgoth_panel.y
-        && st.core.w_x == st.borg.mon.morgoth_panel.x
-    {
+        && st.core.w_x == st.borg.mon.morgoth_panel.x;
+    if !check_position(PositionCheck::MorgothOffPanel { depth, same_panel }, !same_panel) {
         return false;
     }
 
-    if term.offset_x > borg_panel_wid() {
-        panel_num_x = ((term.offset_x * 2) / borg_panel_wid()) + 1;
+    let horizontal = PanelAxis {
+        offset: term.offset_x,
+        player: st.borg.c.x - term.offset_x,
+        size: borg_panel_wid(),
+        count: st.borg.panels.x,
+    };
+    let vertical = PanelAxis {
+        offset: term.offset_y,
+        player: st.borg.c.y - term.offset_y,
+        size: borg_panel_hgt(),
+        count: st.borg.panels.y,
+    };
+    let panel_num_x = if horizontal.offset > horizontal.size {
+        ((horizontal.offset * 2) / horizontal.size) + 1
+    } else {
+        1
+    };
+    let panel_num_y = if vertical.offset > vertical.size {
+        ((vertical.offset * 2) / vertical.size) + 1
+    } else {
+        1
+    };
+    let mut native = 0;
+    if horizontal.size - horizontal.player < 5 && panel_num_x < horizontal.count {
+        native = 6;
     }
-
-    if term.offset_y > borg_panel_hgt() {
-        panel_num_y = ((term.offset_y * 2) / borg_panel_hgt()) + 1;
+    if horizontal.player < 5 && panel_num_x > 1 {
+        native = 4;
     }
-
-    /* Shift if within 5 spaces of the edge */
-    /* Which direction do we need to move? */
-    /* Shift panel to the right */
-    if (borg_panel_wid() - pos_on_panel_x) < 5 && panel_num_x < st.borg.panels.x {
-        dir = 6;
+    if vertical.size - vertical.player < 5 && panel_num_y < vertical.count {
+        native = 2;
     }
-    /* Shift panel to the left */
-    if pos_on_panel_x < 5 && panel_num_x > 1 {
-        dir = 4;
+    if vertical.player < 5 && panel_num_y > 1 {
+        native = 8;
     }
-    /* Shift panel to the down */
-    if (borg_panel_hgt() - pos_on_panel_y) < 5 && panel_num_y < st.borg.panels.y {
-        dir = 2;
-    }
-    /* Shift panel to the up */
-    if pos_on_panel_y < 5 && panel_num_y > 1 {
-        dir = 8;
-    }
+    let dir = defensive_panel_direction(horizontal, vertical, native);
 
     if dir == 0 {
         return false;
@@ -2795,12 +2799,15 @@ fn borg_defend_panel_shift(st: &mut BorgState) -> bool {
 
     /* check to make sure its appropriate */
     /* Not if I just did one */
-    if st.borg.when_shift_panel != 0
-        && (borg_timer(st, st.borg.when_shift_panel) <= 10
-            || borg_timer(st, st.borg.time.morgoth) <= 10)
-    {
-        /* do nothing */
-        return false;
+    if st.borg.when_shift_panel != 0 {
+        let shift_age = borg_timer(st, st.borg.when_shift_panel);
+        let morgoth_age = if shift_age > 10 { borg_timer(st, st.borg.time.morgoth) } else { 0 };
+        if !check_position(
+            PositionCheck::ShiftCooldown { previous: true, shift_age, morgoth_age },
+            shift_age > 10 && morgoth_age > 10,
+        ) {
+            return false;
+        }
     }
 
     /* if not the first step */
@@ -2838,21 +2845,20 @@ fn borg_defend_panel_shift(st: &mut BorgState) -> bool {
 ///
 /// Only borgs with teleport away and a good attack spell do this routine.
 fn borg_defend_aux_rest(st: &mut BorgState) -> i32 {
-    if !st.borg.morgoth_position
-        && (!st.borg.status.anti_summon || borg_timer(st, st.borg.time.antisummon) >= 50)
-    {
-        return 0;
+    for positioned in [st.borg.morgoth_position, st.borg.near.morgoth] {
+        if !positioned {
+            if !st.borg.status.anti_summon {
+                return 0;
+            }
+            let age = borg_timer(st, st.borg.time.antisummon);
+            if !check_position(PositionCheck::FreshAntisummon(age), age < 50) {
+                return 0;
+            }
+        }
     }
 
-    /* Not if Morgoth is not on this level */
-    if !st.borg.near.morgoth
-        && (!st.borg.status.anti_summon || borg_timer(st, st.borg.time.antisummon) >= 50)
-    {
-        return 0;
-    }
-
-    /* never in town */
-    if tr(st, BI_CDEPTH) == 0 {
+    let depth = tr(st, BI_CDEPTH);
+    if !check_position(PositionCheck::Dungeon(depth), depth != 0) {
         return 0;
     }
 
@@ -2878,21 +2884,26 @@ fn borg_defend_aux_rest(st: &mut BorgState) -> i32 {
         let ax = if x9 > st.borg.c.x { x9 - st.borg.c.x } else { st.borg.c.x - x9 };
         let ay = if y9 > st.borg.c.y { y9 - st.borg.c.y } else { st.borg.c.y - y9 };
 
-        /* Distance */
-        let d = ax.max(ay);
-
-        /* Minimal distance */
-        if d > max_range() {
+        let range = max_range();
+        if !check_position(PositionCheck::ThreatInRange { dx: ax, dy: ay, range }, ax.max(ay) <= range) {
             continue;
         }
 
         /* If I can see Morgoth or a guy with Ranged Attacks, don't rest. */
-        if borg_los(st, st.borg.c.y, st.borg.c.x, kill.pos.y, kill.pos.x)
-            && (u32::from(kill.r_idx) == st.borg.id.morgoth || kill.ranged_attack != 0)
-            && avoid(st) <= tr(st, BI_CURHP)
-        {
-            borg_note(st, "# Not resting. I can see Morgoth or a shooter.");
-            return 0;
+        if borg_los(st, st.borg.c.y, st.borg.c.x, kill.pos.y, kill.pos.x) {
+            let morgoth = u32::from(kill.r_idx) == st.borg.id.morgoth;
+            let ranged = kill.ranged_attack != 0;
+            if morgoth || ranged {
+                let avoidance = avoid(st);
+                let hp = tr(st, BI_CURHP);
+                if check_position(
+                    PositionCheck::ThreatPreventsRest { morgoth, ranged, avoidance, hp },
+                    avoidance <= hp,
+                ) {
+                    borg_note(st, "# Not resting. I can see Morgoth or a shooter.");
+                    return 0;
+                }
+            }
         }
 
         /* If a little twitchy, its ok to stay put (C: `continue` at the end

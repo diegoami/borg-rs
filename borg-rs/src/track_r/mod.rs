@@ -26,6 +26,7 @@ pub(crate) mod emergency_defence;
 pub(crate) mod banishment;
 pub(crate) mod morgoth_defence;
 pub(crate) mod reactive_detection;
+pub(crate) mod defensive_position;
 pub(crate) mod departure;
 pub(crate) mod dungeon;
 pub(crate) mod dungeon_checks;
@@ -248,6 +249,8 @@ enum Entry {
     ReactiveDetectionCheck,
     ReactiveDetectionSources,
     ReactiveDetectionDuration,
+    DefensivePositionCheck,
+    DefensivePanelDirection,
     DeviceAttackCheck,
     DeviceAttackScore,
     BreathChoice,
@@ -575,6 +578,8 @@ const ENTRIES: &[Entry] = &[
     Entry::ReactiveDetectionCheck,
     Entry::ReactiveDetectionSources,
     Entry::ReactiveDetectionDuration,
+    Entry::DefensivePositionCheck,
+    Entry::DefensivePanelDirection,
     Entry::DeviceAttackCheck,
     Entry::DeviceAttackScore,
     Entry::BreathChoice,
@@ -904,6 +909,8 @@ impl Entry {
             Self::ReactiveDetectionCheck => "reactive_detection_check",
             Self::ReactiveDetectionSources => "reactive_detection_sources",
             Self::ReactiveDetectionDuration => "reactive_detection_duration",
+            Self::DefensivePositionCheck => "defensive_position_check",
+            Self::DefensivePanelDirection => "defensive_panel_direction",
             Self::DeviceAttackCheck => "device_attack_check",
             Self::DeviceAttackScore => "device_attack_score",
             Self::BreathChoice => "breath_choice",
@@ -3220,4 +3227,21 @@ pub(crate) fn reactive_detection_sources(execution: bool, native: reactive_detec
 
 pub(crate) fn reactive_detection_duration(source: reactive_detection::Source, native: reactive_detection::Duration) -> reactive_detection::Duration {
     decide(Entry::ReactiveDetectionDuration, native, || reactive_detection::duration(source), || format!("\"{source:?}\""))
+}
+
+pub(crate) fn defensive_position_check(input: defensive_position::Check, native: bool) -> bool {
+    decide(Entry::DefensivePositionCheck, native, || input.allowed(), || format!("\"{input:?}\""))
+}
+
+pub(crate) fn defensive_panel_direction(
+    horizontal: defensive_position::PanelAxis,
+    vertical: defensive_position::PanelAxis,
+    native: i32,
+) -> i32 {
+    decide(
+        Entry::DefensivePanelDirection,
+        native,
+        || defensive_position::direction(horizontal, vertical),
+        || format!("\"{horizontal:?}, {vertical:?}\""),
+    )
 }
