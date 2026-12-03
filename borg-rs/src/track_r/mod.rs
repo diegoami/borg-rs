@@ -239,6 +239,8 @@ enum Entry {
     SwapEnchant,
     LiveTownCheck,
     LiveTownVisit,
+    LiveTownTransaction,
+    LiveTownDispatch,
     LiveTownDestination,
     ShopUrgency,
     ShopGuard,
@@ -479,6 +481,8 @@ const ENTRIES: &[Entry] = &[
     Entry::SwapEnchant,
     Entry::LiveTownCheck,
     Entry::LiveTownVisit,
+    Entry::LiveTownTransaction,
+    Entry::LiveTownDispatch,
     Entry::LiveTownDestination,
     Entry::ShopUrgency,
     Entry::ShopGuard,
@@ -721,6 +725,8 @@ impl Entry {
             Self::SwapEnchant => "swap_enchant",
             Self::LiveTownCheck => "live_town_check",
             Self::LiveTownVisit => "live_town_visit",
+            Self::LiveTownTransaction => "live_town_transaction",
+            Self::LiveTownDispatch => "live_town_dispatch",
             Self::LiveTownDestination => "live_town_destination",
             Self::ShopUrgency => "shop_urgency",
             Self::ShopGuard => "shop_guard",
@@ -2542,4 +2548,12 @@ pub(crate) fn live_town_destination(
     action: crate::borg_town_shadow::TownAction, native: live_town::Destination,
 ) -> live_town::Destination {
     decide(Entry::LiveTownDestination, native, || live_town::destination(action), || format!("\"{action:?}\""))
+}
+
+pub(crate) fn live_town_transaction(input: live_town::TransactionCheck, native: bool) -> bool {
+    decide(Entry::LiveTownTransaction, native, || input.matches(), || format!("\"{input:?}\""))
+}
+
+pub(crate) fn live_town_dispatch(code: i64, native: live_town::Dispatch) -> live_town::Dispatch {
+    decide(Entry::LiveTownDispatch, native, || live_town::dispatch(code), || format!("{code}"))
 }

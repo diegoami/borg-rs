@@ -7,7 +7,7 @@ use crate::borg_io::{borg_keypress, borg_keypresses, borg_note, KC_ENTER};
 use crate::borg_town_record::action;
 use crate::borg_town_shadow::TownAction;
 use crate::state::BorgState;
-use crate::track_r::{self, effects::Effect, live_town::{Check, Destination, Visit}};
+use crate::track_r::{self, effects::Effect, live_town::{Check, Destination, Dispatch, Settlement, TransactionCheck, Visit}};
 
 #[derive(Clone, PartialEq, Eq)]
 struct SaleStamp {
@@ -58,10 +58,10 @@ fn carried_kind(st: &BorgState, kind: u32) -> u32 {
 }
 
 impl HomeMove {
-    fn pending(st: &BorgState, a: TownAction) -> Option<Self> {
-        let (item, stored) = match a.code {
-            action::STORE => (st.items.items.get(a.at[1] as usize)?, true),
-            action::TAKE_HOME => (st.store.shops[BORG_HOME].ware.get(a.at[1] as usize)?, false),
+    fn pending(st: &BorgState, selected: Dispatch, slot: usize) -> Option<Self> {
+        let (item, stored) = match selected {
+            Dispatch::Store => (st.items.items.get(slot)?, true),
+            Dispatch::TakeHome => (st.store.shops[BORG_HOME].ware.get(slot)?, false),
             _ => return None,
         };
         Some(Self { kind: item.kind, stored, carried: carried_kind(st, item.kind) })
@@ -88,7 +88,13 @@ pub struct LiveState {
 fn settle_home(st: &mut BorgState) {
     if let Some(attempt) = st.think.town_live.pending_home.take() {
         let carried = carried_kind(st, attempt.kind);
-        let confirmed = if attempt.stored { carried < attempt.carried } else { carried > attempt.carried };
+        let before = attempt.carried;
+        let stored = attempt.stored;
+        let native = if stored { carried < before } else { carried > before };
+        let confirmed = track_r::live_town_transaction(
+            TransactionCheck::HomeMove { stored, before, after: carried }, native,
+        );
+        track_r::observe(Effect::LiveTownSettlement { kind: Settlement::Home, confirmed });
         if confirmed {
             st.think.town_live.home_moves.push((attempt.kind, attempt.stored));
         }
@@ -103,13 +109,22 @@ pub fn home_moved(st: &BorgState, kind: u32, stored: bool) -> bool {
 /// The native store may reject an otherwise plausible offer (for example,
 /// its stock is full). A queued command is not proof of a transaction.
 fn settle_sale(st: &mut BorgState) {
-    if st.think.town_live.clock != Some(st.borg.time.level) {
-        st.think.town_live = LiveState { clock: Some(st.borg.time.level), ..LiveState::default() };
+    let recorded = st.think.town_live.clock;
+    let level = st.borg.time.level;
+    if track_r::live_town_transaction(TransactionCheck::NewVisit { recorded, level }, recorded != Some(level)) {
+        st.think.town_live = LiveState { clock: Some(level), ..LiveState::default() };
     }
     settle_home(st);
     if let Some(attempt) = st.think.town_live.pending_buy.take() {
         let now = CarryContext::of(st);
-        if now.quantity() > attempt.context.quantity() || now.gold < attempt.context.gold {
+        let (before_qty, after_qty) = (attempt.context.quantity(), now.quantity());
+        let (before_gold, after_gold) = (attempt.context.gold, now.gold);
+        let confirmed = track_r::live_town_transaction(
+            TransactionCheck::Purchase { before_qty, after_qty, before_gold, after_gold },
+            after_qty > before_qty || after_gold < before_gold,
+        );
+        track_r::observe(Effect::LiveTownSettlement { kind: Settlement::Purchase, confirmed });
+        if confirmed {
             crate::borg_store_buy::confirm_purchase(st, &attempt.item, i32::from(attempt.offer.shop), attempt.keep);
         } else {
             st.think.town_live.rejected_buys.push(attempt);
@@ -117,7 +132,12 @@ fn settle_sale(st: &mut BorgState) {
         }
     }
     if let Some(attempt) = st.think.town_live.pending_sale.take() {
-        if st.items.items.get(attempt.slot).is_some_and(|it| attempt.matches(it)) {
+        let unchanged_offer = st.items.items.get(attempt.slot).is_some_and(|it| attempt.matches(it));
+        let rejected = track_r::live_town_transaction(
+            TransactionCheck::SaleRejected { unchanged_offer }, unchanged_offer,
+        );
+        track_r::observe(Effect::LiveTownSettlement { kind: Settlement::Sale, confirmed: !rejected });
+        if rejected {
             st.think.town_live.rejected_sales.push(attempt);
             borg_note(st, "# Town plan: sale made no inventory change; exclude that offer this visit");
         }
@@ -231,15 +251,34 @@ pub fn choose(st: &mut BorgState) -> bool {
     true
 }
 
+fn selected_action(code: i64) -> Dispatch {
+    let native = match code {
+        action::BUY => Dispatch::Buy,
+        action::TAKE_HOME => Dispatch::TakeHome,
+        action::SELL_HOME => Dispatch::SellHome,
+        action::SELL => Dispatch::Sell,
+        action::STORE => Dispatch::Store,
+        action::DROP => Dispatch::Drop,
+        _ => Dispatch::None,
+    };
+    track_r::live_town_dispatch(code, native)
+}
+
 pub fn execute_store(st: &mut BorgState) -> bool {
     let Some(a) = st.think.town_action else { return false; };
-    if st.borg.goal.shop != st.think.shop_num || st.think.shop_num < 0 { return false; }
-    if matches!(a.code, action::BUY | action::TAKE_HOME | action::SELL_HOME) {
+    let (planned, current) = (st.borg.goal.shop, st.think.shop_num);
+    if !track_r::live_town_transaction(
+        TransactionCheck::MatchingStore { planned, current }, planned == current && current >= 0,
+    ) {
+        return false;
+    }
+    let selected = selected_action(a.code);
+    if selected.needs_carry_check() {
         let shop = st.think.shop_num as usize;
         let slot = a.at[1] as usize;
         let Some(item) = st.store.shops[shop].ware.get(slot).copied().filter(|i| i.iqty > 0) else { clear(st); return false; };
         let attempt = BuyAttempt { offer: SaleStamp::of(shop as i16, slot, &item),
-            context: CarryContext::of(st), item, keep: a.code != action::SELL_HOME };
+            context: CarryContext::of(st), item, keep: selected != Dispatch::SellHome };
         let fits = crate::engine::store_stock(&st.access, shop).get(slot)
             .is_some_and(|o| o.carry_capacity() > 0);
         if !fits {
@@ -251,18 +290,19 @@ pub fn execute_store(st: &mut BorgState) -> bool {
         st.think.town_live.pending_buy = Some(attempt);
     }
     borg_note(st, &format!("# Town plan executing action {} at shop {} slot {}", a.code, st.think.shop_num, a.at[1]));
-    let moved = HomeMove::pending(st, a);
-    let executed = match a.code {
-        action::BUY | action::TAKE_HOME => crate::borg_store_buy::borg_think_shop_buy(st),
-        action::SELL_HOME => crate::borg_store_buy::take_selected_for_sale(st),
-        action::SELL | action::STORE => {
-            if a.code == action::SELL {
+    let moved = HomeMove::pending(st, selected, a.at[1] as usize);
+    let executed = match selected {
+        Dispatch::Buy | Dispatch::TakeHome => crate::borg_store_buy::borg_think_shop_buy(st),
+        Dispatch::SellHome => crate::borg_store_buy::take_selected_for_sale(st),
+        Dispatch::Sell | Dispatch::Store => {
+            if selected == Dispatch::Sell {
                 st.think.town_live.pending_sale = Some(SaleStamp::of(st.think.shop_num, a.at[1] as usize, &st.items.items[a.at[1] as usize]));
             }
             crate::borg_store_sell::sell_one_selected(st)
         }
         _ => false,
     };
+    track_r::observe(Effect::LiveTownStore { action: selected, executed });
     if executed {
         st.think.town_live.pending_home = moved;
         st.think.town_action = None;
@@ -275,11 +315,17 @@ pub fn execute_store(st: &mut BorgState) -> bool {
 pub fn execute_outside(st: &mut BorgState) -> bool {
     if !active(st) || st.borg.in_shop { return false; }
     let Some(a) = st.think.town_action else { return false; };
-    if a.code != action::DROP { return false; }
+    if selected_action(a.code) != Dispatch::Drop { return false; }
     let slot = a.at[1] as usize;
     let Some(item) = st.items.items.get(slot) else { clear(st); return false; };
     let qty = item.iqty;
-    if qty == 0 || slot >= crate::borg_item::inven_wield() as usize { clear(st); return false; }
+    let present = qty != 0;
+    let in_pack = present && slot < crate::borg_item::inven_wield() as usize;
+    if !track_r::live_town_transaction(TransactionCheck::DropStack { present, in_pack }, present && in_pack) {
+        clear(st);
+        return false;
+    }
+    let position = track_r::observing().then(|| st.io.queued_position());
     let letter = crate::engine::all_letters_nohjkl(slot as i32) as i8 as u32;
     borg_note(st, "# Town plan dropping worthless stack");
     borg_keypress(st, u32::from(b'{'));
@@ -288,9 +334,19 @@ pub fn execute_outside(st: &mut BorgState) -> bool {
     borg_keypress(st, KC_ENTER);
     borg_keypress(st, u32::from(b'd'));
     borg_keypress(st, letter);
-    if qty > 1 {
-        borg_keypresses(st, qty.to_string().as_bytes());
+    let quantity = (qty > 1).then(|| qty.to_string());
+    if let Some(quantity) = &quantity {
+        borg_keypresses(st, quantity.as_bytes());
         borg_keypress(st, KC_ENTER);
+    }
+    if let Some(position) = position {
+        let suffix = quantity.as_ref().into_iter().flat_map(|value| {
+            value.bytes().map(u32::from).chain([KC_ENTER])
+        });
+        let expected = [u32::from(b'{'), letter].into_iter()
+            .chain(b"borg ignore".iter().copied().map(u32::from))
+            .chain([KC_ENTER, u32::from(b'd'), letter]).chain(suffix);
+        track_r::observe(Effect::LiveTownDrop { queue_matches: st.io.queued_since(position).eq(expected) });
     }
     clear(st);
     true
@@ -420,7 +476,7 @@ mod tests {
     fn home_history_waits_for_successful_store_and_take() {
         for (code, stored, after) in [(action::STORE, true, 2), (action::TAKE_HOME, false, 4)] {
             let mut st = home_state();
-            st.think.town_live.pending_home = HomeMove::pending(&st, TownAction { code, at: [7, 0, 1, 0] });
+            st.think.town_live.pending_home = HomeMove::pending(&st, selected_action(code), 0);
             assert!(!home_moved(&st, 42, stored), "queuing is not confirmation");
             st.items.items[0].iqty = after;
             // A refreshed inventory may put the stack in another slot.
@@ -437,7 +493,7 @@ mod tests {
     fn canceled_home_moves_do_not_constrain_the_visit() {
         for code in [action::STORE, action::TAKE_HOME] {
             let mut st = home_state();
-            st.think.town_live.pending_home = HomeMove::pending(&st, TownAction { code, at: [7, 0, 1, 0] });
+            st.think.town_live.pending_home = HomeMove::pending(&st, selected_action(code), 0);
             st.items.items.swap(0, 1);
             settle_home(&mut st);
             assert!(st.think.town_live.home_moves.is_empty());
