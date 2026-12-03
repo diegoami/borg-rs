@@ -143,7 +143,7 @@ opt-in formula starts, and one start each for town money scumming,
 live town, disabled stores, dungeon trip planning, reserve purchases, and
 learning purchases. It runs eighteen
 Zoo starts at each of the 100,000 and 300,000 turn caps. The same workflow
-requires the sixteen constructed controls listed below. The Zoo catalogue is
+requires the seventeen constructed controls listed below. The Zoo catalogue is
 `207efe2eddf6ea6fb6bf487dd87f08333222d502`. Each suite compares native
 Rust against candidate `check` and `switch`, with exact gameplay
 streams and identical ordered effects between candidate modes. Runnable
@@ -174,7 +174,8 @@ verifies a single questor healing potion and the resulting HP gain. A
 bleeding Warrior save verifies one conditional roll and one treatment. The
 Trance Druid save verifies the signed score and one selected spell cast.
 The Destruction Priest save verifies the projection and committed score
-and one selected Word of Destruction cast.
+and one selected Word of Destruction cast. A depth-100 Mage save
+reaches the reactive Teleport Other and Banishment scoring routes.
 
 The additional local evidence in #195 includes extracted donor
 comparisons of the scoring contributions, temporary logging of full

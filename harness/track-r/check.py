@@ -90,7 +90,7 @@ ENTRIES = (
 )
 SAVED_COVERAGE = frozenset({
     "minimum_late", "pack_encumbrance", "swap_value", "swap_preference", "swap_enchant",
-    "morgoth_teleport_score", "morgoth_banishment_weight", "mass_banishment_projection", "teleport_other_failure", "teleport_other_sources", "special_melee_check", "special_melee_blows", "projectile_unmapped", "projectile_stopped_score", "projectile_collateral", "projectile_control_check", "projectile_control_reduction", "rod_rest", "elemental_spell", "summon_threat", "breath_threat", "special_spell_threat",
+    "mass_banishment_projection", "teleport_other_failure", "teleport_other_sources", "special_melee_check", "special_melee_blows", "projectile_unmapped", "projectile_stopped_score", "projectile_collateral", "projectile_control_check", "projectile_control_reduction", "rod_rest", "elemental_spell", "summon_threat", "breath_threat", "special_spell_threat",
     "defensive_ward_score", "reactive_blessing", "reactive_speed_projection", "reactive_speed_use", "resistance_defence_projection", "physical_buff_result", "healing_band", "healing_methods", "escape_stair_proximity", "level_escape_methods", "back_away_danger", "ammo_choice", "defence_improvement", "resistance_projection",
     "device_attack_score", "attack_wait_effects", "device_failure", "device_readiness", "activation_match", "backup_swap",
     "recall_wait", "recall_depth", "junk_value", "junk_preference", "disposal_value", "disposal_rank",
@@ -105,7 +105,7 @@ SAVED_COVERAGE = frozenset({
 })
 TWITCHY_COVERAGE = ("twitchy_methods", "twitchy_draw", "twitchy_cell", "twitchy_move")
 GLYPH_COVERAGE = ("glyph_flow_check", "glyph_center", "glyph_rim", "glyph_methods")
-OPTIONAL_DUNGEON_COVERAGE = frozenset({"money_rest", "money_movement", "excavation_plan", "ring_score", "caution_bailout_order", "caution_food_order", "questor_healing_order", "combat_injury_check", "combat_injury_recipe", "area_spell_cost", "emergency_defence_projection", "trip_decision", "trip_heading", "trip_new_opportunity", "trip_learning", "live_town_visit", "live_town_destination", "live_town_transaction", "live_town_dispatch", *TWITCHY_COVERAGE, *GLYPH_COVERAGE})
+OPTIONAL_DUNGEON_COVERAGE = frozenset({"money_rest", "money_movement", "excavation_plan", "ring_score", "caution_bailout_order", "caution_food_order", "questor_healing_order", "combat_injury_check", "combat_injury_recipe", "area_spell_cost", "emergency_defence_projection", "morgoth_teleport_score", "morgoth_banishment_weight", "trip_decision", "trip_heading", "trip_new_opportunity", "trip_learning", "live_town_visit", "live_town_destination", "live_town_transaction", "live_town_dispatch", *TWITCHY_COVERAGE, *GLYPH_COVERAGE})
 FORMULA_COVERAGE = frozenset({"formula_adjustments", "book_power"})
 MONEY_COVERAGE = frozenset({"money_rest", "money_movement"})
 ZOO_COVERAGE = frozenset({"back_away_tie", "town_departure", "stair_scumming", "bravery_fallback",
