@@ -25,6 +25,7 @@ pub(crate) mod teleport_other;
 pub(crate) mod emergency_defence;
 pub(crate) mod banishment;
 pub(crate) mod morgoth_defence;
+pub(crate) mod reactive_detection;
 pub(crate) mod departure;
 pub(crate) mod dungeon;
 pub(crate) mod dungeon_checks;
@@ -244,6 +245,9 @@ enum Entry {
     MorgothDefenceCheck,
     MorgothTeleportScore,
     MorgothBanishmentWeight,
+    ReactiveDetectionCheck,
+    ReactiveDetectionSources,
+    ReactiveDetectionDuration,
     DeviceAttackCheck,
     DeviceAttackScore,
     BreathChoice,
@@ -568,6 +572,9 @@ const ENTRIES: &[Entry] = &[
     Entry::MorgothDefenceCheck,
     Entry::MorgothTeleportScore,
     Entry::MorgothBanishmentWeight,
+    Entry::ReactiveDetectionCheck,
+    Entry::ReactiveDetectionSources,
+    Entry::ReactiveDetectionDuration,
     Entry::DeviceAttackCheck,
     Entry::DeviceAttackScore,
     Entry::BreathChoice,
@@ -894,6 +901,9 @@ impl Entry {
             Self::MorgothDefenceCheck => "morgoth_defence_check",
             Self::MorgothTeleportScore => "morgoth_teleport_score",
             Self::MorgothBanishmentWeight => "morgoth_banishment_weight",
+            Self::ReactiveDetectionCheck => "reactive_detection_check",
+            Self::ReactiveDetectionSources => "reactive_detection_sources",
+            Self::ReactiveDetectionDuration => "reactive_detection_duration",
             Self::DeviceAttackCheck => "device_attack_check",
             Self::DeviceAttackScore => "device_attack_score",
             Self::BreathChoice => "breath_choice",
@@ -3198,4 +3208,16 @@ pub(crate) fn banishment_symbol_rank(previous: banishment::SymbolRank, candidate
 
 pub(crate) fn evil_banishment_projection(input: banishment::EvilProjection, native: i32) -> i32 {
     decide(Entry::EvilBanishmentProjection, native, || input.adjusted(), || format!("\"{input:?}\""))
+}
+
+pub(crate) fn reactive_detection_check(input: reactive_detection::Check, native: bool) -> bool {
+    decide(Entry::ReactiveDetectionCheck, native, || input.allowed(), || format!("\"{input:?}\""))
+}
+
+pub(crate) fn reactive_detection_sources(execution: bool, native: reactive_detection::Sources) -> reactive_detection::Sources {
+    decide(Entry::ReactiveDetectionSources, native, || reactive_detection::sources(execution), || execution.to_string())
+}
+
+pub(crate) fn reactive_detection_duration(source: reactive_detection::Source, native: reactive_detection::Duration) -> reactive_detection::Duration {
+    decide(Entry::ReactiveDetectionDuration, native, || reactive_detection::duration(source), || format!("\"{source:?}\""))
 }

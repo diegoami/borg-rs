@@ -80,6 +80,8 @@ use crate::track_r::combat::{
 use crate::track_r::defensive_wards::{Check as WardCheck, Score as WardScore};
 use crate::track_r::{defensive_ward_check as check_ward, defensive_ward_score as score_ward};
 use crate::track_r::effects::{observe_combat_scores, Effect, OrderedPairs};
+use crate::track_r::reactive_detection::{Check as DetectCheck, Duration as DetectionDuration, Source as DetectSource, Sources as DetectSources};
+use crate::track_r::{reactive_detection_check as check_reactive_detection, reactive_detection_sources, reactive_detection_duration};
 use crate::track_r::morgoth_defence::Check as MorgothDefence;
 use crate::track_r::{morgoth_defence_check as check_morgoth, morgoth_teleport_score, morgoth_banishment_weight};
 use crate::track_r::banishment::{Check as Banishment, EvilProjection, MassProjection, SymbolRank, SymbolThreat};
@@ -2534,84 +2536,84 @@ fn borg_defend_aux_banishment(st: &mut BorgState, mut p1: i32) -> i32 {
 /// Detect Inviso/Monsters (`borg_defend_aux_inviso`). Used only if I am hit
 /// by an unseen guy. Casts detect invis.
 fn borg_defend_aux_inviso(st: &mut BorgState, p1: i32) -> i32 {
+    use DetectSource::*;
+
     let fail_allowed = 25;
-
-    /* no need */
-    if tr(st, BI_ISFORGET) != 0
-        || tr(st, BI_ISBLIND) != 0
-        || tr(st, BI_ISCONFUSED) != 0
-        || st.borg.see_inv != 0
-    {
+    let impaired = tr(st, BI_ISFORGET) != 0 || tr(st, BI_ISBLIND) != 0 || tr(st, BI_ISCONFUSED) != 0;
+    let seeing_invisible = !impaired && st.borg.see_inv != 0;
+    if !check_reactive_detection(
+        DetectCheck::NeedsSight { impaired, seeing_invisible }, !impaired && !seeing_invisible,
+    ) {
         return 0;
     }
 
-    /* not recent */
-    if borg_timer(st, st.borg.need_see_invis) > 45 {
+    let age = borg_timer(st, st.borg.need_see_invis);
+    if !check_reactive_detection(DetectCheck::InvisoAge(age), age <= 45) {
         return 0;
     }
 
-    /* too dangerous to cast */
-    if p1 > avoid(st) * 2 {
+    let avoidance = avoid(st);
+    if !check_reactive_detection(
+        DetectCheck::InvisoDanger { danger: p1, avoidance }, p1 <= avoidance * 2,
+    ) {
         return 0;
     }
 
-    /* Do I have anything that will work? */
-    if -1 == borg_slot(st, TV_POTION as i32, st.item_val.sv_potion_detect_invis)
-        && -1 == borg_slot(st, TV_SCROLL as i32, st.item_val.sv_scroll_detect_invis)
-        && !borg_equips_staff_fail(st, st.item_val.sv_staff_detect_invis)
-        && !borg_equips_staff_fail(st, st.item_val.sv_staff_detect_evil)
-        && !borg_spell_okay_fail(st, SENSE_INVISIBLE, fail_allowed)
-        && !borg_spell_okay_fail(st, DETECTION, fail_allowed)
-        && !borg_spell_okay_fail(st, REVEAL_MONSTERS, fail_allowed)
-        && !borg_equips_item(st, st.act.detect_invis, true)
-        && !borg_equips_item(st, st.act.tmd_sinvis, true)
-        && !borg_equips_item(st, st.act.tmd_esp, true)
-        && !borg_equips_item(st, st.act.detect_evil, true)
-    {
+    let readiness = reactive_detection_sources(false, DetectSources(&[
+        Potion, Scroll, InvisStaff, EvilStaff, SenseInvisible, Detection, RevealMonsters,
+        DetectInvis, TimedInvis, TimedEsp, DetectEvil,
+    ]));
+    let available = readiness.0.iter().any(|source| match source {
+        Potion => borg_slot(st, TV_POTION as i32, st.item_val.sv_potion_detect_invis) != -1,
+        Scroll => borg_slot(st, TV_SCROLL as i32, st.item_val.sv_scroll_detect_invis) != -1,
+        InvisStaff => borg_equips_staff_fail(st, st.item_val.sv_staff_detect_invis),
+        EvilStaff => borg_equips_staff_fail(st, st.item_val.sv_staff_detect_evil),
+        SenseInvisible => borg_spell_okay_fail(st, SENSE_INVISIBLE, fail_allowed),
+        Detection => borg_spell_okay_fail(st, DETECTION, fail_allowed),
+        RevealMonsters => borg_spell_okay_fail(st, REVEAL_MONSTERS, fail_allowed),
+        DetectInvis => borg_equips_item(st, st.act.detect_invis, true),
+        TimedInvis => borg_equips_item(st, st.act.tmd_sinvis, true),
+        TimedEsp => borg_equips_item(st, st.act.tmd_esp, true),
+        DetectEvil => borg_equips_item(st, st.act.detect_evil, true),
+    });
+    if !available || dark_here(st) {
         return 0;
     }
-
-    /* Darkness */
-    if dark_here(st) {
-        return 0;
-    }
-
-    /* No real value known, but lets cast it to find the bad guys. */
     if simulating(st) {
         return 10;
     }
 
-    /* smoke em if you got em */
-    /* short time */
-    /* snap shot */
-    if borg_spell_fail(st, REVEAL_MONSTERS, fail_allowed)
-        || borg_spell_fail(st, DETECTION, fail_allowed)
-        || borg_read_scroll(st, st.item_val.sv_scroll_detect_invis)
-        || borg_use_staff(st, st.item_val.sv_staff_detect_invis)
-        || borg_use_staff(st, st.item_val.sv_staff_detect_evil)
-        || borg_activate_item(st, st.act.detect_invis)
-        || borg_activate_item(st, st.act.tmd_sinvis)
-        || borg_activate_item(st, st.act.tmd_esp)
-        || borg_activate_item(st, st.act.detect_evil)
-    {
-        /* hack, actually a snap shot, no ignition message */
-        st.borg.see_inv = 3000;
-        return 10;
+    let execution = reactive_detection_sources(true, DetectSources(&[
+        RevealMonsters, Detection, Scroll, InvisStaff, EvilStaff, DetectInvis, TimedInvis,
+        TimedEsp, DetectEvil, Potion, SenseInvisible,
+    ]));
+    let selected = execution.0.iter().copied().find(|source| match source {
+        RevealMonsters => borg_spell_fail(st, REVEAL_MONSTERS, fail_allowed),
+        Detection => borg_spell_fail(st, DETECTION, fail_allowed),
+        Scroll => borg_read_scroll(st, st.item_val.sv_scroll_detect_invis),
+        InvisStaff => borg_use_staff(st, st.item_val.sv_staff_detect_invis),
+        EvilStaff => borg_use_staff(st, st.item_val.sv_staff_detect_evil),
+        DetectInvis => borg_activate_item(st, st.act.detect_invis),
+        TimedInvis => borg_activate_item(st, st.act.tmd_sinvis),
+        TimedEsp => borg_activate_item(st, st.act.tmd_esp),
+        DetectEvil => borg_activate_item(st, st.act.detect_evil),
+        Potion => borg_quaff_potion(st, st.item_val.sv_potion_detect_invis),
+        SenseInvisible => borg_spell_fail(st, SENSE_INVISIBLE, fail_allowed),
+    });
+    let Some(source) = selected else {
+        return 0;
+    };
+    let native = match source {
+        Potion => DetectionDuration { see_invis: 18000, no_rest_prep: Some(18000) },
+        SenseInvisible => DetectionDuration { see_invis: 30000, no_rest_prep: Some(16000) },
+        _ => DetectionDuration { see_invis: 3000, no_rest_prep: None },
+    };
+    let duration = reactive_detection_duration(source, native);
+    st.borg.see_inv = duration.see_invis;
+    if let Some(delay) = duration.no_rest_prep {
+        st.borg.no_rest_prep = delay;
     }
-    if borg_quaff_potion(st, st.item_val.sv_potion_detect_invis) {
-        st.borg.see_inv = 18000;
-        st.borg.no_rest_prep = 18000;
-        return 10;
-    }
-    /* long time */
-    if borg_spell_fail(st, SENSE_INVISIBLE, fail_allowed) {
-        st.borg.see_inv = 30000;
-        st.borg.no_rest_prep = 16000;
-        return 10;
-    }
-
-    /* ah crap, I guess I won't be able to see them */
-    0
+    10
 }
 
 /// Light Beam to spot lurkers (`borg_defend_aux_lbeam`). Used only if I am
@@ -2628,7 +2630,8 @@ fn borg_defend_aux_lbeam(st: &mut BorgState, p1: i32) -> i32 {
 
     /* Light Beam section to spot non seen guys */
     /* not recent, don't bother */
-    if borg_timer(st, st.borg.need_see_invis) < 48 {
+    let age = borg_timer(st, st.borg.need_see_invis);
+    if !check_reactive_detection(DetectCheck::BeamAge(age), age >= 48) {
         return 0;
     }
 
@@ -2681,7 +2684,12 @@ fn borg_defend_aux_lbeam(st: &mut BorgState, p1: i32) -> i32 {
     }
 
     /* Make sure I am not in too much danger */
-    if simulating(st) && p1 > (avoid(st) * 3) / 4 {
+    let simulation = simulating(st);
+    let avoidance = if simulation { avoid(st) } else { 0 };
+    if !check_reactive_detection(
+        DetectCheck::BeamDanger { danger: p1, avoidance, simulation },
+        !(simulation && p1 > avoidance * 3 / 4),
+    ) {
         return 0;
     }
 
