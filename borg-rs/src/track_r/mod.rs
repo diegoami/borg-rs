@@ -51,6 +51,7 @@ pub(crate) mod best_equipment;
 pub(crate) mod flow_contact;
 pub(crate) mod flow_terrain;
 pub(crate) mod caution_lifecycle;
+pub(crate) mod late_caution;
 pub(crate) mod local_navigation;
 pub(crate) mod shoot_scoot;
 pub(crate) mod secret_door_flow;
@@ -155,6 +156,8 @@ enum Entry {
     CombatHealingRoll,
     CombatCure,
     ThreatPressure,
+    LateCautionCheck,
+    LateCureOrder,
     CautionLifecycleCheck,
     CautionBailoutOrder,
     CautionGoal,
@@ -410,6 +413,8 @@ const ENTRIES: &[Entry] = &[
     Entry::CombatHealingRoll,
     Entry::CombatCure,
     Entry::ThreatPressure,
+    Entry::LateCautionCheck,
+    Entry::LateCureOrder,
     Entry::CautionLifecycleCheck,
     Entry::CautionBailoutOrder,
     Entry::CautionGoal,
@@ -667,6 +672,8 @@ impl Entry {
             Self::CombatHealingRoll => "combat_healing_roll",
             Self::CombatCure => "combat_cure",
             Self::ThreatPressure => "threat_pressure",
+            Self::LateCautionCheck => "late_caution_check",
+            Self::LateCureOrder => "late_cure_order",
             Self::CautionLifecycleCheck => "caution_lifecycle_check",
             Self::CautionBailoutOrder => "caution_bailout_order",
             Self::CautionGoal => "caution_goal",
@@ -2662,4 +2669,17 @@ pub(crate) fn caution_lifecycle_check(input: caution_lifecycle::Check, native: b
 
 pub(crate) fn caution_bailout_order(native: caution_lifecycle::BailoutOrder) -> caution_lifecycle::BailoutOrder {
     decide(Entry::CautionBailoutOrder, native, caution_lifecycle::bailout_order, || "null".into())
+}
+
+pub(crate) fn late_caution_check(input: late_caution::Check, native: bool) -> bool {
+    decide(Entry::LateCautionCheck, native, || input.matches(), || format!("\"{input:?}\""))
+}
+
+pub(crate) fn late_cure_order(
+    situation: late_caution::CureSituation,
+    native: &'static [late_caution::Cure],
+) -> &'static [late_caution::Cure] {
+    decide(Entry::LateCureOrder, late_caution::CureOrder(native), || late_caution::cures(situation), || {
+        format!("\"{situation:?}\"")
+    }).0
 }
