@@ -574,7 +574,7 @@ signature does.
 | borg_execute.rs | `apply_commands` |  |  | `borg_keypress` |
 | borg_io.rs | `borg_bell_impl` |  |  | `borg_oops` |
 | borg_io.rs | `borg_flush` | `st.io.key_tail`, `st.io.queued_direction` |  | `apply_commands` |
-| borg_io.rs | `borg_free_io` | `st.io.key_history`, `st.io.key_queue` |  |  |
+| borg_io.rs | `borg_free_io` | `st.io.key_history`, `st.io.key_queue` |  | `apply_commands` |
 | borg_io.rs | `borg_get_queued_direction` | `st.io.queued_direction` |  |  |
 | borg_io.rs | `borg_init_io` | `st.io.key_history`, `st.io.key_queue` |  | `borg_free_io` |
 | borg_io.rs | `borg_inkey` | `st.io` |  | `apply_commands` |
