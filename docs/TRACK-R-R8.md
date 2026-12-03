@@ -26,6 +26,25 @@ temporary trial mutations, and committed game changes.
 | Engine bridge and area state | The engine provides live grid, player, pack, equipment, quiver and shop queries. The Borg adapter keeps the original query order, tracks remembered knowledge, and applies the selected observation deltas. |
 | Temporary wear, home and trade trials | Observe the trial inventory and home inputs at the original notice calls. R9 owns temporary writes, restoration and transaction effects. The normal saved replay retains the earlier checks for those effects. |
 
+## Engine ownership
+
+- The engine adapter owns raw reads of terminal geometry, cave tiles,
+  player fields, carried objects and shop stock. Its borrowed object
+  handles and the known-item analysis in `borg_item_analyze.rs` supply
+  facts to the world model and to R7 policy. Equipment valuation and
+  action selection remain R7 responsibilities.
+- The world model owns the ordered snapshots and their lifetimes.
+  `borg_update.rs` applies scan results, consumes queued reactions and
+  updates tracked monsters and objects. The cave view and light modules
+  supply geometry and visibility and refresh their existing caches.
+- The message adapter observes terminal messages and prompts and queues
+  the resulting reactions. The execution boundary in #193 owns the
+  emitted keys and committed game effects. The world replay compares the
+  observed queue contents and commands via the message and key streams.
+- Wear, home and store trials keep their existing temporary item state.
+  R8 accounts for the observation order while that state is visible.
+  R9 owns the temporary mutations, the restoration and the final command.
+
 ## Validation
 
 The uninstrumented replay uses the existing fresh and saved gates. The
