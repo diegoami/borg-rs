@@ -231,6 +231,8 @@ pub(crate) fn read_game_view() -> crate::game_view::GameView {
         // SAFETY: plain reads of the Term pointer and the hook.
         term: (!unsafe { crate::headers::ui_term_h::Term }.is_null()).then(term_geometry),
         panel_hook: unsafe { headers::game_input_h::panel_contains_hook }.is_some(),
+        player_grid: p.grid,
+        squares: crate::game_view::Squares::new(cave_size.is_some().then_some(read_square as fn(i32, i32) -> crate::game_view::Square)),
         opts: p.opts.opt.to_vec(),
         timed,
         pflags: p.state.pflags,
@@ -1395,14 +1397,6 @@ fn read_store_feat_name(store: usize) -> Vec<u8> {
     }
 }
 
-/// `square_shopnum(cave, player->grid)`: the store at the player's grid,
-/// or -1.
-pub fn player_square_shopnum() -> i32 {
-    // SAFETY: `cave` is the current level and the player's grid is inside
-    // it; the call only reads the square.
-    unsafe { crate::headers::cave_h::square_shopnum(headers::cave_h::cave, player_ref().grid) }
-}
-
 // ---------------------------------------------------------------------------
 // Map and messages (borg-log.c)
 
@@ -1588,16 +1582,6 @@ pub fn square_isvault(x: i32, y: i32) -> bool {
     // SAFETY: `cave` is the current level, valid while the game runs; the
     // grid is in bounds (checked above).
     unsafe { headers::cave_h::square_isvault(headers::cave_h::cave, loc { x, y }) }
-}
-
-/// `square_isno_teleport(cave, loc(x, y))` on the current level: the
-/// grid forbids teleporting (borg-escape.c). Panics if the grid is out of
-/// bounds (the engine would read outside the level).
-pub fn square_isno_teleport(x: i32, y: i32) -> bool {
-    assert!(square_in_bounds(x, y), "grid out of bounds");
-    // SAFETY: `cave` is the current level, valid while the game runs; the
-    // grid is in bounds (checked above).
-    unsafe { headers::cave_h::square_isno_teleport(headers::cave_h::cave, loc { x, y }) }
 }
 
 /// `square_isglow(cave, loc(x, y))` on the current level. Panics if the
@@ -2271,17 +2255,6 @@ impl FloorObject<'_> {
         }
     }
 
-    /// `obj->pval`.
-    pub fn pval(self) -> i16 {
-        // SAFETY: a live floor object (plain field read).
-        unsafe { (*self.0).pval }
-    }
-
-    /// `obj->known != NULL`.
-    pub fn has_known(self) -> bool {
-        // SAFETY: a live floor object (plain field read).
-        unsafe { !(*self.0).known.is_null() }
-    }
 }
 
 /// `borg_get_top_object(cave, loc(x, y))` (borg-flow-take.c): the first
@@ -2289,8 +2262,14 @@ impl FloorObject<'_> {
 /// (`known->notice & OBJ_NOTICE_IGNORE`) nor of an ignored kind, or `None`.
 /// An out-of-bounds grid has no pile (`square_object` checks it).
 pub fn top_floor_object(access: &Access, x: i32, y: i32) -> Option<FloorObject<'_>> {
-    use crate::headers::object_h::OBJ_NOTICE_IGNORE;
     check_access(access);
+    let o = top_floor_object_ptr(x, y);
+    (!o.is_null()).then_some(FloorObject(o, PhantomData))
+}
+
+/// The object `top_floor_object` finds, or NULL.
+fn top_floor_object_ptr(x: i32, y: i32) -> *mut object {
+    use crate::headers::object_h::OBJ_NOTICE_IGNORE;
     // SAFETY: `cave` is the current level, valid while the game runs;
     // square_object returns NULL for a grid out of bounds (its own check,
     // kept with NDEBUG), else the head of the grid's pile (or NULL). Each
@@ -2306,8 +2285,34 @@ pub fn top_floor_object(access: &Access, x: i32, y: i32) -> Option<FloorObject<'
             }
             o = (*o).next;
         }
-        (!o.is_null()).then_some(FloorObject(o, PhantomData))
+        o
     }
+}
+
+/// What the Borg reads of the grid at `(x, y)` of the current level (see
+/// `game_view::Square`): the reader of `GameView::squares`.
+fn read_square(x: i32, y: i32) -> crate::game_view::Square {
+    let grid = loc { x, y };
+    // SAFETY: `cave` is the current level (the reader is only supplied
+    // while there is one), valid while the game runs; the accessors read
+    // an in-bounds grid (checked).
+    let flags = square_in_bounds(x, y).then(|| unsafe {
+        let c = headers::cave_h::cave;
+        crate::game_view::SquareFlags {
+            vault: headers::cave_h::square_isvault(c, grid),
+            no_teleport: headers::cave_h::square_isno_teleport(c, grid),
+            glow: headers::cave_h::square_isglow(c, grid),
+            lit: headers::cave_h::square_islit(c, grid),
+            feat: (*headers::cave_h::square(c, grid)).feat,
+            shopnum: headers::cave_h::square_shopnum(c, grid),
+        }
+    });
+    let o = top_floor_object_ptr(x, y);
+    // SAFETY: a live floor object (plain field reads).
+    let floor = (!o.is_null()).then(|| unsafe {
+        crate::game_view::FloorTop { pval: (*o).pval, has_known: !(*o).known.is_null() }
+    });
+    crate::game_view::Square { flags, floor }
 }
 
 

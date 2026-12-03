@@ -57,7 +57,6 @@ use crate::borg_trait_swap::TraitSwapState;
 use crate::borg_fight_attack::TpOther;
 use crate::borg_trait::TraitState;
 use crate::state::BorgState;
-use crate::engine;
 
 /// `CLASS_MAGE`
 const CLASS_MAGE: i32 = 1;
@@ -2711,7 +2710,7 @@ pub fn borg_danger_as(
 
     // Base danger (from regional fear) but not within a vault.  Cheating the
     // floor grid
-    if !engine::square_isvault(x, y) && me.borg.tr(BI_CDEPTH) <= 80 {
+    if !st.game.square(x, y).vault && me.borg.tr(BI_CDEPTH) <= 80 {
         p += i32::from(st.danger.fear_region[(y / 11) as usize][(x / 11) as usize]) * c;
     }
 
@@ -2723,7 +2722,7 @@ pub fn borg_danger_as(
     // Added danger (from a lot of monsters).
     // But do not add it if we have been bouncing for too long, or monster's
     // in a vault.  The fear_monsters[][] can induce some bouncy behavior.
-    if me.borg.antibounce_count <= 200 && !engine::square_isvault(x, y) {
+    if me.borg.antibounce_count <= 200 && !st.game.square(x, y).vault {
         p += i32::from(st.danger.fear_monsters[y as usize][x as usize]) * c;
     }
 

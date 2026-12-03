@@ -928,7 +928,7 @@ fn step_take(st: &mut BorgState, ag: &BorgGrid, dir: i32, y2: i32, x2: i32) -> b
      */
 
     if contains(name, b"chest") && !contains(name, b"Ruined") {
-        let Some(o) = engine::top_floor_object(&st.access, x2, y2) else {
+        let Some(o) = st.game.top_floor_object(x2, y2) else {
             /* this should only happen when something picks up the chest */
             /* outside the borgs view.  */
             borg_flow_take::borg_delete_take(st, i32::from(ag.take));
@@ -936,9 +936,9 @@ fn step_take(st: &mut BorgState, ag: &BorgGrid, dir: i32, y2: i32, x2: i32) -> b
         };
 
         /* Traps. Disarm it w/ fail check */
-        let pval = i32::from(o.pval());
+        let pval = i32::from(o.pval);
         if pval > 1
-            && o.has_known()
+            && o.has_known
             && st.borg.tr(BI_DEV) - pval >= st.core.cfg[BORG_CHEST_FAIL_TOLERANCE as usize]
         {
             note_at(st, "# Disarming a '", name, i32::from(take.y), i32::from(take.x));
@@ -950,7 +950,7 @@ fn step_take(st: &mut BorgState, ag: &BorgGrid, dir: i32, y2: i32, x2: i32) -> b
         }
 
         /* No trap, or unknown trap that passed above checks - Open it */
-        if pval < 0 || !o.has_known() {
+        if pval < 0 || !o.has_known {
             note_at(st, "# Opening a '", name, i32::from(take.y), i32::from(take.x));
 
             /* Open it */

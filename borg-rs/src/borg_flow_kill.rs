@@ -2864,7 +2864,7 @@ pub fn borg_shoot_scoot_safe(st: &BorgState, emergency: i32, turns: i32, b_p: i3
 
     // Cheat the floor grid. Not if in a vault since it throws us out of
     // the vault
-    if engine::square_isvault(st.borg.c.x, st.borg.c.y) {
+    if st.game.square(st.borg.c.x, st.borg.c.y).vault {
         return false;
     }
 
