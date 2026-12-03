@@ -89,6 +89,7 @@ ENTRIES = (
     "decurse_eligibility", "decurse_methods", "decurse_target",
 )
 SAVED_COVERAGE = frozenset({
+    "unseen_spell_fear",
     "minimum_late", "pack_encumbrance", "swap_value", "swap_preference", "swap_enchant",
     "reactive_detection_sources", "reactive_detection_duration", "banishment_symbol_rank", "mass_banishment_projection", "teleport_other_failure", "teleport_other_sources", "special_melee_check", "special_melee_blows", "projectile_unmapped", "projectile_stopped_score", "projectile_collateral", "projectile_control_check", "projectile_control_reduction", "rod_rest", "elemental_spell", "summon_threat", "breath_threat", "special_spell_threat",
     "defensive_ward_score", "reactive_blessing", "reactive_speed_projection", "reactive_speed_use", "resistance_defence_projection", "physical_buff_result", "healing_band", "healing_methods", "escape_stair_proximity", "level_escape_methods", "back_away_danger", "ammo_choice", "defence_improvement", "resistance_projection",
