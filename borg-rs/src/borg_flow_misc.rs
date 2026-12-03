@@ -55,6 +55,7 @@ use crate::track_r::{self, effects::Effect};
 use crate::track_r::floor_items::Check as FloorCheck;
 use crate::track_r::recovery_flow::{Cell as RecoveryCell, Check as RecoveryCheck, Shapes};
 use crate::track_r::rest_safety::Check as RestCheck;
+use crate::track_r::local_navigation::{DirectionInput, Directions, ShopEntry};
 use crate::track_r::twitchy::{Cell as TwitchyCell, Draw as TwitchyDraw, Method as TwitchyMethod, Methods as TwitchyMethods, Move as TwitchyMove};
 use crate::track_r::secret_door_flow::{
     Check as SecretCheck, Evidence as SecretEvidence, Grid as SecretGrid, SearchScore,
@@ -646,21 +647,25 @@ pub fn borg_flow_shop_entry(st: &mut BorgState, i: i32) -> bool {
     let x = st.flow_misc.track_shop_x[i as usize];
     let y = st.flow_misc.track_shop_y[i as usize];
 
-    /* Ignore shop with unset (zero) coordinates */
-    if x == 0 || y == 0 {
-        return false;
-    }
-
-    /* Re-enter a shop if needed */
-    if x == st.borg.c.x && y == st.borg.c.y {
-        /* Note */
-        borg_note(st, "# Re-entering a shop");
-
-        /* Enter the store */
-        borg_keypress(st, key(b'5'));
-
-        /* Success */
-        return true;
+    let native = if x == 0 || y == 0 {
+        ShopEntry::Ignore
+    } else if x == st.borg.c.x && y == st.borg.c.y {
+        ShopEntry::Reenter
+    } else {
+        ShopEntry::Approach
+    };
+    match track_r::local_shop_entry(x, y, st.borg.c.x, st.borg.c.y, native) {
+        ShopEntry::Ignore => return false,
+        ShopEntry::Reenter => {
+            borg_note(st, "# Re-entering a shop");
+            let start = track_r::observing().then(|| st.io.queued_position());
+            borg_keypress(st, key(b'5'));
+            if let Some(start) = start {
+                track_r::observe(Effect::ShopReentry { queue_matches: st.io.queued_since(start).eq([key(b'5')]) });
+            }
+            return true;
+        }
+        ShopEntry::Approach => {}
     }
 
     /* Clear the flow codes */
@@ -975,99 +980,61 @@ pub fn borg_extract_dir(y1: i32, x1: i32, y2: i32, x2: i32) -> i32 {
 /// If no "obvious" path is available, we use "borg_extract_dir()".
 ///
 /// We return "5" if no motion is needed.
-pub fn borg_goto_dir(st: &BorgState, y1: i32, x1: i32, y2: i32, x2: i32) -> i32 {
-    let ay = if y2 > y1 { y2 - y1 } else { y1 - y2 };
-    let ax = if x2 > x1 { x2 - x1 } else { x1 - x2 };
-
-    /* Is the grid one step in direction d a floor? */
-    let open = |d: i32| {
-        borg_cave_floor_bold(
-            st,
-            y1 + i32::from(engine::ddy(d as usize)),
-            x1 + i32::from(engine::ddx(d as usize)),
-        )
-    };
-
-    /* Default direction */
-    let e = borg_extract_dir(y1, x1, y2, x2);
-
-    /* Adjacent location, use default */
+fn native_direction_plan(input: DirectionInput) -> Directions {
+    let DirectionInput { ax, ay, south, east, fallback } = input;
+    let mut probes = [None; 6];
     if ax <= 1 && ay <= 1 {
-        return e;
+        return Directions { fallback, probes };
     }
-
-    /* Try south/north (primary) */
     if ay > ax {
-        let d = if y1 < y2 { 2 } else { 8 };
-        if open(d) {
-            return d;
-        }
+        probes[0] = Some(if south { 2 } else { 8 });
     }
-
-    /* Try east/west (primary) */
     if ay < ax {
-        let d = if x1 < x2 { 6 } else { 4 };
-        if open(d) {
-            return d;
-        }
+        probes[0] = Some(if east { 6 } else { 4 });
     }
-
-    /* Try diagonal */
-    let d = borg_extract_dir(y1, x1, y2, x2);
-
-    /* Check for walls */
-    if open(d) {
-        return d;
-    }
-
-    /* Try south/north (secondary) */
+    probes[1] = Some(fallback);
     if ay <= ax {
-        let d = if y1 < y2 { 2 } else { 8 };
-        if open(d) {
-            return d;
-        }
+        probes[2] = Some(if south { 2 } else { 8 });
     }
-
-    /* Try east/west (secondary) */
     if ay >= ax {
-        let d = if x1 < x2 { 6 } else { 4 };
-        if open(d) {
-            return d;
-        }
+        probes[3] = Some(if east { 6 } else { 4 });
     }
-
-    /* Circle obstacles */
     if ay == 0 {
-        /* Circle to the south */
-        let d = if x1 < x2 { 3 } else { 1 };
-        if open(d) {
-            return d;
-        }
-
-        /* Circle to the north */
-        let d = if x1 < x2 { 9 } else { 7 };
-        if open(d) {
-            return d;
+        if east {
+            probes[4] = Some(3);
+            probes[5] = Some(9);
+        } else {
+            probes[4] = Some(1);
+            probes[5] = Some(7);
         }
     }
-
-    /* Circle obstacles */
     if ax == 0 {
-        /* Circle to the east */
-        let d = if y1 < y2 { 3 } else { 9 };
-        if open(d) {
-            return d;
-        }
-
-        /* Circle to the west */
-        let d = if y1 < y2 { 1 } else { 7 };
-        if open(d) {
-            return d;
+        if south {
+            probes[4] = Some(3);
+            probes[5] = Some(1);
+        } else {
+            probes[4] = Some(9);
+            probes[5] = Some(7);
         }
     }
+    Directions { fallback, probes }
+}
 
-    /* Oops */
-    e
+pub fn borg_goto_dir(st: &BorgState, y1: i32, x1: i32, y2: i32, x2: i32) -> i32 {
+    let input = DirectionInput {
+        ax: (x2 - x1).abs(),
+        ay: (y2 - y1).abs(),
+        south: y1 < y2,
+        east: x1 < x2,
+        fallback: borg_extract_dir(y1, x1, y2, x2),
+    };
+    let directions = track_r::local_direction(input, native_direction_plan(input));
+    directions.probes.into_iter().flatten().find(|&direction| {
+        borg_cave_floor_bold(
+            st, y1 + i32::from(engine::ddy(direction as usize)),
+            x1 + i32::from(engine::ddx(direction as usize)),
+        )
+    }).unwrap_or(directions.fallback)
 }
 
 /// check to make sure there are no monsters around that should prevent resting

@@ -39,6 +39,7 @@ pub(crate) mod recovery_flow;
 pub(crate) mod rest_safety;
 pub(crate) mod twitchy;
 pub(crate) mod glyph_flow;
+pub(crate) mod local_navigation;
 pub(crate) mod secret_door_flow;
 pub(crate) mod monster_pursuit;
 pub(crate) mod monster_dig;
@@ -244,6 +245,8 @@ enum Entry {
     MagicTestPrompt,
     BuffOrder,
     MonsterPursuitCheck,
+    LocalDirection,
+    LocalShopEntry,
     GlyphFlowCheck,
     GlyphCenter,
     GlyphRim,
@@ -460,6 +463,8 @@ const ENTRIES: &[Entry] = &[
     Entry::MagicTestPrompt,
     Entry::BuffOrder,
     Entry::MonsterPursuitCheck,
+    Entry::LocalDirection,
+    Entry::LocalShopEntry,
     Entry::GlyphFlowCheck,
     Entry::GlyphCenter,
     Entry::GlyphRim,
@@ -678,6 +683,8 @@ impl Entry {
             Self::MagicTestPrompt => "magic_test_prompt",
             Self::BuffOrder => "buff_order",
             Self::MonsterPursuitCheck => "monster_pursuit_check",
+            Self::LocalDirection => "local_direction",
+            Self::LocalShopEntry => "local_shop_entry",
             Self::GlyphFlowCheck => "glyph_flow_check",
             Self::GlyphCenter => "glyph_center",
             Self::GlyphRim => "glyph_rim",
@@ -1875,6 +1882,14 @@ pub(crate) fn glyph_rim(cost: i32, native: i32) -> i32 {
 
 pub(crate) fn glyph_methods(native: glyph_flow::Methods) -> glyph_flow::Methods {
     decide(Entry::GlyphMethods, native, glyph_flow::methods, || "null".into())
+}
+
+pub(crate) fn local_direction(input: local_navigation::DirectionInput, native: local_navigation::Directions) -> local_navigation::Directions {
+    decide(Entry::LocalDirection, native, || input.directions(), || format!("\"{input:?}\""))
+}
+
+pub(crate) fn local_shop_entry(x: i32, y: i32, player_x: i32, player_y: i32, native: local_navigation::ShopEntry) -> local_navigation::ShopEntry {
+    decide(Entry::LocalShopEntry, native, || local_navigation::shop_entry(x, y, player_x, player_y), || format!("{{\"x\":{x},\"y\":{y},\"player_x\":{player_x},\"player_y\":{player_y}}}"))
 }
 
 pub(crate) fn monster_pursuit_check(input: monster_pursuit::Check, native: bool) -> bool {
