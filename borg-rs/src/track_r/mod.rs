@@ -12,6 +12,7 @@ pub(crate) mod caution;
 pub(crate) mod combat;
 pub(crate) mod physical_defence;
 pub(crate) mod resistance_defence;
+pub(crate) mod spell_attack;
 pub(crate) mod departure;
 pub(crate) mod dungeon;
 pub(crate) mod dungeon_checks;
@@ -202,6 +203,9 @@ enum Entry {
     PhysicalDefenceCheck,
     ResistanceDefenceSources,
     ResistanceDefenceProjection,
+    SpellAttackCheck,
+    SpellAttackProfile,
+    SpellAttackFailure,
     PhysicalBuffResult,
     PhysicalBerserkOrder,
     MeleeScore,
@@ -487,6 +491,9 @@ const ENTRIES: &[Entry] = &[
     Entry::PhysicalDefenceCheck,
     Entry::ResistanceDefenceSources,
     Entry::ResistanceDefenceProjection,
+    Entry::SpellAttackCheck,
+    Entry::SpellAttackProfile,
+    Entry::SpellAttackFailure,
     Entry::PhysicalBuffResult,
     Entry::PhysicalBerserkOrder,
     Entry::MeleeScore,
@@ -774,6 +781,9 @@ impl Entry {
             Self::PhysicalDefenceCheck => "physical_defence_check",
             Self::ResistanceDefenceSources => "resistance_defence_sources",
             Self::ResistanceDefenceProjection => "resistance_defence_projection",
+            Self::SpellAttackCheck => "spell_attack_check",
+            Self::SpellAttackProfile => "spell_attack_profile",
+            Self::SpellAttackFailure => "spell_attack_failure",
             Self::PhysicalBuffResult => "physical_buff_result",
             Self::PhysicalBerserkOrder => "physical_berserk_order",
             Self::MeleeScore => "melee_score",
@@ -2902,4 +2912,16 @@ pub(crate) fn resistance_defence_sources(
 
 pub(crate) fn resistance_defence_projection(input: resistance_defence::Projection, native: i32) -> i32 {
     decide(Entry::ResistanceDefenceProjection, native, || input.adjusted(), || format!("\"{input:?}\""))
+}
+
+pub(crate) fn spell_attack_check(input: spell_attack::Check, native: bool) -> bool {
+    decide(Entry::SpellAttackCheck, native, || input.matches(), || format!("\"{input:?}\""))
+}
+
+pub(crate) fn spell_attack_profile(caster: spell_attack::Caster, native: spell_attack::Profile) -> spell_attack::Profile {
+    decide(Entry::SpellAttackProfile, native, || spell_attack::profile(caster), || format!("\"{caster:?}\""))
+}
+
+pub(crate) fn spell_attack_failure(unique: bool, native: i32) -> i32 {
+    decide(Entry::SpellAttackFailure, native, || spell_attack::failure(unique), || unique.to_string())
 }

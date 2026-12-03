@@ -69,6 +69,8 @@ use crate::track_r::combat::{
     WaitDecision, WaitEffect, WaitEffects,
 };
 use crate::track_r::effects::{observe_combat_scores, Effect, OrderedPairs};
+use crate::track_r::spell_attack::{Caster, Check as SpellCheck, Primary, Profile};
+use crate::track_r::{spell_attack_check, spell_attack_failure, spell_attack_profile};
 
 /// The module's globals (borg-fight-attack.c).
 pub struct FightAttackState {
@@ -2528,30 +2530,59 @@ fn oil_reserved(capability_policy: bool, required: i32, fuel: i32, unique: bool)
     !unique && fuel <= if capability_policy { required } else { 1 } && (!capability_policy || required > 0)
 }
 
-/// The class's main attack spell, which is not penalized for its mana
-/// (`primary_spell_for_class`).
-fn primary_spell_for_class(st: &BorgState) -> borg_spells {
-    match tr(st, BI_CLASS) {
-        CLASS_MAGE => MAGIC_MISSILE,
-        CLASS_DRUID => STINKING_CLOUD,
-        CLASS_PRIEST => ORB_OF_DRAINING,
-        CLASS_NECROMANCER => NETHER_BOLT,
-        _ => MAGIC_MISSILE,
+fn spell_caster(class: i32) -> Caster {
+    match class {
+        CLASS_MAGE => Caster::Mage,
+        CLASS_DRUID => Caster::Druid,
+        CLASS_PRIEST => Caster::Priest,
+        CLASS_NECROMANCER => Caster::Necromancer,
+        CLASS_RANGER => Caster::Ranger,
+        CLASS_ROGUE => Caster::Rogue,
+        CLASS_PALADIN => Caster::Paladin,
+        _ => Caster::Other,
     }
 }
 
-/// "Really penalize use of mana needed for final teleport": the mana each
-/// class keeps (`penalty`).
-fn class_penalty(st: &BorgState) -> i32 {
-    match tr(st, BI_CLASS) {
+fn native_spell_profile(class: i32) -> Profile {
+    let primary = match class {
+        CLASS_DRUID => Primary::StinkingCloud,
+        CLASS_PRIEST => Primary::OrbOfDraining,
+        CLASS_NECROMANCER => Primary::NetherBolt,
+        _ => Primary::MagicMissile,
+    };
+    let escape_mana = match class {
         CLASS_MAGE => 6,
         CLASS_RANGER => 22,
-        CLASS_ROGUE => 20,
+        CLASS_ROGUE | CLASS_PALADIN => 20,
         CLASS_PRIEST => 8,
-        CLASS_PALADIN => 20,
         CLASS_NECROMANCER => 10,
         _ => 0,
-    }
+    };
+    Profile { primary, escape_mana }
+}
+
+fn attack_spell_profile(st: &BorgState) -> Profile {
+    let class = tr(st, BI_CLASS);
+    spell_attack_profile(spell_caster(class), native_spell_profile(class))
+}
+
+fn may_aim_spell(st: &BorgState) -> bool {
+    spell_attack_check(
+        SpellCheck::Aim {
+            blind: tr(st, BI_ISBLIND) != 0,
+            confused: tr(st, BI_ISCONFUSED) != 0,
+            hallucinating: tr(st, BI_ISIMAGE) != 0,
+        },
+        !cant_aim(st),
+    )
+}
+
+fn spell_hunger(st: &BorgState, herbal_curing: bool) -> bool {
+    let food = tr(st, BI_FOOD);
+    let weak = tr(st, BI_ISWEAK) != 0;
+    spell_attack_check(SpellCheck::Hungry { food, weak }, food == 0 && weak)
+        && (borg_spell_legal(st, REMOVE_HUNGER)
+            || (herbal_curing && borg_spell_legal(st, HERBAL_CURING)))
 }
 
 /// Simulate/Apply the optimal result of using a "normal" attack spell
@@ -2568,26 +2599,30 @@ pub fn borg_attack_aux_spell_bolt(
     is_arc: bool,
 ) -> i32 {
     /* No firing while blind, confused, or hallucinating */
-    if cant_aim(st) {
+    if !may_aim_spell(st) {
         return 0;
     }
 
     /* Paranoia */
-    if simulating(st)
-        && ((tr(st, BI_CLASS) != CLASS_MAGE && tr(st, BI_CLASS) != CLASS_NECROMANCER)
-            && tr(st, BI_CLEVEL) <= 2)
-        && roll_attack_skip(1)
-    {
+    let simulation = simulating(st);
+    let class = tr(st, BI_CLASS);
+    let level = tr(st, BI_CLEVEL);
+    if spell_attack_check(
+        SpellCheck::Roll { simulating: simulation, caster: spell_caster(class), level },
+        simulation && class != CLASS_MAGE && class != CLASS_NECROMANCER && level <= 2,
+    ) && roll_attack_skip(1) {
         return 0;
     }
 
     /* Not if low on food */
-    if low_on_food(st) {
+    if spell_hunger(st, true) {
         return 0;
     }
 
     /* Require ability (right now) */
-    if !borg_spell_okay_fail(st, spell, if st.borg.near.unique != 0 { 40 } else { 25 }) {
+    let unique = st.borg.near.unique != 0;
+    let failure = spell_attack_failure(unique, if unique { 40 } else { 25 });
+    if !borg_spell_okay_fail(st, spell, failure) {
         return 0;
     }
 
@@ -2598,15 +2633,25 @@ pub fn borg_attack_aux_spell_bolt(
         borg_launch_bolt(st, rad, dam, typ, max_range, 0)
     };
 
-    let primary = primary_spell_for_class(st);
+    let profile = attack_spell_profile(st);
+    let primary = match profile.primary {
+        Primary::MagicMissile => MAGIC_MISSILE,
+        Primary::StinkingCloud => STINKING_CLOUD,
+        Primary::OrbOfDraining => ORB_OF_DRAINING,
+        Primary::NetherBolt => NETHER_BOLT,
+    };
 
-    /* weak mages need that spell, they don't get penalized */
-    /* weak == those that can't teleport reliably anyway */
-    if spell == primary
-        && (!borg_spell_legal_fail(st, TELEPORT_SELF, 15) || tr(st, BI_MAXCLEVEL) <= 30)
-        && simulating(st)
-    {
-        return b_n;
+    /* Weak casters rely on their primary spell until teleport is reliable. */
+    if spell == primary {
+        let reliable_teleport = borg_spell_legal_fail(st, TELEPORT_SELF, 15);
+        let max_level = tr(st, BI_MAXCLEVEL);
+        let simulation = simulating(st);
+        if spell_attack_check(
+            SpellCheck::PrimaryExemption { reliable_teleport, max_level, simulating: simulation },
+            (!reliable_teleport || max_level <= 30) && simulation,
+        ) {
+            return b_n;
+        }
     }
 
     let spell_power = borg_get_spell_power(st, spell);
@@ -2615,12 +2660,11 @@ pub fn borg_attack_aux_spell_bolt(
         below_half: tr(st, BI_CURSP) - spell_power < tr(st, BI_MAXSP) / 2,
         below_third: tr(st, BI_CURSP) - spell_power < tr(st, BI_MAXSP) / 3,
     });
-    let penalty = class_penalty(st);
     let cost = SpellCost {
         score: b_n,
         mana: spell_power,
         ordinary,
-        uses_escape_reserve: tr(st, BI_MAXSP) > 30 && tr(st, BI_CURSP) - spell_power < penalty,
+        uses_escape_reserve: tr(st, BI_MAXSP) > 30 && tr(st, BI_CURSP) - spell_power < profile.escape_mana,
     };
     let b_n = crate::track_r::spell_cost(cost, native_spell_cost);
 
@@ -2679,17 +2723,18 @@ fn borg_attack_aux_spell_bolt_reserve(
     let sv_mana = tr(st, BI_CURSP);
 
     /* Only Weak guys should try this */
-    if tr(st, BI_CLEVEL) >= 15 {
+    let level = tr(st, BI_CLEVEL);
+    if !spell_attack_check(SpellCheck::BorrowLevel(level), level < 15) {
         return 0;
     }
 
     /* No firing while blind, confused, or hallucinating */
-    if cant_aim(st) {
+    if !may_aim_spell(st) {
         return 0;
     }
 
     /* Not if low on food */
-    if tr(st, BI_FOOD) == 0 && (tr(st, BI_ISWEAK) != 0 && borg_spell_legal(st, REMOVE_HUNGER)) {
+    if spell_hunger(st, false) {
         return 0;
     }
 
@@ -2699,7 +2744,9 @@ fn borg_attack_aux_spell_bolt_reserve(
     }
 
     /* Must be dangerous */
-    if danger_here(st, 1, true) < avoid(st) * 2 {
+    let danger = danger_here(st, 1, true);
+    let avoidance = avoid(st);
+    if !spell_attack_check(SpellCheck::BorrowDanger { danger, avoidance }, danger >= avoidance * 2) {
         return 0;
     }
 
@@ -2727,26 +2774,26 @@ fn borg_attack_aux_spell_bolt_reserve(
          * There should only be one close monster.
          * We do not want to risk fainting.
          */
-        if d < 7 {
+        if spell_attack_check(SpellCheck::Nearby(d), d < 7) {
             near_monsters += 1;
 
             /* If it has too many hp to be taken out with this */
             /* spell, don't bother trying */
             /* NOTE: the +4 is because the damage is toned down
             as an 'average damage' */
-            if i32::from(kill.power) > dam + 4 {
-                return 0;
-            }
-
-            /* Do not use it in town */
-            if tr(st, BI_CDEPTH) == 0 {
+            let hp = i32::from(kill.power);
+            let depth = tr(st, BI_CDEPTH);
+            if !spell_attack_check(
+                SpellCheck::BorrowTarget { hp, damage: dam, depth },
+                hp <= dam + 4 && depth != 0,
+            ) {
                 return 0;
             }
         }
     }
 
     /* Should only be 1 near monster */
-    if near_monsters > 1 {
+    if !spell_attack_check(SpellCheck::BorrowCount(near_monsters), near_monsters <= 1) {
         return 0;
     }
 
@@ -2833,7 +2880,7 @@ fn borg_attack_aux_spell_dispel(st: &mut BorgState, spell: borg_spells, dam: i32
     }
 
     /* Really penalize use of mana needed for final teleport */
-    let penalty = class_penalty(st);
+    let penalty = attack_spell_profile(st).escape_mana;
     if tr(st, BI_MAXSP) > 30 && tr(st, BI_CURSP) - spell_power < penalty {
         b_n -= spell_power * 750;
     }
