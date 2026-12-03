@@ -82,7 +82,7 @@ use crate::track_r::{defensive_ward_check as check_ward, defensive_ward_score as
 use crate::track_r::effects::{observe_combat_scores, Effect, OrderedPairs};
 use crate::track_r::morgoth_defence::Check as MorgothDefence;
 use crate::track_r::{morgoth_defence_check as check_morgoth, morgoth_teleport_score, morgoth_banishment_weight};
-use crate::track_r::banishment::{Check as Banishment, MassProjection, SymbolRank, SymbolThreat};
+use crate::track_r::banishment::{Check as Banishment, EvilProjection, MassProjection, SymbolRank, SymbolThreat};
 use crate::track_r::{banishment_check as check_banishment, mass_banishment_projection};
 use crate::track_r::emergency_defence::{Check as EmergencyDefence, Projection as EmergencyProjection};
 use crate::track_r::{emergency_defence_check as check_emergency_defence, emergency_defence_projection};
@@ -2367,7 +2367,7 @@ fn borg_defend_aux_banishment(st: &mut BorgState, mut p1: i32) -> i32 {
     let a = avoid(st);
 
     /* Only tell away if scared */
-    if p1 < a / 10 {
+    if !check_banishment(Banishment::EvilDanger { danger: p1, avoidance: a }, p1 >= a / 10) {
         return 0;
     }
 
@@ -2381,7 +2381,10 @@ fn borg_defend_aux_banishment(st: &mut BorgState, mut p1: i32) -> i32 {
         return 0;
     }
 
-    let using_artifact = borg_equips_item(st, st.act.loskill, true) && st.borg.tr(BI_CURHP) > 100;
+    let using_artifact = borg_equips_item(st, st.act.loskill, true) && {
+        let hp = tr(st, BI_CURHP);
+        check_banishment(Banishment::ArtifactHp(hp), hp > 100)
+    };
 
     if !using_artifact && !borg_spell_okay_fail(st, BANISH_EVIL, fail_allowed) {
         return 0;
@@ -2453,7 +2456,9 @@ fn borg_defend_aux_banishment(st: &mut BorgState, mut p1: i32) -> i32 {
         }
 
         /* Unique Monster in good health*/
-        if engine::race_flag_has(usize::from(kill.r_idx), RF_UNIQUE) && kill.injury > 60 {
+        let unique = engine::race_flag_has(usize::from(kill.r_idx), RF_UNIQUE);
+        let injury = i32::from(kill.injury);
+        if check_banishment(Banishment::WoundedUnique { unique, injury }, unique && injury > 60) {
             /* Note who gets to stay */
             if !simulating(st) {
                 let what = format!("Unique not considered: Injury {}.", kill.injury);
@@ -2495,27 +2500,29 @@ fn borg_defend_aux_banishment(st: &mut BorgState, mut p1: i32) -> i32 {
         }
     }
 
-    /* p2 is the danger after all the bad guys are removed. */
-    /* no negatives */
-    if p2 <= 0 {
-        p2 = 0;
-    }
-
-    /* No monsters get booted */
+    let unique = i32::from(st.borg.near.unique);
+    let hp = tr(st, BI_CURHP);
+    let depth = tr(st, BI_CDEPTH);
+    let mut native = p2.max(0);
     if banished_monsters == 0 {
-        p2 = 9999;
+        native = 9999;
     }
+    if unique >= 10 && hp > 250 && depth == 99 {
+        native = 9999;
+    }
+    if unique >= 10 && hp > 350 && depth == 100 {
+        native = 9999;
+    }
+    let p2 = crate::track_r::evil_banishment_projection(
+        EvilProjection { remaining: p2, removed: banished_monsters, unique, hp, depth },
+        native,
+    );
 
-    /* Try not to cast this against Morgy/Sauron */
-    if st.borg.near.unique >= 10 && tr(st, BI_CURHP) > 250 && tr(st, BI_CDEPTH) == 99 {
-        p2 = 9999;
-    }
-    if st.borg.near.unique >= 10 && tr(st, BI_CURHP) > 350 && tr(st, BI_CDEPTH) == 100 {
-        p2 = 9999;
-    }
-
-    /* check to see if I am left better off */
-    if p1 > p2 && p2 <= limit(st) {
+    let danger_limit = if p1 > p2 { limit(st) } else { 0 };
+    if check_banishment(
+        Banishment::Improvement { before: p1, after: p2, limit: danger_limit },
+        p1 > p2 && p2 <= danger_limit,
+    ) {
         /* Simulation */
         if simulating(st) {
             return p1 - p2;

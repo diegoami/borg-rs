@@ -85,6 +85,9 @@ def install_fixture(root):
         fixture_carry(glyphs, false);
         player->stat_cur[STAT_INT] = player->stat_max[STAT_INT] = 18 + 100;
     }
+    if (getenv("BORG_TRACK_R_DESTRUCTION_FIXTURE")) {
+        player->stat_cur[STAT_WIS] = player->stat_max[STAT_WIS] = 18 + 100;
+    }
     const char *fixture_spell = getenv("BORG_TRACK_R_VAULT_FIXTURE") ? "Turn Stone to Mud"
         : getenv("BORG_TRACK_R_TARGETED_ESCAPE_FIXTURE") ? "Dimension Door"
         : getenv("BORG_TRACK_R_AREA_SPELL_FIXTURE") ? "Trance"
@@ -94,6 +97,8 @@ def install_fixture(root):
         int book_index, spell_index;
         bool learned = false;
         bool learned_mass = false;
+        bool learned_evil = false;
+        bool destruction = getenv("BORG_TRACK_R_DESTRUCTION_FIXTURE") != NULL;
         bool morgoth_defence = getenv("BORG_TRACK_R_MORGOTH_DEFENCE_FIXTURE") != NULL;
         for (book_index = 0; book_index < player->class->magic.num_books; ++book_index) {
             const struct class_book *book = &player->class->magic.books[book_index];
@@ -101,18 +106,21 @@ def install_fixture(root):
                 const struct class_spell *spell = &book->spells[spell_index];
                 bool primary = streq(spell->name, fixture_spell);
                 bool mass = morgoth_defence && streq(spell->name, "Mass Banishment");
-                if (primary || mass) {
+                bool evil = destruction && streq(spell->name, "Banish Evil");
+                if (primary || mass || evil) {
                     struct object *book_object = object_new();
                     object_prep(book_object, lookup_kind(book->tval, book->sval), 1, MINIMISE);
                     fixture_carry(book_object, false);
                     player->spell_flags[spell->sidx] |= PY_SPELL_LEARNED;
                     learned |= primary;
                     learned_mass |= mass;
+                    learned_evil |= evil;
                 }
             }
         }
         if (!learned) quit_fmt("fixture class does not learn %s", fixture_spell);
         if (morgoth_defence && !learned_mass) quit("fixture class does not learn Mass Banishment");
+        if (destruction && !learned_evil) quit("fixture class does not learn Banish Evil");
     }
 ''' + anchor)
     anchor = '\ton_new_level();\n\tif (opt_near_morgoth) {'
@@ -153,7 +161,7 @@ def install_fixture(root):
 
     p = root / "borg-rs/src/borg_fight_defend.rs"
     s = p.read_text()
-    for name in ("destruction", "tele_away_morgoth", "banishment_morgoth"):
+    for name in ("destruction", "banishment", "tele_away_morgoth", "banishment_morgoth"):
         anchor = f"fn borg_defend_aux_{name}("
         if s.count(anchor) != 1:
             raise ValueError(f"{p}: missing or ambiguous fixture defence entry {name}")
@@ -203,12 +211,14 @@ def install_fixture(root):
             st.borg.trait_[BI_CURHP as usize] = hp.min(250);
             st.borg.avoidance = 100;
             st.traits.simulate = true;
+            let banishment = crate::borg_fight_defend::borg_defend_aux_banishment(st, 300);
             let score = crate::borg_fight_defend::borg_defend_aux_destruction(st, 3000);
             st.traits.simulate = false;
             let result = crate::borg_fight_defend::borg_defend_aux_destruction(st, 3000);
             st.traits.simulate = simulation;
             st.borg.avoidance = avoidance;
             st.borg.trait_[BI_CURHP as usize] = hp;
+            eprintln!("evil-banishment-control-score: {banishment}");
             eprintln!("destruction-control-result: {score} {result}");
             return true;
         }
@@ -899,6 +909,7 @@ def destruction_control(builds, output, diff):
     name = "word-of-destruction"
     paths = {name: {arm: output / arm for arm in ARMS}}
     outcomes = {name: {}}
+    scores = {}
     for arm, directory in paths[name].items():
         result = run_fixture(
             builds[arm], directory, "off" if arm == "native" else arm, 5000,
@@ -914,9 +925,17 @@ def destruction_control(builds, output, diff):
                 or stderr.count(b"destruction-control-result: 3000 500\n") != 1
                 or messages.count(b"# Casting Word of Destruction") != 1):
             raise ValueError(f"{arm}: expected one Destruction cast and scores 3000 and 500")
+        banishment = [line.split()[1] for line in stderr.splitlines()
+                      if line.startswith(b"evil-banishment-control-score: ")]
+        if len(banishment) != 1:
+            raise ValueError(f"{arm}: expected one simulated Banish Evil score")
+        scores[arm] = int(banishment[0])
         outcomes[name][arm] = "completion"
+    if len(set(scores.values())) != 1:
+        raise ValueError(f"Banish Evil scores differ across arms: {scores}")
+    (output / "banish-evil-scores.json").write_text(json.dumps(scores, sort_keys=True) + "\n")
     return comparison(paths, builds, diff, output, outcomes, len(ARMS),
-                      ("emergency_defence_check", "emergency_defence_projection"))
+                      ("emergency_defence_check", "emergency_defence_projection", "evil_banishment_projection"))
 
 def morgoth_defence_control(builds, output, diff):
     origin = output / "origin"

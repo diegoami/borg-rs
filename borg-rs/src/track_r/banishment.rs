@@ -16,6 +16,15 @@ pub(crate) enum Check {
         after: i32,
         limit: i32,
     },
+    EvilDanger {
+        danger: i32,
+        avoidance: i32,
+    },
+    ArtifactHp(i32),
+    WoundedUnique {
+        unique: bool,
+        injury: i32,
+    },
     SymbolHealth {
         hp: i32,
         minimum: i32,
@@ -71,6 +80,9 @@ impl Check {
                 after,
                 limit,
             } => before > after && after <= limit,
+            Self::EvilDanger { danger, avoidance } => danger >= avoidance / 10,
+            Self::ArtifactHp(hp) => hp > 100,
+            Self::WoundedUnique { unique, injury } => unique && injury > 60,
             Self::SymbolHealth { hp, minimum } => hp >= minimum,
             Self::SymbolThreat { threat, max_hp } => threat >= max_hp * 3,
             Self::SymbolStrain { count, hp } => (count * 4) * 12 / 10 < hp,
@@ -201,4 +213,47 @@ mod tests {
             }
         );
     }
+}
+
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct EvilProjection {
+    pub remaining: i32,
+    pub removed: i32,
+    pub unique: i32,
+    pub hp: i32,
+    pub depth: i32,
+}
+
+impl EvilProjection {
+    pub(crate) fn adjusted(self) -> i32 {
+        let protect_questor = self.unique >= 10
+            && match self.depth {
+                99 => self.hp > 250,
+                100 => self.hp > 350,
+                _ => false,
+            };
+        if self.removed == 0 || protect_questor {
+            9999
+        } else {
+            self.remaining.max(0)
+        }
+    }
+}
+
+#[cfg(test)]
+#[test]
+fn evil_projection_keeps_questor_hp_boundaries_and_empty_removals() {
+    let projection = EvilProjection {
+        remaining: -4,
+        removed: 1,
+        unique: 10,
+        hp: 250,
+        depth: 99,
+    };
+    assert_eq!(projection.adjusted(), 0);
+    assert_eq!(EvilProjection { hp: 251, ..projection }.adjusted(), 9999);
+    assert_eq!(EvilProjection { remaining: 9, hp: 350, depth: 100, ..projection }.adjusted(), 9);
+    assert_eq!(EvilProjection { hp: 351, depth: 100, ..projection }.adjusted(), 9999);
+    assert_eq!(EvilProjection { unique: 9, hp: 351, depth: 100, ..projection }.adjusted(), 0);
+    assert_eq!(EvilProjection { removed: 0, ..projection }.adjusted(), 9999);
 }

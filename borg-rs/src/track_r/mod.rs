@@ -240,6 +240,7 @@ enum Entry {
     BanishmentCheck,
     MassBanishmentProjection,
     BanishmentSymbolRank,
+    EvilBanishmentProjection,
     MorgothDefenceCheck,
     MorgothTeleportScore,
     MorgothBanishmentWeight,
@@ -563,6 +564,7 @@ const ENTRIES: &[Entry] = &[
     Entry::BanishmentCheck,
     Entry::MassBanishmentProjection,
     Entry::BanishmentSymbolRank,
+    Entry::EvilBanishmentProjection,
     Entry::MorgothDefenceCheck,
     Entry::MorgothTeleportScore,
     Entry::MorgothBanishmentWeight,
@@ -888,6 +890,7 @@ impl Entry {
             Self::BanishmentCheck => "banishment_check",
             Self::MassBanishmentProjection => "mass_banishment_projection",
             Self::BanishmentSymbolRank => "banishment_symbol_rank",
+            Self::EvilBanishmentProjection => "evil_banishment_projection",
             Self::MorgothDefenceCheck => "morgoth_defence_check",
             Self::MorgothTeleportScore => "morgoth_teleport_score",
             Self::MorgothBanishmentWeight => "morgoth_banishment_weight",
@@ -3191,4 +3194,8 @@ pub(crate) fn banishment_symbol_rank(previous: banishment::SymbolRank, candidate
     decide(Entry::BanishmentSymbolRank, native, || previous.advance(candidate), || {
         format!("\"{previous:?}, {candidate:?}\"")
     })
+}
+
+pub(crate) fn evil_banishment_projection(input: banishment::EvilProjection, native: i32) -> i32 {
+    decide(Entry::EvilBanishmentProjection, native, || input.adjusted(), || format!("\"{input:?}\""))
 }
