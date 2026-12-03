@@ -12,6 +12,7 @@ pub(crate) mod caution;
 pub(crate) mod combat;
 pub(crate) mod physical_defence;
 pub(crate) mod reactive_speed;
+pub(crate) mod threat_reach;
 pub(crate) mod resistance_defence;
 pub(crate) mod spell_attack;
 pub(crate) mod device_attack;
@@ -135,6 +136,8 @@ enum Entry {
     RegionalFearLimit,
     PlayerCadence,
     MonsterMoves,
+    ThreatReach,
+    ThreatReachAdjustment,
     RecoveryRisk,
     RecoveryRoll,
     HealingRest,
@@ -430,6 +433,8 @@ const ENTRIES: &[Entry] = &[
     Entry::RegionalFearLimit,
     Entry::PlayerCadence,
     Entry::MonsterMoves,
+    Entry::ThreatReach,
+    Entry::ThreatReachAdjustment,
     Entry::RecoveryRisk,
     Entry::RecoveryRoll,
     Entry::HealingRest,
@@ -727,6 +732,8 @@ impl Entry {
             Self::RegionalFearLimit => "regional_fear_limit",
             Self::PlayerCadence => "player_cadence",
             Self::MonsterMoves => "monster_moves",
+            Self::ThreatReach => "threat_reach",
+            Self::ThreatReachAdjustment => "threat_reach_adjustment",
             Self::RecoveryRisk => "recovery_risk",
             Self::RecoveryRoll => "recovery_roll",
             Self::HealingRest => "healing_rest",
@@ -2977,4 +2984,12 @@ pub(crate) fn trip_new_opportunity(input: trip_policy::NewOpportunity, native: b
 
 pub(crate) fn trip_learning(input: trip_policy::LearningOpportunity, native: trip_policy::Learning) -> trip_policy::Learning {
     decide(Entry::TripLearning, native, || input.classify(), || format!("\"{input:?}\""))
+}
+
+pub(crate) fn threat_reach(input: threat_reach::Reach, native: bool) -> bool {
+    decide(Entry::ThreatReach, native, || input.allowed(), || format!("\"{input:?}\""))
+}
+
+pub(crate) fn threat_reach_adjustment(input: threat_reach::Adjustment, native: i32) -> i32 {
+    decide(Entry::ThreatReachAdjustment, native, || input.adjusted(), || format!("\"{input:?}\""))
 }

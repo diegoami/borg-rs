@@ -26,7 +26,7 @@ ENTRIES = (
     "sleep_danger", "crush_danger",
     "sleeping_adjustment", "condition_adjustment",
     "fear_weight", "regional_fear_limit",
-    "player_cadence", "monster_moves",
+    "player_cadence", "monster_moves", "threat_reach", "threat_reach_adjustment",
     "recovery_risk", "recovery_roll", "healing_rest", "mana_rest",
     "escape_casting_risk", "escape_threshold", "landing_risk", "level_escape_check", "level_escape_methods", "escape_landing_check", "escape_tier", "escape_spacing_check", "escape_stair_proximity", "desperate_stairs", "retreat_step",
     "caution_move", "emergency_escape", "rest_need", "cheap_recovery", "later_recovery",
