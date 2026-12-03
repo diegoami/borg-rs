@@ -256,7 +256,9 @@ pub fn execute_outside(st: &mut BorgState) -> bool {
 /// UI commands are queued by production code, then discarded by the fixture.
 #[cfg(feature = "test-town-review")]
 pub(crate) fn test_home_attempt(st: &mut BorgState, stored: bool, success: bool, kind: u32) -> u32 {
-    *st = BorgState::default();
+    // A fresh state, keeping the live game values the boundary read (O7)
+    let game = std::mem::take(&mut st.game);
+    *st = BorgState { game, ..BorgState::default() };
     st.core.cfg = crate::borg_init::BORG_SETTINGS.iter().map(|s| s.default_value).collect();
     st.core.cfg[BORG_TOWN_PLAN as usize] = 1;
     st.borg.trait_ = vec![0; crate::borg_headers::borg_trait_h::BI_MAX as usize];
