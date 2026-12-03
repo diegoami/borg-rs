@@ -1,12 +1,13 @@
 //! Execute the town plan through the existing store UI, refreshing after
 //! every transaction. Default-off: the historical chooser remains control.
-use crate::borg_headers::borg_h::{BORG_TOWN_NO_STORES, BORG_TOWN_PLAN};
+use crate::borg_headers::borg_h::BORG_TOWN_PLAN;
 use crate::borg_store::BORG_HOME;
 use crate::borg_headers::borg_trait_h::BI_CDEPTH;
 use crate::borg_io::{borg_keypress, borg_keypresses, borg_note, KC_ENTER};
 use crate::borg_town_record::action;
 use crate::borg_town_shadow::TownAction;
 use crate::state::BorgState;
+use crate::track_r::{self, effects::Effect, live_town::{Check, Destination, Visit}};
 
 #[derive(Clone, PartialEq, Eq)]
 struct SaleStamp {
@@ -134,7 +135,10 @@ pub fn buy_rejected(st: &BorgState, shop: i16, slot: usize) -> bool {
         a.offer.shop == shop && a.offer.slot == slot && a.offer.matches(item) && a.context == context)
 }
 
-pub fn active(st: &BorgState) -> bool { st.cfg(BORG_TOWN_PLAN) == 1 }
+pub fn active(st: &BorgState) -> bool {
+    let config = st.cfg(BORG_TOWN_PLAN);
+    track_r::live_town_check(Check::Active { config }, config == 1)
+}
 
 fn clear(st: &mut BorgState) {
     st.borg.goal.shop = -1;
@@ -145,7 +149,7 @@ fn clear(st: &mut BorgState) {
 
 /// Map model actions to shop goals. A Home sale first withdraws from Home;
 /// the next solve then sees an ordinary carried stack eligible for sale.
-fn goal(a: TownAction) -> Option<(i16, i16, i16)> {
+fn native_goal(a: TownAction) -> Option<(i16, i16, i16)> {
     let slot = i16::try_from(a.at[1]).ok()?;
     if slot < 0 || a.at[2] <= 0 { return None; }
     match a.code {
@@ -158,33 +162,72 @@ fn goal(a: TownAction) -> Option<(i16, i16, i16)> {
     }
 }
 
+fn goal(a: TownAction) -> Option<(i16, i16, i16)> {
+    track_r::live_town_destination(a, Destination(native_goal(a))).0
+}
+
 fn visit_gate(st: &mut BorgState) -> Option<bool> {
-    if st.borg.tr(BI_CDEPTH) != 0 { return Some(false); }
-    if st.cfg(BORG_TOWN_NO_STORES) != 0 { clear(st); return Some(false); }
-    if let Some(shop) = st.borg.shop_override {
-        clear(st);
-        st.borg.goal.shop = shop;
-        return Some(true);
+    let depth = st.borg.tr(BI_CDEPTH);
+    let disabled = depth == 0 && crate::borg_think_store::town_strategy_disabled(st);
+    let manual = st.borg.shop_override;
+    let native = if depth != 0 {
+        Visit::Away
+    } else if disabled {
+        Visit::Disabled
+    } else if let Some(shop) = manual {
+        Visit::Manual(shop)
+    } else {
+        Visit::Plan
+    };
+    match track_r::live_town_visit(depth, disabled, manual, native) {
+        Visit::Away => Some(false),
+        Visit::Disabled => {
+            clear(st);
+            track_r::observe(Effect::LiveTownDisabled);
+            Some(false)
+        }
+        Visit::Manual(shop) => {
+            clear(st);
+            st.borg.goal.shop = shop;
+            Some(true)
+        }
+        Visit::Plan => None,
     }
-    None
 }
 
 pub fn choose(st: &mut BorgState) -> bool {
     settle_sale(st);
-    if let Some(result) = visit_gate(st) { return result; }
-    if st.borg.time.now.wrapping_sub(st.borg.time.level) > 2000
-        || st.borg.antibounce_count > 1350 { clear(st); return false; }
+    if let Some(result) = visit_gate(st) {
+        return result;
+    }
+    let dwell = st.borg.time.now.wrapping_sub(st.borg.time.level);
+    let bounces = st.borg.antibounce_count;
+    if track_r::live_town_check(Check::Overdue { dwell, bounces }, dwell > 2000 || bounces > 1350) {
+        clear(st);
+        return false;
+    }
     // While walking, retain only the destination. On entering a store the
     // plan is recomputed against freshly read inventory and stock indices.
-    if !st.borg.in_shop && st.borg.goal.shop >= 0 && st.think.town_action.is_some() {
+    let inside = st.borg.in_shop;
+    let shop = st.borg.goal.shop;
+    let has_action = st.think.town_action.is_some();
+    if track_r::live_town_check(
+        Check::KeepDestination { inside, shop, has_action },
+        !inside && shop >= 0 && has_action,
+    ) {
         return true;
     }
-    let a = crate::borg_town_shadow::live_action(st);
-    let Some((shop, ware, item)) = goal(a) else { clear(st); return false; };
+
+    let action = crate::borg_town_shadow::live_action(st);
+    let Some((shop, ware, item)) = goal(action) else {
+        clear(st);
+        return false;
+    };
     st.borg.goal.shop = shop;
     st.borg.goal.ware = ware;
     st.borg.goal.item = item;
-    st.think.town_action = Some(a);
+    st.think.town_action = Some(action);
+    track_r::observe(Effect::LiveTownDestination { shop, ware, item, action: action.code });
     true
 }
 
@@ -323,7 +366,7 @@ mod tests {
     #[test]
     fn disabled_stores_cancel_a_live_destination() {
         let mut st = state();
-        st.core.cfg[BORG_TOWN_NO_STORES as usize] = 1;
+        st.core.cfg[crate::borg_headers::borg_h::BORG_TOWN_NO_STORES as usize] = 1;
         st.borg.goal.shop = 4;
         st.think.town_action = Some(TownAction { code: action::BUY, at: [4, 2, 1, 10] });
         assert_eq!(visit_gate(&mut st), Some(false));

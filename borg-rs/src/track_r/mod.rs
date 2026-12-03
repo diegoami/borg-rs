@@ -45,6 +45,7 @@ pub(crate) mod room_lighting;
 pub(crate) mod rings;
 pub(crate) mod wear_recharge;
 pub(crate) mod targeted_escape;
+pub(crate) mod live_town;
 pub(crate) mod local_navigation;
 pub(crate) mod shoot_scoot;
 pub(crate) mod secret_door_flow;
@@ -236,6 +237,9 @@ enum Entry {
     SwapPreference,
     SwapCheck,
     SwapEnchant,
+    LiveTownCheck,
+    LiveTownVisit,
+    LiveTownDestination,
     ShopUrgency,
     ShopGuard,
     ShopPlan,
@@ -473,6 +477,9 @@ const ENTRIES: &[Entry] = &[
     Entry::SwapPreference,
     Entry::SwapCheck,
     Entry::SwapEnchant,
+    Entry::LiveTownCheck,
+    Entry::LiveTownVisit,
+    Entry::LiveTownDestination,
     Entry::ShopUrgency,
     Entry::ShopGuard,
     Entry::ShopPlan,
@@ -712,6 +719,9 @@ impl Entry {
             Self::SwapPreference => "swap_preference",
             Self::SwapCheck => "swap_check",
             Self::SwapEnchant => "swap_enchant",
+            Self::LiveTownCheck => "live_town_check",
+            Self::LiveTownVisit => "live_town_visit",
+            Self::LiveTownDestination => "live_town_destination",
             Self::ShopUrgency => "shop_urgency",
             Self::ShopGuard => "shop_guard",
             Self::ShopPlan => "shop_plan",
@@ -2515,4 +2525,21 @@ pub(crate) fn wear_recharge_action(
 
 pub(crate) fn targeted_escape_check(input: targeted_escape::Check, native: bool) -> bool {
     decide(Entry::TargetedEscapeCheck, native, || input.allowed(), || format!("\"{input:?}\""))
+}
+
+
+pub(crate) fn live_town_check(input: live_town::Check, native: bool) -> bool {
+    decide(Entry::LiveTownCheck, native, || input.matches(), || format!("\"{input:?}\""))
+}
+
+pub(crate) fn live_town_visit(depth: i32, disabled: bool, manual: Option<i16>, native: live_town::Visit) -> live_town::Visit {
+    decide(Entry::LiveTownVisit, native, || live_town::visit(depth, disabled, manual), || {
+        format!("\"depth={depth} disabled={disabled} manual={manual:?}\"")
+    })
+}
+
+pub(crate) fn live_town_destination(
+    action: crate::borg_town_shadow::TownAction, native: live_town::Destination,
+) -> live_town::Destination {
+    decide(Entry::LiveTownDestination, native, || live_town::destination(action), || format!("\"{action:?}\""))
 }
