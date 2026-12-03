@@ -194,7 +194,7 @@ pub fn borg_think_dungeon_light(st: &mut BorgState) -> bool {
 
     let light = &st.items.items[inven_light()];
     let dying = !cfg!(feature = "vanilla-angband") && light.iqty != 0
-        && light.timeout <= 3 && !engine::flag_has(&light.flags, OF_NO_FUEL as i32);
+        && light.timeout <= 3 && !crate::knowledge::flag_has(&light.flags, OF_NO_FUEL as i32);
     if !((st.borg.tr(BI_LIGHT) == 0 || dying) && st.borg.tr(BI_CDEPTH) >= 1) {
         /* Nothing to do */
         return false;
@@ -444,7 +444,7 @@ fn nearest_stair(st: &BorgState, which: Stairs, mut b_j: i32) -> i32 {
         let (x, y) = (t.x[i], t.y[i]);
 
         /* How far is the nearest stairs */
-        let j = engine::distance(st.borg.c, loc { x, y });
+        let j = crate::knowledge::distance(st.borg.c, loc { x, y });
 
         /* skip the far ones */
         if b_j <= j && b_j != -1 {
@@ -1153,7 +1153,7 @@ pub fn borg_excavate_vault(st: &mut BorgState, range: i32) -> bool {
     for y in w_y..(w_y + hgt).min(AUTO_MAX_Y) {
         for x in w_x..(w_x + wid).min(AUTO_MAX_X) {
             /* only bother with near ones */
-            if engine::distance(st.borg.c, loc { x, y }) > range {
+            if crate::knowledge::distance(st.borg.c, loc { x, y }) > range {
                 continue;
             }
 
@@ -1227,7 +1227,7 @@ pub fn borg_excavate_vault(st: &mut BorgState, range: i32) -> bool {
         if borg_spell(st, TURN_STONE_TO_MUD)
             || borg_activate_ring(st, sv_ring)
             || borg_activate_item(st, act)
-            || (engine::distance(st.borg.c, loc { x: tx, y: ty }) == 1
+            || (crate::knowledge::distance(st.borg.c, loc { x: tx, y: ty }) == 1
                 && borg_spell(st, SHATTER_STONE))
         {
             borg_note(&st.log, "# Excavation of vault");

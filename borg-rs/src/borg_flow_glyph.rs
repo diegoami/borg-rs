@@ -25,7 +25,7 @@ use crate::borg_headers::borg_magic_h::GLYPH_OF_WARDING;
 use crate::headers::list_terrain_h::FEAT_FLOOR;
 use crate::headers::z_type_h::loc;
 use crate::state::BorgState;
-use crate::{borg_flow, borg_flow_misc, borg_io, borg_item_use, borg_magic, engine};
+use crate::{borg_flow, borg_flow_misc, borg_io, borg_item_use, borg_magic};
 
 /// `GOAL_MISC` (borg-flow.h): the goal of a miscellaneous flow.
 const GOAL_MISC: i32 = 3;
@@ -124,7 +124,7 @@ pub fn borg_flow_glyph(st: &mut BorgState) -> bool {
 
     let center = loc { x: i32::from(st.glyph.center_x), y: i32::from(st.glyph.center_y) };
     if (st.glyph.center_y == 0 && st.glyph.center_x == 0)
-        || engine::distance(st.borg.c, center) >= 50
+        || crate::knowledge::distance(st.borg.c, center) >= 50
     {
         st.glyph.needs_new_sea = true;
     }

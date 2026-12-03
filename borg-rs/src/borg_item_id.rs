@@ -30,7 +30,6 @@ use crate::headers::list_object_modifiers_h::OBJ_MOD_SPEED;
 use crate::headers::list_tvals_h::{TV_BOW, TV_RING};
 use crate::state::BorgState;
 use crate::borg_item_analyze::borg_ego_has_random_power;
-use crate::engine;
 
 /// `strstr(hay, needle) != NULL` on the bytes of a C string.
 fn contains(hay: &[u8], needle: &[u8]) -> bool {
@@ -39,7 +38,7 @@ fn contains(hay: &[u8], needle: &[u8]) -> bool {
 
 /// `of_has(item->flags, flag)`
 fn of_has(item: &borg_item, flag: u32) -> bool {
-    engine::flag_has(&item.flags, flag as i32)
+    crate::knowledge::flag_has(&item.flags, flag as i32)
 }
 
 /// `item->el_info[elem].res_level`

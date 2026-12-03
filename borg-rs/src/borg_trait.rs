@@ -894,7 +894,7 @@ fn tm(me: &Me, i: u32) -> i32 {
 
 /// `of_has(flags, flag)`
 fn of_has(flags: &[u8], flag: u32) -> bool {
-    engine::flag_has(flags, flag as i32)
+    crate::knowledge::flag_has(flags, flag as i32)
 }
 
 /// `borg_equips_item(act_<name>, false)`
@@ -1685,7 +1685,7 @@ fn borg_notice_equipment(st: &BorgState, kit: &mut Kit) {
             add += rb.r_adj[i as usize] + cb.c_adj[i as usize];
 
             /* Extract the new "use_stat" value for the stat */
-            let use_ = i32::from(engine::modify_stat_value(i32::from(stat_cur[i as usize]), add));
+            let use_ = i32::from(crate::knowledge::modify_stat_value(i32::from(stat_cur[i as usize]), add));
 
             let ind = if use_ <= 18 {
                 /* Values: 3, ..., 17 */

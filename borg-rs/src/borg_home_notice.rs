@@ -178,7 +178,7 @@ fn add(n: &mut i16, x: i32) {
 
 /// `of_has(item->flags, flag)`
 fn of_has(item: &borg_item, flag: u32) -> bool {
-    engine::flag_has(&item.flags, flag as i32)
+    crate::knowledge::flag_has(&item.flags, flag as i32)
 }
 
 /// `item->el_info[elem].res_level`
@@ -719,7 +719,7 @@ fn borg_notice_home_aux(st: &BorgState, me: &Me, home: &mut HomeState, in_item: 
                 // Skip incorrect books (if we can browse this book, it is
                 // good), only ever store non-dungeon books
                 if engine::obj_kind_can_browse(kind)
-                    && !engine::flag_has(&engine::kind(kind).kind_flags, KF_GOOD as i32)
+                    && !crate::knowledge::flag_has(&engine::kind(kind).kind_flags, KF_GOOD as i32)
                 {
                     // Count the books
                     add(&mut home.num_book[usize::from(item.sval)], iqty);
@@ -928,7 +928,7 @@ fn borg_notice_home_aux(st: &BorgState, me: &Me, home: &mut HomeState, in_item: 
 
     // Extract the player flags
     let f = engine::player_flags();
-    let has = |flag: u32| engine::flag_has(&f, flag as i32);
+    let has = |flag: u32| crate::knowledge::flag_has(&f, flag as i32);
     let h = &mut *home;
 
     // Good flags

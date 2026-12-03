@@ -245,7 +245,7 @@ fn rf_has(r_idx: impl Into<u32>, flag: u32) -> bool {
 /// `rsf_has(r_info[r_idx].spell_flags, flag)`
 fn rsf_has(r_idx: impl Into<u32>, flag: u32) -> bool {
     let r = engine::race(r_idx.into() as usize);
-    engine::flag_has(&r.spell_flags, flag as i32)
+    crate::knowledge::flag_has(&r.spell_flags, flag as i32)
 }
 
 /// `borg_note(...)` from byte pieces (race names are raw bytes).
@@ -392,7 +392,7 @@ fn load_spells(kill: &mut BorgKill) {
     // Extract the spells
     let mut num = 0usize;
     for k in (RSF_NONE + 1)..RSF_MAX {
-        if engine::flag_has(&r.spell_flags, k as i32) {
+        if crate::knowledge::flag_has(&r.spell_flags, k as i32) {
             kill.spell[num] = k as u8;
             num += 1;
         }
@@ -597,7 +597,7 @@ fn borg_follow_kill_aux(st: &BorgState, i: usize, y: i32, x: i32) -> bool {
     let r_idx = st.kills.kills[i].r_idx;
 
     // Distance to player
-    let d = engine::distance(st.borg.c, loc { x, y });
+    let d = crate::knowledge::distance(st.borg.c, loc { x, y });
 
     // Too far away
     if d > i32::from(engine::z_info().max_sight) {
@@ -1457,7 +1457,7 @@ pub fn borg_locate_kill(st: &mut BorgState, who: &[u8], mut c: loc, r: i32) -> i
         }
 
         // Calculate distance
-        let d = engine::distance(loc { x: i32::from(take.x), y: i32::from(take.y) }, c);
+        let d = crate::knowledge::distance(loc { x: i32::from(take.x), y: i32::from(take.y) }, c);
 
         // Skip "wrong" objects
         if d > r {
@@ -1561,7 +1561,7 @@ pub fn borg_locate_kill(st: &mut BorgState, who: &[u8], mut c: loc, r: i32) -> i
         }
 
         // Distance away
-        let d = engine::distance(kill.pos, c);
+        let d = crate::knowledge::distance(kill.pos, c);
 
         // Check distance
         if d > r {
@@ -1638,7 +1638,7 @@ pub fn borg_locate_kill(st: &mut BorgState, who: &[u8], mut c: loc, r: i32) -> i
         }
 
         // Distance away
-        let d = engine::distance(kill.pos, c);
+        let d = crate::knowledge::distance(kill.pos, c);
 
         // Check distance
         if d > r + 3 {
@@ -1685,7 +1685,7 @@ pub fn borg_locate_kill(st: &mut BorgState, who: &[u8], mut c: loc, r: i32) -> i
             }
 
             // Distance away
-            let d = engine::distance(kill.pos, c);
+            let d = crate::knowledge::distance(kill.pos, c);
 
             // Check distance
             if d > r + 20 {
@@ -1845,7 +1845,7 @@ pub fn borg_flow_kill(st: &mut BorgState, viewable: bool, nearness: i32) -> bool
         let (y, x) = st.stairs.less.at(i as usize);
 
         // How far is the nearest up stairs
-        let j = engine::distance(st.borg.c, loc { x, y });
+        let j = crate::knowledge::distance(st.borg.c, loc { x, y });
 
         // skip the further ones
         if b_j < j && b_j != -1 {
@@ -2150,7 +2150,7 @@ pub fn borg_flow_kill_aim(st: &mut BorgState, viewable: bool) -> bool {
             let nxt = i32::from(st.kills.nxt);
             let mut i = 0;
             while i < nxt {
-                if engine::distance(st.borg.c, st.kills.kills[i as usize].pos) == 1 {
+                if crate::knowledge::distance(st.borg.c, st.kills.kills[i as usize].pos) == 1 {
                     break;
                 }
                 i += 1;
@@ -2411,11 +2411,11 @@ pub fn borg_flow_kill_corridor(st: &mut BorgState) -> bool {
         // If I found 25 grids, then that spot will work well
         if pattern_score(st, &NORTH, o_x, o_y) == 25 {
             let spot = loc { x: st.borg.c.x + o_x + NORTH.dx[7], y: st.borg.c.y + o_y + NORTH.dy[7] };
-            if engine::distance(st.borg.c, spot) < b_distance {
+            if crate::knowledge::distance(st.borg.c, spot) < b_distance {
                 b_y = o_y;
                 b_x = o_x;
                 b_n = true;
-                b_distance = engine::distance(st.borg.c, spot);
+                b_distance = crate::knowledge::distance(st.borg.c, spot);
             }
         }
     }
@@ -2578,7 +2578,7 @@ pub fn borg_flow_kill_direct(st: &mut BorgState, twitchy: bool) -> bool {
             }
 
             // Distance away
-            let d = engine::distance(kill.pos, st.borg.c);
+            let d = crate::knowledge::distance(kill.pos, st.borg.c);
 
             // Track closest one
             if d > b_d {
@@ -2960,7 +2960,7 @@ pub fn borg_shoot_scoot_safe(st: &BorgState, emergency: i32, turns: i32, b_p: i3
             loop {
                 y = st.borg.c.y + engine::randint0((1 + dis + dis) as u32) - dis;
                 x = st.borg.c.x + engine::randint0((1 + dis + dis) as u32) - dis;
-                let d = engine::distance(st.borg.c, loc { x, y });
+                let d = crate::knowledge::distance(st.borg.c, loc { x, y });
                 if d >= min && d <= dis {
                     break;
                 }

@@ -976,7 +976,7 @@ fn step_take(st: &mut BorgState, ag: &BorgGrid, dir: i32, y2: i32, x2: i32) -> b
      */
     if !take.orbed
         && (take.tval >= TV_SHOT as i32 && take.tval < TV_STAFF as i32)
-        && engine::distance(loc { x: i32::from(take.x), y: i32::from(take.y) }, st.borg.c) == 1
+        && crate::knowledge::distance(loc { x: i32::from(take.x), y: i32::from(take.y) }, st.borg.c) == 1
         && borg_spell_okay_fail(st, ORB_OF_DRAINING, 25)
     {
         /* Target the Take location */
@@ -1455,7 +1455,7 @@ fn select_step(st: &BorgState) -> i32 {
         {
             /* No straight lines */
             let (fy, fx) = st.flow.first();
-            if engine::distance(st.borg.c, loc { x: fx, y: fy }) <= 2 {
+            if crate::knowledge::distance(st.borg.c, loc { x: fx, y: fy }) <= 2 {
                 continue;
             }
         }

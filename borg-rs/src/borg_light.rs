@@ -493,7 +493,7 @@ fn borg_refuel_lantern(st: &mut BorgState) -> bool {
 
                 /* if this lantern is "Everburning" skip it, and it better
                  * have some oil left */
-                if !engine::flag_has(&item.flags, OF_NO_FUEL as i32) && item.timeout > 0 {
+                if !crate::knowledge::flag_has(&item.flags, OF_NO_FUEL as i32) && item.timeout > 0 {
                     break;
                 }
                 i += 1;
@@ -538,7 +538,7 @@ fn borg_refuel_lantern(st: &mut BorgState) -> bool {
 pub fn borg_maintain_light(st: &mut BorgState) -> BorgNeed {
     let light = &st.items.items[inven_light() as usize];
 
-    if engine::flag_has(&light.flags, OF_NO_FUEL as i32) {
+    if crate::knowledge::flag_has(&light.flags, OF_NO_FUEL as i32) {
         return BorgNeed::NoNeed;
     }
 

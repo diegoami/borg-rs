@@ -367,7 +367,7 @@ fn borg_defend_aux_bless_score(st: &BorgState, p1: i32) -> Option<(i32, ())> {
         }
 
         /* Check the distance XXX XXX XXX */
-        if engine::distance(st.borg.c, kill.pos) > 3 {
+        if crate::knowledge::distance(st.borg.c, kill.pos) > 3 {
             continue;
         }
 
@@ -1342,7 +1342,7 @@ fn borg_defend_aux_tele_away_score(st: &BorgState, sc: &mut FightScratch, p1: i3
         }
 
         /* Check the distance XXX XXX XXX */
-        if engine::distance(st.borg.c, kill.pos) > max_range() {
+        if crate::knowledge::distance(st.borg.c, kill.pos) > max_range() {
             continue;
         }
 
@@ -1572,7 +1572,7 @@ fn near_evil(st: &BorgState) -> bool {
         }
 
         /* Check the distance XXX XXX XXX */
-        if engine::distance(st.borg.c, kill.pos) > 3 {
+        if crate::knowledge::distance(st.borg.c, kill.pos) > 3 {
             continue;
         }
 
@@ -1925,7 +1925,7 @@ fn borg_defend_aux_mass_genocide_score(st: &BorgState, p1: i32) -> Option<(i32, 
         }
 
         /* Check the distance */
-        if engine::distance(st.borg.c, kill.pos) > 20 {
+        if crate::knowledge::distance(st.borg.c, kill.pos) > 20 {
             continue;
         }
 
@@ -2483,7 +2483,7 @@ fn borg_defend_aux_earthquake_score(st: &BorgState, p1: i32) -> Option<(i32, ())
         /* Look for threats */
         if borg_los(st, st.borg.c.y, st.borg.c.x, kill.pos.y, kill.pos.x)
             && kill.ranged_attack != 0
-            && engine::distance(kill.pos, st.borg.c) >= 2
+            && crate::knowledge::distance(kill.pos, st.borg.c) >= 2
         {
             /* They can hit me */
             threat_count += 1;
@@ -3411,7 +3411,7 @@ fn borg_defend_aux_tele_away_morgoth_score(st: &BorgState, sc: &mut FightScratch
         }
 
         /* Check the distance XXX XXX XXX */
-        if engine::distance(st.borg.c, kill.pos) > max_range() {
+        if crate::knowledge::distance(st.borg.c, kill.pos) > max_range() {
             continue;
         }
 
@@ -3549,7 +3549,7 @@ fn borg_defend_aux_banishment_morgoth_score(st: &BorgState) -> Option<(i32, (i32
         }
 
         /* Check the distance  */
-        if engine::distance(st.borg.c, kill.pos) > max_range() {
+        if crate::knowledge::distance(st.borg.c, kill.pos) > max_range() {
             continue;
         }
 
@@ -3560,7 +3560,7 @@ fn borg_defend_aux_banishment_morgoth_score(st: &BorgState) -> Option<(i32, (i32
         }
 
         /* Count the number of monsters too close double*/
-        if engine::distance(st.borg.c, kill.pos) <= 7 {
+        if crate::knowledge::distance(st.borg.c, kill.pos) <= 7 {
             count += 1;
         }
 
@@ -3671,10 +3671,10 @@ fn borg_defend_aux_light_morgoth_score(st: &BorgState) -> Option<(i32, (loc, ))>
         let y = kill.pos.y;
 
         /* Check the distance  */
-        if engine::distance(st.borg.c, kill.pos) > max_range() {
+        if crate::knowledge::distance(st.borg.c, kill.pos) > max_range() {
             continue;
         }
-        if engine::distance(st.borg.c, kill.pos) <= 5 {
+        if crate::knowledge::distance(st.borg.c, kill.pos) <= 5 {
             continue;
         }
 

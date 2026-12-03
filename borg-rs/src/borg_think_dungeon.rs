@@ -162,7 +162,7 @@ fn nearest_up_stair(st: &BorgState, mut b_j: i32) -> i32 {
     let t = &st.stairs.less;
     for i in 0..usize::try_from(t.num).unwrap_or(0) {
         /* How far is the nearest stairs */
-        let j = engine::distance(st.borg.c, loc { x: t.x[i], y: t.y[i] });
+        let j = crate::knowledge::distance(st.borg.c, loc { x: t.x[i], y: t.y[i] });
 
         /* skip the far ones */
         if b_j <= j && b_j != -1 {

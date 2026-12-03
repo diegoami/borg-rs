@@ -811,7 +811,7 @@ fn nearest_free_stair(st: &BorgState, up: bool) -> i32 {
         let y = track.y[i];
 
         // How far is the nearest stair
-        let j = engine::distance(st.borg.c, loc { x, y });
+        let j = crate::knowledge::distance(st.borg.c, loc { x, y });
 
         // Skip stairs if a monster is on the stair
         if st.cave.grid(x, y).kill != 0 {
@@ -1046,7 +1046,7 @@ fn retreat(st: &mut BorgState, pos_danger: i32, borg_surround: bool) -> bool {
                         .any(|kill| {
                             kill.r_idx != 0
                                 && borg_timer(st, kill.when) <= 2
-                                && engine::distance(kill.pos, loc { x: x1, y: y1 }) <= 1
+                                && crate::knowledge::distance(kill.pos, loc { x: x1, y: y1 }) <= 1
                                 && i32::from(kill.speed) > st.borg.tr(BI_SPEED)
                         })
                 {
@@ -1184,12 +1184,12 @@ fn back_away(st: &mut BorgState, pos_danger: i32, borg_surround: bool) -> bool {
             }
 
             // Check distance -- 1 grid away
-            if engine::distance(kill.pos, loc { x, y }) <= 1 && !borg_surround {
+            if crate::knowledge::distance(kill.pos, loc { x, y }) <= 1 && !borg_surround {
                 adjacent_monster = true;
             }
 
             // Check distance -- 2 grids away and he is faster than me
-            if engine::distance(kill.pos, loc { x, y }) <= 2
+            if crate::knowledge::distance(kill.pos, loc { x, y }) <= 2
                 && i32::from(kill.speed) > st.borg.tr(BI_SPEED)
                 && !borg_surround
             {
@@ -1348,7 +1348,7 @@ fn borg_adjacent_kill_in_one_blow(st: &BorgState) -> bool {
         if borg_timer(st, kill.when) > 2 {
             continue;
         }
-        if engine::distance(st.borg.c, kill.pos) != 1 {
+        if crate::knowledge::distance(st.borg.c, kill.pos) != 1 {
             continue;
         }
 

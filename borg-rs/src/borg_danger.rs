@@ -410,7 +410,7 @@ fn borg_danger_physical(
                 z = d_dice * d_side;
                 power = 5;
                 let light = &me.items[inven_light()];
-                if light.timeout == 0 || engine::flag_has(&light.flags, OF_NO_FUEL as i32) {
+                if light.timeout == 0 || crate::knowledge::flag_has(&light.flags, OF_NO_FUEL as i32) {
                     break 'b;
                 }
                 if me.borg.tr(BI_AFUEL) > 5 {

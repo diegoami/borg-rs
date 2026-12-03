@@ -854,7 +854,7 @@ pub fn borg_flow_dark(st: &mut BorgState, neer: bool) -> bool {
         let (y, x) = st.stairs.less.at(i as usize);
 
         /* How far is the nearest up stairs */
-        let j = engine::distance(st.borg.c, loc { x, y });
+        let j = crate::knowledge::distance(st.borg.c, loc { x, y });
 
         /* skip the closer ones */
         if b_j >= j {

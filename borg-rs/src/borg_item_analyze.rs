@@ -347,7 +347,7 @@ fn borg_set_curses(item: &mut borg_item, powers: &[i32]) {
 
 /// Look for a negative flag on the object (`borg_item_has_negative_flag`).
 fn borg_item_has_negative_flag(item: &borg_item) -> bool {
-    let mut i = engine::flag_next(&item.flags, FLAG_START);
+    let mut i = crate::knowledge::flag_next(&item.flags, FLAG_START);
     while i != FLAG_END {
         /* Get the flag details */
         if let Some(power) = engine::obj_flag_power(i) {
@@ -355,7 +355,7 @@ fn borg_item_has_negative_flag(item: &borg_item) -> bool {
                 return true;
             }
         }
-        i = engine::flag_next(&item.flags, i + 1);
+        i = crate::knowledge::flag_next(&item.flags, i + 1);
     }
     false
 }
@@ -605,7 +605,7 @@ pub fn borg_obj_has_effect(kind: u32, index: i32, subtype: i32) -> bool {
 pub fn ego_kind_flags_have_random_power(kind_flags: &[u8]) -> bool {
     [KF_RAND_POWER, KF_RAND_SUSTAIN, KF_RAND_BASE_RES, KF_RAND_HI_RES, KF_RAND_RES_POWER]
         .into_iter()
-        .any(|f| engine::flag_has(kind_flags, f as i32))
+        .any(|f| crate::knowledge::flag_has(kind_flags, f as i32))
 }
 
 /// This checks if an item has a random power or sustain

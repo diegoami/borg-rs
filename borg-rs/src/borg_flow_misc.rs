@@ -112,7 +112,7 @@ fn farthest_up_stair(st: &BorgState) -> i32 {
         let y = st.stairs.less.y[i as usize];
 
         /* How far is the nearest up stairs */
-        let j = engine::distance(st.borg.c, loc { x, y });
+        let j = crate::knowledge::distance(st.borg.c, loc { x, y });
 
         /* skip the closer ones */
         if b_j >= j {
@@ -435,7 +435,7 @@ fn recover_grid_ok(st: &BorgState, y: i32, x: i32) -> bool {
     }
 
     /* Skip grids that are too close to me */
-    if engine::distance(st.borg.c, loc { x, y }) < 7 {
+    if crate::knowledge::distance(st.borg.c, loc { x, y }) < 7 {
         return false;
     }
 
@@ -965,7 +965,7 @@ pub fn borg_flow_vault(st: &mut BorgState, nearness: i32) -> bool {
     for y in w_y..(w_y + screen_hgt).min(AUTO_MAX_Y) {
         for x in w_x..(w_x + screen_wid).min(AUTO_MAX_X) {
             /* only bother with near ones */
-            if engine::distance(st.borg.c, loc { x, y }) > nearness {
+            if crate::knowledge::distance(st.borg.c, loc { x, y }) > nearness {
                 continue;
             }
 

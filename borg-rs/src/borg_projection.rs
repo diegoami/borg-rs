@@ -647,7 +647,7 @@ pub fn borg_inc_motion(py: &mut i32, px: &mut i32, y1: i32, x1: i32, y2: i32, x2
 
 /// Helper to change the old y/x/y2/x2 to loc/loc (`borg_distance`).
 pub fn borg_distance(y: i32, x: i32, y2: i32, x2: i32) -> i32 {
-    engine::distance(loc { x, y }, loc { x: x2, y: y2 })
+    crate::knowledge::distance(loc { x, y }, loc { x: x2, y: y2 })
 }
 
 /// Target a location (`borg_target`). Can be used alone or at

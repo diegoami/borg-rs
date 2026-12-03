@@ -281,7 +281,7 @@ fn rf(r_idx: u16, flag: u32) -> bool {
 
 /// `rsf_has(r_info[r_idx].spell_flags, flag)`
 fn rsf(r_idx: u16, flag: u32) -> bool {
-    engine::flag_has(&engine::race(usize::from(r_idx)).spell_flags, flag as i32)
+    crate::knowledge::flag_has(&engine::race(usize::from(r_idx)).spell_flags, flag as i32)
 }
 
 /// `r_ptr->friends || r_ptr->friends_base`
@@ -332,7 +332,7 @@ fn danger_here(st: &BorgState, c: i32, average: bool) -> i32 {
 
 /// `distance(borg.c, loc(x, y))`
 fn dist_to(st: &BorgState, x: i32, y: i32) -> i32 {
-    engine::distance(st.borg.c, loc { x, y })
+    crate::knowledge::distance(st.borg.c, loc { x, y })
 }
 
 /// The "power" of a monster, promoted to `int`.
@@ -739,9 +739,9 @@ fn borg_best_mult(obj: &borg_item, r_idx: u16) -> i32 {
         }
 
         /* Is the monster vulnerable? */
-        if !engine::flag_has(flags, resist_flag) {
+        if !crate::knowledge::flag_has(flags, resist_flag) {
             let mut mult = multiplier;
-            if vuln_flag != 0 && engine::flag_has(flags, vuln_flag) {
+            if vuln_flag != 0 && crate::knowledge::flag_has(flags, vuln_flag) {
                 mult *= 2;
             }
             max_mult = mult.max(max_mult);
@@ -763,7 +763,7 @@ fn borg_best_mult(obj: &borg_item, r_idx: u16) -> i32 {
             }
         }
 
-        if engine::flag_has(flags, race_flag) {
+        if crate::knowledge::flag_has(flags, race_flag) {
             max_mult = multiplier.max(max_mult);
         }
     }
@@ -867,7 +867,7 @@ fn borg_launch_damage_one(st: &BorgState, sc: &mut FightScratch, i: i32, mut dam
     let r_ptr = engine::race(usize::from(r));
 
     /* How far away is the target? */
-    let cur_dis = engine::distance(st.borg.c, kill.pos);
+    let cur_dis = crate::knowledge::distance(st.borg.c, kill.pos);
 
     /* Calculation our chance of hitting.  Player bonuses, Bow bonuses, Ammo
      * Bonuses */
@@ -1018,7 +1018,7 @@ fn borg_launch_damage_one(st: &BorgState, sc: &mut FightScratch, i: i32, mut dam
 
         /* Drain Life */
         BORG_ATTACK_OLD_DRAIN => {
-            if engine::distance(st.borg.c, kill.pos) == 1 {
+            if crate::knowledge::distance(st.borg.c, kill.pos) == 1 {
                 dam /= 5;
             }
             if rf(r, RF_UNDEAD) || rf(r, RF_DEMON) || strchr_egv(r_ptr.d_char) {
@@ -1139,7 +1139,7 @@ fn borg_launch_damage_one(st: &BorgState, sc: &mut FightScratch, i: i32, mut dam
                 } else if st.borg.near.unique >= 2 && st.borg.near.unique <= 8 {
                     /* If fighting multiple uniques, get rid of one */
                     tp_other_add(st, sc, i);
-                } else if tr(st, BI_CLASS) == CLASS_MAGE && engine::distance(st.borg.c, kill.pos) <= 2 {
+                } else if tr(st, BI_CLASS) == CLASS_MAGE && crate::knowledge::distance(st.borg.c, kill.pos) <= 2 {
                     /* Unique is adjacent to Borg */
                     tp_other_add(st, sc, i);
                 } else if st.borg.status.vault {
@@ -2632,7 +2632,7 @@ fn borg_attack_aux_object_score(st: &BorgState, sc: &mut FightScratch) -> Option
             let light = st.items.items[(crate::borg_item::inven_wield() + 5) as usize];
             let lantern = u32::from(light.tval) == crate::headers::list_tvals_h::TV_LIGHT
                 && i32::from(light.sval) == st.item_val.sv_light_lantern
-                && !engine::flag_has(&light.flags, crate::headers::list_object_flags_h::OF_NO_FUEL as i32);
+                && !crate::knowledge::flag_has(&light.flags, crate::headers::list_object_flags_h::OF_NO_FUEL as i32);
             let policy = st.cfg(crate::borg_headers::borg_h::BORG_TOWN_PLAN) == 1;
             let reserve = if policy && lantern {
                 let journey = supply_journey.get_or_insert_with(||
@@ -3615,7 +3615,7 @@ fn borg_attack_aux_leap_into_battle(st: &mut BorgState) -> i32 {
             " at ({},{} dist {}) who has {} Hit Points.",
             g.y,
             g.x,
-            engine::distance(st.borg.c, g),
+            crate::knowledge::distance(st.borg.c, g),
             kill.power
         )
         .as_bytes(),
@@ -4868,8 +4868,8 @@ pub fn borg_attack(st: &mut BorgState, boosted_bravery: bool) -> bool {
 
         /* Check if there is a monster adjacent to me or he's close and
          * fast. */
-        if (i32::from(kill.speed) > tr(st, BI_SPEED) && engine::distance(st.borg.c, kill.pos) <= 2)
-            || engine::distance(st.borg.c, kill.pos) <= 1
+        if (i32::from(kill.speed) > tr(st, BI_SPEED) && crate::knowledge::distance(st.borg.c, kill.pos) <= 2)
+            || crate::knowledge::distance(st.borg.c, kill.pos) <= 1
         {
             adjacent_monster = true;
         }
@@ -4915,7 +4915,7 @@ pub fn borg_attack(st: &mut BorgState, boosted_bravery: bool) -> bool {
         }
 
         /* Check the distance XXX XXX XXX */
-        if engine::distance(st.borg.c, kill.pos) > max_range() {
+        if crate::knowledge::distance(st.borg.c, kill.pos) > max_range() {
             continue;
         }
 

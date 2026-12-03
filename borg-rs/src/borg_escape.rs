@@ -367,7 +367,7 @@ fn count_scary(
             loop {
                 y = rand_spread(st.borg.c.y, dis);
                 x = rand_spread(st.borg.c.x, dis);
-                let d = engine::distance(st.borg.c, loc { x, y });
+                let d = crate::knowledge::distance(st.borg.c, loc { x, y });
                 if d >= min && d <= dis {
                     break;
                 }
