@@ -335,6 +335,26 @@
         "file": "test_state.rs",
         "fn": "room",
         "reason": "O7: test only: draws the room of the engine-free tests on the Borg's map"
+      },
+      {
+        "file": "borg_fight_attack.rs",
+        "fn": "test_attack",
+        "reason": "O9: an engine-free test: runs the attack on a test state"
+      },
+      {
+        "file": "borg_power.rs",
+        "fn": "test_power",
+        "reason": "O9: an engine-free test: computes power on a test state"
+      },
+      {
+        "file": "borg_think_dungeon.rs",
+        "fn": "test_acting",
+        "reason": "O9: an engine-free test: runs the dungeon think's checks on a test state"
+      },
+      {
+        "file": "test_state.rs",
+        "fn": "add_monster",
+        "reason": "O9: test only: records a monster on a test state, as borg_new_kill does"
       }
     ],
     "keypress": [
@@ -349,6 +369,21 @@
         "file": "borg_caution.rs",
         "fn": "caution_lets_*",
         "reason": "O7: an engine-free test: computes the traits as the dungeon think does before caution"
+      },
+      {
+        "file": "borg_danger.rs",
+        "fn": "noticed_warrior",
+        "reason": "O9: an engine-free test: computes the traits as the dungeon think does before it reads danger"
+      },
+      {
+        "file": "borg_fight_attack.rs",
+        "fn": "test_attack",
+        "reason": "O9: an engine-free test: computes the traits as the dungeon think does before it attacks"
+      },
+      {
+        "file": "borg_power.rs",
+        "fn": "test_power",
+        "reason": "O9: an engine-free test: computes the traits as the think does before it reads power"
       }
     ]
   },

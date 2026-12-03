@@ -1896,3 +1896,48 @@ mod tests {
         assert_eq!(activation_bonus(&a, CLASS_WARRIOR, 21, 8), 500 + 10 + 52);
     }
 }
+
+/// Power on recorded game facts, without the engine (Track O, O9): the
+/// bare-handed level 10 Warrior of the test room (`test_state`).
+#[cfg(test)]
+mod engine_free_tests {
+    use crate::borg_headers::borg_h::BORG_WORSHIPS_SPEED;
+    use crate::borg_headers::borg_trait_h::BI_SPEED;
+    use crate::headers::list_player_timed_h::TMD_FOOD;
+    use crate::state::BorgState;
+
+    fn test_power(st: &mut BorgState) -> i32 {
+        crate::borg_trait::borg_notice(st, true);
+        super::borg_power(st)
+    }
+
+    #[test]
+    fn power_is_a_function_of_the_state() {
+        let mut a = crate::test_state::warrior_in_a_room();
+        let mut b = crate::test_state::warrior_in_a_room();
+        assert_eq!(test_power(&mut a), test_power(&mut b));
+    }
+
+    #[test]
+    fn a_speed_worshipper_values_normal_speed_more() {
+        // At speed 110 the reward is 55000, or 65000 with
+        // borg_worships_speed; nothing else reads the setting.
+        let mut st = crate::test_state::warrior_in_a_room();
+        let plain = test_power(&mut st);
+        assert_eq!(st.borg.tr(BI_SPEED), 110);
+        st.core.cfg[BORG_WORSHIPS_SPEED as usize] = 1;
+        assert_eq!(test_power(&mut st) - plain, 10000);
+    }
+
+    #[test]
+    fn being_gorged_costs_the_speed_it_takes() {
+        // Gorged (food at its maximum) the Warrior moves at 100: the speed
+        // reward falls from 55000 to (100 - 110) * 2500.
+        let mut st = crate::test_state::warrior_in_a_room();
+        let fed = test_power(&mut st);
+        st.game.timed[TMD_FOOD as usize] = crate::test_tables::FOOD_LEVELS.3 as _;
+        let gorged = test_power(&mut st);
+        assert_eq!(st.borg.tr(BI_SPEED), 100);
+        assert_eq!(fed - gorged, 55000 + 25000);
+    }
+}

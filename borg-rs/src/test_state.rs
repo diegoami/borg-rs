@@ -85,6 +85,8 @@ pub(crate) fn warrior_in_a_room() -> BorgState {
     st.borg.panels.y = if height > ph { ((height - ph) * 2) / ph + 1 } else { 1 };
     crate::borg_update::borg_alloc_detection(&mut st);
     room(&mut st);
+    // borg_update's last word: the danger the Borg avoids is its hit points
+    st.borg.avoidance = 100;
     st
 }
 
@@ -163,11 +165,13 @@ pub(crate) fn level_view() -> crate::game_view::GameView {
 
 /// The Borg's map of a lit 11 x 7 room with the player at its centre
 /// (50, 30), its granite walls seen, inside the level's permanent border;
-/// the rest of the level unknown.
+/// the rest of the level unknown. The room is on the screen, and the
+/// Borg's view and light are computed as its update computes them.
 fn room(st: &mut BorgState) {
     use crate::headers::list_terrain_h::{FEAT_FLOOR, FEAT_GRANITE, FEAT_PERM};
     const MARK: u16 = 0x01; // BORG_MARK
     const GLOW: u16 = 0x02; // BORG_GLOW
+    const OKAY: u16 = 0x08; // BORG_OKAY
     let (w, h) = (crate::borg_cave::AUTO_MAX_X, crate::borg_cave::AUTO_MAX_Y);
     for y in 0..h {
         for x in 0..w {
@@ -183,11 +187,15 @@ fn room(st: &mut BorgState) {
             let wall = y == 26 || y == 34 || x == 44 || x == 56;
             let g = st.cave.grid_mut(x, y);
             g.feat = if wall { FEAT_GRANITE } else { FEAT_FLOOR } as u8;
-            g.info = if wall { MARK } else { MARK | GLOW };
+            // on the screen (BORG_OKAY, as borg_update's map scan marks it)
+            g.info = if wall { MARK | OKAY } else { MARK | GLOW | OKAY };
         }
     }
     st.borg.c = crate::headers::z_type_h::loc { x: 50, y: 30 };
     st.game.player_grid = st.borg.c;
+    // The Borg's view and light from there, as borg_update computes them
+    crate::borg_cave_view::borg_update_view(st);
+    crate::borg_cave_light::borg_update_light(st);
 }
 
 /// Put a monster of race `r_idx` with `hp` hit points on the Borg's map at

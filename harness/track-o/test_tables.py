@@ -38,7 +38,6 @@ RACES = [
     "cave spider",
     "floating eye",
     "Bullroarer the Hobbit",
-    "Wormtongue, Agent of Saruman",
 ]
 
 

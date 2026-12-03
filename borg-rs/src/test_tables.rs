@@ -28,7 +28,6 @@ pub(crate) const GRIP: u16 = 1;
 pub(crate) const CAVE_SPIDER: u16 = 2;
 pub(crate) const FLOATING_EYE: u16 = 3;
 pub(crate) const BULLROARER_THE_HOBBIT: u16 = 4;
-pub(crate) const WORMTONGUE: u16 = 5;
 
 /// `r_info` for the tests: the blank race 0, the races above (monster.txt,
 /// their base's flags joined), and a blank last race.
@@ -128,26 +127,6 @@ pub(crate) fn races(mon_blows_max: usize) -> Vec<Race> {
             blows: blows(vec![blow("HURT", 1, 8), blow("HURT", 1, 8)]),
             ..Race::default()
         },
-        Race {
-            ridx: 5,
-            name: Some(std::ffi::CString::new("Wormtongue, Agent of Saruman").unwrap()),
-            base_name: Some(b"person".to_vec()),
-            ac: 45,
-            sleep: 10,
-            speed: 110,
-            light: 0,
-            freq_innate: 0,
-            freq_spell: 20,
-            spell_power: 8,
-            level: 8,
-            rarity: 1,
-            d_char: 112,
-            flags: [37, 16, 0, 36, 49, 24, 20, 16, 0, 0, 0],
-            spell_flags: [0, 0, 0, 128, 0, 128, 0, 144, 0, 1, 0, 0],
-            has_friends: false,
-            blows: blows(vec![blow("HURT", 1, 5), blow("HURT", 1, 5), blow("EAT_GOLD", 0, 0), blow("NONE", 0, 0)]),
-            ..Race::default()
-        },
-        blank(6),
+        blank(5),
     ]
 }

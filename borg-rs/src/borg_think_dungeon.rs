@@ -2026,6 +2026,7 @@ mod engine_free_tests {
     //! is linked into the tests (`engine_free.rs`), so a call into it would
     //! abort the test. The draws come from the game's simple generator
     //! (`rng::QuickRng`), the screen requests are recorded.
+    use crate::borg_execute::Command;
     use crate::screen::testing::Recorded;
 
     fn think(seed: u32) -> (bool, Vec<crate::borg_execute::Command>, Recorded, u32) {
@@ -2051,5 +2052,64 @@ mod engine_free_tests {
     #[test]
     fn the_think_is_a_function_of_the_state_and_the_seed() {
         assert_eq!(think(12345), think(12345));
+    }
+
+    /// The check of the table that acts on `st`, as `borg_think_dungeon`
+    /// runs them, and the commands it gave.
+    fn test_acting(st: &mut crate::state::BorgState, seed: u32) -> (Option<&'static str>, Vec<crate::borg_execute::Command>) {
+        let mut rng = crate::rng::QuickRng { value: seed };
+        let mut screen = Recorded::default();
+        let name = super::DUNGEON_CHECKS.iter().find(|c| c.run.call(st, &mut rng, &mut screen)).map(|c| c.name);
+        (name, st.cmds.recorded())
+    }
+
+    #[test]
+    fn the_checks_have_distinct_names() {
+        let mut names: Vec<_> = super::DUNGEON_CHECKS.iter().map(|c| c.name).collect();
+        let n = names.len();
+        names.sort_unstable();
+        names.dedup();
+        assert_eq!(names.len(), n);
+    }
+
+    #[test]
+    fn a_room_without_exits_is_searched_for_secret_doors() {
+        // Nothing to fight, take or explore: the room has no door, and the
+        // Borg walks to a wall to search for one.
+        let mut st = crate::test_state::warrior_in_a_room();
+        let (name, cmds) = test_acting(&mut st, 1);
+        assert_eq!((name, cmds), (Some("spastic"), vec![Command::Move(6)]));
+    }
+
+    #[test]
+    fn grip_beside_the_borg_is_attacked() {
+        let mut st = crate::test_state::warrior_in_a_room();
+        crate::test_state::add_monster(&mut st, crate::test_tables::GRIP, 51, 30, 25, true);
+        // Grip's danger (8) is far below the Borg's avoidance (its 100
+        // hit points): it hits Grip, to the east.
+        let (name, cmds) = test_acting(&mut st, 1);
+        assert_eq!((name, cmds), (Some("attack"), vec![Command::Alter(6)]));
+    }
+
+    #[test]
+    fn a_floating_eye_beside_the_borg_is_attacked() {
+        let mut st = crate::test_state::warrior_in_a_room();
+        crate::test_state::add_monster(&mut st, crate::test_tables::FLOATING_EYE, 51, 30, 11, true);
+        // Its paralysing gaze (danger 200) is above the avoidance, yet the
+        // attack check, which comes before any fleeing, hits it: the
+        // donor's order, kept.
+        let (name, cmds) = test_acting(&mut st, 1);
+        assert_eq!((name, cmds), (Some("attack"), vec![Command::Alter(6)]));
+    }
+
+    #[test]
+    fn a_sleeping_cave_spider_two_grids_away() {
+        let mut st = crate::test_state::warrior_in_a_room();
+        crate::test_state::add_monster(&mut st, crate::test_tables::CAVE_SPIDER, 52, 30, 7, false);
+        // Out of reach of a blow, so no attack, and no check before the
+        // first bravery boost acts; with the bravery boosted, the Borg
+        // steps toward it.
+        let (name, cmds) = test_acting(&mut st, 1);
+        assert_eq!((name, cmds), (Some("boost_bravery_1"), vec![Command::Move(6)]));
     }
 }

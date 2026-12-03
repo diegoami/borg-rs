@@ -5003,3 +5003,48 @@ mod town_oil_tests {
         assert!(oil_reserved(false, 0, 0, false), "control retains its original behaviour");
     }
 }
+
+/// The choice of attack on recorded game facts, without the engine (Track
+/// O, O9): a bare-handed level 10 Warrior in the test room
+/// (`test_state`), monsters of monster.txt beside it.
+#[cfg(test)]
+mod engine_free_tests {
+    use crate::borg_execute::Command;
+    use crate::test_state::{add_monster, warrior_in_a_room};
+    use crate::test_tables::{FLOATING_EYE, GRIP};
+
+    fn test_attack(st: &mut crate::state::BorgState) -> (bool, Vec<Command>) {
+        crate::borg_trait::borg_notice(st, true);
+        let mut rng = crate::rng::QuickRng { value: 1 };
+        let acted = super::borg_attack(st, false, &mut rng);
+        (acted, st.cmds.recorded())
+    }
+
+    #[test]
+    fn nothing_to_attack_in_an_empty_room() {
+        let mut st = warrior_in_a_room();
+        assert_eq!(test_attack(&mut st), (false, vec![]));
+    }
+
+    #[test]
+    fn the_more_dangerous_of_two_neighbours_is_hit_first() {
+        // A blow scores its damage plus the target's danger over two
+        // turns: Grip's is 16, the floating eye's paralysing gaze 400.
+        let mut st = warrior_in_a_room();
+        add_monster(&mut st, GRIP, 51, 30, 25, true);
+        add_monster(&mut st, FLOATING_EYE, 49, 30, 11, true);
+        assert_eq!(test_attack(&mut st), (true, vec![Command::Alter(4)]));
+        // and the other way round, the eye recorded first
+        let mut st = warrior_in_a_room();
+        add_monster(&mut st, FLOATING_EYE, 51, 30, 11, true);
+        add_monster(&mut st, GRIP, 49, 30, 25, true);
+        assert_eq!(test_attack(&mut st), (true, vec![Command::Alter(6)]));
+    }
+
+    #[test]
+    fn a_monster_two_grids_away_is_not_hit() {
+        let mut st = warrior_in_a_room();
+        add_monster(&mut st, FLOATING_EYE, 52, 30, 11, true);
+        assert_eq!(test_attack(&mut st), (false, vec![]));
+    }
+}

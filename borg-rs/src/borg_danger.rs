@@ -2794,7 +2794,7 @@ mod engine_free_tests {
         borg_danger(st, st.borg.c.y, st.borg.c.x, c, true, true)
     }
 
-    fn warrior() -> crate::state::BorgState {
+    fn noticed_warrior() -> crate::state::BorgState {
         let mut st = warrior_in_a_room();
         crate::borg_trait::borg_notice(&mut st, true);
         st
@@ -2802,7 +2802,7 @@ mod engine_free_tests {
 
     #[test]
     fn an_empty_room_has_no_danger() {
-        assert_eq!(danger(&warrior(), 1), 0);
+        assert_eq!(danger(&noticed_warrior(), 1), 0);
     }
 
     #[test]
@@ -2810,7 +2810,7 @@ mod engine_free_tests {
         // One BITE:HURT:1d4 blow: 4. Grip is fast (120): the Borg's 10
         // game turns a move give it 20 energy a turn, q = 20 a Borg turn,
         // and next to the Borg the blows scale by q / 10.
-        let mut st = warrior();
+        let mut st = noticed_warrior();
         add_monster(&mut st, GRIP, 51, 30, 25, true);
         assert_eq!(danger(&st, 1), 4 * 20 / 10);
         assert_eq!(danger(&st, 2), 4 * 40 / 10);
@@ -2818,7 +2818,7 @@ mod engine_free_tests {
 
     #[test]
     fn a_monster_beyond_twenty_grids_has_no_danger() {
-        let mut st = warrior();
+        let mut st = noticed_warrior();
         add_monster(&mut st, GRIP, 80, 30, 25, true);
         assert_eq!(danger(&st, 1), 0);
     }
@@ -2828,7 +2828,7 @@ mod engine_free_tests {
         // GAZE:PARALYZE has no dice: 0, and 200 of fear without free
         // action. The eye is slow to act (110: q = 10, no scaling) and
         // never moves, so two grids away its blows do not count.
-        let mut st = warrior();
+        let mut st = noticed_warrior();
         let near = add_monster(&mut st, FLOATING_EYE, 51, 30, 11, true);
         assert_eq!(danger(&st, 1), 200);
         st.kills.kills[near].pos.x = 52;
@@ -2840,7 +2840,7 @@ mod engine_free_tests {
         // BITE:HURT:1d4: 4; friends against a level 10 Borg add 18/10:
         // 4 + 7 = 11; asleep (sleepiness 80) adds 85%: 11 + 9 = 20; fast
         // (120), next to the Borg: 20 * 20 / 10 = 40.
-        let mut st = warrior();
+        let mut st = noticed_warrior();
         add_monster(&mut st, CAVE_SPIDER, 49, 29, 7, false);
         assert_eq!(danger(&st, 1), 40);
     }
@@ -2849,7 +2849,7 @@ mod engine_free_tests {
     fn bullroarer_beside_the_borg() {
         // Two HIT:HURT:1d8 blows: 16; his escort (friends) adds 18/10:
         // 16 + 28 = 44; fast (120), next to the Borg: 44 * 20 / 10 = 88.
-        let mut st = warrior();
+        let mut st = noticed_warrior();
         add_monster(&mut st, BULLROARER_THE_HOBBIT, 50, 31, 60, true);
         assert_eq!(danger(&st, 1), 88);
     }
