@@ -1,0 +1,88 @@
+# Track R donor source index
+
+This index starts from the Rust donor in [#114](https://github.com/diegoami/borg-rs/pull/114)
+at `a4ccd0db06a35f680074a6a0218f1c5ab18285bf` and its Angband engine at
+`c14fa18b0c94c29904ce834f243a5d2af1152935`. The two lineages are
+patched-borg-rs → borg-rs → Track R borg-rs and Angband → borg-rs
+Angband references → Track R Angband references. The separate v16
+comparison uses patched-borg-c at
+`83e3827614c5812889e7fd79e1154f64352c7452`. The evidence linked here
+compares Rust builds. C parity requires a separate comparison at its C pin.
+
+Follow the command hook through `borg_think` and its dungeon, town and
+store routes. Include startup, shutdown, message-driven resets and new
+levels. For each decision record its caller, conditions, observations,
+effects, and replay or focused control. Track opt-in options and build
+conditions where the donor can reach them. An entry for a module here
+identifies its routes and owners. The caller-level ledgers and linked
+evidence establish which paths are covered.
+
+- [R2 caution and recovery](TRACK-R-R2.md), [R3 attack and defence](TRACK-R-R3.md),
+  [R4 items and town](TRACK-R-R4.md), [R5 flow and navigation](TRACK-R-R5.md),
+  and [R7 assessment and policy](TRACK-R-R7.md) record the typed entries.
+- [R6 pinned source map](https://github.com/diegoami/borg-rs/issues/194),
+  [R7 policy ledger](https://github.com/diegoami/borg-rs/issues/195),
+  [R8 observation boundary](https://github.com/diegoami/borg-rs/issues/196),
+  and [R9 execution and full-route gate](https://github.com/diegoami/borg-rs/issues/193)
+  record the integration, engine work and open decisions.
+
+## Think, position and movement
+
+| Donor files in `borg-rs/src` | Route and responsibility |
+| --- | --- |
+| `borg_think.rs` | Command, town, store and dungeon dispatch. R6/R7 own their action order. R8 owns observation timing and resets. R9 owns dispatch effects and input lifecycle. |
+| `borg_think_dungeon.rs`, `borg_think_dungeon_util.rs` | Startup, recovery, encounter, exploration, departing the level, stair scumming and bravery. R5–R7 name the guards and ordered fallback phases. Clock, goal and cache writes stay with the adapter. |
+| `borg_think_store.rs` | Town arrival and in-store dispatch through `shop_route.rs`, `town.rs` and `live_town.rs`. R8 covers store snapshots. R9 covers transaction settlement and menu queues. |
+| `borg_flow.rs` | Flow spread, cost updates, tie handling, entry to a committed step, contact, doors and digging. `navigation.rs`, `flow_contact.rs` and `flow_terrain.rs` hold choices. R8 covers terrain and tracked objects. R9 covers queue, cache and goal effects. |
+| `borg_flow_dark.rs`, `borg_flow_glyph.rs` | Dark exploration and glyph-sea placement. `dark_flow.rs` and `glyph_flow.rs` hold search order, eligibility and source order. Keep terrain and spell probes and glyph effects in their original order. |
+| `borg_flow_kill.rs` | Pursuit, aiming, anti-summon digging and shoot-and-scoot landing safety. `monster_pursuit.rs`, `monster_aim.rs`, `monster_dig.rs` and `shoot_scoot.rs`. R8 supplies live tracked monsters and geometry. |
+| `borg_flow_misc.rs` | Recovery, veins, lit rooms, vaults, shops, local movement, secret doors and the twitch fallback. R7 maps these direct callers. Continue tracing the shared helper branches where a caller consumes a computed score or target. |
+| `borg_flow_stairs.rs`, `borg_flow_take.rs` | Stair routing, shared leash and floor item collection. `navigation.rs` and `floor_items.rs` cover thresholds and target decisions. Review stair and pack observation order under R8 and step execution under R9. |
+| `borg_cave.rs`, `borg_cave_light.rs`, `borg_cave_util.rs`, `borg_cave_view.rs`, `borg_projection.rs` | Grid memory, walls, light, view, projection, target and distance. R8 owns observation and memory. R9 owns targeting and world updates. Gameplay policies that consume geometry stay with their callers, including the typed wall-like predicate in R1. |
+
+## Threat, recovery and items
+
+| Donor files in `borg-rs/src` | Route and responsibility |
+| --- | --- |
+| `borg_caution.rs`, `borg_recover.rs`, `borg_escape.rs` | R2 and R7 cover caution goals, healing bands, recovery, Recall, retreats, escape tiers and landing safety. Record remaining cure and treatment subpaths at their caller. R8 supplies status and environment reads. R9 owns RNG, command attempts and explicit writes. |
+| `borg_danger.rs` | R2/R3 type blow, spell, breath and aggregate danger. Inspect the remaining class, status and monster ability branches where a typed total consumes native terms. R8 owns the observed traits, flags and live monster data. |
+| `borg_fight_attack.rs`, `borg_fight_defend.rs`, `borg_fight_perm.rs` | Target selection, scoring, defence simulation and permanent buffs. R3/R7 record named decisions and the surviving attack and defence branches. R8 supplies monster, item and spell observations. R9 owns simulations, restoration and commands. |
+| `borg_light.rs` | Fuel, equipment, beam, room light and detection. `light_equipment.rs`, `light_detection.rs` and `room_lighting.rs` cover choice, route and primary sources. Detection timers and grid refresh belong to the engine boundary. |
+| `borg_magic.rs`, `borg_magic_play.rs` | Spell observations, learned and available spells, book and spell menus, study and spell testing. R7's `magic_play.rs` covers study and testing. R8 owns availability. R9 owns the spell command and prompt queues. |
+| `borg_item_use.rs`, `borg_item_activation.rs` | Identify supplies and execute consumable, device and activation attempts. R4 covers device failure, readiness and matching. R7 covers item-use and recharge priorities. Trace native availability, consent, selection and prompt behavior before signing off their boundaries. |
+| `borg_item_decurse.rs`, `borg_item_enchant.rs`, `borg_item_id.rs` | R7 covers decurse, enchant, brand and item-identification selection. Remaining item availability and target observations belong to R8. R9 owns target keys and prompts. |
+| `borg_item_wear.rs`, `borg_trait_swap.rs` | Regular wear, best home combinations, ring/recharge changes, removal, backup swaps and trait comparison. R4/R7 cover score and selection. Record temporary observations and writes that remain in item and notice adapters. |
+| `borg_junk.rs` | R7 covers junk, pack space, encumbrance, quiver trimming and retention. R8 supplies value, item identity and space. R9 owns trials, consume and discard effects. |
+| `borg_inventory.rs`, `borg_item.rs`, `borg_item_analyze.rs`, `borg_item_val.rs`, `borg_trait.rs` | R8 covers pack and equipment snapshots, actual and known item data, subtype identities, and trait updates. Map valuation or use decisions that consume those values to their R4/R7 policy owners. |
+
+## Valuation, town and trip planning
+
+| Donor files in `borg-rs/src` | Route and responsibility |
+| --- | --- |
+| `borg_power.rs`, `borg_prepared.rs` | R7 covers equipment, pack, preparedness and restock decisions. Preserve casting-stat, spell chance and home observations. Keep reason buffers and readiness writes in the adapter. |
+| `borg_formulas.rs`, `borg_formulas_calc.rs` | User-configured formula parsing and evaluation provide the opt-in environment for `inventory_valuation.rs` and preparedness. Record variable inputs and whether execution needs an engine read. |
+| `borg_home_notice.rs`, `borg_home_power.rs` | R7 covers home score. R8 owns source counts and full, empty and item-only observations. R9 owns temporary inventory and goal writes that surround simulated trade. |
+| `borg_store.rs`, `borg_store_buy.rs`, `borg_store_sell.rs`, `borg_buy_strategy.rs` | R4/R7 cover trade quantity, price, comparison, sale pressure and shop order. Review configured buying strategy and native reserve and learning filters in the policy inventory. R8 owns shop and home observations. R9 owns settlement and command execution. |
+| `borg_town_live.rs` | R7 covers opt-in visit/disable gates, destination, dispatch and settlement projections. R8 owns the observed stock and carried items. R9 owns purchase, sale, home and drop effects. |
+| `borg_town_budget.rs`, `borg_town_dispose.rs`, `borg_town_solve.rs`, `borg_town_usefulness.rs`, `borg_town_utility.rs` | The opt-in town model has its own typed choices for budget, value, packing burden, disposal and solver constraints. Reconcile those existing choices to Track R separately from the audited live entry and effects. |
+| `borg_town_capability.rs`, `borg_town_packing.rs`, `borg_town_shadow.rs`, `borg_town_stock.rs`, `borg_town_traits.rs` | These supply planner context, item effects, stock, pack capacity, try-on data and trait mappings. Keep trial reads/restoration in R8/R9 and reconcile capability projection and item classification as policy wherever they influence the solver. |
+| `borg_town_dump.rs`, `borg_town_record.rs` | Planner scenario capture, records and diagnostics. Engine/diagnostic responsibility. Preserve recorded inputs and order for replay. |
+| `borg_trip.rs` | `trip_policy.rs` covers route choice and legacy sale hold. R8 owns learned-opportunity and stock observations. Review candidate and opportunity filters in the policy inventory. R9 owns the selected route and recording effects. |
+
+## Engine lifecycle and diagnostics
+
+| Donor files in `borg-rs/src` | Route and responsibility |
+| --- | --- |
+| `borg.rs`, `borg_init.rs`, `borg_reincarnate.rs` | Borg state, initialization, configuration, player death, respawn and lifecycle. R8 owns state availability and resets. R9 owns initialization and birth/reincarnation commands. Review any configured choices that change behavior. |
+| `borg_commands.rs`, `borg_io.rs` | Engine command entry, UI interaction, key queue and prompt tracking. R9 owns queue contents and order, input hooks and actual writes. |
+| `borg_messages.rs`, `borg_messages_react.rs`, `borg_update.rs` | R8 owns message parsing, observation timing, world deltas and disappearance handling. R9 owns the effects that run after a reaction. |
+| `borg_log.rs`, `borg_object_log.rs`, `borg_util.rs` | Engine/diagnostic responsibilities include notes, telemetry, time and shared utilities. Trace any gameplay predicates called through them to the policy that uses their result. |
+
+The donor also uses `borg_headers/`, `headers/`, bridge and state
+modules such as `engine.rs`, `state.rs` and `lib.rs`, and the staged
+Angband C engine. These supply representation, the hook boundary and
+engine services. The donor's feature flags and restored options can
+change which callback is reached. Record that condition at the relevant
+caller and use the full-route gate in #193 to catch residual policy
+fallback. The fixed replay covers exercised behavior. Paths that remain
+unreached need a focused control or an explicit source classification.
