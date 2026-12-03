@@ -1,6 +1,158 @@
 {
   "donor": "a4ccd0db06a35f680074a6a0218f1c5ab18285bf",
   "exceptions": {
+    "engine_in_borg": [
+      {
+        "file": "borg_execute.rs",
+        "fn": "*",
+        "reason": "O7: the executor turns a command into keys"
+      },
+      {
+        "file": "borg_update.rs",
+        "fn": "*",
+        "reason": "O7: the update phase reads the game (live reads happen in the update phase)"
+      },
+      {
+        "file": "borg_messages.rs",
+        "fn": "*",
+        "reason": "O7: the update phase reads the game (live reads happen in the update phase): the messages and the screen"
+      },
+      {
+        "file": "borg_inventory.rs",
+        "fn": "*",
+        "reason": "O7: the update phase reads the game (live reads happen in the update phase): the pack, the body and the quiver"
+      },
+      {
+        "file": "borg_store.rs",
+        "fn": "*",
+        "reason": "O7: the update phase reads the game (live reads happen in the update phase): the store's wares and prices"
+      },
+      {
+        "file": "borg_item_analyze.rs",
+        "fn": "*",
+        "reason": "O7: the update phase reads the game (live reads happen in the update phase): an object read into the Borg's item record"
+      },
+      {
+        "file": "borg_flow_kill.rs",
+        "fn": "borg_update_kill_*",
+        "reason": "O7: the update phase reads the game (live reads happen in the update phase): monster tracking (borg-flow-kill.c's update functions)"
+      },
+      {
+        "file": "borg_flow_kill.rs",
+        "fn": "borg_new_kill",
+        "reason": "O7: the update phase reads the game (live reads happen in the update phase): monster tracking (borg-flow-kill.c's update functions)"
+      },
+      {
+        "file": "borg_flow_kill.rs",
+        "fn": "borg_locate_kill",
+        "reason": "O7: the update phase reads the game (live reads happen in the update phase): monster tracking (borg-flow-kill.c's update functions)"
+      },
+      {
+        "file": "borg_flow_kill.rs",
+        "fn": "borg_guess_race",
+        "reason": "O7: the update phase reads the game (live reads happen in the update phase): monster tracking (borg-flow-kill.c's update functions)"
+      },
+      {
+        "file": "borg_flow_kill.rs",
+        "fn": "monster_at",
+        "reason": "O7: the update phase reads the game (live reads happen in the update phase): monster tracking (borg-flow-kill.c's update functions)"
+      },
+      {
+        "file": "borg_flow_take.rs",
+        "fn": "borg_new_take",
+        "reason": "O7: the update phase reads the game (live reads happen in the update phase): objects seen on the map"
+      },
+      {
+        "file": "borg_flow_take.rs",
+        "fn": "observe_take_diff",
+        "reason": "O7: the update phase reads the game (live reads happen in the update phase): objects seen on the map"
+      },
+      {
+        "file": "borg_init.rs",
+        "fn": "*",
+        "reason": "O7: set-up: reads the game's data and sets the game's options when the Borg starts, before it decides anything"
+      },
+      {
+        "file": "borg_flow_kill.rs",
+        "fn": "borg_init_flow_kill",
+        "reason": "O7: set-up: reads the game's data and sets the game's options when the Borg starts, before it decides anything"
+      },
+      {
+        "file": "borg_item_val.rs",
+        "fn": "borg_init_item_val",
+        "reason": "O7: set-up: reads the game's data and sets the game's options when the Borg starts, before it decides anything"
+      },
+      {
+        "file": "borg_item_val.rs",
+        "fn": "borg_lookup_*",
+        "reason": "O7: set-up: reads the game's data and sets the game's options when the Borg starts, before it decides anything"
+      },
+      {
+        "file": "borg_item_wear.rs",
+        "fn": "borg_init_item_wear",
+        "reason": "O7: set-up: reads the game's data and sets the game's options when the Borg starts, before it decides anything"
+      },
+      {
+        "file": "borg_formulas.rs",
+        "fn": "lookup_sval",
+        "reason": "O7: set-up: reads the game's data and sets the game's options when the Borg starts, before it decides anything (formulas are parsed at start-up)"
+      },
+      {
+        "file": "borg_item_activation.rs",
+        "fn": "borg_findact",
+        "reason": "O7: set-up: reads the game's data and sets the game's options when the Borg starts, before it decides anything (formulas are parsed at start-up)"
+      },
+      {
+        "file": "borg_reincarnate.rs",
+        "fn": "borg_reincarnate_end",
+        "reason": "O7: set-up: reads the game's data and sets the game's options when the Borg starts, before it decides anything (after a death: marks the save and resets the options)"
+      },
+      {
+        "file": "borg_io.rs",
+        "fn": "*",
+        "reason": "O7: the interface: keys, screen, terminal windows and messages, not a decision"
+      },
+      {
+        "file": "borg_commands.rs",
+        "fn": "*",
+        "reason": "O7: the interface: keys, screen, terminal windows and messages, not a decision: the ^Z command and its displays"
+      },
+      {
+        "file": "borg_log.rs",
+        "fn": "*",
+        "reason": "O7: the interface: keys, screen, terminal windows and messages, not a decision: logs and the status windows"
+      },
+      {
+        "file": "borg_town_dump.rs",
+        "fn": "push_state",
+        "reason": "O7: the interface: keys, screen, terminal windows and messages, not a decision: the town record dump"
+      },
+      {
+        "file": "borg_think.rs",
+        "fn": "think_clock",
+        "reason": "O7: the interface: keys, screen, terminal windows and messages, not a decision: a message"
+      },
+      {
+        "file": "borg_think.rs",
+        "fn": "borg_check_save",
+        "reason": "O7: an engine action the donor takes directly (not keys the executor queues), not a read: saves and quits after a death"
+      },
+      {
+        "file": "borg_think_dungeon.rs",
+        "fn": "dungeon_redraw",
+        "reason": "O7: an engine action the donor takes directly (not keys the executor queues), not a read: redraws the screen"
+      },
+      {
+        "file": "borg_think_dungeon.rs",
+        "fn": "dungeon_viewing_delay",
+        "reason": "O7: an engine action the donor takes directly (not keys the executor queues), not a read: the viewing delay"
+      },
+      {
+        "file": "borg_messages_react.rs",
+        "fn": "borg_react_prompted",
+        "reason": "O7: an engine action the donor takes directly (not keys the executor queues), not a read: the cure-all cheat on a starvation prompt"
+      }
+    ],
     "fn_mut_state": [
       {
         "file": "borg_execute.rs",
@@ -157,7 +309,7 @@
     ]
   },
   "measures": {
-    "engine_in_borg": 363,
+    "engine_in_borg": 26,
     "engine_rng": 33,
     "fn_mut_state": 511,
     "fn_ref_state": 451,
