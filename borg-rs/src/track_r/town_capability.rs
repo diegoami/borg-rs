@@ -1,6 +1,7 @@
 //! Engine-free town capability valuation and planner substitute grouping.
 
 use std::collections::{BTreeMap, BTreeSet};
+use crate::borg_town_capability::NAMES;
 use crate::borg_town_dispose::{KitItem, Place};
 use crate::track_r::town_utility::UNIT;
 
@@ -9,15 +10,6 @@ pub const HOME: i64 = 9;
 pub(crate) const RECHARGE: usize = 27;
 pub(crate) const RECHARGE_TARGET: usize = 52;
 pub(crate) const COUNT: usize = NAMES.len();
-
-pub const NAMES: [&str; 58] = ["light turns", "nutrition", "healing HP", "poison cure", "phase", "Recall",
-    "ranged damage", "teleport", "level escape", "teleport other", "digging", "trap/door detection",
-    "monster detection", "invisible detection", "mapping", "illumination", "speed", "resist fire",
-    "resist cold", "resist poison", "resist acid", "resist electricity", "combat buff", "mana",
-    "restore experience", "remove curse", "enchantment", "recharging", "confusion cure", "blindness cure",
-    "fear cure", "glyph", "strength", "intelligence", "wisdom", "dexterity", "constitution", "charisma",
-    "book 0", "book 1", "book 2", "book 3", "book 4", "book 5", "book 6", "book 7", "book 8",
-    "banishment", "destruction", "wound/stun cure", "identify runes", "gain experience", "recharge target", "equipment opportunity", "cut reduction", "stun reduction", "monster control", "Ranger usable shots"];
 
 /// Curves: [capability, weight in utility thousandths, demand, carried, Home].
 /// Supplies: [scope (shop 0..7, pack 8, Home 9), slot, capability, units/copy].
