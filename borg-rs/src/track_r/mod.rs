@@ -226,6 +226,7 @@ enum Entry {
     AreaSpellCost,
     DeviceAttackCheck,
     DeviceAttackScore,
+    BreathChoice,
     PhysicalBuffResult,
     PhysicalBerserkOrder,
     MeleeScore,
@@ -535,6 +536,7 @@ const ENTRIES: &[Entry] = &[
     Entry::AreaSpellCost,
     Entry::DeviceAttackCheck,
     Entry::DeviceAttackScore,
+    Entry::BreathChoice,
     Entry::PhysicalBuffResult,
     Entry::PhysicalBerserkOrder,
     Entry::MeleeScore,
@@ -846,6 +848,7 @@ impl Entry {
             Self::AreaSpellCost => "area_spell_cost",
             Self::DeviceAttackCheck => "device_attack_check",
             Self::DeviceAttackScore => "device_attack_score",
+            Self::BreathChoice => "breath_choice",
             Self::PhysicalBuffResult => "physical_buff_result",
             Self::PhysicalBerserkOrder => "physical_berserk_order",
             Self::MeleeScore => "melee_score",
@@ -3083,4 +3086,8 @@ pub(crate) fn projectile_control_reduction(input: projectile_control::Reduction,
 
 pub(crate) fn area_spell_cost(input: spell_attack::AreaSpellCost, native: i32) -> i32 {
     decide(Entry::AreaSpellCost, native, || input.adjusted(), || format!("\"{input:?}\""))
+}
+
+pub(crate) fn breath_choice(scores: &[i32], native: fn(&[i32]) -> usize) -> usize {
+    decide(Entry::BreathChoice, native(scores), || combat::first_best_breath(scores), || format!("{scores:?}"))
 }
