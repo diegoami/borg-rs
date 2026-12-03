@@ -47,6 +47,7 @@ pub(crate) mod wear_recharge;
 pub(crate) mod targeted_escape;
 pub(crate) mod live_town;
 pub(crate) mod trip_policy;
+pub(crate) mod best_equipment;
 pub(crate) mod local_navigation;
 pub(crate) mod shoot_scoot;
 pub(crate) mod secret_door_flow;
@@ -180,6 +181,8 @@ enum Entry {
     RingScore,
     WearRechargeCandidate,
     WearRechargeAction,
+    BestEquipmentSlot,
+    BestEquipmentCheck,
     WearPreference,
     BackupSwap,
     TradeQuantity,
@@ -425,6 +428,8 @@ const ENTRIES: &[Entry] = &[
     Entry::RingScore,
     Entry::WearRechargeCandidate,
     Entry::WearRechargeAction,
+    Entry::BestEquipmentSlot,
+    Entry::BestEquipmentCheck,
     Entry::WearPreference,
     Entry::BackupSwap,
     Entry::TradeQuantity,
@@ -672,6 +677,8 @@ impl Entry {
             Self::RingScore => "ring_score",
             Self::WearRechargeCandidate => "wear_recharge_candidate",
             Self::WearRechargeAction => "wear_recharge_action",
+            Self::BestEquipmentSlot => "best_equipment_slot",
+            Self::BestEquipmentCheck => "best_equipment_check",
             Self::WearPreference => "wear_preference",
             Self::BackupSwap => "backup_swap",
             Self::TradeQuantity => "trade_quantity",
@@ -2582,4 +2589,14 @@ pub(crate) fn trip_heading(
     action: crate::borg_trip::Action, input: trip_policy::Heading, native: trip_policy::Heading,
 ) -> trip_policy::Heading {
     decide(Entry::TripHeading, native, || trip_policy::apply(action, input), || format!("\"{action:?}, {input:?}\""))
+}
+
+pub(crate) fn best_equipment_slot(index: i32, wield: i32, native: u16) -> u16 {
+    decide(Entry::BestEquipmentSlot, native, || best_equipment::slot_at(index, wield), || {
+        format!("{{\"index\":{index},\"wield\":{wield}}}")
+    })
+}
+
+pub(crate) fn best_equipment_check(input: best_equipment::Check, native: bool) -> bool {
+    decide(Entry::BestEquipmentCheck, native, || input.allowed(), || format!("\"{input:?}\""))
 }

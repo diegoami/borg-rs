@@ -49,6 +49,7 @@ use crate::state::BorgState;
 use crate::track_r;
 use crate::track_r::item_maintenance::{Action, Check, IdentifyScore, Plan, Selection, Stage, UnknownKind};
 use crate::track_r::effects::{Effect, RingChange};
+use crate::track_r::best_equipment::{Check as BestEquipmentCheck, NO_SLOT};
 use crate::track_r::equipment::{BackupSwap, WearPreference, WearTarget};
 use crate::track_r::rings::{Check as RingCheck, Fingers, Swap as RingSwap};
 use crate::track_r::wear_recharge::{Action as RechargeAction, Candidate as RechargeCandidate, REST_TURNS};
@@ -1117,13 +1118,10 @@ fn queue_selected_wear(st: &mut BorgState, command: u8, selection: keycode_t) {
     }
 }
 
-/// `UINT16_MAX`: "no slot" in `borg_best_stuff_order` and the test lists.
-const NO_SLOT: u16 = u16::MAX;
-
 /// Order of the slots (`borg_best_stuff_order`).
 fn borg_best_stuff_order(n: i32) -> u16 {
     let w = inven_wield();
-    let slot = match n {
+    let native = match n {
         0 => w + 1,  // INVEN_BOW
         1 => w,      // INVEN_WIELD
         2 => w + 6,  // INVEN_BODY
@@ -1136,9 +1134,9 @@ fn borg_best_stuff_order(n: i32) -> u16 {
         9 => w + 2,  // INVEN_RIGHT
         10 => w + 5, // INVEN_LIGHT
         11 => w + 4, // INVEN_NECK
-        _ => return NO_SLOT,
+        _ => i32::from(NO_SLOT),
     };
-    slot as u16
+    track_r::best_equipment_slot(n, w, native as u16)
 }
 
 /// `z_info->equip_slots_max`
@@ -1282,7 +1280,14 @@ fn borg_one_step_wearing_best(st: &mut BorgState, skip: i32) -> bool {
 
 /// Helper of `borg_best_stuff` (`borg_best_stuff_aux`): try every usable
 /// pack and home item in slot `n` of the order, then recurse.
-fn borg_best_stuff_aux(st: &mut BorgState, n: i32, test: &mut [u16], best: &mut [u16], vp: &mut i32) {
+fn borg_best_stuff_aux(
+    st: &mut BorgState,
+    n: i32,
+    test: &mut [u16],
+    best: &mut [u16],
+    vp: &mut i32,
+    restored: &mut Option<bool>,
+) {
     /* Extract the slot */
     let order = borg_best_stuff_order(n);
 
@@ -1295,7 +1300,7 @@ fn borg_best_stuff_aux(st: &mut BorgState, n: i32, test: &mut [u16], best: &mut 
         let p = borg_power(st);
 
         /* Track best */
-        if p > *vp {
+        if track_r::best_equipment_check(BestEquipmentCheck::Improves { score: p, best: *vp }, p > *vp) {
             /* Save the results */
             let k = equip_slots_max();
             best[..k].copy_from_slice(&test[..k]);
@@ -1314,7 +1319,7 @@ fn borg_best_stuff_aux(st: &mut BorgState, n: i32, test: &mut [u16], best: &mut 
     test[nu] = order;
 
     /* Evaluate the default item */
-    borg_best_stuff_aux(st, n + 1, test, best, vp);
+    borg_best_stuff_aux(st, n + 1, test, best, vp, restored);
 
     let pack_size = i32::from(engine::z_info().pack_size);
     let total = pack_size + i32::from(engine::z_info().store_inven_max);
@@ -1331,47 +1336,46 @@ fn borg_best_stuff_aux(st: &mut BorgState, n: i32, test: &mut [u16], best: &mut 
                 &st.store.shops[BORG_HOME].ware[(i - pack_size) as usize]
             };
 
-            /* Skip empty items */
-            if item.iqty == 0 {
+            let present = item.iqty != 0;
+            let aware = item.aware;
+            let valued = item.value != 0;
+            let cursed = item.cursed;
+            let removable = item.uncursable;
+            if !track_r::best_equipment_check(
+                BestEquipmentCheck::Item { present, aware, valued, cursed, removable },
+                present && aware && valued && !(cursed && !removable),
+            ) {
                 continue;
             }
 
-            /* Require aware */
-            if !item.aware {
+            let random = randarts();
+            let artifact = item.art_idx != 0;
+            let identified = item.ident;
+            if !track_r::best_equipment_check(
+                BestEquipmentCheck::KnownArtifact { random, artifact, identified },
+                !(random && artifact && !identified),
+            ) {
                 continue;
             }
 
-            /* Ignore "worthless" items */
-            if item.value == 0 {
-                continue;
-            }
-
-            /* Skip it if it is not decursable */
-            if item.cursed && !item.uncursable {
-                continue;
-            }
-
-            /* Do not wear not *idd* artifacts */
-            if randarts() && item.art_idx != 0 && !item.ident {
-                continue;
-            }
-
-            /* Make sure it goes in this slot, special consideration for checking
-             * rings */
-            let ws = borg_wield_slot(item);
-            if !((slot == ws) || (slot == inven_right() && ws == inven_left())) {
+            let default_slot = borg_wield_slot(item);
+            let right = if slot == default_slot { slot } else { inven_right() };
+            let left = if slot != default_slot && slot == right { inven_left() } else { -1 };
+            if !track_r::best_equipment_check(
+                BestEquipmentCheck::Fits { tested: slot, default_slot, right, left },
+                slot == default_slot || (slot == right && default_slot == left),
+            ) {
                 continue;
             }
         }
 
-        /* don't test the same item in both ring slots; the left ring is
-         * chosen first, so only the right ring needs the check */
-        if slot == inven_right() && i32::from(test[nu - 1]) == mark {
-            continue;
-        }
-
-        /* Make sure that slot does not have an item that can't be removed */
-        if st.items.items[slot as usize].one_ring {
+        // The loose ring was chosen first. Reject its source from the tight slot.
+        let duplicate_ring = slot == inven_right() && i32::from(test[nu - 1]) == mark;
+        let protected = !duplicate_ring && st.items.items[slot as usize].one_ring;
+        if !track_r::best_equipment_check(
+            BestEquipmentCheck::Available { duplicate_ring, protected },
+            !duplicate_ring && !protected,
+        ) {
             continue;
         }
 
@@ -1387,10 +1391,14 @@ fn borg_best_stuff_aux(st: &mut BorgState, n: i32, test: &mut [u16], best: &mut 
         test[nu] = mark as u16;
 
         /* Use recursion to test other slot changes */
-        borg_best_stuff_aux(st, n + 1, test, best, vp);
+        borg_best_stuff_aux(st, n + 1, test, best, vp, restored);
 
         /* Restore equipment */
         from_safe(st, slot, slot);
+        if let Some(ok) = restored {
+            *ok &= st.items.items[slot as usize] == st.items.safe_items[slot as usize];
+        }
+
     }
 }
 
@@ -1399,8 +1407,9 @@ fn borg_best_stuff_aux(st: &mut BorgState, n: i32, test: &mut [u16], best: &mut 
 /// home. Only at home, once per trip to town; the changes are then made
 /// one step at a time.
 pub fn borg_best_stuff(st: &mut BorgState) -> bool {
-    /* only do this at home */
-    if i32::from(st.think.shop_num) != BORG_HOME as i32 {
+    let shop = i32::from(st.think.shop_num);
+    let home = BORG_HOME as i32;
+    if !track_r::best_equipment_check(BestEquipmentCheck::AtHome { shop, home }, shop == home) {
         return false;
     }
 
@@ -1424,13 +1433,16 @@ pub fn borg_best_stuff(st: &mut BorgState) -> bool {
     let mut test = vec![NO_SLOT; esm];
 
     /* Evaluate the inventory */
-    let mut value = st.borg.power;
-
-    /* Determine the best possible equipment */
-    borg_best_stuff_aux(st, 0, &mut test, &mut best, &mut value);
+    let initial = st.borg.power;
+    let mut value = initial;
+    let mut restored = track_r::observing().then_some(true);
+    borg_best_stuff_aux(st, 0, &mut test, &mut best, &mut value, &mut restored);
 
     /* Restore bonuses */
     crate::borg_trait::borg_notice(st, true);
+    if let Some(restored) = restored {
+        track_r::observe(Effect::BestEquipmentSearch { initial, selected: value, restored });
+    }
 
     /* convert the list into a list of items we can find even if they */
     /* change locations due to picking up and dropping items */
@@ -1441,7 +1453,11 @@ pub fn borg_best_stuff(st: &mut BorgState) -> bool {
         /* Get choice: i */
 
         /* Ignore non-changes */
-        if i == borg_best_stuff_order(k as i32) || NO_SLOT == i {
+        let current = borg_best_stuff_order(k as i32);
+        if !track_r::best_equipment_check(
+            BestEquipmentCheck::Change { chosen: i, current },
+            i != current && i != NO_SLOT,
+        ) {
             continue;
         }
 
