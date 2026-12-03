@@ -90,6 +90,7 @@ pub(crate) mod town;
 pub(crate) mod town_solve;
 pub(crate) mod town_budget;
 pub(crate) mod town_utility;
+pub(crate) mod town_capability;
 pub(crate) mod buying_strategy;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
