@@ -315,3 +315,71 @@ fn pack_observation_reads_backwards_and_never_fills_an_earlier_hole() {
         None,
     );
 }
+
+/// A reaction written by the engine message parser. No payload is consumed here.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum MessageKind {
+    SelfEffect,
+    DangerFeeling,
+    TreasureFeeling,
+    Quake,
+    Hit,
+    Miss,
+    Afraid,
+    Kill,
+    Blink,
+    Died,
+    Pain,
+    FearState,
+    BoldState,
+    Sleep,
+    ConfusedState,
+    HitBy,
+    MissBy,
+    Awake,
+    Spell,
+    Other,
+}
+
+impl MessageKind {
+    pub(crate) fn observe(message: &[u8]) -> Self {
+        if message.starts_with(b"SPELL_") {
+            return Self::Spell;
+        }
+        let Some(colon) = message.iter().position(|&byte| byte == b':') else {
+            return Self::Other;
+        };
+        match &message[..colon] {
+            b"SELF" => Self::SelfEffect,
+            b"FEELING_DANGER" => Self::DangerFeeling,
+            b"FEELING_STUFF" => Self::TreasureFeeling,
+            b"QUAKE" => Self::Quake,
+            b"HIT" => Self::Hit,
+            b"MISS" => Self::Miss,
+            b"AFRAID" => Self::Afraid,
+            b"KILL" => Self::Kill,
+            b"BLINK" => Self::Blink,
+            b"DIED" => Self::Died,
+            b"PAIN" => Self::Pain,
+            b"STATE__FEAR" => Self::FearState,
+            b"STATE__BOLD" => Self::BoldState,
+            b"STATE_SLEEP" => Self::Sleep,
+            b"STATE_CONFUSED" => Self::ConfusedState,
+            b"HIT_BY" => Self::HitBy,
+            b"MISS_BY" => Self::MissBy,
+            b"STATE_AWAKE" => Self::Awake,
+            _ => Self::Other,
+        }
+    }
+}
+
+#[cfg(test)]
+#[test]
+fn message_kind_keeps_complete_prefixes_and_the_spell_exception() {
+    assert_eq!(MessageKind::observe(b"HIT:it:details"), MessageKind::Hit);
+    assert_eq!(MessageKind::observe(b"HIT_BY:it"), MessageKind::HitBy);
+    assert_eq!(MessageKind::observe(b"HIT_BY"), MessageKind::Other);
+    assert_eq!(MessageKind::observe(b"SPELL_"), MessageKind::Spell);
+    assert_eq!(MessageKind::observe(b"STATE__FEAR:it"), MessageKind::FearState);
+    assert_eq!(MessageKind::observe(b"STATE_FEAR:it"), MessageKind::Other);
+}

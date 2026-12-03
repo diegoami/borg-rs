@@ -62,6 +62,7 @@ use crate::headers::list_terrain_h::{
 };
 use crate::headers::z_type_h::loc;
 use crate::state::BorgState;
+use crate::track_r::observations::MessageKind;
 
 /// `AUTO_VIEW_MAX`: size of the monster/object tracking list.
 pub const AUTO_VIEW_MAX: i32 = 9000;
@@ -1658,17 +1659,18 @@ fn handle_messages(st: &mut BorgState) -> i32 {
         // Skip parsed messages
         if !msg_used(st, i) {
             let msg = msg_text(st, i);
+            let kind = MessageKind::observe(&msg);
             let what = msg_args(&msg);
 
-            if msg.starts_with(b"SELF:") {
+            if kind == MessageKind::SelfEffect {
                 // Handle "SELF" info
                 borg_handle_self(st, args(what));
                 set_msg_use(st, i, 1);
-            } else if msg.starts_with(b"FEELING_DANGER:") {
+            } else if kind == MessageKind::DangerFeeling {
                 // Handle "You feel..."
                 st.think_dungeon.feeling_danger = atoi(args(what));
                 set_msg_use(st, i, 1);
-            } else if msg.starts_with(b"FEELING_STUFF:") {
+            } else if kind == MessageKind::TreasureFeeling {
                 // Handle "You feel..."
                 st.think_dungeon.feeling_stuff = atoi(args(what));
                 set_msg_use(st, i, 1);
@@ -1695,9 +1697,11 @@ fn handle_messages(st: &mut BorgState) -> i32 {
         if !msg_used(st, i) {
             let msg = msg_text(st, i);
 
+            let kind = MessageKind::observe(&msg);
+
             // if you have been teleported then do not count the monsters
             // as unknown unless they are very far away
-            if msg.starts_with(b"SPELL_") {
+            if kind == MessageKind::Spell {
                 let spell = atoi(&msg[6..]);
                 if spell == RSF_TELE_AWAY as i32 || spell == RSF_TELE_TO as i32 {
                     hit_dist = 100;
@@ -1706,7 +1710,7 @@ fn handle_messages(st: &mut BorgState) -> i32 {
             }
 
             // monsters move from earthquake
-            if msg.starts_with(b"QUAKE:") {
+            if kind == MessageKind::Quake {
                 hit_dist = 3;
                 break;
             }
@@ -1752,48 +1756,49 @@ fn handle_messages(st: &mut BorgState) -> i32 {
 
 /// One message of the "monsters at the goal" pass (use 2).
 fn goal_message(st: &mut BorgState, i: i32, msg: &[u8]) {
+    let kind = MessageKind::observe(msg);
     let what = msg_args(msg);
     let g = st.borg.goal.g;
 
-    if msg.starts_with(b"HIT:") || msg.starts_with(b"MISS:") {
+    if kind == MessageKind::Hit || kind == MessageKind::Miss {
         // Handle "You hit xxx." / "You miss xxx."
         locate(st, args(what), g, 0, i, 2);
-    } else if msg.starts_with(b"AFRAID:") {
+    } else if kind == MessageKind::Afraid {
         // Handle "You too afraid of xxx."
         if st.cave.grid(g.x, g.y).kill > 0 {
             set_msg_use(st, i, 2);
         } else {
             borg_create_kill(st, args(what), g);
         }
-    } else if msg.starts_with(b"KILL:") {
+    } else if kind == MessageKind::Kill {
         // Handle "You have killed xxx."
         let k = borg_locate_kill(st, args(what), g, 0);
         if k > 0 {
             kill_found(st, k, i, 2, true);
         }
         target_worked(st);
-    } else if msg.starts_with(b"BLINK:") {
+    } else if kind == MessageKind::Blink {
         // Handle "The xxx disappears!" via teleport other, and blinks away
         let k = borg_locate_kill(st, args(what), g, 0);
         if k > 0 {
             kill_found(st, k, i, 2, false);
         }
         target_worked(st);
-    } else if msg.starts_with(b"DIED:") {
+    } else if kind == MessageKind::Died {
         // Handle "xxx dies."
         let k = borg_locate_kill(st, args(what), g, 3);
         if k > 0 {
             kill_found(st, k, i, 2, true);
         }
         target_worked(st);
-    } else if msg.starts_with(b"PAIN:") {
+    } else if kind == MessageKind::Pain {
         // Handle "xxx screams in pain."
         locate(st, args(what), g, 3, i, 2);
         target_worked(st);
-    } else if msg.starts_with(b"STATE__FEAR:") || msg.starts_with(b"STATE__BOLD:") {
+    } else if kind == MessageKind::FearState || kind == MessageKind::BoldState {
         // Handle "sleep"
         locate(st, args(what), g, 0, i, 2);
-    } else if msg.starts_with(b"STATE_SLEEP:") || msg.starts_with(b"STATE_CONFUSED:") {
+    } else if kind == MessageKind::Sleep || kind == MessageKind::ConfusedState {
         // C tests "STATE__FEAR:" a second time between these two (never
         // reached, C bug 46)
         target_worked(st);
@@ -1803,21 +1808,22 @@ fn goal_message(st: &mut BorgState, i: i32, msg: &[u8]) {
 /// One message of the "monsters near the old location" pass (use 3).
 /// Returns whether it was a monster creating traps.
 fn old_location_message(st: &mut BorgState, i: i32, msg: &[u8], hit_dist: i32) -> bool {
+    let kind = MessageKind::observe(msg);
     let what = msg_args(msg);
     let g = st.borg.goal.g;
     let old_c = st.update.old_c;
 
-    if msg.starts_with(b"HIT:") || msg.starts_with(b"MISS:") {
+    if kind == MessageKind::Hit || kind == MessageKind::Miss {
         // Handle "You hit xxx." / "You miss xxx."
         locate(st, args(what), g, hit_dist, i, 3);
-    } else if msg.starts_with(b"KILL:") {
+    } else if kind == MessageKind::Kill {
         // Handle "You have killed xxx."
         let k = borg_locate_kill(st, args(what), g, 1);
         if k > 0 {
             kill_found(st, k, i, 3, true);
         }
         target_worked(st);
-    } else if msg.starts_with(b"BLINK:") {
+    } else if kind == MessageKind::Blink {
         // Handle "The xxx disappears!" via teleport other, and blinks away
         let k = borg_locate_kill(st, args(what), g, 1);
         if k > 0 {
@@ -1827,34 +1833,34 @@ fn old_location_message(st: &mut BorgState, i: i32, msg: &[u8], hit_dist: i32) -
         if st.fight_attack.successful_target == -1 {
             st.fight_attack.successful_target = 2;
         }
-    } else if msg.starts_with(b"DIED:") {
+    } else if kind == MessageKind::Died {
         // Handle "xxx dies."
         let k = borg_locate_kill(st, args(what), old_c, 20);
         if k > 0 {
             kill_found(st, k, i, 3, true);
         }
         target_worked(st);
-    } else if msg.starts_with(b"PAIN:") {
+    } else if kind == MessageKind::Pain {
         // Handle "xxx screams in pain."
         locate(st, args(what), old_c, 20, i, 3);
         target_worked(st);
-    } else if msg.starts_with(b"HIT_BY:") || msg.starts_with(b"MISS_BY:") {
+    } else if kind == MessageKind::HitBy || kind == MessageKind::MissBy {
         // Handle "xxx hits you." / "xxx misses you."
         locate(st, args(what), old_c, 1, i, 3);
-    } else if msg.starts_with(b"STATE_SLEEP:") {
+    } else if kind == MessageKind::Sleep {
         // Handle "sleep"
         let k = borg_locate_kill(st, args(what), old_c, 20);
         if k > 0 {
             borg_sleep_kill(st, k);
             set_msg_use(st, i, 3);
         }
-    } else if msg.starts_with(b"STATE_AWAKE:")
-        || msg.starts_with(b"STATE__FEAR:")
-        || msg.starts_with(b"STATE__BOLD:")
+    } else if kind == MessageKind::Awake
+        || kind == MessageKind::FearState
+        || kind == MessageKind::BoldState
     {
         // Handle "awake", "afraid", "bold"
         locate(st, args(what), old_c, 20, i, 3);
-    } else if msg.starts_with(b"SPELL_") {
+    } else if kind == MessageKind::Spell {
         // Handle "spell"
         locate(st, args(what), old_c, 20, i, 3);
         if atoi(&msg[6..]) == RSF_TRAPS as i32 {
@@ -2359,10 +2365,11 @@ fn handle_late_messages(st: &mut BorgState, hit_dist: i32) {
     while i < i32::from(st.msgs.num) {
         if !msg_used(st, i) {
             let msg = msg_text(st, i);
+            let kind = MessageKind::observe(&msg);
             let what = msg_args(&msg);
             let c = st.borg.c;
 
-            if msg.starts_with(b"DIED:") {
+            if kind == MessageKind::Died {
                 // Handle "xxx dies."
                 let k = borg_locate_kill(st, args(what), c, 20);
                 if k > 0 {
@@ -2370,23 +2377,23 @@ fn handle_late_messages(st: &mut BorgState, hit_dist: i32) {
                     borg_delete_kill(st, k);
                     set_msg_use(st, i, 4);
                 }
-            } else if msg.starts_with(b"PAIN:") {
+            } else if kind == MessageKind::Pain {
                 // Handle "xxx screams in pain."
                 locate(st, args(what), c, 20, i, 4);
-            } else if msg.starts_with(b"HIT_BY:") || msg.starts_with(b"MISS_BY:") {
+            } else if kind == MessageKind::HitBy || kind == MessageKind::MissBy {
                 // Handle "xxx hits you." / "xxx misses you."
                 locate(st, args(what), c, hit_dist, i, 4);
-            } else if msg.starts_with(b"STATE_SLEEP:") {
+            } else if kind == MessageKind::Sleep {
                 // Handle "sleep"
                 let k = borg_locate_kill(st, args(what), c, 20);
                 if k > 0 {
                     borg_sleep_kill(st, k);
                     set_msg_use(st, i, 4);
                 }
-            } else if msg.starts_with(b"STATE_AWAKE:")
-                || msg.starts_with(b"STATE__FEAR:")
-                || msg.starts_with(b"STATE__BOLD:")
-                || msg.starts_with(b"SPELL_")
+            } else if kind == MessageKind::Awake
+                || kind == MessageKind::FearState
+                || kind == MessageKind::BoldState
+                || kind == MessageKind::Spell
             {
                 // Handle "awake", "afraid", "bold", "spell"
                 locate(st, args(what), c, 20, i, 4);
@@ -2400,10 +2407,11 @@ fn handle_late_messages(st: &mut BorgState, hit_dist: i32) {
     while i < i32::from(st.msgs.num) {
         if !msg_used(st, i) {
             let msg = msg_text(st, i);
+            let kind = MessageKind::observe(&msg);
             let what = msg_args(&msg);
             let depth = st.borg.tr(BI_CDEPTH);
 
-            if msg.starts_with(b"HIT_BY:") {
+            if kind == MessageKind::HitBy {
                 // Handle "xxx hits you."
                 let (y, x) = (st.borg.c.y, st.borg.c.x);
                 let fear = crate::track_r::threat_reach_adjustment(
@@ -2412,7 +2420,7 @@ fn handle_late_messages(st: &mut BorgState, hit_dist: i32) {
                 );
                 borg_fear_regional(st, what, y, x, fear, false);
                 set_msg_use(st, i, 5);
-            } else if msg.starts_with(b"MISS_BY:") {
+            } else if kind == MessageKind::MissBy {
                 // Handle "xxx misses you."
                 let (y, x) = (st.borg.c.y, st.borg.c.x);
                 let fear = crate::track_r::threat_reach_adjustment(
@@ -2421,7 +2429,7 @@ fn handle_late_messages(st: &mut BorgState, hit_dist: i32) {
                 );
                 borg_fear_regional(st, what, y, x, fear, false);
                 set_msg_use(st, i, 5);
-            } else if msg.starts_with(b"SPELL_") {
+            } else if kind == MessageKind::Spell {
                 // Handle "spell"
                 let (y, x) = (st.borg.c.y, st.borg.c.x);
                 let k = borg_fear_spell(st, atoi(&msg[6..]));
