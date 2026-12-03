@@ -41,6 +41,7 @@ pub(crate) mod twitchy;
 pub(crate) mod glyph_flow;
 pub(crate) mod light_detection;
 pub(crate) mod light_equipment;
+pub(crate) mod room_lighting;
 pub(crate) mod local_navigation;
 pub(crate) mod shoot_scoot;
 pub(crate) mod secret_door_flow;
@@ -252,6 +253,9 @@ enum Entry {
     DetectionOrder,
     DetectionNeeded,
     DetectionSources,
+    RoomLightCheck,
+    RoomLightScan,
+    RoomLightSources,
     LightUpkeep,
     BeamRays,
     BeamBounds,
@@ -480,6 +484,9 @@ const ENTRIES: &[Entry] = &[
     Entry::DetectionOrder,
     Entry::DetectionNeeded,
     Entry::DetectionSources,
+    Entry::RoomLightCheck,
+    Entry::RoomLightScan,
+    Entry::RoomLightSources,
     Entry::LightUpkeep,
     Entry::BeamRays,
     Entry::BeamBounds,
@@ -710,6 +717,9 @@ impl Entry {
             Self::DetectionOrder => "detection_order",
             Self::DetectionNeeded => "detection_needed",
             Self::DetectionSources => "detection_sources",
+            Self::RoomLightCheck => "room_light_check",
+            Self::RoomLightScan => "room_light_scan",
+            Self::RoomLightSources => "room_light_sources",
             Self::LightUpkeep => "light_upkeep",
             Self::BeamRays => "beam_rays",
             Self::BeamBounds => "beam_bounds",
@@ -2441,4 +2451,17 @@ pub(crate) fn detection_sources(
     action: light_detection::Detection, native: light_detection::Sources,
 ) -> light_detection::Sources {
     decide(Entry::DetectionSources, native, || action.sources(), || format!("\"{action:?}\""))
+}
+
+
+pub(crate) fn room_light_check(input: room_lighting::Check, native: bool) -> bool {
+    decide(Entry::RoomLightCheck, native, || input.allowed(), || format!("\"{input:?}\""))
+}
+
+pub(crate) fn room_light_scan(radius: i32, vanilla: bool, native: room_lighting::Scan) -> room_lighting::Scan {
+    decide(Entry::RoomLightScan, native, || room_lighting::light_scan(radius, vanilla), || format!("{{\"radius\":{radius},\"vanilla\":{vanilla}}}"))
+}
+
+pub(crate) fn room_light_sources(action: room_lighting::Action, native: room_lighting::Sources) -> room_lighting::Sources {
+    decide(Entry::RoomLightSources, native, || action.sources(), || format!("\"{action:?}\""))
 }

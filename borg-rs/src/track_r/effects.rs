@@ -93,6 +93,7 @@ pub(crate) enum Effect {
     BeginCautionGoal { goal: CautionGoal, active: bool },
     CautionGoal { goal: CautionGoal, effect: GoalEffect },
     StairChoice { rule: StairRule, change: StairChange },
+    RoomLighting { action: super::room_lighting::Action },
     PanelDetection { detection: super::light_detection::Detection },
     LightItem { command: u8, queue_matches: bool },
     LightBeam { direction: i32, queue_matches: bool },
@@ -319,6 +320,9 @@ impl Effect {
             }
             Self::StairChoice { rule, change } => {
                 writeln!(out, "{{\"event\":\"stair_choice\",\"rule\":\"{rule:?}\",\"change\":{change}}}")
+            }
+            Self::RoomLighting { action } => {
+                writeln!(out, "{{\"event\":\"room_lighting\",\"action\":\"{action:?}\"}}")
             }
             Self::PanelDetection { detection } => {
                 writeln!(out, "{{\"event\":\"panel_detection\",\"detection\":\"{detection:?}\"}}")
