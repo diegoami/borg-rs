@@ -68,7 +68,9 @@ use crate::track_r::combat::{
     ManaReserves, MeleeScore, MeleeSlays, MeleeTarget, ProjectileRule, RangedTarget, SpellCost,
     WaitDecision, WaitEffect, WaitEffects,
 };
+use crate::track_r::device_attack::{Check as DeviceCheck, Score as DeviceScore};
 use crate::track_r::effects::{observe_combat_scores, Effect, OrderedPairs};
+use crate::track_r::{device_attack_check, device_attack_score};
 use crate::track_r::spell_attack::{Caster, Check as SpellCheck, Primary, Profile};
 use crate::track_r::{spell_attack_check, spell_attack_failure, spell_attack_profile};
 
@@ -2566,7 +2568,7 @@ fn attack_spell_profile(st: &BorgState) -> Profile {
     spell_attack_profile(spell_caster(class), native_spell_profile(class))
 }
 
-fn may_aim_spell(st: &BorgState) -> bool {
+fn may_aim_attack(st: &BorgState) -> bool {
     spell_attack_check(
         SpellCheck::Aim {
             blind: tr(st, BI_ISBLIND) != 0,
@@ -2599,7 +2601,7 @@ pub fn borg_attack_aux_spell_bolt(
     is_arc: bool,
 ) -> i32 {
     /* No firing while blind, confused, or hallucinating */
-    if !may_aim_spell(st) {
+    if !may_aim_attack(st) {
         return 0;
     }
 
@@ -2729,7 +2731,7 @@ fn borg_attack_aux_spell_bolt_reserve(
     }
 
     /* No firing while blind, confused, or hallucinating */
-    if !may_aim_spell(st) {
+    if !may_aim_attack(st) {
         return 0;
     }
 
@@ -2908,7 +2910,7 @@ fn borg_attack_aux_spell_dispel(st: &mut BorgState, spell: borg_spells, dam: i32
 /// Genocide handled later.
 fn borg_attack_aux_staff_dispel(st: &mut BorgState, sval: i32, rad: i32, dam: i32, typ: i32) -> i32 {
     /* No firing while blind, confused, or hallucinating */
-    if cant_aim(st) {
+    if !may_aim_attack(st) {
         return 0;
     }
 
@@ -2923,10 +2925,10 @@ fn borg_attack_aux_staff_dispel(st: &mut BorgState, sval: i32, rad: i32, dam: i3
     }
 
     /* Choose optimal location--radius defined as 10 */
-    let mut b_n = borg_launch_bolt(st, rad, dam, typ, max_range(), 0);
+    let value = borg_launch_bolt(st, rad, dam, typ, max_range(), 0);
 
     /* Big Penalize charge usage */
-    b_n -= 50;
+    let b_n = device_attack_score(DeviceScore::Staff(value), value - 50);
 
     /* Simulation */
     if simulating(st) {
@@ -2944,7 +2946,7 @@ fn borg_attack_aux_staff_dispel(st: &mut BorgState, sval: i32, rad: i32, dam: i3
 /// (`borg_attack_aux_rod_bolt`).
 fn borg_attack_aux_rod_bolt(st: &mut BorgState, sval: i32, rad: i32, dam: i32, typ: i32) -> i32 {
     /* No firing while blind, confused, or hallucinating */
-    if cant_aim(st) {
+    if !may_aim_attack(st) {
         return 0;
     }
 
@@ -2954,7 +2956,8 @@ fn borg_attack_aux_rod_bolt(st: &mut BorgState, sval: i32, rad: i32, dam: i32, t
     }
 
     /* Not likely to be successful in the activation */
-    if 500 < borg_activate_failure(st, TV_ROD as i32, sval) {
+    let failure = borg_activate_failure(st, TV_ROD as i32, sval);
+    if !device_attack_check(DeviceCheck::DeviceFailure(failure), failure <= 500) {
         return 0;
     }
 
@@ -2996,12 +2999,13 @@ fn select_effect(st: &mut BorgState, selection: i32) {
 /// (`borg_attack_aux_wand_bolt`).
 fn borg_attack_aux_wand_bolt(st: &mut BorgState, sval: i32, rad: i32, dam: i32, typ: i32, selection: i32) -> i32 {
     /* No firing while blind, confused, or hallucinating */
-    if cant_aim(st) {
+    if !may_aim_attack(st) {
         return 0;
     }
 
     /* Dont use wands in town, charges are too spendy */
-    if tr(st, BI_CDEPTH) == 0 {
+    let depth = tr(st, BI_CDEPTH);
+    if !device_attack_check(DeviceCheck::WandDepth(depth), depth != 0) {
         return 0;
     }
 
@@ -3019,22 +3023,26 @@ fn borg_attack_aux_wand_bolt(st: &mut BorgState, sval: i32, rad: i32, dam: i32, 
     }
 
     /* No charges */
-    if st.items.items[i as usize].pval == 0 {
+    let charges = i32::from(st.items.items[i as usize].pval);
+    if !device_attack_check(DeviceCheck::Charges(charges), charges != 0) {
         return 0;
     }
 
     /* Not likely to be successful in the activation */
-    if 500 < borg_activate_failure(st, TV_WAND as i32, sval) {
+    let failure = borg_activate_failure(st, TV_WAND as i32, sval);
+    if !device_attack_check(DeviceCheck::DeviceFailure(failure), failure <= 500) {
         return 0;
     }
 
     /* Choose optimal location */
-    let mut b_n = borg_launch_bolt(st, rad, dam, typ, max_range(), 0);
+    let value = borg_launch_bolt(st, rad, dam, typ, max_range(), 0);
 
     /* Penalize charge usage */
-    if tr(st, BI_CLEVEL) > 5 {
-        b_n -= 5;
-    }
+    let level = tr(st, BI_CLEVEL);
+    let mut b_n = device_attack_score(
+        DeviceScore::Wand { value, level },
+        if level > 5 { value - 5 } else { value },
+    );
 
     /* Wands of wonder are used in last ditch efforts.  They behave
      * randomly, so the best use of them is an emergency.  I have seen
@@ -3044,7 +3052,11 @@ fn borg_attack_aux_wand_bolt(st: &mut BorgState, sval: i32, rad: i32, dam: i32, 
      */
     if sval == st.item_val.sv_wand_wonder {
         /* check the danger */
-        if b_n > 0 && danger_here(st, 1, true) >= (avoid(st) * 7 / 10) {
+        if b_n > 0 && {
+            let danger = danger_here(st, 1, true);
+            let avoidance = avoid(st);
+            device_attack_check(DeviceCheck::WonderDanger { danger, avoidance }, danger >= avoidance * 7 / 10)
+        } {
             /* make the wand appear deadly */
             b_n = 999;
 
@@ -3084,7 +3096,7 @@ fn borg_attack_aux_bolt_unknown(st: &mut BorgState, dam: i32, typ: i32, rod: boo
     let mut b_i: i32 = -1;
 
     /* No firing while blind, confused, or hallucinating */
-    if cant_aim(st) {
+    if !may_aim_attack(st) {
         return 0;
     }
 
@@ -3098,26 +3110,20 @@ fn borg_attack_aux_bolt_unknown(st: &mut BorgState, dam: i32, typ: i32, rod: boo
     /* Look for an un-id'd wand */
     for i in 0..i32::from(engine::z_info().pack_size) {
         let item = &st.items.items[i as usize];
-        if item.iqty == 0 {
+        let present = item.iqty != 0;
+        let matching_type = u32::from(item.tval) == tval;
+        let aware = item.aware;
+        let charged = item.pval != 0;
+        if !device_attack_check(
+            DeviceCheck::UnknownSlot { present, matching_type, aware, charged },
+            present && matching_type && !aware && charged,
+        ) {
             continue;
         }
 
-        if u32::from(item.tval) != tval {
-            continue;
-        }
-
-        /* known */
-        if item.aware {
-            continue;
-        }
-
-        /* No charges */
-        if item.pval == 0 {
-            continue;
-        }
-
-        /* Not an attacker */
-        if rod && contains(&desc(item), b"tried") {
+        /* A rod marked tried was found unsuitable for attacking. */
+        let tried = rod && contains(&desc(item), b"tried");
+        if !device_attack_check(DeviceCheck::UnknownName { rod, tried }, !tried) {
             continue;
         }
 
@@ -3178,7 +3184,7 @@ fn borg_attack_aux_activation(
     selection: i32,
 ) -> i32 {
     /* No firing while blind, confused, or hallucinating */
-    if cant_aim(st) {
+    if !may_aim_attack(st) {
         return 0;
     }
 
@@ -3222,7 +3228,7 @@ fn borg_attack_aux_activation(
 /// (`borg_attack_aux_ring`).
 fn borg_attack_aux_ring(st: &mut BorgState, ring_name: i32, rad: i32, dam: i32, typ: i32) -> i32 {
     /* No firing while blind, confused, or hallucinating */
-    if cant_aim(st) {
+    if !may_aim_attack(st) {
         return 0;
     }
 
@@ -3261,7 +3267,7 @@ fn borg_attack_aux_ring(st: &mut BorgState, ring_name: i32, rad: i32, dam: i32, 
 /// (`borg_attack_aux_dragon`).
 fn borg_attack_aux_dragon(st: &mut BorgState, sval: i32, rad: i32, dam: i32, typ: i32, selection: i32) -> i32 {
     /* No firing while blind, confused, or hallucinating */
-    if cant_aim(st) {
+    if !may_aim_attack(st) {
         return 0;
     }
 
@@ -3271,7 +3277,8 @@ fn borg_attack_aux_dragon(st: &mut BorgState, sval: i32, rad: i32, dam: i32, typ
     }
 
     /* Randart dragon armors do not activate for breath */
-    if st.items.items[(inven_wield() + 6) as usize].art_idx != 0 {
+    let artifact = st.items.items[(inven_wield() + 6) as usize].art_idx != 0;
+    if !device_attack_check(DeviceCheck::DragonArmour { artifact }, !artifact) {
         return 0;
     }
 
