@@ -61,6 +61,27 @@ pub struct GameView {
     pub notice: Option<PlayerNotice>,
     /// `no_light(player)`, read while there is a level
     pub no_light: Option<bool>,
+    /// The geometry of the current terminal (`Term`; `None` for NULL)
+    pub term: Option<TermGeometry>,
+    /// `panel_contains_hook != NULL`
+    pub panel_hook: bool,
+}
+
+/// Panel geometry of the current terminal (`Term`), as read by
+/// `borg_panel_hgt(&st.game)` / `borg_panel_wid(&st.game)`.
+#[derive(Clone, Copy, Debug)]
+pub struct TermGeometry {
+    /// `Term == angband_term[0]`
+    pub is_main: bool,
+    pub wid: i32,
+    pub hgt: i32,
+    pub offset_x: i32,
+    pub offset_y: i32,
+    pub row_top_map: i32,
+    pub row_bottom_map: i32,
+    pub col_map: i32,
+    pub tile_width: i32,
+    pub tile_height: i32,
 }
 
 /// The player fields that borg-trait.c reads (`borg_notice_player`,
@@ -92,6 +113,29 @@ pub struct PlayerNotice {
 
 
 impl GameView {
+    /// The geometry of the current terminal.
+    pub fn term(&self) -> TermGeometry {
+        self.term.expect("borg-rs: no current terminal")
+    }
+
+    /// `panel_contains(y, x)` (game-input.c) with the text UI's hook
+    /// (`textui_panel_contains`, ui-output.c): is the grid on the map panel
+    /// of the current terminal? The arguments are C `unsigned int`s (a
+    /// negative value wraps, as in C).
+    pub fn panel_contains(&self, y: i32, x: i32) -> bool {
+        if !self.panel_hook {
+            return true;
+        }
+        let Some(t) = self.term else { return true };
+        let (hgt, wid) = if t.is_main {
+            // SCREEN_HGT, SCREEN_WID (ui-term.h)
+            ((t.hgt - t.row_top_map - t.row_bottom_map) / t.tile_height, (t.wid - t.col_map - 1) / t.tile_width)
+        } else {
+            (t.hgt / t.tile_height, t.wid / t.tile_width)
+        };
+        (y as u32).wrapping_sub(t.offset_y as u32) < hgt as u32 && (x as u32).wrapping_sub(t.offset_x as u32) < wid as u32
+    }
+
     /// `k_info[kidx].aware` (panics out of range).
     pub fn kind_aware(&self, kidx: usize) -> bool {
         assert!(kidx < self.kind_aware.len(), "object kind {kidx} out of range");
@@ -217,6 +261,33 @@ pub fn square_in_bounds_fully(width: i32, height: i32, grid: loc) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn panel_contains_follows_textui() {
+        let term = TermGeometry {
+            is_main: true, wid: 80, hgt: 24, offset_x: 33, offset_y: 11,
+            row_top_map: 1, row_bottom_map: 1, col_map: 13, tile_width: 1, tile_height: 1,
+        };
+        let mut g = GameView { term: Some(term), panel_hook: true, ..Default::default() };
+        // SCREEN_HGT = 24 - 1 - 1 = 22, SCREEN_WID = 80 - 13 - 1 = 66
+        assert!(g.panel_contains(11, 33));
+        assert!(g.panel_contains(32, 98));
+        assert!(!g.panel_contains(33, 98));
+        assert!(!g.panel_contains(32, 99));
+        // below the offset: unsigned arithmetic wraps
+        assert!(!g.panel_contains(10, 40));
+        // another terminal: its size in tiles
+        g.term = Some(TermGeometry { is_main: false, tile_width: 2, ..term });
+        assert!(g.panel_contains(11 + 23, 33 + 39));
+        assert!(!g.panel_contains(11 + 24, 33));
+        assert!(!g.panel_contains(11, 33 + 40));
+        // no hook, or no Term: always on the panel
+        g.panel_hook = false;
+        assert!(g.panel_contains(0, 0));
+        g.panel_hook = true;
+        g.term = None;
+        assert!(g.panel_contains(0, 0));
+    }
 
     #[test]
     fn bounds_as_cave_square_c() {

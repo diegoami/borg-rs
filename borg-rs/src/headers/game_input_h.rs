@@ -21,3 +21,7 @@ extern "C" {
 extern "C" {
     pub fn panel_contains(y: ::core::ffi::c_uint, x: ::core::ffi::c_uint) -> bool;
 }
+extern "C" {
+    pub static mut panel_contains_hook:
+        ::core::option::Option<unsafe extern "C" fn(y: ::core::ffi::c_uint, x: ::core::ffi::c_uint) -> bool>;
+}

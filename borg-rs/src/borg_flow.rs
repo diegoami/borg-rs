@@ -495,7 +495,7 @@ fn spread_blocked(
         y != b.c.y || x != b.c.x
     };
     if b.goal.shop >= 0
-        && engine::feat_is_shop(i32::from(ag.feat))
+        && crate::knowledge::feat_is_shop(i32::from(ag.feat))
         && i32::from(ag.store) != i32::from(b.goal.shop)
         && avoid_shop
     {
@@ -1318,7 +1318,7 @@ fn borg_play_step(st: &mut BorgState, y2: i32, x2: i32) -> bool {
     }
 
     /* Shops -- Enter */
-    if engine::feat_is_shop(i32::from(ag.feat)) {
+    if crate::knowledge::feat_is_shop(i32::from(ag.feat)) {
         /* Message */
         borg_note(&st.log, &format!("# Entering a '{}' shop", ag.store));
 

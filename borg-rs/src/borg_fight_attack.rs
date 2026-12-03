@@ -1695,8 +1695,8 @@ fn borg_launch_bolt_at_location(
     ammo_location: i32,
 ) -> i32 {
     /* Extract panel */
-    let q_x = st.core.w_x / borg_panel_wid();
-    let q_y = st.core.w_y / borg_panel_hgt();
+    let q_x = st.core.w_x / borg_panel_wid(&st.game);
+    let q_y = st.core.w_y / borg_panel_hgt(&st.game);
 
     /* Reset damage */
     let mut n = 0;
@@ -2068,8 +2068,8 @@ fn borg_launch_arc_at_location(st: &BorgState, sc: &mut FightScratch, y: i32, x:
     let mut path_grids = [loc { x: 0, y: 0 }; 256];
 
     /* Extract panel */
-    let q_x = st.core.w_x / borg_panel_wid();
-    let q_y = st.core.w_y / borg_panel_hgt();
+    let q_x = st.core.w_x / borg_panel_wid(&st.game);
+    let q_y = st.core.w_y / borg_panel_hgt(&st.game);
 
     /* Reset damage */
     let mut n = 0;

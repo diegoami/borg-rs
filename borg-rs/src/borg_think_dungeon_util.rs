@@ -1148,7 +1148,7 @@ pub fn borg_excavate_vault(st: &mut BorgState, range: i32) -> bool {
 
     /* build the array -- Scan screen (a large terminal can show more than
      * the map) */
-    let (hgt, wid) = screen_hgt_wid();
+    let (hgt, wid) = screen_hgt_wid(&st.game);
     let (w_x, w_y) = (st.core.w_x, st.core.w_y);
     for y in w_y..(w_y + hgt).min(AUTO_MAX_Y) {
         for x in w_x..(w_x + wid).min(AUTO_MAX_X) {
@@ -1265,8 +1265,8 @@ pub fn borg_excavate_vault(st: &mut BorgState, range: i32) -> bool {
 }
 
 /// `(SCREEN_HGT, SCREEN_WID)`: the map panel in grids.
-fn screen_hgt_wid() -> (i32, i32) {
-    let t = engine::term_geometry();
+fn screen_hgt_wid(game: &crate::game_view::GameView) -> (i32, i32) {
+    let t = game.term();
     (
         (t.hgt - t.row_top_map - t.row_bottom_map) / t.tile_height,
         (t.wid - t.col_map - 1) / t.tile_width,

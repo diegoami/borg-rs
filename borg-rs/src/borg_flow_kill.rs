@@ -316,8 +316,8 @@ fn morgoth_panel(pos: i32, panel: i32, dungeon: i32, screen: i32) -> i32 {
 }
 
 /// `SCREEN_HGT`, `SCREEN_WID` (ui-term.h)
-fn screen_hgt_wid() -> (i32, i32) {
-    let t = engine::term_geometry();
+fn screen_hgt_wid(game: &crate::game_view::GameView) -> (i32, i32) {
+    let t = game.term();
     (
         (t.hgt - t.row_top_map - t.row_bottom_map) / t.tile_height,
         (t.wid - t.col_map - 1) / t.tile_width,
@@ -409,11 +409,11 @@ fn update_kill_tail(st: &mut BorgState, i: usize) {
 
     // We want to remember Morgy's panel
     if u32::from(kill.r_idx) == st.borg.id.morgoth {
-        let (screen_hgt, screen_wid) = screen_hgt_wid();
+        let (screen_hgt, screen_wid) = screen_hgt_wid(&st.game);
         st.borg.mon.morgoth_panel.y =
-            morgoth_panel(kill.pos.y, borg_panel_hgt(), DUNGEON_HGT, screen_hgt);
+            morgoth_panel(kill.pos.y, borg_panel_hgt(&st.game), DUNGEON_HGT, screen_hgt);
         st.borg.mon.morgoth_panel.x =
-            morgoth_panel(kill.pos.x, borg_panel_wid(), DUNGEON_WID, screen_wid);
+            morgoth_panel(kill.pos.x, borg_panel_wid(&st.game), DUNGEON_WID, screen_wid);
     }
 
     // Force the monster to be sitting on a floor
@@ -2385,8 +2385,8 @@ pub fn borg_flow_kill_corridor(st: &mut BorgState) -> bool {
     // If Mapped, then the flow codes needs to be used.
     if !borg_los(st, kill.pos.y, kill.pos.x, st.borg.c.y, st.borg.c.x) {
         // Extract panel
-        let q_x = st.core.w_x / borg_panel_wid();
-        let q_y = st.core.w_y / borg_panel_hgt();
+        let q_x = st.core.w_x / borg_panel_wid(&st.game);
+        let q_y = st.core.w_y / borg_panel_hgt(&st.game);
 
         let mapped = st.update.detect(Detect::Wall, q_y, q_x)
             && st.update.detect(Detect::Wall, q_y, q_x + 1)

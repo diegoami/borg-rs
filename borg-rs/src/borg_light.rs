@@ -302,8 +302,8 @@ pub fn borg_check_light(st: &mut BorgState) -> bool {
     }
 
     /* Extract the panel */
-    let q_x = st.core.w_x / borg_panel_wid();
-    let q_y = st.core.w_y / borg_panel_hgt();
+    let q_x = st.core.w_x / borg_panel_wid(&st.game);
+    let q_y = st.core.w_y / borg_panel_hgt(&st.game);
 
     /* Determine if we need to detect traps, doors, walls, evil, objects */
     let mut do_trap = undetected(st, Detect::Trap, q_y, q_x);
@@ -600,7 +600,7 @@ fn beam_blocked(st: &BorgState, dx: i32, dy: i32, first: i32, light: i32) -> Opt
     let beyond_unknown = u32::from(st.cave.grid(bx, by).feat) == FEAT_NONE;
 
     /* Must be on the panel */
-    if !engine::panel_contains(by, bx) {
+    if !st.game.panel_contains(by, bx) {
         return None;
     }
 
@@ -709,8 +709,8 @@ pub fn borg_light_beam_dir(st: &BorgState) -> Option<i32> {
     if dir == 5
         || !spell_ok
         || blocked
-        || (dir == 2 && cy - engine::term_geometry().offset_y > borg_panel_hgt() - 2)
-        || (dir == 8 && cy - engine::term_geometry().offset_y > borg_panel_hgt() - 2)
+        || (dir == 2 && cy - st.game.term().offset_y > borg_panel_hgt(&st.game) - 2)
+        || (dir == 8 && cy - st.game.term().offset_y > borg_panel_hgt(&st.game) - 2)
     {
         return None;
     }

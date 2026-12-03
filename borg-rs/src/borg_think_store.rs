@@ -92,7 +92,7 @@ fn goal_item_desc(st: &BorgState) -> Vec<u8> {
 
 /// `f_info[stores[borg.goal.shop].feat].name`
 fn goal_shop_name(st: &BorgState) -> Vec<u8> {
-    engine::store_feat_name(st.borg.goal.shop as usize)
+    crate::knowledge::store_feat_name(st.borg.goal.shop as usize)
 }
 
 /// `borg_note(format(...))` from byte pieces.

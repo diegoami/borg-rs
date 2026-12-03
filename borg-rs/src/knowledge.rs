@@ -61,6 +61,11 @@ pub struct Knowledge {
     pub brands: Vec<(i32, i32, i32)>,
     /// `curses[i].name` for `i < curse_max` (`None` for NULL).
     pub curse_names: Vec<Option<Vec<u8>>>,
+    /// `feat_is_shop(feat)` and `f_info[feat].shopnum`, for `feat < FEAT_MAX`.
+    pub feat_shop: Vec<bool>,
+    pub feat_shopnum: Vec<u8>,
+    /// `f_info[stores[store].feat].name` for `store < store_max`.
+    pub store_feat_names: Vec<Vec<u8>>,
     /// The player races (`races`), indexed by `ridx`.
     pub player_races: Vec<PlayerRace>,
     /// The player classes (`classes`), indexed by `cidx`.
@@ -235,6 +240,27 @@ impl PlayerClass {
     pub fn can_browse(&self, tval: i32, sval: i32) -> bool {
         self.books.iter().any(|b| tval == b.tval && sval == b.sval)
     }
+}
+
+/// `feat_is_shop(feat)` (cave.c): the terrain is a shop entrance.
+pub fn feat_is_shop(feat: i32) -> bool {
+    let t = &know().feat_shop;
+    assert!(feat >= 0 && (feat as usize) < t.len(), "feature out of range");
+    t[feat as usize]
+}
+
+/// `f_info[feat].shopnum`.
+pub fn feat_shopnum(feat: usize) -> u8 {
+    let t = &know().feat_shopnum;
+    assert!(feat < t.len(), "feature out of range");
+    t[feat]
+}
+
+/// `f_info[stores[store].feat].name` (bytes up to the NUL).
+pub fn store_feat_name(store: usize) -> Vec<u8> {
+    let t = &know().store_feat_names;
+    assert!(store < t.len(), "store index out of range");
+    t[store].clone()
 }
 
 /// `classes[cidx]` (panics for a class the game does not have).
@@ -414,6 +440,9 @@ pub(crate) fn for_tests_table() -> Knowledge {
         slays: Vec::new(),
         brands: Vec::new(),
         curse_names: Vec::new(),
+        feat_shop: Vec::new(),
+        feat_shopnum: Vec::new(),
+        store_feat_names: Vec::new(),
         player_races: Vec::new(),
         classes: Vec::new(),
     }

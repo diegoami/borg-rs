@@ -247,7 +247,7 @@ pub fn borg_surrounded_notes(st: &BorgState, notes: &mut Notes) -> bool {
         } else if ag.kill != 0 {
             // Skip monster grids
             non_safe_grids += 1;
-        } else if engine::feat_is_shop(i32::from(ag.feat)) {
+        } else if crate::knowledge::feat_is_shop(i32::from(ag.feat)) {
             // Mega-Hack -- skip stores XXX XXX XXX
             non_safe_grids += 1;
         } else if ag.trap && !ag.glyph {
@@ -468,8 +468,8 @@ pub fn borg_safe_to_phase(st: &BorgState, emergency: i32, turns: i32) -> bool {
 /// samples from the game's generator, as the donor did.
 pub fn borg_caution_teleport_notes(st: &BorgState, emergency: i32, turns: i32, notes: &mut Notes) -> bool {
     // Extract panel
-    let q_x = st.core.w_x / borg_panel_wid();
-    let q_y = st.core.w_y / borg_panel_hgt();
+    let q_x = st.core.w_x / borg_panel_wid(&st.game);
+    let q_y = st.core.w_y / borg_panel_hgt(&st.game);
 
     // must have the ability
     if st.borg.tr(BI_ATELEPORT) == 0 && st.borg.tr(BI_AESCAPE) == 0 {

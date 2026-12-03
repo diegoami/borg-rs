@@ -228,6 +228,9 @@ pub(crate) fn read_game_view() -> crate::game_view::GameView {
         full_name: c_array_bytes(&p.full_name),
         notice,
         no_light,
+        // SAFETY: plain reads of the Term pointer and the hook.
+        term: (!unsafe { crate::headers::ui_term_h::Term }.is_null()).then(term_geometry),
+        panel_hook: unsafe { headers::game_input_h::panel_contains_hook }.is_some(),
         opts: p.opts.opt.to_vec(),
         timed,
         pflags: p.state.pflags,
@@ -310,32 +313,16 @@ use crate::headers::z_type_h::loc;
 use crate::knowledge::{check_flag_has, flag_has};
 
 
-/// Panel geometry of the current terminal (`Term`), as read by
-/// `borg_panel_hgt()` / `borg_panel_wid()`.
-#[derive(Clone, Copy, Debug)]
-pub struct TermGeometry {
-    /// `Term == angband_term[0]`
-    pub is_main: bool,
-    pub wid: i32,
-    pub hgt: i32,
-    pub offset_x: i32,
-    pub offset_y: i32,
-    pub row_top_map: i32,
-    pub row_bottom_map: i32,
-    pub col_map: i32,
-    pub tile_width: i32,
-    pub tile_height: i32,
-}
 
 /// Read the current terminal's geometry.
-pub fn term_geometry() -> TermGeometry {
+fn term_geometry() -> crate::game_view::TermGeometry {
     use crate::headers::ui_term_h as t;
     // SAFETY: Term and the map/tile globals are set up by the frontend
     // before the Borg runs; we only read plain values.
     unsafe {
         let term = &*t::Term;
         let mode = term.sidebar_mode as usize;
-        TermGeometry {
+        crate::game_view::TermGeometry {
             is_main: t::Term == t::angband_term[0],
             wid: term.wid,
             hgt: term.hgt,
@@ -962,14 +949,6 @@ pub fn player_flags() -> [u8; OF_SIZE] {
     f
 }
 
-/// `player->race->el_info[elem].res_level`.
-pub fn player_race_res_level(elem: u32) -> i16 {
-    // SAFETY: the race is set at birth and points into the race table,
-    // which lives for the game.
-    let race = unsafe { &*player_ref().race };
-    race.el_info[elem as usize].res_level
-}
-
 // ---------------------------------------------------------------------------
 // Writable files, paths and the clock (borg-log.c)
 
@@ -1393,21 +1372,13 @@ pub fn store_owner_max_cost(store: usize) -> i32 {
     }
 }
 
-/// `f_info[feat].shopnum`
-pub fn feat_shopnum(feat: usize) -> u8 {
-    assert!(feat < crate::headers::cave_h::FEAT_MAX as usize, "feature out of range");
-    // SAFETY: f_info is allocated with FEAT_MAX entries when the game data
-    // is loaded (index checked).
-    unsafe { (*crate::headers::cave_h::f_info.add(feat)).shopnum }
-}
-
 /// `z_info->store_max`: the number of stores.
 pub fn store_max() -> u16 {
     z_info().store_max
 }
 
 /// `f_info[stores[store].feat].name` (bytes up to the NUL).
-pub fn store_feat_name(store: usize) -> Vec<u8> {
+fn read_store_feat_name(store: usize) -> Vec<u8> {
     assert!(store < usize::from(z_info().store_max), "store index out of range");
     // SAFETY: stores has store_max entries (checked); each store's feature
     // is a valid f_info index whose name is a NUL-terminated string set
@@ -1647,14 +1618,6 @@ pub fn square_islit(x: i32, y: i32) -> bool {
     unsafe { headers::cave_h::square_islit(headers::cave_h::cave, loc { x, y }) }
 }
 
-/// `panel_contains(y, x)` (game-input.c, `textui_panel_contains`): is the
-/// grid on the current map panel? The arguments are C `unsigned int`s (a
-/// negative value wraps, as in C).
-pub fn panel_contains(y: i32, x: i32) -> bool {
-    // SAFETY: plain call; the hook reads the main term's offsets and size.
-    unsafe { headers::game_input_h::panel_contains(y as u32, x as u32) }
-}
-
 /// `feat_is_trap_holding(feat)` (cave.c): can the terrain feature hold a
 /// trap?
 /// C mirror; the visible-trap exploration case was removed from the
@@ -1701,6 +1664,9 @@ fn read_knowledge() -> crate::knowledge::Knowledge {
                     (!name.is_null()).then(|| CStr::from_ptr(name).to_bytes().to_vec())
                 })
                 .collect(),
+            feat_shop: (0..crate::headers::cave_h::FEAT_MAX as i32).map(|f| headers::cave_h::feat_is_shop(f)).collect(),
+            feat_shopnum: (0..crate::headers::cave_h::FEAT_MAX as usize).map(|f| (*crate::headers::cave_h::f_info.add(f)).shopnum).collect(),
+            store_feat_names: (0..usize::from(z_info().store_max)).map(read_store_feat_name).collect(),
             player_races: read_player_races(),
             classes: read_classes(),
         }
@@ -1902,13 +1868,6 @@ pub(crate) fn constants_for_tests() -> headers::init_h::angband_constants {
     z.day_length = 10000;
     z.feeling_need = 10;
     z
-}
-
-/// `feat_is_shop(feat)` (cave-square.c): the terrain is a shop entrance.
-pub fn feat_is_shop(feat: i32) -> bool {
-    assert!((0..crate::headers::cave_h::FEAT_MAX as i32).contains(&feat), "feature out of range");
-    // SAFETY: plain call; reads `f_info[feat]` (index checked above).
-    unsafe { headers::cave_h::feat_is_shop(feat) }
 }
 
 // ---------------------------------------------------------------------------

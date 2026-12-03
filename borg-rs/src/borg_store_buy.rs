@@ -1468,7 +1468,7 @@ fn remember_purchase(st: &mut BorgState, item: &borg_item, shop: i32) {
 /// Live mode calls this only after observing the native transaction.
 pub fn confirm_purchase(st: &mut BorgState, item: &borg_item, shop: i32, keep: bool) {
     note_desc(st, "# Buying ", item, ".");
-    let shop_name = String::from_utf8_lossy(&crate::engine::store_feat_name(shop as usize)).to_string();
+    let shop_name = String::from_utf8_lossy(&crate::knowledge::store_feat_name(shop as usize)).to_string();
     crate::borg_object_log::log_buy(st, item, &shop_name, item.cost, shop == BORG_HOME as i32);
     crate::borg_town_dump::dump_purchase(st, shop, item);
     if keep { remember_purchase(st, item, shop); }
