@@ -702,8 +702,9 @@ impl Trials {
         kit.items.clone_from(&self.items);
         kit.home.clone_from(&self.home);
         kit.notice(st, notice_swap);
-        // The notice writes the equipment records it examines (see
-        // `notice_item_marks`); the donor's notice wrote the live ones.
+        // The notice writes the equipment records it examines (the
+        // "net-zero armour" hack, the bare-hands reset of an empty or
+        // cursed weapon and bow); the donor's notice wrote the live ones.
         self.items.clone_from(&kit.items);
         self.home.clone_from(&kit.home);
         self.last = Some(kit);
@@ -736,16 +737,13 @@ impl Trials {
         self.home = home;
     }
 
-    /// The donor's restoring notice: the live records were not changed, so
-    /// only the notice's equipment writes and, from max depth 99, the home
-    /// counts are made again (see [`end_trials`]).
+    /// The donor's restoring notice, on the trials' inventory and home
+    /// counts: its records become the live ones (see [`restoring_refresh`]).
     pub(crate) fn end(&mut self, st: &mut BorgState) {
-        restoring_refresh(st, Some(&self.items));
-        notice_item_marks(&mut self.items);
+        let kit = restoring_refresh(st, self.last.as_ref(), Some((&self.items, &self.home)));
+        self.items = kit.items;
+        self.home = kit.home;
         self.last = None;
-        if st.borg.tr(BI_MAXDEPTH) >= 99 {
-            self.notice_home(st, None, false);
-        }
     }
 
     /// The end of the trial code: the inventory and the home counts take
@@ -756,47 +754,6 @@ impl Trials {
         st.items.items = std::mem::take(&mut self.items);
         leave_trials(st, &mut self.last);
         st.home = self.home;
-    }
-}
-
-/// The writes `borg_notice` makes into the equipment records (in
-/// `borg_notice_equipment`): the "net-zero armour" hack (`to_a = -20`) on a
-/// worn, not cursed, plain armour whose total armour class is not positive,
-/// and the bare-hands reset of an empty or cursed weapon and bow. A trial's
-/// restore from the safety inventory undoes them, and the donor's restoring
-/// notice made them again (borg-rs#264); the converted trials make only
-/// these writes where the donor restored.
-pub(crate) fn notice_item_marks(items: &mut [crate::borg_item::BorgItem]) {
-    let wield = inven_wield() as usize;
-    for item in &mut items[wield..wield + 12] {
-        if item.iqty == 0 || cursed_nonartifact(item) {
-            continue;
-        }
-        if (item.art_idx == 0 && item.ego_idx == 0)
-            && item.ac >= 1
-            && i32::from(item.to_a) + i32::from(item.ac) <= 0
-        {
-            item.to_a = -20;
-        }
-    }
-    let bow = &mut items[wield + 1];
-    if bow.iqty == 0 || cursed_nonartifact(bow) {
-        bow.ds = 0;
-        bow.dd = 0;
-        bow.to_d = 0;
-        bow.to_h = 0;
-        bow.weight = 0;
-        bow.ident = true;
-        bow.sval = 0;
-    }
-    let weapon = &mut items[wield];
-    if weapon.iqty == 0 || cursed_nonartifact(weapon) {
-        weapon.ds = 0;
-        weapon.dd = 0;
-        weapon.to_d = 0;
-        weapon.to_h = 0;
-        weapon.weight = 0;
-        weapon.ident = true;
     }
 }
 
@@ -811,32 +768,45 @@ fn keep_player_marks(st: &mut BorgState, trial: &Kit) {
     st.borg.see_inv = trial.borg.see_inv;
 }
 
-/// What the donor's restoring notice did besides recomputing the traits
-/// (which a converted sequence of trials left as they were): the notice,
-/// run on a copy with the inventory it examined (`items`, or the live one),
-/// hands back the player fields it refreshes ([`keep_player_marks`]: the
-/// recall countdown, the temporary effects, which the equipment part also
-/// sets for an immunity, and the see-invisible timer) and, when a spell
-/// refresh was pending (`do_spell`, which it clears), the book locations.
-fn restoring_refresh(st: &mut BorgState, items: Option<&Vec<crate::borg_item::BorgItem>>) {
-    let mut kit = Kit::copy_of(st);
-    if let Some(items) = items {
+/// The donor's restoring notice (Track O, O4): `borg_notice` on the live
+/// records as the donor's were after the trials (the last trial's loadout,
+/// `last`, see [`Kit::effective`]) and on the inventory and home counts it
+/// examined (`at`, or the live ones). Its records become the live Borg
+/// record, swap traits and trait globals: the traits, `has`, activations
+/// and counts it recomputed, the player fields it refreshes (the recall
+/// countdown, the temporary effects, the see-invisible timer) and, when a
+/// spell refresh was pending (`do_spell`, which it clears), the book
+/// locations. The returned loadout holds the inventory with the notice's
+/// equipment writes (the "net-zero armour" hack, the bare-hands reset of an
+/// empty or cursed weapon and bow) and the home counts (the last
+/// trial's, or from max depth 99 recomputed by the notice), for the caller
+/// to keep where the donor's live ones were.
+fn restoring_refresh(
+    st: &mut BorgState,
+    last: Option<&Kit>,
+    at: Option<(&Vec<crate::borg_item::BorgItem>, &crate::borg_home_notice::HomeState)>,
+) -> Kit {
+    let mut kit = Kit::effective(st, last);
+    if let Some((items, home)) = at {
         kit.items.clone_from(items);
+        kit.home.clone_from(home);
     }
     kit.notice(st, true);
+    st.borg.clone_from(&kit.borg);
+    st.trait_swap.clone_from(&kit.trait_swap);
+    st.traits.clone_from(&kit.traits);
+    kit
 }
 
 /// The end of a sequence of trials, where the donor's restoring notice
-/// recomputed the live records from the live inventory: the converted
-/// trials left them as they were, so only the notice's equipment writes are
-/// made again ([`notice_item_marks`]), the home counts are those of the last
-/// trial ([`keep_trial_home`]) or, from max depth 99, recomputed
-/// ([`notice_home_counts`]), and the last trial's loadout is dropped.
+/// recomputed the live records from the live inventory
+/// ([`restoring_refresh`]): the live inventory takes the notice's equipment
+/// writes, the home counts are the notice's, and the last trial's loadout
+/// is dropped.
 pub(crate) fn end_trials(st: &mut BorgState, last: &mut Option<Kit>, what: &str) {
-    restoring_refresh(st, None);
-    notice_item_marks(&mut st.items.items);
-    keep_trial_home(&mut st.home, last.as_ref());
-    notice_home_counts(st);
+    let kit = restoring_refresh(st, last.as_ref(), None);
+    st.items.items = kit.items;
+    st.home = kit.home;
     let _ = what;
     *last = None;
 }
@@ -846,28 +816,6 @@ pub(crate) fn end_trials(st: &mut BorgState, last: &mut Option<Kit>, what: &str)
 pub(crate) fn leave_trials(st: &mut BorgState, last: &mut Option<Kit>) {
     if let Some(k) = last.take() {
         k.leave(st);
-    }
-}
-
-/// The home counts the last trial computed: a trial's power examines the
-/// home when it evaluates the preparedness for depth 82 and deeper, and the
-/// donor's restoring notice recomputes the home counts only from max depth
-/// 99 (see [`notice_home_counts`]), so below that the donor's live home
-/// counts stayed as the last trial left them.
-pub(crate) fn keep_trial_home(home: &mut crate::borg_home_notice::HomeState, last: Option<&Kit>) {
-    if let Some(k) = last {
-        home.clone_from(&k.home);
-    }
-}
-
-/// The home counts as a restoring `borg_notice` leaves them (Track O, O4):
-/// from max depth 99 the notice examines the home (`borg_notice_home`),
-/// which resets counts a home trial left for a pretended home. A converted
-/// trial does not change the live traits, so it does not repeat the notice,
-/// only this part of it.
-pub(crate) fn notice_home_counts(st: &mut BorgState) {
-    if st.borg.tr(BI_MAXDEPTH) >= 99 {
-        crate::borg_home_notice::borg_notice_home(st, None, false);
     }
 }
 

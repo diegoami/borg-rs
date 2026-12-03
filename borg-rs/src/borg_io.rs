@@ -453,8 +453,11 @@ pub fn borg_init_io(st: &mut BorgState) {
     engine::event_add_handler(EVENT_BELL, borg_bell);
 }
 
-/// Release the key queue and history (`borg_free_io`).
+/// Release the key queue and history (`borg_free_io`). The commands built
+/// before are queued first (Track O, O6: the donor queued their keys when
+/// it built them, before the queue was released).
 pub fn borg_free_io(st: &mut BorgState) {
+    crate::borg_execute::apply_commands(st);
     engine::event_remove_handler(EVENT_BELL, borg_bell);
     st.io.key_history = Vec::new();
     st.io.key_queue = Vec::new();
