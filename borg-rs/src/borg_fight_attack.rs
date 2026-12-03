@@ -65,7 +65,7 @@ use crate::headers::z_type_h::loc;
 use crate::state::BorgState;
 use crate::track_r::combat::{
     AmmoChoice, AttackRoll, AttackWait, CombatChoice, CombatDomain, CombatSelection, MeleeDamage, MeleeHit, MeleePriority,
-    ManaReserves, MeleeScore, MeleeSlays, MeleeTarget, ProjectilePriority, ProjectileRule, RangedTarget, SpellCost,
+    ManaReserves, MeleeScore, MeleeSlays, MeleeTarget, NetherTarget, ProjectilePriority, ProjectileRule, RangedTarget, SpellCost,
     WaitDecision, WaitEffect, WaitEffects,
 };
 use crate::track_r::device_attack::{Check as DeviceCheck, Score as DeviceScore};
@@ -833,75 +833,60 @@ fn borg_launch_damage_one(st: &mut BorgState, i: i32, mut dam: i32, typ: i32, am
             dam = crate::track_r::projectile_damage(ProjectileRule::DamageIf(applies), dam, native_projectile_damage);
         }
 
-        /* Drain Life */
         BORG_ATTACK_OLD_DRAIN => {
-            if engine::distance(st.borg.c, kill.pos) == 1 {
-                dam /= 5;
-            }
-            if rf(r, RF_UNDEAD) || rf(r, RF_DEMON) || strchr_egv(r_ptr.d_char) {
-                dam = 0;
-            }
+            let adjacent = engine::distance(st.borg.c, kill.pos) == 1;
+            let immune = rf(r, RF_UNDEAD) || rf(r, RF_DEMON) || strchr_egv(r_ptr.d_char);
+            dam = crate::track_r::projectile_damage(ProjectileRule::OldDrain { adjacent, immune }, dam, native_projectile_damage);
         }
 
-        /* Stone to Mud */
         BORG_ATTACK_KILL_WALL => {
-            if !rf(r, RF_HURT_ROCK) {
-                dam = 0;
-            }
+            dam = crate::track_r::projectile_damage(
+                ProjectileRule::DamageIf(rf(r, RF_HURT_ROCK)), dam, native_projectile_damage,
+            );
         }
 
-        /* New mage spell */
         BORG_ATTACK_NETHER => {
-            if rf(r, RF_UNDEAD) {
-                dam = 0;
-            } else if rsf(r, RSF_BR_NETH) {
-                dam *= 3;
-                dam /= 9;
-            } else if rf(r, RF_EVIL) {
-                dam /= 2;
-            }
+            let target = if rf(r, RF_UNDEAD) { NetherTarget::Undead }
+                else if rsf(r, RSF_BR_NETH) { NetherTarget::BreathesNether }
+                else if rf(r, RF_EVIL) { NetherTarget::Evil }
+                else { NetherTarget::Other };
+            dam = crate::track_r::projectile_damage(ProjectileRule::Nether(target), dam, native_projectile_damage);
         }
 
-        /* New mage spell */
         BORG_ATTACK_CHAOS => {
-            if rsf(r, RSF_BR_CHAO) {
-                dam *= 3;
-                dam /= 9;
-            }
-            /* If the monster is Unique full damage ok.
-             * Otherwise, polymorphing will reset HP
-             */
-            if !rf(r, RF_UNIQUE) {
-                dam = -999;
-            }
+            let resists = rsf(r, RSF_BR_CHAO);
+            let unique = rf(r, RF_UNIQUE);
+            dam = crate::track_r::projectile_damage(ProjectileRule::Chaos { resists, unique }, dam, native_projectile_damage);
         }
-
-        /* New mage spell */
-        BORG_ATTACK_GRAVITY => breath_third(&mut dam, r, RSF_BR_GRAV),
-        /* New mage spell */
-        BORG_ATTACK_SHARD => breath_third(&mut dam, r, RSF_BR_SHAR),
-        /* New mage spell */
-        BORG_ATTACK_SOUND => breath_third(&mut dam, r, RSF_BR_SOUN),
-        /* Weird attacks */
-        BORG_ATTACK_PLASMA => breath_third(&mut dam, r, RSF_BR_PLAS),
 
         BORG_ATTACK_CONFU => {
-            if rf(r, RF_NO_CONF) {
-                dam = 0;
-            }
+            dam = crate::track_r::projectile_damage(
+                ProjectileRule::DamageIf(!rf(r, RF_NO_CONF)), dam, native_projectile_damage,
+            );
         }
 
-        BORG_ATTACK_DISEN => breath_third(&mut dam, r, RSF_BR_DISE),
-        BORG_ATTACK_NEXUS => breath_third(&mut dam, r, RSF_BR_NEXU),
-        BORG_ATTACK_FORCE => breath_third(&mut dam, r, RSF_BR_WALL),
-        BORG_ATTACK_INERTIA => breath_third(&mut dam, r, RSF_BR_INER),
-        BORG_ATTACK_TIME => breath_third(&mut dam, r, RSF_BR_TIME),
-        BORG_ATTACK_LIGHT => breath_third(&mut dam, r, RSF_BR_LIGHT),
-        BORG_ATTACK_DARK => breath_third(&mut dam, r, RSF_BR_DARK),
-
-        BORG_ATTACK_WATER => {
-            breath_third(&mut dam, r, RSF_BA_WATE);
-            dam /= 2;
+        BORG_ATTACK_GRAVITY | BORG_ATTACK_SHARD | BORG_ATTACK_SOUND | BORG_ATTACK_PLASMA |
+        BORG_ATTACK_DISEN | BORG_ATTACK_NEXUS | BORG_ATTACK_FORCE | BORG_ATTACK_INERTIA |
+        BORG_ATTACK_TIME | BORG_ATTACK_LIGHT | BORG_ATTACK_DARK | BORG_ATTACK_WATER => {
+            let flag = match typ as u32 {
+                BORG_ATTACK_GRAVITY => RSF_BR_GRAV,
+                BORG_ATTACK_SHARD => RSF_BR_SHAR,
+                BORG_ATTACK_SOUND => RSF_BR_SOUN,
+                BORG_ATTACK_PLASMA => RSF_BR_PLAS,
+                BORG_ATTACK_DISEN => RSF_BR_DISE,
+                BORG_ATTACK_NEXUS => RSF_BR_NEXU,
+                BORG_ATTACK_FORCE => RSF_BR_WALL,
+                BORG_ATTACK_INERTIA => RSF_BR_INER,
+                BORG_ATTACK_TIME => RSF_BR_TIME,
+                BORG_ATTACK_LIGHT => RSF_BR_LIGHT,
+                BORG_ATTACK_DARK => RSF_BR_DARK,
+                _ => RSF_BA_WATE,
+            };
+            let rule = ProjectileRule::BreathResistance {
+                resists: rsf(r, flag),
+                water: typ as u32 == BORG_ATTACK_WATER,
+            };
+            dam = crate::track_r::projectile_damage(rule, dam, native_projectile_damage);
         }
 
         /* Various */
@@ -1155,29 +1140,22 @@ fn borg_launch_damage_one(st: &mut BorgState, i: i32, mut dam: i32, typ: i32, am
         }
 
         BORG_ATTACK_TAP_UNLIFE => {
-            /* for now ignore the gain in sp */
-            if !rf(r, RF_UNDEAD) {
-                dam = 0;
-            } else {
-                /* (C subtracts the current SP from itself: always 0) */
-                let sp_drain = tr(st, BI_CURSP) - tr(st, BI_CURSP);
-                if sp_drain < i32::from(kill.power) {
-                    dam = i32::from(kill.power) - sp_drain;
-                }
-            }
+            let undead = rf(r, RF_UNDEAD);
+            // The donor subtracts current spell points from themselves.
+            let mana_drained = if undead { tr(st, BI_CURSP) - tr(st, BI_CURSP) } else { 0 };
+            let rule = ProjectileRule::TapUnlife { undead, mana_drained, target_hp: i32::from(kill.power) };
+            dam = crate::track_r::projectile_damage(rule, dam, native_projectile_damage);
         }
 
         BORG_ATTACK_CURSE => {
-            dam = ((tr(st, BI_CLEVEL) / 12) * ((50 + i32::from(kill.injury)) + 1)) / 2;
+            let rule = ProjectileRule::Curse { level: tr(st, BI_CLEVEL), injury: i32::from(kill.injury) };
+            dam = crate::track_r::projectile_damage(rule, dam, native_projectile_damage);
         }
 
         BORG_ATTACK_ELEC_STRIKE => {
-            if rf(r, RF_IM_ELEC) {
-                dam = 0;
-            } else if !borg_projectable_pure(st, st.borg.c.y, st.borg.c.x, kill.pos.y, kill.pos.x) {
-                /* don't let lightning strike pass through unknown squares */
-                dam = 0;
-            }
+            let reaches = !rf(r, RF_IM_ELEC)
+                && borg_projectable_pure(st, st.borg.c.y, st.borg.c.x, kill.pos.y, kill.pos.x);
+            dam = crate::track_r::projectile_damage(ProjectileRule::DamageIf(reaches), dam, native_projectile_damage);
         }
 
         _ => {}
@@ -1277,16 +1255,31 @@ fn native_projectile_damage(rule: ProjectileRule, mut damage: i32) -> i32 {
                 damage = 0;
             }
         }
+        ProjectileRule::OldDrain { adjacent, immune } => {
+            if adjacent { damage /= 5; }
+            if immune { damage = 0; }
+        }
+        ProjectileRule::Nether(target) => match target {
+            NetherTarget::Undead => damage = 0,
+            NetherTarget::BreathesNether => { damage *= 3; damage /= 9; }
+            NetherTarget::Evil => damage /= 2,
+            NetherTarget::Other => {}
+        },
+        ProjectileRule::Chaos { resists, unique } => {
+            if resists { damage *= 3; damage /= 9; }
+            if !unique { damage = -999; }
+        }
+        ProjectileRule::BreathResistance { resists, water } => {
+            if resists { damage *= 3; damage /= 9; }
+            if water { damage /= 2; }
+        }
+        ProjectileRule::TapUnlife { undead, mana_drained, target_hp } => {
+            if !undead { damage = 0; }
+            else if mana_drained < target_hp { damage = target_hp - mana_drained; }
+        }
+        ProjectileRule::Curse { level, injury } => damage = ((level / 12) * ((50 + injury) + 1)) / 2,
     }
     damage
-}
-
-/// `if (rsf_has(r_ptr->spell_flags, flag)) { dam *= 3; dam /= 9; }`
-fn breath_third(dam: &mut i32, r: u16, flag: u32) {
-    if rsf(r, flag) {
-        *dam *= 3;
-        *dam /= 9;
-    }
 }
 
 /// `r_ptr->blow[k].effect ? r_ptr->blow[k].effect->name : NULL` for the
