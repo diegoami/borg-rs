@@ -1,0 +1,176 @@
+//! A Borg state for engine-free tests (Track O, O7 and O9): sized by the
+//! Borg's own set-up functions on a test knowledge table, as `borg_init`
+//! sizes it in play, and given the live game values the boundary would
+//! read, with nothing read from the engine.
+//!
+//! The table holds what these tests need of the game data: a Human and a
+//! Warrior (p_race.txt, class.txt), the object bases' stack size and the
+//! terrain's shop flags; it has no object kinds, monster races or spells.
+
+use crate::state::BorgState;
+
+/// A level 10 Human Warrior, unhurt, carrying nothing, in a lit empty
+/// room on dungeon level 5, the Borg's settings at their defaults.
+pub(crate) fn warrior_in_a_room() -> BorgState {
+    let mut k = crate::knowledge::for_tests_table();
+    let feats = crate::headers::cave_h::FEAT_MAX as usize;
+    k.feat_shop = vec![false; feats];
+    k.feat_shopnum = vec![0; feats];
+    // One object kind and one activation: index 0, which the unset kind
+    // and activation ids (`st.item_val`, `st.act`) name until the item
+    // tables are read from the game (borg_init_item_val and
+    // borg_init_item_activation, set-up code that reads the engine).
+    k.z.k_max = 1;
+    k.z.act_max = 1;
+    // One monster race count: index 0, which the unset unique ids
+    // (`st.borg.id`, read from the game's races at set-up) name.
+    k.z.r_max = 1;
+    // Every object base stacks to object_base.txt's default, 40 (TV_MAX 36)
+    k.base_max_stack = vec![40; 36];
+    // A Human (p_race.txt: no adjustments, no skills, no infravision) and a
+    // Warrior (class.txt), at their places in the game's lists (0 and 0).
+    // Skills in the game's order: disarm (physical, magical), device,
+    // save, stealth, search, melee, bows, throwing, digging.
+    k.player_races = vec![crate::knowledge::PlayerRace {
+        ridx: 0,
+        r_adj: [0; 5],
+        r_skills: [0; 10],
+        infra: 0,
+        res_level: vec![0; crate::headers::object_h::ELEM_MAX as usize],
+    }];
+    k.classes = vec![crate::knowledge::PlayerClass {
+        cidx: 0,
+        name: b"Warrior".to_vec(),
+        c_adj: [3, -2, -2, 2, 2],
+        c_skills: [25, 20, 18, 18, 0, 10, 70, 55, 55, 0],
+        x_skills: [15, 10, 7, 10, 0, 12, 45, 45, 45, 0],
+        max_attacks: 6,
+        min_weight: 30,
+        att_multiply: 5,
+        ..Default::default()
+    }];
+    crate::knowledge::install(k);
+    let mut st = BorgState::default();
+    // The settings at their defaults (borg.txt read nothing)
+    st.core.cfg = crate::borg_init::BORG_SETTINGS.iter().map(|s| s.default_value).collect();
+    crate::borg_trait::borg_trait_init(&mut st);
+    // borg_init_flow_kill's arrays (its dead-unique seeding reads the
+    // engine, and the test table has no monster races)
+    let r_max = usize::from(crate::knowledge::z_info().r_max);
+    st.kills.cnt = 0;
+    st.kills.nxt = 1;
+    st.kills.kills = vec![crate::borg_flow_kill::BorgKill::BLANK; crate::borg_flow_kill::KILLS_MAX];
+    st.kills.race_count = vec![0; r_max];
+    st.kills.race_death = vec![0; r_max];
+    crate::borg_cave::borg_init_cave(&mut st);
+    crate::borg_flow::borg_init_flow(&mut st);
+    crate::borg_flow_take::borg_init_flow_take(&mut st);
+    crate::borg_item::borg_init_item(&mut st);
+    crate::borg_update::borg_init_update(&mut st);
+    st.game = level_view();
+    // The panel count, as borg_update computes it from the level and the
+    // terminal, and the detection arrays it sizes
+    let (width, height) = st.game.cave_size();
+    let (pw, ph) = (crate::borg_cave_util::borg_panel_wid(&st.game), crate::borg_cave_util::borg_panel_hgt(&st.game));
+    st.borg.panels.x = if width > pw { ((width - pw) * 2) / pw + 1 } else { 1 };
+    st.borg.panels.y = if height > ph { ((height - ph) * 2) / ph + 1 } else { 1 };
+    crate::borg_update::borg_alloc_detection(&mut st);
+    room(&mut st);
+    st
+}
+
+/// The live game values of a lit, empty floor level of the game's usual
+/// size (198 x 66): no options set, no timed effects, no player flags.
+pub(crate) fn level_view() -> crate::game_view::GameView {
+    use crate::game_view::{GameView, Objects, Square, SquareFlags, Squares, TermGeometry};
+    fn floor(_x: i32, _y: i32) -> Square {
+        Square {
+            flags: Some(SquareFlags {
+                vault: false,
+                no_teleport: false,
+                glow: true,
+                lit: true,
+                feat: crate::headers::list_terrain_h::FEAT_FLOOR as u8,
+                shopnum: 0,
+            }),
+            floor: None,
+        }
+    }
+    GameView {
+        race: Some(0),
+        class: Some(0),
+        // A level 10 Human Warrior on level 5, unhurt, with 16 in every
+        // stat (the player's own fields, as the boundary reads them).
+        notice: Some(crate::game_view::PlayerNotice {
+            lev: 10,
+            max_lev: 10,
+            total_winner: 0,
+            exp: 500,
+            max_exp: 500,
+            depth: 5,
+            max_depth: 5,
+            au: 200,
+            word_recall: 0,
+            chp: 100,
+            mhp: 100,
+            csp: 0,
+            msp: 0,
+            stat_cur: [16; 5],
+            stat_max: [16; 5],
+            player_hp: core::array::from_fn(|i| 10 * (i as i16 + 1)),
+            new_spells: 0,
+            obj_k_modifiers: [0; 16],
+        }),
+        no_light: Some(false),
+        opts: vec![false; crate::headers::option_h::OPT_MAX as usize],
+        timed: vec![0; crate::headers::player_timed_h::TMD_MAX as usize],
+        cave_size: Some((198, 66)),
+        squares: Squares::new(Some(floor)),
+        objects: Objects::new(None),
+        // The main 80 x 24 terminal with the text UI's map layout
+        // (ui-output.c: ROW_MAP 1, COL_MAP 13, one bottom row).
+        term: Some(TermGeometry {
+            is_main: true,
+            wid: 80,
+            hgt: 24,
+            offset_x: 0,
+            offset_y: 0,
+            row_top_map: 1,
+            row_bottom_map: 1,
+            col_map: 13,
+            tile_width: 1,
+            tile_height: 1,
+        }),
+        panel_hook: true,
+        ..GameView::default()
+    }
+}
+
+/// The Borg's map of a lit 11 x 7 room with the player at its centre
+/// (50, 30), its granite walls seen, inside the level's permanent border;
+/// the rest of the level unknown.
+fn room(st: &mut BorgState) {
+    use crate::headers::list_terrain_h::{FEAT_FLOOR, FEAT_GRANITE, FEAT_PERM};
+    const MARK: u16 = 0x01; // BORG_MARK
+    const GLOW: u16 = 0x02; // BORG_GLOW
+    let (w, h) = (crate::borg_cave::AUTO_MAX_X, crate::borg_cave::AUTO_MAX_Y);
+    for y in 0..h {
+        for x in 0..w {
+            if x == 0 || y == 0 || x == w - 1 || y == h - 1 {
+                let g = st.cave.grid_mut(x, y);
+                g.feat = FEAT_PERM as u8;
+                g.info = MARK;
+            }
+        }
+    }
+    for y in 26..=34 {
+        for x in 44..=56 {
+            let wall = y == 26 || y == 34 || x == 44 || x == 56;
+            let g = st.cave.grid_mut(x, y);
+            g.feat = if wall { FEAT_GRANITE } else { FEAT_FLOOR } as u8;
+            g.info = if wall { MARK } else { MARK | GLOW };
+        }
+    }
+    st.borg.c = crate::headers::z_type_h::loc { x: 50, y: 30 };
+    st.game.player_grid = st.borg.c;
+}

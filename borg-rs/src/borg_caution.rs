@@ -2086,3 +2086,20 @@ fn buy_time_for_recall(st: &mut BorgState, rng: &mut dyn crate::rng::Draw) -> bo
     }
     false
 }
+
+#[cfg(test)]
+mod engine_free_tests {
+    //! Caution runs without the engine (Track O, O7): no engine is linked
+    //! into the tests (`engine_free.rs`), so a call into it would abort.
+
+    #[test]
+    fn caution_lets_an_unhurt_warrior_in_an_empty_room_go_on() {
+        let mut st = crate::test_state::warrior_in_a_room();
+        let mut rng = crate::rng::QuickRng { value: 1 };
+        // Caution's own checks read the traits the dungeon think computes
+        // first (dungeon_notice).
+        crate::borg_trait::borg_notice(&mut st, true);
+        assert!(!super::borg_caution(&mut st, &mut rng));
+        assert!(st.cmds.recorded().is_empty());
+    }
+}

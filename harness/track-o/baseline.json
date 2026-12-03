@@ -330,6 +330,11 @@
         "file": "screen.rs",
         "fn": "redraw",
         "reason": "O7: the Screen's redraw is given the state to lend to the engine (the recording screen of the tests does not use it)"
+      },
+      {
+        "file": "test_state.rs",
+        "fn": "room",
+        "reason": "O7: test only: draws the room of the engine-free tests on the Borg's map"
       }
     ],
     "keypress": [
@@ -337,6 +342,13 @@
         "file": "borg_execute.rs",
         "fn": "*",
         "reason": "the executor: the one place that queues a command's keys (O1)"
+      }
+    ],
+    "notice": [
+      {
+        "file": "borg_caution.rs",
+        "fn": "caution_lets_*",
+        "reason": "O7: an engine-free test: computes the traits as the dungeon think does before caution"
       }
     ]
   },

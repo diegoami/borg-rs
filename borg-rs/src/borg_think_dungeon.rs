@@ -2019,3 +2019,39 @@ fn dungeon_twitchy(st: &mut BorgState, rng: &mut dyn crate::rng::Draw) -> bool {
     false
 }
 
+
+#[cfg(test)]
+mod engine_free_tests {
+    //! The dungeon think runs without the engine (Track O, O7): no engine
+    //! is linked into the tests (`engine_free.rs`), so a call into it would
+    //! abort the test. The draws come from the game's simple generator
+    //! (`rng::QuickRng`), the screen requests are recorded.
+    use crate::screen::testing::Recorded;
+
+    fn think(seed: u32) -> (bool, Vec<crate::borg_execute::Command>, Recorded, u32) {
+        let mut st = crate::test_state::warrior_in_a_room();
+        let mut rng = crate::rng::QuickRng { value: seed };
+        let mut screen = Recorded::default();
+        let acted = super::borg_think_dungeon(&mut st, &mut rng, &mut screen);
+        (acted, st.cmds.recorded(), screen, rng.value)
+    }
+
+    #[test]
+    fn a_warrior_in_an_empty_room_takes_a_step() {
+        let (acted, cmds, screen, _) = think(1);
+        assert!(acted);
+        // With nothing to fight, take or flee, the think falls through to
+        // its last checks: one step east. (In the build of upstream's own
+        // Borg, `vanilla-angband`, the step drawn is south-west.)
+        let step = if cfg!(feature = "vanilla-angband") { 1 } else { 6 };
+        assert_eq!(cmds, vec![crate::borg_execute::Command::Move(step)]);
+        // It paused once for viewing (the delay factors are 0) and did not
+        // redraw.
+        assert_eq!(screen, Recorded { delays: vec![0], redraws: 0 });
+    }
+
+    #[test]
+    fn the_think_is_a_function_of_the_state_and_the_seed() {
+        assert_eq!(think(12345), think(12345));
+    }
+}
