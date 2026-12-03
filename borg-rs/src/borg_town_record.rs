@@ -29,7 +29,7 @@ use crate::borg_headers::borg_h::BORG_TOWN_PLAN;
 use crate::borg_headers::borg_trait_h::BI_MAX;
 use crate::borg_town_budget::{Budget, UrgentPurchase};
 use crate::borg_town_dispose::{dispose, Disposition, Freed, KitItem, Place};
-use crate::borg_town_solve::{groups, solve, Group, GroupKey, Limits, Solution};
+use crate::track_r::town_solve::{groups, solve, Group, GroupKey, Limits, Solution};
 use crate::borg_town_stock::{Candidate, Stock};
 use crate::borg_town_usefulness::{usefulness, Need, Trip, Weights};
 use crate::state::BorgState;
@@ -837,7 +837,7 @@ pub fn step(input: &StepInput) -> StepOutput {
         crate::borg_town_capability::shared_groups(groups, input, &stock.candidates, model, &limits,
             (utility.space_weight, i64::from(st.borg.tr(crate::borg_headers::borg_trait_h::BI_CARRY)).max(2) / 2, weights.knowledge))
     } else if input.utility { crate::borg_town_utility::shared_groups(groups, input, &stock.candidates, &utility, &limits, &st) } else { groups };
-    let solution = if input.utility { crate::borg_town_solve::solve_cash(&groups, &limits, utility.gold_weight) } else { solve(&groups, &limits) };
+    let solution = if input.utility { crate::track_r::town_solve::solve_cash(&groups, &limits, utility.gold_weight) } else { solve(&groups, &limits) };
     let plan = solution.ranked(&groups).into_iter().map(|(g, o)| plan_entry(&groups[g], o)).collect();
     let flags = [
         (solution.optimal, flag::OPTIMAL),

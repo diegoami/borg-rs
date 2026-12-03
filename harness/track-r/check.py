@@ -1168,7 +1168,7 @@ def saved_outcome(attempt, save_hash, origin_turn, binary_hash):
     return {"turns": "turn_cap", "death": "death"}.get(summary["stop_reason"], "harness_failure")
 
 
-def configured_controls(builds, output, jobs, cases, flags, required_entry, config_lines=()):
+def configured_controls(builds, output, jobs, cases, flags, required_entry, config_lines=(), *, record_town=False):
     paths = {name: {arm: output / arm / name for arm in ARMS} for name in cases}
     outcomes = {name: {} for name in paths}
 
@@ -1196,6 +1196,8 @@ def configured_controls(builds, output, jobs, cases, flags, required_entry, conf
                "BORG_SHADOW": "off" if arm == "native" else arm,
                "BORGH_DATA_ROOT": str(build.source / "angband/lib"), "RUN_TIMEOUT_SECONDS": "120"}
         env["ANGBAND_BIN"] = str(build.binary)
+        if record_town:
+            env["BORG_TOWN_PLAN_RECORD"] = str(directory / "town-plans.jsonl")
         result = subprocess.run([runners[arm], directory,
                                  *map(str, cases[name]), flags], env=env)
         if result.returncode:
@@ -1367,6 +1369,23 @@ def saved_controls(builds, output, jobs):
     return paths, outcomes, len(cases) * len(ARMS)
 
 
+def compare_town_plans(arms):
+    native_path = arms["native"] / "town-plans.jsonl"
+    baseline = native_path.read_bytes()
+    if not baseline or not any(json.loads(line).get("plan") for line in baseline.splitlines()):
+        raise ValueError(f"{native_path}: missing selected town plans")
+    for arm in ARMS[1:]:
+        path = arms[arm] / native_path.name
+        plan = path.read_bytes()
+        if plan != baseline:
+            first = next((i for i, (a, b) in enumerate(zip(baseline.splitlines(), plan.splitlines()), 1)
+                          if a != b), None)
+            if first is None:
+                first = min(len(baseline.splitlines()), len(plan.splitlines())) + 1
+            raise ValueError(f"{path}: town plan diverged at record {first}")
+    print(f"Town model matched {len(baseline.splitlines())} plan records in each mode.")
+
+
 def zoo_start(cell):
     return f"{cell['suite']}/{cell['profile']}/{cell['seed']}"
 
@@ -1528,7 +1547,12 @@ def main():
             paths, outcomes, planned = configured_controls(
                 builds, output, args.jobs, cases, flags, "live_town_visit",
                 config_lines=(b"borg_town_plan = 0", b"borg_town_no_stores = FALSE"),
+                record_town=not disabled,
             )
+            if not disabled:
+                for arms in paths.values():
+                    compare_town_plans(arms)
+
             for arms in paths.values():
                 for arm, path in arms.items():
                     config = (path / "user/borg.txt").read_bytes().splitlines()

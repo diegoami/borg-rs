@@ -32,7 +32,7 @@ use crate::borg_town_budget::Budget;
 use crate::borg_store::BORG_HOME;
 use crate::borg_town_dispose::{Disposition, KitItem, Place};
 use crate::borg_town_record::{first_action, step, PlanRecord, StepInput, TryOn, WareFact, PARAMS};
-use crate::borg_town_solve::Limits;
+use crate::track_r::town_solve::Limits;
 use crate::borg_town_stock::{needs_served, Stock};
 use crate::borg_town_usefulness::{Need, Trip};
 use crate::engine;

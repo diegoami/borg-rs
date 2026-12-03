@@ -79,6 +79,7 @@ pub(crate) mod shop_route;
 pub(crate) mod startup;
 pub(crate) mod swap_power;
 pub(crate) mod town;
+pub(crate) mod town_solve;
 pub(crate) mod buying_strategy;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

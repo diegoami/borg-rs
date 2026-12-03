@@ -12,7 +12,7 @@ use crate::borg_headers::borg_h::{BORG_TOWN_TARGET_DEPTH, BORG_TOWN_TRIP_TURNS, 
 use crate::borg_headers::borg_trait_h::*;
 use crate::borg_town_dispose::{Disposition, Freed, KitItem, Place};
 use crate::borg_town_record::{StepInput, WareFact};
-use crate::borg_town_solve::{Choice, Group, GroupKey, Limits};
+use crate::track_r::town_solve::{Choice, Group, GroupKey, Limits};
 use crate::borg_town_usefulness::{Need, Weights};
 use crate::state::BorgState;
 
@@ -467,7 +467,7 @@ mod tests {
     use super::*;
     use crate::borg_headers::borg_h::BORG_TOWN_W_GOLD;
     use crate::borg_town_record::{PARAMS, StepInput};
-    use crate::borg_town_solve::{solve_cash, Choice};
+    use crate::track_r::town_solve::{solve_cash, Choice};
 
     fn state(depth: i32, level: i32, hp: i32) -> BorgState {
         let mut st = BorgState::default();
