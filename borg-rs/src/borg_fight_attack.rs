@@ -3774,7 +3774,6 @@ fn borg_attack_aux_artifact_holcolleth(st: &mut BorgState) -> i32 {
 /// perform that one (`value[biggest]` in C).
 fn best_of(st: &mut BorgState, types: &[u32], mut f: impl FnMut(&mut BorgState, i32, i32) -> i32) -> i32 {
     let mut value = [0i32; 5];
-    let mut biggest = 0;
     let tmp_simulate = simulating(st);
 
     if !simulating(st) {
@@ -3784,11 +3783,7 @@ fn best_of(st: &mut BorgState, types: &[u32], mut f: impl FnMut(&mut BorgState, 
         value[x] = f(st, t as i32, x as i32);
     }
 
-    for x in 1..types.len() {
-        if value[x] > value[biggest] {
-            biggest = x;
-        }
-    }
+    let biggest = crate::track_r::breath_choice(&value[..types.len()], native_breath_choice);
 
     st.traits.simulate = tmp_simulate;
     if !simulating(st) {
@@ -3796,6 +3791,16 @@ fn best_of(st: &mut BorgState, types: &[u32], mut f: impl FnMut(&mut BorgState, 
     }
 
     value[biggest]
+}
+
+fn native_breath_choice(value: &[i32]) -> usize {
+    let mut biggest = 0;
+    for x in 1..value.len() {
+        if value[x] > value[biggest] {
+            biggest = x;
+        }
+    }
+    biggest
 }
 
 /// Simulate/Apply the optimal result of using the given "type" of attack

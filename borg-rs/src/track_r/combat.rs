@@ -247,6 +247,11 @@ impl ProjectilePriority {
     }
 }
 
+pub(crate) fn first_best_breath(scores: &[i32]) -> usize {
+    scores.iter().enumerate().rev().max_by_key(|&(_, score)| score)
+        .map_or(0, |(index, _)| index)
+}
+
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct RangedTarget {
     pub(crate) has_target: bool,
@@ -491,5 +496,17 @@ mod tests {
                 assert_eq!(best.index, expected);
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod breath_choice_tests {
+    use super::first_best_breath;
+
+    #[test]
+    fn equal_and_negative_scores_keep_the_first_best_effect() {
+        assert_eq!(first_best_breath(&[0, 0, 0]), 0);
+        assert_eq!(first_best_breath(&[-8, -2, -2, -3]), 1);
+        assert_eq!(first_best_breath(&[4, 2, 8, 8, 5]), 2);
     }
 }
