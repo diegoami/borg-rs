@@ -38,6 +38,8 @@ pub(crate) enum Effect {
     RecoveryDraw(i32),
     CombatHealingDraw(i32),
     AttackRoll { draw: i32, threshold: i32 },
+    TwitchyDirection { direction: i32, remaining: i32 },
+    TwitchyKeys { action: super::twitchy::Move, queue_matches: bool },
     SecretDoorSearch { valid: bool },
     SecretDoorFlow { committed: bool, moved: bool },
     RecoveryFlow { count: i16, committed: bool, moved: bool },
@@ -105,6 +107,16 @@ impl Effect {
             }
             Self::AttackRoll { draw, threshold } => {
                 writeln!(out, "{{\"event\":\"attack_roll\",\"draw\":{draw},\"threshold\":{threshold}}}")
+            }
+            Self::TwitchyDirection { direction, remaining } => {
+                writeln!(out, "{{\"event\":\"twitchy_direction\",\"direction\":{direction},\"remaining\":{remaining}}}")
+            }
+            Self::TwitchyKeys { action, queue_matches } => {
+                let (rest, direction, dig_first) = match action {
+                    super::twitchy::Move::Rest => (true, 0, false),
+                    super::twitchy::Move::Direction { direction, dig_first } => (false, direction, dig_first),
+                };
+                writeln!(out, "{{\"event\":\"twitchy_keys\",\"rest\":{rest},\"direction\":{direction},\"dig_first\":{dig_first},\"queue_matches\":{queue_matches}}}")
             }
             Self::SecretDoorSearch { valid } => {
                 writeln!(out, "{{\"event\":\"secret_door_search\",\"valid\":{valid}}}")

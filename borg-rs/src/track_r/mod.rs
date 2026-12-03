@@ -37,6 +37,7 @@ pub(crate) mod dark_flow;
 pub(crate) mod terrain_flow;
 pub(crate) mod recovery_flow;
 pub(crate) mod rest_safety;
+pub(crate) mod twitchy;
 pub(crate) mod secret_door_flow;
 pub(crate) mod monster_pursuit;
 pub(crate) mod monster_dig;
@@ -242,6 +243,10 @@ enum Entry {
     MagicTestPrompt,
     BuffOrder,
     MonsterPursuitCheck,
+    TwitchyMethods,
+    TwitchyDraw,
+    TwitchyCell,
+    TwitchyMove,
     RestSafetyCheck,
     SecretDoorCheck,
     SecretDoorEvidence,
@@ -450,6 +455,10 @@ const ENTRIES: &[Entry] = &[
     Entry::MagicTestPrompt,
     Entry::BuffOrder,
     Entry::MonsterPursuitCheck,
+    Entry::TwitchyMethods,
+    Entry::TwitchyDraw,
+    Entry::TwitchyCell,
+    Entry::TwitchyMove,
     Entry::RestSafetyCheck,
     Entry::SecretDoorCheck,
     Entry::SecretDoorEvidence,
@@ -660,6 +669,10 @@ impl Entry {
             Self::MagicTestPrompt => "magic_test_prompt",
             Self::BuffOrder => "buff_order",
             Self::MonsterPursuitCheck => "monster_pursuit_check",
+            Self::TwitchyMethods => "twitchy_methods",
+            Self::TwitchyDraw => "twitchy_draw",
+            Self::TwitchyCell => "twitchy_cell",
+            Self::TwitchyMove => "twitchy_move",
             Self::RestSafetyCheck => "rest_safety_check",
             Self::SecretDoorCheck => "secret_door_check",
             Self::SecretDoorEvidence => "secret_door_evidence",
@@ -1817,6 +1830,22 @@ pub(crate) fn secret_door_count(count: u8, native: u8) -> u8 {
 
 pub(crate) fn rest_safety_check(input: rest_safety::Check, native: bool) -> bool {
     decide(Entry::RestSafetyCheck, native, || input.allowed(), || format!("\"{input:?}\""))
+}
+
+pub(crate) fn twitchy_methods(native: twitchy::Methods) -> twitchy::Methods {
+    decide(Entry::TwitchyMethods, native, twitchy::methods, || "null".into())
+}
+
+pub(crate) fn twitchy_draw(direction: i32, remaining: i32, native: twitchy::Draw) -> twitchy::Draw {
+    decide(Entry::TwitchyDraw, native, || twitchy::draw(direction, remaining), || format!("{{\"direction\":{direction},\"remaining\":{remaining}}}"))
+}
+
+pub(crate) fn twitchy_cell(input: twitchy::Cell, native: bool) -> bool {
+    decide(Entry::TwitchyCell, native, || input.passable(), || format!("\"{input:?}\""))
+}
+
+pub(crate) fn twitchy_move(direction: i32, afraid: bool, boxed: bool, native: twitchy::Move) -> twitchy::Move {
+    decide(Entry::TwitchyMove, native, || twitchy::movement(direction, afraid, boxed), || format!("{{\"direction\":{direction},\"afraid\":{afraid},\"boxed\":{boxed}}}"))
 }
 
 pub(crate) fn monster_pursuit_check(input: monster_pursuit::Check, native: bool) -> bool {

@@ -55,6 +55,7 @@ use crate::track_r::{self, effects::Effect};
 use crate::track_r::floor_items::Check as FloorCheck;
 use crate::track_r::recovery_flow::{Cell as RecoveryCell, Check as RecoveryCheck, Shapes};
 use crate::track_r::rest_safety::Check as RestCheck;
+use crate::track_r::twitchy::{Cell as TwitchyCell, Draw as TwitchyDraw, Method as TwitchyMethod, Methods as TwitchyMethods, Move as TwitchyMove};
 use crate::track_r::secret_door_flow::{
     Check as SecretCheck, Evidence as SecretEvidence, Grid as SecretGrid, SearchScore,
 };
@@ -814,129 +815,118 @@ fn is_wall(g: &BorgGrid) -> bool {
     (FEAT_SECRET..=FEAT_PERM).contains(&u32::from(g.feat))
 }
 
-/// Act twitchy
+const NATIVE_TWITCHY_METHODS: TwitchyMethods = TwitchyMethods([
+    TwitchyMethod::PhaseDoor, TwitchyMethod::Portal, TwitchyMethod::ShadowShift,
+    TwitchyMethod::PhaseActivation, TwitchyMethod::LongActivation, TwitchyMethod::Scroll,
+]);
+
+fn twitchy_step_allowed(st: &BorgState, grid: BorgGrid, fallback: bool) -> bool {
+    let wall = is_wall(&grid);
+    let permanent = u32::from(grid.feat) == FEAT_PERM;
+    let occupied = grid.kill != 0;
+    let afraid_of_wall = fallback && wall && st.borg.tr(BI_ISAFRAID) != 0;
+    let wall_allows = !wall || (afraid_of_wall && !permanent);
+    let afraid_of_monster = wall_allows && occupied && st.borg.tr(BI_ISAFRAID) != 0;
+    track_r::twitchy_cell(
+        TwitchyCell { fallback, wall, permanent, occupied, afraid_of_wall, afraid_of_monster },
+        wall_allows && !(occupied && afraid_of_monster),
+    )
+}
+
+fn twitchy_keys(st: &mut BorgState, direction: i32, boxed: bool) {
+    let afraid = !boxed && st.borg.tr(BI_ISAFRAID) != 0;
+    let native = if boxed {
+        TwitchyMove::Rest
+    } else {
+        TwitchyMove::Direction { direction, dig_first: afraid }
+    };
+    let action = track_r::twitchy_move(direction, afraid, boxed, native);
+    let mut keys = [0; 5];
+    let count = match action {
+        TwitchyMove::Rest => {
+            keys = [key(b'R'), key(b'1'), key(b'0'), key(b'0'), KC_ENTER];
+            5
+        }
+        TwitchyMove::Direction { direction, dig_first: true } => {
+            keys[0] = key(b'+');
+            keys[1] = i2d(direction);
+            2
+        }
+        TwitchyMove::Direction { direction, dig_first: false } => {
+            keys[0] = i2d(direction);
+            1
+        }
+    };
+    let start = track_r::observing().then(|| st.io.queued_position());
+    for &press in &keys[..count] {
+        borg_keypress(st, press);
+    }
+    if let Some(start) = start {
+        track_r::observe(Effect::TwitchyKeys {
+            action, queue_matches: st.io.queued_since(start).eq(keys[..count].iter().copied()),
+        });
+    }
+}
+
+/// Try a short escape, then choose a step or wait if boxed in.
 pub fn borg_twitchy(st: &mut BorgState) -> bool {
-    let mut dir;
-
-    /* This is a bad thing */
     borg_note(st, "# Twitchy!");
-
-    /* try to phase out of it */
-    if borg_allow_teleport(st)
-        && borg_safe_to_phase(st, 15, 2)
-        && (borg_spell_fail(st, PHASE_DOOR, 40)
-            || borg_spell_fail(st, PORTAL, 40)
-            || borg_shadow_shift(st, 40)
-            || borg_activate_item(st, st.act.tele_phase)
-            || borg_activate_item(st, st.act.tele_long)
-            || borg_read_scroll(st, st.item_val.sv_scroll_phase_door))
+    let methods = track_r::twitchy_methods(NATIVE_TWITCHY_METHODS);
+    if borg_allow_teleport(st) && borg_safe_to_phase(st, 15, 2)
+        && methods.0.into_iter().any(|method| match method {
+            TwitchyMethod::PhaseDoor => borg_spell_fail(st, PHASE_DOOR, 40),
+            TwitchyMethod::Portal => borg_spell_fail(st, PORTAL, 40),
+            TwitchyMethod::ShadowShift => borg_shadow_shift(st, 40),
+            TwitchyMethod::PhaseActivation => borg_activate_item(st, st.act.tele_phase),
+            TwitchyMethod::LongActivation => borg_activate_item(st, st.act.tele_long),
+            TwitchyMethod::Scroll => borg_read_scroll(st, st.item_val.sv_scroll_phase_door),
+        })
     {
-        /* We did something */
         return true;
     }
 
-    let afraid = |st: &BorgState| st.borg.tr(BI_ISAFRAID) != 0;
-
-    /* Pick a random direction */
-    let mut count = 20;
-    loop {
-        dir = engine::randint0(10);
-        if dir == 5 || dir == 0 {
-            continue;
+    let mut count = crate::track_r::twitchy::VALID_DRAW_BUDGET;
+    let mut dir = loop {
+        let direction = engine::randint0(10);
+        let native = if direction == 5 || direction == 0 {
+            TwitchyDraw::Ignore
+        } else if count == 0 {
+            TwitchyDraw::Exhausted
+        } else {
+            TwitchyDraw::Candidate
+        };
+        let decision = track_r::twitchy_draw(direction, count, native);
+        track_r::observe(Effect::TwitchyDirection { direction, remaining: count });
+        match decision {
+            TwitchyDraw::Ignore => continue,
+            TwitchyDraw::Exhausted => break direction,
+            TwitchyDraw::Candidate => count -= 1,
         }
 
-        if count == 0 {
-            break;
+        st.borg.goal.g.x = st.borg.c.x + i32::from(engine::ddx(direction as usize));
+        st.borg.goal.g.y = st.borg.c.y + i32::from(engine::ddy(direction as usize));
+        let (x, y) = (st.borg.goal.g.x, st.borg.goal.g.y);
+        if engine::square_in_bounds_fully(x, y) && twitchy_step_allowed(st, *st.cave.grid(x, y), false) {
+            break direction;
         }
+    };
 
-        count -= 1;
-
-        /* Set goal */
-        st.borg.goal.g.x = st.borg.c.x + i32::from(engine::ddx(dir as usize));
-        st.borg.goal.g.y = st.borg.c.y + i32::from(engine::ddy(dir as usize));
-
-        if !engine::square_in_bounds_fully(st.borg.goal.g.x, st.borg.goal.g.y) {
-            continue;
-        }
-
-        let grid = *st.cave.grid(st.borg.goal.g.x, st.borg.goal.g.y);
-
-        /* don't twitch into walls */
-        if is_wall(&grid) {
-            continue;
-        }
-
-        /* monsters count as walls if afraid */
-        if grid.kill != 0 && afraid(st) {
-            continue;
-        }
-
-        break;
-    }
-
-    /* if we can't find a direction, maybe we are surrounded by walls
-     * (C bug 39: also after a good 20th pick) */
+    // The donor runs the fallback even after a passable twentieth candidate.
     if count == 0 {
-        let mut all_walls = true;
-        dir = 1;
-        while dir < 10 {
-            if dir == 5 {
-                dir += 1;
-                continue;
-            }
-
-            /* get the location of position + direction */
-            let lx = st.borg.c.x + i32::from(engine::ddx(dir as usize));
-            let ly = st.borg.c.y + i32::from(engine::ddy(dir as usize));
-
-            if !engine::square_in_bounds_fully(lx, ly) {
-                dir += 1;
-                continue;
-            }
-
-            let grid = *st.cave.grid(lx, ly);
-
-            /* don't twitch into walls */
-            /* unless afraid (and even then, not perm walls) */
-            if is_wall(&grid) && (!afraid(st) || u32::from(grid.feat) == FEAT_PERM) {
-                dir += 1;
-                continue;
-            }
-
-            /* monsters count as walls if afraid */
-            if grid.kill != 0 && afraid(st) {
-                dir += 1;
-                continue;
-            }
-
-            all_walls = false;
-            break;
-        }
-        if all_walls {
-            /* Rest until done */
-            borg_keypress(st, key(b'R'));
-            borg_keypress(st, key(b'1'));
-            borg_keypress(st, key(b'0'));
-            borg_keypress(st, key(b'0'));
-            borg_keypress(st, KC_ENTER);
-            /* We did something */
+        let deterministic = (1..10).filter(|&direction| direction != 5).find(|&direction| {
+            let x = st.borg.c.x + i32::from(engine::ddx(direction as usize));
+            let y = st.borg.c.y + i32::from(engine::ddy(direction as usize));
+            engine::square_in_bounds_fully(x, y) && twitchy_step_allowed(st, *st.cave.grid(x, y), true)
+        });
+        if let Some(direction) = deterministic {
+            dir = direction;
+        } else {
+            twitchy_keys(st, dir, true);
             return true;
         }
     }
 
-    /* Normally move */
-
-    /* if afraid, we need to try to dig. We have tried everything else */
-    /* digging will at least take an action so maybe give time to not be */
-    /* afraid */
-    if afraid(st) {
-        borg_keypress(st, key(b'+'));
-    }
-
-    /* Send direction */
-    borg_keypress(st, i2d(dir));
-
-    /* We did something */
+    twitchy_keys(st, dir, false);
     true
 }
 

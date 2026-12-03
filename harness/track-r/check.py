@@ -61,6 +61,7 @@ ENTRIES = (
     "terrain_flow_check", "terrain_flow_rock", "terrain_flow_plan",
     "recovery_flow_check", "recovery_flow_shapes", "recovery_flow_radius", "rest_safety_check",
     "secret_door_check", "secret_door_evidence", "secret_door_value", "secret_door_count",
+    "twitchy_methods", "twitchy_draw", "twitchy_cell", "twitchy_move",
     "monster_dig_check", "monster_dig_sources", "monster_dig_placements", "monster_dig_rank", "monster_dig_range",
     "monster_aim_check", "monster_aim_sources", "monster_aim_offsets",
     "monster_pursuit_check", "monster_pursuit_stair", "monster_pursuit_hall_check", "monster_pursuit_hall_step",
@@ -83,7 +84,8 @@ SAVED_COVERAGE = frozenset({
     "dark_clumsy", "terrain_flow_rock", "terrain_flow_plan", "recovery_flow_shapes", "recovery_flow_radius",
     "secret_door_evidence", "secret_door_value", "secret_door_count",
 })
-OPTIONAL_DUNGEON_COVERAGE = frozenset({"money_rest", "money_movement", "excavation_plan"})
+TWITCHY_COVERAGE = ("twitchy_methods", "twitchy_draw", "twitchy_cell", "twitchy_move")
+OPTIONAL_DUNGEON_COVERAGE = frozenset({"money_rest", "money_movement", "excavation_plan", *TWITCHY_COVERAGE})
 FORMULA_COVERAGE = frozenset({"formula_adjustments", "book_power"})
 MONEY_COVERAGE = frozenset({"money_rest", "money_movement"})
 ZOO_COVERAGE = frozenset({"back_away_tie", "town_departure", "stair_scumming", "bravery_fallback",
@@ -412,6 +414,7 @@ def effect_receipt(path, policy_calls):
                            "terrain_flow_attempt", "terrain_flow_Vein", "terrain_flow_Light", "terrain_flow_Vault",
                            "recovery_flow_attempt", "recovery_flow_commit",
                            "secret_door_flow_attempt", "secret_door_flow_commit", "secret_door_search",
+                           "twitchy_direction", "twitchy_keys", "twitchy_rest", "twitchy_move",
                            "stair_prep_selected", "stair_prep_low_heroism",
                            "floor_item_flow", "floor_item_Collect", "floor_item_StairScum",
                            "buff_selected", *MAGIC_EFFECTS, "decurse_selection", *MAINTENANCE_EFFECTS, *ITEM_USE_EFFECTS, *CLEANUP_NOTES, "removal_trial", "disposal_trial", "disposal_Space", "disposal_Overweight",
@@ -463,6 +466,20 @@ def effect_receipt(path, policy_calls):
                         or not 0 <= before <= mask or raised != mask or restored != before):
                     raise ValueError(f"{path}: resistance projection did not restore its flags")
                 counts[kind] += 1
+            elif kind == "twitchy_direction":
+                direction, remaining = event["direction"], event["remaining"]
+                if type(direction) is not int or direction not in range(10) or type(remaining) is not int or remaining not in range(21):
+                    raise ValueError(f"{path}: invalid last-resort direction draw")
+                counts[kind] += 1
+            elif kind == "twitchy_keys":
+                rest, direction, dig_first = (event[name] for name in ("rest", "direction", "dig_first"))
+                if (type(rest) is not bool or type(direction) is not int or type(dig_first) is not bool
+                        or (rest and (direction != 0 or dig_first))
+                        or (not rest and direction not in (1, 2, 3, 4, 6, 7, 8, 9))
+                        or event["queue_matches"] is not True):
+                    raise ValueError(f"{path}: last-resort movement queued different keys")
+                counts[kind] += 1
+                counts["twitchy_rest" if rest else "twitchy_move"] += 1
             elif kind == "secret_door_search":
                 if event["valid"] is not True:
                     raise ValueError(f"{path}: secret-door search recorded different counters")
@@ -717,6 +734,8 @@ def effect_receipt(path, policy_calls):
                            ("combat_cures", "combat_cure"),
                            ("resistance_projection", "resistance_projection"),
                            ("combat_wait", "attack_wait_effects"),
+                           ("twitchy_direction", "twitchy_draw"),
+                           ("twitchy_keys", "twitchy_move"),
                            ("terrain_flow_attempt", "terrain_flow_plan"),
                            ("monster_dig_attempt", "monster_dig_range"),
                            ("monster_aim_search", "monster_aim_offsets"),
