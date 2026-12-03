@@ -87,11 +87,11 @@ fn desc(item: &borg_item) -> Vec<u8> {
 }
 
 /// `borg_note(format(fmt, desc))` with one `%s` (written as `{}`).
-fn note_desc(st: &mut BorgState, before: &str, item: &borg_item, after: &str) {
+fn note_desc(st: &BorgState, before: &str, item: &borg_item, after: &str) {
     let mut s = before.as_bytes().to_vec();
     s.extend_from_slice(&desc(item));
     s.extend_from_slice(after.as_bytes());
-    borg_note_bytes(st, &s);
+    borg_note_bytes(&st.log, &s);
 }
 
 /// `OPT(player, birth_randarts)`
@@ -325,7 +325,7 @@ pub fn borg_swap_rings(st: &mut BorgState) -> bool {
             && !items[left as usize].one_ring
         {
             /* Log */
-            borg_note(st, "# Taking off naked loose ring.");
+            crate::borg_io::borg_note_now(st, "# Taking off naked loose ring.");
 
             /* Remove it */
             borg_execute(st, Command::TakeOff(left));
@@ -405,7 +405,7 @@ pub fn borg_swap_rings(st: &mut BorgState) -> bool {
         kit.leave(st);
 
         /* Log */
-        borg_note(st, "# Taking off less valuable right ring.");
+        crate::borg_io::borg_note_now(st, "# Taking off less valuable right ring.");
 
         /* Take it off */
         if st.items.items[right as usize].iqty != 0 {
@@ -414,7 +414,7 @@ pub fn borg_swap_rings(st: &mut BorgState) -> bool {
 
         /* make sure one is on the left */
         if st.items.items[left as usize].iqty != 0 {
-            borg_note(st, "# Taking off more valuable left ring.");
+            crate::borg_io::borg_note_now(st, "# Taking off more valuable left ring.");
             borg_execute(st, Command::TakeOff(left));
         }
 
@@ -560,7 +560,7 @@ pub fn borg_wear_rings(st: &mut BorgState) -> bool {
         let item = st.items.items[b_i as usize];
 
         /* Log */
-        borg_note(st, "# Putting on best tight ring.");
+        borg_note(&st.log, "# Putting on best tight ring.");
 
         /* Log */
         note_desc(st, "# Wearing ", &item, ".");
@@ -765,7 +765,7 @@ pub fn borg_backup_swap(st: &mut BorgState, p: i32) -> bool {
     let limit = if st.borg.near.unique != 0 { (avoidance * 2) / 3 } else { avoidance / 2 };
     if p > b_p && b_p <= limit {
         /* Log */
-        borg_note(st, &format!("# Swapping backup.  ({} < {}).", b_p, p));
+        borg_note(&st.log, &format!("# Swapping backup.  ({} < {}).", b_p, p));
 
         /* Wear it */
         borg_execute(st, Command::WearBackup(swap));
@@ -1038,7 +1038,7 @@ pub fn borg_wear_stuff(st: &mut BorgState) -> bool {
             s.extend_from_slice(b" to make room for ");
             s.extend_from_slice(&desc(&item));
             s.push(b'.');
-            borg_note_bytes(st, &s);
+            borg_note_bytes(&st.log, &s);
 
             /* Make room */
             borg_execute(st, Command::TakeOff(b_ii));
@@ -1057,7 +1057,7 @@ pub fn borg_wear_stuff(st: &mut BorgState) -> bool {
 
         /* Track the newly worn artifact item to avoid loops */
         if item.art_idx != 0 && (st.wear.track_worn_num < st.wear.track_worn_size) {
-            borg_note(st, "# Noting the wearing of artifact.");
+            borg_note(&st.log, "# Noting the wearing of artifact.");
             let w = &mut st.wear;
             w.track_worn_name1[w.track_worn_num as usize] = item.art_idx;
             w.track_worn_time = st.borg.time.now as i16;
@@ -1462,7 +1462,7 @@ pub fn borg_best_stuff(st: &mut BorgState) -> bool {
                 note_desc(st, "new best: ", &item, "");
             }
         } else {
-            borg_note(st, "new best: no changes");
+            borg_note(&st.log, "new best: no changes");
         }
     }
 
@@ -1558,7 +1558,7 @@ pub fn borg_wear_recharge(st: &mut BorgState) -> bool {
      */
     if b_slot >= inven_wield() {
         /* wear the item */
-        borg_note(st, "# Swapping Item for Recharge.");
+        borg_note(&st.log, "# Swapping Item for Recharge.");
         borg_execute(st, Command::Escape);
         borg_execute(st, Command::Wear(b_i));
 

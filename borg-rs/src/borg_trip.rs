@@ -717,7 +717,7 @@ pub fn consult(st: &mut BorgState, sellable: i32) -> Option<Decision> {
         }
     }
     if changed && act {
-        crate::borg_io::borg_note(st, &format!("# Trip: {summary}"));
+        crate::borg_io::borg_note(&st.log, &format!("# Trip: {summary}"));
     }
     act.then_some(decision)
 }

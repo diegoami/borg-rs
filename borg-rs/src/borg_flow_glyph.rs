@@ -85,7 +85,7 @@ fn track_new_glyph(st: &mut BorgState) -> bool {
 
     /* Track the newly discovered glyph */
     if st.glyph.track.num < st.glyph.track.size {
-        borg_io::borg_note(st, "# Noting the creation of a glyph.");
+        borg_io::borg_note(&st.log, "# Noting the creation of a glyph.");
         let n = st.glyph.track.num as usize;
         st.glyph.track.x[n] = bx;
         st.glyph.track.y[n] = by;
@@ -145,7 +145,7 @@ pub fn borg_flow_glyph(st: &mut BorgState) -> bool {
 
         /* Take note */
         let note = format!("# Glyph Creating at ({},{})", st.borg.c.x, st.borg.c.y);
-        borg_io::borg_note(st, &note);
+        borg_io::borg_note(&st.log, &note);
 
         /* Create the Glyph */
         let scroll = st.item_val.sv_scroll_rune_of_protection;

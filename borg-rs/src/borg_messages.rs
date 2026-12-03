@@ -403,7 +403,7 @@ pub fn borg_get_messages(st: &mut BorgState, key: &mut keypress, cursor: loc) ->
         && suffix(cstr(&buffer), b" -more-")
     {
         if st.cfg(BORG_VERBOSE) != 0 {
-            borg_note(st, "# message with -more-");
+            borg_note(&st.log, "# message with -more-");
         }
 
         // Get the message
@@ -414,7 +414,7 @@ pub fn borg_get_messages(st: &mut BorgState, key: &mut keypress, cursor: loc) ->
         }
         // Clear the message
         if st.cfg(BORG_VERBOSE) != 0 {
-            borg_note(st, "clearing -more-");
+            borg_note(&st.log, "clearing -more-");
         }
         key.code = u32::from(b' ');
         return true;
@@ -425,7 +425,7 @@ pub fn borg_get_messages(st: &mut BorgState, key: &mut keypress, cursor: loc) ->
     // And the game wants a command
     if borg_prompt && engine::inkey_flag() {
         if st.cfg(BORG_VERBOSE) != 0 {
-            borg_note(st, "# parse normal message");
+            borg_note(&st.log, "# parse normal message");
         }
         // Get the message(s)
         if 0 == borg_what_text(0, 0, message_line_width(), &mut t_a, &mut buffer) {
@@ -622,7 +622,7 @@ fn borg_parse_aux(st: &mut BorgState, msg: &[u8], len: i32) {
         let mut note = b"# Parse Msg bite <".to_vec();
         note.extend_from_slice(fmt_arg(msg));
         note.push(b'>');
-        borg_note_bytes(st, &note);
+        borg_note_bytes(&st.log, &note);
     }
 
     // Notice death
@@ -650,7 +650,7 @@ fn borg_parse_aux(st: &mut BorgState, msg: &[u8], len: i32) {
     // Notice "failure"
     if prefix(msg, b"You failed ") {
         // Store the keypress
-        borg_note(st, "# Normal failure.");
+        borg_note(&st.log, "# Normal failure.");
 
         // Set the failure flag
         st.update.failure = true;
@@ -719,17 +719,17 @@ fn borg_parse_aux(st: &mut BorgState, msg: &[u8], len: i32) {
     }
 
     if streq(msg, b"You have been knocked out.") {
-        borg_note(st, "Ignoring Messages While KO'd");
+        borg_note(&st.log, "Ignoring Messages While KO'd");
         st.borg.dont_react = true;
     }
     if streq(msg, b"You are paralyzed") {
-        borg_note(st, "Ignoring Messages While Paralyzed");
+        borg_note(&st.log, "Ignoring Messages While Paralyzed");
         st.borg.dont_react = true;
     }
 
     // Hallucination -- Open
     if streq(msg, b"You feel drugged!") {
-        borg_note(st, "# Hallucinating.  Special control of wanks.");
+        borg_note(&st.log, "# Hallucinating.  Special control of wanks.");
         st.borg.trait_[BI_ISIMAGE as usize] = 1;
     }
 
@@ -740,7 +740,7 @@ fn borg_parse_aux(st: &mut BorgState, msg: &[u8], len: i32) {
 
     // Hallucination -- Close
     if streq(msg, b"You can see clearly again.") {
-        borg_note(st, "# Hallucination ended.  Normal control of wanks.");
+        borg_note(&st.log, "# Hallucination ended.  Normal control of wanks.");
         st.borg.trait_[BI_ISIMAGE as usize] = 0;
     }
 
@@ -1077,7 +1077,7 @@ fn borg_parse_aux(st: &mut BorgState, msg: &[u8], len: i32) {
 
         // Track the newly discovered glyph
         if i == i32::from(t.num) && i < i32::from(t.size) {
-            borg_note(st, "# Noting the creation of a glyph.");
+            borg_note(&st.log, "# Noting the creation of a glyph.");
             let t = &mut st.glyph.track;
             t.x[i as usize] = c.x;
             t.y[i as usize] = c.y;
@@ -1107,7 +1107,7 @@ fn borg_parse_aux(st: &mut BorgState, msg: &[u8], len: i32) {
         }
 
         // note it
-        borg_note(st, "# Removing the Glyph under me, placing with broken door.");
+        borg_note(&st.log, "# Removing the Glyph under me, placing with broken door.");
 
         // mark that we are not on a clear spot.  The borg ignores
         // broken doors and this will keep him from casting it again.
@@ -1167,7 +1167,7 @@ fn borg_parse_aux(st: &mut BorgState, msg: &[u8], len: i32) {
         // The lunal mode is removed (borg-rs#60). The note is kept because
         // it is in the C oracle's message log for every such spell, and the
         // default-config parity compares messages.log byte for byte.
-        borg_note(st, "# Disconnecting Lunal Mode due to monster spell.");
+        borg_note(&st.log, "# Disconnecting Lunal Mode due to monster spell.");
     }
 
     // Feelings about the level
@@ -1331,7 +1331,7 @@ pub fn borg_parse(st: &mut BorgState, msg: Option<&[u8]>) {
             let mut note = b"# Parsing msg <".to_vec();
             note.extend_from_slice(fmt_arg(m));
             note.push(b'>');
-            borg_note_bytes(st, &note);
+            borg_note_bytes(&st.log, &note);
         }
     }
 

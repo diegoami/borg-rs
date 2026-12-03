@@ -666,9 +666,9 @@ pub fn borg_target(st: &mut BorgState, t: loc, require_monster: bool) -> bool {
         msg.extend_from_slice(
             format!(" who has {} Hit Points ({},{}).", kill.power, t.y, t.x).as_bytes(),
         );
-        borg_note_bytes(st, &msg);
+        borg_note_bytes(&st.log, &msg);
     } else {
-        borg_note(st, &format!("# Targeting location ({},{})", t.y, t.x));
+        borg_note(&st.log, &format!("# Targeting location ({},{})", t.y, t.x));
     }
 
     /* Target mode: walk the cursor from the Borg to the location */
@@ -699,7 +699,7 @@ pub fn borg_target_unknown_wall(st: &mut BorgState, y: i32, x: i32) -> bool {
     let mut y_hall = false;
     let mut x_hall = false;
 
-    borg_note(st, &format!("# Perhaps wall near targetted location ({},{})", y, x));
+    borg_note(&st.log, &format!("# Perhaps wall near targetted location ({},{})", y, x));
 
     /* Determine "path" */
     let (cy, cx) = (st.borg.c.y, st.borg.c.x);
@@ -750,8 +750,7 @@ pub fn borg_target_unknown_wall(st: &mut BorgState, y: i32, x: i32) -> bool {
         let kill = st.kills.kills[usize::from(kill_idx)];
 
         if engine::race_flag_has(usize::from(kill.r_idx), RF_PASS_WALL) {
-            borg_note(
-                st,
+            borg_note(&st.log,
                 &format!(
                     "# Guessing wall ({},{}) under ghostly target ({},{})",
                     n_y, n_x, n_y, n_x
@@ -765,8 +764,7 @@ pub fn borg_target_unknown_wall(st: &mut BorgState, y: i32, x: i32) -> bool {
             && (n_y != st.borg.c.y || !y_hall)
             && (n_x != st.borg.c.x || !x_hall)
         {
-            borg_note(
-                st,
+            borg_note(&st.log,
                 &format!("# Guessing wall ({},{}) near target ({},{})", n_y, n_x, y, x),
             );
             st.cave.grid_mut(n_x, n_y).feat = FEAT_GRANITE as u8;
@@ -779,8 +777,7 @@ pub fn borg_target_unknown_wall(st: &mut BorgState, y: i32, x: i32) -> bool {
             /* end of the pathway */
             let (cy, cx) = (st.borg.c.y, st.borg.c.x);
             borg_inc_motion(&mut n_y, &mut n_x, y, x, cy, cx);
-            borg_note(
-                st,
+            borg_note(&st.log,
                 &format!("# Guessing wall ({},{}) near target ({},{})", n_y, n_x, y, x),
             );
             st.cave.grid_mut(n_x, n_y).feat = FEAT_GRANITE as u8;

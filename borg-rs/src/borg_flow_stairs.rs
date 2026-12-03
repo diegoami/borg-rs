@@ -279,7 +279,7 @@ pub fn borg_flow_stair_more(st: &mut BorgState, why: i32, sneak: bool, brave: bo
 
 /// Note a spell cast before leaving the level and keep from resting.
 fn prep_cast(st: &mut BorgState, what: &str, no_rest: i32) -> bool {
-    borg_io::borg_note(st, what);
+    borg_io::borg_note(&st.log, what);
     st.borg.no_rest_prep = no_rest;
     true
 }

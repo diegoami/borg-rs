@@ -247,7 +247,7 @@ fn rf(r_idx: u16, flag: u32) -> bool {
 
 /// Log the pathway and feature of the spell pathway
 /// (`borg_log_spellpath`). Useful for debugging beams and Tport Other spell.
-fn borg_log_spellpath(st: &mut BorgState) {
+fn borg_log_spellpath(st: &BorgState) {
     let y = st.projection.target_loc.y;
     let x = st.projection.target_loc.x;
     let mut n_x = st.borg.c.x;
@@ -261,18 +261,18 @@ fn borg_log_spellpath(st: &mut BorgState) {
 
         /* Note the Pathway */
         if !borg_cave_floor_grid(&ag) {
-            borg_note(st, &format!("# Logging Spell pathway ({},{}): Wall grid.", n_y, n_x));
+            borg_note(&st.log, &format!("# Logging Spell pathway ({},{}): Wall grid.", n_y, n_x));
             break;
         } else if ag.kill != 0 {
             let d = danger_one_here(st, i32::from(ag.kill), false);
             let mut m = format!("# Logging Spell pathway ({},{}): ", n_y, n_x).into_bytes();
             m.extend_from_slice(borg_race_name(i32::from(kill.r_idx)).to_bytes());
             m.extend_from_slice(format!(", danger {}", d).as_bytes());
-            borg_note_bytes(st, &m);
+            borg_note_bytes(&st.log, &m);
         } else if n_y == st.borg.c.y && n_x == st.borg.c.x {
-            borg_note(st, &format!("# Logging Spell pathway ({},{}): My grid.", n_y, n_x));
+            borg_note(&st.log, &format!("# Logging Spell pathway ({},{}): My grid.", n_y, n_x));
         } else {
-            borg_note(st, &format!("# Logging Spell pathway ({},{}).", n_y, n_x));
+            borg_note(&st.log, &format!("# Logging Spell pathway ({},{}).", n_y, n_x));
         }
 
         /* Stop loop if we reach our target if using bolt */
@@ -298,7 +298,7 @@ fn borg_defend_aux_bless(st: &mut BorgState, p1: i32) -> i32 {
         return 0;
     };
 
-    borg_note(st, "# Attempting to cast Bless");
+    borg_note(&st.log, "# Attempting to cast Bless");
 
     /* No resting to recoup mana */
     st.borg.no_rest_prep = 11000;
@@ -391,7 +391,7 @@ fn borg_defend_aux_speed(st: &mut BorgState, p1: i32) -> i32 {
         return 0;
     };
 
-    borg_note(st, "# Attempting to cast Speed");
+    borg_note(&st.log, "# Attempting to cast Speed");
 
     /* No resting to recoup mana */
     st.borg.no_rest_prep = tr(st, BI_CLEVEL) * 1000;
@@ -541,7 +541,7 @@ fn borg_defend_aux_grim_purpose(st: &mut BorgState, p1: i32) -> i32 {
         return 0;
     };
 
-    borg_note(st, "# Attempting to cast Grim Purpose");
+    borg_note(&st.log, "# Attempting to cast Grim Purpose");
 
     /* do it! */
     if borg_spell(st, GRIM_PURPOSE) {
@@ -603,7 +603,7 @@ fn borg_defend_aux_resist_fecap(st: &mut BorgState, p1: i32) -> i32 {
         return 0;
     };
 
-    borg_note(st, "# Attempting to cast FECAP");
+    borg_note(&st.log, "# Attempting to cast FECAP");
 
     /* do it! */
     if borg_activate_item(st, st.act.resist_all)
@@ -677,7 +677,7 @@ fn borg_defend_aux_resist_f(st: &mut BorgState, p1: i32) -> i32 {
         return 0;
     };
 
-    borg_note(st, "# Attempting to cast RFire");
+    borg_note(&st.log, "# Attempting to cast RFire");
     /* do it! */
     if borg_activate_ring(st, st.item_val.sv_ring_flames)
         || borg_activate_item(st, st.act.ring_flames)
@@ -758,7 +758,7 @@ fn borg_defend_aux_resist_c(st: &mut BorgState, p1: i32) -> i32 {
         return 0;
     };
 
-    borg_note(st, "# Attempting to cast RCold");
+    borg_note(&st.log, "# Attempting to cast RCold");
 
     /* do it! */
     if borg_activate_ring(st, st.item_val.sv_ring_ice) || borg_activate_item(st, st.act.ring_ice)
@@ -838,7 +838,7 @@ fn borg_defend_aux_resist_a(st: &mut BorgState, p1: i32) -> i32 {
         return 0;
     };
 
-    borg_note(st, "# Attempting to cast RAcid");
+    borg_note(&st.log, "# Attempting to cast RAcid");
 
     /* do it! */
     if borg_spell(st, RESISTANCE) {
@@ -914,7 +914,7 @@ fn borg_defend_aux_resist_e(st: &mut BorgState, p1: i32) -> i32 {
     };
 
     /* (C's note says RAcid here too) */
-    borg_note(st, "# Attempting to cast RElec");
+    borg_note(&st.log, "# Attempting to cast RElec");
 
     /* do it! */
     if borg_spell(st, RESISTANCE) {
@@ -990,7 +990,7 @@ fn borg_defend_aux_resist_p(st: &mut BorgState, p1: i32) -> i32 {
         return 0;
     };
 
-    borg_note(st, "# Attempting to cast RPois");
+    borg_note(&st.log, "# Attempting to cast RPois");
 
     /* do it! */
     if borg_spell_fail(st, RESIST_POISON, fail_allowed)
@@ -1056,7 +1056,7 @@ fn borg_defend_aux_prot_evil(st: &mut BorgState, p1: i32) -> i32 {
         return 0;
     };
 
-    borg_note(st, "# Attempting to cast PFE");
+    borg_note(&st.log, "# Attempting to cast PFE");
 
     /* do it! */
     if borg_spell_fail(st, PROTECTION_FROM_EVIL, fail_allowed)
@@ -1140,7 +1140,7 @@ fn borg_defend_aux_shield(st: &mut BorgState, p1: i32) -> i32 {
         return 0;
     };
 
-    borg_note(st, "# Attempting to eat a stone skin");
+    borg_note(&st.log, "# Attempting to eat a stone skin");
 
     /* do it! */
     if borg_eat(st, TV_MUSHROOM as i32, st.item_val.sv_mush_stoneskin)
@@ -1390,7 +1390,7 @@ fn borg_defend_aux_hero(st: &mut BorgState, p1: i32) -> i32 {
         return 0;
     };
 
-    borg_note(st, "# Attempting to cast Hero");
+    borg_note(&st.log, "# Attempting to cast Hero");
 
     /* do it! */
     if (spell && borg_spell(st, HEROISM))
@@ -1653,7 +1653,7 @@ fn borg_defend_aux_glyph(st: &mut BorgState, p1: i32) -> i32 {
 
         /* Track the newly discovered glyph */
         if st.glyph.track.num < st.glyph.track.size {
-            borg_note(st, "# Noting the creation of a glyph.");
+            borg_note(&st.log, "# Noting the creation of a glyph.");
             let n = st.glyph.track.num as usize;
             st.glyph.track.x[n] = st.borg.c.x;
             st.glyph.track.y[n] = st.borg.c.y;
@@ -2003,7 +2003,7 @@ fn borg_defend_aux_genocide(st: &mut BorgState, p1: i32) -> i32 {
             )
             .as_bytes(),
         );
-        borg_note_bytes(st, &m);
+        borg_note_bytes(&st.log, &m);
     }
     if biggest_threat != 0 {
         let mut m = b"# Banishing race '".to_vec();
@@ -2016,7 +2016,7 @@ fn borg_defend_aux_genocide(st: &mut BorgState, p1: i32) -> i32 {
             )
             .as_bytes(),
         );
-        borg_note_bytes(st, &m);
+        borg_note_bytes(&st.log, &m);
     }
 
     /* do it! ---use scrolls first since they clutter inventory */
@@ -2346,7 +2346,7 @@ fn borg_defend_aux_genocide_nasties(st: &mut BorgState, p1: i32) -> i32 {
     let mut m = b"# Banishing nasties '".to_vec();
     m.push(nasty);
     m.extend_from_slice(format!("' (qty:{}).", st.kills.nasties_count[b]).as_bytes());
-    borg_note_bytes(st, &m);
+    borg_note_bytes(&st.log, &m);
 
     /* Execute -- Nice pun*/
     if borg_activate_item(st, st.act.banishment)
@@ -2692,14 +2692,14 @@ fn borg_defend_aux_teleportlevel_score(st: &BorgState, p1: i32, notes: &mut Note
 /// The kill's danger to the Borg's grid for the banishment notes:
 /// `borg_danger_one_kill(borg.c.y, borg.c.x, 1, ag->kill, true, full)`,
 /// where `ag` is the grid the kill is on (C bug: not always kill `i`).
-fn banish_note(st: &mut BorgState, kill_idx: i32, full_damage: bool, what: &str) {
+fn banish_note(st: &BorgState, kill_idx: i32, full_damage: bool, what: &str) {
     let kill = st.kills.kills[kill_idx as usize];
     let ag_kill = i32::from(grid(st, kill.pos.x, kill.pos.y).kill);
     let d = danger_one_here(st, ag_kill, full_damage);
     let mut m = format!("# Banishing Evil: ({},{}): ", kill.pos.y, kill.pos.x).into_bytes();
     m.extend_from_slice(borg_race_name(i32::from(kill.r_idx)).to_bytes());
     m.extend_from_slice(format!(", danger {}. {}", d, what).as_bytes());
-    borg_note_bytes(st, &m);
+    borg_note_bytes(&st.log, &m);
 }
 
 /// Remove Evil guys within LOS.  The Priest Spell
@@ -3089,7 +3089,7 @@ fn borg_defend_aux_lbeam_score(st: &BorgState, p1: i32) -> Option<(i32, ())> {
 fn shift_as_precaution(st: &mut BorgState, dir: i32) {
     /* Send action (view panel info) */
     borg_execute(st, Command::LocatePanel(dir));
-    borg_note(st, "# Shifted panel as a precaution.");
+    borg_note(&st.log, "# Shifted panel as a precaution.");
     /* Mark the time to avoid loops */
     st.borg.when_shift_panel = st.borg.time.now;
     /* Leave the panel shift mode */
@@ -3157,7 +3157,7 @@ fn borg_defend_panel_shift(st: &mut BorgState) -> bool {
         /* Send action (view panel info) */
         borg_execute(st, Command::LocatePanel(dir));
 
-        borg_note(st, "# Shifted panel to locate offscreen monster.");
+        borg_note(&st.log, "# Shifted panel to locate offscreen monster.");
         st.borg.need_shift_panel = false;
 
         /* Leave the panel shift mode */
@@ -3209,7 +3209,7 @@ fn borg_defend_panel_shift(st: &mut BorgState) -> bool {
 /// right here.
 ///
 /// Only borgs with teleport away and a good attack spell do this routine.
-fn borg_defend_aux_rest(st: &mut BorgState) -> i32 {
+fn borg_defend_aux_rest(st: &BorgState) -> i32 {
     let mut notes = Notes::default();
     let scored = borg_defend_aux_rest_score(st, &mut notes);
     notes.flush_all(st);
@@ -3220,7 +3220,7 @@ fn borg_defend_aux_rest(st: &mut BorgState) -> i32 {
     /* Rest */
     borg_execute(st, Command::Hold);
     let (cy, cx) = (st.borg.c.y, st.borg.c.x);
-    borg_note(st, &format!("# Resting on grid ({}, {}), waiting for Morgoth.", cy, cx));
+    borg_note(&st.log, &format!("# Resting on grid ({}, {}), waiting for Morgoth.", cy, cx));
 
     /* All done */
     200
@@ -3311,7 +3311,7 @@ fn borg_defend_aux_tele_away_morgoth(st: &mut BorgState) -> i32 {
     /* (the donor logged its Teleport Other list here; the list was
      * always empty at this point) */
 
-    borg_note(st, "# Attempting to cast T.O. for depth 100.");
+    borg_note(&st.log, "# Attempting to cast T.O. for depth 100.");
 
     /* Cast the spell */
     if borg_spell(st, TELEPORT_OTHER)
@@ -3457,8 +3457,7 @@ fn borg_defend_aux_banishment_morgoth(st: &mut BorgState) -> i32 {
         return 0;
     };
 
-    borg_note(
-        st,
+    borg_note(&st.log,
         &format!("# Attempting to cast Banishment for depth 100.  {} monsters ", count),
     );
 
@@ -3588,7 +3587,7 @@ fn borg_defend_aux_light_morgoth(st: &mut BorgState) -> i32 {
         return 0;
     };
 
-    borg_note(st, &format!("# Attempting to Illuminate a Pathway to ({}, {})", best.y, best.x));
+    borg_note(&st.log, &format!("# Attempting to Illuminate a Pathway to ({}, {})", best.y, best.x));
 
     /* Target Morgoth Grid */
     let _ = borg_target(st, best, false);
@@ -3829,8 +3828,7 @@ pub fn borg_defend(st: &mut BorgState, p1: i32) -> bool {
             && borg_spell(st, RESISTANCE)
         {
             let ratio = st.traits.game_ratio;
-            borg_note(
-                st,
+            borg_note(&st.log,
                 &format!(
                     "# Refreshing Resistance.  borg.resistance={}, player->={}, (ratio={})",
                     st.borg.resistance,
@@ -3868,7 +3866,7 @@ pub fn borg_defend(st: &mut BorgState, p1: i32) -> bool {
     }
 
     /* Note */
-    borg_note(st, &format!("# Performing defense type {} with value {}", b_g, b_n));
+    borg_note(&st.log, &format!("# Performing defense type {} with value {}", b_g, b_n));
 
     /* Instantiate */
     st.traits.simulate = false;

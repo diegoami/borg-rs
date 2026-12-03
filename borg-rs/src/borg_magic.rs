@@ -693,7 +693,7 @@ pub fn borg_spell(st: &mut BorgState, spell: borg_spells) -> bool {
     let mut note = b"# Casting ".to_vec();
     note.extend_from_slice(as_.name.to_bytes());
     note.extend_from_slice(format!(" ({},{}).", i, as_.book_offset).as_bytes());
-    borg_note_bytes(st, &note);
+    borg_note_bytes(&st.log, &note);
 
     // Cast a spell
     borg_execute(st, Command::Cast { book: i, spell: as_.book_offset });
@@ -830,7 +830,7 @@ fn borg_init_spell(st: &mut BorgState, spell_num: i32) {
         note.extend_from_slice(b"> not the same as <");
         note.extend_from_slice(r.name.to_bytes());
         note.push(b'>');
-        borg_note_bytes(st, &note);
+        borg_note_bytes(&st.log, &note);
         st.init.init_failure = true;
         return;
     }

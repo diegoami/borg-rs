@@ -108,7 +108,15 @@ pub(crate) fn enter<R>(f: impl FnOnce(&mut BorgState) -> R) -> R {
     // into the state exists. At depth > 1 `p` is the reference the running
     // Borg code lent to the engine call that led here (`lend`); that code
     // cannot use it until the call returns, which is after `f` returns.
-    let r = f(unsafe { &mut *p });
+    let st = unsafe { &mut *p };
+    // The notes made in this entry are shown before the engine runs again
+    // (Track O, O6; see `borg_io::NoteLog`); a nested entry shows its own
+    // before those of the entry it interrupted.
+    let saved_notes = st.log.suspend();
+    let r = f(st);
+    crate::borg_execute::apply_commands(st);
+    crate::borg_io::flush_notes(st);
+    st.log.resume(saved_notes);
     // SAFETY: as above.
     unsafe {
         let root = &mut *root();
@@ -121,6 +129,10 @@ pub(crate) fn enter<R>(f: impl FnOnce(&mut BorgState) -> R) -> R {
 /// Run an engine call that may enter the Borg again (see above) with the
 /// caller's state lent to that entry.
 fn lend<R>(st: &mut BorgState, f: impl FnOnce() -> R) -> R {
+    // The commands decided so far are queued and the notes made so far are
+    // shown before the engine call (Track O, O6; see `borg_io::NoteLog`).
+    crate::borg_execute::apply_commands(st);
+    crate::borg_io::flush_notes(st);
     let p: *mut BorgState = st;
     // SAFETY: engine thread only; see `enter`.
     let saved = unsafe {

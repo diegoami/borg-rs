@@ -149,7 +149,7 @@ fn borg_cmd_target(st: &mut BorgState) -> bool {
         let (ok, c) = engine::get_com(st, c"Use current target? (y/n) ");
         cmd = c;
         if !ok {
-            borg_note(st, "command aborted");
+            borg_note(&st.log, "command aborted");
             return false;
         }
     }
@@ -158,13 +158,13 @@ fn borg_cmd_target(st: &mut BorgState) -> bool {
         // Get a command (or Cancel). This forces an extra keypress to
         // start looking around, which lets the message be printed.
         if !engine::get_com_ex(st, c"Select grid location (t to target): ") {
-            borg_note(st, "targeting aborted");
+            borg_note(&st.log, "targeting aborted");
             return false;
         }
 
         let (cx, cy) = (st.borg.c.x, st.borg.c.y);
         if !engine::target_set_interactive(st, TARGET_LOOK, cx, cy, true) {
-            borg_note(st, "targeting aborted");
+            borg_note(&st.log, "targeting aborted");
             return false;
         }
     }
@@ -235,12 +235,12 @@ fn borg_cmd_start(st: &mut BorgState) {
     st.core.step = 0;
 
     if engine::player_lazymove_delay() != 0 {
-        borg_note(st, "# Turning off lazy movement controls");
+        borg_note(&st.log, "# Turning off lazy movement controls");
         engine::set_player_lazymove_delay(0);
     }
 
     // Message
-    borg_note(st, "# Installing keypress hook");
+    borg_note(&st.log, "# Installing keypress hook");
 
     // Activate the key stealer
     crate::borg::borg_update_entrypoint(true);
@@ -332,9 +332,9 @@ fn borg_cmd_step(st: &mut BorgState) {
     crate::borg_trait::borg_notice(st, true);
 
     // Message
-    borg_note(st, "# Installing keypress hook");
+    borg_note(&st.log, "# Installing keypress hook");
     let text = format!("# Stepping Borg {} times", st.core.step);
-    borg_note(st, &text);
+    borg_note(&st.log, &text);
 
     // Activate the key stealer
     crate::borg::borg_update_entrypoint(true);
@@ -357,7 +357,7 @@ fn borg_cmd_update(st: &mut BorgState) {
     crate::borg_trait::borg_notice(st, true);
 
     // Message
-    borg_note(st, "# Installing keypress hook");
+    borg_note(&st.log, "# Installing keypress hook");
 
     // Activate the key stealer
     crate::borg::borg_update_entrypoint(true);
@@ -456,7 +456,7 @@ fn borg_cmd_flags(st: &mut BorgState) {
     if result == EVT_SELECT {
         let cursor = m.cursor();
         if cursor < 0 || cursor >= BORG_MAX_SETTINGS as i32 {
-            borg_note(st, "oops");
+            borg_note(&st.log, "oops");
             return;
         }
         let c = cursor as usize;
@@ -487,7 +487,7 @@ fn borg_cmd_cheat(st: &mut BorgState) {
 /// List the number of banishable creatures (`borg_cmd_nasties`).
 fn borg_cmd_nasties(st: &mut BorgState) {
     // Log Header
-    borg_note(st, "Borg Nasties Count");
+    borg_note(&st.log, "Borg Nasties Count");
 
     // Find the numerous nasty in order of nastiness
     let mut i = 0;
@@ -501,7 +501,7 @@ fn borg_cmd_nasties(st: &mut BorgState) {
             )
             .as_bytes(),
         );
-        borg_note_bytes(st, &text);
+        borg_note_bytes(&st.log, &text);
         i += 1;
     }
 
@@ -661,7 +661,7 @@ fn borg_cmd_grid_target_feature(st: &mut BorgState) {
     let feat = engine::square_feat(st.borg.c.x, st.borg.c.y);
 
     let text = format!("Borg's Feat for grid ({y}, {x}) is {mask}, game Feat is {feat}");
-    borg_note(st, &text);
+    borg_note(&st.log, &text);
     engine::prt_map();
 }
 
@@ -1132,7 +1132,7 @@ fn borg_cmd_stats(st: &mut BorgState) {
         text.extend_from_slice(
             format!(", is: cur {}, used {}", st.borg.tr(BI_CSTR + i), st.borg.tr(BI_STR + i)).as_bytes(),
         );
-        borg_note_bytes(st, &text);
+        borg_note_bytes(&st.log, &text);
     }
 }
 
@@ -1276,7 +1276,7 @@ fn borg_cmd_has(st: &mut BorgState) {
                     let mut text = format!("Item-Kind:{item:03} name=").into_bytes();
                     text.extend_from_slice(engine::kind_name_or_empty(i));
                     text.extend_from_slice(format!(" value= {}.", st.borg.has[i]).as_bytes());
-                    borg_note_bytes(st, &text);
+                    borg_note_bytes(&st.log, &text);
                 }
             }
             HasWhat::Inven | HasWhat::Worn => {
@@ -1285,7 +1285,7 @@ fn borg_cmd_has(st: &mut BorgState) {
                     let mut text = format!("Item-{kind}:{item:03} desc= ").into_bytes();
                     text.extend_from_slice(&c_chars(&st.items.items[i].desc));
                     text.extend_from_slice(format!(" qty {}.", st.items.items[i].iqty).as_bytes());
-                    borg_note_bytes(st, &text);
+                    borg_note_bytes(&st.log, &text);
                 }
             }
             HasWhat::Artifact => {
@@ -1293,14 +1293,14 @@ fn borg_cmd_has(st: &mut BorgState) {
                     let mut text = format!("Item-Arti:{item:03} name= ").into_bytes();
                     text.extend_from_slice(engine::artifact_name_or_empty(usize::from(st.items.items[i].art_idx)));
                     text.push(b'.');
-                    borg_note_bytes(st, &text);
+                    borg_note_bytes(&st.log, &text);
                 }
             }
             HasWhat::Trait => {
                 let mut text = format!("trait {item} (").into_bytes();
                 text.extend_from_slice(crate::borg_trait::trait_name(i));
                 text.extend_from_slice(format!(") value= {}.", st.borg.trait_[i]).as_bytes());
-                borg_note_bytes(st, &text);
+                borg_note_bytes(&st.log, &text);
             }
         }
         item += 1;
@@ -1525,7 +1525,7 @@ pub fn do_cmd_borg(st: &mut BorgState) {
                 if st.init.init_failure {
                     st.init.initialized = false;
                     crate::borg_init::borg_free(st);
-                    borg_note(st, "** startup failure borg cannot run ** ");
+                    borg_note(&st.log, "** startup failure borg cannot run ** ");
                     engine::term_fresh();
                     return;
                 }

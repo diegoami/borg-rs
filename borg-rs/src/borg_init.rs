@@ -824,7 +824,7 @@ pub fn borg_init(st: &mut BorgState) {
     engine::do_cmd_redraw(st);
 
     // Message
-    borg_note(st, "Initializing the Borg... (memory)");
+    borg_note(&st.log, "Initializing the Borg... (memory)");
     st.init.init_failure = false;
 
     // Flush it
@@ -846,13 +846,13 @@ pub fn borg_init(st: &mut BorgState) {
     // Initialize borg.ini options
 
     // Message
-    borg_note(st, "Initializing the Borg... (borg.txt)");
+    borg_note(&st.log, "Initializing the Borg... (borg.txt)");
     let warning_given = borg_init_txt_file(st);
 
     // Initialize game options
 
     // Message
-    borg_note(st, "Initializing the Borg... (options)");
+    borg_note(&st.log, "Initializing the Borg... (options)");
 
     // Flush it
     engine::term_fresh();
@@ -869,7 +869,7 @@ pub fn borg_init(st: &mut BorgState) {
     // Various
 
     // Message
-    borg_note(st, "Initializing the Borg... (various)");
+    borg_note(&st.log, "Initializing the Borg... (various)");
 
     // Flush it
     engine::term_fresh();
@@ -914,7 +914,7 @@ pub fn borg_init(st: &mut BorgState) {
     // All done
 
     // Done initialization
-    borg_note(st, "Initializing the Borg... done.");
+    borg_note(&st.log, "Initializing the Borg... done.");
 
     // Reset the clock
     st.borg.time.now = 10;
@@ -939,7 +939,7 @@ pub fn borg_init(st: &mut BorgState) {
         .enumerate()
         .any(|(c, &name)| engine::class_name_by_id(c as u32) != name)
     {
-        borg_note(st, "**STARTUP FAILURE** classes do not match");
+        borg_note(&st.log, "**STARTUP FAILURE** classes do not match");
         st.init.init_failure = true;
     }
 
@@ -947,8 +947,8 @@ pub fn borg_init(st: &mut BorgState) {
     if st.cfg(BORG_ALLOW_STRANGE_OPTS) == 0 {
         let (tile_width, tile_height) = engine::tile_size();
         if tile_width > 1 || tile_height > 1 {
-            borg_note(st, "**STARTUP FAILURE** Scaled tiles not allowed");
-            borg_note(st, "** can be bypassed with borg_allow_strange_opts **");
+            borg_note(&st.log, "**STARTUP FAILURE** Scaled tiles not allowed");
+            borg_note(&st.log, "** can be bypassed with borg_allow_strange_opts **");
             st.init.init_failure = true;
         }
 
@@ -971,7 +971,7 @@ pub fn borg_init(st: &mut BorgState) {
 
     // Official message
     if !st.init.init_failure && !warning_given {
-        borg_note(st, "# Ready...");
+        borg_note(&st.log, "# Ready...");
     }
 
     // Now it is ready
@@ -980,9 +980,9 @@ pub fn borg_init(st: &mut BorgState) {
 
 /// The three notes of a birth option start-up failure, and the flag.
 fn birth_option_failure(st: &mut BorgState, what: &str) {
-    borg_note(st, what);
-    borg_note(st, "** birth option failure **");
-    borg_note(st, "** can be bypassed with borg_allow_strange_opts **");
+    borg_note(&st.log, what);
+    borg_note(&st.log, "** birth option failure **");
+    borg_note(&st.log, "** can be bypassed with borg_allow_strange_opts **");
     st.init.init_failure = true;
 }
 
