@@ -24,6 +24,7 @@ pub(crate) enum Check {
         tracked: bool,
     },
     Dungeon(i32),
+    NearerStair { best: i32, distance: i32, occupied: bool },
     Breeders {
         nearby: bool,
         level: i32,
@@ -80,6 +81,7 @@ impl Check {
             Self::Descend { allowed, recalling } => allowed && recalling == 0,
             Self::Stair { here, tracked } => here || tracked,
             Self::Dungeon(depth) => depth != 0,
+            Self::NearerStair { best, distance, occupied } => !occupied && (best == -1 || distance < best),
             Self::Breeders { nearby, level } => nearby && level < 15,
             Self::Desperate {
                 stairs,

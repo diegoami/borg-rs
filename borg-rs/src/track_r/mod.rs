@@ -205,6 +205,7 @@ enum Entry {
     ThreatSpeed,
     CombatHealing,
     HealingBand,
+    HealingGuard,
     CombatConditionCheck,
     CombatInjuryCheck,
     CombatInjuryRecipe,
@@ -546,6 +547,7 @@ const ENTRIES: &[Entry] = &[
     Entry::ThreatSpeed,
     Entry::CombatHealing,
     Entry::HealingBand,
+    Entry::HealingGuard,
     Entry::CombatConditionCheck,
     Entry::CombatInjuryCheck,
     Entry::CombatInjuryRecipe,
@@ -889,6 +891,7 @@ impl Entry {
             Self::ThreatSpeed => "threat_speed",
             Self::CombatHealing => "combat_healing",
             Self::HealingBand => "healing_band",
+            Self::HealingGuard => "healing_guard",
             Self::CombatConditionCheck => "combat_condition_check",
             Self::CombatInjuryCheck => "combat_injury_check",
             Self::CombatInjuryRecipe => "combat_injury_recipe",
@@ -3346,4 +3349,8 @@ pub(crate) fn recovery_cure_gate(input: recovery::cures::Gate, native: bool) -> 
 
 pub(crate) fn recovery_rest_gate(input: recovery::RestGate, native: bool) -> bool {
     decide(Entry::RecoveryRestGate, native, || input.allows_rest(), || format!("\"{input:?}\""))
+}
+
+pub(crate) fn healing_guard(input: healing_ladder::Guard, native: bool) -> bool {
+    decide(Entry::HealingGuard, native, || input.matches(), || format!("\"{input:?}\""))
 }
