@@ -161,11 +161,25 @@ impl MeleePriority {
 }
 
 #[derive(Clone, Copy, Debug)]
+pub(crate) enum NetherTarget {
+    Undead,
+    BreathesNether,
+    Evil,
+    Other,
+}
+
+#[derive(Clone, Copy, Debug)]
 pub(crate) enum ProjectileRule {
     Arrow { multiplier: i32, point_blank_nonunique: bool, chance: i32, armor: i32 },
     Element { immune: bool, vulnerable: bool },
     DoubleIf(bool),
     DamageIf(bool),
+    OldDrain { adjacent: bool, immune: bool },
+    Nether(NetherTarget),
+    Chaos { resists: bool, unique: bool },
+    BreathResistance { resists: bool, water: bool },
+    TapUnlife { undead: bool, mana_drained: i32, target_hp: i32 },
+    Curse { level: i32, injury: i32 },
 }
 
 impl ProjectileRule {
@@ -179,6 +193,22 @@ impl ProjectileRule {
             Self::Element { immune: true, .. } | Self::DamageIf(false) => 0,
             Self::Element { vulnerable: true, .. } | Self::DoubleIf(true) => base * 2,
             Self::Element { .. } | Self::DoubleIf(false) | Self::DamageIf(true) => base,
+            Self::OldDrain { immune: true, .. } | Self::Nether(NetherTarget::Undead) => 0,
+            Self::OldDrain { adjacent: true, .. } => base / 5,
+            Self::OldDrain { .. } | Self::Nether(NetherTarget::Other) => base,
+            Self::Nether(NetherTarget::BreathesNether) => base * 3 / 9,
+            Self::Nether(NetherTarget::Evil) => base / 2,
+            Self::Chaos { unique: false, .. } => -999,
+            Self::Chaos { resists: true, .. } => base * 3 / 9,
+            Self::Chaos { .. } => base,
+            Self::BreathResistance { resists, water } => {
+                let damage = if resists { base * 3 / 9 } else { base };
+                if water { damage / 2 } else { damage }
+            }
+            Self::TapUnlife { undead: false, .. } => 0,
+            Self::TapUnlife { mana_drained, target_hp, .. } if mana_drained < target_hp => target_hp - mana_drained,
+            Self::TapUnlife { .. } => base,
+            Self::Curse { level, injury } => (level / 12) * (50 + injury + 1) / 2,
         }
     }
 }
