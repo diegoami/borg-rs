@@ -27,6 +27,7 @@ pub(crate) mod inventory_power;
 pub(crate) mod inventory_valuation;
 pub(crate) mod power;
 pub(crate) mod prepared;
+pub(crate) mod recall;
 pub(crate) mod recovery;
 pub(crate) mod cleanup;
 pub(crate) mod use_items;
@@ -157,6 +158,9 @@ enum Entry {
     CombatHealingRoll,
     CombatCure,
     ThreatPressure,
+    RecallCheck,
+    RecallDepth,
+    RecallOrder,
     LateCautionCheck,
     LateCureOrder,
     CautionLifecycleCheck,
@@ -415,6 +419,9 @@ const ENTRIES: &[Entry] = &[
     Entry::CombatHealingRoll,
     Entry::CombatCure,
     Entry::ThreatPressure,
+    Entry::RecallCheck,
+    Entry::RecallDepth,
+    Entry::RecallOrder,
     Entry::LateCautionCheck,
     Entry::LateCureOrder,
     Entry::CautionLifecycleCheck,
@@ -675,6 +682,9 @@ impl Entry {
             Self::CombatHealingRoll => "combat_healing_roll",
             Self::CombatCure => "combat_cure",
             Self::ThreatPressure => "threat_pressure",
+            Self::RecallCheck => "recall_check",
+            Self::RecallDepth => "recall_depth",
+            Self::RecallOrder => "recall_order",
             Self::LateCautionCheck => "late_caution_check",
             Self::LateCureOrder => "late_cure_order",
             Self::CautionLifecycleCheck => "caution_lifecycle_check",
@@ -2689,5 +2699,19 @@ pub(crate) fn late_cure_order(
 ) -> &'static [late_caution::Cure] {
     decide(Entry::LateCureOrder, late_caution::CureOrder(native), || late_caution::cures(situation), || {
         format!("\"{situation:?}\"")
+    }).0
+}
+
+pub(crate) fn recall_check(input: recall::Check, native: bool) -> bool {
+    decide(Entry::RecallCheck, native, || input.matches(), || format!("\"{input:?}\""))
+}
+
+pub(crate) fn recall_depth(input: recall::Depth, native: recall::Answer) -> recall::Answer {
+    decide(Entry::RecallDepth, native, || input.answer(), || format!("\"{input:?}\""))
+}
+
+pub(crate) fn recall_order(stage: recall::Stage, native: &'static [recall::Method]) -> &'static [recall::Method] {
+    decide(Entry::RecallOrder, recall::Order(native), || recall::methods(stage), || {
+        format!("\"{stage:?}\"")
     }).0
 }

@@ -69,6 +69,8 @@ use crate::track_r::late_caution::{
 };
 use crate::track_r::late_caution_check as check_late_caution;
 use crate::track_r::caution_lifecycle::{Bailout, BailoutOrder, Check as Lifecycle};
+use crate::track_r::recall::{Check as RecallCheck, Method as RecallMethod, Stage as RecallStage};
+use crate::track_r::recall_check;
 use crate::track_r::recovery::cures::{Activation, CombatCure, CombatCurePlan, Cure, Potion, Treatment};
 use crate::track_r::recovery::{CombatHealing, CombatHealingRoll, HealingAmounts, HealingUrgency};
 
@@ -2244,51 +2246,68 @@ fn apply_stair_rule(st: &mut BorgState, rule: StairRule) -> bool {
 /// Buy time while waiting for recall in danger: mana, phase door, cure
 /// potions (the last block but one of `borg_caution`).
 fn buy_time_for_recall(st: &mut BorgState) -> bool {
-    // `CURSP < MAXSP / 4` (before milestone6 patch 0054 C compared the
-    // current mana with itself, true only for negative mana).
-    if st.borg.tr(BI_ISCONFUSED) == 0
-        && st.borg.tr(BI_ISBLIND) == 0
-        && st.borg.tr(BI_MAXSP) > 60
-        && st.borg.tr(BI_CURSP) < st.borg.tr(BI_MAXSP) / 4
-        && (borg_quaff_potion(st, st.item_val.sv_potion_restore_mana)
-            || borg_activate_item(st, st.act.restore_mana))
+    let confused = st.borg.tr(BI_ISCONFUSED) != 0;
+    let blind = !confused && st.borg.tr(BI_ISBLIND) != 0;
+    let maximum = if !confused && !blind { st.borg.tr(BI_MAXSP) } else { 0 };
+    let current = if maximum > 60 { st.borg.tr(BI_CURSP) } else { 0 };
+    if recall_check(
+        RecallCheck::RestoreMana { confused, blind, maximum, current },
+        !confused && !blind && maximum > 60 && current < maximum / 4,
+    ) && try_recall_delay(st, RecallStage::Mana)
     {
         borg_note(st, "# Buying time waiting for Recall.(1)");
         return true;
     }
 
-    if borg_safe_to_phase(st, 50, 1)
-        && (borg_read_scroll(st, st.item_val.sv_scroll_phase_door)
-            || borg_spell_fail(st, PHASE_DOOR, 30)
-            || borg_spell_fail(st, PORTAL, 30)
-            || borg_activate_item(st, st.act.tele_phase))
-    {
+    if borg_safe_to_phase(st, 50, 1) && try_recall_delay(st, RecallStage::Phase) {
         borg_note(st, "# Buying time waiting for Recall.(2)");
         return true;
     }
 
-    if st.borg.tr(BI_MAXHP) - st.borg.tr(BI_CURHP) < 100
-        && (borg_quaff_crit(st, true)
-            || borg_quaff_potion(st, st.item_val.sv_potion_cure_serious)
-            || borg_quaff_potion(st, st.item_val.sv_potion_cure_light))
+    let missing = st.borg.tr(BI_MAXHP) - st.borg.tr(BI_CURHP);
+    if recall_check(RecallCheck::SmallWound(missing), missing < 100)
+        && try_recall_delay(st, RecallStage::MinorWound)
     {
         borg_note(st, "# Buying time waiting for Recall.(3)");
         return true;
     }
 
-    if st.borg.tr(BI_MAXHP) - st.borg.tr(BI_CURHP) > 150
-        && (borg_zap_rod(st, st.item_val.sv_rod_healing)
-            || borg_quaff_potion(st, st.item_val.sv_potion_healing)
-            || borg_quaff_potion(st, st.item_val.sv_potion_star_healing)
-            || borg_quaff_potion(st, st.item_val.sv_potion_life)
-            || borg_quaff_crit(st, true)
-            || borg_quaff_potion(st, st.item_val.sv_potion_cure_serious)
-            || borg_quaff_potion(st, st.item_val.sv_potion_cure_light))
+    let missing = st.borg.tr(BI_MAXHP) - st.borg.tr(BI_CURHP);
+    if recall_check(RecallCheck::LargeWound(missing), missing > 150)
+        && try_recall_delay(st, RecallStage::MajorWound)
     {
         borg_note(st, "# Buying time waiting for Recall.(4)");
         return true;
     }
     false
+}
+
+fn try_recall_delay(st: &mut BorgState, stage: RecallStage) -> bool {
+    use RecallMethod::*;
+
+    let native: &[RecallMethod] = match stage {
+        RecallStage::Mana => &[ManaPotion, ManaActivation],
+        RecallStage::Phase => &[PhaseScroll, PhaseSpell, Portal, PhaseActivation],
+        RecallStage::MinorWound => &[Critical, Serious, Light],
+        RecallStage::MajorWound => &[HealingRod, Healing, StarHealing, Life, Critical, Serious, Light],
+        RecallStage::Initiate => unreachable!("Recall delay stage"),
+    };
+    crate::track_r::recall_order(stage, native).iter().any(|method| match method {
+        ManaPotion => borg_quaff_potion(st, st.item_val.sv_potion_restore_mana),
+        ManaActivation => borg_activate_item(st, st.act.restore_mana),
+        PhaseScroll => borg_read_scroll(st, st.item_val.sv_scroll_phase_door),
+        PhaseSpell => borg_spell_fail(st, PHASE_DOOR, 30),
+        Portal => borg_spell_fail(st, PORTAL, 30),
+        PhaseActivation => borg_activate_item(st, st.act.tele_phase),
+        Critical => borg_quaff_crit(st, true),
+        Serious => borg_quaff_potion(st, st.item_val.sv_potion_cure_serious),
+        Light => borg_quaff_potion(st, st.item_val.sv_potion_cure_light),
+        HealingRod => borg_zap_rod(st, st.item_val.sv_rod_healing),
+        Healing => borg_quaff_potion(st, st.item_val.sv_potion_healing),
+        StarHealing => borg_quaff_potion(st, st.item_val.sv_potion_star_healing),
+        Life => borg_quaff_potion(st, st.item_val.sv_potion_life),
+        _ => unreachable!("Recall delay method"),
+    })
 }
 
 #[cfg(test)]

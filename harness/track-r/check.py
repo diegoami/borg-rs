@@ -67,6 +67,7 @@ ENTRIES = (
     "detection_eligibility", "detection_order", "detection_needed", "detection_sources",
     "caution_lifecycle_check", "caution_bailout_order",
     "late_caution_check", "late_cure_order",
+    "recall_check", "recall_depth", "recall_order",
     "flow_terrain_check", "flow_digging_threshold", "flow_melt_sources",
     "flow_contact_check",
     "best_equipment_check", "best_equipment_slot", "best_equipment_next", "best_equipment_move",
@@ -90,7 +91,7 @@ SAVED_COVERAGE = frozenset({
     "rod_rest", "elemental_spell", "summon_threat", "breath_threat", "special_spell_threat",
     "back_away_danger", "ammo_choice", "defence_improvement", "resistance_projection",
     "attack_wait_effects", "device_failure", "device_readiness", "activation_match", "backup_swap",
-    "recall_wait", "junk_value", "junk_preference", "disposal_value", "disposal_rank",
+    "recall_wait", "recall_depth", "junk_value", "junk_preference", "disposal_value", "disposal_rank",
     "quiver_capacity", "removal_preference", "identify_score", "maintenance_plan",
     "decurse_methods", "decurse_target", "magic_test_prompt",
     "buff_order", "resistance_activation_order", "buff_failure", "buff_preference", "buff_result",
@@ -134,6 +135,7 @@ MAGIC_EFFECTS = ("magic_study_explicit", "magic_study_random", "magic_test_promp
 FLOOR_FLOW_NOTES = {"Collect": b"# Flowing toward item at cost ", "StairScum": b"# Flowing toward Scum item at cost "}
 SAVED_EFFECTS = ("shoot_scoot_draws", "shop_reentry", "secret_door_flow_commit", "secret_door_search", "recovery_flow_commit", "terrain_flow_Vein", "terrain_flow_Vault", "dark_flow_commit", "monster_dig_corridor", "monster_aim_flow", "monster_pursuit_flow", "floor_item_Collect", "floor_item_StairScum", "buff_selected", *MAGIC_EFFECTS, "decurse_selection", "maintenance_Identify", "maintenance_Armour", *ITEM_USE_EFFECTS, *CLEANUP_NOTES, "removal_trial", "junk_trial", "junk_command", "disposal_trial",
                  "disposal_Space", "disposal_Overweight_consume", "disposal_Overweight_drop", "clear_combat_waiting", "wear_trial", "wear_command", "wear_selection_roll", "flow_tie_draw", "flow_cache_reset", "recall_wait",
+                 "recall_answer_NoPrompt", "recall_answer_KeepDepth",
                  "trade_Buy", "trade_Sell", "trade_TakeFromHome", "trade_DepositAtHome",
                  "command_Buy", "command_Sell", "command_TakeFromHome", "command_DepositAtHome",
                  *DUNGEON_PHASE_EFFECTS)
@@ -443,6 +445,7 @@ def effect_receipt(path, policy_calls):
                            "secret_door_flow_attempt", "secret_door_flow_commit", "secret_door_search",
                            "twitchy_direction", "twitchy_keys", "twitchy_rest", "twitchy_move",
                            "glyph_created", "glyph_flow_attempt", "glyph_flow_commit", "shop_reentry",
+                           "recall_answer_NoPrompt", "recall_answer_KeepDepth", "recall_answer_KeepEndgameDepth", "recall_answer_ResetDepth",
                            "late_caution_Fear", "late_caution_LowHp", "late_caution_Bleeding",
                            "caution_lifecycle_bailout", "caution_lifecycle_flee_danger",
                            "flow_terrain_DoorPause", "flow_terrain_DoorAlternate", "flow_terrain_DigAbort",
@@ -762,6 +765,11 @@ def effect_receipt(path, policy_calls):
                 if type(draw) is not int or not 0 <= draw < 100:
                     raise ValueError(f"{path}: invalid wear selection roll")
                 counts[kind] += 1
+            elif kind == "recall_answer":
+                answer = event["answer"]
+                if answer not in ("NoPrompt", "KeepDepth", "KeepEndgameDepth", "ResetDepth"):
+                    raise ValueError(f"{path}: invalid Recall depth answer")
+                counts[f"recall_answer_{answer}"] += 1
             elif kind == "late_caution_roll":
                 source, draw = event["kind"], event["draw"]
                 if source not in ("Fear", "LowHp", "Bleeding") or type(draw) is not int or not 0 <= draw < 100:
