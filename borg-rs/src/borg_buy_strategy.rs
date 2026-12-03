@@ -23,29 +23,12 @@ use crate::headers::list_tvals_h::{TV_POTION, TV_SCROLL};
 use crate::state::BorgState;
 use crate::engine;
 
-/// `borg_buy_strategy_default = 0`.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum BuyingStrategy {
-    Current,
-    Reserve410,
-}
+use crate::track_r::buying_strategy::{Check, Settings};
+use crate::track_r::buying_strategy_check as check;
+pub use crate::track_r::buying_strategy::{
+    BuyingStrategy, IDENTIFY_MAXCLEVEL, RESERVE410_CURE, RESERVE410_MAXCLEVEL, RESERVE410_PHASE,
+};
 
-impl BuyingStrategy {
-    fn from_setting(value: i32) -> Self {
-        if value == 1 {
-            Self::Reserve410
-        } else {
-            Self::Current
-        }
-    }
-}
-
-/// The four Phase Doors and three CLW/CSW/CCW potions evaluated by #410.
-pub const RESERVE410_MAXCLEVEL: i32 = 7;
-pub const RESERVE410_PHASE: i32 = 4;
-pub const RESERVE410_CURE: i32 = 3;
-/// The independent learning window of borg-rs#27.
-pub const IDENTIFY_MAXCLEVEL: i32 = 7;
 /// All nine classes, for configuration validation and documentation.
 pub const CLASS_MASK_ALL: i32 = 0x1ff;
 
@@ -93,14 +76,23 @@ pub fn config_error(cfg: &[i32]) -> Option<&'static str> {
 /// select `current` through the zero-valued defaults.
 pub fn selected(cfg: &[i32], class: i32) -> BuyingStrategy {
     let get = |index: u32| cfg.get(index as usize).copied().unwrap_or(0);
+    let settings = Settings {
+        class,
+        default: get(BORG_BUY_STRATEGY_DEFAULT),
+        current_mask: get(BORG_BUY_STRATEGY_CURRENT_CLASSES),
+        reserve_mask: get(BORG_BUY_STRATEGY_RESERVE410_CLASSES),
+    };
     let bit = class_bit(class);
-    if get(BORG_BUY_STRATEGY_RESERVE410_CLASSES) & bit != 0 {
-        return BuyingStrategy::Reserve410;
-    }
-    if get(BORG_BUY_STRATEGY_CURRENT_CLASSES) & bit != 0 {
-        return BuyingStrategy::Current;
-    }
-    BuyingStrategy::from_setting(get(BORG_BUY_STRATEGY_DEFAULT))
+    let native = if settings.reserve_mask & bit != 0 {
+        BuyingStrategy::Reserve410
+    } else if settings.current_mask & bit != 0 {
+        BuyingStrategy::Current
+    } else if settings.default == 1 {
+        BuyingStrategy::Reserve410
+    } else {
+        BuyingStrategy::Current
+    };
+    crate::track_r::buying_strategy(settings, native)
 }
 
 pub fn selected_for(st: &BorgState) -> BuyingStrategy {
@@ -111,30 +103,33 @@ pub fn selected_for(st: &BorgState) -> BuyingStrategy {
 /// A radius-1 light (`BI_LIGHT == 1`) counts as urgent: the existing
 /// spare-torch top-up keeps priority over reserve buying.
 pub fn reserve410_unmet(st: &BorgState) -> bool {
-    if selected_for(st) != BuyingStrategy::Reserve410
-        || st.borg.tr(BI_MAXCLEVEL) > RESERVE410_MAXCLEVEL
-        || st.borg.tr(BI_FOOD) == 0
-        || st.borg.tr(BI_LIGHT) <= 1
-        || st.borg.tr(BI_ISCUT) != 0
-        || st.borg.tr(BI_ISPOISONED) != 0
-    {
+    let enabled = selected_for(st) == BuyingStrategy::Reserve410;
+    if !within_buying_window(st, enabled, RESERVE410_MAXCLEVEL) {
         return false;
     }
-    st.borg.tr(BI_APHASE) < RESERVE410_PHASE
-        || st.borg.tr(BI_ACLW) + st.borg.tr(BI_ACSW) + st.borg.tr(BI_ACCW) < RESERVE410_CURE
+    let phase = st.borg.tr(BI_APHASE);
+    let cures = if phase >= RESERVE410_PHASE {
+        st.borg.tr(BI_ACLW) + st.borg.tr(BI_ACSW) + st.borg.tr(BI_ACCW)
+    } else {
+        0
+    };
+    check(Check::Deficit { phase, cures }, phase < RESERVE410_PHASE || cures < RESERVE410_CURE)
 }
 
-/// Whether the independent buy-to-identify policy may run now. Urgent states
-/// keep the existing immediate paths; later levels use the old valuation. A
-/// radius-1 light (`BI_LIGHT == 1`) is urgent too: the spare-torch top-up must
-/// not lose its money to a learning purchase.
+/// Whether the independent buy-to-identify policy may run now.
 pub fn buy_identify_enabled(st: &BorgState) -> bool {
-    st.cfg(BORG_BUY_IDENTIFY) != 0
-        && st.borg.tr(BI_MAXCLEVEL) <= IDENTIFY_MAXCLEVEL
-        && st.borg.tr(BI_FOOD) != 0
-        && st.borg.tr(BI_LIGHT) > 1
-        && st.borg.tr(BI_ISCUT) == 0
-        && st.borg.tr(BI_ISPOISONED) == 0
+    within_buying_window(st, st.cfg(BORG_BUY_IDENTIFY) != 0, IDENTIFY_MAXCLEVEL)
+}
+
+fn within_buying_window(st: &BorgState, enabled: bool, limit: i32) -> bool {
+    let level = if enabled { st.borg.tr(BI_MAXCLEVEL) } else { 0 };
+    let food = if enabled && level <= limit { st.borg.tr(BI_FOOD) } else { 0 };
+    let light = if food != 0 { st.borg.tr(BI_LIGHT) } else { 0 };
+    let hurt = light > 1 && (st.borg.tr(BI_ISCUT) != 0 || st.borg.tr(BI_ISPOISONED) != 0);
+    check(
+        Check::Window { enabled, level, limit, food, light, hurt },
+        enabled && level <= limit && food != 0 && light > 1 && !hurt,
+    )
 }
 
 /// The deliberately small #27 learning list. Phase Door and Recall are not
@@ -142,20 +137,21 @@ pub fn buy_identify_enabled(st: &BorgState) -> bool {
 pub fn is_learning_kind(st: &BorgState, item: &borg_item) -> bool {
     let tval = u32::from(item.tval);
     let sval = i32::from(item.sval);
-    (tval == TV_POTION
-        && (sval == st.item_val.sv_potion_cure_light
-            || sval == st.item_val.sv_potion_cure_serious))
-        || (tval == TV_SCROLL
-            && (sval == st.item_val.sv_scroll_satisfy_hunger
-                || sval == st.item_val.sv_scroll_detect_invis
-                || sval == st.item_val.sv_scroll_monster_confusion))
+    let first_cures = tval == TV_POTION
+        && (sval == st.item_val.sv_potion_cure_light || sval == st.item_val.sv_potion_cure_serious);
+    let utility_scrolls = tval == TV_SCROLL
+        && (sval == st.item_val.sv_scroll_satisfy_hunger
+            || sval == st.item_val.sv_scroll_detect_invis
+            || sval == st.item_val.sv_scroll_monster_confusion);
+    check(Check::Learning { first_cures, utility_scrolls }, first_cures || utility_scrolls)
 }
 
 /// Whether a learning-list item is still unlearned, given the player's
 /// awareness of its kind. Split from the engine lookup so the gate is
 /// unit-testable without an engine entry.
 pub fn is_learning_candidate_kind(st: &BorgState, item: &borg_item, aware: bool) -> bool {
-    is_learning_kind(st, item) && !aware
+    let listed = is_learning_kind(st, item);
+    check(Check::NewKind { listed, aware }, listed && !aware)
 }
 
 /// A learning-list kind the player has not already learned. Shop analysis
@@ -169,11 +165,10 @@ pub fn is_learning_candidate(st: &BorgState, item: &borg_item) -> bool {
 pub fn is_reserve410_item(st: &BorgState, item: &borg_item) -> bool {
     let tval = u32::from(item.tval);
     let sval = i32::from(item.sval);
-    (tval == TV_SCROLL && sval == st.item_val.sv_scroll_phase_door)
-        || (tval == TV_POTION
-            && (sval == st.item_val.sv_potion_cure_light
-                || sval == st.item_val.sv_potion_cure_serious
-                || sval == st.item_val.sv_potion_cure_critical))
+    let phase = tval == TV_SCROLL && sval == st.item_val.sv_scroll_phase_door;
+    let heals = tval == TV_POTION && (sval == st.item_val.sv_potion_cure_light
+        || sval == st.item_val.sv_potion_cure_serious || sval == st.item_val.sv_potion_cure_critical);
+    check(Check::ReserveItem { phase, heals }, phase || heals)
 }
 
 /// Keep a carried reserve item out of the home-sell pass while it is still

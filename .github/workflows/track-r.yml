@@ -46,6 +46,10 @@ jobs:
       - name: Compare the opt-in dungeon trip policy
         run: |
           python3 harness/track-r/check.py "$RUNNER_TEMP/donor" "$RUNNER_TEMP/candidate" "$RUNNER_TEMP/track-r-trip" --trip-control
+      - name: Compare opt-in reserve and learning purchases
+        run: |
+          python3 harness/track-r/check.py "$RUNNER_TEMP/donor" "$RUNNER_TEMP/candidate" "$RUNNER_TEMP/track-r-buying-reserve" --buying-control reserve
+          python3 harness/track-r/check.py "$RUNNER_TEMP/donor" "$RUNNER_TEMP/candidate" "$RUNNER_TEMP/track-r-buying-learning" --buying-control learning
       - name: Compare the three Rust arms in the Zoo classes-18 pilot
         run: |
           zoo="$RUNNER_TEMP/track-r-zoo-checkout"
@@ -74,6 +78,8 @@ jobs:
             ${{ runner.temp }}/track-r-town-live/
             ${{ runner.temp }}/track-r-town-no-stores/
             ${{ runner.temp }}/track-r-trip/
+            ${{ runner.temp }}/track-r-buying-reserve/
+            ${{ runner.temp }}/track-r-buying-learning/
             ${{ runner.temp }}/track-r-vault/
             ${{ runner.temp }}/track-r-zoo/comparison.json
             ${{ runner.temp }}/track-r-zoo/cells.jsonl

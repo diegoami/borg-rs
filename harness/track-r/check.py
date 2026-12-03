@@ -39,7 +39,7 @@ ENTRIES = (
     "melee_damage", "melee_hit", "melee_priority", "projectile_damage", "ranged_target", "ammo_choice", "spell_cost",
     "defence_failure", "defence_improvement", "defence_window", "resistance_projection", "attack_wait", "attack_wait_effects", "attack_roll",
     "device_failure", "device_readiness", "activation_match", "pack_slot", "wear_preference", "wear_selection_check", "backup_swap",
-    "trade_quantity", "store_price", "trade_preference", "trade_keys",
+    "trade_quantity", "store_price", "trade_preference", "buying_strategy", "buying_strategy_check", "trade_keys",
     "flow_risk", "flow_budget", "flow_tie", "flow_cell",
     "stair_eligibility", "up_stair_search", "dungeon_plan", "stair_leash", "recall_wait", "direct_grid",
     "level_stay", "level_timeout", "shop_rotation_hold", "level_exit_start",
@@ -447,6 +447,7 @@ def effect_receipt(path, policy_calls):
                            "secret_door_flow_attempt", "secret_door_flow_commit", "secret_door_search",
                            "twitchy_direction", "twitchy_keys", "twitchy_rest", "twitchy_move",
                            "glyph_created", "glyph_flow_attempt", "glyph_flow_commit", "shop_reentry",
+                           "configured_buy_reserve", "configured_buy_learning",
                            "recall_answer_NoPrompt", "recall_answer_KeepDepth", "recall_answer_KeepEndgameDepth", "recall_answer_ResetDepth",
                            "late_caution_Fear", "late_caution_LowHp", "late_caution_Bleeding",
                            "caution_lifecycle_bailout", "caution_lifecycle_flee_danger",
@@ -767,6 +768,11 @@ def effect_receipt(path, policy_calls):
                 if type(draw) is not int or not 0 <= draw < 100:
                     raise ValueError(f"{path}: invalid wear selection roll")
                 counts[kind] += 1
+            elif kind == "configured_purchase":
+                learning = event["learning"]
+                if type(learning) is not bool:
+                    raise ValueError(f"{path}: invalid configured purchase mode")
+                counts["configured_buy_learning" if learning else "configured_buy_reserve"] += 1
             elif kind == "recall_answer":
                 answer = event["answer"]
                 if answer not in ("NoPrompt", "KeepDepth", "KeepEndgameDepth", "ResetDepth"):
@@ -1432,6 +1438,7 @@ def main():
     suite.add_argument("--saved-controls", action="store_true", help="replay living saves and deep fixtures from the donor")
     suite.add_argument("--formula-controls", action="store_true", help="replay with opt-in formula power")
     suite.add_argument("--money-control", action="store_true", help="replay with opt-in town money scumming")
+    suite.add_argument("--buying-control", choices=("reserve", "learning"), help="run an opt-in buying strategy")
     suite.add_argument("--trip-control", action="store_true", help="replay the opt-in dungeon trip policy")
     suite.add_argument("--town-control", choices=("live", "no-stores"),
                        help="replay the opt-in town planner with stores enabled or disabled")
@@ -1474,6 +1481,14 @@ def main():
             cases = {"money-warrior": (42, 0, 0, 100000)}
             paths, outcomes, planned = configured_controls(builds, output, args.jobs, cases,
                 "menu,cheat,borg_money_scum_amount=5000", "money_rest")
+        elif args.buying_control:
+            kind = args.buying_control
+            option = "borg_buy_identify" if kind == "learning" else "borg_buy_strategy_default"
+            cases = {f"configured-buying-{kind}": (42, 0, 0, 80000)}
+            paths, outcomes, planned = configured_controls(
+                builds, output, args.jobs, cases, f"menu,{option}=1", "buying_strategy_check",
+                config_lines=(f"{option} = 0".encode(),),
+            )
         elif args.trip_control:
             cases = {"trip-warrior": (42, 0, 0, 50000)}
             paths, outcomes, planned = configured_controls(
@@ -1509,6 +1524,8 @@ def main():
             required_entries = FORMULA_COVERAGE
         elif args.money_control:
             required_entries = MONEY_COVERAGE
+        elif args.buying_control:
+            required_entries = ("buying_strategy", "buying_strategy_check")
         elif args.trip_control:
             required_entries = ("trip_check", "trip_decision", "trip_heading")
         elif args.town_control:
@@ -1518,6 +1535,8 @@ def main():
         else:
             required_entries = coverage_entries(saved=args.saved_controls, zoo=bool(args.zoo_checkout))
         required_effects = SAVED_EFFECTS if args.saved_controls else ZOO_EFFECTS if args.zoo_checkout else ()
+        if args.buying_control:
+            required_effects = (f"configured_buy_{args.buying_control}",)
         if args.trip_control:
             required_effects = ("trip_decision",)
         if args.town_control == "live":
