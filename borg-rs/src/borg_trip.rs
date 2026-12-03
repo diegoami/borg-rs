@@ -150,6 +150,7 @@ pub fn observe_town(st: &mut BorgState) {
 }
 
 fn learning_counts(st: &BorgState) -> (i32, i32, i32) {
+    use track_r::trip_policy::LearningGate;
     let stores = st.cfg(crate::borg_headers::borg_h::BORG_TOWN_NO_STORES) == 0;
     let gold = i64::from(st.borg.tr(BI_GOLD));
     let ids = st.borg.tr(crate::borg_headers::borg_trait_h::BI_AID) % 1000;
@@ -164,13 +165,27 @@ fn learning_counts(st: &BorgState) -> (i32, i32, i32) {
             .find(|(i, old)| !matched[*i] && **old == key).map(|(i, _)| i);
         if let Some(i) = previous { matched[i] = true; }
         let runes = crate::borg_item_id::borg_item_note_needs_id(st, item);
-        let rune_resource = runes && (ids > 0 || spell || stores && affordable(st.trip.id_price));
+        let rune_resource = track_r::trip_learning_gate(
+            LearningGate::RuneResource { has_runes: runes, ids, spell, stores, gold, quote: st.trip.id_price },
+            runes && (ids > 0 || spell || stores && affordable(st.trip.id_price)),
+        );
         // Learning by disposal is allowed for unaware consumables, including
         // mushrooms/food. Unknown equipment/devices remain protected.
-        let sale_learning = stores && !item.aware && crate::borg_item_id::flavour_sale_type(item.tval)
-            && item.value > 0 && (0..7).any(|shop| crate::borg_store_sell::borg_store_buys(item, shop));
-        let relevant_new = runes && rune_resource && new_opportunity || !runes && stores
-            && track_r::trip_policy::crossed_quote(gold, st.trip.departure_gold, st.trip.learning_price);
+        let examine_sale = track_r::trip_learning_gate(
+            LearningGate::AskToSell { stores, aware: item.aware },
+            stores && !item.aware,
+        );
+        let sale_learning = examine_sale && crate::borg_item_id::flavour_sale_type(item.tval)
+            && track_r::trip_learning_gate(LearningGate::WorthSelling { value: item.value }, item.value > 0)
+            && (0..7).any(|shop| crate::borg_store_sell::borg_store_buys(item, shop));
+        let relevant_new = track_r::trip_learning_gate(
+            LearningGate::ChangedResources {
+                has_runes: runes, rune_resource, new_opportunity, stores, gold,
+                departure_gold: st.trip.departure_gold, quote: st.trip.learning_price,
+            },
+            runes && rune_resource && new_opportunity || !runes && stores
+                && track_r::trip_policy::crossed_quote(gold, st.trip.departure_gold, st.trip.learning_price),
+        );
         match learning_opportunity(st.trip.town_seen && previous.is_some(), relevant_new,
             rune_resource, sale_learning, stores, gold) {
             Learning::Actionable => counts.0 += 1,

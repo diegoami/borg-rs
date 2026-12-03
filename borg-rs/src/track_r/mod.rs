@@ -386,6 +386,7 @@ enum Entry {
     TripDecision,
     TripNewOpportunity,
     TripLearning,
+    TripLearningGate,
     TripHeading,
     LiveTownCheck,
     LiveTownVisit,
@@ -730,6 +731,7 @@ const ENTRIES: &[Entry] = &[
     Entry::TripDecision,
     Entry::TripNewOpportunity,
     Entry::TripLearning,
+    Entry::TripLearningGate,
     Entry::TripHeading,
     Entry::LiveTownCheck,
     Entry::LiveTownVisit,
@@ -1076,6 +1078,7 @@ impl Entry {
             Self::TripDecision => "trip_decision",
             Self::TripNewOpportunity => "trip_new_opportunity",
             Self::TripLearning => "trip_learning",
+            Self::TripLearningGate => "trip_learning_gate",
             Self::TripHeading => "trip_heading",
             Self::LiveTownCheck => "live_town_check",
             Self::LiveTownVisit => "live_town_visit",
@@ -3369,4 +3372,8 @@ pub(crate) fn town_ware_needs(input: town_ware::Needs, native: town_ware::NeedLi
 
 pub(crate) fn town_ware_reduction(input: town_ware::Role, unit: i64, native: town_ware::Reduction) -> town_ware::Reduction {
     decide(Entry::TownWareReduction, native, || input.reduction(unit), || format!("\"{input:?}, {unit}\""))
+}
+
+pub(crate) fn trip_learning_gate(input: trip_policy::LearningGate, native: bool) -> bool {
+    decide(Entry::TripLearningGate, native, || input.allowed(), || format!("\"{input:?}\""))
 }

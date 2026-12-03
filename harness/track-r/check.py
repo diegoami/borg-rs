@@ -73,7 +73,7 @@ ENTRIES = (
     "flow_terrain_check", "flow_digging_threshold", "flow_melt_sources",
     "flow_contact_check",
     "best_equipment_check", "best_equipment_slot", "best_equipment_next", "best_equipment_move",
-    "trip_check", "trip_decision", "trip_heading", "trip_new_opportunity", "trip_learning",
+    "trip_check", "trip_decision", "trip_heading", "trip_new_opportunity", "trip_learning", "trip_learning_gate",
     "live_town_check", "live_town_visit", "live_town_destination", "live_town_transaction", "live_town_dispatch",
     "targeted_escape_check",
     "wear_recharge_candidate", "wear_recharge_action",
@@ -106,7 +106,7 @@ SAVED_COVERAGE = frozenset({
 })
 TWITCHY_COVERAGE = ("twitchy_methods", "twitchy_draw", "twitchy_cell", "twitchy_move")
 GLYPH_COVERAGE = ("glyph_flow_check", "glyph_center", "glyph_rim", "glyph_methods")
-OPTIONAL_DUNGEON_COVERAGE = frozenset({"town_ware_needs", "town_ware_reduction", "money_rest", "money_movement", "excavation_plan", "ring_score", "caution_bailout_order", "caution_food_order", "questor_healing_order", "combat_injury_check", "combat_injury_recipe", "area_spell_cost", "emergency_defence_projection", "morgoth_teleport_score", "morgoth_banishment_weight", "evil_banishment_projection", "defensive_door_penalty", "missile_affinity", "trip_decision", "trip_heading", "trip_new_opportunity", "trip_learning", "live_town_visit", "live_town_destination", "live_town_transaction", "live_town_dispatch", *TWITCHY_COVERAGE, *GLYPH_COVERAGE})
+OPTIONAL_DUNGEON_COVERAGE = frozenset({"town_ware_needs", "town_ware_reduction", "money_rest", "money_movement", "excavation_plan", "ring_score", "caution_bailout_order", "caution_food_order", "questor_healing_order", "combat_injury_check", "combat_injury_recipe", "area_spell_cost", "emergency_defence_projection", "morgoth_teleport_score", "morgoth_banishment_weight", "evil_banishment_projection", "defensive_door_penalty", "missile_affinity", "trip_decision", "trip_heading", "trip_new_opportunity", "trip_learning", "trip_learning_gate", "live_town_visit", "live_town_destination", "live_town_transaction", "live_town_dispatch", *TWITCHY_COVERAGE, *GLYPH_COVERAGE})
 FORMULA_COVERAGE = frozenset({"formula_adjustments", "book_power"})
 MONEY_COVERAGE = frozenset({"money_rest", "money_movement"})
 ZOO_COVERAGE = frozenset({"back_away_tie", "town_departure", "stair_scumming", "bravery_fallback",
@@ -1602,7 +1602,7 @@ def main():
         elif args.buying_control:
             required_entries = ("buying_strategy", "buying_strategy_check")
         elif args.trip_control:
-            required_entries = ("trip_check", "trip_decision", "trip_heading", "trip_new_opportunity", "trip_learning")
+            required_entries = ("trip_check", "trip_decision", "trip_heading", "trip_new_opportunity", "trip_learning", "trip_learning_gate")
         elif args.town_control:
             required_entries = ["live_town_check", "live_town_visit"]
             if args.town_control == "live":

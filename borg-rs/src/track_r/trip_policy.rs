@@ -54,6 +54,33 @@ pub(crate) fn crossed_quote(gold: i64, departure_gold: i64, price: Option<i64>) 
     price.is_some_and(|price| departure_gold < price && gold >= price)
 }
 
+#[derive(Clone, Copy, Debug)]
+pub(crate) enum LearningGate {
+    RuneResource { has_runes: bool, ids: i32, spell: bool, stores: bool, gold: i64, quote: Option<i64> },
+    AskToSell { stores: bool, aware: bool },
+    WorthSelling { value: i32 },
+    ChangedResources { has_runes: bool, rune_resource: bool, new_opportunity: bool, stores: bool,
+        gold: i64, departure_gold: i64, quote: Option<i64> },
+}
+
+impl LearningGate {
+    pub(crate) fn allowed(self) -> bool {
+        match self {
+            Self::RuneResource { has_runes, ids, spell, stores, gold, quote } => {
+                has_runes && (ids > 0 || spell || stores && quote.is_some_and(|price| price <= gold))
+            }
+            Self::AskToSell { stores, aware } => stores && !aware,
+            Self::WorthSelling { value } => value > 0,
+            Self::ChangedResources { has_runes: true, rune_resource, new_opportunity, .. } => {
+                rune_resource && new_opportunity
+            }
+            Self::ChangedResources { stores, gold, departure_gold, quote, .. } => {
+                stores && crossed_quote(gold, departure_gold, quote)
+            }
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Learning {
     Actionable,
