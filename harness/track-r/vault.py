@@ -6,7 +6,7 @@ import json
 import os
 import subprocess
 
-from check import ARMS, Build, TWITCHY_COVERAGE, comparison, git, read_id, sha
+from check import ARMS, Build, GLYPH_COVERAGE, TWITCHY_COVERAGE, comparison, git, read_id, sha
 
 
 def install_fixture(root):
@@ -19,7 +19,13 @@ def install_fixture(root):
     anchor = '\t/* Sauron must be dead for the depth-100 quest to be reachable. */'
     if s.count(anchor) != 1:
         raise ValueError(f"{p}: missing or ambiguous fixture insertion point")
-    s = s.replace(anchor, '''    if (getenv("BORG_TRACK_R_VAULT_FIXTURE")) {
+    s = s.replace(anchor, '''    if (getenv("BORG_TRACK_R_GLYPH_FIXTURE")) {
+        struct object *scroll = object_new();
+        int sval = lookup_sval(TV_SCROLL, "Rune of Protection");
+        object_prep(scroll, lookup_kind(TV_SCROLL, sval), 1, MINIMISE);
+        fixture_carry(scroll, false);
+    }
+    if (getenv("BORG_TRACK_R_VAULT_FIXTURE")) {
         int book_index, spell_index;
         bool learned = false;
         for (book_index = 0; book_index < player->class->magic.num_books; ++book_index) {
@@ -60,6 +66,38 @@ def install_fixture(root):
     if s.count(anchor) != 1:
         raise ValueError(f"{p}: missing or ambiguous fixture insertion point")
     s = s.replace(anchor, anchor + '''
+    if let Ok(glyph) = std::env::var("BORG_TRACK_R_GLYPH_FIXTURE") {
+        use std::sync::atomic::{AtomicBool, Ordering};
+        static GLYPH_ATTEMPTED: AtomicBool = AtomicBool::new(false);
+        if st.borg.tr(BI_CDEPTH) != 0 && !GLYPH_ATTEMPTED.swap(true, Ordering::Relaxed) {
+            use crate::headers::list_terrain_h::FEAT_FLOOR;
+            let player = st.borg.c;
+            let mut cells = Vec::new();
+            for dy in -3..=3 {
+                for dx in -3..=3 {
+                    let (x, y) = (player.x + dx, player.y + dy);
+                    if engine::square_in_bounds_fully(x, y) {
+                        let cell = st.cave.grid_mut(x, y);
+                        cells.push((x, y, *cell));
+                        cell.feat = FEAT_FLOOR as u8;
+                        cell.kill = 0;
+                        cell.glyph = false;
+                    }
+                }
+            }
+            st.glyph.glyph_x = if glyph == "create" { player.x as u8 } else { 0 };
+            st.glyph.glyph_y = if glyph == "create" { player.y as u8 } else { 0 };
+            st.glyph.center_x = if glyph == "rim" { player.x as u8 } else { 0 };
+            st.glyph.center_y = if glyph == "rim" { player.y as u8 } else { 0 };
+            st.glyph.needs_new_sea = false;
+            let result = borg_flow_glyph(st);
+            for (x, y, original) in cells {
+                *st.cave.grid_mut(x, y) = original;
+            }
+            eprintln!("glyph-control-result: {glyph} {result}");
+            if result { return true; }
+        }
+    }
     if let Ok(twitchy) = std::env::var("BORG_TRACK_R_TWITCHY_FIXTURE") {
         use std::sync::atomic::{AtomicBool, Ordering};
         static TWITCHY_ATTEMPTED: AtomicBool = AtomicBool::new(false);
@@ -137,7 +175,7 @@ def instrument(build, output):
     return replace(build, build_id=identity)
 
 
-def run_fixture(build, output, mode, turns, flags, *options, save_root=None, twitchy=None):
+def run_fixture(build, output, mode, turns, flags, *options, save_root=None, twitchy=None, glyph=None):
     env = {
         "PATH": os.environ["PATH"], "BORG_IMPL": "rust", "BORG_SHADOW": mode,
         "BORG_TRACK_R_VAULT_FIXTURE": "1", "RUN_TIMEOUT_SECONDS": "120",
@@ -146,6 +184,9 @@ def run_fixture(build, output, mode, turns, flags, *options, save_root=None, twi
     if twitchy:
         del env["BORG_TRACK_R_VAULT_FIXTURE"]
         env["BORG_TRACK_R_TWITCHY_FIXTURE"] = twitchy
+    if glyph:
+        del env["BORG_TRACK_R_VAULT_FIXTURE"]
+        env["BORG_TRACK_R_GLYPH_FIXTURE"] = glyph
     if save_root:
         env["SAVE_ROOT"] = str(save_root)
     subprocess.run([build.source / "harness/run.sh", output, "721", "0", "2",
@@ -191,7 +232,8 @@ def vault_control(builds, output, diff):
             raise ValueError(f"{arm}: expected one successful vault excavation from the common save")
         outcomes[label][arm] = "completion"
     vault = comparison(paths, builds, diff, output, outcomes, len(ARMS), ("excavation_plan",))
-    return twitchy_controls(builds, output / "twitchy", diff, origin, start, save_hash) and vault
+    twitchy = twitchy_controls(builds, output / "twitchy", diff, origin, start, save_hash)
+    return glyph_controls(builds, output / "glyph", diff) and twitchy and vault
 
 
 def twitchy_controls(builds, output, diff, origin, start, save_hash):
@@ -222,3 +264,42 @@ def twitchy_controls(builds, output, diff, origin, start, save_hash):
             outcomes[name][arm] = "completion"
     return comparison(paths, builds, diff, output, outcomes, len(ARMS) * 2, TWITCHY_COVERAGE,
                       required_effects=("twitchy_move", "twitchy_rest"))
+
+
+
+def glyph_controls(builds, output, diff):
+    output.mkdir()
+    origin = output / "origin"
+    start = run_fixture(builds["native"], origin, "off", 1000, "menu,living-save", "-make-fixture", "65",
+                        glyph="prepare")
+    if start["stop_reason"] != "fixture" or start["dead"] or start["depth"] != 65:
+        raise ValueError("glyph control did not create its living depth-65 fixture")
+    save_hash = sha(origin / "final.save")
+    (origin / "save-sha256.txt").write_text(save_hash + "\n")
+    paths, outcomes = {}, {}
+    for stage in ("center", "rim", "create"):
+        name = f"glyph-{stage}"
+        paths[name], outcomes[name] = {}, {}
+        for arm in ARMS:
+            directory = output / name / arm
+            paths[name][arm] = directory
+            result = run_fixture(
+                builds[arm], directory, "off" if arm == "native" else arm, 5000,
+                "menu,keep-load-rng,save=final.save,key-limit=20", "-exact-turns",
+                save_root=origin, glyph=stage,
+            )
+            if (result.get("loaded") is not True or result["loaded_turn"] != start["game_turns"]
+                    or result.get("exact_turns") is not True or result["stop_reason"] != "keys"
+                    or result["keys"] != 20
+                    or read_id(directory / "config.txt").get("save_sha256") != save_hash
+                    or (directory / "stderr.log").read_bytes().count(f"glyph-control-result: {stage} ".encode()) != 1):
+                raise ValueError(f"{arm}: the {stage} glyph fixture did not finish from the common save")
+            if arm != "native":
+                effects = [json.loads(line) for line in (directory / "track-r-effects.jsonl").read_text().splitlines()]
+                marker = "glyph_created" if stage == "create" else "glyph_flow"
+                if not any(event["event"] == marker and event.get("tracked", event.get("committed")) is True
+                           for event in effects):
+                    raise ValueError(f"{arm}: the {stage} glyph fixture did not reach its selected effect")
+            outcomes[name][arm] = "completion"
+    return comparison(paths, builds, diff, output, outcomes, len(ARMS) * 3, GLYPH_COVERAGE,
+                      required_effects=("glyph_created", "glyph_flow_commit"))

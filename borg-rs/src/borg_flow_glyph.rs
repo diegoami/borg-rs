@@ -25,6 +25,8 @@ use crate::borg_headers::borg_magic_h::GLYPH_OF_WARDING;
 use crate::headers::list_terrain_h::FEAT_FLOOR;
 use crate::headers::z_type_h::loc;
 use crate::state::BorgState;
+use crate::track_r::{self, effects::Effect};
+use crate::track_r::glyph_flow::{Center, Check, Method, Methods};
 use crate::{borg_flow, borg_flow_misc, borg_io, borg_item_use, borg_magic, engine};
 
 /// `GOAL_MISC` (borg-flow.h): the goal of a miscellaneous flow.
@@ -117,228 +119,149 @@ fn track_new_glyph(st: &mut BorgState) -> bool {
 ///
 /// The 24 grids around a grid are taken in `borg_ddx_ddd`/`borg_ddy_ddd`
 /// order.
+fn native_center_value(input: Center) -> i32 {
+    let floors = input.around.iter().filter(|&&(feat, glyph)| feat == FEAT_FLOOR as u8 || glyph).count();
+    if floors != 24 {
+        return -1;
+    }
+    let glyphs = input.around.iter().filter(|&&(_, glyph)| glyph).count() as i32;
+    let mut value = 100 + glyphs * 500 - input.cost;
+    if input.floor {
+        value += 3000;
+    }
+    if glyphs == 24 {
+        value += 5000;
+    }
+    if glyphs != 24 && input.glyph { -1 } else { value }
+}
+
+const NATIVE_GLYPH_METHODS: Methods = Methods([Method::Spell, Method::Scroll, Method::Activation]);
+
+fn create_glyph(st: &mut BorgState) -> bool {
+    st.glyph.glyph_x = 0;
+    st.glyph.glyph_y = 0;
+    if st.glyph.needs_new_sea {
+        st.glyph.center_y = st.borg.c.y as u8;
+        st.glyph.center_x = st.borg.c.x as u8;
+    }
+    st.glyph.needs_new_sea = false;
+
+    let note = format!("# Glyph Creating at ({},{})", st.borg.c.x, st.borg.c.y);
+    borg_io::borg_note(st, &note);
+    let scroll = st.item_val.sv_scroll_rune_of_protection;
+    let act = st.act.glyph;
+    let selected = track_r::glyph_methods(NATIVE_GLYPH_METHODS).0.into_iter().find(|method| match method {
+        Method::Spell => borg_magic::borg_spell_fail(st, GLYPH_OF_WARDING, 30),
+        Method::Scroll => borg_item_use::borg_read_scroll(st, scroll),
+        Method::Activation => borg_item_use::borg_activate_item(st, act),
+    });
+    if let Some(method) = selected {
+        let tracked = track_new_glyph(st);
+        track_r::observe(Effect::GlyphCreated { method, tracked });
+        tracked
+    } else {
+        false
+    }
+}
+
 pub fn borg_flow_glyph(st: &mut BorgState) -> bool {
     let mut b_x = st.borg.c.x;
     let mut b_y = st.borg.c.y;
     let mut b_v: i32 = -1;
 
     let center = loc { x: i32::from(st.glyph.center_x), y: i32::from(st.glyph.center_y) };
-    if (st.glyph.center_y == 0 && st.glyph.center_x == 0)
-        || engine::distance(st.borg.c, center) >= 50
-    {
+    let unset = center.x == 0 && center.y == 0;
+    let distance = if unset { 0 } else { engine::distance(st.borg.c, center) };
+    if track_r::glyph_flow_check(Check::NewSea { unset, distance }, unset || distance >= 50) {
         st.glyph.needs_new_sea = true;
     }
 
-    /* We have arrived */
-    if i32::from(st.glyph.glyph_x) == st.borg.c.x && i32::from(st.glyph.glyph_y) == st.borg.c.y {
-        /* Cancel */
-        st.glyph.glyph_x = 0;
-        st.glyph.glyph_y = 0;
-
-        /* Store the center of the glyphs */
-        if st.glyph.needs_new_sea {
-            st.glyph.center_y = st.borg.c.y as u8;
-            st.glyph.center_x = st.borg.c.x as u8;
-        }
-
-        st.glyph.needs_new_sea = false;
-
-        /* Take note */
-        let note = format!("# Glyph Creating at ({},{})", st.borg.c.x, st.borg.c.y);
-        borg_io::borg_note(st, &note);
-
-        /* Create the Glyph */
-        let scroll = st.item_val.sv_scroll_rune_of_protection;
-        let act = st.act.glyph;
-        if borg_magic::borg_spell_fail(st, GLYPH_OF_WARDING, 30)
-            || borg_item_use::borg_read_scroll(st, scroll)
-            || borg_item_use::borg_activate_item(st, act)
-        {
-            /* Success, unless the glyph was already known */
-            return track_new_glyph(st);
-        }
-
-        /* Nope */
-        return false;
+    let goal_x = i32::from(st.glyph.glyph_x);
+    let goal_y = i32::from(st.glyph.glyph_y);
+    if track_r::glyph_flow_check(
+        Check::Arrived { x: b_x, y: b_y, goal_x, goal_y },
+        goal_x == b_x && goal_y == b_y,
+    ) {
+        return create_glyph(st);
     }
 
-    // Reverse flow, not optimized: it starts at the borg's own grid (cost 0)
-    // and an optimized spread stops before reaching any other grid
-    // (better-borg-c milestone7 patch 0065, formerly local correction #345).
+    // A non-optimized reverse spread can reach grids past its zero-cost origin.
     borg_flow_misc::borg_flow_reverse(st, 250, false, false, false, -1, false);
 
     let needs_new_sea = st.glyph.needs_new_sea;
     let cx = i32::from(st.glyph.center_x);
     let cy = i32::from(st.glyph.center_y);
 
-    /* Scan the entire map */
     for y in 15..AUTO_MAX_Y - 15 {
         for x in 50..AUTO_MAX_X - 50 {
-            /* Acquire the grid */
             let here = *st.cave.grid(x, y);
-
-            /* Skip every non floor/glyph (C bug 29: only glyphed non-floors) */
-            if here.feat != FEAT_FLOOR as u8 && here.glyph {
+            let floor = here.feat == FEAT_FLOOR as u8;
+            let glyph = here.glyph;
+            if !track_r::glyph_flow_check(Check::Candidate { floor, glyph }, !(!floor && glyph)) {
                 continue;
             }
 
-            /* Acquire the cost */
             let cost = i32::from(st.flow.cost_at(y, x));
-
-            /* Skip grids that are really far away.  He probably
-             * won't be able to safely get there
-             */
-            if cost >= 75 {
+            if !track_r::glyph_flow_check(Check::Cost { cost }, cost < 75) {
                 continue;
             }
 
-            /* Extract adjacent locations to each considered grid */
             let around = ring(st, x, y);
-
-            /* Center Grid */
             if needs_new_sea {
-                let goal_glyph = 24;
-
-                /* Count Adjacent Flooors */
-                let floor = around
-                    .iter()
-                    .filter(|&&(feat, glyph)| feat == FEAT_FLOOR as u8 || glyph)
-                    .count();
-
-                /* Not a good location if not the center of the sea */
-                if floor != 24 {
-                    continue;
+                let input = Center { floor, glyph, cost, around };
+                let value = track_r::glyph_center(input, native_center_value(input));
+                if track_r::glyph_flow_check(
+                    Check::Prefer { value, best: b_v },
+                    value > 0 && !(b_v >= 0 && value < b_v),
+                ) {
+                    (b_v, b_x, b_y) = (value, x, y);
                 }
-
-                /* Count floors already glyphed */
-                let tmp_glyph = around.iter().filter(|&&(_, glyph)| glyph).count() as i32;
-
-                /* Tweak -- Reward certain floors, punish distance */
-                let mut v = 100 + (tmp_glyph * 500) - cost;
-                if here.feat == FEAT_FLOOR as u8 {
-                    v += 3000;
-                }
-
-                /* If this grid is surrounded by glyphs, select it */
-                if tmp_glyph == goal_glyph {
-                    v += 5000;
-                }
-
-                /* If this grid is already glyphed but not
-                 * surrounded by glyphs, then choose another.
-                 */
-                if tmp_glyph != goal_glyph && here.glyph {
-                    v = -1;
-                }
-
-                /* The grid is not searchable */
-                if v <= 0 {
-                    continue;
-                }
-
-                /* Track "best" grid */
-                if b_v >= 0 && v < b_v {
-                    continue;
-                }
-
-                /* Save the data */
-                b_v = v;
-                b_x = x;
-                b_y = y;
-            }
-            /* old center, making outlying glyphs, */
-            else {
-                /* (0126) C dropped the always-zero glyph count from this
-                 * score; the count was already 0 here. */
-
+            } else {
                 for i in 0..24 {
-                    /* Leave if this grid is not in good array */
                     let (dx, dy) = borg_flow::borg_ddxy_ddd(i);
-                    if cx + dx != x {
+                    let offset_matches = cx + dx == x && cy + dy == y;
+                    if !track_r::glyph_flow_check(
+                        Check::Existing { offset_matches, glyph }, offset_matches && !glyph,
+                    ) {
                         continue;
                     }
-                    if cy + dy != y {
-                        continue;
+                    let value = track_r::glyph_rim(cost, 500 - cost);
+                    if track_r::glyph_flow_check(
+                        Check::Prefer { value, best: b_v },
+                        value > 0 && !(b_v >= 0 && value < b_v),
+                    ) {
+                        (b_v, b_x, b_y) = (value, x, y);
                     }
-
-                    /* Already got a glyph on it */
-                    if here.glyph {
-                        continue;
-                    }
-
-                    /* Tweak -- Reward certain floors, punish distance */
-                    let v = 500 - cost;
-
-                    /* The grid is not searchable */
-                    if v <= 0 {
-                        continue;
-                    }
-
-                    /* Track "best" grid */
-                    if b_v >= 0 && v < b_v {
-                        continue;
-                    }
-
-                    /* Save the data */
-                    b_v = v;
-                    b_x = x;
-                    b_y = y;
                 }
             }
         }
     }
 
-    /* Is the sea around the old center complete? */
     if cy != 0 && cx != 0 {
-        let mut glyph = 0;
+        let mut glyphs = 0;
         for i in 0..24 {
-            /* Extract the location */
             let (dx, dy) = borg_flow::borg_ddxy_ddd(i);
-
-            /* Count the glyphs */
             if st.cave.grid(cx + dx, cy + dy).glyph {
-                glyph += 1;
+                glyphs += 1;
             }
-
-            /* Save the data */
-            if glyph == 24 {
-                b_v = 5000;
-                b_x = cx;
-                b_y = cy;
+            if track_r::glyph_flow_check(Check::Complete { glyphs }, glyphs == 24) {
+                (b_v, b_x, b_y) = (5000, cx, cy);
             }
         }
     }
 
-    /* Clear the flow codes */
     borg_flow::borg_flow_clear(st);
-
-    /* Nothing found */
     if b_v < 0 {
         return false;
     }
-
-    /* Memorize */
     st.glyph.glyph_x = b_x as u8;
     st.glyph.glyph_y = b_y as u8;
-
-    /* Enqueue the grid */
     borg_flow::borg_flow_enqueue_grid(st, b_y, b_x);
-
-    /* Spread the flow */
     borg_flow::borg_flow_spread(st, 250, true, false, false, -1, false);
-
-    /* Attempt to Commit the flow */
-    if !borg_flow::borg_flow_commit(st, c"Glyph", GOAL_MISC) {
-        return false;
-    }
-
-    /* Take one step */
-    if !borg_flow::borg_flow_old(st, GOAL_MISC) {
-        return false;
-    }
-
-    /* Success */
-    true
+    let committed = borg_flow::borg_flow_commit(st, c"Glyph", GOAL_MISC);
+    let moved = committed && borg_flow::borg_flow_old(st, GOAL_MISC);
+    track_r::observe(Effect::GlyphFlow { committed, moved });
+    moved
 }
 
 /// `borg_init_flow_glyph()`: 200 entries.

@@ -62,6 +62,7 @@ ENTRIES = (
     "recovery_flow_check", "recovery_flow_shapes", "recovery_flow_radius", "rest_safety_check",
     "secret_door_check", "secret_door_evidence", "secret_door_value", "secret_door_count",
     "twitchy_methods", "twitchy_draw", "twitchy_cell", "twitchy_move",
+    "glyph_flow_check", "glyph_center", "glyph_rim", "glyph_methods",
     "monster_dig_check", "monster_dig_sources", "monster_dig_placements", "monster_dig_rank", "monster_dig_range",
     "monster_aim_check", "monster_aim_sources", "monster_aim_offsets",
     "monster_pursuit_check", "monster_pursuit_stair", "monster_pursuit_hall_check", "monster_pursuit_hall_step",
@@ -85,7 +86,8 @@ SAVED_COVERAGE = frozenset({
     "secret_door_evidence", "secret_door_value", "secret_door_count",
 })
 TWITCHY_COVERAGE = ("twitchy_methods", "twitchy_draw", "twitchy_cell", "twitchy_move")
-OPTIONAL_DUNGEON_COVERAGE = frozenset({"money_rest", "money_movement", "excavation_plan", *TWITCHY_COVERAGE})
+GLYPH_COVERAGE = ("glyph_flow_check", "glyph_center", "glyph_rim", "glyph_methods")
+OPTIONAL_DUNGEON_COVERAGE = frozenset({"money_rest", "money_movement", "excavation_plan", *TWITCHY_COVERAGE, *GLYPH_COVERAGE})
 FORMULA_COVERAGE = frozenset({"formula_adjustments", "book_power"})
 MONEY_COVERAGE = frozenset({"money_rest", "money_movement"})
 ZOO_COVERAGE = frozenset({"back_away_tie", "town_departure", "stair_scumming", "bravery_fallback",
@@ -415,6 +417,7 @@ def effect_receipt(path, policy_calls):
                            "recovery_flow_attempt", "recovery_flow_commit",
                            "secret_door_flow_attempt", "secret_door_flow_commit", "secret_door_search",
                            "twitchy_direction", "twitchy_keys", "twitchy_rest", "twitchy_move",
+                           "glyph_created", "glyph_flow_attempt", "glyph_flow_commit",
                            "stair_prep_selected", "stair_prep_low_heroism",
                            "floor_item_flow", "floor_item_Collect", "floor_item_StairScum",
                            "buff_selected", *MAGIC_EFFECTS, "decurse_selection", *MAINTENANCE_EFFECTS, *ITEM_USE_EFFECTS, *CLEANUP_NOTES, "removal_trial", "disposal_trial", "disposal_Space", "disposal_Overweight",
@@ -466,6 +469,16 @@ def effect_receipt(path, policy_calls):
                         or not 0 <= before <= mask or raised != mask or restored != before):
                     raise ValueError(f"{path}: resistance projection did not restore its flags")
                 counts[kind] += 1
+            elif kind == "glyph_created":
+                if event["method"] not in ("Spell", "Scroll", "Activation") or event["tracked"] is not True:
+                    raise ValueError(f"{path}: glyph creation did not record its method and target")
+                counts[kind] += 1
+            elif kind == "glyph_flow":
+                committed, moved = (event[name] for name in ("committed", "moved"))
+                if type(committed) is not bool or type(moved) is not bool or (moved and not committed):
+                    raise ValueError(f"{path}: glyph flow executed out of order")
+                counts["glyph_flow_attempt"] += 1
+                counts["glyph_flow_commit"] += int(committed)
             elif kind == "twitchy_direction":
                 direction, remaining = event["direction"], event["remaining"]
                 if type(direction) is not int or direction not in range(10) or type(remaining) is not int or remaining not in range(21):

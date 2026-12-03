@@ -38,6 +38,8 @@ pub(crate) enum Effect {
     RecoveryDraw(i32),
     CombatHealingDraw(i32),
     AttackRoll { draw: i32, threshold: i32 },
+    GlyphCreated { method: super::glyph_flow::Method, tracked: bool },
+    GlyphFlow { committed: bool, moved: bool },
     TwitchyDirection { direction: i32, remaining: i32 },
     TwitchyKeys { action: super::twitchy::Move, queue_matches: bool },
     SecretDoorSearch { valid: bool },
@@ -107,6 +109,12 @@ impl Effect {
             }
             Self::AttackRoll { draw, threshold } => {
                 writeln!(out, "{{\"event\":\"attack_roll\",\"draw\":{draw},\"threshold\":{threshold}}}")
+            }
+            Self::GlyphCreated { method, tracked } => {
+                writeln!(out, "{{\"event\":\"glyph_created\",\"method\":\"{method:?}\",\"tracked\":{tracked}}}")
+            }
+            Self::GlyphFlow { committed, moved } => {
+                writeln!(out, "{{\"event\":\"glyph_flow\",\"committed\":{committed},\"moved\":{moved}}}")
             }
             Self::TwitchyDirection { direction, remaining } => {
                 writeln!(out, "{{\"event\":\"twitchy_direction\",\"direction\":{direction},\"remaining\":{remaining}}}")
