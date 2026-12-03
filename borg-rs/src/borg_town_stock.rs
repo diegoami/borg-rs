@@ -389,15 +389,19 @@ pub fn needs_served(st: &BorgState, item: &borg_item) -> Vec<Need> {
     use crate::headers::list_player_timed_h::{TMD_CONFUSED, TMD_POISONED};
     use crate::headers::list_tvals_h::{TV_FOOD, TV_LIGHT, TV_MUSHROOM, TV_POTION, TV_SCROLL};
 
+    use crate::track_r::town_ware::{NeedList, Needs};
     let v = &st.item_val;
     let tval = u32::from(item.tval);
     let sval = i32::from(item.sval);
     let mut out = Vec::new();
-    if tval == TV_SCROLL && sval == v.sv_scroll_satisfy_hunger {
+    let mut needs = Needs::default();
+    needs.hunger_scroll = tval == TV_SCROLL && sval == v.sv_scroll_satisfy_hunger;
+    if needs.hunger_scroll {
         out.push(Need::Food);
     }
-    if tval == TV_LIGHT && (item.timeout > 0 || crate::engine::flag_has(&item.flags,
-        crate::headers::list_object_flags_h::OF_NO_FUEL as i32)) {
+    needs.usable_light = tval == TV_LIGHT && (item.timeout > 0 || crate::engine::flag_has(&item.flags,
+        crate::headers::list_object_flags_h::OF_NO_FUEL as i32));
+    if needs.usable_light {
         out.push(Need::Light);
     }
     if tval == TV_FOOD || tval == TV_MUSHROOM {
@@ -424,28 +428,32 @@ pub fn needs_served(st: &BorgState, item: &borg_item) -> Vec<Need> {
             ]
             .contains(&sval)
         };
+        needs.harmful_food = harmful;
+        needs.nourishes = nourishes;
         if !harmful && nourishes {
             out.push(Need::Food);
         }
-        if !harmful && borg_obj_has_effect(item.kind, EF_CURE as i32, TMD_POISONED as i32) {
+        needs.food_cures_poison = !harmful && borg_obj_has_effect(item.kind, EF_CURE as i32, TMD_POISONED as i32);
+        if needs.food_cures_poison {
             out.push(Need::Poison);
         }
     }
     if tval == TV_POTION {
-        if sval == v.sv_potion_cure_light
+        needs.healing_potion = sval == v.sv_potion_cure_light
             || sval == v.sv_potion_cure_serious
             || sval == v.sv_potion_cure_critical
             || sval == v.sv_potion_healing
             || sval == v.sv_potion_star_healing
-            || sval == v.sv_potion_life
-        {
+            || sval == v.sv_potion_life;
+        if needs.healing_potion {
             out.push(Need::Healing);
         }
-        if [v.sv_potion_cure_poison, v.sv_potion_cure_critical, v.sv_potion_healing, v.sv_potion_star_healing, v.sv_potion_life].contains(&sval) {
+        needs.potion_cures_poison = [v.sv_potion_cure_poison, v.sv_potion_cure_critical, v.sv_potion_healing, v.sv_potion_star_healing, v.sv_potion_life].contains(&sval);
+        if needs.potion_cures_poison {
             out.push(Need::Poison);
         }
     }
-    out
+    crate::track_r::town_ware_needs(needs, NeedList(out)).0
 }
 
 #[cfg(test)]

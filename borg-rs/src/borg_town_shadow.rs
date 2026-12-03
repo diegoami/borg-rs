@@ -47,35 +47,46 @@ fn need_index(need: Need) -> i8 {
 /// table, as far as the needs that are priced today go (see the module
 /// doc). `(-1, 0)` for a ware that serves none of them.
 fn ware_role(st: &BorgState, item: &borg_item) -> (i8, i64) {
+    use crate::track_r::town_ware::{HealingPotion, Reduction, Role};
+    let priced = |role, native| {
+        let Reduction(need, units) = crate::track_r::town_ware_reduction(role, UNIT, native);
+        (need.map_or(-1, need_index), units)
+    };
     use crate::borg_town_utility::UNIT;
     use crate::headers::list_tvals_h::{TV_FOOD, TV_POTION};
     let hp = i64::from(st.borg.tr(crate::borg_headers::borg_trait_h::BI_MAXHP)).max(1);
     if u32::from(item.tval) == TV_POTION {
         let v = &st.item_val;
         let sval = i32::from(item.sval);
-        let heal = if sval == v.sv_potion_cure_light { 20 }
-            else if sval == v.sv_potion_cure_serious { 40 }
-            else if sval == v.sv_potion_cure_critical { 60 }
-            else if sval == v.sv_potion_healing { 300 }
-            else if sval == v.sv_potion_star_healing { 1200 }
-            else if sval == v.sv_potion_life { hp }
-            else { 0 };
-        if heal > 0 { return (need_index(Need::Healing), heal.min(hp) * UNIT); }
+        let potion = [
+            (v.sv_potion_cure_light, HealingPotion::Light, 20),
+            (v.sv_potion_cure_serious, HealingPotion::Serious, 40),
+            (v.sv_potion_cure_critical, HealingPotion::Critical, 60),
+            (v.sv_potion_healing, HealingPotion::Healing, 300),
+            (v.sv_potion_star_healing, HealingPotion::StarHealing, 1200),
+            (v.sv_potion_life, HealingPotion::Life, hp),
+        ].into_iter().find(|&(subtype, _, _)| sval == subtype);
+        if let Some((_, potion, heal)) = potion {
+            return priced(
+                Role::Healing { potion, maximum_hp: hp },
+                Reduction(Some(Need::Healing), heal.min(hp) * UNIT),
+            );
+        }
     }
 
     use crate::headers::list_tvals_h::{TV_LIGHT, TV_SCROLL};
     let tval = u32::from(item.tval);
     if tval == TV_LIGHT {
-        return (need_index(Need::Light), UNIT);
+        return priced(Role::Standard(Need::Light), Reduction(Some(Need::Light), UNIT));
     }
     if tval == TV_SCROLL && i32::from(item.sval) == st.item_val.sv_scroll_phase_door {
-        return (need_index(Need::Escape), UNIT);
+        return priced(Role::Standard(Need::Escape), Reduction(Some(Need::Escape), UNIT));
     }
     if tval == TV_SCROLL && i32::from(item.sval) == st.item_val.sv_scroll_word_of_recall {
-        return (need_index(Need::Trip), UNIT);
+        return priced(Role::Standard(Need::Trip), Reduction(Some(Need::Trip), UNIT));
     }
     if tval == TV_SCROLL && i32::from(item.sval) == st.item_val.sv_scroll_satisfy_hunger {
-        return (need_index(Need::Food), UNIT);
+        return priced(Role::Standard(Need::Food), Reduction(Some(Need::Food), UNIT));
     }
     // The urgent needs' classification already mirrors borg_trait's counting
     // of food, cures and poison cures; its first need is the ware's.
@@ -84,9 +95,10 @@ fn ware_role(st: &BorgState, item: &borg_item) -> (i8, i64) {
             let low_food = tval == TV_FOOD && [st.item_val.sv_food_apple,
                 st.item_val.sv_food_handful, st.item_val.sv_food_slime_mold,
                 st.item_val.sv_food_pint, st.item_val.sv_food_sip].contains(&i32::from(item.sval));
-            (need_index(n), if n == Need::Food && low_food { UNIT / 3 } else { UNIT })
+            let role = if low_food { Role::Snack(n) } else { Role::Standard(n) };
+            priced(role, Reduction(Some(n), if n == Need::Food && low_food { UNIT / 3 } else { UNIT }))
         },
-        None => (-1, 0),
+        None => priced(Role::Unpriced, Reduction(None, 0)),
     }
 }
 
