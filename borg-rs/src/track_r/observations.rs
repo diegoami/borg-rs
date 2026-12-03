@@ -595,3 +595,24 @@ fn player_observations_preserve_exact_food_and_recall_thresholds() {
     assert_eq!(observed_recall(2000, 4), None);
     assert_eq!(observed_recall(2000, 0), Some(0));
 }
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum WareRead {
+    Home,
+    LegacyStore,
+    PublicQuote,
+}
+
+impl WareRead {
+    pub(crate) fn observe(home: bool, live_town: bool) -> Self {
+        match (home, live_town) {
+            (true, _) => Self::Home,
+            (false, false) => Self::LegacyStore,
+            (false, true) => Self::PublicQuote,
+        }
+    }
+
+    pub(crate) fn in_store(self) -> bool {
+        self != Self::Home
+    }
+}

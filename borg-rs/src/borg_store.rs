@@ -228,9 +228,11 @@ pub(crate) fn observe_trade_command(
 
 /// Cheat the "Store" screen
 pub fn borg_notice_store(st: &mut BorgState) {
+    use crate::track_r::observations::WareRead;
     let live = crate::borg_town_live::active(st);
     // Scan each store
     for store_num in 0..usize::from(engine::z_info().store_max) {
+        let read = WareRead::observe(store_num == BORG_HOME, live);
         // The store's wares and the two tables the analyzer reads are
         // borrowed as separate fields of the state, next to the access
         // token the store objects borrow (docs/SELF-REVIEW.md L4).
@@ -256,15 +258,16 @@ pub fn borg_notice_store(st: &mut BorgState) {
                 crate::borg_item::NoteOrigin::Ware { shop: store_num as u8, slot: slot as u8 },
                 o_ptr.into(),
                 &buf,
-                store_num != BORG_HOME,
+                read.in_store(),
                 act,
                 item_val,
             );
 
             // Save the declared cost
-            store.shops[store_num].ware[slot].cost = if live && store_num != BORG_HOME {
-                o_ptr.purchase_quote(store_num)
-            } else { borg_price_item(o_ptr, false, 1, store_num as i32) };
+            store.shops[store_num].ware[slot].cost = match read {
+                WareRead::PublicQuote => o_ptr.purchase_quote(store_num),
+                WareRead::Home | WareRead::LegacyStore => borg_price_item(o_ptr, false, 1, store_num as i32),
+            };
         }
 
         // save a backup copy of the store.  This list should never change

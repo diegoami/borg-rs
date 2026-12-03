@@ -20,6 +20,7 @@ temporary trial mutations, and committed game changes.
 | `borg_update::count_live_uniques` | Observe death, questor, seasonal and shape exclusions without moving the race queries. Preserve observation-order first race and the donor's shallowest-depth selection, including its unsorted fourth entry. |
 | `borg_trait::borg_notice_player` | Read the player snapshot and food thresholds before timed flags. Observe nutrition, restoration and Recall without changing the original conditional timed queries. |
 | `borg_inventory.rs`, `borg_item.rs`, `borg_item_id.rs` | Read equipment before pack and quiver. Preserve the occupied pack extent and the distinctions among seen, aware, known and fully identified objects and runes. The old inventory trial callers keep their read timing. |
+| `borg_store::borg_notice_store` | Observe stores and wares in slot order. Keep home item knowledge separate from store knowledge, preserve the selected public or legacy price observation, and duplicate the finished snapshot into the trial baseline. |
 
 ## Validation
 
@@ -27,7 +28,7 @@ The uninstrumented replay uses the existing fresh and saved gates. The
 additional `harness/track-r/observation_world.py` comparison applies the
 same test hook to separate copies of the verified donor and candidate.
 It records the update order and hashes ordered grid, monster, object,
-inventory, detection, unique and player observations. Each mode must also match
+inventory, detection, unique, player and shop observations. Each mode must also match
 the raw key, state and message streams. Its receipt records both source
 pins, Angband, the instrumentation hash, and the exact living save.
 

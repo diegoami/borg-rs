@@ -62,8 +62,13 @@ fn track_r_world_trace(st: &BorgState) {
         BI_ISFULL, BI_ISGORGED, BI_ISBLIND, BI_ISCONFUSED, BI_ISAFRAID, BI_ISPOISONED,
         BI_ISCUT, BI_ISSTUN, BI_ISHEAVYSTUN, BI_ISIMAGE, BI_ISSTUDY, BI_ISPARALYZED, BI_ISFORGET,
     ].into_iter().map(|id| i64::from(st.borg.tr(id))).chain([i64::from(st.borg.goal.recalling)]));
+    let shops = fingerprint(st.store.shops.iter().flat_map(|shop| shop.ware.iter().flat_map(|item| [
+        i64::from(item.kind), i64::from(item.iqty), i64::from(item.tval),
+        i64::from(item.sval), i64::from(item.cost), i64::from(item.aware),
+        i64::from(item.flavour_aware), i64::from(item.needs_ident),
+    ])));
     eprintln!(
-        "track-r-world {} {} {} {} {} {} {} {} {grids:016x} {monsters:016x} {objects:016x} {inventory:016x} {detections:016x} {uniques:016x} {player:016x}",
+        "track-r-world {} {} {} {} {} {} {} {} {grids:016x} {monsters:016x} {objects:016x} {inventory:016x} {detections:016x} {uniques:016x} {player:016x} {shops:016x}",
         st.borg.time.now, st.borg.tr(BI_CDEPTH), st.borg.c.x, st.borg.c.y,
         width, height, st.core.w_x, st.core.w_y,
     );
