@@ -64,7 +64,8 @@ use crate::headers::list_terrain_h::{
 };
 use crate::headers::z_type_h::loc;
 use crate::state::BorgState;
-use crate::track_r::{self, effects::Effect};
+use crate::track_r::{self, effects::{Effect, OrderedPairs}};
+use crate::track_r::shoot_scoot::Check as ShootScootCheck;
 use crate::track_r::monster_pursuit::{Check, HallCheck, HallState, HallStep};
 use crate::track_r::monster_aim::{Check as AimCheck, Offsets, Source as AimSource, Sources};
 use crate::track_r::monster_dig::{
@@ -2572,54 +2573,43 @@ pub fn borg_near_monster_type(st: &mut BorgState, dist: i32) {
 pub fn borg_shoot_scoot_safe(st: &mut BorgState, emergency: i32, turns: i32, b_p: i32) -> bool {
     let dis = 10;
     let min = dis / 2;
-
-    let mut adjacent_monster = false;
-
-    // no need if high level in town
-    if st.borg.tr(BI_CLEVEL) >= 8 && st.borg.tr(BI_CDEPTH) == 0 {
+    let level = st.borg.tr(BI_CLEVEL);
+    let depth = st.borg.tr(BI_CDEPTH);
+    let phase = st.borg.tr(BI_APHASE);
+    let light = st.borg.tr(BI_LIGHT);
+    let available = !(level >= 8 && depth == 0) && phase != 0 && light != 0;
+    if !track_r::shoot_scoot_check(ShootScootCheck::Available { level, depth, phase, light }, available) {
         return false;
     }
 
-    // must have the ability
-    if st.borg.tr(BI_APHASE) == 0 {
-        return false;
-    }
-
-    // Not if No Light
-    if st.borg.tr(BI_LIGHT) == 0 {
-        return false;
-    }
-
-    // Cheat the floor grid. Not if in a vault since it throws us out of
-    // the vault
+    // Phase door can throw us out of the vault.
     if engine::square_isvault(st.borg.c.x, st.borg.c.y) {
         return false;
     }
 
-    // *** Need Missiles or cheap spells ***
-
-    // classes that are mainly spellcaster
-    if borg_primarily_caster() {
-        // Low mana
-        if st.borg.tr(BI_CLEVEL) >= 45 && st.borg.tr(BI_CURSP) < 15 {
-            return false;
-        }
-
-        // Low mana, low level, generally OK
-        if st.borg.tr(BI_CLEVEL) < 45 && st.borg.tr(BI_CURSP) < 5 {
-            return false;
-        }
+    let caster = borg_primarily_caster();
+    let mana = st.borg.tr(BI_CURSP);
+    let missiles = st.borg.tr(BI_AMISSILES);
+    let supplies = if caster {
+        !((level >= 45 && mana < 15) || (level < 45 && mana < 5))
     } else {
-        // Other classes need some missiles
-        if st.borg.tr(BI_AMISSILES) < 5 || st.borg.tr(BI_CLEVEL) >= 45 {
-            return false;
-        }
+        !(missiles < 5 || level >= 45)
+    };
+    if !track_r::shoot_scoot_check(ShootScootCheck::Supplies { level, mana, missiles, caster }, supplies) {
+        return false;
     }
 
     // Not if I am in a safe spot for killing special monsters
-    if st.borg.morgoth_position || st.borg.status.anti_summon {
+    let morgoth = st.borg.morgoth_position;
+    let anti_summon = st.borg.status.anti_summon;
+    if !track_r::shoot_scoot_check(
+        ShootScootCheck::Position { morgoth, anti_summon },
+        !(morgoth || anti_summon),
+    ) {
         return false;
     }
+
+    let mut adjacent_monster = false;
 
     // scan the adjacent grids for an awake monster
     for i in 0..8 {
@@ -2632,13 +2622,14 @@ pub fn borg_shoot_scoot_safe(st: &mut BorgState, emergency: i32, turns: i32, b_p
         let kill = st.kills.kills[usize::from(ag_kill)];
         let r = usize::from(kill.r_idx);
 
-        // If a qualifying monster is adjacent to me.
-        if (ag_kill != 0 && kill.awake)
+        let awake = ag_kill != 0 && kill.awake;
+        let mobile = awake
             && !rf_has(kill.r_idx, RF_NEVER_MOVE)
             && !rf_has(kill.r_idx, RF_PASS_WALL)
-            && !rf_has(kill.r_idx, RF_KILL_WALL)
-            && i32::from(kill.power) >= st.borg.tr(BI_CLEVEL)
-        {
+            && !rf_has(kill.r_idx, RF_KILL_WALL);
+        let power = i32::from(kill.power);
+        let target = mobile && power >= level;
+        if track_r::shoot_scoot_check(ShootScootCheck::Target { awake, mobile, power, level }, target) {
             // Spell casters shoot at everything.
             // All other borgs need to make sure he would shoot. The
             // criteria are exactly the same as the list in
@@ -2646,15 +2637,22 @@ pub fn borg_shoot_scoot_safe(st: &mut BorgState, emergency: i32, turns: i32, b_p
             if borg_spell_okay(st, MAGIC_MISSILE)
                 || borg_spell_okay(st, ORB_OF_DRAINING)
                 || borg_spell_okay(st, NETHER_BOLT)
-                || borg_danger_one_kill(
-                    st,
-                    kill.pos.y,
-                    kill.pos.x,
-                    1,
-                    i32::from(ag_kill),
-                    true,
-                    false,
-                ) > i32::from(st.borg.avoidance) * 3 / 10
+                || {
+                    let danger = borg_danger_one_kill(
+                        st,
+                        kill.pos.y,
+                        kill.pos.x,
+                        1,
+                        i32::from(ag_kill),
+                        true,
+                        false,
+                    );
+                    let avoidance = i32::from(st.borg.avoidance);
+                    track_r::shoot_scoot_check(
+                        ShootScootCheck::Threat { danger, avoidance },
+                        danger > avoidance * 3 / 10,
+                    )
+                }
                 || ((!engine::race(r).friends.is_null()
                     || !engine::race(r).friends_base.is_null()) // monster has friends
                     && i32::from(kill.level) >= st.borg.tr(BI_CLEVEL) - 5) // close levels
@@ -2675,6 +2673,7 @@ pub fn borg_shoot_scoot_safe(st: &mut BorgState, emergency: i32, turns: i32, b_p
     }
 
     // Simulate 100 attempts
+    let mut draws = track_r::observing().then(OrderedPairs::new);
     let mut n = 0;
     for _k in 0..100 {
         let mut x = 0;
@@ -2687,39 +2686,35 @@ pub fn borg_shoot_scoot_safe(st: &mut BorgState, emergency: i32, turns: i32, b_p
             loop {
                 y = st.borg.c.y + engine::randint0((1 + dis + dis) as u32) - dis;
                 x = st.borg.c.x + engine::randint0((1 + dis + dis) as u32) - dis;
-                let d = engine::distance(st.borg.c, loc { x, y });
-                if d >= min && d <= dis {
+                if let Some(draws) = &mut draws {
+                    draws.record(y, x);
+                }
+                let distance = engine::distance(st.borg.c, loc { x, y });
+                if track_r::shoot_scoot_check(
+                    ShootScootCheck::LandsInRange { distance },
+                    distance >= min && distance <= dis,
+                ) {
                     break;
                 }
             }
 
             // Ignore illegal locations
-            if y <= 0 || y >= AUTO_MAX_Y - 2 {
-                i += 1;
-                continue;
-            }
-            if x <= 0 || x >= AUTO_MAX_X - 2 {
-                i += 1;
-                continue;
-            }
-
-            // Access
-            let ag = st.cave.grid(x, y);
-
-            // Skip unknown grids
-            if u32::from(ag.feat) == FEAT_NONE {
+            let outside = y <= 0 || y >= AUTO_MAX_Y - 2 || x <= 0 || x >= AUTO_MAX_X - 2;
+            if !track_r::shoot_scoot_check(
+                ShootScootCheck::InsideMap { x, y, width: AUTO_MAX_X, height: AUTO_MAX_Y },
+                !outside,
+            ) {
                 i += 1;
                 continue;
             }
 
-            // Skip walls
-            if !borg_cave_floor_bold(st, y, x) {
-                i += 1;
-                continue;
-            }
-
-            // Skip monsters
-            if st.cave.grid(x, y).kill != 0 {
+            let known = u32::from(st.cave.grid(x, y).feat) != FEAT_NONE;
+            let floor = known && borg_cave_floor_bold(st, y, x);
+            let empty = floor && st.cave.grid(x, y).kill == 0;
+            if !track_r::shoot_scoot_check(
+                ShootScootCheck::Floor { known, floor, empty },
+                empty,
+            ) {
                 i += 1;
                 continue;
             }
@@ -2736,10 +2731,13 @@ pub fn borg_shoot_scoot_safe(st: &mut BorgState, emergency: i32, turns: i32, b_p
         }
 
         // Examine danger of that grid
-        let p = borg_danger(st, y, x, turns, true, false);
+        let danger = borg_danger(st, y, x, turns, true, false);
 
         // if more scary than my current one, do not allow jumps at all
-        if p > b_p {
+        if !track_r::shoot_scoot_check(
+            ShootScootCheck::LandingDanger { danger, current_danger: b_p },
+            danger <= b_p,
+        ) {
             n += 1;
             continue;
         }
@@ -2760,16 +2758,16 @@ pub fn borg_shoot_scoot_safe(st: &mut BorgState, emergency: i32, turns: i32, b_p
         }
     }
 
-    // Too much danger: in an emergency try with extra danger allowed
-    if n > emergency {
-        note(st, &[format!("# No Shoot'N'Scoot. scary squares: {}/100", n).as_bytes()]);
-        return false;
-    } else {
-        note(st, &[format!("# Safe to Shoot'N'Scoot. scary squares: {}/100", n).as_bytes()]);
+    if let Some(draws) = draws {
+        track_r::observe(Effect::ShootScootDraws { draws, scary: n });
     }
-
-    // Okay
-    true
+    let safe = track_r::shoot_scoot_check(
+        ShootScootCheck::Safe { scary: n, tolerance: emergency },
+        n <= emergency,
+    );
+    let result = if safe { "# Safe to Shoot'N'Scoot." } else { "# No Shoot'N'Scoot." };
+    note(st, &[format!("{result} scary squares: {n}/100").as_bytes()]);
+    safe
 }
 
 /// Create a kill at the given location (`borg_create_kill`)

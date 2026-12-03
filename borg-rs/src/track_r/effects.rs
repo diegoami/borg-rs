@@ -93,6 +93,7 @@ pub(crate) enum Effect {
     BeginCautionGoal { goal: CautionGoal, active: bool },
     CautionGoal { goal: CautionGoal, effect: GoalEffect },
     StairChoice { rule: StairRule, change: StairChange },
+    ShootScootDraws { draws: OrderedPairs, scary: i32 },
     Landing { distance: i32, scary: i32, draws: OrderedPairs },
     Rest { kind: RestKind, effect: RestEffect },
     Desperate(bool),
@@ -315,6 +316,13 @@ impl Effect {
             }
             Self::StairChoice { rule, change } => {
                 writeln!(out, "{{\"event\":\"stair_choice\",\"rule\":\"{rule:?}\",\"change\":{change}}}")
+            }
+            Self::ShootScootDraws { draws, scary } => {
+                writeln!(
+                    out,
+                    "{{\"event\":\"shoot_scoot_draws\",\"scary\":{scary},\"pairs\":{},\"checksum\":\"{:016x}\"}}",
+                    draws.pairs, draws.checksum
+                )
             }
             Self::Landing { distance, scary, draws } => {
                 writeln!(

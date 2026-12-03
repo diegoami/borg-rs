@@ -63,7 +63,7 @@ ENTRIES = (
     "secret_door_check", "secret_door_evidence", "secret_door_value", "secret_door_count",
     "twitchy_methods", "twitchy_draw", "twitchy_cell", "twitchy_move",
     "glyph_flow_check", "glyph_center", "glyph_rim", "glyph_methods",
-    "local_direction", "local_shop_entry",
+    "local_direction", "local_shop_entry", "shoot_scoot_check",
     "monster_dig_check", "monster_dig_sources", "monster_dig_placements", "monster_dig_rank", "monster_dig_range",
     "monster_aim_check", "monster_aim_sources", "monster_aim_offsets",
     "monster_pursuit_check", "monster_pursuit_stair", "monster_pursuit_hall_check", "monster_pursuit_hall_step",
@@ -84,7 +84,7 @@ SAVED_COVERAGE = frozenset({
     "monster_aim_sources", "monster_aim_offsets",
     "monster_dig_sources", "monster_dig_placements", "monster_dig_rank", "monster_dig_range",
     "dark_clumsy", "terrain_flow_rock", "terrain_flow_plan", "recovery_flow_shapes", "recovery_flow_radius",
-    "secret_door_evidence", "secret_door_value", "secret_door_count", "local_shop_entry",
+    "secret_door_evidence", "secret_door_value", "secret_door_count", "local_shop_entry", "shoot_scoot_check",
 })
 TWITCHY_COVERAGE = ("twitchy_methods", "twitchy_draw", "twitchy_cell", "twitchy_move")
 GLYPH_COVERAGE = ("glyph_flow_check", "glyph_center", "glyph_rim", "glyph_methods")
@@ -118,7 +118,7 @@ MAINTENANCE_EFFECTS = ("maintenance_Identify", "maintenance_Armour", "maintenanc
                        "maintenance_Damage", "maintenance_Brand")
 MAGIC_EFFECTS = ("magic_study_explicit", "magic_study_random", "magic_test_prompt", "magic_test_SelfTarget")
 FLOOR_FLOW_NOTES = {"Collect": b"# Flowing toward item at cost ", "StairScum": b"# Flowing toward Scum item at cost "}
-SAVED_EFFECTS = ("shop_reentry", "secret_door_flow_commit", "secret_door_search", "recovery_flow_commit", "terrain_flow_Vein", "terrain_flow_Vault", "dark_flow_commit", "monster_dig_corridor", "monster_aim_flow", "monster_pursuit_flow", "floor_item_Collect", "floor_item_StairScum", "buff_selected", *MAGIC_EFFECTS, "decurse_selection", "maintenance_Identify", "maintenance_Armour", *ITEM_USE_EFFECTS, *CLEANUP_NOTES, "removal_trial", "junk_trial", "junk_command", "disposal_trial",
+SAVED_EFFECTS = ("shoot_scoot_draws", "shop_reentry", "secret_door_flow_commit", "secret_door_search", "recovery_flow_commit", "terrain_flow_Vein", "terrain_flow_Vault", "dark_flow_commit", "monster_dig_corridor", "monster_aim_flow", "monster_pursuit_flow", "floor_item_Collect", "floor_item_StairScum", "buff_selected", *MAGIC_EFFECTS, "decurse_selection", "maintenance_Identify", "maintenance_Armour", *ITEM_USE_EFFECTS, *CLEANUP_NOTES, "removal_trial", "junk_trial", "junk_command", "disposal_trial",
                  "disposal_Space", "disposal_Overweight_consume", "disposal_Overweight_drop", "clear_combat_waiting", "wear_trial", "wear_command", "flow_tie_draw", "flow_cache_reset", "recall_wait",
                  "trade_Buy", "trade_Sell", "trade_TakeFromHome", "trade_DepositAtHome",
                  "command_Buy", "command_Sell", "command_TakeFromHome", "command_DepositAtHome",
@@ -400,7 +400,7 @@ def navigation_observation(event, counts, path):
 
 
 def effect_receipt(path, policy_calls):
-    counts = dict.fromkeys(("recovery_draw", "combat_healing_draw", "attack_roll", "landing_draws", "healing_rest", "mana_rest", "rod_rest",
+    counts = dict.fromkeys(("recovery_draw", "combat_healing_draw", "attack_roll", "landing_draws", "shoot_scoot_draws", "healing_rest", "mana_rest", "rod_rest",
                            "stair_succeeded", "stair_failed", "caution_move", "caution_goal", "caution_response",
                            "critical_escape", "critical_phase", "standard_escape", "emergency_escape",
                            "emergency_kept_mana", "active_cures",
@@ -717,6 +717,13 @@ def effect_receipt(path, policy_calls):
                         or move[0]["step"] != move[2]["step"]):
                     raise ValueError(f"{path}: invalid caution movement effect order")
                 counts[kind] += 1
+            elif kind == "shoot_scoot_draws":
+                pairs, checksum, scary = event["pairs"], event["checksum"], event["scary"]
+                if (type(pairs) is not int or pairs < 100
+                        or type(scary) is not int or not 0 <= scary <= 800
+                        or not valid_fingerprint(checksum)):
+                    raise ValueError(f"{path}: invalid shoot-and-scoot draws")
+                counts[kind] += 1
             elif kind == "landing_draws":
                 pairs, checksum, scary = event["pairs"], event["checksum"], event["scary"]
                 if (event["distance"] not in (10, 100) or type(pairs) is not int or pairs < 100
@@ -816,6 +823,12 @@ def comparison(paths, builds, diff, output, outcomes, planned_cells, required_en
                     effects = effect_receipt(directory / EFFECTS_LOG, counts)
                     if {"junk_command", "removal_trial", "recharge_staff", "maintenance_Identify", "buff_selected", "floor_item_Collect", "stair_prep_selected", "monster_pursuit_flow", "monster_aim_flow", "monster_dig_corridor", "dark_flow_commit", "terrain_flow_Vein", "terrain_flow_Vault", "recovery_flow_commit", "secret_door_flow_commit", "secret_door_search", "shop_reentry"}.intersection(required_effects):
                         messages = (directory / "messages.log").read_bytes()
+                    if "shoot_scoot_draws" in required_effects:
+                        notes = (directory / "messages.log").read_bytes().splitlines()
+                        simulations = sum(b"Shoot'N'Scoot. scary squares: " in line
+                                          for line in notes if not line.startswith(b"0 0 "))
+                        if simulations != effects["counts"]["shoot_scoot_draws"]:
+                            raise ValueError(f"{directory}: expected one receipt for each shoot-and-scoot result")
                     if "junk_command" in required_effects:
                         if messages.count(b"# Dropping junk ") != effects["counts"]["junk_command"]:
                             raise ValueError(f"{directory}: expected one queue for each selected junk drop")
