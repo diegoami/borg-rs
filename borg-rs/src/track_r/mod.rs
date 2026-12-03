@@ -13,6 +13,7 @@ pub(crate) mod combat;
 pub(crate) mod physical_defence;
 pub(crate) mod resistance_defence;
 pub(crate) mod spell_attack;
+pub(crate) mod device_attack;
 pub(crate) mod departure;
 pub(crate) mod dungeon;
 pub(crate) mod dungeon_checks;
@@ -206,6 +207,8 @@ enum Entry {
     SpellAttackCheck,
     SpellAttackProfile,
     SpellAttackFailure,
+    DeviceAttackCheck,
+    DeviceAttackScore,
     PhysicalBuffResult,
     PhysicalBerserkOrder,
     MeleeScore,
@@ -494,6 +497,8 @@ const ENTRIES: &[Entry] = &[
     Entry::SpellAttackCheck,
     Entry::SpellAttackProfile,
     Entry::SpellAttackFailure,
+    Entry::DeviceAttackCheck,
+    Entry::DeviceAttackScore,
     Entry::PhysicalBuffResult,
     Entry::PhysicalBerserkOrder,
     Entry::MeleeScore,
@@ -784,6 +789,8 @@ impl Entry {
             Self::SpellAttackCheck => "spell_attack_check",
             Self::SpellAttackProfile => "spell_attack_profile",
             Self::SpellAttackFailure => "spell_attack_failure",
+            Self::DeviceAttackCheck => "device_attack_check",
+            Self::DeviceAttackScore => "device_attack_score",
             Self::PhysicalBuffResult => "physical_buff_result",
             Self::PhysicalBerserkOrder => "physical_berserk_order",
             Self::MeleeScore => "melee_score",
@@ -2924,4 +2931,12 @@ pub(crate) fn spell_attack_profile(caster: spell_attack::Caster, native: spell_a
 
 pub(crate) fn spell_attack_failure(unique: bool, native: i32) -> i32 {
     decide(Entry::SpellAttackFailure, native, || spell_attack::failure(unique), || unique.to_string())
+}
+
+pub(crate) fn device_attack_check(input: device_attack::Check, native: bool) -> bool {
+    decide(Entry::DeviceAttackCheck, native, || input.matches(), || format!("\"{input:?}\""))
+}
+
+pub(crate) fn device_attack_score(input: device_attack::Score, native: i32) -> i32 {
+    decide(Entry::DeviceAttackScore, native, || input.adjusted(), || format!("\"{input:?}\""))
 }
