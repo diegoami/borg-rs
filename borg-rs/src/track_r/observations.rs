@@ -475,6 +475,8 @@ fn unique_observations_preserve_first_depths_and_the_unsorted_fourth() {
     observation.record(3);
     assert_eq!(observation.hunted_depth(), 60);
     observation.record(55);
+    assert_eq!(observation.hunted_depth(), 55);
+    observation.record(28);
     assert_eq!(observation.hunted_depth(), 54);
-    assert_eq!(observation.count, 5);
+    assert_eq!(observation.count, 6);
 }
