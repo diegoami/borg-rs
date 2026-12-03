@@ -7,6 +7,7 @@ use std::io::{self, BufWriter, Write};
 use std::path::Path;
 use std::sync::{Mutex, OnceLock};
 
+pub(crate) mod observations;
 pub(crate) mod assessment;
 pub(crate) mod caution;
 pub(crate) mod combat;

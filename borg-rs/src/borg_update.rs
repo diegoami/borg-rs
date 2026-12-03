@@ -1232,13 +1232,14 @@ fn locate(st: &mut BorgState, what: &[u8], c: loc, r: i32, i: i32, used: i16) ->
 
 /// One tracking pass over the wanks (`Pass 1` .. `Pass 5` of
 /// `borg_update`), from the last to the first: `observe` is tried on the
-/// monster (`kill`) or object part of each wank; an entry with neither
+/// monster or object part of each wank; an entry with neither
 /// left is replaced by the last one.
 fn track_wanks(
     st: &mut BorgState,
-    kill: bool,
+    pass: crate::track_r::observations::ScreenMatch,
     mut observe: impl FnMut(&mut BorgState, BorgWank) -> bool,
 ) {
+    let kill = pass.is_monster();
     let mut i = st.update.wank_num - 1;
     while i >= 0 {
         let wank = st.update.wanks[idx(i)];
@@ -1273,27 +1274,22 @@ pub fn borg_update(st: &mut BorgState) {
     let mut floor_grid = 0;
     let mut floor_glyphed = 0;
 
-    // *** cheat the panel information ***
-    let g = engine::term_geometry();
-    st.core.w_y = g.offset_y;
-    st.core.w_x = g.offset_x;
+    use crate::track_r::observations::{CaveExtent, PanelOffsets, SCREEN_MATCH_ORDER, ScreenMatch, panels_along};
 
-    // get the current panel count
-    let (width, height) = engine::cave_size();
+    let panel = PanelOffsets::current();
+    st.core.w_y = panel.y;
+    st.core.w_x = panel.x;
+
+    let cave = CaveExtent::read();
+    let (width, height) = (cave.width, cave.height);
     st.borg.panels.x = 1;
-    if width > borg_panel_wid() {
-        st.borg.panels.x = ((width - borg_panel_wid()) * 2) / borg_panel_wid() + 1;
-    }
+    st.borg.panels.x = panels_along(width, borg_panel_wid);
     st.borg.panels.y = 1;
-    if height > borg_panel_hgt() {
-        st.borg.panels.y = ((height - borg_panel_hgt()) * 2) / borg_panel_hgt() + 1;
-    }
+    st.borg.panels.y = panels_along(height, borg_panel_hgt);
 
-    // if the old panel info is larger than the cave, reset it. This can
-    // happen if the player changes levels while there are messages
-    // waiting to be processed (stale panels left in range are dropped by
-    // the queued-detection bounds checks)
-    if st.update.o_w_x > width || st.update.o_w_y > height {
+    // Discard old panel offsets outside a new level before using detection messages.
+    let previous_panel = PanelOffsets { x: st.update.o_w_x, y: st.update.o_w_y };
+    if cave.old_panel_exceeds_cave(previous_panel) {
         st.update.o_w_y = 0;
         st.update.o_w_x = 0;
     }
@@ -1481,39 +1477,21 @@ pub fn borg_update(st: &mut BorgState) {
         }
     }
 
-    // *** Track objects and monsters ***
-    let y = |w: BorgWank| i32::from(w.y);
-    let x = |w: BorgWank| i32::from(w.x);
-    // Pass 1 -- stationary monsters
-    track_wanks(st, true, |st, w| {
-        observe_kill_move(st, y(w), x(w), 0, w.t_a, w.t_c, false)
-    });
-    // Pass 2 -- stationary objects
-    track_wanks(st, false, |st, w| {
-        observe_take_move(st, y(w), x(w), 0, w.t_a, w.t_c)
-    });
-    // Pass 3a -- moving monsters (distance 1)
-    track_wanks(st, true, |st, w| {
-        observe_kill_move(st, y(w), x(w), 1, w.t_a, w.t_c, false)
-    });
-    // Pass 3b -- moving monsters (distance 2)
-    track_wanks(st, true, |st, w| {
-        observe_kill_move(st, y(w), x(w), 2, w.t_a, w.t_c, false)
-    });
-    // Pass 3c -- moving monsters (distance 3)
-    track_wanks(st, true, |st, w| {
-        observe_kill_move(st, y(w), x(w), 3, w.t_a, w.t_c, false)
-    });
-    // Pass 3d -- moving monsters (distance 7, allow changes)
-    track_wanks(st, true, |st, w| {
-        observe_kill_move(st, y(w), x(w), 7, w.t_a, w.t_c, true)
-    });
-    // Pass 4 -- new objects
-    track_wanks(st, false, |st, w| {
-        observe_take_diff(st, y(w), x(w), w.t_a, w.t_c)
-    });
-    // Pass 5 -- new monsters (the screen attr/char are not used)
-    track_wanks(st, true, |st, w| observe_kill_diff(st, y(w), x(w)));
+    // Associate already known observations before creating new records.
+    for pass in SCREEN_MATCH_ORDER {
+        track_wanks(st, pass, |st, w| {
+            let y = i32::from(w.y);
+            let x = i32::from(w.x);
+            match pass {
+                ScreenMatch::KnownMonster { radius, allow_form_change } => {
+                    observe_kill_move(st, y, x, radius, w.t_a, w.t_c, allow_form_change)
+                }
+                ScreenMatch::KnownObject => observe_take_move(st, y, x, 0, w.t_a, w.t_c),
+                ScreenMatch::NewObject => observe_take_diff(st, y, x, w.t_a, w.t_c),
+                ScreenMatch::NewMonster => observe_kill_diff(st, y, x),
+            }
+        });
+    }
 
     // *** Handle messages ***
     handle_late_messages(st, hit_dist);
@@ -1604,9 +1582,8 @@ pub fn borg_update(st: &mut BorgState) {
     st.borg.goal.g = st.borg.c;
 }
 
-/// Scan the monsters: clear their flags and expire the ones not seen for
-/// a long time (kept while hallucinating and afraid, so the Borg does not
-/// get trapped by monsters it is afraid to attack).
+/// Clear current visibility and expire old monster tracks, including recent
+/// tracks when the Borg is both hallucinating and afraid.
 fn expire_kills(st: &mut BorgState) {
     let mut i = 1;
     while i < i32::from(st.kills.nxt) {
@@ -1619,9 +1596,11 @@ fn expire_kills(st: &mut BorgState) {
             st.kills.kills[k].used = false;
 
             let kill = st.kills.kills[k];
-            // Skip recently seen monsters (unless hallucinating and afraid)
-            let recent = borg_timer(st, kill.when) < 2000
-                && !(st.borg.tr(BI_ISIMAGE) != 0 && st.borg.tr(BI_ISAFRAID) != 0);
+            let recent = crate::track_r::observations::retain_monster(
+                borg_timer(st, kill.when),
+                || st.borg.tr(BI_ISIMAGE) != 0,
+                || st.borg.tr(BI_ISAFRAID) != 0,
+            );
             if !recent {
                 let mut note = b"# Expiring a monster '".to_vec();
                 note.extend_from_slice(pct_s(borg_race_name(i32::from(kill.r_idx)).to_bytes()));
@@ -1653,24 +1632,27 @@ fn expire_takes(st: &mut BorgState) {
 
             let take = st.takes.takes[k];
             let (ty, tx) = (i32::from(take.y), i32::from(take.x));
-            if (ty == st.borg.c.y && tx == st.borg.c.x)
-                || (ty == st.update.old_c.y && tx == st.update.old_c.x)
-                || st.borg.tr(BI_ISIMAGE) != 0
-            {
-                // delete them if they are under me or if I am
-                // Hallucinating
-                borg_delete_take(st, i);
-            } else if borg_timer(st, take.when) >= 2000 {
-                let kidx = take.kidx as usize;
-                let mut note = b"# Expiring an object '".to_vec();
-                note.extend_from_slice(pct_s(engine::kind_name_or_empty(kidx)));
-                note.extend_from_slice(
-                    format!("' ({}) at ({},{})", engine::kind(kidx).kidx, ty, tx).as_bytes(),
-                );
-                borg_note_bytes(st, &note);
+            use crate::track_r::observations::ObjectMemory;
 
-                // Kill the object
-                borg_delete_take(st, i);
+            let occupied = (ty == st.borg.c.y && tx == st.borg.c.x)
+                || (ty == st.update.old_c.y && tx == st.update.old_c.x);
+            match ObjectMemory::observe(
+                occupied,
+                || st.borg.tr(BI_ISIMAGE) != 0,
+                || borg_timer(st, take.when),
+            ) {
+                ObjectMemory::Retain => {}
+                ObjectMemory::Forget => borg_delete_take(st, i),
+                ObjectMemory::Expire => {
+                    let kidx = take.kidx as usize;
+                    let mut note = b"# Expiring an object '".to_vec();
+                    note.extend_from_slice(pct_s(engine::kind_name_or_empty(kidx)));
+                    note.extend_from_slice(
+                        format!("' ({}) at ({},{})", engine::kind(kidx).kidx, ty, tx).as_bytes(),
+                    );
+                    borg_note_bytes(st, &note);
+                    borg_delete_take(st, i);
+                }
             }
         }
         i += 1;
