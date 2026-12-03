@@ -44,6 +44,7 @@ pub(crate) mod light_equipment;
 pub(crate) mod room_lighting;
 pub(crate) mod rings;
 pub(crate) mod wear_recharge;
+pub(crate) mod targeted_escape;
 pub(crate) mod local_navigation;
 pub(crate) mod shoot_scoot;
 pub(crate) mod secret_door_flow;
@@ -111,6 +112,7 @@ enum Entry {
     HealingRest,
     ManaRest,
     EscapeCastingRisk,
+    TargetedEscapeCheck,
     EscapeThreshold,
     LandingRisk,
     DesperateStairs,
@@ -347,6 +349,7 @@ const ENTRIES: &[Entry] = &[
     Entry::HealingRest,
     Entry::ManaRest,
     Entry::EscapeCastingRisk,
+    Entry::TargetedEscapeCheck,
     Entry::EscapeThreshold,
     Entry::LandingRisk,
     Entry::DesperateStairs,
@@ -585,6 +588,7 @@ impl Entry {
             Self::HealingRest => "healing_rest",
             Self::ManaRest => "mana_rest",
             Self::EscapeCastingRisk => "escape_casting_risk",
+            Self::TargetedEscapeCheck => "targeted_escape_check",
             Self::EscapeThreshold => "escape_threshold",
             Self::LandingRisk => "landing_risk",
             Self::DesperateStairs => "desperate_stairs",
@@ -2507,4 +2511,8 @@ pub(crate) fn wear_recharge_action(
     decide(Entry::WearRechargeAction, native, || wear_recharge::action(equipped, rod, wearable), || {
         format!("{{\"equipped\":{equipped},\"rod\":{rod},\"wearable\":{wearable}}}")
     })
+}
+
+pub(crate) fn targeted_escape_check(input: targeted_escape::Check, native: bool) -> bool {
+    decide(Entry::TargetedEscapeCheck, native, || input.allowed(), || format!("\"{input:?}\""))
 }
