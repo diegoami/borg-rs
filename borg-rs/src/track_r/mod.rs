@@ -234,6 +234,7 @@ enum Entry {
     SpellAttackCheck,
     SpellAttackProfile,
     SpellAttackFailure,
+    SpellAttackEstimate,
     AreaSpellCost,
     SpecialMeleeCheck,
     SpecialMeleeBlows,
@@ -568,6 +569,7 @@ const ENTRIES: &[Entry] = &[
     Entry::SpellAttackCheck,
     Entry::SpellAttackProfile,
     Entry::SpellAttackFailure,
+    Entry::SpellAttackEstimate,
     Entry::AreaSpellCost,
     Entry::SpecialMeleeCheck,
     Entry::SpecialMeleeBlows,
@@ -904,6 +906,7 @@ impl Entry {
             Self::SpellAttackCheck => "spell_attack_check",
             Self::SpellAttackProfile => "spell_attack_profile",
             Self::SpellAttackFailure => "spell_attack_failure",
+            Self::SpellAttackEstimate => "spell_attack_estimate",
             Self::AreaSpellCost => "area_spell_cost",
             Self::SpecialMeleeCheck => "special_melee_check",
             Self::SpecialMeleeBlows => "special_melee_blows",
@@ -3083,6 +3086,10 @@ pub(crate) fn spell_attack_profile(caster: spell_attack::Caster, native: spell_a
 
 pub(crate) fn spell_attack_failure(unique: bool, native: i32) -> i32 {
     decide(Entry::SpellAttackFailure, native, || spell_attack::failure(unique), || unique.to_string())
+}
+
+pub(crate) fn spell_attack_estimate(input: spell_attack::Estimate, level: i32, native: i32) -> i32 {
+    decide(Entry::SpellAttackEstimate, native, || input.value(level), || format!("\"{input:?}, {level}\""))
 }
 
 pub(crate) fn device_attack_check(input: device_attack::Check, native: bool) -> bool {
