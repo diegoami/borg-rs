@@ -9,7 +9,7 @@ A row's reasons are what its body shows; a function in a check
 or command table takes the state mutably because the table's
 signature does.
 
-678 functions (the ratchet's raw `fn_mut_state` less the definitions in test modules). ^Z commands: 40, decision (decides and acts in one step): 483, engine boundary: 21, executor and key queue: 14, set-up: 58, update: 62.
+680 functions (the ratchet's raw `fn_mut_state` less the definitions in test modules). ^Z commands: 40, decision (decides and acts in one step): 485, engine boundary: 21, executor and key queue: 14, set-up: 58, update: 62.
 
 ## ^Z commands
 
@@ -542,7 +542,9 @@ signature does.
 | regress.rs | `put` |  |  | `slot` |
 | regress.rs | `slot` | `st.items.items`, `st.store.shops` |  |  |
 | test_state.rs | `add_monster` | `st.cave`, `st.danger.wipe`, `st.kills.cnt`, `st.kills.kills`, `st.kills.nxt` |  |  |
+| test_state.rs | `light_a_torch` | `st.item_val.sv_light_lantern`, `st.item_val.sv_light_torch`, `st.items.items` |  |  |
 | test_state.rs | `room` | `st.borg.c`, `st.cave`, `st.game.player_grid` |  | `borg_update_light`, `borg_update_view` |
+| test_state.rs | `think_before_dungeon` | `st.borg.power` |  | `borg_notice`, `borg_power` |
 
 ## engine boundary
 

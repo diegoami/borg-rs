@@ -20,6 +20,11 @@ pub(crate) const ADJ_STR_BLOW: [i32; 38] = [3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13,
 /// grades Weak, Hungry, Fed and Full (player_timed.txt) times `food-value`
 pub(crate) const FOOD_LEVELS: (i32, i32, i32, i32) = (800, 1500, 9000, 10000);
 
+/// The sval of the Wooden Torch (object.txt)
+pub(crate) const SV_TORCH: u8 = 1;
+/// The sval of the Lantern (object.txt)
+pub(crate) const SV_LANTERN: u8 = 2;
+
 /// `z_info->mon_blows_max`: the most blows of a race in monster.txt
 pub(crate) const MON_BLOWS_MAX: u8 = 9;
 

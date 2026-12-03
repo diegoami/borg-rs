@@ -11,6 +11,8 @@ build's commit:
 - the food levels `PY_FOOD_WEAK`, `PY_FOOD_HUNGRY`, `PY_FOOD_FULL` and
   `PY_FOOD_MAX`, as player-timed.c sets them: the FOOD grades of
   player_timed.txt times `food-value` (constants.txt);
+- the svals of the light sources (object.txt, in the order of their kind:
+  a tval's svals count from 1);
 - `z_info->mon_blows_max`, as mon-init.c computes it: the most blows of any
   race in monster.txt;
 - a few monster races, as mon-init.c parses them from monster.txt and
@@ -186,6 +188,12 @@ def main():
     w("/// `(PY_FOOD_WEAK, PY_FOOD_HUNGRY, PY_FOOD_FULL, PY_FOOD_MAX)`: the FOOD")
     w("/// grades Weak, Hungry, Fed and Full (player_timed.txt) times `food-value`")
     w(f"pub(crate) const FOOD_LEVELS: (i32, i32, i32, i32) = ({grades['Weak']}, {grades['Hungry']}, {grades['Fed']}, {grades['Full']});")
+    w("")
+    lights = [dict(r)["name"] for r in records("object.txt") if dict(r).get("type") == "light"]
+    for name in ["Wooden Torch", "Lantern"]:
+        sv = 1 + [re.sub(r"^& |~$", "", n) for n in lights].index(name)
+        w(f"/// The sval of the {name} (object.txt)")
+        w(f"pub(crate) const SV_{name.split()[-1].upper()}: u8 = {sv};")
     w("")
     w("/// `z_info->mon_blows_max`: the most blows of a race in monster.txt")
     w(f"pub(crate) const MON_BLOWS_MAX: u8 = {blows_max};")

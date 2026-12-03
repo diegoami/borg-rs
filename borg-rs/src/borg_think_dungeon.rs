@@ -2041,8 +2041,8 @@ mod engine_free_tests {
     fn a_warrior_in_an_empty_room_takes_a_step() {
         let (acted, cmds, screen, _) = think(1);
         assert!(acted);
-        // With nothing to fight, take or flee, the think falls through to
-        // its last check and wanders: one step east.
+        // With nothing to fight, take or flee, and no door, the think
+        // searches the walls for one (the spastic check): one step east.
         assert_eq!(cmds, vec![crate::borg_execute::Command::Move(6)]);
         // It paused once for viewing (the delay factors are 0) and did not
         // redraw.
@@ -2092,24 +2092,22 @@ mod engine_free_tests {
     }
 
     #[test]
-    fn a_floating_eye_beside_the_borg_is_attacked() {
+    fn the_borg_backs_away_from_a_floating_eye() {
         let mut st = crate::test_state::warrior_in_a_room();
         crate::test_state::add_monster(&mut st, crate::test_tables::FLOATING_EYE, 51, 30, 11, true);
-        // Its paralysing gaze (danger 200) is above the avoidance, yet the
-        // attack check, which comes before any fleeing, hits it: the
-        // donor's order, kept.
+        // Its paralysing gaze (danger 200) is above the avoidance: caution,
+        // before the attack, backs away out of its reach.
         let (name, cmds) = test_acting(&mut st, 1);
-        assert_eq!((name, cmds), (Some("attack"), vec![Command::Alter(6)]));
+        assert_eq!((name, cmds), (Some("caution"), vec![Command::Move(7)]));
     }
 
     #[test]
     fn a_sleeping_cave_spider_two_grids_away() {
         let mut st = crate::test_state::warrior_in_a_room();
         crate::test_state::add_monster(&mut st, crate::test_tables::CAVE_SPIDER, 52, 30, 7, false);
-        // Out of reach of a blow, so no attack, and no check before the
-        // first bravery boost acts; with the bravery boosted, the Borg
-        // steps toward it.
+        // Out of reach of a blow, and asleep: the Borg leaves it be and
+        // searches the room's walls, as in the empty room.
         let (name, cmds) = test_acting(&mut st, 1);
-        assert_eq!((name, cmds), (Some("boost_bravery_1"), vec![Command::Move(6)]));
+        assert_eq!((name, cmds), (Some("spastic"), vec![Command::Move(6)]));
     }
 }

@@ -134,6 +134,12 @@ impl NoteLog {
         (std::mem::take(&mut *self.pending.borrow_mut()), self.flushing.replace(false))
     }
 
+    /// The notes not yet shown, in order (tests read the Borg's notes).
+    #[cfg(test)]
+    pub(crate) fn pending(&self) -> Vec<String> {
+        self.pending.borrow().iter().map(|n| String::from_utf8_lossy(n).into_owned()).collect()
+    }
+
     /// Take back what [`NoteLog::suspend`] set aside.
     pub(crate) fn resume(&self, saved: (std::collections::VecDeque<Vec<u8>>, bool)) {
         debug_assert!(self.pending.borrow().is_empty());

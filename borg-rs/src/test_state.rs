@@ -11,18 +11,22 @@
 
 use crate::state::BorgState;
 
-/// A level 10 Human Warrior, unhurt, carrying nothing, in a lit empty
-/// room on dungeon level 5, the Borg's settings at their defaults.
+/// A level 10 Human Warrior, unhurt, carrying nothing but a lit torch, in a
+/// lit empty room on dungeon level 5, the Borg's settings at their
+/// defaults, as `borg_think` leaves it for the dungeon think. Without food
+/// (the test table has no object effects), caution sets the goal of
+/// leaving the level to restock, which nothing here can reach.
 pub(crate) fn warrior_in_a_room() -> BorgState {
     let mut k = crate::knowledge::for_tests_table();
     let feats = crate::headers::cave_h::FEAT_MAX as usize;
     k.feat_shop = vec![false; feats];
     k.feat_shopnum = vec![0; feats];
-    // One object kind and one activation: index 0, which the unset kind
+    // Two object kinds and one activation: index 0, which the unset kind
     // and activation ids (`st.item_val`, `st.act`) name until the item
     // tables are read from the game (borg_init_item_val and
-    // borg_init_item_activation, set-up code that reads the engine).
-    k.z.k_max = 1;
+    // borg_init_item_activation, set-up code that reads the engine), and
+    // kind 1, the torch's (an index no unset id names).
+    k.z.k_max = 2;
     k.z.act_max = 1;
     // The test races (monster.txt; index 0 the game's blank race, which
     // the unset unique ids, `st.borg.id`, name) and the game's tables.
@@ -85,9 +89,22 @@ pub(crate) fn warrior_in_a_room() -> BorgState {
     st.borg.panels.y = if height > ph { ((height - ph) * 2) / ph + 1 } else { 1 };
     crate::borg_update::borg_alloc_detection(&mut st);
     room(&mut st);
+    light_a_torch(&mut st);
     // borg_update's last word: the danger the Borg avoids is its hit points
     st.borg.avoidance = 100;
+    // The Borg's clock: 1000 turns on this level (and since every other
+    // time it records, which all start at 0)
+    st.borg.time.now = 1000;
+    think_before_dungeon(&mut st);
     st
+}
+
+/// What `borg_think` does before the dungeon think, after the update:
+/// examine the equipment and inventory, then evaluate the power the
+/// trials compare against (think_notice, think_power).
+pub(crate) fn think_before_dungeon(st: &mut BorgState) {
+    crate::borg_trait::borg_notice(st, true);
+    st.borg.power = crate::borg_power::borg_power(st);
 }
 
 /// The live game values of a lit, empty floor level of the game's usual
@@ -232,4 +249,36 @@ pub(crate) fn add_monster(st: &mut BorgState, r_idx: u16, x: i32, y: i32, hp: i1
     st.cave.grid_mut(x, y).kill = n as u8;
     st.danger.wipe = true;
     n
+}
+
+/// Wield a Wooden Torch with the fuel a new one has (object.txt: LIGHT_2,
+/// BURNS_OUT; constants.txt: 5000 turns), as the Borg's inventory read
+/// records it, and set the light svals as `borg_init_item_val` reads them.
+fn light_a_torch(st: &mut BorgState) {
+    use crate::headers::list_object_flags_h::{OF_BURNS_OUT, OF_LIGHT_2};
+    st.item_val.sv_light_torch = i32::from(crate::test_tables::SV_TORCH);
+    st.item_val.sv_light_lantern = i32::from(crate::test_tables::SV_LANTERN);
+    let slot = crate::borg_item::inven_wield() as usize + 5; // INVEN_LIGHT
+    let mut torch = crate::borg_item::blank_item();
+    let desc = b"a Wooden Torch (5000 turns)";
+    for (d, &c) in torch.desc.iter_mut().zip(desc.iter()) {
+        *d = c as core::ffi::c_char;
+    }
+    torch.kind = 1;
+    torch.tval = crate::headers::list_tvals_h::TV_LIGHT as u8;
+    torch.sval = crate::test_tables::SV_TORCH;
+    torch.iqty = 1;
+    torch.weight = 22;
+    torch.level = 1;
+    torch.dd = 1;
+    torch.ds = 1;
+    torch.timeout = 5000;
+    torch.ident = true;
+    torch.aware = true;
+    torch.flavour_aware = true;
+    for flag in [OF_BURNS_OUT, OF_LIGHT_2] {
+        let f = flag as usize - 1;
+        torch.flags[f / 8] |= 1 << (f % 8);
+    }
+    st.items.items[slot] = torch;
 }

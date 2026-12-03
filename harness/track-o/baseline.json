@@ -355,6 +355,21 @@
         "file": "test_state.rs",
         "fn": "add_monster",
         "reason": "O9: test only: records a monster on a test state, as borg_new_kill does"
+      },
+      {
+        "file": "borg_caution.rs",
+        "fn": "test_caution",
+        "reason": "O9: an engine-free test: runs caution on a test state"
+      },
+      {
+        "file": "test_state.rs",
+        "fn": "think_before_dungeon",
+        "reason": "O9: test only: what borg_think does before the dungeon think, on a test state"
+      },
+      {
+        "file": "test_state.rs",
+        "fn": "light_a_torch",
+        "reason": "O9: test only: wields a torch on a test state"
       }
     ],
     "keypress": [
@@ -384,6 +399,16 @@
         "file": "borg_power.rs",
         "fn": "test_power",
         "reason": "O9: an engine-free test: computes the traits as the think does before it reads power"
+      },
+      {
+        "file": "borg_caution.rs",
+        "fn": "test_caution",
+        "reason": "O9: an engine-free test: computes the traits as the dungeon think does before caution"
+      },
+      {
+        "file": "test_state.rs",
+        "fn": "think_before_dungeon",
+        "reason": "O9: test only: what borg_think does before the dungeon think (think_notice, think_power) on a test state"
       }
     ]
   },
