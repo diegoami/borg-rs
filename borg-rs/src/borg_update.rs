@@ -2446,12 +2446,20 @@ fn handle_late_messages(st: &mut BorgState, hit_dist: i32) {
             if msg.starts_with(b"HIT_BY:") {
                 // Handle "xxx hits you."
                 let (y, x) = (st.borg.c.y, st.borg.c.x);
-                borg_fear_regional(st, what, y, x, 4 * ((depth / 5) + 1), false);
+                let fear = crate::track_r::threat_reach_adjustment(
+                    crate::track_r::threat_reach::Adjustment::UnseenContact { hit: true, depth },
+                    4 * ((depth / 5) + 1),
+                );
+                borg_fear_regional(st, what, y, x, fear, false);
                 set_msg_use(st, i, 5);
             } else if msg.starts_with(b"MISS_BY:") {
                 // Handle "xxx misses you."
                 let (y, x) = (st.borg.c.y, st.borg.c.x);
-                borg_fear_regional(st, what, y, x, 2 * ((depth / 5) + 1), false);
+                let fear = crate::track_r::threat_reach_adjustment(
+                    crate::track_r::threat_reach::Adjustment::UnseenContact { hit: false, depth },
+                    2 * ((depth / 5) + 1),
+                );
+                borg_fear_regional(st, what, y, x, fear, false);
                 set_msg_use(st, i, 5);
             } else if msg.starts_with(b"SPELL_") {
                 // Handle "spell"
@@ -2503,7 +2511,11 @@ fn spread_monster_fear(st: &mut BorgState) {
         }
 
         // Skip monsters that are far away
-        if engine::distance(kill.pos, st.borg.c) >= 20 {
+        let distance = engine::distance(kill.pos, st.borg.c);
+        if !crate::track_r::threat_reach(
+            crate::track_r::threat_reach::Reach::SpreadNearby(distance),
+            distance < 20,
+        ) {
             continue;
         }
 
@@ -2537,7 +2549,11 @@ fn spread_monster_fear(st: &mut BorgState) {
         }
 
         // Obtain some danger
-        let p = borg_danger(st, kill.pos.y, kill.pos.x, 1, false, false) / 10;
+        let score = borg_danger(st, kill.pos.y, kill.pos.x, 1, false, false);
+        let p = crate::track_r::threat_reach_adjustment(
+            crate::track_r::threat_reach::Adjustment::SpreadMonster(score),
+            score / 10,
+        );
 
         // Apply the Fear
         borg_fear_grid(st, kill.pos.y, kill.pos.x, p);

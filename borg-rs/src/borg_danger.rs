@@ -1560,7 +1560,7 @@ fn danger_one_kill(
 
     // "player ghosts"
     if i32::from(kill.r_idx) >= i32::from(engine::z_info().r_max) - 1 {
-        return 100;
+        return threat_reach_adjustment(Adjustment::GhostDanger, 100);
     }
 
     let r_ptr = engine::race(usize::from(kill.r_idx));
@@ -1592,7 +1592,7 @@ fn danger_one_kill(
     }
 
     // Minimal distance
-    if d > 20 {
+    if !threat_reach(Reach::Nearby(d), d <= 20) {
         return 0;
     }
 
@@ -1771,12 +1771,16 @@ fn danger_one_kill(
     v2 = borg_danger_spell(st, kill, flags, y, x, d, average);
 
     // Never cast spells
-    if r_ptr.freq_innate == 0 && r_ptr.freq_spell == 0 {
+    let innate = i32::from(r_ptr.freq_innate);
+    let spell = i32::from(r_ptr.freq_spell);
+    if !threat_reach(Reach::RangedAbility { innate, spell }, innate != 0 || spell != 0) {
         v2 = 0;
     }
 
-    // Verify distance
-    if borg_distance(y9, x9, y, x) > i32::from(engine::z_info().max_range) {
+    // Verify distance.
+    let distance = borg_distance(y9, x9, y, x);
+    let maximum = i32::from(engine::z_info().max_range);
+    if !threat_reach(Reach::WithinSpellRange { distance, maximum }, distance <= maximum) {
         v2 = 0;
     }
 
@@ -1811,10 +1815,8 @@ fn danger_one_kill(
         let b_q = q;
         let mut b_v2 = 0;
 
-        // Maximal speed check
-        if q > 20 {
-            q = 20;
-        }
+        let native = if q > 20 { 20 } else { q };
+        q = threat_reach_adjustment(Adjustment::RangedEnergy(q), native);
 
         // Check for a single grid movement, simulating the monster's move
         // action.
@@ -2089,6 +2091,8 @@ pub fn borg_danger(
     full_damage: bool,
 ) -> i32 {
     use crate::track_r::assessment::{FearWeight, RegionalFear};
+    use crate::track_r::threat_reach::Reach;
+    use crate::track_r::threat_reach;
 
     let mut p: i32 = 0;
 
@@ -2098,7 +2102,10 @@ pub fn borg_danger(
 
     // Base danger (from regional fear) but not within a vault.  Cheating the
     // floor grid
-    if !engine::square_isvault(x, y) && st.borg.tr(BI_CDEPTH) <= 80 {
+    if !engine::square_isvault(x, y) && {
+        let depth = st.borg.tr(BI_CDEPTH);
+        threat_reach(Reach::RegionalFearDepth(depth), depth <= 80)
+    } {
         let input = FearWeight {
             fear: st.danger.fear_region[(y / 11) as usize][(x / 11) as usize],
             turns: c,
@@ -2113,7 +2120,8 @@ pub fn borg_danger(
     // Added danger (from a lot of monsters).
     // But do not add it if we have been bouncing for too long, or monster's
     // in a vault.  The fear_monsters[][] can induce some bouncy behavior.
-    if st.borg.antibounce_count <= 200 && !engine::square_isvault(x, y) {
+    let bounces = i32::from(st.borg.antibounce_count);
+    if threat_reach(Reach::LocalFearBounce(bounces), bounces <= 200) && !engine::square_isvault(x, y) {
         let input = FearWeight {
             fear: st.danger.fear_monsters[y as usize][x as usize],
             turns: c,
