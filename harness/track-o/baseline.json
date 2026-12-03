@@ -441,7 +441,7 @@
     "engine_in_borg": 0,
     "engine_rng": 0,
     "fn_mut_state": 511,
-    "fn_ref_state": 452,
+    "fn_ref_state": 451,
     "goal_writes": 0,
     "keypress": 0,
     "note_with_state": 0,

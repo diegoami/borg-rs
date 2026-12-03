@@ -2790,8 +2790,11 @@ mod engine_free_tests {
     use crate::test_tables::{BULLROARER_THE_HOBBIT, CAVE_SPIDER, FLOATING_EYE, GRIP};
 
     /// The danger at the Borg's grid for `c` turns, full damage.
-    fn danger(st: &crate::state::BorgState, c: i32) -> i32 {
-        borg_danger(st, st.borg.c.y, st.borg.c.x, c, true, true)
+    /// The danger at the Borg's grid for `c` turns.
+    macro_rules! danger {
+        ($st:expr, $c:expr) => {
+            borg_danger(&$st, $st.borg.c.y, $st.borg.c.x, $c, true, true)
+        };
     }
 
     fn noticed_warrior() -> crate::state::BorgState {
@@ -2802,7 +2805,8 @@ mod engine_free_tests {
 
     #[test]
     fn an_empty_room_has_no_danger() {
-        assert_eq!(danger(&noticed_warrior(), 1), 0);
+        let st = noticed_warrior();
+        assert_eq!(danger!(st, 1), 0);
     }
 
     #[test]
@@ -2812,15 +2816,15 @@ mod engine_free_tests {
         // and next to the Borg the blows scale by q / 10.
         let mut st = noticed_warrior();
         add_monster(&mut st, GRIP, 51, 30, 25, true);
-        assert_eq!(danger(&st, 1), 4 * 20 / 10);
-        assert_eq!(danger(&st, 2), 4 * 40 / 10);
+        assert_eq!(danger!(st, 1), 4 * 20 / 10);
+        assert_eq!(danger!(st, 2), 4 * 40 / 10);
     }
 
     #[test]
     fn a_monster_beyond_twenty_grids_has_no_danger() {
         let mut st = noticed_warrior();
         add_monster(&mut st, GRIP, 80, 30, 25, true);
-        assert_eq!(danger(&st, 1), 0);
+        assert_eq!(danger!(st, 1), 0);
     }
 
     #[test]
@@ -2830,9 +2834,9 @@ mod engine_free_tests {
         // never moves, so two grids away its blows do not count.
         let mut st = noticed_warrior();
         let near = add_monster(&mut st, FLOATING_EYE, 51, 30, 11, true);
-        assert_eq!(danger(&st, 1), 200);
+        assert_eq!(danger!(st, 1), 200);
         st.kills.kills[near].pos.x = 52;
-        assert_eq!(danger(&st, 1), 0);
+        assert_eq!(danger!(st, 1), 0);
     }
 
     #[test]
@@ -2842,7 +2846,7 @@ mod engine_free_tests {
         // (120), next to the Borg: 20 * 20 / 10 = 40.
         let mut st = noticed_warrior();
         add_monster(&mut st, CAVE_SPIDER, 49, 29, 7, false);
-        assert_eq!(danger(&st, 1), 40);
+        assert_eq!(danger!(st, 1), 40);
     }
 
     #[test]
@@ -2851,6 +2855,6 @@ mod engine_free_tests {
         // 16 + 28 = 44; fast (120), next to the Borg: 44 * 20 / 10 = 88.
         let mut st = noticed_warrior();
         add_monster(&mut st, BULLROARER_THE_HOBBIT, 50, 31, 60, true);
-        assert_eq!(danger(&st, 1), 88);
+        assert_eq!(danger!(st, 1), 88);
     }
 }
