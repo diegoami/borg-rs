@@ -44,6 +44,7 @@ pub(crate) mod light_equipment;
 pub(crate) mod room_lighting;
 pub(crate) mod rings;
 pub(crate) mod wear_recharge;
+pub(crate) mod wear_selection;
 pub(crate) mod targeted_escape;
 pub(crate) mod live_town;
 pub(crate) mod trip_policy;
@@ -194,6 +195,7 @@ enum Entry {
     BestEquipmentSlot,
     BestEquipmentCheck,
     WearPreference,
+    WearSelectionCheck,
     BackupSwap,
     TradeQuantity,
     StorePrice,
@@ -451,6 +453,7 @@ const ENTRIES: &[Entry] = &[
     Entry::BestEquipmentSlot,
     Entry::BestEquipmentCheck,
     Entry::WearPreference,
+    Entry::WearSelectionCheck,
     Entry::BackupSwap,
     Entry::TradeQuantity,
     Entry::StorePrice,
@@ -710,6 +713,7 @@ impl Entry {
             Self::BestEquipmentSlot => "best_equipment_slot",
             Self::BestEquipmentCheck => "best_equipment_check",
             Self::WearPreference => "wear_preference",
+            Self::WearSelectionCheck => "wear_selection_check",
             Self::BackupSwap => "backup_swap",
             Self::TradeQuantity => "trade_quantity",
             Self::StorePrice => "store_price",
@@ -1359,6 +1363,10 @@ pub(crate) fn pack_slot<I: Iterator<Item = item::PackItem> + Clone>(
     decide(Entry::PackSlot, native(request, items.clone()), || request.select(items), || {
         format!("\"{request:?}\"")
     })
+}
+
+pub(crate) fn wear_selection_check(input: wear_selection::Check, native: bool) -> bool {
+    decide(Entry::WearSelectionCheck, native, || input.matches(), || format!("\"{input:?}\""))
 }
 
 pub(crate) fn wear_preferred(

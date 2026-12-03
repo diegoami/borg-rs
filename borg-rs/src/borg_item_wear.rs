@@ -52,6 +52,8 @@ use crate::track_r::effects::{Effect, RingChange};
 use crate::track_r::best_equipment::{Check as BestEquipmentCheck, Movement, Step as BestStep, NO_SLOT};
 use crate::track_r::equipment::{BackupSwap, WearPreference, WearTarget};
 use crate::track_r::rings::{Check as RingCheck, Fingers, Swap as RingSwap};
+use crate::track_r::wear_selection::Check as WearCheck;
+use crate::track_r::wear_selection_check as check_wear;
 use crate::track_r::wear_recharge::{Action as RechargeAction, Candidate as RechargeCandidate, REST_TURNS};
 
 /// borg-item-wear.c globals: the artifacts worn recently, to avoid
@@ -887,7 +889,9 @@ pub fn borg_wear_stuff(st: &mut BorgState) -> bool {
     let mut b_p: i32 = st.borg.power;
 
     /*  hack to prevent the swap till you drop loop */
-    if st.borg.tr(BI_ISHUNGRY) != 0 || st.borg.tr(BI_ISWEAK) != 0 {
+    let hungry = st.borg.tr(BI_ISHUNGRY) != 0;
+    let weak = !hungry && st.borg.tr(BI_ISWEAK) != 0;
+    if check_wear(WearCheck::Hungry { hungry, weak }, hungry || weak) {
         return false;
     }
 
@@ -899,10 +903,9 @@ pub fn borg_wear_stuff(st: &mut BorgState) -> bool {
 
     /* Forbid if been sitting on level forever */
     /*    Just come back and work through the loop later */
-    if borg_timer(st, st.borg.time.level) > 2000 {
-        return false;
-    }
-    if st.borg.antibounce_count > 1300 {
+    let level_age = borg_timer(st, st.borg.time.level);
+    let bounce = i32::from(st.borg.antibounce_count);
+    if !check_wear(WearCheck::Timing { level_age, bounce }, level_age <= 2000 && bounce <= 1300) {
         return false;
     }
 
@@ -913,23 +916,20 @@ pub fn borg_wear_stuff(st: &mut BorgState) -> bool {
         /* reset this item marker */
         let mut recently_worn = false;
 
-        /* Skip empty items */
-        if item.iqty == 0 {
+        let quantity = item.iqty;
+        let aware = item.aware;
+        let value = item.value;
+        if !check_wear(WearCheck::Item { quantity, aware, value }, quantity != 0 && aware && value != 0) {
             continue;
         }
 
-        /* Require aware */
-        if !item.aware {
-            continue;
-        }
-
-        /* Ignore "worthless" items */
-        if item.value == 0 {
-            continue;
-        }
-
-        /* do not wear not *idd* artifacts */
-        if randarts() && item.art_idx != 0 && !item.ident {
+        let random = randarts();
+        let artifact = item.art_idx != 0;
+        let identified = item.ident;
+        if check_wear(
+            WearCheck::UnidentifiedArtifact { random, artifact, identified },
+            random && artifact && !identified,
+        ) {
             continue;
         }
 
@@ -939,10 +939,10 @@ pub fn borg_wear_stuff(st: &mut BorgState) -> bool {
         let wear = &st.wear;
         for o in 0..i32::from(wear.track_worn_num) {
             /* Examine the worn list */
-            if wear.track_worn_num >= 1
-                && wear.track_worn_name1[o as usize] == item.art_idx
-                && borg_timer(st, i32::from(wear.track_worn_time)) > 10
-            {
+            let same_artifact = wear.track_worn_num >= 1
+                && wear.track_worn_name1[o as usize] == item.art_idx;
+            let age = if same_artifact { borg_timer(st, i32::from(wear.track_worn_time)) } else { 0 };
+            if check_wear(WearCheck::Worn { same_artifact, age }, same_artifact && age > 10) {
                 /* Recently worn item */
                 recently_worn = true;
             }
@@ -968,7 +968,9 @@ pub fn borg_wear_stuff(st: &mut BorgState) -> bool {
         if st.borg.tr(BI_ISENCUMB) != 0 {
             /* Compare Str bonuses */
             let m = OBJ_MOD_STR as usize;
-            if st.items.items[slot as usize].modifiers[m] > item.modifiers[m] {
+            let current = st.items.items[slot as usize].modifiers[m];
+            let candidate = item.modifiers[m];
+            if check_wear(WearCheck::LosesStrength { current, candidate }, current > candidate) {
                 continue;
             }
         }
@@ -984,9 +986,13 @@ pub fn borg_wear_stuff(st: &mut BorgState) -> bool {
         /*** Process regular items and non full rings ***/
 
         /* Non ring, non full hands */
-        if slot != left
-            || (st.items.items[left as usize].iqty == 0 || st.items.items[right as usize].iqty == 0)
-        {
+        let ring = slot == left;
+        let loose_empty = ring && st.items.items[left as usize].iqty == 0;
+        let tight_empty = ring && !loose_empty && st.items.items[right as usize].iqty == 0;
+        if check_wear(
+            WearCheck::OpenSlot { ring, loose_empty, tight_empty },
+            !ring || loose_empty || tight_empty,
+        ) {
             /* Fix later */
             fix = true;
             let (mut p, d) = wear_trial(st, hole, slot, i);
@@ -994,7 +1000,9 @@ pub fn borg_wear_stuff(st: &mut BorgState) -> bool {
             /* Need to be careful not to put the One Ring onto
              * the Left Hand
              */
-            if st.items.items[i as usize].one_ring && st.items.items[left as usize].tval == 0 {
+            let one_ring = st.items.items[i as usize].one_ring;
+            let loose_slot = one_ring && st.items.items[left as usize].tval == 0;
+            if check_wear(WearCheck::LooseOneRing { one_ring, loose_slot }, one_ring && loose_slot) {
                 p = -99999;
             }
 
@@ -1014,12 +1022,17 @@ pub fn borg_wear_stuff(st: &mut BorgState) -> bool {
             b_p = p;
         } /* non-rings, non full */
 
-        if engine::randint0(100) == 10 || st.items.items[i as usize].one_ring {
-            /* ring, full hands */
-            if slot == left
-                && st.items.items[left as usize].iqty != 0
-                && st.items.items[right as usize].iqty != 0
-            {
+        // Even a non-ring reaching this point consumes the donor's draw.
+        let draw = engine::randint0(100);
+        track_r::observe(Effect::WearSelectionRoll { draw });
+        let one_ring = draw != 10 && st.items.items[i as usize].one_ring;
+        if check_wear(WearCheck::RingRoll { draw, one_ring }, draw == 10 || one_ring) {
+            let loose_empty = ring && st.items.items[left as usize].iqty == 0;
+            let tight_empty = ring && !loose_empty && st.items.items[right as usize].iqty == 0;
+            if check_wear(
+                WearCheck::FullHands { ring, loose_empty, tight_empty },
+                ring && !loose_empty && !tight_empty,
+            ) {
                 for ii in right..=left {
                     /* Does One Ring need to be handled here? */
                     fix = true;
@@ -1028,7 +1041,9 @@ pub fn borg_wear_stuff(st: &mut BorgState) -> bool {
                     /* Need to be careful not to put the One Ring onto
                      * the Left Hand
                      */
-                    if ii == left && st.items.items[i as usize].one_ring {
+                    let loose_slot = ii == left;
+                    let one_ring = loose_slot && st.items.items[i as usize].one_ring;
+                    if check_wear(WearCheck::LooseOneRing { one_ring, loose_slot }, loose_slot && one_ring) {
                         p = -99999;
                     }
 
@@ -1058,14 +1073,16 @@ pub fn borg_wear_stuff(st: &mut BorgState) -> bool {
     }
 
     /* item */
-    if (b_i >= 0) && (b_p > st.borg.power) {
+    let current = st.borg.power;
+    if check_wear(WearCheck::Improved { item: b_i, best: b_p, current }, b_i >= 0 && b_p > current) {
         /* Get the item */
         let item = st.items.items[b_i as usize];
 
         /* (C copies the desc into an unused `target_ring_desc` here) */
 
         /* Remove old ring to make room for good one */
-        if b_ii >= right && u32::from(item.tval) == TV_RING {
+        let ring = b_ii >= right && u32::from(item.tval) == TV_RING;
+        if check_wear(WearCheck::RemoveRing { chosen: b_ii, tight_slot: right, ring }, b_ii >= right && ring) {
             /* Log */
             let mut s = b"# Removing ".to_vec();
             s.extend_from_slice(&desc(&st.items.items[b_ii as usize]));
@@ -1090,7 +1107,9 @@ pub fn borg_wear_stuff(st: &mut BorgState) -> bool {
         antibounce(st);
 
         /* Track the newly worn artifact item to avoid loops */
-        if item.art_idx != 0 && (st.wear.track_worn_num < st.wear.track_worn_size) {
+        let artifact = item.art_idx != 0;
+        let space = artifact && st.wear.track_worn_num < st.wear.track_worn_size;
+        if check_wear(WearCheck::Remember { artifact, space }, artifact && space) {
             borg_note(st, "# Noting the wearing of artifact.");
             let w = &mut st.wear;
             w.track_worn_name1[w.track_worn_num as usize] = item.art_idx;
