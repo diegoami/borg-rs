@@ -409,18 +409,43 @@
         "file": "test_state.rs",
         "fn": "think_before_dungeon",
         "reason": "O9: test only: what borg_think does before the dungeon think (think_notice, think_power) on a test state"
+      },
+      {
+        "file": "borg_think.rs",
+        "fn": "think_notice",
+        "reason": "O9: a live notice, not a trial: it computes the Borg's traits from its own records (the think's update phase, think_notice)"
+      },
+      {
+        "file": "borg_think_dungeon.rs",
+        "fn": "dungeon_notice",
+        "reason": "O9: a live notice, not a trial: it computes the Borg's traits from its own records (the dungeon think's notice check, after a wield or a swap)"
+      },
+      {
+        "file": "borg_think_dungeon_util.rs",
+        "fn": "borg_think_stair_scum",
+        "reason": "O9: a live notice, not a trial: it computes the Borg's traits from its own records (the stair-scum think's own notice, as in the dungeon think)"
+      },
+      {
+        "file": "borg_commands.rs",
+        "fn": "borg_cmd_*",
+        "reason": "O9: a live notice, not a trial: it computes the Borg's traits from its own records (a ^Z command that shows the traits)"
+      },
+      {
+        "file": "borg_commands.rs",
+        "fn": "find_notice_update",
+        "reason": "O9: a live notice, not a trial: it computes the Borg's traits from its own records (the ^Z commands' refresh of the records)"
       }
     ]
   },
   "measures": {
-    "engine_in_borg": 1,
+    "engine_in_borg": 0,
     "engine_rng": 0,
     "fn_mut_state": 511,
-    "fn_ref_state": 451,
+    "fn_ref_state": 452,
     "goal_writes": 0,
     "keypress": 0,
     "note_with_state": 0,
-    "notice": 8,
+    "notice": 0,
     "simulating": 0
   }
 }

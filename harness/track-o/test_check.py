@@ -178,6 +178,13 @@ class RatchetTests(unittest.TestCase):
         rules = {"keypress": [{"file": "borg_x.rs", "fn": "prompt", "reason": "r"}]}
         self.assertEqual(self.count(code, "keypress", rules), 1)
 
+    def test_exception_covers_the_signature(self):
+        # A function item is its signature and its body: an engine type in
+        # an excepted function's parameters is excepted with it.
+        code = "fn take(st: &mut S, k: &engine::ObjectKind) { engine::f(); }\nfn other(k: &engine::ObjectKind) {}\n"
+        rules = {"engine_in_borg": [{"file": "borg_x.rs", "fn": "take", "reason": "r"}]}
+        self.assertEqual(self.count(code, "engine_in_borg", rules), 1)
+
     def test_exception_by_function_pattern(self):
         code = "fn dungeon_a(st: &mut BorgState) {}\nfn dungeon_b(st: &mut BorgState) {}\nfn other(st: &mut BorgState) {}\n"
         rules = {"fn_mut_state": [{"file": "borg_x.rs", "fn": "dungeon_*", "reason": "r"}]}

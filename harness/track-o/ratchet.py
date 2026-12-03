@@ -135,9 +135,12 @@ def functions(code):
 
 
 def enclosing(funcs, pos):
+    """The innermost function item containing `pos`: its signature or its
+    body (an item starts at its `fn`)."""
     best = None
     for f in funcs:
-        if f.start <= pos < f.end and (best is None or f.start > best.start):
+        item_start = f.start - len(f.signature)
+        if item_start <= pos < f.end and (best is None or item_start > best.start - len(best.signature)):
             best = f
     return best.name if best else None
 
