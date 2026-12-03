@@ -17,6 +17,7 @@ pub(crate) mod threat_reach;
 pub(crate) mod resistance_defence;
 pub(crate) mod spell_attack;
 pub(crate) mod device_attack;
+pub(crate) mod bolt_targets;
 pub(crate) mod departure;
 pub(crate) mod dungeon;
 pub(crate) mod dungeon_checks;
@@ -231,6 +232,8 @@ enum Entry {
     MeleePriority,
     ProjectileDamage,
     ProjectilePriority,
+    BoltTargetCheck,
+    BoltTargetScore,
     RangedTarget,
     AmmoChoice,
     SpellCost,
@@ -531,6 +534,8 @@ const ENTRIES: &[Entry] = &[
     Entry::MeleePriority,
     Entry::ProjectileDamage,
     Entry::ProjectilePriority,
+    Entry::BoltTargetCheck,
+    Entry::BoltTargetScore,
     Entry::RangedTarget,
     Entry::AmmoChoice,
     Entry::SpellCost,
@@ -833,6 +838,8 @@ impl Entry {
             Self::MeleePriority => "melee_priority",
             Self::ProjectileDamage => "projectile_damage",
             Self::ProjectilePriority => "projectile_priority",
+            Self::BoltTargetCheck => "bolt_target_check",
+            Self::BoltTargetScore => "bolt_target_score",
             Self::RangedTarget => "ranged_target",
             Self::AmmoChoice => "ammo_choice",
             Self::SpellCost => "spell_cost",
@@ -3015,4 +3022,12 @@ pub(crate) fn defensive_ward_score(input: defensive_wards::Score, native: i32) -
 
 pub(crate) fn projectile_priority(input: combat::ProjectilePriority, native: fn(combat::ProjectilePriority) -> i32) -> i32 {
     decide(Entry::ProjectilePriority, native(input), || input.adjusted(), || format!("\"{input:?}\""))
+}
+
+pub(crate) fn bolt_target_check(input: bolt_targets::Check, native: bool) -> bool {
+    decide(Entry::BoltTargetCheck, native, || input.matches(), || format!("\"{input:?}\""))
+}
+
+pub(crate) fn bolt_target_score(input: bolt_targets::Score, native: i32) -> i32 {
+    decide(Entry::BoltTargetScore, native, || input.adjusted(), || format!("\"{input:?}\""))
 }
