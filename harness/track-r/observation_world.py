@@ -19,6 +19,31 @@ candidate = args.candidate.resolve()
 save_root = args.save_root.resolve()
 output = args.output.resolve()
 instrumentation = Path(__file__).with_name('observation_world.rs').read_text()
+read_instrumentation = Path(__file__).with_name('observation_reads.rs').read_text()
+read_kinds = (
+    "terminal", "cave", "grid", "player", "pack", "equipment", "quiver", "stock",
+    "inventory_notice", "home_notice", "clear_reactions",
+)
+hooks = {
+    "engine.rs": {
+        "pub fn term_geometry()": 'fixture_read(FixtureRead::Terminal, []);',
+        "pub fn cave_size()": 'fixture_read(FixtureRead::Cave, []);',
+        "pub fn map_info(x: i32, y: i32)": 'fixture_read(FixtureRead::Grid, [i64::from(x), i64::from(y)]);',
+        "pub fn player_notice()": 'fixture_read(FixtureRead::Player, []);',
+        "pub fn inven_object(": 'fixture_read(FixtureRead::Pack, [i as i64]);',
+        "pub fn equip_object(": 'fixture_read(FixtureRead::Equipment, [i as i64]);',
+        "pub fn quiver_object(": 'fixture_read(FixtureRead::Quiver, [i as i64]);',
+        "pub fn store_stock(": 'fixture_read(FixtureRead::Stock, [store as i64]);',
+    },
+    "borg_trait.rs": {"pub fn borg_notice(": 'crate::engine::fixture_inventory_notice(st, notice_swap);'},
+    "borg_home_notice.rs": {
+        "pub fn borg_notice_home(": 'crate::engine::fixture_home_notice(st, in_item, no_items);',
+    },
+    "borg_messages_react.rs": {
+        "pub fn borg_clear_reactions(": 'crate::engine::fixture_message_clear(st, false);',
+    },
+}
+
 
 def build_identity(source):
     path = source / 'build/rust/BUILD_ID'
@@ -50,8 +75,23 @@ def instrument(label, baseline):
     if std::env::var_os("BORG_TRACK_R_WORLD_TRACE").is_some() {
         track_r_world_trace(st);
     }""" + code[anchor:] + '\n' + instrumentation
+    clear = '    st.msgs.len = 0;'
+    if code.count(clear) != 1:
+        raise ValueError(f"{label}: expected exactly one inline message reset")
+    code = code.replace(clear, '    engine::fixture_message_clear(st, true);\n' + clear)
     update.write_text(code)
-    patch = subprocess.check_output(['git', 'diff', '--', str(update.relative_to(source))], cwd=source)
+    for name, entries in hooks.items():
+        path = source / 'borg-rs/src' / name
+        code = path.read_text()
+        for signature, hook in entries.items():
+            if code.count(signature) != 1:
+                raise ValueError(f"{label}: expected exactly one hook for {signature}")
+            brace = code.index('{', code.index(signature))
+            code = code[:brace + 1] + '\n    ' + hook + code[brace + 1:]
+        if name == 'engine.rs':
+            code += '\n' + read_instrumentation
+        path.write_text(code)
+    patch = subprocess.check_output(['git', 'diff', '--', 'borg-rs/src'], cwd=source)
     (output / f'{label}-instrumentation.patch').write_bytes(patch)
     env = dict(os.environ, BORG_IMPL='rust')
     with (output / f'{label}-build.log').open('w') as log:
@@ -82,8 +122,9 @@ def replay(source, label, mode, save):
         raise ValueError(f'{directory}: replay did not use the rebuilt executable')
     raw = (directory / 'stderr.log').read_bytes().splitlines()
     trace = [line.split()[1:] for line in raw if line.startswith(b'track-r-world ')]
-    if not trace:
-        raise ValueError(f'{directory}: no observation traces')
+    reads = [line.split()[1:] for line in raw if line.startswith(b'track-r-reads ')]
+    if not trace or len(trace) != len(reads) or any(len(row) != 1 + len(read_kinds) for row in reads):
+        raise ValueError(f'{directory}: incomplete observation or read trace')
     fields = ['grid', 'monsters', 'objects', 'inventory', 'detections', 'uniques', 'player', 'shops']
     deltas = Counter()
     for prev, current in zip(trace, trace[1:]):
@@ -96,7 +137,20 @@ def replay(source, label, mode, save):
         for index, field in enumerate(fields, 8):
             if prev[index] != current[index]:
                 deltas[field] += 1
-    return trace, directory, deltas
+    return trace, reads, directory, deltas
+
+def trial_counts(directory):
+    trials = {"wear_trial", "trade_trial"}
+    counts = Counter()
+    with (directory / 'track-r-effects.jsonl').open() as stream:
+        for line in stream:
+            event = json.loads(line)["event"]
+            if event in trials:
+                counts[event] += 1
+    if counts.keys() != trials:
+        raise ValueError(f"{directory}: did not exercise both wear and trade trials")
+    return dict(counts)
+
 
 sources = {name: instrument(name, root) for name, root in (('donor', donor), ('candidate', candidate))}
 report = {
@@ -104,30 +158,52 @@ report = {
         'rust_donor': baseline_ids['donor']['port_commit'],
         'track_r_candidate': baseline_ids['candidate']['port_commit'],
         'angband': baseline_ids['donor']['upstream_commit'],
-        'instrumentation_sha256': sha256(instrumentation.encode()).hexdigest(),
+        'instrumentation_sha256': sha256((instrumentation + read_instrumentation).encode()).hexdigest(),
         'save_sha256': sha256(save.read_bytes()).hexdigest(),
+        'patch_sha256': {
+            label: sha256((output / f'{label}-instrumentation.patch').read_bytes()).hexdigest()
+            for label in sources
+        },
     }
 }
+read_totals = Counter()
 for case in ('fresh', 'saved'):
-    native, directory, deltas = replay(sources['donor'], 'native', 'off', case)
+    native, native_reads, directory, deltas = replay(sources['donor'], 'native', 'off', case)
+    trials_by_mode = {}
     for mode in ('check', 'switch'):
-        actual, current, _ = replay(sources['candidate'], mode, mode, case)
+        actual, actual_reads, current, _ = replay(sources['candidate'], mode, mode, case)
+        trials_by_mode[mode] = trial_counts(current)
         for index, (before, after) in enumerate(zip(native, actual)):
             if before != after:
                 raise ValueError(f'{case}/{mode} first differing update {index}: {before} != {after}')
         if len(native) != len(actual):
             raise ValueError(f'{case}/{mode} different observation sequence lengths')
+        for index, (before, after) in enumerate(zip(native_reads, actual_reads, strict=True)):
+            if before != after:
+                raise ValueError(f'{case}/{mode} first differing ordered reads {index}: {before} != {after}')
         for stream in ('keys.log', 'state.log', 'messages.log'):
             if (directory / stream).read_bytes() != (current / stream).read_bytes():
                 raise ValueError(f'{case}/{mode} differing {stream}')
+    if trials_by_mode['check'] != trials_by_mode['switch']:
+        raise ValueError(f'{case}: different wear or trade trial counts between modes')
     for required in ('depth_transitions', 'monsters_decreased_on_same_depth', 'objects_decreased_on_same_depth'):
         if not deltas[required]:
             raise ValueError(f'{case}: no observations for {required}')
+    read_counts = Counter()
+    for row in native_reads:
+        read_counts.update(dict(zip(read_kinds, map(int, row[1:]), strict=True)))
+    read_totals.update(read_counts)
     report[case] = {
         'updates': len(native),
         'depths': sorted({int(row[1]) for row in native}),
         'deltas': dict(deltas),
         'trace_sha256': sha256(b'\n'.join(b' '.join(line) for line in native)).hexdigest(),
+        'read_counts': dict(read_counts),
+        'candidate_trial_effects': trials_by_mode['check'],
+        'ordered_reads_sha256': sha256(b'\n'.join(b' '.join(line) for line in native_reads)).hexdigest(),
     }
+for kind in read_kinds:
+    if not read_totals[kind]:
+        raise ValueError(f'no ordered observations for {kind}')
 print(json.dumps(report, indent=2))
 (output / 'world-receipt.json').write_text(json.dumps(report, indent=2) + '\n')
