@@ -330,6 +330,7 @@ fn borg_update_map(st: &mut BorgState) {
 /// One grid of `borg_update_map` (the body of its loop; a C `continue` is
 /// a `return`).
 fn update_map_grid(st: &mut BorgState, x: i32, y: i32) {
+    use crate::track_r::observations::{GridKnowledge, ScreenEntity, WallChange};
     // Since the map is now dynamically sized, double check we are in
     // bounds
     if !engine::square_in_bounds(x, y) {
@@ -351,8 +352,9 @@ fn update_map_grid(st: &mut BorgState, x: i32, y: i32) {
     // Notice "knowledge": if this square is not in view and the borg
     // previously cast stone to mud here, ignore the map info so repeated
     // stone to mud aren't cast
-    if g.f_idx != FEAT_NONE && (g.in_view || ag.info & BORG_IGNORE_MAP == 0) {
-        if g.in_view {
+    let knowledge = GridKnowledge::read(g.f_idx != FEAT_NONE, g.in_view, ag.info & BORG_IGNORE_MAP != 0);
+    if let GridKnowledge::Observe { clear_ignore } = knowledge {
+        if clear_ignore {
             ag.info &= !BORG_IGNORE_MAP;
         }
         ag.info |= BORG_MARK;
@@ -544,8 +546,9 @@ fn update_map_grid(st: &mut BorgState, x: i32, y: i32) {
             wank.t_a = d_attr;
             wank.t_c = d_char;
         }
-        wank.is_take = g.first_kind.is_some() || is_mimic;
-        wank.is_kill = g.m_idx != 0 && !is_mimic;
+        let entity = ScreenEntity::observe(g.first_kind.is_some(), g.m_idx != 0, is_mimic);
+        wank.is_take = entity.object;
+        wank.is_kill = entity.monster;
         st.update.wanks[idx(n)] = wank;
     }
 
@@ -554,9 +557,10 @@ fn update_map_grid(st: &mut BorgState, x: i32, y: i32) {
     let new_wall = !borg_cave_floor_grid(&ag);
 
     // Notice wall changes
-    if old_wall != new_wall {
+    let change = WallChange::observe(old_wall, new_wall);
+    if change != WallChange::Unchanged {
         // Remove this grid from any flow
-        if new_wall {
+        if change == WallChange::Blocked {
             st.flow.data_flow[idx(y)][idx(x)] = 255;
         }
         st.flow.data_know[idx(y)][idx(x)] = 0;
@@ -1253,7 +1257,10 @@ pub fn borg_update(st: &mut BorgState) {
     let mut floor_grid = 0;
     let mut floor_glyphed = 0;
 
-    use crate::track_r::observations::{CaveExtent, PanelOffsets, SCREEN_MATCH_ORDER, ScreenMatch, panels_along};
+    use crate::track_r::observations::{
+        can_check_rune_sea, corridor_open_cell, is_rune_sea, panels_along,
+        CaveExtent, LevelChange, PanelOffsets, ScreenMatch, SCREEN_MATCH_ORDER,
+    };
 
     let panel = PanelOffsets::current();
     st.core.w_y = panel.y;
@@ -1284,8 +1291,9 @@ pub fn borg_update(st: &mut BorgState) {
     let hit_dist = handle_messages(st);
 
     // *** Handle new levels ***
-    if i32::from(st.borg.status.old_depth) != st.borg.tr(BI_CDEPTH) {
-        new_level(st);
+    let level_change = LevelChange::observe(i32::from(st.borg.status.old_depth), st.borg.tr(BI_CDEPTH));
+    if level_change != LevelChange::Same {
+        new_level(st, level_change);
 
         // Reset
         reset = true;
@@ -1392,7 +1400,7 @@ pub fn borg_update(st: &mut BorgState) {
     if st.borg.tr(BI_KING) == 0 && st.borg.near.morgoth {
         let c = st.borg.c;
         // Must be in a fairly central region
-        if c.y >= 15 && c.y <= AUTO_MAX_Y - 15 && c.x >= 50 && c.x <= AUTO_MAX_X - 50 {
+        if can_check_rune_sea(c.x, c.y, AUTO_MAX_X, AUTO_MAX_Y) {
             // Scan neighbors
             for j in 0..24 {
                 let (dx, dy) = borg_ddxy_ddd(j);
@@ -1402,7 +1410,7 @@ pub fn borg_update(st: &mut BorgState) {
             }
 
             // Number of perfect grids
-            if floor_glyphed == 24 {
+            if is_rune_sea(floor_glyphed) {
                 st.borg.morgoth_position = true;
             }
         }
@@ -1424,10 +1432,9 @@ pub fn borg_update(st: &mut BorgState) {
         // Skip unknown grids (important to make sure next one in line is
         // not LOS floor)
         let feat = u32::from(st.cave.grid(x, y).feat);
-        if j <= 7 && feat <= FEAT_MORE {
-            floor_grid += 1;
-        }
-        if j >= 8 && feat <= FEAT_MORE && borg_los(st, st.borg.c.y, st.borg.c.x, y, x) {
+        if corridor_open_cell(j, feat <= FEAT_MORE, || {
+            borg_los(st, st.borg.c.y, st.borg.c.x, y, x)
+        }) {
             floor_grid += 1;
         }
     }
@@ -1912,7 +1919,7 @@ fn created_traps_here(st: &mut BorgState) {
 }
 
 /// The level changed: reset the clocks, goals, lists and the map.
-fn new_level(st: &mut BorgState) {
+fn new_level(st: &mut BorgState, change: crate::track_r::observations::LevelChange) {
     let b = &mut st.borg;
     // Restart the clock
     b.time.level = b.time.now;
@@ -1920,7 +1927,7 @@ fn new_level(st: &mut BorgState) {
     b.time.antisummon = 0;
 
     // When leaving town, reset the town clock
-    if b.status.old_depth == 0 {
+    if change == crate::track_r::observations::LevelChange::FromTown {
         b.time.town = b.time.now;
     }
 
@@ -2124,7 +2131,7 @@ fn count_live_uniques(st: &mut BorgState) {
     st.prepared.numb_live_unique = 0;
     st.prepared.first_living_unique = 0;
     st.prepared.depth_hunted_unique = 0;
-    let mut unique_depths = [0i32; 4];
+    let mut unique_depths = crate::track_r::observations::UniqueDepths::default();
 
     // Extract dead uniques and set some Prep code numbers
     let r_max = i32::from(engine::z_info().r_max);
@@ -2164,46 +2171,14 @@ fn count_live_uniques(st: &mut BorgState) {
             continue;
         }
 
-        // Keep track of the three shallowest uniques; they might not be in
-        // depth order
-        let p = &mut st.prepared;
-        if p.numb_live_unique < 4 {
-            // track the depth of the three shallowest live uniques
-            unique_depths[idx(p.numb_live_unique)] = r.level;
-
-            p.numb_live_unique += 1;
-
-            // this is the first living unique
-            if p.numb_live_unique == 1 {
-                p.first_living_unique = u as u32;
-            }
-
-            // sort the top 3
-            if p.numb_live_unique == 3 {
-                unique_depths[..3].sort_unstable();
-            }
-        } else {
-            p.numb_live_unique += 1;
-
-            // sort this in to only keep top (lowest) 3
-            if r.level < unique_depths[2] {
-                unique_depths[3] = r.level;
-                unique_depths.sort_unstable();
-            }
+        // Keep the first race in observation order, independent of depth.
+        unique_depths.record(r.level);
+        st.prepared.numb_live_unique = unique_depths.count;
+        if unique_depths.count == 1 {
+            st.prepared.first_living_unique = u as u32;
         }
     }
-
-    // slight cheat here since we know if there is less than 3 live uniques
-    // the deepest one is likely to be morgoth and if there is 3 or more we
-    // have sorted the list
-    let p = &mut st.prepared;
-    if p.numb_live_unique >= 3 {
-        p.depth_hunted_unique = unique_depths[2];
-    } else if p.numb_live_unique != 0 {
-        p.depth_hunted_unique = unique_depths[idx(p.numb_live_unique - 1)];
-    } else {
-        p.depth_hunted_unique = 127;
-    }
+    st.prepared.depth_hunted_unique = unique_depths.hunted_depth();
 }
 
 /// Still on the same level: count down the timers, guess where Morgoth

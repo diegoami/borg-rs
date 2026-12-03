@@ -383,3 +383,159 @@ fn message_kind_keeps_complete_prefixes_and_the_spell_exception() {
     assert_eq!(MessageKind::observe(b"STATE__FEAR:it"), MessageKind::FearState);
     assert_eq!(MessageKind::observe(b"STATE_FEAR:it"), MessageKind::Other);
 }
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum LevelChange {
+    Same,
+    FromTown,
+    BetweenLevels,
+}
+
+impl LevelChange {
+    pub(crate) fn observe(previous: i32, current: i32) -> Self {
+        if previous == current {
+            Self::Same
+        } else if previous == 0 {
+            Self::FromTown
+        } else {
+            Self::BetweenLevels
+        }
+    }
+}
+
+pub(crate) fn can_check_rune_sea(x: i32, y: i32, width: i32, height: i32) -> bool {
+    (15..=height - 15).contains(&y) && (50..=width - 50).contains(&x)
+}
+
+pub(crate) fn is_rune_sea(glyphs: i32) -> bool {
+    glyphs == 24
+}
+
+pub(crate) fn corridor_open_cell(index: usize, floor_or_stairs: bool, visible: impl FnOnce() -> bool) -> bool {
+    floor_or_stairs && (index <= 7 || visible())
+}
+
+#[cfg(test)]
+#[test]
+fn level_change_preserves_town_origin_and_corridor_visibility_order() {
+    assert_eq!(LevelChange::observe(0, 0), LevelChange::Same);
+    assert_eq!(LevelChange::observe(0, 1), LevelChange::FromTown);
+    assert_eq!(LevelChange::observe(1, 0), LevelChange::BetweenLevels);
+    assert!(can_check_rune_sea(50, 15, 198, 66));
+    assert!(!can_check_rune_sea(49, 15, 198, 66));
+    assert!(!is_rune_sea(23));
+    assert!(is_rune_sea(24));
+    assert!(corridor_open_cell(7, true, || panic!("near cell visibility read")));
+    assert!(!corridor_open_cell(8, false, || panic!("wall visibility read")));
+    assert!(corridor_open_cell(8, true, || true));
+}
+
+/// Observed live unique count and the depth order used by preparedness.
+#[derive(Default)]
+pub(crate) struct UniqueDepths {
+    depth: [i32; 4],
+    pub count: i32,
+}
+
+impl UniqueDepths {
+    pub(crate) fn record(&mut self, depth: i32) {
+        let previous = self.count;
+        if previous < 4 {
+            self.depth[previous as usize] = depth;
+            if previous == 2 {
+                self.depth[..3].sort_unstable();
+            }
+        } else if depth < self.depth[2] {
+            self.depth[3] = depth;
+            self.depth.sort_unstable();
+        }
+        self.count += 1;
+    }
+
+    pub(crate) fn hunted_depth(&self) -> i32 {
+        match self.count {
+            0 => 127,
+            1 | 2 => self.depth[self.count as usize - 1],
+            _ => self.depth[2],
+        }
+    }
+}
+
+#[cfg(test)]
+#[test]
+fn unique_observations_preserve_first_depths_and_the_unsorted_fourth() {
+    let mut observation = UniqueDepths::default();
+    assert_eq!(observation.hunted_depth(), 127);
+    observation.record(54);
+    assert_eq!(observation.hunted_depth(), 54);
+    observation.record(60);
+    assert_eq!(observation.hunted_depth(), 60);
+    observation.record(29);
+    assert_eq!(observation.hunted_depth(), 60);
+    observation.record(3);
+    assert_eq!(observation.hunted_depth(), 60);
+    observation.record(55);
+    assert_eq!(observation.hunted_depth(), 55);
+    observation.record(28);
+    assert_eq!(observation.hunted_depth(), 54);
+    assert_eq!(observation.count, 6);
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum GridKnowledge {
+    Keep,
+    Observe { clear_ignore: bool },
+}
+
+impl GridKnowledge {
+    pub(crate) fn read(has_feature: bool, in_view: bool, ignore: bool) -> Self {
+        if has_feature && (in_view || !ignore) {
+            Self::Observe { clear_ignore: in_view }
+        } else {
+            Self::Keep
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum WallChange {
+    Unchanged,
+    Opened,
+    Blocked,
+}
+
+impl WallChange {
+    pub(crate) fn observe(old: bool, new: bool) -> Self {
+        match (old, new) {
+            (false, true) => Self::Blocked,
+            (true, false) => Self::Opened,
+            _ => Self::Unchanged,
+        }
+    }
+}
+
+/// Preserve what the display can support when monsters obscure objects.
+pub(crate) struct ScreenEntity {
+    pub object: bool,
+    pub monster: bool,
+}
+
+impl ScreenEntity {
+    pub(crate) fn observe(has_object: bool, has_monster: bool, mimic: bool) -> Self {
+        Self { object: has_object || mimic, monster: has_monster && !mimic }
+    }
+}
+
+#[cfg(test)]
+#[test]
+fn grid_knowledge_keeps_ignored_unseen_features_and_repairs_visible_ones() {
+    assert_eq!(GridKnowledge::read(false, true, false), GridKnowledge::Keep);
+    assert_eq!(GridKnowledge::read(true, false, true), GridKnowledge::Keep);
+    assert_eq!(GridKnowledge::read(true, true, true), GridKnowledge::Observe { clear_ignore: true });
+    assert_eq!(GridKnowledge::read(true, false, false), GridKnowledge::Observe { clear_ignore: false });
+    let entity = ScreenEntity::observe(false, true, true);
+    assert!(entity.object);
+    assert!(!entity.monster);
+    assert_eq!(WallChange::observe(false, true), WallChange::Blocked);
+    assert_eq!(WallChange::observe(true, false), WallChange::Opened);
+}
