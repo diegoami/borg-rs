@@ -97,6 +97,7 @@ def install_fixture(root):
         int book_index, spell_index;
         bool learned = false;
         bool learned_mass = false;
+        bool learned_door = false;
         bool learned_evil = false;
         bool destruction = getenv("BORG_TRACK_R_DESTRUCTION_FIXTURE") != NULL;
         bool morgoth_defence = getenv("BORG_TRACK_R_MORGOTH_DEFENCE_FIXTURE") != NULL;
@@ -107,19 +108,22 @@ def install_fixture(root):
                 bool primary = streq(spell->name, fixture_spell);
                 bool mass = morgoth_defence && streq(spell->name, "Mass Banishment");
                 bool evil = destruction && streq(spell->name, "Banish Evil");
-                if (primary || mass || evil) {
+                bool door = morgoth_defence && streq(spell->name, "Door Creation");
+                if (primary || mass || evil || door) {
                     struct object *book_object = object_new();
                     object_prep(book_object, lookup_kind(book->tval, book->sval), 1, MINIMISE);
                     fixture_carry(book_object, false);
                     player->spell_flags[spell->sidx] |= PY_SPELL_LEARNED;
                     learned |= primary;
                     learned_mass |= mass;
+                    learned_door |= door;
                     learned_evil |= evil;
                 }
             }
         }
         if (!learned) quit_fmt("fixture class does not learn %s", fixture_spell);
         if (morgoth_defence && !learned_mass) quit("fixture class does not learn Mass Banishment");
+        if (morgoth_defence && !learned_door) quit("fixture class does not learn Door Creation");
         if (destruction && !learned_evil) quit("fixture class does not learn Banish Evil");
     }
 ''' + anchor)
@@ -161,7 +165,7 @@ def install_fixture(root):
 
     p = root / "borg-rs/src/borg_fight_defend.rs"
     s = p.read_text()
-    for name in ("destruction", "banishment", "tele_away_morgoth", "banishment_morgoth"):
+    for name in ("destruction", "banishment", "tele_away_morgoth", "banishment_morgoth", "create_door"):
         anchor = f"fn borg_defend_aux_{name}("
         if s.count(anchor) != 1:
             raise ValueError(f"{p}: missing or ambiguous fixture defence entry {name}")
@@ -190,13 +194,19 @@ def install_fixture(root):
             st.borg.morgoth_position = false;
             let teleport = crate::borg_fight_defend::borg_defend_aux_tele_away_morgoth(st);
             let banishment = crate::borg_fight_defend::borg_defend_aux_banishment_morgoth(st);
+            let summoner = st.borg.near.summoner;
+            let create_door = st.traits.create_door;
+            st.borg.near.summoner = true;
+            let door = crate::borg_fight_defend::borg_defend_aux_create_door(st, 1000);
+            st.borg.near.summoner = summoner;
+            st.traits.create_door = create_door;
             st.traits.simulate = simulation;
             st.borg.near.morgoth = near;
             st.borg.morgoth_position = position;
             (st.flow.temp_n, st.flow.temp_x, st.flow.temp_y) = flow;
             (st.fight_attack.tp_other_n, st.fight_attack.tp_other_x,
              st.fight_attack.tp_other_y, st.fight_attack.tp_other_index) = teleported;
-            eprintln!("morgoth-defence-control-result: {teleport} {banishment}");
+            eprintln!("morgoth-defence-control-result: {teleport} {banishment} {door}");
         }
     }
     if std::env::var_os("BORG_TRACK_R_DESTRUCTION_FIXTURE").is_some() {
@@ -964,12 +974,13 @@ def morgoth_defence_control(builds, output, diff):
                 or result.get("exact_turns") is not True or result["stop_reason"] != "keys"
                 or result["keys"] != 8
                 or read_id(directory / "config.txt").get("save_sha256") != save_hash
-                or len(recorded) != 1):
-            raise ValueError(f"{arm}: expected one simulation of each Morgoth defence")
+                or len(recorded) != 1 or len(recorded[0]) != 3):
+            raise ValueError(f"{arm}: expected one simulation of each Morgoth defence and Door Creation")
         scores[arm] = tuple(map(int, recorded[0]))
         outcomes[name][arm] = "completion"
     if len(set(scores.values())) != 1:
         raise ValueError(f"Morgoth defence scores differ across arms: {scores}")
     (output / "morgoth-defence-scores.json").write_text(json.dumps(scores, sort_keys=True) + "\n")
     return comparison(paths, builds, diff, output, outcomes, len(ARMS),
-                      ("morgoth_defence_check", "morgoth_teleport_score", "morgoth_banishment_weight"))
+                      ("morgoth_defence_check", "morgoth_teleport_score", "morgoth_banishment_weight",
+                       "defensive_door_penalty"))

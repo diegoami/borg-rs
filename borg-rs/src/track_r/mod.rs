@@ -27,6 +27,7 @@ pub(crate) mod banishment;
 pub(crate) mod morgoth_defence;
 pub(crate) mod reactive_detection;
 pub(crate) mod defensive_position;
+pub(crate) mod defensive_terrain;
 pub(crate) mod throwing;
 pub(crate) mod departure;
 pub(crate) mod dungeon;
@@ -254,6 +255,8 @@ enum Entry {
     DefensivePanelDirection,
     ThrowingCheck,
     ThrowingScore,
+    DefensiveTerrainCheck,
+    DefensiveDoorPenalty,
     DeviceAttackCheck,
     DeviceAttackScore,
     BreathChoice,
@@ -585,6 +588,8 @@ const ENTRIES: &[Entry] = &[
     Entry::DefensivePanelDirection,
     Entry::ThrowingCheck,
     Entry::ThrowingScore,
+    Entry::DefensiveTerrainCheck,
+    Entry::DefensiveDoorPenalty,
     Entry::DeviceAttackCheck,
     Entry::DeviceAttackScore,
     Entry::BreathChoice,
@@ -918,6 +923,8 @@ impl Entry {
             Self::DefensivePanelDirection => "defensive_panel_direction",
             Self::ThrowingCheck => "throwing_check",
             Self::ThrowingScore => "throwing_score",
+            Self::DefensiveTerrainCheck => "defensive_terrain_check",
+            Self::DefensiveDoorPenalty => "defensive_door_penalty",
             Self::DeviceAttackCheck => "device_attack_check",
             Self::DeviceAttackScore => "device_attack_score",
             Self::BreathChoice => "breath_choice",
@@ -3259,4 +3266,12 @@ pub(crate) fn throwing_check(input: throwing::Check, native: bool) -> bool {
 
 pub(crate) fn throwing_score(input: throwing::Score, native: i32) -> i32 {
     decide(Entry::ThrowingScore, native, || input.value(), || format!("\"{input:?}\""))
+}
+
+pub(crate) fn defensive_terrain_check(input: defensive_terrain::Check, native: bool) -> bool {
+    decide(Entry::DefensiveTerrainCheck, native, || input.allowed(), || format!("\"{input:?}\""))
+}
+
+pub(crate) fn defensive_door_penalty(input: defensive_terrain::Grid, native: i32) -> i32 {
+    decide(Entry::DefensiveDoorPenalty, native, || input.door_penalty(), || format!("\"{input:?}\""))
 }
