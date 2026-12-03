@@ -40,7 +40,7 @@ hooks = {
         "pub fn borg_notice_home(": 'crate::engine::fixture_home_notice(st, in_item, no_items);',
     },
     "borg_messages_react.rs": {
-        "pub fn borg_clear_reactions(": 'crate::engine::fixture_read(crate::engine::FixtureRead::ClearReactions, [i64::from(st.msgs.num), i64::from(st.msgs.len)]);',
+        "pub fn borg_clear_reactions(": 'crate::engine::fixture_message_clear(st, false);',
     },
 }
 
@@ -75,6 +75,10 @@ def instrument(label, baseline):
     if std::env::var_os("BORG_TRACK_R_WORLD_TRACE").is_some() {
         track_r_world_trace(st);
     }""" + code[anchor:] + '\n' + instrumentation
+    clear = '    st.msgs.len = 0;'
+    if code.count(clear) != 1:
+        raise ValueError(f"{label}: expected exactly one inline message reset")
+    code = code.replace(clear, '    engine::fixture_message_clear(st, true);\n' + clear)
     update.write_text(code)
     for name, entries in hooks.items():
         path = source / 'borg-rs/src' / name

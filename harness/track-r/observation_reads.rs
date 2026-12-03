@@ -78,6 +78,15 @@ fn fixture_item_fields(item: &crate::borg_headers::borg_item_h::borg_item) -> [i
     ]
 }
 
+pub(crate) fn fixture_message_clear(st: &BorgState, update: bool) {
+    if st.msgs.num != 0 {
+        fixture_read(
+            FixtureRead::ClearReactions,
+            [i64::from(update), i64::from(st.msgs.num), i64::from(st.msgs.len)],
+        );
+    }
+}
+
 pub(crate) fn fixture_take_reads() -> (u64, [u64; FIXTURE_READ_KINDS]) {
     let reads = FIXTURE_READS.with_borrow_mut(|reads| std::mem::replace(reads, FixtureReads::new()));
     (reads.hash, reads.counts)
