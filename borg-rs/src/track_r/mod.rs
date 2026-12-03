@@ -18,6 +18,7 @@ pub(crate) mod resistance_defence;
 pub(crate) mod spell_attack;
 pub(crate) mod device_attack;
 pub(crate) mod bolt_targets;
+pub(crate) mod projectile_path;
 pub(crate) mod departure;
 pub(crate) mod dungeon;
 pub(crate) mod dungeon_checks;
@@ -234,6 +235,9 @@ enum Entry {
     ProjectilePriority,
     BoltTargetCheck,
     BoltTargetScore,
+    ProjectileUnmapped,
+    ProjectileMiss,
+    ProjectileStoppedScore,
     RangedTarget,
     AmmoChoice,
     SpellCost,
@@ -536,6 +540,9 @@ const ENTRIES: &[Entry] = &[
     Entry::ProjectilePriority,
     Entry::BoltTargetCheck,
     Entry::BoltTargetScore,
+    Entry::ProjectileUnmapped,
+    Entry::ProjectileMiss,
+    Entry::ProjectileStoppedScore,
     Entry::RangedTarget,
     Entry::AmmoChoice,
     Entry::SpellCost,
@@ -840,6 +847,9 @@ impl Entry {
             Self::ProjectilePriority => "projectile_priority",
             Self::BoltTargetCheck => "bolt_target_check",
             Self::BoltTargetScore => "bolt_target_score",
+            Self::ProjectileUnmapped => "projectile_unmapped",
+            Self::ProjectileMiss => "projectile_miss",
+            Self::ProjectileStoppedScore => "projectile_stopped_score",
             Self::RangedTarget => "ranged_target",
             Self::AmmoChoice => "ammo_choice",
             Self::SpellCost => "spell_cost",
@@ -3030,4 +3040,18 @@ pub(crate) fn bolt_target_check(input: bolt_targets::Check, native: bool) -> boo
 
 pub(crate) fn bolt_target_score(input: bolt_targets::Score, native: i32) -> i32 {
     decide(Entry::BoltTargetScore, native, || input.adjusted(), || format!("\"{input:?}\""))
+}
+
+pub(crate) fn projectile_unmapped(input: projectile_path::Unmapped, native: bool) -> bool {
+    decide(Entry::ProjectileUnmapped, native, || input.blocks_unknown(), || format!("\"{input:?}\""))
+}
+
+pub(crate) fn projectile_miss(previous: i32, native: projectile_path::Miss) -> projectile_path::Miss {
+    decide(Entry::ProjectileMiss, native, || projectile_path::miss(previous), || previous.to_string())
+}
+
+pub(crate) fn projectile_stopped_score(radius: i32, partial: i32, native: i32) -> i32 {
+    decide(Entry::ProjectileStoppedScore, native, || projectile_path::stopped_score(radius, partial), || {
+        format!("[{radius},{partial}]")
+    })
 }
