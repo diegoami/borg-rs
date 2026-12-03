@@ -93,6 +93,8 @@ pub(crate) enum Effect {
     BeginCautionGoal { goal: CautionGoal, active: bool },
     CautionGoal { goal: CautionGoal, effect: GoalEffect },
     StairChoice { rule: StairRule, change: StairChange },
+    LightItem { command: u8, queue_matches: bool },
+    LightBeam { direction: i32, queue_matches: bool },
     ShootScootDraws { draws: OrderedPairs, scary: i32 },
     Landing { distance: i32, scary: i32, draws: OrderedPairs },
     Rest { kind: RestKind, effect: RestEffect },
@@ -316,6 +318,12 @@ impl Effect {
             }
             Self::StairChoice { rule, change } => {
                 writeln!(out, "{{\"event\":\"stair_choice\",\"rule\":\"{rule:?}\",\"change\":{change}}}")
+            }
+            Self::LightItem { command, queue_matches } => {
+                writeln!(out, "{{\"event\":\"light_item\",\"command\":{command},\"queue_matches\":{queue_matches}}}")
+            }
+            Self::LightBeam { direction, queue_matches } => {
+                writeln!(out, "{{\"event\":\"light_beam\",\"direction\":{direction},\"queue_matches\":{queue_matches}}}")
             }
             Self::ShootScootDraws { draws, scary } => {
                 writeln!(
