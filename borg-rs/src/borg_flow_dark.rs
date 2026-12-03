@@ -42,8 +42,6 @@ use crate::state::BorgState;
 /// One of the flow arrays of borg-flow.c (`st.flow`).
 #[derive(Clone, Copy)]
 enum FlowData {
-    /// `borg_data_cost`
-    Cost,
     /// `borg_data_know`
     Know,
     /// `borg_data_icky`
@@ -54,7 +52,6 @@ enum FlowData {
 fn borg_data_at(st: &BorgState, which: FlowData, y: i32, x: i32) -> u8 {
     let f = &st.flow;
     let d = match which {
-        FlowData::Cost => &f.data_cost,
         FlowData::Know => &f.data_know,
         FlowData::Icky => &f.data_icky,
     };
@@ -66,7 +63,6 @@ fn borg_data_at(st: &BorgState, which: FlowData, y: i32, x: i32) -> u8 {
 fn set_borg_data(st: &mut BorgState, which: FlowData, y: i32, x: i32, v: u8) {
     let f = &mut st.flow;
     let d = match which {
-        FlowData::Cost => &mut f.data_cost,
         FlowData::Know => &mut f.data_know,
         FlowData::Icky => &mut f.data_icky,
     };
@@ -310,7 +306,7 @@ fn analyze_once(st: &mut BorgState, y: i32, x: i32) -> bool {
 /// This function is used by "borg_flow_dark_1()" to provide an
 /// optimized "flow" during the initial exploration of a level.
 /// It is also used by "borg_flow_dark_2()" in a similar fashion.
-fn borg_flow_direct(st: &mut BorgState, mut y: i32, mut x: i32) {
+fn borg_flow_direct(st: &mut BorgState, map: &mut crate::borg_flow::FlowMap, mut y: i32, mut x: i32) {
     let mut n: i32 = 0;
 
     /* Avoid icky grids */
@@ -324,7 +320,7 @@ fn borg_flow_direct(st: &mut BorgState, mut y: i32, mut x: i32) {
     }
 
     /* Save the flow cost (zero) */
-    set_borg_data(st, FlowData::Cost, y, x, 0);
+    map.set_cost(y, x, 0);
 
     /* Save "origin" */
     let y1 = y;
@@ -411,12 +407,12 @@ fn borg_flow_direct(st: &mut BorgState, mut y: i32, mut x: i32) {
         }
 
         /* Abort "pointless" paths if possible */
-        if i32::from(borg_data_at(st, FlowData::Cost, y, x)) <= n {
+        if i32::from(map.cost_at(y, x)) <= n {
             break;
         }
 
         /* Save the new flow cost (uint8_t, truncated as in C) */
-        set_borg_data(st, FlowData::Cost, y, x, n as u8);
+        map.set_cost(y, x, n as u8);
     }
 }
 
@@ -449,45 +445,45 @@ fn borg_flow_border(st: &mut BorgState, y1: i32, x1: i32, y2: i32, x2: i32, stop
 
 /// "Wipe icky codes from grids if needed", then "Clear the flow codes"
 /// (the common start of every method once grids were found).
-fn wipe_and_clear(st: &mut BorgState) {
+fn wipe_and_clear(st: &mut BorgState) -> crate::borg_flow::FlowMap {
     /* Wipe icky codes from grids if needed */
     if st.borg.goal.ignoring || st.borg.mon.scary {
         st.danger.wipe = true;
     }
 
     /* Clear the flow codes */
-    crate::borg_flow::borg_flow_clear(st);
+    crate::borg_flow::borg_flow_clear(st)
 }
 
 /// Enqueue every grid of the `borg_temp_*` list, in list order.
-fn enqueue_temp(st: &mut BorgState) {
+fn enqueue_temp(st: &mut BorgState, map: &mut crate::borg_flow::FlowMap) {
     let mut i = 0;
     while i < i32::from(st.flow.temp_n) {
         let (y, x) = st.flow.temp_at(i as usize);
 
         /* Enqueue the grid */
-        crate::borg_flow::borg_flow_enqueue_grid(st, y, x);
+        crate::borg_flow::borg_flow_enqueue_grid(st, map, y, x);
         i += 1;
     }
 }
 
 /// Create a direct path to every grid of the `borg_temp_*` list, in list
 /// order.
-fn direct_temp(st: &mut BorgState) {
+fn direct_temp(st: &mut BorgState, map: &mut crate::borg_flow::FlowMap) {
     let mut i = 0;
     while i < i32::from(st.flow.temp_n) {
         let (y, x) = st.flow.temp_at(i as usize);
 
         /* Create a path */
-        borg_flow_direct(st, y, x);
+        borg_flow_direct(st, map, y, x);
         i += 1;
     }
 }
 
 /// Commit the flow and take one step (the common end of every method).
-fn commit_and_step(st: &mut BorgState, who: &CStr) -> bool {
+fn commit_and_step(st: &mut BorgState, map: &crate::borg_flow::FlowMap, who: &CStr) -> bool {
     /* Attempt to Commit the flow */
-    if !crate::borg_flow::borg_flow_commit(st, who, GOAL_DARK) {
+    if !crate::borg_flow::borg_flow_commit(st, map, who, GOAL_DARK) {
         return false;
     }
 
@@ -562,12 +558,12 @@ fn borg_flow_dark_1(st: &mut BorgState, b_stair: i32) -> bool {
         return false;
     }
 
-    wipe_and_clear(st);
+    let mut map = wipe_and_clear(st);
 
     /* Create paths to useful grids */
-    direct_temp(st);
+    direct_temp(st, &mut map);
 
-    commit_and_step(st, c"dark-1")
+    commit_and_step(st, &map, c"dark-1")
 }
 
 /// Prepare to "flow" towards "interesting" grids (method 2)
@@ -626,12 +622,12 @@ fn borg_flow_dark_2(st: &mut BorgState, b_stair: i32) -> bool {
         return false;
     }
 
-    wipe_and_clear(st);
+    let mut map = wipe_and_clear(st);
 
     /* Create paths to useful grids */
-    direct_temp(st);
+    direct_temp(st, &mut map);
 
-    commit_and_step(st, c"dark-2")
+    commit_and_step(st, &map, c"dark-2")
 }
 
 /// How the region scans of methods 3-5 test the distance to the stairs.
@@ -715,15 +711,15 @@ fn borg_flow_dark_3(st: &mut BorgState, b_stair: i32) -> bool {
         return false;
     }
 
-    wipe_and_clear(st);
+    let mut map = wipe_and_clear(st);
 
     /* Enqueue useful grids */
-    enqueue_temp(st);
+    enqueue_temp(st, &mut map);
 
     /* Spread the flow (limit depth) */
-    crate::borg_flow::borg_flow_spread(st, 5, false, true, false, -1, false);
+    crate::borg_flow::borg_flow_spread(st, &mut map, 5, false, true, false, -1, false);
 
-    commit_and_step(st, c"dark-3")
+    commit_and_step(st, &map, c"dark-3")
 }
 
 /// Prepare to "flow" towards "interesting" grids (method 4)
@@ -765,10 +761,10 @@ fn borg_flow_dark_4(st: &mut BorgState, b_stair: i32) -> bool {
         return false;
     }
 
-    wipe_and_clear(st);
+    let mut map = wipe_and_clear(st);
 
     /* Enqueue useful grids */
-    enqueue_temp(st);
+    enqueue_temp(st, &mut map);
 
     /* Expand borders */
     let (y1, x1, y2, x2) = (y1 - 1, x1 - 1, y2 + 1, x2 + 1);
@@ -779,16 +775,16 @@ fn borg_flow_dark_4(st: &mut BorgState, b_stair: i32) -> bool {
     /* Spread the flow (limit depth Leash) */
     if st.borg.tr(BI_CLEVEL) < 15 {
         /* Short Leash */
-        crate::borg_flow::borg_flow_spread(st, leash, true, true, false, -1, false);
+        crate::borg_flow::borg_flow_spread(st, &mut map, leash, true, true, false, -1, false);
     } else {
         /* Long Leash */
-        crate::borg_flow::borg_flow_spread(st, 250, true, true, false, -1, false);
+        crate::borg_flow::borg_flow_spread(st, &mut map, 250, true, true, false, -1, false);
     }
 
     /* Clear the edges (C bug 31: also forgets marks set before) */
     borg_flow_border(st, y1, x1, y2, x2, false);
 
-    commit_and_step(st, c"dark-4")
+    commit_and_step(st, &map, c"dark-4")
 }
 
 /// Prepare to "flow" towards "interesting" grids (method 5)
@@ -812,10 +808,10 @@ fn borg_flow_dark_5(st: &mut BorgState, b_stair: i32) -> bool {
         return false;
     }
 
-    wipe_and_clear(st);
+    let mut map = wipe_and_clear(st);
 
     /* Enqueue useful grids */
-    enqueue_temp(st);
+    enqueue_temp(st, &mut map);
 
     /* Spread the flow */
     /* (C has two identical "Short Leash" branches, for clevel <= 5 and
@@ -823,13 +819,13 @@ fn borg_flow_dark_5(st: &mut BorgState, b_stair: i32) -> bool {
     let brave = i32::from(st.borg.avoidance) <= st.borg.tr(BI_CURHP);
     if (st.borg.tr(BI_CLEVEL) <= 5 && brave) || (st.borg.tr(BI_CLEVEL) <= 30 && brave) {
         /* Short Leash */
-        crate::borg_flow::borg_flow_spread(st, leash, true, true, false, -1, false);
+        crate::borg_flow::borg_flow_spread(st, &mut map, leash, true, true, false, -1, false);
     } else {
         /* Long Leash */
-        crate::borg_flow::borg_flow_spread(st, 250, true, true, false, -1, false);
+        crate::borg_flow::borg_flow_spread(st, &mut map, 250, true, true, false, -1, false);
     }
 
-    commit_and_step(st, c"dark-5")
+    commit_and_step(st, &map, c"dark-5")
 }
 
 /// Prepare to "flow" towards "interesting" grids

@@ -90,21 +90,19 @@ pub fn borg_ddxy_ddd(i: usize) -> (i32, i32) {
 
 /// borg-flow.c globals.
 pub struct FlowState {
-    /// `flow_head`: next free slot of the queue
-    pub head: i32,
-    /// `flow_tail`: next entry to dequeue
-    pub tail: i32,
     /// `borg_flow_n` (never read, in C either)
     #[allow(dead_code)]
     pub n: i16,
-    /// `borg_flow_x`: the queue (`AUTO_FLOW_MAX` entries)
-    pub flow_x: Vec<u8>,
-    /// `borg_flow_y`
-    pub flow_y: Vec<u8>,
+    /// `(borg_flow_y[0], borg_flow_x[0])`: the first entry of the flow
+    /// queue as the last flow that wrote it left it. The queue and the cost
+    /// map are a flow's own ([`FlowMap`], Track O O5); this entry is read
+    /// after the flow (as the flow's goal grid, by `borg_flow_old`, the
+    /// digging and the attack code), so it is kept here.
+    pub queue_first: (u8, u8),
+    /// The latest flow map (see [`FlowMap`]).
+    pub latest: std::rc::Rc<std::cell::RefCell<MapData>>,
     /// `borg_data_flow`: current "flow" data
     pub data_flow: BorgData,
-    /// `borg_data_cost`: current "cost" data
-    pub data_cost: BorgData,
     /// `borg_data_hard`: constant "hard" data (all 255)
     pub data_hard: BorgData,
     /// `borg_data_know`: current "know" flags
@@ -129,13 +127,10 @@ impl Default for FlowState {
     /// The C statics: zeroed fixed arrays, `NULL` grid maps, empty tracks.
     fn default() -> Self {
         FlowState {
-            head: 0,
-            tail: 0,
             n: 0,
-            flow_x: vec![0; AUTO_FLOW_MAX as usize],
-            flow_y: vec![0; AUTO_FLOW_MAX as usize],
+            queue_first: (0, 0),
+            latest: Default::default(),
             data_flow: Vec::new(),
-            data_cost: Vec::new(),
             data_hard: Vec::new(),
             data_know: Vec::new(),
             data_icky: Vec::new(),
@@ -149,38 +144,71 @@ impl Default for FlowState {
     }
 }
 
-impl FlowState {
+/// One flow's cost map and queue (`borg_data_cost`, `borg_flow_x/y`,
+/// `flow_head/tail`): made by [`borg_flow_clear`], filled by
+/// [`borg_flow_enqueue_grid`] and [`borg_flow_spread`], read by the code
+/// that follows and committed by [`borg_flow_commit`] (Track O, O5). The
+/// state keeps a reference to the latest map for the one reader that does
+/// not make its own: the vault flow ([`FlowMap::resume`], C bug 39), and
+/// for the map wipe of `borg_forget_map`.
+pub struct FlowMap {
+    data: std::rc::Rc<std::cell::RefCell<MapData>>,
+}
+
+/// The data of a [`FlowMap`].
+pub struct MapData {
+    /// `borg_data_cost`
+    pub cost: BorgData,
+    /// `flow_head`: next free slot of the queue
+    head: i32,
+    /// `flow_tail`: next entry to dequeue
+    tail: i32,
+    /// `borg_flow_x`: the queue (`AUTO_FLOW_MAX` entries)
+    flow_x: Vec<u8>,
+    /// `borg_flow_y`
+    flow_y: Vec<u8>,
+}
+
+impl Default for MapData {
+    fn default() -> Self {
+        MapData {
+            cost: Vec::new(),
+            head: 0,
+            tail: 0,
+            flow_x: vec![0; AUTO_FLOW_MAX as usize],
+            flow_y: vec![0; AUTO_FLOW_MAX as usize],
+        }
+    }
+}
+
+impl FlowMap {
+    /// The map the last flow left, for a flow that does not clear its own
+    /// (the vault flow, C bug 39).
+    pub fn resume(st: &BorgState) -> FlowMap {
+        FlowMap { data: st.flow.latest.clone() }
+    }
+
     /// `borg_data_cost->data[y][x]`.
     pub fn cost_at(&self, y: i32, x: i32) -> u8 {
-        self.data_cost[y as usize][x as usize]
+        self.data.borrow().cost[y as usize][x as usize]
     }
 
-    /// `(borg_flow_y[0], borg_flow_x[0])`: the first grid enqueued by the
-    /// last flow.
-    pub fn first(&self) -> (i32, i32) {
-        (i32::from(self.flow_y[0]), i32::from(self.flow_x[0]))
+    /// `borg_data_cost->data[y][x] = v`.
+    pub fn set_cost(&mut self, y: i32, x: i32, v: u8) {
+        self.data.borrow_mut().cost[y as usize][x as usize] = v;
     }
+}
 
-    /// `borg_temp_x[borg_temp_n] = x; borg_temp_y[borg_temp_n] = y;
-    /// borg_temp_n++;` (panics past `AUTO_TEMP_MAX`, where C overruns).
-    pub fn temp_push(&mut self, y: i32, x: i32) {
-        let n = self.temp_n as usize;
-        self.temp_x[n] = x as u8;
-        self.temp_y[n] = y as u8;
-        self.temp_n += 1;
-    }
-
-    /// `(borg_temp_y[i], borg_temp_x[i])`.
-    pub fn temp_at(&self, i: usize) -> (i32, i32) {
-        (i32::from(self.temp_y[i]), i32::from(self.temp_x[i]))
-    }
-
+impl MapData {
     /// Enqueue (x, y) at the head of the circular queue (overflow drops the
-    /// entry, as in C).
-    fn enqueue(&mut self, y: i32, x: i32) {
+    /// entry, as in C). Writes `first` when the entry goes to slot 0.
+    fn enqueue(&mut self, first: &mut (u8, u8), y: i32, x: i32) {
         /* Enqueue that entry */
         self.flow_x[self.head as usize] = x as u8;
         self.flow_y[self.head as usize] = y as u8;
+        if self.head == 0 {
+            *first = (y as u8, x as u8);
+        }
 
         /* Circular queue -- memorize head */
         let old_head = self.head;
@@ -195,6 +223,28 @@ impl FlowState {
         if self.head == self.tail {
             self.head = old_head;
         }
+    }
+}
+
+impl FlowState {
+    /// `(borg_flow_y[0], borg_flow_x[0])`: the first grid enqueued by the
+    /// last flow.
+    pub fn first(&self) -> (i32, i32) {
+        (i32::from(self.queue_first.0), i32::from(self.queue_first.1))
+    }
+
+    /// `borg_temp_x[borg_temp_n] = x; borg_temp_y[borg_temp_n] = y;
+    /// borg_temp_n++;` (panics past `AUTO_TEMP_MAX`, where C overruns).
+    pub fn temp_push(&mut self, y: i32, x: i32) {
+        let n = self.temp_n as usize;
+        self.temp_x[n] = x as u8;
+        self.temp_y[n] = y as u8;
+        self.temp_n += 1;
+    }
+
+    /// `(borg_temp_y[i], borg_temp_x[i])`.
+    pub fn temp_at(&self, i: usize) -> (i32, i32) {
+        (i32::from(self.temp_y[i]), i32::from(self.temp_x[i]))
     }
 }
 
@@ -292,12 +342,15 @@ pub fn borg_can_dig(st: &BorgState, check_fail: bool, feat: u8) -> bool {
     false
 }
 
-/// Clear the "flow" information.
-pub fn borg_flow_clear(st: &mut BorgState) {
+/// Clear the "flow" information: a new flow's map.
+pub fn borg_flow_clear(st: &mut BorgState) -> FlowMap {
     let f = &mut st.flow;
 
     /* Reset the "cost" fields */
-    copy_data(&mut f.data_cost, &f.data_hard);
+    assert!(!f.data_hard.is_empty(), "borg_data not allocated");
+    let data = MapData { cost: f.data_hard.clone(), ..MapData::default() };
+    let map = FlowMap { data: std::rc::Rc::new(std::cell::RefCell::new(data)) };
+    f.latest = map.data.clone();
 
     /* Wipe costs and danger */
     if st.danger.wipe {
@@ -311,9 +364,8 @@ pub fn borg_flow_clear(st: &mut BorgState) {
         st.danger.wipe = false;
     }
 
-    /* Start over */
-    f.head = 0;
-    f.tail = 0;
+    /* Start over (a new map's queue is empty) */
+    map
 }
 
 /// The "Increase bravery" chain: how much danger a grid may have before it
@@ -547,6 +599,7 @@ fn spread_blocked(
 /// "Sneak" will have the borg avoid grids which are adjacent to a monster.
 pub fn borg_flow_spread(
     st: &mut BorgState,
+    map: &mut FlowMap,
     depth: i32,
     mut optimize: bool,
     avoid: bool,
@@ -554,6 +607,8 @@ pub fn borg_flow_spread(
     stair_idx: i32,
     sneak: bool,
 ) {
+    let data = map.data.clone();
+    let mut m = data.borrow_mut();
     let mut o = 0;
 
     /* Default starting points */
@@ -572,24 +627,24 @@ pub fn borg_flow_spread(
     }
 
     /* Now process the queue */
-    while st.flow.head != st.flow.tail {
+    while m.head != m.tail {
         /* Extract the next entry */
-        let x1 = i32::from(st.flow.flow_x[st.flow.tail as usize]);
-        let y1 = i32::from(st.flow.flow_y[st.flow.tail as usize]);
+        let x1 = i32::from(m.flow_x[m.tail as usize]);
+        let y1 = i32::from(m.flow_y[m.tail as usize]);
 
         /* Circular queue -- dequeue the next entry */
-        st.flow.tail += 1;
-        if st.flow.tail == AUTO_FLOW_MAX {
-            st.flow.tail = 0;
+        m.tail += 1;
+        if m.tail == AUTO_FLOW_MAX {
+            m.tail = 0;
         }
 
         /* Cost (one per movement grid) */
-        let n = i32::from(st.flow.data_cost[y1 as usize][x1 as usize]) + 1;
+        let n = i32::from(m.cost[y1 as usize][x1 as usize]) + 1;
 
         /* New depth */
         if n > o {
             /* Optimize (if requested) */
-            if optimize && n > i32::from(st.flow.data_cost[origin_y as usize][origin_x as usize]) {
+            if optimize && n > i32::from(m.cost[origin_y as usize][origin_x as usize]) {
                 break;
             }
 
@@ -614,7 +669,7 @@ pub fn borg_flow_spread(
             }
 
             /* Skip "reached" grids */
-            if i32::from(st.flow.data_cost[y as usize][x as usize]) <= n {
+            if i32::from(m.cost[y as usize][x as usize]) <= n {
                 continue;
             }
 
@@ -663,16 +718,16 @@ pub fn borg_flow_spread(
             }
 
             /* Save the flow cost */
-            st.flow.data_cost[y as usize][x as usize] = n as u8;
+            m.cost[y as usize][x as usize] = n as u8;
 
             /* Enqueue that entry */
-            st.flow.enqueue(y, x);
+            m.enqueue(&mut st.flow.queue_first, y, x);
         }
     }
 
     /* Forget the flow info */
-    st.flow.head = 0;
-    st.flow.tail = 0;
+    m.head = 0;
+    m.tail = 0;
 }
 
 /// Do the flows of the current mode skip the danger check
@@ -687,7 +742,9 @@ fn borg_flow_ignores_danger(st: &BorgState) -> bool {
 }
 
 /// Enqueue a fresh (legal) starting grid, if it is safe.
-pub fn borg_flow_enqueue_grid(st: &mut BorgState, y: i32, x: i32) {
+pub fn borg_flow_enqueue_grid(st: &mut BorgState, map: &mut FlowMap, y: i32, x: i32) {
+    let data = map.data.clone();
+    let mut m = data.borrow_mut();
     /* Avoid icky grids */
     if st.flow.data_icky[y as usize][x as usize] != 0 {
         return;
@@ -720,26 +777,26 @@ pub fn borg_flow_enqueue_grid(st: &mut BorgState, y: i32, x: i32) {
     }
 
     /* Only enqueue a grid once */
-    if st.flow.data_cost[y as usize][x as usize] == 0 {
+    if m.cost[y as usize][x as usize] == 0 {
         return;
     }
 
     /* Save the flow cost (zero) */
-    st.flow.data_cost[y as usize][x as usize] = 0;
+    m.cost[y as usize][x as usize] = 0;
 
     /* Enqueue that entry */
-    st.flow.enqueue(y, x);
+    m.enqueue(&mut st.flow.queue_first, y, x);
 }
 
 /// Commit the current "flow".
-pub fn borg_flow_commit(st: &mut BorgState, who: &CStr, why: i32) -> bool {
-    flow_commit(st, Some(who.to_bytes()), why)
+pub fn borg_flow_commit(st: &mut BorgState, map: &FlowMap, who: &CStr, why: i32) -> bool {
+    flow_commit(st, map, Some(who.to_bytes()), why)
 }
 
 /// `borg_flow_commit(who, why)` with `who` possibly `NULL` (no note).
-pub fn flow_commit(st: &mut BorgState, who: Option<&[u8]>, why: i32) -> bool {
+pub fn flow_commit(st: &mut BorgState, map: &FlowMap, who: Option<&[u8]>, why: i32) -> bool {
     /* Cost of current grid */
-    let cost = i32::from(st.flow.cost_at(st.borg.c.y, st.borg.c.x));
+    let cost = i32::from(map.cost_at(st.borg.c.y, st.borg.c.x));
 
     /* Verify the total "cost" */
     if cost >= 250 {
@@ -755,8 +812,7 @@ pub fn flow_commit(st: &mut BorgState, who: Option<&[u8]>, why: i32) -> bool {
     }
 
     /* Obtain the "flow" information */
-    let f = &mut st.flow;
-    copy_data(&mut f.data_flow, &f.data_cost);
+    copy_data(&mut st.flow.data_flow, &map.data.borrow().cost);
 
     /* Save the goal type */
     st.borg.goal.flow(why as i16);
@@ -1419,7 +1475,7 @@ pub fn borg_init_flow(st: &mut BorgState) {
 
     /*** Grid data ***/
     st.flow.data_flow = new_data(0);
-    st.flow.data_cost = new_data(0);
+    st.flow.latest = std::rc::Rc::new(std::cell::RefCell::new(MapData { cost: new_data(0), ..MapData::default() }));
 
     /* Prepare "borg_data_hard" */
     st.flow.data_hard = new_data(255);
@@ -1451,10 +1507,10 @@ pub fn borg_free_flow(st: &mut BorgState) {
     st.flow.track_step.free();
 
     st.flow.data_flow = Vec::new();
+    st.flow.latest = Default::default();
     st.flow.data_icky = Vec::new();
     st.flow.data_know = Vec::new();
     st.flow.data_hard = Vec::new();
-    st.flow.data_cost = Vec::new();
 }
 
 #[cfg(test)]
@@ -1473,18 +1529,27 @@ mod tests {
 
     #[test]
     fn queue_wraps_and_drops_on_overflow() {
-        let mut f = FlowState::default();
-        assert_eq!((f.flow_x.len(), f.temp_x.len()), (1536, 9000));
+        let f = FlowState::default();
+        assert_eq!(f.temp_x.len(), 9000);
+        let mut m = MapData::default();
+        let mut first = (0, 0);
+        assert_eq!(m.flow_x.len(), 1536);
         for i in 0..AUTO_FLOW_MAX + 10 {
-            f.enqueue(i % 60, i % 190);
+            m.enqueue(&mut first, i % 60, i % 190);
         }
         /* The last slot before the tail is never used */
-        assert_eq!(f.head, AUTO_FLOW_MAX - 1);
-        f.tail = 5;
-        f.head = AUTO_FLOW_MAX - 1;
-        f.enqueue(7, 8);
-        assert_eq!(f.head, 0);
-        assert_eq!((f.flow_y[AUTO_FLOW_MAX as usize - 1], f.flow_x[AUTO_FLOW_MAX as usize - 1]), (7, 8));
+        assert_eq!(m.head, AUTO_FLOW_MAX - 1);
+        /* Slot 0 is the first grid enqueued */
+        assert_eq!(first, (0, 0));
+        m.tail = 5;
+        m.head = AUTO_FLOW_MAX - 1;
+        m.enqueue(&mut first, 7, 8);
+        assert_eq!(m.head, 0);
+        assert_eq!((m.flow_y[AUTO_FLOW_MAX as usize - 1], m.flow_x[AUTO_FLOW_MAX as usize - 1]), (7, 8));
+        /* A wrap writes slot 0 again: the queue's first entry follows it */
+        m.tail = 3;
+        m.enqueue(&mut first, 9, 10);
+        assert_eq!(first, (9, 10));
     }
 
     #[test]

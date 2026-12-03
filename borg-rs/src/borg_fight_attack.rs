@@ -2510,7 +2510,7 @@ fn borg_attack_aux_rest_score(st: &BorgState, sc: &mut FightScratch) -> Option<(
             }
 
             /* Should be flowing towards the monster */
-            if st.borg.goal.type_0 != GOAL_KILL || i32::from(st.flow.flow_y[0]) != kill.pos.y {
+            if st.borg.goal.type_0 != GOAL_KILL || i32::from(st.flow.queue_first.0) != kill.pos.y {
                 break 'check false;
             }
 

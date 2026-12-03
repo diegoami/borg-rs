@@ -291,8 +291,8 @@ fn borg_forget_map(st: &mut BorgState) {
     }
 
     let f = &mut st.flow;
-    // Reset "borg_data_cost"
-    copy_data(&mut f.data_cost, &f.data_hard);
+    // Reset "borg_data_cost" (the latest flow map, see `FlowMap`)
+    copy_data(&mut f.latest.borrow_mut().cost, &f.data_hard);
     // Reset "borg_data_flow"
     copy_data(&mut f.data_flow, &f.data_hard);
     // Clear "borg_data_know"
