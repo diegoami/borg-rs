@@ -27,6 +27,7 @@ pub(crate) mod banishment;
 pub(crate) mod morgoth_defence;
 pub(crate) mod reactive_detection;
 pub(crate) mod defensive_position;
+pub(crate) mod throwing;
 pub(crate) mod departure;
 pub(crate) mod dungeon;
 pub(crate) mod dungeon_checks;
@@ -251,6 +252,8 @@ enum Entry {
     ReactiveDetectionDuration,
     DefensivePositionCheck,
     DefensivePanelDirection,
+    ThrowingCheck,
+    ThrowingScore,
     DeviceAttackCheck,
     DeviceAttackScore,
     BreathChoice,
@@ -580,6 +583,8 @@ const ENTRIES: &[Entry] = &[
     Entry::ReactiveDetectionDuration,
     Entry::DefensivePositionCheck,
     Entry::DefensivePanelDirection,
+    Entry::ThrowingCheck,
+    Entry::ThrowingScore,
     Entry::DeviceAttackCheck,
     Entry::DeviceAttackScore,
     Entry::BreathChoice,
@@ -911,6 +916,8 @@ impl Entry {
             Self::ReactiveDetectionDuration => "reactive_detection_duration",
             Self::DefensivePositionCheck => "defensive_position_check",
             Self::DefensivePanelDirection => "defensive_panel_direction",
+            Self::ThrowingCheck => "throwing_check",
+            Self::ThrowingScore => "throwing_score",
             Self::DeviceAttackCheck => "device_attack_check",
             Self::DeviceAttackScore => "device_attack_score",
             Self::BreathChoice => "breath_choice",
@@ -3244,4 +3251,12 @@ pub(crate) fn defensive_panel_direction(
         || defensive_position::direction(horizontal, vertical),
         || format!("\"{horizontal:?}, {vertical:?}\""),
     )
+}
+
+pub(crate) fn throwing_check(input: throwing::Check, native: bool) -> bool {
+    decide(Entry::ThrowingCheck, native, || input.passes(), || format!("\"{input:?}\""))
+}
+
+pub(crate) fn throwing_score(input: throwing::Score, native: i32) -> i32 {
+    decide(Entry::ThrowingScore, native, || input.value(), || format!("\"{input:?}\""))
 }
