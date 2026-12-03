@@ -29,7 +29,6 @@ use crate::borg_item_use::{
 use crate::borg_magic::{borg_spell, borg_spell_fail, borg_spell_okay_fail};
 use crate::borg_messages_react::borg_react;
 use crate::borg_update::Detect;
-use crate::engine;
 use crate::borg_headers::borg_magic_h::{
     CALL_LIGHT, CLAIRVOYANCE, CREATE_DARKNESS, DETECTION, DETECT_EVIL, DETECT_MONSTERS,
     DETECT_STAIRS, FIND_TRAPS_DOORS_STAIRS, FUME_OF_MORDOR, LIGHT_ROOM, OBJECT_DETECTION,
@@ -114,7 +113,7 @@ fn borg_check_dark_only(st: &mut BorgState) -> bool {
             }
 
             /* Must be a glowing floor grid */
-            if borg_cave_floor_grid(st.cave.grid(x, y)) && engine::square_isglow(x, y) {
+            if borg_cave_floor_grid(st.cave.grid(x, y)) && st.game.square(x, y).glow {
                 floors += 1;
             }
         }
@@ -241,7 +240,7 @@ pub fn borg_check_light_only(st: &mut BorgState) -> bool {
                 /* Must be a floor grid lit by torchlight, not by magic */
                 if borg_cave_floor_grid(ag)
                     && (ag.info & BORG_LIGHT) != 0
-                    && !engine::square_isglow(x, y)
+                    && !st.game.square(x, y).glow
                 {
                     floors += 1;
                 }

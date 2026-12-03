@@ -231,6 +231,9 @@ pub(crate) fn read_game_view() -> crate::game_view::GameView {
         // SAFETY: plain reads of the Term pointer and the hook.
         term: (!unsafe { crate::headers::ui_term_h::Term }.is_null()).then(term_geometry),
         panel_hook: unsafe { headers::game_input_h::panel_contains_hook }.is_some(),
+        player_grid: p.grid,
+        objects: crate::game_view::Objects::new(Some(read_object)),
+        squares: crate::game_view::Squares::new(cave_size.is_some().then_some(read_square as fn(i32, i32) -> crate::game_view::Square)),
         opts: p.opts.opt.to_vec(),
         timed,
         pflags: p.state.pflags,
@@ -770,29 +773,13 @@ pub fn race_max_num(r_idx: usize) -> u8 {
     race(r_idx).max_num
 }
 
-/// The fields of a game monster (`struct monster`) the Borg cheats.
-#[derive(Clone, Copy, Debug)]
-pub struct MonsterView {
-    pub midx: i32,
-    pub grid: loc,
-    pub hp: i16,
-    pub maxhp: i16,
-    pub m_timed: [i16; crate::headers::list_mon_timed_h::MON_TMD_MAX as usize],
-    pub mspeed: u8,
-    /// `race->ridx`, `None` for a NULL race (an unused slot).
-    pub ridx: Option<u32>,
-    /// `attr`: the colour the monster is drawn in
-    pub attr: u8,
-    /// `mimicked_obj != NULL`: the monster mimics an object
-    pub mimics: bool,
-}
 
 /// Copy the fields of a monster.
 ///
 /// SAFETY (caller): `m` points at a `struct monster` of the current level.
-unsafe fn monster_view(m: *const crate::headers::monster_h::monster) -> MonsterView {
+unsafe fn monster_view(m: *const crate::headers::monster_h::monster) -> crate::game_view::MonsterView {
     let m = &*m;
-    MonsterView {
+    crate::game_view::MonsterView {
         midx: m.midx,
         grid: m.grid,
         hp: m.hp,
@@ -808,7 +795,7 @@ unsafe fn monster_view(m: *const crate::headers::monster_h::monster) -> MonsterV
 /// `square_monster(cave, loc(x, y))`, `None` for no monster (or a grid
 /// out of bounds: `square_monster` checks it itself, with or without
 /// NDEBUG).
-pub fn square_monster(x: i32, y: i32) -> Option<MonsterView> {
+pub fn square_monster(x: i32, y: i32) -> Option<crate::game_view::MonsterView> {
     // SAFETY: `cave` is the current level; square_monster returns NULL for
     // a grid out of bounds (its own check), else NULL or a live monster of
     // the level, whose race (if any) points into r_info.
@@ -819,7 +806,7 @@ pub fn square_monster(x: i32, y: i32) -> Option<MonsterView> {
 }
 
 /// `cave->monsters[m_idx]` (any slot, live or not).
-pub fn cave_monster(m_idx: i32) -> MonsterView {
+pub fn cave_monster(m_idx: i32) -> crate::game_view::MonsterView {
     let max = i32::from(z_info().level_monster_max);
     assert!((0..max).contains(&m_idx), "monster index {m_idx} out of range");
     // SAFETY: `cave->monsters` has z_info->level_monster_max entries
@@ -1395,14 +1382,6 @@ fn read_store_feat_name(store: usize) -> Vec<u8> {
     }
 }
 
-/// `square_shopnum(cave, player->grid)`: the store at the player's grid,
-/// or -1.
-pub fn player_square_shopnum() -> i32 {
-    // SAFETY: `cave` is the current level and the player's grid is inside
-    // it; the call only reads the square.
-    unsafe { crate::headers::cave_h::square_shopnum(headers::cave_h::cave, player_ref().grid) }
-}
-
 // ---------------------------------------------------------------------------
 // Map and messages (borg-log.c)
 
@@ -1588,16 +1567,6 @@ pub fn square_isvault(x: i32, y: i32) -> bool {
     // SAFETY: `cave` is the current level, valid while the game runs; the
     // grid is in bounds (checked above).
     unsafe { headers::cave_h::square_isvault(headers::cave_h::cave, loc { x, y }) }
-}
-
-/// `square_isno_teleport(cave, loc(x, y))` on the current level: the
-/// grid forbids teleporting (borg-escape.c). Panics if the grid is out of
-/// bounds (the engine would read outside the level).
-pub fn square_isno_teleport(x: i32, y: i32) -> bool {
-    assert!(square_in_bounds(x, y), "grid out of bounds");
-    // SAFETY: `cave` is the current level, valid while the game runs; the
-    // grid is in bounds (checked above).
-    unsafe { headers::cave_h::square_isno_teleport(headers::cave_h::cave, loc { x, y }) }
 }
 
 /// `square_isglow(cave, loc(x, y))` on the current level. Panics if the
@@ -2271,17 +2240,6 @@ impl FloorObject<'_> {
         }
     }
 
-    /// `obj->pval`.
-    pub fn pval(self) -> i16 {
-        // SAFETY: a live floor object (plain field read).
-        unsafe { (*self.0).pval }
-    }
-
-    /// `obj->known != NULL`.
-    pub fn has_known(self) -> bool {
-        // SAFETY: a live floor object (plain field read).
-        unsafe { !(*self.0).known.is_null() }
-    }
 }
 
 /// `borg_get_top_object(cave, loc(x, y))` (borg-flow-take.c): the first
@@ -2289,8 +2247,14 @@ impl FloorObject<'_> {
 /// (`known->notice & OBJ_NOTICE_IGNORE`) nor of an ignored kind, or `None`.
 /// An out-of-bounds grid has no pile (`square_object` checks it).
 pub fn top_floor_object(access: &Access, x: i32, y: i32) -> Option<FloorObject<'_>> {
-    use crate::headers::object_h::OBJ_NOTICE_IGNORE;
     check_access(access);
+    let o = top_floor_object_ptr(x, y);
+    (!o.is_null()).then_some(FloorObject(o, PhantomData))
+}
+
+/// The object `top_floor_object` finds, or NULL.
+fn top_floor_object_ptr(x: i32, y: i32) -> *mut object {
+    use crate::headers::object_h::OBJ_NOTICE_IGNORE;
     // SAFETY: `cave` is the current level, valid while the game runs;
     // square_object returns NULL for a grid out of bounds (its own check,
     // kept with NDEBUG), else the head of the grid's pile (or NULL). Each
@@ -2306,8 +2270,71 @@ pub fn top_floor_object(access: &Access, x: i32, y: i32) -> Option<FloorObject<'
             }
             o = (*o).next;
         }
-        (!o.is_null()).then_some(FloorObject(o, PhantomData))
+        o
     }
+}
+
+/// The engine's answer to a question about a live object (see
+/// `game_view::Objects`): the reader of `GameView::objects`. Panics where
+/// the engine accessors did (a slot or store out of range, a quantity
+/// beyond the stack, a question the object's place has no answer to).
+fn read_object(at: crate::game_view::ObjectAt, query: crate::game_view::ObjectQuery) -> Option<crate::game_view::ObjectAnswer> {
+    use crate::game_view::{ObjectAnswer::*, ObjectAt, ObjectQuery as Q};
+    // The reader runs inside a Borg entry (a record's reader is used only
+    // by the state that holds it); the handles live in this function.
+    // SAFETY: engine thread only (see `enter`); the root state exists
+    // while an entry runs, and only its `access` field is borrowed, which
+    // nothing writes.
+    let access: &Access = unsafe { &*core::ptr::addr_of!((*(*root()).state).access) };
+    match at {
+        ObjectAt::Ware(shop, slot) => store_stock(access, shop).get(slot).map(|o| match query {
+            Q::CarryCapacity => Number(o.carry_capacity()),
+            Q::QuiverStackRoom => Number(o.quiver_stack_room()),
+            Q::MergeCapacity => Number(o.merge_capacity()),
+            Q::SaleQuote { shop, quantity } => Number(o.sale_quote(shop, quantity)),
+            Q::PurchaseQuote => Number(o.purchase_quote(shop)),
+            Q::LearningKey => panic!("borg-rs: a ware has no learning key"),
+        }),
+        ObjectAt::Pack(_) | ObjectAt::Equip(_) | ObjectAt::Quiver(_) => {
+            let o = match at {
+                ObjectAt::Pack(i) => inven_object(access, i),
+                ObjectAt::Equip(i) => equip_object(access, i),
+                ObjectAt::Quiver(i) => quiver_object(access, i),
+                ObjectAt::Ware(..) => unreachable!(),
+            };
+            o.map(|o| match query {
+                Q::SaleQuote { shop, quantity } => Number(o.sale_quote(shop, quantity)),
+                Q::LearningKey => Key(object_learning_key(o)),
+                q => panic!("borg-rs: {q:?} is asked of wares only"),
+            })
+        }
+    }
+}
+
+/// What the Borg reads of the grid at `(x, y)` of the current level (see
+/// `game_view::Square`): the reader of `GameView::squares`.
+fn read_square(x: i32, y: i32) -> crate::game_view::Square {
+    let grid = loc { x, y };
+    // SAFETY: `cave` is the current level (the reader is only supplied
+    // while there is one), valid while the game runs; the accessors read
+    // an in-bounds grid (checked).
+    let flags = square_in_bounds(x, y).then(|| unsafe {
+        let c = headers::cave_h::cave;
+        crate::game_view::SquareFlags {
+            vault: headers::cave_h::square_isvault(c, grid),
+            no_teleport: headers::cave_h::square_isno_teleport(c, grid),
+            glow: headers::cave_h::square_isglow(c, grid),
+            lit: headers::cave_h::square_islit(c, grid),
+            feat: (*headers::cave_h::square(c, grid)).feat,
+            shopnum: headers::cave_h::square_shopnum(c, grid),
+        }
+    });
+    let o = top_floor_object_ptr(x, y);
+    // SAFETY: a live floor object (plain field reads).
+    let floor = (!o.is_null()).then(|| unsafe {
+        crate::game_view::FloorTop { pval: (*o).pval, has_known: !(*o).known.is_null() }
+    });
+    crate::game_view::Square { flags, floor }
 }
 
 

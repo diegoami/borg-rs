@@ -531,7 +531,7 @@ pub fn borg_allow_teleport(st: &BorgState) -> bool {
     }
 
     // Check for a no teleport grid
-    if engine::square_isno_teleport(st.borg.c.x, st.borg.c.y) {
+    if st.game.square(st.borg.c.x, st.borg.c.y).no_teleport {
         return false;
     }
 

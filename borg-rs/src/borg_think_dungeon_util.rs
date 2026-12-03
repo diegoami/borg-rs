@@ -327,7 +327,7 @@ pub fn borg_think_dungeon_light(st: &mut BorgState) -> bool {
                 && (y == st.borg.c.y && x == st.borg.c.x)
             {
                 /* Cheat the grid info to see if the door is lit */
-                if engine::square_isglow(st.borg.c.x, st.borg.c.y) {
+                if st.game.square(st.borg.c.x, st.borg.c.y).glow {
                     st.cave.grid_mut(x, y).info |= BORG_GLOW;
                 }
                 continue;
@@ -465,7 +465,7 @@ pub fn borg_think_stair_scum(st: &mut BorgState) -> bool {
     /* `ag`: the Borg's grid (the Borg does not move during the call) */
     let (ax, ay) = (st.borg.c.x, st.borg.c.y);
 
-    let feat = u32::from(engine::square_feat(st.borg.c.x, st.borg.c.y));
+    let feat = u32::from(st.game.square(st.borg.c.x, st.borg.c.y).feat);
 
     /* examine equipment and swaps */
     crate::borg_trait::borg_notice(st, true);

@@ -35,7 +35,6 @@ use crate::borg_item::{borg_item_weight, inven_feet, inven_wield, quiver_end, qu
 use crate::borg_item_analyze::borg_ego_has_random_power;
 use crate::borg_item_id::borg_item_note_needs_id;
 use crate::borg_item_use::{borg_eat, borg_quaff_potion, borg_read_scroll};
-use crate::engine;
 use crate::borg_headers::borg_h::{BORG_MONEY_SCUM_AMOUNT, BORG_WORSHIPS_GOLD};
 use crate::borg_headers::borg_item_h::borg_item;
 use crate::borg_headers::borg_trait_h::{
@@ -173,7 +172,7 @@ pub fn borg_destroy_floor(st: &BorgState) -> bool {
 
     /* double check that there is an object here.  This is simulating doing */
     /* "look" so it is okay */
-    if engine::top_floor_object(&st.access, x, y).is_none() {
+    if st.game.top_floor_object(x, y).is_none() {
         return false;
     }
 

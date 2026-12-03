@@ -65,7 +65,183 @@ pub struct GameView {
     pub term: Option<TermGeometry>,
     /// `panel_contains_hook != NULL`
     pub panel_hook: bool,
+    /// The squares of the current level, read on first use (see `Squares`)
+    pub squares: Squares,
+    /// `player->grid`
+    pub player_grid: loc,
+    /// The engine's answers about live objects, read on first use (see
+    /// `Objects`)
+    pub objects: Objects,
 }
+
+/// The fields of a game monster (`struct monster`) the Borg cheats.
+#[derive(Clone, Copy, Debug)]
+pub struct MonsterView {
+    pub midx: i32,
+    pub grid: loc,
+    pub hp: i16,
+    pub maxhp: i16,
+    pub m_timed: [i16; crate::headers::list_mon_timed_h::MON_TMD_MAX as usize],
+    pub mspeed: u8,
+    /// `race->ridx`, `None` for a NULL race (an unused slot).
+    pub ridx: Option<u32>,
+    /// `attr`: the colour the monster is drawn in
+    pub attr: u8,
+    /// `mimicked_obj != NULL`: the monster mimics an object
+    pub mimics: bool,
+}
+
+/// Where a live object is.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum ObjectAt {
+    /// `player->upkeep->inven[slot]`, `player->body.slots[slot].obj`,
+    /// `player->upkeep->quiver[slot]` (an object with a kind)
+    Pack(usize),
+    Equip(usize),
+    Quiver(usize),
+    /// entry `slot` of `store_stock_list(&stores[shop], ...)`
+    Ware(usize, usize),
+}
+
+/// A question about a live object, answered by the engine's own function.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum ObjectQuery {
+    /// `inven_carry_num(player, obj)`, `inven_quiver_stack_room(player,
+    /// obj)`, `inven_merge_num(player, obj)` (wares only)
+    CarryCapacity,
+    QuiverStackRoom,
+    MergeCapacity,
+    /// the native sale quote of `quantity` copies to `shop`
+    SaleQuote { shop: usize, quantity: i32 },
+    /// the store's public price of one copy, `price_item(store, obj,
+    /// false, 1)` (wares only; the ware's own shop)
+    PurchaseQuote,
+    /// the object's learning key (carried objects only)
+    LearningKey,
+}
+
+/// The engine's answer.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum ObjectAnswer {
+    Number(i32),
+    Key(Vec<u8>),
+}
+
+impl ObjectAnswer {
+    /// The number (panics for a key).
+    pub fn number(&self) -> i32 {
+        match self {
+            ObjectAnswer::Number(n) => *n,
+            ObjectAnswer::Key(_) => panic!("borg-rs: a number was asked of a key"),
+        }
+    }
+}
+
+/// The engine's answers about live objects as they are when the record is
+/// read: like `Squares`, an answer is read on its first use (by the reader
+/// the engine boundary supplies; `None` where there is no object) and kept
+/// until the record is read again, at every point where the game may have
+/// run. A test holds the answers it needs and has no reader.
+#[derive(Clone, Debug, Default)]
+pub struct Objects {
+    read: Option<fn(ObjectAt, ObjectQuery) -> Option<ObjectAnswer>>,
+    cells: std::cell::RefCell<std::collections::HashMap<(ObjectAt, ObjectQuery), Option<ObjectAnswer>>>,
+}
+
+impl Objects {
+    /// Answers read by `read` on first use.
+    pub fn new(read: Option<fn(ObjectAt, ObjectQuery) -> Option<ObjectAnswer>>) -> Objects {
+        Objects { read, cells: Default::default() }
+    }
+
+    /// Answers already known (for tests).
+    #[cfg(test)]
+    pub fn known(cells: impl IntoIterator<Item = ((ObjectAt, ObjectQuery), Option<ObjectAnswer>)>) -> Objects {
+        Objects { read: None, cells: std::cell::RefCell::new(cells.into_iter().collect()) }
+    }
+
+    /// The answer to `query` about the object at `at` (`None` for no object).
+    pub fn get(&self, at: ObjectAt, query: ObjectQuery) -> Option<ObjectAnswer> {
+        if let Some(a) = self.cells.borrow().get(&(at, query)) {
+            return a.clone();
+        }
+        let read = self.read.expect("borg-rs: no game to ask about an object");
+        let a = read(at, query);
+        self.cells.borrow_mut().insert((at, query), a.clone());
+        a
+    }
+}
+
+/// What the Borg reads of one grid of the current level.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Square {
+    /// The grid's flags (`None` out of bounds, where the engine's accessors
+    /// would read outside the level)
+    pub flags: Option<SquareFlags>,
+    /// The top floor object as `borg_get_top_object` finds it (`None` for
+    /// no such object, or out of bounds)
+    pub floor: Option<FloorTop>,
+}
+
+/// The flags of an in-bounds grid.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct SquareFlags {
+    /// `square_isvault`, `square_isno_teleport`, `square_isglow`,
+    /// `square_islit`
+    pub vault: bool,
+    pub no_teleport: bool,
+    pub glow: bool,
+    pub lit: bool,
+    /// `square(cave, grid)->feat`
+    pub feat: u8,
+    /// `square_shopnum(cave, grid)`
+    pub shopnum: i32,
+}
+
+/// The fields of the top floor object the Borg reads.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct FloorTop {
+    /// `obj->pval`, `obj->known != NULL`
+    pub pval: i16,
+    pub has_known: bool,
+}
+
+/// The squares of the current level as they are when the record is read.
+/// A square is read on its first use (by the reader the engine boundary
+/// supplies) and kept until the record is read again, which happens at
+/// every point where the game may have run; so a square reads what the
+/// engine would have given at the moment of the use. A test fills the
+/// squares it needs and has no reader.
+#[derive(Clone, Debug, Default)]
+pub struct Squares {
+    read: Option<fn(i32, i32) -> Square>,
+    cells: std::cell::RefCell<std::collections::HashMap<(i32, i32), Square>>,
+}
+
+impl Squares {
+    /// Squares read by `read` on first use.
+    pub fn new(read: Option<fn(i32, i32) -> Square>) -> Squares {
+        Squares { read, cells: Default::default() }
+    }
+
+    /// Squares already known (for tests).
+    #[cfg(test)]
+    pub fn known(cells: impl IntoIterator<Item = ((i32, i32), Square)>) -> Squares {
+        Squares { read: None, cells: std::cell::RefCell::new(cells.into_iter().collect()) }
+    }
+
+    /// The square at `(x, y)`.
+    pub fn get(&self, x: i32, y: i32) -> Square {
+        if let Some(s) = self.cells.borrow().get(&(x, y)) {
+            return *s;
+        }
+        let read = self.read.expect("borg-rs: no current level to read a square of");
+        let s = read(x, y);
+        self.cells.borrow_mut().insert((x, y), s);
+        s
+    }
+}
+
 
 /// Panel geometry of the current terminal (`Term`), as read by
 /// `borg_panel_hgt(&st.game)` / `borg_panel_wid(&st.game)`.
@@ -113,6 +289,17 @@ pub struct PlayerNotice {
 
 
 impl GameView {
+    /// The flags of the grid at `(x, y)` (panics out of bounds).
+    pub fn square(&self, x: i32, y: i32) -> SquareFlags {
+        self.squares.get(x, y).flags.expect("grid out of bounds")
+    }
+
+    /// `borg_get_top_object(cave, loc(x, y))`: the top floor object that is
+    /// not ignored, if any.
+    pub fn top_floor_object(&self, x: i32, y: i32) -> Option<FloorTop> {
+        self.squares.get(x, y).floor
+    }
+
     /// The geometry of the current terminal.
     pub fn term(&self) -> TermGeometry {
         self.term.expect("borg-rs: no current terminal")
@@ -261,6 +448,41 @@ pub fn square_in_bounds_fully(width: i32, height: i32, grid: loc) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn squares_are_read_once_per_record() {
+        use std::sync::atomic::{AtomicU32, Ordering};
+        static READS: AtomicU32 = AtomicU32::new(0);
+        fn read(x: i32, _y: i32) -> Square {
+            READS.fetch_add(1, Ordering::Relaxed);
+            Square { flags: Some(SquareFlags { feat: x as u8, ..Default::default() }), floor: None }
+        }
+        let g = GameView { squares: Squares::new(Some(read)), ..Default::default() };
+        assert_eq!(g.square(3, 1).feat, 3);
+        assert_eq!(g.square(3, 1).feat, 3);
+        assert_eq!(g.square(4, 1).feat, 4);
+        assert_eq!(READS.load(Ordering::Relaxed), 2);
+        // a test record holds its squares without a reader
+        let lit = Square { flags: Some(SquareFlags { lit: true, ..Default::default() }), floor: Some(FloorTop { pval: 2, has_known: true }) };
+        let g = GameView { squares: Squares::known([((1, 2), lit)]), ..Default::default() };
+        assert!(g.square(1, 2).lit);
+        assert_eq!(g.top_floor_object(1, 2).map(|o| o.pval), Some(2));
+    }
+
+    #[test]
+    fn object_answers_are_kept_per_record() {
+        let quote = ObjectQuery::SaleQuote { shop: 2, quantity: 1 };
+        let g = GameView {
+            objects: Objects::known([
+                ((ObjectAt::Ware(7, 0), ObjectQuery::MergeCapacity), Some(ObjectAnswer::Number(3))),
+                ((ObjectAt::Pack(1), quote), None),
+            ]),
+            ..Default::default()
+        };
+        assert_eq!(g.objects.get(ObjectAt::Ware(7, 0), ObjectQuery::MergeCapacity).map(|a| a.number()), Some(3));
+        // no object in the slot
+        assert_eq!(g.objects.get(ObjectAt::Pack(1), quote), None);
+    }
 
     #[test]
     fn panel_contains_follows_textui() {

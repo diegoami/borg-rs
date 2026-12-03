@@ -39,7 +39,7 @@ use crate::borg_projection::{borg_distance, borg_los, borg_projectable};
 use crate::borg_update::Detect;
 use crate::borg_util::{borg_sort, TextWhat};
 use crate::cctype::c_toupper;
-use crate::engine::{self, MonsterView};
+use crate::engine;
 use crate::borg_headers::borg_fight_attack_h::{BORG_ATTACK_MISSILE, BORG_ATTACK_NETHER};
 use crate::borg_headers::borg_h::{BORG_MONEY_SCUM_AMOUNT, BORG_VERBOSE};
 use crate::borg_headers::borg_magic_h::{
@@ -350,7 +350,7 @@ fn race_name(r_idx: impl Into<i32>) -> &'static [u8] {
 
 /// The parts shared by `borg_update_kill_new` and `borg_update_kill_old`
 /// after the hit points.
-fn set_timed_flags(kill: &mut BorgKill, m: &MonsterView) {
+fn set_timed_flags(kill: &mut BorgKill, m: &crate::game_view::MonsterView) {
     // Is it sleeping
     kill.awake = m.m_timed[MON_TMD_SLEEP] == 0;
 
@@ -365,7 +365,7 @@ fn set_timed_flags(kill: &mut BorgKill, m: &MonsterView) {
 }
 
 /// Estimate health using the same ten segments as the game's health bar.
-fn set_health(kill: &mut BorgKill, m: &MonsterView) {
+fn set_health(kill: &mut BorgKill, m: &crate::game_view::MonsterView) {
     let pct = if m.maxhp == 0 {
         100
     } else {
@@ -433,7 +433,7 @@ fn update_kill_tail(st: &mut BorgState, i: usize) {
 
 /// The game monster on the kill's grid (`square_monster(cave, kill->pos)`).
 /// C dereferences it without a check, so a missing monster is fatal.
-fn monster_at(pos: loc) -> MonsterView {
+fn monster_at(pos: loc) -> crate::game_view::MonsterView {
     engine::square_monster(pos.x, pos.y).expect("no monster under a tracked kill (C NULL dereference)")
 }
 
@@ -2864,7 +2864,7 @@ pub fn borg_shoot_scoot_safe(st: &BorgState, emergency: i32, turns: i32, b_p: i3
 
     // Cheat the floor grid. Not if in a vault since it throws us out of
     // the vault
-    if engine::square_isvault(st.borg.c.x, st.borg.c.y) {
+    if st.game.square(st.borg.c.x, st.borg.c.y).vault {
         return false;
     }
 
@@ -3283,7 +3283,7 @@ mod tests {
 
     #[test]
     fn tracked_health_matches_reference() {
-        let mut monster = MonsterView {
+        let mut monster = crate::game_view::MonsterView {
             midx: 1,
             grid: loc { x: 0, y: 0 },
             hp: 0,

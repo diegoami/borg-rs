@@ -1312,7 +1312,7 @@ fn may_move_away(
         && !st.borg.morgoth_position
         && borg_timer(st, st.borg.time.antisummon) >= 50
         && st.borg.tr(BI_ISCONFUSED) == 0
-        && !engine::square_isvault(st.borg.c.x, st.borg.c.y)
+        && !st.game.square(st.borg.c.x, st.borg.c.y).vault
         && st.borg.tr(BI_CURHP) < 500
         && !(!cfg!(feature = "vanilla-angband") && retreat && borg_adjacent_kill_in_one_blow(st))
 }

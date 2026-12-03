@@ -60,7 +60,6 @@ use crate::borg_store_buy::{
 use crate::borg_store_sell::{
     borg_think_home_sell_useful, borg_think_shop_sell, borg_think_shop_sell_useless,
 };
-use crate::engine;
 use crate::borg_headers::borg_h::{BORG_MONEY_SCUM_AMOUNT, BORG_SELF_SCUM, BORG_TOWN_NO_STORES};
 use crate::borg_headers::borg_trait_h::{
     BI_CDEPTH, BI_CLEVEL, BI_FOOD, BI_GOLD, BI_ISCUT, BI_ISPOISONED, BI_LIGHT,
@@ -424,7 +423,7 @@ pub(crate) const STORE_CHECKS: &[Check] = &[
 
 fn store_shop_number(st: &mut BorgState) -> bool {
     /* Cheat the store number */
-    st.think.shop_num = engine::player_square_shopnum() as i16;
+    st.think.shop_num = st.game.square(st.game.player_grid.x, st.game.player_grid.y).shopnum as i16;
     false
 }
 
