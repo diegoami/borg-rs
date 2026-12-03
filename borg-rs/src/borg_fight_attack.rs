@@ -63,6 +63,8 @@ use crate::headers::list_tvals_h::{
 use crate::headers::ui_event_h::keycode_t;
 use crate::headers::z_type_h::loc;
 use crate::state::BorgState;
+use crate::track_r::bolt_targets::{Check as BoltCheck, Score as BoltScore};
+use crate::track_r::{bolt_target_check, bolt_target_score};
 use crate::track_r::combat::{
     AmmoChoice, AttackRoll, AttackWait, CombatChoice, CombatDomain, CombatSelection, MeleeDamage, MeleeHit, MeleePriority,
     ManaReserves, MeleeScore, MeleeSlays, MeleeTarget, NetherTarget, ProjectilePriority, ProjectileRule, RangedTarget, SpellCost,
@@ -1309,7 +1311,8 @@ fn borg_launch_bolt_aux_hack(st: &mut BorgState, i: i32, dam: i32, typ: i32, amm
     }
 
     /* Require current knowledge */
-    if borg_timer(st, kill.when) > 2 {
+    let age = borg_timer(st, kill.when);
+    if !bolt_target_check(BoltCheck::Recent(age), age <= 2) {
         return 0;
     }
 
@@ -1327,8 +1330,12 @@ fn borg_launch_bolt_aux_hack(st: &mut BorgState, i: i32, dam: i32, typ: i32, amm
 
     /* dont shoot at ghosts if not on known floor grid */
     let feat = u32::from(ag.feat);
-    if rf(r, RF_PASS_WALL) && (feat != FEAT_FLOOR && feat != FEAT_OPEN && feat != FEAT_BROKEN && !ag.trap)
-    {
+    let passes_walls = rf(r, RF_PASS_WALL);
+    let open_floor = matches!(feat, FEAT_FLOOR | FEAT_OPEN | FEAT_BROKEN);
+    if !bolt_target_check(
+        BoltCheck::KnownPhasingTerrain { passes_walls, open_floor, trap: ag.trap },
+        !passes_walls || open_floor || ag.trap,
+    ) {
         return 0;
     }
 
@@ -1350,13 +1357,13 @@ fn borg_launch_bolt_aux_hack(st: &mut BorgState, i: i32, dam: i32, typ: i32, amm
             }
         }
         /* Is the ghost likely in a wall? */
-        if walls >= 2 && unknown >= 1 {
+        if bolt_target_check(BoltCheck::PhasingNeighbors { walls, unknown }, walls >= 2 && unknown >= 1) {
             return 0;
         }
     }
 
     /* Calculate damage */
-    let mut d = borg_launch_damage_one(st, i, dam, typ, ammo_location);
+    let d = borg_launch_damage_one(st, i, dam, typ, ammo_location);
 
     /* Return Damage, on Teleport Other, true damage is
      * calculated elsewhere */
@@ -1380,27 +1387,30 @@ fn borg_launch_bolt_aux_hack(st: &mut BorgState, i: i32, dam: i32, typ: i32, amm
     let p2 = borg_danger_one_kill(st, dy, dx, 1, i, true, false);
 
     /* Avoid waking most "hard" sleeping monsters */
-    if !kill.awake && p2 > avoid(st) / 2 && d <= i32::from(kill.power) {
+    let awake = kill.awake;
+    let avoidance = if awake { 0 } else { avoid(st) };
+    let hp = i32::from(kill.power);
+    if bolt_target_check(
+        BoltCheck::WakesDanger { awake, danger: p2, avoidance, damage: d, hp },
+        !awake && p2 > avoidance / 2 && d <= hp,
+    ) {
         return -999;
     }
 
     /* Ignore sleeping town monsters */
-    if tr(st, BI_CDEPTH) == 0 && !kill.awake {
+    let depth = tr(st, BI_CDEPTH);
+    if bolt_target_check(BoltCheck::TownSleeper { depth, awake }, depth == 0 && !awake) {
         return 0;
     }
 
     /* Calculate "danger" to player */
     let p1 = danger_one_here(st, 1, i, false);
 
-    /* Extra bonus for damage that takes the monster below zero HP. */
-    if d > i32::from(kill.power)
-        || (cfg!(feature = "vanilla-angband") && d == i32::from(kill.power))
-    {
-        d *= 2;
-    }
-
-    /* Add in dangers */
-    d + p1
+    /* Vanilla counts equal damage as lethal, the patched profile needs more. */
+    let equal_hp_is_lethal = cfg!(feature = "vanilla-angband");
+    let score = BoltScore { damage: d, danger: p1, hp, equal_hp_is_lethal };
+    let native = if d > hp || (equal_hp_is_lethal && d == hp) { d * 2 } else { d };
+    bolt_target_score(score, native + p1)
 }
 
 /// Upstream caps estimates at twice the tracked HP, including at zero HP.
