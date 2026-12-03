@@ -149,3 +149,36 @@ pub(crate) fn methods(band: Band) -> Methods {
         Band::LastResort => &[HealingPotion, StarHealing, Life],
     })
 }
+
+#[derive(Clone, Copy, Debug)]
+pub(crate) enum Guard {
+    RodFailure(i32),
+    MissingHp(i32),
+    NeedsTreatment { danger: i32, poison: bool, cuts: bool },
+    CanDefer { deferred: bool, urgent: bool },
+    ReserveForQuestor { max_depth: i32, won: bool, unique: bool, priest: bool },
+}
+
+impl Guard {
+    pub(crate) fn matches(self) -> bool {
+        match self {
+            Self::RodFailure(per_mille) => per_mille < 500,
+            Self::MissingHp(missing) => missing != 0,
+            Self::NeedsTreatment { danger, poison, cuts } => danger != 0 || poison || cuts,
+            Self::CanDefer { deferred, urgent } => deferred && !urgent,
+            Self::ReserveForQuestor { max_depth, won, unique, priest } => {
+                max_depth >= 98 && !won && !unique && !priest
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+#[test]
+fn healing_guards_keep_rod_failure_and_questor_reserve_boundaries() {
+    assert!(Guard::RodFailure(499).matches());
+    assert!(!Guard::RodFailure(500).matches());
+    assert!(!Guard::ReserveForQuestor { max_depth: 97, won: false, unique: false, priest: false }.matches());
+    assert!(Guard::ReserveForQuestor { max_depth: 98, won: false, unique: false, priest: false }.matches());
+    assert!(!Guard::ReserveForQuestor { max_depth: 98, won: false, unique: true, priest: false }.matches());
+}

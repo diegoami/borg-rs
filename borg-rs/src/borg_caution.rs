@@ -336,6 +336,9 @@ fn try_combat_cure(st: &mut BorgState, cure: CombatCure) -> bool {
 ///
 /// Divides by `BI_MAXHP` like C (0 panics where C would trap).
 fn borg_heal(st: &mut BorgState, danger: i32) -> bool {
+    use crate::track_r::healing_guard;
+    use crate::track_r::healing_ladder::Guard;
+
     let allow_fail = 15;
     let avoidance = |st: &BorgState| i32::from(st.borg.avoidance);
 
@@ -349,13 +352,10 @@ fn borg_heal(st: &mut BorgState, danger: i32) -> bool {
         crate::track_r::combat_healing(estimate, native_combat_healing);
 
     // Quick check for rod success (used later on)
-    let mut rod_good = false;
-    if borg_slot(st, TV_ROD as i32, st.item_val.sv_rod_healing) != -1 {
-        // Reasonable chance of success
-        if borg_activate_failure(st, TV_ROD as i32, st.item_val.sv_rod_healing) < 500 {
-            rod_good = true;
-        }
-    }
+    let rod_good = borg_slot(st, TV_ROD as i32, st.item_val.sv_rod_healing) != -1 && {
+        let failure = borg_activate_failure(st, TV_ROD as i32, st.item_val.sv_rod_healing);
+        healing_guard(Guard::RodFailure(failure), failure < 500)
+    };
 
     // when fighting Morgoth, we want the borg to use Life potion to fix his
     // stats.  So we need to add up the ones that are dropped.
@@ -514,13 +514,13 @@ fn borg_heal(st: &mut BorgState, danger: i32) -> bool {
         }
     }
 
-    // if unhurt no healing needed
-    if hp_down == 0 {
+    if !healing_guard(Guard::MissingHp(hp_down), hp_down != 0) {
         return false;
     }
 
-    // Don't bother healing if not in danger
-    if danger == 0 && st.borg.tr(BI_ISPOISONED) == 0 && st.borg.tr(BI_ISCUT) == 0 {
+    let poison = danger == 0 && st.borg.tr(BI_ISPOISONED) != 0;
+    let cuts = danger == 0 && !poison && st.borg.tr(BI_ISCUT) != 0;
+    if !healing_guard(Guard::NeedsTreatment { danger, poison, cuts }, danger != 0 || poison || cuts) {
         return false;
     }
 
@@ -561,12 +561,10 @@ fn borg_heal(st: &mut BorgState, danger: i32) -> bool {
         risky: st.cfg(BORG_PLAYS_RISKY) != 0,
         percent_missing: pct_down,
     };
-    if crate::track_r::combat_healing_roll(roll, native_combat_healing_roll)
-        && (st.borg.tr(BI_ISHEAVYSTUN) == 0
-            && st.borg.tr(BI_ISSTUN) == 0
-            && st.borg.tr(BI_ISPOISONED) == 0
-            && st.borg.tr(BI_ISCUT) == 0)
-    {
+    let deferred = crate::track_r::combat_healing_roll(roll, native_combat_healing_roll);
+    let urgent = deferred && [BI_ISHEAVYSTUN, BI_ISSTUN, BI_ISPOISONED, BI_ISCUT]
+        .into_iter().any(|condition| st.borg.tr(condition) != 0);
+    if healing_guard(Guard::CanDefer { deferred, urgent }, deferred && !urgent) {
         return false;
     }
 
@@ -662,11 +660,14 @@ fn borg_heal(st: &mut BorgState, danger: i32) -> bool {
     // game uniques, then bail out here in order to save our heal pots.
     // (unless morgoth is dead)
     // Priests won't need to bail, they have good heal spells.
-    if st.borg.tr(BI_MAXDEPTH) >= 98
-        && st.borg.tr(BI_KING) == 0
-        && st.borg.near.unique == 0
-        && st.borg.tr(BI_CLASS) != CLASS_PRIEST
-    {
+    let max_depth = st.borg.tr(BI_MAXDEPTH);
+    let won = max_depth >= 98 && st.borg.tr(BI_KING) != 0;
+    let unique = max_depth >= 98 && !won && st.borg.near.unique != 0;
+    let priest = max_depth >= 98 && !won && !unique && st.borg.tr(BI_CLASS) == CLASS_PRIEST;
+    if healing_guard(
+        Guard::ReserveForQuestor { max_depth, won, unique, priest },
+        max_depth >= 98 && !won && !unique && !priest,
+    ) {
         // Bail out to save the heal pots for Morgoth
         return false;
     }
@@ -1016,13 +1017,11 @@ fn nearest_free_stair(st: &BorgState, up: bool) -> i32 {
         // How far is the nearest stair
         let j = engine::distance(st.borg.c, loc { x, y });
 
-        // Skip stairs if a monster is on the stair
-        if st.cave.grid(x, y).kill != 0 {
-            continue;
-        }
-
-        // skip the farther ones
-        if best <= j && best != -1 {
+        let occupied = st.cave.grid(x, y).kill != 0;
+        if !check_travel(
+            Travel::NearerStair { best, distance: j, occupied },
+            !occupied && (best == -1 || j < best),
+        ) {
             continue;
         }
 
