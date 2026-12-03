@@ -1342,7 +1342,7 @@ fn borg_adjacent_kill_in_one_blow(st: &BorgState) -> bool {
         // C: `kill->r_idx >= z_info->r_max - 1`. `r_max` is a `uint16_t`
         // promoted to `int`, so the comparison is signed; with an empty
         // race table `r_max - 1` is -1 and every kill is skipped.
-        if engine::r_max() == 0 || kill.r_idx as i32 >= engine::r_max() as i32 - 1 {
+        if crate::knowledge::r_max() == 0 || kill.r_idx as i32 >= crate::knowledge::r_max() as i32 - 1 {
             continue;
         }
         if borg_timer(st, kill.when) > 2 {

@@ -749,7 +749,7 @@ pub fn borg_target_unknown_wall(st: &mut BorgState, y: i32, x: i32) -> bool {
         let kill_idx = st.cave.grid(n_x, n_y).kill;
         let kill = st.kills.kills[usize::from(kill_idx)];
 
-        if engine::race_flag_has(usize::from(kill.r_idx), RF_PASS_WALL) {
+        if crate::knowledge::race_flag_has(usize::from(kill.r_idx), RF_PASS_WALL) {
             borg_note(&st.log,
                 &format!(
                     "# Guessing wall ({},{}) under ghostly target ({},{})",

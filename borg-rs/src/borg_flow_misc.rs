@@ -1409,7 +1409,7 @@ pub fn borg_check_rest(st: &BorgState, y: i32, x: i32) -> bool {
         }
 
         /* if too close to a Mold or other Never-Mover, don't rest */
-        if d < 2 && !engine::race_flag_has(r_idx, RF_NEVER_MOVE) {
+        if d < 2 && !crate::knowledge::race_flag_has(r_idx, RF_NEVER_MOVE) {
             return false;
         }
         if d == 1 {
@@ -1417,7 +1417,7 @@ pub fn borg_check_rest(st: &BorgState, y: i32, x: i32) -> bool {
         }
 
         /* if too close to a Multiplier, don't rest */
-        if d < 10 && engine::race_flag_has(r_idx, RF_MULTIPLY) {
+        if d < 10 && crate::knowledge::race_flag_has(r_idx, RF_MULTIPLY) {
             return false;
         }
 
@@ -1449,10 +1449,10 @@ pub fn borg_check_rest(st: &BorgState, y: i32, x: i32) -> bool {
         }
 
         /* if it walks through walls, not safe */
-        if engine::race_flag_has(r_idx, RF_PASS_WALL) && !borg_in_vault {
+        if crate::knowledge::race_flag_has(r_idx, RF_PASS_WALL) && !borg_in_vault {
             return false;
         }
-        if engine::race_flag_has(r_idx, RF_KILL_WALL) && !borg_in_vault {
+        if crate::knowledge::race_flag_has(r_idx, RF_KILL_WALL) && !borg_in_vault {
             return false;
         }
         i += 1;

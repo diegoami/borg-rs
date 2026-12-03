@@ -237,12 +237,12 @@ fn danger_one_here(st: &BorgState, i: i32, full_damage: bool) -> i32 {
 
 /// `streq(r_info[borg.mon.unique].name, name)`
 fn unique_is(st: &BorgState, name: &[u8]) -> bool {
-    engine::race_name(st.borg.mon.unique as usize) == name
+    crate::knowledge::race_name(st.borg.mon.unique as usize) == name
 }
 
 /// `rf_has(r_info[r_idx].flags, flag)`
 fn rf(r_idx: u16, flag: u32) -> bool {
-    engine::race_flag_has(usize::from(r_idx), flag)
+    crate::knowledge::race_flag_has(usize::from(r_idx), flag)
 }
 
 /// Log the pathway and feature of the spell pathway
@@ -2034,12 +2034,12 @@ fn borg_defend_aux_genocide(st: &mut BorgState, p1: i32) -> i32 {
             let r_idx = usize::from(st.kills.kills[i as usize].r_idx);
 
             /* Our char of the monster */
-            if engine::race(r_idx).d_char != i32::from(tmp_genocide_target) {
+            if crate::knowledge::race(r_idx).d_char != i32::from(tmp_genocide_target) {
                 continue;
             }
 
             /* we do not genocide uniques */
-            if engine::race_flag_has(r_idx, RF_UNIQUE) {
+            if crate::knowledge::race_flag_has(r_idx, RF_UNIQUE) {
                 continue;
             }
 
@@ -2173,7 +2173,7 @@ fn borg_defend_aux_genocide_score(st: &BorgState, mut p1: i32, notes: &mut Notes
 
         /* Our char of the monster.  This is used because genocide uses a */
         /* single char designation for selecting the kill */
-        let kill_char = engine::race(usize::from(kill.r_idx)).d_char as u8 as usize;
+        let kill_char = crate::knowledge::race(usize::from(kill.r_idx)).d_char as u8 as usize;
 
         /* total danger to me */
         total_danger_to_me += p;
@@ -2365,7 +2365,7 @@ fn borg_defend_aux_genocide_nasties(st: &mut BorgState, p1: i32) -> i32 {
             let r_idx = usize::from(st.kills.kills[i as usize].r_idx);
 
             /* Our char of the monster */
-            if engine::race(r_idx).d_char != i32::from(st.kills.nasties[b]) {
+            if crate::knowledge::race(r_idx).d_char != i32::from(st.kills.nasties[b]) {
                 continue;
             }
 

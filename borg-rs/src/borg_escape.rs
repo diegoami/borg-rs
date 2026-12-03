@@ -209,10 +209,10 @@ pub fn borg_surrounded_notes(st: &BorgState, notes: &mut Notes) -> bool {
         }
 
         // Monsters with Pass Wall are dangerous, no escape from them
-        if engine::race_flag_has(usize::from(r_idx), RF_PASS_WALL) {
+        if crate::knowledge::race_flag_has(usize::from(r_idx), RF_PASS_WALL) {
             continue;
         }
-        if engine::race_flag_has(usize::from(r_idx), RF_KILL_WALL) {
+        if crate::knowledge::race_flag_has(usize::from(r_idx), RF_KILL_WALL) {
             continue;
         }
 

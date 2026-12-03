@@ -1171,7 +1171,7 @@ fn borg_play_step(st: &mut BorgState, y2: i32, x2: i32) -> bool {
         }
 
         /* Ignore Maggot until later. */
-        if engine::race_flag_has(r_idx as usize, RF_UNIQUE)
+        if crate::knowledge::race_flag_has(r_idx as usize, RF_UNIQUE)
             && st.borg.tr(BI_CDEPTH) == 0
             && st.borg.tr(BI_CLEVEL) < 5
         {

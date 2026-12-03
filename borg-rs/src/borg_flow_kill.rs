@@ -239,12 +239,12 @@ fn borg_timer(st: &BorgState, t: BorgTime) -> i32 {
 
 /// `rf_has(r_info[r_idx].flags, flag)`
 fn rf_has(r_idx: impl Into<u32>, flag: u32) -> bool {
-    engine::race_flag_has(r_idx.into() as usize, flag)
+    crate::knowledge::race_flag_has(r_idx.into() as usize, flag)
 }
 
 /// `rsf_has(r_info[r_idx].spell_flags, flag)`
 fn rsf_has(r_idx: impl Into<u32>, flag: u32) -> bool {
-    let r = engine::race(r_idx.into() as usize);
+    let r = crate::knowledge::race(r_idx.into() as usize);
     crate::knowledge::flag_has(&r.spell_flags, flag as i32)
 }
 
@@ -337,7 +337,7 @@ pub fn borg_race_name(r_idx: i32) -> &'static CStr {
         return c"player ghost";
     }
 
-    engine::race_name_cstr(r_idx as usize)
+    crate::knowledge::race_name_cstr(r_idx as usize)
 }
 
 /// `borg_race_name(r_idx)` as bytes.
@@ -384,7 +384,7 @@ fn set_health(kill: &mut BorgKill, m: &MonsterView) {
 
 /// Preload the spells from the race into this individual monster.
 fn load_spells(kill: &mut BorgKill) {
-    let r = engine::race(usize::from(kill.r_idx));
+    let r = crate::knowledge::race(usize::from(kill.r_idx));
     kill.spell_flags[0] = u32::from(r.spell_flags[0]);
     kill.spell_flags[1] = u32::from(r.spell_flags[1]);
     kill.spell_flags[2] = u32::from(r.spell_flags[2]);
@@ -452,7 +452,7 @@ fn borg_update_kill_new(st: &mut BorgState, i: usize) {
     set_health(&mut kill, &m);
 
     // Extract the Level
-    kill.level = engine::race(r_idx).level as i16;
+    kill.level = crate::knowledge::race(r_idx).level as i16;
 
     // Some monsters never move
     if rf_has(kill.r_idx, RF_NEVER_MOVE) {
@@ -510,8 +510,7 @@ fn borg_update_kill_old(st: &mut BorgState, i: usize) {
     // is not caught so he thinks they are still running
     // around (patch 0122: index the death by the race,
     // not by the kill record)
-    let r = engine::race(usize::from(kill.r_idx));
-    if rf_has(kill.r_idx, RF_UNIQUE) && r.max_num == 0 {
+    if rf_has(kill.r_idx, RF_UNIQUE) && engine::race_max_num(usize::from(kill.r_idx)) == 0 {
         st.kills.race_death[kill.r_idx as usize] = 1;
     }
 
@@ -990,7 +989,7 @@ fn borg_new_kill(st: &mut BorgState, r_idx: u32, y: i32, x: i32) -> i32 {
     }
 
     // Count up out list of Nasties
-    let d_char = engine::race(usize::from(kill.r_idx)).d_char;
+    let d_char = crate::knowledge::race(usize::from(kill.r_idx)).d_char;
     for k in 0..usize::from(st.kills.nasties_num) {
         // Count them up
         if d_char == i32::from(st.kills.nasties[k]) {
@@ -1084,7 +1083,7 @@ pub fn observe_kill_move(
         let z = borg_distance(oy, ox, y, x);
 
         // Access the monster race
-        let r = engine::race(usize::from(kill.r_idx));
+        let r = crate::knowledge::race(usize::from(kill.r_idx));
 
         // Double the distance for uniques so the borg does not create 2 of
         // the same unique monster on the level (C bug 24: it stays doubled
@@ -1142,7 +1141,7 @@ pub fn observe_kill_move(
                 st,
                 &[
                     b"# Flickering monster '",
-                    engine::race_name(r_idx as usize),
+                    crate::knowledge::race_name(r_idx as usize),
                     format!("' at ({},{})", y, x).as_bytes(),
                 ],
             );
@@ -1267,7 +1266,7 @@ fn search_last_le(text: &[Vec<u8>], who: &[u8]) -> usize {
 fn borg_guess_race_name(st: &BorgState, who: &[u8]) -> u32 {
     let ghost = u32::from(crate::knowledge::z_info().r_max) - 1;
     let cdepth = st.borg.tr(BI_CDEPTH);
-    let score = |i: u32| 1000 - (engine::race(i as usize).level - cdepth).abs();
+    let score = |i: u32| 1000 - (crate::knowledge::race(i as usize).level - cdepth).abs();
     let (r_idx, notes) = guess_race_name(&st.kills, who, ghost, &score);
     for n in notes {
         borg_note_bytes(&st.log, &n);
@@ -1401,7 +1400,7 @@ pub fn borg_locate_kill(st: &mut BorgState, who: &[u8], mut c: loc, r: i32) -> i
     let r_idx = borg_guess_race_name(st, who);
 
     // Access the monster race
-    let rr = engine::race(r_idx as usize);
+    let rr = crate::knowledge::race(r_idx as usize);
 
     // Note
     if st.cfg(BORG_VERBOSE) != 0 {
@@ -1548,7 +1547,7 @@ pub fn borg_locate_kill(st: &mut BorgState, who: &[u8], mut c: loc, r: i32) -> i
             continue;
         }
 
-        let kr = engine::race(usize::from(kill.r_idx));
+        let kr = crate::knowledge::race(usize::from(kill.r_idx));
 
         // Verify char
         if kr.d_char != rr.d_char {
@@ -2657,7 +2656,7 @@ pub fn borg_near_monster_type(st: &mut BorgState, dist: i32) {
         }
 
         let r_idx = kill.r_idx;
-        let ridx = engine::race(usize::from(r_idx)).ridx;
+        let ridx = crate::knowledge::race(usize::from(r_idx)).ridx;
         let id = st.borg.id;
         let b = &st.borg;
         let clevel = b.tr(BI_CLEVEL);
@@ -2724,7 +2723,7 @@ pub fn borg_near_monster_type(st: &mut BorgState, dist: i32) {
         if clevel < 45
             && (ridx == id.gravity_hound
                 || ridx == id.inertia_hound
-                || prefix_i(engine::race_base_name(usize::from(r_idx)), b"ancient dragon")
+                || prefix_i(crate::knowledge::race_base_name(usize::from(r_idx)), b"ancient dragon")
                 || ridx == id.beorn
                 || ridx == id.dread)
         {
@@ -2928,8 +2927,7 @@ pub fn borg_shoot_scoot_safe(st: &BorgState, emergency: i32, turns: i32, b_p: i3
                     true,
                     false,
                 ) > i32::from(st.borg.avoidance) * 3 / 10
-                || ((!engine::race(r).friends.is_null()
-                    || !engine::race(r).friends_base.is_null()) // monster has friends
+                || (crate::knowledge::race(r).has_friends // monster has friends
                     && i32::from(kill.level) >= st.borg.tr(BI_CLEVEL) - 5) // close levels
                 || kill.ranged_attack != 0 // monster has a ranged attack
                 || rf_has(kill.r_idx, RF_UNIQUE)
@@ -3156,15 +3154,15 @@ fn borg_init_monster_names(st: &mut BorgState) {
 
     // Collect "unique" monsters
     for i in 1..r_max {
-        let r = engine::race(i as usize);
+        let r = crate::knowledge::race(i as usize);
 
         // Skip non-monsters
-        if r.name.is_null() {
+        if r.name.is_none() {
             continue;
         }
 
         // mark off any monster ids that are used in the code
-        note_monster_id(st, engine::race_name(i as usize), r.ridx);
+        note_monster_id(st, crate::knowledge::race_name(i as usize), r.ridx);
 
         // Skip non-unique monsters
         if !rf_has(i, RF_UNIQUE) {
@@ -3172,7 +3170,7 @@ fn borg_init_monster_names(st: &mut BorgState) {
         }
 
         assert!(text.len() < NAMES_MAX, "C overflows text[1024]");
-        text.push(massage(engine::race_name(i as usize)));
+        text.push(massage(crate::knowledge::race_name(i as usize)));
         what.push(i as i16);
     }
 
@@ -3187,10 +3185,10 @@ fn borg_init_monster_names(st: &mut BorgState) {
 
     // Collect "normal" monsters
     for i in 1..r_max {
-        let r = engine::race(i as usize);
+        let r = crate::knowledge::race(i as usize);
 
         // Skip non-monsters
-        if r.name.is_null() {
+        if r.name.is_none() {
             continue;
         }
 
@@ -3200,9 +3198,9 @@ fn borg_init_monster_names(st: &mut BorgState) {
         }
 
         assert!(text.len() < NAMES_MAX, "C overflows text[1024]");
-        text.push(massage(engine::race_name(i as usize)));
+        text.push(massage(crate::knowledge::race_name(i as usize)));
         what.push(i as i16);
-        if let Some(plural) = engine::race_plural(i as usize) {
+        if let Some(plural) = crate::knowledge::race_plural(i as usize) {
             assert!(text.len() < NAMES_MAX, "C overflows text[1024]");
             text.push(massage(plural));
             what.push(i as i16);
@@ -3250,10 +3248,10 @@ pub fn borg_init_flow_kill(st: &mut BorgState) {
     // marked non-uniques with max_num 0; it now seeds the dead-unique
     // table with the uniques)
     for i in 1..(r_max as i32 - 1) {
-        let r = engine::race(i as usize);
+        let r = crate::knowledge::race(i as usize);
 
         // Skip non-monsters
-        if r.name.is_null() {
+        if r.name.is_none() {
             continue;
         }
 
@@ -3263,7 +3261,7 @@ pub fn borg_init_flow_kill(st: &mut BorgState) {
         }
 
         // Mega-Hack -- Access "dead unique" list
-        if r.max_num == 0 {
+        if engine::race_max_num(i as usize) == 0 {
             st.kills.race_death[i as usize] = 1;
         }
     }

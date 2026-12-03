@@ -351,7 +351,7 @@ pub fn borg_write_map(st: &mut BorgState, ask: bool) {
             // Known Monsters
             if ag.kill != 0 {
                 let kill = st.kills.kills[usize::from(ag.kill)];
-                ch = engine::race(usize::from(kill.r_idx)).d_char;
+                ch = crate::knowledge::race(usize::from(kill.r_idx)).d_char;
             }
 
             // The Player
@@ -1094,7 +1094,7 @@ fn display_status_window(st: &mut BorgState) {
             58,
             2,
             attr,
-            &cat(&[b"(", engine::race_name(unique as usize), b")"]),
+            &cat(&[b"(", crate::knowledge::race_name(unique as usize), b")"]),
         );
     } else {
         put_at(
