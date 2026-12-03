@@ -55,6 +55,13 @@ pub(crate) enum Check {
         confused: bool,
     },
     Health(i32),
+    CheckOneHit { vanilla: bool, retreat: bool },
+    CanFight { afraid: bool },
+    KnownRace { index: i32, count: i32 },
+    RecentAdjacent { age: i32, distance: i32 },
+    LethalHit { damage: i32, hp: i32 },
+    LoneKillable { adjacent: i32, killable: i32 },
+    HealWhileFleeing { vanilla: bool, danger: i32, hp: i32 },
 }
 
 impl Check {
@@ -116,6 +123,13 @@ impl Check {
                 confused,
             } => !sea && corridor_age >= 50 && !confused,
             Self::Health(hp) => hp < 500,
+            Self::CheckOneHit { vanilla, retreat } => !vanilla && retreat,
+            Self::CanFight { afraid } => !afraid,
+            Self::KnownRace { index, count } => index < count - 1,
+            Self::RecentAdjacent { age, distance } => age <= 2 && distance == 1,
+            Self::LethalHit { damage, hp } => damage >= hp,
+            Self::LoneKillable { adjacent, killable } => adjacent == 1 && killable == 1,
+            Self::HealWhileFleeing { vanilla, danger, hp } => !vanilla && danger < hp,
         }
     }
 }
@@ -141,4 +155,20 @@ impl std::fmt::Display for FoodOrder {
 pub(crate) fn food_order() -> FoodOrder {
     use FoodMethod::*;
     FoodOrder([Eat, RemoveHunger, HerbalCuring, ManaPotion, ManaActivation])
+}
+
+#[cfg(test)]
+#[test]
+fn consumer_caution_preserves_build_switch_and_lethal_boundaries() {
+    assert!(Check::CheckOneHit { vanilla: false, retreat: true }.matches());
+    assert!(!Check::CheckOneHit { vanilla: true, retreat: true }.matches());
+    assert!(!Check::KnownRace { index: 1, count: 0 }.matches());
+    assert!(!Check::KnownRace { index: 2, count: 3 }.matches());
+    assert!(Check::RecentAdjacent { age: 2, distance: 1 }.matches());
+    assert!(Check::LethalHit { damage: 12, hp: 12 }.matches());
+    assert!(Check::LoneKillable { adjacent: 1, killable: 1 }.matches());
+    assert!(!Check::LoneKillable { adjacent: 2, killable: 1 }.matches());
+    assert!(Check::HealWhileFleeing { vanilla: false, danger: 11, hp: 12 }.matches());
+    assert!(!Check::HealWhileFleeing { vanilla: false, danger: 12, hp: 12 }.matches());
+    assert!(!Check::HealWhileFleeing { vanilla: true, danger: 11, hp: 12 }.matches());
 }
