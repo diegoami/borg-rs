@@ -62,6 +62,15 @@ const STUN: usize = 55;
 const CONTROL: usize = 56;
 const RANGER_MISSILES: usize = 57;
 const CLASS_RANGER: i32 = 7;
+pub const NAMES: [&str; 58] = ["light turns", "nutrition", "healing HP", "poison cure", "phase", "Recall",
+    "ranged damage", "teleport", "level escape", "teleport other", "digging", "trap/door detection",
+    "monster detection", "invisible detection", "mapping", "illumination", "speed", "resist fire",
+    "resist cold", "resist poison", "resist acid", "resist electricity", "combat buff", "mana",
+    "restore experience", "remove curse", "enchantment", "recharging", "confusion cure", "blindness cure",
+    "fear cure", "glyph", "strength", "intelligence", "wisdom", "dexterity", "constitution", "charisma",
+    "book 0", "book 1", "book 2", "book 3", "book 4", "book 5", "book 6", "book 7", "book 8",
+    "banishment", "destruction", "wound/stun cure", "identify runes", "gain experience", "recharge target", "equipment opportunity", "cut reduction", "stun reduction", "monster control", "Ranger usable shots"];
+
 /// Context for the pure effect classifier; engine facts are obtained once.
 struct Context<'a> {
     st: &'a BorgState,
