@@ -169,3 +169,61 @@ impl RestNeed {
         self.current < target
     }
 }
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum RestAilment {
+    Blind,
+    Poisoned,
+    Cut,
+    Weak,
+    Hungry,
+}
+
+impl RestKind {
+    pub(crate) fn blockers(self) -> &'static [RestAilment] {
+        use RestAilment::*;
+        match self {
+            Self::Healing => &[Blind, Poisoned, Cut, Weak, Hungry],
+            Self::Mana | Self::RechargeRod => &[Weak, Cut, Hungry, Poisoned],
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug)]
+pub(crate) enum RestGate {
+    Clear(Option<RestAilment>),
+    ChargingRod { healing: bool, recall: bool },
+    HealingReason { condition: bool, hp: bool, mana: bool },
+    HealingPosition { scary: bool, danger: i32, fear: i32, recovering: bool },
+    ManaCandidate { max_mana: i32, level: i32, depth: i32 },
+    ManaDanger { danger: i32, avoidance: i32 },
+    ManaFood(i32),
+}
+
+impl RestGate {
+    pub(crate) fn allows_rest(self) -> bool {
+        match self {
+            Self::Clear(blocker) => blocker.is_none(),
+            Self::ChargingRod { healing, recall } => healing || recall,
+            Self::HealingReason { condition, hp, mana } => condition || hp || mana,
+            Self::HealingPosition { scary, danger, fear, recovering } => {
+                !scary && danger <= fear && !recovering
+            }
+            Self::ManaCandidate { max_mana, level, depth } => max_mana != 0 && (level <= 40 || depth >= 85),
+            Self::ManaDanger { danger, avoidance } => danger < avoidance / 10,
+            Self::ManaFood(food) => food > 2,
+        }
+    }
+}
+
+#[cfg(test)]
+#[test]
+fn rest_gates_preserve_blocker_order_and_separate_danger_bounds() {
+    use RestAilment::*;
+    assert_eq!(RestKind::Healing.blockers(), &[Blind, Poisoned, Cut, Weak, Hungry]);
+    assert_eq!(RestKind::RechargeRod.blockers(), &[Weak, Cut, Hungry, Poisoned]);
+    assert!(!RestGate::ManaDanger { danger: 9, avoidance: 90 }.allows_rest());
+    assert!(RestGate::HealingPosition { scary: false, danger: 9, fear: 9, recovering: false }.allows_rest());
+    assert!(!RestGate::ManaFood(2).allows_rest());
+    assert!(RestGate::ManaFood(3).allows_rest());
+}

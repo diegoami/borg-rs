@@ -178,6 +178,7 @@ enum Entry {
     RestNeed,
     CheapRecovery,
     RecoveryCureGate,
+    RecoveryRestGate,
     LaterRecovery,
     RodRest,
     ReducedBlow,
@@ -518,6 +519,7 @@ const ENTRIES: &[Entry] = &[
     Entry::RestNeed,
     Entry::CheapRecovery,
     Entry::RecoveryCureGate,
+    Entry::RecoveryRestGate,
     Entry::LaterRecovery,
     Entry::RodRest,
     Entry::ReducedBlow,
@@ -860,6 +862,7 @@ impl Entry {
             Self::RestNeed => "rest_need",
             Self::CheapRecovery => "cheap_recovery",
             Self::RecoveryCureGate => "recovery_cure_gate",
+            Self::RecoveryRestGate => "recovery_rest_gate",
             Self::LaterRecovery => "later_recovery",
             Self::RodRest => "rod_rest",
             Self::ReducedBlow => "reduced_blow",
@@ -3339,4 +3342,8 @@ pub(crate) fn missile_affinity(input: combat::Affinity, previous: i32, native: i
 
 pub(crate) fn recovery_cure_gate(input: recovery::cures::Gate, native: bool) -> bool {
     decide(Entry::RecoveryCureGate, native, || input.allowed(), || format!("\"{input:?}\""))
+}
+
+pub(crate) fn recovery_rest_gate(input: recovery::RestGate, native: bool) -> bool {
+    decide(Entry::RecoveryRestGate, native, || input.allows_rest(), || format!("\"{input:?}\""))
 }

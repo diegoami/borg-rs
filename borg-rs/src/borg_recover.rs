@@ -40,12 +40,12 @@ use crate::headers::list_tvals_h::{TV_FOOD, TV_MUSHROOM, TV_ROD};
 use crate::headers::ui_event_h::keycode_t;
 use crate::state::BorgState;
 use crate::track_r::effects::Effect;
-use crate::track_r::recovery_cure_gate as cure_gate;
+use crate::track_r::{recovery_cure_gate as cure_gate, recovery_rest_gate as rest_gate};
 use crate::track_r::recovery::cures::{
     Activation, CheapCure, CheapPlan, Cure, Gate, LaterCure, LaterPlan, Potion, Rod, Treatment,
     CHEAP_CURES, LATER_CURES,
 };
-use crate::track_r::recovery::{RestEffect, RestKind, RestNeed, RestPlan, RestResource};
+use crate::track_r::recovery::{RestAilment, RestEffect, RestGate, RestKind, RestNeed, RestPlan, RestResource};
 
 /// `GOAL_RECOVER` (borg-flow.h): the goal of flowing somewhere safe to rest.
 const GOAL_RECOVER: i16 = 9;
@@ -150,20 +150,8 @@ pub fn borg_recover(st: &mut BorgState) -> bool {
         }
     }
 
-    // Rest to recharge Rods of Healing or Recall
-    let kv_recall = st.item_val.kv_rod_recall as usize;
-    let kv_healing = st.item_val.kv_rod_healing as usize;
-    if (st.borg.has[kv_recall] != 0 || st.borg.has[kv_healing] != 0)
-        // Step 1.  Recharge just 1 rod.
-        && ((st.borg.has[kv_healing] != 0 && rod_charging(st, st.item_val.sv_rod_healing))
-            || (st.borg.has[kv_recall] != 0 && rod_charging(st, st.item_val.sv_rod_recall)))
-        // Mages can cast the recharge spell
-
-        // Rest until at least one recharges
-        && st.borg.tr(BI_ISWEAK) == 0
-        && st.borg.tr(BI_ISCUT) == 0
-        && st.borg.tr(BI_ISHUNGRY) == 0
-        && st.borg.tr(BI_ISPOISONED) == 0
+    if needs_rod_rest(st)
+        && rest_has_no_ailment(st, RestKind::RechargeRod)
         && borg_flow_misc::borg_check_rest(st, st.borg.c.y, st.borg.c.x)
         && !borg_spell_okay(st, RECHARGING)
     {
@@ -171,51 +159,32 @@ pub fn borg_recover(st: &mut BorgState) -> bool {
         return true;
     }
 
-    /*** Just Rest ***/
-
-    // Rest until healed
     let depth = st.borg.tr(BI_CDEPTH);
-    if st.borg.tr(BI_ISBLIND) == 0
-        && st.borg.tr(BI_ISPOISONED) == 0
-        && st.borg.tr(BI_ISCUT) == 0
-        && st.borg.tr(BI_ISWEAK) == 0
-        && st.borg.tr(BI_ISHUNGRY) == 0
-        && (st.borg.tr(BI_ISCONFUSED) != 0
-            || st.borg.tr(BI_ISIMAGE) != 0
-            || st.borg.tr(BI_ISAFRAID) != 0
-            || st.borg.tr(BI_ISSTUN) != 0
-            || st.borg.tr(BI_ISHEAVYSTUN) != 0
-            || rest_needed(st, RestResource::HitPoints)
-            || rest_needed(st, RestResource::HealingMana { depth }))
+    if rest_has_no_ailment(st, RestKind::Healing)
+        && needs_healing_rest(st, depth)
         && borg_flow_misc::borg_check_rest(st, st.borg.c.y, st.borg.c.x)
-        && !st.borg.mon.scary
-        && p <= i32::from(
-            st.danger.fear_region[(st.borg.c.y / 11) as usize][(st.borg.c.x / 11) as usize],
-        )
-        && st.borg.goal.type_0 != GOAL_RECOVER
+        && healing_rest_position(st, p)
     {
-        // check for then call lite in dark room before resting
         if !borg_check_light_only(st) {
             apply_rest(st, RestKind::Healing, p);
-            return true;
         } else {
-            // Must have been a dark room
             borg_note(st, "# Lighted the darkened room instead of resting.");
-            return true;
         }
+        return true;
     }
 
-    // Hack to recharge mana if a low level mage or priest
-    if st.borg.tr(BI_MAXSP) != 0
-        && (st.borg.tr(BI_CLEVEL) <= 40 || st.borg.tr(BI_CDEPTH) >= 85)
+    if mana_rest_candidate(st)
         && rest_needed(st, RestResource::RefillMana)
-        && p < i32::from(st.borg.avoidance) / 10
+        && {
+            let avoidance = i32::from(st.borg.avoidance);
+            rest_gate(RestGate::ManaDanger { danger: p, avoidance }, p < avoidance / 10)
+        }
         && borg_flow_misc::borg_check_rest(st, st.borg.c.y, st.borg.c.x)
-        && st.borg.tr(BI_ISWEAK) == 0
-        && st.borg.tr(BI_ISCUT) == 0
-        && st.borg.tr(BI_ISHUNGRY) == 0
-        && st.borg.tr(BI_ISPOISONED) == 0
-        && st.borg.tr(BI_FOOD) > 2
+        && rest_has_no_ailment(st, RestKind::Mana)
+        && {
+            let food = st.borg.tr(BI_FOOD);
+            rest_gate(RestGate::ManaFood(food), food > 2)
+        }
     {
         apply_rest(st, RestKind::Mana, p);
         return true;
@@ -223,6 +192,62 @@ pub fn borg_recover(st: &mut BorgState) -> bool {
 
     // Nope
     false
+}
+
+fn needs_rod_rest(st: &mut BorgState) -> bool {
+    let kv_recall = st.item_val.kv_rod_recall as usize;
+    let kv_healing = st.item_val.kv_rod_healing as usize;
+    if st.borg.has[kv_recall] == 0 && st.borg.has[kv_healing] == 0 {
+        return false;
+    }
+    let healing = st.borg.has[kv_healing] != 0 && rod_charging(st, st.item_val.sv_rod_healing);
+    let recall = !healing && st.borg.has[kv_recall] != 0 && rod_charging(st, st.item_val.sv_rod_recall);
+    rest_gate(RestGate::ChargingRod { healing, recall }, healing || recall)
+}
+
+fn rest_has_no_ailment(st: &BorgState, kind: RestKind) -> bool {
+    let blocker = kind.blockers().iter().copied().find(|ailment| {
+        st.borg.tr(match ailment {
+            RestAilment::Blind => BI_ISBLIND,
+            RestAilment::Poisoned => BI_ISPOISONED,
+            RestAilment::Cut => BI_ISCUT,
+            RestAilment::Weak => BI_ISWEAK,
+            RestAilment::Hungry => BI_ISHUNGRY,
+        }) != 0
+    });
+    rest_gate(RestGate::Clear(blocker), blocker.is_none())
+}
+
+fn needs_healing_rest(st: &BorgState, depth: i32) -> bool {
+    let condition = [BI_ISCONFUSED, BI_ISIMAGE, BI_ISAFRAID, BI_ISSTUN, BI_ISHEAVYSTUN]
+        .into_iter().any(|trait_id| st.borg.tr(trait_id) != 0);
+    let hp = !condition && rest_needed(st, RestResource::HitPoints);
+    let mana = !condition && !hp && rest_needed(st, RestResource::HealingMana { depth });
+    rest_gate(RestGate::HealingReason { condition, hp, mana }, condition || hp || mana)
+}
+
+fn healing_rest_position(st: &BorgState, danger: i32) -> bool {
+    let scary = st.borg.mon.scary;
+    let fear = if scary {
+        0
+    } else {
+        i32::from(st.danger.fear_region[(st.borg.c.y / 11) as usize][(st.borg.c.x / 11) as usize])
+    };
+    let recovering = !scary && danger <= fear && st.borg.goal.type_0 == GOAL_RECOVER;
+    rest_gate(
+        RestGate::HealingPosition { scary, danger, fear, recovering },
+        !scary && danger <= fear && !recovering,
+    )
+}
+
+fn mana_rest_candidate(st: &BorgState) -> bool {
+    let max_mana = st.borg.tr(BI_MAXSP);
+    let level = if max_mana != 0 { st.borg.tr(BI_CLEVEL) } else { 0 };
+    let depth = if max_mana != 0 && level > 40 { st.borg.tr(BI_CDEPTH) } else { 0 };
+    rest_gate(
+        RestGate::ManaCandidate { max_mana, level, depth },
+        max_mana != 0 && (level <= 40 || depth >= 85),
+    )
 }
 
 fn curable_fear(st: &BorgState) -> bool {
