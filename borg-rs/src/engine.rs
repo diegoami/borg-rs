@@ -1856,8 +1856,17 @@ pub(crate) fn constants_for_tests() -> headers::init_h::angband_constants {
     z.max_range = 20;
     z.fuel_torch = 5000;
     z.fuel_lamp = 15000;
+    // constants.txt's world section
+    z.max_depth = 128;
     z.day_length = 10000;
+    z.dungeon_hgt = 66;
+    z.dungeon_wid = 198;
+    z.town_hgt = 22;
+    z.town_wid = 66;
+    z.feeling_total = 100;
     z.feeling_need = 10;
+    z.stair_skip = 1;
+    z.move_energy = 100;
     z
 }
 

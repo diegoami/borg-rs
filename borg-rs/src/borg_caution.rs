@@ -2091,6 +2091,7 @@ fn buy_time_for_recall(st: &mut BorgState, rng: &mut dyn crate::rng::Draw) -> bo
 mod engine_free_tests {
     //! Caution runs without the engine (Track O, O7): no engine is linked
     //! into the tests (`engine_free.rs`), so a call into it would abort.
+    use crate::borg_execute::Command;
 
     #[test]
     fn caution_lets_an_unhurt_warrior_in_an_empty_room_go_on() {
@@ -2101,5 +2102,45 @@ mod engine_free_tests {
         crate::borg_trait::borg_notice(&mut st, true);
         assert!(!super::borg_caution(&mut st, &mut rng));
         assert!(st.cmds.recorded().is_empty());
+    }
+
+    /// Caution on the test Warrior with `chp` hit points and the given
+    /// monsters (race, x, y, hit points, awake): whether it acted, and how.
+    fn test_caution(chp: i16, monsters: &[(u16, i32, i32, i16, bool)]) -> (bool, Vec<Command>, Vec<String>) {
+        let mut st = crate::test_state::warrior_in_a_room();
+        st.game.notice.as_mut().unwrap().chp = chp;
+        for &(r, x, y, hp, awake) in monsters {
+            crate::test_state::add_monster(&mut st, r, x, y, hp, awake);
+        }
+        let mut rng = crate::rng::QuickRng { value: 1 };
+        crate::borg_trait::borg_notice(&mut st, true);
+        st.borg.avoidance = chp;
+        let acted = super::borg_caution(&mut st, &mut rng);
+        (acted, st.cmds.recorded(), st.log.pending())
+    }
+
+    #[test]
+    fn caution_with_bullroarer_beside_the_borg() {
+        // His danger (88, full damage) is below the avoidance of an unhurt
+        // Borg; hurt, the Borg has no escape to use (no scrolls, no
+        // spells), and a step away does not leave the reach of a monster
+        // this fast: caution lets the fight go on.
+        use crate::test_tables::BULLROARER_THE_HOBBIT as B;
+        for chp in [100, 30] {
+            let (acted, cmds, _) = test_caution(chp, &[(B, 51, 30, 60, true)]);
+            assert_eq!((acted, cmds), (false, vec![]));
+        }
+    }
+
+    #[test]
+    fn caution_with_a_floating_eye_beside_the_borg() {
+        // Its gaze (danger 200) is above the avoidance, and the eye never
+        // moves: the Borg backs up to a grid out of its reach, north-west.
+        use crate::test_tables::FLOATING_EYE as E;
+        for chp in [100, 30] {
+            let (acted, cmds, notes) = test_caution(chp, &[(E, 51, 30, 11, true)]);
+            assert_eq!((acted, cmds), (true, vec![Command::Move(7)]));
+            assert_eq!(notes.last().map(String::as_str), Some("# Backing up to 49,29 (200 > 0)"));
+        }
     }
 }
