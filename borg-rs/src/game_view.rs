@@ -36,6 +36,11 @@ pub struct GameView {
     /// `player_flags(player, f)`: the race and class object flags (zero
     /// while the race or class is unset)
     pub player_flags: [u8; 5],
+    /// `dice_random_value` of each effect dice with an expression: of the
+    /// kinds that have one, as `(kidx, values in list order)` by kidx; and
+    /// of each spell of the player's class, by spell index.
+    pub kind_dice: Vec<(usize, Vec<crate::knowledge::RandomValue>)>,
+    pub spell_dice: Vec<Vec<crate::knowledge::RandomValue>>,
 }
 
 impl GameView {
@@ -66,6 +71,20 @@ impl GameView {
     pub fn spell_chance(&self, index: i32) -> i16 {
         let chances = self.spell_chances.as_ref().expect("borg-rs: spell chances read without a level");
         usize::try_from(index).ok().and_then(|i| chances.get(i)).copied().unwrap_or(100)
+    }
+
+    /// The average magnitude of each effect of a kind at `level`, as
+    /// `(index, subtype, amount)` (see `knowledge::effect_values`).
+    pub fn kind_effect_values(&self, kidx: usize, level: i32) -> Vec<(u16, i32, i64)> {
+        let live = self.kind_dice.binary_search_by_key(&kidx, |(k, _)| *k).map_or(&[][..], |i| &self.kind_dice[i].1[..]);
+        crate::knowledge::effect_values(&crate::knowledge::kind(kidx).effect_list, live, level, |t| self.timed(t))
+    }
+
+    /// The same for the spell with this index (`spell_by_index`; panics
+    /// where C gets NULL).
+    pub fn spell_effect_values(&self, index: i32, level: i32) -> Vec<(u16, i32, i64)> {
+        let spell = self.class().spell_by_index(index).expect("spell_by_index: no such spell");
+        crate::knowledge::effect_values(&spell.effect_list, &self.spell_dice[index as usize], level, |t| self.timed(t))
     }
 
     /// `obj_kind_can_browse(&k_info[kidx])`: the player's class can
