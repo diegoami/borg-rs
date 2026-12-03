@@ -1541,6 +1541,9 @@ fn danger_one_kill(
     average: bool,
     full_damage: bool,
 ) -> i32 {
+    use crate::track_r::threat_reach::{Adjustment, Control, Reach};
+    use crate::track_r::{threat_reach, threat_reach_adjustment};
+
     let x9 = kill.pos.x;
     let y9 = kill.pos.y;
 
@@ -1660,21 +1663,19 @@ fn danger_one_kill(
     v1 = adjust_sleeping(st, kill, r_ptr.sleep, v1);
     // Reduce danger from sleeping monsters with the sleep 2 spell
     if physical_sleep_danger(st, kill, flags.sleep_spell_ii && d == 1 && kill.awake) {
-        // Under special circumstances force the damage to 0
-        if st.borg.tr(BI_CLEVEL) < 20 && st.borg.tr(BI_CURHP) < st.borg.tr(BI_MAXHP) / 2 {
-            v1 = 0;
-        } else {
-            v1 /= 3;
-        }
+        let critical_health = st.borg.tr(BI_CLEVEL) < 20 && st.borg.tr(BI_CURHP) < st.borg.tr(BI_MAXHP) / 2;
+        v1 = threat_reach_adjustment(
+            Adjustment::Control { score: v1, effect: Control::AdjacentSleep, critical_health },
+            if critical_health { 0 } else { v1 / 3 },
+        );
     }
     // Reduce danger from sleeping monsters with the sleep 1,3 spell
     if physical_sleep_danger(st, kill, flags.sleep_spell && kill.awake) {
-        // Under special circumstances force the damage to 0
-        if st.borg.tr(BI_CLEVEL) < 20 && st.borg.tr(BI_CURHP) < st.borg.tr(BI_MAXHP) / 2 {
-            v1 = 0;
-        } else {
-            v1 /= d + 2;
-        }
+        let critical_health = st.borg.tr(BI_CLEVEL) < 20 && st.borg.tr(BI_CURHP) < st.borg.tr(BI_MAXHP) / 2;
+        v1 = threat_reach_adjustment(
+            Adjustment::Control { score: v1, effect: Control::DistanceSleep(d), critical_health },
+            if critical_health { 0 } else { v1 / (d + 2) },
+        );
     }
     if crush_danger(st, kill, flags.crush_spell) {
         v1 = 0;
@@ -1682,12 +1683,11 @@ fn danger_one_kill(
 
     v1 = adjust_confused_and_stunned(kill, v1);
     if physical_sleep_danger(st, kill, flags.confuse_spell && kill.awake && !kill.confused) {
-        // Under special circumstances force the damage to 0
-        if st.borg.tr(BI_CLEVEL) < 20 && st.borg.tr(BI_CURHP) < st.borg.tr(BI_MAXHP) / 2 {
-            v1 = 0;
-        } else {
-            v1 /= d + 2;
-        }
+        let critical_health = st.borg.tr(BI_CLEVEL) < 20 && st.borg.tr(BI_CURHP) < st.borg.tr(BI_MAXHP) / 2;
+        v1 = threat_reach_adjustment(
+            Adjustment::Control { score: v1, effect: Control::DistanceSleep(d), critical_health },
+            if critical_health { 0 } else { v1 / (d + 2) },
+        );
     }
     // Perceive a reduce danger from scared monsters
     if flags.fear_mon_spell {
@@ -1700,7 +1700,9 @@ fn danger_one_kill(
     // in the same round.  We should consider monsters that have a speed 2 or
     // 3 classes higher than ours, but most times, the borg will only
     // encounter monsters with a single category higher speed.
-    if q > 10 && d != 1 && !rf(kill, RF_NEVER_MOVE) {
+    let fast_melee = q > 10 && d != 1;
+    let immobile = fast_melee && rf(kill, RF_NEVER_MOVE);
+    if threat_reach(Reach::MeleeMove { energy: q, distance: d, immobile }, fast_melee && !immobile) {
         let mut b_v1 = 0;
 
         // Check for a single grid movement, simulating the monster's move
@@ -1718,18 +1720,13 @@ fn danger_one_kill(
             let g = *st.cave.grid(x_temp, y_temp);
             let feat = u32::from(g.feat);
 
-            // Cannot occupy another monster's grid
-            if g.kill != 0 {
-                continue;
-            }
-
-            // Cannot occupy a closed door
-            if feat == FEAT_CLOSED {
-                continue;
-            }
-
-            // Cannot occupy a perma-wall
-            if feat == FEAT_PERM {
+            let occupied = g.kill != 0;
+            let door = feat == FEAT_CLOSED;
+            let permanent = feat == FEAT_PERM;
+            if !threat_reach(
+                Reach::CandidateGrid { occupied, door, permanent },
+                !occupied && !door && !permanent,
+            ) {
                 continue;
             }
 
@@ -1754,7 +1751,10 @@ fn danger_one_kill(
             if borg_cave_floor_bold(st, y_temp, x_temp) {
                 // Really fast monster can hit me more than once after it's
                 // move
-                b_v1 = v1 * (q / (d * 10));
+                b_v1 = threat_reach_adjustment(
+                    Adjustment::MeleeMove { score: v1, energy: q, distance: d },
+                    v1 * (q / (d * 10)),
+                );
             }
         }
 
@@ -1762,15 +1762,10 @@ fn danger_one_kill(
         v1 = b_v1;
     }
 
-    // Consider a monster that is fast and can strike more than once per round
-    if q > 10 && d == 1 {
-        v1 = v1 * q / 10;
-    }
-
-    // Need to be close if you are normal speed
-    if q == 10 && d > 1 {
-        v1 = 0;
-    }
+    v1 = threat_reach_adjustment(
+        Adjustment::MeleeStationary { score: v1, energy: q, distance: d },
+        if q > 10 && d == 1 { v1 * q / 10 } else if q == 10 && d > 1 { 0 } else { v1 },
+    );
 
     // Ranged Attacks
     v2 = borg_danger_spell(st, kill, flags, y, x, d, average);
@@ -1787,7 +1782,10 @@ fn danger_one_kill(
 
     // Verify line of sight (both ways) for monsters who can only move 1
     // grid.
-    if q <= 10 && !borg_projectable(st, y9, x9, y, x) && !borg_projectable(st, y, x, y9, x9) {
+    if threat_reach(Reach::RangedDirect(q), q <= 10)
+        && !borg_projectable(st, y9, x9, y, x)
+        && !borg_projectable(st, y, x, y9, x9)
+    {
         v2 = 0;
     }
 
@@ -1809,7 +1807,7 @@ fn danger_one_kill(
     // ##############   moves and the D will be able to use a ranged attack
     //                  to grids 1, all in the same round. The borg should
     //                  not consider grid 1 as safe.
-    if q >= 20 {
+    if threat_reach(Reach::RangedMove(q), q >= 20) {
         let b_q = q;
         let mut b_v2 = 0;
 
@@ -1833,18 +1831,13 @@ fn danger_one_kill(
             let g = *st.cave.grid(x_temp, y_temp);
             let feat = u32::from(g.feat);
 
-            // Cannot occupy another monster's grid
-            if g.kill != 0 {
-                continue;
-            }
-
-            // Cannot occupy a closed door
-            if feat == FEAT_CLOSED {
-                continue;
-            }
-
-            // Cannot occupy a perma-wall
-            if feat == FEAT_PERM {
+            let occupied = g.kill != 0;
+            let door = feat == FEAT_CLOSED;
+            let permanent = feat == FEAT_PERM;
+            if !threat_reach(
+                Reach::CandidateGrid { occupied, door, permanent },
+                !occupied && !door && !permanent,
+            ) {
                 continue;
             }
 
@@ -1854,15 +1847,24 @@ fn danger_one_kill(
             {
                 // legally on a wall of some sort, check for LOS
                 if rf(kill, RF_PASS_WALL) && borg_projectable(st, y_temp, x_temp, y, x) {
-                    b_v2 = v2 * b_q / 10;
+                    b_v2 = threat_reach_adjustment(
+                        Adjustment::RangedMove { score: v2, energy: b_q },
+                        v2 * b_q / 10,
+                    );
                 }
                 if rf(kill, RF_KILL_WALL) && borg_projectable(st, y_temp, x_temp, y, x) {
-                    b_v2 = v2 * b_q / 10;
+                    b_v2 = threat_reach_adjustment(
+                        Adjustment::RangedMove { score: v2, energy: b_q },
+                        v2 * b_q / 10,
+                    );
                 }
             }
             // Monster on a legal floor grid.  Can he see me?
             else if borg_projectable(st, y_temp, x_temp, y, x) {
-                b_v2 = v2 * b_q / 10;
+                b_v2 = threat_reach_adjustment(
+                    Adjustment::RangedMove { score: v2, energy: b_q },
+                    v2 * b_q / 10,
+                );
             }
         }
 
@@ -1882,7 +1884,10 @@ fn danger_one_kill(
 
     // Reduce danger from sleeping monsters with the sleep 2 spell
     if ranged_sleep_danger(st, kill, flags.sleep_spell_ii, d) {
-        v2 /= 3;
+        v2 = threat_reach_adjustment(
+            Adjustment::Control { score: v2, effect: Control::AdjacentSleep, critical_health: false },
+            v2 / 3,
+        );
     }
 
     // Clear the ranged danger when Crush would kill the monster.
@@ -1896,11 +1901,17 @@ fn danger_one_kill(
 
     // Reduce danger from sleeping monsters with the sleep 1,3 spell
     if flags.sleep_spell {
-        v2 /= d + 2;
+        v2 = threat_reach_adjustment(
+            Adjustment::Control { score: v2, effect: Control::DistanceSleep(d), critical_health: false },
+            v2 / (d + 2),
+        );
     }
     v2 = adjust_confused_and_stunned(kill, v2);
     if flags.confuse_spell {
-        v2 /= 6;
+        v2 = threat_reach_adjustment(
+            Adjustment::Control { score: v2, effect: Control::Confused, critical_health: false },
+            v2 / 6,
+        );
     }
 
     // For full damage the frequency is deliberately not consulted.
