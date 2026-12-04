@@ -1,11 +1,11 @@
 name: track-o
 on:
   pull_request:
-    branches: [feature/track-o]
+    branches: [feature/track-o, feature/track-o2]
   push:
     # Task branches too: pull-request events opened by an app token start
     # no workflow, pushes do.
-    branches: [feature/track-o, 'task/track-o-**']
+    branches: [feature/track-o, 'task/track-o-**', feature/track-o2, 'task/track-o2-**']
   workflow_dispatch:
 
 permissions:
@@ -111,5 +111,42 @@ jobs:
             ${{ runner.temp }}/candidate/identity
             ${{ runner.temp }}/donor/source/build/rust/BUILD_ID
             ${{ runner.temp }}/candidate/source/build/rust/BUILD_ID
+          retention-days: 90
+          if-no-files-found: error
+
+  # O10 (#418): the default (patched) build, the one releases ship. The gate
+  # lanes above play the vanilla build only.
+  patched:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        lane: [smoke, full, options, negative]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - uses: dtolnay/rust-toolchain@stable
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq bc cmake libx11-dev
+      - name: Check out the frozen Rust donor
+        run: |
+          donor=$(PYTHONPATH=harness/track-o python3 -c 'from check import DONOR; print(DONOR)')
+          git fetch --no-tags --depth 1 origin "$donor"
+          git worktree add --detach "$RUNNER_TEMP/patched-donor" "$donor"
+      - name: Compare donor and candidate on the patched build (${{ matrix.lane }})
+        run: |
+          case "${{ matrix.lane }}" in
+            negative) lane=(--negative-control) ;;
+            *) lane=(--suite "${{ matrix.lane }}") ;;
+          esac
+          python3 harness/track-o/patched.py "$RUNNER_TEMP/patched-donor" "$GITHUB_WORKSPACE" \
+            "$RUNNER_TEMP/patched-${{ matrix.lane }}" "${lane[@]}"
+      - name: Retain receipts and raw streams
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: track-o-patched-${{ matrix.lane }}
+          path: ${{ runner.temp }}/patched-${{ matrix.lane }}/
           retention-days: 90
           if-no-files-found: error
