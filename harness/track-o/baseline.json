@@ -111,6 +111,31 @@
         "file": "borg_update.rs",
         "fn": "handle_late_messages",
         "reason": "O13b: update: the kill and take records follow what the Borg sees and the game's messages"
+      },
+      {
+        "file": "borg_fight_defend/borg_fight_defend_buffs.rs",
+        "fn": "borg_defend_aux_bless",
+        "reason": "O13b: the donor sets no_rest_prep before it tries any of the blessings, and keeps it when none is taken; a later check of the same think may read it (the dungeon think's stair hug reads no_rest_prep)"
+      },
+      {
+        "file": "borg_fight_defend/borg_fight_defend_buffs.rs",
+        "fn": "borg_defend_aux_speed",
+        "reason": "O13b: the donor sets no_rest_prep before it tries any source of speed, and keeps it when none is taken; a later check of the same think may read it (the dungeon think's stair hug reads no_rest_prep)"
+      },
+      {
+        "file": "borg_fight_defend/borg_fight_defend_genocide.rs",
+        "fn": "borg_defend_aux_*genocide*",
+        "reason": "O13b: a decision deletes the kill and take records it acts on (on sight, banished, walked onto); the deletion notes what it forgets, and the notes reach the game's message log (messages.log, which the gate compares) in the donor's order, which a deletion deferred to the executor would change"
+      },
+      {
+        "file": "borg_fight_defend/borg_fight_defend_genocide.rs",
+        "fn": "borg_defend_aux_banishment*",
+        "reason": "O13b: a decision deletes the kill and take records it acts on (on sight, banished, walked onto); the deletion notes what it forgets, and the notes reach the game's message log (messages.log, which the gate compares) in the donor's order, which a deletion deferred to the executor would change"
+      },
+      {
+        "file": "borg_fight_defend/borg_fight_defend_morgoth.rs",
+        "fn": "borg_defend_aux_banishment*",
+        "reason": "O13b: a decision deletes the kill and take records it acts on (on sight, banished, walked onto); the deletion notes what it forgets, and the notes reach the game's message log (messages.log, which the gate compares) in the donor's order, which a deletion deferred to the executor would change"
       }
     ],
     "engine_in_borg": [
