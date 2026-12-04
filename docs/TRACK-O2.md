@@ -5,7 +5,7 @@ Track O2 continues [Track O](TRACK-O.md), which was promoted to `main` by
 purpose: the Borg plays exactly as before, and its code becomes easier to read,
 test and change. Epic: [#425](https://github.com/diegoami/borg-rs/issues/425).
 Owner direction (2026-12-04): all seven steps, starting with O10, with Track R
-kept separate.
+kept separate. The owner added O13b on 2026-12-04, after O11.
 
 ## Donor, branch and rules
 
@@ -52,6 +52,7 @@ measure of bare integers used for slots, directions and indices.
 | [O11](https://github.com/diegoami/borg-rs/issues/419) | **Update, decide, act.** Move the Borg's own state writes out of decision code where the donor interleaves them, wherever the gate shows that play is unchanged. | The functions that take `&mut BorgState` (680 at the donor, counted in `docs/track-o/mut-functions.md`, check-table functions included) fall, and each remaining entry says why it must write. The ratcheted `fn_mut_state` (511) does not count the check-table functions under the table exceptions. |
 | [O12](https://github.com/diegoami/borg-rs/issues/420) | **Narrow views.** Scoring and decision functions take the views they use (`Me`, `Kit`, the game view, specific records) instead of `&BorgState`. | `fn_ref_state` is ratcheted, and each remaining function on it is named with a reason. |
 | [O13](https://github.com/diegoami/borg-rs/issues/421) | **Borg types.** Slots, directions, item and monster indices, and grid positions become named types; `Command` uses them. | `Command` and the check table take no bare integer for these. A ratchet measure counts the rest. |
+| [O13b](https://github.com/diegoami/borg-rs/issues/429) | **Act, then record.** An action's records (`no_rest_prep` after a prep spell, a spell's cast count, kill and take records deleted on sight) move out of decision code; the executor writes them from the `Command` it executed. After O13, so the records use the typed commands; before O14, so each function moves once. | Action records are written only by the executor, or by named exceptions with a reason. The `&mut BorgState` list falls by every function that took it only for those records. |
 | [O14](https://github.com/diegoami/borg-rs/issues/422) | **Split the large modules** along the check table and the score/perform split. No function body changes. | No Borg module is over 1,500 lines, except named ones. The module records are regenerated. |
 | [O15](https://github.com/diegoami/borg-rs/issues/423) | **More engine-free tests:** flows and pathing, store buying and selling, the town planner, item use. | Each area has engine-free tests whose expected values are derived. |
 | [O16](https://github.com/diegoami/borg-rs/issues/424) | **The recorded limits:** the read check's coverage (#412) and hidden writes in the module records (#413). | #412 and #413 are closed. |
