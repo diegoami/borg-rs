@@ -612,18 +612,16 @@ fn borg_fear_grid(st: &mut BorgState, y: i32, x: i32, k: i32) {
     let kill = st.kills.kills[usize::from(st.cave.grid(x, y).kill)].pos;
 
     let level = st.borg.tr(BI_CLEVEL);
-    let native = if level == 50 { k * 5 / 10 } else { k };
-    let plan = crate::track_r::fear_grid_spread(
-        level,
-        k,
+    let plan = crate::track_r::fear_grid_spread(level, k, || {
+        let score = if level == 50 { k * 5 / 10 } else { k };
         GridPlan([
-            GridBand { radius: 6, score: native / 8 },
-            GridBand { radius: 4, score: native / 5 },
-            GridBand { radius: 2, score: native / 3 },
-            GridBand { radius: 1, score: native / 2 },
-            GridBand { radius: 0, score: native },
-        ]),
-    );
+            GridBand { radius: 6, score: score / 8 },
+            GridBand { radius: 4, score: score / 5 },
+            GridBand { radius: 2, score: score / 3 },
+            GridBand { radius: 1, score: score / 2 },
+            GridBand { radius: 0, score },
+        ])
+    });
     let radius = plan.0[0].radius;
     for x1 in -radius..=radius {
         for y1 in -radius..=radius {
@@ -672,27 +670,29 @@ fn borg_fear_regional(
         st.borg.need_shift_panel = true;
     }
 
-    // Current region
-    let y0 = y / 11;
-    let x0 = x / 11;
+    let native = || {
+        // Current region
+        let y0 = y / 11;
+        let x0 = x / 11;
 
-    // Nearby regions
-    let y1 = if y0 > 0 { y0 - 1 } else { 0 };
-    let x1 = if x0 > 0 { x0 - 1 } else { 0 };
-    let y2 = if y0 < 5 { y0 + 1 } else { 5 };
-    let x2 = if x0 < 17 { x0 + 1 } else { 17 };
+        // Nearby regions
+        let y1 = if y0 > 0 { y0 - 1 } else { 0 };
+        let x1 = if x0 > 0 { x0 - 1 } else { 0 };
+        let y2 = if y0 < 5 { y0 + 1 } else { 5 };
+        let x2 = if x0 < 17 { x0 + 1 } else { 17 };
 
-    let native = crate::track_r::fear_spread::RegionPlan([
-        (y0, x0, k),
-        (y0, x1, k),
-        (y0, x2, k),
-        (y1, x0, k / 2),
-        (y2, x0, k / 2),
-        (y1, x1, k / 2),
-        (y1, x2, k / 3),
-        (y2, x1, k / 3),
-        (y2, x2, k / 3),
-    ]);
+        crate::track_r::fear_spread::RegionPlan([
+            (y0, x0, k),
+            (y0, x1, k),
+            (y0, x2, k),
+            (y1, x0, k / 2),
+            (y2, x0, k / 2),
+            (y1, x1, k / 2),
+            (y1, x2, k / 3),
+            (y2, x1, k / 3),
+            (y2, x2, k / 3),
+        ])
+    };
     let plan = crate::track_r::fear_region_spread(y, x, k, native);
     for (row, column, score) in plan.0 {
         add_fear(&mut st.danger.fear_region[idx(row)][idx(column)], score);
@@ -705,7 +705,7 @@ fn borg_fear_spell(st: &mut BorgState, spell: i32) -> i32 {
     use crate::track_r::unseen_fear::Reaction;
 
     let report = crate::track_r::unseen_spell_fear(
-        observe_fear_player(st), spell as u32, native_fear_spell(st, spell),
+        observe_fear_player(st), spell as u32, || native_fear_spell(st, spell),
     );
     match report.reaction {
         Some(Reaction::MarkLevelUnsafe) => {
