@@ -325,6 +325,10 @@ MEASURES = {
     "action_records": (regex(r"\b(?:no_rest_prep|see_inv)\s*(?:[-+]?=)(?!=)|\.times\s*(?:\+?=)(?!=)"
                              r"|(?<!fn )\bborg_delete_(?:kill|take)\s*\("),
                        ("borg_execute.rs",)),
+    # O14: modules over 1,500 lines (one position per such file, at its
+    # 1,501st line). A long module is split into parts (`<stem>/<part>.rs`);
+    # one that stays long is a named exception with its reason.
+    "long_modules": (long_module, ()),
 }
 INFORMATION = {
 }

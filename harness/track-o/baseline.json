@@ -676,6 +676,13 @@
         "reason": "the executor: the one place that queues a command's keys (O1)"
       }
     ],
+    "long_modules": [
+      {
+        "file": "engine.rs",
+        "fn": "*",
+        "reason": "O14: the engine boundary: one wrapper for each of the engine's functions, statics and terminal calls, and the crate's only `unsafe`. Split by subject, it would spread the boundary over many files without making any one wrapper shorter to read"
+      }
+    ],
     "notice": [
       {
         "file": "borg_caution.rs",
@@ -752,6 +759,7 @@
     "fn_ref_state": 262,
     "goal_writes": 0,
     "keypress": 0,
+    "long_modules": 0,
     "note_with_state": 0,
     "notice": 0,
     "raw_ints": 84,
