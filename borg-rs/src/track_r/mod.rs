@@ -1255,6 +1255,17 @@ pub(crate) fn observe(effect: effects::Effect) {
     }
 }
 
+fn decide_with_native<T: PartialEq + Display>(
+    entry: Entry,
+    native: impl FnOnce() -> T,
+    candidate: impl FnOnce() -> T,
+    input_json: impl FnOnce() -> String,
+) -> T {
+    decide(entry, native(), candidate, input_json)
+}
+
+// These callers still supply an already evaluated donor result. They need a
+// separate migration before the full route can require deferred native policy.
 fn decide<T: PartialEq + Display>(
     entry: Entry,
     native: T,
@@ -1270,9 +1281,9 @@ fn decide<T: PartialEq + Display>(
 }
 
 pub(crate) fn wall_like(feature: u8, native: fn(u32) -> bool) -> bool {
-    decide(
+    decide_with_native(
         Entry::WallLike,
-        native(feature.into()),
+        || native(feature.into()),
         || assessment::wall_like(feature.into()),
         || format!("{{\"feature\":{feature}}}"),
     )
@@ -1282,7 +1293,7 @@ pub(crate) fn monster_danger(
     input: assessment::MonsterDanger,
     native: fn(assessment::MonsterDanger) -> i32,
 ) -> i32 {
-    decide(Entry::MonsterDanger, native(input), || input.score(), || {
+    decide_with_native(Entry::MonsterDanger, || native(input), || input.score(), || {
         let frequency = input.spell_frequency.map_or_else(|| "null".to_string(), |v| v.to_string());
         format!(
             "{{\"physical\":{},\"ranged\":{},\"energy\":{},\"spell_frequency\":{frequency}}}",
@@ -1292,7 +1303,7 @@ pub(crate) fn monster_danger(
 }
 
 pub(crate) fn grid_danger(input: assessment::GridDanger, native: fn(i32) -> i32) -> i32 {
-    decide(Entry::GridDanger, native(input.0), || input.score(), || {
+    decide_with_native(Entry::GridDanger, || native(input.0), || input.score(), || {
         format!("{{\"total\":{}}}", input.0)
     })
 }
@@ -1303,7 +1314,7 @@ pub(crate) fn protection_from_evil(
 ) -> bool {
     use assessment::EvilProtection;
 
-    decide(Entry::ProtectionFromEvil, native(input), || input.applies(), || {
+    decide_with_native(Entry::ProtectionFromEvil, || native(input), || input.applies(), || {
         match input {
             EvilProtection::Inactive => r#"{"kind":"inactive"}"#.into(),
             EvilProtection::NonEvil => r#"{"kind":"non_evil"}"#.into(),
@@ -1320,7 +1331,7 @@ pub(crate) fn sleep_danger(
 ) -> bool {
     use assessment::{SleepDanger, SleepLimit};
 
-    decide(Entry::SleepDanger, native(input), || input.applies(), || {
+    decide_with_native(Entry::SleepDanger, || native(input), || input.applies(), || {
         match input {
             SleepDanger::Inactive => r#"{"kind":"inactive"}"#.into(),
             SleepDanger::Resistant => r#"{"kind":"resistant"}"#.into(),
@@ -1344,7 +1355,7 @@ pub(crate) fn crush_danger(
 ) -> bool {
     use assessment::CrushDanger;
 
-    decide(Entry::CrushDanger, native(input), || input.applies(), || {
+    decide_with_native(Entry::CrushDanger, || native(input), || input.applies(), || {
         match input {
             CrushDanger::Inactive => r#"{"kind":"inactive"}"#.into(),
             CrushDanger::Active { power, injury, player_level, visible_floor } => {
@@ -1365,7 +1376,7 @@ pub(crate) fn sleeping_adjustment(
     input: assessment::SleepingDanger,
     native: fn(assessment::SleepingDanger) -> i32,
 ) -> i32 {
-    decide(Entry::SleepingAdjustment, native(input), || input.adjusted(), || {
+    decide_with_native(Entry::SleepingAdjustment, || native(input), || input.adjusted(), || {
         match input.sleeping {
             None => format!("{{\"score\":{},\"sleeping\":null}}", input.score),
             Some(monster) => format!(
@@ -1380,7 +1391,7 @@ pub(crate) fn condition_adjustment(
     input: assessment::ConditionDanger,
     native: fn(assessment::ConditionDanger) -> i32,
 ) -> i32 {
-    decide(Entry::ConditionAdjustment, native(input), || input.adjusted(), || {
+    decide_with_native(Entry::ConditionAdjustment, || native(input), || input.adjusted(), || {
         format!(
             "{{\"score\":{},\"confused\":{},\"stunned\":{}}}",
             input.score, input.confused, input.stunned
@@ -1389,7 +1400,7 @@ pub(crate) fn condition_adjustment(
 }
 
 pub(crate) fn fear_weight(input: assessment::FearWeight, native: fn(assessment::FearWeight) -> i32) -> i32 {
-    decide(Entry::FearWeight, native(input), || input.score(), || {
+    decide_with_native(Entry::FearWeight, || native(input), || input.score(), || {
         format!("{{\"fear\":{},\"turns\":{}}}", input.fear, input.turns)
     })
 }
@@ -1398,7 +1409,7 @@ pub(crate) fn regional_fear_limit(
     input: assessment::RegionalFear,
     native: fn(assessment::RegionalFear) -> i32,
 ) -> i32 {
-    decide(Entry::RegionalFearLimit, native(input), || input.limited(), || {
+    decide_with_native(Entry::RegionalFearLimit, || native(input), || input.limited(), || {
         format!("{{\"score\":{},\"depth\":{}}}", input.score, input.depth)
     })
 }
@@ -1407,21 +1418,21 @@ pub(crate) fn threat_pressure(
     input: assessment::ThreatPressure,
     native: fn(assessment::ThreatPressure) -> i32,
 ) -> i32 {
-    decide(Entry::ThreatPressure, native(input), || input.adjusted(), || format!("\"{input:?}\""))
+    decide_with_native(Entry::ThreatPressure, || native(input), || input.adjusted(), || format!("\"{input:?}\""))
 }
 
 pub(crate) fn threat_speed(
     input: assessment::ThreatSpeed,
     native: fn(assessment::ThreatSpeed) -> assessment::EffectiveSpeed,
 ) -> assessment::EffectiveSpeed {
-    decide(Entry::ThreatSpeed, native(input), || input.effective(), || format!("\"{input:?}\""))
+    decide_with_native(Entry::ThreatSpeed, || native(input), || input.effective(), || format!("\"{input:?}\""))
 }
 
 pub(crate) fn player_cadence(
     input: assessment::PlayerCadence,
     native: fn(assessment::PlayerCadence) -> i32,
 ) -> i32 {
-    decide(Entry::PlayerCadence, native(input), || input.turns(), || {
+    decide_with_native(Entry::PlayerCadence, || native(input), || input.turns(), || {
         format!("{{\"player_energy\":{}}}", input.0)
     })
 }
@@ -1430,7 +1441,7 @@ pub(crate) fn monster_moves(
     input: assessment::MonsterMoves,
     native: fn(assessment::MonsterMoves) -> i32,
 ) -> i32 {
-    decide(Entry::MonsterMoves, native(input), || input.energy(), || {
+    decide_with_native(Entry::MonsterMoves, || native(input), || input.energy(), || {
         format!(
             "{{\"horizon\":{},\"player_turns\":{},\"monster_energy\":{},\"full_damage\":{}}}",
             input.horizon, input.player_turns, input.monster_energy, input.full_damage
@@ -1442,7 +1453,7 @@ pub(crate) fn recovery_is_dangerous(
     input: recovery::RecoveryRisk,
     native: fn(recovery::RecoveryRisk) -> bool,
 ) -> bool {
-    decide(Entry::RecoveryRisk, native(input), || !input.allows_recovery(), || {
+    decide_with_native(Entry::RecoveryRisk, || native(input), || !input.allows_recovery(), || {
         format!("{{\"danger\":{},\"avoidance\":{}}}", input.danger, input.avoidance)
     })
 }
@@ -1451,7 +1462,7 @@ pub(crate) fn recovery_roll(
     input: recovery::RecoveryRoll,
     native: fn(recovery::RecoveryRoll) -> i32,
 ) -> i32 {
-    decide(Entry::RecoveryRoll, native(input), || input.adjusted(), || {
+    decide_with_native(Entry::RecoveryRoll, || native(input), || input.adjusted(), || {
         format!(
             "{{\"roll\":{},\"below_half_hp\":{},\"below_quarter_hp\":{}}}",
             input.roll, input.below_half_hp, input.below_quarter_hp
@@ -1468,7 +1479,7 @@ pub(crate) fn recovery_rest(
         recovery::RestKind::Mana => Entry::ManaRest,
         recovery::RestKind::RechargeRod => Entry::RodRest,
     };
-    decide(entry, native(kind), || kind.plan(), || {
+    decide_with_native(entry, || native(kind), || kind.plan(), || {
         format!("{{\"kind\":\"{kind:?}\"}}")
     })
 }
@@ -1477,7 +1488,7 @@ pub(crate) fn escape_casting_risk(
     input: escape::CastingRisk,
     native: fn(escape::CastingRisk) -> i32,
 ) -> i32 {
-    decide(Entry::EscapeCastingRisk, native(input), || input.allowed_failure(), || {
+    decide_with_native(Entry::EscapeCastingRisk, || native(input), || input.allowed_failure(), || {
         format!("{{\"hp_percent\":{},\"heavy_stun\":{}}}", input.hp_percent, input.heavy_stun)
     })
 }
@@ -1486,7 +1497,7 @@ pub(crate) fn escape_threshold(
     input: escape::EscapeThreshold,
     native: fn(escape::EscapeThreshold) -> i32,
 ) -> i32 {
-    decide(Entry::EscapeThreshold, native(input), || input.danger(), || {
+    decide_with_native(Entry::EscapeThreshold, || native(input), || input.danger(), || {
         format!(
             "{{\"avoidance\":{},\"tenths\":{},\"risky_boost\":{}}}",
             input.avoidance, input.tenths, input.risky_boost
@@ -1498,7 +1509,7 @@ pub(crate) fn landing_is_scary(
     input: escape::LandingRisk,
     native: fn(escape::LandingRisk) -> bool,
 ) -> bool {
-    decide(Entry::LandingRisk, native(input), || !input.allowed(), || {
+    decide_with_native(Entry::LandingRisk, || native(input), || !input.allowed(), || {
         format!(
             "{{\"scary_squares\":{},\"tolerance\":{}}}",
             input.scary_squares, input.tolerance
@@ -1511,23 +1522,23 @@ pub(crate) fn stair_plan(
     distance: i32,
     native: fn(caution::StairApproach, i32) -> caution::StairPlan,
 ) -> caution::StairPlan {
-    decide(
+    decide_with_native(
         Entry::DesperateStairs,
-        native(approach, distance),
+        || native(approach, distance),
         || approach.plan(distance),
         || format!("{{\"approach\":\"{approach:?}\",\"distance\":{distance}}}"),
     )
 }
 
 pub(crate) fn retreat_route(rule: caution::RetreatRouteRule, native: fn(caution::RetreatRouteRule) -> bool) -> bool {
-    decide(Entry::RetreatRoute, native(rule), || rule.allowed(), || format!("\"{rule:?}\""))
+    decide_with_native(Entry::RetreatRoute, || native(rule), || rule.allowed(), || format!("\"{rule:?}\""))
 }
 
 pub(crate) fn retreat_step_is_dangerous(
     step: caution::RetreatStep,
     native: fn(caution::RetreatStep) -> bool,
 ) -> bool {
-    decide(Entry::RetreatStep, native(step), || !step.allowed(), || {
+    decide_with_native(Entry::RetreatStep, || native(step), || !step.allowed(), || {
         format!(
             "{{\"position\":\"{:?}\",\"hit_points\":{},\"danger\":{}}}",
             step.position, step.hit_points, step.danger
@@ -1540,7 +1551,7 @@ pub(crate) fn caution_goal(
     active: bool,
     native: fn(bool) -> caution::GoalPlan,
 ) -> caution::GoalPlan {
-    decide(Entry::CautionGoal, native(active), || caution::GoalPlan::start(active), || {
+    decide_with_native(Entry::CautionGoal, || native(active), || caution::GoalPlan::start(active), || {
         format!("{{\"goal\":\"{goal:?}\",\"active\":{active}}}")
     })
 }
@@ -1549,7 +1560,7 @@ pub(crate) fn caution_response(
     response: caution::CautionResponse,
     native: fn(caution::CautionResponse) -> caution::ResponsePlan,
 ) -> caution::ResponsePlan {
-    decide(Entry::CautionResponse, native(response), || response.plan(), || format!("\"{response:?}\""))
+    decide_with_native(Entry::CautionResponse, || native(response), || response.plan(), || format!("\"{response:?}\""))
 }
 
 pub(crate) fn combat_selection(input: combat::CombatSelection) -> combat::CombatChoice {
@@ -1557,30 +1568,30 @@ pub(crate) fn combat_selection(input: combat::CombatSelection) -> combat::Combat
         combat::CombatDomain::Attack => Entry::AttackSelection,
         combat::CombatDomain::Defence => Entry::DefenceSelection,
     };
-    decide(entry, combat::native_combat_selection(input), || input.winner(), || {
+    decide_with_native(entry, || combat::native_combat_selection(input), || input.winner(), || {
         format!("{{\"domain\":\"{:?}\",\"best\":{},\"candidate\":{}}}",
                 input.domain, input.best, input.candidate)
     })
 }
 
 pub(crate) fn melee_score(input: combat::MeleeScore, native: fn(combat::MeleeScore) -> i32) -> i32 {
-    decide(Entry::MeleeScore, native(input), || input.score(), || format!("\"{input:?}\""))
+    decide_with_native(Entry::MeleeScore, || native(input), || input.score(), || format!("\"{input:?}\""))
 }
 
 pub(crate) fn melee_target(input: combat::MeleeTarget, native: fn(combat::MeleeTarget) -> bool) -> bool {
-    decide(Entry::MeleeTarget, native(input), || input.preferred(), || format!("\"{input:?}\""))
+    decide_with_native(Entry::MeleeTarget, || native(input), || input.preferred(), || format!("\"{input:?}\""))
 }
 
 pub(crate) fn melee_damage(input: combat::MeleeDamage, native: fn(combat::MeleeDamage) -> i32) -> i32 {
-    decide(Entry::MeleeDamage, native(input), || input.damage(), || format!("\"{input:?}\""))
+    decide_with_native(Entry::MeleeDamage, || native(input), || input.damage(), || format!("\"{input:?}\""))
 }
 
 pub(crate) fn melee_hit(input: combat::MeleeHit, native: fn(combat::MeleeHit) -> i32) -> i32 {
-    decide(Entry::MeleeHit, native(input), || input.expected_damage(), || format!("\"{input:?}\""))
+    decide_with_native(Entry::MeleeHit, || native(input), || input.expected_damage(), || format!("\"{input:?}\""))
 }
 
 pub(crate) fn melee_priority(input: combat::MeleePriority, native: fn(combat::MeleePriority) -> i32) -> i32 {
-    decide(Entry::MeleePriority, native(input), || input.score(), || format!("\"{input:?}\""))
+    decide_with_native(Entry::MeleePriority, || native(input), || input.score(), || format!("\"{input:?}\""))
 }
 
 pub(crate) fn projectile_damage(
@@ -1588,59 +1599,59 @@ pub(crate) fn projectile_damage(
     damage: i32,
     native: fn(combat::ProjectileRule, i32) -> i32,
 ) -> i32 {
-    decide(Entry::ProjectileDamage, native(rule, damage), || rule.damage(damage), || {
+    decide_with_native(Entry::ProjectileDamage, || native(rule, damage), || rule.damage(damage), || {
         format!("{{\"rule\":\"{rule:?}\",\"damage\":{damage}}}")
     })
 }
 
 pub(crate) fn ranged_target(input: combat::RangedTarget, native: fn(combat::RangedTarget) -> bool) -> bool {
-    decide(Entry::RangedTarget, native(input), || input.preferred(), || format!("\"{input:?}\""))
+    decide_with_native(Entry::RangedTarget, || native(input), || input.preferred(), || format!("\"{input:?}\""))
 }
 
 pub(crate) fn ammo_choice(input: combat::AmmoChoice, native: fn(combat::AmmoChoice) -> bool) -> bool {
-    decide(Entry::AmmoChoice, native(input), || input.preferred(), || format!("\"{input:?}\""))
+    decide_with_native(Entry::AmmoChoice, || native(input), || input.preferred(), || format!("\"{input:?}\""))
 }
 
 pub(crate) fn spell_cost(input: combat::SpellCost, native: fn(combat::SpellCost) -> i32) -> i32 {
-    decide(Entry::SpellCost, native(input), || input.score(), || format!("\"{input:?}\""))
+    decide_with_native(Entry::SpellCost, || native(input), || input.score(), || format!("\"{input:?}\""))
 }
 
 pub(crate) fn defence_failure(input: combat::DefenceFailure, native: fn(combat::DefenceFailure) -> i32) -> i32 {
-    decide(Entry::DefenceFailure, native(input), || input.allowed(), || format!("\"{input:?}\""))
+    decide_with_native(Entry::DefenceFailure, || native(input), || input.allowed(), || format!("\"{input:?}\""))
 }
 
 pub(crate) fn defence_improvement(
     input: combat::DefenceImprovement,
     native: fn(combat::DefenceImprovement) -> bool,
 ) -> bool {
-    decide(Entry::DefenceImprovement, native(input), || input.useful(), || format!("\"{input:?}\""))
+    decide_with_native(Entry::DefenceImprovement, || native(input), || input.useful(), || format!("\"{input:?}\""))
 }
 
 pub(crate) fn defence_window(input: combat::DefenceWindow, native: fn(combat::DefenceWindow) -> bool) -> bool {
-    decide(Entry::DefenceWindow, native(input), || input.allows_buff(), || format!("\"{input:?}\""))
+    decide_with_native(Entry::DefenceWindow, || native(input), || input.allows_buff(), || format!("\"{input:?}\""))
 }
 
 pub(crate) fn resistance_projection(
     profile: combat::ResistanceProfile,
     native: fn(combat::ResistanceProfile) -> combat::ResistancePlan,
 ) -> combat::ResistancePlan {
-    decide(Entry::ResistanceProjection, native(profile), || profile.plan(), || format!("\"{profile:?}\""))
+    decide_with_native(Entry::ResistanceProjection, || native(profile), || profile.plan(), || format!("\"{profile:?}\""))
 }
 
 pub(crate) fn attack_wait(input: combat::AttackWait, native: fn(combat::AttackWait) -> combat::WaitDecision) -> combat::WaitDecision {
-    decide(Entry::AttackWait, native(input), || input.decision(), || format!("\"{input:?}\""))
+    decide_with_native(Entry::AttackWait, || native(input), || input.decision(), || format!("\"{input:?}\""))
 }
 
 pub(crate) fn attack_wait_effects(native: fn() -> combat::WaitEffects) -> combat::WaitEffects {
-    decide(Entry::AttackWaitEffects, native(), combat::WaitEffects::plan, || "null".into())
+    decide_with_native(Entry::AttackWaitEffects, native, combat::WaitEffects::plan, || "null".into())
 }
 
 pub(crate) fn attack_roll(input: combat::AttackRoll, native: fn(combat::AttackRoll) -> bool) -> bool {
-    decide(Entry::AttackRoll, native(input), || input.skip(), || format!("\"{input:?}\""))
+    decide_with_native(Entry::AttackRoll, || native(input), || input.skip(), || format!("\"{input:?}\""))
 }
 
 pub(crate) fn device_failure(input: item::DeviceFailure, native: fn(item::DeviceFailure) -> i32) -> i32 {
-    decide(Entry::DeviceFailure, native(input), || input.chance(), || format!("\"{input:?}\""))
+    decide_with_native(Entry::DeviceFailure, || native(input), || input.chance(), || format!("\"{input:?}\""))
 }
 
 pub(crate) fn device_ready(
@@ -1648,7 +1659,7 @@ pub(crate) fn device_ready(
     failure: i32,
     native: fn(item::DeviceUse, i32) -> bool,
 ) -> bool {
-    decide(Entry::DeviceReadiness, native(purpose, failure), || purpose.ready(failure), || {
+    decide_with_native(Entry::DeviceReadiness, || native(purpose, failure), || purpose.ready(failure), || {
         format!("{{\"purpose\":\"{purpose:?}\",\"failure\":{failure}}}")
     })
 }
@@ -1658,7 +1669,7 @@ pub(crate) fn activation_match(
     item: item::ActivationItem,
     native: fn(item::ActivationRule, item::ActivationItem) -> bool,
 ) -> bool {
-    decide(Entry::ActivationMatch, native(rule, item), || rule.matches(item), || {
+    decide_with_native(Entry::ActivationMatch, || native(rule, item), || rule.matches(item), || {
         format!("{{\"rule\":\"{rule:?}\",\"item\":\"{item:?}\"}}")
     })
 }
@@ -1681,182 +1692,182 @@ pub(crate) fn wear_preferred(
     input: equipment::WearPreference,
     native: fn(equipment::WearPreference) -> bool,
 ) -> bool {
-    decide(Entry::WearPreference, native(input), || input.preferred(), || format!("\"{input:?}\""))
+    decide_with_native(Entry::WearPreference, || native(input), || input.preferred(), || format!("\"{input:?}\""))
 }
 
 pub(crate) fn backup_swap(input: equipment::BackupSwap, native: fn(equipment::BackupSwap) -> i32) -> i32 {
-    decide(Entry::BackupSwap, native(input), || input.choice(), || format!("\"{input:?}\""))
+    decide_with_native(Entry::BackupSwap, || native(input), || input.choice(), || format!("\"{input:?}\""))
 }
 
 pub(crate) fn trade_quantity(input: town::TradeQuantity, native: fn(town::TradeQuantity) -> i32) -> i32 {
-    decide(Entry::TradeQuantity, native(input), || input.amount(), || format!("\"{input:?}\""))
+    decide_with_native(Entry::TradeQuantity, || native(input), || input.amount(), || format!("\"{input:?}\""))
 }
 
 pub(crate) fn store_price(input: town::StorePrice, native: fn(town::StorePrice) -> i32) -> i32 {
-    decide(Entry::StorePrice, native(input), || input.total(), || format!("\"{input:?}\""))
+    decide_with_native(Entry::StorePrice, || native(input), || input.total(), || format!("\"{input:?}\""))
 }
 
 pub(crate) fn trade_preferred(
     input: town::TradePreference,
     native: fn(town::TradePreference) -> bool,
 ) -> bool {
-    decide(Entry::TradePreference, native(input), || input.preferred(), || format!("\"{input:?}\""))
+    decide_with_native(Entry::TradePreference, || native(input), || input.preferred(), || format!("\"{input:?}\""))
 }
 
 pub(crate) fn trade_keys(menu: town::TradeMenu, native: fn(town::TradeMenu) -> town::TradeKeys) -> town::TradeKeys {
-    decide(Entry::TradeKeys, native(menu), || menu.keys(), || format!("\"{menu:?}\""))
+    decide_with_native(Entry::TradeKeys, || native(menu), || menu.keys(), || format!("\"{menu:?}\""))
 }
 
 pub(crate) fn flow_risk(input: navigation::FlowRisk, native: fn(navigation::FlowRisk) -> i32) -> i32 {
-    decide(Entry::FlowRisk, native(input), || input.limit(), || format!("\"{input:?}\""))
+    decide_with_native(Entry::FlowRisk, || native(input), || input.limit(), || format!("\"{input:?}\""))
 }
 
 pub(crate) fn flow_budget(input: navigation::FlowBudget, native: fn(navigation::FlowBudget) -> bool) -> bool {
-    decide(Entry::FlowBudget, native(input), || input.can_expand(), || format!("\"{input:?}\""))
+    decide_with_native(Entry::FlowBudget, || native(input), || input.can_expand(), || format!("\"{input:?}\""))
 }
 
 pub(crate) fn flow_tie(
     input: navigation::FlowTie,
     native: fn(navigation::FlowTie) -> navigation::FlowTiePlan,
 ) -> navigation::FlowTiePlan {
-    decide(Entry::FlowTie, native(input), || input.plan(), || format!("\"{input:?}\""))
+    decide_with_native(Entry::FlowTie, || native(input), || input.plan(), || format!("\"{input:?}\""))
 }
 
 pub(crate) fn flow_cell(
     input: navigation::FlowCell,
     native: fn(navigation::FlowCell) -> navigation::FlowCellPlan,
 ) -> navigation::FlowCellPlan {
-    decide(Entry::FlowCell, native(input), || input.plan(), || format!("\"{input:?}\""))
+    decide_with_native(Entry::FlowCell, || native(input), || input.plan(), || format!("\"{input:?}\""))
 }
 
 pub(crate) fn stair_allowed(
     input: navigation::StairEligibility,
     native: fn(navigation::StairEligibility) -> bool,
 ) -> bool {
-    decide(Entry::StairEligibility, native(input), || input.allowed(), || format!("\"{input:?}\""))
+    decide_with_native(Entry::StairEligibility, || native(input), || input.allowed(), || format!("\"{input:?}\""))
 }
 
 pub(crate) fn up_stair_search(
     input: navigation::UpStairSearch,
     native: fn(navigation::UpStairSearch) -> navigation::StairSpread,
 ) -> navigation::StairSpread {
-    decide(Entry::UpStairSearch, native(input), || input.spread(), || format!("\"{input:?}\""))
+    decide_with_native(Entry::UpStairSearch, || native(input), || input.spread(), || format!("\"{input:?}\""))
 }
 
 pub(crate) fn dungeon_plan(
     phase: dungeon::DungeonPhase,
     native: fn(dungeon::DungeonPhase) -> dungeon::DungeonPlan,
 ) -> dungeon::DungeonPlan {
-    decide(Entry::DungeonPlan, native(phase), || phase.plan(), || format!("\"{phase:?}\""))
+    decide_with_native(Entry::DungeonPlan, || native(phase), || phase.plan(), || format!("\"{phase:?}\""))
 }
 
 pub(crate) fn level_stay(input: dungeon::LevelStay, native: fn(dungeon::LevelStay) -> i32) -> i32 {
-    decide(Entry::LevelStay, native(input), || input.turns(), || format!("\"{input:?}\""))
+    decide_with_native(Entry::LevelStay, || native(input), || input.turns(), || format!("\"{input:?}\""))
 }
 
 pub(crate) fn level_timeout(
     input: dungeon::LevelTimeout,
     native: fn(dungeon::LevelTimeout) -> dungeon::TimeoutAction,
 ) -> dungeon::TimeoutAction {
-    decide(Entry::LevelTimeout, native(input), || input.action(), || format!("\"{input:?}\""))
+    decide_with_native(Entry::LevelTimeout, || native(input), || input.action(), || format!("\"{input:?}\""))
 }
 
 pub(crate) fn shop_rotation_hold(
     input: dungeon::ShopRotationHold,
     native: fn(dungeon::ShopRotationHold) -> bool,
 ) -> bool {
-    decide(Entry::ShopRotationHold, native(input), || input.applies(), || format!("\"{input:?}\""))
+    decide_with_native(Entry::ShopRotationHold, || native(input), || input.applies(), || format!("\"{input:?}\""))
 }
 
 pub(crate) fn level_exit_start(
     input: dungeon::LevelExitStart,
     native: fn(dungeon::LevelExitStart) -> dungeon::ExitStartAction,
 ) -> dungeon::ExitStartAction {
-    decide(Entry::LevelExitStart, native(input), || input.action(), || format!("\"{input:?}\""))
+    decide_with_native(Entry::LevelExitStart, || native(input), || input.action(), || format!("\"{input:?}\""))
 }
 
 pub(crate) fn heading_check(
     input: departure::HeadingCheck,
     native: fn(departure::HeadingCheck) -> bool,
 ) -> bool {
-    decide(Entry::DepartureHeading, native(input), || input.applies(), || format!("\"{input:?}\""))
+    decide_with_native(Entry::DepartureHeading, || native(input), || input.applies(), || format!("\"{input:?}\""))
 }
 
 pub(crate) fn return_check(
     input: departure::ReturnCheck,
     native: fn(departure::ReturnCheck) -> bool,
 ) -> bool {
-    decide(Entry::DepartureReturn, native(input), || input.applies(), || format!("\"{input:?}\""))
+    decide_with_native(Entry::DepartureReturn, || native(input), || input.applies(), || format!("\"{input:?}\""))
 }
 
 pub(crate) fn travel_check(
     input: departure::TravelCheck,
     native: fn(departure::TravelCheck) -> bool,
 ) -> bool {
-    decide(Entry::DepartureTravel, native(input), || input.applies(), || format!("\"{input:?}\""))
+    decide_with_native(Entry::DepartureTravel, || native(input), || input.applies(), || format!("\"{input:?}\""))
 }
 
 pub(crate) fn town_restock(
     input: departure::TownRestock,
     native: fn(departure::TownRestock) -> bool,
 ) -> bool {
-    decide(Entry::TownDeparture, native(input), || input.applies(), || format!("\"{input:?}\""))
+    decide_with_native(Entry::TownDeparture, || native(input), || input.applies(), || format!("\"{input:?}\""))
 }
 
 pub(crate) fn town_recall(
     input: departure::TownRecall,
     native: fn(departure::TownRecall) -> departure::TownRecallStatus,
 ) -> departure::TownRecallStatus {
-    decide(Entry::TownDeparture, native(input), || input.status(), || format!("\"{input:?}\""))
+    decide_with_native(Entry::TownDeparture, || native(input), || input.status(), || format!("\"{input:?}\""))
 }
 
 pub(crate) fn startup_clock(
     now: i32,
     native: fn(i32) -> startup::ClockAction,
 ) -> startup::ClockAction {
-    decide(Entry::DungeonStartup, native(now), || startup::clock_action(now), || format!("{now}"))
+    decide_with_native(Entry::DungeonStartup, || native(now), || startup::clock_action(now), || format!("{now}"))
 }
 
 pub(crate) fn startup_check(input: startup::StartupCheck, native: fn(startup::StartupCheck) -> bool) -> bool {
-    decide(Entry::DungeonStartup, native(input), || input.applies(), || format!("\"{input:?}\""))
+    decide_with_native(Entry::DungeonStartup, || native(input), || input.applies(), || format!("\"{input:?}\""))
 }
 
 pub(crate) fn light_check(input: light::LightCheck, native: fn(light::LightCheck) -> bool) -> bool {
-    decide(Entry::EmergencyLight, native(input), || input.applies(), || format!("\"{input:?}\""))
+    decide_with_native(Entry::EmergencyLight, || native(input), || input.applies(), || format!("\"{input:?}\""))
 }
 
 pub(crate) fn light_grid(
     input: light::LightGrid,
     native: fn(light::LightGrid) -> light::GridLightAction,
 ) -> light::GridLightAction {
-    decide(Entry::EmergencyLight, native(input), || input.action(), || format!("\"{input:?}\""))
+    decide_with_native(Entry::EmergencyLight, || native(input), || input.action(), || format!("\"{input:?}\""))
 }
 
 pub(crate) fn scum_check(input: fallback::ScumCheck, native: fn(fallback::ScumCheck) -> bool) -> bool {
-    decide(Entry::StairScumming, native(input), || input.applies(), || format!("\"{input:?}\""))
+    decide_with_native(Entry::StairScumming, || native(input), || input.applies(), || format!("\"{input:?}\""))
 }
 
 pub(crate) fn bravery_check(
     input: fallback::BraveryCheck,
     native: fn(fallback::BraveryCheck) -> bool,
 ) -> bool {
-    decide(Entry::BraveryFallback, native(input), || input.applies(), || format!("\"{input:?}\""))
+    decide_with_native(Entry::BraveryFallback, || native(input), || input.applies(), || format!("\"{input:?}\""))
 }
 
 pub(crate) fn bravery_escape_plan(
     stage: fallback::EscapeStage,
     native: fn(fallback::EscapeStage) -> fallback::EscapePlan,
 ) -> fallback::EscapePlan {
-    decide(Entry::BraveryFallback, native(stage), || stage.plan(), || format!("\"{stage:?}\""))
+    decide_with_native(Entry::BraveryFallback, || native(stage), || stage.plan(), || format!("\"{stage:?}\""))
 }
 
 pub(crate) fn restock(
     input: prepared::Restock,
     native: impl FnOnce() -> Option<&'static str>,
 ) -> Option<&'static str> {
-    decide(
+    decide_with_native(
         Entry::Restock,
-        prepared::SupplyReason(native()),
+        || prepared::SupplyReason(native()),
         || prepared::SupplyReason(input.reason()),
         || format!("\"{input:?}\""),
     ).0
@@ -1866,16 +1877,16 @@ pub(crate) fn preparation_check(
     input: prepared::PreparationCheck,
     native: fn(prepared::PreparationCheck) -> bool,
 ) -> bool {
-    decide(Entry::Preparation, native(input), || input.applies(), || format!("\"{input:?}\""))
+    decide_with_native(Entry::Preparation, || native(input), || input.applies(), || format!("\"{input:?}\""))
 }
 
 pub(crate) fn minimum_early(
     input: minimum::EarlyMinimum,
     native: impl FnOnce() -> Option<&'static str>,
 ) -> Option<&'static str> {
-    decide(
+    decide_with_native(
         Entry::MinimumEarly,
-        prepared::SupplyReason(native()),
+        || prepared::SupplyReason(native()),
         || prepared::SupplyReason(input.reason()),
         || format!("\"{input:?}\""),
     ).0
@@ -1885,9 +1896,9 @@ pub(crate) fn minimum_late(
     input: minimum::LateMinimum,
     native: impl FnOnce() -> Option<&'static str>,
 ) -> Option<&'static str> {
-    decide(
+    decide_with_native(
         Entry::MinimumLate,
-        prepared::SupplyReason(native()),
+        || prepared::SupplyReason(native()),
         || prepared::SupplyReason(input.reason()),
         || format!("\"{input:?}\""),
     ).0
@@ -1930,9 +1941,9 @@ pub(crate) fn attribute_power(
     input: power::AttributePower,
     native: fn(power::AttributePower) -> power::AttributeScore,
 ) -> i32 {
-    decide(
+    decide_with_native(
         Entry::AttributePower,
-        native(input),
+        || native(input),
         || input.score(),
         || format!("\"{input:?}\""),
     ).total()
@@ -1968,9 +1979,9 @@ pub(crate) fn equipment_protection(
     input: equipment_details::EquipmentProtection,
     native: fn(equipment_details::EquipmentProtection) -> equipment_details::EquipmentProtectionScore,
 ) -> i32 {
-    decide(
+    decide_with_native(
         Entry::EquipmentProtection,
-        native(input),
+        || native(input),
         || input.score(),
         || format!("\"{input:?}\""),
     ).total()
@@ -1991,94 +2002,94 @@ pub(crate) fn inventory_stats(
     input: inventory_valuation::StatPower,
     native: fn(inventory_valuation::StatPower) -> i32,
 ) -> i32 {
-    decide(Entry::InventoryStats, native(input), || input.score(), || format!("\"{input:?}\""))
+    decide_with_native(Entry::InventoryStats, || native(input), || input.score(), || format!("\"{input:?}\""))
 }
 
 pub(crate) fn inventory_utility(
     input: inventory_valuation::PackUtility,
     native: fn(inventory_valuation::PackUtility) -> i32,
 ) -> i32 {
-    decide(Entry::InventoryUtility, native(input), || input.score(), || format!("\"{input:?}\""))
+    decide_with_native(Entry::InventoryUtility, || native(input), || input.score(), || format!("\"{input:?}\""))
 }
 
 pub(crate) fn digger_power(
     input: inventory_valuation::DiggerPower,
     native: fn(inventory_valuation::DiggerPower) -> i32,
 ) -> i32 {
-    decide(Entry::DiggerPower, native(input), || input.score(), || format!("\"{input:?}\""))
+    decide_with_native(Entry::DiggerPower, || native(input), || input.score(), || format!("\"{input:?}\""))
 }
 
 pub(crate) fn book_power(
     input: inventory_valuation::BookPower<'_>,
     native: fn(inventory_valuation::BookPower<'_>) -> i32,
 ) -> i32 {
-    decide(Entry::BookPower, native(input), || input.score(), || format!("\"{input:?}\""))
+    decide_with_native(Entry::BookPower, || native(input), || input.score(), || format!("\"{input:?}\""))
 }
 
 pub(crate) fn pack_encumbrance(
     input: inventory_valuation::Encumbrance,
     native: fn(inventory_valuation::Encumbrance) -> i32,
 ) -> i32 {
-    decide(Entry::PackEncumbrance, native(input), || input.score(), || format!("\"{input:?}\""))
+    decide_with_native(Entry::PackEncumbrance, || native(input), || input.score(), || format!("\"{input:?}\""))
 }
 
 pub(crate) fn formula_adjustments(
     input: inventory_valuation::FormulaAdjustments,
     native: fn(inventory_valuation::FormulaAdjustments) -> i32,
 ) -> i32 {
-    decide(Entry::FormulaAdjustments, native(input), || input.score(), || format!("\"{input:?}\""))
+    decide_with_native(Entry::FormulaAdjustments, || native(input), || input.score(), || format!("\"{input:?}\""))
 }
 
 pub(crate) fn home_equipment(
     input: home_power::HomeEquipment<'_>,
     native: fn(home_power::HomeEquipment<'_>) -> i32,
 ) -> i32 {
-    decide(Entry::HomeEquipment, native(input), || input.score(), || format!("\"{input:?}\""))
+    decide_with_native(Entry::HomeEquipment, || native(input), || input.score(), || format!("\"{input:?}\""))
 }
 
 pub(crate) fn home_inventory(
     input: home_power::HomeInventory<'_>,
     native: fn(home_power::HomeInventory<'_>) -> i32,
 ) -> i32 {
-    decide(Entry::HomeInventory, native(input), || input.score(), || format!("\"{input:?}\""))
+    decide_with_native(Entry::HomeInventory, || native(input), || input.score(), || format!("\"{input:?}\""))
 }
 
 pub(crate) fn bounce(
     input: dungeon_checks::Bounce,
     native: fn(dungeon_checks::Bounce) -> dungeon_checks::BounceResponse,
 ) -> dungeon_checks::BounceResponse {
-    decide(Entry::Bounce, native(input), || input.response(), || format!("\"{input:?}\""))
+    decide_with_native(Entry::Bounce, || native(input), || input.response(), || format!("\"{input:?}\""))
 }
 
 pub(crate) fn breeders(
     input: dungeon_checks::Breeders,
     native: fn(dungeon_checks::Breeders) -> dungeon_checks::BreederResponse,
 ) -> dungeon_checks::BreederResponse {
-    decide(Entry::Breeders, native(input), || input.response(), || format!("\"{input:?}\""))
+    decide_with_native(Entry::Breeders, || native(input), || input.response(), || format!("\"{input:?}\""))
 }
 
 pub(crate) fn dungeon_guard(
     input: dungeon_checks::DungeonGuard,
     native: fn(dungeon_checks::DungeonGuard) -> bool,
 ) -> bool {
-    decide(Entry::DungeonGuard, native(input), || input.applies(), || format!("\"{input:?}\""))
+    decide_with_native(Entry::DungeonGuard, || native(input), || input.applies(), || format!("\"{input:?}\""))
 }
 
 pub(crate) fn money_rest_turns(level: i32, native: fn(i32) -> i32) -> i32 {
-    decide(Entry::MoneyRest, native(level), || dungeon_checks::money_rest_turns(level), || format!("{level}"))
+    decide_with_native(Entry::MoneyRest, || native(level), || dungeon_checks::money_rest_turns(level), || format!("{level}"))
 }
 
 pub(crate) fn money_movement(
     input: dungeon_checks::MoneyMovement,
     native: fn(dungeon_checks::MoneyMovement) -> bool,
 ) -> bool {
-    decide(Entry::MoneyMovement, native(input), || input.applies(), || format!("\"{input:?}\""))
+    decide_with_native(Entry::MoneyMovement, || native(input), || input.applies(), || format!("\"{input:?}\""))
 }
 
 pub(crate) fn excavation_plan(
     native: fn() -> dungeon_checks::ExcavationPlan,
 ) -> dungeon_checks::ExcavationPlan {
-    decide(Entry::ExcavationPlan, native(), dungeon_checks::ExcavationPlan::choose, || "null".into())
+    decide_with_native(Entry::ExcavationPlan, native, dungeon_checks::ExcavationPlan::choose, || "null".into())
 }
 
 pub(crate) fn swap_value<'a>(input: impl FnOnce() -> swap_power::SwapPower<'a>, native: i32) -> i32 {
@@ -2093,42 +2104,42 @@ pub(crate) fn swap_preferred(
     input: swap_power::SwapPreference,
     native: fn(swap_power::SwapPreference) -> bool,
 ) -> bool {
-    decide(Entry::SwapPreference, native(input), || input.preferred(), || format!("\"{input:?}\""))
+    decide_with_native(Entry::SwapPreference, || native(input), || input.preferred(), || format!("\"{input:?}\""))
 }
 
 pub(crate) fn swap_check(
     input: swap_power::SwapCheck,
     native: fn(swap_power::SwapCheck) -> bool,
 ) -> bool {
-    decide(Entry::SwapCheck, native(input), || input.applies(), || format!("\"{input:?}\""))
+    decide_with_native(Entry::SwapCheck, || native(input), || input.applies(), || format!("\"{input:?}\""))
 }
 
 pub(crate) fn swap_enchant(
     input: swap_power::SwapEnchant,
     native: fn(swap_power::SwapEnchant) -> i32,
 ) -> i32 {
-    decide(Entry::SwapEnchant, native(input), || input.target(), || format!("\"{input:?}\""))
+    decide_with_native(Entry::SwapEnchant, || native(input), || input.target(), || format!("\"{input:?}\""))
 }
 
 pub(crate) fn shop_urgency(
     input: shop_route::ShopNeeds,
     native: fn(shop_route::ShopNeeds) -> shop_route::ShopUrgency,
 ) -> shop_route::ShopUrgency {
-    decide(Entry::ShopUrgency, native(input), || input.urgency(), || format!("\"{input:?}\""))
+    decide_with_native(Entry::ShopUrgency, || native(input), || input.urgency(), || format!("\"{input:?}\""))
 }
 
 pub(crate) fn shop_guard(
     input: shop_route::ShopGuard,
     native: fn(shop_route::ShopGuard) -> bool,
 ) -> bool {
-    decide(Entry::ShopGuard, native(input), || input.applies(), || format!("\"{input:?}\""))
+    decide_with_native(Entry::ShopGuard, || native(input), || input.applies(), || format!("\"{input:?}\""))
 }
 
 pub(crate) fn shop_plan(
     input: shop_route::ShopPhase,
     native: fn(shop_route::ShopPhase) -> shop_route::ShopPlan,
 ) -> shop_route::ShopPlan {
-    decide(Entry::ShopPlan, native(input), || input.plan(), || format!("\"{input:?}\""))
+    decide_with_native(Entry::ShopPlan, || native(input), || input.plan(), || format!("\"{input:?}\""))
 }
 
 pub(crate) fn sell_greed(input: sell_count::SellGreed, native: i32) -> i32 {
@@ -2136,11 +2147,11 @@ pub(crate) fn sell_greed(input: sell_count::SellGreed, native: i32) -> i32 {
 }
 
 pub(crate) fn disposal_check(input: disposal::DisposalCheck, native: fn(disposal::DisposalCheck) -> bool) -> bool {
-    decide(Entry::DisposalCheck, native(input), || input.applies(), || format!("\"{input:?}\""))
+    decide_with_native(Entry::DisposalCheck, || native(input), || input.applies(), || format!("\"{input:?}\""))
 }
 
 pub(crate) fn disposal_value(input: disposal::DisposalValue, native: fn(disposal::DisposalValue) -> i32) -> i32 {
-    decide(Entry::DisposalValue, native(input), || input.score(), || format!("\"{input:?}\""))
+    decide_with_native(Entry::DisposalValue, || native(input), || input.score(), || format!("\"{input:?}\""))
 }
 
 pub(crate) fn use_check(input: use_items::UseCheck, native: bool) -> bool {
@@ -2396,7 +2407,7 @@ pub(crate) fn maintenance_check(input: item_maintenance::Check, native: bool) ->
 }
 
 pub(crate) fn identify_score(input: item_maintenance::IdentifyScore, native: fn(item_maintenance::IdentifyScore) -> i32) -> i32 {
-    decide(Entry::IdentifyScore, native(input), || input.score(), || format!("\"{input:?}\""))
+    decide_with_native(Entry::IdentifyScore, || native(input), || input.score(), || format!("\"{input:?}\""))
 }
 
 pub(crate) fn maintenance_plan(stage: item_maintenance::Stage, native: item_maintenance::Plan) -> item_maintenance::Plan {
@@ -2407,7 +2418,7 @@ pub(crate) fn use_plan(
     stage: use_items::UseStage,
     native: fn(use_items::UseStage) -> use_items::UsePlan,
 ) -> use_items::UsePlan {
-    decide(Entry::UsePlan, native(stage), || stage.plan(), || format!("\"{stage:?}\""))
+    decide_with_native(Entry::UsePlan, || native(stage), || stage.plan(), || format!("\"{stage:?}\""))
 }
 
 pub(crate) fn cleanup_check(input: cleanup::CleanupCheck, native: bool) -> bool {
@@ -2425,15 +2436,15 @@ pub(crate) fn removal_preference(after: i32, baseline: i32, native: bool) -> boo
 }
 
 pub(crate) fn disposal_rank(input: disposal::DisposalCheck, native: fn(disposal::DisposalCheck) -> bool) -> bool {
-    decide(Entry::DisposalRank, native(input), || input.applies(), || format!("\"{input:?}\""))
+    decide_with_native(Entry::DisposalRank, || native(input), || input.applies(), || format!("\"{input:?}\""))
 }
 
 pub(crate) fn junk_guard(input: junk::JunkGuard, native: fn(junk::JunkGuard) -> bool) -> bool {
-    decide(Entry::JunkGuard, native(input), || input.applies(), || format!("\"{input:?}\""))
+    decide_with_native(Entry::JunkGuard, || native(input), || input.applies(), || format!("\"{input:?}\""))
 }
 
 pub(crate) fn junk_value(input: junk::JunkValue, native: fn(junk::JunkValue) -> i32) -> i32 {
-    decide(Entry::JunkValue, native(input), || input.score(), || format!("\"{input:?}\""))
+    decide_with_native(Entry::JunkValue, || native(input), || input.score(), || format!("\"{input:?}\""))
 }
 
 pub(crate) fn junk_preference(after: i32, best: i32, native: bool) -> bool {
@@ -2447,18 +2458,18 @@ pub(crate) fn sell_count_check(
     input: sell_count::SellCountCheck,
     native: fn(sell_count::SellCountCheck) -> bool,
 ) -> bool {
-    decide(Entry::SellCountCheck, native(input), || input.applies(), || format!("\"{input:?}\""))
+    decide_with_native(Entry::SellCountCheck, || native(input), || input.applies(), || format!("\"{input:?}\""))
 }
 
 pub(crate) fn stair_leash(
     input: navigation::StairLeash,
     native: fn(navigation::StairLeash) -> navigation::LeashDecision,
 ) -> navigation::LeashDecision {
-    decide(Entry::StairLeash, native(input), || input.decision(), || format!("\"{input:?}\""))
+    decide_with_native(Entry::StairLeash, || native(input), || input.decision(), || format!("\"{input:?}\""))
 }
 
 pub(crate) fn recall_wait(input: navigation::RecallWait, native: fn(navigation::RecallWait) -> bool) -> bool {
-    decide(Entry::RecallWait, native(input), || input.should_wait(), || format!("\"{input:?}\""))
+    decide_with_native(Entry::RecallWait, || native(input), || input.should_wait(), || format!("\"{input:?}\""))
 }
 
 pub(crate) fn direct_grid(
@@ -2466,7 +2477,7 @@ pub(crate) fn direct_grid(
     distance: i32,
     native: fn(navigation::DirectPath, i32) -> navigation::DirectGrid,
 ) -> navigation::DirectGrid {
-    decide(Entry::DirectGrid, native(path, distance), || path.grid(distance), || {
+    decide_with_native(Entry::DirectGrid, || native(path, distance), || path.grid(distance), || {
         format!("{{\"path\":\"{path:?}\",\"distance\":{distance}}}")
     })
 }
@@ -2475,16 +2486,16 @@ pub(crate) fn caution_move(
     step: caution::CautionStep,
     native: fn(caution::CautionStep) -> caution::MovePlan,
 ) -> caution::MovePlan {
-    decide(
+    decide_with_native(
         Entry::CautionMove,
-        native(step),
+        || native(step),
         || step.plan(),
         || format!("{{\"step\":\"{step:?}\"}}"),
     )
 }
 
 pub(crate) fn critical_escape_plan(native: fn() -> escape::CriticalEscapePlan) -> escape::CriticalEscapePlan {
-    decide(Entry::CriticalEscape, native(), escape::CriticalEscapePlan::new, || "null".into())
+    decide_with_native(Entry::CriticalEscape, native, escape::CriticalEscapePlan::new, || "null".into())
 }
 
 pub(crate) fn standard_escape_plan<const N: usize>(
@@ -2493,34 +2504,34 @@ pub(crate) fn standard_escape_plan<const N: usize>(
     native: fn(i32) -> escape::StandardEscapePlan<N>,
     policy: fn(i32) -> escape::StandardEscapePlan<N>,
 ) -> escape::StandardEscapePlan<N> {
-    decide(Entry::StandardEscape, native(allow_fail), || policy(allow_fail), || {
+    decide_with_native(Entry::StandardEscape, || native(allow_fail), || policy(allow_fail), || {
         format!("{{\"stage\":\"{stage:?}\",\"allow_fail\":{allow_fail}}}")
     })
 }
 
 pub(crate) fn emergency_plan(native: fn() -> escape::EmergencyPlan) -> escape::EmergencyPlan {
-    decide(Entry::EmergencyEscape, native(), escape::EmergencyPlan::new, || "null".into())
+    decide_with_native(Entry::EmergencyEscape, native, escape::EmergencyPlan::new, || "null".into())
 }
 
 pub(crate) fn combat_healing(
     input: recovery::CombatHealing,
     native: fn(recovery::CombatHealing) -> recovery::HealingAmounts,
 ) -> recovery::HealingAmounts {
-    decide(Entry::CombatHealing, native(input), || input.amounts(), || format!("\"{input:?}\""))
+    decide_with_native(Entry::CombatHealing, || native(input), || input.amounts(), || format!("\"{input:?}\""))
 }
 
 pub(crate) fn combat_healing_roll(
     input: recovery::CombatHealingRoll,
     native: fn(recovery::CombatHealingRoll) -> bool,
 ) -> bool {
-    decide(Entry::CombatHealingRoll, native(input), || input.defer(), || format!("\"{input:?}\""))
+    decide_with_native(Entry::CombatHealingRoll, || native(input), || input.defer(), || format!("\"{input:?}\""))
 }
 
 pub(crate) fn rest_needed(
     need: recovery::RestNeed,
     native: fn(recovery::RestNeed) -> bool,
 ) -> bool {
-    decide(Entry::RestNeed, native(need), || need.needs_rest(), || {
+    decide_with_native(Entry::RestNeed, || native(need), || need.needs_rest(), || {
         format!(
             "{{\"resource\":\"{:?}\",\"current\":{},\"maximum\":{}}}",
             need.resource, need.current, need.maximum
@@ -2532,26 +2543,26 @@ pub(crate) fn combat_cure(
     cure: recovery::cures::CombatCure,
     native: fn(recovery::cures::CombatCure) -> recovery::cures::CombatCurePlan,
 ) -> recovery::cures::CombatCurePlan {
-    decide(Entry::CombatCure, native(cure), || cure.plan(), || format!("\"{cure:?}\""))
+    decide_with_native(Entry::CombatCure, || native(cure), || cure.plan(), || format!("\"{cure:?}\""))
 }
 
 pub(crate) fn cheap_recovery(
     native: fn() -> recovery::cures::CheapPlan,
 ) -> recovery::cures::CheapPlan {
-    decide(Entry::CheapRecovery, native(), recovery::cures::CheapPlan::new, || "null".into())
+    decide_with_native(Entry::CheapRecovery, native, recovery::cures::CheapPlan::new, || "null".into())
 }
 
 pub(crate) fn later_recovery(
     native: fn() -> recovery::cures::LaterPlan,
 ) -> recovery::cures::LaterPlan {
-    decide(Entry::LaterRecovery, native(), recovery::cures::LaterPlan::new, || "null".into())
+    decide_with_native(Entry::LaterRecovery, native, recovery::cures::LaterPlan::new, || "null".into())
 }
 
 pub(crate) fn reduced_blow(
     input: assessment::BlowDamage,
     native: fn(assessment::BlowDamage) -> i32,
 ) -> i32 {
-    decide(Entry::ReducedBlow, native(input), || input.reduced(), || {
+    decide_with_native(Entry::ReducedBlow, || native(input), || input.reduced(), || {
         format!(
             "{{\"score\":{},\"damage_reduction\":{}}}",
             input.score, input.damage_reduction
@@ -2563,7 +2574,7 @@ pub(crate) fn blow_hit_chance(
     input: assessment::BlowHit,
     native: fn(assessment::BlowHit) -> i32,
 ) -> i32 {
-    decide(Entry::BlowHitChance, native(input), || input.chance(), || {
+    decide_with_native(Entry::BlowHitChance, || native(input), || input.chance(), || {
         format!(
             "{{\"armor\":{},\"level\":{},\"power\":{},\"rule\":\"{:?}\"}}",
             input.armor, input.level, input.power, input.rule
@@ -2575,7 +2586,7 @@ pub(crate) fn elemental_blow(
     input: assessment::ElementalBlow,
     native: fn(assessment::ElementalBlow) -> i32,
 ) -> i32 {
-    decide(Entry::ElementalBlow, native(input), || input.score(), || {
+    decide_with_native(Entry::ElementalBlow, || native(input), || input.score(), || {
         format!(
             "{{\"element\":\"{:?}\",\"damage\":{},\"resistant\":{},\"temporary_resistance\":{},\"vulnerable\":{},\"protected_from_evil\":{}}}",
             input.element, input.damage, input.defense.resistant, input.defense.temporary_resistance,
@@ -2588,7 +2599,7 @@ pub(crate) fn status_blow(
     input: assessment::StatusBlow,
     native: fn(assessment::StatusBlow) -> i32,
 ) -> i32 {
-    decide(Entry::StatusBlow, native(input), || input.score(), || {
+    decide_with_native(Entry::StatusBlow, || native(input), || input.score(), || {
         format!(
             "{{\"status\":\"{:?}\",\"damage\":{},\"protected_from_evil\":{}}}",
             input.status, input.damage, input.protected_from_evil
@@ -2600,7 +2611,7 @@ pub(crate) fn loss_blow(
     input: assessment::LossBlow,
     native: fn(assessment::LossBlow) -> i32,
 ) -> i32 {
-    decide(Entry::LossBlow, native(input), || input.score(), || {
+    decide_with_native(Entry::LossBlow, || native(input), || input.score(), || {
         format!(
             "{{\"loss\":\"{:?}\",\"damage\":{},\"protected_from_evil\":{}}}",
             input.loss, input.damage, input.protected_from_evil
@@ -2612,7 +2623,7 @@ pub(crate) fn blow_armor(
     input: assessment::BlowArmor,
     native: fn(assessment::BlowArmor) -> i16,
 ) -> i16 {
-    decide(Entry::BlowArmor, native(input), || input.effective(), || {
+    decide_with_native(Entry::BlowArmor, || native(input), || input.effective(), || {
         format!("{{\"armor\":{},\"shielded\":{}}}", input.armor, input.shielded)
     })
 }
@@ -2621,7 +2632,7 @@ pub(crate) fn impact_blow(
     input: assessment::ImpactBlow,
     native: fn(assessment::ImpactBlow) -> assessment::DamageThreat,
 ) -> assessment::DamageThreat {
-    decide(Entry::ImpactBlow, native(input), || input.score(), || {
+    decide_with_native(Entry::ImpactBlow, || native(input), || input.score(), || {
         format!(
             "{{\"kind\":\"{:?}\",\"dice\":{},\"sides\":{},\"protected_from_evil\":{}}}",
             input.kind, input.dice, input.sides, input.protected_from_evil
@@ -2633,7 +2644,7 @@ pub(crate) fn elemental_spell(
     input: assessment::ElementalSpell,
     native: fn(assessment::ElementalSpell) -> assessment::DamageThreat,
 ) -> assessment::DamageThreat {
-    decide(Entry::ElementalSpell, native(input), || input.score(), || {
+    decide_with_native(Entry::ElementalSpell, || native(input), || input.score(), || {
         format!(
             "{{\"element\":\"{:?}\",\"delivery\":\"{:?}\",\"defense\":\"{:?}\"}}",
             input.element, input.delivery, input.defense
@@ -2645,7 +2656,7 @@ pub(crate) fn summon_threat(
     input: assessment::SummonThreat,
     native: fn(assessment::SummonThreat) -> i32,
 ) -> i32 {
-    decide(Entry::SummonThreat, native(input), || input.fear(), || {
+    decide_with_native(Entry::SummonThreat, || native(input), || input.fear(), || {
         format!(
             "{{\"kind\":\"{:?}\",\"power\":{},\"safe_spots\":{},\"protected_from_evil\":{},\"warded\":{},\"near_unique\":{},\"unique_summoner\":{}}}",
             input.kind, input.power, input.safe_spots, input.protected_from_evil, input.warded,
@@ -2658,7 +2669,7 @@ pub(crate) fn spell_effect_threat(
     input: assessment::SpellEffectThreat,
     native: fn(assessment::SpellEffectThreat) -> i32,
 ) -> i32 {
-    decide(Entry::SpellEffectThreat, native(input), || input.score(), || {
+    decide_with_native(Entry::SpellEffectThreat, || native(input), || input.score(), || {
         format!(
             "{{\"damage\":{},\"fear\":{},\"max_depth\":{}}}",
             input.damage, input.fear, input.max_depth
@@ -2670,7 +2681,7 @@ pub(crate) fn spell_mean(
     input: assessment::SpellMean,
     native: fn(assessment::SpellMean) -> i32,
 ) -> i32 {
-    decide(Entry::SpellMean, native(input), || input.score(), || {
+    decide_with_native(Entry::SpellMean, || native(input), || input.score(), || {
         format!(
             "{{\"total\":{},\"damage_reduction\":{},\"sheltered\":{},\"count\":{}}}",
             input.total, input.damage_reduction, input.sheltered, input.count
@@ -2682,7 +2693,7 @@ pub(crate) fn spell_score(
     input: assessment::SpellScore,
     native: fn(assessment::SpellScore) -> i32,
 ) -> i32 {
-    decide(Entry::SpellScore, native(input), || input.score(), || {
+    decide_with_native(Entry::SpellScore, || native(input), || input.score(), || {
         format!("{{\"mean\":{},\"peak\":\"{:?}\"}}", input.mean, input.peak)
     })
 }
@@ -2691,7 +2702,7 @@ pub(crate) fn utility_spell(
     input: assessment::UtilitySpell,
     native: fn(assessment::UtilitySpell) -> assessment::DamageThreat,
 ) -> assessment::DamageThreat {
-    decide(Entry::UtilitySpell, native(input), || input.score(), || {
+    decide_with_native(Entry::UtilitySpell, || native(input), || input.score(), || {
         format!("{{\"spell\":\"{input:?}\"}}")
     })
 }
@@ -2700,7 +2711,7 @@ pub(crate) fn breath_threat(
     input: assessment::BreathThreat,
     native: fn(assessment::BreathThreat) -> assessment::DamageThreat,
 ) -> assessment::DamageThreat {
-    decide(Entry::BreathThreat, native(input), || input.score(), || {
+    decide_with_native(Entry::BreathThreat, || native(input), || input.score(), || {
         format!("{{\"kind\":\"{:?}\",\"hp\":{}}}", input.kind, input.hp)
     })
 }
@@ -2709,7 +2720,7 @@ pub(crate) fn special_spell_threat(
     input: assessment::SpecialSpellThreat,
     native: fn(assessment::SpecialSpellThreat) -> assessment::DamageThreat,
 ) -> assessment::DamageThreat {
-    decide(Entry::SpecialSpellThreat, native(input), || input.score(), || {
+    decide_with_native(Entry::SpecialSpellThreat, || native(input), || input.score(), || {
         format!("{{\"spell\":\"{:?}\",\"power\":{}}}", input.spell, input.power)
     })
 }
@@ -2718,7 +2729,7 @@ pub(crate) fn stair_rule(
     input: caution::StairRule,
     native: fn(caution::StairRule) -> caution::StairChange,
 ) -> caution::StairChange {
-    decide(Entry::StairRule, native(input), || input.change(), || {
+    decide_with_native(Entry::StairRule, || native(input), || input.change(), || {
         format!("{{\"rule\":\"{input:?}\"}}")
     })
 }
@@ -2727,7 +2738,7 @@ pub(crate) fn back_away_danger(
     input: caution::BackAwayDanger,
     native: fn(caution::BackAwayDanger) -> bool,
 ) -> bool {
-    decide(Entry::BackAwayDanger, native(input), || input.accept(), || {
+    decide_with_native(Entry::BackAwayDanger, || native(input), || input.accept(), || {
         format!(
             "{{\"danger\":{},\"avoidance\":{},\"best_danger\":{},\"max_level\":\"{:?}\"}}",
             input.danger, input.avoidance, input.best_danger, input.max_level
@@ -2739,7 +2750,7 @@ pub(crate) fn back_away_tie(
     input: caution::BackAwayTie,
     native: fn(caution::BackAwayTie) -> bool,
 ) -> bool {
-    decide(Entry::BackAwayTie, native(input), || input.accept(), || {
+    decide_with_native(Entry::BackAwayTie, || native(input), || input.accept(), || {
         format!(
             "{{\"recovering\":{},\"best_freedom\":{},\"freedom\":{},\"depth\":\"{:?}\"}}",
             input.recovering, input.best_freedom, input.freedom, input.depth
@@ -3145,7 +3156,7 @@ pub(crate) fn reactive_blessing(input: reactive_speed::Blessing, native: bool) -
 }
 
 pub(crate) fn reactive_speed_projection(input: reactive_speed::SpeedProjection, native: fn(reactive_speed::SpeedProjection) -> i32) -> i32 {
-    decide(Entry::ReactiveSpeedProjection, native(input), || input.adjusted(), || format!("\"{input:?}\""))
+    decide_with_native(Entry::ReactiveSpeedProjection, || native(input), || input.adjusted(), || format!("\"{input:?}\""))
 }
 
 pub(crate) fn reactive_speed_use(input: reactive_speed::SpeedUse, native: bool) -> bool {
@@ -3177,7 +3188,7 @@ pub(crate) fn defensive_ward_score(input: defensive_wards::Score, native: i32) -
 }
 
 pub(crate) fn projectile_priority(input: combat::ProjectilePriority, native: fn(combat::ProjectilePriority) -> i32) -> i32 {
-    decide(Entry::ProjectilePriority, native(input), || input.adjusted(), || format!("\"{input:?}\""))
+    decide_with_native(Entry::ProjectilePriority, || native(input), || input.adjusted(), || format!("\"{input:?}\""))
 }
 
 pub(crate) fn bolt_target_check(input: bolt_targets::Check, native: bool) -> bool {
@@ -3219,7 +3230,7 @@ pub(crate) fn area_spell_cost(input: spell_attack::AreaSpellCost, native: i32) -
 }
 
 pub(crate) fn breath_choice(scores: &[i32], native: fn(&[i32]) -> usize) -> usize {
-    decide(Entry::BreathChoice, native(scores), || combat::first_best_breath(scores), || format!("{scores:?}"))
+    decide_with_native(Entry::BreathChoice, || native(scores), || combat::first_best_breath(scores), || format!("{scores:?}"))
 }
 
 pub(crate) fn special_melee_check(input: special_melee::Check, native: bool) -> bool {
