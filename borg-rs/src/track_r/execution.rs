@@ -1,6 +1,7 @@
 //! Apply selected Borg commands through the engine input queue.
 
-use crate::borg_io::{borg_keypress, ESCAPE};
+use super::{effects::Effect, magic_play::TestPrompt, observe, observing};
+use crate::borg_io::{borg_keypress, borg_keypresses, ESCAPE};
 use crate::headers::ui_event_h::keycode_t;
 use crate::state::BorgState;
 
@@ -21,6 +22,22 @@ impl ThinkCommand {
             Self::Save => &[ESCAPE, ESCAPE, b'^' as keycode_t, b'S' as keycode_t, ESCAPE, ESCAPE],
             Self::RevertShape => &[b'v' as keycode_t, b'r' as keycode_t],
         }
+    }
+}
+
+pub(crate) fn enqueue_spell_test_prompt(st: &mut BorgState, prompt: TestPrompt) {
+    let keys: &[u8] = match prompt {
+        TestPrompt::None => &[],
+        TestPrompt::SelfTarget => b"*t",
+        TestPrompt::MonsterType => b"h",
+    };
+    let start = observing().then(|| st.io.queued_position());
+    borg_keypresses(st, keys);
+    if let Some(start) = start {
+        observe(Effect::MagicTestPrompt {
+            prompt,
+            queue_matches: st.io.queued_since(start).eq(keys.iter().copied().map(keycode_t::from)),
+        });
     }
 }
 

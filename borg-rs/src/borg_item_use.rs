@@ -1000,18 +1000,18 @@ fn run_use_plan(st: &mut BorgState, stage: UseStage) -> bool {
 fn can_read_for_use(st: &BorgState) -> bool {
     let blind = st.borg.tr(BI_ISBLIND) != 0;
     let confused = !blind && st.borg.tr(BI_ISCONFUSED) != 0;
-    track_r::use_check(UseCheck::CanRead { blind, confused }, !blind && !confused)
+    track_r::use_check(UseCheck::CanRead { blind, confused }, || !blind && !confused)
 }
 
 /// Use things in a useful, but non-essential, manner.
 pub fn borg_use_things(st: &mut BorgState) -> bool {
     use UseStage::*;
-    let native = UseOrder(&[
+    let order = track_r::use_order(|| UseOrder(&[
         Experience, StatGains,
         RestoreStr, RestoreInt, RestoreWis, RestoreDex, RestoreCon,
         Immediate, Hunger,
-    ]);
-    for &stage in track_r::use_order(native).0 {
+    ]));
+    for &stage in order.0 {
         let eligible = match stage {
             Experience => st.borg.tr(BI_ISFIXEXP) != 0,
             StatGains => true,
@@ -1042,7 +1042,7 @@ fn use_immediate_items(st: &mut BorgState) -> bool {
         let item = &st.items.items[i];
         if !track_r::use_check(
             UseCheck::Known { quantity: item.iqty, aware: item.aware },
-            item.iqty != 0 && item.aware,
+            || item.iqty != 0 && item.aware,
         ) {
             continue;
         }
@@ -1053,9 +1053,9 @@ fn use_immediate_items(st: &mut BorgState) -> bool {
                 let enlightenment = sval == st.item_val.sv_potion_enlightenment;
                 let augmentation = !enlightenment && sval == st.item_val.sv_potion_inc_all;
                 let in_dungeon = enlightenment && st.borg.tr(BI_CDEPTH) != 0;
-                let native = (enlightenment && in_dungeon) || augmentation;
                 if track_r::use_check(
-                    UseCheck::ImmediatePotion { enlightenment, augmentation, in_dungeon }, native,
+                    UseCheck::ImmediatePotion { enlightenment, augmentation, in_dungeon },
+                    || (enlightenment && in_dungeon) || augmentation,
                 ) && borg_quaff_potion(st, sval) {
                     track_r::observe(Effect::UsedImmediateItem { scroll: false });
                     return true;
@@ -1070,7 +1070,7 @@ fn use_immediate_items(st: &mut BorgState) -> bool {
                     || sval == st.item_val.sv_scroll_star_acquirement;
                 let in_dungeon = useful && st.borg.tr(BI_CDEPTH) != 0;
                 if track_r::use_check(
-                    UseCheck::ImmediateScroll { useful, in_dungeon }, useful && in_dungeon,
+                    UseCheck::ImmediateScroll { useful, in_dungeon }, || useful && in_dungeon,
                 ) && borg_read_scroll(st, sval) {
                     track_r::observe(Effect::UsedImmediateItem { scroll: true });
                     return true;
@@ -1095,7 +1095,7 @@ pub fn borg_recharging(st: &mut BorgState) -> bool {
         let item = st.items.items[i as usize];
         if !track_r::use_check(
             UseCheck::RechargeKnown { quantity: item.iqty, aware: item.aware, identified: item.ident },
-            item.iqty != 0 && item.ident && item.aware,
+            || item.iqty != 0 && item.ident && item.aware,
         ) {
             continue;
         }
@@ -1103,7 +1103,7 @@ pub fn borg_recharging(st: &mut BorgState) -> bool {
         let sval = i32::from(item.sval);
         let charges = i32::from(item.pval);
         let eligible = match u32::from(item.tval) {
-            TV_WAND => track_r::use_check(UseCheck::RechargeWand { charges }, charges <= 1),
+            TV_WAND => track_r::use_check(UseCheck::RechargeWand { charges }, || charges <= 1),
             TV_STAFF => {
                 // Preserve the donor spell query even though every staff with
                 // fewer than two charges already passes the low-charge rule.
@@ -1111,10 +1111,12 @@ pub fn borg_recharging(st: &mut BorgState) -> bool {
                     && sval < st.item_val.sv_staff_power;
                 let teleport_in_town = sval == st.item_val.sv_staff_teleportation
                     && charges < 3 && st.borg.tr(BI_CDEPTH) == 0;
-                let enough = i32::from(item.iqty) + charges >= 4 && charges >= 1;
                 track_r::use_check(
                     UseCheck::RechargeStaff { charges, quantity: item.iqty, teleport_in_town },
-                    (spell_allows || charges <= 1 || teleport_in_town) && !enough,
+                    || {
+                        let enough = i32::from(item.iqty) + charges >= 4 && charges >= 1;
+                        (spell_allows || charges <= 1 || teleport_in_town) && !enough
+                    },
                 )
             }
             _ => false,
