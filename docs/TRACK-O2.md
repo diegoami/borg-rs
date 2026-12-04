@@ -1,0 +1,68 @@
+# Track O2: continue restructuring the Rust Borg in place
+
+Track O2 continues [Track O](TRACK-O.md), which was promoted to `main` by
+[#417](https://github.com/diegoami/borg-rs/pull/417). It keeps Track O's
+purpose: the Borg plays exactly as before, and its code becomes easier to read,
+test and change. Epic: [#425](https://github.com/diegoami/borg-rs/issues/425).
+Owner direction (2026-12-04): all seven steps, starting with O10, with Track R
+kept separate.
+
+## Donor, branch and rules
+
+| Item | Value |
+| --- | --- |
+| Donor | `main` at `985f99a70ac2dcc9585912130bb2e4f35c0b9737`, the promotion of Track O, frozen (`harness/track-o/check.py`, `DONOR`). See [LINEAGE.md](LINEAGE.md) for what it plays: the patched v16 Borg in the default build, and the stock Borg of Angband `c14fa18b0` in the vanilla build. |
+| Integration branch | `feature/track-o2`, created from the donor |
+| Task branches | `task/track-o2-<step>-<short-name>`, from `feature/track-o2`, merged back by pull request |
+| Label and milestone | `track:O`, "Track O2" |
+
+Track O's rules 1 to 6 apply unchanged, including the owner's reading of rule 1
+on engine calls with an effect. Track R stays separate: neither branch takes the
+other's commits.
+
+## The gate
+
+Track O's gate, with one addition:
+
+- **The vanilla lanes** (`harness/track-o/check.py`): smoke, saved controls,
+  formula, money, town plan, death, vault, the negative control, and the Zoo
+  `classes-18` and `classes-18-300k` suites. Both arms are built with
+  `harness/vanilla/check.sh`.
+- **The patched lanes** (`harness/track-o/patched.py`, O10). Both arms are
+  built with `BORG_IMPL=rust harness/build.sh`, the default build that releases
+  ship. Each arm runs the patched suites `smoke`, `full` and `options`, and
+  `harness/diff` must find every run identical on keys, messages and state. A
+  negative control changes one key in the candidate, and the lane must catch
+  it.
+
+A pull request merges into `feature/track-o2` when both sets of lanes and the
+ratchet pass.
+
+## The ratchet
+
+Track O's measures and `harness/track-o/baseline.json`, starting from the values
+at the donor. O12 adds `fn_ref_state` to the ratcheted measures, and O13 adds a
+measure of bare integers used for slots, directions and indices.
+
+## Steps
+
+| Step | Change | Exit criteria |
+| --- | --- | --- |
+| [O10](https://github.com/diegoami/borg-rs/issues/418) | **A gate lane for the patched build.** | The patched lanes run on every Track O2 pull request, and their negative control fails. |
+| [O11](https://github.com/diegoami/borg-rs/issues/419) | **Update, decide, act.** Move the Borg's own state writes out of decision code where the donor interleaves them, wherever the gate shows that play is unchanged. | `fn_mut_state` is below 511, and each remaining entry says why it must write. |
+| [O12](https://github.com/diegoami/borg-rs/issues/420) | **Narrow views.** Scoring and decision functions take the views they use (`Me`, `Kit`, the game view, specific records) instead of `&BorgState`. | `fn_ref_state` is ratcheted, and each remaining function on it is named with a reason. |
+| [O13](https://github.com/diegoami/borg-rs/issues/421) | **Borg types.** Slots, directions, item and monster indices, and grid positions become named types; `Command` uses them. | `Command` and the check table take no bare integer for these. A ratchet measure counts the rest. |
+| [O14](https://github.com/diegoami/borg-rs/issues/422) | **Split the large modules** along the check table and the score/perform split. No function body changes. | No Borg module is over 1,500 lines, except named ones. The module records are regenerated. |
+| [O15](https://github.com/diegoami/borg-rs/issues/423) | **More engine-free tests:** flows and pathing, store buying and selling, the town planner, item use. | Each area has engine-free tests whose expected values are derived. |
+| [O16](https://github.com/diegoami/borg-rs/issues/424) | **The recorded limits:** the read check's coverage (#412) and hidden writes in the module records (#413). | #412 and #413 are closed. |
+
+## Reviews and completion
+
+The owner chooses the reviewer. Track O2 is complete when every exit criterion
+holds on one commit of `feature/track-o2` that passes the full gate. Promotion
+to `main` is a separate owner decision.
+
+## Out of scope
+
+As in Track O: any change to how the Borg plays (fixes included), modes, goals
+with budgets, and renaming for its own sake.
