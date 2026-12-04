@@ -171,6 +171,21 @@
         "file": "borg_trait/borg_trait_notice.rs",
         "fn": "borg_notice_player_into",
         "reason": "O13b: update: the game's timed effect says the Borg sees invisible"
+      },
+      {
+        "file": "borg_update/borg_update_level.rs",
+        "fn": "old_level",
+        "reason": "O13b: update: the records count down as game time passes"
+      },
+      {
+        "file": "borg_update/borg_update_messages.rs",
+        "fn": "kill_found",
+        "reason": "O13b: update: the kill and take records follow what the Borg sees and the game's messages"
+      },
+      {
+        "file": "borg_update/borg_update_messages.rs",
+        "fn": "handle_late_messages",
+        "reason": "O13b: update: the kill and take records follow what the Borg sees and the game's messages"
       }
     ],
     "engine_in_borg": [
@@ -358,6 +373,26 @@
         "file": "borg_messages/borg_messages_init.rs",
         "fn": "*",
         "reason": "O7: the update phase reads the game (live reads happen in the update phase): the messages and the screen"
+      },
+      {
+        "file": "borg_update/borg_update_map.rs",
+        "fn": "*",
+        "reason": "O7: the update phase reads the game (live reads happen in the update phase)"
+      },
+      {
+        "file": "borg_update/borg_update_fear.rs",
+        "fn": "*",
+        "reason": "O7: the update phase reads the game (live reads happen in the update phase)"
+      },
+      {
+        "file": "borg_update/borg_update_messages.rs",
+        "fn": "*",
+        "reason": "O7: the update phase reads the game (live reads happen in the update phase)"
+      },
+      {
+        "file": "borg_update/borg_update_level.rs",
+        "fn": "*",
+        "reason": "O7: the update phase reads the game (live reads happen in the update phase)"
       }
     ],
     "engine_rng": [
