@@ -368,9 +368,14 @@ def rule_matches(pattern, fn):
     return fnmatchcase(fn.name, pattern)
 
 
-def load_baseline(path):
+def load_baseline(path, older=False):
+    """Read a baseline. An older baseline (`--against`) may lack a measure
+    added since: the measure is new, and its first value is the one this
+    change records."""
     data = json.loads(Path(path).read_text())
     for name in MEASURES:
+        if older and name not in data["measures"]:
+            continue
         if not isinstance(data["measures"].get(name), int):
             raise ValueError(f"{path}: missing measure {name}")
     for name, rules in data.get("exceptions", {}).items():
@@ -424,9 +429,11 @@ def main(argv=None):
             print(f"exception {name}: {rule['file']}::{rule['fn']} - {rule['reason']}")
     problems, lowered = compare(counts, baseline)
     if args.against:
-        older = load_baseline(args.against)
+        older = load_baseline(args.against, older=True)
         for name in MEASURES:
-            if baseline["measures"][name] > older["measures"][name]:
+            if name not in older["measures"]:
+                print(f"ratchet: {name} is a new measure (baseline {baseline['measures'][name]})")
+            elif baseline["measures"][name] > older["measures"][name]:
                 problems.append(f"baseline {name} rose from {older['measures'][name]} "
                                 f"to {baseline['measures'][name]}")
     if args.update and not problems:

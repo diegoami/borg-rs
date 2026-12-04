@@ -254,6 +254,24 @@ class RatchetTests(unittest.TestCase):
         code = "fn f() { engine::randint0(3); engine::set_rand_state(true, 1); engine::rand_state(); engine::turn(); }"
         self.assertEqual(self.count(code, "engine_rng"), 3)
 
+    def test_raw_ints(self):
+        code = ("struct A { slot: u8, eq_slot: u8, r_idx: u16, count: i32 }\n"
+                "fn f(dir: i32, item: i16, s: Slot, d: Dir, n: usize) { let x = slot: i32::from(1); }\n"
+                "fn g(kidx: usize, book: i32, b_slot: i32, y: i32, x: i32) {}")
+        # slot, eq_slot, r_idx, dir, item, kidx, book, b_slot; not count, n,
+        # the typed slot and direction, a call `i32::from`, nor y and x
+        self.assertEqual(self.count(code, "raw_ints"), 8)
+        self.assertEqual(self.count(code, "raw_ints", filename="engine.rs"), 0)
+
+    def test_an_older_baseline_may_lack_a_new_measure(self):
+        with TemporaryDirectory() as tmp:
+            older = Path(tmp, "older.json")
+            measures = {name: 5 for name in ratchet.MEASURES if name != "raw_ints"}
+            older.write_text(json.dumps({"measures": measures}))
+            self.assertNotIn("raw_ints", ratchet.load_baseline(older, older=True)["measures"])
+            with self.assertRaises(ValueError):
+                ratchet.load_baseline(older)
+
     def test_baseline_comparison(self):
         base = {"measures": {name: 5 for name in ratchet.MEASURES}}
         counts = {name: 5 for name in ratchet.MEASURES}
