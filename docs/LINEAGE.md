@@ -88,7 +88,7 @@ Track O restructured the Rust Borg in place, without changing how it plays ([TRA
 
 The ratchet, donor → final: keypress 374 → 0, simulating 86 → 0, notice 52 → 0, goal writes 200 → 0, notes with state 354 → 0, engine calls in the Borg 1011 → 0, engine random draws 33 → 0, `&mut BorgState` functions 646 → 511 (the named list in [track-o/mut-functions.md](track-o/mut-functions.md)). Each 0 is after the named exceptions in `harness/track-o/baseline.json`.
 
-**What the Track O gate plays.** Every lane (smoke, saved controls, formula, money, town plan, death, vault, the negative control, and Zoo `classes-18` and `classes-18-300k`) builds the donor and the candidate with `harness/vanilla/check.sh`, so it plays the **vanilla** build. The default (patched) build was compared separately before promotion. RESULT_PATCHED
+**What the Track O gate plays.** Every lane (smoke, saved controls, formula, money, town plan, death, vault, the negative control, and Zoo `classes-18` and `classes-18-300k`) builds the donor and the candidate with `harness/vanilla/check.sh`, so it plays the **vanilla** build. The default (patched) build was compared separately before promotion. On 2026-12-04 the donor `a4ccd0db` and the candidate `61bcde66` were each built with `BORG_IMPL=rust harness/build.sh`, and each ran the patched suites `smoke`, `full` and `options`. `harness/diff` found **72 of 72 runs identical** in keys, messages and state (smoke 3/3, full 45/45, options 24/24). This was a local run, recorded on [#228](https://github.com/diegoami/borg-rs/issues/228). It is not a CI lane.
 
 ## Before comparing two Borgs
 
