@@ -23,7 +23,9 @@
 //! that same width. The callers compare the results for ties (what-if
 //! loops in wear/junk/store code), so the order of additions is kept too.
 
-use crate::borg_formulas::borg_power_dynamic;
+use crate::borg_home_notice::HomeState;
+use crate::borg_formulas::borg_power_dynamic_as;
+use crate::borg_danger::Me;
 use crate::borg_item::borg_item_weight;
 use crate::borg_item_activation::ActivationIds;
 use crate::borg_item_analyze::borg_ego_has_random_power;
@@ -38,7 +40,6 @@ use crate::headers::list_stats_h::{STAT_CON, STAT_DEX, STAT_INT, STAT_STR, STAT_
 use crate::headers::list_tvals_h::{TV_ARROW, TV_DIGGING, TV_POTION, TV_SCROLL};
 use crate::headers::player_h::STAT_MAX;
 use crate::state::BorgState;
-use crate::engine;
 
 const CLASS_WARRIOR: i32 = 0;
 const CLASS_MAGE: i32 = 1;
@@ -53,7 +54,7 @@ const CLASS_BLACKGUARD: i32 = 8;
 /// `INVEN_WIELD + off` (`z_info->pack_size + off`): an equipment slot of
 /// `borg_items`.
 fn inven(off: usize) -> usize {
-    usize::from(engine::z_info().pack_size) + off
+    usize::from(crate::knowledge::z_info().pack_size) + off
 }
 
 const WIELD: usize = 0;
@@ -299,14 +300,19 @@ fn activation_bonus(a: &ActivationIds, class: i32, clevel: i32, act: i32) -> i32
 
 /// Helper function -- calculate "power" of equipment
 pub(crate) fn borg_power_equipment(st: &BorgState) -> i32 {
-    let tr = |i: u32| st.borg.tr(i);
+    borg_power_equipment_as(st, &Me::of(st))
+}
+
+/// `borg_power_equipment` reading the Borg's own records from `me` (Track O, O4).
+pub(crate) fn borg_power_equipment_as(st: &BorgState, me: &Me) -> i32 {
+    let tr = |i: u32| me.borg.tr(i);
     let cfg = |i: u32| st.cfg(i) != 0;
-    let items = &st.items.items;
+    let items = &me.items;
 
     let mut value: i32 = 0;
 
     // Obtain the "hold" value (weight limit for weapons)
-    let hold = engine::adj_str_hold(tr(BI_STR_INDEX) as usize);
+    let hold = crate::knowledge::adj_str_hold(tr(BI_STR_INDEX) as usize);
 
     // *** Analyze weapon ***
 
@@ -586,7 +592,7 @@ pub(crate) fn borg_power_equipment(st: &BorgState) -> i32 {
     value = add(value, i64::from(tr(BI_STR_INDEX)) * 100);
 
     // Reward spell stat bonus
-    let spell_stat = borg_spell_stat();
+    let spell_stat = borg_spell_stat(&st.game);
     if spell_stat >= 0 {
         value = add(value, i64::from(tr(BI_STR_INDEX + spell_stat as u32)) * 500);
 
@@ -600,13 +606,13 @@ pub(crate) fn borg_power_equipment(st: &BorgState) -> i32 {
         // bonus for low fail rate
         value = addi(
             value,
-            (100 - i32::from(engine::spell_chance(0))).wrapping_mul(100),
+            (100 - i32::from(st.game.spell_chance(0))).wrapping_mul(100),
         );
 
         // should try to get min fail to 0
-        if engine::player_has(PF_ZERO_FAIL) {
+        if st.game.has(PF_ZERO_FAIL) {
             // other fail rates
-            if i32::from(engine::spell_chance(0)) < 1 {
+            if i32::from(st.game.spell_chance(0)) < 1 {
                 value = add(value, 30000);
             }
         }
@@ -1047,9 +1053,9 @@ pub(crate) fn borg_power_equipment(st: &BorgState) -> i32 {
     // bonus for wearing something that needs an ID
     value = add(value, 10000 * i64::from(tr(BI_WORN_NEED_ID)));
 
-    let act_max = i32::from(engine::z_info().act_max);
+    let act_max = i32::from(crate::knowledge::z_info().act_max);
     for act in 1..act_max {
-        let n = st.borg.activation[act as usize];
+        let n = me.borg.activation[act as usize];
         if n == 0 {
             continue;
         }
@@ -1097,10 +1103,10 @@ pub(crate) fn borg_power_equipment(st: &BorgState) -> i32 {
     cur_wgt += weight(FEET);
 
     // Determine the weight allowance
-    let max_wgt = engine::class_spell_weight();
+    let max_wgt = st.game.class().spell_weight;
 
     // Heavy armor hurts magic
-    if engine::class_total_spells() != 0 && (cur_wgt - max_wgt) / 10 > 0 {
+    if st.game.class().total_spells != 0 && (cur_wgt - max_wgt) / 10 > 0 {
         let over = (cur_wgt - max_wgt) / 10;
         // max sp must be calculated in case it changed with the armor
         let mut max_sp = tr(BI_SP_ADJ) / 100 + 1;
@@ -1124,10 +1130,10 @@ pub(crate) fn borg_power_equipment(st: &BorgState) -> i32 {
     value
 }
 
-/// Helper function -- calculate power of inventory
-fn borg_power_inventory(st: &BorgState) -> i32 {
-    let tr = |i: u32| st.borg.tr(i);
-    let has = |kv: i32| st.borg.has[kv as usize];
+/// `borg_power_inventory` reading the Borg's own records from `me` (Track O, O4).
+fn borg_power_inventory_as(st: &BorgState, me: &Me) -> i32 {
+    let tr = |i: u32| me.borg.tr(i);
+    let has = |kv: i32| me.borg.has[kv as usize];
     let iv = &st.item_val;
 
     let mut value: i32 = 0;
@@ -1571,7 +1577,7 @@ fn borg_power_inventory(st: &BorgState) -> i32 {
     count_up(v, &mut k, 6, tr(BI_AROD2), 12000);
 
     // Reward being at max stat
-    let need = &st.borg.need_statgain;
+    let need = &me.borg.need_statgain;
     if !need[STAT_STR as usize] {
         *v = addi(*v, 50000);
     }
@@ -1588,13 +1594,13 @@ fn borg_power_inventory(st: &BorgState) -> i32 {
         *v = addi(*v, 50000);
     }
 
-    let spell_stat = borg_spell_stat();
+    let spell_stat = borg_spell_stat(&st.game);
     if spell_stat >= 0 && !need[spell_stat as usize] {
         *v = addi(*v, 50000);
     }
 
     // Reward stat potions
-    let amt = &st.borg.amt_statgain;
+    let amt = &me.borg.amt_statgain;
     if amt[STAT_STR as usize] != 0 && tr(BI_CSTR) < 18 + 100 {
         *v = addi(*v, 550000);
     }
@@ -1672,7 +1678,7 @@ fn borg_power_inventory(st: &BorgState) -> i32 {
     if tr(BI_MAXDEPTH) <= 40
         && tr(BI_MAXDEPTH) >= 25
         && tr(BI_GOLD) < 100000
-        && u32::from(st.items.items[inven(WIELD)].tval) != TV_DIGGING
+        && u32::from(me.items[inven(WIELD)].tval) != TV_DIGGING
         && tr(BI_ADIGGER) == 1
     {
         *v = add(*v, 5000);
@@ -1681,7 +1687,7 @@ fn borg_power_inventory(st: &BorgState) -> i32 {
     // *** Books ***
     //   Reward books
     for book in 0..9 {
-        let copies = i32::from(st.borg.amt_book[book as usize]);
+        let copies = i32::from(me.borg.amt_book[book as usize]);
 
         // No copies
         if copies == 0 {
@@ -1689,7 +1695,7 @@ fn borg_power_inventory(st: &BorgState) -> i32 {
         }
 
         // The "hard" books
-        if engine::class_book_dungeon(book) {
+        if st.game.class().book(book).dungeon {
             // Scan the spells
             for what in 0..9 {
                 let Some(si) = borg_get_spell_entry(st, book, what) else {
@@ -1753,12 +1759,12 @@ fn borg_power_inventory(st: &BorgState) -> i32 {
         // *HACK*  when testing items, the borg puts them in the last empty
         // slot so this is POSSIBLY just a test item
         // (C starts at `PACK_SLOTS`, one past the last usable pack slot)
-        let pack_slots = i32::from(engine::z_info().pack_size) - tr(BI_QUIVER_SLOTS);
+        let pack_slots = i32::from(crate::knowledge::z_info().pack_size) - tr(BI_QUIVER_SLOTS);
         let mut found = None;
         let mut i = pack_slots;
         while i >= 0 {
-            if st.items.items[i as usize].iqty != 0 {
-                found = Some(&st.items.items[i as usize]);
+            if me.items[i as usize].iqty != 0 {
+                found = Some(&me.items[i as usize]);
                 break;
             }
             i -= 1;
@@ -1805,16 +1811,26 @@ fn borg_power_inventory(st: &BorgState) -> i32 {
 
 /// Calculate the "power" of the Borg
 pub fn borg_power(st: &mut BorgState) -> i32 {
+    let mut kit = crate::borg_trait::Kit::copy_of(st);
+    let (me, home) = kit.split();
+    let r = borg_power_as(st, &me, home);
+    // The home counts the preparedness recomputed (`borg_notice_home`).
+    st.home = kit.home;
+    r
+}
+
+/// `borg_power` reading the Borg's own records from `me` (Track O, O4).
+pub fn borg_power_as(st: &mut BorgState, me: &Me, home: &mut HomeState) -> i32 {
     let mut value: i32 = 0;
 
     if st.cfg(BORG_USES_DYNAMIC_CALCS) != 0 {
-        value = value.wrapping_add(borg_power_dynamic(st));
+        value = value.wrapping_add(borg_power_dynamic_as(st, me));
     } else {
         // Process the equipment
-        value = value.wrapping_add(borg_power_equipment(st));
+        value = value.wrapping_add(borg_power_equipment_as(st, me));
 
         // Process the inventory
-        value = value.wrapping_add(borg_power_inventory(st));
+        value = value.wrapping_add(borg_power_inventory_as(st, me));
     }
 
     // Add a bonus for deep level prep
@@ -1822,9 +1838,9 @@ pub fn borg_power(st: &mut BorgState) -> i32 {
     // Scan from surface to deep , stop when not preped
     // (`borg_prepared_c`, so `borg_prepared_buffer` is written as in C)
     let mut i = 1;
-    while i <= st.borg.tr(BI_MAXDEPTH) + 50 {
+    while i <= me.borg.tr(BI_MAXDEPTH) + 50 {
         // Dump fear code
-        if crate::borg_prepared::borg_prepared_c(st, i).is_some() {
+        if crate::borg_prepared::borg_prepared_c_as(st, me, home, i).is_some() {
             break;
         }
         i += 1;
@@ -1832,8 +1848,8 @@ pub fn borg_power(st: &mut BorgState) -> i32 {
     value = add(value, i64::from(i - 1) * 40000);
 
     // Add the value for the swap items
-    value = value.wrapping_add(st.trait_swap.weapon_swap_value);
-    value = value.wrapping_add(st.trait_swap.armour_swap_value);
+    value = value.wrapping_add(me.trait_swap.weapon_swap_value);
+    value = value.wrapping_add(me.trait_swap.armour_swap_value);
 
     // Return the value
     value
@@ -1878,5 +1894,50 @@ mod tests {
         assert_eq!(activation_bonus(&a, CLASS_WARRIOR, 1, 7), 1000);
         a.dispel_evil = 8;
         assert_eq!(activation_bonus(&a, CLASS_WARRIOR, 21, 8), 500 + 10 + 52);
+    }
+}
+
+/// Power on recorded game facts, without the engine (Track O, O9): the
+/// bare-handed level 10 Warrior of the test room (`test_state`).
+#[cfg(test)]
+mod engine_free_tests {
+    use crate::borg_headers::borg_h::BORG_WORSHIPS_SPEED;
+    use crate::borg_headers::borg_trait_h::BI_SPEED;
+    use crate::headers::list_player_timed_h::TMD_FOOD;
+    use crate::state::BorgState;
+
+    fn test_power(st: &mut BorgState) -> i32 {
+        crate::borg_trait::borg_notice(st, true);
+        super::borg_power(st)
+    }
+
+    #[test]
+    fn power_is_a_function_of_the_state() {
+        let mut a = crate::test_state::warrior_in_a_room();
+        let mut b = crate::test_state::warrior_in_a_room();
+        assert_eq!(test_power(&mut a), test_power(&mut b));
+    }
+
+    #[test]
+    fn a_speed_worshipper_values_normal_speed_more() {
+        // At speed 110 the reward is 55000, or 65000 with
+        // borg_worships_speed; nothing else reads the setting.
+        let mut st = crate::test_state::warrior_in_a_room();
+        let plain = test_power(&mut st);
+        assert_eq!(st.borg.tr(BI_SPEED), 110);
+        st.core.cfg[BORG_WORSHIPS_SPEED as usize] = 1;
+        assert_eq!(test_power(&mut st) - plain, 10000);
+    }
+
+    #[test]
+    fn being_gorged_costs_the_speed_it_takes() {
+        // Gorged (food at its maximum) the Warrior moves at 100: the speed
+        // reward falls from 55000 to (100 - 110) * 2500.
+        let mut st = crate::test_state::warrior_in_a_room();
+        let fed = test_power(&mut st);
+        st.game.timed[TMD_FOOD as usize] = crate::test_tables::FOOD_LEVELS.3 as _;
+        let gorged = test_power(&mut st);
+        assert_eq!(st.borg.tr(BI_SPEED), 100);
+        assert_eq!(fed - gorged, 55000 + 25000);
     }
 }

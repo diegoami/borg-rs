@@ -47,20 +47,20 @@ pub struct StoreState {
 }
 
 /// check for the a full home
-pub fn borg_home_full(st: &mut BorgState) -> bool {
+pub fn borg_home_full(st: &BorgState) -> bool {
     // must have a free inventory slot and a free home slot
-    let last = usize::from(engine::z_info().store_inven_max) - 1;
+    let last = usize::from(crate::knowledge::z_info().store_inven_max) - 1;
     st.store.shops[BORG_HOME].ware[last].iqty != 0
 }
 
 /// check for the a full inventory
-pub fn borg_inventory_full(st: &mut BorgState) -> bool {
+pub fn borg_inventory_full(st: &BorgState) -> bool {
     crate::borg_inventory::borg_first_empty_inventory_slot(st) == -1
 }
 
 /// `f_info[feat].shopnum - 1`: the store index of a shop feature.
 fn feat_store(feat: u32) -> i32 {
-    i32::from(engine::feat_shopnum(feat as usize)) - 1
+    i32::from(crate::knowledge::feat_shopnum(feat as usize)) - 1
 }
 
 /// `MIN(object_value_real(obj, qty), object_value(obj, qty))`, evaluated
@@ -73,7 +73,7 @@ fn min_value(obj: StoreObject, qty: i32) -> i32 {
     }
 }
 
-fn borg_price_item(obj: StoreObject, store_buying: bool, qty: i32, this_store: i32) -> i32 {
+fn borg_price_item(game: &crate::game_view::GameView, obj: StoreObject, store_buying: bool, qty: i32, this_store: i32) -> i32 {
     let mut adjust: i32 = 100;
     let mut price: i32;
 
@@ -115,7 +115,7 @@ fn borg_price_item(obj: StoreObject, store_buying: bool, qty: i32, this_store: i
         }
 
         // Check for no_selling option
-        if engine::player_opt(OPT_birth_no_selling) {
+        if game.opt(OPT_birth_no_selling) {
             return 0;
         }
     } else {
@@ -159,11 +159,11 @@ fn borg_price_item(obj: StoreObject, store_buying: bool, qty: i32, this_store: i
 pub fn borg_notice_store(st: &mut BorgState) {
     let live = crate::borg_town_live::active(st);
     // Scan each store
-    for store_num in 0..usize::from(engine::z_info().store_max) {
+    for store_num in 0..usize::from(crate::knowledge::z_info().store_max) {
         // The store's wares and the two tables the analyzer reads are
         // borrowed as separate fields of the state, next to the access
         // token the store objects borrow (docs/SELF-REVIEW.md L4).
-        let BorgState { access, store, act, item_val, .. } = &mut *st;
+        let BorgState { access, store, act, item_val, game, .. } = &mut *st;
 
         // Clear the Inventory from memory
         store.shops[store_num].ware.fill(blank_item());
@@ -193,7 +193,7 @@ pub fn borg_notice_store(st: &mut BorgState) {
             // Save the declared cost
             store.shops[store_num].ware[slot].cost = if live && store_num != BORG_HOME {
                 o_ptr.purchase_quote(store_num)
-            } else { borg_price_item(o_ptr, false, 1, store_num as i32) };
+            } else { borg_price_item(game, o_ptr, false, 1, store_num as i32) };
         }
 
         // save a backup copy of the store.  This list should never change
@@ -216,7 +216,7 @@ pub fn borg_init_store(st: &mut BorgState) {
         st.init.init_failure = true;
     }
 
-    let z = engine::z_info();
+    let z = crate::knowledge::z_info();
     let shops = || -> Vec<BorgShop> {
         (0..z.store_max)
             .map(|_| BorgShop {

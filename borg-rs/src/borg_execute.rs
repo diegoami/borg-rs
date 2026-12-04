@@ -1,0 +1,448 @@
+//! Track O: the Borg's commands and the one executor that queues their keys.
+//!
+//! Decision code says what the Borg does with a [`Command`] in the Borg's
+//! own terms (quaff, read, zap, aim, wear, walk, cast, buy, ...) and hands
+//! it to [`borg_execute`]. Only the executor (and `borg_io.rs`, which owns
+//! the key queue) queues keys. Each command queues exactly the keys the
+//! donor queued at the call site it replaced, in the same order, through
+//! `borg_keypress`, so a zero key still notes `BAD KEY` and an overflow
+//! still calls `borg_oops`.
+//!
+//! An item is named by its slot in the Borg's item list; the executor turns
+//! it into the letter the game's prompt expects (pack letter, equipment
+//! letter or quiver digit).
+
+use crate::borg_io::{borg_keypress, KC_ENTER, ESCAPE};
+use crate::borg_item::{inven_wield, quiver_start};
+use crate::engine;
+use crate::headers::z_type_h::loc;
+use crate::headers::ui_event_h::keycode_t;
+use crate::state::BorgState;
+
+/// One thing the Borg tells the game, in the Borg's terms.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Command {
+    /// Cancel a prompt, a menu or a pending command.
+    Escape,
+    /// Quaff the potion in this pack slot.
+    Quaff(i32),
+    /// Read the scroll in this pack slot.
+    Read(i32),
+    /// Eat the food in this pack slot.
+    Eat(i32),
+    /// Zap the rod in this pack slot.
+    Zap(i32),
+    /// Use the staff in this pack slot.
+    Use(i32),
+    /// Aim the wand in this pack slot.
+    Aim(i32),
+    /// Activate the equipment in this item slot (an equipment slot).
+    Activate(i32),
+    /// Wear or wield the item in this item slot (pack letter).
+    Wear(i32),
+    /// Wear the backup swap in this pack slot. C reads the byte before the
+    /// letter array for slot -1 (an armour swap with no weapon swap,
+    /// docs/c-bugs.md): that byte is padding, so the key is 0 and
+    /// `borg_keypress` notes `BAD KEY`.
+    WearBackup(i32),
+    /// Take off the equipment in this item slot.
+    TakeOff(i32),
+    /// Start dropping an item (in the home: put it there); the item follows.
+    Drop,
+    /// Choose the ware with this store menu letter.
+    ChooseWare(u8),
+    /// Start selling an item to the store (in the home: leave it there);
+    /// the item follows.
+    Sell,
+    /// Purchase the chosen ware (`p`).
+    Purchase,
+    /// Rest for this many player turns (`R`, the count, Enter).
+    RestTurns(i32),
+    /// Ignore the first floor item under the Borg (`k-aa`).
+    IgnoreFloor,
+    /// Answer a quantity prompt with this number, then Enter.
+    Quantity(i32),
+    /// Answer a quantity prompt with the whole stack (`*`, Enter).
+    QuantityAll,
+    /// Answer an item prompt with this item slot: a pack letter, or `/` and
+    /// an equipment letter, or `|` and a quiver digit.
+    ChooseItem(i32),
+    /// Cast the spell at this offset of the book at this pack slot (`m`).
+    Cast { book: i32, spell: i32 },
+    /// Start studying from the book at this pack slot (`G`).
+    Study(i32),
+    /// Choose the entry with this index of a lettered menu (a spell in a
+    /// book, a race or a class at birth).
+    ChooseMenu(i32),
+    /// Answer a direction prompt by entering targeting (`*`) and picking
+    /// the first target with this key (`t` or `5`); the donor's comments
+    /// call it targeting self.
+    TargetPick(u8),
+    /// Answer a monster prompt with this monster symbol (as the key the
+    /// donor computed from it).
+    MonsterSymbol(keycode_t),
+    /// Shift the map panel in this direction (`L`, direction).
+    LocatePanel(i32),
+    /// Refuel the light from this pack slot (`F`).
+    Refuel(i32),
+    /// Answer a direction prompt with this direction (`'0' + dir`).
+    Direction(i32),
+    /// Target a location (`borg_target`): target mode (`*`), location
+    /// targeting (`p`), the cursor moves from `from` to `to` (diagonals
+    /// first, then straight), `m` when a monster is required, and `5` to
+    /// select it.
+    Target { from: loc, to: loc, require_monster: bool },
+    /// Alter (attack, tunnel, open) the grid in this direction (`+`).
+    Alter(i32),
+    /// Fire the missile in this quiver slot (an item slot) (`f`, digit).
+    Fire(i32),
+    /// Throw the item in this pack slot (`v`, letter).
+    Throw(i32),
+    /// Answer a direction prompt with the current target (`5`).
+    UseTarget,
+    /// Hold still for a turn (`,`).
+    Hold,
+    /// Choose an effect of a multi-effect device (`'b' + selection`).
+    ChooseEffect(i32),
+    /// Move one step in this direction (the bare direction key).
+    Move(i32),
+    /// Walk one step in this direction without altering (`;`, direction).
+    Walk(i32),
+    /// Tunnel in this direction (`T`, direction).
+    Tunnel(i32),
+    /// Start altering; the direction is queued separately (`+`).
+    AlterStart,
+    /// Start opening; the direction is queued separately (`o`).
+    Open,
+    /// Start closing; the direction is queued separately (`c`).
+    Close,
+    /// Start disarming; the direction is queued separately (`D`).
+    Disarm,
+    /// Stay in place for a turn, which enters a shop the Borg stands on
+    /// (`5` as a movement key).
+    StayInPlace,
+    /// Take the up staircase (`<`).
+    GoUp,
+    /// Take the down staircase (`>`).
+    GoDown,
+    /// Rest in this mode (`R`, the mode key, Enter): `&` as needed, `*`
+    /// for hit points and mana.
+    RestMode(u8),
+    /// Save the game (`^S`, as the keys `^` and `S`).
+    SaveGame,
+    /// Leave a changed shape: the throw command checks the form (`v`), and
+    /// `r` answers its prompt.
+    RevertShape,
+    /// Kill the character (`Q`, `y`, `@`).
+    Suicide,
+    /// Start a new character at the death screen (`n`, `y`).
+    NewCharacter,
+    /// Ask the birth menu for a random name (`*`, Enter).
+    RandomName,
+    /// Accept the highlighted choice or end a text prompt (Enter).
+    Accept,
+    /// Answer a yes/no prompt with yes.
+    Yes,
+    /// Answer a yes/no prompt with no.
+    No,
+    /// Start inscribing an item; the item and the text follow.
+    Inscribe,
+    /// The text of an inscription.
+    Inscription(Vec<u8>),
+    /// Start removing an inscription; the item follows.
+    Uninscribe,
+    /// Answer an item prompt with this pack slot.
+    ChoosePack(i32),
+    /// Answer an item prompt with this equipment slot (an item slot), first
+    /// switching the prompt to the equipment (`/`) when `switch`.
+    ChooseEquip { slot: i32, switch: bool },
+    /// Answer an item prompt with this quiver slot (an item slot), first
+    /// switching the prompt to the quiver (`|`) when `switch`.
+    ChooseQuiver { slot: i32, switch: bool },
+}
+
+/// `all_letters_nohjkl[i]` as a key (a C `char`, sign-extended).
+fn letter(i: i32) -> keycode_t {
+    engine::all_letters_nohjkl(i) as i8 as keycode_t
+}
+
+fn key(c: u8) -> keycode_t {
+    keycode_t::from(c)
+}
+
+/// A direction key (`I2D`).
+fn direction(dir: i32) -> keycode_t {
+    (dir + i32::from(b'0')) as keycode_t
+}
+
+/// The quiver digit of an item slot, as the donor computed it.
+fn quiver_digit(slot: i32) -> keycode_t {
+    (i32::from(b'0') + (slot - quiver_start())) as keycode_t
+}
+
+/// The keys of `borg_target`, in the donor's order.
+fn target_keys(from: loc, to: loc, require_monster: bool) -> Vec<keycode_t> {
+    let mut keys = vec![key(b'*'), key(b'p')];
+    let (mut x1, mut y1, x2, y2) = (from.x, from.y, to.x, to.y);
+
+    /* Move to the location (diagonals) */
+    while y1 < y2 && x1 < x2 {
+        keys.push(key(b'3'));
+        y1 += 1;
+        x1 += 1;
+    }
+    while y1 < y2 && x1 > x2 {
+        keys.push(key(b'1'));
+        y1 += 1;
+        x1 -= 1;
+    }
+    while y1 > y2 && x1 < x2 {
+        keys.push(key(b'9'));
+        y1 -= 1;
+        x1 += 1;
+    }
+    while y1 > y2 && x1 > x2 {
+        keys.push(key(b'7'));
+        y1 -= 1;
+        x1 -= 1;
+    }
+
+    /* Move to the location */
+    while y1 < y2 {
+        keys.push(key(b'2'));
+        y1 += 1;
+    }
+    while y1 > y2 {
+        keys.push(key(b'8'));
+        y1 -= 1;
+    }
+    while x1 < x2 {
+        keys.push(key(b'6'));
+        x1 += 1;
+    }
+    while x1 > x2 {
+        keys.push(key(b'4'));
+        x1 -= 1;
+    }
+
+    if require_monster {
+        keys.push(key(b'm'));
+    }
+
+    /* Select the target */
+    keys.push(key(b'5'));
+    keys
+}
+
+/// The keys of one command, in queue order.
+pub fn command_keys(cmd: Command) -> Vec<keycode_t> {
+    match cmd {
+        Command::Quaff(i) => vec![key(b'q'), letter(i)],
+        Command::Read(i) => vec![key(b'r'), letter(i)],
+        Command::Eat(i) => vec![key(b'E'), letter(i)],
+        Command::Zap(i) => vec![key(b'z'), letter(i)],
+        Command::Use(i) => vec![key(b'u'), letter(i)],
+        Command::Aim(i) => vec![key(b'a'), letter(i)],
+        Command::Activate(i) => vec![key(b'A'), letter(i - inven_wield())],
+        Command::Wear(i) => vec![key(b'w'), letter(i)],
+        Command::WearBackup(i) => vec![key(b'w'), if i == -1 { 0 } else { letter(i) }],
+        Command::TakeOff(i) => vec![key(b't'), letter(i - inven_wield())],
+        Command::ChooseItem(i) => {
+            if i < inven_wield() {
+                vec![letter(i)]
+            } else if i < quiver_start() {
+                vec![key(b'/'), letter(i - inven_wield())]
+            } else {
+                vec![key(b'|'), quiver_digit(i)]
+            }
+        }
+        Command::Cast { book, spell } => vec![key(b'm'), letter(book), letter(spell)],
+        Command::Study(book) => vec![key(b'G'), letter(book)],
+        Command::ChooseMenu(i) => vec![letter(i)],
+        Command::Refuel(i) => vec![key(b'F'), letter(i)],
+        Command::Fire(i) => vec![key(b'f'), quiver_digit(i)],
+        Command::Throw(i) => vec![key(b'v'), letter(i)],
+        Command::ChoosePack(i) => vec![letter(i)],
+        Command::ChooseEquip { slot, switch } => {
+            let mut keys = if switch { vec![key(b'/')] } else { vec![] };
+            keys.push(letter(slot - inven_wield()));
+            keys
+        }
+        Command::ChooseQuiver { slot, switch } => {
+            let mut keys = if switch { vec![key(b'|')] } else { vec![] };
+            keys.push(quiver_digit(slot));
+            keys
+        }
+        other => literal_keys(other).expect("an item command has no literal keys"),
+    }
+}
+
+/// The keys of a command that names no item, or `None`: these need no
+/// engine table, so a test without the engine checks them.
+fn literal_keys(cmd: Command) -> Option<Vec<keycode_t>> {
+    Some(match cmd {
+        Command::Escape => vec![ESCAPE],
+        Command::Drop => vec![key(b'd')],
+        Command::ChooseWare(menu) => vec![menu as i8 as keycode_t],
+        Command::Purchase => vec![key(b'p')],
+        Command::Sell => vec![key(b's')],
+        Command::RestTurns(n) => {
+            let mut keys = vec![key(b'R')];
+            keys.extend(n.to_string().bytes().map(keycode_t::from));
+            keys.push(KC_ENTER);
+            keys
+        }
+        Command::IgnoreFloor => vec![key(b'k'), key(b'-'), key(b'a'), key(b'a')],
+        Command::Quantity(n) => {
+            let mut keys: Vec<keycode_t> = n.to_string().bytes().map(keycode_t::from).collect();
+            keys.push(KC_ENTER);
+            keys
+        }
+        Command::QuantityAll => vec![key(b'*'), KC_ENTER],
+        Command::TargetPick(pick) => vec![key(b'*'), key(pick)],
+        Command::MonsterSymbol(k) => vec![k],
+        Command::LocatePanel(dir) => vec![key(b'L'), direction(dir)],
+        Command::Direction(dir) => vec![direction(dir)],
+        Command::Target { from, to, require_monster } => target_keys(from, to, require_monster),
+        Command::Alter(dir) => vec![key(b'+'), direction(dir)],
+        Command::UseTarget => vec![key(b'5')],
+        Command::Hold => vec![key(b',')],
+        Command::ChooseEffect(selection) => vec![(i32::from(b'b') + selection) as keycode_t],
+        Command::Move(dir) => vec![direction(dir)],
+        Command::Walk(dir) => vec![key(b';'), direction(dir)],
+        Command::Tunnel(dir) => vec![key(b'T'), direction(dir)],
+        Command::AlterStart => vec![key(b'+')],
+        Command::Open => vec![key(b'o')],
+        Command::Close => vec![key(b'c')],
+        Command::Disarm => vec![key(b'D')],
+        Command::StayInPlace => vec![key(b'5')],
+        Command::GoUp => vec![key(b'<')],
+        Command::GoDown => vec![key(b'>')],
+        Command::RestMode(mode) => vec![key(b'R'), key(mode), KC_ENTER],
+        Command::SaveGame => vec![key(b'^'), key(b'S')],
+        Command::RevertShape => vec![key(b'v'), key(b'r')],
+        Command::Suicide => vec![key(b'Q'), key(b'y'), key(b'@')],
+        Command::NewCharacter => vec![key(b'n'), key(b'y')],
+        Command::RandomName => vec![key(b'*'), KC_ENTER],
+        Command::Accept => vec![KC_ENTER],
+        Command::Yes => vec![key(b'y')],
+        Command::No => vec![key(b'n')],
+        Command::Inscribe => vec![key(b'{')],
+        // As the donor's borg_keypresses: each byte as a C `char`, sign-extended.
+        Command::Inscription(text) => text.iter().map(|&c| c as i8 as i32 as keycode_t).collect(),
+        Command::Uninscribe => vec![key(b'}')],
+        _ => return None,
+    })
+}
+
+/// Queue the keys of one command (the executor).
+pub fn borg_execute(st: &BorgState, cmd: Command) {
+    st.cmds.0.borrow_mut().push_back(cmd);
+}
+
+/// The commands decided and not yet queued as keys (Track O, O6): deciding
+/// code records them with [`borg_execute`], which only needs the state to
+/// read; [`apply_commands`] queues their keys, in order, before anything
+/// reads or clears the key queue and before the Borg returns to the
+/// engine or lends it the state.
+#[derive(Default)]
+pub struct CommandLog(std::cell::RefCell<std::collections::VecDeque<Command>>);
+
+impl CommandLog {
+    /// The commands recorded and not yet queued as keys, in order (for
+    /// tests: what a decision told the game).
+    #[cfg(test)]
+    pub(crate) fn recorded(&self) -> Vec<Command> {
+        self.0.borrow().iter().cloned().collect()
+    }
+}
+
+/// Queue the keys of the commands recorded so far, in order (each as the
+/// donor's call site queued them, through `borg_keypress`).
+pub fn apply_commands(st: &mut BorgState) {
+    // Taken all at once: `borg_keypress` applies pending commands first,
+    // and finds none.
+    let cmds = std::mem::take(&mut *st.cmds.0.borrow_mut());
+    for cmd in cmds {
+        for k in command_keys(cmd) {
+            borg_keypress(st, k);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn keys(s: &[u8]) -> Vec<keycode_t> {
+        s.iter().map(|&c| keycode_t::from(c)).collect()
+    }
+
+    /// Every command whose keys need no engine table, against the key
+    /// list the donor queued at its call sites.
+    #[test]
+    fn commands_queue_the_donors_literal_keys() {
+        let cases: Vec<(Command, Vec<keycode_t>)> = vec![
+            (Command::Escape, vec![ESCAPE]),
+            (Command::Accept, vec![KC_ENTER]),
+            (Command::Yes, keys(b"y")),
+            (Command::No, keys(b"n")),
+            (Command::Inscribe, keys(b"{")),
+            (Command::Inscription(b"borg ignore".to_vec()), keys(b"borg ignore")),
+            (Command::Uninscribe, keys(b"}")),
+            (Command::Drop, keys(b"d")),
+            (Command::ChooseWare(b'c'), keys(b"c")),
+            (Command::Purchase, keys(b"p")),
+            (Command::Sell, keys(b"s")),
+            (Command::RestTurns(75), [keys(b"R75"), vec![KC_ENTER]].concat()),
+            (Command::RestTurns(100), [keys(b"R100"), vec![KC_ENTER]].concat()),
+            (Command::RestTurns(9), [keys(b"R9"), vec![KC_ENTER]].concat()),
+            (Command::RestMode(b'&'), [keys(b"R&"), vec![KC_ENTER]].concat()),
+            (Command::RestMode(b'*'), [keys(b"R*"), vec![KC_ENTER]].concat()),
+            (Command::IgnoreFloor, keys(b"k-aa")),
+            (Command::Quantity(1), [keys(b"1"), vec![KC_ENTER]].concat()),
+            (Command::Quantity(12), [keys(b"12"), vec![KC_ENTER]].concat()),
+            (Command::QuantityAll, [keys(b"*"), vec![KC_ENTER]].concat()),
+            (Command::TargetPick(b't'), keys(b"*t")),
+            (Command::TargetPick(b'5'), keys(b"*5")),
+            (Command::MonsterSymbol(keycode_t::from(b'h')), keys(b"h")),
+            (Command::MonsterSymbol(-3i8 as keycode_t), vec![-3i8 as keycode_t]),
+            (Command::LocatePanel(6), keys(b"L6")),
+            (Command::Direction(7), keys(b"7")),
+            (Command::Alter(2), keys(b"+2")),
+            (Command::UseTarget, keys(b"5")),
+            (Command::Hold, keys(b",")),
+            (Command::ChooseEffect(-1 + 1), keys(b"b")),
+            (Command::ChooseEffect(2), keys(b"d")),
+            (Command::Move(3), keys(b"3")),
+            (Command::Walk(4), keys(b";4")),
+            (Command::Tunnel(8), keys(b"T8")),
+            (Command::AlterStart, keys(b"+")),
+            (Command::Open, keys(b"o")),
+            (Command::Close, keys(b"c")),
+            (Command::Disarm, keys(b"D")),
+            (Command::StayInPlace, keys(b"5")),
+            (Command::GoUp, keys(b"<")),
+            (Command::GoDown, keys(b">")),
+            (Command::SaveGame, keys(b"^S")),
+            (Command::RevertShape, keys(b"vr")),
+            (Command::Suicide, keys(b"Qy@")),
+            (Command::NewCharacter, keys(b"ny")),
+            (Command::RandomName, [keys(b"*"), vec![KC_ENTER]].concat()),
+        ];
+        for (cmd, expected) in cases {
+            assert_eq!(literal_keys(cmd.clone()), Some(expected), "{cmd:?}");
+        }
+    }
+
+    #[test]
+    fn target_walks_diagonals_then_straight() {
+        let from = loc { x: 10, y: 10 };
+        assert_eq!(target_keys(from, loc { x: 13, y: 11 }, false), keys(b"*p3665"));
+        assert_eq!(target_keys(from, loc { x: 8, y: 14 }, true), keys(b"*p1122m5"));
+        assert_eq!(target_keys(from, loc { x: 12, y: 7 }, false), keys(b"*p9985"));
+        assert_eq!(target_keys(from, loc { x: 9, y: 9 }, false), keys(b"*p75"));
+        assert_eq!(target_keys(from, from, false), keys(b"*p5"));
+        assert_eq!(target_keys(from, loc { x: 6, y: 10 }, false), keys(b"*p44445"));
+    }
+}

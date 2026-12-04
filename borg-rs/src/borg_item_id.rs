@@ -14,7 +14,8 @@
 //!    and not for profit purposes provided that this copyright and statement
 //!    are included in all such copies.  Other copyrights may also apply.
 
-use crate::borg_io::{borg_keypress, borg_keypresses, KC_ENTER};
+use crate::borg_danger::Me;
+use crate::borg_execute::{borg_execute, Command};
 use crate::borg_item::{inven_wield, quiver_end};
 use crate::borg_headers::borg_item_h::borg_item;
 use crate::borg_headers::borg_trait_h::BI_CDEPTH;
@@ -29,7 +30,6 @@ use crate::headers::list_object_modifiers_h::OBJ_MOD_SPEED;
 use crate::headers::list_tvals_h::{TV_BOW, TV_RING};
 use crate::state::BorgState;
 use crate::borg_item_analyze::borg_ego_has_random_power;
-use crate::engine;
 
 /// `strstr(hay, needle) != NULL` on the bytes of a C string.
 fn contains(hay: &[u8], needle: &[u8]) -> bool {
@@ -38,7 +38,7 @@ fn contains(hay: &[u8], needle: &[u8]) -> bool {
 
 /// `of_has(item->flags, flag)`
 fn of_has(item: &borg_item, flag: u32) -> bool {
-    engine::flag_has(&item.flags, flag as i32)
+    crate::knowledge::flag_has(&item.flags, flag as i32)
 }
 
 /// `item->el_info[elem].res_level`
@@ -51,7 +51,7 @@ fn res_level(item: &borg_item, elem: u32) -> i16 {
 ///
 /// This goes through inventory and equipment and inscribes items with
 /// random powers (egos with a random power, artifacts) with their powers.
-pub fn borg_object_fully_id(st: &mut BorgState) -> bool {
+pub fn borg_object_fully_id(st: &BorgState) -> bool {
     // look in inventory and equipment for something to *id*
     // (or INVEN_TOTAL)
     for i in 0..quiver_end() {
@@ -67,85 +67,87 @@ pub fn borg_object_fully_id(st: &mut BorgState) -> bool {
             && (note == b"{ }" || note.is_empty() || contains(&note, b"uncursed"))
         {
             // make the inscription
-            borg_keypress(st, u32::from(b'{'));
+            borg_execute(st, Command::Inscribe);
 
-            let letter = |n: i32| engine::all_letters_nohjkl(n) as i8 as i32 as u32;
             if i >= inven_wield() {
-                borg_keypress(st, u32::from(b'/'));
-                borg_keypress(st, letter(i - inven_wield()));
+                // C names quiver items by an equipment letter here too.
+                borg_execute(st, Command::ChooseEquip { slot: i, switch: true });
             } else {
-                borg_keypress(st, letter(i));
+                borg_execute(st, Command::ChoosePack(i));
             }
+            let mut text = Vec::new();
 
             // make the inscription
             if item.modifiers[OBJ_MOD_SPEED as usize] != 0 {
-                borg_keypresses(st, b"Spd");
+                text.extend_from_slice(b"Spd");
             }
             // slays and immunities
             if res_level(&item, ELEM_POIS) > 0 {
-                borg_keypresses(st, b"Poisn");
+                text.extend_from_slice(b"Poisn");
             }
             if res_level(&item, ELEM_FIRE) == 3 {
-                borg_keypresses(st, b"IFir");
+                text.extend_from_slice(b"IFir");
             }
             if res_level(&item, ELEM_COLD) == 3 {
-                borg_keypresses(st, b"ICld");
+                text.extend_from_slice(b"ICld");
             }
             if res_level(&item, ELEM_ACID) == 3 {
-                borg_keypresses(st, b"IAcd");
+                text.extend_from_slice(b"IAcd");
             }
             if res_level(&item, ELEM_ELEC) == 3 {
-                borg_keypresses(st, b"IElc");
+                text.extend_from_slice(b"IElc");
             }
             if res_level(&item, ELEM_LIGHT) > 0 {
-                borg_keypresses(st, b"Lite");
+                text.extend_from_slice(b"Lite");
             }
             if res_level(&item, ELEM_DARK) > 0 {
-                borg_keypresses(st, b"Dark");
+                text.extend_from_slice(b"Dark");
             }
             if of_has(&item, OF_PROT_BLIND) {
-                borg_keypresses(st, b"Blnd");
+                text.extend_from_slice(b"Blnd");
             }
             if of_has(&item, OF_PROT_CONF) {
-                borg_keypresses(st, b"Conf");
+                text.extend_from_slice(b"Conf");
             }
             if res_level(&item, ELEM_SOUND) > 0 {
-                borg_keypresses(st, b"Sound");
+                text.extend_from_slice(b"Sound");
             }
             if res_level(&item, ELEM_SHARD) > 0 {
-                borg_keypresses(st, b"Shrd");
+                text.extend_from_slice(b"Shrd");
             }
             if res_level(&item, ELEM_NETHER) > 0 {
-                borg_keypresses(st, b"Nthr");
+                text.extend_from_slice(b"Nthr");
             }
             if res_level(&item, ELEM_NEXUS) > 0 {
-                borg_keypresses(st, b"Nxs");
+                text.extend_from_slice(b"Nxs");
             }
             if res_level(&item, ELEM_CHAOS) > 0 {
-                borg_keypresses(st, b"Chaos");
+                text.extend_from_slice(b"Chaos");
             }
             if res_level(&item, ELEM_DISEN) > 0 {
-                borg_keypresses(st, b"Disn");
+                text.extend_from_slice(b"Disn");
             }
             // TR2_activate was removed
             if item.activ_idx != 0 {
-                borg_keypresses(st, b"Actv");
+                text.extend_from_slice(b"Actv");
             }
             if of_has(&item, OF_TELEPATHY) {
-                borg_keypresses(st, b"ESP");
+                text.extend_from_slice(b"ESP");
             }
             if of_has(&item, OF_HOLD_LIFE) {
-                borg_keypresses(st, b"HL");
+                text.extend_from_slice(b"HL");
             }
             if of_has(&item, OF_FREE_ACT) {
-                borg_keypresses(st, b"FA");
+                text.extend_from_slice(b"FA");
             }
             if of_has(&item, OF_SEE_INVIS) {
-                borg_keypresses(st, b"SInv");
+                text.extend_from_slice(b"SInv");
             }
 
+            borg_execute(st, Command::Inscription(text));
+
             // end the inscription
-            borg_keypress(st, KC_ENTER);
+            borg_execute(st, Command::Accept);
         }
     }
     true
@@ -155,6 +157,11 @@ pub fn borg_object_fully_id(st: &mut BorgState) -> bool {
 /// powers. This helper keeps the check isolated in case this ever changes
 /// (`borg_item_note_needs_id`).
 pub fn borg_item_note_needs_id(st: &BorgState, item: &borg_item) -> bool {
+    borg_item_note_needs_id_as(st, &Me::of(st), item)
+}
+
+/// `borg_item_note_needs_id` reading the Borg's own records from `me` (Track O, O4).
+pub fn borg_item_note_needs_id_as(st: &BorgState, me: &Me, item: &borg_item) -> bool {
     if item.ident {
         return false;
     }
@@ -164,7 +171,7 @@ pub fn borg_item_note_needs_id(st: &BorgState, item: &borg_item) -> bool {
         return true;
     }
 
-    contains(&crate::borg_item::item_note(st, item), b"{??}")
+    contains(&crate::borg_item::item_note_as(st, me, item), b"{??}")
 }
 
 /// Consumables whose unknown flavour can be learned by a successful sale.

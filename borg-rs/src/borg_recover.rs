@@ -17,7 +17,8 @@
 
 use crate::borg_danger::borg_danger;
 use crate::borg_inventory::borg_slot;
-use crate::borg_io::{borg_keypress, borg_note, KC_ENTER};
+use crate::borg_execute::{borg_execute, Command};
+use crate::borg_io::borg_note;
 use crate::borg_item_use::{
     borg_activate_item, borg_eat, borg_quaff_crit, borg_quaff_potion, borg_read_scroll,
     borg_use_staff_fail, borg_zap_rod,
@@ -25,7 +26,6 @@ use crate::borg_item_use::{
 use crate::borg_light::{borg_check_light_only, borg_maintain_light, BorgNeed};
 use crate::borg_magic::{borg_spell, borg_spell_okay};
 use crate::borg_flow_misc;
-use crate::engine;
 use crate::borg_headers::borg_magic_h::{
     BERSERK_STRENGTH, CURE_POISON, HEALING, HERBAL_CURING, HEROISM, HOLY_WORD, MINOR_HEALING,
     RECHARGING, REMEMBRANCE, REMOVE_HUNGER, RESTORATION, REVITALIZE, UNHOLY_REPRIEVE,
@@ -37,22 +37,14 @@ use crate::borg_headers::borg_trait_h::{
     BI_ISWEAK, BI_MAXHP, BI_MAXSP,
 };
 use crate::headers::list_tvals_h::{TV_FOOD, TV_MUSHROOM, TV_ROD};
-use crate::headers::ui_event_h::keycode_t;
 use crate::state::BorgState;
 
 /// `GOAL_RECOVER` (borg-flow.h): the goal of flowing somewhere safe to rest.
 const GOAL_RECOVER: i16 = 9;
 
-/// A literal key (`borg_keypress('R')` etc.).
-fn key(c: u8) -> keycode_t {
-    keycode_t::from(c)
-}
-
 /// The rest keys `R`, `c`, Enter (`c` is `'&'` or `'*'`).
-fn rest(st: &mut BorgState, c: u8) {
-    borg_keypress(st, key(b'R'));
-    borg_keypress(st, key(c));
-    borg_keypress(st, KC_ENTER);
+fn rest(st: &BorgState, c: u8) {
+    borg_execute(st, Command::RestMode(c));
 }
 
 /// `borg_items[borg_slot(TV_ROD, sval)].pval == 0`: the rod is charging.
@@ -60,7 +52,7 @@ fn rest(st: &mut BorgState, c: u8) {
 /// Like C, this assumes the slot exists (the caller has checked
 /// `borg.has[kind]`); a missing rod would index `borg_items[-1]` in C and
 /// panics here.
-fn rod_charging(st: &mut BorgState, sval: i32) -> bool {
+fn rod_charging(st: &BorgState, sval: i32) -> bool {
     let slot = borg_slot(st, TV_ROD as i32, sval);
     st.items.items[slot as usize].pval == 0
 }
@@ -82,13 +74,13 @@ fn rod_charging(st: &mut BorgState, sval: i32) -> bool {
 /// this is only true if the "danger" is less than the "reward" of doing
 /// the healing spell, and if there are no monsters which might soon step
 /// around the corner and attack.
-pub fn borg_recover(st: &mut BorgState) -> bool {
+pub fn borg_recover(st: &mut BorgState, rng: &mut dyn crate::rng::Draw) -> bool {
     /*** Handle annoying situations ***/
     let need = borg_maintain_light(st);
     if need == BorgNeed::MetNeed {
         return true;
     } else if need == BorgNeed::UnmetNeed {
-        borg_note(st, "# Need to refuel but cant!");
+        borg_note(&st.log, "# Need to refuel but cant!");
     }
 
     /*** Do not recover when in danger ***/
@@ -104,7 +96,7 @@ pub fn borg_recover(st: &mut BorgState) -> bool {
     /*** Roll for "paranoia" ***/
 
     // Base roll
-    let mut q = engine::randint0(100);
+    let mut q = rng.randint0(100);
 
     // Half dead
     if st.borg.tr(BI_CURHP) < st.borg.tr(BI_MAXHP) / 2 {
@@ -132,7 +124,7 @@ pub fn borg_recover(st: &mut BorgState) -> bool {
             || borg_spell(st, HERBAL_CURING)
             || borg_spell(st, HOLY_WORD))
     {
-        borg_note(st, &format!("# Cure Stun - danger {p}"));
+        borg_note(&st.log, &format!("# Cure Stun - danger {p}"));
         return true;
     }
 
@@ -150,7 +142,7 @@ pub fn borg_recover(st: &mut BorgState) -> bool {
             || borg_spell(st, HERBAL_CURING)
             || borg_spell(st, HOLY_WORD))
     {
-        borg_note(st, &format!("# Cure Heavy Stun - danger {p}"));
+        borg_note(&st.log, &format!("# Cure Heavy Stun - danger {p}"));
         return true;
     }
 
@@ -163,7 +155,7 @@ pub fn borg_recover(st: &mut BorgState) -> bool {
             || borg_spell(st, HERBAL_CURING)
             || borg_spell(st, HOLY_WORD))
     {
-        borg_note(st, &format!("# Cure Cuts - danger {p}"));
+        borg_note(&st.log, &format!("# Cure Cuts - danger {p}"));
         return true;
     }
 
@@ -175,7 +167,7 @@ pub fn borg_recover(st: &mut BorgState) -> bool {
             || borg_spell(st, HERBAL_CURING)
             || borg_spell(st, CURE_POISON))
     {
-        borg_note(st, &format!("# Cure poison - danger {p}"));
+        borg_note(&st.log, &format!("# Cure poison - danger {p}"));
         return true;
     }
 
@@ -189,7 +181,7 @@ pub fn borg_recover(st: &mut BorgState) -> bool {
             || borg_spell(st, BERSERK_STRENGTH)
             || borg_spell(st, HOLY_WORD))
     {
-        borg_note(st, &format!("# Cure fear - danger {p}"));
+        borg_note(&st.log, &format!("# Cure fear - danger {p}"));
         return true;
     }
 
@@ -222,7 +214,7 @@ pub fn borg_recover(st: &mut BorgState) -> bool {
             || borg_spell(st, MINOR_HEALING)
             || borg_spell(st, HEROISM))
     {
-        borg_note(st, "# heal damage (recovering)");
+        borg_note(&st.log, "# heal damage (recovering)");
         return true;
     }
 
@@ -267,7 +259,7 @@ pub fn borg_recover(st: &mut BorgState) -> bool {
         && (borg_use_staff_fail(st, st.item_val.sv_staff_curing)
             || borg_zap_rod(st, st.item_val.sv_rod_curing)
             || borg_zap_rod(st, st.item_val.sv_rod_healing)
-            || borg_quaff_crit(st, false))
+            || borg_quaff_crit(st, false, rng))
     {
         return true;
     }
@@ -275,7 +267,7 @@ pub fn borg_recover(st: &mut BorgState) -> bool {
     // Cure heavy stun
     if st.borg.tr(BI_ISHEAVYSTUN) != 0
         && q < 95
-        && (borg_quaff_crit(st, true)
+        && (borg_quaff_crit(st, true, rng)
             || borg_use_staff_fail(st, st.item_val.sv_staff_curing)
             || borg_zap_rod(st, st.item_val.sv_rod_curing)
             || borg_zap_rod(st, st.item_val.sv_rod_healing))
@@ -291,7 +283,7 @@ pub fn borg_recover(st: &mut BorgState) -> bool {
             || borg_zap_rod(st, st.item_val.sv_rod_healing)
             || borg_activate_item(st, st.act.heal1)
             || borg_activate_item(st, st.act.heal2)
-            || borg_quaff_crit(st, st.borg.tr(BI_CURHP) < 10))
+            || borg_quaff_crit(st, st.borg.tr(BI_CURHP) < 10, rng))
     {
         return true;
     }
@@ -303,7 +295,7 @@ pub fn borg_recover(st: &mut BorgState) -> bool {
             || borg_quaff_potion(st, st.item_val.sv_potion_cure_poison)
             || borg_eat(st, TV_FOOD as i32, st.item_val.sv_food_waybread)
             || borg_eat(st, TV_MUSHROOM as i32, st.item_val.sv_mush_fast_recovery)
-            || borg_quaff_crit(st, st.borg.tr(BI_CURHP) < 10)
+            || borg_quaff_crit(st, st.borg.tr(BI_CURHP) < 10, rng)
             || borg_use_staff_fail(st, st.item_val.sv_staff_curing)
             || borg_zap_rod(st, st.item_val.sv_rod_curing)
             || borg_activate_item(st, st.act.rem_fear_pois)
@@ -319,7 +311,7 @@ pub fn borg_recover(st: &mut BorgState) -> bool {
         && (borg_eat(st, TV_MUSHROOM as i32, st.item_val.sv_mush_fast_recovery)
             || borg_quaff_potion(st, st.item_val.sv_potion_cure_light)
             || borg_quaff_potion(st, st.item_val.sv_potion_cure_serious)
-            || borg_quaff_crit(st, false)
+            || borg_quaff_crit(st, false, rng)
             || borg_use_staff_fail(st, st.item_val.sv_staff_curing)
             || borg_zap_rod(st, st.item_val.sv_rod_curing))
     {
@@ -331,7 +323,7 @@ pub fn borg_recover(st: &mut BorgState) -> bool {
         && q < 25
         && (borg_eat(st, TV_MUSHROOM as i32, st.item_val.sv_mush_cure_mind)
             || borg_quaff_potion(st, st.item_val.sv_potion_cure_serious)
-            || borg_quaff_crit(st, false)
+            || borg_quaff_crit(st, false, rng)
             || borg_use_staff_fail(st, st.item_val.sv_staff_curing)
             || borg_activate_item(st, st.act.cure_confusion)
             || borg_zap_rod(st, st.item_val.sv_rod_curing))
@@ -366,7 +358,7 @@ pub fn borg_recover(st: &mut BorgState) -> bool {
         && q < 25
         && (borg_zap_rod(st, st.item_val.sv_rod_healing)
             || borg_quaff_potion(st, st.item_val.sv_potion_cure_serious)
-            || borg_quaff_crit(st, false)
+            || borg_quaff_crit(st, false, rng)
             || borg_activate_item(st, st.act.cure_serious))
     {
         return true;
@@ -389,17 +381,13 @@ pub fn borg_recover(st: &mut BorgState) -> bool {
         && borg_flow_misc::borg_check_rest(st, st.borg.c.y, st.borg.c.x)
         && !borg_spell_okay(st, RECHARGING)
     {
-        borg_note(st, "# Resting to recharge a rod...");
+        borg_note(&st.log, "# Resting to recharge a rod...");
 
         // Reset the Bouncing-borg Timer
         st.borg.antibounce_count = 0;
 
         // Rest until done
-        borg_keypress(st, key(b'R'));
-        borg_keypress(st, key(b'1'));
-        borg_keypress(st, key(b'0'));
-        borg_keypress(st, key(b'0'));
-        borg_keypress(st, KC_ENTER);
+        borg_execute(st, Command::RestTurns(100));
 
         // I'm not in a store
         st.borg.in_shop = false;
@@ -432,7 +420,7 @@ pub fn borg_recover(st: &mut BorgState) -> bool {
     {
         // check for then call lite in dark room before resting
         if !borg_check_light_only(st) {
-            borg_note(st, "# Resting to recover HP/SP...");
+            borg_note(&st.log, "# Resting to recover HP/SP...");
 
             // Rest until done
             rest(st, b'&');
@@ -446,7 +434,7 @@ pub fn borg_recover(st: &mut BorgState) -> bool {
             return true;
         } else {
             // Must have been a dark room
-            borg_note(st, "# Lighted the darkened room instead of resting.");
+            borg_note(&st.log, "# Lighted the darkened room instead of resting.");
             return true;
         }
     }
@@ -463,7 +451,7 @@ pub fn borg_recover(st: &mut BorgState) -> bool {
         && st.borg.tr(BI_ISPOISONED) == 0
         && st.borg.tr(BI_FOOD) > 2
     {
-        borg_note(st, &format!("# Resting to gain Mana. (danger {p})..."));
+        borg_note(&st.log, &format!("# Resting to gain Mana. (danger {p})..."));
 
         // Rest until done
         rest(st, b'*');

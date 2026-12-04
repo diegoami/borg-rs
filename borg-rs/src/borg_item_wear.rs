@@ -22,15 +22,16 @@
 //! pack hole holding the old equipment reads the candidate's `desc` while
 //! the candidate is worn (review of 4c06cec08, finding 1).
 
+use crate::borg_danger::Me;
+use crate::borg_trait::Kit;
 use crate::borg::BorgBest;
-use crate::borg_danger::borg_danger;
 use crate::borg_inventory::{borg_first_empty_inventory_slot, borg_item_worth_id, borg_wield_slot};
-use crate::borg_io::{borg_keypress, borg_note, borg_note_bytes, ESCAPE, KC_ENTER};
+use crate::borg_execute::{borg_execute, Command};
+use crate::borg_io::{borg_note, borg_note_bytes};
 use crate::borg_item::{inven_wield, quiver_end, quiver_start};
 use crate::borg_item_analyze::borg_ego_has_random_power;
 use crate::borg_item_id::borg_item_note_needs_id;
 use crate::borg_magic::{borg_spell, borg_spell_legal};
-use crate::borg_power::borg_power;
 use crate::borg_store::{borg_home_full, borg_inventory_full, BORG_HOME, SHOP_MENU_ITEMS};
 use crate::borg_flow_misc;
 use crate::engine;
@@ -44,7 +45,6 @@ use crate::borg_headers::borg_trait_h::{
 use crate::headers::list_options_h::OPT_birth_randarts;
 use crate::headers::list_stats_h::OBJ_MOD_STR;
 use crate::headers::list_tvals_h::*;
-use crate::headers::ui_event_h::keycode_t;
 use crate::state::BorgState;
 
 /// borg-item-wear.c globals: the artifacts worn recently, to avoid
@@ -73,30 +73,12 @@ fn inven_left() -> i32 {
 
 /// `PACK_SLOTS`: the pack slots not taken by the quiver.
 fn pack_slots(st: &BorgState) -> i32 {
-    i32::from(engine::z_info().pack_size) - st.borg.tr(BI_QUIVER_SLOTS)
+    i32::from(crate::knowledge::z_info().pack_size) - st.borg.tr(BI_QUIVER_SLOTS)
 }
 
 /// `borg_timer(t)`: the turns since `t`.
 fn borg_timer(st: &BorgState, t: i32) -> i32 {
     st.borg.time.now - t
-}
-
-/// `all_letters_nohjkl[i]` as a key (a C `char` widened to `keycode_t`).
-fn letter(i: i32) -> keycode_t {
-    engine::all_letters_nohjkl(i) as i8 as keycode_t
-}
-
-/// `all_letters_nohjkl[swap]` in `borg_backup_swap`, where `swap` can be
-/// -1 (an armour swap with no weapon swap, see docs/c-bugs.md). C then
-/// reads the byte before the array: in both the C and the Rust build that
-/// is alignment padding (0; checked with `objdump` on the harness
-/// binaries), so the key is 0 and `borg_keypress` refuses it with its
-/// "BAD KEY" note.
-fn swap_letter(swap: i32) -> keycode_t {
-    if swap == -1 {
-        return 0;
-    }
-    letter(swap)
 }
 
 /// The bytes of a C `desc` buffer, up to its NUL (`%s`).
@@ -105,33 +87,27 @@ fn desc(item: &borg_item) -> Vec<u8> {
 }
 
 /// `borg_note(format(fmt, desc))` with one `%s` (written as `{}`).
-fn note_desc(st: &mut BorgState, before: &str, item: &borg_item, after: &str) {
+fn note_desc(st: &BorgState, before: &str, item: &borg_item, after: &str) {
     let mut s = before.as_bytes().to_vec();
     s.extend_from_slice(&desc(item));
     s.extend_from_slice(after.as_bytes());
-    borg_note_bytes(st, &s);
+    borg_note_bytes(&st.log, &s);
 }
 
 /// `OPT(player, birth_randarts)`
-fn randarts() -> bool {
-    engine::player_opt(OPT_birth_randarts)
+fn randarts(game: &crate::game_view::GameView) -> bool {
+    game.opt(OPT_birth_randarts)
 }
 
 /// `borg_danger(borg.c.y, borg.c.x, 1, true, false)`: the danger here.
-fn danger_here(st: &mut BorgState) -> i32 {
+fn danger_here(st: &BorgState) -> i32 {
+    danger_here_as(st, &Me::of(st))
+}
+
+/// `danger_here` with the Borg's records from `me`.
+fn danger_here_as(st: &BorgState, me: &Me) -> i32 {
     let (y, x) = (st.borg.c.y, st.borg.c.x);
-    borg_danger(st, y, x, 1, true, false)
-}
-
-/// `memcpy(&borg_items[to], &safe_items[from], sizeof(borg_item))`
-fn from_safe(st: &mut BorgState, to: i32, from: i32) {
-    st.items.items[to as usize] = st.items.safe_items[from as usize];
-}
-
-/// `borg_items[i].iqty--` / `++` (an `uint8_t`).
-fn add_iqty(st: &mut BorgState, i: i32, d: i8) {
-    let q = &mut st.items.items[i as usize].iqty;
-    *q = q.wrapping_add_signed(d);
+    crate::borg_danger::borg_danger_as(st, me, y, x, 1, true, false)
 }
 
 /// `borg.antibounce_count++` (an `int16_t`).
@@ -288,25 +264,17 @@ pub fn borg_test_stuff(st: &mut BorgState) -> bool {
             note_desc(st, "# Identifying ", &item, ".");
 
             if b_i >= inven_wield() && b_i < quiver_start() {
-                /* Equipment */
-                if inv_item_needs_id {
-                    borg_keypress(st, keycode_t::from(b'/'));
-                }
-
-                /* Select the item */
-                borg_keypress(st, letter(b_i - inven_wield()));
+                /* Equipment: select the item */
+                borg_execute(st, Command::ChooseEquip { slot: b_i, switch: inv_item_needs_id });
             } else if b_i >= quiver_start() {
-                /* Select quiver */
-                borg_keypress(st, keycode_t::from(b'|'));
-
-                /* Select the item (I2D) */
-                borg_keypress(st, (b_i - quiver_start() + i32::from(b'0')) as keycode_t);
+                /* Select quiver, then the item (I2D) */
+                borg_execute(st, Command::ChooseQuiver { slot: b_i, switch: true });
             } else {
                 /* Inventory: select the item */
-                borg_keypress(st, letter(b_i));
+                borg_execute(st, Command::ChoosePack(b_i));
             }
 
-            borg_keypress(st, ESCAPE);
+            borg_execute(st, Command::Escape);
 
             return true;
         }
@@ -320,6 +288,9 @@ pub fn borg_test_stuff(st: &mut BorgState) -> bool {
 /// finger (`borg_swap_rings`), so that the other functions can assume the
 /// right ring is "good for us" and should never be removed.
 pub fn borg_swap_rings(st: &mut BorgState) -> bool {
+    /* The loadout of the last trial (what the donor's live records held) */
+    let mut last: Option<Kit> = None;
+
     let hole = borg_first_empty_inventory_slot(st);
     let left = inven_left();
     let right = inven_right();
@@ -340,7 +311,7 @@ pub fn borg_swap_rings(st: &mut BorgState) -> bool {
     if borg_timer(st, st.borg.time.level) > 1000 {
         return false;
     }
-    if st.borg.tr(BI_CDEPTH) != 0 {
+    if Kit::view(st, &last).borg.tr(BI_CDEPTH) != 0 {
         return false;
     }
 
@@ -354,11 +325,10 @@ pub fn borg_swap_rings(st: &mut BorgState) -> bool {
             && !items[left as usize].one_ring
         {
             /* Log */
-            borg_note(st, "# Taking off naked loose ring.");
+            crate::borg_io::borg_note_now(st, "# Taking off naked loose ring.");
 
             /* Remove it */
-            borg_keypress(st, keycode_t::from(b't'));
-            borg_keypress(st, letter(left - inven_wield()));
+            borg_execute(st, Command::TakeOff(left));
 
             /* Success */
             return true;
@@ -380,23 +350,27 @@ pub fn borg_swap_rings(st: &mut BorgState) -> bool {
     /*** Remove nasty "tight" rings ***/
 
     let v1: i32 = if st.items.items[left as usize].iqty == 0 {
+
+        let mut kit = Kit::effective(st, None);
+
         /* Take off the ring */
-        st.items.items[hole as usize] = st.items.items[left as usize];
+        kit.items[hole as usize] = kit.items[left as usize];
 
         /* Erase left ring */
-        st.items.items[left as usize].iqty = 0;
+        kit.items[left as usize].iqty = 0;
 
         /* Examine the inventory */
-        crate::borg_trait::borg_notice(st, true);
+        kit.notice(st, true);
 
         /* Evaluate the inventory */
-        let v1 = borg_power(st);
+        let v1 = kit.power(st);
 
-        /* Restore the ring */
-        from_safe(st, left, left);
+        /* The donor's restore: the ring, the hole */
+        let moved = st.items.items[left as usize];
+        crate::borg_trait::restore_from_safe(&mut st.items, left);
+        crate::borg_trait::leave_in_hole(&mut st.items, hole, moved);
 
-        /* Restore the hole */
-        st.items.items[hole as usize].iqty = 0;
+        last = Some(kit);
         v1
     } else {
         st.borg.power
@@ -404,50 +378,53 @@ pub fn borg_swap_rings(st: &mut BorgState) -> bool {
 
     /*** Consider taking off the "right" ring ***/
 
+    let mut kit = Kit::effective(st, last.as_ref());
+
     /* Take off the ring */
-    st.items.items[hole as usize] = st.items.items[right as usize];
+    kit.items[hole as usize] = kit.items[right as usize];
 
     /* Erase the ring */
-    st.items.items[right as usize].iqty = 0;
+    kit.items[right as usize].iqty = 0;
 
     /* Examine the inventory */
-    crate::borg_trait::borg_notice(st, false);
+    kit.notice(st, false);
 
     /* Evaluate the inventory */
-    let v2 = borg_power(st);
+    let v2 = kit.power(st);
 
-    /* Restore the ring */
-    from_safe(st, right, right);
-
-    /* Restore the hole */
-    st.items.items[hole as usize].iqty = 0;
+    /* The donor's restore: the ring, the hole */
+    let moved = st.items.items[right as usize];
+    crate::borg_trait::restore_from_safe(&mut st.items, right);
+    crate::borg_trait::leave_in_hole(&mut st.items, hole, moved);
 
     /*** Swap rings if necessary ***/
 
     /* Remove "useless" ring */
     if v2 > v1 {
+        /* The donor returned with this trial's traits in its live records */
+        kit.leave(st);
+
         /* Log */
-        borg_note(st, "# Taking off less valuable right ring.");
+        crate::borg_io::borg_note_now(st, "# Taking off less valuable right ring.");
 
         /* Take it off */
         if st.items.items[right as usize].iqty != 0 {
-            borg_keypress(st, keycode_t::from(b't'));
-            borg_keypress(st, letter(right - inven_wield()));
+            borg_execute(st, Command::TakeOff(right));
         }
 
         /* make sure one is on the left */
         if st.items.items[left as usize].iqty != 0 {
-            borg_note(st, "# Taking off more valuable left ring.");
-            borg_keypress(st, keycode_t::from(b't'));
-            borg_keypress(st, letter(left - inven_wield()));
+            crate::borg_io::borg_note_now(st, "# Taking off more valuable left ring.");
+            borg_execute(st, Command::TakeOff(left));
         }
 
         /* Success */
         return true;
     }
 
-    /* fix the inventory */
-    crate::borg_trait::borg_notice(st, true);
+    /* fix the inventory: the trials left the live records as they were
+     * (the donor's restoring notice recomputed them) */
+    crate::borg_trait::end_trials(st, &mut Some(kit), "swap_rings restore");
 
     /* Nope */
     false
@@ -465,6 +442,9 @@ pub fn borg_wear_rings(st: &mut BorgState) -> bool {
     let mut b_i: i32 = -1;
 
     let mut fix = false;
+
+    /* The loadout of the last trial (what the donor's live records held) */
+    let mut last: Option<Kit> = None;
 
     if hole == -1 {
         return false;
@@ -487,7 +467,7 @@ pub fn borg_wear_rings(st: &mut BorgState) -> bool {
     }
 
     /* hack prevent the swap till you drop loop */
-    if st.borg.tr(BI_ISHUNGRY) != 0 || st.borg.tr(BI_ISWEAK) != 0 {
+    if Kit::view(st, &last).borg.tr(BI_ISHUNGRY) != 0 || Kit::view(st, &last).borg.tr(BI_ISWEAK) != 0 {
         return false;
     }
 
@@ -517,7 +497,7 @@ pub fn borg_wear_rings(st: &mut BorgState) -> bool {
         }
 
         /* skip artifact rings not star id'd  */
-        if randarts() && !item.ident && item.art_idx != 0 {
+        if randarts(&st.game) && !item.ident && item.art_idx != 0 {
             continue;
         }
 
@@ -526,34 +506,37 @@ pub fn borg_wear_rings(st: &mut BorgState) -> bool {
             continue;
         }
 
+        let mut kit = Kit::effective(st, last.as_ref());
+
         /* Wear new item */
-        st.items.items[left] = st.items.items[i as usize];
+        kit.items[left] = kit.items[i as usize];
 
         /* Only a single item */
-        st.items.items[left].iqty = 1;
+        kit.items[left].iqty = 1;
 
         /* Reduce the inventory quantity by one */
-        add_iqty(st, i, -1);
+        let q = &mut kit.items[i as usize].iqty;
+        *q = q.wrapping_sub(1);
 
         /* Fix later */
         fix = true;
 
         /* Examine the inventory */
-        crate::borg_trait::borg_notice(st, true);
+        kit.notice(st, true);
 
         /* Evaluate the inventory */
-        let mut p = borg_power(st);
+        let mut p = kit.power(st);
 
         /* the One Ring would be awesome */
-        if st.items.items[i as usize].one_ring {
+        if kit.items[i as usize].one_ring {
             p = st.borg.power.wrapping_mul(2);
         }
 
-        /* Restore the old item (empty) */
-        st.items.items[left].iqty = 0;
+        /* The donor's restore: the ring stays on the hand, emptied */
+        let moved = st.items.items[i as usize];
+        crate::borg_trait::leave_in_hole(&mut st.items, left as i32, moved);
 
-        /* Restore the item in inventory */
-        add_iqty(st, i, 1);
+        last = Some(kit);
 
         /* Ignore "bad" swaps */
         if (b_i >= 0) && (p < b_p) {
@@ -565,9 +548,10 @@ pub fn borg_wear_rings(st: &mut BorgState) -> bool {
         b_p = p;
     }
 
-    /* Restore bonuses */
+    /* Restore bonuses: the trials left the live records as they were (the
+     * donor's restoring notice recomputed them from the live inventory) */
     if fix {
-        crate::borg_trait::borg_notice(st, true);
+        crate::borg_trait::end_trials(st, &mut last, "wear_rings restore");
     }
 
     /* No item */
@@ -576,14 +560,13 @@ pub fn borg_wear_rings(st: &mut BorgState) -> bool {
         let item = st.items.items[b_i as usize];
 
         /* Log */
-        borg_note(st, "# Putting on best tight ring.");
+        borg_note(&st.log, "# Putting on best tight ring.");
 
         /* Log */
         note_desc(st, "# Wearing ", &item, ".");
 
         /* Wear it */
-        borg_keypress(st, keycode_t::from(b'w'));
-        borg_keypress(st, letter(b_i));
+        borg_execute(st, Command::Wear(b_i));
 
         /* Did something */
         antibounce(st);
@@ -595,10 +578,12 @@ pub fn borg_wear_rings(st: &mut BorgState) -> bool {
 }
 
 /// Try one backup item in its slot (`borg_backup_swap`'s per-item block,
-/// up to the evaluation): wear `safe_items[i]` there, examine with
-/// `borg_notice(false)` and return `(slot, danger)`, or `None` when the
-/// item cannot be worn. The caller restores the slots.
-fn backup_try(st: &mut BorgState, i: i32) -> Option<(i32, i32)> {
+/// up to the evaluation) on a candidate loadout: wear `safe_items[i]`
+/// there, examine with `borg_notice(false)` and return the slot, the danger
+/// and the loadout (whose traits the donor's live records held until its
+/// restoring notice), or `None` when the item cannot be worn. The live
+/// inventory is not changed.
+fn backup_try(st: &mut BorgState, i: i32) -> Option<(i32, i32, Kit)> {
     /* Where does it go */
     let slot = borg_wield_slot(&st.items.items[i as usize]);
 
@@ -607,26 +592,34 @@ fn backup_try(st: &mut BorgState, i: i32) -> Option<(i32, i32)> {
         return None;
     }
 
+    let mut kit = Kit::effective(st, None);
+
     /* Wear new item */
-    from_safe(st, slot, i);
+    kit.items[slot as usize] = st.items.safe_items[i as usize];
 
     /* Only a single item */
-    st.items.items[slot as usize].iqty = 1;
+    kit.items[slot as usize].iqty = 1;
 
     /* Reduce the inventory quantity by one */
-    add_iqty(st, i, -1);
+    let q = &mut kit.items[i as usize].iqty;
+    *q = q.wrapping_sub(1);
 
     /* Examine the benefits of the swap item */
-    crate::borg_trait::borg_notice(st, false);
+    kit.notice(st, false);
 
     /* Evaluate the power with the new item worn */
-    Some((slot, danger_here(st)))
+    let d = danger_here_as(st, &kit.me());
+
+    /* The donor's restore (in the caller): the old item, the new item */
+    crate::borg_trait::restore_from_safe(&mut st.items, slot);
+    crate::borg_trait::restore_from_safe(&mut st.items, i);
+    Some((slot, d, kit))
 }
 
 /// The resists that must not be swapped out
 /// (`borg_backup_swap`'s "critical skills" tests).
-fn lost_critical(st: &BorgState, save_rconf: i32, save_rblind: i32, save_fract: i32) -> [bool; 3] {
-    let t = |i| st.borg.tr(i);
+fn lost_critical(me: &Me, save_rconf: i32, save_rblind: i32, save_fract: i32) -> [bool; 3] {
+    let t = |i| me.borg.tr(i);
     [
         save_rconf != 0 && t(BI_RCONF) == 0,
         save_rblind != 0
@@ -639,7 +632,7 @@ fn lost_critical(st: &BorgState, save_rconf: i32, save_rblind: i32, save_fract: 
 /// curse that cannot be removed.
 fn backup_forbidden(st: &BorgState, i: i32) -> [bool; 2] {
     let item = &st.items.items[i as usize];
-    [randarts() && item.art_idx != 0 && !item.ident, item.cursed && !item.uncursable]
+    [randarts(&st.game) && item.art_idx != 0 && !item.ident, item.cursed && !item.uncursable]
 }
 
 /// The emergency-swap choice (`borg_backup_swap`).
@@ -668,7 +661,6 @@ pub fn borg_backup_swap(st: &mut BorgState, p: i32) -> bool {
     let mut save_rblind: i32 = 0;
     let mut save_fract: i32 = 0;
 
-    let mut fix = false;
 
     /* hack prevent the swap till you drop loop */
     if st.borg.tr(BI_ISHUNGRY) != 0 || st.borg.tr(BI_ISWEAK) != 0 {
@@ -698,30 +690,22 @@ pub fn borg_backup_swap(st: &mut BorgState, p: i32) -> bool {
             i = 0;
         }
 
-        let Some((slot, d)) = backup_try(st, i) else {
+        let Some((_slot, d, kit)) = backup_try(st, i) else {
             return false;
         };
-        fix = true;
         b_p1 = d;
 
-        /* Restore the old item */
-        from_safe(st, slot, slot);
-
-        /* Restore the new item */
-        from_safe(st, i, i);
-
         /* Examine the critical skills */
-        let lost = lost_critical(st, save_rconf, save_rblind, save_fract);
+        let lost = lost_critical(&kit.me(), save_rconf, save_rblind, save_fract);
         for l in lost {
             if l {
                 b_p1 = 9999;
             }
         }
 
-        /* Restore bonuses */
-        if fix {
-            crate::borg_trait::borg_notice(st, true);
-        }
+        /* Restore bonuses: the trial left the live records as they were
+         * (the donor's restoring notice recomputed them) */
+        crate::borg_trait::end_trials(st, &mut Some(kit), "backup_swap restore");
 
         /*  skip random artifact not star id'd  */
         /* skip it if it has not been decursed */
@@ -742,30 +726,22 @@ pub fn borg_backup_swap(st: &mut BorgState, p: i32) -> bool {
             i = 0;
         }
 
-        let Some((slot, d)) = backup_try(st, i) else {
+        let Some((_slot, d, kit)) = backup_try(st, i) else {
             return false;
         };
-        fix = true;
         b_p2 = d;
 
         /* Examine the critical skills */
-        let lost = lost_critical(st, save_rconf, save_rblind, save_fract);
+        let lost = lost_critical(&kit.me(), save_rconf, save_rblind, save_fract);
         for l in lost {
             if l {
                 b_p2 = 9999;
             }
         }
 
-        /* Restore the old item (empty) */
-        from_safe(st, slot, slot);
-
-        /* Restore the new item */
-        from_safe(st, i, i);
-
-        /* Restore bonuses */
-        if fix {
-            crate::borg_trait::borg_notice(st, true);
-        }
+        /* Restore bonuses: the trial left the live records as they were
+         * (the donor's restoring notice recomputed them) */
+        crate::borg_trait::end_trials(st, &mut Some(kit), "backup_swap restore");
 
         /*  skip random artifact not star id'd  */
         /* skip it if it has not been decursed */
@@ -789,11 +765,10 @@ pub fn borg_backup_swap(st: &mut BorgState, p: i32) -> bool {
     let limit = if st.borg.near.unique != 0 { (avoidance * 2) / 3 } else { avoidance / 2 };
     if p > b_p && b_p <= limit {
         /* Log */
-        borg_note(st, &format!("# Swapping backup.  ({} < {}).", b_p, p));
+        borg_note(&st.log, &format!("# Swapping backup.  ({} < {}).", b_p, p));
 
         /* Wear it */
-        borg_keypress(st, keycode_t::from(b'w'));
-        borg_keypress(st, swap_letter(swap));
+        borg_execute(st, Command::WearBackup(swap));
         let left = inven_left();
         let right = inven_right();
         // The equipment prompt only appears when both rings are occupied.
@@ -801,7 +776,7 @@ pub fn borg_backup_swap(st: &mut BorgState, p: i32) -> bool {
             && st.items.items[left as usize].iqty != 0
             && st.items.items[right as usize].iqty != 0
         {
-            borg_keypress(st, letter(left - inven_wield()));
+            borg_execute(st, Command::ChooseEquip { slot: left, switch: false });
         }
 
         /* Did something */
@@ -812,39 +787,46 @@ pub fn borg_backup_swap(st: &mut BorgState, p: i32) -> bool {
     false
 }
 
-/// Wear `safe_items[i]` in `slot` (the old item goes to `hole`), evaluate
-/// power and danger, then restore (`borg_wear_stuff`'s trial block).
-fn wear_trial(st: &mut BorgState, hole: i32, slot: i32, i: i32) -> (i32, i32) {
+/// Wear `safe_items[i]` in `slot` (the old item goes to `hole`) and
+/// evaluate power and danger (`borg_wear_stuff`'s trial block), on a
+/// candidate loadout: the live inventory is not changed. The donor wore the
+/// candidate in the live inventory and restored the items but not the
+/// traits; the candidate loadout goes to `last`, which stands for what the
+/// donor's live records held until its restoring notice.
+fn wear_trial(st: &mut BorgState, last: &mut Option<Kit>, hole: i32, slot: i32, i: i32) -> (i32, i32) {
+
+    let mut kit = Kit::effective(st, last.as_ref());
+    let safe = &st.items.safe_items;
+
     /* Take off old item */
-    from_safe(st, hole, slot);
+    kit.items[hole as usize] = safe[slot as usize];
 
     /* Wear new item */
-    from_safe(st, slot, i);
+    kit.items[slot as usize] = safe[i as usize];
 
     /* Only a single item */
-    st.items.items[slot as usize].iqty = 1;
+    kit.items[slot as usize].iqty = 1;
 
     /* Reduce the inventory quantity by one */
-    add_iqty(st, i, -1);
+    let q = &mut kit.items[i as usize].iqty;
+    *q = q.wrapping_sub(1);
 
     /* Examine the inventory */
-    crate::borg_trait::borg_notice(st, true);
+    kit.notice(st, true);
 
     /* Evaluate the inventory */
-    let p = borg_power(st);
+    let p = kit.power(st);
 
     /* Evaluate local danger */
-    let d = danger_here(st);
+    let d = danger_here_as(st, &kit.me());
 
-    /* Restore the old item */
-    from_safe(st, slot, slot);
+    /* The donor's restore: the old item, the new item, the hole */
+    let moved = st.items.safe_items[slot as usize];
+    crate::borg_trait::restore_from_safe(&mut st.items, slot);
+    crate::borg_trait::restore_from_safe(&mut st.items, i);
+    crate::borg_trait::leave_in_hole(&mut st.items, hole, moved);
 
-    /* Restore the new item */
-    from_safe(st, i, i);
-
-    /* Restore the hole */
-    st.items.items[hole as usize].iqty = 0;
-
+    *last = Some(kit);
     (p, d)
 }
 
@@ -854,7 +836,7 @@ fn wear_trial(st: &mut BorgState, hole: i32, slot: i32, i: i32) -> (i32, i32) {
 /// current equipment, and take one step towards the world with the most
 /// "power". With both hands full, a ring is now and then (or always, the
 /// One Ring) tried on each hand.
-pub fn borg_wear_stuff(st: &mut BorgState) -> bool {
+pub fn borg_wear_stuff(st: &mut BorgState, rng: &mut dyn crate::rng::Draw) -> bool {
     let left = inven_left();
     let right = inven_right();
 
@@ -863,11 +845,14 @@ pub fn borg_wear_stuff(st: &mut BorgState) -> bool {
 
     let mut fix = false;
 
+    /* The loadout of the last trial (what the donor's live records held) */
+    let mut last: Option<Kit> = None;
+
     /* Start with current power */
     let mut b_p: i32 = st.borg.power;
 
     /*  hack to prevent the swap till you drop loop */
-    if st.borg.tr(BI_ISHUNGRY) != 0 || st.borg.tr(BI_ISWEAK) != 0 {
+    if Kit::view(st, &last).borg.tr(BI_ISHUNGRY) != 0 || Kit::view(st, &last).borg.tr(BI_ISWEAK) != 0 {
         return false;
     }
 
@@ -909,7 +894,7 @@ pub fn borg_wear_stuff(st: &mut BorgState) -> bool {
         }
 
         /* do not wear not *idd* artifacts */
-        if randarts() && item.art_idx != 0 && !item.ident {
+        if randarts(&st.game) && item.art_idx != 0 && !item.ident {
             continue;
         }
 
@@ -945,7 +930,7 @@ pub fn borg_wear_stuff(st: &mut BorgState) -> bool {
 
         /* Do not wear certain items if I am over weight limit.  It induces
          * loops */
-        if st.borg.tr(BI_ISENCUMB) != 0 {
+        if Kit::view(st, &last).borg.tr(BI_ISENCUMB) != 0 {
             /* Compare Str bonuses */
             let m = OBJ_MOD_STR as usize;
             if st.items.items[slot as usize].modifiers[m] > item.modifiers[m] {
@@ -954,7 +939,7 @@ pub fn borg_wear_stuff(st: &mut BorgState) -> bool {
         }
 
         /* Obtain danger */
-        let danger = danger_here(st);
+        let danger = danger_here_as(st, &Kit::view(st, &last));
 
         /* If this is a ring and both hands are full, then check each hand
          * and compare the two.  If needed the tight ring can be removed then
@@ -969,7 +954,7 @@ pub fn borg_wear_stuff(st: &mut BorgState) -> bool {
         {
             /* Fix later */
             fix = true;
-            let (mut p, d) = wear_trial(st, hole, slot, i);
+            let (mut p, d) = wear_trial(st, &mut last, hole, slot, i);
 
             /* Need to be careful not to put the One Ring onto
              * the Left Hand
@@ -995,7 +980,7 @@ pub fn borg_wear_stuff(st: &mut BorgState) -> bool {
             b_p = p;
         } /* non-rings, non full */
 
-        if engine::randint0(100) == 10 || st.items.items[i as usize].one_ring {
+        if rng.randint0(100) == 10 || st.items.items[i as usize].one_ring {
             /* ring, full hands */
             if slot == left
                 && st.items.items[left as usize].iqty != 0
@@ -1004,7 +989,7 @@ pub fn borg_wear_stuff(st: &mut BorgState) -> bool {
                 for ii in right..=left {
                     /* Does One Ring need to be handled here? */
                     fix = true;
-                    let (mut p, d) = wear_trial(st, hole, ii, i);
+                    let (mut p, d) = wear_trial(st, &mut last, hole, ii, i);
 
                     /* Need to be careful not to put the One Ring onto
                      * the Left Hand
@@ -1032,9 +1017,10 @@ pub fn borg_wear_stuff(st: &mut BorgState) -> bool {
         } /* Random ring check */
     } /* end scanning inventory */
 
-    /* Restore bonuses */
+    /* Restore bonuses: the trials left the live records as they were (the
+     * donor's restoring notice recomputed them from the live inventory) */
     if fix {
-        crate::borg_trait::borg_notice(st, true);
+        crate::borg_trait::end_trials(st, &mut last, "wear_stuff restore");
     }
 
     /* item */
@@ -1052,11 +1038,10 @@ pub fn borg_wear_stuff(st: &mut BorgState) -> bool {
             s.extend_from_slice(b" to make room for ");
             s.extend_from_slice(&desc(&item));
             s.push(b'.');
-            borg_note_bytes(st, &s);
+            borg_note_bytes(&st.log, &s);
 
             /* Make room */
-            borg_keypress(st, keycode_t::from(b't'));
-            borg_keypress(st, letter(b_ii - inven_wield()));
+            borg_execute(st, Command::TakeOff(b_ii));
 
             /* Did something */
             antibounce(st);
@@ -1067,13 +1052,12 @@ pub fn borg_wear_stuff(st: &mut BorgState) -> bool {
         note_desc(st, "# Wearing ", &item, ".");
 
         /* Wear it */
-        borg_keypress(st, keycode_t::from(b'w'));
-        borg_keypress(st, letter(b_i));
+        borg_execute(st, Command::Wear(b_i));
         antibounce(st);
 
         /* Track the newly worn artifact item to avoid loops */
         if item.art_idx != 0 && (st.wear.track_worn_num < st.wear.track_worn_size) {
-            borg_note(st, "# Noting the wearing of artifact.");
+            borg_note(&st.log, "# Noting the wearing of artifact.");
             let w = &mut st.wear;
             w.track_worn_name1[w.track_worn_num as usize] = item.art_idx;
             w.track_worn_time = st.borg.time.now as i16;
@@ -1112,7 +1096,7 @@ fn borg_best_stuff_order(n: i32) -> u16 {
 
 /// `z_info->equip_slots_max`
 fn equip_slots_max() -> usize {
-    usize::from(engine::z_info().equip_slots_max)
+    usize::from(crate::knowledge::z_info().equip_slots_max)
 }
 
 /// Take one step in wearing the optimized equipment
@@ -1156,7 +1140,7 @@ fn borg_one_step_wearing_best(st: &mut BorgState, skip: i32) -> bool {
             /* if we are skipping and got to the end, we probably need */
             /*  to start over */
             if skip == 0 {
-                st.borg.goal.do_best = false;
+                st.borg.goal.set_do_best(false);
             }
 
             return false;
@@ -1189,9 +1173,8 @@ fn borg_one_step_wearing_best(st: &mut BorgState, skip: i32) -> bool {
                 return borg_one_step_wearing_best(st, skip + 1);
             }
 
-            borg_keypress(st, keycode_t::from(b'd'));
-            borg_keypress(st, keycode_t::from(b'/'));
-            borg_keypress(st, letter(slot - inven_wield()));
+            borg_execute(st, Command::Drop);
+            borg_execute(st, Command::ChooseEquip { slot, switch: true });
             return true;
         }
 
@@ -1200,7 +1183,7 @@ fn borg_one_step_wearing_best(st: &mut BorgState, skip: i32) -> bool {
             return borg_one_step_wearing_best(st, skip + 1);
         }
 
-        let n = usize::from(engine::z_info().store_inven_max);
+        let n = usize::from(crate::knowledge::z_info().store_inven_max);
         for (i, &menu) in SHOP_MENU_ITEMS.iter().enumerate().take(n) {
             let item = &st.store.shops[BORG_HOME].ware[i];
 
@@ -1210,13 +1193,13 @@ fn borg_one_step_wearing_best(st: &mut BorgState, skip: i32) -> bool {
             let qty = item.iqty;
 
             /* "Buy" the desired item from the home */
-            borg_keypress(st, menu as i8 as keycode_t);
-            borg_keypress(st, keycode_t::from(b'p'));
+            borg_execute(st, Command::ChooseWare(menu));
+            borg_execute(st, Command::Purchase);
             if qty > 1 {
-                borg_keypress(st, KC_ENTER);
+                borg_execute(st, Command::Accept);
             }
 
-            st.borg.goal.best_item[item_num].home = false;
+            st.borg.goal.best_mut(item_num as usize).home = false;
             return true;
         }
         crate::borg_think::borg_oops(st, "unable to find item in home");
@@ -1228,8 +1211,7 @@ fn borg_one_step_wearing_best(st: &mut BorgState, skip: i32) -> bool {
                 return borg_one_step_wearing_best(st, skip + 1);
             }
 
-            borg_keypress(st, keycode_t::from(b't'));
-            borg_keypress(st, letter(slot - inven_wield()));
+            borg_execute(st, Command::TakeOff(slot));
             return true;
         }
         /* (INVEN_TOTAL: the pack and the equipment) */
@@ -1237,10 +1219,9 @@ fn borg_one_step_wearing_best(st: &mut BorgState, skip: i32) -> bool {
             if !matches(&st.items.items[i as usize]) {
                 continue;
             }
-            borg_keypress(st, keycode_t::from(b'w'));
-            borg_keypress(st, letter(i));
+            borg_execute(st, Command::Wear(i));
 
-            st.borg.goal.best_item[item_num] = BorgBest::default();
+            *st.borg.goal.best_mut(item_num as usize) = BorgBest::default();
             return true;
         }
         crate::borg_think::borg_oops(st, "unable to find item in inventory");
@@ -1249,19 +1230,43 @@ fn borg_one_step_wearing_best(st: &mut BorgState, skip: i32) -> bool {
     false
 }
 
+/// The candidate items and the last loadout examined in `borg_best_stuff`.
+struct BestTrial {
+    /// The items as the donor's live inventory held them during the search
+    items: Vec<borg_item>,
+    /// The loadout of the last evaluation (what the donor's live records
+    /// held)
+    last: Option<Kit>,
+    /// The slots the donor restored from the safety inventory
+    restored: Vec<i32>,
+}
+
 /// Helper of `borg_best_stuff` (`borg_best_stuff_aux`): try every usable
-/// pack and home item in slot `n` of the order, then recurse.
-fn borg_best_stuff_aux(st: &mut BorgState, n: i32, test: &mut [u16], best: &mut [u16], vp: &mut i32) {
+/// pack and home item in slot `n` of the order, then recurse. The items are
+/// tried in a candidate inventory (`trial.items`); the live inventory is
+/// not changed.
+fn borg_best_stuff_aux(
+    st: &mut BorgState,
+    trial: &mut BestTrial,
+    n: i32,
+    test: &mut [u16],
+    best: &mut [u16],
+    vp: &mut i32,
+) {
     /* Extract the slot */
     let order = borg_best_stuff_order(n);
 
     /* All done */
     if order == NO_SLOT {
+        let mut kit = Kit::effective(st, trial.last.as_ref());
+        kit.items.clone_from(&trial.items);
+
         /* Examine */
-        crate::borg_trait::borg_notice(st, true);
+        kit.notice(st, true);
 
         /* Evaluate */
-        let p = borg_power(st);
+        let p = kit.power(st);
+        trial.last = Some(kit);
 
         /* Track best */
         if p > *vp {
@@ -1283,10 +1288,10 @@ fn borg_best_stuff_aux(st: &mut BorgState, n: i32, test: &mut [u16], best: &mut 
     test[nu] = order;
 
     /* Evaluate the default item */
-    borg_best_stuff_aux(st, n + 1, test, best, vp);
+    borg_best_stuff_aux(st, trial, n + 1, test, best, vp);
 
-    let pack_size = i32::from(engine::z_info().pack_size);
-    let total = pack_size + i32::from(engine::z_info().store_inven_max);
+    let pack_size = i32::from(crate::knowledge::z_info().pack_size);
+    let total = pack_size + i32::from(crate::knowledge::z_info().store_inven_max);
 
     /* Try other possible object combination */
     for i in 0..total {
@@ -1295,7 +1300,7 @@ fn borg_best_stuff_aux(st: &mut BorgState, n: i32, test: &mut [u16], best: &mut 
         let mark = if in_pack { i } else { (i - pack_size) + 100 };
         {
             let item = if in_pack {
-                &st.items.items[i as usize]
+                &trial.items[i as usize]
             } else {
                 &st.store.shops[BORG_HOME].ware[(i - pack_size) as usize]
             };
@@ -1321,7 +1326,7 @@ fn borg_best_stuff_aux(st: &mut BorgState, n: i32, test: &mut [u16], best: &mut 
             }
 
             /* Do not wear not *idd* artifacts */
-            if randarts() && item.art_idx != 0 && !item.ident {
+            if randarts(&st.game) && item.art_idx != 0 && !item.ident {
                 continue;
             }
 
@@ -1340,13 +1345,13 @@ fn borg_best_stuff_aux(st: &mut BorgState, n: i32, test: &mut [u16], best: &mut 
         }
 
         /* Make sure that slot does not have an item that can't be removed */
-        if st.items.items[slot as usize].one_ring {
+        if trial.items[slot as usize].one_ring {
             continue;
         }
 
         /* Wear the new item */
-        st.items.items[slot as usize] = if in_pack {
-            st.items.items[i as usize]
+        trial.items[slot as usize] = if in_pack {
+            trial.items[i as usize]
         } else {
             st.store.shops[BORG_HOME].ware[(i - pack_size) as usize]
         };
@@ -1356,10 +1361,11 @@ fn borg_best_stuff_aux(st: &mut BorgState, n: i32, test: &mut [u16], best: &mut 
         test[nu] = mark as u16;
 
         /* Use recursion to test other slot changes */
-        borg_best_stuff_aux(st, n + 1, test, best, vp);
+        borg_best_stuff_aux(st, trial, n + 1, test, best, vp);
 
         /* Restore equipment */
-        from_safe(st, slot, slot);
+        trial.items[slot as usize] = st.items.safe_items[slot as usize];
+        trial.restored.push(slot);
     }
 }
 
@@ -1396,15 +1402,22 @@ pub fn borg_best_stuff(st: &mut BorgState) -> bool {
     let mut value = st.borg.power;
 
     /* Determine the best possible equipment */
-    borg_best_stuff_aux(st, 0, &mut test, &mut best, &mut value);
+    let mut trial = BestTrial { items: st.items.items.clone(), last: None, restored: Vec::new() };
+    borg_best_stuff_aux(st, &mut trial, 0, &mut test, &mut best, &mut value);
 
-    /* Restore bonuses */
-    crate::borg_trait::borg_notice(st, true);
+    /* The donor's restores of the equipment */
+    for &slot in &trial.restored {
+        crate::borg_trait::restore_from_safe(&mut st.items, slot);
+    }
+
+    /* Restore bonuses: the search left the live records as they were (the
+     * donor's restoring notice recomputed them from the live inventory) */
+    crate::borg_trait::end_trials(st, &mut trial.last, "best_stuff restore");
 
     /* convert the list into a list of items we can find even if they */
     /* change locations due to picking up and dropping items */
     /* Make first change. */
-    st.borg.goal.best_item = vec![BorgBest::default(); esm];
+    st.borg.goal.set_best_list(vec![BorgBest::default(); esm]);
     let mut found = false;
     for (k, &i) in best.iter().enumerate() {
         /* Get choice: i */
@@ -1418,13 +1431,13 @@ pub fn borg_best_stuff(st: &mut BorgState) -> bool {
         let item = if i < 100 {
             &st.items.items[usize::from(i)]
         } else {
-            st.borg.goal.best_item[k].home = true;
+            st.borg.goal.best_mut(k as usize).home = true;
             &st.store.shops[BORG_HOME].ware[usize::from(i - 100)]
         };
 
         /* hopefully this is enough to get a unique item */
         let (tval, pval, sval) = (item.tval, item.pval, item.sval);
-        let b = &mut st.borg.goal.best_item[k];
+        let b = st.borg.goal.best_mut(k);
         b.tval = tval;
         b.pval = pval;
         b.sval = sval;
@@ -1435,7 +1448,7 @@ pub fn borg_best_stuff(st: &mut BorgState) -> bool {
     }
 
     /* we have done our best optimization.  */
-    st.borg.goal.do_best = false;
+    st.borg.goal.set_do_best(false);
 
     /* if we are being super chatty, spit out the new list of best */
     if st.cfg(BORG_VERBOSE) != 0 {
@@ -1449,7 +1462,7 @@ pub fn borg_best_stuff(st: &mut BorgState) -> bool {
                 note_desc(st, "new best: ", &item, "");
             }
         } else {
-            borg_note(st, "new best: no changes");
+            borg_note(&st.log, "new best: no changes");
         }
     }
 
@@ -1459,8 +1472,8 @@ pub fn borg_best_stuff(st: &mut BorgState) -> bool {
 /// Clear out the "best" swap list and trigger to do another
 /// (`borg_clear_best`).
 pub fn borg_clear_best(st: &mut BorgState) {
-    st.borg.goal.best_item = Vec::new();
-    st.borg.goal.do_best = true;
+    st.borg.goal.set_best_list(Vec::new());
+    st.borg.goal.set_do_best(true);
 }
 
 /// Scan the item list and recharge items before leaving the level
@@ -1528,12 +1541,7 @@ pub fn borg_wear_recharge(st: &mut BorgState) -> bool {
         return false;
     }
 
-    let rest = |st: &mut BorgState| {
-        borg_keypress(st, keycode_t::from(b'R'));
-        borg_keypress(st, keycode_t::from(b'7'));
-        borg_keypress(st, keycode_t::from(b'5'));
-        borg_keypress(st, KC_ENTER);
-    };
+    let rest = |st: &mut BorgState| borg_execute(st, Command::RestTurns(75));
 
     if b_i >= inven_wield() || u32::from(st.items.items[b_i as usize].tval) == TV_ROD {
         /* Item is worn, no swap is nec. */
@@ -1550,10 +1558,9 @@ pub fn borg_wear_recharge(st: &mut BorgState) -> bool {
      */
     if b_slot >= inven_wield() {
         /* wear the item */
-        borg_note(st, "# Swapping Item for Recharge.");
-        borg_keypress(st, ESCAPE);
-        borg_keypress(st, keycode_t::from(b'w'));
-        borg_keypress(st, letter(b_i));
+        borg_note(&st.log, "# Swapping Item for Recharge.");
+        borg_execute(st, Command::Escape);
+        borg_execute(st, Command::Wear(b_i));
 
         /* rest for a while */
         rest(st);
@@ -1582,7 +1589,7 @@ pub fn borg_init_item_wear(st: &mut BorgState) {
     w.track_worn_time = 0;
     w.track_worn_name1 = vec![0; w.track_worn_size as usize];
 
-    let z = engine::z_info();
+    let z = crate::knowledge::z_info();
     if i32::from(z.equip_slots_max) + i32::from(z.pack_size) >= 100 {
         engine::msg(st, b"pack size plus equipment slots exceeds 100.  Need a rewrite of best_item code");
         st.init.init_failure = true;

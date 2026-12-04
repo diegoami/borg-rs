@@ -15,7 +15,6 @@
 //!    are included in all such copies.  Other copyrights may also apply.
 
 use crate::borg_cave::BorgGrid;
-use crate::engine;
 use crate::headers::list_terrain_h::{
     FEAT_BROKEN, FEAT_CLOSED, FEAT_FLOOR, FEAT_LAVA, FEAT_LESS, FEAT_MORE, FEAT_NONE, FEAT_OPEN,
     FEAT_PASS_RUBBLE, FEAT_PERM,
@@ -29,7 +28,7 @@ fn feat_is(g: &BorgGrid, feats: &[u32]) -> bool {
 /// Is the grid at (x, y) a "floor" the Borg can walk on
 /// (`borg_cave_floor_bold`)?
 pub fn borg_cave_floor_bold(st: &BorgState, y: i32, x: i32) -> bool {
-    if engine::square_in_bounds_fully(x, y) {
+    if st.game.in_bounds_fully(x, y) {
         let g = st.cave.grid(x, y);
         if u32::from(g.feat) == FEAT_FLOOR
             || g.trap
@@ -66,8 +65,8 @@ pub fn borg_feature_protected(ag: &BorgGrid) -> bool {
 }
 
 /// Height of the map panel in grids (`borg_panel_hgt`).
-pub fn borg_panel_hgt() -> i32 {
-    let t = engine::term_geometry();
+pub fn borg_panel_hgt(game: &crate::game_view::GameView) -> i32 {
+    let t = game.term();
     let panel_hgt = if t.is_main {
         (t.hgt - t.row_top_map - t.row_bottom_map) / t.tile_height
     } else {
@@ -77,8 +76,8 @@ pub fn borg_panel_hgt() -> i32 {
 }
 
 /// Width of the map panel in grids (`borg_panel_wid`).
-pub fn borg_panel_wid() -> i32 {
-    let t = engine::term_geometry();
+pub fn borg_panel_wid(game: &crate::game_view::GameView) -> i32 {
+    let t = game.term();
     let panel_wid = if t.is_main {
         (t.wid - t.col_map - 1) / t.tile_width
     } else {

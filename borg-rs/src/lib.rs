@@ -35,10 +35,12 @@ pub(crate) mod borg_cave_util;
 pub(crate) mod borg_commands;
 pub(crate) mod borg_danger;
 pub(crate) mod borg_escape;
+pub(crate) mod borg_execute;
 pub(crate) mod borg_fight_attack;
 pub(crate) mod borg_fight_defend;
 pub(crate) mod borg_fight_perm;
 pub(crate) mod borg_flow;
+pub(crate) mod borg_goal;
 pub(crate) mod borg_flow_glyph;
 pub(crate) mod borg_flow_dark;
 pub(crate) mod borg_flow_take;
@@ -101,6 +103,17 @@ pub(crate) mod borg_update;
 pub(crate) mod borg_util;
 #[allow(unsafe_code)]
 pub(crate) mod engine;
+pub(crate) mod game_view;
+pub(crate) mod rng;
+pub(crate) mod screen;
+#[cfg(test)]
+#[allow(unsafe_code)]
+mod engine_free;
+#[cfg(test)]
+mod test_state;
+#[cfg(test)]
+mod test_tables;
+pub(crate) mod knowledge;
 pub(crate) mod state;
 pub mod regress;
 

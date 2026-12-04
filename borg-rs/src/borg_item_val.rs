@@ -227,8 +227,7 @@ pub struct ItemValState {
 fn borg_lookup_sval_fail(st: &mut BorgState, tval: i32, name: &str) -> i32 {
     let sval = engine::lookup_sval(tval, name);
     if sval == -1 {
-        borg_note(
-            st,
+        borg_note(&st.log,
             &format!("**STARTUP FAILURE** sval lookup failure - {} ", name),
         );
         st.init.init_failure = true;
@@ -487,10 +486,10 @@ pub fn borg_init_item_val(st: &mut BorgState) {
 /// (with a message) when there is none (`borg_lookup_kind`).
 pub fn borg_lookup_kind(st: &mut BorgState, tval: i32, sval: i32) -> i32 {
     let tval_sval = |k: usize| {
-        let kind = engine::kind(k);
+        let kind = crate::knowledge::kind(k);
         (kind.tval, kind.sval)
     };
-    if let Some(k) = find_kind(engine::k_max(), tval_sval, tval, sval) {
+    if let Some(k) = find_kind(crate::knowledge::k_max(), tval_sval, tval, sval) {
         return k;
     }
 

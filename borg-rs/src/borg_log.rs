@@ -103,18 +103,18 @@ fn borg_timer(st: &BorgState, t: i32) -> i32 {
 }
 
 /// The "Exp: ... Gold: ... Turn: ..." line, with C's `%lu` of a `long`.
-fn exp_line(exp: i64, au: i32) -> Vec<u8> {
+fn exp_line(exp: i64, au: i32, turn: i32) -> Vec<u8> {
     format!(
         "Exp: {}  Gold: {}  Turn: {}\n",
         exp as u64,
         i64::from(au) as u64,
-        i64::from(engine::game_turn()) as u64
+        i64::from(turn) as u64
     )
     .into_bytes()
 }
 
 /// Write a death to borg-log.txt
-pub fn borg_log_death(st: &mut BorgState) {
+pub fn borg_log_death(st: &BorgState) {
     if st.cfg(BORG_SAVE_DEATH) == 0 {
         return;
     }
@@ -151,7 +151,7 @@ pub fn borg_log_death(st: &mut BorgState) {
 
     // (long)player->max_exp + (100 * player->max_depth)
     let exp = i64::from(p.max_exp) + i64::from(100 * i32::from(p.max_depth));
-    putf(&mut f, &exp_line(exp, p.au));
+    putf(&mut f, &exp_line(exp, p.au, st.game.turn));
     putf(
         &mut f,
         &cat(&[
@@ -174,7 +174,7 @@ pub fn borg_log_death(st: &mut BorgState) {
 }
 
 /// Write a death to borg.dat
-pub fn borg_log_death_data(st: &mut BorgState) {
+pub fn borg_log_death_data(st: &BorgState) {
     if st.cfg(BORG_SAVE_DEATH) == 0 {
         return;
     }
@@ -216,7 +216,7 @@ pub fn borg_log_death_data(st: &mut BorgState) {
 ///
 /// Note that the label does NOT distinguish inven/equip.
 fn borg_index_to_label(i: i32) -> u8 {
-    let pack_size = i32::from(engine::z_info().pack_size);
+    let pack_size = i32::from(crate::knowledge::z_info().pack_size);
 
     // Indexes for "inven" are easy
     if i < pack_size {
@@ -302,7 +302,7 @@ pub fn borg_write_map(st: &mut BorgState, ask: bool) {
 
     // (long)(player->max_exp + (100 * player->max_depth)): int arithmetic
     let exp = p.max_exp.wrapping_add(100 * i32::from(p.max_depth));
-    putf(f, &exp_line(i64::from(exp), p.au));
+    putf(f, &exp_line(i64::from(exp), p.au, st.game.turn));
     putf(
         f,
         &cat(&[
@@ -339,7 +339,7 @@ pub fn borg_write_map(st: &mut BorgState, ask: bool) {
             if ag.take != 0 {
                 let kidx = st.takes.takes[usize::from(ag.take)].kidx;
                 if kidx != 0 {
-                    ch = engine::kind(kidx as usize).d_char;
+                    ch = crate::knowledge::kind(kidx as usize).d_char;
                 }
             }
 
@@ -351,7 +351,7 @@ pub fn borg_write_map(st: &mut BorgState, ask: bool) {
             // Known Monsters
             if ag.kill != 0 {
                 let kill = st.kills.kills[usize::from(ag.kill)];
-                ch = engine::race(usize::from(kill.r_idx)).d_char;
+                ch = crate::knowledge::race(usize::from(kill.r_idx)).d_char;
             }
 
             // The Player
@@ -402,6 +402,9 @@ pub fn borg_write_map(st: &mut BorgState, ask: bool) {
     }
 
     // *** Dump the last few messages ***
+    // (the notes made so far are in the message history first, as the
+    // donor's were: Track O, O6)
+    crate::borg_io::flush_notes(st);
     let mut i = i32::from(engine::messages_num());
     if i > 250 {
         i = 250;
@@ -435,7 +438,7 @@ pub fn borg_write_map(st: &mut BorgState, ask: bool) {
         );
     }
     putf(f, b"\n\n  [Character Quiver]\n\n");
-    for i in 0..i32::from(engine::z_info().quiver_size) {
+    for i in 0..i32::from(crate::knowledge::z_info().quiver_size) {
         let o_name = engine::quiver_desc(i as usize, ODESC_PREFIX | ODESC_FULL);
         putf(
             f,
@@ -447,7 +450,7 @@ pub fn borg_write_map(st: &mut BorgState, ask: bool) {
 
     // Dump the inventory
     putf(f, b"  [Character Inventory]\n\n");
-    for i in 0..i32::from(engine::z_info().pack_size) {
+    for i in 0..i32::from(crate::knowledge::z_info().pack_size) {
         let item = st.items.items[i as usize];
         let desc = c_chars(&item.desc);
 
@@ -475,7 +478,7 @@ pub fn borg_write_map(st: &mut BorgState, ask: bool) {
     // Dump the Home (page 1)
     putf(f, b"  [Home Inventory (page 1)]\n\n");
     let home = engine::store_stock_descs(BORG_HOME, ODESC_PREFIX | ODESC_FULL);
-    let max = i32::from(engine::z_info().store_inven_max);
+    let max = i32::from(crate::knowledge::z_info().store_inven_max);
     for i in 0..max / 2 {
         let letter = engine::all_letters_nohjkl(i % 12);
         putf(f, &cat(&[&chr(letter), b") ", &home[i as usize], b"\n"]));
@@ -517,7 +520,7 @@ pub fn borg_write_map(st: &mut BorgState, ask: bool) {
         format!("Current speed: {}. \n", st.borg.tr(BI_SPEED)).as_bytes(),
     );
 
-    let timed = |t| engine::player_timed(t) != 0;
+    let timed = |t| st.game.timed(t) != 0;
     if timed(TMD_BLIND) {
         putf(f, b"You cannot see.\n");
     }
@@ -621,8 +624,8 @@ pub fn borg_write_map(st: &mut BorgState, ask: bool) {
         f,
         format!("borg.mon.unique: {}\n", st.borg.mon.unique as i32).as_bytes(),
     );
-    let day = 10 * i64::from(engine::z_info().day_length);
-    if i64::from(engine::game_turn()) % day < day / 2 {
+    let day = 10 * i64::from(crate::knowledge::z_info().day_length);
+    if i64::from(st.game.turn) % day < day / 2 {
         putf(f, b"It is daytime in town.\n");
     } else {
         putf(f, b"It is night-time in town.\n");
@@ -672,10 +675,10 @@ pub fn borg_write_map(st: &mut BorgState, ask: bool) {
     putf(f, b"\n\n");
 
     // Dump the spells
-    if crate::borg_magic::borg_can_cast() {
+    if crate::borg_magic::borg_can_cast(&st.game) {
         putf(f, b"\n\n   [ Spells ] \n\n");
         putf(f, b"Name                           Legal Times cast\n");
-        for i in 0..engine::class_total_spells() {
+        for i in 0..st.game.class().total_spells {
             let as_ = &st.magic.magics[i as usize];
 
             if as_.level < 99 {
@@ -754,7 +757,7 @@ fn borg_prt_binary(flags: u32, row: i32, mut col: i32) {
 ///
 /// `f` holds `object_flags()` of the game object (`item2` in C), read by
 /// the caller.
-pub fn borg_display_item(st: &mut BorgState, f: &[u8; OF_SIZE], n: i32) {
+pub fn borg_display_item(st: &BorgState, f: &[u8; OF_SIZE], n: i32) {
     let j = 0;
 
     let item = st.items.items[n as usize];
@@ -1091,7 +1094,7 @@ fn display_status_window(st: &mut BorgState) {
             58,
             2,
             attr,
-            &cat(&[b"(", engine::race_name(unique as usize), b")"]),
+            &cat(&[b"(", crate::knowledge::race_name(unique as usize), b")"]),
         );
     } else {
         put_at(

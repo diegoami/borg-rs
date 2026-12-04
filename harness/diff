@@ -45,6 +45,8 @@ Directory mode:
     oracle); a manifest it keeps must record a C build.
   * --expect-impl c|rust: a verified suite output of that implementation
     must be one of the operands (exit 2 otherwise).
+  * Directory comparisons require the same parity target. Vanilla
+    directories also require the same full upstream commit.
   * --suite NAME|PATH: the runs must be the suite's scenarios, not just
     its names: a suite output's manifest must record this suite file
     (suite_sha256), and on both sides every run's summary must show the
@@ -502,6 +504,13 @@ def read_manifest(path):
     return m
 
 
+def parity_target(directory):
+    path = os.path.join(directory, "manifest")
+    manifest = read_manifest(path) if os.path.isfile(path) else {}
+    return (manifest.get("build_id_parity_target", "patched"),
+            manifest.get("build_id_upstream_commit"))
+
+
 def check_manifest(label, d, expect_impl, allow):
     """Print a suite output dir's build identity and check it.
 
@@ -611,6 +620,10 @@ def main(argv):
     A, B = args
     if os.path.isdir(A) and os.path.isdir(B):
         if not (check_done(A, allow) & check_done(B, allow)):
+            return 2
+        left, right = parity_target(A), parity_target(B)
+        if left != right or (left[0] == "vanilla" and not re.fullmatch(r"[0-9a-f]{40}", left[1] or "")):
+            print("REFUSED: incompatible parity targets %s and %s" % (left, right))
             return 2
         res = [check_manifest(label, d, expect_impl, allow_unverified)
                for label, d in (("A", A), ("B", B))]

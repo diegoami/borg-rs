@@ -19,40 +19,20 @@
 //! activations, in C's order); they only differ in the item they pick.
 
 use crate::borg_inventory::borg_slot;
-use crate::borg_io::{borg_keypress, KC_ENTER};
+use crate::borg_execute::{borg_execute, Command};
 use crate::borg_item::{inven_wield, quiver_start};
 use crate::borg_item_use::{
     borg_activate_item, borg_equips_item, borg_equips_staff_fail, borg_read_scroll, borg_use_staff,
 };
 use crate::borg_magic::{borg_spell, borg_spell_okay_fail};
-use crate::engine;
 use crate::borg_headers::borg_magic_h::REMOVE_CURSE;
 use crate::borg_headers::borg_trait_h::{BI_FIRST_CURSED, BI_WHERE_CURSED, BORG_EQUIP, BORG_INVEN};
 use crate::headers::list_tvals_h::TV_SCROLL;
-use crate::headers::ui_event_h::keycode_t;
 use crate::state::BorgState;
-
-/// `all_letters_nohjkl[i]` as a key (a C `char`, sign-extended to
-/// `keycode_t`). `i` is -1 only for a swap index of 0 (a decurse flag
-/// without a swap, which `borg_notice_*_swap` never leaves behind). C then
-/// reads the byte before the array, which is alignment padding (0) in
-/// both harness binaries (see `borg_item_wear::swap_letter` and
-/// docs/c-bugs.md sections 21 and 22), so the key is 0.
-fn letter(i: i32) -> keycode_t {
-    if i == -1 {
-        return 0;
-    }
-    engine::all_letters_nohjkl(i) as i8 as keycode_t
-}
-
-/// A key for a character literal.
-fn key(c: u8) -> keycode_t {
-    keycode_t::from(c)
-}
 
 /// The "Ability for curses" test: false when the Borg has no scroll,
 /// staff, spell or activation that removes a curse.
-fn can_decurse(st: &mut BorgState) -> bool {
+fn can_decurse(st: &BorgState) -> bool {
     let sv_scroll = st.item_val.sv_scroll_remove_curse;
     let sv_staff = st.item_val.sv_staff_remove_curse;
     let sv_star = st.item_val.sv_scroll_star_remove_curse;
@@ -93,9 +73,9 @@ fn decurse_swap(st: &mut BorgState, swap: fn(&BorgState) -> i32) -> bool {
     if start_decurse(st) {
         /* pick the item */
         let i = swap(st) - 1;
-        borg_keypress(st, letter(i));
+        borg_execute(st, Command::ChoosePack(i));
         /* pick first curse */
-        borg_keypress(st, KC_ENTER);
+        borg_execute(st, Command::Accept);
 
         /* Shekockazol! */
         return true;
@@ -138,24 +118,16 @@ pub fn borg_decurse_any(st: &mut BorgState) -> bool {
             let first = st.borg.tr(BI_FIRST_CURSED);
             let where_ = st.borg.tr(BI_WHERE_CURSED);
             if first <= inven_wield() {
-                borg_keypress(st, letter(first - 1));
+                borg_execute(st, Command::ChoosePack(first - 1));
             } else if first <= quiver_start() {
-                if where_ & BORG_INVEN as i32 != 0 {
-                    borg_keypress(st, key(b'/'));
-                }
-
-                borg_keypress(st, letter(first - inven_wield() - 1));
+                let switch = where_ & BORG_INVEN as i32 != 0;
+                borg_execute(st, Command::ChooseEquip { slot: first - 1, switch });
             } else {
-                if where_ & 1 != 0 || where_ & BORG_EQUIP as i32 != 0 {
-                    borg_keypress(st, key(b'|'));
-                }
-                borg_keypress(
-                    st,
-                    (i32::from(b'0') + (first - 1 - quiver_start())) as keycode_t,
-                );
+                let switch = where_ & 1 != 0 || where_ & BORG_EQUIP as i32 != 0;
+                borg_execute(st, Command::ChooseQuiver { slot: first - 1, switch });
             }
             /* pick first curse */
-            borg_keypress(st, KC_ENTER);
+            borg_execute(st, Command::Accept);
 
             /* Shekockazol! */
             return true;

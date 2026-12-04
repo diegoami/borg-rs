@@ -86,11 +86,12 @@ fn is_unknown(st: &BorgState, item: &crate::borg_headers::borg_item_h::borg_item
 fn learning_key(st: &BorgState, slot: usize) -> Vec<u8> {
     let wield = crate::borg_item::inven_wield() as usize;
     let quiver = crate::borg_item::quiver_start() as usize;
-    let obj = if slot < wield { crate::engine::inven_object(&st.access, slot) }
-        else if slot < quiver { crate::engine::equip_object(&st.access, slot - wield) }
-        else { crate::engine::quiver_object(&st.access, slot - quiver) };
+    use crate::game_view::{ObjectAnswer, ObjectAt, ObjectQuery};
+    let at = if slot < wield { ObjectAt::Pack(slot) }
+        else if slot < quiver { ObjectAt::Equip(slot - wield) }
+        else { ObjectAt::Quiver(slot - quiver) };
     let mut key = vec![st.items.items[slot].tval];
-    if let Some(obj) = obj { key.extend(crate::engine::object_learning_key(obj)); }
+    if let Some(ObjectAnswer::Key(k)) = st.game.objects.get(at, ObjectQuery::LearningKey) { key.extend(k); }
     key
 }
 
@@ -117,10 +118,10 @@ pub fn observe_town(st: &mut BorgState) {
                 }
                 continue;
             }
-            let native = crate::engine::store_stock(&st.access, shop);
             for (slot, item) in stock.ware.iter().enumerate().filter(|(_, i)| i.iqty > 0) {
-                let Some(obj) = native.get(slot) else { continue; };
-                let price = i64::from(obj.purchase_quote(shop));
+                use crate::game_view::{ObjectAt, ObjectQuery};
+                let Some(quote) = st.game.objects.get(ObjectAt::Ware(shop, slot), ObjectQuery::PurchaseQuote) else { continue; };
+                let price = i64::from(quote.number());
                 if u32::from(item.tval) == TV_SCROLL && i32::from(item.sval) == st.item_val.sv_scroll_identify {
                     id_price = Some(id_price.map_or(price, |p: i64| p.min(price)));
                 }
@@ -157,7 +158,7 @@ fn learning_counts(st: &BorgState) -> (i32, i32, i32) {
         // Learning by disposal is allowed for unaware consumables, including
         // mushrooms/food. Unknown equipment/devices remain protected.
         let sale_learning = stores && !item.aware && crate::borg_item_id::flavour_sale_type(item.tval)
-            && item.value > 0 && (0..7).any(|shop| crate::borg_store_sell::borg_store_buys(item, shop));
+            && item.value > 0 && (0..7).any(|shop| crate::borg_store_sell::borg_store_buys(&st.game, item, shop));
         let relevant_new = runes && rune_resource && new_opportunity || !runes && stores
             && st.trip.learning_price.is_some_and(|p| gold >= p && st.trip.departure_gold < p);
         match learning_opportunity(st.trip.town_seen && previous.is_some(), relevant_new,
@@ -597,7 +598,7 @@ pub fn observe(st: &mut BorgState, sellable: i32) -> TripInputs {
         clevel: st.borg.tr(BI_CLEVEL),
         max_clevel: st.borg.tr(BI_MAXCLEVEL),
         class: st.borg.tr(BI_CLASS),
-        race: crate::engine::race_ridx() as i32,
+        race: st.game.race().ridx as i32,
         depth,
         max_depth: st.borg.tr(BI_MAXDEPTH),
         prepared_depth,
@@ -709,7 +710,7 @@ pub fn consult(st: &mut BorgState, sellable: i32) -> Option<Decision> {
             changed
         };
         if changed || inputs_changed {
-            let mut line = record_line(st.borg.time.now, crate::engine::game_turn(), &inputs, &params, &decision);
+            let mut line = record_line(st.borg.time.now, st.game.turn, &inputs, &params, &decision);
             line.pop();
             line.push_str(&format!(",\"pack\":{pack}}}"));
             let mut f = f.lock().unwrap_or_else(|e| e.into_inner());
@@ -717,7 +718,7 @@ pub fn consult(st: &mut BorgState, sellable: i32) -> Option<Decision> {
         }
     }
     if changed && act {
-        crate::borg_io::borg_note(st, &format!("# Trip: {summary}"));
+        crate::borg_io::borg_note(&st.log, &format!("# Trip: {summary}"));
     }
     act.then_some(decision)
 }
@@ -735,7 +736,7 @@ fn application_line(turn: i32, game_turn: i32, depth: i32, decision: &Decision,
 
 pub fn record_application(st: &BorgState, decision: &Decision, before: (i32, bool), after: (i32, bool)) {
     let Some(file) = record_file() else { return; };
-    let line = application_line(st.borg.time.now, crate::engine::game_turn(), st.borg.tr(BI_CDEPTH), decision, before, after);
+    let line = application_line(st.borg.time.now, st.game.turn, st.borg.tr(BI_CDEPTH), decision, before, after);
     let mut file = file.lock().unwrap_or_else(|e| e.into_inner());
     let _ = writeln!(file, "{line}");
 }

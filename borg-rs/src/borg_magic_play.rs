@@ -14,9 +14,9 @@
 //!    and not for profit purposes provided that this copyright and statement
 //!    are included in all such copies.  Other copyrights may also apply.
 
-use crate::borg_io::{borg_keypress, borg_note, borg_note_bytes};
+use crate::borg_execute::{borg_execute, Command};
+use crate::borg_io::{borg_note, borg_note_bytes};
 use crate::borg_magic::{borg_spell, BorgMagic, BORG_MAGIC_OKAY, BORG_MAGIC_TEST};
-use crate::engine;
 use crate::borg_headers::borg_magic_h::{
     COMMAND, CURSE, DECOY, FORCEFUL_BLOW, GLYPH_OF_WARDING, GRONDS_BLOW, LIGHTNING_STRIKE,
     MAIM_FOE, REMOVE_CURSE, SINGLE_COMBAT, TAP_MAGICAL_ENERGY, TAP_UNLIFE, TREMOR,
@@ -31,7 +31,6 @@ use crate::headers::list_effects_h::{
     EF_STRIKE, EF_SWARM, EF_TELEPORT_TO, EF_WONDER,
 };
 use crate::headers::list_player_flags_h::PF_CHOOSE_SPELLS;
-use crate::headers::ui_event_h::keycode_t;
 use crate::state::BorgState;
 
 /// `BORG_DARK` (borg-cave.h): the grid is known to be dark
@@ -66,11 +65,6 @@ fn effect_aim(index: u16) -> bool {
             | EF_BIZARRE
             | EF_WONDER
     )
-}
-
-/// `all_letters_nohjkl[i]` as a key (a C `char`, sign-extended)
-fn menu_letter(i: i32) -> keycode_t {
-    engine::all_letters_nohjkl(i) as i8 as keycode_t
 }
 
 /// Check if a spell can be cast just to test it (`borg_can_play_spell`)
@@ -113,7 +107,7 @@ pub fn borg_play_magic(st: &mut BorgState, bored: bool) -> bool {
 
     // Must use magic or prayers
     // !FIX !TODO add to borg struct and check that
-    let total_spells = engine::class_total_spells();
+    let total_spells = st.game.class().total_spells;
     if total_spells == 0 {
         return false;
     }
@@ -177,19 +171,16 @@ pub fn borg_play_magic(st: &mut BorgState, bored: bool) -> bool {
         let mut note = b"# Studying spell/prayer ".to_vec();
         note.extend_from_slice(as_.name.to_bytes());
         note.push(b'.');
-        borg_note_bytes(st, &note);
+        borg_note_bytes(&st.log, &note);
 
-        // Learn the spell
-        borg_keypress(st, keycode_t::from(b'G'));
-
-        // Specify the book
+        // Learn the spell from the book
         let book = i32::from(st.borg.book_idx[as_.book as usize]);
-        borg_keypress(st, menu_letter(book));
+        borg_execute(st, Command::Study(book));
 
         // Specify the spell
-        if engine::player_has(PF_CHOOSE_SPELLS) {
+        if st.game.has(PF_CHOOSE_SPELLS) {
             // Specify the spell
-            borg_keypress(st, menu_letter(as_.book_offset));
+            borg_execute(st, Command::ChooseMenu(as_.book_offset));
         }
 
         // Success
@@ -226,7 +217,7 @@ pub fn borg_play_magic(st: &mut BorgState, bored: bool) -> bool {
         }
 
         // Note
-        borg_note(st, "# Testing untried spell/prayer");
+        borg_note(&st.log, "# Testing untried spell/prayer");
 
         // Use spell or prayer
         if borg_spell(st, as_.spell_enum) {
@@ -235,14 +226,13 @@ pub fn borg_play_magic(st: &mut BorgState, bored: bool) -> bool {
             let effect = u32::from(as_.effect_index);
             if effect_aim(as_.effect_index) || effect == EF_RANDOM || effect == EF_TELEPORT_TO {
                 // Target self
-                borg_keypress(st, keycode_t::from(b'*'));
-                borg_keypress(st, keycode_t::from(b't'));
+                borg_execute(st, Command::TargetPick(b't'));
             }
 
             // Allow spells that require selection of a monster type
             if effect == EF_BANISH {
                 // Target Maggot
-                borg_keypress(st, keycode_t::from(b'h'));
+                borg_execute(st, Command::MonsterSymbol(crate::headers::ui_event_h::keycode_t::from(b'h')));
             }
 
             // Success

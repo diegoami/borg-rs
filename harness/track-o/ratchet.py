@@ -1,0 +1,434 @@
+#!/usr/bin/env python3
+"""Count the Track O ratchet measures over borg-rs/src and compare them.
+
+Every measure is a count of source positions in the Rust Borg, computed on
+the source with comments, string literals and character literals blanked
+out (so text in a note or a doc comment never counts). A count may not rise
+above `baseline.json`; a change that lowers one updates the baseline in the
+same change (`--update`). The exact definitions are in MEASURES below and
+in docs/TRACK-O.md, section "Ratchet definitions".
+
+Exceptions are named in `baseline.json` under "exceptions": a list of
+{"file", "fn", "reason"} per measure. `fn` is the name of the enclosing
+function (the innermost `fn` item that contains the position), a shell
+pattern of such names (`dungeon_*`), or "*" for the whole file. Positions inside an exception do not count. Every exception has
+a reason, and the list is printed so that a reviewer sees it grow.
+"""
+import argparse
+from fnmatch import fnmatchcase
+from collections import Counter
+from dataclasses import dataclass
+import json
+from pathlib import Path
+import re
+import sys
+
+ROOT = Path(__file__).resolve().parents[2]
+SOURCE = ROOT / "borg-rs/src"
+BASELINE = Path(__file__).resolve().with_name("baseline.json")
+
+
+def blank(text):
+    """Return text with comments, strings and char literals replaced by spaces.
+
+    Newlines are kept, so offsets and line numbers are preserved.
+    """
+    out = list(text)
+    i, n = 0, len(text)
+
+    def wipe(start, end):
+        for k in range(start, end):
+            if out[k] != "\n":
+                out[k] = " "
+
+    while i < n:
+        c = text[i]
+        if text.startswith("//", i):
+            end = text.find("\n", i)
+            end = n if end < 0 else end
+            wipe(i, end)
+            i = end
+        elif text.startswith("/*", i):
+            depth, j = 1, i + 2
+            while j < n and depth:
+                if text.startswith("/*", j):
+                    depth, j = depth + 1, j + 2
+                elif text.startswith("*/", j):
+                    depth, j = depth - 1, j + 2
+                else:
+                    j += 1
+            wipe(i, j)
+            i = j
+        elif (c in "rb" and (i == 0 or not (text[i - 1].isalnum() or text[i - 1] == "_"))
+              and re.match(r'(?:br|r)#*"', text[i:i + 260])):
+            m = re.match(r'(?:br|r)(#*)"', text[i:])
+            hashes = m.group(1)
+            start = i + m.end()
+            end = text.find('"' + hashes, start)
+            end = n if end < 0 else end + 1 + len(hashes)
+            wipe(i, end)
+            i = end
+        elif c == '"' or (c == "b" and text.startswith('b"', i)
+                          and (i == 0 or not (text[i - 1].isalnum() or text[i - 1] == "_"))):
+            j = i + (2 if c == "b" else 1)
+            while j < n and text[j] != '"':
+                j += 2 if text[j] == "\\" else 1
+            wipe(i, j + 1)
+            i = j + 1
+        elif c == "'" or (c == "b" and text.startswith("b'", i)
+                          and (i == 0 or not (text[i - 1].isalnum() or text[i - 1] == "_"))):
+            j = i + (2 if c == "b" else 1)
+            m = re.match(r"(?:\\u\{[0-9a-fA-F_]+\}|\\x[0-9a-fA-F]{2}|\\.|[^\\'\n])'", text[j:j + 12])
+            if m:
+                wipe(i, j + m.end())
+                i = j + m.end()
+            else:
+                i += 1  # a lifetime or a label
+        else:
+            i += 1
+    return "".join(out)
+
+
+@dataclass(frozen=True)
+class Function:
+    name: str
+    start: int
+    end: int
+    signature: str
+    owner: str = None
+    trait: str = None
+
+    @property
+    def qualified(self):
+        """The name qualified by the type of its `impl` block (`Kit::notice`)."""
+        return f"{self.owner}::{self.name}" if self.owner else self.name
+
+    @property
+    def full(self):
+        """The name qualified by its type and, in a trait's `impl` block, by
+        the trait (`<A as One>::take`): one function of the file."""
+        return f"<{self.owner} as {self.trait}>::{self.name}" if self.trait else self.qualified
+
+
+FN = re.compile(r"\bfn\s+([A-Za-z_]\w*)")
+IMPL = re.compile(r"\bimpl\b(?:\s*<[^>{]*>)?\s+(?:([\w:]+)(?:<[^>{]*>)?\s+for\s+)?([\w:]+)")
+
+
+def impl_blocks(code):
+    """(start, end, type, trait) of every `impl` block's body (trait `None`
+    for an inherent block)."""
+    spans = []
+    for m in IMPL.finditer(code):
+        k = code.find("{", m.end())
+        if k < 0:
+            continue
+        depth, j = 0, k
+        while j < len(code):
+            depth += {"{": 1, "}": -1}.get(code[j], 0)
+            if depth == 0:
+                break
+            j += 1
+        trait = m.group(1).split("::")[-1] if m.group(1) else None
+        spans.append((k, j, m.group(2).split("::")[-1], trait))
+    return spans
+
+
+def functions(code):
+    """Every `fn` item with a body: its name, body span, signature and the
+    type of the `impl` block it is defined in (innermost)."""
+    found = []
+    impls = impl_blocks(code)
+    for m in FN.finditer(code):
+        depth, j = 0, m.end()
+        while j < len(code):
+            ch = code[j]
+            if ch in "(<[":
+                depth += 1
+            elif ch in ")>]":
+                # `->` is not a closing angle bracket.
+                if not (ch == ">" and code[j - 1] == "-"):
+                    depth -= 1
+            elif ch == ";" and depth <= 0:
+                break
+            elif ch == "{" and depth <= 0:
+                break
+            j += 1
+        if j >= len(code) or code[j] == ";":
+            continue
+        signature = code[m.start():j]
+        level, k = 0, j
+        while k < len(code):
+            if code[k] == "{":
+                level += 1
+            elif code[k] == "}":
+                level -= 1
+                if level == 0:
+                    break
+            k += 1
+        owner = [(t, tr) for (a, b, t, tr) in impls if a < m.start() < b]
+        found.append(Function(m.group(1), j, k + 1, signature, *(owner[-1] if owner else (None, None))))
+    return found
+
+
+def enclosing(funcs, pos):
+    """The innermost function item containing `pos`: its signature or its
+    body (an item starts at its `fn`)."""
+    best = None
+    for f in funcs:
+        item_start = f.start - len(f.signature)
+        if item_start <= pos < f.end and (best is None or item_start > best.start - len(best.signature)):
+            best = f
+    return best
+
+
+def is_definition(code, pos):
+    return re.search(r"\bfn\s+$", code[max(0, pos - 16):pos]) is not None
+
+
+def in_use_item(code, pos):
+    line_start = code.rfind(";", 0, pos)
+    brace = code.rfind("}", 0, pos)
+    start = max(line_start, brace) + 1
+    return re.match(r"\s*(?:pub(?:\([^)]*\))?\s+)?use\b", code[start:pos]) is not None
+
+
+def calls(name_pattern):
+    pattern = re.compile(r"\b(?:%s)\b" % name_pattern)
+
+    def find(path, code):
+        for m in pattern.finditer(code):
+            if is_definition(code, m.start()) or in_use_item(code, m.start()):
+                continue
+            # A field or a method of the same name is not the function.
+            if code[:m.start()].rstrip().endswith("."):
+                continue
+            yield m.start()
+    return find
+
+
+def regex(pattern, flags=0):
+    compiled = re.compile(pattern, flags)
+
+    def find(path, code):
+        for m in compiled.finditer(code):
+            yield m.start()
+    return find
+
+
+def is_borg_file(path):
+    return path.name.startswith("borg_") and path.suffix == ".rs"
+
+
+def engine_uses(path, code):
+    """`engine::` paths and names imported from the engine in borg_*.rs."""
+    if not is_borg_file(path):
+        return
+    for m in re.finditer(r"\bengine\s*::", code):
+        yield m.start()
+    # Close the import loophole: names imported from the engine module and
+    # aliases of the module count at every use.
+    names = set()
+    for m in re.finditer(r"\buse\s+[\w:]*\bengine\s*::\s*(\{[^}]*\}|[\w]+(?:\s+as\s+\w+)?)\s*;", code):
+        body = m.group(1).strip("{} ")
+        for part in body.split(","):
+            part = part.strip()
+            if not part or part == "self":
+                continue
+            alias = re.match(r"(\w+)(?:\s+as\s+(\w+))?$", part)
+            if alias:
+                names.add(alias.group(2) or alias.group(1))
+    for m in re.finditer(r"\buse\s+[\w:]*\bengine\s+as\s+(\w+)\s*;", code):
+        names.add(m.group(1) + "::")
+    for name in names:
+        if name.endswith("::"):
+            pat = r"\b%s" % re.escape(name)
+        else:
+            pat = r"(?<![\w:])%s\b" % re.escape(name)
+        for m in re.finditer(pat, code):
+            if not in_use_item(code, m.start()):
+                yield m.start()
+
+
+GOAL_WRITE = re.compile(
+    r"\bgoal\s*\.\s*\w+(?:\s*\.\s*\w+|\s*\[[^\]\n]*\])*\s*(?:<<|>>|[-+*/%&|^])?=(?![=>])"
+    r"|&\s*mut\s+[\w.\[\]]*\bgoal\b"
+)
+MUT_STATE = re.compile(r"&\s*(?:'\w+\s+)?mut\s+(?:[\w]+::)*BorgState\b")
+REF_STATE = re.compile(r"&\s*(?:'\w+\s+)?(?:[\w]+::)*BorgState\b")
+
+
+def fn_signatures(pattern):
+    def find(path, code):
+        for f in functions(code):
+            if pattern.search(f.signature):
+                yield f.start - len(f.signature) + f.signature.find("fn")
+    return find
+
+
+MEASURES = {
+    # O1: positions where decision code names borg_keypress or
+    # borg_keypresses (a call or a function value), outside borg_io.rs and
+    # the executor. Definitions and `use` items do not count.
+    "keypress": (calls("borg_keypress|borg_keypresses"), ("borg_io.rs",)),
+    # O3: calls of the `simulating` flag reader (definitions excluded).
+    "simulating": (calls("simulating"), ()),
+    # O4: calls of borg_notice (definitions excluded); real refreshes are
+    # named exceptions.
+    "notice": (calls("borg_notice"), ()),
+    # O5: assignments (=, op=) to a path through a `goal.` field, and
+    # mutable borrows of a goal path, outside the goal transitions.
+    "goal_writes": (regex(GOAL_WRITE.pattern), ()),
+    # O6: borg_note calls whose first argument is the state `st`.
+    "note_with_state": (regex(r"\bborg_note\s*\(\s*(?:&\s*mut\s*\*?\s*)?st\s*[,)]"), ()),
+    # O6: function items whose signature takes `&mut BorgState`.
+    "fn_mut_state": (fn_signatures(MUT_STATE), ()),
+    # O7: `engine::` paths (and names imported from the engine) in borg_*.rs.
+    "engine_in_borg": (engine_uses, ()),
+    # O8: calls through the engine's global generator (draws and swaps).
+    "engine_rng": (regex(r"\bengine\s*::\s*(?:randint0|randint1|rand_state|set_rand_state|Rand_\w+|rand_\w+)\b"),
+                   ("engine.rs",)),
+}
+INFORMATION = {
+    # Shown, never ratcheted: narrowing raises it.
+    "fn_ref_state": (fn_signatures(re.compile(r"&\s*(?:'\w+\s+)?(?:[\w]+::)*BorgState\b(?<!mut BorgState)")), ()),
+}
+
+
+def sources(root):
+    return sorted(p for p in root.rglob("*.rs"))
+
+
+def measure(root, exceptions=None, names=None):
+    exceptions = exceptions or {}
+    table = {**MEASURES, **INFORMATION}
+    names = names or list(table)
+    counts = {name: 0 for name in names}
+    detail = {name: Counter() for name in names}
+    excepted = {name: Counter() for name in names}
+    seen = {}
+    for path in sources(root):
+        rel = path.relative_to(root).as_posix()
+        code = blank(path.read_text())
+        funcs = None
+        for name in names:
+            find, skipped = table[name]
+            if path.name in skipped:
+                continue
+            rules = exceptions.get(name, ())
+            for pos in find(path, code):
+                if rules:
+                    funcs = funcs if funcs is not None else functions(code)
+                    # A signature measure names its own function.
+                    fn = enclosing(funcs, pos)
+                    matched = [rule for rule in rules if rule["file"] == rel and rule_matches(rule["fn"], fn)]
+                    if matched:
+                        for rule in matched:
+                            if not any(c in rule["fn"] for c in "*?[") and not rule["fn"].startswith("<"):
+                                seen.setdefault((name, rel, rule["fn"]), set()).add(fn.full)
+                        excepted[name][rel] += 1
+                        continue
+                counts[name] += 1
+                detail[name][rel] += 1
+    # A rule naming one function by its bare or type-qualified name must name
+    # one function: where two impl blocks of the file define a method of that
+    # name and both are counted, the rule says which (`Type::name`, or
+    # `<Type as Trait>::name` for two traits implemented by one type).
+    for (name, rel, fn), quals in sorted(seen.items()):
+        if len(quals) > 1:
+            raise ValueError(f"exception {name}: {rel}::{fn} names {len(quals)} functions "
+                             f"({', '.join(sorted(quals))}); qualify it with its impl type and trait")
+    return counts, detail, excepted
+
+
+def rule_matches(pattern, fn):
+    """Whether an exception's function pattern names `fn`: the whole file
+    (`*`), its name qualified by type and trait (`<A as One>::take`), by type
+    (`Kit::notice`, `Kit::*`), or its bare name (`notice`, `dungeon_*`)."""
+    if pattern == "*":
+        return True
+    if fn is None:
+        return False
+    if pattern.startswith("<"):
+        return fnmatchcase(fn.full, pattern)
+    if "::" in pattern:
+        return fnmatchcase(fn.qualified, pattern)
+    return fnmatchcase(fn.name, pattern)
+
+
+def load_baseline(path):
+    data = json.loads(Path(path).read_text())
+    for name in MEASURES:
+        if not isinstance(data["measures"].get(name), int):
+            raise ValueError(f"{path}: missing measure {name}")
+    for name, rules in data.get("exceptions", {}).items():
+        if name not in MEASURES:
+            raise ValueError(f"{path}: exception for unknown measure {name}")
+        for rule in rules:
+            if set(rule) != {"file", "fn", "reason"} or not rule["reason"].strip():
+                raise ValueError(f"{path}: exception {rule} needs file, fn and a reason")
+    return data
+
+
+def compare(counts, baseline):
+    """Return (problems, lowered) for counts against the baseline."""
+    problems, lowered = [], []
+    for name in MEASURES:
+        was, now = baseline["measures"][name], counts[name]
+        if now > was:
+            problems.append(f"{name} rose from {was} to {now}")
+        elif now < was:
+            lowered.append(f"{name} fell from {was} to {now}")
+    return problems, lowered
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    parser.add_argument("--root", type=Path, default=SOURCE)
+    parser.add_argument("--baseline", type=Path, default=BASELINE)
+    parser.add_argument("--update", action="store_true",
+                        help="write lowered counts to the baseline (never a raised one)")
+    parser.add_argument("--against", type=Path,
+                        help="an older baseline.json the baseline may not exceed")
+    parser.add_argument("--detail", action="append", default=[],
+                        help="print the per-file counts of a measure")
+    parser.add_argument("--json", action="store_true")
+    args = parser.parse_args(argv)
+    baseline = load_baseline(args.baseline)
+    counts, detail, excepted = measure(args.root, baseline.get("exceptions", {}))
+    if args.json:
+        print(json.dumps({"counts": counts,
+                          "files": {k: len(v) for k, v in detail.items()}}, indent=2, sort_keys=True))
+    else:
+        for name in [*MEASURES, *INFORMATION]:
+            was = baseline["measures"].get(name, "-")
+            print(f"{name:16} {counts[name]:5} in {len(detail[name]):3} files"
+                  f"  (baseline {was}, excepted {sum(excepted[name].values())})")
+    for name in args.detail:
+        for rel, n in sorted(detail[name].items(), key=lambda kv: (-kv[1], kv[0])):
+            print(f"  {name} {n:5} {rel}")
+    for name, rules in sorted(baseline.get("exceptions", {}).items()):
+        for rule in rules:
+            print(f"exception {name}: {rule['file']}::{rule['fn']} - {rule['reason']}")
+    problems, lowered = compare(counts, baseline)
+    if args.against:
+        older = load_baseline(args.against)
+        for name in MEASURES:
+            if baseline["measures"][name] > older["measures"][name]:
+                problems.append(f"baseline {name} rose from {older['measures'][name]} "
+                                f"to {baseline['measures'][name]}")
+    if args.update and not problems:
+        for name in MEASURES:
+            baseline["measures"][name] = counts[name]
+        for name in INFORMATION:
+            baseline["measures"][name] = counts[name]
+        args.baseline.write_text(json.dumps(baseline, indent=2, sort_keys=True) + "\n")
+        lowered = []
+    for line in problems:
+        print(f"ratchet: {line}", file=sys.stderr)
+    for line in lowered:
+        print(f"ratchet: {line}; update baseline.json in this change (--update)", file=sys.stderr)
+    return 1 if problems or lowered else 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

@@ -106,7 +106,7 @@ thread_local! {
 /// the game waits for a key, and the state does not change between those
 /// thinks. The state *does* change when the player buys, and that change
 /// is what the next record carries.
-pub fn dump_town_state(st: &mut BorgState) {
+pub fn dump_town_state(st: &BorgState) {
     let states = states_file();
     if states.is_none() {
         return;
@@ -121,7 +121,7 @@ pub fn dump_town_state(st: &mut BorgState) {
      * so nothing takes a number between the load and the store. */
     let seq = STATE_SEQ.load(Ordering::Relaxed);
     let mut out = String::with_capacity(2048);
-    push_integer_record_at(&mut out, st, seq, STATE_SCHEMA, i64::from(engine::game_turn()), false);
+    push_integer_record_at(&mut out, st, seq, STATE_SCHEMA, i64::from(st.game.turn), false);
     /* The same state again: the Borg is thinking while the game waits for a
      * key. */
     let comparable = state_key(&out);
@@ -402,7 +402,7 @@ fn decision_action(shop: i16, ware: i16, item: i16) -> (i64, &'static str) {
 
 /// The state the town strategy reads.
 fn push_state(out: &mut String, st: &BorgState) {
-    let notice = engine::player_notice();
+    let notice = st.game.notice();
     let summary = engine::player_summary();
 
     out.push_str("\"turn\":");
@@ -464,7 +464,7 @@ pub(crate) fn push_integer_record_at(
     turn: i64,
     decision: bool,
 ) {
-    let notice = engine::player_notice();
+    let notice = st.game.notice();
     let shop = st.borg.goal.shop;
     let ware = st.borg.goal.ware;
     let item = st.borg.goal.item;
@@ -486,12 +486,12 @@ pub(crate) fn push_integer_record_at(
     out.push_str(",\"gold\":");
     push_num(out, st.borg.tr(BI_GOLD));
     out.push_str(",\"race\":");
-    push_num(out, engine::race_ridx());
+    push_num(out, st.game.race().ridx);
     out.push_str(",\"class\":");
     /* The absent value is -1, like every other absent value in the record. */
     push_num(
         out,
-        engine::class_cidx_if_set().map(i64::from).unwrap_or(-1),
+        st.game.class.map(i64::from).unwrap_or(-1),
     );
     /* The whole trait vector, sparsely: the record carries what the
      * usefulness function reads, not what the town strategy reads today. */
@@ -614,7 +614,7 @@ pub(crate) fn push_integer_record_at(
 
 /// Record one town visit: the state, the shop stock, and the decision the
 /// current policy took with the Borg's own reason for it.
-pub fn dump_town_visit(st: &mut BorgState) {
+pub fn dump_town_visit(st: &BorgState) {
     let descriptive = dump_file();
     let integers = integers_file();
     if descriptive.is_none() && integers.is_none() {
@@ -694,7 +694,7 @@ pub fn dump_town_visit(st: &mut BorgState) {
             out.push_str("{\"shop\":");
             push_num(&mut out, shop);
             out.push_str(",\"name\":");
-            push_str(&mut out, &engine::store_feat_name(shop));
+            push_str(&mut out, &crate::knowledge::store_feat_name(shop));
             out.push_str(",\"wares\":[");
             let mut first_ware = true;
             for (slot, item) in stock.ware.iter().enumerate() {
@@ -723,7 +723,7 @@ pub fn dump_town_visit(st: &mut BorgState) {
         push_num(&mut out, shop);
         out.push_str(",\"shop_name\":");
         if shop >= 0 && usize::from(shop as u16) < st.store.shops.len() {
-            push_str(&mut out, &engine::store_feat_name(shop as usize));
+            push_str(&mut out, &crate::knowledge::store_feat_name(shop as usize));
         } else {
             push_str(&mut out, b"");
         }
@@ -770,7 +770,7 @@ pub fn dump_town_visit(st: &mut BorgState) {
 }
 
 /// Record a purchase that was actually carried out.
-pub fn dump_purchase(st: &mut BorgState, shop: i32, item: &borg_item) {
+pub fn dump_purchase(st: &BorgState, shop: i32, item: &borg_item) {
     let descriptive = dump_file();
     let integers = integers_file();
     if descriptive.is_none() && integers.is_none() {
@@ -788,7 +788,7 @@ pub fn dump_purchase(st: &mut BorgState, shop: i32, item: &borg_item) {
         push_num(&mut out, shop);
         out.push_str(",\"shop_name\":");
         if shop >= 0 && usize::from(shop as u16) < st.store.shops.len() {
-            push_str(&mut out, &engine::store_feat_name(shop as usize));
+            push_str(&mut out, &crate::knowledge::store_feat_name(shop as usize));
         } else {
             push_str(&mut out, b"");
         }

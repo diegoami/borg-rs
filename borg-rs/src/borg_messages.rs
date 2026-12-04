@@ -25,7 +25,8 @@
 //! buffer with `strnfmt` the same truncation is applied (`strnfmt_s`).
 
 use crate::borg::BorgTemp;
-use crate::borg_io::{borg_flush, borg_keypress, borg_note, borg_note_bytes, borg_what_text, ESCAPE};
+use crate::borg_execute::{borg_execute, Command};
+use crate::borg_io::{borg_flush, borg_note, borg_note_bytes, borg_what_text};
 use crate::borg_messages_react::{borg_react, borg_react_prompted};
 use crate::borg_util::borg_trim;
 use crate::borg_headers::borg_h::BORG_VERBOSE;
@@ -340,8 +341,8 @@ fn patterns(t: &Option<Vec<ReadMessage>>) -> impl Iterator<Item = &ReadMessage> 
 // Reading the screen
 
 /// `(Term->wid - 1) / tile_width`: the width of the message line.
-fn message_line_width() -> i32 {
-    let g = engine::term_geometry();
+fn message_line_width(game: &crate::game_view::GameView) -> i32 {
+    let g = game.term();
     (g.wid - 1) / g.tile_width
 }
 
@@ -355,7 +356,7 @@ pub fn borg_get_messages(st: &mut BorgState, key: &mut keypress, cursor: loc) ->
     let mut t_a: u8 = 0;
 
     // get everything on the message line
-    borg_what_text(0, 0, message_line_width(), &mut t_a, &mut buffer);
+    borg_what_text(0, 0, message_line_width(&st.game), &mut t_a, &mut buffer);
 
     // Trim whitespace
     let off = borg_trim(&mut buffer);
@@ -402,7 +403,7 @@ pub fn borg_get_messages(st: &mut BorgState, key: &mut keypress, cursor: loc) ->
         && suffix(cstr(&buffer), b" -more-")
     {
         if st.cfg(BORG_VERBOSE) != 0 {
-            borg_note(st, "# message with -more-");
+            borg_note(&st.log, "# message with -more-");
         }
 
         // Get the message
@@ -413,7 +414,7 @@ pub fn borg_get_messages(st: &mut BorgState, key: &mut keypress, cursor: loc) ->
         }
         // Clear the message
         if st.cfg(BORG_VERBOSE) != 0 {
-            borg_note(st, "clearing -more-");
+            borg_note(&st.log, "clearing -more-");
         }
         key.code = u32::from(b' ');
         return true;
@@ -424,10 +425,10 @@ pub fn borg_get_messages(st: &mut BorgState, key: &mut keypress, cursor: loc) ->
     // And the game wants a command
     if borg_prompt && engine::inkey_flag() {
         if st.cfg(BORG_VERBOSE) != 0 {
-            borg_note(st, "# parse normal message");
+            borg_note(&st.log, "# parse normal message");
         }
         // Get the message(s)
-        if 0 == borg_what_text(0, 0, message_line_width(), &mut t_a, &mut buffer) {
+        if 0 == borg_what_text(0, 0, message_line_width(&st.game), &mut t_a, &mut buffer) {
             let mut k = cstr(&buffer).len();
 
             // Strip trailing spaces
@@ -469,7 +470,7 @@ fn rebuild_glyphs(st: &mut BorgState) {
     // Check for glyphs under player -- Cheat.  The position may still be on
     // the previous level when this is parsed just after a level change.
     let c = st.borg.c;
-    if engine::square_in_bounds(c.x, c.y) && engine::square_iswarded(c.x, c.y) {
+    if st.game.in_bounds(c.x, c.y) && engine::square_iswarded(c.x, c.y) {
         let t = &mut st.glyph.track;
         t.x[t.num as usize] = c.x;
         t.y[t.num as usize] = c.y;
@@ -573,7 +574,7 @@ fn set_temp(st: &mut BorgState, msg: &[u8], effects: &[TempEffect]) -> bool {
 
 /// `INVEN_WIELD` (`z_info->pack_size`)
 fn inven_wield() -> usize {
-    usize::from(engine::z_info().pack_size)
+    usize::from(crate::knowledge::z_info().pack_size)
 }
 
 /// Parse one message (`borg_parse_aux`).
@@ -621,14 +622,14 @@ fn borg_parse_aux(st: &mut BorgState, msg: &[u8], len: i32) {
         let mut note = b"# Parse Msg bite <".to_vec();
         note.extend_from_slice(fmt_arg(msg));
         note.push(b'>');
-        borg_note_bytes(st, &note);
+        borg_note_bytes(&st.log, &note);
     }
 
     // Notice death
     if prefix(msg, b"You die.") {
         // Abort (unless cheating)
         if !(engine::player_wizard()
-            || engine::player_opt(OPT_cheat_live)
+            || st.game.opt(OPT_cheat_live)
             || st.borg.status.cheat_death)
         {
             // Abort
@@ -649,7 +650,7 @@ fn borg_parse_aux(st: &mut BorgState, msg: &[u8], len: i32) {
     // Notice "failure"
     if prefix(msg, b"You failed ") {
         // Store the keypress
-        borg_note(st, "# Normal failure.");
+        borg_note(&st.log, "# Normal failure.");
 
         // Set the failure flag
         st.update.failure = true;
@@ -718,17 +719,17 @@ fn borg_parse_aux(st: &mut BorgState, msg: &[u8], len: i32) {
     }
 
     if streq(msg, b"You have been knocked out.") {
-        borg_note(st, "Ignoring Messages While KO'd");
+        borg_note(&st.log, "Ignoring Messages While KO'd");
         st.borg.dont_react = true;
     }
     if streq(msg, b"You are paralyzed") {
-        borg_note(st, "Ignoring Messages While Paralyzed");
+        borg_note(&st.log, "Ignoring Messages While Paralyzed");
         st.borg.dont_react = true;
     }
 
     // Hallucination -- Open
     if streq(msg, b"You feel drugged!") {
-        borg_note(st, "# Hallucinating.  Special control of wanks.");
+        borg_note(&st.log, "# Hallucinating.  Special control of wanks.");
         st.borg.trait_[BI_ISIMAGE as usize] = 1;
     }
 
@@ -739,7 +740,7 @@ fn borg_parse_aux(st: &mut BorgState, msg: &[u8], len: i32) {
 
     // Hallucination -- Close
     if streq(msg, b"You can see clearly again.") {
-        borg_note(st, "# Hallucination ended.  Normal control of wanks.");
+        borg_note(&st.log, "# Hallucination ended.  Normal control of wanks.");
         st.borg.trait_[BI_ISIMAGE as usize] = 0;
     }
 
@@ -810,7 +811,7 @@ fn borg_parse_aux(st: &mut BorgState, msg: &[u8], len: i32) {
             set_ag_feat(st, FEAT_BROKEN);
 
             // Clear goals
-            st.borg.goal.type_0 = 0;
+            st.borg.goal.forget();
         }
         return;
     }
@@ -823,7 +824,7 @@ fn borg_parse_aux(st: &mut BorgState, msg: &[u8], len: i32) {
             set_ag_feat(st, FEAT_PERM);
 
             // Clear goals
-            st.borg.goal.type_0 = 0;
+            st.borg.goal.forget();
         }
 
         return;
@@ -840,7 +841,7 @@ fn borg_parse_aux(st: &mut BorgState, msg: &[u8], len: i32) {
             set_ag_feat(st, FEAT_GRANITE);
 
             // Clear goals
-            st.borg.goal.type_0 = 0;
+            st.borg.goal.forget();
         }
 
         return;
@@ -851,11 +852,11 @@ fn borg_parse_aux(st: &mut BorgState, msg: &[u8], len: i32) {
         if ag_feat(st) == FEAT_MAGMA_K as i32 {
             // Process magma veins with treasure
             set_ag_feat(st, FEAT_QUARTZ_K);
-            st.borg.goal.type_0 = 0;
+            st.borg.goal.forget();
         } else if ag_feat(st) == FEAT_MAGMA as i32 {
             // Process magma veins
             set_ag_feat(st, FEAT_QUARTZ);
-            st.borg.goal.type_0 = 0;
+            st.borg.goal.forget();
         }
 
         return;
@@ -866,11 +867,11 @@ fn borg_parse_aux(st: &mut BorgState, msg: &[u8], len: i32) {
         if ag_feat(st) == FEAT_QUARTZ_K as i32 {
             // Process quartz veins with treasure
             set_ag_feat(st, FEAT_MAGMA_K);
-            st.borg.goal.type_0 = 0;
+            st.borg.goal.forget();
         } else if ag_feat(st) == FEAT_QUARTZ as i32 {
             // Process quartz veins
             set_ag_feat(st, FEAT_MAGMA);
-            st.borg.goal.type_0 = 0;
+            st.borg.goal.forget();
         }
 
         return;
@@ -893,7 +894,7 @@ fn borg_parse_aux(st: &mut BorgState, msg: &[u8], len: i32) {
         // Initiate recall
         // Guess how long it will take to lift off
         // Guess. game turns x 1000 ( 15+rand(20))
-        st.borg.goal.recalling = 15000 + 5000;
+        st.borg.goal.recall_in(15000 + 5000);
         return;
     }
 
@@ -901,7 +902,7 @@ fn borg_parse_aux(st: &mut BorgState, msg: &[u8], len: i32) {
     if prefix(msg, b"The air around you starts ") {
         // Initiate descent
         // Guess. game turns x 1000 ( 3+rand(4))
-        st.borg.goal.descending = 3000 + 2000;
+        st.borg.goal.descend_in(3000 + 2000);
         return;
     }
 
@@ -913,7 +914,7 @@ fn borg_parse_aux(st: &mut BorgState, msg: &[u8], len: i32) {
         borg_flush(st);
 
         // Recall complete
-        st.borg.goal.recalling = 0;
+        st.borg.goal.recall_in(0);
         return;
     }
 
@@ -923,19 +924,19 @@ fn borg_parse_aux(st: &mut BorgState, msg: &[u8], len: i32) {
         borg_flush(st);
 
         // Recall complete
-        st.borg.goal.descending = 0;
+        st.borg.goal.descend_in(0);
         return;
     }
 
     // Word of Recall -- Cancelled
     if prefix(msg, b"A tension leaves ") {
-        st.borg.goal.recalling = 0;
+        st.borg.goal.recall_in(0);
         return;
     }
 
     // Deep Descent -- Cancelled (only happens on death)
     if prefix(msg, b"The air around you stops ") {
-        st.borg.goal.descending = 0;
+        st.borg.goal.descend_in(0);
         return;
     }
 
@@ -965,7 +966,7 @@ fn borg_parse_aux(st: &mut BorgState, msg: &[u8], len: i32) {
     if prefix(msg, b"There is a wall ") && st.borg.tr(BI_ISCONFUSED) == 0 {
         st.borg.status.redraw = true;
         st.borg.status.need_alter = true;
-        st.borg.goal.type_0 = 0;
+        st.borg.goal.forget();
         return;
     }
 
@@ -976,7 +977,7 @@ fn borg_parse_aux(st: &mut BorgState, msg: &[u8], len: i32) {
     {
         st.borg.status.redraw = true;
         st.borg.status.need_alter = true;
-        st.borg.goal.type_0 = 0;
+        st.borg.goal.forget();
         return;
     }
 
@@ -986,7 +987,7 @@ fn borg_parse_aux(st: &mut BorgState, msg: &[u8], len: i32) {
         delete_kills_near(st, false, 4);
 
         st.borg.status.no_alter = true;
-        st.borg.goal.type_0 = 0;
+        st.borg.goal.forget();
         return;
     }
 
@@ -1008,22 +1009,22 @@ fn borg_parse_aux(st: &mut BorgState, msg: &[u8], len: i32) {
 
         st.borg.status.no_alter = true;
         // Clear goals
-        st.borg.goal.type_0 = 0;
+        st.borg.goal.forget();
         return;
     }
 
     // Hack to protect against clock overflows and errors
     if prefix(msg, b"Illegal ") {
-        borg_keypress(st, ESCAPE);
-        borg_keypress(st, ESCAPE);
+        borg_execute(st, Command::Escape);
+        borg_execute(st, Command::Escape);
         st.borg.antibounce_count = (i32::from(st.borg.antibounce_count) + 100) as i16;
         return;
     }
 
     // Hack to protect against clock overflows and errors
     if prefix(msg, b"You have nothing to identify") {
-        borg_keypress(st, ESCAPE);
-        borg_keypress(st, ESCAPE);
+        borg_execute(st, Command::Escape);
+        borg_execute(st, Command::Escape);
         st.borg.antibounce_count = (i32::from(st.borg.antibounce_count) + 100) as i16;
 
         // ID all items (equipment, INVEN_WIELD ..= INVEN_FEET)
@@ -1048,8 +1049,8 @@ fn borg_parse_aux(st: &mut BorgState, msg: &[u8], len: i32) {
         // ID item (equipment, INVEN_LIGHT)
         st.items.items[inven_wield() + 5].ident = true;
 
-        borg_keypress(st, ESCAPE);
-        borg_keypress(st, ESCAPE);
+        borg_execute(st, Command::Escape);
+        borg_execute(st, Command::Escape);
         st.borg.antibounce_count = (i32::from(st.borg.antibounce_count) + 100) as i16;
     }
 
@@ -1076,7 +1077,7 @@ fn borg_parse_aux(st: &mut BorgState, msg: &[u8], len: i32) {
 
         // Track the newly discovered glyph
         if i == i32::from(t.num) && i < i32::from(t.size) {
-            borg_note(st, "# Noting the creation of a glyph.");
+            borg_note(&st.log, "# Noting the creation of a glyph.");
             let t = &mut st.glyph.track;
             t.x[i as usize] = c.x;
             t.y[i as usize] = c.y;
@@ -1106,7 +1107,7 @@ fn borg_parse_aux(st: &mut BorgState, msg: &[u8], len: i32) {
         }
 
         // note it
-        borg_note(st, "# Removing the Glyph under me, placing with broken door.");
+        borg_note(&st.log, "# Removing the Glyph under me, placing with broken door.");
 
         // mark that we are not on a clear spot.  The borg ignores
         // broken doors and this will keep him from casting it again.
@@ -1120,7 +1121,7 @@ fn borg_parse_aux(st: &mut BorgState, msg: &[u8], len: i32) {
             let c = st.borg.c;
             for y in c.y - 1..=c.y + 1 {
                 for x in c.x - 1..=c.x + 1 {
-                    if engine::square_in_bounds(x, y) {
+                    if st.game.in_bounds(x, y) {
                         let grid = st.cave.grid_mut(x, y);
                         if grid.feat == FEAT_RUBBLE as u8 {
                             grid.feat = FEAT_BROKEN as u8;
@@ -1166,7 +1167,7 @@ fn borg_parse_aux(st: &mut BorgState, msg: &[u8], len: i32) {
         // The lunal mode is removed (borg-rs#60). The note is kept because
         // it is in the C oracle's message log for every such spell, and the
         // default-config parity compares messages.log byte for byte.
-        borg_note(st, "# Disconnecting Lunal Mode due to monster spell.");
+        borg_note(&st.log, "# Disconnecting Lunal Mode due to monster spell.");
     }
 
     // Feelings about the level
@@ -1330,7 +1331,7 @@ pub fn borg_parse(st: &mut BorgState, msg: Option<&[u8]>) {
             let mut note = b"# Parsing msg <".to_vec();
             note.extend_from_slice(fmt_arg(m));
             note.push(b'>');
-            borg_note_bytes(st, &note);
+            borg_note_bytes(&st.log, &note);
         }
     }
 
@@ -1549,7 +1550,7 @@ fn borg_get_parsed_pain(pain: &[u8], do_plural: bool) -> Vec<u8> {
         Plural,
     }
     // Room for the leading space, the text and the terminator
-    let buflen = pain.len() + 2;
+    let buflen = pain.len() + if cfg!(feature = "vanilla-angband") { 1 } else { 2 };
     let mut buf = vec![b' '];
     let mut state = Parse::Normal;
 
@@ -1588,7 +1589,7 @@ fn borg_insert_pain(list: &mut Vec<Vec<u8>>, pain: &[u8]) {
 fn borg_init_pain_messages(st: &mut BorgState) {
     let mut list = Vec::new();
 
-    for idx in 0..usize::from(engine::z_info().mp_max) {
+    for idx in 0..usize::from(crate::knowledge::z_info().mp_max) {
         for m in engine::pain_texts(idx) {
             let Some(m) = m else { break };
             borg_insert_pain(&mut list, &m);
@@ -1717,7 +1718,12 @@ mod tests {
         assert_eq!(borg_get_parsed_pain(b"die[s].", true), b" die.");
         // no brackets: the whole text is kept (better-borg-c milestone7
         // patch 0071; before it the last character was cut)
-        assert_eq!(borg_get_parsed_pain(b"can move again.", false), b" can move again.");
+        let uninflected: &[u8] = if cfg!(feature = "vanilla-angband") {
+            b" can move again"
+        } else {
+            b" can move again."
+        };
+        assert_eq!(borg_get_parsed_pain(b"can move again.", false), uninflected);
         assert_eq!(
             borg_get_parsed_pain(b"You hear [a|several] scream[|s] of agony!", true),
             b" You hear several screams of agony!"

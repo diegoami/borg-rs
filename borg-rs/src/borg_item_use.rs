@@ -15,13 +15,14 @@
 //!    and not for profit purposes provided that this copyright and statement
 //!    are included in all such copies.  Other copyrights may also apply.
 
+use crate::borg_danger::Me;
 use crate::borg::BorgTime;
-use crate::borg_inventory::borg_slot;
-use crate::borg_io::{borg_keypress, borg_note_bytes, ESCAPE};
+use crate::borg_inventory::{borg_slot, borg_slot_as};
+use crate::borg_execute::{borg_execute, Command};
+use crate::borg_io::borg_note_bytes;
 use crate::borg_item::inven_wield;
 use crate::borg_item_analyze::borg_obj_has_effect;
 use crate::borg_magic::{borg_spell, borg_spell_fail, borg_spell_okay_fail};
-use crate::engine;
 use crate::borg_headers::borg_item_h::borg_item;
 use crate::borg_headers::borg_magic_h::{
     HERBAL_CURING, RECHARGING, REMEMBRANCE, REMOVE_HUNGER, REVITALIZE, UNHOLY_REPRIEVE,
@@ -35,7 +36,6 @@ use crate::headers::list_effects_h::EF_NOURISH;
 use crate::headers::list_tvals_h::{
     TV_DRAG_ARMOR, TV_FOOD, TV_MUSHROOM, TV_POTION, TV_RING, TV_ROD, TV_SCROLL, TV_STAFF, TV_WAND,
 };
-use crate::headers::ui_event_h::keycode_t;
 use crate::state::BorgState;
 
 /// borg-item-use.c function statics.
@@ -45,45 +45,39 @@ pub struct ItemUseState {
     pub when_last_quaff: BorgTime,
 }
 
-/// `all_letters_nohjkl[i]` as a key (a C `char`, sign-extended to
-/// `keycode_t`).
-fn letter(i: i32) -> keycode_t {
-    engine::all_letters_nohjkl(i) as i8 as keycode_t
-}
-
-/// A key for a character literal.
-fn key(c: u8) -> keycode_t {
-    keycode_t::from(c)
-}
-
 /// The item description up to its NUL (`%s` of `item->desc`).
 fn desc(item: &borg_item) -> Vec<u8> {
     item.desc.iter().take_while(|&&c| c != 0).map(|&c| c as u8).collect()
 }
 
 /// `borg_note(format("<pre>%s<post>", item->desc))`.
-fn note_desc(st: &mut BorgState, pre: &[u8], item_idx: usize, post: &[u8]) {
+fn note_desc(st: &BorgState, pre: &[u8], item_idx: usize, post: &[u8]) {
     let mut note = pre.to_vec();
     note.extend_from_slice(&desc(&st.items.items[item_idx]));
     note.extend_from_slice(post);
-    borg_note_bytes(st, &note);
+    borg_note_bytes(&st.log, &note);
 }
 
 /// `borg.goal.shop = borg.goal.ware = borg.goal.item = -1;`
 fn clear_shop_goals(st: &mut BorgState) {
-    st.borg.goal.item = -1;
-    st.borg.goal.ware = st.borg.goal.item;
-    st.borg.goal.shop = st.borg.goal.ware;
+    st.borg.goal.choose_item(-1);
+    st.borg.goal.choose_ware(st.borg.goal.item);
+    st.borg.goal.visit_shop(st.borg.goal.ware);
 }
 
 /// `skill = BI_DEV`, cut by confusion: the device skill used for the
 /// fail checks.
 fn device_skill(st: &BorgState) -> i32 {
+    device_skill_as(st, &Me::of(st))
+}
+
+/// `device_skill` reading the Borg's own records from `me` (Track O, O4).
+fn device_skill_as(_st: &BorgState, me: &Me) -> i32 {
     /* Base chance of success */
-    let mut skill = st.borg.tr(BI_DEV);
+    let mut skill = me.borg.tr(BI_DEV);
 
     /* Confusion hurts skill */
-    if st.borg.tr(BI_ISCONFUSED) != 0 {
+    if me.borg.tr(BI_ISCONFUSED) != 0 {
         skill = skill * 75 / 100;
     }
     skill
@@ -102,7 +96,7 @@ fn last_unaware(st: &BorgState, tval_ok: impl Fn(u32) -> bool) -> i32 {
     let mut n = -1;
 
     /* Scan the pack */
-    for i in 0..i32::from(engine::z_info().pack_size) {
+    for i in 0..i32::from(crate::knowledge::z_info().pack_size) {
         let item = &st.items.items[i as usize];
 
         /* Skip empty items */
@@ -133,7 +127,7 @@ fn last_unaware(st: &BorgState, tval_ok: impl Fn(u32) -> bool) -> i32 {
 ///   3) if we are burning through them fast we should probably teleport out
 ///      of the fight.
 ///   4) When it is the only/best way out of danger, drink away
-pub fn borg_quaff_crit(st: &mut BorgState, no_check: bool) -> bool {
+pub fn borg_quaff_crit(st: &mut BorgState, no_check: bool, rng: &mut dyn crate::rng::Draw) -> bool {
     if no_check {
         if borg_quaff_potion(st, st.item_val.sv_potion_cure_critical) {
             st.item_use.when_last_quaff = st.borg.time.now;
@@ -145,7 +139,12 @@ pub fn borg_quaff_crit(st: &mut BorgState, no_check: bool) -> bool {
     /* Avoid drinking CCW twice in a row. */
     let last = st.item_use.when_last_quaff;
     let elapsed = st.borg.time.now - last;
-    if last != 0 && elapsed <= 4 && elapsed > 0 && (engine::randint0(100) + 1 < 75) {
+    let ration = if cfg!(feature = "vanilla-angband") {
+        elapsed > 4
+    } else {
+        last != 0 && (1..=4).contains(&elapsed)
+    };
+    if ration && rng.randint0(100) + 1 < 75 {
         return false;
     }
 
@@ -178,8 +177,7 @@ pub fn borg_quaff_potion(st: &mut BorgState, sval: i32) -> bool {
     crate::borg_object_log::log_use(st, "quaff", &st.items.items[i as usize]);
 
     /* Perform the action */
-    borg_keypress(st, key(b'q'));
-    borg_keypress(st, letter(i));
+    borg_execute(st, Command::Quaff(i));
 
     /* Clear "shop" goals. Inventory changed so goals need to be redone. */
     clear_shop_goals(st);
@@ -204,8 +202,7 @@ pub fn borg_quaff_unknown(st: &mut BorgState) -> bool {
     crate::borg_object_log::log_use(st, "quaff", &st.items.items[n as usize]);
 
     /* Perform the action */
-    borg_keypress(st, key(b'q'));
-    borg_keypress(st, letter(n));
+    borg_execute(st, Command::Quaff(n));
 
     /* Clear "shop" goals. Inventory changed so goals need to be redone. */
     clear_shop_goals(st);
@@ -219,7 +216,7 @@ pub fn borg_quaff_unknown(st: &mut BorgState) -> bool {
 /// Attempt to read the given scroll (by sval).
 pub fn borg_read_scroll(st: &mut BorgState, sval: i32) -> bool {
     /* Dark */
-    if engine::no_light() {
+    if st.game.no_light() {
         return false;
     }
 
@@ -246,10 +243,9 @@ pub fn borg_read_scroll(st: &mut BorgState, sval: i32) -> bool {
     crate::borg_object_log::log_use(st, "read", &st.items.items[i as usize]);
 
     /* Perform the action */
-    borg_keypress(st, ESCAPE);
-    borg_keypress(st, ESCAPE);
-    borg_keypress(st, key(b'r'));
-    borg_keypress(st, letter(i));
+    borg_execute(st, Command::Escape);
+    borg_execute(st, Command::Escape);
+    borg_execute(st, Command::Read(i));
 
     /* Clear "shop" goals */
     clear_shop_goals(st);
@@ -268,7 +264,7 @@ pub fn borg_read_unknown(st: &mut BorgState) -> bool {
     }
 
     /* Dark */
-    if engine::no_light() {
+    if st.game.no_light() {
         return false;
     }
 
@@ -284,11 +280,10 @@ pub fn borg_read_unknown(st: &mut BorgState) -> bool {
     crate::borg_object_log::log_use(st, "read", &st.items.items[n as usize]);
 
     /* Perform the action */
-    borg_keypress(st, key(b'r'));
-    borg_keypress(st, letter(n));
+    borg_execute(st, Command::Read(n));
 
     /* In case it is ID scroll, ESCAPE out. */
-    borg_keypress(st, ESCAPE);
+    borg_execute(st, Command::Escape);
 
     /* Clear "shop" goals */
     clear_shop_goals(st);
@@ -313,8 +308,7 @@ pub fn borg_eat(st: &mut BorgState, tval: i32, sval: i32) -> bool {
     note_desc(st, b"# Eating ", i as usize, b".");
 
     /* Perform the action */
-    borg_keypress(st, key(b'E'));
-    borg_keypress(st, letter(i));
+    borg_execute(st, Command::Eat(i));
 
     /* Clear "shop" goals */
     clear_shop_goals(st);
@@ -336,8 +330,7 @@ pub fn borg_eat_unknown(st: &mut BorgState) -> bool {
     note_desc(st, b"# Eating unknown mushroom ", n as usize, b".");
 
     /* Perform the action */
-    borg_keypress(st, key(b'E'));
-    borg_keypress(st, letter(n));
+    borg_execute(st, Command::Eat(n));
 
     /* Clear "shop" goals */
     clear_shop_goals(st);
@@ -350,7 +343,7 @@ pub fn borg_eat_unknown(st: &mut BorgState) -> bool {
 
 /// Prevent starvation by any means possible.
 pub fn borg_eat_food_any(st: &mut BorgState) -> bool {
-    let pack_size = usize::from(engine::z_info().pack_size);
+    let pack_size = usize::from(crate::knowledge::z_info().pack_size);
 
     /* Scan the inventory for "normal" food */
     for i in 0..pack_size {
@@ -446,7 +439,7 @@ pub fn borg_eat_food_any(st: &mut BorgState) -> bool {
 }
 
 /// Checks rod (by sval) and make a fail check on it.
-pub fn borg_equips_rod(st: &mut BorgState, sval: i32) -> bool {
+pub fn borg_equips_rod(st: &BorgState, sval: i32) -> bool {
     /* Look for that staff */
     let i = borg_slot(st, TV_ROD as i32, sval);
 
@@ -479,7 +472,7 @@ pub fn borg_equips_rod(st: &mut BorgState, sval: i32) -> bool {
 }
 
 /// Attempt to zap the given (charged) rod (by sval).
-pub fn borg_zap_rod(st: &mut BorgState, sval: i32) -> bool {
+pub fn borg_zap_rod(st: &BorgState, sval: i32) -> bool {
     /* Look for that rod */
     let i = borg_slot(st, TV_ROD as i32, sval);
 
@@ -514,15 +507,14 @@ pub fn borg_zap_rod(st: &mut BorgState, sval: i32) -> bool {
     crate::borg_object_log::log_use(st, "zap", &st.items.items[i as usize]);
 
     /* Perform the action */
-    borg_keypress(st, key(b'z'));
-    borg_keypress(st, letter(i));
+    borg_execute(st, Command::Zap(i));
 
     /* Success */
     true
 }
 
 /// Attempt to use the given (charged) staff (by sval).
-pub fn borg_use_staff(st: &mut BorgState, sval: i32) -> bool {
+pub fn borg_use_staff(st: &BorgState, sval: i32) -> bool {
     /* Look for that staff */
     let i = borg_slot(st, TV_STAFF as i32, sval);
 
@@ -543,8 +535,7 @@ pub fn borg_use_staff(st: &mut BorgState, sval: i32) -> bool {
     crate::borg_object_log::log_use(st, "use", &st.items.items[i as usize]);
 
     /* Perform the action */
-    borg_keypress(st, key(b'u'));
-    borg_keypress(st, letter(i));
+    borg_execute(st, Command::Use(i));
 
     /* Success */
     true
@@ -566,11 +557,10 @@ pub fn borg_use_unknown(st: &mut BorgState) -> bool {
     crate::borg_object_log::log_use(st, "use", &st.items.items[n as usize]);
 
     /* Perform the action */
-    borg_keypress(st, key(b'u'));
-    borg_keypress(st, letter(n));
+    borg_execute(st, Command::Use(n));
 
     /* In case it is ID staff, ESCAPE out. */
-    borg_keypress(st, ESCAPE);
+    borg_execute(st, Command::Escape);
 
     st.borg.trying_unknown = true;
 
@@ -580,7 +570,7 @@ pub fn borg_use_unknown(st: &mut BorgState) -> bool {
 
 /// Attempt to use the given (charged) staff (by sval) and make a fail
 /// check on it.
-pub fn borg_use_staff_fail(st: &mut BorgState, sval: i32) -> bool {
+pub fn borg_use_staff_fail(st: &BorgState, sval: i32) -> bool {
     /* Look for that staff */
     let i = borg_slot(st, TV_STAFF as i32, sval);
 
@@ -625,15 +615,14 @@ pub fn borg_use_staff_fail(st: &mut BorgState, sval: i32) -> bool {
     crate::borg_object_log::log_use(st, "use", &st.items.items[i as usize]);
 
     /* Perform the action */
-    borg_keypress(st, key(b'u'));
-    borg_keypress(st, letter(i));
+    borg_execute(st, Command::Use(i));
 
     /* Success */
     true
 }
 
 /// Checks staff (by sval) and make a fail check on it.
-pub fn borg_equips_staff_fail(st: &mut BorgState, sval: i32) -> bool {
+pub fn borg_equips_staff_fail(st: &BorgState, sval: i32) -> bool {
     /* Look for that staff */
     let i = borg_slot(st, TV_STAFF as i32, sval);
 
@@ -684,7 +673,7 @@ pub fn borg_equips_staff_fail(st: &mut BorgState, sval: i32) -> bool {
 }
 
 /// Attempt to aim the given (charged) wand (by sval).
-pub fn borg_aim_wand(st: &mut BorgState, sval: i32) -> bool {
+pub fn borg_aim_wand(st: &BorgState, sval: i32) -> bool {
     /* Look for that wand */
     let i = borg_slot(st, TV_WAND as i32, sval);
 
@@ -705,8 +694,7 @@ pub fn borg_aim_wand(st: &mut BorgState, sval: i32) -> bool {
     crate::borg_object_log::log_use(st, "aim", &st.items.items[i as usize]);
 
     /* Perform the action */
-    borg_keypress(st, key(b'a'));
-    borg_keypress(st, letter(i));
+    borg_execute(st, Command::Aim(i));
 
     /* Success */
     true
@@ -734,9 +722,14 @@ fn inven_total() -> i32 {
 
 /// Check and see if borg is wielding a ring and if he will pass a fail
 /// check.
-pub fn borg_equips_ring(st: &mut BorgState, ring_sval: i32) -> bool {
+pub fn borg_equips_ring(st: &BorgState, ring_sval: i32) -> bool {
+    borg_equips_ring_as(st, &Me::of(st), ring_sval)
+}
+
+/// `borg_equips_ring` reading the Borg's own records from `me` (Track O, O4).
+pub fn borg_equips_ring_as(st: &BorgState, me: &Me, ring_sval: i32) -> bool {
     for i in inven_right()..=inven_left() {
-        let item = &st.items.items[i as usize];
+        let item = &me.items[i as usize];
 
         if item.iqty == 0 || !item.aware {
             continue;
@@ -766,7 +759,7 @@ pub fn borg_equips_ring(st: &mut BorgState, ring_sval: i32) -> bool {
         let lev = i32::from(item.level);
 
         /* Base chance of success, confusion hurts skill */
-        let skill = device_skill(st);
+        let skill = device_skill_as(st, me);
 
         /* High level objects are harder */
         let fail = device_fail(skill, lev);
@@ -784,7 +777,7 @@ pub fn borg_equips_ring(st: &mut BorgState, ring_sval: i32) -> bool {
 }
 
 /// Attempt to use the given ring.
-pub fn borg_activate_ring(st: &mut BorgState, ring_sval: i32) -> bool {
+pub fn borg_activate_ring(st: &BorgState, ring_sval: i32) -> bool {
     /* Check the equipment */
     for i in inven_right()..=inven_left() {
         let item = &st.items.items[i as usize];
@@ -819,8 +812,7 @@ pub fn borg_activate_ring(st: &mut BorgState, ring_sval: i32) -> bool {
         crate::borg_object_log::log_use(st, "activate", &st.items.items[i as usize]);
 
         /* Perform the action */
-        borg_keypress(st, key(b'A'));
-        borg_keypress(st, letter(i - inven_wield()));
+        borg_execute(st, Command::Activate(i));
 
         /* Success */
         return true;
@@ -859,7 +851,7 @@ fn dragon_ready(item: &borg_item, drag_sval: i32) -> bool {
 
 /// Check and see if borg is wielding a dragon armor and if he will pass a
 /// fail check.
-pub fn borg_equips_dragon(st: &mut BorgState, drag_sval: i32) -> bool {
+pub fn borg_equips_dragon(st: &BorgState, drag_sval: i32) -> bool {
     /* Check the equipment */
     let item = &st.items.items[inven_body() as usize];
 
@@ -903,7 +895,7 @@ pub fn borg_equips_dragon(st: &mut BorgState, drag_sval: i32) -> bool {
 }
 
 /// Attempt to use the given dragon armour.
-pub fn borg_activate_dragon(st: &mut BorgState, drag_sval: i32) -> bool {
+pub fn borg_activate_dragon(st: &BorgState, drag_sval: i32) -> bool {
     /* Check the equipment */
     let body = inven_body();
     if !dragon_ready(&st.items.items[body as usize], drag_sval) {
@@ -917,15 +909,14 @@ pub fn borg_activate_dragon(st: &mut BorgState, drag_sval: i32) -> bool {
     crate::borg_object_log::log_use(st, "activate", &st.items.items[body as usize]);
 
     /* Perform the action */
-    borg_keypress(st, key(b'A'));
-    borg_keypress(st, letter(body - inven_wield()));
+    borg_execute(st, Command::Activate(body));
 
     /* Success */
     true
 }
 
 /// Attempt to use the given artifact.
-pub fn borg_activate_item(st: &mut BorgState, activation: i32) -> bool {
+pub fn borg_activate_item(st: &BorgState, activation: i32) -> bool {
     /* a quick check of the array */
     if st.borg.activation[activation as usize] == 0 {
         return false;
@@ -956,8 +947,7 @@ pub fn borg_activate_item(st: &mut BorgState, activation: i32) -> bool {
         crate::borg_object_log::log_use(st, "activate", &st.items.items[i as usize]);
 
         /* Perform the action */
-        borg_keypress(st, key(b'A'));
-        borg_keypress(st, letter(i - inven_wield()));
+        borg_execute(st, Command::Activate(i));
 
         /* Success */
         return true;
@@ -968,9 +958,14 @@ pub fn borg_activate_item(st: &mut BorgState, activation: i32) -> bool {
 }
 
 /// Check and see if borg is wielding an item with this activation.
-pub fn borg_equips_item(st: &mut BorgState, activation: i32, check_charge: bool) -> bool {
+pub fn borg_equips_item(st: &BorgState, activation: i32, check_charge: bool) -> bool {
+    borg_equips_item_as(st, &Me::of(st), activation, check_charge)
+}
+
+/// `borg_equips_item` reading the Borg's own records from `me` (Track O, O4).
+pub fn borg_equips_item_as(_st: &BorgState, me: &Me, activation: i32, check_charge: bool) -> bool {
     /* a quick check of the array */
-    if st.borg.activation[activation as usize] == 0 {
+    if me.borg.activation[activation as usize] == 0 {
         return false;
     } else if !check_charge {
         return true;
@@ -978,7 +973,7 @@ pub fn borg_equips_item(st: &mut BorgState, activation: i32, check_charge: bool)
 
     /* Check the equipment */
     for i in inven_wield()..inven_total() {
-        let item = &st.items.items[i as usize];
+        let item = &me.items[i as usize];
 
         if item.iqty == 0 {
             continue;
@@ -1006,16 +1001,21 @@ pub fn borg_equips_item(st: &mut BorgState, activation: i32, check_charge: bool)
 /// The lower the number, the better the chance of success
 /// 200 is 80% of success
 /// 600 is 40% chance of success
-pub fn borg_activate_failure(st: &mut BorgState, tval: i32, sval: i32) -> i32 {
+pub fn borg_activate_failure(st: &BorgState, tval: i32, sval: i32) -> i32 {
+    borg_activate_failure_as(st, &Me::of(st), tval, sval)
+}
+
+/// `borg_activate_failure` reading the Borg's own records from `me` (Track O, O4).
+pub fn borg_activate_failure_as(st: &BorgState, me: &Me, tval: i32, sval: i32) -> i32 {
     /* Look for that item */
-    let i = borg_slot(st, tval, sval);
+    let i = borg_slot_as(st, me, tval, sval);
 
     /* None available */
     if i < 0 {
         return 100;
     }
 
-    let item = &st.items.items[i as usize];
+    let item = &me.items[i as usize];
 
     /* No charges */
     if item.pval == 0 {
@@ -1031,7 +1031,7 @@ pub fn borg_activate_failure(st: &mut BorgState, tval: i32, sval: i32) -> i32 {
     let lev = i32::from(item.level);
 
     /* Base chance of success, confusion hurts skill */
-    let skill = device_skill(st);
+    let skill = device_skill_as(st, me);
 
     /* High level objects are harder */
     device_fail(skill, lev)
@@ -1099,7 +1099,7 @@ pub fn borg_use_things(st: &mut BorgState) -> bool {
     }
 
     /* Use some items right away */
-    for i in 0..usize::from(engine::z_info().pack_size) {
+    for i in 0..usize::from(crate::knowledge::z_info().pack_size) {
         let item = &st.items.items[i];
 
         /* Skip empty items */
@@ -1191,7 +1191,7 @@ pub fn borg_recharging(st: &mut BorgState) -> bool {
     /* XXX XXX XXX Dark */
 
     /* Look for an item to recharge */
-    for i in 0..i32::from(engine::z_info().pack_size) {
+    for i in 0..i32::from(crate::knowledge::z_info().pack_size) {
         let item = st.items.items[i as usize];
 
         /* Skip empty items */
@@ -1262,10 +1262,10 @@ pub fn borg_recharging(st: &mut BorgState) -> bool {
             note.extend_from_slice(
                 format!(" with current charge of {}", st.items.items[i as usize].pval).as_bytes(),
             );
-            borg_note_bytes(st, &note);
+            borg_note_bytes(&st.log, &note);
 
             /* Recharge the item */
-            borg_keypress(st, letter(i));
+            borg_execute(st, Command::ChoosePack(i));
 
             /* Success */
             return true;

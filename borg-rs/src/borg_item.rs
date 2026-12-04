@@ -14,11 +14,11 @@
 //!    and not for profit purposes provided that this copyright and statement
 //!    are included in all such copies.  Other copyrights may also apply.
 
-use crate::borg_io::borg_keypress;
+use crate::borg_danger::Me;
+use crate::borg_execute::{borg_execute, Command};
 use crate::borg_headers::borg_item_h::borg_item;
 use crate::headers::list_tvals_h::TV_FOOD;
 use crate::state::BorgState;
-use crate::engine;
 
 /// One item as the Borg sees it (`borg_item`), with the C field names.
 #[derive(Copy, Clone)]
@@ -85,7 +85,7 @@ pub struct ItemState {
 
 /// `INVEN_WIELD`: the first equipment slot.
 pub fn inven_wield() -> i32 {
-    i32::from(engine::z_info().pack_size)
+    i32::from(crate::knowledge::z_info().pack_size)
 }
 
 /// `INVEN_FEET`: the last equipment slot that has a letter.
@@ -100,7 +100,7 @@ pub fn quiver_start() -> i32 {
 
 /// `QUIVER_END`: the number of item slots.
 pub fn quiver_end() -> i32 {
-    let z = engine::z_info();
+    let z = crate::knowledge::z_info();
     i32::from(z.pack_size) + 12 + i32::from(z.quiver_size)
 }
 
@@ -196,10 +196,18 @@ fn note_origin_desc(st: &BorgState, origin: NoteOrigin) -> &[core::ffi::c_char; 
 /// origin's current `desc`; "" when `note` is NULL. Panics when the buffer
 /// has no NUL after the offset (C would read past `desc`).
 pub fn item_note(st: &BorgState, item: &borg_item) -> Vec<u8> {
+    item_note_as(st, &Me::of(st), item)
+}
+
+/// `item_note` reading the item descriptions from `me` (Track O, O4).
+pub fn item_note_as(st: &BorgState, me: &Me, item: &borg_item) -> Vec<u8> {
     match item.note {
         None => Vec::new(),
         Some(n) => {
-            let desc = note_origin_desc(st, n.origin);
+            let desc = match n.origin {
+                NoteOrigin::Item(i) => &me.items[usize::from(i)].desc,
+                NoteOrigin::Ware { shop, slot } => &st.store.shops[usize::from(shop)].ware[usize::from(slot)].desc,
+            };
             let tail = &desc[usize::from(n.offset)..];
             let len = tail.iter().position(|&c| c == 0).expect("note runs past desc without a NUL");
             tail[..len].iter().map(|&c| c as u8).collect()
@@ -215,13 +223,13 @@ pub fn borg_get_note(st: &BorgState, i: usize) -> Vec<u8> {
 /// Does the note of slot `j` start with `{` (an inscription)? C reads
 /// `borg_items[j].note[0]` without a check; a NULL note would crash C, so
 /// it panics here.
-fn note_starts_with_brace(st: &mut BorgState, j: i32) -> bool {
+fn note_starts_with_brace(st: &BorgState, j: i32) -> bool {
     let n = st.items.items[j as usize].note.unwrap_or_else(|| panic!("borg_items[{j}].note is NULL"));
     note_origin_desc(st, n.origin)[usize::from(n.offset)] as u8 == b'{'
 }
 
 /// Remove the inscription of slot `i` (`borg_deinscribe`).
-pub fn borg_deinscribe(st: &mut BorgState, i: i32) {
+pub fn borg_deinscribe(st: &BorgState, i: i32) {
     let it = &st.items.items[i as usize];
     if u32::from(it.tval) == TV_FOOD
         && i32::from(it.sval) == st.item_val.sv_food_slime_mold
@@ -229,30 +237,23 @@ pub fn borg_deinscribe(st: &mut BorgState, i: i32) {
         return;
     }
 
-    borg_keypress(st, u32::from(b'}'));
+    borg_execute(st, Command::Uninscribe);
 
-    let letter = |n: i32| engine::all_letters_nohjkl(n) as i8 as i32 as u32;
     if i < inven_wield() {
-        borg_keypress(st, letter(i));
+        borg_execute(st, Command::ChoosePack(i));
     } else if i < inven_feet() {
-        for j in 0..inven_wield() {
-            if st.items.items[j as usize].iqty != 0 && note_starts_with_brace(st, j) {
-                borg_keypress(st, u32::from(b'/'));
-                break;
-            }
-        }
-        borg_keypress(st, letter(i - inven_wield()));
+        // The prompt opens on the pack when a pack item is inscribed.
+        let switch = (0..inven_wield())
+            .any(|j| st.items.items[j as usize].iqty != 0 && note_starts_with_brace(st, j));
+        borg_execute(st, Command::ChooseEquip { slot: i, switch });
     } else {
-        for j in 0..=inven_feet() {
-            if st.items.items[j as usize].iqty != 0 && note_starts_with_brace(st, j) {
-                borg_keypress(st, u32::from(b'|'));
-                break;
-            }
-        }
-        borg_keypress(st, (i32::from(b'0') + (i - quiver_start())) as u32);
+        // C sends the feet slot down this quiver branch too (donor kept).
+        let switch = (0..=inven_feet())
+            .any(|j| st.items.items[j as usize].iqty != 0 && note_starts_with_brace(st, j));
+        borg_execute(st, Command::ChooseQuiver { slot: i, switch });
     }
-    borg_keypress(st, u32::from(b'y'));
-    borg_keypress(st, u32::from(b'y'));
+    borg_execute(st, Command::Yes);
+    borg_execute(st, Command::Yes);
 }
 
 /// Weight of the whole stack, as C's `int16_t` (`borg_item_weight`).

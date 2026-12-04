@@ -23,11 +23,13 @@
 use crate::borg::BorgTime;
 use crate::borg_cave::{BorgGrid, DUNGEON_HGT, DUNGEON_WID};
 use crate::borg_cave_util::{borg_cave_floor_grid, borg_panel_hgt, borg_panel_wid};
-use crate::borg_danger::{borg_danger, borg_danger_one_kill};
+use crate::borg_danger::{borg_danger, borg_danger_as, borg_danger_one_kill, borg_danger_one_kill_as, Me};
+use crate::borg_trait::TraitState;
 use crate::borg_flow_kill::borg_race_name;
 use crate::borg_flow_misc::borg_extract_dir;
 use crate::borg_inventory::{borg_slot, borg_wield_slot};
-use crate::borg_io::{borg_keypress, borg_note, borg_note_bytes, borg_queue_direction};
+use crate::borg_execute::{borg_execute, Command};
+use crate::borg_io::{borg_note, borg_note_bytes, borg_queue_direction, Notes};
 use crate::borg_item::{inven_wield, quiver_end, quiver_start};
 use crate::borg_item_id::borg_item_note_needs_id;
 use crate::borg_item_use::{
@@ -44,7 +46,6 @@ use crate::borg_projection::{
     borg_target,
 };
 use crate::borg_update::Detect;
-use crate::engine;
 use crate::borg_headers::borg_danger_h::*;
 use crate::borg_headers::borg_fight_attack_h::*;
 use crate::borg_headers::borg_item_h::borg_item;
@@ -72,25 +73,149 @@ pub struct FightAttackState {
     pub successful_target: i32,
     /// `target_closest`
     pub target_closest: i32,
-    /// `borg_tp_other_n`: the monsters in the line of a Teleport Other
-    pub tp_other_n: i16,
-    /// `borg_tp_other_x`
-    pub tp_other_x: [u8; 255],
-    /// `borg_tp_other_y`
-    pub tp_other_y: [u8; 255],
-    /// `borg_tp_other_index`
-    pub tp_other_index: [i32; 255],
 }
 
 impl Default for FightAttackState {
     fn default() -> Self {
-        FightAttackState {
-            successful_target: 0,
-            target_closest: 0,
-            tp_other_n: 0,
-            tp_other_x: [0; 255],
-            tp_other_y: [0; 255],
-            tp_other_index: [0; 255],
+        FightAttackState { successful_target: 0, target_closest: 0 }
+    }
+}
+
+/// The Teleport Other list (`borg_tp_other_*`): the monsters in the line of
+/// a Teleport Other being scored, which the danger leaves out. The donor
+/// kept it in the live state, filled it while scoring a location and
+/// emptied it before `borg_launch_bolt` returned, so outside a score it was
+/// always empty; a score keeps it in its [`FightScratch`] (Track O, O3).
+#[derive(Clone)]
+pub struct TpOther {
+    /// `borg_tp_other_n`
+    pub n: i16,
+    /// `borg_tp_other_x`
+    pub x: [u8; 255],
+    /// `borg_tp_other_y`
+    pub y: [u8; 255],
+    /// `borg_tp_other_index`
+    pub index: [i32; 255],
+}
+
+impl TpOther {
+    pub const fn empty() -> Self {
+        TpOther { n: 0, x: [0; 255], y: [0; 255], index: [0; 255] }
+    }
+}
+
+/// What a fight score may change while it scores (Track O, O3). The donor
+/// changed these on the live state while simulating; a score takes the
+/// state as `&BorgState` and changes them here instead.
+pub(crate) struct FightScratch {
+    /// `successful_target`, copied in; a score resets a long miss streak
+    /// (`missed_before`), which is written back to the state afterwards.
+    pub successful_target: i32,
+    /// `target_closest`, copied in; a score resets a missed tap, which is
+    /// written back to the state afterwards.
+    pub target_closest: i32,
+    /// The Teleport Other list of the location being scored.
+    pub tp_other: TpOther,
+    /// Draw the paranoia rolls: the donor drew them only while simulating,
+    /// so a score for a decision draws them and the score a perform repeats
+    /// (the donor's second pass) does not.
+    pub roll_paranoia: bool,
+    /// What the donor did while scoring that shows: the notes it wrote, and
+    /// (when not simulating, in its second pass) the locations
+    /// `borg_launch_bolt` and `borg_launch_arc` targeted, in order.
+    pub events: Vec<FightEvent>,
+}
+
+/// A note or a target a fight score records (see [`FightScratch`]).
+pub(crate) enum FightEvent {
+    /// A note the donor wrote while scoring (in both passes).
+    Note(Vec<u8>),
+    /// A note the donor wrote only in its second pass.
+    NoteWhenPerforming(Vec<u8>),
+    /// A location the donor targeted in its second pass, and whether a
+    /// monster was required there.
+    Target(loc, bool),
+    /// The target list (`borg_temp_*`) the donor left in the live state:
+    /// the Teleport Other defences fill it, and `borg_has_distance_attack`
+    /// reads whatever was left there.
+    TempList(Vec<(i32, i32)>),
+    /// The wait for an approaching monster is over (`borg.goal.waiting`).
+    ClearWaiting,
+}
+
+/// Write a target list into the live `borg_temp_*`, as the donor left it.
+fn set_temp_list(st: &mut BorgState, list: &[(i32, i32)]) {
+    st.flow.temp_n = 0;
+    for &(y, x) in list {
+        st.flow.temp_push(y, x);
+    }
+}
+
+impl FightScratch {
+    /// The scratch of the scores that choose a fight move.
+    pub(crate) fn scoring(st: &BorgState) -> Self {
+        FightScratch {
+            successful_target: st.fight_attack.successful_target,
+            target_closest: st.fight_attack.target_closest,
+            tp_other: TpOther::empty(),
+            roll_paranoia: true,
+            events: Vec::new(),
+        }
+    }
+
+    /// The scratch of the score a perform repeats.
+    pub(crate) fn performing(st: &BorgState) -> Self {
+        FightScratch { roll_paranoia: false, ..FightScratch::scoring(st) }
+    }
+
+    /// Ask for a note.
+    pub(crate) fn note(&mut self, what: &str) {
+        self.events.push(FightEvent::Note(what.as_bytes().to_vec()));
+    }
+
+    /// Add the notes a score asked for, in order.
+    pub(crate) fn add_notes(&mut self, notes: Notes) {
+        for (when_performing, what) in notes.into_entries() {
+            self.events.push(if when_performing {
+                FightEvent::NoteWhenPerforming(what)
+            } else {
+                FightEvent::Note(what)
+            });
+        }
+    }
+
+    /// Write back what the scores changed and write their notes.
+    pub(crate) fn end_scoring(self, st: &mut BorgState) {
+        st.fight_attack.successful_target = self.successful_target;
+        st.fight_attack.target_closest = self.target_closest;
+        for event in self.events {
+            match event {
+                FightEvent::Note(what) => borg_note_bytes(&st.log, &what),
+                FightEvent::TempList(list) => set_temp_list(st, &list),
+                FightEvent::ClearWaiting => st.borg.goal.set_waiting(false),
+                FightEvent::NoteWhenPerforming(_) | FightEvent::Target(..) => {}
+            }
+        }
+    }
+
+    /// Write back what the repeated score changed, then write its notes and
+    /// aim at its targets, in order, as the donor's second pass did.
+    pub(crate) fn end_performing(self, st: &mut BorgState) {
+        st.fight_attack.successful_target = self.successful_target;
+        st.fight_attack.target_closest = self.target_closest;
+        for event in self.events {
+            match event {
+                FightEvent::Note(what) | FightEvent::NoteWhenPerforming(what) => borg_note_bytes(&st.log, &what),
+                FightEvent::TempList(list) => set_temp_list(st, &list),
+                FightEvent::ClearWaiting => st.borg.goal.set_waiting(false),
+                FightEvent::Target(g, require_monster) => {
+                    /* Save the location */
+                    st.borg.goal.aim(g);
+
+                    /* Target the location */
+                    let _ = borg_target(st, g, require_monster);
+                }
+            }
         }
     }
 }
@@ -118,11 +243,6 @@ fn key(c: u8) -> keycode_t {
     keycode_t::from(c)
 }
 
-/// `I2D(dir)`: the key of a direction.
-fn i2d(dir: i32) -> keycode_t {
-    (dir + i32::from(b'0')) as keycode_t
-}
-
 /// `borg.trait[i]`
 fn tr(st: &BorgState, i: u32) -> i32 {
     st.borg.tr(i)
@@ -138,11 +258,6 @@ fn borg_timer(st: &BorgState, t: BorgTime) -> BorgTime {
     st.borg.time.now.wrapping_sub(t)
 }
 
-/// `borg_simulate` (borg-trait.c)
-fn simulating(st: &mut BorgState) -> bool {
-    st.traits.simulate
-}
-
 /// A copy of `borg_grids[y][x]`.
 fn grid(st: &BorgState, x: i32, y: i32) -> BorgGrid {
     *st.cave.grid(x, y)
@@ -150,28 +265,28 @@ fn grid(st: &BorgState, x: i32, y: i32) -> BorgGrid {
 
 /// `z_info->max_range`
 fn max_range() -> i32 {
-    i32::from(engine::z_info().max_range)
+    i32::from(crate::knowledge::z_info().max_range)
 }
 
 /// `kill->r_idx >= z_info->r_max - 1` ("player ghosts").
 fn is_ghost(r_idx: u16) -> bool {
-    i32::from(r_idx) >= i32::from(engine::z_info().r_max) - 1
+    i32::from(r_idx) >= i32::from(crate::knowledge::z_info().r_max) - 1
 }
 
 /// `rf_has(r_info[r_idx].flags, flag)`
 fn rf(r_idx: u16, flag: u32) -> bool {
-    engine::race_flag_has(usize::from(r_idx), flag)
+    crate::knowledge::race_flag_has(usize::from(r_idx), flag)
 }
 
 /// `rsf_has(r_info[r_idx].spell_flags, flag)`
 fn rsf(r_idx: u16, flag: u32) -> bool {
-    engine::flag_has(&engine::race(usize::from(r_idx)).spell_flags, flag as i32)
+    crate::knowledge::flag_has(&crate::knowledge::race(usize::from(r_idx)).spell_flags, flag as i32)
 }
 
 /// `r_ptr->friends || r_ptr->friends_base`
 fn has_friends(r_idx: u16) -> bool {
-    let r = engine::race(usize::from(r_idx));
-    !r.friends.is_null() || !r.friends_base.is_null()
+    let r = crate::knowledge::race(usize::from(r_idx));
+    r.has_friends
 }
 
 /// `strstr(hay, needle) != NULL` on C strings.
@@ -191,8 +306,8 @@ fn cant_aim(st: &BorgState) -> bool {
 
 /// "Paranoia": `borg_simulate && randint0(100) < pct` (the RNG is drawn
 /// only while simulating).
-fn paranoia(st: &mut BorgState, pct: i32) -> bool {
-    simulating(st) && engine::randint0(100) < pct
+fn paranoia(sc: &FightScratch, pct: i32, rng: &mut dyn crate::rng::Draw) -> bool {
+    sc.roll_paranoia && rng.randint0(100) < pct
 }
 
 /// "Not if low on food": no food, weak and able to cure it by magic.
@@ -203,20 +318,20 @@ fn low_on_food(st: &BorgState) -> bool {
 }
 
 /// `borg_danger_one_kill(borg.c.y, borg.c.x, c, i, true, full)`
-fn danger_one_here(st: &mut BorgState, c: i32, i: i32, full_damage: bool) -> i32 {
+fn danger_one_here(st: &BorgState, c: i32, i: i32, full_damage: bool) -> i32 {
     let (y, x) = (st.borg.c.y, st.borg.c.x);
     borg_danger_one_kill(st, y, x, c, i, true, full_damage)
 }
 
 /// `borg_danger(borg.c.y, borg.c.x, c, average, false)`
-fn danger_here(st: &mut BorgState, c: i32, average: bool) -> i32 {
+fn danger_here(st: &BorgState, c: i32, average: bool) -> i32 {
     let (y, x) = (st.borg.c.y, st.borg.c.x);
     borg_danger(st, y, x, c, average, false)
 }
 
 /// `distance(borg.c, loc(x, y))`
 fn dist_to(st: &BorgState, x: i32, y: i32) -> i32 {
-    engine::distance(st.borg.c, loc { x, y })
+    crate::knowledge::distance(st.borg.c, loc { x, y })
 }
 
 /// The "power" of a monster, promoted to `int`.
@@ -226,14 +341,14 @@ fn power(st: &BorgState, i: usize) -> i32 {
 
 /// Record monster `i` in the Teleport Other list (`borg_tp_other_*`).
 /// Panics past the 255 entries, where C writes past the arrays.
-fn tp_other_add(st: &mut BorgState, i: i32) {
+fn tp_other_add(st: &BorgState, sc: &mut FightScratch, i: i32) {
     let pos = st.kills.kills[i as usize].pos;
-    let fa = &mut st.fight_attack;
-    let n = fa.tp_other_n as usize;
-    fa.tp_other_index[n] = i;
-    fa.tp_other_y[n] = pos.y as u8;
-    fa.tp_other_x[n] = pos.x as u8;
-    fa.tp_other_n = fa.tp_other_n.wrapping_add(1);
+    let tp = &mut sc.tp_other;
+    let n = tp.n as usize;
+    tp.index[n] = i;
+    tp.y[n] = pos.y as u8;
+    tp.x[n] = pos.x as u8;
+    tp.n = tp.n.wrapping_add(1);
 }
 
 /// The summoner test (`rsf_has(.., RSF_S_*) || ...`); `hi_dragon` adds
@@ -328,7 +443,7 @@ pub fn borg_thrust_damage_one(st: &BorgState, i: i32) -> i32 {
     if is_ghost(r) {
         return 0;
     }
-    let r_ptr = engine::race(usize::from(r));
+    let r_ptr = crate::knowledge::race(usize::from(r));
 
     /* Damage */
     let mut dam = i32::from(item.dd) * (i32::from(item.ds) + 1) / 2;
@@ -407,7 +522,7 @@ pub fn borg_thrust_damage_one(st: &BorgState, i: i32) -> i32 {
     /* Limit damage to twice maximal hitpoints */
     if !rf(r, RF_UNIQUE) {
         // A monster can still be alive at zero HP.
-        dam = dam.min(i32::from(kill.power.max(1)) * 2);
+        dam = dam.min(monster_damage_cap(kill.power));
     }
 
     /*
@@ -472,7 +587,7 @@ pub fn borg_thrust_damage_one(st: &BorgState, i: i32) -> i32 {
 /// (or reachable) monster with damage `d` at `(x, y)`, `None` to skip it
 /// ("hard" sleeping monsters, sleeping town monsters), else the damage
 /// plus the danger bonus.
-fn melee_score(st: &mut BorgState, k: i32, x: i32, y: i32, mut d: i32) -> Option<i32> {
+fn melee_score(st: &BorgState, k: i32, x: i32, y: i32, mut d: i32) -> Option<i32> {
     /* Avoid waking most "hard" sleeping monsters */
     if !st.kills.kills[k as usize].awake && d <= power(st, k as usize) {
         /* Calculate danger */
@@ -504,12 +619,50 @@ fn melee_score(st: &mut BorgState, k: i32, x: i32, y: i32, mut d: i32) -> Option
 /// Simulate/Apply the optimal result of making a physical attack
 /// (`borg_attack_aux_thrust`).
 fn borg_attack_aux_thrust(st: &mut BorgState) -> i32 {
+    let mut sc = FightScratch::performing(st);
+    let scored = borg_attack_aux_thrust_score(st, &mut sc);
+    sc.end_performing(st);
+    let Some((_, (b_i, b_d, ))) = scored else {
+        return 0;
+    };
+
+    /* Save the location */
+    let (ty, tx) = st.flow.temp_at(b_i as usize);
+    st.borg.goal.aim_x(tx);
+    st.borg.goal.aim_y(ty);
+
+    let g = st.borg.goal.g;
+    let kill = st.kills.kills[usize::from(grid(st, g.x, g.y).kill)];
+
+    /* Note */
+    let mut m = b"# Facing ".to_vec();
+    m.extend_from_slice(borg_race_name(i32::from(kill.r_idx)).to_bytes());
+    m.extend_from_slice(format!(" at ({},{}) who has {} Hit Points.", g.y, g.x, kill.power).as_bytes());
+    borg_note_bytes(&st.log, &m);
+    let mut m = b"# Attacking with weapon '".to_vec();
+    m.extend_from_slice(&desc(&st.items.items[inven_wield() as usize]));
+    m.push(b'\'');
+    borg_note_bytes(&st.log, &m);
+
+    /* Get a direction for attacking */
+    let dir = borg_extract_dir(st.borg.c.y, st.borg.c.x, g.y, g.x);
+
+    /* Attack the grid */
+    borg_execute(st, Command::Alter(dir));
+
+    /* Success */
+    b_d
+}
+
+/// The score of `borg_attack_aux_thrust` (Track O, O3): the donor's simulation of it,
+/// with the locals its act part reads. `None` where the donor returned 0.
+fn borg_attack_aux_thrust_score(st: &BorgState, _sc: &mut FightScratch) -> Option<(i32, (i32, i32, ))> {
     let mut b_i: i32 = -1;
     let mut b_d: i32 = -1;
 
     /* Too afraid to attack */
     if tr(st, BI_ISAFRAID) != 0 || tr(st, BI_CRSFEAR) != 0 {
-        return 0;
+        return None;
     }
 
     /* Examine possible destinations */
@@ -556,53 +709,22 @@ fn borg_attack_aux_thrust(st: &mut BorgState) -> i32 {
 
     /* Nothing to attack */
     if b_i < 0 {
-        return 0;
+        return None;
     }
 
-    /* Simulation */
-    if simulating(st) {
-        return b_d;
-    }
-
-    /* Save the location */
-    let (ty, tx) = st.flow.temp_at(b_i as usize);
-    st.borg.goal.g.x = tx;
-    st.borg.goal.g.y = ty;
-
-    let g = st.borg.goal.g;
-    let kill = st.kills.kills[usize::from(grid(st, g.x, g.y).kill)];
-
-    /* Note */
-    let mut m = b"# Facing ".to_vec();
-    m.extend_from_slice(borg_race_name(i32::from(kill.r_idx)).to_bytes());
-    m.extend_from_slice(format!(" at ({},{}) who has {} Hit Points.", g.y, g.x, kill.power).as_bytes());
-    borg_note_bytes(st, &m);
-    let mut m = b"# Attacking with weapon '".to_vec();
-    m.extend_from_slice(&desc(&st.items.items[inven_wield() as usize]));
-    m.push(b'\'');
-    borg_note_bytes(st, &m);
-
-    /* Get a direction for attacking */
-    let dir = borg_extract_dir(st.borg.c.y, st.borg.c.x, g.y, g.x);
-
-    /* Attack the grid */
-    borg_keypress(st, key(b'+'));
-    borg_keypress(st, i2d(dir));
-
-    /* Success */
-    b_d
+    Some((b_d, (b_i, b_d, )))
 }
 
 /// The best brand/slay multiplier of an object (or of the player's
 /// temporary brands and slays for an empty slot) against a race
 /// (`borg_best_mult`, adapted from player_attack.c make_ranged_shot()).
-fn borg_best_mult(obj: &borg_item, r_idx: u16) -> i32 {
-    let flags = &engine::race(usize::from(r_idx)).flags;
+fn borg_best_mult(game: &crate::game_view::GameView, obj: &borg_item, r_idx: u16) -> i32 {
+    let flags = &crate::knowledge::race(usize::from(r_idx)).flags;
     let mut max_mult = 1;
 
     /* Brands */
-    for i in 1..i32::from(engine::z_info().brand_max) {
-        let (resist_flag, vuln_flag, multiplier) = engine::brand_resist_vuln_multiplier(i as usize);
+    for i in 1..i32::from(crate::knowledge::z_info().brand_max) {
+        let (resist_flag, vuln_flag, multiplier) = crate::knowledge::brand_resist_vuln_multiplier(i as usize);
         if obj.iqty != 0 {
             /* Brand is on an object */
             if !obj.brands[i as usize] {
@@ -610,15 +732,15 @@ fn borg_best_mult(obj: &borg_item, r_idx: u16) -> i32 {
             }
         } else {
             /* Temporary brand */
-            if !engine::player_has_temporary_brand(i) {
+            if !game.has_temporary_brand(i) {
                 continue;
             }
         }
 
         /* Is the monster vulnerable? */
-        if !engine::flag_has(flags, resist_flag) {
+        if !crate::knowledge::flag_has(flags, resist_flag) {
             let mut mult = multiplier;
-            if vuln_flag != 0 && engine::flag_has(flags, vuln_flag) {
+            if vuln_flag != 0 && crate::knowledge::flag_has(flags, vuln_flag) {
                 mult *= 2;
             }
             max_mult = mult.max(max_mult);
@@ -626,8 +748,8 @@ fn borg_best_mult(obj: &borg_item, r_idx: u16) -> i32 {
     }
 
     /* Slays */
-    for i in 1..i32::from(engine::z_info().slay_max) {
-        let (race_flag, multiplier) = engine::slay_race_flag_multiplier(i as usize);
+    for i in 1..i32::from(crate::knowledge::z_info().slay_max) {
+        let (race_flag, multiplier) = crate::knowledge::slay_race_flag_multiplier(i as usize);
         if obj.iqty != 0 {
             /* Slay is on an object */
             if obj.slays[i as usize] == 0 {
@@ -635,12 +757,12 @@ fn borg_best_mult(obj: &borg_item, r_idx: u16) -> i32 {
             }
         } else {
             /* Temporary slay */
-            if !engine::player_has_temporary_slay(i) {
+            if !game.has_temporary_slay(i) {
                 continue;
             }
         }
 
-        if engine::flag_has(flags, race_flag) {
+        if crate::knowledge::flag_has(flags, race_flag) {
             max_mult = multiplier.max(max_mult);
         }
     }
@@ -673,31 +795,42 @@ enum SpellFlag {
 }
 
 /// `borg_<flag>_spell = v` (borg-trait.c globals).
-fn set_flag(st: &mut BorgState, f: SpellFlag, v: bool) {
+fn set_flag(traits: &mut TraitState, f: SpellFlag, v: bool) {
     match f {
-        SpellFlag::Confuse => st.traits.confuse_spell = v,
-        SpellFlag::FearMon => st.traits.fear_mon_spell = v,
-        SpellFlag::Slow => st.traits.slow_spell = v,
-        SpellFlag::Sleep => st.traits.sleep_spell = v,
-        SpellFlag::SleepII => st.traits.sleep_spell_ii = v,
-        SpellFlag::Crush => st.traits.crush_spell = v,
+        SpellFlag::Confuse => traits.confuse_spell = v,
+        SpellFlag::FearMon => traits.fear_mon_spell = v,
+        SpellFlag::Slow => traits.slow_spell = v,
+        SpellFlag::Sleep => traits.sleep_spell = v,
+        SpellFlag::SleepII => traits.sleep_spell_ii = v,
+        SpellFlag::Crush => traits.crush_spell = v,
     }
+}
+
+/// The trait flags with spell flag `f` set to `v` (Track O, O3). The donor
+/// set the flag on the live state and cleared it afterwards; the six spell
+/// flags are set nowhere else, so they are clear outside these scores.
+fn traits_with(st: &BorgState, f: SpellFlag, v: bool) -> TraitState {
+    let mut traits = st.traits.clone();
+    set_flag(&mut traits, f, v);
+    traits
 }
 
 /// The danger of monster `i` without and with the spell flag `f`, as C:
 /// `flag = false; p1 = ...; [afraid bonus]; flag = true; p2 = ...;
 /// flag = false; dam = p1 - p2`.
-fn commission_value(st: &mut BorgState, i: i32, f: SpellFlag, afraid_bonus: bool) -> i32 {
-    set_flag(st, f, false);
-    let mut p1 = danger_one_here(st, 1, i, true);
+fn commission_value(st: &BorgState, sc: &FightScratch, i: i32, f: SpellFlag, afraid_bonus: bool) -> i32 {
+    let (y, x) = (st.borg.c.y, st.borg.c.x);
+    let without = traits_with(st, f, false);
+    let me = Me::of(st).with_traits(&without).with_tp_other(&sc.tp_other);
+    let mut p1 = borg_danger_one_kill_as(st, &me, y, x, 1, i, true, true);
     /* Make certain monsters appear to have more danger so the borg is more
      * likely to use this attack */
     if afraid_bonus && st.kills.kills[i as usize].afraid && tr(st, BI_CLEVEL) <= 10 {
         p1 += 20;
     }
-    set_flag(st, f, true);
-    let p2 = danger_one_here(st, 1, i, true);
-    set_flag(st, f, false);
+    let with = traits_with(st, f, true);
+    let me = Me::of(st).with_traits(&with).with_tp_other(&sc.tp_other);
+    let p2 = borg_danger_one_kill_as(st, &me, y, x, 1, i, true, true);
     p1 - p2
 }
 
@@ -715,7 +848,7 @@ fn commission_value(st: &mut BorgState, i: i32, f: SpellFlag, afraid_bonus: bool
 ///
 /// We will also decrease the value of the missile attack on breeders or
 /// high clevel borgs town scumming.
-fn borg_launch_damage_one(st: &mut BorgState, i: i32, mut dam: i32, typ: i32, ammo_location: i32) -> i32 {
+fn borg_launch_damage_one(st: &BorgState, sc: &mut FightScratch, i: i32, mut dam: i32, typ: i32, ammo_location: i32) -> i32 {
     let mut borg_use_missile = false;
     let mut vault_grids = 0;
     let mut gold_eater = false;
@@ -730,10 +863,10 @@ fn borg_launch_damage_one(st: &mut BorgState, i: i32, mut dam: i32, typ: i32, am
     }
 
     /* Monster race */
-    let r_ptr = engine::race(usize::from(r));
+    let r_ptr = crate::knowledge::race(usize::from(r));
 
     /* How far away is the target? */
-    let cur_dis = engine::distance(st.borg.c, kill.pos);
+    let cur_dis = crate::knowledge::distance(st.borg.c, kill.pos);
 
     /* Calculation our chance of hitting.  Player bonuses, Bow bonuses, Ammo
      * Bonuses */
@@ -759,8 +892,8 @@ fn borg_launch_damage_one(st: &mut BorgState, i: i32, mut dam: i32, typ: i32, am
         BORG_ATTACK_MISSILE => {}
 
         BORG_ATTACK_ARROW => {
-            let mut mult = borg_best_mult(&bow, r);
-            mult = mult.max(borg_best_mult(&ammo, r));
+            let mut mult = borg_best_mult(&st.game, &bow, r);
+            mult = mult.max(borg_best_mult(&st.game, &ammo, r));
             dam *= mult;
             /* don't point blank non-uniques */
             if cur_dis == 1 && !rf(r, RF_UNIQUE) {
@@ -884,7 +1017,7 @@ fn borg_launch_damage_one(st: &mut BorgState, i: i32, mut dam: i32, typ: i32, am
 
         /* Drain Life */
         BORG_ATTACK_OLD_DRAIN => {
-            if engine::distance(st.borg.c, kill.pos) == 1 {
+            if crate::knowledge::distance(st.borg.c, kill.pos) == 1 {
                 dam /= 5;
             }
             if rf(r, RF_UNDEAD) || rf(r, RF_DEMON) || strchr_egv(r_ptr.d_char) {
@@ -1001,19 +1134,19 @@ fn borg_launch_damage_one(st: &mut BorgState, i: i32, mut dam: i32, typ: i32, am
                     dam = -9999;
                 } else if dam > avoid(st) * 13 / 10 && tr(st, BI_CDEPTH) <= 98 {
                     /* If this unique is causing the danger, get rid of it */
-                    tp_other_add(st, i);
+                    tp_other_add(st, sc, i);
                 } else if st.borg.near.unique >= 2 && st.borg.near.unique <= 8 {
                     /* If fighting multiple uniques, get rid of one */
-                    tp_other_add(st, i);
-                } else if tr(st, BI_CLASS) == CLASS_MAGE && engine::distance(st.borg.c, kill.pos) <= 2 {
+                    tp_other_add(st, sc, i);
+                } else if tr(st, BI_CLASS) == CLASS_MAGE && crate::knowledge::distance(st.borg.c, kill.pos) <= 2 {
                     /* Unique is adjacent to Borg */
-                    tp_other_add(st, i);
+                    tp_other_add(st, sc, i);
                 } else if st.borg.status.vault {
                     /* Unique in a vault, get rid of it, clean vault */
                     /* Scan grids adjacent to monster */
                     for ii in 0..8 {
-                        let x = kill.pos.x + i32::from(engine::ddx_ddd(ii));
-                        let y = kill.pos.y + i32::from(engine::ddy_ddd(ii));
+                        let x = kill.pos.x + i32::from(crate::knowledge::ddx_ddd(ii));
+                        let y = kill.pos.y + i32::from(crate::knowledge::ddy_ddd(ii));
 
                         /* Access the grid */
                         let ag = grid(st, x, y);
@@ -1032,7 +1165,7 @@ fn borg_launch_damage_one(st: &mut BorgState, i: i32, mut dam: i32, typ: i32, am
                     /* Near enough perma grids? */
                     if vault_grids >= 2 {
                         /* get rid of unique next to perma grids */
-                        tp_other_add(st, i);
+                        tp_other_add(st, sc, i);
                     }
                 } else {
                     dam = -999;
@@ -1040,7 +1173,7 @@ fn borg_launch_damage_one(st: &mut BorgState, i: i32, mut dam: i32, typ: i32, am
             } else {
                 /* not a unique: get rid of this non-unique by storing his
                  * info */
-                tp_other_add(st, i);
+                tp_other_add(st, sc, i);
             }
         }
 
@@ -1053,13 +1186,13 @@ fn borg_launch_damage_one(st: &mut BorgState, i: i32, mut dam: i32, typ: i32, am
 
             /* If its touching a glyph grid, nail it. */
             for j in 0..8 {
-                let y2 = kill.pos.y + i32::from(engine::ddy_ddd(j));
-                let x2 = kill.pos.x + i32::from(engine::ddx_ddd(j));
+                let y2 = kill.pos.y + i32::from(crate::knowledge::ddy_ddd(j));
+                let x2 = kill.pos.x + i32::from(crate::knowledge::ddx_ddd(j));
 
                 /* If its touching a glyph grid, nail it. */
                 if grid(st, x2, y2).glyph {
                     /* get rid of this one by storing his info */
-                    tp_other_add(st, i);
+                    tp_other_add(st, sc, i);
                     dam = 300;
                 }
             }
@@ -1067,7 +1200,7 @@ fn borg_launch_damage_one(st: &mut BorgState, i: i32, mut dam: i32, typ: i32, am
             /* If the borg is not in a good position, do it */
             if st.borg.near.morgoth && !st.borg.morgoth_position {
                 /* get rid of this one by storing his info */
-                tp_other_add(st, i);
+                tp_other_add(st, sc, i);
                 dam = 100;
             }
 
@@ -1076,7 +1209,7 @@ fn borg_launch_damage_one(st: &mut BorgState, i: i32, mut dam: i32, typ: i32, am
              */
             if tr(st, BI_CURSP) <= 35 {
                 /* get rid of this unique by storing his info */
-                tp_other_add(st, i);
+                tp_other_add(st, sc, i);
                 dam = 150;
             }
         }
@@ -1103,7 +1236,7 @@ fn borg_launch_damage_one(st: &mut BorgState, i: i32, mut dam: i32, typ: i32, am
             {
                 dam = -999;
                 if !rf(r, RF_UNIQUE) {
-                    dam = commission_value(st, i, SpellFlag::Confuse, true);
+                    dam = commission_value(st, sc, i, SpellFlag::Confuse, true);
                 }
             }
         }
@@ -1118,7 +1251,7 @@ fn borg_launch_damage_one(st: &mut BorgState, i: i32, mut dam: i32, typ: i32, am
             {
                 dam = -999;
                 if !rf(r, RF_UNIQUE) {
-                    dam = commission_value(st, i, SpellFlag::FearMon, true);
+                    dam = commission_value(st, sc, i, SpellFlag::FearMon, true);
                 }
             }
         }
@@ -1132,7 +1265,7 @@ fn borg_launch_damage_one(st: &mut BorgState, i: i32, mut dam: i32, typ: i32, am
             {
                 dam = -999;
                 if !rf(r, RF_UNIQUE) {
-                    dam = commission_value(st, i, SpellFlag::Slow, true);
+                    dam = commission_value(st, sc, i, SpellFlag::Slow, true);
                 }
             }
         }
@@ -1148,7 +1281,7 @@ fn borg_launch_damage_one(st: &mut BorgState, i: i32, mut dam: i32, typ: i32, am
             {
                 dam = -999;
                 if !rf(r, RF_UNIQUE) {
-                    dam = commission_value(st, i, SpellFlag::Sleep, true);
+                    dam = commission_value(st, sc, i, SpellFlag::Sleep, true);
                 }
             }
         }
@@ -1175,7 +1308,7 @@ fn borg_launch_damage_one(st: &mut BorgState, i: i32, mut dam: i32, typ: i32, am
                     || !kill.awake
                     || i32::from(kill.level) > tr(st, BI_CLEVEL) - 5)
                 {
-                    dam = commission_value(st, i, SpellFlag::FearMon, false);
+                    dam = commission_value(st, sc, i, SpellFlag::FearMon, false);
                 }
             } else {
                 dam = 0;
@@ -1258,7 +1391,7 @@ fn borg_launch_damage_one(st: &mut BorgState, i: i32, mut dam: i32, typ: i32, am
     /* Limit damage to twice maximal hitpoints */
     if !rf(r, RF_UNIQUE) {
         // A monster can still be alive at zero HP.
-        dam = dam.min(i32::from(kill.power.max(1)) * 2);
+        dam = dam.min(monster_damage_cap(kill.power));
     }
 
     /* give a small bonus for whacking a unique */
@@ -1322,12 +1455,12 @@ fn breath_third(dam: &mut i32, r: u16, flag: u32) {
 /// `r_ptr->blow[k].effect ? r_ptr->blow[k].effect->name : NULL` for the
 /// gold-eater scan (blows past the race's last one have no effect).
 fn blow_effect_name(r_idx: usize, k: usize) -> Option<&'static [u8]> {
-    engine::race_blow_effect_name(r_idx, k)
+    crate::knowledge::race_blow_effect_name(r_idx, k)
 }
 
 /// Simulate / Invoke the launching of a bolt at a monster
 /// (`borg_launch_bolt_aux_hack`).
-fn borg_launch_bolt_aux_hack(st: &mut BorgState, i: i32, dam: i32, typ: i32, ammo_location: i32) -> i32 {
+fn borg_launch_bolt_aux_hack(st: &BorgState, sc: &mut FightScratch, i: i32, dam: i32, typ: i32, ammo_location: i32) -> i32 {
     let mut walls = 0;
     let mut unknown = 0;
 
@@ -1393,7 +1526,7 @@ fn borg_launch_bolt_aux_hack(st: &mut BorgState, i: i32, dam: i32, typ: i32, amm
     }
 
     /* Calculate damage */
-    let mut d = borg_launch_damage_one(st, i, dam, typ, ammo_location);
+    let mut d = borg_launch_damage_one(st, sc, i, dam, typ, ammo_location);
 
     /* Return Damage, on Teleport Other, true damage is
      * calculated elsewhere */
@@ -1430,7 +1563,9 @@ fn borg_launch_bolt_aux_hack(st: &mut BorgState, i: i32, dam: i32, typ: i32, amm
     let p1 = danger_one_here(st, 1, i, false);
 
     /* Extra bonus for damage that takes the monster below zero HP. */
-    if d > i32::from(kill.power) {
+    if d > i32::from(kill.power)
+        || (cfg!(feature = "vanilla-angband") && d == i32::from(kill.power))
+    {
         d *= 2;
     }
 
@@ -1438,23 +1573,29 @@ fn borg_launch_bolt_aux_hack(st: &mut BorgState, i: i32, dam: i32, typ: i32, amm
     d + p1
 }
 
+/// Upstream caps estimates at twice the tracked HP, including at zero HP.
+fn monster_damage_cap(power: i16) -> i32 {
+    let hp = if cfg!(feature = "vanilla-angband") { power } else { power.max(1) };
+    i32::from(hp) * 2
+}
+
 /// Determine the penalty for destroying stuff by launching a spell at it
 /// (`borg_launch_destroy_stuff`).
 fn borg_launch_destroy_stuff(st: &BorgState, ag: &BorgGrid, typ: i32) -> i32 {
     let take = &st.takes.takes[usize::from(ag.take)];
-    let k_ptr = engine::kind(take.kidx as usize);
+    let k_ptr = crate::knowledge::kind(take.kidx as usize);
     let iv = &st.item_val;
 
     match typ as u32 {
         BORG_ATTACK_ACID => {
             /* rings/boots cost extra (might be speed!) */
-            if k_ptr.tval == TV_BOOTS as i32 && !k_ptr.aware {
+            if k_ptr.tval == TV_BOOTS as i32 && !st.game.kind_aware(take.kidx as usize) {
                 return 20;
             }
         }
         BORG_ATTACK_ELEC => {
             /* rings/boots cost extra (might be speed!) */
-            if k_ptr.tval == TV_RING as i32 && !k_ptr.aware {
+            if k_ptr.tval == TV_RING as i32 && !st.game.kind_aware(take.kidx as usize) {
                 return 20;
             }
             if k_ptr.tval == TV_RING as i32 && k_ptr.sval == iv.sv_ring_speed {
@@ -1463,7 +1604,7 @@ fn borg_launch_destroy_stuff(st: &BorgState, ag: &BorgGrid, typ: i32) -> i32 {
         }
         BORG_ATTACK_FIRE => {
             /* rings/boots cost extra (might be speed!) */
-            if k_ptr.tval == TV_BOOTS as i32 && !k_ptr.aware {
+            if k_ptr.tval == TV_BOOTS as i32 && !st.game.kind_aware(take.kidx as usize) {
                 return 20;
             }
         }
@@ -1471,7 +1612,7 @@ fn borg_launch_destroy_stuff(st: &BorgState, ag: &BorgGrid, typ: i32) -> i32 {
             if k_ptr.tval == TV_POTION as i32 {
                 let need = &st.borg.need_statgain;
                 /* Extra penalty for cool potions */
-                if !k_ptr.aware
+                if !st.game.kind_aware(take.kidx as usize)
                     || k_ptr.sval == iv.sv_potion_healing
                     || k_ptr.sval == iv.sv_potion_star_healing
                     || k_ptr.sval == iv.sv_potion_life
@@ -1509,12 +1650,12 @@ fn path_stop(rad: i32, n: i32) -> i32 {
 /// "Stop at unseen walls / we just shot and missed": with
 /// `successful_target < 0` the shot is skipped (a miss of -12 or worse is
 /// forgotten, so only one round is skipped). `true` = stop.
-fn missed_before(st: &mut BorgState) -> bool {
-    if st.fight_attack.successful_target < 0 {
+fn missed_before(sc: &mut FightScratch) -> bool {
+    if sc.successful_target < 0 {
         /* When throwing things, it is common to just 'miss' */
         /* Skip only one round in this case */
-        if st.fight_attack.successful_target <= -12 {
-            st.fight_attack.successful_target = 0;
+        if sc.successful_target <= -12 {
+            sc.successful_target = 0;
         }
         return true;
     }
@@ -1542,7 +1683,8 @@ fn not_mapped(st: &BorgState, q_x: i32, q_y: i32) -> bool {
 /// damage to each of the "affected" monsters.
 #[allow(clippy::too_many_arguments)]
 fn borg_launch_bolt_at_location(
-    st: &mut BorgState,
+    st: &BorgState,
+    sc: &mut FightScratch,
     y: i32,
     x: i32,
     rad: i32,
@@ -1552,8 +1694,8 @@ fn borg_launch_bolt_at_location(
     ammo_location: i32,
 ) -> i32 {
     /* Extract panel */
-    let q_x = st.core.w_x / borg_panel_wid();
-    let q_y = st.core.w_y / borg_panel_hgt();
+    let q_x = st.core.w_x / borg_panel_wid(&st.game);
+    let q_y = st.core.w_y / borg_panel_hgt(&st.game);
 
     /* Reset damage */
     let mut n = 0;
@@ -1567,7 +1709,7 @@ fn borg_launch_bolt_at_location(
     let y2 = y;
 
     /* Bounds Check */
-    if !engine::square_in_bounds_fully(x, y) {
+    if !st.game.in_bounds_fully(x, y) {
         return 0;
     }
 
@@ -1582,7 +1724,7 @@ fn borg_launch_bolt_at_location(
     if is_ghost(kill_r) {
         return 0;
     }
-    let r_light = engine::race(usize::from(kill_r)).light;
+    let r_light = crate::knowledge::race(usize::from(kill_r)).light;
 
     /* Simulate the spell/missile path */
     let mut dist = 1;
@@ -1591,7 +1733,7 @@ fn borg_launch_bolt_at_location(
         borg_inc_motion(&mut y, &mut x, y1, x1, y2, x2);
 
         /* Bounds Check */
-        if !engine::square_in_bounds_fully(x, y) {
+        if !st.game.in_bounds_fully(x, y) {
             break;
         }
 
@@ -1607,7 +1749,7 @@ fn borg_launch_bolt_at_location(
 
         /* Collect damage (bolts/beams) */
         if rad <= 0 {
-            n += borg_launch_bolt_aux_hack(st, i32::from(ag.kill), dam, typ, ammo_location);
+            n += borg_launch_bolt_aux_hack(st, sc, i32::from(ag.kill), dam, typ, ammo_location);
         }
 
         /* Check for arrival at "final target" */
@@ -1668,7 +1810,7 @@ fn borg_launch_bolt_at_location(
 
             /* Stop at unseen walls */
             /* We just shot and missed, this is our next shot */
-            if missed_before(st) {
+            if missed_before(sc) {
                 return path_stop(rad, n);
             }
         } else {
@@ -1684,14 +1826,14 @@ fn borg_launch_bolt_at_location(
                 }
                 /* Stop at unseen walls */
                 /* We just shot and missed, this is our next shot */
-                if missed_before(st) {
+                if missed_before(sc) {
                     return path_stop(rad, n);
                 }
             }
 
             /* Stop at unseen walls */
             /* We just shot and missed, this is our next shot */
-            if missed_before(st) {
+            if missed_before(sc) {
                 return path_stop(rad, n);
             }
         }
@@ -1712,7 +1854,7 @@ fn borg_launch_bolt_at_location(
     for ry in (y2 - rad)..=(y2 + rad) {
         for rx in (x2 - rad)..=(x2 + rad) {
             /* Bounds check */
-            if !engine::square_in_bounds(rx, ry) {
+            if !st.game.in_bounds(rx, ry) {
                 continue;
             }
 
@@ -1739,7 +1881,7 @@ fn borg_launch_bolt_at_location(
             }
 
             /* Collect damage, lowered by distance */
-            n += borg_launch_bolt_aux_hack(st, i32::from(ag.kill), dam / (r + 1), typ, ammo_location);
+            n += borg_launch_bolt_aux_hack(st, sc, i32::from(ag.kill), dam / (r + 1), typ, ammo_location);
 
             /* probable damage int was just changed by b_l_b_a_h*/
 
@@ -1761,7 +1903,35 @@ fn borg_launch_bolt_at_location(
 /// Note that "beams" have a "rad" of "-1", "bolts" have a "rad" of "0",
 /// and "balls" have a "rad" of "2" or "3", depending on "blast radius".
 ///  dispel spells have a rad  of 10
-pub fn borg_launch_bolt(st: &mut BorgState, rad: i32, dam: i32, typ: i32, max: i32, ammo_location: i32) -> i32 {
+/// Score of launching a bolt or ball at the best location of the target list
+/// (`borg_launch_bolt`, Track O, O3): its value, with the location the
+/// donor's second pass aimed at recorded in `sc`.
+pub(crate) fn borg_launch_bolt_score(
+    st: &BorgState,
+    sc: &mut FightScratch,
+    rad: i32,
+    dam: i32,
+    typ: i32,
+    max: i32,
+    ammo_location: i32,
+) -> i32 {
+    let targets: Vec<(i32, i32)> = (0..usize::from(st.flow.temp_n as u16)).map(|i| st.flow.temp_at(i)).collect();
+    borg_launch_bolt_score_on(st, sc, &targets, rad, dam, typ, max, ammo_location)
+}
+
+/// `borg_launch_bolt` over the given target list (`borg_temp_*`), which
+/// the Teleport Other defences fill themselves.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn borg_launch_bolt_score_on(
+    st: &BorgState,
+    sc: &mut FightScratch,
+    targets: &[(i32, i32)],
+    rad: i32,
+    dam: i32,
+    typ: i32,
+    max: i32,
+    ammo_location: i32,
+) -> i32 {
     let mut b_i: i32 = -1;
     let mut b_n: i32 = -1;
     let mut b_o_y = 0;
@@ -1783,8 +1953,8 @@ pub fn borg_launch_bolt(st: &mut BorgState, rad: i32, dam: i32, typ: i32, max: i
      *
      */
     let mut i = 0;
-    while i < i32::from(st.flow.temp_n) {
-        let (ty, tx) = st.flow.temp_at(i as usize);
+    while (i as usize) < targets.len() {
+        let (ty, tx) = targets[i as usize];
 
         /* Consider each adjacent spot to and on top of the monster */
         for o_x in -1..=1 {
@@ -1794,11 +1964,11 @@ pub fn borg_launch_bolt(st: &mut BorgState, rad: i32, dam: i32, typ: i32, max: i
                 let y = ty + o_y;
 
                 /* Reset Teleport Other variables */
-                st.fight_attack.tp_other_n = 0;
+                sc.tp_other.n = 0;
                 let mut n = 0;
 
                 /* Bounds check */
-                if !engine::square_in_bounds(x, y) {
+                if !st.game.in_bounds(x, y) {
                     continue;
                 }
 
@@ -1817,7 +1987,7 @@ pub fn borg_launch_bolt(st: &mut BorgState, rad: i32, dam: i32, typ: i32, max: i
 
                 /* Consider it if its a ball spell or right on top of it */
                 if (rad >= 2 && u32::from(grid(st, x, y).feat) != FEAT_NONE) || (y == ty && x == tx) {
-                    n = borg_launch_bolt_at_location(st, y, x, rad, dam, typ, max, ammo_location);
+                    n = borg_launch_bolt_at_location(st, sc, y, x, rad, dam, typ, max, ammo_location);
                 }
 
                 /* Teleport Other is now considered */
@@ -1826,7 +1996,9 @@ pub fn borg_launch_bolt(st: &mut BorgState, rad: i32, dam: i32, typ: i32, max: i
                      * from the danger check.  They were removed from the list
                      * of considered monsters (borg_tp_other array)
                      */
-                    n = danger_here(st, 1, true);
+                    let (cy, cx) = (st.borg.c.y, st.borg.c.x);
+                    let me = Me::of(st).with_tp_other(&sc.tp_other);
+                    n = borg_danger_as(st, &me, cy, cx, 1, true, false);
 
                     /* since this is the danger after monster removal */
                     /* and dam for tel away is the previous danger */
@@ -1835,7 +2007,7 @@ pub fn borg_launch_bolt(st: &mut BorgState, rad: i32, dam: i32, typ: i32, max: i
                 }
 
                 /* Reset Teleport Other variables */
-                st.fight_attack.tp_other_n = 0;
+                sc.tp_other.n = 0;
 
                 /* Skip useless attacks */
                 if n <= 0 {
@@ -1872,24 +2044,15 @@ pub fn borg_launch_bolt(st: &mut BorgState, rad: i32, dam: i32, typ: i32, max: i
     }
 
     /* Reset Teleport Other variables */
-    st.fight_attack.tp_other_n = 0;
+    sc.tp_other.n = 0;
 
-    /* Simulation */
-    if simulating(st) {
-        return b_n;
-    }
-
-    /* Save the location */
-    let (ty, tx) = st.flow.temp_at(b_i as usize);
-    st.borg.goal.g.x = tx + b_o_x;
-    st.borg.goal.g.y = ty + b_o_y;
+    /* The donor's second pass saved this location and targeted it */
+    let (ty, tx) = targets[b_i as usize];
+    let g = loc { x: tx + b_o_x, y: ty + b_o_y };
 
     /* will need to add SINGLE COMBAT and COMMAND if those end up coded */
     let require_monster = typ as u32 == BORG_ATTACK_CURSE;
-
-    /* Target the location */
-    let g = st.borg.goal.g;
-    let _ = borg_target(st, g, require_monster);
+    sc.events.push(FightEvent::Target(g, require_monster));
 
     /* Result */
     b_n
@@ -1900,12 +2063,12 @@ pub fn borg_launch_bolt(st: &mut BorgState, rad: i32, dam: i32, typ: i32, max: i
 ///
 /// This code is copied from borg_launch_bolt_at_location
 /// both need to be optimized for shared code !FIX
-fn borg_launch_arc_at_location(st: &mut BorgState, y: i32, x: i32, degrees: i32, dam: i32, typ: i32, max: i32) -> i32 {
+fn borg_launch_arc_at_location(st: &BorgState, sc: &mut FightScratch, y: i32, x: i32, degrees: i32, dam: i32, typ: i32, max: i32) -> i32 {
     let mut path_grids = [loc { x: 0, y: 0 }; 256];
 
     /* Extract panel */
-    let q_x = st.core.w_x / borg_panel_wid();
-    let q_y = st.core.w_y / borg_panel_hgt();
+    let q_x = st.core.w_x / borg_panel_wid(&st.game);
+    let q_y = st.core.w_y / borg_panel_hgt(&st.game);
 
     /* Reset damage */
     let mut n = 0;
@@ -1919,7 +2082,7 @@ fn borg_launch_arc_at_location(st: &mut BorgState, y: i32, x: i32, degrees: i32,
     let y2 = y;
 
     /* Bounds Check */
-    if !engine::square_in_bounds_fully(x, y) {
+    if !st.game.in_bounds_fully(x, y) {
         return 0;
     }
 
@@ -1934,7 +2097,7 @@ fn borg_launch_arc_at_location(st: &mut BorgState, y: i32, x: i32, degrees: i32,
     if is_ghost(kill_r) {
         return 0;
     }
-    let r_light = engine::race(usize::from(kill_r)).light;
+    let r_light = crate::knowledge::race(usize::from(kill_r)).light;
 
     /* starting square is always good */
     path_grids[0].x = x;
@@ -1947,7 +2110,7 @@ fn borg_launch_arc_at_location(st: &mut BorgState, y: i32, x: i32, degrees: i32,
         borg_inc_motion(&mut y, &mut x, y1, x1, y2, x2);
 
         /* Bounds Check */
-        if !engine::square_in_bounds_fully(x, y) {
+        if !st.game.in_bounds_fully(x, y) {
             break;
         }
 
@@ -1988,7 +2151,7 @@ fn borg_launch_arc_at_location(st: &mut BorgState, y: i32, x: i32, degrees: i32,
             }
 
             /* Stop if we missed previously */
-            if missed_before(st) {
+            if missed_before(sc) {
                 /* reset the "miss" so only one shot is skipped  */
                 break;
             }
@@ -2013,7 +2176,7 @@ fn borg_launch_arc_at_location(st: &mut BorgState, y: i32, x: i32, degrees: i32,
     for ry in (y1 - max)..=(y1 + max) {
         for rx in (x1 - max)..=(x1 + max) {
             /* Bounds check */
-            if !engine::square_in_bounds(rx, ry) {
+            if !st.game.in_bounds(rx, ry) {
                 continue;
             }
 
@@ -2041,8 +2204,8 @@ fn borg_launch_arc_at_location(st: &mut BorgState, y: i32, x: i32, degrees: i32,
             /* Find the angular difference (/2) between the lines to
              * the end of the arc's center-line and to the current grid.
              */
-            let rotate = 90 - i32::from(engine::get_angle_to_grid(n1y as usize, n1x as usize));
-            let tmp = (i32::from(engine::get_angle_to_grid(n2y as usize, n2x as usize)) + rotate).abs() % 180;
+            let rotate = 90 - i32::from(crate::knowledge::get_angle_to_grid(n1y as usize, n1x as usize));
+            let tmp = (i32::from(crate::knowledge::get_angle_to_grid(n2y as usize, n2x as usize)) + rotate).abs() % 180;
             let diff = (90 - tmp).abs();
 
             /* If difference is greater then that allowed, skip it,
@@ -2053,7 +2216,7 @@ fn borg_launch_arc_at_location(st: &mut BorgState, y: i32, x: i32, degrees: i32,
 
             if ag.kill != 0 {
                 /* Collect damage, lowered by distance */
-                n += borg_launch_bolt_aux_hack(st, i32::from(ag.kill), dam / (r + 1), typ, 0);
+                n += borg_launch_bolt_aux_hack(st, sc, i32::from(ag.kill), dam / (r + 1), typ, 0);
             }
 
             let ag = grid(st, rx, ry);
@@ -2069,7 +2232,7 @@ fn borg_launch_arc_at_location(st: &mut BorgState, y: i32, x: i32, degrees: i32,
 
 /// Simulate/Apply the optimal result of launching an arc/cone/spray
 /// (`borg_launch_arc`).
-fn borg_launch_arc(st: &mut BorgState, degrees: i32, dam: i32, typ: i32, mut max: i32) -> i32 {
+fn borg_launch_arc_score(st: &BorgState, sc: &mut FightScratch, degrees: i32, dam: i32, typ: i32, mut max: i32) -> i32 {
     let mut b_i: i32 = -1;
     let mut b_n: i32 = -1;
 
@@ -2097,7 +2260,7 @@ fn borg_launch_arc(st: &mut BorgState, degrees: i32, dam: i32, typ: i32, mut max
         }
 
         /* Consider it if its a ball spell or right on top of it */
-        let n = borg_launch_arc_at_location(st, y, x, degrees, dam, typ, max);
+        let n = borg_launch_arc_at_location(st, sc, y, x, degrees, dam, typ, max);
 
         /* Skip useless attacks */
         if n <= 0 {
@@ -2123,19 +2286,9 @@ fn borg_launch_arc(st: &mut BorgState, degrees: i32, dam: i32, typ: i32, mut max
         return b_n;
     }
 
-    /* Simulation */
-    if simulating(st) {
-        return b_n;
-    }
-
-    /* Save the location */
+    /* The donor's second pass saved this location and targeted it */
     let (ty, tx) = st.flow.temp_at(b_i as usize);
-    st.borg.goal.g.x = tx + b_o_x;
-    st.borg.goal.g.y = ty + b_o_y;
-
-    /* Target the location */
-    let g = st.borg.goal.g;
-    let _ = borg_target(st, g, false);
+    sc.events.push(FightEvent::Target(loc { x: tx + b_o_x, y: ty + b_o_y }, false));
 
     /* Result */
     b_n
@@ -2147,6 +2300,36 @@ fn borg_launch_arc(st: &mut BorgState, degrees: i32, dam: i32, typ: i32, mut max
 /// When no missile is chosen (every `borg_launch_bolt` finds no target)
 /// `b_k` stays -1 and nothing is used.
 pub fn borg_attack_aux_launch(st: &mut BorgState) -> i32 {
+    let mut sc = FightScratch::performing(st);
+    let scored = borg_attack_aux_launch_score(st, &mut sc);
+    sc.end_performing(st);
+    let Some((_, (b_n, b_k, ))) = scored else {
+        return 0;
+    };
+
+    /* Do it */
+    let mut m = b"# Firing missile '".to_vec();
+    m.extend_from_slice(&desc(&st.items.items[b_k as usize]));
+    m.push(b'\'');
+    borg_note_bytes(&st.log, &m);
+
+    /* Fire */
+    /* Use the missile from the quiver */
+    borg_execute(st, Command::Fire(b_k));
+
+    /* Use target */
+    borg_execute(st, Command::UseTarget);
+
+    /* Set our shooting flag */
+    st.fight_attack.successful_target = -2;
+
+    /* Value */
+    b_n
+}
+
+/// The score of `borg_attack_aux_launch` (Track O, O3): the donor's simulation of it,
+/// with the locals its act part reads. `None` where the donor returned 0.
+pub(crate) fn borg_attack_aux_launch_score(st: &BorgState, sc: &mut FightScratch) -> Option<(i32, (i32, i32, ))> {
     let mut b_n = 0;
     let mut b_k: i32 = -1;
     let mut b_v: i32 = -1;
@@ -2155,12 +2338,12 @@ pub fn borg_attack_aux_launch(st: &mut BorgState) -> i32 {
 
     /* skip if we don't have a bow */
     if bow.iqty == 0 {
-        return 0;
+        return None;
     }
 
     /* No firing while blind, confused, or hallucinating */
     if cant_aim(st) {
-        return 0;
+        return None;
     }
 
     /* Scan the quiver */
@@ -2202,7 +2385,7 @@ pub fn borg_attack_aux_launch(st: &mut BorgState) -> i32 {
 
         /* Choose optimal target of bolt */
         let power = 6 + 2 * tr(st, BI_AMMO_POWER);
-        let n = borg_launch_bolt(st, 0, d, BORG_ATTACK_ARROW as i32, power, k);
+        let n = borg_launch_bolt_score(st, sc, 0, d, BORG_ATTACK_ARROW as i32, power, k);
 
         /* if two attacks are equal, pick the cheaper ammo */
         if n == b_n && v >= b_v {
@@ -2219,47 +2402,47 @@ pub fn borg_attack_aux_launch(st: &mut BorgState) -> i32 {
     /* Nothing to use: no candidate missile was chosen, and b_n never goes
      * negative once initialized to zero (candidates only raise it). */
     if b_k < 0 {
-        return 0;
+        return None;
     }
 
-    /* Simulation */
-    if simulating(st) {
-        return b_n;
-    }
-
-    /* Do it */
-    let mut m = b"# Firing missile '".to_vec();
-    m.extend_from_slice(&desc(&st.items.items[b_k as usize]));
-    m.push(b'\'');
-    borg_note_bytes(st, &m);
-
-    /* Fire */
-    borg_keypress(st, key(b'f'));
-
-    /* Use the missile from the quiver */
-    borg_keypress(st, ((b_k - quiver_start()) + i32::from(b'0')) as keycode_t);
-
-    /* Use target */
-    borg_keypress(st, key(b'5'));
-
-    /* Set our shooting flag */
-    st.fight_attack.successful_target = -2;
-
-    /* Value */
-    b_n
+    Some((b_n, (b_n, b_k, )))
 }
 
 /// Attempt to rest on the grid to allow the monster to approach me
 /// (`borg_attack_aux_rest`). Make sure the monster does not have a ranged
 /// attack and that I am inclined to attack him.
 fn borg_attack_aux_rest(st: &mut BorgState) -> i32 {
+    let mut sc = FightScratch::performing(st);
+    let scored = borg_attack_aux_rest_score(st, &mut sc);
+    sc.end_performing(st);
+    let Some((_, (i, ))) = scored else {
+        return 0;
+    };
+
+    /* Rest */
+    borg_execute(st, Command::Hold);
+    let mut m = b"# Waiting for monster '".to_vec();
+    m.extend_from_slice(crate::knowledge::race_name(usize::from(st.kills.kills[i as usize].r_idx)));
+    m.extend_from_slice(b"' to approach.");
+    borg_note_bytes(&st.log, &m);
+    st.borg.goal.set_waiting(true);
+
+    /* All done */
+    1
+}
+
+/// The score of `borg_attack_aux_rest` (Track O, O3): the donor's simulation of it,
+/// with the locals its act part reads. `None` where the donor returned 0.
+fn borg_attack_aux_rest_score(st: &BorgState, sc: &mut FightScratch) -> Option<(i32, (i32, ))> {
     /* don't wait twice in a row */
     /* this is only checked and reset here which means if something else is */
     /* done before trying an attack this won't get reset. While not perfect */
     /* that should be fine */
-    if simulating(st) && st.borg.goal.waiting {
-        st.borg.goal.waiting = false;
-        return 0;
+    /* (the donor tested this only while simulating; a performed choice
+     * passed it) */
+    if st.borg.goal.waiting {
+        sc.events.push(FightEvent::ClearWaiting);
+        return None;
     }
 
     let my_danger = danger_here(st, 1, false);
@@ -2326,7 +2509,7 @@ fn borg_attack_aux_rest(st: &mut BorgState) -> i32 {
             }
 
             /* Should be flowing towards the monster */
-            if st.borg.goal.type_0 != GOAL_KILL || i32::from(st.flow.flow_y[0]) != kill.pos.y {
+            if st.borg.goal.type_0 != GOAL_KILL || i32::from(st.flow.queue_first.0) != kill.pos.y {
                 break 'check false;
             }
 
@@ -2350,24 +2533,11 @@ fn borg_attack_aux_rest(st: &mut BorgState) -> i32 {
 
     /* Not a good idea */
     if i >= i32::from(st.kills.nxt) {
-        return 0;
+        return None;
     }
 
     /* Return some value for this rest */
-    if simulating(st) {
-        return 1;
-    }
-
-    /* Rest */
-    borg_keypress(st, key(b','));
-    let mut m = b"# Waiting for monster '".to_vec();
-    m.extend_from_slice(engine::race_name(usize::from(st.kills.kills[i as usize].r_idx)));
-    m.extend_from_slice(b"' to approach.");
-    borg_note_bytes(st, &m);
-    st.borg.goal.waiting = true;
-
-    /* All done */
-    1
+    Some((1, (i, )))
 }
 
 /// Simulate/Apply the optimal result of throwing an object
@@ -2381,6 +2551,36 @@ fn borg_attack_aux_rest(st: &mut BorgState) -> i32 {
 /// munchkin attacks, removed with the mode in borg-rs#60).
 /// Rust returns `b_n`, as the c2rust translation did.
 fn borg_attack_aux_object(st: &mut BorgState) -> i32 {
+    let mut sc = FightScratch::performing(st);
+    let scored = borg_attack_aux_object_score(st, &mut sc);
+    sc.end_performing(st);
+    let Some((_, (b_k, b_n, ))) = scored else {
+        return 0;
+    };
+
+    /* Do it */
+    let mut m = b"# Throwing painful object '".to_vec();
+    m.extend_from_slice(&desc(&st.items.items[b_k as usize]));
+    m.push(b'\'');
+    borg_note_bytes(&st.log, &m);
+
+    /* Fire */
+    /* Use the object */
+    borg_execute(st, Command::Throw(b_k));
+
+    /* Use target */
+    borg_execute(st, Command::UseTarget);
+
+    /* Set our shooting flag */
+    st.fight_attack.successful_target = -2;
+
+    /* Value */
+    b_n
+}
+
+/// The score of `borg_attack_aux_object` (Track O, O3): the donor's simulation of it,
+/// with the locals its act part reads. `None` where the donor returned 0.
+fn borg_attack_aux_object_score(st: &BorgState, sc: &mut FightScratch) -> Option<(i32, (i32, i32, ))> {
     // The shopping supply estimate is needed only for a throwable flask
     // while a fuel-burning lantern is worn. It is independent of the return
     // policy and reused within this evaluation.
@@ -2389,7 +2589,7 @@ fn borg_attack_aux_object(st: &mut BorgState) -> i32 {
     let mut b_d: i32 = -1;
 
     /* Scan the pack */
-    for k in 0..i32::from(engine::z_info().pack_size) {
+    for k in 0..i32::from(crate::knowledge::z_info().pack_size) {
         let item = st.items.items[k as usize];
 
         /* Skip empty items */
@@ -2398,7 +2598,7 @@ fn borg_attack_aux_object(st: &mut BorgState) -> i32 {
         }
 
         /* Skip my spell/prayer book */
-        if engine::obj_kind_can_browse(item.kind as usize) {
+        if st.game.can_browse(item.kind as usize) {
             continue;
         }
 
@@ -2408,7 +2608,7 @@ fn borg_attack_aux_object(st: &mut BorgState) -> i32 {
         }
 
         /* Determine average damage from object */
-        let kind = engine::kind(item.kind as usize);
+        let kind = crate::knowledge::kind(item.kind as usize);
         let d = kind.dd * (kind.ds + 1) / 2;
 
         /* Skip things that are worth money unless they do a lot of damage */
@@ -2431,7 +2631,7 @@ fn borg_attack_aux_object(st: &mut BorgState) -> i32 {
             let light = st.items.items[(crate::borg_item::inven_wield() + 5) as usize];
             let lantern = u32::from(light.tval) == crate::headers::list_tvals_h::TV_LIGHT
                 && i32::from(light.sval) == st.item_val.sv_light_lantern
-                && !engine::flag_has(&light.flags, crate::headers::list_object_flags_h::OF_NO_FUEL as i32);
+                && !crate::knowledge::flag_has(&light.flags, crate::headers::list_object_flags_h::OF_NO_FUEL as i32);
             let policy = st.cfg(crate::borg_headers::borg_h::BORG_TOWN_PLAN) == 1;
             let reserve = if policy && lantern {
                 let journey = supply_journey.get_or_insert_with(||
@@ -2458,48 +2658,24 @@ fn borg_attack_aux_object(st: &mut BorgState) -> i32 {
 
         /* (C also computes a throwing range here, `b_r`, which is never
          * used; it only reads `adj_str_blow`) */
-        let _ = engine::adj_str_blow(tr(st, BI_STR_INDEX) as usize);
+        let _ = crate::knowledge::adj_str_blow(tr(st, BI_STR_INDEX) as usize);
     }
 
     /* Nothing to use */
     if b_k < 0 {
-        return 0;
+        return None;
     }
 
     /* No firing while blind, confused, or hallucinating */
     if cant_aim(st) {
-        return 0;
+        return None;
     }
 
     /* Choose optimal location */
     let power = 6 + 2 * tr(st, BI_AMMO_POWER);
-    let b_n = borg_launch_bolt(st, 0, b_d, BORG_ATTACK_ARROW as i32, power, b_k);
+    let b_n = borg_launch_bolt_score(st, sc, 0, b_d, BORG_ATTACK_ARROW as i32, power, b_k);
 
-    /* Simulation */
-    if simulating(st) {
-        return b_n;
-    }
-
-    /* Do it */
-    let mut m = b"# Throwing painful object '".to_vec();
-    m.extend_from_slice(&desc(&st.items.items[b_k as usize]));
-    m.push(b'\'');
-    borg_note_bytes(st, &m);
-
-    /* Fire */
-    borg_keypress(st, key(b'v'));
-
-    /* Use the object */
-    borg_keypress(st, keycode_t::from(engine::all_letters_nohjkl(b_k)));
-
-    /* Use target */
-    borg_keypress(st, key(b'5'));
-
-    /* Set our shooting flag */
-    st.fight_attack.successful_target = -2;
-
-    /* Value */
-    b_n
+    Some((b_n, (b_k, b_n, )))
 }
 
 /// The experimental supply model may stock oil for throwing with a torch.
@@ -2547,48 +2723,84 @@ pub fn borg_attack_aux_spell_bolt(
     typ: i32,
     max_range: i32,
     is_arc: bool,
+    rng: &mut dyn crate::rng::Draw,
 ) -> i32 {
+    let mut sc = FightScratch::performing(st);
+    let scored = borg_attack_aux_spell_bolt_score(st, &mut sc, spell, rad, dam, typ, max_range, is_arc, rng);
+    sc.end_performing(st);
+    let Some((_, (b_n, ))) = scored else {
+        return 0;
+    };
+
+    /* Cast the spell */
+    let _ = borg_spell(st, spell);
+
+    /* Use target */
+    borg_execute(st, Command::UseTarget);
+
+    /* Set our shooting flag */
+    st.fight_attack.successful_target = -1;
+
+    /* Value */
+    b_n
+}
+
+/// The score of `borg_attack_aux_spell_bolt` (Track O, O3): the donor's
+/// simulation of it, with the value its second pass returned (the weak
+/// primary-spell caster's value skips the mana penalties only while
+/// simulating). `None` where the donor returned 0.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn borg_attack_aux_spell_bolt_score(
+    st: &BorgState,
+    sc: &mut FightScratch,
+    spell: borg_spells,
+    rad: i32,
+    dam: i32,
+    typ: i32,
+    max_range: i32,
+    is_arc: bool,
+    rng: &mut dyn crate::rng::Draw,
+) -> Option<(i32, (i32, ))> {
     /* No firing while blind, confused, or hallucinating */
     if cant_aim(st) {
-        return 0;
+        return None;
     }
 
     /* Paranoia */
-    if simulating(st)
+    if sc.roll_paranoia
         && ((tr(st, BI_CLASS) != CLASS_MAGE && tr(st, BI_CLASS) != CLASS_NECROMANCER)
             && tr(st, BI_CLEVEL) <= 2)
-        && engine::randint0(100) < 1
+        && rng.randint0(100) < 1
     {
-        return 0;
+        return None;
     }
 
     /* Not if low on food */
     if low_on_food(st) {
-        return 0;
+        return None;
     }
 
     /* Require ability (right now) */
     if !borg_spell_okay_fail(st, spell, if st.borg.near.unique != 0 { 40 } else { 25 }) {
-        return 0;
+        return None;
     }
 
     /* Choose optimal location */
     let mut b_n = if is_arc {
-        borg_launch_arc(st, rad, dam, typ, max_range)
+        borg_launch_arc_score(st, sc, rad, dam, typ, max_range)
     } else {
-        borg_launch_bolt(st, rad, dam, typ, max_range, 0)
+        borg_launch_bolt_score(st, sc, rad, dam, typ, max_range, 0)
     };
 
     let primary = primary_spell_for_class(st);
 
-    /* weak mages need that spell, they don't get penalized */
+    /* weak mages need that spell, they don't get penalized (the donor
+     * skipped the penalties only while simulating; the value with them is
+     * what its second pass returned) */
     /* weak == those that can't teleport reliably anyway */
-    if spell == primary
-        && (!borg_spell_legal_fail(st, TELEPORT_SELF, 15) || tr(st, BI_MAXCLEVEL) <= 30)
-        && simulating(st)
-    {
-        return b_n;
-    }
+    let unpenalized = b_n;
+    let weak_primary = spell == primary
+        && (!borg_spell_legal_fail(st, TELEPORT_SELF, 15) || tr(st, BI_MAXCLEVEL) <= 30);
 
     /* Penalize mana usage except on MM */
     let spell_power = borg_get_spell_power(st, spell);
@@ -2619,21 +2831,10 @@ pub fn borg_attack_aux_spell_bolt(
     }
 
     /* Simulation */
-    if simulating(st) {
-        return b_n;
+    if weak_primary {
+        return Some((unpenalized, (b_n, )));
     }
-
-    /* Cast the spell */
-    let _ = borg_spell(st, spell);
-
-    /* Use target */
-    borg_keypress(st, key(b'5'));
-
-    /* Set our shooting flag */
-    st.fight_attack.successful_target = -1;
-
-    /* Value */
-    b_n
+    Some((b_n, (b_n, )))
 }
 
 /// The same as `borg_attack_aux_spell_bolt` only in an emergency case:
@@ -2647,6 +2848,49 @@ fn borg_attack_aux_spell_bolt_reserve(
     typ: i32,
     max_range: i32,
 ) -> i32 {
+    let mut sc = FightScratch::performing(st);
+    let scored = borg_attack_aux_spell_bolt_reserve_score(st, &mut sc, spell, rad, dam, typ, max_range);
+    sc.end_performing(st);
+    let Some((b_n, ())) = scored else {
+        return 0;
+    };
+
+    /* Cast the spell with fake mana */
+    st.borg.trait_[BI_CURSP as usize] = tr(st, BI_MAXSP);
+    if borg_spell_fail(st, spell, 25) {
+        /* Note the use of the emergency spell */
+        borg_note(&st.log, "# Emergency use of an Attack Spell.");
+
+        /* verify use of spell */
+        /* borg_keypress('y'); */
+    }
+
+    /* Use target */
+    borg_queue_direction(st, key(b'5'));
+
+    /* Set our shooting flag */
+    st.fight_attack.successful_target = -1;
+
+    /* restore true mana */
+    st.borg.trait_[BI_CURSP as usize] = 0;
+
+    /* Value */
+    b_n
+}
+
+/// The score of `borg_attack_aux_spell_bolt_reserve` (Track O, O3): the
+/// donor's simulation of it. It takes the state mutably because, as the
+/// donor, it scores with the mana raised to the maximum on the live state
+/// (the spell checks read it there) and restores it before returning.
+fn borg_attack_aux_spell_bolt_reserve_score(
+    st: &mut BorgState,
+    sc: &mut FightScratch,
+    spell: borg_spells,
+    rad: i32,
+    dam: i32,
+    typ: i32,
+    max_range: i32,
+) -> Option<(i32, ())> {
     let mut near_monsters = 0;
 
     /* Fake our Mana */
@@ -2654,27 +2898,27 @@ fn borg_attack_aux_spell_bolt_reserve(
 
     /* Only Weak guys should try this */
     if tr(st, BI_CLEVEL) >= 15 {
-        return 0;
+        return None;
     }
 
     /* No firing while blind, confused, or hallucinating */
     if cant_aim(st) {
-        return 0;
+        return None;
     }
 
     /* Not if low on food */
     if tr(st, BI_FOOD) == 0 && (tr(st, BI_ISWEAK) != 0 && borg_spell_legal(st, REMOVE_HUNGER)) {
-        return 0;
+        return None;
     }
 
     /* Must not have enough mana right now */
     if borg_spell_okay_fail(st, spell, 25) {
-        return 0;
+        return None;
     }
 
     /* Must be dangerous */
     if danger_here(st, 1, true) < avoid(st) * 2 {
-        return 0;
+        return None;
     }
 
     /* Find the monster */
@@ -2709,19 +2953,19 @@ fn borg_attack_aux_spell_bolt_reserve(
             /* NOTE: the +4 is because the damage is toned down
             as an 'average damage' */
             if i32::from(kill.power) > dam + 4 {
-                return 0;
+                return None;
             }
 
             /* Do not use it in town */
             if tr(st, BI_CDEPTH) == 0 {
-                return 0;
+                return None;
             }
         }
     }
 
     /* Should only be 1 near monster */
     if near_monsters > 1 {
-        return 0;
+        return None;
     }
 
     /* Require ability (with faked mana) */
@@ -2729,67 +2973,61 @@ fn borg_attack_aux_spell_bolt_reserve(
     if !borg_spell_okay_fail(st, spell, 25) {
         /* Restore Mana */
         st.borg.trait_[BI_CURSP as usize] = sv_mana;
-        return 0;
+        return None;
     }
 
     /* Choose optimal location */
-    let b_n = borg_launch_bolt(st, rad, dam, typ, max_range, 0);
+    let b_n = borg_launch_bolt_score(st, sc, rad, dam, typ, max_range, 0);
+
+    /* Restore Mana */
+    st.borg.trait_[BI_CURSP as usize] = sv_mana;
 
     /* return the value */
-    if simulating(st) {
-        /* Restore Mana */
-        st.borg.trait_[BI_CURSP as usize] = sv_mana;
-        return b_n;
-    }
+    Some((b_n, ()))
+}
 
-    /* Cast the spell with fake mana */
-    st.borg.trait_[BI_CURSP as usize] = tr(st, BI_MAXSP);
-    if borg_spell_fail(st, spell, 25) {
-        /* Note the use of the emergency spell */
-        borg_note(st, "# Emergency use of an Attack Spell.");
+/// Simulate/Apply the optimal result of using a "dispel" attack spell
+/// (`borg_attack_aux_spell_dispel`).
+fn borg_attack_aux_spell_dispel(st: &mut BorgState, spell: borg_spells, dam: i32, typ: i32, rng: &mut dyn crate::rng::Draw) -> i32 {
+    let mut sc = FightScratch::performing(st);
+    let scored = borg_attack_aux_spell_dispel_score(st, &mut sc, spell, dam, typ, rng);
+    sc.end_performing(st);
+    let Some((_, (b_n, ))) = scored else {
+        return 0;
+    };
 
-        /* verify use of spell */
-        /* borg_keypress('y'); */
-    }
-
-    /* Use target */
-    borg_queue_direction(st, key(b'5'));
-
-    /* Set our shooting flag */
-    st.fight_attack.successful_target = -1;
-
-    /* restore true mana */
-    st.borg.trait_[BI_CURSP as usize] = 0;
+    /* Cast the prayer */
+    let _ = borg_spell(st, spell);
 
     /* Value */
     b_n
 }
 
-/// Simulate/Apply the optimal result of using a "dispel" attack spell
-/// (`borg_attack_aux_spell_dispel`).
-fn borg_attack_aux_spell_dispel(st: &mut BorgState, spell: borg_spells, dam: i32, typ: i32) -> i32 {
+/// The score of `borg_attack_aux_spell_dispel` (Track O, O3): the donor's simulation of it,
+/// with the locals its act part reads. `None` where the donor returned 0.
+fn borg_attack_aux_spell_dispel_score(st: &BorgState, sc: &mut FightScratch, spell: borg_spells, dam: i32, typ: i32, rng: &mut dyn crate::rng::Draw) -> Option<(i32, (i32, ))> {
     /* No firing while blind, confused, or hallucinating */
     if cant_aim(st) {
-        return 0;
+        return None;
     }
 
     /* Not if low on food */
     if low_on_food(st) {
-        return 0;
+        return None;
     }
 
     /* Paranoia */
-    if paranoia(st, 2) {
-        return 0;
+    if paranoia(sc, 2, rng) {
+        return None;
     }
 
     /* Require ability */
     if !borg_spell_okay_fail(st, spell, 25) {
-        return 0;
+        return None;
     }
 
     /* Choose optimal location--radius defined as 10 */
-    let mut b_n = borg_launch_bolt(st, 10, dam, typ, max_range(), 0);
+    let mut b_n = borg_launch_bolt_score(st, sc, 10, dam, typ, max_range(), 0);
 
     let spell_power = borg_get_spell_power(st, spell);
 
@@ -2813,52 +3051,24 @@ fn borg_attack_aux_spell_dispel(st: &mut BorgState, spell: borg_spells, dam: i32
     }
 
     /* never tap if we previously missed a tap */
-    if st.fight_attack.target_closest < 0 && BORG_ATTACK_TAP_UNLIFE as i32 == typ && b_n > 0 {
-        st.fight_attack.target_closest = 0;
-        return 0;
+    if sc.target_closest < 0 && BORG_ATTACK_TAP_UNLIFE as i32 == typ && b_n > 0 {
+        sc.target_closest = 0;
+        return None;
     }
 
-    /* Simulation */
-    if simulating(st) {
-        return b_n;
-    }
-
-    /* Cast the prayer */
-    let _ = borg_spell(st, spell);
-
-    /* Value */
-    b_n
+    Some((b_n, (b_n, )))
 }
 
 /// Simulate/Apply the optimal result of using a "dispel" staff
 /// (`borg_attack_aux_staff_dispel`): dispel evil, power, holiness.
 /// Genocide handled later.
-fn borg_attack_aux_staff_dispel(st: &mut BorgState, sval: i32, rad: i32, dam: i32, typ: i32) -> i32 {
-    /* No firing while blind, confused, or hallucinating */
-    if cant_aim(st) {
+fn borg_attack_aux_staff_dispel(st: &mut BorgState, sval: i32, rad: i32, dam: i32, typ: i32, rng: &mut dyn crate::rng::Draw) -> i32 {
+    let mut sc = FightScratch::performing(st);
+    let scored = borg_attack_aux_staff_dispel_score(st, &mut sc, sval, rad, dam, typ, rng);
+    sc.end_performing(st);
+    let Some((_, (b_n, ))) = scored else {
         return 0;
-    }
-
-    /* Paranoia */
-    if paranoia(st, 2) {
-        return 0;
-    }
-
-    /* look for the staff */
-    if !borg_equips_staff_fail(st, sval) {
-        return 0;
-    }
-
-    /* Choose optimal location--radius defined as 10 */
-    let mut b_n = borg_launch_bolt(st, rad, dam, typ, max_range(), 0);
-
-    /* Big Penalize charge usage */
-    b_n -= 50;
-
-    /* Simulation */
-    if simulating(st) {
-        return b_n;
-    }
+    };
 
     /* Cast the prayer */
     let _ = borg_use_staff(st, sval);
@@ -2867,42 +3077,48 @@ fn borg_attack_aux_staff_dispel(st: &mut BorgState, sval: i32, rad: i32, dam: i3
     b_n
 }
 
-/// Simulate/Apply the optimal result of using a "normal" attack rod
-/// (`borg_attack_aux_rod_bolt`).
-fn borg_attack_aux_rod_bolt(st: &mut BorgState, sval: i32, rad: i32, dam: i32, typ: i32) -> i32 {
+/// The score of `borg_attack_aux_staff_dispel` (Track O, O3): the donor's simulation of it,
+/// with the locals its act part reads. `None` where the donor returned 0.
+fn borg_attack_aux_staff_dispel_score(st: &BorgState, sc: &mut FightScratch, sval: i32, rad: i32, dam: i32, typ: i32, rng: &mut dyn crate::rng::Draw) -> Option<(i32, (i32, ))> {
     /* No firing while blind, confused, or hallucinating */
     if cant_aim(st) {
-        return 0;
+        return None;
     }
 
     /* Paranoia */
-    if paranoia(st, 2) {
+    if paranoia(sc, 2, rng) {
+        return None;
+    }
+
+    /* look for the staff */
+    if !borg_equips_staff_fail(st, sval) {
+        return None;
+    }
+
+    /* Choose optimal location--radius defined as 10 */
+    let mut b_n = borg_launch_bolt_score(st, sc, rad, dam, typ, max_range(), 0);
+
+    /* Big Penalize charge usage */
+    b_n -= 50;
+
+    Some((b_n, (b_n, )))
+}
+
+/// Simulate/Apply the optimal result of using a "normal" attack rod
+/// (`borg_attack_aux_rod_bolt`).
+fn borg_attack_aux_rod_bolt(st: &mut BorgState, sval: i32, rad: i32, dam: i32, typ: i32, rng: &mut dyn crate::rng::Draw) -> i32 {
+    let mut sc = FightScratch::performing(st);
+    let scored = borg_attack_aux_rod_bolt_score(st, &mut sc, sval, rad, dam, typ, rng);
+    sc.end_performing(st);
+    let Some((_, (b_n, ))) = scored else {
         return 0;
-    }
-
-    /* Not likely to be successful in the activation */
-    if 500 < borg_activate_failure(st, TV_ROD as i32, sval) {
-        return 0;
-    }
-
-    /* Look for that rod */
-    if !borg_equips_rod(st, sval) {
-        return 0;
-    }
-
-    /* Choose optimal location */
-    let b_n = borg_launch_bolt(st, rad, dam, typ, max_range(), 0);
-
-    /* Simulation */
-    if simulating(st) {
-        return b_n;
-    }
+    };
 
     /* Zap the rod */
     let _ = borg_zap_rod(st, sval);
 
     /* Use target */
-    borg_keypress(st, key(b'5'));
+    borg_execute(st, Command::UseTarget);
 
     /* Set our shooting flag */
     st.fight_attack.successful_target = -1;
@@ -2911,30 +3127,85 @@ fn borg_attack_aux_rod_bolt(st: &mut BorgState, sval: i32, rad: i32, dam: i32, t
     b_n
 }
 
+/// The score of `borg_attack_aux_rod_bolt` (Track O, O3): the donor's simulation of it,
+/// with the locals its act part reads. `None` where the donor returned 0.
+fn borg_attack_aux_rod_bolt_score(st: &BorgState, sc: &mut FightScratch, sval: i32, rad: i32, dam: i32, typ: i32, rng: &mut dyn crate::rng::Draw) -> Option<(i32, (i32, ))> {
+    /* No firing while blind, confused, or hallucinating */
+    if cant_aim(st) {
+        return None;
+    }
+
+    /* Paranoia */
+    if paranoia(sc, 2, rng) {
+        return None;
+    }
+
+    /* Not likely to be successful in the activation */
+    if 500 < borg_activate_failure(st, TV_ROD as i32, sval) {
+        return None;
+    }
+
+    /* Look for that rod */
+    if !borg_equips_rod(st, sval) {
+        return None;
+    }
+
+    /* Choose optimal location */
+    let b_n = borg_launch_bolt_score(st, sc, rad, dam, typ, max_range(), 0);
+
+    Some((b_n, (b_n, )))
+}
+
 /// `borg_keypress('b' + selection)` for a breath choice (`selection` is
 /// -1 for none).
-fn select_effect(st: &mut BorgState, selection: i32) {
+fn select_effect(st: &BorgState, selection: i32) {
     if selection != -1 {
-        borg_keypress(st, (i32::from(b'b') + selection) as keycode_t);
+        borg_execute(st, Command::ChooseEffect(selection));
     }
 }
 
 /// Simulate/Apply the optimal result of using a "normal" attack wand
 /// (`borg_attack_aux_wand_bolt`).
-fn borg_attack_aux_wand_bolt(st: &mut BorgState, sval: i32, rad: i32, dam: i32, typ: i32, selection: i32) -> i32 {
+fn borg_attack_aux_wand_bolt(st: &mut BorgState, sval: i32, rad: i32, dam: i32, typ: i32, selection: i32, rng: &mut dyn crate::rng::Draw) -> i32 {
+    let mut sc = FightScratch::performing(st);
+    let scored = borg_attack_aux_wand_bolt_score(st, &mut sc, sval, rad, dam, typ, selection, rng);
+    sc.end_performing(st);
+    let Some((_, (b_n, ))) = scored else {
+        return 0;
+    };
+
+    /* Aim the wand */
+    let _ = borg_aim_wand(st, sval);
+
+    /* Use target */
+    borg_execute(st, Command::UseTarget);
+
+    /* Set our shooting flag */
+    st.fight_attack.successful_target = -1;
+
+    /*  select the correct effect */
+    select_effect(st, selection);
+
+    /* Value */
+    b_n
+}
+
+/// The score of `borg_attack_aux_wand_bolt` (Track O, O3): the donor's simulation of it,
+/// with the locals its act part reads. `None` where the donor returned 0.
+fn borg_attack_aux_wand_bolt_score(st: &BorgState, sc: &mut FightScratch, sval: i32, rad: i32, dam: i32, typ: i32, _selection: i32, rng: &mut dyn crate::rng::Draw) -> Option<(i32, (i32, ))> {
     /* No firing while blind, confused, or hallucinating */
     if cant_aim(st) {
-        return 0;
+        return None;
     }
 
     /* Dont use wands in town, charges are too spendy */
     if tr(st, BI_CDEPTH) == 0 {
-        return 0;
+        return None;
     }
 
     /* Paranoia */
-    if paranoia(st, 2) {
-        return 0;
+    if paranoia(sc, 2, rng) {
+        return None;
     }
 
     /* Look for that wand */
@@ -2942,21 +3213,21 @@ fn borg_attack_aux_wand_bolt(st: &mut BorgState, sval: i32, rad: i32, dam: i32, 
 
     /* None available */
     if i < 0 {
-        return 0;
+        return None;
     }
 
     /* No charges */
     if st.items.items[i as usize].pval == 0 {
-        return 0;
+        return None;
     }
 
     /* Not likely to be successful in the activation */
     if 500 < borg_activate_failure(st, TV_WAND as i32, sval) {
-        return 0;
+        return None;
     }
 
     /* Choose optimal location */
-    let mut b_n = borg_launch_bolt(st, rad, dam, typ, max_range(), 0);
+    let mut b_n = borg_launch_bolt_score(st, sc, rad, dam, typ, max_range(), 0);
 
     /* Penalize charge usage */
     if tr(st, BI_CLEVEL) > 5 {
@@ -2976,54 +3247,73 @@ fn borg_attack_aux_wand_bolt(st: &mut BorgState, sval: i32, rad: i32, dam: i32, 
             b_n = 999;
 
             /* note the use of the wand in the emergency */
-            borg_note(st, "# Emergency use of a Wand of Wonder.");
+            sc.note("# Emergency use of a Wand of Wonder.");
         } else {
             b_n = 0;
         }
     }
 
-    /* Simulation */
-    if simulating(st) {
-        return b_n;
-    }
-
-    /* Aim the wand */
-    let _ = borg_aim_wand(st, sval);
-
-    /* Use target */
-    borg_keypress(st, key(b'5'));
-
-    /* Set our shooting flag */
-    st.fight_attack.successful_target = -1;
-
-    /*  select the correct effect */
-    select_effect(st, selection);
-
-    /* Value */
-    b_n
+    Some((b_n, (b_n, )))
 }
 
 /// Simulate/Apply the optimal result of using an un-id'd wand or rod
 /// (`borg_attack_aux_wand_bolt_unknown`, `borg_attack_aux_rod_bolt_unknown`):
 /// the same code with the tval, the "tried" test (rods), the command key
 /// and the `trying_unknown` flag (wands).
-fn borg_attack_aux_bolt_unknown(st: &mut BorgState, dam: i32, typ: i32, rod: bool) -> i32 {
+fn borg_attack_aux_bolt_unknown(st: &mut BorgState, dam: i32, typ: i32, rod: bool, rng: &mut dyn crate::rng::Draw) -> i32 {
+    let mut sc = FightScratch::performing(st);
+    let scored = borg_attack_aux_bolt_unknown_score(st, &mut sc, dam, typ, rod, rng);
+    sc.end_performing(st);
+    let Some((_, (b_i, b_n, ))) = scored else {
+        return 0;
+    };
+
+    /* Log the message */
+    let mut m = if rod { b"# Aiming unknown rod '".to_vec() } else { b"# Aiming unknown wand '".to_vec() };
+    m.extend_from_slice(&desc(&st.items.items[b_i as usize]));
+    m.extend_from_slice(b".'");
+    borg_note_bytes(&st.log, &m);
+
+    /* Perform the action */
+    borg_execute(st, if rod { Command::Zap(b_i) } else { Command::Aim(b_i) });
+
+    /* Use target */
+    borg_execute(st, Command::UseTarget);
+
+    if !rod {
+        st.borg.trying_unknown = true;
+    }
+
+    /* Set our shooting flag */
+    st.fight_attack.successful_target = -1;
+
+    if rod {
+        st.borg.trying_unknown = true;
+    }
+
+    /* Value */
+    b_n
+}
+
+/// The score of `borg_attack_aux_bolt_unknown` (Track O, O3): the donor's simulation of it,
+/// with the locals its act part reads. `None` where the donor returned 0.
+fn borg_attack_aux_bolt_unknown_score(st: &BorgState, sc: &mut FightScratch, dam: i32, typ: i32, rod: bool, rng: &mut dyn crate::rng::Draw) -> Option<(i32, (i32, i32, ))> {
     let mut b_i: i32 = -1;
 
     /* No firing while blind, confused, or hallucinating */
     if cant_aim(st) {
-        return 0;
+        return None;
     }
 
     /* Paranoia */
-    if paranoia(st, 5) {
-        return 0;
+    if paranoia(sc, 5, rng) {
+        return None;
     }
 
     let tval = if rod { TV_ROD } else { TV_WAND };
 
     /* Look for an un-id'd wand */
-    for i in 0..i32::from(engine::z_info().pack_size) {
+    for i in 0..i32::from(crate::knowledge::z_info().pack_size) {
         let item = &st.items.items[i as usize];
         if item.iqty == 0 {
             continue;
@@ -3054,43 +3344,13 @@ fn borg_attack_aux_bolt_unknown(st: &mut BorgState, dam: i32, typ: i32, rod: boo
 
     /* None available */
     if b_i < 0 {
-        return 0;
+        return None;
     }
 
     /* Choose optimal location */
-    let b_n = borg_launch_bolt(st, 0, dam, typ, max_range(), 0);
+    let b_n = borg_launch_bolt_score(st, sc, 0, dam, typ, max_range(), 0);
 
-    /* Simulation */
-    if simulating(st) {
-        return b_n;
-    }
-
-    /* Log the message */
-    let mut m = if rod { b"# Aiming unknown rod '".to_vec() } else { b"# Aiming unknown wand '".to_vec() };
-    m.extend_from_slice(&desc(&st.items.items[b_i as usize]));
-    m.extend_from_slice(b".'");
-    borg_note_bytes(st, &m);
-
-    /* Perform the action */
-    borg_keypress(st, key(if rod { b'z' } else { b'a' }));
-    borg_keypress(st, keycode_t::from(engine::all_letters_nohjkl(b_i)));
-
-    /* Use target */
-    borg_keypress(st, key(b'5'));
-
-    if !rod {
-        st.borg.trying_unknown = true;
-    }
-
-    /* Set our shooting flag */
-    st.fight_attack.successful_target = -1;
-
-    if rod {
-        st.borg.trying_unknown = true;
-    }
-
-    /* Value */
-    b_n
+    Some((b_n, (b_i, b_n, )))
 }
 
 /// Simulate/Apply the optimal result of ACTIVATING an attack artifact
@@ -3103,36 +3363,21 @@ fn borg_attack_aux_activation(
     typ: i32,
     aim: bool,
     selection: i32,
+    rng: &mut dyn crate::rng::Draw,
 ) -> i32 {
-    /* No firing while blind, confused, or hallucinating */
-    if cant_aim(st) {
+    let mut sc = FightScratch::performing(st);
+    let scored = borg_attack_aux_activation_score(st, &mut sc, activation, rad, dam, typ, aim, selection, rng);
+    sc.end_performing(st);
+    let Some((_, (b_n, ))) = scored else {
         return 0;
-    }
-
-    /* Paranoia */
-    if paranoia(st, 2) {
-        return 0;
-    }
-
-    /* Look for and item with that activation and to see if it is charged */
-    if !borg_equips_item(st, activation, true) {
-        return 0;
-    }
-
-    /* Choose optimal location */
-    let b_n = borg_launch_bolt(st, rad, dam, typ, max_range(), 0);
-
-    /* Simulation */
-    if simulating(st) {
-        return b_n;
-    }
+    };
 
     /* Activate the artifact */
     let _ = borg_activate_item(st, activation);
 
     /* Use target */
     if aim {
-        borg_keypress(st, key(b'5'));
+        borg_execute(st, Command::UseTarget);
 
         /* Set our shooting flag */
         st.fight_attack.successful_target = -1;
@@ -3145,37 +3390,54 @@ fn borg_attack_aux_activation(
     b_n
 }
 
-/// Simulate/Apply the optimal result of ACTIVATING an attack ring
-/// (`borg_attack_aux_ring`).
-fn borg_attack_aux_ring(st: &mut BorgState, ring_name: i32, rad: i32, dam: i32, typ: i32) -> i32 {
+/// The score of `borg_attack_aux_activation` (Track O, O3): the donor's simulation of it,
+/// with the locals its act part reads. `None` where the donor returned 0.
+fn borg_attack_aux_activation_score(
+    st: &BorgState, sc: &mut FightScratch,
+    activation: i32,
+    rad: i32,
+    dam: i32,
+    typ: i32,
+    _aim: bool,
+    _selection: i32,
+    rng: &mut dyn crate::rng::Draw,
+) -> Option<(i32, (i32, ))> {
     /* No firing while blind, confused, or hallucinating */
     if cant_aim(st) {
-        return 0;
+        return None;
     }
 
     /* Paranoia */
-    if paranoia(st, 2) {
-        return 0;
+    if paranoia(sc, 2, rng) {
+        return None;
     }
 
-    /* Look for that ring and to see if it is charged */
-    if !borg_equips_ring(st, ring_name) {
-        return 0;
+    /* Look for and item with that activation and to see if it is charged */
+    if !borg_equips_item(st, activation, true) {
+        return None;
     }
 
     /* Choose optimal location */
-    let b_n = borg_launch_bolt(st, rad, dam, typ, max_range(), 0);
+    let b_n = borg_launch_bolt_score(st, sc, rad, dam, typ, max_range(), 0);
 
-    /* Simulation */
-    if simulating(st) {
-        return b_n;
-    }
+    Some((b_n, (b_n, )))
+}
+
+/// Simulate/Apply the optimal result of ACTIVATING an attack ring
+/// (`borg_attack_aux_ring`).
+fn borg_attack_aux_ring(st: &mut BorgState, ring_name: i32, rad: i32, dam: i32, typ: i32, rng: &mut dyn crate::rng::Draw) -> i32 {
+    let mut sc = FightScratch::performing(st);
+    let scored = borg_attack_aux_ring_score(st, &mut sc, ring_name, rad, dam, typ, rng);
+    sc.end_performing(st);
+    let Some((_, (b_n, ))) = scored else {
+        return 0;
+    };
 
     /* Activate the artifact */
     let _ = borg_activate_ring(st, ring_name);
 
     /* Use target */
-    borg_keypress(st, key(b'5'));
+    borg_execute(st, Command::UseTarget);
 
     /* Set our shooting flag */
     st.fight_attack.successful_target = -1;
@@ -3184,42 +3446,45 @@ fn borg_attack_aux_ring(st: &mut BorgState, ring_name: i32, rad: i32, dam: i32, 
     b_n
 }
 
-/// Simulate/Apply the optimal result of ACTIVATING a DRAGON ARMOUR
-/// (`borg_attack_aux_dragon`).
-fn borg_attack_aux_dragon(st: &mut BorgState, sval: i32, rad: i32, dam: i32, typ: i32, selection: i32) -> i32 {
+/// The score of `borg_attack_aux_ring` (Track O, O3): the donor's simulation of it,
+/// with the locals its act part reads. `None` where the donor returned 0.
+fn borg_attack_aux_ring_score(st: &BorgState, sc: &mut FightScratch, ring_name: i32, rad: i32, dam: i32, typ: i32, rng: &mut dyn crate::rng::Draw) -> Option<(i32, (i32, ))> {
     /* No firing while blind, confused, or hallucinating */
     if cant_aim(st) {
-        return 0;
+        return None;
     }
 
     /* Paranoia */
-    if paranoia(st, 2) {
-        return 0;
+    if paranoia(sc, 2, rng) {
+        return None;
     }
 
-    /* Randart dragon armors do not activate for breath */
-    if st.items.items[(inven_wield() + 6) as usize].art_idx != 0 {
-        return 0;
-    }
-
-    /* Look for that scale mail and charged*/
-    if !borg_equips_dragon(st, sval) {
-        return 0;
+    /* Look for that ring and to see if it is charged */
+    if !borg_equips_ring(st, ring_name) {
+        return None;
     }
 
     /* Choose optimal location */
-    let b_n = borg_launch_arc(st, rad, dam, typ, max_range());
+    let b_n = borg_launch_bolt_score(st, sc, rad, dam, typ, max_range(), 0);
 
-    /* Simulation */
-    if simulating(st) {
-        return b_n;
-    }
+    Some((b_n, (b_n, )))
+}
+
+/// Simulate/Apply the optimal result of ACTIVATING a DRAGON ARMOUR
+/// (`borg_attack_aux_dragon`).
+fn borg_attack_aux_dragon(st: &mut BorgState, sval: i32, rad: i32, dam: i32, typ: i32, selection: i32, rng: &mut dyn crate::rng::Draw) -> i32 {
+    let mut sc = FightScratch::performing(st);
+    let scored = borg_attack_aux_dragon_score(st, &mut sc, sval, rad, dam, typ, selection, rng);
+    sc.end_performing(st);
+    let Some((_, (b_n, ))) = scored else {
+        return 0;
+    };
 
     /* Activate the scale mail */
     let _ = borg_activate_dragon(st, sval);
 
     /* Use target */
-    borg_keypress(st, key(b'5'));
+    borg_execute(st, Command::UseTarget);
 
     /* Set our shooting flag */
     st.fight_attack.successful_target = -1;
@@ -3231,13 +3496,59 @@ fn borg_attack_aux_dragon(st: &mut BorgState, sval: i32, rad: i32, dam: i32, typ
     b_n
 }
 
+/// The score of `borg_attack_aux_dragon` (Track O, O3): the donor's simulation of it,
+/// with the locals its act part reads. `None` where the donor returned 0.
+fn borg_attack_aux_dragon_score(st: &BorgState, sc: &mut FightScratch, sval: i32, rad: i32, dam: i32, typ: i32, _selection: i32, rng: &mut dyn crate::rng::Draw) -> Option<(i32, (i32, ))> {
+    /* No firing while blind, confused, or hallucinating */
+    if cant_aim(st) {
+        return None;
+    }
+
+    /* Paranoia */
+    if paranoia(sc, 2, rng) {
+        return None;
+    }
+
+    /* Randart dragon armors do not activate for breath */
+    if st.items.items[(inven_wield() + 6) as usize].art_idx != 0 {
+        return None;
+    }
+
+    /* Look for that scale mail and charged*/
+    if !borg_equips_dragon(st, sval) {
+        return None;
+    }
+
+    /* Choose optimal location */
+    let b_n = borg_launch_arc_score(st, sc, rad, dam, typ, max_range());
+
+    Some((b_n, (b_n, )))
+}
+
 /// trying the Whirlwind Attack spell (`borg_attack_aux_whirlwind_attack`)
 fn borg_attack_aux_whirlwind_attack(st: &mut BorgState) -> i32 {
+    let mut sc = FightScratch::performing(st);
+    let scored = borg_attack_aux_whirlwind_attack_score(st, &mut sc);
+    sc.end_performing(st);
+    let Some((_, (total_d, ))) = scored else {
+        return 0;
+    };
+
+    /* try the spell */
+    if borg_spell(st, WHIRLWIND_ATTACK) {
+        return total_d;
+    }
+    0
+}
+
+/// The score of `borg_attack_aux_whirlwind_attack` (Track O, O3): the donor's simulation of it,
+/// with the locals its act part reads. `None` where the donor returned 0.
+fn borg_attack_aux_whirlwind_attack_score(st: &BorgState, _sc: &mut FightScratch) -> Option<(i32, (i32, ))> {
     let mut total_d = 0;
 
     /* Can I do it */
     if !borg_spell_okay_fail(st, WHIRLWIND_ATTACK, if st.borg.near.unique != 0 { 40 } else { 25 }) {
-        return 0;
+        return None;
     }
 
     let blows = (tr(st, BI_CLEVEL) + 10) / 15;
@@ -3276,38 +3587,80 @@ fn borg_attack_aux_whirlwind_attack(st: &mut BorgState) -> i32 {
 
     /* Nothing to attack */
     if total_d < 0 {
-        return 0;
+        return None;
     }
 
-    /* Simulation */
-    if simulating(st) {
-        return total_d;
-    }
-
-    /* try the spell */
-    if borg_spell(st, WHIRLWIND_ATTACK) {
-        return total_d;
-    }
-    0
+    Some((total_d, (total_d, )))
 }
 
 /// trying the Leap into Battle spell (`borg_attack_aux_leap_into_battle`)
 fn borg_attack_aux_leap_into_battle(st: &mut BorgState) -> i32 {
+    let mut sc = FightScratch::performing(st);
+    let scored = borg_attack_aux_leap_into_battle_score(st, &mut sc);
+    sc.end_performing(st);
+    let Some((_, (b_i, b_d, ))) = scored else {
+        return 0;
+    };
+
+    /* Save the location */
+    let (ty, tx) = st.flow.temp_at(b_i as usize);
+    st.borg.goal.aim_x(tx);
+    st.borg.goal.aim_y(ty);
+
+    let g = st.borg.goal.g;
+    let kill = st.kills.kills[usize::from(grid(st, g.x, g.y).kill)];
+
+    /* Note */
+    let mut m = b"# Leaping at ".to_vec();
+    m.extend_from_slice(borg_race_name(i32::from(kill.r_idx)).to_bytes());
+    m.extend_from_slice(
+        format!(
+            " at ({},{} dist {}) who has {} Hit Points.",
+            g.y,
+            g.x,
+            crate::knowledge::distance(st.borg.c, g),
+            kill.power
+        )
+        .as_bytes(),
+    );
+    borg_note_bytes(&st.log, &m);
+    let mut m = b"# Attacking with weapon '".to_vec();
+    m.extend_from_slice(&desc(&st.items.items[inven_wield() as usize]));
+    m.push(b'\'');
+    borg_note_bytes(&st.log, &m);
+
+    /* Attack the grid */
+    let _ = borg_target(st, g, true);
+    let _ = borg_spell(st, LEAP_INTO_BATTLE);
+
+    /* Use target */
+    borg_execute(st, Command::UseTarget);
+
+    /* Set our shooting flag */
+    st.fight_attack.successful_target = -1;
+
+    /* Success */
+    b_d
+}
+
+/// The score of `borg_attack_aux_leap_into_battle` (Track O, O3): the donor's simulation of it,
+/// with the locals its act part reads. `None` where the donor returned 0.
+fn borg_attack_aux_leap_into_battle_score(st: &BorgState, sc: &mut FightScratch) -> Option<(i32, (i32, i32, ))> {
     let mut b_i: i32 = -1;
     let mut b_d: i32 = -1;
 
     /* Can I do it */
     if !borg_spell_okay_fail(st, LEAP_INTO_BATTLE, if st.borg.near.unique != 0 { 40 } else { 25 }) {
-        return 0;
+        return None;
     }
 
     /* Too afraid to attack */
     if tr(st, BI_ISAFRAID) != 0 || tr(st, BI_CRSFEAR) != 0 {
-        return 0;
+        return None;
     }
 
-    if st.fight_attack.target_closest < 10 {
-        return 0;
+    if sc.target_closest < 10 {
+        return None;
     }
 
     /* Examine possible destinations */
@@ -3361,53 +3714,10 @@ fn borg_attack_aux_leap_into_battle(st: &mut BorgState) -> i32 {
 
     /* Nothing to attack */
     if b_i < 0 {
-        return 0;
+        return None;
     }
 
-    /* Simulation */
-    if simulating(st) {
-        return b_d;
-    }
-
-    /* Save the location */
-    let (ty, tx) = st.flow.temp_at(b_i as usize);
-    st.borg.goal.g.x = tx;
-    st.borg.goal.g.y = ty;
-
-    let g = st.borg.goal.g;
-    let kill = st.kills.kills[usize::from(grid(st, g.x, g.y).kill)];
-
-    /* Note */
-    let mut m = b"# Leaping at ".to_vec();
-    m.extend_from_slice(borg_race_name(i32::from(kill.r_idx)).to_bytes());
-    m.extend_from_slice(
-        format!(
-            " at ({},{} dist {}) who has {} Hit Points.",
-            g.y,
-            g.x,
-            engine::distance(st.borg.c, g),
-            kill.power
-        )
-        .as_bytes(),
-    );
-    borg_note_bytes(st, &m);
-    let mut m = b"# Attacking with weapon '".to_vec();
-    m.extend_from_slice(&desc(&st.items.items[inven_wield() as usize]));
-    m.push(b'\'');
-    borg_note_bytes(st, &m);
-
-    /* Attack the grid */
-    let _ = borg_target(st, g, true);
-    let _ = borg_spell(st, LEAP_INTO_BATTLE);
-
-    /* Use target */
-    borg_keypress(st, key(b'5'));
-
-    /* Set our shooting flag */
-    st.fight_attack.successful_target = -1;
-
-    /* Success */
-    b_d
+    Some((b_d, (b_i, b_d, )))
 }
 
 /// trying the Maim Foe spell (`borg_attack_aux_maim_foe`): this is a
@@ -3417,18 +3727,45 @@ fn borg_attack_aux_leap_into_battle(st: &mut BorgState) -> i32 {
 /// A real call returns `d`, the score of the *last* target looked at (or
 /// -1, or the damage of a skipped one), not the best one's `b_d`, as C.
 fn borg_attack_aux_maim_foe(st: &mut BorgState) -> i32 {
+    let mut sc = FightScratch::performing(st);
+    let scored = borg_attack_aux_maim_foe_score(st, &mut sc);
+    sc.end_performing(st);
+    let Some((_, (b_i, b_d, ))) = scored else {
+        return 0;
+    };
+
+    /* Save the location */
+    let (ty, tx) = st.flow.temp_at(b_i as usize);
+    st.borg.goal.aim_x(tx);
+    st.borg.goal.aim_y(ty);
+
+    /* Get a direction for attacking */
+    let g = st.borg.goal.g;
+    let dir = borg_extract_dir(st.borg.c.y, st.borg.c.x, g.y, g.x);
+
+    /* (the donor checked the simulation again here; only the second pass
+     * gets this far) */
+    let _ = borg_spell(st, MAIM_FOE);
+    borg_execute(st, Command::Direction(dir));
+
+    b_d
+}
+
+/// The score of `borg_attack_aux_maim_foe` (Track O, O3): the donor's simulation of it,
+/// with the locals its act part reads. `None` where the donor returned 0.
+fn borg_attack_aux_maim_foe_score(st: &BorgState, _sc: &mut FightScratch) -> Option<(i32, (i32, i32, ))> {
     let mut b_i: i32 = -1;
     let mut b_d: i32 = -1;
     let mut d: i32 = -1;
 
     /* Too afraid to attack */
     if tr(st, BI_ISAFRAID) != 0 || tr(st, BI_CRSFEAR) != 0 {
-        return 0;
+        return None;
     }
 
     /* Can I do it */
     if !borg_spell_okay_fail(st, MAIM_FOE, if st.borg.near.unique != 0 { 40 } else { 25 }) {
-        return 0;
+        return None;
     }
 
     let blows = tr(st, BI_CLEVEL) / 15;
@@ -3477,42 +3814,37 @@ fn borg_attack_aux_maim_foe(st: &mut BorgState) -> i32 {
 
     /* Nothing to attack */
     if b_i < 0 {
-        return 0;
+        return None;
     }
 
-    /* Simulation */
-    if simulating(st) {
-        return b_d;
-    }
-
-    /* Save the location */
-    let (ty, tx) = st.flow.temp_at(b_i as usize);
-    st.borg.goal.g.x = tx;
-    st.borg.goal.g.y = ty;
-
-    /* Get a direction for attacking */
-    let g = st.borg.goal.g;
-    let dir = borg_extract_dir(st.borg.c.y, st.borg.c.x, g.y, g.x);
-
-    /* Simulation */
-    if simulating(st) {
-        return d;
-    }
-
-    let _ = borg_spell(st, MAIM_FOE);
-    borg_keypress(st, i2d(dir));
-
-    b_d
+    Some((b_d, (b_i, b_d, )))
 }
 
 /// trying the Vampire Strike spell (`borg_attack_aux_vampire_strike`)
 fn borg_attack_aux_vampire_strike(st: &mut BorgState) -> i32 {
+    let mut sc = FightScratch::performing(st);
+    let scored = borg_attack_aux_vampire_strike_score(st, &mut sc);
+    sc.end_performing(st);
+    let Some((_, (d, ))) = scored else {
+        return 0;
+    };
+
+    /* cast the spell */
+    let _ = borg_spell(st, VAMPIRE_STRIKE);
+
+    /* Success */
+    d
+}
+
+/// The score of `borg_attack_aux_vampire_strike` (Track O, O3): the donor's simulation of it,
+/// with the locals its act part reads. `None` where the donor returned 0.
+fn borg_attack_aux_vampire_strike_score(st: &BorgState, sc: &mut FightScratch) -> Option<(i32, (i32, ))> {
     let mut b_i: i32 = -1;
     let mut best_dist = max_range();
 
     /* Can I do it */
     if !borg_spell_okay_fail(st, VAMPIRE_STRIKE, if st.borg.near.unique != 0 { 40 } else { 25 }) {
-        return 0;
+        return None;
     }
 
     /* Examine possible destinations */
@@ -3531,12 +3863,12 @@ fn borg_attack_aux_vampire_strike(st: &mut BorgState) -> i32 {
 
     /* if we didn't find anyone, done */
     if b_i == -1 {
-        return 0;
+        return None;
     }
 
     /* Nothing to attack, require relatively close */
     if best_dist >= 20 {
-        return 0;
+        return None;
     }
 
     let (y, x) = st.flow.temp_at(b_i as usize);
@@ -3570,12 +3902,12 @@ fn borg_attack_aux_vampire_strike(st: &mut BorgState) -> i32 {
     }
     /* must have an empty square next to the monster */
     if !found {
-        return 0;
+        return None;
     }
 
     /* Check the projectable, assume unknown grids are walls */
     if !borg_offset_projectable(st, st.borg.c.y, st.borg.c.x, y, x) {
-        return 0;
+        return None;
     }
 
     /* Acquire grid */
@@ -3589,11 +3921,11 @@ fn borg_attack_aux_vampire_strike(st: &mut BorgState) -> i32 {
 
     /* "player ghosts" */
     if is_ghost(kill.r_idx) {
-        return 0;
+        return None;
     }
 
     if rf(kill.r_idx, RF_NONLIVING) || rf(kill.r_idx, RF_UNDEAD) {
-        return 0;
+        return None;
     }
 
     /* Avoid waking most "hard" sleeping monsters */
@@ -3602,7 +3934,7 @@ fn borg_attack_aux_vampire_strike(st: &mut BorgState) -> i32 {
         let p = borg_danger_one_kill(st, y, x, 1, k, true, true);
 
         if p > avoid(st) * 2 {
-            return 0;
+            return None;
         }
     }
 
@@ -3618,48 +3950,60 @@ fn borg_attack_aux_vampire_strike(st: &mut BorgState) -> i32 {
     d += p;
 
     /* never vampire strike if we previously missed a vampire strike (or other shot) */
-    if st.fight_attack.target_closest < 0 && d > 0 {
-        st.fight_attack.target_closest = 0;
-        return 0;
+    if sc.target_closest < 0 && d > 0 {
+        sc.target_closest = 0;
+        return None;
     }
 
-    /* Simulation */
-    if simulating(st) {
-        return d;
-    }
-
-    /* cast the spell */
-    let _ = borg_spell(st, VAMPIRE_STRIKE);
-
-    /* Success */
-    d
+    Some((d, (d, )))
 }
 
 /// The danger at the Borg's grid (radius 4, average) without and with a
 /// borg-trait.c spell flag: `(p1, p2)`, the flag cleared afterwards.
-fn danger_with_flag(st: &mut BorgState, f: SpellFlag) -> (i32, i32) {
+fn danger_with_flag(st: &BorgState, f: SpellFlag) -> (i32, i32) {
+    let (y, x) = (st.borg.c.y, st.borg.c.x);
+
     /* Obtain initial danger */
-    set_flag(st, f, false);
-    let p1 = danger_here(st, 4, true);
+    let without = traits_with(st, f, false);
+    let me = Me::of(st).with_traits(&without);
+    let p1 = borg_danger_as(st, &me, y, x, 4, true, false);
 
     /* What effect is there? */
-    set_flag(st, f, true);
-    let p2 = danger_here(st, 4, true);
-    set_flag(st, f, false);
+    let with = traits_with(st, f, true);
+    let me = Me::of(st).with_traits(&with);
+    let p2 = borg_danger_as(st, &me, y, x, 4, true, false);
     (p1, p2)
 }
 
 /// trying the Crush spell (`borg_attack_aux_crush`): right now it is coded
 /// so that if a monster is partially crushed, it is still fully a danger
 fn borg_attack_aux_crush(st: &mut BorgState) -> i32 {
+    let mut sc = FightScratch::performing(st);
+    let scored = borg_attack_aux_crush_score(st, &mut sc);
+    sc.end_performing(st);
+    let Some((_, (d, ))) = scored else {
+        return 0;
+    };
+
+    /* Cast the spell */
+    if borg_spell(st, CRUSH) {
+        d
+    } else {
+        0
+    }
+}
+
+/// The score of `borg_attack_aux_crush` (Track O, O3): the donor's simulation of it,
+/// with the locals its act part reads. `None` where the donor returned 0.
+fn borg_attack_aux_crush_score(st: &BorgState, _sc: &mut FightScratch) -> Option<(i32, (i32, ))> {
     /* Can I do it */
     if !borg_spell_okay(st, CRUSH) {
-        return 0;
+        return None;
     }
 
     /* don't kill yourself or leave less than 10hp */
     if (tr(st, BI_CURHP) + 10) < (tr(st, BI_CLEVEL) * 4) {
-        return 0;
+        return None;
     }
 
     let (p1, p2) = danger_with_flag(st, SpellFlag::Crush);
@@ -3670,8 +4014,10 @@ fn borg_attack_aux_crush(st: &mut BorgState) -> i32 {
     /* if there is still danger afterward, make sure the reductioning in HP */
     /* doesn't make this put us in danger */
     let new_hp = tr(st, BI_CURHP) - (tr(st, BI_CLEVEL) * 2);
-    if simulating(st) && (p2 >= (new_hp * 2) || new_hp <= 50) {
-        return 0;
+    /* (the donor tested this only while simulating; a performed choice
+     * passed it) */
+    if p2 >= (new_hp * 2) || new_hp <= 50 {
+        return None;
     }
 
     let spell_power = borg_get_spell_power(st, CRUSH);
@@ -3684,17 +4030,7 @@ fn borg_attack_aux_crush(st: &mut BorgState) -> i32 {
         d -= spell_power * 10;
     }
 
-    /* Simulation */
-    if simulating(st) {
-        return d;
-    }
-
-    /* Cast the spell */
-    if borg_spell(st, CRUSH) {
-        d
-    } else {
-        0
-    }
+    Some((d, (d, )))
 }
 
 /// Try to sleep an adjacent bad guy (`borg_attack_aux_trance`).
@@ -3708,9 +4044,27 @@ fn borg_attack_aux_crush(st: &mut BorgState) -> i32 {
 /// the false impression that spell will work when in fact the monster
 /// may easily save against the attack.
 fn borg_attack_aux_trance(st: &mut BorgState) -> i32 {
+    let mut sc = FightScratch::performing(st);
+    let scored = borg_attack_aux_trance_score(st, &mut sc);
+    sc.end_performing(st);
+    let Some((_, (d, ))) = scored else {
+        return 0;
+    };
+
+    /* Cast the spell */
+    if borg_spell(st, TRANCE) {
+        return d;
+    }
+
+    0
+}
+
+/// The score of `borg_attack_aux_trance` (Track O, O3): the donor's simulation of it,
+/// with the locals its act part reads. `None` where the donor returned 0.
+fn borg_attack_aux_trance_score(st: &BorgState, _sc: &mut FightScratch) -> Option<(i32, (i32, ))> {
     /* Can I do it */
     if !borg_spell_okay(st, TRANCE) {
-        return 0;
+        return None;
     }
 
     let (p1, p2) = danger_with_flag(st, SpellFlag::SleepII);
@@ -3730,23 +4084,33 @@ fn borg_attack_aux_trance(st: &mut BorgState) -> i32 {
         d -= spell_power * 10;
     }
 
-    /* Simulation */
-    if simulating(st) {
-        return d;
-    }
-
-    /* Cast the spell */
-    if borg_spell(st, TRANCE) {
-        return d;
-    }
-
-    0
+    Some((d, (d, )))
 }
 
 /// The sleep ii activation of Holcolleth (`borg_attack_aux_artifact_holcolleth`).
 fn borg_attack_aux_artifact_holcolleth(st: &mut BorgState) -> i32 {
-    if !borg_equips_item(st, st.act.sleepii, true) {
+    let mut sc = FightScratch::performing(st);
+    let scored = borg_attack_aux_artifact_holcolleth_score(st, &mut sc);
+    sc.end_performing(st);
+    let Some((_, (d, ))) = scored else {
         return 0;
+    };
+
+    /* Cast the spell */
+    if borg_activate_item(st, st.act.sleepii) {
+        /* Value */
+        d
+    } else {
+        borg_note(&st.log, "# Failed to properly activate the artifact");
+        0
+    }
+}
+
+/// The score of `borg_attack_aux_artifact_holcolleth` (Track O, O3): the donor's simulation of it,
+/// with the locals its act part reads. `None` where the donor returned 0.
+fn borg_attack_aux_artifact_holcolleth_score(st: &BorgState, _sc: &mut FightScratch) -> Option<(i32, (i32, ))> {
+    if !borg_equips_item(st, st.act.sleepii, true) {
+        return None;
     }
 
     let (p1, p2) = danger_with_flag(st, SpellFlag::SleepII);
@@ -3756,182 +4120,151 @@ fn borg_attack_aux_artifact_holcolleth(st: &mut BorgState) -> i32 {
      */
     let d = p1 - p2;
 
-    /* Simulation */
-    if simulating(st) {
-        return d;
-    }
-
-    /* Cast the spell */
-    if borg_activate_item(st, st.act.sleepii) {
-        /* Value */
-        d
-    } else {
-        borg_note(st, "# Failed to properly activate the artifact");
-        0
-    }
+    Some((d, (d, )))
+}
+/// One attack move of the catalogue, with its parameters (the arms of the
+/// donor's `borg_calculate_attack_effectiveness`, Track O, O3).
+#[derive(Clone, Copy)]
+enum AttackMove {
+    Nothing,
+    Rest,
+    Thrust,
+    Launch,
+    Object,
+    Bolt { spell: borg_spells, rad: i32, dam: i32, typ: i32, max: i32, is_arc: bool },
+    BoltReserve { spell: borg_spells, rad: i32, dam: i32, typ: i32, max: i32 },
+    Dispel { spell: borg_spells, dam: i32, typ: i32 },
+    Rod { sval: i32, rad: i32, dam: i32, typ: i32 },
+    Staff { sval: i32, dam: i32, typ: i32 },
+    Ring { sval: i32, dam: i32, typ: i32 },
+    Dragon { sval: i32, rad: i32, dam: i32, typ: i32, selection: i32 },
+    Wand { sval: i32, rad: i32, dam: i32, typ: i32, selection: i32 },
+    Activation { activation: i32, rad: i32, dam: i32, typ: i32, aim: bool, selection: i32 },
+    Unknown { dam: i32, typ: i32, rod: bool },
+    Crush,
+    Trance,
+    VampireStrike,
+    Whirlwind,
+    Leap,
+    Maim,
+    Holcolleth,
+    /// A breath weapon with several effects: the best of them.
+    BestOf { types: &'static [u32], each: Breath },
 }
 
-/// The breath weapons with several effects: simulate each effect (with
-/// `borg_simulate` forced on), keep the first best, and for a real call
-/// perform that one (`value[biggest]` in C).
-fn best_of(st: &mut BorgState, types: &[u32], mut f: impl FnMut(&mut BorgState, i32, i32) -> i32) -> i32 {
-    let mut value = [0i32; 5];
-    let mut biggest = 0;
-    let tmp_simulate = simulating(st);
+/// The breath weapon a [`AttackMove::BestOf`] uses for each effect.
+#[derive(Clone, Copy)]
+enum Breath {
+    Activation { activation: i32, rad: i32, dam: i32 },
+    Dragon { sval: i32, rad: i32, dam: i32 },
+}
 
-    if !simulating(st) {
-        st.traits.simulate = true;
-    }
-    for (x, &t) in types.iter().enumerate() {
-        value[x] = f(st, t as i32, x as i32);
-    }
-
-    for x in 1..types.len() {
-        if value[x] > value[biggest] {
-            biggest = x;
+impl Breath {
+    /// The move for effect `typ`, the `selection`th of the list.
+    fn effect(self, typ: u32, selection: i32) -> AttackMove {
+        match self {
+            Breath::Activation { activation, rad, dam } => {
+                AttackMove::Activation { activation, rad, dam, typ: typ as i32, aim: true, selection }
+            }
+            Breath::Dragon { sval, rad, dam } => {
+                AttackMove::Dragon { sval, rad, dam, typ: typ as i32, selection }
+            }
         }
     }
-
-    st.traits.simulate = tmp_simulate;
-    if !simulating(st) {
-        value[biggest] = f(st, types[biggest] as i32, biggest as i32);
-    }
-
-    value[biggest]
 }
 
-/// Simulate/Apply the optimal result of using the given "type" of attack
-/// (`borg_calculate_attack_effectiveness`).
-pub fn borg_calculate_attack_effectiveness(st: &mut BorgState, attack_type: i32) -> i32 {
+/// The attack move of the given "type" (the catalogue of the donor's
+/// `borg_calculate_attack_effectiveness`).
+fn attack_move(st: &BorgState, attack_type: i32) -> AttackMove {
     let cl = tr(st, BI_CLEVEL);
     let mr = max_range();
     let iv = st.item_val;
     let act = st.act;
 
-    /* the wands, staffs, rings and dragon armour of this type */
-    let wand = |st: &mut BorgState, sval: i32, rad: i32, dam: i32, typ: u32| {
-        borg_attack_aux_wand_bolt(st, sval, rad, dam, typ as i32, -1)
-    };
-    let activation = |st: &mut BorgState, a: i32, rad: i32, dam: i32, typ: u32, aim: bool| {
-        borg_attack_aux_activation(st, a, rad, dam, typ as i32, aim, -1)
-    };
-    let bolt = |st: &mut BorgState, spell: borg_spells, rad: i32, dam: i32, typ: u32, max: i32| {
-        borg_attack_aux_spell_bolt(st, spell, rad, dam, typ as i32, max, false)
-    };
-    let dispel = |st: &mut BorgState, spell: borg_spells, dam: i32, typ: u32| {
-        borg_attack_aux_spell_dispel(st, spell, dam, typ as i32)
-    };
-    let rod = |st: &mut BorgState, sval: i32, rad: i32, dam: i32, typ: u32| {
-        borg_attack_aux_rod_bolt(st, sval, rad, dam, typ as i32)
-    };
-    let staff = |st: &mut BorgState, sval: i32, dam: i32, typ: u32| {
-        borg_attack_aux_staff_dispel(st, sval, 10, dam, typ as i32)
-    };
-    let ring = |st: &mut BorgState, sval: i32, dam: i32, typ: u32| {
-        borg_attack_aux_ring(st, sval, 2, dam, typ as i32)
-    };
-    let dragon = |st: &mut BorgState, sval: i32, rad: i32, dam: i32, typ: u32| {
-        borg_attack_aux_dragon(st, sval, rad, dam, typ as i32, -1)
-    };
-
     /* Analyze */
     match attack_type as u32 {
         /* Wait on grid for monster to approach me */
-        BF_REST => borg_attack_aux_rest(st),
+        BF_REST => AttackMove::Rest,
 
         /* Physical attack */
-        BF_THRUST => borg_attack_aux_thrust(st),
+        BF_THRUST => AttackMove::Thrust,
 
         /* Fired missile attack */
-        BF_LAUNCH => borg_attack_aux_launch(st),
+        BF_LAUNCH => AttackMove::Launch,
 
         /* Object attack */
-        BF_OBJECT => borg_attack_aux_object(st),
+        BF_OBJECT => AttackMove::Object,
 
         /* Spell -- slow monster */
-        BF_SPELL_SLOW_MONSTER => bolt(st, SLOW_MONSTER, 0, 10, BORG_ATTACK_OLD_SLOW, mr),
+        BF_SPELL_SLOW_MONSTER => AttackMove::Bolt { spell: SLOW_MONSTER, rad: 0, dam: 10, typ: BORG_ATTACK_OLD_SLOW as i32, max: mr, is_arc: false },
 
         /* Spell -- confuse monster */
-        BF_SPELL_CONFUSE_MONSTER => bolt(st, CONFUSE_MONSTER, 0, 10, BORG_ATTACK_OLD_CONF, mr),
+        BF_SPELL_CONFUSE_MONSTER => AttackMove::Bolt { spell: CONFUSE_MONSTER, rad: 0, dam: 10, typ: BORG_ATTACK_OLD_CONF as i32, max: mr, is_arc: false },
 
-        BF_SPELL_SLEEP_III => dispel(st, MASS_SLEEP, 10, BORG_ATTACK_OLD_SLEEP),
+        BF_SPELL_SLEEP_III => AttackMove::Dispel { spell: MASS_SLEEP, dam: 10, typ: BORG_ATTACK_OLD_SLEEP as i32 },
 
         /* Spell -- magic missile */
         BF_SPELL_MAGIC_MISSILE => {
-            bolt(st, MAGIC_MISSILE, 0, ((((cl - 1) / 5) + 3) * (4 + 1)) / 2, BORG_ATTACK_MISSILE, mr)
+            AttackMove::Bolt { spell: MAGIC_MISSILE, rad: 0, dam: ((((cl - 1) / 5) + 3) * (4 + 1)) / 2, typ: BORG_ATTACK_MISSILE as i32, max: mr, is_arc: false }
         }
 
         /* Spell -- magic missile EMERGENCY*/
-        BF_SPELL_MAGIC_MISSILE_RESERVE => borg_attack_aux_spell_bolt_reserve(
-            st,
-            MAGIC_MISSILE,
-            0,
-            (((cl - 1) / 5) + 3) * (4 + 1),
-            BORG_ATTACK_MISSILE as i32,
-            mr,
-        ),
+        BF_SPELL_MAGIC_MISSILE_RESERVE => AttackMove::BoltReserve { spell: MAGIC_MISSILE, rad: 0, dam: (((cl - 1) / 5) + 3) * (4 + 1), typ: BORG_ATTACK_MISSILE as i32, max: mr },
 
         /* Spell -- cold bolt */
-        BF_SPELL_COLD_BOLT => bolt(st, FROST_BOLT, 0, ((((cl - 5) / 3) + 6) * (8 + 1)) / 2, BORG_ATTACK_COLD, mr),
+        BF_SPELL_COLD_BOLT => AttackMove::Bolt { spell: FROST_BOLT, rad: 0, dam: ((((cl - 5) / 3) + 6) * (8 + 1)) / 2, typ: BORG_ATTACK_COLD as i32, max: mr, is_arc: false },
 
         /* Spell -- kill wall */
-        BF_SPELL_STONE_TO_MUD => bolt(st, TURN_STONE_TO_MUD, 0, 20 + (30 / 2), BORG_ATTACK_KILL_WALL, mr),
+        BF_SPELL_STONE_TO_MUD => AttackMove::Bolt { spell: TURN_STONE_TO_MUD, rad: 0, dam: 20 + (30 / 2), typ: BORG_ATTACK_KILL_WALL as i32, max: mr, is_arc: false },
 
         /* Spell -- light beam */
-        BF_SPELL_LIGHT_BEAM => bolt(st, SPEAR_OF_LIGHT, -1, 6 * (8 + 1) / 2, BORG_ATTACK_LIGHT_WEAK, mr),
+        BF_SPELL_LIGHT_BEAM => AttackMove::Bolt { spell: SPEAR_OF_LIGHT, rad: -1, dam: 6 * (8 + 1) / 2, typ: BORG_ATTACK_LIGHT_WEAK as i32, max: mr, is_arc: false },
 
         /* Spell -- stinking cloud */
-        BF_SPELL_STINK_CLOUD => bolt(st, STINKING_CLOUD, 2, 10 + (cl / 2), BORG_ATTACK_POIS, mr),
+        BF_SPELL_STINK_CLOUD => AttackMove::Bolt { spell: STINKING_CLOUD, rad: 2, dam: 10 + (cl / 2), typ: BORG_ATTACK_POIS as i32, max: mr, is_arc: false },
 
         /* Spell -- fire ball */
-        BF_SPELL_FIRE_BALL => bolt(st, FIRE_BALL, 2, cl * 2, BORG_ATTACK_FIRE, mr),
+        BF_SPELL_FIRE_BALL => AttackMove::Bolt { spell: FIRE_BALL, rad: 2, dam: cl * 2, typ: BORG_ATTACK_FIRE as i32, max: mr, is_arc: false },
 
         /* Spell -- Ice Storm */
-        BF_SPELL_COLD_STORM => dispel(st, ICE_STORM, (3 * ((cl * 3) + 1)) / 2, BORG_ATTACK_ICE),
+        BF_SPELL_COLD_STORM => AttackMove::Dispel { spell: ICE_STORM, dam: (3 * ((cl * 3) + 1)) / 2, typ: BORG_ATTACK_ICE as i32 },
 
         /* Spell -- Meteor Swarm */
         BF_SPELL_METEOR_SWARM => {
-            bolt(st, METEOR_SWARM, 1, (30 + cl / 2) + (cl / 20) + 2, BORG_ATTACK_METEOR, mr)
+            AttackMove::Bolt { spell: METEOR_SWARM, rad: 1, dam: (30 + cl / 2) + (cl / 20) + 2, typ: BORG_ATTACK_METEOR as i32, max: mr, is_arc: false }
         }
 
         /* Spell -- Rift */
-        BF_SPELL_RIFT => bolt(st, RIFT, -1, (cl * 3) + 40, BORG_ATTACK_GRAVITY, mr),
+        BF_SPELL_RIFT => AttackMove::Bolt { spell: RIFT, rad: -1, dam: (cl * 3) + 40, typ: BORG_ATTACK_GRAVITY as i32, max: mr, is_arc: false },
 
         /* Spell -- mana storm */
-        BF_SPELL_MANA_STORM => bolt(st, MANA_STORM, 3, 300 + (cl * 2), BORG_ATTACK_MANA, mr),
+        BF_SPELL_MANA_STORM => AttackMove::Bolt { spell: MANA_STORM, rad: 3, dam: 300 + (cl * 2), typ: BORG_ATTACK_MANA as i32, max: mr, is_arc: false },
 
         /* Spell -- Shock Wave */
-        BF_SPELL_SHOCK_WAVE => bolt(st, SHOCK_WAVE, 2, cl * 2, BORG_ATTACK_SOUND, mr),
+        BF_SPELL_SHOCK_WAVE => AttackMove::Bolt { spell: SHOCK_WAVE, rad: 2, dam: cl * 2, typ: BORG_ATTACK_SOUND as i32, max: mr, is_arc: false },
 
         /* Spell -- Explosion (hack pretend it is all shards) */
-        BF_SPELL_EXPLOSION => bolt(st, EXPLOSION, 2, (cl * 2) + (cl / 5), BORG_ATTACK_SHARD, mr),
+        BF_SPELL_EXPLOSION => AttackMove::Bolt { spell: EXPLOSION, rad: 2, dam: (cl * 2) + (cl / 5), typ: BORG_ATTACK_SHARD as i32, max: mr, is_arc: false },
 
         /* Prayer -- orb of draining */
-        BF_PRAYER_HOLY_ORB_BALL => bolt(
-            st,
-            ORB_OF_DRAINING,
-            if cl >= 30 { 3 } else { 2 },
-            ((cl * 3) / 2) + (3 * (6 + 1)) / 2,
-            BORG_ATTACK_HOLY_ORB,
-            mr,
-        ),
+        BF_PRAYER_HOLY_ORB_BALL => AttackMove::Bolt { spell: ORB_OF_DRAINING, rad: if cl >= 30 { 3 } else { 2 }, dam: ((cl * 3) / 2) + (3 * (6 + 1)) / 2, typ: BORG_ATTACK_HOLY_ORB as i32, max: mr, is_arc: false },
 
         /* Prayer -- blind creature */
         /* Frighten is a fear effect; scoring it as confusion made the
          * Borg expect a confused monster where the game applies fear. */
-        BF_SPELL_BLIND_CREATURE => bolt(st, FRIGHTEN, 0, 10, BORG_ATTACK_TURN_ALL, mr),
+        BF_SPELL_BLIND_CREATURE => AttackMove::Bolt { spell: FRIGHTEN, rad: 0, dam: 10, typ: BORG_ATTACK_TURN_ALL as i32, max: mr, is_arc: false },
 
         /* Druid - Trance */
-        BF_SPELL_TRANCE => borg_attack_aux_trance(st),
+        BF_SPELL_TRANCE => AttackMove::Trance,
 
         /* Prayer -- Dispel Undead */
-        BF_PRAYER_DISP_UNDEAD => dispel(st, DISPEL_UNDEAD, ((cl * 5) + 1) / 2, BORG_ATTACK_DISP_UNDEAD),
+        BF_PRAYER_DISP_UNDEAD => AttackMove::Dispel { spell: DISPEL_UNDEAD, dam: ((cl * 5) + 1) / 2, typ: BORG_ATTACK_DISP_UNDEAD as i32 },
 
         /* Prayer -- Dispel Evil */
-        BF_PRAYER_DISP_EVIL => dispel(st, DISPEL_EVIL, ((cl * 5) + 1) / 2, BORG_ATTACK_DISP_EVIL),
+        BF_PRAYER_DISP_EVIL => AttackMove::Dispel { spell: DISPEL_EVIL, dam: ((cl * 5) + 1) / 2, typ: BORG_ATTACK_DISP_EVIL as i32 },
 
         /* Prayer -- Dispel Undead */
-        BF_PRAYER_DISP_SPIRITS => dispel(st, BANISH_SPIRITS, 100, BORG_ATTACK_DISP_SPIRITS),
+        BF_PRAYER_DISP_SPIRITS => AttackMove::Dispel { spell: BANISH_SPIRITS, dam: 100, typ: BORG_ATTACK_DISP_SPIRITS as i32 },
 
         /* Prayer -- Banishment (teleport evil away)*/
         /* This is a defense spell:  done in borg_defense() */
@@ -3943,469 +4276,519 @@ pub fn borg_calculate_attack_effectiveness(st: &mut BorgState, attack_type: i32)
                 /* force him to think the spell is more deadly to get him to
                  * cast it.  This will provide some healing for him.
                  */
-                dispel(st, HOLY_WORD, cl * 10, BORG_ATTACK_DISP_EVIL)
+                AttackMove::Dispel { spell: HOLY_WORD, dam: cl * 10, typ: BORG_ATTACK_DISP_EVIL as i32 }
             } else {
                 /* If he is not wounded don't cast this, use Disp Evil
                  * instead. */
-                dispel(st, DISPEL_EVIL, ((cl * 3) / 2) - 50, BORG_ATTACK_DISP_EVIL)
+                AttackMove::Dispel { spell: DISPEL_EVIL, dam: ((cl * 3) / 2) - 50, typ: BORG_ATTACK_DISP_EVIL as i32 }
             }
         }
 
         /* Prayer -- Annihilate */
-        BF_SPELL_ANNIHILATE => bolt(st, ANNIHILATE, 0, cl * 4, BORG_ATTACK_OLD_DRAIN, mr),
+        BF_SPELL_ANNIHILATE => AttackMove::Bolt { spell: ANNIHILATE, rad: 0, dam: cl * 4, typ: BORG_ATTACK_OLD_DRAIN as i32, max: mr, is_arc: false },
 
         /* Spell -- Electric Arc */
-        BF_SPELL_ELECTRIC_ARC => bolt(st, ELECTRIC_ARC, 0, ((((cl - 1) / 5) + 3) * (6 + 1)) / 2, BORG_ATTACK_ELEC, cl),
+        BF_SPELL_ELECTRIC_ARC => AttackMove::Bolt { spell: ELECTRIC_ARC, rad: 0, dam: ((((cl - 1) / 5) + 3) * (6 + 1)) / 2, typ: BORG_ATTACK_ELEC as i32, max: cl, is_arc: false },
 
-        BF_SPELL_ACID_SPRAY => borg_attack_aux_spell_bolt(
-            st,
-            ACID_SPRAY,
-            60,
-            ((cl / 2) * (8 + 1)) / 2,
-            BORG_ATTACK_ACID as i32,
-            10,
-            true,
-        ),
+        BF_SPELL_ACID_SPRAY => AttackMove::Bolt { spell: ACID_SPRAY, rad: 60, dam: ((cl / 2) * (8 + 1)) / 2, typ: BORG_ATTACK_ACID as i32, max: 10, is_arc: true },
 
         /* Spell -- mana bolt */
-        BF_SPELL_MANA_BOLT => bolt(st, MANA_BOLT, 0, (cl - 10) * (8 + 1) / 2, BORG_ATTACK_MANA, mr),
+        BF_SPELL_MANA_BOLT => AttackMove::Bolt { spell: MANA_BOLT, rad: 0, dam: (cl - 10) * (8 + 1) / 2, typ: BORG_ATTACK_MANA as i32, max: mr, is_arc: false },
 
         /* Spell -- thrust away */
-        BF_SPELL_THRUST_AWAY => bolt(st, THRUST_AWAY, 0, cl * (8 + 1) / 2, BORG_ATTACK_FORCE, (cl / 10) + 1),
+        BF_SPELL_THRUST_AWAY => AttackMove::Bolt { spell: THRUST_AWAY, rad: 0, dam: cl * (8 + 1) / 2, typ: BORG_ATTACK_FORCE as i32, max: (cl / 10) + 1, is_arc: false },
 
         /* Spell -- Lightning Strike (HACK pretend it is all elec) */
-        BF_SPELL_LIGHTNING_STRIKE => bolt(
-            st,
-            LIGHTNING_STRIKE,
-            0,
-            ((cl / 4) * (4 + 1) / 2) + cl + 5,
-            BORG_ATTACK_ELEC_STRIKE,
-            mr,
-        ),
+        BF_SPELL_LIGHTNING_STRIKE => AttackMove::Bolt { spell: LIGHTNING_STRIKE, rad: 0, dam: ((cl / 4) * (4 + 1) / 2) + cl + 5, typ: BORG_ATTACK_ELEC_STRIKE as i32, max: mr, is_arc: false },
 
         /* Spell -- Earth Rising */
-        BF_SPELL_EARTH_RISING => bolt(
-            st,
-            EARTH_RISING,
-            0,
-            (((cl / 3) + 2) * (6 + 1) / 2) + cl + 5,
-            BORG_ATTACK_SHARD,
-            (cl / 5) + 4,
-        ),
+        BF_SPELL_EARTH_RISING => AttackMove::Bolt { spell: EARTH_RISING, rad: 0, dam: (((cl / 3) + 2) * (6 + 1) / 2) + cl + 5, typ: BORG_ATTACK_SHARD as i32, max: (cl / 5) + 4, is_arc: false },
 
         /* Spell -- Volcanic Eruption */
         /* just count the damage.  The earthquake defense is a side bennie,
          * perhaps... */
         BF_SPELL_VOLCANIC_ERUPTION => {
-            bolt(st, VOLCANIC_ERUPTION, 0, (((cl * 3) / 2) * ((cl * 3) + 1)) / 2, BORG_ATTACK_FIRE, mr)
+            AttackMove::Bolt { spell: VOLCANIC_ERUPTION, rad: 0, dam: (((cl * 3) / 2) * ((cl * 3) + 1)) / 2, typ: BORG_ATTACK_FIRE as i32, max: mr, is_arc: false }
         }
 
         /* Spell -- River of Lightning */
-        BF_SPELL_RIVER_OF_LIGHTNING => borg_attack_aux_spell_bolt(
-            st,
-            RIVER_OF_LIGHTNING,
-            20,
-            (cl + 10) * (8 + 1) / 2,
-            BORG_ATTACK_PLASMA as i32,
-            20,
-            true,
-        ),
+        BF_SPELL_RIVER_OF_LIGHTNING => AttackMove::Bolt { spell: RIVER_OF_LIGHTNING, rad: 20, dam: (cl + 10) * (8 + 1) / 2, typ: BORG_ATTACK_PLASMA as i32, max: 20, is_arc: true },
 
         /* spell -- Spear of Orom(e + diaresis) */
-        BF_SPELL_SPEAR_OF_OROME => bolt(st, SPEAR_OF_OROME, 0, ((cl / 2) + (8 + 1)) / 2, BORG_ATTACK_HOLY_ORB, mr),
+        BF_SPELL_SPEAR_OF_OROME => AttackMove::Bolt { spell: SPEAR_OF_OROME, rad: 0, dam: ((cl / 2) + (8 + 1)) / 2, typ: BORG_ATTACK_HOLY_ORB as i32, max: mr, is_arc: false },
 
         /* spell -- Light of Varda */
-        BF_SPELL_LIGHT_OF_VARDA => bolt(st, LIGHT_OF_VARDA, 0, cl * 5 + 100, BORG_ATTACK_LIGHT, mr),
+        BF_SPELL_LIGHT_OF_VARDA => AttackMove::Bolt { spell: LIGHT_OF_VARDA, rad: 0, dam: cl * 5 + 100, typ: BORG_ATTACK_LIGHT as i32, max: mr, is_arc: false },
 
         /* spell -- Nether Bolt */
-        BF_SPELL_NETHER_BOLT => bolt(st, NETHER_BOLT, 0, (((cl / 4) + 3) * (4 + 1)) / 2, BORG_ATTACK_NETHER, mr),
+        BF_SPELL_NETHER_BOLT => AttackMove::Bolt { spell: NETHER_BOLT, rad: 0, dam: (((cl / 4) + 3) * (4 + 1)) / 2, typ: BORG_ATTACK_NETHER as i32, max: mr, is_arc: false },
 
         /* spell -- Tap Unlife */
-        BF_SPELL_TAP_UNLIFE => dispel(st, TAP_UNLIFE, (((cl / 4) + 3) * (4 + 1)) / 2, BORG_ATTACK_TAP_UNLIFE),
+        BF_SPELL_TAP_UNLIFE => AttackMove::Dispel { spell: TAP_UNLIFE, dam: (((cl / 4) + 3) * (4 + 1)) / 2, typ: BORG_ATTACK_TAP_UNLIFE as i32 },
 
         /* Spell - Crush */
-        BF_SPELL_CRUSH => borg_attack_aux_crush(st),
+        BF_SPELL_CRUSH => AttackMove::Crush,
 
-        BF_SPELL_SLEEP_EVIL => dispel(st, SLEEP_EVIL, cl * 10 + 500, BORG_ATTACK_SLEEP_EVIL),
+        BF_SPELL_SLEEP_EVIL => AttackMove::Dispel { spell: SLEEP_EVIL, dam: cl * 10 + 500, typ: BORG_ATTACK_SLEEP_EVIL as i32 },
 
         /* spell -- Disenchant */
-        BF_SPELL_DISENCHANT => bolt(st, DISENCHANT, 0, ((((cl * 2) + 10) + 1) / 2) * 2, BORG_ATTACK_DISEN, mr),
+        BF_SPELL_DISENCHANT => AttackMove::Bolt { spell: DISENCHANT, rad: 0, dam: ((((cl * 2) + 10) + 1) / 2) * 2, typ: BORG_ATTACK_DISEN as i32, max: mr, is_arc: false },
 
         /* spell -- Frighten */
-        BF_SPELL_FRIGHTEN => bolt(st, FRIGHTEN, 0, cl, BORG_ATTACK_TURN_ALL, mr),
+        BF_SPELL_FRIGHTEN => AttackMove::Bolt { spell: FRIGHTEN, rad: 0, dam: cl, typ: BORG_ATTACK_TURN_ALL as i32, max: mr, is_arc: false },
 
         /* Spell - Vampire Strike*/
-        BF_SPELL_VAMPIRE_STRIKE => borg_attack_aux_vampire_strike(st),
+        BF_SPELL_VAMPIRE_STRIKE => AttackMove::VampireStrike,
 
         /* Spell - Dispel Life */
-        BF_PRAYER_DISPEL_LIFE => bolt(st, DISPEL_LIFE, 0, ((cl * 3) + 1) / 2, BORG_ATTACK_DRAIN_LIFE, mr),
+        BF_PRAYER_DISPEL_LIFE => AttackMove::Bolt { spell: DISPEL_LIFE, rad: 0, dam: ((cl * 3) + 1) / 2, typ: BORG_ATTACK_DRAIN_LIFE as i32, max: mr, is_arc: false },
 
         /* spell -- Dark Spear */
-        BF_SPELL_DARK_SPEAR => bolt(st, DARK_SPEAR, 0, (((cl * 2) + 1) / 2) * 2, BORG_ATTACK_DARK, mr),
+        BF_SPELL_DARK_SPEAR => AttackMove::Bolt { spell: DARK_SPEAR, rad: 0, dam: (((cl * 2) + 1) / 2) * 2, typ: BORG_ATTACK_DARK as i32, max: mr, is_arc: false },
 
         /* spell -- Unleash Chaos */
-        BF_SPELL_UNLEASH_CHAOS => bolt(st, UNLEASH_CHAOS, 0, ((cl + 1) / 2) * 8, BORG_ATTACK_CHAOS, mr),
+        BF_SPELL_UNLEASH_CHAOS => AttackMove::Bolt { spell: UNLEASH_CHAOS, rad: 0, dam: ((cl + 1) / 2) * 8, typ: BORG_ATTACK_CHAOS as i32, max: mr, is_arc: false },
 
         /* Spell -- Storm of Darkness */
-        BF_SPELL_STORM_OF_DARKNESS => bolt(st, STORM_OF_DARKNESS, 4, (((cl * 2) + 1) / 2) * 4, BORG_ATTACK_DARK, mr),
+        BF_SPELL_STORM_OF_DARKNESS => AttackMove::Bolt { spell: STORM_OF_DARKNESS, rad: 4, dam: (((cl * 2) + 1) / 2) * 4, typ: BORG_ATTACK_DARK as i32, max: mr, is_arc: false },
 
         /* Spell - Curse */
         BF_SPELL_CURSE => {
             /* costs 100hp to cast.  Don't kill yourself doing it */
             if tr(st, BI_CURHP) < 120 {
-                return 0;
+                return AttackMove::Nothing;
             }
-            bolt(st, CURSE, 0, -1, BORG_ATTACK_CURSE, mr)
+            AttackMove::Bolt { spell: CURSE, rad: 0, dam: -1, typ: BORG_ATTACK_CURSE as i32, max: mr, is_arc: false }
         }
 
         /* spell - Whirlwind Attack */
-        BF_SPELL_WHIRLWIND_ATTACK => borg_attack_aux_whirlwind_attack(st),
+        BF_SPELL_WHIRLWIND_ATTACK => AttackMove::Whirlwind,
 
         /* spell - Leap into Battle */
-        BF_SPELL_LEAP_INTO_BATTLE => borg_attack_aux_leap_into_battle(st),
+        BF_SPELL_LEAP_INTO_BATTLE => AttackMove::Leap,
 
         /* spell - Maim Foe */
-        BF_SPELL_MAIM_FOE => borg_attack_aux_maim_foe(st),
+        BF_SPELL_MAIM_FOE => AttackMove::Maim,
 
         /* spell - Howl of the Damned */
-        BF_SPELL_HOWL_OF_THE_DAMNED => dispel(st, HOWL_OF_THE_DAMNED, cl, BORG_ATTACK_TURN_ALL),
+        BF_SPELL_HOWL_OF_THE_DAMNED => AttackMove::Dispel { spell: HOWL_OF_THE_DAMNED, dam: cl, typ: BORG_ATTACK_TURN_ALL as i32 },
 
         /* ROD -- slow monster */
-        BF_ROD_SLOW_MONSTER => rod(st, iv.sv_rod_slow_monster, 0, 10, BORG_ATTACK_OLD_SLOW),
+        BF_ROD_SLOW_MONSTER => AttackMove::Rod { sval: iv.sv_rod_slow_monster, rad: 0, dam: 10, typ: BORG_ATTACK_OLD_SLOW as i32 },
 
         /* ROD -- sleep monster */
-        BF_ROD_SLEEP_MONSTER => rod(st, iv.sv_rod_sleep_monster, 0, 10, BORG_ATTACK_OLD_SLEEP),
+        BF_ROD_SLEEP_MONSTER => AttackMove::Rod { sval: iv.sv_rod_sleep_monster, rad: 0, dam: 10, typ: BORG_ATTACK_OLD_SLEEP as i32 },
 
         /* Rod -- elec bolt */
-        BF_ROD_ELEC_BOLT => rod(st, iv.sv_rod_elec_bolt, -1, 6 * (6 + 1) / 2, BORG_ATTACK_ELEC),
+        BF_ROD_ELEC_BOLT => AttackMove::Rod { sval: iv.sv_rod_elec_bolt, rad: -1, dam: 6 * (6 + 1) / 2, typ: BORG_ATTACK_ELEC as i32 },
 
         /* Rod -- cold bolt */
-        BF_ROD_COLD_BOLT => rod(st, iv.sv_rod_cold_bolt, 0, 12 * (8 + 1) / 2, BORG_ATTACK_COLD),
+        BF_ROD_COLD_BOLT => AttackMove::Rod { sval: iv.sv_rod_cold_bolt, rad: 0, dam: 12 * (8 + 1) / 2, typ: BORG_ATTACK_COLD as i32 },
 
         /* Rod -- acid bolt */
-        BF_ROD_ACID_BOLT => rod(st, iv.sv_rod_acid_bolt, 0, 12 * (8 + 1) / 2, BORG_ATTACK_ACID),
+        BF_ROD_ACID_BOLT => AttackMove::Rod { sval: iv.sv_rod_acid_bolt, rad: 0, dam: 12 * (8 + 1) / 2, typ: BORG_ATTACK_ACID as i32 },
 
         /* Rod -- fire bolt */
-        BF_ROD_FIRE_BOLT => rod(st, iv.sv_rod_fire_bolt, 0, 12 * (8 + 1) / 2, BORG_ATTACK_FIRE),
+        BF_ROD_FIRE_BOLT => AttackMove::Rod { sval: iv.sv_rod_fire_bolt, rad: 0, dam: 12 * (8 + 1) / 2, typ: BORG_ATTACK_FIRE as i32 },
 
         /* Rod -- light beam */
-        BF_ROD_LIGHT_BEAM => rod(st, iv.sv_rod_light, -1, 6 * (8 + 1) / 2, BORG_ATTACK_LIGHT_WEAK),
+        BF_ROD_LIGHT_BEAM => AttackMove::Rod { sval: iv.sv_rod_light, rad: -1, dam: 6 * (8 + 1) / 2, typ: BORG_ATTACK_LIGHT_WEAK as i32 },
 
         /* Rod -- drain life */
-        BF_ROD_DRAIN_LIFE => rod(st, iv.sv_rod_drain_life, 0, 150, BORG_ATTACK_OLD_DRAIN),
+        BF_ROD_DRAIN_LIFE => AttackMove::Rod { sval: iv.sv_rod_drain_life, rad: 0, dam: 150, typ: BORG_ATTACK_OLD_DRAIN as i32 },
 
         /* Rod -- elec ball */
-        BF_ROD_ELEC_BALL => rod(st, iv.sv_rod_elec_ball, 2, 64, BORG_ATTACK_ELEC),
+        BF_ROD_ELEC_BALL => AttackMove::Rod { sval: iv.sv_rod_elec_ball, rad: 2, dam: 64, typ: BORG_ATTACK_ELEC as i32 },
 
         /* Rod -- acid ball */
-        BF_ROD_COLD_BALL => rod(st, iv.sv_rod_cold_ball, 2, 100, BORG_ATTACK_COLD),
+        BF_ROD_COLD_BALL => AttackMove::Rod { sval: iv.sv_rod_cold_ball, rad: 2, dam: 100, typ: BORG_ATTACK_COLD as i32 },
 
         /* Rod -- acid ball */
-        BF_ROD_ACID_BALL => rod(st, iv.sv_rod_acid_ball, 2, 120, BORG_ATTACK_ACID),
+        BF_ROD_ACID_BALL => AttackMove::Rod { sval: iv.sv_rod_acid_ball, rad: 2, dam: 120, typ: BORG_ATTACK_ACID as i32 },
 
         /* Rod -- fire ball */
-        BF_ROD_FIRE_BALL => rod(st, iv.sv_rod_fire_ball, 2, 144, BORG_ATTACK_FIRE),
+        BF_ROD_FIRE_BALL => AttackMove::Rod { sval: iv.sv_rod_fire_ball, rad: 2, dam: 144, typ: BORG_ATTACK_FIRE as i32 },
 
         /* Rod -- unid'd rod */
-        BF_ROD_UNKNOWN => borg_attack_aux_bolt_unknown(st, 75, BORG_ATTACK_MISSILE as i32, true),
+        BF_ROD_UNKNOWN => AttackMove::Unknown { dam: 75, typ: BORG_ATTACK_MISSILE as i32, rod: true },
 
         /* Wand -- unid'd wand */
-        BF_WAND_UNKNOWN => borg_attack_aux_bolt_unknown(st, 75, BORG_ATTACK_MISSILE as i32, false),
+        BF_WAND_UNKNOWN => AttackMove::Unknown { dam: 75, typ: BORG_ATTACK_MISSILE as i32, rod: false },
 
         /* Wand -- magic missile */
-        BF_WAND_MAGIC_MISSILE => wand(st, iv.sv_wand_magic_missile, 0, 3 * (4 + 1) / 2, BORG_ATTACK_MISSILE),
+        BF_WAND_MAGIC_MISSILE => AttackMove::Wand { sval: iv.sv_wand_magic_missile, rad: 0, dam: 3 * (4 + 1) / 2, typ: BORG_ATTACK_MISSILE as i32, selection: -1 },
 
         /* Wand -- slow monster */
-        BF_WAND_SLOW_MONSTER => wand(st, iv.sv_wand_slow_monster, 0, 10, BORG_ATTACK_OLD_SLOW),
+        BF_WAND_SLOW_MONSTER => AttackMove::Wand { sval: iv.sv_wand_slow_monster, rad: 0, dam: 10, typ: BORG_ATTACK_OLD_SLOW as i32, selection: -1 },
 
         /* Wand -- sleep monster */
-        BF_WAND_HOLD_MONSTER => wand(st, iv.sv_wand_hold_monster, 0, 10, BORG_ATTACK_OLD_SLEEP),
+        BF_WAND_HOLD_MONSTER => AttackMove::Wand { sval: iv.sv_wand_hold_monster, rad: 0, dam: 10, typ: BORG_ATTACK_OLD_SLEEP as i32, selection: -1 },
 
         /* Wand -- fear monster */
-        BF_WAND_FEAR_MONSTER => wand(st, iv.sv_wand_fear_monster, 0, 2 * (6 + 1) / 2, BORG_ATTACK_TURN_ALL),
+        BF_WAND_FEAR_MONSTER => AttackMove::Wand { sval: iv.sv_wand_fear_monster, rad: 0, dam: 2 * (6 + 1) / 2, typ: BORG_ATTACK_TURN_ALL as i32, selection: -1 },
 
         /* Wand -- conf monster */
-        BF_WAND_CONFUSE_MONSTER => wand(st, iv.sv_wand_confuse_monster, 0, 2 * (6 + 1) / 2, BORG_ATTACK_OLD_CONF),
+        BF_WAND_CONFUSE_MONSTER => AttackMove::Wand { sval: iv.sv_wand_confuse_monster, rad: 0, dam: 2 * (6 + 1) / 2, typ: BORG_ATTACK_OLD_CONF as i32, selection: -1 },
 
         /* Wand -- elec bolt */
-        BF_WAND_ELEC_BOLT => wand(st, iv.sv_wand_elec_bolt, -1, 6 * (6 + 1) / 2, BORG_ATTACK_ELEC),
+        BF_WAND_ELEC_BOLT => AttackMove::Wand { sval: iv.sv_wand_elec_bolt, rad: -1, dam: 6 * (6 + 1) / 2, typ: BORG_ATTACK_ELEC as i32, selection: -1 },
 
         /* Wand -- cold bolt */
-        BF_WAND_COLD_BOLT => wand(st, iv.sv_wand_cold_bolt, 0, 12 * (8 + 1) / 2, BORG_ATTACK_COLD),
+        BF_WAND_COLD_BOLT => AttackMove::Wand { sval: iv.sv_wand_cold_bolt, rad: 0, dam: 12 * (8 + 1) / 2, typ: BORG_ATTACK_COLD as i32, selection: -1 },
 
         /* Wand -- acid bolt */
-        BF_WAND_ACID_BOLT => wand(st, iv.sv_wand_acid_bolt, 0, 5 * (8 + 1) / 2, BORG_ATTACK_ACID),
+        BF_WAND_ACID_BOLT => AttackMove::Wand { sval: iv.sv_wand_acid_bolt, rad: 0, dam: 5 * (8 + 1) / 2, typ: BORG_ATTACK_ACID as i32, selection: -1 },
 
         /* Wand -- fire bolt */
-        BF_WAND_FIRE_BOLT => wand(st, iv.sv_wand_fire_bolt, 0, 12 * (8 + 1) / 2, BORG_ATTACK_FIRE),
+        BF_WAND_FIRE_BOLT => AttackMove::Wand { sval: iv.sv_wand_fire_bolt, rad: 0, dam: 12 * (8 + 1) / 2, typ: BORG_ATTACK_FIRE as i32, selection: -1 },
 
         /* Wand -- light beam */
-        BF_WAND_LIGHT_BEAM => wand(st, iv.sv_wand_light, -1, 6 * (8 + 1) / 2, BORG_ATTACK_LIGHT_WEAK),
+        BF_WAND_LIGHT_BEAM => AttackMove::Wand { sval: iv.sv_wand_light, rad: -1, dam: 6 * (8 + 1) / 2, typ: BORG_ATTACK_LIGHT_WEAK as i32, selection: -1 },
 
         /* Wand -- stinking cloud */
-        BF_WAND_STINKING_CLOUD => wand(st, iv.sv_wand_stinking_cloud, 2, 12, BORG_ATTACK_POIS),
+        BF_WAND_STINKING_CLOUD => AttackMove::Wand { sval: iv.sv_wand_stinking_cloud, rad: 2, dam: 12, typ: BORG_ATTACK_POIS as i32, selection: -1 },
 
         /* Wand -- elec ball */
-        BF_WAND_ELEC_BALL => wand(st, iv.sv_wand_elec_ball, 2, 64, BORG_ATTACK_ELEC),
+        BF_WAND_ELEC_BALL => AttackMove::Wand { sval: iv.sv_wand_elec_ball, rad: 2, dam: 64, typ: BORG_ATTACK_ELEC as i32, selection: -1 },
 
         /* Wand -- acid ball */
-        BF_WAND_COLD_BALL => wand(st, iv.sv_wand_cold_ball, 2, 100, BORG_ATTACK_COLD),
+        BF_WAND_COLD_BALL => AttackMove::Wand { sval: iv.sv_wand_cold_ball, rad: 2, dam: 100, typ: BORG_ATTACK_COLD as i32, selection: -1 },
 
         /* Wand -- acid ball */
-        BF_WAND_ACID_BALL => wand(st, iv.sv_wand_acid_ball, 2, 120, BORG_ATTACK_ACID),
+        BF_WAND_ACID_BALL => AttackMove::Wand { sval: iv.sv_wand_acid_ball, rad: 2, dam: 120, typ: BORG_ATTACK_ACID as i32, selection: -1 },
 
         /* Wand -- fire ball */
-        BF_WAND_FIRE_BALL => wand(st, iv.sv_wand_fire_ball, 2, 144, BORG_ATTACK_FIRE),
+        BF_WAND_FIRE_BALL => AttackMove::Wand { sval: iv.sv_wand_fire_ball, rad: 2, dam: 144, typ: BORG_ATTACK_FIRE as i32, selection: -1 },
 
         /* Wand -- dragon cold */
-        BF_WAND_DRAGON_COLD => wand(st, iv.sv_wand_dragon_cold, 3, 160, BORG_ATTACK_COLD),
+        BF_WAND_DRAGON_COLD => AttackMove::Wand { sval: iv.sv_wand_dragon_cold, rad: 3, dam: 160, typ: BORG_ATTACK_COLD as i32, selection: -1 },
 
         /* Wand -- dragon fire */
-        BF_WAND_DRAGON_FIRE => wand(st, iv.sv_wand_dragon_fire, 3, 200, BORG_ATTACK_FIRE),
+        BF_WAND_DRAGON_FIRE => AttackMove::Wand { sval: iv.sv_wand_dragon_fire, rad: 3, dam: 200, typ: BORG_ATTACK_FIRE as i32, selection: -1 },
 
         /* Wand -- annihilation */
-        BF_WAND_ANNIHILATION => wand(st, iv.sv_wand_annihilation, 0, 250, BORG_ATTACK_OLD_DRAIN),
+        BF_WAND_ANNIHILATION => AttackMove::Wand { sval: iv.sv_wand_annihilation, rad: 0, dam: 250, typ: BORG_ATTACK_OLD_DRAIN as i32, selection: -1 },
 
         /* Wand -- drain life */
-        BF_WAND_DRAIN_LIFE => wand(st, iv.sv_wand_drain_life, 0, 150, BORG_ATTACK_OLD_DRAIN),
+        BF_WAND_DRAIN_LIFE => AttackMove::Wand { sval: iv.sv_wand_drain_life, rad: 0, dam: 150, typ: BORG_ATTACK_OLD_DRAIN as i32, selection: -1 },
 
         /* Wand -- wand of wonder */
-        BF_WAND_WONDER => wand(st, iv.sv_wand_wonder, 0, 35, BORG_ATTACK_MISSILE),
+        BF_WAND_WONDER => AttackMove::Wand { sval: iv.sv_wand_wonder, rad: 0, dam: 35, typ: BORG_ATTACK_MISSILE as i32, selection: -1 },
 
         /* Staff -- Sleep Monsters */
-        BF_STAFF_SLEEP_MONSTERS => staff(st, iv.sv_staff_sleep_monsters, 60, BORG_ATTACK_OLD_SLEEP),
+        BF_STAFF_SLEEP_MONSTERS => AttackMove::Staff { sval: iv.sv_staff_sleep_monsters, dam: 60, typ: BORG_ATTACK_OLD_SLEEP as i32 },
 
         /* Staff -- Slow Monsters */
-        BF_STAFF_SLOW_MONSTERS => staff(st, iv.sv_staff_slow_monsters, 60, BORG_ATTACK_OLD_SLOW),
+        BF_STAFF_SLOW_MONSTERS => AttackMove::Staff { sval: iv.sv_staff_slow_monsters, dam: 60, typ: BORG_ATTACK_OLD_SLOW as i32 },
 
         /* Staff -- Dispel Evil */
-        BF_STAFF_DISPEL_EVIL => staff(st, iv.sv_staff_dispel_evil, 60, BORG_ATTACK_DISP_EVIL),
+        BF_STAFF_DISPEL_EVIL => AttackMove::Staff { sval: iv.sv_staff_dispel_evil, dam: 60, typ: BORG_ATTACK_DISP_EVIL as i32 },
 
         /* Staff -- Power */
-        BF_STAFF_POWER => staff(st, iv.sv_staff_power, 120, BORG_ATTACK_TURN_ALL),
+        BF_STAFF_POWER => AttackMove::Staff { sval: iv.sv_staff_power, dam: 120, typ: BORG_ATTACK_TURN_ALL as i32 },
 
         /* Staff -- holiness */
         BF_STAFF_HOLINESS => {
             let dam = if tr(st, BI_CURHP) < tr(st, BI_MAXHP) / 2 { 500 } else { 120 };
-            staff(st, iv.sv_staff_holiness, dam, BORG_ATTACK_DISP_EVIL)
+            AttackMove::Staff { sval: iv.sv_staff_holiness, dam: dam, typ: BORG_ATTACK_DISP_EVIL as i32 }
         }
 
         /* Artifact -- Narthanc- fire bolt 9d8*/
-        BF_ACT_FIRE_BOLT => activation(st, act.fire_bolt, 0, 9 * (8 + 1) / 2, BORG_ATTACK_FIRE, true),
+        BF_ACT_FIRE_BOLT => AttackMove::Activation { activation: act.fire_bolt, rad: 0, dam: 9 * (8 + 1) / 2, typ: BORG_ATTACK_FIRE as i32, aim: true, selection: -1 },
 
         /* Artifact -- Anduril & Firestar- fire ball 72*/
-        BF_ACT_FIRE_BALL72 => activation(st, act.fire_ball72, 2, 72, BORG_ATTACK_FIRE, true),
+        BF_ACT_FIRE_BALL72 => AttackMove::Activation { activation: act.fire_ball72, rad: 2, dam: 72, typ: BORG_ATTACK_FIRE as i32, aim: true, selection: -1 },
 
         /* Artifact -- Gothmog- FIRE BALL 144 */
-        BF_ACT_FIRE_BALL => activation(st, act.fire_ball, 2, 144, BORG_ATTACK_FIRE, true),
+        BF_ACT_FIRE_BALL => AttackMove::Activation { activation: act.fire_ball, rad: 2, dam: 144, typ: BORG_ATTACK_FIRE as i32, aim: true, selection: -1 },
 
         /* Artifact -- Nimthanc & Paurnimmen- frost bolt 6d8*/
-        BF_ACT_COLD_BOLT => activation(st, act.cold_bolt, 0, 6 * (8 + 1) / 2, BORG_ATTACK_COLD, true),
+        BF_ACT_COLD_BOLT => AttackMove::Activation { activation: act.cold_bolt, rad: 0, dam: 6 * (8 + 1) / 2, typ: BORG_ATTACK_COLD as i32, aim: true, selection: -1 },
 
         /* Artifact -- Belangil- frost ball 50 */
-        BF_ACT_COLD_BALL50 => activation(st, act.cold_ball50, 2, 50, BORG_ATTACK_COLD, true),
+        BF_ACT_COLD_BALL50 => AttackMove::Activation { activation: act.cold_ball50, rad: 2, dam: 50, typ: BORG_ATTACK_COLD as i32, aim: true, selection: -1 },
 
         /* Artifact -- Aranr(u + acute accent)th- frost bolt 12d8*/
-        BF_ACT_COLD_BOLT2 => activation(st, act.cold_bolt2, 0, 12 * (8 + 1) / 2, BORG_ATTACK_COLD, true),
+        BF_ACT_COLD_BOLT2 => AttackMove::Activation { activation: act.cold_bolt2, rad: 0, dam: 12 * (8 + 1) / 2, typ: BORG_ATTACK_COLD as i32, aim: true, selection: -1 },
 
         /* Artifact -- Ringil- frost ball 100*/
-        BF_ACT_COLD_BALL100 => activation(st, act.cold_ball100, 2, 100, BORG_ATTACK_COLD, true),
+        BF_ACT_COLD_BALL100 => AttackMove::Activation { activation: act.cold_ball100, rad: 2, dam: 100, typ: BORG_ATTACK_COLD as i32, aim: true, selection: -1 },
 
         /* Artifact -- Dethanc- electric bolt 6d6*/
-        BF_ACT_ELEC_BOLT => activation(st, act.elec_bolt, -1, 6 * (6 + 1) / 2, BORG_ATTACK_ELEC, true),
+        BF_ACT_ELEC_BOLT => AttackMove::Activation { activation: act.elec_bolt, rad: -1, dam: 6 * (6 + 1) / 2, typ: BORG_ATTACK_ELEC as i32, aim: true, selection: -1 },
 
         /* Artifact -- Rilia- poison gas 12*/
-        BF_ACT_STINKING_CLOUD => activation(st, act.stinking_cloud, 2, 12, BORG_ATTACK_POIS, true),
+        BF_ACT_STINKING_CLOUD => AttackMove::Activation { activation: act.stinking_cloud, rad: 2, dam: 12, typ: BORG_ATTACK_POIS as i32, aim: true, selection: -1 },
 
         /* Artifact -- Theoden- drain Life 120*/
-        BF_ACT_DRAIN_LIFE2 => activation(st, act.drain_life2, 0, 120, BORG_ATTACK_OLD_DRAIN, true),
+        BF_ACT_DRAIN_LIFE2 => AttackMove::Activation { activation: act.drain_life2, rad: 0, dam: 120, typ: BORG_ATTACK_OLD_DRAIN as i32, aim: true, selection: -1 },
 
         /* Artifact -- Totila- confustion */
-        BF_ACT_CONFUSE2 => activation(st, act.confuse2, 0, 20, BORG_ATTACK_OLD_CONF, true),
+        BF_ACT_CONFUSE2 => AttackMove::Activation { activation: act.confuse2, rad: 0, dam: 20, typ: BORG_ATTACK_OLD_CONF as i32, aim: true, selection: -1 },
 
         /* Artifact -- Holcolleth -- sleep ii and sanctuary */
-        BF_ACT_SLEEPII => borg_attack_aux_artifact_holcolleth(st),
+        BF_ACT_SLEEPII => AttackMove::Holcolleth,
 
         /* Artifact -- TURMIL- drain life 90 */
-        BF_ACT_DRAIN_LIFE1 => activation(st, act.drain_life1, 0, 90, BORG_ATTACK_OLD_DRAIN, true),
+        BF_ACT_DRAIN_LIFE1 => AttackMove::Activation { activation: act.drain_life1, rad: 0, dam: 90, typ: BORG_ATTACK_OLD_DRAIN as i32, aim: true, selection: -1 },
 
         /* Artifact -- Fingolfin- spikes 150 */
-        BF_ACT_ARROW => activation(st, act.arrow, 0, 150, BORG_ATTACK_MISSILE, true),
+        BF_ACT_ARROW => AttackMove::Activation { activation: act.arrow, rad: 0, dam: 150, typ: BORG_ATTACK_MISSILE as i32, aim: true, selection: -1 },
 
         /* Artifact -- Cammithrim- Magic Missile 3d4 */
-        BF_ACT_MISSILE => activation(st, act.missile, 0, 3 * (4 + 1) / 2, BORG_ATTACK_MISSILE, true),
+        BF_ACT_MISSILE => AttackMove::Activation { activation: act.missile, rad: 0, dam: 3 * (4 + 1) / 2, typ: BORG_ATTACK_MISSILE as i32, aim: true, selection: -1 },
 
         /* Artifact -- Paurnen- ACID bolt 5d8 */
-        BF_ACT_ACID_BOLT => activation(st, act.acid_bolt, 0, 5 * (8 + 1) / 2, BORG_ATTACK_ACID, true),
+        BF_ACT_ACID_BOLT => AttackMove::Activation { activation: act.acid_bolt, rad: 0, dam: 5 * (8 + 1) / 2, typ: BORG_ATTACK_ACID as i32, aim: true, selection: -1 },
 
         /* Artifact -- INGWE- DISPEL EVIL X5 */
-        BF_ACT_DISPEL_EVIL => activation(st, act.dispel_evil, 10, 10 + (cl * 5) / 2, BORG_ATTACK_DISP_EVIL, true),
+        BF_ACT_DISPEL_EVIL => AttackMove::Activation { activation: act.dispel_evil, rad: 10, dam: 10 + (cl * 5) / 2, typ: BORG_ATTACK_DISP_EVIL as i32, aim: true, selection: -1 },
 
         /* Artifact -- E(o + diaresis)l -- Mana Bolt 12d8 */
-        BF_ACT_MANA_BOLT => activation(st, act.mana_bolt, 0, (12 * (8 + 1)) / 2, BORG_ATTACK_MANA, true),
+        BF_ACT_MANA_BOLT => AttackMove::Activation { activation: act.mana_bolt, rad: 0, dam: (12 * (8 + 1)) / 2, typ: BORG_ATTACK_MANA as i32, aim: true, selection: -1 },
 
         /* Artifact -- Razorback and Mediator */
-        BF_ACT_STAR_BALL => activation(st, act.star_ball, 3, 150, BORG_ATTACK_ELEC, true),
+        BF_ACT_STAR_BALL => AttackMove::Activation { activation: act.star_ball, rad: 3, dam: 150, typ: BORG_ATTACK_ELEC as i32, aim: true, selection: -1 },
 
         /* Artifact -- Gil-galad */
-        BF_ACT_STARLIGHT2 => activation(st, act.starlight2, 7, (10 * (8 + 1)) / 2, BORG_ATTACK_LIGHT, false),
+        BF_ACT_STARLIGHT2 => AttackMove::Activation { activation: act.starlight2, rad: 7, dam: (10 * (8 + 1)) / 2, typ: BORG_ATTACK_LIGHT as i32, aim: false, selection: -1 },
 
         /* Artifact -- randarts */
-        BF_ACT_STARLIGHT => activation(st, act.starlight, 7, (6 * (8 + 1)) / 2, BORG_ATTACK_LIGHT, false),
+        BF_ACT_STARLIGHT => AttackMove::Activation { activation: act.starlight, rad: 7, dam: (6 * (8 + 1)) / 2, typ: BORG_ATTACK_LIGHT as i32, aim: false, selection: -1 },
 
-        BF_ACT_MON_SLOW => activation(st, act.mon_slow, 0, 20, BORG_ATTACK_OLD_SLOW, true),
+        BF_ACT_MON_SLOW => AttackMove::Activation { activation: act.mon_slow, rad: 0, dam: 20, typ: BORG_ATTACK_OLD_SLOW as i32, aim: true, selection: -1 },
 
-        BF_ACT_MON_CONFUSE => activation(st, act.mon_confuse, 0, 2 * (6 + 1) / 2, BORG_ATTACK_OLD_CONF, true),
+        BF_ACT_MON_CONFUSE => AttackMove::Activation { activation: act.mon_confuse, rad: 0, dam: 2 * (6 + 1) / 2, typ: BORG_ATTACK_OLD_CONF as i32, aim: true, selection: -1 },
 
-        BF_ACT_SLEEP_ALL => activation(st, act.sleep_all, 0, 60, BORG_ATTACK_OLD_SLEEP, true),
+        BF_ACT_SLEEP_ALL => AttackMove::Activation { activation: act.sleep_all, rad: 0, dam: 60, typ: BORG_ATTACK_OLD_SLEEP as i32, aim: true, selection: -1 },
 
-        BF_ACT_FEAR_MONSTER => activation(st, act.mon_scare, 0, 2 * (6 + 1) / 2, BORG_ATTACK_TURN_ALL, true),
+        BF_ACT_FEAR_MONSTER => AttackMove::Activation { activation: act.mon_scare, rad: 0, dam: 2 * (6 + 1) / 2, typ: BORG_ATTACK_TURN_ALL as i32, aim: true, selection: -1 },
 
-        BF_ACT_LIGHT_BEAM => activation(st, act.light_line, -1, 6 * (8 + 1) / 2, BORG_ATTACK_LIGHT_WEAK, true),
+        BF_ACT_LIGHT_BEAM => AttackMove::Activation { activation: act.light_line, rad: -1, dam: 6 * (8 + 1) / 2, typ: BORG_ATTACK_LIGHT_WEAK as i32, aim: true, selection: -1 },
 
-        BF_ACT_DRAIN_LIFE3 => activation(st, act.drain_life3, 0, 150, BORG_ATTACK_OLD_DRAIN, true),
+        BF_ACT_DRAIN_LIFE3 => AttackMove::Activation { activation: act.drain_life3, rad: 0, dam: 150, typ: BORG_ATTACK_OLD_DRAIN as i32, aim: true, selection: -1 },
 
-        BF_ACT_DRAIN_LIFE4 => activation(st, act.drain_life4, 0, 250, BORG_ATTACK_OLD_DRAIN, true),
+        BF_ACT_DRAIN_LIFE4 => AttackMove::Activation { activation: act.drain_life4, rad: 0, dam: 250, typ: BORG_ATTACK_OLD_DRAIN as i32, aim: true, selection: -1 },
 
-        BF_ACT_ELEC_BALL => activation(st, act.elec_ball, 2, 64, BORG_ATTACK_ELEC, true),
+        BF_ACT_ELEC_BALL => AttackMove::Activation { activation: act.elec_ball, rad: 2, dam: 64, typ: BORG_ATTACK_ELEC as i32, aim: true, selection: -1 },
 
-        BF_ACT_ELEC_BALL2 => activation(st, act.elec_ball2, 2, 250, BORG_ATTACK_ELEC, true),
+        BF_ACT_ELEC_BALL2 => AttackMove::Activation { activation: act.elec_ball2, rad: 2, dam: 250, typ: BORG_ATTACK_ELEC as i32, aim: true, selection: -1 },
 
-        BF_ACT_ACID_BOLT2 => activation(st, act.acid_bolt2, 0, 10 * (8 + 1) / 2, BORG_ATTACK_ACID, true),
+        BF_ACT_ACID_BOLT2 => AttackMove::Activation { activation: act.acid_bolt2, rad: 0, dam: 10 * (8 + 1) / 2, typ: BORG_ATTACK_ACID as i32, aim: true, selection: -1 },
 
-        BF_ACT_ACID_BOLT3 => activation(st, act.acid_bolt3, 0, 12 * (8 + 1) / 2, BORG_ATTACK_ACID, true),
+        BF_ACT_ACID_BOLT3 => AttackMove::Activation { activation: act.acid_bolt3, rad: 0, dam: 12 * (8 + 1) / 2, typ: BORG_ATTACK_ACID as i32, aim: true, selection: -1 },
 
-        BF_ACT_ACID_BALL => activation(st, act.acid_ball, 2, 120, BORG_ATTACK_ACID, true),
+        BF_ACT_ACID_BALL => AttackMove::Activation { activation: act.acid_ball, rad: 2, dam: 120, typ: BORG_ATTACK_ACID as i32, aim: true, selection: -1 },
 
-        BF_ACT_COLD_BALL160 => activation(st, act.cold_ball160, 2, 160, BORG_ATTACK_COLD, true),
+        BF_ACT_COLD_BALL160 => AttackMove::Activation { activation: act.cold_ball160, rad: 2, dam: 160, typ: BORG_ATTACK_COLD as i32, aim: true, selection: -1 },
 
-        BF_ACT_COLD_BALL2 => activation(st, act.cold_ball2, 2, 200, BORG_ATTACK_COLD, true),
+        BF_ACT_COLD_BALL2 => AttackMove::Activation { activation: act.cold_ball2, rad: 2, dam: 200, typ: BORG_ATTACK_COLD as i32, aim: true, selection: -1 },
 
-        BF_ACT_FIRE_BALL2 => activation(st, act.fire_ball2, 2, 120, BORG_ATTACK_FIRE, true),
+        BF_ACT_FIRE_BALL2 => AttackMove::Activation { activation: act.fire_ball2, rad: 2, dam: 120, typ: BORG_ATTACK_FIRE as i32, aim: true, selection: -1 },
 
-        BF_ACT_FIRE_BALL200 => activation(st, act.fire_ball200, 2, 200, BORG_ATTACK_FIRE, true),
+        BF_ACT_FIRE_BALL200 => AttackMove::Activation { activation: act.fire_ball200, rad: 2, dam: 200, typ: BORG_ATTACK_FIRE as i32, aim: true, selection: -1 },
 
-        BF_ACT_FIRE_BOLT2 => activation(st, act.fire_bolt2, 0, 12 * (8 + 1) / 2, BORG_ATTACK_FIRE, true),
+        BF_ACT_FIRE_BOLT2 => AttackMove::Activation { activation: act.fire_bolt2, rad: 0, dam: 12 * (8 + 1) / 2, typ: BORG_ATTACK_FIRE as i32, aim: true, selection: -1 },
 
-        BF_ACT_FIRE_BOLT3 => activation(st, act.fire_bolt3, 0, 16 * (8 + 1) / 2, BORG_ATTACK_FIRE, true),
+        BF_ACT_FIRE_BOLT3 => AttackMove::Activation { activation: act.fire_bolt3, rad: 0, dam: 16 * (8 + 1) / 2, typ: BORG_ATTACK_FIRE as i32, aim: true, selection: -1 },
 
-        BF_ACT_DISPEL_EVIL60 => activation(st, act.dispel_evil60, 10, 60, BORG_ATTACK_DISP_EVIL, false),
+        BF_ACT_DISPEL_EVIL60 => AttackMove::Activation { activation: act.dispel_evil60, rad: 10, dam: 60, typ: BORG_ATTACK_DISP_EVIL as i32, aim: false, selection: -1 },
 
-        BF_ACT_DISPEL_UNDEAD => activation(st, act.dispel_undead, 10, 60, BORG_ATTACK_DISP_UNDEAD, false),
+        BF_ACT_DISPEL_UNDEAD => AttackMove::Activation { activation: act.dispel_undead, rad: 10, dam: 60, typ: BORG_ATTACK_DISP_UNDEAD as i32, aim: false, selection: -1 },
 
-        BF_ACT_DISPEL_ALL => activation(st, act.dispel_all, 10, 60, BORG_ATTACK_DISP_ALL, false),
+        BF_ACT_DISPEL_ALL => AttackMove::Activation { activation: act.dispel_all, rad: 10, dam: 60, typ: BORG_ATTACK_DISP_ALL as i32, aim: false, selection: -1 },
 
-        BF_ACT_LOSSLOW => activation(st, act.losslow, 10, 20, BORG_ATTACK_OLD_SLOW, false),
+        BF_ACT_LOSSLOW => AttackMove::Activation { activation: act.losslow, rad: 10, dam: 20, typ: BORG_ATTACK_OLD_SLOW as i32, aim: false, selection: -1 },
 
-        BF_ACT_LOSSLEEP => activation(st, act.lossleep, 10, 20, BORG_ATTACK_OLD_SLEEP, false),
+        BF_ACT_LOSSLEEP => AttackMove::Activation { activation: act.lossleep, rad: 10, dam: 20, typ: BORG_ATTACK_OLD_SLEEP as i32, aim: false, selection: -1 },
 
-        BF_ACT_LOSCONF => activation(st, act.losconf, 10, 5 + ((5 + 1) / 2), BORG_ATTACK_OLD_CONF, false),
+        BF_ACT_LOSCONF => AttackMove::Activation { activation: act.losconf, rad: 10, dam: 5 + ((5 + 1) / 2), typ: BORG_ATTACK_OLD_CONF as i32, aim: false, selection: -1 },
 
         /* (rad is still 0 here) */
-        BF_ACT_WONDER => activation(st, act.wonder, 0, 5 + ((5 + 1) / 2), BORG_ATTACK_MISSILE, true),
+        BF_ACT_WONDER => AttackMove::Activation { activation: act.wonder, rad: 0, dam: 5 + ((5 + 1) / 2), typ: BORG_ATTACK_MISSILE as i32, aim: true, selection: -1 },
 
         BF_ACT_STAFF_HOLY => {
             let dam = if tr(st, BI_CURHP) < tr(st, BI_MAXHP) / 2 { 500 } else { 120 };
             /* The effect floods the area with goodness: an area-of-sight
              * dispel, not a single-target bolt. */
-            activation(st, act.staff_holy, 10, dam, BORG_ATTACK_DISP_EVIL, false)
+            AttackMove::Activation { activation: act.staff_holy, rad: 10, dam: dam, typ: BORG_ATTACK_DISP_EVIL as i32, aim: false, selection: -1 }
         }
 
-        BF_ACT_RING_ACID => activation(st, act.ring_acid, 2, 70, BORG_ATTACK_ACID, true),
+        BF_ACT_RING_ACID => AttackMove::Activation { activation: act.ring_acid, rad: 2, dam: 70, typ: BORG_ATTACK_ACID as i32, aim: true, selection: -1 },
 
-        BF_ACT_RING_FIRE => activation(st, act.ring_flames, 2, 80, BORG_ATTACK_FIRE, true),
+        BF_ACT_RING_FIRE => AttackMove::Activation { activation: act.ring_flames, rad: 2, dam: 80, typ: BORG_ATTACK_FIRE as i32, aim: true, selection: -1 },
 
-        BF_ACT_RING_ICE => activation(st, act.ring_ice, 2, 75, BORG_ATTACK_ICE, true),
+        BF_ACT_RING_ICE => AttackMove::Activation { activation: act.ring_ice, rad: 2, dam: 75, typ: BORG_ATTACK_ICE as i32, aim: true, selection: -1 },
 
-        BF_ACT_RING_LIGHTNING => activation(st, act.ring_lightning, 2, 85, BORG_ATTACK_ELEC, true),
+        BF_ACT_RING_LIGHTNING => AttackMove::Activation { activation: act.ring_lightning, rad: 2, dam: 85, typ: BORG_ATTACK_ELEC as i32, aim: true, selection: -1 },
 
-        BF_ACT_DRAGON_BLUE => activation(st, act.dragon_blue, 2, 150, BORG_ATTACK_ELEC, true),
+        BF_ACT_DRAGON_BLUE => AttackMove::Activation { activation: act.dragon_blue, rad: 2, dam: 150, typ: BORG_ATTACK_ELEC as i32, aim: true, selection: -1 },
 
-        BF_ACT_DRAGON_GREEN => activation(st, act.dragon_green, 2, 150, BORG_ATTACK_POIS, true),
+        BF_ACT_DRAGON_GREEN => AttackMove::Activation { activation: act.dragon_green, rad: 2, dam: 150, typ: BORG_ATTACK_POIS as i32, aim: true, selection: -1 },
 
-        BF_ACT_DRAGON_RED => activation(st, act.dragon_red, 2, 200, BORG_ATTACK_FIRE, true),
+        BF_ACT_DRAGON_RED => AttackMove::Activation { activation: act.dragon_red, rad: 2, dam: 200, typ: BORG_ATTACK_FIRE as i32, aim: true, selection: -1 },
 
-        BF_ACT_DRAGON_MULTIHUED => best_of(
-            st,
-            &[BORG_ATTACK_ELEC, BORG_ATTACK_COLD, BORG_ATTACK_ACID, BORG_ATTACK_POIS, BORG_ATTACK_FIRE],
-            |st, t, x| borg_attack_aux_activation(st, act.dragon_multihued, 2, 250, t, true, x),
-        ),
+        BF_ACT_DRAGON_MULTIHUED => AttackMove::BestOf { types: &[BORG_ATTACK_ELEC, BORG_ATTACK_COLD, BORG_ATTACK_ACID, BORG_ATTACK_POIS, BORG_ATTACK_FIRE], each: Breath::Activation { activation: act.dragon_multihued, rad: 2, dam: 250 } },
 
-        BF_ACT_DRAGON_GOLD => activation(st, act.dragon_gold, 2, 150, BORG_ATTACK_SOUND, true),
+        BF_ACT_DRAGON_GOLD => AttackMove::Activation { activation: act.dragon_gold, rad: 2, dam: 150, typ: BORG_ATTACK_SOUND as i32, aim: true, selection: -1 },
 
-        BF_ACT_DRAGON_CHAOS => best_of(st, &[BORG_ATTACK_CHAOS, BORG_ATTACK_DISEN], |st, t, x| {
-            borg_attack_aux_activation(st, act.dragon_chaos, 2, 220, t, true, x)
-        }),
+        BF_ACT_DRAGON_CHAOS => AttackMove::BestOf { types: &[BORG_ATTACK_CHAOS, BORG_ATTACK_DISEN], each: Breath::Activation { activation: act.dragon_chaos, rad: 2, dam: 220 } },
 
-        BF_ACT_DRAGON_LAW => best_of(st, &[BORG_ATTACK_SOUND, BORG_ATTACK_SHARD], |st, t, x| {
-            borg_attack_aux_activation(st, act.dragon_law, 2, 220, t, true, x)
-        }),
+        BF_ACT_DRAGON_LAW => AttackMove::BestOf { types: &[BORG_ATTACK_SOUND, BORG_ATTACK_SHARD], each: Breath::Activation { activation: act.dragon_law, rad: 2, dam: 220 } },
 
-        BF_ACT_DRAGON_BALANCE => best_of(
-            st,
-            &[BORG_ATTACK_CHAOS, BORG_ATTACK_DISEN, BORG_ATTACK_SOUND, BORG_ATTACK_SHARD],
-            |st, t, x| borg_attack_aux_activation(st, act.dragon_balance, 2, 250, t, true, x),
-        ),
+        BF_ACT_DRAGON_BALANCE => AttackMove::BestOf { types: &[BORG_ATTACK_CHAOS, BORG_ATTACK_DISEN, BORG_ATTACK_SOUND, BORG_ATTACK_SHARD], each: Breath::Activation { activation: act.dragon_balance, rad: 2, dam: 250 } },
 
-        BF_ACT_DRAGON_SHINING => best_of(st, &[BORG_ATTACK_LIGHT, BORG_ATTACK_DARK], |st, t, x| {
-            borg_attack_aux_activation(st, act.dragon_shining, 2, 200, t, true, x)
-        }),
+        BF_ACT_DRAGON_SHINING => AttackMove::BestOf { types: &[BORG_ATTACK_LIGHT, BORG_ATTACK_DARK], each: Breath::Activation { activation: act.dragon_shining, rad: 2, dam: 200 } },
 
-        BF_ACT_DRAGON_POWER => activation(st, act.dragon_power, 2, 300, BORG_ATTACK_MISSILE, true),
+        BF_ACT_DRAGON_POWER => AttackMove::Activation { activation: act.dragon_power, rad: 2, dam: 300, typ: BORG_ATTACK_MISSILE as i32, aim: true, selection: -1 },
 
         /* Ring of ACID */
-        BF_RING_ACID => ring(st, iv.sv_ring_acid, 70, BORG_ATTACK_ACID),
+        BF_RING_ACID => AttackMove::Ring { sval: iv.sv_ring_acid, dam: 70, typ: BORG_ATTACK_ACID as i32 },
 
         /* Ring of FLAMES */
-        BF_RING_FIRE => ring(st, iv.sv_ring_flames, 80, BORG_ATTACK_FIRE),
+        BF_RING_FIRE => AttackMove::Ring { sval: iv.sv_ring_flames, dam: 80, typ: BORG_ATTACK_FIRE as i32 },
 
         /* Ring of ICE */
-        BF_RING_ICE => ring(st, iv.sv_ring_ice, 75, BORG_ATTACK_ICE),
+        BF_RING_ICE => AttackMove::Ring { sval: iv.sv_ring_ice, dam: 75, typ: BORG_ATTACK_ICE as i32 },
 
         /* Ring of LIGHTNING */
-        BF_RING_LIGHTNING => ring(st, iv.sv_ring_lightning, 85, BORG_ATTACK_ELEC),
+        BF_RING_LIGHTNING => AttackMove::Ring { sval: iv.sv_ring_lightning, dam: 85, typ: BORG_ATTACK_ELEC as i32 },
 
         /* Dragon Scale Mail can be activated as well */
-        BF_DRAGON_BLUE => dragon(st, iv.sv_dragon_blue, 20, 150, BORG_ATTACK_ELEC),
+        BF_DRAGON_BLUE => AttackMove::Dragon { sval: iv.sv_dragon_blue, rad: 20, dam: 150, typ: BORG_ATTACK_ELEC as i32, selection: -1 },
 
-        BF_DRAGON_WHITE => dragon(st, iv.sv_dragon_white, 20, 100, BORG_ATTACK_COLD),
+        BF_DRAGON_WHITE => AttackMove::Dragon { sval: iv.sv_dragon_white, rad: 20, dam: 100, typ: BORG_ATTACK_COLD as i32, selection: -1 },
 
-        BF_DRAGON_BLACK => dragon(st, iv.sv_dragon_black, 20, 120, BORG_ATTACK_ACID),
+        BF_DRAGON_BLACK => AttackMove::Dragon { sval: iv.sv_dragon_black, rad: 20, dam: 120, typ: BORG_ATTACK_ACID as i32, selection: -1 },
 
-        BF_DRAGON_GREEN => dragon(st, iv.sv_dragon_green, 20, 150, BORG_ATTACK_POIS),
+        BF_DRAGON_GREEN => AttackMove::Dragon { sval: iv.sv_dragon_green, rad: 20, dam: 150, typ: BORG_ATTACK_POIS as i32, selection: -1 },
 
-        BF_DRAGON_RED => dragon(st, iv.sv_dragon_red, 2, 200, BORG_ATTACK_FIRE),
+        BF_DRAGON_RED => AttackMove::Dragon { sval: iv.sv_dragon_red, rad: 2, dam: 200, typ: BORG_ATTACK_FIRE as i32, selection: -1 },
 
-        BF_DRAGON_MULTIHUED => best_of(
-            st,
-            &[BORG_ATTACK_ELEC, BORG_ATTACK_COLD, BORG_ATTACK_ACID, BORG_ATTACK_POIS, BORG_ATTACK_FIRE],
-            |st, t, x| borg_attack_aux_dragon(st, iv.sv_dragon_multihued, 20, 250, t, x),
-        ),
+        BF_DRAGON_MULTIHUED => AttackMove::BestOf { types: &[BORG_ATTACK_ELEC, BORG_ATTACK_COLD, BORG_ATTACK_ACID, BORG_ATTACK_POIS, BORG_ATTACK_FIRE], each: Breath::Dragon { sval: iv.sv_dragon_multihued, rad: 20, dam: 250 } },
 
-        BF_DRAGON_GOLD => dragon(st, iv.sv_dragon_gold, 20, 150, BORG_ATTACK_SOUND),
+        BF_DRAGON_GOLD => AttackMove::Dragon { sval: iv.sv_dragon_gold, rad: 20, dam: 150, typ: BORG_ATTACK_SOUND as i32, selection: -1 },
 
-        BF_DRAGON_CHAOS => best_of(st, &[BORG_ATTACK_CHAOS, BORG_ATTACK_DISEN], |st, t, x| {
-            borg_attack_aux_dragon(st, iv.sv_dragon_chaos, 20, 220, t, x)
-        }),
+        BF_DRAGON_CHAOS => AttackMove::BestOf { types: &[BORG_ATTACK_CHAOS, BORG_ATTACK_DISEN], each: Breath::Dragon { sval: iv.sv_dragon_chaos, rad: 20, dam: 220 } },
 
-        BF_DRAGON_LAW => best_of(st, &[BORG_ATTACK_SOUND, BORG_ATTACK_SHARD], |st, t, x| {
-            borg_attack_aux_dragon(st, iv.sv_dragon_law, 20, 220, t, x)
-        }),
+        BF_DRAGON_LAW => AttackMove::BestOf { types: &[BORG_ATTACK_SOUND, BORG_ATTACK_SHARD], each: Breath::Dragon { sval: iv.sv_dragon_law, rad: 20, dam: 220 } },
 
-        BF_DRAGON_BALANCE => best_of(
-            st,
-            &[BORG_ATTACK_CHAOS, BORG_ATTACK_DISEN, BORG_ATTACK_SOUND, BORG_ATTACK_SHARD],
-            |st, t, x| borg_attack_aux_dragon(st, iv.sv_dragon_balance, 20, 250, t, x),
-        ),
+        BF_DRAGON_BALANCE => AttackMove::BestOf { types: &[BORG_ATTACK_CHAOS, BORG_ATTACK_DISEN, BORG_ATTACK_SOUND, BORG_ATTACK_SHARD], each: Breath::Dragon { sval: iv.sv_dragon_balance, rad: 20, dam: 250 } },
 
-        BF_DRAGON_SHINING => best_of(st, &[BORG_ATTACK_LIGHT, BORG_ATTACK_DARK], |st, t, x| {
-            borg_attack_aux_dragon(st, iv.sv_dragon_shining, 20, 200, t, x)
-        }),
+        BF_DRAGON_SHINING => AttackMove::BestOf { types: &[BORG_ATTACK_LIGHT, BORG_ATTACK_DARK], each: Breath::Dragon { sval: iv.sv_dragon_shining, rad: 20, dam: 200 } },
 
-        BF_DRAGON_POWER => dragon(st, iv.sv_dragon_power, 20, 300, BORG_ATTACK_MISSILE),
+        BF_DRAGON_POWER => AttackMove::Dragon { sval: iv.sv_dragon_power, rad: 20, dam: 300, typ: BORG_ATTACK_MISSILE as i32, selection: -1 },
 
         /* Oops */
-        _ => 0,
+        _ => AttackMove::Nothing,
+    }
+}
+
+
+/// The score of an attack move (the donor's simulation of it).
+fn attack_score(st: &BorgState, sc: &mut FightScratch, mv: AttackMove, rng: &mut dyn crate::rng::Draw) -> i32 {
+    match mv {
+        AttackMove::Nothing => 0,
+        AttackMove::Rest => borg_attack_aux_rest_score(st, sc).map_or(0, |(value, _)| value),
+        AttackMove::Thrust => borg_attack_aux_thrust_score(st, sc).map_or(0, |(value, _)| value),
+        AttackMove::Launch => borg_attack_aux_launch_score(st, sc).map_or(0, |(value, _)| value),
+        AttackMove::Object => borg_attack_aux_object_score(st, sc).map_or(0, |(value, _)| value),
+        AttackMove::Bolt { spell, rad, dam, typ, max, is_arc } => {
+            borg_attack_aux_spell_bolt_score(st, sc, spell, rad, dam, typ, max, is_arc, rng).map_or(0, |(value, _)| value)
+        }
+        AttackMove::BoltReserve { .. } => unreachable!("scored by attack_score_mut"),
+        AttackMove::Dispel { spell, dam, typ } => borg_attack_aux_spell_dispel_score(st, sc, spell, dam, typ, rng).map_or(0, |(value, _)| value),
+        AttackMove::Rod { sval, rad, dam, typ } => borg_attack_aux_rod_bolt_score(st, sc, sval, rad, dam, typ, rng).map_or(0, |(value, _)| value),
+        AttackMove::Staff { sval, dam, typ } => borg_attack_aux_staff_dispel_score(st, sc, sval, 10, dam, typ, rng).map_or(0, |(value, _)| value),
+        AttackMove::Ring { sval, dam, typ } => borg_attack_aux_ring_score(st, sc, sval, 2, dam, typ, rng).map_or(0, |(value, _)| value),
+        AttackMove::Dragon { sval, rad, dam, typ, selection } => {
+            borg_attack_aux_dragon_score(st, sc, sval, rad, dam, typ, selection, rng).map_or(0, |(value, _)| value)
+        }
+        AttackMove::Wand { sval, rad, dam, typ, selection } => {
+            borg_attack_aux_wand_bolt_score(st, sc, sval, rad, dam, typ, selection, rng).map_or(0, |(value, _)| value)
+        }
+        AttackMove::Activation { activation, rad, dam, typ, aim, selection } => {
+            borg_attack_aux_activation_score(st, sc, activation, rad, dam, typ, aim, selection, rng).map_or(0, |(value, _)| value)
+        }
+        AttackMove::Unknown { dam, typ, rod } => borg_attack_aux_bolt_unknown_score(st, sc, dam, typ, rod, rng).map_or(0, |(value, _)| value),
+        AttackMove::Crush => borg_attack_aux_crush_score(st, sc).map_or(0, |(value, _)| value),
+        AttackMove::Trance => borg_attack_aux_trance_score(st, sc).map_or(0, |(value, _)| value),
+        AttackMove::VampireStrike => borg_attack_aux_vampire_strike_score(st, sc).map_or(0, |(value, _)| value),
+        AttackMove::Whirlwind => borg_attack_aux_whirlwind_attack_score(st, sc).map_or(0, |(value, _)| value),
+        AttackMove::Leap => borg_attack_aux_leap_into_battle_score(st, sc).map_or(0, |(value, _)| value),
+        AttackMove::Maim => borg_attack_aux_maim_foe_score(st, sc).map_or(0, |(value, _)| value),
+        AttackMove::Holcolleth => borg_attack_aux_artifact_holcolleth_score(st, sc).map_or(0, |(value, _)| value),
+        AttackMove::BestOf { types, each } => best_of_scores(st, sc, types, each, rng).1,
+    }
+}
+
+/// The score of an attack move, for the one move whose score fakes the mana
+/// on the live state ([`borg_attack_aux_spell_bolt_reserve_score`]).
+fn attack_score_mut(st: &mut BorgState, sc: &mut FightScratch, mv: AttackMove, rng: &mut dyn crate::rng::Draw) -> i32 {
+    match mv {
+        AttackMove::BoltReserve { spell, rad, dam, typ, max } => borg_attack_aux_spell_bolt_reserve_score(
+            st, sc, spell, rad, dam, typ, max,
+        )
+        .map_or(0, |(value, _)| value),
+        _ => attack_score(st, sc, mv, rng),
+    }
+}
+
+/// The best effect of a breath weapon and its score (the donor's
+/// `best_of` while simulating: each effect simulated, the first best kept).
+fn best_of_scores(st: &BorgState, sc: &mut FightScratch, types: &[u32], each: Breath, rng: &mut dyn crate::rng::Draw) -> (usize, i32) {
+    let mut value = [0i32; 5];
+    let mut biggest = 0;
+    for (x, &t) in types.iter().enumerate() {
+        value[x] = attack_score(st, sc, each.effect(t, x as i32), rng);
+    }
+    for x in 1..types.len() {
+        if value[x] > value[biggest] {
+            biggest = x;
+        }
+    }
+    (biggest, value[biggest])
+}
+
+/// Perform an attack move (the donor's second pass over it).
+fn attack_perform(st: &mut BorgState, mv: AttackMove, rng: &mut dyn crate::rng::Draw) -> i32 {
+    match mv {
+        AttackMove::Nothing => 0,
+        AttackMove::Rest => borg_attack_aux_rest(st),
+        AttackMove::Thrust => borg_attack_aux_thrust(st),
+        AttackMove::Launch => borg_attack_aux_launch(st),
+        AttackMove::Object => borg_attack_aux_object(st),
+        AttackMove::Bolt { spell, rad, dam, typ, max, is_arc } => {
+            borg_attack_aux_spell_bolt(st, spell, rad, dam, typ, max, is_arc, rng)
+        }
+        AttackMove::BoltReserve { spell, rad, dam, typ, max } => {
+            borg_attack_aux_spell_bolt_reserve(st, spell, rad, dam, typ, max)
+        }
+        AttackMove::Dispel { spell, dam, typ } => borg_attack_aux_spell_dispel(st, spell, dam, typ, rng),
+        AttackMove::Rod { sval, rad, dam, typ } => borg_attack_aux_rod_bolt(st, sval, rad, dam, typ, rng),
+        AttackMove::Staff { sval, dam, typ } => borg_attack_aux_staff_dispel(st, sval, 10, dam, typ, rng),
+        AttackMove::Ring { sval, dam, typ } => borg_attack_aux_ring(st, sval, 2, dam, typ, rng),
+        AttackMove::Dragon { sval, rad, dam, typ, selection } => borg_attack_aux_dragon(st, sval, rad, dam, typ, selection, rng),
+        AttackMove::Wand { sval, rad, dam, typ, selection } => borg_attack_aux_wand_bolt(st, sval, rad, dam, typ, selection, rng),
+        AttackMove::Activation { activation, rad, dam, typ, aim, selection } => {
+            borg_attack_aux_activation(st, activation, rad, dam, typ, aim, selection, rng)
+        }
+        AttackMove::Unknown { dam, typ, rod } => borg_attack_aux_bolt_unknown(st, dam, typ, rod, rng),
+        AttackMove::Crush => borg_attack_aux_crush(st),
+        AttackMove::Trance => borg_attack_aux_trance(st),
+        AttackMove::VampireStrike => borg_attack_aux_vampire_strike(st),
+        AttackMove::Whirlwind => borg_attack_aux_whirlwind_attack(st),
+        AttackMove::Leap => borg_attack_aux_leap_into_battle(st),
+        AttackMove::Maim => borg_attack_aux_maim_foe(st),
+        AttackMove::Holcolleth => borg_attack_aux_artifact_holcolleth(st),
+        AttackMove::BestOf { types, each } => {
+            /* The donor's second pass simulated every effect again (rolls
+             * included), then performed the best one. */
+            let mut sc = FightScratch::scoring(st);
+            let (biggest, _) = best_of_scores(st, &mut sc, types, each, rng);
+            sc.end_scoring(st);
+            attack_perform(st, each.effect(types[biggest], biggest as i32), rng)
+        }
     }
 }
 
@@ -4428,7 +4811,7 @@ pub fn borg_calculate_attack_effectiveness(st: &mut BorgState, attack_type: i32)
 /// again, and attack with distance attacks, which have no effect.  Perhaps
 /// we should "expect" certain results, and take note of failure to observe
 /// those effects.  XXX XXX XXX
-pub fn borg_attack(st: &mut BorgState, boosted_bravery: bool) -> bool {
+pub fn borg_attack(st: &mut BorgState, boosted_bravery: bool, rng: &mut dyn crate::rng::Draw) -> bool {
     let mut b_n = 0;
     let mut b_g: i32 = -1;
     let mut adjacent_monster = false;
@@ -4477,7 +4860,7 @@ pub fn borg_attack(st: &mut BorgState, boosted_bravery: bool) -> bool {
 
         /* Low level mages need to conserve the mana in town. These guys
          * don't fight back */
-        let name = engine::race_name(usize::from(r));
+        let name = crate::knowledge::race_name(usize::from(r));
         if tr(st, BI_CLASS) == CLASS_MAGE
             && tr(st, BI_MAXCLEVEL) < 10
             && tr(st, BI_CDEPTH) == 0
@@ -4488,8 +4871,8 @@ pub fn borg_attack(st: &mut BorgState, boosted_bravery: bool) -> bool {
 
         /* Check if there is a monster adjacent to me or he's close and
          * fast. */
-        if (i32::from(kill.speed) > tr(st, BI_SPEED) && engine::distance(st.borg.c, kill.pos) <= 2)
-            || engine::distance(st.borg.c, kill.pos) <= 1
+        if (i32::from(kill.speed) > tr(st, BI_SPEED) && crate::knowledge::distance(st.borg.c, kill.pos) <= 2)
+            || crate::knowledge::distance(st.borg.c, kill.pos) <= 1
         {
             adjacent_monster = true;
         }
@@ -4508,13 +4891,13 @@ pub fn borg_attack(st: &mut BorgState, boosted_bravery: bool) -> bool {
                 || st.borg.goal.descending != 0
             {
                 /* Try to fight if being Boosted or recall engaged. */
-                borg_note(st, "# Bored, or recalling and fighting a monster on Scaryguy Level.");
+                borg_note(&st.log, "# Bored, or recalling and fighting a monster on Scaryguy Level.");
             } else if tr(st, BI_CDEPTH) * 4 <= tr(st, BI_CLEVEL) && tr(st, BI_CLEVEL) > 10 {
                 /* Try to fight anyway. */
-                borg_note(st, "# High clevel fighting monster on Scaryguy Level.");
+                borg_note(&st.log, "# High clevel fighting monster on Scaryguy Level.");
             } else if adjacent_monster {
                 /* Try to fight if there is a monster next to me */
-                borg_note(st, "# Adjacent to monster on Scaryguy Level.");
+                borg_note(&st.log, "# Adjacent to monster on Scaryguy Level.");
             } else {
                 /* Flee from other scary guys */
                 continue;
@@ -4535,7 +4918,7 @@ pub fn borg_attack(st: &mut BorgState, boosted_bravery: bool) -> bool {
         }
 
         /* Check the distance XXX XXX XXX */
-        if engine::distance(st.borg.c, kill.pos) > max_range() {
+        if crate::knowledge::distance(st.borg.c, kill.pos) > max_range() {
             continue;
         }
 
@@ -4562,16 +4945,17 @@ pub fn borg_attack(st: &mut BorgState, boosted_bravery: bool) -> bool {
     /* some attacks are only possible for random artifacts */
     /* those are lumped at the end so people without random artifacts */
     /* don't look for them. */
-    let max_attacks = if engine::player_opt(OPT_birth_randarts) {
+    let max_attacks = if st.game.opt(OPT_birth_randarts) {
         BF_MAX as i32
     } else {
         BF_ACT_STARLIGHT as i32
     };
 
     /* Analyze the possible attacks */
+    let mut sc = FightScratch::scoring(st);
     for g in 0..max_attacks {
         /* Simulate */
-        let n = borg_calculate_attack_effectiveness(st, g);
+        let n = attack_score_mut(st, &mut sc, attack_move(st, g), rng);
 
         /* Track "best" attack  <= */
         if n <= b_n {
@@ -4582,6 +4966,7 @@ pub fn borg_attack(st: &mut BorgState, boosted_bravery: bool) -> bool {
         b_g = g;
         b_n = n;
     }
+    sc.end_scoring(st);
 
     /* Nothing good */
     if b_n <= 0 {
@@ -4590,13 +4975,13 @@ pub fn borg_attack(st: &mut BorgState, boosted_bravery: bool) -> bool {
     }
 
     /* Note */
-    borg_note(st, &format!("# Performing attack type {} with value {}.", b_g, b_n));
+    borg_note(&st.log, &format!("# Performing attack type {} with value {}.", b_g, b_n));
 
     /* Instantiate */
     st.traits.simulate = false;
 
     /* Instantiate */
-    let _ = borg_calculate_attack_effectiveness(st, b_g);
+    let _ = attack_perform(st, attack_move(st, b_g), rng);
 
     st.traits.attacking = false;
 
@@ -4616,5 +5001,50 @@ mod town_oil_tests {
         assert!(oil_reserved(true, 3, 3, false), "a longer forecast can need several fuel bottles");
         assert!(!oil_reserved(true, 0, 1, false), "a filled lantern can cover the forecast already");
         assert!(oil_reserved(false, 0, 0, false), "control retains its original behaviour");
+    }
+}
+
+/// The choice of attack on recorded game facts, without the engine (Track
+/// O, O9): a bare-handed level 10 Warrior in the test room
+/// (`test_state`), monsters of monster.txt beside it.
+#[cfg(test)]
+mod engine_free_tests {
+    use crate::borg_execute::Command;
+    use crate::test_state::{add_monster, warrior_in_a_room};
+    use crate::test_tables::{FLOATING_EYE, GRIP};
+
+    fn test_attack(st: &mut crate::state::BorgState) -> (bool, Vec<Command>) {
+        crate::borg_trait::borg_notice(st, true);
+        let mut rng = crate::rng::QuickRng { value: 1 };
+        let acted = super::borg_attack(st, false, &mut rng);
+        (acted, st.cmds.recorded())
+    }
+
+    #[test]
+    fn nothing_to_attack_in_an_empty_room() {
+        let mut st = warrior_in_a_room();
+        assert_eq!(test_attack(&mut st), (false, vec![]));
+    }
+
+    #[test]
+    fn the_more_dangerous_of_two_neighbours_is_hit_first() {
+        // A blow scores its damage plus the target's danger over two
+        // turns: Grip's is 16, the floating eye's paralysing gaze 400.
+        let mut st = warrior_in_a_room();
+        add_monster(&mut st, GRIP, 51, 30, 25, true);
+        add_monster(&mut st, FLOATING_EYE, 49, 30, 11, true);
+        assert_eq!(test_attack(&mut st), (true, vec![Command::Alter(4)]));
+        // and the other way round, the eye recorded first
+        let mut st = warrior_in_a_room();
+        add_monster(&mut st, FLOATING_EYE, 51, 30, 11, true);
+        add_monster(&mut st, GRIP, 49, 30, 25, true);
+        assert_eq!(test_attack(&mut st), (true, vec![Command::Alter(6)]));
+    }
+
+    #[test]
+    fn a_monster_two_grids_away_is_not_hit() {
+        let mut st = warrior_in_a_room();
+        add_monster(&mut st, FLOATING_EYE, 52, 30, 11, true);
+        assert_eq!(test_attack(&mut st), (false, vec![]));
     }
 }

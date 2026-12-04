@@ -106,6 +106,70 @@ pub fn borg_what_text(x: i32, y: i32, n: i32, a: &mut u8, s: &mut [u8]) -> i32 {
 /// Log a message to a file (`borg_info`): does nothing.
 fn borg_info(_what: &[u8]) {}
 
+/// The notes the Borg has made and not shown yet (Track O, O6): `borg_note`
+/// only needs this log, not the state, and [`flush_notes`] shows them, in
+/// order, where the donor showed them before the engine sees anything else
+/// from the Borg: when the Borg returns to the engine (the end of the input
+/// hook) and before a direct engine message.
+#[derive(Default)]
+pub struct NoteLog {
+    pending: std::cell::RefCell<std::collections::VecDeque<Vec<u8>>>,
+    /// A flush is showing notes: the engine calls it makes do not flush
+    /// again (the notes keep their order).
+    flushing: std::cell::Cell<bool>,
+}
+
+impl NoteLog {
+    fn push(&self, what: &[u8]) {
+        self.pending.borrow_mut().push_back(what.to_vec());
+    }
+
+    fn pop(&self) -> Option<Vec<u8>> {
+        self.pending.borrow_mut().pop_front()
+    }
+
+    /// Set aside the notes of the running entry for a nested entry, which
+    /// shows its own notes before returning (see `engine::enter`).
+    pub(crate) fn suspend(&self) -> (std::collections::VecDeque<Vec<u8>>, bool) {
+        (std::mem::take(&mut *self.pending.borrow_mut()), self.flushing.replace(false))
+    }
+
+    /// The notes not yet shown, in order (tests read the Borg's notes).
+    #[cfg(test)]
+    pub(crate) fn pending(&self) -> Vec<String> {
+        self.pending.borrow().iter().map(|n| String::from_utf8_lossy(n).into_owned()).collect()
+    }
+
+    /// Take back what [`NoteLog::suspend`] set aside.
+    pub(crate) fn resume(&self, saved: (std::collections::VecDeque<Vec<u8>>, bool)) {
+        debug_assert!(self.pending.borrow().is_empty());
+        *self.pending.borrow_mut() = saved.0;
+        self.flushing.set(saved.1);
+    }
+}
+
+/// Show the notes made since the last flush, in order (each as the donor's
+/// `borg_note` showed it).
+pub fn flush_notes(st: &mut BorgState) {
+    if st.log.flushing.get() {
+        return;
+    }
+    st.log.flushing.set(true);
+    while let Some(what) = st.log.pop() {
+        borg_note_internal(st, false, &what);
+    }
+    st.log.flushing.set(false);
+}
+
+/// `borg_note` shown at once (the notes that change the state: the
+/// "Taking off" notes tick the anti-loop counter).
+pub fn borg_note_now(st: &mut BorgState, what: &str) {
+    flush_notes(st);
+    st.log.flushing.set(true);
+    borg_note_internal(st, false, what.as_bytes());
+    st.log.flushing.set(false);
+}
+
 /// Memorize a message, log it, check it, and show it in the Borg windows
 /// (`borg_note_internal`).
 fn borg_note_internal(st: &mut BorgState, warning: bool, what: &[u8]) {
@@ -122,7 +186,7 @@ fn borg_note_internal(st: &mut BorgState, warning: bool, what: &[u8]) {
     if contains(what, b"Best Combo") || contains(what, b"Taking off ") {
         st.borg.antibounce_count = st.borg.antibounce_count.wrapping_add(10);
         let msg = format!("# Anti-loop variable tick ({}).", st.borg.antibounce_count);
-        borg_note(st, &msg);
+        borg_note_internal(st, false, msg.as_bytes());
     }
 
     for j in 0..8 {
@@ -175,23 +239,73 @@ fn contains(hay: &[u8], needle: &[u8]) -> bool {
 
 /// Show a warning (`borg_warning`).
 pub fn borg_warning(st: &mut BorgState, what: &str) {
+    flush_notes(st);
+    st.log.flushing.set(true);
     borg_note_internal(st, true, what.as_bytes());
+    st.log.flushing.set(false);
+}
+
+
+/// Notes asked for by a function that only reads the state (Track O, O3):
+/// the caller emits them with `borg_note`, in order, right after the call,
+/// which is where the donor emitted them. Some notes the donor wrote only
+/// when it performed (not while it simulated) are kept apart:
+/// [`Notes::flush`] emits the others, [`Notes::flush_all`] emits all.
+#[derive(Default)]
+pub struct Notes(Vec<(bool, Vec<u8>)>);
+
+impl Notes {
+    /// Ask for a note.
+    pub fn note(&mut self, what: &str) {
+        self.0.push((false, what.as_bytes().to_vec()));
+    }
+
+    /// Ask for a note given as bytes.
+    pub fn note_bytes(&mut self, what: &[u8]) {
+        self.0.push((false, what.to_vec()));
+    }
+
+    /// Ask for a note that the donor wrote only when performing.
+    pub fn note_when_performing(&mut self, what: &[u8]) {
+        self.0.push((true, what.to_vec()));
+    }
+
+    /// The notes asked for, in order, with whether the donor wrote them only
+    /// when performing.
+    pub fn into_entries(self) -> Vec<(bool, Vec<u8>)> {
+        self.0
+    }
+
+    /// Emit the notes of a score, in order.
+    pub fn flush(self, st: &BorgState) {
+        for (_, what) in self.0.into_iter().filter(|(when_performing, _)| !when_performing) {
+            borg_note_bytes(&st.log, &what);
+        }
+    }
+
+    /// Emit all the notes, in order, as the donor's perform pass did.
+    pub fn flush_all(self, st: &BorgState) {
+        for (_, what) in self.0 {
+            borg_note_bytes(&st.log, &what);
+        }
+    }
 }
 
 /// Memorize and show a note (`borg_note`).
-pub fn borg_note(st: &mut BorgState, what: &str) {
-    borg_note_internal(st, false, what.as_bytes());
+pub fn borg_note(log: &NoteLog, what: &str) {
+    log.push(what.as_bytes());
 }
 
 /// `borg_note` for text that may not be UTF-8 (bytes from the screen).
-pub fn borg_note_bytes(st: &mut BorgState, what: &[u8]) {
-    borg_note_internal(st, false, what);
+pub fn borg_note_bytes(log: &NoteLog, what: &[u8]) {
+    log.push(what);
 }
 
 /// Add a keypress to the queue (`borg_keypress`).
 pub fn borg_keypress(st: &mut BorgState, k: keycode_t) -> i32 {
+    crate::borg_execute::apply_commands(st);
     if k == 0 {
-        borg_note(st, " & Key * *BAD KEY * *");
+        borg_note(&st.log, " & Key * *BAD KEY * *");
         return -1;
     }
     let io = &mut st.io;
@@ -224,9 +338,9 @@ pub fn borg_save_keypress(st: &mut BorgState, kp: keypress) -> keypress {
             } else {
                 format!("& Key <0x{:02X}>", k)
             };
-            borg_note(st, &msg);
+            borg_note(&st.log, &msg);
         } else {
-            borg_note(st, &format!("& non-Keyboard <0x{:02X}>", kp.type_0));
+            borg_note(&st.log, &format!("& non-Keyboard <0x{:02X}>", kp.type_0));
         }
     }
     let io = &mut st.io;
@@ -241,17 +355,9 @@ pub fn borg_save_keypress(st: &mut BorgState, kp: keypress) -> keypress {
     kp
 }
 
-/// Queue a string of keys (`borg_keypresses`). Each byte is a C `char`
-/// (signed), converted to a keycode the way C does it.
-pub fn borg_keypresses(st: &mut BorgState, s: &[u8]) -> i32 {
-    for &c in s {
-        borg_keypress(st, c as i8 as i32 as keycode_t);
-    }
-    0
-}
-
 /// Get (and maybe take) the next queued key, 0 if none (`borg_inkey`).
 pub fn borg_inkey(st: &mut BorgState, take: bool) -> keycode_t {
+    crate::borg_execute::apply_commands(st);
     let io = &mut st.io;
     if io.key_head == io.key_tail {
         return 0;
@@ -269,6 +375,7 @@ pub fn borg_inkey(st: &mut BorgState, take: bool) -> keycode_t {
 
 /// Forget all queued keys (`borg_flush`).
 pub fn borg_flush(st: &mut BorgState) {
+    crate::borg_execute::apply_commands(st);
     st.io.key_tail = st.io.key_head;
     st.io.queued_direction = 0;
 }
@@ -301,7 +408,7 @@ pub fn borg_massage_special_chars(name: &[u8]) -> Vec<u8> {
 }
 
 /// Show the last `num` keys sent (`borg_dump_recent_keys`).
-pub fn borg_dump_recent_keys(st: &mut BorgState, num: i32) {
+pub fn borg_dump_recent_keys(st: &BorgState, num: i32) {
     let end = i32::from(st.io.key_history_head);
     let mut start = if end < num { 0 } else { end - num };
     while start < end {
@@ -320,14 +427,14 @@ pub fn borg_dump_recent_keys(st: &mut BorgState, num: i32) {
         } else {
             format!("& non-Keyboard <0x{:02X}>", kp.type_0)
         };
-        borg_note(st, &msg);
+        borg_note(&st.log, &msg);
         start += 1;
     }
 }
 
 /// The bell should never sound while the Borg runs (`borg_bell`).
 fn borg_bell_impl(st: &mut BorgState) {
-    borg_note(st, "** BELL SOUNDED Dumping keypress history ***");
+    borg_note(&st.log, "** BELL SOUNDED Dumping keypress history ***");
     borg_dump_recent_keys(st, 20);
     if st.cfg(crate::borg_headers::borg_h::BORG_STOP_ON_BELL) != 0 {
         crate::borg_think::borg_oops(st, "** BELL SOUNDED***");
@@ -352,8 +459,11 @@ pub fn borg_init_io(st: &mut BorgState) {
     engine::event_add_handler(EVENT_BELL, borg_bell);
 }
 
-/// Release the key queue and history (`borg_free_io`).
+/// Release the key queue and history (`borg_free_io`). The commands built
+/// before are queued first (Track O, O6: the donor queued their keys when
+/// it built them, before the queue was released).
 pub fn borg_free_io(st: &mut BorgState) {
+    crate::borg_execute::apply_commands(st);
     engine::event_remove_handler(EVENT_BELL, borg_bell);
     st.io.key_history = Vec::new();
     st.io.key_queue = Vec::new();

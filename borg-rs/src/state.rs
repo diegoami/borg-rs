@@ -51,6 +51,9 @@ pub struct BorgState {
     pub access: crate::engine::Access,
     /// borg.c: `borg` (what the Borg knows about itself)
     pub borg: Borg,
+    /// The live game values, read at the engine boundary on their first
+    /// use (Track O, O7; see `game_view::LiveGame`)
+    pub game: crate::game_view::LiveGame,
     /// borg.c: the other globals (`borg_cfg`, `borg_rand_local`, ...)
     pub core: CoreState,
     /// borg-cave.c
@@ -96,6 +99,11 @@ pub struct BorgState {
     pub inventory: InventoryState,
     /// borg-io.c
     pub io: IoState,
+    /// The notes not shown yet (Track O, O6; see `borg_io::NoteLog`)
+    pub log: crate::borg_io::NoteLog,
+    /// The commands not yet queued as keys (Track O, O6; see
+    /// `borg_execute::CommandLog`)
+    pub cmds: crate::borg_execute::CommandLog,
     /// borg-item.c: `borg_items`, `safe_items`
     pub items: ItemState,
     /// borg-item-activation.c: `act_*`

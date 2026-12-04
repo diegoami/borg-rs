@@ -17,10 +17,10 @@ for source in files:
     relative = source.relative_to(root)
     data = source.read_bytes()
     if relative == Path('borg-rs/src/borg.rs'):
-        old = b'while !crate::borg_think::borg_think(st) {}'
+        old = b'while !crate::borg_think::borg_think(st, rng, screen) {}'
         new = b'''while {
         engine::borgh_measure(st, true);
-        !crate::borg_think::borg_think(st)
+        !crate::borg_think::borg_think(st, rng, screen)
     } {}'''
         assert data.count(old) == 1, 'Rust decision site changed'
         data = data.replace(old, new)
@@ -38,8 +38,8 @@ pub(crate) fn borgh_measure(st: &BorgState, decision: bool) {
         fn borgh_rng(rng: u32);
     }
     unsafe {
-        for (index, setting) in crate::borg_init::BORG_SETTINGS.iter().enumerate() {
-            borgh_setting(index as i32, setting.name.as_ptr(), st.core.cfg[index]);
+        for (slot, (index, setting)) in crate::borg_init::target_settings().enumerate() {
+            borgh_setting(slot as i32, setting.name.as_ptr(), st.core.cfg[index]);
         }
         if decision { borgh_decision(st.core.rand_local); }
         else { borgh_rng(st.core.rand_local); }

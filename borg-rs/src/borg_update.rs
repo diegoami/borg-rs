@@ -217,14 +217,14 @@ fn borg_timer(st: &BorgState, t: BorgTime) -> BorgTime {
 }
 
 /// `SCREEN_HGT` (ui-term.h), read from the term at each use.
-fn screen_hgt() -> i32 {
-    let t = engine::term_geometry();
+fn screen_hgt(game: &crate::game_view::GameView) -> i32 {
+    let t = game.term();
     (t.hgt - t.row_top_map - t.row_bottom_map) / t.tile_height
 }
 
 /// `SCREEN_WID` (ui-term.h), read from the term at each use.
-fn screen_wid() -> i32 {
-    let t = engine::term_geometry();
+fn screen_wid(game: &crate::game_view::GameView) -> i32 {
+    let t = game.term();
     (t.wid - t.col_map - 1) / t.tile_width
 }
 
@@ -291,8 +291,8 @@ fn borg_forget_map(st: &mut BorgState) {
     }
 
     let f = &mut st.flow;
-    // Reset "borg_data_cost"
-    copy_data(&mut f.data_cost, &f.data_hard);
+    // Reset "borg_data_cost" (the latest flow map, see `FlowMap`)
+    copy_data(&mut f.latest.borrow_mut().cost, &f.data_hard);
     // Reset "borg_data_flow"
     copy_data(&mut f.data_flow, &f.data_hard);
     // Clear "borg_data_know"
@@ -315,10 +315,10 @@ fn borg_forget_map(st: &mut BorgState) {
 fn borg_update_map(st: &mut BorgState) {
     // Analyze the current map panel
     let mut dy = 0;
-    while dy < screen_hgt() {
+    while dy < screen_hgt(&st.game) {
         // Scan the row
         let mut dx = 0;
-        while dx < screen_wid() {
+        while dx < screen_wid(&st.game) {
             update_map_grid(st, st.core.w_x + dx, st.core.w_y + dy);
             dx += 1;
         }
@@ -331,7 +331,7 @@ fn borg_update_map(st: &mut BorgState) {
 fn update_map_grid(st: &mut BorgState, x: i32, y: i32) {
     // Since the map is now dynamically sized, double check we are in
     // bounds
-    if !engine::square_in_bounds(x, y) {
+    if !st.game.in_bounds(x, y) {
         return;
     }
 
@@ -368,8 +368,15 @@ fn update_map_grid(st: &mut BorgState, x: i32, y: i32) {
         st.borg.c.y = y;
     }
 
+    // Upstream samples this after applying map knowledge.
+    let old_wall = if cfg!(feature = "vanilla-angband") {
+        !borg_cave_floor_grid(ag)
+    } else {
+        old_wall
+    };
+
     // Analyze know information about grid
-    if engine::feat_is_shop(g.f_idx as i32) {
+    if crate::knowledge::feat_is_shop(g.f_idx as i32) {
         // Shop Doors
         let i = engine::square_shopnum(x, y);
         let ag = st.cave.grid_mut(x, y);
@@ -379,7 +386,9 @@ fn update_map_grid(st: &mut BorgState, x: i32, y: i32) {
         // Save new information
         st.flow_misc.track_shop_x[idx(i)] = x;
         st.flow_misc.track_shop_y[idx(i)] = y;
-    } else if engine::square_isdisarmabletrap(x, y) || g.glyph {
+    } else if engine::square_isdisarmabletrap(x, y)
+        || (!cfg!(feature = "vanilla-angband") && g.glyph)
+    {
         // This checks that the trap is visible so it isn't really a cheat
         // of any information the borg couldn't get another way. A glyph
         // (rune of protection) is not a player trap, so it is taken from
@@ -409,7 +418,7 @@ fn update_map_grid(st: &mut BorgState, x: i32, y: i32) {
             ag.info |= BORG_DARK;
         }
     }
-    else if g.f_idx == FEAT_FLOOR {
+    else if !cfg!(feature = "vanilla-angband") && g.f_idx == FEAT_FLOOR {
         // Floors (blind: nothing special)
 
         // Handle "dark" floors
@@ -438,7 +447,7 @@ fn update_map_grid(st: &mut BorgState, x: i32, y: i32) {
     } else if g.f_idx == FEAT_GRANITE || g.f_idx == FEAT_PERM {
         // Walls. A humongo cheat: is it a perma grid? Only counts for
         // being a vault if not in town and not on the edge of the map.
-        let (width, height) = engine::cave_size();
+        let (width, height) = st.game.cave_size();
         if u32::from(st.cave.grid(x, y).feat) == FEAT_PERM
             && st.borg.tr(BI_CDEPTH) != 0
             && x != 0
@@ -503,7 +512,7 @@ fn update_map_grid(st: &mut BorgState, x: i32, y: i32) {
                 st.borg.c.y,
                 st.borg.c.x
             );
-            borg_note(st, &note);
+            borg_note(&st.log, &note);
             crate::borg_think::borg_oops(st, "too many objects...");
         }
 
@@ -523,7 +532,7 @@ fn update_map_grid(st: &mut BorgState, x: i32, y: i32) {
             let ridx = m
                 .ridx
                 .expect("visible monster without a race (C NULL dereference)");
-            wank.t_c = engine::race(ridx as usize).d_char;
+            wank.t_c = crate::knowledge::race(ridx as usize).d_char;
 
             // HACK Check if the monster is a mimic. The borg shouldn't
             // auto-know what is and isn't a mimic
@@ -679,12 +688,12 @@ fn borg_fear_regional(
 
     // Messages
     if seen_guy {
-        borg_note(st, &format!("# Fearing region value {k}."));
+        borg_note(&st.log, &format!("# Fearing region value {k}."));
     } else {
         let mut note =
             format!("# Fearing region ({y},{x}) value {k} because of a non-LOS ").into_bytes();
         note.extend_from_slice(pct_s(args(who)));
-        borg_note_bytes(st, &note);
+        borg_note_bytes(&st.log, &note);
         st.borg.need_shift_panel = true;
     }
 
@@ -734,8 +743,8 @@ fn borg_fear_spell(st: &mut BorgState, i: i32) -> i32 {
 
                 // If low level borg.  Get off the level now.
                 if st.borg.tr(BI_CLEVEL) <= 5 {
-                    st.borg.goal.leaving = true;
-                    st.borg.goal.fleeing = st.borg.goal.leaving;
+                    st.borg.goal.set_leaving(true);
+                    st.borg.goal.set_fleeing(st.borg.goal.leaving);
                 }
             }
             RSF_WHIP => p = 100,
@@ -1001,7 +1010,7 @@ fn borg_fear_spell(st: &mut BorgState, i: i32) -> i32 {
             RSF_S_UNIQUE => p += 50,
             _ => {
                 p += 1000;
-                borg_note(st, "# Mystery attack.  BUG.");
+                borg_note(&st.log, "# Mystery attack.  BUG.");
             }
         }
     }
@@ -1020,21 +1029,21 @@ fn borg_handle_self(st: &mut BorgState, s: &[u8]) {
     // a reaction queued before a level change can address panels outside
     // the detection arrays resized for the new cave, so drop the panel
     // marks of such stale reactions.
-    let q_x = st.update.o_w_x / borg_panel_wid();
-    let q_y = st.update.o_w_y / borg_panel_hgt();
+    let q_x = st.update.o_w_x / borg_panel_wid(&st.game);
+    let q_y = st.update.o_w_y / borg_panel_hgt(&st.game);
     let range = format!("({},{} to {},{})", q_y, q_x, q_y + 1, q_x + 1);
     let ok = detect_panel_ok(st, q_y, q_x);
 
     if st.update.failure {
         // Handle failure
-        borg_note(st, "# Something failed");
+        borg_note(&st.log, "# Something failed");
     } else if s.starts_with(b"lite") {
         // Handle "call lite"
         let note = format!(
             "# Called lite at ({},{})",
             st.update.old_c.y, st.update.old_c.x
         );
-        borg_note(st, &note);
+        borg_note(&st.log, &note);
 
         // If not holding a lite, then glow adjacent grids. The spells do
         // some goofy radius thing.
@@ -1066,34 +1075,34 @@ fn borg_handle_self(st: &mut BorgState, s: &[u8]) {
         }
     } else if ok && s.starts_with(b"wall") {
         // Handle "detect walls"
-        borg_note(st, &format!("# Detected walls {range}"));
+        borg_note(&st.log, &format!("# Detected walls {range}"));
         st.update.mark4(Detect::Wall, q_y, q_x, true);
     } else if ok && s.starts_with(b"trap") {
         // Handle "detect traps"
-        borg_note(st, &format!("# Detected traps {range}"));
+        borg_note(&st.log, &format!("# Detected traps {range}"));
         st.update.mark4(Detect::Trap, q_y, q_x, true);
     } else if ok && s.starts_with(b"door") {
         // Handle "detect doors"
-        borg_note(st, &format!("# Detected doors {range}"));
+        borg_note(&st.log, &format!("# Detected doors {range}"));
         st.update.mark4(Detect::Door, q_y, q_x, true);
     } else if ok && s.starts_with(b"both") {
         // Handle "detect traps and doors"
-        borg_note(st, &format!("# Detected traps and doors {range}"));
+        borg_note(&st.log, &format!("# Detected traps and doors {range}"));
         st.update.mark4(Detect::Trap, q_y, q_x, true);
         st.update.mark4(Detect::Door, q_y, q_x, true);
     } else if ok && s.starts_with(b"TDE") {
         // Handle "detect traps and doors and evil"
-        borg_note(st, &format!("# Detected traps, doors & evil {range}"));
+        borg_note(&st.log, &format!("# Detected traps, doors & evil {range}"));
         st.update.mark4(Detect::Trap, q_y, q_x, true);
         st.update.mark4(Detect::Door, q_y, q_x, true);
         st.update.mark4(Detect::Evil, q_y, q_x, true);
     } else if ok && s.starts_with(b"evil") {
         // Handle DETECT_EVIL
-        borg_note(st, &format!("# Detected evil {range}"));
+        borg_note(&st.log, &format!("# Detected evil {range}"));
         st.update.mark4(Detect::Evil, q_y, q_x, true);
     } else if ok && s.starts_with(b"obj") {
         // Handle "detect objects"
-        borg_note(st, &format!("# Detected objects {range}"));
+        borg_note(&st.log, &format!("# Detected objects {range}"));
         st.update.mark4(Detect::Obj, q_y, q_x, true);
     }
 }
@@ -1159,8 +1168,8 @@ fn kill_found(st: &mut BorgState, k: i32, i: i32, used: i16, count: bool) {
 }
 
 /// `borg_locate_kill(what, c, r) > 0`, marking the message as `used`.
-fn locate(st: &mut BorgState, what: &[u8], c: loc, r: i32, i: i32, used: i16) -> i32 {
-    let k = borg_locate_kill(st, what, c, r);
+fn locate(st: &mut BorgState, what: &[u8], c: loc, r: i32, i: i32, used: i16, rng: &mut dyn crate::rng::Draw) -> i32 {
+    let k = borg_locate_kill(st, what, c, r, rng);
     if k > 0 {
         set_msg_use(st, i, used);
     }
@@ -1205,25 +1214,25 @@ fn track_wanks(
 /// the world, which may have changed in drastic ways. `borg_t` roughly
 /// counts player turns and is not incremented until the Borg is about to
 /// act, so nothing ever has a time-stamp of the current time.
-pub fn borg_update(st: &mut BorgState) {
+pub fn borg_update(st: &mut BorgState, rng: &mut dyn crate::rng::Draw) {
     let mut reset = false;
     let mut floor_grid = 0;
     let mut floor_glyphed = 0;
 
     // *** cheat the panel information ***
-    let g = engine::term_geometry();
+    let g = st.game.term();
     st.core.w_y = g.offset_y;
     st.core.w_x = g.offset_x;
 
     // get the current panel count
-    let (width, height) = engine::cave_size();
+    let (width, height) = st.game.cave_size();
     st.borg.panels.x = 1;
-    if width > borg_panel_wid() {
-        st.borg.panels.x = ((width - borg_panel_wid()) * 2) / borg_panel_wid() + 1;
+    if width > borg_panel_wid(&st.game) {
+        st.borg.panels.x = ((width - borg_panel_wid(&st.game)) * 2) / borg_panel_wid(&st.game) + 1;
     }
     st.borg.panels.y = 1;
-    if height > borg_panel_hgt() {
-        st.borg.panels.y = ((height - borg_panel_hgt()) * 2) / borg_panel_hgt() + 1;
+    if height > borg_panel_hgt(&st.game) {
+        st.borg.panels.y = ((height - borg_panel_hgt(&st.game)) * 2) / borg_panel_hgt(&st.game) + 1;
     }
 
     // if the old panel info is larger than the cave, reset it. This can
@@ -1243,7 +1252,7 @@ pub fn borg_update(st: &mut BorgState) {
     expire_takes(st);
 
     // *** Handle messages ***
-    let hit_dist = handle_messages(st);
+    let hit_dist = handle_messages(st, rng);
 
     // *** Handle new levels ***
     if i32::from(st.borg.status.old_depth) != st.borg.tr(BI_CDEPTH) {
@@ -1302,7 +1311,7 @@ pub fn borg_update(st: &mut BorgState) {
         st.update.old_c = st.borg.c;
 
         // Fake goal location
-        st.borg.goal.g = st.borg.c;
+        st.borg.goal.aim(st.borg.c);
     }
 
     // Player moved
@@ -1340,7 +1349,7 @@ pub fn borg_update(st: &mut BorgState) {
         }
 
         // Ignore monsters who can pass through walls
-        if engine::race_flag_has(usize::from(kill.r_idx), RF_PASS_WALL) {
+        if crate::knowledge::race_flag_has(usize::from(kill.r_idx), RF_PASS_WALL) {
             continue;
         }
 
@@ -1378,7 +1387,7 @@ pub fn borg_update(st: &mut BorgState) {
         let x = st.borg.c.x + dx;
 
         // Stay in the bounds
-        if !engine::square_in_bounds(x, y) {
+        if !st.game.in_bounds(x, y) {
             floor_grid += 1;
             continue;
         }
@@ -1409,8 +1418,7 @@ pub fn borg_update(st: &mut BorgState) {
             let feat = u32::from(st.cave.grid(x, y).feat);
             if feat == FEAT_OPEN || feat == FEAT_BROKEN {
                 // This door was not opened by me
-                borg_note(
-                    st,
+                borg_note(&st.log,
                     &format!("# Monster opened door at {y},{x}.  That's scary."),
                 );
                 st.borg.mon.scary = true;
@@ -1447,13 +1455,13 @@ pub fn borg_update(st: &mut BorgState) {
     });
     // Pass 4 -- new objects
     track_wanks(st, false, |st, w| {
-        observe_take_diff(st, y(w), x(w), w.t_a, w.t_c)
+        observe_take_diff(st, y(w), x(w), w.t_a, w.t_c, rng)
     });
     // Pass 5 -- new monsters (the screen attr/char are not used)
-    track_wanks(st, true, |st, w| observe_kill_diff(st, y(w), x(w)));
+    track_wanks(st, true, |st, w| observe_kill_diff(st, y(w), x(w), rng));
 
     // *** Handle messages ***
-    handle_late_messages(st, hit_dist);
+    handle_late_messages(st, hit_dist, rng);
 
     // *** Notice missing monsters ***
     let mut i = 1;
@@ -1468,7 +1476,7 @@ pub fn borg_update(st: &mut BorgState) {
             && st.borg.tr(BI_ISIMAGE) == 0
         {
             // Predict the monster
-            borg_follow_kill(st, i);
+            borg_follow_kill(st, i, rng);
         }
         i += 1;
     }
@@ -1503,7 +1511,7 @@ pub fn borg_update(st: &mut BorgState) {
         || st.borg.tr(BI_ISAFRAID) != 0
         || st.borg.tr(BI_ISIMAGE) != 0
     {
-        st.borg.goal.type_0 = 0;
+        st.borg.goal.forget();
     }
 
     // Forget goals while "bleeding" in any way
@@ -1513,7 +1521,7 @@ pub fn borg_update(st: &mut BorgState) {
         || st.borg.tr(BI_ISSTUN) != 0
         || st.borg.tr(BI_ISHEAVYSTUN) != 0
     {
-        st.borg.goal.type_0 = 0;
+        st.borg.goal.forget();
     }
 
     // Save the hit points
@@ -1538,7 +1546,7 @@ pub fn borg_update(st: &mut BorgState) {
     // *** Defaults ***
 
     // Default "goal" location
-    st.borg.goal.g = st.borg.c;
+    st.borg.goal.aim(st.borg.c);
 }
 
 /// Scan the monsters: clear their flags and expire the ones not seen for
@@ -1565,7 +1573,7 @@ fn expire_kills(st: &mut BorgState) {
                 note.extend_from_slice(
                     format!("' ({}) at ({},{})", kill.r_idx, kill.pos.y, kill.pos.x).as_bytes(),
                 );
-                borg_note_bytes(st, &note);
+                borg_note_bytes(&st.log, &note);
 
                 // Kill the monster
                 borg_delete_kill(st, i);
@@ -1600,11 +1608,11 @@ fn expire_takes(st: &mut BorgState) {
             } else if borg_timer(st, take.when) >= 2000 {
                 let kidx = take.kidx as usize;
                 let mut note = b"# Expiring an object '".to_vec();
-                note.extend_from_slice(pct_s(engine::kind_name_or_empty(kidx)));
+                note.extend_from_slice(pct_s(crate::knowledge::kind_name_or_empty(kidx)));
                 note.extend_from_slice(
-                    format!("' ({}) at ({},{})", engine::kind(kidx).kidx, ty, tx).as_bytes(),
+                    format!("' ({}) at ({},{})", crate::knowledge::kind(kidx).kidx, ty, tx).as_bytes(),
                 );
-                borg_note_bytes(st, &note);
+                borg_note_bytes(&st.log, &note);
 
                 // Kill the object
                 borg_delete_take(st, i);
@@ -1618,14 +1626,14 @@ fn expire_takes(st: &mut BorgState) {
 /// feelings, then the monsters near the goal, then near the old location
 /// (with a wider hit distance after teleports or a quake). Returns that
 /// hit distance.
-fn handle_messages(st: &mut BorgState) -> i32 {
+fn handle_messages(st: &mut BorgState, rng: &mut dyn crate::rng::Draw) -> i32 {
     // Process messages: note them
     let mut i = 0;
     while i < i32::from(st.msgs.num) {
         let mut note = b"# ".to_vec();
         note.extend_from_slice(pct_s(&msg_text(st, i)));
         note.extend_from_slice(b" (+)");
-        borg_note_bytes(st, &note);
+        borg_note_bytes(&st.log, &note);
         i += 1;
     }
 
@@ -1659,7 +1667,7 @@ fn handle_messages(st: &mut BorgState) -> i32 {
     while i < i32::from(st.msgs.num) {
         if !msg_used(st, i) {
             let msg = msg_text(st, i);
-            goal_message(st, i, &msg);
+            goal_message(st, i, &msg, rng);
         }
         i += 1;
     }
@@ -1700,7 +1708,7 @@ fn handle_messages(st: &mut BorgState) -> i32 {
     while i < i32::from(st.msgs.num) {
         if !msg_used(st, i) {
             let msg = msg_text(st, i);
-            if old_location_message(st, i, &msg, hit_dist) {
+            if old_location_message(st, i, &msg, hit_dist, rng) {
                 created_traps = true;
             }
 
@@ -1728,48 +1736,48 @@ fn handle_messages(st: &mut BorgState) -> i32 {
 }
 
 /// One message of the "monsters at the goal" pass (use 2).
-fn goal_message(st: &mut BorgState, i: i32, msg: &[u8]) {
+fn goal_message(st: &mut BorgState, i: i32, msg: &[u8], rng: &mut dyn crate::rng::Draw) {
     let what = msg_args(msg);
     let g = st.borg.goal.g;
 
     if msg.starts_with(b"HIT:") || msg.starts_with(b"MISS:") {
         // Handle "You hit xxx." / "You miss xxx."
-        locate(st, args(what), g, 0, i, 2);
+        locate(st, args(what), g, 0, i, 2, rng);
     } else if msg.starts_with(b"AFRAID:") {
         // Handle "You too afraid of xxx."
         if st.cave.grid(g.x, g.y).kill > 0 {
             set_msg_use(st, i, 2);
         } else {
-            borg_create_kill(st, args(what), g);
+            borg_create_kill(st, args(what), g, rng);
         }
     } else if msg.starts_with(b"KILL:") {
         // Handle "You have killed xxx."
-        let k = borg_locate_kill(st, args(what), g, 0);
+        let k = borg_locate_kill(st, args(what), g, 0, rng);
         if k > 0 {
             kill_found(st, k, i, 2, true);
         }
         target_worked(st);
     } else if msg.starts_with(b"BLINK:") {
         // Handle "The xxx disappears!" via teleport other, and blinks away
-        let k = borg_locate_kill(st, args(what), g, 0);
+        let k = borg_locate_kill(st, args(what), g, 0, rng);
         if k > 0 {
             kill_found(st, k, i, 2, false);
         }
         target_worked(st);
     } else if msg.starts_with(b"DIED:") {
         // Handle "xxx dies."
-        let k = borg_locate_kill(st, args(what), g, 3);
+        let k = borg_locate_kill(st, args(what), g, 3, rng);
         if k > 0 {
             kill_found(st, k, i, 2, true);
         }
         target_worked(st);
     } else if msg.starts_with(b"PAIN:") {
         // Handle "xxx screams in pain."
-        locate(st, args(what), g, 3, i, 2);
+        locate(st, args(what), g, 3, i, 2, rng);
         target_worked(st);
     } else if msg.starts_with(b"STATE__FEAR:") || msg.starts_with(b"STATE__BOLD:") {
         // Handle "sleep"
-        locate(st, args(what), g, 0, i, 2);
+        locate(st, args(what), g, 0, i, 2, rng);
     } else if msg.starts_with(b"STATE_SLEEP:") || msg.starts_with(b"STATE_CONFUSED:") {
         // C tests "STATE__FEAR:" a second time between these two (never
         // reached, C bug 46)
@@ -1779,24 +1787,24 @@ fn goal_message(st: &mut BorgState, i: i32, msg: &[u8]) {
 
 /// One message of the "monsters near the old location" pass (use 3).
 /// Returns whether it was a monster creating traps.
-fn old_location_message(st: &mut BorgState, i: i32, msg: &[u8], hit_dist: i32) -> bool {
+fn old_location_message(st: &mut BorgState, i: i32, msg: &[u8], hit_dist: i32, rng: &mut dyn crate::rng::Draw) -> bool {
     let what = msg_args(msg);
     let g = st.borg.goal.g;
     let old_c = st.update.old_c;
 
     if msg.starts_with(b"HIT:") || msg.starts_with(b"MISS:") {
         // Handle "You hit xxx." / "You miss xxx."
-        locate(st, args(what), g, hit_dist, i, 3);
+        locate(st, args(what), g, hit_dist, i, 3, rng);
     } else if msg.starts_with(b"KILL:") {
         // Handle "You have killed xxx."
-        let k = borg_locate_kill(st, args(what), g, 1);
+        let k = borg_locate_kill(st, args(what), g, 1, rng);
         if k > 0 {
             kill_found(st, k, i, 3, true);
         }
         target_worked(st);
     } else if msg.starts_with(b"BLINK:") {
         // Handle "The xxx disappears!" via teleport other, and blinks away
-        let k = borg_locate_kill(st, args(what), g, 1);
+        let k = borg_locate_kill(st, args(what), g, 1, rng);
         if k > 0 {
             kill_found(st, k, i, 3, false);
         }
@@ -1806,21 +1814,21 @@ fn old_location_message(st: &mut BorgState, i: i32, msg: &[u8], hit_dist: i32) -
         }
     } else if msg.starts_with(b"DIED:") {
         // Handle "xxx dies."
-        let k = borg_locate_kill(st, args(what), old_c, 20);
+        let k = borg_locate_kill(st, args(what), old_c, 20, rng);
         if k > 0 {
             kill_found(st, k, i, 3, true);
         }
         target_worked(st);
     } else if msg.starts_with(b"PAIN:") {
         // Handle "xxx screams in pain."
-        locate(st, args(what), old_c, 20, i, 3);
+        locate(st, args(what), old_c, 20, i, 3, rng);
         target_worked(st);
     } else if msg.starts_with(b"HIT_BY:") || msg.starts_with(b"MISS_BY:") {
         // Handle "xxx hits you." / "xxx misses you."
-        locate(st, args(what), old_c, 1, i, 3);
+        locate(st, args(what), old_c, 1, i, 3, rng);
     } else if msg.starts_with(b"STATE_SLEEP:") {
         // Handle "sleep"
-        let k = borg_locate_kill(st, args(what), old_c, 20);
+        let k = borg_locate_kill(st, args(what), old_c, 20, rng);
         if k > 0 {
             borg_sleep_kill(st, k);
             set_msg_use(st, i, 3);
@@ -1830,10 +1838,10 @@ fn old_location_message(st: &mut BorgState, i: i32, msg: &[u8], hit_dist: i32) -
         || msg.starts_with(b"STATE__BOLD:")
     {
         // Handle "awake", "afraid", "bold"
-        locate(st, args(what), old_c, 20, i, 3);
+        locate(st, args(what), old_c, 20, i, 3, rng);
     } else if msg.starts_with(b"SPELL_") {
         // Handle "spell"
-        locate(st, args(what), old_c, 20, i, 3);
+        locate(st, args(what), old_c, 20, i, 3, rng);
         if atoi(&msg[6..]) == RSF_TRAPS as i32 {
             return true;
         }
@@ -1850,20 +1858,20 @@ fn created_traps_here(st: &mut BorgState) {
     // Remove the flag which tells borg that Trap Detection was done here.
     // The old offsets can address a panel outside the arrays resized for
     // a new cave.
-    let q_y = st.update.o_w_y / borg_panel_hgt();
-    let q_x = st.update.o_w_x / borg_panel_wid();
+    let q_y = st.update.o_w_y / borg_panel_hgt(&st.game);
+    let q_x = st.update.o_w_x / borg_panel_wid(&st.game);
     if detect_panel_ok(st, q_y, q_x) {
         st.update.mark4(Detect::Trap, q_y, q_x, false);
     }
 
     // Leave a note
-    borg_note(st, "# Logging need for use of Detect Traps.");
+    borg_note(&st.log, "# Logging need for use of Detect Traps.");
 
     // Mark Adjacent grids to borg as Traps
     for ii in 0..8 {
         // Grid in that direction
-        let x = st.borg.c.x + i32::from(engine::ddx_ddd(ii));
-        let y = st.borg.c.y + i32::from(engine::ddy_ddd(ii));
+        let x = st.borg.c.x + i32::from(crate::knowledge::ddx_ddd(ii));
+        let y = st.borg.c.y + i32::from(crate::knowledge::ddy_ddd(ii));
 
         let ag = *st.cave.grid(x, y);
 
@@ -1877,7 +1885,7 @@ fn created_traps_here(st: &mut BorgState) {
             st.cave.grid_mut(x, y).trap = true;
 
             // Leave a note
-            borg_note(st, &format!("# Assuming a Traps at ({y},{x})."));
+            borg_note(&st.log, &format!("# Assuming a Traps at ({y},{x})."));
         }
     }
 }
@@ -1984,12 +1992,12 @@ fn new_level(st: &mut BorgState) {
 
     let b = &mut st.borg;
     // No goal yet
-    b.goal.type_0 = 0;
+    b.goal.forget();
 
     // Clear "shop" goals
-    b.goal.item = -1;
-    b.goal.ware = -1;
-    b.goal.shop = -1;
+    b.goal.choose_item(-1);
+    b.goal.choose_ware(-1);
+    b.goal.visit_shop(-1);
 
     // Do not use any stairs
     b.stair_more = false;
@@ -1997,17 +2005,17 @@ fn new_level(st: &mut BorgState) {
 
     // Cannot rise past town
     if b.tr(BI_CDEPTH) == 0 {
-        b.goal.rising = false;
+        b.goal.set_rising(false);
     }
 
     // Assume not leaving the level
-    b.goal.leaving = false;
+    b.goal.set_leaving(false);
 
     // Assume not fleeing the level
-    b.goal.fleeing = false;
+    b.goal.set_fleeing(false);
 
     // Assume not ignoring monsters
-    b.goal.ignoring = false;
+    b.goal.set_ignoring(false);
 
     // clear stuff feeling - danger feeling is automatic
     st.think_dungeon.feeling_stuff = 0;
@@ -2019,10 +2027,10 @@ fn new_level(st: &mut BorgState) {
 
     // Assume not fleeing the level
     if st.borg.tr(BI_CDEPTH) == 0 {
-        st.borg.goal.fleeing_to_town = false;
+        st.borg.goal.set_fleeing_to_town(false);
     }
     if st.borg.tr(BI_CDEPTH) >= 2 {
-        st.borg.goal.fleeing_to_town = false;
+        st.borg.goal.set_fleeing_to_town(false);
     }
 
     // No known stairs, glyph, steps, doors, veins
@@ -2074,7 +2082,7 @@ fn new_level(st: &mut BorgState) {
     st.kills.kills[..256].fill(BorgKill::BLANK);
 
     // Forget race counters
-    let r_max = usize::from(engine::z_info().r_max);
+    let r_max = usize::from(crate::knowledge::z_info().r_max);
     st.kills.race_count[..r_max].fill(0);
 
     // Rarely, a Unique can die off screen and the borg will miss it. This
@@ -2098,25 +2106,25 @@ fn count_live_uniques(st: &mut BorgState) {
     let mut unique_depths = [0i32; 4];
 
     // Extract dead uniques and set some Prep code numbers
-    let r_max = i32::from(engine::z_info().r_max);
+    let r_max = i32::from(crate::knowledge::z_info().r_max);
     let mut u_i: u32 = 1;
     while u_i < (r_max - 1) as u32 {
         let u = u_i as usize;
         u_i += 1;
-        let r = engine::race(u);
+        let r = crate::knowledge::race(u);
 
         // Skip non-monsters
-        if r.name.is_null() {
+        if r.name.is_none() {
             continue;
         }
 
         // Skip non-uniques
-        if !engine::race_flag_has(u, RF_UNIQUE) {
+        if !crate::knowledge::race_flag_has(u, RF_UNIQUE) {
             continue;
         }
 
         // Mega-Hack -- Access "dead unique" list
-        if r.max_num == 0 {
+        if engine::race_max_num(u) == 0 {
             st.kills.race_death[u] = 1;
         }
 
@@ -2126,7 +2134,7 @@ fn count_live_uniques(st: &mut BorgState) {
         }
 
         // skip certain questor or seasonal Monsters
-        if engine::race_flag_has(u, RF_QUESTOR) || engine::race_flag_has(u, RF_SEASONAL) {
+        if crate::knowledge::race_flag_has(u, RF_QUESTOR) || crate::knowledge::race_flag_has(u, RF_SEASONAL) {
             continue;
         }
 
@@ -2197,11 +2205,11 @@ fn old_level(st: &mut BorgState) {
     // Count down to blast off
     if st.borg.goal.recalling >= 1 {
         let r = st.traits.game_ratio;
-        st.borg.goal.recalling -= i32::from(r);
+        st.borg.goal.count_down_recall(i32::from(r));
 
         // dont let it get to 0 or borg will recast the spell
         if st.borg.goal.recalling <= 0 {
-            st.borg.goal.recalling = 1;
+            st.borg.goal.recall_in(1);
         }
     }
 
@@ -2232,8 +2240,7 @@ fn old_level(st: &mut BorgState) {
         // Morgoth has not been seen in a long time
         if st.borg.mon.unique == st.borg.id.morgoth && borg_timer(st, st.borg.time.morgoth) > 500 {
             let t = borg_timer(st, st.borg.time.morgoth);
-            borg_note(
-                st,
+            borg_note(&st.log,
                 &format!("# Morgoth has not been seen in {t} turns.  Going to hunt him."),
             );
             st.borg.near.morgoth = false;
@@ -2242,8 +2249,7 @@ fn old_level(st: &mut BorgState) {
         // Morgoth has not been seen in a very long time
         if borg_timer(st, st.borg.time.morgoth) > 2500 {
             let t = borg_timer(st, st.borg.time.morgoth);
-            borg_note(
-                st,
+            borg_note(&st.log,
                 &format!("# Morgoth has not been seen in {t} turns.  No show."),
             );
             st.borg.mon.unique = 0;
@@ -2304,9 +2310,9 @@ fn old_level(st: &mut BorgState) {
     if st.update.o_w_x != st.core.w_x || st.update.o_w_y != st.core.w_y {
         // Forget the previous map panel
         let mut dy = 0;
-        while dy < screen_hgt() {
+        while dy < screen_hgt(&st.game) {
             let mut dx = 0;
-            while dx < screen_wid() {
+            while dx < screen_wid(&st.game) {
                 // Access the actual location
                 let x = st.update.o_w_x + dx;
                 let y = st.update.o_w_y + dy;
@@ -2330,7 +2336,7 @@ fn old_level(st: &mut BorgState) {
 /// The message passes after the monster tracking: monsters near the Borg
 /// (use 4), then regional fear for unseen attackers (use 5), then the
 /// final notes.
-fn handle_late_messages(st: &mut BorgState, hit_dist: i32) {
+fn handle_late_messages(st: &mut BorgState, hit_dist: i32, rng: &mut dyn crate::rng::Draw) {
     // Process messages
     let mut i = 0;
     while i < i32::from(st.msgs.num) {
@@ -2341,7 +2347,7 @@ fn handle_late_messages(st: &mut BorgState, hit_dist: i32) {
 
             if msg.starts_with(b"DIED:") {
                 // Handle "xxx dies."
-                let k = borg_locate_kill(st, args(what), c, 20);
+                let k = borg_locate_kill(st, args(what), c, 20, rng);
                 if k > 0 {
                     borg_count_death(st, k);
                     borg_delete_kill(st, k);
@@ -2349,13 +2355,13 @@ fn handle_late_messages(st: &mut BorgState, hit_dist: i32) {
                 }
             } else if msg.starts_with(b"PAIN:") {
                 // Handle "xxx screams in pain."
-                locate(st, args(what), c, 20, i, 4);
+                locate(st, args(what), c, 20, i, 4, rng);
             } else if msg.starts_with(b"HIT_BY:") || msg.starts_with(b"MISS_BY:") {
                 // Handle "xxx hits you." / "xxx misses you."
-                locate(st, args(what), c, hit_dist, i, 4);
+                locate(st, args(what), c, hit_dist, i, 4, rng);
             } else if msg.starts_with(b"STATE_SLEEP:") {
                 // Handle "sleep"
-                let k = borg_locate_kill(st, args(what), c, 20);
+                let k = borg_locate_kill(st, args(what), c, 20, rng);
                 if k > 0 {
                     borg_sleep_kill(st, k);
                     set_msg_use(st, i, 4);
@@ -2366,7 +2372,7 @@ fn handle_late_messages(st: &mut BorgState, hit_dist: i32) {
                 || msg.starts_with(b"SPELL_")
             {
                 // Handle "awake", "afraid", "bold", "spell"
-                locate(st, args(what), c, 20, i, 4);
+                locate(st, args(what), c, 20, i, 4, rng);
             }
         }
         i += 1;
@@ -2407,7 +2413,7 @@ fn handle_late_messages(st: &mut BorgState, hit_dist: i32) {
         let mut note = b"# ".to_vec();
         note.extend_from_slice(pct_s(&msg_text(st, i)));
         note.extend_from_slice(format!(" ({})", st.msgs.use_[idx(i)]).as_bytes());
-        borg_note_bytes(st, &note);
+        borg_note_bytes(&st.log, &note);
         i += 1;
     }
 }
@@ -2430,17 +2436,17 @@ fn spread_monster_fear(st: &mut BorgState) {
         }
 
         let r_idx = usize::from(kill.r_idx);
-        if engine::race_flag_has(r_idx, RF_MULTIPLY) {
+        if crate::knowledge::race_flag_has(r_idx, RF_MULTIPLY) {
             st.borg.mon.breeders = st.borg.mon.breeders.wrapping_add(1);
         }
 
         // Skip monsters that dont chase
-        if engine::race_flag_has(r_idx, RF_NEVER_MOVE) {
+        if crate::knowledge::race_flag_has(r_idx, RF_NEVER_MOVE) {
             continue;
         }
 
         // Skip monsters that are far away
-        if engine::distance(kill.pos, st.borg.c) >= 20 {
+        if crate::knowledge::distance(kill.pos, st.borg.c) >= 20 {
             continue;
         }
 
@@ -2449,11 +2455,11 @@ fn spread_monster_fear(st: &mut BorgState) {
             // Check adjacent grids to monster
             for ii in 0..8 {
                 // Grid in that direction
-                let x = kill.pos.x + i32::from(engine::ddx_ddd(ii));
-                let y = kill.pos.y + i32::from(engine::ddy_ddd(ii));
+                let x = kill.pos.x + i32::from(crate::knowledge::ddx_ddd(ii));
+                let y = kill.pos.y + i32::from(crate::knowledge::ddy_ddd(ii));
 
                 // Legal grid
-                if !engine::square_in_bounds_fully(x, y) {
+                if !st.game.in_bounds_fully(x, y) {
                     continue;
                 }
 

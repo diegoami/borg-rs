@@ -35,8 +35,8 @@ use crate::borg_town_record::{first_action, step, PlanRecord, StepInput, TryOn, 
 use crate::borg_town_solve::Limits;
 use crate::borg_town_stock::{needs_served, Stock};
 use crate::borg_town_usefulness::{Need, Trip};
-use crate::engine;
 use crate::state::BorgState;
+use crate::game_view::{ObjectAt, ObjectQuery};
 
 /// The index of a need in [`Need::ALL`].
 fn need_index(need: Need) -> i8 {
@@ -131,16 +131,18 @@ fn try_on(st: &mut BorgState, stock: &Stock) -> (Vec<TryOn>, Vec<(usize, i32)>) 
         return (Vec::new(), Vec::new());
     }
 
-    // The snapshot of everything a try-on can write.
-    let borg = st.borg.clone();
-    let traits = st.traits.clone();
-    let trait_swap = st.trait_swap.clone();
+    // The try-ons evaluate candidate loadouts (Track O, O4): what they
+    // write besides the traits is put back after them, as the snapshot and
+    // restore by assignment did; the home counts keep what they left.
     let items = st.items.items.clone();
+    let (ready_morgoth, book_idx) = (st.borg.ready_morgoth, st.borg.book_idx);
+    let (temp, see_inv, recalling) = (st.borg.temp, st.borg.see_inv, st.borg.goal.recalling);
     let buffer = st.prepared.buffer.clone();
     let do_spell = st.think.do_spell;
 
     let base = i64::from(crate::borg_power::borg_power(st));
     let base_light = i64::from(crate::borg_power::borg_power_equipment(st));
+    let mut tr = crate::borg_trait::Trials::new(st);
     let mut tryon = Vec::new();
     let mut slots = Vec::new();
     for (i, eq) in wearables {
@@ -148,22 +150,24 @@ fn try_on(st: &mut BorgState, stock: &Stock) -> (Vec<TryOn>, Vec<(usize, i32)>) 
         let mut ware = st.store.shops[usize::from(c.shop)].ware[usize::from(c.slot)];
         ware.iqty = 1;
         let worn = items[eq];
-        st.items.items[hole] = worn;
-        st.items.items[eq] = ware;
-        crate::borg_trait::borg_notice(st, true);
+        tr.items[hole] = worn;
+        tr.items[eq] = ware;
+        tr.notice(st, true);
         let (p, before) = if u32::from(ware.tval) == TV_LIGHT {
-            (i64::from(crate::borg_power::borg_power_equipment(st)), base_light)
-        } else { (i64::from(crate::borg_power::borg_power(st)), base) };
-        st.items.items[eq] = items[eq];
-        st.items.items[hole] = items[hole];
+            (i64::from(crate::borg_power::borg_power_equipment_as(st, &tr.view(st))), base_light)
+        } else { (i64::from(tr.power(st)), base) };
+        tr.items[eq] = items[eq];
+        tr.items[hole] = items[hole];
         tryon.push(TryOn { shop: c.shop, slot: c.slot, eq_slot: (eq - wield) as u8, value: p - before });
         slots.push((i, i32::from(worn.iqty != 0)));
     }
 
-    st.borg = borg;
-    st.traits = traits;
-    st.trait_swap = trait_swap;
-    st.items.items = items;
+    st.home = tr.home;
+    st.borg.ready_morgoth = ready_morgoth;
+    st.borg.book_idx = book_idx;
+    st.borg.temp = temp;
+    st.borg.see_inv = see_inv;
+    st.borg.goal.recall_in(recalling);
     st.prepared.buffer = buffer;
     st.think.do_spell = do_spell;
     (tryon, slots)
@@ -201,7 +205,7 @@ fn apparently_saleable(it: &borg_item) -> bool {
 /// names.
 fn kit_of(st: &mut BorgState) -> Vec<KitItem> {
     use crate::headers::list_options_h::OPT_birth_no_selling;
-    let no_selling = engine::player_opt(OPT_birth_no_selling);
+    let no_selling = st.game.opt(OPT_birth_no_selling);
     let pack_end = inven_wield() as usize;
     let fact = |st: &BorgState, it: &borg_item, place: Place, slot: usize, power: i64| -> KitItem {
         let (mut need, mut reduction) = ware_role(st, it);
@@ -210,13 +214,13 @@ fn kit_of(st: &mut BorgState) -> Vec<KitItem> {
         if unknown_flavour { need = -1; reduction = 0; }
         let sell_shop = (0..7i8).find(|&who| apparently_saleable(it)
             && !crate::borg_town_live::sale_rejected(st, i16::from(who), it)
-            && crate::borg_store_sell::borg_store_buys(it, i32::from(who))).unwrap_or(-1);
+            && crate::borg_store_sell::borg_store_buys(&st.game, it, i32::from(who))).unwrap_or(-1);
         let proceeds = if no_selling || sell_shop < 0 { 0 } else {
             match place {
-                Place::Pack => engine::inven_object(&st.access, slot)
-                    .map_or(0, |o| i64::from(o.sale_quote(sell_shop as usize, i32::from(it.iqty)))),
-                Place::Home => engine::store_stock(&st.access, BORG_HOME).get(slot)
-                    .map_or(0, |o| i64::from(o.sale_quote(sell_shop as usize, i32::from(it.iqty)))),
+                Place::Pack => st.game.objects.get(ObjectAt::Pack(slot), ObjectQuery::SaleQuote { shop: sell_shop as usize, quantity: i32::from(it.iqty) })
+                    .map_or(0, |a| i64::from(a.number())),
+                Place::Home => st.game.objects.get(ObjectAt::Ware(BORG_HOME, slot), ObjectQuery::SaleQuote { shop: sell_shop as usize, quantity: i32::from(it.iqty) })
+                    .map_or(0, |a| i64::from(a.number())),
             }
         };
         let bought = &st.buy;
@@ -224,8 +228,8 @@ fn kit_of(st: &mut BorgState) -> Vec<KitItem> {
             .any(|i| bought.bought_item_tval[i] == i32::from(it.tval) && bought.bought_item_sval[i] == i32::from(it.sval));
         KitItem {
             joins_pack: if place == Place::Home {
-                engine::store_stock(&st.access, BORG_HOME).get(slot)
-                    .is_some_and(|o| o.merge_capacity() >= i32::from(it.iqty))
+                st.game.objects.get(ObjectAt::Ware(BORG_HOME, slot), ObjectQuery::MergeCapacity)
+                    .is_some_and(|a| a.number() >= i32::from(it.iqty))
             } else { false },
             place,
             slot: slot as u8,
@@ -244,7 +248,9 @@ fn kit_of(st: &mut BorgState) -> Vec<KitItem> {
         }
     };
 
-    // The snapshot of everything a try-off can write (as try_on).
+    // The try-offs and try-ons evaluate candidate loadouts (as try_on), and
+    // the donor's snapshot of the records their restoring notices write,
+    // reinstated at the exit.
     let borg = st.borg.clone();
     let traits = st.traits.clone();
     let trait_swap = st.trait_swap.clone();
@@ -255,6 +261,7 @@ fn kit_of(st: &mut BorgState) -> Vec<KitItem> {
     let base = i64::from(crate::borg_power::borg_power(st));
     let base_light = i64::from(crate::borg_power::borg_power_equipment(st));
     let light_slot = pack_end + 5;
+    let mut tr = crate::borg_trait::Trials::new(st);
 
     let mut kit = Vec::new();
     for (slot, &it) in items.iter().enumerate().take(pack_end) {
@@ -262,11 +269,11 @@ fn kit_of(st: &mut BorgState) -> Vec<KitItem> {
             continue;
         }
         if u32::from(it.tval) == crate::headers::list_tvals_h::TV_LIGHT {
-            st.items.items[light_slot] = it;
-            crate::borg_trait::borg_notice(st, true);
-            let gain = i64::from(crate::borg_power::borg_power_equipment(st)) - base_light;
-            st.items.items[light_slot] = items[light_slot];
-            crate::borg_trait::borg_notice(st, true);
+            tr.items[light_slot] = it;
+            tr.notice(st, true);
+            let gain = i64::from(crate::borg_power::borg_power_equipment_as(st, &tr.view(st))) - base_light;
+            tr.items[light_slot] = items[light_slot];
+            tr.end(st);
             kit.push(fact(st, &it, Place::Pack, slot, gain.max(0)));
             continue;
         }
@@ -274,11 +281,11 @@ fn kit_of(st: &mut BorgState) -> Vec<KitItem> {
             kit.push(fact(st, &it, Place::Pack, slot, 0));
             continue;
         }
-        st.items.items[slot].iqty = 0;
-        crate::borg_trait::borg_notice(st, true);
-        let loss = base - i64::from(crate::borg_power::borg_power(st));
-        st.items.items[slot] = it;
-        crate::borg_trait::borg_notice(st, true);
+        tr.items[slot].iqty = 0;
+        tr.notice(st, true);
+        let loss = base - i64::from(tr.power(st));
+        tr.items[slot] = it;
+        tr.end(st);
         kit.push(fact(st, &it, Place::Pack, slot, loss));
     }
     let home: Vec<borg_item> = st.store.shops.get(BORG_HOME).map_or(Vec::new(), |h| h.ware.clone());
@@ -287,29 +294,32 @@ fn kit_of(st: &mut BorgState) -> Vec<KitItem> {
             continue;
         }
         let gain = if u32::from(it.tval) == crate::headers::list_tvals_h::TV_LIGHT {
-            st.items.items[light_slot] = *it;
-            crate::borg_trait::borg_notice(st, true);
-            let gain = i64::from(crate::borg_power::borg_power_equipment(st)) - base_light;
-            st.items.items[light_slot] = items[light_slot];
+            tr.items[light_slot] = *it;
+            tr.notice(st, true);
+            let gain = i64::from(crate::borg_power::borg_power_equipment_as(st, &tr.view(st))) - base_light;
+            tr.items[light_slot] = items[light_slot];
             gain.max(0)
         } else { match hole.filter(|_| has_inventory_power(it)) {
             Some(h) => {
-                st.items.items[h] = *it;
-                crate::borg_trait::borg_notice(st, true);
-                let p = i64::from(crate::borg_power::borg_power(st));
-                st.items.items[h] = items[h];
+                tr.items[h] = *it;
+                tr.notice(st, true);
+                let p = i64::from(tr.power(st));
+                tr.items[h] = items[h];
                 p - base
             }
             None => 0,
         } };
-        crate::borg_trait::borg_notice(st, true);
+        tr.end(st);
         kit.push(fact(st, it, Place::Home, slot, gain));
     }
 
+    // The home counts are the last restoring notice's; the Borg record,
+    // the trait globals and the swap traits are the entry's (the donor's
+    // outer exit).
+    st.home = tr.home;
     st.borg = borg;
     st.traits = traits;
     st.trait_swap = trait_swap;
-    st.items.items = items;
     st.prepared.buffer = buffer;
     st.think.do_spell = do_spell;
     kit
@@ -379,7 +389,7 @@ fn evaluate(st: &mut BorgState, live: bool) -> TownAction {
     }
     // Rejections apply only while the observed carrying/purse context is
     // unchanged. Keep zero-quantity rows to preserve recorded candidate order.
-    let unlight = engine::player_has(crate::headers::list_player_flags_h::PF_UNLIGHT);
+    let unlight = st.game.has(crate::headers::list_player_flags_h::PF_UNLIGHT);
     for c in &mut stock.candidates {
         // Unlight supplies sight without a carried torch. Keep this physical
         // suitability gate ahead of fuel, gear try-on and learning bonuses.
@@ -391,8 +401,7 @@ fn evaluate(st: &mut BorgState, live: bool) -> TownAction {
         if item.iqty == 0 { continue; }
         let available = item.aware && !unusable_torch(unlight, item.tval, item.sval, st.item_val.sv_light_torch) && !(live && crate::borg_town_live::buy_rejected(st, 7, slot))
             && !(live && crate::borg_town_live::home_moved(st, item.kind, true));
-        let native = engine::store_stock(&st.access, BORG_HOME);
-        let joins = native.get(slot).is_some_and(|o| o.merge_capacity() >= 1);
+        let joins = st.game.objects.get(ObjectAt::Ware(BORG_HOME, slot), ObjectQuery::MergeCapacity).is_some_and(|a| a.number() >= 1);
         stock.candidates.push(crate::borg_town_stock::Candidate { shop:7,slot:slot as u8,
             kind:item.kind,tval:item.tval,sval:item.sval,price:0,qty:i32::from(available),weight:i32::from(item.weight),
             slots_cost:i32::from(!joins),stack_count:0,class });
@@ -483,11 +492,11 @@ fn evaluate(st: &mut BorgState, live: bool) -> TownAction {
             // Charged devices need native splitting even for the one-copy
             // action; a whole-stack average can differ from the first sale.
             act[3] = if paction == crate::borg_town_record::action::SELL {
-                engine::inven_object(&st.access, act[1] as usize)
-                    .map_or(0, |o| i64::from(o.sale_quote(act[0] as usize, 1)))
+                st.game.objects.get(ObjectAt::Pack(act[1] as usize), ObjectQuery::SaleQuote { shop: act[0] as usize, quantity: 1 })
+                    .map_or(0, |a| i64::from(a.number()))
             } else {
-                engine::store_stock(&st.access, BORG_HOME).get(act[1] as usize)
-                    .map_or(0, |o| i64::from(o.sale_quote(act[0] as usize, 1)))
+                st.game.objects.get(ObjectAt::Ware(BORG_HOME, act[1] as usize), ObjectQuery::SaleQuote { shop: act[0] as usize, quantity: 1 })
+                    .map_or(0, |a| i64::from(a.number()))
             };
         }
         act[2] = 1;
@@ -500,14 +509,14 @@ fn evaluate(st: &mut BorgState, live: bool) -> TownAction {
         mode: u8::from(live),
         visit,
         step: step_no,
-        gturn: i64::from(engine::game_turn()),
+        gturn: i64::from(st.game.turn),
         power: i64::from(st.borg.power),
         spells: u8::from(cure_spell),
         params,
         limits: [budget.gold, i64::from(budget.pack_slots), i64::from(budget.home_slots), budget.weight],
         caps: [
-            i64::from(engine::z_info().pack_size),
-            i64::from(engine::z_info().store_inven_max),
+            i64::from(crate::knowledge::z_info().pack_size),
+            i64::from(crate::knowledge::z_info().store_inven_max),
         ],
         urgent: budget
             .urgent
@@ -587,6 +596,7 @@ mod tests {
 
     #[test]
     fn consumables_do_not_inherit_inventory_powers_level_gates() {
+        crate::knowledge::for_tests();
         for tval in [TV_POTION, TV_SCROLL, TV_FOOD, TV_MUSHROOM, TV_FLASK, TV_WAND, TV_STAFF, TV_ROD, TV_ARROW, TV_MAGIC_BOOK] {
             let mut it = crate::borg_item::blank_item();
             it.tval = tval as u8;
@@ -611,3 +621,4 @@ mod missile_and_light_tests {
         assert!(!super::unusable_torch(true, TV_FLASK as u8, 1, 1));
     }
 }
+

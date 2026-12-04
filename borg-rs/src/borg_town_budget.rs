@@ -55,7 +55,7 @@ pub struct Facts {
 impl Facts {
     /// The facts of the current state.
     pub fn of(st: &BorgState) -> Self {
-        let z = crate::engine::z_info();
+        let z = crate::knowledge::z_info();
         Facts {
             gold: i64::from(st.borg.tr(BI_GOLD)),
             pack_capacity: i32::from(z.pack_size) - crate::borg_town_packing::reserved(st),

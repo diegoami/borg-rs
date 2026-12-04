@@ -81,6 +81,7 @@ pub(crate) fn enter<R>(f: impl FnOnce(&mut BorgState) -> R) -> R {
     // SAFETY: plain reads of two pointer globals.
     let ready = unsafe { !headers::init_h::z_info.is_null() && !headers::player_h::player.is_null() };
     assert!(ready, "borg-rs: Borg entered before the engine was set up");
+    crate::knowledge::load(read_knowledge);
     let me = std::thread::current().id();
     // SAFETY: ROOT is only touched in this function, `lend` and
     // `check_access`, never through a kept reference. The thread check
@@ -108,7 +109,17 @@ pub(crate) fn enter<R>(f: impl FnOnce(&mut BorgState) -> R) -> R {
     // into the state exists. At depth > 1 `p` is the reference the running
     // Borg code lent to the engine call that led here (`lend`); that code
     // cannot use it until the call returns, which is after `f` returns.
-    let r = f(unsafe { &mut *p });
+    let st = unsafe { &mut *p };
+    // The live game values as the game left them (Track O, O7).
+    st.game = crate::game_view::LiveGame::reading(read_game_view);
+    // The notes made in this entry are shown before the engine runs again
+    // (Track O, O6; see `borg_io::NoteLog`); a nested entry shows its own
+    // before those of the entry it interrupted.
+    let saved_notes = st.log.suspend();
+    let r = f(st);
+    crate::borg_execute::apply_commands(st);
+    crate::borg_io::flush_notes(st);
+    st.log.resume(saved_notes);
     // SAFETY: as above.
     unsafe {
         let root = &mut *root();
@@ -121,6 +132,10 @@ pub(crate) fn enter<R>(f: impl FnOnce(&mut BorgState) -> R) -> R {
 /// Run an engine call that may enter the Borg again (see above) with the
 /// caller's state lent to that entry.
 fn lend<R>(st: &mut BorgState, f: impl FnOnce() -> R) -> R {
+    // The commands decided so far are queued and the notes made so far are
+    // shown before the engine call (Track O, O6; see `borg_io::NoteLog`).
+    crate::borg_execute::apply_commands(st);
+    crate::borg_io::flush_notes(st);
     let p: *mut BorgState = st;
     // SAFETY: engine thread only; see `enter`.
     let saved = unsafe {
@@ -133,7 +148,149 @@ fn lend<R>(st: &mut BorgState, f: impl FnOnce() -> R) -> R {
     let r = f();
     // SAFETY: as above.
     unsafe { (*root()).lent = saved };
+    // The engine call may have run the game (Track O, O7).
+    st.game = crate::game_view::LiveGame::reading(read_game_view);
     r
+}
+
+/// `player->class->magic.total_spells` (0 without a class).
+fn spell_flags_total() -> i32 {
+    // SAFETY: `player->class` is NULL or an entry of the class list.
+    unsafe { player_ref().class.as_ref().map_or(0, |c| c.magic.total_spells) }
+}
+
+/// The live game values the Borg reads (Track O, O7; see `game_view`).
+pub(crate) fn read_game_view() -> crate::game_view::GameView {
+    read_checked("view", read_game_view_now)
+}
+
+/// The view, read now (see `read_game_view`).
+fn read_game_view_now() -> crate::game_view::GameView {
+    let p = player_ref();
+    // SAFETY: `cave` is NULL or the current level, valid while the game
+    // runs; `player->timed` is allocated with TMD_MAX entries with the
+    // player (or NULL before).
+    let (cave_size, timed) = unsafe {
+        let c = headers::cave_h::cave;
+        let size = (!c.is_null()).then(|| ((*c).width, (*c).height));
+        let n = crate::headers::player_timed_h::TMD_MAX as usize;
+        let timed = if p.timed.is_null() { Vec::new() } else { std::slice::from_raw_parts(p.timed, n).to_vec() };
+        (size, timed)
+    };
+    // SAFETY: `player->race` and `player->class` are NULL or entries of
+    // the lists loaded at startup; `spell_flags` is NULL or allocated with
+    // the class's total_spells entries at birth.
+    let (race, class, spell_flags) = unsafe {
+        let race = (!p.race.is_null()).then(|| (*p.race).ridx);
+        let class = (!p.class.is_null()).then(|| (*p.class).cidx);
+        let n = if p.class.is_null() { 0 } else { (*p.class).magic.total_spells.max(0) as usize };
+        let flags = if p.spell_flags.is_null() { Vec::new() } else { std::slice::from_raw_parts(p.spell_flags, n).to_vec() };
+        (race, class, flags)
+    };
+    let player_flags = if race.is_some() && class.is_some() { player_flags() } else { [0; OF_SIZE] };
+    let know = crate::knowledge::know();
+    // SAFETY: `upkeep` is NULL or allocated with the player.
+    let arena_level = unsafe { p.upkeep.as_ref().is_some_and(|u| u.arena_level) };
+    let notice = (!p.upkeep.is_null() && !p.obj_k.is_null()).then(player_notice);
+    crate::game_view::GameView {
+        kind_aware: (0..know.kinds.len()).map(|k| kind(k).aware).collect(),
+        temporary_brands: crate::game_view::Lazy::reading(read_temporary_brands),
+        temporary_slays: crate::game_view::Lazy::reading(read_temporary_slays),
+        arena_level,
+        shapechanged: crate::game_view::Lazy::reading(read_shapechanged),
+        delay_factor: p.opts.delay_factor,
+        died_from: p.died_from.iter().take_while(|&&c| c != 0).map(|&c| c as u8).collect(),
+        full_name: c_array_bytes(&p.full_name),
+        notice,
+        no_light: crate::game_view::Lazy::reading(read_no_light),
+        // SAFETY: plain reads of the Term pointer and the hook.
+        term: (!unsafe { crate::headers::ui_term_h::Term }.is_null()).then(term_geometry),
+        panel_hook: unsafe { headers::game_input_h::panel_contains_hook }.is_some(),
+        player_grid: p.grid,
+        objects: crate::game_view::Objects::new(Some(read_object)),
+        squares: crate::game_view::Squares::new(cave_size.is_some().then_some(read_square as fn(i32, i32) -> crate::game_view::Square)),
+        opts: p.opts.opt.to_vec(),
+        timed,
+        pflags: p.state.pflags,
+        turn: game_turn(),
+        cave_size,
+        race,
+        class,
+        spell_flags,
+        spell_chances: crate::game_view::Lazy::reading(read_spell_chances),
+        player_flags,
+        kind_dice: crate::game_view::Lazy::reading(read_kind_dice),
+        spell_dice: crate::game_view::Lazy::reading(read_spell_dice),
+    }
+}
+
+// The values of the view read on their first use (`game_view::Lazy`).
+
+/// `spell_chance(i)` for each spell of the player's class, while there is
+/// a level and a class (spell_chance reads the player's grid on the level,
+/// PF_UNLIGHT).
+fn read_spell_chances() -> Option<Vec<i16>> {
+    read_checked("spell chances", || {
+        // SAFETY: `cave` and `player->class` are plain pointer reads.
+        let ready = unsafe { !headers::cave_h::cave.is_null() && !player_ref().class.is_null() };
+        ready.then(|| {
+            (0..spell_flags_total()).map(|i| {
+                // SAFETY: plain call; the engine checks the index itself.
+                unsafe { crate::headers::player_spell_h::spell_chance(i) }
+            }).collect()
+        })
+    })
+}
+
+/// The dice with expressions of the kinds that have them, by kidx.
+fn read_kind_dice() -> Vec<(usize, Vec<crate::knowledge::RandomValue>)> {
+    read_checked("kind dice", || {
+        crate::knowledge::know()
+            .kinds
+            .iter()
+            .filter(|k| k.effect_list.iter().any(|e| e.dice == crate::knowledge::Dice::Expression))
+            .map(|k| (k.kidx as usize, live_dice(kind(k.kidx as usize).effect)))
+            .collect()
+    })
+}
+
+/// The dice of each spell of the player's class, by spell index.
+fn read_spell_dice() -> Vec<Vec<crate::knowledge::RandomValue>> {
+    read_checked("spell dice", || (0..spell_flags_total()).map(|i| live_dice(spell_by_index_ref(i).effect)).collect())
+}
+
+/// `player_has_temporary_brand(player, i)` for `i < brand_max`.
+fn read_temporary_brands() -> Vec<bool> {
+    read_checked("temporary brands", || {
+        let pp: *const crate::headers::player_h::player = player_ref();
+        // SAFETY: the callee only reads the player's timed effects and the
+        // static timed-effect table.
+        (0..i32::from(crate::knowledge::know().z.brand_max)).map(|i| unsafe { crate::headers::obj_slays_h::player_has_temporary_brand(pp, i) }).collect()
+    })
+}
+
+/// `player_has_temporary_slay(player, i)` for `i < slay_max`.
+fn read_temporary_slays() -> Vec<bool> {
+    read_checked("temporary slays", || {
+        let pp: *const crate::headers::player_h::player = player_ref();
+        // SAFETY: as `read_temporary_brands`.
+        (0..i32::from(crate::knowledge::know().z.slay_max)).map(|i| unsafe { crate::headers::obj_slays_h::player_has_temporary_slay(pp, i) }).collect()
+    })
+}
+
+/// `player_is_shapechanged(player)`.
+fn read_shapechanged() -> bool {
+    // SAFETY: the callee only reads the player's shape.
+    read_checked("shapechanged", || unsafe { crate::headers::player_util_h::player_is_shapechanged(player_ref()) })
+}
+
+/// `no_light(player)`, while there is a level (it reads the player's grid).
+fn read_no_light() -> Option<bool> {
+    read_checked("no light", || {
+        // SAFETY: `cave` is a plain pointer read; no_light is called only
+        // while there is a level.
+        unsafe { (!headers::cave_h::cave.is_null()).then(|| crate::headers::cave_h::no_light(crate::headers::player_h::player)) }
+    })
 }
 
 /// The engine's call into the Borg commands (`do_cmd_borg`, called by
@@ -189,9 +346,9 @@ fn check_access(a: &Access) {
     assert!(ok, "borg-rs: object handle requested without the Borg state's access token");
 }
 
-/// The game's constants (`z_info`), set up by the engine before the Borg
-/// can be started.
-pub fn z_info() -> &'static headers::init_h::angband_constants {
+/// The game's constants (`z_info`), for the engine boundary's own checks
+/// (the Borg reads them from the knowledge table, `knowledge::z_info`).
+fn z_info() -> &'static headers::init_h::angband_constants {
     // SAFETY: z_info is allocated by init_angband() before any Borg code
     // runs (`enter` checks it) and is never freed while the game runs. It
     // is only written while the game data is parsed, so a `'static` shared
@@ -200,53 +357,19 @@ pub fn z_info() -> &'static headers::init_h::angband_constants {
 }
 
 use crate::headers::z_type_h::loc;
+use crate::knowledge::{check_flag_has, flag_has};
 
-/// `square_in_bounds_fully(cave, loc(x, y))` on the current level.
-pub fn square_in_bounds_fully(x: i32, y: i32) -> bool {
-    // SAFETY: `cave` is the current level, valid while the game runs.
-    unsafe { headers::cave_h::square_in_bounds_fully(headers::cave_h::cave, loc { x, y }) }
-}
 
-/// `distance(grid1, grid2)` (cave-view.c): the game's approximate
-/// distance, `max(ay, ax) + min(ay, ax) / 2`. Computed here exactly as C
-/// does; panics where C's `int` arithmetic would overflow (`grid2 - grid1`
-/// or `abs` of `INT_MIN`, or the final sum), which C leaves undefined.
-pub fn distance(grid1: loc, grid2: loc) -> i32 {
-    let abs_diff = |a: i32, b: i32| {
-        b.checked_sub(a).and_then(i32::checked_abs).expect("distance: coordinate difference overflows int")
-    };
-    let ay = abs_diff(grid1.y, grid2.y);
-    let ax = abs_diff(grid1.x, grid2.x);
-    let r = if ay > ax { ay.checked_add(ax >> 1) } else { ax.checked_add(ay >> 1) };
-    r.expect("distance: result overflows int")
-}
-
-/// Panel geometry of the current terminal (`Term`), as read by
-/// `borg_panel_hgt()` / `borg_panel_wid()`.
-#[derive(Clone, Copy, Debug)]
-pub struct TermGeometry {
-    /// `Term == angband_term[0]`
-    pub is_main: bool,
-    pub wid: i32,
-    pub hgt: i32,
-    pub offset_x: i32,
-    pub offset_y: i32,
-    pub row_top_map: i32,
-    pub row_bottom_map: i32,
-    pub col_map: i32,
-    pub tile_width: i32,
-    pub tile_height: i32,
-}
 
 /// Read the current terminal's geometry.
-pub fn term_geometry() -> TermGeometry {
+fn term_geometry() -> crate::game_view::TermGeometry {
     use crate::headers::ui_term_h as t;
     // SAFETY: Term and the map/tile globals are set up by the frontend
     // before the Borg runs; we only read plain values.
     unsafe {
         let term = &*t::Term;
         let mode = term.sidebar_mode as usize;
-        TermGeometry {
+        crate::game_view::TermGeometry {
             is_main: t::Term == t::angband_term[0],
             wid: term.wid,
             hgt: term.hgt,
@@ -475,18 +598,6 @@ pub fn player_died_from() -> Vec<u8> {
     d.iter().take_while(|&&c| c != 0).map(|&c| c as u8).collect()
 }
 
-/// `player->full_name` (bytes up to the NUL).
-pub fn player_full_name() -> Vec<u8> {
-    c_array_bytes(&player_ref().full_name)
-}
-
-/// `player_is_shapechanged(player)`.
-pub fn player_is_shapechanged() -> bool {
-    let p: *const crate::headers::player_h::player = player_ref();
-    // SAFETY: p is the live player; the call only reads `p->shape`.
-    unsafe { crate::headers::player_util_h::player_is_shapechanged(p) }
-}
-
 /// A copy of the game's `savefile` buffer (ui-game.c, `char savefile[1024]`).
 pub fn savefile() -> [u8; 1024] {
     // SAFETY: plain copy of a char array global; engine thread.
@@ -521,12 +632,6 @@ pub fn savefile_path_build_archive(leaf: &[u8]) {
 pub fn player_resting() -> i32 {
     // SAFETY: upkeep is allocated with the player.
     unsafe { (*player_ref().upkeep).resting }
-}
-
-/// `player->upkeep->arena_level`
-pub fn player_arena_level() -> bool {
-    // SAFETY: upkeep is allocated with the player.
-    unsafe { (*player_ref().upkeep).arena_level }
 }
 
 /// `cmd_get_nrepeats()`
@@ -638,16 +743,9 @@ pub fn kind(kind: usize) -> ObjectKind {
     unsafe { *p }
 }
 
-/// `k_info[kind].base->max_stack`: how many objects of this kind fit in
-/// one stack (panics past `k_max` or for a kind without a base, where C
-/// would read out of bounds or through NULL).
-pub fn kind_max_stack(kind: usize) -> i32 {
-    let base = self::kind(kind).base;
-    assert!(!base.is_null(), "k_info[{}] has no base", kind);
-    // SAFETY: a kind's base points into kb_info, which is allocated with
-    // the game data before any Borg code runs and lives for the game
-    // (checked non-NULL above).
-    unsafe { (*base).max_stack }
+/// `k_info[kidx].ignore` (changes while the game runs).
+pub fn kind_ignore(kidx: usize) -> u8 {
+    kind(kidx).ignore
 }
 
 /// An object base (`struct object_base`).
@@ -712,73 +810,20 @@ pub fn race(r_idx: usize) -> MonsterRace {
     unsafe { *crate::headers::monster_h::r_info.add(r_idx) }
 }
 
-/// `r_info[r_idx].name` (bytes up to the NUL).
-pub fn race_name(r_idx: usize) -> &'static [u8] {
-    race_name_cstr(r_idx).to_bytes()
+/// `r_info[r_idx].max_num`: how many of the race may still be born (0 for
+/// a dead unique). It changes while the game runs (the knowledge table does
+/// not hold it).
+pub fn race_max_num(r_idx: usize) -> u8 {
+    race(r_idx).max_num
 }
 
-/// `r_info[r_idx].name` as a C string.
-pub fn race_name_cstr(r_idx: usize) -> &'static CStr {
-    let name = race(r_idx).name;
-    assert!(!name.is_null(), "race {r_idx} has no name");
-    // SAFETY: a race's name is a C string allocated when the game data is
-    // loaded and kept for the game; checked non-null.
-    unsafe { CStr::from_ptr(name) }
-}
-
-/// `r_info[r_idx].plural` (bytes up to the NUL), `None` for NULL.
-pub fn race_plural(r_idx: usize) -> Option<&'static [u8]> {
-    let p = race(r_idx).plural;
-    // SAFETY: a non-NULL plural is a C string allocated when the game data
-    // is loaded and kept for the game.
-    (!p.is_null()).then(|| unsafe { CStr::from_ptr(p).to_bytes() })
-}
-
-/// `r_info[r_idx].base->name` (bytes up to the NUL).
-pub fn race_base_name(r_idx: usize) -> &'static [u8] {
-    let base = race(r_idx).base;
-    assert!(!base.is_null(), "race {r_idx} has no base");
-    // SAFETY: a race's base points into rb_info, loaded with the game data
-    // and kept for the game (checked non-null); its name is checked too.
-    unsafe {
-        let name = (*base).name;
-        assert!(!name.is_null(), "race {r_idx} base has no name");
-        CStr::from_ptr(name).to_bytes()
-    }
-}
-
-/// `k_info[kidx].name` (bytes up to the NUL).
-pub fn kind_name(kidx: usize) -> &'static [u8] {
-    let name = self::kind(kidx).name;
-    assert!(!name.is_null(), "kind {kidx} has no name");
-    // SAFETY: a kind's name is a C string allocated when the game data is
-    // loaded and kept for the game; checked non-null.
-    unsafe { CStr::from_ptr(name).to_bytes() }
-}
-
-/// The fields of a game monster (`struct monster`) the Borg cheats.
-#[derive(Clone, Copy, Debug)]
-pub struct MonsterView {
-    pub midx: i32,
-    pub grid: loc,
-    pub hp: i16,
-    pub maxhp: i16,
-    pub m_timed: [i16; crate::headers::list_mon_timed_h::MON_TMD_MAX as usize],
-    pub mspeed: u8,
-    /// `race->ridx`, `None` for a NULL race (an unused slot).
-    pub ridx: Option<u32>,
-    /// `attr`: the colour the monster is drawn in
-    pub attr: u8,
-    /// `mimicked_obj != NULL`: the monster mimics an object
-    pub mimics: bool,
-}
 
 /// Copy the fields of a monster.
 ///
 /// SAFETY (caller): `m` points at a `struct monster` of the current level.
-unsafe fn monster_view(m: *const crate::headers::monster_h::monster) -> MonsterView {
+unsafe fn monster_view(m: *const crate::headers::monster_h::monster) -> crate::game_view::MonsterView {
     let m = &*m;
-    MonsterView {
+    crate::game_view::MonsterView {
         midx: m.midx,
         grid: m.grid,
         hp: m.hp,
@@ -794,7 +839,7 @@ unsafe fn monster_view(m: *const crate::headers::monster_h::monster) -> MonsterV
 /// `square_monster(cave, loc(x, y))`, `None` for no monster (or a grid
 /// out of bounds: `square_monster` checks it itself, with or without
 /// NDEBUG).
-pub fn square_monster(x: i32, y: i32) -> Option<MonsterView> {
+pub fn square_monster(x: i32, y: i32) -> Option<crate::game_view::MonsterView> {
     // SAFETY: `cave` is the current level; square_monster returns NULL for
     // a grid out of bounds (its own check), else NULL or a live monster of
     // the level, whose race (if any) points into r_info.
@@ -805,7 +850,7 @@ pub fn square_monster(x: i32, y: i32) -> Option<MonsterView> {
 }
 
 /// `cave->monsters[m_idx]` (any slot, live or not).
-pub fn cave_monster(m_idx: i32) -> MonsterView {
+pub fn cave_monster(m_idx: i32) -> crate::game_view::MonsterView {
     let max = i32::from(z_info().level_monster_max);
     assert!((0..max).contains(&m_idx), "monster index {m_idx} out of range");
     // SAFETY: `cave->monsters` has z_info->level_monster_max entries
@@ -817,122 +862,10 @@ pub fn cave_monster(m_idx: i32) -> MonsterView {
     }
 }
 
-/// `rf_has(r_info[r_idx].flags, flag)`.
-pub fn race_flag_has(r_idx: usize, flag: u32) -> bool {
-    // The flag is checked against the RF_SIZE-byte array by `flag_has`
-    // (as the `int` C gets: a value past `i32::MAX` is negative and
-    // panics).
-    flag_has(&race(r_idx).flags, flag as i32)
-}
-
 // ---------------------------------------------------------------------------
 // Player class magic (books and spells)
 
 use core::ffi::CStr;
-
-fn class_magic_ref() -> &'static crate::headers::player_h::class_magic {
-    // SAFETY: `player->class` points into the class list loaded at startup
-    // (it is set at birth and lives for the game).
-    unsafe { &(*player_ref().class).magic }
-}
-
-/// `player->class->cidx`, or `None` while `player` or `player->class` is
-/// not set
-pub fn class_cidx_if_set() -> Option<u32> {
-    // SAFETY: `player` and `player->class` are only read when non-null; the
-    // class list lives for the game.
-    unsafe {
-        let p = crate::headers::player_h::player;
-        if p.is_null() || (*p).class.is_null() {
-            return None;
-        }
-        Some((*(*p).class).cidx)
-    }
-}
-
-/// `player->class->cidx`
-pub fn class_cidx() -> u32 {
-    // SAFETY: as in class_magic_ref().
-    unsafe { (*player_ref().class).cidx }
-}
-
-/// `player->class->magic.num_books`
-pub fn class_num_books() -> i32 {
-    class_magic_ref().num_books
-}
-
-/// `player->class->magic.total_spells`
-pub fn class_total_spells() -> i32 {
-    class_magic_ref().total_spells
-}
-
-/// The plain data of a `struct class_book`.
-#[derive(Clone, Copy, Debug)]
-pub struct ClassBook {
-    pub tval: i32,
-    pub sval: i32,
-    pub dungeon: bool,
-    pub num_spells: i32,
-}
-
-fn class_book_ref(book: i32) -> &'static crate::headers::player_h::class_book {
-    let m = class_magic_ref();
-    assert!(book >= 0 && book < m.num_books, "class book index out of range");
-    // SAFETY: `books` has `num_books` entries (checked above).
-    unsafe { &*m.books.add(book as usize) }
-}
-
-/// `player->class->magic.books[book]` (0 <= book < num_books).
-pub fn class_book(book: i32) -> ClassBook {
-    let b = class_book_ref(book);
-    ClassBook { tval: b.tval, sval: b.sval, dungeon: b.dungeon, num_spells: b.num_spells }
-}
-
-/// The plain data of a `struct class_spell`.
-#[derive(Clone, Copy, Debug)]
-pub struct ClassSpell {
-    /// `name` (bytes up to the NUL)
-    pub name: &'static [u8],
-    pub sidx: i32,
-    pub bidx: i32,
-    pub slevel: i32,
-    pub smana: i32,
-    pub sfail: i32,
-}
-
-fn class_spell_data(s: &'static crate::headers::player_h::class_spell) -> ClassSpell {
-    // SAFETY: spell names are C strings loaded from class.txt that live
-    // for the game.
-    let name = unsafe { CStr::from_ptr(s.name).to_bytes() };
-    ClassSpell {
-        name,
-        sidx: s.sidx,
-        bidx: s.bidx,
-        slevel: s.slevel,
-        smana: s.smana,
-        sfail: s.sfail,
-    }
-}
-
-fn class_book_spell_ref(book: i32, n: i32) -> &'static crate::headers::player_h::class_spell {
-    let b = class_book_ref(book);
-    assert!(n >= 0 && n < b.num_spells, "book spell index out of range");
-    // SAFETY: `spells` has `num_spells` entries (checked above).
-    unsafe { &*b.spells.add(n as usize) }
-}
-
-/// `player->class->magic.books[book].spells[n]`.
-pub fn class_book_spell(book: i32, n: i32) -> ClassSpell {
-    class_spell_data(class_book_spell_ref(book, n))
-}
-
-/// `player->class->magic.books[book].spells[n].realm->stat`.
-pub fn class_book_spell_realm_stat(book: i32, n: i32) -> i32 {
-    let s = class_book_spell_ref(book, n);
-    assert!(!s.realm.is_null(), "class spell without a realm");
-    // SAFETY: realm points into the static realm list (checked non-NULL).
-    unsafe { (*s.realm).stat }
-}
 
 fn spell_by_index_ref(index: i32) -> &'static crate::headers::player_h::class_spell {
     // SAFETY: spell_by_index only reads the player's class data and
@@ -943,58 +876,6 @@ fn spell_by_index_ref(index: i32) -> &'static crate::headers::player_h::class_sp
     assert!(!p.is_null(), "spell_by_index: no such spell");
     // SAFETY: non-NULL pointer into the class data, which lives for the game.
     unsafe { &*p }
-}
-
-/// `spell_by_index(player, index)` (panics where C would get NULL).
-pub fn spell_by_index(index: i32) -> ClassSpell {
-    class_spell_data(spell_by_index_ref(index))
-}
-
-/// The effect indices of `spell_by_index(player, index)->effect`, in list
-/// order (following `next` until NULL).
-pub fn spell_effect_indices(index: i32) -> Vec<u16> {
-    let s = spell_by_index_ref(index);
-    let mut out = Vec::new();
-    let mut eff = s.effect;
-    while !eff.is_null() {
-        // SAFETY: effects form a NULL-terminated list loaded at startup.
-        unsafe {
-            out.push((*eff).index);
-            eff = (*eff).next;
-        }
-    }
-    out
-}
-
-/// `spell_okay_to_cast(player, index)` (0 <= index < total_spells; C reads
-/// `p->spell_flags[index]` without a check).
-pub fn spell_okay_to_cast(index: i32) -> bool {
-    assert!(index >= 0 && index < class_total_spells(), "spell index out of range");
-    // SAFETY: reads `player->spell_flags[index]`; spell_flags is allocated
-    // with total_spells entries at birth (index checked above).
-    unsafe {
-        crate::headers::player_spell_h::spell_okay_to_cast(crate::headers::player_h::player, index)
-    }
-}
-
-/// `player->spell_flags[sidx]`.
-pub fn player_spell_flags(sidx: i32) -> u8 {
-    assert!(sidx >= 0 && sidx < class_total_spells(), "spell index out of range");
-    // SAFETY: spell_flags is allocated with total_spells entries at birth.
-    unsafe { *player_ref().spell_flags.add(sidx as usize) }
-}
-
-/// `player_has(player, flag)`: a player flag in `player->state.pflags`.
-pub fn player_has(flag: u32) -> bool {
-    // A copy of the PF_SIZE-byte array; `flag_has` checks the flag.
-    let f = player_ref().state.pflags;
-    flag_has(&f, flag as i32)
-}
-
-/// `no_light(player)`: the player's grid is not lit.
-pub fn no_light() -> bool {
-    // SAFETY: reads the player and the current level.
-    unsafe { crate::headers::cave_h::no_light(crate::headers::player_h::player) }
 }
 
 /// `all_letters_nohjkl[i]` (ui-menu.c): the menu letters without h/j/k/l
@@ -1015,6 +896,28 @@ pub fn all_letters(i: usize) -> u8 {
     unsafe { crate::headers::ui_menu_h::all_letters[i] as u8 }
 }
 
+/// The game's generator as the Borg's `Draw` (Track O, O8). It holds no
+/// state: each draw is the engine's `randint0`, from the generator as it
+/// is at that moment (while the Borg thinks, its simple mode on the
+/// Borg's seed; before that, and in a ^Z command, the game's own), so
+/// every draw is the one the donor made, in the same order.
+pub struct GameRng {
+    _private: (),
+}
+
+impl GameRng {
+    /// Made where a Borg entry starts (`borg.rs`) and by the ^Z commands.
+    pub(crate) fn new() -> Self {
+        GameRng { _private: () }
+    }
+}
+
+impl crate::rng::Draw for GameRng {
+    fn randint0(&mut self, m: u32) -> i32 {
+        randint0(m)
+    }
+}
+
 /// `randint0(m)` (z-rand.h): `(int32_t) Rand_div(m)` from the game RNG
 /// (the Borg's own RNG while it thinks, see `borg::generate_keypress`).
 /// Panics for `m > 0x10000000`, where `Rand_div` divides by zero (its
@@ -1024,13 +927,6 @@ pub fn randint0(m: u32) -> i32 {
     // SAFETY: plain call (m in Rand_div's domain, checked); the RNG state
     // is engine-thread global.
     unsafe { crate::headers::z_rand_h::Rand_div(m) as i32 }
-}
-
-/// `player->race->ridx`
-pub fn race_ridx() -> u32 {
-    // SAFETY: `player->race` points into the race list loaded at startup
-    // (set at birth, lives for the game).
-    unsafe { (*player_ref().race).ridx }
 }
 
 /// `player->noscore`
@@ -1054,55 +950,16 @@ pub fn do_cmd_wiz_cure_all(st: &mut BorgState) {
 }
 
 /// `option_set(name, val)` (option.c): returns whether the option exists.
-pub fn option_set(name: &CStr, val: bool) -> bool {
+pub fn option_set(game: &mut crate::game_view::LiveGame, name: &CStr, val: bool) -> bool {
     // SAFETY: option_set only reads the NUL-terminated name.
-    unsafe { crate::headers::option_h::option_set(name.as_ptr(), i32::from(val)) }
+    let r = unsafe { crate::headers::option_h::option_set(name.as_ptr(), i32::from(val)) };
+    // The option is one of the live game values (Track O, O7).
+    *game = crate::game_view::LiveGame::reading(read_game_view);
+    r
 }
 
 // ---------------------------------------------------------------------------
 // Player class
-
-fn player_class_ref() -> &'static crate::headers::player_h::player_class {
-    // SAFETY: the player's class is set at birth, before the Borg runs,
-    // and points into the static class list.
-    unsafe { &*player_ref().class }
-}
-
-/// The `cidx` of the first class in the `classes` list whose name equals
-/// `name` ignoring case (`my_stricmp`), or -1.
-pub fn find_class(name: &[u8]) -> i32 {
-    let cname = CString::new(name).expect("no NUL in name");
-    // SAFETY: `classes` is loaded at startup, linked through `next` and
-    // terminated by NULL; names are C strings.
-    unsafe {
-        let mut c = crate::headers::player_h::classes;
-        while !c.is_null() {
-            if crate::headers::z_util_h::my_stricmp((*c).name, cname.as_ptr()) == 0 {
-                return (*c).cidx as i32;
-            }
-            c = (*c).next;
-        }
-    }
-    -1
-}
-
-/// `player->class->magic.spell_weight`
-pub fn class_spell_weight() -> i32 {
-    player_class_ref().magic.spell_weight
-}
-
-/// `player->class->magic.books[book].dungeon`
-pub fn class_book_dungeon(book: i32) -> bool {
-    // Panics on a book the class does not have (C does not check; callers
-    // only pass books the Borg holds, `borg.amt_book[book] != 0`).
-    class_book_ref(book).dungeon
-}
-
-/// `spell_chance(spell_index)`: the player's fail rate for a spell.
-pub fn spell_chance(spell_index: i32) -> i16 {
-    // SAFETY: plain call; the engine checks the index itself.
-    unsafe { crate::headers::player_spell_h::spell_chance(spell_index) }
-}
 
 // ---------------------------------------------------------------------------
 // Files
@@ -1129,38 +986,7 @@ pub fn file_getl(f: AngFile, buf: &mut [u8], len: usize) -> bool {
 // ---------------------------------------------------------------------------
 // Flags, player flags and race resistances
 
-/// `FLAG_END` (z-bitflag.h): no flag.
-pub const FLAG_END: i32 = 0;
-/// `FLAG_START` (z-bitflag.h): the first flag.
-pub const FLAG_START: i32 = 1;
 
-/// The precondition of C's `flag_has(flags, size, flag)` with
-/// `size = size_bytes`: `flag` is `FLAG_END` (C returns false before it
-/// reads anything) or a flag whose byte `FLAG_OFFSET(flag)` is below the
-/// size. C only `assert`s the upper bound, and the engine is built with
-/// `-DNDEBUG`; a negative flag gives a huge `size_t` offset. Panics
-/// otherwise (C would read outside the array).
-fn check_flag_has(size_bytes: usize, flag: i32) {
-    assert!(
-        flag == FLAG_END || (flag >= FLAG_START && ((flag - FLAG_START) as usize) / 8 < size_bytes),
-        "flag {flag} out of range for a {size_bytes}-byte flag set"
-    );
-}
-
-/// `flag_has(flags, size, flag)` (z-bitflag.c) on a whole flag array; the
-/// function behind `of_has`, `kf_has`, `rf_has` and friends. `FLAG_END`
-/// (0) gives false, as in C; a flag outside the array panics (see
-/// `check_flag_has`). A transcription of the C function (no FFI call, so
-/// it is testable without the engine): for a checked flag it reads the
-/// same byte and bit (`FLAG_OFFSET`, `FLAG_BINARY`).
-pub fn flag_has(flags: &[u8], flag: i32) -> bool {
-    check_flag_has(flags.len(), flag);
-    if flag == FLAG_END {
-        return false;
-    }
-    let f = (flag - FLAG_START) as usize;
-    flags[f / 8] & (1 << (f % 8)) != 0
-}
 
 /// `OF_SIZE`: bytes in an object flag set.
 pub const OF_SIZE: usize = 5;
@@ -1174,23 +1000,6 @@ pub fn player_flags() -> [u8; OF_SIZE] {
         crate::headers::player_h::player_flags(crate::headers::player_h::player, f.as_mut_ptr())
     };
     f
-}
-
-/// `player->race->el_info[elem].res_level`.
-pub fn player_race_res_level(elem: u32) -> i16 {
-    // SAFETY: the race is set at birth and points into the race table,
-    // which lives for the game.
-    let race = unsafe { &*player_ref().race };
-    race.el_info[elem as usize].res_level
-}
-
-/// `obj_kind_can_browse(&k_info[kind])`: the player's class can browse
-/// books of this kind.
-pub fn obj_kind_can_browse(kind: usize) -> bool {
-    let k = kind_ptr(kind);
-    // SAFETY: k points into k_info (index checked by kind_ptr); the callee only
-    // reads the kind and the player's class.
-    unsafe { crate::headers::obj_util_h::obj_kind_can_browse(k) }
 }
 
 // ---------------------------------------------------------------------------
@@ -1402,13 +1211,6 @@ pub fn player_summary() -> PlayerSummary {
         died_from: c_array_bytes(&p.died_from),
         word_recall: p.word_recall,
     }
-}
-
-/// `player->timed[idx]` (idx < TMD_MAX).
-pub fn player_timed(idx: u32) -> i16 {
-    assert!(idx < crate::headers::player_timed_h::TMD_MAX, "timed index out of range");
-    // SAFETY: timed is allocated with TMD_MAX entries with the player.
-    unsafe { *player_ref().timed.add(idx as usize) }
 }
 
 /// `player_of_has(player, flag)`: an object flag on the player.
@@ -1623,21 +1425,13 @@ pub fn store_owner_max_cost(store: usize) -> i32 {
     }
 }
 
-/// `f_info[feat].shopnum`
-pub fn feat_shopnum(feat: usize) -> u8 {
-    assert!(feat < crate::headers::cave_h::FEAT_MAX as usize, "feature out of range");
-    // SAFETY: f_info is allocated with FEAT_MAX entries when the game data
-    // is loaded (index checked).
-    unsafe { (*crate::headers::cave_h::f_info.add(feat)).shopnum }
-}
-
 /// `z_info->store_max`: the number of stores.
 pub fn store_max() -> u16 {
     z_info().store_max
 }
 
 /// `f_info[stores[store].feat].name` (bytes up to the NUL).
-pub fn store_feat_name(store: usize) -> Vec<u8> {
+fn read_store_feat_name(store: usize) -> Vec<u8> {
     assert!(store < usize::from(z_info().store_max), "store index out of range");
     // SAFETY: stores has store_max entries (checked); each store's feature
     // is a valid f_info index whose name is a NUL-terminated string set
@@ -1652,19 +1446,6 @@ pub fn store_feat_name(store: usize) -> Vec<u8> {
         assert!(!name.is_null(), "feature without a name");
         std::ffi::CStr::from_ptr(name).to_bytes().to_vec()
     }
-}
-
-/// `square_shopnum(cave, player->grid)`: the store at the player's grid,
-/// or -1.
-pub fn player_square_shopnum() -> i32 {
-    // SAFETY: `cave` is the current level and the player's grid is inside
-    // it; the call only reads the square.
-    unsafe { crate::headers::cave_h::square_shopnum(headers::cave_h::cave, player_ref().grid) }
-}
-
-/// `player->opts.opt[opt]` (the `OPT(player, ...)` macro).
-pub fn player_opt(opt: u32) -> bool {
-    player_ref().opts.opt[opt as usize]
 }
 
 // ---------------------------------------------------------------------------
@@ -1854,34 +1635,6 @@ pub fn square_isvault(x: i32, y: i32) -> bool {
     unsafe { headers::cave_h::square_isvault(headers::cave_h::cave, loc { x, y }) }
 }
 
-/// `square_isno_teleport(cave, loc(x, y))` on the current level: the
-/// grid forbids teleporting (borg-escape.c). Panics if the grid is out of
-/// bounds (the engine would read outside the level).
-pub fn square_isno_teleport(x: i32, y: i32) -> bool {
-    assert!(square_in_bounds(x, y), "grid out of bounds");
-    // SAFETY: `cave` is the current level, valid while the game runs; the
-    // grid is in bounds (checked above).
-    unsafe { headers::cave_h::square_isno_teleport(headers::cave_h::cave, loc { x, y }) }
-}
-
-/// `adj_dex_safe[i]` (player-calcs.c); panics out of range.
-pub fn adj_dex_safe(i: usize) -> i32 {
-    // SAFETY: a constant table of the engine; nothing writes it.
-    unsafe { headers::player_calcs_h::adj_dex_safe[i] }
-}
-
-/// `adj_str_hold[i]` (player-calcs.c); panics out of range.
-pub fn adj_str_hold(i: usize) -> i32 {
-    // SAFETY: a constant table of the engine; nothing writes it.
-    unsafe { headers::player_calcs_h::adj_str_hold[i] }
-}
-
-/// `extract_energy[speed]` (game-world.c); panics out of range.
-pub fn extract_energy(speed: usize) -> u8 {
-    // SAFETY: a constant table of the engine; nothing writes it.
-    unsafe { headers::game_world_h::extract_energy[speed] }
-}
-
 /// `square_isglow(cave, loc(x, y))` on the current level. Panics if the
 /// grid is out of bounds (as `square_isvault`).
 pub fn square_isglow(x: i32, y: i32) -> bool {
@@ -1900,14 +1653,6 @@ pub fn square_islit(x: i32, y: i32) -> bool {
     unsafe { headers::cave_h::square_islit(headers::cave_h::cave, loc { x, y }) }
 }
 
-/// `panel_contains(y, x)` (game-input.c, `textui_panel_contains`): is the
-/// grid on the current map panel? The arguments are C `unsigned int`s (a
-/// negative value wraps, as in C).
-pub fn panel_contains(y: i32, x: i32) -> bool {
-    // SAFETY: plain call; the hook reads the main term's offsets and size.
-    unsafe { headers::game_input_h::panel_contains(y as u32, x as u32) }
-}
-
 /// `feat_is_trap_holding(feat)` (cave.c): can the terrain feature hold a
 /// trap?
 /// C mirror; the visible-trap exploration case was removed from the
@@ -1919,74 +1664,254 @@ pub fn feat_is_trap_holding(feat: i32) -> bool {
     unsafe { headers::cave_h::feat_is_trap_holding(feat) }
 }
 
-/// `ddx_ddd[i]` (cave.c): the x offsets of the 8 directions (and 0).
-pub fn ddx_ddd(i: usize) -> i16 {
-    // SAFETY: a constant table of the engine; nothing writes it.
-    unsafe { headers::cave_h::ddx_ddd[i] }
-}
-
-/// `ddy_ddd[i]` (cave.c): the y offsets of the 8 directions (and 0).
-pub fn ddy_ddd(i: usize) -> i16 {
-    // SAFETY: a constant table of the engine; nothing writes it.
-    unsafe { headers::cave_h::ddy_ddd[i] }
-}
-
-/// `ddd[i]` (cave.c): the keypad directions in `ddx_ddd` order (and 5).
-pub fn ddd(i: usize) -> i16 {
-    // SAFETY: a constant table of the engine; nothing writes it.
-    unsafe { headers::cave_h::ddd[i] }
-}
-
-/// `ddx[dir]` (cave.c): the x offset of keypad direction `dir` (0..9).
-pub fn ddx(dir: usize) -> i16 {
-    // SAFETY: a constant table of the engine; nothing writes it.
-    unsafe { headers::cave_h::ddx[dir] }
-}
-
-/// `ddy[dir]` (cave.c): the y offset of keypad direction `dir` (0..9).
-pub fn ddy(dir: usize) -> i16 {
-    // SAFETY: a constant table of the engine; nothing writes it.
-    unsafe { headers::cave_h::ddy[dir] }
-}
-
-/// `feat_is_shop(feat)` (cave-square.c): the terrain is a shop entrance.
-pub fn feat_is_shop(feat: i32) -> bool {
-    assert!((0..crate::headers::cave_h::FEAT_MAX as i32).contains(&feat), "feature out of range");
-    // SAFETY: plain call; reads `f_info[feat]` (index checked above).
-    unsafe { headers::cave_h::feat_is_shop(feat) }
-}
-
-/// One blow of a monster race (`r_info[r_idx].blow[k]`).
-#[derive(Clone, Copy)]
-pub struct RaceBlow {
-    /// `effect->name`
-    pub effect_name: &'static CStr,
-    /// `dice.dice`
-    pub dice: i32,
-    /// `dice.sides`
-    pub sides: i32,
-}
-
-/// `r_info[r_idx].blow[k]` for `k < z_info->mon_blows_max`, or `None` when
-/// the blow has no method (the end of the race's blows).
-pub fn race_blow(r_idx: usize, k: usize) -> Option<RaceBlow> {
-    assert!(k < usize::from(z_info().mon_blows_max));
-    let blows = race(r_idx).blow;
-    assert!(!blows.is_null(), "race {r_idx} has no blow array");
-    // SAFETY: a race's blow array has z_info->mon_blows_max entries
-    // (checked above), allocated when the game data is loaded and kept
-    // for the game. A blow with a method has an effect with a name (the
-    // C code dereferences both without a check; asserted here).
+/// The game's static facts (Track O, O7), copied once from the engine's
+/// tables for the knowledge table (`knowledge::load`).
+fn read_knowledge() -> crate::knowledge::Knowledge {
+    // SAFETY: z_info is allocated by init_angband() before any Borg code
+    // runs (`enter` checks it) and is never freed while the game runs; the
+    // direction and other tables are constant tables of the engine; the
+    // curse list has curse_max entries, loaded at startup and kept for the
+    // game, and a non-NULL curse name is a C string kept for the game.
+    // Copied at once.
     unsafe {
-        let b = &*blows.add(k);
-        if b.method.is_null() {
-            return None;
+        crate::knowledge::Knowledge {
+            z: *headers::init_h::z_info,
+            ddx: headers::cave_h::ddx,
+            ddy: headers::cave_h::ddy,
+            ddd: headers::cave_h::ddd,
+            ddx_ddd: headers::cave_h::ddx_ddd,
+            ddy_ddd: headers::cave_h::ddy_ddd,
+            races: (0..r_max()).map(read_race).collect(),
+            kinds: (0..k_max()).map(read_kind).collect(),
+            base_max_stack: kb_info().iter().map(|b| b.max_stack).collect(),
+            adj_dex_safe: headers::player_calcs_h::adj_dex_safe,
+            adj_str_hold: headers::player_calcs_h::adj_str_hold,
+            adj_str_blow: headers::player_calcs_h::adj_str_blow,
+            extract_energy: headers::game_world_h::extract_energy,
+            // generate.c declares it without `const`; nothing writes it.
+            angle_to_grid: *(&raw const headers::generate_h::get_angle_to_grid),
+            food_levels: py_food_levels(),
+            slays: (0..usize::from(z_info().slay_max)).map(slay_race_flag_multiplier).collect(),
+            brands: (0..usize::from(z_info().brand_max)).map(brand_resist_vuln_multiplier).collect(),
+            curse_names: (0..usize::from(z_info().curse_max))
+                .map(|i| {
+                    let name = (*crate::headers::obj_curse_h::curses.add(i)).name;
+                    (!name.is_null()).then(|| CStr::from_ptr(name).to_bytes().to_vec())
+                })
+                .collect(),
+            feat_shop: (0..crate::headers::cave_h::FEAT_MAX as i32).map(|f| headers::cave_h::feat_is_shop(f)).collect(),
+            feat_shopnum: (0..crate::headers::cave_h::FEAT_MAX as usize).map(|f| (*crate::headers::cave_h::f_info.add(f)).shopnum).collect(),
+            store_feat_names: (0..usize::from(z_info().store_max)).map(read_store_feat_name).collect(),
+            player_races: read_player_races(),
+            classes: read_classes(),
         }
-        assert!(!b.effect.is_null(), "race {r_idx} blow {k} has no effect");
-        let name = (*b.effect).name;
-        assert!(!name.is_null(), "race {r_idx} blow {k} effect has no name");
-        Some(RaceBlow { effect_name: CStr::from_ptr(name), dice: b.dice.dice, sides: b.dice.sides })
     }
+}
+
+/// Collects a NULL-terminated engine list (`next` links) whose entries
+/// carry their own index, into a vector indexed by it.
+fn by_index<T, U>(mut p: *const T, next: impl Fn(&T) -> *const T, read: impl Fn(&T) -> (u32, U)) -> Vec<U> {
+    let mut out: Vec<(u32, U)> = Vec::new();
+    while !p.is_null() {
+        // SAFETY: the callers pass lists loaded at startup that live for
+        // the game, linked through `next` and terminated by NULL.
+        let e = unsafe { &*p };
+        out.push(read(e));
+        p = next(e);
+    }
+    out.sort_by_key(|(i, _)| *i);
+    assert!(out.iter().enumerate().all(|(n, (i, _))| *i as usize == n), "list indices are not 0..n");
+    out.into_iter().map(|(_, u)| u).collect()
+}
+
+/// The player races (`races`, see `knowledge::PlayerRace`).
+fn read_player_races() -> Vec<crate::knowledge::PlayerRace> {
+    // SAFETY: plain read of the list head, loaded at startup.
+    let head = unsafe { crate::headers::player_h::races };
+    by_index(head, |r| r.next, |r| {
+        (r.ridx, crate::knowledge::PlayerRace {
+            ridx: r.ridx,
+            r_adj: r.r_adj,
+            r_skills: r.r_skills,
+            infra: r.infra,
+            res_level: r.el_info.iter().map(|e| e.res_level).collect(),
+        })
+    })
+}
+
+/// The player classes (`classes`, see `knowledge::PlayerClass`).
+fn read_classes() -> Vec<crate::knowledge::PlayerClass> {
+    // SAFETY: plain read of the list head, loaded at startup.
+    let head = unsafe { crate::headers::player_h::classes };
+    by_index(head, |c| c.next, |c| {
+        let m = &c.magic;
+        // SAFETY: `books` has `num_books` entries and each book's `spells`
+        // has `num_spells` entries, loaded from class.txt for the game;
+        // names are C strings, realms point into the realm list and
+        // effects form NULL-terminated lists, all kept for the game.
+        let books = (0..m.num_books.max(0) as usize)
+            .map(|b| unsafe {
+                let b = &*m.books.add(b);
+                crate::knowledge::ClassBook {
+                    tval: b.tval,
+                    sval: b.sval,
+                    dungeon: b.dungeon,
+                    num_spells: b.num_spells,
+                    spells: (0..b.num_spells.max(0) as usize)
+                        .map(|s| {
+                            let s = &*b.spells.add(s);
+                            let mut effects = Vec::new();
+                            let mut e = s.effect;
+                            while !e.is_null() {
+                                effects.push((*e).index);
+                                e = (*e).next;
+                            }
+                            crate::knowledge::ClassSpell {
+                                name: CStr::from_ptr(s.name).to_bytes().to_vec(),
+                                sidx: s.sidx,
+                                bidx: s.bidx,
+                                slevel: s.slevel,
+                                smana: s.smana,
+                                sfail: s.sfail,
+                                realm_stat: (!s.realm.is_null()).then(|| (*s.realm).stat),
+                                effects,
+                                effect_list: read_effect_list(s.effect),
+                            }
+                        })
+                        .collect(),
+                }
+            })
+            .collect();
+        (c.cidx, crate::knowledge::PlayerClass {
+            cidx: c.cidx,
+            name: c_bytes(c.name).to_vec(),
+            c_adj: c.c_adj,
+            c_skills: c.c_skills,
+            x_skills: c.x_skills,
+            max_attacks: c.max_attacks,
+            min_weight: c.min_weight,
+            att_multiply: c.att_multiply,
+            spell_first: m.spell_first,
+            spell_weight: m.spell_weight,
+            total_spells: m.total_spells,
+            books,
+        })
+    })
+}
+
+/// What the game data fixes of `k_info[kidx]` (see `knowledge::Kind`).
+fn read_kind(kidx: usize) -> crate::knowledge::Kind {
+    let k = kind(kidx);
+    // SAFETY: a non-NULL kind base points into kb_info, which (with its
+    // names) lives for the game; a non-NULL name is a C string kept for
+    // the game.
+    let base = (!k.base.is_null()).then(|| unsafe { &*k.base });
+    crate::knowledge::Kind {
+        kidx: k.kidx,
+        tval: k.tval,
+        sval: k.sval,
+        dd: k.dd,
+        ds: k.ds,
+        cost: k.cost,
+        d_attr: k.d_attr,
+        d_char: k.d_char,
+        flags: k.flags,
+        kind_flags: k.kind_flags,
+        name: (!k.name.is_null()).then(|| unsafe { CStr::from_ptr(k.name) }.to_owned()),
+        base_name: base.map(|b| c_bytes(b.name).to_vec()),
+        base_max_stack: base.map(|b| b.max_stack),
+        has_flavor: !k.flavor.is_null(),
+        is_book: tval_is_book_k(kidx),
+        effects: kind_effects(kidx),
+        effect_list: read_effect_list(k.effect),
+        pval_average: kind_value_average(k.pval),
+        charge_average: kind_value_average(k.charge),
+        recharge_average: kind_recharge_average(kidx),
+    }
+}
+
+/// What the game data fixes of `r_info[r_idx]` (see `knowledge::Race`).
+fn read_race(r_idx: usize) -> crate::knowledge::Race {
+    let r = race(r_idx);
+    let text = |p: *mut core::ffi::c_char| {
+        // SAFETY: a non-NULL string of a race is a C string allocated when
+        // the game data is loaded and kept for the game.
+        (!p.is_null()).then(|| unsafe { CStr::from_ptr(p) })
+    };
+    // SAFETY: a non-NULL base points into rb_info, loaded with the game
+    // data and kept for the game.
+    let base_name = (!r.base.is_null()).then(|| unsafe { (*r.base).name }).and_then(text);
+    let blows = (!r.blow.is_null()).then(|| {
+        (0..usize::from(z_info().mon_blows_max))
+            .map(|k| {
+                // SAFETY: a race's blow array has z_info->mon_blows_max
+                // entries, allocated when the game data is loaded and kept
+                // for the game; a non-NULL effect points into the blow
+                // effect list, kept for the game.
+                let b = unsafe { &*r.blow.add(k) };
+                let effect_name = (!b.effect.is_null()).then(|| unsafe { (*b.effect).name }).and_then(text);
+                crate::knowledge::RaceBlow {
+                    has_method: !b.method.is_null(),
+                    has_effect: !b.effect.is_null(),
+                    effect_name: effect_name.map(CStr::to_owned),
+                    dice: b.dice.dice,
+                    sides: b.dice.sides,
+                }
+            })
+            .collect()
+    });
+    crate::knowledge::Race {
+        ridx: r.ridx,
+        name: text(r.name).map(CStr::to_owned),
+        plural: text(r.plural).map(|p| p.to_bytes().to_vec()),
+        base_name: base_name.map(|n| n.to_bytes().to_vec()),
+        ac: r.ac,
+        sleep: r.sleep,
+        speed: r.speed,
+        light: r.light,
+        freq_innate: r.freq_innate,
+        freq_spell: r.freq_spell,
+        spell_power: r.spell_power,
+        flags: r.flags,
+        spell_flags: r.spell_flags,
+        level: r.level,
+        rarity: r.rarity,
+        d_attr: r.d_attr,
+        d_char: r.d_char,
+        has_friends: !r.friends.is_null() || !r.friends_base.is_null(),
+        blows,
+    }
+}
+
+/// The game's constants as `lib/gamedata/constants.txt` sets them, for
+/// engine-free tests (`knowledge::for_tests`): only the values the Borg
+/// reads; the rest are zero.
+#[cfg(test)]
+pub(crate) fn constants_for_tests() -> headers::init_h::angband_constants {
+    // SAFETY: a plain C struct of integers and one pointer; all-zero bytes
+    // are a valid value of each (the pointer is NULL and never read here).
+    let mut z: headers::init_h::angband_constants = unsafe { core::mem::zeroed() };
+    z.pack_size = 23;
+    z.quiver_size = 10;
+    z.quiver_slot_size = 40;
+    z.thrown_quiver_mult = 5;
+    z.store_inven_max = 24;
+    z.max_sight = 20;
+    z.max_range = 20;
+    z.fuel_torch = 5000;
+    z.fuel_lamp = 15000;
+    // constants.txt's world section
+    z.max_depth = 128;
+    z.day_length = 10000;
+    z.dungeon_hgt = 66;
+    z.dungeon_wid = 198;
+    z.town_hgt = 22;
+    z.town_wid = 66;
+    z.feeling_total = 100;
+    z.feeling_need = 10;
+    z.stair_skip = 1;
+    z.move_energy = 100;
+    z
 }
 
 // ---------------------------------------------------------------------------
@@ -2224,17 +2149,6 @@ pub fn ego(eidx: usize) -> EgoItem {
     unsafe { *crate::headers::object_h::e_info.add(eidx) }
 }
 
-/// `curses[i].name` (i < curse_max; panics where C would read NULL).
-pub fn curse_name(i: usize) -> &'static [u8] {
-    assert!(i < usize::from(z_info().curse_max), "curse index out of range");
-    // SAFETY: curses has z_info->curse_max entries (index checked), loaded
-    // at startup and kept for the game.
-    let name = unsafe { (*crate::headers::obj_curse_h::curses.add(i)).name };
-    assert!(!name.is_null(), "curse {i} has no name");
-    // SAFETY: a non-NULL curse name is a C string that lives for the game.
-    unsafe { CStr::from_ptr(name).to_bytes() }
-}
-
 /// `(slays[i].race_flag, slays[i].multiplier)` (i < slay_max).
 pub fn slay_race_flag_multiplier(i: usize) -> (i32, i32) {
     assert!(i < usize::from(z_info().slay_max), "slay index out of range");
@@ -2242,30 +2156,6 @@ pub fn slay_race_flag_multiplier(i: usize) -> (i32, i32) {
     // startup and kept for the game.
     let s = unsafe { &*crate::headers::obj_slays_h::slays.add(i) };
     (s.race_flag, s.multiplier)
-}
-
-/// `r_info[r_idx].blow[k].effect->name` (bytes), or `None` when the blow
-/// has no effect (`effect == NULL`), for `k < z_info->mon_blows_max`. Unlike
-/// `race_blow` this does not look at the method (borg-fight-attack.c tests
-/// only the effect).
-pub fn race_blow_effect_name(r_idx: usize, k: usize) -> Option<&'static [u8]> {
-    assert!(k < usize::from(z_info().mon_blows_max));
-    let blows = race(r_idx).blow;
-    assert!(!blows.is_null(), "race {r_idx} has no blow array");
-    // SAFETY: a race's blow array has z_info->mon_blows_max entries
-    // (checked above), allocated when the game data is loaded and kept for
-    // the game; a non-NULL effect points into the blow effect list, whose
-    // names are C strings kept for the game (checked non-NULL: C would
-    // pass NULL to strcmp).
-    unsafe {
-        let b = &*blows.add(k);
-        if b.effect.is_null() {
-            return None;
-        }
-        let name = (*b.effect).name;
-        assert!(!name.is_null(), "race {r_idx} blow {k} effect has no name");
-        Some(CStr::from_ptr(name).to_bytes())
-    }
 }
 
 /// `(brands[i].resist_flag, brands[i].vuln_flag, brands[i].multiplier)`
@@ -2276,26 +2166,6 @@ pub fn brand_resist_vuln_multiplier(i: usize) -> (i32, i32, i32) {
     // at startup and kept for the game.
     let b = unsafe { &*crate::headers::obj_slays_h::brands.add(i) };
     (b.resist_flag, b.vuln_flag, b.multiplier)
-}
-
-/// `player_has_temporary_brand(player, idx)` (obj-slays.c).
-pub fn player_has_temporary_brand(idx: i32) -> bool {
-    // SAFETY: `player` lives for the game; the callee only reads the
-    // player's timed effects and the brand list.
-    unsafe { crate::headers::obj_slays_h::player_has_temporary_brand(crate::headers::player_h::player, idx) }
-}
-
-/// `player_has_temporary_slay(player, idx)` (obj-slays.c).
-pub fn player_has_temporary_slay(idx: i32) -> bool {
-    // SAFETY: as player_has_temporary_brand.
-    unsafe { crate::headers::obj_slays_h::player_has_temporary_slay(crate::headers::player_h::player, idx) }
-}
-
-/// `get_angle_to_grid[y][x]` (generate.c, 41x41); panics out of range.
-pub fn get_angle_to_grid(y: usize, x: usize) -> u8 {
-    // SAFETY: a constant table of the engine (declared with its C size);
-    // nothing writes it.
-    unsafe { headers::generate_h::get_angle_to_grid[y][x] }
 }
 
 /// `lookup_obj_property(OBJ_PROPERTY_FLAG, flag)->power`, or `None` where
@@ -2312,28 +2182,6 @@ pub fn obj_flag_power(flag: i32) -> Option<i32> {
     }
 }
 
-/// `flag_next(flags, size, flag)` (z-bitflag.c) on a whole flag array: the
-/// first set flag from `flag` on, or `FLAG_END` (0). Panics for
-/// `flag < FLAG_START`: C reads before the array there (for `FLAG_END`,
-/// which its comment says starts at the beginning, `FLAG_OFFSET(0)` is
-/// `SIZE_MAX / 8` stored in an `int`, i.e. -1). A start past the last flag
-/// reads nothing and gives `FLAG_END`, as in C.
-///
-/// A transcription of the C loop (no FFI call): `for (f = flag; f <
-/// FLAG_MAX(size); f++) if (flags[FLAG_OFFSET(f)] & FLAG_BINARY(f)) return
-/// f;`. From `flag >= FLAG_START` every offset is inside the array.
-pub fn flag_next(flags: &[u8], flag: i32) -> i32 {
-    assert!(flag >= FLAG_START, "flag_next from flag {flag} (before FLAG_START)");
-    // C's `FLAG_MAX(size)` is an `int`.
-    assert!(flags.len() <= (i32::MAX as usize - 1) / 8, "flag set too large");
-    let max_flags = (flags.len() * 8) as i32 + FLAG_START;
-    (flag..max_flags)
-        .find(|&f| {
-            let f0 = (f - FLAG_START) as usize;
-            flags[f0 / 8] & (1 << (f0 % 8)) != 0
-        })
-        .unwrap_or(FLAG_END)
-}
 
 /// The effects of `k_info[kind]` as `(index, subtype)`, in list order
 /// (following `next` until NULL).
@@ -2362,31 +2210,48 @@ pub fn kind_recharge_average(kind: usize) -> i32 {
     unsafe { crate::headers::z_rand_h::randcalc(self::kind(kind).time, 0, crate::headers::z_rand_h::AVERAGE) }
 }
 
-/// Average effect magnitudes, read without advancing the game's RNG.
-/// The list and dice expressions belong to immutable loaded kind data.
-pub fn kind_effect_values(kind: usize, level: i32) -> Vec<(u16, i32, i64)> {
-    effect_values(self::kind(kind).effect, level)
-}
-
-pub fn spell_effect_values(index: i32, level: i32) -> Vec<(u16, i32, i64)> {
-    effect_values(spell_by_index_ref(index).effect, level)
-}
-
-fn effect_values(mut e: *const crate::headers::object_h::effect, level: i32) -> Vec<(u16, i32, i64)> {
+/// An effect list with what the game data fixes of its dice (see
+/// `knowledge::EffectEntry`).
+fn read_effect_list(mut e: *const crate::headers::object_h::effect) -> Vec<crate::knowledge::EffectEntry> {
+    use crate::knowledge::{Dice, RandomValue};
     let mut out = Vec::new();
     while !e.is_null() {
-        // SAFETY: same loaded NULL-terminated list as kind_effects; AVERAGE
-        // evaluates bound dice expressions without rolling random numbers.
+        // SAFETY: effects form a NULL-terminated list loaded at startup and
+        // kept for the game; a non-NULL `dice` is a `dice_t` (layout in
+        // z_dice_h) owned by the effect.
         unsafe {
-            let mut value = crate::headers::z_rand_h::random_value { base: 0, dice: 0, sides: 0, m_bonus: 0 };
-            let mut amount = if (*e).dice.is_null() { 0 } else {
-                crate::headers::z_dice_h::dice_evaluate((*e).dice, level,
-                    crate::headers::z_rand_h::AVERAGE, &mut value)
+            let d = (*e).dice;
+            let dice = if d.is_null() {
+                Dice::None
+            } else if (*d).ex_b || (*d).ex_x || (*d).ex_y || (*d).ex_m {
+                Dice::Expression
+            } else {
+                // dice_random_value copies b, x, y and m when no part is
+                // an expression (z-dice.c).
+                Dice::Fixed(RandomValue { base: (*d).b, dice: (*d).x, sides: (*d).y, m_bonus: (*d).m })
             };
-            if u32::from((*e).index) == crate::headers::list_effects_h::EF_TIMED_DEC && (*e).other > 0 {
-                amount = i32::from(player_timed((*e).subtype as u32)) / (*e).other;
+            out.push(crate::knowledge::EffectEntry { index: (*e).index, subtype: (*e).subtype, other: (*e).other, dice });
+            e = (*e).next;
+        }
+    }
+    out
+}
+
+/// `dice_random_value(dice, &v)` for each effect of a list whose dice have
+/// an expression, in list order.
+fn live_dice(mut e: *const crate::headers::object_h::effect) -> Vec<crate::knowledge::RandomValue> {
+    let mut out = Vec::new();
+    while !e.is_null() {
+        // SAFETY: as in read_effect_list; dice_random_value evaluates the
+        // bound expressions, which read the player and draw no random
+        // numbers, and writes `v`.
+        unsafe {
+            let d = (*e).dice;
+            if !d.is_null() && ((*d).ex_b || (*d).ex_x || (*d).ex_y || (*d).ex_m) {
+                let mut v = crate::headers::z_rand_h::random_value { base: 0, dice: 0, sides: 0, m_bonus: 0 };
+                crate::headers::z_dice_h::dice_random_value(d, &mut v);
+                out.push(crate::knowledge::RandomValue { base: v.base, dice: v.dice, sides: v.sides, m_bonus: v.m_bonus });
             }
-            out.push(((*e).index, (*e).subtype, i64::from(amount)));
             e = (*e).next;
         }
     }
@@ -2395,15 +2260,6 @@ fn effect_values(mut e: *const crate::headers::object_h::effect, level: i32) -> 
 
 // ---------------------------------------------------------------------------
 // Floor objects and object kinds (borg-flow-take.c)
-
-/// `k_info[kidx].base->name` (bytes up to the NUL), or `None` when the
-/// kind has no base (`base` is NULL). Panics for `kidx >= z_info->k_max`.
-pub fn kind_base_name(kidx: usize) -> Option<&'static [u8]> {
-    let base = self::kind(kidx).base;
-    // SAFETY: a non-NULL kind base points into kb_info, which (with its
-    // names) lives for the game.
-    (!base.is_null()).then(|| c_bytes(unsafe { (*base).name }))
-}
 
 /// `tval_is_book_k(&k_info[kidx])`.
 pub fn tval_is_book_k(kidx: usize) -> bool {
@@ -2459,17 +2315,6 @@ impl FloorObject<'_> {
         }
     }
 
-    /// `obj->pval`.
-    pub fn pval(self) -> i16 {
-        // SAFETY: a live floor object (plain field read).
-        unsafe { (*self.0).pval }
-    }
-
-    /// `obj->known != NULL`.
-    pub fn has_known(self) -> bool {
-        // SAFETY: a live floor object (plain field read).
-        unsafe { !(*self.0).known.is_null() }
-    }
 }
 
 /// `borg_get_top_object(cave, loc(x, y))` (borg-flow-take.c): the first
@@ -2477,8 +2322,14 @@ impl FloorObject<'_> {
 /// (`known->notice & OBJ_NOTICE_IGNORE`) nor of an ignored kind, or `None`.
 /// An out-of-bounds grid has no pile (`square_object` checks it).
 pub fn top_floor_object(access: &Access, x: i32, y: i32) -> Option<FloorObject<'_>> {
-    use crate::headers::object_h::OBJ_NOTICE_IGNORE;
     check_access(access);
+    let o = top_floor_object_ptr(x, y);
+    (!o.is_null()).then_some(FloorObject(o, PhantomData))
+}
+
+/// The object `top_floor_object` finds, or NULL.
+fn top_floor_object_ptr(x: i32, y: i32) -> *mut object {
+    use crate::headers::object_h::OBJ_NOTICE_IGNORE;
     // SAFETY: `cave` is the current level, valid while the game runs;
     // square_object returns NULL for a grid out of bounds (its own check,
     // kept with NDEBUG), else the head of the grid's pile (or NULL). Each
@@ -2494,16 +2345,183 @@ pub fn top_floor_object(access: &Access, x: i32, y: i32) -> Option<FloorObject<'
             }
             o = (*o).next;
         }
-        (!o.is_null()).then_some(FloorObject(o, PhantomData))
+        o
     }
 }
 
+/// The engine's answer to a question about a live object (see
+/// `game_view::Objects`): the reader of `GameView::objects`. Panics where
+/// the engine accessors did (a slot or store out of range, a quantity
+/// beyond the stack, a question the object's place has no answer to).
+fn read_object(at: crate::game_view::ObjectAt, query: crate::game_view::ObjectQuery) -> Option<crate::game_view::ObjectAnswer> {
+    read_checked("object", || read_object_now(at, query))
+}
+
+/// The answer, read now (see `read_object`).
+fn read_object_now(at: crate::game_view::ObjectAt, query: crate::game_view::ObjectQuery) -> Option<crate::game_view::ObjectAnswer> {
+    use crate::game_view::{ObjectAnswer::*, ObjectAt, ObjectQuery as Q};
+    // The reader runs inside a Borg entry (a record's reader is used only
+    // by the state that holds it); the handles live in this function.
+    // SAFETY: engine thread only (see `enter`); the root state exists
+    // while an entry runs, and only its `access` field is borrowed, which
+    // nothing writes.
+    let access: &Access = unsafe { &*core::ptr::addr_of!((*(*root()).state).access) };
+    match at {
+        ObjectAt::Ware(shop, slot) => store_stock(access, shop).get(slot).map(|o| match query {
+            Q::CarryCapacity => Number(o.carry_capacity()),
+            Q::QuiverStackRoom => Number(o.quiver_stack_room()),
+            Q::MergeCapacity => Number(o.merge_capacity()),
+            Q::SaleQuote { shop, quantity } => Number(o.sale_quote(shop, quantity)),
+            Q::PurchaseQuote => Number(o.purchase_quote(shop)),
+            Q::LearningKey => panic!("borg-rs: a ware has no learning key"),
+        }),
+        ObjectAt::Pack(_) | ObjectAt::Equip(_) | ObjectAt::Quiver(_) => {
+            let o = match at {
+                ObjectAt::Pack(i) => inven_object(access, i),
+                ObjectAt::Equip(i) => equip_object(access, i),
+                ObjectAt::Quiver(i) => quiver_object(access, i),
+                ObjectAt::Ware(..) => unreachable!(),
+            };
+            o.map(|o| match query {
+                Q::SaleQuote { shop, quantity } => Number(o.sale_quote(shop, quantity)),
+                Q::LearningKey => Key(object_learning_key(o)),
+                q => panic!("borg-rs: {q:?} is asked of wares only"),
+            })
+        }
+    }
+}
+
+/// What the Borg reads of the grid at `(x, y)` of the current level (see
+/// `game_view::Square`): the reader of `GameView::squares`.
+fn read_square(x: i32, y: i32) -> crate::game_view::Square {
+    read_checked("square", || read_square_now(x, y))
+}
+
+/// The square, read now (see `read_square`).
+fn read_square_now(x: i32, y: i32) -> crate::game_view::Square {
+    let grid = loc { x, y };
+    // SAFETY: `cave` is the current level (the reader is only supplied
+    // while there is one), valid while the game runs; the accessors read
+    // an in-bounds grid (checked).
+    let flags = square_in_bounds(x, y).then(|| unsafe {
+        let c = headers::cave_h::cave;
+        crate::game_view::SquareFlags {
+            vault: headers::cave_h::square_isvault(c, grid),
+            no_teleport: headers::cave_h::square_isno_teleport(c, grid),
+            glow: headers::cave_h::square_isglow(c, grid),
+            lit: headers::cave_h::square_islit(c, grid),
+            feat: (*headers::cave_h::square(c, grid)).feat,
+            shopnum: headers::cave_h::square_shopnum(c, grid),
+        }
+    });
+    let o = top_floor_object_ptr(x, y);
+    // SAFETY: a live floor object (plain field reads).
+    let floor = (!o.is_null()).then(|| unsafe {
+        crate::game_view::FloorTop { pval: (*o).pval, has_known: !(*o).known.is_null() }
+    });
+    crate::game_view::Square { flags, floor }
+}
+
+
+/// A read of the game view (`read_game_view`, `read_square`,
+/// `read_object`). Track O's rule 1 lets a read move only if it has no
+/// effect; with the `track-o-read-check` feature (a diagnostic build, never
+/// shipped), each read is checked: it may not draw from the generator (it
+/// runs in the simple mode on a sentinel value, which any draw changes) and
+/// may not change the player, its upkeep or timed effects, the level's
+/// record, the stores or the game turn. A read that does is reported on
+/// standard error (`readcheck EFFECT`); the count of reads of each kind is
+/// reported at every power of two (`readcheck ok`).
+#[cfg(feature = "track-o-read-check")]
+fn read_checked<T>(what: &'static str, read: impl FnOnce() -> T) -> T {
+    use std::cell::RefCell;
+    thread_local!(static COUNTS: RefCell<std::collections::HashMap<&'static str, u64>> = RefCell::default());
+    const SENTINEL: u32 = 0x5eed_0b0e;
+    let before = game_fingerprint();
+    let (quick, value) = rand_state();
+    set_rand_state(true, SENTINEL);
+    let r = read();
+    let drew = rand_state().1 != SENTINEL;
+    set_rand_state(quick, value);
+    let changed = game_fingerprint() != before;
+    if drew || changed {
+        eprintln!("readcheck EFFECT {what} drew={drew} changed={changed}");
+    }
+    let n = COUNTS.with(|c| {
+        let mut c = c.borrow_mut();
+        let n = c.entry(what).or_insert(0);
+        *n += 1;
+        *n
+    });
+    if n.is_power_of_two() {
+        eprintln!("readcheck ok {what} {n}");
+    }
+    r
+}
+
+#[cfg(not(feature = "track-o-read-check"))]
+#[inline(always)]
+fn read_checked<T>(_what: &'static str, read: impl FnOnce() -> T) -> T {
+    read()
+}
+
+/// A hash of the game state a read could change (see `read_checked`).
+#[cfg(feature = "track-o-read-check")]
+fn game_fingerprint() -> u64 {
+    use std::hash::Hasher;
+    fn bytes<T>(h: &mut std::collections::hash_map::DefaultHasher, p: *const T, n: usize) {
+        if !p.is_null() {
+            // SAFETY: a diagnostic read of `n` live values of type T (see
+            // the callers); padding is hashed as it is.
+            h.write(unsafe { std::slice::from_raw_parts(p as *const u8, n * core::mem::size_of::<T>()) });
+        }
+    }
+    let mut h = std::collections::hash_map::DefaultHasher::new();
+    // SAFETY: the engine's globals, each NULL or live while the game runs;
+    // `timed` has TMD_MAX entries, `stores` has `store_max`.
+    unsafe {
+        let p = crate::headers::player_h::player;
+        bytes(&mut h, p, 1);
+        if !p.is_null() {
+            bytes(&mut h, (*p).upkeep, 1);
+            bytes(&mut h, (*p).timed, crate::headers::player_timed_h::TMD_MAX as usize);
+        }
+        bytes(&mut h, headers::cave_h::cave, 1);
+        if !headers::init_h::z_info.is_null() {
+            bytes(&mut h, crate::headers::store_h::stores, usize::from((*headers::init_h::z_info).store_max));
+        }
+        h.write_i32(crate::headers::game_world_h::turn);
+    }
+    h.finish()
+}
 
 // ---------------------------------------------------------------------------
 // Borg start-up (borg-init.c)
 
 /// `do_cmd_redraw()`: redraw the whole screen (signals events: lends the
 /// state).
+/// The game's screen as the Borg's `Screen` (Track O, O7): each request is
+/// the engine call the donor made at that point.
+pub struct GameScreen {
+    _private: (),
+}
+
+impl GameScreen {
+    /// Made where a Borg entry starts (`borg.rs`).
+    pub(crate) fn new() -> Self {
+        GameScreen { _private: () }
+    }
+}
+
+impl crate::screen::Screen for GameScreen {
+    fn delay(&mut self, msec: i32) {
+        term_xtra(TERM_XTRA_DELAY, msec);
+    }
+    fn redraw(&mut self, st: &mut BorgState) {
+        do_cmd_redraw(st);
+    }
+}
+
 pub fn do_cmd_redraw(st: &mut BorgState) {
     // SAFETY: plain call on the engine thread.
     lend(st, || unsafe { crate::headers::ui_command_h::do_cmd_redraw() })
@@ -2541,17 +2559,6 @@ pub fn player_redraw_add(flags: u32) {
 pub fn set_player_hitpoint_warn(v: u8) {
     // SAFETY: `player` is allocated at startup; single-threaded write.
     unsafe { (*crate::headers::player_h::player).opts.hitpoint_warn = v }
-}
-
-/// `player_id2class(id)->name` (panics where C would read through NULL).
-pub fn class_name_by_id(id: u32) -> &'static [u8] {
-    // SAFETY: player_id2class returns NULL or an entry of the static class
-    // list, whose name is a C string that lives for the game.
-    unsafe {
-        let c = crate::headers::player_h::player_id2class(id);
-        assert!(!c.is_null(), "player_id2class returned NULL");
-        CStr::from_ptr((*c).name).to_bytes()
-    }
 }
 
 /// `ITYPE_MAX` (obj-ignore.h): the number of ignore types.
@@ -2625,11 +2632,6 @@ pub fn player_lazymove_delay() -> u8 {
 pub fn set_player_lazymove_delay(v: u8) {
     // SAFETY: `player` is allocated at startup; single-threaded write.
     unsafe { (*crate::headers::player_h::player).opts.lazymove_delay = v }
-}
-
-/// `player->opts.delay_factor`
-pub fn player_delay_factor() -> u8 {
-    player_ref().opts.delay_factor
 }
 
 /// `player->opts.delay_factor = v`
@@ -2933,11 +2935,6 @@ pub fn feat_name(feat: i32) -> &'static [u8] {
     unsafe { CStr::from_ptr(name).to_bytes() }
 }
 
-/// `k_info[kidx].name` as `%s` prints it (NULL prints as "").
-pub fn kind_name_or_empty(kidx: usize) -> &'static [u8] {
-    c_bytes(self::kind(kidx).name)
-}
-
 /// `a_info[aidx].name` as `%s` prints it (NULL prints as "").
 pub fn artifact_name_or_empty(aidx: usize) -> &'static [u8] {
     c_bytes(artifact(aidx).name)
@@ -2960,15 +2957,6 @@ pub fn inven_object_flags(n: i32) -> [u8; OF_SIZE] {
 
 // ---------------------------------------------------------------------------
 // Map updates (borg-update.c)
-
-/// `cave->width`, `cave->height` of the current level.
-pub fn cave_size() -> (i32, i32) {
-    // SAFETY: `cave` is the current level, valid while the game runs.
-    unsafe {
-        let c = &*headers::cave_h::cave;
-        (c.width, c.height)
-    }
-}
 
 /// What `map_info()` reports about a grid (the fields the Borg reads).
 #[derive(Clone, Copy, Debug)]
@@ -3216,63 +3204,15 @@ pub fn blow_method_texts() -> Vec<(i32, Vec<Option<Vec<u8>>>)> {
 // ---------------------------------------------------------------------------
 // The player as borg-trait.c reads it
 
-/// `player->race`: the player's race (race list entry, set at birth).
-pub fn player_race_info() -> &'static crate::headers::player_h::player_race {
-    let r = player_ref().race;
-    assert!(!r.is_null(), "player has no race");
-    // SAFETY: `player->race` points into the race list loaded at startup
-    // (set at birth, lives for the game); non-NULL (checked above). The
-    // race list is only written while it is parsed (no runtime field),
-    // so a `'static` shared reference never overlaps a write.
-    unsafe { &*r }
-}
-
-/// `player->class`: the player's class (class list entry, set at birth).
-pub fn player_class_info() -> &'static crate::headers::player_h::player_class {
-    let c = player_ref().class;
-    assert!(!c.is_null(), "player has no class");
-    // SAFETY: `player->class` points into the class list loaded at
-    // startup (set at birth, lives for the game); non-NULL (checked above).
-    // The class list (with its magic) is only written while it is parsed,
-    // so a `'static` shared reference never overlaps a write.
-    unsafe { &*c }
-}
-
-/// The player fields that borg-trait.c reads (`borg_notice_player`,
-/// `borg_notice_equipment`), copied.
-#[derive(Clone, Copy, Debug)]
-pub struct PlayerNotice {
-    pub lev: i16,
-    pub max_lev: i16,
-    pub total_winner: u16,
-    pub exp: i32,
-    pub max_exp: i32,
-    pub depth: i16,
-    pub max_depth: i16,
-    pub au: i32,
-    pub word_recall: i16,
-    pub chp: i16,
-    pub mhp: i16,
-    pub csp: i16,
-    pub msp: i16,
-    pub stat_cur: [i16; 5],
-    pub stat_max: [i16; 5],
-    /// `player->player_hp` (hit points per level)
-    pub player_hp: [i16; 50],
-    /// `player->upkeep->new_spells`
-    pub new_spells: i32,
-    /// `player->obj_k->modifiers` (the modifier runes the player knows)
-    pub obj_k_modifiers: [i16; 16],
-}
 
 /// Read the player fields of `PlayerNotice`.
-pub fn player_notice() -> PlayerNotice {
+fn player_notice() -> crate::game_view::PlayerNotice {
     let p = player_ref();
     assert!(!p.upkeep.is_null() && !p.obj_k.is_null(), "player not set up");
     // SAFETY: `upkeep` and `obj_k` are allocated with the player (checked
     // non-NULL above) and live for the game.
     let (new_spells, obj_k_modifiers) = unsafe { ((*p.upkeep).new_spells, (*p.obj_k).modifiers) };
-    PlayerNotice {
+    crate::game_view::PlayerNotice {
         lev: p.lev,
         max_lev: p.max_lev,
         total_winner: p.total_winner,
@@ -3294,42 +3234,6 @@ pub fn player_notice() -> PlayerNotice {
     }
 }
 
-/// `modify_stat_value(value, amount)` (player-util.c): a stat value
-/// raised or lowered by `amount` points.
-pub fn modify_stat_value(value: i32, amount: i32) -> i16 {
-    // player-util.c, step by step as C does it; panics where C's `int`
-    // arithmetic would overflow (`value += 10` past INT_MAX, `0 - amount`
-    // for INT_MIN), which C leaves undefined.
-    let mut value = value;
-    if amount > 0 {
-        for _ in 0..amount {
-            if value < 18 {
-                value += 1;
-            } else {
-                value = value.checked_add(10).expect("modify_stat_value: value overflows int");
-            }
-        }
-    } else if amount < 0 {
-        let n = 0i32.checked_sub(amount).expect("modify_stat_value: -amount overflows int");
-        for _ in 0..n {
-            if value >= 18 + 10 {
-                value -= 10;
-            } else if value > 18 {
-                value = 18;
-            } else if value > 3 {
-                value -= 1;
-            }
-        }
-    }
-    // `return (value);` from an int to `int16_t`: gcc keeps the low 16 bits
-    value as i16
-}
-
-/// `adj_str_blow[i]` (player-calcs.c); panics out of range.
-pub fn adj_str_blow(i: usize) -> i32 {
-    // SAFETY: a constant table of the engine; nothing writes it.
-    unsafe { headers::player_calcs_h::adj_str_blow[i] }
-}
 
 /// The food levels of player-timed.c: (`PY_FOOD_WEAK`, `PY_FOOD_HUNGRY`,
 /// `PY_FOOD_FULL`, `PY_FOOD_MAX`).
@@ -3349,9 +3253,6 @@ pub extern "C" fn borg_rs_test_home_attempt(stored: bool, success: bool, kind: u
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    // `flag_has`/`flag_next` need no engine: these are the boundaries of
-    // review finding 2 (docs/SELF-REVIEW.md F2).
 
     fn trap_with_index(t_idx: u8) -> headers::trap_h::trap {
         headers::trap_h::trap {
@@ -3388,69 +3289,6 @@ mod tests {
     }
 
     #[test]
-    fn flag_has_end_is_false_even_on_an_empty_set() {
-        assert!(!flag_has(&[], FLAG_END));
-        assert!(!flag_has(&[0xff], FLAG_END));
-    }
-
-    #[test]
-    fn flag_has_matches_the_c_macros() {
-        // FLAG_OFFSET(2) = 0, FLAG_BINARY(2) = 1 << 1
-        assert!(flag_has(&[0x02], 2));
-        assert!(!flag_has(&[0x02], 1));
-        assert!(flag_has(&[0x01], 1));
-        assert!(flag_has(&[0x80], 8));
-        assert!(flag_has(&[0x00, 0x01], 9));
-        assert!(flag_has(&[0x00, 0x80], 16));
-        assert!(!flag_has(&[0xff, 0x7f], 16));
-    }
-
-    #[test]
-    #[should_panic(expected = "out of range")]
-    fn flag_has_past_an_empty_set_panics() {
-        // the reviewer's reproducer: C read address 0x2
-        flag_has(&[], 9);
-    }
-
-    #[test]
-    #[should_panic(expected = "out of range")]
-    fn flag_has_past_the_last_byte_panics() {
-        // C read the byte after a one-byte allocation
-        flag_has(&[0], 9);
-    }
-
-    #[test]
-    #[should_panic(expected = "out of range")]
-    fn flag_has_negative_panics() {
-        flag_has(&[0xff; 8], -1);
-    }
-
-    #[test]
-    fn flag_next_matches_the_c_loop() {
-        let f = [0b0000_0101u8, 0, 0b1000_0000];
-        assert_eq!(flag_next(&f, FLAG_START), 1);
-        assert_eq!(flag_next(&f, 2), 3);
-        assert_eq!(flag_next(&f, 4), 24);
-        assert_eq!(flag_next(&f, 25), FLAG_END);
-        // a start past FLAG_MAX reads nothing
-        assert_eq!(flag_next(&f, 1000), FLAG_END);
-        assert_eq!(flag_next(&[], FLAG_START), FLAG_END);
-    }
-
-    #[test]
-    #[should_panic(expected = "before FLAG_START")]
-    fn flag_next_from_flag_end_panics() {
-        // C reads flags[-1]
-        flag_next(&[0xff], FLAG_END);
-    }
-
-    #[test]
-    #[should_panic(expected = "before FLAG_START")]
-    fn flag_next_negative_panics() {
-        flag_next(&[0xff], -5);
-    }
-
-    #[test]
     #[should_panic(expected = "without the Borg state's access token")]
     fn handle_outside_an_entry_panics() {
         // no entry is running in a unit test: a token of a fresh state is
@@ -3458,43 +3296,5 @@ mod tests {
         // anything of the engine)
         let st = BorgState::default();
         check_access(&st.access);
-    }
-}
-
-#[cfg(test)]
-mod arith_tests {
-    //! `distance` and `modify_stat_value` are computed in Rust, as C does
-    //! (checked against the C functions on 547,157 inputs, see
-    //! docs/REVIEW-RESPONSE-821cad310.md); the inputs where C's `int`
-    //! arithmetic overflows panic (second review of 821cad310, finding 2).
-    use super::{distance, loc, modify_stat_value};
-
-    #[test]
-    fn values_as_c() {
-        assert_eq!(distance(loc { x: 0, y: 0 }, loc { x: 3, y: 4 }), 5);
-        assert_eq!(distance(loc { x: 10, y: -2 }, loc { x: -10, y: -2 }), 20);
-        assert_eq!(modify_stat_value(17, 2), 28);
-        assert_eq!(modify_stat_value(28, -1), 18);
-        assert_eq!(modify_stat_value(20, -1), 18);
-        assert_eq!(modify_stat_value(5, -3), 3);
-        assert_eq!(modify_stat_value(32760, 1), 32770i32 as i16); // C's int16_t
-    }
-
-    #[test]
-    #[should_panic(expected = "overflows int")]
-    fn distance_min_int() {
-        distance(loc { x: i32::MIN, y: 0 }, loc { x: 1, y: 0 });
-    }
-
-    #[test]
-    #[should_panic(expected = "overflows int")]
-    fn stat_max_int() {
-        modify_stat_value(i32::MAX, 1);
-    }
-
-    #[test]
-    #[should_panic(expected = "overflows int")]
-    fn stat_min_amount() {
-        modify_stat_value(18, i32::MIN);
     }
 }

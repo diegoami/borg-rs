@@ -10,6 +10,7 @@
 //! precedence is the class masks, then the global default. The three
 //! munchkin-only settings are retired (`borg_init::RETIRED_SETTINGS`).
 
+use crate::borg_danger::Me;
 use crate::borg_headers::borg_h::{
     BORG_BUY_IDENTIFY, BORG_BUY_STRATEGY_CURRENT_CLASSES, BORG_BUY_STRATEGY_DEFAULT,
     BORG_BUY_STRATEGY_RESERVE410_CLASSES,
@@ -21,7 +22,6 @@ use crate::borg_headers::borg_trait_h::{
 };
 use crate::headers::list_tvals_h::{TV_POTION, TV_SCROLL};
 use crate::state::BorgState;
-use crate::engine;
 
 /// `borg_buy_strategy_default = 0`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -103,25 +103,31 @@ pub fn selected(cfg: &[i32], class: i32) -> BuyingStrategy {
     BuyingStrategy::from_setting(get(BORG_BUY_STRATEGY_DEFAULT))
 }
 
-pub fn selected_for(st: &BorgState) -> BuyingStrategy {
-    selected(&st.core.cfg, st.borg.tr(BI_CLASS))
+/// `selected_for` reading the Borg's own records from `me` (Track O, O4).
+pub fn selected_for_as(st: &BorgState, me: &Me) -> BuyingStrategy {
+    selected(&st.core.cfg, me.borg.tr(BI_CLASS))
 }
 
 /// Whether the experimental early reserve is active and still has a deficit.
 /// A radius-1 light (`BI_LIGHT == 1`) counts as urgent: the existing
 /// spare-torch top-up keeps priority over reserve buying.
 pub fn reserve410_unmet(st: &BorgState) -> bool {
-    if selected_for(st) != BuyingStrategy::Reserve410
-        || st.borg.tr(BI_MAXCLEVEL) > RESERVE410_MAXCLEVEL
-        || st.borg.tr(BI_FOOD) == 0
-        || st.borg.tr(BI_LIGHT) <= 1
-        || st.borg.tr(BI_ISCUT) != 0
-        || st.borg.tr(BI_ISPOISONED) != 0
+    reserve410_unmet_as(st, &Me::of(st))
+}
+
+/// `reserve410_unmet` reading the Borg's own records from `me` (Track O, O4).
+pub fn reserve410_unmet_as(st: &BorgState, me: &Me) -> bool {
+    if selected_for_as(st, me) != BuyingStrategy::Reserve410
+        || me.borg.tr(BI_MAXCLEVEL) > RESERVE410_MAXCLEVEL
+        || me.borg.tr(BI_FOOD) == 0
+        || me.borg.tr(BI_LIGHT) <= 1
+        || me.borg.tr(BI_ISCUT) != 0
+        || me.borg.tr(BI_ISPOISONED) != 0
     {
         return false;
     }
-    st.borg.tr(BI_APHASE) < RESERVE410_PHASE
-        || st.borg.tr(BI_ACLW) + st.borg.tr(BI_ACSW) + st.borg.tr(BI_ACCW) < RESERVE410_CURE
+    me.borg.tr(BI_APHASE) < RESERVE410_PHASE
+        || me.borg.tr(BI_ACLW) + me.borg.tr(BI_ACSW) + me.borg.tr(BI_ACCW) < RESERVE410_CURE
 }
 
 /// Whether the independent buy-to-identify policy may run now. Urgent states
@@ -162,7 +168,7 @@ pub fn is_learning_candidate_kind(st: &BorgState, item: &borg_item, aware: bool)
 /// records the real kind index; the engine changes `kind->aware` after the
 /// purchase, which makes the next copy ineligible.
 pub fn is_learning_candidate(st: &BorgState, item: &borg_item) -> bool {
-    is_learning_candidate_kind(st, item, engine::kind(item.kind as usize).aware)
+    is_learning_candidate_kind(st, item, st.game.kind_aware(item.kind as usize))
 }
 
 /// An item counted toward, and therefore retained for, the #410 reserve.
@@ -176,10 +182,9 @@ pub fn is_reserve410_item(st: &BorgState, item: &borg_item) -> bool {
                 || sval == st.item_val.sv_potion_cure_critical))
 }
 
-/// Keep a carried reserve item out of the home-sell pass while it is still
-/// needed. This is the anti-buy/store-loop half of the #410 experiment.
-pub fn retain_reserve410_item(st: &BorgState, item: &borg_item) -> bool {
-    item.iqty != 0 && reserve410_unmet(st) && is_reserve410_item(st, item)
+/// `retain_reserve410_item` reading the Borg's own records from `me` (Track O, O4).
+pub fn retain_reserve410_item_as(st: &BorgState, me: &Me, item: &borg_item) -> bool {
+    item.iqty != 0 && reserve410_unmet_as(st, me) && is_reserve410_item(st, item)
 }
 
 #[cfg(test)]
@@ -377,19 +382,19 @@ mod tests {
         item.tval = TV_SCROLL as u8;
         item.sval = 10;
         item.iqty = 1;
-        assert!(retain_reserve410_item(&st, &item));
+        assert!(retain_reserve410_item_as(&st, &Me::of(&st), &item));
         st.borg.trait_[BI_APHASE as usize] = RESERVE410_PHASE;
         st.borg.trait_[BI_ACLW as usize] = RESERVE410_CURE;
-        assert!(!retain_reserve410_item(&st, &item));
+        assert!(!retain_reserve410_item_as(&st, &Me::of(&st), &item));
         st.borg.trait_[BI_APHASE as usize] = 0;
         st.borg.trait_[BI_ACLW as usize] = 0;
         item.sval = 11;
-        assert!(!retain_reserve410_item(&st, &item));
+        assert!(!retain_reserve410_item_as(&st, &Me::of(&st), &item));
         item.sval = 10;
         item.iqty = 0;
-        assert!(!retain_reserve410_item(&st, &item));
+        assert!(!retain_reserve410_item_as(&st, &Me::of(&st), &item));
         item.iqty = 1;
         st.core.cfg[BORG_BUY_STRATEGY_DEFAULT as usize] = 0;
-        assert!(!retain_reserve410_item(&st, &item));
+        assert!(!retain_reserve410_item_as(&st, &Me::of(&st), &item));
     }
 }

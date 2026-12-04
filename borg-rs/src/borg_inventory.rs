@@ -15,6 +15,7 @@
 //!    and not for profit purposes provided that this copyright and statement
 //!    are included in all such copies.  Other copyrights may also apply.
 
+use crate::borg_danger::Me;
 use crate::borg_item::{blank_item, borg_deinscribe, inven_wield, quiver_start};
 use crate::borg_item_analyze::borg_item_analyze;
 use crate::engine::{self, CarriedObject};
@@ -54,12 +55,17 @@ pub fn borg_wield_slot(item: &borg_item) -> i32 {
 /// Find the pack slot of an aware item with the given tval/sval, or -1
 /// (`borg_slot`). Prefers the smallest pile; the "largest pval" test is
 /// dead code in C (see docs/c-bugs.md) and kept.
-pub fn borg_slot(st: &mut BorgState, tval: i32, sval: i32) -> i32 {
+pub fn borg_slot(st: &BorgState, tval: i32, sval: i32) -> i32 {
+    borg_slot_as(st, &Me::of(st), tval, sval)
+}
+
+/// `borg_slot` reading the Borg's own records from `me` (Track O, O4).
+pub fn borg_slot_as(_st: &BorgState, me: &Me, tval: i32, sval: i32) -> i32 {
     let mut n: i32 = -1;
-    let items = &st.items.items;
+    let items = &me.items;
 
     /* Scan the pack */
-    for i in 0..i32::from(engine::z_info().pack_size) {
+    for i in 0..i32::from(crate::knowledge::z_info().pack_size) {
         let item = &items[i as usize];
 
         /* Skip empty items */
@@ -129,7 +135,7 @@ fn analyze_and_deinscribe(
 
 /// `if (borg_items[i].note && (strstr(note, "!") || strstr(note, "borg")))
 /// borg_deinscribe(i);` (a NULL note reads as "", which matches neither).
-fn deinscribe_if_marked(st: &mut BorgState, i: i32) {
+fn deinscribe_if_marked(st: &BorgState, i: i32) {
     let note = crate::borg_item::borg_get_note(st, i as usize);
     if note.contains(&b'!') || note.windows(4).any(|w| w == b"borg") {
         borg_deinscribe(st, i);
@@ -138,7 +144,7 @@ fn deinscribe_if_marked(st: &mut BorgState, i: i32) {
 
 /// Cheat the quiver part of the equipment (`borg_cheat_quiver`).
 fn borg_cheat_quiver(st: &mut BorgState) {
-    let quiver_size = i32::from(engine::z_info().quiver_size);
+    let quiver_size = i32::from(crate::knowledge::z_info().quiver_size);
     for j in 0..quiver_size {
         let i = quiver_start() + j;
         st.items.items[i as usize] = blank_item();
@@ -149,7 +155,7 @@ fn borg_cheat_quiver(st: &mut BorgState) {
 
 /// Cheat the "equip" screen (`borg_equipment`), then the quiver.
 pub fn borg_equipment(st: &mut BorgState) {
-    let pack_size = i32::from(engine::z_info().pack_size);
+    let pack_size = i32::from(crate::knowledge::z_info().pack_size);
     let count = i32::from(engine::body_count()) + pack_size;
     for (j, i) in (pack_size..count).enumerate() {
         st.items.items[i as usize] = blank_item();
@@ -161,7 +167,7 @@ pub fn borg_equipment(st: &mut BorgState) {
 
 /// Cheat the "inven" screen (`borg_inventory`).
 pub fn borg_inventory(st: &mut BorgState) {
-    for i in 0..i32::from(engine::z_info().pack_size) {
+    for i in 0..i32::from(crate::knowledge::z_info().pack_size) {
         let BorgState { access, items, act, item_val, .. } = &mut *st;
         let obj = engine::inven_object(access, i as usize);
         items.items[i as usize] = blank_item();
@@ -198,13 +204,18 @@ pub fn borg_inventory(st: &mut BorgState) {
 
 /// The first empty pack slot after the last used one, or -1
 /// (`borg_first_empty_inventory_slot`). An empty pack gives slot 0.
-pub fn borg_first_empty_inventory_slot(st: &mut BorgState) -> i32 {
+pub fn borg_first_empty_inventory_slot(st: &BorgState) -> i32 {
+    borg_first_empty_inventory_slot_as(st, &Me::of(st))
+}
+
+/// `borg_first_empty_inventory_slot` reading the Borg's own records from `me` (Track O, O4).
+pub fn borg_first_empty_inventory_slot_as(_st: &BorgState, me: &Me) -> i32 {
     /* PACK_SLOTS */
-    let pack_slots = i32::from(engine::z_info().pack_size) - st.borg.tr(BI_QUIVER_SLOTS);
+    let pack_slots = i32::from(crate::knowledge::z_info().pack_size) - me.borg.tr(BI_QUIVER_SLOTS);
 
     /* Find the last used slot (-1 when the pack is empty) */
     let mut i = pack_slots - 1;
-    while i >= 0 && st.items.items[i as usize].iqty == 0 {
+    while i >= 0 && me.items[i as usize].iqty == 0 {
         i -= 1;
     }
 
@@ -218,8 +229,13 @@ pub fn borg_first_empty_inventory_slot(st: &mut BorgState) -> i32 {
 
 /// Is it worth using ID on an item (`borg_item_worth_id`)? Also a general
 /// test for whether an unidentified item is worth keeping.
-pub fn borg_item_worth_id(st: &mut BorgState, item: &borg_item) -> bool {
-    if !crate::borg_item_id::borg_item_note_needs_id(st, item) {
+pub fn borg_item_worth_id(st: &BorgState, item: &borg_item) -> bool {
+    borg_item_worth_id_as(st, &Me::of(st), item)
+}
+
+/// `borg_item_worth_id` reading the Borg's own records from `me` (Track O, O4).
+pub fn borg_item_worth_id_as(st: &BorgState, me: &Me, item: &borg_item) -> bool {
+    if !crate::borg_item_id::borg_item_note_needs_id_as(st, me, item) {
         return false;
     }
 

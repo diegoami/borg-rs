@@ -21,10 +21,15 @@
 //! keep that, with the buffer in `PreparedState`) or the reason of a
 //! depth/restock formula line (C: a pointer into the formulas).
 
+use crate::borg_home_notice::HomeState;
+use crate::borg_formulas::borg_prepared_dynamic_as;
+use crate::borg_formulas::borg_restock_dynamic_as;
+use crate::borg_magic::borg_spell_legal_fail_as;
+use crate::borg_danger::Me;
 use std::ffi::CStr;
 
-use crate::borg_formulas::{borg_prepared_dynamic, borg_restock_dynamic, DepthLine};
-use crate::borg_magic::{borg_spell_legal_fail, borg_spell_stat};
+use crate::borg_formulas::DepthLine;
+use crate::borg_magic::borg_spell_stat;
 use crate::borg_headers::borg_h::{
     BORG_KILLS_UNIQUES, BORG_NO_DEEPER, BORG_PLAYS_RISKY, BORG_USES_DYNAMIC_CALCS,
 };
@@ -38,7 +43,6 @@ use crate::borg_headers::borg_trait_h::{
     BI_STR,
 };
 use crate::state::BorgState;
-use crate::engine;
 
 const CLASS_WARRIOR: i32 = 0;
 const CLASS_MAGE: i32 = 1;
@@ -91,7 +95,17 @@ fn reason_c(st: &mut BorgState, r: Option<Reason>) -> Option<Vec<u8>> {
 /// `borg_prepared(depth)` as C returns it (`None` for NULL), writing
 /// `borg_prepared_buffer` as C does.
 pub fn borg_prepared_c(st: &mut BorgState, depth: i32) -> Option<Vec<u8>> {
-    let r = borg_prepared(st, depth);
+    let mut kit = crate::borg_trait::Kit::copy_of(st);
+    let (me, home) = kit.split();
+    let r = borg_prepared_c_as(st, &me, home, depth);
+    // The home counts the preparedness recomputed (`borg_notice_home`).
+    st.home = kit.home;
+    r
+}
+
+/// `borg_prepared_c` reading the Borg's own records from `me` (Track O, O4).
+pub fn borg_prepared_c_as(st: &mut BorgState, me: &Me, home: &mut HomeState, depth: i32) -> Option<Vec<u8>> {
+    let r = borg_prepared_as(st, me, home, depth);
     reason_c(st, r)
 }
 
@@ -164,13 +178,12 @@ fn line_index(lines: &[DepthLine], r: *const CStr) -> usize {
         .expect("formula reason comes from a formula line")
 }
 
-/// Determine if the Borg meets the "minimum" requirements for a level
-/// (`borg_prepared_aux`).
-fn borg_prepared_aux(st: &mut BorgState, depth: i32) -> Option<&'static str> {
+/// `borg_prepared_aux` reading the Borg's own records from `me` (Track O, O4).
+fn borg_prepared_aux_as<'s>(st: &'s mut BorgState, me: &Me, depth: i32) -> Option<&'static str> {
     if -1 == st.borg.ready_morgoth {
         st.borg.ready_morgoth = 0;
     }
-    if st.borg.tr(BI_KING) != 0 {
+    if me.borg.tr(BI_KING) != 0 {
         st.borg.ready_morgoth = 1;
         return None;
     }
@@ -180,7 +193,7 @@ fn borg_prepared_aux(st: &mut BorgState, depth: i32) -> Option<&'static str> {
         return None;
     }
 
-    let b = &st.borg;
+    let b = &me.borg;
     let risky = st.cfg(BORG_PLAYS_RISKY) != 0;
 
     // *** Essential Items for Level 1 ***
@@ -446,7 +459,7 @@ fn borg_prepared_aux(st: &mut BorgState, depth: i32) -> Option<&'static str> {
         return Some("low STR");
     }
 
-    let spell_stat = borg_spell_stat();
+    let spell_stat = borg_spell_stat(&st.game);
     // `borg.trait[BI_STR + spell_stat]`
     let spell_stat_trait = || b.trait_[(BI_STR as i32 + spell_stat) as usize];
     if spell_stat != -1 && spell_stat_trait() < 7 {
@@ -721,6 +734,16 @@ fn borg_prepared_aux(st: &mut BorgState, depth: i32) -> Option<&'static str> {
 ///
 /// Returns the reason you are not prepared.
 pub fn borg_prepared(st: &mut BorgState, depth: i32) -> Option<Reason> {
+    let mut kit = crate::borg_trait::Kit::copy_of(st);
+    let (me, home) = kit.split();
+    let r = borg_prepared_as(st, &me, home, depth);
+    // The home counts the preparedness recomputed (`borg_notice_home`).
+    st.home = kit.home;
+    r
+}
+
+/// `borg_prepared` reading the Borg's own records from `me` (Track O, O4).
+pub fn borg_prepared_as(st: &mut BorgState, me: &Me, home: &mut HomeState, depth: i32) -> Option<Reason> {
     // Town and First level
     if depth == 1 {
         return None;
@@ -728,28 +751,28 @@ pub fn borg_prepared(st: &mut BorgState, depth: i32) -> Option<Reason> {
 
     if st.cfg(BORG_USES_DYNAMIC_CALCS) != 0 {
         // use the base restock so special checks can be done
-        if let Some(reason) = borg_restock(st, depth) {
+        if let Some(reason) = borg_restock_as(st, me, depth) {
             return Some(reason);
         }
 
-        let r: Option<*const CStr> = borg_prepared_dynamic(st, depth).map(|r| r as *const CStr);
+        let r: Option<*const CStr> = borg_prepared_dynamic_as(st, me, depth).map(|r| r as *const CStr);
         if let Some(r) = r {
             return Some(Reason::Depth(line_index(&st.formulas.depth, r)));
         }
     } else {
         // Not prepared if I need to restock
-        if let Some(reason) = borg_restock(st, depth) {
+        if let Some(reason) = borg_restock_as(st, me, depth) {
             return Some(reason);
         }
 
         // *** Require his Clevel to be greater than or equal to Depth
-        if st.borg.tr(BI_MAXCLEVEL) < depth && st.borg.tr(BI_MAXCLEVEL) < 50 {
+        if me.borg.tr(BI_MAXCLEVEL) < depth && me.borg.tr(BI_MAXCLEVEL) < 50 {
             return Some(Reason::Text("Clevel < depth"));
         }
 
         // Must meet minimal requirements
         if depth <= 99 {
-            if let Some(reason) = borg_prepared_aux(st, depth) {
+            if let Some(reason) = borg_prepared_aux_as(st, me, depth) {
                 return Some(Reason::Text(reason));
             }
         }
@@ -761,25 +784,23 @@ pub fn borg_prepared(st: &mut BorgState, depth: i32) -> Option<Reason> {
     }
 
     // Once Morgoth is dead
-    if st.borg.tr(BI_KING) != 0 {
+    if me.borg.tr(BI_KING) != 0 {
         return None;
     }
 
     // Always okay from town (C returns `reason`, which is NULL here)
-    if st.borg.tr(BI_CDEPTH) == 0 {
+    if me.borg.tr(BI_CDEPTH) == 0 {
         return None;
     }
 
     // Scum on depth 80-81 for some *heal* potions
-    let home = &st.home;
     if depth >= 82
         && (i32::from(home.num_ezheal) + i32::from(home.num_life) < 10
-            && st.borg.tr(BI_AEZHEAL) + st.borg.tr(BI_ALIFE) < 10)
+            && me.borg.tr(BI_AEZHEAL) + me.borg.tr(BI_ALIFE) < 10)
     {
         // Must know exact number of Potions  in home
-        crate::borg_home_notice::borg_notice_home(st, None, false);
+        crate::borg_home_notice::borg_notice_home_as(st, me, home, None, false);
 
-        let home = &st.home;
         return Some(Reason::Formatted(format!(
             "Scumming *Heal* potions ({} to go).",
             10 - i32::from(home.num_ezheal)
@@ -787,16 +808,15 @@ pub fn borg_prepared(st: &mut BorgState, depth: i32) -> Option<Reason> {
     }
 
     // Scum on depth 80-81 for lots of *Heal* potions preparatory for Endgame
-    if depth >= 82 && st.borg.tr(BI_MAXDEPTH) >= 97 {
+    if depth >= 82 && me.borg.tr(BI_MAXDEPTH) >= 97 {
         // Must know exact number of Potions  in home
-        crate::borg_home_notice::borg_notice_home(st, None, false);
+        crate::borg_home_notice::borg_notice_home_as(st, me, home, None, false);
 
         // Scum for 30
-        let home = &st.home;
         let heals = i32::from(home.num_ezheal_true)
-            + st.borg.tr(BI_AEZHEAL)
+            + me.borg.tr(BI_AEZHEAL)
             + i32::from(home.num_life_true)
-            + st.borg.tr(BI_ALIFE);
+            + me.borg.tr(BI_ALIFE);
         if heals < 30 {
             return Some(Reason::Formatted(format!(
                 "Scumming *Heal* potions ({} to go).",
@@ -805,10 +825,10 @@ pub fn borg_prepared(st: &mut BorgState, depth: i32) -> Option<Reason> {
         }
 
         // Return to town to get your stock from the home
-        if st.borg.tr(BI_AEZHEAL) + st.borg.tr(BI_ALIFE) < 30
+        if me.borg.tr(BI_AEZHEAL) + me.borg.tr(BI_ALIFE) < 30
             && heals >= 30
             && home.num_ezheal_true >= 1
-            && st.borg.tr(BI_MAXDEPTH) >= 99
+            && me.borg.tr(BI_MAXDEPTH) >= 99
         {
             return Some(Reason::Formatted(format!(
                 "Collect from house ({} potions).",
@@ -821,7 +841,7 @@ pub fn borg_prepared(st: &mut BorgState, depth: i32) -> Option<Reason> {
 
     // Check to make sure the borg does not go below where 3 living
     // uniques are.
-    if st.borg.tr(BI_MAXDEPTH) <= 98 {
+    if me.borg.tr(BI_MAXDEPTH) <= 98 {
         // don't check how many uniques are alive
         if st.cfg(BORG_KILLS_UNIQUES) == 0 {
             return None;
@@ -838,9 +858,9 @@ pub fn borg_prepared(st: &mut BorgState, depth: i32) -> Option<Reason> {
         }
 
         // Reset our description for not diving
-        let name = engine::race_name(pr.first_living_unique as usize);
+        let name = crate::knowledge::race_name(pr.first_living_unique as usize);
         return Some(Reason::Formatted([b"Must kill ", name, b"."].concat()));
-    } else if st.borg.tr(BI_MAXDEPTH) >= 98 && depth >= 98 {
+    } else if me.borg.tr(BI_MAXDEPTH) >= 98 && depth >= 98 {
         // check to make sure the borg does not go to level 100
         // unless all the uniques are dead.
 
@@ -849,7 +869,7 @@ pub fn borg_prepared(st: &mut BorgState, depth: i32) -> Option<Reason> {
 
         // is only Morgoth alive?
         let pr = &st.prepared;
-        if pr.numb_live_unique < 1 || pr.first_living_unique == st.borg.id.morgoth {
+        if pr.numb_live_unique < 1 || pr.first_living_unique == me.borg.id.morgoth {
             if depth >= 99 {
                 st.borg.ready_morgoth = 1;
             }
@@ -858,16 +878,16 @@ pub fn borg_prepared(st: &mut BorgState, depth: i32) -> Option<Reason> {
 
         // Under special cases allow the borg to dive to 99 then quickly
         // get his butt to dlevel 98
-        if st.borg.tr(BI_MAXDEPTH) == 99
+        if me.borg.tr(BI_MAXDEPTH) == 99
             && depth <= 98
             // Teleport Level spell or scroll
-            && (borg_spell_legal_fail(st, TELEPORT_LEVEL, 20) || st.borg.tr(BI_ATELEPORTLVL) >= 1)
+            && (borg_spell_legal_fail_as(st, me, TELEPORT_LEVEL, 20) || me.borg.tr(BI_ATELEPORTLVL) >= 1)
         {
             return None;
         }
 
         // Access the living unique obtained from borg_update()
-        let name = engine::race_name(st.prepared.first_living_unique as usize);
+        let name = crate::knowledge::race_name(st.prepared.first_living_unique as usize);
         return Some(Reason::Formatted([name, b" still alive!"].concat()));
     }
     None
@@ -878,22 +898,28 @@ pub fn borg_prepared(st: &mut BorgState, depth: i32) -> Option<Reason> {
 /// Note that we ignore "restock" issues for the first several turns
 /// on each level, to prevent repeated "level bouncing".
 pub fn borg_restock(st: &mut BorgState, depth: i32) -> Option<Reason> {
+    let kit = crate::borg_trait::Kit::copy_of(st);
+    borg_restock_as(st, &kit.me(), depth)
+}
+
+/// `borg_restock` reading the Borg's own records from `me` (Track O, O4).
+pub fn borg_restock_as(st: &mut BorgState, me: &Me, depth: i32) -> Option<Reason> {
     // We are now looking at our preparedness
     if -1 == st.borg.ready_morgoth {
         st.borg.ready_morgoth = 0;
     }
 
     if st.cfg(BORG_USES_DYNAMIC_CALCS) != 0 {
-        let r: Option<*const CStr> = borg_restock_dynamic(st, depth).map(|r| r as *const CStr);
+        let r: Option<*const CStr> = borg_restock_dynamic_as(st, me, depth).map(|r| r as *const CStr);
         return r.map(|r| Reason::Restock(line_index(&st.formulas.restock, r)));
     }
 
-    restock_static(st, depth).map(Reason::Text)
+    restock_static_as(st, me, depth).map(Reason::Text)
 }
 
-/// The part of `borg_restock` without dynamic formulas.
-fn restock_static(st: &BorgState, depth: i32) -> Option<&'static str> {
-    let b = &st.borg;
+/// `restock_static` reading the Borg's own records from `me` (Track O, O4).
+fn restock_static_as(st: &BorgState, me: &Me, depth: i32) -> Option<&'static str> {
+    let b = &me.borg;
 
     // *** Level 1 ***
 

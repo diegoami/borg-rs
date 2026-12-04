@@ -46,7 +46,9 @@
 //!   not worth any money, since it may save us money eventually.
 
 use crate::borg::BorgTime;
-use crate::borg_io::{borg_keypress, borg_note_bytes, ESCAPE};
+use crate::borg_execute::{borg_execute, Command};
+use crate::borg_think::{Check, Run};
+use crate::borg_io::borg_note_bytes;
 use crate::borg_item::inven_wield;
 use crate::borg_item_wear::{borg_best_stuff, borg_wear_stuff};
 use crate::borg_store::{borg_home_full, borg_inventory_full, BORG_HOME, SHOP_MENU_ITEMS};
@@ -58,7 +60,6 @@ use crate::borg_store_buy::{
 use crate::borg_store_sell::{
     borg_think_home_sell_useful, borg_think_shop_sell, borg_think_shop_sell_useless,
 };
-use crate::engine;
 use crate::borg_headers::borg_h::{BORG_MONEY_SCUM_AMOUNT, BORG_SELF_SCUM, BORG_TOWN_NO_STORES};
 use crate::borg_headers::borg_trait_h::{
     BI_CDEPTH, BI_CLEVEL, BI_FOOD, BI_GOLD, BI_ISCUT, BI_ISPOISONED, BI_LIGHT,
@@ -90,43 +91,43 @@ fn goal_item_desc(st: &BorgState) -> Vec<u8> {
 
 /// `f_info[stores[borg.goal.shop].feat].name`
 fn goal_shop_name(st: &BorgState) -> Vec<u8> {
-    engine::store_feat_name(st.borg.goal.shop as usize)
+    crate::knowledge::store_feat_name(st.borg.goal.shop as usize)
 }
 
 /// `borg_note(format(...))` from byte pieces.
-fn note(st: &mut BorgState, parts: &[&[u8]]) {
+fn note(st: &BorgState, parts: &[&[u8]]) {
     let s = parts.concat();
     // The town-visit dump reads this back as the reason for the decision.
     crate::borg_town_dump::record_reason(&s);
-    borg_note_bytes(st, &s);
+    borg_note_bytes(&st.log, &s);
 }
 
 /// `"# <what> '<ware>' at '<shop>'<after>"` for the goal ware.
-fn note_ware_at(st: &mut BorgState, what: &str, after: &str) {
+fn note_ware_at(st: &BorgState, what: &str, after: &str) {
     let desc = goal_ware_desc(st);
     let name = goal_shop_name(st);
     note(st, &[what.as_bytes(), b" '", &desc, b"' at '", &name, b"'", after.as_bytes()]);
 }
 
 /// `"# <what> '<ware>'<after>"` for the goal ware.
-fn note_ware(st: &mut BorgState, what: &str, after: &str) {
+fn note_ware(st: &BorgState, what: &str, after: &str) {
     let desc = goal_ware_desc(st);
     note(st, &[what.as_bytes(), b" '", &desc, b"'", after.as_bytes()]);
 }
 
 /// `borg.goal.shop = borg.goal.ware = borg.goal.item = -1`
 fn clear_shop_goal(st: &mut BorgState) {
-    st.borg.goal.item = -1;
-    st.borg.goal.ware = st.borg.goal.item;
-    st.borg.goal.shop = st.borg.goal.ware;
+    st.borg.goal.choose_item(-1);
+    st.borg.goal.choose_ware(st.borg.goal.item);
+    st.borg.goal.visit_shop(st.borg.goal.ware);
 }
 
 /// Four `ESCAPE`s: clear possible errors and leave the store.
-fn leave(st: &mut BorgState) {
-    borg_keypress(st, ESCAPE);
-    borg_keypress(st, ESCAPE);
-    borg_keypress(st, ESCAPE);
-    borg_keypress(st, ESCAPE);
+fn leave(st: &BorgState) {
+    borg_execute(st, Command::Escape);
+    borg_execute(st, Command::Escape);
+    borg_execute(st, Command::Escape);
+    borg_execute(st, Command::Escape);
 }
 
 /// The negative-baseline arm is on (`borg_town_no_stores`): the town
@@ -189,9 +190,9 @@ fn borg_choose_shop_inner(st: &mut BorgState) -> bool {
      * "+", "-"): it overrides the strategy's own choice and holds until
      * the Borg has been to that shop. */
     if let Some(shop) = st.borg.shop_override {
-        st.borg.goal.shop = shop;
-        st.borg.goal.ware = -1;
-        st.borg.goal.item = -1;
+        st.borg.goal.visit_shop(shop);
+        st.borg.goal.choose_ware(-1);
+        st.borg.goal.choose_item(-1);
         return true;
     }
 
@@ -211,18 +212,18 @@ fn borg_choose_shop_inner(st: &mut BorgState) -> bool {
 
     /* If poisoned or bleeding -- flow to the Alchemy shop */
     if st.borg.tr(BI_ISCUT) != 0 || st.borg.tr(BI_ISPOISONED) != 0 {
-        st.borg.goal.shop = 4;
+        st.borg.goal.visit_shop(4);
     }
 
     /* If Starving  -- flow to general store */
     if st.borg.tr(BI_FOOD) == 0 || (st.borg.tr(BI_LIGHT) == 0 && st.borg.tr(BI_CLEVEL) >= 2) {
         /* G Store first */
-        st.borg.goal.shop = 0;
+        st.borg.goal.visit_shop(0);
     }
 
     /* if No Lantern -- flow to general store */
     if st.borg.tr(BI_LIGHT) == 1 && st.borg.tr(BI_GOLD) >= 100 {
-        st.borg.goal.shop = 0;
+        st.borg.goal.visit_shop(0);
     }
 
     /* If poisoned, bleeding, or needing to shop instantly
@@ -263,7 +264,7 @@ fn borg_choose_shop_inner(st: &mut BorgState) -> bool {
     /* If it is time to try to put on our best stuff, and we have free slots, go
      * home */
     if st.borg.goal.do_best && !borg_home_full(st) && !borg_inventory_full(st) {
-        st.borg.goal.shop = BORG_HOME as i16;
+        st.borg.goal.visit_shop(BORG_HOME as i16);
         return true;
     }
 
@@ -389,30 +390,79 @@ fn borg_choose_shop_inner(st: &mut BorgState) -> bool {
 }
 
 /// Deal with being in a store (`borg_think_store`).
-pub fn borg_think_store(st: &mut BorgState) -> bool {
-    /* Cheat the store number */
-    st.think.shop_num = engine::player_square_shopnum() as i16;
+pub fn borg_think_store(st: &mut BorgState, rng: &mut dyn crate::rng::Draw, screen: &mut dyn crate::screen::Screen) -> bool {
+    for check in STORE_CHECKS {
+        if check.run.call(st, rng, screen) {
+            return true;
+        }
+    }
+    /* No shop */
+    if crate::borg_town_live::active(st) { st.borg.in_shop = false; }
+    clear_shop_goal(st);
 
+    /* Leave the store */
+    leave(st);
+
+    /* Done */
+    true
+}
+
+/// The store think's checks, in the donor's order (`borg_think_store`); after them the Borg leaves the store.
+pub(crate) const STORE_CHECKS: &[Check] = &[
+    Check { name: "shop_number", run: Run::Plain(store_shop_number) },
+    Check { name: "shop_override", run: Run::Plain(store_shop_override) },
+    Check { name: "forget_goal", run: Run::Plain(store_forget_goal) },
+    Check { name: "allow_spell", run: Run::Plain(store_allow_spell) },
+    Check { name: "cancel", run: Run::Plain(store_cancel) },
+    Check { name: "in_shop", run: Run::Plain(store_in_shop) },
+    Check { name: "night_leave", run: Run::Plain(store_night_leave) },
+    Check { name: "best_stuff", run: Run::Plain(store_best_stuff) },
+    Check { name: "wield_digger", run: Run::Draws(store_wield_digger) },
+    Check { name: "choose_shop", run: Run::Plain(store_choose_shop) },
+];
+
+fn store_shop_number(st: &mut BorgState) -> bool {
+    /* Cheat the store number */
+    st.think.shop_num = st.game.square(st.game.player_grid.x, st.game.player_grid.y).shopnum as i16;
+    false
+}
+
+fn store_shop_override(st: &mut BorgState) -> bool {
     /* The Borg is in the store the human asked for: the override has been
      * served, so the strategy chooses the next shop itself. */
     if st.borg.shop_override == Some(st.think.shop_num) {
         st.borg.shop_override = None;
     }
+    false
+}
 
+fn store_forget_goal(st: &mut BorgState) -> bool {
     /* Clear the goal (the goal was probably going to a shop number) */
-    st.borg.goal.type_0 = 0;
+    st.borg.goal.forget();
+    false
+}
 
+fn store_allow_spell(st: &mut BorgState) -> bool {
     /* Recheck spells */
     st.think.do_spell = true;
+    false
+}
 
+fn store_cancel(st: &mut BorgState) -> bool {
     /* Allow user abort */
     if st.borg.status.cancel {
         return true;
     }
+    false
+}
 
+fn store_in_shop(st: &mut BorgState) -> bool {
     /* Do not allow a user key to interrupt the borg while in a store */
     st.borg.in_shop = true;
+    false
+}
 
+fn store_night_leave(st: &mut BorgState) -> bool {
     /* HACK: Prevent clock wrapping */
     if borg_timer(st, st.borg.time.level) >= 20000 && borg_timer(st, st.borg.time.level) <= 20010
     {
@@ -420,21 +470,30 @@ pub fn borg_think_store(st: &mut BorgState) -> bool {
         leave(st);
         return true;
     }
+    false
+}
 
+fn store_best_stuff(st: &mut BorgState) -> bool {
     /* Wear "optimal" equipment */
     if borg_best_stuff(st) {
         return true;
     }
+    false
+}
 
+fn store_wield_digger(st: &mut BorgState, rng: &mut dyn crate::rng::Draw) -> bool {
     /* If using a digger, Wear "useful" equipment.
      * unless that digger is an artifact, then treat
      * it as a normal weapon
      */
     let wield = &st.items.items[inven_wield() as usize];
-    if i32::from(wield.tval) == TV_DIGGING as i32 && wield.art_idx == 0 && borg_wear_stuff(st) {
+    if i32::from(wield.tval) == TV_DIGGING as i32 && wield.art_idx == 0 && borg_wear_stuff(st, rng) {
         return true;
     }
+    false
+}
 
+fn store_choose_shop(st: &mut BorgState) -> bool {
     /* Choose a shop to visit.  Goal_shop indicates he is trying to sell
      * something somewhere. */
     if borg_choose_shop(st) {
@@ -452,10 +511,10 @@ pub fn borg_think_store(st: &mut BorgState) -> bool {
                 i32::from(shop_num) + 1,
                 i32::from(st.borg.goal.shop) + 1
             );
-            borg_note_bytes(st, s.as_bytes());
+            borg_note_bytes(&st.log, s.as_bytes());
         } else {
             let s = format!("# Currently in preferred store '{}'.", i32::from(st.borg.goal.shop) + 1);
-            borg_note_bytes(st, s.as_bytes());
+            borg_note_bytes(&st.log, s.as_bytes());
         }
 
         /* Try to sell stuff */
@@ -468,17 +527,9 @@ pub fn borg_think_store(st: &mut BorgState) -> bool {
             return true;
         }
     }
-
-    /* No shop */
-    if crate::borg_town_live::active(st) { st.borg.in_shop = false; }
-    clear_shop_goal(st);
-
-    /* Leave the store */
-    leave(st);
-
-    /* Done */
-    true
+    false
 }
+
 
 #[cfg(test)]
 mod tests {
@@ -501,9 +552,9 @@ mod tests {
     #[test]
     fn no_stores_fires_and_clears_the_goal() {
         let mut st = state(1);
-        st.borg.goal.shop = 0;
-        st.borg.goal.ware = 3;
-        st.borg.goal.item = 2;
+        st.borg.goal.visit_shop(0);
+        st.borg.goal.choose_ware(3);
+        st.borg.goal.choose_item(2);
         assert!(null_arm_gate(&mut st));
         assert_eq!(st.borg.goal.shop, -1);
         assert_eq!(st.borg.goal.ware, -1);
@@ -513,9 +564,9 @@ mod tests {
     #[test]
     fn no_stores_false_is_inert() {
         let mut st = state(0);
-        st.borg.goal.shop = 0;
-        st.borg.goal.ware = 3;
-        st.borg.goal.item = 2;
+        st.borg.goal.visit_shop(0);
+        st.borg.goal.choose_ware(3);
+        st.borg.goal.choose_item(2);
         assert!(!null_arm_gate(&mut st));
         assert_eq!(st.borg.goal.shop, 0);
         assert_eq!(st.borg.goal.ware, 3);

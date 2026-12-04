@@ -27,7 +27,8 @@ use crate::borg_flow::{borg_flow_old, AUTO_TEMP_MAX};
 use crate::borg_flow_misc::borg_flow_light;
 use crate::borg_flow_stairs::{borg_flow_stair_both, borg_flow_stair_less, borg_flow_stair_more};
 use crate::borg_flow_take::borg_flow_take_scum;
-use crate::borg_io::{borg_keypress, borg_note, borg_note_bytes, ESCAPE, KC_ENTER};
+use crate::borg_execute::{borg_execute, Command};
+use crate::borg_io::{borg_note, borg_note_bytes};
 use crate::borg_item_use::{
     borg_activate_item, borg_activate_ring, borg_read_scroll, borg_use_staff, borg_use_things,
     borg_zap_rod,
@@ -40,7 +41,6 @@ use crate::borg_prepared::{borg_must_return_to_town, borg_restock};
 use crate::borg_projection::{borg_los, borg_target};
 use crate::borg_store_sell::borg_count_sell;
 use crate::borg_prepared::PreparedC;
-use crate::engine;
 use crate::borg_headers::borg_h::{
     BORG_MONEY_SCUM_AMOUNT, BORG_NO_DEEPER, BORG_PLAYS_RISKY, BORG_WORSHIPS_GOLD,
 };
@@ -60,7 +60,6 @@ use crate::headers::list_terrain_h::{
     FEAT_BROKEN, FEAT_FLOOR, FEAT_GRANITE, FEAT_LESS, FEAT_MAGMA, FEAT_MAGMA_K, FEAT_MORE,
     FEAT_NONE, FEAT_OPEN, FEAT_PERM, FEAT_QUARTZ, FEAT_QUARTZ_K, FEAT_RUBBLE,
 };
-use crate::headers::ui_event_h::keycode_t;
 use crate::headers::z_type_h::loc;
 use crate::state::BorgState;
 
@@ -93,19 +92,14 @@ fn borg_timer(st: &BorgState, t: BorgTime) -> BorgTime {
     st.borg.time.now.wrapping_sub(t)
 }
 
-/// A literal key (`'R'`, `'5'`, ...).
-fn key(c: u8) -> keycode_t {
-    keycode_t::from(c)
-}
-
 /// `INVEN_LIGHT` (`z_info->pack_size + 5`).
 fn inven_light() -> usize {
-    usize::from(engine::z_info().pack_size) + 5
+    usize::from(crate::knowledge::z_info().pack_size) + 5
 }
 
 /// `PACK_SLOTS` (`z_info->pack_size - borg.trait[BI_QUIVER_SLOTS]`).
 fn pack_slots(st: &BorgState) -> i32 {
-    i32::from(engine::z_info().pack_size) - st.borg.tr(BI_QUIVER_SLOTS)
+    i32::from(crate::knowledge::z_info().pack_size) - st.borg.tr(BI_QUIVER_SLOTS)
 }
 
 /// `borg_grids[y][x].feat` as a terrain index.
@@ -115,11 +109,11 @@ fn feat_at(st: &BorgState, x: i32, y: i32) -> u32 {
 
 /// `(ddx_ddd[i], ddy_ddd[i])`
 fn dd(i: usize) -> (i32, i32) {
-    (i32::from(engine::ddx_ddd(i)), i32::from(engine::ddy_ddd(i)))
+    (i32::from(crate::knowledge::ddx_ddd(i)), i32::from(crate::knowledge::ddy_ddd(i)))
 }
 
 /// money Scumming is a type of town scumming for money
-pub fn borg_money_scum(st: &mut BorgState) -> bool {
+pub fn borg_money_scum(st: &mut BorgState, rng: &mut dyn crate::rng::Draw) -> bool {
     let mut divisor: i64 = 2;
 
     /* Just a quick check to make sure we are supposed to do this */
@@ -129,30 +123,29 @@ pub fn borg_money_scum(st: &mut BorgState) -> bool {
 
     /* Take note */
     let need = st.cfg(BORG_MONEY_SCUM_AMOUNT).wrapping_sub(st.borg.tr(BI_GOLD));
-    borg_note(st, &format!("# Waiting for towns people to breed.  I need {need}..."));
+    borg_note(&st.log, &format!("# Waiting for towns people to breed.  I need {need}..."));
 
     /* I'm not in a store */
     st.borg.in_shop = false;
 
     /* Rest for 9 months */
-    let keys: &[keycode_t] = if st.borg.tr(BI_CLEVEL) >= 35 {
-        &[ESCAPE, key(b'R'), key(b'5'), key(b'0'), key(b'0'), KC_ENTER]
+    let turns = if st.borg.tr(BI_CLEVEL) >= 35 {
+        500
     } else if st.borg.tr(BI_CLEVEL) >= 15 {
-        &[ESCAPE, key(b'R'), key(b'7'), key(b'5'), KC_ENTER]
+        75
     } else {
         /* Low level, dont want to get mobbed */
-        &[ESCAPE, key(b'R'), key(b'2'), key(b'5'), KC_ENTER]
+        25
     };
-    for &k in keys {
-        borg_keypress(st, k);
-    }
+    borg_execute(st, Command::Escape);
+    borg_execute(st, Command::RestTurns(turns));
 
     /* Don't rest too long at night.  We tend to crash the game if too many
      * townsfolk are on the level
      */
     /* Night or day up in town */
-    let day = 10 * i64::from(engine::z_info().day_length);
-    if i64::from(engine::game_turn()) % day < day / 2 {
+    let day = 10 * i64::from(crate::knowledge::z_info().day_length);
+    if i64::from(st.game.turn) % day < day / 2 {
         divisor = 5;
     }
 
@@ -165,21 +158,21 @@ pub fn borg_money_scum(st: &mut BorgState) -> bool {
         for i in 0..8 {
             let (dx, dy) = dd(i);
             let (nx, ny) = (st.borg.c.x + dx, st.borg.c.y + dy);
-            if engine::square_in_bounds_fully(nx, ny) && feat_at(st, nx, ny) == FEAT_FLOOR {
-                dirs[count] = i32::from(engine::ddd(i));
+            if st.game.in_bounds_fully(nx, ny) && feat_at(st, nx, ny) == FEAT_FLOOR {
+                dirs[count] = i32::from(crate::knowledge::ddd(i));
                 count += 1;
             }
         }
 
         /* With no destination, keep the rest command already queued. */
         if count != 0 {
-            let dir = dirs[engine::randint0(count as u32) as usize];
-            st.borg.goal.g = loc {
-                x: st.borg.c.x + i32::from(engine::ddx(dir as usize)),
-                y: st.borg.c.y + i32::from(engine::ddy(dir as usize)),
-            };
-            borg_keypress(st, ESCAPE);
-            borg_keypress(st, (dir + i32::from(b'0')) as keycode_t);
+            let dir = dirs[rng.randint0(count as u32) as usize];
+            st.borg.goal.aim(loc {
+                x: st.borg.c.x + i32::from(crate::knowledge::ddx(dir as usize)),
+                y: st.borg.c.y + i32::from(crate::knowledge::ddy(dir as usize)),
+            });
+            borg_execute(st, Command::Escape);
+            borg_execute(st, Command::Move(dir));
         }
     }
 
@@ -192,14 +185,15 @@ pub fn borg_money_scum(st: &mut BorgState) -> bool {
 }
 
 /// Attempt a series of maneuvers to stay alive when you run out of light
-pub fn borg_think_dungeon_light(st: &mut BorgState) -> bool {
+pub fn borg_think_dungeon_light(st: &mut BorgState, rng: &mut dyn crate::rng::Draw) -> bool {
     /* Consume needed things */
     if st.borg.tr(BI_ISHUNGRY) != 0 && borg_use_things(st) {
         return true;
     }
 
     let light = &st.items.items[inven_light()];
-    let dying = light.iqty != 0 && light.timeout <= 3 && !engine::flag_has(&light.flags, OF_NO_FUEL as i32);
+    let dying = !cfg!(feature = "vanilla-angband") && light.iqty != 0
+        && light.timeout <= 3 && !crate::knowledge::flag_has(&light.flags, OF_NO_FUEL as i32);
     if !((st.borg.tr(BI_LIGHT) == 0 || dying) && st.borg.tr(BI_CDEPTH) >= 1) {
         /* Nothing to do */
         return false;
@@ -208,14 +202,12 @@ pub fn borg_think_dungeon_light(st: &mut BorgState) -> bool {
     /* I am recalling, sit here till it engages. */
     if st.borg.goal.recalling != 0 {
         /* just wait */
-        borg_keypress(st, key(b'R'));
-        borg_keypress(st, key(b'9'));
-        borg_keypress(st, KC_ENTER);
+        borg_execute(st, Command::RestTurns(9));
         return true;
     }
 
     /* wear stuff and see if it glows */
-    if borg_wear_stuff(st) {
+    if borg_wear_stuff(st, rng) {
         return true;
     }
 
@@ -242,12 +234,12 @@ pub fn borg_think_dungeon_light(st: &mut BorgState) -> bool {
     }
 
     /* Test for stairs */
-    if !engine::player_opt(OPT_birth_force_descend)
+    if !st.game.opt(OPT_birth_force_descend)
         && feat_at(st, st.borg.c.x, st.borg.c.y) == FEAT_LESS
     {
         /* Usable stairs */
-        borg_note(st, "# Testing for stairs .");
-        borg_keypress(st, key(b'<'));
+        borg_note(&st.log, "# Testing for stairs .");
+        borg_execute(st, Command::GoUp);
 
         /* Done */
         return true;
@@ -272,7 +264,7 @@ pub fn borg_think_dungeon_light(st: &mut BorgState) -> bool {
             let (x, y) = (st.borg.c.x + dx, st.borg.c.y + dy);
 
             /* Bounds check */
-            if !engine::square_in_bounds_fully(x, y) {
+            if !st.game.in_bounds_fully(x, y) {
                 continue;
             }
 
@@ -297,10 +289,8 @@ pub fn borg_think_dungeon_light(st: &mut BorgState) -> bool {
 
         /* rest here to gain some mana */
         if !not_safe {
-            borg_note(st, "# Resting on this Glowing Grid to gain mana.");
-            borg_keypress(st, key(b'R'));
-            borg_keypress(st, key(b'*'));
-            borg_keypress(st, KC_ENTER);
+            borg_note(&st.log, "# Resting on this Glowing Grid to gain mana.");
+            borg_execute(st, Command::RestMode(b'*'));
             return true;
         }
     }
@@ -312,12 +302,13 @@ pub fn borg_think_dungeon_light(st: &mut BorgState) -> bool {
     if st.borg.time.call_light == 0 || borg_timer(st, st.borg.time.call_light) > 7 {
         /* Scan the grids adjacent to me and my own grid (an open
          * door underfoot is handled below) */
-        for ii in 0..=8 {
+        let grids = if cfg!(feature = "vanilla-angband") { 8 } else { 9 };
+        for ii in 0..grids {
             let (dx, dy) = dd(ii);
             let (x, y) = (st.borg.c.x + dx, st.borg.c.y + dy);
 
             /* Bounds check */
-            if !engine::square_in_bounds_fully(x, y) {
+            if !st.game.in_bounds_fully(x, y) {
                 continue;
             }
 
@@ -335,7 +326,7 @@ pub fn borg_think_dungeon_light(st: &mut BorgState) -> bool {
                 && (y == st.borg.c.y && x == st.borg.c.x)
             {
                 /* Cheat the grid info to see if the door is lit */
-                if engine::square_isglow(st.borg.c.x, st.borg.c.y) {
+                if st.game.square(st.borg.c.x, st.borg.c.y).glow {
                     st.cave.grid_mut(x, y).info |= BORG_GLOW;
                 }
                 continue;
@@ -362,7 +353,7 @@ pub fn borg_think_dungeon_light(st: &mut BorgState) -> bool {
                         || borg_spell(st, CALL_LIGHT)
                         || borg_spell(st, LIGHT_ROOM)
                     {
-                        borg_note(st, "# Illuminating the region while dark.");
+                        borg_note(&st.log, "# Illuminating the region while dark.");
                         borg_react(st, b"SELF:lite", b"SELF:lite");
                         st.borg.time.call_light = st.borg.time.now;
 
@@ -370,7 +361,7 @@ pub fn borg_think_dungeon_light(st: &mut BorgState) -> bool {
                     }
 
                     /* Attempt to use Light Beam requiring a direction. */
-                    if borg_light_beam(st, false) {
+                    if borg_light_beam(st) {
                         return true;
                     }
                 }
@@ -380,7 +371,7 @@ pub fn borg_think_dungeon_light(st: &mut BorgState) -> bool {
                 || ag.info & BORG_GLOW != 0/* glowing */)
                 && borg_spell(st, CREATE_DARKNESS)
             {
-                borg_note(st, "# Darkening the region that is lit.");
+                borg_note(&st.log, "# Darkening the region that is lit.");
                 st.borg.time.call_light = st.borg.time.now;
                 return true;
             }
@@ -388,26 +379,26 @@ pub fn borg_think_dungeon_light(st: &mut BorgState) -> bool {
     }
 
     /* don't flee to the stairs if already fleeing */
-    if borg_flow_old(st, GOAL_FLEE) {
+    if borg_flow_old(st, GOAL_FLEE, rng) {
         return true;
     }
 
     /* Try to flow to upstairs if on level one */
-    if borg_flow_stair_less(st, GOAL_FLEE, false) && !engine::player_opt(OPT_birth_force_descend)
+    if borg_flow_stair_less(st, GOAL_FLEE, false, rng) && !st.game.opt(OPT_birth_force_descend)
     {
         /* Usable stairs */
         if feat_at(st, st.borg.c.x, st.borg.c.y) == FEAT_LESS {
             /* Take the stairs */
-            borg_note(st, "# Taking up Stairs (low Light).");
-            borg_keypress(st, key(b'<'));
+            borg_note(&st.log, "# Taking up Stairs (low Light).");
+            borg_execute(st, Command::GoUp);
             return true;
         }
-        borg_note(st, "# Flowing to stairs (low Light).");
+        borg_note(&st.log, "# Flowing to stairs (low Light).");
         return true;
     }
 
     /* Try to flow to a lite */
-    if st.borg.tr(BI_RECALL) != 0 && borg_flow_light(st, GOAL_FLEE) {
+    if st.borg.tr(BI_RECALL) != 0 && borg_flow_light(st, GOAL_FLEE, rng) {
         return true;
     }
 
@@ -452,7 +443,7 @@ fn nearest_stair(st: &BorgState, which: Stairs, mut b_j: i32) -> i32 {
         let (x, y) = (t.x[i], t.y[i]);
 
         /* How far is the nearest stairs */
-        let j = engine::distance(st.borg.c, loc { x, y });
+        let j = crate::knowledge::distance(st.borg.c, loc { x, y });
 
         /* skip the far ones */
         if b_j <= j && b_j != -1 {
@@ -467,20 +458,20 @@ fn nearest_stair(st: &BorgState, which: Stairs, mut b_j: i32) -> i32 {
 
 /// This is an exploitation function.  The borg will stair scum
 /// in the dungeon to grab items close to the stair.
-pub fn borg_think_stair_scum(st: &mut BorgState) -> bool {
+pub fn borg_think_stair_scum(st: &mut BorgState, rng: &mut dyn crate::rng::Draw) -> bool {
     let mut b_j = -1;
 
     /* `ag`: the Borg's grid (the Borg does not move during the call) */
     let (ax, ay) = (st.borg.c.x, st.borg.c.y);
 
-    let feat = u32::from(engine::square_feat(st.borg.c.x, st.borg.c.y));
+    let feat = u32::from(st.game.square(st.borg.c.x, st.borg.c.y).feat);
 
     /* examine equipment and swaps */
     crate::borg_trait::borg_notice(st, true);
 
     /* No scumming mode if starving or in town */
     if st.borg.tr(BI_CDEPTH) == 0 || st.borg.tr(BI_ISWEAK) != 0 {
-        borg_note(st, "# Leaving Scumming Mode. (Town or Weak)");
+        borg_note(&st.log, "# Leaving Scumming Mode. (Town or Weak)");
         return false;
     }
 
@@ -542,25 +533,25 @@ pub fn borg_think_stair_scum(st: &mut BorgState) -> bool {
     if need == BorgNeed::MetNeed {
         return true;
     } else if need == BorgNeed::UnmetNeed {
-        borg_note(st, "# Scum. (need fuel)");
+        borg_note(&st.log, "# Scum. (need fuel)");
     }
 
     /* Track down some interesting gear */
     /* XXX Should we allow him great flexibility in retrieving loot? (not
      * always safe?)*/
     /* Continue flowing towards objects */
-    if borg_flow_old(st, GOAL_TAKE) {
+    if borg_flow_old(st, GOAL_TAKE, rng) {
         return true;
     }
 
     /* Find a (viewable) object */
-    if borg_flow_take_scum(st, true, 6) {
+    if borg_flow_take_scum(st, true, 6, rng) {
         return true;
     }
 
     /*leave level right away. */
-    borg_note(st, "# Fleeing level. Scumming Mode");
-    st.borg.goal.fleeing = true;
+    borg_note(&st.log, "# Fleeing level. Scumming Mode");
+    st.borg.goal.set_fleeing(true);
 
     /* Scumming Mode - Going down */
     if st.stairs.more.num != 0
@@ -569,7 +560,7 @@ pub fn borg_think_stair_scum(st: &mut BorgState) -> bool {
             || st.borg.tr(BI_CDEPTH) < 30)
     {
         if st.stairs.more.num >= 2 {
-            borg_note(st, "# Scumming Mode: I know of a down stair.");
+            borg_note(&st.log, "# Scumming Mode: I know of a down stair.");
         }
 
         /* Check for an existing "down stairs" */
@@ -578,22 +569,22 @@ pub fn borg_think_stair_scum(st: &mut BorgState) -> bool {
         /* if the downstair is close and path is safe, continue on */
         if b_j < 8 || feat_at(st, ax, ay) == FEAT_MORE || st.borg.tr(BI_CDEPTH) < 30 {
             /* Note */
-            borg_note(st, "# Scumming Mode.  Power Diving. ");
+            borg_note(&st.log, "# Scumming Mode.  Power Diving. ");
 
             /* Continue leaving the level */
-            if borg_flow_old(st, GOAL_FLEE) {
+            if borg_flow_old(st, GOAL_FLEE, rng) {
                 return true;
             }
 
             /* Flow to DownStair */
-            if borg_flow_stair_more(st, GOAL_FLEE, false, false) {
+            if borg_flow_stair_more(st, GOAL_FLEE, false, false, rng) {
                 return true;
             }
 
             /* if standing on a stair */
             if feat_at(st, ax, ay) == FEAT_MORE {
                 /* Take the DownStair */
-                borg_keypress(st, key(b'>'));
+                borg_execute(st, Command::GoDown);
 
                 return true;
             }
@@ -615,27 +606,27 @@ pub fn borg_think_stair_scum(st: &mut BorgState) -> bool {
         /* if the upstair is close and safe path, continue */
         if b_j < 8 || feat_at(st, tx, ty) == FEAT_LESS {
             /* Note */
-            borg_note(st, "# Scumming Mode.  Power Climb. ");
+            borg_note(&st.log, "# Scumming Mode.  Power Climb. ");
 
             /* Set to help borg move better */
-            st.borg.goal.less = true;
+            st.borg.goal.set_less(true);
 
             /* Continue leaving the level */
-            if borg_flow_old(st, GOAL_FLEE) {
+            if borg_flow_old(st, GOAL_FLEE, rng) {
                 return true;
             }
 
             /* Flow to UpStair */
-            if borg_flow_stair_less(st, GOAL_FLEE, false) {
-                borg_note(st, "# Looking for stairs. Scumming Mode.");
+            if borg_flow_stair_less(st, GOAL_FLEE, false, rng) {
+                borg_note(&st.log, "# Looking for stairs. Scumming Mode.");
 
                 /* Success */
                 return true;
             }
 
-            if feat_at(st, tx, ty) == FEAT_LESS && !engine::player_opt(OPT_birth_force_descend) {
+            if feat_at(st, tx, ty) == FEAT_LESS && !st.game.opt(OPT_birth_force_descend) {
                 /* Take the Up Stair */
-                borg_keypress(st, key(b'<'));
+                borg_execute(st, Command::GoUp);
                 return true;
             }
         }
@@ -647,15 +638,15 @@ pub fn borg_think_stair_scum(st: &mut BorgState) -> bool {
      */
     if st.borg.tr(BI_CDEPTH) >= 2 {
         /* Continue fleeing to stair */
-        if borg_flow_old(st, GOAL_FLEE) {
+        if borg_flow_old(st, GOAL_FLEE, rng) {
             return true;
         }
 
         /* Note */
-        borg_note(st, "# Scumming Mode.  Any Stair. ");
+        borg_note(&st.log, "# Scumming Mode.  Any Stair. ");
 
         /* Try to find some stairs */
-        if borg_flow_stair_both(st, GOAL_FLEE, true) {
+        if borg_flow_stair_both(st, GOAL_FLEE, true, rng) {
             return true;
         }
     }
@@ -665,7 +656,7 @@ pub fn borg_think_stair_scum(st: &mut BorgState) -> bool {
 }
 
 /// how long should the borg explore?
-fn borg_time_to_stay_on_level(st: &mut BorgState, bored: bool) -> i32 {
+fn borg_time_to_stay_on_level(st: &BorgState, bored: bool) -> i32 {
     let feeling_stuff = st.think_dungeon.feeling_stuff;
 
     if st.borg.tr(BI_CLEVEL) < 5 || feeling_stuff == 0 {
@@ -682,7 +673,7 @@ fn borg_time_to_stay_on_level(st: &mut BorgState, bored: bool) -> i32 {
         /* at low level, don't stay too long, */
         /* but long enough to hope for a feeling */
         if st.borg.tr(BI_MAXCLEVEL) < 20 && feeling_stuff == 0 {
-            return i32::from(engine::z_info().feeling_need) * 10;
+            return i32::from(crate::knowledge::z_info().feeling_need) * 10;
         }
     }
 
@@ -701,7 +692,7 @@ fn prepared(st: &mut BorgState, depth: i32) -> Option<PreparedC> {
 }
 
 /// The text a `borg_prepared()` pointer reads now.
-fn prep_text(st: &mut BorgState, p: &PreparedC) -> Vec<u8> {
+fn prep_text(st: &BorgState, p: &PreparedC) -> Vec<u8> {
     match p {
         PreparedC::Text(t) => t.clone(),
         PreparedC::Buffer => crate::borg_prepared::prepared_buffer(st),
@@ -709,14 +700,14 @@ fn prep_text(st: &mut BorgState, p: &PreparedC) -> Vec<u8> {
 }
 
 /// `borg_note(format("<prefix>%s<suffix>", text))`
-fn note_with(st: &mut BorgState, prefix: &[u8], text: &[u8], suffix: &[u8]) {
+fn note_with(st: &BorgState, prefix: &[u8], text: &[u8], suffix: &[u8]) {
     let note = [prefix, text, suffix].concat();
-    borg_note_bytes(st, &note);
+    borg_note_bytes(&st.log, &note);
 }
 
 /// Leave the level if necessary (or bored)
 /// Scumming defined in borg_prepared.
-pub fn borg_leave_level(st: &mut BorgState, mut bored: bool) -> bool {
+pub fn borg_leave_level(st: &mut BorgState, mut bored: bool, rng: &mut dyn crate::rng::Draw) -> bool {
     let mut g = 0;
     let mut try_not_to_descend = false;
 
@@ -732,8 +723,8 @@ pub fn borg_leave_level(st: &mut BorgState, mut bored: bool) -> bool {
         && st.borg.near.morgoth
         && borg_timer(st, st.borg.time.morgoth) < 5000
     {
-        st.borg.goal.leaving = false;
-        st.borg.goal.rising = false;
+        st.borg.goal.set_leaving(false);
+        st.borg.goal.set_rising(false);
         bored = false;
     }
 
@@ -755,7 +746,7 @@ pub fn borg_leave_level(st: &mut BorgState, mut bored: bool) -> bool {
 
     /* Town */
     if st.borg.tr(BI_CDEPTH) == 0 {
-        return leave_town(st, bored);
+        return leave_town(st, bored, rng);
     }
 
     /* In the Dungeon */
@@ -799,10 +790,10 @@ pub fn borg_leave_level(st: &mut BorgState, mut bored: bool) -> bool {
         /* Rise a level if bored and spastic. */
         if prep_next_depth.is_some() {
             g = -1;
-            borg_note(st, "# heading up (bored and spastic).");
+            borg_note(&st.log, "# heading up (bored and spastic).");
         } else {
             g = 1;
-            borg_note(st, "# heading down (bored and spastic).");
+            borg_note(&st.log, "# heading down (bored and spastic).");
         }
     } else if !try_not_to_descend
         && prepared(st, st.borg.tr(BI_CDEPTH) + 5).is_none()
@@ -810,7 +801,7 @@ pub fn borg_leave_level(st: &mut BorgState, mut bored: bool) -> bool {
     {
         /* Power dive if I am playing too shallow*/
         g = 1;
-        borg_note(st, "# power dive, playing too shallow.");
+        borg_note(&st.log, "# power dive, playing too shallow.");
     } else if !try_not_to_descend
         && prep_next_depth.is_none()
         && st.borg.tr(BI_CDEPTH) >= 75
@@ -818,7 +809,7 @@ pub fn borg_leave_level(st: &mut BorgState, mut bored: bool) -> bool {
     {
         /* Power dive if I am playing deep */
         g = 1;
-        borg_note(st, "# power dive, head deep.");
+        borg_note(&st.log, "# power dive, head deep.");
     }
 
     /* Power-climb upwards when needed */
@@ -831,7 +822,7 @@ pub fn borg_leave_level(st: &mut BorgState, mut bored: bool) -> bool {
                 && st.borg.tr(BI_MAXDEPTH) > 65
             {
                 note_with(st, b"# Returning to town (too deep: ", t, b")");
-                st.borg.goal.rising = true;
+                st.borg.goal.set_rising(true);
             } else {
                 note_with(st, b"# Climbing (too deep: ", t, b")");
                 g = -1;
@@ -845,14 +836,14 @@ pub fn borg_leave_level(st: &mut BorgState, mut bored: bool) -> bool {
                 None => Vec::new(), // Angband format("%s", NULL) is empty.
             };
             note_with(st, b"# returning to town to restock(too deep: ", &t, b")");
-            st.borg.goal.rising = true;
+            st.borg.goal.set_rising(true);
             need_restock = true;
         }
 
         /* I must return to collect stock from the house. */
         if t.windows(18).any(|w| w == b"Collect from house") {
-            borg_note(st, "# Returning to town to Collect stock.");
-            st.borg.goal.rising = true;
+            borg_note(&st.log, "# Returning to town to Collect stock.");
+            st.borg.goal.set_rising(true);
             need_restock = true;
         }
     }
@@ -863,8 +854,8 @@ pub fn borg_leave_level(st: &mut BorgState, mut bored: bool) -> bool {
         && st.borg.tr(BI_MAXDEPTH) > st.borg.tr(BI_CDEPTH) + 20
         && (st.borg.tr(BI_RECALL) >= 3 || st.borg.tr(BI_GOLD) > 2000)
     {
-        borg_note(st, "# returning to town to recall back down (too shallow)");
-        st.borg.goal.rising = true;
+        borg_note(&st.log, "# returning to town to recall back down (too shallow)");
+        st.borg.goal.set_rising(true);
     }
 
     /* Preserve the Borg's selling-pressure backstop with either policy.
@@ -873,26 +864,26 @@ pub fn borg_leave_level(st: &mut BorgState, mut bored: bool) -> bool {
         && st.borg.tr(BI_MAXCLEVEL) <= 25)
         && sellable_item_count >= 12
     {
-        borg_note(st, "# Going to town (Sell Stuff, Worshipping Gold).");
-        st.borg.goal.rising = true;
+        borg_note(&st.log, "# Going to town (Sell Stuff, Worshipping Gold).");
+        st.borg.goal.set_rising(true);
     }
 
     /* Return to town to sell stuff (use Recall) */
     if (bored && st.borg.tr(BI_MAXCLEVEL) >= 26) && sellable_item_count >= 12 {
-        borg_note(st, "# Going to town (Sell Stuff).");
-        st.borg.goal.rising = true;
+        borg_note(&st.log, "# Going to town (Sell Stuff).");
+        st.borg.goal.set_rising(true);
     }
 
     /* Return to town when level drained */
     if st.borg.tr(BI_ISFIXLEV) != 0 {
-        borg_note(st, "# Going to town (Fix Level).");
-        st.borg.goal.rising = true;
+        borg_note(&st.log, "# Going to town (Fix Level).");
+        st.borg.goal.set_rising(true);
     }
 
     /* Return to town to restore experience */
     if bored && st.borg.tr(BI_ISFIXEXP) != 0 && st.borg.tr(BI_CLEVEL) != 50 {
-        borg_note(st, "# Going to town (Fix Experience).");
-        st.borg.goal.rising = true;
+        borg_note(&st.log, "# Going to town (Fix Experience).");
+        st.borg.goal.set_rising(true);
     }
 
     /* return to town if it has been a while */
@@ -904,8 +895,8 @@ pub fn borg_leave_level(st: &mut BorgState, mut bored: bool) -> bool {
     {
         /* don't get bored when hunting uniques */
         if st.borg.tr(BI_MAXDEPTH) < 99 || st.borg.mon.unique == 0 {
-            borg_note(st, "# Going to town (I miss my home).");
-            st.borg.goal.rising = true;
+            borg_note(&st.log, "# Going to town (I miss my home).");
+            st.borg.goal.set_rising(true);
         }
     }
 
@@ -914,8 +905,8 @@ pub fn borg_leave_level(st: &mut BorgState, mut bored: bool) -> bool {
         && st.borg.tr(BI_CDEPTH) <= 12
         && borg_timer(st, st.borg.time.town) > 3500
     {
-        borg_note(st, "# Going to town (scumming check).");
-        st.borg.goal.rising = true;
+        borg_note(&st.log, "# Going to town (scumming check).");
+        st.borg.goal.set_rising(true);
     }
 
     /* Return to town to drop off some scumming stuff */
@@ -923,8 +914,8 @@ pub fn borg_leave_level(st: &mut BorgState, mut bored: bool) -> bool {
         && st.borg.tr(BI_PREP_BIG_FIGHT) != 0
         && (st.borg.tr(BI_AEZHEAL) >= 3 || st.borg.tr(BI_ALIFE) >= 1)
     {
-        borg_note(st, "# Going to town (Dropping off Potions).");
-        st.borg.goal.rising = true;
+        borg_note(&st.log, "# Going to town (Dropping off Potions).");
+        st.borg.goal.set_rising(true);
     }
 
     /* It is much safer to scum for items on 98
@@ -933,7 +924,7 @@ pub fn borg_leave_level(st: &mut BorgState, mut bored: bool) -> bool {
      */
     if st.borg.tr(BI_CDEPTH) == 99 && st.borg.tr(BI_SAURON_DEAD) != 0 && st.borg.ready_morgoth != 1
     {
-        borg_note(st, "# Returning to level 98 to scum for items.");
+        borg_note(&st.log, "# Returning to level 98 to scum for items.");
         g = -1;
     }
 
@@ -950,7 +941,7 @@ pub fn borg_leave_level(st: &mut BorgState, mut bored: bool) -> bool {
     /* Climb if deeper than I want to be */
     if g == 0 && st.borg.tr(BI_CDEPTH) > st.cfg(BORG_NO_DEEPER) {
         let n = st.cfg(BORG_NO_DEEPER);
-        borg_note(st, &format!("# Going up a bit (No Deeper than {n})."));
+        borg_note(&st.log, &format!("# Going up a bit (No Deeper than {n})."));
         g = -1;
     }
 
@@ -966,7 +957,7 @@ pub fn borg_leave_level(st: &mut BorgState, mut bored: bool) -> bool {
         && g < 0
         && st.borg.tr(BI_FOOD) > 1
     {
-        borg_note(st, "# Staying on level 1 to rotate shops.");
+        borg_note(&st.log, "# Staying on level 1 to rotate shops.");
         g = 0;
     }
 
@@ -976,14 +967,14 @@ pub fn borg_leave_level(st: &mut BorgState, mut bored: bool) -> bool {
         if st.borg.tr(BI_MAXDEPTH) < 99 || st.borg.mon.unique == 0 {
             /* Note */
             let t = i64::from(borg_timer(st, st.borg.time.level));
-            borg_note(st, &format!("# Spent too long ({t}) on level, leaving."));
+            borg_note(&st.log, &format!("# Spent too long ({t}) on level, leaving."));
 
             /* if we are trying not to go down, go up*/
             if try_not_to_descend {
                 g = -1;
             } else {
                 /* otherwise use random stairs */
-                g = if engine::randint0(100) < 50 { -1 } else { 1 };
+                g = if rng.randint0(100) < 50 { -1 } else { 1 };
             }
         }
     }
@@ -998,9 +989,9 @@ pub fn borg_leave_level(st: &mut BorgState, mut bored: bool) -> bool {
 
     /* Go Up */
     if g < 0 {
-        if !engine::player_opt(OPT_birth_force_descend) {
+        if !st.game.opt(OPT_birth_force_descend) {
             /* Take next stairs */
-            borg_note(st, "# Looking for up stairs.  Going up.");
+            borg_note(&st.log, "# Looking for up stairs.  Going up.");
             st.borg.stair_less = true;
         }
 
@@ -1012,23 +1003,23 @@ pub fn borg_leave_level(st: &mut BorgState, mut bored: bool) -> bool {
                 && st.borg.tr(BI_CDEPTH) >= 5
                 && borg_recall(st)
             {
-                borg_note(st, "# Recalling to town (goal rising)");
+                borg_note(&st.log, "# Recalling to town (goal rising)");
                 return true;
             }
 
             /* Recall if needing to Restock */
             if need_restock && st.borg.tr(BI_CDEPTH) >= 5 && borg_recall(st) {
-                borg_note(st, "# Recalling to town (need to restock)");
+                borg_note(&st.log, "# Recalling to town (need to restock)");
                 return true;
             }
         }
 
         /* Attempt to use stairs */
-        if borg_flow_stair_less(st, GOAL_BORE, false) {
-            borg_note(st, "# Going to stairs up. I'm bored.");
+        if borg_flow_stair_less(st, GOAL_BORE, false, rng) {
+            borg_note(&st.log, "# Going to stairs up. I'm bored.");
             return true;
         } else {
-            borg_note(st, "# Bored but unable to flow to up stairs.");
+            borg_note(&st.log, "# Bored but unable to flow to up stairs.");
         }
 
         /* Cannot find any stairs */
@@ -1037,13 +1028,13 @@ pub fn borg_leave_level(st: &mut BorgState, mut bored: bool) -> bool {
             && borg_timer(st, st.borg.time.level) >= 1000
             && borg_recall(st)
         {
-            borg_note(st, "# Recalling to town (no stairs)");
+            borg_note(&st.log, "# Recalling to town (no stairs)");
             return true;
         }
 
         /* No up stairs found. do down then back up */
         if st.stairs.less.num == 0 {
-            borg_note(st, "# no up stairs found, going down");
+            borg_note(&st.log, "# no up stairs found, going down");
             g = 1;
         }
     }
@@ -1054,7 +1045,7 @@ pub fn borg_leave_level(st: &mut BorgState, mut bored: bool) -> bool {
         st.borg.stair_more = true;
 
         /* Attempt to use those stairs */
-        if borg_flow_stair_more(st, GOAL_BORE, false, false) {
+        if borg_flow_stair_more(st, GOAL_BORE, false, false, rng) {
             return true;
         }
     }
@@ -1064,9 +1055,9 @@ pub fn borg_leave_level(st: &mut BorgState, mut bored: bool) -> bool {
 }
 
 /// The town part of `borg_leave_level` (C returns from it in every case).
-fn leave_town(st: &mut BorgState, bored: bool) -> bool {
+fn leave_town(st: &mut BorgState, bored: bool, rng: &mut dyn crate::rng::Draw) -> bool {
     /* Cancel rising */
-    st.borg.goal.rising = false;
+    st.borg.goal.set_rising(false);
 
     /* Wait until bored */
     if !bored {
@@ -1081,15 +1072,15 @@ fn leave_town(st: &mut BorgState, bored: bool) -> bool {
         && borg_restock(st, 100).is_some()
     {
         /* These pple must crawl down to 100, Sorry */
-        st.borg.goal.fleeing = true;
-        st.borg.goal.leaving = true;
+        st.borg.goal.set_fleeing(true);
+        st.borg.goal.set_leaving(true);
         st.borg.stair_more = true;
 
         /* Note */
-        borg_note(st, "# Borg must crawl to deep dungeon- no recall to 100.");
+        borg_note(&st.log, "# Borg must crawl to deep dungeon- no recall to 100.");
 
         /* Attempt to use those stairs */
-        return borg_flow_stair_more(st, GOAL_BORE, false, false);
+        return borg_flow_stair_more(st, GOAL_BORE, false, false, rng);
     }
 
     /* Recall into dungeon */
@@ -1100,7 +1091,7 @@ fn leave_town(st: &mut BorgState, bored: bool) -> bool {
         && borg_recall(st)
     {
         /* Note */
-        borg_note(st, "# Recalling into dungeon.");
+        borg_note(&st.log, "# Recalling into dungeon.");
 
         /* Give it a shot */
         return true;
@@ -1108,9 +1099,9 @@ fn leave_town(st: &mut BorgState, bored: bool) -> bool {
 
     /* note why we didn't recall. */
     if st.borg.tr(BI_MAXDEPTH) < recall_depth {
-        borg_note(st, "# Not deep enough to recall");
+        borg_note(&st.log, "# Not deep enough to recall");
     } else if st.borg.tr(BI_RECALL) <= 2 {
-        borg_note(st, "# Not enough recalls to recall");
+        borg_note(&st.log, "# Not enough recalls to recall");
     } else if prepared(st, st.borg.tr(BI_MAXDEPTH) * 6 / 10).is_some() {
         /* recall unless way out of our league */
         let t = match prepared(st, st.borg.tr(BI_MAXDEPTH)) {
@@ -1119,15 +1110,15 @@ fn leave_town(st: &mut BorgState, bored: bool) -> bool {
         };
         note_with(st, b"# Way too scary to recall down there!   ", &t, b"");
     } else {
-        borg_note(st, "# failed to recall when I wanted to");
+        borg_note(&st.log, "# failed to recall when I wanted to");
     }
-    st.borg.goal.fleeing = true;
-    st.borg.goal.leaving = true;
+    st.borg.goal.set_fleeing(true);
+    st.borg.goal.set_leaving(true);
 
     st.borg.stair_more = true;
 
     /* Attempt to use those stairs */
-    borg_flow_stair_more(st, GOAL_BORE, false, false)
+    borg_flow_stair_more(st, GOAL_BORE, false, false, rng)
 }
 
 /// Excavate an existing vault using ranged spells.
@@ -1156,12 +1147,12 @@ pub fn borg_excavate_vault(st: &mut BorgState, range: i32) -> bool {
 
     /* build the array -- Scan screen (a large terminal can show more than
      * the map) */
-    let (hgt, wid) = screen_hgt_wid();
+    let (hgt, wid) = screen_hgt_wid(&st.game);
     let (w_x, w_y) = (st.core.w_x, st.core.w_y);
     for y in w_y..(w_y + hgt).min(AUTO_MAX_Y) {
         for x in w_x..(w_x + wid).min(AUTO_MAX_X) {
             /* only bother with near ones */
-            if engine::distance(st.borg.c, loc { x, y }) > range {
+            if crate::knowledge::distance(st.borg.c, loc { x, y }) > range {
                 continue;
             }
 
@@ -1184,7 +1175,7 @@ pub fn borg_excavate_vault(st: &mut BorgState, range: i32) -> bool {
                 let (b_x, b_y) = (x + dx, y + dy);
 
                 /* Bounds check */
-                if !engine::square_in_bounds_fully(b_x, b_y) {
+                if !st.game.in_bounds_fully(b_x, b_y) {
                     continue;
                 }
 
@@ -1235,11 +1226,11 @@ pub fn borg_excavate_vault(st: &mut BorgState, range: i32) -> bool {
         if borg_spell(st, TURN_STONE_TO_MUD)
             || borg_activate_ring(st, sv_ring)
             || borg_activate_item(st, act)
-            || (engine::distance(st.borg.c, loc { x: tx, y: ty }) == 1
+            || (crate::knowledge::distance(st.borg.c, loc { x: tx, y: ty }) == 1
                 && borg_spell(st, SHATTER_STONE))
         {
-            borg_note(st, "# Excavation of vault");
-            borg_keypress(st, key(b'5'));
+            borg_note(&st.log, "# Excavation of vault");
+            borg_execute(st, Command::UseTarget);
 
             /* turn that wall into a floor grid.  If the spell failed and the
              * grid is visible, it will still look like a wall and the
@@ -1273,8 +1264,8 @@ pub fn borg_excavate_vault(st: &mut BorgState, range: i32) -> bool {
 }
 
 /// `(SCREEN_HGT, SCREEN_WID)`: the map panel in grids.
-fn screen_hgt_wid() -> (i32, i32) {
-    let t = engine::term_geometry();
+fn screen_hgt_wid(game: &crate::game_view::GameView) -> (i32, i32) {
+    let t = game.term();
     (
         (t.hgt - t.row_top_map - t.row_bottom_map) / t.tile_height,
         (t.wid - t.col_map - 1) / t.tile_width,

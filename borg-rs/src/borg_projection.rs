@@ -14,15 +14,16 @@
 //!    and not for profit purposes provided that this copyright and statement
 //!    are included in all such copies.  Other copyrights may also apply.
 
+use crate::borg_danger::Me;
 use crate::borg_cave::BorgGrid;
 use crate::borg_cave_util::{borg_cave_floor_bold, borg_cave_floor_grid};
-use crate::borg_io::{borg_keypress, borg_note, borg_note_bytes};
+use crate::borg_execute::{borg_execute, Command};
+use crate::borg_io::{borg_note, borg_note_bytes};
 use crate::borg_headers::borg_trait_h::{BI_CURHP, BI_MAXHP};
 use crate::headers::list_mon_race_flags_h::RF_PASS_WALL;
 use crate::headers::list_terrain_h::{FEAT_FLOOR, FEAT_GRANITE, FEAT_NONE, FEAT_PASS_RUBBLE};
 use crate::headers::z_type_h::loc;
 use crate::state::BorgState;
-use crate::engine;
 
 /// The module's globals.
 #[derive(Default)]
@@ -44,7 +45,7 @@ pub fn borg_los(st: &BorgState, y1: i32, x1: i32, y2: i32, x2: i32) -> bool {
         x1,
         y2,
         x2,
-        || engine::square_in_bounds_fully(x1, y1),
+        || st.game.in_bounds_fully(x1, y1),
         |y, x| borg_cave_floor_bold(st, y, x),
     )
 }
@@ -242,11 +243,11 @@ fn los_with(
 
 /// `z_info->max_range`
 fn max_range() -> i32 {
-    i32::from(engine::z_info().max_range)
+    i32::from(crate::knowledge::z_info().max_range)
 }
 
 /// `borg_fear_region[borg.c.y / 11][borg.c.x / 11] >= borg.avoidance / 20`
-fn fear_region_scary(st: &mut BorgState) -> bool {
+fn fear_region_scary(st: &BorgState) -> bool {
     let (cy, cx) = (st.borg.c.y, st.borg.c.x);
     i32::from(st.danger.fear_region[(cy / 11) as usize][(cx / 11) as usize]) >= i32::from(st.borg.avoidance) / 20
 }
@@ -255,7 +256,12 @@ fn fear_region_scary(st: &mut BorgState) -> bool {
 /// Assume that there is no monster in the way.
 /// HACK: We refuse to assume that unknown grids are floors
 /// Adapted from "projectable()" in "spells1.c".
-pub fn borg_projectable(st: &mut BorgState, y1: i32, x1: i32, y2: i32, x2: i32) -> bool {
+pub fn borg_projectable(st: &BorgState, y1: i32, x1: i32, y2: i32, x2: i32) -> bool {
+    borg_projectable_as(st, &Me::of(st), y1, x1, y2, x2)
+}
+
+/// `borg_projectable` reading the Borg's own records from `me` (Track O, O4).
+pub fn borg_projectable_as(st: &BorgState, me: &Me, y1: i32, x1: i32, y2: i32, x2: i32) -> bool {
     /* Start at the initial location */
     let mut y = y1;
     let mut x = x1;
@@ -266,9 +272,9 @@ pub fn borg_projectable(st: &mut BorgState, y1: i32, x1: i32, y2: i32, x2: i32) 
         /* Get the grid */
         let ag = *st.cave.grid(x, y);
 
-        if st.borg.tr(BI_CURHP) < st.borg.tr(BI_MAXHP) / 3
-            || st.borg.morgoth_position
-            || st.borg.mon.scary
+        if me.borg.tr(BI_CURHP) < me.borg.tr(BI_MAXHP) / 3
+            || me.borg.morgoth_position
+            || me.borg.mon.scary
         {
             /* Assume all unknown grids more than distance 20 from you
              * are walls--when I am wounded. This will make me more fearful
@@ -279,7 +285,7 @@ pub fn borg_projectable(st: &mut BorgState, y1: i32, x1: i32, y2: i32, x2: i32) 
             if dist > 20 && feat_is(&ag, FEAT_NONE) {
                 break;
             }
-        } else if st.borg.tr(BI_CURHP) < st.borg.tr(BI_MAXHP) / 2 {
+        } else if me.borg.tr(BI_CURHP) < me.borg.tr(BI_MAXHP) / 2 {
             /* Assume all unknow grids more than distance 10 from you
              * are walls--when I am wounded. This will make me more fearful
              * of the grids that are up to 9 spaces away.  I treat them as
@@ -412,7 +418,7 @@ pub fn borg_projectable_pure(st: &BorgState, y1: i32, x1: i32, y2: i32, x2: i32)
         }
 
         /* Stop at monsters (not the caster's own grid) */
-        if dist != 0 && ag.kill != 0 {
+        if (cfg!(feature = "vanilla-angband") || dist != 0) && ag.kill != 0 {
             break;
         }
 
@@ -640,7 +646,7 @@ pub fn borg_inc_motion(py: &mut i32, px: &mut i32, y1: i32, x1: i32, y2: i32, x2
 
 /// Helper to change the old y/x/y2/x2 to loc/loc (`borg_distance`).
 pub fn borg_distance(y: i32, x: i32, y2: i32, x2: i32) -> i32 {
-    engine::distance(loc { x, y }, loc { x: x2, y: y2 })
+    crate::knowledge::distance(loc { x, y }, loc { x: x2, y: y2 })
 }
 
 /// Target a location (`borg_target`). Can be used alone or at
@@ -659,69 +665,14 @@ pub fn borg_target(st: &mut BorgState, t: loc, require_monster: bool) -> bool {
         msg.extend_from_slice(
             format!(" who has {} Hit Points ({},{}).", kill.power, t.y, t.x).as_bytes(),
         );
-        borg_note_bytes(st, &msg);
+        borg_note_bytes(&st.log, &msg);
     } else {
-        borg_note(st, &format!("# Targeting location ({},{})", t.y, t.x));
+        borg_note(&st.log, &format!("# Targeting location ({},{})", t.y, t.x));
     }
 
-    /* Target mode */
-    borg_keypress(st, u32::from(b'*'));
-
-    /* Target a location */
-    borg_keypress(st, u32::from(b'p'));
-
-    /* Determine "path" */
-    let mut x1 = st.borg.c.x;
-    let mut y1 = st.borg.c.y;
-    let x2 = t.x;
-    let y2 = t.y;
-
-    /* Move to the location (diagonals) */
-    while y1 < y2 && x1 < x2 {
-        borg_keypress(st, u32::from(b'3'));
-        y1 += 1;
-        x1 += 1;
-    }
-    while y1 < y2 && x1 > x2 {
-        borg_keypress(st, u32::from(b'1'));
-        y1 += 1;
-        x1 -= 1;
-    }
-    while y1 > y2 && x1 < x2 {
-        borg_keypress(st, u32::from(b'9'));
-        y1 -= 1;
-        x1 += 1;
-    }
-    while y1 > y2 && x1 > x2 {
-        borg_keypress(st, u32::from(b'7'));
-        y1 -= 1;
-        x1 -= 1;
-    }
-
-    /* Move to the location */
-    while y1 < y2 {
-        borg_keypress(st, u32::from(b'2'));
-        y1 += 1;
-    }
-    while y1 > y2 {
-        borg_keypress(st, u32::from(b'8'));
-        y1 -= 1;
-    }
-    while x1 < x2 {
-        borg_keypress(st, u32::from(b'6'));
-        x1 += 1;
-    }
-    while x1 > x2 {
-        borg_keypress(st, u32::from(b'4'));
-        x1 -= 1;
-    }
-
-    if require_monster {
-        borg_keypress(st, u32::from(b'm'));
-    }
-
-    /* Select the target */
-    borg_keypress(st, u32::from(b'5'));
+    /* Target mode: walk the cursor from the Borg to the location */
+    let from = st.borg.c;
+    borg_execute(st, Command::Target { from, to: t, require_monster });
 
     /* Carry these variables to be used on reporting spell
      * pathway
@@ -747,7 +698,7 @@ pub fn borg_target_unknown_wall(st: &mut BorgState, y: i32, x: i32) -> bool {
     let mut y_hall = false;
     let mut x_hall = false;
 
-    borg_note(st, &format!("# Perhaps wall near targetted location ({},{})", y, x));
+    borg_note(&st.log, &format!("# Perhaps wall near targetted location ({},{})", y, x));
 
     /* Determine "path" */
     let (cy, cx) = (st.borg.c.y, st.borg.c.x);
@@ -797,9 +748,8 @@ pub fn borg_target_unknown_wall(st: &mut BorgState, y: i32, x: i32) -> bool {
         let kill_idx = st.cave.grid(n_x, n_y).kill;
         let kill = st.kills.kills[usize::from(kill_idx)];
 
-        if engine::race_flag_has(usize::from(kill.r_idx), RF_PASS_WALL) {
-            borg_note(
-                st,
+        if crate::knowledge::race_flag_has(usize::from(kill.r_idx), RF_PASS_WALL) {
+            borg_note(&st.log,
                 &format!(
                     "# Guessing wall ({},{}) under ghostly target ({},{})",
                     n_y, n_x, n_y, n_x
@@ -813,8 +763,7 @@ pub fn borg_target_unknown_wall(st: &mut BorgState, y: i32, x: i32) -> bool {
             && (n_y != st.borg.c.y || !y_hall)
             && (n_x != st.borg.c.x || !x_hall)
         {
-            borg_note(
-                st,
+            borg_note(&st.log,
                 &format!("# Guessing wall ({},{}) near target ({},{})", n_y, n_x, y, x),
             );
             st.cave.grid_mut(n_x, n_y).feat = FEAT_GRANITE as u8;
@@ -827,8 +776,7 @@ pub fn borg_target_unknown_wall(st: &mut BorgState, y: i32, x: i32) -> bool {
             /* end of the pathway */
             let (cy, cx) = (st.borg.c.y, st.borg.c.x);
             borg_inc_motion(&mut n_y, &mut n_x, y, x, cy, cx);
-            borg_note(
-                st,
+            borg_note(&st.log,
                 &format!("# Guessing wall ({},{}) near target ({},{})", n_y, n_x, y, x),
             );
             st.cave.grid_mut(n_x, n_y).feat = FEAT_GRANITE as u8;

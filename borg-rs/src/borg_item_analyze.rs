@@ -46,7 +46,7 @@ const DESC_SIZE: usize = 80;
 /// the stat bonus test reads the positive `OBJ_MOD_*` modifiers
 /// (better-borg-c milestone8 patch 0082).
 fn borg_object_value_known(iv: &ItemValState, item: &borg_item) -> i32 {
-    let k_ptr = engine::kind(item.kind as usize);
+    let k_ptr = crate::knowledge::kind(item.kind as usize);
 
     /* Worthless items */
     if k_ptr.cost == 0 {
@@ -288,7 +288,7 @@ fn borg_object_value_guess(item: &borg_item) -> i32 {
 fn borg_set_slays(item: &mut borg_item, o_slays: &[bool]) {
     for (i, &has) in o_slays.iter().enumerate() {
         if has {
-            let (race_flag, multiplier) = engine::slay_race_flag_multiplier(i);
+            let (race_flag, multiplier) = crate::knowledge::slay_race_flag_multiplier(i);
             item.slays[race_flag as usize] = multiplier;
         }
     }
@@ -340,14 +340,14 @@ fn borg_set_curses(item: &mut borg_item, powers: &[i32]) {
             if power < 100 {
                 item.uncursable = true;
             }
-            item.curses[borg_curse_index(engine::curse_name(i)) as usize] = true;
+            item.curses[borg_curse_index(crate::knowledge::curse_name(i)) as usize] = true;
         }
     }
 }
 
 /// Look for a negative flag on the object (`borg_item_has_negative_flag`).
 fn borg_item_has_negative_flag(item: &borg_item) -> bool {
-    let mut i = engine::flag_next(&item.flags, FLAG_START);
+    let mut i = crate::knowledge::flag_next(&item.flags, FLAG_START);
     while i != FLAG_END {
         /* Get the flag details */
         if let Some(power) = engine::obj_flag_power(i) {
@@ -355,7 +355,7 @@ fn borg_item_has_negative_flag(item: &borg_item) -> bool {
                 return true;
             }
         }
-        i = engine::flag_next(&item.flags, i + 1);
+        i = crate::knowledge::flag_next(&item.flags, i + 1);
     }
     false
 }
@@ -595,7 +595,7 @@ pub fn borg_item_analyze(
 /// (`borg_obj_has_effect`): `index` is the effect index, `subtype` its
 /// subtype (-1: any).
 pub fn borg_obj_has_effect(kind: u32, index: i32, subtype: i32) -> bool {
-    engine::kind_effects(kind as usize)
+    crate::knowledge::kind_effects(kind as usize)
         .into_iter()
         .any(|(i, s)| i32::from(i) == index && (s == subtype || subtype == -1))
 }
@@ -605,7 +605,7 @@ pub fn borg_obj_has_effect(kind: u32, index: i32, subtype: i32) -> bool {
 pub fn ego_kind_flags_have_random_power(kind_flags: &[u8]) -> bool {
     [KF_RAND_POWER, KF_RAND_SUSTAIN, KF_RAND_BASE_RES, KF_RAND_HI_RES, KF_RAND_RES_POWER]
         .into_iter()
-        .any(|f| engine::flag_has(kind_flags, f as i32))
+        .any(|f| crate::knowledge::flag_has(kind_flags, f as i32))
 }
 
 /// This checks if an item has a random power or sustain

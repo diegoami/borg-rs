@@ -25,7 +25,7 @@ use crate::borg_headers::borg_magic_h::GLYPH_OF_WARDING;
 use crate::headers::list_terrain_h::FEAT_FLOOR;
 use crate::headers::z_type_h::loc;
 use crate::state::BorgState;
-use crate::{borg_flow, borg_flow_misc, borg_io, borg_item_use, borg_magic, engine};
+use crate::{borg_flow, borg_flow_misc, borg_io, borg_item_use, borg_magic};
 
 /// `GOAL_MISC` (borg-flow.h): the goal of a miscellaneous flow.
 const GOAL_MISC: i32 = 3;
@@ -85,7 +85,7 @@ fn track_new_glyph(st: &mut BorgState) -> bool {
 
     /* Track the newly discovered glyph */
     if st.glyph.track.num < st.glyph.track.size {
-        borg_io::borg_note(st, "# Noting the creation of a glyph.");
+        borg_io::borg_note(&st.log, "# Noting the creation of a glyph.");
         let n = st.glyph.track.num as usize;
         st.glyph.track.x[n] = bx;
         st.glyph.track.y[n] = by;
@@ -117,14 +117,14 @@ fn track_new_glyph(st: &mut BorgState) -> bool {
 ///
 /// The 24 grids around a grid are taken in `borg_ddx_ddd`/`borg_ddy_ddd`
 /// order.
-pub fn borg_flow_glyph(st: &mut BorgState) -> bool {
+pub fn borg_flow_glyph(st: &mut BorgState, rng: &mut dyn crate::rng::Draw) -> bool {
     let mut b_x = st.borg.c.x;
     let mut b_y = st.borg.c.y;
     let mut b_v: i32 = -1;
 
     let center = loc { x: i32::from(st.glyph.center_x), y: i32::from(st.glyph.center_y) };
     if (st.glyph.center_y == 0 && st.glyph.center_x == 0)
-        || engine::distance(st.borg.c, center) >= 50
+        || crate::knowledge::distance(st.borg.c, center) >= 50
     {
         st.glyph.needs_new_sea = true;
     }
@@ -145,7 +145,7 @@ pub fn borg_flow_glyph(st: &mut BorgState) -> bool {
 
         /* Take note */
         let note = format!("# Glyph Creating at ({},{})", st.borg.c.x, st.borg.c.y);
-        borg_io::borg_note(st, &note);
+        borg_io::borg_note(&st.log, &note);
 
         /* Create the Glyph */
         let scroll = st.item_val.sv_scroll_rune_of_protection;
@@ -165,7 +165,7 @@ pub fn borg_flow_glyph(st: &mut BorgState) -> bool {
     // Reverse flow, not optimized: it starts at the borg's own grid (cost 0)
     // and an optimized spread stops before reaching any other grid
     // (better-borg-c milestone7 patch 0065, formerly local correction #345).
-    borg_flow_misc::borg_flow_reverse(st, 250, false, false, false, -1, false);
+    let map = borg_flow_misc::borg_flow_reverse(st, 250, false, false, false, -1, false);
 
     let needs_new_sea = st.glyph.needs_new_sea;
     let cx = i32::from(st.glyph.center_x);
@@ -183,7 +183,7 @@ pub fn borg_flow_glyph(st: &mut BorgState) -> bool {
             }
 
             /* Acquire the cost */
-            let cost = i32::from(st.flow.cost_at(y, x));
+            let cost = i32::from(map.cost_at(y, x));
 
             /* Skip grids that are really far away.  He probably
              * won't be able to safely get there
@@ -310,7 +310,7 @@ pub fn borg_flow_glyph(st: &mut BorgState) -> bool {
     }
 
     /* Clear the flow codes */
-    borg_flow::borg_flow_clear(st);
+    let mut map = borg_flow::borg_flow_clear(st);
 
     /* Nothing found */
     if b_v < 0 {
@@ -322,18 +322,18 @@ pub fn borg_flow_glyph(st: &mut BorgState) -> bool {
     st.glyph.glyph_y = b_y as u8;
 
     /* Enqueue the grid */
-    borg_flow::borg_flow_enqueue_grid(st, b_y, b_x);
+    borg_flow::borg_flow_enqueue_grid(st, &mut map, b_y, b_x);
 
     /* Spread the flow */
-    borg_flow::borg_flow_spread(st, 250, true, false, false, -1, false);
+    borg_flow::borg_flow_spread(st, &mut map, 250, true, false, false, -1, false);
 
     /* Attempt to Commit the flow */
-    if !borg_flow::borg_flow_commit(st, c"Glyph", GOAL_MISC) {
+    if !borg_flow::borg_flow_commit(st, &map, c"Glyph", GOAL_MISC) {
         return false;
     }
 
     /* Take one step */
-    if !borg_flow::borg_flow_old(st, GOAL_MISC) {
+    if !borg_flow::borg_flow_old(st, GOAL_MISC, rng) {
         return false;
     }
 

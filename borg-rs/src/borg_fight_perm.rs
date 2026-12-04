@@ -100,37 +100,9 @@ fn level_times_1000(st: &BorgState) -> i32 {
 
 /// Prayer to prepare for battle
 fn borg_perma_aux_bless(st: &mut BorgState) -> i32 {
-    let fail_allowed = fail_allowed(st, 15, 20, 25);
-
-    /* already blessed */
-    if st.borg.temp.bless {
+    let Some((_, ())) = borg_perma_aux_bless_score(st) else {
         return 0;
-    }
-
-    /* Cant when Blind */
-    if blind_or_confused(st) {
-        return 0;
-    }
-
-    /* XXX Dark */
-
-    if !borg_spell_okay_fail(st, BLESS, fail_allowed) {
-        return 0;
-    }
-
-    /* Obtain the cost of the spell */
-    let cost = borg_get_spell_power(st, BLESS);
-
-    /* If its cheap, go ahead */
-    if st.borg.tr(BI_CLEVEL) > 10 && too_costly(st, cost) {
-        return 0;
-    }
-
-    /* Simulation */
-    /* bless is a low priority */
-    if st.traits.simulate {
-        return 1;
-    }
+    };
 
     /* do it! */
     borg_spell(st, BLESS);
@@ -141,34 +113,45 @@ fn borg_perma_aux_bless(st: &mut BorgState) -> i32 {
     1
 }
 
-/// all resists FECAP
-fn borg_perma_aux_resist(st: &mut BorgState) -> i32 {
-    let fail_allowed = fail_allowed(st, 5, 10, 15);
+/// The score of `borg_perma_aux_bless` (Track O, O3): the donor's simulation of it,
+/// with the locals its act part reads. `None` where the donor returned 0.
+fn borg_perma_aux_bless_score(st: &BorgState) -> Option<(i32, ())> {
+    let fail_allowed = fail_allowed(st, 15, 20, 25);
 
-    let t = &st.borg.temp;
-    if i32::from(t.res_fire) + i32::from(t.res_acid) + i32::from(t.res_elec)
-        + i32::from(t.res_cold)
-        >= 3
-    {
-        return 0;
+    /* already blessed */
+    if st.borg.temp.bless {
+        return None;
     }
 
-    if !borg_spell_okay_fail(st, RESISTANCE, fail_allowed) {
-        return 0;
+    /* Cant when Blind */
+    if blind_or_confused(st) {
+        return None;
+    }
+
+    /* XXX Dark */
+
+    if !borg_spell_okay_fail(st, BLESS, fail_allowed) {
+        return None;
     }
 
     /* Obtain the cost of the spell */
-    let cost = borg_get_spell_power(st, RESISTANCE);
+    let cost = borg_get_spell_power(st, BLESS);
 
     /* If its cheap, go ahead */
-    if too_costly(st, cost) {
-        return 0;
+    if st.borg.tr(BI_CLEVEL) > 10 && too_costly(st, cost) {
+        return None;
     }
 
     /* Simulation */
-    if st.traits.simulate {
-        return 2;
-    }
+    /* bless is a low priority */
+    Some((1, ()))
+}
+
+/// all resists FECAP
+fn borg_perma_aux_resist(st: &mut BorgState) -> i32 {
+    let Some((_, (fail_allowed, ))) = borg_perma_aux_resist_score(st) else {
+        return 0;
+    };
 
     /* do it! */
     borg_spell_fail(st, RESISTANCE, fail_allowed);
@@ -180,34 +163,39 @@ fn borg_perma_aux_resist(st: &mut BorgState) -> i32 {
     2
 }
 
-/// all resists from the cloak
-fn borg_perma_aux_resist_colluin(st: &mut BorgState) -> i32 {
+/// The score of `borg_perma_aux_resist` (Track O, O3): the donor's simulation of it,
+/// with the locals its act part reads. `None` where the donor returned 0.
+fn borg_perma_aux_resist_score(st: &BorgState) -> Option<(i32, (i32, ))> {
+    let fail_allowed = fail_allowed(st, 5, 10, 15);
+
     let t = &st.borg.temp;
-    if i32::from(t.res_fire)
-        + i32::from(t.res_acid)
-        + i32::from(t.res_pois)
-        + i32::from(t.res_elec)
+    if i32::from(t.res_fire) + i32::from(t.res_acid) + i32::from(t.res_elec)
         + i32::from(t.res_cold)
         >= 3
     {
-        return 0;
+        return None;
     }
 
-    /* Only use it when Unique is close */
-    if st.borg.near.unique == 0 {
-        return 0;
+    if !borg_spell_okay_fail(st, RESISTANCE, fail_allowed) {
+        return None;
     }
 
-    if !borg_equips_item(st, st.act.resist_all, true)
-        && !borg_equips_item(st, st.act.rage_bless_resist, true)
-    {
-        return 0;
+    /* Obtain the cost of the spell */
+    let cost = borg_get_spell_power(st, RESISTANCE);
+
+    /* If its cheap, go ahead */
+    if too_costly(st, cost) {
+        return None;
     }
 
-    /* Simulation */
-    if st.traits.simulate {
-        return 2;
-    }
+    Some((2, (fail_allowed, )))
+}
+
+/// all resists from the cloak
+fn borg_perma_aux_resist_colluin(st: &mut BorgState) -> i32 {
+    let Some((_, ())) = borg_perma_aux_resist_colluin_score(st) else {
+        return 0;
+    };
 
     /* do it! */
     if borg_activate_item(st, st.act.resist_all)
@@ -221,30 +209,39 @@ fn borg_perma_aux_resist_colluin(st: &mut BorgState) -> i32 {
     2
 }
 
+/// The score of `borg_perma_aux_resist_colluin` (Track O, O3): the donor's simulation of it,
+/// with the locals its act part reads. `None` where the donor returned 0.
+fn borg_perma_aux_resist_colluin_score(st: &BorgState) -> Option<(i32, ())> {
+    let t = &st.borg.temp;
+    if i32::from(t.res_fire)
+        + i32::from(t.res_acid)
+        + i32::from(t.res_pois)
+        + i32::from(t.res_elec)
+        + i32::from(t.res_cold)
+        >= 3
+    {
+        return None;
+    }
+
+    /* Only use it when Unique is close */
+    if st.borg.near.unique == 0 {
+        return None;
+    }
+
+    if !borg_equips_item(st, st.act.resist_all, true)
+        && !borg_equips_item(st, st.act.rage_bless_resist, true)
+    {
+        return None;
+    }
+
+    Some((2, ()))
+}
+
 /// resists--- Only bother if a Unique is on the level.
 fn borg_perma_aux_resist_p(st: &mut BorgState) -> i32 {
-    let fail_allowed = fail_allowed(st, 5, 10, 15);
-
-    if st.borg.temp.res_pois || st.borg.mon.unique == 0 {
+    let Some((_, (fail_allowed, ))) = borg_perma_aux_resist_p_score(st) else {
         return 0;
-    }
-
-    if !borg_spell_okay_fail(st, RESIST_POISON, fail_allowed) {
-        return 0;
-    }
-
-    /* Obtain the cost of the spell */
-    let cost = borg_get_spell_power(st, RESIST_POISON);
-
-    /* If its cheap, go ahead */
-    if cost >= st.borg.tr(BI_CURSP) / 20 {
-        return 0;
-    }
-
-    /* Simulation */
-    if st.traits.simulate {
-        return 1;
-    }
+    };
 
     /* do it! */
     if borg_spell_fail(st, RESIST_POISON, fail_allowed) {
@@ -259,32 +256,35 @@ fn borg_perma_aux_resist_p(st: &mut BorgState) -> i32 {
     0
 }
 
-/// Speed to prepare for battle
-fn borg_perma_aux_speed(st: &mut BorgState) -> i32 {
-    let fail_allowed = fail_allowed(st, 7, 10, 15);
+/// The score of `borg_perma_aux_resist_p` (Track O, O3): the donor's simulation of it,
+/// with the locals its act part reads. `None` where the donor returned 0.
+fn borg_perma_aux_resist_p_score(st: &BorgState) -> Option<(i32, (i32, ))> {
+    let fail_allowed = fail_allowed(st, 5, 10, 15);
 
-    /* already fast */
-    if st.borg.temp.fast {
-        return 0;
+    if st.borg.temp.res_pois || st.borg.mon.unique == 0 {
+        return None;
     }
 
-    /* only cast defense spells if fail rate is not too high */
-    if !borg_spell_okay_fail(st, HASTE_SELF, fail_allowed) {
-        return 0;
+    if !borg_spell_okay_fail(st, RESIST_POISON, fail_allowed) {
+        return None;
     }
 
     /* Obtain the cost of the spell */
-    let cost = borg_get_spell_power(st, HASTE_SELF);
+    let cost = borg_get_spell_power(st, RESIST_POISON);
 
     /* If its cheap, go ahead */
-    if too_costly(st, cost) {
-        return 0;
+    if cost >= st.borg.tr(BI_CURSP) / 20 {
+        return None;
     }
 
-    /* Simulation */
-    if st.traits.simulate {
-        return 5;
-    }
+    Some((1, (fail_allowed, )))
+}
+
+/// Speed to prepare for battle
+fn borg_perma_aux_speed(st: &mut BorgState) -> i32 {
+    let Some((_, (fail_allowed, ))) = borg_perma_aux_speed_score(st) else {
+        return 0;
+    };
 
     /* do it! */
     if borg_spell_fail(st, HASTE_SELF, fail_allowed) {
@@ -297,31 +297,37 @@ fn borg_perma_aux_speed(st: &mut BorgState) -> i32 {
     0
 }
 
-/// PFE to prepare for battle
-fn borg_perma_aux_prot_evil(st: &mut BorgState) -> i32 {
-    /* if already protected */
-    if st.borg.temp.prot_from_evil {
-        return 0;
+/// The score of `borg_perma_aux_speed` (Track O, O3): the donor's simulation of it,
+/// with the locals its act part reads. `None` where the donor returned 0.
+fn borg_perma_aux_speed_score(st: &BorgState) -> Option<(i32, (i32, ))> {
+    let fail_allowed = fail_allowed(st, 7, 10, 15);
+
+    /* already fast */
+    if st.borg.temp.fast {
+        return None;
     }
 
-    let fail_allowed = fail_allowed(st, 5, 10, 15);
-
-    if !borg_spell_okay_fail(st, PROTECTION_FROM_EVIL, fail_allowed) {
-        return 0;
+    /* only cast defense spells if fail rate is not too high */
+    if !borg_spell_okay_fail(st, HASTE_SELF, fail_allowed) {
+        return None;
     }
 
     /* Obtain the cost of the spell */
-    let cost = borg_get_spell_power(st, PROTECTION_FROM_EVIL);
+    let cost = borg_get_spell_power(st, HASTE_SELF);
 
     /* If its cheap, go ahead */
     if too_costly(st, cost) {
-        return 0;
+        return None;
     }
 
-    /* Simulation */
-    if st.traits.simulate {
-        return 3;
-    }
+    Some((5, (fail_allowed, )))
+}
+
+/// PFE to prepare for battle
+fn borg_perma_aux_prot_evil(st: &mut BorgState) -> i32 {
+    let Some((_, (fail_allowed, ))) = borg_perma_aux_prot_evil_score(st) else {
+        return 0;
+    };
 
     /* do it! */
     if borg_spell_fail(st, PROTECTION_FROM_EVIL, fail_allowed) {
@@ -336,37 +342,36 @@ fn borg_perma_aux_prot_evil(st: &mut BorgState) -> i32 {
     0
 }
 
-/// Mana Channel to prepare for battle
-fn borg_perma_aux_fastcast(st: &mut BorgState) -> i32 {
+/// The score of `borg_perma_aux_prot_evil` (Track O, O3): the donor's simulation of it,
+/// with the locals its act part reads. `None` where the donor returned 0.
+fn borg_perma_aux_prot_evil_score(st: &BorgState) -> Option<(i32, (i32, ))> {
+    /* if already protected */
+    if st.borg.temp.prot_from_evil {
+        return None;
+    }
+
     let fail_allowed = fail_allowed(st, 5, 10, 15);
 
-    /* already fast */
-    if st.borg.temp.fastcast {
-        return 0;
-    }
-
-    /* Cant when Blind */
-    if blind_or_confused(st) {
-        return 0;
-    }
-
-    if !borg_spell_okay_fail(st, MANA_CHANNEL, fail_allowed) {
-        return 0;
+    if !borg_spell_okay_fail(st, PROTECTION_FROM_EVIL, fail_allowed) {
+        return None;
     }
 
     /* Obtain the cost of the spell */
-    let cost = borg_get_spell_power(st, MANA_CHANNEL);
+    let cost = borg_get_spell_power(st, PROTECTION_FROM_EVIL);
 
     /* If its cheap, go ahead */
     if too_costly(st, cost) {
-        return 0;
+        return None;
     }
 
-    /* Simulation */
-    /* fastcast is a low priority */
-    if st.traits.simulate {
-        return 5;
-    }
+    Some((3, (fail_allowed, )))
+}
+
+/// Mana Channel to prepare for battle
+fn borg_perma_aux_fastcast(st: &mut BorgState) -> i32 {
+    let Some((_, ())) = borg_perma_aux_fastcast_score(st) else {
+        return 0;
+    };
 
     /* do it! */
     if borg_spell(st, MANA_CHANNEL) {
@@ -378,44 +383,43 @@ fn borg_perma_aux_fastcast(st: &mut BorgState) -> i32 {
     0
 }
 
-/// Hero to prepare for battle
-fn borg_perma_aux_hero(st: &mut BorgState) -> i32 {
+/// The score of `borg_perma_aux_fastcast` (Track O, O3): the donor's simulation of it,
+/// with the locals its act part reads. `None` where the donor returned 0.
+fn borg_perma_aux_fastcast_score(st: &BorgState) -> Option<(i32, ())> {
     let fail_allowed = fail_allowed(st, 5, 10, 15);
 
-    /* already heroism */
-    if st.borg.temp.hero {
-        return 0;
+    /* already fast */
+    if st.borg.temp.fastcast {
+        return None;
     }
 
-    /* Can't when Blind */
+    /* Cant when Blind */
     if blind_or_confused(st) {
-        return 0;
+        return None;
     }
 
-    /* Heroism part of the Heroism spell doesn't kick in till later */
-    if st.borg.tr(BI_CLEVEL) <= borg_heroism_level(st) {
-        return 0;
-    }
-
-    /* XXX Dark */
-
-    if !borg_spell_okay_fail(st, HEROISM, fail_allowed) {
-        return 0;
+    if !borg_spell_okay_fail(st, MANA_CHANNEL, fail_allowed) {
+        return None;
     }
 
     /* Obtain the cost of the spell */
-    let cost = borg_get_spell_power(st, HEROISM);
+    let cost = borg_get_spell_power(st, MANA_CHANNEL);
 
     /* If its cheap, go ahead */
     if too_costly(st, cost) {
-        return 0;
+        return None;
     }
 
     /* Simulation */
-    /* hero is a low priority */
-    if st.traits.simulate {
-        return 1;
-    }
+    /* fastcast is a low priority */
+    Some((5, ()))
+}
+
+/// Hero to prepare for battle
+fn borg_perma_aux_hero(st: &mut BorgState) -> i32 {
+    let Some((_, ())) = borg_perma_aux_hero_score(st) else {
+        return 0;
+    };
 
     /* do it! */
     if borg_spell(st, HEROISM) {
@@ -427,44 +431,53 @@ fn borg_perma_aux_hero(st: &mut BorgState) -> i32 {
     0
 }
 
+/// The score of `borg_perma_aux_hero` (Track O, O3): the donor's simulation of it,
+/// with the locals its act part reads. `None` where the donor returned 0.
+fn borg_perma_aux_hero_score(st: &BorgState) -> Option<(i32, ())> {
+    let fail_allowed = fail_allowed(st, 5, 10, 15);
+
+    /* already heroism */
+    if st.borg.temp.hero {
+        return None;
+    }
+
+    /* Can't when Blind */
+    if blind_or_confused(st) {
+        return None;
+    }
+
+    /* Heroism part of the Heroism spell doesn't kick in till later */
+    if st.borg.tr(BI_CLEVEL) <= borg_heroism_level(st) {
+        return None;
+    }
+
+    /* XXX Dark */
+
+    if !borg_spell_okay_fail(st, HEROISM, fail_allowed) {
+        return None;
+    }
+
+    /* Obtain the cost of the spell */
+    let cost = borg_get_spell_power(st, HEROISM);
+
+    /* If its cheap, go ahead */
+    if too_costly(st, cost) {
+        return None;
+    }
+
+    /* Simulation */
+    /* hero is a low priority */
+    Some((1, ()))
+}
+
 /// Rapid Regen to prepare for battle
 ///
 /// C bug (kept): there is no simulation check, so the spell is cast while
 /// `borg_perma_spell` is only simulating (see docs/c-bugs.md).
 fn borg_perma_aux_regen(st: &mut BorgState) -> i32 {
-    let fail_allowed = fail_allowed(st, 5, 10, 15);
-
-    /* already regenerating */
-    if st.borg.temp.regen {
+    let Some((_, ())) = borg_perma_aux_regen_score(st) else {
         return 0;
-    }
-
-    /* Cant when screwed */
-    if blind_or_confused(st) || st.borg.tr(BI_ISFORGET) != 0 {
-        return 0;
-    }
-
-    /* don't bother if not much to regenerate */
-    if st.borg.tr(BI_MAXHP) < 100 {
-        return 0;
-    }
-
-    if !borg_spell_okay_fail(st, RAPID_REGENERATION, fail_allowed) {
-        return 0;
-    }
-
-    /* Obtain the cost of the spell */
-    let cost = borg_get_spell_power(st, RAPID_REGENERATION);
-
-    /* If its cheap, go ahead */
-    if too_costly(st, cost) {
-        return 0;
-    }
-
-    /* Simulation */
-    if st.traits.simulate {
-        return 1;
-    }
+    };
 
     /* do it! */
     if borg_spell(st, RAPID_REGENERATION) {
@@ -476,37 +489,46 @@ fn borg_perma_aux_regen(st: &mut BorgState) -> i32 {
     0
 }
 
-/// Smite evil to prepare for battle
-fn borg_perma_aux_smite_evil(st: &mut BorgState) -> i32 {
+/// The score of `borg_perma_aux_regen` (Track O, O3): the donor's simulation of it,
+/// with the locals its act part reads. `None` where the donor returned 0.
+fn borg_perma_aux_regen_score(st: &BorgState) -> Option<(i32, ())> {
     let fail_allowed = fail_allowed(st, 5, 10, 15);
 
-    /* already smiting */
-    if st.borg.temp.smite_evil || st.borg.tr(BI_WS_EVIL) != 0 {
-        return 0;
+    /* already regenerating */
+    if st.borg.temp.regen {
+        return None;
     }
 
-    /* Cant when Blind */
-    if blind_or_confused(st) {
-        return 0;
+    /* Cant when screwed */
+    if blind_or_confused(st) || st.borg.tr(BI_ISFORGET) != 0 {
+        return None;
     }
 
-    if !borg_spell_okay_fail(st, SMITE_EVIL, fail_allowed) {
-        return 0;
+    /* don't bother if not much to regenerate */
+    if st.borg.tr(BI_MAXHP) < 100 {
+        return None;
+    }
+
+    if !borg_spell_okay_fail(st, RAPID_REGENERATION, fail_allowed) {
+        return None;
     }
 
     /* Obtain the cost of the spell */
-    let cost = borg_get_spell_power(st, SMITE_EVIL);
+    let cost = borg_get_spell_power(st, RAPID_REGENERATION);
 
     /* If its cheap, go ahead */
     if too_costly(st, cost) {
-        return 0;
+        return None;
     }
 
-    /* Simulation */
-    /* smite evil is a low priority */
-    if st.traits.simulate {
-        return 3;
-    }
+    Some((1, ()))
+}
+
+/// Smite evil to prepare for battle
+fn borg_perma_aux_smite_evil(st: &mut BorgState) -> i32 {
+    let Some((_, ())) = borg_perma_aux_smite_evil_score(st) else {
+        return 0;
+    };
 
     /* do it! */
     if borg_spell(st, SMITE_EVIL) {
@@ -518,31 +540,45 @@ fn borg_perma_aux_smite_evil(st: &mut BorgState) -> i32 {
     0
 }
 
-/// Poison your weapon to prepare for battle
-///
-/// C bug (kept): the cost is that of Smite Evil, not Venom.
-fn borg_perma_aux_venom(st: &mut BorgState) -> i32 {
+/// The score of `borg_perma_aux_smite_evil` (Track O, O3): the donor's simulation of it,
+/// with the locals its act part reads. `None` where the donor returned 0.
+fn borg_perma_aux_smite_evil_score(st: &BorgState) -> Option<(i32, ())> {
     let fail_allowed = fail_allowed(st, 5, 10, 15);
 
     /* already smiting */
-    if st.borg.temp.venom || st.borg.tr(BI_WB_POIS) != 0 {
-        return 0;
+    if st.borg.temp.smite_evil || st.borg.tr(BI_WS_EVIL) != 0 {
+        return None;
     }
 
     /* Cant when Blind */
     if blind_or_confused(st) {
-        return 0;
+        return None;
     }
 
-    if !borg_spell_okay_fail(st, VENOM, fail_allowed) {
-        return 0;
+    if !borg_spell_okay_fail(st, SMITE_EVIL, fail_allowed) {
+        return None;
+    }
+
+    /* Obtain the cost of the spell */
+    let cost = borg_get_spell_power(st, SMITE_EVIL);
+
+    /* If its cheap, go ahead */
+    if too_costly(st, cost) {
+        return None;
     }
 
     /* Simulation */
     /* smite evil is a low priority */
-    if st.traits.simulate {
-        return 3;
-    }
+    Some((3, ()))
+}
+
+/// Poison your weapon to prepare for battle
+///
+/// C bug (kept): the cost is that of Smite Evil, not Venom.
+fn borg_perma_aux_venom(st: &mut BorgState) -> i32 {
+    let Some((_, ())) = borg_perma_aux_venom_score(st) else {
+        return 0;
+    };
 
     /* do it! */
     if borg_spell(st, VENOM) {
@@ -554,37 +590,35 @@ fn borg_perma_aux_venom(st: &mut BorgState) -> i32 {
     0
 }
 
-/// Berserk to prepare for battle
-fn borg_perma_aux_berserk(st: &mut BorgState) -> i32 {
+/// The score of `borg_perma_aux_venom` (Track O, O3): the donor's simulation of it,
+/// with the locals its act part reads. `None` where the donor returned 0.
+fn borg_perma_aux_venom_score(st: &BorgState) -> Option<(i32, ())> {
     let fail_allowed = fail_allowed(st, 5, 10, 15);
 
-    /* already blessed */
-    if st.borg.temp.berserk {
-        return 0;
+    /* already smiting */
+    if st.borg.temp.venom || st.borg.tr(BI_WB_POIS) != 0 {
+        return None;
     }
 
     /* Cant when Blind */
     if blind_or_confused(st) {
-        return 0;
+        return None;
     }
 
-    if !borg_spell_okay_fail(st, BERSERK_STRENGTH, fail_allowed) {
-        return 0;
-    }
-
-    /* Obtain the cost of the spell */
-    let cost = borg_get_spell_power(st, BERSERK_STRENGTH);
-
-    /* If its cheap, go ahead */
-    if too_costly(st, cost) {
-        return 0;
+    if !borg_spell_okay_fail(st, VENOM, fail_allowed) {
+        return None;
     }
 
     /* Simulation */
-    /* Berserk is a low priority */
-    if st.traits.simulate {
-        return 2;
-    }
+    /* smite evil is a low priority */
+    Some((3, ()))
+}
+
+/// Berserk to prepare for battle
+fn borg_perma_aux_berserk(st: &mut BorgState) -> i32 {
+    let Some((_, ())) = borg_perma_aux_berserk_score(st) else {
+        return 0;
+    };
 
     /* do it! */
     if borg_spell(st, BERSERK_STRENGTH) {
@@ -596,28 +630,43 @@ fn borg_perma_aux_berserk(st: &mut BorgState) -> i32 {
     0
 }
 
-/// Berserk to prepare for battle
-fn borg_perma_aux_berserk_potion(st: &mut BorgState) -> i32 {
-    /* Saver the potions */
-    if st.borg.near.unique == 0 {
-        return 0;
-    }
+/// The score of `borg_perma_aux_berserk` (Track O, O3): the donor's simulation of it,
+/// with the locals its act part reads. `None` where the donor returned 0.
+fn borg_perma_aux_berserk_score(st: &BorgState) -> Option<(i32, ())> {
+    let fail_allowed = fail_allowed(st, 5, 10, 15);
 
     /* already blessed */
-    if st.borg.temp.hero || st.borg.temp.berserk {
-        return 0;
+    if st.borg.temp.berserk {
+        return None;
     }
 
-    /* do I have any? */
-    if -1 == borg_slot(st, TV_POTION as i32, st.item_val.sv_potion_berserk) {
-        return 0;
+    /* Cant when Blind */
+    if blind_or_confused(st) {
+        return None;
+    }
+
+    if !borg_spell_okay_fail(st, BERSERK_STRENGTH, fail_allowed) {
+        return None;
+    }
+
+    /* Obtain the cost of the spell */
+    let cost = borg_get_spell_power(st, BERSERK_STRENGTH);
+
+    /* If its cheap, go ahead */
+    if too_costly(st, cost) {
+        return None;
     }
 
     /* Simulation */
     /* Berserk is a low priority */
-    if st.traits.simulate {
-        return 2;
-    }
+    Some((2, ()))
+}
+
+/// Berserk to prepare for battle
+fn borg_perma_aux_berserk_potion(st: &mut BorgState) -> i32 {
+    let Some((_, ())) = borg_perma_aux_berserk_potion_score(st) else {
+        return 0;
+    };
 
     /* do it! */
     if borg_quaff_potion(st, st.item_val.sv_potion_berserk) {
@@ -627,31 +676,35 @@ fn borg_perma_aux_berserk_potion(st: &mut BorgState) -> i32 {
     0
 }
 
+/// The score of `borg_perma_aux_berserk_potion` (Track O, O3): the donor's simulation of it,
+/// with the locals its act part reads. `None` where the donor returned 0.
+fn borg_perma_aux_berserk_potion_score(st: &BorgState) -> Option<(i32, ())> {
+    /* Saver the potions */
+    if st.borg.near.unique == 0 {
+        return None;
+    }
+
+    /* already blessed */
+    if st.borg.temp.hero || st.borg.temp.berserk {
+        return None;
+    }
+
+    /* do I have any? */
+    if -1 == borg_slot(st, TV_POTION as i32, st.item_val.sv_potion_berserk) {
+        return None;
+    }
+
+    /* Simulation */
+    /* Berserk is a low priority */
+    Some((2, ()))
+}
+
 /// Detect Inviso/Monsters
 /// Casts detect invis.
 fn borg_perma_aux_see_inv(st: &mut BorgState) -> i32 {
-    let fail_allowed = 25;
-
-    /* no need */
-    if blind_or_confused(st) || st.borg.tr(BI_SINV) != 0 || st.borg.see_inv != 0 {
+    let Some((_, (fail_allowed, ))) = borg_perma_aux_see_inv_score(st) else {
         return 0;
-    }
-
-    /* Do I have anything that will work? */
-    if !borg_spell_okay_fail(st, SENSE_INVISIBLE, fail_allowed) {
-        return 0;
-    }
-
-    /* Darkness */
-    let info = st.cave.grid(st.borg.c.x, st.borg.c.y).info;
-    if info & BORG_GLOW == 0 && st.borg.tr(BI_LIGHT) == 0 {
-        return 0;
-    }
-
-    /* No real value known, but lets cast it to find the bad guys. */
-    if st.traits.simulate {
-        return 10;
-    }
+    };
 
     /* long time */
     if borg_spell_fail(st, SENSE_INVISIBLE, fail_allowed) {
@@ -662,6 +715,31 @@ fn borg_perma_aux_see_inv(st: &mut BorgState) -> i32 {
 
     /* ah crap, I guess I won't be able to see them */
     0
+}
+
+/// The score of `borg_perma_aux_see_inv` (Track O, O3): the donor's simulation of it,
+/// with the locals its act part reads. `None` where the donor returned 0.
+fn borg_perma_aux_see_inv_score(st: &BorgState) -> Option<(i32, (i32, ))> {
+    let fail_allowed = 25;
+
+    /* no need */
+    if blind_or_confused(st) || st.borg.tr(BI_SINV) != 0 || st.borg.see_inv != 0 {
+        return None;
+    }
+
+    /* Do I have anything that will work? */
+    if !borg_spell_okay_fail(st, SENSE_INVISIBLE, fail_allowed) {
+        return None;
+    }
+
+    /* Darkness */
+    let info = st.cave.grid(st.borg.c.x, st.borg.c.y).info;
+    if info & BORG_GLOW == 0 && st.borg.tr(BI_LIGHT) == 0 {
+        return None;
+    }
+
+    /* No real value known, but lets cast it to find the bad guys. */
+    Some((10, (fail_allowed, )))
 }
 
 /// Simulate/Apply the optimal result of using the given "type" of set-up
@@ -689,12 +767,40 @@ fn borg_perma_aux(st: &mut BorgState, what: i32) -> i32 {
     }
 }
 
+/// The score of a perma-spell setup move (Track O, O3): 0 when it cannot
+/// or should not be done.
+fn borg_perma_aux_score(st: &BorgState, what: i32) -> i32 {
+    /* Analyze */
+    match what {
+        BP_SPEED => borg_perma_aux_speed_score(st).map_or(0, |(value, _)| value),
+        BP_PROT_FROM_EVIL => borg_perma_aux_prot_evil_score(st).map_or(0, |(value, _)| value),
+        BP_RESIST_ALL => borg_perma_aux_resist_score(st).map_or(0, |(value, _)| value),
+        BP_RESIST_ALL_COLLUIN => borg_perma_aux_resist_colluin_score(st).map_or(0, |(value, _)| value),
+        BP_RESIST_P => borg_perma_aux_resist_p_score(st).map_or(0, |(value, _)| value),
+        BP_BLESS => borg_perma_aux_bless_score(st).map_or(0, |(value, _)| value),
+        BP_FASTCAST => borg_perma_aux_fastcast_score(st).map_or(0, |(value, _)| value),
+        BP_HERO => borg_perma_aux_hero_score(st).map_or(0, |(value, _)| value),
+        BP_BERSERK => borg_perma_aux_berserk_score(st).map_or(0, |(value, _)| value),
+        BP_BERSERK_POTION => borg_perma_aux_berserk_potion_score(st).map_or(0, |(value, _)| value),
+        BP_SMITE_EVIL => borg_perma_aux_smite_evil_score(st).map_or(0, |(value, _)| value),
+        BP_VENOM => borg_perma_aux_venom_score(st).map_or(0, |(value, _)| value),
+        BP_REGEN => borg_perma_aux_regen_score(st).map_or(0, |(value, _)| value),
+        /* return (borg_perma_aux_glyph()); Tends to use too much mana doing
+         * this */
+        BP_GLYPH => 0,
+        BP_SEE_INV => borg_perma_aux_see_inv_score(st).map_or(0, |(value, _)| value),
+        _ => 0,
+    }
+}
+
 /// Walk around with certain spells on if you can afford to do so.
 pub fn borg_perma_spell(st: &mut BorgState) -> bool {
     let mut b_n = 0;
     let mut b_g = -1;
 
-    /* Simulate */
+    /* Simulate. The aux functions no longer read this; the flag is kept
+     * for borg_has_distance_attack, which reads the value the last fight
+     * decision left (a donor defect, kept). */
     st.traits.simulate = true;
 
     /* Not in town */
@@ -719,8 +825,8 @@ pub fn borg_perma_spell(st: &mut BorgState) -> bool {
 
     /* Analyze the possible setup moves */
     for g in 0..BP_MAX {
-        /* Simulate */
-        let n = borg_perma_aux(st, g);
+        /* Score */
+        let n = borg_perma_aux_score(st, g);
 
         /* Track "best" move */
         if n <= b_n {
@@ -738,7 +844,7 @@ pub fn borg_perma_spell(st: &mut BorgState) -> bool {
     }
 
     /* Note */
-    borg_note(st, &format!("# Performing perma-spell type {b_g} with value {b_n}"));
+    borg_note(&st.log, &format!("# Performing perma-spell type {b_g} with value {b_n}"));
 
     /* Instantiate */
     st.traits.simulate = false;

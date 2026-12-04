@@ -5,14 +5,17 @@ use super::*;
 #[derive(Copy, Clone)]
 #[repr(C)]
 pub struct player_options {
-    pub opt: [bool; 47],
+    pub opt: [bool; OPT_MAX as usize],
     pub hitpoint_warn: uint8_t,
     pub lazymove_delay: uint8_t,
     pub delay_factor: uint8_t,
     pub name_suffix: uint8_t,
 }
 pub type C2RustUnnamedH_21 = ::core::ffi::c_uint;
+#[cfg(not(feature = "vanilla-angband"))]
 pub const OPT_MAX: C2RustUnnamedH_21 = 47;
+#[cfg(feature = "vanilla-angband")]
+pub const OPT_MAX: C2RustUnnamedH_21 = 46;
 extern "C" {
     pub static mut screensaver: bool;
 }

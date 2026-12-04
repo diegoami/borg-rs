@@ -32,6 +32,8 @@ harness/diff --suite smoke harness/out/c/smoke harness/out/rust/smoke
 
 ## Development and parity tracks
 
+[LINEAGE.md](LINEAGE.md) maps every milestone tag to its C Borg and engine, the two builds of one source (patched and vanilla) and the track donors.
+
 | Track | What to compare | Recorded scope |
 | --- | --- | --- |
 | Patched C parity | Rust and the pinned patched C Borg with the same engine, data and settings | The [v16R carry](adoption/c-v16r/README.md) imports Angband `c14fa18b0`. The [receipt](validation/2026-11-29-c-v16r/README.md) records matching keys, messages and state in 72 smoke, full and options runs. |

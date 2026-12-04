@@ -149,7 +149,7 @@ fn borg_cmd_target(st: &mut BorgState) -> bool {
         let (ok, c) = engine::get_com(st, c"Use current target? (y/n) ");
         cmd = c;
         if !ok {
-            borg_note(st, "command aborted");
+            borg_note(&st.log, "command aborted");
             return false;
         }
     }
@@ -158,13 +158,13 @@ fn borg_cmd_target(st: &mut BorgState) -> bool {
         // Get a command (or Cancel). This forces an extra keypress to
         // start looking around, which lets the message be printed.
         if !engine::get_com_ex(st, c"Select grid location (t to target): ") {
-            borg_note(st, "targeting aborted");
+            borg_note(&st.log, "targeting aborted");
             return false;
         }
 
         let (cx, cy) = (st.borg.c.x, st.borg.c.y);
         if !engine::target_set_interactive(st, TARGET_LOOK, cx, cy, true) {
-            borg_note(st, "targeting aborted");
+            borg_note(&st.log, "targeting aborted");
             return false;
         }
     }
@@ -235,12 +235,12 @@ fn borg_cmd_start(st: &mut BorgState) {
     st.core.step = 0;
 
     if engine::player_lazymove_delay() != 0 {
-        borg_note(st, "# Turning off lazy movement controls");
+        borg_note(&st.log, "# Turning off lazy movement controls");
         engine::set_player_lazymove_delay(0);
     }
 
     // Message
-    borg_note(st, "# Installing keypress hook");
+    borg_note(&st.log, "# Installing keypress hook");
 
     // Activate the key stealer
     crate::borg::borg_update_entrypoint(true);
@@ -278,13 +278,13 @@ fn avoidance_colour(p: i32, avoidance: i32) -> Option<u8> {
 
 /// `"(%d,%d of %d,%d)"`: the Borg's grid and the panel.
 fn panel_text(st: &BorgState) -> String {
-    let t = engine::term_geometry();
+    let t = st.game.term();
     format!(
         "({},{} of {},{})",
         st.borg.c.y,
         st.borg.c.x,
-        t.offset_y / borg_panel_hgt(),
-        t.offset_x / borg_panel_wid()
+        t.offset_y / borg_panel_hgt(&st.game),
+        t.offset_x / borg_panel_wid(&st.game)
     )
 }
 
@@ -332,9 +332,9 @@ fn borg_cmd_step(st: &mut BorgState) {
     crate::borg_trait::borg_notice(st, true);
 
     // Message
-    borg_note(st, "# Installing keypress hook");
+    borg_note(&st.log, "# Installing keypress hook");
     let text = format!("# Stepping Borg {} times", st.core.step);
-    borg_note(st, &text);
+    borg_note(&st.log, &text);
 
     // Activate the key stealer
     crate::borg::borg_update_entrypoint(true);
@@ -357,7 +357,7 @@ fn borg_cmd_update(st: &mut BorgState) {
     crate::borg_trait::borg_notice(st, true);
 
     // Message
-    borg_note(st, "# Installing keypress hook");
+    borg_note(&st.log, "# Installing keypress hook");
 
     // Activate the key stealer
     crate::borg::borg_update_entrypoint(true);
@@ -456,7 +456,7 @@ fn borg_cmd_flags(st: &mut BorgState) {
     if result == EVT_SELECT {
         let cursor = m.cursor();
         if cursor < 0 || cursor >= BORG_MAX_SETTINGS as i32 {
-            borg_note(st, "oops");
+            borg_note(&st.log, "oops");
             return;
         }
         let c = cursor as usize;
@@ -487,7 +487,7 @@ fn borg_cmd_cheat(st: &mut BorgState) {
 /// List the number of banishable creatures (`borg_cmd_nasties`).
 fn borg_cmd_nasties(st: &mut BorgState) {
     // Log Header
-    borg_note(st, "Borg Nasties Count");
+    borg_note(&st.log, "Borg Nasties Count");
 
     // Find the numerous nasty in order of nastiness
     let mut i = 0;
@@ -501,7 +501,7 @@ fn borg_cmd_nasties(st: &mut BorgState) {
             )
             .as_bytes(),
         );
-        borg_note_bytes(st, &text);
+        borg_note_bytes(&st.log, &text);
         i += 1;
     }
 
@@ -661,7 +661,7 @@ fn borg_cmd_grid_target_feature(st: &mut BorgState) {
     let feat = engine::square_feat(st.borg.c.x, st.borg.c.y);
 
     let text = format!("Borg's Feat for grid ({y}, {x}) is {mask}, game Feat is {feat}");
-    borg_note(st, &text);
+    borg_note(&st.log, &text);
     engine::prt_map();
 }
 
@@ -683,7 +683,7 @@ fn borg_cmd_grid_target_info(st: &mut BorgState) {
     }
 
     for i in 0..SQUARE_MAX as i32 {
-        if engine::flag_has(&engine::square_info(l.x, l.y), i) {
+        if crate::knowledge::flag_has(&engine::square_info(l.x, l.y), i) {
             // C passes the text as the format of `msg` (it has no '%')
             msg(st, format!("Sys Info for grid ({y}, {x}) is {i}"));
         }
@@ -789,7 +789,7 @@ fn borg_cmd_grid_objects(st: &mut BorgState) {
 
 /// Show the Borg's path to the current target (`borg_cmd_targeting`).
 fn borg_cmd_targeting(st: &mut BorgState) {
-    let sv_delay = engine::player_delay_factor();
+    let sv_delay = st.game.delay_factor;
     engine::set_player_delay_factor(200);
 
     // Determine "path"
@@ -859,8 +859,8 @@ fn borg_cmd_flow(st: &mut BorgState) {
         // Look around
         for i in 0..8 {
             // Grid in that direction
-            let x = false_x + i32::from(engine::ddx_ddd(i));
-            let y = false_y + i32::from(engine::ddy_ddd(i));
+            let x = false_x + i32::from(crate::knowledge::ddx_ddd(i));
+            let y = false_y + i32::from(crate::knowledge::ddy_ddd(i));
 
             // Flow cost at that grid (panics off the map, where C reads
             // outside the array)
@@ -890,8 +890,8 @@ fn borg_cmd_flow(st: &mut BorgState) {
         // Try it
         if b_i >= 0 {
             // Access the location
-            let x = false_x + i32::from(engine::ddx_ddd(b_i as usize));
-            let y = false_y + i32::from(engine::ddy_ddd(b_i as usize));
+            let x = false_x + i32::from(crate::knowledge::ddx_ddd(b_i as usize));
+            let y = false_y + i32::from(crate::knowledge::ddy_ddd(b_i as usize));
 
             // Display
             engine::print_rel(b'*', COLOUR_RED, y, x);
@@ -901,7 +901,7 @@ fn borg_cmd_flow(st: &mut BorgState) {
             false_x = x;
         }
     }
-    engine::print_rel(b'*', COLOUR_YELLOW, i32::from(st.flow.flow_y[0]), i32::from(st.flow.flow_x[0]));
+    engine::print_rel(b'*', COLOUR_YELLOW, i32::from(st.flow.queue_first.0), i32::from(st.flow.queue_first.1));
     msg(st, "Probable Flow Path");
     message_flush(st);
 
@@ -988,14 +988,14 @@ fn borg_cmd_time(st: &mut BorgState) {
 }
 
 /// `SCREEN_HGT`, read from the term at each use.
-fn screen_hgt() -> i32 {
-    let t = engine::term_geometry();
+fn screen_hgt(game: &crate::game_view::GameView) -> i32 {
+    let t = game.term();
     (t.hgt - t.row_top_map - t.row_bottom_map) / t.tile_height
 }
 
 /// `SCREEN_WID`, read from the term at each use.
-fn screen_wid() -> i32 {
-    let t = engine::term_geometry();
+fn screen_wid(game: &crate::game_view::GameView) -> i32 {
+    let t = game.term();
     (t.wid - t.col_map - 1) / t.tile_width
 }
 
@@ -1003,9 +1003,9 @@ fn screen_wid() -> i32 {
 fn borg_cmd_grid_line_of_sight(st: &mut BorgState) {
     // Scan map
     let mut y = st.core.w_y;
-    while y < st.core.w_y + screen_hgt() {
+    while y < st.core.w_y + screen_hgt(&st.game) {
         let mut x = st.core.w_x;
-        while x < st.core.w_x + screen_wid() {
+        while x < st.core.w_x + screen_wid(&st.game) {
             if borg_los(st, st.borg.c.y, st.borg.c.x, y, x) {
                 engine::print_rel(b'*', COLOUR_RED, y, x);
             }
@@ -1020,10 +1020,10 @@ fn borg_cmd_grid_line_of_sight(st: &mut BorgState) {
 
     // Scan map
     let mut y = st.core.w_y;
-    while y < st.core.w_y + screen_hgt() {
+    while y < st.core.w_y + screen_hgt(&st.game) {
         let mut x = st.core.w_x;
-        while x < st.core.w_x + screen_wid() {
-            if engine::square_in_bounds(x, y) && borg_projectable_dark(st, st.borg.c.y, st.borg.c.x, y, x) {
+        while x < st.core.w_x + screen_wid(&st.game) {
+            if st.game.in_bounds(x, y) && borg_projectable_dark(st, st.borg.c.y, st.borg.c.x, y, x) {
                 engine::print_rel(b'*', COLOUR_YELLOW, y, x);
             }
             x += 1;
@@ -1035,9 +1035,9 @@ fn borg_cmd_grid_line_of_sight(st: &mut BorgState) {
 
     // Scan map
     let mut y = st.core.w_y;
-    while y < st.core.w_y + screen_hgt() {
+    while y < st.core.w_y + screen_hgt(&st.game) {
         let mut x = st.core.w_x;
-        while x < st.core.w_x + screen_wid() {
+        while x < st.core.w_x + screen_wid(&st.game) {
             if borg_los(st, st.borg.c.y, st.borg.c.x, y, x) {
                 engine::print_rel(b'*', COLOUR_GREEN, y, x);
             }
@@ -1061,7 +1061,7 @@ fn ld_of_int32(v: i32) -> u32 {
 
 /// Refresh the Borg's view of the items, the screen and the home, as the
 /// info commands do before they report.
-fn find_notice_update(st: &mut BorgState) {
+fn find_notice_update(st: &mut BorgState, rng: &mut dyn crate::rng::Draw) {
     // find all items currently in use
     crate::borg_item::borg_find_all_items(st);
 
@@ -1069,12 +1069,14 @@ fn find_notice_update(st: &mut BorgState) {
     crate::borg_trait::borg_notice(st, true);
 
     // Examine the screen
-    crate::borg_update::borg_update(st);
+    crate::borg_update::borg_update(st, rng);
 }
 
 /// Show the Borg's power (`borg_cmd_power`).
 fn borg_cmd_power(st: &mut BorgState) {
-    find_notice_update(st);
+    // The game's generator, as the donor's command drew from it (O8)
+    let rng = &mut engine::GameRng::new();
+    find_notice_update(st, rng);
 
     // Examine the inventory
     crate::borg_item_id::borg_object_fully_id(st);
@@ -1092,7 +1094,9 @@ fn borg_cmd_power(st: &mut BorgState) {
 
 /// Show the Borg's preparation level for depth (`borg_cmd_prepare`).
 fn borg_cmd_prepare(st: &mut BorgState) {
-    find_notice_update(st);
+    // The game's generator, as the donor's command drew from it (O8)
+    let rng = &mut engine::GameRng::new();
+    find_notice_update(st, rng);
 
     // Examine the inventory
     crate::borg_item_id::borg_object_fully_id(st);
@@ -1132,7 +1136,7 @@ fn borg_cmd_stats(st: &mut BorgState) {
         text.extend_from_slice(
             format!(", is: cur {}, used {}", st.borg.tr(BI_CSTR + i), st.borg.tr(BI_STR + i)).as_bytes(),
         );
-        borg_note_bytes(st, &text);
+        borg_note_bytes(&st.log, &text);
     }
 }
 
@@ -1151,6 +1155,8 @@ fn swap_text(st: &BorgState, what: &str, swap: i32, value: i32) -> Vec<u8> {
 
 /// Show the Borg's current swap items (`borg_cmd_swaps`).
 fn borg_cmd_swaps(st: &mut BorgState) {
+    // The game's generator, as the donor's command drew from it (O8)
+    let rng = &mut engine::GameRng::new();
     // find all items currently in use
     crate::borg_item::borg_find_all_items(st);
 
@@ -1162,7 +1168,7 @@ fn borg_cmd_swaps(st: &mut BorgState) {
     borg_power(st);
 
     // Examine the screen
-    crate::borg_update::borg_update(st);
+    crate::borg_update::borg_update(st, rng);
 
     // note the swap items
     let (swap, value) = (st.trait_swap.weapon_swap, st.trait_swap.weapon_swap_value);
@@ -1187,10 +1193,10 @@ fn borg_cmd_spells(st: &mut BorgState) {
     engine::term_save();
 
     // Dump the spells
-    if crate::borg_magic::borg_can_cast() {
+    if crate::borg_magic::borg_can_cast(&st.game) {
         let mut book = -1;
 
-        for i in 0..engine::class_total_spells() {
+        for i in 0..st.game.class().total_spells {
             let i = i as usize;
             if st.magic.magics[i].level < 99 {
                 if book != st.magic.magics[i].book {
@@ -1248,13 +1254,15 @@ enum HasWhat {
 /// Dump the Borg's items/inventory/worn/artifacts/skills
 /// (`borg_cmd_has`).
 fn borg_cmd_has(st: &mut BorgState) {
+    // The game's generator, as the donor's command drew from it (O8)
+    let rng = &mut engine::GameRng::new();
     // Get a "Borg command", or abort
     let (ok, cmd) = engine::get_com(st, c"Dynamic Borg Has What: ((a)ny/(i)nv/(w)orn/a(r)tifact/(s)kill) ");
     if !ok {
         return;
     }
 
-    let z = engine::z_info();
+    let z = crate::knowledge::z_info();
     let (what, mut item, to) = match cmd {
         b'a' | b'A' => (HasWhat::Any, 0, i32::from(z.k_max)),
         b'i' | b'I' => (HasWhat::Inven, 0, i32::from(z.pack_size)),
@@ -1263,7 +1271,7 @@ fn borg_cmd_has(st: &mut BorgState) {
         _ => (HasWhat::Trait, 0, BI_MAX as i32),
     };
 
-    find_notice_update(st);
+    find_notice_update(st, rng);
 
     // Examine the inventory
     crate::borg_item_id::borg_object_fully_id(st);
@@ -1274,9 +1282,9 @@ fn borg_cmd_has(st: &mut BorgState) {
             HasWhat::Any => {
                 if st.borg.has[i] != 0 {
                     let mut text = format!("Item-Kind:{item:03} name=").into_bytes();
-                    text.extend_from_slice(engine::kind_name_or_empty(i));
+                    text.extend_from_slice(crate::knowledge::kind_name_or_empty(i));
                     text.extend_from_slice(format!(" value= {}.", st.borg.has[i]).as_bytes());
-                    borg_note_bytes(st, &text);
+                    borg_note_bytes(&st.log, &text);
                 }
             }
             HasWhat::Inven | HasWhat::Worn => {
@@ -1285,7 +1293,7 @@ fn borg_cmd_has(st: &mut BorgState) {
                     let mut text = format!("Item-{kind}:{item:03} desc= ").into_bytes();
                     text.extend_from_slice(&c_chars(&st.items.items[i].desc));
                     text.extend_from_slice(format!(" qty {}.", st.items.items[i].iqty).as_bytes());
-                    borg_note_bytes(st, &text);
+                    borg_note_bytes(&st.log, &text);
                 }
             }
             HasWhat::Artifact => {
@@ -1293,14 +1301,14 @@ fn borg_cmd_has(st: &mut BorgState) {
                     let mut text = format!("Item-Arti:{item:03} name= ").into_bytes();
                     text.extend_from_slice(engine::artifact_name_or_empty(usize::from(st.items.items[i].art_idx)));
                     text.push(b'.');
-                    borg_note_bytes(st, &text);
+                    borg_note_bytes(&st.log, &text);
                 }
             }
             HasWhat::Trait => {
                 let mut text = format!("trait {item} (").into_bytes();
                 text.extend_from_slice(crate::borg_trait::trait_name(i));
                 text.extend_from_slice(format!(") value= {}.", st.borg.trait_[i]).as_bytes());
-                borg_note_bytes(st, &text);
+                borg_note_bytes(&st.log, &text);
             }
         }
         item += 1;
@@ -1327,8 +1335,10 @@ fn borg_cmd_version(st: &mut BorgState) {
 /// Show what the Borg believes about a pack item
 /// (`borg_cmd_object_desc`).
 fn borg_cmd_object_desc(st: &mut BorgState) {
+    // The game's generator, as the donor's command drew from it (O8)
+    let rng = &mut engine::GameRng::new();
     // use this item
-    let n = engine::get_quantity(st, c"Which item?", i32::from(engine::z_info().pack_size));
+    let n = engine::get_quantity(st, c"Which item?", i32::from(crate::knowledge::z_info().pack_size));
 
     // find all items currently in use
     crate::borg_item::borg_find_all_items(st);
@@ -1341,7 +1351,7 @@ fn borg_cmd_object_desc(st: &mut BorgState) {
     borg_power(st);
 
     // Examine the screen
-    crate::borg_update::borg_update(st);
+    crate::borg_update::borg_update(st, rng);
 
     // Save the screen
     engine::term_save();
@@ -1473,10 +1483,10 @@ fn borg_cmd_shop(st: &mut BorgState, key: u8) {
             st.borg.shop_override = Some(shop);
             // The goal follows the override, so the Borg walks there now
             // instead of to the store the strategy had picked.
-            st.borg.goal.shop = shop;
-            st.borg.goal.ware = -1;
-            st.borg.goal.item = -1;
-            let name = engine::store_feat_name(shop as usize);
+            st.borg.goal.visit_shop(shop);
+            st.borg.goal.choose_ware(-1);
+            st.borg.goal.choose_item(-1);
+            let name = crate::knowledge::store_feat_name(shop as usize);
             msg(
                 st,
                 format!("The Borg will visit the {}.", String::from_utf8_lossy(&name)).as_bytes(),
@@ -1525,7 +1535,7 @@ pub fn do_cmd_borg(st: &mut BorgState) {
                 if st.init.init_failure {
                     st.init.initialized = false;
                     crate::borg_init::borg_free(st);
-                    borg_note(st, "** startup failure borg cannot run ** ");
+                    borg_note(&st.log, "** startup failure borg cannot run ** ");
                     engine::term_fresh();
                     return;
                 }

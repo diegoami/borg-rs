@@ -18,7 +18,6 @@ use crate::borg_cave::{AUTO_MAX_X, AUTO_MAX_Y};
 use crate::borg_cave_util::borg_cave_floor_grid;
 use crate::borg_projection::borg_los;
 use crate::state::BorgState;
-use crate::engine;
 
 /// Size of the view arrays (`AUTO_VIEW_MAX`).
 pub const AUTO_VIEW_MAX: usize = 9000;
@@ -177,7 +176,7 @@ fn scan_ray(st: &mut BorgState, y: i32, x: i32, dy: i32, dx: i32, limit: i32) ->
         let gy = y + dy * d;
 
         /* Caution */
-        if engine::square_in_bounds_fully(gx, gy) {
+        if st.game.in_bounds_fully(gx, gy) {
             st.cave.grid_mut(gx, gy).info |= BORG_XTRA;
             borg_cave_view_hack(st, gy, gx);
             if !borg_cave_floor_grid(st.cave.grid(gx, gy)) {
@@ -231,7 +230,7 @@ fn scan_strip(
 pub fn borg_update_view(st: &mut BorgState) {
     /*** Initialize ***/
 
-    let max_sight = i32::from(engine::z_info().max_sight);
+    let max_sight = i32::from(crate::knowledge::z_info().max_sight);
 
     /* Full radius (20) */
     let full = max_sight;

@@ -34,6 +34,9 @@ use crate::headers::ui_keymap_h::{KEYMAP_MODE_ORIG, KEYMAP_MODE_ROGUE};
 use crate::state::BorgState;
 use crate::engine;
 
+#[cfg(feature = "vanilla-angband")]
+mod vanilla_settings;
+
 /// `MAX_RACES` (borg-trait.h).
 const MAX_RACES: i32 = 11;
 /// `MAX_CLASSES` (borg-trait.h).
@@ -86,7 +89,7 @@ const fn i(name: &'static CStr, default_value: i32) -> BorgSetting {
 
 /// Borg settings information (`borg_settings`, without the `{0, 0, 0}`
 /// entry that ends the C table). Must match the `BORG_*` enum of borg.h.
-pub const BORG_SETTINGS: [BorgSetting; BORG_MAX_SETTINGS as usize] = [
+pub const BORG_SETTINGS: [BorgSetting; BORG_MAX_SETTINGS as usize + 5 * cfg!(feature = "vanilla-angband") as usize] = [
     b(c"borg_verbose", false),
     b(c"borg_worships_damage", false),
     b(c"borg_worships_speed", false),
@@ -159,7 +162,25 @@ pub const BORG_SETTINGS: [BorgSetting; BORG_MAX_SETTINGS as usize] = [
     i(c"borg_town_support_turns", 1000),
     i(c"borg_town_w_ranger_missiles", 250),
     i(c"borg_town_ranger_missile_turns", 50),
+    #[cfg(feature = "vanilla-angband")]
+    vanilla_settings::MUNCHKIN_START,
+    #[cfg(feature = "vanilla-angband")]
+    vanilla_settings::MUNCHKIN_LEVEL,
+    #[cfg(feature = "vanilla-angband")]
+    vanilla_settings::MUNCHKIN_DEPTH,
+    #[cfg(feature = "vanilla-angband")]
+    vanilla_settings::LUNAL_MODE,
+    #[cfg(feature = "vanilla-angband")]
+    vanilla_settings::SELF_LUNAL,
 ];
+
+/// Settings exposed by the active C reference, with their Rust storage indices.
+pub(crate) fn target_settings() -> impl Iterator<Item = (usize, &'static BorgSetting)> {
+    let patched_only = BORG_RESTORE_IGNORE_SETTINGS as usize + 1..BORG_MAX_SETTINGS as usize;
+    BORG_SETTINGS.iter().enumerate().filter(move |(index, _)| {
+        !cfg!(feature = "vanilla-angband") || !patched_only.contains(index)
+    })
+}
 
 /// What a retired setting may still say in an old borg.txt (borg-rs#60).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -385,7 +406,7 @@ pub(crate) fn default_txt_file() -> Vec<Vec<u8>> {
         b"# Check your original install for borg.txt and \n".to_vec(),
         b"# replace this one with the delivered version. \n\n".to_vec(),
     ];
-    for s in &BORG_SETTINGS {
+    for (_, s) in target_settings() {
         let name = s.name.to_str().expect("ASCII setting name");
         if s.kind == b'b' {
             let v = if s.default_value != 0 {
@@ -534,10 +555,21 @@ pub(crate) fn finish_txt_settings<E: TxtEnv>(
     }
     env.st().init.retired_seen = seen;
 
-    let st = env.st();
-    let cfg = &mut st.core.cfg;
+    #[cfg(feature = "vanilla-angband")]
+    {
+        use crate::borg_headers::borg_h::{BORG_VANILLA_LUNAL_MODE, BORG_VANILLA_MUNCHKIN_START};
+        let cfg = &env.st().core.cfg;
+        if cfg[BORG_VANILLA_MUNCHKIN_START] != 0
+            || cfg[BORG_VANILLA_LUNAL_MODE] != 0
+            || cfg[BORG_VANILLA_LUNAL_MODE + 1] != 0
+        {
+            env.warning("Vanilla parity supports stock play with munchkin and lunal modes off.");
+            env.st().init.init_failure = true;
+            warning = true;
+        }
+    }
 
-    // (the munchkin level/depth range checks went with the mode, borg-rs#60)
+    let cfg = &mut env.st().core.cfg;
 
     let enchant = BORG_ENCHANT_LIMIT as usize;
     cfg[enchant] = cfg[enchant].clamp(8, 15);
@@ -648,7 +680,7 @@ pub fn borg_init_txt_file(st: &mut BorgState) -> bool {
 /// (if `borg_restore_ignore_settings` is on) and drop the saved copy
 /// (`borg_reset_ignore`).
 pub fn borg_reset_ignore(st: &mut BorgState) {
-    let e_max = usize::from(engine::z_info().e_max);
+    let e_max = usize::from(crate::knowledge::z_info().e_max);
 
     if st.cfg(BORG_RESTORE_IGNORE_SETTINGS) != 0 {
         let save = &st.borg.init_save;
@@ -686,13 +718,13 @@ fn borg_init_ignore(st: &mut BorgState) {
 
     // (C allocates new arrays here; a previous copy is leaked)
     // Reset ignore bits
-    save.kinfo_ignore = (0..engine::k_max()).map(|k| engine::kind(k).ignore).collect();
+    save.kinfo_ignore = (0..crate::knowledge::k_max()).map(engine::kind_ignore).collect();
 
     // Clear the ignore bytes
     save.ignore_level = engine::ignore_level();
 
     // Clear ego ignore
-    let e_max = usize::from(engine::z_info().e_max);
+    let e_max = usize::from(crate::knowledge::z_info().e_max);
     save.ego_ignore_types = (0..e_max).map(engine::ego_ignore_types).collect();
 
     // clear the saved flags
@@ -703,7 +735,7 @@ fn borg_init_ignore(st: &mut BorgState) {
 /// (`borg_reinit_options`).
 pub fn borg_reinit_options(st: &mut BorgState) {
     // Save current key mode
-    st.borg.init_save.key_mode = if engine::player_opt(OPT_rogue_like_commands) {
+    st.borg.init_save.key_mode = if st.game.opt(OPT_rogue_like_commands) {
         KEYMAP_MODE_ROGUE as i32
     } else {
         KEYMAP_MODE_ORIG as i32
@@ -712,35 +744,35 @@ pub fn borg_reinit_options(st: &mut BorgState) {
     borg_init_ignore(st);
 
     // The Borg uses the original keypress codes
-    engine::option_set(c"rogue_like_commands", false);
+    engine::option_set(&mut st.game, c"rogue_like_commands", false);
 
     // No auto_more
-    engine::option_set(c"auto_more", false);
+    engine::option_set(&mut st.game, c"auto_more", false);
 
     // We pick up items when we step on them
-    engine::option_set(c"pickup_always", true);
+    engine::option_set(&mut st.game, c"pickup_always", true);
 
     // We do not want verbose messages
-    engine::option_set(c"pickup_detail", false);
+    engine::option_set(&mut st.game, c"pickup_detail", false);
 
     // We specify targets by hand
-    engine::option_set(c"use_old_target", false);
+    engine::option_set(&mut st.game, c"use_old_target", false);
 
     // We must pick items up without verification
-    engine::option_set(c"pickup_inven", true);
+    engine::option_set(&mut st.game, c"pickup_inven", true);
 
     // Pile symbol '&' confuse the borg
-    engine::option_set(c"show_piles", false);
+    engine::option_set(&mut st.game, c"show_piles", false);
 
     // We need space
-    engine::option_set(c"show_labels", false);
+    engine::option_set(&mut st.game, c"show_labels", false);
 
     // flavors are confusing
-    engine::option_set(c"show_flavors", false);
+    engine::option_set(&mut st.game, c"show_flavors", false);
 
     // The "easy" options confuse the Borg
-    engine::option_set(c"easy_open", false);
-    engine::option_set(c"easy_alter", false);
+    engine::option_set(&mut st.game, c"easy_open", false);
+    engine::option_set(&mut st.game, c"easy_alter", false);
 
     // Efficiency
     engine::set_player_hitpoint_warn(0);
@@ -750,9 +782,9 @@ pub fn borg_reinit_options(st: &mut BorgState) {
 pub fn borg_reset_settings(st: &mut BorgState) {
     // Restore user key mode
     if st.borg.init_save.key_mode == KEYMAP_MODE_ROGUE as i32 {
-        engine::option_set(c"rogue_like_commands", true);
+        engine::option_set(&mut st.game, c"rogue_like_commands", true);
     } else if st.borg.init_save.key_mode == KEYMAP_MODE_ORIG as i32 {
-        engine::option_set(c"rogue_like_commands", false);
+        engine::option_set(&mut st.game, c"rogue_like_commands", false);
     }
 
     borg_reset_ignore(st);
@@ -792,7 +824,7 @@ pub fn borg_init(st: &mut BorgState) {
     engine::do_cmd_redraw(st);
 
     // Message
-    borg_note(st, "Initializing the Borg... (memory)");
+    borg_note(&st.log, "Initializing the Borg... (memory)");
     st.init.init_failure = false;
 
     // Flush it
@@ -814,13 +846,13 @@ pub fn borg_init(st: &mut BorgState) {
     // Initialize borg.ini options
 
     // Message
-    borg_note(st, "Initializing the Borg... (borg.txt)");
+    borg_note(&st.log, "Initializing the Borg... (borg.txt)");
     let warning_given = borg_init_txt_file(st);
 
     // Initialize game options
 
     // Message
-    borg_note(st, "Initializing the Borg... (options)");
+    borg_note(&st.log, "Initializing the Borg... (options)");
 
     // Flush it
     engine::term_fresh();
@@ -828,7 +860,7 @@ pub fn borg_init(st: &mut BorgState) {
     // Make sure it rolls up a new guy at death
     if engine::screensaver() || st.cfg(BORG_CHEAT_DEATH) != 0 {
         // We need the borg to keep playing after he dies
-        engine::option_set(c"cheat_live", true);
+        engine::option_set(&mut st.game, c"cheat_live", true);
     }
 
     // Redraw map
@@ -837,7 +869,7 @@ pub fn borg_init(st: &mut BorgState) {
     // Various
 
     // Message
-    borg_note(st, "Initializing the Borg... (various)");
+    borg_note(&st.log, "Initializing the Borg... (various)");
 
     // Flush it
     engine::term_fresh();
@@ -848,7 +880,7 @@ pub fn borg_init(st: &mut BorgState) {
     st.borg.status.cheat_death = false;
 
     // set the continuous play mode if the game cheat death is on
-    if engine::player_opt(OPT_cheat_live) {
+    if st.game.opt(OPT_cheat_live) {
         st.borg.status.cheat_death = true;
     }
 
@@ -882,7 +914,7 @@ pub fn borg_init(st: &mut BorgState) {
     // All done
 
     // Done initialization
-    borg_note(st, "Initializing the Borg... done.");
+    borg_note(&st.log, "Initializing the Borg... done.");
 
     // Reset the clock
     st.borg.time.now = 10;
@@ -905,9 +937,9 @@ pub fn borg_init(st: &mut BorgState) {
     if CLASSES
         .iter()
         .enumerate()
-        .any(|(c, &name)| engine::class_name_by_id(c as u32) != name)
+        .any(|(c, &name)| crate::knowledge::class_name_by_id(c as u32) != name)
     {
-        borg_note(st, "**STARTUP FAILURE** classes do not match");
+        borg_note(&st.log, "**STARTUP FAILURE** classes do not match");
         st.init.init_failure = true;
     }
 
@@ -915,31 +947,31 @@ pub fn borg_init(st: &mut BorgState) {
     if st.cfg(BORG_ALLOW_STRANGE_OPTS) == 0 {
         let (tile_width, tile_height) = engine::tile_size();
         if tile_width > 1 || tile_height > 1 {
-            borg_note(st, "**STARTUP FAILURE** Scaled tiles not allowed");
-            borg_note(st, "** can be bypassed with borg_allow_strange_opts **");
+            borg_note(&st.log, "**STARTUP FAILURE** Scaled tiles not allowed");
+            borg_note(&st.log, "** can be bypassed with borg_allow_strange_opts **");
             st.init.init_failure = true;
         }
 
-        if engine::player_opt(OPT_birth_force_descend) {
+        if st.game.opt(OPT_birth_force_descend) {
             birth_option_failure(st, "**STARTUP FAILURE** must allow up stairs");
         }
 
-        if !engine::player_opt(OPT_birth_connect_stairs) {
+        if !st.game.opt(OPT_birth_connect_stairs) {
             birth_option_failure(st, "**STARTUP FAILURE** must connect stairs");
         }
 
-        if engine::player_opt(OPT_birth_no_recall) {
+        if st.game.opt(OPT_birth_no_recall) {
             birth_option_failure(st, "**STARTUP FAILURE** must allow recall");
         }
 
-        if engine::player_opt(OPT_birth_percent_damage) {
+        if st.game.opt(OPT_birth_percent_damage) {
             birth_option_failure(st, "**STARTUP FAILURE** strange damage calculation");
         }
     }
 
     // Official message
     if !st.init.init_failure && !warning_given {
-        borg_note(st, "# Ready...");
+        borg_note(&st.log, "# Ready...");
     }
 
     // Now it is ready
@@ -948,9 +980,9 @@ pub fn borg_init(st: &mut BorgState) {
 
 /// The three notes of a birth option start-up failure, and the flag.
 fn birth_option_failure(st: &mut BorgState, what: &str) {
-    borg_note(st, what);
-    borg_note(st, "** birth option failure **");
-    borg_note(st, "** can be bypassed with borg_allow_strange_opts **");
+    borg_note(&st.log, what);
+    borg_note(&st.log, "** birth option failure **");
+    borg_note(&st.log, "** can be bypassed with borg_allow_strange_opts **");
     st.init.init_failure = true;
 }
 
@@ -1099,7 +1131,7 @@ mod tests {
         assert_eq!(BORG_SETTINGS[BORG_TOWN_FOOD_TRIP as usize].name, c"borg_town_food_trip");
         assert_eq!(BORG_SETTINGS[BORG_TRIP_POLICY as usize].name, c"borg_trip_policy");
         assert_eq!(BORG_SETTINGS[BORG_TRIP_RETURN_GOLD as usize].name, c"borg_trip_return_gold");
-        assert_eq!(BORG_MAX_SETTINGS as usize, BORG_SETTINGS.len());
+        assert_eq!(BORG_MAX_SETTINGS as usize, BORG_TOWN_RANGER_MISSILE_TURNS as usize + 1);
         assert_eq!(BORG_SETTINGS[BORG_TOWN_TARGET_DEPTH as usize].name, c"borg_town_target_depth");
         assert_eq!(BORG_SETTINGS[BORG_TOWN_TRIP_TURNS as usize].name, c"borg_town_trip_turns");
         assert_eq!(BORG_SETTINGS[BORG_TOWN_W_GOLD as usize].name, c"borg_town_w_gold");
@@ -1166,6 +1198,7 @@ mod tests {
     /// warning and changes nothing; a line that would enable a removed mode
     /// fails start-up and names the setting; no line re-enables a mode.
     #[test]
+    #[cfg(not(feature = "vanilla-angband"))]
     fn retired_settings_migrate_or_reject() {
         let run = |data: &[u8]| {
             let mut env = FakeTxt::new(data);
@@ -1238,6 +1271,21 @@ mod tests {
     }
 
     #[test]
+    #[cfg(feature = "vanilla-angband")]
+    fn upstream_modes_are_parsed_and_rejected_when_enabled() {
+        for line in [
+            &b"borg_munchkin_start = TRUE\n"[..],
+            b"borg_lunal_mode = TRUE\n",
+            b"borg_self_lunal = TRUE\n",
+        ] {
+            let mut env = FakeTxt::new(line);
+            let (found, old) = read_txt_settings(&mut env);
+            assert!(finish_txt_settings(&mut env, found, old));
+            assert!(env.st.init.init_failure);
+        }
+    }
+
+    #[test]
     fn buying_strategy_settings_parse_and_validate() {
         use crate::borg_headers::borg_h::*;
         let (cfg, _) = cfg_of(
@@ -1266,6 +1314,20 @@ mod tests {
         assert!(text.starts_with("# BORG.txt default settings \n"));
         assert!(text.contains("\n\nborg_verbose = FALSE\nborg_worships_damage = FALSE\n"));
         assert!(text.contains("\nborg_respawn_class = -1\n"));
+        if cfg!(feature = "vanilla-angband") {
+            let expected = UPSTREAM_SETTINGS.iter().map(|(name, kind, value)| {
+                let value = match (*kind, *value) {
+                    (b'b', 0) => "FALSE".to_string(),
+                    (b'b', _) => "TRUE".to_string(),
+                    (_, value) => value.to_string(),
+                };
+                (name.to_string(), value)
+            });
+            let generated = borg_txt_settings(&text);
+            assert_eq!(generated.len(), UPSTREAM_SETTINGS.len());
+            assert!(expected.into_iter().all(|setting| generated.contains(&setting)));
+            return;
+        }
         assert!(text.ends_with(
             "borg_buy_strategy_default = 0\n\
              borg_buy_strategy_current_classes = 0\nborg_buy_strategy_reserve410_classes = 0\n\
@@ -1471,9 +1533,9 @@ mod tests {
     fn retired_settings_left_the_table() {
         for r in RETIRED_SETTINGS {
             let name = r.name.to_str().unwrap();
-            assert!(setting(name).is_none(), "{name} is retired but still in the table");
             let upstream = UPSTREAM_SETTINGS.iter().find(|(n, ..)| *n == name).map(|(_, k, _)| *k);
             let family = RETIRED_FAMILY_SETTINGS.iter().find(|(n, _)| *n == name).map(|(_, k)| *k);
+            assert_eq!(setting(name).is_some(), cfg!(feature = "vanilla-angband") && upstream.is_some(), "{name}");
             assert_eq!(upstream.or(family), Some(r.kind), "{name}");
         }
     }
@@ -1484,7 +1546,7 @@ mod tests {
     #[test]
     fn upstream_defaults_are_unchanged() {
         for (name, kind, default) in UPSTREAM_SETTINGS {
-            if retired_setting(name).is_some() {
+            if !cfg!(feature = "vanilla-angband") && retired_setting(name).is_some() {
                 continue;
             }
             let s = setting(name).unwrap_or_else(|| panic!("{name} is missing from the table"));
@@ -1554,7 +1616,7 @@ mod tests {
         }
         let (retired, live): (Vec<_>, Vec<_>) =
             entries.iter().partition(|(name, ..)| retired_setting(name).is_some());
-        assert_eq!(live.len(), BORG_SETTINGS.len());
+        assert_eq!(live.len(), BORG_MAX_SETTINGS as usize);
         for (i, (name, kind, value)) in live.iter().enumerate() {
             let s = &BORG_SETTINGS[i];
             assert_eq!(s.name.to_str().unwrap(), *name);
@@ -1578,7 +1640,7 @@ mod tests {
         let harness = borg_txt_settings(include_str!("../../harness/borg.txt"));
         let shipped = borg_txt_settings(include_str!("../../angband/src/borg/borg.txt"));
         assert_eq!(harness, shipped, "the two borg.txt copies disagree");
-        for s in BORG_SETTINGS.iter() {
+        for s in &BORG_SETTINGS[..BORG_MAX_SETTINGS as usize] {
             let name = s.name.to_str().unwrap();
             assert!(
                 harness.iter().any(|(n, _)| n == name),

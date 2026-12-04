@@ -3,10 +3,12 @@
 use crate::borg_headers::borg_h::{BORG_TOWN_NO_STORES, BORG_TOWN_PLAN};
 use crate::borg_store::BORG_HOME;
 use crate::borg_headers::borg_trait_h::BI_CDEPTH;
-use crate::borg_io::{borg_keypress, borg_keypresses, borg_note, KC_ENTER};
+use crate::borg_execute::{borg_execute, Command};
+use crate::borg_io::borg_note;
 use crate::borg_town_record::action;
 use crate::borg_town_shadow::TownAction;
 use crate::state::BorgState;
+use crate::game_view::{ObjectAt, ObjectQuery};
 
 #[derive(Clone, PartialEq, Eq)]
 struct SaleStamp {
@@ -112,13 +114,13 @@ fn settle_sale(st: &mut BorgState) {
             crate::borg_store_buy::confirm_purchase(st, &attempt.item, i32::from(attempt.offer.shop), attempt.keep);
         } else {
             st.think.town_live.rejected_buys.push(attempt);
-            borg_note(st, "# Town plan: purchase made no progress; exclude unchanged offer/context");
+            borg_note(&st.log, "# Town plan: purchase made no progress; exclude unchanged offer/context");
         }
     }
     if let Some(attempt) = st.think.town_live.pending_sale.take() {
         if st.items.items.get(attempt.slot).is_some_and(|it| attempt.matches(it)) {
             st.think.town_live.rejected_sales.push(attempt);
-            borg_note(st, "# Town plan: sale made no inventory change; exclude that offer this visit");
+            borg_note(&st.log, "# Town plan: sale made no inventory change; exclude that offer this visit");
         }
     }
 }
@@ -137,9 +139,9 @@ pub fn buy_rejected(st: &BorgState, shop: i16, slot: usize) -> bool {
 pub fn active(st: &BorgState) -> bool { st.cfg(BORG_TOWN_PLAN) == 1 }
 
 fn clear(st: &mut BorgState) {
-    st.borg.goal.shop = -1;
-    st.borg.goal.ware = -1;
-    st.borg.goal.item = -1;
+    st.borg.goal.visit_shop(-1);
+    st.borg.goal.choose_ware(-1);
+    st.borg.goal.choose_item(-1);
     st.think.town_action = None;
 }
 
@@ -163,7 +165,7 @@ fn visit_gate(st: &mut BorgState) -> Option<bool> {
     if st.cfg(BORG_TOWN_NO_STORES) != 0 { clear(st); return Some(false); }
     if let Some(shop) = st.borg.shop_override {
         clear(st);
-        st.borg.goal.shop = shop;
+        st.borg.goal.visit_shop(shop);
         return Some(true);
     }
     None
@@ -181,9 +183,9 @@ pub fn choose(st: &mut BorgState) -> bool {
     }
     let a = crate::borg_town_shadow::live_action(st);
     let Some((shop, ware, item)) = goal(a) else { clear(st); return false; };
-    st.borg.goal.shop = shop;
-    st.borg.goal.ware = ware;
-    st.borg.goal.item = item;
+    st.borg.goal.visit_shop(shop);
+    st.borg.goal.choose_ware(ware);
+    st.borg.goal.choose_item(item);
     st.think.town_action = Some(a);
     true
 }
@@ -197,17 +199,17 @@ pub fn execute_store(st: &mut BorgState) -> bool {
         let Some(item) = st.store.shops[shop].ware.get(slot).copied().filter(|i| i.iqty > 0) else { clear(st); return false; };
         let attempt = BuyAttempt { offer: SaleStamp::of(shop as i16, slot, &item),
             context: CarryContext::of(st), item, keep: a.code != action::SELL_HOME };
-        let fits = crate::engine::store_stock(&st.access, shop).get(slot)
-            .is_some_and(|o| o.carry_capacity() > 0);
+        let fits = st.game.objects.get(ObjectAt::Ware(shop, slot), ObjectQuery::CarryCapacity)
+            .is_some_and(|a| a.number() > 0);
         if !fits {
             st.think.town_live.rejected_buys.push(attempt);
-            borg_note(st, "# Town plan: native carrying preflight rejected purchase");
+            borg_note(&st.log, "# Town plan: native carrying preflight rejected purchase");
             clear(st);
             return false;
         }
         st.think.town_live.pending_buy = Some(attempt);
     }
-    borg_note(st, &format!("# Town plan executing action {} at shop {} slot {}", a.code, st.think.shop_num, a.at[1]));
+    borg_note(&st.log, &format!("# Town plan executing action {} at shop {} slot {}", a.code, st.think.shop_num, a.at[1]));
     let moved = HomeMove::pending(st, a);
     let executed = match a.code {
         action::BUY | action::TAKE_HOME => crate::borg_store_buy::borg_think_shop_buy(st),
@@ -237,17 +239,15 @@ pub fn execute_outside(st: &mut BorgState) -> bool {
     let Some(item) = st.items.items.get(slot) else { clear(st); return false; };
     let qty = item.iqty;
     if qty == 0 || slot >= crate::borg_item::inven_wield() as usize { clear(st); return false; }
-    let letter = crate::engine::all_letters_nohjkl(slot as i32) as i8 as u32;
-    borg_note(st, "# Town plan dropping worthless stack");
-    borg_keypress(st, u32::from(b'{'));
-    borg_keypress(st, letter);
-    borg_keypresses(st, b"borg ignore");
-    borg_keypress(st, KC_ENTER);
-    borg_keypress(st, u32::from(b'd'));
-    borg_keypress(st, letter);
+    borg_note(&st.log, "# Town plan dropping worthless stack");
+    borg_execute(st, Command::Inscribe);
+    borg_execute(st, Command::ChoosePack(slot as i32));
+    borg_execute(st, Command::Inscription(b"borg ignore".to_vec()));
+    borg_execute(st, Command::Accept);
+    borg_execute(st, Command::Drop);
+    borg_execute(st, Command::ChoosePack(slot as i32));
     if qty > 1 {
-        borg_keypresses(st, qty.to_string().as_bytes());
-        borg_keypress(st, KC_ENTER);
+        borg_execute(st, Command::Quantity(i32::from(qty)));
     }
     clear(st);
     true
@@ -257,7 +257,9 @@ pub fn execute_outside(st: &mut BorgState) -> bool {
 /// UI commands are queued by production code, then discarded by the fixture.
 #[cfg(feature = "test-town-review")]
 pub(crate) fn test_home_attempt(st: &mut BorgState, stored: bool, success: bool, kind: u32) -> u32 {
-    *st = BorgState::default();
+    // A fresh state, keeping the live game values the boundary read (O7)
+    let game = std::mem::take(&mut st.game);
+    *st = BorgState { game, ..BorgState::default() };
     st.core.cfg = crate::borg_init::BORG_SETTINGS.iter().map(|s| s.default_value).collect();
     st.core.cfg[BORG_TOWN_PLAN as usize] = 1;
     st.borg.trait_ = vec![0; crate::borg_headers::borg_trait_h::BI_MAX as usize];
@@ -270,9 +272,9 @@ pub(crate) fn test_home_attempt(st: &mut BorgState, stored: bool, success: bool,
     st.items.items = vec![if stored { item } else { crate::borg_item::blank_item() }];
     st.store.shops = (0..8).map(|_| crate::borg_store::BorgShop::default()).collect();
     st.store.shops[BORG_HOME].ware = vec![item];
-    st.borg.goal.shop = 7;
-    st.borg.goal.ware = if stored { -1 } else { 0 };
-    st.borg.goal.item = if stored { 0 } else { -1 };
+    st.borg.goal.visit_shop(7);
+    st.borg.goal.choose_ware(if stored { -1 } else { 0 });
+    st.borg.goal.choose_item(if stored { 0 } else { -1 });
     st.think.shop_num = 7;
     st.borg.in_shop = true;
     st.think.town_action = Some(TownAction {
@@ -324,7 +326,7 @@ mod tests {
     fn disabled_stores_cancel_a_live_destination() {
         let mut st = state();
         st.core.cfg[BORG_TOWN_NO_STORES as usize] = 1;
-        st.borg.goal.shop = 4;
+        st.borg.goal.visit_shop(4);
         st.think.town_action = Some(TownAction { code: action::BUY, at: [4, 2, 1, 10] });
         assert_eq!(visit_gate(&mut st), Some(false));
         assert_eq!(st.borg.goal.shop, -1);

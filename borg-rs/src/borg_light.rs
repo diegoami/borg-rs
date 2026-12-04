@@ -19,7 +19,8 @@ use crate::borg_cave::{AUTO_MAX_X, AUTO_MAX_Y};
 use crate::borg_cave_light::BORG_LIGHT;
 use crate::borg_cave_util::{borg_cave_floor_bold, borg_cave_floor_grid, borg_panel_hgt, borg_panel_wid};
 use crate::borg_inventory::borg_slot;
-use crate::borg_io::{borg_keypress, borg_note, borg_note_bytes};
+use crate::borg_execute::{borg_execute, Command};
+use crate::borg_io::{borg_note, borg_note_bytes};
 use crate::borg_item::inven_wield;
 use crate::borg_item_use::{
     borg_activate_item, borg_aim_wand, borg_equips_rod, borg_read_scroll, borg_use_staff,
@@ -28,7 +29,6 @@ use crate::borg_item_use::{
 use crate::borg_magic::{borg_spell, borg_spell_fail, borg_spell_okay_fail};
 use crate::borg_messages_react::borg_react;
 use crate::borg_update::Detect;
-use crate::engine;
 use crate::borg_headers::borg_magic_h::{
     CALL_LIGHT, CLAIRVOYANCE, CREATE_DARKNESS, DETECTION, DETECT_EVIL, DETECT_MONSTERS,
     DETECT_STAIRS, FIND_TRAPS_DOORS_STAIRS, FUME_OF_MORDOR, LIGHT_ROOM, OBJECT_DETECTION,
@@ -41,7 +41,6 @@ use crate::borg_headers::borg_trait_h::{
 use crate::headers::list_object_flags_h::OF_NO_FUEL;
 use crate::headers::list_terrain_h::FEAT_NONE;
 use crate::headers::list_tvals_h::{TV_FLASK, TV_LIGHT, TV_WAND};
-use crate::headers::ui_event_h::keycode_t;
 use crate::state::BorgState;
 
 /// `CLASS_NECROMANCER` (list-classes.h order).
@@ -78,21 +77,10 @@ fn inven_light() -> i32 {
     inven_wield() + 5
 }
 
-/// `all_letters_nohjkl[i]` as a key (a C `char`, sign-extended to
-/// `keycode_t`).
-fn letter(i: i32) -> keycode_t {
-    engine::all_letters_nohjkl(i) as i8 as keycode_t
-}
-
-/// A key for a character literal.
-fn key(c: u8) -> keycode_t {
-    keycode_t::from(c)
-}
-
 /// True if one of the four panels around (q_x, q_y) is not yet marked in
 /// the given detection array (the four `if (!borg_detect_x[..][..])`
 /// tests; all four are read, as in C).
-fn undetected(st: &mut BorgState, what: Detect, q_y: i32, q_x: i32) -> bool {
+fn undetected(st: &BorgState, what: Detect, q_y: i32, q_x: i32) -> bool {
     let a = st.update.detect(what, q_y, q_x);
     let b = st.update.detect(what, q_y, q_x + 1);
     let c = st.update.detect(what, q_y + 1, q_x);
@@ -120,12 +108,12 @@ fn borg_check_dark_only(st: &mut BorgState) -> bool {
     for y in cy - 2..=cy + 2 {
         for x in cx - 2..=cx + 2 {
             /* Bounds check */
-            if !engine::square_in_bounds_fully(x, y) {
+            if !st.game.in_bounds_fully(x, y) {
                 continue;
             }
 
             /* Must be a glowing floor grid */
-            if borg_cave_floor_grid(st.cave.grid(x, y)) && engine::square_isglow(x, y) {
+            if borg_cave_floor_grid(st.cave.grid(x, y)) && st.game.square(x, y).glow {
                 floors += 1;
             }
         }
@@ -138,7 +126,7 @@ fn borg_check_dark_only(st: &mut BorgState) -> bool {
     }
 
     if borg_spell_fail(st, CREATE_DARKNESS, 40) {
-        borg_note(st, "# Calling Darkness in the dungeon");
+        borg_note(&st.log, "# Calling Darkness in the dungeon");
         st.borg.time.call_light = st.borg.time.now;
         return true;
     }
@@ -170,7 +158,7 @@ pub fn borg_check_light_only(st: &mut BorgState) -> bool {
             || borg_spell_fail(st, FUME_OF_MORDOR, 40)
             || borg_spell_fail(st, CLAIRVOYANCE, 40))
     {
-        borg_note(st, "# Wizard lighting the dungeon");
+        borg_note(&st.log, "# Wizard lighting the dungeon");
         st.borg.time.wizard_light = st.borg.time.now;
         return true;
     }
@@ -189,7 +177,9 @@ pub fn borg_check_light_only(st: &mut BorgState) -> bool {
 
     let (cx, cy) = (st.borg.c.x, st.borg.c.y);
     // Strength two lights a radius of one. Stronger lights use the 5x5 scan.
-    if st.borg.tr(BI_LIGHT) <= 2 {
+    let light = st.borg.tr(BI_LIGHT);
+    let small_radius = if cfg!(feature = "vanilla-angband") { 1 } else { 2 };
+    if light <= small_radius && (!cfg!(feature = "vanilla-angband") || light == 1) {
         let mut corners = 0;
 
         /* Scan diagonal neighbors.
@@ -205,11 +195,11 @@ pub fn borg_check_light_only(st: &mut BorgState) -> bool {
          */
         for i in 4..8 {
             /* Get location */
-            let x = cx + i32::from(engine::ddx_ddd(i));
-            let y = cy + i32::from(engine::ddy_ddd(i));
+            let x = cx + i32::from(crate::knowledge::ddx_ddd(i));
+            let y = cy + i32::from(crate::knowledge::ddy_ddd(i));
 
             /* Bounds check */
-            if !engine::square_in_bounds_fully(x, y) {
+            if !st.game.in_bounds_fully(x, y) {
                 continue;
             }
 
@@ -230,7 +220,7 @@ pub fn borg_check_light_only(st: &mut BorgState) -> bool {
         if corners > 2 {
             return false;
         }
-    } else {
+    } else if light > small_radius {
         let mut floors = 0;
 
         /* Scan the surrounding 5x5 area for unlit tiles.
@@ -241,7 +231,7 @@ pub fn borg_check_light_only(st: &mut BorgState) -> bool {
         for y in cy - 2..=cy + 2 {
             for x in cx - 2..=cx + 2 {
                 /* Bounds check */
-                if !engine::square_in_bounds_fully(x, y) {
+                if !st.game.in_bounds_fully(x, y) {
                     continue;
                 }
 
@@ -250,7 +240,7 @@ pub fn borg_check_light_only(st: &mut BorgState) -> bool {
                 /* Must be a floor grid lit by torchlight, not by magic */
                 if borg_cave_floor_grid(ag)
                     && (ag.info & BORG_LIGHT) != 0
-                    && !engine::square_isglow(x, y)
+                    && !st.game.square(x, y).glow
                 {
                     floors += 1;
                 }
@@ -273,7 +263,7 @@ pub fn borg_check_light_only(st: &mut BorgState) -> bool {
         || borg_spell_fail(st, LIGHT_ROOM, 40)
         || borg_spell_fail(st, CALL_LIGHT, 40)
     {
-        borg_note(st, "# Illuminating the dungeon");
+        borg_note(&st.log, "# Illuminating the dungeon");
         borg_react(st, b"SELF:lite", b"SELF:lite");
         st.borg.time.call_light = st.borg.time.now;
         return true;
@@ -311,8 +301,8 @@ pub fn borg_check_light(st: &mut BorgState) -> bool {
     }
 
     /* Extract the panel */
-    let q_x = st.core.w_x / borg_panel_wid();
-    let q_y = st.core.w_y / borg_panel_hgt();
+    let q_x = st.core.w_x / borg_panel_wid(&st.game);
+    let q_y = st.core.w_y / borg_panel_hgt(&st.game);
 
     /* Determine if we need to detect traps, doors, walls, evil, objects */
     let mut do_trap = undetected(st, Detect::Trap, q_y, q_x);
@@ -345,7 +335,7 @@ pub fn borg_check_light(st: &mut BorgState) -> bool {
             || borg_zap_rod(st, st.item_val.sv_rod_detection)
             || borg_spell_fail(st, SENSE_SURROUNDINGS, 40))
     {
-        borg_note(st, "# Checking for traps, doors, and evil.");
+        borg_note(&st.log, "# Checking for traps, doors, and evil.");
 
         borg_react(st, b"SELF:TDE", b"SELF:TDE");
 
@@ -365,7 +355,7 @@ pub fn borg_check_light(st: &mut BorgState) -> bool {
             || borg_spell_fail(st, READ_MINDS, 40)
             || borg_spell_fail(st, SEEK_BATTLE, 40))
     {
-        borg_note(st, "# Checking for monsters.");
+        borg_note(&st.log, "# Checking for monsters.");
 
         borg_react(st, b"SELF:evil", b"SELF:evil");
 
@@ -384,7 +374,7 @@ pub fn borg_check_light(st: &mut BorgState) -> bool {
             || borg_spell_fail(st, FIND_TRAPS_DOORS_STAIRS, 40)
             || borg_spell_fail(st, DETECT_STAIRS, 40))
     {
-        borg_note(st, "# Checking for traps, doors & stairs.");
+        borg_note(&st.log, "# Checking for traps, doors & stairs.");
 
         borg_react(st, b"SELF:both", b"SELF:both");
 
@@ -400,7 +390,7 @@ pub fn borg_check_light(st: &mut BorgState) -> bool {
         && st.borg.tr(BI_CDEPTH) != 0
         && (borg_spell_fail(st, DETECTION, 40) || borg_spell_fail(st, FIND_TRAPS_DOORS_STAIRS, 40))
     {
-        borg_note(st, "# Checking for traps.");
+        borg_note(&st.log, "# Checking for traps.");
 
         borg_react(st, b"SELF:trap", b"SELF:trap");
 
@@ -418,7 +408,7 @@ pub fn borg_check_light(st: &mut BorgState) -> bool {
             || borg_spell_fail(st, DETECTION, 40)
             || borg_spell_fail(st, FIND_TRAPS_DOORS_STAIRS, 40))
     {
-        borg_note(st, "# Checking for doors.");
+        borg_note(&st.log, "# Checking for doors.");
 
         borg_react(st, b"SELF:door", b"SELF:door");
 
@@ -437,7 +427,7 @@ pub fn borg_check_light(st: &mut BorgState) -> bool {
             || borg_zap_rod(st, st.item_val.sv_rod_mapping)
             || borg_spell(st, SENSE_SURROUNDINGS))
     {
-        borg_note(st, "# Checking for walls.");
+        borg_note(&st.log, "# Checking for walls.");
 
         borg_react(st, b"SELF:wall", b"SELF:wall");
 
@@ -460,7 +450,7 @@ pub fn borg_check_light(st: &mut BorgState) -> bool {
         && (borg_activate_item(st, st.act.detect_objects)
             || borg_spell_fail(st, OBJECT_DETECTION, 40))
     {
-        borg_note(st, "# Checking for objects.");
+        borg_note(&st.log, "# Checking for objects.");
 
         borg_react(st, b"SELF:obj", b"SELF:obj");
 
@@ -475,7 +465,7 @@ pub fn borg_check_light(st: &mut BorgState) -> bool {
 
 /// Refuel a lantern (`borg_refuel_lantern`).
 fn borg_refuel_lantern(st: &mut BorgState) -> bool {
-    let pack_size = i32::from(engine::z_info().pack_size);
+    let pack_size = i32::from(crate::knowledge::z_info().pack_size);
     let lantern = st.item_val.sv_light_lantern;
 
     /* Look for a flask of oil */
@@ -502,7 +492,7 @@ fn borg_refuel_lantern(st: &mut BorgState) -> bool {
 
                 /* if this lantern is "Everburning" skip it, and it better
                  * have some oil left */
-                if !engine::flag_has(&item.flags, OF_NO_FUEL as i32) && item.timeout > 0 {
+                if !crate::knowledge::flag_has(&item.flags, OF_NO_FUEL as i32) && item.timeout > 0 {
                     break;
                 }
                 i += 1;
@@ -529,16 +519,15 @@ fn borg_refuel_lantern(st: &mut BorgState) -> bool {
     let mut note = b"# Refueling with ".to_vec();
     note.extend(item.desc.iter().take_while(|&&c| c != 0).map(|&c| c as u8));
     note.push(b'.');
-    borg_note_bytes(st, &note);
+    borg_note_bytes(&st.log, &note);
 
     /* Perform the action */
-    borg_keypress(st, key(b'F'));
-    borg_keypress(st, letter(i));
+    borg_execute(st, Command::Refuel(i));
 
     /* Clear "shop" goals */
-    st.borg.goal.item = -1;
-    st.borg.goal.ware = st.borg.goal.item;
-    st.borg.goal.shop = st.borg.goal.ware;
+    st.borg.goal.choose_item(-1);
+    st.borg.goal.choose_ware(st.borg.goal.item);
+    st.borg.goal.visit_shop(st.borg.goal.ware);
 
     /* Success */
     true
@@ -548,7 +537,7 @@ fn borg_refuel_lantern(st: &mut BorgState) -> bool {
 pub fn borg_maintain_light(st: &mut BorgState) -> BorgNeed {
     let light = &st.items.items[inven_light() as usize];
 
-    if engine::flag_has(&light.flags, OF_NO_FUEL as i32) {
+    if crate::knowledge::flag_has(&light.flags, OF_NO_FUEL as i32) {
         return BorgNeed::NoNeed;
     }
 
@@ -591,8 +580,7 @@ pub fn borg_maintain_light(st: &mut BorgState) -> BorgNeed {
         if i < 0 {
             BorgNeed::UnmetNeed
         } else {
-            borg_keypress(st, key(b'w'));
-            borg_keypress(st, letter(i));
+            borg_execute(st, Command::Wear(i));
             BorgNeed::MetNeed
         }
     }
@@ -611,7 +599,7 @@ fn beam_blocked(st: &BorgState, dx: i32, dy: i32, first: i32, light: i32) -> Opt
     let beyond_unknown = u32::from(st.cave.grid(bx, by).feat) == FEAT_NONE;
 
     /* Must be on the panel */
-    if !engine::panel_contains(by, bx) {
+    if !st.game.panel_contains(by, bx) {
         return None;
     }
 
@@ -636,14 +624,39 @@ fn beam_blocked(st: &BorgState, dx: i32, dy: i32, first: i32, light: i32) -> Opt
 ///
 /// Borg has a problem when not on map centering mode and casting the beam
 /// repeatedly, down or up when at the edge of a panel.
-pub fn borg_light_beam(st: &mut BorgState, simulation: bool) -> bool {
+/// Cast a light beam down this hallway (`borg_light_beam` without
+/// simulation; the simulation is [`borg_light_beam_dir`]).
+pub fn borg_light_beam(st: &mut BorgState) -> bool {
+    let Some(dir) = borg_light_beam_dir(st) else {
+        return false;
+    };
+
+    /* cast the light beam */
+    if borg_spell_fail(st, SPEAR_OF_LIGHT, 20)
+        || borg_zap_rod(st, st.item_val.sv_rod_light)
+        || borg_aim_wand(st, st.item_val.sv_wand_light)
+    {
+        /* apply the direction */
+        borg_execute(st, Command::Direction(dir));
+        borg_note(&st.log, "# Illuminating this hallway");
+        return true;
+    }
+
+    /* cant do it */
+    false
+}
+
+/// The direction of a light beam down this hallway, or `None` where the
+/// donor's `borg_light_beam` returned false before casting (Track O, O3: its
+/// simulation, which only reads the state).
+pub fn borg_light_beam_dir(st: &BorgState) -> Option<i32> {
     let mut dir = 5;
     let mut spell_ok = false;
     let mut blocked = false;
 
     /* Weak/dark is very unhappy */
     if st.borg.tr(BI_ISWEAK) != 0 {
-        return false;
+        return None;
     }
 
     /* Require the ability */
@@ -695,28 +708,11 @@ pub fn borg_light_beam(st: &mut BorgState, simulation: bool) -> bool {
     if dir == 5
         || !spell_ok
         || blocked
-        || (dir == 2 && cy - engine::term_geometry().offset_y > borg_panel_hgt() - 2)
-        || (dir == 8 && cy - engine::term_geometry().offset_y > borg_panel_hgt() - 2)
+        || (dir == 2 && cy - st.game.term().offset_y > borg_panel_hgt(&st.game) - 2)
+        || (dir == 8 && cy - st.game.term().offset_y > borg_panel_hgt(&st.game) - 2)
     {
-        return false;
+        return None;
     }
 
-    /* simulation */
-    if simulation {
-        return true;
-    }
-
-    /* cast the light beam */
-    if borg_spell_fail(st, SPEAR_OF_LIGHT, 20)
-        || borg_zap_rod(st, st.item_val.sv_rod_light)
-        || borg_aim_wand(st, st.item_val.sv_wand_light)
-    {
-        /* apply the direction */
-        borg_keypress(st, (dir + i32::from(b'0')) as keycode_t);
-        borg_note(st, "# Illuminating this hallway");
-        return true;
-    }
-
-    /* cant do it */
-    false
+    Some(dir)
 }

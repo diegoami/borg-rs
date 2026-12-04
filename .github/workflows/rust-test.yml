@@ -15,6 +15,31 @@ jobs:
       - name: cargo test --release
         run: cargo test --release --manifest-path borg-rs/Cargo.toml
 
+  vanilla-parity:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq bc libx11-dev
+      - name: Test the vanilla Rust build
+        run: cargo test --locked --release --features vanilla-angband
+      - name: Compare upstream C with Borg-rs
+        run: harness/vanilla/check.sh "$RUNNER_TEMP/vanilla-parity"
+      - name: Retain vanilla parity evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: vanilla-parity
+          path: |
+            ${{ runner.temp }}/vanilla-parity/identity
+            ${{ runner.temp }}/vanilla-parity/*.log
+            ${{ runner.temp }}/vanilla-parity/c-first
+            ${{ runner.temp }}/vanilla-parity/c-repeat
+            ${{ runner.temp }}/vanilla-parity/rust
+            ${{ runner.temp }}/vanilla-parity/source/build/*.log
+          retention-days: 14
+
   recorder:
     runs-on: ubuntu-24.04
     timeout-minutes: 15

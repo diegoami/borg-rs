@@ -82,12 +82,12 @@ pub struct TakeState {
 
 /// `PACK_SLOTS`
 fn pack_slots(st: &BorgState) -> i32 {
-    i32::from(engine::z_info().pack_size) - st.borg.tr(BI_QUIVER_SLOTS)
+    i32::from(crate::knowledge::z_info().pack_size) - st.borg.tr(BI_QUIVER_SLOTS)
 }
 
-fn note(st: &mut BorgState, parts: &[&[u8]]) {
+fn note(st: &BorgState, parts: &[&[u8]]) {
     let v = parts.concat();
-    borg_io::borg_note_bytes(st, &v);
+    borg_io::borg_note_bytes(&st.log, &v);
 }
 
 /// Delete an old "object" record (`borg_delete_take`).
@@ -101,9 +101,8 @@ pub fn borg_delete_take(st: &mut BorgState, i: i32) {
 
     /* Note */
     if st.cfg(BORG_VERBOSE) != 0 {
-        if take.kidx >= u32::from(engine::z_info().k_max) {
-            borg_io::borg_note(
-                st,
+        if take.kidx >= u32::from(crate::knowledge::z_info().k_max) {
+            borg_io::borg_note(&st.log,
                 &format!("# Forgetting an object at ({},{})", take.y, take.x),
             );
         } else {
@@ -111,7 +110,7 @@ pub fn borg_delete_take(st: &mut BorgState, i: i32) {
                 st,
                 &[
                     b"# Forgetting an object '",
-                    engine::kind_name(take.kidx as usize),
+                    crate::knowledge::kind_name(take.kidx as usize),
                     format!("' at ({},{})", take.y, take.x).as_bytes(),
                 ],
             );
@@ -129,7 +128,7 @@ pub fn borg_delete_take(st: &mut BorgState, i: i32) {
 
     /* Wipe goals */
     if st.borg.goal.type_0 == GOAL_TAKE {
-        st.borg.goal.type_0 = 0;
+        st.borg.goal.forget();
     }
 }
 
@@ -179,8 +178,8 @@ pub fn borg_follow_take(st: &mut BorgState, i: i32) {
     let kill = st.cave.grid(gx, gy).kill;
     if kill != 0 {
         let r_idx = usize::from(st.kills.kills[usize::from(kill)].r_idx);
-        if !engine::race_flag_has(r_idx, RF_TAKE_ITEM)
-            && !engine::race_flag_has(r_idx, RF_KILL_ITEM)
+        if !crate::knowledge::race_flag_has(r_idx, RF_TAKE_ITEM)
+            && !crate::knowledge::race_flag_has(r_idx, RF_KILL_ITEM)
         {
             return;
         }
@@ -191,7 +190,7 @@ pub fn borg_follow_take(st: &mut BorgState, i: i32) {
         st,
         &[
             b"# There was an object '",
-            engine::kind_name(old_kidx),
+            crate::knowledge::kind_name(old_kidx),
             format!("' at ({},{})", ox, oy).as_bytes(),
         ],
     );
@@ -201,7 +200,7 @@ pub fn borg_follow_take(st: &mut BorgState, i: i32) {
 }
 
 /// Obtain a new "take" index (`borg_new_take`).
-fn borg_new_take(st: &mut BorgState, kind: &engine::ObjectKind, y: i32, x: i32) -> i32 {
+fn borg_new_take(st: &mut BorgState, kind: &engine::ObjectKind, y: i32, x: i32, rng: &mut dyn crate::rng::Draw) -> i32 {
     /* (C gets the top object here, `o_ptr`; it is looked up below, where it
      * is read: the engine object handle cannot be kept across the `&mut st`
      * calls in between, and nothing in between changes the floor) */
@@ -227,10 +226,10 @@ fn borg_new_take(st: &mut BorgState, kind: &engine::ObjectKind, y: i32, x: i32) 
     /* Steal an old object */
     if n < 0 {
         /* Note */
-        borg_io::borg_note(st, "# Too many objects");
+        borg_io::borg_note(&st.log, "# Too many objects");
 
         /* Pick a random object */
-        n = engine::randint0((i32::from(st.takes.nxt) - 1) as u32) + 1;
+        n = rng.randint0((i32::from(st.takes.nxt) - 1) as u32) + 1;
 
         /* Delete it */
         borg_delete_take(st, n);
@@ -294,14 +293,14 @@ fn borg_new_take(st: &mut BorgState, kind: &engine::ObjectKind, y: i32, x: i32) 
         st,
         &[
             b"# Creating an object '",
-            engine::kind_name(take.kidx as usize),
+            crate::knowledge::kind_name(take.kidx as usize),
             format!("' at ({},{})", take.x, take.y).as_bytes(),
         ],
     );
 
     /* Wipe goals only if I have some light source */
     if st.borg.tr(BI_LIGHT) != 0 {
-        st.borg.goal.type_0 = 0;
+        st.borg.goal.forget();
     }
 
     /* Force the object to sit on a floor grid */
@@ -312,7 +311,7 @@ fn borg_new_take(st: &mut BorgState, kind: &engine::ObjectKind, y: i32, x: i32) 
 }
 
 /// Attempt to notice a changing "take" (`observe_take_diff`).
-pub fn observe_take_diff(st: &mut BorgState, y: i32, x: i32, _a: u8, _c: wchar_t) -> bool {
+pub fn observe_take_diff(st: &mut BorgState, y: i32, x: i32, _a: u8, _c: wchar_t, rng: &mut dyn crate::rng::Draw) -> bool {
     /* Guess the kind (borg_guess_kind: the actual top object, a cheat) */
     let Some(o) = engine::top_floor_object(&st.access, x, y) else {
         /* Oops */
@@ -326,7 +325,7 @@ pub fn observe_take_diff(st: &mut BorgState, y: i32, x: i32, _a: u8, _c: wchar_t
     }
 
     /* Make a new object */
-    let i = borg_new_take(st, &kind, y, x);
+    let i = borg_new_take(st, &kind, y, x, rng);
 
     /* Timestamp */
     st.takes.takes[i as usize].when = st.borg.time.now;
@@ -369,7 +368,7 @@ pub fn observe_take_move(st: &mut BorgState, y: i32, x: i32, d: i32, a: u8, c: w
         }
 
         /* Access the kind */
-        let k = engine::kind(take.kidx as usize);
+        let k = crate::knowledge::kind(take.kidx as usize);
         let image = st.borg.tr(BI_ISIMAGE) != 0;
 
         /* Require matching char if not hallucinating*/
@@ -381,7 +380,7 @@ pub fn observe_take_move(st: &mut BorgState, y: i32, x: i32, d: i32, a: u8, c: w
          * potions whose attr is not 11) */
         if !image && a != k.d_attr && (k.d_attr != 11 && k.d_char == b'!' as wchar_t) {
             /* Ignore "flavored" colors */
-            if k.flavor.is_null() {
+            if !k.has_flavor {
                 continue;
             }
         }
@@ -405,14 +404,14 @@ pub fn observe_take_move(st: &mut BorgState, y: i32, x: i32, d: i32, a: u8, c: w
                 st,
                 &[
                     b"# Tracking an object '",
-                    engine::kind_name(take.kidx as usize),
+                    crate::knowledge::kind_name(take.kidx as usize),
                     format!("' at ({},{}) from ({},{})", ty, tx, ox, oy).as_bytes(),
                 ],
             );
 
             /* Clear goals */
             if st.borg.goal.type_0 == GOAL_TAKE {
-                st.borg.goal.type_0 = 0;
+                st.borg.goal.forget();
             }
         }
 
@@ -437,10 +436,10 @@ pub fn observe_take_move(st: &mut BorgState, y: i32, x: i32, d: i32, a: u8, c: w
     false
 }
 
-/// The "up stairs" scan the three flows share: the index of the nearest up
-/// stair (`track_less`, the first of equally near ones) and its distance.
+/// The up-stair scan shared by the object and vein flows. Upstream picks the
+/// farthest stair and the patched Borg picks the nearest. Ties keep the first.
 /// `(-1, -1)` when there is none.
-fn nearest_up_stair(st: &mut BorgState) -> (i32, i32) {
+fn nearest_up_stair(st: &BorgState) -> (i32, i32) {
     let mut b_stair = -1;
     let mut b_j = -1;
     let mut i: i32 = 0;
@@ -448,10 +447,11 @@ fn nearest_up_stair(st: &mut BorgState) -> (i32, i32) {
         let (y, x) = st.stairs.less.at(i as usize);
 
         /* How far is the nearest up stairs */
-        let j = engine::distance(st.borg.c, crate::headers::z_type_h::loc { x, y });
+        let j = crate::knowledge::distance(st.borg.c, crate::headers::z_type_h::loc { x, y });
 
         /* skip the farther ones */
-        if b_j == -1 || j < b_j {
+        let preferred = if cfg!(feature = "vanilla-angband") { j > b_j } else { j < b_j };
+        if b_j == -1 || preferred {
             /* track it */
             b_j = j;
             b_stair = i;
@@ -463,16 +463,16 @@ fn nearest_up_stair(st: &mut BorgState) -> (i32, i32) {
 
 /// Enqueue the grids of `borg_temp_*` into a fresh flow and spread it (the
 /// common middle of the three flows).
-fn spread_to_temp(st: &mut BorgState, nearness: i32, optimize: bool, viewable: bool, sneak: bool) {
+fn spread_to_temp(st: &mut BorgState, nearness: i32, optimize: bool, viewable: bool, sneak: bool) -> borg_flow::FlowMap {
     /* Clear the flow codes */
-    borg_flow::borg_flow_clear(st);
+    let mut map = borg_flow::borg_flow_clear(st);
 
     /* Look for something to take */
     let mut i: i32 = 0;
     while i < i32::from(st.flow.temp_n) {
         /* Enqueue the grid */
         let (y, x) = st.flow.temp_at(i as usize);
-        borg_flow::borg_flow_enqueue_grid(st, y, x);
+        borg_flow::borg_flow_enqueue_grid(st, &mut map, y, x);
         i += 1;
     }
 
@@ -480,17 +480,18 @@ fn spread_to_temp(st: &mut BorgState, nearness: i32, optimize: bool, viewable: b
     /* if we are not flowing toward items that we can see, make sure they */
     /* are at least easily reachable.  The second flag is weather or not  */
     /* to avoid unknown squares.  This was for performance. */
-    borg_flow::borg_flow_spread(st, nearness, optimize, !viewable, false, -1, sneak);
+    borg_flow::borg_flow_spread(st, &mut map, nearness, optimize, !viewable, false, -1, sneak);
+    map
 }
 
 /// Prepare to "flow" towards objects to "take" (`borg_flow_take`).
 ///
 /// Note that objects under the player are always deleted
-pub fn borg_flow_take(st: &mut BorgState, viewable: bool, nearness: i32) -> bool {
+pub fn borg_flow_take(st: &mut BorgState, viewable: bool, nearness: i32, rng: &mut dyn crate::rng::Draw) -> bool {
     if !take_select(st, viewable, nearness) {
         return false;
     }
-    take_flow(st, viewable, nearness)
+    take_flow(st, viewable, nearness, rng)
 }
 
 /// The object selection of `borg_flow_take`: fills `borg_temp_*`; false when
@@ -500,7 +501,7 @@ fn take_select(st: &mut BorgState, viewable: bool, nearness: i32) -> bool {
 
     /* Missile carry limit */
     /* allow shooters to two quiver slots full */
-    let qss = i32::from(engine::z_info().quiver_slot_size);
+    let qss = i32::from(crate::knowledge::z_info().quiver_slot_size);
     let full_quiver = if st.borg.tr(BI_FAST_SHOTS) != 0 { (qss - 1) * 2 } else { qss - 1 };
 
     /* Efficiency -- Nothing to take */
@@ -583,7 +584,7 @@ fn take_select(st: &mut BorgState, viewable: bool, nearness: i32) -> bool {
                 continue;
             }
             let kidx = take.kidx as usize;
-            if engine::tval_is_book_k(kidx) && !engine::obj_kind_can_browse(kidx) {
+            if crate::knowledge::tval_is_book_k(kidx) && !st.game.can_browse(kidx) {
                 continue;
             }
             if (take.tval == TV_SHOT as i32
@@ -595,8 +596,9 @@ fn take_select(st: &mut BorgState, viewable: bool, nearness: i32) -> bool {
             }
         }
 
-        /* Clear the flow codes */
-        borg_flow::borg_flow_clear(st);
+        /* Clear the flow codes (the map is not used here; the clearing
+         * wipes the danger flags and is the latest map, as in C) */
+        let _map = borg_flow::borg_flow_clear(st);
 
         /* Check the distance to stair for this proposed grid and leash*/
         if nearness > 5
@@ -615,16 +617,16 @@ fn take_select(st: &mut BorgState, viewable: bool, nearness: i32) -> bool {
 }
 
 /// The flow part of `borg_flow_take`, after `take_select`.
-fn take_flow(st: &mut BorgState, viewable: bool, nearness: i32) -> bool {
-    spread_to_temp(st, nearness, true, viewable, false);
+fn take_flow(st: &mut BorgState, viewable: bool, nearness: i32, rng: &mut dyn crate::rng::Draw) -> bool {
+    let map = spread_to_temp(st, nearness, true, viewable, false);
 
     /* Attempt to Commit the flow */
-    if !borg_flow::borg_flow_commit(st, c"item", i32::from(GOAL_TAKE)) {
+    if !borg_flow::borg_flow_commit(st, &map, c"item", i32::from(GOAL_TAKE)) {
         return false;
     }
 
     /* Take one step */
-    if !borg_flow::borg_flow_old(st, i32::from(GOAL_TAKE)) {
+    if !borg_flow::borg_flow_old(st, i32::from(GOAL_TAKE), rng) {
         return false;
     }
 
@@ -634,11 +636,11 @@ fn take_flow(st: &mut BorgState, viewable: bool, nearness: i32) -> bool {
 
 /// Prepare to "flow" towards special objects to "take"
 /// (`borg_flow_take_scum`).
-pub fn borg_flow_take_scum(st: &mut BorgState, viewable: bool, nearness: i32) -> bool {
+pub fn borg_flow_take_scum(st: &mut BorgState, viewable: bool, nearness: i32, rng: &mut dyn crate::rng::Draw) -> bool {
     if !scum_select(st, viewable) {
         return false;
     }
-    scum_flow(st, viewable, nearness)
+    scum_flow(st, viewable, nearness, rng)
 }
 
 /// The object selection of `borg_flow_take_scum`: fills `borg_temp_*`; false when
@@ -699,16 +701,16 @@ fn scum_select(st: &mut BorgState, viewable: bool) -> bool {
 }
 
 /// The flow part of `borg_flow_take_scum`, after `scum_select`.
-fn scum_flow(st: &mut BorgState, viewable: bool, nearness: i32) -> bool {
-    spread_to_temp(st, nearness, true, viewable, true);
+fn scum_flow(st: &mut BorgState, viewable: bool, nearness: i32, rng: &mut dyn crate::rng::Draw) -> bool {
+    let map = spread_to_temp(st, nearness, true, viewable, true);
 
     /* Attempt to Commit the flow */
-    if !borg_flow::borg_flow_commit(st, c"Scum item", i32::from(GOAL_TAKE)) {
+    if !borg_flow::borg_flow_commit(st, &map, c"Scum item", i32::from(GOAL_TAKE)) {
         return false;
     }
 
     /* Take one step */
-    if !borg_flow::borg_flow_old(st, i32::from(GOAL_TAKE)) {
+    if !borg_flow::borg_flow_old(st, i32::from(GOAL_TAKE), rng) {
         return false;
     }
 
@@ -751,7 +753,7 @@ mod tests {
     }
 
     #[test]
-    fn nearest_up_stair_is_the_closest_and_first_on_a_tie() {
+    fn up_stair_selection_matches_reference() {
         let mut st = BorgState::default();
         st.borg.c.x = 0;
         st.borg.c.y = 0;
@@ -762,7 +764,8 @@ mod tests {
         st.stairs.less.y[0] = 0;
         st.stairs.less.x[1] = 2;
         st.stairs.less.y[1] = 0;
-        assert_eq!(nearest_up_stair(&mut st), (1, 2));
+        let expected = if cfg!(feature = "vanilla-angband") { (0, 10) } else { (1, 2) };
+        assert_eq!(nearest_up_stair(&mut st), expected);
 
         // Equal distance: the first one wins.
         st.stairs.less.x[0] = 2;

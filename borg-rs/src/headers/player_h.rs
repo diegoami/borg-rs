@@ -335,6 +335,9 @@ pub const STAT_MAX: C2RustUnnamedH_23 = 5;
 pub type C2RustUnnamedH_34 = ::core::ffi::c_uint;
 pub const PF_MAX: C2RustUnnamedH_34 = 18;
 extern "C" {
+    pub static mut races: *mut player_race;
+}
+extern "C" {
     pub static mut classes: *mut player_class;
 }
 extern "C" {
