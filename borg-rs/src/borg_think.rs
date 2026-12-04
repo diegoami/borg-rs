@@ -21,12 +21,13 @@
 //! `borg_do_spell` and the statics of `borg_check_save` live in
 //! `ThinkState`. C bugs kept are listed in `docs/c-bugs.md` (section 51).
 use crate::borg::BorgTime;
-use crate::borg_io::{borg_flush, borg_keypress, borg_note, borg_warning, borg_what_text, ESCAPE};
+use crate::borg_io::{borg_flush, borg_note, borg_warning, borg_what_text};
 use crate::cctype::{c_isalpha, c_iscntrl, c_isdigit};
 use crate::engine;
 use crate::borg_headers::borg_h::BORG_DUMP_LEVEL;
 use crate::borg_headers::borg_trait_h::{BI_CDEPTH, BI_CLEVEL, BI_MAXCLEVEL, BI_MAXDEPTH};
 use crate::state::BorgState;
+use crate::track_r::execution::ThinkCommand;
 
 /// `BORG_TIME_MAX` (borg.h: `INT32_MAX`)
 const BORG_TIME_MAX: BorgTime = i32::MAX;
@@ -74,29 +75,12 @@ pub fn borg_oops(st: &mut BorgState, what: &str) {
     borg_flush(st);
 }
 
-/// Attempt to save the game (`borg_save_game`). Always true.
-fn borg_save_game(st: &mut BorgState) -> bool {
-    /* Cancel everything */
-    borg_keypress(st, ESCAPE);
-    borg_keypress(st, ESCAPE);
-
-    /* Save the game */
-    borg_keypress(st, '^' as u32);
-    borg_keypress(st, 'S' as u32);
-
-    /* Cancel everything */
-    borg_keypress(st, ESCAPE);
-    borg_keypress(st, ESCAPE);
-
-    /* Success */
-    true
-}
-
 /// Check if the Borg should save the game and do so if necessary
 /// (`borg_check_save`).
 fn borg_check_save(st: &mut BorgState) -> bool {
     /* save now */
-    if st.borg.status.save && borg_save_game(st) {
+    if st.borg.status.save {
+        ThinkCommand::Save.enqueue(st);
         /* Log */
         borg_note(st, "# Auto Save!");
 
@@ -141,7 +125,7 @@ fn borg_check_save(st: &mut BorgState) -> bool {
     if st.think.just_saved {
         let sv: &[u8; SAVEFILE_LEN] = st.think.sv_savefile[..].try_into().expect("svSavefile size");
         engine::set_savefile(sv);
-        borg_save_game(st);
+        ThinkCommand::Save.enqueue(st);
         st.think.just_saved = false;
         return true;
     }
@@ -191,8 +175,7 @@ pub fn borg_think(st: &mut BorgState) -> bool {
     if engine::player_is_shapechanged() {
         /* it looks like throw is a good command that checks */
         /* your form without a prerequisite check */
-        borg_keypress(st, 'v' as u32);
-        borg_keypress(st, 'r' as u32);
+        ThinkCommand::RevertShape.enqueue(st);
         return true;
     }
 

@@ -21,7 +21,6 @@ temporary trial mutations, and committed game changes.
 | `borg_trait::borg_notice_player` | Read the player snapshot and food thresholds before timed flags. Observe nutrition, restoration and Recall without changing the original conditional timed queries. |
 | `borg_inventory.rs`, `borg_item.rs`, `borg_item_id.rs` | Read equipment before pack and quiver. Preserve the occupied pack extent and the distinctions among seen, aware, known and fully identified objects and runes. The old inventory trial callers keep their read timing. |
 | `borg_store::borg_notice_store` | Observe stores and wares in slot order. Keep home item knowledge separate from store knowledge, preserve the selected public or legacy price observation, and duplicate the finished snapshot into the trial baseline. |
-
 | `borg_messages.rs` and prompted reactions | The engine owns terminal text, continuation, prompt recognition and message arrival timing. The observation model classifies queued messages and preserves their ordered consumption and clearing. Prompt key writes belong to R9. |
 | Engine bridge and area state | The engine provides live grid, player, pack, equipment, quiver and shop queries. The Borg adapter keeps the original query order, tracks remembered knowledge, and applies the selected observation deltas. |
 | Temporary wear, home and trade trials | Observe the trial inventory and home inputs at the original notice calls. R9 owns temporary writes, restoration and transaction effects. The normal saved replay retains the earlier checks for those effects. |
