@@ -592,6 +592,16 @@
         "file": "borg_fight_attack/borg_fight_attack_spell.rs",
         "fn": "borg_attack_aux_spell_bolt_reserve_score",
         "reason": "O3: scores with the mana raised on the live state and restores it, as the donor did (the spell checks read the live trait)"
+      },
+      {
+        "file": "borg_store_buy/borg_store_buy_useful.rs",
+        "fn": "*_in",
+        "reason": "O4: the body of a trial function, run on a Trials record by the public function of the same name, which takes the state the donor's function took"
+      },
+      {
+        "file": "borg_store_buy/borg_store_buy_swaps.rs",
+        "fn": "*_in",
+        "reason": "O4: the body of a trial function, run on a Trials record by the public function of the same name, which takes the state the donor's function took"
       }
     ],
     "keypress": [
