@@ -194,7 +194,7 @@ fn slot_keys(st: &mut BorgState, b_i: i32) {
 pub fn borg_destroy_floor(st: &mut BorgState) -> bool {
     let (x, y) = (st.borg.c.x, st.borg.c.y);
     let t = st.cave.grid(x, y).take;
-    if !track_r::cleanup_check(CleanupCheck::TrackedFloor { take: t }, t != 0) {
+    if !track_r::cleanup_check(CleanupCheck::TrackedFloor { take: t }, || t != 0) {
         return false;
     }
 
@@ -205,7 +205,7 @@ pub fn borg_destroy_floor(st: &mut BorgState) -> bool {
     }
 
     let take = st.takes.takes[usize::from(t)];
-    if !track_r::cleanup_check(CleanupCheck::FloorJunk { value: take.value }, take.value == -10) {
+    if !track_r::cleanup_check(CleanupCheck::FloorJunk { value: take.value }, || take.value == -10) {
         return false;
     }
 
@@ -579,7 +579,7 @@ pub fn borg_drop_junk(st: &mut BorgState) -> bool {
                 restored: st.items.items[i as usize] == st.items.safe_items[i as usize],
             });
         }
-        if track_r::junk_preference(p, b_p, p > b_p) {
+        if track_r::junk_preference(p, b_p, || p > b_p) {
             b_p = p;
             b_i = i;
         }
@@ -1246,7 +1246,7 @@ pub fn borg_drop_slow(st: &mut BorgState) -> bool {
 fn cleanup_ready(st: &BorgState) -> bool {
     let hungry = st.borg.tr(BI_ISHUNGRY) != 0;
     let weak = st.borg.tr(BI_ISWEAK) != 0;
-    if !track_r::cleanup_check(CleanupCheck::Rested { hungry, weak }, !hungry && !weak) {
+    if !track_r::cleanup_check(CleanupCheck::Rested { hungry, weak }, || !hungry && !weak) {
         return false;
     }
 
@@ -1254,7 +1254,7 @@ fn cleanup_ready(st: &BorgState) -> bool {
     let bounces = st.borg.antibounce_count;
     track_r::cleanup_check(
         CleanupCheck::WithinLevelBudget { elapsed, bounces },
-        !(elapsed > 2000 || bounces > 150),
+        || !(elapsed > 2000 || bounces > 150),
     )
 }
 
@@ -1281,25 +1281,27 @@ pub fn borg_dump_quiver(st: &mut BorgState) -> bool {
     let max_stack = engine::kb_info()[TV_ARROW as usize].max_stack;
     let class = st.borg.tr(BI_CLASS);
     let martial = class == CLASS_RANGER || class == CLASS_WARRIOR;
-    let native_capacity = if martial { (max_stack - 1) * 2 } else { max_stack - 1 };
     let slots = i32::from(engine::z_info().quiver_size);
-    let capacity = track_r::quiver_capacity(max_stack, slots, martial, native_capacity * slots);
+    let capacity = track_r::quiver_capacity(max_stack, slots, martial, || {
+        let stack_capacity = if martial { (max_stack - 1) * 2 } else { max_stack - 1 };
+        stack_capacity * slots
+    });
 
     let mut selected = None;
     for slot in (quiver_start()..quiver_end()).rev() {
         let item = &st.items.items[slot as usize];
-        if !track_r::cleanup_check(CleanupCheck::QuiverSlot { quantity: item.iqty }, item.iqty != 0) {
+        if !track_r::cleanup_check(CleanupCheck::QuiverSlot { quantity: item.iqty }, || item.iqty != 0) {
             continue;
         }
 
         let matching = i32::from(item.tval) == st.borg.tr(BI_AMMO_TVAL);
         if track_r::cleanup_check(
             CleanupCheck::ProtectAmmo { cursed: item.cursed, matching },
-            !item.cursed && matching,
+            || !item.cursed && matching,
         ) {
             if track_r::cleanup_check(
                 CleanupCheck::ValuableAmmo { to_damage: item.to_d, to_hit: item.to_h },
-                item.to_d > 0 && item.to_h > 0,
+                || item.to_d > 0 && item.to_h > 0,
             ) || borg_item_note_needs_id(st, item) {
                 continue;
             }
@@ -1307,14 +1309,14 @@ pub fn borg_dump_quiver(st: &mut BorgState) -> bool {
             let carried = st.borg.tr(BI_AMISSILES);
             if track_r::cleanup_check(
                 CleanupCheck::WithinAmmoLimit { carried, capacity, to_damage: item.to_d, to_hit: item.to_h },
-                carried <= capacity && item.to_d >= 0 && item.to_h >= 0,
+                || carried <= capacity && item.to_d >= 0 && item.to_h >= 0,
             ) {
                 continue;
             }
         }
 
         // The donor unconditionally replaces its choice during this descending scan.
-        if track_r::cleanup_check(CleanupCheck::PreferQuiver { slot, selected }, true) {
+        if track_r::cleanup_check(CleanupCheck::PreferQuiver { slot, selected }, || true) {
             selected = Some(slot);
         }
     }
@@ -1335,7 +1337,7 @@ pub fn borg_dump_quiver(st: &mut BorgState) -> bool {
     let drop_key = digit(slot - quiver_start());
     borg_keypress(st, drop_key);
     let quantity = st.items.items[slot as usize].iqty;
-    let split = track_r::cleanup_check(CleanupCheck::SplitStack { quantity }, quantity > 1);
+    let split = track_r::cleanup_check(CleanupCheck::SplitStack { quantity }, || quantity > 1);
     if split {
         borg_keypress(st, key(b'*'));
         borg_keypress(st, KC_ENTER);
@@ -1353,7 +1355,7 @@ pub fn borg_dump_quiver(st: &mut BorgState) -> bool {
 /// Try removing equipment. Select the last trial that meets the starting power.
 pub fn borg_remove_stuff(st: &mut BorgState) -> bool {
     let hole = borg_first_empty_inventory_slot(st);
-    if !track_r::cleanup_check(CleanupCheck::PackHole { slot: hole }, hole != -1) || !cleanup_ready(st) {
+    if !track_r::cleanup_check(CleanupCheck::PackHole { slot: hole }, || hole != -1) || !cleanup_ready(st) {
         return false;
     }
 
@@ -1364,7 +1366,7 @@ pub fn borg_remove_stuff(st: &mut BorgState) -> bool {
         let item = &st.items.items[slot as usize];
         if !track_r::cleanup_check(
             CleanupCheck::KnownEquipment { quantity: item.iqty, aware: item.aware },
-            item.iqty != 0 && item.aware,
+            || item.iqty != 0 && item.aware,
         ) {
             continue;
         }
@@ -1372,7 +1374,7 @@ pub fn borg_remove_stuff(st: &mut BorgState) -> bool {
         let needs_id = borg_item_note_needs_id(st, item);
         if !track_r::cleanup_check(
             CleanupCheck::Removable { needs_id, cursed: item.cursed, one_ring: item.one_ring },
-            !(needs_id && !item.cursed) && !item.one_ring,
+            || !(needs_id && !item.cursed) && !item.one_ring,
         ) {
             continue;
         }
@@ -1393,7 +1395,7 @@ pub fn borg_remove_stuff(st: &mut BorgState) -> bool {
             });
         }
 
-        if track_r::removal_preference(power, baseline, power >= baseline) {
+        if track_r::removal_preference(power, baseline, || power >= baseline) {
             selected = Some((slot, power));
         }
     }

@@ -57,7 +57,8 @@ pub fn borg_wield_slot(item: &borg_item) -> i32 {
 /// dead code in C (see docs/c-bugs.md) and kept.
 pub fn borg_slot(st: &mut BorgState, tval: i32, sval: i32) -> i32 {
     let request = PackRequest { tval, sval };
-    let items = (0..i32::from(engine::z_info().pack_size)).map(|slot| {
+    let pack_size = i32::from(engine::z_info().pack_size);
+    let items = || (0..pack_size).map(|slot| {
         let item = &st.items.items[slot as usize];
         PackItem {
             slot,

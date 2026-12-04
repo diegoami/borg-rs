@@ -90,19 +90,19 @@ fn pack_has(st: &BorgState, tvals: &[u32]) -> bool {
 /// effects).
 fn enchanted(st: &BorgState, spell: borg_spells, star_trait: u32, bonus: i32, limit: i32) -> bool {
     let strong = borg_spell_okay_fail(st, spell, 65) || st.borg.tr(star_trait) >= 1;
-    let native = if strong { bonus >= limit } else { bonus >= 8 };
+    let native = || if strong { bonus >= limit } else { bonus >= 8 };
     track_r::maintenance_check(Check::Done { bonus, limit, strong }, native)
 }
 
 fn any_supply(first: i32, second: impl FnOnce() -> i32) -> bool {
     let second = if first == 0 { second() } else { 0 };
-    track_r::maintenance_check(Check::AnySupply { first, second }, first != 0 || second != 0)
+    track_r::maintenance_check(Check::AnySupply { first, second }, || first != 0 || second != 0)
 }
 
 fn enchantable(item: &borg_item, digger: bool) -> bool {
     track_r::maintenance_check(
         Check::EnchantCandidate { quantity: item.iqty, identified: item.ident, digger },
-        item.iqty != 0 && item.ident && !digger,
+        || item.iqty != 0 && item.ident && !digger,
     )
 }
 
@@ -110,7 +110,7 @@ fn ammo_candidate(st: &BorgState, item: &borg_item, minimum: u8) -> bool {
     let matches = item.iqty >= minimum && item.ident && i32::from(item.tval) == st.borg.tr(BI_AMMO_TVAL);
     track_r::maintenance_check(
         Check::Ammo { quantity: item.iqty, minimum, identified: item.ident, matches },
-        item.iqty >= minimum && item.ident && matches,
+        || item.iqty >= minimum && item.ident && matches,
     )
 }
 
@@ -162,7 +162,7 @@ fn borg_pick_weapon(st: &mut BorgState, slot: i32, selection: Selection) {
 
 fn start_enchant(st: &mut BorgState, star: i32, plain: i32, spell: borg_spells) -> bool {
     use Action::*;
-    track_r::maintenance_plan(Stage::Enchant, Plan(&[StarScroll, Scroll, Spell]))
+    track_r::maintenance_plan(Stage::Enchant, || Plan(&[StarScroll, Scroll, Spell]))
         .0.iter().any(|action| match action {
             StarScroll => borg_read_scroll(st, star),
             Scroll => borg_read_scroll(st, plain),
@@ -171,7 +171,7 @@ fn start_enchant(st: &mut BorgState, star: i32, plain: i32, spell: borg_spells) 
         })
 }
 
-fn prefers_bonus(bonus: i32, best: i32, found: bool, rank: Rank, native: bool) -> bool {
+fn prefers_bonus(bonus: i32, best: i32, found: bool, rank: Rank, native: impl FnOnce() -> bool) -> bool {
     track_r::maintenance_check(Check::Rank { bonus, best, found, rank }, native)
 }
 
@@ -209,7 +209,7 @@ fn borg_enchant_to_a(st: &mut BorgState) -> bool {
         }
 
         /* Find the least enchanted item */
-        if !prefers_bonus(a, b_a, b_i >= 0, Rank::Least, b_i < 0 || b_a >= a) {
+        if !prefers_bonus(a, b_a, b_i >= 0, Rank::Least, || b_i < 0 || b_a >= a) {
             continue;
         }
 
@@ -308,13 +308,13 @@ fn enchant_weapon(st: &mut BorgState, bonus: Bonus) -> bool {
         if i == inven_bow() {
             let power = st.borg.tr(BI_AMMO_POWER);
             let special = item.art_idx != 0 || item.ego_idx != 0;
-            if track_r::maintenance_check(Check::LowPowerBow { power, special }, power < 3 && !special) {
+            if track_r::maintenance_check(Check::LowPowerBow { power, special }, || power < 3 && !special) {
                 continue;
             }
         }
 
         /* Find the least enchanted item */
-        if !prefers_bonus(a, b_a, b_i >= 0, Rank::Least, b_i < 0 || b_a >= a) {
+        if !prefers_bonus(a, b_a, b_i >= 0, Rank::Least, || b_i < 0 || b_a >= a) {
             continue;
         }
 
@@ -329,7 +329,7 @@ fn enchant_weapon(st: &mut BorgState, bonus: Bonus) -> bool {
 
         /* Skip my swap digger and anything unid'd */
         let digger = u32::from(item.tval) == TV_DIGGING;
-        if track_r::maintenance_check(Check::SwapCandidate { identified: item.ident, digger }, item.ident && !digger) {
+        if track_r::maintenance_check(Check::SwapCandidate { identified: item.ident, digger }, || item.ident && !digger) {
             /* Obtain the bonus */
             let s_a = bonus.of(item);
 
@@ -339,7 +339,7 @@ fn enchant_weapon(st: &mut BorgState, bonus: Bonus) -> bool {
             }
 
             /* Find the least enchanted item */
-            if prefers_bonus(s_a, b_a, b_i >= 0, Rank::Swap, b_a > s_a) && !skip {
+            if prefers_bonus(s_a, b_a, b_i >= 0, Rank::Swap, || b_a > s_a) && !skip {
                 /* Save the info */
                 b_i = weapon_swap - 1;
                 b_a = s_a;
@@ -357,7 +357,7 @@ fn enchant_weapon(st: &mut BorgState, bonus: Bonus) -> bool {
             let bow = &st.items.items[inven_bow() as usize];
             let power = st.borg.tr(BI_AMMO_POWER);
             let special = bow.art_idx != 0 || bow.ego_idx != 0;
-            if !track_r::maintenance_check(Check::AmmoLauncher { power, special }, power >= 3 && special) {
+            if !track_r::maintenance_check(Check::AmmoLauncher { power, special }, || power >= 3 && special) {
                 continue;
             }
 
@@ -375,7 +375,7 @@ fn enchant_weapon(st: &mut BorgState, bonus: Bonus) -> bool {
             }
 
             /* Find the least enchanted item */
-            if !prefers_bonus(a, b_a, b_i >= 0, Rank::Least, b_i < 0 || b_a >= a) {
+            if !prefers_bonus(a, b_a, b_i >= 0, Rank::Least, || b_i < 0 || b_a >= a) {
                 continue;
             }
 
@@ -434,12 +434,12 @@ fn borg_brand_weapon(st: &mut BorgState) -> bool {
         let a = i32::from(item.to_h);
 
         /* Skip branded items */
-        if !track_r::maintenance_check(Check::Unbranded { ego: item.ego_idx }, item.ego_idx == 0) {
+        if !track_r::maintenance_check(Check::Unbranded { ego: item.ego_idx }, || item.ego_idx == 0) {
             continue;
         }
 
         /* Find the most enchanted item */
-        if !prefers_bonus(a, b_a, b_i >= 0, Rank::Greatest, b_i < 0 || b_a <= a) {
+        if !prefers_bonus(a, b_a, b_i >= 0, Rank::Greatest, || b_i < 0 || b_a <= a) {
             continue;
         }
 
@@ -455,7 +455,7 @@ fn borg_brand_weapon(st: &mut BorgState) -> bool {
 
     /* Enchant it */
     let act = st.act.firebrand;
-    let plan = track_r::maintenance_plan(Stage::BrandAmmo, Plan(&[Action::BrandActivation, Action::BrandSpell]));
+    let plan = track_r::maintenance_plan(Stage::BrandAmmo, || Plan(&[Action::BrandActivation, Action::BrandSpell]));
     if plan.0.iter().any(|action| match action {
         Action::BrandActivation => borg_activate_item(st, act),
         Action::BrandSpell => borg_spell_fail(st, BRAND_AMMUNITION, 65),
@@ -476,18 +476,18 @@ pub fn borg_enchanting(st: &mut BorgState) -> bool {
     use Action::*;
     let blind = st.borg.tr(BI_ISBLIND) != 0;
     let confused = !blind && st.borg.tr(BI_ISCONFUSED) != 0;
-    if !track_r::maintenance_check(Check::Sight { blind, confused }, !blind && !confused) {
+    if !track_r::maintenance_check(Check::Sight { blind, confused }, || !blind && !confused) {
         return false;
     }
 
     let turns = borg_timer(st, st.borg.time.level);
     let depth = st.borg.tr(BI_CDEPTH);
-    let available = !((turns > 5500 && depth >= 1) || (turns > 3501 && depth == 0));
+    let available = || !((turns > 5500 && depth >= 1) || (turns > 3501 && depth == 0));
     if !track_r::maintenance_check(Check::EnchantClock { turns, depth }, available) {
         return false;
     }
 
-    let decurse = track_r::maintenance_plan(Stage::Decurse, Plan(&[DecurseArmour, DecurseWeapon, DecurseAny]));
+    let decurse = track_r::maintenance_plan(Stage::Decurse, || Plan(&[DecurseArmour, DecurseWeapon, DecurseAny]));
     if decurse.0.iter().any(|action| match action {
         DecurseArmour => borg_decurse_armour(st),
         DecurseWeapon => borg_decurse_weapon(st),
@@ -499,10 +499,10 @@ pub fn borg_enchanting(st: &mut BorgState) -> bool {
 
     // Read depth again after the original decurse attempts.
     let depth = st.borg.tr(BI_CDEPTH);
-    if !track_r::maintenance_check(Check::InTown(depth), depth == 0) {
+    if !track_r::maintenance_check(Check::InTown(depth), || depth == 0) {
         return false;
     }
-    track_r::maintenance_plan(Stage::Town, Plan(&[Brand, Hit, Damage, Armour]))
+    track_r::maintenance_plan(Stage::Town, || Plan(&[Brand, Hit, Damage, Armour]))
         .0.iter().any(|action| match action {
             Brand => borg_brand_weapon(st),
             Hit => enchant_weapon(st, Bonus::ToHit),
