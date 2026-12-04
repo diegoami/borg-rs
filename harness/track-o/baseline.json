@@ -141,6 +141,21 @@
         "file": "borg_flow/borg_flow_step.rs",
         "fn": "step_take",
         "reason": "O13b: a decision deletes the kill and take records it acts on (on sight, banished, walked onto); the deletion notes what it forgets, and the notes reach the game's message log (messages.log, which the gate compares) in the donor's order, which a deletion deferred to the executor would change"
+      },
+      {
+        "file": "borg_flow_kill/borg_flow_kill_records.rs",
+        "fn": "borg_follow_kill",
+        "reason": "O13b: update: the kill and take records follow what the Borg sees and the game's messages"
+      },
+      {
+        "file": "borg_flow_kill/borg_flow_kill_records.rs",
+        "fn": "borg_new_kill",
+        "reason": "O13b: update: the kill and take records follow what the Borg sees and the game's messages"
+      },
+      {
+        "file": "borg_flow_kill/borg_flow_kill_locate.rs",
+        "fn": "borg_locate_kill",
+        "reason": "O13b: update: the kill and take records follow what the Borg sees and the game's messages"
       }
     ],
     "engine_in_borg": [
@@ -293,6 +308,26 @@
         "file": "borg_commands/borg_commands_grid.rs",
         "fn": "*",
         "reason": "O7: the interface: keys, screen, terminal windows and messages, not a decision: the ^Z command and its displays"
+      },
+      {
+        "file": "borg_flow_kill/borg_flow_kill_records.rs",
+        "fn": "borg_update_kill_*",
+        "reason": "O7: the update phase reads the game (live reads happen in the update phase): monster tracking (borg-flow-kill.c's update functions)"
+      },
+      {
+        "file": "borg_flow_kill/borg_flow_kill_records.rs",
+        "fn": "borg_new_kill",
+        "reason": "O7: the update phase reads the game (live reads happen in the update phase): monster tracking (borg-flow-kill.c's update functions)"
+      },
+      {
+        "file": "borg_flow_kill/borg_flow_kill_locate.rs",
+        "fn": "borg_locate_kill",
+        "reason": "O7: the update phase reads the game (live reads happen in the update phase): monster tracking (borg-flow-kill.c's update functions)"
+      },
+      {
+        "file": "borg_flow_kill/borg_flow_kill_locate.rs",
+        "fn": "borg_guess_race",
+        "reason": "O7: the update phase reads the game (live reads happen in the update phase): monster tracking (borg-flow-kill.c's update functions)"
       }
     ],
     "engine_rng": [
