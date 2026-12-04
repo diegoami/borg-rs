@@ -752,7 +752,7 @@ pub fn borg_notice_weapon_swap(st: &mut BorgState) {
         let role = SwapRole::Weapon { digger: st.trait_swap.weapon_swap_digger };
         let value = track_r::swap_value(
             || swap_power(st, &item, role, &st.trait_swap.weapon),
-            weapon_value(st, &item),
+            || weapon_value(st, &item),
         );
         let preference = SwapPreference { candidate: value, best: Some(b_v) };
         if !track_r::swap_preferred(preference, native_swap_preferred) {
@@ -855,7 +855,7 @@ pub fn borg_notice_armour_swap(st: &mut BorgState) {
         let role = SwapRole::Armor { weapon: &st.trait_swap.weapon };
         let value = track_r::swap_value(
             || swap_power(st, &item, role, &st.trait_swap.armour),
-            armour_value(st, &item),
+            || armour_value(st, &item),
         );
         let preference = SwapPreference { candidate: value, best: (b_i >= 0).then_some(b_v) };
         if !track_r::swap_preferred(preference, native_swap_preferred) {

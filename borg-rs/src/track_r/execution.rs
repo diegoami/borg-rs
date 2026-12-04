@@ -3,9 +3,10 @@
 use super::{effects::Effect, magic_play::TestPrompt, observe, observing};
 use super::floor_items::{Flow, Purpose};
 use super::twitchy::Move;
+use super::recall::Answer;
 use crate::borg_flow;
 use crate::borg_flow_take::GOAL_TAKE;
-use crate::borg_io::{borg_keypress, borg_keypresses, ESCAPE, KC_ENTER};
+use crate::borg_io::{borg_keypress, borg_keypresses, borg_note, ESCAPE, KC_ENTER};
 use crate::headers::ui_event_h::keycode_t;
 use crate::state::BorgState;
 
@@ -94,6 +95,21 @@ pub(crate) fn enqueue_twitchy_move(st: &mut BorgState, action: Move) {
             action, queue_matches: st.io.queued_since(start).eq(keys[..count].iter().copied()),
         });
     }
+}
+
+pub(crate) fn enqueue_recall_answer(st: &mut BorgState, answer: Answer) {
+    observe(Effect::RecallAnswer(answer));
+    let prompt = match answer {
+        Answer::NoPrompt => None,
+        Answer::KeepDepth => Some(("# Not resetting recall depth.", b'n')),
+        Answer::KeepEndgameDepth => Some(("# Not Resetting recall depth.", b'n')),
+        Answer::ResetDepth => Some(("# Resetting recall depth.", b'y')),
+    };
+    if let Some((note, key)) = prompt {
+        borg_note(st, note);
+        borg_keypress(st, key.into());
+    }
+    borg_keypress(st, ESCAPE);
 }
 
 #[cfg(test)]
