@@ -19,6 +19,12 @@ its source:
   values the update reads at the boundary), the knowledge table (static
   game data), and the engine directly (`engine::`, the boundary and the
   ratchet's named exceptions);
+* `records`: what it appends to through a shared reference: the command
+  log (`st.cmds`, through `borg_execute`) and the note log (`st.log`,
+  through `borg_note`), and any part it changes through a cell on a state
+  path (`st.x.borrow_mut()`, `.set(`, `.replace(`); a `&self` method that
+  changes a cell inside the part it is called on (the flow map's cost
+  cache) is not seen;
 * `draws` and `screen`: whether its functions take the generator (O8) or
   the screen (O7).
 
@@ -38,6 +44,7 @@ ROOT = Path(__file__).resolve().parents[2]
 OUT = ROOT / "docs/track-o/modules.md"
 SRC = ratchet.SOURCE
 TEST_MOD = re.compile(r"#\[cfg\(test\)\]\s*(?:#\[[^\]]*\]\s*)*(?:pub(?:\([^)]*\))?\s+)?mod\s+\w+\s*(?:;|\{)")
+CELL_WRITE = re.compile(r"(?<![\w.])st\.(\w+)(?:\.\w+|\.0)*\.(?:borrow_mut|set|replace)\s*\(")
 STATE_PATH = re.compile(r"(?<![\w.])st\.(\w+)(?:\.([a-z_]\w*)\b(?!\s*\())?")
 
 
@@ -100,9 +107,12 @@ def main(argv):
            "the state to mutably, what it reads of the game (the game view, the",
            "knowledge table, the engine directly), and whether it draws from the",
            "generator (O8) or acts on the screen (O7). `writes` and the mutating",
-           "functions come from [mut-functions.md](mut-functions.md); a write made",
+           "functions come from [mut-functions.md](mut-functions.md); `records` are",
+           "the appends through a shared reference (the command log `st.cmds`, the",
+           "note log `st.log`, a cell on a state path); a write made",
            "through a local name for a part (`let b = &mut st.borg`) shows as the",
            "part's mutable borrow.", ""]
+    head = len(out)
     summary = []
     for name in sorted(files):
         code = codes[name]
@@ -125,15 +135,23 @@ def main(argv):
         n_engine = len(re.findall(r"\bengine::", code))
         if n_engine:
             game.append(f"engine ({n_engine} uses)")
+        records = set()
+        if re.search(r"\bborg_execute\s*\(", code) or name == "borg_execute.rs" and "st.cmds" in code:
+            records.add("st.cmds")
+        if re.search(r"\bborg_note(?:_bytes)?\s*\(", code):
+            records.add("st.log")
+        records |= {f"st.{m.group(1)}" for m in CELL_WRITE.finditer(code) if m.group(1) in fields}
         draws = bool(re.search(r"\brng\s*:\s*&\s*mut\s+dyn\s+(?:crate::rng::)?Draw\b", code))
         screen = bool(re.search(r"\bscreen\s*:\s*&\s*mut\s+dyn\s+(?:crate::screen::)?Screen\b", code))
-        if not (owns[name] or w or r or views or game or mut_fns[name] or draws or screen):
+        if not (owns[name] or w or r or views or game or mut_fns[name] or draws or screen or records):
             continue
         cell = lambda xs: ", ".join(f"`{x}`" for x in xs) if xs else "nothing"
         out += [f"## {name}", ""]
         out.append(f"- owns: {cell(owns[name])}")
         out.append(f"- writes: {cell(w)}" + (f" ({len(mut_fns[name])} functions take the state mutably)" if mut_fns[name] else ""))
         out.append(f"- reads: {cell(r)}")
+        if records:
+            out.append(f"- records: {cell(sorted(records))}")
         if views:
             out.append(f"- views: {cell(views)}")
         if calls[name]:
@@ -143,7 +161,7 @@ def main(argv):
             out.append("- takes: " + ", ".join(x for x, y in (("the generator", draws), ("the screen", screen)) if y))
         out.append("")
         summary.append(name)
-    out.insert(12, f"{len(summary)} modules.\n")
+    out.insert(head, f"{len(summary)} modules.\n")
     text = "\n".join(out).rstrip("\n") + "\n"
 
     if "--check" in argv:
