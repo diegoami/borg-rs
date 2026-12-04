@@ -93,7 +93,11 @@ literals are blanked, so a note or a doc comment never counts. A position
 inside a named exception (`baseline.json`, `exceptions`: file, enclosing
 function, a pattern of function names such as `dungeon_*`, or `*`, and a
 reason) does not count; the exceptions are printed on
-every run so that the list cannot grow unseen.
+every run so that the list cannot grow unseen. A function is its signature
+and its body. A method may be named with its `impl` type (`Kit::notice`);
+a bare name that would cover methods of two `impl` blocks in its file is
+refused. A `*` exception covers its whole file, code added to it later
+included.
 
 | Measure | Exact definition | Donor |
 | --- | --- | --- |

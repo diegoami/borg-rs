@@ -185,6 +185,23 @@ class RatchetTests(unittest.TestCase):
         rules = {"engine_in_borg": [{"file": "borg_x.rs", "fn": "take", "reason": "r"}]}
         self.assertEqual(self.count(code, "engine_in_borg", rules), 1)
 
+    def test_exception_by_qualified_method(self):
+        # Two impl blocks define a method of the same name: an exception
+        # names one of them by its impl type and leaves the other counted.
+        code = ("struct A; struct B;\n"
+                "impl A { fn take(k: &engine::ObjectKind) {} }\n"
+                "impl B { fn take(k: &engine::ObjectKind) {} }\n")
+        rules = {"engine_in_borg": [{"file": "borg_x.rs", "fn": "A::take", "reason": "r"}]}
+        self.assertEqual(self.count(code, "engine_in_borg", rules), 1)
+
+    def test_bare_name_naming_two_methods_is_refused(self):
+        code = ("struct A; struct B;\n"
+                "impl A { fn take(k: &engine::ObjectKind) {} }\n"
+                "impl B { fn take(k: &engine::ObjectKind) {} }\n")
+        rules = {"engine_in_borg": [{"file": "borg_x.rs", "fn": "take", "reason": "r"}]}
+        with self.assertRaisesRegex(ValueError, "A::take, B::take"):
+            self.count(code, "engine_in_borg", rules)
+
     def test_exception_by_function_pattern(self):
         code = "fn dungeon_a(st: &mut BorgState) {}\nfn dungeon_b(st: &mut BorgState) {}\nfn other(st: &mut BorgState) {}\n"
         rules = {"fn_mut_state": [{"file": "borg_x.rs", "fn": "dungeon_*", "reason": "r"}]}
