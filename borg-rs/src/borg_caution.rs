@@ -249,28 +249,31 @@ fn stats_needing_fix(st: &BorgState) -> i32 {
     let max_hp = tr(BI_MAXHP);
     let max_mana = if class == CLASS_PRIEST || class == CLASS_MAGE { tr(BI_MAXSP) } else { 0 };
 
-    let mut native = attributes.into_iter().filter(|drained| *drained).count() as i32;
-    if (class == CLASS_MAGE || class == CLASS_NECROMANCER) && intelligence {
-        native += 1;
-    }
-    if (class == CLASS_PRIEST || class == CLASS_DRUID) && wisdom {
-        native += 1;
-    }
-    if class == CLASS_WARRIOR && constitution {
-        native += 1;
-    }
-    if max_hp <= 850 && constitution {
-        native += 1;
-    }
-    if max_hp <= 700 && constitution {
-        native += 3;
-    }
-    if class == CLASS_PRIEST && max_mana < 100 && wisdom {
-        native += 5;
-    }
-    if class == CLASS_MAGE && max_mana < 100 && intelligence {
-        native += 5;
-    }
+    let native = || {
+        let mut score = attributes.into_iter().filter(|drained| *drained).count() as i32;
+        if (class == CLASS_MAGE || class == CLASS_NECROMANCER) && intelligence {
+            score += 1;
+        }
+        if (class == CLASS_PRIEST || class == CLASS_DRUID) && wisdom {
+            score += 1;
+        }
+        if class == CLASS_WARRIOR && constitution {
+            score += 1;
+        }
+        if max_hp <= 850 && constitution {
+            score += 1;
+        }
+        if max_hp <= 700 && constitution {
+            score += 3;
+        }
+        if class == CLASS_PRIEST && max_mana < 100 && wisdom {
+            score += 5;
+        }
+        if class == CLASS_MAGE && max_mana < 100 && intelligence {
+            score += 5;
+        }
+        score
+    };
 
     let role = match class {
         CLASS_MAGE => Role::Mage,
@@ -354,7 +357,7 @@ fn borg_heal(st: &mut BorgState, danger: i32) -> bool {
     // Quick check for rod success (used later on)
     let rod_good = borg_slot(st, TV_ROD as i32, st.item_val.sv_rod_healing) != -1 && {
         let failure = borg_activate_failure(st, TV_ROD as i32, st.item_val.sv_rod_healing);
-        healing_guard(Guard::RodFailure(failure), failure < 500)
+        healing_guard(Guard::RodFailure(failure), || failure < 500)
     };
 
     // when fighting Morgoth, we want the borg to use Life potion to fix his
@@ -368,7 +371,7 @@ fn borg_heal(st: &mut BorgState, danger: i32) -> bool {
         let healing = heal_heal;
         if check_condition(
             Condition::DeepConfusion { percent, danger, hp, healing },
-            percent >= 80 && danger - healing < hp,
+            || percent >= 80 && danger - healing < hp,
         ) && borg_quaff_potion(st, st.item_val.sv_potion_healing)
         {
             borg_note(st, "# Fixing Confusion. Level 1");
@@ -378,7 +381,7 @@ fn borg_heal(st: &mut BorgState, danger: i32) -> bool {
         let hp = st.borg.tr(BI_CURHP);
         if check_condition(
             Condition::LethalConfusion { percent, danger, hp },
-            percent >= 85 && danger >= hp * 2,
+            || percent >= 85 && danger >= hp * 2,
         ) && try_combat_cure(st, CombatCure::SevereConfusion)
         {
             borg_note(st, "# Fixing Confusion. Level 1.a");
@@ -389,7 +392,7 @@ fn borg_heal(st: &mut BorgState, danger: i32) -> bool {
         let healing = csw_heal;
         if check_condition(
             Condition::TreatableConfusion { danger, hp, healing },
-            danger < hp + healing,
+            || danger < hp + healing,
         ) && try_combat_cure(st, CombatCure::ManageableConfusion)
         {
             borg_note(st, "# Fixing Confusion. Level 2");
@@ -402,7 +405,7 @@ fn borg_heal(st: &mut BorgState, danger: i32) -> bool {
             let healing = ccw_heal;
             if check_condition(
                 Condition::StaffFailure { failure, danger, avoidance: limit, healing },
-                failure > 650 && danger < (limit + healing) * 15 / 10,
+                || failure > 650 && danger < (limit + healing) * 15 / 10,
             ) && try_combat_cure(st, CombatCure::ConfusionWithStaff)
             {
                 borg_note(st, "# Fixing Confusion. Level 3");
@@ -410,7 +413,7 @@ fn borg_heal(st: &mut BorgState, danger: i32) -> bool {
             }
 
             let limit = avoidance(st);
-            if check_condition(Condition::StaffEscape { danger, avoidance: limit }, danger > limit * 2) {
+            if check_condition(Condition::StaffEscape { danger, avoidance: limit }, || danger > limit * 2) {
                 borg_note(st, "# Too scary to fix Confusion. Level 4");
                 return false;
             }
@@ -422,16 +425,16 @@ fn borg_heal(st: &mut BorgState, danger: i32) -> bool {
 
     if st.borg.tr(BI_ISBLIND) != 0 {
         let draw = combat_condition_draw(ConditionRoll::Blindness);
-        if check_condition(Condition::BlindRoll(draw), draw < 85) {
+        if check_condition(Condition::BlindRoll(draw), || draw < 85) {
             let limit = avoidance(st);
             if check_condition(
                 Condition::BlindEscape { danger, avoidance: limit },
-                danger > limit * 25 / 10,
+                || danger > limit * 25 / 10,
             ) && borg_equips_staff_fail(st, st.item_val.sv_staff_teleportation)
             {
                 return false;
             }
-            if check_condition(Condition::BlindPotion(hp_down), hp_down >= 300)
+            if check_condition(Condition::BlindPotion(hp_down), || hp_down >= 300)
                 && borg_quaff_potion(st, st.item_val.sv_potion_healing)
             {
                 return true;
@@ -442,7 +445,7 @@ fn borg_heal(st: &mut BorgState, danger: i32) -> bool {
             let esp = warrior && hp > max_hp / 4 && st.borg.tr(BI_ESP) != 0;
             if !check_condition(
                 Condition::CanWaitBlind { warrior, hp, max_hp, esp },
-                warrior && hp > max_hp / 4 && esp,
+                || warrior && hp > max_hp / 4 && esp,
             ) && try_combat_cure(st, CombatCure::Blindness)
             {
                 borg_note(st, "# Fixing Blindness.");
@@ -456,7 +459,7 @@ fn borg_heal(st: &mut BorgState, danger: i32) -> bool {
     let hp = if impaired && hp_down < 400 { st.borg.tr(BI_CURHP) } else { 0 };
     if check_condition(
         Condition::ReserveCure { impaired, missing: hp_down, danger, hp },
-        impaired && (hp_down >= 400 || (danger > hp * 5 && hp_down > 100)),
+        || impaired && (hp_down >= 400 || (danger > hp * 5 && hp_down > 100)),
     ) && borg_quaff_potion(st, st.item_val.sv_potion_star_healing)
     {
         borg_note(st, "# Fixing Confusion/Blind.");
@@ -464,9 +467,9 @@ fn borg_heal(st: &mut BorgState, danger: i32) -> bool {
     }
 
     let unique = st.borg.near.unique;
-    if check_questor(Questor::Combat(i32::from(unique)), unique >= 10) {
+    if check_questor(Questor::Combat(i32::from(unique)), || unique >= 10) {
         let hp = st.borg.tr(BI_CURHP);
-        if check_questor(Questor::Heal(hp), hp <= 700)
+        if check_questor(Questor::Heal(hp), || hp <= 700)
             && heal_questor(st, hp_down, stats_needing_fix)
         {
             borg_note(st, "# Healing in Questor Combat.");
@@ -477,9 +480,9 @@ fn borg_heal(st: &mut BorgState, danger: i32) -> bool {
     // Use the staff readily. Save potions for more pressing fights.
     let current = st.borg.tr(BI_CURSP);
     let maximum = st.borg.tr(BI_MAXSP);
-    if check_condition(Condition::ManaStaff { current, maximum }, current < maximum / 5) {
+    if check_condition(Condition::ManaStaff { current, maximum }, || current < maximum / 5) {
         let draw = combat_condition_draw(ConditionRoll::ManaStaff);
-        if check_condition(Condition::ManaRoll(draw), draw < 50)
+        if check_condition(Condition::ManaRoll(draw), || draw < 50)
             && (borg_use_staff_fail(st, st.item_val.sv_staff_the_magi)
                 || borg_activate_item(st, st.act.staff_magi))
         {
@@ -492,7 +495,7 @@ fn borg_heal(st: &mut BorgState, danger: i32) -> bool {
     let maximum = st.borg.tr(BI_MAXSP);
     if check_condition(
         Condition::LowMana { current, maximum },
-        current < maximum / 10 || (current < 70 && maximum > 200),
+        || current < maximum / 10 || (current < 70 && maximum > 200),
     ) {
         let unique = i32::from(st.borg.near.unique);
         let limit = avoidance(st);
@@ -503,7 +506,7 @@ fn borg_heal(st: &mut BorgState, danger: i32) -> bool {
         };
         if check_condition(
             Condition::ManaPressure { unique, danger, avoidance: limit, escapes },
-            unique >= 10 || (unique != 0 && danger < limit * 2) || (escapes == 0 && danger > limit),
+            || unique >= 10 || (unique != 0 && danger < limit * 2) || (escapes == 0 && danger > limit),
         ) && (borg_use_staff_fail(st, st.item_val.sv_staff_the_magi)
             || borg_quaff_potion(st, st.item_val.sv_potion_restore_mana)
             || borg_activate_item(st, st.act.restore_mana)
@@ -514,13 +517,13 @@ fn borg_heal(st: &mut BorgState, danger: i32) -> bool {
         }
     }
 
-    if !healing_guard(Guard::MissingHp(hp_down), hp_down != 0) {
+    if !healing_guard(Guard::MissingHp(hp_down), || hp_down != 0) {
         return false;
     }
 
     let poison = danger == 0 && st.borg.tr(BI_ISPOISONED) != 0;
     let cuts = danger == 0 && !poison && st.borg.tr(BI_ISCUT) != 0;
-    if !healing_guard(Guard::NeedsTreatment { danger, poison, cuts }, danger != 0 || poison || cuts) {
+    if !healing_guard(Guard::NeedsTreatment { danger, poison, cuts }, || danger != 0 || poison || cuts) {
         return false;
     }
 
@@ -530,7 +533,7 @@ fn borg_heal(st: &mut BorgState, danger: i32) -> bool {
     let hp = if urgency >= 5 && unique >= 10 { st.borg.tr(BI_CURHP) } else { 0 };
     if check_questor(
         Questor::Restore { urgency, unique, hp },
-        urgency >= 5 && unique >= 10 && hp > 650,
+        || urgency >= 5 && unique >= 10 && hp > 650,
     ) && (borg_eat(st, TV_MUSHROOM as i32, st.item_val.sv_mush_restoring)
         || borg_activate_item(st, st.act.restore_all))
     {
@@ -539,7 +542,7 @@ fn borg_heal(st: &mut BorgState, danger: i32) -> bool {
     }
 
     let unique = i32::from(st.borg.near.unique);
-    if check_questor(Questor::Combat(unique), unique >= 10) {
+    if check_questor(Questor::Combat(unique), || unique >= 10) {
         return false;
     }
 
@@ -564,7 +567,7 @@ fn borg_heal(st: &mut BorgState, danger: i32) -> bool {
     let deferred = crate::track_r::combat_healing_roll(roll, native_combat_healing_roll);
     let urgent = deferred && [BI_ISHEAVYSTUN, BI_ISSTUN, BI_ISPOISONED, BI_ISCUT]
         .into_iter().any(|condition| st.borg.tr(condition) != 0);
-    if healing_guard(Guard::CanDefer { deferred, urgent }, deferred && !urgent) {
+    if healing_guard(Guard::CanDefer { deferred, urgent }, || deferred && !urgent) {
         return false;
     }
 
@@ -581,7 +584,7 @@ fn borg_heal(st: &mut BorgState, danger: i32) -> bool {
         level: st.borg.tr(BI_CLEVEL),
         ..current_wound(st, clw_heal)
     };
-    if crate::track_r::healing_band(wound, HealingBand::Light, pct_down >= 30
+    if crate::track_r::healing_band(wound, HealingBand::Light, || pct_down >= 30
         && (pct_down <= 40 || wound.level < 10)
         && danger < wound.hp + clw_heal
         && clw_heal > danger / 3)
@@ -595,7 +598,7 @@ fn borg_heal(st: &mut BorgState, danger: i32) -> bool {
         level: st.borg.tr(BI_CLEVEL),
         ..current_wound(st, csw_heal)
     };
-    if crate::track_r::healing_band(wound, HealingBand::Serious, pct_down >= 40
+    if crate::track_r::healing_band(wound, HealingBand::Serious, || pct_down >= 40
         && (pct_down <= 50 || wound.level < 20)
         && danger < wound.hp + csw_heal
         && csw_heal > danger / 3)
@@ -607,7 +610,7 @@ fn borg_heal(st: &mut BorgState, danger: i32) -> bool {
 
     // Cure Critical Wounds (60)
     let wound = current_wound(st, ccw_heal);
-    if crate::track_r::healing_band(wound, HealingBand::Critical, (50..=55).contains(&pct_down)
+    if crate::track_r::healing_band(wound, HealingBand::Critical, || (50..=55).contains(&pct_down)
         && danger < wound.hp + ccw_heal
         && ccw_heal > danger / 3)
         && try_healing_band(st, HealingBand::Critical, allow_fail, rod_good)
@@ -621,7 +624,7 @@ fn borg_heal(st: &mut BorgState, danger: i32) -> bool {
         max_hp: st.borg.tr(BI_MAXHP),
         ..current_wound(st, ccw_heal)
     };
-    if crate::track_r::healing_band(wound, HealingBand::ImmediateCritical, danger >= wound.hp
+    if crate::track_r::healing_band(wound, HealingBand::ImmediateCritical, || danger >= wound.hp
         && danger < wound.max_hp
         && wound.hp < 50
         && danger < ccw_heal)
@@ -637,7 +640,7 @@ fn borg_heal(st: &mut BorgState, danger: i32) -> bool {
         depth: st.borg.tr(BI_CDEPTH),
         ..current_wound(st, ccw_heal)
     };
-    if crate::track_r::healing_band(wound, HealingBand::DeepCritical, wound.depth >= 80
+    if crate::track_r::healing_band(wound, HealingBand::DeepCritical, || wound.depth >= 80
         && danger < 50
         && pct_down >= 20)
         && try_healing_band(st, HealingBand::DeepCritical, allow_fail, rod_good)
@@ -648,7 +651,7 @@ fn borg_heal(st: &mut BorgState, danger: i32) -> bool {
 
     // Heal step one (200hp)
     let wound = current_wound(st, heal_heal);
-    if crate::track_r::healing_band(wound, HealingBand::FirstMajor, pct_down >= 55
+    if crate::track_r::healing_band(wound, HealingBand::FirstMajor, || pct_down >= 55
         && danger < wound.hp + heal_heal)
         && try_healing_band(st, HealingBand::FirstMajor, allow_fail, rod_good)
     {
@@ -666,7 +669,7 @@ fn borg_heal(st: &mut BorgState, danger: i32) -> bool {
     let priest = max_depth >= 98 && !won && !unique && st.borg.tr(BI_CLASS) == CLASS_PRIEST;
     if healing_guard(
         Guard::ReserveForQuestor { max_depth, won, unique, priest },
-        max_depth >= 98 && !won && !unique && !priest,
+        || max_depth >= 98 && !won && !unique && !priest,
     ) {
         // Bail out to save the heal pots for Morgoth
         return false;
@@ -674,7 +677,7 @@ fn borg_heal(st: &mut BorgState, danger: i32) -> bool {
 
     // Heal step two (300hp)
     let wound = current_wound(st, heal_heal);
-    if crate::track_r::healing_band(wound, HealingBand::SecondMajor, pct_down > 50
+    if crate::track_r::healing_band(wound, HealingBand::SecondMajor, || pct_down > 50
         && danger < wound.hp + heal_heal)
         && try_healing_band(st, HealingBand::SecondMajor, allow_fail, rod_good)
     {
@@ -684,7 +687,7 @@ fn borg_heal(st: &mut BorgState, danger: i32) -> bool {
 
     // Healing step three (300hp).
     let wound = current_wound(st, heal_heal);
-    if crate::track_r::healing_band(wound, HealingBand::ThirdMajor, pct_down > 60
+    if crate::track_r::healing_band(wound, HealingBand::ThirdMajor, || pct_down > 60
         && danger < wound.hp + heal_heal)
         && try_healing_band(st, HealingBand::ThirdMajor, allow_fail, rod_good)
     {
@@ -694,7 +697,7 @@ fn borg_heal(st: &mut BorgState, danger: i32) -> bool {
 
     // Healing.  First use of EZ_Heals
     let wound = current_wound(st, heal_heal);
-    if crate::track_r::healing_band(wound, HealingBand::UniqueReserve, pct_down > 65
+    if crate::track_r::healing_band(wound, HealingBand::UniqueReserve, || pct_down > 65
         && danger < wound.hp + heal_heal)
         && try_healing_band(st, HealingBand::UniqueReserve, allow_fail, rod_good)
     {
@@ -716,7 +719,7 @@ fn borg_heal(st: &mut BorgState, danger: i32) -> bool {
         escapes,
         ..wound
     };
-    if crate::track_r::healing_band(wound, HealingBand::LastResort, pct_down > 75
+    if crate::track_r::healing_band(wound, HealingBand::LastResort, || pct_down > 75
         && danger > wound.hp
         && wound.escapes <= 0)
         && try_healing_band(st, HealingBand::LastResort, allow_fail, rod_good)
@@ -728,7 +731,7 @@ fn borg_heal(st: &mut BorgState, danger: i32) -> bool {
     /*** Cures ***/
 
     let limit = avoidance(st);
-    if check_injury(Injury::LeaveToEscape { danger, avoidance: limit }, danger > limit * 2 / 10) {
+    if check_injury(Injury::LeaveToEscape { danger, avoidance: limit }, || danger > limit * 2 / 10) {
         return false;
     }
 
@@ -740,7 +743,7 @@ fn borg_heal(st: &mut BorgState, danger: i32) -> bool {
     };
     if check_injury(
         Injury::PoisonConcerning { poisoned, hp, max_hp },
-        poisoned && hp < max_hp / 2,
+        || poisoned && hp < max_hp / 2,
     ) {
         if try_injury_treatment(st, InjuryStage::Poison) {
             borg_note(st, "# Curing.");
@@ -780,11 +783,11 @@ fn borg_heal(st: &mut BorgState, danger: i32) -> bool {
     if st.borg.tr(BI_ISCUT) != 0 {
         let hp = st.borg.tr(BI_CURHP);
         let max_hp = st.borg.tr(BI_MAXHP);
-        let wound_needs_treatment = check_injury(Injury::BleedingLowHp { hp, max_hp }, hp < max_hp / 3);
+        let wound_needs_treatment = check_injury(Injury::BleedingLowHp { hp, max_hp }, || hp < max_hp / 3);
         if (wound_needs_treatment || {
             let draw = engine::randint0(100);
             crate::track_r::observe(Effect::BleedingTreatmentRoll { draw });
-            check_injury(Injury::BleedingRoll(draw), draw < 20)
+            check_injury(Injury::BleedingRoll(draw), || draw < 20)
         }) && try_injury_treatment(st, InjuryStage::Bleeding)
         {
             return true;
@@ -822,20 +825,20 @@ fn critical_injury(st: &BorgState, status: u32) -> bool {
     let max_hp = if afflicted && hp >= 2 { st.borg.tr(BI_MAXHP) } else { 0 };
     check_injury(
         Injury::Critical { afflicted, hp, max_hp },
-        afflicted && (hp < 2 || hp < max_hp / 20),
+        || afflicted && (hp < 2 || hp < max_hp / 20),
     )
 }
 
 fn reserve_injury(st: &BorgState) -> bool {
     let hp = st.borg.tr(BI_CURHP);
     let max_hp = st.borg.tr(BI_MAXHP);
-    check_injury(Injury::Reserve { hp, max_hp }, hp < max_hp / 20)
+    check_injury(Injury::Reserve { hp, max_hp }, || hp < max_hp / 20)
 }
 
 fn try_injury_treatment(st: &mut BorgState, stage: InjuryStage) -> bool {
     use Treatment::*;
 
-    let native = InjuryRecipe(match stage {
+    let native = || InjuryRecipe(match stage {
         InjuryStage::Poison => &[
             CastWithFailure(CURE_POISON, 60), CastWithFailure(HERBAL_CURING, 60),
             Quaff(Potion::CurePoison), Activate(Activation::CureBody),
@@ -871,21 +874,21 @@ fn combat_condition_draw(kind: ConditionRoll) -> i32 {
 fn heal_questor(st: &mut BorgState, missing: i32, urgency: i32) -> bool {
     use QuestorMethod::*;
 
-    let native = QuestorOrder([
+    let native = || QuestorOrder([
         HolyWordBalanced, FixStatsWithLife, LifeWithoutStarHealing, StarHealing, HealingPotion,
         HealOne, HealTwo, HealThree, HolyWordLow, HolyWordHigh, HealingSpell, Life, HealingRod,
     ]);
     crate::track_r::questor_healing_order(native).0.into_iter().any(|method| match method {
         HolyWordBalanced => {
             let hp = st.borg.tr(BI_CURHP);
-            check_questor(Questor::BalancedHp(hp), hp > 250) && borg_spell_fail(st, HOLY_WORD, 14)
+            check_questor(Questor::BalancedHp(hp), || hp > 250) && borg_spell_fail(st, HOLY_WORD, 14)
         }
         FixStatsWithLife => {
-            check_questor(Questor::UrgentStats(urgency), urgency >= 5)
+            check_questor(Questor::UrgentStats(urgency), || urgency >= 5)
                 && borg_quaff_potion(st, st.item_val.sv_potion_life)
         }
         LifeWithoutStarHealing => {
-            check_questor(Questor::LifeFallback(missing), missing > 500)
+            check_questor(Questor::LifeFallback(missing), || missing > 500)
                 && {
                     let sv = st.item_val.sv_potion_star_healing;
                     let kind = borg_lookup_kind(st, TV_POTION as i32, sv);
@@ -900,11 +903,11 @@ fn heal_questor(st: &mut BorgState, missing: i32, urgency: i32) -> bool {
         HealThree => borg_activate_item(st, st.act.heal3),
         HolyWordLow => {
             let hp = st.borg.tr(BI_CURHP);
-            check_questor(Questor::LowHp(hp), hp < 250) && borg_spell_fail(st, HOLY_WORD, 5)
+            check_questor(Questor::LowHp(hp), || hp < 250) && borg_spell_fail(st, HOLY_WORD, 5)
         }
         HolyWordHigh => {
             let hp = st.borg.tr(BI_CURHP);
-            check_questor(Questor::HighHp(hp), hp > 550) && borg_spell_fail(st, HOLY_WORD, 15)
+            check_questor(Questor::HighHp(hp), || hp > 550) && borg_spell_fail(st, HOLY_WORD, 15)
         }
         HealingSpell => borg_spell_fail(st, HEALING, 15),
         Life => borg_quaff_potion(st, st.item_val.sv_potion_life),
@@ -915,7 +918,7 @@ fn heal_questor(st: &mut BorgState, missing: i32, urgency: i32) -> bool {
 fn try_healing_band(st: &mut BorgState, band: HealingBand, allow_fail: i32, rod_good: bool) -> bool {
     use HealingMethod::*;
 
-    let native = Methods(match band {
+    let native = || Methods(match band {
         HealingBand::Light => &[MinorHealing, LightPotion, LightActivation],
         HealingBand::Serious => &[SeriousPotion, SeriousActivation],
         HealingBand::Critical => &[CriticalActivation, CriticalPotion],
@@ -1020,7 +1023,7 @@ fn nearest_free_stair(st: &BorgState, up: bool) -> i32 {
         let occupied = st.cave.grid(x, y).kill != 0;
         if !check_travel(
             Travel::NearerStair { best, distance: j, occupied },
-            !occupied && (best == -1 || j < best),
+            || !occupied && (best == -1 || j < best),
         ) {
             continue;
         }
@@ -1568,7 +1571,7 @@ fn may_move_away(
     let no_retreat = danger_test && !nasty && st.borg.no_retreat != 0;
     if !check_travel(
         Travel::Pressure { high: danger_test, nasty, no_retreat, surrounded: borg_surround, danger: pos_danger },
-        (danger_test && !nasty && !no_retreat) || (borg_surround && pos_danger != 0),
+        || (danger_test && !nasty && !no_retreat) || (borg_surround && pos_danger != 0),
     ) {
         return false;
     }
@@ -1578,15 +1581,15 @@ fn may_move_away(
     let confused = !sea && corridor_age >= 50 && st.borg.tr(BI_ISCONFUSED) != 0;
     if !check_travel(
         Travel::Move { sea, corridor_age, confused },
-        !sea && corridor_age >= 50 && !confused,
+        || !sea && corridor_age >= 50 && !confused,
     ) || engine::square_isvault(st.borg.c.x, st.borg.c.y)
     {
         return false;
     }
     let hp = st.borg.tr(BI_CURHP);
     let vanilla = cfg!(feature = "vanilla-angband");
-    check_travel(Travel::Health(hp), hp < 500)
-        && !(check_travel(Travel::CheckOneHit { vanilla, retreat }, !vanilla && retreat)
+    check_travel(Travel::Health(hp), || hp < 500)
+        && !(check_travel(Travel::CheckOneHit { vanilla, retreat }, || !vanilla && retreat)
             && borg_adjacent_kill_in_one_blow(st))
 }
 
@@ -1599,7 +1602,7 @@ fn may_move_away(
 /// (Consumer improvement unit I-001, better-borg-c `4.2.6-impact-v10`.)
 fn borg_adjacent_kill_in_one_blow(st: &BorgState) -> bool {
     let afraid = st.borg.tr(BI_ISAFRAID) != 0;
-    if !check_travel(Travel::CanFight { afraid }, !afraid) {
+    if !check_travel(Travel::CanFight { afraid }, || !afraid) {
         return false;
     }
 
@@ -1619,24 +1622,24 @@ fn borg_adjacent_kill_in_one_blow(st: &BorgState) -> bool {
         let count = engine::r_max();
         let index = i32::from(kill.r_idx);
         let count = if count == 0 { 0 } else { engine::r_max() as i32 };
-        if !check_travel(Travel::KnownRace { index, count }, index < count - 1) {
+        if !check_travel(Travel::KnownRace { index, count }, || index < count - 1) {
             continue;
         }
         let age = borg_timer(st, kill.when);
         let distance = if age <= 2 { engine::distance(st.borg.c, kill.pos) } else { 0 };
-        if !check_travel(Travel::RecentAdjacent { age, distance }, age <= 2 && distance == 1) {
+        if !check_travel(Travel::RecentAdjacent { age, distance }, || age <= 2 && distance == 1) {
             continue;
         }
 
         adjacent += 1;
         let damage = crate::borg_fight_attack::borg_thrust_damage_one(st, i);
         let hp = kill.power as i32;
-        if check_travel(Travel::LethalHit { damage, hp }, damage >= hp) {
+        if check_travel(Travel::LethalHit { damage, hp }, || damage >= hp) {
             killable += 1;
         }
     }
 
-    check_travel(Travel::LoneKillable { adjacent, killable }, adjacent == 1 && killable == 1)
+    check_travel(Travel::LoneKillable { adjacent, killable }, || adjacent == 1 && killable == 1)
 }
 
 /// Be "cautious" and attempt to prevent death or dishonor.
@@ -1684,7 +1687,7 @@ pub fn borg_caution(st: &mut BorgState) -> bool {
     for trait_id in [BI_ISWEAK, BI_ISBLIND, BI_ISCONFUSED, BI_ISIMAGE] {
         ill |= st.borg.tr(trait_id) != 0;
     }
-    let nasty = crate::track_r::caution_lifecycle_check(Lifecycle::Nasty { dark, fuel, ill }, dark && fuel < 250 || ill);
+    let nasty = crate::track_r::caution_lifecycle_check(Lifecycle::Nasty { dark, fuel, ill }, || dark && fuel < 250 || ill);
 
     let depth = st.borg.tr(BI_CDEPTH);
     let age = if depth == 100 { borg_timer(st, st.borg.time.level) } else { 0 };
@@ -1693,9 +1696,9 @@ pub fn borg_caution(st: &mut BorgState) -> bool {
     let king = depth == 100 && age < 10 && !prepared_position && ready <= 0 && st.borg.tr(BI_KING) != 0;
     if crate::track_r::caution_lifecycle_check(
         Lifecycle::Bailout { depth, age, prepared_position, ready, king },
-        depth == 100 && age < 10 && !prepared_position && ready <= 0 && !king,
+        || depth == 100 && age < 10 && !prepared_position && ready <= 0 && !king,
     ) {
-        let native = BailoutOrder([Bailout::Spell, Bailout::Scroll, Bailout::Activation]);
+        let native = || BailoutOrder([Bailout::Spell, Bailout::Scroll, Bailout::Activation]);
         if crate::track_r::caution_bailout_order(native).0.into_iter().any(|method| match method {
             Bailout::Spell => borg_spell(st, TELEPORT_LEVEL),
             Bailout::Scroll => borg_read_scroll(st, st.item_val.sv_scroll_teleport_level),
@@ -1730,7 +1733,7 @@ pub fn borg_caution(st: &mut BorgState) -> bool {
     let unique = i32::from(st.borg.mon.unique != 0);
     let ready = st.borg.ready_morgoth;
     let depth = st.borg.tr(BI_CDEPTH);
-    let native = ((escapes > 3 && unique == 0 && ready == 0) || escapes > 55) && depth <= 98;
+    let native = || ((escapes > 3 && unique == 0 && ready == 0) || escapes > 55) && depth <= 98;
     if crate::track_r::caution_lifecycle_check(Lifecycle::ExcessEscapes { escapes, unique, ready, depth }, native) {
         // Start leaving
         start_goal(st, CautionGoal::Leaving, "# Leaving (Too many escapes)");
@@ -1843,7 +1846,7 @@ pub fn borg_caution(st: &mut BorgState) -> bool {
         // Consumer improvement I-002 permits healing while fleeing from a survivable grid.
         let vanilla = cfg!(feature = "vanilla-angband");
         let hp = if vanilla { 0 } else { st.borg.tr(BI_CURHP) };
-        if check_travel(Travel::HealWhileFleeing { vanilla, danger: pos_danger, hp }, !vanilla && pos_danger < hp) {
+        if check_travel(Travel::HealWhileFleeing { vanilla, danger: pos_danger, hp }, || !vanilla && pos_danger < hp) {
             CautionResponse::HealWhileFleeing
         } else {
             CautionResponse::KeepFleeing
@@ -1867,7 +1870,7 @@ pub fn borg_caution(st: &mut BorgState) -> bool {
     let dungeon = safe && st.borg.tr(BI_CDEPTH) != 0;
     let hungry = dungeon && st.borg.tr(BI_ISHUNGRY) != 0;
     if crate::track_r::caution_lifecycle_check(
-        Lifecycle::RecallRest { recalling, safe, dungeon, hungry }, recalling && safe && dungeon && !hungry,
+        Lifecycle::RecallRest { recalling, safe, dungeon, hungry }, || recalling && safe && dungeon && !hungry,
     ) {
         // rest here until lift off
         borg_note(st, "# Resting for Recall.");
@@ -1888,7 +1891,7 @@ pub fn borg_caution(st: &mut BorgState) -> bool {
     let depth = st.borg.tr(BI_CDEPTH);
     if crate::track_r::caution_lifecycle_check(
         Lifecycle::RecallTown { recalling, ratio, depth },
-        recalling != 0 && recalling <= ratio * 2 && depth == 0,
+        || recalling != 0 && recalling <= ratio * 2 && depth == 0,
     ) && borg_prep_leave_level_spells(st) {
         return true;
     }
@@ -1901,7 +1904,7 @@ pub fn borg_caution(st: &mut BorgState) -> bool {
     // if you have just left town.
     let unique = st.borg.near.unique;
     let town_age = if unique == 0 { borg_timer(st, st.borg.time.town) } else { 0 };
-    if crate::track_r::caution_lifecycle_check(Lifecycle::Restock { unique, town_age }, unique == 0 && town_age > 200)
+    if crate::track_r::caution_lifecycle_check(Lifecycle::Restock { unique, town_age }, || unique == 0 && town_age > 200)
         && crate::borg_prepared::borg_restock_c(st, st.borg.tr(BI_CDEPTH)).is_some()
     {
         // Start leaving
@@ -1922,7 +1925,7 @@ pub fn borg_caution(st: &mut BorgState) -> bool {
         let level_age = if eligible { borg_timer(st, st.borg.time.level) } else { 0 };
         if crate::track_r::caution_lifecycle_check(
             Lifecycle::FleeRestock { fleeing, cures, food, fuel, level_age },
-            eligible && level_age > 400,
+            || eligible && level_age > 400,
         ) {
             // Flee
             let r = crate::borg_prepared::borg_restock_c(st, st.borg.tr(BI_CDEPTH));
@@ -1935,7 +1938,7 @@ pub fn borg_caution(st: &mut BorgState) -> bool {
     else {
         let hp = st.borg.tr(BI_CURHP);
         if crate::track_r::caution_lifecycle_check(
-            Lifecycle::ExcessDanger { danger: pos_danger, hp }, pos_danger > hp * 2,
+            Lifecycle::ExcessDanger { danger: pos_danger, hp }, || pos_danger > hp * 2,
         ) {
             let fleeing = st.borg.goal.fleeing;
             let unique = st.borg.near.unique;
@@ -1947,7 +1950,7 @@ pub fn borg_caution(st: &mut BorgState) -> bool {
             let ready_allowed = if vanilla { ready == 1 } else { ready != 1 };
             if crate::track_r::caution_lifecycle_check(
                 Lifecycle::FleeDanger { fleeing, unique, level, vault, depth, ready, vanilla },
-                !fleeing && unique == 0 && level < 50 && !vault && depth < 100 && ready_allowed,
+                || !fleeing && unique == 0 && level < 50 && !vault && depth < 100 && ready_allowed,
             ) {
                 borg_note(st, "# Fleeing (excessive danger)");
                 st.borg.goal.fleeing = true;
@@ -1958,7 +1961,7 @@ pub fn borg_caution(st: &mut BorgState) -> bool {
             let level = st.borg.tr(BI_CLEVEL);
             if crate::track_r::caution_lifecycle_check(
                 Lifecycle::TownDanger { depth, danger: pos_danger, hp, level },
-                depth == 0 && pos_danger > hp && level < 50,
+                || depth == 0 && pos_danger > hp && level < 50,
             ) {
                 start_goal(st, CautionGoal::Leaving, "# Leaving (potential danger)");
             }
@@ -1975,16 +1978,16 @@ pub fn borg_caution(st: &mut BorgState) -> bool {
         && st.borg.tr(BI_CLEVEL) < 5;
     if check_travel(
         Travel::StairPlan { leaving, fleeing, scary, danger: pos_danger, avoidance, novice, on_up: on_upstair },
-        leaving || fleeing || scary || ((pos_danger > avoidance || (novice && pos_danger > avoidance / 2)) && on_upstair),
+        || leaving || fleeing || scary || ((pos_danger > avoidance || (novice && pos_danger > avoidance / 2)) && on_upstair),
     ) {
         choose_stairs(st, pos_danger);
     }
 
     let allowed = st.borg.stair_less;
     let forced_down = allowed && engine::player_opt(OPT_birth_force_descend);
-    if check_travel(Travel::Ascend { allowed, forced_down }, allowed && !forced_down) {
+    if check_travel(Travel::Ascend { allowed, forced_down }, || allowed && !forced_down) {
         let here = u32::from(st.cave.grid(st.borg.c.x, st.borg.c.y).feat) == FEAT_LESS;
-        if check_travel(Travel::Stair { here, tracked: on_upstair }, here || on_upstair) {
+        if check_travel(Travel::Stair { here, tracked: on_upstair }, || here || on_upstair) {
             borg_note(st, "# Leaving via up stairs.");
             borg_keypress(st, key(b'<'));
             return true;
@@ -1993,9 +1996,9 @@ pub fn borg_caution(st: &mut BorgState) -> bool {
 
     let allowed = st.borg.stair_more;
     let recalling = st.borg.goal.recalling;
-    if check_travel(Travel::Descend { allowed, recalling }, allowed && recalling == 0) {
+    if check_travel(Travel::Descend { allowed, recalling }, || allowed && recalling == 0) {
         let here = u32::from(st.cave.grid(st.borg.c.x, st.borg.c.y).feat) == FEAT_MORE;
-        if check_travel(Travel::Stair { here, tracked: on_dnstair }, here || on_dnstair) {
+        if check_travel(Travel::Stair { here, tracked: on_dnstair }, || here || on_dnstair) {
             if borg_prep_leave_level_spells(st) {
                 return true;
             }
@@ -2011,7 +2014,7 @@ pub fn borg_caution(st: &mut BorgState) -> bool {
             BorgNeed::MetNeed => return true,
             BorgNeed::UnmetNeed => {
                 let depth = st.borg.tr(BI_CDEPTH);
-                if check_travel(Travel::Dungeon(depth), depth != 0) {
+                if check_travel(Travel::Dungeon(depth), || depth != 0) {
                     start_goal(st, CautionGoal::Leaving, "# Leaving (need fuel)");
                 }
             }
@@ -2021,7 +2024,7 @@ pub fn borg_caution(st: &mut BorgState) -> bool {
 
     if st.borg.tr(BI_ISWEAK) != 0 {
         use FoodMethod::*;
-        let native = FoodOrder([Eat, RemoveHunger, HerbalCuring, ManaPotion, ManaActivation]);
+        let native = || FoodOrder([Eat, RemoveHunger, HerbalCuring, ManaPotion, ManaActivation]);
         if crate::track_r::caution_food_order(native).0.into_iter().any(|method| match method {
             Eat => borg_eat_food_any(st),
             RemoveHunger => borg_spell(st, REMOVE_HUNGER),
@@ -2032,7 +2035,7 @@ pub fn borg_caution(st: &mut BorgState) -> bool {
             return true;
         }
         let depth = st.borg.tr(BI_CDEPTH);
-        if check_travel(Travel::Dungeon(depth), depth != 0) {
+        if check_travel(Travel::Dungeon(depth), || depth != 0) {
             start_goal(st, CautionGoal::Leaving, "# Leaving (need food)");
             start_goal(st, CautionGoal::Fleeing, "# Fleeing (need food)");
         }
@@ -2040,7 +2043,7 @@ pub fn borg_caution(st: &mut BorgState) -> bool {
 
     let nearby = st.borg.near.breeder;
     let level = if nearby { st.borg.tr(BI_CLEVEL) } else { 0 };
-    if check_travel(Travel::Breeders { nearby, level }, nearby && level < 15) {
+    if check_travel(Travel::Breeders { nearby, level }, || nearby && level < 15) {
         start_goal(st, CautionGoal::Fleeing, "# Fleeing (breeder level)");
     }
 
@@ -2057,7 +2060,7 @@ pub fn borg_caution(st: &mut BorgState) -> bool {
     };
     if check_travel(
         Travel::Desperate { stairs, fleeing, scary, danger: pos_danger, avoidance, level },
-        stairs && (fleeing || scary || (pos_danger > avoidance && level < 35)),
+        || stairs && (fleeing || scary || (pos_danger > avoidance && level < 35)),
     ) && desperate_for_stairs(st, pos_danger)
     {
         return true;
@@ -2066,7 +2069,7 @@ pub fn borg_caution(st: &mut BorgState) -> bool {
     let avoidance = i32::from(st.borg.avoidance);
     let danger_test = check_travel(
         Travel::Danger { retreat: true, danger: pos_danger, avoidance },
-        pos_danger > avoidance / 3,
+        || pos_danger > avoidance / 3,
     );
     if may_move_away(st, danger_test, nasty, borg_surround, pos_danger, true)
         && retreat(st, pos_danger, borg_surround)
@@ -2099,7 +2102,7 @@ pub fn borg_caution(st: &mut BorgState) -> bool {
     let avoidance = i32::from(st.borg.avoidance);
     let danger_test = check_travel(
         Travel::Danger { retreat: false, danger: pos_danger, avoidance },
-        pos_danger > avoidance * 4 / 10,
+        || pos_danger > avoidance * 4 / 10,
     );
     if may_move_away(st, danger_test, nasty, borg_surround, pos_danger, false)
         && back_away(st, pos_danger, borg_surround)
@@ -2111,7 +2114,7 @@ pub fn borg_caution(st: &mut BorgState) -> bool {
 
     if st.borg.tr(BI_ISCONFUSED) != 0 {
         let missing_hp = st.borg.tr(BI_MAXHP) - st.borg.tr(BI_CURHP);
-        if (check_late_caution(Late::Confusion { missing_hp }, missing_hp >= 300)
+        if (check_late_caution(Late::Confusion { missing_hp }, || missing_hp >= 300)
             && try_late_cures(st, CureSituation::SevereConfusion))
             || try_late_cures(st, CureSituation::Confusion)
         {
@@ -2122,12 +2125,12 @@ pub fn borg_caution(st: &mut BorgState) -> bool {
 
     let afraid = st.borg.tr(BI_ISAFRAID) != 0;
     let cursed = afraid && st.borg.tr(BI_CRSFEAR) != 0;
-    if check_late_caution(Late::Fear { afraid, cursed }, afraid && !cursed) {
+    if check_late_caution(Late::Fear { afraid, cursed }, || afraid && !cursed) {
         let draw = late_caution_draw(LateRoll::Fear);
         let unarmed_warrior = draw >= 70
             && st.borg.tr(BI_CLASS) == CLASS_WARRIOR
             && st.borg.tr(BI_AMISSILES) <= 0;
-        if check_late_caution(Late::FearRoll { draw, unarmed_warrior }, draw < 70 || unarmed_warrior)
+        if check_late_caution(Late::FearRoll { draw, unarmed_warrior }, || draw < 70 || unarmed_warrior)
             && try_late_cures(st, CureSituation::Fear)
         {
             return true;
@@ -2140,7 +2143,7 @@ pub fn borg_caution(st: &mut BorgState) -> bool {
     let cures = st.borg.tr(BI_ACCW);
     let heals = st.borg.tr(BI_AHEAL);
     let depth = st.borg.tr(BI_CDEPTH);
-    let native = (hp < max_hp / 3 || (hp < max_hp / 2 && hp < level * 3))
+    let native = || (hp < max_hp / 3 || (hp < max_hp / 2 && hp < level * 3))
         && cures < 3
         && heals < 1
         && depth != 0;
@@ -2154,7 +2157,7 @@ pub fn borg_caution(st: &mut BorgState) -> bool {
     let hurt = st.borg.tr(BI_ISCUT) != 0 || st.borg.tr(BI_ISPOISONED) != 0;
     if check_late_caution(
         Late::Bleeding { hurt, hp, max_hp, depth },
-        hurt && hp < max_hp / 2 && depth != 0,
+        || hurt && hp < max_hp / 2 && depth != 0,
     ) && late_caution_flee_roll(LateRoll::Bleeding)
     {
         start_goal(st, CautionGoal::Leaving, "# Leaving (bleeding/poison)");
@@ -2166,7 +2169,7 @@ pub fn borg_caution(st: &mut BorgState) -> bool {
     let reserve = st.borg.tr(BI_AEZHEAL);
     let unique = st.borg.near.unique != 0;
     let danger = pos_danger;
-    let native = hp < max_hp / 10
+    let native = || hp < max_hp / 10
         || (danger > hp && escapes <= 2 && hp < max_hp / 4)
         || (reserve > 5 && hp < max_hp / 4)
         || (max_hp - hp >= 600 && unique && depth >= 85);
@@ -2181,7 +2184,7 @@ pub fn borg_caution(st: &mut BorgState) -> bool {
     let to_town = st.borg.goal.fleeing_to_town;
     if check_late_caution(
         Late::FleeRecall { fleeing, to_town, depth },
-        fleeing && !to_town && depth >= 1,
+        || fleeing && !to_town && depth >= 1,
     ) && borg_recall(st)
     {
         borg_note(st, "# Fleeing the level (recall)");
@@ -2192,7 +2195,7 @@ pub fn borg_caution(st: &mut BorgState) -> bool {
     let avoidance = i32::from(st.borg.avoidance);
     if check_late_caution(
         Late::RecallDanger { recalling, danger, avoidance },
-        recalling && danger > avoidance * 2,
+        || recalling && danger > avoidance * 2,
     ) && buy_time_for_recall(st)
     {
         return true;
@@ -2203,7 +2206,7 @@ pub fn borg_caution(st: &mut BorgState) -> bool {
     let max_mana = st.borg.tr(BI_MAXSP);
     if check_late_caution(
         Late::LastResort { danger, hp, level, max_mana },
-        danger > hp * 4 && level < 20 && max_mana == 0,
+        || danger > hp * 4 && level < 20 && max_mana == 0,
     ) && try_late_cures(st, CureSituation::Unknown)
     {
         return true;
@@ -2221,21 +2224,23 @@ fn late_caution_draw(kind: LateRoll) -> i32 {
 
 fn late_caution_flee_roll(kind: LateRoll) -> bool {
     let draw = late_caution_draw(kind);
-    check_late_caution(Late::FleeRoll { draw }, draw < 25)
+    check_late_caution(Late::FleeRoll { draw }, || draw < 25)
 }
 
 fn try_late_cures(st: &mut BorgState, situation: CureSituation) -> bool {
     use LateCure::*;
 
-    let native: &[LateCure] = match situation {
-        CureSituation::SevereConfusion => &[Healing, StarHealing, Life],
-        CureSituation::Confusion => &[Mushroom, Serious, Critical, Healing, CureConfusion, HealingStaff],
-        CureSituation::Fear => &[
-            Mushroom, Boldness, HeroismPotion, BerserkPotion, BerserkSpell, HeroismSpell,
-            CureParanoia, Hero, Shero, CureMind, RageBlessResist, RemoveFearPoison, HolyWord,
-        ],
-        CureSituation::Reserve => &[StarHealing, Healing, Life],
-        CureSituation::Unknown => &[UseUnknown, ReadUnknown, QuaffUnknown, EatUnknown],
+    let native = || -> &'static [LateCure] {
+        match situation {
+            CureSituation::SevereConfusion => &[Healing, StarHealing, Life],
+            CureSituation::Confusion => &[Mushroom, Serious, Critical, Healing, CureConfusion, HealingStaff],
+            CureSituation::Fear => &[
+                Mushroom, Boldness, HeroismPotion, BerserkPotion, BerserkSpell, HeroismSpell,
+                CureParanoia, Hero, Shero, CureMind, RageBlessResist, RemoveFearPoison, HolyWord,
+            ],
+            CureSituation::Reserve => &[StarHealing, Healing, Life],
+            CureSituation::Unknown => &[UseUnknown, ReadUnknown, QuaffUnknown, EatUnknown],
+        }
     };
     crate::track_r::late_cure_order(situation, native)
         .iter()
@@ -2363,7 +2368,7 @@ fn buy_time_for_recall(st: &mut BorgState) -> bool {
     let current = if maximum > 60 { st.borg.tr(BI_CURSP) } else { 0 };
     if recall_check(
         RecallCheck::RestoreMana { confused, blind, maximum, current },
-        !confused && !blind && maximum > 60 && current < maximum / 4,
+        || !confused && !blind && maximum > 60 && current < maximum / 4,
     ) && try_recall_delay(st, RecallStage::Mana)
     {
         borg_note(st, "# Buying time waiting for Recall.(1)");
@@ -2376,7 +2381,7 @@ fn buy_time_for_recall(st: &mut BorgState) -> bool {
     }
 
     let missing = st.borg.tr(BI_MAXHP) - st.borg.tr(BI_CURHP);
-    if recall_check(RecallCheck::SmallWound(missing), missing < 100)
+    if recall_check(RecallCheck::SmallWound(missing), || missing < 100)
         && try_recall_delay(st, RecallStage::MinorWound)
     {
         borg_note(st, "# Buying time waiting for Recall.(3)");
@@ -2384,7 +2389,7 @@ fn buy_time_for_recall(st: &mut BorgState) -> bool {
     }
 
     let missing = st.borg.tr(BI_MAXHP) - st.borg.tr(BI_CURHP);
-    if recall_check(RecallCheck::LargeWound(missing), missing > 150)
+    if recall_check(RecallCheck::LargeWound(missing), || missing > 150)
         && try_recall_delay(st, RecallStage::MajorWound)
     {
         borg_note(st, "# Buying time waiting for Recall.(4)");
@@ -2396,12 +2401,14 @@ fn buy_time_for_recall(st: &mut BorgState) -> bool {
 fn try_recall_delay(st: &mut BorgState, stage: RecallStage) -> bool {
     use RecallMethod::*;
 
-    let native: &[RecallMethod] = match stage {
-        RecallStage::Mana => &[ManaPotion, ManaActivation],
-        RecallStage::Phase => &[PhaseScroll, PhaseSpell, Portal, PhaseActivation],
-        RecallStage::MinorWound => &[Critical, Serious, Light],
-        RecallStage::MajorWound => &[HealingRod, Healing, StarHealing, Life, Critical, Serious, Light],
-        RecallStage::Initiate => unreachable!("Recall delay stage"),
+    let native = || -> &'static [RecallMethod] {
+        match stage {
+            RecallStage::Mana => &[ManaPotion, ManaActivation],
+            RecallStage::Phase => &[PhaseScroll, PhaseSpell, Portal, PhaseActivation],
+            RecallStage::MinorWound => &[Critical, Serious, Light],
+            RecallStage::MajorWound => &[HealingRod, Healing, StarHealing, Life, Critical, Serious, Light],
+            RecallStage::Initiate => unreachable!("Recall delay stage"),
+        }
     };
     crate::track_r::recall_order(stage, native).iter().any(|method| match method {
         ManaPotion => borg_quaff_potion(st, st.item_val.sv_potion_restore_mana),

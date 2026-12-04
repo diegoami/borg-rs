@@ -2911,8 +2911,8 @@ pub(crate) fn wear_recharge_action(
     })
 }
 
-pub(crate) fn targeted_escape_check(input: targeted_escape::Check, native: bool) -> bool {
-    decide(Entry::TargetedEscapeCheck, native, || input.allowed(), || format!("\"{input:?}\""))
+pub(crate) fn targeted_escape_check(input: targeted_escape::Check, native: impl FnOnce() -> bool) -> bool {
+    decide_with_native(Entry::TargetedEscapeCheck, native, || input.allowed(), || format!("\"{input:?}\""))
 }
 
 
@@ -2994,55 +2994,55 @@ pub(crate) fn flow_melt_sources(native: impl FnOnce() -> flow_terrain::MeltSourc
     decide_with_native(Entry::FlowMeltSources, native, flow_terrain::melt_sources, || "null".to_owned())
 }
 
-pub(crate) fn caution_lifecycle_check(input: caution_lifecycle::Check, native: bool) -> bool {
-    decide(Entry::CautionLifecycleCheck, native, || input.matches(), || format!("\"{input:?}\""))
+pub(crate) fn caution_lifecycle_check(input: caution_lifecycle::Check, native: impl FnOnce() -> bool) -> bool {
+    decide_with_native(Entry::CautionLifecycleCheck, native, || input.matches(), || format!("\"{input:?}\""))
 }
 
-pub(crate) fn caution_bailout_order(native: caution_lifecycle::BailoutOrder) -> caution_lifecycle::BailoutOrder {
-    decide(Entry::CautionBailoutOrder, native, caution_lifecycle::bailout_order, || "null".into())
+pub(crate) fn caution_bailout_order(native: impl FnOnce() -> caution_lifecycle::BailoutOrder) -> caution_lifecycle::BailoutOrder {
+    decide_with_native(Entry::CautionBailoutOrder, native, caution_lifecycle::bailout_order, || "null".into())
 }
 
-pub(crate) fn late_caution_check(input: late_caution::Check, native: bool) -> bool {
-    decide(Entry::LateCautionCheck, native, || input.matches(), || format!("\"{input:?}\""))
+pub(crate) fn late_caution_check(input: late_caution::Check, native: impl FnOnce() -> bool) -> bool {
+    decide_with_native(Entry::LateCautionCheck, native, || input.matches(), || format!("\"{input:?}\""))
 }
 
 pub(crate) fn late_cure_order(
     situation: late_caution::CureSituation,
-    native: &'static [late_caution::Cure],
+    native: impl FnOnce() -> &'static [late_caution::Cure],
 ) -> &'static [late_caution::Cure] {
-    decide(Entry::LateCureOrder, late_caution::CureOrder(native), || late_caution::cures(situation), || {
+    decide_with_native(Entry::LateCureOrder, || late_caution::CureOrder(native()), || late_caution::cures(situation), || {
         format!("\"{situation:?}\"")
     }).0
 }
 
-pub(crate) fn recall_check(input: recall::Check, native: bool) -> bool {
-    decide(Entry::RecallCheck, native, || input.matches(), || format!("\"{input:?}\""))
+pub(crate) fn recall_check(input: recall::Check, native: impl FnOnce() -> bool) -> bool {
+    decide_with_native(Entry::RecallCheck, native, || input.matches(), || format!("\"{input:?}\""))
 }
 
 pub(crate) fn recall_depth(input: recall::Depth, native: recall::Answer) -> recall::Answer {
     decide(Entry::RecallDepth, native, || input.answer(), || format!("\"{input:?}\""))
 }
 
-pub(crate) fn recall_order(stage: recall::Stage, native: &'static [recall::Method]) -> &'static [recall::Method] {
-    decide(Entry::RecallOrder, recall::Order(native), || recall::methods(stage), || {
+pub(crate) fn recall_order(stage: recall::Stage, native: impl FnOnce() -> &'static [recall::Method]) -> &'static [recall::Method] {
+    decide_with_native(Entry::RecallOrder, || recall::Order(native()), || recall::methods(stage), || {
         format!("\"{stage:?}\"")
     }).0
 }
 
-pub(crate) fn caution_travel_check(input: caution_travel::Check, native: bool) -> bool {
-    decide(Entry::CautionTravelCheck, native, || input.matches(), || format!("\"{input:?}\""))
+pub(crate) fn caution_travel_check(input: caution_travel::Check, native: impl FnOnce() -> bool) -> bool {
+    decide_with_native(Entry::CautionTravelCheck, native, || input.matches(), || format!("\"{input:?}\""))
 }
 
-pub(crate) fn caution_food_order(native: caution_travel::FoodOrder) -> caution_travel::FoodOrder {
-    decide(Entry::CautionFoodOrder, native, caution_travel::food_order, || "null".into())
+pub(crate) fn caution_food_order(native: impl FnOnce() -> caution_travel::FoodOrder) -> caution_travel::FoodOrder {
+    decide_with_native(Entry::CautionFoodOrder, native, caution_travel::food_order, || "null".into())
 }
 
-pub(crate) fn escape_spacing_check(input: escape_spacing::Check, native: bool) -> bool {
-    decide(Entry::EscapeSpacingCheck, native, || input.matches(), || format!("\"{input:?}\""))
+pub(crate) fn escape_spacing_check(input: escape_spacing::Check, native: impl FnOnce() -> bool) -> bool {
+    decide_with_native(Entry::EscapeSpacingCheck, native, || input.matches(), || format!("\"{input:?}\""))
 }
 
-pub(crate) fn escape_stair_proximity(distance: Option<i32>, native: i32) -> i32 {
-    decide(Entry::EscapeStairProximity, native, || escape_spacing::stair_proximity(distance), || {
+pub(crate) fn escape_stair_proximity(distance: Option<i32>, native: impl FnOnce() -> i32) -> i32 {
+    decide_with_native(Entry::EscapeStairProximity, native, || escape_spacing::stair_proximity(distance), || {
         distance.map_or_else(|| "null".into(), |distance| distance.to_string())
     })
 }
@@ -3051,36 +3051,36 @@ pub(crate) fn escape_tier(input: escape_tiers::Threat, tier: escape_tiers::Tier,
     decide(Entry::EscapeTier, native, || input.eligible(tier), || format!("\"{tier:?}: {input:?}\""))
 }
 
-pub(crate) fn escape_landing_check(input: escape_landing::Check, native: bool) -> bool {
-    decide(Entry::EscapeLandingCheck, native, || input.matches(), || format!("\"{input:?}\""))
+pub(crate) fn escape_landing_check(input: escape_landing::Check, native: impl FnOnce() -> bool) -> bool {
+    decide_with_native(Entry::EscapeLandingCheck, native, || input.matches(), || format!("\"{input:?}\""))
 }
 
-pub(crate) fn level_escape_check(input: level_escape::Check, native: bool) -> bool {
-    decide(Entry::LevelEscapeCheck, native, || input.matches(), || format!("\"{input:?}\""))
+pub(crate) fn level_escape_check(input: level_escape::Check, native: impl FnOnce() -> bool) -> bool {
+    decide_with_native(Entry::LevelEscapeCheck, native, || input.matches(), || format!("\"{input:?}\""))
 }
 
-pub(crate) fn level_escape_methods(allow_delayed: bool, native: level_escape::Methods) -> level_escape::Methods {
-    decide(Entry::LevelEscapeMethods, native, || level_escape::methods(allow_delayed), || allow_delayed.to_string())
+pub(crate) fn level_escape_methods(allow_delayed: bool, native: impl FnOnce() -> level_escape::Methods) -> level_escape::Methods {
+    decide_with_native(Entry::LevelEscapeMethods, native, || level_escape::methods(allow_delayed), || allow_delayed.to_string())
 }
 
-pub(crate) fn healing_band(wound: healing_ladder::Wound, band: healing_ladder::Band, native: bool) -> bool {
-    decide(Entry::HealingBand, native, || wound.accepts(band), || format!("\"{band:?}: {wound:?}\""))
+pub(crate) fn healing_band(wound: healing_ladder::Wound, band: healing_ladder::Band, native: impl FnOnce() -> bool) -> bool {
+    decide_with_native(Entry::HealingBand, native, || wound.accepts(band), || format!("\"{band:?}: {wound:?}\""))
 }
 
-pub(crate) fn healing_methods(band: healing_ladder::Band, native: healing_ladder::Methods) -> healing_ladder::Methods {
-    decide(Entry::HealingMethods, native, || healing_ladder::methods(band), || format!("\"{band:?}\""))
+pub(crate) fn healing_methods(band: healing_ladder::Band, native: impl FnOnce() -> healing_ladder::Methods) -> healing_ladder::Methods {
+    decide_with_native(Entry::HealingMethods, native, || healing_ladder::methods(band), || format!("\"{band:?}\""))
 }
 
-pub(crate) fn questor_stat_drains(input: questor_healing::Drains, native: i32) -> i32 {
-    decide(Entry::QuestorStatDrains, native, || input.urgency(), || format!("\"{input:?}\""))
+pub(crate) fn questor_stat_drains(input: questor_healing::Drains, native: impl FnOnce() -> i32) -> i32 {
+    decide_with_native(Entry::QuestorStatDrains, native, || input.urgency(), || format!("\"{input:?}\""))
 }
 
-pub(crate) fn questor_healing_check(input: questor_healing::Check, native: bool) -> bool {
-    decide(Entry::QuestorHealingCheck, native, || input.matches(), || format!("\"{input:?}\""))
+pub(crate) fn questor_healing_check(input: questor_healing::Check, native: impl FnOnce() -> bool) -> bool {
+    decide_with_native(Entry::QuestorHealingCheck, native, || input.matches(), || format!("\"{input:?}\""))
 }
 
-pub(crate) fn questor_healing_order(native: questor_healing::Order) -> questor_healing::Order {
-    decide(Entry::QuestorHealingOrder, native, questor_healing::order, || "null".into())
+pub(crate) fn questor_healing_order(native: impl FnOnce() -> questor_healing::Order) -> questor_healing::Order {
+    decide_with_native(Entry::QuestorHealingOrder, native, questor_healing::order, || "null".into())
 }
 
 pub(crate) fn buying_strategy(input: buying_strategy::Settings, native: buying_strategy::BuyingStrategy) -> buying_strategy::BuyingStrategy {
@@ -3095,16 +3095,16 @@ pub(crate) fn consumable_check(input: consumable_attempts::Check, native: bool) 
     decide(Entry::ConsumableCheck, native, || input.matches(), || format!("\"{input:?}\""))
 }
 
-pub(crate) fn combat_condition_check(input: combat_conditions::Check, native: bool) -> bool {
-    decide(Entry::CombatConditionCheck, native, || input.matches(), || format!("\"{input:?}\""))
+pub(crate) fn combat_condition_check(input: combat_conditions::Check, native: impl FnOnce() -> bool) -> bool {
+    decide_with_native(Entry::CombatConditionCheck, native, || input.matches(), || format!("\"{input:?}\""))
 }
 
-pub(crate) fn combat_injury_check(input: combat_injury::Check, native: bool) -> bool {
-    decide(Entry::CombatInjuryCheck, native, || input.matches(), || format!("\"{input:?}\""))
+pub(crate) fn combat_injury_check(input: combat_injury::Check, native: impl FnOnce() -> bool) -> bool {
+    decide_with_native(Entry::CombatInjuryCheck, native, || input.matches(), || format!("\"{input:?}\""))
 }
 
-pub(crate) fn combat_injury_recipe(stage: combat_injury::Stage, native: combat_injury::Recipe) -> combat_injury::Recipe {
-    decide(Entry::CombatInjuryRecipe, native, || combat_injury::recipe(stage), || format!("\"{stage:?}\""))
+pub(crate) fn combat_injury_recipe(stage: combat_injury::Stage, native: impl FnOnce() -> combat_injury::Recipe) -> combat_injury::Recipe {
+    decide_with_native(Entry::CombatInjuryRecipe, native, || combat_injury::recipe(stage), || format!("\"{stage:?}\""))
 }
 
 pub(crate) fn physical_defence_check(input: physical_defence::Check, native: bool) -> bool {
@@ -3374,16 +3374,16 @@ pub(crate) fn missile_affinity(input: combat::Affinity, previous: i32, native: i
     })
 }
 
-pub(crate) fn recovery_cure_gate(input: recovery::cures::Gate, native: bool) -> bool {
-    decide(Entry::RecoveryCureGate, native, || input.allowed(), || format!("\"{input:?}\""))
+pub(crate) fn recovery_cure_gate(input: recovery::cures::Gate, native: impl FnOnce() -> bool) -> bool {
+    decide_with_native(Entry::RecoveryCureGate, native, || input.allowed(), || format!("\"{input:?}\""))
 }
 
-pub(crate) fn recovery_rest_gate(input: recovery::RestGate, native: bool) -> bool {
-    decide(Entry::RecoveryRestGate, native, || input.allows_rest(), || format!("\"{input:?}\""))
+pub(crate) fn recovery_rest_gate(input: recovery::RestGate, native: impl FnOnce() -> bool) -> bool {
+    decide_with_native(Entry::RecoveryRestGate, native, || input.allows_rest(), || format!("\"{input:?}\""))
 }
 
-pub(crate) fn healing_guard(input: healing_ladder::Guard, native: bool) -> bool {
-    decide(Entry::HealingGuard, native, || input.matches(), || format!("\"{input:?}\""))
+pub(crate) fn healing_guard(input: healing_ladder::Guard, native: impl FnOnce() -> bool) -> bool {
+    decide_with_native(Entry::HealingGuard, native, || input.matches(), || format!("\"{input:?}\""))
 }
 
 pub(crate) fn town_ware_needs(input: town_ware::Needs, native: town_ware::NeedList) -> town_ware::NeedList {
