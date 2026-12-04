@@ -263,7 +263,7 @@ fn think_cheat_spells(st: &mut BorgState) -> bool {
 
 fn think_revert_shape(st: &mut BorgState) -> bool {
     /* Always revert shapechanged players to normal form. */
-    if st.game.shapechanged {
+    if st.game.shapechanged() {
         /* it looks like throw is a good command that checks */
         /* your form without a prerequisite check */
         borg_execute(st, Command::RevertShape);
