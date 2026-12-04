@@ -57,3 +57,15 @@ index separately accounts for engine and adapter work performed outside
 that boundary. Keep the donor path, typed implementation and effect
 owner linked when extending the ledger. Promotion to a default route
 has its own decision.
+
+## Patched Rust build
+
+The patched replay jobs use the same Rust donor commit with the default
+Cargo features and the vendored Angband engine. They compare the donor
+with Track R in full mode across the fixed `smoke`, `full` and
+`options` suites. The harness verifies keys, messages, state,
+deterministic summaries and a full-route receipt for every candidate run.
+
+The patched build follows the impact-v16 engine and policy lineage. Its
+replay evidence compares two Rust builds. A C parity claim requires an
+independent run at the corresponding patched-borg-c pin.
