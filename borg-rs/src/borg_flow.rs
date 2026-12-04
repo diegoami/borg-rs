@@ -926,6 +926,165 @@ mod tests {
     }
 }
 
+#[cfg(test)]
+mod engine_free_tests {
+    //! Flows on the test state (Track O2, O15): a lit 11 x 7 room (floor
+    //! x 45..=55, y 27..=33) with the Borg at (50, 30), a level 10 warrior
+    //! on dungeon level 5. Every step costs one, diagonals included, so a
+    //! flow's cost in an open room is the Chebyshev distance to its goal.
+    use super::{borg_flow_clear, borg_flow_enqueue_grid, borg_flow_spread, flow_commit, FlowMap};
+    use crate::borg_execute::Command;
+    use crate::state::BorgState;
+    use crate::test_state::{add_monster, warrior_in_a_room};
+    use crate::test_tables::FLOATING_EYE;
+
+    const GOAL_MISC: i32 = 3;
+
+    fn chebyshev(x: i32, y: i32, gx: i32, gy: i32) -> i32 {
+        (x - gx).abs().max((y - gy).abs())
+    }
+
+    /// A flow spread from (gx, gy) over the whole map, as the flows to a
+    /// grid spread one (depth 250, not optimized, unknown grids allowed).
+    fn flow_to(st: &mut BorgState, gx: i32, gy: i32) -> FlowMap {
+        let mut map = borg_flow_clear(st);
+        borg_flow_enqueue_grid(st, &mut map, gy, gx);
+        borg_flow_spread(st, &mut map, 250, false, false, false, -1, false);
+        map
+    }
+
+    #[test]
+    fn in_an_open_room_the_cost_is_the_chebyshev_distance() {
+        let mut st = warrior_in_a_room();
+        let map = flow_to(&mut st, 54, 28);
+        for y in 27..=33 {
+            for x in 45..=55 {
+                assert_eq!(i32::from(map.cost_at(y, x)), chebyshev(x, y, 54, 28), "at ({x}, {y})");
+            }
+        }
+        // the granite walls are never entered: their cost stays 255
+        for x in 44..=56 {
+            assert_eq!(map.cost_at(26, x), 255);
+            assert_eq!(map.cost_at(34, x), 255);
+        }
+    }
+
+    #[test]
+    fn a_shallow_flow_stops_at_its_depth() {
+        let mut st = warrior_in_a_room();
+        let mut map = borg_flow_clear(&mut st);
+        borg_flow_enqueue_grid(&mut st, &mut map, 28, 54);
+        borg_flow_spread(&mut st, &mut map, 2, false, false, false, -1, false);
+        for y in 27..=33 {
+            for x in 45..=55 {
+                let d = chebyshev(x, y, 54, 28);
+                let want = if d <= 2 { d } else { 255 };
+                assert_eq!(i32::from(map.cost_at(y, x)), want, "at ({x}, {y})");
+            }
+        }
+    }
+
+    /// A flow from (45, 33) with a floating eye at (50, 32), by a Borg
+    /// with `food` rations of food.
+    fn flow_past_an_eye(food: i32) -> (BorgState, FlowMap) {
+        let mut st = warrior_in_a_room();
+        add_monster(&mut st, FLOATING_EYE, 50, 32, 11, true);
+        st.borg.trait_[crate::borg_headers::borg_trait_h::BI_FOOD as usize] = food;
+        let map = flow_to(&mut st, 45, 33);
+        (st, map)
+    }
+
+    #[test]
+    fn a_fed_borg_flows_around_a_floating_eye() {
+        // The eye's paralysing gaze is 200 of danger on the grids next to
+        // it, none farther (borg_danger's tests). A fed level 10
+        // warrior's fear allows 3/10 of its avoidance (flow_fear), far
+        // less than 200: those grids are marked icky and not entered. The
+        // eye's grid and the one below it are never examined: each of their
+        // neighbours is icky, the eye's or a wall.
+        let (st, map) = flow_past_an_eye(5);
+        assert!(i32::from(st.borg.avoidance) * 3 / 10 < 200);
+        for y in 31..=33 {
+            for x in 49..=51 {
+                assert_eq!(map.cost_at(y, x), 255, "at ({x}, {y})");
+                let hidden = x == 50 && y >= 32;
+                assert_eq!(st.flow.data_icky[y as usize][x as usize], u8::from(!hidden), "at ({x}, {y})");
+                assert_eq!(st.flow.data_know[y as usize][x as usize], u8::from(!hidden), "at ({x}, {y})");
+            }
+        }
+        // The Borg's grid, two grids from the eye, keeps its distance (5):
+        // the way west along row 30, then down to (45, 33), avoids them.
+        assert_eq!(map.cost_at(30, 50), 5);
+    }
+
+    #[test]
+    fn a_borg_without_food_braves_the_eye() {
+        // With no food the fear is a hundred times the avoidance
+        // (flow_fear: the Borg must reach food whatever the danger), more
+        // than 200: nothing is icky and the costs are the open room's.
+        let (st, map) = flow_past_an_eye(0);
+        assert!(i32::from(st.borg.avoidance) * 100 > 200);
+        for y in 27..=33 {
+            for x in 45..=55 {
+                assert_eq!(i32::from(map.cost_at(y, x)), chebyshev(x, y, 45, 33), "at ({x}, {y})");
+                assert_eq!(st.flow.data_icky[y as usize][x as usize], 0);
+            }
+        }
+    }
+
+    #[test]
+    fn a_commit_takes_the_flow_and_its_goal() {
+        let mut st = warrior_in_a_room();
+        let map = flow_to(&mut st, 54, 28);
+        assert!(flow_commit(&mut st, &map, Some(b"a test"), GOAL_MISC));
+        assert_eq!(i32::from(st.borg.goal.type_0), GOAL_MISC);
+        assert_eq!(st.flow.data_flow[30][50], 4);
+        assert_eq!(st.log.pending(), vec!["# Flowing toward a test at cost 4".to_string()]);
+    }
+
+    #[test]
+    fn no_commit_to_a_goal_out_of_reach() {
+        // A goal in the unknown east of the room, with unknown grids
+        // avoided: the flow enters no grid, the Borg's grid keeps cost
+        // 255, and the commit fails. (A goal in a wall is enqueued all the
+        // same, so that a flow can reach a door or rubble.)
+        let mut st = warrior_in_a_room();
+        let mut map = borg_flow_clear(&mut st);
+        borg_flow_enqueue_grid(&mut st, &mut map, 30, 60);
+        borg_flow_spread(&mut st, &mut map, 250, false, true, false, -1, false);
+        assert_eq!(map.cost_at(30, 50), 255);
+        assert_eq!(map.cost_at(30, 60), 0);
+        assert!(!flow_commit(&mut st, &map, None, GOAL_MISC));
+        assert_eq!(st.borg.goal.type_0, 0);
+    }
+
+    /// The step the committed flow takes from the Borg's grid.
+    fn step_to(gx: i32, gy: i32) -> Vec<Command> {
+        let mut st = warrior_in_a_room();
+        let map = flow_to(&mut st, gx, gy);
+        assert!(flow_commit(&mut st, &map, None, GOAL_MISC));
+        let mut rng = crate::rng::QuickRng { value: 1 };
+        assert!(crate::borg_flow::borg_flow_old(&mut st, GOAL_MISC, &mut rng));
+        st.cmds.recorded()
+    }
+
+    #[test]
+    fn the_step_goes_down_the_flow() {
+        // (53, 27) is three east and three north: only the north-east
+        // neighbour (51, 29) is at cost 2, the others at 3 or more.
+        assert_eq!(step_to(53, 27), vec![Command::Move(crate::borg_types::Dir(9))]);
+    }
+
+    #[test]
+    fn below_the_town_a_tie_takes_the_first_direction_of_the_scan() {
+        // (54, 30) is due east: the neighbours east, north-east and
+        // south-east are all at cost 3. In the dungeon the scan keeps the
+        // first of equal grids, in the order south, north, east, west,
+        // then the diagonals (ddd): east.
+        assert_eq!(step_to(54, 30), vec![Command::Move(crate::borg_types::Dir(6))]);
+    }
+}
+
 // The parts of this module (Track O2, O14).
 mod borg_flow_step;
 #[allow(unused_imports)]

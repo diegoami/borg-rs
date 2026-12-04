@@ -299,3 +299,23 @@ fn light_a_torch(st: &mut BorgState) {
     }
     st.items.items[slot] = torch;
 }
+
+/// Put `qty` of an aware, identified object of `tval`/`sval` named `name`
+/// in pack slot `slot`, as the inventory update records one the game shows
+/// (Track O2, O15). Its kind is 1: the test table has two kinds and no
+/// effects, so a test that needs an object's effect names it by sval.
+pub(crate) fn carry(st: &mut BorgState, slot: usize, tval: u32, sval: u8, qty: u8, name: &str) {
+    let mut item = crate::borg_item::blank_item();
+    for (d, &c) in item.desc.iter_mut().zip(name.as_bytes().iter()) {
+        *d = c as core::ffi::c_char;
+    }
+    item.kind = 1;
+    item.tval = tval as u8;
+    item.sval = sval;
+    item.iqty = qty;
+    item.weight = 4;
+    item.ident = true;
+    item.aware = true;
+    item.flavour_aware = true;
+    st.items.items[slot] = item;
+}

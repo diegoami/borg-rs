@@ -35,10 +35,20 @@ pub(crate) const HUMAN_WARRIOR_EXPFACT: i32 = 100;
 /// grades Weak, Hungry, Fed and Full (player_timed.txt) times `food-value`
 pub(crate) const FOOD_LEVELS: (i32, i32, i32, i32) = (800, 1500, 9000, 10000);
 
-/// The sval of the Wooden Torch (object.txt)
+/// The sval of the light Wooden Torch (object.txt)
 pub(crate) const SV_TORCH: u8 = 1;
-/// The sval of the Lantern (object.txt)
+/// The sval of the light Lantern (object.txt)
 pub(crate) const SV_LANTERN: u8 = 2;
+/// The sval of the potion Cure Light Wounds (object.txt)
+pub(crate) const SV_POTION_CLW: u8 = 8;
+/// The sval of the potion Cure Serious Wounds (object.txt)
+pub(crate) const SV_POTION_CSW: u8 = 9;
+/// The sval of the potion Cure Critical Wounds (object.txt)
+pub(crate) const SV_POTION_CCW: u8 = 10;
+/// The sval of the scroll Phase Door (object.txt)
+pub(crate) const SV_SCROLL_PHASE: u8 = 1;
+/// The sval of the food Ration of Food (object.txt)
+pub(crate) const SV_FOOD_RATION: u8 = 5;
 
 /// `z_info->mon_blows_max`: the most blows of a race in monster.txt
 pub(crate) const MON_BLOWS_MAX: u8 = 9;
