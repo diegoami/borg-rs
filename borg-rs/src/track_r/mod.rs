@@ -2154,20 +2154,24 @@ pub(crate) fn disposal_value(input: disposal::DisposalValue, native: fn(disposal
     decide_with_native(Entry::DisposalValue, || native(input), || input.score(), || format!("\"{input:?}\""))
 }
 
-pub(crate) fn use_check(input: use_items::UseCheck, native: bool) -> bool {
-    decide(Entry::UseCheck, native, || input.applies(), || format!("\"{input:?}\""))
+pub(crate) fn use_check(input: use_items::UseCheck, native: impl FnOnce() -> bool) -> bool {
+    decide_with_native(Entry::UseCheck, native, || input.applies(), || format!("\"{input:?}\""))
 }
 
-pub(crate) fn use_order(native: use_items::UseOrder) -> use_items::UseOrder {
-    decide(Entry::UseOrder, native, use_items::utility_order, || "null".into())
+pub(crate) fn use_order(native: impl FnOnce() -> use_items::UseOrder) -> use_items::UseOrder {
+    decide_with_native(Entry::UseOrder, native, use_items::utility_order, || "null".into())
 }
 
-pub(crate) fn magic_play_check(input: magic_play::Check, native: bool) -> bool {
-    decide(Entry::MagicPlayCheck, native, || input.applies(), || format!("\"{input:?}\""))
+pub(crate) fn magic_play_check(input: magic_play::Check, native: impl FnOnce() -> bool) -> bool {
+    decide_with_native(Entry::MagicPlayCheck, native, || input.applies(), || format!("\"{input:?}\""))
 }
 
-pub(crate) fn magic_test_prompt(effect: u32, aims: bool, native: magic_play::TestPrompt) -> magic_play::TestPrompt {
-    decide(Entry::MagicTestPrompt, native, || magic_play::test_prompt(effect, aims), || format!("{{\"effect\":{effect},\"aims\":{aims}}}"))
+pub(crate) fn magic_test_prompt(
+    effect: u32, aims: bool, native: impl FnOnce() -> magic_play::TestPrompt,
+) -> magic_play::TestPrompt {
+    decide_with_native(Entry::MagicTestPrompt, native, || magic_play::test_prompt(effect, aims), || {
+        format!("{{\"effect\":{effect},\"aims\":{aims}}}")
+    })
 }
 
 pub(crate) fn floor_item_check(input: floor_items::Check, native: bool) -> bool {

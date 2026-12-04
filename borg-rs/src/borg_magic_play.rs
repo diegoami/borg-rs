@@ -34,6 +34,7 @@ use crate::headers::list_player_flags_h::PF_CHOOSE_SPELLS;
 use crate::headers::ui_event_h::keycode_t;
 use crate::state::BorgState;
 use crate::track_r::{self, effects::Effect};
+use crate::track_r::execution::enqueue_spell_test_prompt;
 use crate::track_r::magic_play::{Check, TestPrompt};
 
 /// `BORG_DARK` (borg-cave.h): the grid is known to be dark
@@ -123,7 +124,7 @@ pub fn borg_play_magic(st: &mut BorgState, bored: bool) -> bool {
     let known_dark = lit && st.cave.grid(st.borg.c.x, st.borg.c.y).info == BORG_DARK;
     if !track_r::magic_play_check(
         Check::Ready { spells, impaired, lit, known_dark },
-        spells && !impaired && lit && !known_dark,
+        || spells && !impaired && lit && !known_dark,
     ) {
         return false;
     }
@@ -134,10 +135,9 @@ pub fn borg_play_magic(st: &mut BorgState, bored: bool) -> bool {
         let carried = st.borg.book_idx[as_.book as usize] >= 0;
         let learnable = as_.status == BORG_MAGIC_OKAY;
         let rating = i32::from(as_.rating);
-        let native = carried && learnable && (bored || rating > 50) && rating > 0 && rating > b_r;
         if track_r::magic_play_check(
             Check::Learn { carried, learnable, bored, rating, best: b_r },
-            native,
+            || carried && learnable && (bored || rating > 50) && rating > 0 && rating > b_r,
         ) {
             b_r = rating;
             b_spell_num = spell_num;
@@ -147,7 +147,7 @@ pub fn borg_play_magic(st: &mut BorgState, bored: bool) -> bool {
     // Study
     let can_study = st.borg.tr(BI_ISSTUDY) != 0;
     let found = b_r > 0 && b_spell_num >= 0;
-    if track_r::magic_play_check(Check::Study { can_study, found }, can_study && found) {
+    if track_r::magic_play_check(Check::Study { can_study, found }, || can_study && found) {
         let as_ = st.magic.magics[b_spell_num as usize];
 
         // Debugging Info
@@ -182,7 +182,7 @@ pub fn borg_play_magic(st: &mut BorgState, bored: bool) -> bool {
     }
 
     let in_town = st.borg.tr(BI_CDEPTH) == 0;
-    if !track_r::magic_play_check(Check::TownTest { in_town, bored }, in_town && bored) {
+    if !track_r::magic_play_check(Check::TownTest { in_town, bored }, || in_town && bored) {
         return false;
     }
 
@@ -193,7 +193,7 @@ pub fn borg_play_magic(st: &mut BorgState, bored: bool) -> bool {
         let effect = u32::from(as_.effect_index);
         if !track_r::magic_play_check(
             Check::Test { carried, untried, spell: as_.spell_enum, effect },
-            carried && untried && borg_can_play_spell(&as_),
+            || carried && untried && borg_can_play_spell(&as_),
         ) {
             continue;
         }
@@ -204,29 +204,16 @@ pub fn borg_play_magic(st: &mut BorgState, bored: bool) -> bool {
         }
 
         let aims = effect_aim(as_.effect_index);
-        let native = if aims || effect == EF_RANDOM || effect == EF_TELEPORT_TO {
-            TestPrompt::SelfTarget
-        } else if effect == EF_BANISH {
-            TestPrompt::MonsterType
-        } else {
-            TestPrompt::None
-        };
-        let prompt = track_r::magic_test_prompt(effect, aims, native);
-        let keys: &[u8] = match prompt {
-            TestPrompt::None => &[],
-            TestPrompt::SelfTarget => b"*t",
-            TestPrompt::MonsterType => b"h",
-        };
-        let start = track_r::observing().then(|| st.io.queued_position());
-        for &key in keys {
-            borg_keypress(st, keycode_t::from(key));
-        }
-        if let Some(start) = start {
-            track_r::observe(Effect::MagicTestPrompt {
-                prompt,
-                queue_matches: st.io.queued_since(start).eq(keys.iter().copied().map(keycode_t::from)),
-            });
-        }
+        let prompt = track_r::magic_test_prompt(effect, aims, || {
+            if aims || effect == EF_RANDOM || effect == EF_TELEPORT_TO {
+                TestPrompt::SelfTarget
+            } else if effect == EF_BANISH {
+                TestPrompt::MonsterType
+            } else {
+                TestPrompt::None
+            }
+        });
+        enqueue_spell_test_prompt(st, prompt);
         return true;
     }
 

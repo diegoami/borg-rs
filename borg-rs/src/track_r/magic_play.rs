@@ -65,9 +65,9 @@ impl std::fmt::Display for TestPrompt {
 
 pub(crate) fn test_prompt(effect: u32, aims: bool) -> TestPrompt {
     match effect {
+        _ if aims => TestPrompt::SelfTarget,
         EF_BANISH => TestPrompt::MonsterType,
         EF_RANDOM | EF_TELEPORT_TO => TestPrompt::SelfTarget,
-        _ if aims => TestPrompt::SelfTarget,
         _ => TestPrompt::None,
     }
 }
@@ -100,6 +100,7 @@ mod tests {
         assert_eq!(test_prompt(EF_RANDOM, false), TestPrompt::SelfTarget);
         assert_eq!(test_prompt(EF_TELEPORT_TO, false), TestPrompt::SelfTarget);
         assert_eq!(test_prompt(EF_BANISH, false), TestPrompt::MonsterType);
+        assert_eq!(test_prompt(EF_BANISH, true), TestPrompt::SelfTarget);
         assert_eq!(test_prompt(0, false), TestPrompt::None);
     }
 }
