@@ -1,0 +1,10 @@
+[
+ {"part": "records", "doc": "The kill records: a monster seen anew or again, asleep, followed as it moves, forgotten.",
+  "fns": ["borg_update_kill_new", "borg_update_kill_old", "borg_delete_kill", "borg_sleep_kill", "borg_follow_kill_aux", "clear_goal_after_move", "borg_follow_kill", "borg_new_kill"]},
+ {"part": "locate", "doc": "Which monster the Borg sees: its race guessed from the screen and the messages, its position located.",
+  "fns": ["borg_guess_race", "observe_kill_diff", "observe_kill_move", "search_last_le", "borg_guess_race_name", "guess_race_name", "borg_locate_kill", "borg_count_death"]},
+ {"part": "flow", "doc": "Flowing to a monster to attack it: in the open, along a corridor, digging to it.",
+  "fns": ["hall_wall", "borg_flow_kill", "borg_has_distance_attack", "borg_flow_kill_aim", "pattern_score", "dig_to", "borg_flow_kill_corridor", "borg_flow_kill_direct", "dig_to_direct"]},
+ {"part": "near", "doc": "Monsters near the Borg by type, and shooting and scooting.",
+  "fns": ["borg_near_monster_type", "borg_shoot_scoot_safe"]}
+]

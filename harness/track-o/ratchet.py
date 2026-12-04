@@ -215,6 +215,20 @@ def regex(pattern, flags=0):
     return find
 
 
+LONG_MODULE = 1500
+
+
+def long_module(path, code):
+    """The start of the line after the 1,500th, in a file longer than that."""
+    k = -1
+    for _ in range(LONG_MODULE):
+        k = code.find("\n", k + 1)
+        if k < 0:
+            return
+    if code[k + 1:].strip():
+        yield k + 1
+
+
 def is_borg_file(path):
     return path.name.startswith("borg_") and path.suffix == ".rs"
 
@@ -318,6 +332,21 @@ INFORMATION = {
 
 def sources(root):
     return sorted(p for p in root.rglob("*.rs"))
+
+
+def module_file(path):
+    """The file of the module `path` belongs to: a part split out of a
+    module (O14, `<stem>/<part>.rs` beside `<stem>.rs`) belongs to its
+    parent's file; any other file is its own module."""
+    parent = path.parent
+    if (parent.parent / (parent.name + ".rs")).is_file():
+        return parent.name + ".rs"
+    return path.name
+
+
+def shown(path):
+    """A file as the records show it: a part with its module's folder."""
+    return path.name if module_file(path) == path.name else f"{path.parent.name}/{path.name}"
 
 
 def measure(root, exceptions=None, names=None):

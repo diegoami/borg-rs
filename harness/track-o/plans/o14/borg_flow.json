@@ -1,0 +1,16 @@
+[
+ {
+  "part": "step",
+  "doc": "Taking one step of a flow: doors, objects, digging, the step itself (`borg_play_step`).",
+  "fns": [
+   "note_at",
+   "close_breeder_door",
+   "step_take",
+   "melt",
+   "step_closed_door",
+   "borg_play_step",
+   "borg_flow_old",
+   "select_step"
+  ]
+ }
+]

@@ -1,0 +1,25 @@
+[
+ {
+  "part": "useful",
+  "doc": "Buying useful wares in a shop or from the home.",
+  "fns": [
+   "borg_think_shop_buy_useful",
+   "borg_think_shop_buy_useful_in",
+   "borg_think_home_buy_useful",
+   "borg_think_home_buy_useful_in"
+  ]
+ },
+ {
+  "part": "swaps",
+  "doc": "Taking swap weapons and armour from the home.",
+  "fns": [
+   "swaps_as",
+   "set_swaps",
+   "swap_value_as",
+   "home_buy_swap",
+   "home_buy_swap_in",
+   "borg_think_home_buy_swap_weapon",
+   "borg_think_home_buy_swap_armour"
+  ]
+ }
+]

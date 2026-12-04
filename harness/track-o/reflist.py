@@ -80,7 +80,7 @@ def collect(src=ratchet.SOURCE):
         _, table = mutlist.state_calls(body_st)
         hands = set()
         for owner, n in qualified_state_calls(body_st):
-            cands = [k for k in by_name.get(n, []) if k[0] == path.name] or by_name.get(n, [])
+            cands = [k for k in by_name.get(n, []) if k[0] == ratchet.module_file(path)] or by_name.get(n, [])
             if owner:
                 # `Type::name(st)`: that type's function only
                 cands = [k for k in by_name.get(n, []) if k[1].split(" [")[0] == f"{owner}::{n}"]
@@ -108,7 +108,7 @@ def collect(src=ratchet.SOURCE):
             why.append("unused")
         if len(by_name.get(f.name, [])) > 1 or f.name in methods:
             why.append("name shared with another function or method")
-        rows.append((path.name, key[1], parts, sorted(hands), why))
+        rows.append((ratchet.shown(path), key[1], parts, sorted(hands), why))
     return rows
 
 

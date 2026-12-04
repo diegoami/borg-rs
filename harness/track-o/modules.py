@@ -61,6 +61,11 @@ def without_tests(code):
     return "".join(out)
 
 
+def _module(shown):
+    """The module file of a file as the records show it (`stem/part.rs`)."""
+    return shown.split("/")[0] + ".rs" if "/" in shown else shown
+
+
 def state_fields():
     """BorgState's fields: name -> type name."""
     code = ratchet.blank((SRC / "state.rs").read_text())
@@ -71,8 +76,11 @@ def state_fields():
 
 def main(argv):
     fields = state_fields()
-    files = {p.name: p for p in ratchet.sources(SRC)}
-    codes = {name: without_tests(ratchet.blank(p.read_text())) for name, p in files.items()}
+    # a module with its parts (O14) is one module
+    files = defaultdict(list)
+    for p in ratchet.sources(SRC):
+        files[ratchet.module_file(p)].append(p)
+    codes = {name: "\n".join(without_tests(ratchet.blank(p.read_text())) for p in ps) for name, ps in files.items()}
     # where each type is defined
     defined = {}
     for name, code in codes.items():
@@ -88,6 +96,7 @@ def main(argv):
     calls = defaultdict(set)
     mut_fns = defaultdict(list)
     fn_file = defaultdict(set)
+    rows = [(ph, _module(file), name, w, l, c) for ph, file, name, w, l, c in rows]
     for _, file, name, w, _, c in rows:
         fn_file[name.split(" [")[0].split("::")[-1]].add(file)
     for _, file, name, w, _, c in rows:

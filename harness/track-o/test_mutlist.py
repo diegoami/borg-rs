@@ -40,3 +40,22 @@ class MutListTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ModulePartTest(unittest.TestCase):
+    def test_a_part_belongs_to_its_module(self):
+        """A function split into a part of a module (O14) keeps its
+        module's phase, and is shown with the part's folder."""
+        with tempfile.TemporaryDirectory() as d:
+            Path(d, "borg_update.rs").write_text("mod borg_update_map;\n")
+            Path(d, "borg_update").mkdir()
+            Path(d, "borg_update", "borg_update_map.rs").write_text(
+                "pub fn map_grid(st: &mut BorgState) { st.cave.n = 0; }\n")
+            Path(d, "borg_x").mkdir()
+            Path(d, "borg_x", "borg_y.rs").write_text(
+                "pub fn decide(st: &mut BorgState) { st.cave.n = 0; }\n")
+            rows = {r[2]: r for r in mutlist.collect(Path(d))}
+        self.assertEqual(rows["map_grid"][0], "update")
+        self.assertEqual(rows["map_grid"][1], "borg_update/borg_update_map.rs")
+        # a folder with no module file beside it is not a part
+        self.assertEqual(rows["decide"][1], "borg_y.rs")
