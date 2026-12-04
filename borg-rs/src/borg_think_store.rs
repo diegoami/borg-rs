@@ -413,9 +413,9 @@ pub(crate) const STORE_CHECKS: &[Check] = &[
     Check { name: "shop_override", run: Run::Plain(store_shop_override) },
     Check { name: "forget_goal", run: Run::Plain(store_forget_goal) },
     Check { name: "allow_spell", run: Run::Plain(store_allow_spell) },
-    Check { name: "cancel", run: Run::Plain(store_cancel) },
+    Check { name: "cancel", run: Run::Reads(store_cancel) },
     Check { name: "in_shop", run: Run::Plain(store_in_shop) },
-    Check { name: "night_leave", run: Run::Plain(store_night_leave) },
+    Check { name: "night_leave", run: Run::Reads(store_night_leave) },
     Check { name: "best_stuff", run: Run::Plain(store_best_stuff) },
     Check { name: "wield_digger", run: Run::Draws(store_wield_digger) },
     Check { name: "choose_shop", run: Run::Plain(store_choose_shop) },
@@ -448,7 +448,7 @@ fn store_allow_spell(st: &mut BorgState) -> bool {
     false
 }
 
-fn store_cancel(st: &mut BorgState) -> bool {
+fn store_cancel(st: &BorgState) -> bool {
     /* Allow user abort */
     if st.borg.status.cancel {
         return true;
@@ -462,7 +462,7 @@ fn store_in_shop(st: &mut BorgState) -> bool {
     false
 }
 
-fn store_night_leave(st: &mut BorgState) -> bool {
+fn store_night_leave(st: &BorgState) -> bool {
     /* HACK: Prevent clock wrapping */
     if borg_timer(st, st.borg.time.level) >= 20000 && borg_timer(st, st.borg.time.level) <= 20010
     {

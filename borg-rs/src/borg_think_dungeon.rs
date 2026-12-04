@@ -570,8 +570,8 @@ pub(crate) const DUNGEON_CHECKS: &[Check] = &[
     Check { name: "clock_wrap_escape", run: Run::Plain(dungeon_clock_wrap_escape) },
     Check { name: "clock_reset", run: Run::Plain(dungeon_clock_reset) },
     Check { name: "clear_trying_unknown", run: Run::Plain(dungeon_clear_trying_unknown) },
-    Check { name: "destroy_floor", run: Run::Plain(dungeon_destroy_floor) },
-    Check { name: "viewing_delay", run: Run::Shows(dungeon_viewing_delay) },
+    Check { name: "destroy_floor", run: Run::Reads(dungeon_destroy_floor) },
+    Check { name: "viewing_delay", run: Run::ReadsShows(dungeon_viewing_delay) },
     Check { name: "redraw", run: Run::Shows(dungeon_redraw) },
     Check { name: "boredom", run: Run::Plain(dungeon_boredom) },
     Check { name: "near_monster_type", run: Run::Plain(dungeon_near_monster_type) },
@@ -657,7 +657,7 @@ pub(crate) const DUNGEON_CHECKS: &[Check] = &[
     Check { name: "door_light", run: Run::Plain(dungeon_door_light) },
     Check { name: "spastic", run: Run::Draws(dungeon_spastic) },
     Check { name: "kill_direct", run: Run::Draws(dungeon_kill_direct) },
-    Check { name: "wait_for_recall", run: Run::Plain(dungeon_wait_for_recall) },
+    Check { name: "wait_for_recall", run: Run::Reads(dungeon_wait_for_recall) },
     Check { name: "reset_stale_level", run: Run::Plain(dungeon_reset_stale_level) },
     Check { name: "no_retreat_5", run: Run::Plain(dungeon_no_retreat_5) },
     Check { name: "boost_bravery_1", run: Run::Draws(dungeon_boost_bravery_1) },
@@ -713,7 +713,7 @@ fn dungeon_clear_trying_unknown(st: &mut BorgState) -> bool {
     false
 }
 
-fn dungeon_destroy_floor(st: &mut BorgState) -> bool {
+fn dungeon_destroy_floor(st: &BorgState) -> bool {
     /* if standing on something valueless, destroy it */
     /* this can be done first because it takes no "turns" */
     if borg_destroy_floor(st) {
@@ -722,7 +722,7 @@ fn dungeon_destroy_floor(st: &mut BorgState) -> bool {
     false
 }
 
-fn dungeon_viewing_delay(st: &mut BorgState, screen: &mut dyn crate::screen::Screen) -> bool {
+fn dungeon_viewing_delay(st: &BorgState, screen: &mut dyn crate::screen::Screen) -> bool {
     /* add a short pause to slow the borg down for viewing */
     let delay = i32::from(st.game.delay_factor);
     let cfg_delay = st.cfg(BORG_DELAY_FACTOR);
@@ -1782,7 +1782,7 @@ fn dungeon_kill_direct(st: &mut BorgState, rng: &mut dyn crate::rng::Draw) -> bo
     false
 }
 
-fn dungeon_wait_for_recall(st: &mut BorgState) -> bool {
+fn dungeon_wait_for_recall(st: &BorgState) -> bool {
     /*** Wait for recall ***/
 
     /* Wait for recall, unless in danger */

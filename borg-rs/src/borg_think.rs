@@ -44,6 +44,11 @@ pub(crate) struct Check {
 /// screen (O7), which it is given; `Plain` for one that does neither.
 #[derive(Clone, Copy)]
 pub(crate) enum Run {
+    /// A check that only reads the state (O11): it decides, and acts only
+    /// through the executor, which takes `&BorgState`
+    Reads(fn(&BorgState) -> bool),
+    /// A reading check that shows something on the screen
+    ReadsShows(fn(&BorgState, &mut dyn crate::screen::Screen) -> bool),
     Plain(fn(&mut BorgState) -> bool),
     Draws(fn(&mut BorgState, &mut dyn crate::rng::Draw) -> bool),
     Shows(fn(&mut BorgState, &mut dyn crate::screen::Screen) -> bool),
@@ -54,6 +59,8 @@ pub(crate) enum Run {
 impl Run {
     pub(crate) fn call(self, st: &mut BorgState, rng: &mut dyn crate::rng::Draw, screen: &mut dyn crate::screen::Screen) -> bool {
         match self {
+            Run::Reads(f) => f(st),
+            Run::ReadsShows(f) => f(st, screen),
             Run::Plain(f) => f(st),
             Run::Draws(f) => f(st, rng),
             Run::Shows(f) => f(st, screen),
@@ -205,11 +212,11 @@ pub fn borg_think(st: &mut BorgState, rng: &mut dyn crate::rng::Draw, screen: &m
 /// The top-level think's checks, in the donor's order (`borg_think`); after them the dungeon think runs. The store check returns the store think's result, which is always true.
 pub(crate) const THINK_CHECKS: &[Check] = &[
     Check { name: "find_items", run: Run::Plain(think_find_items) },
-    Check { name: "log_acquisitions", run: Run::Plain(think_log_acquisitions) },
-    Check { name: "dump_town_state", run: Run::Plain(think_dump_town_state) },
+    Check { name: "log_acquisitions", run: Run::Reads(think_log_acquisitions) },
+    Check { name: "dump_town_state", run: Run::Reads(think_dump_town_state) },
     Check { name: "save", run: Run::Plain(think_save) },
     Check { name: "cheat_spells", run: Run::Plain(think_cheat_spells) },
-    Check { name: "revert_shape", run: Run::Plain(think_revert_shape) },
+    Check { name: "revert_shape", run: Run::Reads(think_revert_shape) },
     Check { name: "notice", run: Run::Plain(think_notice) },
     Check { name: "update", run: Run::Draws(think_update) },
     Check { name: "observe_town", run: Run::Plain(think_observe_town) },
@@ -219,7 +226,7 @@ pub(crate) const THINK_CHECKS: &[Check] = &[
     Check { name: "track_maxima", run: Run::Plain(think_track_maxima) },
     Check { name: "clock", run: Run::Plain(think_clock) },
     Check { name: "antibounce", run: Run::Plain(think_antibounce) },
-    Check { name: "cancel", run: Run::Plain(think_cancel) },
+    Check { name: "cancel", run: Run::Reads(think_cancel) },
 ];
 
 fn think_find_items(st: &mut BorgState) -> bool {
@@ -228,14 +235,14 @@ fn think_find_items(st: &mut BorgState) -> bool {
     false
 }
 
-fn think_log_acquisitions(st: &mut BorgState) -> bool {
+fn think_log_acquisitions(st: &BorgState) -> bool {
     /* The session object log: what appeared in the pack since the last
      * look. */
     crate::borg_object_log::log_acquisitions(st);
     false
 }
 
-fn think_dump_town_state(st: &mut BorgState) -> bool {
+fn think_dump_town_state(st: &BorgState) -> bool {
     /* Record the state, if the state file is on and the character is in
      * town. A human-in-the-loop session needs this: the human's choices
      * come from the game's messages, and the states they were made in come
@@ -261,7 +268,7 @@ fn think_cheat_spells(st: &mut BorgState) -> bool {
     false
 }
 
-fn think_revert_shape(st: &mut BorgState) -> bool {
+fn think_revert_shape(st: &BorgState) -> bool {
     /* Always revert shapechanged players to normal form. */
     if st.game.shapechanged() {
         /* it looks like throw is a good command that checks */
@@ -352,7 +359,7 @@ fn think_antibounce(st: &mut BorgState) -> bool {
     false
 }
 
-fn think_cancel(st: &mut BorgState) -> bool {
+fn think_cancel(st: &BorgState) -> bool {
     /* Allow user abort */
     if st.borg.status.cancel {
         return true;

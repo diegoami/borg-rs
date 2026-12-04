@@ -500,7 +500,7 @@ part's mutable borrow.
 ## borg_think.rs
 
 - owns: `st.think`
-- writes: `st.borg.antibounce_count`, `st.borg.power`, `st.borg.status`, `st.borg.time`, `st.borg.trait_`, `st.think.do_spell`, `st.think.just_saved` (20 functions take the state mutably)
+- writes: `st.borg.antibounce_count`, `st.borg.power`, `st.borg.status`, `st.borg.time`, `st.borg.trait_`, `st.think.do_spell`, `st.think.just_saved` (16 functions take the state mutably)
 - reads: `st.borg`, `st.game`, `st.log`, `st.think`
 - records: `st.cmds`, `st.log`
 - lends the state to: `borg_io.rs`, `borg_item.rs`, `borg_magic.rs`, `borg_power.rs`, `borg_think_dungeon.rs`, `borg_think_store.rs`, `borg_trait.rs`, `borg_trip.rs`, `borg_update.rs`
@@ -510,7 +510,7 @@ part's mutable borrow.
 ## borg_think_dungeon.rs
 
 - owns: `st.think_dungeon`
-- writes: `st.borg.avoidance`, `st.borg.goal`, `st.borg.mon`, `st.borg.near`, `st.borg.no_retreat`, `st.borg.stair_less`, `st.borg.stair_more`, `st.borg.status`, `st.borg.time`, `st.borg.times_twitch`, `st.borg.trying_unknown`, `st.danger.wipe`, `st.flow.track_closed`, `st.flow.track_door`, `st.flow.track_step`, `st.flow_misc.track_vein`, `st.glyph.track`, `st.kills.cnt`, `st.kills.nxt`, `st.stairs.less`, `st.stairs.more`, `st.takes.cnt`, `st.takes.nxt` (113 functions take the state mutably)
+- writes: `st.borg.avoidance`, `st.borg.goal`, `st.borg.mon`, `st.borg.near`, `st.borg.no_retreat`, `st.borg.stair_less`, `st.borg.stair_more`, `st.borg.status`, `st.borg.time`, `st.borg.times_twitch`, `st.borg.trying_unknown`, `st.danger.wipe`, `st.flow.track_closed`, `st.flow.track_door`, `st.flow.track_step`, `st.flow_misc.track_vein`, `st.glyph.track`, `st.kills.cnt`, `st.kills.nxt`, `st.stairs.less`, `st.stairs.more`, `st.takes.cnt`, `st.takes.nxt` (110 functions take the state mutably)
 - reads: `st.act`, `st.borg`, `st.cave`, `st.danger`, `st.flow`, `st.flow_misc`, `st.game`, `st.glyph`, `st.item_val`, `st.items`, `st.kills`, `st.log`, `st.stairs`, `st.takes`
 - records: `st.cmds`, `st.log`
 - lends the state to: `borg_caution.rs`, `borg_escape.rs`, `borg_fight_attack.rs`, `borg_fight_defend.rs`, `borg_fight_perm.rs`, `borg_flow.rs`, `borg_flow_dark.rs`, `borg_flow_glyph.rs`, `borg_flow_kill.rs`, `borg_flow_misc.rs`, `borg_flow_stairs.rs`, `borg_flow_take.rs`, `borg_io.rs`, `borg_item_enchant.rs`, `borg_item_use.rs`, `borg_item_wear.rs`, `borg_junk.rs`, `borg_light.rs`, `borg_magic.rs`, `borg_magic_play.rs`, `borg_prepared.rs`, `borg_recover.rs`, `borg_store_sell.rs`, `borg_think.rs`, `borg_think_dungeon_util.rs`, `borg_think_store.rs`, `borg_town_live.rs`, `borg_trait.rs`, `borg_trip.rs`, `engine.rs`
@@ -530,7 +530,7 @@ part's mutable borrow.
 ## borg_think_store.rs
 
 - owns: nothing
-- writes: `st.borg.goal`, `st.borg.in_shop`, `st.borg.shop_override`, `st.think.do_spell`, `st.think.shop_num` (15 functions take the state mutably)
+- writes: `st.borg.goal`, `st.borg.in_shop`, `st.borg.shop_override`, `st.think.do_spell`, `st.think.shop_num` (13 functions take the state mutably)
 - reads: `st.borg`, `st.core`, `st.game`, `st.items`, `st.log`, `st.store`, `st.think`
 - records: `st.cmds`, `st.log`
 - lends the state to: `borg_item_wear.rs`, `borg_store_buy.rs`, `borg_store_sell.rs`, `borg_think.rs`, `borg_town_live.rs`, `borg_town_shadow.rs`

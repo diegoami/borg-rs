@@ -9,7 +9,7 @@ A row's reasons are what its body shows; a function in a check
 or command table takes the state mutably because the table's
 signature does.
 
-680 functions (the ratchet's raw `fn_mut_state` less the definitions in test modules). ^Z commands: 40, decision (decides and acts in one step): 485, engine boundary: 21, executor and key queue: 14, set-up: 58, update: 62.
+671 functions (the ratchet's raw `fn_mut_state` less the definitions in test modules). ^Z commands: 40, decision (decides and acts in one step): 476, engine boundary: 21, executor and key queue: 14, set-up: 58, update: 62.
 
 ## ^Z commands
 
@@ -368,17 +368,13 @@ signature does.
 | borg_think.rs | `borg_oops` | `st.borg.status` |  | `borg_flush` |
 | borg_think.rs | `borg_think` |  |  | `(a check table)`, `Run::call`, `borg_think_dungeon` |
 | borg_think.rs | `think_antibounce` | `(in a check or command table: the table's signature)`, `st.borg.antibounce_count` |  |  |
-| borg_think.rs | `think_cancel` | `(in a check or command table: the table's signature)` |  |  |
 | borg_think.rs | `think_cheat_spells` | `(in a check or command table: the table's signature)`, `st.think.do_spell` |  | `borg_cheat_spells` |
 | borg_think.rs | `think_check_spells_later` | `(in a check or command table: the table's signature)`, `st.think.do_spell` |  |  |
 | borg_think.rs | `think_clock` | `(in a check or command table: the table's signature)`, `st.borg.time` |  | `borg_warning` |
-| borg_think.rs | `think_dump_town_state` | `(in a check or command table: the table's signature)` |  |  |
 | borg_think.rs | `think_find_items` | `(in a check or command table: the table's signature)` |  | `borg_find_all_items` |
-| borg_think.rs | `think_log_acquisitions` | `(in a check or command table: the table's signature)` |  |  |
 | borg_think.rs | `think_notice` | `(in a check or command table: the table's signature)` |  | `borg_notice` |
 | borg_think.rs | `think_observe_town` | `(in a check or command table: the table's signature)` |  | `observe_town` |
 | borg_think.rs | `think_power` | `(in a check or command table: the table's signature)`, `st.borg.power` |  | `borg_power` |
-| borg_think.rs | `think_revert_shape` | `(in a check or command table: the table's signature)` |  |  |
 | borg_think.rs | `think_save` | `(in a check or command table: the table's signature)` |  | `borg_check_save` |
 | borg_think.rs | `think_store` | `(in a check or command table: the table's signature)` |  | `borg_think_store`, `flush_notes` |
 | borg_think.rs | `think_track_maxima` | `(in a check or command table: the table's signature)`, `st.borg.trait_` |  |  |
@@ -421,7 +417,6 @@ signature does.
 | borg_think_dungeon.rs | `dungeon_count_twitch_teleport` | `(in a check or command table: the table's signature)`, `st.borg.times_twitch` |  |  |
 | borg_think_dungeon.rs | `dungeon_dark_close` | `(in a check or command table: the table's signature)` |  | `borg_flow_dark` |
 | borg_think_dungeon.rs | `dungeon_dark_far` | `(in a check or command table: the table's signature)` |  | `borg_flow_dark` |
-| borg_think_dungeon.rs | `dungeon_destroy_floor` | `(in a check or command table: the table's signature)` |  |  |
 | borg_think_dungeon.rs | `dungeon_dig_to_center` | `(in a check or command table: the table's signature)` |  | `borg_flow_kill_direct` |
 | borg_think_dungeon.rs | `dungeon_door_light` | `(in a check or command table: the table's signature)` |  | `check_light_for_doors` |
 | borg_think_dungeon.rs | `dungeon_door_light_first` | `(in a check or command table: the table's signature)` |  | `check_light_for_doors` |
@@ -483,9 +478,7 @@ signature does.
 | borg_think_dungeon.rs | `dungeon_vein_mid_10` | `(in a check or command table: the table's signature)` |  | `borg_flow_vein` |
 | borg_think_dungeon.rs | `dungeon_vein_near_5` | `(in a check or command table: the table's signature)` |  | `borg_flow_vein` |
 | borg_think_dungeon.rs | `dungeon_vein_old` | `(in a check or command table: the table's signature)` |  | `borg_flow_vein` |
-| borg_think_dungeon.rs | `dungeon_viewing_delay` | `(in a check or command table: the table's signature)` |  |  |
 | borg_think_dungeon.rs | `dungeon_visit_shops` | `(in a check or command table: the table's signature)` |  | `borg_choose_shop`, `borg_flow_shop_entry`, `execute_outside` |
-| borg_think_dungeon.rs | `dungeon_wait_for_recall` | `(in a check or command table: the table's signature)` |  |  |
 | borg_think_dungeon.rs | `dungeon_wear_empty_handed` | `(in a check or command table: the table's signature)` |  | `borg_wear_stuff` |
 | borg_think_dungeon.rs | `dungeon_wear_recharge` | `(in a check or command table: the table's signature)` |  | `borg_wear_recharge` |
 | borg_think_dungeon.rs | `dungeon_wear_rings` | `(in a check or command table: the table's signature)` |  | `borg_wear_rings` |
@@ -509,11 +502,9 @@ signature does.
 | borg_think_store.rs | `null_arm_gate` |  |  | `clear_shop_goal` |
 | borg_think_store.rs | `store_allow_spell` | `(in a check or command table: the table's signature)`, `st.think.do_spell` |  |  |
 | borg_think_store.rs | `store_best_stuff` | `(in a check or command table: the table's signature)` |  | `borg_best_stuff` |
-| borg_think_store.rs | `store_cancel` | `(in a check or command table: the table's signature)` |  |  |
 | borg_think_store.rs | `store_choose_shop` | `(in a check or command table: the table's signature)`, `st.borg.in_shop` |  | `borg_choose_shop`, `borg_think_shop_buy`, `borg_think_shop_sell`, `execute_store` |
 | borg_think_store.rs | `store_forget_goal` | `(in a check or command table: the table's signature)`, `st.borg.goal` |  |  |
 | borg_think_store.rs | `store_in_shop` | `(in a check or command table: the table's signature)`, `st.borg.in_shop` |  |  |
-| borg_think_store.rs | `store_night_leave` | `(in a check or command table: the table's signature)` |  |  |
 | borg_think_store.rs | `store_shop_number` | `(in a check or command table: the table's signature)`, `st.think.shop_num` |  |  |
 | borg_think_store.rs | `store_shop_override` | `(in a check or command table: the table's signature)`, `st.borg.shop_override` |  |  |
 | borg_think_store.rs | `store_wield_digger` | `(in a check or command table: the table's signature)` |  | `borg_wear_stuff` |
