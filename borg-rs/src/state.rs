@@ -51,9 +51,9 @@ pub struct BorgState {
     pub access: crate::engine::Access,
     /// borg.c: `borg` (what the Borg knows about itself)
     pub borg: Borg,
-    /// The live game values, read at the engine boundary (Track O, O7; see
-    /// `game_view`)
-    pub game: crate::game_view::GameView,
+    /// The live game values, read at the engine boundary on their first
+    /// use (Track O, O7; see `game_view::LiveGame`)
+    pub game: crate::game_view::LiveGame,
     /// borg.c: the other globals (`borg_cfg`, `borg_rand_local`, ...)
     pub core: CoreState,
     /// borg-cave.c
