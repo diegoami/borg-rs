@@ -19,11 +19,17 @@ pub(crate) const ADJ_STR_BLOW: [i32; 38] = [3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13,
 /// `adj_con_mhp` (player-calcs.c)
 pub(crate) const ADJ_CON_MHP: [i32; 38] = [-250, -150, -100, -75, -50, -25, -10, -5, 0, 5, 10, 25, 50, 75, 100, 150, 175, 200, 225, 250, 275, 300, 350, 400, 450, 500, 550, 600, 650, 700, 750, 800, 900, 1000, 1100, 1250, 1250, 1250];
 
+/// `player_exp` (player.c)
+pub(crate) const PLAYER_EXP: [i32; 50] = [10, 25, 45, 70, 100, 140, 200, 280, 380, 500, 650, 850, 1100, 1400, 1800, 2300, 2900, 3600, 4400, 5400, 6800, 8400, 10200, 12500, 17500, 25000, 35000, 50000, 75000, 100000, 150000, 200000, 275000, 350000, 450000, 550000, 700000, 850000, 1000000, 1250000, 1500000, 1800000, 2100000, 2400000, 2700000, 3000000, 3500000, 4000000, 4500000, 5000000];
+
 /// A Human Warrior's hit die, `r_mhp + c_mhp` (player-birth.c; p_race.txt,
 /// class.txt), and the race's and class's stat adjustments added (STR,
 /// INT, WIS, DEX, CON)
 pub(crate) const HUMAN_WARRIOR_HITDIE: i16 = 19;
 pub(crate) const HUMAN_WARRIOR_STAT_ADJ: [i32; 5] = [3, -2, -2, 2, 2];
+/// A Human Warrior's experience factor, `r_exp + c_exp` (player-birth.c;
+/// p_race.txt, class.txt, where a missing `exp` is 0)
+pub(crate) const HUMAN_WARRIOR_EXPFACT: i32 = 100;
 
 /// `(PY_FOOD_WEAK, PY_FOOD_HUNGRY, PY_FOOD_FULL, PY_FOOD_MAX)`: the FOOD
 /// grades Weak, Hungry, Fed and Full (player_timed.txt) times `food-value`

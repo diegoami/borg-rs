@@ -90,8 +90,9 @@ pub(crate) fn warrior_in_a_room() -> BorgState {
     crate::borg_update::borg_alloc_detection(&mut st);
     room(&mut st);
     light_a_torch(&mut st);
-    // borg_update's last word: the danger the Borg avoids is its hit points
-    st.borg.avoidance = 100;
+    // borg_update's last word: the danger the Borg avoids is its current hit
+    // points (borg_update.rs, `avoidance = tr(BI_CURHP)`)
+    st.borg.avoidance = st.game.notice().chp;
     // The Borg's clock: 1000 turns on this level (and since every other
     // time it records, which all start at 0)
     st.borg.time.now = 1000;
@@ -125,7 +126,7 @@ pub(crate) fn level_view() -> crate::game_view::GameView {
             floor: None,
         }
     }
-    use crate::test_tables::{ADJ_CON_MHP, HUMAN_WARRIOR_HITDIE, HUMAN_WARRIOR_STAT_ADJ};
+    use crate::test_tables::{ADJ_CON_MHP, HUMAN_WARRIOR_EXPFACT, HUMAN_WARRIOR_HITDIE, HUMAN_WARRIOR_STAT_ADJ, PLAYER_EXP};
     // Hit points as the game computes them (player-birth.c, player-calcs.c):
     // level 1 has the hit die (race and class); each later level adds a roll
     // of 1 to the hit die, here its mean; the maximum adds the Constitution
@@ -137,6 +138,10 @@ pub(crate) fn level_view() -> crate::game_view::GameView {
     let con = 16 + HUMAN_WARRIOR_STAT_ADJ[4];
     assert!(con <= 18);
     let mhp = i32::from(player_hp[LEV as usize - 1]) + ADJ_CON_MHP[(con - 3) as usize] * LEV / 100;
+    // The experience that reaches level 10 and not 11, as `adjust_level`
+    // (player.c) reads `player_exp[lev - 2] * expfact / 100`.
+    let exp = PLAYER_EXP[LEV as usize - 2] * HUMAN_WARRIOR_EXPFACT / 100;
+    assert!(exp < PLAYER_EXP[LEV as usize - 1] * HUMAN_WARRIOR_EXPFACT / 100);
     GameView {
         race: Some(0),
         class: Some(0),
@@ -146,8 +151,8 @@ pub(crate) fn level_view() -> crate::game_view::GameView {
             lev: LEV as i16,
             max_lev: LEV as i16,
             total_winner: 0,
-            exp: 500,
-            max_exp: 500,
+            exp,
+            max_exp: exp,
             depth: 5,
             max_depth: 5,
             au: 200,

@@ -325,9 +325,12 @@ impl<T: Default> Lazy<T> {
 
 /// The game view as the Borg holds it (`st.game`): read on its first use
 /// after each point where the game may have run (`engine::enter`,
-/// `engine::lend`, `engine::option_set`), so an entry that uses none of it,
-/// such as one that only returns the second key of a queued command, makes
-/// none of the reads, as the donor made none there. Reads have no effect
+/// `engine::lend`, `engine::option_set`). Every entry reads the player's
+/// basic fields (`borg_notice_player`, before the queued-key return); the
+/// costlier parts (spell chances, dice, temporary brands and slays, the
+/// shape, `no_light`) are each read on their own first use, so an entry that
+/// only returns the second key of a queued command does not read them, as
+/// the donor did not read them there. Reads have no effect
 /// (Track O, rule 1), so reading on first use gives every value the donor's
 /// read gave. A test sets a view it built (`LiveGame::known`).
 #[derive(Debug, Default)]
