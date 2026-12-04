@@ -3131,28 +3131,28 @@ pub(crate) fn resistance_defence_projection(input: resistance_defence::Projectio
     decide(Entry::ResistanceDefenceProjection, native, || input.adjusted(), || format!("\"{input:?}\""))
 }
 
-pub(crate) fn spell_attack_check(input: spell_attack::Check, native: bool) -> bool {
-    decide(Entry::SpellAttackCheck, native, || input.matches(), || format!("\"{input:?}\""))
+pub(crate) fn spell_attack_check(input: spell_attack::Check, native: impl FnOnce() -> bool) -> bool {
+    decide_with_native(Entry::SpellAttackCheck, native, || input.matches(), || format!("\"{input:?}\""))
 }
 
-pub(crate) fn spell_attack_profile(caster: spell_attack::Caster, native: spell_attack::Profile) -> spell_attack::Profile {
-    decide(Entry::SpellAttackProfile, native, || spell_attack::profile(caster), || format!("\"{caster:?}\""))
+pub(crate) fn spell_attack_profile(caster: spell_attack::Caster, native: impl FnOnce() -> spell_attack::Profile) -> spell_attack::Profile {
+    decide_with_native(Entry::SpellAttackProfile, native, || spell_attack::profile(caster), || format!("\"{caster:?}\""))
 }
 
-pub(crate) fn spell_attack_failure(unique: bool, native: i32) -> i32 {
-    decide(Entry::SpellAttackFailure, native, || spell_attack::failure(unique), || unique.to_string())
+pub(crate) fn spell_attack_failure(unique: bool, native: impl FnOnce() -> i32) -> i32 {
+    decide_with_native(Entry::SpellAttackFailure, native, || spell_attack::failure(unique), || unique.to_string())
 }
 
-pub(crate) fn spell_attack_estimate(input: spell_attack::Estimate, level: i32, native: i32) -> i32 {
-    decide(Entry::SpellAttackEstimate, native, || input.value(level), || format!("\"{input:?}, {level}\""))
+pub(crate) fn spell_attack_estimate(input: spell_attack::Estimate, level: i32, native: impl FnOnce() -> i32) -> i32 {
+    decide_with_native(Entry::SpellAttackEstimate, native, || input.value(level), || format!("\"{input:?}, {level}\""))
 }
 
-pub(crate) fn device_attack_check(input: device_attack::Check, native: bool) -> bool {
-    decide(Entry::DeviceAttackCheck, native, || input.matches(), || format!("\"{input:?}\""))
+pub(crate) fn device_attack_check(input: device_attack::Check, native: impl FnOnce() -> bool) -> bool {
+    decide_with_native(Entry::DeviceAttackCheck, native, || input.matches(), || format!("\"{input:?}\""))
 }
 
-pub(crate) fn device_attack_score(input: device_attack::Score, native: i32) -> i32 {
-    decide(Entry::DeviceAttackScore, native, || input.adjusted(), || format!("\"{input:?}\""))
+pub(crate) fn device_attack_score(input: device_attack::Score, native: impl FnOnce() -> i32) -> i32 {
+    decide_with_native(Entry::DeviceAttackScore, native, || input.adjusted(), || format!("\"{input:?}\""))
 }
 
 pub(crate) fn reactive_blessing(input: reactive_speed::Blessing, native: bool) -> bool {
@@ -3175,12 +3175,12 @@ pub(crate) fn trip_learning(input: trip_policy::LearningOpportunity, native: tri
     decide(Entry::TripLearning, native, || input.classify(), || format!("\"{input:?}\""))
 }
 
-pub(crate) fn threat_reach(input: threat_reach::Reach, native: bool) -> bool {
-    decide(Entry::ThreatReach, native, || input.allowed(), || format!("\"{input:?}\""))
+pub(crate) fn threat_reach(input: threat_reach::Reach, native: impl FnOnce() -> bool) -> bool {
+    decide_with_native(Entry::ThreatReach, native, || input.allowed(), || format!("\"{input:?}\""))
 }
 
-pub(crate) fn threat_reach_adjustment(input: threat_reach::Adjustment, native: i32) -> i32 {
-    decide(Entry::ThreatReachAdjustment, native, || input.adjusted(), || format!("\"{input:?}\""))
+pub(crate) fn threat_reach_adjustment(input: threat_reach::Adjustment, native: impl FnOnce() -> i32) -> i32 {
+    decide_with_native(Entry::ThreatReachAdjustment, native, || input.adjusted(), || format!("\"{input:?}\""))
 }
 
 pub(crate) fn defensive_ward_check(input: defensive_wards::Check, native: bool) -> bool {
@@ -3195,54 +3195,54 @@ pub(crate) fn projectile_priority(input: combat::ProjectilePriority, native: fn(
     decide_with_native(Entry::ProjectilePriority, || native(input), || input.adjusted(), || format!("\"{input:?}\""))
 }
 
-pub(crate) fn bolt_target_check(input: bolt_targets::Check, native: bool) -> bool {
-    decide(Entry::BoltTargetCheck, native, || input.matches(), || format!("\"{input:?}\""))
+pub(crate) fn bolt_target_check(input: bolt_targets::Check, native: impl FnOnce() -> bool) -> bool {
+    decide_with_native(Entry::BoltTargetCheck, native, || input.matches(), || format!("\"{input:?}\""))
 }
 
-pub(crate) fn bolt_target_score(input: bolt_targets::Score, native: i32) -> i32 {
-    decide(Entry::BoltTargetScore, native, || input.adjusted(), || format!("\"{input:?}\""))
+pub(crate) fn bolt_target_score(input: bolt_targets::Score, native: impl FnOnce() -> i32) -> i32 {
+    decide_with_native(Entry::BoltTargetScore, native, || input.adjusted(), || format!("\"{input:?}\""))
 }
 
-pub(crate) fn projectile_unmapped(input: projectile_path::Unmapped, native: bool) -> bool {
-    decide(Entry::ProjectileUnmapped, native, || input.blocks_unknown(), || format!("\"{input:?}\""))
+pub(crate) fn projectile_unmapped(input: projectile_path::Unmapped, native: impl FnOnce() -> bool) -> bool {
+    decide_with_native(Entry::ProjectileUnmapped, native, || input.blocks_unknown(), || format!("\"{input:?}\""))
 }
 
-pub(crate) fn projectile_miss(previous: i32, native: projectile_path::Miss) -> projectile_path::Miss {
-    decide(Entry::ProjectileMiss, native, || projectile_path::miss(previous), || previous.to_string())
+pub(crate) fn projectile_miss(previous: i32, native: impl FnOnce() -> projectile_path::Miss) -> projectile_path::Miss {
+    decide_with_native(Entry::ProjectileMiss, native, || projectile_path::miss(previous), || previous.to_string())
 }
 
-pub(crate) fn projectile_stopped_score(radius: i32, partial: i32, native: i32) -> i32 {
-    decide(Entry::ProjectileStoppedScore, native, || projectile_path::stopped_score(radius, partial), || {
+pub(crate) fn projectile_stopped_score(radius: i32, partial: i32, native: impl FnOnce() -> i32) -> i32 {
+    decide_with_native(Entry::ProjectileStoppedScore, native, || projectile_path::stopped_score(radius, partial), || {
         format!("[{radius},{partial}]")
     })
 }
 
-pub(crate) fn projectile_collateral(input: projectile_path::Collateral, native: i32) -> i32 {
-    decide(Entry::ProjectileCollateral, native, || input.penalty(), || format!("\"{input:?}\""))
+pub(crate) fn projectile_collateral(input: projectile_path::Collateral, native: impl FnOnce() -> i32) -> i32 {
+    decide_with_native(Entry::ProjectileCollateral, native, || input.penalty(), || format!("\"{input:?}\""))
 }
 
-pub(crate) fn projectile_control_check(input: projectile_control::Check, native: bool) -> bool {
-    decide(Entry::ProjectileControlCheck, native, || input.matches(), || format!("\"{input:?}\""))
+pub(crate) fn projectile_control_check(input: projectile_control::Check, native: impl FnOnce() -> bool) -> bool {
+    decide_with_native(Entry::ProjectileControlCheck, native, || input.matches(), || format!("\"{input:?}\""))
 }
 
-pub(crate) fn projectile_control_reduction(input: projectile_control::Reduction, native: i32) -> i32 {
-    decide(Entry::ProjectileControlReduction, native, || input.score(), || format!("\"{input:?}\""))
+pub(crate) fn projectile_control_reduction(input: projectile_control::Reduction, native: impl FnOnce() -> i32) -> i32 {
+    decide_with_native(Entry::ProjectileControlReduction, native, || input.score(), || format!("\"{input:?}\""))
 }
 
-pub(crate) fn area_spell_cost(input: spell_attack::AreaSpellCost, native: i32) -> i32 {
-    decide(Entry::AreaSpellCost, native, || input.adjusted(), || format!("\"{input:?}\""))
+pub(crate) fn area_spell_cost(input: spell_attack::AreaSpellCost, native: impl FnOnce() -> i32) -> i32 {
+    decide_with_native(Entry::AreaSpellCost, native, || input.adjusted(), || format!("\"{input:?}\""))
 }
 
 pub(crate) fn breath_choice(scores: &[i32], native: fn(&[i32]) -> usize) -> usize {
     decide_with_native(Entry::BreathChoice, || native(scores), || combat::first_best_breath(scores), || format!("{scores:?}"))
 }
 
-pub(crate) fn special_melee_check(input: special_melee::Check, native: bool) -> bool {
-    decide(Entry::SpecialMeleeCheck, native, || input.matches(), || format!("\"{input:?}\""))
+pub(crate) fn special_melee_check(input: special_melee::Check, native: impl FnOnce() -> bool) -> bool {
+    decide_with_native(Entry::SpecialMeleeCheck, native, || input.matches(), || format!("\"{input:?}\""))
 }
 
-pub(crate) fn special_melee_blows(input: special_melee::Blows, native: i32) -> i32 {
-    decide(Entry::SpecialMeleeBlows, native, || input.count(), || format!("\"{input:?}\""))
+pub(crate) fn special_melee_blows(input: special_melee::Blows, native: impl FnOnce() -> i32) -> i32 {
+    decide_with_native(Entry::SpecialMeleeBlows, native, || input.count(), || format!("\"{input:?}\""))
 }
 
 pub(crate) fn teleport_other_check(input: teleport_other::Check, native: bool) -> bool {
@@ -3326,12 +3326,12 @@ pub(crate) fn defensive_panel_direction(
     )
 }
 
-pub(crate) fn throwing_check(input: throwing::Check, native: bool) -> bool {
-    decide(Entry::ThrowingCheck, native, || input.passes(), || format!("\"{input:?}\""))
+pub(crate) fn throwing_check(input: throwing::Check, native: impl FnOnce() -> bool) -> bool {
+    decide_with_native(Entry::ThrowingCheck, native, || input.passes(), || format!("\"{input:?}\""))
 }
 
-pub(crate) fn throwing_score(input: throwing::Score, native: i32) -> i32 {
-    decide(Entry::ThrowingScore, native, || input.value(), || format!("\"{input:?}\""))
+pub(crate) fn throwing_score(input: throwing::Score, native: impl FnOnce() -> i32) -> i32 {
+    decide_with_native(Entry::ThrowingScore, native, || input.value(), || format!("\"{input:?}\""))
 }
 
 pub(crate) fn defensive_terrain_check(input: defensive_terrain::Check, native: bool) -> bool {
@@ -3342,8 +3342,8 @@ pub(crate) fn defensive_door_penalty(input: defensive_terrain::Grid, native: i32
     decide(Entry::DefensiveDoorPenalty, native, || input.door_penalty(), || format!("\"{input:?}\""))
 }
 
-pub(crate) fn attack_target_check(input: attack_targets::Check, native: bool) -> bool {
-    decide(Entry::AttackTargetCheck, native, || input.matches(), || format!("\"{input:?}\""))
+pub(crate) fn attack_target_check(input: attack_targets::Check, native: impl FnOnce() -> bool) -> bool {
+    decide_with_native(Entry::AttackTargetCheck, native, || input.matches(), || format!("\"{input:?}\""))
 }
 
 pub(crate) fn unseen_spell_fear(
@@ -3368,8 +3368,8 @@ pub(crate) fn fear_region_spread(y: i32, x: i32, score: i32, native: fear_spread
     })
 }
 
-pub(crate) fn missile_affinity(input: combat::Affinity, previous: i32, native: i32) -> i32 {
-    decide(Entry::MissileAffinity, native, || input.best(previous), || {
+pub(crate) fn missile_affinity(input: combat::Affinity, previous: i32, native: impl FnOnce() -> i32) -> i32 {
+    decide_with_native(Entry::MissileAffinity, native, || input.best(previous), || {
         format!("\"{input:?}, {previous}\"")
     })
 }

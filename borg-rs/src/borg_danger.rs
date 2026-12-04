@@ -1560,7 +1560,7 @@ fn danger_one_kill(
 
     // "player ghosts"
     if i32::from(kill.r_idx) >= i32::from(engine::z_info().r_max) - 1 {
-        return threat_reach_adjustment(Adjustment::GhostDanger, 100);
+        return threat_reach_adjustment(Adjustment::GhostDanger, || 100);
     }
 
     let r_ptr = engine::race(usize::from(kill.r_idx));
@@ -1592,7 +1592,7 @@ fn danger_one_kill(
     }
 
     // Minimal distance
-    if !threat_reach(Reach::Nearby(d), d <= 20) {
+    if !threat_reach(Reach::Nearby(d), || d <= 20) {
         return 0;
     }
 
@@ -1666,7 +1666,7 @@ fn danger_one_kill(
         let critical_health = st.borg.tr(BI_CLEVEL) < 20 && st.borg.tr(BI_CURHP) < st.borg.tr(BI_MAXHP) / 2;
         v1 = threat_reach_adjustment(
             Adjustment::Control { score: v1, effect: Control::AdjacentSleep, critical_health },
-            if critical_health { 0 } else { v1 / 3 },
+            || if critical_health { 0 } else { v1 / 3 },
         );
     }
     // Reduce danger from sleeping monsters with the sleep 1,3 spell
@@ -1674,7 +1674,7 @@ fn danger_one_kill(
         let critical_health = st.borg.tr(BI_CLEVEL) < 20 && st.borg.tr(BI_CURHP) < st.borg.tr(BI_MAXHP) / 2;
         v1 = threat_reach_adjustment(
             Adjustment::Control { score: v1, effect: Control::DistanceSleep(d), critical_health },
-            if critical_health { 0 } else { v1 / (d + 2) },
+            || if critical_health { 0 } else { v1 / (d + 2) },
         );
     }
     if crush_danger(st, kill, flags.crush_spell) {
@@ -1686,7 +1686,7 @@ fn danger_one_kill(
         let critical_health = st.borg.tr(BI_CLEVEL) < 20 && st.borg.tr(BI_CURHP) < st.borg.tr(BI_MAXHP) / 2;
         v1 = threat_reach_adjustment(
             Adjustment::Control { score: v1, effect: Control::DistanceSleep(d), critical_health },
-            if critical_health { 0 } else { v1 / (d + 2) },
+            || if critical_health { 0 } else { v1 / (d + 2) },
         );
     }
     // Perceive a reduce danger from scared monsters
@@ -1702,7 +1702,7 @@ fn danger_one_kill(
     // encounter monsters with a single category higher speed.
     let fast_melee = q > 10 && d != 1;
     let immobile = fast_melee && rf(kill, RF_NEVER_MOVE);
-    if threat_reach(Reach::MeleeMove { energy: q, distance: d, immobile }, fast_melee && !immobile) {
+    if threat_reach(Reach::MeleeMove { energy: q, distance: d, immobile }, || fast_melee && !immobile) {
         let mut b_v1 = 0;
 
         // Check for a single grid movement, simulating the monster's move
@@ -1725,7 +1725,7 @@ fn danger_one_kill(
             let permanent = feat == FEAT_PERM;
             if !threat_reach(
                 Reach::CandidateGrid { occupied, door, permanent },
-                !occupied && !door && !permanent,
+                || !occupied && !door && !permanent,
             ) {
                 continue;
             }
@@ -1753,7 +1753,7 @@ fn danger_one_kill(
                 // move
                 b_v1 = threat_reach_adjustment(
                     Adjustment::MeleeMove { score: v1, energy: q, distance: d },
-                    v1 * (q / (d * 10)),
+                    || v1 * (q / (d * 10)),
                 );
             }
         }
@@ -1764,7 +1764,7 @@ fn danger_one_kill(
 
     v1 = threat_reach_adjustment(
         Adjustment::MeleeStationary { score: v1, energy: q, distance: d },
-        if q > 10 && d == 1 { v1 * q / 10 } else if q == 10 && d > 1 { 0 } else { v1 },
+        || if q > 10 && d == 1 { v1 * q / 10 } else if q == 10 && d > 1 { 0 } else { v1 },
     );
 
     // Ranged Attacks
@@ -1773,20 +1773,20 @@ fn danger_one_kill(
     // Never cast spells
     let innate = i32::from(r_ptr.freq_innate);
     let spell = i32::from(r_ptr.freq_spell);
-    if !threat_reach(Reach::RangedAbility { innate, spell }, innate != 0 || spell != 0) {
+    if !threat_reach(Reach::RangedAbility { innate, spell }, || innate != 0 || spell != 0) {
         v2 = 0;
     }
 
     // Verify distance.
     let distance = borg_distance(y9, x9, y, x);
     let maximum = i32::from(engine::z_info().max_range);
-    if !threat_reach(Reach::WithinSpellRange { distance, maximum }, distance <= maximum) {
+    if !threat_reach(Reach::WithinSpellRange { distance, maximum }, || distance <= maximum) {
         v2 = 0;
     }
 
     // Verify line of sight (both ways) for monsters who can only move 1
     // grid.
-    if threat_reach(Reach::RangedDirect(q), q <= 10)
+    if threat_reach(Reach::RangedDirect(q), || q <= 10)
         && !borg_projectable(st, y9, x9, y, x)
         && !borg_projectable(st, y, x, y9, x9)
     {
@@ -1811,12 +1811,11 @@ fn danger_one_kill(
     // ##############   moves and the D will be able to use a ranged attack
     //                  to grids 1, all in the same round. The borg should
     //                  not consider grid 1 as safe.
-    if threat_reach(Reach::RangedMove(q), q >= 20) {
+    if threat_reach(Reach::RangedMove(q), || q >= 20) {
         let b_q = q;
         let mut b_v2 = 0;
 
-        let native = if q > 20 { 20 } else { q };
-        q = threat_reach_adjustment(Adjustment::RangedEnergy(q), native);
+        q = threat_reach_adjustment(Adjustment::RangedEnergy(q), || if q > 20 { 20 } else { q });
 
         // Check for a single grid movement, simulating the monster's move
         // action.
@@ -1838,7 +1837,7 @@ fn danger_one_kill(
             let permanent = feat == FEAT_PERM;
             if !threat_reach(
                 Reach::CandidateGrid { occupied, door, permanent },
-                !occupied && !door && !permanent,
+                || !occupied && !door && !permanent,
             ) {
                 continue;
             }
@@ -1851,13 +1850,13 @@ fn danger_one_kill(
                 if rf(kill, RF_PASS_WALL) && borg_projectable(st, y_temp, x_temp, y, x) {
                     b_v2 = threat_reach_adjustment(
                         Adjustment::RangedMove { score: v2, energy: b_q },
-                        v2 * b_q / 10,
+                        || v2 * b_q / 10,
                     );
                 }
                 if rf(kill, RF_KILL_WALL) && borg_projectable(st, y_temp, x_temp, y, x) {
                     b_v2 = threat_reach_adjustment(
                         Adjustment::RangedMove { score: v2, energy: b_q },
-                        v2 * b_q / 10,
+                        || v2 * b_q / 10,
                     );
                 }
             }
@@ -1865,7 +1864,7 @@ fn danger_one_kill(
             else if borg_projectable(st, y_temp, x_temp, y, x) {
                 b_v2 = threat_reach_adjustment(
                     Adjustment::RangedMove { score: v2, energy: b_q },
-                    v2 * b_q / 10,
+                    || v2 * b_q / 10,
                 );
             }
         }
@@ -1888,7 +1887,7 @@ fn danger_one_kill(
     if ranged_sleep_danger(st, kill, flags.sleep_spell_ii, d) {
         v2 = threat_reach_adjustment(
             Adjustment::Control { score: v2, effect: Control::AdjacentSleep, critical_health: false },
-            v2 / 3,
+            || v2 / 3,
         );
     }
 
@@ -1905,14 +1904,14 @@ fn danger_one_kill(
     if flags.sleep_spell {
         v2 = threat_reach_adjustment(
             Adjustment::Control { score: v2, effect: Control::DistanceSleep(d), critical_health: false },
-            v2 / (d + 2),
+            || v2 / (d + 2),
         );
     }
     v2 = adjust_confused_and_stunned(kill, v2);
     if flags.confuse_spell {
         v2 = threat_reach_adjustment(
             Adjustment::Control { score: v2, effect: Control::Confused, critical_health: false },
-            v2 / 6,
+            || v2 / 6,
         );
     }
 
@@ -2104,7 +2103,7 @@ pub fn borg_danger(
     // floor grid
     if !engine::square_isvault(x, y) && {
         let depth = st.borg.tr(BI_CDEPTH);
-        threat_reach(Reach::RegionalFearDepth(depth), depth <= 80)
+        threat_reach(Reach::RegionalFearDepth(depth), || depth <= 80)
     } {
         let input = FearWeight {
             fear: st.danger.fear_region[(y / 11) as usize][(x / 11) as usize],
@@ -2121,7 +2120,7 @@ pub fn borg_danger(
     // But do not add it if we have been bouncing for too long, or monster's
     // in a vault.  The fear_monsters[][] can induce some bouncy behavior.
     let bounces = i32::from(st.borg.antibounce_count);
-    if threat_reach(Reach::LocalFearBounce(bounces), bounces <= 200) && !engine::square_isvault(x, y) {
+    if threat_reach(Reach::LocalFearBounce(bounces), || bounces <= 200) && !engine::square_isvault(x, y) {
         let input = FearWeight {
             fear: st.danger.fear_monsters[y as usize][x as usize],
             turns: c,
