@@ -1302,7 +1302,7 @@ pub fn borg_count_sell(st: &mut BorgState) -> i32 {
         level: st.borg.tr(BI_CLEVEL),
         max_depth: st.borg.tr(BI_MAXDEPTH),
     };
-    let greed = track_r::sell_greed(input, native_sell_greed(st));
+    let greed = track_r::sell_greed(input, || native_sell_greed(st));
     let check = |input| track_r::sell_count_check(input, native_sell_count_check);
     let mut count = 0;
     for slot in 0..pack_size() {

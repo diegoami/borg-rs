@@ -136,7 +136,7 @@ fn leave(st: &mut BorgState) {
 /// a shop, not even the one a human asked for.
 pub fn town_strategy_disabled(st: &BorgState) -> bool {
     let config = st.cfg(BORG_TOWN_NO_STORES);
-    track_r::live_town_check(track_r::live_town::Check::StoresDisabled { config }, config != 0)
+    track_r::live_town_check(track_r::live_town::Check::StoresDisabled { config }, || config != 0)
 }
 
 /// The negative-baseline arm's gate, extracted pure so a test binary can

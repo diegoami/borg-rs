@@ -45,15 +45,21 @@ fn need_index(need: Need) -> i8 {
     Need::ALL.iter().position(|&n| n == need).map_or(-1, |i| i as i8)
 }
 
+fn price_role(
+    role: crate::track_r::town_ware::Role,
+    native: impl FnOnce() -> crate::track_r::town_ware::Reduction,
+) -> (i8, i64) {
+    use crate::track_r::town_ware::Reduction;
+    let Reduction(need, units) =
+        crate::track_r::town_ware_reduction(role, crate::borg_town_utility::UNIT, native);
+    (need.map_or(-1, need_index), units)
+}
+
 /// The need a ware serves and what one copy closes of it - the reduction
 /// table, as far as the needs that are priced today go (see the module
 /// doc). `(-1, 0)` for a ware that serves none of them.
 fn ware_role(st: &BorgState, item: &borg_item) -> (i8, i64) {
     use crate::track_r::town_ware::{HealingPotion, Reduction, Role};
-    let priced = |role, native| {
-        let Reduction(need, units) = crate::track_r::town_ware_reduction(role, UNIT, native);
-        (need.map_or(-1, need_index), units)
-    };
     use crate::borg_town_utility::UNIT;
     use crate::headers::list_tvals_h::{TV_FOOD, TV_POTION};
     let hp = i64::from(st.borg.tr(crate::borg_headers::borg_trait_h::BI_MAXHP)).max(1);
@@ -69,9 +75,9 @@ fn ware_role(st: &BorgState, item: &borg_item) -> (i8, i64) {
             (v.sv_potion_life, HealingPotion::Life, hp),
         ].into_iter().find(|&(subtype, _, _)| sval == subtype);
         if let Some((_, potion, heal)) = potion {
-            return priced(
+            return price_role(
                 Role::Healing { potion, maximum_hp: hp },
-                Reduction(Some(Need::Healing), heal.min(hp) * UNIT),
+                || Reduction(Some(Need::Healing), heal.min(hp) * UNIT),
             );
         }
     }
@@ -79,16 +85,16 @@ fn ware_role(st: &BorgState, item: &borg_item) -> (i8, i64) {
     use crate::headers::list_tvals_h::{TV_LIGHT, TV_SCROLL};
     let tval = u32::from(item.tval);
     if tval == TV_LIGHT {
-        return priced(Role::Standard(Need::Light), Reduction(Some(Need::Light), UNIT));
+        return price_role(Role::Standard(Need::Light), || Reduction(Some(Need::Light), UNIT));
     }
     if tval == TV_SCROLL && i32::from(item.sval) == st.item_val.sv_scroll_phase_door {
-        return priced(Role::Standard(Need::Escape), Reduction(Some(Need::Escape), UNIT));
+        return price_role(Role::Standard(Need::Escape), || Reduction(Some(Need::Escape), UNIT));
     }
     if tval == TV_SCROLL && i32::from(item.sval) == st.item_val.sv_scroll_word_of_recall {
-        return priced(Role::Standard(Need::Trip), Reduction(Some(Need::Trip), UNIT));
+        return price_role(Role::Standard(Need::Trip), || Reduction(Some(Need::Trip), UNIT));
     }
     if tval == TV_SCROLL && i32::from(item.sval) == st.item_val.sv_scroll_satisfy_hunger {
-        return priced(Role::Standard(Need::Food), Reduction(Some(Need::Food), UNIT));
+        return price_role(Role::Standard(Need::Food), || Reduction(Some(Need::Food), UNIT));
     }
     // The urgent needs' classification already mirrors borg_trait's counting
     // of food, cures and poison cures; its first need is the ware's.
@@ -98,9 +104,9 @@ fn ware_role(st: &BorgState, item: &borg_item) -> (i8, i64) {
                 st.item_val.sv_food_handful, st.item_val.sv_food_slime_mold,
                 st.item_val.sv_food_pint, st.item_val.sv_food_sip].contains(&i32::from(item.sval));
             let role = if low_food { Role::Snack(n) } else { Role::Standard(n) };
-            priced(role, Reduction(Some(n), if n == Need::Food && low_food { UNIT / 3 } else { UNIT }))
+            price_role(role, || Reduction(Some(n), if n == Need::Food && low_food { UNIT / 3 } else { UNIT }))
         },
-        None => priced(Role::Unpriced, Reduction(None, 0)),
+        None => price_role(Role::Unpriced, || Reduction(None, 0)),
     }
 }
 
@@ -189,7 +195,7 @@ fn has_inventory_power(it: &borg_item) -> bool {
     use crate::headers::list_tvals_h::{TV_FLASK, TV_FOOD, TV_MUSHROOM, TV_POTION, TV_SCROLL};
     town_admission(
         Admission::InventoryPower { tval: it.tval },
-        !matches!(u32::from(it.tval), TV_FLASK | TV_FOOD | TV_MUSHROOM | TV_POTION | TV_SCROLL),
+        || !matches!(u32::from(it.tval), TV_FLASK | TV_FOOD | TV_MUSHROOM | TV_POTION | TV_SCROLL),
     ) && crate::borg_inventory::borg_wield_slot(it) >= 0
 }
 
@@ -197,7 +203,7 @@ fn unknown_durable(it: &borg_item) -> bool {
     use crate::headers::list_tvals_h::{TV_FLASK, TV_FOOD, TV_MUSHROOM, TV_POTION, TV_SCROLL};
     town_admission(
         Admission::UnknownDurable { tval: it.tval, identified: it.ident, aware: it.aware, needs_ident: it.needs_ident },
-        (!it.ident || !it.aware || it.needs_ident)
+        || (!it.ident || !it.aware || it.needs_ident)
             && !matches!(u32::from(it.tval), TV_FLASK | TV_FOOD | TV_MUSHROOM | TV_POTION | TV_SCROLL),
     )
 }
@@ -205,7 +211,7 @@ fn unknown_durable(it: &borg_item) -> bool {
 fn apparently_saleable(it: &borg_item) -> bool {
     // The engine refuses apparently worthless goods. Unknown durable
     // rune exceptions under no-selling are protected, not disposal stock.
-    town_admission(Admission::Saleable { value: it.value }, it.value > 0)
+    town_admission(Admission::Saleable { value: it.value }, || it.value > 0)
 }
 
 /// The kit: the pack's and the Home's stacks, with what the dispositions
@@ -226,14 +232,14 @@ fn kit_of(st: &mut BorgState) -> Vec<KitItem> {
         let (mut need, mut reduction) = ware_role(st, it);
         let consumable = crate::borg_item_id::flavour_sale_type(it.tval);
         let unknown_flavour = town_admission(
-            Admission::UnknownFlavour { aware: it.aware, consumable }, !it.aware && consumable,
+            Admission::UnknownFlavour { aware: it.aware, consumable }, || !it.aware && consumable,
         );
         if unknown_flavour { need = -1; reduction = 0; }
         let sell_shop = (0..7i8).find(|&who| apparently_saleable(it)
             && !crate::borg_town_live::sale_rejected(st, i16::from(who), it)
             && crate::borg_store_sell::borg_store_buys(it, i32::from(who))).unwrap_or(-1);
         let can_quote = town_admission(
-            Admission::SaleQuote { no_selling, shop: sell_shop }, !(no_selling || sell_shop < 0),
+            Admission::SaleQuote { no_selling, shop: sell_shop }, || !(no_selling || sell_shop < 0),
         );
         let proceeds = if can_quote {
             match place {
@@ -371,7 +377,7 @@ pub fn live_action(st: &mut BorgState) -> TownAction {
 fn unusable_torch(unlight: bool, tval: u8, sval: u8, torch: i32) -> bool {
     town_admission(
         Admission::UnusableTorch { unlight, tval, sval, torch },
-        unlight && u32::from(tval) == crate::headers::list_tvals_h::TV_LIGHT && i32::from(sval) == torch,
+        || unlight && u32::from(tval) == crate::headers::list_tvals_h::TV_LIGHT && i32::from(sval) == torch,
     )
 }
 
@@ -454,7 +460,7 @@ fn evaluate(st: &mut BorgState, live: bool) -> TownAction {
                         Admission::TeachesKnowledge {
                             shop: c.shop, needs_ident: item.needs_ident, flavour_aware: item.flavour_aware,
                         },
-                        c.shop != 7 && (item.needs_ident || !item.flavour_aware),
+                        || c.shop != 7 && (item.needs_ident || !item.flavour_aware),
                     ) { 1 << need_index(Need::Knowledge) } else { 0 },
             }
         })

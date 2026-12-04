@@ -2142,8 +2142,8 @@ pub(crate) fn shop_plan(
     decide_with_native(Entry::ShopPlan, || native(input), || input.plan(), || format!("\"{input:?}\""))
 }
 
-pub(crate) fn sell_greed(input: sell_count::SellGreed, native: i32) -> i32 {
-    decide(Entry::SellGreed, native, || input.threshold(), || format!("\"{input:?}\""))
+pub(crate) fn sell_greed(input: sell_count::SellGreed, native: impl FnOnce() -> i32) -> i32 {
+    decide_with_native(Entry::SellGreed, native, || input.threshold(), || format!("\"{input:?}\""))
 }
 
 pub(crate) fn disposal_check(input: disposal::DisposalCheck, native: fn(disposal::DisposalCheck) -> bool) -> bool {
@@ -2916,44 +2916,44 @@ pub(crate) fn targeted_escape_check(input: targeted_escape::Check, native: impl 
 }
 
 
-pub(crate) fn live_town_check(input: live_town::Check, native: bool) -> bool {
-    decide(Entry::LiveTownCheck, native, || input.matches(), || format!("\"{input:?}\""))
+pub(crate) fn live_town_check(input: live_town::Check, native: impl FnOnce() -> bool) -> bool {
+    decide_with_native(Entry::LiveTownCheck, native, || input.matches(), || format!("\"{input:?}\""))
 }
 
-pub(crate) fn live_town_visit(depth: i32, disabled: bool, manual: Option<i16>, native: live_town::Visit) -> live_town::Visit {
-    decide(Entry::LiveTownVisit, native, || live_town::visit(depth, disabled, manual), || {
+pub(crate) fn live_town_visit(depth: i32, disabled: bool, manual: Option<i16>, native: impl FnOnce() -> live_town::Visit) -> live_town::Visit {
+    decide_with_native(Entry::LiveTownVisit, native, || live_town::visit(depth, disabled, manual), || {
         format!("\"depth={depth} disabled={disabled} manual={manual:?}\"")
     })
 }
 
 pub(crate) fn live_town_destination(
-    action: crate::borg_town_shadow::TownAction, native: live_town::Destination,
+    action: crate::borg_town_shadow::TownAction, native: impl FnOnce() -> live_town::Destination,
 ) -> live_town::Destination {
-    decide(Entry::LiveTownDestination, native, || live_town::destination(action), || format!("\"{action:?}\""))
+    decide_with_native(Entry::LiveTownDestination, native, || live_town::destination(action), || format!("\"{action:?}\""))
 }
 
-pub(crate) fn live_town_transaction(input: live_town::TransactionCheck, native: bool) -> bool {
-    decide(Entry::LiveTownTransaction, native, || input.matches(), || format!("\"{input:?}\""))
+pub(crate) fn live_town_transaction(input: live_town::TransactionCheck, native: impl FnOnce() -> bool) -> bool {
+    decide_with_native(Entry::LiveTownTransaction, native, || input.matches(), || format!("\"{input:?}\""))
 }
 
-pub(crate) fn live_town_dispatch(code: i64, native: live_town::Dispatch) -> live_town::Dispatch {
-    decide(Entry::LiveTownDispatch, native, || live_town::dispatch(code), || format!("{code}"))
+pub(crate) fn live_town_dispatch(code: i64, native: impl FnOnce() -> live_town::Dispatch) -> live_town::Dispatch {
+    decide_with_native(Entry::LiveTownDispatch, native, || live_town::dispatch(code), || format!("{code}"))
 }
 
-pub(crate) fn trip_check(input: trip_policy::Check, native: bool) -> bool {
-    decide(Entry::TripCheck, native, || input.matches(), || format!("\"{input:?}\""))
+pub(crate) fn trip_check(input: trip_policy::Check, native: impl FnOnce() -> bool) -> bool {
+    decide_with_native(Entry::TripCheck, native, || input.matches(), || format!("\"{input:?}\""))
 }
 
 pub(crate) fn trip_decision(
-    input: &crate::borg_trip::TripInputs, params: &crate::borg_trip::TripParams, native: crate::borg_trip::Decision,
+    input: &crate::borg_trip::TripInputs, params: &crate::borg_trip::TripParams, native: impl FnOnce() -> crate::borg_trip::Decision,
 ) -> crate::borg_trip::Decision {
-    decide(Entry::TripDecision, native, || trip_policy::decision(input, params), || format!("\"{input:?}, {params:?}\""))
+    decide_with_native(Entry::TripDecision, native, || trip_policy::decision(input, params), || format!("\"{input:?}, {params:?}\""))
 }
 
 pub(crate) fn trip_heading(
-    action: crate::borg_trip::Action, input: trip_policy::Heading, native: trip_policy::Heading,
+    action: crate::borg_trip::Action, input: trip_policy::Heading, native: impl FnOnce() -> trip_policy::Heading,
 ) -> trip_policy::Heading {
-    decide(Entry::TripHeading, native, || trip_policy::apply(action, input), || format!("\"{action:?}, {input:?}\""))
+    decide_with_native(Entry::TripHeading, native, || trip_policy::apply(action, input), || format!("\"{action:?}, {input:?}\""))
 }
 
 pub(crate) fn best_equipment_slot(index: i32, wield: i32, native: impl FnOnce() -> u16) -> u16 {
@@ -3083,12 +3083,12 @@ pub(crate) fn questor_healing_order(native: impl FnOnce() -> questor_healing::Or
     decide_with_native(Entry::QuestorHealingOrder, native, questor_healing::order, || "null".into())
 }
 
-pub(crate) fn buying_strategy(input: buying_strategy::Settings, native: buying_strategy::BuyingStrategy) -> buying_strategy::BuyingStrategy {
-    decide(Entry::BuyingStrategy, native, || input.strategy(), || format!("\"{input:?}\""))
+pub(crate) fn buying_strategy(input: buying_strategy::Settings, native: impl FnOnce() -> buying_strategy::BuyingStrategy) -> buying_strategy::BuyingStrategy {
+    decide_with_native(Entry::BuyingStrategy, native, || input.strategy(), || format!("\"{input:?}\""))
 }
 
-pub(crate) fn buying_strategy_check(input: buying_strategy::Check, native: bool) -> bool {
-    decide(Entry::BuyingStrategyCheck, native, || input.matches(), || format!("\"{input:?}\""))
+pub(crate) fn buying_strategy_check(input: buying_strategy::Check, native: impl FnOnce() -> bool) -> bool {
+    decide_with_native(Entry::BuyingStrategyCheck, native, || input.matches(), || format!("\"{input:?}\""))
 }
 
 pub(crate) fn consumable_check(input: consumable_attempts::Check, native: impl FnOnce() -> bool) -> bool {
@@ -3169,12 +3169,12 @@ pub(crate) fn reactive_speed_use(input: reactive_speed::SpeedUse, native: impl F
     decide_with_native(Entry::ReactiveSpeedUse, native, || input.worthwhile(), || format!("\"{input:?}\""))
 }
 
-pub(crate) fn trip_new_opportunity(input: trip_policy::NewOpportunity, native: bool) -> bool {
-    decide(Entry::TripNewOpportunity, native, || input.available(), || format!("\"{input:?}\""))
+pub(crate) fn trip_new_opportunity(input: trip_policy::NewOpportunity, native: impl FnOnce() -> bool) -> bool {
+    decide_with_native(Entry::TripNewOpportunity, native, || input.available(), || format!("\"{input:?}\""))
 }
 
-pub(crate) fn trip_learning(input: trip_policy::LearningOpportunity, native: trip_policy::Learning) -> trip_policy::Learning {
-    decide(Entry::TripLearning, native, || input.classify(), || format!("\"{input:?}\""))
+pub(crate) fn trip_learning(input: trip_policy::LearningOpportunity, native: impl FnOnce() -> trip_policy::Learning) -> trip_policy::Learning {
+    decide_with_native(Entry::TripLearning, native, || input.classify(), || format!("\"{input:?}\""))
 }
 
 pub(crate) fn threat_reach(input: threat_reach::Reach, native: impl FnOnce() -> bool) -> bool {
@@ -3388,18 +3388,18 @@ pub(crate) fn healing_guard(input: healing_ladder::Guard, native: impl FnOnce() 
     decide_with_native(Entry::HealingGuard, native, || input.matches(), || format!("\"{input:?}\""))
 }
 
-pub(crate) fn town_ware_needs(input: town_ware::Needs, native: town_ware::NeedList) -> town_ware::NeedList {
-    decide(Entry::TownWareNeeds, native, || input.ordered(), || format!("\"{input:?}\""))
+pub(crate) fn town_ware_needs(input: town_ware::Needs, native: impl FnOnce() -> town_ware::NeedList) -> town_ware::NeedList {
+    decide_with_native(Entry::TownWareNeeds, native, || input.ordered(), || format!("\"{input:?}\""))
 }
 
-pub(crate) fn town_ware_reduction(input: town_ware::Role, unit: i64, native: town_ware::Reduction) -> town_ware::Reduction {
-    decide(Entry::TownWareReduction, native, || input.reduction(unit), || format!("\"{input:?}, {unit}\""))
+pub(crate) fn town_ware_reduction(input: town_ware::Role, unit: i64, native: impl FnOnce() -> town_ware::Reduction) -> town_ware::Reduction {
+    decide_with_native(Entry::TownWareReduction, native, || input.reduction(unit), || format!("\"{input:?}, {unit}\""))
 }
 
-pub(crate) fn trip_learning_gate(input: trip_policy::LearningGate, native: bool) -> bool {
-    decide(Entry::TripLearningGate, native, || input.allowed(), || format!("\"{input:?}\""))
+pub(crate) fn trip_learning_gate(input: trip_policy::LearningGate, native: impl FnOnce() -> bool) -> bool {
+    decide_with_native(Entry::TripLearningGate, native, || input.allowed(), || format!("\"{input:?}\""))
 }
 
-pub(crate) fn town_admission(input: town_ware::Admission, native: bool) -> bool {
-    decide(Entry::TownAdmission, native, || input.matches(), || format!("\"{input:?}\""))
+pub(crate) fn town_admission(input: town_ware::Admission, native: impl FnOnce() -> bool) -> bool {
+    decide_with_native(Entry::TownAdmission, native, || input.matches(), || format!("\"{input:?}\""))
 }
