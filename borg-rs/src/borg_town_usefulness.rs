@@ -332,10 +332,10 @@ pub fn carried_lights(items: &crate::borg_item::ItemState) -> i32 {
 /// `None` for the others. The keep value of a stack is the curve's value at
 /// `carried` against at `carried` less its copies - so surplus copies,
 /// past the target, are worth nothing.
-pub fn counted(need: Need, st: &BorgState, trip: &Trip) -> Option<(i64, i64)> {
-    let t = |i: u32| i64::from(st.borg.tr(i));
+pub fn counted(need: Need, borg: &crate::borg::Borg, items: &crate::borg_item::ItemState, trip: &Trip) -> Option<(i64, i64)> {
+    let t = |i: u32| i64::from(borg.tr(i));
     match need {
-        Need::Light => Some((i64::from(carried_lights(&st.items)), i64::from(trip.required_light()))),
+        Need::Light => Some((i64::from(carried_lights(&items)), i64::from(trip.required_light()))),
         Need::Food => Some((t(BI_FOOD), i64::from(trip.required_food()))),
         Need::Healing => Some((t(BI_ACLW) + t(BI_ACSW) + t(BI_ACCW), i64::from(trip.required_healing()))),
         Need::Escape => Some((t(BI_APHASE), i64::from(trip.escapes_needed()))),

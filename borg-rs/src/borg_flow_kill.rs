@@ -592,11 +592,11 @@ pub fn borg_sleep_kill(st: &mut BorgState, i: i32) {
 }
 
 /// Determine if a monster should be "viewable" (`borg_follow_kill_aux`)
-fn borg_follow_kill_aux(st: &BorgState, i: usize, y: i32, x: i32) -> bool {
-    let r_idx = st.kills.kills[i].r_idx;
+fn borg_follow_kill_aux(borg: &crate::borg::Borg, cave: &crate::borg_cave::CaveState, kills: &crate::borg_flow_kill::KillState, i: usize, y: i32, x: i32) -> bool {
+    let r_idx = kills.kills[i].r_idx;
 
     // Distance to player
-    let d = crate::knowledge::distance(st.borg.c, loc { x, y });
+    let d = crate::knowledge::distance(borg.c, loc { x, y });
 
     // Too far away
     if d > i32::from(crate::knowledge::z_info().max_sight) {
@@ -604,7 +604,7 @@ fn borg_follow_kill_aux(st: &BorgState, i: usize, y: i32, x: i32) -> bool {
     }
 
     // Access the grid
-    let ag = st.cave.grid(x, y);
+    let ag = cave.grid(x, y);
 
     // Not on-screen
     if ag.info & BORG_OKAY == 0 {
@@ -616,7 +616,7 @@ fn borg_follow_kill_aux(st: &BorgState, i: usize, y: i32, x: i32) -> bool {
         // Use "illumination"
         if ag.info & (BORG_LIGHT | BORG_GLOW) != 0 {
             // We can see invisible
-            if st.borg.tr(BI_SINV) != 0 || st.borg.see_inv != 0 {
+            if borg.tr(BI_SINV) != 0 || borg.see_inv != 0 {
                 return true;
             }
 
@@ -627,7 +627,7 @@ fn borg_follow_kill_aux(st: &BorgState, i: usize, y: i32, x: i32) -> bool {
         }
 
         // Use "infravision"
-        if d <= st.borg.tr(BI_INFRA) {
+        if d <= borg.tr(BI_INFRA) {
             // Infravision works on "warm" creatures
             if !rf_has(r_idx, RF_COLD_BLOOD) {
                 return true;
@@ -636,7 +636,7 @@ fn borg_follow_kill_aux(st: &BorgState, i: usize, y: i32, x: i32) -> bool {
     }
 
     // Telepathy requires "telepathy"
-    if st.borg.tr(BI_ESP) != 0 {
+    if borg.tr(BI_ESP) != 0 {
         // Telepathy fails on "strange" monsters
         if rf_has(r_idx, RF_EMPTY_MIND) {
             return false;
@@ -691,7 +691,7 @@ pub fn borg_follow_kill(st: &mut BorgState, i: i32, rng: &mut dyn crate::rng::Dr
     let oy = kill.pos.y;
 
     // Out of sight
-    if !borg_follow_kill_aux(st, iu, oy, ox) {
+    if !borg_follow_kill_aux(&st.borg, &st.cave, &st.kills, iu, oy, ox) {
         return;
     }
 
@@ -764,7 +764,7 @@ pub fn borg_follow_kill(st: &mut BorgState, i: i32, rng: &mut dyn crate::rng::Dr
         }
 
         // Skip visible grids
-        if borg_follow_kill_aux(st, iu, y, x) {
+        if borg_follow_kill_aux(&st.borg, &st.cave, &st.kills, iu, y, x) {
             continue;
         }
 
@@ -1263,13 +1263,13 @@ fn search_last_le(text: &[Vec<u8>], who: &[u8]) -> usize {
 /// named "The xxx", we assume it must be a "player ghost". Then we search
 /// the "normal" names (the search finds the last matching entry, and we
 /// scan backwards over the matches). Finally, we assume a "player ghost".
-fn borg_guess_race_name(st: &BorgState, who: &[u8]) -> u32 {
+fn borg_guess_race_name(borg: &crate::borg::Borg, kills: &crate::borg_flow_kill::KillState, log: &crate::borg_io::NoteLog, who: &[u8]) -> u32 {
     let ghost = u32::from(crate::knowledge::z_info().r_max) - 1;
-    let cdepth = st.borg.tr(BI_CDEPTH);
+    let cdepth = borg.tr(BI_CDEPTH);
     let score = |i: u32| 1000 - (crate::knowledge::race(i as usize).level - cdepth).abs();
-    let (r_idx, notes) = guess_race_name(&st.kills, who, ghost, &score);
+    let (r_idx, notes) = guess_race_name(&kills, who, ghost, &score);
     for n in notes {
-        borg_note_bytes(&st.log, &n);
+        borg_note_bytes(&log, &n);
     }
     r_idx
 }
@@ -1397,7 +1397,7 @@ pub fn borg_locate_kill(st: &mut BorgState, who: &[u8], mut c: loc, r: i32, rng:
     }
 
     // Guess the monster race
-    let r_idx = borg_guess_race_name(st, who);
+    let r_idx = borg_guess_race_name(&st.borg, &st.kills, &st.log, who);
 
     // Access the monster race
     let rr = crate::knowledge::race(r_idx as usize);
@@ -2228,19 +2228,19 @@ const WEST: Pattern = Pattern {
 
 /// Count the grids of a pattern placed at the Borg plus (o_x, o_y) that
 /// fit it (25 = a good spot). Out-of-bounds grids do not count.
-fn pattern_score(st: &BorgState, p: &Pattern, o_x: i32, o_y: i32) -> i32 {
+fn pattern_score(borg: &crate::borg::Borg, cave: &crate::borg_cave::CaveState, game: &crate::game_view::LiveGame, p: &Pattern, o_x: i32, o_y: i32) -> i32 {
     let mut walls = 0;
     for i in 0..25 {
         // Check grids near borg
-        let m_y = st.borg.c.y + o_y + p.dy[i];
-        let m_x = st.borg.c.x + o_x + p.dx[i];
+        let m_y = borg.c.y + o_y + p.dy[i];
+        let m_x = borg.c.x + o_x + p.dx[i];
 
         // avoid screen edges
-        if !st.game.in_bounds_fully(m_x, m_y) {
+        if !game.in_bounds_fully(m_x, m_y) {
             continue;
         }
 
-        let f = u32::from(st.cave.grid(m_x, m_y).feat);
+        let f = u32::from(cave.grid(m_x, m_y).feat);
         let wall_like = (FEAT_MAGMA..=FEAT_QUARTZ_K).contains(&f) || f == FEAT_GRANITE;
 
         // Certain grids must not be floor types
@@ -2406,7 +2406,7 @@ pub fn borg_flow_kill_corridor(st: &mut BorgState, rng: &mut dyn crate::rng::Dra
         let o_x = 0;
 
         // If I found 25 grids, then that spot will work well
-        if pattern_score(st, &NORTH, o_x, o_y) == 25 {
+        if pattern_score(&st.borg, &st.cave, &st.game, &NORTH, o_x, o_y) == 25 {
             let spot = loc { x: st.borg.c.x + o_x + NORTH.dx[7], y: st.borg.c.y + o_y + NORTH.dy[7] };
             if crate::knowledge::distance(st.borg.c, spot) < b_distance {
                 b_y = o_y;
@@ -2424,7 +2424,7 @@ pub fn borg_flow_kill_corridor(st: &mut BorgState, rng: &mut dyn crate::rng::Dra
         let o_x = 0;
 
         // If I found 25 grids, then that spot will work well
-        if pattern_score(st, &SOUTH, o_x, o_y) == 25 {
+        if pattern_score(&st.borg, &st.cave, &st.game, &SOUTH, o_x, o_y) == 25 {
             let (cy, cx) = (st.borg.c.y, st.borg.c.x);
             if borg_distance(cy, cx, cy + o_y + SOUTH.dy[17], cx + o_x + SOUTH.dx[17])
                 < b_distance
@@ -2446,7 +2446,7 @@ pub fn borg_flow_kill_corridor(st: &mut BorgState, rng: &mut dyn crate::rng::Dra
         let o_y = 0;
 
         // If I found 25 grids, then that spot will work well
-        if pattern_score(st, &EAST, o_x, o_y) == 25 {
+        if pattern_score(&st.borg, &st.cave, &st.game, &EAST, o_x, o_y) == 25 {
             let (cy, cx) = (st.borg.c.y, st.borg.c.x);
             if borg_distance(cy, cx, cy + o_y + EAST.dy[13], cx + o_x + EAST.dx[13]) < b_distance
             {
@@ -2468,7 +2468,7 @@ pub fn borg_flow_kill_corridor(st: &mut BorgState, rng: &mut dyn crate::rng::Dra
         let o_y = 0;
 
         // If I found 25 grids, then that spot will work well
-        if pattern_score(st, &WEST, o_x, o_y) == 25 {
+        if pattern_score(&st.borg, &st.cave, &st.game, &WEST, o_x, o_y) == 25 {
             let (cy, cx) = (st.borg.c.y, st.borg.c.x);
             if borg_distance(cy, cx, cy + o_y + WEST.dy[11], cx + o_x + WEST.dx[11]) < b_distance
             {
@@ -3047,7 +3047,7 @@ pub fn borg_shoot_scoot_safe(st: &BorgState, emergency: i32, turns: i32, b_p: i3
 
 /// Create a kill at the given location (`borg_create_kill`)
 pub fn borg_create_kill(st: &mut BorgState, who: &[u8], c: loc, rng: &mut dyn crate::rng::Draw) -> i32 {
-    let r_idx = borg_guess_race_name(st, who);
+    let r_idx = borg_guess_race_name(&st.borg, &st.kills, &st.log, who);
     borg_new_kill(st, r_idx, c.y, c.x, rng)
 }
 

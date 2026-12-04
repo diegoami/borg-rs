@@ -188,9 +188,9 @@ fn some_danger(borg: &crate::borg::Borg, p1: i32) -> bool {
 
 /// `!(ag->info & BORG_GLOW) && borg.trait[BI_LIGHT] == 0` for the Borg's
 /// grid.
-fn dark_here(st: &BorgState) -> bool {
-    let ag = grid(&st.cave, st.borg.c.x, st.borg.c.y);
-    ag.info & BORG_GLOW == 0 && tr(&st.borg, BI_LIGHT) == 0
+fn dark_here(borg: &crate::borg::Borg, cave: &crate::borg_cave::CaveState) -> bool {
+    let ag = grid(&cave, borg.c.x, borg.c.y);
+    ag.info & BORG_GLOW == 0 && tr(&borg, BI_LIGHT) == 0
 }
 
 /// `kill->r_idx >= z_info->r_max - 1` ("player ghosts").
@@ -335,7 +335,7 @@ fn borg_defend_aux_bless_score(st: &BorgState, p1: i32) -> Option<(i32, ())> {
     }
 
     /* Dark */
-    if dark_here(st) {
+    if dark_here(&st.borg, &st.cave) {
         return None;
     }
 
@@ -1100,7 +1100,7 @@ fn borg_defend_aux_prot_evil_score(st: &BorgState, mut p1: i32) -> Option<(i32, 
         pfe_spell = false;
     }
 
-    if dark_here(st) {
+    if dark_here(&st.borg, &st.cave) {
         pfe_spell = false;
     }
 
@@ -1541,11 +1541,11 @@ fn borg_defend_aux_berserk_score(st: &BorgState, p1: i32) -> Option<(i32, ())> {
 }
 
 /// See if the borg is near something evil (`near_evil`).
-fn near_evil(st: &BorgState) -> bool {
+fn near_evil(borg: &crate::borg::Borg, cave: &crate::borg_cave::CaveState, kills: &crate::borg_flow_kill::KillState) -> bool {
     /* Find "nearby" monsters */
-    for i in 1..i32::from(st.kills.nxt) {
+    for i in 1..i32::from(kills.nxt) {
         /* Monster */
-        let kill = &st.kills.kills[i as usize];
+        let kill = &kills.kills[i as usize];
 
         /* Skip dead monsters */
         if kill.r_idx == 0 {
@@ -1558,12 +1558,12 @@ fn near_evil(st: &BorgState) -> bool {
         }
 
         /* Require current knowledge */
-        if borg_timer(&st.borg, kill.when) > 2 {
+        if borg_timer(&borg, kill.when) > 2 {
             continue;
         }
 
         /* Get grid */
-        let ag = st.cave.grid(kill.pos.x, kill.pos.y);
+        let ag = cave.grid(kill.pos.x, kill.pos.y);
 
         /* don't count off-screen */
         if ag.info & BORG_OKAY == 0 {
@@ -1571,7 +1571,7 @@ fn near_evil(st: &BorgState) -> bool {
         }
 
         /* Check the distance XXX XXX XXX */
-        if crate::knowledge::distance(st.borg.c, kill.pos) > 3 {
+        if crate::knowledge::distance(borg.c, kill.pos) > 3 {
             continue;
         }
 
@@ -1618,7 +1618,7 @@ fn borg_defend_aux_smite_evil_score(st: &BorgState, p1: i32) -> Option<(i32, ())
     }
 
     /* if the borg is not about to fight something evil. */
-    if !near_evil(st) {
+    if !near_evil(&st.borg, &st.cave, &st.kills) {
         return None;
     }
 
@@ -1718,7 +1718,7 @@ fn borg_defend_aux_glyph_score(st: &BorgState, p1: i32) -> Option<(i32, (i32, i3
         glyph_spell = false;
     }
 
-    if dark_here(st) {
+    if dark_here(&st.borg, &st.cave) {
         glyph_spell = false;
     }
 
@@ -2980,7 +2980,7 @@ fn borg_defend_aux_inviso_score(st: &BorgState, p1: i32) -> Option<(i32, (i32, )
     }
 
     /* Darkness */
-    if dark_here(st) {
+    if dark_here(&st.borg, &st.cave) {
         return None;
     }
 

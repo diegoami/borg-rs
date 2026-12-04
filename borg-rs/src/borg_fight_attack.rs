@@ -429,12 +429,12 @@ pub fn borg_mon_blow_effect(name: &[u8]) -> i32 {
 /// (better-borg-c `4.2.6-impact-v10`): `borg_caution()`'s
 /// `borg_adjacent_kill_in_one_blow()` needs the melee damage of a full
 /// round against a tracked kill.
-pub fn borg_thrust_damage_one(st: &BorgState, i: i32) -> i32 {
+pub fn borg_thrust_damage_one(borg: &crate::borg::Borg, items: &crate::borg_item::ItemState, kills: &crate::borg_flow_kill::KillState, i: i32) -> i32 {
     /* Examine current weapon */
-    let item = &st.items.items[inven_wield() as usize];
+    let item = &items.items[inven_wield() as usize];
 
     /* Monster record */
-    let kill = &st.kills.kills[i as usize];
+    let kill = &kills.kills[i as usize];
 
     /* Monster race */
     let r = kill.r_idx;
@@ -451,27 +451,27 @@ pub fn borg_thrust_damage_one(st: &BorgState, i: i32) -> i32 {
     /* here is the place for slays and such */
     let mut mult = 1;
 
-    if (tr(&st.borg, BI_WS_ANIMAL) != 0 && rf(r, RF_ANIMAL)) || (tr(&st.borg, BI_WS_EVIL) != 0 && rf(r, RF_EVIL))
+    if (tr(&borg, BI_WS_ANIMAL) != 0 && rf(r, RF_ANIMAL)) || (tr(&borg, BI_WS_EVIL) != 0 && rf(r, RF_EVIL))
     {
         mult = 2;
     }
-    if (tr(&st.borg, BI_WS_UNDEAD) != 0 && rf(r, RF_UNDEAD))
-        || (tr(&st.borg, BI_WS_DEMON) != 0 && rf(r, RF_DEMON))
-        || (tr(&st.borg, BI_WS_ORC) != 0 && rf(r, RF_ORC))
-        || (tr(&st.borg, BI_WS_TROLL) != 0 && rf(r, RF_TROLL))
-        || (tr(&st.borg, BI_WS_GIANT) != 0 && rf(r, RF_GIANT))
-        || (tr(&st.borg, BI_WS_DRAGON) != 0 && rf(r, RF_DRAGON))
-        || (tr(&st.borg, BI_WB_ACID) != 0 && !rf(r, RF_IM_ACID))
-        || (tr(&st.borg, BI_WB_FIRE) != 0 && !rf(r, RF_IM_FIRE))
-        || (tr(&st.borg, BI_WB_COLD) != 0 && !rf(r, RF_IM_COLD))
-        || (tr(&st.borg, BI_WB_POIS) != 0 && !rf(r, RF_IM_POIS))
-        || (tr(&st.borg, BI_WB_ELEC) != 0 && !rf(r, RF_IM_ELEC))
+    if (tr(&borg, BI_WS_UNDEAD) != 0 && rf(r, RF_UNDEAD))
+        || (tr(&borg, BI_WS_DEMON) != 0 && rf(r, RF_DEMON))
+        || (tr(&borg, BI_WS_ORC) != 0 && rf(r, RF_ORC))
+        || (tr(&borg, BI_WS_TROLL) != 0 && rf(r, RF_TROLL))
+        || (tr(&borg, BI_WS_GIANT) != 0 && rf(r, RF_GIANT))
+        || (tr(&borg, BI_WS_DRAGON) != 0 && rf(r, RF_DRAGON))
+        || (tr(&borg, BI_WB_ACID) != 0 && !rf(r, RF_IM_ACID))
+        || (tr(&borg, BI_WB_FIRE) != 0 && !rf(r, RF_IM_FIRE))
+        || (tr(&borg, BI_WB_COLD) != 0 && !rf(r, RF_IM_COLD))
+        || (tr(&borg, BI_WB_POIS) != 0 && !rf(r, RF_IM_POIS))
+        || (tr(&borg, BI_WB_ELEC) != 0 && !rf(r, RF_IM_ELEC))
     {
         mult = 3;
     }
-    if (tr(&st.borg, BI_WK_UNDEAD) != 0 && rf(r, RF_UNDEAD))
-        || (tr(&st.borg, BI_WK_DEMON) != 0 && rf(r, RF_DEMON))
-        || (tr(&st.borg, BI_WK_DRAGON) != 0 && rf(r, RF_DRAGON))
+    if (tr(&borg, BI_WK_UNDEAD) != 0 && rf(r, RF_UNDEAD))
+        || (tr(&borg, BI_WK_DEMON) != 0 && rf(r, RF_DEMON))
+        || (tr(&borg, BI_WK_DRAGON) != 0 && rf(r, RF_DRAGON))
     {
         mult = 5;
     }
@@ -483,13 +483,13 @@ pub fn borg_thrust_damage_one(st: &BorgState, i: i32) -> i32 {
     dam += i32::from(item.to_d);
 
     /* add player bonuses */
-    dam += tr(&st.borg, BI_TODAM);
+    dam += tr(&borg, BI_TODAM);
 
     /* multiply the damage for the whole round of attacks */
-    dam *= tr(&st.borg, BI_BLOWS);
+    dam *= tr(&borg, BI_BLOWS);
 
     /* Bonuses for combat */
-    let mut chance = tr(&st.borg, BI_THN) + ((tr(&st.borg, BI_TOHIT) + i32::from(item.to_h)) * 3);
+    let mut chance = tr(&borg, BI_THN) + ((tr(&borg, BI_TOHIT) + i32::from(item.to_h)) * 3);
 
     /* Chance of hitting the monsters AC */
     if chance < (r_ptr.ac * 3 / 4) * 8 / 10 {
@@ -500,13 +500,13 @@ pub fn borg_thrust_damage_one(st: &BorgState, i: i32) -> i32 {
     chance = chance.clamp(5, 95);
 
     /* add 10% to chance to give a bit more weight to weapons */
-    if tr(&st.borg, BI_CLEVEL) > 15 {
+    if tr(&borg, BI_CLEVEL) > 15 {
         chance += 10;
     }
 
     /* Mages with Mana do not get that bonus, they should cast */
-    if (tr(&st.borg, BI_CLASS) == CLASS_MAGE || tr(&st.borg, BI_CLASS) == CLASS_NECROMANCER)
-        && tr(&st.borg, BI_CURSP) > 1
+    if (tr(&borg, BI_CLASS) == CLASS_MAGE || tr(&borg, BI_CLASS) == CLASS_NECROMANCER)
+        && tr(&borg, BI_CURSP) > 1
     {
         chance -= 10;
     }
@@ -528,9 +528,9 @@ pub fn borg_thrust_damage_one(st: &BorgState, i: i32) -> i32 {
     /*
      * Reduce the damage if a mage, they should not melee if they can avoid it
      */
-    if (tr(&st.borg, BI_CLASS) == CLASS_MAGE || tr(&st.borg, BI_CLASS) == CLASS_NECROMANCER)
-        && tr(&st.borg, BI_MAXCLEVEL) < 40
-        && tr(&st.borg, BI_CURSP) > 1
+    if (tr(&borg, BI_CLASS) == CLASS_MAGE || tr(&borg, BI_CLASS) == CLASS_NECROMANCER)
+        && tr(&borg, BI_MAXCLEVEL) < 40
+        && tr(&borg, BI_CURSP) > 1
     {
         dam = (dam * 8 / 10) + 1;
     }
@@ -542,7 +542,7 @@ pub fn borg_thrust_damage_one(st: &BorgState, i: i32) -> i32 {
      * perceived (and actual) damage is higher.  But don't select
      * the town uniques (maggot does no damage)
      */
-    if rf(r, RF_UNIQUE) && tr(&st.borg, BI_CDEPTH) >= 1 {
+    if rf(r, RF_UNIQUE) && tr(&borg, BI_CDEPTH) >= 1 {
         dam += dam * 5;
     }
 
@@ -550,11 +550,11 @@ pub fn borg_thrust_damage_one(st: &BorgState, i: i32) -> i32 {
      * down all across the screen waking up all the monsters.  Then
      * he is stuck in a compromised situation.
      */
-    if rf(r, RF_UNIQUE) && tr(&st.borg, BI_CDEPTH) == 0 {
+    if rf(r, RF_UNIQUE) && tr(&borg, BI_CDEPTH) == 0 {
         dam = dam * 2 / 3;
 
         /* Dont hunt maggot until later */
-        if tr(&st.borg, BI_CLEVEL) < 5 {
+        if tr(&borg, BI_CLEVEL) < 5 {
             dam = 0;
         }
     }
@@ -681,7 +681,7 @@ fn borg_attack_aux_thrust_score(st: &BorgState, _sc: &mut FightScratch) -> Optio
         let k = i32::from(grid(&st.cave, x, y).kill);
 
         /* Calculate "average" damage */
-        let d = borg_thrust_damage_one(st, k);
+        let d = borg_thrust_damage_one(&st.borg, &st.items, &st.kills, k);
 
         /* No damage */
         if d <= 0 {
@@ -1665,13 +1665,13 @@ fn missed_before(sc: &mut FightScratch) -> bool {
 /// "if this area has been magic mapped, ok to shoot in the dark" is
 /// false: no wall detection in the four panels around `(q_x, q_y)` and
 /// the region's fear below `avoidance / 20` (C's `&&` order).
-fn not_mapped(st: &BorgState, q_x: i32, q_y: i32) -> bool {
-    !st.update.detect(Detect::Wall, q_y, q_x)
-        && !st.update.detect(Detect::Wall, q_y, q_x + 1)
-        && !st.update.detect(Detect::Wall, q_y + 1, q_x)
-        && !st.update.detect(Detect::Wall, q_y + 1, q_x + 1)
-        && i32::from(st.danger.fear_region[(st.borg.c.y / 11) as usize][(st.borg.c.x / 11) as usize])
-            < avoid(&st.borg) / 20
+fn not_mapped(borg: &crate::borg::Borg, danger: &crate::borg_danger::DangerState, update: &crate::borg_update::UpdateState, q_x: i32, q_y: i32) -> bool {
+    !update.detect(Detect::Wall, q_y, q_x)
+        && !update.detect(Detect::Wall, q_y, q_x + 1)
+        && !update.detect(Detect::Wall, q_y + 1, q_x)
+        && !update.detect(Detect::Wall, q_y + 1, q_x + 1)
+        && i32::from(danger.fear_region[(borg.c.y / 11) as usize][(borg.c.x / 11) as usize])
+            < avoid(&borg) / 20
 }
 
 /// Determine the "reward" of launching a beam/bolt/ball at a location
@@ -1818,7 +1818,7 @@ fn borg_launch_bolt_at_location(
             /* if this area has been magic mapped,
              * ok to shoot in the dark
              */
-            if not_mapped(st, q_x, q_y) {
+            if not_mapped(&st.borg, &st.danger, &st.update, q_x, q_y) {
                 /* Stop at unknown grids (see above) */
                 /* note if beam, dispel, this is the end of the beam */
                 if u32::from(ag.feat) == FEAT_NONE {
@@ -2145,7 +2145,7 @@ fn borg_launch_arc_at_location(st: &BorgState, sc: &mut FightScratch, y: i32, x:
                 /* if this area has been magic mapped,
                  * ok to shoot in the dark
                  */
-                if not_mapped(st, q_x, q_y) {
+                if not_mapped(&st.borg, &st.danger, &st.update, q_x, q_y) {
                     break;
                 }
             }
@@ -3568,7 +3568,7 @@ fn borg_attack_aux_whirlwind_attack_score(st: &BorgState, _sc: &mut FightScratch
         let k = i32::from(grid(&st.cave, x, y).kill);
 
         /* Calculate "average" damage */
-        let d = borg_thrust_damage_one(st, k);
+        let d = borg_thrust_damage_one(&st.borg, &st.items, &st.kills, k);
 
         /* No damage */
         if d <= 0 {
@@ -3683,7 +3683,7 @@ fn borg_attack_aux_leap_into_battle_score(st: &BorgState, sc: &mut FightScratch)
         }
 
         /* Calculate "average" damage */
-        let mut d = borg_thrust_damage_one(st, k);
+        let mut d = borg_thrust_damage_one(&st.borg, &st.items, &st.kills, k);
         let mut blows = (tr(&st.borg, BI_CLEVEL) + 5) / 15;
         blows = ((blows * m_dist + 2) / 4) + 1;
         d *= blows;
@@ -3785,7 +3785,7 @@ fn borg_attack_aux_maim_foe_score(st: &BorgState, _sc: &mut FightScratch) -> Opt
         let k = i32::from(grid(&st.cave, x, y).kill);
 
         /* Calculate "average" damage */
-        d = borg_thrust_damage_one(st, k) * blows;
+        d = borg_thrust_damage_one(&st.borg, &st.items, &st.kills, k) * blows;
 
         /* No damage */
         if d <= 0 {

@@ -247,9 +247,9 @@ fn max_range() -> i32 {
 }
 
 /// `borg_fear_region[borg.c.y / 11][borg.c.x / 11] >= borg.avoidance / 20`
-fn fear_region_scary(st: &BorgState) -> bool {
-    let (cy, cx) = (st.borg.c.y, st.borg.c.x);
-    i32::from(st.danger.fear_region[(cy / 11) as usize][(cx / 11) as usize]) >= i32::from(st.borg.avoidance) / 20
+fn fear_region_scary(borg: &crate::borg::Borg, danger: &crate::borg_danger::DangerState) -> bool {
+    let (cy, cx) = (borg.c.y, borg.c.x);
+    i32::from(danger.fear_region[(cy / 11) as usize][(cx / 11) as usize]) >= i32::from(borg.avoidance) / 20
 }
 
 /// Check the projection from (x1,y1) to (x2,y2) (`borg_projectable`).
@@ -294,7 +294,7 @@ pub fn borg_projectable_as(st: &BorgState, me: &Me, y1: i32, x1: i32, y2: i32, x
             if dist > 10 && feat_is(&ag, FEAT_NONE) {
                 break;
             }
-        } else if fear_region_scary(st) {
+        } else if fear_region_scary(&st.borg, &st.danger) {
             /* If a non-LOS monster is attacking me, then it is probably has
              * LOS to me, so do not place walls on unknown grids.  This will
              * allow me the chance to attack monsters.

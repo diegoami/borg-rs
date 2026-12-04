@@ -410,7 +410,7 @@ fn flow_fear(borg: &crate::borg::Borg) -> i32 {
 }
 
 /// Is any in-bounds neighbour of (x, y) holding a monster?
-fn monster_adjacent(st: &BorgState, x: i32, y: i32) -> bool {
+fn monster_adjacent(cave: &crate::borg_cave::CaveState, game: &crate::game_view::LiveGame, x: i32, y: i32) -> bool {
     /* Scan the neighbors */
     for ii in 0..8 {
         /* Neighbor grid */
@@ -418,7 +418,7 @@ fn monster_adjacent(st: &BorgState, x: i32, y: i32) -> bool {
         let yy = y + i32::from(crate::knowledge::ddy_ddd(ii));
 
         /* only on legal grids */
-        if !st.game.in_bounds_fully(xx, yy) {
+        if !game.in_bounds_fully(xx, yy) {
             continue;
         }
 
@@ -426,7 +426,7 @@ fn monster_adjacent(st: &BorgState, x: i32, y: i32) -> bool {
          * adjacent to the grid on which, I am thinking about
          * stepping.
          */
-        if st.cave.grid(xx, yy).kill != 0 {
+        if cave.grid(xx, yy).kill != 0 {
             return true;
         }
     }
@@ -677,7 +677,7 @@ pub fn borg_flow_spread(
             let ag = *st.cave.grid(x, y);
 
             /* The grid I am thinking about is adjacent to a monster */
-            if sneak && !st.borg.status.desperate && !twitchy && monster_adjacent(st, x, y) {
+            if sneak && !st.borg.status.desperate && !twitchy && monster_adjacent(&st.cave, &st.game, x, y) {
                 continue;
             }
 
@@ -1373,7 +1373,7 @@ pub fn borg_flow_old(st: &mut BorgState, why: i32, rng: &mut dyn crate::rng::Dra
         return false;
     }
 
-    let b_i = select_step(st, rng);
+    let b_i = select_step(&st.borg, &st.flow, rng);
 
     /* Try it */
     if b_i >= 0 {
@@ -1402,12 +1402,12 @@ pub fn borg_flow_old(st: &mut BorgState, why: i32, rng: &mut dyn crate::rng::Dra
 
 /// The "Look around" part of `borg_flow_old()`: the direction index
 /// (`ddx_ddd`) of the best next grid along the committed flow, or -1.
-fn select_step(st: &BorgState, rng: &mut dyn crate::rng::Draw) -> i32 {
+fn select_step(borg: &crate::borg::Borg, flow: &crate::borg_flow::FlowState, rng: &mut dyn crate::rng::Draw) -> i32 {
     let mut b_n = 0;
     let mut b_i: i32 = -1;
 
     /* Flow cost of current grid */
-    let mut b_c = i32::from(st.flow.data_flow[st.borg.c.y as usize][st.borg.c.x as usize]) * 10;
+    let mut b_c = i32::from(flow.data_flow[borg.c.y as usize][borg.c.x as usize]) * 10;
 
     /* Prevent loops */
     b_c -= 5;
@@ -1415,11 +1415,11 @@ fn select_step(st: &BorgState, rng: &mut dyn crate::rng::Draw) -> i32 {
     /* Look around */
     for i in 0..8 {
         /* Grid in that direction */
-        let x = st.borg.c.x + i32::from(crate::knowledge::ddx_ddd(i));
-        let y = st.borg.c.y + i32::from(crate::knowledge::ddy_ddd(i));
+        let x = borg.c.x + i32::from(crate::knowledge::ddx_ddd(i));
+        let y = borg.c.y + i32::from(crate::knowledge::ddy_ddd(i));
 
         /* Flow cost at that grid */
-        let c = i32::from(st.flow.data_flow[y as usize][x as usize]) * 10;
+        let c = i32::from(flow.data_flow[y as usize][x as usize]) * 10;
 
         /* Never backtrack */
         if c > b_c {
@@ -1437,12 +1437,12 @@ fn select_step(st: &BorgState, rng: &mut dyn crate::rng::Draw) -> i32 {
         }
 
         /* Apply the randomizer to equivalent values */
-        if st.borg.tr(BI_CDEPTH) == 0 {
+        if borg.tr(BI_CDEPTH) == 0 {
             b_n += 1;
             if b_n >= 2 && rng.randint0(b_n as u32) != 0 {
                 continue;
             }
-        } else if st.borg.tr(BI_CDEPTH) >= 1 {
+        } else if borg.tr(BI_CDEPTH) >= 1 {
             b_n += 1;
             if b_n >= 2 {
                 continue;
@@ -1450,12 +1450,12 @@ fn select_step(st: &BorgState, rng: &mut dyn crate::rng::Draw) -> i32 {
         }
 
         /* Special case when digging anti-summon corridor */
-        if i32::from(st.borg.goal.type_0) == GOAL_DIGGING
+        if i32::from(borg.goal.type_0) == GOAL_DIGGING
             && (crate::knowledge::ddx_ddd(i) == 0 || crate::knowledge::ddy_ddd(i) == 0)
         {
             /* No straight lines */
-            let (fy, fx) = st.flow.first();
-            if crate::knowledge::distance(st.borg.c, loc { x: fx, y: fy }) <= 2 {
+            let (fy, fx) = flow.first();
+            if crate::knowledge::distance(borg.c, loc { x: fx, y: fy }) <= 2 {
                 continue;
             }
         }

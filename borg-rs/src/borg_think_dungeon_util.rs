@@ -434,16 +434,16 @@ fn track_stair(st: &mut BorgState, which: Stairs, i: i32) {
 
 /// The distance to the nearest stair of the list, starting from the best
 /// distance `b_j` found so far (-1 = none).
-fn nearest_stair(st: &BorgState, which: Stairs, mut b_j: i32) -> i32 {
+fn nearest_stair(borg: &crate::borg::Borg, stairs: &crate::borg_flow_stairs::StairsState, which: Stairs, mut b_j: i32) -> i32 {
     let t = match which {
-        Stairs::More => &st.stairs.more,
-        Stairs::Less => &st.stairs.less,
+        Stairs::More => &stairs.more,
+        Stairs::Less => &stairs.less,
     };
     for i in 0..usize::try_from(t.num).unwrap_or(0) {
         let (x, y) = (t.x[i], t.y[i]);
 
         /* How far is the nearest stairs */
-        let j = crate::knowledge::distance(st.borg.c, loc { x, y });
+        let j = crate::knowledge::distance(borg.c, loc { x, y });
 
         /* skip the far ones */
         if b_j <= j && b_j != -1 {
@@ -564,7 +564,7 @@ pub fn borg_think_stair_scum(st: &mut BorgState, rng: &mut dyn crate::rng::Draw)
         }
 
         /* Check for an existing "down stairs" */
-        b_j = nearest_stair(st, Stairs::More, b_j);
+        b_j = nearest_stair(&st.borg, &st.stairs, Stairs::More, b_j);
 
         /* if the downstair is close and path is safe, continue on */
         if b_j < 8 || feat_at(&st.cave, ax, ay) == FEAT_MORE || st.borg.tr(BI_CDEPTH) < 30 {
@@ -601,7 +601,7 @@ pub fn borg_think_stair_scum(st: &mut BorgState, rng: &mut dyn crate::rng::Draw)
 
         /* Check for an existing "up stairs" (`b_j` carries over from the
          * down stairs, C bug 47) */
-        b_j = nearest_stair(st, Stairs::Less, b_j);
+        b_j = nearest_stair(&st.borg, &st.stairs, Stairs::Less, b_j);
 
         /* if the upstair is close and safe path, continue */
         if b_j < 8 || feat_at(&st.cave, tx, ty) == FEAT_LESS {
@@ -984,7 +984,7 @@ pub fn borg_leave_level(st: &mut BorgState, mut bored: bool, rng: &mut dyn crate
     if let Some(d) = &trip {
         let before = (g, st.borg.goal.rising);
         (g, st.borg.goal.rising) = crate::borg_trip::apply_return(d.action, before);
-        crate::borg_trip::record_application(st, d, before, (g, st.borg.goal.rising));
+        crate::borg_trip::record_application(&st.borg, &st.game, d, before, (g, st.borg.goal.rising));
     }
 
     /* Go Up */

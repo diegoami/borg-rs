@@ -80,15 +80,15 @@ fn cstr(buf: &[core::ffi::c_char]) -> impl Iterator<Item = u8> + '_ {
 }
 
 /// `borg_shops[borg.goal.shop].ware[borg.goal.ware].desc`
-fn goal_ware_desc(st: &BorgState) -> Vec<u8> {
-    let shop = st.borg.goal.shop as usize;
-    let ware = st.borg.goal.ware as usize;
-    cstr(&st.store.shops[shop].ware[ware].desc).collect()
+fn goal_ware_desc(borg: &crate::borg::Borg, store: &crate::borg_store::StoreState) -> Vec<u8> {
+    let shop = borg.goal.shop as usize;
+    let ware = borg.goal.ware as usize;
+    cstr(&store.shops[shop].ware[ware].desc).collect()
 }
 
 /// `borg_items[borg.goal.item].desc`
-fn goal_item_desc(st: &BorgState) -> Vec<u8> {
-    cstr(&st.items.items[st.borg.goal.item as usize].desc).collect()
+fn goal_item_desc(borg: &crate::borg::Borg, items: &crate::borg_item::ItemState) -> Vec<u8> {
+    cstr(&items.items[borg.goal.item as usize].desc).collect()
 }
 
 /// `f_info[stores[borg.goal.shop].feat].name`
@@ -106,14 +106,14 @@ fn note(log: &crate::borg_io::NoteLog, parts: &[&[u8]]) {
 
 /// `"# <what> '<ware>' at '<shop>'<after>"` for the goal ware.
 fn note_ware_at(st: &BorgState, what: &str, after: &str) {
-    let desc = goal_ware_desc(st);
+    let desc = goal_ware_desc(&st.borg, &st.store);
     let name = goal_shop_name(&st.borg);
     note(&st.log, &[what.as_bytes(), b" '", &desc, b"' at '", &name, b"'", after.as_bytes()]);
 }
 
 /// `"# <what> '<ware>'<after>"` for the goal ware.
 fn note_ware(st: &BorgState, what: &str, after: &str) {
-    let desc = goal_ware_desc(st);
+    let desc = goal_ware_desc(&st.borg, &st.store);
     note(&st.log, &[what.as_bytes(), b" '", &desc, b"'", after.as_bytes()]);
 }
 
@@ -289,7 +289,7 @@ fn borg_choose_shop_inner(st: &mut BorgState) -> bool {
     if borg_think_home_sell_useful(st, &mut best_home_power) {
         /* Message */
         if st.borg.goal.item != -1 {
-            let desc = goal_item_desc(st);
+            let desc = goal_item_desc(&st.borg, &st.items);
             note(&st.log, &[b"# Selling '", &desc, b"' to the home"]);
         } else {
             note_ware(st, "# Buying", " from the home (step 1)");
@@ -302,7 +302,7 @@ fn borg_choose_shop_inner(st: &mut BorgState) -> bool {
     /* Step 2 -- Sell items to the shops */
     if borg_think_shop_sell_useless(st) {
         /* Message */
-        let desc = goal_item_desc(st);
+        let desc = goal_item_desc(&st.borg, &st.items);
         let name = goal_shop_name(&st.borg);
         note(&st.log, &[b"# Selling '", &desc, b"' at '", &name, b"'"]);
 
@@ -313,7 +313,7 @@ fn borg_choose_shop_inner(st: &mut BorgState) -> bool {
     /* Step 3 -- Buy items from the shops (for the player) */
     if borg_think_shop_buy_useful(st) {
         /* Message */
-        let desc = goal_ware_desc(st);
+        let desc = goal_ware_desc(&st.borg, &st.store);
         // `%c` of a C `char`: the byte itself
         let letter = SHOP_MENU_ITEMS[st.borg.goal.ware as usize];
         let name = goal_shop_name(&st.borg);

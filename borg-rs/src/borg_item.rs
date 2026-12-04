@@ -184,10 +184,10 @@ pub fn set_item_note(item: &mut borg_item, origin: NoteOrigin, offset: usize) {
 }
 
 /// The `desc` buffer a note points into, as it is now.
-fn note_origin_desc(st: &BorgState, origin: NoteOrigin) -> &[core::ffi::c_char; 80] {
+fn note_origin_desc<'a>(items: &'a crate::borg_item::ItemState, store: &'a crate::borg_store::StoreState, origin: NoteOrigin) -> &'a [core::ffi::c_char; 80] {
     match origin {
-        NoteOrigin::Item(i) => &st.items.items[usize::from(i)].desc,
-        NoteOrigin::Ware { shop, slot } => &st.store.shops[usize::from(shop)].ware[usize::from(slot)].desc,
+        NoteOrigin::Item(i) => &items.items[usize::from(i)].desc,
+        NoteOrigin::Ware { shop, slot } => &store.shops[usize::from(shop)].ware[usize::from(slot)].desc,
     }
 }
 
@@ -223,9 +223,9 @@ pub fn borg_get_note(st: &BorgState, i: usize) -> Vec<u8> {
 /// Does the note of slot `j` start with `{` (an inscription)? C reads
 /// `borg_items[j].note[0]` without a check; a NULL note would crash C, so
 /// it panics here.
-fn note_starts_with_brace(st: &BorgState, j: i32) -> bool {
-    let n = st.items.items[j as usize].note.unwrap_or_else(|| panic!("borg_items[{j}].note is NULL"));
-    note_origin_desc(st, n.origin)[usize::from(n.offset)] as u8 == b'{'
+fn note_starts_with_brace(items: &crate::borg_item::ItemState, store: &crate::borg_store::StoreState, j: i32) -> bool {
+    let n = items.items[j as usize].note.unwrap_or_else(|| panic!("borg_items[{j}].note is NULL"));
+    note_origin_desc(&items, &store, n.origin)[usize::from(n.offset)] as u8 == b'{'
 }
 
 /// Remove the inscription of slot `i` (`borg_deinscribe`).
@@ -244,12 +244,12 @@ pub fn borg_deinscribe(st: &BorgState, i: i32) {
     } else if i < inven_feet() {
         // The prompt opens on the pack when a pack item is inscribed.
         let switch = (0..inven_wield())
-            .any(|j| st.items.items[j as usize].iqty != 0 && note_starts_with_brace(st, j));
+            .any(|j| st.items.items[j as usize].iqty != 0 && note_starts_with_brace(&st.items, &st.store, j));
         borg_execute(st, Command::ChooseEquip { slot: i, switch });
     } else {
         // C sends the feet slot down this quiver branch too (donor kept).
         let switch = (0..=inven_feet())
-            .any(|j| st.items.items[j as usize].iqty != 0 && note_starts_with_brace(st, j));
+            .any(|j| st.items.items[j as usize].iqty != 0 && note_starts_with_brace(&st.items, &st.store, j));
         borg_execute(st, Command::ChooseQuiver { slot: i, switch });
     }
     borg_execute(st, Command::Yes);

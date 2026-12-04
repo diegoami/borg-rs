@@ -2849,7 +2849,7 @@ pub fn borg_notice(st: &mut BorgState, notice_swap: bool) {
 /// `borg_notice_player` on the live records (see [`borg_notice`]).
 pub fn borg_notice_player(st: &mut BorgState) {
     let mut kit = Kit::take(st);
-    borg_notice_player_into(st, &mut kit);
+    borg_notice_player_into(&st.game, &st.kills, &mut kit);
     kit.put(st);
 }
 
@@ -2878,7 +2878,7 @@ pub fn borg_notice_into(st: &mut BorgState, kit: &mut Kit, notice_swap: bool) {
      * the start of borg_notice().  So we must update the frame the cheat in
      * all the non inventory skills.
      */
-    borg_notice_player_into(st, kit);
+    borg_notice_player_into(&st.game, &st.kills, kit);
 
     /*** Process books/spells ***/
     if st.think.do_spell {
@@ -2984,16 +2984,16 @@ pub fn borg_notice_into(st: &mut BorgState, kit: &mut Kit, notice_swap: bool) {
 
 /// Update the Borg based on the current player values
 /// (`borg_notice_player`).
-pub fn borg_notice_player_into(st: &BorgState, kit: &mut Kit) {
-    let p = st.game.notice();
-    let timed = |i: u32| i32::from(st.game.timed(i));
+pub fn borg_notice_player_into(game: &crate::game_view::LiveGame, kills: &crate::borg_flow_kill::KillState, kit: &mut Kit) {
+    let p = game.notice();
+    let timed = |i: u32| i32::from(game.timed(i));
     let (food_weak, food_hungry, food_full, food_max) = crate::knowledge::py_food_levels();
 
     {
         let mut t = Traits(&mut kit.borg.trait_);
 
         /*** Extract class Cheat ***/
-        t[BI_CLASS] = st.game.class().cidx as i32;
+        t[BI_CLASS] = game.class().cidx as i32;
 
         /* Assume level is fine */
         t[BI_ISFIXLEV] = 0;
@@ -3076,7 +3076,7 @@ pub fn borg_notice_player_into(st: &BorgState, kit: &mut Kit) {
         b.see_inv = 1000;
     }
 
-    let sauron_dead = i32::from(st.kills.race_death[kit.borg.id.sauron as usize]);
+    let sauron_dead = i32::from(kills.race_death[kit.borg.id.sauron as usize]);
     let mut t = Traits(&mut kit.borg.trait_);
 
     /* Extract "Cur HP xxxxx" */

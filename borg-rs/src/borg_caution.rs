@@ -86,15 +86,15 @@ fn set_cursp(st: &mut BorgState, v: i32) {
 /// The "am I bouncing between two grids" test of the retreat and back-away
 /// scans: healthy, and (x, y) is where the Borg was two steps ago while it
 /// was here three steps ago; or the anti-bounce counter is high.
-fn bouncing(st: &BorgState, y: i32, x: i32) -> bool {
-    let ts = &st.flow.track_step;
-    (st.borg.tr(BI_CURHP) >= st.borg.tr(BI_MAXHP) * 7 / 10
+fn bouncing(borg: &crate::borg::Borg, flow: &crate::borg_flow::FlowState, y: i32, x: i32) -> bool {
+    let ts = &flow.track_step;
+    (borg.tr(BI_CURHP) >= borg.tr(BI_MAXHP) * 7 / 10
         && (ts.num > 2 && {
             let n2 = (ts.num - 2) as usize;
             let n3 = (ts.num - 3) as usize;
-            ts.y[n2] == y && ts.x[n2] == x && ts.y[n3] == st.borg.c.y && ts.x[n3] == st.borg.c.x
+            ts.y[n2] == y && ts.x[n2] == x && ts.y[n3] == borg.c.y && ts.x[n3] == borg.c.x
         }))
-        || st.borg.antibounce_count >= 300
+        || borg.antibounce_count >= 300
 }
 
 /// `!borg.trait[BI_ATELEPORT] && !borg.trait[BI_AESCAPE]) || rod_good`: may
@@ -786,18 +786,18 @@ fn note_standing(st: &BorgState) -> (bool, bool) {
 
 /// The distance of the nearest stair of `track` without a monster on it,
 /// or -1.
-fn nearest_free_stair(st: &BorgState, up: bool) -> i32 {
-    let track = if up { &st.stairs.less } else { &st.stairs.more };
+fn nearest_free_stair(borg: &crate::borg::Borg, cave: &crate::borg_cave::CaveState, stairs: &crate::borg_flow_stairs::StairsState, up: bool) -> i32 {
+    let track = if up { &stairs.less } else { &stairs.more };
     let mut best = -1;
     for i in 0..track.num.max(0) as usize {
         let x = track.x[i];
         let y = track.y[i];
 
         // How far is the nearest stair
-        let j = crate::knowledge::distance(st.borg.c, loc { x, y });
+        let j = crate::knowledge::distance(borg.c, loc { x, y });
 
         // Skip stairs if a monster is on the stair
-        if st.cave.grid(x, y).kill != 0 {
+        if cave.grid(x, y).kill != 0 {
             continue;
         }
 
@@ -838,10 +838,10 @@ fn desperate_flow(st: &mut BorgState, up: bool, why: &str, rng: &mut dyn crate::
 /// desperation.
 fn desperate_for_stairs(st: &mut BorgState, pos_danger: i32, rng: &mut dyn crate::rng::Draw) -> bool {
     // Check for an existing "up stairs"
-    let b_j = nearest_free_stair(st, true);
+    let b_j = nearest_free_stair(&st.borg, &st.cave, &st.stairs, true);
 
     // Check for an existing "down stairs"
-    let b_m = nearest_free_stair(st, false);
+    let b_m = nearest_free_stair(&st.borg, &st.cave, &st.stairs, false);
 
     // If you are within a few (3) steps of the stairs
     // and you can take some damage to get there
@@ -929,7 +929,7 @@ fn retreat(st: &mut BorgState, pos_danger: i32, borg_surround: bool) -> bool {
         }
 
         // Try to avoid pillar dancing if at good health
-        if bouncing(st, y2, x2) {
+        if bouncing(&st.borg, &st.flow, y2, x2) {
             continue;
         }
 
@@ -970,7 +970,7 @@ fn retreat(st: &mut BorgState, pos_danger: i32, borg_surround: bool) -> bool {
             x1 += i32::from(crate::knowledge::ddx(d as usize));
 
             // Lets make one more check that we are not bouncing
-            if bouncing(st, y1, x1) {
+            if bouncing(&st.borg, &st.flow, y1, x1) {
                 break;
             }
 
@@ -1146,7 +1146,7 @@ fn back_away(st: &mut BorgState, pos_danger: i32, borg_surround: bool) -> bool {
         }
 
         // If i was here last round and 3 rounds ago, suggesting a "bounce"
-        if bouncing(st, y, x) {
+        if bouncing(&st.borg, &st.flow, y, x) {
             continue;
         }
 
@@ -1297,7 +1297,7 @@ fn may_move_away(
         && st.borg.tr(BI_ISCONFUSED) == 0
         && !st.game.square(st.borg.c.x, st.borg.c.y).vault
         && st.borg.tr(BI_CURHP) < 500
-        && !(!cfg!(feature = "vanilla-angband") && retreat && borg_adjacent_kill_in_one_blow(st))
+        && !(!cfg!(feature = "vanilla-angband") && retreat && borg_adjacent_kill_in_one_blow(&st.borg, &st.items, &st.kills))
 }
 
 /// A lone adjacent known monster that one blow would kill does not justify
@@ -1307,17 +1307,17 @@ fn may_move_away(
 /// masks a dangerous one.
 ///
 /// (Consumer improvement unit I-001, better-borg-c `4.2.6-impact-v10`.)
-fn borg_adjacent_kill_in_one_blow(st: &BorgState) -> bool {
-    if st.borg.tr(BI_ISAFRAID) != 0 {
+fn borg_adjacent_kill_in_one_blow(borg: &crate::borg::Borg, items: &crate::borg_item::ItemState, kills: &crate::borg_flow_kill::KillState) -> bool {
+    if borg.tr(BI_ISAFRAID) != 0 {
         return false;
     }
 
     let mut adjacent = 0;
     let mut killable = 0;
 
-    for i in 1..st.kills.nxt {
+    for i in 1..kills.nxt {
         let i = i32::from(i);
-        let kill = &st.kills.kills[i as usize];
+        let kill = &kills.kills[i as usize];
 
         if kill.r_idx == 0 {
             continue;
@@ -1328,15 +1328,15 @@ fn borg_adjacent_kill_in_one_blow(st: &BorgState) -> bool {
         if crate::knowledge::r_max() == 0 || kill.r_idx as i32 >= crate::knowledge::r_max() as i32 - 1 {
             continue;
         }
-        if borg_timer(&st.borg, kill.when) > 2 {
+        if borg_timer(&borg, kill.when) > 2 {
             continue;
         }
-        if crate::knowledge::distance(st.borg.c, kill.pos) != 1 {
+        if crate::knowledge::distance(borg.c, kill.pos) != 1 {
             continue;
         }
 
         adjacent += 1;
-        if crate::borg_fight_attack::borg_thrust_damage_one(st, i) >= kill.power as i32 {
+        if crate::borg_fight_attack::borg_thrust_damage_one(&borg, &items, &kills, i) >= kill.power as i32 {
             killable += 1;
         }
     }

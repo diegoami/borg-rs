@@ -100,18 +100,18 @@ fn screen_hgt_wid(game: &crate::game_view::GameView) -> (i32, i32) {
 
 /// The index of the farthest up staircase in `track_less` (the first of
 /// equally far ones), or -1 (the "Check distance away from stairs" loop).
-fn farthest_up_stair(st: &BorgState) -> i32 {
+fn farthest_up_stair(borg: &crate::borg::Borg, stairs: &crate::borg_flow_stairs::StairsState) -> i32 {
     let mut b_j = -1;
     let mut b_stair = -1;
 
     /* Check for an existing "up stairs" */
     let mut i = 0;
-    while i < i32::from(st.stairs.less.num) {
-        let x = st.stairs.less.x[i as usize];
-        let y = st.stairs.less.y[i as usize];
+    while i < i32::from(stairs.less.num) {
+        let x = stairs.less.x[i as usize];
+        let y = stairs.less.y[i as usize];
 
         /* How far is the nearest up stairs */
-        let j = crate::knowledge::distance(st.borg.c, loc { x, y });
+        let j = crate::knowledge::distance(borg.c, loc { x, y });
 
         /* skip the closer ones */
         if b_j >= j {
@@ -482,7 +482,7 @@ pub fn borg_flow_vein(st: &mut BorgState, viewable: bool, nearness: i32, rng: &m
     st.flow.temp_n = 0;
 
     /* Check distance away from stairs, used later */
-    let b_stair = farthest_up_stair(st);
+    let b_stair = farthest_up_stair(&st.borg, &st.stairs);
 
     /* Scan the vein list */
     let mut i = 0;
@@ -654,7 +654,7 @@ pub fn borg_flow_spastic(st: &mut BorgState, bored: bool, rng: &mut dyn crate::r
     }
 
     /* Check distance away from stairs, used later */
-    let b_stair = farthest_up_stair(st);
+    let b_stair = farthest_up_stair(&st.borg, &st.stairs);
 
     /* We have arrived */
     if i32::from(st.flow_misc.spastic_x) == st.borg.c.x

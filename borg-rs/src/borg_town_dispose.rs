@@ -114,7 +114,7 @@ pub fn keep_value(item: &KitItem, st: &BorgState, trip: &Trip, weights: &Weights
             // The curve's value with the copies against without them: a
             // carried stack is worth what losing it costs, a Home stack what
             // having it adds; copies past the target are worth nothing.
-            let (carried, target) = crate::borg_town_usefulness::counted(n, st, trip).unwrap_or((0, 0));
+            let (carried, target) = crate::borg_town_usefulness::counted(n, &st.borg, &st.items, trip).unwrap_or((0, 0));
             let u = |x: i64| value(weights.get(n), 1, target, x.max(0));
             let copies = item.reduction * i64::from(item.qty);
             let mut v = match item.place {

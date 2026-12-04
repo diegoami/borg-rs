@@ -131,9 +131,9 @@ fn inven_wield() -> usize {
 /// `borg_items[PACK_SLOTS - back].iqty` (`PACK_SLOTS` is
 /// `z_info->pack_size - borg.trait[BI_QUIVER_SLOTS]`). A negative index
 /// panics (C reads before `borg_items`).
-fn pack_slot_iqty(st: &BorgState, back: i32) -> u8 {
-    let i = i32::from(crate::knowledge::z_info().pack_size) - st.borg.tr(BI_QUIVER_SLOTS) - back;
-    st.items.items[usize::try_from(i).expect("PACK_SLOTS index")].iqty
+fn pack_slot_iqty(borg: &crate::borg::Borg, items: &crate::borg_item::ItemState, back: i32) -> u8 {
+    let i = i32::from(crate::knowledge::z_info().pack_size) - borg.tr(BI_QUIVER_SLOTS) - back;
+    items.items[usize::try_from(i).expect("PACK_SLOTS index")].iqty
 }
 
 /// `borg_grids[y][x].feat` as a terrain index.
@@ -157,11 +157,11 @@ fn prepared_null(st: &mut BorgState, depth: i32) -> bool {
 /// distance `b_j` found so far (-1 = none). (The lunal and munchkin
 /// thinkers also scanned the down list and skipped stairs they could not
 /// project to; they were removed, borg-rs#60.)
-fn nearest_up_stair(st: &BorgState, mut b_j: i32) -> i32 {
-    let t = &st.stairs.less;
+fn nearest_up_stair(borg: &crate::borg::Borg, stairs: &crate::borg_flow_stairs::StairsState, mut b_j: i32) -> i32 {
+    let t = &stairs.less;
     for i in 0..usize::try_from(t.num).unwrap_or(0) {
         /* How far is the nearest stairs */
-        let j = crate::knowledge::distance(st.borg.c, loc { x: t.x[i], y: t.y[i] });
+        let j = crate::knowledge::distance(borg.c, loc { x: t.x[i], y: t.y[i] });
 
         /* skip the far ones */
         if b_j <= j && b_j != -1 {
@@ -797,7 +797,7 @@ fn dungeon_leash(st: &BorgState) -> Decision {
         && st.borg.tr(BI_CDEPTH) >= st.borg.tr(BI_CLEVEL) - 5
     {
         /* Check for an existing "up stairs" */
-        b_j = nearest_up_stair(st, b_j);
+        b_j = nearest_up_stair(&st.borg, &st.stairs, b_j);
 
         let leash = st.borg.tr(BI_CLEVEL).wrapping_mul(3).wrapping_add(14);
 
@@ -922,7 +922,7 @@ fn dungeon_bad_shape(st: &mut BorgState, rng: &mut dyn crate::rng::Draw) -> bool
         }
 
         /* If full of items, we won't be able to buy stuff, crush stuff */
-        if pack_slot_iqty(st, 1) != 0 && borg_drop_hole(st, false) {
+        if pack_slot_iqty(&st.borg, &st.items, 1) != 0 && borg_drop_hole(st, false) {
             return true;
         }
 

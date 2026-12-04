@@ -914,11 +914,11 @@ pub fn borg_restock_as(st: &mut BorgState, me: &Me, depth: i32) -> Option<Reason
         return r.map(|r| Reason::Restock(line_index(&st.formulas.restock, r)));
     }
 
-    restock_static_as(st, me, depth).map(Reason::Text)
+    restock_static_as(&st.borg, &st.item_val, me, depth).map(Reason::Text)
 }
 
 /// `restock_static` reading the Borg's own records from `me` (Track O, O4).
-fn restock_static_as(st: &BorgState, me: &Me, depth: i32) -> Option<&'static str> {
+fn restock_static_as(borg: &crate::borg::Borg, item_val: &crate::borg_item_val::ItemValState, me: &Me, depth: i32) -> Option<&'static str> {
     let b = &me.borg;
 
     // *** Level 1 ***
@@ -1042,7 +1042,7 @@ fn restock_static_as(st: &BorgState, me: &Me, depth: i32) -> Option<&'static str
     // *** Level 65 - 99  ***
 
     // Must have "Heal"
-    if b.tr(BI_AHEAL) + b.has[st.item_val.kv_rod_healing as usize] + b.tr(BI_AEZHEAL) < 1 {
+    if b.tr(BI_AHEAL) + b.has[item_val.kv_rod_healing as usize] + b.tr(BI_AEZHEAL) < 1 {
         return Some("restock heal");
     }
 
@@ -1055,7 +1055,7 @@ fn restock_static_as(st: &BorgState, me: &Me, depth: i32) -> Option<&'static str
 
     // Must have "Heal"
     // If I just got to dlevel 100 and low on heals, get out now.
-    if borg_timer(&st.borg, b.time.level) < 10 && b.tr(BI_AEZHEAL) < 15 {
+    if borg_timer(&borg, b.time.level) < 10 && b.tr(BI_AEZHEAL) < 15 {
         return Some("restock *heal*");
     }
 

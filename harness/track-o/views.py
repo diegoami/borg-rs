@@ -7,7 +7,9 @@ For a free function whose `X: &BorgState` parameter is used only as
 Only functions whose name is defined once in the crate and appears only in
 calls are rewritten. Prints what it did; the compiler is the check.
 
-    views.py SRC_DIR [--only FIELD,...] [--dry]
+    views.py SRC_DIR [--only FIELD,...] [--parts N] [--dry]
+
+With --parts N, a function that reads up to N parts takes each of them.
 
 A private helper defined in several files is treated per file (each copy is
 called only in its own file). Run it to a fixed point; after each pass,
@@ -56,6 +58,7 @@ TYPES = {
     "item_use": "crate::borg_item_use::ItemUseState",
     "messages": "crate::borg_messages::MessagesState",
 }
+MAX_PARTS = int(sys.argv[sys.argv.index("--parts") + 1]) if "--parts" in sys.argv else 1
 REF = re.compile(r"(\w+)\s*:\s*&\s*(?:'\w+\s+)?(?:crate::state::|state::)?BorgState\b")
 
 
@@ -112,7 +115,9 @@ def main():
                 if len(fs) == 1 and not fs[0].signature.lstrip().startswith("pub"):
                     cands.append((name, (p, fs[0]), p))
     for name, (p, f), local in cands:
-        if f.owner or "mut BorgState" in f.signature or "<" in f.signature.split("(")[0]:
+        if f.owner or "mut BorgState" in f.signature or "<" in f.signature.split("(")[0] \
+                or re.search(r"->\s*(?:Option<\s*)?&", f.signature):
+            # a returned borrow would need a lifetime once there are two parts
             continue
         m = REF.search(f.signature)
         if not m:
@@ -125,7 +130,7 @@ def main():
         idx = idx[0]
         code = blanks[p]
         body = code[f.start:f.end]
-        uses = list(re.finditer(r"(?<![\w.])%s\b" % re.escape(var), body))
+        uses = list(re.finditer(r"(?<!\w)(?<![\w)\]]\.)%s\b" % re.escape(var), body))
         fields = set()
         ok = bool(uses)
         for u in uses:
@@ -135,12 +140,12 @@ def main():
                 ok = False
                 break
             fields.add(mm.group(1))
-        if not ok or len(fields) != 1:
+        if not ok or not 1 <= len(fields) <= MAX_PARTS:
             continue
-        field = fields.pop()
-        if only and field not in only:
+        field = tuple(sorted(fields))
+        if only and not set(field) <= only:
             continue
-        if re.search(r"(?<![\w.])%s\b" % re.escape(field), body) or field == var:
+        if any(re.search(r"(?<!\w)(?<![\w)\]]\.)%s\b" % re.escape(x), body) or x == var for x in field):
             continue
         # every other mention of the name must be a call
         sites = []
@@ -178,7 +183,7 @@ def main():
     print(f"narrow: {len(plans)} functions")
     if dry:
         for name, p, f, var, idx, field, sites in plans:
-            print(f"  {p.name}::{name} {var}.{field} ({len(sites)} calls)")
+            print(f"  {p.name}::{name} {var}.{'/'.join(field)} ({len(sites)} calls)")
         return
     # edits: (file, start, end, text); apply from the end
     edits = {}
@@ -191,11 +196,11 @@ def main():
         a, b = args[idx]
         raw = sig[a:b]
         lead = raw[: len(raw) - len(raw.lstrip())]
-        edits.setdefault(p, []).append((sig_start + a, sig_start + b, f"{lead}{field}: &{TYPES[field]}"))
+        edits.setdefault(p, []).append((sig_start + a, sig_start + b, lead + ", ".join(f"{x}: &{TYPES[x]}" for x in field)))
         body = files[p][f.start:f.end]
         bcode = code[f.start:f.end]
-        for u in reversed(list(re.finditer(r"(?<![\w.])%s\s*\.\s*%s\b" % (re.escape(var), field), bcode))):
-            edits[p].append((f.start + u.start(), f.start + u.end(), field))
+        for u in reversed(list(re.finditer(r"(?<!\w)(?<![\w)\]]\.)%s\s*\.\s*(%s)\b" % (re.escape(var), "|".join(field)), bcode))):
+            edits[p].append((f.start + u.start(), f.start + u.end(), u.group(1)))
         for q, paren in sites:
             args, _ = split_args(blanks[q], paren)
             a, b = args[idx]
@@ -205,7 +210,7 @@ def main():
             core = re.sub(r"^&\s*(?:mut\s+)?\*?\s*", "", core)
             if not re.fullmatch(r"[\w.]+", core):
                 core = f"({core})"
-            edits.setdefault(q, []).append((a, b, f"{lead}&{core}.{field}"))
+            edits.setdefault(q, []).append((a, b, lead + ", ".join(f"&{core}.{x}" for x in field)))
     for p, es in edits.items():
         text = files[p]
         es.sort(key=lambda e: e[0], reverse=True)
@@ -217,7 +222,7 @@ def main():
             last = a
         p.write_text(text)
     for name, p, f, var, idx, field, sites in plans:
-        print(f"  {p.name}::{name}: {var}.{field} -> {field} ({len(sites)} calls)")
+        print(f"  {p.name}::{name}: {var}.{'/'.join(field)} ({len(sites)} calls)")
 
 
 if __name__ == "__main__":

@@ -277,14 +277,14 @@ fn avoidance_colour(p: i32, avoidance: i32) -> Option<u8> {
 }
 
 /// `"(%d,%d of %d,%d)"`: the Borg's grid and the panel.
-fn panel_text(st: &BorgState) -> String {
-    let t = st.game.term();
+fn panel_text(borg: &crate::borg::Borg, game: &crate::game_view::LiveGame) -> String {
+    let t = game.term();
     format!(
         "({},{} of {},{})",
-        st.borg.c.y,
-        st.borg.c.x,
-        t.offset_y / borg_panel_hgt(&st.game),
-        t.offset_x / borg_panel_wid(&st.game)
+        borg.c.y,
+        borg.c.x,
+        t.offset_y / borg_panel_hgt(&game),
+        t.offset_x / borg_panel_wid(&game)
     )
 }
 
@@ -305,7 +305,7 @@ fn borg_cmd_avoidances(st: &mut BorgState) {
     }
 
     // Get keypress
-    let text = format!("{} Avoidance value {}.", panel_text(st), st.borg.avoidance);
+    let text = format!("{} Avoidance value {}.", panel_text(&st.borg, &st.game), st.borg.avoidance);
     msg(st, text);
     message_flush(st);
 }
@@ -925,7 +925,7 @@ fn borg_cmd_fear(st: &mut BorgState) {
     }
 
     // Get keypress
-    msg(st, format!("{} Regional Fear.", panel_text(st)));
+    msg(st, format!("{} Regional Fear.", panel_text(&st.borg, &st.game)));
     message_flush(st);
 
     // Redraw map
@@ -971,7 +971,7 @@ fn borg_cmd_fear(st: &mut BorgState) {
     }
 
     // Get keypress
-    msg(st, format!("{} Monster Fear.", panel_text(st)));
+    msg(st, format!("{} Monster Fear.", panel_text(&st.borg, &st.game)));
     message_flush(st);
 
     // Redraw map

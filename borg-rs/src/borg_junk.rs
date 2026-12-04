@@ -103,8 +103,8 @@ fn danger_here_as(st: &BorgState, me: &Me) -> i32 {
 }
 
 /// `borg_grids[borg.c.y][borg.c.x].feat != FEAT_FLOOR`
-fn off_floor(st: &BorgState) -> bool {
-    u32::from(st.cave.grid(st.borg.c.x, st.borg.c.y).feat) != FEAT_FLOOR
+fn off_floor(borg: &crate::borg::Borg, cave: &crate::borg_cave::CaveState) -> bool {
+    u32::from(cave.grid(borg.c.x, borg.c.y).feat) != FEAT_FLOOR
 }
 
 /// `is_swap` reading the Borg's own records from `me` (Track O, O4).
@@ -790,7 +790,7 @@ pub fn borg_drop_hole(st: &mut BorgState, desperate: bool) -> bool {
     }
 
     /* only on the floor */
-    if off_floor(st) {
+    if off_floor(&st.borg, &st.cave) {
         return false;
     }
 
@@ -1270,7 +1270,7 @@ pub fn borg_dump_quiver(st: &mut BorgState) -> bool {
     }
 
     /* don't crush stuff unless we are on a floor */
-    if off_floor(st) {
+    if off_floor(&st.borg, &st.cave) {
         return false;
     }
 

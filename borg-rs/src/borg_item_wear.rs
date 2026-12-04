@@ -630,9 +630,9 @@ fn lost_critical(me: &Me, save_rconf: i32, save_rblind: i32, save_fract: i32) ->
 
 /// The swap item may not be used: an un-*ID*'d random artifact or a
 /// curse that cannot be removed.
-fn backup_forbidden(st: &BorgState, i: i32) -> [bool; 2] {
-    let item = &st.items.items[i as usize];
-    [randarts(&st.game) && item.art_idx != 0 && !item.ident, item.cursed && !item.uncursable]
+fn backup_forbidden(game: &crate::game_view::LiveGame, items: &crate::borg_item::ItemState, i: i32) -> [bool; 2] {
+    let item = &items.items[i as usize];
+    [randarts(&game) && item.art_idx != 0 && !item.ident, item.cursed && !item.uncursable]
 }
 
 /// The emergency-swap choice (`borg_backup_swap`).
@@ -708,7 +708,7 @@ pub fn borg_backup_swap(st: &mut BorgState, p: i32) -> bool {
 
         /*  skip random artifact not star id'd  */
         /* skip it if it has not been decursed */
-        for f in backup_forbidden(st, i) {
+        for f in backup_forbidden(&st.game, &st.items, i) {
             if f {
                 b_p1 = 9999;
             }
@@ -744,7 +744,7 @@ pub fn borg_backup_swap(st: &mut BorgState, p: i32) -> bool {
 
         /*  skip random artifact not star id'd  */
         /* skip it if it has not been decursed */
-        for f in backup_forbidden(st, i) {
+        for f in backup_forbidden(&st.game, &st.items, i) {
             if f {
                 b_p2 = 9999;
             }

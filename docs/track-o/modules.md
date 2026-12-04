@@ -563,7 +563,7 @@ part's mutable borrow.
 
 - owns: nothing
 - writes: nothing
-- reads: `st.borg`
+- reads: `st.borg`, `st.items`
 - game: nothing
 
 ## borg_town_dump.rs

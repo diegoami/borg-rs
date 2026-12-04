@@ -83,15 +83,15 @@ fn is_unknown(st: &BorgState, item: &crate::borg_headers::borg_item_h::borg_item
     !item.ident || !item.aware || crate::borg_item_id::borg_item_note_needs_id(st, item)
 }
 
-fn learning_key(st: &BorgState, slot: usize) -> Vec<u8> {
+fn learning_key(game: &crate::game_view::LiveGame, items: &crate::borg_item::ItemState, slot: usize) -> Vec<u8> {
     let wield = crate::borg_item::inven_wield() as usize;
     let quiver = crate::borg_item::quiver_start() as usize;
     use crate::game_view::{ObjectAnswer, ObjectAt, ObjectQuery};
     let at = if slot < wield { ObjectAt::Pack(slot) }
         else if slot < quiver { ObjectAt::Equip(slot - wield) }
         else { ObjectAt::Quiver(slot - quiver) };
-    let mut key = vec![st.items.items[slot].tval];
-    if let Some(ObjectAnswer::Key(k)) = st.game.objects.get(at, ObjectQuery::LearningKey) { key.extend(k); }
+    let mut key = vec![items.items[slot].tval];
+    if let Some(ObjectAnswer::Key(k)) = game.objects.get(at, ObjectQuery::LearningKey) { key.extend(k); }
     key
 }
 
@@ -132,7 +132,7 @@ pub fn observe_town(st: &mut BorgState) {
         }
     }
     let unresolved = st.items.items.iter().enumerate().filter(|(_, i)| i.iqty > 0 && is_unknown(st, i))
-        .map(|(slot, _)| learning_key(st, slot)).collect();
+        .map(|(slot, _)| learning_key(&st.game, &st.items, slot)).collect();
     st.trip = TripState { town_seen: true, id_price, learning_price,
         departure_gold: i64::from(st.borg.tr(BI_GOLD)),
         departure_id: st.borg.tr(crate::borg_headers::borg_trait_h::BI_AID) % 1000,
@@ -149,7 +149,7 @@ fn learning_counts(st: &BorgState) -> (i32, i32, i32) {
     let mut matched = vec![false; st.trip.unresolved.len()];
     let mut counts = (0, 0, 0);
     for (slot, item) in st.items.items.iter().enumerate().filter(|(_, i)| i.iqty > 0 && is_unknown(st, i)) {
-        let key = learning_key(st, slot);
+        let key = learning_key(&st.game, &st.items, slot);
         let previous = st.trip.unresolved.iter().enumerate()
             .find(|(i, old)| !matched[*i] && **old == key).map(|(i, _)| i);
         if let Some(i) = previous { matched[i] = true; }
@@ -734,9 +734,9 @@ fn application_line(turn: i32, game_turn: i32, depth: i32, decision: &Decision,
         decision.action == Action::Return, !before.1 && after.1, before.0 != after.0)
 }
 
-pub fn record_application(st: &BorgState, decision: &Decision, before: (i32, bool), after: (i32, bool)) {
+pub fn record_application(borg: &crate::borg::Borg, game: &crate::game_view::LiveGame, decision: &Decision, before: (i32, bool), after: (i32, bool)) {
     let Some(file) = record_file() else { return; };
-    let line = application_line(st.borg.time.now, st.game.turn, st.borg.tr(BI_CDEPTH), decision, before, after);
+    let line = application_line(borg.time.now, game.turn, borg.tr(BI_CDEPTH), decision, before, after);
     let mut file = file.lock().unwrap_or_else(|e| e.into_inner());
     let _ = writeln!(file, "{line}");
 }
