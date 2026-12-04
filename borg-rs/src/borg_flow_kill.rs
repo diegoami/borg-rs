@@ -1790,7 +1790,7 @@ fn pursuit_allowed(st: &BorgState) -> bool {
     let scum_amount = if depth == 0 && level < 20 { st.cfg(BORG_MONEY_SCUM_AMOUNT) } else { 0 };
     if !track_r::monster_pursuit_check(
         Check::Town { depth, level, scum_amount },
-        !(depth == 0 && level < 20 && scum_amount == 0),
+        || !(depth == 0 && level < 20 && scum_amount == 0),
     ) {
         return false;
     }
@@ -1800,7 +1800,7 @@ fn pursuit_allowed(st: &BorgState) -> bool {
     let (level, depth) = if fragile { (st.borg.tr(BI_CLEVEL), st.borg.tr(BI_CDEPTH)) } else { (0, 0) };
     if !track_r::monster_pursuit_check(
         Check::Caster { fragile, depth, level },
-        !(fragile && level < if depth != 0 { 35 } else { 25 }),
+        || !(fragile && level < if depth != 0 { 35 } else { 25 }),
     ) {
         return false;
     }
@@ -1811,7 +1811,7 @@ fn pursuit_allowed(st: &BorgState) -> bool {
     let rune_sea = !hungry && !weak && food != 0 && st.borg.morgoth_position;
     track_r::monster_pursuit_check(
         Check::Travel { hungry, weak, food, rune_sea },
-        !(hungry || weak || food == 0 || rune_sea),
+        || !(hungry || weak || food == 0 || rune_sea),
     )
 }
 
@@ -1820,7 +1820,7 @@ fn pursuit_target(st: &mut BorgState, kill: BorgKill, distance: i32, viewable: b
     let curse_fear = distance == 1 && !afraid && st.borg.tr(BI_CRSFEAR) != 0;
     if !track_r::monster_pursuit_check(
         Check::Adjacent { distance, afraid, curse_fear },
-        !(distance == 1 && (afraid || curse_fear)),
+        || !(distance == 1 && (afraid || curse_fear)),
     ) {
         return false;
     }
@@ -1830,7 +1830,7 @@ fn pursuit_target(st: &mut BorgState, kill: BorgKill, distance: i32, viewable: b
     let multiplies = ignoring && !afraid && rf_has(kill.r_idx, RF_MULTIPLY);
     if !track_r::monster_pursuit_check(
         Check::IgnoreBreeder { ignoring, afraid, multiplies },
-        !(ignoring && !afraid && multiplies),
+        || !(ignoring && !afraid && multiplies),
     ) {
         return false;
     }
@@ -1840,15 +1840,15 @@ fn pursuit_target(st: &mut BorgState, kill: BorgKill, distance: i32, viewable: b
     let scary = st.borg.mon.scary;
     if !track_r::monster_pursuit_check(
         Check::Immobile { maximum_level, never_moves },
-        !(maximum_level < 10 && never_moves),
-    ) || !track_r::monster_pursuit_check(Check::Scary { present: scary }, !scary)
+        || !(maximum_level < 10 && never_moves),
+    ) || !track_r::monster_pursuit_check(Check::Scary { present: scary }, || !scary)
     {
         return false;
     }
 
     let level = st.borg.tr(BI_CLEVEL);
     let multiplies = level < 10 && rf_has(kill.r_idx, RF_MULTIPLY);
-    if !track_r::monster_pursuit_check(Check::Breeder { level, multiplies }, !(level < 10 && multiplies)) {
+    if !track_r::monster_pursuit_check(Check::Breeder { level, multiplies }, || !(level < 10 && multiplies)) {
         return false;
     }
 
@@ -1857,7 +1857,7 @@ fn pursuit_target(st: &mut BorgState, kill: BorgKill, distance: i32, viewable: b
     let level = if unique && depth == 0 { st.borg.tr(BI_CLEVEL) } else { 0 };
     if !track_r::monster_pursuit_check(
         Check::EarlyUnique { unique, depth, level },
-        !(unique && depth == 0 && level < 5),
+        || !(unique && depth == 0 && level < 5),
     ) {
         return false;
     }
@@ -1866,7 +1866,7 @@ fn pursuit_target(st: &mut BorgState, kill: BorgKill, distance: i32, viewable: b
     let visible = viewable && st.cave.grid(x, y).info & BORG_VIEW != 0;
     if !track_r::monster_pursuit_check(
         Check::View { requested: viewable, visible },
-        !viewable || visible,
+        || !viewable || visible,
     ) {
         return false;
     }
@@ -1877,7 +1877,7 @@ fn pursuit_target(st: &mut BorgState, kill: BorgKill, distance: i32, viewable: b
     let avoidance = i32::from(st.borg.avoidance);
     track_r::monster_pursuit_check(
         Check::Danger { level, unique, danger, avoidance },
-        !(level > 25 && !unique && danger > avoidance / 2)
+        || !(level > 25 && !unique && danger > avoidance / 2)
             && !(level <= 15 && danger > avoidance / 3),
     )
 }
@@ -1887,7 +1887,7 @@ fn pursuit_stair_leash(st: &BorgState, stair: i32, player: i32, y: i32, x: i32) 
     let level = if present { st.borg.tr(BI_CLEVEL) } else { 0 };
     if !track_r::monster_pursuit_check(
         Check::StairProbe { present, level },
-        present && level < 10,
+        || present && level < 10,
     ) {
         return true;
     }
@@ -1896,7 +1896,7 @@ fn pursuit_stair_leash(st: &BorgState, stair: i32, player: i32, y: i32, x: i32) 
     let leash = level * 5 + 9;
     track_r::monster_pursuit_check(
         Check::StairDistance { player, target, level },
-        !(player <= leash && target >= leash),
+        || !(player <= leash && target >= leash),
     )
 }
 
@@ -1922,14 +1922,14 @@ fn native_hall_step(mut state: HallState, step: HallStep) -> HallState {
 }
 
 fn hallway_step(state: HallState, step: HallStep) -> HallState {
-    track_r::monster_pursuit_hall_step(state, step, native_hall_step(state, step))
+    track_r::monster_pursuit_hall_step(state, step, || native_hall_step(state, step))
 }
 
 fn pursuit_hallway(st: &BorgState, mut hall: HallState, kill: BorgKill, in_hall: bool, distance: i32) -> HallState {
     let group_ai = in_hall && rf_has(kill.r_idx, RF_GROUP_AI);
     if track_r::monster_pursuit_hall_check(
         HallCheck::Group { in_hall, group_ai },
-        in_hall && group_ai,
+        || in_hall && group_ai,
     ) {
         let vanilla = cfg!(feature = "vanilla-angband");
         hall = hallway_step(hall, HallStep::StartGroup { vanilla });
@@ -1964,13 +1964,13 @@ pub fn borg_flow_kill(st: &mut BorgState, viewable: bool, nearness: i32) -> bool
             hall.walls += i32::from(hall_wall(st, st.borg.c.x + dx, st.borg.c.y + dy));
         }
     }
-    let in_hall = track_r::monster_pursuit_hall_check(HallCheck::Player { walls: hall.walls }, hall.walls >= 5);
+    let in_hall = track_r::monster_pursuit_hall_check(HallCheck::Player { walls: hall.walls }, || hall.walls >= 5);
 
     let (mut closest, mut stair) = (-1, -1);
     for i in 0..i32::from(st.stairs.less.num) {
         let (y, x) = st.stairs.less.at(i as usize);
         let distance = engine::distance(st.borg.c, loc { x, y });
-        if track_r::monster_pursuit_stair(closest, distance, !(closest < distance && closest != -1)) {
+        if track_r::monster_pursuit_stair(closest, distance, || !(closest < distance && closest != -1)) {
             closest = distance;
             stair = i;
         }
@@ -2017,7 +2017,7 @@ const NATIVE_AIM_SOURCES: Sources = Sources([AimSource::MagicMissile, AimSource:
 /// Test the available ranged attacks in the donor's order.
 fn borg_has_distance_attack(st: &mut BorgState) -> bool {
     let max_range = i32::from(engine::z_info().max_range);
-    track_r::monster_aim_sources(NATIVE_AIM_SOURCES).0.into_iter().any(|source| {
+    track_r::monster_aim_sources(|| NATIVE_AIM_SOURCES).0.into_iter().any(|source| {
         let score = match source {
             AimSource::MagicMissile => borg_attack_aux_spell_bolt(
                 st, MAGIC_MISSILE, 0, 10, BORG_ATTACK_MISSILE as i32, max_range, false,
@@ -2027,7 +2027,7 @@ fn borg_has_distance_attack(st: &mut BorgState) -> bool {
             ),
             AimSource::Launcher => borg_attack_aux_launch(st),
         };
-        track_r::monster_aim_check(AimCheck::Worthwhile { score }, score > 0)
+        track_r::monster_aim_check(AimCheck::Worthwhile { score }, || score > 0)
     })
 }
 
@@ -2053,7 +2053,7 @@ fn can_look_for_aim(st: &BorgState) -> bool {
     let food = if monsters && bounce <= 500 && !hungry && !weak { st.borg.tr(BI_FOOD) } else { 0 };
     track_r::monster_aim_check(
         AimCheck::Ready { monsters, bounce, hungry, weak, food },
-        monsters && bounce <= 500 && !(hungry || weak || food == 0),
+        || monsters && bounce <= 500 && !(hungry || weak || food == 0),
     )
 }
 
@@ -2064,13 +2064,13 @@ pub fn borg_flow_kill_aim(st: &mut BorgState, viewable: bool) -> bool {
         return false;
     }
 
-    for (dx, dy) in track_r::monster_aim_offsets(native_aim_offsets()).0 {
+    for (dx, dy) in track_r::monster_aim_offsets(|| native_aim_offsets()).0 {
         let (x, y) = (saved.x + dx, saved.y + dy);
         st.borg.c.x = x;
         st.borg.c.y = y;
         if !track_r::monster_aim_check(
             AimCheck::Position { x, y, width: AUTO_MAX_X, height: AUTO_MAX_Y },
-            !(x > AUTO_MAX_X - 2 || x < 2 || y > AUTO_MAX_Y - 2 || y < 2),
+            || !(x > AUTO_MAX_X - 2 || x < 2 || y > AUTO_MAX_Y - 2 || y < 2),
         ) {
             continue;
         }
@@ -2079,7 +2079,7 @@ pub fn borg_flow_kill_aim(st: &mut BorgState, viewable: bool) -> bool {
         let adjacent_monster = (0..i32::from(st.kills.nxt)).any(|i| {
             engine::distance(st.borg.c, st.kills.kills[i as usize].pos) == 1
         });
-        if !track_r::monster_aim_check(AimCheck::Clear { adjacent_monster }, !adjacent_monster)
+        if !track_r::monster_aim_check(AimCheck::Clear { adjacent_monster }, || !adjacent_monster)
             || !borg_has_distance_attack(st)
         {
             continue;
@@ -2578,7 +2578,7 @@ pub fn borg_shoot_scoot_safe(st: &mut BorgState, emergency: i32, turns: i32, b_p
     let phase = st.borg.tr(BI_APHASE);
     let light = st.borg.tr(BI_LIGHT);
     let available = !(level >= 8 && depth == 0) && phase != 0 && light != 0;
-    if !track_r::shoot_scoot_check(ShootScootCheck::Available { level, depth, phase, light }, available) {
+    if !track_r::shoot_scoot_check(ShootScootCheck::Available { level, depth, phase, light }, || available) {
         return false;
     }
 
@@ -2595,7 +2595,7 @@ pub fn borg_shoot_scoot_safe(st: &mut BorgState, emergency: i32, turns: i32, b_p
     } else {
         !(missiles < 5 || level >= 45)
     };
-    if !track_r::shoot_scoot_check(ShootScootCheck::Supplies { level, mana, missiles, caster }, supplies) {
+    if !track_r::shoot_scoot_check(ShootScootCheck::Supplies { level, mana, missiles, caster }, || supplies) {
         return false;
     }
 
@@ -2604,7 +2604,7 @@ pub fn borg_shoot_scoot_safe(st: &mut BorgState, emergency: i32, turns: i32, b_p
     let anti_summon = st.borg.status.anti_summon;
     if !track_r::shoot_scoot_check(
         ShootScootCheck::Position { morgoth, anti_summon },
-        !(morgoth || anti_summon),
+        || !(morgoth || anti_summon),
     ) {
         return false;
     }
@@ -2629,7 +2629,7 @@ pub fn borg_shoot_scoot_safe(st: &mut BorgState, emergency: i32, turns: i32, b_p
             && !rf_has(kill.r_idx, RF_KILL_WALL);
         let power = i32::from(kill.power);
         let target = mobile && power >= level;
-        if track_r::shoot_scoot_check(ShootScootCheck::Target { awake, mobile, power, level }, target) {
+        if track_r::shoot_scoot_check(ShootScootCheck::Target { awake, mobile, power, level }, || target) {
             // Spell casters shoot at everything.
             // All other borgs need to make sure he would shoot. The
             // criteria are exactly the same as the list in
@@ -2650,7 +2650,7 @@ pub fn borg_shoot_scoot_safe(st: &mut BorgState, emergency: i32, turns: i32, b_p
                     let avoidance = i32::from(st.borg.avoidance);
                     track_r::shoot_scoot_check(
                         ShootScootCheck::Threat { danger, avoidance },
-                        danger > avoidance * 3 / 10,
+                        || danger > avoidance * 3 / 10,
                     )
                 }
                 || ((!engine::race(r).friends.is_null()
@@ -2692,7 +2692,7 @@ pub fn borg_shoot_scoot_safe(st: &mut BorgState, emergency: i32, turns: i32, b_p
                 let distance = engine::distance(st.borg.c, loc { x, y });
                 if track_r::shoot_scoot_check(
                     ShootScootCheck::LandsInRange { distance },
-                    distance >= min && distance <= dis,
+                    || distance >= min && distance <= dis,
                 ) {
                     break;
                 }
@@ -2702,7 +2702,7 @@ pub fn borg_shoot_scoot_safe(st: &mut BorgState, emergency: i32, turns: i32, b_p
             let outside = y <= 0 || y >= AUTO_MAX_Y - 2 || x <= 0 || x >= AUTO_MAX_X - 2;
             if !track_r::shoot_scoot_check(
                 ShootScootCheck::InsideMap { x, y, width: AUTO_MAX_X, height: AUTO_MAX_Y },
-                !outside,
+                || !outside,
             ) {
                 i += 1;
                 continue;
@@ -2713,7 +2713,7 @@ pub fn borg_shoot_scoot_safe(st: &mut BorgState, emergency: i32, turns: i32, b_p
             let empty = floor && st.cave.grid(x, y).kill == 0;
             if !track_r::shoot_scoot_check(
                 ShootScootCheck::Floor { known, floor, empty },
-                empty,
+                || empty,
             ) {
                 i += 1;
                 continue;
@@ -2736,7 +2736,7 @@ pub fn borg_shoot_scoot_safe(st: &mut BorgState, emergency: i32, turns: i32, b_p
         // if more scary than my current one, do not allow jumps at all
         if !track_r::shoot_scoot_check(
             ShootScootCheck::LandingDanger { danger, current_danger: b_p },
-            danger <= b_p,
+            || danger <= b_p,
         ) {
             n += 1;
             continue;
@@ -2763,7 +2763,7 @@ pub fn borg_shoot_scoot_safe(st: &mut BorgState, emergency: i32, turns: i32, b_p
     }
     let safe = track_r::shoot_scoot_check(
         ShootScootCheck::Safe { scary: n, tolerance: emergency },
-        n <= emergency,
+        || n <= emergency,
     );
     let result = if safe { "# Safe to Shoot'N'Scoot." } else { "# No Shoot'N'Scoot." };
     note(st, &[format!("{result} scary squares: {n}/100").as_bytes()]);

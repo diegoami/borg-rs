@@ -235,7 +235,7 @@ pub fn borg_get_leash(st: &BorgState, pick_up: bool) -> i32 {
 pub fn borg_happy_grid_bold(st: &BorgState, y: i32, x: i32) -> bool {
     if !track_r::recovery_flow_check(
         RecoveryCheck::Bounds { x, y, width: AUTO_MAX_X, height: AUTO_MAX_Y },
-        !(y >= AUTO_MAX_Y - 2 || y <= 2 || x >= AUTO_MAX_X - 2 || x <= 2),
+        || !(y >= AUTO_MAX_Y - 2 || y <= 2 || x >= AUTO_MAX_X - 2 || x <= 2),
     ) {
         return false;
     }
@@ -244,7 +244,7 @@ pub fn borg_happy_grid_bold(st: &BorgState, y: i32, x: i32) -> bool {
     let feat = u32::from(ag.feat);
     let stairs = feat == FEAT_LESS || feat == FEAT_MORE;
     let glyph = ag.glyph;
-    if track_r::recovery_flow_check(RecoveryCheck::Anchor { stairs, glyph }, stairs || glyph) {
+    if track_r::recovery_flow_check(RecoveryCheck::Anchor { stairs, glyph }, || stairs || glyph) {
         return true;
     }
 
@@ -255,7 +255,7 @@ pub fn borg_happy_grid_bold(st: &BorgState, y: i32, x: i32) -> bool {
     let elapsed = if lit { borg_timer(st, st.borg.time.level) } else { 0 };
     if !track_r::recovery_flow_check(
         RecoveryCheck::Mood { lava, immune, weak, lit, elapsed },
-        (!lava || immune) && !weak && lit && elapsed < 2_000,
+        || (!lava || immune) && !weak && lit && elapsed < 2_000,
     ) {
         return false;
     }
@@ -271,7 +271,7 @@ pub fn borg_happy_grid_bold(st: &BorgState, y: i32, x: i32) -> bool {
         &[W(0, 1), F(-1, 1), F(1, 1), F(0, 2)],
         &[W(0, -1), F(-1, -1), F(1, -1), F(0, -2)],
     ]);
-    if track_r::recovery_flow_shapes(NATIVE_SHAPES).0.iter().any(|shape| {
+    if track_r::recovery_flow_shapes(|| NATIVE_SHAPES).0.iter().any(|shape| {
         shape.iter().all(|cell| match *cell {
             F(dy, dx) => borg_cave_floor_bold(st, y + dy, x + dx),
             W(dy, dx) => !borg_cave_floor_bold(st, y + dy, x + dx),
@@ -283,7 +283,7 @@ pub fn borg_happy_grid_bold(st: &BorgState, y: i32, x: i32) -> bool {
     let t = &st.flow.track_step;
     (0..i32::from(t.num)).any(|index| {
         t.y[index as usize] == y && t.x[index as usize] == x
-            && track_r::recovery_flow_check(RecoveryCheck::RecentStep { index }, index < 25)
+            && track_r::recovery_flow_check(RecoveryCheck::RecentStep { index }, || index < 25)
     })
 }
 
@@ -292,7 +292,7 @@ fn needs_recovery_flow(st: &BorgState) -> bool {
     let bounce = i32::from(b.antibounce_count);
     let level = if bounce <= 500 { b.tr(BI_CLEVEL) } else { 0 };
     if !track_r::recovery_flow_check(
-        RecoveryCheck::Recovery { bounce, level }, bounce <= 500 && level > 5,
+        RecoveryCheck::Recovery { bounce, level }, || bounce <= 500 && level > 5,
     ) {
         return false;
     }
@@ -307,14 +307,14 @@ fn needs_recovery_flow(st: &BorgState) -> bool {
         && (b.tr(BI_ISCUT) != 0 || b.tr(BI_ISSTUN) != 0 || b.tr(BI_ISHEAVYSTUN) != 0 || b.tr(BI_ISAFRAID) != 0);
     if !track_r::recovery_flow_check(
         RecoveryCheck::Need { hp, max_hp, mana, ailments },
-        !(healthy_hp && healthy_mana && !ailments),
+        || !(healthy_hp && healthy_mana && !ailments),
     ) {
         return false;
     }
 
     let fleeing = b.goal.fleeing;
     let hungry = !fleeing && b.tr(BI_ISHUNGRY) != 0;
-    track_r::recovery_flow_check(RecoveryCheck::Ready { fleeing, hungry }, !fleeing && !hungry)
+    track_r::recovery_flow_check(RecoveryCheck::Ready { fleeing, hungry }, || !fleeing && !hungry)
 }
 
 /// Flow to a safe grid in order to rest properly.
@@ -323,7 +323,7 @@ pub fn borg_flow_recover(st: &mut BorgState, dist: i32) -> bool {
         return false;
     }
     st.flow.temp_n = 0;
-    let radius = track_r::recovery_flow_radius(25);
+    let radius = track_r::recovery_flow_radius(|| 25);
     let mut y = st.borg.c.y - radius;
     while y < st.borg.c.y + radius {
         let mut x = st.borg.c.x - radius;
@@ -353,7 +353,7 @@ fn recover_grid_ok(st: &mut BorgState, y: i32, x: i32) -> bool {
         return false;
     }
     let distance = engine::distance(st.borg.c, loc { x, y });
-    if !track_r::recovery_flow_check(RecoveryCheck::RecoveryDistance { distance }, distance >= 7)
+    if !track_r::recovery_flow_check(RecoveryCheck::RecoveryDistance { distance }, || distance >= 7)
         || !borg_happy_grid_bold(st, y, x)
     {
         return false;
@@ -363,7 +363,7 @@ fn recover_grid_ok(st: &mut BorgState, y: i32, x: i32) -> bool {
     let wall = feat >= FEAT_SECRET;
     let passable_rubble = feat == FEAT_PASS_RUBBLE;
     track_r::recovery_flow_check(
-        RecoveryCheck::RestSurface { wall, passable_rubble }, !wall || passable_rubble,
+        RecoveryCheck::RestSurface { wall, passable_rubble }, || !wall || passable_rubble,
     ) && borg_check_rest(st, y, x)
 }
 
@@ -402,15 +402,15 @@ pub fn borg_flow_vein(st: &mut BorgState, viewable: bool, nearness: i32) -> bool
         let ag = *st.cave.grid(x, y);
 
         let visible = ag.info & BORG_VIEW != 0;
-        if !track_r::floor_item_check(FloorCheck::View { requested: viewable, visible }, !viewable || visible) {
+        if !track_r::floor_item_check(FloorCheck::View { requested: viewable, visible }, || !viewable || visible) {
             continue;
         }
 
         borg_flow_clear(st);
         let level = if nearness > 5 { st.borg.tr(BI_CLEVEL) } else { 0 };
-        if track_r::route_leash(RouteLeash::PickupProbe { nearness, level }, nearness > 5 && level < 20) {
+        if track_r::route_leash(RouteLeash::PickupProbe { nearness, level }, || nearness > 5 && level < 20) {
             let cost = borg_flow_cost_stair(st, y, x, b_stair);
-            if !track_r::route_leash(RouteLeash::InRange { cost, limit: leash }, cost <= leash) {
+            if !track_r::route_leash(RouteLeash::InRange { cost, limit: leash }, || cost <= leash) {
                 continue;
             }
         }
@@ -1044,14 +1044,14 @@ pub fn borg_check_rest(st: &mut BorgState, y: i32, x: i32) -> bool {
     let combat_regen = hp == max_hp && engine::player_has(PF_COMBAT_REGEN);
     if !track_r::rest_safety_check(
         RestCheck::CombatRegen { hp, max_hp, combat_regen },
-        !(hp == max_hp && combat_regen),
+        || !(hp == max_hp && combat_regen),
     ) {
         return false;
     }
 
     let elapsed = borg_timer(st, st.borg.time.last_kill_mult);
     let repeat = elapsed < 4 && borg_timer(st, st.borg.time.last_kill_mult) > 0;
-    if !track_r::rest_safety_check(RestCheck::BreederCooldown { elapsed }, !repeat) {
+    if !track_r::rest_safety_check(RestCheck::BreederCooldown { elapsed }, || !repeat) {
         return false;
     }
 
@@ -1063,7 +1063,7 @@ pub fn borg_check_rest(st: &mut BorgState, y: i32, x: i32) -> bool {
     let (sp, max_sp) = if healthy { (b.tr(BI_CURSP), b.tr(BI_MAXSP)) } else { (0, 0) };
     if !track_r::rest_safety_check(
         RestCheck::ActiveBuff { buffed, hp, max_hp, sp, max_sp },
-        !(healthy && sp >= max_sp * 7 / 10),
+        || !(healthy && sp >= max_sp * 7 / 10),
     ) {
         return false;
     }
@@ -1095,25 +1095,25 @@ pub fn borg_check_rest(st: &mut BorgState, y: i32, x: i32) -> bool {
         let x9 = kill.pos.x;
         let y9 = kill.pos.y;
         let distance = (x9 - x).abs().max((y9 - y).abs());
-        if !track_r::rest_safety_check(RestCheck::InRange { distance, maximum }, distance <= maximum) {
+        if !track_r::rest_safety_check(RestCheck::InRange { distance, maximum }, || distance <= maximum) {
             continue;
         }
 
         let stationary = distance < 2 && engine::race_flag_has(r_idx, RF_NEVER_MOVE);
         if !track_r::rest_safety_check(
             RestCheck::Spacing { distance, stationary },
-            !(distance < 2 && !stationary) && distance != 1,
+            || !(distance < 2 && !stationary) && distance != 1,
         ) {
             return false;
         }
         let multiplies = distance < 10 && engine::race_flag_has(r_idx, RF_MULTIPLY);
-        if !track_r::rest_safety_check(RestCheck::Breeder { distance, multiplies }, !(distance < 10 && multiplies)) {
+        if !track_r::rest_safety_check(RestCheck::Breeder { distance, multiplies }, || !(distance < 10 && multiplies)) {
             return false;
         }
 
         if !track_r::rest_safety_check(
             RestCheck::ThreatProbe { awake: kill.awake, distance },
-            kill.awake || distance <= 8,
+            || kill.awake || distance <= 8,
         ) {
             continue;
         }
@@ -1123,7 +1123,7 @@ pub fn borg_check_rest(st: &mut BorgState, y: i32, x: i32) -> bool {
         let avoidance = i32::from(st.borg.avoidance);
         if !track_r::rest_safety_check(
             RestCheck::Threat { in_vault, distance, danger, avoidance },
-            !(!in_vault && distance < 5 && danger > avoidance / 3),
+            || !(!in_vault && distance < 5 && danger > avoidance / 3),
         ) {
             return false;
         }
@@ -1131,20 +1131,20 @@ pub fn borg_check_rest(st: &mut BorgState, y: i32, x: i32) -> bool {
         let line_of_sight = borg_los(st, y9, x9, y, x);
         let ranged = kill.ranged_attack != 0;
         if !track_r::rest_safety_check(
-            RestCheck::Ranged { line_of_sight, ranged }, !(line_of_sight && ranged),
+            RestCheck::Ranged { line_of_sight, ranged }, || !(line_of_sight && ranged),
         ) {
             return false;
         }
 
         let passes_walls = engine::race_flag_has(r_idx, RF_PASS_WALL);
         if !track_r::rest_safety_check(
-            RestCheck::Walls { in_vault, crosses_walls: passes_walls }, !(passes_walls && !in_vault),
+            RestCheck::Walls { in_vault, crosses_walls: passes_walls }, || !(passes_walls && !in_vault),
         ) {
             return false;
         }
         let destroys_walls = engine::race_flag_has(r_idx, RF_KILL_WALL);
         if !track_r::rest_safety_check(
-            RestCheck::Walls { in_vault, crosses_walls: destroys_walls }, !(destroys_walls && !in_vault),
+            RestCheck::Walls { in_vault, crosses_walls: destroys_walls }, || !(destroys_walls && !in_vault),
         ) {
             return false;
         }
@@ -1159,14 +1159,14 @@ fn rest_grid_safe(st: &mut BorgState, y: i32, x: i32, in_vault: bool) -> bool {
     let depth = if timer >= 1 && sp > max_sp / 4 { b.tr(BI_CDEPTH) } else { 0 };
     if !track_r::rest_safety_check(
         RestCheck::Prepared { timer, sp, max_sp, depth },
-        !(timer >= 1 && sp > max_sp / 4 && depth < 85),
+        || !(timer >= 1 && sp > max_sp / 4 && depth < 85),
     ) {
         return false;
     }
 
     let lava = u32::from(st.cave.grid(x, y).feat) == FEAT_LAVA;
     let immune = lava && st.borg.tr(BI_IFIRE) != 0;
-    if !track_r::rest_safety_check(RestCheck::Lava { lava, immune }, !lava || immune) {
+    if !track_r::rest_safety_check(RestCheck::Lava { lava, immune }, || !lava || immune) {
         return false;
     }
     if in_vault {
@@ -1177,7 +1177,7 @@ fn rest_grid_safe(st: &mut BorgState, y: i32, x: i32, in_vault: bool) -> bool {
     let hp = st.borg.tr(BI_CURHP);
     let depth = if fear > hp / 20 { st.borg.tr(BI_CDEPTH) } else { 100 };
     if !track_r::rest_safety_check(
-        RestCheck::Fear { fear, hp, depth, regional: true }, !(fear > hp / 20 && depth != 100),
+        RestCheck::Fear { fear, hp, depth, regional: true }, || !(fear > hp / 20 && depth != 100),
     ) {
         return false;
     }
@@ -1186,7 +1186,7 @@ fn rest_grid_safe(st: &mut BorgState, y: i32, x: i32, in_vault: bool) -> bool {
     let hp = st.borg.tr(BI_CURHP);
     let depth = if fear > hp / 10 { st.borg.tr(BI_CDEPTH) } else { 100 };
     if !track_r::rest_safety_check(
-        RestCheck::Fear { fear, hp, depth, regional: false }, !(fear > hp / 10 && depth != 100),
+        RestCheck::Fear { fear, hp, depth, regional: false }, || !(fear > hp / 10 && depth != 100),
     ) {
         return false;
     }
@@ -1195,7 +1195,7 @@ fn rest_grid_safe(st: &mut BorgState, y: i32, x: i32, in_vault: bool) -> bool {
     let hp = st.borg.tr(BI_CURHP);
     let depth = if danger > hp / 40 { st.borg.tr(BI_CDEPTH) } else { 0 };
     if !track_r::rest_safety_check(
-        RestCheck::GridDanger { danger, hp, depth }, !(danger > hp / 40 && depth >= 85),
+        RestCheck::GridDanger { danger, hp, depth }, || !(danger > hp / 40 && depth >= 85),
     ) {
         return false;
     }
@@ -1203,7 +1203,7 @@ fn rest_grid_safe(st: &mut BorgState, y: i32, x: i32, in_vault: bool) -> bool {
     let lit = st.borg.tr(BI_LIGHT) != 0;
     let weak = lit && st.borg.tr(BI_ISWEAK) != 0;
     let food = if lit && !weak { st.borg.tr(BI_FOOD) } else { 0 };
-    track_r::rest_safety_check(RestCheck::Supplies { lit, weak, food }, lit && !weak && food >= 2)
+    track_r::rest_safety_check(RestCheck::Supplies { lit, weak, food }, || lit && !weak && food >= 2)
 }
 
 /// check if this spot is too far from the stairs
@@ -1224,12 +1224,12 @@ pub fn borg_flow_far_from_stairs_dist(
     let level = st.borg.tr(BI_CLEVEL);
     if !track_r::route_leash(
         RouteLeash::ExplorationProbe { depth, level },
-        depth >= level - 5 && level < 20,
+        || depth >= level - 5 && level < 20,
     ) {
         return false;
     }
     let cost = borg_flow_cost_stair(st, y, x, b_stair);
-    !track_r::route_leash(RouteLeash::InRange { cost, limit: distance }, cost <= distance)
+    !track_r::route_leash(RouteLeash::InRange { cost, limit: distance }, || cost <= distance)
 }
 
 /// `borg_init_flow_misc()`.

@@ -2174,28 +2174,28 @@ pub(crate) fn magic_test_prompt(
     })
 }
 
-pub(crate) fn floor_item_check(input: floor_items::Check, native: bool) -> bool {
-    decide(Entry::FloorItemCheck, native, || input.allowed(), || format!("\"{input:?}\""))
+pub(crate) fn floor_item_check(input: floor_items::Check, native: impl FnOnce() -> bool) -> bool {
+    decide_with_native(Entry::FloorItemCheck, native, || input.allowed(), || format!("\"{input:?}\""))
 }
 
-pub(crate) fn floor_item_stair(input: floor_items::StairChoice, native: bool) -> bool {
-    decide(Entry::FloorItemStair, native, || input.preferred(), || format!("\"{input:?}\""))
+pub(crate) fn floor_item_stair(input: floor_items::StairChoice, native: impl FnOnce() -> bool) -> bool {
+    decide_with_native(Entry::FloorItemStair, native, || input.preferred(), || format!("\"{input:?}\""))
 }
 
-pub(crate) fn floor_item_capacity(slot_size: i32, fast_shots: bool, native: i32) -> i32 {
-    decide(Entry::FloorItemCapacity, native, || floor_items::quiver_capacity(slot_size, fast_shots), || format!("{{\"slot_size\":{slot_size},\"fast_shots\":{fast_shots}}}"))
+pub(crate) fn floor_item_capacity(slot_size: i32, fast_shots: bool, native: impl FnOnce() -> i32) -> i32 {
+    decide_with_native(Entry::FloorItemCapacity, native, || floor_items::quiver_capacity(slot_size, fast_shots), || format!("{{\"slot_size\":{slot_size},\"fast_shots\":{fast_shots}}}"))
 }
 
-pub(crate) fn floor_item_flow(purpose: floor_items::Purpose, viewable: bool, native: floor_items::Flow) -> floor_items::Flow {
-    decide(Entry::FloorItemFlow, native, || purpose.flow(viewable), || format!("\"{purpose:?} viewable={viewable}\""))
+pub(crate) fn floor_item_flow(purpose: floor_items::Purpose, viewable: bool, native: impl FnOnce() -> floor_items::Flow) -> floor_items::Flow {
+    decide_with_native(Entry::FloorItemFlow, native, || purpose.flow(viewable), || format!("\"{purpose:?} viewable={viewable}\""))
 }
 
 pub(crate) fn exploration_leash(input: navigation::ExplorationLeash, native: i32) -> i32 {
     decide(Entry::ExplorationLeash, native, || input.distance(), || format!("\"{input:?}\""))
 }
 
-pub(crate) fn route_leash(input: navigation::RouteLeash, native: bool) -> bool {
-    decide(Entry::RouteLeash, native, || input.applies(), || format!("\"{input:?}\""))
+pub(crate) fn route_leash(input: navigation::RouteLeash, native: impl FnOnce() -> bool) -> bool {
+    decide_with_native(Entry::RouteLeash, native, || input.applies(), || format!("\"{input:?}\""))
 }
 
 pub(crate) fn stair_prep_order(native: stair_prep::PrepOrder) -> stair_prep::PrepOrder {
@@ -2218,16 +2218,16 @@ pub(crate) fn stair_prep_rest(prep: stair_prep::Prep, native: permanent_buffs::R
     decide(Entry::StairPrepRest, native, || prep.rest(), || format!("\"{prep:?}\""))
 }
 
-pub(crate) fn monster_aim_check(input: monster_aim::Check, native: bool) -> bool {
-    decide(Entry::MonsterAimCheck, native, || input.allowed(), || format!("\"{input:?}\""))
+pub(crate) fn monster_aim_check(input: monster_aim::Check, native: impl FnOnce() -> bool) -> bool {
+    decide_with_native(Entry::MonsterAimCheck, native, || input.allowed(), || format!("\"{input:?}\""))
 }
 
-pub(crate) fn monster_aim_sources(native: monster_aim::Sources) -> monster_aim::Sources {
-    decide(Entry::MonsterAimSources, native, monster_aim::sources, || "null".into())
+pub(crate) fn monster_aim_sources(native: impl FnOnce() -> monster_aim::Sources) -> monster_aim::Sources {
+    decide_with_native(Entry::MonsterAimSources, native, monster_aim::sources, || "null".into())
 }
 
-pub(crate) fn monster_aim_offsets(native: monster_aim::Offsets) -> monster_aim::Offsets {
-    decide(Entry::MonsterAimOffsets, native, monster_aim::offsets, || "null".into())
+pub(crate) fn monster_aim_offsets(native: impl FnOnce() -> monster_aim::Offsets) -> monster_aim::Offsets {
+    decide_with_native(Entry::MonsterAimOffsets, native, monster_aim::offsets, || "null".into())
 }
 
 pub(crate) fn monster_dig_check(input: monster_dig::Check, native: bool) -> bool {
@@ -2282,16 +2282,16 @@ pub(crate) fn terrain_flow_plan(route: terrain_flow::Route, nearness: i32, viewa
     decide(Entry::TerrainFlowPlan, native, || route.plan(nearness, viewable), || format!("\"{route:?} {nearness} {viewable}\""))
 }
 
-pub(crate) fn recovery_flow_check(input: recovery_flow::Check, native: bool) -> bool {
-    decide(Entry::RecoveryFlowCheck, native, || input.allowed(), || format!("\"{input:?}\""))
+pub(crate) fn recovery_flow_check(input: recovery_flow::Check, native: impl FnOnce() -> bool) -> bool {
+    decide_with_native(Entry::RecoveryFlowCheck, native, || input.allowed(), || format!("\"{input:?}\""))
 }
 
-pub(crate) fn recovery_flow_shapes(native: recovery_flow::Shapes) -> recovery_flow::Shapes {
-    decide(Entry::RecoveryFlowShapes, native, recovery_flow::shapes, || "null".into())
+pub(crate) fn recovery_flow_shapes(native: impl FnOnce() -> recovery_flow::Shapes) -> recovery_flow::Shapes {
+    decide_with_native(Entry::RecoveryFlowShapes, native, recovery_flow::shapes, || "null".into())
 }
 
-pub(crate) fn recovery_flow_radius(native: i32) -> i32 {
-    decide(Entry::RecoveryFlowRadius, native, || recovery_flow::SCAN_RADIUS, || "null".into())
+pub(crate) fn recovery_flow_radius(native: impl FnOnce() -> i32) -> i32 {
+    decide_with_native(Entry::RecoveryFlowRadius, native, || recovery_flow::SCAN_RADIUS, || "null".into())
 }
 
 pub(crate) fn secret_door_check(input: secret_door_flow::Check, native: bool) -> bool {
@@ -2310,8 +2310,8 @@ pub(crate) fn secret_door_count(count: u8, native: u8) -> u8 {
     decide(Entry::SecretDoorCount, native, || secret_door_flow::next_search_count(count), || count.to_string())
 }
 
-pub(crate) fn rest_safety_check(input: rest_safety::Check, native: bool) -> bool {
-    decide(Entry::RestSafetyCheck, native, || input.allowed(), || format!("\"{input:?}\""))
+pub(crate) fn rest_safety_check(input: rest_safety::Check, native: impl FnOnce() -> bool) -> bool {
+    decide_with_native(Entry::RestSafetyCheck, native, || input.allowed(), || format!("\"{input:?}\""))
 }
 
 pub(crate) fn twitchy_methods(native: twitchy::Methods) -> twitchy::Methods {
@@ -2330,20 +2330,20 @@ pub(crate) fn twitchy_move(direction: i32, afraid: bool, boxed: bool, native: tw
     decide(Entry::TwitchyMove, native, || twitchy::movement(direction, afraid, boxed), || format!("{{\"direction\":{direction},\"afraid\":{afraid},\"boxed\":{boxed}}}"))
 }
 
-pub(crate) fn glyph_flow_check(input: glyph_flow::Check, native: bool) -> bool {
-    decide(Entry::GlyphFlowCheck, native, || input.applies(), || format!("\"{input:?}\""))
+pub(crate) fn glyph_flow_check(input: glyph_flow::Check, native: impl FnOnce() -> bool) -> bool {
+    decide_with_native(Entry::GlyphFlowCheck, native, || input.applies(), || format!("\"{input:?}\""))
 }
 
-pub(crate) fn glyph_center(input: glyph_flow::Center, native: i32) -> i32 {
-    decide(Entry::GlyphCenter, native, || input.value(), || format!("\"{input:?}\""))
+pub(crate) fn glyph_center(input: glyph_flow::Center, native: impl FnOnce() -> i32) -> i32 {
+    decide_with_native(Entry::GlyphCenter, native, || input.value(), || format!("\"{input:?}\""))
 }
 
-pub(crate) fn glyph_rim(cost: i32, native: i32) -> i32 {
-    decide(Entry::GlyphRim, native, || glyph_flow::rim_value(cost), || cost.to_string())
+pub(crate) fn glyph_rim(cost: i32, native: impl FnOnce() -> i32) -> i32 {
+    decide_with_native(Entry::GlyphRim, native, || glyph_flow::rim_value(cost), || cost.to_string())
 }
 
-pub(crate) fn glyph_methods(native: glyph_flow::Methods) -> glyph_flow::Methods {
-    decide(Entry::GlyphMethods, native, glyph_flow::methods, || "null".into())
+pub(crate) fn glyph_methods(native: impl FnOnce() -> glyph_flow::Methods) -> glyph_flow::Methods {
+    decide_with_native(Entry::GlyphMethods, native, glyph_flow::methods, || "null".into())
 }
 
 pub(crate) fn local_direction(input: local_navigation::DirectionInput, native: local_navigation::Directions) -> local_navigation::Directions {
@@ -2354,20 +2354,20 @@ pub(crate) fn local_shop_entry(x: i32, y: i32, player_x: i32, player_y: i32, nat
     decide(Entry::LocalShopEntry, native, || local_navigation::shop_entry(x, y, player_x, player_y), || format!("{{\"x\":{x},\"y\":{y},\"player_x\":{player_x},\"player_y\":{player_y}}}"))
 }
 
-pub(crate) fn monster_pursuit_check(input: monster_pursuit::Check, native: bool) -> bool {
-    decide(Entry::MonsterPursuitCheck, native, || input.allowed(), || format!("\"{input:?}\""))
+pub(crate) fn monster_pursuit_check(input: monster_pursuit::Check, native: impl FnOnce() -> bool) -> bool {
+    decide_with_native(Entry::MonsterPursuitCheck, native, || input.allowed(), || format!("\"{input:?}\""))
 }
 
-pub(crate) fn monster_pursuit_stair(best: i32, distance: i32, native: bool) -> bool {
-    decide(Entry::MonsterPursuitStair, native, || monster_pursuit::closer_stair(best, distance), || format!("{{\"best\":{best},\"distance\":{distance}}}"))
+pub(crate) fn monster_pursuit_stair(best: i32, distance: i32, native: impl FnOnce() -> bool) -> bool {
+    decide_with_native(Entry::MonsterPursuitStair, native, || monster_pursuit::closer_stair(best, distance), || format!("{{\"best\":{best},\"distance\":{distance}}}"))
 }
 
-pub(crate) fn monster_pursuit_hall_check(input: monster_pursuit::HallCheck, native: bool) -> bool {
-    decide(Entry::MonsterPursuitHallCheck, native, || input.applies(), || format!("\"{input:?}\""))
+pub(crate) fn monster_pursuit_hall_check(input: monster_pursuit::HallCheck, native: impl FnOnce() -> bool) -> bool {
+    decide_with_native(Entry::MonsterPursuitHallCheck, native, || input.applies(), || format!("\"{input:?}\""))
 }
 
-pub(crate) fn monster_pursuit_hall_step(state: monster_pursuit::HallState, step: monster_pursuit::HallStep, native: monster_pursuit::HallState) -> monster_pursuit::HallState {
-    decide(Entry::MonsterPursuitHallStep, native, || state.next(step), || format!("\"{state:?} {step:?}\""))
+pub(crate) fn monster_pursuit_hall_step(state: monster_pursuit::HallState, step: monster_pursuit::HallStep, native: impl FnOnce() -> monster_pursuit::HallState) -> monster_pursuit::HallState {
+    decide_with_native(Entry::MonsterPursuitHallStep, native, || state.next(step), || format!("\"{state:?} {step:?}\""))
 }
 
 pub(crate) fn buff_order(native: permanent_buffs::BuffOrder) -> permanent_buffs::BuffOrder {
@@ -2822,8 +2822,8 @@ mod tests {
 }
 
 
-pub(crate) fn shoot_scoot_check(input: shoot_scoot::Check, native: bool) -> bool {
-    decide(Entry::ShootScootCheck, native, || input.allowed(), || format!("\"{input:?}\""))
+pub(crate) fn shoot_scoot_check(input: shoot_scoot::Check, native: impl FnOnce() -> bool) -> bool {
+    decide_with_native(Entry::ShootScootCheck, native, || input.allowed(), || format!("\"{input:?}\""))
 }
 
 
