@@ -328,6 +328,11 @@
         "file": "borg_flow_kill/borg_flow_kill_locate.rs",
         "fn": "borg_guess_race",
         "reason": "O7: the update phase reads the game (live reads happen in the update phase): monster tracking (borg-flow-kill.c's update functions)"
+      },
+      {
+        "file": "borg_init/borg_init_settings.rs",
+        "fn": "*",
+        "reason": "O7: set-up: reads the game's data and sets the game's options when the Borg starts, before it decides anything"
       }
     ],
     "engine_rng": [
