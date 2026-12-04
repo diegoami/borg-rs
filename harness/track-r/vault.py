@@ -495,13 +495,33 @@ def install_fixture(root):
     p.write_text(s)
 
 
-def instrument(build, output):
+def install_native_fallback_fixture(source):
+    module = source / "borg-rs/src/track_r/mod.rs"
+    code = module.read_text()
+    anchor = "    if mode == Mode::Full {\n        let value = candidate(input());"
+    if code.count(anchor) != 1:
+        raise ValueError(f"{module}: expected one full policy dispatch")
+    hook = '''    if mode == Mode::Full && matches!(entry, Entry::WallLike)
+        && std::env::var_os("BORG_TRACK_R_FORCE_NATIVE_CALLBACK").is_some()
+    {
+        return invoke_native(mode, entry, || {
+            eprintln!("Track R negative control reached the legacy body");
+            native()
+        });
+    }
+'''
+    module.write_text(code.replace(anchor, hook + anchor))
+
+
+def instrument(build, output, *, native_fallback=False):
     # Run after the ordinary lanes. Keep their original identities and retain
     # the complete test-only diff and the rebuilt executable's identity here.
     output.mkdir()
     if git(build.source, "status", "--porcelain"):
         raise ValueError(f"{build.source}: expected a clean vanilla stage")
     install_fixture(build.source)
+    if native_fallback:
+        install_native_fallback_fixture(build.source)
     patch = git(build.source, "diff", "--binary", "HEAD")
     (output / "fixture.patch").write_text(patch + "\n")
     (output / "baseline.json").write_text(json.dumps(build.build_id, indent=2) + "\n")
@@ -576,6 +596,28 @@ def run_fixture(build, output, mode, turns, flags, *options, save_root=None, twi
     return json.loads((output / "summary.json").read_text())
 
 
+def reject_native_callback(build, directory):
+    env = {
+        "PATH": os.environ["PATH"], "BORG_IMPL": "rust", "BORG_SHADOW": "full",
+        "BORG_TRACK_R_FORCE_NATIVE_CALLBACK": "1", "RUN_TIMEOUT_SECONDS": "120",
+        "BORGH_DATA_ROOT": str(build.source / "angband/lib"),
+    }
+    run = subprocess.run(
+        [build.source / "harness/run.sh", directory, "602", "0", "0", "22000", "menu,key-limit=4500",
+         "--", "-exact-turns"], env=env, check=False,
+    )
+    process = json.loads((directory / "process.json").read_text())
+    stderr = (directory / "stderr.log").read_bytes()
+    expected = b"Track R full route rejected legacy policy callback: wall_like"
+    if (run.returncode != 1 or process["exit_code"] != 2
+            or process["executable_sha256_before"] != build.build_id["binary_sha256"]
+            or process["executable_sha256_after"] != build.build_id["binary_sha256"]
+            or stderr.count(expected) != 1 or b"Track R negative control reached the legacy body" in stderr
+            or (directory / "track-r.json").exists()):
+        raise ValueError(f"{directory}: full route failed to reject the injected legacy callback")
+    print(expected.decode(), flush=True)
+
+
 def vault_control(builds, output, diff):
     profiles = compare_attack_profiles(builds["native"].source, builds["check"].source)
     (output / "attack-profiles.json").write_text(json.dumps({
@@ -586,8 +628,10 @@ def vault_control(builds, output, diff):
     print(f"Fixed attack profiles match the staged donor: {profiles}", flush=True)
 
     native = instrument(builds["native"], output / "donor-build")
-    candidate = instrument(builds["check"], output / "candidate-build")
-    builds = {"native": native, "check": candidate, "switch": candidate}
+    candidate = instrument(builds["check"], output / "candidate-build", native_fallback="full" in ARMS)
+    builds = {arm: native if arm == "native" else candidate for arm in ARMS}
+    if "full" in ARMS:
+        reject_native_callback(candidate, output / "reject-native-callback")
     origin = output / "origin"
     start = run_fixture(native, origin, "off", 1000, "menu,living-save", "-make-fixture", "65")
     if start["stop_reason"] != "fixture" or start["dead"] or start["depth"] != 65:

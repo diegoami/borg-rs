@@ -167,10 +167,11 @@ report = {
     }
 }
 read_totals = Counter()
+modes = ('check', 'switch', 'full') if os.environ.get('TRACK_R_FULL_REPLAY') == '1' else ('check', 'switch')
 for case in ('fresh', 'saved'):
     native, native_reads, directory, deltas = replay(sources['donor'], 'native', 'off', case)
     trials_by_mode = {}
-    for mode in ('check', 'switch'):
+    for mode in modes:
         actual, actual_reads, current, _ = replay(sources['candidate'], mode, mode, case)
         trials_by_mode[mode] = trial_counts(current)
         for index, (before, after) in enumerate(zip(native, actual)):
@@ -184,7 +185,7 @@ for case in ('fresh', 'saved'):
         for stream in ('keys.log', 'state.log', 'messages.log'):
             if (directory / stream).read_bytes() != (current / stream).read_bytes():
                 raise ValueError(f'{case}/{mode} differing {stream}')
-    if trials_by_mode['check'] != trials_by_mode['switch']:
+    if any(trials != trials_by_mode['check'] for trials in trials_by_mode.values()):
         raise ValueError(f'{case}: different wear or trade trial counts between modes')
     for required in ('depth_transitions', 'monsters_decreased_on_same_depth', 'objects_decreased_on_same_depth'):
         if not deltas[required]:

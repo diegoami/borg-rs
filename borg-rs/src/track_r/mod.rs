@@ -119,6 +119,7 @@ enum Mode {
     Off,
     Check,
     Switch,
+    Full,
 }
 
 impl Mode {
@@ -129,8 +130,9 @@ impl Mode {
             Some(mode) if mode == "off" => Self::Off,
             Some(mode) if mode == "check" => Self::Check,
             Some(mode) if mode == "switch" => Self::Switch,
+            Some(mode) if mode == "full" => Self::Full,
             Some(mode) => {
-                eprintln!("borg: invalid BORG_SHADOW {mode:?}; expected off, check, or switch");
+                eprintln!("borg: invalid BORG_SHADOW {mode:?}; expected off, check, switch, or full");
                 std::process::exit(2);
             }
         })
@@ -141,6 +143,7 @@ impl Mode {
             Self::Off => "off",
             Self::Check => "check",
             Self::Switch => "switch",
+            Self::Full => "full",
         }
     }
 }
@@ -1264,6 +1267,14 @@ fn decide_with_native<T: PartialEq + Display>(
     decide_observed(entry, || (), native, |()| candidate(), |()| input_json())
 }
 
+fn invoke_native<T>(mode: Mode, entry: Entry, native: impl FnOnce() -> T) -> T {
+    if mode == Mode::Full {
+        eprintln!("Track R full route rejected legacy policy callback: {}", entry.name());
+        std::process::exit(2);
+    }
+    native()
+}
+
 // Some decisions gather a typed snapshot only when the typed route is used.
 // Keep the donor evaluation before that extra observation in diagnostic modes.
 fn decide_observed<I: Copy, T: PartialEq + Display>(
@@ -1273,8 +1284,13 @@ fn decide_observed<I: Copy, T: PartialEq + Display>(
     candidate: impl FnOnce(I) -> T,
     input_json: impl FnOnce(I) -> String,
 ) -> T {
-    let native = native();
     let mode = Mode::selected();
+    if mode == Mode::Full {
+        let value = candidate(input());
+        AUDITS.lock().unwrap()[entry as usize].calls += 1;
+        return value;
+    }
+    let native = invoke_native(mode, entry, native);
     if mode == Mode::Off {
         return native;
     }
@@ -2756,7 +2772,7 @@ pub(crate) fn write_receipt(summary: Option<&Path>) -> io::Result<()> {
     writeln!(
         file,
         "{{\"schema\":\"borg-rs/track-r@2\",\"mode\":\"{}\",\"entries\":{{",
-        mode.label()
+        mode.label(),
     )?;
     for (index, entry) in ENTRIES.iter().enumerate() {
         if index != 0 {
@@ -2765,7 +2781,11 @@ pub(crate) fn write_receipt(summary: Option<&Path>) -> io::Result<()> {
         write!(file, "\"{}\":", entry.name())?;
         audits[*entry as usize].write(&mut file)?;
     }
-    writeln!(file, "}}}}")?;
+    if mode == Mode::Full {
+        writeln!(file, "}},\"legacy_policy_callbacks\":0}}")?;
+    } else {
+        writeln!(file, "}}}}")?;
+    }
 
     let path = summary.with_file_name("track-r-effects.jsonl");
     let mut trace = BufWriter::new(OpenOptions::new().write(true).create_new(true).open(path)?);
