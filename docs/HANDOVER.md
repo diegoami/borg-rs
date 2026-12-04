@@ -1,4 +1,6 @@
-# Handover
+# Historical M4 handover
+
+These continuation instructions describe the M4 worktree. Start current work with the [developer guide](DEVELOPMENT.md).
 
 Local continuation: read `docs/LOCAL-SESSION-HANDOVER.md` first. It records
 the owner's revised correction policy, transferred WIP and exact next checks.

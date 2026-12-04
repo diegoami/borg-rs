@@ -1,4 +1,6 @@
-# Guide for reviewers
+# Historical M4 and M5 reviewer guide
+
+The review instructions and verdicts below apply to the pinned M4 and M5 sources. For current checkpoints see the [developer guide](DEVELOPMENT.md).
 
 Completed request: **focused M5 cutover review**, coordinated on
 [borg-rs#2](https://github.com/diegoami/borg-rs/issues/2), at frozen source
