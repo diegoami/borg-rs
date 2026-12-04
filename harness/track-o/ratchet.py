@@ -95,14 +95,40 @@ class Function:
     start: int
     end: int
     signature: str
+    owner: str = None
+
+    @property
+    def qualified(self):
+        """The name qualified by the type of its `impl` block (`Kit::notice`)."""
+        return f"{self.owner}::{self.name}" if self.owner else self.name
 
 
 FN = re.compile(r"\bfn\s+([A-Za-z_]\w*)")
+IMPL = re.compile(r"\bimpl\b(?:\s*<[^>{]*>)?\s+(?:[\w:]+(?:<[^>{]*>)?\s+for\s+)?([\w:]+)")
+
+
+def impl_blocks(code):
+    """(start, end, type) of every `impl` block's body."""
+    spans = []
+    for m in IMPL.finditer(code):
+        k = code.find("{", m.end())
+        if k < 0:
+            continue
+        depth, j = 0, k
+        while j < len(code):
+            depth += {"{": 1, "}": -1}.get(code[j], 0)
+            if depth == 0:
+                break
+            j += 1
+        spans.append((k, j, m.group(1).split("::")[-1]))
+    return spans
 
 
 def functions(code):
-    """Every `fn` item with a body: its name, body span and signature."""
+    """Every `fn` item with a body: its name, body span, signature and the
+    type of the `impl` block it is defined in (innermost)."""
     found = []
+    impls = impl_blocks(code)
     for m in FN.finditer(code):
         depth, j = 0, m.end()
         while j < len(code):
@@ -130,7 +156,8 @@ def functions(code):
                 if level == 0:
                     break
             k += 1
-        found.append(Function(m.group(1), j, k + 1, signature))
+        owner = [t for (a, b, t) in impls if a < m.start() < b]
+        found.append(Function(m.group(1), j, k + 1, signature, owner[-1] if owner else None))
     return found
 
 
@@ -142,7 +169,7 @@ def enclosing(funcs, pos):
         item_start = f.start - len(f.signature)
         if item_start <= pos < f.end and (best is None or item_start > best.start - len(best.signature)):
             best = f
-    return best.name if best else None
+    return best
 
 
 def is_definition(code, pos):
@@ -269,6 +296,7 @@ def measure(root, exceptions=None, names=None):
     counts = {name: 0 for name in names}
     detail = {name: Counter() for name in names}
     excepted = {name: Counter() for name in names}
+    seen = {}
     for path in sources(root):
         rel = path.relative_to(root).as_posix()
         code = blank(path.read_text())
@@ -282,15 +310,37 @@ def measure(root, exceptions=None, names=None):
                 if rules:
                     funcs = funcs if funcs is not None else functions(code)
                     # A signature measure names its own function.
-                    own = FN.match(code, pos)
-                    fn = own.group(1) if own else enclosing(funcs, pos)
-                    if any(rule["file"] == rel and fn is not None and fnmatchcase(fn, rule["fn"])
-                           or rule["file"] == rel and rule["fn"] == "*" for rule in rules):
+                    fn = enclosing(funcs, pos)
+                    matched = [rule for rule in rules if rule["file"] == rel and rule_matches(rule["fn"], fn)]
+                    if matched:
+                        for rule in matched:
+                            if not any(c in rule["fn"] for c in "*?[") and "::" not in rule["fn"]:
+                                seen.setdefault((name, rel, rule["fn"]), set()).add(fn.qualified)
                         excepted[name][rel] += 1
                         continue
                 counts[name] += 1
                 detail[name][rel] += 1
+    # A rule naming one function by its bare name must name one function:
+    # where two impl blocks of the file define a method of that name and
+    # both are counted, the rule says which (`Type::name`).
+    for (name, rel, fn), quals in sorted(seen.items()):
+        if len(quals) > 1:
+            raise ValueError(f"exception {name}: {rel}::{fn} names {len(quals)} functions "
+                             f"({', '.join(sorted(quals))}); qualify it with its impl type")
     return counts, detail, excepted
+
+
+def rule_matches(pattern, fn):
+    """Whether an exception's function pattern names `fn`: the whole file
+    (`*`), its qualified name (`Kit::notice`, `Kit::*`), or its bare name
+    (`notice`, `dungeon_*`)."""
+    if pattern == "*":
+        return True
+    if fn is None:
+        return False
+    if "::" in pattern:
+        return fnmatchcase(fn.qualified, pattern)
+    return fnmatchcase(fn.name, pattern)
 
 
 def load_baseline(path):

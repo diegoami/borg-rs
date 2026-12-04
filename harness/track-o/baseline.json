@@ -135,7 +135,7 @@
       {
         "file": "borg_think.rs",
         "fn": "borg_check_save",
-        "reason": "O7: an engine action the donor takes directly (not keys the executor queues), not a read: saves and quits after a death"
+        "reason": "O7: an engine action the donor takes directly (not keys the executor queues): saves and quits after a death; on the autosave path it also reads the save file's name (savefile), a read the donor made at the same point, with no effect"
       },
       {
         "file": "borg_messages_react.rs",
@@ -273,12 +273,22 @@
       },
       {
         "file": "borg_trait.rs",
-        "fn": "notice",
+        "fn": "Kit::notice",
         "reason": "O4: the trial machinery: computes a candidate loadout's traits and power (writing the preparedness buffer, the readiness flag and the spell states, as the donor's notice and power did) or ends a sequence of trials"
       },
       {
         "file": "borg_trait.rs",
-        "fn": "power",
+        "fn": "Trials::notice",
+        "reason": "O4: the trial machinery: computes a candidate loadout's traits and power (writing the preparedness buffer, the readiness flag and the spell states, as the donor's notice and power did) or ends a sequence of trials"
+      },
+      {
+        "file": "borg_trait.rs",
+        "fn": "Kit::power",
+        "reason": "O4: the trial machinery: computes a candidate loadout's traits and power (writing the preparedness buffer, the readiness flag and the spell states, as the donor's notice and power did) or ends a sequence of trials"
+      },
+      {
+        "file": "borg_trait.rs",
+        "fn": "Trials::power",
         "reason": "O4: the trial machinery: computes a candidate loadout's traits and power (writing the preparedness buffer, the readiness flag and the spell states, as the donor's notice and power did) or ends a sequence of trials"
       },
       {
