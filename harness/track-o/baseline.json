@@ -502,6 +502,11 @@
         "file": "test_state.rs",
         "fn": "light_a_torch",
         "reason": "O9: test only: wields a torch on a test state"
+      },
+      {
+        "file": "borg_fight_attack/borg_fight_attack_spell.rs",
+        "fn": "borg_attack_aux_spell_bolt_reserve_score",
+        "reason": "O3: scores with the mana raised on the live state and restores it, as the donor did (the spell checks read the live trait)"
       }
     ],
     "keypress": [
