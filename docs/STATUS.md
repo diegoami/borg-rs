@@ -1,8 +1,6 @@
-# borg-rs status
+# borg-rs status and milestone history
 
-The [README track overview](../README.md#development-and-parity-tracks)
-maps the patched C milestones, vanilla Angband references and Borg family
-variants to their source and validation records.
+For the patched C, vanilla, Borg family and Track R checkpoints, see the [developer guide](DEVELOPMENT.md#development-and-parity-tracks). The entries below record decisions and test results at their respective milestones.
 
 Owner-directed town/trip integration (2026-11-15): the experimental feature
 is integrated with accepted M13 and the current recording/cemetery
@@ -11,7 +9,7 @@ munchkin/lunal modes; the older mode-off update below is historical. See
 [TOWN-MAIN-INTEGRATION](TOWN-MAIN-INTEGRATION.md) for scope, ABI compatibility,
 validation and the unchanged M12-pinned Zoo experiment.
 
-## Current direction: a Borg family after impact v10
+## Impact v10 direction: a Borg family after impact v10
 
 Starting from the owner-accepted `4.2.6-impact-v10` snapshot, borg-rs diverges
 from better-borg-c and develops a family of Borgs rather than automatically

@@ -11,21 +11,33 @@ The upstream C Borg smoke corpus is indexed by the full Angband commit.
 The first reference is [`4.2.6-297-gc14fa18b0`](angband/c14fa18b0c94c29904ce834f243a5d2af1152935).
 The [vanilla parity guide](../../docs/ANGBAND-REFERENCE.md) describes the gate.
 
-## The standing suite oracles
+## Stored suite oracles
 
-These are the corpora that `harness/diff` compares a suite run against.
+The seven stored suite corpora come from the v13R C build. Each directory's
+`manifest` records the binary and input hashes. Use the suite definition and
+build from the matching revision for a historical comparison. For a comparison
+on the current checkout, build both roles and run the same suite as shown in
+the [developer guide](../../docs/DEVELOPMENT.md#build-and-test-a-change).
 
-| dir | suite | C build that made it | notes |
-|---|---|---|---|
-| `smoke` | `harness/suites/smoke` | the v12R C build (see below) | 3 runs |
-| `full` | `harness/suites/full` | the v12R C build | 45 runs |
-| `classes` | `harness/suites/classes` | the v12R C build | 16 runs |
-| `config` | `harness/suites/config` | the v12R C build | 7 runs |
-| `config-six` | `harness/suites/config-six` | the v12R C build | the six review runs of `config`, without the 1,000,000-turn case |
-| `options` | `harness/suites/options` | the v12R C build | 25 runs |
-| `deep` | `harness/suites/deep` | the v12R C build | 9 runs of 1,000,000 turns |
+| Corpus | Recorded runs |
+| --- | ---: |
+| smoke | 3 |
+| full | 45 |
+| classes | 16 |
+| config | 7 |
+| config-six | 6 |
+| options | 25 |
+| deep | 9 |
 
-Each of the five refreshed dirs holds, per run, `keys.log.xz`,
+The seven corpora include overlapping config cases. The
+[v13R receipt](../../docs/validation/2026-11-14-c-v13r/README.md) records
+the comparisons and digests. The later [v16R receipt](../../docs/validation/2026-11-29-c-v16r/README.md)
+compares fresh C and Rust runs, including the revised 24-case options suite.
+
+## Refresh history
+
+The first v12R refresh covered `smoke`, `full`, `classes`, `config` and
+`config-six`. Each directory holds, per run, `keys.log.xz`,
 `messages.log.xz`, `state.log.xz`, `summary.json` and `config.txt`, and at
 the top the manifest of the C suite run that made it, `timing.txt` and the
 `DONE` marker.
@@ -84,8 +96,8 @@ class-list change, so `deep-7-ranger` births a Warrior and
 [docs/validation/2026-11-14-c-v13r](../../docs/validation/2026-11-14-c-v13r/README.md))
 changes the C Borg sources, so the corpus was re-made again from the v13R
 C build with the same method and the same result - **111/111** in all
-three columns. Against the munchkin-off corpus, 104 of the 111 runs are
-byte-identical (the v13 branches never fire there); the 7 that changed
+three columns. Against the munchkin-off corpus, 103 of the 111 runs are
+byte-identical (the v13 branches never fire there); the 8 that changed
 are listed in that receipt.
 
 ## The frozen investigation corpora
@@ -101,13 +113,7 @@ of their time.
 `-glyph-295`), and `better-borg-c/m2-2675d198e4c3fcb1c69ee63ef25a2b6ac27ab96f`
 (the milestone 2 corpus).
 
-All seven standing suite oracles are now the v12R C build, made with the
-two-pass method; none is left on the old engine.
-
-## Using an oracle
-
-    BORG_IMPL=rust harness/suite.sh full
-    harness/diff --suite full --expect-impl rust harness/out/rust/full harness/reference/full
+## Reading a comparison
 
 A reference dir with no build identity in its manifest is compared by
 content only. A reference that keeps the manifest of the C suite run that

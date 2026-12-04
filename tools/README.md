@@ -2,10 +2,17 @@
 
 The current connected workflow is documented in [the Rust toolkit guide](../docs/REPLAY-TOOLKIT.md),
 with [executed qualification and remaining gaps](../docs/TOOLKIT-IMPLEMENTATION.md).
-The notes below preserve earlier implementation/review provenance; their former
-first-death collector stop rule and fixed/hashed birth defaults are historical.
+The notes below preserve earlier implementation/review provenance; see the guide for player commands and defaults.
 Current collection continues after every exported death/ordinary limit and uses
 native seeded random menus. Historical engines/movies are not refreshed.
+
+The Rust toolkit adapts the C toolkit at
+`a4084032485a7c7f29153d0b37ce63dede3e4d5a`, with its guide/handoff at the
+separate documentation commit `a9fb21bc006f71b639ae38b3032583271411581e`.
+It keeps borg-rs's gameplay, issue ownership and historical evidence. See the
+[implementation checkpoint](../docs/TOOLKIT-IMPLEMENTATION.md) for executed checks,
+failed attempts, exact pins and remaining qualifications. Imported source and
+licensing are recorded in [IMPORTED.json](IMPORTED.json).
 
 Workflow source: diegoami/better-borg-c, committed record/replay feature
 08a5cd019 (already merged in donor PR147). IMPORTED.json pins full donor
@@ -23,7 +30,7 @@ in both the waiting launcher and game process until they exit.
 No tests open or modify owner saves.
 
 Headless records live under BORG_PLAY_DATA_DIR/recordings (default
-.angband-rust/recordings). Each bundle freezes the executable, runtime data,
+the sibling player-cemetery/recordings). Each bundle freezes the executable, runtime data,
 runner/supervisor/config, seed/budgets and original save. Loaded games keep
 their native engine RNG; a new process starts fresh Borg memory. Seeded
 headless calendar context is pinned to the epoch by the existing harness.
@@ -154,14 +161,14 @@ and are excluded from automatic death-dossier registration and owner-review
 marks. They do not add independent lives to the original death cohort.
 
 Headless --timeout aliases --wall-seconds, and --death-issue links an exported
-case. Rust keeps its own defaults (seed42, optional100k-turn budget) and extra
+case. Rust keeps its own defaults (random uint32 birth seed, default 100000 additional world turns) and extra
 race/class/new/key/checkpoint controls. Rust additionally supports --stall-timeout
 (default off for the named launcher,30seconds in the collector), alongside
 independent world-turn/key/wall limits. These launchers are not fully identical
 argument sets. Donor death-issue defaults are not copied across repos.
 
 Both launchers export each confirmed natural terminal death after the session
-completes. The registry defaults to docs/deaths; BORG_DEATH_RECORDS_DIR overrides
+completes. The registry defaults to the deaths/ subdirectory of the play data directory; BORG_DEATH_RECORDS_DIR overrides
 it for private/testing profiles. Registry allocation is locked and dossier
 publication uses a staged directory; original identity and evidence are not
 replaced by later builds. Caps, failures and retirement do not become deaths.
@@ -257,21 +264,15 @@ game.
 ```
 
 The collector freezes the committed Rust `--ref` (default HEAD), prospective
-seeds/race/class choices and all budgets before building/running. Defaults:
+seeds, birth policy and all budgets before building/running. Defaults:
 3games, random first uint32 seed/consecutive subsequent seeds, varied race/class,
 200000world turns,120wall seconds and30seconds without observed world-turn
 advance per game. Rust adds independent --keys (default50000) and checkpoint
 interval controls. --seeds excludes --games/--seed; limits/seeds are never
-expanded after results. --birth fixed selects Human Warrior. With random birth,
-Rust freezes SHA-256-derived race/class choices before play and uses ordinary
-explicit native menus/point buy. The C donor uses native random menu keys;
-identical seeds do not assert identical cross-project choices/RNG trajectories.
-Neither selector changes or supplies decisions to a playing Borg.
+expanded after results. --birth fixed selects Human Warrior. Random birth uses the engine’s seeded race and class menus.
 
 The pinned source snapshot/data and its own Rust recording build are prepared
-in ignored primary build/death-workflow caches. --build can reuse an ordinary
-Rust harness directory only when source hash/binary/implementation/features
-match the committed pin. Game inputs come from the pinned snapshot, not edited
+in ignored primary build/death-workflow caches. --build selects a complete compatible toolkit cache containing prepared.json. Game inputs come from the pinned snapshot, not edited
 working-tree data. Current observation runners and their exact source files are frozen separately,
 fingerprinted and checked across games. An immutable plan.json and its hash bind
 the prospective contract; each game recording retains that contract and a tool-
@@ -280,15 +281,14 @@ configuration, source/archive hashes and logs stay available; incomplete builds
 are retained for inspection rather than silently retried or treated as valid.
 
 Each game uses a new private profile, with cheat death/live and winner respawn
-off and death evidence on. Collection stops at the first confirmed natural
-death, operational failure or exhaustion of the prospective games. A world-turn
+off and death evidence on. Collection continues after each exported death or ordinary limit until the seed list is exhausted. An operational or export error ends the collection. A world-turn
 cap, key cap, stall, timeout, crash or unexpected Borg stop retains its own label;
 none is relabeled a death/survivor. A death gets an ordinary unassessed dossier;
 failed capture/export retains the death/failure evidence and does not start
 another game. The collector is a selected-death search, not a mortality cohort.
 A cap can overshoot at the next observable native key boundary.
 
---stall-timeout watches complete flushed key-log world turns, independently of
+--stall-timeout watches the world turn in flushed native frames (or the key log on older builds), independently of
 wall time and output activity; zero-clock cycling cannot reset it. Trace buffering
 means it observes key boundaries, not every internal tick. The supervisor sends
 signals only to its own child and retains process/checkpoint failure receipts.
@@ -379,3 +379,25 @@ requires overall picture, timeline, brainstorm/candidate fit and next evidence;
 observational review can be complete while exact private gates/rescue remain
 provisional. Detailed D0005 assessment and follow-up are in its dossier and
 [focused investigation #4](https://github.com/diegoami/borg-rs/issues/4).
+
+## Format evolution and verification scope
+
+The target retains `borg-rs-headless-recording@1` and
+`borg-rs-gui-recording@1`; these are distinct from the C donor's
+`borg-recording@1`, which is rejected as a Rust recording. The compatible
+`toolkit: borg-rs-toolkit-overlay@1` headless extension declares the native movie
+channel, terminal/clock/file/action/combat streams, native footer and frozen
+observer sources. Unknown toolkit versions are rejected. All new extension files
+are required, hash checked, and compared during full replay; compressed and raw
+movies must agree losslessly. Frozen build identity, runtime input binding and
+original save identity are checked separately. GUI channel availability is
+recorded and existing original channels remain strict.
+
+Earlier Rust verifiers do not qualify the new optional channels. Their receipts
+remain historical; current cache acceptance requires the current verifier hash
+and unchanged recording-manifest hash, forcing fresh qualification for this
+workflow. No original movie is rewritten or automatically upgraded. A legacy
+movie can still be watched with its declared missing fields; a separate helper
+may add only named observations after every old field/channel/save matches.
+Legacy arbitrary takeover without an original selected-save anchor is refused.
+Missing frozen legacy source or raw evidence remains a reproducibility blocker.
