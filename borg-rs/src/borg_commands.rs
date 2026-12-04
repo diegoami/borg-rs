@@ -223,7 +223,7 @@ fn borg_cmd_start(st: &mut BorgState) {
     // Make sure the important game options are set correctly
     crate::borg_init::borg_reinit_options(st);
 
-    crate::borg_item_wear::borg_clear_best(st);
+    st.borg.goal.clear_best();
 
     // Activate
     st.borg.status.active = true;
@@ -315,7 +315,7 @@ fn borg_cmd_step(st: &mut BorgState) {
     // Make sure the important game options are set correctly
     crate::borg_init::borg_reinit_options(st);
 
-    crate::borg_item_wear::borg_clear_best(st);
+    st.borg.goal.clear_best();
 
     // Activate
     st.borg.status.active = true;

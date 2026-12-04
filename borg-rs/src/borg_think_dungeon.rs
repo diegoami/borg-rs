@@ -21,6 +21,7 @@
 //! live in `ThinkDungeonState`. C bugs kept are listed in
 //! `docs/c-bugs.md` (section 49).
 
+use crate::borg_goal::{Decision, GoalChange};
 use crate::borg::BorgTime;
 use crate::borg_caution::borg_caution;
 use crate::borg_danger::borg_danger;
@@ -170,27 +171,6 @@ fn nearest_up_stair(st: &BorgState, mut b_j: i32) -> i32 {
         b_j = j;
     }
     b_j
-}
-
-/// "Start leaving" and "Start fleeing", each with its note.
-fn start_leaving_fleeing(st: &mut BorgState, why: &str) {
-    /* Start leaving */
-    if !st.borg.goal.leaving {
-        /* Note */
-        borg_note(&st.log, &format!("# Leaving ({why})"));
-
-        /* Start leaving */
-        st.borg.goal.set_leaving(true);
-    }
-
-    /* Start fleeing */
-    if !st.borg.goal.fleeing {
-        /* Note */
-        borg_note(&st.log, &format!("# Fleeing ({why})"));
-
-        /* Start fleeing */
-        st.borg.goal.set_fleeing(true);
-    }
 }
 
 /// `borg_check_light()` when the last door detection is unset or at least
@@ -468,7 +448,7 @@ fn borg_check_bounciness(st: &mut BorgState) -> bool {
     }
 
     if st.borg.tr(BI_CDEPTH) != 0 && st.borg.antibounce_count >= 700 {
-        start_leaving_fleeing(st, "bouncing-borg");
+        st.borg.goal.start_leaving_fleeing(&st.log, "bouncing-borg");
     }
     false
 }
@@ -493,7 +473,7 @@ fn borg_check_breeders(st: &mut BorgState) -> bool {
             st.borg.goal.set_ignoring(true);
         }
 
-        start_leaving_fleeing(st, "no recall");
+        st.borg.goal.start_leaving_fleeing(&st.log, "no recall");
     }
 
     false
@@ -579,12 +559,12 @@ pub(crate) const DUNGEON_CHECKS: &[Check] = &[
     Check { name: "bounciness", run: Run::Plain(dungeon_bounciness) },
     Check { name: "breeders", run: Run::Plain(dungeon_breeders) },
     Check { name: "reset_avoidance", run: Run::Plain(dungeon_reset_avoidance) },
-    Check { name: "leash", run: Run::Plain(dungeon_leash) },
+    Check { name: "leash", run: Run::Decides(dungeon_leash) },
     Check { name: "notice", run: Run::Plain(dungeon_notice) },
     Check { name: "correct_depth", run: Run::Plain(dungeon_correct_depth) },
     Check { name: "light", run: Run::Draws(dungeon_light) },
     Check { name: "no_retreat_countdown", run: Run::Plain(dungeon_no_retreat_countdown) },
-    Check { name: "twitch_flee", run: Run::Plain(dungeon_twitch_flee) },
+    Check { name: "twitch_flee", run: Run::Decides(dungeon_twitch_flee) },
     Check { name: "continue_digging", run: Run::Draws(dungeon_continue_digging) },
     Check { name: "caution", run: Run::Draws(dungeon_caution) },
     Check { name: "bad_shape", run: Run::Draws(dungeon_bad_shape) },
@@ -744,7 +724,7 @@ fn dungeon_redraw(st: &mut BorgState, screen: &mut dyn crate::screen::Screen) ->
 fn dungeon_boredom(st: &mut BorgState) -> bool {
     /* Prevent clock overflow */
     if borg_timer(st, st.borg.time.level) >= 10000 {
-        start_leaving_fleeing(st, "boredom");
+        st.borg.goal.start_leaving_fleeing(&st.log, "boredom");
     }
     false
 }
@@ -772,7 +752,7 @@ fn dungeon_stair_scum(st: &mut BorgState, rng: &mut dyn crate::rng::Draw) -> boo
             return true;
         }
 
-        start_leaving_fleeing(st, "finish shopping");
+        st.borg.goal.start_leaving_fleeing(&st.log, "finish shopping");
     }
     false
 }
@@ -809,8 +789,9 @@ fn dungeon_reset_avoidance(st: &mut BorgState) -> bool {
     false
 }
 
-fn dungeon_leash(st: &mut BorgState) -> bool {
+fn dungeon_leash(st: &BorgState) -> Decision {
     let mut b_j = -1;
+    let mut goal = Vec::new();
 
     /* Keep borg on a short leash */
     if st.stairs.less.num != 0
@@ -830,7 +811,7 @@ fn dungeon_leash(st: &mut BorgState) -> bool {
                 borg_note(&st.log, &format!("# Return to Stair (wandered too far.  Leash: {leash})"));
 
                 /* Start returning */
-                st.borg.goal.set_less(true);
+                goal.push(GoalChange::Less(true));
             }
         }
         /* Clear the flag to Return to the upstair-- we are close enough now */
@@ -839,11 +820,11 @@ fn dungeon_leash(st: &mut BorgState) -> bool {
             borg_note(&st.log, "# Close enough to Stair.");
 
             /* Clear the flag */
-            st.borg.goal.set_less(false);
-            st.borg.goal.forget();
+            goal.push(GoalChange::Less(false));
+            goal.push(GoalChange::Forget);
         }
     }
-    false
+    Decision::changes(goal)
 }
 
 fn dungeon_notice(st: &mut BorgState) -> bool {
@@ -891,12 +872,12 @@ fn dungeon_no_retreat_countdown(st: &mut BorgState) -> bool {
     false
 }
 
-fn dungeon_twitch_flee(st: &mut BorgState) -> bool {
+fn dungeon_twitch_flee(st: &BorgState) -> Decision {
     /* if we twitch a lot, time to leave */
     if st.borg.times_twitch > 20 {
-        st.borg.goal.set_fleeing(true);
+        return Decision::changes(vec![GoalChange::Fleeing(true)]);
     }
-    false
+    Decision::default()
 }
 
 fn dungeon_continue_digging(st: &mut BorgState, rng: &mut dyn crate::rng::Draw) -> bool {
@@ -2018,7 +1999,6 @@ fn dungeon_twitchy(st: &mut BorgState, rng: &mut dyn crate::rng::Draw) -> bool {
     }
     false
 }
-
 
 #[cfg(test)]
 mod engine_free_tests {

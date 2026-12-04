@@ -661,7 +661,6 @@ pub fn borg_backup_swap(st: &mut BorgState, p: i32) -> bool {
     let mut save_rblind: i32 = 0;
     let mut save_fract: i32 = 0;
 
-
     /* hack prevent the swap till you drop loop */
     if st.borg.tr(BI_ISHUNGRY) != 0 || st.borg.tr(BI_ISWEAK) != 0 {
         return false;
@@ -1134,7 +1133,7 @@ fn borg_one_step_wearing_best(st: &mut BorgState, skip: i32) -> bool {
 
         item_num += 1;
         if item_num >= equip_slots_max() {
-            borg_clear_best(st);
+            st.borg.goal.clear_best();
 
             /* If we aren't skipping we have done our best optimization.  */
             /* if we are skipping and got to the end, we probably need */
@@ -1444,7 +1443,7 @@ pub fn borg_best_stuff(st: &mut BorgState) -> bool {
     }
     /* if we didn't change anything, clear out the changes */
     if !found {
-        borg_clear_best(st);
+        st.borg.goal.clear_best();
     }
 
     /* we have done our best optimization.  */
@@ -1467,13 +1466,6 @@ pub fn borg_best_stuff(st: &mut BorgState) -> bool {
     }
 
     borg_one_step_wearing_best(st, 0)
-}
-
-/// Clear out the "best" swap list and trigger to do another
-/// (`borg_clear_best`).
-pub fn borg_clear_best(st: &mut BorgState) {
-    st.borg.goal.set_best_list(Vec::new());
-    st.borg.goal.set_do_best(true);
 }
 
 /// Scan the item list and recharge items before leaving the level

@@ -58,13 +58,6 @@ fn note_desc(st: &BorgState, pre: &[u8], item_idx: usize, post: &[u8]) {
     borg_note_bytes(&st.log, &note);
 }
 
-/// `borg.goal.shop = borg.goal.ware = borg.goal.item = -1;`
-fn clear_shop_goals(st: &mut BorgState) {
-    st.borg.goal.choose_item(-1);
-    st.borg.goal.choose_ware(st.borg.goal.item);
-    st.borg.goal.visit_shop(st.borg.goal.ware);
-}
-
 /// `skill = BI_DEV`, cut by confusion: the device skill used for the
 /// fail checks.
 fn device_skill(st: &BorgState) -> i32 {
@@ -180,7 +173,7 @@ pub fn borg_quaff_potion(st: &mut BorgState, sval: i32) -> bool {
     borg_execute(st, Command::Quaff(i));
 
     /* Clear "shop" goals. Inventory changed so goals need to be redone. */
-    clear_shop_goals(st);
+    st.borg.goal.clear_shop();
 
     /* Success */
     true
@@ -205,7 +198,7 @@ pub fn borg_quaff_unknown(st: &mut BorgState) -> bool {
     borg_execute(st, Command::Quaff(n));
 
     /* Clear "shop" goals. Inventory changed so goals need to be redone. */
-    clear_shop_goals(st);
+    st.borg.goal.clear_shop();
 
     st.borg.trying_unknown = true;
 
@@ -248,7 +241,7 @@ pub fn borg_read_scroll(st: &mut BorgState, sval: i32) -> bool {
     borg_execute(st, Command::Read(i));
 
     /* Clear "shop" goals */
-    clear_shop_goals(st);
+    st.borg.goal.clear_shop();
 
     /* Success */
     true
@@ -286,7 +279,7 @@ pub fn borg_read_unknown(st: &mut BorgState) -> bool {
     borg_execute(st, Command::Escape);
 
     /* Clear "shop" goals */
-    clear_shop_goals(st);
+    st.borg.goal.clear_shop();
 
     st.borg.trying_unknown = true;
 
@@ -311,7 +304,7 @@ pub fn borg_eat(st: &mut BorgState, tval: i32, sval: i32) -> bool {
     borg_execute(st, Command::Eat(i));
 
     /* Clear "shop" goals */
-    clear_shop_goals(st);
+    st.borg.goal.clear_shop();
 
     /* Success */
     true
@@ -333,7 +326,7 @@ pub fn borg_eat_unknown(st: &mut BorgState) -> bool {
     borg_execute(st, Command::Eat(n));
 
     /* Clear "shop" goals */
-    clear_shop_goals(st);
+    st.borg.goal.clear_shop();
 
     st.borg.trying_unknown = true;
 

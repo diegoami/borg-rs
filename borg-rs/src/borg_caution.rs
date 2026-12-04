@@ -103,22 +103,6 @@ fn rod_ok(st: &BorgState, rod_good: bool) -> bool {
     (st.borg.tr(BI_ATELEPORT) == 0 && st.borg.tr(BI_AESCAPE) == 0) || rod_good
 }
 
-/// `borg.goal.leaving = true` with its note, if not leaving yet.
-fn start_leaving(st: &mut BorgState, why: &str) {
-    if !st.borg.goal.leaving {
-        borg_note(&st.log, why);
-        st.borg.goal.set_leaving(true);
-    }
-}
-
-/// `borg.goal.fleeing = true` with its note, if not fleeing yet.
-fn start_fleeing(st: &mut BorgState, why: &str) {
-    if !st.borg.goal.fleeing {
-        borg_note(&st.log, why);
-        st.borg.goal.set_fleeing(true);
-    }
-}
-
 /// `*_heal = (hp_down * pct / 100)`, at least `min`.
 fn heal_amount(hp_down: i32, pct: i32, min: i32) -> i32 {
     let v = hp_down * pct / 100;
@@ -1457,11 +1441,11 @@ pub fn borg_caution(st: &mut BorgState, rng: &mut dyn crate::rng::Draw) -> bool 
         && st.borg.tr(BI_CDEPTH) <= 98
     {
         // Start leaving
-        start_leaving(st, "# Leaving (Too many escapes)");
+        st.borg.goal.start_leaving(&st.log, "# Leaving (Too many escapes)");
 
         // Start fleeing
         if st.borg.escapes > 3 {
-            start_fleeing(st, "# Fleeing (Too many escapes)");
+            st.borg.goal.start_fleeing(&st.log, "# Fleeing (Too many escapes)");
         }
     }
 
@@ -1471,10 +1455,10 @@ pub fn borg_caution(st: &mut BorgState, rng: &mut dyn crate::rng::Draw) -> bool 
         borg_note(&st.log, "# Scary guy on level.");
 
         // Start leaving
-        start_leaving(st, "# Leaving (Scary guy on level)");
+        st.borg.goal.start_leaving(&st.log, "# Leaving (Scary guy on level)");
 
         // Start fleeing
-        start_fleeing(st, "# Fleeing (Scary guy on level)");
+        st.borg.goal.start_fleeing(&st.log, "# Fleeing (Scary guy on level)");
 
         // Return to town quickly after leaving town
         if st.borg.tr(BI_CDEPTH) == 0 {
@@ -1687,7 +1671,7 @@ pub fn borg_caution(st: &mut BorgState, rng: &mut dyn crate::rng::Draw) -> bool 
         && st.borg.tr(BI_CLEVEL) < 50
     {
         // Flee now
-        start_leaving(st, "# Leaving (potential danger)");
+        st.borg.goal.start_leaving(&st.log, "# Leaving (potential danger)");
     }
 
     /*** Stairs ***/
@@ -1745,7 +1729,7 @@ pub fn borg_caution(st: &mut BorgState, rng: &mut dyn crate::rng::Draw) -> bool 
             return true;
         } else if need == BorgNeed::UnmetNeed && st.borg.tr(BI_CDEPTH) != 0 {
             // Flee for fuel
-            start_leaving(st, "# Leaving (need fuel)");
+            st.borg.goal.start_leaving(&st.log, "# Leaving (need fuel)");
         }
     }
 
@@ -1767,14 +1751,14 @@ pub fn borg_caution(st: &mut BorgState, rng: &mut dyn crate::rng::Draw) -> bool 
 
         // Flee for food
         if st.borg.tr(BI_CDEPTH) != 0 {
-            start_leaving(st, "# Leaving (need food)");
-            start_fleeing(st, "# Fleeing (need food)");
+            st.borg.goal.start_leaving(&st.log, "# Leaving (need food)");
+            st.borg.goal.start_fleeing(&st.log, "# Fleeing (need food)");
         }
     }
 
     // Prevent breeder explosions when low level
     if st.borg.near.breeder && st.borg.tr(BI_CLEVEL) < 15 {
-        start_fleeing(st, "# Fleeing (breeder level)");
+        st.borg.goal.start_fleeing(&st.log, "# Fleeing (breeder level)");
     }
 
     /*** Flee on foot ***/
@@ -1890,8 +1874,8 @@ pub fn borg_caution(st: &mut BorgState, rng: &mut dyn crate::rng::Draw) -> bool 
         && st.borg.tr(BI_CDEPTH) != 0
         && rng.randint0(100) < 25
     {
-        start_leaving(st, "# Leaving (low hit-points)");
-        start_fleeing(st, "# Fleeing (low hit-points)");
+        st.borg.goal.start_leaving(&st.log, "# Leaving (low hit-points)");
+        st.borg.goal.start_fleeing(&st.log, "# Fleeing (low hit-points)");
     }
 
     // Flee from bleeding wounds or poison and no heals
@@ -1901,8 +1885,8 @@ pub fn borg_caution(st: &mut BorgState, rng: &mut dyn crate::rng::Draw) -> bool 
         && st.borg.tr(BI_CDEPTH) != 0
         && rng.randint0(100) < 25
     {
-        start_leaving(st, "# Leaving (bleeding/poison)");
-        start_fleeing(st, "# Fleeing (bleeding/poison)");
+        st.borg.goal.start_leaving(&st.log, "# Leaving (bleeding/poison)");
+        st.borg.goal.start_fleeing(&st.log, "# Fleeing (bleeding/poison)");
     }
 
     // Emergency check on healing.  Borg_heal has already been checked but

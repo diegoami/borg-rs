@@ -49,6 +49,9 @@ pub(crate) enum Run {
     Reads(fn(&BorgState) -> bool),
     /// A reading check that shows something on the screen
     ReadsShows(fn(&BorgState, &mut dyn crate::screen::Screen) -> bool),
+    /// A reading check that decides goal changes; the table applies them
+    /// the moment it returns, before the next check runs (O11)
+    Decides(fn(&BorgState) -> crate::borg_goal::Decision),
     Plain(fn(&mut BorgState) -> bool),
     Draws(fn(&mut BorgState, &mut dyn crate::rng::Draw) -> bool),
     Shows(fn(&mut BorgState, &mut dyn crate::screen::Screen) -> bool),
@@ -61,6 +64,13 @@ impl Run {
         match self {
             Run::Reads(f) => f(st),
             Run::ReadsShows(f) => f(st, screen),
+            Run::Decides(f) => {
+                let decision = f(st);
+                for change in decision.goal {
+                    st.borg.goal.apply(change);
+                }
+                decision.done
+            }
             Run::Plain(f) => f(st),
             Run::Draws(f) => f(st, rng),
             Run::Shows(f) => f(st, screen),

@@ -39,7 +39,6 @@ use crate::borg_flow_take::{
     borg_delete_take, borg_follow_take, observe_take_diff, observe_take_move, BorgTake,
 };
 use crate::borg_io::{borg_note, borg_note_bytes};
-use crate::borg_item_wear::borg_clear_best;
 use crate::borg_projection::{borg_los, borg_target_unknown_wall};
 use crate::engine;
 use crate::headers::__stddef_wchar_t_h::wchar_t;
@@ -2022,7 +2021,7 @@ fn new_level(st: &mut BorgState) {
 
     // clear our best shopping spree when entering town
     if st.borg.tr(BI_CDEPTH) == 0 {
-        borg_clear_best(st);
+        st.borg.goal.clear_best();
     }
 
     // Assume not fleeing the level
