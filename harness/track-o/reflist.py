@@ -135,7 +135,7 @@ def render(rows):
            "the state to nothing could take its parts (`harness/track-o/views.py`);",
            "its row says what the tool does not narrow (a method, a returned",
            "borrow, a name defined in several places or called another way).", ""]
-    out.append(f"{len(rows)} functions (the ratchet's `fn_ref_state` less the definitions in test modules). "
+    out.append(f"{len(rows)} functions (the ratchet's `fn_ref_state`). "
                + ", ".join(f"{k}: {len(v)}" for k, v in sorted(by.items())) + ".")
     cell = lambda xs: ", ".join(f"`{x}`" for x in xs) if xs else ""
     for sec in sorted(by):

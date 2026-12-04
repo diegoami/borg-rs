@@ -40,12 +40,12 @@
       {
         "file": "borg_fight_defend/borg_fight_defend_buffs.rs",
         "fn": "borg_defend_aux_bless",
-        "reason": "O13b: the donor sets no_rest_prep before it tries any of the blessings, and keeps it when none is taken; a later check of the same think may read it (the dungeon think's stair hug reads no_rest_prep)"
+        "reason": "O13b: not an action's record: the donor sets no_rest_prep before it tries any of the blessings, and keeps it when none is taken, so the write does not follow an action. A Record would apply at the same point (after the check), so the exception changes nothing in play; it keeps the write where the donor made it"
       },
       {
         "file": "borg_fight_defend/borg_fight_defend_buffs.rs",
         "fn": "borg_defend_aux_speed",
-        "reason": "O13b: the donor sets no_rest_prep before it tries any source of speed, and keeps it when none is taken; a later check of the same think may read it (the dungeon think's stair hug reads no_rest_prep)"
+        "reason": "O13b: not an action's record: the donor sets no_rest_prep before it tries any of the speed sources, and keeps it when none is taken, so the write does not follow an action. A Record would apply at the same point (after the check), so the exception changes nothing in play; it keeps the write where the donor made it"
       },
       {
         "file": "borg_fight_defend/borg_fight_defend_genocide.rs",
@@ -526,7 +526,7 @@
     "engine_in_borg": 0,
     "engine_rng": 0,
     "fn_mut_state": 473,
-    "fn_ref_state": 261,
+    "fn_ref_state": 260,
     "goal_writes": 0,
     "keypress": 0,
     "long_modules": 0,

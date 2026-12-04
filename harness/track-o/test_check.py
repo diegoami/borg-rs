@@ -169,6 +169,13 @@ class RatchetTests(unittest.TestCase):
                "fn g(st: &mut BorgState) { borg_keypresses(st, b\"ab\"); let f = borg_keypress; }\n"
         self.assertEqual(self.count(code, "keypress"), 2)
 
+    def test_a_callback_type_does_not_make_a_shared_state_function(self):
+        # `&mut BorgState` with a callback typed `fn(&BorgState)`: fn_mut_state's, not fn_ref_state's
+        code = "fn swap(st: &mut BorgState, f: fn(&BorgState) -> i32) -> bool { true }\n" \
+               "fn read(st: &BorgState) -> i32 { 0 }\n"
+        self.assertEqual(self.count(code, "fn_mut_state"), 1)
+        self.assertEqual(self.count(code, "fn_ref_state"), 1)
+
     def test_executor_file_is_exempt(self):
         self.assertEqual(self.count("fn g(st: &mut S) { borg_keypress(st, 1); }", "keypress",
                                     filename="borg_io.rs"), 0)

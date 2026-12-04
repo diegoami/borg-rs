@@ -281,10 +281,10 @@ MUT_STATE = re.compile(r"&\s*(?:'\w+\s+)?mut\s+(?:[\w]+::)*BorgState\b")
 REF_STATE = re.compile(r"&\s*(?:'\w+\s+)?(?:[\w]+::)*BorgState\b")
 
 
-def fn_signatures(pattern):
+def fn_signatures(pattern, unless=None):
     def find(path, code):
         for f in functions(code):
-            if pattern.search(f.signature):
+            if pattern.search(f.signature) and not (unless and unless.search(f.signature)):
                 yield f.start - len(f.signature) + f.signature.find("fn")
     return find
 
@@ -315,7 +315,10 @@ MEASURES = {
     # a decision reads the parts of the state it uses (Track O2). A function
     # that loses `&mut BorgState` goes to the views it reads, not to
     # `&BorgState`.
-    "fn_ref_state": (fn_signatures(re.compile(r"&\s*(?:'\w+\s+)?(?:[\w]+::)*BorgState\b(?<!mut BorgState)")), ()),
+    # A signature that takes `&mut BorgState` is `fn_mut_state`'s, even if
+    # it also names `&BorgState` (a callback's type: `fn(&BorgState) -> i32`).
+    "fn_ref_state": (fn_signatures(re.compile(r"&\s*(?:'\w+\s+)?(?:[\w]+::)*BorgState\b(?<!mut BorgState)"),
+                                   unless=MUT_STATE), ()),
     # O13: a parameter, field or binding named as a slot of the item list, a
     # direction, or an item or monster index, typed as a bare integer. The
     # Borg's own types (borg_types.rs: Slot, Dir, ...) do not count; the
