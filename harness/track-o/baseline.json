@@ -166,6 +166,11 @@
         "file": "borg_think_dungeon/borg_think_dungeon_brave.rs",
         "fn": "borg_check_bounciness",
         "reason": "O13b: the anti-bounce check forgets the kill and take records it gives up on; the deletion notes reach the game's message log in the donor's order"
+      },
+      {
+        "file": "borg_trait/borg_trait_notice.rs",
+        "fn": "borg_notice_player_into",
+        "reason": "O13b: update: the game's timed effect says the Borg sees invisible"
       }
     ],
     "engine_in_borg": [
@@ -617,6 +622,16 @@
         "file": "borg_think_dungeon/borg_think_dungeon_checks_then.rs",
         "fn": "dungeon_*",
         "reason": "O2: the checks of a think are the statements of a function that took &mut BorgState; O6 narrows them to update, decide and act"
+      },
+      {
+        "file": "borg_trait/borg_trait_notice.rs",
+        "fn": "borg_notice",
+        "reason": "O4: the live entry of a loadout computation: moves the Borg's records into a Kit, computes on it and puts them back"
+      },
+      {
+        "file": "borg_trait/borg_trait_notice.rs",
+        "fn": "borg_notice_player",
+        "reason": "O4: the live entry of a loadout computation: moves the Borg's records into a Kit, computes on it and puts them back"
       }
     ],
     "keypress": [
