@@ -1893,10 +1893,12 @@ fn pursuit_stair_leash(st: &BorgState, stair: i32, player: i32, y: i32, x: i32) 
     }
     let (sy, sx) = st.stairs.less.at(stair as usize);
     let target = borg_distance(sy, sx, y, x);
-    let leash = level * 5 + 9;
     track_r::monster_pursuit_check(
         Check::StairDistance { player, target, level },
-        || !(player <= leash && target >= leash),
+        || {
+            let leash = level * 5 + 9;
+            !(player <= leash && target >= leash)
+        },
     )
 }
 

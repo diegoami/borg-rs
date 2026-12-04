@@ -82,15 +82,17 @@ pub fn selected(cfg: &[i32], class: i32) -> BuyingStrategy {
         current_mask: get(BORG_BUY_STRATEGY_CURRENT_CLASSES),
         reserve_mask: get(BORG_BUY_STRATEGY_RESERVE410_CLASSES),
     };
-    let bit = class_bit(class);
-    let native = || if settings.reserve_mask & bit != 0 {
-        BuyingStrategy::Reserve410
-    } else if settings.current_mask & bit != 0 {
-        BuyingStrategy::Current
-    } else if settings.default == 1 {
-        BuyingStrategy::Reserve410
-    } else {
-        BuyingStrategy::Current
+    let native = || {
+        let bit = class_bit(class);
+        if settings.reserve_mask & bit != 0 {
+            BuyingStrategy::Reserve410
+        } else if settings.current_mask & bit != 0 {
+            BuyingStrategy::Current
+        } else if settings.default == 1 {
+            BuyingStrategy::Reserve410
+        } else {
+            BuyingStrategy::Current
+        }
     };
     crate::track_r::buying_strategy(settings, native)
 }
