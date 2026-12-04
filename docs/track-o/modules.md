@@ -10,7 +10,10 @@ knowledge table, the engine directly), and whether it draws from the
 generator (O8) or acts on the screen (O7). `writes` and the mutating
 functions come from [mut-functions.md](mut-functions.md); `records` are
 the appends through a shared reference (the command log `st.cmds`, the
-note log `st.log`, a cell on a state path); a write made
+note log `st.log`, a cell on a state path, and a write hidden behind
+a `&self` method or behind the flow map, which shares its cell with
+`st.flow.latest`, named after the method or function: O16); the game
+view's caches of the engine's answers are not listed; a write made
 through a local name for a part (`let b = &mut st.borg`) shows as the
 part's mutable borrow.
 
@@ -155,6 +158,7 @@ part's mutable borrow.
 - owns: nothing
 - writes: `st.danger.wipe`, `st.flow`, `st.flow.temp_n` (15 functions take the state mutably)
 - reads: `st.borg`, `st.cave`, `st.danger`, `st.light`, `st.stairs`
+- records: `st.flow (borg_flow_enqueue_grid)`, `st.flow (borg_flow_spread)`, `st.flow (set_cost)`
 - lends the state to: `borg_flow.rs`, `borg_flow_misc.rs`, `borg_flow_stairs.rs`
 - game: knowledge table
 - takes: the generator
@@ -164,7 +168,7 @@ part's mutable borrow.
 - owns: `st.glyph`
 - writes: `st.glyph.center_x`, `st.glyph.center_y`, `st.glyph.glyph_x`, `st.glyph.glyph_y`, `st.glyph.needs_new_sea`, `st.glyph.track` (4 functions take the state mutably)
 - reads: `st.act`, `st.borg`, `st.cave`, `st.glyph`, `st.item_val`, `st.log`
-- records: `st.log`
+- records: `st.flow (borg_flow_enqueue_grid)`, `st.flow (borg_flow_spread)`, `st.log`
 - lends the state to: `borg_flow.rs`, `borg_flow_misc.rs`, `borg_item_use.rs`
 - game: knowledge table
 - takes: the generator
@@ -174,7 +178,7 @@ part's mutable borrow.
 - owns: `st.kills`
 - writes: `st.borg.c`, `st.borg.goal`, `st.borg.id`, `st.borg.mon`, `st.borg.near`, `st.borg.need_see_invis`, `st.borg.need_shift_panel`, `st.borg.status`, `st.borg.time`, `st.cave`, `st.danger.fear_region`, `st.danger.wipe`, `st.flow`, `st.flow.temp_n`, `st.kills.cnt`, `st.kills.kills`, `st.kills.nasties_count`, `st.kills.normal_text`, `st.kills.normal_what`, `st.kills.nxt`, `st.kills.race_count`, `st.kills.race_death`, `st.kills.unique_text`, `st.kills.unique_what` (26 functions take the state mutably)
 - reads: `st.act`, `st.borg`, `st.core`, `st.danger`, `st.game`, `st.item_val`, `st.kills`, `st.log`, `st.stairs`, `st.takes`, `st.traits`, `st.update`
-- records: `st.log`
+- records: `st.flow (borg_flow_enqueue_grid)`, `st.flow (borg_flow_spread)`, `st.log`
 - lends the state to: `borg_fight_attack.rs`, `borg_flow.rs`, `borg_flow_misc.rs`, `borg_flow_take.rs`
 - game: game view, knowledge table, engine (7 uses)
 - takes: the generator
@@ -184,7 +188,7 @@ part's mutable borrow.
 - owns: `st.flow_misc`
 - writes: `st.borg.goal`, `st.cave`, `st.flow`, `st.flow.temp_n`, `st.flow_misc`, `st.flow_misc.spastic_x`, `st.flow_misc.spastic_y`, `st.light`, `st.light.glow_n` (14 functions take the state mutably)
 - reads: `st.act`, `st.borg`, `st.cmds`, `st.core`, `st.danger`, `st.game`, `st.item_val`, `st.kills`, `st.log`, `st.stairs`, `st.update`
-- records: `st.cmds`, `st.log`
+- records: `st.cmds`, `st.flow (borg_flow_enqueue_grid)`, `st.flow (borg_flow_spread)`, `st.log`
 - lends the state to: `borg_flow.rs`, `borg_flow_dark.rs`, `borg_flow_stairs.rs`, `borg_item_use.rs`
 - game: game view, knowledge table
 - takes: the generator
@@ -194,7 +198,7 @@ part's mutable borrow.
 - owns: `st.stairs`
 - writes: `st.stairs.less`, `st.stairs.more` (8 functions take the state mutably)
 - reads: `st.borg`, `st.cave`, `st.cmds`, `st.game`, `st.log`, `st.stairs`
-- records: `st.log`
+- records: `st.flow (borg_flow_enqueue_grid)`, `st.flow (borg_flow_spread)`, `st.log`
 - lends the state to: `borg_flow.rs`, `borg_flow_dark.rs`, `borg_flow_misc.rs`, `borg_prepared.rs`, `borg_trip.rs`
 - game: game view
 - takes: the generator
@@ -204,7 +208,7 @@ part's mutable borrow.
 - owns: `st.takes`
 - writes: `st.borg.goal`, `st.cave`, `st.flow`, `st.flow.temp_n`, `st.takes.cnt`, `st.takes.nxt`, `st.takes.takes` (14 functions take the state mutably)
 - reads: `st.access`, `st.borg`, `st.game`, `st.items`, `st.kills`, `st.log`, `st.stairs`, `st.takes`
-- records: `st.log`
+- records: `st.flow (borg_flow_enqueue_grid)`, `st.flow (borg_flow_spread)`, `st.log`
 - lends the state to: `borg_flow.rs`, `borg_flow_misc.rs`, `borg_flow_stairs.rs`
 - game: game view, knowledge table, engine (3 uses)
 - takes: the generator
@@ -273,7 +277,7 @@ part's mutable borrow.
 - owns: `st.io`, `st.log`
 - writes: `st.borg.antibounce_count`, `st.io`, `st.io.confirm_target`, `st.io.key_history`, `st.io.key_queue`, `st.io.key_tail`, `st.io.queued_direction` (13 functions take the state mutably)
 - reads: `st.borg`, `st.log`
-- records: `st.log`
+- records: `st.log`, `st.log (pop)`
 - lends the state to: `borg_commands.rs`, `borg_execute.rs`, `borg_think.rs`, `engine.rs`
 - game: engine (24 uses)
 
@@ -664,6 +668,7 @@ part's mutable borrow.
 - owns: `st.access`
 - writes: `st.game` (17 functions take the state mutably)
 - reads: `st.log`
+- records: `st.log (resume)`, `st.log (suspend)`
 - lends the state to: `borg_execute.rs`, `borg_io.rs`
 - game: game view, knowledge table
 

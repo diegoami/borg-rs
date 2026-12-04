@@ -319,5 +319,34 @@ class RatchetTests(unittest.TestCase):
         self.assertEqual(ratchet.compare(counts, baseline), ([], []))
 
 
+
+class ModuleRecordTests(unittest.TestCase):
+    """The writes the module records find behind a shared reference (#413)."""
+
+    def test_self_methods_and_shared_cells(self):
+        import modules
+        codes = {"log.rs": """
+pub struct NoteLog { pending: RefCell<Vec<u8>> }
+impl NoteLog {
+    fn suspend(&self) -> Vec<u8> { std::mem::take(&mut *self.pending.borrow_mut()) }
+    fn count(&self) -> usize { self.pending.borrow().len() }
+    fn clear(&mut self) { self.pending.borrow_mut().clear() }
+}
+""", "flow.rs": """
+pub struct FlowMap { data: Rc<RefCell<Vec<u8>>> }
+impl FlowMap {
+    pub fn set_cost(&mut self, v: u8) { self.data.borrow_mut().push(v); }
+    pub fn cost(&self) -> u8 { self.data.borrow()[0] }
+}
+pub fn spread(st: &mut BorgState, map: &mut FlowMap) { let d = map.data.clone(); d.borrow_mut().push(1); }
+pub fn look(map: &FlowMap) -> u8 { map.cost() }
+"""}
+        methods, functions = modules.hidden_writers(codes, {"log": "NoteLog", "flow": "FlowState"})
+        # a `&self` method that changes its cell; not a read, nor a `&mut self` method
+        self.assertEqual(methods, {"suspend": "st.log"})
+        # the flow map's writers, through its method or a function taking it
+        self.assertEqual(functions, {"set_cost": "st.flow", "spread": "st.flow"})
+
+
 if __name__ == "__main__":
     unittest.main()

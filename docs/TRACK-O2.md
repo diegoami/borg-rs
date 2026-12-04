@@ -55,6 +55,19 @@ measure of bare integers used for slots, directions and indices.
 
 **A function that stops writing (O13b).** When a function no longer writes the state, it moves from `fn_mut_state` to `fn_ref_state` if what it reads is a helper that takes the whole state (`borg_spell`, the item helpers; #432). So `fn_ref_state` may rise by as much as `fn_mut_state` falls in the same change (`TRADES` in `ratchet.py`). The baseline records both values.
 
+## The read check (O16)
+
+Rule 1 lets a read of the game move only if it has no effect. The diagnostic build `--features track-o-read-check` (never shipped; `read_checked` and `game_fingerprint` in `borg-rs/src/engine.rs`) checks every read of the game view, a square or an object:
+
+- **The generator.** The read runs in the simple mode on a sentinel value; any draw changes it.
+- **The state, followed through its pointers (O16, #412).** The player, its upkeep, timed effects and gear (each object with its brands, slays and curses, and the player's knowledge of it); the stores and their stock (and known stock); the level and the player's memory of it (each square with its flags, the noise and scent maps, the objects and the monsters); the game turn. The two maps are hashed on each read kind's first 64 reads and every 64th after: hashing them on every read made the runs time out, and each kind is one code path, checked thousands of times a game.
+- **What a read could only show.** The message log (its length and newest message) and the main term's screen, cursor and key queue.
+- **`Rand_simple`.** Its seed is a static inside the function, which the check cannot read. Its only caller is `file_get_savefile`, reached only by `savefile_save`, so the check hashes the save file's size and modification time: a read that saved would change them.
+
+What it still does not see, and why that is safe: **uninitialized padding** is hashed as it is, so a read that copied a struct over itself could be reported without an effect, but nothing it writes is missed; **output that leaves the game** (standard output, a log file) is not hashed: `PRICE_DEBUG`, the pricing log the issue names, is not defined in any of our builds, so `price_item` writes nothing.
+
+**Result (O16).** The instrumented build ran every local gate lane (smoke 4/4, saved 10/10, formula 2/2, money 1/1, town 2/2, death 1/1, vault 1/1), all identical to the donor, with no read reported as having an effect. A single run reads up to 524,288 squares. The instrumented runs take up to forty times as long, so the saved lane needs a run timeout above the gate's 120 seconds (one start took longer); the Zoo lanes run without the feature.
+
 ## Steps
 
 | Step | Change | Exit criteria |
