@@ -32,25 +32,25 @@ pub struct GameView {
     pub spell_flags: Vec<u8>,
     /// `spell_chance(i)` for `i < total_spells`, read while there is a
     /// level and a class (`None` otherwise)
-    pub spell_chances: Option<Vec<i16>>,
+    pub spell_chances: Lazy<Option<Vec<i16>>>,
     /// `player_flags(player, f)`: the race and class object flags (zero
     /// while the race or class is unset)
     pub player_flags: [u8; 5],
     /// `dice_random_value` of each effect dice with an expression: of the
     /// kinds that have one, as `(kidx, values in list order)` by kidx; and
     /// of each spell of the player's class, by spell index.
-    pub kind_dice: Vec<(usize, Vec<crate::knowledge::RandomValue>)>,
-    pub spell_dice: Vec<Vec<crate::knowledge::RandomValue>>,
+    pub kind_dice: Lazy<Vec<(usize, Vec<crate::knowledge::RandomValue>)>>,
+    pub spell_dice: Lazy<Vec<Vec<crate::knowledge::RandomValue>>>,
     /// `k_info[kidx].aware`, by kidx
     pub kind_aware: Vec<bool>,
     /// `player_has_temporary_brand(player, i)` for `i < brand_max`, and
     /// `player_has_temporary_slay(player, i)` for `i < slay_max`
-    pub temporary_brands: Vec<bool>,
-    pub temporary_slays: Vec<bool>,
+    pub temporary_brands: Lazy<Vec<bool>>,
+    pub temporary_slays: Lazy<Vec<bool>>,
     /// `player->upkeep->arena_level` (false without upkeep)
     pub arena_level: bool,
     /// `player_is_shapechanged(player)`
-    pub shapechanged: bool,
+    pub shapechanged: Lazy<bool>,
     /// `player->opts.delay_factor`
     pub delay_factor: u8,
     /// `player->died_from`, `player->full_name` (bytes up to the NUL)
@@ -60,7 +60,7 @@ pub struct GameView {
     /// set up)
     pub notice: Option<PlayerNotice>,
     /// `no_light(player)`, read while there is a level
-    pub no_light: Option<bool>,
+    pub no_light: Lazy<Option<bool>>,
     /// The geometry of the current terminal (`Term`; `None` for NULL)
     pub term: Option<TermGeometry>,
     /// `panel_contains_hook != NULL`
@@ -288,6 +288,81 @@ pub struct PlayerNotice {
 }
 
 
+/// A value of the view that is read on its first use, not with the rest
+/// of the view: the values the donor read only where a decision used them
+/// (spell chances, dice, temporary effects, the light at the player's
+/// grid), so an entry that uses none of them makes none of their reads.
+#[derive(Clone, Debug)]
+pub struct Lazy<T> {
+    value: std::cell::OnceCell<T>,
+    read: Option<fn() -> T>,
+}
+
+impl<T: Default> Default for Lazy<T> {
+    fn default() -> Self {
+        Lazy { value: std::cell::OnceCell::new(), read: None }
+    }
+}
+
+impl<T: Default> Lazy<T> {
+    /// A value `read` reads on its first use.
+    pub fn reading(read: fn() -> T) -> Lazy<T> {
+        Lazy { value: std::cell::OnceCell::new(), read: Some(read) }
+    }
+
+    /// A value already known (for tests).
+    #[cfg(test)]
+    pub fn known(value: T) -> Lazy<T> {
+        Lazy { value: std::cell::OnceCell::from(value), read: None }
+    }
+
+    /// The value, read now if it was not yet (the default without a
+    /// reader).
+    pub fn value(&self) -> &T {
+        self.value.get_or_init(|| self.read.map_or_else(T::default, |read| read()))
+    }
+}
+
+/// The game view as the Borg holds it (`st.game`): read on its first use
+/// after each point where the game may have run (`engine::enter`,
+/// `engine::lend`, `engine::option_set`), so an entry that uses none of it,
+/// such as one that only returns the second key of a queued command, makes
+/// none of the reads, as the donor made none there. Reads have no effect
+/// (Track O, rule 1), so reading on first use gives every value the donor's
+/// read gave. A test sets a view it built (`LiveGame::known`).
+#[derive(Debug, Default)]
+pub struct LiveGame {
+    view: std::cell::OnceCell<GameView>,
+    read: Option<fn() -> GameView>,
+}
+
+impl LiveGame {
+    /// A view `read` reads on its first use.
+    pub fn reading(read: fn() -> GameView) -> LiveGame {
+        LiveGame { view: std::cell::OnceCell::new(), read: Some(read) }
+    }
+
+    /// A view already read (for tests).
+    #[cfg(test)]
+    pub fn known(view: GameView) -> LiveGame {
+        LiveGame { view: std::cell::OnceCell::from(view), read: None }
+    }
+}
+
+impl std::ops::Deref for LiveGame {
+    type Target = GameView;
+    fn deref(&self) -> &GameView {
+        self.view.get_or_init(|| self.read.map_or_else(GameView::default, |read| read()))
+    }
+}
+
+impl std::ops::DerefMut for LiveGame {
+    fn deref_mut(&mut self) -> &mut GameView {
+        let _ = std::ops::Deref::deref(self);
+        self.view.get_mut().expect("the view was just read")
+    }
+}
+
 impl GameView {
     /// The flags of the grid at `(x, y)` (panics out of bounds).
     pub fn square(&self, x: i32, y: i32) -> SquareFlags {
@@ -332,12 +407,17 @@ impl GameView {
     /// `player_has_temporary_brand(player, idx)`: a timed effect with this
     /// temporary brand is on (false for an index no brand has).
     pub fn has_temporary_brand(&self, idx: i32) -> bool {
-        usize::try_from(idx).ok().and_then(|i| self.temporary_brands.get(i)).copied().unwrap_or(false)
+        usize::try_from(idx).ok().and_then(|i| self.temporary_brands.value().get(i)).copied().unwrap_or(false)
     }
 
     /// `player_has_temporary_slay(player, idx)`.
     pub fn has_temporary_slay(&self, idx: i32) -> bool {
-        usize::try_from(idx).ok().and_then(|i| self.temporary_slays.get(i)).copied().unwrap_or(false)
+        usize::try_from(idx).ok().and_then(|i| self.temporary_slays.value().get(i)).copied().unwrap_or(false)
+    }
+
+    /// `player_is_shapechanged(player)`.
+    pub fn shapechanged(&self) -> bool {
+        *self.shapechanged.value()
     }
 
     /// The player fields borg-trait.c reads.
@@ -347,7 +427,7 @@ impl GameView {
 
     /// `no_light(player)`: the player's grid is not seen.
     pub fn no_light(&self) -> bool {
-        self.no_light.expect("borg-rs: no current level")
+        self.no_light.value().expect("borg-rs: no current level")
     }
 
     /// The player's race (`player->race`).
@@ -375,14 +455,15 @@ impl GameView {
     /// `spell_chance(index)`: the fail rate of a spell; 100 where C finds
     /// no spell.
     pub fn spell_chance(&self, index: i32) -> i16 {
-        let chances = self.spell_chances.as_ref().expect("borg-rs: spell chances read without a level");
+        let chances = self.spell_chances.value().as_ref().expect("borg-rs: spell chances read without a level");
         usize::try_from(index).ok().and_then(|i| chances.get(i)).copied().unwrap_or(100)
     }
 
     /// The average magnitude of each effect of a kind at `level`, as
     /// `(index, subtype, amount)` (see `knowledge::effect_values`).
     pub fn kind_effect_values(&self, kidx: usize, level: i32) -> Vec<(u16, i32, i64)> {
-        let live = self.kind_dice.binary_search_by_key(&kidx, |(k, _)| *k).map_or(&[][..], |i| &self.kind_dice[i].1[..]);
+        let kind_dice = self.kind_dice.value();
+        let live = kind_dice.binary_search_by_key(&kidx, |(k, _)| *k).map_or(&[][..], |i| &kind_dice[i].1[..]);
         crate::knowledge::effect_values(&crate::knowledge::kind(kidx).effect_list, live, level, |t| self.timed(t))
     }
 
@@ -390,7 +471,7 @@ impl GameView {
     /// where C gets NULL).
     pub fn spell_effect_values(&self, index: i32, level: i32) -> Vec<(u16, i32, i64)> {
         let spell = self.class().spell_by_index(index).expect("spell_by_index: no such spell");
-        crate::knowledge::effect_values(&spell.effect_list, &self.spell_dice[index as usize], level, |t| self.timed(t))
+        crate::knowledge::effect_values(&spell.effect_list, &self.spell_dice.value()[index as usize], level, |t| self.timed(t))
     }
 
     /// `obj_kind_can_browse(&k_info[kidx])`: the player's class can

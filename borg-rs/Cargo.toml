@@ -20,6 +20,9 @@ vanilla-angband = []
 test-force-nested = []
 # Test-only FFI for the native PR83 regression fixture; absent in normal builds.
 test-town-review = []
+# Diagnostic only (Track O, rule 1): checks that every read of the game view
+# draws nothing and changes nothing (engine.rs, `read_checked`).
+track-o-read-check = []
 
 [dependencies]
 libc = "0.2"
