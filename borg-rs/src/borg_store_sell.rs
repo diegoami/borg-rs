@@ -1413,3 +1413,94 @@ mod tests {
     }
 }
 
+#[cfg(test)]
+mod engine_free_tests {
+    //! Selling on the test state (Track O2, O15): which item the Borg
+    //! chooses to sell and to which shop, from a pack the tests fill, the
+    //! trials leaving the Borg's records as they found them.
+    use crate::borg_headers::borg_trait_h::{BI_ACLW, BI_APHASE};
+    use crate::state::BorgState;
+    use crate::test_state::{carry, snapshot, think_before_dungeon, warrior_in_a_room};
+    use crate::test_tables::{KIND_CLW, KIND_CSW, KIND_PHASE, SV_POTION_CLW, SV_SCROLL_PHASE, STORE_INVEN_MAX};
+
+    /// The Alchemist: the fifth shop of store.txt, index 4, the one that
+    /// buys potions and scrolls (borg_store_buys).
+    const ALCHEMIST: i16 = 4;
+
+    /// The warrior carrying, in slot 0, two potions it has never tried (not
+    /// aware, so not identified, and worth nothing as far as it knows) when
+    /// `unknown`, and in slot 1 three Potions of Cure Light Wounds worth 20
+    /// gold each.
+    fn warrior(unknown: bool) -> BorgState {
+        let mut st = warrior_in_a_room();
+        st.item_val.sv_potion_cure_light = i32::from(SV_POTION_CLW);
+        if unknown {
+            carry(&mut st, 0, KIND_CSW, 2, "2 Grey Potions");
+            st.items.items[0].aware = false;
+            st.items.items[0].ident = false;
+            st.items.items[0].value = 0;
+        }
+        carry(&mut st, 1, KIND_CLW, 3, "3 Potions of Cure Light Wounds");
+        snapshot(&mut st);
+        think_before_dungeon(&mut st);
+        st
+    }
+
+    /// Run the sell check; return whether it chose a sale, and check the
+    /// trials left the records as they were.
+    fn sell_useless(st: &mut BorgState) -> bool {
+        let (items, power, clw) = (st.items.items.clone(), st.borg.power, st.borg.tr(BI_ACLW));
+        let chose = super::borg_think_shop_sell_useless(st);
+        assert!(st.items.items.iter().zip(items.iter()).all(|(a, b)| a.iqty == b.iqty && a.sval == b.sval));
+        assert_eq!((st.borg.power, st.borg.tr(BI_ACLW)), (power, clw));
+        chose
+    }
+
+    #[test]
+    fn an_untried_potion_is_sold_to_the_alchemist() {
+        // Selling is the only way to learn what an untried potion is
+        // (borg_good_sell); without it the Borg's power is the same, so it
+        // is a sale that loses nothing. So is a Cure Light Wounds potion at
+        // level 10 (below), but of two sales that lose nothing the cheaper
+        // comes first, and the untried potion is worth nothing as far as
+        // the Borg knows.
+        let mut st = warrior(true);
+        assert!(sell_useless(&mut st));
+        assert_eq!((st.borg.goal.shop, st.borg.goal.item), (ALCHEMIST, 0));
+    }
+
+    #[test]
+    fn a_level_10_warrior_sells_its_cure_light_wounds() {
+        // borg_power rewards Cure Light Wounds potions only below level 8
+        // and Cure Critical only above level 10: at level 10 neither counts,
+        // and the light potions are a sale that loses nothing.
+        let mut st = warrior(false);
+        assert_eq!(st.borg.tr(BI_ACLW), 3);
+        assert!(sell_useless(&mut st));
+        assert_eq!((st.borg.goal.shop, st.borg.goal.item), (ALCHEMIST, 1));
+    }
+
+    #[test]
+    fn phase_door_is_kept() {
+        // borg_power rewards up to eight Phase Door scrolls at any level:
+        // selling one would lower the power, so no sale.
+        let mut st = warrior_in_a_room();
+        st.item_val.sv_scroll_phase_door = i32::from(SV_SCROLL_PHASE);
+        carry(&mut st, 0, KIND_PHASE, 4, "4 Scrolls of Phase Door");
+        snapshot(&mut st);
+        think_before_dungeon(&mut st);
+        assert_eq!(st.borg.tr(BI_APHASE), 4);
+        assert!(!sell_useless(&mut st));
+    }
+
+    #[test]
+    fn nothing_is_sold_to_a_full_shop() {
+        // A shop whose last ware slot is taken is full; only the Alchemist
+        // buys potions, so there is no sale.
+        let mut st = warrior(true);
+        let last = usize::from(STORE_INVEN_MAX) - 1;
+        st.store.shops[ALCHEMIST as usize].ware[last].iqty = 1;
+        snapshot(&mut st);
+        assert!(!sell_useless(&mut st));
+    }
+}
