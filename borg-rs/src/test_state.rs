@@ -125,14 +125,26 @@ pub(crate) fn level_view() -> crate::game_view::GameView {
             floor: None,
         }
     }
+    use crate::test_tables::{ADJ_CON_MHP, HUMAN_WARRIOR_HITDIE, HUMAN_WARRIOR_STAT_ADJ};
+    // Hit points as the game computes them (player-birth.c, player-calcs.c):
+    // level 1 has the hit die (race and class); each later level adds a roll
+    // of 1 to the hit die, here its mean; the maximum adds the Constitution
+    // bonus, `adj_con_mhp[stat_ind] * lev / 100`, where the Constitution in
+    // use is the natural 16 with the race's and class's adjustment (18 or
+    // less, so `stat_ind = stat - 3`).
+    const LEV: i32 = 10;
+    let player_hp: [i16; 50] = core::array::from_fn(|i| HUMAN_WARRIOR_HITDIE + (HUMAN_WARRIOR_HITDIE + 1) / 2 * i as i16);
+    let con = 16 + HUMAN_WARRIOR_STAT_ADJ[4];
+    assert!(con <= 18);
+    let mhp = i32::from(player_hp[LEV as usize - 1]) + ADJ_CON_MHP[(con - 3) as usize] * LEV / 100;
     GameView {
         race: Some(0),
         class: Some(0),
-        // A level 10 Human Warrior on level 5, unhurt, with 16 in every
-        // stat (the player's own fields, as the boundary reads them).
+        // A level 10 Human Warrior on level 5, unhurt, with a natural 16 in
+        // every stat (the player's own fields, as the boundary reads them).
         notice: Some(crate::game_view::PlayerNotice {
-            lev: 10,
-            max_lev: 10,
+            lev: LEV as i16,
+            max_lev: LEV as i16,
             total_winner: 0,
             exp: 500,
             max_exp: 500,
@@ -140,13 +152,13 @@ pub(crate) fn level_view() -> crate::game_view::GameView {
             max_depth: 5,
             au: 200,
             word_recall: 0,
-            chp: 100,
-            mhp: 100,
+            chp: mhp as i16,
+            mhp: mhp as i16,
             csp: 0,
             msp: 0,
             stat_cur: [16; 5],
             stat_max: [16; 5],
-            player_hp: core::array::from_fn(|i| 10 * (i as i16 + 1)),
+            player_hp,
             new_spells: 0,
             obj_k_modifiers: [0; 16],
         }),

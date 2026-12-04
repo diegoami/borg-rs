@@ -7,7 +7,8 @@ what the game itself would load, read from the engine's sources at the
 build's commit:
 
 - the constant tables `extract_energy` (game-world.c) and `adj_dex_safe`,
-  `adj_str_hold`, `adj_str_blow` (player-calcs.c);
+  `adj_str_hold`, `adj_str_blow`, `adj_con_mhp` (player-calcs.c);
+- a Human Warrior's hit die and stat adjustments (p_race.txt, class.txt);
 - the food levels `PY_FOOD_WEAK`, `PY_FOOD_HUNGRY`, `PY_FOOD_FULL` and
   `PY_FOOD_MAX`, as player-timed.c sets them: the FOOD grades of
   player_timed.txt times `food-value` (constants.txt);
@@ -171,6 +172,7 @@ def main():
         ("player-calcs.c", "adj_dex_safe"),
         ("player-calcs.c", "adj_str_hold"),
         ("player-calcs.c", "adj_str_blow"),
+        ("player-calcs.c", "adj_con_mhp"),
     ]:
         vals = c_array(path, name)
         ty = "u8" if name == "extract_energy" else "i32"
@@ -185,6 +187,15 @@ def main():
                 if k == "grade":
                     _, gmax, gname = v.split(":")[:3]
                     grades[gname] = int(gmax) * food_value
+    race = dict(next(r for r in records("p_race.txt") if r[0][1] == "Human"))
+    cls = dict(next(r for r in records("class.txt") if r[0][1] == "Warrior"))
+    stats = [int(a) + int(b) for a, b in zip(race["stats"].split(":"), cls["stats"].split(":"))]
+    w("/// A Human Warrior's hit die, `r_mhp + c_mhp` (player-birth.c; p_race.txt,")
+    w("/// class.txt), and the race's and class's stat adjustments added (STR,")
+    w("/// INT, WIS, DEX, CON)")
+    w(f"pub(crate) const HUMAN_WARRIOR_HITDIE: i16 = {int(race['hitdie']) + int(cls['hitdie'])};")
+    w(f"pub(crate) const HUMAN_WARRIOR_STAT_ADJ: [i32; 5] = {arr(stats)};")
+    w("")
     w("/// `(PY_FOOD_WEAK, PY_FOOD_HUNGRY, PY_FOOD_FULL, PY_FOOD_MAX)`: the FOOD")
     w("/// grades Weak, Hungry, Fed and Full (player_timed.txt) times `food-value`")
     w(f"pub(crate) const FOOD_LEVELS: (i32, i32, i32, i32) = ({grades['Weak']}, {grades['Hungry']}, {grades['Fed']}, {grades['Full']});")
