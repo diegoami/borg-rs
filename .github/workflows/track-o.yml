@@ -63,9 +63,9 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - name: Engine-free Rust tests (no C engine, no cmake)
         run: cargo test --release --manifest-path borg-rs/Cargo.toml
-      - name: Every feature set compiles (test-only features included)
+      - name: Every feature set compiles (test-only and diagnostic features included)
         run: |
-          for features in vanilla-angband test-town-review test-force-nested recording; do
+          for features in vanilla-angband test-town-review test-force-nested recording vanilla-angband,track-o-read-check; do
             cargo check --release --tests --manifest-path borg-rs/Cargo.toml --features "$features"
           done
 
