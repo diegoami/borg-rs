@@ -1,0 +1,8 @@
+[
+ {"part": "equipment", "doc": "The traits the equipment gives: blows, ammunition, the worn items (`borg_notice_equipment`).",
+  "fns": ["borg_uses_swaps", "borg_uses_swaps_as", "borg_calc_blows_as", "borg_notice_ammo", "cursed_nonartifact", "base_skill", "level_skill_as", "borg_notice_equipment"]},
+ {"part": "inventory", "doc": "The traits the pack gives: food, each pack item, rods (`borg_notice_inventory`).",
+  "fns": ["notice_food", "add_i16", "notice_pack_item", "rod_svals", "borg_notice_inventory"]},
+ {"part": "notice", "doc": "The entries of a notice: the live notice, the player's traits, a notice into a loadout.",
+  "fns": ["borg_notice", "borg_notice_player", "borg_notice_into", "borg_notice_player_into"]}
+]

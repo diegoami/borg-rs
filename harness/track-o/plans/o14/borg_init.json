@@ -1,0 +1,23 @@
+[
+ {
+  "part": "settings",
+  "doc": "The Borg's settings: the settings file read, checked and applied, the ignore list, the game options.",
+  "fns": [
+   "target_settings",
+   "retired",
+   "retired_verdict",
+   "prefix_i",
+   "atoi",
+   "borg_proc_setting",
+   "borg_free_txt_file",
+   "default_txt_file",
+   "read_txt_settings",
+   "finish_txt_settings",
+   "borg_init_txt_file",
+   "borg_reset_ignore",
+   "borg_init_ignore",
+   "borg_reinit_options",
+   "borg_reset_settings"
+  ]
+ }
+]

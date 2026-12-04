@@ -1,0 +1,32 @@
+[
+ {
+  "part": "rings",
+  "doc": "Swapping and wearing rings.",
+  "fns": [
+   "borg_swap_rings",
+   "borg_wear_rings"
+  ]
+ },
+ {
+  "part": "backup",
+  "doc": "The backup swap: which item to keep as a swap and wearing it.",
+  "fns": [
+   "backup_try",
+   "lost_critical",
+   "backup_forbidden",
+   "backup_swap_choice",
+   "borg_backup_swap"
+  ]
+ },
+ {
+  "part": "best",
+  "doc": "Wearing the best equipment: the order, one step at a time, the search.",
+  "fns": [
+   "borg_best_stuff_order",
+   "equip_slots_max",
+   "borg_one_step_wearing_best",
+   "borg_best_stuff_aux",
+   "borg_best_stuff"
+  ]
+ }
+]

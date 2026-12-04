@@ -1,0 +1,19 @@
+[
+ {
+  "part": "replay",
+  "doc": "Replaying a recorded town session: its states, plans, steps and actions.",
+  "fns": [
+   "state_of",
+   "plan_entry",
+   "runner_up",
+   "step",
+   "apply_need",
+   "first_action",
+   "first_executable_action",
+   "first_action_with_room",
+   "replay",
+   "replay_parts",
+   "replays"
+  ]
+ }
+]

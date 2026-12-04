@@ -162,8 +162,8 @@ def resolve(fns, path, prefix, name):
     if mods:
         key = (mods[-1] + ".rs", name)
         return [key] if key in fns else []
-    if (path.name, name) in fns:
-        return [(path.name, name)]
+    if (ratchet.module_file(path), name) in fns:
+        return [(ratchet.module_file(path), name)]
     return [k for k in fns if k[1] == name]
 
 
@@ -175,7 +175,7 @@ def load(src):
         for f in ratchet.functions(code):
             body = code[f.start:f.end]
             # Leave out nested test modules' helpers: they never run in play.
-            fns.setdefault((path.name, f.name), []).append((path, f, body, code))
+            fns.setdefault((ratchet.module_file(path), f.name), []).append((path, f, body, code))
         # A macro is followed like a function named `name!`, with its
         # metavariables read as the names they stand for (`$st` as `st`).
         for m in MACRO.finditer(code):
@@ -187,7 +187,7 @@ def load(src):
                 k += 1
             body = re.sub(r"\$(\w+)", r"\1", code[m.end():k])
             f = ratchet.Function(m.group(1) + "!", m.end(), k, "")
-            fns.setdefault((path.name, f.name), []).append((path, f, body, code))
+            fns.setdefault((ratchet.module_file(path), f.name), []).append((path, f, body, code))
     return fns
 
 
@@ -217,7 +217,7 @@ def check(src):
                 own = blank_spans(body, [sp for *_, spans in state_calls(body) for sp in spans])
                 for m in TRAITS.finditer(own):
                     line = code.count("\n", 0, f.start + m.start()) + 1
-                    findings.append(f"{path.name}:{line}: {m.group(0)!r} in {f.name} (trial function)")
+                    findings.append(f"{ratchet.shown(path)}:{line}: {m.group(0)!r} in {f.name} (trial function)")
     kit_roots = {k for k, _ in kit_parts}
     strict = walk(fns, sorted(kit_parts), STRICT, findings, set())
     walk(fns, [(k, ()) for k in sorted(me_roots)], LOADOUT, findings, set(strict))
@@ -258,7 +258,7 @@ def walk(fns, roots, live, findings, seen):
             first = code.count("\n", 0, f.start)
             for m in live.finditer(own):
                 line = first + own.count("\n", 0, m.start()) + 1
-                findings.append(f"{path.name}:{line}: {m.group(0)!r} in {' -> '.join(chain)}")
+                findings.append(f"{ratchet.shown(path)}:{line}: {m.group(0)!r} in {' -> '.join(chain)}")
             for prefix, name, given, _ in calls:
                 for callee in resolve(fns, path, prefix, name):
                     sub = callee_parts(fns[callee], given)

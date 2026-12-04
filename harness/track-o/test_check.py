@@ -271,6 +271,14 @@ class RatchetTests(unittest.TestCase):
         self.assertEqual(self.count(code, "action_records"), 5)
         self.assertEqual(self.count(code, "action_records", filename="borg_execute.rs"), 0)
 
+    def test_long_modules(self):
+        # one position for a file over 1,500 lines, none at 1,500 or with
+        # only blank lines after the 1,500th
+        self.assertEqual(self.count("x\n" * 1501, "long_modules"), 1)
+        self.assertEqual(self.count("x\n" * 1500, "long_modules"), 0)
+        self.assertEqual(self.count("x\n" * 1500 + "\n\n", "long_modules"), 0)
+        self.assertEqual(self.count("x\n" * 3000, "long_modules"), 1)
+
     def test_an_older_baseline_may_lack_a_new_measure(self):
         with TemporaryDirectory() as tmp:
             older = Path(tmp, "older.json")

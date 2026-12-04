@@ -1,0 +1,16 @@
+[
+ {"part": "melee", "doc": "Melee: the damage of a blow at a monster and the thrust attack (score and act).",
+  "fns": ["borg_thrust_damage_one", "melee_score", "borg_attack_aux_thrust", "borg_attack_aux_thrust_score", "borg_best_mult", "strchr_egv", "too_high_level"]},
+ {"part": "damage", "doc": "The damage a missile, spell, device or breath does to a monster (`borg_launch_damage_one`) and what it reads.",
+  "fns": ["set_flag", "traits_with", "commission_value", "borg_launch_damage_one", "breath_third", "blow_effect_name", "monster_damage_cap"]},
+ {"part": "launch", "doc": "Bolts, balls and arcs: where a projection goes and what it hits, and their scores.",
+  "fns": ["borg_launch_bolt_aux_hack", "borg_launch_destroy_stuff", "path_stop", "missed_before", "not_mapped", "borg_launch_bolt_at_location", "borg_launch_bolt_score", "borg_launch_bolt_score_on", "borg_launch_arc_at_location", "borg_launch_arc_score"]},
+ {"part": "missile", "doc": "Missiles, thrown objects and resting for a monster to come: score and act.",
+  "fns": ["borg_attack_aux_launch", "borg_attack_aux_launch_score", "borg_attack_aux_rest", "borg_attack_aux_rest_score", "borg_attack_aux_object", "borg_attack_aux_object_score", "oil_reserved"]},
+ {"part": "spell", "doc": "Attack spells: bolts, the reserve bolt, dispels; score and act.",
+  "fns": ["primary_spell_for_class", "class_penalty", "borg_attack_aux_spell_bolt", "borg_attack_aux_spell_bolt_score", "borg_attack_aux_spell_bolt_reserve", "borg_attack_aux_spell_bolt_reserve_score", "borg_attack_aux_spell_dispel", "borg_attack_aux_spell_dispel_score"]},
+ {"part": "device", "doc": "Attack devices: staffs, rods, wands, unknown devices, activations, rings, dragon armour, artifacts; score and act.",
+  "fns": ["borg_attack_aux_staff_dispel", "borg_attack_aux_staff_dispel_score", "borg_attack_aux_rod_bolt", "borg_attack_aux_rod_bolt_score", "select_effect", "borg_attack_aux_wand_bolt", "borg_attack_aux_wand_bolt_score", "borg_attack_aux_bolt_unknown", "borg_attack_aux_bolt_unknown_score", "borg_attack_aux_activation", "borg_attack_aux_activation_score", "borg_attack_aux_ring", "borg_attack_aux_ring_score", "borg_attack_aux_dragon", "borg_attack_aux_dragon_score", "borg_attack_aux_artifact_holcolleth", "borg_attack_aux_artifact_holcolleth_score"]},
+ {"part": "class", "doc": "Class attacks: whirlwind, leap into battle, maim foe, vampire strike, crush, trance; score and act.",
+  "fns": ["borg_attack_aux_whirlwind_attack", "borg_attack_aux_whirlwind_attack_score", "borg_attack_aux_leap_into_battle", "borg_attack_aux_leap_into_battle_score", "borg_attack_aux_maim_foe", "borg_attack_aux_maim_foe_score", "borg_attack_aux_vampire_strike", "borg_attack_aux_vampire_strike_score", "danger_with_flag", "borg_attack_aux_crush", "borg_attack_aux_crush_score", "borg_attack_aux_trance", "borg_attack_aux_trance_score"]}
+]
