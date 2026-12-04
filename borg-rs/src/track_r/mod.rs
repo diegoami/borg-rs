@@ -2370,28 +2370,28 @@ pub(crate) fn monster_pursuit_hall_step(state: monster_pursuit::HallState, step:
     decide_with_native(Entry::MonsterPursuitHallStep, native, || state.next(step), || format!("\"{state:?} {step:?}\""))
 }
 
-pub(crate) fn buff_order(native: permanent_buffs::BuffOrder) -> permanent_buffs::BuffOrder {
-    decide(Entry::BuffOrder, native, permanent_buffs::order, || "null".into())
+pub(crate) fn buff_order(native: impl FnOnce() -> permanent_buffs::BuffOrder) -> permanent_buffs::BuffOrder {
+    decide_with_native(Entry::BuffOrder, native, permanent_buffs::order, || "null".into())
 }
 
-pub(crate) fn resistance_activation_order(native: permanent_buffs::ResistanceOrder) -> permanent_buffs::ResistanceOrder {
-    decide(Entry::ResistanceActivationOrder, native, permanent_buffs::resistance_order, || "null".into())
+pub(crate) fn resistance_activation_order(native: impl FnOnce() -> permanent_buffs::ResistanceOrder) -> permanent_buffs::ResistanceOrder {
+    decide_with_native(Entry::ResistanceActivationOrder, native, permanent_buffs::resistance_order, || "null".into())
 }
 
-pub(crate) fn buff_gate(input: permanent_buffs::Gate, native: bool) -> bool {
-    decide(Entry::BuffGate, native, || input.eligible(), || format!("\"{input:?}\""))
+pub(crate) fn buff_gate(input: permanent_buffs::Gate, native: impl FnOnce() -> bool) -> bool {
+    decide_with_native(Entry::BuffGate, native, || input.eligible(), || format!("\"{input:?}\""))
 }
 
-pub(crate) fn buff_allowed_failure(input: permanent_buffs::Threat, native: i32) -> i32 {
-    decide(Entry::BuffFailure, native, || input.allowed_failure(), || format!("\"{input:?}\""))
+pub(crate) fn buff_allowed_failure(input: permanent_buffs::Threat, native: impl FnOnce() -> i32) -> i32 {
+    decide_with_native(Entry::BuffFailure, native, || input.allowed_failure(), || format!("\"{input:?}\""))
 }
 
-pub(crate) fn buff_preferred(best: i32, candidate: permanent_buffs::Choice, native: bool) -> bool {
-    decide(Entry::BuffPreference, native, || permanent_buffs::preferred(best, candidate), || format!("{{\"best\":{best},\"candidate\":{candidate}}}"))
+pub(crate) fn buff_preferred(best: i32, candidate: permanent_buffs::Choice, native: impl FnOnce() -> bool) -> bool {
+    decide_with_native(Entry::BuffPreference, native, || permanent_buffs::preferred(best, candidate), || format!("{{\"best\":{best},\"candidate\":{candidate}}}"))
 }
 
-pub(crate) fn buff_result(buff: permanent_buffs::Buff, phase: permanent_buffs::Phase, native: permanent_buffs::Result) -> permanent_buffs::Result {
-    decide(Entry::BuffResult, native, || buff.result(phase), || format!("\"{buff:?} {phase:?}\""))
+pub(crate) fn buff_result(buff: permanent_buffs::Buff, phase: permanent_buffs::Phase, native: impl FnOnce() -> permanent_buffs::Result) -> permanent_buffs::Result {
+    decide_with_native(Entry::BuffResult, native, || buff.result(phase), || format!("\"{buff:?} {phase:?}\""))
 }
 
 pub(crate) fn decurse_eligibility(input: decurse::Eligibility, native: bool) -> bool {
@@ -2827,62 +2827,62 @@ pub(crate) fn shoot_scoot_check(input: shoot_scoot::Check, native: impl FnOnce()
 }
 
 
-pub(crate) fn light_upkeep(input: light_equipment::Light, native: light_equipment::Upkeep) -> light_equipment::Upkeep {
-    decide(Entry::LightUpkeep, native, || input.upkeep(), || format!("\"{input:?}\""))
+pub(crate) fn light_upkeep(input: light_equipment::Light, native: impl FnOnce() -> light_equipment::Upkeep) -> light_equipment::Upkeep {
+    decide_with_native(Entry::LightUpkeep, native, || input.upkeep(), || format!("\"{input:?}\""))
 }
 
-pub(crate) fn beam_rays(native: light_equipment::Rays) -> light_equipment::Rays {
-    decide(Entry::BeamRays, native, light_equipment::rays, || "null".to_string())
+pub(crate) fn beam_rays(native: impl FnOnce() -> light_equipment::Rays) -> light_equipment::Rays {
+    decide_with_native(Entry::BeamRays, native, light_equipment::rays, || "null".to_string())
 }
 
-pub(crate) fn beam_bounds(ray: light_equipment::Ray, x: i32, y: i32, radius: i32, width: i32, height: i32, native: bool) -> bool {
-    decide(Entry::BeamBounds, native, || ray.inside(x, y, radius, width, height), || format!("\"{ray:?} at ({x},{y}) range {radius} in ({width},{height})\""))
+pub(crate) fn beam_bounds(ray: light_equipment::Ray, x: i32, y: i32, radius: i32, width: i32, height: i32, native: impl FnOnce() -> bool) -> bool {
+    decide_with_native(Entry::BeamBounds, native, || ray.inside(x, y, radius, width, height), || format!("\"{ray:?} at ({x},{y}) range {radius} in ({width},{height})\""))
 }
 
-pub(crate) fn beam_allowed(dir: i32, available: bool, blocked: bool, near_panel_edge: bool, native: bool) -> bool {
-    decide(Entry::BeamAllowed, native, || light_equipment::beam_allowed(dir, available, blocked, near_panel_edge), || format!("{{\"dir\":{dir},\"available\":{available},\"blocked\":{blocked},\"near_panel_edge\":{near_panel_edge}}}"))
+pub(crate) fn beam_allowed(dir: i32, available: bool, blocked: bool, near_panel_edge: bool, native: impl FnOnce() -> bool) -> bool {
+    decide_with_native(Entry::BeamAllowed, native, || light_equipment::beam_allowed(dir, available, blocked, near_panel_edge), || format!("{{\"dir\":{dir},\"available\":{available},\"blocked\":{blocked},\"near_panel_edge\":{near_panel_edge}}}"))
 }
 
-pub(crate) fn beam_sources(native: light_equipment::BeamSources) -> light_equipment::BeamSources {
-    decide(Entry::BeamSources, native, light_equipment::beam_sources, || "null".to_string())
+pub(crate) fn beam_sources(native: impl FnOnce() -> light_equipment::BeamSources) -> light_equipment::BeamSources {
+    decide_with_native(Entry::BeamSources, native, light_equipment::beam_sources, || "null".to_string())
 }
 
 
-pub(crate) fn detection_eligibility(input: light_detection::Eligibility, native: bool) -> bool {
-    decide(Entry::DetectionEligibility, native, || input.allowed(), || format!("\"{input:?}\""))
+pub(crate) fn detection_eligibility(input: light_detection::Eligibility, native: impl FnOnce() -> bool) -> bool {
+    decide_with_native(Entry::DetectionEligibility, native, || input.allowed(), || format!("\"{input:?}\""))
 }
 
-pub(crate) fn detection_order(native: light_detection::Order) -> light_detection::Order {
-    decide(Entry::DetectionOrder, native, light_detection::order, || "null".to_string())
+pub(crate) fn detection_order(native: impl FnOnce() -> light_detection::Order) -> light_detection::Order {
+    decide_with_native(Entry::DetectionOrder, native, light_detection::order, || "null".to_string())
 }
 
 pub(crate) fn detection_needed(
     action: light_detection::Detection,
     panel: light_detection::Panel,
     time: light_detection::Cooldowns,
-    native: bool,
+    native: impl FnOnce() -> bool,
 ) -> bool {
-    decide(Entry::DetectionNeeded, native, || action.needed(panel, time), || format!("\"{action:?}, {panel:?}, {time:?}\""))
+    decide_with_native(Entry::DetectionNeeded, native, || action.needed(panel, time), || format!("\"{action:?}, {panel:?}, {time:?}\""))
 }
 
 
 pub(crate) fn detection_sources(
-    action: light_detection::Detection, native: light_detection::Sources,
+    action: light_detection::Detection, native: impl FnOnce() -> light_detection::Sources,
 ) -> light_detection::Sources {
-    decide(Entry::DetectionSources, native, || action.sources(), || format!("\"{action:?}\""))
+    decide_with_native(Entry::DetectionSources, native, || action.sources(), || format!("\"{action:?}\""))
 }
 
 
-pub(crate) fn room_light_check(input: room_lighting::Check, native: bool) -> bool {
-    decide(Entry::RoomLightCheck, native, || input.allowed(), || format!("\"{input:?}\""))
+pub(crate) fn room_light_check(input: room_lighting::Check, native: impl FnOnce() -> bool) -> bool {
+    decide_with_native(Entry::RoomLightCheck, native, || input.allowed(), || format!("\"{input:?}\""))
 }
 
-pub(crate) fn room_light_scan(radius: i32, vanilla: bool, native: room_lighting::Scan) -> room_lighting::Scan {
-    decide(Entry::RoomLightScan, native, || room_lighting::light_scan(radius, vanilla), || format!("{{\"radius\":{radius},\"vanilla\":{vanilla}}}"))
+pub(crate) fn room_light_scan(radius: i32, vanilla: bool, native: impl FnOnce() -> room_lighting::Scan) -> room_lighting::Scan {
+    decide_with_native(Entry::RoomLightScan, native, || room_lighting::light_scan(radius, vanilla), || format!("{{\"radius\":{radius},\"vanilla\":{vanilla}}}"))
 }
 
-pub(crate) fn room_light_sources(action: room_lighting::Action, native: room_lighting::Sources) -> room_lighting::Sources {
-    decide(Entry::RoomLightSources, native, || action.sources(), || format!("\"{action:?}\""))
+pub(crate) fn room_light_sources(action: room_lighting::Action, native: impl FnOnce() -> room_lighting::Sources) -> room_lighting::Sources {
+    decide_with_native(Entry::RoomLightSources, native, || action.sources(), || format!("\"{action:?}\""))
 }
 
 
@@ -3111,8 +3111,10 @@ pub(crate) fn physical_defence_check(input: physical_defence::Check, native: imp
     decide_with_native(Entry::PhysicalDefenceCheck, native, || input.matches(), || format!("\"{input:?}\""))
 }
 
-pub(crate) fn physical_buff_result(buff: physical_defence::Buff, native: physical_defence::Result) -> physical_defence::Result {
-    decide(Entry::PhysicalBuffResult, native, || physical_defence::result(buff), || format!("\"{buff:?}\""))
+pub(crate) fn physical_buff_result(
+    buff: physical_defence::Buff, native: impl FnOnce() -> physical_defence::Result,
+) -> physical_defence::Result {
+    decide_with_native(Entry::PhysicalBuffResult, native, || physical_defence::result(buff), || format!("\"{buff:?}\""))
 }
 
 pub(crate) fn physical_berserk_order(simulation: bool, native: impl FnOnce() -> physical_defence::BerserkOrder) -> physical_defence::BerserkOrder {

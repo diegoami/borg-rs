@@ -110,7 +110,7 @@ fn undetected(st: &mut BorgState, what: Detect, q_y: i32, q_x: i32) -> bool {
 /// (`borg_check_dark_only`). This is only done for necromancers.
 fn borg_check_dark_only(st: &mut BorgState) -> bool {
     let necromancer = st.borg.tr(BI_CLASS) == CLASS_NECROMANCER;
-    if !track_r::room_light_check(RoomCheck::Darkness { necromancer }, necromancer)
+    if !track_r::room_light_check(RoomCheck::Darkness { necromancer }, || necromancer)
         || !room_light_due(st)
     {
         return false;
@@ -134,7 +134,7 @@ fn borg_check_dark_only(st: &mut BorgState) -> bool {
     }
 
     let scan = Scan::Glowing;
-    track_r::room_light_check(RoomCheck::Qualified { scan, count: floors }, floors >= 11)
+    track_r::room_light_check(RoomCheck::Qualified { scan, count: floors }, || floors >= 11)
         && apply_room_lighting(st, RoomAction::Darkness)
 
 }
@@ -153,14 +153,14 @@ pub fn borg_check_light_only(st: &mut BorgState) -> bool {
     let hallucinating = st.borg.tr(BI_ISIMAGE) != 0;
     if !track_r::room_light_check(
         RoomCheck::Visible { depth, blind, hallucinating },
-        depth != 0 && !blind && !hallucinating,
+        || depth != 0 && !blind && !hallucinating,
     ) {
         return false;
     }
 
     let now = st.borg.time.now;
     let last = st.borg.time.wizard_light;
-    if track_r::room_light_check(RoomCheck::WizardLight { now, last }, due(st, last, 1000))
+    if track_r::room_light_check(RoomCheck::WizardLight { now, last }, || due(st, last, 1000))
         && apply_room_lighting(st, RoomAction::WizardLight)
     {
         return true;
@@ -176,13 +176,15 @@ pub fn borg_check_light_only(st: &mut BorgState) -> bool {
     let (cx, cy) = (st.borg.c.x, st.borg.c.y);
     let light = st.borg.tr(BI_LIGHT);
     let vanilla = cfg!(feature = "vanilla-angband");
-    let small_radius = if vanilla { 1 } else { 2 };
-    let native = if light <= small_radius && (!vanilla || light == 1) {
-        Scan::Corners
-    } else if light > small_radius {
-        Scan::Torchlit
-    } else {
-        Scan::None
+    let native = || {
+        let small_radius = if vanilla { 1 } else { 2 };
+        if light <= small_radius && (!vanilla || light == 1) {
+            Scan::Corners
+        } else if light > small_radius {
+            Scan::Torchlit
+        } else {
+            Scan::None
+        }
     };
     let scan = track_r::room_light_scan(light, vanilla, native);
     if scan == Scan::Corners {
@@ -223,7 +225,7 @@ pub fn borg_check_light_only(st: &mut BorgState) -> bool {
         }
 
         /* This is quite an arbitrary cutoff */
-        if !track_r::room_light_check(RoomCheck::Qualified { scan, count: corners }, corners <= 2) {
+        if !track_r::room_light_check(RoomCheck::Qualified { scan, count: corners }, || corners <= 2) {
             return false;
         }
     } else if scan == Scan::Torchlit {
@@ -255,7 +257,7 @@ pub fn borg_check_light_only(st: &mut BorgState) -> bool {
 
         /* Don't bother unless there are enough unlit floors */
         /* 11 is the empirical cutoff point for sensible behaviour here */
-        if !track_r::room_light_check(RoomCheck::Qualified { scan, count: floors }, floors >= 11) {
+        if !track_r::room_light_check(RoomCheck::Qualified { scan, count: floors }, || floors >= 11) {
             return false;
         }
     }
@@ -266,12 +268,12 @@ pub fn borg_check_light_only(st: &mut BorgState) -> bool {
 fn room_light_due(st: &BorgState) -> bool {
     let now = st.borg.time.now;
     let last = st.borg.time.call_light;
-    track_r::room_light_check(RoomCheck::Room { now, last }, due(st, last, 7))
+    track_r::room_light_check(RoomCheck::Room { now, last }, || due(st, last, 7))
 }
 
 fn apply_room_lighting(st: &mut BorgState, action: RoomAction) -> bool {
     use RoomSource::*;
-    let native = RoomSources(match action {
+    let native = || RoomSources(match action {
         RoomAction::WizardLight => &[
             ActivateClairvoyance, ActivateEnlightenment, Spell(FUME_OF_MORDOR), Spell(CLAIRVOYANCE),
         ],
@@ -336,7 +338,7 @@ pub fn borg_check_light(st: &mut BorgState) -> bool {
             || st.borg.tr(BI_ISCUT) != 0
             || st.borg.tr(BI_ISWEAK) != 0,
     };
-    let eligible = !(eligibility.max_level > 10 && eligibility.depth == 0) && !eligibility.impaired;
+    let eligible = || !(eligibility.max_level > 10 && eligibility.depth == 0) && !eligibility.impaired;
     if !track_r::detection_eligibility(eligibility, eligible) {
         return false;
     }
@@ -358,7 +360,7 @@ pub fn borg_check_light(st: &mut BorgState) -> bool {
     let monsters = panel.monsters && !panel.telepathy;
 
     use Detection::*;
-    let order = track_r::detection_order(Order([General, Monsters, TrapsDoorsStairs, Traps, Doors, Walls, Objects]));
+    let order = track_r::detection_order(|| Order([General, Monsters, TrapsDoorsStairs, Traps, Doors, Walls, Objects]));
     for detection in order.0 {
         let time = st.borg.time;
         let cooldowns = Cooldowns {
@@ -369,7 +371,7 @@ pub fn borg_check_light(st: &mut BorgState) -> bool {
             monsters: time.detect_evil,
             objects: time.detect_obj,
         };
-        let native = match detection {
+        let native = || match detection {
             General => {
                 (traps || doors || monsters)
                     && (due(st, time.detect_traps, 5) || due(st, time.detect_evil, 5) || due(st, time.detect_doors, 5))
@@ -395,7 +397,7 @@ pub fn borg_check_light(st: &mut BorgState) -> bool {
 fn detect_panel(st: &mut BorgState, detection: Detection) -> bool {
     use Detection::*;
     use Source::*;
-    let native = Sources(match detection {
+    let native = || Sources(match detection {
         General => &[ActivateAll, ActivateMapping, RodDetection, Spell(SENSE_SURROUNDINGS)],
         Monsters => &[Spell(DETECT_EVIL), Spell(DETECT_MONSTERS), Spell(READ_MINDS), Spell(SEEK_BATTLE)],
         TrapsDoorsStairs => &[
@@ -557,7 +559,7 @@ pub fn borg_maintain_light(st: &mut BorgState) -> BorgNeed {
         lantern: i32::from(light.sval) == st.item_val.sv_light_lantern,
         timeout: i32::from(light.timeout),
     };
-    let native = if input.no_fuel || input.necromancer {
+    let native = || if input.no_fuel || input.necromancer {
         Upkeep::Keep
     } else if input.equipped {
         if input.torch && input.timeout <= 250 {
@@ -669,14 +671,14 @@ pub fn borg_light_beam(st: &mut BorgState, simulation: bool) -> bool {
      * later test runs only while no direction was found (`dir == 5`) and
      * resets `blocked`; a test that applies sets `dir` (or 5 and
      * `blocked` when the way is blocked). */
-    let rays = track_r::beam_rays(Rays([
+    let rays = track_r::beam_rays(|| Rays([
         Ray { dx: 0, dy: -1, first: 0, key: 8 },
         Ray { dx: 0, dy: 1, first: 0, key: 2 },
         Ray { dx: 1, dy: 0, first: 0, key: 6 },
         Ray { dx: -1, dy: 0, first: 1, key: 4 },
     ]));
     for (k, ray) in rays.0.into_iter().enumerate() {
-        let in_map = match ray.key {
+        let in_map = || match ray.key {
             8 => cy - light - 1 > 0,
             2 => cy + light + 1 < AUTO_MAX_Y,
             6 => cx + light + 1 < AUTO_MAX_X,
@@ -707,7 +709,7 @@ pub fn borg_light_beam(st: &mut BorgState, simulation: bool) -> bool {
     let otherwise_allowed = dir != 5 && spell_ok && !blocked;
     let near_panel_edge = otherwise_allowed && (dir == 2 || dir == 8)
         && cy - engine::term_geometry().offset_y > borg_panel_hgt() - 2;
-    if !track_r::beam_allowed(dir, spell_ok, blocked, near_panel_edge, otherwise_allowed && !near_panel_edge) {
+    if !track_r::beam_allowed(dir, spell_ok, blocked, near_panel_edge, || otherwise_allowed && !near_panel_edge) {
         return false;
     }
 
@@ -716,7 +718,7 @@ pub fn borg_light_beam(st: &mut BorgState, simulation: bool) -> bool {
         return true;
     }
 
-    let sources = track_r::beam_sources(BeamSources([BeamSource::Spell, BeamSource::Rod, BeamSource::Wand]));
+    let sources = track_r::beam_sources(|| BeamSources([BeamSource::Spell, BeamSource::Rod, BeamSource::Wand]));
     for source in sources.0 {
         let used = match source {
             BeamSource::Spell => borg_spell_fail(st, SPEAR_OF_LIGHT, 20),

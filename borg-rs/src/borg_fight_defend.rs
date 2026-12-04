@@ -1185,7 +1185,7 @@ fn physical_buff_ready(st: &BorgState, active: bool) -> bool {
     check_physical(PhysicalCheck::Ready { active, impaired }, || !active && !impaired)
 }
 
-fn physical_buff_result(st: &mut BorgState, buff: PhysicalBuff, native: BuffResult, apply: bool) -> i32 {
+fn physical_buff_result(st: &mut BorgState, buff: PhysicalBuff, native: impl FnOnce() -> BuffResult, apply: bool) -> i32 {
     let result = crate::track_r::physical_buff_result(buff, native);
     if apply {
         if let Some(delay) = result.rest_delay {
@@ -1209,7 +1209,7 @@ fn borg_defend_aux_hero(st: &mut BorgState, p1: i32) -> i32 {
     if (!potion && !spell) || !some_danger(st, p1) {
         return 0;
     }
-    let native = BuffResult { score: 1, rest_delay: Some(10000) };
+    let native = || BuffResult { score: 1, rest_delay: Some(10000) };
     if simulating(st) {
         return physical_buff_result(st, PhysicalBuff::Hero, native, false);
     }
@@ -1231,7 +1231,7 @@ fn borg_defend_aux_regen(st: &mut BorgState, p1: i32) -> i32 {
     {
         return 0;
     }
-    let native = BuffResult { score: 1, rest_delay: Some(10000) };
+    let native = || BuffResult { score: 1, rest_delay: Some(10000) };
     if simulating(st) {
         return physical_buff_result(st, PhysicalBuff::Regen, native, false);
     }
@@ -1274,7 +1274,7 @@ fn borg_defend_aux_berserk(st: &mut BorgState, p1: i32) -> i32 {
     {
         return 0;
     }
-    let native = BuffResult { score: 5, rest_delay: None };
+    let native = || BuffResult { score: 5, rest_delay: None };
     if simulating(st) {
         return physical_buff_result(st, PhysicalBuff::Berserk, native, false);
     }
@@ -1315,7 +1315,7 @@ fn borg_defend_aux_smite_evil(st: &mut BorgState, p1: i32) -> i32 {
     {
         return 0;
     }
-    let native = BuffResult { score: 5, rest_delay: None };
+    let native = || BuffResult { score: 5, rest_delay: None };
     if simulating(st) {
         return physical_buff_result(st, PhysicalBuff::SmiteEvil, native, false);
     }

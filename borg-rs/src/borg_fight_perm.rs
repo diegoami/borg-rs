@@ -71,13 +71,16 @@ const NATIVE_ORDER: BuffOrder = BuffOrder(&[
 fn fail_allowed(st: &BorgState, buff: Buff, base: i32, if_mon: i32, if_near: i32) -> i32 {
     let on_level = st.borg.mon.unique != 0;
     let nearby = st.borg.near.unique != 0;
-    let mut native = base;
-    if on_level {
-        native = if_mon;
-    }
-    if nearby {
-        native = if_near;
-    }
+    let native = || {
+        let mut native = base;
+        if on_level {
+            native = if_mon;
+        }
+        if nearby {
+            native = if_near;
+        }
+        native
+    };
     track_r::buff_allowed_failure(
         Threat {
             buff,
@@ -91,7 +94,7 @@ fn fail_allowed(st: &BorgState, buff: Buff, base: i32, if_mon: i32, if_near: i32
 fn affordable(st: &BorgState, cost: i32, poison_only: bool) -> bool {
     let unique = !poison_only && st.borg.mon.unique != 0;
     let mana = st.borg.tr(BI_CURSP);
-    let native = cost
+    let native = || cost
         < if poison_only {
             mana / 20
         } else if unique {
@@ -115,15 +118,15 @@ fn impaired(st: &BorgState) -> bool {
 }
 
 fn new_effect(active: bool) -> bool {
-    track_r::buff_gate(Gate::NewEffect { active }, !active)
+    track_r::buff_gate(Gate::NewEffect { active }, || !active)
 }
 
 fn clear_head(impaired: bool) -> bool {
-    track_r::buff_gate(Gate::ClearHead { impaired }, !impaired)
+    track_r::buff_gate(Gate::ClearHead { impaired }, || !impaired)
 }
 
 fn require_unique(present: bool) -> bool {
-    track_r::buff_gate(Gate::Unique { present }, present)
+    track_r::buff_gate(Gate::Unique { present }, || present)
 }
 
 fn level_times_1000(st: &BorgState) -> i32 {
@@ -146,7 +149,7 @@ fn on_success(score: i32, rest: Rest) -> Outcome {
 fn finish(
     st: &mut BorgState,
     buff: Buff,
-    native: Outcome,
+    native: impl FnOnce() -> Outcome,
     attempt: impl FnOnce(&mut BorgState) -> bool,
 ) -> i32 {
     let phase = if st.traits.simulate {
@@ -156,7 +159,7 @@ fn finish(
             succeeds: attempt(st),
         }
     };
-    let result = track_r::buff_result(buff, phase, native.result(phase));
+    let result = track_r::buff_result(buff, phase, || native().result(phase));
     if let Some(timeout) = result.see_invisible {
         st.borg.see_inv = timeout;
     }
@@ -179,7 +182,7 @@ fn borg_perma_aux_bless(st: &mut BorgState) -> i32 {
     }
     let cost = borg_get_spell_power(st, BLESS);
     let level = st.borg.tr(BI_CLEVEL);
-    if track_r::buff_gate(Gate::CheckBlessCost { level }, level > 10)
+    if track_r::buff_gate(Gate::CheckBlessCost { level }, || level > 10)
         && !affordable(st, cost, false)
     {
         return 0;
@@ -187,7 +190,7 @@ fn borg_perma_aux_bless(st: &mut BorgState) -> i32 {
     finish(
         st,
         buff,
-        Outcome {
+        || Outcome {
             score_on_failure: true,
             write_on_failure: true,
             ..on_success(1, Rest::Fixed(10_000))
@@ -198,11 +201,6 @@ fn borg_perma_aux_bless(st: &mut BorgState) -> i32 {
 
 fn resistance_needed(st: &BorgState, buff: Buff) -> bool {
     let t = &st.borg.temp;
-    let total = i32::from(t.res_fire)
-        + i32::from(t.res_acid)
-        + i32::from(t.res_elec)
-        + i32::from(t.res_cold)
-        + i32::from(buff == Buff::ResistanceActivation && t.res_pois);
     track_r::buff_gate(
         Gate::Resistance {
             buff,
@@ -212,7 +210,14 @@ fn resistance_needed(st: &BorgState, buff: Buff) -> bool {
             cold: t.res_cold,
             poison: t.res_pois,
         },
-        total < 3,
+        || {
+        let total = i32::from(t.res_fire)
+            + i32::from(t.res_acid)
+            + i32::from(t.res_elec)
+            + i32::from(t.res_cold)
+            + i32::from(buff == Buff::ResistanceActivation && t.res_pois);
+            total < 3
+        },
     )
 }
 
@@ -229,7 +234,7 @@ fn borg_perma_aux_resist(st: &mut BorgState) -> i32 {
     finish(
         st,
         buff,
-        Outcome {
+        || Outcome {
             score_on_failure: true,
             write_on_failure: true,
             ..on_success(2, Rest::Fixed(21_000))
@@ -256,7 +261,7 @@ fn borg_perma_aux_resist_colluin(st: &mut BorgState) -> i32 {
     {
         return 0;
     }
-    let order = track_r::resistance_activation_order(NATIVE_RESISTANCE_ORDER);
+    let order = track_r::resistance_activation_order(|| NATIVE_RESISTANCE_ORDER);
     if !order
         .0
         .into_iter()
@@ -267,7 +272,7 @@ fn borg_perma_aux_resist_colluin(st: &mut BorgState) -> i32 {
     finish(
         st,
         Buff::ResistanceActivation,
-        Outcome {
+        || Outcome {
             score_on_failure: true,
             ..on_success(2, Rest::Fixed(21_000))
         },
@@ -293,7 +298,7 @@ fn borg_perma_aux_resist_p(st: &mut BorgState) -> i32 {
     if !affordable(st, cost, true) {
         return 0;
     }
-    finish(st, buff, on_success(1, Rest::Fixed(21_000)), |st| {
+    finish(st, buff, || on_success(1, Rest::Fixed(21_000)), |st| {
         borg_spell_fail(st, RESIST_POISON, fail)
     })
 }
@@ -308,7 +313,7 @@ fn borg_perma_aux_speed(st: &mut BorgState) -> i32 {
     if !affordable(st, cost, false) {
         return 0;
     }
-    finish(st, buff, on_success(5, Rest::PerLevel), |st| {
+    finish(st, buff, || on_success(5, Rest::PerLevel), |st| {
         borg_spell_fail(st, HASTE_SELF, fail)
     })
 }
@@ -326,7 +331,7 @@ fn borg_perma_aux_prot_evil(st: &mut BorgState) -> i32 {
     if !affordable(st, cost, false) {
         return 0;
     }
-    finish(st, buff, on_success(3, Rest::PerLevel), |st| {
+    finish(st, buff, || on_success(3, Rest::PerLevel), |st| {
         borg_spell_fail(st, PROTECTION_FROM_EVIL, fail)
     })
 }
@@ -347,7 +352,7 @@ fn borg_perma_aux_fastcast(st: &mut BorgState) -> i32 {
     finish(
         st,
         buff,
-        Outcome {
+        || Outcome {
             simulated: 5,
             ..on_success(1, Rest::Fixed(6_000))
         },
@@ -363,7 +368,7 @@ fn borg_perma_aux_hero(st: &mut BorgState) -> i32 {
     }
     let level = st.borg.tr(BI_CLEVEL);
     let threshold = borg_heroism_level(st);
-    if !track_r::buff_gate(Gate::Heroism { level, threshold }, level > threshold)
+    if !track_r::buff_gate(Gate::Heroism { level, threshold }, || level > threshold)
         || !borg_spell_okay_fail(st, HEROISM, fail)
     {
         return 0;
@@ -372,7 +377,7 @@ fn borg_perma_aux_hero(st: &mut BorgState) -> i32 {
     if !affordable(st, cost, false) {
         return 0;
     }
-    finish(st, buff, on_success(1, Rest::Fixed(3_000)), |st| {
+    finish(st, buff, || on_success(1, Rest::Fixed(3_000)), |st| {
         borg_spell(st, HEROISM)
     })
 }
@@ -385,7 +390,7 @@ fn borg_perma_aux_regen(st: &mut BorgState) -> i32 {
         return 0;
     }
     let max_hp = st.borg.tr(BI_MAXHP);
-    if !track_r::buff_gate(Gate::Regeneration { max_hp }, max_hp >= 100)
+    if !track_r::buff_gate(Gate::Regeneration { max_hp }, || max_hp >= 100)
         || !borg_spell_okay_fail(st, RAPID_REGENERATION, fail)
     {
         return 0;
@@ -394,7 +399,7 @@ fn borg_perma_aux_regen(st: &mut BorgState) -> i32 {
     if !affordable(st, cost, false) {
         return 0;
     }
-    finish(st, buff, on_success(1, Rest::Fixed(6_000)), |st| {
+    finish(st, buff, || on_success(1, Rest::Fixed(6_000)), |st| {
         borg_spell(st, RAPID_REGENERATION)
     })
 }
@@ -412,7 +417,7 @@ fn borg_perma_aux_smite_evil(st: &mut BorgState) -> i32 {
     if !affordable(st, cost, false) {
         return 0;
     }
-    finish(st, buff, on_success(3, Rest::Fixed(21_000)), |st| {
+    finish(st, buff, || on_success(3, Rest::Fixed(21_000)), |st| {
         borg_spell(st, SMITE_EVIL)
     })
 }
@@ -426,7 +431,7 @@ fn borg_perma_aux_venom(st: &mut BorgState) -> i32 {
     {
         return 0;
     }
-    finish(st, buff, on_success(3, Rest::Fixed(19_000)), |st| {
+    finish(st, buff, || on_success(3, Rest::Fixed(19_000)), |st| {
         borg_spell(st, VENOM)
     })
 }
@@ -444,7 +449,7 @@ fn borg_perma_aux_berserk(st: &mut BorgState) -> i32 {
     if !affordable(st, cost, false) {
         return 0;
     }
-    finish(st, buff, on_success(2, Rest::Fixed(11_000)), |st| {
+    finish(st, buff, || on_success(2, Rest::Fixed(11_000)), |st| {
         borg_spell(st, BERSERK_STRENGTH)
     })
 }
@@ -459,7 +464,7 @@ fn borg_perma_aux_berserk_potion(st: &mut BorgState) -> i32 {
     finish(
         st,
         Buff::BerserkPotion,
-        on_success(2, Rest::NoChange),
+        || on_success(2, Rest::NoChange),
         |st| borg_quaff_potion(st, st.item_val.sv_potion_berserk),
     )
 }
@@ -475,7 +480,7 @@ fn borg_perma_aux_see_inv(st: &mut BorgState) -> i32 {
             permanent,
             timeout,
         },
-        !impaired && !permanent && timeout == 0,
+        || !impaired && !permanent && timeout == 0,
     ) {
         return 0;
     }
@@ -485,13 +490,13 @@ fn borg_perma_aux_see_inv(st: &mut BorgState) -> i32 {
     }
     let glow = st.cave.grid(st.borg.c.x, st.borg.c.y).info & BORG_GLOW != 0;
     let radius = if glow { 0 } else { st.borg.tr(BI_LIGHT) };
-    if !track_r::buff_gate(Gate::Light { glow, radius }, glow || radius != 0) {
+    if !track_r::buff_gate(Gate::Light { glow, radius }, || glow || radius != 0) {
         return 0;
     }
     finish(
         st,
         buff,
-        Outcome {
+        || Outcome {
             see_invisible: Some(32_000),
             ..on_success(10, Rest::Fixed(16_000))
         },
@@ -527,7 +532,7 @@ pub fn borg_perma_spell(st: &mut BorgState) -> bool {
     let level = if depth == 0 { 0 } else { st.borg.tr(BI_CLEVEL) };
     if !track_r::buff_gate(
         Gate::Depth { depth, level },
-        depth != 0 && depth >= level / 3 && depth >= 7 && level > 10,
+        || depth != 0 && depth >= level / 3 && depth >= 7 && level > 10,
     ) {
         return false;
     }
@@ -535,19 +540,19 @@ pub fn borg_perma_spell(st: &mut BorgState) -> bool {
     let maximum = st.borg.tr(BI_MAXSP);
     if !track_r::buff_gate(
         Gate::Mana { current, maximum },
-        current >= maximum * 75 / 100,
+        || current >= maximum * 75 / 100,
     ) {
         return false;
     }
 
     let mut best: Option<Choice> = None;
-    for &buff in track_r::buff_order(NATIVE_ORDER).0 {
+    for &buff in track_r::buff_order(|| NATIVE_ORDER).0 {
         let candidate = Choice {
             buff,
             score: borg_perma_aux(st, buff),
         };
         let best_score = best.map_or(0, |choice| choice.score);
-        if track_r::buff_preferred(best_score, candidate, candidate.score > best_score) {
+        if track_r::buff_preferred(best_score, candidate, || candidate.score > best_score) {
             best = Some(candidate);
         }
     }
