@@ -55,16 +55,16 @@ fn inven_total() -> i32 {
 }
 
 /// `borg_timer(t)`: the turns since `t`.
-fn borg_timer(st: &BorgState, t: i32) -> i32 {
-    st.borg.time.now - t
+fn borg_timer(borg: &crate::borg::Borg, t: i32) -> i32 {
+    borg.time.now - t
 }
 
 /// Is there a pack item (`iqty` set) with one of these tvals? (The
 /// `found` scans of `borg_pick_armor` / `borg_pick_weapon`.)
-fn pack_has(st: &BorgState, tvals: &[u32]) -> bool {
+fn pack_has(items: &crate::borg_item::ItemState, tvals: &[u32]) -> bool {
     let pack = i32::from(crate::knowledge::z_info().pack_size);
     (0..pack).any(|e| {
-        let it = &st.items.items[e as usize];
+        let it = &items.items[e as usize];
         it.iqty != 0 && tvals.contains(&u32::from(it.tval))
     })
 }
@@ -89,7 +89,7 @@ fn borg_pick_armor(st: &BorgState, i: i32) {
         /* '/' to get to equipment */
         /* (C tests TV_HELM twice) */
         let found = pack_has(
-            st,
+            &st.items,
             &[
                 TV_BOOTS,
                 TV_GLOVES,
@@ -119,7 +119,7 @@ fn borg_pick_weapon(st: &BorgState, i: i32) {
     } else {
         /* if there is a weapon in inventory, you have to press */
         /* '/' to get to equipment or '|' to go to quiver */
-        let found = pack_has(st, &[TV_BOW, TV_DIGGING, TV_HAFTED, TV_POLEARM, TV_SWORD]);
+        let found = pack_has(&st.items, &[TV_BOW, TV_DIGGING, TV_HAFTED, TV_POLEARM, TV_SWORD]);
 
         if i < quiver_start() {
             borg_execute(st, Command::ChooseEquip { slot: i, switch: found });
@@ -474,8 +474,8 @@ pub fn borg_enchanting(st: &mut BorgState) -> bool {
     /* Forbid if been sitting on level forever */
     /*    Just come back and finish the job later */
     let level = st.borg.time.level;
-    if (borg_timer(st, level) > 5500 && st.borg.tr(BI_CDEPTH) >= 1)
-        || (borg_timer(st, level) > 3501 && st.borg.tr(BI_CDEPTH) == 0)
+    if (borg_timer(&st.borg, level) > 5500 && st.borg.tr(BI_CDEPTH) >= 1)
+        || (borg_timer(&st.borg, level) > 3501 && st.borg.tr(BI_CDEPTH) == 0)
     {
         return false;
     }

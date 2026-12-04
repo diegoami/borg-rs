@@ -88,8 +88,8 @@ const BORG_STUFF_FEELING: [i32; 12] = [
 ];
 
 /// `borg_timer(t)`: game turns since `t`.
-fn borg_timer(st: &BorgState, t: BorgTime) -> BorgTime {
-    st.borg.time.now.wrapping_sub(t)
+fn borg_timer(borg: &crate::borg::Borg, t: BorgTime) -> BorgTime {
+    borg.time.now.wrapping_sub(t)
 }
 
 /// `INVEN_LIGHT` (`z_info->pack_size + 5`).
@@ -98,13 +98,13 @@ fn inven_light() -> usize {
 }
 
 /// `PACK_SLOTS` (`z_info->pack_size - borg.trait[BI_QUIVER_SLOTS]`).
-fn pack_slots(st: &BorgState) -> i32 {
-    i32::from(crate::knowledge::z_info().pack_size) - st.borg.tr(BI_QUIVER_SLOTS)
+fn pack_slots(borg: &crate::borg::Borg) -> i32 {
+    i32::from(crate::knowledge::z_info().pack_size) - borg.tr(BI_QUIVER_SLOTS)
 }
 
 /// `borg_grids[y][x].feat` as a terrain index.
-fn feat_at(st: &BorgState, x: i32, y: i32) -> u32 {
-    u32::from(st.cave.grid(x, y).feat)
+fn feat_at(cave: &crate::borg_cave::CaveState, x: i32, y: i32) -> u32 {
+    u32::from(cave.grid(x, y).feat)
 }
 
 /// `(ddx_ddd[i], ddy_ddd[i])`
@@ -158,7 +158,7 @@ pub fn borg_money_scum(st: &mut BorgState, rng: &mut dyn crate::rng::Draw) -> bo
         for i in 0..8 {
             let (dx, dy) = dd(i);
             let (nx, ny) = (st.borg.c.x + dx, st.borg.c.y + dy);
-            if st.game.in_bounds_fully(nx, ny) && feat_at(st, nx, ny) == FEAT_FLOOR {
+            if st.game.in_bounds_fully(nx, ny) && feat_at(&st.cave, nx, ny) == FEAT_FLOOR {
                 dirs[count] = i32::from(crate::knowledge::ddd(i));
                 count += 1;
             }
@@ -235,7 +235,7 @@ pub fn borg_think_dungeon_light(st: &mut BorgState, rng: &mut dyn crate::rng::Dr
 
     /* Test for stairs */
     if !st.game.opt(OPT_birth_force_descend)
-        && feat_at(st, st.borg.c.x, st.borg.c.y) == FEAT_LESS
+        && feat_at(&st.cave, st.borg.c.x, st.borg.c.y) == FEAT_LESS
     {
         /* Usable stairs */
         borg_note(&st.log, "# Testing for stairs .");
@@ -299,7 +299,7 @@ pub fn borg_think_dungeon_light(st: &mut BorgState, rng: &mut dyn crate::rng::Dr
      * dark grid. We can illuminate the entire dungeon, looking for stairs
      * but not if we just did so.
      */
-    if st.borg.time.call_light == 0 || borg_timer(st, st.borg.time.call_light) > 7 {
+    if st.borg.time.call_light == 0 || borg_timer(&st.borg, st.borg.time.call_light) > 7 {
         /* Scan the grids adjacent to me and my own grid (an open
          * door underfoot is handled below) */
         let grids = if cfg!(feature = "vanilla-angband") { 8 } else { 9 };
@@ -387,7 +387,7 @@ pub fn borg_think_dungeon_light(st: &mut BorgState, rng: &mut dyn crate::rng::Dr
     if borg_flow_stair_less(st, GOAL_FLEE, false, rng) && !st.game.opt(OPT_birth_force_descend)
     {
         /* Usable stairs */
-        if feat_at(st, st.borg.c.x, st.borg.c.y) == FEAT_LESS {
+        if feat_at(&st.cave, st.borg.c.x, st.borg.c.y) == FEAT_LESS {
             /* Take the stairs */
             borg_note(&st.log, "# Taking up Stairs (low Light).");
             borg_execute(st, Command::GoUp);
@@ -476,7 +476,7 @@ pub fn borg_think_stair_scum(st: &mut BorgState, rng: &mut dyn crate::rng::Draw)
     }
 
     /* No scumming if inventory is full.  Require one empty slot */
-    if st.items.items[(pack_slots(st) - 1) as usize].iqty != 0 {
+    if st.items.items[(pack_slots(&st.borg) - 1) as usize].iqty != 0 {
         return false;
     }
 
@@ -484,7 +484,7 @@ pub fn borg_think_stair_scum(st: &mut BorgState, rng: &mut dyn crate::rng::Draw)
      * know that a stair is under him.  Cheat to see if one is
      * there
      */
-    if feat == FEAT_MORE && feat_at(st, ax, ay) != FEAT_MORE {
+    if feat == FEAT_MORE && feat_at(&st.cave, ax, ay) != FEAT_MORE {
         /* Check for an existing "down stairs" */
         let mut i = 0;
         while i < i32::from(st.stairs.more.num) {
@@ -504,7 +504,7 @@ pub fn borg_think_stair_scum(st: &mut BorgState, rng: &mut dyn crate::rng::Draw)
         st.cave.grid_mut(ax, ay).feat = FEAT_MORE as u8;
     }
 
-    if feat == FEAT_LESS && feat_at(st, ax, ay) != FEAT_LESS {
+    if feat == FEAT_LESS && feat_at(&st.cave, ax, ay) != FEAT_LESS {
         /* Check for an existing "up stairs" */
         let mut i = 0;
         while i < i32::from(st.stairs.less.num) {
@@ -555,8 +555,8 @@ pub fn borg_think_stair_scum(st: &mut BorgState, rng: &mut dyn crate::rng::Draw)
 
     /* Scumming Mode - Going down */
     if st.stairs.more.num != 0
-        && (feat_at(st, ax, ay) == FEAT_MORE
-            || feat_at(st, ax, ay) == FEAT_LESS
+        && (feat_at(&st.cave, ax, ay) == FEAT_MORE
+            || feat_at(&st.cave, ax, ay) == FEAT_LESS
             || st.borg.tr(BI_CDEPTH) < 30)
     {
         if st.stairs.more.num >= 2 {
@@ -567,7 +567,7 @@ pub fn borg_think_stair_scum(st: &mut BorgState, rng: &mut dyn crate::rng::Draw)
         b_j = nearest_stair(st, Stairs::More, b_j);
 
         /* if the downstair is close and path is safe, continue on */
-        if b_j < 8 || feat_at(st, ax, ay) == FEAT_MORE || st.borg.tr(BI_CDEPTH) < 30 {
+        if b_j < 8 || feat_at(&st.cave, ax, ay) == FEAT_MORE || st.borg.tr(BI_CDEPTH) < 30 {
             /* Note */
             borg_note(&st.log, "# Scumming Mode.  Power Diving. ");
 
@@ -582,7 +582,7 @@ pub fn borg_think_stair_scum(st: &mut BorgState, rng: &mut dyn crate::rng::Draw)
             }
 
             /* if standing on a stair */
-            if feat_at(st, ax, ay) == FEAT_MORE {
+            if feat_at(&st.cave, ax, ay) == FEAT_MORE {
                 /* Take the DownStair */
                 borg_execute(st, Command::GoDown);
 
@@ -594,7 +594,7 @@ pub fn borg_think_stair_scum(st: &mut BorgState, rng: &mut dyn crate::rng::Draw)
     /* Scumming Mode - Going up */
     if st.stairs.less.num != 0
         && st.borg.tr(BI_CDEPTH) != 1
-        && (feat_at(st, ax, ay) == FEAT_MORE || feat_at(st, ax, ay) == FEAT_LESS)
+        && (feat_at(&st.cave, ax, ay) == FEAT_MORE || feat_at(&st.cave, ax, ay) == FEAT_LESS)
     {
         /* `tmp_ag`: the Borg's grid again */
         let (tx, ty) = (st.borg.c.x, st.borg.c.y);
@@ -604,7 +604,7 @@ pub fn borg_think_stair_scum(st: &mut BorgState, rng: &mut dyn crate::rng::Draw)
         b_j = nearest_stair(st, Stairs::Less, b_j);
 
         /* if the upstair is close and safe path, continue */
-        if b_j < 8 || feat_at(st, tx, ty) == FEAT_LESS {
+        if b_j < 8 || feat_at(&st.cave, tx, ty) == FEAT_LESS {
             /* Note */
             borg_note(&st.log, "# Scumming Mode.  Power Climb. ");
 
@@ -624,7 +624,7 @@ pub fn borg_think_stair_scum(st: &mut BorgState, rng: &mut dyn crate::rng::Draw)
                 return true;
             }
 
-            if feat_at(st, tx, ty) == FEAT_LESS && !st.game.opt(OPT_birth_force_descend) {
+            if feat_at(&st.cave, tx, ty) == FEAT_LESS && !st.game.opt(OPT_birth_force_descend) {
                 /* Take the Up Stair */
                 borg_execute(st, Command::GoUp);
                 return true;
@@ -692,10 +692,10 @@ fn prepared(st: &mut BorgState, depth: i32) -> Option<PreparedC> {
 }
 
 /// The text a `borg_prepared()` pointer reads now.
-fn prep_text(st: &BorgState, p: &PreparedC) -> Vec<u8> {
+fn prep_text(prepared: &crate::borg_prepared::PreparedState, p: &PreparedC) -> Vec<u8> {
     match p {
         PreparedC::Text(t) => t.clone(),
-        PreparedC::Buffer => crate::borg_prepared::prepared_buffer(st),
+        PreparedC::Buffer => crate::borg_prepared::prepared_buffer(&prepared),
     }
 }
 
@@ -721,7 +721,7 @@ pub fn borg_leave_level(st: &mut BorgState, mut bored: bool, rng: &mut dyn crate
     /* Not bored if I have seen Morgoth recently */
     if st.borg.tr(BI_CDEPTH) == 100
         && st.borg.near.morgoth
-        && borg_timer(st, st.borg.time.morgoth) < 5000
+        && borg_timer(&st.borg, st.borg.time.morgoth) < 5000
     {
         st.borg.goal.set_leaving(false);
         st.borg.goal.set_rising(false);
@@ -754,7 +754,7 @@ pub fn borg_leave_level(st: &mut BorgState, mut bored: bool, rng: &mut dyn crate
     /* borg_prepared() formats every reason into one static buffer, so the
      * calls below overwrite the current depth's reason before it is used.
      * Keep a private copy of the text. */
-    let prep_cur_text = prep_cur_depth.as_ref().map(|p| prep_text(st, p));
+    let prep_cur_text = prep_cur_depth.as_ref().map(|p| prep_text(&st.prepared, p));
     let prep_next_depth = prepared(st, st.borg.tr(BI_CDEPTH) + 1);
 
     /* if not prepared for this level, head upward */
@@ -784,7 +784,7 @@ pub fn borg_leave_level(st: &mut BorgState, mut bored: bool, rng: &mut dyn crate
     if let (true, Some(p)) = (bored, &prep_next_depth) {
         /* Rise a level if bored and unable to dive. */
         g = -1;
-        let t = prep_text(st, p);
+        let t = prep_text(&st.prepared, p);
         note_with(st, b"# heading up (bored and unable to dive: ", &t, b")");
     } else if bored && i32::from(st.borg.avoidance) > st.borg.tr(BI_CURHP) {
         /* Rise a level if bored and spastic. */
@@ -891,7 +891,7 @@ pub fn borg_leave_level(st: &mut BorgState, mut bored: bool, rng: &mut dyn crate
         && bored
         && !st.borg.status.vault
         && st.borg.near.unique == 0
-        && borg_timer(st, st.borg.time.town) > 8000
+        && borg_timer(&st.borg, st.borg.time.town) > 8000
     {
         /* don't get bored when hunting uniques */
         if st.borg.tr(BI_MAXDEPTH) < 99 || st.borg.mon.unique == 0 {
@@ -903,7 +903,7 @@ pub fn borg_leave_level(st: &mut BorgState, mut bored: bool, rng: &mut dyn crate
     /* return to town if been scumming for a bit */
     if st.borg.tr(BI_MAXDEPTH) >= st.borg.tr(BI_CDEPTH) + 10
         && st.borg.tr(BI_CDEPTH) <= 12
-        && borg_timer(st, st.borg.time.town) > 3500
+        && borg_timer(&st.borg, st.borg.time.town) > 3500
     {
         borg_note(&st.log, "# Going to town (scumming check).");
         st.borg.goal.set_rising(true);
@@ -953,7 +953,7 @@ pub fn borg_leave_level(st: &mut BorgState, mut bored: bool, rng: &mut dyn crate
     /* Mega-Hack -- spend time on the first level to rotate shops */
     if st.borg.tr(BI_CLEVEL) > 10
         && st.borg.tr(BI_CDEPTH) == 1
-        && borg_timer(st, st.borg.time.level) < 200
+        && borg_timer(&st.borg, st.borg.time.level) < 200
         && g < 0
         && st.borg.tr(BI_FOOD) > 1
     {
@@ -962,11 +962,11 @@ pub fn borg_leave_level(st: &mut BorgState, mut bored: bool, rng: &mut dyn crate
     }
 
     /* do not hangout on boring levels for *too* long */
-    if g == 0 && borg_timer(st, st.borg.time.level) > borg_time_to_stay_on_level(st, bored) {
+    if g == 0 && borg_timer(&st.borg, st.borg.time.level) > borg_time_to_stay_on_level(st, bored) {
         /* don't get bored when hunting uniques */
         if st.borg.tr(BI_MAXDEPTH) < 99 || st.borg.mon.unique == 0 {
             /* Note */
-            let t = i64::from(borg_timer(st, st.borg.time.level));
+            let t = i64::from(borg_timer(&st.borg, st.borg.time.level));
             borg_note(&st.log, &format!("# Spent too long ({t}) on level, leaving."));
 
             /* if we are trying not to go down, go up*/
@@ -999,7 +999,7 @@ pub fn borg_leave_level(st: &mut BorgState, mut bored: bool, rng: &mut dyn crate
         if st.borg.tr(BI_CDEPTH) < 100 || prepared(st, 99).is_none() {
             /* Recall if going to town */
             if st.borg.goal.rising
-                && borg_timer(st, st.borg.time.town) > 200
+                && borg_timer(&st.borg, st.borg.time.town) > 200
                 && st.borg.tr(BI_CDEPTH) >= 5
                 && borg_recall(st)
             {
@@ -1025,7 +1025,7 @@ pub fn borg_leave_level(st: &mut BorgState, mut bored: bool, rng: &mut dyn crate
         /* Cannot find any stairs */
         if st.borg.goal.rising
             && bored
-            && borg_timer(st, st.borg.time.level) >= 1000
+            && borg_timer(&st.borg, st.borg.time.level) >= 1000
             && borg_recall(st)
         {
             borg_note(&st.log, "# Recalling to town (no stairs)");
@@ -1105,7 +1105,7 @@ fn leave_town(st: &mut BorgState, bored: bool, rng: &mut dyn crate::rng::Draw) -
     } else if prepared(st, st.borg.tr(BI_MAXDEPTH) * 6 / 10).is_some() {
         /* recall unless way out of our league */
         let t = match prepared(st, st.borg.tr(BI_MAXDEPTH)) {
-            Some(p) => prep_text(st, &p),
+            Some(p) => prep_text(&st.prepared, &p),
             None => Vec::new(), // Angband format("%s", NULL) is empty.
         };
         note_with(st, b"# Way too scary to recall down there!   ", &t, b"");
@@ -1157,7 +1157,7 @@ pub fn borg_excavate_vault(st: &mut BorgState, range: i32) -> bool {
             }
 
             /* only deal with excavatable walls */
-            let feat = feat_at(st, x, y);
+            let feat = feat_at(&st.cave, x, y);
             if feat != FEAT_GRANITE
                 && feat != FEAT_RUBBLE
                 && feat != FEAT_QUARTZ
@@ -1180,7 +1180,7 @@ pub fn borg_excavate_vault(st: &mut BorgState, range: i32) -> bool {
                 }
 
                 /* Not a perma, and not our spot. */
-                if feat_at(st, b_x, b_y) != FEAT_PERM {
+                if feat_at(&st.cave, b_x, b_y) != FEAT_PERM {
                     continue;
                 }
 

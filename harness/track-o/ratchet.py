@@ -287,10 +287,13 @@ MEASURES = {
     # O8: calls through the engine's global generator (draws and swaps).
     "engine_rng": (regex(r"\bengine\s*::\s*(?:randint0|randint1|rand_state|set_rand_state|Rand_\w+|rand_\w+)\b"),
                    ("engine.rs",)),
+    # O12: function items whose signature takes `&BorgState` (not `&mut`):
+    # a decision reads the parts of the state it uses (Track O2). A function
+    # that loses `&mut BorgState` goes to the views it reads, not to
+    # `&BorgState`.
+    "fn_ref_state": (fn_signatures(re.compile(r"&\s*(?:'\w+\s+)?(?:[\w]+::)*BorgState\b(?<!mut BorgState)")), ()),
 }
 INFORMATION = {
-    # Shown, never ratcheted: narrowing raises it.
-    "fn_ref_state": (fn_signatures(re.compile(r"&\s*(?:'\w+\s+)?(?:[\w]+::)*BorgState\b(?<!mut BorgState)")), ()),
 }
 
 

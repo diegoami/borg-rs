@@ -1083,8 +1083,8 @@ fn calc_power<E: FormulaEnv>(env: &mut E, p: &PowerLine) -> i32 {
 }
 
 /// `used_immediately` reading the Borg's own records from `me` (Track O, O4).
-fn used_immediately_as(st: &BorgState, me: &Me, item: &crate::borg_headers::borg_item_h::borg_item) -> bool {
-    let iv = &st.item_val;
+fn used_immediately_as(item_val: &crate::borg_item_val::ItemValState, me: &Me, item: &crate::borg_headers::borg_item_h::borg_item) -> bool {
+    let iv = &item_val;
     let sval = i32::from(item.sval);
     let tval = u32::from(item.tval);
     item.iqty != 0
@@ -1308,7 +1308,7 @@ pub fn borg_power_dynamic_as(st: &mut BorgState, me: &Me) -> i32 {
 
         // Some items will be used immediately and should not contribute to
         // encumbrance
-        if !item.is_some_and(|it| used_immediately_as(st, me, &it)) {
+        if !item.is_some_and(|it| used_immediately_as(&st.item_val, me, &it)) {
             let carry = me.borg.tr(BI_CARRY);
             let over = (me.borg.tr(BI_WEIGHT) - carry / 2) / (carry / 10);
             total = sub_long(total, over, 1000);
@@ -1320,11 +1320,11 @@ pub fn borg_power_dynamic_as(st: &mut BorgState, me: &Me) -> i32 {
 }
 
 /// The depth (or restock) lines.
-fn depth_lines(st: &BorgState, restock: bool) -> &[DepthLine] {
+fn depth_lines(formulas: &crate::borg_formulas::FormulasState, restock: bool) -> &[DepthLine] {
     if restock {
-        &st.formulas.restock
+        &formulas.restock
     } else {
-        &st.formulas.depth
+        &formulas.depth
     }
 }
 
@@ -1332,7 +1332,7 @@ fn depth_lines(st: &BorgState, restock: bool) -> &[DepthLine] {
 /// whose condition holds.
 fn dynamic_reason<E: FormulaEnv>(env: &mut E, restock: bool, depth: i32) -> Option<usize> {
     let mut i = 0;
-    while let Some(d) = depth_lines(env.st(), restock).get(i) {
+    while let Some(d) = depth_lines(&(env.st()).formulas, restock).get(i) {
         let (dlevel, condition) = (d.dlevel, d.condition);
         if dlevel > depth {
             break;
@@ -1586,7 +1586,7 @@ pub(crate) mod tests {
 
         fn reason(&mut self, restock: bool, depth: i32) -> Option<String> {
             let i = dynamic_reason(self, restock, depth)?;
-            let r = &depth_lines(&self.st, restock)[i].reason;
+            let r = &depth_lines(&self.st.formulas, restock)[i].reason;
             Some(r.to_str().unwrap().to_string())
         }
     }

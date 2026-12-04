@@ -416,14 +416,14 @@ fn user_abort(st: &mut BorgState) -> bool {
 ///
 /// Off unless the environment variable says so, so the headless arms (the
 /// null arm among them) are untouched.
-fn player_in_town(st: &BorgState) -> bool {
+fn player_in_town(borg: &crate::borg::Borg) -> bool {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     let on = *ON.get_or_init(|| {
         std::env::var("BORG_TOWN_PLAYER")
             .map(|value| value == "1" || value.eq_ignore_ascii_case("true"))
             .unwrap_or(false)
     });
-    on && st.borg.tr(BI_CDEPTH) == 0
+    on && borg.tr(BI_CDEPTH) == 0
 }
 
 /// Return one keypress to the game (`generate_keypress`).
@@ -447,7 +447,7 @@ fn generate_keypress(st: &mut BorgState, flush_first: bool) -> keypress {
 
     // The handover: in town, the player has the keyboard. The state is
     // read first, so the record is of the state the player is looking at.
-    if player_in_town(st) {
+    if player_in_town(&st.borg) {
         // Look at the screen, so the Borg knows the town the player is
         // walking through (the store doors, the walls, the player). The
         // Borg needs that to visit a store on its own later.

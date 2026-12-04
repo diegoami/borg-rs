@@ -358,10 +358,10 @@ fn awareness_flags(item: &borg_item) -> i64 {
 /// poison-cure capability among them), and a record that only carries the
 /// ones that happen to be read today cannot be replayed against one that
 /// reads another. A trait that is absent is zero.
-fn push_traits(out: &mut String, st: &BorgState) {
+fn push_traits(out: &mut String, borg: &crate::borg::Borg) {
     out.push_str("\"traits\":[");
     let mut first = true;
-    let mut traits: Vec<_> = st.borg.trait_.iter().enumerate()
+    let mut traits: Vec<_> = borg.trait_.iter().enumerate()
         .map(|(i, value)| (crate::borg_town_traits::record_index(i), value)).collect();
     traits.sort_by_key(|&(index, _)| index);
     for (index, value) in traits {
@@ -496,7 +496,7 @@ pub(crate) fn push_integer_record_at(
     /* The whole trait vector, sparsely: the record carries what the
      * usefulness function reads, not what the town strategy reads today. */
     out.push(',');
-    push_traits(out, st);
+    push_traits(out, &st.borg);
     out.push_str(",\"action\":");
     if decision {
         let (code, _) = decision_action(shop, ware, item);

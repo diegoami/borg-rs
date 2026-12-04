@@ -73,8 +73,8 @@ fn inven_total() -> i32 {
 }
 
 /// `borg_timer(t)`: the turns since `t`.
-fn borg_timer(st: &BorgState, t: i32) -> i32 {
-    st.borg.time.now - t
+fn borg_timer(borg: &crate::borg::Borg, t: i32) -> i32 {
+    borg.time.now - t
 }
 
 /// The bytes of a C `desc` buffer, up to its NUL (`%s`).
@@ -155,10 +155,10 @@ fn is(item: &borg_item, tval: u32, sval: i32) -> bool {
 }
 
 /// `TV_DIGGING <= tval <= TV_SWORD` while wielding a digger.
-fn weapon_while_digging(st: &BorgState, item: &borg_item) -> bool {
+fn weapon_while_digging(items: &crate::borg_item::ItemState, item: &borg_item) -> bool {
     let t = u32::from(item.tval);
     (TV_DIGGING..=TV_SWORD).contains(&t)
-        && u32::from(st.items.items[inven_wield() as usize].tval) == TV_DIGGING
+        && u32::from(items.items[inven_wield() as usize].tval) == TV_DIGGING
 }
 
 /// Check if there is an object that needs to be trashed under the borg
@@ -410,8 +410,8 @@ fn junk_worth_keeping_as(_st: &BorgState, me: &Me, value: i32) -> bool {
 }
 
 /// `junk_keep_some` reading the Borg's own records from `me` (Track O, O4).
-fn junk_keep_some_as(st: &BorgState, me: &Me, item: &borg_item) -> bool {
-    let v = &st.item_val;
+fn junk_keep_some_as(item_val: &crate::borg_item_val::ItemValState, me: &Me, item: &borg_item) -> bool {
+    let v = &item_val;
     let warrior = me.borg.tr(BI_CLASS) == CLASS_WARRIOR;
     item.aware
         && ((is(item, TV_POTION, v.sv_potion_restore_mana) && me.borg.tr(BI_MAXSP) >= 1)
@@ -528,7 +528,7 @@ pub fn borg_drop_junk(st: &mut BorgState) -> bool {
             value = add_long(value, 5000);
         }
 
-        if junk_keep_some_as(st, &Kit::view(st, &last), &item) {
+        if junk_keep_some_as(&st.item_val, &Kit::view(st, &last), &item) {
             value = add_long(value, 5000);
         }
 
@@ -639,8 +639,8 @@ pub fn borg_drop_junk(st: &mut BorgState) -> bool {
 }
 
 /// `hole_cool_stuff` reading the Borg's own records from `me` (Track O, O4).
-fn hole_cool_stuff_as(st: &BorgState, me: &Me, item: &borg_item) -> bool {
-    let v = &st.item_val;
+fn hole_cool_stuff_as(item_val: &crate::borg_item_val::ItemValState, me: &Me, item: &borg_item) -> bool {
+    let v = &item_val;
     let sval = i32::from(item.sval);
     let warrior = me.borg.tr(BI_CLASS) == CLASS_WARRIOR;
     (is(item, TV_POTION, v.sv_potion_restore_mana) && me.borg.tr(BI_MAXSP) >= 1)
@@ -662,8 +662,8 @@ fn hole_cool_stuff_as(st: &BorgState, me: &Me, item: &borg_item) -> bool {
 }
 
 /// `hole_high_level_value` reading the Borg's own records from `me` (Track O, O4).
-fn hole_high_level_value_as(st: &BorgState, me: &Me, item: &borg_item, value: i32) -> i32 {
-    let v = &st.item_val;
+fn hole_high_level_value_as(item_val: &crate::borg_item_val::ItemValState, me: &Me, item: &borg_item, value: i32) -> i32 {
+    let v = &item_val;
     let sval = i32::from(item.sval);
     match u32::from(item.tval) {
         /* rings are under valued. */
@@ -845,7 +845,7 @@ pub fn borg_drop_hole(st: &mut BorgState, desperate: bool) -> bool {
         }
 
         /* Don't crush weapons if we are wielding a digger */
-        if weapon_while_digging(st, &item) {
+        if weapon_while_digging(&st.items, &item) {
             if desperate {
                 value_boost = 10000;
             } else {
@@ -869,7 +869,7 @@ pub fn borg_drop_hole(st: &mut BorgState, desperate: bool) -> bool {
 
         /* never crush cool stuff that we might be needing later */
         if !desperate {
-            if item.aware && hole_cool_stuff_as(st, &Kit::view(st, &last), &item) {
+            if item.aware && hole_cool_stuff_as(&st.item_val, &Kit::view(st, &last), &item) {
                 continue;
             }
         } else {
@@ -939,7 +939,7 @@ pub fn borg_drop_hole(st: &mut BorgState, desperate: bool) -> bool {
         /* Show preference for destroying things we will not use */
         /* if we are high enough level not to worry about gold. */
         if Kit::view(st, &last).borg.tr(BI_CLEVEL) > 35 && item.aware {
-            value = hole_high_level_value_as(st, &Kit::view(st, &last), &item, value);
+            value = hole_high_level_value_as(&st.item_val, &Kit::view(st, &last), &item, value);
         } else {
             value = qty_int(&item, value);
         }
@@ -1140,7 +1140,7 @@ pub fn borg_drop_slow(st: &mut BorgState) -> bool {
         }
 
         /* Don't crush weapons if we are wielding a digger */
-        if weapon_while_digging(st, &item) {
+        if weapon_while_digging(&st.items, &item) {
             continue;
         }
 
@@ -1262,7 +1262,7 @@ pub fn borg_dump_quiver(st: &mut BorgState) -> bool {
 
     /* Forbid if been sitting on level forever */
     /*    Just come back and work through the loop later */
-    if borg_timer(st, st.borg.time.level) > 2000 {
+    if borg_timer(&st.borg, st.borg.time.level) > 2000 {
         return false;
     }
     if st.borg.antibounce_count > 150 {
@@ -1378,7 +1378,7 @@ pub fn borg_remove_stuff(st: &mut BorgState) -> bool {
 
     /* Forbid if been sitting on level forever */
     /*    Just come back and work through the loop later */
-    if borg_timer(st, st.borg.time.level) > 2000 {
+    if borg_timer(&st.borg, st.borg.time.level) > 2000 {
         return false;
     }
     if st.borg.antibounce_count > 150 {

@@ -244,23 +244,23 @@ fn key(c: u8) -> keycode_t {
 }
 
 /// `borg.trait[i]`
-fn tr(st: &BorgState, i: u32) -> i32 {
-    st.borg.tr(i)
+fn tr(borg: &crate::borg::Borg, i: u32) -> i32 {
+    borg.tr(i)
 }
 
 /// `borg.avoidance` (promoted to `int`).
-fn avoid(st: &BorgState) -> i32 {
-    i32::from(st.borg.avoidance)
+fn avoid(borg: &crate::borg::Borg) -> i32 {
+    i32::from(borg.avoidance)
 }
 
 /// `borg_timer(t)`: game turns since `t`.
-fn borg_timer(st: &BorgState, t: BorgTime) -> BorgTime {
-    st.borg.time.now.wrapping_sub(t)
+fn borg_timer(borg: &crate::borg::Borg, t: BorgTime) -> BorgTime {
+    borg.time.now.wrapping_sub(t)
 }
 
 /// A copy of `borg_grids[y][x]`.
-fn grid(st: &BorgState, x: i32, y: i32) -> BorgGrid {
-    *st.cave.grid(x, y)
+fn grid(cave: &crate::borg_cave::CaveState, x: i32, y: i32) -> BorgGrid {
+    *cave.grid(x, y)
 }
 
 /// `z_info->max_range`
@@ -300,8 +300,8 @@ fn desc(item: &borg_item) -> Vec<u8> {
 }
 
 /// "No firing while blind, confused, or hallucinating"
-fn cant_aim(st: &BorgState) -> bool {
-    tr(st, BI_ISBLIND) != 0 || tr(st, BI_ISCONFUSED) != 0 || tr(st, BI_ISIMAGE) != 0
+fn cant_aim(borg: &crate::borg::Borg) -> bool {
+    tr(&borg, BI_ISBLIND) != 0 || tr(&borg, BI_ISCONFUSED) != 0 || tr(&borg, BI_ISIMAGE) != 0
 }
 
 /// "Paranoia": `borg_simulate && randint0(100) < pct` (the RNG is drawn
@@ -312,8 +312,8 @@ fn paranoia(sc: &FightScratch, pct: i32, rng: &mut dyn crate::rng::Draw) -> bool
 
 /// "Not if low on food": no food, weak and able to cure it by magic.
 fn low_on_food(st: &BorgState) -> bool {
-    tr(st, BI_FOOD) == 0
-        && (tr(st, BI_ISWEAK) != 0
+    tr(&st.borg, BI_FOOD) == 0
+        && (tr(&st.borg, BI_ISWEAK) != 0
             && (borg_spell_legal(st, REMOVE_HUNGER) || borg_spell_legal(st, HERBAL_CURING)))
 }
 
@@ -330,8 +330,8 @@ fn danger_here(st: &BorgState, c: i32, average: bool) -> i32 {
 }
 
 /// `distance(borg.c, loc(x, y))`
-fn dist_to(st: &BorgState, x: i32, y: i32) -> i32 {
-    crate::knowledge::distance(st.borg.c, loc { x, y })
+fn dist_to(borg: &crate::borg::Borg, x: i32, y: i32) -> i32 {
+    crate::knowledge::distance(borg.c, loc { x, y })
 }
 
 /// The "power" of a monster, promoted to `int`.
@@ -341,8 +341,8 @@ fn power(st: &BorgState, i: usize) -> i32 {
 
 /// Record monster `i` in the Teleport Other list (`borg_tp_other_*`).
 /// Panics past the 255 entries, where C writes past the arrays.
-fn tp_other_add(st: &BorgState, sc: &mut FightScratch, i: i32) {
-    let pos = st.kills.kills[i as usize].pos;
+fn tp_other_add(kills: &crate::borg_flow_kill::KillState, sc: &mut FightScratch, i: i32) {
+    let pos = kills.kills[i as usize].pos;
     let tp = &mut sc.tp_other;
     let n = tp.n as usize;
     tp.index[n] = i;
@@ -451,27 +451,27 @@ pub fn borg_thrust_damage_one(st: &BorgState, i: i32) -> i32 {
     /* here is the place for slays and such */
     let mut mult = 1;
 
-    if (tr(st, BI_WS_ANIMAL) != 0 && rf(r, RF_ANIMAL)) || (tr(st, BI_WS_EVIL) != 0 && rf(r, RF_EVIL))
+    if (tr(&st.borg, BI_WS_ANIMAL) != 0 && rf(r, RF_ANIMAL)) || (tr(&st.borg, BI_WS_EVIL) != 0 && rf(r, RF_EVIL))
     {
         mult = 2;
     }
-    if (tr(st, BI_WS_UNDEAD) != 0 && rf(r, RF_UNDEAD))
-        || (tr(st, BI_WS_DEMON) != 0 && rf(r, RF_DEMON))
-        || (tr(st, BI_WS_ORC) != 0 && rf(r, RF_ORC))
-        || (tr(st, BI_WS_TROLL) != 0 && rf(r, RF_TROLL))
-        || (tr(st, BI_WS_GIANT) != 0 && rf(r, RF_GIANT))
-        || (tr(st, BI_WS_DRAGON) != 0 && rf(r, RF_DRAGON))
-        || (tr(st, BI_WB_ACID) != 0 && !rf(r, RF_IM_ACID))
-        || (tr(st, BI_WB_FIRE) != 0 && !rf(r, RF_IM_FIRE))
-        || (tr(st, BI_WB_COLD) != 0 && !rf(r, RF_IM_COLD))
-        || (tr(st, BI_WB_POIS) != 0 && !rf(r, RF_IM_POIS))
-        || (tr(st, BI_WB_ELEC) != 0 && !rf(r, RF_IM_ELEC))
+    if (tr(&st.borg, BI_WS_UNDEAD) != 0 && rf(r, RF_UNDEAD))
+        || (tr(&st.borg, BI_WS_DEMON) != 0 && rf(r, RF_DEMON))
+        || (tr(&st.borg, BI_WS_ORC) != 0 && rf(r, RF_ORC))
+        || (tr(&st.borg, BI_WS_TROLL) != 0 && rf(r, RF_TROLL))
+        || (tr(&st.borg, BI_WS_GIANT) != 0 && rf(r, RF_GIANT))
+        || (tr(&st.borg, BI_WS_DRAGON) != 0 && rf(r, RF_DRAGON))
+        || (tr(&st.borg, BI_WB_ACID) != 0 && !rf(r, RF_IM_ACID))
+        || (tr(&st.borg, BI_WB_FIRE) != 0 && !rf(r, RF_IM_FIRE))
+        || (tr(&st.borg, BI_WB_COLD) != 0 && !rf(r, RF_IM_COLD))
+        || (tr(&st.borg, BI_WB_POIS) != 0 && !rf(r, RF_IM_POIS))
+        || (tr(&st.borg, BI_WB_ELEC) != 0 && !rf(r, RF_IM_ELEC))
     {
         mult = 3;
     }
-    if (tr(st, BI_WK_UNDEAD) != 0 && rf(r, RF_UNDEAD))
-        || (tr(st, BI_WK_DEMON) != 0 && rf(r, RF_DEMON))
-        || (tr(st, BI_WK_DRAGON) != 0 && rf(r, RF_DRAGON))
+    if (tr(&st.borg, BI_WK_UNDEAD) != 0 && rf(r, RF_UNDEAD))
+        || (tr(&st.borg, BI_WK_DEMON) != 0 && rf(r, RF_DEMON))
+        || (tr(&st.borg, BI_WK_DRAGON) != 0 && rf(r, RF_DRAGON))
     {
         mult = 5;
     }
@@ -483,13 +483,13 @@ pub fn borg_thrust_damage_one(st: &BorgState, i: i32) -> i32 {
     dam += i32::from(item.to_d);
 
     /* add player bonuses */
-    dam += tr(st, BI_TODAM);
+    dam += tr(&st.borg, BI_TODAM);
 
     /* multiply the damage for the whole round of attacks */
-    dam *= tr(st, BI_BLOWS);
+    dam *= tr(&st.borg, BI_BLOWS);
 
     /* Bonuses for combat */
-    let mut chance = tr(st, BI_THN) + ((tr(st, BI_TOHIT) + i32::from(item.to_h)) * 3);
+    let mut chance = tr(&st.borg, BI_THN) + ((tr(&st.borg, BI_TOHIT) + i32::from(item.to_h)) * 3);
 
     /* Chance of hitting the monsters AC */
     if chance < (r_ptr.ac * 3 / 4) * 8 / 10 {
@@ -500,13 +500,13 @@ pub fn borg_thrust_damage_one(st: &BorgState, i: i32) -> i32 {
     chance = chance.clamp(5, 95);
 
     /* add 10% to chance to give a bit more weight to weapons */
-    if tr(st, BI_CLEVEL) > 15 {
+    if tr(&st.borg, BI_CLEVEL) > 15 {
         chance += 10;
     }
 
     /* Mages with Mana do not get that bonus, they should cast */
-    if (tr(st, BI_CLASS) == CLASS_MAGE || tr(st, BI_CLASS) == CLASS_NECROMANCER)
-        && tr(st, BI_CURSP) > 1
+    if (tr(&st.borg, BI_CLASS) == CLASS_MAGE || tr(&st.borg, BI_CLASS) == CLASS_NECROMANCER)
+        && tr(&st.borg, BI_CURSP) > 1
     {
         chance -= 10;
     }
@@ -528,9 +528,9 @@ pub fn borg_thrust_damage_one(st: &BorgState, i: i32) -> i32 {
     /*
      * Reduce the damage if a mage, they should not melee if they can avoid it
      */
-    if (tr(st, BI_CLASS) == CLASS_MAGE || tr(st, BI_CLASS) == CLASS_NECROMANCER)
-        && tr(st, BI_MAXCLEVEL) < 40
-        && tr(st, BI_CURSP) > 1
+    if (tr(&st.borg, BI_CLASS) == CLASS_MAGE || tr(&st.borg, BI_CLASS) == CLASS_NECROMANCER)
+        && tr(&st.borg, BI_MAXCLEVEL) < 40
+        && tr(&st.borg, BI_CURSP) > 1
     {
         dam = (dam * 8 / 10) + 1;
     }
@@ -542,7 +542,7 @@ pub fn borg_thrust_damage_one(st: &BorgState, i: i32) -> i32 {
      * perceived (and actual) damage is higher.  But don't select
      * the town uniques (maggot does no damage)
      */
-    if rf(r, RF_UNIQUE) && tr(st, BI_CDEPTH) >= 1 {
+    if rf(r, RF_UNIQUE) && tr(&st.borg, BI_CDEPTH) >= 1 {
         dam += dam * 5;
     }
 
@@ -550,11 +550,11 @@ pub fn borg_thrust_damage_one(st: &BorgState, i: i32) -> i32 {
      * down all across the screen waking up all the monsters.  Then
      * he is stuck in a compromised situation.
      */
-    if rf(r, RF_UNIQUE) && tr(st, BI_CDEPTH) == 0 {
+    if rf(r, RF_UNIQUE) && tr(&st.borg, BI_CDEPTH) == 0 {
         dam = dam * 2 / 3;
 
         /* Dont hunt maggot until later */
-        if tr(st, BI_CLEVEL) < 5 {
+        if tr(&st.borg, BI_CLEVEL) < 5 {
             dam = 0;
         }
     }
@@ -593,13 +593,13 @@ fn melee_score(st: &BorgState, k: i32, x: i32, y: i32, mut d: i32) -> Option<i32
         /* Calculate danger */
         let p = borg_danger_one_kill(st, y, x, 1, k, true, true);
 
-        if p > avoid(st) * 2 {
+        if p > avoid(&st.borg) * 2 {
             return None;
         }
     }
 
     /* Ignore sleeping town monsters */
-    if tr(st, BI_CDEPTH) == 0 && !st.kills.kills[k as usize].awake {
+    if tr(&st.borg, BI_CDEPTH) == 0 && !st.kills.kills[k as usize].awake {
         return None;
     }
 
@@ -607,7 +607,7 @@ fn melee_score(st: &BorgState, k: i32, x: i32, y: i32, mut d: i32) -> Option<i32
     let mut p = danger_one_here(st, 2, k, true);
 
     /* Reduce "bonus" of partial kills when higher level */
-    if d <= power(st, k as usize) && tr(st, BI_MAXCLEVEL) > 15 {
+    if d <= power(st, k as usize) && tr(&st.borg, BI_MAXCLEVEL) > 15 {
         p /= 10;
     }
 
@@ -632,7 +632,7 @@ fn borg_attack_aux_thrust(st: &mut BorgState) -> i32 {
     st.borg.goal.aim_y(ty);
 
     let g = st.borg.goal.g;
-    let kill = st.kills.kills[usize::from(grid(st, g.x, g.y).kill)];
+    let kill = st.kills.kills[usize::from(grid(&st.cave, g.x, g.y).kill)];
 
     /* Note */
     let mut m = b"# Facing ".to_vec();
@@ -661,7 +661,7 @@ fn borg_attack_aux_thrust_score(st: &BorgState, _sc: &mut FightScratch) -> Optio
     let mut b_d: i32 = -1;
 
     /* Too afraid to attack */
-    if tr(st, BI_ISAFRAID) != 0 || tr(st, BI_CRSFEAR) != 0 {
+    if tr(&st.borg, BI_ISAFRAID) != 0 || tr(&st.borg, BI_CRSFEAR) != 0 {
         return None;
     }
 
@@ -678,7 +678,7 @@ fn borg_attack_aux_thrust_score(st: &BorgState, _sc: &mut FightScratch) -> Optio
         }
 
         /* Acquire grid */
-        let k = i32::from(grid(st, x, y).kill);
+        let k = i32::from(grid(&st.cave, x, y).kill);
 
         /* Calculate "average" damage */
         let d = borg_thrust_damage_one(st, k);
@@ -778,8 +778,8 @@ fn strchr_egv(d_char: i32) -> bool {
 
 /// The "out of commission" spells (confuse, scare, slow, sleep): the level
 /// test shared by all of them.
-fn too_high_level(st: &BorgState, level: i16) -> bool {
-    let cl = tr(st, BI_CLEVEL);
+fn too_high_level(borg: &crate::borg::Borg, level: i16) -> bool {
+    let cl = tr(&borg, BI_CLEVEL);
     i32::from(level) > if cl < 13 { 10 } else { (((cl - 10) / 4) * 3) + 10 }
 }
 
@@ -825,7 +825,7 @@ fn commission_value(st: &BorgState, sc: &FightScratch, i: i32, f: SpellFlag, afr
     let mut p1 = borg_danger_one_kill_as(st, &me, y, x, 1, i, true, true);
     /* Make certain monsters appear to have more danger so the borg is more
      * likely to use this attack */
-    if afraid_bonus && st.kills.kills[i as usize].afraid && tr(st, BI_CLEVEL) <= 10 {
+    if afraid_bonus && st.kills.kills[i as usize].afraid && tr(&st.borg, BI_CLEVEL) <= 10 {
         p1 += 20;
     }
     let with = traits_with(st, f, true);
@@ -872,8 +872,8 @@ fn borg_launch_damage_one(st: &BorgState, sc: &mut FightScratch, i: i32, mut dam
      * Bonuses */
     let bow = st.items.items[(inven_wield() + 1) as usize];
     let ammo = st.items.items[ammo_location as usize];
-    let bonus = tr(st, BI_TOHIT) + i32::from(bow.to_h) + i32::from(ammo.to_h);
-    let chance = tr(st, BI_THB) + (bonus * BTH_PLUS_ADJ);
+    let bonus = tr(&st.borg, BI_TOHIT) + i32::from(bow.to_h) + i32::from(ammo.to_h);
+    let chance = tr(&st.borg, BI_THB) + (bonus * BTH_PLUS_ADJ);
     let armor = r_ptr.ac + cur_dis;
 
     /* Very quickly look for gold eating monsters */
@@ -1132,15 +1132,15 @@ fn borg_launch_damage_one(st: &BorgState, sc: &mut FightScratch, i: i32, mut dam
                 } else if st.borg.status.anti_summon {
                     /* I am sitting pretty in an AS-Corridor */
                     dam = -9999;
-                } else if dam > avoid(st) * 13 / 10 && tr(st, BI_CDEPTH) <= 98 {
+                } else if dam > avoid(&st.borg) * 13 / 10 && tr(&st.borg, BI_CDEPTH) <= 98 {
                     /* If this unique is causing the danger, get rid of it */
-                    tp_other_add(st, sc, i);
+                    tp_other_add(&st.kills, sc, i);
                 } else if st.borg.near.unique >= 2 && st.borg.near.unique <= 8 {
                     /* If fighting multiple uniques, get rid of one */
-                    tp_other_add(st, sc, i);
-                } else if tr(st, BI_CLASS) == CLASS_MAGE && crate::knowledge::distance(st.borg.c, kill.pos) <= 2 {
+                    tp_other_add(&st.kills, sc, i);
+                } else if tr(&st.borg, BI_CLASS) == CLASS_MAGE && crate::knowledge::distance(st.borg.c, kill.pos) <= 2 {
                     /* Unique is adjacent to Borg */
-                    tp_other_add(st, sc, i);
+                    tp_other_add(&st.kills, sc, i);
                 } else if st.borg.status.vault {
                     /* Unique in a vault, get rid of it, clean vault */
                     /* Scan grids adjacent to monster */
@@ -1149,7 +1149,7 @@ fn borg_launch_damage_one(st: &BorgState, sc: &mut FightScratch, i: i32, mut dam
                         let y = kill.pos.y + i32::from(crate::knowledge::ddy_ddd(ii));
 
                         /* Access the grid */
-                        let ag = grid(st, x, y);
+                        let ag = grid(&st.cave, x, y);
 
                         /* Skip unknown grids (important) */
                         if u32::from(ag.feat) == FEAT_NONE {
@@ -1165,7 +1165,7 @@ fn borg_launch_damage_one(st: &BorgState, sc: &mut FightScratch, i: i32, mut dam
                     /* Near enough perma grids? */
                     if vault_grids >= 2 {
                         /* get rid of unique next to perma grids */
-                        tp_other_add(st, sc, i);
+                        tp_other_add(&st.kills, sc, i);
                     }
                 } else {
                     dam = -999;
@@ -1173,7 +1173,7 @@ fn borg_launch_damage_one(st: &BorgState, sc: &mut FightScratch, i: i32, mut dam
             } else {
                 /* not a unique: get rid of this non-unique by storing his
                  * info */
-                tp_other_add(st, sc, i);
+                tp_other_add(&st.kills, sc, i);
             }
         }
 
@@ -1190,9 +1190,9 @@ fn borg_launch_damage_one(st: &BorgState, sc: &mut FightScratch, i: i32, mut dam
                 let x2 = kill.pos.x + i32::from(crate::knowledge::ddx_ddd(j));
 
                 /* If its touching a glyph grid, nail it. */
-                if grid(st, x2, y2).glyph {
+                if grid(&st.cave, x2, y2).glyph {
                     /* get rid of this one by storing his info */
-                    tp_other_add(st, sc, i);
+                    tp_other_add(&st.kills, sc, i);
                     dam = 300;
                 }
             }
@@ -1200,16 +1200,16 @@ fn borg_launch_damage_one(st: &BorgState, sc: &mut FightScratch, i: i32, mut dam
             /* If the borg is not in a good position, do it */
             if st.borg.near.morgoth && !st.borg.morgoth_position {
                 /* get rid of this one by storing his info */
-                tp_other_add(st, sc, i);
+                tp_other_add(&st.kills, sc, i);
                 dam = 100;
             }
 
             /* If the borg does not have enough Mana to attack this
              * round and cast Teleport Away next round, then do it now.
              */
-            if tr(st, BI_CURSP) <= 35 {
+            if tr(&st.borg, BI_CURSP) <= 35 {
                 /* get rid of this unique by storing his info */
-                tp_other_add(st, sc, i);
+                tp_other_add(&st.kills, sc, i);
                 dam = 150;
             }
         }
@@ -1232,7 +1232,7 @@ fn borg_launch_damage_one(st: &BorgState, sc: &mut FightScratch, i: i32, mut dam
                 || i32::from(kill.speed) < r_ptr.speed - 5
                 || kill.confused
                 || !kill.awake
-                || too_high_level(st, kill.level))
+                || too_high_level(&st.borg, kill.level))
             {
                 dam = -999;
                 if !rf(r, RF_UNIQUE) {
@@ -1247,7 +1247,7 @@ fn borg_launch_damage_one(st: &BorgState, sc: &mut FightScratch, i: i32, mut dam
                 || rf(r, RF_NO_FEAR)
                 || kill.confused
                 || !kill.awake
-                || too_high_level(st, kill.level))
+                || too_high_level(&st.borg, kill.level))
             {
                 dam = -999;
                 if !rf(r, RF_UNIQUE) {
@@ -1261,7 +1261,7 @@ fn borg_launch_damage_one(st: &BorgState, sc: &mut FightScratch, i: i32, mut dam
             if !(i32::from(kill.speed) < r_ptr.speed - 5
                 || kill.confused
                 || !kill.awake
-                || too_high_level(st, kill.level))
+                || too_high_level(&st.borg, kill.level))
             {
                 dam = -999;
                 if !rf(r, RF_UNIQUE) {
@@ -1277,7 +1277,7 @@ fn borg_launch_damage_one(st: &BorgState, sc: &mut FightScratch, i: i32, mut dam
                 || i32::from(kill.speed) < r_ptr.speed - 5
                 || kill.confused
                 || !kill.awake
-                || too_high_level(st, kill.level))
+                || too_high_level(&st.borg, kill.level))
             {
                 dam = -999;
                 if !rf(r, RF_UNIQUE) {
@@ -1288,12 +1288,12 @@ fn borg_launch_damage_one(st: &BorgState, sc: &mut FightScratch, i: i32, mut dam
 
         BORG_ATTACK_OLD_POLY => {
             dam = 0;
-            if !too_high_level(st, kill.level) {
+            if !too_high_level(&st.borg, kill.level) {
                 dam = -999;
                 if !rf(r, RF_UNIQUE) {
                     dam = danger_one_here(st, 2, i, true);
                     /* don't bother unless he is a scary monster */
-                    if dam < avoid(st) * 2 && !kill.afraid {
+                    if dam < avoid(&st.borg) * 2 && !kill.afraid {
                         dam = 0;
                     }
                 }
@@ -1306,7 +1306,7 @@ fn borg_launch_damage_one(st: &BorgState, sc: &mut FightScratch, i: i32, mut dam
                 if !(kill.confused
                     || i32::from(kill.speed) < r_ptr.speed - 5
                     || !kill.awake
-                    || i32::from(kill.level) > tr(st, BI_CLEVEL) - 5)
+                    || i32::from(kill.level) > tr(&st.borg, BI_CLEVEL) - 5)
                 {
                     dam = commission_value(st, sc, i, SpellFlag::FearMon, false);
                 }
@@ -1342,7 +1342,7 @@ fn borg_launch_damage_one(st: &BorgState, sc: &mut FightScratch, i: i32, mut dam
                 dam = 0;
             } else {
                 /* (C subtracts the current SP from itself: always 0) */
-                let sp_drain = tr(st, BI_CURSP) - tr(st, BI_CURSP);
+                let sp_drain = tr(&st.borg, BI_CURSP) - tr(&st.borg, BI_CURSP);
                 if sp_drain < i32::from(kill.power) {
                     dam = i32::from(kill.power) - sp_drain;
                 }
@@ -1350,7 +1350,7 @@ fn borg_launch_damage_one(st: &BorgState, sc: &mut FightScratch, i: i32, mut dam
         }
 
         BORG_ATTACK_CURSE => {
-            dam = ((tr(st, BI_CLEVEL) / 12) * ((50 + i32::from(kill.injury)) + 1)) / 2;
+            dam = ((tr(&st.borg, BI_CLEVEL) / 12) * ((50 + i32::from(kill.injury)) + 1)) / 2;
         }
 
         BORG_ATTACK_ELEC_STRIKE => {
@@ -1366,16 +1366,16 @@ fn borg_launch_damage_one(st: &BorgState, sc: &mut FightScratch, i: i32, mut dam
     }
 
     /* use Missiles on certain types of monsters */
-    if tr(st, BI_CDEPTH) >= 1
-        && (borg_danger_one_kill(st, kill.pos.y, kill.pos.x, 1, i, true, true) > avoid(st) * 2 / 10
+    if tr(&st.borg, BI_CDEPTH) >= 1
+        && (borg_danger_one_kill(st, kill.pos.y, kill.pos.x, 1, i, true, true) > avoid(&st.borg) * 2 / 10
             || (has_friends(r) /* monster has friends*/
-                && i32::from(kill.level) >= tr(st, BI_CLEVEL) - 5/* close levels */)
+                && i32::from(kill.level) >= tr(&st.borg, BI_CLEVEL) - 5/* close levels */)
             || kill.ranged_attack != 0 /* monster has a ranged attack */
             || rf(r, RF_UNIQUE)
             || rf(r, RF_MULTIPLY)
             || gold_eater /* Monster can steal gold */
             || rf(r, RF_NEVER_MOVE) /* monster never moves */
-            || tr(st, BI_CLEVEL) <= 20/* stil very weak */)
+            || tr(&st.borg, BI_CLEVEL) <= 20/* stil very weak */)
     {
         borg_use_missile = true;
     }
@@ -1396,7 +1396,7 @@ fn borg_launch_damage_one(st: &BorgState, sc: &mut FightScratch, i: i32, mut dam
 
     /* give a small bonus for whacking a unique */
     /* this should be just enough to give preference to whacking uniques */
-    if rf(r, RF_UNIQUE) && tr(st, BI_CDEPTH) >= 1 {
+    if rf(r, RF_UNIQUE) && tr(&st.borg, BI_CDEPTH) >= 1 {
         dam *= 3;
     }
 
@@ -1404,11 +1404,11 @@ fn borg_launch_damage_one(st: &BorgState, sc: &mut FightScratch, i: i32, mut dam
      * down all across the screen waking up all the monsters.  Then
      * he is stuck in a compromised situation.
      */
-    if rf(r, RF_UNIQUE) && tr(st, BI_CDEPTH) == 0 {
+    if rf(r, RF_UNIQUE) && tr(&st.borg, BI_CDEPTH) == 0 {
         dam = dam * 2 / 3;
 
         /* Don't hunt maggot until later */
-        if tr(st, BI_CLEVEL) < 5 {
+        if tr(&st.borg, BI_CLEVEL) < 5 {
             dam = 0;
         }
     }
@@ -1479,7 +1479,7 @@ fn borg_launch_bolt_aux_hack(st: &BorgState, sc: &mut FightScratch, i: i32, dam:
     }
 
     /* Require current knowledge */
-    if borg_timer(st, kill.when) > 2 {
+    if borg_timer(&st.borg, kill.when) > 2 {
         return 0;
     }
 
@@ -1488,7 +1488,7 @@ fn borg_launch_bolt_aux_hack(st: &BorgState, sc: &mut FightScratch, i: i32, dam:
     let y = kill.pos.y;
 
     /* Acquire the grid */
-    let ag = grid(st, x, y);
+    let ag = grid(&st.cave, x, y);
 
     /* Never shoot walls/doors */
     if !borg_cave_floor_grid(&ag) {
@@ -1508,7 +1508,7 @@ fn borg_launch_bolt_aux_hack(st: &BorgState, sc: &mut FightScratch, i: i32, dam:
         for o_x in -1..=1 {
             for o_y in -1..=1 {
                 /* Acquire location */
-                let ag = grid(st, kill.pos.x + o_x, kill.pos.y + o_y);
+                let ag = grid(&st.cave, kill.pos.x + o_x, kill.pos.y + o_y);
                 let f = u32::from(ag.feat);
 
                 if (FEAT_MAGMA..=FEAT_PERM).contains(&f) {
@@ -1550,12 +1550,12 @@ fn borg_launch_bolt_aux_hack(st: &BorgState, sc: &mut FightScratch, i: i32, dam:
     let p2 = borg_danger_one_kill(st, dy, dx, 1, i, true, false);
 
     /* Avoid waking most "hard" sleeping monsters */
-    if !kill.awake && p2 > avoid(st) / 2 && d <= i32::from(kill.power) {
+    if !kill.awake && p2 > avoid(&st.borg) / 2 && d <= i32::from(kill.power) {
         return -999;
     }
 
     /* Ignore sleeping town monsters */
-    if tr(st, BI_CDEPTH) == 0 && !kill.awake {
+    if tr(&st.borg, BI_CDEPTH) == 0 && !kill.awake {
         return 0;
     }
 
@@ -1671,7 +1671,7 @@ fn not_mapped(st: &BorgState, q_x: i32, q_y: i32) -> bool {
         && !st.update.detect(Detect::Wall, q_y + 1, q_x)
         && !st.update.detect(Detect::Wall, q_y + 1, q_x + 1)
         && i32::from(st.danger.fear_region[(st.borg.c.y / 11) as usize][(st.borg.c.x / 11) as usize])
-            < avoid(st) / 20
+            < avoid(&st.borg) / 20
 }
 
 /// Determine the "reward" of launching a beam/bolt/ball at a location
@@ -1718,7 +1718,7 @@ fn borg_launch_bolt_at_location(
     let mut y = y1;
 
     /* Get the grid of the targetted monster */
-    let kill_r = st.kills.kills[usize::from(grid(st, x2, y2).kill)].r_idx;
+    let kill_r = st.kills.kills[usize::from(grid(&st.cave, x2, y2).kill)].r_idx;
 
     /* "player ghosts" */
     if is_ghost(kill_r) {
@@ -1738,7 +1738,7 @@ fn borg_launch_bolt_at_location(
         }
 
         /* Get the grid of the pathway */
-        let ag = grid(st, x, y);
+        let ag = grid(&st.cave, x, y);
 
         /* Stop at walls */
         /* note if beam, this is the end of the beam */
@@ -1798,9 +1798,9 @@ fn borg_launch_bolt_at_location(
          */
 
         /* dont do the check if esp */
-        if tr(st, BI_ESP) == 0 {
+        if tr(&st.borg, BI_ESP) == 0 {
             /* Check the missile path--no Infra, no HAS_LIGHT */
-            if tr(st, BI_INFRA) <= 0 && r_light <= 0 {
+            if tr(&st.borg, BI_INFRA) <= 0 && r_light <= 0 {
                 /* Stop at unknown grids (see above) */
                 /* note if beam, dispel, this is the end of the beam */
                 if u32::from(ag.feat) == FEAT_NONE {
@@ -1859,7 +1859,7 @@ fn borg_launch_bolt_at_location(
             }
 
             /* Get the grid */
-            let ag = grid(st, rx, ry);
+            let ag = grid(&st.cave, rx, ry);
 
             /* Check distance */
             let mut r = borg_distance(y2, x2, ry, rx);
@@ -1886,7 +1886,7 @@ fn borg_launch_bolt_at_location(
             /* probable damage int was just changed by b_l_b_a_h*/
 
             /* check destroyed stuff. */
-            let ag = grid(st, rx, ry);
+            let ag = grid(&st.cave, rx, ry);
             if ag.take != 0 && st.takes.takes[usize::from(ag.take)].kidx != 0 {
                 n -= borg_launch_destroy_stuff(st, &ag, typ);
             }
@@ -1973,7 +1973,7 @@ pub(crate) fn borg_launch_bolt_score_on(
                 }
 
                 /* Remember how far away the monster is */
-                let d = dist_to(st, tx, ty);
+                let d = dist_to(&st.borg, tx, ty);
 
                 /* Skip certain types of Offset attacks */
                 if (x != tx || y != ty) && typ as u32 == BORG_ATTACK_AWAY_ALL {
@@ -1981,12 +1981,12 @@ pub(crate) fn borg_launch_bolt_score_on(
                 }
 
                 /* Skip places that are out of range */
-                if dist_to(st, x, y) > max {
+                if dist_to(&st.borg, x, y) > max {
                     continue;
                 }
 
                 /* Consider it if its a ball spell or right on top of it */
-                if (rad >= 2 && u32::from(grid(st, x, y).feat) != FEAT_NONE) || (y == ty && x == tx) {
+                if (rad >= 2 && u32::from(grid(&st.cave, x, y).feat) != FEAT_NONE) || (y == ty && x == tx) {
                     n = borg_launch_bolt_at_location(st, sc, y, x, rad, dam, typ, max, ammo_location);
                 }
 
@@ -2091,7 +2091,7 @@ fn borg_launch_arc_at_location(st: &BorgState, sc: &mut FightScratch, y: i32, x:
     let mut y = y1;
 
     /* Get the grid of the targetted monster */
-    let kill_r = st.kills.kills[usize::from(grid(st, x2, y2).kill)].r_idx;
+    let kill_r = st.kills.kills[usize::from(grid(&st.cave, x2, y2).kill)].r_idx;
 
     /* "player ghosts" */
     if is_ghost(kill_r) {
@@ -2114,7 +2114,7 @@ fn borg_launch_arc_at_location(st: &BorgState, sc: &mut FightScratch, y: i32, x:
             break;
         }
 
-        let ag = grid(st, x, y);
+        let ag = grid(&st.cave, x, y);
 
         /* Stop at walls */
         /* note if beam, this is the end of the beam */
@@ -2135,9 +2135,9 @@ fn borg_launch_arc_at_location(st: &BorgState, sc: &mut FightScratch, y: i32, x:
         /* check unmapped squares */
         if u32::from(ag.feat) == FEAT_NONE {
             /* Check if we have ESP */
-            if tr(st, BI_ESP) != 0 {
+            if tr(&st.borg, BI_ESP) != 0 {
                 /* no Infra, no HAS_LIGHT */
-                if tr(st, BI_INFRA) <= 0 && r_light <= 0 {
+                if tr(&st.borg, BI_INFRA) <= 0 && r_light <= 0 {
                     break;
                 }
             } else {
@@ -2181,7 +2181,7 @@ fn borg_launch_arc_at_location(st: &BorgState, sc: &mut FightScratch, y: i32, x:
             }
 
             /* Get the grid */
-            let ag = grid(st, rx, ry);
+            let ag = grid(&st.cave, rx, ry);
 
             /* Check distance */
             let r = borg_distance(y1, x1, ry, rx);
@@ -2219,7 +2219,7 @@ fn borg_launch_arc_at_location(st: &BorgState, sc: &mut FightScratch, y: i32, x:
                 n += borg_launch_bolt_aux_hack(st, sc, i32::from(ag.kill), dam / (r + 1), typ, 0);
             }
 
-            let ag = grid(st, rx, ry);
+            let ag = grid(&st.cave, rx, ry);
             if ag.take != 0 && st.takes.takes[usize::from(ag.take)].kidx != 0 {
                 n -= borg_launch_destroy_stuff(st, &ag, typ);
             }
@@ -2252,7 +2252,7 @@ fn borg_launch_arc_score(st: &BorgState, sc: &mut FightScratch, degrees: i32, da
         i += 1;
 
         /* Remember how far away the monster is */
-        let d = dist_to(st, x, y);
+        let d = dist_to(&st.borg, x, y);
 
         /* Skip places that are out of range */
         if d > max {
@@ -2342,7 +2342,7 @@ pub(crate) fn borg_attack_aux_launch_score(st: &BorgState, sc: &mut FightScratch
     }
 
     /* No firing while blind, confused, or hallucinating */
-    if cant_aim(st) {
+    if cant_aim(&st.borg) {
         return None;
     }
 
@@ -2356,7 +2356,7 @@ pub(crate) fn borg_attack_aux_launch_score(st: &BorgState, sc: &mut FightScratch
         }
 
         /* Skip missiles that don't match the bow */
-        if i32::from(item.tval) != tr(st, BI_AMMO_TVAL) {
+        if i32::from(item.tval) != tr(&st.borg, BI_AMMO_TVAL) {
             continue;
         }
 
@@ -2368,7 +2368,7 @@ pub(crate) fn borg_attack_aux_launch_score(st: &BorgState, sc: &mut FightScratch
         /* Determine average damage */
         let mut d = i32::from(item.dd) * (i32::from(item.ds) + 1) / 2;
         d = d + i32::from(item.to_d) + i32::from(bow.to_d);
-        d = d * tr(st, BI_AMMO_POWER) * tr(st, BI_SHOTS);
+        d = d * tr(&st.borg, BI_AMMO_POWER) * tr(&st.borg, BI_SHOTS);
 
         let v = item.value;
 
@@ -2384,7 +2384,7 @@ pub(crate) fn borg_attack_aux_launch_score(st: &BorgState, sc: &mut FightScratch
         }
 
         /* Choose optimal target of bolt */
-        let power = 6 + 2 * tr(st, BI_AMMO_POWER);
+        let power = 6 + 2 * tr(&st.borg, BI_AMMO_POWER);
         let n = borg_launch_bolt_score(st, sc, 0, d, BORG_ATTACK_ARROW as i32, power, k);
 
         /* if two attacks are equal, pick the cheaper ammo */
@@ -2489,7 +2489,7 @@ fn borg_attack_aux_rest_score(st: &BorgState, sc: &mut FightScratch) -> Option<(
             }
 
             /* need to have seen it recently */
-            if borg_timer(st, kill.when) > 10 {
+            if borg_timer(&st.borg, kill.when) > 10 {
                 break 'check false;
             }
 
@@ -2499,7 +2499,7 @@ fn borg_attack_aux_rest_score(st: &BorgState, sc: &mut FightScratch) -> Option<(
             }
 
             /* Monster better not be faster than me */
-            if i32::from(kill.speed) - tr(st, BI_SPEED) >= 5 {
+            if i32::from(kill.speed) - tr(&st.borg, BI_SPEED) >= 5 {
                 break 'check false;
             }
 
@@ -2519,7 +2519,7 @@ fn borg_attack_aux_rest_score(st: &BorgState, sc: &mut FightScratch) -> Option<(
             }
 
             /* Might be a little dangerous to just wait here */
-            if my_danger > tr(st, BI_CURHP) {
+            if my_danger > tr(&st.borg, BI_CURHP) {
                 break 'check false;
             }
 
@@ -2639,7 +2639,7 @@ fn borg_attack_aux_object_score(st: &BorgState, sc: &mut FightScratch) -> Option
                 ((journey.turns - i64::from(light.timeout)).max(0) as u64)
                     .div_ceil(i64::from(item.pval).max(1) as u64) as i32
             } else { 0 };
-            if oil_reserved(policy, reserve, tr(st, BI_AFUEL), st.borg.near.unique != 0) { continue; }
+            if oil_reserved(policy, reserve, tr(&st.borg, BI_AFUEL), st.borg.near.unique != 0) { continue; }
         }
 
         /* Dont throw wands or rods */
@@ -2658,7 +2658,7 @@ fn borg_attack_aux_object_score(st: &BorgState, sc: &mut FightScratch) -> Option
 
         /* (C also computes a throwing range here, `b_r`, which is never
          * used; it only reads `adj_str_blow`) */
-        let _ = crate::knowledge::adj_str_blow(tr(st, BI_STR_INDEX) as usize);
+        let _ = crate::knowledge::adj_str_blow(tr(&st.borg, BI_STR_INDEX) as usize);
     }
 
     /* Nothing to use */
@@ -2667,12 +2667,12 @@ fn borg_attack_aux_object_score(st: &BorgState, sc: &mut FightScratch) -> Option
     }
 
     /* No firing while blind, confused, or hallucinating */
-    if cant_aim(st) {
+    if cant_aim(&st.borg) {
         return None;
     }
 
     /* Choose optimal location */
-    let power = 6 + 2 * tr(st, BI_AMMO_POWER);
+    let power = 6 + 2 * tr(&st.borg, BI_AMMO_POWER);
     let b_n = borg_launch_bolt_score(st, sc, 0, b_d, BORG_ATTACK_ARROW as i32, power, b_k);
 
     Some((b_n, (b_k, b_n, )))
@@ -2687,8 +2687,8 @@ fn oil_reserved(capability_policy: bool, required: i32, fuel: i32, unique: bool)
 
 /// The class's main attack spell, which is not penalized for its mana
 /// (`primary_spell_for_class`).
-fn primary_spell_for_class(st: &BorgState) -> borg_spells {
-    match tr(st, BI_CLASS) {
+fn primary_spell_for_class(borg: &crate::borg::Borg) -> borg_spells {
+    match tr(&borg, BI_CLASS) {
         CLASS_MAGE => MAGIC_MISSILE,
         CLASS_DRUID => STINKING_CLOUD,
         CLASS_PRIEST => ORB_OF_DRAINING,
@@ -2699,8 +2699,8 @@ fn primary_spell_for_class(st: &BorgState) -> borg_spells {
 
 /// "Really penalize use of mana needed for final teleport": the mana each
 /// class keeps (`penalty`).
-fn class_penalty(st: &BorgState) -> i32 {
-    match tr(st, BI_CLASS) {
+fn class_penalty(borg: &crate::borg::Borg) -> i32 {
+    match tr(&borg, BI_CLASS) {
         CLASS_MAGE => 6,
         CLASS_RANGER => 22,
         CLASS_ROGUE => 20,
@@ -2762,14 +2762,14 @@ pub(crate) fn borg_attack_aux_spell_bolt_score(
     rng: &mut dyn crate::rng::Draw,
 ) -> Option<(i32, (i32, ))> {
     /* No firing while blind, confused, or hallucinating */
-    if cant_aim(st) {
+    if cant_aim(&st.borg) {
         return None;
     }
 
     /* Paranoia */
     if sc.roll_paranoia
-        && ((tr(st, BI_CLASS) != CLASS_MAGE && tr(st, BI_CLASS) != CLASS_NECROMANCER)
-            && tr(st, BI_CLEVEL) <= 2)
+        && ((tr(&st.borg, BI_CLASS) != CLASS_MAGE && tr(&st.borg, BI_CLASS) != CLASS_NECROMANCER)
+            && tr(&st.borg, BI_CLEVEL) <= 2)
         && rng.randint0(100) < 1
     {
         return None;
@@ -2792,7 +2792,7 @@ pub(crate) fn borg_attack_aux_spell_bolt_score(
         borg_launch_bolt_score(st, sc, rad, dam, typ, max_range, 0)
     };
 
-    let primary = primary_spell_for_class(st);
+    let primary = primary_spell_for_class(&st.borg);
 
     /* weak mages need that spell, they don't get penalized (the donor
      * skipped the penalties only while simulating; the value with them is
@@ -2800,7 +2800,7 @@ pub(crate) fn borg_attack_aux_spell_bolt_score(
     /* weak == those that can't teleport reliably anyway */
     let unpenalized = b_n;
     let weak_primary = spell == primary
-        && (!borg_spell_legal_fail(st, TELEPORT_SELF, 15) || tr(st, BI_MAXCLEVEL) <= 30);
+        && (!borg_spell_legal_fail(st, TELEPORT_SELF, 15) || tr(&st.borg, BI_MAXCLEVEL) <= 30);
 
     /* Penalize mana usage except on MM */
     let spell_power = borg_get_spell_power(st, spell);
@@ -2809,24 +2809,24 @@ pub(crate) fn borg_attack_aux_spell_bolt_score(
         b_n -= spell_power;
 
         /* Extra penalty if the cost far outweighs the damage */
-        if tr(st, BI_MAXSP) < 50 && spell_power > b_n {
+        if tr(&st.borg, BI_MAXSP) < 50 && spell_power > b_n {
             b_n -= spell_power;
         }
 
         /* Penalize use of reserve mana */
-        if tr(st, BI_CURSP) - spell_power < tr(st, BI_MAXSP) / 2 {
+        if tr(&st.borg, BI_CURSP) - spell_power < tr(&st.borg, BI_MAXSP) / 2 {
             b_n -= spell_power * 3;
         }
 
         /* Penalize use of deep reserve mana */
-        if tr(st, BI_CURSP) - spell_power < tr(st, BI_MAXSP) / 3 {
+        if tr(&st.borg, BI_CURSP) - spell_power < tr(&st.borg, BI_MAXSP) / 3 {
             b_n -= spell_power * 5;
         }
     }
 
     /* Really penalize use of mana needed for final teleport */
-    let penalty = class_penalty(st);
-    if tr(st, BI_MAXSP) > 30 && tr(st, BI_CURSP) - spell_power < penalty {
+    let penalty = class_penalty(&st.borg);
+    if tr(&st.borg, BI_MAXSP) > 30 && tr(&st.borg, BI_CURSP) - spell_power < penalty {
         b_n -= spell_power * 750;
     }
 
@@ -2856,7 +2856,7 @@ fn borg_attack_aux_spell_bolt_reserve(
     };
 
     /* Cast the spell with fake mana */
-    st.borg.trait_[BI_CURSP as usize] = tr(st, BI_MAXSP);
+    st.borg.trait_[BI_CURSP as usize] = tr(&st.borg, BI_MAXSP);
     if borg_spell_fail(st, spell, 25) {
         /* Note the use of the emergency spell */
         borg_note(&st.log, "# Emergency use of an Attack Spell.");
@@ -2894,20 +2894,20 @@ fn borg_attack_aux_spell_bolt_reserve_score(
     let mut near_monsters = 0;
 
     /* Fake our Mana */
-    let sv_mana = tr(st, BI_CURSP);
+    let sv_mana = tr(&st.borg, BI_CURSP);
 
     /* Only Weak guys should try this */
-    if tr(st, BI_CLEVEL) >= 15 {
+    if tr(&st.borg, BI_CLEVEL) >= 15 {
         return None;
     }
 
     /* No firing while blind, confused, or hallucinating */
-    if cant_aim(st) {
+    if cant_aim(&st.borg) {
         return None;
     }
 
     /* Not if low on food */
-    if tr(st, BI_FOOD) == 0 && (tr(st, BI_ISWEAK) != 0 && borg_spell_legal(st, REMOVE_HUNGER)) {
+    if tr(&st.borg, BI_FOOD) == 0 && (tr(&st.borg, BI_ISWEAK) != 0 && borg_spell_legal(st, REMOVE_HUNGER)) {
         return None;
     }
 
@@ -2917,7 +2917,7 @@ fn borg_attack_aux_spell_bolt_reserve_score(
     }
 
     /* Must be dangerous */
-    if danger_here(st, 1, true) < avoid(st) * 2 {
+    if danger_here(st, 1, true) < avoid(&st.borg) * 2 {
         return None;
     }
 
@@ -2957,7 +2957,7 @@ fn borg_attack_aux_spell_bolt_reserve_score(
             }
 
             /* Do not use it in town */
-            if tr(st, BI_CDEPTH) == 0 {
+            if tr(&st.borg, BI_CDEPTH) == 0 {
                 return None;
             }
         }
@@ -2969,7 +2969,7 @@ fn borg_attack_aux_spell_bolt_reserve_score(
     }
 
     /* Require ability (with faked mana) */
-    st.borg.trait_[BI_CURSP as usize] = tr(st, BI_MAXSP);
+    st.borg.trait_[BI_CURSP as usize] = tr(&st.borg, BI_MAXSP);
     if !borg_spell_okay_fail(st, spell, 25) {
         /* Restore Mana */
         st.borg.trait_[BI_CURSP as usize] = sv_mana;
@@ -3007,7 +3007,7 @@ fn borg_attack_aux_spell_dispel(st: &mut BorgState, spell: borg_spells, dam: i32
 /// with the locals its act part reads. `None` where the donor returned 0.
 fn borg_attack_aux_spell_dispel_score(st: &BorgState, sc: &mut FightScratch, spell: borg_spells, dam: i32, typ: i32, rng: &mut dyn crate::rng::Draw) -> Option<(i32, (i32, ))> {
     /* No firing while blind, confused, or hallucinating */
-    if cant_aim(st) {
+    if cant_aim(&st.borg) {
         return None;
     }
 
@@ -3035,18 +3035,18 @@ fn borg_attack_aux_spell_dispel_score(st: &BorgState, sc: &mut FightScratch, spe
     b_n -= spell_power;
 
     /* Penalize use of reserve mana */
-    if tr(st, BI_CURSP) - spell_power < tr(st, BI_MAXSP) / 2 {
+    if tr(&st.borg, BI_CURSP) - spell_power < tr(&st.borg, BI_MAXSP) / 2 {
         b_n -= spell_power * 3;
     }
 
     /* Penalize use of deep reserve mana */
-    if tr(st, BI_CURSP) - spell_power < tr(st, BI_MAXSP) / 3 {
+    if tr(&st.borg, BI_CURSP) - spell_power < tr(&st.borg, BI_MAXSP) / 3 {
         b_n -= spell_power * 5;
     }
 
     /* Really penalize use of mana needed for final teleport */
-    let penalty = class_penalty(st);
-    if tr(st, BI_MAXSP) > 30 && tr(st, BI_CURSP) - spell_power < penalty {
+    let penalty = class_penalty(&st.borg);
+    if tr(&st.borg, BI_MAXSP) > 30 && tr(&st.borg, BI_CURSP) - spell_power < penalty {
         b_n -= spell_power * 750;
     }
 
@@ -3081,7 +3081,7 @@ fn borg_attack_aux_staff_dispel(st: &mut BorgState, sval: i32, rad: i32, dam: i3
 /// with the locals its act part reads. `None` where the donor returned 0.
 fn borg_attack_aux_staff_dispel_score(st: &BorgState, sc: &mut FightScratch, sval: i32, rad: i32, dam: i32, typ: i32, rng: &mut dyn crate::rng::Draw) -> Option<(i32, (i32, ))> {
     /* No firing while blind, confused, or hallucinating */
-    if cant_aim(st) {
+    if cant_aim(&st.borg) {
         return None;
     }
 
@@ -3131,7 +3131,7 @@ fn borg_attack_aux_rod_bolt(st: &mut BorgState, sval: i32, rad: i32, dam: i32, t
 /// with the locals its act part reads. `None` where the donor returned 0.
 fn borg_attack_aux_rod_bolt_score(st: &BorgState, sc: &mut FightScratch, sval: i32, rad: i32, dam: i32, typ: i32, rng: &mut dyn crate::rng::Draw) -> Option<(i32, (i32, ))> {
     /* No firing while blind, confused, or hallucinating */
-    if cant_aim(st) {
+    if cant_aim(&st.borg) {
         return None;
     }
 
@@ -3194,12 +3194,12 @@ fn borg_attack_aux_wand_bolt(st: &mut BorgState, sval: i32, rad: i32, dam: i32, 
 /// with the locals its act part reads. `None` where the donor returned 0.
 fn borg_attack_aux_wand_bolt_score(st: &BorgState, sc: &mut FightScratch, sval: i32, rad: i32, dam: i32, typ: i32, _selection: i32, rng: &mut dyn crate::rng::Draw) -> Option<(i32, (i32, ))> {
     /* No firing while blind, confused, or hallucinating */
-    if cant_aim(st) {
+    if cant_aim(&st.borg) {
         return None;
     }
 
     /* Dont use wands in town, charges are too spendy */
-    if tr(st, BI_CDEPTH) == 0 {
+    if tr(&st.borg, BI_CDEPTH) == 0 {
         return None;
     }
 
@@ -3230,7 +3230,7 @@ fn borg_attack_aux_wand_bolt_score(st: &BorgState, sc: &mut FightScratch, sval: 
     let mut b_n = borg_launch_bolt_score(st, sc, rad, dam, typ, max_range(), 0);
 
     /* Penalize charge usage */
-    if tr(st, BI_CLEVEL) > 5 {
+    if tr(&st.borg, BI_CLEVEL) > 5 {
         b_n -= 5;
     }
 
@@ -3242,7 +3242,7 @@ fn borg_attack_aux_wand_bolt_score(st: &BorgState, sc: &mut FightScratch, sval: 
      */
     if sval == st.item_val.sv_wand_wonder {
         /* check the danger */
-        if b_n > 0 && danger_here(st, 1, true) >= (avoid(st) * 7 / 10) {
+        if b_n > 0 && danger_here(st, 1, true) >= (avoid(&st.borg) * 7 / 10) {
             /* make the wand appear deadly */
             b_n = 999;
 
@@ -3301,7 +3301,7 @@ fn borg_attack_aux_bolt_unknown_score(st: &BorgState, sc: &mut FightScratch, dam
     let mut b_i: i32 = -1;
 
     /* No firing while blind, confused, or hallucinating */
-    if cant_aim(st) {
+    if cant_aim(&st.borg) {
         return None;
     }
 
@@ -3403,7 +3403,7 @@ fn borg_attack_aux_activation_score(
     rng: &mut dyn crate::rng::Draw,
 ) -> Option<(i32, (i32, ))> {
     /* No firing while blind, confused, or hallucinating */
-    if cant_aim(st) {
+    if cant_aim(&st.borg) {
         return None;
     }
 
@@ -3450,7 +3450,7 @@ fn borg_attack_aux_ring(st: &mut BorgState, ring_name: i32, rad: i32, dam: i32, 
 /// with the locals its act part reads. `None` where the donor returned 0.
 fn borg_attack_aux_ring_score(st: &BorgState, sc: &mut FightScratch, ring_name: i32, rad: i32, dam: i32, typ: i32, rng: &mut dyn crate::rng::Draw) -> Option<(i32, (i32, ))> {
     /* No firing while blind, confused, or hallucinating */
-    if cant_aim(st) {
+    if cant_aim(&st.borg) {
         return None;
     }
 
@@ -3500,7 +3500,7 @@ fn borg_attack_aux_dragon(st: &mut BorgState, sval: i32, rad: i32, dam: i32, typ
 /// with the locals its act part reads. `None` where the donor returned 0.
 fn borg_attack_aux_dragon_score(st: &BorgState, sc: &mut FightScratch, sval: i32, rad: i32, dam: i32, typ: i32, _selection: i32, rng: &mut dyn crate::rng::Draw) -> Option<(i32, (i32, ))> {
     /* No firing while blind, confused, or hallucinating */
-    if cant_aim(st) {
+    if cant_aim(&st.borg) {
         return None;
     }
 
@@ -3551,7 +3551,7 @@ fn borg_attack_aux_whirlwind_attack_score(st: &BorgState, _sc: &mut FightScratch
         return None;
     }
 
-    let blows = (tr(st, BI_CLEVEL) + 10) / 15;
+    let blows = (tr(&st.borg, BI_CLEVEL) + 10) / 15;
 
     /* Examine possible destinations */
     let mut i = 0;
@@ -3560,12 +3560,12 @@ fn borg_attack_aux_whirlwind_attack_score(st: &BorgState, _sc: &mut FightScratch
         i += 1;
 
         /* Require "adjacent" */
-        if dist_to(st, x, y) > 1 {
+        if dist_to(&st.borg, x, y) > 1 {
             continue;
         }
 
         /* Acquire grid */
-        let k = i32::from(grid(st, x, y).kill);
+        let k = i32::from(grid(&st.cave, x, y).kill);
 
         /* Calculate "average" damage */
         let d = borg_thrust_damage_one(st, k);
@@ -3608,7 +3608,7 @@ fn borg_attack_aux_leap_into_battle(st: &mut BorgState) -> i32 {
     st.borg.goal.aim_y(ty);
 
     let g = st.borg.goal.g;
-    let kill = st.kills.kills[usize::from(grid(st, g.x, g.y).kill)];
+    let kill = st.kills.kills[usize::from(grid(&st.cave, g.x, g.y).kill)];
 
     /* Note */
     let mut m = b"# Leaping at ".to_vec();
@@ -3655,7 +3655,7 @@ fn borg_attack_aux_leap_into_battle_score(st: &BorgState, sc: &mut FightScratch)
     }
 
     /* Too afraid to attack */
-    if tr(st, BI_ISAFRAID) != 0 || tr(st, BI_CRSFEAR) != 0 {
+    if tr(&st.borg, BI_ISAFRAID) != 0 || tr(&st.borg, BI_CRSFEAR) != 0 {
         return None;
     }
 
@@ -3670,13 +3670,13 @@ fn borg_attack_aux_leap_into_battle_score(st: &BorgState, sc: &mut FightScratch)
         i += 1;
 
         /* Require up to distance 4 */
-        let m_dist = dist_to(st, x, y);
+        let m_dist = dist_to(&st.borg, x, y);
         if m_dist > 4 {
             continue;
         }
 
         /* Acquire grid */
-        let k = i32::from(grid(st, x, y).kill);
+        let k = i32::from(grid(&st.cave, x, y).kill);
 
         if k == 0 {
             continue;
@@ -3684,7 +3684,7 @@ fn borg_attack_aux_leap_into_battle_score(st: &BorgState, sc: &mut FightScratch)
 
         /* Calculate "average" damage */
         let mut d = borg_thrust_damage_one(st, k);
-        let mut blows = (tr(st, BI_CLEVEL) + 5) / 15;
+        let mut blows = (tr(&st.borg, BI_CLEVEL) + 5) / 15;
         blows = ((blows * m_dist + 2) / 4) + 1;
         d *= blows;
 
@@ -3759,7 +3759,7 @@ fn borg_attack_aux_maim_foe_score(st: &BorgState, _sc: &mut FightScratch) -> Opt
     let mut d: i32 = -1;
 
     /* Too afraid to attack */
-    if tr(st, BI_ISAFRAID) != 0 || tr(st, BI_CRSFEAR) != 0 {
+    if tr(&st.borg, BI_ISAFRAID) != 0 || tr(&st.borg, BI_CRSFEAR) != 0 {
         return None;
     }
 
@@ -3768,7 +3768,7 @@ fn borg_attack_aux_maim_foe_score(st: &BorgState, _sc: &mut FightScratch) -> Opt
         return None;
     }
 
-    let blows = tr(st, BI_CLEVEL) / 15;
+    let blows = tr(&st.borg, BI_CLEVEL) / 15;
 
     /* Examine possible destinations */
     let mut i = 0;
@@ -3777,12 +3777,12 @@ fn borg_attack_aux_maim_foe_score(st: &BorgState, _sc: &mut FightScratch) -> Opt
         i += 1;
 
         /* Require "adjacent" */
-        if dist_to(st, x, y) > 1 {
+        if dist_to(&st.borg, x, y) > 1 {
             continue;
         }
 
         /* Acquire grid */
-        let k = i32::from(grid(st, x, y).kill);
+        let k = i32::from(grid(&st.cave, x, y).kill);
 
         /* Calculate "average" damage */
         d = borg_thrust_damage_one(st, k) * blows;
@@ -3853,7 +3853,7 @@ fn borg_attack_aux_vampire_strike_score(st: &BorgState, sc: &mut FightScratch) -
         let (y, x) = st.flow.temp_at(i as usize);
 
         /* closest distance */
-        let dist = dist_to(st, x, y);
+        let dist = dist_to(&st.borg, x, y);
         if dist <= best_dist {
             best_dist = dist;
             b_i = i;
@@ -3886,7 +3886,7 @@ fn borg_attack_aux_vampire_strike_score(st: &BorgState, sc: &mut FightScratch) -
                 let x2 = x + o_x;
                 let y2 = y + o_y;
 
-                let ag = grid(st, x2, y2);
+                let ag = grid(&st.cave, x2, y2);
                 if ag.kill == 0
                     && u32::from(ag.feat) == FEAT_FLOOR
                     && !ag.web
@@ -3911,10 +3911,10 @@ fn borg_attack_aux_vampire_strike_score(st: &BorgState, sc: &mut FightScratch) -
     }
 
     /* Acquire grid */
-    let k = i32::from(grid(st, x, y).kill);
+    let k = i32::from(grid(&st.cave, x, y).kill);
 
     /* Calculate "average" damage */
-    let mut d = tr(st, BI_CLEVEL) * 2;
+    let mut d = tr(&st.borg, BI_CLEVEL) * 2;
 
     /* Obtain the monster */
     let kill = st.kills.kills[k as usize];
@@ -3933,7 +3933,7 @@ fn borg_attack_aux_vampire_strike_score(st: &BorgState, sc: &mut FightScratch) -
         /* Calculate danger */
         let p = borg_danger_one_kill(st, y, x, 1, k, true, true);
 
-        if p > avoid(st) * 2 {
+        if p > avoid(&st.borg) * 2 {
             return None;
         }
     }
@@ -3942,7 +3942,7 @@ fn borg_attack_aux_vampire_strike_score(st: &BorgState, sc: &mut FightScratch) -
     let mut p = danger_one_here(st, 2, k, true);
 
     /* Reduce "bonus" of partial kills when higher level */
-    if d <= i32::from(kill.power) && tr(st, BI_MAXCLEVEL) > 15 {
+    if d <= i32::from(kill.power) && tr(&st.borg, BI_MAXCLEVEL) > 15 {
         p /= 10;
     }
 
@@ -4002,7 +4002,7 @@ fn borg_attack_aux_crush_score(st: &BorgState, _sc: &mut FightScratch) -> Option
     }
 
     /* don't kill yourself or leave less than 10hp */
-    if (tr(st, BI_CURHP) + 10) < (tr(st, BI_CLEVEL) * 4) {
+    if (tr(&st.borg, BI_CURHP) + 10) < (tr(&st.borg, BI_CLEVEL) * 4) {
         return None;
     }
 
@@ -4013,7 +4013,7 @@ fn borg_attack_aux_crush_score(st: &BorgState, _sc: &mut FightScratch) -> Option
 
     /* if there is still danger afterward, make sure the reductioning in HP */
     /* doesn't make this put us in danger */
-    let new_hp = tr(st, BI_CURHP) - (tr(st, BI_CLEVEL) * 2);
+    let new_hp = tr(&st.borg, BI_CURHP) - (tr(&st.borg, BI_CLEVEL) * 2);
     /* (the donor tested this only while simulating; a performed choice
      * passed it) */
     if p2 >= (new_hp * 2) || new_hp <= 50 {
@@ -4026,7 +4026,7 @@ fn borg_attack_aux_crush_score(st: &BorgState, _sc: &mut FightScratch) -> Option
     d -= spell_power;
 
     /* Penalize use of reserve mana */
-    if tr(st, BI_CURSP) - spell_power < tr(st, BI_MAXSP) / 2 {
+    if tr(&st.borg, BI_CURSP) - spell_power < tr(&st.borg, BI_MAXSP) / 2 {
         d -= spell_power * 10;
     }
 
@@ -4080,7 +4080,7 @@ fn borg_attack_aux_trance_score(st: &BorgState, _sc: &mut FightScratch) -> Optio
     d -= spell_power;
 
     /* Penalize use of reserve mana */
-    if tr(st, BI_CURSP) - spell_power < tr(st, BI_MAXSP) / 2 {
+    if tr(&st.borg, BI_CURSP) - spell_power < tr(&st.borg, BI_MAXSP) / 2 {
         d -= spell_power * 10;
     }
 
@@ -4176,7 +4176,7 @@ impl Breath {
 /// The attack move of the given "type" (the catalogue of the donor's
 /// `borg_calculate_attack_effectiveness`).
 fn attack_move(st: &BorgState, attack_type: i32) -> AttackMove {
-    let cl = tr(st, BI_CLEVEL);
+    let cl = tr(&st.borg, BI_CLEVEL);
     let mr = max_range();
     let iv = st.item_val;
     let act = st.act;
@@ -4272,7 +4272,7 @@ fn attack_move(st: &BorgState, attack_type: i32) -> AttackMove {
         /* Prayer -- Holy Word also has heal effect and is considered in
          * borg_heal */
         BF_PRAYER_HOLY_WORD => {
-            if tr(st, BI_MAXHP) - tr(st, BI_CURHP) >= 300 {
+            if tr(&st.borg, BI_MAXHP) - tr(&st.borg, BI_CURHP) >= 300 {
                 /* force him to think the spell is more deadly to get him to
                  * cast it.  This will provide some healing for him.
                  */
@@ -4355,7 +4355,7 @@ fn attack_move(st: &BorgState, attack_type: i32) -> AttackMove {
         /* Spell - Curse */
         BF_SPELL_CURSE => {
             /* costs 100hp to cast.  Don't kill yourself doing it */
-            if tr(st, BI_CURHP) < 120 {
+            if tr(&st.borg, BI_CURHP) < 120 {
                 return AttackMove::Nothing;
             }
             AttackMove::Bolt { spell: CURSE, rad: 0, dam: -1, typ: BORG_ATTACK_CURSE as i32, max: mr, is_arc: false }
@@ -4489,7 +4489,7 @@ fn attack_move(st: &BorgState, attack_type: i32) -> AttackMove {
 
         /* Staff -- holiness */
         BF_STAFF_HOLINESS => {
-            let dam = if tr(st, BI_CURHP) < tr(st, BI_MAXHP) / 2 { 500 } else { 120 };
+            let dam = if tr(&st.borg, BI_CURHP) < tr(&st.borg, BI_MAXHP) / 2 { 500 } else { 120 };
             AttackMove::Staff { sval: iv.sv_staff_holiness, dam: dam, typ: BORG_ATTACK_DISP_EVIL as i32 }
         }
 
@@ -4608,7 +4608,7 @@ fn attack_move(st: &BorgState, attack_type: i32) -> AttackMove {
         BF_ACT_WONDER => AttackMove::Activation { activation: act.wonder, rad: 0, dam: 5 + ((5 + 1) / 2), typ: BORG_ATTACK_MISSILE as i32, aim: true, selection: -1 },
 
         BF_ACT_STAFF_HOLY => {
-            let dam = if tr(st, BI_CURHP) < tr(st, BI_MAXHP) / 2 { 500 } else { 120 };
+            let dam = if tr(&st.borg, BI_CURHP) < tr(&st.borg, BI_MAXHP) / 2 { 500 } else { 120 };
             /* The effect floods the area with goodness: an area-of-sight
              * dispel, not a single-target bolt. */
             AttackMove::Activation { activation: act.staff_holy, rad: 10, dam: dam, typ: BORG_ATTACK_DISP_EVIL as i32, aim: false, selection: -1 }
@@ -4849,21 +4849,21 @@ pub fn borg_attack(st: &mut BorgState, boosted_bravery: bool, rng: &mut dyn crat
         }
 
         /* Require current knowledge */
-        if borg_timer(st, kill.when) > 2 {
+        if borg_timer(&st.borg, kill.when) > 2 {
             continue;
         }
 
         /* Ignore multiplying monsters and when fleeing from scaries*/
-        if st.borg.goal.ignoring && tr(st, BI_ISAFRAID) == 0 && rf(r, RF_MULTIPLY) {
+        if st.borg.goal.ignoring && tr(&st.borg, BI_ISAFRAID) == 0 && rf(r, RF_MULTIPLY) {
             continue;
         }
 
         /* Low level mages need to conserve the mana in town. These guys
          * don't fight back */
         let name = crate::knowledge::race_name(usize::from(r));
-        if tr(st, BI_CLASS) == CLASS_MAGE
-            && tr(st, BI_MAXCLEVEL) < 10
-            && tr(st, BI_CDEPTH) == 0
+        if tr(&st.borg, BI_CLASS) == CLASS_MAGE
+            && tr(&st.borg, BI_MAXCLEVEL) < 10
+            && tr(&st.borg, BI_CDEPTH) == 0
             && contains(name, b"Farmer")
         {
             continue;
@@ -4871,7 +4871,7 @@ pub fn borg_attack(st: &mut BorgState, boosted_bravery: bool, rng: &mut dyn crat
 
         /* Check if there is a monster adjacent to me or he's close and
          * fast. */
-        if (i32::from(kill.speed) > tr(st, BI_SPEED) && crate::knowledge::distance(st.borg.c, kill.pos) <= 2)
+        if (i32::from(kill.speed) > tr(&st.borg, BI_SPEED) && crate::knowledge::distance(st.borg.c, kill.pos) <= 2)
             || crate::knowledge::distance(st.borg.c, kill.pos) <= 1
         {
             adjacent_monster = true;
@@ -4881,9 +4881,9 @@ pub fn borg_attack(st: &mut BorgState, boosted_bravery: bool, rng: &mut dyn crat
         if st.borg.mon.scary {
             if contains(name, b"Grip") || contains(name, b"Fang") {
                 /* probably Grip or Fang. Try to fight Grip and Fang. */
-            } else if tr(st, BI_CDEPTH) <= 5 && tr(st, BI_CDEPTH) != 0 && rf(r, RF_MULTIPLY) {
+            } else if tr(&st.borg, BI_CDEPTH) <= 5 && tr(&st.borg, BI_CDEPTH) != 0 && rf(r, RF_MULTIPLY) {
                 /* Try to fight single worms and mice. */
-            } else if borg_timer(st, st.borg.time.level) >= 2000 || borg_timer(st, st.borg.time.town) >= 3000 {
+            } else if borg_timer(&st.borg, st.borg.time.level) >= 2000 || borg_timer(&st.borg, st.borg.time.town) >= 3000 {
                 /* Try to fight been there too long. */
             } else if boosted_bravery
                 || st.borg.no_retreat >= 1
@@ -4892,7 +4892,7 @@ pub fn borg_attack(st: &mut BorgState, boosted_bravery: bool, rng: &mut dyn crat
             {
                 /* Try to fight if being Boosted or recall engaged. */
                 borg_note(&st.log, "# Bored, or recalling and fighting a monster on Scaryguy Level.");
-            } else if tr(st, BI_CDEPTH) * 4 <= tr(st, BI_CLEVEL) && tr(st, BI_CLEVEL) > 10 {
+            } else if tr(&st.borg, BI_CDEPTH) * 4 <= tr(&st.borg, BI_CLEVEL) && tr(&st.borg, BI_CLEVEL) > 10 {
                 /* Try to fight anyway. */
                 borg_note(&st.log, "# High clevel fighting monster on Scaryguy Level.");
             } else if adjacent_monster {
@@ -4905,7 +4905,7 @@ pub fn borg_attack(st: &mut BorgState, boosted_bravery: bool, rng: &mut dyn crat
         }
 
         /* Get grid */
-        let ag = grid(st, kill.pos.x, kill.pos.y);
+        let ag = grid(&st.cave, kill.pos.x, kill.pos.y);
 
         /* Never shoot off-screen */
         if ag.info & BORG_OKAY == 0 {

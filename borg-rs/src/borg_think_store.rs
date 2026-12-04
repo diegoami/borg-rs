@@ -70,8 +70,8 @@ use crate::headers::list_tvals_h::TV_DIGGING;
 use crate::state::BorgState;
 
 /// `borg_timer(t)` (borg-think-dungeon-util.h): game turns since `t`.
-fn borg_timer(st: &BorgState, t: BorgTime) -> BorgTime {
-    st.borg.time.now.wrapping_sub(t)
+fn borg_timer(borg: &crate::borg::Borg, t: BorgTime) -> BorgTime {
+    borg.time.now.wrapping_sub(t)
 }
 
 /// A C string up to its NUL (`%s` of a `char` array).
@@ -92,29 +92,29 @@ fn goal_item_desc(st: &BorgState) -> Vec<u8> {
 }
 
 /// `f_info[stores[borg.goal.shop].feat].name`
-fn goal_shop_name(st: &BorgState) -> Vec<u8> {
-    crate::knowledge::store_feat_name(st.borg.goal.shop as usize)
+fn goal_shop_name(borg: &crate::borg::Borg) -> Vec<u8> {
+    crate::knowledge::store_feat_name(borg.goal.shop as usize)
 }
 
 /// `borg_note(format(...))` from byte pieces.
-fn note(st: &BorgState, parts: &[&[u8]]) {
+fn note(log: &crate::borg_io::NoteLog, parts: &[&[u8]]) {
     let s = parts.concat();
     // The town-visit dump reads this back as the reason for the decision.
     crate::borg_town_dump::record_reason(&s);
-    borg_note_bytes(&st.log, &s);
+    borg_note_bytes(&log, &s);
 }
 
 /// `"# <what> '<ware>' at '<shop>'<after>"` for the goal ware.
 fn note_ware_at(st: &BorgState, what: &str, after: &str) {
     let desc = goal_ware_desc(st);
-    let name = goal_shop_name(st);
-    note(st, &[what.as_bytes(), b" '", &desc, b"' at '", &name, b"'", after.as_bytes()]);
+    let name = goal_shop_name(&st.borg);
+    note(&st.log, &[what.as_bytes(), b" '", &desc, b"' at '", &name, b"'", after.as_bytes()]);
 }
 
 /// `"# <what> '<ware>'<after>"` for the goal ware.
 fn note_ware(st: &BorgState, what: &str, after: &str) {
     let desc = goal_ware_desc(st);
-    note(st, &[what.as_bytes(), b" '", &desc, b"'", after.as_bytes()]);
+    note(&st.log, &[what.as_bytes(), b" '", &desc, b"'", after.as_bytes()]);
 }
 
 /// Four `ESCAPE`s: clear possible errors and leave the store.
@@ -193,7 +193,7 @@ fn borg_choose_shop_inner(st: &mut BorgState) -> bool {
 
     /* Forbid if been sitting on level forever */
     /*    Just come back and work through the loop later */
-    if borg_timer(st, st.borg.time.level) > 2000 {
+    if borg_timer(&st.borg, st.borg.time.level) > 2000 {
         return false;
     }
     if i32::from(st.borg.antibounce_count) > 1350 {
@@ -290,7 +290,7 @@ fn borg_choose_shop_inner(st: &mut BorgState) -> bool {
         /* Message */
         if st.borg.goal.item != -1 {
             let desc = goal_item_desc(st);
-            note(st, &[b"# Selling '", &desc, b"' to the home"]);
+            note(&st.log, &[b"# Selling '", &desc, b"' to the home"]);
         } else {
             note_ware(st, "# Buying", " from the home (step 1)");
         }
@@ -303,8 +303,8 @@ fn borg_choose_shop_inner(st: &mut BorgState) -> bool {
     if borg_think_shop_sell_useless(st) {
         /* Message */
         let desc = goal_item_desc(st);
-        let name = goal_shop_name(st);
-        note(st, &[b"# Selling '", &desc, b"' at '", &name, b"'"]);
+        let name = goal_shop_name(&st.borg);
+        note(&st.log, &[b"# Selling '", &desc, b"' at '", &name, b"'"]);
 
         /* Success */
         return true;
@@ -316,9 +316,9 @@ fn borg_choose_shop_inner(st: &mut BorgState) -> bool {
         let desc = goal_ware_desc(st);
         // `%c` of a C `char`: the byte itself
         let letter = SHOP_MENU_ITEMS[st.borg.goal.ware as usize];
-        let name = goal_shop_name(st);
+        let name = goal_shop_name(&st.borg);
         note(
-            st,
+            &st.log,
             &[b"# Buying '", &desc, b"'(", &[letter], b") at '", &name, b"' (for player 'b')"],
         );
 
@@ -455,7 +455,7 @@ fn store_in_shop(_st: &BorgState) -> Decision {
 
 fn store_night_leave(st: &BorgState) -> bool {
     /* HACK: Prevent clock wrapping */
-    if borg_timer(st, st.borg.time.level) >= 20000 && borg_timer(st, st.borg.time.level) <= 20010
+    if borg_timer(&st.borg, st.borg.time.level) >= 20000 && borg_timer(&st.borg, st.borg.time.level) <= 20010
     {
         /* Clear Possible errors and leave the store */
         leave(st);

@@ -72,13 +72,13 @@ fn inven_left() -> i32 {
 }
 
 /// `PACK_SLOTS`: the pack slots not taken by the quiver.
-fn pack_slots(st: &BorgState) -> i32 {
-    i32::from(crate::knowledge::z_info().pack_size) - st.borg.tr(BI_QUIVER_SLOTS)
+fn pack_slots(borg: &crate::borg::Borg) -> i32 {
+    i32::from(crate::knowledge::z_info().pack_size) - borg.tr(BI_QUIVER_SLOTS)
 }
 
 /// `borg_timer(t)`: the turns since `t`.
-fn borg_timer(st: &BorgState, t: i32) -> i32 {
-    st.borg.time.now - t
+fn borg_timer(borg: &crate::borg::Borg, t: i32) -> i32 {
+    borg.time.now - t
 }
 
 /// The bytes of a C `desc` buffer, up to its NUL (`%s`).
@@ -302,13 +302,13 @@ pub fn borg_swap_rings(st: &mut BorgState) -> bool {
         return false;
     }
 
-    if (hole + 1) >= pack_slots(st) {
+    if (hole + 1) >= pack_slots(&st.borg) {
         return false;
     }
 
     /* Forbid if been sitting on level forever */
     /*    Just come back and work through the loop later */
-    if borg_timer(st, st.borg.time.level) > 1000 {
+    if borg_timer(&st.borg, st.borg.time.level) > 1000 {
         return false;
     }
     if Kit::view(st, &last).borg.tr(BI_CDEPTH) != 0 {
@@ -459,7 +459,7 @@ pub fn borg_wear_rings(st: &mut BorgState) -> bool {
     }
 
     /* Require two empty slots */
-    if hole + 1 >= pack_slots(st) {
+    if hole + 1 >= pack_slots(&st.borg) {
         return false;
     }
     if st.items.items[(hole + 1) as usize].iqty != 0 {
@@ -473,7 +473,7 @@ pub fn borg_wear_rings(st: &mut BorgState) -> bool {
 
     /* Forbid if been sitting on level forever */
     /*    Just come back and work through the loop later */
-    if borg_timer(st, st.borg.time.level) > 2000 {
+    if borg_timer(&st.borg, st.borg.time.level) > 2000 {
         return false;
     }
 
@@ -863,7 +863,7 @@ pub fn borg_wear_stuff(st: &mut BorgState, rng: &mut dyn crate::rng::Draw) -> bo
 
     /* Forbid if been sitting on level forever */
     /*    Just come back and work through the loop later */
-    if borg_timer(st, st.borg.time.level) > 2000 {
+    if borg_timer(&st.borg, st.borg.time.level) > 2000 {
         return false;
     }
     if st.borg.antibounce_count > 1300 {
@@ -905,7 +905,7 @@ pub fn borg_wear_stuff(st: &mut BorgState, rng: &mut dyn crate::rng::Draw) -> bo
             /* Examine the worn list */
             if wear.track_worn_num >= 1
                 && wear.track_worn_name1[o as usize] == item.art_idx
-                && borg_timer(st, i32::from(wear.track_worn_time)) > 10
+                && borg_timer(&st.borg, i32::from(wear.track_worn_time)) > 10
             {
                 /* Recently worn item */
                 recently_worn = true;

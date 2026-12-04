@@ -85,8 +85,8 @@ pub struct FlowMiscState {
 }
 
 /// `borg_timer(t)`: game turns since `t`.
-fn borg_timer(st: &BorgState, t: BorgTime) -> BorgTime {
-    st.borg.time.now.wrapping_sub(t)
+fn borg_timer(borg: &crate::borg::Borg, t: BorgTime) -> BorgTime {
+    borg.time.now.wrapping_sub(t)
 }
 
 /// `SCREEN_HGT`, `SCREEN_WID` (ui-term.h)
@@ -179,21 +179,21 @@ pub fn borg_flow_reverse(
 /// This is the distance from the stairs the borg can explore before
 /// returning to the stairs and trying to explore in anohter direction.
 /// The leash is different for exploring vs trying to get something.
-pub fn borg_get_leash(st: &BorgState, pick_up: bool) -> i32 {
+pub fn borg_get_leash(borg: &crate::borg::Borg, pick_up: bool) -> i32 {
     let mut leash = 250;
 
-    if pick_up && st.borg.tr(BI_CLEVEL) < 20 {
-        leash = st.borg.tr(BI_CLEVEL) * 3 + 9;
+    if pick_up && borg.tr(BI_CLEVEL) < 20 {
+        leash = borg.tr(BI_CLEVEL) * 3 + 9;
     }
 
-    if !pick_up && st.borg.tr(BI_CDEPTH) >= st.borg.tr(BI_CLEVEL) - 5 {
-        leash = st.borg.tr(BI_CLEVEL) * 3 + 9;
+    if !pick_up && borg.tr(BI_CDEPTH) >= borg.tr(BI_CLEVEL) - 5 {
+        leash = borg.tr(BI_CLEVEL) * 3 + 9;
     }
 
     /* if the borg has run out of things to do, allow him to go a */
     /* little further afield */
-    if st.borg.times_twitch > 21 {
-        leash += i32::from(st.borg.times_twitch);
+    if borg.times_twitch > 21 {
+        leash += i32::from(borg.times_twitch);
     }
 
     leash
@@ -241,7 +241,7 @@ pub fn borg_happy_grid_bold(st: &BorgState, y: i32, x: i32) -> bool {
     }
 
     /* Apply a control effect so that he does not get stuck in a loop */
-    if borg_timer(st, st.borg.time.level) >= 2000 {
+    if borg_timer(&st.borg, st.borg.time.level) >= 2000 {
         return false;
     }
 
@@ -456,7 +456,7 @@ fn recover_grid_ok(st: &BorgState, y: i32, x: i32) -> bool {
 
 /// Prepare to "flow" towards mineral veins with treasure
 pub fn borg_flow_vein(st: &mut BorgState, viewable: bool, nearness: i32, rng: &mut dyn crate::rng::Draw) -> bool {
-    let leash = borg_get_leash(st, true);
+    let leash = borg_get_leash(&st.borg, true);
 
     /* Efficiency -- Nothing to take */
     if st.flow_misc.track_vein.num == 0 {
@@ -542,7 +542,7 @@ pub fn borg_flow_vein(st: &mut BorgState, viewable: bool, nearness: i32, rng: &m
 /// `borg_flow_spastic()`, or `None` when the grid is skipped. `nb` are the
 /// 8 grids around it in `ddx_ddd` order; `xtra` is the grid's own search
 /// count.
-fn spastic_value(st: &BorgState, nb: &[BorgGrid; 8], xtra: u8, cost: i32, bored: bool) -> Option<i32> {
+fn spastic_value(borg: &crate::borg::Borg, nb: &[BorgGrid; 8], xtra: u8, cost: i32, bored: bool) -> Option<i32> {
     /* Count possible door locations */
     let wall = nb[..4].iter().filter(|g| u32::from(g.feat) >= FEAT_GRANITE).count();
 
@@ -603,10 +603,10 @@ fn spastic_value(st: &BorgState, nb: &[BorgGrid; 8], xtra: u8, cost: i32, bored:
      * (the candidate grid's own search count: better-borg-c milestone8
      * patch 0089) */
     let mut v = (supp * 500) + (diag * 100) - (i32::from(xtra) * 40) - (cost * 2)
-        - borg_timer(st, st.borg.time.level);
+        - borg_timer(&borg, borg.time.level);
 
     /* Punish low level and searching too much */
-    v -= (50 - st.borg.tr(BI_CLEVEL)) * 5;
+    v -= (50 - borg.tr(BI_CLEVEL)) * 5;
 
     /* The grid is not searchable */
     if v <= 0 {
@@ -638,7 +638,7 @@ pub fn borg_flow_spastic(st: &mut BorgState, bored: bool, rng: &mut dyn crate::r
     }
 
     /* Not if hopeless unless twitchy */
-    if borg_timer(st, st.borg.time.level) > 3000 && i32::from(st.borg.avoidance) <= st.borg.tr(BI_CURHP) {
+    if borg_timer(&st.borg, st.borg.time.level) > 3000 && i32::from(st.borg.avoidance) <= st.borg.tr(BI_CURHP) {
         return false;
     }
 
@@ -795,7 +795,7 @@ pub fn borg_flow_spastic(st: &mut BorgState, bored: bool, rng: &mut dyn crate::r
                 *g = *st.cave.grid(xx, yy);
             }
 
-            let Some(v) = spastic_value(st, &nb, ag.xtra, cost, bored) else {
+            let Some(v) = spastic_value(&st.borg, &nb, ag.xtra, cost, bored) else {
                 continue;
             };
 
@@ -1300,7 +1300,7 @@ pub fn borg_check_rest(st: &BorgState, y: i32, x: i32) -> bool {
     /* Do not rest recently after killing a multiplier */
     /* This will avoid the problem of resting next to */
     /* an unkown area full of breeders */
-    if borg_timer(st, st.borg.time.last_kill_mult) < 4 && borg_timer(st, st.borg.time.last_kill_mult) > 0 {
+    if borg_timer(&st.borg, st.borg.time.last_kill_mult) < 4 && borg_timer(&st.borg, st.borg.time.last_kill_mult) > 0 {
         return false;
     }
 
@@ -1461,7 +1461,7 @@ pub fn borg_check_rest(st: &BorgState, y: i32, x: i32) -> bool {
 
 /// check if this spot is too far from the stairs
 pub fn borg_flow_far_from_stairs(st: &mut BorgState, x: i32, y: i32, b_stair: i32) -> bool {
-    let leash = borg_get_leash(st, false);
+    let leash = borg_get_leash(&st.borg, false);
     borg_flow_far_from_stairs_dist(st, x, y, b_stair, leash)
 }
 
@@ -1529,14 +1529,14 @@ mod tests {
         st.borg.trait_ = vec![0; 300];
         st.borg.trait_[BI_CLEVEL as usize] = 10;
         st.borg.trait_[BI_CDEPTH as usize] = 2;
-        assert_eq!(borg_get_leash(&st, true), 39);
-        assert_eq!(borg_get_leash(&st, false), 250);
+        assert_eq!(borg_get_leash(&st.borg, true), 39);
+        assert_eq!(borg_get_leash(&st.borg, false), 250);
         st.borg.trait_[BI_CDEPTH as usize] = 5;
-        assert_eq!(borg_get_leash(&st, false), 39);
+        assert_eq!(borg_get_leash(&st.borg, false), 39);
         st.borg.times_twitch = 22;
-        assert_eq!(borg_get_leash(&st, false), 61);
+        assert_eq!(borg_get_leash(&st.borg, false), 61);
         st.borg.trait_[BI_CLEVEL as usize] = 20;
-        assert_eq!(borg_get_leash(&st, true), 272);
+        assert_eq!(borg_get_leash(&st.borg, true), 272);
     }
 
     #[test]

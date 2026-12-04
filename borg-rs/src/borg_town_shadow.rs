@@ -213,7 +213,7 @@ fn kit_of(st: &mut BorgState) -> Vec<KitItem> {
         let unknown_flavour = !it.aware && consumable;
         if unknown_flavour { need = -1; reduction = 0; }
         let sell_shop = (0..7i8).find(|&who| apparently_saleable(it)
-            && !crate::borg_town_live::sale_rejected(st, i16::from(who), it)
+            && !crate::borg_town_live::sale_rejected(&st.think, i16::from(who), it)
             && crate::borg_store_sell::borg_store_buys(&st.game, it, i32::from(who))).unwrap_or(-1);
         let proceeds = if no_selling || sell_shop < 0 { 0 } else {
             match place {
@@ -400,7 +400,7 @@ fn evaluate(st: &mut BorgState, live: bool) -> TownAction {
     for (slot, item) in st.store.shops[BORG_HOME].ware.iter().enumerate() {
         if item.iqty == 0 { continue; }
         let available = item.aware && !unusable_torch(unlight, item.tval, item.sval, st.item_val.sv_light_torch) && !(live && crate::borg_town_live::buy_rejected(st, 7, slot))
-            && !(live && crate::borg_town_live::home_moved(st, item.kind, true));
+            && !(live && crate::borg_town_live::home_moved(&st.think, item.kind, true));
         let joins = st.game.objects.get(ObjectAt::Ware(BORG_HOME, slot), ObjectQuery::MergeCapacity).is_some_and(|a| a.number() >= 1);
         stock.candidates.push(crate::borg_town_stock::Candidate { shop:7,slot:slot as u8,
             kind:item.kind,tval:item.tval,sval:item.sval,price:0,qty:i32::from(available),weight:i32::from(item.weight),
@@ -478,8 +478,8 @@ fn evaluate(st: &mut BorgState, live: bool) -> TownAction {
         let mut chosen_from = out.clone();
         for (k, d) in kit.iter().zip(chosen_from.dispositions.iter_mut()) {
             let reverses = match (k.place, *d) {
-                (Place::Pack, Disposition::Store) => crate::borg_town_live::home_moved(st, k.kind, false),
-                (Place::Home, Disposition::Take) => crate::borg_town_live::home_moved(st, k.kind, true),
+                (Place::Pack, Disposition::Store) => crate::borg_town_live::home_moved(&st.think, k.kind, false),
+                (Place::Home, Disposition::Take) => crate::borg_town_live::home_moved(&st.think, k.kind, true),
                 _ => false,
             };
             if reverses { *d = Disposition::Keep; }

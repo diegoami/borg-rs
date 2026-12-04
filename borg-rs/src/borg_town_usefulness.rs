@@ -119,7 +119,7 @@ pub fn poison_cures(st: &BorgState, trip: &Trip) -> i32 {
 /// * **poison** - poisoned, and no poison cure ([`poison_cures`]).
 pub fn urgent_needs(st: &BorgState, trip: &Trip) -> Vec<Need> {
     let mut out = Vec::new();
-    if st.borg.tr(BI_LIGHT) < 1 && carried_lights(st) < 1 {
+    if st.borg.tr(BI_LIGHT) < 1 && carried_lights(&st.items) < 1 {
         out.push(Need::Light);
     }
     if (st.borg.tr(BI_ISHUNGRY) != 0 || st.borg.tr(BI_ISWEAK) != 0) && st.borg.tr(BI_FOOD) < 1 {
@@ -318,8 +318,8 @@ pub fn marginal(weight: i64, reduction: i64, gap: i64, copy: i64) -> i64 {
 /// 2026-11-13: a second light is wanted past the descent target, and a
 /// spare matters because torches burn out); the light is **urgent** only
 /// when there is none at all (2026-11-14, [`urgent_needs`]).
-pub fn carried_lights(st: &BorgState) -> i32 {
-    st.items
+pub fn carried_lights(items: &crate::borg_item::ItemState) -> i32 {
+    items
         .items
         .iter()
         .filter(|it| it.iqty != 0 && u32::from(it.tval) == TV_LIGHT)
@@ -335,7 +335,7 @@ pub fn carried_lights(st: &BorgState) -> i32 {
 pub fn counted(need: Need, st: &BorgState, trip: &Trip) -> Option<(i64, i64)> {
     let t = |i: u32| i64::from(st.borg.tr(i));
     match need {
-        Need::Light => Some((i64::from(carried_lights(st)), i64::from(trip.required_light()))),
+        Need::Light => Some((i64::from(carried_lights(&st.items)), i64::from(trip.required_light()))),
         Need::Food => Some((t(BI_FOOD), i64::from(trip.required_food()))),
         Need::Healing => Some((t(BI_ACLW) + t(BI_ACSW) + t(BI_ACCW), i64::from(trip.required_healing()))),
         Need::Escape => Some((t(BI_APHASE), i64::from(trip.escapes_needed()))),
@@ -356,7 +356,7 @@ pub fn counted(need: Need, st: &BorgState, trip: &Trip) -> Option<(i64, i64)> {
 /// reduction table prices the recall.
 pub fn deficit(need: Need, st: &BorgState, trip: &Trip) -> i64 {
     let d = match need {
-        Need::Light => trip.required_light() - carried_lights(st),
+        Need::Light => trip.required_light() - carried_lights(&st.items),
         Need::Food => trip.required_food() - st.borg.tr(BI_FOOD),
         // The stock for the trip, counted in potions and devices (a spell
         // is no stock: potions cost no mana); at least 1 while cut with no
@@ -573,7 +573,7 @@ mod tests {
         torch.tval = TV_LIGHT as u8;
         torch.iqty = 1;
         st.items.items = vec![torch];
-        assert_eq!(carried_lights(&st), 1);
+        assert_eq!(carried_lights(&st.items), 1);
         st.borg.trait_[BI_FOOD as usize] = 4;
         st.borg.trait_[BI_APHASE as usize] = 1;
         st.borg.power = 20000;

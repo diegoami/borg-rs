@@ -58,7 +58,7 @@ impl Facts {
         let z = crate::knowledge::z_info();
         Facts {
             gold: i64::from(st.borg.tr(BI_GOLD)),
-            pack_capacity: i32::from(z.pack_size) - crate::borg_town_packing::reserved(st),
+            pack_capacity: i32::from(z.pack_size) - crate::borg_town_packing::reserved(&st.items),
             home_capacity: i32::from(z.store_inven_max),
             carry: st.borg.tr(BI_CARRY),
             weight: st.borg.tr(BI_WEIGHT),

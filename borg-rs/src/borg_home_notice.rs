@@ -204,9 +204,9 @@ fn inven_light() -> usize {
 }
 
 /// Item `i` of the home scan: the home's wares, then the equipment.
-fn home_item(st: &BorgState, me: &Me, i: i32) -> borg_item {
+fn home_item(store: &crate::borg_store::StoreState, me: &Me, i: i32) -> borg_item {
     if i < store_inven_max() {
-        st.store.shops[BORG_HOME].ware[i as usize]
+        store.shops[BORG_HOME].ware[i as usize]
     } else {
         me.items[(i - store_inven_max() + inven_wield()) as usize]
     }
@@ -414,7 +414,7 @@ fn borg_notice_home_aux(st: &BorgState, me: &Me, home: &mut HomeState, in_item: 
     // The scanned items, copied once (see borg_notice_home_dupe). Only the
     // full scan reads them.
     let scan: Vec<borg_item> = if in_item.is_none() && !no_items {
-        (0..n).map(|i| home_item(st, me, i)).collect()
+        (0..n).map(|i| home_item(&st.store, me, i)).collect()
     } else {
         Vec::new()
     };
@@ -675,7 +675,7 @@ fn borg_notice_home_aux(st: &BorgState, me: &Me, home: &mut HomeState, in_item: 
                     add(&mut home.num_edged_weapon, iqty);
                 }
 
-                let num_blow = crate::borg_trait::borg_calc_blows_as(st, me, item) as i16;
+                let num_blow = crate::borg_trait::borg_calc_blows_as(&st.game, me, item) as i16;
                 let dice = i32::from(item.dd) * i32::from(item.ds);
                 if item.to_d > 8 || me.borg.tr(BI_CLEVEL) < 15 {
                     let x = i32::from(num_blow)

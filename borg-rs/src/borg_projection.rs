@@ -685,8 +685,8 @@ pub fn borg_target(st: &mut BorgState, t: loc, require_monster: bool) -> bool {
 }
 
 /// `borg_grids[y][x].feat == FEAT_FLOOR`
-fn is_floor(st: &BorgState, x: i32, y: i32) -> bool {
-    feat_is(st.cave.grid(x, y), FEAT_FLOOR)
+fn is_floor(cave: &crate::borg_cave::CaveState, x: i32, y: i32) -> bool {
+    feat_is(cave.grid(x, y), FEAT_FLOOR)
 }
 
 /// Mark spot along the target path a wall (`borg_target_unknown_wall`).
@@ -724,10 +724,10 @@ pub fn borg_target_unknown_wall(st: &mut BorgState, y: i32, x: i32) -> bool {
      * is 3 west and 1 south of the X.
      */
 
-    if (is_floor(st, cx, cy + 1)
-        && is_floor(st, cx, cy - 1)
-        && (is_floor(st, cx, cy + 2) || is_floor(st, cx, cy - 2)))
-        && (!is_floor(st, cx + 1, cy) && !is_floor(st, cx - 1, cy))
+    if (is_floor(&st.cave, cx, cy + 1)
+        && is_floor(&st.cave, cx, cy - 1)
+        && (is_floor(&st.cave, cx, cy + 2) || is_floor(&st.cave, cx, cy - 2)))
+        && (!is_floor(&st.cave, cx + 1, cy) && !is_floor(&st.cave, cx - 1, cy))
     {
         x_hall = true;
     }
@@ -736,10 +736,10 @@ pub fn borg_target_unknown_wall(st: &mut BorgState, y: i32, x: i32) -> bool {
      * Again, we want to place the suspected wall off our
      * hallway.
      */
-    if (is_floor(st, cx + 1, cy)
-        && is_floor(st, cx - 1, cy)
-        && (is_floor(st, cx + 2, cy) || is_floor(st, cx - 2, cy)))
-        && (!is_floor(st, cx, cy + 1) && !is_floor(st, cx, cy - 1))
+    if (is_floor(&st.cave, cx + 1, cy)
+        && is_floor(&st.cave, cx - 1, cy)
+        && (is_floor(&st.cave, cx + 2, cy) || is_floor(&st.cave, cx - 2, cy)))
+        && (!is_floor(&st.cave, cx, cy + 1) && !is_floor(&st.cave, cx, cy - 1))
     {
         y_hall = true;
     }

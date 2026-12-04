@@ -69,8 +69,8 @@ const CLASS_PALADIN: i32 = 5;
 const GOAL_FLEE: i32 = 7;
 
 /// `borg_timer(t)`: game turns since `t`.
-fn borg_timer(st: &BorgState, t: BorgTime) -> BorgTime {
-    st.borg.time.now.wrapping_sub(t)
+fn borg_timer(borg: &crate::borg::Borg, t: BorgTime) -> BorgTime {
+    borg.time.now.wrapping_sub(t)
 }
 
 /// `INVEN_LIGHT` (`z_info->pack_size + 5`, the light slot of `borg_items`).
@@ -99,8 +99,8 @@ fn bouncing(st: &BorgState, y: i32, x: i32) -> bool {
 
 /// `!borg.trait[BI_ATELEPORT] && !borg.trait[BI_AESCAPE]) || rod_good`: may
 /// the Borg use its healing rod (it is kept for when it cannot escape)?
-fn rod_ok(st: &BorgState, rod_good: bool) -> bool {
-    (st.borg.tr(BI_ATELEPORT) == 0 && st.borg.tr(BI_AESCAPE) == 0) || rod_good
+fn rod_ok(borg: &crate::borg::Borg, rod_good: bool) -> bool {
+    (borg.tr(BI_ATELEPORT) == 0 && borg.tr(BI_AESCAPE) == 0) || rod_good
 }
 
 /// `*_heal = (hp_down * pct / 100)`, at least `min`.
@@ -476,7 +476,7 @@ fn borg_heal(st: &mut BorgState, danger: i32, rng: &mut dyn crate::rng::Draw) ->
     // Heal step one (200hp)
     if pct_down >= 55
         && danger < st.borg.tr(BI_CURHP) + heal_heal
-        && ((rod_ok(st, rod_good) && borg_zap_rod(st, st.item_val.sv_rod_healing))
+        && ((rod_ok(&st.borg, rod_good) && borg_zap_rod(st, st.item_val.sv_rod_healing))
             || borg_activate_item(st, st.act.cure_full)
             || borg_activate_item(st, st.act.cure_full2)
             || borg_activate_item(st, st.act.cure_nonorlybig)
@@ -509,7 +509,7 @@ fn borg_heal(st: &mut BorgState, danger: i32, rng: &mut dyn crate::rng::Draw) ->
         && (borg_use_staff_fail(st, st.item_val.sv_staff_healing)
             || (st.borg.near.evil_unique && borg_spell_fail(st, HOLY_WORD, allow_fail))
             || borg_spell_fail(st, HEALING, allow_fail)
-            || (rod_ok(st, rod_good) && borg_zap_rod(st, st.item_val.sv_rod_healing))
+            || (rod_ok(&st.borg, rod_good) && borg_zap_rod(st, st.item_val.sv_rod_healing))
             || borg_zap_rod(st, st.item_val.sv_rod_healing)
             || borg_quaff_potion(st, st.item_val.sv_potion_healing))
     {
@@ -521,7 +521,7 @@ fn borg_heal(st: &mut BorgState, danger: i32, rng: &mut dyn crate::rng::Draw) ->
     if pct_down > 60
         && danger < st.borg.tr(BI_CURHP) + heal_heal
         && ((st.borg.near.evil_unique && borg_spell_fail(st, HOLY_WORD, allow_fail))
-            || (rod_ok(st, rod_good) && borg_zap_rod(st, st.item_val.sv_rod_healing))
+            || (rod_ok(&st.borg, rod_good) && borg_zap_rod(st, st.item_val.sv_rod_healing))
             || borg_spell_fail(st, HEALING, allow_fail)
             || borg_use_staff_fail(st, st.item_val.sv_staff_healing)
             || borg_quaff_potion(st, st.item_val.sv_potion_healing)
@@ -542,7 +542,7 @@ fn borg_heal(st: &mut BorgState, danger: i32, rng: &mut dyn crate::rng::Draw) ->
         && ((st.borg.near.evil_unique && borg_spell_fail(st, HOLY_WORD, allow_fail))
             || borg_spell_fail(st, HEALING, allow_fail)
             || borg_use_staff_fail(st, st.item_val.sv_staff_healing)
-            || (rod_ok(st, rod_good) && borg_zap_rod(st, st.item_val.sv_rod_healing))
+            || (rod_ok(&st.borg, rod_good) && borg_zap_rod(st, st.item_val.sv_rod_healing))
             || borg_quaff_potion(st, st.item_val.sv_potion_healing)
             || borg_activate_item(st, st.act.cure_full)
             || borg_activate_item(st, st.act.cure_full2)
@@ -1028,7 +1028,7 @@ fn retreat(st: &mut BorgState, pos_danger: i32, borg_surround: bool) -> bool {
                         .iter()
                         .any(|kill| {
                             kill.r_idx != 0
-                                && borg_timer(st, kill.when) <= 2
+                                && borg_timer(&st.borg, kill.when) <= 2
                                 && crate::knowledge::distance(kill.pos, loc { x: x1, y: y1 }) <= 1
                                 && i32::from(kill.speed) > st.borg.tr(BI_SPEED)
                         })
@@ -1162,7 +1162,7 @@ fn back_away(st: &mut BorgState, pos_danger: i32, borg_surround: bool) -> bool {
             }
 
             // Require current knowledge
-            if borg_timer(st, kill.when) > 2 {
+            if borg_timer(&st.borg, kill.when) > 2 {
                 continue;
             }
 
@@ -1293,7 +1293,7 @@ fn may_move_away(
 ) -> bool {
     ((danger_test && !nasty && st.borg.no_retreat == 0) || (borg_surround && pos_danger != 0))
         && !st.borg.morgoth_position
-        && borg_timer(st, st.borg.time.antisummon) >= 50
+        && borg_timer(&st.borg, st.borg.time.antisummon) >= 50
         && st.borg.tr(BI_ISCONFUSED) == 0
         && !st.game.square(st.borg.c.x, st.borg.c.y).vault
         && st.borg.tr(BI_CURHP) < 500
@@ -1328,7 +1328,7 @@ fn borg_adjacent_kill_in_one_blow(st: &BorgState) -> bool {
         if crate::knowledge::r_max() == 0 || kill.r_idx as i32 >= crate::knowledge::r_max() as i32 - 1 {
             continue;
         }
-        if borg_timer(st, kill.when) > 2 {
+        if borg_timer(&st.borg, kill.when) > 2 {
             continue;
         }
         if crate::knowledge::distance(st.borg.c, kill.pos) != 1 {
@@ -1401,7 +1401,7 @@ pub fn borg_caution(st: &mut BorgState, rng: &mut dyn crate::rng::Draw) -> bool 
 
     // if on level 100 and not ready for Morgoth, run
     if st.borg.tr(BI_CDEPTH) == 100
-        && borg_timer(st, st.borg.time.level) < 10
+        && borg_timer(&st.borg, st.borg.time.level) < 10
         && !st.borg.morgoth_position
         && st.borg.ready_morgoth <= 0
         && st.borg.tr(BI_KING) == 0
@@ -1616,7 +1616,7 @@ pub fn borg_caution(st: &mut BorgState, rng: &mut dyn crate::rng::Draw) -> bool 
     // just to restock and it is useless to restock
     // if you have just left town.
     if st.borg.near.unique == 0
-        && borg_timer(st, st.borg.time.town) > 200
+        && borg_timer(&st.borg, st.borg.time.town) > 200
         && crate::borg_prepared::borg_restock_c(st, st.borg.tr(BI_CDEPTH)).is_some()
     {
         // Start leaving
@@ -1633,7 +1633,7 @@ pub fn borg_caution(st: &mut BorgState, rng: &mut dyn crate::rng::Draw) -> bool 
             && st.borg.tr(BI_ACCW) < 2
             && st.borg.tr(BI_FOOD) > 3
             && st.borg.tr(BI_AFUEL) > 2
-            && borg_timer(st, st.borg.time.level) > 400
+            && borg_timer(&st.borg, st.borg.time.level) > 400
         {
             // Flee
             let r = crate::borg_prepared::borg_restock_c(st, st.borg.tr(BI_CDEPTH));

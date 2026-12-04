@@ -370,8 +370,8 @@ pub fn borg_flow_clear(st: &mut BorgState) -> FlowMap {
 
 /// The "Increase bravery" chain: how much danger a grid may have before it
 /// is marked "icky".
-fn flow_fear(st: &BorgState) -> i32 {
-    let b = &st.borg;
+fn flow_fear(borg: &crate::borg::Borg) -> i32 {
+    let b = &borg;
     let avoidance = i32::from(b.avoidance);
     let mut fear = 0;
 
@@ -436,7 +436,7 @@ fn monster_adjacent(st: &BorgState, x: i32, y: i32) -> bool {
 /// The grid tests of `borg_flow_spread()` before the icky/know/danger
 /// checks: `true` if the flow may not enter `ag` at (x, y).
 fn spread_blocked(
-    st: &BorgState,
+    borg: &crate::borg::Borg,
     ag: &BorgGrid,
     x: i32,
     y: i32,
@@ -444,7 +444,7 @@ fn spread_blocked(
     tunneling: bool,
     twitchy: bool,
 ) -> bool {
-    let b = &st.borg;
+    let b = &borg;
     let feat = u32::from(ag.feat);
 
     /* Avoid "wall" grids (not doors) unless tunneling*/
@@ -681,7 +681,7 @@ pub fn borg_flow_spread(
                 continue;
             }
 
-            if spread_blocked(st, &ag, x, y, avoid, tunneling, twitchy) {
+            if spread_blocked(&st.borg, &ag, x, y, avoid, tunneling, twitchy) {
                 continue;
             }
 
@@ -692,7 +692,7 @@ pub fn borg_flow_spread(
 
             /* Analyze every grid once (unless this mode skips the danger
              * check) */
-            let ignores_danger = borg_flow_ignores_danger(st);
+            let ignores_danger = borg_flow_ignores_danger(&st.borg);
             if st.flow.data_know[y as usize][x as usize] == 0
                 && (cfg!(feature = "vanilla-angband") || !ignores_danger)
             {
@@ -704,7 +704,7 @@ pub fn borg_flow_spread(
                     let p = borg_danger(st, y, x, 1, true, false);
 
                     /* Increase bravery */
-                    let fear = flow_fear(st);
+                    let fear = flow_fear(&st.borg);
 
                     /* Dangerous grid */
                     if p > fear {
@@ -737,8 +737,8 @@ pub fn borg_flow_spread(
 /// through grids whatever their danger. A grid they pass has therefore not
 /// been checked, and must not be remembered as checked: a later flow in the
 /// normal mode would otherwise accept it without ever assessing its danger.
-fn borg_flow_ignores_danger(st: &BorgState) -> bool {
-    st.borg.status.desperate || st.borg.status.digging
+fn borg_flow_ignores_danger(borg: &crate::borg::Borg) -> bool {
+    borg.status.desperate || borg.status.digging
 }
 
 /// Enqueue a fresh (legal) starting grid, if it is safe.
@@ -751,7 +751,7 @@ pub fn borg_flow_enqueue_grid(st: &mut BorgState, map: &mut FlowMap, y: i32, x: 
     }
 
     /* Unknown */
-    let ignores_danger = borg_flow_ignores_danger(st);
+    let ignores_danger = borg_flow_ignores_danger(&st.borg);
     if st.flow.data_know[y as usize][x as usize] == 0
         && (cfg!(feature = "vanilla-angband") || !ignores_danger)
     {
@@ -764,7 +764,7 @@ pub fn borg_flow_enqueue_grid(st: &mut BorgState, map: &mut FlowMap, y: i32, x: 
         let p = borg_danger(st, y, x, 1, true, false);
 
         /* Increase bravery */
-        let fear = flow_fear(st);
+        let fear = flow_fear(&st.borg);
 
         /* Dangerous grid */
         if p > fear && !ignores_danger {

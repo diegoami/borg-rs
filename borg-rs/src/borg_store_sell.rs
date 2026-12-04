@@ -73,8 +73,8 @@ pub struct StoreSellState {
 
 /// `(sold_item_tval[p], sold_item_sval[p], sold_item_store[p])`; panics
 /// past the 10 entries.
-pub fn sold_item(st: &BorgState, p: usize) -> (i32, i32, i32) {
-    let s = &st.store_sell;
+pub fn sold_item(store_sell: &crate::borg_store_sell::StoreSellState, p: usize) -> (i32, i32, i32) {
+    let s = &store_sell;
     (s.sold_item_tval[p], s.sold_item_sval[p], s.sold_item_store[p])
 }
 
@@ -175,11 +175,11 @@ fn is_swap_as(_st: &BorgState, me: &Me, i: i32) -> bool {
 /// Ego items may stack as long as they have the same ego-item type.
 /// This is primarily to allow ego-missiles to stack.
 pub(crate) fn borg_object_similar(st: &BorgState, o_ptr: &borg_item, j_ptr: &borg_item) -> bool {
-    borg_object_similar_as(st, &Me::of(st), o_ptr, j_ptr)
+    borg_object_similar_as(&st.store, &Me::of(st), o_ptr, j_ptr)
 }
 
 /// `borg_object_similar` reading the Borg's own records from `me` (Track O, O4).
-pub(crate) fn borg_object_similar_as(st: &BorgState, me: &Me, o_ptr: &borg_item, j_ptr: &borg_item) -> bool {
+pub(crate) fn borg_object_similar_as(store: &crate::borg_store::StoreState, me: &Me, o_ptr: &borg_item, j_ptr: &borg_item) -> bool {
     // NOTE: This assumes the giving of one item at a time
     let total = i32::from(o_ptr.iqty) + 1;
 
@@ -335,8 +335,8 @@ pub(crate) fn borg_object_similar_as(st: &BorgState, me: &Me, o_ptr: &borg_item,
     }
 
     if o_note && j_note {
-        let a = crate::borg_item::item_note_as(st, me, o_ptr);
-        let b = crate::borg_item::item_note_as(st, me, j_ptr);
+        let a = crate::borg_item::item_note_as(&store, me, o_ptr);
+        let b = crate::borg_item::item_note_as(&store, me, j_ptr);
         if !a.is_empty() && !b.is_empty() && a != b {
             return false;
         }
@@ -434,7 +434,7 @@ fn borg_think_home_sell_bad_in(st: &mut BorgState, tr: &mut crate::borg_trait::T
     // the house
     let bought_num = st.buy.bought_item_num;
     for p in 0..bought_num {
-        let b = crate::borg_store_buy::bought_item(st, p as usize);
+        let b = crate::borg_store_buy::bought_item(&st.buy, p as usize);
         let item = tr.item_mut(i);
         if b.tval == i32::from(item.tval)
             && b.sval == i32::from(item.sval)
@@ -537,7 +537,7 @@ fn borg_think_home_sell_best_in(st: &mut BorgState, tr: &mut crate::borg_trait::
 
             // stacking?
             let item = tr.items[i as usize];
-            if borg_object_similar_as(st, &tr.view(st), &st.store.shops[BORG_HOME].ware[n as usize], &item) {
+            if borg_object_similar_as(&st.store, &tr.view(st), &st.store.shops[BORG_HOME].ware[n as usize], &item) {
                 // if this stacks with what was previously here
                 let item2 = home_ware(st, n);
                 item2.iqty = item2.iqty.wrapping_add(1);
@@ -548,7 +548,7 @@ fn borg_think_home_sell_best_in(st: &mut BorgState, tr: &mut crate::borg_trait::
                 // eliminate items that would stack else where in the list.
                 let mut found_match = false;
                 for k in 0..sim {
-                    if borg_object_similar_as(st, &tr.view(st), &st.store.safe_shops[BORG_HOME].ware[k as usize], &item) {
+                    if borg_object_similar_as(&st.store, &tr.view(st), &st.store.safe_shops[BORG_HOME].ware[k as usize], &item) {
                         found_match = true;
                         break;
                     }
@@ -688,7 +688,7 @@ pub(crate) fn borg_think_home_sell_useful_in(st: &mut BorgState, tr: &mut crate:
 
             // if this item is not the same as what was
             // there before take it.
-            if !borg_object_similar_as(st, &tr.view(st), &item2, &item) {
+            if !borg_object_similar_as(&st.store, &tr.view(st), &item2, &item) {
                 continue;
             }
 
@@ -718,7 +718,7 @@ pub(crate) fn borg_think_home_sell_useful_in(st: &mut BorgState, tr: &mut crate:
 
                 // if this item is not the same as what was
                 // there before take it.
-                if borg_object_similar_as(st, &tr.view(st), &item, &item2) {
+                if borg_object_similar_as(&st.store, &tr.view(st), &item, &item2) {
                     continue;
                 }
 
@@ -968,7 +968,7 @@ fn borg_good_sell_as(st: &BorgState, me: &Me, i: i32, who: i32) -> bool {
     // do not buy the item if I just sold it.
     let bought_num = st.buy.bought_item_num;
     for p in 0..bought_num {
-        let b = crate::borg_store_buy::bought_item(st, p as usize);
+        let b = crate::borg_store_buy::bought_item(&st.buy, p as usize);
         if b.tval == i32::from(item.tval)
             && b.sval == i32::from(item.sval)
             && (b.store == who || who != BORG_HOME as i32)

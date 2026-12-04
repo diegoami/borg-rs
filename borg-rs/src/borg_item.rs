@@ -196,17 +196,17 @@ fn note_origin_desc(st: &BorgState, origin: NoteOrigin) -> &[core::ffi::c_char; 
 /// origin's current `desc`; "" when `note` is NULL. Panics when the buffer
 /// has no NUL after the offset (C would read past `desc`).
 pub fn item_note(st: &BorgState, item: &borg_item) -> Vec<u8> {
-    item_note_as(st, &Me::of(st), item)
+    item_note_as(&st.store, &Me::of(st), item)
 }
 
 /// `item_note` reading the item descriptions from `me` (Track O, O4).
-pub fn item_note_as(st: &BorgState, me: &Me, item: &borg_item) -> Vec<u8> {
+pub fn item_note_as(store: &crate::borg_store::StoreState, me: &Me, item: &borg_item) -> Vec<u8> {
     match item.note {
         None => Vec::new(),
         Some(n) => {
             let desc = match n.origin {
                 NoteOrigin::Item(i) => &me.items[usize::from(i)].desc,
-                NoteOrigin::Ware { shop, slot } => &st.store.shops[usize::from(shop)].ware[usize::from(slot)].desc,
+                NoteOrigin::Ware { shop, slot } => &store.shops[usize::from(shop)].ware[usize::from(slot)].desc,
             };
             let tail = &desc[usize::from(n.offset)..];
             let len = tail.iter().position(|&c| c == 0).expect("note runs past desc without a NUL");

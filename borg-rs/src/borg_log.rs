@@ -98,8 +98,8 @@ fn put(f: &mut Option<OpenFile>, s: &[u8]) {
 }
 
 /// `borg_timer(t)`: game turns since `t`.
-fn borg_timer(st: &BorgState, t: i32) -> i32 {
-    st.borg.time.now.wrapping_sub(t)
+fn borg_timer(borg: &crate::borg::Borg, t: i32) -> i32 {
+    borg.time.now.wrapping_sub(t)
 }
 
 /// The "Exp: ... Gold: ... Turn: ..." line, with C's `%lu` of a `long`.
@@ -599,7 +599,7 @@ pub fn borg_write_map(st: &mut BorgState, ask: bool) {
         f,
         format!(
             "Time on this level: {}\n",
-            borg_timer(st, st.borg.time.level)
+            borg_timer(&st.borg, st.borg.time.level)
         )
         .as_bytes(),
     );
@@ -607,7 +607,7 @@ pub fn borg_write_map(st: &mut BorgState, ask: bool) {
         f,
         format!(
             "Time since left town: {}\n",
-            borg_timer(st, st.borg.time.town)
+            borg_timer(&st.borg, st.borg.time.town)
         )
         .as_bytes(),
     );
@@ -1035,7 +1035,7 @@ fn display_status_window(st: &mut BorgState) {
         65,
         11,
         COLOUR_WHITE,
-        borg_timer(st, st.borg.time.level).to_string().as_bytes(),
+        borg_timer(&st.borg, st.borg.time.level).to_string().as_bytes(),
     );
 
     put_at(54, 12, COLOUR_SLATE, b"Since Town         ");
@@ -1043,7 +1043,7 @@ fn display_status_window(st: &mut BorgState) {
         65,
         12,
         COLOUR_WHITE,
-        borg_timer(st, st.borg.time.town).to_string().as_bytes(),
+        borg_timer(&st.borg, st.borg.time.town).to_string().as_bytes(),
     );
 
     put_at(54, 13, COLOUR_SLATE, b"Anti-bounce count  ");
@@ -1192,7 +1192,7 @@ fn display_status_window(st: &mut BorgState) {
             lit(st.borg.near.morgoth, COLOUR_BLUE),
             format!(
                 "Morgoth on Level.  Last seen:{}       ",
-                borg_timer(st, st.borg.time.morgoth)
+                borg_timer(&st.borg, st.borg.time.morgoth)
             )
             .as_bytes(),
         );

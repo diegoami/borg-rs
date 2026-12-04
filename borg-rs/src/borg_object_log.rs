@@ -168,11 +168,11 @@ fn previous_pack() -> &'static Mutex<Option<Vec<Slot>>> {
 }
 
 /// The pack now: the slots that hold something.
-fn current_pack(st: &BorgState) -> Vec<Slot> {
+fn current_pack(items: &crate::borg_item::ItemState) -> Vec<Slot> {
     let mut out = Vec::new();
     let n = i32::from(crate::knowledge::z_info().pack_size);
     for i in 0..n {
-        let item = &st.items.items[i as usize];
+        let item = &items.items[i as usize];
         if item.iqty == 0 {
             continue;
         }
@@ -243,7 +243,7 @@ fn take_pending(kind: &Kind, turn: i32, pending: &mut Vec<PendingBuy>) -> u32 {
 /// acquisition. After that, every kind that grew is reported with the number
 /// it grew by - less what the Borg bought (those are the `buy` lines).
 pub fn log_acquisitions(st: &BorgState) {
-    let now = current_pack(st);
+    let now = current_pack(&st.items);
     let mut previous = previous_pack()
         .lock()
         .unwrap_or_else(|err| err.into_inner());

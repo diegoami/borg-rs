@@ -63,13 +63,13 @@ pub enum BorgNeed {
 }
 
 /// `borg_timer(t)`: game turns since `t`.
-fn borg_timer(st: &BorgState, t: BorgTime) -> BorgTime {
-    st.borg.time.now.wrapping_sub(t)
+fn borg_timer(borg: &crate::borg::Borg, t: BorgTime) -> BorgTime {
+    borg.time.now.wrapping_sub(t)
 }
 
 /// `!t || borg_timer(t) >= n`: never done, or at least `n` turns ago.
 fn due(st: &BorgState, t: BorgTime, n: BorgTime) -> bool {
-    t == 0 || borg_timer(st, t) >= n
+    t == 0 || borg_timer(&st.borg, t) >= n
 }
 
 /// `INVEN_LIGHT`: the light source slot.
@@ -80,11 +80,11 @@ fn inven_light() -> i32 {
 /// True if one of the four panels around (q_x, q_y) is not yet marked in
 /// the given detection array (the four `if (!borg_detect_x[..][..])`
 /// tests; all four are read, as in C).
-fn undetected(st: &BorgState, what: Detect, q_y: i32, q_x: i32) -> bool {
-    let a = st.update.detect(what, q_y, q_x);
-    let b = st.update.detect(what, q_y, q_x + 1);
-    let c = st.update.detect(what, q_y + 1, q_x);
-    let d = st.update.detect(what, q_y + 1, q_x + 1);
+fn undetected(update: &crate::borg_update::UpdateState, what: Detect, q_y: i32, q_x: i32) -> bool {
+    let a = update.detect(what, q_y, q_x);
+    let b = update.detect(what, q_y, q_x + 1);
+    let c = update.detect(what, q_y + 1, q_x);
+    let d = update.detect(what, q_y + 1, q_x + 1);
     !a || !b || !c || !d
 }
 
@@ -98,7 +98,7 @@ fn borg_check_dark_only(st: &mut BorgState) -> bool {
 
     /* Don't bother because we only just did it */
     /* necromancers borrow the call light counter for darkness */
-    if st.borg.time.call_light != 0 && borg_timer(st, st.borg.time.call_light) < 7 {
+    if st.borg.time.call_light != 0 && borg_timer(&st.borg, st.borg.time.call_light) < 7 {
         return false;
     }
     let mut floors = 0;
@@ -171,7 +171,7 @@ pub fn borg_check_light_only(st: &mut BorgState) -> bool {
     /* Work out if there's any reason to light */
 
     /* Don't bother because we only just did it */
-    if st.borg.time.call_light != 0 && borg_timer(st, st.borg.time.call_light) < 7 {
+    if st.borg.time.call_light != 0 && borg_timer(&st.borg, st.borg.time.call_light) < 7 {
         return false;
     }
 
@@ -305,11 +305,11 @@ pub fn borg_check_light(st: &mut BorgState) -> bool {
     let q_y = st.core.w_y / borg_panel_hgt(&st.game);
 
     /* Determine if we need to detect traps, doors, walls, evil, objects */
-    let mut do_trap = undetected(st, Detect::Trap, q_y, q_x);
-    let mut do_door = undetected(st, Detect::Door, q_y, q_x);
-    let mut do_wall = undetected(st, Detect::Wall, q_y, q_x);
-    let mut do_evil = undetected(st, Detect::Evil, q_y, q_x);
-    let do_obj = undetected(st, Detect::Obj, q_y, q_x);
+    let mut do_trap = undetected(&st.update, Detect::Trap, q_y, q_x);
+    let mut do_door = undetected(&st.update, Detect::Door, q_y, q_x);
+    let mut do_wall = undetected(&st.update, Detect::Wall, q_y, q_x);
+    let mut do_evil = undetected(&st.update, Detect::Evil, q_y, q_x);
+    let do_obj = undetected(&st.update, Detect::Obj, q_y, q_x);
 
     /* Dont bother if I have ESP */
     if st.borg.tr(BI_ESP) != 0 {

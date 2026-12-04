@@ -855,17 +855,17 @@ macro_rules! equips {
 /// Helper to turn off swap items when deeper than depth 90
 /// (`borg_uses_swaps`).
 pub fn borg_uses_swaps(st: &BorgState) -> bool {
-    borg_uses_swaps_as(st, &Me::of(st))
+    borg_uses_swaps_as(&st.core, &Me::of(st))
 }
 
 /// `borg_uses_swaps` reading the Borg's own records from `me` (Track O, O4).
-pub fn borg_uses_swaps_as(st: &BorgState, me: &Me) -> bool {
-    st.core.cfg[BORG_USES_SWAPS as usize] != 0 && tm(me, BI_MAXDEPTH) < 90
+pub fn borg_uses_swaps_as(core: &crate::borg::CoreState, me: &Me) -> bool {
+    core.cfg[BORG_USES_SWAPS as usize] != 0 && tm(me, BI_MAXDEPTH) < 90
 }
 
 /// `borg_calc_blows` reading the Borg's own records from `me` (Track O, O4).
-pub fn borg_calc_blows_as(st: &BorgState, me: &Me, item: &borg_item) -> i32 {
-    let class = st.game.class();
+pub fn borg_calc_blows_as(game: &crate::game_view::LiveGame, me: &Me, item: &borg_item) -> i32 {
+    let class = game.class();
 
     /* The engine weighs one weapon (object_weight_one): blows per
      * weapon must not depend on how many weapons are stacked. */
@@ -893,7 +893,7 @@ pub fn borg_calc_blows_as(st: &BorgState, me: &Me, item: &borg_item) -> i32 {
     let blows = (10000 / blow_energy).min(100 * class.max_attacks);
 
     /* Require at least one blow, two for O-combat */
-    let min = if st.game.opt(OPT_birth_percent_damage) { 200 } else { 100 };
+    let min = if game.opt(OPT_birth_percent_damage) { 200 } else { 100 };
     (blows + 100 * (i32::from(item.modifiers[OBJ_MOD_BLOWS as usize]) + tm(me, BI_EXTRA_BLOWS)))
         .max(min)
         / 100
@@ -1021,8 +1021,8 @@ fn base_skill(game: &crate::game_view::GameView, s: u32) -> i32 {
 }
 
 /// `level_skill` reading the Borg's own records from `me` (Track O, O4).
-fn level_skill_as(st: &BorgState, me: &Me, s: u32) -> i32 {
-    st.game.class().x_skills[s as usize] * tm(me, BI_MAXCLEVEL) / 10
+fn level_skill_as(game: &crate::game_view::LiveGame, me: &Me, s: u32) -> i32 {
+    game.class().x_skills[s as usize] * tm(me, BI_MAXCLEVEL) / 10
 }
 
 /// Helper function -- notice the player equipment (`borg_notice_equipment`).
@@ -1814,7 +1814,7 @@ fn borg_notice_equipment(st: &BorgState, kit: &mut Kit) {
     /* Normal weapons */
     if weapon.iqty != 0 && hold >= i32::from(weapon.weight) / 10 {
         /* calculate the number of blows */
-        let blows = borg_calc_blows_as(st, &kit.me(), &weapon);
+        let blows = borg_calc_blows_as(&st.game, &kit.me(), &weapon);
         let mut t = Traits(&mut kit.borg.trait_);
         t[BI_BLOWS] = blows;
 
@@ -1831,15 +1831,15 @@ fn borg_notice_equipment(st: &BorgState, kit: &mut Kit) {
             }
         }
 
-        let disp = level_skill_as(st, &kit.me(), SKILL_DISARM_PHYS);
-        let dism = level_skill_as(st, &kit.me(), SKILL_DISARM_MAGIC);
-        let dev = level_skill_as(st, &kit.me(), SKILL_DEVICE);
-        let sav = level_skill_as(st, &kit.me(), SKILL_SAVE);
-        let stl = level_skill_as(st, &kit.me(), SKILL_STEALTH);
-        let srch = level_skill_as(st, &kit.me(), SKILL_SEARCH);
-        let thn = level_skill_as(st, &kit.me(), SKILL_TO_HIT_MELEE);
-        let thb = level_skill_as(st, &kit.me(), SKILL_TO_HIT_BOW);
-        let tht = level_skill_as(st, &kit.me(), SKILL_TO_HIT_THROW);
+        let disp = level_skill_as(&st.game, &kit.me(), SKILL_DISARM_PHYS);
+        let dism = level_skill_as(&st.game, &kit.me(), SKILL_DISARM_MAGIC);
+        let dev = level_skill_as(&st.game, &kit.me(), SKILL_DEVICE);
+        let sav = level_skill_as(&st.game, &kit.me(), SKILL_SAVE);
+        let stl = level_skill_as(&st.game, &kit.me(), SKILL_STEALTH);
+        let srch = level_skill_as(&st.game, &kit.me(), SKILL_SEARCH);
+        let thn = level_skill_as(&st.game, &kit.me(), SKILL_TO_HIT_MELEE);
+        let thb = level_skill_as(&st.game, &kit.me(), SKILL_TO_HIT_BOW);
+        let tht = level_skill_as(&st.game, &kit.me(), SKILL_TO_HIT_THROW);
 
         let mut t = Traits(&mut kit.borg.trait_);
 

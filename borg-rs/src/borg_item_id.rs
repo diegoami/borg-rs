@@ -171,7 +171,7 @@ pub fn borg_item_note_needs_id_as(st: &BorgState, me: &Me, item: &borg_item) -> 
         return true;
     }
 
-    contains(&crate::borg_item::item_note_as(st, me, item), b"{??}")
+    contains(&crate::borg_item::item_note_as(&st.store, me, item), b"{??}")
 }
 
 /// Consumables whose unknown flavour can be learned by a successful sale.

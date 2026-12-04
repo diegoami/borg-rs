@@ -124,35 +124,35 @@ const BD_LIGHT_MORGOTH: i32 = 30;
 const BD_MAX: i32 = 31;
 
 /// `borg_timer(t)`: game turns since `t`.
-fn borg_timer(st: &BorgState, t: BorgTime) -> BorgTime {
-    st.borg.time.now.wrapping_sub(t)
+fn borg_timer(borg: &crate::borg::Borg, t: BorgTime) -> BorgTime {
+    borg.time.now.wrapping_sub(t)
 }
 
 /// `borg.trait[i]`
-fn tr(st: &BorgState, i: u32) -> i32 {
-    st.borg.tr(i)
+fn tr(borg: &crate::borg::Borg, i: u32) -> i32 {
+    borg.tr(i)
 }
 
 /// `borg.avoidance` (promoted to `int`).
-fn avoid(st: &BorgState) -> i32 {
-    i32::from(st.borg.avoidance)
+fn avoid(borg: &crate::borg::Borg) -> i32 {
+    i32::from(borg.avoidance)
 }
 
 /// A copy of `borg_grids[y][x]`.
-fn grid(st: &BorgState, x: i32, y: i32) -> BorgGrid {
-    *st.cave.grid(x, y)
+fn grid(cave: &crate::borg_cave::CaveState, x: i32, y: i32) -> BorgGrid {
+    *cave.grid(x, y)
 }
 
 /// "Cant when screwed": blind, confused or amnesiac.
-fn screwed(st: &BorgState) -> bool {
-    tr(st, BI_ISBLIND) != 0 || tr(st, BI_ISCONFUSED) != 0 || tr(st, BI_ISFORGET) != 0
+fn screwed(borg: &crate::borg::Borg) -> bool {
+    tr(&borg, BI_ISBLIND) != 0 || tr(&borg, BI_ISCONFUSED) != 0 || tr(&borg, BI_ISFORGET) != 0
 }
 
 /// The usual fail-rate scaling: very scary (`p1 > avoidance`) allows 19
 /// less, a little scary (`p1 > avoidance * 2 / 3`) `mid` less, not very
 /// scary (`p1 < avoidance / 3`) `low` more.
-fn scaled_fail(st: &BorgState, p1: i32, base: i32, mid: i32, low: i32) -> i32 {
-    let a = avoid(st);
+fn scaled_fail(borg: &crate::borg::Borg, p1: i32, base: i32, mid: i32, low: i32) -> i32 {
+    let a = avoid(&borg);
     if p1 > a {
         base - 19
     } else if p1 > (a * 2) / 3 {
@@ -167,30 +167,30 @@ fn scaled_fail(st: &BorgState, p1: i32, base: i32, mid: i32, low: i32) -> i32 {
 /// `(borg.near.unique ? ((borg.avoidance * 2) / 3) : (borg.avoidance / 2))`
 fn limit(st: &BorgState) -> i32 {
     if st.borg.near.unique != 0 {
-        (avoid(st) * 2) / 3
+        (avoid(&st.borg) * 2) / 3
     } else {
-        avoid(st) / 2
+        avoid(&st.borg) / 2
     }
 }
 
 /// The usual "is this an improvement" test: `p1 > p2`, `p2` within the
 /// limit, and `p1 > avoidance / div`.
 fn improves(st: &BorgState, p1: i32, p2: i32, div: i32) -> bool {
-    p1 > p2 && p2 <= limit(st) && p1 > (avoid(st) / div)
+    p1 > p2 && p2 <= limit(st) && p1 > (avoid(&st.borg) / div)
 }
 
 /// The "some danger but not much" window of the low priority buffs:
 /// `p1 > avoidance / 10` and `p1 < avoidance * (unique ? 7 : 5) / 10`.
-fn some_danger(st: &BorgState, p1: i32) -> bool {
-    let a = avoid(st);
-    p1 > a / 10 && p1 < (a * if st.borg.near.unique != 0 { 7 } else { 5 }) / 10
+fn some_danger(borg: &crate::borg::Borg, p1: i32) -> bool {
+    let a = avoid(&borg);
+    p1 > a / 10 && p1 < (a * if borg.near.unique != 0 { 7 } else { 5 }) / 10
 }
 
 /// `!(ag->info & BORG_GLOW) && borg.trait[BI_LIGHT] == 0` for the Borg's
 /// grid.
 fn dark_here(st: &BorgState) -> bool {
-    let ag = grid(st, st.borg.c.x, st.borg.c.y);
-    ag.info & BORG_GLOW == 0 && tr(st, BI_LIGHT) == 0
+    let ag = grid(&st.cave, st.borg.c.x, st.borg.c.y);
+    ag.info & BORG_GLOW == 0 && tr(&st.borg, BI_LIGHT) == 0
 }
 
 /// `kill->r_idx >= z_info->r_max - 1` ("player ghosts").
@@ -255,7 +255,7 @@ fn borg_log_spellpath(st: &BorgState) {
     let mut dist = 0;
 
     loop {
-        let ag = grid(st, n_x, n_y);
+        let ag = grid(&st.cave, n_x, n_y);
         let kill = st.kills.kills[usize::from(ag.kill)];
 
         /* Note the Pathway */
@@ -330,7 +330,7 @@ fn borg_defend_aux_bless_score(st: &BorgState, p1: i32) -> Option<(i32, ())> {
     }
 
     /* Cant when Blind */
-    if screwed(st) {
+    if screwed(&st.borg) {
         return None;
     }
 
@@ -361,7 +361,7 @@ fn borg_defend_aux_bless_score(st: &BorgState, p1: i32) -> Option<(i32, ())> {
         }
 
         /* Require current knowledge */
-        if borg_timer(st, kill.when) > 5 {
+        if borg_timer(&st.borg, kill.when) > 5 {
             continue;
         }
 
@@ -375,8 +375,8 @@ fn borg_defend_aux_bless_score(st: &BorgState, p1: i32) -> Option<(i32, ())> {
     }
 
     /* if we are in some danger but not much, go for a quick bless */
-    let a = avoid(st);
-    if (p1 > a / 12 || tr(st, BI_CLEVEL) <= 15) && p1 > 0 && borg_near_kill && p1 < a / 2 {
+    let a = avoid(&st.borg);
+    if (p1 > a / 12 || tr(&st.borg, BI_CLEVEL) <= 15) && p1 > 0 && borg_near_kill && p1 < a / 2 {
         /* Simulation */
         /* bless is a low priority */
         return Some((1, ()));
@@ -393,7 +393,7 @@ fn borg_defend_aux_speed(st: &mut BorgState, p1: i32) -> i32 {
     borg_note(&st.log, "# Attempting to cast Speed");
 
     /* No resting to recoup mana */
-    st.borg.no_rest_prep = tr(st, BI_CLEVEL) * 1000;
+    st.borg.no_rest_prep = tr(&st.borg, BI_CLEVEL) * 1000;
 
     /* do it! */
     if borg_zap_rod(st, st.item_val.sv_rod_speed)
@@ -428,12 +428,12 @@ fn borg_defend_aux_speed_score(st: &BorgState, p1: i32) -> Option<(i32, (i32, i3
     }
 
     /* Cant when screwed */
-    if screwed(st) {
+    if screwed(&st.borg) {
         return None;
     }
 
     /* if very scary, do not allow for much chance of fail */
-    let fail_allowed = scaled_fail(st, p1, 25, 10, 10);
+    let fail_allowed = scaled_fail(&st.borg, p1, 25, 10, 10);
 
     /* only cast defense spells if fail rate is not too high */
     if borg_spell_okay_fail(st, HASTE_SELF, fail_allowed) {
@@ -495,7 +495,7 @@ fn borg_defend_aux_speed_score(st: &BorgState, p1: i32) -> Option<(i32, (i32, i3
         p2 = p2 * 7 / 10;
     }
     /* if the unique is Sauron cast it */
-    if tr(st, BI_CDEPTH) == 99 && st.borg.near.unique >= 10 {
+    if tr(&st.borg, BI_CDEPTH) == 99 && st.borg.near.unique >= 10 {
         p2 = p2 * 6 / 10;
     }
 
@@ -512,18 +512,18 @@ fn borg_defend_aux_speed_score(st: &BorgState, p1: i32) -> Option<(i32, (i32, i3
     }
 
     /* if the unique is Morgoth cast it */
-    if tr(st, BI_CDEPTH) == 100 && st.borg.near.unique >= 10 {
+    if tr(&st.borg, BI_CDEPTH) == 100 && st.borg.near.unique >= 10 {
         p2 = p2 * 5 / 10;
     }
 
     /* Attempt to conserve Speed at end of game */
-    if tr(st, BI_CDEPTH) >= 97 && st.borg.near.unique == 0 && !good_speed {
+    if tr(&st.borg, BI_CDEPTH) >= 97 && st.borg.near.unique == 0 && !good_speed {
         p2 = 9999;
     }
 
     /* if this is an improvement and we may not avoid monster now and */
     /* we may have before */
-    let a = avoid(st);
+    let a = avoid(&st.borg);
     let u = st.borg.near.unique != 0;
     if ((p1 > p2) && p2 <= (if u { (a * 2) / 3 } else { a / 2 }) && (p1 > (a / 5)) && good_speed)
         || ((p1 > p2) && p2 <= (if u { (a * 2) / 3 } else { a / 3 }) && (p1 > (a / 7)))
@@ -556,8 +556,8 @@ fn borg_defend_aux_grim_purpose(st: &mut BorgState, p1: i32) -> i32 {
 /// with the locals its act part reads. `None` where the donor returned 0.
 fn borg_defend_aux_grim_purpose_score(st: &BorgState, mut p1: i32) -> Option<(i32, (i32, i32, ))> {
     /* C keeps the two traits in `bool`s and writes them back as 0/1 */
-    let save_conf = tr(st, BI_RCONF) != 0;
-    let save_fa = tr(st, BI_FRACT) != 0;
+    let save_conf = tr(&st.borg, BI_RCONF) != 0;
+    let save_fa = tr(&st.borg, BI_FRACT) != 0;
 
     /* already protected */
     if save_conf && save_fa {
@@ -565,12 +565,12 @@ fn borg_defend_aux_grim_purpose_score(st: &BorgState, mut p1: i32) -> Option<(i3
     }
 
     /* Cant when screwed */
-    if screwed(st) {
+    if screwed(&st.borg) {
         return None;
     }
 
     /* if very scary, do not allow for much chance of fail */
-    let fail_allowed = scaled_fail(st, p1, 25, 10, 10);
+    let fail_allowed = scaled_fail(&st.borg, p1, 25, 10, 10);
 
     if !borg_spell_okay_fail(st, GRIM_PURPOSE, fail_allowed) {
         return None;
@@ -625,7 +625,7 @@ fn borg_defend_aux_resist_fecap_score(st: &BorgState, mut p1: i32) -> Option<(i3
     }
 
     /* Cant when screwed */
-    if screwed(st) {
+    if screwed(&st.borg) {
         return None;
     }
 
@@ -656,7 +656,7 @@ fn borg_defend_aux_resist_fecap_score(st: &BorgState, mut p1: i32) -> Option<(i3
 
     /* If borg is high enough level, he does not need to worry
      * about mana consumption.  Cast the good spell. */
-    if tr(st, BI_CLEVEL) >= 45 {
+    if tr(&st.borg, BI_CLEVEL) >= 45 {
         p2 = p2 * 8 / 10;
     }
 
@@ -708,12 +708,12 @@ fn borg_defend_aux_resist_f_score(st: &BorgState, mut p1: i32) -> Option<(i32, (
     }
 
     /* Cant when screwed */
-    if screwed(st) {
+    if screwed(&st.borg) {
         return None;
     }
 
     /* if very scary, do not allow for much chance of fail */
-    let fail_allowed = scaled_fail(st, p1, 25, 10, 10);
+    let fail_allowed = scaled_fail(&st.borg, p1, 25, 10, 10);
 
     if !borg_spell_okay_fail(st, RESISTANCE, fail_allowed)
         && !borg_equips_item(st, st.act.resist_all, true)
@@ -788,12 +788,12 @@ fn borg_defend_aux_resist_c_score(st: &BorgState, mut p1: i32) -> Option<(i32, (
     }
 
     /* Cant when screwed */
-    if screwed(st) {
+    if screwed(&st.borg) {
         return None;
     }
 
     /* if very scary, do not allow for much chance of fail */
-    let fail_allowed = scaled_fail(st, p1, 25, 10, 10);
+    let fail_allowed = scaled_fail(&st.borg, p1, 25, 10, 10);
 
     if !borg_spell_okay_fail(st, RESISTANCE, fail_allowed)
         && !borg_equips_item(st, st.act.resist_all, true)
@@ -872,12 +872,12 @@ fn borg_defend_aux_resist_a_score(st: &BorgState, mut p1: i32) -> Option<(i32, (
     }
 
     /* Cant when screwed */
-    if screwed(st) {
+    if screwed(&st.borg) {
         return None;
     }
 
     /* if very scary, do not allow for much chance of fail */
-    let fail_allowed = scaled_fail(st, p1, 25, 10, 10);
+    let fail_allowed = scaled_fail(&st.borg, p1, 25, 10, 10);
 
     if !borg_spell_okay_fail(st, RESISTANCE, fail_allowed)
         && !borg_equips_item(st, st.act.resist_acid, true)
@@ -948,12 +948,12 @@ fn borg_defend_aux_resist_e_score(st: &BorgState, mut p1: i32) -> Option<(i32, (
     }
 
     /* Cant when screwed */
-    if screwed(st) {
+    if screwed(&st.borg) {
         return None;
     }
 
     /* if very scary, do not allow for much chance of fail */
-    let fail_allowed = scaled_fail(st, p1, 25, 10, 10);
+    let fail_allowed = scaled_fail(&st.borg, p1, 25, 10, 10);
 
     if !borg_spell_okay_fail(st, RESISTANCE, fail_allowed)
         && !borg_equips_item(st, st.act.resist_elec, true)
@@ -1014,12 +1014,12 @@ fn borg_defend_aux_resist_p_score(st: &BorgState, mut p1: i32) -> Option<(i32, (
     }
 
     /* Cant when screwed */
-    if screwed(st) {
+    if screwed(&st.borg) {
         return None;
     }
 
     /* if very scary, do not allow for much chance of fail */
-    let fail_allowed = scaled_fail(st, p1, 25, 10, 10);
+    let fail_allowed = scaled_fail(&st.borg, p1, 25, 10, 10);
 
     if !borg_spell_okay_fail(st, RESIST_POISON, fail_allowed)
         && !borg_equips_item(st, st.act.resist_pois, true)
@@ -1063,7 +1063,7 @@ fn borg_defend_aux_prot_evil(st: &mut BorgState, p1: i32) -> i32 {
         || borg_read_scroll(st, st.item_val.sv_scroll_protection_from_evil)
     {
         /* No resting to recoup mana */
-        st.borg.no_rest_prep = tr(st, BI_CLEVEL) * 1000;
+        st.borg.no_rest_prep = tr(&st.borg, BI_CLEVEL) * 1000;
     }
 
     /* Value */
@@ -1081,12 +1081,12 @@ fn borg_defend_aux_prot_evil_score(st: &BorgState, mut p1: i32) -> Option<(i32, 
     }
 
     /* Cant when screwed */
-    if screwed(st) {
+    if screwed(&st.borg) {
         return None;
     }
 
     /* if very scary, do not allow for much chance of fail */
-    let fail_allowed = scaled_fail(st, p1, 25, 5, 10);
+    let fail_allowed = scaled_fail(&st.borg, p1, 25, 5, 10);
 
     if borg_spell_okay_fail(st, PROTECTION_FROM_EVIL, fail_allowed) {
         pfe_spell = true;
@@ -1096,7 +1096,7 @@ fn borg_defend_aux_prot_evil_score(st: &BorgState, mut p1: i32) -> Option<(i32, 
         pfe_spell = true;
     }
 
-    if tr(st, BI_ISBLIND) != 0 || tr(st, BI_ISCONFUSED) != 0 || tr(st, BI_ISIMAGE) != 0 {
+    if tr(&st.borg, BI_ISBLIND) != 0 || tr(&st.borg, BI_ISCONFUSED) != 0 || tr(&st.borg, BI_ISIMAGE) != 0 {
         pfe_spell = false;
     }
 
@@ -1124,7 +1124,7 @@ fn borg_defend_aux_prot_evil_score(st: &BorgState, mut p1: i32) -> Option<(i32, 
     /* if this is an improvement and we may not avoid monster now and */
     /* we may have before */
     if improves(st, p1, p2, 7)
-        || (st.core.cfg[BORG_MONEY_SCUM_AMOUNT as usize] >= 1 && tr(st, BI_CDEPTH) == 0)
+        || (st.core.cfg[BORG_MONEY_SCUM_AMOUNT as usize] >= 1 && tr(&st.borg, BI_CDEPTH) == 0)
     {
         return Some((p1 - p2, (fail_allowed, p2, p1, )));
     }
@@ -1162,7 +1162,7 @@ fn borg_defend_aux_shield_score(st: &BorgState, p1: i32) -> Option<(i32, (i32, )
     }
 
     /* Cant when screwed */
-    if screwed(st) {
+    if screwed(&st.borg) {
         return None;
     }
 
@@ -1240,18 +1240,18 @@ fn borg_defend_aux_tele_away_score(st: &BorgState, sc: &mut FightScratch, p1: i3
     let mut fail_allowed = 50;
 
     /* Cant when screwed */
-    if screwed(st) {
+    if screwed(&st.borg) {
         return None;
     }
 
-    let a = avoid(st);
+    let a = avoid(&st.borg);
 
     /* Only tport monster away if scared or getting low on mana */
     if st.borg.near.unique != 0 {
-        if p1 < a * 7 / 10 && tr(st, BI_CURSP) > 30 {
+        if p1 < a * 7 / 10 && tr(&st.borg, BI_CURSP) > 30 {
             return None;
         }
-    } else if p1 < a * 5 / 10 && tr(st, BI_CURSP) > 30 {
+    } else if p1 < a * 5 / 10 && tr(&st.borg, BI_CURSP) > 30 {
         return None;
     }
 
@@ -1320,12 +1320,12 @@ fn borg_defend_aux_tele_away_score(st: &BorgState, sc: &mut FightScratch, p1: i3
         }
 
         /* Require current knowledge */
-        if borg_timer(st, kill.when) > 2 {
+        if borg_timer(&st.borg, kill.when) > 2 {
             continue;
         }
 
         /* Get grid */
-        let ag = grid(st, kill.pos.x, kill.pos.y);
+        let ag = grid(&st.cave, kill.pos.x, kill.pos.y);
 
         /* Never shoot off-screen */
         if ag.info & BORG_OKAY == 0 {
@@ -1375,7 +1375,7 @@ fn borg_defend_aux_tele_away_score(st: &BorgState, sc: &mut FightScratch, p1: i3
     /* Reset list */
     sc.events.push(FightEvent::TempList(Vec::new()));
 
-    if p2 != 0 && p2 > avoid(st) / 2 {
+    if p2 != 0 && p2 > avoid(&st.borg) / 2 {
         /* Simulation */
         Some((p2, ()))
     } else {
@@ -1414,13 +1414,13 @@ fn borg_defend_aux_hero_score(st: &BorgState, p1: i32) -> Option<(i32, (bool, ))
     }
 
     /* Cant when screwed */
-    if screwed(st) {
+    if screwed(&st.borg) {
         return None;
     }
 
     /* Heroism part of the heroism spell only kicks in after level 19 */
     let spell = borg_spell_okay_fail(st, HEROISM, fail_allowed)
-        && tr(st, BI_CLEVEL) >= borg_heroism_level(st);
+        && tr(&st.borg, BI_CLEVEL) >= borg_heroism_level(st);
     let potion = -1 != borg_slot(st, TV_POTION as i32, st.item_val.sv_potion_heroism);
     if !potion && !spell {
         return None;
@@ -1430,7 +1430,7 @@ fn borg_defend_aux_hero_score(st: &BorgState, p1: i32) -> Option<(i32, (bool, ))
     /* "some danger" defined as "10% of x and not more than 50% of x */
     /* (not more than 70% when fighting a unique) */
     /* where x is the danger we are avoiding, usually current hp */
-    if some_danger(st, p1) {
+    if some_danger(&st.borg, p1) {
         /* Simulation */
         /* hero is a low priority */
         return Some((1, (spell, )));
@@ -1465,12 +1465,12 @@ fn borg_defend_aux_regen_score(st: &BorgState, p1: i32) -> Option<(i32, ())> {
     }
 
     /* Cant when screwed */
-    if screwed(st) {
+    if screwed(&st.borg) {
         return None;
     }
 
     /* don't bother if not much to regenerate */
-    if tr(st, BI_MAXHP) < 100 {
+    if tr(&st.borg, BI_MAXHP) < 100 {
         return None;
     }
 
@@ -1479,7 +1479,7 @@ fn borg_defend_aux_regen_score(st: &BorgState, p1: i32) -> Option<(i32, ())> {
     }
 
     /* if we are in some danger but not much, go for a quick regen */
-    if some_danger(st, p1) {
+    if some_danger(&st.borg, p1) {
         /* Simulation */
         /* regen is a low priority */
         return Some((1, ()));
@@ -1518,7 +1518,7 @@ fn borg_defend_aux_berserk_score(st: &BorgState, p1: i32) -> Option<(i32, ())> {
     }
 
     /* Cant when screwed */
-    if screwed(st) {
+    if screwed(&st.borg) {
         return None;
     }
 
@@ -1532,7 +1532,7 @@ fn borg_defend_aux_berserk_score(st: &BorgState, p1: i32) -> Option<(i32, ())> {
     }
 
     /* if we are in some danger but not much, go for a quick bless */
-    if some_danger(st, p1) {
+    if some_danger(&st.borg, p1) {
         /* Simulation */
         /* berserk is a low priority */
         return Some((5, ()));
@@ -1558,7 +1558,7 @@ fn near_evil(st: &BorgState) -> bool {
         }
 
         /* Require current knowledge */
-        if borg_timer(st, kill.when) > 2 {
+        if borg_timer(&st.borg, kill.when) > 2 {
             continue;
         }
 
@@ -1604,12 +1604,12 @@ fn borg_defend_aux_smite_evil_score(st: &BorgState, p1: i32) -> Option<(i32, ())
     let fail_allowed = 15;
 
     /* already smiting evil */
-    if st.borg.temp.smite_evil || tr(st, BI_WS_EVIL) != 0 {
+    if st.borg.temp.smite_evil || tr(&st.borg, BI_WS_EVIL) != 0 {
         return None;
     }
 
     /* Cant when screwed */
-    if screwed(st) {
+    if screwed(&st.borg) {
         return None;
     }
 
@@ -1623,7 +1623,7 @@ fn borg_defend_aux_smite_evil_score(st: &BorgState, p1: i32) -> Option<(i32, ())
     }
 
     /* if we are in some danger but not much, go for a quick smite */
-    if some_danger(st, p1) {
+    if some_danger(&st.borg, p1) {
         /* Simulation */
         /* smite evil is a low priority */
         return Some((5, ()));
@@ -1670,7 +1670,7 @@ fn borg_defend_aux_glyph_score(st: &BorgState, p1: i32) -> Option<(i32, (i32, i3
     let mut glyph_spell = false;
 
     /* Cant when screwed */
-    if screwed(st) {
+    if screwed(&st.borg) {
         return None;
     }
 
@@ -1680,7 +1680,7 @@ fn borg_defend_aux_glyph_score(st: &BorgState, p1: i32) -> Option<(i32, (i32, i3
      * from the array.  Then I set a broken door on that spot, the borg ignores
      * broken doors, so he won't loop.
      */
-    let ag = grid(st, st.borg.c.x, st.borg.c.y);
+    let ag = grid(&st.cave, st.borg.c.x, st.borg.c.y);
     let feat = u32::from(ag.feat);
     if ag.take != 0
         || ag.trap
@@ -1698,7 +1698,7 @@ fn borg_defend_aux_glyph_score(st: &BorgState, p1: i32) -> Option<(i32, (i32, i3
     }
 
     /* if very scary, do not allow for much chance of fail */
-    let fail_allowed = scaled_fail(st, p1, 25, 5, 20);
+    let fail_allowed = scaled_fail(&st.borg, p1, 25, 5, 20);
 
     if borg_spell_okay_fail(st, GLYPH_OF_WARDING, fail_allowed) {
         glyph_spell = true;
@@ -1712,7 +1712,7 @@ fn borg_defend_aux_glyph_score(st: &BorgState, p1: i32) -> Option<(i32, (i32, i3
         glyph_spell = true;
     }
 
-    if (tr(st, BI_ISBLIND) != 0 || tr(st, BI_ISCONFUSED) != 0 || tr(st, BI_ISIMAGE) != 0)
+    if (tr(&st.borg, BI_ISBLIND) != 0 || tr(&st.borg, BI_ISCONFUSED) != 0 || tr(&st.borg, BI_ISIMAGE) != 0)
         && glyph_spell
     {
         glyph_spell = false;
@@ -1768,7 +1768,7 @@ fn borg_defend_aux_create_door_score(st: &BorgState, p1: i32) -> Option<(i32, (i
     let mut door_bad = 0;
 
     /* Cant when screwed */
-    if screwed(st) {
+    if screwed(&st.borg) {
         return None;
     }
 
@@ -1778,7 +1778,7 @@ fn borg_defend_aux_create_door_score(st: &BorgState, p1: i32) -> Option<(i32, (i
     }
 
     /* if very scary, do not allow for much chance of fail */
-    let fail_allowed = scaled_fail(st, p1, 30, 5, 20);
+    let fail_allowed = scaled_fail(&st.borg, p1, 30, 5, 20);
 
     if !borg_spell_okay_fail(st, DOOR_CREATION, fail_allowed) {
         return None;
@@ -1792,7 +1792,7 @@ fn borg_defend_aux_create_door_score(st: &BorgState, p1: i32) -> Option<(i32, (i
             let x = door_x + st.borg.c.x;
             let y = door_y + st.borg.c.y;
 
-            let ag = grid(st, x, y);
+            let ag = grid(&st.cave, x, y);
             let feat = u32::from(ag.feat);
 
             /* track spaces already protected */
@@ -1889,14 +1889,14 @@ fn borg_defend_aux_mass_genocide_score(st: &BorgState, p1: i32) -> Option<(i32, 
     let mut b_p = 0;
 
     /* Cant when screwed */
-    if screwed(st) {
+    if screwed(&st.borg) {
         return None;
     }
 
     /* see if prayer is legal */
     if !borg_spell_okay_fail(st, MASS_BANISHMENT, 40)
         && !borg_equips_item(st, st.act.banishment, true)
-        && tr(st, BI_AMASSBAN) == 0
+        && tr(&st.borg, BI_AMASSBAN) == 0
     {
         /* Mass Banishment scroll */
         return None;
@@ -1904,7 +1904,7 @@ fn borg_defend_aux_mass_genocide_score(st: &BorgState, p1: i32) -> Option<(i32, 
 
     /* See if he is in real danger (the donor tested this only while
      * simulating; a performed choice passed it) */
-    if p1 < avoid(st) * 12 / 10 {
+    if p1 < avoid(&st.borg) * 12 / 10 {
         return None;
     }
 
@@ -1950,7 +1950,7 @@ fn borg_defend_aux_mass_genocide_score(st: &BorgState, p1: i32) -> Option<(i32, 
     /* if strain (plus a pad in case we did not know about some monsters)
      * is greater than hp, don't cast it
      */
-    if (hit * 12 / 10) >= tr(st, BI_CURHP) {
+    if (hit * 12 / 10) >= tr(&st.borg, BI_CURHP) {
         return None;
     }
 
@@ -2093,10 +2093,10 @@ fn borg_defend_aux_genocide_score(st: &BorgState, mut p1: i32, notes: &mut Notes
     let mut tmp_genocide_target: i8 = 0;
 
     /* if very scary, do not allow for much chance of fail */
-    let fail_allowed = scaled_fail(st, p1, 25, 10, 10);
+    let fail_allowed = scaled_fail(&st.borg, p1, 25, 10, 10);
 
     /* Cant when screwed */
-    if screwed(st) {
+    if screwed(&st.borg) {
         return None;
     }
 
@@ -2125,7 +2125,7 @@ fn borg_defend_aux_genocide_score(st: &BorgState, mut p1: i32, notes: &mut Notes
     }
 
     /* Don't try it if really weak */
-    if tr(st, BI_CURHP) <= 75 {
+    if tr(&st.borg, BI_CURHP) <= 75 {
         return None;
     }
 
@@ -2236,18 +2236,18 @@ fn borg_defend_aux_genocide_score(st: &BorgState, mut p1: i32, notes: &mut Notes
      * for the level */
     if biggest_threat != 0 {
         /* Not if I am weak (should have 400 HP really in case of a Pit) */
-        if tr(st, BI_CURHP) < 375 {
+        if tr(&st.borg, BI_CURHP) < 375 {
             biggest_threat = 0;
         }
 
         /* The threat must be real */
-        if b_threat[usize::from(biggest_threat)] < tr(st, BI_MAXHP) * 3 {
+        if b_threat[usize::from(biggest_threat)] < tr(&st.borg, BI_MAXHP) * 3 {
             biggest_threat = 0;
         }
 
         /* Too painful to cast it (padded to be safe in case of unknown monsters)
          */
-        if (b_kill_count[usize::from(biggest_threat)] * 4) * 12 / 10 >= tr(st, BI_CURHP) {
+        if (b_kill_count[usize::from(biggest_threat)] * 4) * 12 / 10 >= tr(&st.borg, BI_CURHP) {
             biggest_threat = 0;
         }
 
@@ -2258,7 +2258,7 @@ fn borg_defend_aux_genocide_score(st: &BorgState, mut p1: i32, notes: &mut Notes
         }
 
         /* Do not perform in Danger */
-        if p1 > avoid(st) / 5 {
+        if p1 > avoid(&st.borg) / 5 {
             biggest_threat = 0;
         }
 
@@ -2285,15 +2285,15 @@ fn borg_defend_aux_genocide_score(st: &BorgState, mut p1: i32, notes: &mut Notes
     if biggest_danger != 0 {
         /* Too painful to cast it (padded to be safe in case of unknown monsters)
          */
-        if (b_kill_count[usize::from(biggest_danger)] * 4) * 12 / 10 >= tr(st, BI_CURHP) {
+        if (b_kill_count[usize::from(biggest_danger)] * 4) * 12 / 10 >= tr(&st.borg, BI_CURHP) {
             biggest_danger = 0;
         }
 
         /* See if he is in real danger, generally,
          * or deeper in the dungeon, conservatively,
          */
-        let a = avoid(st);
-        if p1 < a * 7 / 10 || (tr(st, BI_CDEPTH) > 75 && p1 < a * 6 / 10) {
+        let a = avoid(&st.borg);
+        if p1 < a * 7 / 10 || (tr(&st.borg, BI_CDEPTH) > 75 && p1 < a * 6 / 10) {
             biggest_danger = 0;
         }
 
@@ -2385,22 +2385,22 @@ fn borg_defend_aux_genocide_nasties_score(st: &BorgState, p1: i32) -> Option<(i3
     let mut b_i: i32 = -1;
 
     /* Not if I am weak */
-    if tr(st, BI_CURHP) < (tr(st, BI_MAXHP) * 7 / 10) || tr(st, BI_CURHP) < 250 {
+    if tr(&st.borg, BI_CURHP) < (tr(&st.borg, BI_MAXHP) * 7 / 10) || tr(&st.borg, BI_CURHP) < 250 {
         return None;
     }
 
     /* only do it when Hounds start to show up, */
-    if tr(st, BI_CDEPTH) < 25 {
+    if tr(&st.borg, BI_CDEPTH) < 25 {
         return None;
     }
 
     /* Cant when screwed */
-    if screwed(st) {
+    if screwed(&st.borg) {
         return None;
     }
 
     /* Do not perform in Danger */
-    if p1 > avoid(st) / 4 {
+    if p1 > avoid(&st.borg) / 4 {
         return None;
     }
 
@@ -2457,7 +2457,7 @@ fn borg_defend_aux_earthquake_score(st: &BorgState, p1: i32) -> Option<(i32, ())
     let mut threat_count = 0;
 
     /* Can't when screwed */
-    if screwed(st) {
+    if screwed(&st.borg) {
         return None;
     }
 
@@ -2471,7 +2471,7 @@ fn borg_defend_aux_earthquake_score(st: &BorgState, p1: i32) -> Option<(i32, ())
     }
 
     /* See if he is in real danger or fighting summoner*/
-    if p1 < avoid(st) * 6 / 10 && !st.borg.near.summoner {
+    if p1 < avoid(&st.borg) * 6 / 10 && !st.borg.near.summoner {
         return None;
     }
 
@@ -2490,7 +2490,7 @@ fn borg_defend_aux_earthquake_score(st: &BorgState, p1: i32) -> Option<(i32, ())
     }
 
     /* Real danger? */
-    let a = avoid(st);
+    let a = avoid(&st.borg);
     if threat_count >= 4 && p1 > a * 7 / 10 {
         p2 = p1 / 3;
     }
@@ -2509,7 +2509,7 @@ fn borg_defend_aux_earthquake_score(st: &BorgState, p1: i32) -> Option<(i32, ())
 /// corner, so kill everything (`borg_defend_aux_destruction`).
 fn borg_defend_aux_destruction(st: &mut BorgState, _p1: i32) -> i32 {
     /* Cant when screwed */
-    if screwed(st) {
+    if screwed(&st.borg) {
         return 0;
     }
 
@@ -2536,7 +2536,7 @@ fn borg_defend_aux_destruction_score(st: &BorgState, p1: i32, notes: &mut Notes,
     let mut real_danger = false;
 
     /* Cant when screwed */
-    if screwed(st) {
+    if screwed(&st.borg) {
         return None;
     }
 
@@ -2546,11 +2546,11 @@ fn borg_defend_aux_destruction_score(st: &BorgState, p1: i32, notes: &mut Notes,
     }
 
     /* See if he is in real danger */
-    let a = avoid(st);
+    let a = avoid(&st.borg);
     if p1 > a {
         real_danger = true;
     }
-    if p1 > a * 8 / 10 && tr(st, BI_CDEPTH) >= 90 && tr(st, BI_CURHP) <= 300 {
+    if p1 > a * 8 / 10 && tr(&st.borg, BI_CDEPTH) >= 90 && tr(&st.borg, BI_CURHP) <= 300 {
         real_danger = true;
     }
 
@@ -2568,18 +2568,18 @@ fn borg_defend_aux_destruction_score(st: &BorgState, p1: i32, notes: &mut Notes,
      */
 
     /* Examine landing zones from teleport scrolls instead of WoD */
-    if (tr(st, BI_ATELEPORT) != 0 || tr(st, BI_ATELEPORTLVL) != 0)
-        && tr(st, BI_ISBLIND) == 0
-        && tr(st, BI_ISCONFUSED) == 0
+    if (tr(&st.borg, BI_ATELEPORT) != 0 || tr(&st.borg, BI_ATELEPORTLVL) != 0)
+        && tr(&st.borg, BI_ISBLIND) == 0
+        && tr(&st.borg, BI_ISCONFUSED) == 0
         && st.borg.near.unique <= 4
-        && tr(st, BI_CURHP) >= 275
+        && tr(&st.borg, BI_CURHP) >= 275
         && borg_caution_teleport_notes(st, 75, 2, notes, rng)
     {
         return None;
     }
 
     /* Examine Landing zones from teleport staff instead of WoD */
-    if tr(st, BI_AESCAPE) >= 2 && tr(st, BI_CURHP) >= 275 && borg_caution_teleport_notes(st, 75, 2, notes, rng) {
+    if tr(&st.borg, BI_AESCAPE) >= 2 && tr(&st.borg, BI_CURHP) >= 275 && borg_caution_teleport_notes(st, 75, 2, notes, rng) {
         return None;
     }
 
@@ -2592,7 +2592,7 @@ fn borg_defend_aux_destruction_score(st: &BorgState, p1: i32, notes: &mut Notes,
     }
 
     /* Special check for super danger--no fail check */
-    if (p1 > (a * 4) || (p1 > a && tr(st, BI_CURHP) <= 150))
+    if (p1 > (a * 4) || (p1 > a && tr(&st.borg, BI_CURHP) <= 150))
         && borg_equips_staff_fail(st, st.item_val.sv_staff_destruction)
     {
         spell = true;
@@ -2642,12 +2642,12 @@ fn borg_defend_aux_teleportlevel(st: &mut BorgState, p1: i32, rng: &mut dyn crat
 /// simulation of it. `None` where the donor returned 0.
 fn borg_defend_aux_teleportlevel_score(st: &BorgState, p1: i32, notes: &mut Notes, rng: &mut dyn crate::rng::Draw) -> Option<(i32, ())> {
     /* Cant when screwed */
-    if screwed(st) {
+    if screwed(&st.borg) {
         return None;
     }
 
     /* See if he is in real danger */
-    if p1 < avoid(st) * 2 {
+    if p1 < avoid(&st.borg) * 2 {
         return None;
     }
 
@@ -2661,16 +2661,16 @@ fn borg_defend_aux_teleportlevel_score(st: &BorgState, p1: i32, notes: &mut Note
      */
 
     /* Use teleport scrolls instead if safe to land */
-    if (tr(st, BI_ATELEPORT) != 0 || tr(st, BI_ATELEPORTLVL) != 0)
-        && tr(st, BI_ISBLIND) == 0
-        && tr(st, BI_ISCONFUSED) == 0
+    if (tr(&st.borg, BI_ATELEPORT) != 0 || tr(&st.borg, BI_ATELEPORTLVL) != 0)
+        && tr(&st.borg, BI_ISBLIND) == 0
+        && tr(&st.borg, BI_ISCONFUSED) == 0
         && borg_caution_teleport_notes(st, 65, 2, notes, rng)
     {
         return None;
     }
 
     /* Use teleport staff instead if safe to land */
-    if tr(st, BI_AESCAPE) >= 2 && borg_caution_teleport_notes(st, 65, 2, notes, rng) {
+    if tr(&st.borg, BI_AESCAPE) >= 2 && borg_caution_teleport_notes(st, 65, 2, notes, rng) {
         return None;
     }
 
@@ -2693,7 +2693,7 @@ fn borg_defend_aux_teleportlevel_score(st: &BorgState, p1: i32, notes: &mut Note
 /// where `ag` is the grid the kill is on (C bug: not always kill `i`).
 fn banish_note(st: &BorgState, kill_idx: i32, full_damage: bool, what: &str) {
     let kill = st.kills.kills[kill_idx as usize];
-    let ag_kill = i32::from(grid(st, kill.pos.x, kill.pos.y).kill);
+    let ag_kill = i32::from(grid(&st.cave, kill.pos.x, kill.pos.y).kill);
     let d = danger_one_here(st, ag_kill, full_damage);
     let mut m = format!("# Banishing Evil: ({},{}): ", kill.pos.y, kill.pos.x).into_bytes();
     m.extend_from_slice(borg_race_name(i32::from(kill.r_idx)).to_bytes());
@@ -2777,7 +2777,7 @@ fn borg_defend_aux_banishment_score(st: &BorgState, mut p1: i32) -> Option<(i32,
     let mut fail_allowed = 15;
     let mut banished_monsters = 0;
 
-    let a = avoid(st);
+    let a = avoid(&st.borg);
 
     /* Only tell away if scared */
     if p1 < a / 10 {
@@ -2790,7 +2790,7 @@ fn borg_defend_aux_banishment_score(st: &BorgState, mut p1: i32) -> Option<(i32,
     }
 
     /* Cant when screwed */
-    if screwed(st) {
+    if screwed(&st.borg) {
         return None;
     }
 
@@ -2884,10 +2884,10 @@ fn borg_defend_aux_banishment_score(st: &BorgState, mut p1: i32) -> Option<(i32,
     }
 
     /* Try not to cast this against Morgy/Sauron */
-    if st.borg.near.unique >= 10 && tr(st, BI_CURHP) > 250 && tr(st, BI_CDEPTH) == 99 {
+    if st.borg.near.unique >= 10 && tr(&st.borg, BI_CURHP) > 250 && tr(&st.borg, BI_CDEPTH) == 99 {
         p2 = 9999;
     }
-    if st.borg.near.unique >= 10 && tr(st, BI_CURHP) > 350 && tr(st, BI_CDEPTH) == 100 {
+    if st.borg.near.unique >= 10 && tr(&st.borg, BI_CURHP) > 350 && tr(&st.borg, BI_CDEPTH) == 100 {
         p2 = 9999;
     }
 
@@ -2945,21 +2945,21 @@ fn borg_defend_aux_inviso_score(st: &BorgState, p1: i32) -> Option<(i32, (i32, )
     let fail_allowed = 25;
 
     /* no need */
-    if tr(st, BI_ISFORGET) != 0
-        || tr(st, BI_ISBLIND) != 0
-        || tr(st, BI_ISCONFUSED) != 0
+    if tr(&st.borg, BI_ISFORGET) != 0
+        || tr(&st.borg, BI_ISBLIND) != 0
+        || tr(&st.borg, BI_ISCONFUSED) != 0
         || st.borg.see_inv != 0
     {
         return None;
     }
 
     /* not recent */
-    if borg_timer(st, st.borg.need_see_invis) > 45 {
+    if borg_timer(&st.borg, st.borg.need_see_invis) > 45 {
         return None;
     }
 
     /* too dangerous to cast */
-    if p1 > avoid(st) * 2 {
+    if p1 > avoid(&st.borg) * 2 {
         return None;
     }
 
@@ -3010,13 +3010,13 @@ fn borg_defend_aux_lbeam_score(st: &BorgState, p1: i32) -> Option<(i32, ())> {
     let y = st.borg.c.y;
 
     /* Cant when screwed */
-    if screwed(st) {
+    if screwed(&st.borg) {
         return None;
     }
 
     /* Light Beam section to spot non seen guys */
     /* not recent, don't bother */
-    if borg_timer(st, st.borg.need_see_invis) < 48 {
+    if borg_timer(&st.borg, st.borg.need_see_invis) < 48 {
         return None;
     }
 
@@ -3070,7 +3070,7 @@ fn borg_defend_aux_lbeam_score(st: &BorgState, p1: i32) -> Option<(i32, ())> {
 
     /* Make sure I am not in too much danger (the donor tested this only
      * while simulating; a performed choice passed it) */
-    if p1 > (avoid(st) * 3) / 4 {
+    if p1 > (avoid(&st.borg) * 3) / 4 {
         return None;
     }
 
@@ -3108,12 +3108,12 @@ fn borg_defend_panel_shift(st: &mut BorgState) -> bool {
     let pos_on_panel_y = st.borg.c.y - term.offset_y;
 
     /* no need */
-    if !st.borg.need_shift_panel && tr(st, BI_CDEPTH) < 70 {
+    if !st.borg.need_shift_panel && tr(&st.borg, BI_CDEPTH) < 70 {
         return false;
     }
 
     /* if Morgy is on my panel, dont do it */
-    if tr(st, BI_CDEPTH) == 100
+    if tr(&st.borg, BI_CDEPTH) == 100
         && st.core.w_y == st.borg.mon.morgoth_panel.y
         && st.core.w_x == st.borg.mon.morgoth_panel.x
     {
@@ -3167,8 +3167,8 @@ fn borg_defend_panel_shift(st: &mut BorgState) -> bool {
     /* check to make sure its appropriate */
     /* Not if I just did one */
     if st.borg.when_shift_panel != 0
-        && (borg_timer(st, st.borg.when_shift_panel) <= 10
-            || borg_timer(st, st.borg.time.morgoth) <= 10)
+        && (borg_timer(&st.borg, st.borg.when_shift_panel) <= 10
+            || borg_timer(&st.borg, st.borg.time.morgoth) <= 10)
     {
         /* do nothing */
         return false;
@@ -3229,20 +3229,20 @@ fn borg_defend_aux_rest(st: &BorgState) -> i32 {
 /// with the locals its act part reads. `None` where the donor returned 0.
 fn borg_defend_aux_rest_score(st: &BorgState, notes: &mut Notes) -> Option<(i32, ())> {
     if !st.borg.morgoth_position
-        && (!st.borg.status.anti_summon || borg_timer(st, st.borg.time.antisummon) >= 50)
+        && (!st.borg.status.anti_summon || borg_timer(&st.borg, st.borg.time.antisummon) >= 50)
     {
         return None;
     }
 
     /* Not if Morgoth is not on this level */
     if !st.borg.near.morgoth
-        && (!st.borg.status.anti_summon || borg_timer(st, st.borg.time.antisummon) >= 50)
+        && (!st.borg.status.anti_summon || borg_timer(&st.borg, st.borg.time.antisummon) >= 50)
     {
         return None;
     }
 
     /* never in town */
-    if tr(st, BI_CDEPTH) == 0 {
+    if tr(&st.borg, BI_CDEPTH) == 0 {
         return None;
     }
 
@@ -3279,7 +3279,7 @@ fn borg_defend_aux_rest_score(st: &BorgState, notes: &mut Notes) -> Option<(i32,
         /* If I can see Morgoth or a guy with Ranged Attacks, don't rest. */
         if borg_los(st, st.borg.c.y, st.borg.c.x, kill.pos.y, kill.pos.x)
             && (u32::from(kill.r_idx) == st.borg.id.morgoth || kill.ranged_attack != 0)
-            && avoid(st) <= tr(st, BI_CURHP)
+            && avoid(&st.borg) <= tr(&st.borg, BI_CURHP)
         {
             notes.note("# Not resting. I can see Morgoth or a shooter.");
             return None;
@@ -3338,7 +3338,7 @@ fn borg_defend_aux_tele_away_morgoth_score(st: &BorgState, sc: &mut FightScratch
     let fail_allowed = 40;
 
     /* Only if on level 100 */
-    if tr(st, BI_CDEPTH) != 100 {
+    if tr(&st.borg, BI_CDEPTH) != 100 {
         return None;
     }
 
@@ -3348,7 +3348,7 @@ fn borg_defend_aux_tele_away_morgoth_score(st: &BorgState, sc: &mut FightScratch
     }
 
     /* Cant when screwed */
-    if screwed(st) {
+    if screwed(&st.borg) {
         return None;
     }
 
@@ -3359,7 +3359,7 @@ fn borg_defend_aux_tele_away_morgoth_score(st: &BorgState, sc: &mut FightScratch
 
     /* Do I have the Glyph spell? No good to use TO if I cant build the sea of
      * runes */
-    if tr(st, BI_AGLYPH) < 10 {
+    if tr(&st.borg, BI_AGLYPH) < 10 {
         return None;
     }
 
@@ -3392,12 +3392,12 @@ fn borg_defend_aux_tele_away_morgoth_score(st: &BorgState, sc: &mut FightScratch
         }
 
         /* Require current knowledge */
-        if borg_timer(st, kill.when) > 2 {
+        if borg_timer(&st.borg, kill.when) > 2 {
             continue;
         }
 
         /* Get grid */
-        let ag = grid(st, kill.pos.x, kill.pos.y);
+        let ag = grid(&st.cave, kill.pos.x, kill.pos.y);
 
         /* Never shoot off-screen */
         if ag.info & BORG_OKAY == 0 {
@@ -3499,7 +3499,7 @@ fn borg_defend_aux_banishment_morgoth_score(st: &BorgState) -> Option<(i32, (i32
     }
 
     /* Cant when screwed */
-    if screwed(st) {
+    if screwed(&st.borg) {
         return None;
     }
 
@@ -3537,7 +3537,7 @@ fn borg_defend_aux_banishment_morgoth_score(st: &BorgState) -> Option<(i32, (i32
         }
 
         /* Require current knowledge */
-        if borg_timer(st, kill.when) > 2 {
+        if borg_timer(&st.borg, kill.when) > 2 {
             continue;
         }
 
@@ -3626,7 +3626,7 @@ fn borg_defend_aux_light_morgoth_score(st: &BorgState) -> Option<(i32, (loc, ))>
     }
 
     /* Cant when screwed */
-    if screwed(st) {
+    if screwed(&st.borg) {
         return None;
     }
 
@@ -3661,7 +3661,7 @@ fn borg_defend_aux_light_morgoth_score(st: &BorgState) -> Option<(i32, (loc, ))>
         }
 
         /* Require current knowledge */
-        if borg_timer(st, kill.when) > 2 {
+        if borg_timer(&st.borg, kill.when) > 2 {
             continue;
         }
 

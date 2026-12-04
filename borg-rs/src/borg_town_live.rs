@@ -54,8 +54,8 @@ struct HomeMove {
     carried: u32,
 }
 
-fn carried_kind(st: &BorgState, kind: u32) -> u32 {
-    st.items.items.iter().filter(|i| i.kind == kind).map(|i| u32::from(i.iqty)).sum()
+fn carried_kind(items: &crate::borg_item::ItemState, kind: u32) -> u32 {
+    items.items.iter().filter(|i| i.kind == kind).map(|i| u32::from(i.iqty)).sum()
 }
 
 impl HomeMove {
@@ -65,7 +65,7 @@ impl HomeMove {
             action::TAKE_HOME => (st.store.shops[BORG_HOME].ware.get(a.at[1] as usize)?, false),
             _ => return None,
         };
-        Some(Self { kind: item.kind, stored, carried: carried_kind(st, item.kind) })
+        Some(Self { kind: item.kind, stored, carried: carried_kind(&st.items, item.kind) })
     }
 }
 
@@ -88,7 +88,7 @@ pub struct LiveState {
 /// across all slots, so stack merging/reordering cannot confirm a canceled move.
 fn settle_home(st: &mut BorgState) {
     if let Some(attempt) = st.think.town_live.pending_home.take() {
-        let carried = carried_kind(st, attempt.kind);
+        let carried = carried_kind(&st.items, attempt.kind);
         let confirmed = if attempt.stored { carried < attempt.carried } else { carried > attempt.carried };
         if confirmed {
             st.think.town_live.home_moves.push((attempt.kind, attempt.stored));
@@ -97,8 +97,8 @@ fn settle_home(st: &mut BorgState) {
 }
 
 /// Whether this visit already moved `kind` into (`stored`) or out of the Home.
-pub fn home_moved(st: &BorgState, kind: u32, stored: bool) -> bool {
-    st.think.town_live.home_moves.iter().any(|&(k, s)| k == kind && s == stored)
+pub fn home_moved(think: &crate::borg_think::ThinkState, kind: u32, stored: bool) -> bool {
+    think.town_live.home_moves.iter().any(|&(k, s)| k == kind && s == stored)
 }
 
 /// The native store may reject an otherwise plausible offer (for example,
@@ -125,8 +125,8 @@ fn settle_sale(st: &mut BorgState) {
     }
 }
 
-pub fn sale_rejected(st: &BorgState, shop: i16, item: &crate::borg_headers::borg_item_h::borg_item) -> bool {
-    st.think.town_live.rejected_sales.iter().any(|s| s.shop == shop && s.matches(item))
+pub fn sale_rejected(think: &crate::borg_think::ThinkState, shop: i16, item: &crate::borg_headers::borg_item_h::borg_item) -> bool {
+    think.town_live.rejected_sales.iter().any(|s| s.shop == shop && s.matches(item))
 }
 
 pub fn buy_rejected(st: &BorgState, shop: i16, slot: usize) -> bool {
@@ -282,18 +282,18 @@ pub(crate) fn test_home_attempt(st: &mut BorgState, stored: bool, success: bool,
     });
     crate::borg_io::borg_init_io(st);
     let queued = execute_store(st);
-    let before = home_moved(st, kind, stored);
+    let before = home_moved(&st.think, kind, stored);
     if success {
         item.iqty = 1;
         st.items.items[0] = item;
     }
     settle_sale(st);
-    let after = home_moved(st, kind, stored);
+    let after = home_moved(&st.think, kind, stored);
     let rejected = !stored && buy_rejected(st, 7, 0);
     // The new visit must clear both confirmed and pending history.
     st.borg.time.level += 1;
     settle_sale(st);
-    let reset = !home_moved(st, kind, stored) && st.think.town_live.pending_home.is_none();
+    let reset = !home_moved(&st.think, kind, stored) && st.think.town_live.pending_home.is_none();
     crate::borg_io::borg_free_io(st);
     u32::from(queued) | (u32::from(before) << 1) | (u32::from(after) << 2)
         | (u32::from(rejected) << 3) | (u32::from(reset) << 4)
@@ -358,12 +358,12 @@ mod tests {
     fn home_moves_are_remembered_per_direction() {
         let mut st = state();
         st.think.town_live.home_moves.push((42, true));
-        assert!(home_moved(&st, 42, true));
-        assert!(!home_moved(&st, 42, false), "only the executed direction is recorded");
-        assert!(!home_moved(&st, 43, true));
+        assert!(home_moved(&st.think, 42, true));
+        assert!(!home_moved(&st.think, 42, false), "only the executed direction is recorded");
+        assert!(!home_moved(&st.think, 43, true));
         // A new visit rebuilds LiveState (settle_sale), dropping the moves.
         st.think.town_live = LiveState::default();
-        assert!(!home_moved(&st, 42, true));
+        assert!(!home_moved(&st.think, 42, true));
     }
     fn home_state() -> BorgState {
         let mut st = state();
@@ -380,13 +380,13 @@ mod tests {
         for (code, stored, after) in [(action::STORE, true, 2), (action::TAKE_HOME, false, 4)] {
             let mut st = home_state();
             st.think.town_live.pending_home = HomeMove::pending(&st, TownAction { code, at: [7, 0, 1, 0] });
-            assert!(!home_moved(&st, 42, stored), "queuing is not confirmation");
+            assert!(!home_moved(&st.think, 42, stored), "queuing is not confirmation");
             st.items.items[0].iqty = after;
             // A refreshed inventory may put the stack in another slot.
             st.items.items.swap(0, 1);
             settle_home(&mut st);
-            assert!(home_moved(&st, 42, stored));
-            assert!(!home_moved(&st, 42, !stored));
+            assert!(home_moved(&st.think, 42, stored));
+            assert!(!home_moved(&st.think, 42, !stored));
             assert!(st.think.town_live.pending_home.is_none());
             settle_home(&mut st);
             assert_eq!(st.think.town_live.home_moves.len(), 1);

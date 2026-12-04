@@ -104,8 +104,8 @@ pub fn selected(cfg: &[i32], class: i32) -> BuyingStrategy {
 }
 
 /// `selected_for` reading the Borg's own records from `me` (Track O, O4).
-pub fn selected_for_as(st: &BorgState, me: &Me) -> BuyingStrategy {
-    selected(&st.core.cfg, me.borg.tr(BI_CLASS))
+pub fn selected_for_as(core: &crate::borg::CoreState, me: &Me) -> BuyingStrategy {
+    selected(&core.cfg, me.borg.tr(BI_CLASS))
 }
 
 /// Whether the experimental early reserve is active and still has a deficit.
@@ -117,7 +117,7 @@ pub fn reserve410_unmet(st: &BorgState) -> bool {
 
 /// `reserve410_unmet` reading the Borg's own records from `me` (Track O, O4).
 pub fn reserve410_unmet_as(st: &BorgState, me: &Me) -> bool {
-    if selected_for_as(st, me) != BuyingStrategy::Reserve410
+    if selected_for_as(&st.core, me) != BuyingStrategy::Reserve410
         || me.borg.tr(BI_MAXCLEVEL) > RESERVE410_MAXCLEVEL
         || me.borg.tr(BI_FOOD) == 0
         || me.borg.tr(BI_LIGHT) <= 1
@@ -145,46 +145,46 @@ pub fn buy_identify_enabled(st: &BorgState) -> bool {
 
 /// The deliberately small #27 learning list. Phase Door and Recall are not
 /// learning purchases: they belong to the separate survival-reserve policy.
-pub fn is_learning_kind(st: &BorgState, item: &borg_item) -> bool {
+pub fn is_learning_kind(item_val: &crate::borg_item_val::ItemValState, item: &borg_item) -> bool {
     let tval = u32::from(item.tval);
     let sval = i32::from(item.sval);
     (tval == TV_POTION
-        && (sval == st.item_val.sv_potion_cure_light
-            || sval == st.item_val.sv_potion_cure_serious))
+        && (sval == item_val.sv_potion_cure_light
+            || sval == item_val.sv_potion_cure_serious))
         || (tval == TV_SCROLL
-            && (sval == st.item_val.sv_scroll_satisfy_hunger
-                || sval == st.item_val.sv_scroll_detect_invis
-                || sval == st.item_val.sv_scroll_monster_confusion))
+            && (sval == item_val.sv_scroll_satisfy_hunger
+                || sval == item_val.sv_scroll_detect_invis
+                || sval == item_val.sv_scroll_monster_confusion))
 }
 
 /// Whether a learning-list item is still unlearned, given the player's
 /// awareness of its kind. Split from the engine lookup so the gate is
 /// unit-testable without an engine entry.
-pub fn is_learning_candidate_kind(st: &BorgState, item: &borg_item, aware: bool) -> bool {
-    is_learning_kind(st, item) && !aware
+pub fn is_learning_candidate_kind(item_val: &crate::borg_item_val::ItemValState, item: &borg_item, aware: bool) -> bool {
+    is_learning_kind(&item_val, item) && !aware
 }
 
 /// A learning-list kind the player has not already learned. Shop analysis
 /// records the real kind index; the engine changes `kind->aware` after the
 /// purchase, which makes the next copy ineligible.
 pub fn is_learning_candidate(st: &BorgState, item: &borg_item) -> bool {
-    is_learning_candidate_kind(st, item, st.game.kind_aware(item.kind as usize))
+    is_learning_candidate_kind(&st.item_val, item, st.game.kind_aware(item.kind as usize))
 }
 
 /// An item counted toward, and therefore retained for, the #410 reserve.
-pub fn is_reserve410_item(st: &BorgState, item: &borg_item) -> bool {
+pub fn is_reserve410_item(item_val: &crate::borg_item_val::ItemValState, item: &borg_item) -> bool {
     let tval = u32::from(item.tval);
     let sval = i32::from(item.sval);
-    (tval == TV_SCROLL && sval == st.item_val.sv_scroll_phase_door)
+    (tval == TV_SCROLL && sval == item_val.sv_scroll_phase_door)
         || (tval == TV_POTION
-            && (sval == st.item_val.sv_potion_cure_light
-                || sval == st.item_val.sv_potion_cure_serious
-                || sval == st.item_val.sv_potion_cure_critical))
+            && (sval == item_val.sv_potion_cure_light
+                || sval == item_val.sv_potion_cure_serious
+                || sval == item_val.sv_potion_cure_critical))
 }
 
 /// `retain_reserve410_item` reading the Borg's own records from `me` (Track O, O4).
 pub fn retain_reserve410_item_as(st: &BorgState, me: &Me, item: &borg_item) -> bool {
-    item.iqty != 0 && reserve410_unmet_as(st, me) && is_reserve410_item(st, item)
+    item.iqty != 0 && reserve410_unmet_as(st, me) && is_reserve410_item(&st.item_val, item)
 }
 
 #[cfg(test)]
@@ -295,16 +295,16 @@ mod tests {
         let mut item = blank_item();
         item.tval = TV_SCROLL as u8;
         item.sval = 10;
-        assert!(is_reserve410_item(&st, &item));
+        assert!(is_reserve410_item(&st.item_val, &item));
         item.sval = 11;
-        assert!(!is_reserve410_item(&st, &item));
+        assert!(!is_reserve410_item(&st.item_val, &item));
         item.tval = TV_POTION as u8;
         for sval in [20, 21, 22] {
             item.sval = sval;
-            assert!(is_reserve410_item(&st, &item));
+            assert!(is_reserve410_item(&st.item_val, &item));
         }
         item.sval = 23;
-        assert!(!is_reserve410_item(&st, &item));
+        assert!(!is_reserve410_item(&st.item_val, &item));
     }
 
     #[test]
@@ -345,12 +345,12 @@ mod tests {
         item.tval = TV_POTION as u8;
         for (sval, expected) in [(20, true), (21, true), (22, false)] {
             item.sval = sval;
-            assert_eq!(is_learning_kind(&st, &item), expected);
+            assert_eq!(is_learning_kind(&st.item_val, &item), expected);
         }
         item.tval = TV_SCROLL as u8;
         for (sval, expected) in [(30, true), (31, true), (32, true), (40, false), (41, false)] {
             item.sval = sval;
-            assert_eq!(is_learning_kind(&st, &item), expected);
+            assert_eq!(is_learning_kind(&st.item_val, &item), expected);
         }
     }
 
@@ -362,16 +362,16 @@ mod tests {
         let mut item = blank_item();
         item.tval = TV_SCROLL as u8;
         item.sval = 31;
-        assert!(is_learning_candidate_kind(&st, &item, false));
-        assert!(!is_learning_candidate_kind(&st, &item, true));
+        assert!(is_learning_candidate_kind(&st.item_val, &item, false));
+        assert!(!is_learning_candidate_kind(&st.item_val, &item, true));
         /* Another learning-list kind follows the same gate. */
         item.sval = 30;
-        assert!(is_learning_candidate_kind(&st, &item, false));
-        assert!(!is_learning_candidate_kind(&st, &item, true));
+        assert!(is_learning_candidate_kind(&st.item_val, &item, false));
+        assert!(!is_learning_candidate_kind(&st.item_val, &item, true));
         /* Not on the learning list, aware or not. */
         item.sval = 99;
-        assert!(!is_learning_candidate_kind(&st, &item, false));
-        assert!(!is_learning_candidate_kind(&st, &item, true));
+        assert!(!is_learning_candidate_kind(&st.item_val, &item, false));
+        assert!(!is_learning_candidate_kind(&st.item_val, &item, true));
     }
 
     #[test]

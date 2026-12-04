@@ -324,7 +324,7 @@ part's mutable borrow.
 
 - owns: nothing
 - writes: nothing
-- reads: `st.borg`, `st.items`
+- reads: `st.borg`, `st.items`, `st.store`
 - records: `st.cmds`
 - views: `Me`
 - game: knowledge table
@@ -529,7 +529,7 @@ part's mutable borrow.
 
 - owns: nothing
 - writes: `st.borg.antibounce_count`, `st.borg.goal`, `st.borg.in_shop`, `st.borg.stair_less`, `st.borg.stair_more`, `st.borg.time`, `st.cave`, `st.flow`, `st.flow.temp_n`, `st.flow_misc.track_vein`, `st.stairs.less`, `st.stairs.more`, `st.update.do_update_lite`, `st.update.do_update_view` (9 functions take the state mutably)
-- reads: `st.act`, `st.borg`, `st.core`, `st.danger`, `st.flow_misc`, `st.game`, `st.item_val`, `st.items`, `st.log`, `st.stairs`, `st.think_dungeon`, `st.update`
+- reads: `st.act`, `st.borg`, `st.core`, `st.danger`, `st.flow_misc`, `st.game`, `st.item_val`, `st.items`, `st.log`, `st.prepared`, `st.stairs`, `st.think_dungeon`, `st.update`
 - records: `st.cmds`, `st.log`
 - lends the state to: `borg_escape.rs`, `borg_flow.rs`, `borg_flow_misc.rs`, `borg_flow_stairs.rs`, `borg_flow_take.rs`, `borg_item_use.rs`, `borg_item_wear.rs`, `borg_light.rs`, `borg_magic.rs`, `borg_messages_react.rs`, `borg_prepared.rs`, `borg_projection.rs`, `borg_store_sell.rs`, `borg_trait.rs`, `borg_trip.rs`
 - game: game view, knowledge table
@@ -549,7 +549,7 @@ part's mutable borrow.
 
 - owns: nothing
 - writes: nothing
-- reads: `st.borg`, `st.store`
+- reads: `st.borg`, `st.items`, `st.store`
 - game: knowledge table
 
 ## borg_town_capability.rs
@@ -622,7 +622,7 @@ part's mutable borrow.
 
 - owns: nothing
 - writes: nothing
-- reads: `st.borg`, `st.core`
+- reads: `st.borg`, `st.core`, `st.items`
 - game: nothing
 
 ## borg_trait.rs
@@ -638,7 +638,7 @@ part's mutable borrow.
 
 - owns: `st.trait_swap`
 - writes: nothing
-- reads: `st.kills`
+- reads: `st.core`, `st.kills`
 - views: `Kit`
 - game: knowledge table
 

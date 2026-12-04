@@ -109,7 +109,7 @@ impl Utility {
         }
         let potion = |trait_id, hp: i64| (t(trait_id) % 1000) * hp.min(j.hp) * UNIT;
         let mut carried = [0; 8];
-        carried[index(Need::Light)] = i64::from(crate::borg_town_usefulness::carried_lights(st)) * UNIT;
+        carried[index(Need::Light)] = i64::from(crate::borg_town_usefulness::carried_lights(&st.items)) * UNIT;
         carried[index(Need::Food)] = (t(BI_FOOD) % 1000) * UNIT;
         carried[index(Need::Healing)] = potion(BI_ACLW, 20) + potion(BI_ACSW, 40) + potion(BI_ACCW, 60)
             + potion(BI_AHEAL, 300) + potion(BI_AEZHEAL, 1200) + potion(BI_ALIFE, j.hp);

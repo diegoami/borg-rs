@@ -103,7 +103,7 @@ fn max_stack(tval: u32) -> i32 {
 }
 
 /// `borg_power_home_aux1` reading the Borg's own records from `me` (Track O, O4).
-fn borg_power_home_aux1_as(st: &BorgState, _me: &Me, home: &HomeState) -> i32 {
+fn borg_power_home_aux1_as(game: &crate::game_view::LiveGame, _me: &Me, home: &HomeState) -> i32 {
     let mut value: i32 = 0;
 
     // This would be better separated by item type (so 1 bonus for resist
@@ -156,7 +156,7 @@ fn borg_power_home_aux1_as(st: &BorgState, _me: &Me, home: &HomeState) -> i32 {
     value = stat_tiers(value, s, 15, 21, 300, 15 * 300, 200, 15 * 300 + 6 * 200, 1);
 
     // spell stat is only bonused for spell casters.
-    let spell_stat = crate::borg_magic::borg_spell_stat(&st.game);
+    let spell_stat = crate::borg_magic::borg_spell_stat(&game);
     if spell_stat >= 0 {
         let s = i32::from(home.home_stat_add[spell_stat as usize]);
         // C bug 8: the last tier starts from 20 * 100, not 20 * 400.
@@ -469,7 +469,7 @@ pub fn borg_power_home_as(st: &BorgState, me: &Me, home: &HomeState) -> i32 {
     let mut value: i32 = 0;
 
     // Process the home equipment
-    value = value.wrapping_add(borg_power_home_aux1_as(st, me, home));
+    value = value.wrapping_add(borg_power_home_aux1_as(&st.game, me, home));
 
     // Process the home inventory
     value = value.wrapping_add(borg_power_home_aux2_as(st, me, home));

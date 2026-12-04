@@ -85,12 +85,12 @@ fn device_fail(skill: i32, lev: i32) -> i32 {
 
 /// Index of the last item in the pack that is not empty, has the given
 /// tval test true and is not aware (the `*_unknown` scans), or -1.
-fn last_unaware(st: &BorgState, tval_ok: impl Fn(u32) -> bool) -> i32 {
+fn last_unaware(items: &crate::borg_item::ItemState, tval_ok: impl Fn(u32) -> bool) -> i32 {
     let mut n = -1;
 
     /* Scan the pack */
     for i in 0..i32::from(crate::knowledge::z_info().pack_size) {
-        let item = &st.items.items[i as usize];
+        let item = &items.items[i as usize];
 
         /* Skip empty items */
         if item.iqty == 0 {
@@ -181,7 +181,7 @@ pub fn borg_quaff_potion(st: &mut BorgState, sval: i32) -> bool {
 
 /// Attempt to quaff an unknown potion.
 pub fn borg_quaff_unknown(st: &mut BorgState) -> bool {
-    let n = last_unaware(st, |t| t == TV_POTION);
+    let n = last_unaware(&st.items, |t| t == TV_POTION);
 
     /* None available */
     if n < 0 {
@@ -249,7 +249,7 @@ pub fn borg_read_scroll(st: &mut BorgState, sval: i32) -> bool {
 
 /// Attempt to read an unknown scroll.
 pub fn borg_read_unknown(st: &mut BorgState) -> bool {
-    let n = last_unaware(st, |t| t == TV_SCROLL);
+    let n = last_unaware(&st.items, |t| t == TV_SCROLL);
 
     /* None available */
     if n < 0 {
@@ -312,7 +312,7 @@ pub fn borg_eat(st: &mut BorgState, tval: i32, sval: i32) -> bool {
 
 /// Attempt to eat an unknown food/mushroom. This is done in emergencies.
 pub fn borg_eat_unknown(st: &mut BorgState) -> bool {
-    let n = last_unaware(st, |t| t == TV_FOOD || t == TV_MUSHROOM);
+    let n = last_unaware(&st.items, |t| t == TV_FOOD || t == TV_MUSHROOM);
 
     /* None available */
     if n < 0 {
@@ -536,7 +536,7 @@ pub fn borg_use_staff(st: &BorgState, sval: i32) -> bool {
 
 /// Attempt to use an unknown staff. This is done in emergencies.
 pub fn borg_use_unknown(st: &mut BorgState) -> bool {
-    let n = last_unaware(st, |t| t == TV_STAFF);
+    let n = last_unaware(&st.items, |t| t == TV_STAFF);
 
     /* None available */
     if n < 0 {

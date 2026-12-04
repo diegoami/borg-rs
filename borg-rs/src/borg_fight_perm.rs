@@ -80,22 +80,22 @@ fn fail_allowed(st: &BorgState, base: i32, if_mon: i32, if_near: i32) -> i32 {
 
 /// `cost >= (borg.mon.unique ? CURSP / 7 : CURSP / 10)`: the spell is not
 /// cheap enough.
-fn too_costly(st: &BorgState, cost: i32) -> bool {
-    cost >= if st.borg.mon.unique != 0 {
-        st.borg.tr(BI_CURSP) / 7
+fn too_costly(borg: &crate::borg::Borg, cost: i32) -> bool {
+    cost >= if borg.mon.unique != 0 {
+        borg.tr(BI_CURSP) / 7
     } else {
-        st.borg.tr(BI_CURSP) / 10
+        borg.tr(BI_CURSP) / 10
     }
 }
 
 /// `borg.trait[BI_ISBLIND] || borg.trait[BI_ISCONFUSED]`
-fn blind_or_confused(st: &BorgState) -> bool {
-    st.borg.tr(BI_ISBLIND) != 0 || st.borg.tr(BI_ISCONFUSED) != 0
+fn blind_or_confused(borg: &crate::borg::Borg) -> bool {
+    borg.tr(BI_ISBLIND) != 0 || borg.tr(BI_ISCONFUSED) != 0
 }
 
 /// `borg.trait[BI_CLEVEL] * 1000` stored in `borg.no_rest_prep`.
-fn level_times_1000(st: &BorgState) -> i32 {
-    st.borg.tr(BI_CLEVEL) * 1000
+fn level_times_1000(borg: &crate::borg::Borg) -> i32 {
+    borg.tr(BI_CLEVEL) * 1000
 }
 
 /// Prayer to prepare for battle
@@ -124,7 +124,7 @@ fn borg_perma_aux_bless_score(st: &BorgState) -> Option<(i32, ())> {
     }
 
     /* Cant when Blind */
-    if blind_or_confused(st) {
+    if blind_or_confused(&st.borg) {
         return None;
     }
 
@@ -138,7 +138,7 @@ fn borg_perma_aux_bless_score(st: &BorgState) -> Option<(i32, ())> {
     let cost = borg_get_spell_power(st, BLESS);
 
     /* If its cheap, go ahead */
-    if st.borg.tr(BI_CLEVEL) > 10 && too_costly(st, cost) {
+    if st.borg.tr(BI_CLEVEL) > 10 && too_costly(&st.borg, cost) {
         return None;
     }
 
@@ -184,7 +184,7 @@ fn borg_perma_aux_resist_score(st: &BorgState) -> Option<(i32, (i32, ))> {
     let cost = borg_get_spell_power(st, RESISTANCE);
 
     /* If its cheap, go ahead */
-    if too_costly(st, cost) {
+    if too_costly(&st.borg, cost) {
         return None;
     }
 
@@ -289,7 +289,7 @@ fn borg_perma_aux_speed(st: &mut BorgState) -> i32 {
     /* do it! */
     if borg_spell_fail(st, HASTE_SELF, fail_allowed) {
         /* No resting to recoup mana */
-        st.borg.no_rest_prep = level_times_1000(st);
+        st.borg.no_rest_prep = level_times_1000(&st.borg);
         return 5;
     }
 
@@ -316,7 +316,7 @@ fn borg_perma_aux_speed_score(st: &BorgState) -> Option<(i32, (i32, ))> {
     let cost = borg_get_spell_power(st, HASTE_SELF);
 
     /* If its cheap, go ahead */
-    if too_costly(st, cost) {
+    if too_costly(&st.borg, cost) {
         return None;
     }
 
@@ -332,7 +332,7 @@ fn borg_perma_aux_prot_evil(st: &mut BorgState) -> i32 {
     /* do it! */
     if borg_spell_fail(st, PROTECTION_FROM_EVIL, fail_allowed) {
         /* No resting to recoup mana */
-        st.borg.no_rest_prep = level_times_1000(st);
+        st.borg.no_rest_prep = level_times_1000(&st.borg);
 
         /* Value */
         return 3;
@@ -360,7 +360,7 @@ fn borg_perma_aux_prot_evil_score(st: &BorgState) -> Option<(i32, (i32, ))> {
     let cost = borg_get_spell_power(st, PROTECTION_FROM_EVIL);
 
     /* If its cheap, go ahead */
-    if too_costly(st, cost) {
+    if too_costly(&st.borg, cost) {
         return None;
     }
 
@@ -394,7 +394,7 @@ fn borg_perma_aux_fastcast_score(st: &BorgState) -> Option<(i32, ())> {
     }
 
     /* Cant when Blind */
-    if blind_or_confused(st) {
+    if blind_or_confused(&st.borg) {
         return None;
     }
 
@@ -406,7 +406,7 @@ fn borg_perma_aux_fastcast_score(st: &BorgState) -> Option<(i32, ())> {
     let cost = borg_get_spell_power(st, MANA_CHANNEL);
 
     /* If its cheap, go ahead */
-    if too_costly(st, cost) {
+    if too_costly(&st.borg, cost) {
         return None;
     }
 
@@ -442,7 +442,7 @@ fn borg_perma_aux_hero_score(st: &BorgState) -> Option<(i32, ())> {
     }
 
     /* Can't when Blind */
-    if blind_or_confused(st) {
+    if blind_or_confused(&st.borg) {
         return None;
     }
 
@@ -461,7 +461,7 @@ fn borg_perma_aux_hero_score(st: &BorgState) -> Option<(i32, ())> {
     let cost = borg_get_spell_power(st, HEROISM);
 
     /* If its cheap, go ahead */
-    if too_costly(st, cost) {
+    if too_costly(&st.borg, cost) {
         return None;
     }
 
@@ -500,7 +500,7 @@ fn borg_perma_aux_regen_score(st: &BorgState) -> Option<(i32, ())> {
     }
 
     /* Cant when screwed */
-    if blind_or_confused(st) || st.borg.tr(BI_ISFORGET) != 0 {
+    if blind_or_confused(&st.borg) || st.borg.tr(BI_ISFORGET) != 0 {
         return None;
     }
 
@@ -517,7 +517,7 @@ fn borg_perma_aux_regen_score(st: &BorgState) -> Option<(i32, ())> {
     let cost = borg_get_spell_power(st, RAPID_REGENERATION);
 
     /* If its cheap, go ahead */
-    if too_costly(st, cost) {
+    if too_costly(&st.borg, cost) {
         return None;
     }
 
@@ -551,7 +551,7 @@ fn borg_perma_aux_smite_evil_score(st: &BorgState) -> Option<(i32, ())> {
     }
 
     /* Cant when Blind */
-    if blind_or_confused(st) {
+    if blind_or_confused(&st.borg) {
         return None;
     }
 
@@ -563,7 +563,7 @@ fn borg_perma_aux_smite_evil_score(st: &BorgState) -> Option<(i32, ())> {
     let cost = borg_get_spell_power(st, SMITE_EVIL);
 
     /* If its cheap, go ahead */
-    if too_costly(st, cost) {
+    if too_costly(&st.borg, cost) {
         return None;
     }
 
@@ -601,7 +601,7 @@ fn borg_perma_aux_venom_score(st: &BorgState) -> Option<(i32, ())> {
     }
 
     /* Cant when Blind */
-    if blind_or_confused(st) {
+    if blind_or_confused(&st.borg) {
         return None;
     }
 
@@ -641,7 +641,7 @@ fn borg_perma_aux_berserk_score(st: &BorgState) -> Option<(i32, ())> {
     }
 
     /* Cant when Blind */
-    if blind_or_confused(st) {
+    if blind_or_confused(&st.borg) {
         return None;
     }
 
@@ -653,7 +653,7 @@ fn borg_perma_aux_berserk_score(st: &BorgState) -> Option<(i32, ())> {
     let cost = borg_get_spell_power(st, BERSERK_STRENGTH);
 
     /* If its cheap, go ahead */
-    if too_costly(st, cost) {
+    if too_costly(&st.borg, cost) {
         return None;
     }
 
@@ -723,7 +723,7 @@ fn borg_perma_aux_see_inv_score(st: &BorgState) -> Option<(i32, (i32, ))> {
     let fail_allowed = 25;
 
     /* no need */
-    if blind_or_confused(st) || st.borg.tr(BI_SINV) != 0 || st.borg.see_inv != 0 {
+    if blind_or_confused(&st.borg) || st.borg.tr(BI_SINV) != 0 || st.borg.see_inv != 0 {
         return None;
     }
 
@@ -866,7 +866,7 @@ mod tests {
         let mut st = BorgState::default();
         st.borg.trait_ = vec![0; BI_MAX as usize];
         st.borg.trait_[BI_CLEVEL as usize] = 35;
-        st.borg.no_rest_prep = level_times_1000(&st);
+        st.borg.no_rest_prep = level_times_1000(&st.borg);
         assert_eq!(st.borg.no_rest_prep, 35_000);
         assert!(st.borg.no_rest_prep > 0);
     }

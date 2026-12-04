@@ -597,7 +597,7 @@ pub fn borg_notice_weapon_swap(st: &BorgState, kit: &mut Kit) {
         }
 
         /* borg option to not use swaps (again, except diggers) */
-        if !crate::borg_trait::borg_uses_swaps_as(st, &kit.me()) && !digging {
+        if !crate::borg_trait::borg_uses_swaps_as(&st.core, &kit.me()) && !digging {
             return;
         }
         let item = kit.items[i as usize];
@@ -707,7 +707,7 @@ pub fn borg_notice_armour_swap(st: &BorgState, kit: &mut Kit) {
     kit.trait_swap.armour_swap_value = -1;
 
     /* borg option to not use them */
-    if !crate::borg_trait::borg_uses_swaps_as(st, &kit.me()) {
+    if !crate::borg_trait::borg_uses_swaps_as(&st.core, &kit.me()) {
         return;
     }
 

@@ -233,8 +233,8 @@ impl Default for KillState {
 // Small helpers
 
 /// `borg_timer(t)`: game turns since `t`.
-fn borg_timer(st: &BorgState, t: BorgTime) -> i32 {
-    st.borg.time.now.wrapping_sub(t)
+fn borg_timer(borg: &crate::borg::Borg, t: BorgTime) -> i32 {
+    borg.time.now.wrapping_sub(t)
 }
 
 /// `rf_has(r_info[r_idx].flags, flag)`
@@ -249,9 +249,9 @@ fn rsf_has(r_idx: impl Into<u32>, flag: u32) -> bool {
 }
 
 /// `borg_note(...)` from byte pieces (race names are raw bytes).
-fn note(st: &BorgState, parts: &[&[u8]]) {
+fn note(log: &crate::borg_io::NoteLog, parts: &[&[u8]]) {
     let msg: Vec<u8> = parts.concat();
-    borg_note_bytes(&st.log, &msg);
+    borg_note_bytes(&log, &msg);
 }
 
 /// `prefix(s, t)` (z-util.c)
@@ -529,7 +529,7 @@ pub fn borg_delete_kill(st: &mut BorgState, i: i32) {
 
     // Note
     note(
-        st,
+        &st.log,
         &[
             b"# Forgetting a monster '",
             race_name(kill.r_idx),
@@ -573,7 +573,7 @@ pub fn borg_sleep_kill(st: &mut BorgState, i: i32) {
 
     // Note
     note(
-        st,
+        &st.log,
         &[
             b"# Noting sleep on a monster '",
             race_name(kill.r_idx),
@@ -697,7 +697,7 @@ pub fn borg_follow_kill(st: &mut BorgState, i: i32, rng: &mut dyn crate::rng::Dr
 
     // Note
     note(
-        st,
+        &st.log,
         &[
             b"# There was a monster '",
             race_name(kill.r_idx),
@@ -823,7 +823,7 @@ pub fn borg_follow_kill(st: &mut BorgState, i: i32, rng: &mut dyn crate::rng::Dr
 
     // Note
     note(
-        st,
+        &st.log,
         &[
             b"# Following a monster '",
             race_name(kill.r_idx),
@@ -863,7 +863,7 @@ fn borg_new_kill(st: &mut BorgState, r_idx: u32, y: i32, x: i32, rng: &mut dyn c
     // Steal an old monster
     if n < 0 {
         // Note
-        note(st, &[b"# Too many monsters"]);
+        note(&st.log, &[b"# Too many monsters"]);
 
         // The tracking scans visit active slots 1..nxt.
         n = rng.randint0((st.kills.nxt - 1) as u32) + 1;
@@ -921,7 +921,7 @@ fn borg_new_kill(st: &mut BorgState, r_idx: u32, y: i32, x: i32, rng: &mut dyn c
 
     // Note
     note(
-        st,
+        &st.log,
         &[
             b"# Creating a monster '",
             race_name(kill.r_idx),
@@ -939,7 +939,7 @@ fn borg_new_kill(st: &mut BorgState, r_idx: u32, y: i32, x: i32, rng: &mut dyn c
     // Remove Regional Fear which may have been induced from a non-LOS
     // monster. We assume this newly created monster is the one which
     // induced our Regional Fear.
-    if borg_timer(st, st.borg.need_see_invis) > 45 {
+    if borg_timer(&st.borg, st.borg.need_see_invis) > 45 {
         let y0 = st.borg.c.y / 11;
         let x0 = st.borg.c.x / 11;
 
@@ -964,7 +964,7 @@ fn borg_new_kill(st: &mut BorgState, r_idx: u32, y: i32, x: i32, rng: &mut dyn c
             st.danger.fear_region[ry as usize][rx as usize] = 0;
         }
         note(
-            st,
+            &st.log,
             &[
                 format!("# Removing Regional Fear ({},{}) because of a LOS ", y, x).as_bytes(),
                 race_name(kill.r_idx),
@@ -1138,7 +1138,7 @@ pub fn observe_kill_move(
 
             // Note
             note(
-                st,
+                &st.log,
                 &[
                     b"# Flickering monster '",
                     crate::knowledge::race_name(r_idx as usize),
@@ -1148,7 +1148,7 @@ pub fn observe_kill_move(
 
             // Note
             note(
-                st,
+                &st.log,
                 &[
                     b"# Converting a monster '",
                     race_name(kill.r_idx),
@@ -1190,7 +1190,7 @@ pub fn observe_kill_move(
 
             // Note
             note(
-                st,
+                &st.log,
                 &[
                     b"# Tracking a monster '",
                     race_name(r_now),
@@ -1374,9 +1374,9 @@ pub fn borg_locate_kill(st: &mut BorgState, who: &[u8], mut c: loc, r: i32, rng:
     // Handle invisible monsters
     if strnieq(who, b"Something", 9) || strnieq(who, b"It", 3) {
         // Note
-        note(st, &[b"# Invisible monster nearby."]);
+        note(&st.log, &[b"# Invisible monster nearby."]);
         // if I can, cast detect inviso--time stamp it
-        if borg_timer(st, st.borg.need_see_invis) > 50 {
+        if borg_timer(&st.borg, st.borg.need_see_invis) > 50 {
             st.borg.need_see_invis = st.borg.time.now;
         }
 
@@ -1387,7 +1387,7 @@ pub fn borg_locate_kill(st: &mut BorgState, who: &[u8], mut c: loc, r: i32, rng:
     // Handle offsreen monsters
     if suffix(who, b" (offscreen)") {
         // Note
-        note(st, &[b"# Offscreen monster nearby"]);
+        note(&st.log, &[b"# Offscreen monster nearby"]);
 
         // Shift the panel
         st.borg.need_shift_panel = true;
@@ -1405,7 +1405,7 @@ pub fn borg_locate_kill(st: &mut BorgState, who: &[u8], mut c: loc, r: i32, rng:
     // Note
     if st.cfg(BORG_VERBOSE) != 0 {
         note(
-            st,
+            &st.log,
             &[
                 b"# There is a monster '",
                 race_name(r_idx as i32),
@@ -1422,7 +1422,7 @@ pub fn borg_locate_kill(st: &mut BorgState, who: &[u8], mut c: loc, r: i32, rng:
     // Handle trappers and lurkers and mimics
     if rf_has(r_idx, RF_CHAR_CLEAR) {
         // Note
-        note(st, &[b"# Bizarre monster nearby"]);
+        note(&st.log, &[b"# Bizarre monster nearby"]);
     }
 
     let attr_free = rf_has(r_idx, RF_ATTR_MULTI) || rf_has(r_idx, RF_ATTR_CLEAR);
@@ -1479,7 +1479,7 @@ pub fn borg_locate_kill(st: &mut BorgState, who: &[u8], mut c: loc, r: i32, rng:
 
         // Note
         note(
-            st,
+            &st.log,
             &[
                 b"# Converting an object '",
                 crate::knowledge::kind_name(take.kidx as usize),
@@ -1584,7 +1584,7 @@ pub fn borg_locate_kill(st: &mut BorgState, who: &[u8], mut c: loc, r: i32, rng:
 
         // Note
         note(
-            st,
+            &st.log,
             &[
                 b"# Converting a monster '",
                 race_name(kill.r_idx),
@@ -1709,7 +1709,7 @@ pub fn borg_locate_kill(st: &mut BorgState, who: &[u8], mut c: loc, r: i32, rng:
         // Note
         if st.cfg(BORG_VERBOSE) != 0 {
             note(
-                st,
+                &st.log,
                 &[
                     b"# Matched a monster '",
                     race_name(kill.r_idx),
@@ -1732,7 +1732,7 @@ pub fn borg_locate_kill(st: &mut BorgState, who: &[u8], mut c: loc, r: i32, rng:
     // Note
     if st.cfg(BORG_VERBOSE) != 0 {
         note(
-            st,
+            &st.log,
             &[
                 b"# Unable to locate monster '",
                 race_name(r_idx as i32),
@@ -1768,8 +1768,8 @@ pub fn borg_count_death(st: &mut BorgState, i: i32) {
 }
 
 /// Is the grid a wall for the "in a hall" counts (glyph or MAGMA..PERM)?
-fn hall_wall(st: &BorgState, x: i32, y: i32) -> bool {
-    let ag = st.cave.grid(x, y);
+fn hall_wall(cave: &crate::borg_cave::CaveState, x: i32, y: i32) -> bool {
+    let ag = cave.grid(x, y);
     let f = u32::from(ag.feat);
     ag.glyph || (FEAT_MAGMA..=FEAT_PERM).contains(&f)
 }
@@ -1826,7 +1826,7 @@ pub fn borg_flow_kill(st: &mut BorgState, viewable: bool, nearness: i32, rng: &m
             let y = hall_y + st.borg.c.y;
 
             // track walls
-            if hall_wall(st, x, y) {
+            if hall_wall(&st.cave, x, y) {
                 hall_walls += 1;
             }
 
@@ -1963,7 +1963,7 @@ pub fn borg_flow_kill(st: &mut BorgState, viewable: bool, nearness: i32, rng: &m
                     }
 
                     // track walls
-                    if hall_wall(st, hall_x + x, hall_y + y) {
+                    if hall_wall(&st.cave, hall_x + x, hall_y + y) {
                         hall_walls += 1;
                     }
                     if cfg!(feature = "vanilla-angband") && hall_walls < 4 {
@@ -2553,7 +2553,7 @@ pub fn borg_flow_kill_direct(st: &mut BorgState, twitchy: bool, rng: &mut dyn cr
     }
 
     // Only when sitting for too long or twitchy
-    if !twitchy && borg_timer(st, st.borg.time.level) < 3000 && st.borg.times_twitch < 5 {
+    if !twitchy && borg_timer(&st.borg, st.borg.time.level) < 3000 && st.borg.times_twitch < 5 {
         return false;
     }
 
@@ -3035,10 +3035,10 @@ pub fn borg_shoot_scoot_safe(st: &BorgState, emergency: i32, turns: i32, b_p: i3
 
     // Too much danger: in an emergency try with extra danger allowed
     if n > emergency {
-        note(st, &[format!("# No Shoot'N'Scoot. scary squares: {}/100", n).as_bytes()]);
+        note(&st.log, &[format!("# No Shoot'N'Scoot. scary squares: {}/100", n).as_bytes()]);
         return false;
     } else {
-        note(st, &[format!("# Safe to Shoot'N'Scoot. scary squares: {}/100", n).as_bytes()]);
+        note(&st.log, &[format!("# Safe to Shoot'N'Scoot. scary squares: {}/100", n).as_bytes()]);
     }
 
     // Okay
