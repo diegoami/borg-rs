@@ -1330,11 +1330,26 @@ mod engine_free_tests {
     #[test]
     fn the_last_two_cure_critical_potions_are_kept() {
         // Fewer than two: kept; two or more: one is drunk, and the turn
-        // recorded (the clock reads 1000).
-        assert_eq!(quaff_crit(1, 0, 1, false), (false, vec![], 0));
-        assert_eq!(quaff_crit(2, 0, 1, false), (true, vec![Command::Quaff(Slot(0))], 1000));
+        // recorded (the clock reads 1000). Seed 3 draws 77 (78), which
+        // passes the vanilla rule's ration (a first quaff is 1000 turns
+        // after turn 0).
+        assert_eq!(quaff_crit(1, 0, 3, false), (false, vec![], 0));
+        assert_eq!(quaff_crit(2, 0, 3, false), (true, vec![Command::Quaff(Slot(0))], 1000));
         // unless the check is waived
         assert_eq!(quaff_crit(1, 0, 1, true), (true, vec![Command::Quaff(Slot(0))], 1000));
+    }
+
+    #[test]
+    fn the_vanilla_rule_rations_after_more_than_four_turns() {
+        if !cfg!(feature = "vanilla-angband") {
+            return; // the donor rations one to four turns after
+        }
+        // Five turns after: drunk only if `randint0(100) + 1` is 75 or
+        // more (seed 1: 26, refused; seed 3: 78, drunk).
+        assert_eq!(quaff_crit(5, 5, 1, false), (false, vec![], 995));
+        assert_eq!(quaff_crit(5, 5, 3, false), (true, vec![Command::Quaff(Slot(0))], 1000));
+        // Two turns after: no ration, drunk whatever the draw.
+        assert_eq!(quaff_crit(5, 2, 1, false), (true, vec![Command::Quaff(Slot(0))], 1000));
     }
 
     #[test]
