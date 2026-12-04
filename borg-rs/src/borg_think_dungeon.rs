@@ -2020,7 +2020,7 @@ mod engine_free_tests {
         // (In the build of upstream's own Borg, `vanilla-angband`, the
         // search finds no grid and the Borg twitches: south-west.)
         let step = if cfg!(feature = "vanilla-angband") { 1 } else { 6 };
-        assert_eq!(cmds, vec![crate::borg_execute::Command::Move(step)]);
+        assert_eq!(cmds, vec![crate::borg_execute::Command::Move(crate::borg_types::Dir(step))]);
         // It paused once for viewing (the delay factors are 0) and did not
         // redraw.
         assert_eq!(screen, Recorded { delays: vec![0], redraws: 0 });
@@ -2057,7 +2057,7 @@ mod engine_free_tests {
         let (name, cmds) = test_acting(&mut st, 1);
         // (vanilla-angband: the search finds no grid; the Borg twitches)
         let expected = if cfg!(feature = "vanilla-angband") { ("twitchy", 1) } else { ("spastic", 6) };
-        assert_eq!((name, cmds), (Some(expected.0), vec![Command::Move(expected.1)]));
+        assert_eq!((name, cmds), (Some(expected.0), vec![Command::Move(crate::borg_types::Dir(expected.1))]));
     }
 
     #[test]
@@ -2067,7 +2067,7 @@ mod engine_free_tests {
         // Grip's danger (8) is far below the Borg's avoidance (its 100
         // hit points): it hits Grip, to the east.
         let (name, cmds) = test_acting(&mut st, 1);
-        assert_eq!((name, cmds), (Some("attack"), vec![Command::Alter(6)]));
+        assert_eq!((name, cmds), (Some("attack"), vec![Command::Alter(crate::borg_types::Dir(6))]));
     }
 
     #[test]
@@ -2077,7 +2077,7 @@ mod engine_free_tests {
         // Its paralysing gaze (danger 200) is above the avoidance: caution,
         // before the attack, backs away out of its reach.
         let (name, cmds) = test_acting(&mut st, 1);
-        assert_eq!((name, cmds), (Some("caution"), vec![Command::Move(7)]));
+        assert_eq!((name, cmds), (Some("caution"), vec![Command::Move(crate::borg_types::Dir(7))]));
     }
 
     #[test]
@@ -2088,6 +2088,6 @@ mod engine_free_tests {
         // searches the room's walls, as in the empty room.
         let (name, cmds) = test_acting(&mut st, 1);
         let expected = if cfg!(feature = "vanilla-angband") { ("twitchy", 9) } else { ("spastic", 6) };
-        assert_eq!((name, cmds), (Some(expected.0), vec![Command::Move(expected.1)]));
+        assert_eq!((name, cmds), (Some(expected.0), vec![Command::Move(crate::borg_types::Dir(expected.1))]));
     }
 }

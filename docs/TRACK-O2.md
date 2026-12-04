@@ -44,6 +44,11 @@ Track O's measures and `harness/track-o/baseline.json`, starting from the values
 at the donor. O12 adds `fn_ref_state` to the ratcheted measures, and O13 adds a
 measure of bare integers used for slots, directions and indices.
 
+| Measure | Exact definition | Value when added |
+| --- | --- | --- |
+| `fn_ref_state` (O12) | A function item with a body whose signature contains `&BorgState` and not `&mut BorgState`. | 479 |
+| `raw_ints` (O13) | A parameter, field or binding named `slot`, `*_slot`, `item`, `*_item`, `dir`, `*_dir`, `direction`, `book`, or as an item or monster index (`i_idx`, `item_idx`, `k_idx`, `kidx`, `m_idx`, `midx`, `r_idx`, `ridx`, `kill_idx`, `summoner_idx`, `stair_idx`, `t_idx`, `take_idx`), typed as a bare integer (`i8` to `u128`, `isize`, `usize`). `engine.rs` is excluded: it names the engine's own integers. The Borg's types are in `borg-rs/src/borg_types.rs`. | 88 |
+
 ## Steps
 
 | Step | Change | Exit criteria |

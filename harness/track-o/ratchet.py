@@ -253,6 +253,11 @@ GOAL_WRITE = re.compile(
     r"\bgoal\s*\.\s*\w+(?:\s*\.\s*\w+|\s*\[[^\]\n]*\])*\s*(?:<<|>>|[-+*/%&|^])?=(?![=>])"
     r"|&\s*mut\s+[\w.\[\]]*\bgoal\b"
 )
+RAW_INT = re.compile(
+    r"(?<![\w.:])(?:slot|\w+_slot|item|\w+_item|dir|\w+_dir|direction|book"
+    r"|i_idx|item_idx|k_idx|kidx|m_idx|midx|r_idx|ridx|kill_idx|summoner_idx|stair_idx|t_idx|take_idx)"
+    r"\s*:\s*(?:i8|i16|i32|i64|i128|isize|u8|u16|u32|u64|u128|usize)\b(?!\s*::)"
+)
 MUT_STATE = re.compile(r"&\s*(?:'\w+\s+)?mut\s+(?:[\w]+::)*BorgState\b")
 REF_STATE = re.compile(r"&\s*(?:'\w+\s+)?(?:[\w]+::)*BorgState\b")
 
@@ -292,6 +297,11 @@ MEASURES = {
     # that loses `&mut BorgState` goes to the views it reads, not to
     # `&BorgState`.
     "fn_ref_state": (fn_signatures(re.compile(r"&\s*(?:'\w+\s+)?(?:[\w]+::)*BorgState\b(?<!mut BorgState)")), ()),
+    # O13: a parameter, field or binding named as a slot of the item list, a
+    # direction, or an item or monster index, typed as a bare integer. The
+    # Borg's own types (borg_types.rs: Slot, Dir, ...) do not count; the
+    # engine boundary (engine.rs) names the engine's integers.
+    "raw_ints": (regex(RAW_INT.pattern), ("engine.rs",)),
 }
 INFORMATION = {
 }
@@ -358,9 +368,14 @@ def rule_matches(pattern, fn):
     return fnmatchcase(fn.name, pattern)
 
 
-def load_baseline(path):
+def load_baseline(path, older=False):
+    """Read a baseline. An older baseline (`--against`) may lack a measure
+    added since: the measure is new, and its first value is the one this
+    change records."""
     data = json.loads(Path(path).read_text())
     for name in MEASURES:
+        if older and name not in data["measures"]:
+            continue
         if not isinstance(data["measures"].get(name), int):
             raise ValueError(f"{path}: missing measure {name}")
     for name, rules in data.get("exceptions", {}).items():
@@ -414,9 +429,11 @@ def main(argv=None):
             print(f"exception {name}: {rule['file']}::{rule['fn']} - {rule['reason']}")
     problems, lowered = compare(counts, baseline)
     if args.against:
-        older = load_baseline(args.against)
+        older = load_baseline(args.against, older=True)
         for name in MEASURES:
-            if baseline["measures"][name] > older["measures"][name]:
+            if name not in older["measures"]:
+                print(f"ratchet: {name} is a new measure (baseline {baseline['measures'][name]})")
+            elif baseline["measures"][name] > older["measures"][name]:
                 problems.append(f"baseline {name} rose from {older['measures'][name]} "
                                 f"to {baseline['measures'][name]}")
     if args.update and not problems:

@@ -14,6 +14,7 @@
 //!    and not for profit purposes provided that this copyright and statement
 //!    are included in all such copies.  Other copyrights may also apply.
 
+use crate::borg_types::{Dir, Slot};
 use crate::borg::BorgTime;
 use crate::borg_cave::{AUTO_MAX_X, AUTO_MAX_Y};
 use crate::borg_cave_light::BORG_LIGHT;
@@ -522,7 +523,7 @@ fn borg_refuel_lantern(st: &mut BorgState) -> bool {
     borg_note_bytes(&st.log, &note);
 
     /* Perform the action */
-    borg_execute(&st.cmds, Command::Refuel(i));
+    borg_execute(&st.cmds, Command::Refuel(Slot(i)));
 
     /* Clear "shop" goals */
     st.borg.goal.choose_item(-1);
@@ -580,7 +581,7 @@ pub fn borg_maintain_light(st: &mut BorgState) -> BorgNeed {
         if i < 0 {
             BorgNeed::UnmetNeed
         } else {
-            borg_execute(&st.cmds, Command::Wear(i));
+            borg_execute(&st.cmds, Command::Wear(Slot(i)));
             BorgNeed::MetNeed
         }
     }
@@ -637,7 +638,7 @@ pub fn borg_light_beam(st: &mut BorgState) -> bool {
         || borg_aim_wand(st, st.item_val.sv_wand_light)
     {
         /* apply the direction */
-        borg_execute(&st.cmds, Command::Direction(dir));
+        borg_execute(&st.cmds, Command::Direction(Dir(dir)));
         borg_note(&st.log, "# Illuminating this hallway");
         return true;
     }

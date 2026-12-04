@@ -14,6 +14,7 @@
 //!    and not for profit purposes provided that this copyright and statement
 //!    are included in all such copies.  Other copyrights may also apply.
 
+use crate::borg_types::Slot;
 use crate::borg_danger::Me;
 use crate::borg_execute::{borg_execute, Command};
 use crate::borg_item::{inven_wield, quiver_end};
@@ -71,9 +72,9 @@ pub fn borg_object_fully_id(st: &BorgState) -> bool {
 
             if i >= inven_wield() {
                 // C names quiver items by an equipment letter here too.
-                borg_execute(&st.cmds, Command::ChooseEquip { slot: i, switch: true });
+                borg_execute(&st.cmds, Command::ChooseEquip { slot: Slot(i), switch: true });
             } else {
-                borg_execute(&st.cmds, Command::ChoosePack(i));
+                borg_execute(&st.cmds, Command::ChoosePack(Slot(i)));
             }
             let mut text = Vec::new();
 

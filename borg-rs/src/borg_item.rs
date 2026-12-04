@@ -14,6 +14,7 @@
 //!    and not for profit purposes provided that this copyright and statement
 //!    are included in all such copies.  Other copyrights may also apply.
 
+use crate::borg_types::Slot;
 use crate::borg_danger::Me;
 use crate::borg_execute::{borg_execute, Command};
 use crate::borg_headers::borg_item_h::borg_item;
@@ -240,17 +241,17 @@ pub fn borg_deinscribe(st: &BorgState, i: i32) {
     borg_execute(&st.cmds, Command::Uninscribe);
 
     if i < inven_wield() {
-        borg_execute(&st.cmds, Command::ChoosePack(i));
+        borg_execute(&st.cmds, Command::ChoosePack(Slot(i)));
     } else if i < inven_feet() {
         // The prompt opens on the pack when a pack item is inscribed.
         let switch = (0..inven_wield())
             .any(|j| st.items.items[j as usize].iqty != 0 && note_starts_with_brace(&st.items, &st.store, j));
-        borg_execute(&st.cmds, Command::ChooseEquip { slot: i, switch });
+        borg_execute(&st.cmds, Command::ChooseEquip { slot: Slot(i), switch });
     } else {
         // C sends the feet slot down this quiver branch too (donor kept).
         let switch = (0..=inven_feet())
             .any(|j| st.items.items[j as usize].iqty != 0 && note_starts_with_brace(&st.items, &st.store, j));
-        borg_execute(&st.cmds, Command::ChooseQuiver { slot: i, switch });
+        borg_execute(&st.cmds, Command::ChooseQuiver { slot: Slot(i), switch });
     }
     borg_execute(&st.cmds, Command::Yes);
     borg_execute(&st.cmds, Command::Yes);

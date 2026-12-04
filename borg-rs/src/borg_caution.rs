@@ -15,6 +15,7 @@
 //!    and not for profit purposes provided that this copyright and statement
 //!    are included in all such copies.  Other copyrights may also apply.
 
+use crate::borg_types::Dir;
 use crate::borg::BorgTime;
 use crate::borg_cave_util::{borg_cave_floor_bold, borg_cave_floor_grid};
 use crate::borg_danger::borg_danger;
@@ -958,7 +959,7 @@ fn retreat(st: &mut BorgState, pos_danger: i32, borg_surround: bool) -> bool {
             let d = crate::borg_flow_misc::borg_goto_dir(&st.cave, &st.game, y1, x1, y2, x2);
 
             // Verify direction
-            if d == 0 || d == 5 {
+            if d == Dir(0) || d == Dir(5) {
                 break;
             }
 
@@ -966,8 +967,8 @@ fn retreat(st: &mut BorgState, pos_danger: i32, borg_surround: bool) -> bool {
             r += 1;
 
             // Simulate the step
-            y1 += i32::from(crate::knowledge::ddy(d as usize));
-            x1 += i32::from(crate::knowledge::ddx(d as usize));
+            y1 += d.dy();
+            x1 += d.dx();
 
             // Lets make one more check that we are not bouncing
             if bouncing(&st.borg, &st.flow, y1, x1) {
@@ -1071,8 +1072,8 @@ fn retreat(st: &mut BorgState, pos_danger: i32, borg_surround: bool) -> bool {
         let b_d = crate::borg_flow_misc::borg_goto_dir(&st.cave, &st.game, st.borg.c.y, st.borg.c.x, b_y, b_x);
 
         // Set goal
-        st.borg.goal.aim_x(st.borg.c.x + i32::from(crate::knowledge::ddx(b_d as usize)));
-        st.borg.goal.aim_y(st.borg.c.y + i32::from(crate::knowledge::ddy(b_d as usize)));
+        st.borg.goal.aim_x(st.borg.c.x + b_d.dx());
+        st.borg.goal.aim_y(st.borg.c.y + b_d.dy());
 
         // Note
         let note = format!(
@@ -1264,7 +1265,7 @@ fn back_away(st: &mut BorgState, pos_danger: i32, borg_surround: bool) -> bool {
         borg_note(&st.log, &note);
 
         // Back away from danger
-        borg_execute(&st.cmds, Command::Move(i32::from(crate::knowledge::ddd(bi))));
+        borg_execute(&st.cmds, Command::Move(Dir(i32::from(crate::knowledge::ddd(bi)))));
 
         // Reset my Movement and Flow Goals
         st.borg.goal.forget();
@@ -2128,7 +2129,7 @@ mod engine_free_tests {
         use crate::test_tables::FLOATING_EYE as E;
         for chp in [full(), 30] {
             let (acted, cmds, notes) = test_caution(chp, &[(E, 51, 30, 11, true)]);
-            assert_eq!((acted, cmds), (true, vec![Command::Move(7)]));
+            assert_eq!((acted, cmds), (true, vec![Command::Move(crate::borg_types::Dir(7))]));
             assert_eq!(notes.last().map(String::as_str), Some("# Backing up to 49,29 (200 > 0)"));
         }
     }

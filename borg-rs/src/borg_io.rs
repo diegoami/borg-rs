@@ -381,8 +381,8 @@ pub fn borg_flush(st: &mut BorgState) {
 }
 
 /// Remember a direction in case the game asks (`borg_queue_direction`).
-pub fn borg_queue_direction(st: &mut BorgState, k: keycode_t) {
-    st.io.queued_direction = k;
+pub fn borg_queue_direction(st: &mut BorgState, dir: crate::borg_types::Dir) {
+    st.io.queued_direction = dir.key();
     st.io.confirm_target = true;
 }
 

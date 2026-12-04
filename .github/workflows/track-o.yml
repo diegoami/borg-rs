@@ -34,12 +34,24 @@ jobs:
         run: python3 harness/track-o/modules.py --check
       - name: The engine-free tests' game tables are the engine's (O9)
         run: python3 harness/track-o/test_tables.py --check
-      - name: The baseline may not rise above feature/track-o's
+      - name: The baseline may not rise above its integration branch's
+        env:
+          BASE_REF: ${{ github.base_ref }}
+          REF_NAME: ${{ github.ref_name }}
         run: |
-          git show "origin/feature/track-o:harness/track-o/baseline.json" > "$RUNNER_TEMP/base-baseline.json" 2>/dev/null || {
-            echo "feature/track-o has no baseline yet"; exit 0; }
+          # The pull request's base; on a push, the track's integration branch
+          # (Track O2's branches compare with feature/track-o2).
+          base="$BASE_REF"
+          if [ -z "$base" ]; then
+            case "$REF_NAME" in
+              feature/track-o2|task/track-o2-*) base=feature/track-o2 ;;
+              *) base=feature/track-o ;;
+            esac
+          fi
+          git show "origin/$base:harness/track-o/baseline.json" > "$RUNNER_TEMP/base-baseline.json" 2>/dev/null || {
+            echo "$base has no baseline yet"; exit 0; }
           python3 harness/track-o/ratchet.py --against "$RUNNER_TEMP/base-baseline.json"
-          git diff "origin/feature/track-o" -- harness/track-o/baseline.json
+          git diff "origin/$base" -- harness/track-o/baseline.json
 
   engine-free-tests:
     runs-on: ubuntu-24.04

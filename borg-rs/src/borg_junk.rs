@@ -23,6 +23,7 @@
 //! swap slots (`weapon_swap`, `armour_swap`) are re-read at each use:
 //! `borg_notice(true)` recomputes them.
 
+use crate::borg_types::Slot;
 use crate::borg_danger::borg_danger_as;
 use crate::borg_inventory::borg_first_empty_inventory_slot_as;
 use crate::borg_item_id::borg_item_note_needs_id_as;
@@ -609,13 +610,13 @@ pub fn borg_drop_junk(st: &mut BorgState) -> bool {
         /* inscribe "borg ignore". The borg crushes all items */
         /* on the floor that are inscribed this way */
         borg_execute(&st.cmds, Command::Inscribe);
-        borg_execute(&st.cmds, Command::ChoosePack(b_i));
+        borg_execute(&st.cmds, Command::ChoosePack(Slot(b_i)));
         borg_execute(&st.cmds, Command::Inscription(b"borg ignore".to_vec()));
         borg_execute(&st.cmds, Command::Accept);
 
         /* drop it then ignore it */
         borg_execute(&st.cmds, Command::Drop);
-        borg_execute(&st.cmds, Command::ChoosePack(b_i));
+        borg_execute(&st.cmds, Command::ChoosePack(Slot(b_i)));
 
         if st.items.items[b_i as usize].iqty > 1 {
             borg_execute(&st.cmds, Command::Quantity(1));
@@ -1028,13 +1029,13 @@ pub fn borg_drop_hole(st: &mut BorgState, desperate: bool) -> bool {
         /* inscribe "borg ignore". The borg crushes all items */
         /* on the floor that are inscribed this way */
         borg_execute(&st.cmds, Command::Inscribe);
-        borg_execute(&st.cmds, Command::ChoosePack(b_i));
+        borg_execute(&st.cmds, Command::ChoosePack(Slot(b_i)));
         borg_execute(&st.cmds, Command::Inscription(b"borg ignore".to_vec()));
         borg_execute(&st.cmds, Command::Accept);
 
         /* drop it */
         borg_execute(&st.cmds, Command::Drop);
-        borg_execute(&st.cmds, Command::ChoosePack(b_i));
+        borg_execute(&st.cmds, Command::ChoosePack(Slot(b_i)));
         if st.items.items[b_i as usize].iqty > 1 {
             borg_execute(&st.cmds, Command::QuantityAll);
         }
@@ -1227,13 +1228,13 @@ pub fn borg_drop_slow(st: &mut BorgState) -> bool {
         /* inscribe "borg ignore". The borg crushes all items */
         /* on the floor that are inscribed this way */
         borg_execute(&st.cmds, Command::Inscribe);
-        borg_execute(&st.cmds, Command::ChooseItem(b_i));
+        borg_execute(&st.cmds, Command::ChooseItem(Slot(b_i)));
         borg_execute(&st.cmds, Command::Inscription(b"borg ignore".to_vec()));
         borg_execute(&st.cmds, Command::Accept);
 
         /* Drop one item */
         borg_execute(&st.cmds, Command::Drop);
-        borg_execute(&st.cmds, Command::ChooseItem(b_i));
+        borg_execute(&st.cmds, Command::ChooseItem(Slot(b_i)));
         if st.items.items[b_i as usize].iqty > 1 {
             borg_execute(&st.cmds, Command::Quantity(1));
         }
@@ -1323,13 +1324,13 @@ pub fn borg_dump_quiver(st: &mut BorgState) -> bool {
 
         /* inscribe it */
         borg_execute(&st.cmds, Command::Inscribe);
-        borg_execute(&st.cmds, Command::ChooseQuiver { slot: b_i, switch: true });
+        borg_execute(&st.cmds, Command::ChooseQuiver { slot: Slot(b_i), switch: true });
         borg_execute(&st.cmds, Command::Inscription(b"borg ignore".to_vec()));
         borg_execute(&st.cmds, Command::Accept);
 
         /* Drop it */
         borg_execute(&st.cmds, Command::Drop);
-        borg_execute(&st.cmds, Command::ChooseQuiver { slot: b_i, switch: true });
+        borg_execute(&st.cmds, Command::ChooseQuiver { slot: Slot(b_i), switch: true });
         if st.items.items[b_i as usize].iqty > 1 {
             borg_execute(&st.cmds, Command::QuantityAll);
         }
@@ -1462,7 +1463,7 @@ pub fn borg_remove_stuff(st: &mut BorgState) -> bool {
         );
 
         /* Wear it */
-        borg_execute(&st.cmds, Command::TakeOff(b_i));
+        borg_execute(&st.cmds, Command::TakeOff(Slot(b_i)));
 
         /* Did something */
         antibounce(st);

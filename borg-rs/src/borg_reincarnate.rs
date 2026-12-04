@@ -14,6 +14,7 @@
 //!    and not for profit purposes provided that this copyright and statement
 //!    are included in all such copies.  Other copyrights may also apply.
 
+use crate::borg_types::MenuEntry;
 use crate::borg_execute::{borg_execute, Command};
 use crate::borg_io::borg_note;
 use crate::borg_headers::borg_h::{BORG_RESPAWN_CLASS, BORG_RESPAWN_RACE};
@@ -97,13 +98,13 @@ pub fn borg_reincarnate_start(st: &mut BorgState) {
 
     // pick race
     if race != st.game.race().ridx {
-        borg_execute(&st.cmds, Command::ChooseMenu(race as i32));
+        borg_execute(&st.cmds, Command::ChooseMenu(MenuEntry(race as i32)));
     }
     borg_execute(&st.cmds, Command::Accept);
 
     // pick class
     if class != st.game.class().cidx {
-        borg_execute(&st.cmds, Command::ChooseMenu(class as i32));
+        borg_execute(&st.cmds, Command::ChooseMenu(MenuEntry(class as i32)));
     }
     borg_execute(&st.cmds, Command::Accept);
 

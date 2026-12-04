@@ -21,6 +21,7 @@
 //! (struct copies: a copied item's `note` keeps pointing into the
 //! original's `desc`, as with `memcpy`).
 
+use crate::borg_types::Slot;
 use crate::borg_danger::Me;
 use crate::borg_buy_strategy::{reserve410_unmet_as, retain_reserve410_item_as};
 use crate::borg_home_power::borg_power_home_as;
@@ -1170,7 +1171,7 @@ fn sell_selected(st: &mut BorgState, one: bool) -> bool {
         borg_execute(&st.cmds, Command::Sell);
 
         // Sell the desired item
-        borg_execute(&st.cmds, Command::ChoosePack(i32::from(st.borg.goal.item)));
+        borg_execute(&st.cmds, Command::ChoosePack(Slot(i32::from(st.borg.goal.item))));
 
         // Sell a single item
         if st.items.items[idx].iqty > 1 || qty >= 2 {

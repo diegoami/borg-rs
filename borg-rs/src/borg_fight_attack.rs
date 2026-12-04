@@ -20,6 +20,7 @@
 //! which scores bolts, beams, balls and "dispels" at every target (and the
 //! grids next to it), or `borg_launch_arc` for arcs and cones.
 
+use crate::borg_types::{Dir, EffectChoice, Slot};
 use crate::borg::BorgTime;
 use crate::borg_cave::{BorgGrid, DUNGEON_HGT, DUNGEON_WID};
 use crate::borg_cave_util::{borg_cave_floor_grid, borg_panel_hgt, borg_panel_wid};
@@ -61,7 +62,6 @@ use crate::headers::list_terrain_h::{
 use crate::headers::list_tvals_h::{
     TV_BOOTS, TV_FLASK, TV_POTION, TV_RING, TV_ROD, TV_WAND,
 };
-use crate::headers::ui_event_h::keycode_t;
 use crate::headers::z_type_h::loc;
 use crate::state::BorgState;
 
@@ -237,11 +237,6 @@ const CLASS_NECROMANCER: i32 = 4;
 const CLASS_PALADIN: i32 = 5;
 const CLASS_ROGUE: i32 = 6;
 const CLASS_RANGER: i32 = 7;
-
-/// A literal key (`borg_keypress('5')` etc.).
-fn key(c: u8) -> keycode_t {
-    keycode_t::from(c)
-}
 
 /// `borg.trait[i]`
 fn tr(borg: &crate::borg::Borg, i: u32) -> i32 {
@@ -648,7 +643,7 @@ fn borg_attack_aux_thrust(st: &mut BorgState) -> i32 {
     let dir = borg_extract_dir(st.borg.c.y, st.borg.c.x, g.y, g.x);
 
     /* Attack the grid */
-    borg_execute(&st.cmds, Command::Alter(dir));
+    borg_execute(&st.cmds, Command::Alter(Dir(dir)));
 
     /* Success */
     b_d
@@ -2315,7 +2310,7 @@ pub fn borg_attack_aux_launch(st: &mut BorgState) -> i32 {
 
     /* Fire */
     /* Use the missile from the quiver */
-    borg_execute(&st.cmds, Command::Fire(b_k));
+    borg_execute(&st.cmds, Command::Fire(Slot(b_k)));
 
     /* Use target */
     borg_execute(&st.cmds, Command::UseTarget);
@@ -2566,7 +2561,7 @@ fn borg_attack_aux_object(st: &mut BorgState) -> i32 {
 
     /* Fire */
     /* Use the object */
-    borg_execute(&st.cmds, Command::Throw(b_k));
+    borg_execute(&st.cmds, Command::Throw(Slot(b_k)));
 
     /* Use target */
     borg_execute(&st.cmds, Command::UseTarget);
@@ -2866,7 +2861,7 @@ fn borg_attack_aux_spell_bolt_reserve(
     }
 
     /* Use target */
-    borg_queue_direction(st, key(b'5'));
+    borg_queue_direction(st, Dir(5));
 
     /* Set our shooting flag */
     st.fight_attack.successful_target = -1;
@@ -3160,7 +3155,7 @@ fn borg_attack_aux_rod_bolt_score(st: &BorgState, sc: &mut FightScratch, sval: i
 /// -1 for none).
 fn select_effect(cmds: &crate::borg_execute::CommandLog, selection: i32) {
     if selection != -1 {
-        borg_execute(&cmds, Command::ChooseEffect(selection));
+        borg_execute(&cmds, Command::ChooseEffect(EffectChoice(selection)));
     }
 }
 
@@ -3275,7 +3270,7 @@ fn borg_attack_aux_bolt_unknown(st: &mut BorgState, dam: i32, typ: i32, rod: boo
     borg_note_bytes(&st.log, &m);
 
     /* Perform the action */
-    borg_execute(&st.cmds, if rod { Command::Zap(b_i) } else { Command::Aim(b_i) });
+    borg_execute(&st.cmds, if rod { Command::Zap(Slot(b_i)) } else { Command::Aim(Slot(b_i)) });
 
     /* Use target */
     borg_execute(&st.cmds, Command::UseTarget);
@@ -3746,7 +3741,7 @@ fn borg_attack_aux_maim_foe(st: &mut BorgState) -> i32 {
     /* (the donor checked the simulation again here; only the second pass
      * gets this far) */
     let _ = borg_spell(st, MAIM_FOE);
-    borg_execute(&st.cmds, Command::Direction(dir));
+    borg_execute(&st.cmds, Command::Direction(Dir(dir)));
 
     b_d
 }
@@ -5033,12 +5028,12 @@ mod engine_free_tests {
         let mut st = warrior_in_a_room();
         add_monster(&mut st, GRIP, 51, 30, 25, true);
         add_monster(&mut st, FLOATING_EYE, 49, 30, 11, true);
-        assert_eq!(test_attack(&mut st), (true, vec![Command::Alter(4)]));
+        assert_eq!(test_attack(&mut st), (true, vec![Command::Alter(crate::borg_types::Dir(4))]));
         // and the other way round, the eye recorded first
         let mut st = warrior_in_a_room();
         add_monster(&mut st, FLOATING_EYE, 51, 30, 11, true);
         add_monster(&mut st, GRIP, 49, 30, 25, true);
-        assert_eq!(test_attack(&mut st), (true, vec![Command::Alter(6)]));
+        assert_eq!(test_attack(&mut st), (true, vec![Command::Alter(crate::borg_types::Dir(6))]));
     }
 
     #[test]

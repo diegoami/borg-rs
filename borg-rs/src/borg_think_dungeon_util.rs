@@ -20,6 +20,7 @@
 //! table). `borg_feeling_stuff` is `st.think_dungeon.feeling_stuff`
 //! (borg_think_dungeon).
 
+use crate::borg_types::Dir;
 use crate::borg_cave::{AUTO_MAX_X, AUTO_MAX_Y};
 use crate::borg::BorgTime;
 use crate::borg_escape::borg_recall;
@@ -172,7 +173,7 @@ pub fn borg_money_scum(st: &mut BorgState, rng: &mut dyn crate::rng::Draw) -> bo
                 y: st.borg.c.y + i32::from(crate::knowledge::ddy(dir as usize)),
             });
             borg_execute(&st.cmds, Command::Escape);
-            borg_execute(&st.cmds, Command::Move(dir));
+            borg_execute(&st.cmds, Command::Move(Dir(dir)));
         }
     }
 

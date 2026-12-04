@@ -15,6 +15,7 @@
 //!    and not for profit purposes provided that this copyright and statement
 //!    are included in all such copies.  Other copyrights may also apply.
 
+use crate::borg_types::{MenuEntry, Slot};
 use crate::borg_trait::Kit;
 use core::ffi::CStr;
 
@@ -695,7 +696,7 @@ pub fn borg_spell(st: &mut BorgState, spell: borg_spells) -> bool {
     borg_note_bytes(&st.log, &note);
 
     // Cast a spell
-    borg_execute(&st.cmds, Command::Cast { book: i, spell: as_.book_offset });
+    borg_execute(&st.cmds, Command::Cast { book: Slot(i), spell: MenuEntry(as_.book_offset) });
 
     // increment the spell counter
     st.magic.magics[spell_num].times += 1;

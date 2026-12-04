@@ -14,7 +14,7 @@ note log `st.log`, a cell on a state path); a write made
 through a local name for a part (`let b = &mut st.borg`) shows as the
 part's mutable borrow.
 
-79 modules.
+80 modules.
 
 ## borg.rs
 
@@ -643,6 +643,13 @@ part's mutable borrow.
 - records: `st.log`
 - lends the state to: `borg_prepared.rs`, `borg_store_sell.rs`
 - game: game view
+
+## borg_types.rs
+
+- owns: nothing
+- writes: nothing
+- reads: nothing
+- game: knowledge table
 
 ## borg_update.rs
 

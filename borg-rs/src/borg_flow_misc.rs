@@ -19,6 +19,7 @@
 //! live in `FlowMiscState`. The flow core is `borg_flow`.
 //! C bugs kept are listed in `docs/c-bugs.md` (section 39).
 
+use crate::borg_types::Dir;
 use crate::borg::BorgTime;
 use crate::borg_cave::{BorgGrid, AUTO_MAX_X, AUTO_MAX_Y};
 use crate::borg_cave_light::AUTO_LIGHT_MAX;
@@ -1141,7 +1142,7 @@ pub fn borg_twitchy(st: &mut BorgState, rng: &mut dyn crate::rng::Draw) -> bool 
     let alter = afraid(st);
 
     /* Send direction */
-    borg_execute(&st.cmds, if alter { Command::Alter(dir) } else { Command::Move(dir) });
+    borg_execute(&st.cmds, if alter { Command::Alter(Dir(dir)) } else { Command::Move(Dir(dir)) });
 
     /* We did something */
     true
@@ -1192,7 +1193,7 @@ pub fn borg_extract_dir(y1: i32, x1: i32, y2: i32, x2: i32) -> i32 {
 /// If no "obvious" path is available, we use "borg_extract_dir()".
 ///
 /// We return "5" if no motion is needed.
-pub fn borg_goto_dir(cave: &crate::borg_cave::CaveState, game: &crate::game_view::LiveGame, y1: i32, x1: i32, y2: i32, x2: i32) -> i32 {
+pub fn borg_goto_dir(cave: &crate::borg_cave::CaveState, game: &crate::game_view::LiveGame, y1: i32, x1: i32, y2: i32, x2: i32) -> Dir {
     let ay = if y2 > y1 { y2 - y1 } else { y1 - y2 };
     let ax = if x2 > x1 { x2 - x1 } else { x1 - x2 };
 
@@ -1210,14 +1211,14 @@ pub fn borg_goto_dir(cave: &crate::borg_cave::CaveState, game: &crate::game_view
 
     /* Adjacent location, use default */
     if ax <= 1 && ay <= 1 {
-        return e;
+        return Dir(e);
     }
 
     /* Try south/north (primary) */
     if ay > ax {
         let d = if y1 < y2 { 2 } else { 8 };
         if open(d) {
-            return d;
+            return Dir(d);
         }
     }
 
@@ -1225,7 +1226,7 @@ pub fn borg_goto_dir(cave: &crate::borg_cave::CaveState, game: &crate::game_view
     if ay < ax {
         let d = if x1 < x2 { 6 } else { 4 };
         if open(d) {
-            return d;
+            return Dir(d);
         }
     }
 
@@ -1234,14 +1235,14 @@ pub fn borg_goto_dir(cave: &crate::borg_cave::CaveState, game: &crate::game_view
 
     /* Check for walls */
     if open(d) {
-        return d;
+        return Dir(d);
     }
 
     /* Try south/north (secondary) */
     if ay <= ax {
         let d = if y1 < y2 { 2 } else { 8 };
         if open(d) {
-            return d;
+            return Dir(d);
         }
     }
 
@@ -1249,7 +1250,7 @@ pub fn borg_goto_dir(cave: &crate::borg_cave::CaveState, game: &crate::game_view
     if ay >= ax {
         let d = if x1 < x2 { 6 } else { 4 };
         if open(d) {
-            return d;
+            return Dir(d);
         }
     }
 
@@ -1258,13 +1259,13 @@ pub fn borg_goto_dir(cave: &crate::borg_cave::CaveState, game: &crate::game_view
         /* Circle to the south */
         let d = if x1 < x2 { 3 } else { 1 };
         if open(d) {
-            return d;
+            return Dir(d);
         }
 
         /* Circle to the north */
         let d = if x1 < x2 { 9 } else { 7 };
         if open(d) {
-            return d;
+            return Dir(d);
         }
     }
 
@@ -1273,18 +1274,18 @@ pub fn borg_goto_dir(cave: &crate::borg_cave::CaveState, game: &crate::game_view
         /* Circle to the east */
         let d = if y1 < y2 { 3 } else { 9 };
         if open(d) {
-            return d;
+            return Dir(d);
         }
 
         /* Circle to the west */
         let d = if y1 < y2 { 1 } else { 7 };
         if open(d) {
-            return d;
+            return Dir(d);
         }
     }
 
     /* Oops */
-    e
+    Dir(e)
 }
 
 /// check to make sure there are no monsters around that should prevent resting
