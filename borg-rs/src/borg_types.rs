@@ -23,6 +23,23 @@ pub struct Slot(pub i32);
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct Dir(pub i32);
 
+impl Dir {
+    /// The key of the direction (`I2D`: `'0' + dir`).
+    pub fn key(self) -> crate::headers::ui_event_h::keycode_t {
+        (self.0 + i32::from(b'0')) as crate::headers::ui_event_h::keycode_t
+    }
+
+    /// The column offset of one step (`ddx[dir]`).
+    pub fn dx(self) -> i32 {
+        i32::from(crate::knowledge::ddx(self.0 as usize))
+    }
+
+    /// The row offset of one step (`ddy[dir]`).
+    pub fn dy(self) -> i32 {
+        i32::from(crate::knowledge::ddy(self.0 as usize))
+    }
+}
+
 /// An entry of a lettered menu by its index: a spell in a book, a race or
 /// a class at birth (the letter is `all_letters_nohjkl[index]`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]

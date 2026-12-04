@@ -46,7 +46,6 @@ use crate::headers::list_terrain_h::{
     FEAT_PERM, FEAT_QUARTZ, FEAT_QUARTZ_K, FEAT_RUBBLE, FEAT_SECRET,
 };
 use crate::headers::list_tvals_h::{TV_DIGGING, TV_SHOT, TV_STAFF};
-use crate::headers::ui_event_h::keycode_t;
 use crate::headers::z_type_h::loc;
 use crate::state::BorgState;
 use crate::{borg_flow_glyph, borg_flow_kill, borg_flow_misc, borg_flow_stairs, borg_flow_take};
@@ -265,11 +264,6 @@ pub fn zero_data(d: &mut BorgData) {
 
 fn new_data(v: u8) -> BorgData {
     vec![[v; AUTO_MAX_X as usize]; AUTO_MAX_Y as usize]
-}
-
-/// `I2D(dir)`: the key of a direction.
-fn i2d(dir: i32) -> keycode_t {
-    (dir + i32::from(b'0')) as keycode_t
 }
 
 /// `strstr(hay, needle) != NULL` on C strings.
@@ -880,8 +874,8 @@ fn close_breeder_door(st: &mut BorgState, y2: i32, x2: i32) -> bool {
     let dir = borg_flow_misc::borg_goto_dir(&st.cave, &st.game, cy, cx, cy + o_y, cx + o_x);
 
     /* Obtain the destination */
-    let x = st.borg.c.x + i32::from(crate::knowledge::ddx(dir as usize));
-    let y = st.borg.c.y + i32::from(crate::knowledge::ddy(dir as usize));
+    let x = st.borg.c.x + dir.dx();
+    let y = st.borg.c.y + dir.dy();
 
     /* Set goal */
     st.borg.goal.aim_x(x);
@@ -890,7 +884,7 @@ fn close_breeder_door(st: &mut BorgState, y2: i32, x2: i32) -> bool {
     /* Close */
     borg_note(&st.log, "# Closing a door");
     borg_execute(&st.cmds, Command::Close);
-    borg_queue_direction(st, i2d(dir));
+    borg_queue_direction(st, dir);
 
     /* Check for an existing flag */
     let t = &mut st.flow.track_door;
@@ -915,7 +909,7 @@ fn close_breeder_door(st: &mut BorgState, y2: i32, x2: i32) -> bool {
 }
 
 /// Step onto an object grid (chests, Orb of Draining, pick up).
-fn step_take(st: &mut BorgState, ag: &BorgGrid, dir: i32, y2: i32, x2: i32) -> bool {
+fn step_take(st: &mut BorgState, ag: &BorgGrid, dir: Dir, y2: i32, x2: i32) -> bool {
     let t = usize::from(ag.take);
     let take = st.takes.takes[t];
     let name = crate::knowledge::kind_name(take.kidx as usize);
@@ -946,7 +940,7 @@ fn step_take(st: &mut BorgState, ag: &BorgGrid, dir: i32, y2: i32, x2: i32) -> b
 
             /* Open it */
             borg_execute(&st.cmds, Command::Disarm);
-            borg_queue_direction(st, i2d(dir));
+            borg_queue_direction(st, dir);
             return true;
         }
 
@@ -956,7 +950,7 @@ fn step_take(st: &mut BorgState, ag: &BorgGrid, dir: i32, y2: i32, x2: i32) -> b
 
             /* Open it */
             borg_execute(&st.cmds, Command::Open);
-            borg_queue_direction(st, i2d(dir));
+            borg_queue_direction(st, dir);
             return true;
         }
 
@@ -1025,7 +1019,7 @@ fn step_take(st: &mut BorgState, ag: &BorgGrid, dir: i32, y2: i32, x2: i32) -> b
     borg_flow_take::borg_delete_take(st, i32::from(ag.take));
 
     /* Walk onto it */
-    borg_execute(&st.cmds, Command::Move(Dir(dir)));
+    borg_execute(&st.cmds, Command::Move(dir));
 
     true
 }
@@ -1040,7 +1034,7 @@ fn melt(st: &mut BorgState) -> bool {
 }
 
 /// Step into a closed door: open (or melt) it.
-fn step_closed_door(st: &mut BorgState, dir: i32, rng: &mut dyn crate::rng::Draw) -> bool {
+fn step_closed_door(st: &mut BorgState, dir: Dir, rng: &mut dyn crate::rng::Draw) -> bool {
     /* Paranoia XXX XXX XXX */
     if rng.randint0(100) == 0 {
         return false;
@@ -1080,7 +1074,7 @@ fn step_closed_door(st: &mut BorgState, dir: i32, rng: &mut dyn crate::rng::Draw
         /* Mega-Hack -- allow "stone to mud" */
         if melt(st) {
             borg_note(&st.log, "# Melting a door");
-            borg_execute(&st.cmds, Command::Direction(Dir(dir)));
+            borg_execute(&st.cmds, Command::Direction(dir));
 
             /* Remove this closed door from the list.
              * Its faster to clear all doors from the list
@@ -1101,7 +1095,7 @@ fn step_closed_door(st: &mut BorgState, dir: i32, rng: &mut dyn crate::rng::Draw
         borg_note(&st.log, "# Opening a door");
         borg_execute(&st.cmds, Command::Open);
     }
-    borg_queue_direction(st, i2d(dir));
+    borg_queue_direction(st, dir);
 
     /* Remove this closed door from the list.
      * Its faster to clear all doors from the list
@@ -1141,13 +1135,13 @@ fn borg_play_step(st: &mut BorgState, y2: i32, x2: i32, rng: &mut dyn crate::rng
     let dir = borg_flow_misc::borg_goto_dir(&st.cave, &st.game, st.borg.c.y, st.borg.c.x, y2, x2);
 
     /* We have arrived */
-    if dir == 5 {
+    if dir == Dir(5) {
         return false;
     }
 
     /* Obtain the destination */
-    let x = st.borg.c.x + i32::from(crate::knowledge::ddx(dir as usize));
-    let y = st.borg.c.y + i32::from(crate::knowledge::ddy(dir as usize));
+    let x = st.borg.c.x + dir.dx();
+    let y = st.borg.c.y + dir.dy();
 
     /* Access the grid we are stepping on */
     let ag = *st.cave.grid(x, y);
@@ -1191,9 +1185,9 @@ fn borg_play_step(st: &mut BorgState, y2: i32, x2: i32, rng: &mut dyn crate::rng
         /* Walk into it */
         if st.borg.status.no_alter {
             st.borg.status.no_alter = false;
-            borg_execute(&st.cmds, Command::Walk(Dir(dir)));
+            borg_execute(&st.cmds, Command::Walk(dir));
         } else {
-            borg_execute(&st.cmds, Command::Alter(Dir(dir)));
+            borg_execute(&st.cmds, Command::Alter(dir));
         }
         return true;
     }
@@ -1209,7 +1203,7 @@ fn borg_play_step(st: &mut BorgState, y2: i32, x2: i32, rng: &mut dyn crate::rng
         borg_note(&st.log, "# Walking onto a glyph of warding.");
 
         /* Walk onto it */
-        borg_execute(&st.cmds, Command::Move(Dir(dir)));
+        borg_execute(&st.cmds, Command::Move(dir));
         return true;
     }
 
@@ -1251,7 +1245,7 @@ fn borg_play_step(st: &mut BorgState, y2: i32, x2: i32, rng: &mut dyn crate::rng
         /* Disarm */
         borg_note(&st.log, "# Disarming a trap");
         borg_execute(&st.cmds, Command::Disarm);
-        borg_queue_direction(st, i2d(dir));
+        borg_queue_direction(st, dir);
 
         /* We are not sure if the trap will get 'untrapped'. pretend it will*/
         st.cave.grid_mut(x, y).trap = false;
@@ -1292,7 +1286,7 @@ fn borg_play_step(st: &mut BorgState, y2: i32, x2: i32, rng: &mut dyn crate::rng
         /* Use Stone to Mud when available */
         if melt(st) {
             borg_note(&st.log, "# Melting a wall/etc");
-            borg_execute(&st.cmds, Command::Direction(Dir(dir)));
+            borg_execute(&st.cmds, Command::Direction(dir));
 
             /* Forget number of mineral veins to force rebuild of vein list */
             st.flow_misc.track_vein.num = 0;
@@ -1309,7 +1303,7 @@ fn borg_play_step(st: &mut BorgState, y2: i32, x2: i32, rng: &mut dyn crate::rng
 
         /* Dig */
         borg_note(&st.log, "# Digging through wall/etc");
-        borg_execute(&st.cmds, Command::Tunnel(Dir(dir)));
+        borg_execute(&st.cmds, Command::Tunnel(dir));
 
         /* Forget number of mineral veins to force rebuild of vein list */
         /* XXX Maybe only do this if successful? */
@@ -1324,7 +1318,7 @@ fn borg_play_step(st: &mut BorgState, y2: i32, x2: i32, rng: &mut dyn crate::rng
         borg_note(&st.log, &format!("# Entering a '{}' shop", ag.store));
 
         /* Enter the shop */
-        borg_execute(&st.cmds, Command::Move(Dir(dir)));
+        borg_execute(&st.cmds, Command::Move(dir));
         return true;
     }
 
@@ -1335,7 +1329,7 @@ fn borg_play_step(st: &mut BorgState, y2: i32, x2: i32, rng: &mut dyn crate::rng
     }
 
     /* Actually enter the direction */
-    borg_execute(&st.cmds, if alter { Command::Alter(Dir(dir)) } else { Command::Move(Dir(dir)) });
+    borg_execute(&st.cmds, if alter { Command::Alter(dir) } else { Command::Move(dir) });
 
     /* I'm not in a store */
     st.borg.in_shop = false;

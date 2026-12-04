@@ -3086,9 +3086,9 @@ fn borg_defend_aux_lbeam_score(st: &BorgState, p1: i32) -> Option<(i32, ())> {
 
 /// The keys and note of a panel shift "as a precaution", with the time
 /// mark (one of the four copied blocks of `borg_defend_panel_shift`).
-fn shift_as_precaution(st: &mut BorgState, dir: i32) {
+fn shift_as_precaution(st: &mut BorgState, dir: Dir) {
     /* Send action (view panel info) */
-    borg_execute(&st.cmds, Command::LocatePanel(Dir(dir)));
+    borg_execute(&st.cmds, Command::LocatePanel(dir));
     borg_note(&st.log, "# Shifted panel as a precaution.");
     /* Mark the time to avoid loops */
     st.borg.when_shift_panel = st.borg.time.now;
@@ -3099,7 +3099,7 @@ fn shift_as_precaution(st: &mut BorgState, dir: i32) {
 /// Shift the panel to locate offscreen monsters
 /// (`borg_defend_panel_shift`).
 fn borg_defend_panel_shift(st: &mut BorgState) -> bool {
-    let mut dir = 0;
+    let mut dir = Dir(0);
 
     let mut panel_num_x = 1;
     let mut panel_num_y = 1;
@@ -3133,29 +3133,29 @@ fn borg_defend_panel_shift(st: &mut BorgState) -> bool {
     /* Which direction do we need to move? */
     /* Shift panel to the right */
     if (borg_panel_wid(&st.game) - pos_on_panel_x) < 5 && panel_num_x < st.borg.panels.x {
-        dir = 6;
+        dir = Dir(6);
     }
     /* Shift panel to the left */
     if pos_on_panel_x < 5 && panel_num_x > 1 {
-        dir = 4;
+        dir = Dir(4);
     }
     /* Shift panel to the down */
     if (borg_panel_hgt(&st.game) - pos_on_panel_y) < 5 && panel_num_y < st.borg.panels.y {
-        dir = 2;
+        dir = Dir(2);
     }
     /* Shift panel to the up */
     if pos_on_panel_y < 5 && panel_num_y > 1 {
-        dir = 8;
+        dir = Dir(8);
     }
 
-    if dir == 0 {
+    if dir == Dir(0) {
         return false;
     }
 
     /* Do the Shift if needed, then note it,  reset the flag */
     if st.borg.need_shift_panel {
         /* Send action (view panel info) */
-        borg_execute(&st.cmds, Command::LocatePanel(Dir(dir)));
+        borg_execute(&st.cmds, Command::LocatePanel(dir));
 
         borg_note(&st.log, "# Shifted panel to locate offscreen monster.");
         st.borg.need_shift_panel = false;
@@ -3185,13 +3185,13 @@ fn borg_defend_panel_shift(st: &mut BorgState) -> bool {
     let (cy, cx) = (st.borg.c.y, st.borg.c.x);
 
     /* shift up? only if a north corridor */
-    if (dir == 8 && borg_projectable_pure(&st.cave, cy, cx, cy - 2, cx) && last_y != cy - 1)
+    if (dir == Dir(8) && borg_projectable_pure(&st.cave, cy, cx, cy - 2, cx) && last_y != cy - 1)
         /* shift down? only if a south corridor */
-        || (dir == 2 && borg_projectable_pure(&st.cave, cy, cx, cy + 2, cx) && last_y != cy + 1)
+        || (dir == Dir(2) && borg_projectable_pure(&st.cave, cy, cx, cy + 2, cx) && last_y != cy + 1)
         /* shift Left? only if a west corridor */
-        || (dir == 4 && borg_projectable_pure(&st.cave, cy, cx, cy, cx - 2) && last_x != cx - 1)
+        || (dir == Dir(4) && borg_projectable_pure(&st.cave, cy, cx, cy, cx - 2) && last_x != cx - 1)
         /* shift Right? only if a east corridor */
-        || (dir == 6 && borg_projectable_pure(&st.cave, cy, cx, cy, cx + 2) && last_x != cx + 1)
+        || (dir == Dir(6) && borg_projectable_pure(&st.cave, cy, cx, cy, cx + 2) && last_x != cx + 1)
     {
         /* (the four copied blocks of C) */
         shift_as_precaution(st, dir);

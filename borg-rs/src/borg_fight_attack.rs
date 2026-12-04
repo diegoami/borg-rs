@@ -62,7 +62,6 @@ use crate::headers::list_terrain_h::{
 use crate::headers::list_tvals_h::{
     TV_BOOTS, TV_FLASK, TV_POTION, TV_RING, TV_ROD, TV_WAND,
 };
-use crate::headers::ui_event_h::keycode_t;
 use crate::headers::z_type_h::loc;
 use crate::state::BorgState;
 
@@ -238,11 +237,6 @@ const CLASS_NECROMANCER: i32 = 4;
 const CLASS_PALADIN: i32 = 5;
 const CLASS_ROGUE: i32 = 6;
 const CLASS_RANGER: i32 = 7;
-
-/// A literal key (`borg_keypress('5')` etc.).
-fn key(c: u8) -> keycode_t {
-    keycode_t::from(c)
-}
 
 /// `borg.trait[i]`
 fn tr(borg: &crate::borg::Borg, i: u32) -> i32 {
@@ -2867,7 +2861,7 @@ fn borg_attack_aux_spell_bolt_reserve(
     }
 
     /* Use target */
-    borg_queue_direction(st, key(b'5'));
+    borg_queue_direction(st, Dir(5));
 
     /* Set our shooting flag */
     st.fight_attack.successful_target = -1;

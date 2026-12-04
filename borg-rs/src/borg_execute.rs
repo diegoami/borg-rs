@@ -172,8 +172,8 @@ fn key(c: u8) -> keycode_t {
 }
 
 /// A direction key (`I2D`).
-fn direction(Dir(dir): Dir) -> keycode_t {
-    (dir + i32::from(b'0')) as keycode_t
+fn direction(dir: Dir) -> keycode_t {
+    dir.key()
 }
 
 /// The quiver digit of an item slot, as the donor computed it.
