@@ -18,6 +18,7 @@
 //! C (bonus, traits and scroll differ); here they are one function,
 //! `enchant_weapon`, with the same tests in the same order.
 
+use crate::borg_types::Slot;
 use crate::borg_execute::{borg_execute, Command};
 use crate::borg_item::{inven_wield, quiver_end, quiver_start};
 use crate::borg_item_decurse::{borg_decurse_any, borg_decurse_armour, borg_decurse_weapon};
@@ -104,10 +105,10 @@ fn borg_pick_armor(cmds: &crate::borg_execute::CommandLog, items: &crate::borg_i
             ],
         );
         /* Choose that item */
-        borg_execute(&cmds, Command::ChooseEquip { slot: i, switch: found });
+        borg_execute(&cmds, Command::ChooseEquip { slot: Slot(i), switch: found });
     } else {
         /* Choose that item */
-        borg_execute(&cmds, Command::ChoosePack(i));
+        borg_execute(&cmds, Command::ChoosePack(Slot(i)));
     }
 }
 
@@ -115,20 +116,20 @@ fn borg_pick_armor(cmds: &crate::borg_execute::CommandLog, items: &crate::borg_i
 fn borg_pick_weapon(cmds: &crate::borg_execute::CommandLog, items: &crate::borg_item::ItemState, i: i32) {
     /* Choose from equipment */
     if i < inven_wield() {
-        borg_execute(&cmds, Command::ChoosePack(i));
+        borg_execute(&cmds, Command::ChoosePack(Slot(i)));
     } else {
         /* if there is a weapon in inventory, you have to press */
         /* '/' to get to equipment or '|' to go to quiver */
         let found = pack_has(&items, &[TV_BOW, TV_DIGGING, TV_HAFTED, TV_POLEARM, TV_SWORD]);
 
         if i < quiver_start() {
-            borg_execute(&cmds, Command::ChooseEquip { slot: i, switch: found });
+            borg_execute(&cmds, Command::ChooseEquip { slot: Slot(i), switch: found });
         } else {
             /* Quiver Slot */
             let switch = found
                 || items.items[inven_wield() as usize].iqty != 0
                 || items.items[inven_bow() as usize].iqty != 0;
-            borg_execute(&cmds, Command::ChooseQuiver { slot: i, switch });
+            borg_execute(&cmds, Command::ChooseQuiver { slot: Slot(i), switch });
         }
     }
 }

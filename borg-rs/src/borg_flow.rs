@@ -19,6 +19,7 @@
 //! list (`borg_temp_*`) and the step/door tracks live in `FlowState`.
 //! C bugs kept are listed in `docs/c-bugs.md` (section 31).
 
+use crate::borg_types::Dir;
 use std::ffi::CStr;
 
 use crate::borg_cave::{BorgGrid, AUTO_MAX_X, AUTO_MAX_Y};
@@ -1024,7 +1025,7 @@ fn step_take(st: &mut BorgState, ag: &BorgGrid, dir: i32, y2: i32, x2: i32) -> b
     borg_flow_take::borg_delete_take(st, i32::from(ag.take));
 
     /* Walk onto it */
-    borg_execute(&st.cmds, Command::Move(dir));
+    borg_execute(&st.cmds, Command::Move(Dir(dir)));
 
     true
 }
@@ -1079,7 +1080,7 @@ fn step_closed_door(st: &mut BorgState, dir: i32, rng: &mut dyn crate::rng::Draw
         /* Mega-Hack -- allow "stone to mud" */
         if melt(st) {
             borg_note(&st.log, "# Melting a door");
-            borg_execute(&st.cmds, Command::Direction(dir));
+            borg_execute(&st.cmds, Command::Direction(Dir(dir)));
 
             /* Remove this closed door from the list.
              * Its faster to clear all doors from the list
@@ -1190,9 +1191,9 @@ fn borg_play_step(st: &mut BorgState, y2: i32, x2: i32, rng: &mut dyn crate::rng
         /* Walk into it */
         if st.borg.status.no_alter {
             st.borg.status.no_alter = false;
-            borg_execute(&st.cmds, Command::Walk(dir));
+            borg_execute(&st.cmds, Command::Walk(Dir(dir)));
         } else {
-            borg_execute(&st.cmds, Command::Alter(dir));
+            borg_execute(&st.cmds, Command::Alter(Dir(dir)));
         }
         return true;
     }
@@ -1208,7 +1209,7 @@ fn borg_play_step(st: &mut BorgState, y2: i32, x2: i32, rng: &mut dyn crate::rng
         borg_note(&st.log, "# Walking onto a glyph of warding.");
 
         /* Walk onto it */
-        borg_execute(&st.cmds, Command::Move(dir));
+        borg_execute(&st.cmds, Command::Move(Dir(dir)));
         return true;
     }
 
@@ -1291,7 +1292,7 @@ fn borg_play_step(st: &mut BorgState, y2: i32, x2: i32, rng: &mut dyn crate::rng
         /* Use Stone to Mud when available */
         if melt(st) {
             borg_note(&st.log, "# Melting a wall/etc");
-            borg_execute(&st.cmds, Command::Direction(dir));
+            borg_execute(&st.cmds, Command::Direction(Dir(dir)));
 
             /* Forget number of mineral veins to force rebuild of vein list */
             st.flow_misc.track_vein.num = 0;
@@ -1308,7 +1309,7 @@ fn borg_play_step(st: &mut BorgState, y2: i32, x2: i32, rng: &mut dyn crate::rng
 
         /* Dig */
         borg_note(&st.log, "# Digging through wall/etc");
-        borg_execute(&st.cmds, Command::Tunnel(dir));
+        borg_execute(&st.cmds, Command::Tunnel(Dir(dir)));
 
         /* Forget number of mineral veins to force rebuild of vein list */
         /* XXX Maybe only do this if successful? */
@@ -1323,7 +1324,7 @@ fn borg_play_step(st: &mut BorgState, y2: i32, x2: i32, rng: &mut dyn crate::rng
         borg_note(&st.log, &format!("# Entering a '{}' shop", ag.store));
 
         /* Enter the shop */
-        borg_execute(&st.cmds, Command::Move(dir));
+        borg_execute(&st.cmds, Command::Move(Dir(dir)));
         return true;
     }
 
@@ -1334,7 +1335,7 @@ fn borg_play_step(st: &mut BorgState, y2: i32, x2: i32, rng: &mut dyn crate::rng
     }
 
     /* Actually enter the direction */
-    borg_execute(&st.cmds, if alter { Command::Alter(dir) } else { Command::Move(dir) });
+    borg_execute(&st.cmds, if alter { Command::Alter(Dir(dir)) } else { Command::Move(Dir(dir)) });
 
     /* I'm not in a store */
     st.borg.in_shop = false;

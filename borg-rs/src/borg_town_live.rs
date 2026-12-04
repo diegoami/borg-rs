@@ -1,5 +1,6 @@
 //! Execute the town plan through the existing store UI, refreshing after
 //! every transaction. Default-off: the historical chooser remains control.
+use crate::borg_types::Slot;
 use crate::borg_headers::borg_h::{BORG_TOWN_NO_STORES, BORG_TOWN_PLAN};
 use crate::borg_store::BORG_HOME;
 use crate::borg_headers::borg_trait_h::BI_CDEPTH;
@@ -241,11 +242,11 @@ pub fn execute_outside(st: &mut BorgState) -> bool {
     if qty == 0 || slot >= crate::borg_item::inven_wield() as usize { clear(st); return false; }
     borg_note(&st.log, "# Town plan dropping worthless stack");
     borg_execute(&st.cmds, Command::Inscribe);
-    borg_execute(&st.cmds, Command::ChoosePack(slot as i32));
+    borg_execute(&st.cmds, Command::ChoosePack(Slot(slot as i32)));
     borg_execute(&st.cmds, Command::Inscription(b"borg ignore".to_vec()));
     borg_execute(&st.cmds, Command::Accept);
     borg_execute(&st.cmds, Command::Drop);
-    borg_execute(&st.cmds, Command::ChoosePack(slot as i32));
+    borg_execute(&st.cmds, Command::ChoosePack(Slot(slot as i32)));
     if qty > 1 {
         borg_execute(&st.cmds, Command::Quantity(i32::from(qty)));
     }

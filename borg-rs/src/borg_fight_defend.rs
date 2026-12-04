@@ -21,6 +21,7 @@
 //! the best one. The simulations pretend to be protected, look at the danger
 //! again, and restore what they changed, in C's order.
 
+use crate::borg_types::Dir;
 use crate::borg::BorgTime;
 use crate::borg_cave::BorgGrid;
 use crate::borg_cave_util::{
@@ -3087,7 +3088,7 @@ fn borg_defend_aux_lbeam_score(st: &BorgState, p1: i32) -> Option<(i32, ())> {
 /// mark (one of the four copied blocks of `borg_defend_panel_shift`).
 fn shift_as_precaution(st: &mut BorgState, dir: i32) {
     /* Send action (view panel info) */
-    borg_execute(&st.cmds, Command::LocatePanel(dir));
+    borg_execute(&st.cmds, Command::LocatePanel(Dir(dir)));
     borg_note(&st.log, "# Shifted panel as a precaution.");
     /* Mark the time to avoid loops */
     st.borg.when_shift_panel = st.borg.time.now;
@@ -3154,7 +3155,7 @@ fn borg_defend_panel_shift(st: &mut BorgState) -> bool {
     /* Do the Shift if needed, then note it,  reset the flag */
     if st.borg.need_shift_panel {
         /* Send action (view panel info) */
-        borg_execute(&st.cmds, Command::LocatePanel(dir));
+        borg_execute(&st.cmds, Command::LocatePanel(Dir(dir)));
 
         borg_note(&st.log, "# Shifted panel to locate offscreen monster.");
         st.borg.need_shift_panel = false;

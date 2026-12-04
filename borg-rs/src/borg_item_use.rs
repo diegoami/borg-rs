@@ -15,6 +15,7 @@
 //!    and not for profit purposes provided that this copyright and statement
 //!    are included in all such copies.  Other copyrights may also apply.
 
+use crate::borg_types::Slot;
 use crate::borg_danger::Me;
 use crate::borg::BorgTime;
 use crate::borg_inventory::{borg_slot, borg_slot_as};
@@ -170,7 +171,7 @@ pub fn borg_quaff_potion(st: &mut BorgState, sval: i32) -> bool {
     crate::borg_object_log::log_use(&st.borg, "quaff", &st.items.items[i as usize]);
 
     /* Perform the action */
-    borg_execute(&st.cmds, Command::Quaff(i));
+    borg_execute(&st.cmds, Command::Quaff(Slot(i)));
 
     /* Clear "shop" goals. Inventory changed so goals need to be redone. */
     st.borg.goal.clear_shop();
@@ -195,7 +196,7 @@ pub fn borg_quaff_unknown(st: &mut BorgState) -> bool {
     crate::borg_object_log::log_use(&st.borg, "quaff", &st.items.items[n as usize]);
 
     /* Perform the action */
-    borg_execute(&st.cmds, Command::Quaff(n));
+    borg_execute(&st.cmds, Command::Quaff(Slot(n)));
 
     /* Clear "shop" goals. Inventory changed so goals need to be redone. */
     st.borg.goal.clear_shop();
@@ -238,7 +239,7 @@ pub fn borg_read_scroll(st: &mut BorgState, sval: i32) -> bool {
     /* Perform the action */
     borg_execute(&st.cmds, Command::Escape);
     borg_execute(&st.cmds, Command::Escape);
-    borg_execute(&st.cmds, Command::Read(i));
+    borg_execute(&st.cmds, Command::Read(Slot(i)));
 
     /* Clear "shop" goals */
     st.borg.goal.clear_shop();
@@ -273,7 +274,7 @@ pub fn borg_read_unknown(st: &mut BorgState) -> bool {
     crate::borg_object_log::log_use(&st.borg, "read", &st.items.items[n as usize]);
 
     /* Perform the action */
-    borg_execute(&st.cmds, Command::Read(n));
+    borg_execute(&st.cmds, Command::Read(Slot(n)));
 
     /* In case it is ID scroll, ESCAPE out. */
     borg_execute(&st.cmds, Command::Escape);
@@ -301,7 +302,7 @@ pub fn borg_eat(st: &mut BorgState, tval: i32, sval: i32) -> bool {
     note_desc(&st.items, &st.log, b"# Eating ", i as usize, b".");
 
     /* Perform the action */
-    borg_execute(&st.cmds, Command::Eat(i));
+    borg_execute(&st.cmds, Command::Eat(Slot(i)));
 
     /* Clear "shop" goals */
     st.borg.goal.clear_shop();
@@ -323,7 +324,7 @@ pub fn borg_eat_unknown(st: &mut BorgState) -> bool {
     note_desc(&st.items, &st.log, b"# Eating unknown mushroom ", n as usize, b".");
 
     /* Perform the action */
-    borg_execute(&st.cmds, Command::Eat(n));
+    borg_execute(&st.cmds, Command::Eat(Slot(n)));
 
     /* Clear "shop" goals */
     st.borg.goal.clear_shop();
@@ -500,7 +501,7 @@ pub fn borg_zap_rod(st: &BorgState, sval: i32) -> bool {
     crate::borg_object_log::log_use(&st.borg, "zap", &st.items.items[i as usize]);
 
     /* Perform the action */
-    borg_execute(&st.cmds, Command::Zap(i));
+    borg_execute(&st.cmds, Command::Zap(Slot(i)));
 
     /* Success */
     true
@@ -528,7 +529,7 @@ pub fn borg_use_staff(st: &BorgState, sval: i32) -> bool {
     crate::borg_object_log::log_use(&st.borg, "use", &st.items.items[i as usize]);
 
     /* Perform the action */
-    borg_execute(&st.cmds, Command::Use(i));
+    borg_execute(&st.cmds, Command::Use(Slot(i)));
 
     /* Success */
     true
@@ -550,7 +551,7 @@ pub fn borg_use_unknown(st: &mut BorgState) -> bool {
     crate::borg_object_log::log_use(&st.borg, "use", &st.items.items[n as usize]);
 
     /* Perform the action */
-    borg_execute(&st.cmds, Command::Use(n));
+    borg_execute(&st.cmds, Command::Use(Slot(n)));
 
     /* In case it is ID staff, ESCAPE out. */
     borg_execute(&st.cmds, Command::Escape);
@@ -608,7 +609,7 @@ pub fn borg_use_staff_fail(st: &BorgState, sval: i32) -> bool {
     crate::borg_object_log::log_use(&st.borg, "use", &st.items.items[i as usize]);
 
     /* Perform the action */
-    borg_execute(&st.cmds, Command::Use(i));
+    borg_execute(&st.cmds, Command::Use(Slot(i)));
 
     /* Success */
     true
@@ -687,7 +688,7 @@ pub fn borg_aim_wand(st: &BorgState, sval: i32) -> bool {
     crate::borg_object_log::log_use(&st.borg, "aim", &st.items.items[i as usize]);
 
     /* Perform the action */
-    borg_execute(&st.cmds, Command::Aim(i));
+    borg_execute(&st.cmds, Command::Aim(Slot(i)));
 
     /* Success */
     true
@@ -805,7 +806,7 @@ pub fn borg_activate_ring(st: &BorgState, ring_sval: i32) -> bool {
         crate::borg_object_log::log_use(&st.borg, "activate", &st.items.items[i as usize]);
 
         /* Perform the action */
-        borg_execute(&st.cmds, Command::Activate(i));
+        borg_execute(&st.cmds, Command::Activate(Slot(i)));
 
         /* Success */
         return true;
@@ -902,7 +903,7 @@ pub fn borg_activate_dragon(st: &BorgState, drag_sval: i32) -> bool {
     crate::borg_object_log::log_use(&st.borg, "activate", &st.items.items[body as usize]);
 
     /* Perform the action */
-    borg_execute(&st.cmds, Command::Activate(body));
+    borg_execute(&st.cmds, Command::Activate(Slot(body)));
 
     /* Success */
     true
@@ -940,7 +941,7 @@ pub fn borg_activate_item(st: &BorgState, activation: i32) -> bool {
         crate::borg_object_log::log_use(&st.borg, "activate", &st.items.items[i as usize]);
 
         /* Perform the action */
-        borg_execute(&st.cmds, Command::Activate(i));
+        borg_execute(&st.cmds, Command::Activate(Slot(i)));
 
         /* Success */
         return true;
@@ -1258,7 +1259,7 @@ pub fn borg_recharging(st: &mut BorgState) -> bool {
             borg_note_bytes(&st.log, &note);
 
             /* Recharge the item */
-            borg_execute(&st.cmds, Command::ChoosePack(i));
+            borg_execute(&st.cmds, Command::ChoosePack(Slot(i)));
 
             /* Success */
             return true;

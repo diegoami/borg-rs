@@ -19,6 +19,7 @@
 //! live in `FlowMiscState`. The flow core is `borg_flow`.
 //! C bugs kept are listed in `docs/c-bugs.md` (section 39).
 
+use crate::borg_types::Dir;
 use crate::borg::BorgTime;
 use crate::borg_cave::{BorgGrid, AUTO_MAX_X, AUTO_MAX_Y};
 use crate::borg_cave_light::AUTO_LIGHT_MAX;
@@ -1141,7 +1142,7 @@ pub fn borg_twitchy(st: &mut BorgState, rng: &mut dyn crate::rng::Draw) -> bool 
     let alter = afraid(st);
 
     /* Send direction */
-    borg_execute(&st.cmds, if alter { Command::Alter(dir) } else { Command::Move(dir) });
+    borg_execute(&st.cmds, if alter { Command::Alter(Dir(dir)) } else { Command::Move(Dir(dir)) });
 
     /* We did something */
     true

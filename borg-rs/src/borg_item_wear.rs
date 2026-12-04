@@ -22,6 +22,7 @@
 //! pack hole holding the old equipment reads the candidate's `desc` while
 //! the candidate is worn (review of 4c06cec08, finding 1).
 
+use crate::borg_types::Slot;
 use crate::borg_danger::Me;
 use crate::borg_trait::Kit;
 use crate::borg::BorgBest;
@@ -265,13 +266,13 @@ pub fn borg_test_stuff(st: &mut BorgState) -> bool {
 
             if b_i >= inven_wield() && b_i < quiver_start() {
                 /* Equipment: select the item */
-                borg_execute(&st.cmds, Command::ChooseEquip { slot: b_i, switch: inv_item_needs_id });
+                borg_execute(&st.cmds, Command::ChooseEquip { slot: Slot(b_i), switch: inv_item_needs_id });
             } else if b_i >= quiver_start() {
                 /* Select quiver, then the item (I2D) */
-                borg_execute(&st.cmds, Command::ChooseQuiver { slot: b_i, switch: true });
+                borg_execute(&st.cmds, Command::ChooseQuiver { slot: Slot(b_i), switch: true });
             } else {
                 /* Inventory: select the item */
-                borg_execute(&st.cmds, Command::ChoosePack(b_i));
+                borg_execute(&st.cmds, Command::ChoosePack(Slot(b_i)));
             }
 
             borg_execute(&st.cmds, Command::Escape);
@@ -328,7 +329,7 @@ pub fn borg_swap_rings(st: &mut BorgState) -> bool {
             crate::borg_io::borg_note_now(st, "# Taking off naked loose ring.");
 
             /* Remove it */
-            borg_execute(&st.cmds, Command::TakeOff(left));
+            borg_execute(&st.cmds, Command::TakeOff(Slot(left)));
 
             /* Success */
             return true;
@@ -409,13 +410,13 @@ pub fn borg_swap_rings(st: &mut BorgState) -> bool {
 
         /* Take it off */
         if st.items.items[right as usize].iqty != 0 {
-            borg_execute(&st.cmds, Command::TakeOff(right));
+            borg_execute(&st.cmds, Command::TakeOff(Slot(right)));
         }
 
         /* make sure one is on the left */
         if st.items.items[left as usize].iqty != 0 {
             crate::borg_io::borg_note_now(st, "# Taking off more valuable left ring.");
-            borg_execute(&st.cmds, Command::TakeOff(left));
+            borg_execute(&st.cmds, Command::TakeOff(Slot(left)));
         }
 
         /* Success */
@@ -566,7 +567,7 @@ pub fn borg_wear_rings(st: &mut BorgState) -> bool {
         note_desc(&st.log, "# Wearing ", &item, ".");
 
         /* Wear it */
-        borg_execute(&st.cmds, Command::Wear(b_i));
+        borg_execute(&st.cmds, Command::Wear(Slot(b_i)));
 
         /* Did something */
         antibounce(st);
@@ -767,7 +768,7 @@ pub fn borg_backup_swap(st: &mut BorgState, p: i32) -> bool {
         borg_note(&st.log, &format!("# Swapping backup.  ({} < {}).", b_p, p));
 
         /* Wear it */
-        borg_execute(&st.cmds, Command::WearBackup(swap));
+        borg_execute(&st.cmds, Command::WearBackup(Slot(swap)));
         let left = inven_left();
         let right = inven_right();
         // The equipment prompt only appears when both rings are occupied.
@@ -775,7 +776,7 @@ pub fn borg_backup_swap(st: &mut BorgState, p: i32) -> bool {
             && st.items.items[left as usize].iqty != 0
             && st.items.items[right as usize].iqty != 0
         {
-            borg_execute(&st.cmds, Command::ChooseEquip { slot: left, switch: false });
+            borg_execute(&st.cmds, Command::ChooseEquip { slot: Slot(left), switch: false });
         }
 
         /* Did something */
@@ -1040,7 +1041,7 @@ pub fn borg_wear_stuff(st: &mut BorgState, rng: &mut dyn crate::rng::Draw) -> bo
             borg_note_bytes(&st.log, &s);
 
             /* Make room */
-            borg_execute(&st.cmds, Command::TakeOff(b_ii));
+            borg_execute(&st.cmds, Command::TakeOff(Slot(b_ii)));
 
             /* Did something */
             antibounce(st);
@@ -1051,7 +1052,7 @@ pub fn borg_wear_stuff(st: &mut BorgState, rng: &mut dyn crate::rng::Draw) -> bo
         note_desc(&st.log, "# Wearing ", &item, ".");
 
         /* Wear it */
-        borg_execute(&st.cmds, Command::Wear(b_i));
+        borg_execute(&st.cmds, Command::Wear(Slot(b_i)));
         antibounce(st);
 
         /* Track the newly worn artifact item to avoid loops */
@@ -1173,7 +1174,7 @@ fn borg_one_step_wearing_best(st: &mut BorgState, skip: i32) -> bool {
             }
 
             borg_execute(&st.cmds, Command::Drop);
-            borg_execute(&st.cmds, Command::ChooseEquip { slot, switch: true });
+            borg_execute(&st.cmds, Command::ChooseEquip { slot: Slot(slot), switch: true });
             return true;
         }
 
@@ -1210,7 +1211,7 @@ fn borg_one_step_wearing_best(st: &mut BorgState, skip: i32) -> bool {
                 return borg_one_step_wearing_best(st, skip + 1);
             }
 
-            borg_execute(&st.cmds, Command::TakeOff(slot));
+            borg_execute(&st.cmds, Command::TakeOff(Slot(slot)));
             return true;
         }
         /* (INVEN_TOTAL: the pack and the equipment) */
@@ -1218,7 +1219,7 @@ fn borg_one_step_wearing_best(st: &mut BorgState, skip: i32) -> bool {
             if !matches(&st.items.items[i as usize]) {
                 continue;
             }
-            borg_execute(&st.cmds, Command::Wear(i));
+            borg_execute(&st.cmds, Command::Wear(Slot(i)));
 
             *st.borg.goal.best_mut(item_num as usize) = BorgBest::default();
             return true;
@@ -1552,7 +1553,7 @@ pub fn borg_wear_recharge(st: &mut BorgState) -> bool {
         /* wear the item */
         borg_note(&st.log, "# Swapping Item for Recharge.");
         borg_execute(&st.cmds, Command::Escape);
-        borg_execute(&st.cmds, Command::Wear(b_i));
+        borg_execute(&st.cmds, Command::Wear(Slot(b_i)));
 
         /* rest for a while */
         rest(st);

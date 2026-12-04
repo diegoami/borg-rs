@@ -15,6 +15,7 @@
 //!    and not for profit purposes provided that this copyright and statement
 //!    are included in all such copies.  Other copyrights may also apply.
 
+use crate::borg_types::Dir;
 use crate::borg::BorgTime;
 use crate::borg_cave_util::{borg_cave_floor_bold, borg_cave_floor_grid};
 use crate::borg_danger::borg_danger;
@@ -1082,7 +1083,7 @@ fn retreat(st: &mut BorgState, pos_danger: i32, borg_surround: bool) -> bool {
         borg_note(&st.log, &note);
 
         // Strategic retreat
-        borg_execute(&st.cmds, Command::Move(b_d));
+        borg_execute(&st.cmds, Command::Move(Dir(b_d)));
 
         // Reset my Movement and Flow Goals
         st.borg.goal.forget();
@@ -1264,7 +1265,7 @@ fn back_away(st: &mut BorgState, pos_danger: i32, borg_surround: bool) -> bool {
         borg_note(&st.log, &note);
 
         // Back away from danger
-        borg_execute(&st.cmds, Command::Move(i32::from(crate::knowledge::ddd(bi))));
+        borg_execute(&st.cmds, Command::Move(Dir(i32::from(crate::knowledge::ddd(bi)))));
 
         // Reset my Movement and Flow Goals
         st.borg.goal.forget();
@@ -2128,7 +2129,7 @@ mod engine_free_tests {
         use crate::test_tables::FLOATING_EYE as E;
         for chp in [full(), 30] {
             let (acted, cmds, notes) = test_caution(chp, &[(E, 51, 30, 11, true)]);
-            assert_eq!((acted, cmds), (true, vec![Command::Move(7)]));
+            assert_eq!((acted, cmds), (true, vec![Command::Move(crate::borg_types::Dir(7))]));
             assert_eq!(notes.last().map(String::as_str), Some("# Backing up to 49,29 (200 > 0)"));
         }
     }

@@ -1,0 +1,34 @@
+//! Track O2, O13: the Borg's own vocabulary for the numbers it hands the
+//! game.
+//!
+//! The donor names an item, a direction or a menu entry by a bare integer;
+//! a slot of the item list and a direction are both `int`, and nothing
+//! stops one from being passed as the other. These types name what the
+//! number is. They are plain wrappers with the donor's value inside (the
+//! field is public), so a decision computes exactly what the donor
+//! computed and a [`Command`](crate::borg_execute::Command) carries it.
+//!
+//! Grid positions are the engine's `loc` (a struct, not a bare integer);
+//! counts (turns to rest, a quantity) stay integers.
+
+/// A slot of the Borg's item list: the pack (below `inven_wield`), the
+/// equipment (from `inven_wield` to `quiver_start`) and the quiver (from
+/// `quiver_start`). The executor turns it into the letter or digit the
+/// game's prompt expects.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct Slot(pub i32);
+
+/// A direction as on the keypad: 1 to 9 (5 is the Borg's own grid), as the
+/// donor's `I2D` queues it (`'0' + dir`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct Dir(pub i32);
+
+/// An entry of a lettered menu by its index: a spell in a book, a race or
+/// a class at birth (the letter is `all_letters_nohjkl[index]`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct MenuEntry(pub i32);
+
+/// An effect of a multi-effect device by its index (the key is
+/// `'b' + index`, as the donor queued it).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct EffectChoice(pub i32);
