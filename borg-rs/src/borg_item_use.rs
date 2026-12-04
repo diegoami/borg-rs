@@ -218,7 +218,7 @@ fn last_unaware(st: &BorgState, tval_ok: impl Fn(u32) -> bool) -> i32 {
         let aware = item.aware;
         if !check_consumable(
             Consumable::UnknownMatch { quantity, type_matches, aware },
-            quantity != 0 && type_matches && !aware,
+            || quantity != 0 && type_matches && !aware,
         ) {
             continue;
         }
@@ -249,18 +249,18 @@ pub fn borg_quaff_crit(st: &mut BorgState, no_check: bool) -> bool {
     let last = st.item_use.when_last_quaff;
     let elapsed = st.borg.time.now - last;
     let vanilla = cfg!(feature = "vanilla-angband");
-    let native = if vanilla { elapsed > 4 } else { last != 0 && (1..=4).contains(&elapsed) };
+    let native = || if vanilla { elapsed > 4 } else { last != 0 && (1..=4).contains(&elapsed) };
     if check_consumable(Consumable::CriticalRation { vanilla, last, elapsed }, native) {
         let draw = engine::randint0(100);
         track_r::observe(Effect::CriticalPotionRoll { draw });
-        if check_consumable(Consumable::CriticalRoll(draw), draw + 1 < 75) {
+        if check_consumable(Consumable::CriticalRoll(draw), || draw + 1 < 75) {
             return false;
         }
     }
 
     /* Save the last two for when we really need them */
     let quantity = st.borg.tr(BI_ACCW);
-    if !check_consumable(Consumable::CriticalStock(quantity), quantity >= 2) {
+    if !check_consumable(Consumable::CriticalStock(quantity), || quantity >= 2) {
         return false;
     }
 
@@ -333,7 +333,7 @@ fn can_read_scroll(st: &BorgState, unknown: bool) -> bool {
     let forgetful = !unknown && !dark && !blind && !confused && st.borg.tr(BI_ISFORGET) != 0;
     check_consumable(
         Consumable::Read { dark, blind, confused, forgetful, unknown },
-        !dark && !blind && !confused && !forgetful,
+        || !dark && !blind && !confused && !forgetful,
     )
 }
 
@@ -468,7 +468,7 @@ pub fn borg_eat_food_any(st: &mut BorgState) -> bool {
         let edible = tval == TV_FOOD;
         if !check_consumable(
             Consumable::Food { quantity, aware, edible },
-            quantity != 0 && aware && edible,
+            || quantity != 0 && aware && edible,
         ) {
             continue;
         }
@@ -490,7 +490,7 @@ pub fn borg_eat_food_any(st: &mut BorgState) -> bool {
         let edible = tval == TV_FOOD || tval == TV_MUSHROOM;
         if !check_consumable(
             Consumable::Food { quantity, aware, edible },
-            quantity != 0 && aware && edible,
+            || quantity != 0 && aware && edible,
         ) {
             continue;
         }

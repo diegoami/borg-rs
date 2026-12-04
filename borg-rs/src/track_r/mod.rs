@@ -1674,18 +1674,18 @@ pub(crate) fn activation_match(
     })
 }
 
-pub(crate) fn pack_slot<I: Iterator<Item = item::PackItem> + Clone>(
+pub(crate) fn pack_slot<I: Iterator<Item = item::PackItem>>(
     request: item::PackRequest,
-    items: I,
+    items: impl Fn() -> I,
     native: fn(item::PackRequest, I) -> i32,
 ) -> i32 {
-    decide(Entry::PackSlot, native(request, items.clone()), || request.select(items), || {
+    decide_with_native(Entry::PackSlot, || native(request, items()), || request.select(items()), || {
         format!("\"{request:?}\"")
     })
 }
 
-pub(crate) fn wear_selection_check(input: wear_selection::Check, native: bool) -> bool {
-    decide(Entry::WearSelectionCheck, native, || input.matches(), || format!("\"{input:?}\""))
+pub(crate) fn wear_selection_check(input: wear_selection::Check, native: impl FnOnce() -> bool) -> bool {
+    decide_with_native(Entry::WearSelectionCheck, native, || input.matches(), || format!("\"{input:?}\""))
 }
 
 pub(crate) fn wear_preferred(
@@ -2394,28 +2394,28 @@ pub(crate) fn buff_result(buff: permanent_buffs::Buff, phase: permanent_buffs::P
     decide_with_native(Entry::BuffResult, native, || buff.result(phase), || format!("\"{buff:?} {phase:?}\""))
 }
 
-pub(crate) fn decurse_eligibility(input: decurse::Eligibility, native: bool) -> bool {
-    decide(Entry::DecurseEligibility, native, || input.applies(), || format!("\"{input:?}\""))
+pub(crate) fn decurse_eligibility(input: decurse::Eligibility, native: impl FnOnce() -> bool) -> bool {
+    decide_with_native(Entry::DecurseEligibility, native, || input.applies(), || format!("\"{input:?}\""))
 }
 
-pub(crate) fn decurse_methods(phase: decurse::Phase, native: decurse::Methods) -> decurse::Methods {
-    decide(Entry::DecurseMethods, native, decurse::methods, || format!("\"{phase:?}\""))
+pub(crate) fn decurse_methods(phase: decurse::Phase, native: impl FnOnce() -> decurse::Methods) -> decurse::Methods {
+    decide_with_native(Entry::DecurseMethods, native, decurse::methods, || format!("\"{phase:?}\""))
 }
 
-pub(crate) fn decurse_target(input: decurse::Request, native: decurse::Target) -> decurse::Target {
-    decide(Entry::DecurseTarget, native, || input.target(), || format!("\"{input:?}\""))
+pub(crate) fn decurse_target(input: decurse::Request, native: impl FnOnce() -> decurse::Target) -> decurse::Target {
+    decide_with_native(Entry::DecurseTarget, native, || input.target(), || format!("\"{input:?}\""))
 }
 
-pub(crate) fn maintenance_check(input: item_maintenance::Check, native: bool) -> bool {
-    decide(Entry::MaintenanceCheck, native, || input.applies(), || format!("\"{input:?}\""))
+pub(crate) fn maintenance_check(input: item_maintenance::Check, native: impl FnOnce() -> bool) -> bool {
+    decide_with_native(Entry::MaintenanceCheck, native, || input.applies(), || format!("\"{input:?}\""))
 }
 
 pub(crate) fn identify_score(input: item_maintenance::IdentifyScore, native: fn(item_maintenance::IdentifyScore) -> i32) -> i32 {
     decide_with_native(Entry::IdentifyScore, || native(input), || input.score(), || format!("\"{input:?}\""))
 }
 
-pub(crate) fn maintenance_plan(stage: item_maintenance::Stage, native: item_maintenance::Plan) -> item_maintenance::Plan {
-    decide(Entry::MaintenancePlan, native, || stage.plan(), || format!("\"{stage:?}\""))
+pub(crate) fn maintenance_plan(stage: item_maintenance::Stage, native: impl FnOnce() -> item_maintenance::Plan) -> item_maintenance::Plan {
+    decide_with_native(Entry::MaintenancePlan, native, || stage.plan(), || format!("\"{stage:?}\""))
 }
 
 pub(crate) fn use_plan(
@@ -2425,17 +2425,17 @@ pub(crate) fn use_plan(
     decide_with_native(Entry::UsePlan, || native(stage), || stage.plan(), || format!("\"{stage:?}\""))
 }
 
-pub(crate) fn cleanup_check(input: cleanup::CleanupCheck, native: bool) -> bool {
-    decide(Entry::CleanupCheck, native, || input.applies(), || format!("\"{input:?}\""))
+pub(crate) fn cleanup_check(input: cleanup::CleanupCheck, native: impl FnOnce() -> bool) -> bool {
+    decide_with_native(Entry::CleanupCheck, native, || input.applies(), || format!("\"{input:?}\""))
 }
 
-pub(crate) fn quiver_capacity(stack_limit: i32, slots: i32, martial: bool, native: i32) -> i32 {
-    decide(Entry::QuiverCapacity, native, || cleanup::quiver_capacity(stack_limit, slots, martial),
+pub(crate) fn quiver_capacity(stack_limit: i32, slots: i32, martial: bool, native: impl FnOnce() -> i32) -> i32 {
+    decide_with_native(Entry::QuiverCapacity, native, || cleanup::quiver_capacity(stack_limit, slots, martial),
         || format!("[{stack_limit},{slots},{martial}]"))
 }
 
-pub(crate) fn removal_preference(after: i32, baseline: i32, native: bool) -> bool {
-    decide(Entry::RemovalPreference, native, || cleanup::accepts_removal(after, baseline),
+pub(crate) fn removal_preference(after: i32, baseline: i32, native: impl FnOnce() -> bool) -> bool {
+    decide_with_native(Entry::RemovalPreference, native, || cleanup::accepts_removal(after, baseline),
         || format!("[{after},{baseline}]"))
 }
 
@@ -2451,8 +2451,8 @@ pub(crate) fn junk_value(input: junk::JunkValue, native: fn(junk::JunkValue) -> 
     decide_with_native(Entry::JunkValue, || native(input), || input.score(), || format!("\"{input:?}\""))
 }
 
-pub(crate) fn junk_preference(after: i32, best: i32, native: bool) -> bool {
-    decide(
+pub(crate) fn junk_preference(after: i32, best: i32, native: impl FnOnce() -> bool) -> bool {
+    decide_with_native(
         Entry::JunkPreference, native, || junk::prefers_trial(after, best),
         || format!("[{after},{best}]"),
     )
@@ -2886,27 +2886,27 @@ pub(crate) fn room_light_sources(action: room_lighting::Action, native: impl FnO
 }
 
 
-pub(crate) fn ring_check(input: rings::Check, native: bool) -> bool {
-    decide(Entry::RingCheck, native, || input.allowed(), || format!("\"{input:?}\""))
+pub(crate) fn ring_check(input: rings::Check, native: impl FnOnce() -> bool) -> bool {
+    decide_with_native(Entry::RingCheck, native, || input.allowed(), || format!("\"{input:?}\""))
 }
 
-pub(crate) fn ring_swap(input: rings::Fingers, native: rings::Swap) -> rings::Swap {
-    decide(Entry::RingSwap, native, || input.swap(), || format!("\"{input:?}\""))
+pub(crate) fn ring_swap(input: rings::Fingers, native: impl FnOnce() -> rings::Swap) -> rings::Swap {
+    decide_with_native(Entry::RingSwap, native, || input.swap(), || format!("\"{input:?}\""))
 }
 
-pub(crate) fn ring_score(one_ring: bool, measured: i32, baseline: i32, native: i32) -> i32 {
-    decide(Entry::RingScore, native, || rings::score(one_ring, measured, baseline), || format!("{{\"one_ring\":{one_ring},\"measured\":{measured},\"baseline\":{baseline}}}"))
+pub(crate) fn ring_score(one_ring: bool, measured: i32, baseline: i32, native: impl FnOnce() -> i32) -> i32 {
+    decide_with_native(Entry::RingScore, native, || rings::score(one_ring, measured, baseline), || format!("{{\"one_ring\":{one_ring},\"measured\":{measured},\"baseline\":{baseline}}}"))
 }
 
 
-pub(crate) fn wear_recharge_candidate(input: wear_recharge::Candidate, native: bool) -> bool {
-    decide(Entry::WearRechargeCandidate, native, || input.wanted(), || format!("\"{input:?}\""))
+pub(crate) fn wear_recharge_candidate(input: wear_recharge::Candidate, native: impl FnOnce() -> bool) -> bool {
+    decide_with_native(Entry::WearRechargeCandidate, native, || input.wanted(), || format!("\"{input:?}\""))
 }
 
 pub(crate) fn wear_recharge_action(
-    equipped: bool, rod: bool, wearable: bool, native: wear_recharge::Action,
+    equipped: bool, rod: bool, wearable: bool, native: impl FnOnce() -> wear_recharge::Action,
 ) -> wear_recharge::Action {
-    decide(Entry::WearRechargeAction, native, || wear_recharge::action(equipped, rod, wearable), || {
+    decide_with_native(Entry::WearRechargeAction, native, || wear_recharge::action(equipped, rod, wearable), || {
         format!("{{\"equipped\":{equipped},\"rod\":{rod},\"wearable\":{wearable}}}")
     })
 }
@@ -2956,22 +2956,22 @@ pub(crate) fn trip_heading(
     decide(Entry::TripHeading, native, || trip_policy::apply(action, input), || format!("\"{action:?}, {input:?}\""))
 }
 
-pub(crate) fn best_equipment_slot(index: i32, wield: i32, native: u16) -> u16 {
-    decide(Entry::BestEquipmentSlot, native, || best_equipment::slot_at(index, wield), || {
+pub(crate) fn best_equipment_slot(index: i32, wield: i32, native: impl FnOnce() -> u16) -> u16 {
+    decide_with_native(Entry::BestEquipmentSlot, native, || best_equipment::slot_at(index, wield), || {
         format!("{{\"index\":{index},\"wield\":{wield}}}")
     })
 }
 
-pub(crate) fn best_equipment_check(input: best_equipment::Check, native: bool) -> bool {
-    decide(Entry::BestEquipmentCheck, native, || input.allowed(), || format!("\"{input:?}\""))
+pub(crate) fn best_equipment_check(input: best_equipment::Check, native: impl FnOnce() -> bool) -> bool {
+    decide_with_native(Entry::BestEquipmentCheck, native, || input.allowed(), || format!("\"{input:?}\""))
 }
 
-pub(crate) fn best_equipment_next(input: best_equipment::Step, native: bool) -> bool {
-    decide(Entry::BestEquipmentNext, native, || input.matches(), || format!("\"{input:?}\""))
+pub(crate) fn best_equipment_next(input: best_equipment::Step, native: impl FnOnce() -> bool) -> bool {
+    decide_with_native(Entry::BestEquipmentNext, native, || input.matches(), || format!("\"{input:?}\""))
 }
 
-pub(crate) fn best_equipment_move(home: bool, occupied: bool, native: best_equipment::Movement) -> best_equipment::Movement {
-    decide(Entry::BestEquipmentMove, native, || best_equipment::movement(home, occupied), || {
+pub(crate) fn best_equipment_move(home: bool, occupied: bool, native: impl FnOnce() -> best_equipment::Movement) -> best_equipment::Movement {
+    decide_with_native(Entry::BestEquipmentMove, native, || best_equipment::movement(home, occupied), || {
         format!("{{\"home\":{home},\"occupied\":{occupied}}}")
     })
 }
@@ -3091,8 +3091,8 @@ pub(crate) fn buying_strategy_check(input: buying_strategy::Check, native: bool)
     decide(Entry::BuyingStrategyCheck, native, || input.matches(), || format!("\"{input:?}\""))
 }
 
-pub(crate) fn consumable_check(input: consumable_attempts::Check, native: bool) -> bool {
-    decide(Entry::ConsumableCheck, native, || input.matches(), || format!("\"{input:?}\""))
+pub(crate) fn consumable_check(input: consumable_attempts::Check, native: impl FnOnce() -> bool) -> bool {
+    decide_with_native(Entry::ConsumableCheck, native, || input.matches(), || format!("\"{input:?}\""))
 }
 
 pub(crate) fn combat_condition_check(input: combat_conditions::Check, native: impl FnOnce() -> bool) -> bool {

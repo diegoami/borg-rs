@@ -197,7 +197,7 @@ pub fn borg_test_stuff(st: &mut BorgState) -> bool {
 
     let mana = st.borg.tr(BI_CURSP);
     let legal = mana < 50 && borg_spell_legal(st, IDENTIFY_RUNE);
-    if track_r::maintenance_check(Check::IdentifyRest { mana, legal }, mana < 50 && legal) {
+    if track_r::maintenance_check(Check::IdentifyRest { mana, legal }, || mana < 50 && legal) {
         let (y, x) = (st.borg.c.y, st.borg.c.x);
         if !borg_flow_misc::borg_check_rest(st, y, x) {
             return false;
@@ -205,16 +205,16 @@ pub fn borg_test_stuff(st: &mut BorgState) -> bool {
     }
 
     let danger = danger_here(st);
-    if !track_r::maintenance_check(Check::IdentifyDanger(danger), danger <= 1) {
+    if !track_r::maintenance_check(Check::IdentifyDanger(danger), || danger <= 1) {
         return false;
     }
 
     let needs_rune = |item: &borg_item| track_r::maintenance_check(
         Check::IdentifyCandidate { quantity: item.iqty, needs_rune: item.needs_ident },
-        item.iqty != 0 && item.needs_ident,
+        || item.iqty != 0 && item.needs_ident,
     );
     let prefers = |score, best| track_r::maintenance_check(
-        Check::IdentifyPreference { score, best }, score != 0 && score > best,
+        Check::IdentifyPreference { score, best }, || score != 0 && score > best,
     );
     for slot in inven_wield()..quiver_end() {
         let item = &st.items.items[slot as usize];
@@ -267,7 +267,7 @@ pub fn borg_test_stuff(st: &mut BorgState) -> bool {
 
     let Some(slot) = selected else { return false; };
     let scroll = st.item_val.sv_scroll_identify;
-    let plan = track_r::maintenance_plan(Stage::Identify, Plan(&[Action::IdentifySpell, Action::IdentifyScroll]));
+    let plan = track_r::maintenance_plan(Stage::Identify, || Plan(&[Action::IdentifySpell, Action::IdentifyScroll]));
     if !plan.0.iter().any(|action| match action {
         Action::IdentifySpell => borg_spell(st, IDENTIFY_RUNE),
         Action::IdentifyScroll => crate::borg_item_use::borg_read_scroll(st, scroll),
@@ -312,7 +312,7 @@ pub fn borg_swap_rings(st: &mut BorgState) -> bool {
         return false;
     }
     let slots = pack_slots(st);
-    if !track_r::ring_check(RingCheck::TwoPackSlots { hole, slots }, (hole + 1) < slots) {
+    if !track_r::ring_check(RingCheck::TwoPackSlots { hole, slots }, || (hole + 1) < slots) {
         return false;
     }
 
@@ -320,7 +320,7 @@ pub fn borg_swap_rings(st: &mut BorgState) -> bool {
     let depth = st.borg.tr(BI_CDEPTH);
     if !track_r::ring_check(
         RingCheck::SwapWindow { level_age, depth },
-        level_age <= 1000 && depth == 0,
+        || level_age <= 1000 && depth == 0,
     ) {
         return false;
     }
@@ -331,7 +331,7 @@ pub fn borg_swap_rings(st: &mut BorgState) -> bool {
         loose_one_ring: st.items.items[left as usize].one_ring,
         tight_one_ring: st.items.items[right as usize].one_ring,
     };
-    let native = if fingers.loose && !fingers.tight && !fingers.loose_one_ring {
+    let native = || if fingers.loose && !fingers.tight && !fingers.loose_one_ring {
         RingSwap::RemoveLoose
     } else if !fingers.tight || fingers.tight_one_ring {
         RingSwap::Keep
@@ -403,7 +403,7 @@ pub fn borg_swap_rings(st: &mut BorgState) -> bool {
     /*** Swap rings if necessary ***/
 
     /* Remove "useless" ring */
-    if track_r::ring_check(RingCheck::Improves { score: v2, power: v1 }, v2 > v1) {
+    if track_r::ring_check(RingCheck::Improves { score: v2, power: v1 }, || v2 > v1) {
         /* Log */
         borg_note(st, "# Taking off less valuable right ring.");
 
@@ -448,12 +448,12 @@ pub fn borg_wear_rings(st: &mut BorgState) -> bool {
 
     let loose = st.items.items[left].iqty != 0;
     let tight = st.items.items[inven_right() as usize].iqty != 0;
-    if !track_r::ring_check(RingCheck::EmptyFingers { loose, tight }, !loose && !tight) {
+    if !track_r::ring_check(RingCheck::EmptyFingers { loose, tight }, || !loose && !tight) {
         return false;
     }
 
     let slots = pack_slots(st);
-    if !track_r::ring_check(RingCheck::TwoPackSlots { hole, slots }, hole + 1 < slots) {
+    if !track_r::ring_check(RingCheck::TwoPackSlots { hole, slots }, || hole + 1 < slots) {
         return false;
     }
     let next_slot_empty = st.items.items[(hole + 1) as usize].iqty == 0;
@@ -464,7 +464,7 @@ pub fn borg_wear_rings(st: &mut BorgState) -> bool {
     let level_age = if eligible { borg_timer(st, st.borg.time.level) } else { 0 };
     if !track_r::ring_check(
         RingCheck::InitialWindow { next_slot_empty, hungry, weak, level_age },
-        eligible && level_age <= 2000,
+        || eligible && level_age <= 2000,
     ) {
         return false;
     }
@@ -476,7 +476,7 @@ pub fn borg_wear_rings(st: &mut BorgState) -> bool {
         let (present, aware, value) = (item.iqty != 0, item.aware, item.value);
         if !track_r::ring_check(
             RingCheck::Candidate { present, aware, value },
-            present && aware && value != 0,
+            || present && aware && value != 0,
         ) {
             continue;
         }
@@ -484,7 +484,7 @@ pub fn borg_wear_rings(st: &mut BorgState) -> bool {
         let (artifact, identified, ring) = (item.art_idx != 0, item.ident, u32::from(item.tval) == TV_RING);
         if !track_r::ring_check(
             RingCheck::RingKind { randarts, artifact, identified, ring },
-            !(randarts && !identified && artifact) && ring,
+            || !(randarts && !identified && artifact) && ring,
         ) {
             continue;
         }
@@ -509,7 +509,7 @@ pub fn borg_wear_rings(st: &mut BorgState) -> bool {
         let measured = borg_power(st);
         let one_ring = st.items.items[i as usize].one_ring;
         let baseline = st.borg.power;
-        let native = if one_ring { baseline.wrapping_mul(2) } else { measured };
+        let native = || if one_ring { baseline.wrapping_mul(2) } else { measured };
         let p = track_r::ring_score(one_ring, measured, baseline, native);
 
         st.items.items[left].iqty = 0;
@@ -523,7 +523,7 @@ pub fn borg_wear_rings(st: &mut BorgState) -> bool {
         let existing = b_i >= 0;
         if !track_r::ring_check(
             RingCheck::ReplaceBest { score: p, best: b_p, existing },
-            !(existing && p < b_p),
+            || !(existing && p < b_p),
         ) {
             continue;
         }
@@ -540,7 +540,7 @@ pub fn borg_wear_rings(st: &mut BorgState) -> bool {
 
     /* No item */
     let power = st.borg.power;
-    if b_i >= 0 && track_r::ring_check(RingCheck::Improves { score: b_p, power }, b_p > power) {
+    if b_i >= 0 && track_r::ring_check(RingCheck::Improves { score: b_p, power }, || b_p > power) {
         /* Get the item */
         let item = st.items.items[b_i as usize];
 
@@ -891,7 +891,7 @@ pub fn borg_wear_stuff(st: &mut BorgState) -> bool {
     /*  hack to prevent the swap till you drop loop */
     let hungry = st.borg.tr(BI_ISHUNGRY) != 0;
     let weak = !hungry && st.borg.tr(BI_ISWEAK) != 0;
-    if check_wear(WearCheck::Hungry { hungry, weak }, hungry || weak) {
+    if check_wear(WearCheck::Hungry { hungry, weak }, || hungry || weak) {
         return false;
     }
 
@@ -905,7 +905,7 @@ pub fn borg_wear_stuff(st: &mut BorgState) -> bool {
     /*    Just come back and work through the loop later */
     let level_age = borg_timer(st, st.borg.time.level);
     let bounce = i32::from(st.borg.antibounce_count);
-    if !check_wear(WearCheck::Timing { level_age, bounce }, level_age <= 2000 && bounce <= 1300) {
+    if !check_wear(WearCheck::Timing { level_age, bounce }, || level_age <= 2000 && bounce <= 1300) {
         return false;
     }
 
@@ -919,7 +919,7 @@ pub fn borg_wear_stuff(st: &mut BorgState) -> bool {
         let quantity = item.iqty;
         let aware = item.aware;
         let value = item.value;
-        if !check_wear(WearCheck::Item { quantity, aware, value }, quantity != 0 && aware && value != 0) {
+        if !check_wear(WearCheck::Item { quantity, aware, value }, || quantity != 0 && aware && value != 0) {
             continue;
         }
 
@@ -928,7 +928,7 @@ pub fn borg_wear_stuff(st: &mut BorgState) -> bool {
         let identified = item.ident;
         if check_wear(
             WearCheck::UnidentifiedArtifact { random, artifact, identified },
-            random && artifact && !identified,
+            || random && artifact && !identified,
         ) {
             continue;
         }
@@ -942,7 +942,7 @@ pub fn borg_wear_stuff(st: &mut BorgState) -> bool {
             let same_artifact = wear.track_worn_num >= 1
                 && wear.track_worn_name1[o as usize] == item.art_idx;
             let age = if same_artifact { borg_timer(st, i32::from(wear.track_worn_time)) } else { 0 };
-            if check_wear(WearCheck::Worn { same_artifact, age }, same_artifact && age > 10) {
+            if check_wear(WearCheck::Worn { same_artifact, age }, || same_artifact && age > 10) {
                 /* Recently worn item */
                 recently_worn = true;
             }
@@ -970,7 +970,7 @@ pub fn borg_wear_stuff(st: &mut BorgState) -> bool {
             let m = OBJ_MOD_STR as usize;
             let current = st.items.items[slot as usize].modifiers[m];
             let candidate = item.modifiers[m];
-            if check_wear(WearCheck::LosesStrength { current, candidate }, current > candidate) {
+            if check_wear(WearCheck::LosesStrength { current, candidate }, || current > candidate) {
                 continue;
             }
         }
@@ -991,7 +991,7 @@ pub fn borg_wear_stuff(st: &mut BorgState) -> bool {
         let tight_empty = ring && !loose_empty && st.items.items[right as usize].iqty == 0;
         if check_wear(
             WearCheck::OpenSlot { ring, loose_empty, tight_empty },
-            !ring || loose_empty || tight_empty,
+            || !ring || loose_empty || tight_empty,
         ) {
             /* Fix later */
             fix = true;
@@ -1002,7 +1002,7 @@ pub fn borg_wear_stuff(st: &mut BorgState) -> bool {
              */
             let one_ring = st.items.items[i as usize].one_ring;
             let loose_slot = one_ring && st.items.items[left as usize].tval == 0;
-            if check_wear(WearCheck::LooseOneRing { one_ring, loose_slot }, one_ring && loose_slot) {
+            if check_wear(WearCheck::LooseOneRing { one_ring, loose_slot }, || one_ring && loose_slot) {
                 p = -99999;
             }
 
@@ -1026,12 +1026,12 @@ pub fn borg_wear_stuff(st: &mut BorgState) -> bool {
         let draw = engine::randint0(100);
         track_r::observe(Effect::WearSelectionRoll { draw });
         let one_ring = draw != 10 && st.items.items[i as usize].one_ring;
-        if check_wear(WearCheck::RingRoll { draw, one_ring }, draw == 10 || one_ring) {
+        if check_wear(WearCheck::RingRoll { draw, one_ring }, || draw == 10 || one_ring) {
             let loose_empty = ring && st.items.items[left as usize].iqty == 0;
             let tight_empty = ring && !loose_empty && st.items.items[right as usize].iqty == 0;
             if check_wear(
                 WearCheck::FullHands { ring, loose_empty, tight_empty },
-                ring && !loose_empty && !tight_empty,
+                || ring && !loose_empty && !tight_empty,
             ) {
                 for ii in right..=left {
                     /* Does One Ring need to be handled here? */
@@ -1043,7 +1043,7 @@ pub fn borg_wear_stuff(st: &mut BorgState) -> bool {
                      */
                     let loose_slot = ii == left;
                     let one_ring = loose_slot && st.items.items[i as usize].one_ring;
-                    if check_wear(WearCheck::LooseOneRing { one_ring, loose_slot }, loose_slot && one_ring) {
+                    if check_wear(WearCheck::LooseOneRing { one_ring, loose_slot }, || loose_slot && one_ring) {
                         p = -99999;
                     }
 
@@ -1074,7 +1074,7 @@ pub fn borg_wear_stuff(st: &mut BorgState) -> bool {
 
     /* item */
     let current = st.borg.power;
-    if check_wear(WearCheck::Improved { item: b_i, best: b_p, current }, b_i >= 0 && b_p > current) {
+    if check_wear(WearCheck::Improved { item: b_i, best: b_p, current }, || b_i >= 0 && b_p > current) {
         /* Get the item */
         let item = st.items.items[b_i as usize];
 
@@ -1082,7 +1082,7 @@ pub fn borg_wear_stuff(st: &mut BorgState) -> bool {
 
         /* Remove old ring to make room for good one */
         let ring = b_ii >= right && u32::from(item.tval) == TV_RING;
-        if check_wear(WearCheck::RemoveRing { chosen: b_ii, tight_slot: right, ring }, b_ii >= right && ring) {
+        if check_wear(WearCheck::RemoveRing { chosen: b_ii, tight_slot: right, ring }, || b_ii >= right && ring) {
             /* Log */
             let mut s = b"# Removing ".to_vec();
             s.extend_from_slice(&desc(&st.items.items[b_ii as usize]));
@@ -1109,7 +1109,7 @@ pub fn borg_wear_stuff(st: &mut BorgState) -> bool {
         /* Track the newly worn artifact item to avoid loops */
         let artifact = item.art_idx != 0;
         let space = artifact && st.wear.track_worn_num < st.wear.track_worn_size;
-        if check_wear(WearCheck::Remember { artifact, space }, artifact && space) {
+        if check_wear(WearCheck::Remember { artifact, space }, || artifact && space) {
             borg_note(st, "# Noting the wearing of artifact.");
             let w = &mut st.wear;
             w.track_worn_name1[w.track_worn_num as usize] = item.art_idx;
@@ -1140,7 +1140,7 @@ fn queue_selected_wear(st: &mut BorgState, command: u8, selection: keycode_t) {
 /// Order of the slots (`borg_best_stuff_order`).
 fn borg_best_stuff_order(n: i32) -> u16 {
     let w = inven_wield();
-    let native = match n {
+    let native = || match n {
         0 => w + 1,  // INVEN_BOW
         1 => w,      // INVEN_WIELD
         2 => w + 6,  // INVEN_BODY
@@ -1155,7 +1155,7 @@ fn borg_best_stuff_order(n: i32) -> u16 {
         11 => w + 4, // INVEN_NECK
         _ => i32::from(NO_SLOT),
     };
-    track_r::best_equipment_slot(n, w, native as u16)
+    track_r::best_equipment_slot(n, w, || native() as u16)
 }
 
 /// `z_info->equip_slots_max`
@@ -1178,7 +1178,7 @@ fn borg_one_step_wearing_best(st: &mut BorgState, skip: i32) -> bool {
         let change = item.tval != 0 || item.pval != 0 || item.sval != 0;
         if track_r::best_equipment_next(
             BestStep::Select { change, remaining },
-            change && remaining == 0,
+            || change && remaining == 0,
         ) {
             break;
         }
@@ -1187,7 +1187,7 @@ fn borg_one_step_wearing_best(st: &mut BorgState, skip: i32) -> bool {
             remaining -= 1;
         }
         if item_num >= equip_slots_max() {
-            if !track_r::best_equipment_next(BestStep::RetainPending { skipped_last: change }, change) {
+            if !track_r::best_equipment_next(BestStep::RetainPending { skipped_last: change }, || change) {
                 borg_clear_best(st);
                 if skip == 0 {
                     st.borg.goal.do_best = false;
@@ -1203,11 +1203,11 @@ fn borg_one_step_wearing_best(st: &mut BorgState, skip: i32) -> bool {
     let matches = |item: &borg_item| {
         let item = (item.pval, item.tval, item.sval);
         let wanted = (want.pval, want.tval, want.sval);
-        track_r::best_equipment_next(BestStep::Match { item, wanted }, item == wanted)
+        track_r::best_equipment_next(BestStep::Match { item, wanted }, || item == wanted)
     };
 
     let occupied = st.items.items[slot as usize].iqty != 0;
-    let native = if want.home {
+    let native = || if want.home {
         if occupied { Movement::StoreCurrent } else { Movement::FetchHome }
     } else if occupied {
         Movement::RemoveCurrent
@@ -1321,7 +1321,7 @@ fn borg_best_stuff_aux(
         let p = borg_power(st);
 
         /* Track best */
-        if track_r::best_equipment_check(BestEquipmentCheck::Improves { score: p, best: *vp }, p > *vp) {
+        if track_r::best_equipment_check(BestEquipmentCheck::Improves { score: p, best: *vp }, || p > *vp) {
             /* Save the results */
             let k = equip_slots_max();
             best[..k].copy_from_slice(&test[..k]);
@@ -1364,7 +1364,7 @@ fn borg_best_stuff_aux(
             let removable = item.uncursable;
             if !track_r::best_equipment_check(
                 BestEquipmentCheck::Item { present, aware, valued, cursed, removable },
-                present && aware && valued && !(cursed && !removable),
+                || present && aware && valued && !(cursed && !removable),
             ) {
                 continue;
             }
@@ -1374,7 +1374,7 @@ fn borg_best_stuff_aux(
             let identified = item.ident;
             if !track_r::best_equipment_check(
                 BestEquipmentCheck::KnownArtifact { random, artifact, identified },
-                !(random && artifact && !identified),
+                || !(random && artifact && !identified),
             ) {
                 continue;
             }
@@ -1384,7 +1384,7 @@ fn borg_best_stuff_aux(
             let left = if slot != default_slot && slot == right { inven_left() } else { -1 };
             if !track_r::best_equipment_check(
                 BestEquipmentCheck::Fits { tested: slot, default_slot, right, left },
-                slot == default_slot || (slot == right && default_slot == left),
+                || slot == default_slot || (slot == right && default_slot == left),
             ) {
                 continue;
             }
@@ -1395,7 +1395,7 @@ fn borg_best_stuff_aux(
         let protected = !duplicate_ring && st.items.items[slot as usize].one_ring;
         if !track_r::best_equipment_check(
             BestEquipmentCheck::Available { duplicate_ring, protected },
-            !duplicate_ring && !protected,
+            || !duplicate_ring && !protected,
         ) {
             continue;
         }
@@ -1430,7 +1430,7 @@ fn borg_best_stuff_aux(
 pub fn borg_best_stuff(st: &mut BorgState) -> bool {
     let shop = i32::from(st.think.shop_num);
     let home = BORG_HOME as i32;
-    if !track_r::best_equipment_check(BestEquipmentCheck::AtHome { shop, home }, shop == home) {
+    if !track_r::best_equipment_check(BestEquipmentCheck::AtHome { shop, home }, || shop == home) {
         return false;
     }
 
@@ -1477,7 +1477,7 @@ pub fn borg_best_stuff(st: &mut BorgState) -> bool {
         let current = borg_best_stuff_order(k as i32);
         if !track_r::best_equipment_check(
             BestEquipmentCheck::Change { chosen: i, current },
-            i != current && i != NO_SLOT,
+            || i != current && i != NO_SLOT,
         ) {
             continue;
         }
@@ -1574,7 +1574,7 @@ pub fn borg_wear_recharge(st: &mut BorgState) -> bool {
             && (i32::from(item.sval) == st.item_val.sv_light_torch
                 || i32::from(item.sval) == st.item_val.sv_light_lantern);
         let input = RechargeCandidate { rod, recall, town, plain_light };
-        if !track_r::wear_recharge_candidate(input, !(rod && !recall && town || plain_light)) {
+        if !track_r::wear_recharge_candidate(input, || !(rod && !recall && town || plain_light)) {
             continue;
         }
 
@@ -1591,7 +1591,7 @@ pub fn borg_wear_recharge(st: &mut BorgState) -> bool {
     let equipped = b_i >= inven_wield();
     let rod = u32::from(st.items.items[b_i as usize].tval) == TV_ROD;
     let wearable = !(equipped || rod) && b_slot >= inven_wield();
-    let native = if equipped || rod {
+    let native = || if equipped || rod {
         RechargeAction::Rest
     } else if wearable {
         RechargeAction::WearAndRest
