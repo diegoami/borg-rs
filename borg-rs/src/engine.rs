@@ -2439,22 +2439,26 @@ fn read_checked<T>(what: &'static str, read: impl FnOnce() -> T) -> T {
     use std::cell::RefCell;
     thread_local!(static COUNTS: RefCell<std::collections::HashMap<&'static str, u64>> = RefCell::default());
     const SENTINEL: u32 = 0x5eed_0b0e;
-    let before = game_fingerprint();
-    let (quick, value) = rand_state();
-    set_rand_state(true, SENTINEL);
-    let r = read();
-    let drew = rand_state().1 != SENTINEL;
-    set_rand_state(quick, value);
-    let changed = game_fingerprint() != before;
-    if drew || changed {
-        eprintln!("readcheck EFFECT {what} drew={drew} changed={changed}");
-    }
     let n = COUNTS.with(|c| {
         let mut c = c.borrow_mut();
         let n = c.entry(what).or_insert(0);
         *n += 1;
         *n
     });
+    // The level is hashed for the first 64 reads of each kind and every
+    // 64th after (a read of the whole map costs as much as thousands of
+    // reads): each kind is one code path, checked many times a game.
+    let level = n <= 64 || n.is_multiple_of(64);
+    let before = game_fingerprint(level);
+    let (quick, value) = rand_state();
+    set_rand_state(true, SENTINEL);
+    let r = read();
+    let drew = rand_state().1 != SENTINEL;
+    set_rand_state(quick, value);
+    let changed = game_fingerprint(level) != before;
+    if drew || changed {
+        eprintln!("readcheck EFFECT {what} drew={drew} changed={changed}");
+    }
     if n.is_power_of_two() {
         eprintln!("readcheck ok {what} {n}");
     }
@@ -2472,7 +2476,8 @@ fn read_checked<T>(_what: &'static str, read: impl FnOnce() -> T) -> T {
 /// It follows the pointers a read could write behind (O16, #412): the
 /// objects of the gear, the stores' stock (and the player's knowledge of
 /// each), the level's objects, monsters, squares (with their flags) and
-/// heat maps, for the level and the player's memory of it. It also hashes
+/// heat maps, for the level and the player's memory of it (`level`, which
+/// `read_checked` asks for on a sample of the reads). It also hashes
 /// what a read could only show: the message log (its length and newest
 /// message) and the main term's screen, cursor and key queue. The game's
 /// other generator, `Rand_simple`, keeps its seed in a function-local
@@ -2480,7 +2485,7 @@ fn read_checked<T>(_what: &'static str, read: impl FnOnce() -> T) -> T {
 /// reached only by `savefile_save`, so the check hashes the save file's
 /// size and modification time instead: a read that saved would change them.
 #[cfg(feature = "track-o-read-check")]
-fn game_fingerprint() -> u64 {
+fn game_fingerprint(level: bool) -> u64 {
     use crate::headers::object_h::{curse_data, object};
     use std::collections::hash_map::DefaultHasher;
     use std::hash::Hasher;
@@ -2560,9 +2565,13 @@ fn game_fingerprint() -> u64 {
             let z = &*zi;
             if !p.is_null() {
                 list(&mut h, (*p).gear, z);
-                chunk(&mut h, (*p).cave, z);
             }
-            chunk(&mut h, headers::cave_h::cave, z);
+            if level {
+                if !p.is_null() {
+                    chunk(&mut h, (*p).cave, z);
+                }
+                chunk(&mut h, headers::cave_h::cave, z);
+            }
             let stores = crate::headers::store_h::stores;
             bytes(&mut h, stores, usize::from(z.store_max));
             if !stores.is_null() {
