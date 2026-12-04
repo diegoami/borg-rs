@@ -16,6 +16,15 @@ pub(crate) const ADJ_STR_HOLD: [i32; 38] = [4, 5, 6, 7, 8, 10, 12, 14, 16, 18, 2
 /// `adj_str_blow` (player-calcs.c)
 pub(crate) const ADJ_STR_BLOW: [i32; 38] = [3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 20, 30, 40, 50, 60, 70, 80, 90, 100, 110, 120, 130, 140, 150, 160, 170, 180, 190, 200, 210, 220, 230, 240];
 
+/// `adj_con_mhp` (player-calcs.c)
+pub(crate) const ADJ_CON_MHP: [i32; 38] = [-250, -150, -100, -75, -50, -25, -10, -5, 0, 5, 10, 25, 50, 75, 100, 150, 175, 200, 225, 250, 275, 300, 350, 400, 450, 500, 550, 600, 650, 700, 750, 800, 900, 1000, 1100, 1250, 1250, 1250];
+
+/// A Human Warrior's hit die, `r_mhp + c_mhp` (player-birth.c; p_race.txt,
+/// class.txt), and the race's and class's stat adjustments added (STR,
+/// INT, WIS, DEX, CON)
+pub(crate) const HUMAN_WARRIOR_HITDIE: i16 = 19;
+pub(crate) const HUMAN_WARRIOR_STAT_ADJ: [i32; 5] = [3, -2, -2, 2, 2];
+
 /// `(PY_FOOD_WEAK, PY_FOOD_HUNGRY, PY_FOOD_FULL, PY_FOOD_MAX)`: the FOOD
 /// grades Weak, Hungry, Fed and Full (player_timed.txt) times `food-value`
 pub(crate) const FOOD_LEVELS: (i32, i32, i32, i32) = (800, 1500, 9000, 10000);

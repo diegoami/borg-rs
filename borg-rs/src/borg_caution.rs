@@ -2104,6 +2104,11 @@ mod engine_free_tests {
         assert!(st.cmds.recorded().is_empty());
     }
 
+    /// The test Warrior's maximum hit points (unhurt).
+    fn full() -> i16 {
+        crate::test_state::level_view().notice.unwrap().mhp
+    }
+
     /// Caution on the test Warrior with `chp` hit points and the given
     /// monsters (race, x, y, hit points, awake): whether it acted, and how.
     fn test_caution(chp: i16, monsters: &[(u16, i32, i32, i16, bool)]) -> (bool, Vec<Command>, Vec<String>) {
@@ -2126,7 +2131,7 @@ mod engine_free_tests {
         // spells), and a step away does not leave the reach of a monster
         // this fast: caution lets the fight go on.
         use crate::test_tables::BULLROARER_THE_HOBBIT as B;
-        for chp in [100, 30] {
+        for chp in [full(), 30] {
             let (acted, cmds, _) = test_caution(chp, &[(B, 51, 30, 60, true)]);
             assert_eq!((acted, cmds), (false, vec![]));
         }
@@ -2137,7 +2142,7 @@ mod engine_free_tests {
         // Its gaze (danger 200) is above the avoidance, and the eye never
         // moves: the Borg backs up to a grid out of its reach, north-west.
         use crate::test_tables::FLOATING_EYE as E;
-        for chp in [100, 30] {
+        for chp in [full(), 30] {
             let (acted, cmds, notes) = test_caution(chp, &[(E, 51, 30, 11, true)]);
             assert_eq!((acted, cmds), (true, vec![Command::Move(7)]));
             assert_eq!(notes.last().map(String::as_str), Some("# Backing up to 49,29 (200 > 0)"));

@@ -5,7 +5,9 @@ the engine-free test binary.
 The unit tests link no engine. A test that runs a decision proves it makes
 no engine call on its path: every engine function the test binary
 references is defined here as a stub that aborts the test, naming itself,
-and every engine global as zero bytes (a null pointer). The set is the
+and every engine global as zero bytes: null for a pointer, so a read
+through it fails, but zero for a value (the turn, the map's place on the
+terminal), which a read does not reveal. The set is the
 symbols the linker reports undefined when the tests are linked without
 the stubs; when a change makes the tests reference another engine
 symbol, the link fails and names it, and this script is run again.
@@ -23,9 +25,13 @@ OUT = SRC / "engine_free.rs"
 HEAD = '''//! The engine's symbols for the engine-free tests (Track O, O7), written
 //! by `harness/track-o/engine_free.py`: the unit tests link no engine. A
 //! test that runs a decision proves it makes no engine call on its path:
-//! every engine function here aborts the test, naming itself, and every
-//! engine global is zero bytes (a null pointer), so a read through one
-//! fails at once.
+//! every engine function here aborts the test, naming itself. Every engine
+//! global is zero bytes: a global that holds a pointer is null, so a read
+//! through it fails at once; a global that holds a value (the game turn,
+//! the map's place on the terminal, the tile size, a hook) reads as zero or
+//! none and does not fail, so the stubs do not show that a path leaves those
+//! alone. The stubs are untyped (no arguments, a block of bytes): they only
+//! need to link and to abort when called.
 #![allow(non_upper_case_globals, dead_code)]
 
 fn engine_called(name: &str) -> ! {

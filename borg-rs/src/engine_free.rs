@@ -1,9 +1,13 @@
 //! The engine's symbols for the engine-free tests (Track O, O7), written
 //! by `harness/track-o/engine_free.py`: the unit tests link no engine. A
 //! test that runs a decision proves it makes no engine call on its path:
-//! every engine function here aborts the test, naming itself, and every
-//! engine global is zero bytes (a null pointer), so a read through one
-//! fails at once.
+//! every engine function here aborts the test, naming itself. Every engine
+//! global is zero bytes: a global that holds a pointer is null, so a read
+//! through it fails at once; a global that holds a value (the game turn,
+//! the map's place on the terminal, the tile size, a hook) reads as zero or
+//! none and does not fail, so the stubs do not show that a path leaves those
+//! alone. The stubs are untyped (no arguments, a block of bytes): they only
+//! need to link and to abort when called.
 #![allow(non_upper_case_globals, dead_code)]
 
 fn engine_called(name: &str) -> ! {
