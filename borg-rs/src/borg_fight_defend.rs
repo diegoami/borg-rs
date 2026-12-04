@@ -1352,7 +1352,7 @@ fn borg_defend_aux_glyph(st: &mut BorgState, p1: i32) -> i32 {
     }
 
     let fail_allowed = scaled_fail(st, p1, 25, 5, 20);
-    let methods = crate::track_r::glyph_methods(Methods([Spell, Scroll, Activation]));
+    let methods = crate::track_r::glyph_methods(|| Methods([Spell, Scroll, Activation]));
     let mut available = false;
     for method in methods.0 {
         available |= match method {

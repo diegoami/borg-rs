@@ -1,6 +1,9 @@
 //! Apply selected Borg commands through the engine input queue.
 
 use super::{effects::Effect, magic_play::TestPrompt, observe, observing};
+use super::floor_items::{Flow, Purpose};
+use crate::borg_flow;
+use crate::borg_flow_take::GOAL_TAKE;
 use crate::borg_io::{borg_keypress, borg_keypresses, ESCAPE};
 use crate::headers::ui_event_h::keycode_t;
 use crate::state::BorgState;
@@ -39,6 +42,29 @@ pub(crate) fn enqueue_spell_test_prompt(st: &mut BorgState, prompt: TestPrompt) 
             queue_matches: st.io.queued_since(start).eq(keys.iter().copied().map(keycode_t::from)),
         });
     }
+}
+
+pub(crate) fn execute_floor_item_flow(st: &mut BorgState, nearness: i32, plan: Flow) -> bool {
+    let count = st.flow.temp_n;
+    borg_flow::borg_flow_clear(st);
+
+    let mut index = 0;
+    while index < i32::from(st.flow.temp_n) {
+        let (y, x) = st.flow.temp_at(index as usize);
+        borg_flow::borg_flow_enqueue_grid(st, y, x);
+        index += 1;
+    }
+
+    borg_flow::borg_flow_spread(st, nearness, true, plan.avoid_unknown, false, -1, plan.sneak);
+    let label = match plan.purpose {
+        Purpose::Collect => c"item",
+        Purpose::StairScum => c"Scum item",
+    };
+    let goal = i32::from(GOAL_TAKE);
+    let committed = borg_flow::borg_flow_commit(st, label, goal);
+    let moved = committed && borg_flow::borg_flow_old(st, goal);
+    observe(Effect::FloorItemFlow { purpose: plan.purpose, count, committed, moved });
+    moved
 }
 
 #[cfg(test)]

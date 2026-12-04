@@ -150,7 +150,7 @@ fn create_glyph(st: &mut BorgState) -> bool {
     borg_io::borg_note(st, &note);
     let scroll = st.item_val.sv_scroll_rune_of_protection;
     let act = st.act.glyph;
-    let selected = track_r::glyph_methods(NATIVE_GLYPH_METHODS).0.into_iter().find(|method| match method {
+    let selected = track_r::glyph_methods(|| NATIVE_GLYPH_METHODS).0.into_iter().find(|method| match method {
         Method::Spell => borg_magic::borg_spell_fail(st, GLYPH_OF_WARDING, 30),
         Method::Scroll => borg_item_use::borg_read_scroll(st, scroll),
         Method::Activation => borg_item_use::borg_activate_item(st, act),
@@ -172,7 +172,7 @@ pub fn borg_flow_glyph(st: &mut BorgState) -> bool {
     let center = loc { x: i32::from(st.glyph.center_x), y: i32::from(st.glyph.center_y) };
     let unset = center.x == 0 && center.y == 0;
     let distance = if unset { 0 } else { engine::distance(st.borg.c, center) };
-    if track_r::glyph_flow_check(Check::NewSea { unset, distance }, unset || distance >= 50) {
+    if track_r::glyph_flow_check(Check::NewSea { unset, distance }, || unset || distance >= 50) {
         st.glyph.needs_new_sea = true;
     }
 
@@ -180,7 +180,7 @@ pub fn borg_flow_glyph(st: &mut BorgState) -> bool {
     let goal_y = i32::from(st.glyph.glyph_y);
     if track_r::glyph_flow_check(
         Check::Arrived { x: b_x, y: b_y, goal_x, goal_y },
-        goal_x == b_x && goal_y == b_y,
+        || goal_x == b_x && goal_y == b_y,
     ) {
         return create_glyph(st);
     }
@@ -197,22 +197,22 @@ pub fn borg_flow_glyph(st: &mut BorgState) -> bool {
             let here = *st.cave.grid(x, y);
             let floor = here.feat == FEAT_FLOOR as u8;
             let glyph = here.glyph;
-            if !track_r::glyph_flow_check(Check::Candidate { floor, glyph }, !(!floor && glyph)) {
+            if !track_r::glyph_flow_check(Check::Candidate { floor, glyph }, || !(!floor && glyph)) {
                 continue;
             }
 
             let cost = i32::from(st.flow.cost_at(y, x));
-            if !track_r::glyph_flow_check(Check::Cost { cost }, cost < 75) {
+            if !track_r::glyph_flow_check(Check::Cost { cost }, || cost < 75) {
                 continue;
             }
 
             let around = ring(st, x, y);
             if needs_new_sea {
                 let input = Center { floor, glyph, cost, around };
-                let value = track_r::glyph_center(input, native_center_value(input));
+                let value = track_r::glyph_center(input, || native_center_value(input));
                 if track_r::glyph_flow_check(
                     Check::Prefer { value, best: b_v },
-                    value > 0 && !(b_v >= 0 && value < b_v),
+                    || value > 0 && !(b_v >= 0 && value < b_v),
                 ) {
                     (b_v, b_x, b_y) = (value, x, y);
                 }
@@ -221,14 +221,14 @@ pub fn borg_flow_glyph(st: &mut BorgState) -> bool {
                     let (dx, dy) = borg_flow::borg_ddxy_ddd(i);
                     let offset_matches = cx + dx == x && cy + dy == y;
                     if !track_r::glyph_flow_check(
-                        Check::Existing { offset_matches, glyph }, offset_matches && !glyph,
+                        Check::Existing { offset_matches, glyph }, || offset_matches && !glyph,
                     ) {
                         continue;
                     }
-                    let value = track_r::glyph_rim(cost, 500 - cost);
+                    let value = track_r::glyph_rim(cost, || 500 - cost);
                     if track_r::glyph_flow_check(
                         Check::Prefer { value, best: b_v },
-                        value > 0 && !(b_v >= 0 && value < b_v),
+                        || value > 0 && !(b_v >= 0 && value < b_v),
                     ) {
                         (b_v, b_x, b_y) = (value, x, y);
                     }
@@ -244,7 +244,7 @@ pub fn borg_flow_glyph(st: &mut BorgState) -> bool {
             if st.cave.grid(cx + dx, cy + dy).glyph {
                 glyphs += 1;
             }
-            if track_r::glyph_flow_check(Check::Complete { glyphs }, glyphs == 24) {
+            if track_r::glyph_flow_check(Check::Complete { glyphs }, || glyphs == 24) {
                 (b_v, b_x, b_y) = (5000, cx, cy);
             }
         }
