@@ -3,29 +3,9 @@
   "exceptions": {
     "action_records": [
       {
-        "file": "borg_fight_defend.rs",
-        "fn": "borg_defend_aux_bless",
-        "reason": "O13b: the donor sets no_rest_prep before it tries any of the blessings, and keeps it when none is taken; a later check of the same think may read it (the dungeon think's stair hug reads no_rest_prep)"
-      },
-      {
-        "file": "borg_fight_defend.rs",
-        "fn": "borg_defend_aux_speed",
-        "reason": "O13b: the donor sets no_rest_prep before it tries any source of speed, and keeps it when none is taken; a later check of the same think may read it (the dungeon think's stair hug reads no_rest_prep)"
-      },
-      {
-        "file": "borg_fight_perm.rs",
-        "fn": "no_rest_prep_does_not_wrap_at_high_level",
-        "reason": "O13b: test only: checks the value a preparation records"
-      },
-      {
         "file": "borg_magic.rs",
         "fn": "borg_init_spell",
         "reason": "O13b: set-up: a spell's record starts with no casts"
-      },
-      {
-        "file": "borg_messages.rs",
-        "fn": "borg_parse_aux",
-        "reason": "O13b: update: the game's messages say the Borg sees invisible, or no longer does, or that a monster is gone"
       },
       {
         "file": "borg_town_shadow.rs",
@@ -36,51 +16,6 @@
         "file": "borg_trait.rs",
         "fn": "keep_player_marks",
         "reason": "O13b: trial machinery: a trial's record of seeing invisible is kept, as the donor's notice kept it"
-      },
-      {
-        "file": "borg_trait.rs",
-        "fn": "borg_notice_player_into",
-        "reason": "O13b: update: the game's timed effect says the Borg sees invisible"
-      },
-      {
-        "file": "borg_update.rs",
-        "fn": "old_level",
-        "reason": "O13b: update: the records count down as game time passes"
-      },
-      {
-        "file": "borg_fight_defend.rs",
-        "fn": "borg_defend_aux_*genocide*",
-        "reason": "O13b: a decision deletes the kill and take records it acts on (on sight, banished, walked onto); the deletion notes what it forgets, and the notes reach the game's message log (messages.log, which the gate compares) in the donor's order, which a deletion deferred to the executor would change"
-      },
-      {
-        "file": "borg_fight_defend.rs",
-        "fn": "borg_defend_aux_banishment*",
-        "reason": "O13b: a decision deletes the kill and take records it acts on (on sight, banished, walked onto); the deletion notes what it forgets, and the notes reach the game's message log (messages.log, which the gate compares) in the donor's order, which a deletion deferred to the executor would change"
-      },
-      {
-        "file": "borg_flow.rs",
-        "fn": "step_take",
-        "reason": "O13b: a decision deletes the kill and take records it acts on (on sight, banished, walked onto); the deletion notes what it forgets, and the notes reach the game's message log (messages.log, which the gate compares) in the donor's order, which a deletion deferred to the executor would change"
-      },
-      {
-        "file": "borg_think_dungeon.rs",
-        "fn": "borg_check_bounciness",
-        "reason": "O13b: the anti-bounce check forgets the kill and take records it gives up on; the deletion notes reach the game's message log in the donor's order"
-      },
-      {
-        "file": "borg_flow_kill.rs",
-        "fn": "borg_follow_kill",
-        "reason": "O13b: update: the kill and take records follow what the Borg sees and the game's messages"
-      },
-      {
-        "file": "borg_flow_kill.rs",
-        "fn": "borg_new_kill",
-        "reason": "O13b: update: the kill and take records follow what the Borg sees and the game's messages"
-      },
-      {
-        "file": "borg_flow_kill.rs",
-        "fn": "borg_locate_kill",
-        "reason": "O13b: update: the kill and take records follow what the Borg sees and the game's messages"
       },
       {
         "file": "borg_flow_take.rs",
@@ -99,17 +34,7 @@
       },
       {
         "file": "borg_update.rs",
-        "fn": "kill_found",
-        "reason": "O13b: update: the kill and take records follow what the Borg sees and the game's messages"
-      },
-      {
-        "file": "borg_update.rs",
         "fn": "expire_*",
-        "reason": "O13b: update: the kill and take records follow what the Borg sees and the game's messages"
-      },
-      {
-        "file": "borg_update.rs",
-        "fn": "handle_late_messages",
         "reason": "O13b: update: the kill and take records follow what the Borg sees and the game's messages"
       },
       {
@@ -195,11 +120,6 @@
         "reason": "O7: the executor turns a command into keys"
       },
       {
-        "file": "borg_update.rs",
-        "fn": "*",
-        "reason": "O7: the update phase reads the game (live reads happen in the update phase)"
-      },
-      {
         "file": "borg_messages.rs",
         "fn": "*",
         "reason": "O7: the update phase reads the game (live reads happen in the update phase): the messages and the screen"
@@ -218,26 +138,6 @@
         "file": "borg_item_analyze.rs",
         "fn": "*",
         "reason": "O7: the update phase reads the game (live reads happen in the update phase): an object read into the Borg's item record"
-      },
-      {
-        "file": "borg_flow_kill.rs",
-        "fn": "borg_update_kill_*",
-        "reason": "O7: the update phase reads the game (live reads happen in the update phase): monster tracking (borg-flow-kill.c's update functions)"
-      },
-      {
-        "file": "borg_flow_kill.rs",
-        "fn": "borg_new_kill",
-        "reason": "O7: the update phase reads the game (live reads happen in the update phase): monster tracking (borg-flow-kill.c's update functions)"
-      },
-      {
-        "file": "borg_flow_kill.rs",
-        "fn": "borg_locate_kill",
-        "reason": "O7: the update phase reads the game (live reads happen in the update phase): monster tracking (borg-flow-kill.c's update functions)"
-      },
-      {
-        "file": "borg_flow_kill.rs",
-        "fn": "borg_guess_race",
-        "reason": "O7: the update phase reads the game (live reads happen in the update phase): monster tracking (borg-flow-kill.c's update functions)"
       },
       {
         "file": "borg_flow_kill.rs",
@@ -316,11 +216,6 @@
       },
       {
         "file": "borg_think.rs",
-        "fn": "think_clock",
-        "reason": "O7: the interface: keys, screen, terminal windows and messages, not a decision: a message"
-      },
-      {
-        "file": "borg_think.rs",
         "fn": "borg_check_save",
         "reason": "O7: an engine action the donor takes directly (not keys the executor queues): saves and quits after a death; on the autosave path it also reads the save file's name (savefile), a read the donor made at the same point, with no effect"
       },
@@ -385,11 +280,6 @@
         "reason": "O7: the update phase reads the game (live reads happen in the update phase)"
       },
       {
-        "file": "borg_update/borg_update_messages.rs",
-        "fn": "*",
-        "reason": "O7: the update phase reads the game (live reads happen in the update phase)"
-      },
-      {
         "file": "borg_update/borg_update_level.rs",
         "fn": "*",
         "reason": "O7: the update phase reads the game (live reads happen in the update phase)"
@@ -412,11 +302,6 @@
         "reason": "O8: set-up: draws the next character's race and class after a death"
       },
       {
-        "file": "borg_commands.rs",
-        "fn": "borg_cmd_flow",
-        "reason": "O8: the interface: the ^Z flow display, not a decision"
-      },
-      {
         "file": "borg_commands/borg_commands_grid.rs",
         "fn": "borg_cmd_flow",
         "reason": "O8: the interface: the ^Z flow display, not a decision"
@@ -434,29 +319,9 @@
         "reason": "O2: the checks of a think are the statements of a function that took &mut BorgState; O6 narrows them to update, decide and act"
       },
       {
-        "file": "borg_think_dungeon.rs",
-        "fn": "dungeon_*",
-        "reason": "O2: the checks of a think are the statements of a function that took &mut BorgState; O6 narrows them to update, decide and act"
-      },
-      {
         "file": "borg_think_store.rs",
         "fn": "store_*",
         "reason": "O2: the checks of a think are the statements of a function that took &mut BorgState; O6 narrows them to update, decide and act"
-      },
-      {
-        "file": "borg_io.rs",
-        "fn": "flush",
-        "reason": "Notes: emits the notes a reading function asked for (borg_note needs the state: it signals the engine's message event)"
-      },
-      {
-        "file": "borg_io.rs",
-        "fn": "flush_all",
-        "reason": "Notes: as flush, with the notes the donor wrote only when performing"
-      },
-      {
-        "file": "borg_fight_attack.rs",
-        "fn": "borg_attack_aux_spell_bolt_reserve_score",
-        "reason": "O3: scores with the mana raised on the live state and restores it, as the donor did (the spell checks read the live trait)"
       },
       {
         "file": "borg_fight_attack.rs",
@@ -472,16 +337,6 @@
         "file": "borg.rs",
         "fn": "force_nested_entry",
         "reason": "test-force-nested only (not in a play build): it lends the state to the engine"
-      },
-      {
-        "file": "borg_trait.rs",
-        "fn": "borg_notice",
-        "reason": "O4: the live entry of a loadout computation: moves the Borg's records into a Kit, computes on it and puts them back"
-      },
-      {
-        "file": "borg_trait.rs",
-        "fn": "borg_notice_player",
-        "reason": "O4: the live entry of a loadout computation: moves the Borg's records into a Kit, computes on it and puts them back"
       },
       {
         "file": "borg_home_notice.rs",
@@ -589,51 +444,6 @@
         "reason": "O7: the game's screen (GameScreen) redraws through do_cmd_redraw, which lends the state to the engine"
       },
       {
-        "file": "screen.rs",
-        "fn": "redraw",
-        "reason": "O7: the Screen's redraw is given the state to lend to the engine (the recording screen of the tests does not use it)"
-      },
-      {
-        "file": "test_state.rs",
-        "fn": "room",
-        "reason": "O7: test only: draws the room of the engine-free tests on the Borg's map"
-      },
-      {
-        "file": "borg_fight_attack.rs",
-        "fn": "test_attack",
-        "reason": "O9: an engine-free test: runs the attack on a test state"
-      },
-      {
-        "file": "borg_power.rs",
-        "fn": "test_power",
-        "reason": "O9: an engine-free test: computes power on a test state"
-      },
-      {
-        "file": "borg_think_dungeon.rs",
-        "fn": "test_acting",
-        "reason": "O9: an engine-free test: runs the dungeon think's checks on a test state"
-      },
-      {
-        "file": "test_state.rs",
-        "fn": "add_monster",
-        "reason": "O9: test only: records a monster on a test state, as borg_new_kill does"
-      },
-      {
-        "file": "borg_caution.rs",
-        "fn": "test_caution",
-        "reason": "O9: an engine-free test: runs caution on a test state"
-      },
-      {
-        "file": "test_state.rs",
-        "fn": "think_before_dungeon",
-        "reason": "O9: test only: what borg_think does before the dungeon think, on a test state"
-      },
-      {
-        "file": "test_state.rs",
-        "fn": "light_a_torch",
-        "reason": "O9: test only: wields a torch on a test state"
-      },
-      {
         "file": "borg_fight_attack/borg_fight_attack_spell.rs",
         "fn": "borg_attack_aux_spell_bolt_reserve_score",
         "reason": "O3: scores with the mana raised on the live state and restores it, as the donor did (the spell checks read the live trait)"
@@ -685,44 +495,9 @@
     ],
     "notice": [
       {
-        "file": "borg_caution.rs",
-        "fn": "caution_lets_*",
-        "reason": "O7: an engine-free test: computes the traits as the dungeon think does before caution"
-      },
-      {
-        "file": "borg_danger.rs",
-        "fn": "noticed_warrior",
-        "reason": "O9: an engine-free test: computes the traits as the dungeon think does before it reads danger"
-      },
-      {
-        "file": "borg_fight_attack.rs",
-        "fn": "test_attack",
-        "reason": "O9: an engine-free test: computes the traits as the dungeon think does before it attacks"
-      },
-      {
-        "file": "borg_power.rs",
-        "fn": "test_power",
-        "reason": "O9: an engine-free test: computes the traits as the think does before it reads power"
-      },
-      {
-        "file": "borg_caution.rs",
-        "fn": "test_caution",
-        "reason": "O9: an engine-free test: computes the traits as the dungeon think does before caution"
-      },
-      {
-        "file": "test_state.rs",
-        "fn": "think_before_dungeon",
-        "reason": "O9: test only: what borg_think does before the dungeon think (think_notice, think_power) on a test state"
-      },
-      {
         "file": "borg_think.rs",
         "fn": "think_notice",
         "reason": "O9: a live notice, not a trial: it computes the Borg's traits from its own records (the think's update phase, think_notice)"
-      },
-      {
-        "file": "borg_think_dungeon.rs",
-        "fn": "dungeon_notice",
-        "reason": "O9: a live notice, not a trial: it computes the Borg's traits from its own records (the dungeon think's notice check, after a wield or a swap)"
       },
       {
         "file": "borg_think_dungeon_util.rs",
@@ -740,11 +515,6 @@
         "reason": "O9: a live notice, not a trial: it computes the Borg's traits from its own records (the ^Z commands' refresh of the records)"
       },
       {
-        "file": "borg_commands/borg_commands_grid.rs",
-        "fn": "borg_cmd_*",
-        "reason": "O9: a live notice, not a trial: it computes the Borg's traits from its own records (a ^Z command that shows the traits)"
-      },
-      {
         "file": "borg_think_dungeon/borg_think_dungeon_checks_first.rs",
         "fn": "dungeon_notice",
         "reason": "O9: a live notice, not a trial: it computes the Borg's traits from its own records (the dungeon think's notice check, after a wield or a swap)"
@@ -755,14 +525,14 @@
     "action_records": 0,
     "engine_in_borg": 0,
     "engine_rng": 0,
-    "fn_mut_state": 475,
-    "fn_ref_state": 262,
+    "fn_mut_state": 473,
+    "fn_ref_state": 261,
     "goal_writes": 0,
     "keypress": 0,
     "long_modules": 0,
     "note_with_state": 0,
     "notice": 0,
-    "raw_ints": 84,
+    "raw_ints": 80,
     "simulating": 0
   }
 }

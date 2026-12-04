@@ -17,16 +17,27 @@ use crate::state::BorgState;
 /// (the test table has no object effects), caution sets the goal of
 /// leaving the level to restock, which nothing here can reach.
 pub(crate) fn warrior_in_a_room() -> BorgState {
+    warrior_in_a_room_with(|_| {})
+}
+
+/// [`warrior_in_a_room`] with the game's live values changed by `change`
+/// (the depth, a timed effect) before the Borg reads them.
+pub(crate) fn warrior_in_a_room_with(change: impl FnOnce(&mut crate::game_view::GameView)) -> BorgState {
     let mut k = crate::knowledge::for_tests_table();
     let feats = crate::headers::cave_h::FEAT_MAX as usize;
     k.feat_shop = vec![false; feats];
     k.feat_shopnum = vec![0; feats];
-    // Two object kinds and one activation: index 0, which the unset kind
-    // and activation ids (`st.item_val`, `st.act`) name until the item
-    // tables are read from the game (borg_init_item_val and
-    // borg_init_item_activation, set-up code that reads the engine), and
-    // kind 1, the torch's (an index no unset id names).
-    k.z.k_max = 2;
+    // The object kinds of the test table (test_tables.rs, from object.txt)
+    // and one activation: index 0, a blank kind, which the unset kind and
+    // activation ids (`st.item_val`, `st.act`) name until the item tables
+    // are read from the game (borg_init_item_val and
+    // borg_init_item_activation, set-up code that reads the engine); the
+    // torch's kind is 1, an index no unset id names.
+    k.kinds = crate::test_tables::kinds();
+    k.z.k_max = k.kinds.len() as u16;
+    // The stores (terrain.txt, constants.txt), as the store tests visit them
+    k.z.store_max = crate::test_tables::STORE_MAX;
+    k.z.store_inven_max = crate::test_tables::STORE_INVEN_MAX;
     k.z.act_max = 1;
     // The test races (monster.txt; index 0 the game's blank race, which
     // the unset unique ids, `st.borg.id`, name) and the game's tables.
@@ -80,7 +91,21 @@ pub(crate) fn warrior_in_a_room() -> BorgState {
     crate::borg_flow_take::borg_init_flow_take(&mut st);
     crate::borg_item::borg_init_item(&mut st);
     crate::borg_update::borg_init_update(&mut st);
-    st.game = crate::game_view::LiveGame::known(level_view());
+    // borg_init_store's empty stores (its check of the home's terrain reads
+    // the shop features, which the test table leaves out)
+    let shops = || -> Vec<crate::borg_store::BorgShop> {
+        (0..crate::test_tables::STORE_MAX)
+            .map(|_| crate::borg_store::BorgShop {
+                ware: vec![crate::borg_item::blank_item(); usize::from(crate::test_tables::STORE_INVEN_MAX)],
+            })
+            .collect()
+    };
+    st.store.shops = shops();
+    st.store.safe_shops = shops();
+    crate::borg_store_sell::borg_init_store_sell(&mut st);
+    let mut view = level_view();
+    change(&mut view);
+    st.game = crate::game_view::LiveGame::known(view);
     // The panel count, as borg_update computes it from the level and the
     // terminal, and the detection arrays it sizes
     let (width, height) = st.game.cave_size();
@@ -96,8 +121,23 @@ pub(crate) fn warrior_in_a_room() -> BorgState {
     // The Borg's clock: 1000 turns on this level (and since every other
     // time it records, which all start at 0)
     st.borg.time.now = 1000;
+    snapshot(&mut st);
     think_before_dungeon(&mut st);
     st
+}
+
+/// The end of the update's item read (`borg_find_all_items`): the items
+/// copied into `safe_items`, which a trial restores an item from, and the
+/// stores into `safe_shops` (`borg_notice_store`'s copy). A test that
+/// changes the pack or a store calls it, then [`think_before_dungeon`].
+pub(crate) fn snapshot(st: &mut BorgState) {
+    let n = crate::borg_item::quiver_end() as usize;
+    let items = st.items.items[..n].to_vec();
+    st.items.safe_items[..n].copy_from_slice(&items);
+    let crate::borg_store::StoreState { shops, safe_shops } = &mut st.store;
+    for (safe, shop) in safe_shops.iter_mut().zip(shops.iter()) {
+        safe.ware.copy_from_slice(&shop.ware);
+    }
 }
 
 /// What `borg_think` does before the dungeon think, after the update:
@@ -281,7 +321,7 @@ fn light_a_torch(st: &mut BorgState) {
     for (d, &c) in torch.desc.iter_mut().zip(desc.iter()) {
         *d = c as core::ffi::c_char;
     }
-    torch.kind = 1;
+    torch.kind = crate::test_tables::KIND_TORCH;
     torch.tval = crate::headers::list_tvals_h::TV_LIGHT as u8;
     torch.sval = crate::test_tables::SV_TORCH;
     torch.iqty = 1;
@@ -298,4 +338,65 @@ fn light_a_torch(st: &mut BorgState) {
         torch.flags[f / 8] |= 1 << (f % 8);
     }
     st.items.items[slot] = torch;
+}
+
+/// `qty` objects of the test table's kind `kind` (test_tables.rs), aware
+/// and identified, named `name`, worth their kind's cost, as the Borg
+/// records what the game shows of an object in the pack or a store
+/// (Track O2, O15).
+pub(crate) fn object(kind: u32, qty: u8, name: &str) -> crate::borg_headers::borg_item_h::borg_item {
+    let k = crate::knowledge::kind(kind as usize);
+    let mut item = crate::borg_item::blank_item();
+    for (d, &c) in item.desc.iter_mut().zip(name.as_bytes().iter()) {
+        *d = c as core::ffi::c_char;
+    }
+    item.kind = kind;
+    item.tval = k.tval as u8;
+    item.sval = k.sval as u8;
+    item.iqty = qty;
+    item.value = k.cost;
+    item.weight = 4;
+    item.ident = true;
+    item.aware = true;
+    item.flavour_aware = true;
+    item
+}
+
+/// Put [`object`]`(kind, qty, name)` in pack slot `slot`.
+pub(crate) fn carry(st: &mut BorgState, slot: usize, kind: u32, qty: u8, name: &str) {
+    st.items.items[slot] = object(kind, qty, name);
+}
+
+/// Put [`object`]`(kind, qty, name)` at `price` each in ware slot `slot` of
+/// store `shop`.
+pub(crate) fn stock(st: &mut BorgState, shop: usize, slot: usize, kind: u32, qty: u8, price: i32, name: &str) {
+    let mut ware = object(kind, qty, name);
+    ware.cost = price;
+    st.store.shops[shop].ware[slot] = ware;
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::headers::list_effects_h::{EF_CURE, EF_HEAL_HP, EF_NOURISH, EF_TELEPORT, EF_TIMED_DEC};
+    use crate::headers::list_player_timed_h::{TMD_BLIND, TMD_CONFUSED, TMD_CUT};
+    use crate::test_tables::{kinds, KIND_CLW, KIND_PHASE, KIND_RATION};
+
+    #[test]
+    fn the_kinds_effects_are_the_engines() {
+        // the generator's indices (list-effects.h, list-player-timed.h) are
+        // the engine's enums
+        let k = kinds();
+        assert_eq!(k[KIND_RATION as usize].effects, vec![(EF_NOURISH as u16, 0)]);
+        assert_eq!(
+            k[KIND_CLW as usize].effects,
+            vec![
+                (EF_HEAL_HP as u16, 0),
+                (EF_CURE as u16, TMD_BLIND as i32),
+                (EF_TIMED_DEC as u16, TMD_CUT as i32),
+                (EF_TIMED_DEC as u16, TMD_CONFUSED as i32),
+                (EF_NOURISH as u16, 0)
+            ]
+        );
+        assert_eq!(k[KIND_PHASE as usize].effects, vec![(EF_TELEPORT as u16, 0)]);
+    }
 }

@@ -894,3 +894,70 @@ pub use borg_store_buy_useful::*;
 mod borg_store_buy_swaps;
 #[allow(unused_imports)]
 pub use borg_store_buy_swaps::*;
+#[cfg(test)]
+mod engine_free_tests {
+    //! Buying on the test state (Track O2, O15): which ware the Borg
+    //! chooses to buy, from stores the tests stock, as the power values it.
+    use crate::borg_headers::borg_trait_h::{BI_FOOD, BI_GOLD, BI_STR};
+    use crate::state::BorgState;
+    use crate::test_state::{carry, snapshot, stock, think_before_dungeon, warrior_in_a_room};
+    use crate::test_tables::{KIND_PHASE, KIND_RATION, SV_FOOD_RATION, SV_SCROLL_PHASE};
+
+    const GENERAL_STORE: i16 = 0;
+    const ALCHEMIST: i16 = 4;
+
+    /// The warrior (200 gold) carrying `rations` Rations of Food, with
+    /// Rations of Food at 3 gold in the General Store (ware 2) and Scrolls
+    /// of Phase Door at 15 in the Alchemist's (ware 0); the shop goals
+    /// cleared, as the store think clears them before it shops.
+    fn shopping(rations: u8) -> BorgState {
+        let mut st = warrior_in_a_room();
+        st.item_val.sv_scroll_phase_door = i32::from(SV_SCROLL_PHASE);
+        st.item_val.sv_food_ration = i32::from(SV_FOOD_RATION);
+        if rations > 0 {
+            carry(&mut st, 0, KIND_RATION, rations, "Rations of Food");
+        }
+        stock(&mut st, GENERAL_STORE as usize, 2, KIND_RATION, 10, 3, "Rations of Food");
+        stock(&mut st, ALCHEMIST as usize, 0, KIND_PHASE, 10, 15, "Scrolls of Phase Door");
+        snapshot(&mut st);
+        think_before_dungeon(&mut st);
+        st.borg.goal.clear_shop();
+        assert_eq!(st.borg.tr(BI_GOLD), 200);
+        assert_eq!(st.borg.tr(BI_FOOD), i32::from(rations));
+        st
+    }
+
+    fn buy(st: &mut BorgState) -> Option<(i16, i16)> {
+        let power = st.borg.power;
+        let chose = super::borg_think_shop_buy_useful(st);
+        assert_eq!(st.borg.power, power, "the trials leave the power as they found it");
+        chose.then_some((st.borg.goal.shop, st.borg.goal.ware))
+    }
+
+    #[test]
+    fn without_food_only_food_is_bought() {
+        // With no food the Borg shops only for food (the 'immediate
+        // shopping' check), whatever else would raise its power more.
+        let mut st = shopping(0);
+        assert_eq!(buy(&mut st), Some((GENERAL_STORE, 2)));
+    }
+
+    #[test]
+    fn a_ration_and_a_first_phase_door_tie_and_the_first_shop_wins() {
+        // borg_power: each ration up to seven is worth 50000, and so is a
+        // first Phase Door. With five rations the sixth and the first
+        // scroll add the same; the shops are scanned in order and a later
+        // ware must do better, so the General Store's ration is bought.
+        let mut st = shopping(5);
+        assert_eq!(buy(&mut st), Some((GENERAL_STORE, 2)));
+    }
+
+    #[test]
+    fn with_seven_rations_a_phase_door_is_bought() {
+        // An eighth ration adds only 200 (rations eight to ten, Strength 15
+        // or more), a first Phase Door 50000.
+        let mut st = shopping(7);
+        assert!(st.borg.tr(BI_STR) >= 15);
+        assert_eq!(buy(&mut st), Some((ALCHEMIST, 0)));
+    }
+}

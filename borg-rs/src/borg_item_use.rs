@@ -1272,3 +1272,130 @@ pub fn borg_recharging(st: &mut BorgState) -> bool {
     /* Nope */
     false
 }
+
+#[cfg(test)]
+mod engine_free_tests {
+    //! Item use on the test state (Track O2, O15): what the Borg uses, and
+    //! the command it records, from a pack the tests fill.
+    use crate::borg_execute::Command;
+    use crate::borg_headers::borg_trait_h::{BI_ACCW, BI_CURHP, BI_ISBLIND};
+    use crate::borg_types::Slot;
+    use crate::rng::QuickRng;
+    use crate::state::BorgState;
+    use crate::test_state::{carry, warrior_in_a_room};
+    use crate::test_tables::{KIND_CCW, KIND_CLW, KIND_PHASE, KIND_RATION, SV_POTION_CCW, SV_POTION_CLW, SV_SCROLL_PHASE};
+
+    /// The warrior with the potion svals the Borg reads from the game
+    /// (borg_init_item_val) set to the game's.
+    fn warrior() -> BorgState {
+        let mut st = warrior_in_a_room();
+        st.item_val.sv_potion_cure_light = i32::from(SV_POTION_CLW);
+        st.item_val.sv_potion_cure_critical = i32::from(SV_POTION_CCW);
+        st
+    }
+
+    #[test]
+    fn a_potion_is_quaffed_from_the_smallest_pile() {
+        let mut st = warrior();
+        carry(&mut st, 0, KIND_CCW, 5, "5 Potions of Cure Critical Wounds");
+        carry(&mut st, 1, KIND_CLW, 3, "3 Potions of Cure Light Wounds");
+        carry(&mut st, 2, KIND_CCW, 2, "2 Potions of Cure Critical Wounds");
+        assert!(super::borg_quaff_potion(&mut st, i32::from(SV_POTION_CCW)));
+        assert_eq!(st.cmds.recorded(), vec![Command::Quaff(Slot(2))]);
+        assert_eq!(st.log.pending(), vec!["# Quaffing 2 Potions of Cure Critical Wounds.".to_string()]);
+    }
+
+    #[test]
+    fn no_potion_of_that_kind_no_quaff() {
+        let mut st = warrior();
+        carry(&mut st, 0, KIND_CLW, 3, "3 Potions of Cure Light Wounds");
+        assert!(!super::borg_quaff_potion(&mut st, i32::from(SV_POTION_CCW)));
+        assert_eq!(st.cmds.recorded(), vec![]);
+    }
+
+    /// `borg_quaff_crit` with `ccw` potions of Cure Critical Wounds (the
+    /// count the notice keeps), the last one drunk `ago` turns before, and
+    /// the generator seeded with `seed`.
+    fn quaff_crit(ccw: u8, ago: i32, seed: u32, no_check: bool) -> (bool, Vec<Command>, i32) {
+        let mut st = warrior();
+        carry(&mut st, 0, KIND_CCW, ccw, "Potions of Cure Critical Wounds");
+        st.borg.trait_[BI_ACCW as usize] = i32::from(ccw);
+        if ago > 0 {
+            st.item_use.when_last_quaff = st.borg.time.now - ago;
+        }
+        let acted = super::borg_quaff_crit(&mut st, no_check, &mut QuickRng { value: seed });
+        (acted, st.cmds.recorded(), st.item_use.when_last_quaff)
+    }
+
+    #[test]
+    fn the_last_two_cure_critical_potions_are_kept() {
+        // Fewer than two: kept; two or more: one is drunk, and the turn
+        // recorded (the clock reads 1000). Seed 3 draws 77 (78), which
+        // passes the vanilla rule's ration (a first quaff is 1000 turns
+        // after turn 0).
+        assert_eq!(quaff_crit(1, 0, 3, false), (false, vec![], 0));
+        assert_eq!(quaff_crit(2, 0, 3, false), (true, vec![Command::Quaff(Slot(0))], 1000));
+        // unless the check is waived
+        assert_eq!(quaff_crit(1, 0, 1, true), (true, vec![Command::Quaff(Slot(0))], 1000));
+    }
+
+    #[test]
+    fn the_vanilla_rule_rations_after_more_than_four_turns() {
+        if !cfg!(feature = "vanilla-angband") {
+            return; // the donor rations one to four turns after
+        }
+        // Five turns after: drunk only if `randint0(100) + 1` is 75 or
+        // more (seed 1: 26, refused; seed 3: 78, drunk).
+        assert_eq!(quaff_crit(5, 5, 1, false), (false, vec![], 995));
+        assert_eq!(quaff_crit(5, 5, 3, false), (true, vec![Command::Quaff(Slot(0))], 1000));
+        // Two turns after: no ration, drunk whatever the draw.
+        assert_eq!(quaff_crit(5, 2, 1, false), (true, vec![Command::Quaff(Slot(0))], 1000));
+    }
+
+    #[test]
+    fn a_second_cure_critical_soon_after_is_rationed() {
+        // Drunk one to four turns before: the Borg drinks again only if
+        // `randint0(100) + 1` is 75 or more. The generator seeded 1 draws 25
+        // (26: refused); seeded 3, 77 (78: drunk).
+        if cfg!(feature = "vanilla-angband") {
+            return; // the vanilla rule rations after more than four turns
+        }
+        assert_eq!(quaff_crit(5, 2, 1, false), (false, vec![], 998));
+        assert_eq!(quaff_crit(5, 2, 3, false), (true, vec![Command::Quaff(Slot(0))], 1000));
+        // five turns after, no ration: drunk whatever the draw
+        assert_eq!(quaff_crit(5, 5, 1, false), (true, vec![Command::Quaff(Slot(0))], 1000));
+    }
+
+    #[test]
+    fn a_scroll_is_read_after_two_escapes_and_not_when_blind() {
+        let mut st = warrior();
+        carry(&mut st, 3, KIND_PHASE, 4, "4 Scrolls of Phase Door");
+        assert!(super::borg_read_scroll(&mut st, i32::from(SV_SCROLL_PHASE)));
+        assert_eq!(st.cmds.recorded(), vec![Command::Escape, Command::Escape, Command::Read(Slot(3))]);
+
+        let mut st = warrior();
+        carry(&mut st, 3, KIND_PHASE, 4, "4 Scrolls of Phase Door");
+        st.borg.trait_[BI_ISBLIND as usize] = 1;
+        assert!(!super::borg_read_scroll(&mut st, i32::from(SV_SCROLL_PHASE)));
+        assert_eq!(st.cmds.recorded(), vec![]);
+    }
+
+    #[test]
+    fn hunger_takes_food_first_then_healing_only_when_hurt() {
+        // Food in the pack: the ration is eaten, the potion kept.
+        let mut st = warrior();
+        carry(&mut st, 0, KIND_CLW, 3, "3 Potions of Cure Light Wounds");
+        carry(&mut st, 1, KIND_RATION, 2, "2 Rations of Food");
+        assert!(super::borg_eat_food_any(&mut st));
+        assert_eq!(st.cmds.recorded(), vec![Command::Eat(Slot(1))]);
+        // No food, unhurt: a healing potion is not drunk for its food.
+        let mut st = warrior();
+        carry(&mut st, 0, KIND_CLW, 3, "3 Potions of Cure Light Wounds");
+        assert!(!super::borg_eat_food_any(&mut st));
+        assert_eq!(st.cmds.recorded(), vec![]);
+        // No food, hurt: it is.
+        st.borg.trait_[BI_CURHP as usize] -= 1;
+        assert!(super::borg_eat_food_any(&mut st));
+        assert_eq!(st.cmds.recorded(), vec![Command::Quaff(Slot(0))]);
+    }
+}

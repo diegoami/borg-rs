@@ -35,10 +35,57 @@ pub(crate) const HUMAN_WARRIOR_EXPFACT: i32 = 100;
 /// grades Weak, Hungry, Fed and Full (player_timed.txt) times `food-value`
 pub(crate) const FOOD_LEVELS: (i32, i32, i32, i32) = (800, 1500, 9000, 10000);
 
-/// The sval of the Wooden Torch (object.txt)
+/// The sval of the light Wooden Torch (object.txt)
 pub(crate) const SV_TORCH: u8 = 1;
-/// The sval of the Lantern (object.txt)
+/// The sval of the light Lantern (object.txt)
 pub(crate) const SV_LANTERN: u8 = 2;
+/// The sval of the potion Cure Light Wounds (object.txt)
+pub(crate) const SV_POTION_CLW: u8 = 8;
+/// The sval of the potion Cure Critical Wounds (object.txt)
+pub(crate) const SV_POTION_CCW: u8 = 10;
+/// The sval of the scroll Phase Door (object.txt)
+pub(crate) const SV_SCROLL_PHASE: u8 = 1;
+/// The sval of the food Ration of Food (object.txt)
+pub(crate) const SV_FOOD_RATION: u8 = 5;
+
+/// `z_info->store_max`: the terrain with the SHOP flag (terrain.txt; init.c)
+pub(crate) const STORE_MAX: u16 = 8;
+/// `z_info->store_inven_max` (constants.txt `store:inven-max`)
+pub(crate) const STORE_INVEN_MAX: u16 = 24;
+
+/// The test table's object kinds; their indices:
+pub(crate) const KIND_TORCH: u32 = 1;
+pub(crate) const KIND_RATION: u32 = 2;
+pub(crate) const KIND_CLW: u32 = 3;
+pub(crate) const KIND_CSW: u32 = 4;
+pub(crate) const KIND_CCW: u32 = 5;
+pub(crate) const KIND_PHASE: u32 = 6;
+
+/// `k_info` for the tests: a blank kind 0 and the kinds above (object.txt:
+/// tval, sval, cost, the effects as `(index, subtype)`), each of its base's
+/// default stack (40, object_base.txt).
+pub(crate) fn kinds() -> Vec<crate::knowledge::Kind> {
+    use crate::headers::list_tvals_h::*;
+    let kind = |kidx: u32, tval: u32, sval: i32, cost: i32, name: &str, effects: Vec<(u16, i32)>| crate::knowledge::Kind {
+        kidx,
+        tval: tval as i32,
+        sval,
+        cost,
+        name: Some(std::ffi::CString::new(name).unwrap()),
+        base_max_stack: Some(40),
+        effects,
+        ..Default::default()
+    };
+    vec![
+        crate::knowledge::Kind::default(),
+        kind(1, TV_LIGHT, 1, 2, "Wooden Torch", vec![]),
+        kind(2, TV_FOOD, 5, 3, "Ration of Food", vec![(6, 0)]),
+        kind(3, TV_POTION, 8, 20, "Cure Light Wounds", vec![(3, 0), (8, 2), (13, 8), (13, 4), (6, 0)]),
+        kind(4, TV_POTION, 9, 70, "Cure Serious Wounds", vec![(3, 0), (8, 2), (8, 8), (8, 4), (6, 0)]),
+        kind(5, TV_POTION, 10, 200, "Cure Critical Wounds", vec![(3, 0), (8, 2), (8, 8), (8, 7), (8, 9), (8, 25), (8, 4), (6, 0)]),
+        kind(6, TV_SCROLL, 1, 15, "Phase Door", vec![(58, 0)]),
+    ]
+}
 
 /// `z_info->mon_blows_max`: the most blows of a race in monster.txt
 pub(crate) const MON_BLOWS_MAX: u8 = 9;
