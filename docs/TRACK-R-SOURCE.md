@@ -23,7 +23,7 @@ evidence establish which paths are covered.
 - [R6 pinned source map](https://github.com/diegoami/borg-rs/issues/194),
   [R7 policy ledger](https://github.com/diegoami/borg-rs/issues/195),
   [R8 observation boundary](https://github.com/diegoami/borg-rs/issues/196),
-  and [R9 execution and full-route gate](https://github.com/diegoami/borg-rs/issues/193)
+  and [R9 execution and full-route gate](TRACK-R-R9.md)
   record the integration, engine work and open decisions.
 
 ## Think, position and movement

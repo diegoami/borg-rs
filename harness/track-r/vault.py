@@ -4,6 +4,7 @@
 from dataclasses import replace
 import json
 import os
+import re
 import subprocess
 
 from attack_profiles import compare_attack_profiles
@@ -17,6 +18,13 @@ def install_fixture(root):
     s = p.read_text()
     if '#include "cave.h"' not in s:
         s = s.replace('#include "angband.h"', '#include "angband.h"\n#include "cave.h"', 1)
+    artifact_lookup = "streq(a_info[j].name, arts[i])"
+    if s.count(artifact_lookup) != 1:
+        raise ValueError(f"{p}: missing or ambiguous fixture artifact lookup")
+    s = s.replace(artifact_lookup, '''streq(a_info[j].name,
+                getenv("BORG_TRACK_R_RECOVERY_CONTROL") &&
+                streq(getenv("BORG_TRACK_R_RECOVERY_CONTROL"), "heavy-stun") &&
+                streq(arts[i], "of Thorin") ? "of Eärendil" : arts[i])''')
     anchor = '\t/* Sauron must be dead for the depth-100 quest to be reachable. */'
     if s.count(anchor) != 1:
         raise ValueError(f"{p}: missing or ambiguous fixture insertion point")
@@ -148,7 +156,15 @@ def install_fixture(root):
     anchor = "\tplayer->chp = player->mhp;\n\tplayer->csp = player->msp;"
     if s.count(anchor) != 1:
         raise ValueError(f"{p}: missing or ambiguous fixture health initialization")
-    s = s.replace(anchor, '''    player->chp = getenv("BORG_TRACK_R_QUESTOR_FIXTURE") ? 550 : player->mhp;
+    s = s.replace(anchor, '''    const char *recovery_control = getenv("BORG_TRACK_R_RECOVERY_CONTROL");
+    if (recovery_control && streq(recovery_control, "experience")) {
+        player_exp_lose(player, player->exp - 100000, false);
+        update_stuff(player);
+    }
+    player->chp = getenv("BORG_TRACK_R_QUESTOR_FIXTURE") ? 550 : player->mhp;
+    if (recovery_control && streq(recovery_control, "heavy-stun")) {
+        player_set_timed(player, TMD_STUN, 65, false, false);
+    }
     if (getenv("BORG_TRACK_R_CHEAP_HEAL_FIXTURE")) {
         player->chp = player->mhp / 5;
     }
@@ -282,12 +298,17 @@ def install_fixture(root):
             return true;
         }
     }
-    if std::env::var_os("BORG_TRACK_R_CHEAP_HEAL_FIXTURE").is_some() {
+    let recovery_control = std::env::var("BORG_TRACK_R_RECOVERY_CONTROL").ok();
+    if recovery_control.is_some() || std::env::var_os("BORG_TRACK_R_CHEAP_HEAL_FIXTURE").is_some() {
         use std::sync::atomic::{AtomicBool, Ordering};
         static CHEAP_HEAL_ATTEMPTED: AtomicBool = AtomicBool::new(false);
         if st.borg.tr(BI_CDEPTH) != 0 && !CHEAP_HEAL_ATTEMPTED.swap(true, Ordering::Relaxed) {
             let result = crate::borg_recover::borg_recover(st);
-            eprintln!("cheap-heal-control-result: {result}");
+            if let Some(recovery) = recovery_control {
+                eprintln!("{recovery}-control-result: {result}");
+            } else {
+                eprintln!("cheap-heal-control-result: {result}");
+            }
             if result { return true; }
         }
     }
@@ -495,13 +516,33 @@ def install_fixture(root):
     p.write_text(s)
 
 
-def instrument(build, output):
+def install_native_fallback_fixture(source):
+    module = source / "borg-rs/src/track_r/mod.rs"
+    code = module.read_text()
+    anchor = "    if mode == Mode::Full {\n        let value = candidate(input());"
+    if code.count(anchor) != 1:
+        raise ValueError(f"{module}: expected one full policy dispatch")
+    hook = '''    if mode == Mode::Full && matches!(entry, Entry::WallLike)
+        && std::env::var_os("BORG_TRACK_R_FORCE_NATIVE_CALLBACK").is_some()
+    {
+        return invoke_native(mode, entry, || {
+            eprintln!("Track R negative control reached the legacy body");
+            native()
+        });
+    }
+'''
+    module.write_text(code.replace(anchor, hook + anchor))
+
+
+def instrument(build, output, *, native_fallback=False):
     # Run after the ordinary lanes. Keep their original identities and retain
     # the complete test-only diff and the rebuilt executable's identity here.
     output.mkdir()
     if git(build.source, "status", "--porcelain"):
         raise ValueError(f"{build.source}: expected a clean vanilla stage")
     install_fixture(build.source)
+    if native_fallback:
+        install_native_fallback_fixture(build.source)
     patch = git(build.source, "diff", "--binary", "HEAD")
     (output / "fixture.patch").write_text(patch + "\n")
     (output / "baseline.json").write_text(json.dumps(build.build_id, indent=2) + "\n")
@@ -517,7 +558,7 @@ def instrument(build, output):
     return replace(build, build_id=identity)
 
 
-def run_fixture(build, output, mode, turns, flags, *options, save_root=None, twitchy=None, glyph=None, light=None, ring=False, targeted_escape=False, bailout=False, hunger=False, questor=False, bleeding=False, area_spell=False, destruction=False, morgoth_defence=False, cheap_heal=False, seed=721):
+def run_fixture(build, output, mode, turns, flags, *options, save_root=None, twitchy=None, glyph=None, light=None, ring=False, targeted_escape=False, bailout=False, hunger=False, questor=False, bleeding=False, area_spell=False, destruction=False, morgoth_defence=False, cheap_heal=False, recovery=None, seed=721):
     env = {
         "PATH": os.environ["PATH"], "BORG_IMPL": "rust", "BORG_SHADOW": mode,
         "BORG_TRACK_R_VAULT_FIXTURE": "1", "RUN_TIMEOUT_SECONDS": "120",
@@ -562,9 +603,12 @@ def run_fixture(build, output, mode, turns, flags, *options, save_root=None, twi
     if cheap_heal:
         del env["BORG_TRACK_R_VAULT_FIXTURE"]
         env["BORG_TRACK_R_CHEAP_HEAL_FIXTURE"] = "1"
+    if recovery:
+        del env["BORG_TRACK_R_VAULT_FIXTURE"]
+        env["BORG_TRACK_R_RECOVERY_CONTROL"] = recovery
     if save_root:
         env["SAVE_ROOT"] = str(save_root)
-    cls = "0" if bailout or hunger or questor or bleeding else "1" if targeted_escape or morgoth_defence else "3" if destruction or cheap_heal else "2"
+    cls = "0" if bailout or hunger or questor or bleeding else "1" if targeted_escape or morgoth_defence else "3" if destruction or cheap_heal or recovery else "2"
     subprocess.run([build.source / "harness/run.sh", output, str(seed), "0", cls,
                     str(turns), flags, "--", *options], env=env, check=True)
     process = json.loads((output / "process.json").read_text())
@@ -574,6 +618,28 @@ def run_fixture(build, output, mode, turns, flags, *options, save_root=None, twi
             or process["executable_sha256_after"] != binary_sha):
         raise ValueError(f"{output}: replay did not use the verified fixture executable")
     return json.loads((output / "summary.json").read_text())
+
+
+def reject_native_callback(build, directory):
+    env = {
+        "PATH": os.environ["PATH"], "BORG_IMPL": "rust", "BORG_SHADOW": "full",
+        "BORG_TRACK_R_FORCE_NATIVE_CALLBACK": "1", "RUN_TIMEOUT_SECONDS": "120",
+        "BORGH_DATA_ROOT": str(build.source / "angband/lib"),
+    }
+    run = subprocess.run(
+        [build.source / "harness/run.sh", directory, "602", "0", "0", "22000", "menu,key-limit=4500",
+         "--", "-exact-turns"], env=env, check=False,
+    )
+    process = json.loads((directory / "process.json").read_text())
+    stderr = (directory / "stderr.log").read_bytes()
+    expected = b"Track R full route rejected legacy policy callback: wall_like"
+    if (run.returncode != 1 or process["exit_code"] != 2
+            or process["executable_sha256_before"] != build.build_id["binary_sha256"]
+            or process["executable_sha256_after"] != build.build_id["binary_sha256"]
+            or stderr.count(expected) != 1 or b"Track R negative control reached the legacy body" in stderr
+            or (directory / "track-r.json").exists()):
+        raise ValueError(f"{directory}: full route failed to reject the injected legacy callback")
+    print(expected.decode(), flush=True)
 
 
 def vault_control(builds, output, diff):
@@ -586,8 +652,10 @@ def vault_control(builds, output, diff):
     print(f"Fixed attack profiles match the staged donor: {profiles}", flush=True)
 
     native = instrument(builds["native"], output / "donor-build")
-    candidate = instrument(builds["check"], output / "candidate-build")
-    builds = {"native": native, "check": candidate, "switch": candidate}
+    candidate = instrument(builds["check"], output / "candidate-build", native_fallback="full" in ARMS)
+    builds = {arm: native if arm == "native" else candidate for arm in ARMS}
+    if "full" in ARMS:
+        reject_native_callback(candidate, output / "reject-native-callback")
     origin = output / "origin"
     start = run_fixture(native, origin, "off", 1000, "menu,living-save", "-make-fixture", "65")
     if start["stop_reason"] != "fixture" or start["dead"] or start["depth"] != 65:
@@ -626,10 +694,11 @@ def vault_control(builds, output, diff):
     questor = questor_control(builds, output / "questor", diff)
     bleeding = bleeding_control(builds, output / "bleeding", diff)
     cheap_heal = cheap_heal_control(builds, output / "cheap-heal", diff)
+    recovery = additional_recovery_controls(builds, output / "recovery", diff)
     area_spell = area_spell_control(builds, output / "area-spell", diff)
     destruction = destruction_control(builds, output / "destruction", diff)
     morgoth_defence = morgoth_defence_control(builds, output / "morgoth-defence", diff)
-    return morgoth_defence and destruction and area_spell and cheap_heal and bleeding and questor and hunger and bailout and escape and ring and light and glyph and twitchy and vault
+    return morgoth_defence and destruction and area_spell and recovery and cheap_heal and bleeding and questor and hunger and bailout and escape and ring and light and glyph and twitchy and vault
 
 
 def twitchy_controls(builds, output, diff, origin, start, save_hash):
@@ -966,6 +1035,58 @@ def cheap_heal_control(builds, output, diff):
             raise ValueError(f"{arm}: expected one cheap healing activation and its exact donor note")
         outcomes[name][arm] = "completion"
     return comparison(paths, builds, diff, output, outcomes, len(ARMS),
+                      ("recovery_roll", "cheap_recovery", "recovery_cure_gate"))
+
+
+def additional_recovery_controls(builds, output, diff):
+    output.mkdir()
+    native = builds["native"]
+    timed = (native.source / "angband/src/list-player-timed.h").read_text()
+    stun = re.findall(r"^TMD\((\w+),", timed, re.MULTILINE).index("STUN")
+    paths, outcomes = {}, {}
+    for case in ("heavy-stun", "experience"):
+        origin = output / case / "origin"
+        start = run_fixture(native, origin, "off", 1000, "menu,living-save", "-make-fixture", "1",
+                            recovery=case)
+        if start["stop_reason"] != "fixture" or start["dead"] or start["depth"] != 1:
+            raise ValueError(f"{case}: failed to create the recovery save")
+        save_hash = sha(origin / "final.save")
+        (origin / "save-sha256.txt").write_text(save_hash + "\n")
+        outcomes[case] = {}
+        paths[case] = {arm: output / case / arm for arm in ARMS}
+        for arm, directory in paths[case].items():
+            result = run_fixture(
+                builds[arm], directory, "off" if arm == "native" else arm, 5000,
+                "menu,keep-load-rng,save=final.save,key-limit=4", "-exact-turns",
+                save_root=origin, recovery=case,
+            )
+            text = (directory / "state.log").read_text()
+            notes = [
+                line.split(b" ", 3)[-1]
+                for line in (directory / "messages.log").read_bytes().splitlines()
+                if not line.startswith(b"0 0 ")
+            ]
+            stderr = (directory / "stderr.log").read_bytes()
+            if case == "heavy-stun":
+                timers = re.findall(r"\blv\d+ t(\S+)", text)
+                values = [int(dict(field.split(":") for field in row.split(",") if ":" in field)
+                              .get(str(stun), 0)) for row in timers]
+                restored = len(values) >= 2 and values[0] > 50 and values[-1] == 0
+                note = sum(line.startswith(b"# Cure Heavy Stun - danger ") for line in notes) == 1
+            else:
+                values = [int(exp) for exp in re.findall(r"\bxp(\d+)", text)]
+                restored = len(values) >= 2 and values[0] == 100000 and values[-1] > values[0]
+                note = any(b"life energies returning" in line for line in notes)
+            if (result.get("loaded") is not True or result["loaded_turn"] != start["game_turns"]
+                    or result.get("exact_turns") is not True or result["stop_reason"] != "keys"
+                    or result["keys"] != 4
+                    or read_id(directory / "config.txt").get("save_sha256") != save_hash
+                    or stderr.count(f"{case}-control-result: true\n".encode()) != 1
+                    or sum(line.startswith(b"# Activating item ") for line in notes) != 1
+                    or notes.count(b"You activate it.") != 1 or not restored or not note):
+                raise ValueError(f"{arm}/{case}: expected one recovery activation, got state {values} and notes {notes}")
+            outcomes[case][arm] = "completion"
+    return comparison(paths, builds, diff, output, outcomes, len(ARMS) * len(paths),
                       ("recovery_roll", "cheap_recovery", "recovery_cure_gate"))
 
 

@@ -65,11 +65,11 @@ The hosted gate uses the same fixed fresh and saved seed-602 controls to
 compare ordered query fingerprints and per-kind counts. It records
 terminal, cave, grid, player, pack, equipment, quiver and stock reads,
 inventory and home notice inputs, and the reaction queue before clears.
-Both candidate modes must also reach wear and trade trials in each case.
+Each candidate mode must also reach wear and trade trials in both cases.
 The observation hook excludes its own cave read. The defensive panel adapter
 retains the donor’s separate size queries for eligibility, division and
 edge checks. Receipts retain both
-instrumentation patches and the raw traces for all three arms. The
+instrumentation patches and the raw traces for the donor and every candidate mode. The
 ordinary replay remains the wider check for gameplay and effects.
 
 [Local depth and track-removal evidence](https://github.com/diegoami/borg-rs/issues/196#issuecomment-7368310463)

@@ -1947,10 +1947,12 @@ pub fn borg_caution(st: &mut BorgState) -> bool {
             let depth = st.borg.tr(BI_CDEPTH);
             let ready = st.borg.ready_morgoth;
             let vanilla = cfg!(feature = "vanilla-angband");
-            let ready_allowed = if vanilla { ready == 1 } else { ready != 1 };
             if crate::track_r::caution_lifecycle_check(
                 Lifecycle::FleeDanger { fleeing, unique, level, vault, depth, ready, vanilla },
-                || !fleeing && unique == 0 && level < 50 && !vault && depth < 100 && ready_allowed,
+                || {
+                    let ready_allowed = if vanilla { ready == 1 } else { ready != 1 };
+                    !fleeing && unique == 0 && level < 50 && !vault && depth < 100 && ready_allowed
+                },
             ) {
                 borg_note(st, "# Fleeing (excessive danger)");
                 st.borg.goal.fleeing = true;

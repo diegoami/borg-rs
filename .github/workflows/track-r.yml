@@ -12,6 +12,8 @@ jobs:
   r1-parity:
     runs-on: ubuntu-24.04
     timeout-minutes: 40
+    env:
+      TRACK_R_FULL_REPLAY: '1'
     steps:
       - uses: actions/checkout@v4
         with:
@@ -19,7 +21,9 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - run: sudo apt-get update -qq && sudo apt-get install -y -qq bc libx11-dev
       - name: Test the parity gate
-        run: python3 -m unittest discover -s harness/track-r
+        run: |
+          TRACK_R_FULL_REPLAY=0 python3 -m unittest discover -s harness/track-r
+          TRACK_R_FULL_REPLAY=1 python3 -m unittest discover -s harness/track-r
       - name: Build the exact Rust donor and candidate
         run: |
           donor=$(PYTHONPATH=harness/track-r python3 -c 'from check import DONOR; print(DONOR)')
@@ -27,10 +31,10 @@ jobs:
           git worktree add --detach "$RUNNER_TEMP/track-r-donor" "$donor"
           "$RUNNER_TEMP/track-r-donor/harness/vanilla/check.sh" "$RUNNER_TEMP/donor"
           harness/vanilla/check.sh "$RUNNER_TEMP/candidate" "$RUNNER_TEMP/donor/upstream.git"
-      - name: Compare native Rust, check, and switch on smoke
+      - name: Compare Rust routes on fresh smoke
         run: |
           python3 harness/track-r/check.py "$RUNNER_TEMP/donor" "$RUNNER_TEMP/candidate" "$RUNNER_TEMP/track-r-smoke"
-      - name: Compare three Rust arms on living saves and deep fixtures
+      - name: Compare Rust routes on living saves and deep fixtures
         run: |
           python3 harness/track-r/check.py "$RUNNER_TEMP/donor" "$RUNNER_TEMP/candidate" "$RUNNER_TEMP/track-r-saved" --saved-controls
       - name: Compare ordered world observations and read inputs
@@ -55,7 +59,7 @@ jobs:
         run: |
           python3 harness/track-r/check.py "$RUNNER_TEMP/donor" "$RUNNER_TEMP/candidate" "$RUNNER_TEMP/track-r-buying-reserve" --buying-control reserve
           python3 harness/track-r/check.py "$RUNNER_TEMP/donor" "$RUNNER_TEMP/candidate" "$RUNNER_TEMP/track-r-buying-learning" --buying-control learning
-      - name: Compare the three Rust arms in the Zoo classes-18 pilot
+      - name: Compare Rust routes in the Zoo classes-18 pilot
         run: |
           zoo="$RUNNER_TEMP/track-r-zoo-checkout"
           pin=$(PYTHONPATH=harness/track-r python3 -c 'from check import ZOO; print(ZOO)')
@@ -63,11 +67,11 @@ jobs:
           git -C "$zoo" fetch --no-tags --depth 1 https://github.com/diegoami/borg-zoo.git "$pin"
           git -C "$zoo" checkout --detach FETCH_HEAD
           python3 harness/track-r/check.py "$RUNNER_TEMP/donor" "$RUNNER_TEMP/candidate" "$RUNNER_TEMP/track-r-zoo" --zoo-checkout "$zoo"
-      - name: Compare the three Rust arms in the Zoo classes-18 300k suite
+      - name: Compare Rust routes in the Zoo classes-18 300k suite
         run: |
           python3 harness/track-r/check.py "$RUNNER_TEMP/donor" "$RUNNER_TEMP/candidate" "$RUNNER_TEMP/track-r-zoo-300k" \
             --zoo-checkout "$RUNNER_TEMP/track-r-zoo-checkout" --zoo-suite classes-18-300k
-      - name: Compare a successful vault excavation
+      - name: Compare vault and recovery fixtures and reject native fallback
         run: |
           python3 harness/track-r/check.py "$RUNNER_TEMP/donor" "$RUNNER_TEMP/candidate" "$RUNNER_TEMP/track-r-vault" --vault-control
       - name: Retain receipts and raw streams for all attempts

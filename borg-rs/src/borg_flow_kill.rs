@@ -1893,10 +1893,12 @@ fn pursuit_stair_leash(st: &BorgState, stair: i32, player: i32, y: i32, x: i32) 
     }
     let (sy, sx) = st.stairs.less.at(stair as usize);
     let target = borg_distance(sy, sx, y, x);
-    let leash = level * 5 + 9;
     track_r::monster_pursuit_check(
         Check::StairDistance { player, target, level },
-        || !(player <= leash && target >= leash),
+        || {
+            let leash = level * 5 + 9;
+            !(player <= leash && target >= leash)
+        },
     )
 }
 
@@ -2572,13 +2574,14 @@ pub fn borg_near_monster_type(st: &mut BorgState, dist: i32) {
 ///
 pub fn borg_shoot_scoot_safe(st: &mut BorgState, emergency: i32, turns: i32, b_p: i32) -> bool {
     let dis = 10;
-    let min = dis / 2;
     let level = st.borg.tr(BI_CLEVEL);
     let depth = st.borg.tr(BI_CDEPTH);
     let phase = st.borg.tr(BI_APHASE);
     let light = st.borg.tr(BI_LIGHT);
-    let available = !(level >= 8 && depth == 0) && phase != 0 && light != 0;
-    if !track_r::shoot_scoot_check(ShootScootCheck::Available { level, depth, phase, light }, || available) {
+    if !track_r::shoot_scoot_check(
+        ShootScootCheck::Available { level, depth, phase, light },
+        || !(level >= 8 && depth == 0) && phase != 0 && light != 0,
+    ) {
         return false;
     }
 
@@ -2590,12 +2593,16 @@ pub fn borg_shoot_scoot_safe(st: &mut BorgState, emergency: i32, turns: i32, b_p
     let caster = borg_primarily_caster();
     let mana = st.borg.tr(BI_CURSP);
     let missiles = st.borg.tr(BI_AMISSILES);
-    let supplies = if caster {
-        !((level >= 45 && mana < 15) || (level < 45 && mana < 5))
-    } else {
-        !(missiles < 5 || level >= 45)
-    };
-    if !track_r::shoot_scoot_check(ShootScootCheck::Supplies { level, mana, missiles, caster }, || supplies) {
+    if !track_r::shoot_scoot_check(
+        ShootScootCheck::Supplies { level, mana, missiles, caster },
+        || {
+            if caster {
+                !((level >= 45 && mana < 15) || (level < 45 && mana < 5))
+            } else {
+                !(missiles < 5 || level >= 45)
+            }
+        },
+    ) {
         return false;
     }
 
@@ -2628,8 +2635,10 @@ pub fn borg_shoot_scoot_safe(st: &mut BorgState, emergency: i32, turns: i32, b_p
             && !rf_has(kill.r_idx, RF_PASS_WALL)
             && !rf_has(kill.r_idx, RF_KILL_WALL);
         let power = i32::from(kill.power);
-        let target = mobile && power >= level;
-        if track_r::shoot_scoot_check(ShootScootCheck::Target { awake, mobile, power, level }, || target) {
+        if track_r::shoot_scoot_check(
+            ShootScootCheck::Target { awake, mobile, power, level },
+            || mobile && power >= level,
+        ) {
             // Spell casters shoot at everything.
             // All other borgs need to make sure he would shoot. The
             // criteria are exactly the same as the list in
@@ -2692,17 +2701,16 @@ pub fn borg_shoot_scoot_safe(st: &mut BorgState, emergency: i32, turns: i32, b_p
                 let distance = engine::distance(st.borg.c, loc { x, y });
                 if track_r::shoot_scoot_check(
                     ShootScootCheck::LandsInRange { distance },
-                    || distance >= min && distance <= dis,
+                    || distance >= dis / 2 && distance <= dis,
                 ) {
                     break;
                 }
             }
 
             // Ignore illegal locations
-            let outside = y <= 0 || y >= AUTO_MAX_Y - 2 || x <= 0 || x >= AUTO_MAX_X - 2;
             if !track_r::shoot_scoot_check(
                 ShootScootCheck::InsideMap { x, y, width: AUTO_MAX_X, height: AUTO_MAX_Y },
-                || !outside,
+                || y > 0 && y < AUTO_MAX_Y - 2 && x > 0 && x < AUTO_MAX_X - 2,
             ) {
                 i += 1;
                 continue;

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Compare the pinned Track R Rust donor with the candidate in check and switch."""
+"""Compare the pinned Track R Rust donor with the candidate's policy routes."""
 import argparse
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor, as_completed
@@ -21,6 +21,8 @@ DONOR = "a4ccd0db06a35f680074a6a0218f1c5ab18285bf"
 ZOO = "207efe2eddf6ea6fb6bf487dd87f08333222d502"
 ZOO_SUITES = ("classes-18", "classes-18-300k")
 ARMS = ("native", "check", "switch")
+if os.environ.get("TRACK_R_FULL_REPLAY") == "1":
+    ARMS += ("full",)
 ENTRIES = (
     "wall_like", "monster_danger", "grid_danger", "protection_from_evil",
     "sleep_danger", "crush_danger",
@@ -287,6 +289,10 @@ def receipt(path, mode):
     if (not isinstance(row, dict) or row.get("schema") != "borg-rs/track-r@2"
             or row.get("mode") != mode):
         raise ValueError(f"{path}: expected Track R {mode} receipt")
+    if mode == "full":
+        callbacks = row.get("legacy_policy_callbacks")
+        if type(callbacks) is not int or callbacks != 0:
+            raise ValueError(f"{path}: full route must attest to zero legacy policy callbacks")
     entries = row["entries"]
     if not isinstance(entries, dict) or set(entries) != set(ENTRIES):
         raise ValueError(f"{path}: expected receipt entries {', '.join(ENTRIES)}")
@@ -1004,7 +1010,7 @@ def comparison(paths, builds, diff, output, outcomes, planned_cells, required_en
     for name, dirs in paths.items():
         row = {"start": name, "arms": {}, "matches": {}}
         if set(dirs) != set(ARMS):
-            failures.append(f"{name}: expected all three arms, got {', '.join(sorted(dirs))}")
+            failures.append(f"{name}: expected arms {', '.join(ARMS)}, got {', '.join(sorted(dirs))}")
         for arm, directory in dirs.items():
             examined.add(directory)
             try:
@@ -1111,6 +1117,8 @@ def comparison(paths, builds, diff, output, outcomes, planned_cells, required_en
                 failures.append(f"{name}: check and switch coverage differs")
             if row["arms"]["check"]["effects"] != row["arms"]["switch"]["effects"]:
                 failures.append(f"{name}: check and switch ordered effects differ")
+            if "full" in ARMS and row["arms"]["switch"]["effects"] != row["arms"]["full"]["effects"]:
+                failures.append(f"{name}: switch and full ordered effects differ")
         pairs.append(row)
     if len(examined) != planned_cells:
         failures.append(f"examined {len(examined)} distinct cells, expected {planned_cells}")
@@ -1544,7 +1552,7 @@ def main():
         native = Build.load(args.donor.resolve(), DONOR)
         candidate = Build.load(args.candidate.resolve(), args.candidate_commit or git(ROOT, "rev-parse", "HEAD"))
         ensure_comparable(native, candidate)
-        builds = {"native": native, "check": candidate, "switch": candidate}
+        builds = {arm: native if arm == "native" else candidate for arm in ARMS}
         output = args.output.resolve()
         output.mkdir()
         loader = SourceFileLoader("borg_diff", str(ROOT / "harness/diff"))

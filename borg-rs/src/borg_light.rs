@@ -354,11 +354,6 @@ pub fn borg_check_light(st: &mut BorgState) -> bool {
         dungeon: st.borg.tr(BI_CDEPTH) != 0,
         telepathy: st.borg.tr(BI_ESP) != 0,
     };
-    let traps = panel.traps && panel.dungeon;
-    let doors = panel.doors && panel.dungeon;
-    let walls = panel.walls && panel.dungeon;
-    let monsters = panel.monsters && !panel.telepathy;
-
     use Detection::*;
     let order = track_r::detection_order(|| Order([General, Monsters, TrapsDoorsStairs, Traps, Doors, Walls, Objects]));
     for detection in order.0 {
@@ -371,21 +366,27 @@ pub fn borg_check_light(st: &mut BorgState) -> bool {
             monsters: time.detect_evil,
             objects: time.detect_obj,
         };
-        let native = || match detection {
-            General => {
-                (traps || doors || monsters)
-                    && (due(st, time.detect_traps, 5) || due(st, time.detect_evil, 5) || due(st, time.detect_doors, 5))
-                    && panel.dungeon
+        let native = || {
+            let traps = panel.traps && panel.dungeon;
+            let doors = panel.doors && panel.dungeon;
+            let walls = panel.walls && panel.dungeon;
+            let monsters = panel.monsters && !panel.telepathy;
+            match detection {
+                General => {
+                    (traps || doors || monsters)
+                        && (due(st, time.detect_traps, 5) || due(st, time.detect_evil, 5) || due(st, time.detect_doors, 5))
+                        && panel.dungeon
+                }
+                Monsters => monsters && due(st, time.detect_evil, 20),
+                TrapsDoorsStairs => {
+                    (traps || doors) && (due(st, time.detect_traps, 5) || due(st, time.detect_doors, 5))
+                        && panel.dungeon
+                }
+                Traps => traps && due(st, time.detect_traps, 7) && panel.dungeon,
+                Doors => doors && due(st, time.detect_doors, 9) && panel.dungeon,
+                Walls => walls && due(st, time.detect_walls, 15) && panel.dungeon,
+                Objects => panel.objects && due(st, time.detect_obj, 20),
             }
-            Monsters => monsters && due(st, time.detect_evil, 20),
-            TrapsDoorsStairs => {
-                (traps || doors) && (due(st, time.detect_traps, 5) || due(st, time.detect_doors, 5))
-                    && panel.dungeon
-            }
-            Traps => traps && due(st, time.detect_traps, 7) && panel.dungeon,
-            Doors => doors && due(st, time.detect_doors, 9) && panel.dungeon,
-            Walls => walls && due(st, time.detect_walls, 15) && panel.dungeon,
-            Objects => panel.objects && due(st, time.detect_obj, 20),
         };
         if track_r::detection_needed(detection, panel, cooldowns, native) && detect_panel(st, detection) {
             return true;
