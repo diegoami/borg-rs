@@ -109,10 +109,14 @@ def state_calls(body):
 
 
 def load(src):
-    """Every function (with test modules left out), keyed by file and its
-    name qualified by the type of its `impl` block."""
+    """Every function (with test modules and the test-only files left out),
+    keyed by module and its name qualified by the type of its `impl`
+    block."""
     out = {}
+    test_only = ratchet.test_files(src)
     for path in ratchet.sources(src):
+        if path in test_only:
+            continue
         raw = path.read_text()
         code = ratchet.blank(raw)
         spans = owners(code)
@@ -206,7 +210,7 @@ def render(rows):
            "A row's reasons are what its body shows; a function in a check",
            "or command table takes the state mutably because the table's",
            "signature does.", ""]
-    out.append(f"{len(rows)} functions (the ratchet's raw `fn_mut_state` less the definitions in test modules). " + ", ".join(f"{k}: {len(v)}" for k, v in sorted(by.items())) + ".")
+    out.append(f"{len(rows)} functions (the ratchet's raw `fn_mut_state`: test modules and test-only files are left out). " + ", ".join(f"{k}: {len(v)}" for k, v in sorted(by.items())) + ".")
     for ph in sorted(by):
         out += ["", f"## {ph}", "", "| file | function | writes | lends | calls |", "|---|---|---|---|---|"]
         for _, file, name, w, l, c in by[ph]:

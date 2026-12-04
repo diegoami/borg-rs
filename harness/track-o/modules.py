@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """The module records (Track O, O9): what each module reads and writes.
 
-For every module of borg-rs/src (test modules left out), computed from
+For every module of borg-rs/src (test modules and the test-only files
+left out), computed from
 its source:
 
 * `owns`: the parts of `BorgState` whose type the module defines;
@@ -78,8 +79,10 @@ def main(argv):
     fields = state_fields()
     # a module with its parts (O14) is one module
     files = defaultdict(list)
+    tests = ratchet.test_files(SRC)
     for p in ratchet.sources(SRC):
-        files[ratchet.module_file(p)].append(p)
+        if p not in tests:
+            files[ratchet.module_file(p)].append(p)
     codes = {name: "\n".join(without_tests(ratchet.blank(p.read_text())) for p in ps) for name, ps in files.items()}
     # where each type is defined
     defined = {}

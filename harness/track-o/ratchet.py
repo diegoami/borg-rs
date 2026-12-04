@@ -219,7 +219,12 @@ LONG_MODULE = 1500
 
 
 def long_module(path, code):
-    """The start of the line after the 1,500th, in a file longer than that."""
+    """The start of the line after the 1,500th, in a file longer than that,
+    its test modules left out (a test module's lines are not counted)."""
+    tested = blank(path.read_text())
+    code = tested
+    for a, b in reversed(test_spans(tested)):
+        code = code[:a] + code[b:]
     k = -1
     for _ in range(LONG_MODULE):
         k = code.find("\n", k + 1)
@@ -338,6 +343,48 @@ def sources(root):
     return sorted(p for p in root.rglob("*.rs"))
 
 
+# A test module: `#[cfg(test)]`, other attributes, then `mod name;` (its own
+# file) or `mod name { ... }`.
+TEST_MOD = re.compile(r"#\[cfg\(test\)\]\s*(?:#\[[^\]]*\]\s*)*(?:pub(?:\([^)]*\))?\s+)?mod\s+(\w+)\s*([;{])")
+
+
+def _close(code, k):
+    """The offset of the brace that closes the one at `k`."""
+    depth = 0
+    for j in range(k, len(code)):
+        depth += {"{": 1, "}": -1}.get(code[j], 0)
+        if depth == 0:
+            return j
+    return len(code)
+
+
+def test_spans(code):
+    """The (start, end) offsets of the inline test modules of blanked code."""
+    return [(m.start(), _close(code, m.end() - 1) + 1) for m in TEST_MOD.finditer(code) if m.group(2) == "{"]
+
+
+def without_tests(code):
+    """Blanked code with its test modules blanked too (newlines kept)."""
+    out = list(code)
+    for a, b in test_spans(code):
+        for k in range(a, b):
+            if out[k] != "\n":
+                out[k] = " "
+    return "".join(out)
+
+
+def test_files(root):
+    """The files of the test modules declared as `#[cfg(test)] mod name;`:
+    `name.rs` beside `lib.rs`, or in the declaring module's folder."""
+    out = set()
+    for path in sources(root):
+        for m in TEST_MOD.finditer(blank(path.read_text())):
+            if m.group(2) == ";":
+                folder = path.parent if path.name in ("lib.rs", "main.rs", "mod.rs") else path.parent / path.stem
+                out.add(folder / (m.group(1) + ".rs"))
+    return out
+
+
 def module_file(path):
     """The file of the module `path` belongs to: a part split out of a
     module (O14, `<stem>/<part>.rs` beside `<stem>.rs`) belongs to its
@@ -361,9 +408,13 @@ def measure(root, exceptions=None, names=None):
     detail = {name: Counter() for name in names}
     excepted = {name: Counter() for name in names}
     seen = {}
+    # The measures count the code that plays: test modules are left out.
+    tests = test_files(root)
     for path in sources(root):
+        if path in tests:
+            continue
         rel = path.relative_to(root).as_posix()
-        code = blank(path.read_text())
+        code = without_tests(blank(path.read_text()))
         funcs = None
         for name in names:
             find, skipped = table[name]

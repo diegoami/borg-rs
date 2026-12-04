@@ -9,7 +9,7 @@ A row's reasons are what its body shows; a function in a check
 or command table takes the state mutably because the table's
 signature does.
 
-618 functions (the ratchet's raw `fn_mut_state` less the definitions in test modules). ^Z commands: 40, decision (decides and acts in one step): 422, engine boundary: 21, executor and key queue: 16, set-up: 57, update: 62.
+614 functions (the ratchet's raw `fn_mut_state`: test modules and test-only files are left out). ^Z commands: 40, decision (decides and acts in one step): 418, engine boundary: 21, executor and key queue: 16, set-up: 57, update: 62.
 
 ## ^Z commands
 
@@ -478,10 +478,6 @@ signature does.
 | borg_trip.rs | `restock_probe` | `st.borg.ready_morgoth`, `st.home` |  | `borg_must_return_to_town` |
 | regress.rs | `put` |  |  | `slot` |
 | regress.rs | `slot` | `st.items.items`, `st.store.shops` |  |  |
-| test_state.rs | `add_monster` | `st.cave`, `st.danger.wipe`, `st.kills.cnt`, `st.kills.kills`, `st.kills.nxt` |  |  |
-| test_state.rs | `light_a_torch` | `st.item_val.sv_light_lantern`, `st.item_val.sv_light_torch`, `st.items.items` |  |  |
-| test_state.rs | `room` | `st.borg.c`, `st.cave`, `st.game.player_grid` |  | `borg_update_light`, `borg_update_view` |
-| test_state.rs | `think_before_dungeon` | `st.borg.power` |  | `borg_notice`, `borg_power` |
 
 ## engine boundary
 
