@@ -41,8 +41,6 @@ pub(crate) const SV_TORCH: u8 = 1;
 pub(crate) const SV_LANTERN: u8 = 2;
 /// The sval of the potion Cure Light Wounds (object.txt)
 pub(crate) const SV_POTION_CLW: u8 = 8;
-/// The sval of the potion Cure Serious Wounds (object.txt)
-pub(crate) const SV_POTION_CSW: u8 = 9;
 /// The sval of the potion Cure Critical Wounds (object.txt)
 pub(crate) const SV_POTION_CCW: u8 = 10;
 /// The sval of the scroll Phase Door (object.txt)

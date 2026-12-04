@@ -17,6 +17,12 @@ use crate::state::BorgState;
 /// (the test table has no object effects), caution sets the goal of
 /// leaving the level to restock, which nothing here can reach.
 pub(crate) fn warrior_in_a_room() -> BorgState {
+    warrior_in_a_room_with(|_| {})
+}
+
+/// [`warrior_in_a_room`] with the game's live values changed by `change`
+/// (the depth, a timed effect) before the Borg reads them.
+pub(crate) fn warrior_in_a_room_with(change: impl FnOnce(&mut crate::game_view::GameView)) -> BorgState {
     let mut k = crate::knowledge::for_tests_table();
     let feats = crate::headers::cave_h::FEAT_MAX as usize;
     k.feat_shop = vec![false; feats];
@@ -97,7 +103,9 @@ pub(crate) fn warrior_in_a_room() -> BorgState {
     st.store.shops = shops();
     st.store.safe_shops = shops();
     crate::borg_store_sell::borg_init_store_sell(&mut st);
-    st.game = crate::game_view::LiveGame::known(level_view());
+    let mut view = level_view();
+    change(&mut view);
+    st.game = crate::game_view::LiveGame::known(view);
     // The panel count, as borg_update computes it from the level and the
     // terminal, and the detection arrays it sizes
     let (width, height) = st.game.cave_size();

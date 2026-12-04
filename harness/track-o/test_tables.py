@@ -12,8 +12,8 @@ build's commit:
 - the food levels `PY_FOOD_WEAK`, `PY_FOOD_HUNGRY`, `PY_FOOD_FULL` and
   `PY_FOOD_MAX`, as player-timed.c sets them: the FOOD grades of
   player_timed.txt times `food-value` (constants.txt);
-- the svals of the light sources, the healing potions, Phase Door and the
-  Ration of Food (object.txt, in the order of their kind: a tval's svals
+- the svals of the light sources, the Potions of Cure Light and Critical
+  Wounds, Phase Door and the Ration of Food (object.txt, in the order of their kind: a tval's svals
   count from 1);
 - a few object kinds (object.txt): the Wooden Torch, the Ration of Food,
   the Potions of Cure Light, Serious and Critical Wounds and the Scroll of
@@ -219,7 +219,6 @@ def main():
         return 1 + names.index(name)
     for kind, name, const in [("light", "Wooden Torch", "SV_TORCH"), ("light", "Lantern", "SV_LANTERN"),
                               ("potion", "Cure Light Wounds", "SV_POTION_CLW"),
-                              ("potion", "Cure Serious Wounds", "SV_POTION_CSW"),
                               ("potion", "Cure Critical Wounds", "SV_POTION_CCW"),
                               ("scroll", "Phase Door", "SV_SCROLL_PHASE"),
                               ("food", "Ration of Food", "SV_FOOD_RATION")]:

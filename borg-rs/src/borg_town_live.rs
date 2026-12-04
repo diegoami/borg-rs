@@ -421,3 +421,80 @@ mod tests {
     }
 
 }
+#[cfg(test)]
+mod engine_free_tests {
+    //! The town planner on the test state (Track O2, O15): the live
+    //! choice (`choose`) from the Borg's records and the stores the tests
+    //! stock, the room standing for the town.
+    use super::choose;
+    use crate::borg_headers::borg_trait_h::{BI_FOOD, BI_ISHUNGRY};
+    use crate::headers::list_player_timed_h::TMD_FOOD;
+    use crate::state::BorgState;
+    use crate::test_state::{snapshot, stock, think_before_dungeon, warrior_in_a_room_with};
+    use crate::test_tables::{FOOD_LEVELS, KIND_PHASE, KIND_RATION, SV_FOOD_RATION, SV_SCROLL_PHASE};
+
+    /// The warrior, carrying no food, at `depth` (0: the town) with its food
+    /// timer at `food`, Rations of Food in the General Store (ware 2) and
+    /// Phase Door in the Alchemist's (ware 0), the town plan on.
+    fn in_town(depth: i16, food: i16) -> BorgState {
+        let mut st = warrior_in_a_room_with(|view| {
+            view.notice.as_mut().unwrap().depth = depth;
+            view.timed[TMD_FOOD as usize] = food;
+        });
+        st.item_val.sv_scroll_phase_door = i32::from(SV_SCROLL_PHASE);
+        st.item_val.sv_food_ration = i32::from(SV_FOOD_RATION);
+        stock(&mut st, 0, 2, KIND_RATION, 10, 3, "Rations of Food");
+        stock(&mut st, 4, 0, KIND_PHASE, 10, 15, "Scrolls of Phase Door");
+        snapshot(&mut st);
+        think_before_dungeon(&mut st);
+        st.core.cfg[super::BORG_TOWN_PLAN as usize] = 1;
+        st.borg.goal.clear_shop();
+        st
+    }
+
+    /// Hungry: between the Weak and Hungry levels (player_timed.txt).
+    const HUNGRY: i16 = ((FOOD_LEVELS.0 + FOOD_LEVELS.1) / 2) as i16;
+
+    fn goal(st: &BorgState) -> (i16, i16, i16) {
+        (st.borg.goal.shop, st.borg.goal.ware, st.borg.goal.item)
+    }
+
+    #[test]
+    fn a_hungry_borg_without_food_buys_a_ration_first() {
+        // Hungry and nothing to eat makes food an urgent need
+        // (urgent_needs), and the first action serves the urgent needs
+        // first: one ration from the General Store's ware 2.
+        let mut st = in_town(0, HUNGRY);
+        assert_eq!((st.borg.tr(BI_ISHUNGRY), st.borg.tr(BI_FOOD)), (1, 0));
+        assert!(choose(&mut st));
+        assert_eq!(goal(&st), (0, 2, -1));
+        let a = st.think.town_action.unwrap();
+        assert_eq!((a.code, a.at[0], a.at[1], a.at[2]), (super::action::BUY, 0, 2, 1));
+    }
+
+    #[test]
+    fn below_the_town_there_is_no_town_plan() {
+        let mut st = in_town(5, HUNGRY);
+        assert!(!choose(&mut st));
+        assert_eq!(goal(&st), (-1, -1, -1));
+        assert!(st.think.town_action.is_none());
+    }
+
+    #[test]
+    fn with_the_stores_off_the_goal_is_cleared() {
+        let mut st = in_town(0, HUNGRY);
+        st.core.cfg[super::BORG_TOWN_NO_STORES as usize] = 1;
+        st.borg.goal.visit_shop(4);
+        assert!(!choose(&mut st));
+        assert_eq!(goal(&st), (-1, -1, -1));
+    }
+
+    #[test]
+    fn a_shop_override_sends_the_borg_to_that_shop() {
+        let mut st = in_town(0, HUNGRY);
+        st.borg.shop_override = Some(5);
+        assert!(choose(&mut st));
+        assert_eq!(goal(&st), (5, -1, -1));
+        assert!(st.think.town_action.is_none());
+    }
+}
