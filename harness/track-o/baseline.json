@@ -156,6 +156,11 @@
         "file": "borg_flow_kill/borg_flow_kill_locate.rs",
         "fn": "borg_locate_kill",
         "reason": "O13b: update: the kill and take records follow what the Borg sees and the game's messages"
+      },
+      {
+        "file": "borg_messages/borg_messages_parse.rs",
+        "fn": "borg_parse_aux",
+        "reason": "O13b: update: the game's messages say the Borg sees invisible, or no longer does, or that a monster is gone"
       }
     ],
     "engine_in_borg": [
@@ -333,6 +338,16 @@
         "file": "borg_init/borg_init_settings.rs",
         "fn": "*",
         "reason": "O7: set-up: reads the game's data and sets the game's options when the Borg starts, before it decides anything"
+      },
+      {
+        "file": "borg_messages/borg_messages_parse.rs",
+        "fn": "*",
+        "reason": "O7: the update phase reads the game (live reads happen in the update phase): the messages and the screen"
+      },
+      {
+        "file": "borg_messages/borg_messages_init.rs",
+        "fn": "*",
+        "reason": "O7: the update phase reads the game (live reads happen in the update phase): the messages and the screen"
       }
     ],
     "engine_rng": [
