@@ -1105,15 +1105,15 @@ pub fn borg_recharging(st: &mut BorgState) -> bool {
         let eligible = match u32::from(item.tval) {
             TV_WAND => track_r::use_check(UseCheck::RechargeWand { charges }, || charges <= 1),
             TV_STAFF => {
-                // Preserve the donor spell query even though every staff with
-                // fewer than two charges already passes the low-charge rule.
-                let spell_allows = charges < 2 && borg_spell_okay_fail(st, RECHARGING, 96)
-                    && sval < st.item_val.sv_staff_power;
                 let teleport_in_town = sval == st.item_val.sv_staff_teleportation
                     && charges < 3 && st.borg.tr(BI_CDEPTH) == 0;
                 track_r::use_check(
                     UseCheck::RechargeStaff { charges, quantity: item.iqty, teleport_in_town },
                     || {
+                        // Keep the spell query in the donor comparison. Low charges
+                        // already qualify under the typed rule.
+                        let spell_allows = charges < 2 && borg_spell_okay_fail(st, RECHARGING, 96)
+                            && sval < st.item_val.sv_staff_power;
                         let enough = i32::from(item.iqty) + charges >= 4 && charges >= 1;
                         (spell_allows || charges <= 1 || teleport_in_town) && !enough
                     },

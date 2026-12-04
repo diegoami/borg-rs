@@ -37,7 +37,8 @@ and effects stay available in every mode.
 
 The workflow enables the full arm alongside native, check and switch
 in the fixed fresh, saved, configured, Zoo and constructed controls.
-The full receipt must attest to zero legacy policy callbacks. The replay
+The full receipt attests to zero legacy policy callbacks. The guard exits
+before it can write a receipt if it reaches any such callback. The replay
 compares its gameplay streams with the Rust donor and its ordered effect
 receipts with switch. The ordered world observation control also compares
 the full arm. The instrumented negative control deliberately routes the

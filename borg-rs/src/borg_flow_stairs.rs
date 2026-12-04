@@ -336,13 +336,14 @@ fn needed_for_departure(st: &BorgState, prep: Prep) -> bool {
         Prep::ProtectionFromEvil => t.prot_from_evil,
         Prep::Bless => t.bless,
         Prep::Resistance => {
-            let resists = i32::from(t.res_fire) + i32::from(t.res_acid)
-                + i32::from(t.res_elec) + i32::from(t.res_cold);
             return track_r::stair_prep_check(
                 PrepCheck::Resistance {
                     fire: t.res_fire, acid: t.res_acid, electricity: t.res_elec, cold: t.res_cold,
                 },
-                || resists < 3,
+                || {
+                    i32::from(t.res_fire) + i32::from(t.res_acid)
+                        + i32::from(t.res_elec) + i32::from(t.res_cold) < 3
+                },
             );
         }
     };

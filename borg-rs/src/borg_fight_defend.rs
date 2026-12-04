@@ -1456,15 +1456,14 @@ fn borg_defend_aux_create_door(st: &mut BorgState, p1: i32) -> i32 {
                 object: ag.take != 0,
                 trap: ag.trap,
             };
-            let protected = ag.glyph || ag.kill != 0
-                || matches!(feat, FEAT_GRANITE | FEAT_PERM | FEAT_CLOSED);
-            let cannot_protect = ag.take != 0 || ag.trap
-                || matches!(feat, FEAT_LESS | FEAT_MORE | FEAT_OPEN | FEAT_BROKEN)
-                || ag.kill != 0;
-            door_bad += defensive_door_penalty(
-                observed,
-                || i32::from(protected) + i32::from(cannot_protect),
-            );
+            door_bad += defensive_door_penalty(observed, || {
+                let protected = observed.glyph || observed.monster
+                    || matches!(feat, FEAT_GRANITE | FEAT_PERM | FEAT_CLOSED);
+                let cannot_protect = observed.object || observed.trap
+                    || matches!(feat, FEAT_LESS | FEAT_MORE | FEAT_OPEN | FEAT_BROKEN)
+                    || observed.monster;
+                i32::from(protected) + i32::from(cannot_protect)
+            });
         }
     }
 

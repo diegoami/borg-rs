@@ -535,6 +535,8 @@ pub fn borg_flow_spastic(st: &mut BorgState, bored: bool) -> bool {
                 expected
             });
             ag.xtra = count;
+            // Diagnostic modes compare with the donor witness. Full checks the
+            // write against its selected count and compares its receipt with switch.
             valid &= ag.xtra == donor_count.unwrap_or(count);
         }
         track_r::observe(Effect::SecretDoorSearch { valid });
@@ -1032,8 +1034,10 @@ pub fn borg_check_rest(st: &mut BorgState, y: i32, x: i32) -> bool {
     }
 
     let elapsed = borg_timer(st, st.borg.time.last_kill_mult);
-    let repeat = elapsed < 4 && borg_timer(st, st.borg.time.last_kill_mult) > 0;
-    if !track_r::rest_safety_check(RestCheck::BreederCooldown { elapsed }, || !repeat) {
+    if !track_r::rest_safety_check(
+        RestCheck::BreederCooldown { elapsed },
+        || !(elapsed < 4 && borg_timer(st, st.borg.time.last_kill_mult) > 0),
+    ) {
         return false;
     }
 

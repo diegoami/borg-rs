@@ -1,4 +1,4 @@
-"""Negative controls for the three-arm Track R receipt and gameplay gate."""
+"""Negative controls for the Track R receipt and gameplay gate."""
 import contextlib
 import io
 import json
@@ -97,6 +97,8 @@ class GateTests(unittest.TestCase):
         first = {"input": 5000, "native": 2000, "candidate": 2001} if mismatches else None
         entries[entry] = {"calls": calls, "mismatches": mismatches, "first": first}
         row = {"schema": "borg-rs/track-r@2", "mode": arm, "entries": entries}
+        if arm == "full":
+            row["legacy_policy_callbacks"] = 0
         (self.dirs[arm] / "track-r.json").write_text(json.dumps(row))
 
     def write_effects(self, arm, draws=(3, 71)):
@@ -199,7 +201,7 @@ class GateTests(unittest.TestCase):
         ]
         (self.dirs[arm] / EFFECTS_LOG).write_text("".join(json.dumps(event) + "\n" for event in events))
 
-    def gate(self, same=True, planned_cells=3, require_saved=False, require_zoo=False):
+    def gate(self, same=True, planned_cells=len(ARMS), require_saved=False, require_zoo=False):
         required = coverage_entries(saved=require_saved, zoo=require_zoo)
         diff = SimpleNamespace(compare_run=lambda *_: same)
         with contextlib.redirect_stderr(io.StringIO()), contextlib.redirect_stdout(io.StringIO()):
@@ -470,6 +472,26 @@ class GateTests(unittest.TestCase):
         report = json.loads((self.output / "comparison.json").read_text())
         self.assertIn("1: check and switch ordered effects differ", report["failures"])
 
+    @unittest.skipUnless("full" in ARMS, "requires the full replay arm")
+    def test_full_requires_zero_legacy_callbacks(self):
+        path = self.dirs["full"] / "track-r.json"
+        valid = json.loads(path.read_text())
+        for field in ({}, {"legacy_policy_callbacks": 1}, {"legacy_policy_callbacks": False}):
+            with self.subTest(field=field):
+                row = {key: value for key, value in valid.items() if key != "legacy_policy_callbacks"}
+                path.write_text(json.dumps({**row, **field}))
+                self.assertFalse(self.gate())
+                report = json.loads((self.output / "comparison.json").read_text())
+                self.assertTrue(any("full route must attest to zero legacy policy callbacks" in failure
+                                    for failure in report["failures"]))
+
+    @unittest.skipUnless("full" in ARMS, "requires the full replay arm")
+    def test_detects_different_switch_and_full_effect_order(self):
+        self.write_effects("full", draws=(71, 3))
+        self.assertFalse(self.gate())
+        report = json.loads((self.output / "comparison.json").read_text())
+        self.assertEqual(report["failures"], ["1: switch and full ordered effects differ"])
+
     def test_missing_effect_log(self):
         (self.dirs["check"] / EFFECTS_LOG).unlink()
         self.assertFalse(self.gate())
@@ -542,7 +564,7 @@ class GateTests(unittest.TestCase):
     def test_missing_planned_cells(self):
         self.assertFalse(self.gate(planned_cells=6))
         report = json.loads((self.output / "comparison.json").read_text())
-        self.assertIn("examined 3 distinct cells, expected 6", report["failures"])
+        self.assertIn(f"examined {len(ARMS)} distinct cells, expected 6", report["failures"])
 
     def test_config_difference(self):
         (self.dirs["switch"] / "user/borg.txt").write_text("changed")

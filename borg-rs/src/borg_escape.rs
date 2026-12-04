@@ -284,8 +284,6 @@ fn count_scary(
     turns: i32,
     mut skip_unknown: impl FnMut(&mut BorgState, i32, i32) -> bool,
 ) -> i32 {
-    let min = dis / 2;
-
     // `ag` of C, as a position
     let mut ag = (st.borg.c.x, st.borg.c.y);
 
@@ -308,7 +306,7 @@ fn count_scary(
                     draws.record(y, x);
                 }
                 let d = engine::distance(st.borg.c, loc { x, y });
-                if check_landing(Landing::Distance { distance: d, extent: dis }, || d >= min && d <= dis) {
+                if check_landing(Landing::Distance { distance: d, extent: dis }, || d >= dis / 2 && d <= dis) {
                     break;
                 }
             }

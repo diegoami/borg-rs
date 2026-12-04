@@ -1010,7 +1010,7 @@ def comparison(paths, builds, diff, output, outcomes, planned_cells, required_en
     for name, dirs in paths.items():
         row = {"start": name, "arms": {}, "matches": {}}
         if set(dirs) != set(ARMS):
-            failures.append(f"{name}: expected all three arms, got {', '.join(sorted(dirs))}")
+            failures.append(f"{name}: expected arms {', '.join(ARMS)}, got {', '.join(sorted(dirs))}")
         for arm, directory in dirs.items():
             examined.add(directory)
             try:
