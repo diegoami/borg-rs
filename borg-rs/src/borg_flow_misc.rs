@@ -151,9 +151,11 @@ fn finish_flow(st: &mut BorgState, who: &std::ffi::CStr, why: i32) -> (bool, boo
 }
 
 fn finish_terrain_flow(
-    st: &mut BorgState, route: TerrainRoute, native: TerrainPlan, viewable: bool, goal: i32,
+    st: &mut BorgState, route: TerrainRoute, range: i32, viewable: bool, goal: i32,
 ) -> bool {
-    let plan = track_r::terrain_flow_plan(route, native.range, viewable, native);
+    let plan = track_r::terrain_flow_plan(route, range, viewable, || TerrainPlan {
+        range, avoid_unknown: route == TerrainRoute::Vein && !viewable,
+    });
     borg_flow_spread(st, plan.range, true, plan.avoid_unknown, false, -1, false);
     let label = match route {
         TerrainRoute::Vein => c"vein",
@@ -427,7 +429,7 @@ pub fn borg_flow_vein(st: &mut BorgState, viewable: bool, nearness: i32) -> bool
     /* Look for something to take */
     enqueue_temp(st);
 
-    finish_terrain_flow(st, TerrainRoute::Vein, TerrainPlan { range: nearness, avoid_unknown: !viewable }, viewable, GOAL_TAKE)
+    finish_terrain_flow(st, TerrainRoute::Vein, nearness, viewable, GOAL_TAKE)
 }
 
 fn native_secret_evidence(nb: &[BorgGrid; 8]) -> SecretEvidence {
@@ -526,9 +528,14 @@ pub fn borg_flow_spastic(st: &mut BorgState, bored: bool) -> bool {
             let yy = cy + i32::from(engine::ddy_ddd(i));
             let ag = st.cave.grid_mut(xx, yy);
             let previous = ag.xtra;
-            let native = if previous < 100 { previous + 5 } else { previous };
-            ag.xtra = track_r::secret_door_count(previous, native);
-            valid &= ag.xtra == native;
+            let mut donor_count = None;
+            let count = track_r::secret_door_count(previous, || {
+                let expected = if previous < 100 { previous + 5 } else { previous };
+                donor_count = Some(expected);
+                expected
+            });
+            ag.xtra = count;
+            valid &= ag.xtra == donor_count.unwrap_or(count);
         }
         track_r::observe(Effect::SecretDoorSearch { valid });
         return false;
@@ -738,7 +745,7 @@ pub fn borg_flow_light(st: &mut BorgState, why: i32) -> bool {
         i += 1;
     }
 
-    finish_terrain_flow(st, TerrainRoute::Light, TerrainPlan { range: 250, avoid_unknown: false }, false, why)
+    finish_terrain_flow(st, TerrainRoute::Light, 250, false, why)
 }
 
 /// Prepare to flow towards a vault grid which can be excavated
@@ -810,7 +817,7 @@ pub fn borg_flow_vault(st: &mut BorgState, nearness: i32) -> bool {
     /* Examine each ones (C bug 39: the flow is not cleared first) */
     enqueue_temp(st);
 
-    finish_terrain_flow(st, TerrainRoute::Vault, TerrainPlan { range: 250, avoid_unknown: false }, false, GOAL_VAULT)
+    finish_terrain_flow(st, TerrainRoute::Vault, 250, false, GOAL_VAULT)
 }
 
 /// Is the grid a wall the Borg must not twitch into (`FEAT_SECRET` to

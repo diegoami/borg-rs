@@ -2207,7 +2207,7 @@ fn can_lure(st: &mut BorgState, kill: BorgKill) -> bool {
         && st.update.detect(Detect::Wall, q_y + 1, q_x)
         && st.update.detect(Detect::Wall, q_y + 1, q_x + 1);
     let route = Route::SummonerPath;
-    let range = track_r::monster_dig_range(route, 10);
+    let range = track_r::monster_dig_range(route, || 10);
     borg_flow::borg_flow_clear(st);
     st.borg.status.digging = true;
     borg_flow::borg_flow_enqueue_grid(st, kill.pos.y, kill.pos.x);
@@ -2302,11 +2302,11 @@ pub fn borg_flow_kill_corridor(st: &mut BorgState) -> bool {
     let Some((placement, target)) = best else {
         return false;
     };
-    let (label, native_range) = match placement.direction {
-        Direction::North => (c"anti-summon corridor north type 1", 5),
-        Direction::South => (c"anti-summon corridor south type 1", 6),
-        Direction::East => (c"anti-summon corridor east type 1", 5),
-        Direction::West => (c"anti-summon corridor west type 1", 5),
+    let (label, native_range): (&std::ffi::CStr, fn() -> i32) = match placement.direction {
+        Direction::North => (c"anti-summon corridor north type 1", || 5),
+        Direction::South => (c"anti-summon corridor south type 1", || 6),
+        Direction::East => (c"anti-summon corridor east type 1", || 5),
+        Direction::West => (c"anti-summon corridor west type 1", || 5),
     };
     let route = Route::Corridor(placement.direction);
     let range = track_r::monster_dig_range(route, native_range);
@@ -2350,9 +2350,9 @@ pub fn borg_flow_kill_direct(st: &mut BorgState, twitchy: bool) -> bool {
         }
     }
 
-    let (route, target, native_range, label) = match selected {
-        Some(i) => (Route::Monster, st.kills.kills[i].pos, 15, c"kill direct"),
-        None => (Route::Center, loc { x: AUTO_MAX_X / 2, y: AUTO_MAX_Y / 2 }, 150, c"center direct"),
+    let (route, target, native_range, label): (_, _, fn() -> i32, _) = match selected {
+        Some(i) => (Route::Monster, st.kills.kills[i].pos, || 15, c"kill direct"),
+        None => (Route::Center, loc { x: AUTO_MAX_X / 2, y: AUTO_MAX_Y / 2 }, || 150, c"center direct"),
     };
     let range = track_r::monster_dig_range(route, native_range);
     trace_dig(st, route, target, range, label, false)

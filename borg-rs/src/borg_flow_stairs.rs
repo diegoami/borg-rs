@@ -366,17 +366,17 @@ fn departure_spells(prep: Prep) -> Spells {
 }
 
 fn record_departure_buff(st: &mut BorgState, prep: Prep) {
-    let (note, native) = match prep {
-        Prep::Speed => ("# Casting speed spell before leaving level.", Rest::Fixed(5000)),
-        Prep::Resistance => ("# Casting Resistance spell before leaving level.", Rest::Fixed(21000)),
-        Prep::FastCast => ("# Casting Mana Channel spell before leaving level.", Rest::Fixed(6000)),
-        Prep::Berserk => ("# Casting Berserk Strength spell before leaving level.", Rest::Fixed(10000)),
-        Prep::Heroism => ("# Casting Heroism spell before leaving level.", Rest::Fixed(3000)),
-        Prep::Regeneration => ("# Casting Regen before leaving level.", Rest::Fixed(6000)),
-        Prep::SmiteEvil => ("# Casting Smite Evil before leaving level.", Rest::Fixed(21000)),
-        Prep::Venom => ("# Casting Venom before leaving level.", Rest::Fixed(18000)),
-        Prep::ProtectionFromEvil => ("# Casting PFE before leaving level.", Rest::PerLevel),
-        Prep::Bless => ("# Casting blessing before leaving level.", Rest::Fixed(11000)),
+    let (note, native): (&str, fn() -> Rest) = match prep {
+        Prep::Speed => ("# Casting speed spell before leaving level.", || Rest::Fixed(5000)),
+        Prep::Resistance => ("# Casting Resistance spell before leaving level.", || Rest::Fixed(21000)),
+        Prep::FastCast => ("# Casting Mana Channel spell before leaving level.", || Rest::Fixed(6000)),
+        Prep::Berserk => ("# Casting Berserk Strength spell before leaving level.", || Rest::Fixed(10000)),
+        Prep::Heroism => ("# Casting Heroism spell before leaving level.", || Rest::Fixed(3000)),
+        Prep::Regeneration => ("# Casting Regen before leaving level.", || Rest::Fixed(6000)),
+        Prep::SmiteEvil => ("# Casting Smite Evil before leaving level.", || Rest::Fixed(21000)),
+        Prep::Venom => ("# Casting Venom before leaving level.", || Rest::Fixed(18000)),
+        Prep::ProtectionFromEvil => ("# Casting PFE before leaving level.", || Rest::PerLevel),
+        Prep::Bless => ("# Casting blessing before leaving level.", || Rest::Fixed(11000)),
     };
     let previous = st.borg.no_rest_prep;
     let rest = track_r::stair_prep_rest(prep, native);

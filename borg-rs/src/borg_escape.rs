@@ -21,7 +21,7 @@ use crate::borg_cave_util::{
 };
 use crate::borg_danger::borg_danger;
 use crate::borg_flow_kill::borg_shoot_scoot_safe;
-use crate::borg_io::{borg_keypress, borg_note, ESCAPE};
+use crate::borg_io::{borg_keypress, borg_note};
 use crate::borg_item_use::{
     borg_activate_item, borg_read_scroll, borg_use_staff, borg_use_staff_fail, borg_zap_rod,
 };
@@ -126,48 +126,28 @@ pub fn borg_recall(st: &mut BorgState) -> bool {
 
     let current = st.borg.tr(BI_CDEPTH);
     let maximum = st.borg.tr(BI_MAXDEPTH);
-    let mut unique = 0;
-    let mut king = false;
-    let native = if current < maximum && current != 0 {
-        unique = st.prepared.depth_hunted_unique;
+    let changing_depth = current < maximum && current != 0;
+    let unique = if changing_depth { st.prepared.depth_hunted_unique } else { 0 };
+    let near_unique = changing_depth && {
         let diff_max = maximum - unique;
         let diff_cur = current - unique;
-        if diff_max > 5 && diff_cur <= 5 && diff_cur > -5 {
-            if current >= 80 && current < 100 && st.kills.race_death[st.borg.id.sauron as usize] != 0 {
-                Answer::ResetDepth
-            } else {
-                king = current >= 100 && st.borg.tr(BI_KING) != 0;
-                if current >= 100 && !king {
-                    Answer::KeepEndgameDepth
-                } else {
-                    Answer::ResetDepth
-                }
-            }
-        } else {
-            Answer::KeepDepth
-        }
-    } else {
-        Answer::NoPrompt
+        diff_max > 5 && diff_cur <= 5 && diff_cur > -5
     };
-    let answer = crate::track_r::recall_depth(Depth { current, maximum, unique, king }, native);
-    crate::track_r::observe(Effect::RecallAnswer(answer));
-    match answer {
-        Answer::NoPrompt => {}
-        Answer::KeepDepth => {
-            borg_note(st, "# Not resetting recall depth.");
-            borg_keypress(st, key(b'n'));
+    let sauron_defeated = near_unique && current >= 80 && current < 100
+        && st.kills.race_death[st.borg.id.sauron as usize] != 0;
+    let king = near_unique && !sauron_defeated && current >= 100 && st.borg.tr(BI_KING) != 0;
+    let answer = crate::track_r::recall_depth(Depth { current, maximum, unique, king }, || {
+        if !changing_depth {
+            Answer::NoPrompt
+        } else if !near_unique {
+            Answer::KeepDepth
+        } else if !sauron_defeated && current >= 100 && !king {
+            Answer::KeepEndgameDepth
+        } else {
+            Answer::ResetDepth
         }
-        Answer::KeepEndgameDepth => {
-            borg_note(st, "# Not Resetting recall depth.");
-            borg_keypress(st, key(b'n'));
-        }
-        Answer::ResetDepth => {
-            borg_note(st, "# Resetting recall depth.");
-            borg_keypress(st, key(b'y'));
-        }
-    }
-
-    borg_keypress(st, ESCAPE);
+    });
+    crate::track_r::execution::enqueue_recall_answer(st, answer);
     true
 }
 
@@ -919,33 +899,33 @@ fn try_emergency_escape(st: &mut BorgState, danger: i32, risky_boost: i32, saved
     true
 }
 
-fn escape_tier(st: &BorgState, danger: i32, risky_boost: i32, tier: EscapeTier, native: bool) -> bool {
-    if !crate::track_r::observing() {
-        return native;
-    }
-    let class = st.borg.tr(BI_CLASS);
-    let threat = EscapeThreat {
-        danger,
-        avoidance: i32::from(st.borg.avoidance),
-        risky_boost,
-        heavy_stun: st.borg.tr(BI_ISHEAVYSTUN) != 0,
-        unique: i32::from(st.borg.near.unique),
-        depth: st.borg.tr(BI_CDEPTH),
-        hp: st.borg.tr(BI_CURHP),
-        max_hp: st.borg.tr(BI_MAXHP),
-        level: st.borg.tr(BI_CLEVEL),
-        max_level: st.borg.tr(BI_MAXCLEVEL),
-        mana: st.borg.tr(BI_CURSP),
-        max_mana: st.borg.tr(BI_MAXSP),
-        mage: class == CLASS_MAGE,
-        priest: class == CLASS_PRIEST,
-        necromancer: class == CLASS_NECROMANCER,
-        warrior: class == CLASS_WARRIOR,
-        afraid: st.borg.tr(BI_ISAFRAID) != 0,
-        missiles: st.borg.tr(BI_AMISSILES),
-        twitch: i32::from(st.borg.times_twitch),
-    };
-    crate::track_r::escape_tier(threat, tier, native)
+fn escape_tier(
+    st: &BorgState, danger: i32, risky_boost: i32, tier: EscapeTier, native: impl FnOnce() -> bool,
+) -> bool {
+    crate::track_r::escape_tier(|| {
+        let class = st.borg.tr(BI_CLASS);
+        EscapeThreat {
+            danger,
+            avoidance: i32::from(st.borg.avoidance),
+            risky_boost,
+            heavy_stun: st.borg.tr(BI_ISHEAVYSTUN) != 0,
+            unique: i32::from(st.borg.near.unique),
+            depth: st.borg.tr(BI_CDEPTH),
+            hp: st.borg.tr(BI_CURHP),
+            max_hp: st.borg.tr(BI_MAXHP),
+            level: st.borg.tr(BI_CLEVEL),
+            max_level: st.borg.tr(BI_MAXCLEVEL),
+            mana: st.borg.tr(BI_CURSP),
+            max_mana: st.borg.tr(BI_MAXSP),
+            mage: class == CLASS_MAGE,
+            priest: class == CLASS_PRIEST,
+            necromancer: class == CLASS_NECROMANCER,
+            warrior: class == CLASS_WARRIOR,
+            afraid: st.borg.tr(BI_ISAFRAID) != 0,
+            missiles: st.borg.tr(BI_AMISSILES),
+            twitch: i32::from(st.borg.times_twitch),
+        }
+    }, tier, native)
 }
 
 fn phase_after_antisummon(st: &BorgState) -> bool {
@@ -1072,7 +1052,7 @@ pub fn borg_escape(st: &mut BorgState, b_q: i32) -> bool {
 
     // 1. really scary, I'm about to die
     // Try an emergency teleport, or phase door as last resort
-    if escape_tier(st, b_q, rb, EscapeTier::ImminentDeath, st.borg.tr(BI_ISHEAVYSTUN) != 0
+    if escape_tier(st, b_q, rb, EscapeTier::ImminentDeath, || st.borg.tr(BI_ISHEAVYSTUN) != 0
         || b_q > avoid(st, 45, rb)
         || (b_q > avoid(st, 40, rb)
             && st.borg.near.unique >= 10
@@ -1103,7 +1083,7 @@ pub fn borg_escape(st: &mut BorgState, b_q: i32) -> bool {
 
     // If fighting a unique and at the end of the game try to stay and
     // finish the fight.  Only bail out in extreme danger as above.
-    if escape_tier(st, b_q, rb, EscapeTier::StayWithUnique, b_q < avoid(st, 25, rb)
+    if escape_tier(st, b_q, rb, EscapeTier::StayWithUnique, || b_q < avoid(st, 25, rb)
         && st.borg.near.unique >= 1
         && st.borg.near.unique <= 3
         && st.borg.tr(BI_CDEPTH) >= 97)
@@ -1114,7 +1094,7 @@ pub fn borg_escape(st: &mut BorgState, b_q: i32) -> bool {
     // 2 - a bit more scary/
     // Attempt to teleport (usually)
     // do not escape from uniques so quick
-    if escape_tier(st, b_q, rb, EscapeTier::Teleport, st.borg.tr(BI_ISHEAVYSTUN) != 0
+    if escape_tier(st, b_q, rb, EscapeTier::Teleport, || st.borg.tr(BI_ISHEAVYSTUN) != 0
         || (b_q > avoid(st, 3, rb)
             && st.borg.tr(BI_CLASS) == CLASS_MAGE
             && st.borg.tr(BI_CURSP) <= 20
@@ -1155,7 +1135,7 @@ pub fn borg_escape(st: &mut BorgState, b_q: i32) -> bool {
 
     // 3- not too bad
     // also run if stunned or it is scary here
-    if escape_tier(st, b_q, rb, EscapeTier::StunOrFear, st.borg.tr(BI_ISHEAVYSTUN) != 0
+    if escape_tier(st, b_q, rb, EscapeTier::StunOrFear, || st.borg.tr(BI_ISHEAVYSTUN) != 0
         || (b_q > avoid(st, 13, rb) && st.borg.near.unique >= 2 && st.borg.near.unique <= 8)
         || (b_q > avoid(st, 10, rb) && st.borg.near.unique == 0)
         || (b_q > avoid(st, 10, rb)
@@ -1225,7 +1205,7 @@ pub fn borg_escape(st: &mut BorgState, b_q: i32) -> bool {
     }
 
     // 4- not too scary but I'm compromised
-    if escape_tier(st, b_q, rb, EscapeTier::Compromised, (b_q > avoid(st, 8, rb)
+    if escape_tier(st, b_q, rb, EscapeTier::Compromised, || (b_q > avoid(st, 8, rb)
         && (st.borg.tr(BI_CLEVEL) < 35 || st.borg.tr(BI_CURHP) <= st.borg.tr(BI_MAXHP) / 3))
         || (b_q > avoid(st, 9, rb)
             && near_unique_1_8(st)
@@ -1287,7 +1267,7 @@ pub fn borg_escape(st: &mut BorgState, b_q: i32) -> bool {
     }
 
     // 5- not too scary but I'm very low level
-    if escape_tier(st, b_q, rb, EscapeTier::NewCharacter, st.borg.tr(BI_CLEVEL) < 10
+    if escape_tier(st, b_q, rb, EscapeTier::NewCharacter, || st.borg.tr(BI_CLEVEL) < 10
         && (b_q > avoid(st, 5, rb) || (b_q > avoid(st, 7, rb) && near_unique_1_8(st))))
     {
         // Phase door, if useful
@@ -1341,7 +1321,7 @@ pub fn borg_escape(st: &mut BorgState, b_q: i32) -> bool {
     }
 
     // 6- not too scary but I'm out of mana
-    if escape_tier(st, b_q, rb, EscapeTier::LowMana, (st.borg.tr(BI_CLASS) == CLASS_MAGE
+    if escape_tier(st, b_q, rb, EscapeTier::LowMana, || (st.borg.tr(BI_CLASS) == CLASS_MAGE
         || st.borg.tr(BI_CLASS) == CLASS_PRIEST
         || st.borg.tr(BI_CLASS) == CLASS_NECROMANCER)
         && (b_q > avoid(st, 6, rb) || (b_q > avoid(st, 8, rb) && near_unique_1_8(st)))
@@ -1400,7 +1380,7 @@ pub fn borg_escape(st: &mut BorgState, b_q: i32) -> bool {
     }
 
     // 8- not too scary but twitching
-    if escape_tier(st, b_q, rb, EscapeTier::Twitching, st.borg.times_twitch > 50) {
+    if escape_tier(st, b_q, rb, EscapeTier::Twitching, || st.borg.times_twitch > 50) {
         // Phase door, if useful
         if borg_escape_stair(st)
             || (borg_safe_to_phase(st, 20, 2)

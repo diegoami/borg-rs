@@ -1402,18 +1402,18 @@ pub(crate) fn borg_power_equipment(st: &BorgState) -> i32 {
     let weapon = &items[inven(WIELD)];
     let weapon_power = track_r::weapon_power(
         || weapon_inputs(st, weapon),
-        native_weapon_power(st, weapon),
+        || native_weapon_power(st, weapon),
     );
     let launcher = &items[inven(BOW)];
     let launcher_power = track_r::launcher_power(
         || launcher_inputs(st, launcher, hold),
-        native_launcher_power(st, launcher, hold),
+        || native_launcher_power(st, launcher, hold),
     );
     let mut value = weapon_power.wrapping_add(launcher_power);
 
     value = value.wrapping_add(track_r::mobility_power(
         || mobility_inputs(st),
-        native_mobility_power(st),
+        || native_mobility_power(st),
     ));
 
     value = value.wrapping_add(track_r::attribute_power(
@@ -1423,7 +1423,7 @@ pub(crate) fn borg_power_equipment(st: &BorgState) -> i32 {
 
     value = value.wrapping_add(track_r::equipment_flags(
         || equipment_flags(st),
-        native_equipment_flags(st),
+        || native_equipment_flags(st),
     ));
 
     let class = scoring_class(tr(BI_CLASS));
@@ -1432,7 +1432,7 @@ pub(crate) fn borg_power_equipment(st: &BorgState) -> i32 {
     let level = tr(BI_CLEVEL);
     let activation = track_r::activation_power(
         &st.act, class, level, activation_counts,
-        native_activation_power(&st.act, tr(BI_CLASS), level, activation_counts),
+        || native_activation_power(&st.act, tr(BI_CLASS), level, activation_counts),
     );
 
     let unidentified_random_cloak = if items[inven(OUTER)].iqty != 0 {
@@ -2303,7 +2303,7 @@ fn borg_power_inventory(st: &BorgState) -> i32 {
 
     let supplies = track_r::inventory_supplies(
         || inventory_supplies(st),
-        native_inventory_supplies(st),
+        || native_inventory_supplies(st),
     );
     let spell_stat = borg_spell_stat();
     let stats = StatPower {

@@ -1261,23 +1261,26 @@ fn decide_with_native<T: PartialEq + Display>(
     candidate: impl FnOnce() -> T,
     input_json: impl FnOnce() -> String,
 ) -> T {
-    decide(entry, native(), candidate, input_json)
+    decide_observed(entry, || (), native, |()| candidate(), |()| input_json())
 }
 
-// These callers still supply an already evaluated donor result. They need a
-// separate migration before the full route can require deferred native policy.
-fn decide<T: PartialEq + Display>(
+// Some decisions gather a typed snapshot only when the typed route is used.
+// Keep the donor evaluation before that extra observation in diagnostic modes.
+fn decide_observed<I: Copy, T: PartialEq + Display>(
     entry: Entry,
-    native: T,
-    candidate: impl FnOnce() -> T,
-    input_json: impl FnOnce() -> String,
+    input: impl FnOnce() -> I,
+    native: impl FnOnce() -> T,
+    candidate: impl FnOnce(I) -> T,
+    input_json: impl FnOnce(I) -> String,
 ) -> T {
+    let native = native();
     let mode = Mode::selected();
     if mode == Mode::Off {
         return native;
     }
-    let candidate = candidate();
-    AUDITS.lock().unwrap()[entry as usize].compare(mode, entry, native, candidate, input_json)
+    let input = input();
+    let candidate = candidate(input);
+    AUDITS.lock().unwrap()[entry as usize].compare(mode, entry, native, candidate, || input_json(input))
 }
 
 pub(crate) fn wall_like(feature: u8, native: fn(u32) -> bool) -> bool {
@@ -1906,35 +1909,23 @@ pub(crate) fn minimum_late(
 
 pub(crate) fn weapon_power(
     input: impl FnOnce() -> power::WeaponPower,
-    native: power::WeaponScore,
+    native: impl FnOnce() -> power::WeaponScore,
 ) -> i32 {
-    if !observing() {
-        return native.total();
-    }
-    let input = input();
-    decide(Entry::WeaponPower, native, || input.score(), || format!("\"{input:?}\"")).total()
+    decide_observed(Entry::WeaponPower, input, native, |input| input.score(), |input| format!("\"{input:?}\"")).total()
 }
 
 pub(crate) fn launcher_power(
     input: impl FnOnce() -> power::LauncherPower,
-    native: power::LauncherScore,
+    native: impl FnOnce() -> power::LauncherScore,
 ) -> i32 {
-    if !observing() {
-        return native.total();
-    }
-    let input = input();
-    decide(Entry::LauncherPower, native, || input.score(), || format!("\"{input:?}\"")).total()
+    decide_observed(Entry::LauncherPower, input, native, |input| input.score(), |input| format!("\"{input:?}\"")).total()
 }
 
 pub(crate) fn mobility_power(
     input: impl FnOnce() -> power::MobilityPower,
-    native: power::MobilityScore,
+    native: impl FnOnce() -> power::MobilityScore,
 ) -> i32 {
-    if !observing() {
-        return native.total();
-    }
-    let input = input();
-    decide(Entry::MobilityPower, native, || input.score(), || format!("\"{input:?}\"")).total()
+    decide_observed(Entry::MobilityPower, input, native, |input| input.score(), |input| format!("\"{input:?}\"")).total()
 }
 
 pub(crate) fn attribute_power(
@@ -1951,13 +1942,9 @@ pub(crate) fn attribute_power(
 
 pub(crate) fn equipment_flags(
     input: impl FnOnce() -> power::EquipmentFlags,
-    native: power::EquipmentFlagScore,
+    native: impl FnOnce() -> power::EquipmentFlagScore,
 ) -> i32 {
-    if !observing() {
-        return native.total();
-    }
-    let input = input();
-    decide(Entry::EquipmentFlags, native, || input.score(), || format!("\"{input:?}\"")).total()
+    decide_observed(Entry::EquipmentFlags, input, native, |input| input.score(), |input| format!("\"{input:?}\"")).total()
 }
 
 pub(crate) fn activation_power(
@@ -1965,9 +1952,9 @@ pub(crate) fn activation_power(
     class: equipment_details::ScoringClass,
     level: i32,
     counts: &[i32],
-    native: i32,
+    native: impl FnOnce() -> i32,
 ) -> i32 {
-    decide(
+    decide_with_native(
         Entry::ActivationPower,
         native,
         || equipment_details::activation_power(ids, class, level, counts),
@@ -1989,13 +1976,9 @@ pub(crate) fn equipment_protection(
 
 pub(crate) fn inventory_supplies(
     input: impl FnOnce() -> inventory_power::InventorySupplies,
-    native: inventory_power::SupplyScore,
+    native: impl FnOnce() -> inventory_power::SupplyScore,
 ) -> i32 {
-    if !observing() {
-        return native.total();
-    }
-    let input = input();
-    decide(Entry::InventorySupplies, native, || input.score(), || format!("\"{input:?}\"")).total()
+    decide_observed(Entry::InventorySupplies, input, native, |input| input.score(), |input| format!("\"{input:?}\"")).total()
 }
 
 pub(crate) fn inventory_stats(
@@ -2092,12 +2075,8 @@ pub(crate) fn excavation_plan(
     decide_with_native(Entry::ExcavationPlan, native, dungeon_checks::ExcavationPlan::choose, || "null".into())
 }
 
-pub(crate) fn swap_value<'a>(input: impl FnOnce() -> swap_power::SwapPower<'a>, native: i32) -> i32 {
-    if !observing() {
-        return native;
-    }
-    let input = input();
-    decide(Entry::SwapValue, native, || input.score(), || format!("\"{input:?}\""))
+pub(crate) fn swap_value<'a>(input: impl FnOnce() -> swap_power::SwapPower<'a>, native: impl FnOnce() -> i32) -> i32 {
+    decide_observed(Entry::SwapValue, input, native, |input| input.score(), |input| format!("\"{input:?}\""))
 }
 
 pub(crate) fn swap_preferred(
@@ -2214,8 +2193,8 @@ pub(crate) fn stair_prep_spells(prep: stair_prep::Prep, native: impl FnOnce() ->
     decide_with_native(Entry::StairPrepSpells, native, || prep.spells(), || format!("\"{prep:?}\""))
 }
 
-pub(crate) fn stair_prep_rest(prep: stair_prep::Prep, native: permanent_buffs::Rest) -> permanent_buffs::Rest {
-    decide(Entry::StairPrepRest, native, || prep.rest(), || format!("\"{prep:?}\""))
+pub(crate) fn stair_prep_rest(prep: stair_prep::Prep, native: impl FnOnce() -> permanent_buffs::Rest) -> permanent_buffs::Rest {
+    decide_with_native(Entry::StairPrepRest, native, || prep.rest(), || format!("\"{prep:?}\""))
 }
 
 pub(crate) fn monster_aim_check(input: monster_aim::Check, native: impl FnOnce() -> bool) -> bool {
@@ -2246,8 +2225,8 @@ pub(crate) fn monster_dig_rank(input: monster_dig::DistanceRank, native: impl Fn
     decide_with_native(Entry::MonsterDigRank, native, || input.preferred(), || format!("\"{input:?}\""))
 }
 
-pub(crate) fn monster_dig_range(route: monster_dig::Route, native: i32) -> i32 {
-    decide(Entry::MonsterDigRange, native, || monster_dig::range(route), || format!("\"{route:?}\""))
+pub(crate) fn monster_dig_range(route: monster_dig::Route, native: impl FnOnce() -> i32) -> i32 {
+    decide_with_native(Entry::MonsterDigRange, native, || monster_dig::range(route), || format!("\"{route:?}\""))
 }
 
 pub(crate) fn dark_target(feature: u32, native: impl FnOnce() -> dark_flow::Target) -> dark_flow::Target {
@@ -2278,8 +2257,8 @@ pub(crate) fn terrain_flow_rock(twitch: i32, native: impl FnOnce() -> u8) -> u8 
     decide_with_native(Entry::TerrainFlowRock, native, || terrain_flow::minimum_vein(twitch), || twitch.to_string())
 }
 
-pub(crate) fn terrain_flow_plan(route: terrain_flow::Route, nearness: i32, viewable: bool, native: terrain_flow::Plan) -> terrain_flow::Plan {
-    decide(Entry::TerrainFlowPlan, native, || route.plan(nearness, viewable), || format!("\"{route:?} {nearness} {viewable}\""))
+pub(crate) fn terrain_flow_plan(route: terrain_flow::Route, nearness: i32, viewable: bool, native: impl FnOnce() -> terrain_flow::Plan) -> terrain_flow::Plan {
+    decide_with_native(Entry::TerrainFlowPlan, native, || route.plan(nearness, viewable), || format!("\"{route:?} {nearness} {viewable}\""))
 }
 
 pub(crate) fn recovery_flow_check(input: recovery_flow::Check, native: impl FnOnce() -> bool) -> bool {
@@ -2306,8 +2285,8 @@ pub(crate) fn secret_door_value(input: secret_door_flow::SearchScore, native: im
     decide_with_native(Entry::SecretDoorValue, native, || input.value(), || format!("\"{input:?}\""))
 }
 
-pub(crate) fn secret_door_count(count: u8, native: u8) -> u8 {
-    decide(Entry::SecretDoorCount, native, || secret_door_flow::next_search_count(count), || count.to_string())
+pub(crate) fn secret_door_count(count: u8, native: impl FnOnce() -> u8) -> u8 {
+    decide_with_native(Entry::SecretDoorCount, native, || secret_door_flow::next_search_count(count), || count.to_string())
 }
 
 pub(crate) fn rest_safety_check(input: rest_safety::Check, native: impl FnOnce() -> bool) -> bool {
@@ -3019,8 +2998,8 @@ pub(crate) fn recall_check(input: recall::Check, native: impl FnOnce() -> bool) 
     decide_with_native(Entry::RecallCheck, native, || input.matches(), || format!("\"{input:?}\""))
 }
 
-pub(crate) fn recall_depth(input: recall::Depth, native: recall::Answer) -> recall::Answer {
-    decide(Entry::RecallDepth, native, || input.answer(), || format!("\"{input:?}\""))
+pub(crate) fn recall_depth(input: recall::Depth, native: impl FnOnce() -> recall::Answer) -> recall::Answer {
+    decide_with_native(Entry::RecallDepth, native, || input.answer(), || format!("\"{input:?}\""))
 }
 
 pub(crate) fn recall_order(stage: recall::Stage, native: impl FnOnce() -> &'static [recall::Method]) -> &'static [recall::Method] {
@@ -3047,8 +3026,12 @@ pub(crate) fn escape_stair_proximity(distance: Option<i32>, native: impl FnOnce(
     })
 }
 
-pub(crate) fn escape_tier(input: escape_tiers::Threat, tier: escape_tiers::Tier, native: bool) -> bool {
-    decide(Entry::EscapeTier, native, || input.eligible(tier), || format!("\"{tier:?}: {input:?}\""))
+pub(crate) fn escape_tier(
+    input: impl FnOnce() -> escape_tiers::Threat, tier: escape_tiers::Tier, native: impl FnOnce() -> bool,
+) -> bool {
+    decide_observed(Entry::EscapeTier, input, native, |input| input.eligible(tier), |input| {
+        format!("\"{tier:?}: {input:?}\"")
+    })
 }
 
 pub(crate) fn escape_landing_check(input: escape_landing::Check, native: impl FnOnce() -> bool) -> bool {
