@@ -9,7 +9,7 @@ A row's reasons are what its body shows; a function in a check
 or command table takes the state mutably because the table's
 signature does.
 
-671 functions (the ratchet's raw `fn_mut_state` less the definitions in test modules). ^Z commands: 40, decision (decides and acts in one step): 476, engine boundary: 21, executor and key queue: 14, set-up: 58, update: 62.
+645 functions (the ratchet's raw `fn_mut_state` less the definitions in test modules). ^Z commands: 40, decision (decides and acts in one step): 451, engine boundary: 21, executor and key queue: 14, set-up: 57, update: 62.
 
 ## ^Z commands
 
@@ -40,9 +40,9 @@ signature does.
 | borg_commands.rs | `borg_cmd_search_string` | `(in a check or command table: the table's signature)`, `st.messages.match_` | `get_string` | `get_string`, `msg` |
 | borg_commands.rs | `borg_cmd_shop` | `st.borg.goal`, `st.borg.shop_override` |  | `msg` |
 | borg_commands.rs | `borg_cmd_spells` | `(in a check or command table: the table's signature)` |  | `get_com_text` |
-| borg_commands.rs | `borg_cmd_start` | `(in a check or command table: the table's signature)`, `st.borg.status`, `st.core.step` |  | `borg_clear_best`, `borg_reinit_options` |
+| borg_commands.rs | `borg_cmd_start` | `(in a check or command table: the table's signature)`, `st.borg.goal`, `st.borg.status`, `st.core.step` |  | `borg_reinit_options` |
 | borg_commands.rs | `borg_cmd_stats` | `(in a check or command table: the table's signature)` |  |  |
-| borg_commands.rs | `borg_cmd_step` | `(in a check or command table: the table's signature)`, `st.borg.status`, `st.core.step` | `get_quantity` | `borg_clear_best`, `borg_notice`, `borg_reinit_options`, `get_quantity` |
+| borg_commands.rs | `borg_cmd_step` | `(in a check or command table: the table's signature)`, `st.borg.goal`, `st.borg.status`, `st.core.step` | `get_quantity` | `borg_notice`, `borg_reinit_options`, `get_quantity` |
 | borg_commands.rs | `borg_cmd_steps` | `(in a check or command table: the table's signature)` |  | `message_flush`, `msg` |
 | borg_commands.rs | `borg_cmd_swaps` | `(in a check or command table: the table's signature)` |  | `borg_find_all_items`, `borg_notice`, `borg_notice_home`, `borg_power`, `borg_update`, `msg` |
 | borg_commands.rs | `borg_cmd_target` |  | `get_com`, `get_com_ex`, `target_set_interactive` | `get_com`, `get_com_ex`, `target_set_interactive` |
@@ -61,7 +61,7 @@ signature does.
 | file | function | writes | lends | calls |
 |---|---|---|---|---|
 | borg_caution.rs | `back_away` | `st.borg.goal` |  |  |
-| borg_caution.rs | `borg_caution` | `st.borg.escapes`, `st.borg.goal`, `st.borg.in_shop` |  | `back_away`, `borg_backup_swap`, `borg_defend`, `borg_eat`, `borg_eat_food_any`, `borg_eat_unknown`, `borg_escape`, `borg_flow_stair_less`, `borg_heal`, `borg_maintain_light`, `borg_prep_leave_level_spells`, `borg_quaff_crit`, `borg_quaff_potion`, `borg_quaff_unknown`, `borg_read_scroll`, `borg_read_unknown`, `borg_recall`, `borg_restock_c`, `borg_spell`, `borg_spell_fail`, `borg_use_unknown`, `buy_time_for_recall`, `choose_stairs`, `desperate_for_stairs`, `retreat`, `start_fleeing`, `start_leaving` |
+| borg_caution.rs | `borg_caution` | `st.borg.escapes`, `st.borg.goal`, `st.borg.in_shop` |  | `back_away`, `borg_backup_swap`, `borg_defend`, `borg_eat`, `borg_eat_food_any`, `borg_eat_unknown`, `borg_escape`, `borg_flow_stair_less`, `borg_heal`, `borg_maintain_light`, `borg_prep_leave_level_spells`, `borg_quaff_crit`, `borg_quaff_potion`, `borg_quaff_unknown`, `borg_read_scroll`, `borg_read_unknown`, `borg_recall`, `borg_restock_c`, `borg_spell`, `borg_spell_fail`, `borg_use_unknown`, `buy_time_for_recall`, `choose_stairs`, `desperate_for_stairs`, `retreat` |
 | borg_caution.rs | `borg_heal` |  |  | `borg_eat`, `borg_eat_unknown`, `borg_lookup_kind`, `borg_quaff_crit`, `borg_quaff_potion`, `borg_quaff_unknown`, `borg_spell`, `borg_spell_fail`, `borg_use_unknown`, `set_cursp` |
 | borg_caution.rs | `buy_time_for_recall` |  |  | `borg_quaff_crit`, `borg_quaff_potion`, `borg_read_scroll`, `borg_spell_fail` |
 | borg_caution.rs | `choose_stairs` | `st.borg.stair_less`, `st.borg.stair_more` |  | `borg_count_sell`, `borg_prepared_c` |
@@ -69,8 +69,6 @@ signature does.
 | borg_caution.rs | `desperate_for_stairs` |  |  | `desperate_flow` |
 | borg_caution.rs | `retreat` | `st.borg.goal` |  |  |
 | borg_caution.rs | `set_cursp` | `st.borg.trait_` |  |  |
-| borg_caution.rs | `start_fleeing` | `st.borg.goal` |  |  |
-| borg_caution.rs | `start_leaving` | `st.borg.goal` |  |  |
 | borg_cave_light.rs | `borg_cave_light_hack` | `st.cave`, `st.light.light_n`, `st.light.light_x`, `st.light.light_y` |  |  |
 | borg_cave_light.rs | `collect_light [cfg(feature = "vanilla-angband")]` |  |  | `borg_cave_light_hack` |
 | borg_cave_light.rs | `collect_light [cfg(not(feature = "vanilla-angband"))]` |  |  | `borg_cave_light_hack` |
@@ -261,27 +259,25 @@ signature does.
 | borg_item_enchant.rs | `borg_enchant_to_a` |  |  | `borg_read_scroll`, `borg_spell_fail` |
 | borg_item_enchant.rs | `borg_enchanting` |  |  | `borg_brand_weapon`, `borg_decurse_any`, `borg_decurse_armour`, `borg_decurse_weapon`, `borg_enchant_to_a`, `enchant_weapon` |
 | borg_item_enchant.rs | `enchant_weapon` |  |  | `borg_read_scroll`, `borg_spell_fail` |
-| borg_item_use.rs | `borg_eat` |  |  | `clear_shop_goals` |
+| borg_item_use.rs | `borg_eat` | `st.borg.goal` |  |  |
 | borg_item_use.rs | `borg_eat_food_any` |  |  | `borg_eat`, `borg_quaff_potion` |
-| borg_item_use.rs | `borg_eat_unknown` | `st.borg.trying_unknown` |  | `clear_shop_goals` |
+| borg_item_use.rs | `borg_eat_unknown` | `st.borg.goal`, `st.borg.trying_unknown` |  |  |
 | borg_item_use.rs | `borg_quaff_crit` | `st.item_use.when_last_quaff` |  | `borg_quaff_potion` |
-| borg_item_use.rs | `borg_quaff_potion` |  |  | `clear_shop_goals` |
-| borg_item_use.rs | `borg_quaff_unknown` | `st.borg.trying_unknown` |  | `clear_shop_goals` |
-| borg_item_use.rs | `borg_read_scroll` |  |  | `clear_shop_goals` |
-| borg_item_use.rs | `borg_read_unknown` | `st.borg.trying_unknown` |  | `clear_shop_goals` |
+| borg_item_use.rs | `borg_quaff_potion` | `st.borg.goal` |  |  |
+| borg_item_use.rs | `borg_quaff_unknown` | `st.borg.goal`, `st.borg.trying_unknown` |  |  |
+| borg_item_use.rs | `borg_read_scroll` | `st.borg.goal` |  |  |
+| borg_item_use.rs | `borg_read_unknown` | `st.borg.goal`, `st.borg.trying_unknown` |  |  |
 | borg_item_use.rs | `borg_recharging` |  |  | `borg_read_scroll`, `borg_spell_fail` |
 | borg_item_use.rs | `borg_use_things` |  |  | `borg_eat`, `borg_quaff_potion`, `borg_read_scroll`, `borg_spell` |
 | borg_item_use.rs | `borg_use_unknown` | `st.borg.trying_unknown` |  |  |
-| borg_item_use.rs | `clear_shop_goals` | `st.borg.goal` |  |  |
 | borg_item_val.rs | `borg_lookup_kind` |  | `msg` | `msg` |
 | borg_item_val.rs | `borg_lookup_sval_fail` | `st.init.init_failure` |  |  |
 | borg_item_wear.rs | `antibounce` | `st.borg.antibounce_count` |  |  |
 | borg_item_wear.rs | `backup_try` | `st.items` |  | `Kit::notice`, `Trials::notice` |
 | borg_item_wear.rs | `borg_backup_swap` |  |  | `backup_try`, `end_trials` |
-| borg_item_wear.rs | `borg_best_stuff` | `st.borg.goal`, `st.items` |  | `borg_best_stuff_aux`, `borg_clear_best`, `borg_one_step_wearing_best`, `end_trials` |
+| borg_item_wear.rs | `borg_best_stuff` | `st.borg.goal`, `st.items` |  | `borg_best_stuff_aux`, `borg_one_step_wearing_best`, `end_trials` |
 | borg_item_wear.rs | `borg_best_stuff_aux` |  |  | `Kit::notice`, `Kit::power`, `Trials::notice`, `Trials::power` |
-| borg_item_wear.rs | `borg_clear_best` | `st.borg.goal` |  |  |
-| borg_item_wear.rs | `borg_one_step_wearing_best` | `st.borg.goal` |  | `borg_clear_best`, `borg_oops` |
+| borg_item_wear.rs | `borg_one_step_wearing_best` | `st.borg.goal` |  | `borg_oops` |
 | borg_item_wear.rs | `borg_swap_rings` | `st.items` |  | `Kit::leave`, `Kit::notice`, `Kit::power`, `Trials::notice`, `Trials::power`, `borg_note_now`, `end_trials` |
 | borg_item_wear.rs | `borg_test_stuff` |  |  | `borg_read_scroll`, `borg_spell` |
 | borg_item_wear.rs | `borg_wear_recharge` |  |  | `(a closure taking the state mutably)` |
@@ -325,8 +321,8 @@ signature does.
 | borg_reincarnate.rs | `borg_force_reincarnate` |  |  | `borg_reincarnate_start` |
 | borg_reincarnate.rs | `borg_reincarnate_end` | `st.borg.status`, `st.game` |  | `borg_clear_reactions`, `borg_notice_player`, `borg_prepare_race_class_info`, `borg_reinit_options` |
 | borg_reincarnate.rs | `borg_reincarnate_start` | `st.borg.status` |  | `borg_clear_reactions` |
-| borg_store_buy.rs | `borg_buy_identify` |  |  | `borg_good_buy`, `set_buy_goal` |
-| borg_store_buy.rs | `borg_buy_reserve410` |  |  | `borg_good_buy`, `set_buy_goal` |
+| borg_store_buy.rs | `borg_buy_identify` | `st.borg.goal` |  | `borg_good_buy` |
+| borg_store_buy.rs | `borg_buy_reserve410` | `st.borg.goal` |  | `borg_good_buy` |
 | borg_store_buy.rs | `borg_good_buy` |  |  | `Trials::finish`, `borg_good_buy_in` |
 | borg_store_buy.rs | `borg_good_buy_in` | `st.buy.money_scum_ware`, `st.buy.money_scum_who`, `st.core.cfg` |  |  |
 | borg_store_buy.rs | `borg_think_home_buy_swap_armour` |  |  | `home_buy_swap` |
@@ -347,7 +343,6 @@ signature does.
 | borg_store_buy.rs | `purchase_done` | `st.borg.antibounce_count`, `st.borg.goal` |  |  |
 | borg_store_buy.rs | `remember_purchase` | `st.buy` |  |  |
 | borg_store_buy.rs | `restore_ware` | `st.store.shops` |  |  |
-| borg_store_buy.rs | `set_buy_goal` | `st.borg.goal` |  |  |
 | borg_store_buy.rs | `set_swaps` | `st.trait_swap` |  |  |
 | borg_store_buy.rs | `take_selected_for_sale` |  |  | `buy_selected` |
 | borg_store_buy.rs | `ware_mut` | `st.store.shops` |  |  |
@@ -363,13 +358,11 @@ signature does.
 | borg_store_sell.rs | `home_ware` | `st.store.shops` |  |  |
 | borg_store_sell.rs | `sell_one_selected` |  |  | `sell_selected` |
 | borg_store_sell.rs | `sell_selected` | `st.borg.antibounce_count`, `st.borg.goal`, `st.borg.in_shop`, `st.store_sell` |  |  |
-| borg_think.rs | `Run::call` |  |  | `(a check table)` |
+| borg_think.rs | `Run::call` | `st.borg`, `st.think` |  | `(a check table)` |
 | borg_think.rs | `borg_check_save` | `st.borg.status`, `st.think.just_saved` |  |  |
 | borg_think.rs | `borg_oops` | `st.borg.status` |  | `borg_flush` |
 | borg_think.rs | `borg_think` |  |  | `(a check table)`, `Run::call`, `borg_think_dungeon` |
-| borg_think.rs | `think_antibounce` | `(in a check or command table: the table's signature)`, `st.borg.antibounce_count` |  |  |
 | borg_think.rs | `think_cheat_spells` | `(in a check or command table: the table's signature)`, `st.think.do_spell` |  | `borg_cheat_spells` |
-| borg_think.rs | `think_check_spells_later` | `(in a check or command table: the table's signature)`, `st.think.do_spell` |  |  |
 | borg_think.rs | `think_clock` | `(in a check or command table: the table's signature)`, `st.borg.time` |  | `borg_warning` |
 | borg_think.rs | `think_find_items` | `(in a check or command table: the table's signature)` |  | `borg_find_all_items` |
 | borg_think.rs | `think_notice` | `(in a check or command table: the table's signature)` |  | `borg_notice` |
@@ -377,11 +370,10 @@ signature does.
 | borg_think.rs | `think_power` | `(in a check or command table: the table's signature)`, `st.borg.power` |  | `borg_power` |
 | borg_think.rs | `think_save` | `(in a check or command table: the table's signature)` |  | `borg_check_save` |
 | borg_think.rs | `think_store` | `(in a check or command table: the table's signature)` |  | `borg_think_store`, `flush_notes` |
-| borg_think.rs | `think_track_maxima` | `(in a check or command table: the table's signature)`, `st.borg.trait_` |  |  |
 | borg_think.rs | `think_update` | `(in a check or command table: the table's signature)` |  | `borg_update` |
 | borg_think_dungeon.rs | `boost_bravery` | `st.borg.avoidance`, `st.danger.wipe` |  | `borg_think_dungeon_brave` |
-| borg_think_dungeon.rs | `borg_check_bounciness` | `st.borg.goal`, `st.kills.cnt`, `st.kills.nxt`, `st.takes.cnt`, `st.takes.nxt` |  | `borg_delete_kill`, `borg_delete_take`, `start_leaving_fleeing` |
-| borg_think_dungeon.rs | `borg_check_breeders` | `st.borg.goal`, `st.borg.near` |  | `start_leaving_fleeing` |
+| borg_think_dungeon.rs | `borg_check_bounciness` | `st.borg.goal`, `st.kills.cnt`, `st.kills.nxt`, `st.takes.cnt`, `st.takes.nxt` |  | `borg_delete_kill`, `borg_delete_take` |
+| borg_think_dungeon.rs | `borg_check_breeders` | `st.borg.goal`, `st.borg.near` |  |  |
 | borg_think_dungeon.rs | `borg_think_dungeon` |  |  | `(a check table)`, `Run::call` |
 | borg_think_dungeon.rs | `borg_think_dungeon_brave` | `st.borg.stair_less`, `st.borg.stair_more` |  | `borg_attack`, `borg_defend`, `borg_flow_dark`, `borg_flow_kill`, `borg_flow_old`, `borg_flow_spastic`, `borg_flow_stair_both`, `borg_flow_stair_less`, `borg_flow_stair_more`, `borg_flow_take`, `borg_flow_vault`, `borg_flow_vein`, `borg_leave_level`, `borg_light_beam`, `check_light_for_doors`, `prepared_null` |
 | borg_think_dungeon.rs | `check_light_for_doors` |  |  | `borg_check_light` |
@@ -390,14 +382,11 @@ signature does.
 | borg_think_dungeon.rs | `dungeon_boost_bravery_1` | `(in a check or command table: the table's signature)` |  | `boost_bravery` |
 | borg_think_dungeon.rs | `dungeon_boost_bravery_2` | `(in a check or command table: the table's signature)` |  | `boost_bravery` |
 | borg_think_dungeon.rs | `dungeon_boost_bravery_3` | `(in a check or command table: the table's signature)`, `st.borg.goal`, `st.borg.mon`, `st.borg.near`, `st.flow.track_closed`, `st.flow.track_door`, `st.flow.track_step`, `st.flow_misc.track_vein`, `st.glyph.track`, `st.stairs.less`, `st.stairs.more`, `st.takes.cnt`, `st.takes.nxt` |  | `boost_bravery` |
-| borg_think_dungeon.rs | `dungeon_boredom` | `(in a check or command table: the table's signature)` |  | `start_leaving_fleeing` |
 | borg_think_dungeon.rs | `dungeon_bounciness` | `(in a check or command table: the table's signature)` |  | `borg_check_bounciness` |
 | borg_think_dungeon.rs | `dungeon_breeders` | `(in a check or command table: the table's signature)` |  | `borg_check_breeders` |
 | borg_think_dungeon.rs | `dungeon_broke_in_town` | `(in a check or command table: the table's signature)`, `st.borg.goal` |  | `borg_count_sell`, `borg_flow_old`, `borg_flow_stair_more` |
 | borg_think_dungeon.rs | `dungeon_caution` | `(in a check or command table: the table's signature)` |  | `borg_caution` |
 | borg_think_dungeon.rs | `dungeon_check_light` | `(in a check or command table: the table's signature)` |  | `borg_check_light` |
-| borg_think_dungeon.rs | `dungeon_clear_trying_unknown` | `(in a check or command table: the table's signature)`, `st.borg.trying_unknown` |  |  |
-| borg_think_dungeon.rs | `dungeon_clock_wrap_escape` | `(in a check or command table: the table's signature)`, `st.borg.status` |  |  |
 | borg_think_dungeon.rs | `dungeon_continue_bore` | `(in a check or command table: the table's signature)` |  | `borg_flow_old` |
 | borg_think_dungeon.rs | `dungeon_continue_dark` | `(in a check or command table: the table's signature)` |  | `borg_flow_old` |
 | borg_think_dungeon.rs | `dungeon_continue_digging` | `(in a check or command table: the table's signature)` |  | `borg_flow_old` |
@@ -413,8 +402,6 @@ signature does.
 | borg_think_dungeon.rs | `dungeon_continue_vault_first` | `(in a check or command table: the table's signature)` |  | `borg_flow_old` |
 | borg_think_dungeon.rs | `dungeon_continue_xtra` | `(in a check or command table: the table's signature)` |  | `borg_flow_old` |
 | borg_think_dungeon.rs | `dungeon_correct_depth` | `(in a check or command table: the table's signature)`, `st.borg.goal` |  | `prepared_null` |
-| borg_think_dungeon.rs | `dungeon_count_twitch_phase` | `(in a check or command table: the table's signature)`, `st.borg.times_twitch` |  |  |
-| borg_think_dungeon.rs | `dungeon_count_twitch_teleport` | `(in a check or command table: the table's signature)`, `st.borg.times_twitch` |  |  |
 | borg_think_dungeon.rs | `dungeon_dark_close` | `(in a check or command table: the table's signature)` |  | `borg_flow_dark` |
 | borg_think_dungeon.rs | `dungeon_dark_far` | `(in a check or command table: the table's signature)` |  | `borg_flow_dark` |
 | borg_think_dungeon.rs | `dungeon_dig_to_center` | `(in a check or command table: the table's signature)` |  | `borg_flow_kill_direct` |
@@ -435,7 +422,6 @@ signature does.
 | borg_think_dungeon.rs | `dungeon_kill_near_20` | `(in a check or command table: the table's signature)` |  | `borg_flow_kill` |
 | borg_think_dungeon.rs | `dungeon_kill_old` | `(in a check or command table: the table's signature)` |  | `borg_flow_kill` |
 | borg_think_dungeon.rs | `dungeon_learn_spells` | `(in a check or command table: the table's signature)` |  | `borg_play_magic` |
-| borg_think_dungeon.rs | `dungeon_leash` | `(in a check or command table: the table's signature)`, `st.borg.goal` |  |  |
 | borg_think_dungeon.rs | `dungeon_leave_level_goal` | `(in a check or command table: the table's signature)`, `st.borg.stair_less`, `st.borg.stair_more` |  | `borg_flow_old`, `borg_flow_stair_less`, `borg_flow_stair_more`, `legacy_sale_hold`, `prepared_null` |
 | borg_think_dungeon.rs | `dungeon_leave_level_or_scum` | `(in a check or command table: the table's signature)` |  | `borg_leave_level`, `borg_money_scum` |
 | borg_think_dungeon.rs | `dungeon_leave_level_unless_scumming` | `(in a check or command table: the table's signature)` |  | `borg_leave_level` |
@@ -443,9 +429,6 @@ signature does.
 | borg_think_dungeon.rs | `dungeon_morgoth_glyph` | `(in a check or command table: the table's signature)` |  | `borg_flow_glyph`, `borg_flow_old` |
 | borg_think_dungeon.rs | `dungeon_must_return_to_town` | `(in a check or command table: the table's signature)` |  | `borg_leave_level`, `borg_must_return_to_town` |
 | borg_think_dungeon.rs | `dungeon_near_monster_type` | `(in a check or command table: the table's signature)` |  | `borg_near_monster_type` |
-| borg_think_dungeon.rs | `dungeon_no_retreat_10` | `(in a check or command table: the table's signature)`, `st.borg.no_retreat` |  |  |
-| borg_think_dungeon.rs | `dungeon_no_retreat_5` | `(in a check or command table: the table's signature)`, `st.borg.no_retreat` |  |  |
-| borg_think_dungeon.rs | `dungeon_no_retreat_countdown` | `(in a check or command table: the table's signature)`, `st.borg.no_retreat` |  |  |
 | borg_think_dungeon.rs | `dungeon_notice` | `(in a check or command table: the table's signature)` |  | `borg_notice` |
 | borg_think_dungeon.rs | `dungeon_perma_spell` | `(in a check or command table: the table's signature)` |  | `borg_perma_spell` |
 | borg_think_dungeon.rs | `dungeon_play_magic` | `(in a check or command table: the table's signature)` |  | `borg_play_magic` |
@@ -459,7 +442,7 @@ signature does.
 | borg_think_dungeon.rs | `dungeon_spastic` | `(in a check or command table: the table's signature)` |  | `borg_flow_spastic` |
 | borg_think_dungeon.rs | `dungeon_spastic_close` | `(in a check or command table: the table's signature)` |  | `borg_flow_spastic` |
 | borg_think_dungeon.rs | `dungeon_stair_hug` | `(in a check or command table: the table's signature)`, `st.borg.goal` |  | `borg_flow_old`, `borg_flow_stair_less` |
-| borg_think_dungeon.rs | `dungeon_stair_scum` | `(in a check or command table: the table's signature)` |  | `borg_think_stair_scum`, `start_leaving_fleeing` |
+| borg_think_dungeon.rs | `dungeon_stair_scum` | `(in a check or command table: the table's signature)`, `st.borg.goal` |  | `borg_think_stair_scum` |
 | borg_think_dungeon.rs | `dungeon_swap_rings` | `(in a check or command table: the table's signature)` |  | `borg_swap_rings` |
 | borg_think_dungeon.rs | `dungeon_take_close_5` | `(in a check or command table: the table's signature)` |  | `borg_flow_take` |
 | borg_think_dungeon.rs | `dungeon_take_far_250` | `(in a check or command table: the table's signature)` |  | `borg_flow_take` |
@@ -467,7 +450,6 @@ signature does.
 | borg_think_dungeon.rs | `dungeon_take_near_5` | `(in a check or command table: the table's signature)` |  | `borg_flow_take` |
 | borg_think_dungeon.rs | `dungeon_take_old` | `(in a check or command table: the table's signature)` |  | `borg_flow_take` |
 | borg_think_dungeon.rs | `dungeon_test_stuff` | `(in a check or command table: the table's signature)` |  | `borg_test_stuff` |
-| borg_think_dungeon.rs | `dungeon_twitch_flee` | `(in a check or command table: the table's signature)`, `st.borg.goal` |  |  |
 | borg_think_dungeon.rs | `dungeon_twitch_phase` | `(in a check or command table: the table's signature)` |  | `borg_dimension_door`, `borg_read_scroll`, `borg_shadow_shift`, `borg_spell` |
 | borg_think_dungeon.rs | `dungeon_twitch_recall` | `(in a check or command table: the table's signature)` |  | `borg_recall` |
 | borg_think_dungeon.rs | `dungeon_twitch_teleport` | `(in a check or command table: the table's signature)` |  | `borg_dimension_door`, `borg_read_scroll`, `borg_shadow_shift`, `borg_spell` |
@@ -485,7 +467,6 @@ signature does.
 | borg_think_dungeon.rs | `dungeon_wear_stuff` | `(in a check or command table: the table's signature)` |  | `borg_wear_stuff` |
 | borg_think_dungeon.rs | `dungeon_wear_with_digger` | `(in a check or command table: the table's signature)` |  | `borg_wear_stuff` |
 | borg_think_dungeon.rs | `prepared_null` |  |  | `borg_prepared_buf` |
-| borg_think_dungeon.rs | `start_leaving_fleeing` | `st.borg.goal` |  |  |
 | borg_think_dungeon_util.rs | `borg_excavate_vault` | `st.cave`, `st.flow`, `st.flow.temp_n`, `st.flow_misc.track_vein`, `st.update.do_update_lite`, `st.update.do_update_view` |  | `borg_spell`, `borg_target` |
 | borg_think_dungeon_util.rs | `borg_leave_level` | `st.borg.goal`, `st.borg.stair_less`, `st.borg.stair_more` |  | `borg_count_sell`, `borg_flow_stair_less`, `borg_flow_stair_more`, `borg_must_return_to_town`, `borg_recall`, `consult`, `leave_town`, `prepared` |
 | borg_think_dungeon_util.rs | `borg_money_scum` | `st.borg.antibounce_count`, `st.borg.goal`, `st.borg.in_shop`, `st.borg.time` |  |  |
@@ -496,17 +477,11 @@ signature does.
 | borg_think_dungeon_util.rs | `stairs` | `st.stairs.less`, `st.stairs.more` |  |  |
 | borg_think_dungeon_util.rs | `track_stair` |  |  | `stairs` |
 | borg_think_store.rs | `borg_choose_shop` |  |  | `borg_choose_shop_inner`, `choose`, `shadow_visit` |
-| borg_think_store.rs | `borg_choose_shop_inner` | `st.borg.goal` |  | `borg_think_home_buy_swap_armour`, `borg_think_home_buy_swap_weapon`, `borg_think_home_buy_useful`, `borg_think_home_grab_useless`, `borg_think_home_sell_useful`, `borg_think_shop_buy_useful`, `borg_think_shop_grab_interesting`, `borg_think_shop_sell_useless`, `clear_shop_goal`, `null_arm_gate` |
-| borg_think_store.rs | `borg_think_store` | `st.borg.in_shop` |  | `(a check table)`, `Run::call`, `clear_shop_goal` |
-| borg_think_store.rs | `clear_shop_goal` | `st.borg.goal` |  |  |
-| borg_think_store.rs | `null_arm_gate` |  |  | `clear_shop_goal` |
-| borg_think_store.rs | `store_allow_spell` | `(in a check or command table: the table's signature)`, `st.think.do_spell` |  |  |
+| borg_think_store.rs | `borg_choose_shop_inner` | `st.borg.goal` |  | `borg_think_home_buy_swap_armour`, `borg_think_home_buy_swap_weapon`, `borg_think_home_buy_useful`, `borg_think_home_grab_useless`, `borg_think_home_sell_useful`, `borg_think_shop_buy_useful`, `borg_think_shop_grab_interesting`, `borg_think_shop_sell_useless`, `null_arm_gate` |
+| borg_think_store.rs | `borg_think_store` | `st.borg.goal`, `st.borg.in_shop` |  | `(a check table)`, `Run::call` |
+| borg_think_store.rs | `null_arm_gate` | `st.borg.goal` |  |  |
 | borg_think_store.rs | `store_best_stuff` | `(in a check or command table: the table's signature)` |  | `borg_best_stuff` |
 | borg_think_store.rs | `store_choose_shop` | `(in a check or command table: the table's signature)`, `st.borg.in_shop` |  | `borg_choose_shop`, `borg_think_shop_buy`, `borg_think_shop_sell`, `execute_store` |
-| borg_think_store.rs | `store_forget_goal` | `(in a check or command table: the table's signature)`, `st.borg.goal` |  |  |
-| borg_think_store.rs | `store_in_shop` | `(in a check or command table: the table's signature)`, `st.borg.in_shop` |  |  |
-| borg_think_store.rs | `store_shop_number` | `(in a check or command table: the table's signature)`, `st.think.shop_num` |  |  |
-| borg_think_store.rs | `store_shop_override` | `(in a check or command table: the table's signature)`, `st.borg.shop_override` |  |  |
 | borg_think_store.rs | `store_wield_digger` | `(in a check or command table: the table's signature)` |  | `borg_wear_stuff` |
 | borg_town_live.rs | `choose` | `st.borg.goal`, `st.think.town_action` |  | `clear`, `live_action`, `settle_sale`, `visit_gate` |
 | borg_town_live.rs | `clear` | `st.borg.goal`, `st.think.town_action` |  |  |
@@ -638,7 +613,6 @@ signature does.
 | borg_store_sell.rs | `borg_init_store_sell` | `st.store_sell.best_item`, `st.store_sell.test_item` |  | `borg_free_store_sell` |
 | borg_think_dungeon.rs | `dungeon_clock_reset` | `(in a check or command table: the table's signature)`, `st.borg.time` |  | `borg_warning` |
 | borg_think_dungeon.rs | `dungeon_reset_avoidance` | `(in a check or command table: the table's signature)`, `st.borg.avoidance`, `st.danger.wipe` |  |  |
-| borg_think_dungeon.rs | `dungeon_reset_stale_level` | `(in a check or command table: the table's signature)`, `st.borg.status` |  |  |
 | borg_trait.rs | `borg_trait_free` | `st.borg.activation`, `st.borg.has`, `st.borg.trait_` |  |  |
 | borg_trait.rs | `borg_trait_init` | `st.borg.activation`, `st.borg.has`, `st.borg.trait_` |  | `borg_trait_free` |
 | borg_update.rs | `borg_free_detection` | `st.update` |  |  |
@@ -703,7 +677,7 @@ signature does.
 | borg_update.rs | `handle_messages` | `st.fight_attack.successful_target`, `st.think_dungeon.feeling_danger`, `st.think_dungeon.feeling_stuff` |  | `borg_handle_self`, `borg_target_unknown_wall`, `created_traps_here`, `goal_message`, `old_location_message`, `set_msg_use` |
 | borg_update.rs | `kill_found` | `st.borg.antibounce_count` |  | `borg_count_death`, `borg_delete_kill`, `set_msg_use` |
 | borg_update.rs | `locate` |  |  | `borg_locate_kill`, `set_msg_use` |
-| borg_update.rs | `new_level` | `st.borg`, `st.borg.avoidance`, `st.borg.goal`, `st.borg.near`, `st.borg.time`, `st.buy.bought_item_num`, `st.buy.bought_item_nxt`, `st.buy.bought_item_pval`, `st.buy.bought_item_store`, `st.buy.bought_item_sval`, `st.buy.bought_item_tval`, `st.danger.fear_monsters`, `st.danger.fear_region`, `st.danger.wipe`, `st.fight_attack.successful_target`, `st.flow.track_closed`, `st.flow.track_door`, `st.flow.track_step`, `st.flow_misc.track_vein`, `st.glyph.needs_new_sea`, `st.glyph.track`, `st.inventory.do_crush_junk`, `st.kills.cnt`, `st.kills.nasties_count`, `st.kills.nxt`, `st.stairs.less`, `st.stairs.more`, `st.store_sell.sold_item_num`, `st.store_sell.sold_item_nxt`, `st.store_sell.sold_item_pval`, `st.store_sell.sold_item_store`, `st.store_sell.sold_item_sval`, `st.store_sell.sold_item_tval`, `st.takes.cnt`, `st.takes.nxt`, `st.think.do_spell`, `st.think_dungeon.feeling_stuff`, `st.update`, `st.update.do_update_lite`, `st.update.do_update_view`, `st.wear.track_worn_num` |  | `borg_clear_best`, `borg_forget_map`, `count_live_uniques` |
+| borg_update.rs | `new_level` | `st.borg`, `st.borg.avoidance`, `st.borg.goal`, `st.borg.near`, `st.borg.time`, `st.buy.bought_item_num`, `st.buy.bought_item_nxt`, `st.buy.bought_item_pval`, `st.buy.bought_item_store`, `st.buy.bought_item_sval`, `st.buy.bought_item_tval`, `st.danger.fear_monsters`, `st.danger.fear_region`, `st.danger.wipe`, `st.fight_attack.successful_target`, `st.flow.track_closed`, `st.flow.track_door`, `st.flow.track_step`, `st.flow_misc.track_vein`, `st.glyph.needs_new_sea`, `st.glyph.track`, `st.inventory.do_crush_junk`, `st.kills.cnt`, `st.kills.nasties_count`, `st.kills.nxt`, `st.stairs.less`, `st.stairs.more`, `st.store_sell.sold_item_num`, `st.store_sell.sold_item_nxt`, `st.store_sell.sold_item_pval`, `st.store_sell.sold_item_store`, `st.store_sell.sold_item_sval`, `st.store_sell.sold_item_tval`, `st.takes.cnt`, `st.takes.nxt`, `st.think.do_spell`, `st.think_dungeon.feeling_stuff`, `st.update`, `st.update.do_update_lite`, `st.update.do_update_view`, `st.wear.track_worn_num` |  | `borg_forget_map`, `count_live_uniques` |
 | borg_update.rs | `old_level` | `st.borg.antibounce_count`, `st.borg.goal`, `st.borg.mon`, `st.borg.near`, `st.borg.no_rest_prep`, `st.borg.resistance`, `st.borg.see_inv`, `st.cave`, `st.danger.fear_monsters`, `st.danger.fear_region` |  |  |
 | borg_update.rs | `old_location_message` | `st.fight_attack.successful_target` |  | `borg_locate_kill`, `borg_sleep_kill`, `kill_found`, `locate`, `set_msg_use`, `target_worked` |
 | borg_update.rs | `set_msg_use` | `st.msgs.use_` |  |  |

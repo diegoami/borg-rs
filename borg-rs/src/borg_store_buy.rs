@@ -368,15 +368,6 @@ fn borg_good_buy_in(st: &mut BorgState, tr: &mut crate::borg_trait::Trials, who:
     true
 }
 
-/// Point the Borg at one shop ware for purchase. A pending pack-sale goal
-/// (`goal.item`) is cleared first: `borg_think_shop_sell` would otherwise sell
-/// it on entering the chosen shop instead of buying the ware.
-fn set_buy_goal(st: &mut BorgState, k: i32, n: i32) {
-    st.borg.goal.choose_item(-1);
-    st.borg.goal.visit_shop(k as i16);
-    st.borg.goal.choose_ware(n as i16);
-}
-
 /// Buy the cheapest affordable deficit toward the experimental #410 reserve.
 /// While that reserve is unmet, every other purchase in this function is
 /// suppressed. This is deliberately opt-in: upstream rejected the strict
@@ -419,7 +410,7 @@ fn borg_buy_reserve410(st: &mut BorgState) -> bool {
     }
 
     if b_kr >= 0 {
-        set_buy_goal(st, b_kr, b_nr);
+        st.borg.goal.buy_ware(b_kr, b_nr);
         return true;
     }
 
@@ -454,7 +445,7 @@ fn borg_buy_identify(st: &mut BorgState) -> bool {
     if b_k >= 0 {
         let item = *ware(st, b_k, b_n);
         note_desc(st, "# Learning '", &item, "'");
-        set_buy_goal(st, b_k, b_n);
+        st.borg.goal.buy_ware(b_k, b_n);
         return true;
     }
     false
@@ -713,7 +704,6 @@ fn borg_think_shop_buy_useful_in(st: &mut BorgState, tr: &mut crate::borg_trait:
     /* Nope */
     false
 }
-
 
 /// Step 4 -- buy "useful" things from the home (to be used)
 /// (`borg_think_home_buy_useful`).
@@ -1560,7 +1550,7 @@ mod tests {
     fn buy_goal_clears_a_pending_pack_sale() {
         let mut st = BorgState::default();
         st.borg.goal.choose_item(5);
-        set_buy_goal(&mut st, 4, 2);
+        st.borg.goal.buy_ware(4, 2);
         assert_eq!(st.borg.goal.item, -1);
         assert_eq!(st.borg.goal.shop, 4);
         assert_eq!(st.borg.goal.ware, 2);

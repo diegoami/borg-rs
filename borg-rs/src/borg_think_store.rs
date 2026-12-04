@@ -45,6 +45,8 @@
 //!   attempt to use the home as a "stockpile", even though that is
 //!   not worth any money, since it may save us money eventually.
 
+use crate::borg_decision::{Change, Decision};
+use crate::borg_goal::GoalChange;
 use crate::borg::BorgTime;
 use crate::borg_execute::{borg_execute, Command};
 use crate::borg_think::{Check, Run};
@@ -115,13 +117,6 @@ fn note_ware(st: &BorgState, what: &str, after: &str) {
     note(st, &[what.as_bytes(), b" '", &desc, b"'", after.as_bytes()]);
 }
 
-/// `borg.goal.shop = borg.goal.ware = borg.goal.item = -1`
-fn clear_shop_goal(st: &mut BorgState) {
-    st.borg.goal.choose_item(-1);
-    st.borg.goal.choose_ware(st.borg.goal.item);
-    st.borg.goal.visit_shop(st.borg.goal.ware);
-}
-
 /// Four `ESCAPE`s: clear possible errors and leave the store.
 fn leave(st: &BorgState) {
     borg_execute(st, Command::Escape);
@@ -144,7 +139,7 @@ pub fn town_strategy_disabled(st: &BorgState) -> bool {
 /// ever executed (borg-rs#36).
 fn null_arm_gate(st: &mut BorgState) -> bool {
     if town_strategy_disabled(st) {
-        clear_shop_goal(st);
+        st.borg.goal.clear_shop();
         return true;
     }
     false
@@ -259,7 +254,7 @@ fn borg_choose_shop_inner(st: &mut BorgState) -> bool {
     }
 
     /* Assume no important shop */
-    clear_shop_goal(st);
+    st.borg.goal.clear_shop();
 
     /* If it is time to try to put on our best stuff, and we have free slots, go
      * home */
@@ -398,7 +393,7 @@ pub fn borg_think_store(st: &mut BorgState, rng: &mut dyn crate::rng::Draw, scre
     }
     /* No shop */
     if crate::borg_town_live::active(st) { st.borg.in_shop = false; }
-    clear_shop_goal(st);
+    st.borg.goal.clear_shop();
 
     /* Leave the store */
     leave(st);
@@ -409,43 +404,40 @@ pub fn borg_think_store(st: &mut BorgState, rng: &mut dyn crate::rng::Draw, scre
 
 /// The store think's checks, in the donor's order (`borg_think_store`); after them the Borg leaves the store.
 pub(crate) const STORE_CHECKS: &[Check] = &[
-    Check { name: "shop_number", run: Run::Plain(store_shop_number) },
-    Check { name: "shop_override", run: Run::Plain(store_shop_override) },
-    Check { name: "forget_goal", run: Run::Plain(store_forget_goal) },
-    Check { name: "allow_spell", run: Run::Plain(store_allow_spell) },
+    Check { name: "shop_number", run: Run::Decides(store_shop_number) },
+    Check { name: "shop_override", run: Run::Decides(store_shop_override) },
+    Check { name: "forget_goal", run: Run::Decides(store_forget_goal) },
+    Check { name: "allow_spell", run: Run::Decides(store_allow_spell) },
     Check { name: "cancel", run: Run::Reads(store_cancel) },
-    Check { name: "in_shop", run: Run::Plain(store_in_shop) },
+    Check { name: "in_shop", run: Run::Decides(store_in_shop) },
     Check { name: "night_leave", run: Run::Reads(store_night_leave) },
     Check { name: "best_stuff", run: Run::Plain(store_best_stuff) },
     Check { name: "wield_digger", run: Run::Draws(store_wield_digger) },
     Check { name: "choose_shop", run: Run::Plain(store_choose_shop) },
 ];
 
-fn store_shop_number(st: &mut BorgState) -> bool {
+fn store_shop_number(st: &BorgState) -> Decision {
     /* Cheat the store number */
-    st.think.shop_num = st.game.square(st.game.player_grid.x, st.game.player_grid.y).shopnum as i16;
-    false
+    Decision::change(Change::ShopNum(st.game.square(st.game.player_grid.x, st.game.player_grid.y).shopnum as i16))
 }
 
-fn store_shop_override(st: &mut BorgState) -> bool {
+fn store_shop_override(st: &BorgState) -> Decision {
     /* The Borg is in the store the human asked for: the override has been
      * served, so the strategy chooses the next shop itself. */
     if st.borg.shop_override == Some(st.think.shop_num) {
-        st.borg.shop_override = None;
+        return Decision::change(Change::ShopOverride(None));
     }
-    false
+    Decision::none()
 }
 
-fn store_forget_goal(st: &mut BorgState) -> bool {
+fn store_forget_goal(_st: &BorgState) -> Decision {
     /* Clear the goal (the goal was probably going to a shop number) */
-    st.borg.goal.forget();
-    false
+    Decision::goal(vec![GoalChange::Forget])
 }
 
-fn store_allow_spell(st: &mut BorgState) -> bool {
+fn store_allow_spell(_st: &BorgState) -> Decision {
     /* Recheck spells */
-    st.think.do_spell = true;
-    false
+    Decision::change(Change::CheckSpells)
 }
 
 fn store_cancel(st: &BorgState) -> bool {
@@ -456,10 +448,9 @@ fn store_cancel(st: &BorgState) -> bool {
     false
 }
 
-fn store_in_shop(st: &mut BorgState) -> bool {
+fn store_in_shop(_st: &BorgState) -> Decision {
     /* Do not allow a user key to interrupt the borg while in a store */
-    st.borg.in_shop = true;
-    false
+    Decision::change(Change::InShop(true))
 }
 
 fn store_night_leave(st: &BorgState) -> bool {
@@ -529,7 +520,6 @@ fn store_choose_shop(st: &mut BorgState) -> bool {
     }
     false
 }
-
 
 #[cfg(test)]
 mod tests {
