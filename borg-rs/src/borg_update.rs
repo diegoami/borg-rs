@@ -2391,7 +2391,7 @@ fn handle_late_messages(st: &mut BorgState, hit_dist: i32) {
                 let (y, x) = (st.borg.c.y, st.borg.c.x);
                 let fear = crate::track_r::threat_reach_adjustment(
                     crate::track_r::threat_reach::Adjustment::UnseenContact { hit: true, depth },
-                    4 * ((depth / 5) + 1),
+                    || 4 * ((depth / 5) + 1),
                 );
                 borg_fear_regional(st, what, y, x, fear, false);
                 set_msg_use(st, i, 5);
@@ -2400,7 +2400,7 @@ fn handle_late_messages(st: &mut BorgState, hit_dist: i32) {
                 let (y, x) = (st.borg.c.y, st.borg.c.x);
                 let fear = crate::track_r::threat_reach_adjustment(
                     crate::track_r::threat_reach::Adjustment::UnseenContact { hit: false, depth },
-                    2 * ((depth / 5) + 1),
+                    || 2 * ((depth / 5) + 1),
                 );
                 borg_fear_regional(st, what, y, x, fear, false);
                 set_msg_use(st, i, 5);
@@ -2457,7 +2457,7 @@ fn spread_monster_fear(st: &mut BorgState) {
         let distance = engine::distance(kill.pos, st.borg.c);
         if !crate::track_r::threat_reach(
             crate::track_r::threat_reach::Reach::SpreadNearby(distance),
-            distance < 20,
+            || distance < 20,
         ) {
             continue;
         }
@@ -2495,7 +2495,7 @@ fn spread_monster_fear(st: &mut BorgState) {
         let score = borg_danger(st, kill.pos.y, kill.pos.x, 1, false, false);
         let p = crate::track_r::threat_reach_adjustment(
             crate::track_r::threat_reach::Adjustment::SpreadMonster(score),
-            score / 10,
+            || score / 10,
         );
 
         // Apply the Fear
