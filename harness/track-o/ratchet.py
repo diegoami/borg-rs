@@ -96,19 +96,27 @@ class Function:
     end: int
     signature: str
     owner: str = None
+    trait: str = None
 
     @property
     def qualified(self):
         """The name qualified by the type of its `impl` block (`Kit::notice`)."""
         return f"{self.owner}::{self.name}" if self.owner else self.name
 
+    @property
+    def full(self):
+        """The name qualified by its type and, in a trait's `impl` block, by
+        the trait (`<A as One>::take`): one function of the file."""
+        return f"<{self.owner} as {self.trait}>::{self.name}" if self.trait else self.qualified
+
 
 FN = re.compile(r"\bfn\s+([A-Za-z_]\w*)")
-IMPL = re.compile(r"\bimpl\b(?:\s*<[^>{]*>)?\s+(?:[\w:]+(?:<[^>{]*>)?\s+for\s+)?([\w:]+)")
+IMPL = re.compile(r"\bimpl\b(?:\s*<[^>{]*>)?\s+(?:([\w:]+)(?:<[^>{]*>)?\s+for\s+)?([\w:]+)")
 
 
 def impl_blocks(code):
-    """(start, end, type) of every `impl` block's body."""
+    """(start, end, type, trait) of every `impl` block's body (trait `None`
+    for an inherent block)."""
     spans = []
     for m in IMPL.finditer(code):
         k = code.find("{", m.end())
@@ -120,7 +128,8 @@ def impl_blocks(code):
             if depth == 0:
                 break
             j += 1
-        spans.append((k, j, m.group(1).split("::")[-1]))
+        trait = m.group(1).split("::")[-1] if m.group(1) else None
+        spans.append((k, j, m.group(2).split("::")[-1], trait))
     return spans
 
 
@@ -156,8 +165,8 @@ def functions(code):
                 if level == 0:
                     break
             k += 1
-        owner = [t for (a, b, t) in impls if a < m.start() < b]
-        found.append(Function(m.group(1), j, k + 1, signature, owner[-1] if owner else None))
+        owner = [(t, tr) for (a, b, t, tr) in impls if a < m.start() < b]
+        found.append(Function(m.group(1), j, k + 1, signature, *(owner[-1] if owner else (None, None))))
     return found
 
 
@@ -314,30 +323,33 @@ def measure(root, exceptions=None, names=None):
                     matched = [rule for rule in rules if rule["file"] == rel and rule_matches(rule["fn"], fn)]
                     if matched:
                         for rule in matched:
-                            if not any(c in rule["fn"] for c in "*?[") and "::" not in rule["fn"]:
-                                seen.setdefault((name, rel, rule["fn"]), set()).add(fn.qualified)
+                            if not any(c in rule["fn"] for c in "*?[") and not rule["fn"].startswith("<"):
+                                seen.setdefault((name, rel, rule["fn"]), set()).add(fn.full)
                         excepted[name][rel] += 1
                         continue
                 counts[name] += 1
                 detail[name][rel] += 1
-    # A rule naming one function by its bare name must name one function:
-    # where two impl blocks of the file define a method of that name and
-    # both are counted, the rule says which (`Type::name`).
+    # A rule naming one function by its bare or type-qualified name must name
+    # one function: where two impl blocks of the file define a method of that
+    # name and both are counted, the rule says which (`Type::name`, or
+    # `<Type as Trait>::name` for two traits implemented by one type).
     for (name, rel, fn), quals in sorted(seen.items()):
         if len(quals) > 1:
             raise ValueError(f"exception {name}: {rel}::{fn} names {len(quals)} functions "
-                             f"({', '.join(sorted(quals))}); qualify it with its impl type")
+                             f"({', '.join(sorted(quals))}); qualify it with its impl type and trait")
     return counts, detail, excepted
 
 
 def rule_matches(pattern, fn):
     """Whether an exception's function pattern names `fn`: the whole file
-    (`*`), its qualified name (`Kit::notice`, `Kit::*`), or its bare name
-    (`notice`, `dungeon_*`)."""
+    (`*`), its name qualified by type and trait (`<A as One>::take`), by type
+    (`Kit::notice`, `Kit::*`), or its bare name (`notice`, `dungeon_*`)."""
     if pattern == "*":
         return True
     if fn is None:
         return False
+    if pattern.startswith("<"):
+        return fnmatchcase(fn.full, pattern)
     if "::" in pattern:
         return fnmatchcase(fn.qualified, pattern)
     return fnmatchcase(fn.name, pattern)

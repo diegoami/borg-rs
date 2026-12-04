@@ -202,6 +202,18 @@ class RatchetTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "A::take, B::take"):
             self.count(code, "engine_in_borg", rules)
 
+    def test_type_name_naming_two_trait_methods_is_refused(self):
+        # One type implements two traits with a method of the same name: the
+        # type-qualified rule names both and is refused; the trait says which.
+        code = ("struct A; trait One { fn take(); } trait Two { fn take(); }\n"
+                "impl One for A { fn take() { let k: engine::ObjectKind; } }\n"
+                "impl Two for A { fn take() { let k: engine::ObjectKind; } }\n")
+        rules = {"engine_in_borg": [{"file": "borg_x.rs", "fn": "A::take", "reason": "r"}]}
+        with self.assertRaisesRegex(ValueError, "<A as One>::take, <A as Two>::take"):
+            self.count(code, "engine_in_borg", rules)
+        rules = {"engine_in_borg": [{"file": "borg_x.rs", "fn": "<A as One>::take", "reason": "r"}]}
+        self.assertEqual(self.count(code, "engine_in_borg", rules), 1)
+
     def test_exception_by_function_pattern(self):
         code = "fn dungeon_a(st: &mut BorgState) {}\nfn dungeon_b(st: &mut BorgState) {}\nfn other(st: &mut BorgState) {}\n"
         rules = {"fn_mut_state": [{"file": "borg_x.rs", "fn": "dungeon_*", "reason": "r"}]}

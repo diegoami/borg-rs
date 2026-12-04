@@ -173,6 +173,7 @@ def main():
         ("player-calcs.c", "adj_str_hold"),
         ("player-calcs.c", "adj_str_blow"),
         ("player-calcs.c", "adj_con_mhp"),
+        ("player.c", "player_exp"),
     ]:
         vals = c_array(path, name)
         ty = "u8" if name == "extract_energy" else "i32"
@@ -195,6 +196,9 @@ def main():
     w("/// INT, WIS, DEX, CON)")
     w(f"pub(crate) const HUMAN_WARRIOR_HITDIE: i16 = {int(race['hitdie']) + int(cls['hitdie'])};")
     w(f"pub(crate) const HUMAN_WARRIOR_STAT_ADJ: [i32; 5] = {arr(stats)};")
+    w("/// A Human Warrior's experience factor, `r_exp + c_exp` (player-birth.c;")
+    w("/// p_race.txt, class.txt, where a missing `exp` is 0)")
+    w(f"pub(crate) const HUMAN_WARRIOR_EXPFACT: i32 = {int(race.get('exp', 0)) + int(cls.get('exp', 0))};")
     w("")
     w("/// `(PY_FOOD_WEAK, PY_FOOD_HUNGRY, PY_FOOD_FULL, PY_FOOD_MAX)`: the FOOD")
     w("/// grades Weak, Hungry, Fed and Full (player_timed.txt) times `food-value`")
