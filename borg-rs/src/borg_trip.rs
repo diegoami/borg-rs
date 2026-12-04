@@ -70,7 +70,7 @@ impl TripState {
                 departure_spell: self.departure_spell,
                 id_price: self.id_price,
             },
-            (!spell && !self.departure_spell && ids > self.departure_id) || spell && !self.departure_spell
+            || (!spell && !self.departure_spell && ids > self.departure_id) || spell && !self.departure_spell
                 || !spell && ids == 0 && self.id_price.is_some_and(|p| gold >= p && self.departure_gold < p),
         )
     }
@@ -80,7 +80,7 @@ impl TripState {
 /// it can influence the next return to town.
 fn learning_opportunity(already_tried: bool, new_opportunity: bool,
     rune_resource: bool, sale_learning: bool, stores: bool, gold: i64) -> Learning {
-    let native = if already_tried && !new_opportunity { Learning::Deferred }
+    let native = || if already_tried && !new_opportunity { Learning::Deferred }
         else if rune_resource || sale_learning { Learning::Actionable }
         else if stores && gold > 0 { Learning::Exploratory }
         else { Learning::Deferred };
@@ -167,23 +167,23 @@ fn learning_counts(st: &BorgState) -> (i32, i32, i32) {
         let runes = crate::borg_item_id::borg_item_note_needs_id(st, item);
         let rune_resource = track_r::trip_learning_gate(
             LearningGate::RuneResource { has_runes: runes, ids, spell, stores, gold, quote: st.trip.id_price },
-            runes && (ids > 0 || spell || stores && affordable(st.trip.id_price)),
+            || runes && (ids > 0 || spell || stores && affordable(st.trip.id_price)),
         );
         // Learning by disposal is allowed for unaware consumables, including
         // mushrooms/food. Unknown equipment/devices remain protected.
         let examine_sale = track_r::trip_learning_gate(
             LearningGate::AskToSell { stores, aware: item.aware },
-            stores && !item.aware,
+            || stores && !item.aware,
         );
         let sale_learning = examine_sale && crate::borg_item_id::flavour_sale_type(item.tval)
-            && track_r::trip_learning_gate(LearningGate::WorthSelling { value: item.value }, item.value > 0)
+            && track_r::trip_learning_gate(LearningGate::WorthSelling { value: item.value }, || item.value > 0)
             && (0..7).any(|shop| crate::borg_store_sell::borg_store_buys(item, shop));
         let relevant_new = track_r::trip_learning_gate(
             LearningGate::ChangedResources {
                 has_runes: runes, rune_resource, new_opportunity, stores, gold,
                 departure_gold: st.trip.departure_gold, quote: st.trip.learning_price,
             },
-            runes && rune_resource && new_opportunity || !runes && stores
+            || runes && rune_resource && new_opportunity || !runes && stores
                 && track_r::trip_policy::crossed_quote(gold, st.trip.departure_gold, st.trip.learning_price),
         );
         match learning_opportunity(st.trip.town_seen && previous.is_some(), relevant_new,
@@ -255,7 +255,7 @@ pub fn config_error(cfg: &[i32]) -> Option<&'static str> {
 /// Is the policy acting (`borg_trip_policy = 1`)?
 pub fn acting(st: &BorgState) -> bool {
     let option = if st.core.cfg.is_empty() { 0 } else { st.cfg(BORG_TRIP_POLICY) };
-    track_r::trip_check(Check::Enabled { option }, option == 1)
+    track_r::trip_check(Check::Enabled { option }, || option == 1)
 }
 
 /// What the decision reads: what the player knows, nothing hidden.
@@ -436,7 +436,7 @@ impl Decision {
 /// Add a town-return request without changing the inherited depth decisions.
 pub fn apply_return(action: Action, before: (i32, bool)) -> (i32, bool) {
     let input = Heading(before.0, before.1);
-    let native = if action == Action::Return { Heading(before.0.min(-1), true) } else { input };
+    let native = || if action == Action::Return { Heading(before.0.min(-1), true) } else { input };
     let Heading(direction, rising) = track_r::trip_heading(action, input, native);
     (direction, rising)
 }
@@ -725,7 +725,7 @@ pub fn consult(st: &mut BorgState, sellable: i32) -> Option<Decision> {
     }
     let params = TripParams::of(&st.core.cfg);
     let inputs = observe(st, sellable);
-    let decision = track_r::trip_decision(&inputs, &params, decide(&inputs, &params));
+    let decision = track_r::trip_decision(&inputs, &params, || decide(&inputs, &params));
     track_r::observe(Effect::TripDecision { action: decision.action, target: decision.target, applied: act });
 
     let summary = decision.summary();
@@ -787,11 +787,11 @@ pub fn legacy_sale_hold(st: &mut BorgState) -> bool {
     let depth = st.borg.tr(BI_CDEPTH);
     let level = st.borg.tr(BI_CLEVEL);
     let gold = st.borg.tr(BI_GOLD);
-    if !track_r::trip_check(Check::SaleGate { depth, level, gold }, legacy_sale_gate(depth, level, gold)) {
+    if !track_r::trip_check(Check::SaleGate { depth, level, gold }, || legacy_sale_gate(depth, level, gold)) {
         return false;
     }
     let count = crate::borg_store_sell::borg_count_sell(st);
-    track_r::trip_check(Check::Sellable { count }, count >= 13)
+    track_r::trip_check(Check::Sellable { count }, || count >= 13)
 }
 
 /// The part of [`legacy_sale_hold`] before `borg_count_sell`: in the

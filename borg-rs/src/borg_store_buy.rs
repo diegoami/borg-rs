@@ -403,14 +403,14 @@ fn borg_buy_reserve410(st: &mut BorgState) -> bool {
                     || sval == st.item_val.sv_potion_cure_critical);
             if !check_buy(
                 BuyCheck::MissingStock { phase_item, healing_item, phase_needed: need_phase, cures_needed: need_cure },
-                phase_item || healing_item,
+                || phase_item || healing_item,
             ) {
                 continue;
             }
             let gold = st.borg.tr(BI_GOLD);
             let price = item.cost;
             let best = (b_kr >= 0).then_some(b_cr);
-            if !check_buy(BuyCheck::Preferred { gold, price, best }, gold >= price && (b_kr < 0 || price < b_cr)) {
+            if !check_buy(BuyCheck::Preferred { gold, price, best }, || gold >= price && (b_kr < 0 || price < b_cr)) {
                 continue;
             }
             b_kr = k;
@@ -447,7 +447,7 @@ fn borg_buy_identify(st: &mut BorgState) -> bool {
             let gold = st.borg.tr(BI_GOLD);
             let price = item.cost;
             let best = (b_k >= 0).then_some(b_cost);
-            if !check_buy(BuyCheck::Preferred { gold, price, best }, gold >= price && (b_k < 0 || price < b_cost)) {
+            if !check_buy(BuyCheck::Preferred { gold, price, best }, || gold >= price && (b_k < 0 || price < b_cost)) {
                 continue;
             }
             b_k = k;

@@ -90,7 +90,7 @@ fn settle_home(st: &mut BorgState) {
         let carried = carried_kind(st, attempt.kind);
         let before = attempt.carried;
         let stored = attempt.stored;
-        let native = if stored { carried < before } else { carried > before };
+        let native = || if stored { carried < before } else { carried > before };
         let confirmed = track_r::live_town_transaction(
             TransactionCheck::HomeMove { stored, before, after: carried }, native,
         );
@@ -111,7 +111,7 @@ pub fn home_moved(st: &BorgState, kind: u32, stored: bool) -> bool {
 fn settle_sale(st: &mut BorgState) {
     let recorded = st.think.town_live.clock;
     let level = st.borg.time.level;
-    if track_r::live_town_transaction(TransactionCheck::NewVisit { recorded, level }, recorded != Some(level)) {
+    if track_r::live_town_transaction(TransactionCheck::NewVisit { recorded, level }, || recorded != Some(level)) {
         st.think.town_live = LiveState { clock: Some(level), ..LiveState::default() };
     }
     settle_home(st);
@@ -121,7 +121,7 @@ fn settle_sale(st: &mut BorgState) {
         let (before_gold, after_gold) = (attempt.context.gold, now.gold);
         let confirmed = track_r::live_town_transaction(
             TransactionCheck::Purchase { before_qty, after_qty, before_gold, after_gold },
-            after_qty > before_qty || after_gold < before_gold,
+            || after_qty > before_qty || after_gold < before_gold,
         );
         track_r::observe(Effect::LiveTownSettlement { kind: Settlement::Purchase, confirmed });
         if confirmed {
@@ -134,7 +134,7 @@ fn settle_sale(st: &mut BorgState) {
     if let Some(attempt) = st.think.town_live.pending_sale.take() {
         let unchanged_offer = st.items.items.get(attempt.slot).is_some_and(|it| attempt.matches(it));
         let rejected = track_r::live_town_transaction(
-            TransactionCheck::SaleRejected { unchanged_offer }, unchanged_offer,
+            TransactionCheck::SaleRejected { unchanged_offer }, || unchanged_offer,
         );
         track_r::observe(Effect::LiveTownSettlement { kind: Settlement::Sale, confirmed: !rejected });
         if rejected {
@@ -157,7 +157,7 @@ pub fn buy_rejected(st: &BorgState, shop: i16, slot: usize) -> bool {
 
 pub fn active(st: &BorgState) -> bool {
     let config = st.cfg(BORG_TOWN_PLAN);
-    track_r::live_town_check(Check::Active { config }, config == 1)
+    track_r::live_town_check(Check::Active { config }, || config == 1)
 }
 
 fn clear(st: &mut BorgState) {
@@ -183,14 +183,14 @@ fn native_goal(a: TownAction) -> Option<(i16, i16, i16)> {
 }
 
 fn goal(a: TownAction) -> Option<(i16, i16, i16)> {
-    track_r::live_town_destination(a, Destination(native_goal(a))).0
+    track_r::live_town_destination(a, || Destination(native_goal(a))).0
 }
 
 fn visit_gate(st: &mut BorgState) -> Option<bool> {
     let depth = st.borg.tr(BI_CDEPTH);
     let disabled = depth == 0 && crate::borg_think_store::town_strategy_disabled(st);
     let manual = st.borg.shop_override;
-    let native = if depth != 0 {
+    let native = || if depth != 0 {
         Visit::Away
     } else if disabled {
         Visit::Disabled
@@ -222,7 +222,7 @@ pub fn choose(st: &mut BorgState) -> bool {
     }
     let dwell = st.borg.time.now.wrapping_sub(st.borg.time.level);
     let bounces = st.borg.antibounce_count;
-    if track_r::live_town_check(Check::Overdue { dwell, bounces }, dwell > 2000 || bounces > 1350) {
+    if track_r::live_town_check(Check::Overdue { dwell, bounces }, || dwell > 2000 || bounces > 1350) {
         clear(st);
         return false;
     }
@@ -233,7 +233,7 @@ pub fn choose(st: &mut BorgState) -> bool {
     let has_action = st.think.town_action.is_some();
     if track_r::live_town_check(
         Check::KeepDestination { inside, shop, has_action },
-        !inside && shop >= 0 && has_action,
+        || !inside && shop >= 0 && has_action,
     ) {
         return true;
     }
@@ -252,7 +252,7 @@ pub fn choose(st: &mut BorgState) -> bool {
 }
 
 fn selected_action(code: i64) -> Dispatch {
-    let native = match code {
+    let native = || match code {
         action::BUY => Dispatch::Buy,
         action::TAKE_HOME => Dispatch::TakeHome,
         action::SELL_HOME => Dispatch::SellHome,
@@ -268,7 +268,7 @@ pub fn execute_store(st: &mut BorgState) -> bool {
     let Some(a) = st.think.town_action else { return false; };
     let (planned, current) = (st.borg.goal.shop, st.think.shop_num);
     if !track_r::live_town_transaction(
-        TransactionCheck::MatchingStore { planned, current }, planned == current && current >= 0,
+        TransactionCheck::MatchingStore { planned, current }, || planned == current && current >= 0,
     ) {
         return false;
     }
@@ -321,7 +321,7 @@ pub fn execute_outside(st: &mut BorgState) -> bool {
     let qty = item.iqty;
     let present = qty != 0;
     let in_pack = present && slot < crate::borg_item::inven_wield() as usize;
-    if !track_r::live_town_transaction(TransactionCheck::DropStack { present, in_pack }, present && in_pack) {
+    if !track_r::live_town_transaction(TransactionCheck::DropStack { present, in_pack }, || present && in_pack) {
         clear(st);
         return false;
     }
