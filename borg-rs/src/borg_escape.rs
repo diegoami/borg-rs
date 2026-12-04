@@ -105,14 +105,14 @@ fn phase_not_escape(st: &mut BorgState) {
 /// artifact activations added throughout this code
 pub fn borg_recall(st: &mut BorgState) -> bool {
     let pending = st.borg.goal.recalling;
-    if crate::track_r::recall_check(RecallCheck::Pending(pending), pending != 0) {
+    if crate::track_r::recall_check(RecallCheck::Pending(pending), || pending != 0) {
         return false;
     }
 
     use RecallMethod::{RecallActivation, RecallRod, RecallScroll, RecallSpell};
     let methods = crate::track_r::recall_order(
         RecallStage::Initiate,
-        &[RecallRod, RecallActivation, RecallSpell, RecallScroll],
+        || &[RecallRod, RecallActivation, RecallSpell, RecallScroll],
     );
     if !methods.iter().any(|method| match method {
         RecallRod => borg_zap_rod(st, st.item_val.sv_rod_recall),
@@ -190,7 +190,7 @@ pub fn borg_surrounded(st: &mut BorgState) -> bool {
         let x = kill.pos.x;
         let y = kill.pos.y;
         let id = i32::from(r_idx);
-        if !check_spacing(Spacing::Race { id, limit }, id != 0 && id < limit - 1) {
+        if !check_spacing(Spacing::Race { id, limit }, || id != 0 && id < limit - 1) {
             continue;
         }
 
@@ -198,7 +198,7 @@ pub fn borg_surrounded(st: &mut BorgState) -> bool {
         let ax = if x > c.x { x - c.x } else { c.x - x };
         let ay = if y > c.y { y - c.y } else { c.y - y };
         let distance = ax.max(ay);
-        if !check_spacing(Spacing::Nearby(distance), distance <= 3)
+        if !check_spacing(Spacing::Nearby(distance), || distance <= 3)
             || !borg_los(st, c.y, c.x, y, x)
             || !awake
         {
@@ -207,11 +207,11 @@ pub fn borg_surrounded(st: &mut BorgState) -> bool {
 
         let passes = engine::race_flag_has(usize::from(r_idx), RF_PASS_WALL);
         let digs = !passes && engine::race_flag_has(usize::from(r_idx), RF_KILL_WALL);
-        if check_spacing(Spacing::WallWalker { passes, digs }, passes || digs) {
+        if check_spacing(Spacing::WallWalker { passes, digs }, || passes || digs) {
             continue;
         }
 
-        adjacent += i32::from(check_spacing(Spacing::Adjoins(distance), distance == 1));
+        adjacent += i32::from(check_spacing(Spacing::Adjoins(distance), || distance == 1));
         monsters += 1;
     }
 
@@ -228,7 +228,7 @@ pub fn borg_surrounded(st: &mut BorgState) -> bool {
         let occupied = grid.kill != 0;
         if check_spacing(
             Spacing::Blocked { floor, unknown, occupied },
-            !floor || unknown || occupied,
+            || !floor || unknown || occupied,
         ) {
             blocked += 1;
             continue;
@@ -237,13 +237,13 @@ pub fn borg_surrounded(st: &mut BorgState) -> bool {
         let shop = engine::feat_is_shop(i32::from(grid.feat));
         let trap = grid.trap;
         let glyph = grid.glyph;
-        blocked += i32::from(check_spacing(Spacing::Unsafe { shop, trap, glyph }, shop || (trap && !glyph)));
+        blocked += i32::from(check_spacing(Spacing::Unsafe { shop, trap, glyph }, || shop || (trap && !glyph)));
     }
 
     let safe = 8 - blocked;
     if check_spacing(
         Spacing::Crowded { blocked, adjacent, monsters },
-        !(safe == 1 && adjacent == 1) && monsters > safe,
+        || !(safe == 1 && adjacent == 1) && monsters > safe,
     ) {
         borg_note(
             st,
@@ -278,13 +278,16 @@ pub fn borg_freedom(st: &mut BorgState, y: i32, x: i32) -> i32 {
     let up = (st.borg.tr(BI_CDEPTH) != 0 && st.stairs.less.num != 0)
         .then(|| double_distance(y, x, st.stairs.less.y[0], st.stairs.less.x[0]));
     let distance = down.or(up);
-    let mut native = 0;
-    if let Some(distance) = distance {
-        native += 1000 - distance;
-        if distance < 4 {
-            native += 2000 - distance * 500;
+    let native = || {
+        let mut score = 0;
+        if let Some(distance) = distance {
+            score += 1000 - distance;
+            if distance < 4 {
+                score += 2000 - distance * 500;
+            }
         }
-    }
+        score
+    };
     crate::track_r::escape_stair_proximity(distance, native)
 }
 
@@ -325,7 +328,7 @@ fn count_scary(
                     draws.record(y, x);
                 }
                 let d = engine::distance(st.borg.c, loc { x, y });
-                if check_landing(Landing::Distance { distance: d, extent: dis }, d >= min && d <= dis) {
+                if check_landing(Landing::Distance { distance: d, extent: dis }, || d >= min && d <= dis) {
                     break;
                 }
             }
@@ -333,7 +336,7 @@ fn count_scary(
             // Ignore illegal locations
             if !check_landing(
                 Landing::Interior { x, y, width: AUTO_MAX_X, height: AUTO_MAX_Y },
-                y > 0 && y < AUTO_MAX_Y - 1 && x > 0 && x < AUTO_MAX_X - 1,
+                || y > 0 && y < AUTO_MAX_Y - 1 && x > 0 && x < AUTO_MAX_X - 1,
             ) {
                 i += 1;
                 continue;
@@ -352,7 +355,7 @@ fn count_scary(
             let floor = borg_cave_floor_bold(st, y, x);
             let occupied = g.kill != 0;
             let web = g.web;
-            if check_landing(Landing::Blocked { floor, occupied, web }, !floor || occupied || web) {
+            if check_landing(Landing::Blocked { floor, occupied, web }, || !floor || occupied || web) {
                 i += 1;
                 continue;
             }
@@ -366,7 +369,7 @@ fn count_scary(
         let max_hp = if unknown { st.borg.tr(BI_MAXHP) } else { 0 };
         if check_landing(
             Landing::Unreliable { unknown, max_hp, attempts: i },
-            (unknown && max_hp < 30) || i >= 100,
+            || (unknown && max_hp < 30) || i >= 100,
         ) {
             n += 1;
             continue;
@@ -377,7 +380,7 @@ fn count_scary(
 
         // if *very* scary, do not allow jumps at all
         let hp = st.borg.tr(BI_CURHP);
-        if check_landing(Landing::Fatal { danger: p, hp }, p > hp) {
+        if check_landing(Landing::Fatal { danger: p, hp }, || p > hp) {
             n += 1;
         }
     }
@@ -391,7 +394,7 @@ fn count_scary(
 pub fn borg_safe_to_phase(st: &mut BorgState, emergency: i32, turns: i32) -> bool {
     // must have the ability
     let phase_or_teleport = st.borg.tr(BI_APHASE);
-    if !check_landing(Landing::Supplies { phase_or_teleport, escape: 0 }, phase_or_teleport != 0) {
+    if !check_landing(Landing::Supplies { phase_or_teleport, escape: 0 }, || phase_or_teleport != 0) {
         return false;
     }
 
@@ -425,7 +428,7 @@ pub fn borg_caution_teleport(st: &mut BorgState, emergency: i32, turns: i32) -> 
     let escape = if phase_or_teleport == 0 { st.borg.tr(BI_AESCAPE) } else { 0 };
     if !check_landing(
         Landing::Supplies { phase_or_teleport, escape },
-        phase_or_teleport != 0 || escape != 0,
+        || phase_or_teleport != 0 || escape != 0,
     ) {
         return false;
     }
@@ -441,7 +444,7 @@ pub fn borg_caution_teleport(st: &mut BorgState, emergency: i32, turns: i32) -> 
             && detect_wall(st, q_y + 1, q_x)
             && detect_wall(st, q_y + 1, q_x + 1);
         let age = if detected { 0 } else { borg_timer(st, st.borg.time.level) };
-        check_landing(Landing::TeleportUnknown { detected, age }, detected || age > 2000)
+        check_landing(Landing::TeleportUnknown { detected, age }, || detected || age > 2000)
     });
 
     // Too much danger
@@ -473,7 +476,7 @@ fn borg_escape_stair(st: &mut BorgState) -> bool {
     let forced_down = on_stair && engine::player_opt(OPT_birth_force_descend);
     if check_level_escape(
         LevelEscape::Ascending { on_stair, forced_down },
-        on_stair && !forced_down,
+        || on_stair && !forced_down,
     ) {
         borg_note(st, "# Escaping level via stairs.");
         borg_keypress(st, key(b'<'));
@@ -489,7 +492,7 @@ pub fn borg_allow_teleport(st: &mut BorgState) -> bool {
     let cursed = !arena && !forbidden_grid && st.borg.tr(BI_CRSNOTEL) != 0;
     crate::track_r::targeted_escape_check(
         TargetedEscapeCheck::Teleport { arena, forbidden_grid, cursed },
-        !arena && !forbidden_grid && !cursed,
+        || !arena && !forbidden_grid && !cursed,
     )
 }
 
@@ -497,7 +500,7 @@ pub fn borg_allow_teleport(st: &mut BorgState) -> bool {
 pub fn borg_shadow_shift(st: &mut BorgState, allow_fail: i32) -> bool {
     // disallow if hp too low
     let hp = st.borg.tr(BI_CURHP);
-    if !crate::track_r::targeted_escape_check(TargetedEscapeCheck::ShadowShift { hp }, hp >= 12) {
+    if !crate::track_r::targeted_escape_check(TargetedEscapeCheck::ShadowShift { hp }, || hp >= 12) {
         return false;
     }
     borg_spell_fail(st, SHADOW_SHIFT, allow_fail)
@@ -544,7 +547,7 @@ pub fn borg_dimension_door(st: &mut BorgState, allow_fail: i32) -> bool {
             let occupied = known_floor && ag.kill != 0;
             if !crate::track_r::targeted_escape_check(
                 TargetedEscapeCheck::Landing { known_floor, lava, occupied },
-                known_floor && !occupied,
+                || known_floor && !occupied,
             ) {
                 continue;
             }
@@ -552,7 +555,7 @@ pub fn borg_dimension_door(st: &mut BorgState, allow_fail: i32) -> bool {
             let d = borg_danger(st, t_y, t_x, 2, true, false);
             if crate::track_r::targeted_escape_check(
                 TargetedEscapeCheck::Improves { danger: d, best_danger: best_d },
-                d < best_d,
+                || d < best_d,
             ) {
                 best_d = d;
                 best.x = t_x;
@@ -564,7 +567,7 @@ pub fn borg_dimension_door(st: &mut BorgState, allow_fail: i32) -> bool {
     let best_danger = region(st);
     if crate::track_r::targeted_escape_check(
         TargetedEscapeCheck::Improves { danger: best_d, best_danger },
-        best_d < best_danger,
+        || best_d < best_danger,
     ) {
         borg_target(st, best, false);
         borg_spell(st, DIMENSION_DOOR);
@@ -584,12 +587,12 @@ pub fn borg_dimension_door(st: &mut BorgState, allow_fail: i32) -> bool {
 fn borg_teleport_off_level(st: &mut BorgState, allow_delayed: bool) -> bool {
     let recall = st.borg.goal.recalling;
     let descent = st.borg.goal.descending;
-    if check_level_escape(LevelEscape::Pending { recall, descent }, recall != 0 || descent != 0) {
+    if check_level_escape(LevelEscape::Pending { recall, descent }, || recall != 0 || descent != 0) {
         return false;
     }
 
     use LevelMethod::*;
-    let native = if allow_delayed {
+    let native = || if allow_delayed {
         LevelMethods(&[TeleportScroll, TeleportActivation, DescentActivation, DescentScroll])
     } else {
         LevelMethods(&[TeleportScroll, TeleportActivation])
@@ -947,13 +950,13 @@ fn escape_tier(st: &BorgState, danger: i32, risky_boost: i32, tier: EscapeTier, 
 
 fn phase_after_antisummon(st: &BorgState) -> bool {
     let age = borg_timer(st, st.borg.time.antisummon);
-    check_level_escape(LevelEscape::PhaseAfterAntisummon(age), age > 50)
+    check_level_escape(LevelEscape::PhaseAfterAntisummon(age), || age > 50)
 }
 
 fn weak_phase_caster(st: &BorgState, limit: i32) -> bool {
     let caster = matches!(st.borg.tr(BI_CLASS), CLASS_MAGE | CLASS_NECROMANCER);
     let level = if caster { st.borg.tr(BI_CLEVEL) } else { 0 };
-    check_level_escape(LevelEscape::WeakCaster { caster, level, limit }, caster && level <= limit)
+    check_level_escape(LevelEscape::WeakCaster { caster, level, limit }, || caster && level <= limit)
 }
 
 fn apply_failed_teleport(st: &mut BorgState, tier: FailedTier) {
@@ -970,7 +973,7 @@ fn apply_failed_teleport(st: &mut BorgState, tier: FailedTier) {
         };
         let level = if !already_set && reads_level { st.borg.tr(BI_CLEVEL) } else { 0 };
         let vault = st.borg.status.vault;
-        let native = !already_set && match (tier, goal) {
+        let native = || !already_set && match (tier, goal) {
             (FailedTier::StunOrFear, _) => (!unique || level < 35) && !vault,
             (FailedTier::Compromised, EscapeGoal::Flee) => !unique && level < 25 && !vault,
             (FailedTier::Compromised, EscapeGoal::Leave) => !unique && !vault,
@@ -1017,7 +1020,7 @@ pub fn borg_escape(st: &mut BorgState, b_q: i32) -> bool {
     let depth = st.borg.tr(BI_CDEPTH);
     let needs_shop = depth == 0 && (st.borg.tr(BI_ISPOISONED) != 0
         || st.borg.tr(BI_ISWEAK) != 0 || st.borg.tr(BI_ISCUT) != 0);
-    if check_level_escape(LevelEscape::TownAilment { depth, needs_shop }, depth == 0 && needs_shop) {
+    if check_level_escape(LevelEscape::TownAilment { depth, needs_shop }, || depth == 0 && needs_shop) {
         return false;
     }
 
@@ -1025,7 +1028,7 @@ pub fn borg_escape(st: &mut BorgState, b_q: i32) -> bool {
     // and mostly healthy stay put
     let depth = st.borg.tr(BI_CDEPTH);
     let (hp, max_hp) = if depth == 100 { (st.borg.tr(BI_CURHP), st.borg.tr(BI_MAXHP)) } else { (0, 0) };
-    if check_level_escape(LevelEscape::SeaOfRunes { depth, hp, max_hp }, depth == 100 && hp >= max_hp * 5 / 10) {
+    if check_level_escape(LevelEscape::SeaOfRunes { depth, hp, max_hp }, || depth == 100 && hp >= max_hp * 5 / 10) {
         // In a sea of runes
         if st.borg.morgoth_position {
             return false;
@@ -1043,7 +1046,7 @@ pub fn borg_escape(st: &mut BorgState, b_q: i32) -> bool {
             }
         }
         // Touching at least 3 glyphs
-        if check_level_escape(LevelEscape::EnoughGlyphs(glyphs), glyphs >= 3) {
+        if check_level_escape(LevelEscape::EnoughGlyphs(glyphs), || glyphs >= 3) {
             return false;
         }
     }
@@ -1053,7 +1056,7 @@ pub fn borg_escape(st: &mut BorgState, b_q: i32) -> bool {
     // the benefit of rising to town.
     let weak = st.borg.tr(BI_ISWEAK) != 0;
     let depth = if weak { st.borg.tr(BI_CDEPTH) } else { 0 };
-    if check_level_escape(LevelEscape::StarvingAtOne { weak, depth }, weak && depth == 1)
+    if check_level_escape(LevelEscape::StarvingAtOne { weak, depth }, || weak && depth == 1)
         && borg_teleport_off_level(st, true)
     {
         borg_note(st, "# Attempting to leave via teleport level/deep descent");
