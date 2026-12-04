@@ -302,6 +302,15 @@ MEASURES = {
     # Borg's own types (borg_types.rs: Slot, Dir, ...) do not count; the
     # engine boundary (engine.rs) names the engine's integers.
     "raw_ints": (regex(RAW_INT.pattern), ("engine.rs",)),
+    # O13b: writes of an action's records (the time without resting after a
+    # preparation, the time the Borg sees invisible, a spell's count of
+    # casts) and deletions of kill and take records, outside the executor, which writes them from the decision's
+    # records. Writes that are not an action's record (the records' update
+    # as time passes, the game's messages, set-up, trials) are named
+    # exceptions.
+    "action_records": (regex(r"\b(?:no_rest_prep|see_inv)\s*(?:[-+]?=)(?!=)|\.times\s*(?:\+?=)(?!=)"
+                             r"|(?<!fn )\bborg_delete_(?:kill|take)\s*\("),
+                       ("borg_execute.rs",)),
 }
 INFORMATION = {
 }
@@ -387,15 +396,33 @@ def load_baseline(path, older=False):
     return data
 
 
+# O13b: a function that stops writing moves from `fn_mut_state` to
+# `fn_ref_state` when what it reads is a whole-state helper; the second may
+# rise by as much as the first falls in the same change.
+TRADES = {"fn_ref_state": "fn_mut_state"}
+
+
+def ceiling(name, counts, baseline):
+    """The most `name` may count: its baseline, plus what the measure it
+    trades with fell by."""
+    was = baseline["measures"][name]
+    other = TRADES.get(name)
+    if other is None or other not in baseline["measures"]:
+        return was
+    return was + max(0, baseline["measures"][other] - counts[other])
+
+
 def compare(counts, baseline):
     """Return (problems, lowered) for counts against the baseline."""
     problems, lowered = [], []
     for name in MEASURES:
         was, now = baseline["measures"][name], counts[name]
-        if now > was:
+        if now > ceiling(name, counts, baseline):
             problems.append(f"{name} rose from {was} to {now}")
         elif now < was:
             lowered.append(f"{name} fell from {was} to {now}")
+        elif now > was:
+            lowered.append(f"{name} rose from {was} to {now}, as {TRADES[name]} fell")
     return problems, lowered
 
 
@@ -433,7 +460,7 @@ def main(argv=None):
         for name in MEASURES:
             if name not in older["measures"]:
                 print(f"ratchet: {name} is a new measure (baseline {baseline['measures'][name]})")
-            elif baseline["measures"][name] > older["measures"][name]:
+            elif baseline["measures"][name] > ceiling(name, baseline["measures"], older):
                 problems.append(f"baseline {name} rose from {older['measures'][name]} "
                                 f"to {baseline['measures'][name]}")
     if args.update and not problems:

@@ -263,6 +263,14 @@ class RatchetTests(unittest.TestCase):
         self.assertEqual(self.count(code, "raw_ints"), 8)
         self.assertEqual(self.count(code, "raw_ints", filename="engine.rs"), 0)
 
+    def test_action_records(self):
+        code = ("fn f() { st.borg.no_rest_prep = 3; b.see_inv -= 1; m.times += 1; if x.see_inv == 0 {} }\n"
+                "fn g() { borg_delete_kill(st, 1); borg_flow_take::borg_delete_take(st, 2); }\n"
+                "pub fn borg_delete_kill(st: &mut BorgState, i: i32) {}")
+        # three writes and two deletions; not a comparison nor a definition
+        self.assertEqual(self.count(code, "action_records"), 5)
+        self.assertEqual(self.count(code, "action_records", filename="borg_execute.rs"), 0)
+
     def test_an_older_baseline_may_lack_a_new_measure(self):
         with TemporaryDirectory() as tmp:
             older = Path(tmp, "older.json")
@@ -271,6 +279,21 @@ class RatchetTests(unittest.TestCase):
             self.assertNotIn("raw_ints", ratchet.load_baseline(older, older=True)["measures"])
             with self.assertRaises(ValueError):
                 ratchet.load_baseline(older)
+
+    def test_reading_may_rise_as_writing_falls(self):
+        base = {"measures": {name: 5 for name in ratchet.MEASURES}}
+        counts = {name: 5 for name in ratchet.MEASURES}
+        counts["fn_mut_state"], counts["fn_ref_state"] = 3, 7
+        problems, changed = ratchet.compare(counts, base)
+        self.assertEqual(problems, [])
+        self.assertEqual(len(changed), 2)
+        counts["fn_ref_state"] = 8
+        problems, _ = ratchet.compare(counts, base)
+        self.assertEqual(problems, ["fn_ref_state rose from 5 to 8"])
+        # no other measure trades
+        counts["fn_ref_state"], counts["notice"] = 5, 6
+        problems, _ = ratchet.compare(counts, base)
+        self.assertEqual(problems, ["notice rose from 5 to 6"])
 
     def test_baseline_comparison(self):
         base = {"measures": {name: 5 for name in ratchet.MEASURES}}

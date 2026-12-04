@@ -1,6 +1,118 @@
 {
   "donor": "a4ccd0db06a35f680074a6a0218f1c5ab18285bf",
   "exceptions": {
+    "action_records": [
+      {
+        "file": "borg_fight_defend.rs",
+        "fn": "borg_defend_aux_bless",
+        "reason": "O13b: the donor sets no_rest_prep before it tries any of the blessings, and keeps it when none is taken; a later check of the same think may read it (the dungeon think's stair hug reads no_rest_prep)"
+      },
+      {
+        "file": "borg_fight_defend.rs",
+        "fn": "borg_defend_aux_speed",
+        "reason": "O13b: the donor sets no_rest_prep before it tries any source of speed, and keeps it when none is taken; a later check of the same think may read it (the dungeon think's stair hug reads no_rest_prep)"
+      },
+      {
+        "file": "borg_fight_perm.rs",
+        "fn": "no_rest_prep_does_not_wrap_at_high_level",
+        "reason": "O13b: test only: checks the value a preparation records"
+      },
+      {
+        "file": "borg_magic.rs",
+        "fn": "borg_init_spell",
+        "reason": "O13b: set-up: a spell's record starts with no casts"
+      },
+      {
+        "file": "borg_messages.rs",
+        "fn": "borg_parse_aux",
+        "reason": "O13b: update: the game's messages say the Borg sees invisible, or no longer does, or that a monster is gone"
+      },
+      {
+        "file": "borg_town_shadow.rs",
+        "fn": "try_on",
+        "reason": "O13b: the town planner's shadow restores the record it changed for a trial"
+      },
+      {
+        "file": "borg_trait.rs",
+        "fn": "keep_player_marks",
+        "reason": "O13b: trial machinery: a trial's record of seeing invisible is kept, as the donor's notice kept it"
+      },
+      {
+        "file": "borg_trait.rs",
+        "fn": "borg_notice_player_into",
+        "reason": "O13b: update: the game's timed effect says the Borg sees invisible"
+      },
+      {
+        "file": "borg_update.rs",
+        "fn": "old_level",
+        "reason": "O13b: update: the records count down as game time passes"
+      },
+      {
+        "file": "borg_fight_defend.rs",
+        "fn": "borg_defend_aux_*genocide*",
+        "reason": "O13b: a decision deletes the kill and take records it acts on (on sight, banished, walked onto); the deletion notes what it forgets, and the notes reach the game's message log (messages.log, which the gate compares) in the donor's order, which a deletion deferred to the executor would change"
+      },
+      {
+        "file": "borg_fight_defend.rs",
+        "fn": "borg_defend_aux_banishment*",
+        "reason": "O13b: a decision deletes the kill and take records it acts on (on sight, banished, walked onto); the deletion notes what it forgets, and the notes reach the game's message log (messages.log, which the gate compares) in the donor's order, which a deletion deferred to the executor would change"
+      },
+      {
+        "file": "borg_flow.rs",
+        "fn": "step_take",
+        "reason": "O13b: a decision deletes the kill and take records it acts on (on sight, banished, walked onto); the deletion notes what it forgets, and the notes reach the game's message log (messages.log, which the gate compares) in the donor's order, which a deletion deferred to the executor would change"
+      },
+      {
+        "file": "borg_think_dungeon.rs",
+        "fn": "borg_check_bounciness",
+        "reason": "O13b: the anti-bounce check forgets the kill and take records it gives up on; the deletion notes reach the game's message log in the donor's order"
+      },
+      {
+        "file": "borg_flow_kill.rs",
+        "fn": "borg_follow_kill",
+        "reason": "O13b: update: the kill and take records follow what the Borg sees and the game's messages"
+      },
+      {
+        "file": "borg_flow_kill.rs",
+        "fn": "borg_new_kill",
+        "reason": "O13b: update: the kill and take records follow what the Borg sees and the game's messages"
+      },
+      {
+        "file": "borg_flow_kill.rs",
+        "fn": "borg_locate_kill",
+        "reason": "O13b: update: the kill and take records follow what the Borg sees and the game's messages"
+      },
+      {
+        "file": "borg_flow_take.rs",
+        "fn": "borg_follow_take",
+        "reason": "O13b: update: the kill and take records follow what the Borg sees and the game's messages"
+      },
+      {
+        "file": "borg_flow_take.rs",
+        "fn": "borg_new_take",
+        "reason": "O13b: update: the kill and take records follow what the Borg sees and the game's messages"
+      },
+      {
+        "file": "borg_messages.rs",
+        "fn": "delete_kills_near",
+        "reason": "O13b: update: the kill and take records follow what the Borg sees and the game's messages"
+      },
+      {
+        "file": "borg_update.rs",
+        "fn": "kill_found",
+        "reason": "O13b: update: the kill and take records follow what the Borg sees and the game's messages"
+      },
+      {
+        "file": "borg_update.rs",
+        "fn": "expire_*",
+        "reason": "O13b: update: the kill and take records follow what the Borg sees and the game's messages"
+      },
+      {
+        "file": "borg_update.rs",
+        "fn": "handle_late_messages",
+        "reason": "O13b: update: the kill and take records follow what the Borg sees and the game's messages"
+      }
+    ],
     "engine_in_borg": [
       {
         "file": "borg_execute.rs",
@@ -173,8 +285,8 @@
     "fn_mut_state": [
       {
         "file": "borg_execute.rs",
-        "fn": "borg_execute",
-        "reason": "the executor queues keys into the state's key queue"
+        "fn": "apply_*",
+        "reason": "the executor: queues the commands' keys into the state's key queue and writes the records of the actions (O13b)"
       },
       {
         "file": "borg_think.rs",
@@ -448,10 +560,11 @@
     ]
   },
   "measures": {
+    "action_records": 0,
     "engine_in_borg": 0,
     "engine_rng": 0,
-    "fn_mut_state": 504,
-    "fn_ref_state": 234,
+    "fn_mut_state": 475,
+    "fn_ref_state": 262,
     "goal_writes": 0,
     "keypress": 0,
     "note_with_state": 0,

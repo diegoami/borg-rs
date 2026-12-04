@@ -627,7 +627,7 @@ fn beam_blocked(borg: &crate::borg::Borg, cave: &crate::borg_cave::CaveState, ga
 /// repeatedly, down or up when at the edge of a panel.
 /// Cast a light beam down this hallway (`borg_light_beam` without
 /// simulation; the simulation is [`borg_light_beam_dir`]).
-pub fn borg_light_beam(st: &mut BorgState) -> bool {
+pub fn borg_light_beam(st: &BorgState) -> bool {
     let Some(dir) = borg_light_beam_dir(st) else {
         return false;
     };

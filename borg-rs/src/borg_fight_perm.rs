@@ -15,6 +15,7 @@
 //!    and not for profit purposes provided that this copyright and statement
 //!    are included in all such copies.  Other copyrights may also apply.
 
+use crate::borg_execute::{borg_record, Record};
 use crate::borg_inventory::borg_slot;
 use crate::borg_io::borg_note;
 use crate::borg_item_use::{borg_activate_item, borg_equips_item, borg_quaff_potion};
@@ -99,7 +100,7 @@ fn level_times_1000(borg: &crate::borg::Borg) -> i32 {
 }
 
 /// Prayer to prepare for battle
-fn borg_perma_aux_bless(st: &mut BorgState) -> i32 {
+fn borg_perma_aux_bless(st: &BorgState) -> i32 {
     let Some((_, ())) = borg_perma_aux_bless_score(st) else {
         return 0;
     };
@@ -108,7 +109,7 @@ fn borg_perma_aux_bless(st: &mut BorgState) -> i32 {
     borg_spell(st, BLESS);
 
     /* No resting to recoup mana */
-    st.borg.no_rest_prep = 10000;
+    borg_record(&st.cmds, Record::NoRestPrep(10000));
 
     1
 }
@@ -148,7 +149,7 @@ fn borg_perma_aux_bless_score(st: &BorgState) -> Option<(i32, ())> {
 }
 
 /// all resists FECAP
-fn borg_perma_aux_resist(st: &mut BorgState) -> i32 {
+fn borg_perma_aux_resist(st: &BorgState) -> i32 {
     let Some((_, (fail_allowed, ))) = borg_perma_aux_resist_score(st) else {
         return 0;
     };
@@ -157,7 +158,7 @@ fn borg_perma_aux_resist(st: &mut BorgState) -> i32 {
     borg_spell_fail(st, RESISTANCE, fail_allowed);
 
     /* No resting to recoup mana */
-    st.borg.no_rest_prep = 21000;
+    borg_record(&st.cmds, Record::NoRestPrep(21000));
 
     /* default to can't do it. */
     2
@@ -192,7 +193,7 @@ fn borg_perma_aux_resist_score(st: &BorgState) -> Option<(i32, (i32, ))> {
 }
 
 /// all resists from the cloak
-fn borg_perma_aux_resist_colluin(st: &mut BorgState) -> i32 {
+fn borg_perma_aux_resist_colluin(st: &BorgState) -> i32 {
     let Some((_, ())) = borg_perma_aux_resist_colluin_score(st) else {
         return 0;
     };
@@ -202,7 +203,7 @@ fn borg_perma_aux_resist_colluin(st: &mut BorgState) -> i32 {
         || borg_activate_item(st, st.act.rage_bless_resist)
     {
         /* No resting to recoup mana */
-        st.borg.no_rest_prep = 21000;
+        borg_record(&st.cmds, Record::NoRestPrep(21000));
     }
 
     /* Value */
@@ -238,7 +239,7 @@ fn borg_perma_aux_resist_colluin_score(st: &BorgState) -> Option<(i32, ())> {
 }
 
 /// resists--- Only bother if a Unique is on the level.
-fn borg_perma_aux_resist_p(st: &mut BorgState) -> i32 {
+fn borg_perma_aux_resist_p(st: &BorgState) -> i32 {
     let Some((_, (fail_allowed, ))) = borg_perma_aux_resist_p_score(st) else {
         return 0;
     };
@@ -246,7 +247,7 @@ fn borg_perma_aux_resist_p(st: &mut BorgState) -> i32 {
     /* do it! */
     if borg_spell_fail(st, RESIST_POISON, fail_allowed) {
         /* No resting to recoup mana */
-        st.borg.no_rest_prep = 21000;
+        borg_record(&st.cmds, Record::NoRestPrep(21000));
 
         /* Value */
         return 1;
@@ -281,7 +282,7 @@ fn borg_perma_aux_resist_p_score(st: &BorgState) -> Option<(i32, (i32, ))> {
 }
 
 /// Speed to prepare for battle
-fn borg_perma_aux_speed(st: &mut BorgState) -> i32 {
+fn borg_perma_aux_speed(st: &BorgState) -> i32 {
     let Some((_, (fail_allowed, ))) = borg_perma_aux_speed_score(st) else {
         return 0;
     };
@@ -289,7 +290,7 @@ fn borg_perma_aux_speed(st: &mut BorgState) -> i32 {
     /* do it! */
     if borg_spell_fail(st, HASTE_SELF, fail_allowed) {
         /* No resting to recoup mana */
-        st.borg.no_rest_prep = level_times_1000(&st.borg);
+        borg_record(&st.cmds, Record::NoRestPrep(level_times_1000(&st.borg)));
         return 5;
     }
 
@@ -324,7 +325,7 @@ fn borg_perma_aux_speed_score(st: &BorgState) -> Option<(i32, (i32, ))> {
 }
 
 /// PFE to prepare for battle
-fn borg_perma_aux_prot_evil(st: &mut BorgState) -> i32 {
+fn borg_perma_aux_prot_evil(st: &BorgState) -> i32 {
     let Some((_, (fail_allowed, ))) = borg_perma_aux_prot_evil_score(st) else {
         return 0;
     };
@@ -332,7 +333,7 @@ fn borg_perma_aux_prot_evil(st: &mut BorgState) -> i32 {
     /* do it! */
     if borg_spell_fail(st, PROTECTION_FROM_EVIL, fail_allowed) {
         /* No resting to recoup mana */
-        st.borg.no_rest_prep = level_times_1000(&st.borg);
+        borg_record(&st.cmds, Record::NoRestPrep(level_times_1000(&st.borg)));
 
         /* Value */
         return 3;
@@ -368,7 +369,7 @@ fn borg_perma_aux_prot_evil_score(st: &BorgState) -> Option<(i32, (i32, ))> {
 }
 
 /// Mana Channel to prepare for battle
-fn borg_perma_aux_fastcast(st: &mut BorgState) -> i32 {
+fn borg_perma_aux_fastcast(st: &BorgState) -> i32 {
     let Some((_, ())) = borg_perma_aux_fastcast_score(st) else {
         return 0;
     };
@@ -376,7 +377,7 @@ fn borg_perma_aux_fastcast(st: &mut BorgState) -> i32 {
     /* do it! */
     if borg_spell(st, MANA_CHANNEL) {
         /* No resting to recoup mana */
-        st.borg.no_rest_prep = 6000;
+        borg_record(&st.cmds, Record::NoRestPrep(6000));
         return 1;
     }
 
@@ -416,7 +417,7 @@ fn borg_perma_aux_fastcast_score(st: &BorgState) -> Option<(i32, ())> {
 }
 
 /// Hero to prepare for battle
-fn borg_perma_aux_hero(st: &mut BorgState) -> i32 {
+fn borg_perma_aux_hero(st: &BorgState) -> i32 {
     let Some((_, ())) = borg_perma_aux_hero_score(st) else {
         return 0;
     };
@@ -424,7 +425,7 @@ fn borg_perma_aux_hero(st: &mut BorgState) -> i32 {
     /* do it! */
     if borg_spell(st, HEROISM) {
         /* No resting to recoup mana */
-        st.borg.no_rest_prep = 3000;
+        borg_record(&st.cmds, Record::NoRestPrep(3000));
         return 1;
     }
 
@@ -474,7 +475,7 @@ fn borg_perma_aux_hero_score(st: &BorgState) -> Option<(i32, ())> {
 ///
 /// C bug (kept): there is no simulation check, so the spell is cast while
 /// `borg_perma_spell` is only simulating (see docs/c-bugs.md).
-fn borg_perma_aux_regen(st: &mut BorgState) -> i32 {
+fn borg_perma_aux_regen(st: &BorgState) -> i32 {
     let Some((_, ())) = borg_perma_aux_regen_score(st) else {
         return 0;
     };
@@ -482,7 +483,7 @@ fn borg_perma_aux_regen(st: &mut BorgState) -> i32 {
     /* do it! */
     if borg_spell(st, RAPID_REGENERATION) {
         /* No resting to recoup mana */
-        st.borg.no_rest_prep = 6000;
+        borg_record(&st.cmds, Record::NoRestPrep(6000));
         return 1;
     }
 
@@ -525,7 +526,7 @@ fn borg_perma_aux_regen_score(st: &BorgState) -> Option<(i32, ())> {
 }
 
 /// Smite evil to prepare for battle
-fn borg_perma_aux_smite_evil(st: &mut BorgState) -> i32 {
+fn borg_perma_aux_smite_evil(st: &BorgState) -> i32 {
     let Some((_, ())) = borg_perma_aux_smite_evil_score(st) else {
         return 0;
     };
@@ -533,7 +534,7 @@ fn borg_perma_aux_smite_evil(st: &mut BorgState) -> i32 {
     /* do it! */
     if borg_spell(st, SMITE_EVIL) {
         /* No resting to recoup mana */
-        st.borg.no_rest_prep = 21000;
+        borg_record(&st.cmds, Record::NoRestPrep(21000));
         return 3;
     }
 
@@ -575,7 +576,7 @@ fn borg_perma_aux_smite_evil_score(st: &BorgState) -> Option<(i32, ())> {
 /// Poison your weapon to prepare for battle
 ///
 /// C bug (kept): the cost is that of Smite Evil, not Venom.
-fn borg_perma_aux_venom(st: &mut BorgState) -> i32 {
+fn borg_perma_aux_venom(st: &BorgState) -> i32 {
     let Some((_, ())) = borg_perma_aux_venom_score(st) else {
         return 0;
     };
@@ -583,7 +584,7 @@ fn borg_perma_aux_venom(st: &mut BorgState) -> i32 {
     /* do it! */
     if borg_spell(st, VENOM) {
         /* No resting to recoup mana */
-        st.borg.no_rest_prep = 19000;
+        borg_record(&st.cmds, Record::NoRestPrep(19000));
         return 3;
     }
 
@@ -615,7 +616,7 @@ fn borg_perma_aux_venom_score(st: &BorgState) -> Option<(i32, ())> {
 }
 
 /// Berserk to prepare for battle
-fn borg_perma_aux_berserk(st: &mut BorgState) -> i32 {
+fn borg_perma_aux_berserk(st: &BorgState) -> i32 {
     let Some((_, ())) = borg_perma_aux_berserk_score(st) else {
         return 0;
     };
@@ -623,7 +624,7 @@ fn borg_perma_aux_berserk(st: &mut BorgState) -> i32 {
     /* do it! */
     if borg_spell(st, BERSERK_STRENGTH) {
         /* No resting to recoup mana */
-        st.borg.no_rest_prep = 11000;
+        borg_record(&st.cmds, Record::NoRestPrep(11000));
         return 2;
     }
 
@@ -701,15 +702,15 @@ fn borg_perma_aux_berserk_potion_score(st: &BorgState) -> Option<(i32, ())> {
 
 /// Detect Inviso/Monsters
 /// Casts detect invis.
-fn borg_perma_aux_see_inv(st: &mut BorgState) -> i32 {
+fn borg_perma_aux_see_inv(st: &BorgState) -> i32 {
     let Some((_, (fail_allowed, ))) = borg_perma_aux_see_inv_score(st) else {
         return 0;
     };
 
     /* long time */
     if borg_spell_fail(st, SENSE_INVISIBLE, fail_allowed) {
-        st.borg.see_inv = 32000;
-        st.borg.no_rest_prep = 16000;
+        borg_record(&st.cmds, Record::SeeInv(32000));
+        borg_record(&st.cmds, Record::NoRestPrep(16000));
         return 10;
     }
 

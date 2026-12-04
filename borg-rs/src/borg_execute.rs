@@ -338,35 +338,112 @@ fn literal_keys(cmd: Command) -> Option<Vec<keycode_t>> {
 
 /// Queue the keys of one command (the executor).
 pub fn borg_execute(cmds: &crate::borg_execute::CommandLog, cmd: Command) {
-    cmds.0.borrow_mut().push_back(cmd);
+    cmds.0.borrow_mut().push_back(Entry::Keys(cmd));
 }
 
-/// The commands decided and not yet queued as keys (Track O, O6): deciding
-/// code records them with [`borg_execute`], which only needs the state to
-/// read; [`apply_commands`] queues their keys, in order, before anything
-/// reads or clears the key queue and before the Borg returns to the
-/// engine or lends it the state.
+/// What the Borg notes about an action it took (Track O2, O13b): the donor
+/// wrote these into the Borg's records at the call site, right after it
+/// queued the action's keys. Deciding code hands them to the executor with
+/// [`borg_record`], in order with the commands; [`apply_commands`] writes
+/// them.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Record {
+    /// A spell was cast: its count of attempts rises
+    /// (`borg_magics[spell].times++`).
+    SpellCast(usize),
+    /// No resting to recoup mana for a while after a preparation
+    /// (`borg.no_rest_prep = turns`).
+    NoRestPrep(i32),
+    /// The Borg can see invisible monsters for a while after a detection
+    /// (`borg.see_inv = turns`).
+    SeeInv(i16),
+}
+
+/// Hand a record of an action to the executor (Track O2, O13b).
+pub fn borg_record(cmds: &crate::borg_execute::CommandLog, record: Record) {
+    cmds.0.borrow_mut().push_back(Entry::Record(record));
+}
+
+/// One entry of the command log: a command's keys, or a record of an action.
+#[derive(Clone, Debug, PartialEq, Eq)]
+enum Entry {
+    Keys(Command),
+    Record(Record),
+}
+
+/// The commands and records decided and not yet applied (Track O, O6;
+/// records since O13b): deciding code adds them with [`borg_execute`] and
+/// [`borg_record`], which only need the state to read; [`apply_records`]
+/// writes the records after each check of a think table, and
+/// [`apply_commands`] queues the keys and writes the records, in order,
+/// before anything reads or clears the key queue and before the Borg
+/// returns to the engine or lends it the state.
 #[derive(Default)]
-pub struct CommandLog(std::cell::RefCell<std::collections::VecDeque<Command>>);
+pub struct CommandLog(std::cell::RefCell<std::collections::VecDeque<Entry>>);
 
 impl CommandLog {
     /// The commands recorded and not yet queued as keys, in order (for
     /// tests: what a decision told the game).
     #[cfg(test)]
     pub(crate) fn recorded(&self) -> Vec<Command> {
-        self.0.borrow().iter().cloned().collect()
+        self.0.borrow().iter().filter_map(|e| match e {
+            Entry::Keys(c) => Some(c.clone()),
+            Entry::Record(_) => None,
+        }).collect()
+    }
+
+    /// The records not yet written, in order (for tests).
+    #[cfg(test)]
+    pub(crate) fn records(&self) -> Vec<Record> {
+        self.0.borrow().iter().filter_map(|e| match e {
+            Entry::Record(r) => Some(r.clone()),
+            Entry::Keys(_) => None,
+        }).collect()
     }
 }
 
-/// Queue the keys of the commands recorded so far, in order (each as the
-/// donor's call site queued them, through `borg_keypress`).
+/// Write one record into the Borg's records (the executor).
+fn write_record(st: &mut BorgState, record: Record) {
+    match record {
+        Record::SpellCast(spell) => st.magic.magics[spell].times += 1,
+        Record::NoRestPrep(turns) => st.borg.no_rest_prep = turns,
+        Record::SeeInv(turns) => st.borg.see_inv = turns,
+    }
+}
+
+/// Write the records handed to the executor so far, in order, and keep the
+/// commands for [`apply_commands`] (O13b): run after each check of a think
+/// table, so that the next check reads the records as the donor left them.
+/// The records do not depend on the keys, so writing them before the keys
+/// are queued writes the same values.
+pub fn apply_records(st: &mut BorgState) {
+    let entries = std::mem::take(&mut *st.cmds.0.borrow_mut());
+    let mut keep = std::collections::VecDeque::with_capacity(entries.len());
+    for entry in entries {
+        match entry {
+            Entry::Record(record) => write_record(st, record),
+            keys => keep.push_back(keys),
+        }
+    }
+    // Writing a record hands nothing to the executor, so the log is empty.
+    *st.cmds.0.borrow_mut() = keep;
+}
+
+/// Queue the keys of the commands recorded so far and write the records,
+/// in order (each as the donor's call site queued or wrote them, keys
+/// through `borg_keypress`).
 pub fn apply_commands(st: &mut BorgState) {
     // Taken all at once: `borg_keypress` applies pending commands first,
     // and finds none.
-    let cmds = std::mem::take(&mut *st.cmds.0.borrow_mut());
-    for cmd in cmds {
-        for k in command_keys(cmd) {
-            borg_keypress(st, k);
+    let entries = std::mem::take(&mut *st.cmds.0.borrow_mut());
+    for entry in entries {
+        match entry {
+            Entry::Keys(cmd) => {
+                for k in command_keys(cmd) {
+                    borg_keypress(st, k);
+                }
+            }
+            Entry::Record(record) => write_record(st, record),
         }
     }
 }
@@ -374,6 +451,36 @@ pub fn apply_commands(st: &mut BorgState) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// After a check, the records are written and the commands stay for
+    /// the executor, in their order (O13b).
+    #[test]
+    fn a_check_writes_its_records_and_keeps_its_commands() {
+        let mut st = BorgState::default();
+        borg_execute(&st.cmds, Command::Hold);
+        borg_record(&st.cmds, Record::NoRestPrep(21000));
+        borg_execute(&st.cmds, Command::Escape);
+        apply_records(&mut st);
+        assert_eq!(st.borg.no_rest_prep, 21000);
+        assert_eq!(st.cmds.recorded(), vec![Command::Hold, Command::Escape]);
+        assert!(st.cmds.records().is_empty());
+    }
+
+    /// A record waits in the log with the commands and is written, in
+    /// order, when the executor applies the log (O13b).
+    #[test]
+    fn records_are_written_when_the_log_is_applied() {
+        let mut st = BorgState::default();
+        borg_record(&st.cmds, Record::NoRestPrep(11000));
+        borg_record(&st.cmds, Record::SeeInv(18000));
+        borg_record(&st.cmds, Record::NoRestPrep(3000));
+        assert_eq!(st.cmds.records(), vec![Record::NoRestPrep(11000), Record::SeeInv(18000), Record::NoRestPrep(3000)]);
+        assert!(st.cmds.recorded().is_empty());
+        assert_eq!((st.borg.no_rest_prep, st.borg.see_inv), (0, 0));
+        apply_commands(&mut st);
+        assert_eq!((st.borg.no_rest_prep, st.borg.see_inv), (3000, 18000));
+        assert!(st.cmds.records().is_empty());
+    }
 
     fn keys(s: &[u8]) -> Vec<keycode_t> {
         s.iter().map(|&c| keycode_t::from(c)).collect()

@@ -25,7 +25,7 @@ use std::ffi::CStr;
 use crate::borg_cave::{BorgGrid, AUTO_MAX_X, AUTO_MAX_Y};
 use crate::borg_danger::borg_danger;
 use crate::borg_flow_stairs::StairTrack;
-use crate::borg_execute::{borg_execute, Command};
+use crate::borg_execute::{borg_execute, borg_record, Command, Record};
 use crate::borg_io::{borg_note, borg_note_bytes, borg_queue_direction};
 use crate::borg_item_use::{borg_activate_item, borg_activate_ring, borg_equips_item, borg_equips_ring};
 use crate::borg_magic::{borg_spell, borg_spell_okay, borg_spell_okay_fail};
@@ -1026,7 +1026,7 @@ fn step_take(st: &mut BorgState, ag: &BorgGrid, dir: Dir, y2: i32, x2: i32) -> b
 
 /// `borg_spell(TURN_STONE_TO_MUD) || borg_spell(SHATTER_STONE) ||
 /// borg_activate_ring(sv_ring_digging) || borg_activate_item(act_stone_to_mud)`
-fn melt(st: &mut BorgState) -> bool {
+fn melt(st: &BorgState) -> bool {
     borg_spell(st, TURN_STONE_TO_MUD)
         || borg_spell(st, SHATTER_STONE)
         || borg_activate_ring(st, st.item_val.sv_ring_digging)
@@ -1222,7 +1222,7 @@ fn borg_play_step(st: &mut BorgState, y2: i32, x2: i32, rng: &mut dyn crate::rng
             st.cave.grid_mut(x, y).trap = false;
             /* since this just disables the trap and doesn't remove it, */
             /* don't rest next to it */
-            st.borg.no_rest_prep = 3000;
+            borg_record(&st.cmds, Record::NoRestPrep(3000));
 
             /* the activation needs to target the trap */
             borg_target(st, st.borg.goal.g, false);
@@ -1238,7 +1238,7 @@ fn borg_play_step(st: &mut BorgState, y2: i32, x2: i32, rng: &mut dyn crate::rng
             st.cave.grid_mut(x, y).trap = false;
             /* since this just disables the trap and doesn't remove it, */
             /* don't rest next to it */
-            st.borg.no_rest_prep = 3000;
+            borg_record(&st.cmds, Record::NoRestPrep(3000));
             return true;
         }
 

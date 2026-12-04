@@ -62,7 +62,7 @@ pub(crate) enum Run {
 
 impl Run {
     pub(crate) fn call(self, st: &mut BorgState, rng: &mut dyn crate::rng::Draw, screen: &mut dyn crate::screen::Screen) -> bool {
-        match self {
+        let acted = match self {
             Run::Reads(f) => f(st),
             Run::ReadsShows(f) => f(st, screen),
             Run::Decides(f) => f(st).apply(&mut st.borg, &mut st.think),
@@ -70,7 +70,12 @@ impl Run {
             Run::Draws(f) => f(st, rng),
             Run::Shows(f) => f(st, screen),
             Run::Both(f) => f(st, rng, screen),
-        }
+        };
+        // The records of the check's actions are written before the next
+        // check reads the state (O13b): the donor wrote them at the call
+        // site.
+        crate::borg_execute::apply_records(st);
+        acted
     }
 }
 

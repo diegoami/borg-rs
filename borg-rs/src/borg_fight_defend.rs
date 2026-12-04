@@ -34,7 +34,7 @@ use crate::borg_escape::{borg_caution_teleport_notes, borg_surrounded_notes};
 use crate::borg_fight_attack::{borg_launch_bolt_score_on, FightEvent, FightScratch};
 use crate::borg_flow_kill::{borg_delete_kill, borg_race_name};
 use crate::borg_inventory::borg_slot;
-use crate::borg_execute::{borg_execute, Command};
+use crate::borg_execute::{borg_execute, borg_record, Command, Record};
 use crate::borg_io::{borg_note, borg_note_bytes, Notes};
 use crate::borg_item_use::{
     borg_activate_item, borg_activate_ring, borg_aim_wand, borg_eat, borg_equips_item,
@@ -536,7 +536,7 @@ fn borg_defend_aux_speed_score(st: &BorgState, p1: i32) -> Option<(i32, (i32, i3
 }
 
 /// Grim Purpose (`borg_defend_aux_grim_purpose`).
-fn borg_defend_aux_grim_purpose(st: &mut BorgState, p1: i32) -> i32 {
+fn borg_defend_aux_grim_purpose(st: &BorgState, p1: i32) -> i32 {
     let Some((_, (p2, p1, ))) = borg_defend_aux_grim_purpose_score(st, p1) else {
         return 0;
     };
@@ -546,7 +546,7 @@ fn borg_defend_aux_grim_purpose(st: &mut BorgState, p1: i32) -> i32 {
     /* do it! */
     if borg_spell(st, GRIM_PURPOSE) {
         /* No resting to recoup mana */
-        st.borg.no_rest_prep = 13000;
+        borg_record(&st.cmds, Record::NoRestPrep(13000));
     }
 
     /* Value */
@@ -598,7 +598,7 @@ fn borg_defend_aux_grim_purpose_score(st: &BorgState, mut p1: i32) -> Option<(i3
 }
 
 /// All resists (`borg_defend_aux_resist_fecap`).
-fn borg_defend_aux_resist_fecap(st: &mut BorgState, p1: i32) -> i32 {
+fn borg_defend_aux_resist_fecap(st: &BorgState, p1: i32) -> i32 {
     let Some((_, (p2, p1, ))) = borg_defend_aux_resist_fecap_score(st, p1) else {
         return 0;
     };
@@ -610,7 +610,7 @@ fn borg_defend_aux_resist_fecap(st: &mut BorgState, p1: i32) -> i32 {
         || borg_activate_item(st, st.act.rage_bless_resist)
     {
         /* No resting to recoup mana */
-        st.borg.no_rest_prep = 21000;
+        borg_record(&st.cmds, Record::NoRestPrep(21000));
     }
 
     /* Value */
@@ -693,7 +693,7 @@ fn borg_defend_aux_resist_f(st: &mut BorgState, p1: i32) -> i32 {
         || borg_quaff_potion(st, st.item_val.sv_potion_resist_heat)
     {
         /* No resting to recoup mana */
-        st.borg.no_rest_prep = 21000;
+        borg_record(&st.cmds, Record::NoRestPrep(21000));
     }
 
     /* Value */
@@ -774,7 +774,7 @@ fn borg_defend_aux_resist_c(st: &mut BorgState, p1: i32) -> i32 {
         || borg_quaff_potion(st, st.item_val.sv_potion_resist_cold)
     {
         /* No resting to recoup mana */
-        st.borg.no_rest_prep = 21000;
+        borg_record(&st.cmds, Record::NoRestPrep(21000));
     }
 
     /* Value */
@@ -833,7 +833,7 @@ fn borg_defend_aux_resist_c_score(st: &BorgState, mut p1: i32) -> Option<(i32, (
 }
 
 /// Acid (`borg_defend_aux_resist_a`).
-fn borg_defend_aux_resist_a(st: &mut BorgState, p1: i32) -> i32 {
+fn borg_defend_aux_resist_a(st: &BorgState, p1: i32) -> i32 {
     let Some((_, (p2, p1, ))) = borg_defend_aux_resist_a_score(st, p1) else {
         return 0;
     };
@@ -858,7 +858,7 @@ fn borg_defend_aux_resist_a(st: &mut BorgState, p1: i32) -> i32 {
         || borg_activate_item(st, st.act.rage_bless_resist)
     {
         /* No resting to recoup mana */
-        st.borg.no_rest_prep = 21000;
+        borg_record(&st.cmds, Record::NoRestPrep(21000));
     }
 
     /* Value */
@@ -908,7 +908,7 @@ fn borg_defend_aux_resist_a_score(st: &BorgState, mut p1: i32) -> Option<(i32, (
 }
 
 /// Electricity (`borg_defend_aux_resist_e`).
-fn borg_defend_aux_resist_e(st: &mut BorgState, p1: i32) -> i32 {
+fn borg_defend_aux_resist_e(st: &BorgState, p1: i32) -> i32 {
     let Some((_, (p2, p1, ))) = borg_defend_aux_resist_e_score(st, p1) else {
         return 0;
     };
@@ -934,7 +934,7 @@ fn borg_defend_aux_resist_e(st: &mut BorgState, p1: i32) -> i32 {
         || borg_activate_item(st, st.act.rage_bless_resist)
     {
         /* No resting to recoup mana */
-        st.borg.no_rest_prep = 21000;
+        borg_record(&st.cmds, Record::NoRestPrep(21000));
     }
 
     /* Value */
@@ -1000,7 +1000,7 @@ fn borg_defend_aux_resist_p(st: &mut BorgState, p1: i32) -> i32 {
         || borg_quaff_potion(st, st.item_val.sv_potion_resist_pois)
     {
         /* No resting to recoup mana */
-        st.borg.no_rest_prep = 21000;
+        borg_record(&st.cmds, Record::NoRestPrep(21000));
     }
 
     /* Value */
@@ -1064,7 +1064,7 @@ fn borg_defend_aux_prot_evil(st: &mut BorgState, p1: i32) -> i32 {
         || borg_read_scroll(st, st.item_val.sv_scroll_protection_from_evil)
     {
         /* No resting to recoup mana */
-        st.borg.no_rest_prep = tr(&st.borg, BI_CLEVEL) * 1000;
+        borg_record(&st.cmds, Record::NoRestPrep(tr(&st.borg, BI_CLEVEL) * 1000));
     }
 
     /* Value */
@@ -1147,7 +1147,7 @@ fn borg_defend_aux_shield(st: &mut BorgState, p1: i32) -> i32 {
         || borg_activate_item(st, st.act.shroom_stone)
     {
         /* No resting to recoup mana */
-        st.borg.no_rest_prep = 2000;
+        borg_record(&st.cmds, Record::NoRestPrep(2000));
         return p1 - p2;
     }
 
@@ -1397,7 +1397,7 @@ fn borg_defend_aux_hero(st: &mut BorgState, p1: i32) -> i32 {
         || borg_quaff_potion(st, st.item_val.sv_potion_heroism)
     {
         /* No resting to recoup mana */
-        st.borg.no_rest_prep = 10000;
+        borg_record(&st.cmds, Record::NoRestPrep(10000));
         return 1;
     }
 
@@ -1440,7 +1440,7 @@ fn borg_defend_aux_hero_score(st: &BorgState, p1: i32) -> Option<(i32, (bool, ))
 }
 
 /// Rapid Regen to prepare for battle (`borg_defend_aux_regen`).
-fn borg_defend_aux_regen(st: &mut BorgState, p1: i32) -> i32 {
+fn borg_defend_aux_regen(st: &BorgState, p1: i32) -> i32 {
     let Some((_, ())) = borg_defend_aux_regen_score(st, p1) else {
         return 0;
     };
@@ -1448,7 +1448,7 @@ fn borg_defend_aux_regen(st: &mut BorgState, p1: i32) -> i32 {
     /* do it! */
     if borg_spell(st, RAPID_REGENERATION) {
         /* No resting to recoup mana */
-        st.borg.no_rest_prep = 10000;
+        borg_record(&st.cmds, Record::NoRestPrep(10000));
         return 1;
     }
 
@@ -1586,7 +1586,7 @@ fn near_evil(borg: &crate::borg::Borg, cave: &crate::borg_cave::CaveState, kills
 }
 
 /// Smite Evil to prepare for battle (`borg_defend_aux_smite_evil`).
-fn borg_defend_aux_smite_evil(st: &mut BorgState, p1: i32) -> i32 {
+fn borg_defend_aux_smite_evil(st: &BorgState, p1: i32) -> i32 {
     let Some((_, ())) = borg_defend_aux_smite_evil_score(st, p1) else {
         return 0;
     };
@@ -2921,18 +2921,18 @@ fn borg_defend_aux_inviso(st: &mut BorgState, p1: i32) -> i32 {
         || borg_activate_item(st, st.act.detect_evil)
     {
         /* hack, actually a snap shot, no ignition message */
-        st.borg.see_inv = 3000;
+        borg_record(&st.cmds, Record::SeeInv(3000));
         return 10;
     }
     if borg_quaff_potion(st, st.item_val.sv_potion_detect_invis) {
-        st.borg.see_inv = 18000;
-        st.borg.no_rest_prep = 18000;
+        borg_record(&st.cmds, Record::SeeInv(18000));
+        borg_record(&st.cmds, Record::NoRestPrep(18000));
         return 10;
     }
     /* long time */
     if borg_spell_fail(st, SENSE_INVISIBLE, fail_allowed) {
-        st.borg.see_inv = 30000;
-        st.borg.no_rest_prep = 16000;
+        borg_record(&st.cmds, Record::SeeInv(30000));
+        borg_record(&st.cmds, Record::NoRestPrep(16000));
         return 10;
     }
 
@@ -2991,7 +2991,7 @@ fn borg_defend_aux_inviso_score(st: &BorgState, p1: i32) -> Option<(i32, (i32, )
 
 /// Light Beam to spot lurkers (`borg_defend_aux_lbeam`). Used only if I am
 /// hit by an unseen guy. Lights up a hallway.
-fn borg_defend_aux_lbeam(st: &mut BorgState, p1: i32) -> i32 {
+fn borg_defend_aux_lbeam(st: &BorgState, p1: i32) -> i32 {
     let Some((_, ())) = borg_defend_aux_lbeam_score(st, p1) else {
         return 0;
     };
