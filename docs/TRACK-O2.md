@@ -66,7 +66,7 @@ Rule 1 lets a read of the game move only if it has no effect. The diagnostic bui
 
 What it still does not see, and why that is safe: **uninitialized padding** is hashed as it is, so a read that copied a struct over itself could be reported without an effect, but nothing it writes is missed; **output that leaves the game** (standard output, a log file) is not hashed: `PRICE_DEBUG`, the pricing log the issue names, is not defined in any of our builds, so `price_item` writes nothing.
 
-**Result (O16).** The instrumented gate run is pending.
+**Result (O16).** The instrumented build ran every local gate lane (smoke 4/4, saved 10/10, formula 2/2, money 1/1, town 2/2, death 1/1, vault 1/1), all identical to the donor, with no read reported as having an effect. A single run reads up to 524,288 squares. The instrumented runs take up to forty times as long, so the saved lane needs a run timeout above the gate's 120 seconds (one start took longer); the Zoo lanes run without the feature.
 
 ## Steps
 
