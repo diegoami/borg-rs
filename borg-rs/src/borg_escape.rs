@@ -544,7 +544,7 @@ pub fn borg_allow_teleport(borg: &crate::borg::Borg, game: &crate::game_view::Li
 }
 
 /// short range teleport + pain
-pub fn borg_shadow_shift(st: &mut BorgState, allow_fail: i32) -> bool {
+pub fn borg_shadow_shift(st: &BorgState, allow_fail: i32) -> bool {
     // disallow if hp too low
     if st.borg.tr(BI_CURHP) < 12 {
         return false;

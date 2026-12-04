@@ -272,6 +272,21 @@ class RatchetTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 ratchet.load_baseline(older)
 
+    def test_reading_may_rise_as_writing_falls(self):
+        base = {"measures": {name: 5 for name in ratchet.MEASURES}}
+        counts = {name: 5 for name in ratchet.MEASURES}
+        counts["fn_mut_state"], counts["fn_ref_state"] = 3, 7
+        problems, changed = ratchet.compare(counts, base)
+        self.assertEqual(problems, [])
+        self.assertEqual(len(changed), 2)
+        counts["fn_ref_state"] = 8
+        problems, _ = ratchet.compare(counts, base)
+        self.assertEqual(problems, ["fn_ref_state rose from 5 to 8"])
+        # no other measure trades
+        counts["fn_ref_state"], counts["notice"] = 5, 6
+        problems, _ = ratchet.compare(counts, base)
+        self.assertEqual(problems, ["notice rose from 5 to 6"])
+
     def test_baseline_comparison(self):
         base = {"measures": {name: 5 for name in ratchet.MEASURES}}
         counts = {name: 5 for name in ratchet.MEASURES}

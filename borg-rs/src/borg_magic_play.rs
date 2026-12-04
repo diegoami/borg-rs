@@ -102,7 +102,7 @@ fn borg_can_play_spell(as_: &BorgMagic) -> bool {
 }
 
 /// Study and/or Test spells/prayers (`borg_play_magic`)
-pub fn borg_play_magic(st: &mut BorgState, bored: bool) -> bool {
+pub fn borg_play_magic(st: &BorgState, bored: bool) -> bool {
     let mut b_r: i32 = -1;
     let mut b_spell_num: i32 = -1;
 

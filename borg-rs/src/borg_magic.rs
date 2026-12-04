@@ -20,7 +20,7 @@ use crate::borg_trait::Kit;
 use core::ffi::CStr;
 
 use crate::borg_danger::Me;
-use crate::borg_execute::{borg_execute, Command};
+use crate::borg_execute::{borg_execute, borg_record, Command, Record};
 use crate::borg_io::borg_note_bytes;
 use crate::borg_headers::borg_magic_h::*;
 use crate::borg_headers::borg_trait_h::{
@@ -646,7 +646,7 @@ pub fn borg_spell_okay_fail_as(game: &crate::game_view::LiveGame, magic: &crate:
 }
 
 /// Same as `borg_spell` with a fail % check (`borg_spell_fail`)
-pub fn borg_spell_fail(st: &mut BorgState, spell: borg_spells, allow_fail: i32) -> bool {
+pub fn borg_spell_fail(st: &BorgState, spell: borg_spells, allow_fail: i32) -> bool {
     if borg_spell_fail_rate(st, spell) > allow_fail {
         return false;
     }
@@ -667,7 +667,7 @@ pub fn borg_spell_legal_fail_as(game: &crate::game_view::LiveGame, magic: &crate
 }
 
 /// Attempt to cast a spell (`borg_spell`)
-pub fn borg_spell(st: &mut BorgState, spell: borg_spells) -> bool {
+pub fn borg_spell(st: &BorgState, spell: borg_spells) -> bool {
     let spell_num = borg_get_spell_number(&st.game, &st.magic, spell);
     if spell_num < 0 {
         return false;
@@ -699,7 +699,7 @@ pub fn borg_spell(st: &mut BorgState, spell: borg_spells) -> bool {
     borg_execute(&st.cmds, Command::Cast { book: Slot(i), spell: MenuEntry(as_.book_offset) });
 
     // increment the spell counter
-    st.magic.magics[spell_num].times += 1;
+    borg_record(&st.cmds, Record::SpellCast(spell_num));
 
     // Success
     true

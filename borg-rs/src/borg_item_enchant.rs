@@ -396,7 +396,7 @@ fn enchant_weapon(st: &mut BorgState, bonus: Bonus) -> bool {
 }
 
 /// Brand Bolts
-fn borg_brand_weapon(st: &mut BorgState) -> bool {
+fn borg_brand_weapon(st: &BorgState) -> bool {
     let mut b_i = -1;
     let mut b_a = 0;
 
