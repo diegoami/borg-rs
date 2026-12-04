@@ -258,6 +258,11 @@
         "file": "borg_reincarnate.rs",
         "fn": "borg_reincarnate_start",
         "reason": "O8: set-up: draws the next character's race and class from the game's generator after a death"
+      },
+      {
+        "file": "borg_commands/borg_commands_grid.rs",
+        "fn": "*",
+        "reason": "O7: the interface: keys, screen, terminal windows and messages, not a decision: the ^Z command and its displays"
       }
     ],
     "engine_rng": [
@@ -278,6 +283,11 @@
       },
       {
         "file": "borg_commands.rs",
+        "fn": "borg_cmd_flow",
+        "reason": "O8: the interface: the ^Z flow display, not a decision"
+      },
+      {
+        "file": "borg_commands/borg_commands_grid.rs",
         "fn": "borg_cmd_flow",
         "reason": "O8: the interface: the ^Z flow display, not a decision"
       }
@@ -556,6 +566,11 @@
         "file": "borg_commands.rs",
         "fn": "find_notice_update",
         "reason": "O9: a live notice, not a trial: it computes the Borg's traits from its own records (the ^Z commands' refresh of the records)"
+      },
+      {
+        "file": "borg_commands/borg_commands_grid.rs",
+        "fn": "borg_cmd_*",
+        "reason": "O9: a live notice, not a trial: it computes the Borg's traits from its own records (a ^Z command that shows the traits)"
       }
     ]
   },
