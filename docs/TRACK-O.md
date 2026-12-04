@@ -15,7 +15,7 @@ in parallel from the same donor so that they can be compared. The
 
 | Item | Value |
 | --- | --- |
-| Donor | Rust commit `a4ccd0db06a35f680074a6a0218f1c5ab18285bf` ([#114](https://github.com/diegoami/borg-rs/pull/114)), Angband `c14fa18b0c94c29904ce834f243a5d2af1152935`. The same donor as Track R's R0. |
+| Donor | Rust commit `a4ccd0db06a35f680074a6a0218f1c5ab18285bf` ([#114](https://github.com/diegoami/borg-rs/pull/114)), Angband `c14fa18b0c94c29904ce834f243a5d2af1152935`. The same donor as Track R's R0. It is `4.2.6-impact-v16` (the patched-borg-c v16 carry) plus the vanilla harness: its default build plays the patched v16 Borg, its vanilla build the stock Borg of that Angband commit ([LINEAGE.md](LINEAGE.md)). |
 | Integration branch | `feature/track-o`, created from the donor commit |
 | Task branches | `task/track-o-<step>-<short-name>`, from `feature/track-o`, merged back by pull request |
 | Label | `track:O` |
@@ -46,6 +46,12 @@ in parallel from the same donor so that they can be compared. The
 
 Track O has two arms: the frozen donor and the candidate. There is no check
 or switch mode.
+
+The lanes build both arms with `harness/vanilla/check.sh`, so they play the
+**vanilla** build (`--features vanilla-angband`, pristine upstream Angband).
+Code that only the default (patched) build runs is not exercised by the
+lanes; see [LINEAGE.md](LINEAGE.md#track-o-what-it-changed) for the check
+of that build.
 
 - `harness/track-o/check.py` builds on Track R's driver
   (`harness/track-r/check.py` on `feature/track-r`) reduced to the two

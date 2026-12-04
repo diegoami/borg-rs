@@ -39,6 +39,8 @@ are available.
 
 ## Development and parity tracks
 
+Which C Borg and which Angband engine each tag and track reproduces is in [docs/LINEAGE.md](docs/LINEAGE.md).
+
 | Track | Source | Borg-rs checkpoints | Validation |
 | --- | --- | --- | --- |
 | **Patched C parity** | Selected [patched-borg-c](https://github.com/diegoami/patched-borg-c) milestones, historically better-borg-c | Impact milestones tagged `4.2.6-impact-vN`. The v16 carry is tagged [`4.2.6-impact-v16`](https://github.com/diegoami/borg-rs/releases/tag/4.2.6-impact-v16). | Compare Rust with the pinned patched C Borg on the same engine, data and run inputs. See the [adoption record](docs/adoption/c-v16r/README.md), [validation receipt](docs/validation/2026-11-29-c-v16r/README.md) and [fork corrections](docs/FORK-CORRECTIONS.md). |
