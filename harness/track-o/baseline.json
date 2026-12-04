@@ -25,7 +25,7 @@
       {
         "file": "borg_messages.rs",
         "fn": "borg_parse_aux",
-        "reason": "O13b: update: the game's messages say the Borg sees invisible, or no longer does"
+        "reason": "O13b: update: the game's messages say the Borg sees invisible, or no longer does, or that a monster is gone"
       },
       {
         "file": "borg_town_shadow.rs",
@@ -46,6 +46,71 @@
         "file": "borg_update.rs",
         "fn": "old_level",
         "reason": "O13b: update: the records count down as game time passes"
+      },
+      {
+        "file": "borg_fight_defend.rs",
+        "fn": "borg_defend_aux_*genocide*",
+        "reason": "O13b: a decision deletes the kill and take records it acts on (on sight, banished, walked onto); the deletion notes what it forgets, and the notes reach the game's message log (messages.log, which the gate compares) in the donor's order, which a deletion deferred to the executor would change"
+      },
+      {
+        "file": "borg_fight_defend.rs",
+        "fn": "borg_defend_aux_banishment*",
+        "reason": "O13b: a decision deletes the kill and take records it acts on (on sight, banished, walked onto); the deletion notes what it forgets, and the notes reach the game's message log (messages.log, which the gate compares) in the donor's order, which a deletion deferred to the executor would change"
+      },
+      {
+        "file": "borg_flow.rs",
+        "fn": "step_take",
+        "reason": "O13b: a decision deletes the kill and take records it acts on (on sight, banished, walked onto); the deletion notes what it forgets, and the notes reach the game's message log (messages.log, which the gate compares) in the donor's order, which a deletion deferred to the executor would change"
+      },
+      {
+        "file": "borg_think_dungeon.rs",
+        "fn": "borg_check_bounciness",
+        "reason": "O13b: the anti-bounce check forgets the kill and take records it gives up on; the deletion notes reach the game's message log in the donor's order"
+      },
+      {
+        "file": "borg_flow_kill.rs",
+        "fn": "borg_follow_kill",
+        "reason": "O13b: update: the kill and take records follow what the Borg sees and the game's messages"
+      },
+      {
+        "file": "borg_flow_kill.rs",
+        "fn": "borg_new_kill",
+        "reason": "O13b: update: the kill and take records follow what the Borg sees and the game's messages"
+      },
+      {
+        "file": "borg_flow_kill.rs",
+        "fn": "borg_locate_kill",
+        "reason": "O13b: update: the kill and take records follow what the Borg sees and the game's messages"
+      },
+      {
+        "file": "borg_flow_take.rs",
+        "fn": "borg_follow_take",
+        "reason": "O13b: update: the kill and take records follow what the Borg sees and the game's messages"
+      },
+      {
+        "file": "borg_flow_take.rs",
+        "fn": "borg_new_take",
+        "reason": "O13b: update: the kill and take records follow what the Borg sees and the game's messages"
+      },
+      {
+        "file": "borg_messages.rs",
+        "fn": "delete_kills_near",
+        "reason": "O13b: update: the kill and take records follow what the Borg sees and the game's messages"
+      },
+      {
+        "file": "borg_update.rs",
+        "fn": "kill_found",
+        "reason": "O13b: update: the kill and take records follow what the Borg sees and the game's messages"
+      },
+      {
+        "file": "borg_update.rs",
+        "fn": "expire_*",
+        "reason": "O13b: update: the kill and take records follow what the Borg sees and the game's messages"
+      },
+      {
+        "file": "borg_update.rs",
+        "fn": "handle_late_messages",
+        "reason": "O13b: update: the kill and take records follow what the Borg sees and the game's messages"
       }
     ],
     "engine_in_borg": [

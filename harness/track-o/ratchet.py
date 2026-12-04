@@ -304,11 +304,12 @@ MEASURES = {
     "raw_ints": (regex(RAW_INT.pattern), ("engine.rs",)),
     # O13b: writes of an action's records (the time without resting after a
     # preparation, the time the Borg sees invisible, a spell's count of
-    # casts) outside the executor, which writes them from the decision's
+    # casts) and deletions of kill and take records, outside the executor, which writes them from the decision's
     # records. Writes that are not an action's record (the records' update
     # as time passes, the game's messages, set-up, trials) are named
     # exceptions.
-    "action_records": (regex(r"\b(?:no_rest_prep|see_inv)\s*(?:[-+]?=)(?!=)|\.times\s*(?:\+?=)(?!=)"),
+    "action_records": (regex(r"\b(?:no_rest_prep|see_inv)\s*(?:[-+]?=)(?!=)|\.times\s*(?:\+?=)(?!=)"
+                             r"|(?<!fn )\bborg_delete_(?:kill|take)\s*\("),
                        ("borg_execute.rs",)),
 }
 INFORMATION = {
