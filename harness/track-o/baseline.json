@@ -161,6 +161,11 @@
         "file": "borg_messages/borg_messages_parse.rs",
         "fn": "borg_parse_aux",
         "reason": "O13b: update: the game's messages say the Borg sees invisible, or no longer does, or that a monster is gone"
+      },
+      {
+        "file": "borg_think_dungeon/borg_think_dungeon_brave.rs",
+        "fn": "borg_check_bounciness",
+        "reason": "O13b: the anti-bounce check forgets the kill and take records it gives up on; the deletion notes reach the game's message log in the donor's order"
       }
     ],
     "engine_in_borg": [
@@ -602,6 +607,16 @@
         "file": "borg_store_buy/borg_store_buy_swaps.rs",
         "fn": "*_in",
         "reason": "O4: the body of a trial function, run on a Trials record by the public function of the same name, which takes the state the donor's function took"
+      },
+      {
+        "file": "borg_think_dungeon/borg_think_dungeon_checks_first.rs",
+        "fn": "dungeon_*",
+        "reason": "O2: the checks of a think are the statements of a function that took &mut BorgState; O6 narrows them to update, decide and act"
+      },
+      {
+        "file": "borg_think_dungeon/borg_think_dungeon_checks_then.rs",
+        "fn": "dungeon_*",
+        "reason": "O2: the checks of a think are the statements of a function that took &mut BorgState; O6 narrows them to update, decide and act"
       }
     ],
     "keypress": [
@@ -671,6 +686,11 @@
         "file": "borg_commands/borg_commands_grid.rs",
         "fn": "borg_cmd_*",
         "reason": "O9: a live notice, not a trial: it computes the Borg's traits from its own records (a ^Z command that shows the traits)"
+      },
+      {
+        "file": "borg_think_dungeon/borg_think_dungeon_checks_first.rs",
+        "fn": "dungeon_notice",
+        "reason": "O9: a live notice, not a trial: it computes the Borg's traits from its own records (the dungeon think's notice check, after a wield or a swap)"
       }
     ]
   },
