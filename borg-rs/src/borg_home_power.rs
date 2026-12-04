@@ -224,7 +224,7 @@ fn stack(value: i32, lim: i32, n: i32, base: i64, step: i64) -> i32 {
 }
 
 /// `borg_power_home_aux2` reading the Borg's own records from `me` (Track O, O4).
-fn borg_power_home_aux2_as(_st: &BorgState, me: &Me, home: &HomeState) -> i32 {
+fn borg_power_home_aux2_as( me: &Me, home: &HomeState) -> i32 {
     let mut value: i32 = 0;
 
     // *** Basic abilities ***
@@ -461,18 +461,18 @@ fn borg_power_home_aux2_as(_st: &BorgState, me: &Me, home: &HomeState) -> i32 {
 
 /// Calculate the "power" of the home
 pub fn borg_power_home(st: &BorgState) -> i32 {
-    borg_power_home_as(st, &Me::of(st), &st.home)
+    borg_power_home_as(&st.game, &Me::of(st), &st.home)
 }
 
 /// `borg_power_home` reading the Borg's own records from `me` (Track O, O4).
-pub fn borg_power_home_as(st: &BorgState, me: &Me, home: &HomeState) -> i32 {
+pub fn borg_power_home_as(game: &crate::game_view::LiveGame, me: &Me, home: &HomeState) -> i32 {
     let mut value: i32 = 0;
 
     // Process the home equipment
-    value = value.wrapping_add(borg_power_home_aux1_as(&st.game, me, home));
+    value = value.wrapping_add(borg_power_home_aux1_as(&game, me, home));
 
     // Process the home inventory
-    value = value.wrapping_add(borg_power_home_aux2_as(st, me, home));
+    value = value.wrapping_add(borg_power_home_aux2_as( me, home));
 
     value
 }

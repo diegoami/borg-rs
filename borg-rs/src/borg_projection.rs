@@ -39,14 +39,14 @@ fn feat_is(g: &BorgGrid, feat: u32) -> bool {
 /// A simple, fast, integer-based line-of-sight algorithm (`borg_los`).
 ///
 /// See "los()" in "cave-view.c" for complete documentation
-pub fn borg_los(st: &BorgState, y1: i32, x1: i32, y2: i32, x2: i32) -> bool {
+pub fn borg_los(cave: &crate::borg_cave::CaveState, game: &crate::game_view::LiveGame, y1: i32, x1: i32, y2: i32, x2: i32) -> bool {
     los_with(
         y1,
         x1,
         y2,
         x2,
-        || st.game.in_bounds_fully(x1, y1),
-        |y, x| borg_cave_floor_bold(st, y, x),
+        || game.in_bounds_fully(x1, y1),
+        |y, x| borg_cave_floor_bold(&cave, &game, y, x),
     )
 }
 
@@ -257,11 +257,11 @@ fn fear_region_scary(borg: &crate::borg::Borg, danger: &crate::borg_danger::Dang
 /// HACK: We refuse to assume that unknown grids are floors
 /// Adapted from "projectable()" in "spells1.c".
 pub fn borg_projectable(st: &BorgState, y1: i32, x1: i32, y2: i32, x2: i32) -> bool {
-    borg_projectable_as(st, &Me::of(st), y1, x1, y2, x2)
+    borg_projectable_as(&st.borg, &st.cave, &st.danger, &Me::of(st), y1, x1, y2, x2)
 }
 
 /// `borg_projectable` reading the Borg's own records from `me` (Track O, O4).
-pub fn borg_projectable_as(st: &BorgState, me: &Me, y1: i32, x1: i32, y2: i32, x2: i32) -> bool {
+pub fn borg_projectable_as(borg: &crate::borg::Borg, cave: &crate::borg_cave::CaveState, danger: &crate::borg_danger::DangerState, me: &Me, y1: i32, x1: i32, y2: i32, x2: i32) -> bool {
     /* Start at the initial location */
     let mut y = y1;
     let mut x = x1;
@@ -270,7 +270,7 @@ pub fn borg_projectable_as(st: &BorgState, me: &Me, y1: i32, x1: i32, y2: i32, x
     let mut dist = 0;
     while dist <= max_range() {
         /* Get the grid */
-        let ag = *st.cave.grid(x, y);
+        let ag = *cave.grid(x, y);
 
         if me.borg.tr(BI_CURHP) < me.borg.tr(BI_MAXHP) / 3
             || me.borg.morgoth_position
@@ -294,7 +294,7 @@ pub fn borg_projectable_as(st: &BorgState, me: &Me, y1: i32, x1: i32, y2: i32, x
             if dist > 10 && feat_is(&ag, FEAT_NONE) {
                 break;
             }
-        } else if fear_region_scary(&st.borg, &st.danger) {
+        } else if fear_region_scary(&borg, &danger) {
             /* If a non-LOS monster is attacking me, then it is probably has
              * LOS to me, so do not place walls on unknown grids.  This will
              * allow me the chance to attack monsters.
@@ -346,7 +346,7 @@ pub fn borg_projectable_as(st: &BorgState, me: &Me, y1: i32, x1: i32, y2: i32, x
 /// We refuse to assume that unknown grids are floors
 /// Adapted from "projectable()" in "spells1.c".
 /// This is used by borg_offset()
-pub fn borg_offset_projectable(st: &BorgState, y1: i32, x1: i32, y2: i32, x2: i32) -> bool {
+pub fn borg_offset_projectable(cave: &crate::borg_cave::CaveState, y1: i32, x1: i32, y2: i32, x2: i32) -> bool {
     /* Start at the initial location */
     let mut y = y1;
     let mut x = x1;
@@ -355,7 +355,7 @@ pub fn borg_offset_projectable(st: &BorgState, y1: i32, x1: i32, y2: i32, x2: i3
     let mut dist = 0;
     while dist <= max_range() {
         /* Get the grid */
-        let ag = st.cave.grid(x, y);
+        let ag = cave.grid(x, y);
 
         /* Assume all unknown grids are walls. */
         if dist != 0 && feat_is(ag, FEAT_NONE) {
@@ -391,7 +391,7 @@ pub fn borg_offset_projectable(st: &BorgState, y1: i32, x1: i32, y2: i32, x2: i3
 /// We refuse to assume that unknown grids are floors
 /// In fact, we assume they are walls.
 /// Adapted from "projectable()" in "spells1.c".
-pub fn borg_projectable_pure(st: &BorgState, y1: i32, x1: i32, y2: i32, x2: i32) -> bool {
+pub fn borg_projectable_pure(cave: &crate::borg_cave::CaveState, y1: i32, x1: i32, y2: i32, x2: i32) -> bool {
     /* Start at the initial location */
     let mut y = y1;
     let mut x = x1;
@@ -400,7 +400,7 @@ pub fn borg_projectable_pure(st: &BorgState, y1: i32, x1: i32, y2: i32, x2: i32)
     let mut dist = 0;
     while dist <= max_range() {
         /* Get the grid */
-        let ag = st.cave.grid(x, y);
+        let ag = cave.grid(x, y);
 
         /* Assume unknown grids are walls */
         if dist != 0 && feat_is(ag, FEAT_NONE) {
@@ -438,7 +438,7 @@ pub fn borg_projectable_pure(st: &BorgState, y1: i32, x1: i32, y2: i32, x2: i32)
 ///
 /// This routine is used mainly aiming beams of light and
 /// shooting into darkness, testing the projection path.
-pub fn borg_projectable_dark(st: &BorgState, y1: i32, x1: i32, y2: i32, x2: i32) -> bool {
+pub fn borg_projectable_dark(cave: &crate::borg_cave::CaveState, y1: i32, x1: i32, y2: i32, x2: i32) -> bool {
     let mut unknown = 0;
 
     /* Start at the initial location */
@@ -449,7 +449,7 @@ pub fn borg_projectable_dark(st: &BorgState, y1: i32, x1: i32, y2: i32, x2: i32)
     let mut dist = 0;
     while dist <= max_range() {
         /* Get the grid */
-        let ag = st.cave.grid(x, y);
+        let ag = cave.grid(x, y);
 
         /* We want at least 1 unknown grid */
         if dist != 0 && feat_is(ag, FEAT_NONE) {
@@ -672,7 +672,7 @@ pub fn borg_target(st: &mut BorgState, t: loc, require_monster: bool) -> bool {
 
     /* Target mode: walk the cursor from the Borg to the location */
     let from = st.borg.c;
-    borg_execute(st, Command::Target { from, to: t, require_monster });
+    borg_execute(&st.cmds, Command::Target { from, to: t, require_monster });
 
     /* Carry these variables to be used on reporting spell
      * pathway

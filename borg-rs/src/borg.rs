@@ -293,6 +293,13 @@ impl BorgState {
     }
 }
 
+impl CoreState {
+    /// `borg_cfg[i]`, for a function that takes only the core record (O12)
+    pub fn cfg(&self, i: u32) -> i32 {
+        self.cfg[i as usize]
+    }
+}
+
 /// The `inkey_hack` callback: capture control from the game and feed it
 /// keypresses (`borg_entry_point`).
 extern "C" fn borg_entry_point(flush_first: core::ffi::c_int) -> keypress {
@@ -327,8 +334,8 @@ fn check_for_deactivate_or_death(st: &mut BorgState, key: &mut keypress) -> bool
         {
             crate::borg_log::borg_write_map(st, false);
         }
-        crate::borg_log::borg_log_death(st);
-        crate::borg_log::borg_log_death_data(st);
+        crate::borg_log::borg_log_death(&st.core, &st.game);
+        crate::borg_log::borg_log_death_data(&st.core);
         borg_flush(st);
         crate::borg_messages::borg_parse(st, None);
         crate::borg_messages_react::borg_clear_reactions(st);
@@ -344,8 +351,8 @@ fn check_for_deactivate_or_death(st: &mut BorgState, key: &mut keypress) -> bool
         }
         if st.cfg(BORG_RESPAWN_WINNERS) != 0 {
             crate::borg_log::borg_write_map(st, false);
-            crate::borg_log::borg_log_death(st);
-            crate::borg_log::borg_log_death_data(st);
+            crate::borg_log::borg_log_death(&st.core, &st.game);
+            crate::borg_log::borg_log_death_data(&st.core);
             borg_flush(st);
             crate::borg_reincarnate::borg_force_reincarnate(st);
             return false;
@@ -468,7 +475,7 @@ fn generate_keypress(st: &mut BorgState, flush_first: bool) -> keypress {
 
         // The session object log: the player's purchases and pickups show
         // up in the pack, and the pack is the only place they show up.
-        crate::borg_object_log::log_acquisitions(st);
+        crate::borg_object_log::log_acquisitions(&st.borg, &st.items);
 
         key.type_0 = EVT_NONE;
         return key;

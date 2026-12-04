@@ -41,7 +41,6 @@ use std::sync::{Mutex, OnceLock};
 
 use crate::borg_headers::borg_item_h::borg_item;
 use crate::borg_headers::borg_trait_h::BI_CDEPTH;
-use crate::state::BorgState;
 
 /// The number of events logged so far.
 static COUNT: AtomicU64 = AtomicU64::new(0);
@@ -92,13 +91,13 @@ fn item_desc(item: &borg_item) -> String {
 }
 
 /// Write one event: on the console and in the file.
-fn emit(st: &BorgState, action: &str, details: &str) {
+fn emit(borg: &crate::borg::Borg, action: &str, details: &str) {
     let Some(file) = log_file() else {
         return;
     };
     let n = COUNT.fetch_add(1, Ordering::Relaxed) + 1;
-    let turn = st.borg.time.now;
-    let depth = st.borg.tr(BI_CDEPTH);
+    let turn = borg.time.now;
+    let depth = borg.tr(BI_CDEPTH);
     let line = format!("{n:04} turn {turn} depth {depth} {action} {details}\n");
 
     // The console: the owner watches the run and sees the objects go by.
@@ -114,8 +113,8 @@ fn emit(st: &BorgState, action: &str, details: &str) {
 }
 
 /// The Borg used an object it carried (`quaff`, `read`, `use`, `zap`).
-pub fn log_use(st: &BorgState, action: &str, item: &borg_item) {
-    emit(st, action, &item_desc(item));
+pub fn log_use(borg: &crate::borg::Borg, action: &str, item: &borg_item) {
+    emit(&borg, action, &item_desc(item));
 }
 
 /// What makes two items the same kind of thing: `tval` and `sval`. Not the
@@ -124,16 +123,16 @@ type Kind = (u8, u8);
 
 /// The Borg bought an object: the store and the item's cost with it. In the
 /// home nothing is bought: the Borg takes the object back, at no price.
-pub fn log_buy(st: &BorgState, item: &borg_item, shop: &str, cost: i32, home: bool) {
+pub fn log_buy(borg: &crate::borg::Borg, item: &borg_item, shop: &str, cost: i32, home: bool) {
     if home {
         emit(
-            st,
+            &borg,
             "take",
             &format!("{} from the {}", item_desc(item), shop),
         );
     } else {
         emit(
-            st,
+            &borg,
             "buy",
             &format!("{} at the {}, cost {cost} gold", item_desc(item), shop),
         );
@@ -144,16 +143,16 @@ pub fn log_buy(st: &BorgState, item: &borg_item, shop: &str, cost: i32, home: bo
     pending.push(PendingBuy {
         kind: (item.tval, item.sval),
         count: 1,
-        turn: st.borg.time.now,
+        turn: borg.time.now,
     });
 }
 
 /// Something new appeared in the pack.
-fn log_acquire(st: &BorgState, desc: &str, count: u32) {
+fn log_acquire(borg: &crate::borg::Borg, desc: &str, count: u32) {
     if count == 1 {
-        emit(st, "acquire", desc);
+        emit(&borg, "acquire", desc);
     } else {
-        emit(st, "acquire", &format!("{count} x {desc}"));
+        emit(&borg, "acquire", &format!("{count} x {desc}"));
     }
 }
 
@@ -242,8 +241,8 @@ fn take_pending(kind: &Kind, turn: i32, pending: &mut Vec<PendingBuy>) -> u32 {
 /// The first look only takes the baseline: the starting kit is not an
 /// acquisition. After that, every kind that grew is reported with the number
 /// it grew by - less what the Borg bought (those are the `buy` lines).
-pub fn log_acquisitions(st: &BorgState) {
-    let now = current_pack(&st.items);
+pub fn log_acquisitions(borg: &crate::borg::Borg, items: &crate::borg_item::ItemState) {
+    let now = current_pack(&items);
     let mut previous = previous_pack()
         .lock()
         .unwrap_or_else(|err| err.into_inner());
@@ -252,7 +251,7 @@ pub fn log_acquisitions(st: &BorgState) {
         return;
     };
 
-    let turn = st.borg.time.now;
+    let turn = borg.time.now;
     let old_counts = counts(old);
     let new_counts = counts(&now);
     let mut pending = pending_buys().lock().unwrap_or_else(|err| err.into_inner());
@@ -267,7 +266,7 @@ pub fn log_acquisitions(st: &BorgState) {
         }
         // The description of the kind: the first slot that holds it.
         if let Some((_, _, _, desc)) = now.iter().find(|(t, s, _, _)| (*t, *s) == kind) {
-            log_acquire(st, desc, acquired);
+            log_acquire(&borg, desc, acquired);
         }
     }
 

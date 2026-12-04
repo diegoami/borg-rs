@@ -383,13 +383,13 @@ pub fn pack_slots_used_of(pack: &[borg_item]) -> i32 {
 /// in `BI_FOOD` for Food; Cure Light, Serious or Critical Wounds for
 /// Bleeding; and Neutralize Poison, a poison-curing food or Cure Critical
 /// Wounds for Poison (CCW added 2026-11-14).
-pub fn needs_served(st: &BorgState, item: &borg_item) -> Vec<Need> {
+pub fn needs_served(core: &crate::borg::CoreState, item_val: &crate::borg_item_val::ItemValState, item: &borg_item) -> Vec<Need> {
     use crate::borg_item_analyze::borg_obj_has_effect;
     use crate::headers::list_effects_h::{EF_CRUNCH, EF_CURE, EF_NOURISH, EF_TIMED_INC};
     use crate::headers::list_player_timed_h::{TMD_CONFUSED, TMD_POISONED};
     use crate::headers::list_tvals_h::{TV_FOOD, TV_LIGHT, TV_MUSHROOM, TV_POTION, TV_SCROLL};
 
-    let v = &st.item_val;
+    let v = &item_val;
     let tval = u32::from(item.tval);
     let sval = i32::from(item.sval);
     let mut out = Vec::new();
@@ -401,7 +401,7 @@ pub fn needs_served(st: &BorgState, item: &borg_item) -> Vec<Need> {
         out.push(Need::Light);
     }
     if tval == TV_FOOD || tval == TV_MUSHROOM {
-        let capability_mode = st.cfg(crate::borg_headers::borg_h::BORG_TOWN_PLAN) == 1;
+        let capability_mode = core.cfg(crate::borg_headers::borg_h::BORG_TOWN_PLAN) == 1;
         let harmful = (!capability_mode && borg_obj_has_effect(item.kind, EF_CRUNCH as i32, -1))
             || borg_obj_has_effect(item.kind, EF_TIMED_INC as i32, TMD_CONFUSED as i32);
         let nourishes = if capability_mode {

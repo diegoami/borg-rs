@@ -848,7 +848,7 @@ fn of_has(flags: &[u8], flag: u32) -> bool {
 macro_rules! equips {
     ($st:expr, $kit:expr, $act:ident) => {{
         let a = $st.act.$act;
-        borg_equips_item_as($st, &$kit.me(), a, false)
+        borg_equips_item_as( &$kit.me(), a, false)
     }};
 }
 
@@ -966,7 +966,7 @@ fn borg_notice_ammo(st: &BorgState, kit: &mut Kit, slot: i32) {
      * otherwise, store the enchants in the home.
      */
     if kit.borg.tr(BI_AMMO_POWER) >= 3 {
-        if (equips!(st, kit, firebrand) || borg_spell_legal_fail_as(st, &kit.me(), BRAND_AMMUNITION, 65))
+        if (equips!(st, kit, firebrand) || borg_spell_legal_fail_as(&st.game, &st.magic, &kit.me(), BRAND_AMMUNITION, 65))
             && item.iqty >= 5
             /* Skip artifacts and ego-items */
             && item.ego_idx == 0
@@ -980,7 +980,7 @@ fn borg_notice_ammo(st: &BorgState, kit: &mut Kit, slot: i32) {
         /* if we have loads of cash (as we will at level 35),  */
         /* enchant missiles */
         if kit.borg.tr(BI_CLEVEL) > 35 {
-            let limit = if borg_spell_legal_fail_as(st, &kit.me(), ENCHANT_WEAPON, 65) && item.iqty >= 5 {
+            let limit = if borg_spell_legal_fail_as(&st.game, &st.magic, &kit.me(), ENCHANT_WEAPON, 65) && item.iqty >= 5 {
                 10
             } else {
                 8
@@ -1196,7 +1196,7 @@ fn borg_notice_equipment(st: &BorgState, kit: &mut Kit) {
         // A pure read of the note (it may point into another slot's
         // `desc`, as C's pointer does), taken before the field borrows;
         // nothing below changes an item before C's test.
-        let needs_id = borg_item_note_needs_id_as(st, &kit.me(), &kit.items[i as usize]);
+        let needs_id = borg_item_note_needs_id_as(&st.store, &kit.me(), &kit.items[i as usize]);
         let Kit { borg, items, .. } = &mut *kit;
         let item = &mut items[i as usize];
         let mut t = Traits(&mut borg.trait_);
@@ -1946,7 +1946,7 @@ fn borg_notice_equipment(st: &BorgState, kit: &mut Kit) {
         let (to_h, to_d) = (i32::from(item.to_h), i32::from(item.to_d));
 
         /* Enchant all weapons (to hit) */
-        if borg_spell_legal_fail_as(st, &kit.me(), ENCHANT_WEAPON, 65) || kit.borg.tr(BI_AENCH_SWEP) >= 1 {
+        if borg_spell_legal_fail_as(&st.game, &st.magic, &kit.me(), ENCHANT_WEAPON, 65) || kit.borg.tr(BI_AENCH_SWEP) >= 1 {
             let mut t = Traits(&mut kit.borg.trait_);
             if to_h < limit {
                 t[BI_NEED_ENCHANT_TO_H] += limit - to_h;
@@ -1993,7 +1993,7 @@ fn borg_notice_equipment(st: &BorgState, kit: &mut Kit) {
         let to_a = i32::from(item.to_a);
 
         /* Note need for enchantment */
-        if borg_spell_legal_fail_as(st, &kit.me(), ENCHANT_ARMOUR, 65) || kit.borg.tr(BI_AENCH_SARM) >= 1 {
+        if borg_spell_legal_fail_as(&st.game, &st.magic, &kit.me(), ENCHANT_ARMOUR, 65) || kit.borg.tr(BI_AENCH_SARM) >= 1 {
             if to_a < limit {
                 Traits(&mut kit.borg.trait_)[BI_NEED_ENCHANT_TO_A] += limit - to_a;
             }
@@ -2007,7 +2007,7 @@ fn borg_notice_equipment(st: &BorgState, kit: &mut Kit) {
         Traits(&mut kit.borg.trait_)[BI_SINV] = 1;
     }
     if kit.borg.tr(BI_CDEPTH) == 0 /* only in town.  Allow him to recall down */
-        && borg_spell_legal_as(st, &kit.me(), SENSE_INVISIBLE)
+        && borg_spell_legal_as(&st.game, &st.magic, &kit.me(), SENSE_INVISIBLE)
     {
         Traits(&mut kit.borg.trait_)[BI_SINV] = 1;
     }
@@ -2082,11 +2082,11 @@ fn borg_notice_equipment(st: &BorgState, kit: &mut Kit) {
 
 /// The food part of the inventory scan (C's `case TV_FOOD:`, also reached
 /// by falling through from `case TV_MUSHROOM:`).
-fn notice_food(st: &BorgState, kit: &mut Kit, item: &borg_item) {
+fn notice_food(core: &crate::borg::CoreState, item_val: &crate::borg_item_val::ItemValState, kit: &mut Kit, item: &borg_item) {
     let iqty = i32::from(item.iqty);
 
     /* check for food that hurts us */
-    let capability_mode = st.cfg(crate::borg_headers::borg_h::BORG_TOWN_PLAN) == 1;
+    let capability_mode = core.cfg(crate::borg_headers::borg_h::BORG_TOWN_PLAN) == 1;
     if (!capability_mode && borg_obj_has_effect(item.kind, EF_CRUNCH as i32, -1))
         || borg_obj_has_effect(item.kind, EF_TIMED_INC as i32, TMD_CONFUSED as i32)
     {
@@ -2094,7 +2094,7 @@ fn notice_food(st: &BorgState, kit: &mut Kit, item: &borg_item) {
     }
 
     let sval = i32::from(item.sval);
-    let v = &st.item_val;
+    let v = &item_val;
     let mut t = Traits(&mut kit.borg.trait_);
 
     /* check for food that gives nutrition */
@@ -2146,7 +2146,7 @@ fn add_i16(v: &mut i16, x: i32) {
 
 /// One pack item of `borg_notice_inventory` (the `switch (item->tval)`).
 /// `remove_hunger` is C's local count of Remove Hunger scrolls.
-fn notice_pack_item(st: &BorgState, kit: &mut Kit, item: &borg_item, remove_hunger: &mut i32) {
+fn notice_pack_item(core: &crate::borg::CoreState, game: &crate::game_view::LiveGame, item_val: &crate::borg_item_val::ItemValState, kit: &mut Kit, item: &borg_item, remove_hunger: &mut i32) {
     let iqty = i32::from(item.iqty);
     let sval = i32::from(item.sval);
     let pval = i32::from(item.pval);
@@ -2158,12 +2158,12 @@ fn notice_pack_item(st: &BorgState, kit: &mut Kit, item: &borg_item, remove_hung
         /* Books */
         TV_MAGIC_BOOK | TV_PRAYER_BOOK | TV_NATURE_BOOK | TV_SHADOW_BOOK | TV_OTHER_BOOK => {
             /* Skip incorrect books (if we can browse this book, it is good) */
-            if !st.game.can_browse(item.kind as usize) {
+            if !game.can_browse(item.kind as usize) {
                 return;
             }
             /* Count the books (a book number of -1 panics where C writes
              * out of bounds) */
-            let n = borg_get_book_num(&st.game, sval);
+            let n = borg_get_book_num(&game, sval);
             add_i16(&mut kit.borg.amt_book[n as usize], iqty);
         }
 
@@ -2175,13 +2175,13 @@ fn notice_pack_item(st: &BorgState, kit: &mut Kit, item: &borg_item, remove_hung
              * rule applies: no mushroom is skipped and BI_ASHROOM stays 0,
              * exactly as with borg_munchkin_start = FALSE (borg-rs#60). */
             /* fall through */
-            notice_food(st, kit, item);
+            notice_food(&core, &item_val, kit, item);
         }
-        TV_FOOD => notice_food(st, kit, item),
+        TV_FOOD => notice_food(&core, &item_val, kit, item),
 
         /* Potions */
         TV_POTION => {
-            let v = &st.item_val;
+            let v = &item_val;
             let b = &mut kit.borg;
             let mut t = Traits(&mut b.trait_);
             let g = &mut b.amt_statgain;
@@ -2229,7 +2229,7 @@ fn notice_pack_item(st: &BorgState, kit: &mut Kit, item: &borg_item, remove_hung
 
         /* Scrolls */
         TV_SCROLL => {
-            let v = &st.item_val;
+            let v = &item_val;
             let mut t = Traits(&mut kit.borg.trait_);
             if sval == v.sv_scroll_identify {
                 t[BI_AID] += iqty;
@@ -2267,11 +2267,11 @@ fn notice_pack_item(st: &BorgState, kit: &mut Kit, item: &borg_item, remove_hung
 
         /* Rods */
         TV_ROD => {
-            let v = rod_svals(&st.item_val);
+            let v = rod_svals(&item_val);
             /* Analyze */
             if sval == v.recall {
                 /* Don't count on it if I suck at activations */
-                let n = if borg_activate_failure_as(st, &kit.me(), tval as i32, sval) < 500 {
+                let n = if borg_activate_failure_as( &kit.me(), tval as i32, sval) < 500 {
                     iqty * 100
                 } else {
                     iqty
@@ -2286,7 +2286,7 @@ fn notice_pack_item(st: &BorgState, kit: &mut Kit, item: &borg_item, remove_hung
                 Traits(&mut kit.borg.trait_)[BI_ALITE] += iqty * 100;
             } else if sval == v.speed {
                 /* Don't count on it if I suck at activations */
-                let n = if borg_activate_failure_as(st, &kit.me(), tval as i32, sval) < 500 {
+                let n = if borg_activate_failure_as( &kit.me(), tval as i32, sval) < 500 {
                     iqty * 100
                 } else {
                     iqty
@@ -2300,7 +2300,7 @@ fn notice_pack_item(st: &BorgState, kit: &mut Kit, item: &borg_item, remove_hung
             } else if sval == v.healing {
                 /* only +2 per rod because of long charge time. */
                 /* Don't count on it if I suck at activations */
-                let n = if borg_activate_failure_as(st, &kit.me(), tval as i32, sval) < 500 {
+                let n = if borg_activate_failure_as( &kit.me(), tval as i32, sval) < 500 {
                     iqty * 3
                 } else {
                     iqty + 1
@@ -2325,7 +2325,7 @@ fn notice_pack_item(st: &BorgState, kit: &mut Kit, item: &borg_item, remove_hung
 
         /* Wands */
         TV_WAND => {
-            let v = &st.item_val;
+            let v = &item_val;
             let mut t = Traits(&mut kit.borg.trait_);
             /* Analyze each */
             if sval == v.sv_wand_teleport_away {
@@ -2347,11 +2347,11 @@ fn notice_pack_item(st: &BorgState, kit: &mut Kit, item: &borg_item, remove_hung
 
         /* Staffs */
         TV_STAFF => {
-            let v = &st.item_val;
+            let v = &item_val;
             /* Analyze */
             if sval == v.sv_staff_teleportation {
                 Traits(&mut kit.borg.trait_)[BI_AESCAPE] += iqty;
-                if borg_activate_failure_as(st, &kit.me(), tval as i32, sval) < 500 {
+                if borg_activate_failure_as( &kit.me(), tval as i32, sval) < 500 {
                     Traits(&mut kit.borg.trait_)[BI_AESCAPE] += pval;
                 }
             } else {
@@ -2376,14 +2376,14 @@ fn notice_pack_item(st: &BorgState, kit: &mut Kit, item: &borg_item, remove_hung
         /* Flasks */
         TV_FLASK => {
             /* Use as fuel if we equip a lantern */
-            if i32::from(kit.items[light].sval) == st.item_val.sv_light_lantern {
+            if i32::from(kit.items[light].sval) == item_val.sv_light_lantern {
                 Traits(&mut kit.borg.trait_)[BI_AFUEL] += iqty;
             }
         }
 
         /* Torches */
         TV_LIGHT => {
-            let torch = st.item_val.sv_light_torch;
+            let torch = item_val.sv_light_torch;
             let l = &kit.items[light];
             /* Use as fuel if it is a torch and we carry a torch */
             if (sval == torch && item.timeout >= 1) && i32::from(l.sval) == torch && l.iqty != 0 {
@@ -2504,7 +2504,7 @@ fn borg_notice_inventory(st: &BorgState, kit: &mut Kit) {
         }
 
         {
-            let needs_id = borg_item_note_needs_id_as(st, &kit.me(), &item);
+            let needs_id = borg_item_note_needs_id_as(&st.store, &kit.me(), &item);
             let mut t = Traits(&mut kit.borg.trait_);
 
             /* total up the weight of the items */
@@ -2538,7 +2538,7 @@ fn borg_notice_inventory(st: &BorgState, kit: &mut Kit) {
             continue;
         }
 
-        notice_pack_item(st, kit, &item, &mut remove_hunger);
+        notice_pack_item(&st.core, &st.game, &st.item_val, kit, &item, &mut remove_hunger);
     }
 
     /* flasks of oil are ammo at low levels */
@@ -2568,35 +2568,35 @@ fn borg_notice_inventory(st: &BorgState, kit: &mut Kit) {
      */
 
     /* Handle "satisfy hunger" -> infinite food */
-    if borg_spell_legal_fail_as(st, &kit.me(), REMOVE_HUNGER, 80) || borg_spell_legal_fail_as(st, &kit.me(), HERBAL_CURING, 80)
+    if borg_spell_legal_fail_as(&st.game, &st.magic, &kit.me(), REMOVE_HUNGER, 80) || borg_spell_legal_fail_as(&st.game, &st.magic, &kit.me(), HERBAL_CURING, 80)
     /* VAMPIRE_STRIKE? */
     {
         Traits(&mut kit.borg.trait_)[BI_FOOD] += 1000;
     }
 
     /* Handle "identify" -> infinite identifies */
-    if borg_spell_legal_as(st, &kit.me(), IDENTIFY_RUNE) {
+    if borg_spell_legal_as(&st.game, &st.magic, &kit.me(), IDENTIFY_RUNE) {
         Traits(&mut kit.borg.trait_)[BI_AID] += 1000;
     }
 
     /* Handle "detect traps" */
-    if borg_spell_legal_as(st, &kit.me(), FIND_TRAPS_DOORS_STAIRS) || borg_spell_legal_as(st, &kit.me(), DETECTION) {
+    if borg_spell_legal_as(&st.game, &st.magic, &kit.me(), FIND_TRAPS_DOORS_STAIRS) || borg_spell_legal_as(&st.game, &st.magic, &kit.me(), DETECTION) {
         Traits(&mut kit.borg.trait_)[BI_ADETTRAP] = 1000;
     }
 
     /* Handle "detect evil & monsters" */
-    if borg_spell_legal_as(st, &kit.me(), REVEAL_MONSTERS)
-        || borg_spell_legal_as(st, &kit.me(), DETECT_LIFE)
-        || borg_spell_legal_as(st, &kit.me(), DETECT_EVIL)
-        || borg_spell_legal_as(st, &kit.me(), READ_MINDS)
-        || borg_spell_legal_as(st, &kit.me(), DETECT_MONSTERS)
-        || borg_spell_legal_as(st, &kit.me(), SEEK_BATTLE)
+    if borg_spell_legal_as(&st.game, &st.magic, &kit.me(), REVEAL_MONSTERS)
+        || borg_spell_legal_as(&st.game, &st.magic, &kit.me(), DETECT_LIFE)
+        || borg_spell_legal_as(&st.game, &st.magic, &kit.me(), DETECT_EVIL)
+        || borg_spell_legal_as(&st.game, &st.magic, &kit.me(), READ_MINDS)
+        || borg_spell_legal_as(&st.game, &st.magic, &kit.me(), DETECT_MONSTERS)
+        || borg_spell_legal_as(&st.game, &st.magic, &kit.me(), SEEK_BATTLE)
     {
         Traits(&mut kit.borg.trait_)[BI_ADETEVIL] = 1000;
     }
 
     /* Handle DETECTION */
-    if borg_spell_legal_as(st, &kit.me(), DETECTION) || equips!(st, kit, enlightenment) || equips!(st, kit, clairvoyance) {
+    if borg_spell_legal_as(&st.game, &st.magic, &kit.me(), DETECTION) || equips!(st, kit, enlightenment) || equips!(st, kit, clairvoyance) {
         let mut t = Traits(&mut kit.borg.trait_);
         t[BI_ADETDOOR] = 1000;
         t[BI_ADETTRAP] = 1000;
@@ -2604,12 +2604,12 @@ fn borg_notice_inventory(st: &BorgState, kit: &mut Kit) {
     }
 
     /* Handle "See Invisible" in a special way. */
-    if borg_spell_legal_as(st, &kit.me(), SENSE_INVISIBLE) {
+    if borg_spell_legal_as(&st.game, &st.magic, &kit.me(), SENSE_INVISIBLE) {
         Traits(&mut kit.borg.trait_)[BI_DINV] = 1;
     }
 
     /* Handle "magic mapping" */
-    if borg_spell_legal_as(st, &kit.me(), SENSE_SURROUNDINGS)
+    if borg_spell_legal_as(&st.game, &st.magic, &kit.me(), SENSE_SURROUNDINGS)
         || equips!(st, kit, detect_all)
         || equips!(st, kit, mapping)
     {
@@ -2620,16 +2620,16 @@ fn borg_notice_inventory(st: &BorgState, kit: &mut Kit) {
     }
 
     /* Handle "call lite" */
-    if borg_spell_legal_as(st, &kit.me(), LIGHT_ROOM)
+    if borg_spell_legal_as(&st.game, &st.magic, &kit.me(), LIGHT_ROOM)
         || equips!(st, kit, light)
         || equips!(st, kit, illumination)
-        || borg_spell_legal_as(st, &kit.me(), CALL_LIGHT)
+        || borg_spell_legal_as(&st.game, &st.magic, &kit.me(), CALL_LIGHT)
     {
         Traits(&mut kit.borg.trait_)[BI_ALITE] += 1000;
     }
 
     /* Handle PROTECTION_FROM_EVIL */
-    if borg_spell_legal_as(st, &kit.me(), PROTECTION_FROM_EVIL)
+    if borg_spell_legal_as(&st.game, &st.magic, &kit.me(), PROTECTION_FROM_EVIL)
         || equips!(st, kit, protevil)
         || kit.borg.has[st.item_val.kv_staff_holiness as usize] != 0
         || equips!(st, kit, staff_holy)
@@ -2638,19 +2638,19 @@ fn borg_notice_inventory(st: &BorgState, kit: &mut Kit) {
     }
 
     /* Handle "rune of protection" glyph" */
-    if borg_spell_legal_as(st, &kit.me(), GLYPH_OF_WARDING) || equips!(st, kit, glyph) {
+    if borg_spell_legal_as(&st.game, &st.magic, &kit.me(), GLYPH_OF_WARDING) || equips!(st, kit, glyph) {
         Traits(&mut kit.borg.trait_)[BI_AGLYPH] += 1000;
     }
 
     /* Handle "detect traps/doors" */
-    if borg_spell_legal_as(st, &kit.me(), FIND_TRAPS_DOORS_STAIRS) {
+    if borg_spell_legal_as(&st.game, &st.magic, &kit.me(), FIND_TRAPS_DOORS_STAIRS) {
         let mut t = Traits(&mut kit.borg.trait_);
         t[BI_ADETDOOR] = 1000;
         t[BI_ADETTRAP] = 1000;
     }
 
     /* Handle ENCHANT_WEAPON */
-    if borg_spell_legal_fail_as(st, &kit.me(), ENCHANT_WEAPON, 65) || equips!(st, kit, enchant_weapon) {
+    if borg_spell_legal_fail_as(&st.game, &st.magic, &kit.me(), ENCHANT_WEAPON, 65) || equips!(st, kit, enchant_weapon) {
         let mut t = Traits(&mut kit.borg.trait_);
         t[BI_AENCH_TOH] += 1000;
         t[BI_AENCH_TOD] += 1000;
@@ -2664,12 +2664,12 @@ fn borg_notice_inventory(st: &BorgState, kit: &mut Kit) {
     }
 
     /* Handle "Brand Weapon (bolts)" */
-    if equips!(st, kit, firebrand) || borg_spell_legal_fail_as(st, &kit.me(), BRAND_AMMUNITION, 65) {
+    if equips!(st, kit, firebrand) || borg_spell_legal_fail_as(&st.game, &st.magic, &kit.me(), BRAND_AMMUNITION, 65) {
         Traits(&mut kit.borg.trait_)[BI_ABRAND] += 1000;
     }
 
     /* Handle "enchant armor" */
-    if borg_spell_legal_fail_as(st, &kit.me(), ENCHANT_ARMOUR, 65)
+    if borg_spell_legal_fail_as(&st.game, &st.magic, &kit.me(), ENCHANT_ARMOUR, 65)
         || equips!(st, kit, enchant_armor)
         || equips!(st, kit, enchant_armor2)
     {
@@ -2679,16 +2679,16 @@ fn borg_notice_inventory(st: &BorgState, kit: &mut Kit) {
     }
 
     /* Handle Diggers (stone to mud) */
-    if borg_spell_legal_fail_as(st, &kit.me(), TURN_STONE_TO_MUD, 40) || equips!(st, kit, stone_to_mud) || {
+    if borg_spell_legal_fail_as(&st.game, &st.magic, &kit.me(), TURN_STONE_TO_MUD, 40) || equips!(st, kit, stone_to_mud) || {
         let s = st.item_val.sv_ring_digging;
-        borg_equips_ring_as(st, &kit.me(), s)
+        borg_equips_ring_as( &kit.me(), s)
     } {
         Traits(&mut kit.borg.trait_)[BI_ADIGGER] += 1;
     }
 
     /* Handle recall */
-    if borg_spell_legal_fail_as(st, &kit.me(), WORD_OF_RECALL, 40)
-        || (kit.borg.tr(BI_CDEPTH) == 100 && borg_spell_legal_as(st, &kit.me(), WORD_OF_RECALL))
+    if borg_spell_legal_fail_as(&st.game, &st.magic, &kit.me(), WORD_OF_RECALL, 40)
+        || (kit.borg.tr(BI_CDEPTH) == 100 && borg_spell_legal_as(&st.game, &st.magic, &kit.me(), WORD_OF_RECALL))
     {
         Traits(&mut kit.borg.trait_)[BI_RECALL] += 1000;
     }
@@ -2697,12 +2697,12 @@ fn borg_notice_inventory(st: &BorgState, kit: &mut Kit) {
     }
 
     /* Handle teleport_level */
-    if borg_spell_legal_fail_as(st, &kit.me(), TELEPORT_LEVEL, 20) {
+    if borg_spell_legal_fail_as(&st.game, &st.magic, &kit.me(), TELEPORT_LEVEL, 20) {
         Traits(&mut kit.borg.trait_)[BI_ATELEPORTLVL] += 1000;
     }
 
     /* Handle PhaseDoor spell carefully */
-    if borg_spell_legal_fail_as(st, &kit.me(), PHASE_DOOR, 3) {
+    if borg_spell_legal_fail_as(&st.game, &st.magic, &kit.me(), PHASE_DOOR, 3) {
         Traits(&mut kit.borg.trait_)[BI_APHASE] += 1000;
     }
     if equips!(st, kit, tele_phase) {
@@ -2710,10 +2710,10 @@ fn borg_notice_inventory(st: &BorgState, kit: &mut Kit) {
     }
 
     /* Handle teleport spell carefully */
-    if borg_spell_legal_fail_as(st, &kit.me(), TELEPORT_SELF, 1)
-        || borg_spell_legal_fail_as(st, &kit.me(), PORTAL, 1)
-        || borg_spell_legal_fail_as(st, &kit.me(), SHADOW_SHIFT, 1)
-        || borg_spell_legal_fail_as(st, &kit.me(), DIMENSION_DOOR, 1)
+    if borg_spell_legal_fail_as(&st.game, &st.magic, &kit.me(), TELEPORT_SELF, 1)
+        || borg_spell_legal_fail_as(&st.game, &st.magic, &kit.me(), PORTAL, 1)
+        || borg_spell_legal_fail_as(&st.game, &st.magic, &kit.me(), SHADOW_SHIFT, 1)
+        || borg_spell_legal_fail_as(&st.game, &st.magic, &kit.me(), DIMENSION_DOOR, 1)
     {
         Traits(&mut kit.borg.trait_)[BI_ATELEPORT] += 1000;
     }
@@ -2724,17 +2724,17 @@ fn borg_notice_inventory(st: &BorgState, kit: &mut Kit) {
     }
 
     /* Handle teleport away */
-    if borg_spell_legal_fail_as(st, &kit.me(), TELEPORT_OTHER, 40) {
+    if borg_spell_legal_fail_as(&st.game, &st.magic, &kit.me(), TELEPORT_OTHER, 40) {
         Traits(&mut kit.borg.trait_)[BI_ATPORTOTHER] += 1000;
     }
 
     /* Handle Holy Word prayer just to see if legal */
-    if borg_spell_legal_as(st, &kit.me(), HOLY_WORD) {
+    if borg_spell_legal_as(&st.game, &st.magic, &kit.me(), HOLY_WORD) {
         Traits(&mut kit.borg.trait_)[BI_AHWORD] += 1000;
     }
 
     /* speed spells HASTE*/
-    if borg_spell_legal_as(st, &kit.me(), HASTE_SELF)
+    if borg_spell_legal_as(&st.game, &st.magic, &kit.me(), HASTE_SELF)
         || equips!(st, kit, haste)
         || equips!(st, kit, haste1)
         || equips!(st, kit, haste2)
@@ -2764,7 +2764,7 @@ fn borg_notice_inventory(st: &BorgState, kit: &mut Kit) {
         || equips!(st, kit, heal1)
         || equips!(st, kit, heal2)
         || equips!(st, kit, heal3)
-        || borg_spell_legal_as(st, &kit.me(), HEALING)
+        || borg_spell_legal_as(&st.game, &st.magic, &kit.me(), HEALING)
     {
         Traits(&mut kit.borg.trait_)[BI_AHEAL] += 1000;
     }
@@ -2779,7 +2779,7 @@ fn borg_notice_inventory(st: &BorgState, kit: &mut Kit) {
     }
 
     /* Handle REMEMBRANCE -- is just as good as Hold Life */
-    if borg_spell_legal_as(st, &kit.me(), REMEMBRANCE)
+    if borg_spell_legal_as(&st.game, &st.magic, &kit.me(), REMEMBRANCE)
         || equips!(st, kit, cure_nonorlybig)
         || equips!(st, kit, restore_exp)
         || equips!(st, kit, restore_st_lev)
@@ -2789,7 +2789,7 @@ fn borg_notice_inventory(st: &BorgState, kit: &mut Kit) {
     }
 
     /* Handle "recharge" */
-    if equips!(st, kit, recharge) || borg_spell_legal_as(st, &kit.me(), RECHARGING) {
+    if equips!(st, kit, recharge) || borg_spell_legal_as(&st.game, &st.magic, &kit.me(), RECHARGING) {
         Traits(&mut kit.borg.trait_)[BI_ARECHARGE] += 1000;
     }
 
@@ -2898,7 +2898,7 @@ pub fn borg_notice_into(st: &mut BorgState, kit: &mut Kit, notice_swap: bool) {
         borg_notice_armour_swap(st, kit);
     }
 
-    let resistance = |st: &BorgState, kit: &Kit| borg_spell_legal_fail_as(st, &kit.me(), RESISTANCE, 15); /* Res FECAP */
+    let resistance = |st: &BorgState, kit: &Kit| borg_spell_legal_fail_as(&st.game, &st.magic, &kit.me(), RESISTANCE, 15); /* Res FECAP */
     let (w, a) = (kit.trait_swap.weapon, kit.trait_swap.armour);
     let v = kit.borg.tr(BI_RACID) != 0 || a.resist_acid || w.resist_acid || resistance(st, kit);
     Traits(&mut kit.borg.trait_)[BI_SRACID] = i32::from(v);
@@ -2911,7 +2911,7 @@ pub fn borg_notice_into(st: &mut BorgState, kit: &mut Kit, notice_swap: bool) {
     let v = kit.borg.tr(BI_RPOIS) != 0
         || a.resist_pois
         || w.resist_pois
-        || borg_spell_legal_fail_as(st, &kit.me(), RESIST_POISON, 15); /* Res P */
+        || borg_spell_legal_fail_as(&st.game, &st.magic, &kit.me(), RESIST_POISON, 15); /* Res P */
     Traits(&mut kit.borg.trait_)[BI_SRPOIS] = i32::from(v);
 
     {

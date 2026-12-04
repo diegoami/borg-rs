@@ -1131,10 +1131,10 @@ pub(crate) fn borg_power_equipment_as(st: &BorgState, me: &Me) -> i32 {
 }
 
 /// `borg_power_inventory` reading the Borg's own records from `me` (Track O, O4).
-fn borg_power_inventory_as(st: &BorgState, me: &Me) -> i32 {
+fn borg_power_inventory_as(game: &crate::game_view::LiveGame, item_val: &crate::borg_item_val::ItemValState, magic: &crate::borg_magic::MagicState, me: &Me) -> i32 {
     let tr = |i: u32| me.borg.tr(i);
     let has = |kv: i32| me.borg.has[kv as usize];
-    let iv = &st.item_val;
+    let iv = &item_val;
 
     let mut value: i32 = 0;
     let v = &mut value;
@@ -1594,7 +1594,7 @@ fn borg_power_inventory_as(st: &BorgState, me: &Me) -> i32 {
         *v = addi(*v, 50000);
     }
 
-    let spell_stat = borg_spell_stat(&st.game);
+    let spell_stat = borg_spell_stat(&game);
     if spell_stat >= 0 && !need[spell_stat as usize] {
         *v = addi(*v, 50000);
     }
@@ -1695,13 +1695,13 @@ fn borg_power_inventory_as(st: &BorgState, me: &Me) -> i32 {
         }
 
         // The "hard" books
-        if st.game.class().book(book).dungeon {
+        if game.class().book(book).dungeon {
             // Scan the spells
             for what in 0..9 {
-                let Some(si) = borg_get_spell_entry(st, book, what) else {
+                let Some(si) = borg_get_spell_entry(&game, &magic, book, what) else {
                     break;
                 };
-                let spell = &st.magic.magics[si];
+                let spell = &magic.magics[si];
 
                 // Track minimum level
                 if i32::from(spell.level) > tr(BI_MAXCLEVEL) {
@@ -1723,12 +1723,12 @@ fn borg_power_inventory_as(st: &BorgState, me: &Me) -> i32 {
 
             // Scan the spells
             for what in 0..9 {
-                let Some(si) = borg_get_spell_entry(st, book, what) else {
+                let Some(si) = borg_get_spell_entry(&game, &magic, book, what) else {
                     break;
                 };
 
                 // Track minimum level
-                let level = i32::from(st.magic.magics[si].level);
+                let level = i32::from(magic.magics[si].level);
                 if level < when {
                     when = level;
                 }
@@ -1830,7 +1830,7 @@ pub fn borg_power_as(st: &mut BorgState, me: &Me, home: &mut HomeState) -> i32 {
         value = value.wrapping_add(borg_power_equipment_as(st, me));
 
         // Process the inventory
-        value = value.wrapping_add(borg_power_inventory_as(st, me));
+        value = value.wrapping_add(borg_power_inventory_as(&st.game, &st.item_val, &st.magic, me));
     }
 
     // Add a bonus for deep level prep

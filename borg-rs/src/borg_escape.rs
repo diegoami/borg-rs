@@ -109,30 +109,30 @@ pub fn borg_recall(st: &mut BorgState) -> bool {
                     {
                         // Do reset Depth
                         borg_note(&st.log, "# Resetting recall depth.");
-                        borg_execute(st, Command::Yes);
+                        borg_execute(&st.cmds, Command::Yes);
                     } else if st.borg.tr(BI_CDEPTH) >= 100 && st.borg.tr(BI_KING) == 0 {
                         // Do not reset Depth
                         borg_note(&st.log, "# Not Resetting recall depth.");
-                        borg_execute(st, Command::No);
+                        borg_execute(&st.cmds, Command::No);
                     } else if st.borg.tr(BI_MAXDEPTH) == 99 && st.prepared.numb_live_unique < 5 {
                         // Do reset Depth, cleaning up last uniques to hit
                         // Morgoth.
                         borg_note(&st.log, "# Resetting recall depth.");
-                        borg_execute(st, Command::Yes);
+                        borg_execute(&st.cmds, Command::Yes);
                     } else {
                         // Do reset Depth
                         borg_note(&st.log, "# Resetting recall depth.");
-                        borg_execute(st, Command::Yes);
+                        borg_execute(&st.cmds, Command::Yes);
                     }
                 } else {
                     // reset recall depth in dungeon?
                     // Do not reset Depth
                     borg_note(&st.log, "# Not resetting recall depth.");
-                    borg_execute(st, Command::No);
+                    borg_execute(&st.cmds, Command::No);
                 }
             }
 
-            borg_execute(st, Command::Escape);
+            borg_execute(&st.cmds, Command::Escape);
 
             // Success
             return true;
@@ -198,7 +198,7 @@ pub fn borg_surrounded_notes(st: &BorgState, notes: &mut Notes) -> bool {
         }
 
         // if he cant see me then forget it.
-        if !borg_los(st, c.y, c.x, y9, x9) {
+        if !borg_los(&st.cave, &st.game, c.y, c.x, y9, x9) {
             continue;
         }
 
@@ -300,13 +300,13 @@ pub fn borg_surrounded_notes(st: &BorgState, notes: &mut Notes) -> bool {
 /// This method is used in town to chase the stairs.
 ///
 /// XXX XXX XXX We should attempt to walk "around" buildings.
-pub fn borg_freedom(st: &BorgState, y: i32, x: i32) -> i32 {
+pub fn borg_freedom(borg: &crate::borg::Borg, stairs: &crate::borg_flow_stairs::StairsState, y: i32, x: i32) -> i32 {
     let mut f = 0;
 
     // Chase down stairs in town
-    if st.borg.tr(BI_CDEPTH) == 0 && st.stairs.more.num != 0 {
+    if borg.tr(BI_CDEPTH) == 0 && stairs.more.num != 0 {
         // Love the stairs!
-        let d = double_distance(y, x, st.stairs.more.y[0], st.stairs.more.x[0]);
+        let d = double_distance(y, x, stairs.more.y[0], stairs.more.x[0]);
 
         // Proximity is good
         f += 1000 - d;
@@ -318,9 +318,9 @@ pub fn borg_freedom(st: &BorgState, y: i32, x: i32) -> i32 {
     }
 
     // Chase Up Stairs in dungeon
-    if st.borg.tr(BI_CDEPTH) != 0 && st.stairs.less.num != 0 {
+    if borg.tr(BI_CDEPTH) != 0 && stairs.less.num != 0 {
         // Love the stairs!
-        let d = double_distance(y, x, st.stairs.less.y[0], st.stairs.less.x[0]);
+        let d = double_distance(y, x, stairs.less.y[0], stairs.less.x[0]);
 
         // Proximity is good
         f += 1000 - d;
@@ -390,7 +390,7 @@ fn count_scary(
             }
 
             // Skip walls
-            if !borg_cave_floor_bold(st, y, x) {
+            if !borg_cave_floor_bold(&st.cave, &st.game, y, x) {
                 i += 1;
                 continue;
             }
@@ -480,10 +480,10 @@ pub fn borg_caution_teleport_notes(st: &BorgState, emergency: i32, turns: i32, n
     // otherwise, consider ok
     let n = count_scary(st, 100, turns, |st, x, y| {
         u32::from(st.cave.grid(x, y).feat) == FEAT_NONE
-            && ((detect_wall(st, q_y, q_x)
-                && detect_wall(st, q_y, q_x + 1)
-                && detect_wall(st, q_y + 1, q_x)
-                && detect_wall(st, q_y + 1, q_x + 1))
+            && ((detect_wall(&st.update, q_y, q_x)
+                && detect_wall(&st.update, q_y, q_x + 1)
+                && detect_wall(&st.update, q_y + 1, q_x)
+                && detect_wall(&st.update, q_y + 1, q_x + 1))
                 || borg_timer(&st.borg, st.borg.time.level) > 2000)
     }, rng);
 
@@ -499,8 +499,8 @@ pub fn borg_caution_teleport_notes(st: &BorgState, emergency: i32, turns: i32, n
 }
 
 /// `borg_detect_wall[y][x] == true` (borg-update.c's detection map).
-fn detect_wall(st: &BorgState, y: i32, x: i32) -> bool {
-    st.update.detect(Detect::Wall, y, x)
+fn detect_wall(update: &crate::borg_update::UpdateState, y: i32, x: i32) -> bool {
+    update.detect(Detect::Wall, y, x)
 }
 
 /// If the borg is standing on a stair and is in some danger, just leave
@@ -514,7 +514,7 @@ fn borg_escape_stair(st: &BorgState) -> bool {
     if u32::from(feat) == FEAT_LESS && !st.game.opt(OPT_birth_force_descend) {
         // Take the stairs
         borg_note(&st.log, "# Escaping level via stairs.");
-        borg_execute(st, Command::GoUp);
+        borg_execute(&st.cmds, Command::GoUp);
 
         // Success
         return true;
@@ -524,19 +524,19 @@ fn borg_escape_stair(st: &BorgState) -> bool {
 }
 
 /// Is teleport currently allowed
-pub fn borg_allow_teleport(st: &BorgState) -> bool {
+pub fn borg_allow_teleport(borg: &crate::borg::Borg, game: &crate::game_view::LiveGame) -> bool {
     // No teleporting in arena levels
-    if st.game.arena_level {
+    if game.arena_level {
         return false;
     }
 
     // Check for a no teleport grid
-    if st.game.square(st.borg.c.x, st.borg.c.y).no_teleport {
+    if game.square(borg.c.x, borg.c.y).no_teleport {
         return false;
     }
 
     // Check for a no teleport curse
-    if st.borg.tr(BI_CRSNOTEL) != 0 {
+    if borg.tr(BI_CRSNOTEL) != 0 {
         return false;
     }
 
@@ -613,7 +613,7 @@ pub fn borg_dimension_door(st: &mut BorgState, allow_fail: i32) -> bool {
         borg_spell(st, DIMENSION_DOOR);
 
         // pick target
-        borg_execute(st, Command::UseTarget);
+        borg_execute(&st.cmds, Command::UseTarget);
         return true;
     }
     false
@@ -751,7 +751,7 @@ pub fn borg_escape(st: &mut BorgState, b_q: i32, rng: &mut dyn crate::rng::Draw)
         let tmp_allow_fail = 15;
 
         if borg_escape_stair(st)
-            || (borg_allow_teleport(st)
+            || (borg_allow_teleport(&st.borg, &st.game)
                 && (borg_dimension_door(st, tmp_allow_fail - 10)
                     || borg_spell_fail(st, TELEPORT_SELF, tmp_allow_fail - 10)
                     || borg_spell_fail(st, PORTAL, tmp_allow_fail - 10)
@@ -791,7 +791,7 @@ pub fn borg_escape(st: &mut BorgState, b_q: i32, rng: &mut dyn crate::rng::Draw)
         if st.borg.tr(BI_CDEPTH) != 0
             && st.borg.tr(BI_CLEVEL) < 10
             && st.borg.tr(BI_CURHP) < st.borg.tr(BI_MAXHP) / 10
-            && borg_allow_teleport(st)
+            && borg_allow_teleport(&st.borg, &st.game)
             && (borg_dimension_door(st, 90)
                 || borg_spell(st, TELEPORT_SELF)
                 || borg_spell(st, PORTAL))
@@ -854,7 +854,7 @@ pub fn borg_escape(st: &mut BorgState, b_q: i32, rng: &mut dyn crate::rng::Draw)
     {
         // Try teleportation
         if borg_escape_stair(st)
-            || (borg_allow_teleport(st)
+            || (borg_allow_teleport(&st.borg, &st.game)
                 && (borg_dimension_door(st, allow_fail - 10)
                     || borg_spell_fail(st, TELEPORT_SELF, allow_fail - 10)
                     || borg_spell_fail(st, PORTAL, allow_fail - 10)
@@ -919,7 +919,7 @@ pub fn borg_escape(st: &mut BorgState, b_q: i32, rng: &mut dyn crate::rng::Draw)
         }
 
         // Teleport via spell
-        if borg_allow_teleport(st)
+        if borg_allow_teleport(&st.borg, &st.game)
             && (borg_dimension_door(st, allow_fail)
                 || borg_spell_fail(st, TELEPORT_SELF, allow_fail)
                 || borg_spell_fail(st, PORTAL, allow_fail)
@@ -1019,7 +1019,7 @@ pub fn borg_escape(st: &mut BorgState, b_q: i32, rng: &mut dyn crate::rng::Draw)
         }
 
         // Teleport via spell
-        if borg_allow_teleport(st)
+        if borg_allow_teleport(&st.borg, &st.game)
             && (borg_dimension_door(st, allow_fail)
                 || borg_spell_fail(st, TELEPORT_SELF, allow_fail)
                 || borg_spell_fail(st, PORTAL, allow_fail)
@@ -1100,7 +1100,7 @@ pub fn borg_escape(st: &mut BorgState, b_q: i32, rng: &mut dyn crate::rng::Draw)
         }
 
         // Teleport via spell
-        if borg_allow_teleport(st)
+        if borg_allow_teleport(&st.borg, &st.game)
             && (borg_dimension_door(st, allow_fail)
                 || borg_spell_fail(st, TELEPORT_SELF, allow_fail)
                 || borg_spell_fail(st, PORTAL, allow_fail)
@@ -1179,7 +1179,7 @@ pub fn borg_escape(st: &mut BorgState, b_q: i32, rng: &mut dyn crate::rng::Draw)
         }
 
         // Teleport via spell
-        if borg_allow_teleport(st)
+        if borg_allow_teleport(&st.borg, &st.game)
             && (borg_dimension_door(st, allow_fail)
                 || borg_spell_fail(st, TELEPORT_SELF, allow_fail)
                 || borg_spell_fail(st, PORTAL, allow_fail)
@@ -1236,7 +1236,7 @@ pub fn borg_escape(st: &mut BorgState, b_q: i32, rng: &mut dyn crate::rng::Draw)
         }
 
         // Teleport via spell
-        if borg_allow_teleport(st)
+        if borg_allow_teleport(&st.borg, &st.game)
             && (borg_dimension_door(st, allow_fail)
                 || borg_spell_fail(st, TELEPORT_SELF, allow_fail)
                 || borg_spell_fail(st, PORTAL, allow_fail)

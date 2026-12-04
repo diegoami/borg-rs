@@ -142,7 +142,7 @@ fn collect_light(st: &mut BorgState, cy: i32, cx: i32, light: i32) {
         for x in (cx - radius).max(0)..=(cx + radius).min(AUTO_MAX_X - 1) {
             if (x == cx && y == cy)
                 || crate::knowledge::distance(st.borg.c, loc { x, y }) > radius
-                || !borg_los(st, cy, cx, y, x)
+                || !borg_los(&st.cave, &st.game, cy, cx, y, x)
             {
                 continue;
             }
@@ -176,28 +176,28 @@ fn collect_light(st: &mut BorgState, cy: i32, cx: i32, light: i32) {
     /* Radius 2 -- lantern radius */
     if light >= 2 && cy + 2 < AUTO_MAX_Y && cy - 2 > 0 && cx + 2 < AUTO_MAX_X && cx - 2 > 0 {
         /* South of the player */
-        if borg_cave_floor_bold(st, cy + 2, cx) {
+        if borg_cave_floor_bold(&st.cave, &st.game, cy + 2, cx) {
             borg_cave_light_hack(st, cy + 2, cx);
             borg_cave_light_hack(st, cy + 2, cx + 2);
             borg_cave_light_hack(st, cy + 2, cx - 2);
         }
 
         /* North of the player */
-        if borg_cave_floor_bold(st, cy - 2, cx) {
+        if borg_cave_floor_bold(&st.cave, &st.game, cy - 2, cx) {
             borg_cave_light_hack(st, cy - 2, cx);
             borg_cave_light_hack(st, cy - 2, cx + 2);
             borg_cave_light_hack(st, cy - 2, cx - 2);
         }
 
         /* East of the player */
-        if borg_cave_floor_bold(st, cy, cx + 2) {
+        if borg_cave_floor_bold(&st.cave, &st.game, cy, cx + 2) {
             borg_cave_light_hack(st, cy, cx + 2);
             borg_cave_light_hack(st, cy + 1, cx + 2);
             borg_cave_light_hack(st, cy - 1, cx + 2);
         }
 
         /* West of the player */
-        if borg_cave_floor_bold(st, cy, cx - 2) {
+        if borg_cave_floor_bold(&st.cave, &st.game, cy, cx - 2) {
             borg_cave_light_hack(st, cy, cx - 2);
             /* C bug (kept): should be y+1 / y-1 like "East"; see c-bugs.md */
             borg_cave_light_hack(st, cy + 2, cx - 2);
@@ -212,22 +212,22 @@ fn collect_light(st: &mut BorgState, cy: i32, cx: i32, light: i32) {
         let p = light.min(5);
 
         /* South-East of the player */
-        if borg_cave_floor_bold(st, cy + 3, cx + 3) {
+        if borg_cave_floor_bold(&st.cave, &st.game, cy + 3, cx + 3) {
             borg_cave_light_hack(st, cy + 3, cx + 3);
         }
 
         /* South-West of the player */
-        if borg_cave_floor_bold(st, cy + 3, cx - 3) {
+        if borg_cave_floor_bold(&st.cave, &st.game, cy + 3, cx - 3) {
             borg_cave_light_hack(st, cy + 3, cx - 3);
         }
 
         /* North-East of the player */
-        if borg_cave_floor_bold(st, cy - 3, cx + 3) {
+        if borg_cave_floor_bold(&st.cave, &st.game, cy - 3, cx + 3) {
             borg_cave_light_hack(st, cy - 3, cx + 3);
         }
 
         /* North-West of the player */
-        if borg_cave_floor_bold(st, cy - 3, cx - 3) {
+        if borg_cave_floor_bold(&st.cave, &st.game, cy - 3, cx - 3) {
             borg_cave_light_hack(st, cy - 3, cx - 3);
         }
 

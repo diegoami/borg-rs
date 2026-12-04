@@ -628,7 +628,7 @@ fn borg_cmd_grid_feature(st: &mut BorgState) {
             }
 
             // Color
-            if borg_cave_floor_bold(st, y, x) {
+            if borg_cave_floor_bold(&st.cave, &st.game, y, x) {
                 a = COLOUR_YELLOW;
             }
 
@@ -1006,7 +1006,7 @@ fn borg_cmd_grid_line_of_sight(st: &mut BorgState) {
     while y < st.core.w_y + screen_hgt(&st.game) {
         let mut x = st.core.w_x;
         while x < st.core.w_x + screen_wid(&st.game) {
-            if borg_los(st, st.borg.c.y, st.borg.c.x, y, x) {
+            if borg_los(&st.cave, &st.game, st.borg.c.y, st.borg.c.x, y, x) {
                 engine::print_rel(b'*', COLOUR_RED, y, x);
             }
             x += 1;
@@ -1023,7 +1023,7 @@ fn borg_cmd_grid_line_of_sight(st: &mut BorgState) {
     while y < st.core.w_y + screen_hgt(&st.game) {
         let mut x = st.core.w_x;
         while x < st.core.w_x + screen_wid(&st.game) {
-            if st.game.in_bounds(x, y) && borg_projectable_dark(st, st.borg.c.y, st.borg.c.x, y, x) {
+            if st.game.in_bounds(x, y) && borg_projectable_dark(&st.cave, st.borg.c.y, st.borg.c.x, y, x) {
                 engine::print_rel(b'*', COLOUR_YELLOW, y, x);
             }
             x += 1;
@@ -1038,7 +1038,7 @@ fn borg_cmd_grid_line_of_sight(st: &mut BorgState) {
     while y < st.core.w_y + screen_hgt(&st.game) {
         let mut x = st.core.w_x;
         while x < st.core.w_x + screen_wid(&st.game) {
-            if borg_los(st, st.borg.c.y, st.borg.c.x, y, x) {
+            if borg_los(&st.cave, &st.game, st.borg.c.y, st.borg.c.x, y, x) {
                 engine::print_rel(b'*', COLOUR_GREEN, y, x);
             }
             x += 1;
@@ -1142,10 +1142,10 @@ fn borg_cmd_stats(st: &mut BorgState) {
 
 /// `"Swap <what>:  %s, value= %d"` or `"Swap <what>:  NONE"` for the
 /// swap in slot `swap - 1` (0 = none).
-fn swap_text(st: &BorgState, what: &str, swap: i32, value: i32) -> Vec<u8> {
+fn swap_text(items: &crate::borg_item::ItemState, what: &str, swap: i32, value: i32) -> Vec<u8> {
     let mut text = format!("Swap {what}:  ").into_bytes();
     if swap != 0 {
-        text.extend_from_slice(&c_chars(&st.items.items[(swap - 1) as usize].desc));
+        text.extend_from_slice(&c_chars(&items.items[(swap - 1) as usize].desc));
         text.extend_from_slice(format!(", value= {value}").as_bytes());
     } else {
         text.extend_from_slice(b"NONE");
@@ -1172,11 +1172,11 @@ fn borg_cmd_swaps(st: &mut BorgState) {
 
     // note the swap items
     let (swap, value) = (st.trait_swap.weapon_swap, st.trait_swap.weapon_swap_value);
-    let text = swap_text(st, "Weapon", swap, value);
+    let text = swap_text(&st.items, "Weapon", swap, value);
     msg(st, text);
 
     let (swap, value) = (st.trait_swap.armour_swap, st.trait_swap.armour_swap_value);
-    let text = swap_text(st, "Armour", swap, value);
+    let text = swap_text(&st.items, "Armour", swap, value);
     msg(st, text);
 }
 

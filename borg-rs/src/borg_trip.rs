@@ -103,7 +103,7 @@ fn id_spell(st: &BorgState) -> bool {
 /// time shop stock. Prices are public shop quotes. The cache is explicitly
 /// a last-visit opportunity, not a promise stock remains unchanged.
 pub fn observe_town(st: &mut BorgState) {
-    if (!acting(st) && record_file().is_none()) || st.borg.tr(BI_CDEPTH) != 0 { return; }
+    if (!acting(&st.core) && record_file().is_none()) || st.borg.tr(BI_CDEPTH) != 0 { return; }
     use crate::headers::list_tvals_h::TV_SCROLL;
     let stores = st.cfg(crate::borg_headers::borg_h::BORG_TOWN_NO_STORES) == 0;
     let mut id_price = None;
@@ -228,8 +228,8 @@ pub fn config_error(cfg: &[i32]) -> Option<&'static str> {
 }
 
 /// Is the policy acting (`borg_trip_policy = 1`)?
-pub fn acting(st: &BorgState) -> bool {
-    !st.core.cfg.is_empty() && st.cfg(BORG_TRIP_POLICY) == 1
+pub fn acting(core: &crate::borg::CoreState) -> bool {
+    !core.cfg.is_empty() && core.cfg(BORG_TRIP_POLICY) == 1
 }
 
 /// What the decision reads: what the player knows, nothing hidden.
@@ -683,7 +683,7 @@ pub fn record_line(turn: i32, game_turn: i32, i: &TripInputs, p: &TripParams, d:
 /// set. With the policy off and no record, it reads nothing at all, so the
 /// default play is today's play.
 pub fn consult(st: &mut BorgState, sellable: i32) -> Option<Decision> {
-    let act = acting(st);
+    let act = acting(&st.core);
     let file = record_file();
     if !act && file.is_none() {
         return None;
@@ -817,7 +817,7 @@ mod tests {
         assert_eq!(p, TripParams { policy: 0, depth_margin: 0, pack_slack: 2, unknown_stacks: 4, return_gold: 0 });
         let mut st = BorgState::default();
         st.core.cfg = cfg;
-        assert!(!acting(&st));
+        assert!(!acting(&st.core));
     }
 
     #[test]

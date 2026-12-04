@@ -56,11 +56,11 @@ pub fn borg_wield_slot(item: &borg_item) -> i32 {
 /// (`borg_slot`). Prefers the smallest pile; the "largest pval" test is
 /// dead code in C (see docs/c-bugs.md) and kept.
 pub fn borg_slot(st: &BorgState, tval: i32, sval: i32) -> i32 {
-    borg_slot_as(st, &Me::of(st), tval, sval)
+    borg_slot_as( &Me::of(st), tval, sval)
 }
 
 /// `borg_slot` reading the Borg's own records from `me` (Track O, O4).
-pub fn borg_slot_as(_st: &BorgState, me: &Me, tval: i32, sval: i32) -> i32 {
+pub fn borg_slot_as( me: &Me, tval: i32, sval: i32) -> i32 {
     let mut n: i32 = -1;
     let items = &me.items;
 
@@ -205,11 +205,11 @@ pub fn borg_inventory(st: &mut BorgState) {
 /// The first empty pack slot after the last used one, or -1
 /// (`borg_first_empty_inventory_slot`). An empty pack gives slot 0.
 pub fn borg_first_empty_inventory_slot(st: &BorgState) -> i32 {
-    borg_first_empty_inventory_slot_as(st, &Me::of(st))
+    borg_first_empty_inventory_slot_as( &Me::of(st))
 }
 
 /// `borg_first_empty_inventory_slot` reading the Borg's own records from `me` (Track O, O4).
-pub fn borg_first_empty_inventory_slot_as(_st: &BorgState, me: &Me) -> i32 {
+pub fn borg_first_empty_inventory_slot_as( me: &Me) -> i32 {
     /* PACK_SLOTS */
     let pack_slots = i32::from(crate::knowledge::z_info().pack_size) - me.borg.tr(BI_QUIVER_SLOTS);
 
@@ -230,12 +230,12 @@ pub fn borg_first_empty_inventory_slot_as(_st: &BorgState, me: &Me) -> i32 {
 /// Is it worth using ID on an item (`borg_item_worth_id`)? Also a general
 /// test for whether an unidentified item is worth keeping.
 pub fn borg_item_worth_id(st: &BorgState, item: &borg_item) -> bool {
-    borg_item_worth_id_as(st, &Me::of(st), item)
+    borg_item_worth_id_as(&st.store, &Me::of(st), item)
 }
 
 /// `borg_item_worth_id` reading the Borg's own records from `me` (Track O, O4).
-pub fn borg_item_worth_id_as(st: &BorgState, me: &Me, item: &borg_item) -> bool {
-    if !crate::borg_item_id::borg_item_note_needs_id_as(st, me, item) {
+pub fn borg_item_worth_id_as(store: &crate::borg_store::StoreState, me: &Me, item: &borg_item) -> bool {
+    if !crate::borg_item_id::borg_item_note_needs_id_as(&store, me, item) {
         return false;
     }
 

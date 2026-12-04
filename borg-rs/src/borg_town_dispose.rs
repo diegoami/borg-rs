@@ -31,6 +31,7 @@
 //! game's default) a sale pays nothing; it still frees the slot.
 
 use crate::borg_town_usefulness::{usefulness, value, Need, Trip, Weights};
+#[cfg(test)]
 use crate::state::BorgState;
 
 /// Where a stack is.
@@ -107,14 +108,14 @@ pub struct Freed {
 /// for a counted need (light, food, escape) the stack's copies are added
 /// back to the deficit; for a condition need (bleeding, poison) the stack
 /// is worth the whole need while the condition has no other cure.
-pub fn keep_value(item: &KitItem, st: &BorgState, trip: &Trip, weights: &Weights) -> i64 {
+pub fn keep_value(item: &KitItem, borg: &crate::borg::Borg, items: &crate::borg_item::ItemState, trip: &Trip, weights: &Weights) -> i64 {
     let need = usize::try_from(item.need).ok().and_then(|i| Need::ALL.get(i)).copied();
     let need_value = match need {
         Some(n @ (Need::Light | Need::Food | Need::Escape | Need::Healing | Need::Trip)) => {
             // The curve's value with the copies against without them: a
             // carried stack is worth what losing it costs, a Home stack what
             // having it adds; copies past the target are worth nothing.
-            let (carried, target) = crate::borg_town_usefulness::counted(n, &st.borg, &st.items, trip).unwrap_or((0, 0));
+            let (carried, target) = crate::borg_town_usefulness::counted(n, &borg, &items, trip).unwrap_or((0, 0));
             let u = |x: i64| value(weights.get(n), 1, target, x.max(0));
             let copies = item.reduction * i64::from(item.qty);
             let mut v = match item.place {
@@ -125,8 +126,8 @@ pub fn keep_value(item: &KitItem, st: &BorgState, trip: &Trip, weights: &Weights
             // carried keeps the whole need.
             if n == Need::Healing && item.place == Place::Pack {
                 use crate::borg_headers::borg_trait_h::BI_ISCUT;
-                let others = crate::borg_town_usefulness::wound_cures(st, trip) - i32::try_from(copies).unwrap_or(i32::MAX);
-                if st.borg.tr(BI_ISCUT) != 0 && others < 1 {
+                let others = crate::borg_town_usefulness::wound_cures(&borg, trip) - i32::try_from(copies).unwrap_or(i32::MAX);
+                if borg.tr(BI_ISCUT) != 0 && others < 1 {
                     v = v.max(weights.get(n));
                 }
             }
@@ -138,7 +139,7 @@ pub fn keep_value(item: &KitItem, st: &BorgState, trip: &Trip, weights: &Weights
         Some(n @ Need::Poison) => {
             use crate::borg_headers::borg_trait_h::BI_ISPOISONED;
             use crate::borg_town_usefulness::poison_cures;
-            let (on, cures) = (st.borg.tr(BI_ISPOISONED) != 0, poison_cures(st, trip));
+            let (on, cures) = (borg.tr(BI_ISPOISONED) != 0, poison_cures(&borg, trip));
             let own = if item.place == Place::Pack { item.qty } else { 0 };
             if on && cures - own < 1 {
                 weights.get(n)
@@ -148,7 +149,7 @@ pub fn keep_value(item: &KitItem, st: &BorgState, trip: &Trip, weights: &Weights
         }
         _ => 0,
     };
-    let power_value = if item.power > 0 { usefulness(Need::Power, item.power, 1, st, trip, weights) } else { 0 };
+    let power_value = if item.power > 0 { usefulness(Need::Power, item.power, 1, &borg, &items, trip, weights) } else { 0 };
     need_value + power_value
 }
 
@@ -157,14 +158,14 @@ pub fn keep_value(item: &KitItem, st: &BorgState, trip: &Trip, weights: &Weights
 /// the carry allowance less the carried weight (negative: over it).
 pub fn dispose(
     kit: &[KitItem],
-    st: &BorgState,
+    borg: &crate::borg::Borg, items: &crate::borg_item::ItemState,
     trip: &Trip,
     weights: &Weights,
     pack_free: i32,
     home_free: i32,
     weight_room: i64,
 ) -> (Vec<Disposition>, Freed) {
-    let values: Vec<i64> = kit.iter().map(|it| keep_value(it, st, trip, weights)).collect();
+    let values: Vec<i64> = kit.iter().map(|it| keep_value(it, &borg, &items, trip, weights)).collect();
     let mut out = vec![Disposition::Keep; kit.len()];
     let mut freed = Freed::default();
 
@@ -296,7 +297,7 @@ mod tests {
     fn run(kit: &[KitItem], st: &BorgState, pack_free: i32, home_free: i32, room: i64) -> (Vec<Disposition>, Freed) {
         let trip = Trip::of(st);
         let w = Weights::of(&st.core.cfg);
-        dispose(kit, st, &trip, &w, pack_free, home_free, room)
+        dispose(kit, &st.borg, &st.items, &trip, &w, pack_free, home_free, room)
     }
 
     /// The rations the food need wants are kept; a stack serving nothing

@@ -730,10 +730,10 @@ pub fn step(input: &StepInput) -> StepOutput {
         }
     }
     let (dispositions, freed) = if input.utility {
-        crate::borg_town_utility::dispositions(input, &mut utility, &st)
+        crate::borg_town_utility::dispositions(input, &mut utility, &st.borg)
     } else { dispose(
         input.kit,
-        &st,
+        &st.borg, &st.items,
         &trip,
         &weights,
         input.limits.pack_slots,
@@ -817,13 +817,13 @@ pub fn step(input: &StepInput) -> StepOutput {
             tryon.get(&(c.shop, c.slot)).map(|t| {
                 (t.eq_slot, if input.utility { utility.power(t.value)
                     + utility.capability.as_ref().map_or(0, |m| m.ware(c.shop, c.slot, 1))
-                    + learn(c, 1) } else { usefulness(Need::Power, t.value, 1, &st, &trip, &weights) + learn(c, 1) })
+                    + learn(c, 1) } else { usefulness(Need::Power, t.value, 1, &st.borg, &st.items, &trip, &weights) + learn(c, 1) })
             })
         },
         |c, n| {
             let need = if let Some(model) = &utility.capability { model.ware(c.shop, c.slot, n) } else if input.utility { crate::borg_town_utility::purchase_value(&utility, facts.get(&(c.shop, c.slot)), n) } else { match facts.get(&(c.shop, c.slot)) {
                 Some(f) if f.need >= 0 => {
-                    usefulness(Need::ALL[f.need as usize], f.reduction, i64::from(n), &st, &trip, &weights)
+                    usefulness(Need::ALL[f.need as usize], f.reduction, i64::from(n), &st.borg, &st.items, &trip, &weights)
                 }
                 _ => 0,
             } };

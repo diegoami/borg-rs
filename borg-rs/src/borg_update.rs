@@ -621,7 +621,7 @@ fn borg_fear_grid(st: &mut BorgState, y: i32, x: i32, mut k: i32) {
             let (fy, fx) = (idx(y + y1), idx(x + x1));
 
             // Very Weak Fear at this range
-            if borg_los(st, kill.y, kill.x, y + y1, x + x1) {
+            if borg_los(&st.cave, &st.game, kill.y, kill.x, y + y1, x + x1) {
                 add_fear(&mut st.danger.fear_monsters[fy][fx], k / 8);
             }
 
@@ -631,7 +631,7 @@ fn borg_fear_grid(st: &mut BorgState, y: i32, x: i32, mut k: i32) {
             }
 
             // Weak Fear at this range
-            if borg_los(st, kill.y, kill.x, y + y1, x + x1) {
+            if borg_los(&st.cave, &st.game, kill.y, kill.x, y + y1, x + x1) {
                 add_fear(&mut st.danger.fear_monsters[fy][fx], k / 5);
             }
 
@@ -641,7 +641,7 @@ fn borg_fear_grid(st: &mut BorgState, y: i32, x: i32, mut k: i32) {
             }
 
             // Fear at this range
-            if borg_los(st, kill.y, kill.x, y + y1, x + x1) {
+            if borg_los(&st.cave, &st.game, kill.y, kill.x, y + y1, x + x1) {
                 add_fear(&mut st.danger.fear_monsters[fy][fx], k / 3);
             }
 
@@ -651,7 +651,7 @@ fn borg_fear_grid(st: &mut BorgState, y: i32, x: i32, mut k: i32) {
             }
 
             // Mild Fear at this range
-            if borg_los(st, kill.y, kill.x, y + y1, x + x1) {
+            if borg_los(&st.cave, &st.game, kill.y, kill.x, y + y1, x + x1) {
                 add_fear(&mut st.danger.fear_monsters[fy][fx], k / 2);
             }
 
@@ -661,7 +661,7 @@ fn borg_fear_grid(st: &mut BorgState, y: i32, x: i32, mut k: i32) {
             }
 
             // Full fear close to this monster
-            if borg_los(st, kill.y, kill.x, y + y1, x + x1) {
+            if borg_los(&st.cave, &st.game, kill.y, kill.x, y + y1, x + x1) {
                 add_fear(&mut st.danger.fear_monsters[fy][fx], k);
             }
         }
@@ -1397,7 +1397,7 @@ pub fn borg_update(st: &mut BorgState, rng: &mut dyn crate::rng::Draw) {
         if j <= 7 && feat <= FEAT_MORE {
             floor_grid += 1;
         }
-        if j >= 8 && feat <= FEAT_MORE && borg_los(st, st.borg.c.y, st.borg.c.x, y, x) {
+        if j >= 8 && feat <= FEAT_MORE && borg_los(&st.cave, &st.game, st.borg.c.y, st.borg.c.x, y, x) {
             floor_grid += 1;
         }
     }

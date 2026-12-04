@@ -245,7 +245,7 @@ pub fn borg_happy_grid_bold(st: &BorgState, y: i32, x: i32) -> bool {
         return false;
     }
 
-    let fl = |dy: i32, dx: i32| borg_cave_floor_bold(st, y + dy, x + dx);
+    let fl = |dy: i32, dx: i32| borg_cave_floor_bold(&st.cave, &st.game, y + dy, x + dx);
 
     /* Case 1a: north-south corridor */
     if fl(-1, 0)
@@ -854,7 +854,7 @@ pub fn borg_flow_shop_entry(st: &mut BorgState, i: i32, rng: &mut dyn crate::rng
         borg_note(&st.log, "# Re-entering a shop");
 
         /* Enter the store */
-        borg_execute(st, Command::StayInPlace);
+        borg_execute(&st.cmds, Command::StayInPlace);
 
         /* Success */
         return true;
@@ -1035,7 +1035,7 @@ pub fn borg_twitchy(st: &mut BorgState, rng: &mut dyn crate::rng::Draw) -> bool 
     borg_note(&st.log, "# Twitchy!");
 
     /* try to phase out of it */
-    if borg_allow_teleport(st)
+    if borg_allow_teleport(&st.borg, &st.game)
         && borg_safe_to_phase(st, 15, 2, rng)
         && (borg_spell_fail(st, PHASE_DOOR, 40)
             || borg_spell_fail(st, PORTAL, 40)
@@ -1127,7 +1127,7 @@ pub fn borg_twitchy(st: &mut BorgState, rng: &mut dyn crate::rng::Draw) -> bool 
         }
         if all_walls {
             /* Rest until done */
-            borg_execute(st, Command::RestTurns(100));
+            borg_execute(&st.cmds, Command::RestTurns(100));
             /* We did something */
             return true;
         }
@@ -1141,7 +1141,7 @@ pub fn borg_twitchy(st: &mut BorgState, rng: &mut dyn crate::rng::Draw) -> bool 
     let alter = afraid(st);
 
     /* Send direction */
-    borg_execute(st, if alter { Command::Alter(dir) } else { Command::Move(dir) });
+    borg_execute(&st.cmds, if alter { Command::Alter(dir) } else { Command::Move(dir) });
 
     /* We did something */
     true
@@ -1192,14 +1192,14 @@ pub fn borg_extract_dir(y1: i32, x1: i32, y2: i32, x2: i32) -> i32 {
 /// If no "obvious" path is available, we use "borg_extract_dir()".
 ///
 /// We return "5" if no motion is needed.
-pub fn borg_goto_dir(st: &BorgState, y1: i32, x1: i32, y2: i32, x2: i32) -> i32 {
+pub fn borg_goto_dir(cave: &crate::borg_cave::CaveState, game: &crate::game_view::LiveGame, y1: i32, x1: i32, y2: i32, x2: i32) -> i32 {
     let ay = if y2 > y1 { y2 - y1 } else { y1 - y2 };
     let ax = if x2 > x1 { x2 - x1 } else { x1 - x2 };
 
     /* Is the grid one step in direction d a floor? */
     let open = |d: i32| {
         borg_cave_floor_bold(
-            st,
+            &cave, &game,
             y1 + i32::from(crate::knowledge::ddy(d as usize)),
             x1 + i32::from(crate::knowledge::ddx(d as usize)),
         )
@@ -1443,7 +1443,7 @@ pub fn borg_check_rest(st: &BorgState, y: i32, x: i32) -> bool {
         }
 
         /* should check LOS... monster to me concerned for Ranged Attacks */
-        if borg_los(st, y9, x9, y, x) && kill.ranged_attack != 0 {
+        if borg_los(&st.cave, &st.game, y9, x9, y, x) && kill.ranged_attack != 0 {
             return false;
         }
 

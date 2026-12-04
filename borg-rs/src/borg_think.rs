@@ -121,17 +121,17 @@ pub fn borg_oops(st: &mut BorgState, what: &str) {
 }
 
 /// Attempt to save the game (`borg_save_game`). Always true.
-fn borg_save_game(st: &BorgState) -> bool {
+fn borg_save_game(cmds: &crate::borg_execute::CommandLog) -> bool {
     /* Cancel everything */
-    borg_execute(st, Command::Escape);
-    borg_execute(st, Command::Escape);
+    borg_execute(&cmds, Command::Escape);
+    borg_execute(&cmds, Command::Escape);
 
     /* Save the game */
-    borg_execute(st, Command::SaveGame);
+    borg_execute(&cmds, Command::SaveGame);
 
     /* Cancel everything */
-    borg_execute(st, Command::Escape);
-    borg_execute(st, Command::Escape);
+    borg_execute(&cmds, Command::Escape);
+    borg_execute(&cmds, Command::Escape);
 
     /* Success */
     true
@@ -141,7 +141,7 @@ fn borg_save_game(st: &BorgState) -> bool {
 /// (`borg_check_save`).
 fn borg_check_save(st: &mut BorgState) -> bool {
     /* save now */
-    if st.borg.status.save && borg_save_game(st) {
+    if st.borg.status.save && borg_save_game(&st.cmds) {
         /* Log */
         borg_note(&st.log, "# Auto Save!");
 
@@ -186,7 +186,7 @@ fn borg_check_save(st: &mut BorgState) -> bool {
     if st.think.just_saved {
         let sv: &[u8; SAVEFILE_LEN] = st.think.sv_savefile[..].try_into().expect("svSavefile size");
         engine::set_savefile(sv);
-        borg_save_game(st);
+        borg_save_game(&st.cmds);
         st.think.just_saved = false;
         return true;
     }
@@ -243,7 +243,7 @@ fn think_find_items(st: &mut BorgState) -> bool {
 fn think_log_acquisitions(st: &BorgState) -> bool {
     /* The session object log: what appeared in the pack since the last
      * look. */
-    crate::borg_object_log::log_acquisitions(st);
+    crate::borg_object_log::log_acquisitions(&st.borg, &st.items);
     false
 }
 
@@ -278,7 +278,7 @@ fn think_revert_shape(st: &BorgState) -> bool {
     if st.game.shapechanged() {
         /* it looks like throw is a good command that checks */
         /* your form without a prerequisite check */
-        borg_execute(st, Command::RevertShape);
+        borg_execute(&st.cmds, Command::RevertShape);
         return true;
     }
     false

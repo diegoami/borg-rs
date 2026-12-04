@@ -112,12 +112,12 @@ pub fn selected_for_as(core: &crate::borg::CoreState, me: &Me) -> BuyingStrategy
 /// A radius-1 light (`BI_LIGHT == 1`) counts as urgent: the existing
 /// spare-torch top-up keeps priority over reserve buying.
 pub fn reserve410_unmet(st: &BorgState) -> bool {
-    reserve410_unmet_as(st, &Me::of(st))
+    reserve410_unmet_as(&st.core, &Me::of(st))
 }
 
 /// `reserve410_unmet` reading the Borg's own records from `me` (Track O, O4).
-pub fn reserve410_unmet_as(st: &BorgState, me: &Me) -> bool {
-    if selected_for_as(&st.core, me) != BuyingStrategy::Reserve410
+pub fn reserve410_unmet_as(core: &crate::borg::CoreState, me: &Me) -> bool {
+    if selected_for_as(&core, me) != BuyingStrategy::Reserve410
         || me.borg.tr(BI_MAXCLEVEL) > RESERVE410_MAXCLEVEL
         || me.borg.tr(BI_FOOD) == 0
         || me.borg.tr(BI_LIGHT) <= 1
@@ -134,13 +134,13 @@ pub fn reserve410_unmet_as(st: &BorgState, me: &Me) -> bool {
 /// keep the existing immediate paths; later levels use the old valuation. A
 /// radius-1 light (`BI_LIGHT == 1`) is urgent too: the spare-torch top-up must
 /// not lose its money to a learning purchase.
-pub fn buy_identify_enabled(st: &BorgState) -> bool {
-    st.cfg(BORG_BUY_IDENTIFY) != 0
-        && st.borg.tr(BI_MAXCLEVEL) <= IDENTIFY_MAXCLEVEL
-        && st.borg.tr(BI_FOOD) != 0
-        && st.borg.tr(BI_LIGHT) > 1
-        && st.borg.tr(BI_ISCUT) == 0
-        && st.borg.tr(BI_ISPOISONED) == 0
+pub fn buy_identify_enabled(borg: &crate::borg::Borg, core: &crate::borg::CoreState) -> bool {
+    core.cfg(BORG_BUY_IDENTIFY) != 0
+        && borg.tr(BI_MAXCLEVEL) <= IDENTIFY_MAXCLEVEL
+        && borg.tr(BI_FOOD) != 0
+        && borg.tr(BI_LIGHT) > 1
+        && borg.tr(BI_ISCUT) == 0
+        && borg.tr(BI_ISPOISONED) == 0
 }
 
 /// The deliberately small #27 learning list. Phase Door and Recall are not
@@ -167,8 +167,8 @@ pub fn is_learning_candidate_kind(item_val: &crate::borg_item_val::ItemValState,
 /// A learning-list kind the player has not already learned. Shop analysis
 /// records the real kind index; the engine changes `kind->aware` after the
 /// purchase, which makes the next copy ineligible.
-pub fn is_learning_candidate(st: &BorgState, item: &borg_item) -> bool {
-    is_learning_candidate_kind(&st.item_val, item, st.game.kind_aware(item.kind as usize))
+pub fn is_learning_candidate(game: &crate::game_view::LiveGame, item_val: &crate::borg_item_val::ItemValState, item: &borg_item) -> bool {
+    is_learning_candidate_kind(&item_val, item, game.kind_aware(item.kind as usize))
 }
 
 /// An item counted toward, and therefore retained for, the #410 reserve.
@@ -183,8 +183,8 @@ pub fn is_reserve410_item(item_val: &crate::borg_item_val::ItemValState, item: &
 }
 
 /// `retain_reserve410_item` reading the Borg's own records from `me` (Track O, O4).
-pub fn retain_reserve410_item_as(st: &BorgState, me: &Me, item: &borg_item) -> bool {
-    item.iqty != 0 && reserve410_unmet_as(st, me) && is_reserve410_item(&st.item_val, item)
+pub fn retain_reserve410_item_as(core: &crate::borg::CoreState, item_val: &crate::borg_item_val::ItemValState, me: &Me, item: &borg_item) -> bool {
+    item.iqty != 0 && reserve410_unmet_as(&core, me) && is_reserve410_item(&item_val, item)
 }
 
 #[cfg(test)]
@@ -310,22 +310,22 @@ mod tests {
     #[test]
     fn identify_gate_is_opt_in_early_and_nonurgent() {
         let mut st = state(0);
-        assert!(!buy_identify_enabled(&st));
+        assert!(!buy_identify_enabled(&st.borg, &st.core));
         st.core.cfg[BORG_BUY_IDENTIFY as usize] = 1;
-        assert!(buy_identify_enabled(&st));
+        assert!(buy_identify_enabled(&st.borg, &st.core));
         st.borg.trait_[BI_MAXCLEVEL as usize] = IDENTIFY_MAXCLEVEL + 1;
-        assert!(!buy_identify_enabled(&st));
+        assert!(!buy_identify_enabled(&st.borg, &st.core));
         st.borg.trait_[BI_MAXCLEVEL as usize] = 1;
         // Light at radius 1 or below keeps the spare-torch top-up first.
         for light in [0, 1] {
             st.borg.trait_[BI_LIGHT as usize] = light;
-            assert!(!buy_identify_enabled(&st));
+            assert!(!buy_identify_enabled(&st.borg, &st.core));
         }
         st.borg.trait_[BI_LIGHT as usize] = 2;
         for index in [BI_FOOD, BI_ISCUT, BI_ISPOISONED] {
             let old = st.borg.trait_[index as usize];
             st.borg.trait_[index as usize] = if index == BI_FOOD { 0 } else { 1 };
-            assert!(!buy_identify_enabled(&st));
+            assert!(!buy_identify_enabled(&st.borg, &st.core));
             st.borg.trait_[index as usize] = old;
         }
     }
@@ -382,19 +382,19 @@ mod tests {
         item.tval = TV_SCROLL as u8;
         item.sval = 10;
         item.iqty = 1;
-        assert!(retain_reserve410_item_as(&st, &Me::of(&st), &item));
+        assert!(retain_reserve410_item_as(&st.core, &st.item_val, &Me::of(&st), &item));
         st.borg.trait_[BI_APHASE as usize] = RESERVE410_PHASE;
         st.borg.trait_[BI_ACLW as usize] = RESERVE410_CURE;
-        assert!(!retain_reserve410_item_as(&st, &Me::of(&st), &item));
+        assert!(!retain_reserve410_item_as(&st.core, &st.item_val, &Me::of(&st), &item));
         st.borg.trait_[BI_APHASE as usize] = 0;
         st.borg.trait_[BI_ACLW as usize] = 0;
         item.sval = 11;
-        assert!(!retain_reserve410_item_as(&st, &Me::of(&st), &item));
+        assert!(!retain_reserve410_item_as(&st.core, &st.item_val, &Me::of(&st), &item));
         item.sval = 10;
         item.iqty = 0;
-        assert!(!retain_reserve410_item_as(&st, &Me::of(&st), &item));
+        assert!(!retain_reserve410_item_as(&st.core, &st.item_val, &Me::of(&st), &item));
         item.iqty = 1;
         st.core.cfg[BORG_BUY_STRATEGY_DEFAULT as usize] = 0;
-        assert!(!retain_reserve410_item_as(&st, &Me::of(&st), &item));
+        assert!(!retain_reserve410_item_as(&st.core, &st.item_val, &Me::of(&st), &item));
     }
 }

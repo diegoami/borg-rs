@@ -7,7 +7,9 @@ For a free function whose `X: &BorgState` parameter is used only as
 Only functions whose name is defined once in the crate and appears only in
 calls are rewritten. Prints what it did; the compiler is the check.
 
-    views.py SRC_DIR [--only FIELD,...] [--parts N] [--dry]
+    views.py SRC_DIR [--only FIELD,...] [--parts N] [--unused] [--dry]
+
+With --unused, a state parameter the function does not use is dropped.
 
 With --parts N, a function that reads up to N parts takes each of them.
 
@@ -57,7 +59,18 @@ TYPES = {
     "wear": "crate::borg_item_wear::WearState",
     "item_use": "crate::borg_item_use::ItemUseState",
     "messages": "crate::borg_messages::MessagesState",
+    "think_dungeon": "crate::borg_think_dungeon::ThinkDungeonState",
+    "cmds": "crate::borg_execute::CommandLog",
+    "io": "crate::borg_io::IoState",
+    "fight_attack": "crate::borg_fight_attack::FightAttackState",
+    "fight_defend": "crate::borg_fight_defend::FightDefendState",
+    "flow_misc": "crate::borg_flow_misc::FlowMiscState",
+    "formulas_calc": "crate::borg_formulas_calc::CalcState",
+    "init": "crate::borg_init::InitState",
 }
+# `st.cfg(i)` reads `st.core.cfg[i]`: a function that reads it takes `core`
+# and calls `core.cfg(i)` (CoreState::cfg).
+ALIAS = {"cfg": "core"}
 MAX_PARTS = int(sys.argv[sys.argv.index("--parts") + 1]) if "--parts" in sys.argv else 1
 REF = re.compile(r"(\w+)\s*:\s*&\s*(?:'\w+\s+)?(?:crate::state::|state::)?BorgState\b")
 
@@ -83,10 +96,27 @@ def split_args(text, i):
     raise ValueError("unbalanced call")
 
 
+def drop_span(args, idx):
+    """The span to delete to drop argument idx with one of its commas."""
+    a, b = args[idx]
+    if idx + 1 < len(args):
+        return a, args[idx + 1][0]
+    if idx > 0:
+        return args[idx - 1][1], b
+    return a, b
+
+
 def params(sig):
     i = sig.index("(")
     args, _ = split_args(sig, i)
     return [sig[a:b].strip() for a, b in args if sig[a:b].strip()]
+
+
+WHY = {}
+
+
+def why(name, reason):
+    WHY.setdefault(name, reason)
 
 
 def main():
@@ -102,6 +132,10 @@ def main():
         for f in ratchet.functions(code):
             defs.setdefault(f.name, []).append((p, f))
     plans = []
+    # a check or command table names its functions as pointers of the table's type
+    tables = set()
+    for t in files.values():
+        tables |= set(re.findall(r"\b(?:run|function):\s*(?:Run::\w+\()?(\w+)", t))
     cands = []
     for name, found in defs.items():
         if len(found) == 1:
@@ -112,9 +146,15 @@ def main():
             for p, f in found:
                 perfile.setdefault(p, []).append(f)
             for p, fs in perfile.items():
-                if len(fs) == 1 and not fs[0].signature.lstrip().startswith("pub"):
+                sig_at = fs[0].start - len(fs[0].signature)
+                line = blanks[p][blanks[p].rfind("\n", 0, sig_at) + 1:sig_at]
+                if len(fs) == 1 and "pub" not in line:
                     cands.append((name, (p, fs[0]), p))
     for name, (p, f), local in cands:
+        if name in tables:
+            continue
+        if len(defs.get(name, [])) > 1 and local is None:
+            why(name, "defined in several files")
         if f.owner or "mut BorgState" in f.signature or "<" in f.signature.split("(")[0] \
                 or re.search(r"->\s*(?:Option<\s*)?&", f.signature):
             # a returned borrow would need a lifetime once there are two parts
@@ -132,15 +172,19 @@ def main():
         body = code[f.start:f.end]
         uses = list(re.finditer(r"(?<!\w)(?<![\w)\]]\.)%s\b" % re.escape(var), body))
         fields = set()
-        ok = bool(uses)
+        ok = True
+        if not uses:
+            # the state is not used at all: drop the parameter (--unused)
+            if "--unused" not in sys.argv:
+                continue
         for u in uses:
             rest = body[u.end():]
             mm = re.match(r"\s*\.\s*(\w+)", rest)
-            if not mm or mm.group(1) not in TYPES:
+            if not mm or (mm.group(1) not in TYPES and mm.group(1) not in ALIAS):
                 ok = False
                 break
-            fields.add(mm.group(1))
-        if not ok or not 1 <= len(fields) <= MAX_PARTS:
+            fields.add(ALIAS.get(mm.group(1), mm.group(1)))
+        if not ok or len(fields) > MAX_PARTS or (fields and "--unused" in sys.argv):
             continue
         field = tuple(sorted(fields))
         if only and not set(field) <= only:
@@ -158,12 +202,17 @@ def main():
                 before = qcode[max(0, s - 3):s]
                 if before.endswith("fn "):
                     continue
+                line = qcode[qcode.rfind("\n", 0, s) + 1:s]
+                if re.match(r"\s*(?:pub(?:\([^)]*\))?\s+)?use\b", line):
+                    continue  # an import names the function; it does not call it
                 if before.endswith("."):
                     continue  # a method of another type: a free function is never called this way
                 after = qcode[mm.end():]
                 if not re.match(r"\s*\(", after):
-                    bad = True
-                    break
+                    # a field, a local, a module path or an import of the same
+                    # name; were it the function itself (a pointer), its
+                    # narrowed type would not compile
+                    continue
                 if before.endswith(".") :
                     bad = True
                     break
@@ -173,17 +222,22 @@ def main():
         if not bad:
             for q, paren in sites:
                 cargs, _ = split_args(blanks[q], paren)
-                if len([1 for a, b in cargs if blanks[q][a:b].strip()]) != len(ps):
+                # slots, less a trailing comma's empty one (a blanked "" is an argument)
+                n = len(cargs) - (1 if cargs and not files[q][cargs[-1][0]:cargs[-1][1]].strip() and len(cargs) > 1 else 0)
+                if n != len(ps):
                     print(f"  skip {name}: a call in {q.name} has another arity")
                     bad = True
                     break
         if bad:
             continue
         plans.append((name, p, f, var, idx, field, sites))
+    if "--why" in sys.argv:
+        for k, v in sorted(WHY.items()):
+            print(f"  why {k}: {v}")
     print(f"narrow: {len(plans)} functions")
     if dry:
         for name, p, f, var, idx, field, sites in plans:
-            print(f"  {p.name}::{name} {var}.{'/'.join(field)} ({len(sites)} calls)")
+            print(f"  {p.name}::{name} {var}.{'/'.join(field) or '(unused: dropped)'} ({len(sites)} calls)")
         return
     # edits: (file, start, end, text); apply from the end
     edits = {}
@@ -196,13 +250,22 @@ def main():
         a, b = args[idx]
         raw = sig[a:b]
         lead = raw[: len(raw) - len(raw.lstrip())]
-        edits.setdefault(p, []).append((sig_start + a, sig_start + b, lead + ", ".join(f"{x}: &{TYPES[x]}" for x in field)))
+        if not field:
+            a, b = drop_span(args, idx)
+            edits.setdefault(p, []).append((sig_start + a, sig_start + b, ""))
+        else:
+            edits.setdefault(p, []).append((sig_start + a, sig_start + b, lead + ", ".join(f"{x}: &{TYPES[x]}" for x in field)))
         body = files[p][f.start:f.end]
         bcode = code[f.start:f.end]
-        for u in reversed(list(re.finditer(r"(?<!\w)(?<![\w)\]]\.)%s\s*\.\s*(%s)\b" % (re.escape(var), "|".join(field)), bcode))):
-            edits[p].append((f.start + u.start(), f.start + u.end(), u.group(1)))
+        for u in reversed(list(re.finditer(r"(?<!\w)(?<![\w)\]]\.)%s\s*\.\s*(%s)\b" % (re.escape(var), "|".join(list(field) + [a for a, t in ALIAS.items() if t in field])), bcode))):
+            g = u.group(1)
+            edits[p].append((f.start + u.start(), f.start + u.end(), f"{ALIAS[g]}.{g}" if g in ALIAS else g))
         for q, paren in sites:
             args, _ = split_args(blanks[q], paren)
+            if not field:
+                a, b = drop_span(args, idx)
+                edits.setdefault(q, []).append((a, b, ""))
+                continue
             a, b = args[idx]
             arg = files[q][a:b]
             lead = arg[: len(arg) - len(arg.lstrip())]
@@ -222,7 +285,7 @@ def main():
             last = a
         p.write_text(text)
     for name, p, f, var, idx, field, sites in plans:
-        print(f"  {p.name}::{name}: {var}.{'/'.join(field)} ({len(sites)} calls)")
+        print(f"  {p.name}::{name}: {var}.{'/'.join(field) or '(unused: dropped)'} ({len(sites)} calls)")
 
 
 if __name__ == "__main__":

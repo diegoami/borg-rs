@@ -237,23 +237,23 @@ pub fn borg_deinscribe(st: &BorgState, i: i32) {
         return;
     }
 
-    borg_execute(st, Command::Uninscribe);
+    borg_execute(&st.cmds, Command::Uninscribe);
 
     if i < inven_wield() {
-        borg_execute(st, Command::ChoosePack(i));
+        borg_execute(&st.cmds, Command::ChoosePack(i));
     } else if i < inven_feet() {
         // The prompt opens on the pack when a pack item is inscribed.
         let switch = (0..inven_wield())
             .any(|j| st.items.items[j as usize].iqty != 0 && note_starts_with_brace(&st.items, &st.store, j));
-        borg_execute(st, Command::ChooseEquip { slot: i, switch });
+        borg_execute(&st.cmds, Command::ChooseEquip { slot: i, switch });
     } else {
         // C sends the feet slot down this quiver branch too (donor kept).
         let switch = (0..=inven_feet())
             .any(|j| st.items.items[j as usize].iqty != 0 && note_starts_with_brace(&st.items, &st.store, j));
-        borg_execute(st, Command::ChooseQuiver { slot: i, switch });
+        borg_execute(&st.cmds, Command::ChooseQuiver { slot: i, switch });
     }
-    borg_execute(st, Command::Yes);
-    borg_execute(st, Command::Yes);
+    borg_execute(&st.cmds, Command::Yes);
+    borg_execute(&st.cmds, Command::Yes);
 }
 
 /// Weight of the whole stack, as C's `int16_t` (`borg_item_weight`).

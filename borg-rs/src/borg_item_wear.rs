@@ -87,11 +87,11 @@ fn desc(item: &borg_item) -> Vec<u8> {
 }
 
 /// `borg_note(format(fmt, desc))` with one `%s` (written as `{}`).
-fn note_desc(st: &BorgState, before: &str, item: &borg_item, after: &str) {
+fn note_desc(log: &crate::borg_io::NoteLog, before: &str, item: &borg_item, after: &str) {
     let mut s = before.as_bytes().to_vec();
     s.extend_from_slice(&desc(item));
     s.extend_from_slice(after.as_bytes());
-    borg_note_bytes(&st.log, &s);
+    borg_note_bytes(&log, &s);
 }
 
 /// `OPT(player, birth_randarts)`
@@ -261,20 +261,20 @@ pub fn borg_test_stuff(st: &mut BorgState) -> bool {
         if borg_spell(st, IDENTIFY_RUNE) || crate::borg_item_use::borg_read_scroll(st, sv) {
             /* Log -- may be cancelled */
             let item = st.items.items[b_i as usize];
-            note_desc(st, "# Identifying ", &item, ".");
+            note_desc(&st.log, "# Identifying ", &item, ".");
 
             if b_i >= inven_wield() && b_i < quiver_start() {
                 /* Equipment: select the item */
-                borg_execute(st, Command::ChooseEquip { slot: b_i, switch: inv_item_needs_id });
+                borg_execute(&st.cmds, Command::ChooseEquip { slot: b_i, switch: inv_item_needs_id });
             } else if b_i >= quiver_start() {
                 /* Select quiver, then the item (I2D) */
-                borg_execute(st, Command::ChooseQuiver { slot: b_i, switch: true });
+                borg_execute(&st.cmds, Command::ChooseQuiver { slot: b_i, switch: true });
             } else {
                 /* Inventory: select the item */
-                borg_execute(st, Command::ChoosePack(b_i));
+                borg_execute(&st.cmds, Command::ChoosePack(b_i));
             }
 
-            borg_execute(st, Command::Escape);
+            borg_execute(&st.cmds, Command::Escape);
 
             return true;
         }
@@ -328,7 +328,7 @@ pub fn borg_swap_rings(st: &mut BorgState) -> bool {
             crate::borg_io::borg_note_now(st, "# Taking off naked loose ring.");
 
             /* Remove it */
-            borg_execute(st, Command::TakeOff(left));
+            borg_execute(&st.cmds, Command::TakeOff(left));
 
             /* Success */
             return true;
@@ -409,13 +409,13 @@ pub fn borg_swap_rings(st: &mut BorgState) -> bool {
 
         /* Take it off */
         if st.items.items[right as usize].iqty != 0 {
-            borg_execute(st, Command::TakeOff(right));
+            borg_execute(&st.cmds, Command::TakeOff(right));
         }
 
         /* make sure one is on the left */
         if st.items.items[left as usize].iqty != 0 {
             crate::borg_io::borg_note_now(st, "# Taking off more valuable left ring.");
-            borg_execute(st, Command::TakeOff(left));
+            borg_execute(&st.cmds, Command::TakeOff(left));
         }
 
         /* Success */
@@ -563,10 +563,10 @@ pub fn borg_wear_rings(st: &mut BorgState) -> bool {
         borg_note(&st.log, "# Putting on best tight ring.");
 
         /* Log */
-        note_desc(st, "# Wearing ", &item, ".");
+        note_desc(&st.log, "# Wearing ", &item, ".");
 
         /* Wear it */
-        borg_execute(st, Command::Wear(b_i));
+        borg_execute(&st.cmds, Command::Wear(b_i));
 
         /* Did something */
         antibounce(st);
@@ -767,7 +767,7 @@ pub fn borg_backup_swap(st: &mut BorgState, p: i32) -> bool {
         borg_note(&st.log, &format!("# Swapping backup.  ({} < {}).", b_p, p));
 
         /* Wear it */
-        borg_execute(st, Command::WearBackup(swap));
+        borg_execute(&st.cmds, Command::WearBackup(swap));
         let left = inven_left();
         let right = inven_right();
         // The equipment prompt only appears when both rings are occupied.
@@ -775,7 +775,7 @@ pub fn borg_backup_swap(st: &mut BorgState, p: i32) -> bool {
             && st.items.items[left as usize].iqty != 0
             && st.items.items[right as usize].iqty != 0
         {
-            borg_execute(st, Command::ChooseEquip { slot: left, switch: false });
+            borg_execute(&st.cmds, Command::ChooseEquip { slot: left, switch: false });
         }
 
         /* Did something */
@@ -915,7 +915,7 @@ pub fn borg_wear_stuff(st: &mut BorgState, rng: &mut dyn crate::rng::Draw) -> bo
         /* Note and fail out */
         if recently_worn {
             let item = *item;
-            note_desc(st, "# Not considering a ", &item, "; it was recently worn.");
+            note_desc(&st.log, "# Not considering a ", &item, "; it was recently worn.");
             continue;
         }
 
@@ -1040,7 +1040,7 @@ pub fn borg_wear_stuff(st: &mut BorgState, rng: &mut dyn crate::rng::Draw) -> bo
             borg_note_bytes(&st.log, &s);
 
             /* Make room */
-            borg_execute(st, Command::TakeOff(b_ii));
+            borg_execute(&st.cmds, Command::TakeOff(b_ii));
 
             /* Did something */
             antibounce(st);
@@ -1048,10 +1048,10 @@ pub fn borg_wear_stuff(st: &mut BorgState, rng: &mut dyn crate::rng::Draw) -> bo
         }
 
         /* Log */
-        note_desc(st, "# Wearing ", &item, ".");
+        note_desc(&st.log, "# Wearing ", &item, ".");
 
         /* Wear it */
-        borg_execute(st, Command::Wear(b_i));
+        borg_execute(&st.cmds, Command::Wear(b_i));
         antibounce(st);
 
         /* Track the newly worn artifact item to avoid loops */
@@ -1168,12 +1168,12 @@ fn borg_one_step_wearing_best(st: &mut BorgState, skip: i32) -> bool {
         /* if wearing an item in that slot, drop it */
         if st.items.items[slot as usize].iqty != 0 {
             /* if we can't drop an item into the home try the next change */
-            if borg_home_full(st) {
+            if borg_home_full(&st.store) {
                 return borg_one_step_wearing_best(st, skip + 1);
             }
 
-            borg_execute(st, Command::Drop);
-            borg_execute(st, Command::ChooseEquip { slot, switch: true });
+            borg_execute(&st.cmds, Command::Drop);
+            borg_execute(&st.cmds, Command::ChooseEquip { slot, switch: true });
             return true;
         }
 
@@ -1192,10 +1192,10 @@ fn borg_one_step_wearing_best(st: &mut BorgState, skip: i32) -> bool {
             let qty = item.iqty;
 
             /* "Buy" the desired item from the home */
-            borg_execute(st, Command::ChooseWare(menu));
-            borg_execute(st, Command::Purchase);
+            borg_execute(&st.cmds, Command::ChooseWare(menu));
+            borg_execute(&st.cmds, Command::Purchase);
             if qty > 1 {
-                borg_execute(st, Command::Accept);
+                borg_execute(&st.cmds, Command::Accept);
             }
 
             st.borg.goal.best_mut(item_num as usize).home = false;
@@ -1210,7 +1210,7 @@ fn borg_one_step_wearing_best(st: &mut BorgState, skip: i32) -> bool {
                 return borg_one_step_wearing_best(st, skip + 1);
             }
 
-            borg_execute(st, Command::TakeOff(slot));
+            borg_execute(&st.cmds, Command::TakeOff(slot));
             return true;
         }
         /* (INVEN_TOTAL: the pack and the equipment) */
@@ -1218,7 +1218,7 @@ fn borg_one_step_wearing_best(st: &mut BorgState, skip: i32) -> bool {
             if !matches(&st.items.items[i as usize]) {
                 continue;
             }
-            borg_execute(st, Command::Wear(i));
+            borg_execute(&st.cmds, Command::Wear(i));
 
             *st.borg.goal.best_mut(item_num as usize) = BorgBest::default();
             return true;
@@ -1384,7 +1384,7 @@ pub fn borg_best_stuff(st: &mut BorgState) -> bool {
     }
 
     /* must have a free inventory slot and a free home slot */
-    if borg_home_full(st) || borg_inventory_full(st) {
+    if borg_home_full(&st.store) || borg_inventory_full(st) {
         return false;
     }
 
@@ -1458,7 +1458,7 @@ pub fn borg_best_stuff(st: &mut BorgState) -> bool {
                 } else {
                     st.items.items[usize::from(b)]
                 };
-                note_desc(st, "new best: ", &item, "");
+                note_desc(&st.log, "new best: ", &item, "");
             }
         } else {
             borg_note(&st.log, "new best: no changes");
@@ -1533,12 +1533,12 @@ pub fn borg_wear_recharge(st: &mut BorgState) -> bool {
         return false;
     }
 
-    let rest = |st: &mut BorgState| borg_execute(st, Command::RestTurns(75));
+    let rest = |st: &mut BorgState| borg_execute(&st.cmds, Command::RestTurns(75));
 
     if b_i >= inven_wield() || u32::from(st.items.items[b_i as usize].tval) == TV_ROD {
         /* Item is worn, no swap is nec. */
         let item = st.items.items[b_i as usize];
-        note_desc(st, "# Waiting for '", &item, "' to Recharge.");
+        note_desc(&st.log, "# Waiting for '", &item, "' to Recharge.");
 
         /* Rest for a while */
         rest(st);
@@ -1551,8 +1551,8 @@ pub fn borg_wear_recharge(st: &mut BorgState) -> bool {
     if b_slot >= inven_wield() {
         /* wear the item */
         borg_note(&st.log, "# Swapping Item for Recharge.");
-        borg_execute(st, Command::Escape);
-        borg_execute(st, Command::Wear(b_i));
+        borg_execute(&st.cmds, Command::Escape);
+        borg_execute(&st.cmds, Command::Wear(b_i));
 
         /* rest for a while */
         rest(st);

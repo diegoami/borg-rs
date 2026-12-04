@@ -336,8 +336,8 @@ fn literal_keys(cmd: Command) -> Option<Vec<keycode_t>> {
 }
 
 /// Queue the keys of one command (the executor).
-pub fn borg_execute(st: &BorgState, cmd: Command) {
-    st.cmds.0.borrow_mut().push_back(cmd);
+pub fn borg_execute(cmds: &crate::borg_execute::CommandLog, cmd: Command) {
+    cmds.0.borrow_mut().push_back(cmd);
 }
 
 /// The commands decided and not yet queued as keys (Track O, O6): deciding

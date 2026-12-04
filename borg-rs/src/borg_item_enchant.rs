@@ -82,14 +82,14 @@ fn enchanted(st: &BorgState, spell: borg_spells, star_trait: u32, a: i32, limit:
 }
 
 /// select the given armor
-fn borg_pick_armor(st: &BorgState, i: i32) {
+fn borg_pick_armor(cmds: &crate::borg_execute::CommandLog, items: &crate::borg_item::ItemState, i: i32) {
     /* Choose from equipment */
     if i >= inven_wield() {
         /* if there is armor in inventory, you have to press */
         /* '/' to get to equipment */
         /* (C tests TV_HELM twice) */
         let found = pack_has(
-            &st.items,
+            &items,
             &[
                 TV_BOOTS,
                 TV_GLOVES,
@@ -104,31 +104,31 @@ fn borg_pick_armor(st: &BorgState, i: i32) {
             ],
         );
         /* Choose that item */
-        borg_execute(st, Command::ChooseEquip { slot: i, switch: found });
+        borg_execute(&cmds, Command::ChooseEquip { slot: i, switch: found });
     } else {
         /* Choose that item */
-        borg_execute(st, Command::ChoosePack(i));
+        borg_execute(&cmds, Command::ChoosePack(i));
     }
 }
 
 /// select the given weapon
-fn borg_pick_weapon(st: &BorgState, i: i32) {
+fn borg_pick_weapon(cmds: &crate::borg_execute::CommandLog, items: &crate::borg_item::ItemState, i: i32) {
     /* Choose from equipment */
     if i < inven_wield() {
-        borg_execute(st, Command::ChoosePack(i));
+        borg_execute(&cmds, Command::ChoosePack(i));
     } else {
         /* if there is a weapon in inventory, you have to press */
         /* '/' to get to equipment or '|' to go to quiver */
-        let found = pack_has(&st.items, &[TV_BOW, TV_DIGGING, TV_HAFTED, TV_POLEARM, TV_SWORD]);
+        let found = pack_has(&items, &[TV_BOW, TV_DIGGING, TV_HAFTED, TV_POLEARM, TV_SWORD]);
 
         if i < quiver_start() {
-            borg_execute(st, Command::ChooseEquip { slot: i, switch: found });
+            borg_execute(&cmds, Command::ChooseEquip { slot: i, switch: found });
         } else {
             /* Quiver Slot */
             let switch = found
-                || st.items.items[inven_wield() as usize].iqty != 0
-                || st.items.items[inven_bow() as usize].iqty != 0;
-            borg_execute(st, Command::ChooseQuiver { slot: i, switch });
+                || items.items[inven_wield() as usize].iqty != 0
+                || items.items[inven_bow() as usize].iqty != 0;
+            borg_execute(&cmds, Command::ChooseQuiver { slot: i, switch });
         }
     }
 }
@@ -194,7 +194,7 @@ fn borg_enchant_to_a(st: &mut BorgState) -> bool {
         || borg_read_scroll(st, sv_plain)
         || borg_spell_fail(st, ENCHANT_ARMOUR, 65)
     {
-        borg_pick_armor(st, b_i);
+        borg_pick_armor(&st.cmds, &st.items, b_i);
 
         /* Success */
         return true;
@@ -384,7 +384,7 @@ fn enchant_weapon(st: &mut BorgState, bonus: Bonus) -> bool {
         || borg_read_scroll(st, sv_scroll)
         || borg_spell_fail(st, ENCHANT_WEAPON, 65)
     {
-        borg_pick_weapon(st, b_i);
+        borg_pick_weapon(&st.cmds, &st.items, b_i);
 
         /* Success */
         return true;
@@ -454,7 +454,7 @@ fn borg_brand_weapon(st: &mut BorgState) -> bool {
     /* Enchant it */
     let act = st.act.firebrand;
     if borg_activate_item(st, act) || borg_spell_fail(st, BRAND_AMMUNITION, 65) {
-        borg_pick_weapon(st, b_i);
+        borg_pick_weapon(&st.cmds, &st.items, b_i);
 
         /* Success */
         return true;

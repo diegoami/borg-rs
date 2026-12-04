@@ -867,46 +867,46 @@ fn borg_notice_home_aux(st: &BorgState, me: &Me, home: &mut HomeState, in_item: 
     // *** Process the Spells and Prayers ***
 
     // Handle "satisfy hunger" -> infinite food
-    if borg_spell_legal_as(st, me, REMOVE_HUNGER) || borg_spell_legal_as(st, me, HERBAL_CURING) {
+    if borg_spell_legal_as(&st.game, &st.magic, me, REMOVE_HUNGER) || borg_spell_legal_as(&st.game, &st.magic, me, HERBAL_CURING) {
         add(&mut home.num_food, 1000);
     }
 
     // Handle "identify" -> infinite identifies
-    if borg_spell_legal_as(st, me, IDENTIFY_RUNE) {
+    if borg_spell_legal_as(&st.game, &st.magic, me, IDENTIFY_RUNE) {
         add(&mut home.num_ident, 1000);
     }
 
     // Handle ENCHANT_WEAPON
-    if borg_spell_legal_fail_as(st, me, ENCHANT_WEAPON, 65) {
+    if borg_spell_legal_fail_as(&st.game, &st.magic, me, ENCHANT_WEAPON, 65) {
         add(&mut home.num_enchant_to_h, 1000);
         add(&mut home.num_enchant_to_d, 1000);
     }
 
     //  Handle PROTECTION_FROM_EVIL
-    if borg_spell_legal_as(st, me, PROTECTION_FROM_EVIL) {
+    if borg_spell_legal_as(&st.game, &st.magic, me, PROTECTION_FROM_EVIL) {
         add(&mut home.num_pfe, 1000);
     }
 
     //  Handle "rune of protection" glyph
     let act_glyph = st.act.glyph;
-    if borg_spell_legal_as(st, me, GLYPH_OF_WARDING) || borg_equips_item_as(st, me, act_glyph, false) {
+    if borg_spell_legal_as(&st.game, &st.magic, me, GLYPH_OF_WARDING) || borg_equips_item_as( me, act_glyph, false) {
         add(&mut home.num_glyph, 1000);
     }
 
     // handle restore
 
     // Handle recall
-    if borg_spell_legal_as(st, me, WORD_OF_RECALL) {
+    if borg_spell_legal_as(&st.game, &st.magic, me, WORD_OF_RECALL) {
         add(&mut home.num_recall, 1000);
     }
 
     // Handle teleport_level
-    if borg_spell_legal_as(st, me, TELEPORT_LEVEL) {
+    if borg_spell_legal_as(&st.game, &st.magic, me, TELEPORT_LEVEL) {
         add(&mut home.num_teleport_level, 1000);
     }
 
     // Handle recharge
-    if borg_spell_legal_as(st, me, RECHARGING) {
+    if borg_spell_legal_as(&st.game, &st.magic, me, RECHARGING) {
         add(&mut home.num_recharge, 1000);
     }
 

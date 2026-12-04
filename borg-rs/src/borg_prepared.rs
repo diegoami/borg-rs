@@ -881,7 +881,7 @@ pub fn borg_prepared_as(st: &mut BorgState, me: &Me, home: &mut HomeState, depth
         if me.borg.tr(BI_MAXDEPTH) == 99
             && depth <= 98
             // Teleport Level spell or scroll
-            && (borg_spell_legal_fail_as(st, me, TELEPORT_LEVEL, 20) || me.borg.tr(BI_ATELEPORTLVL) >= 1)
+            && (borg_spell_legal_fail_as(&st.game, &st.magic, me, TELEPORT_LEVEL, 20) || me.borg.tr(BI_ATELEPORTLVL) >= 1)
         {
             return None;
         }

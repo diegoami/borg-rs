@@ -114,8 +114,8 @@ fn exp_line(exp: i64, au: i32, turn: i32) -> Vec<u8> {
 }
 
 /// Write a death to borg-log.txt
-pub fn borg_log_death(st: &BorgState) {
-    if st.cfg(BORG_SAVE_DEATH) == 0 {
+pub fn borg_log_death(core: &crate::borg::CoreState, game: &crate::game_view::LiveGame) {
+    if core.cfg(BORG_SAVE_DEATH) == 0 {
         return;
     }
 
@@ -151,7 +151,7 @@ pub fn borg_log_death(st: &BorgState) {
 
     // (long)player->max_exp + (100 * player->max_depth)
     let exp = i64::from(p.max_exp) + i64::from(100 * i32::from(p.max_depth));
-    putf(&mut f, &exp_line(exp, p.au, st.game.turn));
+    putf(&mut f, &exp_line(exp, p.au, game.turn));
     putf(
         &mut f,
         &cat(&[
@@ -163,7 +163,7 @@ pub fn borg_log_death(st: &BorgState) {
 
     putf(
         &mut f,
-        format!("Borg Compile Date: {}\n", st.core.engine_date).as_bytes(),
+        format!("Borg Compile Date: {}\n", core.engine_date).as_bytes(),
     );
 
     put(&mut f, b"----------\n\n");
@@ -174,8 +174,8 @@ pub fn borg_log_death(st: &BorgState) {
 }
 
 /// Write a death to borg.dat
-pub fn borg_log_death_data(st: &BorgState) {
-    if st.cfg(BORG_SAVE_DEATH) == 0 {
+pub fn borg_log_death_data(core: &crate::borg::CoreState) {
+    if core.cfg(BORG_SAVE_DEATH) == 0 {
         return;
     }
 
@@ -196,7 +196,7 @@ pub fn borg_log_death_data(st: &BorgState) {
     putf(
         &mut f,
         &cat(&[
-            st.core.engine_date.as_bytes(),
+            core.engine_date.as_bytes(),
             b", ",
             p.race_name,
             b", ",

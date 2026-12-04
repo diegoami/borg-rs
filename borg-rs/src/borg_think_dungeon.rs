@@ -142,8 +142,8 @@ fn feat_at(cave: &crate::borg_cave::CaveState, x: i32, y: i32) -> u32 {
 }
 
 /// `OPT(player, birth_force_descend)`
-fn force_descend(st: &BorgState) -> bool {
-    st.game.opt(OPT_birth_force_descend)
+fn force_descend(game: &crate::game_view::LiveGame) -> bool {
+    game.opt(OPT_birth_force_descend)
 }
 
 /// `(char *)NULL == borg_prepared(depth)`. Goes through
@@ -212,7 +212,7 @@ fn borg_think_dungeon_brave(st: &mut BorgState, rng: &mut dyn crate::rng::Draw) 
     if feat_at(&st.cave, st.borg.c.x, st.borg.c.y) == FEAT_MORE {
         /* Take the stairs */
         borg_note(&st.log, "# Fleeing via stairs.");
-        borg_execute(st, Command::GoDown);
+        borg_execute(&st.cmds, Command::GoDown);
 
         /* Success */
         return true;
@@ -249,7 +249,7 @@ fn borg_think_dungeon_brave(st: &mut BorgState, rng: &mut dyn crate::rng::Draw) 
             st.borg.stair_less = true;
         }
 
-        if force_descend(st) {
+        if force_descend(&st.game) {
             st.borg.stair_less = false;
         }
 
@@ -660,10 +660,10 @@ fn dungeon_clock_wrap_escape(st: &BorgState) -> Decision {
     let now = st.borg.time.now;
     if (12000..=12025).contains(&now) || (25000..=25025).contains(&now) {
         /* Clear Possible errors */
-        borg_execute(st, Command::Escape);
-        borg_execute(st, Command::Escape);
-        borg_execute(st, Command::Escape);
-        borg_execute(st, Command::Escape);
+        borg_execute(&st.cmds, Command::Escape);
+        borg_execute(&st.cmds, Command::Escape);
+        borg_execute(&st.cmds, Command::Escape);
+        borg_execute(&st.cmds, Command::Escape);
 
         /* enter a special routine to handle this behavior.  Messing with
          * the old_level forces him to re-explore this level, and reshop,
@@ -844,8 +844,8 @@ fn dungeon_correct_depth(st: &mut BorgState) -> bool {
         st.borg.goal.set_less(true);
 
         /* Take stairs */
-        if feat_at(&st.cave, st.borg.c.x, st.borg.c.y) == FEAT_LESS && !force_descend(st) {
-            borg_execute(st, Command::GoUp);
+        if feat_at(&st.cave, st.borg.c.x, st.borg.c.y) == FEAT_LESS && !force_descend(&st.game) {
+            borg_execute(&st.cmds, Command::GoUp);
             return true;
         }
     }
@@ -1128,7 +1128,7 @@ fn dungeon_stair_hug(st: &mut BorgState, rng: &mut dyn crate::rng::Draw) -> bool
                 if borg_danger(st, st.borg.c.y, st.borg.c.x, 1, true, false) == 0 {
                     /* rest here a moment */
                     borg_note(&st.log, "# Resting on stair to gain Mana.");
-                    borg_execute(st, Command::Hold);
+                    borg_execute(&st.cmds, Command::Hold);
                     return true;
                 }
             }
@@ -1153,7 +1153,7 @@ fn dungeon_stair_hug(st: &mut BorgState, rng: &mut dyn crate::rng::Draw) -> bool
                 if borg_danger(st, st.borg.c.y, st.borg.c.x, 1, true, false) == 0 {
                     /* rest here a moment */
                     borg_note(&st.log, "# Resting on town stair to gain Mana.");
-                    borg_execute(st, Command::Hold);
+                    borg_execute(&st.cmds, Command::Hold);
                     return true;
                 }
             }
@@ -1228,7 +1228,7 @@ fn dungeon_flee_level(st: &mut BorgState, rng: &mut dyn crate::rng::Draw) -> boo
         /* Take the next stairs */
         st.borg.stair_more = true;
         st.borg.stair_less = true;
-        if force_descend(st) {
+        if force_descend(&st.game) {
             st.borg.stair_less = false;
         }
 
@@ -1460,7 +1460,7 @@ fn dungeon_leave_level_goal(st: &mut BorgState, rng: &mut dyn crate::rng::Draw) 
     if (st.borg.goal.leaving && st.borg.goal.recalling == 0 && st.borg.mon.unique == 0)
         || borg_trip::legacy_sale_hold(st)
     {
-        if st.borg.ready_morgoth == 0 && !force_descend(st) {
+        if st.borg.ready_morgoth == 0 && !force_descend(&st.game) {
             borg_note(&st.log, "# Fleeing and leaving the level (Looking for Up Stair).");
             st.borg.stair_less = true;
         }
@@ -1772,7 +1772,7 @@ fn dungeon_wait_for_recall(st: &BorgState) -> bool {
         borg_note(&st.log, "# Waiting for Recall...");
 
         /* Rest until done */
-        borg_execute(st, Command::RestTurns(9));
+        borg_execute(&st.cmds, Command::RestTurns(9));
 
         /* Done */
         return true;
@@ -1821,7 +1821,7 @@ fn dungeon_twitch_phase(st: &mut BorgState) -> bool {
         borg_note(&st.log, "# Considering Phase (twitchy)");
 
         /* Phase */
-        if borg_allow_teleport(st)
+        if borg_allow_teleport(&st.borg, &st.game)
             && (borg_spell(st, PHASE_DOOR)
                 || {
                     let act = st.act.tele_phase;
@@ -1918,7 +1918,7 @@ fn dungeon_twitch_teleport(st: &mut BorgState) -> bool {
     /* Teleport to get out of being twitchy up to 5 times per level. */
     if st.borg.times_twitch < 5 {
         /* Teleport */
-        if borg_allow_teleport(st)
+        if borg_allow_teleport(&st.borg, &st.game)
             && (borg_dimension_door(st, 90)
                 || borg_spell(st, TELEPORT_SELF)
                 || borg_spell(st, PORTAL)

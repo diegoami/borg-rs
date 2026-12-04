@@ -43,8 +43,8 @@ use crate::state::BorgState;
 const GOAL_RECOVER: i16 = 9;
 
 /// The rest keys `R`, `c`, Enter (`c` is `'&'` or `'*'`).
-fn rest(st: &BorgState, c: u8) {
-    borg_execute(st, Command::RestMode(c));
+fn rest(cmds: &crate::borg_execute::CommandLog, c: u8) {
+    borg_execute(cmds, Command::RestMode(c));
 }
 
 /// `borg_items[borg_slot(TV_ROD, sval)].pval == 0`: the rod is charging.
@@ -387,7 +387,7 @@ pub fn borg_recover(st: &mut BorgState, rng: &mut dyn crate::rng::Draw) -> bool 
         st.borg.antibounce_count = 0;
 
         // Rest until done
-        borg_execute(st, Command::RestTurns(100));
+        borg_execute(&st.cmds, Command::RestTurns(100));
 
         // I'm not in a store
         st.borg.in_shop = false;
@@ -423,7 +423,7 @@ pub fn borg_recover(st: &mut BorgState, rng: &mut dyn crate::rng::Draw) -> bool 
             borg_note(&st.log, "# Resting to recover HP/SP...");
 
             // Rest until done
-            rest(st, b'&');
+            rest(&st.cmds, b'&');
 
             // Reset anti-bounce count, we need to be here
             st.borg.antibounce_count = 0;
@@ -454,7 +454,7 @@ pub fn borg_recover(st: &mut BorgState, rng: &mut dyn crate::rng::Draw) -> bool 
         borg_note(&st.log, &format!("# Resting to gain Mana. (danger {p})..."));
 
         // Rest until done
-        rest(st, b'*');
+        rest(&st.cmds, b'*');
 
         // I'm not in a store
         st.borg.in_shop = false;

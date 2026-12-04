@@ -115,8 +115,8 @@ fn heal_amount(hp_down: i32, pct: i32, min: i32) -> i32 {
 
 /// How many stat drains are worth a Life potion against Morgoth
 /// (`stats_needing_fix`).
-fn stats_needing_fix(st: &BorgState) -> i32 {
-    let tr = |i| st.borg.tr(i);
+fn stats_needing_fix(borg: &crate::borg::Borg) -> i32 {
+    let tr = |i| borg.tr(i);
     let mut n = 0;
     for f in [BI_ISFIXSTR, BI_ISFIXINT, BI_ISFIXWIS, BI_ISFIXDEX, BI_ISFIXCON] {
         if tr(f) != 0 {
@@ -192,7 +192,7 @@ fn borg_heal(st: &mut BorgState, danger: i32, rng: &mut dyn crate::rng::Draw) ->
 
     // when fighting Morgoth, we want the borg to use Life potion to fix his
     // stats.  So we need to add up the ones that are dropped.
-    let stats_needing_fix = stats_needing_fix(st);
+    let stats_needing_fix = stats_needing_fix(&st.borg);
 
     // Heal when confused. This is deadly.
     // This is checked twice, once, here, to see if he is in low danger
@@ -924,7 +924,7 @@ fn retreat(st: &mut BorgState, pos_danger: i32, borg_surround: bool) -> bool {
         }
 
         // Require "floor" grids
-        if !borg_cave_floor_bold(st, y2, x2) {
+        if !borg_cave_floor_bold(&st.cave, &st.game, y2, x2) {
             continue;
         }
 
@@ -955,7 +955,7 @@ fn retreat(st: &mut BorgState, pos_danger: i32, borg_surround: bool) -> bool {
         // Simulate movement
         loop {
             // Obtain direction
-            let d = crate::borg_flow_misc::borg_goto_dir(st, y1, x1, y2, x2);
+            let d = crate::borg_flow_misc::borg_goto_dir(&st.cave, &st.game, y1, x1, y2, x2);
 
             // Verify direction
             if d == 0 || d == 5 {
@@ -1068,7 +1068,7 @@ fn retreat(st: &mut BorgState, pos_danger: i32, borg_surround: bool) -> bool {
     // Retreat
     if b_r >= 0 {
         // Save direction
-        let b_d = crate::borg_flow_misc::borg_goto_dir(st, st.borg.c.y, st.borg.c.x, b_y, b_x);
+        let b_d = crate::borg_flow_misc::borg_goto_dir(&st.cave, &st.game, st.borg.c.y, st.borg.c.x, b_y, b_x);
 
         // Set goal
         st.borg.goal.aim_x(st.borg.c.x + i32::from(crate::knowledge::ddx(b_d as usize)));
@@ -1082,7 +1082,7 @@ fn retreat(st: &mut BorgState, pos_danger: i32, borg_surround: bool) -> bool {
         borg_note(&st.log, &note);
 
         // Strategic retreat
-        borg_execute(st, Command::Move(b_d));
+        borg_execute(&st.cmds, Command::Move(b_d));
 
         // Reset my Movement and Flow Goals
         st.borg.goal.forget();
@@ -1110,7 +1110,7 @@ fn back_away(st: &mut BorgState, pos_danger: i32, borg_surround: bool) -> bool {
     }
 
     // Check the freedom
-    let mut b_f = borg_freedom(st, st.borg.c.y, st.borg.c.x);
+    let mut b_f = borg_freedom(&st.borg, &st.stairs, st.borg.c.y, st.borg.c.x);
 
     // Attempt to find a better grid
     for i in 0..8 {
@@ -1222,7 +1222,7 @@ fn back_away(st: &mut BorgState, pos_danger: i32, borg_surround: bool) -> bool {
         g_k = k;
 
         // Check the freedom there
-        let f = borg_freedom(st, y, x);
+        let f = borg_freedom(&st.borg, &st.stairs, y, x);
 
         // Danger is the same, so look at the nature of the grid
         if b_k == k {
@@ -1264,7 +1264,7 @@ fn back_away(st: &mut BorgState, pos_danger: i32, borg_surround: bool) -> bool {
         borg_note(&st.log, &note);
 
         // Back away from danger
-        borg_execute(st, Command::Move(i32::from(crate::knowledge::ddd(bi))));
+        borg_execute(&st.cmds, Command::Move(i32::from(crate::knowledge::ddd(bi))));
 
         // Reset my Movement and Flow Goals
         st.borg.goal.forget();
@@ -1592,7 +1592,7 @@ pub fn borg_caution(st: &mut BorgState, rng: &mut dyn crate::rng::Draw) -> bool 
     {
         // rest here until lift off
         borg_note(&st.log, "# Resting for Recall.");
-        borg_execute(st, Command::RestTurns(500));
+        borg_execute(&st.cmds, Command::RestTurns(500));
 
         // I'm not in a store
         st.borg.in_shop = false;
@@ -1623,7 +1623,7 @@ pub fn borg_caution(st: &mut BorgState, rng: &mut dyn crate::rng::Draw) -> bool 
         if !st.borg.goal.leaving {
             // Note
             let r = crate::borg_prepared::borg_restock_c(st, st.borg.tr(BI_CDEPTH));
-            note_with_reason(st, b"# Leaving (restock) ", r);
+            note_with_reason(&st.log, b"# Leaving (restock) ", r);
 
             // Start leaving
             st.borg.goal.set_leaving(true);
@@ -1637,7 +1637,7 @@ pub fn borg_caution(st: &mut BorgState, rng: &mut dyn crate::rng::Draw) -> bool 
         {
             // Flee
             let r = crate::borg_prepared::borg_restock_c(st, st.borg.tr(BI_CDEPTH));
-            note_with_reason(st, b"# Fleeing (restock) ", r);
+            note_with_reason(&st.log, b"# Fleeing (restock) ", r);
 
             // Start fleeing
             st.borg.goal.set_fleeing(true);
@@ -1696,7 +1696,7 @@ pub fn borg_caution(st: &mut BorgState, rng: &mut dyn crate::rng::Draw) -> bool 
             borg_note(&st.log, "# Leaving via up stairs.");
 
             // Take the stairs
-            borg_execute(st, Command::GoUp);
+            borg_execute(&st.cmds, Command::GoUp);
 
             // Success
             return true;
@@ -1712,7 +1712,7 @@ pub fn borg_caution(st: &mut BorgState, rng: &mut dyn crate::rng::Draw) -> bool 
             }
 
             // Take the stairs
-            borg_execute(st, Command::GoDown);
+            borg_execute(&st.cmds, Command::GoDown);
 
             // Success
             return true;
@@ -1953,10 +1953,10 @@ pub fn borg_caution(st: &mut BorgState, rng: &mut dyn crate::rng::Draw) -> bool 
 /// `borg_note(format("<prefix>%s", reason))` for a `borg_restock()` reason.
 /// A NULL reason prints as empty in Angband's `format()` (it cannot be NULL
 /// here: the caller has just seen a non-NULL one for the same depth).
-fn note_with_reason(st: &BorgState, prefix: &[u8], reason: Option<Vec<u8>>) {
+fn note_with_reason(log: &crate::borg_io::NoteLog, prefix: &[u8], reason: Option<Vec<u8>>) {
     let mut note = prefix.to_vec();
     note.extend_from_slice(reason.as_deref().unwrap_or(b""));
-    borg_note_bytes(&st.log, &note);
+    borg_note_bytes(&log, &note);
 }
 
 /// Decide which stairs to take when leaving or fleeing (the body of the

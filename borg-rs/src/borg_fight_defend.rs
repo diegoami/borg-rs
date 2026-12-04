@@ -165,18 +165,18 @@ fn scaled_fail(borg: &crate::borg::Borg, p1: i32, base: i32, mid: i32, low: i32)
 }
 
 /// `(borg.near.unique ? ((borg.avoidance * 2) / 3) : (borg.avoidance / 2))`
-fn limit(st: &BorgState) -> i32 {
-    if st.borg.near.unique != 0 {
-        (avoid(&st.borg) * 2) / 3
+fn limit(borg: &crate::borg::Borg) -> i32 {
+    if borg.near.unique != 0 {
+        (avoid(&borg) * 2) / 3
     } else {
-        avoid(&st.borg) / 2
+        avoid(&borg) / 2
     }
 }
 
 /// The usual "is this an improvement" test: `p1 > p2`, `p2` within the
 /// limit, and `p1 > avoidance / div`.
-fn improves(st: &BorgState, p1: i32, p2: i32, div: i32) -> bool {
-    p1 > p2 && p2 <= limit(st) && p1 > (avoid(&st.borg) / div)
+fn improves(borg: &crate::borg::Borg, p1: i32, p2: i32, div: i32) -> bool {
+    p1 > p2 && p2 <= limit(&borg) && p1 > (avoid(&borg) / div)
 }
 
 /// The "some danger but not much" window of the low priority buffs:
@@ -235,8 +235,8 @@ fn danger_one_here(st: &BorgState, i: i32, full_damage: bool) -> i32 {
 }
 
 /// `streq(r_info[borg.mon.unique].name, name)`
-fn unique_is(st: &BorgState, name: &[u8]) -> bool {
-    crate::knowledge::race_name(st.borg.mon.unique as usize) == name
+fn unique_is(borg: &crate::borg::Borg, name: &[u8]) -> bool {
+    crate::knowledge::race_name(borg.mon.unique as usize) == name
 }
 
 /// `rf_has(r_info[r_idx].flags, flag)`
@@ -501,12 +501,12 @@ fn borg_defend_aux_speed_score(st: &BorgState, p1: i32) -> Option<(i32, (i32, i3
 
     /* if the unique is a rather nasty one. */
     if st.borg.near.unique != 0
-        && (unique_is(st, b"Bullroarer the Hobbit")
-            || unique_is(st, b"Mughash the Kobold Lord")
-            || unique_is(st, b"Wormtongue, Agent of Saruman")
-            || unique_is(st, b"Lagduf, the Snaga")
-            || unique_is(st, b"Brodda, the Easterling")
-            || unique_is(st, b"Orfax, Son of Boldor"))
+        && (unique_is(&st.borg, b"Bullroarer the Hobbit")
+            || unique_is(&st.borg, b"Mughash the Kobold Lord")
+            || unique_is(&st.borg, b"Wormtongue, Agent of Saruman")
+            || unique_is(&st.borg, b"Lagduf, the Snaga")
+            || unique_is(&st.borg, b"Brodda, the Easterling")
+            || unique_is(&st.borg, b"Orfax, Son of Boldor"))
     {
         p2 = p2 * 6 / 10;
     }
@@ -588,7 +588,7 @@ fn borg_defend_aux_grim_purpose_score(st: &BorgState, mut p1: i32) -> Option<(i3
 
     /* if this is an improvement and we may not avoid monster now and */
     /* we may have before */
-    if improves(st, p1, p2, 7) {
+    if improves(&st.borg, p1, p2, 7) {
         return Some((p1 - p2 + 2, (p2, p1, )));
     }
 
@@ -650,7 +650,7 @@ fn borg_defend_aux_resist_fecap_score(st: &BorgState, mut p1: i32) -> Option<(i3
 
     /* If the borg is fighting a particular unique enhance the
      * benefit of the spell. */
-    if st.borg.near.unique != 0 && unique_is(st, b"The Tarrasque") {
+    if st.borg.near.unique != 0 && unique_is(&st.borg, b"The Tarrasque") {
         p2 = p2 * 8 / 10;
     }
 
@@ -662,7 +662,7 @@ fn borg_defend_aux_resist_fecap_score(st: &BorgState, mut p1: i32) -> Option<(i3
 
     /* if this is an improvement and we may not avoid monster now and */
     /* we may have before */
-    if improves(st, p1, p2, 7) {
+    if improves(&st.borg, p1, p2, 7) {
         return Some((p1 - p2 + 2, (p2, p1, )));
     }
 
@@ -682,7 +682,7 @@ fn borg_defend_aux_resist_f(st: &mut BorgState, p1: i32) -> i32 {
         || borg_activate_item(st, st.act.ring_flames)
     {
         /* Ring also attacks so target self */
-        borg_execute(st, Command::TargetPick(b'5'));
+        borg_execute(&st.cmds, Command::TargetPick(b'5'));
         return p1 - p2;
     }
     if borg_activate_item(st, st.act.resist_all)
@@ -737,13 +737,13 @@ fn borg_defend_aux_resist_f_score(st: &BorgState, mut p1: i32) -> Option<(i32, (
 
     /* If the borg is fighting a particular unique enhance the
      * benefit of the spell. */
-    if st.borg.near.unique != 0 && unique_is(st, b"The Tarrasque") {
+    if st.borg.near.unique != 0 && unique_is(&st.borg, b"The Tarrasque") {
         p2 = p2 * 8 / 10;
     }
 
     /* if this is an improvement and we may not avoid monster now and */
     /* we may have before */
-    if improves(st, p1, p2, 7) {
+    if improves(&st.borg, p1, p2, 7) {
         return Some((p1 - p2, (fail_allowed, p2, p1, )));
     }
 
@@ -763,7 +763,7 @@ fn borg_defend_aux_resist_c(st: &mut BorgState, p1: i32) -> i32 {
     if borg_activate_ring(st, st.item_val.sv_ring_ice) || borg_activate_item(st, st.act.ring_ice)
     {
         /* Ring also attacks so target self */
-        borg_execute(st, Command::TargetPick(b'5'));
+        borg_execute(&st.cmds, Command::TargetPick(b'5'));
         return p1 - p2;
     }
     if borg_activate_item(st, st.act.resist_all)
@@ -817,13 +817,13 @@ fn borg_defend_aux_resist_c_score(st: &BorgState, mut p1: i32) -> Option<(i32, (
 
     /* If the borg is fighting a particular unique enhance the
      * benefit of the spell. */
-    if st.borg.near.unique != 0 && unique_is(st, b"The Tarrasque") {
+    if st.borg.near.unique != 0 && unique_is(&st.borg, b"The Tarrasque") {
         p2 = p2 * 8 / 10;
     }
 
     /* if this is an improvement and we may not avoid monster now and */
     /* we may have before */
-    if improves(st, p1, p2, 7) {
+    if improves(&st.borg, p1, p2, 7) {
         return Some((p1 - p2, (fail_allowed, p2, p1, )));
     }
 
@@ -848,7 +848,7 @@ fn borg_defend_aux_resist_a(st: &mut BorgState, p1: i32) -> i32 {
         || borg_activate_item(st, st.act.ring_acid)
     {
         /* Ring also attacks so target self */
-        borg_execute(st, Command::TargetPick(b'5'));
+        borg_execute(&st.cmds, Command::TargetPick(b'5'));
         return p1 - p2;
     }
 
@@ -899,7 +899,7 @@ fn borg_defend_aux_resist_a_score(st: &BorgState, mut p1: i32) -> Option<(i32, (
 
     /* if this is an improvement and we may not avoid monster now and */
     /* we may have before */
-    if improves(st, p1, p2, 7) {
+    if improves(&st.borg, p1, p2, 7) {
         return Some((p1 - p2, (p2, p1, )));
     }
     /* default to can't do it. */
@@ -924,7 +924,7 @@ fn borg_defend_aux_resist_e(st: &mut BorgState, p1: i32) -> i32 {
         || borg_activate_item(st, st.act.ring_lightning)
     {
         /* Ring also attacks so target self */
-        borg_execute(st, Command::TargetPick(b'5'));
+        borg_execute(&st.cmds, Command::TargetPick(b'5'));
         return p1 - p2;
     }
 
@@ -976,7 +976,7 @@ fn borg_defend_aux_resist_e_score(st: &BorgState, mut p1: i32) -> Option<(i32, (
 
     /* if this is an improvement and we may not avoid monster now and */
     /* we may have before */
-    if improves(st, p1, p2, 7) {
+    if improves(&st.borg, p1, p2, 7) {
         return Some((p1 - p2, (p2, p1, )));
     }
     /* default to can't do it. */
@@ -1041,7 +1041,7 @@ fn borg_defend_aux_resist_p_score(st: &BorgState, mut p1: i32) -> Option<(i32, (
 
     /* if this is an improvement and we may not avoid monster now and */
     /* we may have before */
-    if improves(st, p1, p2, 7) {
+    if improves(&st.borg, p1, p2, 7) {
         return Some((p1 - p2, (fail_allowed, p2, p1, )));
     }
 
@@ -1123,7 +1123,7 @@ fn borg_defend_aux_prot_evil_score(st: &BorgState, mut p1: i32) -> Option<(i32, 
 
     /* if this is an improvement and we may not avoid monster now and */
     /* we may have before */
-    if improves(st, p1, p2, 7)
+    if improves(&st.borg, p1, p2, 7)
         || (st.core.cfg[BORG_MONEY_SCUM_AMOUNT as usize] >= 1 && tr(&st.borg, BI_CDEPTH) == 0)
     {
         return Some((p1 - p2, (fail_allowed, p2, p1, )));
@@ -1184,7 +1184,7 @@ fn borg_defend_aux_shield_score(st: &BorgState, p1: i32) -> Option<(i32, (i32, )
 
     /* if this is an improvement and we may not avoid monster now and */
     /* we may have before */
-    if improves(st, p1, p2, 7) {
+    if improves(&st.borg, p1, p2, 7) {
         return Some((p1 - p2, (p2, )));
     }
 
@@ -1220,7 +1220,7 @@ fn borg_defend_aux_tele_away(st: &mut BorgState, p1: i32) -> i32 {
         || borg_zap_rod(st, st.item_val.sv_rod_teleport_other)
     {
         /* Use target */
-        borg_execute(st, Command::UseTarget);
+        borg_execute(&st.cmds, Command::UseTarget);
 
         /* Set our shooting flag */
         st.fight_attack.successful_target = -1;
@@ -1733,7 +1733,7 @@ fn borg_defend_aux_glyph_score(st: &BorgState, p1: i32) -> Option<(i32, (i32, i3
 
     /* if this is an improvement and we may not avoid monster now and */
     /* we may have before */
-    if improves(st, p1, p2, 7) {
+    if improves(&st.borg, p1, p2, 7) {
         return Some((p1 - p2, (fail_allowed, p2, )));
     }
 
@@ -1831,7 +1831,7 @@ fn borg_defend_aux_create_door_score(st: &BorgState, p1: i32) -> Option<(i32, (i
 
     /* if this is an improvement and we may not avoid monster now and */
     /* we may have before */
-    if improves(st, p1, p2, 7) {
+    if improves(&st.borg, p1, p2, 7) {
         return Some((p1 - p2, (fail_allowed, p2, )));
     }
 
@@ -1964,7 +1964,7 @@ fn borg_defend_aux_mass_genocide_score(st: &BorgState, p1: i32) -> Option<(i32, 
 
     /* if this is an improvement and we may not avoid monster now and */
     /* we may have before */
-    if p1 > p2 && p2 <= limit(st) {
+    if p1 > p2 && p2 <= limit(&st.borg) {
         return Some((p1 - p2, (p2, )));
     }
     /* Not worth it */
@@ -2025,7 +2025,7 @@ fn borg_defend_aux_genocide(st: &mut BorgState, p1: i32) -> i32 {
         || borg_use_staff(st, st.item_val.sv_staff_banishment)
     {
         /* and the winner is.....*/
-        borg_execute(st, Command::MonsterSymbol(tmp_genocide_target as keycode_t));
+        borg_execute(&st.cmds, Command::MonsterSymbol(tmp_genocide_target as keycode_t));
 
         /* Remove this race from the borg_kill */
         for i in 1..i32::from(st.kills.nxt) {
@@ -2353,7 +2353,7 @@ fn borg_defend_aux_genocide_nasties(st: &mut BorgState, p1: i32) -> i32 {
         || borg_spell(st, BANISHMENT)
     {
         /* and the winner is.....*/
-        borg_execute(st, Command::MonsterSymbol(keycode_t::from(st.kills.nasties[b])));
+        borg_execute(&st.cmds, Command::MonsterSymbol(keycode_t::from(st.kills.nasties[b])));
 
         /* set the count to not do it again */
         st.kills.nasties_count[b] = 0;
@@ -2436,7 +2436,7 @@ fn borg_defend_aux_earthquake(st: &mut BorgState, _p1: i32) -> i32 {
 
     /* for now aim Tremor around the borg */
     if borg_spell(st, TREMOR) {
-        borg_execute(st, Command::TargetPick(b'5'));
+        borg_execute(&st.cmds, Command::TargetPick(b'5'));
     } else if borg_spell(st, QUAKE)
         || borg_spell(st, GRONDS_BLOW)
         || borg_activate_item(st, st.act.earthquakes)
@@ -2480,7 +2480,7 @@ fn borg_defend_aux_earthquake_score(st: &BorgState, p1: i32) -> Option<(i32, ())
         let kill = &st.kills.kills[i];
 
         /* Look for threats */
-        if borg_los(st, st.borg.c.y, st.borg.c.x, kill.pos.y, kill.pos.x)
+        if borg_los(&st.cave, &st.game, st.borg.c.y, st.borg.c.x, kill.pos.y, kill.pos.x)
             && kill.ranged_attack != 0
             && crate::knowledge::distance(kill.pos, st.borg.c) >= 2
         {
@@ -2498,7 +2498,7 @@ fn borg_defend_aux_earthquake_score(st: &BorgState, p1: i32) -> Option<(i32, ())
         p2 = p1 * 6 / 10;
     }
 
-    if improves(st, p1, p2, 5) {
+    if improves(&st.borg, p1, p2, 5) {
         /* Simulation */
         return Some((p1 - p2, ()));
     }
@@ -2750,7 +2750,7 @@ fn borg_defend_aux_banishment(st: &mut BorgState, p1: i32) -> i32 {
         }
 
         /* Monsters in walls cant be booted */
-        if !borg_cave_floor_bold(st, kill.pos.y, kill.pos.x) {
+        if !borg_cave_floor_bold(&st.cave, &st.game, kill.pos.y, kill.pos.x) {
             /* Note who gets banished */
             banish_note(st, i, true, "Stays (in wall).");
             continue;
@@ -2861,7 +2861,7 @@ fn borg_defend_aux_banishment_score(st: &BorgState, mut p1: i32) -> Option<(i32,
         }
 
         /* Monsters in walls cant be booted */
-        if !borg_cave_floor_bold(st, kill.pos.y, kill.pos.x) {
+        if !borg_cave_floor_bold(&st.cave, &st.game, kill.pos.y, kill.pos.x) {
             continue;
         }
 
@@ -2892,7 +2892,7 @@ fn borg_defend_aux_banishment_score(st: &BorgState, mut p1: i32) -> Option<(i32,
     }
 
     /* check to see if I am left better off */
-    if p1 > p2 && p2 <= limit(st) {
+    if p1 > p2 && p2 <= limit(&st.borg) {
         /* Simulation */
         return Some((p1 - p2, (using_artifact, )));
     }
@@ -3020,7 +3020,7 @@ fn borg_defend_aux_lbeam_score(st: &BorgState, p1: i32) -> Option<(i32, ())> {
         return None;
     }
 
-    let floor = |dy: i32, dx: i32| borg_cave_floor_bold(st, y + dy, x + dx);
+    let floor = |dy: i32, dx: i32| borg_cave_floor_bold(&st.cave, &st.game, y + dy, x + dx);
 
     /* Check to see if I am in a hallway */
     /* Case 1a: north-south corridor */
@@ -3087,12 +3087,12 @@ fn borg_defend_aux_lbeam_score(st: &BorgState, p1: i32) -> Option<(i32, ())> {
 /// mark (one of the four copied blocks of `borg_defend_panel_shift`).
 fn shift_as_precaution(st: &mut BorgState, dir: i32) {
     /* Send action (view panel info) */
-    borg_execute(st, Command::LocatePanel(dir));
+    borg_execute(&st.cmds, Command::LocatePanel(dir));
     borg_note(&st.log, "# Shifted panel as a precaution.");
     /* Mark the time to avoid loops */
     st.borg.when_shift_panel = st.borg.time.now;
     /* Leave the panel shift mode */
-    borg_execute(st, Command::Escape);
+    borg_execute(&st.cmds, Command::Escape);
 }
 
 /// Shift the panel to locate offscreen monsters
@@ -3154,13 +3154,13 @@ fn borg_defend_panel_shift(st: &mut BorgState) -> bool {
     /* Do the Shift if needed, then note it,  reset the flag */
     if st.borg.need_shift_panel {
         /* Send action (view panel info) */
-        borg_execute(st, Command::LocatePanel(dir));
+        borg_execute(&st.cmds, Command::LocatePanel(dir));
 
         borg_note(&st.log, "# Shifted panel to locate offscreen monster.");
         st.borg.need_shift_panel = false;
 
         /* Leave the panel shift mode */
-        borg_execute(st, Command::Escape);
+        borg_execute(&st.cmds, Command::Escape);
         return true;
     }
 
@@ -3184,13 +3184,13 @@ fn borg_defend_panel_shift(st: &mut BorgState) -> bool {
     let (cy, cx) = (st.borg.c.y, st.borg.c.x);
 
     /* shift up? only if a north corridor */
-    if (dir == 8 && borg_projectable_pure(st, cy, cx, cy - 2, cx) && last_y != cy - 1)
+    if (dir == 8 && borg_projectable_pure(&st.cave, cy, cx, cy - 2, cx) && last_y != cy - 1)
         /* shift down? only if a south corridor */
-        || (dir == 2 && borg_projectable_pure(st, cy, cx, cy + 2, cx) && last_y != cy + 1)
+        || (dir == 2 && borg_projectable_pure(&st.cave, cy, cx, cy + 2, cx) && last_y != cy + 1)
         /* shift Left? only if a west corridor */
-        || (dir == 4 && borg_projectable_pure(st, cy, cx, cy, cx - 2) && last_x != cx - 1)
+        || (dir == 4 && borg_projectable_pure(&st.cave, cy, cx, cy, cx - 2) && last_x != cx - 1)
         /* shift Right? only if a east corridor */
-        || (dir == 6 && borg_projectable_pure(st, cy, cx, cy, cx + 2) && last_x != cx + 1)
+        || (dir == 6 && borg_projectable_pure(&st.cave, cy, cx, cy, cx + 2) && last_x != cx + 1)
     {
         /* (the four copied blocks of C) */
         shift_as_precaution(st, dir);
@@ -3217,7 +3217,7 @@ fn borg_defend_aux_rest(st: &BorgState) -> i32 {
     };
 
     /* Rest */
-    borg_execute(st, Command::Hold);
+    borg_execute(&st.cmds, Command::Hold);
     let (cy, cx) = (st.borg.c.y, st.borg.c.x);
     borg_note(&st.log, &format!("# Resting on grid ({}, {}), waiting for Morgoth.", cy, cx));
 
@@ -3277,7 +3277,7 @@ fn borg_defend_aux_rest_score(st: &BorgState, notes: &mut Notes) -> Option<(i32,
         }
 
         /* If I can see Morgoth or a guy with Ranged Attacks, don't rest. */
-        if borg_los(st, st.borg.c.y, st.borg.c.x, kill.pos.y, kill.pos.x)
+        if borg_los(&st.cave, &st.game, st.borg.c.y, st.borg.c.x, kill.pos.y, kill.pos.x)
             && (u32::from(kill.r_idx) == st.borg.id.morgoth || kill.ranged_attack != 0)
             && avoid(&st.borg) <= tr(&st.borg, BI_CURHP)
         {
@@ -3318,7 +3318,7 @@ fn borg_defend_aux_tele_away_morgoth(st: &mut BorgState) -> i32 {
         || borg_aim_wand(st, st.item_val.sv_wand_teleport_away)
     {
         /* Use target */
-        borg_execute(st, Command::UseTarget);
+        borg_execute(&st.cmds, Command::UseTarget);
 
         /* Set our shooting flag */
         st.fight_attack.successful_target = -1;
@@ -3597,7 +3597,7 @@ fn borg_defend_aux_light_morgoth(st: &mut BorgState) -> i32 {
         || borg_spell(st, FUME_OF_MORDOR)
     {
         /* Select the target */
-        borg_execute(st, Command::UseTarget);
+        borg_execute(&st.cmds, Command::UseTarget);
 
         /* Value */
         return 200;
@@ -3678,7 +3678,7 @@ fn borg_defend_aux_light_morgoth_score(st: &BorgState) -> Option<(i32, (loc, ))>
         }
 
         /* We want at least one dark spot on the path */
-        if !borg_projectable_dark(st, st.borg.c.y, st.borg.c.x, y, x) {
+        if !borg_projectable_dark(&st.cave, st.borg.c.y, st.borg.c.x, y, x) {
             continue;
         }
 

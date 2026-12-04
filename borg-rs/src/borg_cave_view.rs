@@ -156,7 +156,7 @@ fn borg_update_view_aux(
 
     /* Check line of sight */
     let (cy, cx) = (st.borg.c.y, st.borg.c.x);
-    if borg_los(st, cy, cx, y, x) {
+    if borg_los(&st.cave, &st.game, cy, cx, y, x) {
         borg_cave_view_hack(st, y, x);
 
         return wall;

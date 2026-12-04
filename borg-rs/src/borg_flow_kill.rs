@@ -706,7 +706,7 @@ pub fn borg_follow_kill(st: &mut BorgState, i: i32, rng: &mut dyn crate::rng::Dr
     );
 
     // Prevent silliness
-    if !borg_cave_floor_bold(st, oy, ox) {
+    if !borg_cave_floor_bold(&st.cave, &st.game, oy, ox) {
         // Delete the monster
         borg_delete_kill(st, i);
         return;
@@ -973,7 +973,7 @@ fn borg_new_kill(st: &mut BorgState, r_idx: u32, y: i32, x: i32, rng: &mut dyn c
     }
 
     // Wipe goals only if I have some light source
-    if st.borg.tr(BI_LIGHT) != 0 && borg_los(st, kill.pos.y, kill.pos.x, st.borg.c.y, st.borg.c.x)
+    if st.borg.tr(BI_LIGHT) != 0 && borg_los(&st.cave, &st.game, kill.pos.y, kill.pos.x, st.borg.c.y, st.borg.c.x)
     {
         st.borg.goal.forget();
     }
@@ -2381,7 +2381,7 @@ pub fn borg_flow_kill_corridor(st: &mut BorgState, rng: &mut dyn crate::rng::Dra
     // 1) have LOS on him or
     // 2) this panel needs to have had Magic Map or Wizard light cast on it.
     // If Mapped, then the flow codes needs to be used.
-    if !borg_los(st, kill.pos.y, kill.pos.x, st.borg.c.y, st.borg.c.x) {
+    if !borg_los(&st.cave, &st.game, kill.pos.y, kill.pos.x, st.borg.c.y, st.borg.c.x) {
         // Extract panel
         let q_x = st.core.w_x / borg_panel_wid(&st.game);
         let q_y = st.core.w_y / borg_panel_hgt(&st.game);
@@ -2986,7 +2986,7 @@ pub fn borg_shoot_scoot_safe(st: &BorgState, emergency: i32, turns: i32, b_p: i3
             }
 
             // Skip walls
-            if !borg_cave_floor_bold(st, y, x) {
+            if !borg_cave_floor_bold(&st.cave, &st.game, y, x) {
                 i += 1;
                 continue;
             }

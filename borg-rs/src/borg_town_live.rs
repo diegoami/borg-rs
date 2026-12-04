@@ -136,7 +136,7 @@ pub fn buy_rejected(st: &BorgState, shop: i16, slot: usize) -> bool {
         a.offer.shop == shop && a.offer.slot == slot && a.offer.matches(item) && a.context == context)
 }
 
-pub fn active(st: &BorgState) -> bool { st.cfg(BORG_TOWN_PLAN) == 1 }
+pub fn active(core: &crate::borg::CoreState) -> bool { core.cfg(BORG_TOWN_PLAN) == 1 }
 
 fn clear(st: &mut BorgState) {
     st.borg.goal.visit_shop(-1);
@@ -232,7 +232,7 @@ pub fn execute_store(st: &mut BorgState) -> bool {
 
 /// A drop is an outside action, not a request to route to shop -1.
 pub fn execute_outside(st: &mut BorgState) -> bool {
-    if !active(st) || st.borg.in_shop { return false; }
+    if !active(&st.core) || st.borg.in_shop { return false; }
     let Some(a) = st.think.town_action else { return false; };
     if a.code != action::DROP { return false; }
     let slot = a.at[1] as usize;
@@ -240,14 +240,14 @@ pub fn execute_outside(st: &mut BorgState) -> bool {
     let qty = item.iqty;
     if qty == 0 || slot >= crate::borg_item::inven_wield() as usize { clear(st); return false; }
     borg_note(&st.log, "# Town plan dropping worthless stack");
-    borg_execute(st, Command::Inscribe);
-    borg_execute(st, Command::ChoosePack(slot as i32));
-    borg_execute(st, Command::Inscription(b"borg ignore".to_vec()));
-    borg_execute(st, Command::Accept);
-    borg_execute(st, Command::Drop);
-    borg_execute(st, Command::ChoosePack(slot as i32));
+    borg_execute(&st.cmds, Command::Inscribe);
+    borg_execute(&st.cmds, Command::ChoosePack(slot as i32));
+    borg_execute(&st.cmds, Command::Inscription(b"borg ignore".to_vec()));
+    borg_execute(&st.cmds, Command::Accept);
+    borg_execute(&st.cmds, Command::Drop);
+    borg_execute(&st.cmds, Command::ChoosePack(slot as i32));
     if qty > 1 {
-        borg_execute(st, Command::Quantity(i32::from(qty)));
+        borg_execute(&st.cmds, Command::Quantity(i32::from(qty)));
     }
     clear(st);
     true

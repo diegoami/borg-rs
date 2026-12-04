@@ -335,8 +335,8 @@ fn dist_to(borg: &crate::borg::Borg, x: i32, y: i32) -> i32 {
 }
 
 /// The "power" of a monster, promoted to `int`.
-fn power(st: &BorgState, i: usize) -> i32 {
-    i32::from(st.kills.kills[i].power)
+fn power(kills: &crate::borg_flow_kill::KillState, i: usize) -> i32 {
+    i32::from(kills.kills[i].power)
 }
 
 /// Record monster `i` in the Teleport Other list (`borg_tp_other_*`).
@@ -589,7 +589,7 @@ pub fn borg_thrust_damage_one(borg: &crate::borg::Borg, items: &crate::borg_item
 /// plus the danger bonus.
 fn melee_score(st: &BorgState, k: i32, x: i32, y: i32, mut d: i32) -> Option<i32> {
     /* Avoid waking most "hard" sleeping monsters */
-    if !st.kills.kills[k as usize].awake && d <= power(st, k as usize) {
+    if !st.kills.kills[k as usize].awake && d <= power(&st.kills, k as usize) {
         /* Calculate danger */
         let p = borg_danger_one_kill(st, y, x, 1, k, true, true);
 
@@ -607,7 +607,7 @@ fn melee_score(st: &BorgState, k: i32, x: i32, y: i32, mut d: i32) -> Option<i32
     let mut p = danger_one_here(st, 2, k, true);
 
     /* Reduce "bonus" of partial kills when higher level */
-    if d <= power(st, k as usize) && tr(&st.borg, BI_MAXCLEVEL) > 15 {
+    if d <= power(&st.kills, k as usize) && tr(&st.borg, BI_MAXCLEVEL) > 15 {
         p /= 10;
     }
 
@@ -648,7 +648,7 @@ fn borg_attack_aux_thrust(st: &mut BorgState) -> i32 {
     let dir = borg_extract_dir(st.borg.c.y, st.borg.c.x, g.y, g.x);
 
     /* Attack the grid */
-    borg_execute(st, Command::Alter(dir));
+    borg_execute(&st.cmds, Command::Alter(dir));
 
     /* Success */
     b_d
@@ -809,8 +809,8 @@ fn set_flag(traits: &mut TraitState, f: SpellFlag, v: bool) {
 /// The trait flags with spell flag `f` set to `v` (Track O, O3). The donor
 /// set the flag on the live state and cleared it afterwards; the six spell
 /// flags are set nowhere else, so they are clear outside these scores.
-fn traits_with(st: &BorgState, f: SpellFlag, v: bool) -> TraitState {
-    let mut traits = st.traits.clone();
+fn traits_with(known: &crate::borg_trait::TraitState, f: SpellFlag, v: bool) -> TraitState {
+    let mut traits = known.clone();
     set_flag(&mut traits, f, v);
     traits
 }
@@ -820,7 +820,7 @@ fn traits_with(st: &BorgState, f: SpellFlag, v: bool) -> TraitState {
 /// flag = false; dam = p1 - p2`.
 fn commission_value(st: &BorgState, sc: &FightScratch, i: i32, f: SpellFlag, afraid_bonus: bool) -> i32 {
     let (y, x) = (st.borg.c.y, st.borg.c.x);
-    let without = traits_with(st, f, false);
+    let without = traits_with(&st.traits, f, false);
     let me = Me::of(st).with_traits(&without).with_tp_other(&sc.tp_other);
     let mut p1 = borg_danger_one_kill_as(st, &me, y, x, 1, i, true, true);
     /* Make certain monsters appear to have more danger so the borg is more
@@ -828,7 +828,7 @@ fn commission_value(st: &BorgState, sc: &FightScratch, i: i32, f: SpellFlag, afr
     if afraid_bonus && st.kills.kills[i as usize].afraid && tr(&st.borg, BI_CLEVEL) <= 10 {
         p1 += 20;
     }
-    let with = traits_with(st, f, true);
+    let with = traits_with(&st.traits, f, true);
     let me = Me::of(st).with_traits(&with).with_tp_other(&sc.tp_other);
     let p2 = borg_danger_one_kill_as(st, &me, y, x, 1, i, true, true);
     p1 - p2
@@ -1356,7 +1356,7 @@ fn borg_launch_damage_one(st: &BorgState, sc: &mut FightScratch, i: i32, mut dam
         BORG_ATTACK_ELEC_STRIKE => {
             if rf(r, RF_IM_ELEC) {
                 dam = 0;
-            } else if !borg_projectable_pure(st, st.borg.c.y, st.borg.c.x, kill.pos.y, kill.pos.x) {
+            } else if !borg_projectable_pure(&st.cave, st.borg.c.y, st.borg.c.x, kill.pos.y, kill.pos.x) {
                 /* don't let lightning strike pass through unknown squares */
                 dam = 0;
             }
@@ -1870,7 +1870,7 @@ fn borg_launch_bolt_at_location(
             }
 
             /* Never pass through walls*/
-            if !borg_los(st, y2, x2, ry, rx) {
+            if !borg_los(&st.cave, &st.game, y2, x2, ry, rx) {
                 continue;
             }
 
@@ -2192,7 +2192,7 @@ fn borg_launch_arc_at_location(st: &BorgState, sc: &mut FightScratch, y: i32, x:
             }
 
             /* Never pass through walls*/
-            if !borg_los(st, y1, x1, ry, rx) {
+            if !borg_los(&st.cave, &st.game, y1, x1, ry, rx) {
                 continue;
             }
 
@@ -2315,10 +2315,10 @@ pub fn borg_attack_aux_launch(st: &mut BorgState) -> i32 {
 
     /* Fire */
     /* Use the missile from the quiver */
-    borg_execute(st, Command::Fire(b_k));
+    borg_execute(&st.cmds, Command::Fire(b_k));
 
     /* Use target */
-    borg_execute(st, Command::UseTarget);
+    borg_execute(&st.cmds, Command::UseTarget);
 
     /* Set our shooting flag */
     st.fight_attack.successful_target = -2;
@@ -2420,7 +2420,7 @@ fn borg_attack_aux_rest(st: &mut BorgState) -> i32 {
     };
 
     /* Rest */
-    borg_execute(st, Command::Hold);
+    borg_execute(&st.cmds, Command::Hold);
     let mut m = b"# Waiting for monster '".to_vec();
     m.extend_from_slice(crate::knowledge::race_name(usize::from(st.kills.kills[i as usize].r_idx)));
     m.extend_from_slice(b"' to approach.");
@@ -2514,7 +2514,7 @@ fn borg_attack_aux_rest_score(st: &BorgState, sc: &mut FightScratch) -> Option<(
             }
 
             /* Cant have an obstacle between us */
-            if !borg_los(st, st.borg.c.y, st.borg.c.x, kill.pos.y, kill.pos.x) {
+            if !borg_los(&st.cave, &st.game, st.borg.c.y, st.borg.c.x, kill.pos.y, kill.pos.x) {
                 break 'check false;
             }
 
@@ -2566,10 +2566,10 @@ fn borg_attack_aux_object(st: &mut BorgState) -> i32 {
 
     /* Fire */
     /* Use the object */
-    borg_execute(st, Command::Throw(b_k));
+    borg_execute(&st.cmds, Command::Throw(b_k));
 
     /* Use target */
-    borg_execute(st, Command::UseTarget);
+    borg_execute(&st.cmds, Command::UseTarget);
 
     /* Set our shooting flag */
     st.fight_attack.successful_target = -2;
@@ -2736,7 +2736,7 @@ pub fn borg_attack_aux_spell_bolt(
     let _ = borg_spell(st, spell);
 
     /* Use target */
-    borg_execute(st, Command::UseTarget);
+    borg_execute(&st.cmds, Command::UseTarget);
 
     /* Set our shooting flag */
     st.fight_attack.successful_target = -1;
@@ -2803,7 +2803,7 @@ pub(crate) fn borg_attack_aux_spell_bolt_score(
         && (!borg_spell_legal_fail(st, TELEPORT_SELF, 15) || tr(&st.borg, BI_MAXCLEVEL) <= 30);
 
     /* Penalize mana usage except on MM */
-    let spell_power = borg_get_spell_power(st, spell);
+    let spell_power = borg_get_spell_power(&st.game, &st.magic, spell);
     if spell != primary {
         /* Standard penalty */
         b_n -= spell_power;
@@ -3029,7 +3029,7 @@ fn borg_attack_aux_spell_dispel_score(st: &BorgState, sc: &mut FightScratch, spe
     /* Choose optimal location--radius defined as 10 */
     let mut b_n = borg_launch_bolt_score(st, sc, 10, dam, typ, max_range(), 0);
 
-    let spell_power = borg_get_spell_power(st, spell);
+    let spell_power = borg_get_spell_power(&st.game, &st.magic, spell);
 
     /* Penalize mana usage */
     b_n -= spell_power;
@@ -3118,7 +3118,7 @@ fn borg_attack_aux_rod_bolt(st: &mut BorgState, sval: i32, rad: i32, dam: i32, t
     let _ = borg_zap_rod(st, sval);
 
     /* Use target */
-    borg_execute(st, Command::UseTarget);
+    borg_execute(&st.cmds, Command::UseTarget);
 
     /* Set our shooting flag */
     st.fight_attack.successful_target = -1;
@@ -3158,9 +3158,9 @@ fn borg_attack_aux_rod_bolt_score(st: &BorgState, sc: &mut FightScratch, sval: i
 
 /// `borg_keypress('b' + selection)` for a breath choice (`selection` is
 /// -1 for none).
-fn select_effect(st: &BorgState, selection: i32) {
+fn select_effect(cmds: &crate::borg_execute::CommandLog, selection: i32) {
     if selection != -1 {
-        borg_execute(st, Command::ChooseEffect(selection));
+        borg_execute(&cmds, Command::ChooseEffect(selection));
     }
 }
 
@@ -3178,13 +3178,13 @@ fn borg_attack_aux_wand_bolt(st: &mut BorgState, sval: i32, rad: i32, dam: i32, 
     let _ = borg_aim_wand(st, sval);
 
     /* Use target */
-    borg_execute(st, Command::UseTarget);
+    borg_execute(&st.cmds, Command::UseTarget);
 
     /* Set our shooting flag */
     st.fight_attack.successful_target = -1;
 
     /*  select the correct effect */
-    select_effect(st, selection);
+    select_effect(&st.cmds, selection);
 
     /* Value */
     b_n
@@ -3275,10 +3275,10 @@ fn borg_attack_aux_bolt_unknown(st: &mut BorgState, dam: i32, typ: i32, rod: boo
     borg_note_bytes(&st.log, &m);
 
     /* Perform the action */
-    borg_execute(st, if rod { Command::Zap(b_i) } else { Command::Aim(b_i) });
+    borg_execute(&st.cmds, if rod { Command::Zap(b_i) } else { Command::Aim(b_i) });
 
     /* Use target */
-    borg_execute(st, Command::UseTarget);
+    borg_execute(&st.cmds, Command::UseTarget);
 
     if !rod {
         st.borg.trying_unknown = true;
@@ -3377,14 +3377,14 @@ fn borg_attack_aux_activation(
 
     /* Use target */
     if aim {
-        borg_execute(st, Command::UseTarget);
+        borg_execute(&st.cmds, Command::UseTarget);
 
         /* Set our shooting flag */
         st.fight_attack.successful_target = -1;
     }
 
     /*  select the correct effect */
-    select_effect(st, selection);
+    select_effect(&st.cmds, selection);
 
     /* Value */
     b_n
@@ -3437,7 +3437,7 @@ fn borg_attack_aux_ring(st: &mut BorgState, ring_name: i32, rad: i32, dam: i32, 
     let _ = borg_activate_ring(st, ring_name);
 
     /* Use target */
-    borg_execute(st, Command::UseTarget);
+    borg_execute(&st.cmds, Command::UseTarget);
 
     /* Set our shooting flag */
     st.fight_attack.successful_target = -1;
@@ -3484,13 +3484,13 @@ fn borg_attack_aux_dragon(st: &mut BorgState, sval: i32, rad: i32, dam: i32, typ
     let _ = borg_activate_dragon(st, sval);
 
     /* Use target */
-    borg_execute(st, Command::UseTarget);
+    borg_execute(&st.cmds, Command::UseTarget);
 
     /* Set our shooting flag */
     st.fight_attack.successful_target = -1;
 
     /*  select the correct effect */
-    select_effect(st, selection);
+    select_effect(&st.cmds, selection);
 
     /* Value */
     b_n
@@ -3634,7 +3634,7 @@ fn borg_attack_aux_leap_into_battle(st: &mut BorgState) -> i32 {
     let _ = borg_spell(st, LEAP_INTO_BATTLE);
 
     /* Use target */
-    borg_execute(st, Command::UseTarget);
+    borg_execute(&st.cmds, Command::UseTarget);
 
     /* Set our shooting flag */
     st.fight_attack.successful_target = -1;
@@ -3746,7 +3746,7 @@ fn borg_attack_aux_maim_foe(st: &mut BorgState) -> i32 {
     /* (the donor checked the simulation again here; only the second pass
      * gets this far) */
     let _ = borg_spell(st, MAIM_FOE);
-    borg_execute(st, Command::Direction(dir));
+    borg_execute(&st.cmds, Command::Direction(dir));
 
     b_d
 }
@@ -3906,7 +3906,7 @@ fn borg_attack_aux_vampire_strike_score(st: &BorgState, sc: &mut FightScratch) -
     }
 
     /* Check the projectable, assume unknown grids are walls */
-    if !borg_offset_projectable(st, st.borg.c.y, st.borg.c.x, y, x) {
+    if !borg_offset_projectable(&st.cave, st.borg.c.y, st.borg.c.x, y, x) {
         return None;
     }
 
@@ -3964,12 +3964,12 @@ fn danger_with_flag(st: &BorgState, f: SpellFlag) -> (i32, i32) {
     let (y, x) = (st.borg.c.y, st.borg.c.x);
 
     /* Obtain initial danger */
-    let without = traits_with(st, f, false);
+    let without = traits_with(&st.traits, f, false);
     let me = Me::of(st).with_traits(&without);
     let p1 = borg_danger_as(st, &me, y, x, 4, true, false);
 
     /* What effect is there? */
-    let with = traits_with(st, f, true);
+    let with = traits_with(&st.traits, f, true);
     let me = Me::of(st).with_traits(&with);
     let p2 = borg_danger_as(st, &me, y, x, 4, true, false);
     (p1, p2)
@@ -4020,7 +4020,7 @@ fn borg_attack_aux_crush_score(st: &BorgState, _sc: &mut FightScratch) -> Option
         return None;
     }
 
-    let spell_power = borg_get_spell_power(st, CRUSH);
+    let spell_power = borg_get_spell_power(&st.game, &st.magic, CRUSH);
 
     /* Penalize mana usage */
     d -= spell_power;
@@ -4074,7 +4074,7 @@ fn borg_attack_aux_trance_score(st: &BorgState, _sc: &mut FightScratch) -> Optio
      */
     let mut d = p1 - p2;
 
-    let spell_power = borg_get_spell_power(st, TRANCE);
+    let spell_power = borg_get_spell_power(&st.game, &st.magic, TRANCE);
 
     /* Penalize mana usage */
     d -= spell_power;
@@ -4175,11 +4175,11 @@ impl Breath {
 
 /// The attack move of the given "type" (the catalogue of the donor's
 /// `borg_calculate_attack_effectiveness`).
-fn attack_move(st: &BorgState, attack_type: i32) -> AttackMove {
-    let cl = tr(&st.borg, BI_CLEVEL);
+fn attack_move(acts: &crate::borg_item_activation::ActivationIds, borg: &crate::borg::Borg, item_val: &crate::borg_item_val::ItemValState, attack_type: i32) -> AttackMove {
+    let cl = tr(&borg, BI_CLEVEL);
     let mr = max_range();
-    let iv = st.item_val;
-    let act = st.act;
+    let iv = item_val;
+    let act = acts;
 
     /* Analyze */
     match attack_type as u32 {
@@ -4272,7 +4272,7 @@ fn attack_move(st: &BorgState, attack_type: i32) -> AttackMove {
         /* Prayer -- Holy Word also has heal effect and is considered in
          * borg_heal */
         BF_PRAYER_HOLY_WORD => {
-            if tr(&st.borg, BI_MAXHP) - tr(&st.borg, BI_CURHP) >= 300 {
+            if tr(&borg, BI_MAXHP) - tr(&borg, BI_CURHP) >= 300 {
                 /* force him to think the spell is more deadly to get him to
                  * cast it.  This will provide some healing for him.
                  */
@@ -4355,7 +4355,7 @@ fn attack_move(st: &BorgState, attack_type: i32) -> AttackMove {
         /* Spell - Curse */
         BF_SPELL_CURSE => {
             /* costs 100hp to cast.  Don't kill yourself doing it */
-            if tr(&st.borg, BI_CURHP) < 120 {
+            if tr(&borg, BI_CURHP) < 120 {
                 return AttackMove::Nothing;
             }
             AttackMove::Bolt { spell: CURSE, rad: 0, dam: -1, typ: BORG_ATTACK_CURSE as i32, max: mr, is_arc: false }
@@ -4489,7 +4489,7 @@ fn attack_move(st: &BorgState, attack_type: i32) -> AttackMove {
 
         /* Staff -- holiness */
         BF_STAFF_HOLINESS => {
-            let dam = if tr(&st.borg, BI_CURHP) < tr(&st.borg, BI_MAXHP) / 2 { 500 } else { 120 };
+            let dam = if tr(&borg, BI_CURHP) < tr(&borg, BI_MAXHP) / 2 { 500 } else { 120 };
             AttackMove::Staff { sval: iv.sv_staff_holiness, dam: dam, typ: BORG_ATTACK_DISP_EVIL as i32 }
         }
 
@@ -4608,7 +4608,7 @@ fn attack_move(st: &BorgState, attack_type: i32) -> AttackMove {
         BF_ACT_WONDER => AttackMove::Activation { activation: act.wonder, rad: 0, dam: 5 + ((5 + 1) / 2), typ: BORG_ATTACK_MISSILE as i32, aim: true, selection: -1 },
 
         BF_ACT_STAFF_HOLY => {
-            let dam = if tr(&st.borg, BI_CURHP) < tr(&st.borg, BI_MAXHP) / 2 { 500 } else { 120 };
+            let dam = if tr(&borg, BI_CURHP) < tr(&borg, BI_MAXHP) / 2 { 500 } else { 120 };
             /* The effect floods the area with goodness: an area-of-sight
              * dispel, not a single-target bolt. */
             AttackMove::Activation { activation: act.staff_holy, rad: 10, dam: dam, typ: BORG_ATTACK_DISP_EVIL as i32, aim: false, selection: -1 }
@@ -4955,7 +4955,7 @@ pub fn borg_attack(st: &mut BorgState, boosted_bravery: bool, rng: &mut dyn crat
     let mut sc = FightScratch::scoring(st);
     for g in 0..max_attacks {
         /* Simulate */
-        let n = attack_score_mut(st, &mut sc, attack_move(st, g), rng);
+        let n = attack_score_mut(st, &mut sc, attack_move(&st.act, &st.borg, &st.item_val, g), rng);
 
         /* Track "best" attack  <= */
         if n <= b_n {
@@ -4981,7 +4981,7 @@ pub fn borg_attack(st: &mut BorgState, boosted_bravery: bool, rng: &mut dyn crat
     st.traits.simulate = false;
 
     /* Instantiate */
-    let _ = attack_perform(st, attack_move(st, b_g), rng);
+    let _ = attack_perform(st, attack_move(&st.act, &st.borg, &st.item_val, b_g), rng);
 
     st.traits.attacking = false;
 

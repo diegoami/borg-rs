@@ -137,8 +137,8 @@ pub fn borg_money_scum(st: &mut BorgState, rng: &mut dyn crate::rng::Draw) -> bo
         /* Low level, dont want to get mobbed */
         25
     };
-    borg_execute(st, Command::Escape);
-    borg_execute(st, Command::RestTurns(turns));
+    borg_execute(&st.cmds, Command::Escape);
+    borg_execute(&st.cmds, Command::RestTurns(turns));
 
     /* Don't rest too long at night.  We tend to crash the game if too many
      * townsfolk are on the level
@@ -171,8 +171,8 @@ pub fn borg_money_scum(st: &mut BorgState, rng: &mut dyn crate::rng::Draw) -> bo
                 x: st.borg.c.x + i32::from(crate::knowledge::ddx(dir as usize)),
                 y: st.borg.c.y + i32::from(crate::knowledge::ddy(dir as usize)),
             });
-            borg_execute(st, Command::Escape);
-            borg_execute(st, Command::Move(dir));
+            borg_execute(&st.cmds, Command::Escape);
+            borg_execute(&st.cmds, Command::Move(dir));
         }
     }
 
@@ -202,7 +202,7 @@ pub fn borg_think_dungeon_light(st: &mut BorgState, rng: &mut dyn crate::rng::Dr
     /* I am recalling, sit here till it engages. */
     if st.borg.goal.recalling != 0 {
         /* just wait */
-        borg_execute(st, Command::RestTurns(9));
+        borg_execute(&st.cmds, Command::RestTurns(9));
         return true;
     }
 
@@ -239,7 +239,7 @@ pub fn borg_think_dungeon_light(st: &mut BorgState, rng: &mut dyn crate::rng::Dr
     {
         /* Usable stairs */
         borg_note(&st.log, "# Testing for stairs .");
-        borg_execute(st, Command::GoUp);
+        borg_execute(&st.cmds, Command::GoUp);
 
         /* Done */
         return true;
@@ -290,7 +290,7 @@ pub fn borg_think_dungeon_light(st: &mut BorgState, rng: &mut dyn crate::rng::Dr
         /* rest here to gain some mana */
         if !not_safe {
             borg_note(&st.log, "# Resting on this Glowing Grid to gain mana.");
-            borg_execute(st, Command::RestMode(b'*'));
+            borg_execute(&st.cmds, Command::RestMode(b'*'));
             return true;
         }
     }
@@ -390,7 +390,7 @@ pub fn borg_think_dungeon_light(st: &mut BorgState, rng: &mut dyn crate::rng::Dr
         if feat_at(&st.cave, st.borg.c.x, st.borg.c.y) == FEAT_LESS {
             /* Take the stairs */
             borg_note(&st.log, "# Taking up Stairs (low Light).");
-            borg_execute(st, Command::GoUp);
+            borg_execute(&st.cmds, Command::GoUp);
             return true;
         }
         borg_note(&st.log, "# Flowing to stairs (low Light).");
@@ -584,7 +584,7 @@ pub fn borg_think_stair_scum(st: &mut BorgState, rng: &mut dyn crate::rng::Draw)
             /* if standing on a stair */
             if feat_at(&st.cave, ax, ay) == FEAT_MORE {
                 /* Take the DownStair */
-                borg_execute(st, Command::GoDown);
+                borg_execute(&st.cmds, Command::GoDown);
 
                 return true;
             }
@@ -626,7 +626,7 @@ pub fn borg_think_stair_scum(st: &mut BorgState, rng: &mut dyn crate::rng::Draw)
 
             if feat_at(&st.cave, tx, ty) == FEAT_LESS && !st.game.opt(OPT_birth_force_descend) {
                 /* Take the Up Stair */
-                borg_execute(st, Command::GoUp);
+                borg_execute(&st.cmds, Command::GoUp);
                 return true;
             }
         }
@@ -656,23 +656,23 @@ pub fn borg_think_stair_scum(st: &mut BorgState, rng: &mut dyn crate::rng::Draw)
 }
 
 /// how long should the borg explore?
-fn borg_time_to_stay_on_level(st: &BorgState, bored: bool) -> i32 {
-    let feeling_stuff = st.think_dungeon.feeling_stuff;
+fn borg_time_to_stay_on_level(borg: &crate::borg::Borg, think_dungeon: &crate::borg_think_dungeon::ThinkDungeonState, bored: bool) -> i32 {
+    let feeling_stuff = think_dungeon.feeling_stuff;
 
-    if st.borg.tr(BI_CLEVEL) < 5 || feeling_stuff == 0 {
+    if borg.tr(BI_CLEVEL) < 5 || feeling_stuff == 0 {
         /* at very low level, stay less time */
-        if st.borg.tr(BI_CLEVEL) < 10 {
-            return st.borg.tr(BI_CLEVEL).wrapping_mul(50);
+        if borg.tr(BI_CLEVEL) < 10 {
+            return borg.tr(BI_CLEVEL).wrapping_mul(50);
         }
 
         /* at slightly low level, try not to run out of food staying */
-        if st.borg.tr(BI_CLEVEL) < 15 && st.borg.tr(BI_FOOD) < 3 {
-            return if st.borg.tr(BI_REG) != 0 { 2000 } else { 2500 };
+        if borg.tr(BI_CLEVEL) < 15 && borg.tr(BI_FOOD) < 3 {
+            return if borg.tr(BI_REG) != 0 { 2000 } else { 2500 };
         }
 
         /* at low level, don't stay too long, */
         /* but long enough to hope for a feeling */
-        if st.borg.tr(BI_MAXCLEVEL) < 20 && feeling_stuff == 0 {
+        if borg.tr(BI_MAXCLEVEL) < 20 && feeling_stuff == 0 {
             return i32::from(crate::knowledge::z_info().feeling_need) * 10;
         }
     }
@@ -700,9 +700,9 @@ fn prep_text(prepared: &crate::borg_prepared::PreparedState, p: &PreparedC) -> V
 }
 
 /// `borg_note(format("<prefix>%s<suffix>", text))`
-fn note_with(st: &BorgState, prefix: &[u8], text: &[u8], suffix: &[u8]) {
+fn note_with(log: &crate::borg_io::NoteLog, prefix: &[u8], text: &[u8], suffix: &[u8]) {
     let note = [prefix, text, suffix].concat();
-    borg_note_bytes(&st.log, &note);
+    borg_note_bytes(&log, &note);
 }
 
 /// Leave the level if necessary (or bored)
@@ -760,7 +760,7 @@ pub fn borg_leave_level(st: &mut BorgState, mut bored: bool, rng: &mut dyn crate
     /* if not prepared for this level, head upward */
     if let Some(t) = &prep_cur_text {
         g = -1;
-        note_with(st, b"# heading up, not prep for current level: ", t, b")");
+        note_with(&st.log, b"# heading up, not prep for current level: ", t, b")");
     }
 
     /* Count sellable items */
@@ -785,7 +785,7 @@ pub fn borg_leave_level(st: &mut BorgState, mut bored: bool, rng: &mut dyn crate
         /* Rise a level if bored and unable to dive. */
         g = -1;
         let t = prep_text(&st.prepared, p);
-        note_with(st, b"# heading up (bored and unable to dive: ", &t, b")");
+        note_with(&st.log, b"# heading up (bored and unable to dive: ", &t, b")");
     } else if bored && i32::from(st.borg.avoidance) > st.borg.tr(BI_CURHP) {
         /* Rise a level if bored and spastic. */
         if prep_next_depth.is_some() {
@@ -821,10 +821,10 @@ pub fn borg_leave_level(st: &mut BorgState, mut bored: bool, rng: &mut dyn crate
                 && prepared(st, st.borg.tr(BI_MAXDEPTH) * 5 / 10).is_some()
                 && st.borg.tr(BI_MAXDEPTH) > 65
             {
-                note_with(st, b"# Returning to town (too deep: ", t, b")");
+                note_with(&st.log, b"# Returning to town (too deep: ", t, b")");
                 st.borg.goal.set_rising(true);
             } else {
-                note_with(st, b"# Climbing (too deep: ", t, b")");
+                note_with(&st.log, b"# Climbing (too deep: ", t, b")");
                 g = -1;
             }
         }
@@ -835,7 +835,7 @@ pub fn borg_leave_level(st: &mut BorgState, mut bored: bool, rng: &mut dyn crate
                 Some(r) => r.text(st).to_vec(),
                 None => Vec::new(), // Angband format("%s", NULL) is empty.
             };
-            note_with(st, b"# returning to town to restock(too deep: ", &t, b")");
+            note_with(&st.log, b"# returning to town to restock(too deep: ", &t, b")");
             st.borg.goal.set_rising(true);
             need_restock = true;
         }
@@ -962,7 +962,7 @@ pub fn borg_leave_level(st: &mut BorgState, mut bored: bool, rng: &mut dyn crate
     }
 
     /* do not hangout on boring levels for *too* long */
-    if g == 0 && borg_timer(&st.borg, st.borg.time.level) > borg_time_to_stay_on_level(st, bored) {
+    if g == 0 && borg_timer(&st.borg, st.borg.time.level) > borg_time_to_stay_on_level(&st.borg, &st.think_dungeon, bored) {
         /* don't get bored when hunting uniques */
         if st.borg.tr(BI_MAXDEPTH) < 99 || st.borg.mon.unique == 0 {
             /* Note */
@@ -1108,7 +1108,7 @@ fn leave_town(st: &mut BorgState, bored: bool, rng: &mut dyn crate::rng::Draw) -
             Some(p) => prep_text(&st.prepared, &p),
             None => Vec::new(), // Angband format("%s", NULL) is empty.
         };
-        note_with(st, b"# Way too scary to recall down there!   ", &t, b"");
+        note_with(&st.log, b"# Way too scary to recall down there!   ", &t, b"");
     } else {
         borg_note(&st.log, "# failed to recall when I wanted to");
     }
@@ -1213,7 +1213,7 @@ pub fn borg_excavate_vault(st: &mut BorgState, range: i32) -> bool {
         i += 1;
 
         /* skip non-projectable grids grid (I cant shoot them) */
-        if !borg_los(st, st.borg.c.y, st.borg.c.x, ty, tx) {
+        if !borg_los(&st.cave, &st.game, st.borg.c.y, st.borg.c.x, ty, tx) {
             continue;
         }
 
@@ -1230,7 +1230,7 @@ pub fn borg_excavate_vault(st: &mut BorgState, range: i32) -> bool {
                 && borg_spell(st, SHATTER_STONE))
         {
             borg_note(&st.log, "# Excavation of vault");
-            borg_execute(st, Command::UseTarget);
+            borg_execute(&st.cmds, Command::UseTarget);
 
             /* turn that wall into a floor grid.  If the spell failed and the
              * grid is visible, it will still look like a wall and the

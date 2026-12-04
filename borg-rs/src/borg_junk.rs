@@ -58,7 +58,7 @@ const CLASS_NECROMANCER: i32 = 4;
 const CLASS_RANGER: i32 = 7;
 
 /// `pack_slots` reading the Borg's own records from `me` (Track O, O4).
-fn pack_slots_as(_st: &BorgState, me: &Me) -> i32 {
+fn pack_slots_as( me: &Me) -> i32 {
     i32::from(crate::knowledge::z_info().pack_size) - me.borg.tr(BI_QUIVER_SLOTS)
 }
 
@@ -84,11 +84,11 @@ fn desc(item: &borg_item) -> Vec<u8> {
 
 /// `borg_note(format(fmt, item->desc, ...))` with the description between
 /// `before` and `after`.
-fn note_desc(st: &BorgState, before: &str, i: i32, after: &str) {
+fn note_desc(items: &crate::borg_item::ItemState, log: &crate::borg_io::NoteLog, before: &str, i: i32, after: &str) {
     let mut s = before.as_bytes().to_vec();
-    s.extend_from_slice(&desc(&st.items.items[i as usize]));
+    s.extend_from_slice(&desc(&items.items[i as usize]));
     s.extend_from_slice(after.as_bytes());
-    borg_note_bytes(&st.log, &s);
+    borg_note_bytes(&log, &s);
 }
 
 /// `OPT(player, birth_randarts)`
@@ -108,7 +108,7 @@ fn off_floor(borg: &crate::borg::Borg, cave: &crate::borg_cave::CaveState) -> bo
 }
 
 /// `is_swap` reading the Borg's own records from `me` (Track O, O4).
-fn is_swap_as(_st: &BorgState, me: &Me, i: i32) -> bool {
+fn is_swap_as( me: &Me, i: i32) -> bool {
     let w = me.trait_swap.weapon_swap;
     if w != 0 && i == w - 1 {
         return true;
@@ -138,7 +138,7 @@ fn qty_int(item: &borg_item, v: i32) -> i32 {
 }
 
 /// `trait_long` reading the Borg's own records from `me` (Track O, O4).
-fn trait_long_as(_st: &BorgState, me: &Me, t: u32, n: i64) -> i32 {
+fn trait_long_as( me: &Me, t: u32, n: i64) -> i32 {
     (i64::from(me.borg.tr(t)) * n) as i32
 }
 
@@ -190,7 +190,7 @@ pub fn borg_destroy_floor(st: &BorgState) -> bool {
     }
 
     /* ignore it now */
-    borg_execute(st, Command::IgnoreFloor);
+    borg_execute(&st.cmds, Command::IgnoreFloor);
     true
 }
 
@@ -382,7 +382,7 @@ fn borg_consume(st: &mut BorgState, i: i32) -> bool {
 }
 
 /// `junk_worth_keeping` reading the Borg's own records from `me` (Track O, O4).
-fn junk_worth_keeping_as(_st: &BorgState, me: &Me, value: i32) -> bool {
+fn junk_worth_keeping_as( me: &Me, value: i32) -> bool {
     /* up to level 5, keep anything of any value */
     /* up to level 10, keep anything of any value */
     /* up to level 15, keep anything of value 100 or better */
@@ -439,7 +439,7 @@ pub fn borg_drop_junk(st: &mut BorgState) -> bool {
     /* The loadout of the last trial (what the donor's live records held) */
     let mut last: Option<Kit> = None;
 
-    if Kit::view(st, &last).borg.tr(crate::borg_headers::borg_trait_h::BI_CDEPTH) == 0 && crate::borg_town_live::active(st) && st.cfg(crate::borg_headers::borg_h::BORG_TOWN_NO_STORES) == 0 { return false; }
+    if Kit::view(st, &last).borg.tr(crate::borg_headers::borg_trait_h::BI_CDEPTH) == 0 && crate::borg_town_live::active(&st.core) && st.cfg(crate::borg_headers::borg_h::BORG_TOWN_NO_STORES) == 0 { return false; }
     let mut b_i: i32 = -1;
     let mut fix = false;
     let mut b_p: i32 = st.borg.power;
@@ -472,7 +472,7 @@ pub fn borg_drop_junk(st: &mut BorgState) -> bool {
         }
 
         /* dont crush the swap */
-        if is_swap_as(st, &Kit::view(st, &last), i) {
+        if is_swap_as( &Kit::view(st, &last), i) {
             continue;
         }
 
@@ -557,12 +557,12 @@ pub fn borg_drop_junk(st: &mut BorgState) -> bool {
             continue;
         }
 
-        if junk_worth_keeping_as(st, &Kit::view(st, &last), value) {
+        if junk_worth_keeping_as( &Kit::view(st, &last), value) {
             continue;
         }
 
         /* Skip good un-id'd "artifacts" */
-        if borg_item_note_needs_id_as(st, &Kit::view(st, &last), &item) {
+        if borg_item_note_needs_id_as(&st.store, &Kit::view(st, &last), &item) {
             continue;
         }
 
@@ -604,21 +604,21 @@ pub fn borg_drop_junk(st: &mut BorgState) -> bool {
         crate::borg_trait::leave_trials(st, &mut last);
 
         /* Message (C prints the value of the last item scanned) */
-        note_desc(st, "# Dropping junk ", b_i, &format!(" (valued at {})", value));
+        note_desc(&st.items, &st.log, "# Dropping junk ", b_i, &format!(" (valued at {})", value));
 
         /* inscribe "borg ignore". The borg crushes all items */
         /* on the floor that are inscribed this way */
-        borg_execute(st, Command::Inscribe);
-        borg_execute(st, Command::ChoosePack(b_i));
-        borg_execute(st, Command::Inscription(b"borg ignore".to_vec()));
-        borg_execute(st, Command::Accept);
+        borg_execute(&st.cmds, Command::Inscribe);
+        borg_execute(&st.cmds, Command::ChoosePack(b_i));
+        borg_execute(&st.cmds, Command::Inscription(b"borg ignore".to_vec()));
+        borg_execute(&st.cmds, Command::Accept);
 
         /* drop it then ignore it */
-        borg_execute(st, Command::Drop);
-        borg_execute(st, Command::ChoosePack(b_i));
+        borg_execute(&st.cmds, Command::Drop);
+        borg_execute(&st.cmds, Command::ChoosePack(b_i));
 
         if st.items.items[b_i as usize].iqty > 1 {
-            borg_execute(st, Command::Quantity(1));
+            borg_execute(&st.cmds, Command::Quantity(1));
         }
 
         /* Success */
@@ -777,7 +777,7 @@ pub fn borg_drop_hole(st: &mut BorgState, desperate: bool) -> bool {
     /* The loadout of the last trial (what the donor's live records held) */
     let mut last: Option<Kit> = None;
 
-    if Kit::view(st, &last).borg.tr(crate::borg_headers::borg_trait_h::BI_CDEPTH) == 0 && crate::borg_town_live::active(st) && st.cfg(crate::borg_headers::borg_h::BORG_TOWN_NO_STORES) == 0 { return false; }
+    if Kit::view(st, &last).borg.tr(crate::borg_headers::borg_trait_h::BI_CDEPTH) == 0 && crate::borg_town_live::active(&st.core) && st.cfg(crate::borg_headers::borg_h::BORG_TOWN_NO_STORES) == 0 { return false; }
     let mut b_i: i32 = -1;
     let mut b_p: i32 = 0;
     let mut b_w: i32 = 0;
@@ -785,7 +785,7 @@ pub fn borg_drop_hole(st: &mut BorgState, desperate: bool) -> bool {
     let mut fix = false;
 
     /* Do not destroy items unless we need the space */
-    if st.items.items[(pack_slots_as(st, &Kit::view(st, &last)) - 1) as usize].iqty == 0 {
+    if st.items.items[(pack_slots_as( &Kit::view(st, &last)) - 1) as usize].iqty == 0 {
         return false;
     }
 
@@ -826,7 +826,7 @@ pub fn borg_drop_hole(st: &mut BorgState, desperate: bool) -> bool {
         }
 
         /* don't crush the swap weapon */
-        if is_swap_as(st, &Kit::view(st, &last), i) {
+        if is_swap_as( &Kit::view(st, &last), i) {
             continue;
         }
 
@@ -859,7 +859,7 @@ pub fn borg_drop_hole(st: &mut BorgState, desperate: bool) -> bool {
         }
 
         /* things with unknown runes */
-        if borg_item_note_needs_id_as(st, &Kit::view(st, &last), &item) {
+        if borg_item_note_needs_id_as(&st.store, &Kit::view(st, &last), &item) {
             if desperate {
                 value_boost = 5000;
             } else {
@@ -950,17 +950,17 @@ pub fn borg_drop_hole(st: &mut BorgState, desperate: bool) -> bool {
         if !item.aware && (value > 0) {
             /* Reward "unaware" items */
             match tval {
-                TV_RING | TV_AMULET => value = trait_long_as(st, &Kit::view(st, &last), BI_MAXDEPTH, 5000),
-                TV_ROD => value = trait_long_as(st, &Kit::view(st, &last), BI_MAXDEPTH, 3000),
-                TV_STAFF | TV_WAND => value = trait_long_as(st, &Kit::view(st, &last), BI_MAXDEPTH, 2000),
-                TV_SCROLL | TV_POTION => value = trait_long_as(st, &Kit::view(st, &last), BI_MAXDEPTH, 500),
-                TV_FOOD => value = trait_long_as(st, &Kit::view(st, &last), BI_MAXDEPTH, 10),
+                TV_RING | TV_AMULET => value = trait_long_as( &Kit::view(st, &last), BI_MAXDEPTH, 5000),
+                TV_ROD => value = trait_long_as( &Kit::view(st, &last), BI_MAXDEPTH, 3000),
+                TV_STAFF | TV_WAND => value = trait_long_as( &Kit::view(st, &last), BI_MAXDEPTH, 2000),
+                TV_SCROLL | TV_POTION => value = trait_long_as( &Kit::view(st, &last), BI_MAXDEPTH, 500),
+                TV_FOOD => value = trait_long_as( &Kit::view(st, &last), BI_MAXDEPTH, 10),
                 _ => {}
             }
         }
 
         /* Try not to destroy "unknown" items */
-        if !item.ident && (value > 0) && borg_item_worth_id_as(st, &Kit::view(st, &last), &item) {
+        if !item.ident && (value > 0) && borg_item_worth_id_as(&st.store, &Kit::view(st, &last), &item) {
             /* Reward "unknown" items */
             match tval {
                 TV_SHOT | TV_ARROW | TV_BOLT => value = add_long(value, 100),
@@ -1022,21 +1022,21 @@ pub fn borg_drop_hole(st: &mut BorgState, desperate: bool) -> bool {
         }
 
         /* Message */
-        note_desc(st, "# Dropping ", b_i, ".");
+        note_desc(&st.items, &st.log, "# Dropping ", b_i, ".");
 
         /* Drop that item */
         /* inscribe "borg ignore". The borg crushes all items */
         /* on the floor that are inscribed this way */
-        borg_execute(st, Command::Inscribe);
-        borg_execute(st, Command::ChoosePack(b_i));
-        borg_execute(st, Command::Inscription(b"borg ignore".to_vec()));
-        borg_execute(st, Command::Accept);
+        borg_execute(&st.cmds, Command::Inscribe);
+        borg_execute(&st.cmds, Command::ChoosePack(b_i));
+        borg_execute(&st.cmds, Command::Inscription(b"borg ignore".to_vec()));
+        borg_execute(&st.cmds, Command::Accept);
 
         /* drop it */
-        borg_execute(st, Command::Drop);
-        borg_execute(st, Command::ChoosePack(b_i));
+        borg_execute(&st.cmds, Command::Drop);
+        borg_execute(&st.cmds, Command::ChoosePack(b_i));
         if st.items.items[b_i as usize].iqty > 1 {
-            borg_execute(st, Command::QuantityAll);
+            borg_execute(&st.cmds, Command::QuantityAll);
         }
 
         /* Success */
@@ -1062,7 +1062,7 @@ pub fn borg_drop_slow(st: &mut BorgState) -> bool {
     /* The loadout of the last trial (what the donor's live records held) */
     let mut last: Option<Kit> = None;
 
-    if Kit::view(st, &last).borg.tr(crate::borg_headers::borg_trait_h::BI_CDEPTH) == 0 && crate::borg_town_live::active(st) && st.cfg(crate::borg_headers::borg_h::BORG_TOWN_NO_STORES) == 0 { return false; }
+    if Kit::view(st, &last).borg.tr(crate::borg_headers::borg_trait_h::BI_CDEPTH) == 0 && crate::borg_town_live::active(&st.core) && st.cfg(crate::borg_headers::borg_h::BORG_TOWN_NO_STORES) == 0 { return false; }
     let mut b_i: i32 = -1;
     let mut b_p: i32 = 0;
 
@@ -1117,12 +1117,12 @@ pub fn borg_drop_slow(st: &mut BorgState) -> bool {
         }
 
         /* don't crush the swap weapon */
-        if is_swap_as(st, &Kit::view(st, &last), i) {
+        if is_swap_as( &Kit::view(st, &last), i) {
             continue;
         }
 
         /* Skip "good" unknown items (unless "icky") */
-        if !item.ident && borg_item_worth_id_as(st, &Kit::view(st, &last), &item) {
+        if !item.ident && borg_item_worth_id_as(&st.store, &Kit::view(st, &last), &item) {
             continue;
         }
 
@@ -1135,7 +1135,7 @@ pub fn borg_drop_slow(st: &mut BorgState) -> bool {
         if randarts(&st.game) && item.art_idx != 0 && !item.ident {
             continue;
         }
-        if borg_item_note_needs_id_as(st, &Kit::view(st, &last), &item) {
+        if borg_item_note_needs_id_as(&st.store, &Kit::view(st, &last), &item) {
             continue;
         }
 
@@ -1222,20 +1222,20 @@ pub fn borg_drop_slow(st: &mut BorgState) -> bool {
         }
 
         /* Message */
-        note_desc(st, "# Dropping ", b_i, ".");
+        note_desc(&st.items, &st.log, "# Dropping ", b_i, ".");
 
         /* inscribe "borg ignore". The borg crushes all items */
         /* on the floor that are inscribed this way */
-        borg_execute(st, Command::Inscribe);
-        borg_execute(st, Command::ChooseItem(b_i));
-        borg_execute(st, Command::Inscription(b"borg ignore".to_vec()));
-        borg_execute(st, Command::Accept);
+        borg_execute(&st.cmds, Command::Inscribe);
+        borg_execute(&st.cmds, Command::ChooseItem(b_i));
+        borg_execute(&st.cmds, Command::Inscription(b"borg ignore".to_vec()));
+        borg_execute(&st.cmds, Command::Accept);
 
         /* Drop one item */
-        borg_execute(st, Command::Drop);
-        borg_execute(st, Command::ChooseItem(b_i));
+        borg_execute(&st.cmds, Command::Drop);
+        borg_execute(&st.cmds, Command::ChooseItem(b_i));
         if st.items.items[b_i as usize].iqty > 1 {
-            borg_execute(st, Command::Quantity(1));
+            borg_execute(&st.cmds, Command::Quantity(1));
         }
 
         return true;
@@ -1319,19 +1319,19 @@ pub fn borg_dump_quiver(st: &mut BorgState) -> bool {
     /* No item */
     if b_i >= 0 {
         /* Log */
-        note_desc(st, "# Dumping ", b_i, ".  Bad ammo in quiver.");
+        note_desc(&st.items, &st.log, "# Dumping ", b_i, ".  Bad ammo in quiver.");
 
         /* inscribe it */
-        borg_execute(st, Command::Inscribe);
-        borg_execute(st, Command::ChooseQuiver { slot: b_i, switch: true });
-        borg_execute(st, Command::Inscription(b"borg ignore".to_vec()));
-        borg_execute(st, Command::Accept);
+        borg_execute(&st.cmds, Command::Inscribe);
+        borg_execute(&st.cmds, Command::ChooseQuiver { slot: b_i, switch: true });
+        borg_execute(&st.cmds, Command::Inscription(b"borg ignore".to_vec()));
+        borg_execute(&st.cmds, Command::Accept);
 
         /* Drop it */
-        borg_execute(st, Command::Drop);
-        borg_execute(st, Command::ChooseQuiver { slot: b_i, switch: true });
+        borg_execute(&st.cmds, Command::Drop);
+        borg_execute(&st.cmds, Command::ChooseQuiver { slot: b_i, switch: true });
         if st.items.items[b_i as usize].iqty > 1 {
-            borg_execute(st, Command::QuantityAll);
+            borg_execute(&st.cmds, Command::QuantityAll);
         }
 
         /* Did something */
@@ -1355,7 +1355,7 @@ pub fn borg_remove_stuff(st: &mut BorgState) -> bool {
     /* The loadout of the last trial (what the donor's live records held) */
     let mut last: Option<Kit> = None;
 
-    let hole = borg_first_empty_inventory_slot_as(st, &Kit::view(st, &last));
+    let hole = borg_first_empty_inventory_slot_as( &Kit::view(st, &last));
 
     let mut w_p: i32 = 0;
 
@@ -1403,7 +1403,7 @@ pub fn borg_remove_stuff(st: &mut BorgState) -> bool {
         }
 
         /* Require "known" (or needs id) unless we know it is cursed */
-        if borg_item_note_needs_id_as(st, &Kit::view(st, &last), item) && !item.cursed {
+        if borg_item_note_needs_id_as(&st.store, &Kit::view(st, &last), item) && !item.cursed {
             continue;
         }
 
@@ -1455,14 +1455,14 @@ pub fn borg_remove_stuff(st: &mut BorgState) -> bool {
     if b_i >= 0 {
         /* Log */
         note_desc(
-            st,
+            &st.items, &st.log,
             "# Removing ",
             b_i,
             &format!(".  Power with: ({}) Power w/o ({})", b_p, w_p),
         );
 
         /* Wear it */
-        borg_execute(st, Command::TakeOff(b_i));
+        borg_execute(&st.cmds, Command::TakeOff(b_i));
 
         /* Did something */
         antibounce(st);

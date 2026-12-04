@@ -227,7 +227,7 @@ impl Budget {
     pub fn of(st: &BorgState, stock: &Stock, trip: &Trip) -> Self {
         Self::build(&Facts::of(st), stock, &crate::borg_town_utility::urgent_needs(st, trip), |c| {
             let ware = &st.store.shops[usize::from(c.shop)].ware[usize::from(c.slot)];
-            crate::borg_town_stock::needs_served(st, ware)
+            crate::borg_town_stock::needs_served(&st.core, &st.item_val, ware)
         })
     }
 }

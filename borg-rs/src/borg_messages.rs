@@ -1015,16 +1015,16 @@ fn borg_parse_aux(st: &mut BorgState, msg: &[u8], len: i32) {
 
     // Hack to protect against clock overflows and errors
     if prefix(msg, b"Illegal ") {
-        borg_execute(st, Command::Escape);
-        borg_execute(st, Command::Escape);
+        borg_execute(&st.cmds, Command::Escape);
+        borg_execute(&st.cmds, Command::Escape);
         st.borg.antibounce_count = (i32::from(st.borg.antibounce_count) + 100) as i16;
         return;
     }
 
     // Hack to protect against clock overflows and errors
     if prefix(msg, b"You have nothing to identify") {
-        borg_execute(st, Command::Escape);
-        borg_execute(st, Command::Escape);
+        borg_execute(&st.cmds, Command::Escape);
+        borg_execute(&st.cmds, Command::Escape);
         st.borg.antibounce_count = (i32::from(st.borg.antibounce_count) + 100) as i16;
 
         // ID all items (equipment, INVEN_WIELD ..= INVEN_FEET)
@@ -1049,8 +1049,8 @@ fn borg_parse_aux(st: &mut BorgState, msg: &[u8], len: i32) {
         // ID item (equipment, INVEN_LIGHT)
         st.items.items[inven_wield() + 5].ident = true;
 
-        borg_execute(st, Command::Escape);
-        borg_execute(st, Command::Escape);
+        borg_execute(&st.cmds, Command::Escape);
+        borg_execute(&st.cmds, Command::Escape);
         st.borg.antibounce_count = (i32::from(st.borg.antibounce_count) + 100) as i16;
     }
 
