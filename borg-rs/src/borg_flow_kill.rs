@@ -2155,7 +2155,7 @@ fn pattern_score(st: &BorgState, p: &Pattern, o_x: i32, o_y: i32) -> i32 {
         let needs_wall = p.array[i] == 0;
         let unseen = f == FEAT_NONE;
         let floor = f <= FEAT_MORE;
-        let native = (needs_wall && (unseen || wall_like)) || (!needs_wall && (floor || wall_like));
+        let native = || (needs_wall && (unseen || wall_like)) || (!needs_wall && (floor || wall_like));
         if track_r::monster_dig_check(
             DigCheck::PatternCell { needs_wall, unseen, wall: wall_like, floor },
             native,
@@ -2190,7 +2190,7 @@ fn corridor_ready(st: &BorgState) -> bool {
     let active = lit && !rune_sea && st.borg.status.anti_summon;
     track_r::monster_dig_check(
         DigCheck::Corridor { monsters, summoner, hungry, weak, bounce, confused, lit, rune_sea, active },
-        monsters && summoner && !hungry && !weak && bounce <= 500 && !confused && lit
+        || monsters && summoner && !hungry && !weak && bounce <= 500 && !confused && lit
             && !rune_sea && !active,
     )
 }
@@ -2255,12 +2255,12 @@ pub fn borg_flow_kill_corridor(st: &mut BorgState) -> bool {
     let awake = kill.awake;
     if !track_r::monster_dig_check(
         DigCheck::Summoner { stationary, passes_walls, destroys_walls, awake },
-        !(stationary || passes_walls || destroys_walls || !awake),
+        || !(stationary || passes_walls || destroys_walls || !awake),
     ) {
         return false;
     }
 
-    let can_dig = track_r::monster_dig_sources(NATIVE_DIG_SOURCES).0.into_iter().any(|source| match source {
+    let can_dig = track_r::monster_dig_sources(|| NATIVE_DIG_SOURCES).0.into_iter().any(|source| match source {
         DigSource::StoneToMud => borg_spell_okay(st, TURN_STONE_TO_MUD),
         DigSource::ShatterStone => borg_spell_okay(st, SHATTER_STONE),
         DigSource::Ring => crate::borg_item_use::borg_equips_ring(st, st.item_val.sv_ring_digging),
@@ -2272,7 +2272,7 @@ pub fn borg_flow_kill_corridor(st: &mut BorgState) -> bool {
 
     let mut best = None;
     let mut best_distance = 99;
-    for placement in track_r::monster_dig_placements(NATIVE_PLACEMENTS).0 {
+    for placement in track_r::monster_dig_placements(|| NATIVE_PLACEMENTS).0 {
         let pattern = match placement.direction {
             Direction::North => &NORTH,
             Direction::South => &SOUTH,
@@ -2282,7 +2282,7 @@ pub fn borg_flow_kill_corridor(st: &mut BorgState) -> bool {
         for shift in placement.first_offset..placement.first_offset + 3 {
             let (dx, dy) = placement.offset(shift);
             let score = pattern_score(st, pattern, dx, dy);
-            if !track_r::monster_dig_check(DigCheck::Fits { score }, score == 25) {
+            if !track_r::monster_dig_check(DigCheck::Fits { score }, || score == 25) {
                 continue;
             }
 
@@ -2291,7 +2291,7 @@ pub fn borg_flow_kill_corridor(st: &mut BorgState) -> bool {
             let distance = read_hide_distance(player, target, placement.direction);
             if track_r::monster_dig_rank(
                 DistanceRank::Corridor { best: best_distance, candidate: distance },
-                distance < best_distance,
+                || distance < best_distance,
             ) {
                 best = Some((placement, target));
                 best_distance = read_hide_distance(player, target, placement.direction);
@@ -2324,7 +2324,7 @@ fn direct_dig_ready(st: &BorgState, twitchy: bool) -> bool {
     let lit = ready && !confused && st.borg.tr(BI_LIGHT) != 0;
     track_r::monster_dig_check(
         DigCheck::Direct { twitchy, hungry, weak, food, elapsed, twitch, confused, lit },
-        ready && !confused && lit,
+        || ready && !confused && lit,
     )
 }
 
@@ -2343,7 +2343,7 @@ pub fn borg_flow_kill_direct(st: &mut BorgState, twitchy: bool) -> bool {
                 continue;
             }
             let candidate = engine::distance(kill.pos, st.borg.c);
-            if track_r::monster_dig_rank(DistanceRank::Direct { best, candidate }, candidate <= best) {
+            if track_r::monster_dig_rank(DistanceRank::Direct { best, candidate }, || candidate <= best) {
                 best = candidate;
                 selected = Some(i as usize);
             }

@@ -237,30 +237,24 @@ pub fn borg_can_dig(st: &mut BorgState, check_fail: bool, feat: u8) -> bool {
     let feat = u32::from(feat);
 
     let hungry = st.borg.tr(BI_ISHUNGRY) != 0;
-    let native = !hungry && !(feat == FEAT_PERM || feat == FEAT_LAVA || (feat < FEAT_SECRET && feat != FEAT_CLOSED));
+    let native = || !hungry && !(feat == FEAT_PERM || feat == FEAT_LAVA || (feat < FEAT_SECRET && feat != FEAT_CLOSED));
     if !track_r::flow_terrain_check(TerrainCheck::Diggable { hungry, feature: feat }, native) {
         return false;
     }
 
-    let mut dig_check = if feat == FEAT_GRANITE || feat == FEAT_CLOSED || feat == FEAT_SECRET {
-        BORG_DIG_HARD
-    } else if feat == FEAT_QUARTZ || feat == FEAT_QUARTZ_K {
-        BORG_DIG_MOD
-    } else {
-        BORG_DIG
-    };
-
-    /*
-     * try digging even if it is hard when out of moves - without twitching,
-     * the check is twenty over the threshold so this still prevents trying
-     * the impossible
-     */
     let twitch = i32::from(st.borg.times_twitch);
-    if twitch > 10 {
-        dig_check -= (twitch - 10).min(19);
-    }
+    let dig_check = track_r::flow_digging_threshold(feat, twitch, || {
+        let base = if feat == FEAT_GRANITE || feat == FEAT_CLOSED || feat == FEAT_SECRET {
+            BORG_DIG_HARD
+        } else if feat == FEAT_QUARTZ || feat == FEAT_QUARTZ_K {
+            BORG_DIG_MOD
+        } else {
+            BORG_DIG
+        };
 
-    let dig_check = track_r::flow_digging_threshold(feat, twitch, dig_check);
+        // When twitching, reduce the threshold without allowing an impossible dig.
+        if twitch > 10 { base - (twitch - 10).min(19) } else { base }
+    });
     let weapon_swap = st.trait_swap.weapon_swap;
     if (weapon_swap != 0
         && st.borg.tr(BI_DIG) >= dig_check
@@ -811,7 +805,7 @@ fn close_breeder_door(st: &mut BorgState, y2: i32, x2: i32) -> bool {
             let open = u32::from(ag.feat) == FEAT_OPEN;
             let occupied = ag.kill != 0;
             let goal = oy + cy == y2 && ox + cx == x2;
-            if !track_r::flow_terrain_check(TerrainCheck::DoorToClose { open, occupied, goal }, open && !occupied && !goal) {
+            if !track_r::flow_terrain_check(TerrainCheck::DoorToClose { open, occupied, goal }, || open && !occupied && !goal) {
                 continue;
             }
 
@@ -857,7 +851,7 @@ fn close_breeder_door(st: &mut BorgState, y2: i32, x2: i32) -> bool {
     /* Track the newly closed door */
     let count = i32::from(st.flow.track_door.num);
     let capacity = i32::from(st.flow.track_door.size);
-    if track_r::flow_terrain_check(TerrainCheck::TrackDoor { index: i, count, capacity }, i == count && i < capacity) {
+    if track_r::flow_terrain_check(TerrainCheck::TrackDoor { index: i, count, capacity }, || i == count && i < capacity) {
         borg_note(st, "# Noting the closing of a door.");
         let t = &mut st.flow.track_door;
         t.num += 1;
@@ -899,7 +893,7 @@ fn step_take(st: &mut BorgState, ag: &BorgGrid, dir: i32, y2: i32, x2: i32) -> b
         };
         if track_r::flow_contact_check(
             ContactCheck::ChestDisarm { power: pval, known, skill, failure },
-            known && skill - pval >= failure,
+            || known && skill - pval >= failure,
         ) {
             track_r::observe(Effect::FlowContact { contact: Contact::ChestDisarm });
             note_at(st, "# Disarming a '", name, i32::from(take.y), i32::from(take.x));
@@ -913,7 +907,7 @@ fn step_take(st: &mut BorgState, ag: &BorgGrid, dir: i32, y2: i32, x2: i32) -> b
         /* No trap, or unknown trap that passed above checks - Open it */
         let unknown = pval >= 0 && !o.has_known();
         if track_r::flow_contact_check(
-            ContactCheck::ChestOpen { power: pval, unknown }, pval < 0 || unknown,
+            ContactCheck::ChestOpen { power: pval, unknown }, || pval < 0 || unknown,
         ) {
             track_r::observe(Effect::FlowContact { contact: Contact::ChestOpen });
             note_at(st, "# Opening a '", name, i32::from(take.y), i32::from(take.x));
@@ -941,7 +935,7 @@ fn step_take(st: &mut BorgState, ag: &BorgGrid, dir: i32, y2: i32, x2: i32) -> b
      */
     let (first, end) = (TV_SHOT as i32, TV_STAFF as i32);
     let orb_type = ContactCheck::OrbType { orbed: take.orbed, tval: take.tval, first, end };
-    if track_r::flow_contact_check(orb_type, !take.orbed && take.tval >= first && take.tval < end)
+    if track_r::flow_contact_check(orb_type, || !take.orbed && take.tval >= first && take.tval < end)
         && engine::distance(loc { x: i32::from(take.x), y: i32::from(take.y) }, st.borg.c) == 1
         && borg_spell_okay_fail(st, ORB_OF_DRAINING, 25)
     {
@@ -1000,7 +994,7 @@ fn step_take(st: &mut BorgState, ag: &BorgGrid, dir: i32, y2: i32, x2: i32) -> b
 /// `borg_spell(TURN_STONE_TO_MUD) || borg_spell(SHATTER_STONE) ||
 /// borg_activate_ring(sv_ring_digging) || borg_activate_item(act_stone_to_mud)`
 fn melt(st: &mut BorgState) -> bool {
-    let native = MeltSources([Melt::StoneToMud, Melt::ShatterStone, Melt::Ring, Melt::Activation]);
+    let native = || MeltSources([Melt::StoneToMud, Melt::ShatterStone, Melt::Ring, Melt::Activation]);
     track_r::flow_melt_sources(native).0.into_iter().any(|method| match method {
         Melt::StoneToMud => borg_spell(st, TURN_STONE_TO_MUD),
         Melt::ShatterStone => borg_spell(st, SHATTER_STONE),
@@ -1035,7 +1029,7 @@ fn step_closed_door(st: &mut BorgState, dir: i32) -> bool {
         let occupied = st.cave.grid(x, y).kill != 0;
         let level = if occupied { st.borg.tr(BI_CLEVEL) } else { 0 };
         let afraid = occupied && level < 15 && st.borg.tr(BI_ISAFRAID) != 0;
-        if track_r::flow_terrain_check(TerrainCheck::DoorRisk { occupied, level, afraid }, occupied && level < 15 && !afraid) {
+        if track_r::flow_terrain_check(TerrainCheck::DoorRisk { occupied, level, afraid }, || occupied && level < 15 && !afraid) {
             return false;
         }
     }
@@ -1044,7 +1038,7 @@ fn step_closed_door(st: &mut BorgState, dir: i32) -> bool {
     let draw = engine::randint0(100);
     track_r::observe(Effect::FlowTerrainRoll { kind: Roll::DoorAlternate, draw });
     let bounces = st.borg.antibounce_count;
-    if track_r::flow_terrain_check(TerrainCheck::DoorAlternate { draw, bounces }, draw == 0 || bounces >= 500) {
+    if track_r::flow_terrain_check(TerrainCheck::DoorAlternate { draw, bounces }, || draw == 0 || bounces >= 500) {
         /* Mega-Hack -- allow "destroy doors" */
         if borg_spell(st, DISABLE_TRAPS_DESTROY_DOORS)
             || borg_activate_item(st, st.act.destroy_doors)
@@ -1106,7 +1100,7 @@ fn borg_play_step(st: &mut BorgState, y2: i32, x2: i32) -> bool {
          * (cave_feat[borg.c.y][borg.c.x] == FEAT_LESS) */
         let up = u32::from(feat) == FEAT_LESS;
         let forced_descent = up && engine::player_opt(OPT_birth_force_descend);
-        if track_r::flow_contact_check(ContactCheck::Climb { up, forced_descent }, up && !forced_descent) {
+        if track_r::flow_contact_check(ContactCheck::Climb { up, forced_descent }, || up && !forced_descent) {
             st.borg.goal.less = false;
             borg_keypress(st, keycode_t::from(b'<'));
             track_r::observe(Effect::FlowContact { contact: Contact::Climb });
@@ -1143,7 +1137,7 @@ fn borg_play_step(st: &mut BorgState, y2: i32, x2: i32) -> bool {
         let max_race = if r_idx == 0 { 1 } else { i32::from(engine::z_info().r_max) };
         if !track_r::flow_contact_check(
             ContactCheck::Monster { race: r_idx, max_race },
-            r_idx != 0 && r_idx < max_race - 1,
+            || r_idx != 0 && r_idx < max_race - 1,
         ) {
             return false;
         }
@@ -1155,7 +1149,7 @@ fn borg_play_step(st: &mut BorgState, y2: i32, x2: i32) -> bool {
             && st.borg.tr(BI_CDEPTH) == 0
             && st.borg.tr(BI_CLEVEL) < 5;
         if !track_r::flow_contact_check(
-            ContactCheck::Attack { afraid, protected_town_unique }, !afraid && !protected_town_unique,
+            ContactCheck::Attack { afraid, protected_town_unique }, || !afraid && !protected_town_unique,
         ) {
             return false;
         }
@@ -1206,7 +1200,7 @@ fn borg_play_step(st: &mut BorgState, y2: i32, x2: i32) -> bool {
     let trap = ag.trap;
     if track_r::flow_contact_check(
         ContactCheck::Trap { light, blind, confused, frightening, trap },
-        light && !blind && !confused && !frightening && trap,
+        || light && !blind && !confused && !frightening && trap,
     ) {
         /* allow "destroy doors" activation */
         if borg_activate_item(st, st.act.disable_traps) {
@@ -1226,7 +1220,7 @@ fn borg_play_step(st: &mut BorgState, y2: i32, x2: i32) -> bool {
         /* don't bother unless we are near full mana */
         let mana = st.borg.tr(BI_CURSP);
         let max_mana = st.borg.tr(BI_MAXSP);
-        if track_r::flow_contact_check(ContactCheck::TrapSpell { mana, max_mana }, mana > max_mana * 4 / 5)
+        if track_r::flow_contact_check(ContactCheck::TrapSpell { mana, max_mana }, || mana > max_mana * 4 / 5)
             && borg_spell(st, DISABLE_TRAPS_DESTROY_DOORS)
         {
             borg_note(st, "# Disable Traps, Destroy Doors");
@@ -1259,7 +1253,7 @@ fn borg_play_step(st: &mut BorgState, y2: i32, x2: i32) -> bool {
     let permanent = feat == FEAT_PERM;
     let lava = feat == FEAT_LAVA;
     let immune = lava && st.borg.tr(BI_IFIRE) != 0;
-    if track_r::flow_terrain_check(TerrainCheck::Blocked { permanent, lava, immune }, permanent || (lava && !immune)) {
+    if track_r::flow_terrain_check(TerrainCheck::Blocked { permanent, lava, immune }, || permanent || (lava && !immune)) {
         return false;
     }
 
@@ -1269,7 +1263,7 @@ fn borg_play_step(st: &mut BorgState, y2: i32, x2: i32) -> bool {
         /* Don't dig walls and seams when exploring (do dig rubble) */
         let rubble = feat == FEAT_RUBBLE;
         let exploring = i32::from(st.borg.goal.type_0) == GOAL_DARK;
-        if !track_r::flow_terrain_check(TerrainCheck::DigDuringExplore { rubble, exploring }, rubble || !exploring) {
+        if !track_r::flow_terrain_check(TerrainCheck::DigDuringExplore { rubble, exploring }, || rubble || !exploring) {
             return false;
         }
 
@@ -1294,7 +1288,7 @@ fn borg_play_step(st: &mut BorgState, y2: i32, x2: i32) -> bool {
         let draw = engine::randint0(500);
         track_r::observe(Effect::FlowTerrainRoll { kind: Roll::DigAbort, draw });
         let vault = st.borg.status.vault;
-        if track_r::flow_terrain_check(TerrainCheck::DigAbort { draw, vault }, draw <= 5 && !vault) {
+        if track_r::flow_terrain_check(TerrainCheck::DigAbort { draw, vault }, || draw <= 5 && !vault) {
             return false;
         }
 
@@ -1364,7 +1358,7 @@ fn borg_play_step(st: &mut BorgState, y2: i32, x2: i32) -> bool {
 pub fn borg_flow_old(st: &mut BorgState, why: i32) -> bool {
     /* Continue */
     let current = i32::from(st.borg.goal.type_0);
-    if !track_r::flow_terrain_check(TerrainCheck::FlowGoal { current, expected: why }, current == why) {
+    if !track_r::flow_terrain_check(TerrainCheck::FlowGoal { current, expected: why }, || current == why) {
         /* Nothing to do */
         return false;
     }
@@ -1387,7 +1381,7 @@ pub fn borg_flow_old(st: &mut BorgState, why: i32) -> bool {
     let (fy, fx) = st.flow.first();
     let digging = i32::from(st.borg.goal.type_0) == GOAL_DIGGING;
     let at_origin = st.borg.c.y == fy && st.borg.c.x == fx;
-    if track_r::flow_terrain_check(TerrainCheck::CorridorArrival { digging, at_origin }, digging && at_origin) {
+    if track_r::flow_terrain_check(TerrainCheck::CorridorArrival { digging, at_origin }, || digging && at_origin) {
         st.borg.time.antisummon = st.borg.time.now;
     }
 
@@ -1441,7 +1435,7 @@ fn select_step(st: &BorgState) -> i32 {
         let c = i32::from(st.flow.data_flow[y as usize][x as usize]) * 10;
 
         /* Never backtrack */
-        if !track_r::flow_terrain_check(TerrainCheck::Progress { cost: c, best: b_c }, c <= b_c) {
+        if !track_r::flow_terrain_check(TerrainCheck::Progress { cost: c, best: b_c }, || c <= b_c) {
             continue;
         }
 

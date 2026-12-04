@@ -2,9 +2,10 @@
 
 use super::{effects::Effect, magic_play::TestPrompt, observe, observing};
 use super::floor_items::{Flow, Purpose};
+use super::twitchy::Move;
 use crate::borg_flow;
 use crate::borg_flow_take::GOAL_TAKE;
-use crate::borg_io::{borg_keypress, borg_keypresses, ESCAPE};
+use crate::borg_io::{borg_keypress, borg_keypresses, ESCAPE, KC_ENTER};
 use crate::headers::ui_event_h::keycode_t;
 use crate::state::BorgState;
 
@@ -65,6 +66,34 @@ pub(crate) fn execute_floor_item_flow(st: &mut BorgState, nearness: i32, plan: F
     let moved = committed && borg_flow::borg_flow_old(st, goal);
     observe(Effect::FloorItemFlow { purpose: plan.purpose, count, committed, moved });
     moved
+}
+
+pub(crate) fn enqueue_twitchy_move(st: &mut BorgState, action: Move) {
+    let mut keys = [0; 5];
+    let count = match action {
+        Move::Rest => {
+            keys = [keycode_t::from(b'R'), keycode_t::from(b'1'), keycode_t::from(b'0'), keycode_t::from(b'0'), KC_ENTER];
+            5
+        }
+        Move::Direction { direction, dig_first: true } => {
+            keys[0] = keycode_t::from(b'+');
+            keys[1] = (direction + i32::from(b'0')) as keycode_t;
+            2
+        }
+        Move::Direction { direction, dig_first: false } => {
+            keys[0] = (direction + i32::from(b'0')) as keycode_t;
+            1
+        }
+    };
+    let start = observing().then(|| st.io.queued_position());
+    for &press in &keys[..count] {
+        borg_keypress(st, press);
+    }
+    if let Some(start) = start {
+        observe(Effect::TwitchyKeys {
+            action, queue_matches: st.io.queued_since(start).eq(keys[..count].iter().copied()),
+        });
+    }
 }
 
 #[cfg(test)]

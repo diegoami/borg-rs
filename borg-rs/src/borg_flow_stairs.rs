@@ -342,15 +342,15 @@ fn needed_for_departure(st: &BorgState, prep: Prep) -> bool {
                 PrepCheck::Resistance {
                     fire: t.res_fire, acid: t.res_acid, electricity: t.res_elec, cold: t.res_cold,
                 },
-                resists < 3,
+                || resists < 3,
             );
         }
     };
-    track_r::stair_prep_check(PrepCheck::NewEffect { active }, !active)
+    track_r::stair_prep_check(PrepCheck::NewEffect { active }, || !active)
 }
 
 fn departure_spells(prep: Prep) -> Spells {
-    let native = match prep {
+    let native = || match prep {
         Prep::Speed => Spells(HASTE_SELF, None),
         Prep::Resistance => Spells(RESISTANCE, None),
         Prep::FastCast => Spells(MANA_CHANNEL, None),
@@ -396,13 +396,13 @@ pub fn borg_prep_leave_level_spells(st: &mut BorgState) -> bool {
     let (mana, maximum) = if fleeing { (0, 0) } else { (st.borg.tr(BI_CURSP), st.borg.tr(BI_MAXSP)) };
     if !track_r::stair_prep_check(
         PrepCheck::Ready { fleeing, mana, maximum },
-        !fleeing && mana >= (maximum * 6) / 10,
+        || !fleeing && mana >= (maximum * 6) / 10,
     ) {
         return false;
     }
 
-    let fail = track_r::stair_prep_failure(15);
-    for &prep in track_r::stair_prep_order(NATIVE_PREP_ORDER).0 {
+    let fail = track_r::stair_prep_failure(|| 15);
+    for &prep in track_r::stair_prep_order(|| NATIVE_PREP_ORDER).0 {
         if !needed_for_departure(st, prep) {
             continue;
         }
@@ -419,7 +419,7 @@ pub fn borg_prep_leave_level_spells(st: &mut BorgState) -> bool {
             let threshold = borg_magic::borg_heroism_level(st);
             if !track_r::stair_prep_check(
                 PrepCheck::Heroism { post_cast_level: level, threshold },
-                level > threshold,
+                || level > threshold,
             ) {
                 let no_rest = st.borg.no_rest_prep;
                 track_r::observe(Effect::StairPrep { prep, completed: false, previous: no_rest, no_rest });
