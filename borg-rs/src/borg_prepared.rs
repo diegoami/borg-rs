@@ -139,8 +139,8 @@ pub fn borg_prepared_buf(st: &mut BorgState, depth: i32) -> Option<PreparedC> {
 }
 
 /// The text `borg_prepared_buffer` holds now.
-pub fn prepared_buffer(st: &BorgState) -> Vec<u8> {
-    st.prepared.buffer.clone()
+pub fn prepared_buffer(prepared: &crate::borg_prepared::PreparedState) -> Vec<u8> {
+    prepared.buffer.clone()
 }
 
 /// Why the Borg is not prepared (or must restock).
@@ -881,7 +881,7 @@ pub fn borg_prepared_as(st: &mut BorgState, me: &Me, home: &mut HomeState, depth
         if me.borg.tr(BI_MAXDEPTH) == 99
             && depth <= 98
             // Teleport Level spell or scroll
-            && (borg_spell_legal_fail_as(st, me, TELEPORT_LEVEL, 20) || me.borg.tr(BI_ATELEPORTLVL) >= 1)
+            && (borg_spell_legal_fail_as(&st.game, &st.magic, me, TELEPORT_LEVEL, 20) || me.borg.tr(BI_ATELEPORTLVL) >= 1)
         {
             return None;
         }
@@ -914,11 +914,11 @@ pub fn borg_restock_as(st: &mut BorgState, me: &Me, depth: i32) -> Option<Reason
         return r.map(|r| Reason::Restock(line_index(&st.formulas.restock, r)));
     }
 
-    restock_static_as(st, me, depth).map(Reason::Text)
+    restock_static_as(&st.borg, &st.item_val, me, depth).map(Reason::Text)
 }
 
 /// `restock_static` reading the Borg's own records from `me` (Track O, O4).
-fn restock_static_as(st: &BorgState, me: &Me, depth: i32) -> Option<&'static str> {
+fn restock_static_as(borg: &crate::borg::Borg, item_val: &crate::borg_item_val::ItemValState, me: &Me, depth: i32) -> Option<&'static str> {
     let b = &me.borg;
 
     // *** Level 1 ***
@@ -1042,7 +1042,7 @@ fn restock_static_as(st: &BorgState, me: &Me, depth: i32) -> Option<&'static str
     // *** Level 65 - 99  ***
 
     // Must have "Heal"
-    if b.tr(BI_AHEAL) + b.has[st.item_val.kv_rod_healing as usize] + b.tr(BI_AEZHEAL) < 1 {
+    if b.tr(BI_AHEAL) + b.has[item_val.kv_rod_healing as usize] + b.tr(BI_AEZHEAL) < 1 {
         return Some("restock heal");
     }
 
@@ -1055,7 +1055,7 @@ fn restock_static_as(st: &BorgState, me: &Me, depth: i32) -> Option<&'static str
 
     // Must have "Heal"
     // If I just got to dlevel 100 and low on heals, get out now.
-    if borg_timer(st, b.time.level) < 10 && b.tr(BI_AEZHEAL) < 15 {
+    if borg_timer(&borg, b.time.level) < 10 && b.tr(BI_AEZHEAL) < 15 {
         return Some("restock *heal*");
     }
 
@@ -1064,8 +1064,8 @@ fn restock_static_as(st: &BorgState, me: &Me, depth: i32) -> Option<&'static str
 }
 
 /// `borg_timer(time_in)`: turns since `time_in`.
-fn borg_timer(st: &BorgState, time_in: i32) -> i32 {
-    st.borg.time.now - time_in
+fn borg_timer(borg: &crate::borg::Borg, time_in: i32) -> i32 {
+    borg.time.now - time_in
 }
 
 /// Does the Borg need to go back to town (`borg_must_return_to_town`)?
@@ -1076,7 +1076,7 @@ pub fn borg_must_return_to_town(st: &mut BorgState) -> Option<Reason> {
     }
 
     // Always spend time on a level unless 100
-    if borg_timer(st, st.borg.time.level) < 100 && st.borg.tr(BI_CDEPTH) != 100 {
+    if borg_timer(&st.borg, st.borg.time.level) < 100 && st.borg.tr(BI_CDEPTH) != 100 {
         return None;
     }
 

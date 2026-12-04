@@ -55,16 +55,16 @@ fn inven_total() -> i32 {
 }
 
 /// `borg_timer(t)`: the turns since `t`.
-fn borg_timer(st: &BorgState, t: i32) -> i32 {
-    st.borg.time.now - t
+fn borg_timer(borg: &crate::borg::Borg, t: i32) -> i32 {
+    borg.time.now - t
 }
 
 /// Is there a pack item (`iqty` set) with one of these tvals? (The
 /// `found` scans of `borg_pick_armor` / `borg_pick_weapon`.)
-fn pack_has(st: &BorgState, tvals: &[u32]) -> bool {
+fn pack_has(items: &crate::borg_item::ItemState, tvals: &[u32]) -> bool {
     let pack = i32::from(crate::knowledge::z_info().pack_size);
     (0..pack).any(|e| {
-        let it = &st.items.items[e as usize];
+        let it = &items.items[e as usize];
         it.iqty != 0 && tvals.contains(&u32::from(it.tval))
     })
 }
@@ -82,14 +82,14 @@ fn enchanted(st: &BorgState, spell: borg_spells, star_trait: u32, a: i32, limit:
 }
 
 /// select the given armor
-fn borg_pick_armor(st: &BorgState, i: i32) {
+fn borg_pick_armor(cmds: &crate::borg_execute::CommandLog, items: &crate::borg_item::ItemState, i: i32) {
     /* Choose from equipment */
     if i >= inven_wield() {
         /* if there is armor in inventory, you have to press */
         /* '/' to get to equipment */
         /* (C tests TV_HELM twice) */
         let found = pack_has(
-            st,
+            &items,
             &[
                 TV_BOOTS,
                 TV_GLOVES,
@@ -104,31 +104,31 @@ fn borg_pick_armor(st: &BorgState, i: i32) {
             ],
         );
         /* Choose that item */
-        borg_execute(st, Command::ChooseEquip { slot: i, switch: found });
+        borg_execute(&cmds, Command::ChooseEquip { slot: i, switch: found });
     } else {
         /* Choose that item */
-        borg_execute(st, Command::ChoosePack(i));
+        borg_execute(&cmds, Command::ChoosePack(i));
     }
 }
 
 /// select the given weapon
-fn borg_pick_weapon(st: &BorgState, i: i32) {
+fn borg_pick_weapon(cmds: &crate::borg_execute::CommandLog, items: &crate::borg_item::ItemState, i: i32) {
     /* Choose from equipment */
     if i < inven_wield() {
-        borg_execute(st, Command::ChoosePack(i));
+        borg_execute(&cmds, Command::ChoosePack(i));
     } else {
         /* if there is a weapon in inventory, you have to press */
         /* '/' to get to equipment or '|' to go to quiver */
-        let found = pack_has(st, &[TV_BOW, TV_DIGGING, TV_HAFTED, TV_POLEARM, TV_SWORD]);
+        let found = pack_has(&items, &[TV_BOW, TV_DIGGING, TV_HAFTED, TV_POLEARM, TV_SWORD]);
 
         if i < quiver_start() {
-            borg_execute(st, Command::ChooseEquip { slot: i, switch: found });
+            borg_execute(&cmds, Command::ChooseEquip { slot: i, switch: found });
         } else {
             /* Quiver Slot */
             let switch = found
-                || st.items.items[inven_wield() as usize].iqty != 0
-                || st.items.items[inven_bow() as usize].iqty != 0;
-            borg_execute(st, Command::ChooseQuiver { slot: i, switch });
+                || items.items[inven_wield() as usize].iqty != 0
+                || items.items[inven_bow() as usize].iqty != 0;
+            borg_execute(&cmds, Command::ChooseQuiver { slot: i, switch });
         }
     }
 }
@@ -194,7 +194,7 @@ fn borg_enchant_to_a(st: &mut BorgState) -> bool {
         || borg_read_scroll(st, sv_plain)
         || borg_spell_fail(st, ENCHANT_ARMOUR, 65)
     {
-        borg_pick_armor(st, b_i);
+        borg_pick_armor(&st.cmds, &st.items, b_i);
 
         /* Success */
         return true;
@@ -384,7 +384,7 @@ fn enchant_weapon(st: &mut BorgState, bonus: Bonus) -> bool {
         || borg_read_scroll(st, sv_scroll)
         || borg_spell_fail(st, ENCHANT_WEAPON, 65)
     {
-        borg_pick_weapon(st, b_i);
+        borg_pick_weapon(&st.cmds, &st.items, b_i);
 
         /* Success */
         return true;
@@ -454,7 +454,7 @@ fn borg_brand_weapon(st: &mut BorgState) -> bool {
     /* Enchant it */
     let act = st.act.firebrand;
     if borg_activate_item(st, act) || borg_spell_fail(st, BRAND_AMMUNITION, 65) {
-        borg_pick_weapon(st, b_i);
+        borg_pick_weapon(&st.cmds, &st.items, b_i);
 
         /* Success */
         return true;
@@ -474,8 +474,8 @@ pub fn borg_enchanting(st: &mut BorgState) -> bool {
     /* Forbid if been sitting on level forever */
     /*    Just come back and finish the job later */
     let level = st.borg.time.level;
-    if (borg_timer(st, level) > 5500 && st.borg.tr(BI_CDEPTH) >= 1)
-        || (borg_timer(st, level) > 3501 && st.borg.tr(BI_CDEPTH) == 0)
+    if (borg_timer(&st.borg, level) > 5500 && st.borg.tr(BI_CDEPTH) >= 1)
+        || (borg_timer(&st.borg, level) > 3501 && st.borg.tr(BI_CDEPTH) == 0)
     {
         return false;
     }

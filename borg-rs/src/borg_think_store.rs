@@ -70,8 +70,8 @@ use crate::headers::list_tvals_h::TV_DIGGING;
 use crate::state::BorgState;
 
 /// `borg_timer(t)` (borg-think-dungeon-util.h): game turns since `t`.
-fn borg_timer(st: &BorgState, t: BorgTime) -> BorgTime {
-    st.borg.time.now.wrapping_sub(t)
+fn borg_timer(borg: &crate::borg::Borg, t: BorgTime) -> BorgTime {
+    borg.time.now.wrapping_sub(t)
 }
 
 /// A C string up to its NUL (`%s` of a `char` array).
@@ -80,56 +80,56 @@ fn cstr(buf: &[core::ffi::c_char]) -> impl Iterator<Item = u8> + '_ {
 }
 
 /// `borg_shops[borg.goal.shop].ware[borg.goal.ware].desc`
-fn goal_ware_desc(st: &BorgState) -> Vec<u8> {
-    let shop = st.borg.goal.shop as usize;
-    let ware = st.borg.goal.ware as usize;
-    cstr(&st.store.shops[shop].ware[ware].desc).collect()
+fn goal_ware_desc(borg: &crate::borg::Borg, store: &crate::borg_store::StoreState) -> Vec<u8> {
+    let shop = borg.goal.shop as usize;
+    let ware = borg.goal.ware as usize;
+    cstr(&store.shops[shop].ware[ware].desc).collect()
 }
 
 /// `borg_items[borg.goal.item].desc`
-fn goal_item_desc(st: &BorgState) -> Vec<u8> {
-    cstr(&st.items.items[st.borg.goal.item as usize].desc).collect()
+fn goal_item_desc(borg: &crate::borg::Borg, items: &crate::borg_item::ItemState) -> Vec<u8> {
+    cstr(&items.items[borg.goal.item as usize].desc).collect()
 }
 
 /// `f_info[stores[borg.goal.shop].feat].name`
-fn goal_shop_name(st: &BorgState) -> Vec<u8> {
-    crate::knowledge::store_feat_name(st.borg.goal.shop as usize)
+fn goal_shop_name(borg: &crate::borg::Borg) -> Vec<u8> {
+    crate::knowledge::store_feat_name(borg.goal.shop as usize)
 }
 
 /// `borg_note(format(...))` from byte pieces.
-fn note(st: &BorgState, parts: &[&[u8]]) {
+fn note(log: &crate::borg_io::NoteLog, parts: &[&[u8]]) {
     let s = parts.concat();
     // The town-visit dump reads this back as the reason for the decision.
     crate::borg_town_dump::record_reason(&s);
-    borg_note_bytes(&st.log, &s);
+    borg_note_bytes(&log, &s);
 }
 
 /// `"# <what> '<ware>' at '<shop>'<after>"` for the goal ware.
-fn note_ware_at(st: &BorgState, what: &str, after: &str) {
-    let desc = goal_ware_desc(st);
-    let name = goal_shop_name(st);
-    note(st, &[what.as_bytes(), b" '", &desc, b"' at '", &name, b"'", after.as_bytes()]);
+fn note_ware_at(borg: &crate::borg::Borg, log: &crate::borg_io::NoteLog, store: &crate::borg_store::StoreState, what: &str, after: &str) {
+    let desc = goal_ware_desc(&borg, &store);
+    let name = goal_shop_name(&borg);
+    note(&log, &[what.as_bytes(), b" '", &desc, b"' at '", &name, b"'", after.as_bytes()]);
 }
 
 /// `"# <what> '<ware>'<after>"` for the goal ware.
-fn note_ware(st: &BorgState, what: &str, after: &str) {
-    let desc = goal_ware_desc(st);
-    note(st, &[what.as_bytes(), b" '", &desc, b"'", after.as_bytes()]);
+fn note_ware(borg: &crate::borg::Borg, log: &crate::borg_io::NoteLog, store: &crate::borg_store::StoreState, what: &str, after: &str) {
+    let desc = goal_ware_desc(&borg, &store);
+    note(&log, &[what.as_bytes(), b" '", &desc, b"'", after.as_bytes()]);
 }
 
 /// Four `ESCAPE`s: clear possible errors and leave the store.
-fn leave(st: &BorgState) {
-    borg_execute(st, Command::Escape);
-    borg_execute(st, Command::Escape);
-    borg_execute(st, Command::Escape);
-    borg_execute(st, Command::Escape);
+fn leave(cmds: &crate::borg_execute::CommandLog) {
+    borg_execute(&cmds, Command::Escape);
+    borg_execute(&cmds, Command::Escape);
+    borg_execute(&cmds, Command::Escape);
+    borg_execute(&cmds, Command::Escape);
 }
 
 /// The negative-baseline arm is on (`borg_town_no_stores`): the town
 /// inventory strategy does nothing at all and the Borg never walks into
 /// a shop, not even the one a human asked for.
-pub fn town_strategy_disabled(st: &BorgState) -> bool {
-    st.cfg(BORG_TOWN_NO_STORES) != 0
+pub fn town_strategy_disabled(core: &crate::borg::CoreState) -> bool {
+    core.cfg(BORG_TOWN_NO_STORES) != 0
 }
 
 /// The negative-baseline arm's gate, extracted pure so a test binary can
@@ -138,7 +138,7 @@ pub fn town_strategy_disabled(st: &BorgState) -> bool {
 /// forbids the visit; the shop goal is cleared so that no TownAction is
 /// ever executed (borg-rs#36).
 fn null_arm_gate(st: &mut BorgState) -> bool {
-    if town_strategy_disabled(st) {
+    if town_strategy_disabled(&st.core) {
         st.borg.goal.clear_shop();
         return true;
     }
@@ -151,7 +151,7 @@ fn null_arm_gate(st: &mut BorgState) -> bool {
 /// decision together with the state and the shop stock. The dump is
 /// observation only, so the keypress stream is unchanged.
 pub fn borg_choose_shop(st: &mut BorgState) -> bool {
-    let live = crate::borg_town_live::active(st);
+    let live = crate::borg_town_live::active(&st.core);
     let decided = if live { crate::borg_town_live::choose(st) } else { borg_choose_shop_inner(st) };
     if decided {
         crate::borg_town_dump::dump_town_visit(st);
@@ -193,7 +193,7 @@ fn borg_choose_shop_inner(st: &mut BorgState) -> bool {
 
     /* Forbid if been sitting on level forever */
     /*    Just come back and work through the loop later */
-    if borg_timer(st, st.borg.time.level) > 2000 {
+    if borg_timer(&st.borg, st.borg.time.level) > 2000 {
         return false;
     }
     if i32::from(st.borg.antibounce_count) > 1350 {
@@ -232,7 +232,7 @@ fn borg_choose_shop_inner(st: &mut BorgState) -> bool {
     {
         if borg_think_shop_buy_useful(st) {
             /* Message */
-            note_ware_at(st, "# Buying", " immediately");
+            note_ware_at(&st.borg, &st.log, &st.store, "# Buying", " immediately");
 
             /* Success */
             return true;
@@ -241,7 +241,7 @@ fn borg_choose_shop_inner(st: &mut BorgState) -> bool {
         /* if temple is out of healing stuff, try the house */
         if borg_think_home_buy_useful(st) {
             /* Message */
-            note_ware(st, "# Buying", " from the home immediately.");
+            note_ware(&st.borg, &st.log, &st.store, "# Buying", " from the home immediately.");
 
             /* Success */
             return true;
@@ -258,7 +258,7 @@ fn borg_choose_shop_inner(st: &mut BorgState) -> bool {
 
     /* If it is time to try to put on our best stuff, and we have free slots, go
      * home */
-    if st.borg.goal.do_best && !borg_home_full(st) && !borg_inventory_full(st) {
+    if st.borg.goal.do_best && !borg_home_full(&st.store) && !borg_inventory_full(st) {
         st.borg.goal.visit_shop(BORG_HOME as i16);
         return true;
     }
@@ -276,7 +276,7 @@ fn borg_choose_shop_inner(st: &mut BorgState) -> bool {
         /* Step 0 -- Buy items from the shops (for the player while scumming) */
         if borg_think_shop_buy_useful(st) {
             /* Message */
-            note_ware_at(st, "# Buying", " (money scumming)");
+            note_ware_at(&st.borg, &st.log, &st.store, "# Buying", " (money scumming)");
 
             /* Success */
             return true;
@@ -289,10 +289,10 @@ fn borg_choose_shop_inner(st: &mut BorgState) -> bool {
     if borg_think_home_sell_useful(st, &mut best_home_power) {
         /* Message */
         if st.borg.goal.item != -1 {
-            let desc = goal_item_desc(st);
-            note(st, &[b"# Selling '", &desc, b"' to the home"]);
+            let desc = goal_item_desc(&st.borg, &st.items);
+            note(&st.log, &[b"# Selling '", &desc, b"' to the home"]);
         } else {
-            note_ware(st, "# Buying", " from the home (step 1)");
+            note_ware(&st.borg, &st.log, &st.store, "# Buying", " from the home (step 1)");
         }
 
         /* Success */
@@ -302,9 +302,9 @@ fn borg_choose_shop_inner(st: &mut BorgState) -> bool {
     /* Step 2 -- Sell items to the shops */
     if borg_think_shop_sell_useless(st) {
         /* Message */
-        let desc = goal_item_desc(st);
-        let name = goal_shop_name(st);
-        note(st, &[b"# Selling '", &desc, b"' at '", &name, b"'"]);
+        let desc = goal_item_desc(&st.borg, &st.items);
+        let name = goal_shop_name(&st.borg);
+        note(&st.log, &[b"# Selling '", &desc, b"' at '", &name, b"'"]);
 
         /* Success */
         return true;
@@ -313,12 +313,12 @@ fn borg_choose_shop_inner(st: &mut BorgState) -> bool {
     /* Step 3 -- Buy items from the shops (for the player) */
     if borg_think_shop_buy_useful(st) {
         /* Message */
-        let desc = goal_ware_desc(st);
+        let desc = goal_ware_desc(&st.borg, &st.store);
         // `%c` of a C `char`: the byte itself
         let letter = SHOP_MENU_ITEMS[st.borg.goal.ware as usize];
-        let name = goal_shop_name(st);
+        let name = goal_shop_name(&st.borg);
         note(
-            st,
+            &st.log,
             &[b"# Buying '", &desc, b"'(", &[letter], b") at '", &name, b"' (for player 'b')"],
         );
 
@@ -329,7 +329,7 @@ fn borg_choose_shop_inner(st: &mut BorgState) -> bool {
     /* Step 4 -- Buy items from the home (for the player) */
     if borg_think_home_buy_useful(st) {
         /* Message */
-        note_ware(st, "# Buying", " from the home (step 4)");
+        note_ware(&st.borg, &st.log, &st.store, "# Buying", " from the home (step 4)");
 
         /* Success */
         return true;
@@ -343,7 +343,7 @@ fn borg_choose_shop_inner(st: &mut BorgState) -> bool {
     /* Step 5 -- Grab items from the home (for the shops) */
     if borg_think_home_grab_useless(st) {
         /* Message */
-        note_ware(st, "# Grabbing (to sell)", " from the home");
+        note_ware(&st.borg, &st.log, &st.store, "# Grabbing (to sell)", " from the home");
 
         /* Success */
         return true;
@@ -357,7 +357,7 @@ fn borg_choose_shop_inner(st: &mut BorgState) -> bool {
     /* Step 6 -- Buy items from the shops (for the home) */
     if borg_think_shop_grab_interesting(st) {
         /* Message */
-        note_ware_at(st, "# Grabbing (for home)", "");
+        note_ware_at(&st.borg, &st.log, &st.store, "# Grabbing (for home)", "");
 
         /* Success */
         return true;
@@ -366,7 +366,7 @@ fn borg_choose_shop_inner(st: &mut BorgState) -> bool {
     /* Step 7A -- Buy weapons from the home (as a backup item) */
     if crate::borg_trait::borg_uses_swaps(st) && borg_think_home_buy_swap_weapon(st) {
         /* Message */
-        note_ware(st, "# Buying", " from the home as a backup");
+        note_ware(&st.borg, &st.log, &st.store, "# Buying", " from the home as a backup");
 
         /* Success */
         return true;
@@ -374,7 +374,7 @@ fn borg_choose_shop_inner(st: &mut BorgState) -> bool {
     /* Step 7B -- Buy armour from the home (as a backup item) */
     if crate::borg_trait::borg_uses_swaps(st) && borg_think_home_buy_swap_armour(st) {
         /* Message */
-        note_ware(st, "# Buying", " from the home as a backup");
+        note_ware(&st.borg, &st.log, &st.store, "# Buying", " from the home as a backup");
 
         /* Success */
         return true;
@@ -392,11 +392,11 @@ pub fn borg_think_store(st: &mut BorgState, rng: &mut dyn crate::rng::Draw, scre
         }
     }
     /* No shop */
-    if crate::borg_town_live::active(st) { st.borg.in_shop = false; }
+    if crate::borg_town_live::active(&st.core) { st.borg.in_shop = false; }
     st.borg.goal.clear_shop();
 
     /* Leave the store */
-    leave(st);
+    leave(&st.cmds);
 
     /* Done */
     true
@@ -455,10 +455,10 @@ fn store_in_shop(_st: &BorgState) -> Decision {
 
 fn store_night_leave(st: &BorgState) -> bool {
     /* HACK: Prevent clock wrapping */
-    if borg_timer(st, st.borg.time.level) >= 20000 && borg_timer(st, st.borg.time.level) <= 20010
+    if borg_timer(&st.borg, st.borg.time.level) >= 20000 && borg_timer(&st.borg, st.borg.time.level) <= 20010
     {
         /* Clear Possible errors and leave the store */
-        leave(st);
+        leave(&st.cmds);
         return true;
     }
     false
@@ -488,9 +488,9 @@ fn store_choose_shop(st: &mut BorgState) -> bool {
     /* Choose a shop to visit.  Goal_shop indicates he is trying to sell
      * something somewhere. */
     if borg_choose_shop(st) {
-        if crate::borg_town_live::active(st) {
+        if crate::borg_town_live::active(&st.core) {
             if crate::borg_town_live::execute_store(st) { return true; }
-            leave(st);
+            leave(&st.cmds);
             st.borg.in_shop = false;
             return true;
         }

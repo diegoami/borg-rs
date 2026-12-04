@@ -81,13 +81,13 @@ pub struct TakeState {
 }
 
 /// `PACK_SLOTS`
-fn pack_slots(st: &BorgState) -> i32 {
-    i32::from(crate::knowledge::z_info().pack_size) - st.borg.tr(BI_QUIVER_SLOTS)
+fn pack_slots(borg: &crate::borg::Borg) -> i32 {
+    i32::from(crate::knowledge::z_info().pack_size) - borg.tr(BI_QUIVER_SLOTS)
 }
 
-fn note(st: &BorgState, parts: &[&[u8]]) {
+fn note(log: &crate::borg_io::NoteLog, parts: &[&[u8]]) {
     let v = parts.concat();
-    borg_io::borg_note_bytes(&st.log, &v);
+    borg_io::borg_note_bytes(&log, &v);
 }
 
 /// Delete an old "object" record (`borg_delete_take`).
@@ -107,7 +107,7 @@ pub fn borg_delete_take(st: &mut BorgState, i: i32) {
             );
         } else {
             note(
-                st,
+                &st.log,
                 &[
                     b"# Forgetting an object '",
                     crate::knowledge::kind_name(take.kidx as usize),
@@ -133,11 +133,11 @@ pub fn borg_delete_take(st: &mut BorgState, i: i32) {
 }
 
 /// Determine if an object should be "viewable" (`borg_follow_take_aux`).
-fn borg_follow_take_aux(st: &BorgState, i: i32) -> bool {
-    let take = &st.takes.takes[i as usize];
+fn borg_follow_take_aux(cave: &crate::borg_cave::CaveState, takes: &crate::borg_flow_take::TakeState, i: i32) -> bool {
+    let take = &takes.takes[i as usize];
 
     /* Not on-screen */
-    st.cave.grid(i32::from(take.x), i32::from(take.y)).info & BORG_OKAY != 0
+    cave.grid(i32::from(take.x), i32::from(take.y)).info & BORG_OKAY != 0
 }
 
 /// Attempt to "follow" a missing object (`borg_follow_take`).
@@ -170,7 +170,7 @@ pub fn borg_follow_take(st: &mut BorgState, i: i32) {
     }
 
     /* Out of sight */
-    if !borg_follow_take_aux(st, i) {
+    if !borg_follow_take_aux(&st.cave, &st.takes, i) {
         return;
     }
 
@@ -187,7 +187,7 @@ pub fn borg_follow_take(st: &mut BorgState, i: i32) {
 
     /* Note */
     note(
-        st,
+        &st.log,
         &[
             b"# There was an object '",
             crate::knowledge::kind_name(old_kidx),
@@ -290,7 +290,7 @@ fn borg_new_take(st: &mut BorgState, kind: &engine::ObjectKind, y: i32, x: i32, 
 
     /* Note */
     note(
-        st,
+        &st.log,
         &[
             b"# Creating an object '",
             crate::knowledge::kind_name(take.kidx as usize),
@@ -401,7 +401,7 @@ pub fn observe_take_move(st: &mut BorgState, y: i32, x: i32, d: i32, a: u8, c: w
 
             /* Note */
             note(
-                st,
+                &st.log,
                 &[
                     b"# Tracking an object '",
                     crate::knowledge::kind_name(take.kidx as usize),
@@ -439,15 +439,15 @@ pub fn observe_take_move(st: &mut BorgState, y: i32, x: i32, d: i32, a: u8, c: w
 /// The up-stair scan shared by the object and vein flows. Upstream picks the
 /// farthest stair and the patched Borg picks the nearest. Ties keep the first.
 /// `(-1, -1)` when there is none.
-fn nearest_up_stair(st: &BorgState) -> (i32, i32) {
+fn nearest_up_stair(borg: &crate::borg::Borg, stairs: &crate::borg_flow_stairs::StairsState) -> (i32, i32) {
     let mut b_stair = -1;
     let mut b_j = -1;
     let mut i: i32 = 0;
-    while i < i32::from(st.stairs.less.num) {
-        let (y, x) = st.stairs.less.at(i as usize);
+    while i < i32::from(stairs.less.num) {
+        let (y, x) = stairs.less.at(i as usize);
 
         /* How far is the nearest up stairs */
-        let j = crate::knowledge::distance(st.borg.c, crate::headers::z_type_h::loc { x, y });
+        let j = crate::knowledge::distance(borg.c, crate::headers::z_type_h::loc { x, y });
 
         /* skip the farther ones */
         let preferred = if cfg!(feature = "vanilla-angband") { j > b_j } else { j < b_j };
@@ -497,7 +497,7 @@ pub fn borg_flow_take(st: &mut BorgState, viewable: bool, nearness: i32, rng: &m
 /// The object selection of `borg_flow_take`: fills `borg_temp_*`; false when
 /// there is nothing to take.
 fn take_select(st: &mut BorgState, viewable: bool, nearness: i32) -> bool {
-    let leash = borg_flow_misc::borg_get_leash(st, true);
+    let leash = borg_flow_misc::borg_get_leash(&st.borg, true);
 
     /* Missile carry limit */
     /* allow shooters to two quiver slots full */
@@ -510,7 +510,7 @@ fn take_select(st: &mut BorgState, viewable: bool, nearness: i32) -> bool {
     }
 
     /* Require one empty slot */
-    if st.items.items[(pack_slots(st) - 1) as usize].iqty != 0 {
+    if st.items.items[(pack_slots(&st.borg) - 1) as usize].iqty != 0 {
         return false;
     }
 
@@ -533,7 +533,7 @@ fn take_select(st: &mut BorgState, viewable: bool, nearness: i32) -> bool {
     st.flow.temp_n = 0;
 
     /* Check distance away from stairs, used later */
-    let (b_stair, b_j) = nearest_up_stair(st);
+    let (b_stair, b_j) = nearest_up_stair(&st.borg, &st.stairs);
 
     /* Scan the object list */
     let mut i: i32 = 1;
@@ -652,7 +652,7 @@ fn scum_select(st: &mut BorgState, viewable: bool) -> bool {
     }
 
     /* Require one empty slot */
-    if st.items.items[(pack_slots(st) - 1) as usize].iqty != 0 {
+    if st.items.items[(pack_slots(&st.borg) - 1) as usize].iqty != 0 {
         return false;
     }
 
@@ -660,7 +660,7 @@ fn scum_select(st: &mut BorgState, viewable: bool) -> bool {
     st.flow.temp_n = 0;
 
     /* Check for an existing "up stairs" */
-    let (b_stair, _) = nearest_up_stair(st);
+    let (b_stair, _) = nearest_up_stair(&st.borg, &st.stairs);
 
     /* Scan the object list -- set filter*/
     let mut i: i32 = 1;
@@ -765,10 +765,10 @@ mod tests {
         st.stairs.less.x[1] = 2;
         st.stairs.less.y[1] = 0;
         let expected = if cfg!(feature = "vanilla-angband") { (0, 10) } else { (1, 2) };
-        assert_eq!(nearest_up_stair(&mut st), expected);
+        assert_eq!(nearest_up_stair(&st.borg, &st.stairs), expected);
 
         // Equal distance: the first one wins.
         st.stairs.less.x[0] = 2;
-        assert_eq!(nearest_up_stair(&mut st), (0, 2));
+        assert_eq!(nearest_up_stair(&st.borg, &st.stairs), (0, 2));
     }
 }

@@ -85,8 +85,8 @@ pub struct FlowMiscState {
 }
 
 /// `borg_timer(t)`: game turns since `t`.
-fn borg_timer(st: &BorgState, t: BorgTime) -> BorgTime {
-    st.borg.time.now.wrapping_sub(t)
+fn borg_timer(borg: &crate::borg::Borg, t: BorgTime) -> BorgTime {
+    borg.time.now.wrapping_sub(t)
 }
 
 /// `SCREEN_HGT`, `SCREEN_WID` (ui-term.h)
@@ -100,18 +100,18 @@ fn screen_hgt_wid(game: &crate::game_view::GameView) -> (i32, i32) {
 
 /// The index of the farthest up staircase in `track_less` (the first of
 /// equally far ones), or -1 (the "Check distance away from stairs" loop).
-fn farthest_up_stair(st: &BorgState) -> i32 {
+fn farthest_up_stair(borg: &crate::borg::Borg, stairs: &crate::borg_flow_stairs::StairsState) -> i32 {
     let mut b_j = -1;
     let mut b_stair = -1;
 
     /* Check for an existing "up stairs" */
     let mut i = 0;
-    while i < i32::from(st.stairs.less.num) {
-        let x = st.stairs.less.x[i as usize];
-        let y = st.stairs.less.y[i as usize];
+    while i < i32::from(stairs.less.num) {
+        let x = stairs.less.x[i as usize];
+        let y = stairs.less.y[i as usize];
 
         /* How far is the nearest up stairs */
-        let j = crate::knowledge::distance(st.borg.c, loc { x, y });
+        let j = crate::knowledge::distance(borg.c, loc { x, y });
 
         /* skip the closer ones */
         if b_j >= j {
@@ -179,21 +179,21 @@ pub fn borg_flow_reverse(
 /// This is the distance from the stairs the borg can explore before
 /// returning to the stairs and trying to explore in anohter direction.
 /// The leash is different for exploring vs trying to get something.
-pub fn borg_get_leash(st: &BorgState, pick_up: bool) -> i32 {
+pub fn borg_get_leash(borg: &crate::borg::Borg, pick_up: bool) -> i32 {
     let mut leash = 250;
 
-    if pick_up && st.borg.tr(BI_CLEVEL) < 20 {
-        leash = st.borg.tr(BI_CLEVEL) * 3 + 9;
+    if pick_up && borg.tr(BI_CLEVEL) < 20 {
+        leash = borg.tr(BI_CLEVEL) * 3 + 9;
     }
 
-    if !pick_up && st.borg.tr(BI_CDEPTH) >= st.borg.tr(BI_CLEVEL) - 5 {
-        leash = st.borg.tr(BI_CLEVEL) * 3 + 9;
+    if !pick_up && borg.tr(BI_CDEPTH) >= borg.tr(BI_CLEVEL) - 5 {
+        leash = borg.tr(BI_CLEVEL) * 3 + 9;
     }
 
     /* if the borg has run out of things to do, allow him to go a */
     /* little further afield */
-    if st.borg.times_twitch > 21 {
-        leash += i32::from(st.borg.times_twitch);
+    if borg.times_twitch > 21 {
+        leash += i32::from(borg.times_twitch);
     }
 
     leash
@@ -241,11 +241,11 @@ pub fn borg_happy_grid_bold(st: &BorgState, y: i32, x: i32) -> bool {
     }
 
     /* Apply a control effect so that he does not get stuck in a loop */
-    if borg_timer(st, st.borg.time.level) >= 2000 {
+    if borg_timer(&st.borg, st.borg.time.level) >= 2000 {
         return false;
     }
 
-    let fl = |dy: i32, dx: i32| borg_cave_floor_bold(st, y + dy, x + dx);
+    let fl = |dy: i32, dx: i32| borg_cave_floor_bold(&st.cave, &st.game, y + dy, x + dx);
 
     /* Case 1a: north-south corridor */
     if fl(-1, 0)
@@ -456,7 +456,7 @@ fn recover_grid_ok(st: &BorgState, y: i32, x: i32) -> bool {
 
 /// Prepare to "flow" towards mineral veins with treasure
 pub fn borg_flow_vein(st: &mut BorgState, viewable: bool, nearness: i32, rng: &mut dyn crate::rng::Draw) -> bool {
-    let leash = borg_get_leash(st, true);
+    let leash = borg_get_leash(&st.borg, true);
 
     /* Efficiency -- Nothing to take */
     if st.flow_misc.track_vein.num == 0 {
@@ -482,7 +482,7 @@ pub fn borg_flow_vein(st: &mut BorgState, viewable: bool, nearness: i32, rng: &m
     st.flow.temp_n = 0;
 
     /* Check distance away from stairs, used later */
-    let b_stair = farthest_up_stair(st);
+    let b_stair = farthest_up_stair(&st.borg, &st.stairs);
 
     /* Scan the vein list */
     let mut i = 0;
@@ -542,7 +542,7 @@ pub fn borg_flow_vein(st: &mut BorgState, viewable: bool, nearness: i32, rng: &m
 /// `borg_flow_spastic()`, or `None` when the grid is skipped. `nb` are the
 /// 8 grids around it in `ddx_ddd` order; `xtra` is the grid's own search
 /// count.
-fn spastic_value(st: &BorgState, nb: &[BorgGrid; 8], xtra: u8, cost: i32, bored: bool) -> Option<i32> {
+fn spastic_value(borg: &crate::borg::Borg, nb: &[BorgGrid; 8], xtra: u8, cost: i32, bored: bool) -> Option<i32> {
     /* Count possible door locations */
     let wall = nb[..4].iter().filter(|g| u32::from(g.feat) >= FEAT_GRANITE).count();
 
@@ -603,10 +603,10 @@ fn spastic_value(st: &BorgState, nb: &[BorgGrid; 8], xtra: u8, cost: i32, bored:
      * (the candidate grid's own search count: better-borg-c milestone8
      * patch 0089) */
     let mut v = (supp * 500) + (diag * 100) - (i32::from(xtra) * 40) - (cost * 2)
-        - borg_timer(st, st.borg.time.level);
+        - borg_timer(&borg, borg.time.level);
 
     /* Punish low level and searching too much */
-    v -= (50 - st.borg.tr(BI_CLEVEL)) * 5;
+    v -= (50 - borg.tr(BI_CLEVEL)) * 5;
 
     /* The grid is not searchable */
     if v <= 0 {
@@ -638,7 +638,7 @@ pub fn borg_flow_spastic(st: &mut BorgState, bored: bool, rng: &mut dyn crate::r
     }
 
     /* Not if hopeless unless twitchy */
-    if borg_timer(st, st.borg.time.level) > 3000 && i32::from(st.borg.avoidance) <= st.borg.tr(BI_CURHP) {
+    if borg_timer(&st.borg, st.borg.time.level) > 3000 && i32::from(st.borg.avoidance) <= st.borg.tr(BI_CURHP) {
         return false;
     }
 
@@ -654,7 +654,7 @@ pub fn borg_flow_spastic(st: &mut BorgState, bored: bool, rng: &mut dyn crate::r
     }
 
     /* Check distance away from stairs, used later */
-    let b_stair = farthest_up_stair(st);
+    let b_stair = farthest_up_stair(&st.borg, &st.stairs);
 
     /* We have arrived */
     if i32::from(st.flow_misc.spastic_x) == st.borg.c.x
@@ -795,7 +795,7 @@ pub fn borg_flow_spastic(st: &mut BorgState, bored: bool, rng: &mut dyn crate::r
                 *g = *st.cave.grid(xx, yy);
             }
 
-            let Some(v) = spastic_value(st, &nb, ag.xtra, cost, bored) else {
+            let Some(v) = spastic_value(&st.borg, &nb, ag.xtra, cost, bored) else {
                 continue;
             };
 
@@ -854,7 +854,7 @@ pub fn borg_flow_shop_entry(st: &mut BorgState, i: i32, rng: &mut dyn crate::rng
         borg_note(&st.log, "# Re-entering a shop");
 
         /* Enter the store */
-        borg_execute(st, Command::StayInPlace);
+        borg_execute(&st.cmds, Command::StayInPlace);
 
         /* Success */
         return true;
@@ -1035,7 +1035,7 @@ pub fn borg_twitchy(st: &mut BorgState, rng: &mut dyn crate::rng::Draw) -> bool 
     borg_note(&st.log, "# Twitchy!");
 
     /* try to phase out of it */
-    if borg_allow_teleport(st)
+    if borg_allow_teleport(&st.borg, &st.game)
         && borg_safe_to_phase(st, 15, 2, rng)
         && (borg_spell_fail(st, PHASE_DOOR, 40)
             || borg_spell_fail(st, PORTAL, 40)
@@ -1127,7 +1127,7 @@ pub fn borg_twitchy(st: &mut BorgState, rng: &mut dyn crate::rng::Draw) -> bool 
         }
         if all_walls {
             /* Rest until done */
-            borg_execute(st, Command::RestTurns(100));
+            borg_execute(&st.cmds, Command::RestTurns(100));
             /* We did something */
             return true;
         }
@@ -1141,7 +1141,7 @@ pub fn borg_twitchy(st: &mut BorgState, rng: &mut dyn crate::rng::Draw) -> bool 
     let alter = afraid(st);
 
     /* Send direction */
-    borg_execute(st, if alter { Command::Alter(dir) } else { Command::Move(dir) });
+    borg_execute(&st.cmds, if alter { Command::Alter(dir) } else { Command::Move(dir) });
 
     /* We did something */
     true
@@ -1192,14 +1192,14 @@ pub fn borg_extract_dir(y1: i32, x1: i32, y2: i32, x2: i32) -> i32 {
 /// If no "obvious" path is available, we use "borg_extract_dir()".
 ///
 /// We return "5" if no motion is needed.
-pub fn borg_goto_dir(st: &BorgState, y1: i32, x1: i32, y2: i32, x2: i32) -> i32 {
+pub fn borg_goto_dir(cave: &crate::borg_cave::CaveState, game: &crate::game_view::LiveGame, y1: i32, x1: i32, y2: i32, x2: i32) -> i32 {
     let ay = if y2 > y1 { y2 - y1 } else { y1 - y2 };
     let ax = if x2 > x1 { x2 - x1 } else { x1 - x2 };
 
     /* Is the grid one step in direction d a floor? */
     let open = |d: i32| {
         borg_cave_floor_bold(
-            st,
+            &cave, &game,
             y1 + i32::from(crate::knowledge::ddy(d as usize)),
             x1 + i32::from(crate::knowledge::ddx(d as usize)),
         )
@@ -1300,7 +1300,7 @@ pub fn borg_check_rest(st: &BorgState, y: i32, x: i32) -> bool {
     /* Do not rest recently after killing a multiplier */
     /* This will avoid the problem of resting next to */
     /* an unkown area full of breeders */
-    if borg_timer(st, st.borg.time.last_kill_mult) < 4 && borg_timer(st, st.borg.time.last_kill_mult) > 0 {
+    if borg_timer(&st.borg, st.borg.time.last_kill_mult) < 4 && borg_timer(&st.borg, st.borg.time.last_kill_mult) > 0 {
         return false;
     }
 
@@ -1443,7 +1443,7 @@ pub fn borg_check_rest(st: &BorgState, y: i32, x: i32) -> bool {
         }
 
         /* should check LOS... monster to me concerned for Ranged Attacks */
-        if borg_los(st, y9, x9, y, x) && kill.ranged_attack != 0 {
+        if borg_los(&st.cave, &st.game, y9, x9, y, x) && kill.ranged_attack != 0 {
             return false;
         }
 
@@ -1461,7 +1461,7 @@ pub fn borg_check_rest(st: &BorgState, y: i32, x: i32) -> bool {
 
 /// check if this spot is too far from the stairs
 pub fn borg_flow_far_from_stairs(st: &mut BorgState, x: i32, y: i32, b_stair: i32) -> bool {
-    let leash = borg_get_leash(st, false);
+    let leash = borg_get_leash(&st.borg, false);
     borg_flow_far_from_stairs_dist(st, x, y, b_stair, leash)
 }
 
@@ -1529,14 +1529,14 @@ mod tests {
         st.borg.trait_ = vec![0; 300];
         st.borg.trait_[BI_CLEVEL as usize] = 10;
         st.borg.trait_[BI_CDEPTH as usize] = 2;
-        assert_eq!(borg_get_leash(&st, true), 39);
-        assert_eq!(borg_get_leash(&st, false), 250);
+        assert_eq!(borg_get_leash(&st.borg, true), 39);
+        assert_eq!(borg_get_leash(&st.borg, false), 250);
         st.borg.trait_[BI_CDEPTH as usize] = 5;
-        assert_eq!(borg_get_leash(&st, false), 39);
+        assert_eq!(borg_get_leash(&st.borg, false), 39);
         st.borg.times_twitch = 22;
-        assert_eq!(borg_get_leash(&st, false), 61);
+        assert_eq!(borg_get_leash(&st.borg, false), 61);
         st.borg.trait_[BI_CLEVEL as usize] = 20;
-        assert_eq!(borg_get_leash(&st, true), 272);
+        assert_eq!(borg_get_leash(&st.borg, true), 272);
     }
 
     #[test]

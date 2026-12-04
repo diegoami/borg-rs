@@ -49,8 +49,8 @@ enum FlowData {
 }
 
 /// `borg_data_<which>->data[y][x]`.
-fn borg_data_at(st: &BorgState, which: FlowData, y: i32, x: i32) -> u8 {
-    let f = &st.flow;
+fn borg_data_at(flow: &crate::borg_flow::FlowState, which: FlowData, y: i32, x: i32) -> u8 {
+    let f = &flow;
     let d = match which {
         FlowData::Know => &f.data_know,
         FlowData::Icky => &f.data_icky,
@@ -71,8 +71,8 @@ fn set_borg_data(st: &mut BorgState, which: FlowData, y: i32, x: i32, v: u8) {
 }
 
 /// `(track_door.y[i], track_door.x[i])`, for `i < track_door.size`.
-fn track_door_at(st: &BorgState, i: usize) -> (i32, i32) {
-    let t = &st.flow.track_door;
+fn track_door_at(flow: &crate::borg_flow::FlowState, i: usize) -> (i32, i32) {
+    let t = &flow.track_door;
     assert!(i < t.size.max(0) as usize, "track_door index past the list");
     (t.y[i], t.x[i])
 }
@@ -84,8 +84,8 @@ const GOAL_DARK: i32 = 4;
 const AUTO_TEMP_MAX: i32 = 9000;
 
 /// `borg_timer(t)`: game turns since `t`.
-fn borg_timer(st: &BorgState, t: BorgTime) -> BorgTime {
-    st.borg.time.now.wrapping_sub(t)
+fn borg_timer(borg: &crate::borg::Borg, t: BorgTime) -> BorgTime {
+    borg.time.now.wrapping_sub(t)
 }
 
 /// Determine if a grid is "interesting" (and should be explored)
@@ -182,7 +182,7 @@ fn borg_flow_dark_interesting(st: &BorgState, y: i32, x: i32) -> bool {
             let mut i = 0;
             while i < i32::from(st.flow.track_door.num) {
                 /* mark as icky if I closed this one */
-                if track_door_at(st, i as usize) == (y, x) {
+                if track_door_at(&st.flow, i as usize) == (y, x) {
                     /* not interesting */
                     return false;
                 }
@@ -198,8 +198,8 @@ fn borg_flow_dark_interesting(st: &BorgState, y: i32, x: i32) -> bool {
 }
 
 /// The "Do not disarm when clumsy" tests (same order as C).
-fn clumsy(st: &BorgState) -> bool {
-    let b = &st.borg;
+fn clumsy(borg: &crate::borg::Borg) -> bool {
+    let b = &borg;
     (b.tr(BI_DISP) < 30 && b.tr(BI_CLEVEL) < 20)
         || (b.tr(BI_DISP) < 45 && b.tr(BI_CLEVEL) < 10)
         || (b.tr(BI_DISM) < 30 && b.tr(BI_CLEVEL) < 20)
@@ -207,14 +207,14 @@ fn clumsy(st: &BorgState) -> bool {
 }
 
 /// Determine if a grid is "reachable" (and can be explored)
-fn borg_flow_dark_reachable(st: &BorgState, y: i32, x: i32) -> bool {
+fn borg_flow_dark_reachable(cave: &crate::borg_cave::CaveState, y: i32, x: i32) -> bool {
     /* Scan neighbors */
     for j in 0..8 {
         let y2 = y + i32::from(crate::knowledge::ddy_ddd(j));
         let x2 = x + i32::from(crate::knowledge::ddx_ddd(j));
 
         /* Get the grid */
-        let ag = st.cave.grid(x2, y2);
+        let ag = cave.grid(x2, y2);
 
         /* Skip unknown grids (important) */
         if u32::from(ag.feat) == FEAT_NONE {
@@ -233,8 +233,8 @@ fn borg_flow_dark_reachable(st: &BorgState, y: i32, x: i32) -> bool {
 
 /// The "Increase bravery" fear threshold of `borg_flow_direct()` (the same
 /// sequence of overriding assignments as C).
-fn direct_fear(st: &BorgState) -> i32 {
-    let b = &st.borg;
+fn direct_fear(borg: &crate::borg::Borg) -> i32 {
+    let b = &borg;
     let avoidance = i32::from(b.avoidance);
     let mut fear = 0;
 
@@ -257,7 +257,7 @@ fn direct_fear(st: &BorgState) -> i32 {
     if b.goal.ignoring {
         fear = avoidance * 5;
     }
-    if borg_timer(st, b.time.level) > 5000 {
+    if borg_timer(&borg, b.time.level) > 5000 {
         fear = avoidance * 25;
     }
     if b.tr(BI_FOOD) == 0 {
@@ -275,14 +275,14 @@ fn direct_fear(st: &BorgState) -> i32 {
 /// visit of a grid, mark it known and, if it is too dangerous, icky.
 /// Returns false when the grid is (now) icky and the path must stop.
 fn analyze_once(st: &mut BorgState, y: i32, x: i32) -> bool {
-    if borg_data_at(st, FlowData::Know, y, x) == 0 {
+    if borg_data_at(&st.flow, FlowData::Know, y, x) == 0 {
         /* Mark as known */
         set_borg_data(st, FlowData::Know, y, x, 1);
 
         /* Get the danger */
         let p = borg_danger(st, y, x, 1, true, false);
 
-        let fear = direct_fear(st);
+        let fear = direct_fear(&st.borg);
 
         /* Avoid dangerous grids (forever) */
         if p > fear {
@@ -310,7 +310,7 @@ fn borg_flow_direct(st: &mut BorgState, map: &mut crate::borg_flow::FlowMap, mut
     let mut n: i32 = 0;
 
     /* Avoid icky grids */
-    if borg_data_at(st, FlowData::Icky, y, x) != 0 {
+    if borg_data_at(&st.flow, FlowData::Icky, y, x) != 0 {
         return;
     }
 
@@ -391,13 +391,13 @@ fn borg_flow_direct(st: &mut BorgState, map: &mut crate::borg_flow::FlowMap, mut
             }
 
             /* Do not disarm when clumsy */
-            if clumsy(st) {
+            if clumsy(&st.borg) {
                 return;
             }
         }
 
         /* Abort at "icky" grids */
-        if borg_data_at(st, FlowData::Icky, y, x) != 0 {
+        if borg_data_at(&st.flow, FlowData::Icky, y, x) != 0 {
             return;
         }
 
@@ -498,11 +498,11 @@ fn commit_and_step(st: &mut BorgState, map: &crate::borg_flow::FlowMap, who: &CS
 
 /// The local region `borg.c +- r`, restricted to "legal" grids:
 /// `(y1, x1, y2, x2)`.
-fn local_region(st: &BorgState, r: i32) -> (i32, i32, i32, i32) {
-    let mut y1 = st.borg.c.y - r;
-    let mut x1 = st.borg.c.x - r;
-    let mut y2 = st.borg.c.y + r;
-    let mut x2 = st.borg.c.x + r;
+fn local_region(borg: &crate::borg::Borg, r: i32) -> (i32, i32, i32, i32) {
+    let mut y1 = borg.c.y - r;
+    let mut x1 = borg.c.x - r;
+    let mut y2 = borg.c.y + r;
+    let mut x2 = borg.c.x + r;
 
     /* Restrict to "legal" grids */
     if y1 < 1 {
@@ -658,7 +658,7 @@ fn scan_region(
             }
 
             /* Skip "unreachable" grids */
-            if !borg_flow_dark_reachable(st, y, x) {
+            if !borg_flow_dark_reachable(&st.cave, y, x) {
                 continue;
             }
 
@@ -698,7 +698,7 @@ fn borg_flow_dark_3(st: &mut BorgState, b_stair: i32, rng: &mut dyn crate::rng::
     }
 
     /* Local region */
-    let region = local_region(st, 4);
+    let region = local_region(&st.borg, 4);
 
     /* Reset */
     st.flow.temp_n = 0;
@@ -735,7 +735,7 @@ fn borg_flow_dark_3(st: &mut BorgState, b_stair: i32, rng: &mut dyn crate::rng::
 ///
 /// The "borg_temp" array is large enough to hold one panel full of grids.
 fn borg_flow_dark_4(st: &mut BorgState, b_stair: i32, rng: &mut dyn crate::rng::Draw) -> bool {
-    let leash = borg_flow_misc::borg_get_leash(st, false);
+    let leash = borg_flow_misc::borg_get_leash(&st.borg, false);
 
     /* Not in town */
     if st.borg.tr(BI_CDEPTH) == 0 {
@@ -748,7 +748,7 @@ fn borg_flow_dark_4(st: &mut BorgState, b_stair: i32, rng: &mut dyn crate::rng::
     }
 
     /* Local region */
-    let (y1, x1, y2, x2) = local_region(st, 11);
+    let (y1, x1, y2, x2) = local_region(&st.borg, 11);
 
     /* Nothing yet */
     st.flow.temp_n = 0;
@@ -789,7 +789,7 @@ fn borg_flow_dark_4(st: &mut BorgState, b_stair: i32, rng: &mut dyn crate::rng::
 
 /// Prepare to "flow" towards "interesting" grids (method 5)
 fn borg_flow_dark_5(st: &mut BorgState, b_stair: i32, rng: &mut dyn crate::rng::Draw) -> bool {
-    let leash = borg_flow_misc::borg_get_leash(st, false);
+    let leash = borg_flow_misc::borg_get_leash(&st.borg, false);
 
     /* Not in town */
     if st.borg.tr(BI_CDEPTH) == 0 {

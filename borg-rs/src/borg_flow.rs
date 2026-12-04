@@ -370,8 +370,8 @@ pub fn borg_flow_clear(st: &mut BorgState) -> FlowMap {
 
 /// The "Increase bravery" chain: how much danger a grid may have before it
 /// is marked "icky".
-fn flow_fear(st: &BorgState) -> i32 {
-    let b = &st.borg;
+fn flow_fear(borg: &crate::borg::Borg) -> i32 {
+    let b = &borg;
     let avoidance = i32::from(b.avoidance);
     let mut fear = 0;
 
@@ -410,7 +410,7 @@ fn flow_fear(st: &BorgState) -> i32 {
 }
 
 /// Is any in-bounds neighbour of (x, y) holding a monster?
-fn monster_adjacent(st: &BorgState, x: i32, y: i32) -> bool {
+fn monster_adjacent(cave: &crate::borg_cave::CaveState, game: &crate::game_view::LiveGame, x: i32, y: i32) -> bool {
     /* Scan the neighbors */
     for ii in 0..8 {
         /* Neighbor grid */
@@ -418,7 +418,7 @@ fn monster_adjacent(st: &BorgState, x: i32, y: i32) -> bool {
         let yy = y + i32::from(crate::knowledge::ddy_ddd(ii));
 
         /* only on legal grids */
-        if !st.game.in_bounds_fully(xx, yy) {
+        if !game.in_bounds_fully(xx, yy) {
             continue;
         }
 
@@ -426,7 +426,7 @@ fn monster_adjacent(st: &BorgState, x: i32, y: i32) -> bool {
          * adjacent to the grid on which, I am thinking about
          * stepping.
          */
-        if st.cave.grid(xx, yy).kill != 0 {
+        if cave.grid(xx, yy).kill != 0 {
             return true;
         }
     }
@@ -436,7 +436,7 @@ fn monster_adjacent(st: &BorgState, x: i32, y: i32) -> bool {
 /// The grid tests of `borg_flow_spread()` before the icky/know/danger
 /// checks: `true` if the flow may not enter `ag` at (x, y).
 fn spread_blocked(
-    st: &BorgState,
+    borg: &crate::borg::Borg,
     ag: &BorgGrid,
     x: i32,
     y: i32,
@@ -444,7 +444,7 @@ fn spread_blocked(
     tunneling: bool,
     twitchy: bool,
 ) -> bool {
-    let b = &st.borg;
+    let b = &borg;
     let feat = u32::from(ag.feat);
 
     /* Avoid "wall" grids (not doors) unless tunneling*/
@@ -677,11 +677,11 @@ pub fn borg_flow_spread(
             let ag = *st.cave.grid(x, y);
 
             /* The grid I am thinking about is adjacent to a monster */
-            if sneak && !st.borg.status.desperate && !twitchy && monster_adjacent(st, x, y) {
+            if sneak && !st.borg.status.desperate && !twitchy && monster_adjacent(&st.cave, &st.game, x, y) {
                 continue;
             }
 
-            if spread_blocked(st, &ag, x, y, avoid, tunneling, twitchy) {
+            if spread_blocked(&st.borg, &ag, x, y, avoid, tunneling, twitchy) {
                 continue;
             }
 
@@ -692,7 +692,7 @@ pub fn borg_flow_spread(
 
             /* Analyze every grid once (unless this mode skips the danger
              * check) */
-            let ignores_danger = borg_flow_ignores_danger(st);
+            let ignores_danger = borg_flow_ignores_danger(&st.borg);
             if st.flow.data_know[y as usize][x as usize] == 0
                 && (cfg!(feature = "vanilla-angband") || !ignores_danger)
             {
@@ -704,7 +704,7 @@ pub fn borg_flow_spread(
                     let p = borg_danger(st, y, x, 1, true, false);
 
                     /* Increase bravery */
-                    let fear = flow_fear(st);
+                    let fear = flow_fear(&st.borg);
 
                     /* Dangerous grid */
                     if p > fear {
@@ -737,8 +737,8 @@ pub fn borg_flow_spread(
 /// through grids whatever their danger. A grid they pass has therefore not
 /// been checked, and must not be remembered as checked: a later flow in the
 /// normal mode would otherwise accept it without ever assessing its danger.
-fn borg_flow_ignores_danger(st: &BorgState) -> bool {
-    st.borg.status.desperate || st.borg.status.digging
+fn borg_flow_ignores_danger(borg: &crate::borg::Borg) -> bool {
+    borg.status.desperate || borg.status.digging
 }
 
 /// Enqueue a fresh (legal) starting grid, if it is safe.
@@ -751,7 +751,7 @@ pub fn borg_flow_enqueue_grid(st: &mut BorgState, map: &mut FlowMap, y: i32, x: 
     }
 
     /* Unknown */
-    let ignores_danger = borg_flow_ignores_danger(st);
+    let ignores_danger = borg_flow_ignores_danger(&st.borg);
     if st.flow.data_know[y as usize][x as usize] == 0
         && (cfg!(feature = "vanilla-angband") || !ignores_danger)
     {
@@ -764,7 +764,7 @@ pub fn borg_flow_enqueue_grid(st: &mut BorgState, map: &mut FlowMap, y: i32, x: 
         let p = borg_danger(st, y, x, 1, true, false);
 
         /* Increase bravery */
-        let fear = flow_fear(st);
+        let fear = flow_fear(&st.borg);
 
         /* Dangerous grid */
         if p > fear && !ignores_danger {
@@ -822,11 +822,11 @@ pub fn flow_commit(st: &mut BorgState, map: &FlowMap, who: Option<&[u8]>, why: i
 }
 
 /// A note `prefix` + `name` + `' at (y,x)`.
-fn note_at(st: &BorgState, prefix: &str, name: &[u8], y: i32, x: i32) {
+fn note_at(log: &crate::borg_io::NoteLog, prefix: &str, name: &[u8], y: i32, x: i32) {
     let mut msg = prefix.as_bytes().to_vec();
     msg.extend_from_slice(name);
     msg.extend_from_slice(format!("' at ({y},{x})").as_bytes());
-    borg_note_bytes(&st.log, &msg);
+    borg_note_bytes(&log, &msg);
 }
 
 /// Breeder levels: close an open door next to the Borg (not the goal
@@ -876,7 +876,7 @@ fn close_breeder_door(st: &mut BorgState, y2: i32, x2: i32) -> bool {
     }
 
     /* Get a direction, if possible */
-    let dir = borg_flow_misc::borg_goto_dir(st, cy, cx, cy + o_y, cx + o_x);
+    let dir = borg_flow_misc::borg_goto_dir(&st.cave, &st.game, cy, cx, cy + o_y, cx + o_x);
 
     /* Obtain the destination */
     let x = st.borg.c.x + i32::from(crate::knowledge::ddx(dir as usize));
@@ -888,7 +888,7 @@ fn close_breeder_door(st: &mut BorgState, y2: i32, x2: i32) -> bool {
 
     /* Close */
     borg_note(&st.log, "# Closing a door");
-    borg_execute(st, Command::Close);
+    borg_execute(&st.cmds, Command::Close);
     borg_queue_direction(st, i2d(dir));
 
     /* Check for an existing flag */
@@ -941,20 +941,20 @@ fn step_take(st: &mut BorgState, ag: &BorgGrid, dir: i32, y2: i32, x2: i32) -> b
             && o.has_known
             && st.borg.tr(BI_DEV) - pval >= st.core.cfg[BORG_CHEST_FAIL_TOLERANCE as usize]
         {
-            note_at(st, "# Disarming a '", name, i32::from(take.y), i32::from(take.x));
+            note_at(&st.log, "# Disarming a '", name, i32::from(take.y), i32::from(take.x));
 
             /* Open it */
-            borg_execute(st, Command::Disarm);
+            borg_execute(&st.cmds, Command::Disarm);
             borg_queue_direction(st, i2d(dir));
             return true;
         }
 
         /* No trap, or unknown trap that passed above checks - Open it */
         if pval < 0 || !o.has_known {
-            note_at(st, "# Opening a '", name, i32::from(take.y), i32::from(take.x));
+            note_at(&st.log, "# Opening a '", name, i32::from(take.y), i32::from(take.x));
 
             /* Open it */
-            borg_execute(st, Command::Open);
+            borg_execute(&st.cmds, Command::Open);
             borg_queue_direction(st, i2d(dir));
             return true;
         }
@@ -989,7 +989,7 @@ fn step_take(st: &mut BorgState, ag: &BorgGrid, dir: i32, y2: i32, x2: i32) -> b
         borg_note(&st.log, "# Orbing an object to check for cursed item.");
 
         /* use the old target */
-        borg_execute(st, Command::UseTarget);
+        borg_execute(&st.cmds, Command::UseTarget);
 
         /* Change the take flag */
         st.takes.takes[t].orbed = true;
@@ -1018,13 +1018,13 @@ fn step_take(st: &mut BorgState, ag: &BorgGrid, dir: i32, y2: i32, x2: i32) -> b
 
     /*** Handle other takes ***/
     /* Message */
-    note_at(st, "# Walking onto and deleting a '", name, i32::from(take.y), i32::from(take.x));
+    note_at(&st.log, "# Walking onto and deleting a '", name, i32::from(take.y), i32::from(take.x));
 
     /* Delete the item from the list */
     borg_flow_take::borg_delete_take(st, i32::from(ag.take));
 
     /* Walk onto it */
-    borg_execute(st, Command::Move(dir));
+    borg_execute(&st.cmds, Command::Move(dir));
 
     true
 }
@@ -1079,7 +1079,7 @@ fn step_closed_door(st: &mut BorgState, dir: i32, rng: &mut dyn crate::rng::Draw
         /* Mega-Hack -- allow "stone to mud" */
         if melt(st) {
             borg_note(&st.log, "# Melting a door");
-            borg_execute(st, Command::Direction(dir));
+            borg_execute(&st.cmds, Command::Direction(dir));
 
             /* Remove this closed door from the list.
              * Its faster to clear all doors from the list
@@ -1094,11 +1094,11 @@ fn step_closed_door(st: &mut BorgState, dir: i32, rng: &mut dyn crate::rng::Draw
 
     /* Open */
     if st.borg.status.need_alter {
-        borg_execute(st, Command::AlterStart);
+        borg_execute(&st.cmds, Command::AlterStart);
         st.borg.status.need_alter = false;
     } else {
         borg_note(&st.log, "# Opening a door");
-        borg_execute(st, Command::Open);
+        borg_execute(&st.cmds, Command::Open);
     }
     borg_queue_direction(st, i2d(dir));
 
@@ -1129,7 +1129,7 @@ fn borg_play_step(st: &mut BorgState, y2: i32, x2: i32, rng: &mut dyn crate::rng
          * (cave_feat[borg.c.y][borg.c.x] == FEAT_LESS) */
         if u32::from(feat) == FEAT_LESS && !st.game.opt(OPT_birth_force_descend) {
             st.borg.goal.set_less(false);
-            borg_execute(st, Command::GoUp);
+            borg_execute(&st.cmds, Command::GoUp);
 
             /* Success */
             return true;
@@ -1137,7 +1137,7 @@ fn borg_play_step(st: &mut BorgState, y2: i32, x2: i32, rng: &mut dyn crate::rng
     }
 
     /* Get a direction, if possible */
-    let dir = borg_flow_misc::borg_goto_dir(st, st.borg.c.y, st.borg.c.x, y2, x2);
+    let dir = borg_flow_misc::borg_goto_dir(&st.cave, &st.game, st.borg.c.y, st.borg.c.x, y2, x2);
 
     /* We have arrived */
     if dir == 5 {
@@ -1180,7 +1180,7 @@ fn borg_play_step(st: &mut BorgState, y2: i32, x2: i32, rng: &mut dyn crate::rng
 
         /* Message */
         note_at(
-            st,
+            &st.log,
             "# Walking into a '",
             borg_flow_kill::borg_race_name(r_idx).to_bytes(),
             kill.pos.y,
@@ -1190,9 +1190,9 @@ fn borg_play_step(st: &mut BorgState, y2: i32, x2: i32, rng: &mut dyn crate::rng
         /* Walk into it */
         if st.borg.status.no_alter {
             st.borg.status.no_alter = false;
-            borg_execute(st, Command::Walk(dir));
+            borg_execute(&st.cmds, Command::Walk(dir));
         } else {
-            borg_execute(st, Command::Alter(dir));
+            borg_execute(&st.cmds, Command::Alter(dir));
         }
         return true;
     }
@@ -1208,7 +1208,7 @@ fn borg_play_step(st: &mut BorgState, y2: i32, x2: i32, rng: &mut dyn crate::rng
         borg_note(&st.log, "# Walking onto a glyph of warding.");
 
         /* Walk onto it */
-        borg_execute(st, Command::Move(dir));
+        borg_execute(&st.cmds, Command::Move(dir));
         return true;
     }
 
@@ -1249,7 +1249,7 @@ fn borg_play_step(st: &mut BorgState, y2: i32, x2: i32, rng: &mut dyn crate::rng
 
         /* Disarm */
         borg_note(&st.log, "# Disarming a trap");
-        borg_execute(st, Command::Disarm);
+        borg_execute(&st.cmds, Command::Disarm);
         borg_queue_direction(st, i2d(dir));
 
         /* We are not sure if the trap will get 'untrapped'. pretend it will*/
@@ -1291,7 +1291,7 @@ fn borg_play_step(st: &mut BorgState, y2: i32, x2: i32, rng: &mut dyn crate::rng
         /* Use Stone to Mud when available */
         if melt(st) {
             borg_note(&st.log, "# Melting a wall/etc");
-            borg_execute(st, Command::Direction(dir));
+            borg_execute(&st.cmds, Command::Direction(dir));
 
             /* Forget number of mineral veins to force rebuild of vein list */
             st.flow_misc.track_vein.num = 0;
@@ -1308,7 +1308,7 @@ fn borg_play_step(st: &mut BorgState, y2: i32, x2: i32, rng: &mut dyn crate::rng
 
         /* Dig */
         borg_note(&st.log, "# Digging through wall/etc");
-        borg_execute(st, Command::Tunnel(dir));
+        borg_execute(&st.cmds, Command::Tunnel(dir));
 
         /* Forget number of mineral veins to force rebuild of vein list */
         /* XXX Maybe only do this if successful? */
@@ -1323,7 +1323,7 @@ fn borg_play_step(st: &mut BorgState, y2: i32, x2: i32, rng: &mut dyn crate::rng
         borg_note(&st.log, &format!("# Entering a '{}' shop", ag.store));
 
         /* Enter the shop */
-        borg_execute(st, Command::Move(dir));
+        borg_execute(&st.cmds, Command::Move(dir));
         return true;
     }
 
@@ -1334,7 +1334,7 @@ fn borg_play_step(st: &mut BorgState, y2: i32, x2: i32, rng: &mut dyn crate::rng
     }
 
     /* Actually enter the direction */
-    borg_execute(st, if alter { Command::Alter(dir) } else { Command::Move(dir) });
+    borg_execute(&st.cmds, if alter { Command::Alter(dir) } else { Command::Move(dir) });
 
     /* I'm not in a store */
     st.borg.in_shop = false;
@@ -1373,7 +1373,7 @@ pub fn borg_flow_old(st: &mut BorgState, why: i32, rng: &mut dyn crate::rng::Dra
         return false;
     }
 
-    let b_i = select_step(st, rng);
+    let b_i = select_step(&st.borg, &st.flow, rng);
 
     /* Try it */
     if b_i >= 0 {
@@ -1402,12 +1402,12 @@ pub fn borg_flow_old(st: &mut BorgState, why: i32, rng: &mut dyn crate::rng::Dra
 
 /// The "Look around" part of `borg_flow_old()`: the direction index
 /// (`ddx_ddd`) of the best next grid along the committed flow, or -1.
-fn select_step(st: &BorgState, rng: &mut dyn crate::rng::Draw) -> i32 {
+fn select_step(borg: &crate::borg::Borg, flow: &crate::borg_flow::FlowState, rng: &mut dyn crate::rng::Draw) -> i32 {
     let mut b_n = 0;
     let mut b_i: i32 = -1;
 
     /* Flow cost of current grid */
-    let mut b_c = i32::from(st.flow.data_flow[st.borg.c.y as usize][st.borg.c.x as usize]) * 10;
+    let mut b_c = i32::from(flow.data_flow[borg.c.y as usize][borg.c.x as usize]) * 10;
 
     /* Prevent loops */
     b_c -= 5;
@@ -1415,11 +1415,11 @@ fn select_step(st: &BorgState, rng: &mut dyn crate::rng::Draw) -> i32 {
     /* Look around */
     for i in 0..8 {
         /* Grid in that direction */
-        let x = st.borg.c.x + i32::from(crate::knowledge::ddx_ddd(i));
-        let y = st.borg.c.y + i32::from(crate::knowledge::ddy_ddd(i));
+        let x = borg.c.x + i32::from(crate::knowledge::ddx_ddd(i));
+        let y = borg.c.y + i32::from(crate::knowledge::ddy_ddd(i));
 
         /* Flow cost at that grid */
-        let c = i32::from(st.flow.data_flow[y as usize][x as usize]) * 10;
+        let c = i32::from(flow.data_flow[y as usize][x as usize]) * 10;
 
         /* Never backtrack */
         if c > b_c {
@@ -1437,12 +1437,12 @@ fn select_step(st: &BorgState, rng: &mut dyn crate::rng::Draw) -> i32 {
         }
 
         /* Apply the randomizer to equivalent values */
-        if st.borg.tr(BI_CDEPTH) == 0 {
+        if borg.tr(BI_CDEPTH) == 0 {
             b_n += 1;
             if b_n >= 2 && rng.randint0(b_n as u32) != 0 {
                 continue;
             }
-        } else if st.borg.tr(BI_CDEPTH) >= 1 {
+        } else if borg.tr(BI_CDEPTH) >= 1 {
             b_n += 1;
             if b_n >= 2 {
                 continue;
@@ -1450,12 +1450,12 @@ fn select_step(st: &BorgState, rng: &mut dyn crate::rng::Draw) -> i32 {
         }
 
         /* Special case when digging anti-summon corridor */
-        if i32::from(st.borg.goal.type_0) == GOAL_DIGGING
+        if i32::from(borg.goal.type_0) == GOAL_DIGGING
             && (crate::knowledge::ddx_ddd(i) == 0 || crate::knowledge::ddy_ddd(i) == 0)
         {
             /* No straight lines */
-            let (fy, fx) = st.flow.first();
-            if crate::knowledge::distance(st.borg.c, loc { x: fx, y: fy }) <= 2 {
+            let (fy, fx) = flow.first();
+            if crate::knowledge::distance(borg.c, loc { x: fx, y: fy }) <= 2 {
                 continue;
             }
         }

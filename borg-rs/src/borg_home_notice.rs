@@ -204,9 +204,9 @@ fn inven_light() -> usize {
 }
 
 /// Item `i` of the home scan: the home's wares, then the equipment.
-fn home_item(st: &BorgState, me: &Me, i: i32) -> borg_item {
+fn home_item(store: &crate::borg_store::StoreState, me: &Me, i: i32) -> borg_item {
     if i < store_inven_max() {
-        st.store.shops[BORG_HOME].ware[i as usize]
+        store.shops[BORG_HOME].ware[i as usize]
     } else {
         me.items[(i - store_inven_max() + inven_wield()) as usize]
     }
@@ -414,7 +414,7 @@ fn borg_notice_home_aux(st: &BorgState, me: &Me, home: &mut HomeState, in_item: 
     // The scanned items, copied once (see borg_notice_home_dupe). Only the
     // full scan reads them.
     let scan: Vec<borg_item> = if in_item.is_none() && !no_items {
-        (0..n).map(|i| home_item(st, me, i)).collect()
+        (0..n).map(|i| home_item(&st.store, me, i)).collect()
     } else {
         Vec::new()
     };
@@ -675,7 +675,7 @@ fn borg_notice_home_aux(st: &BorgState, me: &Me, home: &mut HomeState, in_item: 
                     add(&mut home.num_edged_weapon, iqty);
                 }
 
-                let num_blow = crate::borg_trait::borg_calc_blows_as(st, me, item) as i16;
+                let num_blow = crate::borg_trait::borg_calc_blows_as(&st.game, me, item) as i16;
                 let dice = i32::from(item.dd) * i32::from(item.ds);
                 if item.to_d > 8 || me.borg.tr(BI_CLEVEL) < 15 {
                     let x = i32::from(num_blow)
@@ -867,46 +867,46 @@ fn borg_notice_home_aux(st: &BorgState, me: &Me, home: &mut HomeState, in_item: 
     // *** Process the Spells and Prayers ***
 
     // Handle "satisfy hunger" -> infinite food
-    if borg_spell_legal_as(st, me, REMOVE_HUNGER) || borg_spell_legal_as(st, me, HERBAL_CURING) {
+    if borg_spell_legal_as(&st.game, &st.magic, me, REMOVE_HUNGER) || borg_spell_legal_as(&st.game, &st.magic, me, HERBAL_CURING) {
         add(&mut home.num_food, 1000);
     }
 
     // Handle "identify" -> infinite identifies
-    if borg_spell_legal_as(st, me, IDENTIFY_RUNE) {
+    if borg_spell_legal_as(&st.game, &st.magic, me, IDENTIFY_RUNE) {
         add(&mut home.num_ident, 1000);
     }
 
     // Handle ENCHANT_WEAPON
-    if borg_spell_legal_fail_as(st, me, ENCHANT_WEAPON, 65) {
+    if borg_spell_legal_fail_as(&st.game, &st.magic, me, ENCHANT_WEAPON, 65) {
         add(&mut home.num_enchant_to_h, 1000);
         add(&mut home.num_enchant_to_d, 1000);
     }
 
     //  Handle PROTECTION_FROM_EVIL
-    if borg_spell_legal_as(st, me, PROTECTION_FROM_EVIL) {
+    if borg_spell_legal_as(&st.game, &st.magic, me, PROTECTION_FROM_EVIL) {
         add(&mut home.num_pfe, 1000);
     }
 
     //  Handle "rune of protection" glyph
     let act_glyph = st.act.glyph;
-    if borg_spell_legal_as(st, me, GLYPH_OF_WARDING) || borg_equips_item_as(st, me, act_glyph, false) {
+    if borg_spell_legal_as(&st.game, &st.magic, me, GLYPH_OF_WARDING) || borg_equips_item_as( me, act_glyph, false) {
         add(&mut home.num_glyph, 1000);
     }
 
     // handle restore
 
     // Handle recall
-    if borg_spell_legal_as(st, me, WORD_OF_RECALL) {
+    if borg_spell_legal_as(&st.game, &st.magic, me, WORD_OF_RECALL) {
         add(&mut home.num_recall, 1000);
     }
 
     // Handle teleport_level
-    if borg_spell_legal_as(st, me, TELEPORT_LEVEL) {
+    if borg_spell_legal_as(&st.game, &st.magic, me, TELEPORT_LEVEL) {
         add(&mut home.num_teleport_level, 1000);
     }
 
     // Handle recharge
-    if borg_spell_legal_as(st, me, RECHARGING) {
+    if borg_spell_legal_as(&st.game, &st.magic, me, RECHARGING) {
         add(&mut home.num_recharge, 1000);
     }
 

@@ -248,7 +248,7 @@ fn pfe_applies(me: &Me, kill: &BorgKill) -> bool {
 /// We reduce the danger from distant "sleeping" monsters.
 /// PFE reduces my fear of an area.
 fn borg_danger_physical(
-    st: &BorgState,
+    game: &crate::game_view::LiveGame, magic: &crate::borg_magic::MagicState,
     me: &Me,
     kill: &BorgKill,
     flags: SpellFlags,
@@ -574,13 +574,13 @@ fn borg_danger_physical(
                 if me.borg.tr(BI_CSTR) <= 3 {
                     break 'b;
                 }
-                if borg_spell_legal_as(st, me, RESTORATION) {
+                if borg_spell_legal_as(&game, &magic, me, RESTORATION) {
                     break 'b;
                 }
-                if borg_spell_legal_as(st, me, REVITALIZE) {
+                if borg_spell_legal_as(&game, &magic, me, REVITALIZE) {
                     break 'b;
                 }
-                if borg_spell_legal_as(st, me, UNHOLY_REPRIEVE) {
+                if borg_spell_legal_as(&game, &magic, me, UNHOLY_REPRIEVE) {
                     break 'b;
                 }
                 z += 150;
@@ -601,10 +601,10 @@ fn borg_danger_physical(
                 if me.borg.tr(BI_CDEX) <= 3 {
                     break 'b;
                 }
-                if borg_spell_legal_as(st, me, RESTORATION) {
+                if borg_spell_legal_as(&game, &magic, me, RESTORATION) {
                     break 'b;
                 }
-                if borg_spell_legal_as(st, me, REVITALIZE) {
+                if borg_spell_legal_as(&game, &magic, me, REVITALIZE) {
                     break 'b;
                 }
                 z += 150;
@@ -625,13 +625,13 @@ fn borg_danger_physical(
                 if me.borg.tr(BI_CCON) <= 3 {
                     break 'b;
                 }
-                if borg_spell_legal_as(st, me, RESTORATION) {
+                if borg_spell_legal_as(&game, &magic, me, RESTORATION) {
                     break 'b;
                 }
-                if borg_spell_legal_as(st, me, REVITALIZE) {
+                if borg_spell_legal_as(&game, &magic, me, REVITALIZE) {
                     break 'b;
                 }
-                if borg_spell_legal_as(st, me, UNHOLY_REPRIEVE) {
+                if borg_spell_legal_as(&game, &magic, me, UNHOLY_REPRIEVE) {
                     break 'b;
                 }
                 // Add fear for the effect
@@ -653,18 +653,18 @@ fn borg_danger_physical(
                 if me.borg.tr(BI_CINT) <= 3 {
                     break 'b;
                 }
-                if borg_spell_legal_as(st, me, RESTORATION) {
+                if borg_spell_legal_as(&game, &magic, me, RESTORATION) {
                     break 'b;
                 }
-                if borg_spell_legal_as(st, me, REVITALIZE) {
+                if borg_spell_legal_as(&game, &magic, me, REVITALIZE) {
                     break 'b;
                 }
-                if borg_spell_legal_as(st, me, UNHOLY_REPRIEVE) {
+                if borg_spell_legal_as(&game, &magic, me, UNHOLY_REPRIEVE) {
                     break 'b;
                 }
                 z += 150;
                 // extra scary for spell caster
-                if borg_spell_stat(&st.game) == STAT_INT as i32 {
+                if borg_spell_stat(&game) == STAT_INT as i32 {
                     z += 50;
                 }
                 if half {
@@ -680,15 +680,15 @@ fn borg_danger_physical(
                 if me.borg.tr(BI_CWIS) <= 3 {
                     break 'b;
                 }
-                if borg_spell_legal_as(st, me, RESTORATION) {
+                if borg_spell_legal_as(&game, &magic, me, RESTORATION) {
                     break 'b;
                 }
-                if borg_spell_legal_as(st, me, REVITALIZE) {
+                if borg_spell_legal_as(&game, &magic, me, REVITALIZE) {
                     break 'b;
                 }
                 z += 150;
                 // extra scary for pray'er
-                if borg_spell_stat(&st.game) == STAT_WIS as i32 {
+                if borg_spell_stat(&game) == STAT_WIS as i32 {
                     z += 50;
                 }
                 if half {
@@ -729,9 +729,9 @@ fn borg_danger_physical(
                 if at_50 {
                     break 'b;
                 }
-                if borg_spell_legal_as(st, me, REMEMBRANCE)
-                    || borg_spell_legal_as(st, me, UNHOLY_REPRIEVE)
-                    || borg_spell_legal_as(st, me, REVITALIZE)
+                if borg_spell_legal_as(&game, &magic, me, REMEMBRANCE)
+                    || borg_spell_legal_as(&game, &magic, me, UNHOLY_REPRIEVE)
+                    || borg_spell_legal_as(&game, &magic, me, REVITALIZE)
                 {
                     break 'b;
                 }
@@ -798,14 +798,14 @@ fn borg_danger_physical(
 /// (C repeats this loop in every summon case). `spot_safe` is shared by
 /// all the spells of one monster, as in C. (C also leaves the function's
 /// `x`/`y` parameters at the last grid scanned; they are not read again.)
-fn count_safe_spots(st: &BorgState, me: &Me, kill: &BorgKill, spot_safe: &mut i32) {
+fn count_safe_spots(cave: &crate::borg_cave::CaveState, me: &Me, kill: &BorgKill, spot_safe: &mut i32) {
     for spot_x in -1..=1 {
         for spot_y in -1..=1 {
             // Acquire location
             let x = spot_x + kill.pos.x;
             let y = spot_y + kill.pos.y;
 
-            let ag: &BorgGrid = st.cave.grid(x, y);
+            let ag: &BorgGrid = cave.grid(x, y);
 
             // skip our own spot
             if x == kill.pos.x && y == kill.pos.y {
@@ -842,7 +842,8 @@ fn count_safe_spots(st: &BorgState, me: &Me, kill: &BorgKill, spot_safe: &mut i3
 ///
 /// We reduce the danger if the monster is immobile or not LOS
 fn borg_danger_spell(
-    st: &BorgState,
+    cave: &crate::borg_cave::CaveState,
+    glyphs: &crate::borg_flow_glyph::GlyphState,
     me: &Me,
     kill: &BorgKill,
     flags: SpellFlags,
@@ -867,11 +868,11 @@ fn borg_danger_spell(
     if flags.on_glyph {
         glyph = true;
     } else {
-        let num = st.glyph.track.num;
+        let num = glyphs.track.num;
         if num != 0 {
             // Check all existing glyphs
             for glyph_check in 0..i32::from(num) {
-                let (gy, gx) = st.glyph.track.at(glyph_check as usize);
+                let (gy, gx) = glyphs.track.at(glyph_check as usize);
                 if gy == y && gx == x {
                     // Reduce the danger
                     glyph = true;
@@ -1842,7 +1843,7 @@ fn borg_danger_spell(
             RSF_S_KIN => {
                 // This is used to calculate the free squares next to us.
                 // This is important when dealing with summoners.
-                count_safe_spots(st, me, kill, &mut spot_safe);
+                count_safe_spots(&cave, me, kill, &mut spot_safe);
                 if pfe {
                     p += spell_power;
                     p /= spot_safe;
@@ -1860,7 +1861,7 @@ fn borg_danger_spell(
             }
 
             RSF_S_HI_DEMON => {
-                count_safe_spots(st, me, kill, &mut spot_safe);
+                count_safe_spots(&cave, me, kill, &mut spot_safe);
                 if pfe {
                     p += spell_power;
                     p /= spot_safe;
@@ -1878,7 +1879,7 @@ fn borg_danger_spell(
             }
 
             RSF_S_MONSTER => {
-                count_safe_spots(st, me, kill, &mut spot_safe);
+                count_safe_spots(&cave, me, kill, &mut spot_safe);
                 if pfe || glyph || create_door || near_unique {
                     p += 0;
                 } else {
@@ -1888,7 +1889,7 @@ fn borg_danger_spell(
             }
 
             RSF_S_MONSTERS => {
-                count_safe_spots(st, me, kill, &mut spot_safe);
+                count_safe_spots(&cave, me, kill, &mut spot_safe);
                 if pfe || glyph || create_door || near_unique {
                     p += 0;
                 } else {
@@ -1902,7 +1903,7 @@ fn borg_danger_spell(
             }
 
             RSF_S_ANIMAL | RSF_S_SPIDER | RSF_S_HOUND => {
-                count_safe_spots(st, me, kill, &mut spot_safe);
+                count_safe_spots(&cave, me, kill, &mut spot_safe);
                 if pfe || glyph || create_door || near_unique {
                     p += 0;
                 } else {
@@ -1916,7 +1917,7 @@ fn borg_danger_spell(
             }
 
             RSF_S_HYDRA => {
-                count_safe_spots(st, me, kill, &mut spot_safe);
+                count_safe_spots(&cave, me, kill, &mut spot_safe);
                 if pfe {
                     p += spell_power;
                     p /= spot_safe;
@@ -1934,7 +1935,7 @@ fn borg_danger_spell(
             }
 
             RSF_S_AINU => {
-                count_safe_spots(st, me, kill, &mut spot_safe);
+                count_safe_spots(&cave, me, kill, &mut spot_safe);
                 if pfe || near_unique {
                     p += spell_power;
                     p /= spot_safe;
@@ -1952,7 +1953,7 @@ fn borg_danger_spell(
             }
 
             RSF_S_DEMON | RSF_S_UNDEAD | RSF_S_DRAGON => {
-                count_safe_spots(st, me, kill, &mut spot_safe);
+                count_safe_spots(&cave, me, kill, &mut spot_safe);
                 if pfe {
                     p += spell_power;
                     p /= spot_safe;
@@ -1970,7 +1971,7 @@ fn borg_danger_spell(
             }
 
             RSF_S_HI_UNDEAD | RSF_S_WRAITH => {
-                count_safe_spots(st, me, kill, &mut spot_safe);
+                count_safe_spots(&cave, me, kill, &mut spot_safe);
                 if pfe {
                     p += spell_power;
                     p /= spot_safe;
@@ -1988,7 +1989,7 @@ fn borg_danger_spell(
             }
 
             RSF_S_HI_DRAGON => {
-                count_safe_spots(st, me, kill, &mut spot_safe);
+                count_safe_spots(&cave, me, kill, &mut spot_safe);
                 if pfe {
                     // (C: no `p += spell_power` here, unlike the others)
                     p /= spot_safe;
@@ -2006,7 +2007,7 @@ fn borg_danger_spell(
             }
 
             RSF_S_UNIQUE => {
-                count_safe_spots(st, me, kill, &mut spot_safe);
+                count_safe_spots(&cave, me, kill, &mut spot_safe);
                 if pfe {
                     p += spell_power;
                     p /= spot_safe;
@@ -2027,7 +2028,7 @@ fn borg_danger_spell(
         }
 
         // A bolt spell cannot jump monsters to hit the borg.
-        if bolt && !borg_projectable_pure(st, kill.pos.y, kill.pos.x, me.borg.c.y, me.borg.c.x)
+        if bolt && !borg_projectable_pure(&cave, kill.pos.y, kill.pos.x, me.borg.c.y, me.borg.c.x)
         {
             z = 0;
         }
@@ -2290,7 +2291,7 @@ fn danger_one_kill(
     // Danger from physical attacks
 
     // Physical attacks
-    v1 = borg_danger_physical(st, me, kill, flags, full_damage);
+    v1 = borg_danger_physical(&st.game, &st.magic, me, kill, flags, full_damage);
 
     // If the Borg has been bouncing for a long time, or if the time this
     // level is very high, reduce the danger value. This helps prevent the
@@ -2359,7 +2360,7 @@ fn danger_one_kill(
             v1 /= d + 2;
         }
     }
-    if flags.crush_spell && crushable(st, me, kill) {
+    if flags.crush_spell && crushable(&st.cave, me, kill) {
         v1 = 0;
     }
 
@@ -2440,7 +2441,7 @@ fn danger_one_kill(
             }
 
             // A legal floor grid
-            if borg_cave_floor_bold(st, y_temp, x_temp) {
+            if borg_cave_floor_bold(&st.cave, &st.game, y_temp, x_temp) {
                 // Really fast monster can hit me more than once after it's
                 // move
                 b_v1 = v1 * (q / (d * 10));
@@ -2462,7 +2463,7 @@ fn danger_one_kill(
     }
 
     // Ranged Attacks
-    v2 = borg_danger_spell(st, me, kill, flags, y, x, d, average);
+    v2 = borg_danger_spell(&st.cave, &st.glyph, me, kill, flags, y, x, d, average);
 
     // Never cast spells
     if r_ptr.freq_innate == 0 && r_ptr.freq_spell == 0 {
@@ -2476,7 +2477,7 @@ fn danger_one_kill(
 
     // Verify line of sight (both ways) for monsters who can only move 1
     // grid.
-    if q <= 10 && !borg_projectable_as(st, me, y9, x9, y, x) && !borg_projectable_as(st, me, y, x, y9, x9) {
+    if q <= 10 && !borg_projectable_as(&st.borg, &st.cave, &st.danger, me, y9, x9, y, x) && !borg_projectable_as(&st.borg, &st.cave, &st.danger, me, y, x, y9, x9) {
         v2 = 0;
     }
 
@@ -2540,15 +2541,15 @@ fn danger_one_kill(
             // Cannot occupy a wall/seam grid (unless pass_wall or kill_wall)
             if wall_like(feat) || (cfg!(feature = "vanilla-angband") && feat >= FEAT_GRANITE) {
                 // legally on a wall of some sort, check for LOS
-                if rf(kill, RF_PASS_WALL) && borg_projectable_as(st, me, y_temp, x_temp, y, x) {
+                if rf(kill, RF_PASS_WALL) && borg_projectable_as(&st.borg, &st.cave, &st.danger, me, y_temp, x_temp, y, x) {
                     b_v2 = v2 * b_q / 10;
                 }
-                if rf(kill, RF_KILL_WALL) && borg_projectable_as(st, me, y_temp, x_temp, y, x) {
+                if rf(kill, RF_KILL_WALL) && borg_projectable_as(&st.borg, &st.cave, &st.danger, me, y_temp, x_temp, y, x) {
                     b_v2 = v2 * b_q / 10;
                 }
             }
             // Monster on a legal floor grid.  Can he see me?
-            else if borg_projectable_as(st, me, y_temp, x_temp, y, x) {
+            else if borg_projectable_as(&st.borg, &st.cave, &st.danger, me, y_temp, x_temp, y, x) {
                 b_v2 = v2 * b_q / 10;
             }
         }
@@ -2603,7 +2604,7 @@ fn danger_one_kill(
     }
 
     // Clear the ranged danger when Crush would kill the monster.
-    if flags.crush_spell && crushable(st, me, kill) {
+    if flags.crush_spell && crushable(&st.cave, me, kill) {
         if cfg!(feature = "vanilla-angband") {
             v1 = 0;
         } else {
@@ -2661,12 +2662,12 @@ fn danger_one_kill(
 
 /// The crush spell condition: the monster dies (less than 4x the borg's
 /// level in hit points) and is in view on a floor grid.
-fn crushable(st: &BorgState, me: &Me, kill: &BorgKill) -> bool {
+fn crushable(cave: &crate::borg_cave::CaveState, me: &Me, kill: &BorgKill) -> bool {
     // Either it dies or it doesn't.  For it to die it must have less
     // than 4x the borgs leve in hp and be in view.
     // So power(total hp) times (100-injury(percent injured)) divided by 100
     if (i32::from(kill.power) * (100 - i32::from(kill.injury))) / 100 < me.borg.tr(BI_CLEVEL) * 4 {
-        let ag = st.cave.grid(kill.pos.x, kill.pos.y);
+        let ag = cave.grid(kill.pos.x, kill.pos.y);
         if ag.info & BORG_VIEW != 0 && borg_cave_floor_grid(ag) {
             return true;
         }

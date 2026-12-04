@@ -211,8 +211,8 @@ impl UpdateState {
 }
 
 /// `borg_timer(t)`: game turns since `t`.
-fn borg_timer(st: &BorgState, t: BorgTime) -> BorgTime {
-    st.borg.time.now.wrapping_sub(t)
+fn borg_timer(borg: &crate::borg::Borg, t: BorgTime) -> BorgTime {
+    borg.time.now.wrapping_sub(t)
 }
 
 /// `SCREEN_HGT` (ui-term.h), read from the term at each use.
@@ -621,7 +621,7 @@ fn borg_fear_grid(st: &mut BorgState, y: i32, x: i32, mut k: i32) {
             let (fy, fx) = (idx(y + y1), idx(x + x1));
 
             // Very Weak Fear at this range
-            if borg_los(st, kill.y, kill.x, y + y1, x + x1) {
+            if borg_los(&st.cave, &st.game, kill.y, kill.x, y + y1, x + x1) {
                 add_fear(&mut st.danger.fear_monsters[fy][fx], k / 8);
             }
 
@@ -631,7 +631,7 @@ fn borg_fear_grid(st: &mut BorgState, y: i32, x: i32, mut k: i32) {
             }
 
             // Weak Fear at this range
-            if borg_los(st, kill.y, kill.x, y + y1, x + x1) {
+            if borg_los(&st.cave, &st.game, kill.y, kill.x, y + y1, x + x1) {
                 add_fear(&mut st.danger.fear_monsters[fy][fx], k / 5);
             }
 
@@ -641,7 +641,7 @@ fn borg_fear_grid(st: &mut BorgState, y: i32, x: i32, mut k: i32) {
             }
 
             // Fear at this range
-            if borg_los(st, kill.y, kill.x, y + y1, x + x1) {
+            if borg_los(&st.cave, &st.game, kill.y, kill.x, y + y1, x + x1) {
                 add_fear(&mut st.danger.fear_monsters[fy][fx], k / 3);
             }
 
@@ -651,7 +651,7 @@ fn borg_fear_grid(st: &mut BorgState, y: i32, x: i32, mut k: i32) {
             }
 
             // Mild Fear at this range
-            if borg_los(st, kill.y, kill.x, y + y1, x + x1) {
+            if borg_los(&st.cave, &st.game, kill.y, kill.x, y + y1, x + x1) {
                 add_fear(&mut st.danger.fear_monsters[fy][fx], k / 2);
             }
 
@@ -661,7 +661,7 @@ fn borg_fear_grid(st: &mut BorgState, y: i32, x: i32, mut k: i32) {
             }
 
             // Full fear close to this monster
-            if borg_los(st, kill.y, kill.x, y + y1, x + x1) {
+            if borg_los(&st.cave, &st.game, kill.y, kill.x, y + y1, x + x1) {
                 add_fear(&mut st.danger.fear_monsters[fy][fx], k);
             }
         }
@@ -1031,7 +1031,7 @@ fn borg_handle_self(st: &mut BorgState, s: &[u8]) {
     let q_x = st.update.o_w_x / borg_panel_wid(&st.game);
     let q_y = st.update.o_w_y / borg_panel_hgt(&st.game);
     let range = format!("({},{} to {},{})", q_y, q_x, q_y + 1, q_x + 1);
-    let ok = detect_panel_ok(st, q_y, q_x);
+    let ok = detect_panel_ok(&st.borg, q_y, q_x);
 
     if st.update.failure {
         // Handle failure
@@ -1108,15 +1108,15 @@ fn borg_handle_self(st: &mut BorgState, s: &[u8]) {
 
 /// Whether the four panels from (`q_y`, `q_x`) lie inside the current
 /// panel count, so a stale reaction cannot mark outside the arrays.
-fn detect_panel_ok(st: &BorgState, q_y: i32, q_x: i32) -> bool {
-    q_x >= 0 && q_y >= 0 && q_x < st.borg.panels.x && q_y < st.borg.panels.y
+fn detect_panel_ok(borg: &crate::borg::Borg, q_y: i32, q_x: i32) -> bool {
+    q_x >= 0 && q_y >= 0 && q_x < borg.panels.x && q_y < borg.panels.y
 }
 
 /// Message `i` of the queue (`borg_msg_buf + borg_msg_pos[i]`), without
 /// its NUL.
-fn msg_text(st: &BorgState, i: i32) -> Vec<u8> {
-    let start = usize::try_from(st.msgs.pos[idx(i)]).expect("message position");
-    let rest = &st.msgs.buf[start..];
+fn msg_text(msgs: &crate::borg_messages_react::MsgState, i: i32) -> Vec<u8> {
+    let start = usize::try_from(msgs.pos[idx(i)]).expect("message position");
+    let rest = &msgs.buf[start..];
     let n = rest
         .iter()
         .position(|&c| c == 0)
@@ -1137,8 +1137,8 @@ fn args(what: Option<&[u8]>) -> &[u8] {
 }
 
 /// `borg_msg_use[i]`
-fn msg_used(st: &BorgState, i: i32) -> bool {
-    st.msgs.use_[idx(i)] != 0
+fn msg_used(msgs: &crate::borg_messages_react::MsgState, i: i32) -> bool {
+    msgs.use_[idx(i)] != 0
 }
 
 /// `borg_msg_use[i] = v`
@@ -1397,7 +1397,7 @@ pub fn borg_update(st: &mut BorgState, rng: &mut dyn crate::rng::Draw) {
         if j <= 7 && feat <= FEAT_MORE {
             floor_grid += 1;
         }
-        if j >= 8 && feat <= FEAT_MORE && borg_los(st, st.borg.c.y, st.borg.c.x, y, x) {
+        if j >= 8 && feat <= FEAT_MORE && borg_los(&st.cave, &st.game, st.borg.c.y, st.borg.c.x, y, x) {
             floor_grid += 1;
         }
     }
@@ -1492,7 +1492,7 @@ pub fn borg_update(st: &mut BorgState, rng: &mut dyn crate::rng::Draw) {
 
         // Skip dead and seen objects; blind or hallucinating
         if take.kidx != 0
-            && borg_timer(st, take.when) > 2
+            && borg_timer(&st.borg, take.when) > 2
             && st.borg.tr(BI_ISBLIND) == 0
             && st.borg.tr(BI_ISIMAGE) == 0
         {
@@ -1564,7 +1564,7 @@ fn expire_kills(st: &mut BorgState) {
 
             let kill = st.kills.kills[k];
             // Skip recently seen monsters (unless hallucinating and afraid)
-            let recent = borg_timer(st, kill.when) < 2000
+            let recent = borg_timer(&st.borg, kill.when) < 2000
                 && !(st.borg.tr(BI_ISIMAGE) != 0 && st.borg.tr(BI_ISAFRAID) != 0);
             if !recent {
                 let mut note = b"# Expiring a monster '".to_vec();
@@ -1604,7 +1604,7 @@ fn expire_takes(st: &mut BorgState) {
                 // delete them if they are under me or if I am
                 // Hallucinating
                 borg_delete_take(st, i);
-            } else if borg_timer(st, take.when) >= 2000 {
+            } else if borg_timer(&st.borg, take.when) >= 2000 {
                 let kidx = take.kidx as usize;
                 let mut note = b"# Expiring an object '".to_vec();
                 note.extend_from_slice(pct_s(crate::knowledge::kind_name_or_empty(kidx)));
@@ -1630,7 +1630,7 @@ fn handle_messages(st: &mut BorgState, rng: &mut dyn crate::rng::Draw) -> i32 {
     let mut i = 0;
     while i < i32::from(st.msgs.num) {
         let mut note = b"# ".to_vec();
-        note.extend_from_slice(pct_s(&msg_text(st, i)));
+        note.extend_from_slice(pct_s(&msg_text(&st.msgs, i)));
         note.extend_from_slice(b" (+)");
         borg_note_bytes(&st.log, &note);
         i += 1;
@@ -1640,8 +1640,8 @@ fn handle_messages(st: &mut BorgState, rng: &mut dyn crate::rng::Draw) -> i32 {
     let mut i = 0;
     while i < i32::from(st.msgs.num) {
         // Skip parsed messages
-        if !msg_used(st, i) {
-            let msg = msg_text(st, i);
+        if !msg_used(&st.msgs, i) {
+            let msg = msg_text(&st.msgs, i);
             let what = msg_args(&msg);
 
             if msg.starts_with(b"SELF:") {
@@ -1664,8 +1664,8 @@ fn handle_messages(st: &mut BorgState, rng: &mut dyn crate::rng::Draw) -> i32 {
     // Process messages: monsters at the goal
     let mut i = 0;
     while i < i32::from(st.msgs.num) {
-        if !msg_used(st, i) {
-            let msg = msg_text(st, i);
+        if !msg_used(&st.msgs, i) {
+            let msg = msg_text(&st.msgs, i);
             goal_message(st, i, &msg, rng);
         }
         i += 1;
@@ -1676,8 +1676,8 @@ fn handle_messages(st: &mut BorgState, rng: &mut dyn crate::rng::Draw) -> i32 {
     let mut i = 0;
     while i < i32::from(st.msgs.num) {
         // Skip parsed messages
-        if !msg_used(st, i) {
-            let msg = msg_text(st, i);
+        if !msg_used(&st.msgs, i) {
+            let msg = msg_text(&st.msgs, i);
 
             // if you have been teleported then do not count the monsters
             // as unknown unless they are very far away
@@ -1705,8 +1705,8 @@ fn handle_messages(st: &mut BorgState, rng: &mut dyn crate::rng::Draw) -> i32 {
     let mut created_traps = false;
     let mut i = 0;
     while i < i32::from(st.msgs.num) {
-        if !msg_used(st, i) {
-            let msg = msg_text(st, i);
+        if !msg_used(&st.msgs, i) {
+            let msg = msg_text(&st.msgs, i);
             if old_location_message(st, i, &msg, hit_dist, rng) {
                 created_traps = true;
             }
@@ -1859,7 +1859,7 @@ fn created_traps_here(st: &mut BorgState) {
     // a new cave.
     let q_y = st.update.o_w_y / borg_panel_hgt(&st.game);
     let q_x = st.update.o_w_x / borg_panel_wid(&st.game);
-    if detect_panel_ok(st, q_y, q_x) {
+    if detect_panel_ok(&st.borg, q_y, q_x) {
         st.update.mark4(Detect::Trap, q_y, q_x, false);
     }
 
@@ -2230,15 +2230,15 @@ fn old_level(st: &mut BorgState) {
     // If been sitting on level 100 for a long time and Morgoth is a no
     // show, or was here but has not been around in a very long time, then
     // assume he is not here so borg can continue to explore the dungeon.
-    if st.borg.near.morgoth && borg_timer(st, st.borg.time.level) >= 500 {
+    if st.borg.near.morgoth && borg_timer(&st.borg, st.borg.time.level) >= 500 {
         // Morgoth is a no show
         if st.borg.mon.unique != st.borg.id.morgoth {
             st.borg.near.morgoth = false;
         }
 
         // Morgoth has not been seen in a long time
-        if st.borg.mon.unique == st.borg.id.morgoth && borg_timer(st, st.borg.time.morgoth) > 500 {
-            let t = borg_timer(st, st.borg.time.morgoth);
+        if st.borg.mon.unique == st.borg.id.morgoth && borg_timer(&st.borg, st.borg.time.morgoth) > 500 {
+            let t = borg_timer(&st.borg, st.borg.time.morgoth);
             borg_note(&st.log,
                 &format!("# Morgoth has not been seen in {t} turns.  Going to hunt him."),
             );
@@ -2246,8 +2246,8 @@ fn old_level(st: &mut BorgState) {
         }
 
         // Morgoth has not been seen in a very long time
-        if borg_timer(st, st.borg.time.morgoth) > 2500 {
-            let t = borg_timer(st, st.borg.time.morgoth);
+        if borg_timer(&st.borg, st.borg.time.morgoth) > 2500 {
+            let t = borg_timer(&st.borg, st.borg.time.morgoth);
             borg_note(&st.log,
                 &format!("# Morgoth has not been seen in {t} turns.  No show."),
             );
@@ -2339,8 +2339,8 @@ fn handle_late_messages(st: &mut BorgState, hit_dist: i32, rng: &mut dyn crate::
     // Process messages
     let mut i = 0;
     while i < i32::from(st.msgs.num) {
-        if !msg_used(st, i) {
-            let msg = msg_text(st, i);
+        if !msg_used(&st.msgs, i) {
+            let msg = msg_text(&st.msgs, i);
             let what = msg_args(&msg);
             let c = st.borg.c;
 
@@ -2380,8 +2380,8 @@ fn handle_late_messages(st: &mut BorgState, hit_dist: i32, rng: &mut dyn crate::
     // Process messages
     let mut i = 0;
     while i < i32::from(st.msgs.num) {
-        if !msg_used(st, i) {
-            let msg = msg_text(st, i);
+        if !msg_used(&st.msgs, i) {
+            let msg = msg_text(&st.msgs, i);
             let what = msg_args(&msg);
             let depth = st.borg.tr(BI_CDEPTH);
 
@@ -2410,7 +2410,7 @@ fn handle_late_messages(st: &mut BorgState, hit_dist: i32, rng: &mut dyn crate::
     let mut i = 0;
     while i < i32::from(st.msgs.num) {
         let mut note = b"# ".to_vec();
-        note.extend_from_slice(pct_s(&msg_text(st, i)));
+        note.extend_from_slice(pct_s(&msg_text(&st.msgs, i)));
         note.extend_from_slice(format!(" ({})", st.msgs.use_[idx(i)]).as_bytes());
         borg_note_bytes(&st.log, &note);
         i += 1;

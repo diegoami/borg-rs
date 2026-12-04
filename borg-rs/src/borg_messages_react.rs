@@ -175,8 +175,8 @@ pub fn borg_react_prompted(st: &mut BorgState, buf: &[u8], cursor: loc) -> Optio
             }
 
             // Log the death
-            crate::borg_log::borg_log_death(st);
-            crate::borg_log::borg_log_death_data(st);
+            crate::borg_log::borg_log_death(&st.core, &st.game);
+            crate::borg_log::borg_log_death_data(&st.core);
 
             // Flush keys
             borg_flush(st);
@@ -233,7 +233,7 @@ pub fn borg_react_prompted(st: &mut BorgState, buf: &[u8], cursor: loc) -> Optio
                 note.extend_from_slice(buf);
                 note.extend_from_slice(b"> ***");
                 borg_note_bytes(&st.log, &note);
-                borg_dump_recent_keys(st, 20);
+                borg_dump_recent_keys(&st.io, &st.log, 20);
                 crate::borg_think::borg_oops(st, "unexpected request for direction");
                 return Some(ESCAPE);
             }

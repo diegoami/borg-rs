@@ -73,9 +73,9 @@ fn decurse_swap(st: &mut BorgState, swap: fn(&BorgState) -> i32) -> bool {
     if start_decurse(st) {
         /* pick the item */
         let i = swap(st) - 1;
-        borg_execute(st, Command::ChoosePack(i));
+        borg_execute(&st.cmds, Command::ChoosePack(i));
         /* pick first curse */
-        borg_execute(st, Command::Accept);
+        borg_execute(&st.cmds, Command::Accept);
 
         /* Shekockazol! */
         return true;
@@ -118,16 +118,16 @@ pub fn borg_decurse_any(st: &mut BorgState) -> bool {
             let first = st.borg.tr(BI_FIRST_CURSED);
             let where_ = st.borg.tr(BI_WHERE_CURSED);
             if first <= inven_wield() {
-                borg_execute(st, Command::ChoosePack(first - 1));
+                borg_execute(&st.cmds, Command::ChoosePack(first - 1));
             } else if first <= quiver_start() {
                 let switch = where_ & BORG_INVEN as i32 != 0;
-                borg_execute(st, Command::ChooseEquip { slot: first - 1, switch });
+                borg_execute(&st.cmds, Command::ChooseEquip { slot: first - 1, switch });
             } else {
                 let switch = where_ & 1 != 0 || where_ & BORG_EQUIP as i32 != 0;
-                borg_execute(st, Command::ChooseQuiver { slot: first - 1, switch });
+                borg_execute(&st.cmds, Command::ChooseQuiver { slot: first - 1, switch });
             }
             /* pick first curse */
-            borg_execute(st, Command::Accept);
+            borg_execute(&st.cmds, Command::Accept);
 
             /* Shekockazol! */
             return true;

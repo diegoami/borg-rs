@@ -175,12 +175,12 @@ pub fn borg_play_magic(st: &mut BorgState, bored: bool) -> bool {
 
         // Learn the spell from the book
         let book = i32::from(st.borg.book_idx[as_.book as usize]);
-        borg_execute(st, Command::Study(book));
+        borg_execute(&st.cmds, Command::Study(book));
 
         // Specify the spell
         if st.game.has(PF_CHOOSE_SPELLS) {
             // Specify the spell
-            borg_execute(st, Command::ChooseMenu(as_.book_offset));
+            borg_execute(&st.cmds, Command::ChooseMenu(as_.book_offset));
         }
 
         // Success
@@ -226,13 +226,13 @@ pub fn borg_play_magic(st: &mut BorgState, bored: bool) -> bool {
             let effect = u32::from(as_.effect_index);
             if effect_aim(as_.effect_index) || effect == EF_RANDOM || effect == EF_TELEPORT_TO {
                 // Target self
-                borg_execute(st, Command::TargetPick(b't'));
+                borg_execute(&st.cmds, Command::TargetPick(b't'));
             }
 
             // Allow spells that require selection of a monster type
             if effect == EF_BANISH {
                 // Target Maggot
-                borg_execute(st, Command::MonsterSymbol(crate::headers::ui_event_h::keycode_t::from(b'h')));
+                borg_execute(&st.cmds, Command::MonsterSymbol(crate::headers::ui_event_h::keycode_t::from(b'h')));
             }
 
             // Success

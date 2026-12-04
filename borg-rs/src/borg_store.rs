@@ -47,10 +47,10 @@ pub struct StoreState {
 }
 
 /// check for the a full home
-pub fn borg_home_full(st: &BorgState) -> bool {
+pub fn borg_home_full(store: &crate::borg_store::StoreState) -> bool {
     // must have a free inventory slot and a free home slot
     let last = usize::from(crate::knowledge::z_info().store_inven_max) - 1;
-    st.store.shops[BORG_HOME].ware[last].iqty != 0
+    store.shops[BORG_HOME].ware[last].iqty != 0
 }
 
 /// check for the a full inventory
@@ -157,7 +157,7 @@ fn borg_price_item(game: &crate::game_view::GameView, obj: StoreObject, store_bu
 
 /// Cheat the "Store" screen
 pub fn borg_notice_store(st: &mut BorgState) {
-    let live = crate::borg_town_live::active(st);
+    let live = crate::borg_town_live::active(&st.core);
     // Scan each store
     for store_num in 0..usize::from(crate::knowledge::z_info().store_max) {
         // The store's wares and the two tables the analyzer reads are

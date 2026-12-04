@@ -28,6 +28,8 @@ jobs:
         run: python3 harness/track-o/kitcheck.py
       - name: The named list of functions that take the state mutably is current (O6)
         run: python3 harness/track-o/mutlist.py --check
+      - name: The named list of functions that take the whole state is current (O12)
+        run: python3 harness/track-o/reflist.py --check
       - name: The module records are current (O9)
         run: python3 harness/track-o/modules.py --check
       - name: The engine-free tests' game tables are the engine's (O9)

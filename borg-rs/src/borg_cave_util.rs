@@ -19,7 +19,6 @@ use crate::headers::list_terrain_h::{
     FEAT_BROKEN, FEAT_CLOSED, FEAT_FLOOR, FEAT_LAVA, FEAT_LESS, FEAT_MORE, FEAT_NONE, FEAT_OPEN,
     FEAT_PASS_RUBBLE, FEAT_PERM,
 };
-use crate::state::BorgState;
 
 fn feat_is(g: &BorgGrid, feats: &[u32]) -> bool {
     feats.contains(&u32::from(g.feat))
@@ -27,9 +26,9 @@ fn feat_is(g: &BorgGrid, feats: &[u32]) -> bool {
 
 /// Is the grid at (x, y) a "floor" the Borg can walk on
 /// (`borg_cave_floor_bold`)?
-pub fn borg_cave_floor_bold(st: &BorgState, y: i32, x: i32) -> bool {
-    if st.game.in_bounds_fully(x, y) {
-        let g = st.cave.grid(x, y);
+pub fn borg_cave_floor_bold(cave: &crate::borg_cave::CaveState, game: &crate::game_view::LiveGame, y: i32, x: i32) -> bool {
+    if game.in_bounds_fully(x, y) {
+        let g = cave.grid(x, y);
         if u32::from(g.feat) == FEAT_FLOOR
             || g.trap
             || feat_is(g, &[FEAT_LESS, FEAT_MORE, FEAT_BROKEN, FEAT_PASS_RUBBLE, FEAT_OPEN])

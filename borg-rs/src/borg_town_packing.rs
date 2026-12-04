@@ -15,15 +15,15 @@ pub struct Packing {
 }
 fn ammo(tval: u8) -> bool { matches!(u32::from(tval), TV_ARROW | TV_BOLT | TV_SHOT) }
 
-pub fn quiver_units(st: &BorgState) -> i64 {
+pub fn quiver_units(items: &crate::borg_item::ItemState) -> i64 {
     let start = crate::borg_item::quiver_start() as usize;
     let mult = i64::from(crate::knowledge::z_info().thrown_quiver_mult).max(1);
-    st.items.items.iter().skip(start).filter(|i| i.iqty > 0)
+    items.items.iter().skip(start).filter(|i| i.iqty > 0)
         .map(|i| i64::from(i.iqty) * if ammo(i.tval) { 1 } else { mult }).sum()
 }
-pub fn reserved(st: &BorgState) -> i32 {
+pub fn reserved(items: &crate::borg_item::ItemState) -> i32 {
     let block = i64::from(crate::knowledge::z_info().quiver_slot_size).max(1);
-    (quiver_units(st) as u64).div_ceil(block as u64) as i32
+    (quiver_units(&items) as u64).div_ceil(block as u64) as i32
 }
 impl Packing {
     pub fn of(st: &BorgState, stock: &Stock) -> Self {
@@ -35,7 +35,7 @@ impl Packing {
             if room == 0 && c.slots_cost == 0 { continue; }
             classes.entry(c.class).and_modify(|v| *v = (*v).min(room)).or_insert(room);
         }
-        Self { block, used: quiver_units(st), classes: classes.into_iter().map(|(c,n)| [i64::from(c),n]).collect() }
+        Self { block, used: quiver_units(&st.items), classes: classes.into_iter().map(|(c,n)| [i64::from(c),n]).collect() }
     }
     pub fn valid(&self) -> bool {
         self.block > 0 && self.used >= 0 && self.classes.iter().all(|r| (0..=u16::MAX as i64).contains(&r[0]) && r[1] >= 0)

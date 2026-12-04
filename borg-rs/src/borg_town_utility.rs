@@ -109,7 +109,7 @@ impl Utility {
         }
         let potion = |trait_id, hp: i64| (t(trait_id) % 1000) * hp.min(j.hp) * UNIT;
         let mut carried = [0; 8];
-        carried[index(Need::Light)] = i64::from(crate::borg_town_usefulness::carried_lights(st)) * UNIT;
+        carried[index(Need::Light)] = i64::from(crate::borg_town_usefulness::carried_lights(&st.items)) * UNIT;
         carried[index(Need::Food)] = (t(BI_FOOD) % 1000) * UNIT;
         carried[index(Need::Healing)] = potion(BI_ACLW, 20) + potion(BI_ACSW, 40) + potion(BI_ACCW, 60)
             + potion(BI_AHEAL, 300) + potion(BI_AEZHEAL, 1200) + potion(BI_ALIFE, j.hp);
@@ -226,7 +226,7 @@ impl Utility {
 /// the old helper unchanged so historical v4 records retain their semantics.
 pub fn urgent_needs(st: &BorgState, trip: &crate::borg_town_usefulness::Trip) -> Vec<Need> {
     let advanced_cure = [BI_AHEAL, BI_AEZHEAL, BI_ALIFE].iter().any(|&i| st.borg.tr(i) > 0);
-    crate::borg_town_usefulness::urgent_needs(st, trip).into_iter()
+    crate::borg_town_usefulness::urgent_needs(&st.borg, &st.items, trip).into_iter()
         .filter(|n| !advanced_cure || !matches!(n, Need::Healing | Need::Poison)).collect()
 }
 
@@ -241,10 +241,10 @@ pub(crate) fn burden(space_weight: i64, slots: i32, weight: i64, free_slots: i32
 /// Compare carrying, storing and selling on marginal utility, updating
 /// the shared supply after EVERY disposition. The Home is a free option
 /// for later trips even when the pack is not overweight.
-pub fn dispositions(input: &StepInput, u: &mut Utility, st: &BorgState) -> (Vec<Disposition>, Freed) {
+pub fn dispositions(input: &StepInput, u: &mut Utility, borg: &crate::borg::Borg) -> (Vec<Disposition>, Freed) {
     let mut out = vec![Disposition::Keep; input.kit.len()];
     let mut freed = Freed::default();
-    let carry = i64::from(st.borg.tr(BI_CARRY)).max(2) / 2;
+    let carry = i64::from(borg.tr(BI_CARRY)).max(2) / 2;
     let mut home_free = input.home_slots;
     let mut pack: Vec<usize> = (0..input.kit.len()).filter(|&i| input.kit[i].place == Place::Pack).collect();
     pack.sort_by(|&a, &b| {
@@ -292,8 +292,8 @@ pub fn dispositions(input: &StepInput, u: &mut Utility, st: &BorgState) -> (Vec<
         let urgent_loss = loses_cure || need.is_some_and(|n| {
             let left = u.carried[index(n)] - it.reduction * i64::from(it.qty);
             left <= 0 && match n {
-                Need::Light => st.borg.tr(BI_LIGHT) < 1,
-                Need::Food => st.borg.tr(BI_ISHUNGRY) != 0 || st.borg.tr(BI_ISWEAK) != 0,
+                Need::Light => borg.tr(BI_LIGHT) < 1,
+                Need::Food => borg.tr(BI_ISHUNGRY) != 0 || borg.tr(BI_ISWEAK) != 0,
                 Need::Healing => u.cut && !u.cure_spell,
                 Need::Poison => u.poisoned && !u.cure_spell,
                 _ => false,
@@ -403,18 +403,18 @@ pub fn shared_groups(groups: Vec<Group>, input: &StepInput, candidates: &[crate:
         let mut options = vec![Choice::default()];
         for g in &groups {
             for oi in 1..g.options.len() {
-                options.push(combine(std::slice::from_ref(g), &[oi], input, &facts, u, limits, st));
+                options.push(combine(std::slice::from_ref(g), &[oi], input, &facts, u, limits, &st.borg));
             }
         }
         let mut positions = vec![0; groups.len()];
         loop {
-            let current = combine(&groups, &positions, input, &facts, u, limits, st);
+            let current = combine(&groups, &positions, input, &facts, u, limits, &st.borg);
             let mut best: Option<(usize, usize, Choice)> = None;
             for (gi, group) in groups.iter().enumerate() {
                 let oi = positions[gi] + 1;
                 if oi >= group.options.len() { continue; }
                 positions[gi] = oi;
-                let next = combine(&groups, &positions, input, &facts, u, limits, st);
+                let next = combine(&groups, &positions, input, &facts, u, limits, &st.borg);
                 positions[gi] -= 1;
                 let gain = next.value - current.value;
                 let price = (next.cost - current.cost).max(1);
@@ -435,7 +435,7 @@ pub fn shared_groups(groups: Vec<Group>, input: &StepInput, candidates: &[crate:
     out
 }
 
-fn combine(groups: &[Group], pos: &[usize], input: &StepInput, facts: &BTreeMap<(u8, u8), &WareFact>, u: &Utility, limits: &Limits, st: &BorgState) -> Choice {
+fn combine(groups: &[Group], pos: &[usize], input: &StepInput, facts: &BTreeMap<(u8, u8), &WareFact>, u: &Utility, limits: &Limits, borg: &crate::borg::Borg) -> Choice {
     let picks: Vec<_> = groups.iter().zip(pos).flat_map(|(g, &o)| g.options[o].picks.clone()).collect();
     let mut units = [0; 8];
     let mut learned = BTreeSet::new();
@@ -454,7 +454,7 @@ fn combine(groups: &[Group], pos: &[usize], input: &StepInput, facts: &BTreeMap<
     choice.slots = classes.len() as i32;
     choice.value = Need::ALL.iter().enumerate().map(|(i, &n)| u.gain(n, units[i])).sum::<i64>()
         + learned.len() as i64 * u.weights.knowledge.max(0) * UNIT
-        - burden(u.space_weight, choice.slots, choice.weight, limits.pack_slots, i64::from(st.borg.tr(BI_CARRY)).max(2) / 2);
+        - burden(u.space_weight, choice.slots, choice.weight, limits.pack_slots, i64::from(borg.tr(BI_CARRY)).max(2) / 2);
     choice
 }
 
@@ -556,25 +556,25 @@ mod tests {
         inp.revision = 8;
         inp.home_slots = 0;
         let mut u = Utility::of(&st, inp.kit, false);
-        assert_eq!(dispositions(&inp, &mut u, &st).0, [Disposition::Keep]);
+        assert_eq!(dispositions(&inp, &mut u, &st.borg).0, [Disposition::Keep]);
         inp.home_slots = 20;
         let mut u = Utility::of(&st, inp.kit, false);
-        assert_eq!(dispositions(&inp, &mut u, &st).0, [Disposition::Store]);
+        assert_eq!(dispositions(&inp, &mut u, &st.borg).0, [Disposition::Store]);
         // Historical records retain their original decision.
         inp.revision = 7;
         let mut u = Utility::of(&st, inp.kit, false);
-        assert_eq!(dispositions(&inp, &mut u, &st).0, [Disposition::Drop]);
+        assert_eq!(dispositions(&inp, &mut u, &st.borg).0, [Disposition::Drop]);
         let sale = [KitItem { joins_pack: false, sell_shop: 4, ..unknown }];
         let mut inp = input(&sale);
         inp.revision = 8;
         let mut u = Utility::of(&st, inp.kit, false);
-        assert_eq!(dispositions(&inp, &mut u, &st).0, [Disposition::Sell]);
+        assert_eq!(dispositions(&inp, &mut u, &st.borg).0, [Disposition::Sell]);
         // Stashing the item cannot be recorded as a learning sale.
         let home = [KitItem { joins_pack: false, place: Place::Home, ..unknown }];
         let mut inp = input(&home);
         inp.revision = 8;
         let mut u = Utility::of(&st, inp.kit, false);
-        assert_eq!(dispositions(&inp, &mut u, &st).0, [Disposition::Keep]);
+        assert_eq!(dispositions(&inp, &mut u, &st.borg).0, [Disposition::Keep]);
     }
 
     #[test]
@@ -583,7 +583,7 @@ mod tests {
         st.borg.trait_[BI_RECALL as usize] = 1;
         let kit = [recall(Place::Pack)];
         let mut u = Utility::of(&st, &kit, false);
-        let (actions, freed) = dispositions(&input(&kit), &mut u, &st);
+        let (actions, freed) = dispositions(&input(&kit), &mut u, &st.borg);
         assert_eq!(actions, [Disposition::Store]);
         assert_eq!((freed.gold, freed.home_slots), (0, -1), "no sale or purchase needed");
         assert_eq!(u.carried[index(Need::Trip)], 0);
@@ -591,7 +591,7 @@ mod tests {
         st.core.cfg[BORG_TOWN_TARGET_DEPTH as usize] = 30;
         let kit = [recall(Place::Home)];
         let mut u = Utility::of(&st, &kit, false);
-        let (actions, _) = dispositions(&input(&kit), &mut u, &st);
+        let (actions, _) = dispositions(&input(&kit), &mut u, &st.borg);
         assert_eq!(actions, [Disposition::Take]);
     }
 
@@ -620,7 +620,7 @@ mod tests {
         let mut u = Utility::of(&st, &kit, false);
         let mut inp = input(&kit);
         inp.limits.weight = -100;
-        assert_eq!(dispositions(&inp, &mut u, &st).0, [Disposition::Keep]);
+        assert_eq!(dispositions(&inp, &mut u, &st.borg).0, [Disposition::Keep]);
     }
 
     #[test]
@@ -650,10 +650,10 @@ mod tests {
         st.core.cfg[BORG_TOWN_W_SPACE as usize] = 0;
         let kit = [recall(Place::Pack)];
         let mut u = Utility::of(&st, &kit, false);
-        assert_eq!(dispositions(&input(&kit), &mut u, &st).0, [Disposition::Keep]);
+        assert_eq!(dispositions(&input(&kit), &mut u, &st.borg).0, [Disposition::Keep]);
         st.core.cfg[BORG_TOWN_HOME_DISCOUNT as usize] = 1000;
         let mut u = Utility::of(&st, &kit, false);
-        assert_eq!(dispositions(&input(&kit), &mut u, &st).0, [Disposition::Store]);
+        assert_eq!(dispositions(&input(&kit), &mut u, &st.borg).0, [Disposition::Store]);
     }
 
     #[test]
@@ -694,7 +694,7 @@ mod tests {
         let mut u = Utility::of(&st, &kit, false);
         let mut inp = input(&kit);
         inp.limits.weight = -100;
-        assert_eq!(dispositions(&inp, &mut u, &st).0, [Disposition::Keep]);
+        assert_eq!(dispositions(&inp, &mut u, &st.borg).0, [Disposition::Keep]);
     }
 
     #[test]
@@ -718,7 +718,7 @@ mod tests {
         let trip = crate::borg_town_usefulness::Trip::of(&st);
         let needs = urgent_needs(&st, &trip);
         assert!(!needs.contains(&Need::Healing) && !needs.contains(&Need::Poison));
-        assert!(crate::borg_town_usefulness::urgent_needs(&st, &trip).contains(&Need::Healing), "legacy helper unchanged");
+        assert!(crate::borg_town_usefulness::urgent_needs(&st.borg, &st.items, &trip).contains(&Need::Healing), "legacy helper unchanged");
     }
 
     #[test]
@@ -729,10 +729,10 @@ mod tests {
         let kit = [unknown];
         let mut u = Utility::of(&st, &kit, false);
         assert_eq!(u.carried[index(Need::Healing)], 0);
-        assert_eq!(dispositions(&input(&kit), &mut u, &st).0, [Disposition::Sell]);
+        assert_eq!(dispositions(&input(&kit), &mut u, &st.borg).0, [Disposition::Sell]);
         let home = [KitItem { joins_pack: false, place: Place::Home, ..unknown }];
         let mut u = Utility::of(&st, &home, false);
-        assert_eq!(dispositions(&input(&home), &mut u, &st).0, [Disposition::Keep], "unaware Home stock is no known supply");
+        assert_eq!(dispositions(&input(&home), &mut u, &st.borg).0, [Disposition::Keep], "unaware Home stock is no known supply");
     }
 
     #[test]
@@ -746,7 +746,7 @@ mod tests {
         let mut inp = input(&kit);
         inp.home_slots = 0;
         inp.limits.weight = -1900;
-        let (actions, freed) = dispositions(&inp, &mut u, &st);
+        let (actions, freed) = dispositions(&inp, &mut u, &st.borg);
         assert_eq!(actions, [Disposition::Sell, Disposition::Store]);
         assert_eq!((freed.gold, freed.home_slots, freed.weight), (0, 0, 2000));
     }
@@ -761,7 +761,7 @@ mod tests {
         let mut u = Utility::of(&st, &kit, false);
         let mut inp = input(&kit);
         inp.limits.weight = -50;
-        assert_eq!(dispositions(&inp, &mut u, &st).0, [Disposition::Keep, Disposition::Store, Disposition::Keep]);
+        assert_eq!(dispositions(&inp, &mut u, &st.borg).0, [Disposition::Keep, Disposition::Store, Disposition::Keep]);
     }
 
     #[test]
@@ -776,10 +776,10 @@ mod tests {
         let kit=[KitItem {joins_pack:true,just_bought:true,..recall(Place::Home)}];
         let mut inp=input(&kit);inp.revision=9;inp.limits.pack_slots=0;
         let mut u=Utility::of(&st,&kit,false);u.home_discount=0;
-        let (d,freed)=dispositions(&inp,&mut u,&st);assert_eq!(d,[Disposition::Take]);assert_eq!(freed.pack_slots,0);
+        let (d,freed)=dispositions(&inp,&mut u,&st.borg);assert_eq!(d,[Disposition::Take]);assert_eq!(freed.pack_slots,0);
         let kit=[KitItem {joins_pack:false,..kit[0]}];let mut inp=input(&kit);inp.revision=9;inp.limits.pack_slots=0;
         let mut u=Utility::of(&st,&kit,false);u.home_discount=0;
-        assert_eq!(dispositions(&inp,&mut u,&st).0,[Disposition::Keep]);
+        assert_eq!(dispositions(&inp,&mut u,&st.borg).0,[Disposition::Keep]);
     }
     #[test]
     fn a_shared_forecast_preserves_declared_overrides_for_town_and_throwing() {

@@ -408,11 +408,11 @@ pub fn borg_massage_special_chars(name: &[u8]) -> Vec<u8> {
 }
 
 /// Show the last `num` keys sent (`borg_dump_recent_keys`).
-pub fn borg_dump_recent_keys(st: &BorgState, num: i32) {
-    let end = i32::from(st.io.key_history_head);
+pub fn borg_dump_recent_keys(io: &crate::borg_io::IoState, log: &crate::borg_io::NoteLog, num: i32) {
+    let end = i32::from(io.key_history_head);
     let mut start = if end < num { 0 } else { end - num };
     while start < end {
-        let kp = st.io.key_history[start as usize];
+        let kp = io.key_history[start as usize];
         let msg = if kp.type_0 == EVT_KBRD {
             let k = kp.code;
             if (32..=126).contains(&k) {
@@ -427,7 +427,7 @@ pub fn borg_dump_recent_keys(st: &BorgState, num: i32) {
         } else {
             format!("& non-Keyboard <0x{:02X}>", kp.type_0)
         };
-        borg_note(&st.log, &msg);
+        borg_note(&log, &msg);
         start += 1;
     }
 }
@@ -435,7 +435,7 @@ pub fn borg_dump_recent_keys(st: &BorgState, num: i32) {
 /// The bell should never sound while the Borg runs (`borg_bell`).
 fn borg_bell_impl(st: &mut BorgState) {
     borg_note(&st.log, "** BELL SOUNDED Dumping keypress history ***");
-    borg_dump_recent_keys(st, 20);
+    borg_dump_recent_keys(&st.io, &st.log, 20);
     if st.cfg(crate::borg_headers::borg_h::BORG_STOP_ON_BELL) != 0 {
         crate::borg_think::borg_oops(st, "** BELL SOUNDED***");
     }

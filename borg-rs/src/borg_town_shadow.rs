@@ -46,12 +46,12 @@ fn need_index(need: Need) -> i8 {
 /// The need a ware serves and what one copy closes of it - the reduction
 /// table, as far as the needs that are priced today go (see the module
 /// doc). `(-1, 0)` for a ware that serves none of them.
-fn ware_role(st: &BorgState, item: &borg_item) -> (i8, i64) {
+fn ware_role(borg: &crate::borg::Borg, core: &crate::borg::CoreState, item_val: &crate::borg_item_val::ItemValState, item: &borg_item) -> (i8, i64) {
     use crate::borg_town_utility::UNIT;
     use crate::headers::list_tvals_h::{TV_FOOD, TV_POTION};
-    let hp = i64::from(st.borg.tr(crate::borg_headers::borg_trait_h::BI_MAXHP)).max(1);
+    let hp = i64::from(borg.tr(crate::borg_headers::borg_trait_h::BI_MAXHP)).max(1);
     if u32::from(item.tval) == TV_POTION {
-        let v = &st.item_val;
+        let v = &item_val;
         let sval = i32::from(item.sval);
         let heal = if sval == v.sv_potion_cure_light { 20 }
             else if sval == v.sv_potion_cure_serious { 40 }
@@ -68,22 +68,22 @@ fn ware_role(st: &BorgState, item: &borg_item) -> (i8, i64) {
     if tval == TV_LIGHT {
         return (need_index(Need::Light), UNIT);
     }
-    if tval == TV_SCROLL && i32::from(item.sval) == st.item_val.sv_scroll_phase_door {
+    if tval == TV_SCROLL && i32::from(item.sval) == item_val.sv_scroll_phase_door {
         return (need_index(Need::Escape), UNIT);
     }
-    if tval == TV_SCROLL && i32::from(item.sval) == st.item_val.sv_scroll_word_of_recall {
+    if tval == TV_SCROLL && i32::from(item.sval) == item_val.sv_scroll_word_of_recall {
         return (need_index(Need::Trip), UNIT);
     }
-    if tval == TV_SCROLL && i32::from(item.sval) == st.item_val.sv_scroll_satisfy_hunger {
+    if tval == TV_SCROLL && i32::from(item.sval) == item_val.sv_scroll_satisfy_hunger {
         return (need_index(Need::Food), UNIT);
     }
     // The urgent needs' classification already mirrors borg_trait's counting
     // of food, cures and poison cures; its first need is the ware's.
-    match needs_served(st, item).first() {
+    match needs_served(&core, &item_val, item).first() {
         Some(&n) => {
-            let low_food = tval == TV_FOOD && [st.item_val.sv_food_apple,
-                st.item_val.sv_food_handful, st.item_val.sv_food_slime_mold,
-                st.item_val.sv_food_pint, st.item_val.sv_food_sip].contains(&i32::from(item.sval));
+            let low_food = tval == TV_FOOD && [item_val.sv_food_apple,
+                item_val.sv_food_handful, item_val.sv_food_slime_mold,
+                item_val.sv_food_pint, item_val.sv_food_sip].contains(&i32::from(item.sval));
             (need_index(n), if n == Need::Food && low_food { UNIT / 3 } else { UNIT })
         },
         None => (-1, 0),
@@ -208,12 +208,12 @@ fn kit_of(st: &mut BorgState) -> Vec<KitItem> {
     let no_selling = st.game.opt(OPT_birth_no_selling);
     let pack_end = inven_wield() as usize;
     let fact = |st: &BorgState, it: &borg_item, place: Place, slot: usize, power: i64| -> KitItem {
-        let (mut need, mut reduction) = ware_role(st, it);
+        let (mut need, mut reduction) = ware_role(&st.borg, &st.core, &st.item_val, it);
         let consumable = crate::borg_item_id::flavour_sale_type(it.tval);
         let unknown_flavour = !it.aware && consumable;
         if unknown_flavour { need = -1; reduction = 0; }
         let sell_shop = (0..7i8).find(|&who| apparently_saleable(it)
-            && !crate::borg_town_live::sale_rejected(st, i16::from(who), it)
+            && !crate::borg_town_live::sale_rejected(&st.think, i16::from(who), it)
             && crate::borg_store_sell::borg_store_buys(&st.game, it, i32::from(who))).unwrap_or(-1);
         let proceeds = if no_selling || sell_shop < 0 { 0 } else {
             match place {
@@ -238,7 +238,7 @@ fn kit_of(st: &mut BorgState) -> Vec<KitItem> {
             weight: i32::from(it.weight),
             need,
             reduction,
-            serves: if unknown_flavour { 0 } else { needs_served(st, it).iter().fold(0u8, |m, &n| m | (1 << need_index(n))) },
+            serves: if unknown_flavour { 0 } else { needs_served(&st.core, &st.item_val, it).iter().fold(0u8, |m, &n| m | (1 << need_index(n))) },
             power: if consumable { 0 } else { power },
             proceeds,
             sell_shop,
@@ -400,7 +400,7 @@ fn evaluate(st: &mut BorgState, live: bool) -> TownAction {
     for (slot, item) in st.store.shops[BORG_HOME].ware.iter().enumerate() {
         if item.iqty == 0 { continue; }
         let available = item.aware && !unusable_torch(unlight, item.tval, item.sval, st.item_val.sv_light_torch) && !(live && crate::borg_town_live::buy_rejected(st, 7, slot))
-            && !(live && crate::borg_town_live::home_moved(st, item.kind, true));
+            && !(live && crate::borg_town_live::home_moved(&st.think, item.kind, true));
         let joins = st.game.objects.get(ObjectAt::Ware(BORG_HOME, slot), ObjectQuery::MergeCapacity).is_some_and(|a| a.number() >= 1);
         stock.candidates.push(crate::borg_town_stock::Candidate { shop:7,slot:slot as u8,
             kind:item.kind,tval:item.tval,sval:item.sval,price:0,qty:i32::from(available),weight:i32::from(item.weight),
@@ -415,7 +415,7 @@ fn evaluate(st: &mut BorgState, live: bool) -> TownAction {
         .iter()
         .map(|c| {
             let item = &st.store.shops[usize::from(c.shop)].ware[usize::from(c.slot)];
-            let (need, reduction) = ware_role(st, item);
+            let (need, reduction) = ware_role(&st.borg, &st.core, &st.item_val, item);
             WareFact {
                 shop: c.shop,
                 slot: c.slot,
@@ -431,7 +431,7 @@ fn evaluate(st: &mut BorgState, live: bool) -> TownAction {
                 // no unknown runes) or unknown runes ({??}). Buying one
                 // makes the flavour aware and learns every rune
                 // (store.c, "Learn flavor, any effect and all the runes").
-                serves: mask(&needs_served(st, item))
+                serves: mask(&needs_served(&st.core, &st.item_val, item))
                     | if c.shop != 7 && (item.needs_ident || !item.flavour_aware) { 1 << need_index(Need::Knowledge) } else { 0 },
             }
         })
@@ -478,8 +478,8 @@ fn evaluate(st: &mut BorgState, live: bool) -> TownAction {
         let mut chosen_from = out.clone();
         for (k, d) in kit.iter().zip(chosen_from.dispositions.iter_mut()) {
             let reverses = match (k.place, *d) {
-                (Place::Pack, Disposition::Store) => crate::borg_town_live::home_moved(st, k.kind, false),
-                (Place::Home, Disposition::Take) => crate::borg_town_live::home_moved(st, k.kind, true),
+                (Place::Pack, Disposition::Store) => crate::borg_town_live::home_moved(&st.think, k.kind, false),
+                (Place::Home, Disposition::Take) => crate::borg_town_live::home_moved(&st.think, k.kind, true),
                 _ => false,
             };
             if reverses { *d = Disposition::Keep; }
