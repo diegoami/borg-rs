@@ -31,7 +31,7 @@ use crate::borg_flow::{
     borg_flow_spread, flow_commit,
 };
 use crate::borg_flow_stairs::{borg_flow_cost_stair, StairTrack};
-use crate::borg_io::{borg_keypress, borg_note, KC_ENTER};
+use crate::borg_io::{borg_keypress, borg_note};
 use crate::borg_item_use::{borg_activate_item, borg_read_scroll};
 use crate::borg_magic::{borg_primarily_caster, borg_spell_fail};
 use crate::borg_projection::{borg_distance, borg_los};
@@ -110,11 +110,6 @@ fn screen_hgt_wid() -> (i32, i32) {
     )
 }
 
-/// `I2D(dir)`: the key of a direction.
-fn i2d(dir: i32) -> keycode_t {
-    (dir + i32::from(b'0')) as keycode_t
-}
-
 fn key(c: u8) -> keycode_t {
     keycode_t::from(c)
 }
@@ -135,7 +130,7 @@ fn farthest_up_stair(st: &BorgState) -> i32 {
         let j = engine::distance(st.borg.c, loc { x, y });
 
         /* skip the closer ones */
-        if !track_r::terrain_flow_check(TerrainCheck::FarthestStair { best: b_j, distance: j }, b_j < j) {
+        if !track_r::terrain_flow_check(TerrainCheck::FarthestStair { best: b_j, distance: j }, || b_j < j) {
             i += 1;
             continue;
         }
@@ -209,14 +204,16 @@ pub fn borg_get_leash(st: &BorgState, pick_up: bool) -> i32 {
     let level = st.borg.tr(BI_CLEVEL);
     let depth = if pick_up { 0 } else { st.borg.tr(BI_CDEPTH) };
     let twitch = i32::from(st.borg.times_twitch);
-    let mut native = 250;
-    if (pick_up && level < 20) || (!pick_up && depth >= level - 5) {
-        native = level * 3 + 9;
-    }
-    if twitch > 21 {
-        native += twitch;
-    }
-    track_r::exploration_leash(ExplorationLeash { pickup: pick_up, level, depth, twitch }, native)
+    track_r::exploration_leash(ExplorationLeash { pickup: pick_up, level, depth, twitch }, || {
+        let mut leash = 250;
+        if (pick_up && level < 20) || (!pick_up && depth >= level - 5) {
+            leash = level * 3 + 9;
+        }
+        if twitch > 21 {
+            leash += twitch;
+        }
+        leash
+    })
 }
 
 /// Check a floor grid for "happy" status
@@ -373,13 +370,14 @@ pub fn borg_flow_vein(st: &mut BorgState, viewable: bool, nearness: i32) -> bool
 
     let known = st.flow_misc.track_vein.num != 0;
     let gold = if known { st.borg.tr(BI_GOLD) } else { 0 };
-    if !track_r::terrain_flow_check(TerrainCheck::Vein { known, gold }, known && gold < 100_000) {
+    if !track_r::terrain_flow_check(TerrainCheck::Vein { known, gold }, || known && gold < 100_000) {
         return false;
     }
 
     let twitch = i32::from(st.borg.times_twitch);
-    let native = if twitch > 21 { FEAT_MAGMA_K } else { FEAT_QUARTZ_K };
-    let min_feat = track_r::terrain_flow_rock(twitch, native as u8);
+    let min_feat = track_r::terrain_flow_rock(twitch, || {
+        (if twitch > 21 { FEAT_MAGMA_K } else { FEAT_QUARTZ_K }) as u8
+    });
     if !borg_can_dig(st, true, min_feat) {
         return false;
     }
@@ -462,18 +460,19 @@ fn native_secret_evidence(nb: &[BorgGrid; 8]) -> SecretEvidence {
 fn spastic_value(st: &BorgState, nb: &[BorgGrid; 8], xtra: u8, cost: i32, bored: bool) -> Option<i32> {
     let observed = nb.map(|grid| SecretGrid { feature: u32::from(grid.feat), occupied: grid.kill != 0 });
     let SecretEvidence::Support { cardinal, diagonal } =
-        track_r::secret_door_evidence(observed, native_secret_evidence(nb))
+        track_r::secret_door_evidence(observed, || native_secret_evidence(nb))
     else {
         return None;
     };
     let elapsed = borg_timer(st, st.borg.time.level);
     let level = st.borg.tr(BI_CLEVEL);
-    let v = (cardinal * 500) + (diagonal * 100) - (i32::from(xtra) * 40) - (cost * 2) - elapsed
-        - (50 - level) * 5;
-    let native = if v <= 0 || (!bored && v < 1500) { -1 } else { v };
     let value = track_r::secret_door_value(
         SearchScore { cardinal, diagonal, searches: xtra, cost, elapsed, level, bored },
-        native,
+        || {
+            let v = (cardinal * 500) + (diagonal * 100) - (i32::from(xtra) * 40) - (cost * 2)
+                - elapsed - (50 - level) * 5;
+            if v <= 0 || (!bored && v < 1500) { -1 } else { v }
+        },
     );
     (value > 0).then_some(value)
 }
@@ -490,7 +489,7 @@ pub fn borg_flow_spastic(st: &mut BorgState, bored: bool) -> bool {
     let safe = elapsed > 3000 && i32::from(st.borg.avoidance) <= st.borg.tr(BI_CURHP);
     if !track_r::secret_door_check(
         SecretCheck::Start { depth, weak, elapsed, safe },
-        depth != 0 && !weak && !(elapsed > 3000 && safe),
+        || depth != 0 && !weak && !(elapsed > 3000 && safe),
     ) {
         return false;
     }
@@ -499,7 +498,7 @@ pub fn borg_flow_spastic(st: &mut BorgState, bored: bool) -> bool {
     let avoidance = i32::from(st.borg.avoidance);
     if !track_r::secret_door_check(
         SecretCheck::Risk { bored, danger, avoidance },
-        bored || danger <= avoidance / 4,
+        || bored || danger <= avoidance / 4,
     ) {
         return false;
     }
@@ -553,14 +552,14 @@ pub fn borg_flow_spastic(st: &mut BorgState, bored: bool) -> bool {
             let trap = ag.trap;
             let floor = known && !trap && borg_cave_floor_grid(&ag);
             if !track_r::secret_door_check(
-                SecretCheck::Surface { known, trap, floor }, known && !trap && floor,
+                SecretCheck::Surface { known, trap, floor }, || known && !trap && floor,
             ) {
                 continue;
             }
 
             let cost = i32::from(st.flow.cost_at(y, x));
             let searches = ag.xtra;
-            let native = !(cost >= 250 || (cost >= 25 && clevel < 30) || cost >= 50
+            let native = || !(cost >= 250 || (cost >= 25 && clevel < 30) || cost >= 50
                 || searches >= 50 || i32::from(searches) >= clevel || (!bored && searches > 5));
             if !track_r::secret_door_check(SecretCheck::Target { cost, level: clevel, searches, bored }, native)
                 || st.update.detect(Detect::Door, y / panel_hgt, x / panel_wid)
@@ -572,12 +571,12 @@ pub fn borg_flow_spastic(st: &mut BorgState, bored: bool) -> bool {
             let safe = has_stair && clevel < 15 && i32::from(st.borg.avoidance) <= st.borg.tr(BI_CURHP);
             if track_r::secret_door_check(
                 SecretCheck::LeashProbe { has_stair, level: clevel, safe },
-                has_stair && clevel < 15 && safe,
+                || has_stair && clevel < 15 && safe,
             ) {
                 let (sy, sx) = (st.stairs.less.y[b_stair as usize], st.stairs.less.x[b_stair as usize]);
                 let target = borg_distance(sy, sx, y, x);
                 let player = borg_distance(st.borg.c.y, st.borg.c.x, sy, sx);
-                let native = !((player <= clevel * 3 + 9 && target >= clevel * 3 + 9)
+                let native = || !((player <= clevel * 3 + 9 && target >= clevel * 3 + 9)
                     || (clevel <= 3 && player <= clevel + 9 && target >= clevel + 9)
                     || (clevel <= 3 && target >= clevel + 5)
                     || (clevel <= 10 && target >= clevel + 9));
@@ -602,7 +601,7 @@ pub fn borg_flow_spastic(st: &mut BorgState, bored: bool) -> bool {
             };
 
             /* Track "best" grid */
-            if !track_r::secret_door_check(SecretCheck::Prefer { best: b_v, value: v }, !(b_v >= 0 && v < b_v)) {
+            if !track_r::secret_door_check(SecretCheck::Prefer { best: b_v, value: v }, || !(b_v >= 0 && v < b_v)) {
                 continue;
             }
 
@@ -647,7 +646,7 @@ pub fn borg_flow_shop_entry(st: &mut BorgState, i: i32) -> bool {
     let x = st.flow_misc.track_shop_x[i as usize];
     let y = st.flow_misc.track_shop_y[i as usize];
 
-    let native = if x == 0 || y == 0 {
+    let native = || if x == 0 || y == 0 {
         ShopEntry::Ignore
     } else if x == st.borg.c.x && y == st.borg.c.y {
         ShopEntry::Reenter
@@ -708,7 +707,7 @@ pub fn borg_flow_light(st: &mut BorgState, why: i32) -> bool {
             let count = st.light.glow_n as usize;
             if !track_r::terrain_flow_check(
                 TerrainCheck::Glow { glowing, count, capacity: AUTO_LIGHT_MAX },
-                glowing && count < AUTO_LIGHT_MAX,
+                || glowing && count < AUTO_LIGHT_MAX,
             ) {
                 continue;
             }
@@ -767,12 +766,12 @@ pub fn borg_flow_vault(st: &mut BorgState, nearness: i32) -> bool {
     for y in w_y..(w_y + screen_hgt).min(AUTO_MAX_Y) {
         for x in w_x..(w_x + screen_wid).min(AUTO_MAX_X) {
             let distance = engine::distance(st.borg.c, loc { x, y });
-            if !track_r::terrain_flow_check(TerrainCheck::VaultRange { distance, nearness }, distance <= nearness) {
+            if !track_r::terrain_flow_check(TerrainCheck::VaultRange { distance, nearness }, || distance <= nearness) {
                 continue;
             }
 
             let feat = u32::from(st.cave.grid(x, y).feat);
-            let native = feat == FEAT_RUBBLE || feat == FEAT_QUARTZ || feat == FEAT_MAGMA
+            let native = || feat == FEAT_RUBBLE || feat == FEAT_QUARTZ || feat == FEAT_MAGMA
                 || feat == FEAT_QUARTZ_K || feat == FEAT_MAGMA_K || (can_dig_hard && feat == FEAT_GRANITE);
             if !track_r::terrain_flow_check(
                 TerrainCheck::VaultWall { feature: feat, dig_granite: can_dig_hard },
@@ -834,49 +833,25 @@ fn twitchy_step_allowed(st: &BorgState, grid: BorgGrid, fallback: bool) -> bool 
     let afraid_of_monster = wall_allows && occupied && st.borg.tr(BI_ISAFRAID) != 0;
     track_r::twitchy_cell(
         TwitchyCell { fallback, wall, permanent, occupied, afraid_of_wall, afraid_of_monster },
-        wall_allows && !(occupied && afraid_of_monster),
+        || wall_allows && !(occupied && afraid_of_monster),
     )
 }
 
 fn twitchy_keys(st: &mut BorgState, direction: i32, boxed: bool) {
     let afraid = !boxed && st.borg.tr(BI_ISAFRAID) != 0;
-    let native = if boxed {
+    let native = || if boxed {
         TwitchyMove::Rest
     } else {
         TwitchyMove::Direction { direction, dig_first: afraid }
     };
     let action = track_r::twitchy_move(direction, afraid, boxed, native);
-    let mut keys = [0; 5];
-    let count = match action {
-        TwitchyMove::Rest => {
-            keys = [key(b'R'), key(b'1'), key(b'0'), key(b'0'), KC_ENTER];
-            5
-        }
-        TwitchyMove::Direction { direction, dig_first: true } => {
-            keys[0] = key(b'+');
-            keys[1] = i2d(direction);
-            2
-        }
-        TwitchyMove::Direction { direction, dig_first: false } => {
-            keys[0] = i2d(direction);
-            1
-        }
-    };
-    let start = track_r::observing().then(|| st.io.queued_position());
-    for &press in &keys[..count] {
-        borg_keypress(st, press);
-    }
-    if let Some(start) = start {
-        track_r::observe(Effect::TwitchyKeys {
-            action, queue_matches: st.io.queued_since(start).eq(keys[..count].iter().copied()),
-        });
-    }
+    track_r::execution::enqueue_twitchy_move(st, action);
 }
 
 /// Try a short escape, then choose a step or wait if boxed in.
 pub fn borg_twitchy(st: &mut BorgState) -> bool {
     borg_note(st, "# Twitchy!");
-    let methods = track_r::twitchy_methods(NATIVE_TWITCHY_METHODS);
+    let methods = track_r::twitchy_methods(|| NATIVE_TWITCHY_METHODS);
     if borg_allow_teleport(st) && borg_safe_to_phase(st, 15, 2)
         && methods.0.into_iter().any(|method| match method {
             TwitchyMethod::PhaseDoor => borg_spell_fail(st, PHASE_DOOR, 40),
@@ -893,7 +868,7 @@ pub fn borg_twitchy(st: &mut BorgState) -> bool {
     let mut count = crate::track_r::twitchy::VALID_DRAW_BUDGET;
     let mut dir = loop {
         let direction = engine::randint0(10);
-        let native = if direction == 5 || direction == 0 {
+        let native = || if direction == 5 || direction == 0 {
             TwitchyDraw::Ignore
         } else if count == 0 {
             TwitchyDraw::Exhausted
@@ -1028,7 +1003,7 @@ pub fn borg_goto_dir(st: &BorgState, y1: i32, x1: i32, y2: i32, x2: i32) -> i32 
         east: x1 < x2,
         fallback: borg_extract_dir(y1, x1, y2, x2),
     };
-    let directions = track_r::local_direction(input, native_direction_plan(input));
+    let directions = track_r::local_direction(input, || native_direction_plan(input));
     directions.probes.into_iter().flatten().find(|&direction| {
         borg_cave_floor_bold(
             st, y1 + i32::from(engine::ddy(direction as usize)),

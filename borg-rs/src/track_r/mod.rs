@@ -2190,28 +2190,28 @@ pub(crate) fn floor_item_flow(purpose: floor_items::Purpose, viewable: bool, nat
     decide_with_native(Entry::FloorItemFlow, native, || purpose.flow(viewable), || format!("\"{purpose:?} viewable={viewable}\""))
 }
 
-pub(crate) fn exploration_leash(input: navigation::ExplorationLeash, native: i32) -> i32 {
-    decide(Entry::ExplorationLeash, native, || input.distance(), || format!("\"{input:?}\""))
+pub(crate) fn exploration_leash(input: navigation::ExplorationLeash, native: impl FnOnce() -> i32) -> i32 {
+    decide_with_native(Entry::ExplorationLeash, native, || input.distance(), || format!("\"{input:?}\""))
 }
 
 pub(crate) fn route_leash(input: navigation::RouteLeash, native: impl FnOnce() -> bool) -> bool {
     decide_with_native(Entry::RouteLeash, native, || input.applies(), || format!("\"{input:?}\""))
 }
 
-pub(crate) fn stair_prep_order(native: stair_prep::PrepOrder) -> stair_prep::PrepOrder {
-    decide(Entry::StairPrepOrder, native, stair_prep::order, || "null".into())
+pub(crate) fn stair_prep_order(native: impl FnOnce() -> stair_prep::PrepOrder) -> stair_prep::PrepOrder {
+    decide_with_native(Entry::StairPrepOrder, native, stair_prep::order, || "null".into())
 }
 
-pub(crate) fn stair_prep_check(input: stair_prep::Check, native: bool) -> bool {
-    decide(Entry::StairPrepCheck, native, || input.eligible(), || format!("\"{input:?}\""))
+pub(crate) fn stair_prep_check(input: stair_prep::Check, native: impl FnOnce() -> bool) -> bool {
+    decide_with_native(Entry::StairPrepCheck, native, || input.eligible(), || format!("\"{input:?}\""))
 }
 
-pub(crate) fn stair_prep_failure(native: i32) -> i32 {
-    decide(Entry::StairPrepFailure, native, || stair_prep::FAILURE, || "null".into())
+pub(crate) fn stair_prep_failure(native: impl FnOnce() -> i32) -> i32 {
+    decide_with_native(Entry::StairPrepFailure, native, || stair_prep::FAILURE, || "null".into())
 }
 
-pub(crate) fn stair_prep_spells(prep: stair_prep::Prep, native: stair_prep::Spells) -> stair_prep::Spells {
-    decide(Entry::StairPrepSpells, native, || prep.spells(), || format!("\"{prep:?}\""))
+pub(crate) fn stair_prep_spells(prep: stair_prep::Prep, native: impl FnOnce() -> stair_prep::Spells) -> stair_prep::Spells {
+    decide_with_native(Entry::StairPrepSpells, native, || prep.spells(), || format!("\"{prep:?}\""))
 }
 
 pub(crate) fn stair_prep_rest(prep: stair_prep::Prep, native: permanent_buffs::Rest) -> permanent_buffs::Rest {
@@ -2230,52 +2230,52 @@ pub(crate) fn monster_aim_offsets(native: impl FnOnce() -> monster_aim::Offsets)
     decide_with_native(Entry::MonsterAimOffsets, native, monster_aim::offsets, || "null".into())
 }
 
-pub(crate) fn monster_dig_check(input: monster_dig::Check, native: bool) -> bool {
-    decide(Entry::MonsterDigCheck, native, || input.allowed(), || format!("\"{input:?}\""))
+pub(crate) fn monster_dig_check(input: monster_dig::Check, native: impl FnOnce() -> bool) -> bool {
+    decide_with_native(Entry::MonsterDigCheck, native, || input.allowed(), || format!("\"{input:?}\""))
 }
 
-pub(crate) fn monster_dig_sources(native: monster_dig::Sources) -> monster_dig::Sources {
-    decide(Entry::MonsterDigSources, native, monster_dig::sources, || "null".into())
+pub(crate) fn monster_dig_sources(native: impl FnOnce() -> monster_dig::Sources) -> monster_dig::Sources {
+    decide_with_native(Entry::MonsterDigSources, native, monster_dig::sources, || "null".into())
 }
 
-pub(crate) fn monster_dig_placements(native: monster_dig::Placements) -> monster_dig::Placements {
-    decide(Entry::MonsterDigPlacements, native, monster_dig::placements, || "null".into())
+pub(crate) fn monster_dig_placements(native: impl FnOnce() -> monster_dig::Placements) -> monster_dig::Placements {
+    decide_with_native(Entry::MonsterDigPlacements, native, monster_dig::placements, || "null".into())
 }
 
-pub(crate) fn monster_dig_rank(input: monster_dig::DistanceRank, native: bool) -> bool {
-    decide(Entry::MonsterDigRank, native, || input.preferred(), || format!("\"{input:?}\""))
+pub(crate) fn monster_dig_rank(input: monster_dig::DistanceRank, native: impl FnOnce() -> bool) -> bool {
+    decide_with_native(Entry::MonsterDigRank, native, || input.preferred(), || format!("\"{input:?}\""))
 }
 
 pub(crate) fn monster_dig_range(route: monster_dig::Route, native: i32) -> i32 {
     decide(Entry::MonsterDigRange, native, || monster_dig::range(route), || format!("\"{route:?}\""))
 }
 
-pub(crate) fn dark_target(feature: u32, native: dark_flow::Target) -> dark_flow::Target {
-    decide(Entry::DarkTarget, native, || dark_flow::target(feature), || feature.to_string())
+pub(crate) fn dark_target(feature: u32, native: impl FnOnce() -> dark_flow::Target) -> dark_flow::Target {
+    decide_with_native(Entry::DarkTarget, native, || dark_flow::target(feature), || feature.to_string())
 }
 
-pub(crate) fn dark_check(input: dark_flow::Check, native: bool) -> bool {
-    decide(Entry::DarkCheck, native, || input.allowed(), || format!("\"{input:?}\""))
+pub(crate) fn dark_check(input: dark_flow::Check, native: impl FnOnce() -> bool) -> bool {
+    decide_with_native(Entry::DarkCheck, native, || input.allowed(), || format!("\"{input:?}\""))
 }
 
-pub(crate) fn dark_clumsy(physical: i32, magical: i32, level: i32, native: bool) -> bool {
-    decide(Entry::DarkClumsy, native, || dark_flow::clumsy(physical, magical, level), || format!("{{\"physical\":{physical},\"magical\":{magical},\"level\":{level}}}"))
+pub(crate) fn dark_clumsy(physical: i32, magical: i32, level: i32, native: impl FnOnce() -> bool) -> bool {
+    decide_with_native(Entry::DarkClumsy, native, || dark_flow::clumsy(physical, magical, level), || format!("{{\"physical\":{physical},\"magical\":{magical},\"level\":{level}}}"))
 }
 
-pub(crate) fn dark_methods(near: bool, native: dark_flow::Methods) -> dark_flow::Methods {
-    decide(Entry::DarkMethods, native, || dark_flow::methods(near), || near.to_string())
+pub(crate) fn dark_methods(near: bool, native: impl FnOnce() -> dark_flow::Methods) -> dark_flow::Methods {
+    decide_with_native(Entry::DarkMethods, native, || dark_flow::methods(near), || near.to_string())
 }
 
-pub(crate) fn dark_extent(input: dark_flow::Extent, native: i32) -> i32 {
-    decide(Entry::DarkExtent, native, || input.distance(), || format!("\"{input:?}\""))
+pub(crate) fn dark_extent(input: dark_flow::Extent, native: impl FnOnce() -> i32) -> i32 {
+    decide_with_native(Entry::DarkExtent, native, || input.distance(), || format!("\"{input:?}\""))
 }
 
-pub(crate) fn terrain_flow_check(input: terrain_flow::Check, native: bool) -> bool {
-    decide(Entry::TerrainFlowCheck, native, || input.allowed(), || format!("\"{input:?}\""))
+pub(crate) fn terrain_flow_check(input: terrain_flow::Check, native: impl FnOnce() -> bool) -> bool {
+    decide_with_native(Entry::TerrainFlowCheck, native, || input.allowed(), || format!("\"{input:?}\""))
 }
 
-pub(crate) fn terrain_flow_rock(twitch: i32, native: u8) -> u8 {
-    decide(Entry::TerrainFlowRock, native, || terrain_flow::minimum_vein(twitch), || twitch.to_string())
+pub(crate) fn terrain_flow_rock(twitch: i32, native: impl FnOnce() -> u8) -> u8 {
+    decide_with_native(Entry::TerrainFlowRock, native, || terrain_flow::minimum_vein(twitch), || twitch.to_string())
 }
 
 pub(crate) fn terrain_flow_plan(route: terrain_flow::Route, nearness: i32, viewable: bool, native: terrain_flow::Plan) -> terrain_flow::Plan {
@@ -2294,16 +2294,16 @@ pub(crate) fn recovery_flow_radius(native: impl FnOnce() -> i32) -> i32 {
     decide_with_native(Entry::RecoveryFlowRadius, native, || recovery_flow::SCAN_RADIUS, || "null".into())
 }
 
-pub(crate) fn secret_door_check(input: secret_door_flow::Check, native: bool) -> bool {
-    decide(Entry::SecretDoorCheck, native, || input.allowed(), || format!("\"{input:?}\""))
+pub(crate) fn secret_door_check(input: secret_door_flow::Check, native: impl FnOnce() -> bool) -> bool {
+    decide_with_native(Entry::SecretDoorCheck, native, || input.allowed(), || format!("\"{input:?}\""))
 }
 
-pub(crate) fn secret_door_evidence(near: [secret_door_flow::Grid; 8], native: secret_door_flow::Evidence) -> secret_door_flow::Evidence {
-    decide(Entry::SecretDoorEvidence, native, || secret_door_flow::evidence(near), || format!("\"{near:?}\""))
+pub(crate) fn secret_door_evidence(near: [secret_door_flow::Grid; 8], native: impl FnOnce() -> secret_door_flow::Evidence) -> secret_door_flow::Evidence {
+    decide_with_native(Entry::SecretDoorEvidence, native, || secret_door_flow::evidence(near), || format!("\"{near:?}\""))
 }
 
-pub(crate) fn secret_door_value(input: secret_door_flow::SearchScore, native: i32) -> i32 {
-    decide(Entry::SecretDoorValue, native, || input.value(), || format!("\"{input:?}\""))
+pub(crate) fn secret_door_value(input: secret_door_flow::SearchScore, native: impl FnOnce() -> i32) -> i32 {
+    decide_with_native(Entry::SecretDoorValue, native, || input.value(), || format!("\"{input:?}\""))
 }
 
 pub(crate) fn secret_door_count(count: u8, native: u8) -> u8 {
@@ -2314,20 +2314,20 @@ pub(crate) fn rest_safety_check(input: rest_safety::Check, native: impl FnOnce()
     decide_with_native(Entry::RestSafetyCheck, native, || input.allowed(), || format!("\"{input:?}\""))
 }
 
-pub(crate) fn twitchy_methods(native: twitchy::Methods) -> twitchy::Methods {
-    decide(Entry::TwitchyMethods, native, twitchy::methods, || "null".into())
+pub(crate) fn twitchy_methods(native: impl FnOnce() -> twitchy::Methods) -> twitchy::Methods {
+    decide_with_native(Entry::TwitchyMethods, native, twitchy::methods, || "null".into())
 }
 
-pub(crate) fn twitchy_draw(direction: i32, remaining: i32, native: twitchy::Draw) -> twitchy::Draw {
-    decide(Entry::TwitchyDraw, native, || twitchy::draw(direction, remaining), || format!("{{\"direction\":{direction},\"remaining\":{remaining}}}"))
+pub(crate) fn twitchy_draw(direction: i32, remaining: i32, native: impl FnOnce() -> twitchy::Draw) -> twitchy::Draw {
+    decide_with_native(Entry::TwitchyDraw, native, || twitchy::draw(direction, remaining), || format!("{{\"direction\":{direction},\"remaining\":{remaining}}}"))
 }
 
-pub(crate) fn twitchy_cell(input: twitchy::Cell, native: bool) -> bool {
-    decide(Entry::TwitchyCell, native, || input.passable(), || format!("\"{input:?}\""))
+pub(crate) fn twitchy_cell(input: twitchy::Cell, native: impl FnOnce() -> bool) -> bool {
+    decide_with_native(Entry::TwitchyCell, native, || input.passable(), || format!("\"{input:?}\""))
 }
 
-pub(crate) fn twitchy_move(direction: i32, afraid: bool, boxed: bool, native: twitchy::Move) -> twitchy::Move {
-    decide(Entry::TwitchyMove, native, || twitchy::movement(direction, afraid, boxed), || format!("{{\"direction\":{direction},\"afraid\":{afraid},\"boxed\":{boxed}}}"))
+pub(crate) fn twitchy_move(direction: i32, afraid: bool, boxed: bool, native: impl FnOnce() -> twitchy::Move) -> twitchy::Move {
+    decide_with_native(Entry::TwitchyMove, native, || twitchy::movement(direction, afraid, boxed), || format!("{{\"direction\":{direction},\"afraid\":{afraid},\"boxed\":{boxed}}}"))
 }
 
 pub(crate) fn glyph_flow_check(input: glyph_flow::Check, native: impl FnOnce() -> bool) -> bool {
@@ -2346,12 +2346,12 @@ pub(crate) fn glyph_methods(native: impl FnOnce() -> glyph_flow::Methods) -> gly
     decide_with_native(Entry::GlyphMethods, native, glyph_flow::methods, || "null".into())
 }
 
-pub(crate) fn local_direction(input: local_navigation::DirectionInput, native: local_navigation::Directions) -> local_navigation::Directions {
-    decide(Entry::LocalDirection, native, || input.directions(), || format!("\"{input:?}\""))
+pub(crate) fn local_direction(input: local_navigation::DirectionInput, native: impl FnOnce() -> local_navigation::Directions) -> local_navigation::Directions {
+    decide_with_native(Entry::LocalDirection, native, || input.directions(), || format!("\"{input:?}\""))
 }
 
-pub(crate) fn local_shop_entry(x: i32, y: i32, player_x: i32, player_y: i32, native: local_navigation::ShopEntry) -> local_navigation::ShopEntry {
-    decide(Entry::LocalShopEntry, native, || local_navigation::shop_entry(x, y, player_x, player_y), || format!("{{\"x\":{x},\"y\":{y},\"player_x\":{player_x},\"player_y\":{player_y}}}"))
+pub(crate) fn local_shop_entry(x: i32, y: i32, player_x: i32, player_y: i32, native: impl FnOnce() -> local_navigation::ShopEntry) -> local_navigation::ShopEntry {
+    decide_with_native(Entry::LocalShopEntry, native, || local_navigation::shop_entry(x, y, player_x, player_y), || format!("{{\"x\":{x},\"y\":{y},\"player_x\":{player_x},\"player_y\":{player_y}}}"))
 }
 
 pub(crate) fn monster_pursuit_check(input: monster_pursuit::Check, native: impl FnOnce() -> bool) -> bool {
@@ -2976,22 +2976,22 @@ pub(crate) fn best_equipment_move(home: bool, occupied: bool, native: best_equip
     })
 }
 
-pub(crate) fn flow_contact_check(input: flow_contact::Check, native: bool) -> bool {
-    decide(Entry::FlowContactCheck, native, || input.matches(), || format!("\"{input:?}\""))
+pub(crate) fn flow_contact_check(input: flow_contact::Check, native: impl FnOnce() -> bool) -> bool {
+    decide_with_native(Entry::FlowContactCheck, native, || input.matches(), || format!("\"{input:?}\""))
 }
 
-pub(crate) fn flow_terrain_check(input: flow_terrain::Check, native: bool) -> bool {
-    decide(Entry::FlowTerrainCheck, native, || input.matches(), || format!("\"{input:?}\""))
+pub(crate) fn flow_terrain_check(input: flow_terrain::Check, native: impl FnOnce() -> bool) -> bool {
+    decide_with_native(Entry::FlowTerrainCheck, native, || input.matches(), || format!("\"{input:?}\""))
 }
 
-pub(crate) fn flow_digging_threshold(feature: u32, twitch: i32, native: i32) -> i32 {
-    decide(Entry::FlowDiggingThreshold, native, || flow_terrain::digging_threshold(feature, twitch), || {
+pub(crate) fn flow_digging_threshold(feature: u32, twitch: i32, native: impl FnOnce() -> i32) -> i32 {
+    decide_with_native(Entry::FlowDiggingThreshold, native, || flow_terrain::digging_threshold(feature, twitch), || {
         format!("{{\"feature\":{feature},\"twitch\":{twitch}}}")
     })
 }
 
-pub(crate) fn flow_melt_sources(native: flow_terrain::MeltSources) -> flow_terrain::MeltSources {
-    decide(Entry::FlowMeltSources, native, flow_terrain::melt_sources, || "null".to_owned())
+pub(crate) fn flow_melt_sources(native: impl FnOnce() -> flow_terrain::MeltSources) -> flow_terrain::MeltSources {
+    decide_with_native(Entry::FlowMeltSources, native, flow_terrain::melt_sources, || "null".to_owned())
 }
 
 pub(crate) fn caution_lifecycle_check(input: caution_lifecycle::Check, native: bool) -> bool {

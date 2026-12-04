@@ -100,7 +100,7 @@ fn borg_timer(st: &BorgState, t: BorgTime) -> BorgTime {
 /// or an "unknown" grid.
 /// or a non-perma-wall adjacent to a perma-wall. (GCV)
 fn observed_target(feat: u32) -> Target {
-    let native = if feat == FEAT_NONE {
+    let native = || if feat == FEAT_NONE {
         Target::Unknown
     } else if feat == FEAT_MAGMA_K || feat == FEAT_QUARTZ_K {
         Target::Vein
@@ -127,13 +127,13 @@ fn borg_flow_dark_interesting(st: &mut BorgState, y: i32, x: i32) -> bool {
             let lit = !confused && gold < 100_000 && st.borg.tr(BI_LIGHT) != 0;
             return track_r::dark_check(
                 Check::Vein { confused, gold, lit },
-                !(confused || gold >= 100_000 || !lit),
+                || !(confused || gold >= 100_000 || !lit),
             ) && crate::borg_flow::borg_can_dig(st, false, ag.feat);
         }
         Target::VaultWall => {
             let confused = st.borg.tr(BI_ISCONFUSED) != 0;
             let vault = !confused && st.borg.status.vault;
-            if !track_r::dark_check(Check::VaultWall { confused, vault }, !confused && vault)
+            if !track_r::dark_check(Check::VaultWall { confused, vault }, || !confused && vault)
                 || !crate::borg_flow::borg_can_dig(st, false, ag.feat)
             {
                 return false;
@@ -141,7 +141,7 @@ fn borg_flow_dark_interesting(st: &mut BorgState, y: i32, x: i32) -> bool {
 
             if track_r::dark_check(
                 Check::VaultEdge { x, y, width: AUTO_MAX_X, height: AUTO_MAX_Y },
-                x < AUTO_MAX_X - 1 && y < AUTO_MAX_Y - 1 && x > 1 && y > 1,
+                || x < AUTO_MAX_X - 1 && y < AUTO_MAX_Y - 1 && x > 1 && y > 1,
             ) {
                 for ox in -1..=1 {
                     for oy in -1..=1 {
@@ -161,13 +161,13 @@ fn borg_flow_dark_interesting(st: &mut BorgState, y: i32, x: i32) -> bool {
     match tail {
         Target::Rubble => {
             let weak = st.borg.tr(BI_ISWEAK) != 0;
-            track_r::dark_check(Check::Rubble { weak }, !weak)
+            track_r::dark_check(Check::Rubble { weak }, || !weak)
         }
         Target::Door => {
             let breeder = st.borg.near.breeder;
             let closed_by_borg = breeder && (0..i32::from(st.flow.track_door.num))
                 .any(|i| track_door_at(st, i as usize) == (y, x));
-            track_r::dark_check(Check::Door { breeder, closed_by_borg }, !closed_by_borg)
+            track_r::dark_check(Check::Door { breeder, closed_by_borg }, || !closed_by_borg)
         }
         _ => false,
     }
@@ -178,7 +178,7 @@ fn clumsy(st: &BorgState) -> bool {
     let physical = b.tr(BI_DISP);
     let magical = b.tr(BI_DISM);
     let level = b.tr(BI_CLEVEL);
-    let native = (physical < 30 && level < 20)
+    let native = || (physical < 30 && level < 20)
         || (physical < 45 && level < 10)
         || (magical < 30 && level < 20)
         || (magical < 45 && level < 10);
@@ -192,7 +192,7 @@ fn borg_flow_dark_reachable(st: &BorgState, y: i32, x: i32) -> bool {
         let ag = st.cave.grid(x2, y2);
         let known = u32::from(ag.feat) != FEAT_NONE;
         let floor = known && borg_cave_floor_grid(ag);
-        track_r::dark_check(Check::Reachable { known, floor }, known && floor)
+        track_r::dark_check(Check::Reachable { known, floor }, || known && floor)
     })
 }
 
@@ -266,7 +266,7 @@ fn analyze_once(st: &mut BorgState, y: i32, x: i32) -> bool {
         let fear = direct_fear(st);
 
         /* Avoid dangerous grids (forever) */
-        if !track_r::dark_check(Check::DirectRisk { danger: p, fear }, p <= fear) {
+        if !track_r::dark_check(Check::DirectRisk { danger: p, fear }, || p <= fear) {
             /* Mark as icky */
             set_borg_data(st, FlowData::Icky, y, x, 1);
 
@@ -354,7 +354,7 @@ fn borg_flow_direct(st: &mut BorgState, mut y: i32, mut x: i32) {
         let fire_immune = lava && st.borg.tr(BI_IFIRE) != 0;
         if !track_r::dark_check(
             Check::Terrain { floor, lava, fire_immune },
-            floor && (!lava || fire_immune),
+            || floor && (!lava || fire_immune),
         ) {
             return;
         }
@@ -365,11 +365,11 @@ fn borg_flow_direct(st: &mut BorgState, mut y: i32, mut x: i32) {
         let scary = trap && avoidance <= hp && st.borg.mon.scary;
         if track_r::dark_check(
             Check::CheckTrap { trap, avoidance, hp, scary },
-            trap && avoidance <= hp && !scary,
+            || trap && avoidance <= hp && !scary,
         ) {
             let hp = st.borg.tr(BI_CURHP);
             let clumsy = hp >= 60 && clumsy(st);
-            if !track_r::dark_check(Check::Trap { hp, clumsy }, hp >= 60 && !clumsy) {
+            if !track_r::dark_check(Check::Trap { hp, clumsy }, || hp >= 60 && !clumsy) {
                 return;
             }
         }
@@ -386,7 +386,7 @@ fn borg_flow_direct(st: &mut BorgState, mut y: i32, mut x: i32) {
 
         /* Abort "pointless" paths if possible */
         let current = i32::from(borg_data_at(st, FlowData::Cost, y, x));
-        if !track_r::dark_check(Check::DirectCost { current, step: n }, current > n) {
+        if !track_r::dark_check(Check::DirectCost { current, step: n }, || current > n) {
             break;
         }
 
@@ -477,7 +477,7 @@ fn commit_and_step(st: &mut BorgState, method: Method) -> bool {
 fn can_explore_dungeon(st: &BorgState, panel: bool) -> bool {
     let depth = st.borg.tr(BI_CDEPTH);
     let vault = depth != 0 && panel && st.borg.status.vault;
-    track_r::dark_check(Check::Dungeon { depth, panel, vault }, depth != 0 && !vault)
+    track_r::dark_check(Check::Dungeon { depth, panel, vault }, || depth != 0 && !vault)
 }
 
 /// The local region `borg.c +- r`, restricted to "legal" grids:
@@ -565,7 +565,7 @@ fn borg_flow_dark_2(st: &mut BorgState, b_stair: i32) -> bool {
 
     /* Maximal radius */
     let light = st.borg.tr(BI_LIGHT);
-    let r = track_r::dark_extent(Extent::TorchEdge { light }, light + 1);
+    let r = track_r::dark_extent(Extent::TorchEdge { light }, || light + 1);
 
     /* Reset */
     st.flow.temp_n = 0;
@@ -578,7 +578,7 @@ fn borg_flow_dark_2(st: &mut BorgState, b_stair: i32) -> bool {
         /* Check legality */
         if !track_r::dark_check(
             Check::RadiusPoint { x, y, width: AUTO_MAX_X, height: AUTO_MAX_Y },
-            !(y < 1 || x < 1 || y > AUTO_MAX_Y - 2 || x > AUTO_MAX_X - 2),
+            || !(y < 1 || x < 1 || y > AUTO_MAX_Y - 2 || x > AUTO_MAX_X - 2),
         ) {
             continue;
         }
@@ -588,7 +588,7 @@ fn borg_flow_dark_2(st: &mut BorgState, b_stair: i32) -> bool {
 
         let unknown = u32::from(ag.feat) == FEAT_NONE;
         let visible = ag.info & BORG_VIEW != 0;
-        if !track_r::dark_check(Check::RadiusTarget { unknown, visible }, unknown && visible) {
+        if !track_r::dark_check(Check::RadiusTarget { unknown, visible }, || unknown && visible) {
             continue;
         }
 
@@ -682,7 +682,7 @@ fn borg_flow_dark_3(st: &mut BorgState, b_stair: i32) -> bool {
     }
 
     /* Local region */
-    let region = local_region(st, track_r::dark_extent(Extent::LocalScan, 4));
+    let region = local_region(st, track_r::dark_extent(Extent::LocalScan, || 4));
 
     /* Reset */
     st.flow.temp_n = 0;
@@ -701,7 +701,7 @@ fn borg_flow_dark_3(st: &mut BorgState, b_stair: i32) -> bool {
     enqueue_temp(st);
 
     /* Spread the flow (limit depth) */
-    let range = track_r::dark_extent(Extent::LocalSpread, 5);
+    let range = track_r::dark_extent(Extent::LocalSpread, || 5);
     crate::borg_flow::borg_flow_spread(st, range, false, true, false, -1, false);
 
     commit_and_step(st, Method::Local)
@@ -728,7 +728,7 @@ fn borg_flow_dark_4(st: &mut BorgState, b_stair: i32) -> bool {
     }
 
     /* Local region */
-    let (y1, x1, y2, x2) = local_region(st, track_r::dark_extent(Extent::PanelScan, 11));
+    let (y1, x1, y2, x2) = local_region(st, track_r::dark_extent(Extent::PanelScan, || 11));
 
     /* Nothing yet */
     st.flow.temp_n = 0;
@@ -754,7 +754,7 @@ fn borg_flow_dark_4(st: &mut BorgState, b_stair: i32) -> bool {
 
     /* Spread the flow (limit depth Leash) */
     let level = st.borg.tr(BI_CLEVEL);
-    let range = track_r::dark_extent(Extent::PanelSpread { level, leash }, if level < 15 { leash } else { 250 });
+    let range = track_r::dark_extent(Extent::PanelSpread { level, leash }, || if level < 15 { leash } else { 250 });
     crate::borg_flow::borg_flow_spread(st, range, true, true, false, -1, false);
 
     /* Clear the edges (C bug 31: also forgets marks set before) */
@@ -794,7 +794,7 @@ fn borg_flow_dark_5(st: &mut BorgState, b_stair: i32) -> bool {
      * clevel <= 30; the tests have no side effects) */
     let brave = i32::from(st.borg.avoidance) <= st.borg.tr(BI_CURHP);
     let level = st.borg.tr(BI_CLEVEL);
-    let native = if (level <= 5 && brave) || (level <= 30 && brave) { leash } else { 250 };
+    let native = || if (level <= 5 && brave) || (level <= 30 && brave) { leash } else { 250 };
     let range = track_r::dark_extent(Extent::LevelSpread { level, brave, leash }, native);
     crate::borg_flow::borg_flow_spread(st, range, true, true, false, -1, false);
 
@@ -812,7 +812,7 @@ pub fn borg_flow_dark(st: &mut BorgState, neer: bool) -> bool {
     /* Not if sitting in a sea of runes and we saw Morgoth recently */
     let rune_sea = st.borg.morgoth_position;
     let morgoth = rune_sea && st.borg.near.morgoth;
-    if !track_r::dark_check(Check::Start { rune_sea, morgoth }, !(rune_sea && morgoth)) {
+    if !track_r::dark_check(Check::Start { rune_sea, morgoth }, || !(rune_sea && morgoth)) {
         return false;
     }
 
@@ -832,7 +832,7 @@ pub fn borg_flow_dark(st: &mut BorgState, neer: bool) -> bool {
         let j = engine::distance(st.borg.c, loc { x, y });
 
         /* skip the closer ones */
-        if !track_r::dark_check(Check::FarthestStair { best: b_j, distance: j }, b_j < j) {
+        if !track_r::dark_check(Check::FarthestStair { best: b_j, distance: j }, || b_j < j) {
             i += 1;
             continue;
         }
@@ -843,7 +843,7 @@ pub fn borg_flow_dark(st: &mut BorgState, neer: bool) -> bool {
         i += 1;
     }
 
-    let native = if neer {
+    let native = || if neer {
         Methods(&[Method::Torch, Method::TorchEdge, Method::Local])
     } else {
         Methods(&[Method::Panel, Method::Level])
