@@ -132,9 +132,28 @@ impl BorgGoal {
     /// "Start leaving" and "Start fleeing", each with its note
     /// (`# Leaving (why)`, `# Fleeing (why)`).
     pub(crate) fn start_leaving_fleeing(&mut self, log: &NoteLog, why: &str) {
-        self.start_leaving(log, &format!("# Leaving ({why})"));
-        self.start_fleeing(log, &format!("# Fleeing ({why})"));
+        for change in self.leaving_fleeing(log, why) {
+            self.apply(change);
+        }
     }
+
+    /// The changes of [`BorgGoal::start_leaving_fleeing`], with its notes,
+    /// for a check that decides them (O11). Neither change reads the field
+    /// the other writes, so deciding both before making either is the
+    /// donor's order.
+    pub(crate) fn leaving_fleeing(&self, log: &NoteLog, why: &str) -> Vec<GoalChange> {
+        let mut changes = Vec::new();
+        if !self.leaving {
+            borg_note(log, &format!("# Leaving ({why})"));
+            changes.push(GoalChange::Leaving(true));
+        }
+        if !self.fleeing {
+            borg_note(log, &format!("# Fleeing ({why})"));
+            changes.push(GoalChange::Fleeing(true));
+        }
+        changes
+    }
+
 
     /// `borg.goal.shop = borg.goal.ware = borg.goal.item = -1`, in C's
     /// right-to-left order.
@@ -184,6 +203,8 @@ pub(crate) enum GoalChange {
     Less(bool),
     /// [`BorgGoal::set_fleeing`]
     Fleeing(bool),
+    /// [`BorgGoal::set_leaving`]
+    Leaving(bool),
 }
 
 impl GoalChange {
@@ -193,22 +214,8 @@ impl GoalChange {
             GoalChange::Forget => goal.forget(),
             GoalChange::Less(on) => goal.set_less(on),
             GoalChange::Fleeing(on) => goal.set_fleeing(on),
+            GoalChange::Leaving(on) => goal.set_leaving(on),
         }
-    }
-}
-
-/// What a deciding check returns: whether it acted (ends the think), and the
-/// goal changes to make, in order.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub(crate) struct Decision {
-    pub(crate) done: bool,
-    pub(crate) goal: Vec<GoalChange>,
-}
-
-impl Decision {
-    /// No action, with these goal changes.
-    pub(crate) fn changes(goal: Vec<GoalChange>) -> Self {
-        Decision { done: false, goal }
     }
 }
 

@@ -40,6 +40,7 @@ pub(crate) mod borg_fight_attack;
 pub(crate) mod borg_fight_defend;
 pub(crate) mod borg_fight_perm;
 pub(crate) mod borg_flow;
+pub(crate) mod borg_decision;
 pub(crate) mod borg_goal;
 pub(crate) mod borg_flow_glyph;
 pub(crate) mod borg_flow_dark;

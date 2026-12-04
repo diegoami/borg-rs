@@ -20,6 +20,7 @@
 //! to the store or the dungeon thinker. The globals `shop_num` and
 //! `borg_do_spell` and the statics of `borg_check_save` live in
 //! `ThinkState`. C bugs kept are listed in `docs/c-bugs.md` (section 51).
+use crate::borg_decision::{Change, Decision};
 use crate::borg::BorgTime;
 use crate::borg_execute::{borg_execute, Command};
 use crate::borg_io::{borg_flush, borg_note, borg_warning, borg_what_text};
@@ -51,7 +52,7 @@ pub(crate) enum Run {
     ReadsShows(fn(&BorgState, &mut dyn crate::screen::Screen) -> bool),
     /// A reading check that decides goal changes; the table applies them
     /// the moment it returns, before the next check runs (O11)
-    Decides(fn(&BorgState) -> crate::borg_goal::Decision),
+    Decides(fn(&BorgState) -> crate::borg_decision::Decision),
     Plain(fn(&mut BorgState) -> bool),
     Draws(fn(&mut BorgState, &mut dyn crate::rng::Draw) -> bool),
     Shows(fn(&mut BorgState, &mut dyn crate::screen::Screen) -> bool),
@@ -64,13 +65,7 @@ impl Run {
         match self {
             Run::Reads(f) => f(st),
             Run::ReadsShows(f) => f(st, screen),
-            Run::Decides(f) => {
-                let decision = f(st);
-                for change in decision.goal {
-                    st.borg.goal.apply(change);
-                }
-                decision.done
-            }
+            Run::Decides(f) => f(st).apply(&mut st.borg, &mut st.think),
             Run::Plain(f) => f(st),
             Run::Draws(f) => f(st, rng),
             Run::Shows(f) => f(st, screen),
@@ -232,10 +227,10 @@ pub(crate) const THINK_CHECKS: &[Check] = &[
     Check { name: "observe_town", run: Run::Plain(think_observe_town) },
     Check { name: "power", run: Run::Plain(think_power) },
     Check { name: "store", run: Run::Both(think_store) },
-    Check { name: "check_spells_later", run: Run::Plain(think_check_spells_later) },
-    Check { name: "track_maxima", run: Run::Plain(think_track_maxima) },
+    Check { name: "check_spells_later", run: Run::Decides(think_check_spells_later) },
+    Check { name: "track_maxima", run: Run::Decides(think_track_maxima) },
     Check { name: "clock", run: Run::Plain(think_clock) },
-    Check { name: "antibounce", run: Run::Plain(think_antibounce) },
+    Check { name: "antibounce", run: Run::Decides(think_antibounce) },
     Check { name: "cancel", run: Run::Reads(think_cancel) },
 ];
 
@@ -331,23 +326,23 @@ fn think_store(st: &mut BorgState, rng: &mut dyn crate::rng::Draw, screen: &mut 
     false
 }
 
-fn think_check_spells_later(st: &mut BorgState) -> bool {
+fn think_check_spells_later(_st: &BorgState) -> Decision {
     /* Check spells again later */
-    st.think.do_spell = true;
-    false
+    Decision::change(Change::CheckSpells)
 }
 
-fn think_track_maxima(st: &mut BorgState) -> bool {
+fn think_track_maxima(st: &BorgState) -> Decision {
     /*** Analyze status ***/
+    let mut changes = Vec::new();
 
     /* Track best level */
     if st.borg.tr(BI_CLEVEL) > st.borg.tr(BI_MAXCLEVEL) {
-        st.borg.trait_[BI_MAXCLEVEL as usize] = st.borg.tr(BI_CLEVEL);
+        changes.push(Change::Trait(BI_MAXCLEVEL, st.borg.tr(BI_CLEVEL)));
     }
     if st.borg.tr(BI_CDEPTH) > st.borg.tr(BI_MAXDEPTH) {
-        st.borg.trait_[BI_MAXDEPTH as usize] = st.borg.tr(BI_CDEPTH);
+        changes.push(Change::Trait(BI_MAXDEPTH, st.borg.tr(BI_CDEPTH)));
     }
-    false
+    Decision::changes(changes)
 }
 
 fn think_clock(st: &mut BorgState) -> bool {
@@ -363,10 +358,9 @@ fn think_clock(st: &mut BorgState) -> bool {
     false
 }
 
-fn think_antibounce(st: &mut BorgState) -> bool {
+fn think_antibounce(_st: &BorgState) -> Decision {
     /* Increment our anti-bounce count to avoid loops */
-    st.borg.antibounce_count = st.borg.antibounce_count.wrapping_add(1);
-    false
+    Decision::change(Change::CountBounce)
 }
 
 fn think_cancel(st: &BorgState) -> bool {

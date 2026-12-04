@@ -21,7 +21,8 @@
 //! live in `ThinkDungeonState`. C bugs kept are listed in
 //! `docs/c-bugs.md` (section 49).
 
-use crate::borg_goal::{Decision, GoalChange};
+use crate::borg_decision::{Change, Decision};
+use crate::borg_goal::GoalChange;
 use crate::borg::BorgTime;
 use crate::borg_caution::borg_caution;
 use crate::borg_danger::borg_danger;
@@ -547,13 +548,13 @@ pub fn borg_think_dungeon(st: &mut BorgState, rng: &mut dyn crate::rng::Draw, sc
 
 /// The dungeon think's checks, in the donor's order (`borg_think_dungeon`). Each one is the donor's statement or statements at that place, with their guards, state writes and early returns.
 pub(crate) const DUNGEON_CHECKS: &[Check] = &[
-    Check { name: "clock_wrap_escape", run: Run::Plain(dungeon_clock_wrap_escape) },
+    Check { name: "clock_wrap_escape", run: Run::Decides(dungeon_clock_wrap_escape) },
     Check { name: "clock_reset", run: Run::Plain(dungeon_clock_reset) },
-    Check { name: "clear_trying_unknown", run: Run::Plain(dungeon_clear_trying_unknown) },
+    Check { name: "clear_trying_unknown", run: Run::Decides(dungeon_clear_trying_unknown) },
     Check { name: "destroy_floor", run: Run::Reads(dungeon_destroy_floor) },
     Check { name: "viewing_delay", run: Run::ReadsShows(dungeon_viewing_delay) },
     Check { name: "redraw", run: Run::Shows(dungeon_redraw) },
-    Check { name: "boredom", run: Run::Plain(dungeon_boredom) },
+    Check { name: "boredom", run: Run::Decides(dungeon_boredom) },
     Check { name: "near_monster_type", run: Run::Plain(dungeon_near_monster_type) },
     Check { name: "stair_scum", run: Run::Draws(dungeon_stair_scum) },
     Check { name: "bounciness", run: Run::Plain(dungeon_bounciness) },
@@ -563,7 +564,7 @@ pub(crate) const DUNGEON_CHECKS: &[Check] = &[
     Check { name: "notice", run: Run::Plain(dungeon_notice) },
     Check { name: "correct_depth", run: Run::Plain(dungeon_correct_depth) },
     Check { name: "light", run: Run::Draws(dungeon_light) },
-    Check { name: "no_retreat_countdown", run: Run::Plain(dungeon_no_retreat_countdown) },
+    Check { name: "no_retreat_countdown", run: Run::Decides(dungeon_no_retreat_countdown) },
     Check { name: "twitch_flee", run: Run::Decides(dungeon_twitch_flee) },
     Check { name: "continue_digging", run: Run::Draws(dungeon_continue_digging) },
     Check { name: "caution", run: Run::Draws(dungeon_caution) },
@@ -638,15 +639,15 @@ pub(crate) const DUNGEON_CHECKS: &[Check] = &[
     Check { name: "spastic", run: Run::Draws(dungeon_spastic) },
     Check { name: "kill_direct", run: Run::Draws(dungeon_kill_direct) },
     Check { name: "wait_for_recall", run: Run::Reads(dungeon_wait_for_recall) },
-    Check { name: "reset_stale_level", run: Run::Plain(dungeon_reset_stale_level) },
-    Check { name: "no_retreat_5", run: Run::Plain(dungeon_no_retreat_5) },
+    Check { name: "reset_stale_level", run: Run::Decides(dungeon_reset_stale_level) },
+    Check { name: "no_retreat_5", run: Run::Decides(dungeon_no_retreat_5) },
     Check { name: "boost_bravery_1", run: Run::Draws(dungeon_boost_bravery_1) },
-    Check { name: "count_twitch_phase", run: Run::Plain(dungeon_count_twitch_phase) },
+    Check { name: "count_twitch_phase", run: Run::Decides(dungeon_count_twitch_phase) },
     Check { name: "twitch_phase", run: Run::Plain(dungeon_twitch_phase) },
-    Check { name: "no_retreat_10", run: Run::Plain(dungeon_no_retreat_10) },
+    Check { name: "no_retreat_10", run: Run::Decides(dungeon_no_retreat_10) },
     Check { name: "boost_bravery_2", run: Run::Draws(dungeon_boost_bravery_2) },
     Check { name: "boost_bravery_3", run: Run::Draws(dungeon_boost_bravery_3) },
-    Check { name: "count_twitch_teleport", run: Run::Plain(dungeon_count_twitch_teleport) },
+    Check { name: "count_twitch_teleport", run: Run::Decides(dungeon_count_twitch_teleport) },
     Check { name: "twitch_teleport", run: Run::Plain(dungeon_twitch_teleport) },
     Check { name: "twitch_recall", run: Run::Plain(dungeon_twitch_recall) },
     Check { name: "jumpstart", run: Run::Plain(dungeon_jumpstart) },
@@ -654,7 +655,7 @@ pub(crate) const DUNGEON_CHECKS: &[Check] = &[
     Check { name: "twitchy", run: Run::Draws(dungeon_twitchy) },
 ];
 
-fn dungeon_clock_wrap_escape(st: &mut BorgState) -> bool {
+fn dungeon_clock_wrap_escape(st: &BorgState) -> Decision {
     /* HACK: Prevent clock wrapping Step 1 */
     let now = st.borg.time.now;
     if (12000..=12025).contains(&now) || (25000..=25025).contains(&now) {
@@ -668,12 +669,10 @@ fn dungeon_clock_wrap_escape(st: &mut BorgState) -> bool {
          * the old_level forces him to re-explore this level, and reshop,
          * if in town.
          */
-        st.borg.status.old_depth = 126;
-
         /* Continue on */
-        return true;
+        return Decision::acted(vec![Change::ResetLevel]);
     }
-    false
+    Decision::none()
 }
 
 fn dungeon_clock_reset(st: &mut BorgState) -> bool {
@@ -687,10 +686,9 @@ fn dungeon_clock_reset(st: &mut BorgState) -> bool {
     false
 }
 
-fn dungeon_clear_trying_unknown(st: &mut BorgState) -> bool {
+fn dungeon_clear_trying_unknown(_st: &BorgState) -> Decision {
     /* no longer trying an unknown object */
-    st.borg.trying_unknown = false;
-    false
+    Decision::change(Change::TryingUnknown(false))
 }
 
 fn dungeon_destroy_floor(st: &BorgState) -> bool {
@@ -721,12 +719,12 @@ fn dungeon_redraw(st: &mut BorgState, screen: &mut dyn crate::screen::Screen) ->
     false
 }
 
-fn dungeon_boredom(st: &mut BorgState) -> bool {
+fn dungeon_boredom(st: &BorgState) -> Decision {
     /* Prevent clock overflow */
     if borg_timer(st, st.borg.time.level) >= 10000 {
-        st.borg.goal.start_leaving_fleeing(&st.log, "boredom");
+        return Decision::goal(st.borg.goal.leaving_fleeing(&st.log, "boredom"));
     }
-    false
+    Decision::none()
 }
 
 fn dungeon_near_monster_type(st: &mut BorgState) -> bool {
@@ -824,7 +822,7 @@ fn dungeon_leash(st: &BorgState) -> Decision {
             goal.push(GoalChange::Forget);
         }
     }
-    Decision::changes(goal)
+    Decision::goal(goal)
 }
 
 fn dungeon_notice(st: &mut BorgState) -> bool {
@@ -864,18 +862,18 @@ fn dungeon_light(st: &mut BorgState, rng: &mut dyn crate::rng::Draw) -> bool {
     false
 }
 
-fn dungeon_no_retreat_countdown(st: &mut BorgState) -> bool {
+fn dungeon_no_retreat_countdown(st: &BorgState) -> Decision {
     /* Decrease the amount of time not allowed to retreat */
     if st.borg.no_retreat > 0 {
-        st.borg.no_retreat -= 1;
+        return Decision::change(Change::NoRetreat(st.borg.no_retreat - 1));
     }
-    false
+    Decision::none()
 }
 
 fn dungeon_twitch_flee(st: &BorgState) -> Decision {
     /* if we twitch a lot, time to leave */
     if st.borg.times_twitch > 20 {
-        return Decision::changes(vec![GoalChange::Fleeing(true)]);
+        return Decision::goal(vec![GoalChange::Fleeing(true)]);
     }
     Decision::default()
 }
@@ -1782,7 +1780,7 @@ fn dungeon_wait_for_recall(st: &BorgState) -> bool {
     false
 }
 
-fn dungeon_reset_stale_level(st: &mut BorgState) -> bool {
+fn dungeon_reset_stale_level(st: &BorgState) -> Decision {
     /*** Nothing to do ***/
 
     /* Twitching in town can be fatal.  Really he should not become twitchy
@@ -1793,15 +1791,14 @@ fn dungeon_reset_stale_level(st: &mut BorgState) -> bool {
     if (st.borg.tr(BI_CDEPTH) == 0 && borg_timer(st, st.borg.time.level) > 800)
         || borg_timer(st, st.borg.time.level) > 28000
     {
-        st.borg.status.old_depth = 126;
+        return Decision::change(Change::ResetLevel);
     }
-    false
+    Decision::none()
 }
 
-fn dungeon_no_retreat_5(st: &mut BorgState) -> bool {
+fn dungeon_no_retreat_5(_st: &BorgState) -> Decision {
     /* Set a flag that the borg is  not allowed to retreat for 5 rounds */
-    st.borg.no_retreat = 5;
-    false
+    Decision::change(Change::NoRetreat(5))
 }
 
 fn dungeon_boost_bravery_1(st: &mut BorgState, rng: &mut dyn crate::rng::Draw) -> bool {
@@ -1813,10 +1810,9 @@ fn dungeon_boost_bravery_1(st: &mut BorgState, rng: &mut dyn crate::rng::Draw) -
     false
 }
 
-fn dungeon_count_twitch_phase(st: &mut BorgState) -> bool {
+fn dungeon_count_twitch_phase(_st: &BorgState) -> Decision {
     /* try phase before boosting bravery further and acting goofy */
-    st.borg.times_twitch = st.borg.times_twitch.wrapping_add(1);
-    false
+    Decision::change(Change::CountTwitch)
 }
 
 fn dungeon_twitch_phase(st: &mut BorgState) -> bool {
@@ -1847,11 +1843,10 @@ fn dungeon_twitch_phase(st: &mut BorgState) -> bool {
     false
 }
 
-fn dungeon_no_retreat_10(st: &mut BorgState) -> bool {
+fn dungeon_no_retreat_10(_st: &BorgState) -> Decision {
     /* Set a flag that the borg is not allowed */
     /*  to retreat for 10 rounds */
-    st.borg.no_retreat = 10;
-    false
+    Decision::change(Change::NoRetreat(10))
 }
 
 fn dungeon_boost_bravery_2(st: &mut BorgState, rng: &mut dyn crate::rng::Draw) -> bool {
@@ -1914,10 +1909,9 @@ fn dungeon_boost_bravery_3(st: &mut BorgState, rng: &mut dyn crate::rng::Draw) -
     false
 }
 
-fn dungeon_count_twitch_teleport(st: &mut BorgState) -> bool {
+fn dungeon_count_twitch_teleport(_st: &BorgState) -> Decision {
     /* try teleporting before acting goofy */
-    st.borg.times_twitch = st.borg.times_twitch.wrapping_add(1);
-    false
+    Decision::change(Change::CountTwitch)
 }
 
 fn dungeon_twitch_teleport(st: &mut BorgState) -> bool {
