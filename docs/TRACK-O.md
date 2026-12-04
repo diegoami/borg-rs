@@ -23,6 +23,13 @@ in parallel from the same donor so that they can be compared. The
 1. **No behaviour change.** A step that would alter a key, a message, a
    state field, an RNG draw or the order of engine calls is wrong. A defect
    found in the donor is recorded as an issue and left in place.
+   *Engine calls* here are the calls with an effect: those that write game
+   or Borg state, draw from a generator or produce output. They keep the
+   donor's order and count. A call without an effect, a read, may be made at
+   another point, made again or left out, provided every value a decision
+   uses is the one the donor's read returned at the moment the donor read
+   it. A step that moves reads shows that the moved reads have no effect
+   (owner decision, 2026-12-03, on the completion review of #228).
 2. **In place.** Change the existing function where it lives. Do not add a
    second implementation beside it, a mode switch, or a `native_*` twin.
 3. **The Borg's vocabulary.** Keep the existing names. Introduce a new type
@@ -125,8 +132,8 @@ by module and may interleave once O1 to O5 are complete.
 | [O4](https://github.com/diegoami/borg-rs/issues/233) | **Traits from a loadout.** `borg_notice` computes traits from a given set of items instead of from items swapped into the live inventory and restored. Wear, swap, shop and home trials call it on a candidate loadout. | No trial writes the live inventory. No call exists only to restore traits after a trial. |
 | [O5](https://github.com/diegoami/borg-rs/issues/234) | **Goals and flows.** Goal changes go through named transitions on the goal record. A flow computation returns its map instead of writing shared scratch state. | Direct writes to `st.borg.goal.*` exist only inside the transitions. Flow scratch is not read across calls that did not produce it. |
 | [O6](https://github.com/diegoami/borg-rs/issues/235) | **Who writes what.** Notes go to a log sink that does not need `&mut BorgState`. Signatures narrow from `&mut BorgState` to `&BorgState` or to the sub-structs a function uses. A think becomes update (`&mut`), decide (`&`), act (`&mut`). | Functions taking `&mut BorgState` are the update phase, the executor and a named, justified list. |
-| [O7](https://github.com/diegoami/borg-rs/issues/236) | **Engine reads.** Static game facts (races, kinds, constants, direction and distance tables) come from a knowledge table loaded once. Live reads happen in the update phase. Read order and results stay those of the donor. | No `engine::` call in decision code. The main decisions run in tests without the engine. |
-| [O8](https://github.com/diegoami/borg-rs/issues/237) | **Explicit randomness.** A function that draws takes the generator as a parameter. The number and order of draws are unchanged. | No decision function draws through the engine global. |
+| [O7](https://github.com/diegoami/borg-rs/issues/236) | **Engine reads.** Static game facts (races, kinds, constants, direction and distance tables) come from a knowledge table loaded once. Live reads happen in the update phase. Results stay those of the donor; the reads follow rule 1. | No `engine::` call in decision code: decision code reads the live game through the game view, which the update phase reads at the engine boundary; the view's two readers that fetch a value on its first use, a square (`read_square`) and an object, carried or in a store (`read_object`), both in `engine.rs`, are part of the update phase: they read once per square or object between two points where the game may run, and the value is the one the donor's read returned (rule 1). The main decisions run in tests without the engine. |
+| [O8](https://github.com/diegoami/borg-rs/issues/237) | **Explicit randomness.** A function that draws takes the generator as a parameter. The number and order of draws are unchanged. | No decision function draws through the engine global: decision code draws through the generator it is given. The generator that the game passes forwards each draw to the engine's generator, which the boundary sets to the Borg's seed around a think; that adapter (`GameRng` in `engine.rs`) is the boundary. |
 | [O9](https://github.com/diegoami/borg-rs/issues/238) | **Tests and module records.** Recorded states become engine-free tests for danger, caution, attack choice, power and the check table. Each module states what it reads and writes. The completion review package is assembled. | The tests run in CI without the engine. Every ratchet target is met or its exceptions are listed. |
 
 ## Comparison with Track R
