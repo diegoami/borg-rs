@@ -15,7 +15,7 @@ pub(super) fn borg_launch_bolt_aux_hack(st: &BorgState, sc: &mut FightScratch, i
     let r = kill.r_idx;
 
     /* Skip dead monsters */
-    if r == 0 {
+    if r == crate::borg_types::RaceIdx(0) {
         return 0;
     }
 
@@ -123,19 +123,19 @@ pub(super) fn borg_launch_bolt_aux_hack(st: &BorgState, sc: &mut FightScratch, i
 /// (`borg_launch_destroy_stuff`).
 pub(super) fn borg_launch_destroy_stuff(st: &BorgState, ag: &BorgGrid, typ: i32) -> i32 {
     let take = &st.takes.takes[usize::from(ag.take)];
-    let k_ptr = crate::knowledge::kind(take.kidx as usize);
+    let k_ptr = crate::knowledge::kind(take.kidx);
     let iv = &st.item_val;
 
     match typ as u32 {
         BORG_ATTACK_ACID => {
             /* rings/boots cost extra (might be speed!) */
-            if k_ptr.tval == TV_BOOTS as i32 && !st.game.kind_aware(take.kidx as usize) {
+            if k_ptr.tval == TV_BOOTS as i32 && !st.game.kind_aware(take.kidx) {
                 return 20;
             }
         }
         BORG_ATTACK_ELEC => {
             /* rings/boots cost extra (might be speed!) */
-            if k_ptr.tval == TV_RING as i32 && !st.game.kind_aware(take.kidx as usize) {
+            if k_ptr.tval == TV_RING as i32 && !st.game.kind_aware(take.kidx) {
                 return 20;
             }
             if k_ptr.tval == TV_RING as i32 && k_ptr.sval == iv.sv_ring_speed {
@@ -144,7 +144,7 @@ pub(super) fn borg_launch_destroy_stuff(st: &BorgState, ag: &BorgGrid, typ: i32)
         }
         BORG_ATTACK_FIRE => {
             /* rings/boots cost extra (might be speed!) */
-            if k_ptr.tval == TV_BOOTS as i32 && !st.game.kind_aware(take.kidx as usize) {
+            if k_ptr.tval == TV_BOOTS as i32 && !st.game.kind_aware(take.kidx) {
                 return 20;
             }
         }
@@ -152,7 +152,7 @@ pub(super) fn borg_launch_destroy_stuff(st: &BorgState, ag: &BorgGrid, typ: i32)
             if k_ptr.tval == TV_POTION as i32 {
                 let need = &st.borg.need_statgain;
                 /* Extra penalty for cool potions */
-                if !st.game.kind_aware(take.kidx as usize)
+                if !st.game.kind_aware(take.kidx)
                     || k_ptr.sval == iv.sv_potion_healing
                     || k_ptr.sval == iv.sv_potion_star_healing
                     || k_ptr.sval == iv.sv_potion_life
@@ -264,7 +264,7 @@ pub(super) fn borg_launch_bolt_at_location(
     if is_ghost(kill_r) {
         return 0;
     }
-    let r_light = crate::knowledge::race(usize::from(kill_r)).light;
+    let r_light = crate::knowledge::race(kill_r).light;
 
     /* Simulate the spell/missile path */
     let mut dist = 1;
@@ -427,7 +427,7 @@ pub(super) fn borg_launch_bolt_at_location(
 
             /* check destroyed stuff. */
             let ag = grid(&st.cave, rx, ry);
-            if ag.take != 0 && st.takes.takes[usize::from(ag.take)].kidx != 0 {
+            if ag.take != 0 && st.takes.takes[usize::from(ag.take)].kidx != crate::borg_types::KindIdx(0) {
                 n -= borg_launch_destroy_stuff(st, &ag, typ);
             }
         }
@@ -637,7 +637,7 @@ pub(super) fn borg_launch_arc_at_location(st: &BorgState, sc: &mut FightScratch,
     if is_ghost(kill_r) {
         return 0;
     }
-    let r_light = crate::knowledge::race(usize::from(kill_r)).light;
+    let r_light = crate::knowledge::race(kill_r).light;
 
     /* starting square is always good */
     path_grids[0].x = x;
@@ -760,7 +760,7 @@ pub(super) fn borg_launch_arc_at_location(st: &BorgState, sc: &mut FightScratch,
             }
 
             let ag = grid(&st.cave, rx, ry);
-            if ag.take != 0 && st.takes.takes[usize::from(ag.take)].kidx != 0 {
+            if ag.take != 0 && st.takes.takes[usize::from(ag.take)].kidx != crate::borg_types::KindIdx(0) {
                 n -= borg_launch_destroy_stuff(st, &ag, typ);
             }
         }

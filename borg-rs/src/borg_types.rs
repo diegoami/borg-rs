@@ -49,3 +49,41 @@ pub struct MenuEntry(pub i32);
 /// `'b' + index`, as the donor queued it).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct EffectChoice(pub i32);
+
+/// A monster race by its index in the game's race table (`r_info[ridx]`,
+/// `race->ridx`). 0 is the table's unused first entry, which the kill
+/// records use for "no race".
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct RaceIdx(pub u16);
+
+impl RaceIdx {
+    /// The index into the race table.
+    pub fn ix(self) -> usize {
+        usize::from(self.0)
+    }
+}
+
+/// An object kind by its index in the game's kind table (`k_info[kidx]`,
+/// `kind->kidx`). 0 is the table's unused first entry, which the take
+/// records use for "no object".
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct KindIdx(pub u16);
+
+impl KindIdx {
+    /// The index into the kind table.
+    pub fn ix(self) -> usize {
+        usize::from(self.0)
+    }
+}
+
+impl core::fmt::Display for RaceIdx {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        self.0.fmt(f)
+    }
+}
+
+impl core::fmt::Display for KindIdx {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        self.0.fmt(f)
+    }
+}

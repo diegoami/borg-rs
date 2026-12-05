@@ -9,7 +9,7 @@ pub(super) fn borg_update_kill_new(st: &mut BorgState, i: usize) {
     let mut kill = st.kills.kills[i];
 
     let m = engine::cave_monster(i32::from(kill.m_idx));
-    let r_idx = usize::from(kill.r_idx);
+    let r_idx = kill.r_idx;
 
     // Extract the monster speed
     kill.speed = m.mspeed;
@@ -77,8 +77,8 @@ pub(super) fn borg_update_kill_old(st: &mut BorgState, i: usize) {
     // is not caught so he thinks they are still running
     // around (patch 0122: index the death by the race,
     // not by the kill record)
-    if rf_has(kill.r_idx, RF_UNIQUE) && engine::race_max_num(usize::from(kill.r_idx)) == 0 {
-        st.kills.race_death[kill.r_idx as usize] = 1;
+    if rf_has(kill.r_idx, RF_UNIQUE) && engine::race_max_num(kill.r_idx.ix()) == 0 {
+        st.kills.race_death[kill.r_idx.ix()] = 1;
     }
 
     update_kill_tail(st, i);
@@ -90,7 +90,7 @@ pub fn borg_delete_kill(st: &mut BorgState, i: i32) {
     let kill = st.kills.kills[i];
 
     // Paranoia -- Already wiped
-    if kill.r_idx == 0 {
+    if kill.r_idx == crate::borg_types::RaceIdx(0) {
         return;
     }
 
@@ -134,7 +134,7 @@ pub fn borg_sleep_kill(st: &mut BorgState, i: i32) {
     let kill = st.kills.kills[i];
 
     // Paranoia -- Already wiped
-    if kill.r_idx == 0 {
+    if kill.r_idx == crate::borg_types::RaceIdx(0) {
         return;
     }
 
@@ -249,7 +249,7 @@ pub fn borg_follow_kill(st: &mut BorgState, i: i32, rng: &mut dyn crate::rng::Dr
     let kill = st.kills.kills[iu];
 
     // Paranoia
-    if kill.r_idx == 0 {
+    if kill.r_idx == crate::borg_types::RaceIdx(0) {
         return;
     }
 
@@ -407,14 +407,14 @@ pub fn borg_follow_kill(st: &mut BorgState, i: i32, rng: &mut dyn crate::rng::Dr
 
 /// Obtain a new "kill" index (`borg_new_kill`); -1 when the game has no
 /// monster at the grid.
-pub(super) fn borg_new_kill(st: &mut BorgState, r_idx: u32, y: i32, x: i32, rng: &mut dyn crate::rng::Draw) -> i32 {
+pub(super) fn borg_new_kill(st: &mut BorgState, r_idx: crate::borg_types::RaceIdx, y: i32, x: i32, rng: &mut dyn crate::rng::Draw) -> i32 {
     let mut n: i32 = -1;
 
     // Look for a "dead" monster
     let mut i = 1;
     while n < 0 && i < i32::from(st.kills.nxt) {
         // Skip real entries
-        if st.kills.kills[i as usize].r_idx == 0 {
+        if st.kills.kills[i as usize].r_idx == crate::borg_types::RaceIdx(0) {
             n = i;
         }
         i += 1;
@@ -455,7 +455,7 @@ pub(super) fn borg_new_kill(st: &mut BorgState, r_idx: u32, y: i32, x: i32, rng:
         let kill = &mut st.kills.kills[nu];
 
         // Save the race
-        kill.r_idx = r_idx as u16;
+        kill.r_idx = r_idx;
 
         // Location
         kill.pos.x = x;
@@ -474,7 +474,7 @@ pub(super) fn borg_new_kill(st: &mut BorgState, r_idx: u32, y: i32, x: i32, rng:
     st.kills.kills[nu].when = st.borg.time.now;
 
     // Mark the Morgoth time stamp if needed
-    if u32::from(st.kills.kills[nu].r_idx) == st.borg.id.morgoth {
+    if u32::from(st.kills.kills[nu].r_idx.0) == st.borg.id.morgoth {
         st.borg.time.morgoth = st.borg.time.now;
     }
 
@@ -556,7 +556,7 @@ pub(super) fn borg_new_kill(st: &mut BorgState, r_idx: u32, y: i32, x: i32, rng:
     }
 
     // Count up out list of Nasties
-    let d_char = crate::knowledge::race(usize::from(kill.r_idx)).d_char;
+    let d_char = crate::knowledge::race(kill.r_idx).d_char;
     for k in 0..usize::from(st.kills.nasties_num) {
         // Count them up
         if d_char == i32::from(st.kills.nasties[k]) {

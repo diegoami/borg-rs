@@ -395,7 +395,7 @@ mod engine_free_tests {
     #[test]
     fn grip_beside_the_borg_is_attacked() {
         let mut st = crate::test_state::warrior_in_a_room();
-        crate::test_state::add_monster(&mut st, crate::test_tables::GRIP, 51, 30, 25, true);
+        crate::test_state::add_monster(&mut st, crate::borg_types::RaceIdx(crate::test_tables::GRIP), 51, 30, 25, true);
         // Grip's danger (8) is far below the Borg's avoidance (its 100
         // hit points): it hits Grip, to the east.
         let (name, cmds) = test_acting(&mut st, 1);
@@ -405,7 +405,7 @@ mod engine_free_tests {
     #[test]
     fn the_borg_backs_away_from_a_floating_eye() {
         let mut st = crate::test_state::warrior_in_a_room();
-        crate::test_state::add_monster(&mut st, crate::test_tables::FLOATING_EYE, 51, 30, 11, true);
+        crate::test_state::add_monster(&mut st, crate::borg_types::RaceIdx(crate::test_tables::FLOATING_EYE), 51, 30, 11, true);
         // Its paralysing gaze (danger 200) is above the avoidance: caution,
         // before the attack, backs away out of its reach.
         let (name, cmds) = test_acting(&mut st, 1);
@@ -415,7 +415,7 @@ mod engine_free_tests {
     #[test]
     fn a_sleeping_cave_spider_two_grids_away() {
         let mut st = crate::test_state::warrior_in_a_room();
-        crate::test_state::add_monster(&mut st, crate::test_tables::CAVE_SPIDER, 52, 30, 7, false);
+        crate::test_state::add_monster(&mut st, crate::borg_types::RaceIdx(crate::test_tables::CAVE_SPIDER), 52, 30, 7, false);
         // Out of reach of a blow, and asleep: the Borg leaves it be and
         // searches the room's walls, as in the empty room.
         let (name, cmds) = test_acting(&mut st, 1);

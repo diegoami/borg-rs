@@ -462,11 +462,11 @@ pub(super) fn spread_monster_fear(st: &mut BorgState) {
         let mut monster_in_vault = false;
 
         // Skip dead monsters
-        if kill.r_idx == 0 {
+        if kill.r_idx == crate::borg_types::RaceIdx(0) {
             continue;
         }
 
-        let r_idx = usize::from(kill.r_idx);
+        let r_idx = kill.r_idx;
         if crate::knowledge::race_flag_has(r_idx, RF_MULTIPLY) {
             st.borg.mon.breeders = st.borg.mon.breeders.wrapping_add(1);
         }

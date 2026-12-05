@@ -488,7 +488,7 @@ fn delete_kills_near(st: &mut BorgState, within: bool, near: i32) {
         let kill = st.kills.kills[i as usize];
 
         // Skip dead monsters
-        if kill.r_idx != 0 {
+        if kill.r_idx != crate::borg_types::RaceIdx(0) {
             // Now do distance considerations
             let x9 = kill.pos.x;
             let y9 = kill.pos.y;

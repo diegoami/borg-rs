@@ -168,7 +168,7 @@ pub fn is_learning_candidate_kind(item_val: &crate::borg_item_val::ItemValState,
 /// records the real kind index; the engine changes `kind->aware` after the
 /// purchase, which makes the next copy ineligible.
 pub fn is_learning_candidate(game: &crate::game_view::LiveGame, item_val: &crate::borg_item_val::ItemValState, item: &borg_item) -> bool {
-    is_learning_candidate_kind(&item_val, item, game.kind_aware(item.kind as usize))
+    is_learning_candidate_kind(&item_val, item, game.kind_aware(crate::borg_types::KindIdx(item.kind as u16)))
 }
 
 /// An item counted toward, and therefore retained for, the #410 reserve.

@@ -686,13 +686,13 @@ pub fn borg_check_rest(st: &BorgState, y: i32, x: i32) -> bool {
     let mut i = 1;
     while i < i32::from(st.kills.nxt) {
         let kill = st.kills.kills[i as usize];
-        let r_idx = usize::from(kill.r_idx);
+        let r_idx = kill.r_idx;
 
         let x9 = kill.pos.x;
         let y9 = kill.pos.y;
 
         /* Skip dead monsters */
-        if kill.r_idx == 0 {
+        if kill.r_idx == crate::borg_types::RaceIdx(0) {
             i += 1;
             continue;
         }

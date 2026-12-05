@@ -202,7 +202,7 @@ pub(super) fn borg_cmd_grid_monsters(st: &mut BorgState) {
         let kill = &st.kills.kills[i as usize];
 
         // Still alive
-        if kill.r_idx != 0 {
+        if kill.r_idx != crate::borg_types::RaceIdx(0) {
             // Display
             engine::print_rel(b'*', COLOUR_RED, kill.pos.y, kill.pos.x);
 
@@ -229,7 +229,7 @@ pub(super) fn borg_cmd_grid_objects(st: &mut BorgState) {
         let take = &st.takes.takes[i as usize];
 
         // Still alive
-        if take.kidx != 0 {
+        if take.kidx != crate::borg_types::KindIdx(0) {
             // Display
             engine::print_rel(b'*', COLOUR_RED, i32::from(take.y), i32::from(take.x));
 

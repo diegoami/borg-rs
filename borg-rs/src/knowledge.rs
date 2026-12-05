@@ -17,7 +17,7 @@
 //! boundary (`engine.rs`) unchanged, so that decision code that uses them
 //! does not depend on the engine and runs in tests without it.
 
-use crate::borg_types::Dir;
+use crate::borg_types::{Dir, KindIdx, RaceIdx};
 use std::cell::Cell;
 use std::ffi::{CStr, CString};
 
@@ -294,7 +294,7 @@ pub fn player_race(ridx: u32) -> &'static PlayerRace {
 /// `ignore`, `tried` and `everseen`, which change while the game runs.
 #[derive(Clone, Debug, Default)]
 pub struct Kind {
-    pub kidx: u32,
+    pub kidx: KindIdx,
     pub tval: i32,
     pub sval: i32,
     pub dd: i32,
@@ -331,7 +331,7 @@ pub struct Kind {
 /// `max_num`, which change while the game runs.
 #[derive(Clone, Debug, Default)]
 pub struct Race {
-    pub ridx: u32,
+    pub ridx: RaceIdx,
     /// `name` (`None` for NULL)
     pub name: Option<CString>,
     /// `plural` (`None` for NULL)
@@ -465,34 +465,34 @@ pub fn r_max() -> usize {
 }
 
 /// `r_info[r_idx]` (panics for `r_idx >= r_max`).
-pub fn race(r_idx: usize) -> &'static Race {
+pub fn race(r_idx: RaceIdx) -> &'static Race {
     let races = &know().races;
-    assert!(r_idx < races.len(), "monster race {r_idx} out of range");
-    &races[r_idx]
+    assert!(r_idx.ix() < races.len(), "monster race {r_idx} out of range");
+    &races[r_idx.ix()]
 }
 
 /// `r_info[r_idx].name` (bytes up to the NUL).
-pub fn race_name(r_idx: usize) -> &'static [u8] {
+pub fn race_name(r_idx: RaceIdx) -> &'static [u8] {
     race_name_cstr(r_idx).to_bytes()
 }
 
 /// `r_info[r_idx].name` as a C string.
-pub fn race_name_cstr(r_idx: usize) -> &'static CStr {
+pub fn race_name_cstr(r_idx: RaceIdx) -> &'static CStr {
     race(r_idx).name.as_deref().unwrap_or_else(|| panic!("race {r_idx} has no name"))
 }
 
 /// `r_info[r_idx].plural` (bytes up to the NUL), `None` for NULL.
-pub fn race_plural(r_idx: usize) -> Option<&'static [u8]> {
+pub fn race_plural(r_idx: RaceIdx) -> Option<&'static [u8]> {
     race(r_idx).plural.as_deref()
 }
 
 /// `r_info[r_idx].base->name` (bytes up to the NUL).
-pub fn race_base_name(r_idx: usize) -> &'static [u8] {
+pub fn race_base_name(r_idx: RaceIdx) -> &'static [u8] {
     race(r_idx).base_name.as_deref().unwrap_or_else(|| panic!("race {r_idx} has no base or base name"))
 }
 
 /// `rf_has(r_info[r_idx].flags, flag)`.
-pub fn race_flag_has(r_idx: usize, flag: u32) -> bool {
+pub fn race_flag_has(r_idx: RaceIdx, flag: u32) -> bool {
     // The flag is checked against the RF_SIZE-byte array by `flag_has`
     // (as the `int` C gets: a value past `i32::MAX` is negative and
     // panics).
@@ -501,7 +501,7 @@ pub fn race_flag_has(r_idx: usize, flag: u32) -> bool {
 
 /// `r_info[r_idx].blow[k]` for `k < z_info->mon_blows_max`, or `None` when
 /// the blow has no method (the end of the race's blows).
-pub fn race_blow(r_idx: usize, k: usize) -> Option<Blow> {
+pub fn race_blow(r_idx: RaceIdx, k: usize) -> Option<Blow> {
     assert!(k < usize::from(z_info().mon_blows_max));
     let b = &blows(r_idx)[k];
     if !b.has_method {
@@ -516,7 +516,7 @@ pub fn race_blow(r_idx: usize, k: usize) -> Option<Blow> {
 /// has no effect (`effect == NULL`), for `k < z_info->mon_blows_max`. Unlike
 /// `race_blow` this does not look at the method (borg-fight-attack.c tests
 /// only the effect).
-pub fn race_blow_effect_name(r_idx: usize, k: usize) -> Option<&'static [u8]> {
+pub fn race_blow_effect_name(r_idx: RaceIdx, k: usize) -> Option<&'static [u8]> {
     assert!(k < usize::from(z_info().mon_blows_max));
     let b = &blows(r_idx)[k];
     if !b.has_effect {
@@ -527,7 +527,7 @@ pub fn race_blow_effect_name(r_idx: usize, k: usize) -> Option<&'static [u8]> {
 }
 
 /// The blow array of a race (panics for a NULL array).
-fn blows(r_idx: usize) -> &'static [RaceBlow] {
+fn blows(r_idx: RaceIdx) -> &'static [RaceBlow] {
     race(r_idx).blows.as_deref().unwrap_or_else(|| panic!("race {r_idx} has no blow array"))
 }
 
@@ -537,51 +537,51 @@ pub fn k_max() -> usize {
 }
 
 /// `k_info[kidx]` (panics for `kidx >= k_max`).
-pub fn kind(kidx: usize) -> &'static Kind {
+pub fn kind(kidx: KindIdx) -> &'static Kind {
     let kinds = &know().kinds;
-    assert!(kidx < kinds.len(), "object kind {kidx} out of range");
-    &kinds[kidx]
+    assert!(kidx.ix() < kinds.len(), "object kind {kidx} out of range");
+    &kinds[kidx.ix()]
 }
 
 /// `k_info[kidx].name` (bytes up to the NUL).
-pub fn kind_name(kidx: usize) -> &'static [u8] {
+pub fn kind_name(kidx: KindIdx) -> &'static [u8] {
     kind(kidx).name.as_deref().unwrap_or_else(|| panic!("kind {kidx} has no name")).to_bytes()
 }
 
 /// `k_info[kidx].name` as `%s` prints it (NULL prints as "").
-pub fn kind_name_or_empty(kidx: usize) -> &'static [u8] {
+pub fn kind_name_or_empty(kidx: KindIdx) -> &'static [u8] {
     kind(kidx).name.as_deref().map_or(b"", CStr::to_bytes)
 }
 
 /// `k_info[kind].base->max_stack`: how many objects of this kind fit in
 /// one stack (panics for a kind without a base, where C would read
 /// through NULL).
-pub fn kind_max_stack(kidx: usize) -> i32 {
+pub fn kind_max_stack(kidx: KindIdx) -> i32 {
     kind(kidx).base_max_stack.unwrap_or_else(|| panic!("k_info[{kidx}] has no base"))
 }
 
 /// `k_info[kidx].base->name`, `None` for a NULL base.
-pub fn kind_base_name(kidx: usize) -> Option<&'static [u8]> {
+pub fn kind_base_name(kidx: KindIdx) -> Option<&'static [u8]> {
     kind(kidx).base_name.as_deref()
 }
 
 /// `tval_is_book_k(&k_info[kidx])`.
-pub fn tval_is_book_k(kidx: usize) -> bool {
+pub fn tval_is_book_k(kidx: KindIdx) -> bool {
     kind(kidx).is_book
 }
 
 /// The effects of `k_info[kind]` as `(index, subtype)`, in list order.
-pub fn kind_effects(kidx: usize) -> Vec<(u16, i32)> {
+pub fn kind_effects(kidx: KindIdx) -> Vec<(u16, i32)> {
     kind(kidx).effects.clone()
 }
 
 /// `randcalc(k_info[kind].charge, 0, AVERAGE)`.
-pub fn kind_charge_average(kidx: usize) -> i32 {
+pub fn kind_charge_average(kidx: KindIdx) -> i32 {
     kind(kidx).charge_average
 }
 
 /// Loaded rod cooldown (`randcalc(k_info[kind].time, 0, AVERAGE)`).
-pub fn kind_recharge_average(kidx: usize) -> i32 {
+pub fn kind_recharge_average(kidx: KindIdx) -> i32 {
     kind(kidx).recharge_average
 }
 

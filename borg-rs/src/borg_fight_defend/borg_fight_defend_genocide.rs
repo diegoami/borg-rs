@@ -23,7 +23,7 @@ pub(super) fn borg_defend_aux_mass_genocide(st: &mut BorgState, p1: i32) -> i32 
             let r_idx = st.kills.kills[i as usize].r_idx;
 
             /* dead monsters */
-            if r_idx == 0 {
+            if r_idx == crate::borg_types::RaceIdx(0) {
                 continue;
             }
 
@@ -80,7 +80,7 @@ pub(super) fn borg_defend_aux_mass_genocide_score(st: &BorgState, p1: i32) -> Op
         let kill = st.kills.kills[i as usize];
 
         /* Skip dead monsters */
-        if kill.r_idx == 0 {
+        if kill.r_idx == crate::borg_types::RaceIdx(0) {
             continue;
         }
 
@@ -196,7 +196,7 @@ pub(super) fn borg_defend_aux_genocide(st: &mut BorgState, p1: i32) -> i32 {
         /* Remove this race from the borg_kill */
         for i in 1..i32::from(st.kills.nxt) {
             /* Monster (dead ones too: they read r_info[0]) */
-            let r_idx = usize::from(st.kills.kills[i as usize].r_idx);
+            let r_idx = st.kills.kills[i as usize].r_idx;
 
             /* Our char of the monster */
             if crate::knowledge::race(r_idx).d_char != i32::from(tmp_genocide_target) {
@@ -304,7 +304,7 @@ pub(super) fn borg_defend_aux_genocide_score(st: &BorgState, mut p1: i32, notes:
         let kill = st.kills.kills[i as usize];
 
         /* Skip dead monsters */
-        if kill.r_idx == 0 {
+        if kill.r_idx == crate::borg_types::RaceIdx(0) {
             continue;
         }
 
@@ -327,7 +327,7 @@ pub(super) fn borg_defend_aux_genocide_score(st: &BorgState, mut p1: i32, notes:
 
         /* Our char of the monster.  This is used because genocide uses a */
         /* single char designation for selecting the kill */
-        let kill_char = crate::knowledge::race(usize::from(kill.r_idx)).d_char as u8 as usize;
+        let kill_char = crate::knowledge::race(kill.r_idx).d_char as u8 as usize;
 
         /* total danger to me */
         total_danger_to_me += p;
@@ -516,7 +516,7 @@ pub(super) fn borg_defend_aux_genocide_nasties(st: &mut BorgState, p1: i32) -> i
         /* Remove this race from the borg_kill */
         for i in 1..i32::from(st.kills.nxt) {
             /* Monster (dead ones too: they read r_info[0]) */
-            let r_idx = usize::from(st.kills.kills[i as usize].r_idx);
+            let r_idx = st.kills.kills[i as usize].r_idx;
 
             /* Our char of the monster */
             if crate::knowledge::race(r_idx).d_char != i32::from(st.kills.nasties[b]) {
@@ -589,7 +589,7 @@ pub(super) fn banish_note(st: &BorgState, kill_idx: i32, full_damage: bool, what
     let ag_kill = i32::from(grid(&st.cave, kill.pos.x, kill.pos.y).kill);
     let d = danger_one_here(st, ag_kill, full_damage);
     let mut m = format!("# Banishing Evil: ({},{}): ", kill.pos.y, kill.pos.x).into_bytes();
-    m.extend_from_slice(borg_race_name(i32::from(kill.r_idx)).to_bytes());
+    m.extend_from_slice(borg_race_name(kill.r_idx).to_bytes());
     m.extend_from_slice(format!(", danger {}. {}", d, what).as_bytes());
     borg_note_bytes(&st.log, &m);
 }
@@ -609,7 +609,7 @@ pub(super) fn borg_defend_aux_banishment(st: &mut BorgState, p1: i32) -> i32 {
         let kill = st.kills.kills[i as usize];
 
         /* Skip dead monsters */
-        if kill.r_idx == 0 {
+        if kill.r_idx == crate::borg_types::RaceIdx(0) {
             continue;
         }
 
@@ -702,7 +702,7 @@ pub(super) fn borg_defend_aux_banishment_score(st: &BorgState, mut p1: i32) -> O
         let kill = st.kills.kills[i as usize];
 
         /* Skip dead monsters */
-        if kill.r_idx == 0 {
+        if kill.r_idx == crate::borg_types::RaceIdx(0) {
             continue;
         }
 
@@ -728,7 +728,7 @@ pub(super) fn borg_defend_aux_banishment_score(st: &BorgState, mut p1: i32) -> O
         let kill = st.kills.kills[i as usize];
 
         /* Skip dead monsters */
-        if kill.r_idx == 0 {
+        if kill.r_idx == crate::borg_types::RaceIdx(0) {
             continue;
         }
 

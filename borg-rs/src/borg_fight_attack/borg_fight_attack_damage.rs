@@ -73,7 +73,7 @@ pub(super) fn borg_launch_damage_one(st: &BorgState, sc: &mut FightScratch, i: i
     }
 
     /* Monster race */
-    let r_ptr = crate::knowledge::race(usize::from(r));
+    let r_ptr = crate::knowledge::race(r);
 
     /* How far away is the target? */
     let cur_dis = crate::knowledge::distance(st.borg.c, kill.pos);
@@ -89,7 +89,7 @@ pub(super) fn borg_launch_damage_one(st: &BorgState, sc: &mut FightScratch, i: i
     /* Very quickly look for gold eating monsters */
     for k in 0..4 {
         /* gold eater */
-        if let Some(blow) = blow_effect_name(usize::from(r), k) {
+        if let Some(blow) = blow_effect_name(r, k) {
             if borg_mon_blow_effect(blow) == MONBLOW_EAT_GOLD as i32 {
                 gold_eater = true;
             }
@@ -269,13 +269,13 @@ pub(super) fn borg_launch_damage_one(st: &BorgState, sc: &mut FightScratch, i: i
         }
 
         /* New mage spell */
-        BORG_ATTACK_GRAVITY => breath_third(&mut dam, r, RSF_BR_GRAV),
+        BORG_ATTACK_GRAVITY => breath_third(&mut dam, r.0, RSF_BR_GRAV),
         /* New mage spell */
-        BORG_ATTACK_SHARD => breath_third(&mut dam, r, RSF_BR_SHAR),
+        BORG_ATTACK_SHARD => breath_third(&mut dam, r.0, RSF_BR_SHAR),
         /* New mage spell */
-        BORG_ATTACK_SOUND => breath_third(&mut dam, r, RSF_BR_SOUN),
+        BORG_ATTACK_SOUND => breath_third(&mut dam, r.0, RSF_BR_SOUN),
         /* Weird attacks */
-        BORG_ATTACK_PLASMA => breath_third(&mut dam, r, RSF_BR_PLAS),
+        BORG_ATTACK_PLASMA => breath_third(&mut dam, r.0, RSF_BR_PLAS),
 
         BORG_ATTACK_CONFU => {
             if rf(r, RF_NO_CONF) {
@@ -283,16 +283,16 @@ pub(super) fn borg_launch_damage_one(st: &BorgState, sc: &mut FightScratch, i: i
             }
         }
 
-        BORG_ATTACK_DISEN => breath_third(&mut dam, r, RSF_BR_DISE),
-        BORG_ATTACK_NEXUS => breath_third(&mut dam, r, RSF_BR_NEXU),
-        BORG_ATTACK_FORCE => breath_third(&mut dam, r, RSF_BR_WALL),
-        BORG_ATTACK_INERTIA => breath_third(&mut dam, r, RSF_BR_INER),
-        BORG_ATTACK_TIME => breath_third(&mut dam, r, RSF_BR_TIME),
-        BORG_ATTACK_LIGHT => breath_third(&mut dam, r, RSF_BR_LIGHT),
-        BORG_ATTACK_DARK => breath_third(&mut dam, r, RSF_BR_DARK),
+        BORG_ATTACK_DISEN => breath_third(&mut dam, r.0, RSF_BR_DISE),
+        BORG_ATTACK_NEXUS => breath_third(&mut dam, r.0, RSF_BR_NEXU),
+        BORG_ATTACK_FORCE => breath_third(&mut dam, r.0, RSF_BR_WALL),
+        BORG_ATTACK_INERTIA => breath_third(&mut dam, r.0, RSF_BR_INER),
+        BORG_ATTACK_TIME => breath_third(&mut dam, r.0, RSF_BR_TIME),
+        BORG_ATTACK_LIGHT => breath_third(&mut dam, r.0, RSF_BR_LIGHT),
+        BORG_ATTACK_DARK => breath_third(&mut dam, r.0, RSF_BR_DARK),
 
         BORG_ATTACK_WATER => {
-            breath_third(&mut dam, r, RSF_BA_WATE);
+            breath_third(&mut dam, r.0, RSF_BA_WATE);
             dam /= 2;
         }
 
@@ -656,7 +656,7 @@ pub(super) fn borg_launch_damage_one(st: &BorgState, sc: &mut FightScratch, i: i
 
 /// `if (rsf_has(r_ptr->spell_flags, flag)) { dam *= 3; dam /= 9; }`
 pub(super) fn breath_third(dam: &mut i32, r: u16, flag: u32) {
-    if rsf(r, flag) {
+    if rsf(crate::borg_types::RaceIdx(r), flag) {
         *dam *= 3;
         *dam /= 9;
     }
@@ -664,7 +664,7 @@ pub(super) fn breath_third(dam: &mut i32, r: u16, flag: u32) {
 
 /// `r_ptr->blow[k].effect ? r_ptr->blow[k].effect->name : NULL` for the
 /// gold-eater scan (blows past the race's last one have no effect).
-pub(super) fn blow_effect_name(r_idx: usize, k: usize) -> Option<&'static [u8]> {
+pub(super) fn blow_effect_name(r_idx: crate::borg_types::RaceIdx, k: usize) -> Option<&'static [u8]> {
     crate::knowledge::race_blow_effect_name(r_idx, k)
 }
 

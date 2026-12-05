@@ -467,12 +467,12 @@ pub fn borg_update(st: &mut BorgState, rng: &mut dyn crate::rng::Draw) {
         i += 1;
 
         // Skip dead monsters
-        if kill.r_idx == 0 {
+        if kill.r_idx == crate::borg_types::RaceIdx(0) {
             continue;
         }
 
         // Ignore monsters who can pass through walls
-        if crate::knowledge::race_flag_has(usize::from(kill.r_idx), RF_PASS_WALL) {
+        if crate::knowledge::race_flag_has(kill.r_idx, RF_PASS_WALL) {
             continue;
         }
 
@@ -592,7 +592,7 @@ pub fn borg_update(st: &mut BorgState, rng: &mut dyn crate::rng::Draw) {
         let kill = st.kills.kills[idx(i)];
 
         // Skip dead, seen, assigned monsters; blind or hallucinating
-        if kill.r_idx != 0
+        if kill.r_idx != crate::borg_types::RaceIdx(0)
             && kill.when != st.borg.time.now
             && !kill.seen
             && st.borg.tr(BI_ISBLIND) == 0
@@ -615,7 +615,7 @@ pub fn borg_update(st: &mut BorgState, rng: &mut dyn crate::rng::Draw) {
         let take = st.takes.takes[idx(i)];
 
         // Skip dead and seen objects; blind or hallucinating
-        if take.kidx != 0
+        if take.kidx != crate::borg_types::KindIdx(0)
             && borg_timer(&st.borg, take.when) > 2
             && st.borg.tr(BI_ISBLIND) == 0
             && st.borg.tr(BI_ISIMAGE) == 0
@@ -681,7 +681,7 @@ fn expire_kills(st: &mut BorgState) {
         let k = idx(i);
 
         // Skip dead monsters
-        if st.kills.kills[k].r_idx != 0 {
+        if st.kills.kills[k].r_idx != crate::borg_types::RaceIdx(0) {
             // Clear flags
             st.kills.kills[k].seen = false;
             st.kills.kills[k].used = false;
@@ -692,7 +692,7 @@ fn expire_kills(st: &mut BorgState) {
                 && !(st.borg.tr(BI_ISIMAGE) != 0 && st.borg.tr(BI_ISAFRAID) != 0);
             if !recent {
                 let mut note = b"# Expiring a monster '".to_vec();
-                note.extend_from_slice(pct_s(borg_race_name(i32::from(kill.r_idx)).to_bytes()));
+                note.extend_from_slice(pct_s(borg_race_name(kill.r_idx).to_bytes()));
                 note.extend_from_slice(
                     format!("' ({}) at ({},{})", kill.r_idx, kill.pos.y, kill.pos.x).as_bytes(),
                 );
@@ -715,7 +715,7 @@ fn expire_takes(st: &mut BorgState) {
         let k = idx(i);
 
         // Skip dead objects
-        if st.takes.takes[k].kidx != 0 {
+        if st.takes.takes[k].kidx != crate::borg_types::KindIdx(0) {
             // Clear flags
             st.takes.takes[k].seen = false;
 
@@ -729,11 +729,11 @@ fn expire_takes(st: &mut BorgState) {
                 // Hallucinating
                 borg_delete_take(st, i);
             } else if borg_timer(&st.borg, take.when) >= 2000 {
-                let kidx = take.kidx as usize;
+                let kidx = take.kidx.ix();
                 let mut note = b"# Expiring an object '".to_vec();
-                note.extend_from_slice(pct_s(crate::knowledge::kind_name_or_empty(kidx)));
+                note.extend_from_slice(pct_s(crate::knowledge::kind_name_or_empty(crate::borg_types::KindIdx(kidx as u16))));
                 note.extend_from_slice(
-                    format!("' ({}) at ({},{})", crate::knowledge::kind(kidx).kidx, ty, tx).as_bytes(),
+                    format!("' ({}) at ({},{})", crate::knowledge::kind(crate::borg_types::KindIdx(kidx as u16)).kidx, ty, tx).as_bytes(),
                 );
                 borg_note_bytes(&st.log, &note);
 
