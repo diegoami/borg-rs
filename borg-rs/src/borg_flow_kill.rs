@@ -139,7 +139,7 @@ pub struct BorgKill {
     /// When last seen
     pub when: BorgTime,
     /// Game's index
-    pub m_idx: i16,
+    pub m_idx: crate::borg_types::MonIdx,
 }
 
 impl BorgKill {
@@ -168,7 +168,7 @@ impl BorgKill {
         level: 0,
         spell_flags: [0; 85],
         when: 0,
-        m_idx: 0,
+        m_idx: crate::borg_types::MonIdx(0),
     };
 }
 
@@ -710,7 +710,7 @@ mod tests {
     #[test]
     fn tracked_health_matches_reference() {
         let mut monster = crate::game_view::MonsterView {
-            midx: 1,
+            midx: crate::borg_types::MonIdx(1),
             grid: loc { x: 0, y: 0 },
             hp: 0,
             maxhp: 0,

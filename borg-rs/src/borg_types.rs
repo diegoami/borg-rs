@@ -94,3 +94,20 @@ impl core::fmt::Display for KindIdx {
         self.0.fmt(f)
     }
 }
+
+/// A monster by the game's index (`mon->midx`, `cave_monster(cave, midx)`).
+/// 0 is no monster, as in the game's list.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct MonIdx(pub i32);
+
+/// A kill record by its index in the Borg's kill list (`borg_kills[i]`).
+/// 0 is the list's unused first record.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct KillIdx(pub u16);
+
+impl KillIdx {
+    /// The index into the kill list.
+    pub fn ix(self) -> usize {
+        usize::from(self.0)
+    }
+}
