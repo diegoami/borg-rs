@@ -490,7 +490,7 @@ pub fn borg_caution(st: &mut BorgState, rng: &mut dyn crate::rng::Draw) -> bool 
     // Take stairs up
     if st.borg.stair_less && !st.game.opt(OPT_birth_force_descend) {
         // Usable stairs
-        if u32::from(st.cave.grid(st.borg.c.x, st.borg.c.y).feat) == FEAT_LESS || on_upstair {
+        if u32::from(st.cave.grid(st.borg.c).feat) == FEAT_LESS || on_upstair {
             // Log it
             borg_note(&st.log, "# Leaving via up stairs.");
 
@@ -505,7 +505,7 @@ pub fn borg_caution(st: &mut BorgState, rng: &mut dyn crate::rng::Draw) -> bool 
     // Take stairs down
     if st.borg.stair_more && st.borg.goal.recalling == 0 {
         // Usable stairs
-        if u32::from(st.cave.grid(st.borg.c.x, st.borg.c.y).feat) == FEAT_MORE || on_dnstair {
+        if u32::from(st.cave.grid(st.borg.c).feat) == FEAT_MORE || on_dnstair {
             if borg_prep_leave_level_spells(st) {
                 return true;
             }
@@ -770,7 +770,7 @@ fn choose_stairs(st: &mut BorgState, pos_danger: i32) {
         }
         if pos_danger > i32::from(st.borg.avoidance)
             && st.borg.tr(BI_CLEVEL) <= 49
-            && u32::from(st.cave.grid(st.borg.c.x, st.borg.c.y).feat) == FEAT_LESS
+            && u32::from(st.cave.grid(st.borg.c).feat) == FEAT_LESS
         {
             borg_note(&st.log, "# Leaving level,  Some danger but I'm on a stair.");
         }

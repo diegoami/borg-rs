@@ -102,7 +102,7 @@ fn enqueue_stairs(st: &mut BorgState, map: &mut crate::borg_flow::FlowMap, which
         let (y, x) = track(st, which).at(i as usize);
 
         /* Not if a monster is parked on the stair */
-        if st.cave.grid(x, y).kill != 0 {
+        if st.cave.grid(loc { x: x, y: y }).kill != 0 {
             i += 1;
             continue;
         }

@@ -587,7 +587,7 @@ pub(super) fn borg_defend_aux_genocide_nasties_score(st: &BorgState, p1: i32) ->
 /// where `ag` is the grid the kill is on (C bug: not always kill `i`).
 pub(super) fn banish_note(st: &BorgState, kill_idx: crate::borg_types::KillIdx, full_damage: bool, what: &str) {
     let kill = st.kills.kills[kill_idx.ix()];
-    let ag_kill = i32::from(grid(&st.cave, kill.pos.x, kill.pos.y).kill);
+    let ag_kill = i32::from(grid(&st.cave, kill.pos).kill);
     let d = danger_one_here(st, ag_kill, full_damage);
     let mut m = format!("# Banishing Evil: ({},{}): ", kill.pos.y, kill.pos.x).into_bytes();
     m.extend_from_slice(borg_race_name(kill.r_idx).to_bytes());

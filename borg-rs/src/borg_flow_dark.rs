@@ -99,7 +99,7 @@ fn borg_timer(borg: &crate::borg::Borg, t: BorgTime) -> BorgTime {
 fn borg_flow_dark_interesting(st: &BorgState, at: loc) -> bool {
     let (y, x) = (at.y, at.x);
     /* Get the borg_grid */
-    let mut ag = *st.cave.grid(x, y);
+    let mut ag = *st.cave.grid(loc { x: x, y: y });
     let feat = u32::from(ag.feat);
 
     /* Explore unknown grids */
@@ -161,7 +161,7 @@ fn borg_flow_dark_interesting(st: &BorgState, at: loc) -> bool {
             for ox in -1..=1 {
                 for oy in -1..=1 {
                     /* at least one perm wall next to this, dig it out */
-                    if u32::from(st.cave.grid(ox + x, oy + y).feat) == FEAT_PERM {
+                    if u32::from(st.cave.grid(loc { x: ox + x, y: oy + y }).feat) == FEAT_PERM {
                         return true;
                     }
                 }
@@ -169,7 +169,7 @@ fn borg_flow_dark_interesting(st: &BorgState, at: loc) -> bool {
         }
 
         /* not adjacent to a GCV,  Restore Grid */
-        ag = *st.cave.grid(x, y);
+        ag = *st.cave.grid(loc { x: x, y: y });
     }
     let feat = u32::from(ag.feat);
 
@@ -219,7 +219,7 @@ fn borg_flow_dark_reachable(cave: &crate::borg_cave::CaveState, at: loc) -> bool
         let x2 = x + i32::from(crate::knowledge::ddx_ddd(j));
 
         /* Get the grid */
-        let ag = cave.grid(x2, y2);
+        let ag = cave.grid(loc { x: x2, y: y2 });
 
         /* Skip unknown grids (important) */
         if u32::from(ag.feat) == FEAT_NONE {
@@ -312,7 +312,8 @@ fn analyze_once(st: &mut BorgState, at: loc) -> bool {
 /// This function is used by "borg_flow_dark_1()" to provide an
 /// optimized "flow" during the initial exploration of a level.
 /// It is also used by "borg_flow_dark_2()" in a similar fashion.
-fn borg_flow_direct(st: &mut BorgState, map: &mut crate::borg_flow::FlowMap, mut y: i32, mut x: i32) {
+fn borg_flow_direct(st: &mut BorgState, map: &mut crate::borg_flow::FlowMap, at: loc) {
+    let (mut y, mut x) = (at.y, at.x);
     let mut n: i32 = 0;
 
     /* Avoid icky grids */
@@ -380,7 +381,7 @@ fn borg_flow_direct(st: &mut BorgState, map: &mut crate::borg_flow::FlowMap, mut
         }
 
         /* Access the grid */
-        let ag = *st.cave.grid(x, y);
+        let ag = *st.cave.grid(loc { x: x, y: y });
 
         /* Ignore "wall" grids and lava (unless immune to fire) */
         if !borg_cave_floor_grid(&ag)
@@ -483,7 +484,7 @@ fn direct_temp(st: &mut BorgState, map: &mut crate::borg_flow::FlowMap) {
         let (y, x) = st.flow.temp_at(i as usize);
 
         /* Create a path */
-        borg_flow_direct(st, map, y, x);
+        borg_flow_direct(st, map, loc { y: y, x: x });
         i += 1;
     }
 }
@@ -553,7 +554,7 @@ fn borg_flow_dark_1(st: &mut BorgState, b_stair: i32, rng: &mut dyn crate::rng::
         }
 
         /* don't go too far from the stairs */
-        if borg_flow_misc::borg_flow_far_from_stairs(st, x, y, b_stair) {
+        if borg_flow_misc::borg_flow_far_from_stairs(st, loc { x: x, y: y }, b_stair) {
             continue;
         }
 
@@ -604,7 +605,7 @@ fn borg_flow_dark_2(st: &mut BorgState, b_stair: i32, rng: &mut dyn crate::rng::
         }
 
         /* Acquire grid */
-        let ag = *st.cave.grid(x, y);
+        let ag = *st.cave.grid(loc { x: x, y: y });
 
         /* Require unknown */
         if u32::from(ag.feat) != FEAT_NONE {
@@ -617,7 +618,7 @@ fn borg_flow_dark_2(st: &mut BorgState, b_stair: i32, rng: &mut dyn crate::rng::
         }
 
         /* don't go too far from the stairs */
-        if borg_flow_misc::borg_flow_far_from_stairs(st, x, y, b_stair) {
+        if borg_flow_misc::borg_flow_far_from_stairs(st, loc { x: x, y: y }, b_stair) {
             continue;
         }
 
@@ -672,9 +673,9 @@ fn scan_region(
 
             /* don't go too far from the stairs */
             let far = match test {
-                StairTest::Leash => borg_flow_misc::borg_flow_far_from_stairs(st, x, y, b_stair),
+                StairTest::Leash => borg_flow_misc::borg_flow_far_from_stairs(st, loc { x: x, y: y }, b_stair),
                 StairTest::Dist(leash) => {
-                    borg_flow_misc::borg_flow_far_from_stairs_dist(st, x, y, b_stair, leash)
+                    borg_flow_misc::borg_flow_far_from_stairs_dist(st, loc { x: x, y: y }, b_stair, leash)
                 }
             };
             if far {

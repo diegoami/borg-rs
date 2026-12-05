@@ -83,7 +83,7 @@ pub(super) fn borg_cmd_grid_feature(st: &mut BorgState) {
             let mut a = COLOUR_RED;
 
             // Show only those grids
-            if !grid_feature_shown(m.cursor(), st.cave.grid(x, y)) {
+            if !grid_feature_shown(m.cursor(), st.cave.grid(loc { x: x, y: y })) {
                 continue;
             }
 
@@ -115,7 +115,7 @@ pub(super) fn borg_cmd_grid_target_feature(st: &mut BorgState) {
     let l = engine::target_get();
     let (y, x) = (l.y, l.x);
 
-    let mask = u16::from(st.cave.grid(x, y).feat);
+    let mask = u16::from(st.cave.grid(loc { x: x, y: y }).feat);
 
     // The game's feature under the Borg, not at the target (C bug 41)
     let feat = engine::square_feat(st.borg.c.x, st.borg.c.y);
@@ -137,7 +137,7 @@ pub(super) fn borg_cmd_grid_target_info(st: &mut BorgState) {
     // MARK GLOW DARK OKAY LITE VIEW TEMP XTRA, read before each test
     const NAMES: [&str; 8] = ["MARK", "GLOW", "DARK", "OKAY", "LITE", "VIEW", "TEMP", "XTRA"];
     for (name, bit) in NAMES.iter().zip(GRID_INFO_BITS) {
-        if st.cave.grid(x, y).info & bit != 0 {
+        if st.cave.grid(loc { x: x, y: y }).info & bit != 0 {
             msg(st, format!("Borg Info for grid ({y}, {x}) is {name}"));
         }
     }
@@ -483,7 +483,7 @@ pub(super) fn borg_cmd_grid_line_of_sight(st: &mut BorgState) {
     while y < st.core.w_y + screen_hgt(&st.game) {
         let mut x = st.core.w_x;
         while x < st.core.w_x + screen_wid(&st.game) {
-            if st.game.in_bounds(x, y) && borg_projectable_dark(&st.cave, st.borg.c, loc { y: y, x: x }) {
+            if st.game.in_bounds(loc { x: x, y: y }) && borg_projectable_dark(&st.cave, st.borg.c, loc { y: y, x: x }) {
                 engine::print_rel(b'*', COLOUR_YELLOW, y, x);
             }
             x += 1;

@@ -14,6 +14,7 @@
 //!    and not for profit purposes provided that this copyright and statement
 //!    are included in all such copies.  Other copyrights may also apply.
 
+use crate::headers::z_type_h::loc;
 use crate::cctype::c_isspace;
 use crate::engine;
 use crate::headers::__stddef_wchar_t_h::wchar_t;
@@ -58,7 +59,8 @@ pub struct IoState {
 /// on an empty output buffer or if fewer than `n` (n > 0) characters were
 /// read, else 0. A conversion error yields an empty string and follows the
 /// length check (better-borg-c milestone7 patch 0068).
-pub fn borg_what_text(x: i32, y: i32, n: i32, a: &mut u8, s: &mut [u8]) -> i32 {
+pub fn borg_what_text(at: loc, n: i32, a: &mut u8, s: &mut [u8]) -> i32 {
+    let (x, y) = (at.x, at.y);
     let mut screen_str: [wchar_t; 1024] = [0; 1024];
     let mut d_a: i32 = 0;
     let mut m = n.abs();

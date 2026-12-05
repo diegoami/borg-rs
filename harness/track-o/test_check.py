@@ -315,6 +315,13 @@ class RatchetTests(unittest.TestCase):
         self.assertEqual(self.count("fn f(dy: i32, dx: i32) {}", "grid_pairs"), 0)
         self.assertEqual(self.count("fn f(y1: i32, x2: i32) {}", "grid_pairs"), 0)
         self.assertEqual(self.count("fn f(grid: loc) {}", "grid_pairs"), 0)
+        # either may be `mut`, and the `x, y` order counts too (#466 review)
+        self.assertEqual(self.count("fn f(mut y: i32, mut x: i32) {}", "grid_pairs"), 1)
+        self.assertEqual(self.count("fn f(y: i32, mut x: i32) {}", "grid_pairs"), 1)
+        self.assertEqual(self.count("fn f(x: i32, y: i32) {}", "grid_pairs"), 1)
+        self.assertEqual(self.count("fn f(mut x: i32, y: i32) {}", "grid_pairs"), 1)
+        self.assertEqual(self.count("fn f(dx: i32, dy: i32) {}", "grid_pairs"), 0)
+        self.assertEqual(self.count("fn f(y1: i32, x1: i32, y2: i32, x2: i32) {}", "grid_pairs"), 2)
 
     def test_an_older_baseline_may_lack_a_new_measure(self):
         with TemporaryDirectory() as tmp:

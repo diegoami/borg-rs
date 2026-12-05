@@ -106,7 +106,7 @@ fn danger_here_as(st: &BorgState, me: &Me) -> i32 {
 
 /// `borg_grids[borg.c.y][borg.c.x].feat != FEAT_FLOOR`
 fn off_floor(borg: &crate::borg::Borg, cave: &crate::borg_cave::CaveState) -> bool {
-    u32::from(cave.grid(borg.c.x, borg.c.y).feat) != FEAT_FLOOR
+    u32::from(cave.grid(borg.c).feat) != FEAT_FLOOR
 }
 
 /// `is_swap` reading the Borg's own records from `me` (Track O, O4).
@@ -167,14 +167,14 @@ fn weapon_while_digging(items: &crate::borg_item::ItemState, item: &borg_item) -
 /// and destroy it (`borg_destroy_floor`).
 pub fn borg_destroy_floor(st: &BorgState) -> bool {
     let (x, y) = (st.borg.c.x, st.borg.c.y);
-    let t = st.cave.grid(x, y).take;
+    let t = st.cave.grid(loc { x: x, y: y }).take;
     if t == 0 {
         return false;
     }
 
     /* double check that there is an object here.  This is simulating doing */
     /* "look" so it is okay */
-    if st.game.top_floor_object(x, y).is_none() {
+    if st.game.top_floor_object(loc { x: x, y: y }).is_none() {
         return false;
     }
 

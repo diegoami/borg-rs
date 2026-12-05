@@ -360,7 +360,7 @@ pub(super) fn borg_launch_damage_one(st: &BorgState, sc: &mut FightScratch, i: i
                         let y = kill.pos.y + i32::from(crate::knowledge::ddy_ddd(ii));
 
                         /* Access the grid */
-                        let ag = grid(&st.cave, x, y);
+                        let ag = grid(&st.cave, loc { x: x, y: y });
 
                         /* Skip unknown grids (important) */
                         if u32::from(ag.feat) == FEAT_NONE {
@@ -401,7 +401,7 @@ pub(super) fn borg_launch_damage_one(st: &BorgState, sc: &mut FightScratch, i: i
                 let x2 = kill.pos.x + i32::from(crate::knowledge::ddx_ddd(j));
 
                 /* If its touching a glyph grid, nail it. */
-                if grid(&st.cave, x2, y2).glyph {
+                if grid(&st.cave, loc { x: x2, y: y2 }).glyph {
                     /* get rid of this one by storing his info */
                     tp_other_add(&st.kills, sc, i);
                     dam = 300;

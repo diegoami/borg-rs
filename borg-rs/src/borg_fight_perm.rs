@@ -735,7 +735,7 @@ fn borg_perma_aux_see_inv_score(st: &BorgState) -> Option<(i32, (i32, ))> {
     }
 
     /* Darkness */
-    let info = st.cave.grid(st.borg.c.x, st.borg.c.y).info;
+    let info = st.cave.grid(st.borg.c).info;
     if info & BORG_GLOW == 0 && st.borg.tr(BI_LIGHT) == 0 {
         return None;
     }

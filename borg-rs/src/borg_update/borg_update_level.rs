@@ -2,6 +2,7 @@
 //!
 //! Moved from `borg_update.rs` (Track O2, O14), no body changed.
 
+use crate::headers::z_type_h::loc;
 use super::*;
 
 /// The level changed: reset the clocks, goals, lists and the map.
@@ -437,7 +438,7 @@ pub(super) fn old_level(st: &mut BorgState) {
                 }
 
                 // Clear the "okay" field
-                st.cave.grid_mut(x, y).info &= !BORG_OKAY;
+                st.cave.grid_mut(loc { x: x, y: y }).info &= !BORG_OKAY;
             }
             dy += 1;
         }

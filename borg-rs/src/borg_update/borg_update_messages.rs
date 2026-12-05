@@ -221,7 +221,7 @@ pub(super) fn goal_message(st: &mut BorgState, i: i32, msg: &[u8], rng: &mut dyn
         locate(st, args(what), g, 0, i, 2, rng);
     } else if msg.starts_with(b"AFRAID:") {
         // Handle "You too afraid of xxx."
-        if st.cave.grid(g.x, g.y).kill > 0 {
+        if st.cave.grid(g).kill > 0 {
             set_msg_use(st, i, 2);
         } else {
             borg_create_kill(st, args(what), g, rng);
@@ -349,7 +349,7 @@ pub(super) fn created_traps_here(st: &mut BorgState) {
         let x = st.borg.c.x + i32::from(crate::knowledge::ddx_ddd(ii));
         let y = st.borg.c.y + i32::from(crate::knowledge::ddy_ddd(ii));
 
-        let ag = *st.cave.grid(x, y);
+        let ag = *st.cave.grid(loc { x: x, y: y });
 
         // Skip unknown grids (important)
         if u32::from(ag.feat) == FEAT_NONE {
@@ -358,7 +358,7 @@ pub(super) fn created_traps_here(st: &mut BorgState) {
 
         // Mark known floor grids as trap
         if borg_cave_floor_grid(&ag) {
-            st.cave.grid_mut(x, y).trap = true;
+            st.cave.grid_mut(loc { x: x, y: y }).trap = true;
 
             // Leave a note
             borg_note(&st.log, &format!("# Assuming a Traps at ({y},{x})."));

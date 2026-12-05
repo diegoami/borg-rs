@@ -2,6 +2,7 @@
 //!
 //! Moved from `borg_danger.rs` (Track O2, O14), no body changed.
 
+use crate::headers::z_type_h::loc;
 use super::*;
 
 /// Calculate base danger from a monster's physical attacks
@@ -570,7 +571,7 @@ pub(super) fn count_safe_spots(cave: &crate::borg_cave::CaveState, me: &Me, kill
             let x = spot_x + kill.pos.x;
             let y = spot_y + kill.pos.y;
 
-            let ag: &BorgGrid = cave.grid(x, y);
+            let ag: &BorgGrid = cave.grid(loc { x: x, y: y });
 
             // skip our own spot
             if x == kill.pos.x && y == kill.pos.y {

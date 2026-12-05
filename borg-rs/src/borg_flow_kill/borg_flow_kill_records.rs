@@ -112,7 +112,7 @@ pub fn borg_delete_kill(st: &mut BorgState, i: i32) {
     }
 
     // Update the grids
-    st.cave.grid_mut(kill.pos.x, kill.pos.y).kill = 0;
+    st.cave.grid_mut(kill.pos).kill = 0;
 
     // save a time stamp of when the last multiplier was killed
     if rf_has(kill.r_idx, RF_MULTIPLY) {
@@ -173,7 +173,7 @@ pub(super) fn borg_follow_kill_aux(borg: &crate::borg::Borg, cave: &crate::borg_
     }
 
     // Access the grid
-    let ag = cave.grid(x, y);
+    let ag = cave.grid(loc { x: x, y: y });
 
     // Not on-screen
     if ag.info & BORG_OKAY == 0 {
@@ -315,12 +315,12 @@ pub fn borg_follow_kill(st: &mut BorgState, i: i32, rng: &mut dyn crate::rng::Dr
         let y = oy + dy;
 
         // legal
-        if !st.game.in_bounds_fully(x, y) {
+        if !st.game.in_bounds_fully(loc { x: x, y: y }) {
             continue;
         }
 
         // Access the grid
-        let ag = st.cave.grid(x, y);
+        let ag = st.cave.grid(loc { x: x, y: y });
 
         // Skip known walls and doors
         if !borg_cave_floor_grid(ag) {
@@ -351,7 +351,7 @@ pub fn borg_follow_kill(st: &mut BorgState, i: i32, rng: &mut dyn crate::rng::Dr
     let y = oy + b_dy;
 
     // Access the grid
-    let ag = *st.cave.grid(x, y);
+    let ag = *st.cave.grid(loc { x: x, y: y });
 
     // Avoid walls and doors
     if !borg_cave_floor_grid(&ag) {
@@ -374,7 +374,7 @@ pub fn borg_follow_kill(st: &mut BorgState, i: i32, rng: &mut dyn crate::rng::Dr
     }
 
     // Update the grids
-    st.cave.grid_mut(kill.pos.x, kill.pos.y).kill = 0;
+    st.cave.grid_mut(kill.pos).kill = 0;
 
     let k = &mut st.kills.kills[iu];
 
@@ -388,7 +388,7 @@ pub fn borg_follow_kill(st: &mut BorgState, i: i32, rng: &mut dyn crate::rng::Dr
     let pos = k.pos;
 
     // Update the grids
-    st.cave.grid_mut(pos.x, pos.y).kill = i as u8;
+    st.cave.grid_mut(pos).kill = i as u8;
 
     // Note
     note(
@@ -471,7 +471,7 @@ pub(super) fn borg_new_kill(st: &mut BorgState, r_idx: crate::borg_types::RaceId
     }
 
     // Update the grids
-    st.cave.grid_mut(x, y).kill = n as u8;
+    st.cave.grid_mut(loc { x: x, y: y }).kill = n as u8;
 
     // Timestamp
     st.kills.kills[nu].when = st.borg.time.now;
@@ -551,7 +551,7 @@ pub(super) fn borg_new_kill(st: &mut BorgState, r_idx: crate::borg_types::RaceId
     #[cfg(feature = "vanilla-angband")]
     {
         // Upstream uses the race from the slot before assigning the new race.
-        st.cave.grid_mut(x, y).feat = if rf_has(previous_race, RF_PASS_WALL) {
+        st.cave.grid_mut(loc { x: x, y: y }).feat = if rf_has(previous_race, RF_PASS_WALL) {
             FEAT_GRANITE as u8
         } else {
             FEAT_FLOOR as u8

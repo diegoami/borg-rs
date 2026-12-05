@@ -178,7 +178,7 @@ pub fn observe_kill_move(
         // Actual movement
         if z != 0 {
             // Update the grids
-            st.cave.grid_mut(kill.pos.x, kill.pos.y).kill = 0;
+            st.cave.grid_mut(kill.pos).kill = 0;
 
             let k = &mut st.kills.kills[iu];
 
@@ -192,7 +192,7 @@ pub fn observe_kill_move(
             let r_now = k.r_idx;
 
             // Update the grids
-            st.cave.grid_mut(x, y).kill = i as u8;
+            st.cave.grid_mut(loc { x: x, y: y }).kill = i as u8;
 
             // Note
             note(

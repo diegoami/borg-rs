@@ -60,7 +60,7 @@ pub(super) fn nearest_free_stair(borg: &crate::borg::Borg, cave: &crate::borg_ca
         let j = crate::knowledge::distance(borg.c, loc { x, y });
 
         // Skip stairs if a monster is on the stair
-        if cave.grid(x, y).kill != 0 {
+        if cave.grid(loc { x: x, y: y }).kill != 0 {
             continue;
         }
 
@@ -132,12 +132,12 @@ pub(super) fn desperate_for_stairs(st: &mut BorgState, pos_danger: i32, rng: &mu
             let y = st.borg.c.y + i32::from(crate::knowledge::ddy_ddd(i));
 
             // check for bounds
-            if !st.game.in_bounds(x, y) {
+            if !st.game.in_bounds(loc { x: x, y: y }) {
                 continue;
             }
 
             // Monster there ?
-            let kill = st.cave.grid(x, y).kill;
+            let kill = st.cave.grid(loc { x: x, y: y }).kill;
             if kill == 0 {
                 continue;
             }
@@ -238,7 +238,7 @@ pub(super) fn retreat(st: &mut BorgState, pos_danger: i32, borg_surround: bool) 
             }
 
             // Require floor
-            let ag = *st.cave.grid(x1, y1);
+            let ag = *st.cave.grid(loc { x: x1, y: y1 });
             if !borg_cave_floor_grid(&ag)
                 || (u32::from(ag.feat) == FEAT_LAVA && st.borg.tr(BI_IFIRE) == 0)
             {
@@ -300,7 +300,7 @@ pub(super) fn retreat(st: &mut BorgState, pos_danger: i32, borg_surround: bool) 
                 }
             }
 
-            let ag = *st.cave.grid(x1, y1);
+            let ag = *st.cave.grid(loc { x: x1, y: y1 });
 
             // Skip monsters
             if ag.kill != 0 {
@@ -386,7 +386,7 @@ pub(super) fn back_away(st: &mut BorgState, pos_danger: i32, borg_surround: bool
         }
 
         // Access the grid
-        let ag = *st.cave.grid(x, y);
+        let ag = *st.cave.grid(loc { x: x, y: y });
 
         // Skip walls/doors
         if !borg_cave_floor_grid(&ag) {
@@ -558,7 +558,7 @@ pub(super) fn may_move_away(
         && !st.borg.morgoth_position
         && borg_timer(&st.borg, st.borg.time.antisummon) >= 50
         && st.borg.tr(BI_ISCONFUSED) == 0
-        && !st.game.square(st.borg.c.x, st.borg.c.y).vault
+        && !st.game.square(st.borg.c).vault
         && st.borg.tr(BI_CURHP) < 500
         && !(!cfg!(feature = "vanilla-angband") && retreat && borg_adjacent_kill_in_one_blow(&st.borg, &st.items, &st.kills))
 }

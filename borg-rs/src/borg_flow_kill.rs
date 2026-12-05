@@ -419,7 +419,7 @@ fn update_kill_tail(st: &mut BorgState, i: usize) {
     // Force the monster to be sitting on a floor
     // grid unless that monster can pass through walls
     let pass_wall = rf_has(kill.r_idx, RF_PASS_WALL);
-    let g = st.cave.grid_mut(kill.pos.x, kill.pos.y);
+    let g = st.cave.grid_mut(kill.pos);
     if !pass_wall {
         g.feat = FEAT_FLOOR as u8;
     }

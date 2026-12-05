@@ -271,7 +271,7 @@ fn borg_handle_self(st: &mut BorgState, s: &[u8]) {
             while y <= st.borg.c.y + 1 {
                 let mut x = st.borg.c.x - 1;
                 while x <= st.borg.c.x + 1 {
-                    let ag = st.cave.grid_mut(x, y);
+                    let ag = st.cave.grid_mut(loc { x: x, y: y });
 
                     // Mark as perma-lit, not dark
                     ag.info |= BORG_GLOW;
@@ -286,7 +286,7 @@ fn borg_handle_self(st: &mut BorgState, s: &[u8]) {
         for i in 0..usize::try_from(st.light.light_n).expect("light count") {
             let x = i32::from(st.light.light_x[i]);
             let y = i32::from(st.light.light_y[i]);
-            let ag = st.cave.grid_mut(x, y);
+            let ag = st.cave.grid_mut(loc { x: x, y: y });
 
             // Mark as perma-lit, not dark
             ag.info |= BORG_GLOW;
@@ -481,7 +481,7 @@ pub fn borg_update(st: &mut BorgState, rng: &mut dyn crate::rng::Draw) {
         }
 
         // Make sure this grid keeps Floor grid
-        st.cave.grid_mut(kill.pos.x, kill.pos.y).feat = FEAT_FLOOR as u8;
+        st.cave.grid_mut(kill.pos).feat = FEAT_FLOOR as u8;
     }
 
     // Let me know if I am correctly positioned for special Morgoth
@@ -494,7 +494,7 @@ pub fn borg_update(st: &mut BorgState, rng: &mut dyn crate::rng::Draw) {
             // Scan neighbors
             for j in 0..24 {
                 let (dx, dy) = borg_ddxy_ddd(j);
-                if st.cave.grid(c.x + dx, c.y + dy).glyph {
+                if st.cave.grid(loc { x: c.x + dx, y: c.y + dy }).glyph {
                     floor_glyphed += 1;
                 }
             }
@@ -514,14 +514,14 @@ pub fn borg_update(st: &mut BorgState, rng: &mut dyn crate::rng::Draw) {
         let x = st.borg.c.x + dx;
 
         // Stay in the bounds
-        if !st.game.in_bounds(x, y) {
+        if !st.game.in_bounds(loc { x: x, y: y }) {
             floor_grid += 1;
             continue;
         }
 
         // Skip unknown grids (important to make sure next one in line is
         // not LOS floor)
-        let feat = u32::from(st.cave.grid(x, y).feat);
+        let feat = u32::from(st.cave.grid(loc { x: x, y: y }).feat);
         if j <= 7 && feat <= FEAT_MORE {
             floor_grid += 1;
         }
@@ -542,7 +542,7 @@ pub fn borg_update(st: &mut BorgState, rng: &mut dyn crate::rng::Draw) {
             let y = st.flow.track_closed.y[idx(i)];
             i += 1;
 
-            let feat = u32::from(st.cave.grid(x, y).feat);
+            let feat = u32::from(st.cave.grid(loc { x: x, y: y }).feat);
             if feat == FEAT_OPEN || feat == FEAT_BROKEN {
                 // This door was not opened by me
                 borg_note(&st.log,

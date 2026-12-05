@@ -29,8 +29,8 @@ fn feat_is(g: &BorgGrid, feats: &[u32]) -> bool {
 /// (`borg_cave_floor_bold`)?
 pub fn borg_cave_floor_bold(cave: &crate::borg_cave::CaveState, game: &crate::game_view::LiveGame, at: loc) -> bool {
     let (y, x) = (at.y, at.x);
-    if game.in_bounds_fully(x, y) {
-        let g = cave.grid(x, y);
+    if game.in_bounds_fully(loc { x: x, y: y }) {
+        let g = cave.grid(loc { x: x, y: y });
         if u32::from(g.feat) == FEAT_FLOOR
             || g.trap
             || feat_is(g, &[FEAT_LESS, FEAT_MORE, FEAT_BROKEN, FEAT_PASS_RUBBLE, FEAT_OPEN])

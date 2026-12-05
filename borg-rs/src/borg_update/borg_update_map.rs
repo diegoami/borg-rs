@@ -2,12 +2,14 @@
 //!
 //! Moved from `borg_update.rs` (Track O2, O14), no body changed.
 
+use crate::headers::z_type_h::loc;
 use crate::borg_danger::Means;
 use super::*;
 
 /// Add (x, y) to a track list unless it is there already or the list is
 /// full (the copied C loop). Returns whether it was added.
-pub(super) fn track_add(t: &mut StairTrack, x: i32, y: i32) -> bool {
+pub(super) fn track_add(t: &mut StairTrack, at: loc) -> bool {
+    let (x, y) = (at.x, at.y);
     let mut i = 0;
     while i < i32::from(t.num) {
         if t.x[idx(i)] == x && t.y[idx(i)] == y {
@@ -30,7 +32,7 @@ pub(super) fn borg_forget_map(st: &mut BorgState) {
     // Clean up the grids
     for y in 0..AUTO_MAX_Y {
         for x in 0..AUTO_MAX_X {
-            let ag = st.cave.grid_mut(x, y);
+            let ag = st.cave.grid_mut(loc { x: x, y: y });
 
             // Wipe it
             *ag = BorgGrid::default();
@@ -44,7 +46,7 @@ pub(super) fn borg_forget_map(st: &mut BorgState) {
     for y in 1..AUTO_MAX_Y - 1 {
         for x in 1..AUTO_MAX_X - 1 {
             let town = st.borg.tr(BI_CDEPTH) == 0;
-            let ag = st.cave.grid_mut(x, y);
+            let ag = st.cave.grid_mut(loc { x: x, y: y });
 
             // Forget the contents
             ag.feat = FEAT_NONE as u8;
@@ -85,7 +87,7 @@ pub(super) fn borg_update_map(st: &mut BorgState) {
         // Scan the row
         let mut dx = 0;
         while dx < screen_wid(&st.game) {
-            update_map_grid(st, st.core.w_x + dx, st.core.w_y + dy);
+            update_map_grid(st, loc { x: st.core.w_x + dx, y: st.core.w_y + dy });
             dx += 1;
         }
         dy += 1;
@@ -94,17 +96,18 @@ pub(super) fn borg_update_map(st: &mut BorgState) {
 
 /// One grid of `borg_update_map` (the body of its loop; a C `continue` is
 /// a `return`).
-pub(super) fn update_map_grid(st: &mut BorgState, x: i32, y: i32) {
+pub(super) fn update_map_grid(st: &mut BorgState, at: loc) {
+    let (x, y) = (at.x, at.y);
     // Since the map is now dynamically sized, double check we are in
     // bounds
-    if !st.game.in_bounds(x, y) {
+    if !st.game.in_bounds(loc { x: x, y: y }) {
         return;
     }
 
     // Cheat the exact information from the screen
     let g = engine::map_info(x, y);
 
-    let ag = st.cave.grid_mut(x, y);
+    let ag = st.cave.grid_mut(loc { x: x, y: y });
 
     // Notice "on-screen"
     ag.info |= BORG_OKAY;
@@ -145,7 +148,7 @@ pub(super) fn update_map_grid(st: &mut BorgState, x: i32, y: i32) {
     if crate::knowledge::feat_is_shop(g.f_idx as i32) {
         // Shop Doors
         let i = engine::square_shopnum(x, y);
-        let ag = st.cave.grid_mut(x, y);
+        let ag = st.cave.grid_mut(loc { x: x, y: y });
         ag.feat = g.f_idx as u8;
         ag.store = i as u8;
 
@@ -162,19 +165,19 @@ pub(super) fn update_map_grid(st: &mut BorgState, x: i32, y: i32) {
         // milestone9 patch 0098). Minor cheat: in graphics mode he would
         // mis-id the glyph of warding as a trap.
         if engine::square_isdisarmabletrap(x, y) {
-            st.cave.grid_mut(x, y).trap = true;
+            st.cave.grid_mut(loc { x: x, y: y }).trap = true;
         }
         // FORK (0098 guard): a remembered rune may be gone from the cave
         // (broken out of view), leaving no trap to read.
         if engine::square_trap_is_glyph(x, y) {
-            st.cave.grid_mut(x, y).glyph = true;
+            st.cave.grid_mut(loc { x: x, y: y }).glyph = true;
 
             // Track the newly discovered glyph
-            track_add(&mut st.glyph.track, x, y);
+            track_add(&mut st.glyph.track, loc { x: x, y: y });
         }
     } else if g.f_idx == FEAT_NONE {
         // Darkness
-        let ag = st.cave.grid_mut(x, y);
+        let ag = st.cave.grid_mut(loc { x: x, y: y });
 
         // The grid is not lit
         ag.info &= !BORG_GLOW;
@@ -190,7 +193,7 @@ pub(super) fn update_map_grid(st: &mut BorgState, x: i32, y: i32) {
         // Handle "dark" floors
         let glow = engine::square_isglow(x, y);
         let lit = engine::square_islit(x, y);
-        let ag = st.cave.grid_mut(x, y);
+        let ag = st.cave.grid_mut(loc { x: x, y: y });
         if !glow && !lit {
             // Dark floor grid
             ag.info |= BORG_DARK;
@@ -214,7 +217,7 @@ pub(super) fn update_map_grid(st: &mut BorgState, x: i32, y: i32) {
         // Walls. A humongo cheat: is it a perma grid? Only counts for
         // being a vault if not in town and not on the edge of the map.
         let (width, height) = st.game.cave_size();
-        if u32::from(st.cave.grid(x, y).feat) == FEAT_PERM
+        if u32::from(st.cave.grid(loc { x: x, y: y }).feat) == FEAT_PERM
             && st.borg.tr(BI_CDEPTH) != 0
             && x != 0
             && y != 0
@@ -235,33 +238,33 @@ pub(super) fn update_map_grid(st: &mut BorgState, x: i32, y: i32) {
             }
 
             // Track the newly discovered vein (do not overflow)
-            if track_add(&mut st.flow_misc.track_vein, x, y) && st.flow_misc.track_vein.num > 99 {
+            if track_add(&mut st.flow_misc.track_vein, loc { x: x, y: y }) && st.flow_misc.track_vein.num > 99 {
                 st.flow_misc.track_vein.num = 99;
             }
         }
     } else if g.f_idx == FEAT_MAGMA_K || g.f_idx == FEAT_QUARTZ_K {
         // Hidden: track the newly discovered vein (do not overflow)
-        if track_add(&mut st.flow_misc.track_vein, x, y) && st.flow_misc.track_vein.num > 99 {
+        if track_add(&mut st.flow_misc.track_vein, loc { x: x, y: y }) && st.flow_misc.track_vein.num > 99 {
             st.flow_misc.track_vein.num = 99;
         }
     } else if g.f_idx == FEAT_CLOSED {
         // Doors, only while low level (do not overflow)
         if st.borg.tr(BI_CLEVEL) <= 5
-            && track_add(&mut st.flow.track_closed, x, y)
+            && track_add(&mut st.flow.track_closed, loc { x: x, y: y })
             && st.flow.track_closed.num > 254
         {
             st.flow.track_closed.num = 254;
         }
     } else if g.f_idx == FEAT_LESS {
         // Up stairs
-        track_add(&mut st.stairs.less, x, y);
+        track_add(&mut st.stairs.less, loc { x: x, y: y });
     } else if g.f_idx == FEAT_MORE {
         // Down stairs
-        track_add(&mut st.stairs.more, x, y);
+        track_add(&mut st.stairs.more, loc { x: x, y: y });
     }
 
-    let web = u32::from(st.cave.grid(x, y).feat) == FEAT_FLOOR && engine::square_iswebbed(x, y);
-    st.cave.grid_mut(x, y).web = web;
+    let web = u32::from(st.cave.grid(loc { x: x, y: y }).feat) == FEAT_FLOOR && engine::square_iswebbed(x, y);
+    st.cave.grid_mut(loc { x: x, y: y }).web = web;
 
     // Now do non-feature stuff: monsters/objects
     if (g.first_kind.is_some() || g.m_idx != 0) && st.borg.tr(BI_ISIMAGE) == 0 {
@@ -315,7 +318,7 @@ pub(super) fn update_map_grid(st: &mut BorgState, x: i32, y: i32) {
     }
 
     // Save the new "wall" or "door"
-    let ag = *st.cave.grid(x, y);
+    let ag = *st.cave.grid(loc { x: x, y: y });
     let new_wall = !borg_cave_floor_grid(&ag);
 
     // Notice wall changes

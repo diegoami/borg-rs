@@ -2,6 +2,7 @@
 //!
 //! Moved from `borg_fight_defend.rs` (Track O2, O14), no body changed.
 
+use crate::headers::z_type_h::loc;
 use crate::borg_danger::Means;
 use super::*;
 
@@ -54,7 +55,7 @@ pub(super) fn borg_defend_aux_glyph_score(st: &BorgState, p1: i32) -> Option<(i3
      * from the array.  Then I set a broken door on that spot, the borg ignores
      * broken doors, so he won't loop.
      */
-    let ag = grid(&st.cave, st.borg.c.x, st.borg.c.y);
+    let ag = grid(&st.cave, st.borg.c);
     let feat = u32::from(ag.feat);
     if ag.take != 0
         || ag.trap
@@ -166,7 +167,7 @@ pub(super) fn borg_defend_aux_create_door_score(st: &BorgState, p1: i32) -> Opti
             let x = door_x + st.borg.c.x;
             let y = door_y + st.borg.c.y;
 
-            let ag = grid(&st.cave, x, y);
+            let ag = grid(&st.cave, loc { x: x, y: y });
             let feat = u32::from(ag.feat);
 
             /* track spaces already protected */

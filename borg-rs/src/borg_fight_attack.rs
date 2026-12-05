@@ -255,8 +255,9 @@ fn borg_timer(borg: &crate::borg::Borg, t: BorgTime) -> BorgTime {
 }
 
 /// A copy of `borg_grids[y][x]`.
-fn grid(cave: &crate::borg_cave::CaveState, x: i32, y: i32) -> BorgGrid {
-    *cave.grid(x, y)
+fn grid(cave: &crate::borg_cave::CaveState, at: loc) -> BorgGrid {
+    let (x, y) = (at.x, at.y);
+    *cave.grid(loc { x: x, y: y })
 }
 
 /// `z_info->max_range`
@@ -327,7 +328,8 @@ fn danger_here(st: &BorgState, c: i32, average: bool) -> i32 {
 }
 
 /// `distance(borg.c, loc(x, y))`
-fn dist_to(borg: &crate::borg::Borg, x: i32, y: i32) -> i32 {
+fn dist_to(borg: &crate::borg::Borg, at: loc) -> i32 {
+    let (x, y) = (at.x, at.y);
     crate::knowledge::distance(borg.c, loc { x, y })
 }
 
@@ -1212,7 +1214,7 @@ pub fn borg_attack(st: &mut BorgState, boosted_bravery: bool, rng: &mut dyn crat
         }
 
         /* Get grid */
-        let ag = grid(&st.cave, kill.pos.x, kill.pos.y);
+        let ag = grid(&st.cave, kill.pos);
 
         /* Never shoot off-screen */
         if ag.info & BORG_OKAY == 0 {
@@ -1233,7 +1235,7 @@ pub fn borg_attack(st: &mut BorgState, boosted_bravery: bool, rng: &mut dyn crat
          * are lots of monsters on screen.  If he does lose one, reinject the
          * index here. */
         if ag.kill == 0 {
-            st.cave.grid_mut(kill.pos.x, kill.pos.y).kill = k as u8;
+            st.cave.grid_mut(kill.pos).kill = k as u8;
         }
 
         /* Save the location (careful) */

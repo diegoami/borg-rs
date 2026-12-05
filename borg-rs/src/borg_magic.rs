@@ -597,8 +597,8 @@ pub fn borg_spell_fail_rate_as(game: &crate::game_view::LiveGame, magic: &crate:
     // FORK (0099 guard): just after a level change the Borg's position can
     // still be on the previous, larger level
     if me.borg.tr(BI_CLASS) == CLASS_NECROMANCER
-        && game.in_bounds(me.borg.c.x, me.borg.c.y)
-        && game.square(me.borg.c.x, me.borg.c.y).lit
+        && game.in_bounds(me.borg.c)
+        && game.square(me.borg.c).lit
     {
         chance += 25;
     }

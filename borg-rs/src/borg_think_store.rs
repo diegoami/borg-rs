@@ -419,7 +419,7 @@ pub(crate) const STORE_CHECKS: &[Check] = &[
 
 fn store_shop_number(st: &BorgState) -> Decision {
     /* Cheat the store number */
-    Decision::change(Change::ShopNum(st.game.square(st.game.player_grid.x, st.game.player_grid.y).shopnum as i16))
+    Decision::change(Change::ShopNum(st.game.square(st.game.player_grid).shopnum as i16))
 }
 
 fn store_shop_override(st: &BorgState) -> Decision {
