@@ -152,6 +152,12 @@ TRAITS = re.compile(
 SHADOW_ONLY = re.compile(r'#\[cfg\(feature = "track-o-shadow"\)\]\s*$')
 LAST_DECL = re.compile(r"\blet\s+mut\s+last\s*:\s*Option<Kit>")
 KIT_SIG = re.compile(r"\bkit\s*:\s*&(?:mut\s+)?Kit\b")
+# The methods that run on a candidate loadout, `self`: `Kit::notice` and
+# `Kit::power` (#466 review). `Trials::notice` and `Trials::power` only
+# build that candidate (from the live records before the first trial
+# notice, as the donor's live records were) and dispatch to these.
+TRIAL_ROOTS = (("borg_trait.rs", "Kit", "notice"), ("borg_trait.rs", "Kit", "power"))
+IMPL = re.compile(r"^impl(?:<[^>]*>)?\s+(\w+)", re.M)
 ME_SIG = re.compile(r"\bme\s*:\s*&Me\b|\btr\s*:\s*&(?:mut\s+)?(?:crate::borg_trait::)?Trials\b")
 
 
@@ -206,6 +212,18 @@ def check(src):
                     for callee in resolve(fns, path, prefix, name):
                         kit_parts.add((callee, callee_parts(fns[callee], given)))
     me_roots = {k for k, defs in fns.items() for (_, f, _, _) in defs if ME_SIG.search(f.signature)}
+    # The trial methods take the loadout as `&mut self` and are reached by
+    # method dispatch, which the call graph does not follow: they are named.
+    for file, ty, name in TRIAL_ROOTS:
+        if not any(k[0] == file for k in fns):
+            continue  # a tree without the trial module (the unit tests' fixtures)
+        defs = [d for d in fns.get((file, name), [])
+                if [m.group(1) for m in IMPL.finditer(d[3], 0, d[1].start)][-1:] == [ty]]
+        if len(defs) != 1:
+            findings.append(f"{file}: no single {ty}::{name} to check")
+            continue
+        fns[(file, f"{ty}::{name}")] = defs
+        me_roots.add((file, f"{ty}::{name}"))
     # A function that keeps the last trial's loadout (`last: Option<Kit>`)
     # reads the traits through `Kit::view(st, &last)` throughout (its own
     # body only: the live inventory carries the donor's marks, and the

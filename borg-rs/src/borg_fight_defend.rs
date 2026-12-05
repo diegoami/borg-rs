@@ -17,7 +17,7 @@
 //! There are several types of setup moves: temporary speed, Protection from
 //! Evil, Bless/Prayer, Berserk/Heroism, temporary resists (all or some),
 //! Shield, teleport away, Glyph of Warding, See Invisible, and many others.
-//! `borg_defend` simulates each of them (`borg_simulate`) and then performs
+//! `borg_defend` scores each of them and then performs
 //! the best one. The simulations pretend to be protected, look at the danger
 //! again, and restore what they changed, in C's order.
 
@@ -346,7 +346,7 @@ fn borg_calculate_defense_effectiveness(st: &mut BorgState, what: i32, p1: i32, 
 }
 
 /// The score of a defence (Track O, O3): what the donor's simulation pass
-/// returned. Functions not yet split still run with the simulate flag set.
+/// returned.
 fn borg_calculate_defense_score(st: &BorgState, sc: &mut FightScratch, what: i32, p1: i32, rng: &mut dyn crate::rng::Draw) -> i32 {
     /* Analyze */
     match what {
