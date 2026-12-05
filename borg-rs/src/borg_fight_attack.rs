@@ -15,7 +15,7 @@
 //!    are included in all such copies.  Other copyrights may also apply.
 //!
 //! `borg_attack` collects the monsters in reach, simulates every attack
-//! type (`borg_calculate_attack_effectiveness` with `borg_simulate` set),
+//! type (`borg_calculate_attack_effectiveness`, scoring only),
 //! and performs the best one. Most attacks go through `borg_launch_bolt`,
 //! which scores bolts, beams, balls and "dispels" at every target (and the
 //! grids next to it), or `borg_launch_arc` for arcs and cones.
@@ -300,8 +300,9 @@ fn cant_aim(borg: &crate::borg::Borg) -> bool {
     tr(&borg, BI_ISBLIND) != 0 || tr(&borg, BI_ISCONFUSED) != 0 || tr(&borg, BI_ISIMAGE) != 0
 }
 
-/// "Paranoia": `borg_simulate && randint0(100) < pct` (the RNG is drawn
-/// only while simulating).
+/// "Paranoia": the donor's `borg_simulate && randint0(100) < pct`; the
+/// scratch's `roll_paranoia` stands for the flag (the RNG is drawn only
+/// while scoring).
 fn paranoia(sc: &FightScratch, pct: i32, rng: &mut dyn crate::rng::Draw) -> bool {
     sc.roll_paranoia && rng.randint0(100) < pct
 }
