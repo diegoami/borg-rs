@@ -549,7 +549,7 @@ pub(super) fn near_evil(borg: &crate::borg::Borg, cave: &crate::borg_cave::CaveS
         }
 
         /* Get grid */
-        let ag = cave.grid(kill.pos.x, kill.pos.y);
+        let ag = cave.grid(kill.pos);
 
         /* don't count off-screen */
         if ag.info & BORG_OKAY == 0 {

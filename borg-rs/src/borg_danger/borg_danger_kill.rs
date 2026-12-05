@@ -290,11 +290,11 @@ pub(super) fn danger_one_kill(
             let x_temp = x9 + i32::from(crate::knowledge::ddx_ddd(ii));
 
             // Check for legality
-            if !st.game.in_bounds_fully(x_temp, y_temp) {
+            if !st.game.in_bounds_fully(loc { x: x_temp, y: y_temp }) {
                 continue;
             }
 
-            let g = *st.cave.grid(x_temp, y_temp);
+            let g = *st.cave.grid(loc { x: x_temp, y: y_temp });
             let feat = u32::from(g.feat);
 
             // Cannot occupy another monster's grid
@@ -405,11 +405,11 @@ pub(super) fn danger_one_kill(
             let x_temp = x9 + i32::from(crate::knowledge::ddx_ddd(ii));
 
             // Check for legality
-            if !st.game.in_bounds_fully(x_temp, y_temp) {
+            if !st.game.in_bounds_fully(loc { x: x_temp, y: y_temp }) {
                 continue;
             }
 
-            let g = *st.cave.grid(x_temp, y_temp);
+            let g = *st.cave.grid(loc { x: x_temp, y: y_temp });
             let feat = u32::from(g.feat);
 
             // Cannot occupy another monster's grid
@@ -556,7 +556,7 @@ pub(super) fn crushable(cave: &crate::borg_cave::CaveState, me: &Me, kill: &Borg
     // than 4x the borgs leve in hp and be in view.
     // So power(total hp) times (100-injury(percent injured)) divided by 100
     if (i32::from(kill.power) * (100 - i32::from(kill.injury))) / 100 < me.borg.tr(BI_CLEVEL) * 4 {
-        let ag = cave.grid(kill.pos.x, kill.pos.y);
+        let ag = cave.grid(kill.pos);
         if ag.info & BORG_VIEW != 0 && borg_cave_floor_grid(ag) {
             return true;
         }
@@ -594,13 +594,13 @@ pub fn borg_danger_as(
     let (y, x) = (at.y, at.x);
     let mut p: i32 = 0;
 
-    if !st.game.in_bounds(x, y) {
+    if !st.game.in_bounds(loc { x: x, y: y }) {
         return 2000;
     }
 
     // Base danger (from regional fear) but not within a vault.  Cheating the
     // floor grid
-    if !st.game.square(x, y).vault && me.borg.tr(BI_CDEPTH) <= 80 {
+    if !st.game.square(loc { x: x, y: y }).vault && me.borg.tr(BI_CDEPTH) <= 80 {
         p += i32::from(st.danger.fear_region[(y / 11) as usize][(x / 11) as usize]) * c;
     }
 
@@ -612,7 +612,7 @@ pub fn borg_danger_as(
     // Added danger (from a lot of monsters).
     // But do not add it if we have been bouncing for too long, or monster's
     // in a vault.  The fear_monsters[][] can induce some bouncy behavior.
-    if me.borg.antibounce_count <= 200 && !st.game.square(x, y).vault {
+    if me.borg.antibounce_count <= 200 && !st.game.square(loc { x: x, y: y }).vault {
         p += i32::from(st.danger.fear_monsters[y as usize][x as usize]) * c;
     }
 

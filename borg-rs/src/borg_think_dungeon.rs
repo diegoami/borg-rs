@@ -137,8 +137,9 @@ fn pack_slot_iqty(borg: &crate::borg::Borg, items: &crate::borg_item::ItemState,
 }
 
 /// `borg_grids[y][x].feat` as a terrain index.
-fn feat_at(cave: &crate::borg_cave::CaveState, x: i32, y: i32) -> u32 {
-    u32::from(cave.grid(x, y).feat)
+fn feat_at(cave: &crate::borg_cave::CaveState, at: loc) -> u32 {
+    let (x, y) = (at.x, at.y);
+    u32::from(cave.grid(loc { x: x, y: y }).feat)
 }
 
 /// `OPT(player, birth_force_descend)`

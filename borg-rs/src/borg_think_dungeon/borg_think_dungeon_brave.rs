@@ -32,7 +32,7 @@ pub(super) fn borg_think_dungeon_brave(st: &mut BorgState, rng: &mut dyn crate::
 
     /* Take stairs down */
     /* Usable stairs */
-    if feat_at(&st.cave, st.borg.c.x, st.borg.c.y) == FEAT_MORE {
+    if feat_at(&st.cave, st.borg.c) == FEAT_MORE {
         /* Take the stairs */
         borg_note(&st.log, "# Fleeing via stairs.");
         borg_execute(&st.cmds, Command::GoDown);

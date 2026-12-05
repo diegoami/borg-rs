@@ -231,7 +231,8 @@ impl Squares {
     }
 
     /// The square at `(x, y)`.
-    pub fn get(&self, x: i32, y: i32) -> Square {
+    pub fn get(&self, at: loc) -> Square {
+        let (x, y) = (at.x, at.y);
         if let Some(s) = self.cells.borrow().get(&(x, y)) {
             return *s;
         }
@@ -368,14 +369,16 @@ impl std::ops::DerefMut for LiveGame {
 
 impl GameView {
     /// The flags of the grid at `(x, y)` (panics out of bounds).
-    pub fn square(&self, x: i32, y: i32) -> SquareFlags {
-        self.squares.get(x, y).flags.expect("grid out of bounds")
+    pub fn square(&self, at: loc) -> SquareFlags {
+        let (x, y) = (at.x, at.y);
+        self.squares.get(loc { x: x, y: y }).flags.expect("grid out of bounds")
     }
 
     /// `borg_get_top_object(cave, loc(x, y))`: the top floor object that is
     /// not ignored, if any.
-    pub fn top_floor_object(&self, x: i32, y: i32) -> Option<FloorTop> {
-        self.squares.get(x, y).floor
+    pub fn top_floor_object(&self, at: loc) -> Option<FloorTop> {
+        let (x, y) = (at.x, at.y);
+        self.squares.get(loc { x: x, y: y }).floor
     }
 
     /// The geometry of the current terminal.
@@ -507,13 +510,15 @@ impl GameView {
     }
 
     /// `square_in_bounds(cave, loc(x, y))` on the current level.
-    pub fn in_bounds(&self, x: i32, y: i32) -> bool {
+    pub fn in_bounds(&self, at: loc) -> bool {
+        let (x, y) = (at.x, at.y);
         let (w, h) = self.cave_size();
         square_in_bounds(w, h, loc { x, y })
     }
 
     /// `square_in_bounds_fully(cave, loc(x, y))` on the current level.
-    pub fn in_bounds_fully(&self, x: i32, y: i32) -> bool {
+    pub fn in_bounds_fully(&self, at: loc) -> bool {
+        let (x, y) = (at.x, at.y);
         let (w, h) = self.cave_size();
         square_in_bounds_fully(w, h, loc { x, y })
     }
@@ -543,15 +548,15 @@ mod tests {
             Square { flags: Some(SquareFlags { feat: x as u8, ..Default::default() }), floor: None }
         }
         let g = GameView { squares: Squares::new(Some(read)), ..Default::default() };
-        assert_eq!(g.square(3, 1).feat, 3);
-        assert_eq!(g.square(3, 1).feat, 3);
-        assert_eq!(g.square(4, 1).feat, 4);
+        assert_eq!(g.square(loc { x: 3, y: 1 }).feat, 3);
+        assert_eq!(g.square(loc { x: 3, y: 1 }).feat, 3);
+        assert_eq!(g.square(loc { x: 4, y: 1 }).feat, 4);
         assert_eq!(READS.load(Ordering::Relaxed), 2);
         // a test record holds its squares without a reader
         let lit = Square { flags: Some(SquareFlags { lit: true, ..Default::default() }), floor: Some(FloorTop { pval: 2, has_known: true }) };
         let g = GameView { squares: Squares::known([((1, 2), lit)]), ..Default::default() };
-        assert!(g.square(1, 2).lit);
-        assert_eq!(g.top_floor_object(1, 2).map(|o| o.pval), Some(2));
+        assert!(g.square(loc { x: 1, y: 2 }).lit);
+        assert_eq!(g.top_floor_object(loc { x: 1, y: 2 }).map(|o| o.pval), Some(2));
     }
 
     #[test]

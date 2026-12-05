@@ -233,12 +233,12 @@ pub fn borg_surrounded_notes(st: &BorgState, notes: &mut Notes) -> bool {
         let y = st.borg.c.y + i32::from(crate::knowledge::ddy_ddd(i));
 
         // Bound check
-        if !st.game.in_bounds_fully(x, y) {
+        if !st.game.in_bounds_fully(loc { x: x, y: y }) {
             continue;
         }
 
         // Access the grid
-        let ag = *st.cave.grid(x, y);
+        let ag = *st.cave.grid(loc { x: x, y: y });
 
         if !borg_cave_floor_grid(&ag) {
             // Skip walls/doors
@@ -385,7 +385,7 @@ fn count_scary(
 
             // Access
             ag = (x, y);
-            let g = *st.cave.grid(x, y);
+            let g = *st.cave.grid(loc { x: x, y: y });
 
             // Skip unknown grids
             if skip_unknown(st, x, y) {
@@ -416,7 +416,7 @@ fn count_scary(
         }
 
         // If low level, unknown squares are scary
-        if u32::from(st.cave.grid(ag.0, ag.1).feat) == FEAT_NONE && st.borg.tr(BI_MAXHP) < 30 {
+        if u32::from(st.cave.grid(loc { x: ag.0, y: ag.1 }).feat) == FEAT_NONE && st.borg.tr(BI_MAXHP) < 30 {
             n += 1;
             continue;
         }
@@ -450,7 +450,7 @@ pub fn borg_safe_to_phase(st: &BorgState, emergency: i32, turns: i32, rng: &mut 
 
     // Skip unknown grids
     let n = count_scary(st, 10, turns, |st, x, y| {
-        u32::from(st.cave.grid(x, y).feat) == FEAT_NONE
+        u32::from(st.cave.grid(loc { x: x, y: y }).feat) == FEAT_NONE
     }, rng);
 
     // Too much danger
@@ -483,7 +483,7 @@ pub fn borg_caution_teleport_notes(st: &BorgState, emergency: i32, turns: i32, n
     // Skip unknown grids if explored, or been on level for a while,
     // otherwise, consider ok
     let n = count_scary(st, 100, turns, |st, x, y| {
-        u32::from(st.cave.grid(x, y).feat) == FEAT_NONE
+        u32::from(st.cave.grid(loc { x: x, y: y }).feat) == FEAT_NONE
             && ((detect_wall(&st.update, loc { y: q_y, x: q_x })
                 && detect_wall(&st.update, loc { y: q_y, x: q_x + 1 })
                 && detect_wall(&st.update, loc { y: q_y + 1, x: q_x })
@@ -513,7 +513,7 @@ fn detect_wall(update: &crate::borg_update::UpdateState, at: loc) -> bool {
 /// teleport scrolls
 fn borg_escape_stair(st: &BorgState) -> bool {
     // Current grid
-    let feat = st.cave.grid(st.borg.c.x, st.borg.c.y).feat;
+    let feat = st.cave.grid(st.borg.c).feat;
 
     // Usable stairs
     if u32::from(feat) == FEAT_LESS && !st.game.opt(OPT_birth_force_descend) {
@@ -536,7 +536,7 @@ pub fn borg_allow_teleport(borg: &crate::borg::Borg, game: &crate::game_view::Li
     }
 
     // Check for a no teleport grid
-    if game.square(borg.c.x, borg.c.y).no_teleport {
+    if game.square(borg.c).no_teleport {
         return false;
     }
 
@@ -587,14 +587,14 @@ pub fn borg_dimension_door(st: &mut BorgState, allow_fail: i32) -> bool {
                 continue;
             }
 
-            if !st.game.in_bounds_fully(t_x, t_y) {
+            if !st.game.in_bounds_fully(loc { x: t_x, y: t_y }) {
                 continue;
             }
 
             /* Only aim at a known floor grid without a monster, as the
              * game moves the player elsewhere when the target is not a
              * legal landing grid (better-borg-c milestone8 patch 0086) */
-            let ag = st.cave.grid(t_x, t_y);
+            let ag = st.cave.grid(loc { x: t_x, y: t_y });
             if u32::from(ag.feat) == FEAT_NONE
                 || u32::from(ag.feat) == FEAT_LAVA
                 || !borg_cave_floor_grid(ag)
@@ -706,7 +706,7 @@ pub fn borg_escape(st: &mut BorgState, b_q: i32, rng: &mut dyn crate::rng::Draw)
             let x = st.borg.c.x + i32::from(crate::knowledge::ddx_ddd(j));
 
             // Skip unknown grids (important)
-            if st.cave.grid(x, y).glyph {
+            if st.cave.grid(loc { x: x, y: y }).glyph {
                 glyphs += 1;
             }
         }

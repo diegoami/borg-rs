@@ -102,7 +102,7 @@ pub fn borg_flow_recover(st: &mut BorgState, dist: i32, rng: &mut dyn crate::rng
 pub(super) fn recover_grid_ok(st: &BorgState, at: loc) -> bool {
     let (y, x) = (at.y, at.x);
     /* Stay in bounds */
-    if !st.game.in_bounds(x, y) {
+    if !st.game.in_bounds(loc { x: x, y: y }) {
         return false;
     }
 
@@ -123,7 +123,7 @@ pub(super) fn recover_grid_ok(st: &BorgState, at: loc) -> bool {
 
     /* Can't rest on a wall grid. */
     /* HACK depends on FEAT order, kinda evil */
-    let feat = u32::from(st.cave.grid(x, y).feat);
+    let feat = u32::from(st.cave.grid(loc { x: x, y: y }).feat);
     if feat >= FEAT_SECRET && feat != FEAT_PASS_RUBBLE {
         return false;
     }
@@ -171,7 +171,7 @@ pub fn borg_flow_vein(st: &mut BorgState, viewable: bool, nearness: i32, rng: &m
         i += 1;
 
         /* Get the grid */
-        let ag = *st.cave.grid(x, y);
+        let ag = *st.cave.grid(loc { x: x, y: y });
 
         /* Require line of sight if requested */
         if viewable && ag.info & BORG_VIEW == 0 {
@@ -343,7 +343,7 @@ pub fn borg_flow_spastic(st: &mut BorgState, bored: bool, rng: &mut dyn crate::r
         st.flow_misc.spastic_y = 0;
 
         let (cx, cy) = (st.borg.c.x, st.borg.c.y);
-        let xtra = st.cave.grid(cx, cy).xtra;
+        let xtra = st.cave.grid(loc { x: cx, y: cy }).xtra;
 
         /* Take note */
         borg_note(&st.log, &format!("# Spastic Searching at ({cx},{cy})...value:{xtra}"));
@@ -355,7 +355,7 @@ pub fn borg_flow_spastic(st: &mut BorgState, bored: bool, rng: &mut dyn crate::r
             let yy = cy + i32::from(crate::knowledge::ddy_ddd(i));
 
             /* Current grid */
-            let ag = st.cave.grid_mut(xx, yy);
+            let ag = st.cave.grid_mut(loc { x: xx, y: yy });
 
             /* Tweak -- Remember the search */
             if ag.xtra < 100 {
@@ -379,7 +379,7 @@ pub fn borg_flow_spastic(st: &mut BorgState, bored: bool, rng: &mut dyn crate::r
     for y in 1..AUTO_MAX_Y - 1 {
         for x in 1..AUTO_MAX_X - 1 {
             /* Acquire the grid */
-            let ag = *st.cave.grid(x, y);
+            let ag = *st.cave.grid(loc { x: x, y: y });
 
             /* Skip unknown grids */
             if u32::from(ag.feat) == FEAT_NONE {
@@ -470,7 +470,7 @@ pub fn borg_flow_spastic(st: &mut BorgState, bored: bool, rng: &mut dyn crate::r
                 let yy = y + i32::from(crate::knowledge::ddy_ddd(i));
 
                 /* Get the grid contents */
-                *g = *st.cave.grid(xx, yy);
+                *g = *st.cave.grid(loc { x: xx, y: yy });
             }
 
             let Some(v) = spastic_value(&st.borg, &nb, ag.xtra, cost, bored) else {
@@ -575,7 +575,7 @@ pub fn borg_flow_light(st: &mut BorgState, why: i32, rng: &mut dyn crate::rng::D
     for y in w_y..(w_y + screen_hgt).min(AUTO_MAX_Y) {
         for x in w_x..(w_x + screen_wid).min(AUTO_MAX_X) {
             /* Not a perma-lit, and not our spot. */
-            if st.cave.grid(x, y).info & BORG_GLOW == 0 {
+            if st.cave.grid(loc { x: x, y: y }).info & BORG_GLOW == 0 {
                 continue;
             }
 
@@ -646,7 +646,7 @@ pub fn borg_flow_vault(st: &mut BorgState, nearness: i32, rng: &mut dyn crate::r
                 continue;
             }
 
-            let feat = u32::from(st.cave.grid(x, y).feat);
+            let feat = u32::from(st.cave.grid(loc { x: x, y: y }).feat);
 
             /* only deal with excavatable walls */
             if feat != FEAT_RUBBLE
@@ -668,12 +668,12 @@ pub fn borg_flow_vault(st: &mut BorgState, nearness: i32, rng: &mut dyn crate::r
                 let b_y = y + i32::from(crate::knowledge::ddy_ddd(i));
 
                 /* Bounds check */
-                if !st.game.in_bounds_fully(b_x, b_y) {
+                if !st.game.in_bounds_fully(loc { x: b_x, y: b_y }) {
                     continue;
                 }
 
                 /* Not a perma, and not our spot. */
-                if u32::from(st.cave.grid(b_x, b_y).feat) != FEAT_PERM {
+                if u32::from(st.cave.grid(loc { x: b_x, y: b_y }).feat) != FEAT_PERM {
                     continue;
                 }
 

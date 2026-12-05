@@ -9,6 +9,7 @@
 //! (`test_tables.rs`), the energy and stat tables and a few monster races;
 //! it has no object kinds or spells.
 
+use crate::headers::z_type_h::loc;
 use crate::state::BorgState;
 
 /// A level 10 Human Warrior, unhurt, carrying nothing but a lit torch, in a
@@ -250,7 +251,7 @@ fn room(st: &mut BorgState) {
     for y in 0..h {
         for x in 0..w {
             if x == 0 || y == 0 || x == w - 1 || y == h - 1 {
-                let g = st.cave.grid_mut(x, y);
+                let g = st.cave.grid_mut(loc { x: x, y: y });
                 g.feat = FEAT_PERM as u8;
                 g.info = MARK;
             }
@@ -259,7 +260,7 @@ fn room(st: &mut BorgState) {
     for y in 26..=34 {
         for x in 44..=56 {
             let wall = y == 26 || y == 34 || x == 44 || x == 56;
-            let g = st.cave.grid_mut(x, y);
+            let g = st.cave.grid_mut(loc { x: x, y: y });
             g.feat = if wall { FEAT_GRANITE } else { FEAT_FLOOR } as u8;
             // on the screen (BORG_OKAY, as borg_update's map scan marks it)
             g.info = if wall { MARK | OKAY } else { MARK | GLOW | OKAY };
@@ -303,7 +304,7 @@ pub(crate) fn add_monster(st: &mut BorgState, r_idx: crate::borg_types::RaceIdx,
     kill.moves = (t * i32::from(crate::knowledge::extract_energy(usize::from(kill.speed))) / 10) as u8;
     crate::borg_flow_kill::load_spells(&mut kill);
     st.kills.kills[n] = kill;
-    st.cave.grid_mut(x, y).kill = n as u8;
+    st.cave.grid_mut(loc { x: x, y: y }).kill = n as u8;
     st.danger.wipe = true;
     n
 }

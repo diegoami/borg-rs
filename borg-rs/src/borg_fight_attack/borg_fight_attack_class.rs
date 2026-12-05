@@ -41,12 +41,12 @@ pub(super) fn borg_attack_aux_whirlwind_attack_score(st: &BorgState, _sc: &mut F
         i += 1;
 
         /* Require "adjacent" */
-        if dist_to(&st.borg, x, y) > 1 {
+        if dist_to(&st.borg, loc { x: x, y: y }) > 1 {
             continue;
         }
 
         /* Acquire grid */
-        let k = i32::from(grid(&st.cave, x, y).kill);
+        let k = i32::from(grid(&st.cave, loc { x: x, y: y }).kill);
 
         /* Calculate "average" damage */
         let d = borg_thrust_damage_one(&st.borg, &st.items, &st.kills, k);
@@ -59,7 +59,7 @@ pub(super) fn borg_attack_aux_whirlwind_attack_score(st: &BorgState, _sc: &mut F
         /* get to do "blows" attacks */
         let d = d * blows;
 
-        let Some(d) = melee_score(st, k, x, y, d) else {
+        let Some(d) = melee_score(st, k, loc { x: x, y: y }, d) else {
             continue;
         };
 
@@ -89,7 +89,7 @@ pub(super) fn borg_attack_aux_leap_into_battle(st: &mut BorgState) -> i32 {
     st.borg.goal.aim_y(ty);
 
     let g = st.borg.goal.g;
-    let kill = st.kills.kills[usize::from(grid(&st.cave, g.x, g.y).kill)];
+    let kill = st.kills.kills[usize::from(grid(&st.cave, g).kill)];
 
     /* Note */
     let mut m = b"# Leaping at ".to_vec();
@@ -151,13 +151,13 @@ pub(super) fn borg_attack_aux_leap_into_battle_score(st: &BorgState, sc: &mut Fi
         i += 1;
 
         /* Require up to distance 4 */
-        let m_dist = dist_to(&st.borg, x, y);
+        let m_dist = dist_to(&st.borg, loc { x: x, y: y });
         if m_dist > 4 {
             continue;
         }
 
         /* Acquire grid */
-        let k = i32::from(grid(&st.cave, x, y).kill);
+        let k = i32::from(grid(&st.cave, loc { x: x, y: y }).kill);
 
         if k == 0 {
             continue;
@@ -179,7 +179,7 @@ pub(super) fn borg_attack_aux_leap_into_battle_score(st: &BorgState, sc: &mut Fi
             continue;
         }
 
-        let Some(d) = melee_score(st, k, x, y, d) else {
+        let Some(d) = melee_score(st, k, loc { x: x, y: y }, d) else {
             continue;
         };
 
@@ -258,12 +258,12 @@ pub(super) fn borg_attack_aux_maim_foe_score(st: &BorgState, _sc: &mut FightScra
         i += 1;
 
         /* Require "adjacent" */
-        if dist_to(&st.borg, x, y) > 1 {
+        if dist_to(&st.borg, loc { x: x, y: y }) > 1 {
             continue;
         }
 
         /* Acquire grid */
-        let k = i32::from(grid(&st.cave, x, y).kill);
+        let k = i32::from(grid(&st.cave, loc { x: x, y: y }).kill);
 
         /* Calculate "average" damage */
         d = borg_thrust_damage_one(&st.borg, &st.items, &st.kills, k) * blows;
@@ -278,7 +278,7 @@ pub(super) fn borg_attack_aux_maim_foe_score(st: &BorgState, _sc: &mut FightScra
             continue;
         }
 
-        let Some(dd) = melee_score(st, k, x, y, d) else {
+        let Some(dd) = melee_score(st, k, loc { x: x, y: y }, d) else {
             continue;
         };
         d = dd;
@@ -334,7 +334,7 @@ pub(super) fn borg_attack_aux_vampire_strike_score(st: &BorgState, sc: &mut Figh
         let (y, x) = st.flow.temp_at(i as usize);
 
         /* closest distance */
-        let dist = dist_to(&st.borg, x, y);
+        let dist = dist_to(&st.borg, loc { x: x, y: y });
         if dist <= best_dist {
             best_dist = dist;
             b_i = i;
@@ -367,7 +367,7 @@ pub(super) fn borg_attack_aux_vampire_strike_score(st: &BorgState, sc: &mut Figh
                 let x2 = x + o_x;
                 let y2 = y + o_y;
 
-                let ag = grid(&st.cave, x2, y2);
+                let ag = grid(&st.cave, loc { x: x2, y: y2 });
                 if ag.kill == 0
                     && u32::from(ag.feat) == FEAT_FLOOR
                     && !ag.web
@@ -392,7 +392,7 @@ pub(super) fn borg_attack_aux_vampire_strike_score(st: &BorgState, sc: &mut Figh
     }
 
     /* Acquire grid */
-    let k = i32::from(grid(&st.cave, x, y).kill);
+    let k = i32::from(grid(&st.cave, loc { x: x, y: y }).kill);
 
     /* Calculate "average" damage */
     let mut d = tr(&st.borg, BI_CLEVEL) * 2;

@@ -139,7 +139,7 @@ pub(super) fn borg_defend_aux_tele_away_score(st: &BorgState, sc: &mut FightScra
         }
 
         /* Get grid */
-        let ag = grid(&st.cave, kill.pos.x, kill.pos.y);
+        let ag = grid(&st.cave, kill.pos);
 
         /* Never shoot off-screen */
         if ag.info & BORG_OKAY == 0 {

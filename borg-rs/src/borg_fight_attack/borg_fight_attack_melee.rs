@@ -170,7 +170,8 @@ pub fn borg_thrust_damage_one(borg: &crate::borg::Borg, items: &crate::borg_item
 /// (or reachable) monster with damage `d` at `(x, y)`, `None` to skip it
 /// ("hard" sleeping monsters, sleeping town monsters), else the damage
 /// plus the danger bonus.
-pub(super) fn melee_score(st: &BorgState, k: i32, x: i32, y: i32, mut d: i32) -> Option<i32> {
+pub(super) fn melee_score(st: &BorgState, k: i32, at: loc, mut d: i32) -> Option<i32> {
+    let (x, y) = (at.x, at.y);
     /* Avoid waking most "hard" sleeping monsters */
     if !st.kills.kills[k as usize].awake && d <= power(&st.kills, k as usize) {
         /* Calculate danger */
@@ -215,7 +216,7 @@ pub(super) fn borg_attack_aux_thrust(st: &mut BorgState) -> i32 {
     st.borg.goal.aim_y(ty);
 
     let g = st.borg.goal.g;
-    let kill = st.kills.kills[usize::from(grid(&st.cave, g.x, g.y).kill)];
+    let kill = st.kills.kills[usize::from(grid(&st.cave, g).kill)];
 
     /* Note */
     let mut m = b"# Facing ".to_vec();
@@ -261,7 +262,7 @@ pub(super) fn borg_attack_aux_thrust_score(st: &BorgState, _sc: &mut FightScratc
         }
 
         /* Acquire grid */
-        let k = i32::from(grid(&st.cave, x, y).kill);
+        let k = i32::from(grid(&st.cave, loc { x: x, y: y }).kill);
 
         /* Calculate "average" damage */
         let d = borg_thrust_damage_one(&st.borg, &st.items, &st.kills, k);
@@ -276,7 +277,7 @@ pub(super) fn borg_attack_aux_thrust_score(st: &BorgState, _sc: &mut FightScratc
             continue;
         }
 
-        let Some(d) = melee_score(st, k, x, y, d) else {
+        let Some(d) = melee_score(st, k, loc { x: x, y: y }, d) else {
             continue;
         };
 

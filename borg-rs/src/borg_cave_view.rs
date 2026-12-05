@@ -63,7 +63,7 @@ pub fn borg_forget_view(st: &mut BorgState) {
         let x = i32::from(st.view.view_x[i as usize]);
 
         /* Forget that the grid is viewable */
-        st.cave.grid_mut(x, y).info &= !BORG_VIEW;
+        st.cave.grid_mut(loc { x: x, y: y }).info &= !BORG_VIEW;
     }
 
     /* None left */
@@ -76,7 +76,7 @@ pub fn borg_forget_view(st: &mut BorgState) {
 /// when the array is full.
 fn borg_cave_view_hack(st: &mut BorgState, at: loc) {
     let (y, x) = (at.y, at.x);
-    st.cave.grid_mut(x, y).info |= BORG_VIEW;
+    st.cave.grid_mut(loc { x: x, y: y }).info |= BORG_VIEW;
     let n = st.view.view_n as usize;
     st.view.view_y[n] = y as u8;
     st.view.view_x[n] = x as u8;
@@ -96,8 +96,8 @@ fn borg_update_view_aux(
     let (y1, x1) = (at1.y, at1.x);
     let (y2, x2) = (at2.y, at2.x);
     /* Access the grids */
-    let g1_ag = *st.cave.grid(x1, y1);
-    let g2_ag = *st.cave.grid(x2, y2);
+    let g1_ag = *st.cave.grid(loc { x: x1, y: y1 });
+    let g2_ag = *st.cave.grid(loc { x: x2, y: y2 });
 
     /* Check for walls */
     let f1 = borg_cave_floor_grid(&g1_ag);
@@ -118,7 +118,7 @@ fn borg_update_view_aux(
     }
 
     /* Check for walls */
-    let wall = !borg_cave_floor_grid(st.cave.grid(x, y));
+    let wall = !borg_cave_floor_grid(st.cave.grid(loc { x: x, y: y }));
 
     /* Check the "ease" of visibility */
     let vis1 = v1 && (g1_ag.info & BORG_XTRA) != 0;
@@ -126,7 +126,7 @@ fn borg_update_view_aux(
 
     /* "easy" plus "easy" yields "easy" */
     if vis1 && vis2 {
-        st.cave.grid_mut(x, y).info |= BORG_XTRA;
+        st.cave.grid_mut(loc { x: x, y: y }).info |= BORG_XTRA;
 
         borg_cave_view_hack(st, loc { y: y, x: x });
 
@@ -179,10 +179,10 @@ fn scan_ray(st: &mut BorgState, at: loc, dy: i32, dx: i32, limit: i32) -> i32 {
         let gy = y + dy * d;
 
         /* Caution */
-        if st.game.in_bounds_fully(gx, gy) {
-            st.cave.grid_mut(gx, gy).info |= BORG_XTRA;
+        if st.game.in_bounds_fully(loc { x: gx, y: gy }) {
+            st.cave.grid_mut(loc { x: gx, y: gy }).info |= BORG_XTRA;
             borg_cave_view_hack(st, loc { y: gy, x: gx });
-            if !borg_cave_floor_grid(st.cave.grid(gx, gy)) {
+            if !borg_cave_floor_grid(st.cave.grid(loc { x: gx, y: gy })) {
                 break;
             }
         }
@@ -249,7 +249,7 @@ pub fn borg_update_view(st: &mut BorgState) {
         let x = i32::from(st.view.view_x[n as usize]);
 
         /* Mark the grid as not in "view" */
-        st.cave.grid_mut(x, y).info &= !BORG_VIEW;
+        st.cave.grid_mut(loc { x: x, y: y }).info &= !BORG_VIEW;
     }
 
     /* Start over with the "view" array */
@@ -262,7 +262,7 @@ pub fn borg_update_view(st: &mut BorgState) {
     let x = st.borg.c.x;
 
     /* Assume the player grid is easily viewable */
-    st.cave.grid_mut(x, y).info |= BORG_XTRA;
+    st.cave.grid_mut(loc { x: x, y: y }).info |= BORG_XTRA;
 
     /* Assume the player grid is viewable */
     borg_cave_view_hack(st, loc { y: y, x: x });
@@ -424,6 +424,6 @@ pub fn borg_update_view(st: &mut BorgState) {
         let x = i32::from(st.view.view_x[n as usize]);
 
         /* Clear the "BORG_XTRA" flag */
-        st.cave.grid_mut(x, y).info &= !BORG_XTRA;
+        st.cave.grid_mut(loc { x: x, y: y }).info &= !BORG_XTRA;
     }
 }

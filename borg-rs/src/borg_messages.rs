@@ -356,7 +356,7 @@ pub fn borg_get_messages(st: &mut BorgState, key: &mut keypress, cursor: loc) ->
     let mut t_a: u8 = 0;
 
     // get everything on the message line
-    borg_what_text(0, 0, message_line_width(&st.game), &mut t_a, &mut buffer);
+    borg_what_text(loc { x: 0, y: 0 }, message_line_width(&st.game), &mut t_a, &mut buffer);
 
     // Trim whitespace
     let off = borg_trim(&mut buffer);
@@ -399,7 +399,7 @@ pub fn borg_get_messages(st: &mut BorgState, key: &mut keypress, cursor: loc) ->
         && !engine::inkey_flag()
         && cursor.y == 0
         && cursor.x >= 7
-        && 0 == borg_what_text(cursor.x - 7, cursor.y, 7, &mut t_a, &mut buffer)
+        && 0 == borg_what_text(loc { x: cursor.x - 7, y: cursor.y }, 7, &mut t_a, &mut buffer)
         && suffix(cstr(&buffer), b" -more-")
     {
         if st.cfg(BORG_VERBOSE) != 0 {
@@ -407,7 +407,7 @@ pub fn borg_get_messages(st: &mut BorgState, key: &mut keypress, cursor: loc) ->
         }
 
         // Get the message
-        if 0 == borg_what_text(0, 0, cursor.x - 7, &mut t_a, &mut buffer) {
+        if 0 == borg_what_text(loc { x: 0, y: 0 }, cursor.x - 7, &mut t_a, &mut buffer) {
             // Parse it
             let text = cstr(&buffer).to_vec();
             borg_parse(st, Some(&text));
@@ -428,7 +428,7 @@ pub fn borg_get_messages(st: &mut BorgState, key: &mut keypress, cursor: loc) ->
             borg_note(&st.log, "# parse normal message");
         }
         // Get the message(s)
-        if 0 == borg_what_text(0, 0, message_line_width(&st.game), &mut t_a, &mut buffer) {
+        if 0 == borg_what_text(loc { x: 0, y: 0 }, message_line_width(&st.game), &mut t_a, &mut buffer) {
             let mut k = cstr(&buffer).len();
 
             // Strip trailing spaces
@@ -470,7 +470,7 @@ fn rebuild_glyphs(st: &mut BorgState) {
     // Check for glyphs under player -- Cheat.  The position may still be on
     // the previous level when this is parsed just after a level change.
     let c = st.borg.c;
-    if st.game.in_bounds(c.x, c.y) && engine::square_iswarded(c.x, c.y) {
+    if st.game.in_bounds(c) && engine::square_iswarded(c.x, c.y) {
         let t = &mut st.glyph.track;
         t.x[t.num as usize] = c.x;
         t.y[t.num as usize] = c.y;

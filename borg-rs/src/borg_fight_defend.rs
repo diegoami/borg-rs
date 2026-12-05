@@ -141,8 +141,9 @@ fn avoid(borg: &crate::borg::Borg) -> i32 {
 }
 
 /// A copy of `borg_grids[y][x]`.
-fn grid(cave: &crate::borg_cave::CaveState, x: i32, y: i32) -> BorgGrid {
-    *cave.grid(x, y)
+fn grid(cave: &crate::borg_cave::CaveState, at: loc) -> BorgGrid {
+    let (x, y) = (at.x, at.y);
+    *cave.grid(loc { x: x, y: y })
 }
 
 /// "Cant when screwed": blind, confused or amnesiac.
@@ -191,7 +192,7 @@ fn some_danger(borg: &crate::borg::Borg, p1: i32) -> bool {
 /// `!(ag->info & BORG_GLOW) && borg.trait[BI_LIGHT] == 0` for the Borg's
 /// grid.
 fn dark_here(borg: &crate::borg::Borg, cave: &crate::borg_cave::CaveState) -> bool {
-    let ag = grid(&cave, borg.c.x, borg.c.y);
+    let ag = grid(&cave, borg.c);
     ag.info & BORG_GLOW == 0 && tr(&borg, BI_LIGHT) == 0
 }
 
@@ -256,7 +257,7 @@ fn borg_log_spellpath(st: &BorgState) {
     let mut dist = 0;
 
     loop {
-        let ag = grid(&st.cave, n_x, n_y);
+        let ag = grid(&st.cave, loc { x: n_x, y: n_y });
         let kill = st.kills.kills[usize::from(ag.kill)];
 
         /* Note the Pathway */

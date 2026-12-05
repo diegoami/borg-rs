@@ -7,8 +7,9 @@ use crate::borg_danger::Means;
 use super::*;
 
 /// Is the grid a wall for the "in a hall" counts (glyph or MAGMA..PERM)?
-pub(super) fn hall_wall(cave: &crate::borg_cave::CaveState, x: i32, y: i32) -> bool {
-    let ag = cave.grid(x, y);
+pub(super) fn hall_wall(cave: &crate::borg_cave::CaveState, at: loc) -> bool {
+    let (x, y) = (at.x, at.y);
+    let ag = cave.grid(loc { x: x, y: y });
     let f = u32::from(ag.feat);
     ag.glyph || (FEAT_MAGMA..=FEAT_PERM).contains(&f)
 }
@@ -65,7 +66,7 @@ pub fn borg_flow_kill(st: &mut BorgState, viewable: bool, nearness: i32, rng: &m
             let y = hall_y + st.borg.c.y;
 
             // track walls
-            if hall_wall(&st.cave, x, y) {
+            if hall_wall(&st.cave, loc { x: x, y: y }) {
                 hall_walls += 1;
             }
 
@@ -159,7 +160,7 @@ pub fn borg_flow_kill(st: &mut BorgState, viewable: bool, nearness: i32, rng: &m
         let y = kill.pos.y;
 
         // Require line of sight if requested
-        if viewable && st.cave.grid(x, y).info & BORG_VIEW == 0 {
+        if viewable && st.cave.grid(loc { x: x, y: y }).info & BORG_VIEW == 0 {
             continue;
         }
 
@@ -197,12 +198,12 @@ pub fn borg_flow_kill(st: &mut BorgState, viewable: bool, nearness: i32, rng: &m
             }
             for hall_x in -1..=1 {
                 for hall_y in -1..=1 {
-                    if !st.game.in_bounds_fully(hall_x + x, hall_y + y) {
+                    if !st.game.in_bounds_fully(loc { x: hall_x + x, y: hall_y + y }) {
                         continue;
                     }
 
                     // track walls
-                    if hall_wall(&st.cave, hall_x + x, hall_y + y) {
+                    if hall_wall(&st.cave, loc { x: hall_x + x, y: hall_y + y }) {
                         hall_walls += 1;
                     }
                     if cfg!(feature = "vanilla-angband") && hall_walls < 4 {
@@ -231,7 +232,7 @@ pub fn borg_flow_kill(st: &mut BorgState, viewable: bool, nearness: i32, rng: &m
         }
 
         // don't go too far from the stairs
-        if borg_flow_misc::borg_flow_far_from_stairs(st, x, y, b_stair) {
+        if borg_flow_misc::borg_flow_far_from_stairs(st, loc { x: x, y: y }, b_stair) {
             continue;
         }
 
@@ -394,7 +395,8 @@ pub fn borg_flow_kill_aim(st: &mut BorgState, viewable: bool, rng: &mut dyn crat
 
 /// Count the grids of a pattern placed at the Borg plus (o_x, o_y) that
 /// fit it (25 = a good spot). Out-of-bounds grids do not count.
-pub(super) fn pattern_score(borg: &crate::borg::Borg, cave: &crate::borg_cave::CaveState, game: &crate::game_view::LiveGame, p: &Pattern, o_x: i32, o_y: i32) -> i32 {
+pub(super) fn pattern_score(borg: &crate::borg::Borg, cave: &crate::borg_cave::CaveState, game: &crate::game_view::LiveGame, p: &Pattern, o_at: loc) -> i32 {
+    let (o_x, o_y) = (o_at.x, o_at.y);
     let mut walls = 0;
     for i in 0..25 {
         // Check grids near borg
@@ -402,11 +404,11 @@ pub(super) fn pattern_score(borg: &crate::borg::Borg, cave: &crate::borg_cave::C
         let m_x = borg.c.x + o_x + p.dx[i];
 
         // avoid screen edges
-        if !game.in_bounds_fully(m_x, m_y) {
+        if !game.in_bounds_fully(loc { x: m_x, y: m_y }) {
             continue;
         }
 
-        let f = u32::from(cave.grid(m_x, m_y).feat);
+        let f = u32::from(cave.grid(loc { x: m_x, y: m_y }).feat);
         let wall_like = (FEAT_MAGMA..=FEAT_QUARTZ_K).contains(&f) || f == FEAT_GRANITE;
 
         // Certain grids must not be floor types
@@ -573,7 +575,7 @@ pub fn borg_flow_kill_corridor(st: &mut BorgState, rng: &mut dyn crate::rng::Dra
         let o_x = 0;
 
         // If I found 25 grids, then that spot will work well
-        if pattern_score(&st.borg, &st.cave, &st.game, &NORTH, o_x, o_y) == 25 {
+        if pattern_score(&st.borg, &st.cave, &st.game, &NORTH, loc { x: o_x, y: o_y }) == 25 {
             let spot = loc { x: st.borg.c.x + o_x + NORTH.dx[7], y: st.borg.c.y + o_y + NORTH.dy[7] };
             if crate::knowledge::distance(st.borg.c, spot) < b_distance {
                 b_y = o_y;
@@ -591,7 +593,7 @@ pub fn borg_flow_kill_corridor(st: &mut BorgState, rng: &mut dyn crate::rng::Dra
         let o_x = 0;
 
         // If I found 25 grids, then that spot will work well
-        if pattern_score(&st.borg, &st.cave, &st.game, &SOUTH, o_x, o_y) == 25 {
+        if pattern_score(&st.borg, &st.cave, &st.game, &SOUTH, loc { x: o_x, y: o_y }) == 25 {
             let (cy, cx) = (st.borg.c.y, st.borg.c.x);
             if borg_distance(loc { y: cy, x: cx }, loc { y: cy + o_y + SOUTH.dy[17], x: cx + o_x + SOUTH.dx[17] })
                 < b_distance
@@ -613,7 +615,7 @@ pub fn borg_flow_kill_corridor(st: &mut BorgState, rng: &mut dyn crate::rng::Dra
         let o_y = 0;
 
         // If I found 25 grids, then that spot will work well
-        if pattern_score(&st.borg, &st.cave, &st.game, &EAST, o_x, o_y) == 25 {
+        if pattern_score(&st.borg, &st.cave, &st.game, &EAST, loc { x: o_x, y: o_y }) == 25 {
             let (cy, cx) = (st.borg.c.y, st.borg.c.x);
             if borg_distance(loc { y: cy, x: cx }, loc { y: cy + o_y + EAST.dy[13], x: cx + o_x + EAST.dx[13] }) < b_distance
             {
@@ -635,7 +637,7 @@ pub fn borg_flow_kill_corridor(st: &mut BorgState, rng: &mut dyn crate::rng::Dra
         let o_y = 0;
 
         // If I found 25 grids, then that spot will work well
-        if pattern_score(&st.borg, &st.cave, &st.game, &WEST, o_x, o_y) == 25 {
+        if pattern_score(&st.borg, &st.cave, &st.game, &WEST, loc { x: o_x, y: o_y }) == 25 {
             let (cy, cx) = (st.borg.c.y, st.borg.c.x);
             if borg_distance(loc { y: cy, x: cx }, loc { y: cy + o_y + WEST.dy[11], x: cx + o_x + WEST.dx[11] }) < b_distance
             {

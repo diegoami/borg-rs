@@ -193,7 +193,7 @@ pub(super) fn dungeon_correct_depth(st: &mut BorgState) -> bool {
         st.borg.goal.set_less(true);
 
         /* Take stairs */
-        if feat_at(&st.cave, st.borg.c.x, st.borg.c.y) == FEAT_LESS && !force_descend(&st.game) {
+        if feat_at(&st.cave, st.borg.c) == FEAT_LESS && !force_descend(&st.game) {
             borg_execute(&st.cmds, Command::GoUp);
             return true;
         }

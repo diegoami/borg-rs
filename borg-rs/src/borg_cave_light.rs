@@ -76,7 +76,7 @@ impl Default for LightState {
 /// Called once per in-bounds grid, while the array has capacity.
 fn borg_cave_light_hack(st: &mut BorgState, at: loc) {
     let (y, x) = (at.y, at.x);
-    st.cave.grid_mut(x, y).info |= BORG_LIGHT;
+    st.cave.grid_mut(loc { x: x, y: y }).info |= BORG_LIGHT;
     let n = st.light.light_n as usize;
     st.light.light_y[n] = y as u8;
     st.light.light_x[n] = x as u8;
@@ -104,7 +104,7 @@ pub fn borg_update_light(st: &mut BorgState) {
         let x = i32::from(st.light.light_x[i as usize]);
 
         /* Mark the grid as not "lite" */
-        st.cave.grid_mut(x, y).info &= !BORG_LIGHT;
+        st.cave.grid_mut(loc { x: x, y: y }).info &= !BORG_LIGHT;
     }
 
     /* None left */
@@ -268,7 +268,7 @@ fn collect_light(st: &mut BorgState, c: loc, light: i32) {
                 }
 
                 /* Viewable, nearby, grids get "torch lit" */
-                if st.cave.grid(x, y).info & BORG_VIEW != 0 {
+                if st.cave.grid(loc { x: x, y: y }).info & BORG_VIEW != 0 {
                     /* This grid is "torch lit" */
                     borg_cave_light_hack(st, loc { y: y, x: x });
                 }

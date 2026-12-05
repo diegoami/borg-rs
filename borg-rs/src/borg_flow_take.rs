@@ -119,7 +119,7 @@ pub fn borg_delete_take(st: &mut BorgState, i: i32) {
     }
 
     /* Forget it */
-    st.cave.grid_mut(i32::from(take.x), i32::from(take.y)).take = 0;
+    st.cave.grid_mut(loc { x: i32::from(take.x), y: i32::from(take.y) }).take = 0;
 
     /* Kill the object */
     st.takes.takes[i as usize] = BorgTake::default();
@@ -138,7 +138,7 @@ fn borg_follow_take_aux(cave: &crate::borg_cave::CaveState, takes: &crate::borg_
     let take = &takes.takes[i as usize];
 
     /* Not on-screen */
-    cave.grid(i32::from(take.x), i32::from(take.y)).info & BORG_OKAY != 0
+    cave.grid(loc { x: i32::from(take.x), y: i32::from(take.y) }).info & BORG_OKAY != 0
 }
 
 /// Attempt to "follow" a missing object (`borg_follow_take`).
@@ -176,7 +176,7 @@ pub fn borg_follow_take(st: &mut BorgState, i: i32) {
     }
 
     /* Some monsters won't take or crush items */
-    let kill = st.cave.grid(gx, gy).kill;
+    let kill = st.cave.grid(loc { x: gx, y: gy }).kill;
     if kill != 0 {
         let r_idx = st.kills.kills[usize::from(kill)].r_idx;
         if !crate::knowledge::race_flag_has(r_idx, RF_TAKE_ITEM)
@@ -288,7 +288,7 @@ fn borg_new_take(st: &mut BorgState, kind: &engine::ObjectKind, at: loc, rng: &m
     let take = *take;
 
     /* Save the index */
-    st.cave.grid_mut(x, y).take = n as u8;
+    st.cave.grid_mut(loc { x: x, y: y }).take = n as u8;
 
     /* Note */
     note(
@@ -306,7 +306,7 @@ fn borg_new_take(st: &mut BorgState, kind: &engine::ObjectKind, at: loc, rng: &m
     }
 
     /* Force the object to sit on a floor grid */
-    st.cave.grid_mut(x, y).feat = FEAT_FLOOR as u8;
+    st.cave.grid_mut(loc { x: x, y: y }).feat = FEAT_FLOOR as u8;
 
     /* Result */
     n
@@ -392,7 +392,7 @@ pub fn observe_take_move(st: &mut BorgState, at: loc, d: i32, a: u8, c: wchar_t)
         /* Actual movement (?) */
         if z != 0 {
             /* Update the grids */
-            st.cave.grid_mut(ox, oy).take = 0;
+            st.cave.grid_mut(loc { x: ox, y: oy }).take = 0;
 
             /* Track it */
             let t = &mut st.takes.takes[iu];
@@ -401,7 +401,7 @@ pub fn observe_take_move(st: &mut BorgState, at: loc, d: i32, a: u8, c: wchar_t)
             let (tx, ty) = (t.x, t.y);
 
             /* Update the grids */
-            st.cave.grid_mut(i32::from(tx), i32::from(ty)).take = iu as u8;
+            st.cave.grid_mut(loc { x: i32::from(tx), y: i32::from(ty) }).take = iu as u8;
 
             /* Note */
             note(
@@ -430,7 +430,7 @@ pub fn observe_take_move(st: &mut BorgState, at: loc, d: i32, a: u8, c: wchar_t)
 
         /* Mark floor underneath */
         let (tx, ty) = (t.x, t.y);
-        st.cave.grid_mut(i32::from(tx), i32::from(ty)).feat = FEAT_FLOOR as u8;
+        st.cave.grid_mut(loc { x: i32::from(tx), y: i32::from(ty) }).feat = FEAT_FLOOR as u8;
 
         /* Done */
         return true;
@@ -571,7 +571,7 @@ fn take_select(st: &mut BorgState, viewable: bool, nearness: i32) -> bool {
         }
 
         /* Require line of sight if requested */
-        if viewable && st.cave.grid(x, y).info & BORG_VIEW == 0 {
+        if viewable && st.cave.grid(loc { x: x, y: y }).info & BORG_VIEW == 0 {
             continue;
         }
 
@@ -687,12 +687,12 @@ fn scum_select(st: &mut BorgState, viewable: bool) -> bool {
         }
 
         /* Require line of sight if requested */
-        if viewable && st.cave.grid(x, y).info & BORG_VIEW == 0 {
+        if viewable && st.cave.grid(loc { x: x, y: y }).info & BORG_VIEW == 0 {
             continue;
         }
 
         /* don't go too far from the stairs */
-        if borg_flow_misc::borg_flow_far_from_stairs(st, x, y, b_stair) {
+        if borg_flow_misc::borg_flow_far_from_stairs(st, loc { x: x, y: y }, b_stair) {
             continue;
         }
 

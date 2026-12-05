@@ -112,12 +112,12 @@ fn borg_check_dark_only(st: &mut BorgState) -> bool {
     for y in cy - 2..=cy + 2 {
         for x in cx - 2..=cx + 2 {
             /* Bounds check */
-            if !st.game.in_bounds_fully(x, y) {
+            if !st.game.in_bounds_fully(loc { x: x, y: y }) {
                 continue;
             }
 
             /* Must be a glowing floor grid */
-            if borg_cave_floor_grid(st.cave.grid(x, y)) && st.game.square(x, y).glow {
+            if borg_cave_floor_grid(st.cave.grid(loc { x: x, y: y })) && st.game.square(loc { x: x, y: y }).glow {
                 floors += 1;
             }
         }
@@ -203,11 +203,11 @@ pub fn borg_check_light_only(st: &mut BorgState) -> bool {
             let y = cy + i32::from(crate::knowledge::ddy_ddd(i));
 
             /* Bounds check */
-            if !st.game.in_bounds_fully(x, y) {
+            if !st.game.in_bounds_fully(loc { x: x, y: y }) {
                 continue;
             }
 
-            let ag = st.cave.grid(x, y);
+            let ag = st.cave.grid(loc { x: x, y: y });
 
             /* Location must be known */
             if u32::from(ag.feat) == FEAT_NONE {
@@ -235,16 +235,16 @@ pub fn borg_check_light_only(st: &mut BorgState) -> bool {
         for y in cy - 2..=cy + 2 {
             for x in cx - 2..=cx + 2 {
                 /* Bounds check */
-                if !st.game.in_bounds_fully(x, y) {
+                if !st.game.in_bounds_fully(loc { x: x, y: y }) {
                     continue;
                 }
 
-                let ag = st.cave.grid(x, y);
+                let ag = st.cave.grid(loc { x: x, y: y });
 
                 /* Must be a floor grid lit by torchlight, not by magic */
                 if borg_cave_floor_grid(ag)
                     && (ag.info & BORG_LIGHT) != 0
-                    && !st.game.square(x, y).glow
+                    && !st.game.square(loc { x: x, y: y }).glow
                 {
                     floors += 1;
                 }
@@ -600,7 +600,7 @@ fn beam_blocked(borg: &crate::borg::Borg, cave: &crate::borg_cave::CaveState, ga
     let (bx, by) = (cx + dx * (light + 1), cy + dy * (light + 1));
 
     /* Look just beyond my light */
-    let beyond_unknown = u32::from(cave.grid(bx, by).feat) == FEAT_NONE;
+    let beyond_unknown = u32::from(cave.grid(loc { x: bx, y: by }).feat) == FEAT_NONE;
 
     /* Must be on the panel */
     if !game.panel_contains(loc { y: by, x: bx }) {
@@ -610,7 +610,7 @@ fn beam_blocked(borg: &crate::borg::Borg, cave: &crate::borg_cave::CaveState, ga
     /* Check each grid in our light radius along the course */
     for i in first..=light {
         let (x, y) = (cx + dx * i, cy + dy * i);
-        if !((borg_cave_floor_bold(&cave, &game, loc { y: y, x: x }) || u32::from(cave.grid(x, y).feat) == FEAT_NONE)
+        if !((borg_cave_floor_bold(&cave, &game, loc { y: y, x: x }) || u32::from(cave.grid(loc { x: x, y: y }).feat) == FEAT_NONE)
             && beyond_unknown)
         {
             return Some(true);

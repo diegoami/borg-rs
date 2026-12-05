@@ -33,7 +33,7 @@ pub(super) fn close_breeder_door(st: &mut BorgState, at2: loc) -> bool {
             }
 
             /* Acquire location */
-            let ag = *st.cave.grid(ox + cx, oy + cy);
+            let ag = *st.cave.grid(loc { x: ox + cx, y: oy + cy });
 
             /* skip non open doors */
             if u32::from(ag.feat) != FEAT_OPEN {
@@ -116,7 +116,7 @@ pub(super) fn step_take(st: &mut BorgState, ag: &BorgGrid, dir: Dir, at2: loc) -
      */
 
     if contains(name, b"chest") && !contains(name, b"Ruined") {
-        let Some(o) = st.game.top_floor_object(x2, y2) else {
+        let Some(o) = st.game.top_floor_object(loc { x: x2, y: y2 }) else {
             /* this should only happen when something picks up the chest */
             /* outside the borgs view.  */
             borg_flow_take::borg_delete_take(st, i32::from(ag.take));
@@ -190,10 +190,10 @@ pub(super) fn step_take(st: &mut BorgState, ag: &BorgGrid, dir: Dir, at2: loc) -
             let yy = i32::from(st.takes.takes[t].y) + dy;
 
             /* Check the grid for a take */
-            if !st.game.in_bounds_fully(xx, yy) {
+            if !st.game.in_bounds_fully(loc { x: xx, y: yy }) {
                 continue;
             }
-            let t2 = st.cave.grid(xx, yy).take;
+            let t2 = st.cave.grid(loc { x: xx, y: yy }).take;
             if t2 != 0 {
                 /* This item was orbed (mostly true)*/
                 st.takes.takes[usize::from(t2)].orbed = true;
@@ -246,7 +246,7 @@ pub(super) fn step_closed_door(st: &mut BorgState, dir: Dir, rng: &mut dyn crate
         /* If monster adjacent to me and I'm weak, don't
          * even try to open the door
          */
-        if st.cave.grid(x, y).kill != 0
+        if st.cave.grid(loc { x: x, y: y }).kill != 0
             && st.borg.tr(BI_CLEVEL) < 15
             && st.borg.tr(BI_ISAFRAID) == 0
         {
@@ -312,7 +312,7 @@ pub(super) fn borg_play_step(st: &mut BorgState, at2: loc, rng: &mut dyn crate::
     /* Stand stairs up */
     if st.borg.goal.less {
         /* Define the grid we are looking at to be our own grid */
-        let feat = st.cave.grid(st.borg.c.x, st.borg.c.y).feat;
+        let feat = st.cave.grid(st.borg.c).feat;
 
         /* Up stairs. Cheat the game grid info in.
          * (cave_feat[borg.c.y][borg.c.x] == FEAT_LESS) */
@@ -338,7 +338,7 @@ pub(super) fn borg_play_step(st: &mut BorgState, at2: loc, rng: &mut dyn crate::
     let y = st.borg.c.y + dir.dy();
 
     /* Access the grid we are stepping on */
-    let ag = *st.cave.grid(x, y);
+    let ag = *st.cave.grid(loc { x: x, y: y });
 
     /* Set goal */
     st.borg.goal.aim_x(x);
@@ -412,7 +412,7 @@ pub(super) fn borg_play_step(st: &mut BorgState, at2: loc, rng: &mut dyn crate::
         /* allow "destroy doors" activation */
         if borg_activate_item(st, st.act.disable_traps) {
             borg_note(&st.log, "# Activation to Disable Traps, Destroy Doors");
-            st.cave.grid_mut(x, y).trap = false;
+            st.cave.grid_mut(loc { x: x, y: y }).trap = false;
             /* since this just disables the trap and doesn't remove it, */
             /* don't rest next to it */
             borg_record(&st.cmds, Record::NoRestPrep(3000));
@@ -428,7 +428,7 @@ pub(super) fn borg_play_step(st: &mut BorgState, at2: loc, rng: &mut dyn crate::
             && borg_spell(st, DISABLE_TRAPS_DESTROY_DOORS)
         {
             borg_note(&st.log, "# Disable Traps, Destroy Doors");
-            st.cave.grid_mut(x, y).trap = false;
+            st.cave.grid_mut(loc { x: x, y: y }).trap = false;
             /* since this just disables the trap and doesn't remove it, */
             /* don't rest next to it */
             borg_record(&st.cmds, Record::NoRestPrep(3000));
@@ -441,7 +441,7 @@ pub(super) fn borg_play_step(st: &mut BorgState, at2: loc, rng: &mut dyn crate::
         borg_queue_direction(st, dir);
 
         /* We are not sure if the trap will get 'untrapped'. pretend it will*/
-        st.cave.grid_mut(x, y).trap = false;
+        st.cave.grid_mut(loc { x: x, y: y }).trap = false;
         return true;
     }
 

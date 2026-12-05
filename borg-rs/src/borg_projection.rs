@@ -45,7 +45,7 @@ pub fn borg_los(cave: &crate::borg_cave::CaveState, game: &crate::game_view::Liv
     los_with(
         loc { y: y1, x: x1 },
         loc { y: y2, x: x2 },
-        || game.in_bounds_fully(x1, y1),
+        || game.in_bounds_fully(loc { x: x1, y: y1 }),
         |y, x| borg_cave_floor_bold(&cave, &game, loc { y: y, x: x }),
     )
 }
@@ -274,7 +274,7 @@ pub fn borg_projectable_as(borg: &crate::borg::Borg, cave: &crate::borg_cave::Ca
     let mut dist = 0;
     while dist <= max_range() {
         /* Get the grid */
-        let ag = *cave.grid(x, y);
+        let ag = *cave.grid(loc { x: x, y: y });
 
         if me.borg.tr(BI_CURHP) < me.borg.tr(BI_MAXHP) / 3
             || me.borg.morgoth_position
@@ -361,7 +361,7 @@ pub fn borg_offset_projectable(cave: &crate::borg_cave::CaveState, at1: loc, at2
     let mut dist = 0;
     while dist <= max_range() {
         /* Get the grid */
-        let ag = cave.grid(x, y);
+        let ag = cave.grid(loc { x: x, y: y });
 
         /* Assume all unknown grids are walls. */
         if dist != 0 && feat_is(ag, FEAT_NONE) {
@@ -408,7 +408,7 @@ pub fn borg_projectable_pure(cave: &crate::borg_cave::CaveState, at1: loc, at2: 
     let mut dist = 0;
     while dist <= max_range() {
         /* Get the grid */
-        let ag = cave.grid(x, y);
+        let ag = cave.grid(loc { x: x, y: y });
 
         /* Assume unknown grids are walls */
         if dist != 0 && feat_is(ag, FEAT_NONE) {
@@ -459,7 +459,7 @@ pub fn borg_projectable_dark(cave: &crate::borg_cave::CaveState, at1: loc, at2: 
     let mut dist = 0;
     while dist <= max_range() {
         /* Get the grid */
-        let ag = cave.grid(x, y);
+        let ag = cave.grid(loc { x: x, y: y });
 
         /* We want at least 1 unknown grid */
         if dist != 0 && feat_is(ag, FEAT_NONE) {
@@ -668,7 +668,7 @@ pub fn borg_distance(at: loc, at2: loc) -> i32 {
 ///
 /// Warning -- This will only work for locations on the current panel
 pub fn borg_target(st: &mut BorgState, t: loc, require_monster: bool) -> bool {
-    let kill_idx = st.cave.grid(t.x, t.y).kill;
+    let kill_idx = st.cave.grid(t).kill;
 
     /* Log */
     /* Report a little bit */
@@ -699,8 +699,9 @@ pub fn borg_target(st: &mut BorgState, t: loc, require_monster: bool) -> bool {
 }
 
 /// `borg_grids[y][x].feat == FEAT_FLOOR`
-fn is_floor(cave: &crate::borg_cave::CaveState, x: i32, y: i32) -> bool {
-    feat_is(cave.grid(x, y), FEAT_FLOOR)
+fn is_floor(cave: &crate::borg_cave::CaveState, at: loc) -> bool {
+    let (x, y) = (at.x, at.y);
+    feat_is(cave.grid(loc { x: x, y: y }), FEAT_FLOOR)
 }
 
 /// Mark spot along the target path a wall (`borg_target_unknown_wall`).
@@ -739,10 +740,10 @@ pub fn borg_target_unknown_wall(st: &mut BorgState, at: loc) -> bool {
      * is 3 west and 1 south of the X.
      */
 
-    if (is_floor(&st.cave, cx, cy + 1)
-        && is_floor(&st.cave, cx, cy - 1)
-        && (is_floor(&st.cave, cx, cy + 2) || is_floor(&st.cave, cx, cy - 2)))
-        && (!is_floor(&st.cave, cx + 1, cy) && !is_floor(&st.cave, cx - 1, cy))
+    if (is_floor(&st.cave, loc { x: cx, y: cy + 1 })
+        && is_floor(&st.cave, loc { x: cx, y: cy - 1 })
+        && (is_floor(&st.cave, loc { x: cx, y: cy + 2 }) || is_floor(&st.cave, loc { x: cx, y: cy - 2 })))
+        && (!is_floor(&st.cave, loc { x: cx + 1, y: cy }) && !is_floor(&st.cave, loc { x: cx - 1, y: cy }))
     {
         x_hall = true;
     }
@@ -751,16 +752,16 @@ pub fn borg_target_unknown_wall(st: &mut BorgState, at: loc) -> bool {
      * Again, we want to place the suspected wall off our
      * hallway.
      */
-    if (is_floor(&st.cave, cx + 1, cy)
-        && is_floor(&st.cave, cx - 1, cy)
-        && (is_floor(&st.cave, cx + 2, cy) || is_floor(&st.cave, cx - 2, cy)))
-        && (!is_floor(&st.cave, cx, cy + 1) && !is_floor(&st.cave, cx, cy - 1))
+    if (is_floor(&st.cave, loc { x: cx + 1, y: cy })
+        && is_floor(&st.cave, loc { x: cx - 1, y: cy })
+        && (is_floor(&st.cave, loc { x: cx + 2, y: cy }) || is_floor(&st.cave, loc { x: cx - 2, y: cy })))
+        && (!is_floor(&st.cave, loc { x: cx, y: cy + 1 }) && !is_floor(&st.cave, loc { x: cx, y: cy - 1 }))
     {
         y_hall = true;
     }
 
     loop {
-        let kill_idx = st.cave.grid(n_x, n_y).kill;
+        let kill_idx = st.cave.grid(loc { x: n_x, y: n_y }).kill;
         let kill = st.kills.kills[usize::from(kill_idx)];
 
         if crate::knowledge::race_flag_has(kill.r_idx, RF_PASS_WALL) {
@@ -770,18 +771,18 @@ pub fn borg_target_unknown_wall(st: &mut BorgState, at: loc) -> bool {
                     n_y, n_x, n_y, n_x
                 ),
             );
-            st.cave.grid_mut(n_x, n_y).feat = FEAT_GRANITE as u8;
+            st.cave.grid_mut(loc { x: n_x, y: n_y }).feat = FEAT_GRANITE as u8;
             return true; /* not sure... should we return here? */
         }
 
-        if feat_is(st.cave.grid(n_x, n_y), FEAT_NONE)
+        if feat_is(st.cave.grid(loc { x: n_x, y: n_y }), FEAT_NONE)
             && (n_y != st.borg.c.y || !y_hall)
             && (n_x != st.borg.c.x || !x_hall)
         {
             borg_note(&st.log,
                 &format!("# Guessing wall ({},{}) near target ({},{})", n_y, n_x, y, x),
             );
-            st.cave.grid_mut(n_x, n_y).feat = FEAT_GRANITE as u8;
+            st.cave.grid_mut(loc { x: n_x, y: n_y }).feat = FEAT_GRANITE as u8;
             return true; /* not sure... should we return here?
                           maybe should mark ALL unknowns in path... */
         }
@@ -794,7 +795,7 @@ pub fn borg_target_unknown_wall(st: &mut BorgState, at: loc) -> bool {
             borg_note(&st.log,
                 &format!("# Guessing wall ({},{}) near target ({},{})", n_y, n_x, y, x),
             );
-            st.cave.grid_mut(n_x, n_y).feat = FEAT_GRANITE as u8;
+            st.cave.grid_mut(loc { x: n_x, y: n_y }).feat = FEAT_GRANITE as u8;
             return true;
         }
 

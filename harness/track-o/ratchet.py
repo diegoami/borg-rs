@@ -283,19 +283,27 @@ REF_STATE = re.compile(r"&\s*(?:'\w+\s+)?(?:[\w]+::)*BorgState\b")
 
 
 GRID_INT = r"(?:i8|i16|i32|i64|i128|isize|u8|u16|u32|u64|u128|usize)"
-GRID_PAIR = re.compile(r"(?<![\w.])(\w*?)y(\w*)\s*:\s*%s\s*,\s*(\w*?)x(\w*)\s*:\s*%s\b" % (GRID_INT, GRID_INT))
+# One pattern per order (`y, x` and `x, y`); a `mut` binding is still a
+# parameter (#466 review).
+GRID_PAIRS = [
+    re.compile(r"(?<![\w.])(?:mut\s+)?(\w*?)%s(\w*)\s*:\s*%s\s*,\s*(?:mut\s+)?(\w*?)%s(\w*)\s*:\s*%s\b"
+               % (a, GRID_INT, b, GRID_INT))
+    for a, b in (("y", "x"), ("x", "y"))
+]
 
 
 def grid_pairs(path, code):
     """#433: a grid position passed as two integer parameters, `y: i32,
-    x: i32` (or `y1`/`x1`, `q_y`/`q_x`, ...: the same name with `y` and
-    `x`), one position per pair. An offset (`dy`, `dx`) is not a position."""
+    x: i32` or `x: i32, y: i32` (or `y1`/`x1`, `q_y`/`q_x`, ...: the same
+    name with `y` and `x`; either may be `mut`), one position per pair. An
+    offset (`dy`, `dx`) is not a position."""
     for f in functions(code):
         base = f.start - len(f.signature)
-        for m in GRID_PAIR.finditer(f.signature):
-            if (m.group(1), m.group(2)) != (m.group(3), m.group(4)) or m.group(1).startswith("d"):
-                continue
-            yield base + m.start()
+        for pattern in GRID_PAIRS:
+            for m in pattern.finditer(f.signature):
+                if (m.group(1), m.group(2)) != (m.group(3), m.group(4)) or m.group(1).startswith("d"):
+                    continue
+                yield base + m.start()
 
 
 def fn_signatures(pattern, unless=None):

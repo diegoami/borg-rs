@@ -220,7 +220,7 @@ pub fn borg_happy_grid_bold(st: &BorgState, at: loc) -> bool {
         return false;
     }
 
-    let ag = st.cave.grid(x, y);
+    let ag = st.cave.grid(loc { x: x, y: y });
     let feat = u32::from(ag.feat);
 
     /* Accept stairs */
@@ -378,11 +378,11 @@ pub fn borg_twitchy(st: &mut BorgState, rng: &mut dyn crate::rng::Draw) -> bool 
         st.borg.goal.aim_x(st.borg.c.x + Dir(dir).dx());
         st.borg.goal.aim_y(st.borg.c.y + Dir(dir).dy());
 
-        if !st.game.in_bounds_fully(st.borg.goal.g.x, st.borg.goal.g.y) {
+        if !st.game.in_bounds_fully(st.borg.goal.g) {
             continue;
         }
 
-        let grid = *st.cave.grid(st.borg.goal.g.x, st.borg.goal.g.y);
+        let grid = *st.cave.grid(st.borg.goal.g);
 
         /* don't twitch into walls */
         if is_wall(&grid) {
@@ -412,12 +412,12 @@ pub fn borg_twitchy(st: &mut BorgState, rng: &mut dyn crate::rng::Draw) -> bool 
             let lx = st.borg.c.x + Dir(dir).dx();
             let ly = st.borg.c.y + Dir(dir).dy();
 
-            if !st.game.in_bounds_fully(lx, ly) {
+            if !st.game.in_bounds_fully(loc { x: lx, y: ly }) {
                 dir += 1;
                 continue;
             }
 
-            let grid = *st.cave.grid(lx, ly);
+            let grid = *st.cave.grid(loc { x: lx, y: ly });
 
             /* don't twitch into walls */
             /* unless afraid (and even then, not perm walls) */
@@ -632,11 +632,11 @@ pub fn borg_check_rest(st: &BorgState, at: loc) -> bool {
                 let (gx, gy) = (st.borg.c.x + ii, st.borg.c.y + i);
 
                 /* check bounds */
-                if !st.game.in_bounds_fully(gx, gy) {
+                if !st.game.in_bounds_fully(loc { x: gx, y: gy }) {
                     continue;
                 }
 
-                if u32::from(st.cave.grid(gx, gy).feat) == FEAT_PERM {
+                if u32::from(st.cave.grid(loc { x: gx, y: gy }).feat) == FEAT_PERM {
                     borg_in_vault = true;
                 }
             }
@@ -654,7 +654,7 @@ pub fn borg_check_rest(st: &BorgState, at: loc) -> bool {
     }
 
     /* Don't rest on lava unless we are immune to fire */
-    if u32::from(st.cave.grid(x, y).feat) == FEAT_LAVA && b.tr(BI_IFIRE) == 0 {
+    if u32::from(st.cave.grid(loc { x: x, y: y }).feat) == FEAT_LAVA && b.tr(BI_IFIRE) == 0 {
         return false;
     }
 
@@ -769,19 +769,20 @@ pub fn borg_check_rest(st: &BorgState, at: loc) -> bool {
 }
 
 /// check if this spot is too far from the stairs
-pub fn borg_flow_far_from_stairs(st: &mut BorgState, x: i32, y: i32, b_stair: i32) -> bool {
+pub fn borg_flow_far_from_stairs(st: &mut BorgState, at: loc, b_stair: i32) -> bool {
+    let (x, y) = (at.x, at.y);
     let leash = borg_get_leash(&st.borg, false);
-    borg_flow_far_from_stairs_dist(st, x, y, b_stair, leash)
+    borg_flow_far_from_stairs_dist(st, loc { x: x, y: y }, b_stair, leash)
 }
 
 /// check if this spot is too far from the stairs
 pub fn borg_flow_far_from_stairs_dist(
     st: &mut BorgState,
-    x: i32,
-    y: i32,
+    at: loc,
     b_stair: i32,
     distance: i32,
 ) -> bool {
+    let (x, y) = (at.x, at.y);
     if st.borg.tr(BI_CDEPTH) >= st.borg.tr(BI_CLEVEL) - 5 && st.borg.tr(BI_CLEVEL) < 20 {
         /* obtain the number of steps from this take to the stairs */
         let cost = borg_flow_cost_stair(st, loc { y: y, x: x }, b_stair);

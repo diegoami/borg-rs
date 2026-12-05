@@ -31,7 +31,7 @@ pub(super) fn borg_fear_grid(st: &mut BorgState, at: loc, mut k: i32) {
     }
 
     // Access the grid info
-    let kill = st.kills.kills[usize::from(st.cave.grid(x, y).kill)].pos;
+    let kill = st.kills.kills[usize::from(st.cave.grid(loc { x: x, y: y }).kill)].pos;
 
     // Level 50 borgs have greatly reduced Monster Fear
     if st.borg.tr(BI_CLEVEL) == 50 {
@@ -492,12 +492,12 @@ pub(super) fn spread_monster_fear(st: &mut BorgState) {
                 let y = kill.pos.y + i32::from(crate::knowledge::ddy_ddd(ii));
 
                 // Legal grid
-                if !st.game.in_bounds_fully(x, y) {
+                if !st.game.in_bounds_fully(loc { x: x, y: y }) {
                     continue;
                 }
 
                 // Skip unknown grids (important); mark a Vault monster
-                let feat = u32::from(st.cave.grid(x, y).feat);
+                let feat = u32::from(st.cave.grid(loc { x: x, y: y }).feat);
                 if feat == FEAT_NONE {
                     continue;
                 }

@@ -241,7 +241,7 @@ pub fn borg_shoot_scoot_safe(st: &BorgState, emergency: i32, turns: i32, b_p: i3
 
     // Cheat the floor grid. Not if in a vault since it throws us out of
     // the vault
-    if st.game.square(st.borg.c.x, st.borg.c.y).vault {
+    if st.game.square(st.borg.c).vault {
         return false;
     }
 
@@ -277,7 +277,7 @@ pub fn borg_shoot_scoot_safe(st: &BorgState, emergency: i32, turns: i32, b_p: i3
         let y = st.borg.c.y + i32::from(crate::knowledge::ddy_ddd(i));
 
         // Access the grid, obtain the monster
-        let ag_kill = st.cave.grid(x, y).kill;
+        let ag_kill = st.cave.grid(loc { x: x, y: y }).kill;
         let kill = st.kills.kills[usize::from(ag_kill)];
         let r = kill.r_idx;
 
@@ -351,7 +351,7 @@ pub fn borg_shoot_scoot_safe(st: &BorgState, emergency: i32, turns: i32, b_p: i3
             }
 
             // Access
-            let ag = st.cave.grid(x, y);
+            let ag = st.cave.grid(loc { x: x, y: y });
 
             // Skip unknown grids
             if u32::from(ag.feat) == FEAT_NONE {
@@ -366,7 +366,7 @@ pub fn borg_shoot_scoot_safe(st: &BorgState, emergency: i32, turns: i32, b_p: i3
             }
 
             // Skip monsters
-            if st.cave.grid(x, y).kill != 0 {
+            if st.cave.grid(loc { x: x, y: y }).kill != 0 {
                 i += 1;
                 continue;
             }
@@ -396,7 +396,7 @@ pub fn borg_shoot_scoot_safe(st: &BorgState, emergency: i32, turns: i32, b_p: i3
             // Access the grid, obtain the monster
             let ag_kill = st
                 .cave
-                .grid(x + i32::from(crate::knowledge::ddx_ddd(u)), y + i32::from(crate::knowledge::ddy_ddd(u)))
+                .grid(loc { x: x + i32::from(crate::knowledge::ddx_ddd(u)), y: y + i32::from(crate::knowledge::ddy_ddd(u)) })
                 .kill;
             let kill = &st.kills.kills[usize::from(ag_kill)];
 

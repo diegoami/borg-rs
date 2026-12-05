@@ -123,7 +123,7 @@ pub fn borg_play_magic(st: &BorgState, bored: bool) -> bool {
         return false;
     }
     // C bug 9: `==`, not `&` (kept)
-    if st.cave.grid(st.borg.c.x, st.borg.c.y).info == BORG_DARK {
+    if st.cave.grid(st.borg.c).info == BORG_DARK {
         return false;
     }
 
