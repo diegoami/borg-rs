@@ -15,6 +15,14 @@ after `8b3aba2` change only documents).
 
 Each comparison covers the keypress, message and state logs.
 
+After the review of PR 467, commit `716c1ce` gated two vanilla-only
+branches (the 0148 sleeper test and the 0153 brand-table check). The patched
+build's behaviour is unchanged, but its source hash is now `97e0f7067874ec08`:
+smoke was re-run at that source and matched 3/3 (the C role unchanged). Full
+and options were not re-run at it; their numbers above are at `333abced5086241c`.
+The vanilla-only edits are checked by unit tests in both builds (377 pass) and
+by the CI `vanilla-parity` job.
+
 History of the full suite: the first run, with the repeat count on every
 aim in the Rust executor, matched 39/45; the six differences were all the
 bare `a` of the unknown-wand try (see the adoption record). The suite matched
