@@ -79,12 +79,29 @@ Notes on how the units were ported:
   `AimUnknown`). Those two attack paths still repeat a failed use. That is a
   sibling the carry does not cover, left as the carry has it.
 * **Vanilla build.** The `vanilla-angband` build keeps the stock behaviour
-  for every changed branch. Two branches carried earlier were not stock and
-  are now gated, so the unit scenarios read the stock value from them:
-  0149's slot draw and 0146's ring prompt. The sleeping-monster check of the
-  launch scoring (`borg_fight_attack_launch.rs`, `d <= power`) has no vanilla
-  gate either, where the stock test is `d < power`; it was left as the v16R
-  carry has it, and its effect in the vanilla build was not isolated.
+  for every changed branch. Four branches carried earlier or added here were
+  not stock and are now gated: 0149's slot draw, 0146's ring prompt, 0148's
+  sleeping-monster check (`d < power` in the stock Borg, `d <= power` in the
+  carry) and 0153's brand-table check at start-up (the stock Borg has none,
+  and a failed check would stop the Borg). The 0148 vanilla scenario cannot
+  observe the sleeper branch: the stock hit-chance formula gives the fixture
+  monster no danger, so the branch is not entered there (review finding 1);
+  that arm of the test was dropped rather than left to look like coverage.
+* **Brand-table check, C versus Rust.** The C oracle's start-up check loops to
+  `BORG_BRAND_MAX` whatever `z_info->brand_max` is and prints a note per
+  constant; the Rust check clamps to the smaller table and prints one generic
+  note. This is deliberate and safer, but a difference between the two roles
+  in that failure mode.
+* **Brand valuations are inconsistent in the donor, and kept.** `borg-power.c`
+  values fire2/cold2/pois2 at 4/4/6 and the x3 brands at 5/6/5/5/7, while
+  `borg-trait-swap.c` values the same traits at 3/3/3 and 5/6/4/4/4. Both roles
+  agree, so parity is unaffected; the Rust Borg now has the same inconsistency.
+* **Native spatial checker.** `harness/native-checker` was only kept compiling
+  (`BI_WB_*` renamed to `BI_WB_*2` in `native_spatial.c` and `spatial.rs`). Its
+  fixture never sets the five x3 brand traits, so the strong-brand path has no
+  native C/Rust differential coverage, and no workflow runs the checker. The
+  strong brands are covered by the decision-level unit test and the whole-program
+  suites.
 * **Fixture drift (not changed).** `harness/adoption/*/fixtures/*/borg.txt`
   still use the old brand trait names; those fixtures are historical and were
   not rewritten. The town-record schema stays at 11; the new brand traits

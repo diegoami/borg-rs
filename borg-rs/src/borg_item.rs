@@ -279,17 +279,20 @@ pub fn borg_init_item(st: &mut BorgState) {
     // The Borg's brand indices must be the game's (patched carry 0153,
     // official `d6649b9`): each brand of the game's table, by its resist
     // flag and multiplier, must be the Borg's brand of that index.
-    use crate::borg_headers::borg_item_h::BORG_BRAND_MAX;
-    let brand_max = if cfg!(feature = "vanilla-angband") { BORG_BRAND_MAX } else { usize::from(crate::knowledge::z_info().brand_max) };
-    if BORG_BRAND_MAX != brand_max {
-        borg_note(&st.log, &format!("borg init failure BORG_BRAND_MAX ({}) != z_info->brand_max ({})", BORG_BRAND_MAX, brand_max));
-        st.init.init_failure = true;
-    }
-    for i in 1..BORG_BRAND_MAX.min(brand_max) {
-        let (resist_flag, _, multiplier) = crate::knowledge::brand_resist_vuln_multiplier(i);
-        if crate::borg_item_analyze::brand_index(resist_flag, multiplier) != Some(i) {
-            borg_note(&st.log, &format!("borg init failure brand {i} (resist flag {resist_flag}, multiplier {multiplier}) is not the Borg's brand {i}"));
+    // The stock Borg has no such check, so the vanilla build skips it.
+    if !cfg!(feature = "vanilla-angband") {
+        use crate::borg_headers::borg_item_h::BORG_BRAND_MAX;
+        let brand_max = usize::from(crate::knowledge::z_info().brand_max);
+        if BORG_BRAND_MAX != brand_max {
+            borg_note(&st.log, &format!("borg init failure BORG_BRAND_MAX ({}) != z_info->brand_max ({})", BORG_BRAND_MAX, brand_max));
             st.init.init_failure = true;
+        }
+        for i in 1..BORG_BRAND_MAX.min(brand_max) {
+            let (resist_flag, _, multiplier) = crate::knowledge::brand_resist_vuln_multiplier(i);
+            if crate::borg_item_analyze::brand_index(resist_flag, multiplier) != Some(i) {
+                borg_note(&st.log, &format!("borg init failure brand {i} (resist flag {resist_flag}, multiplier {multiplier}) is not the Borg's brand {i}"));
+                st.init.init_failure = true;
+            }
         }
     }
 

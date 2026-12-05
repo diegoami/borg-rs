@@ -1404,10 +1404,15 @@ mod engine_free_tests {
             sc.end_scoring(&mut st);
             n
         };
-        // damage 5 against 5 hit points: left alone; against 4: attacked
-        // (the stock Borg attacks both)
-        assert_eq!(score(5), if cfg!(feature = "vanilla-angband") { 10 } else { -999 });
+        // damage 5 against 5 hit points: left alone; against 4: attacked.
+        // Only the carried Borg is observed: in the vanilla build the stock
+        // hit-chance formula gives this monster no danger (`p2` is 0), so
+        // the sleeper branch is not entered there whatever its test is, and
+        // the score is the kill bonus's alone.
         assert!(score(4) > 0);
+        if !cfg!(feature = "vanilla-angband") {
+            assert_eq!(score(5), -999);
+        }
     }
 
     #[test]
