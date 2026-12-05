@@ -539,6 +539,9 @@ fn borg_think_home_sell_best_in(st: &mut BorgState, tr: &mut crate::borg_trait::
 
             // stacking?
             let item = tr.items[i as usize];
+
+            // What the trial changes in the home goes back to this (#462)
+            let saved_ware = st.store.shops[BORG_HOME].ware[n as usize];
             if borg_object_similar_as(&st.store, &tr.view(st), &st.store.shops[BORG_HOME].ware[n as usize], &item) {
                 // if this stacks with what was previously here
                 let item2 = home_ware(st, n);
@@ -602,8 +605,7 @@ fn borg_think_home_sell_best_in(st: &mut BorgState, tr: &mut crate::borg_trait::
             }
 
             // restore stuff
-            st.store.shops[BORG_HOME].ware[n as usize] =
-                st.store.safe_shops[BORG_HOME].ware[n as usize];
+            st.store.shops[BORG_HOME].ware[n as usize] = saved_ware;
 
             // put item back into pack
             let item = tr.item_mut(i);
@@ -664,17 +666,16 @@ pub(crate) fn borg_think_home_sell_useful_in(st: &mut BorgState, tr: &mut crate:
 
     *best_home_power = -1;
 
+    // What the trials change goes back to this (#462)
+    let saved = tr.items.clone();
+    let saved_home = st.store.shops[BORG_HOME].ware.clone();
+
     // find best combo for home.
     borg_think_home_sell_best_in(st, tr, best_home_power);
 
     // restore bonuses and such
-    for i in 0..sim as usize {
-        st.store.shops[BORG_HOME].ware[i] = st.store.safe_shops[BORG_HOME].ware[i];
-    }
-
-    for i in 0..inven_total() as usize {
-        tr.items[i] = st.items.safe_items[i];
-    }
+    st.store.shops[BORG_HOME].ware[..sim as usize].copy_from_slice(&saved_home[..sim as usize]);
+    crate::borg_store_buy::tr_restore(tr, &saved);
 
     // The restoring notice (the live records were not changed)
     tr.end(st);
@@ -1063,6 +1064,10 @@ fn borg_think_shop_sell_useless_in(st: &mut BorgState, tr: &mut crate::borg_trai
 
             let (ku, iu) = (k as usize, i as usize);
 
+            // What the trial changes goes back to this (#462)
+            let saved = tr.items.clone();
+            let saved_ware = st.store.shops[ku].ware[icky];
+
             // Give the item to the shop
             st.store.shops[ku].ware[icky] = st.items.safe_items[iu];
 
@@ -1098,10 +1103,10 @@ fn borg_think_shop_sell_useless_in(st: &mut BorgState, tr: &mut crate::borg_trai
             let p = tr.power(st);
 
             // Restore the item
-            tr.items[iu] = st.items.safe_items[iu];
+            crate::borg_store_buy::tr_restore(tr, &saved);
 
             // Restore the store item
-            st.store.shops[ku].ware[icky] = st.store.safe_shops[ku].ware[icky];
+            st.store.shops[ku].ware[icky] = saved_ware;
 
             // Ignore "bad" sales
             if p < b_p {
@@ -1344,11 +1349,12 @@ fn borg_count_sell_in(st: &mut BorgState, tr: &mut crate::borg_trait::Trials) ->
 
         // only mark things as sellable if getting rid of them doesn't reduce
         // our power much
-        let sv_qty = item.iqty;
+        // (what the trial changes goes back to this, #462)
+        let saved = tr.items.clone();
         tr.item_mut(i).iqty = 0;
         tr.notice(st, true);
         let p = tr.power(st);
-        tr.item_mut(i).iqty = sv_qty;
+        crate::borg_store_buy::tr_restore(tr, &saved);
 
         if p.wrapping_add(50) < st.borg.power {
             continue;

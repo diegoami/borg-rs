@@ -86,6 +86,10 @@ pub(super) fn home_buy_swap_in(st: &mut BorgState, tr: &mut crate::borg_trait::T
             }
         }
 
+        /* What the trial changes goes back to this (#462) */
+        let saved = tr.items.clone();
+        let saved_ware = *ware(&st.store, home, n);
+
         /* Remove one item from shop */
         let w = ware_mut(st, home, n);
         w.iqty = w.iqty.wrapping_sub(1);
@@ -109,10 +113,10 @@ pub(super) fn home_buy_swap_in(st: &mut BorgState, tr: &mut crate::borg_trait::T
         p = swap_value_as( &tr.view(st), which);
 
         /* Restore hole (the current swap, if the trial used its slot) */
-        tr_from_safe(&st.items, tr, hole, hole);
+        tr_restore(tr, &saved);
 
         /* Restore shop item */
-        restore_ware(st, home, n);
+        *ware_mut(st, home, n) = saved_ware;
 
         /* Ignore "silly" purchases */
         if p <= b_p {

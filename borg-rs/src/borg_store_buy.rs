@@ -153,9 +153,12 @@ fn ware_mut(st: &mut BorgState, k: i32, n: i32) -> &mut borg_item {
     &mut st.store.shops[k as usize].ware[n as usize]
 }
 
-/// `memcpy(&borg_shops[k].ware[n], &borg_safe_shops[k].ware[n], ...)`
-fn restore_ware(st: &mut BorgState, k: i32, n: i32) {
-    st.store.shops[k as usize].ware[n as usize] = st.store.safe_shops[k as usize].ware[n as usize];
+/// A trial's restore (#462): the trials' inventory back to what it held
+/// before the trial (`saved`), with the trial notice's own writes undone.
+/// The donor restored the slots it changed from the safety inventory,
+/// which can be older, and emptied a hole by its quantity only.
+pub(crate) fn tr_restore(tr: &mut Trials, saved: &[borg_item]) {
+    tr.items.clone_from_slice(saved);
 }
 
 /// `memcpy(&borg_items[to], &safe_items[from], ...)` on the trials'
@@ -500,6 +503,9 @@ fn borg_think_shop_grab_interesting_in(st: &mut BorgState, tr: &mut crate::borg_
     /* Evaluate the home */
     let mut b_s: i32 = borg_power_home_as(&st.game, &tr.view(st), tr.home());
 
+    /* What the trials change goes back to this (#462) */
+    let saved = tr.items.clone();
+
     /* Check the shops (max -1 to skip home) */
     for k in 0..(store_max() - 1) {
         /* Scan the wares */
@@ -583,9 +589,8 @@ fn borg_think_shop_grab_interesting_in(st: &mut BorgState, tr: &mut crate::borg_
         }
     }
 
-    /* restore inventory hole (just make sure the last slot goes back to */
-    /* empty) */
-    tr_item(tr, hole).iqty = 0;
+    /* restore inventory hole (the slot goes back to what it held) */
+    tr_restore(tr, &saved);
 
     /* Examine the real home */
     tr.notice_home(st, None, false);
@@ -676,6 +681,9 @@ fn borg_think_home_grab_useless_in(st: &mut BorgState, tr: &mut crate::borg_trai
         /* Save the number */
         let qty = min_quantity_as(&st.store, &tr.view(st), home, n);
 
+        /* What the trial changes goes back to this (#462) */
+        let saved_ware = *ware(&st.store, home, n);
+
         /* Remove one item from shop */
         sub_iqty(&mut ware_mut(st, home, n).iqty, qty);
 
@@ -692,7 +700,7 @@ fn borg_think_home_grab_useless_in(st: &mut BorgState, tr: &mut crate::borg_trai
         let s = borg_power_home_as(&st.game, &tr.view(st), tr.home());
 
         /* Restore shop item */
-        restore_ware(st, home, n);
+        *ware_mut(st, home, n) = saved_ware;
 
         /* Ignore "bad" sales */
         if s < b_s {
