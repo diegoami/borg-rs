@@ -120,13 +120,14 @@ enum Mode {
     Check,
     Switch,
     Full,
+    UnobservedFull,
 }
 
 impl Mode {
     fn selected() -> Self {
         static MODE: OnceLock<Mode> = OnceLock::new();
         *MODE.get_or_init(|| match std::env::var_os("BORG_SHADOW").as_deref() {
-            None => Self::Off,
+            None => Self::UnobservedFull,
             Some(mode) if mode == "off" => Self::Off,
             Some(mode) if mode == "check" => Self::Check,
             Some(mode) if mode == "switch" => Self::Switch,
@@ -143,8 +144,16 @@ impl Mode {
             Self::Off => "off",
             Self::Check => "check",
             Self::Switch => "switch",
-            Self::Full => "full",
+            Self::Full | Self::UnobservedFull => "full",
         }
+    }
+
+    fn uses_typed_policy_only(self) -> bool {
+        matches!(self, Self::Full | Self::UnobservedFull)
+    }
+
+    fn observes(self) -> bool {
+        matches!(self, Self::Check | Self::Switch | Self::Full)
     }
 }
 
@@ -1249,7 +1258,7 @@ static AUDITS: Mutex<[Audit; ENTRIES.len()]> = Mutex::new([const { Audit::new() 
 static EFFECTS: Mutex<Vec<effects::Effect>> = Mutex::new(Vec::new());
 
 pub(crate) fn observing() -> bool {
-    Mode::selected() != Mode::Off
+    Mode::selected().observes()
 }
 
 pub(crate) fn observe(effect: effects::Effect) {
@@ -1268,7 +1277,7 @@ fn decide_with_native<T: PartialEq + Display>(
 }
 
 fn invoke_native<T>(mode: Mode, entry: Entry, native: impl FnOnce() -> T) -> T {
-    if mode == Mode::Full {
+    if mode.uses_typed_policy_only() {
         eprintln!("Track R full route rejected legacy policy callback: {}", entry.name());
         std::process::exit(2);
     }
@@ -1285,9 +1294,11 @@ fn decide_observed<I: Copy, T: PartialEq + Display>(
     input_json: impl FnOnce(I) -> String,
 ) -> T {
     let mode = Mode::selected();
-    if mode == Mode::Full {
+    if mode.uses_typed_policy_only() {
         let value = candidate(input());
-        AUDITS.lock().unwrap()[entry as usize].calls += 1;
+        if mode.observes() {
+            AUDITS.lock().unwrap()[entry as usize].calls += 1;
+        }
         return value;
     }
     let native = invoke_native(mode, entry, native);
@@ -2762,7 +2773,7 @@ pub(crate) fn back_away_tie(
 #[allow(dead_code)]
 pub(crate) fn write_receipt(summary: Option<&Path>) -> io::Result<()> {
     let mode = Mode::selected();
-    if mode == Mode::Off {
+    if !mode.observes() {
         return Ok(());
     }
     let summary = summary.ok_or_else(|| io::Error::other("BORG_SHADOW requires -summary"))?;

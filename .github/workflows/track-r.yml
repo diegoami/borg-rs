@@ -188,6 +188,18 @@ jobs:
           print(f"Verified {receipts} full-route receipts for patched {suite}.")
           print(f"Patched {suite} reached {len(reached)} distinct typed policy entries.")
           PY
+      - name: Compare ordinary launches with the patched donor
+        if: matrix.suite == 'smoke'
+        run: |
+          output="$RUNNER_TEMP/track-r-patched"
+          env -u BORG_SHADOW BORGH_DATA_ROOT="$PWD/angband/lib" harness/suite.sh smoke "$output/default" | tee "$output/suite-default.log"
+          harness/diff --suite smoke --expect-impl rust "$output/donor" "$output/default" | tee "$output/default-comparison.log"
+          for file in "$output/default"/*/track-r.json "$output/default"/*/track-r-effects.jsonl; do
+            if [[ -e "$file" ]]; then
+              echo "Default launch unexpectedly wrote $file" >&2
+              exit 1
+            fi
+          done
       - name: Retain patched receipts and raw streams
         if: always()
         uses: actions/upload-artifact@v4
