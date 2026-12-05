@@ -21,6 +21,7 @@
 //! the best one. The simulations pretend to be protected, look at the danger
 //! again, and restore what they changed, in C's order.
 
+use crate::borg_danger::Means;
 use crate::borg_types::Dir;
 use crate::borg::BorgTime;
 use crate::borg_cave::BorgGrid;
@@ -358,10 +359,10 @@ fn borg_calculate_defense_score(st: &BorgState, sc: &mut FightScratch, what: i32
         BD_RESIST_E => borg_defend_aux_resist_e_score(st, p1).map_or(0, |(value, _)| value),
         BD_RESIST_P => borg_defend_aux_resist_p_score(st, p1).map_or(0, |(value, _)| value),
         BD_BLESS => borg_defend_aux_bless_score(st, p1).map_or(0, |(value, _)| value),
-        BD_HERO => borg_defend_aux_hero_score(st, p1).map_or(0, |(value, _)| value),
-        BD_BERSERK => borg_defend_aux_berserk_score(st, p1).map_or(0, |(value, _)| value),
+        BD_HERO => borg_defend_aux_hero_score(&Means::of(st), p1).map_or(0, |(value, _)| value),
+        BD_BERSERK => borg_defend_aux_berserk_score(&Means::of(st), p1).map_or(0, |(value, _)| value),
         BD_SMITE_EVIL => borg_defend_aux_smite_evil_score(st, p1).map_or(0, |(value, _)| value),
-        BD_REGEN => borg_defend_aux_regen_score(st, p1).map_or(0, |(value, _)| value),
+        BD_REGEN => borg_defend_aux_regen_score(&Means::of(st), p1).map_or(0, |(value, _)| value),
         BD_SHIELD => borg_defend_aux_shield_score(st, p1).map_or(0, |(value, _)| value),
         BD_TELE_AWAY => borg_defend_aux_tele_away_score(st, sc, p1).map_or(0, |(value, _)| value),
         BD_GLYPH => borg_defend_aux_glyph_score(st, p1).map_or(0, |(value, _)| value),

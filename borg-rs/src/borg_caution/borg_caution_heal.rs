@@ -2,6 +2,7 @@
 //!
 //! Moved from `borg_caution.rs` (Track O2, O14), no body changed.
 
+use crate::borg_danger::Means;
 use super::*;
 
 /// `!borg.trait[BI_ATELEPORT] && !borg.trait[BI_AESCAPE]) || rod_good`: may
@@ -90,9 +91,9 @@ pub(super) fn borg_heal(st: &mut BorgState, danger: i32, rng: &mut dyn crate::rn
 
     // Quick check for rod success (used later on)
     let mut rod_good = false;
-    if borg_slot(st, TV_ROD as i32, st.item_val.sv_rod_healing) != -1 {
+    if borg_slot(&Means::of(st), TV_ROD as i32, st.item_val.sv_rod_healing) != -1 {
         // Reasonable chance of success
-        if borg_activate_failure(st, TV_ROD as i32, st.item_val.sv_rod_healing) < 500 {
+        if borg_activate_failure(&Means::of(st), TV_ROD as i32, st.item_val.sv_rod_healing) < 500 {
             rod_good = true;
         }
     }
@@ -137,9 +138,9 @@ pub(super) fn borg_heal(st: &mut BorgState, danger: i32, rng: &mut dyn crate::rn
         // If my ability to use a teleport staff is really
         // bad, then I should heal up then use the staff.
         // Check for a charged teleport staff
-        if borg_equips_staff_fail(st, st.item_val.sv_staff_teleportation) {
+        if borg_equips_staff_fail(&Means::of(st), st.item_val.sv_staff_teleportation) {
             // check my skill, drink a potion
-            if borg_activate_failure(st, TV_STAFF as i32, st.item_val.sv_staff_teleportation)
+            if borg_activate_failure(&Means::of(st), TV_STAFF as i32, st.item_val.sv_staff_teleportation)
                 > 650
                 && danger < (avoidance(st) + ccw_heal) * 15 / 10
                 && (borg_quaff_crit(st, true, rng)
@@ -173,7 +174,7 @@ pub(super) fn borg_heal(st: &mut BorgState, danger: i32, rng: &mut dyn crate::rn
         // blindness later.
         // Check for a charged teleport staff
         if danger > avoidance(st) * 25 / 10
-            && borg_equips_staff_fail(st, st.item_val.sv_staff_teleportation)
+            && borg_equips_staff_fail(&Means::of(st), st.item_val.sv_staff_teleportation)
         {
             return false;
         }
@@ -516,7 +517,7 @@ pub(super) fn borg_heal(st: &mut BorgState, danger: i32, rng: &mut dyn crate::rn
         }
 
         // attempt to fix mana then poison on next round
-        if (borg_spell_legal(st, CURE_POISON) || borg_spell_legal(st, HERBAL_CURING))
+        if (borg_spell_legal(&Means::of(st), CURE_POISON) || borg_spell_legal(&Means::of(st), HERBAL_CURING))
             && (borg_quaff_potion(st, st.item_val.sv_potion_restore_mana)
                 || borg_activate_item(st, st.act.restore_mana))
         {

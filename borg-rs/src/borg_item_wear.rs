@@ -22,6 +22,7 @@
 //! pack hole holding the old equipment reads the candidate's `desc` while
 //! the candidate is worn (review of 4c06cec08, finding 1).
 
+use crate::borg_danger::Means;
 use crate::borg_types::Slot;
 use crate::borg_danger::Me;
 use crate::borg_trait::Kit;
@@ -134,10 +135,10 @@ pub fn borg_test_stuff(st: &mut BorgState) -> bool {
     let mut b_i: i32 = -1;
     let mut b_v: i32 = -1;
     let mut inv_item_needs_id = false;
-    let free_id = borg_spell_legal(st, IDENTIFY_RUNE);
+    let free_id = borg_spell_legal(&Means::of(st), IDENTIFY_RUNE);
 
     /* don't ID stuff when you can't recover spent spell point immediately */
-    if st.borg.tr(BI_CURSP) < 50 && borg_spell_legal(st, IDENTIFY_RUNE) && {
+    if st.borg.tr(BI_CURSP) < 50 && borg_spell_legal(&Means::of(st), IDENTIFY_RUNE) && {
         let (y, x) = (st.borg.c.y, st.borg.c.x);
         !borg_flow_misc::borg_check_rest(st, y, x)
     } {
@@ -355,7 +356,7 @@ pub fn borg_wear_stuff(st: &mut BorgState, rng: &mut dyn crate::rng::Draw) -> bo
     }
 
     /* We need an empty slot to simulate pushing equipment */
-    let hole = borg_first_empty_inventory_slot(st);
+    let hole = borg_first_empty_inventory_slot(&Means::of(st));
     if hole == -1 {
         return false;
     }

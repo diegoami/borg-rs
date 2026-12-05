@@ -20,6 +20,7 @@
 //! stops at 1023 bytes; the Rust code builds the same bytes and cuts them
 //! the same way (`putf`).
 
+use crate::borg_danger::Means;
 use crate::engine::{self, OpenFile, WriteMode};
 use crate::headers::__stddef_wchar_t_h::wchar_t;
 use crate::borg_headers::borg_h::{
@@ -683,12 +684,12 @@ pub fn borg_write_map(st: &mut BorgState, ask: bool) {
 
             if as_.level < 99 {
                 let (spell, name, times) = (as_.spell_enum, as_.name, as_.times);
-                let legal: &[u8] = if crate::borg_magic::borg_spell_legal(st, spell) {
+                let legal: &[u8] = if crate::borg_magic::borg_spell_legal(&Means::of(st), spell) {
                     b"Yes"
                 } else {
                     b"No "
                 };
-                let failpercent = crate::borg_magic::borg_spell_fail_rate(st, spell);
+                let failpercent = crate::borg_magic::borg_spell_fail_rate(&Means::of(st), spell);
 
                 putf(
                     f,

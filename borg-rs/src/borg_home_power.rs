@@ -20,6 +20,7 @@
 //! counters are the `int16_t` `st.home` fields (borg_home_notice), promoted
 //! to `int`.
 
+use crate::borg_danger::Means;
 use crate::borg_home_notice::HomeState;
 use crate::borg_danger::Me;
 use crate::borg_headers::borg_trait_h::{
@@ -27,7 +28,6 @@ use crate::borg_headers::borg_trait_h::{
 };
 use crate::headers::list_stats_h::{STAT_CON, STAT_DEX, STAT_STR};
 use crate::headers::list_tvals_h::{TV_FOOD, TV_POTION, TV_SCROLL, TV_STAFF};
-use crate::state::BorgState;
 
 /// `CLASS_WARRIOR` (borg-trait.h).
 const CLASS_WARRIOR: i32 = 0;
@@ -460,8 +460,8 @@ fn borg_power_home_aux2_as( me: &Me, home: &HomeState) -> i32 {
 }
 
 /// Calculate the "power" of the home
-pub fn borg_power_home(st: &BorgState) -> i32 {
-    borg_power_home_as(&st.game, &Me::of(st), &st.home)
+pub fn borg_power_home(m: &Means) -> i32 {
+    borg_power_home_as(m.game, &m.me(), m.home)
 }
 
 /// `borg_power_home` reading the Borg's own records from `me` (Track O, O4).

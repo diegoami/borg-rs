@@ -19,6 +19,7 @@
 //! accessors below; the stair distance tests are in `borg_flow_misc`.
 //! C bugs kept are listed in `docs/c-bugs.md` (section 29).
 
+use crate::borg_danger::Means;
 use std::ffi::CStr;
 
 use crate::borg::BorgTime;
@@ -126,7 +127,7 @@ fn borg_flow_dark_interesting(st: &BorgState, y: i32, x: i32) -> bool {
         }
 
         /* don't try to dig if we can't */
-        if !crate::borg_flow::borg_can_dig(st, false, ag.feat) {
+        if !crate::borg_flow::borg_can_dig(&Means::of(st), false, ag.feat) {
             return false;
         }
 
@@ -147,7 +148,7 @@ fn borg_flow_dark_interesting(st: &BorgState, y: i32, x: i32) -> bool {
         }
 
         /* make sure we can dig */
-        if !crate::borg_flow::borg_can_dig(st, false, ag.feat) {
+        if !crate::borg_flow::borg_can_dig(&Means::of(st), false, ag.feat) {
             return false;
         }
 

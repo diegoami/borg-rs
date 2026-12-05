@@ -13,7 +13,8 @@ its source:
   writes whole is not repeated; one it writes in places is);
 * `views`: whether it computes on the Borg's records through a loadout
   (`Kit`, `Me`, `HomeState`), the O4 views that read the records without
-  the live state;
+  the live state, or through the means view (`Means`, #432), whose fields
+  (`m.borg`) count as reads of the same parts;
 * `lends the state to`: the modules whose mutating functions it calls
   with the state;
 * `game`: what it reads of the game: the game view (`st.game`, the live
@@ -61,6 +62,9 @@ FN = re.compile(r"\bfn\s+(\w+)\s*(?:<[^>(]*>)?\s*\(([^)]*)\)")
 SELF_CELL = re.compile(r"\bself\.[\w.]*\.(?:borrow_mut|set|replace|take)\s*\(")
 ANY_CELL = re.compile(r"\.(?:borrow_mut|set|replace|take)\s*\(")
 STATE_PATH = re.compile(r"(?<![\w.])st\.(\w+)(?:\.([a-z_]\w*)\b(?!\s*\())?")
+
+# the parts the means view holds (borg_danger.rs, `Means`)
+MEANS = {"borg", "traits", "items", "trait_swap", "home", "game", "magic", "item_val", "act"}
 
 
 def without_tests(code):
@@ -162,7 +166,8 @@ def main(argv):
            "is current. For each module (its test modules left out): the state it",
            "owns, writes (first two path components) and reads (by part) through",
            "`st`, whether it computes on the Borg's",
-           "records through a loadout view (`Kit`, `Me`: O4), the modules it lends",
+           "records through a loadout view (`Kit`, `Me`: O4) or the means view",
+           "(`Means`, whose fields it counts as reads of the same parts: #432), the modules it lends",
            "the state to mutably, what it reads of the game (the game view, the",
            "knowledge table, the engine directly), and whether it draws from the",
            "generator (O8) or acts on the screen (O7). `writes` and the mutating",
@@ -188,9 +193,16 @@ def main(argv):
         # reads by part: the parts it uses other than through its writes
         r = sorted({"st." + x.split(".")[1] for x in refs} - {x for x in w if x.count(".") == 1}
                    - {"st." + x.split(".")[1] for x in refs if x in w and x.count(".") == 1})
-        views = sorted({v for v in ("Kit", "Me", "HomeState") if re.search(r"\b" + v + r"\b", code)})
+        # reads through the means view (#432): `m.borg` in a function that
+        # takes `m: &Means` reads `st.borg`
+        for var in set(re.findall(r"(\w+)\s*:\s*&\s*(?:'\w+\s+)?Means\b", code)):
+            for m in re.finditer(r"(?<![\w.])%s\s*\.\s*(\w+)" % re.escape(var), code):
+                if m.group(1) in MEANS:
+                    r.append("st." + m.group(1))
+        r = sorted(set(r))
+        views = sorted({v for v in ("Kit", "Me", "Means", "HomeState") if re.search(r"\b" + v + r"\b", code)})
         game = []
-        if re.search(r"\bst\.game\b|\bGameView\b|\bgame_view::", code):
+        if re.search(r"\bst\.game\b|\bGameView\b|\bgame_view::", code) or "st.game" in r:
             game.append("game view")
         if re.search(r"\bknowledge::", code):
             game.append("knowledge table")

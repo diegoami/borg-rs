@@ -2,6 +2,7 @@
 //!
 //! Moved from `borg_fight_defend.rs` (Track O2, O14), no body changed.
 
+use crate::borg_danger::Means;
 use super::*;
 
 /// This will simulate and cast the mass genocide spell
@@ -59,8 +60,8 @@ pub(super) fn borg_defend_aux_mass_genocide_score(st: &BorgState, p1: i32) -> Op
     }
 
     /* see if prayer is legal */
-    if !borg_spell_okay_fail(st, MASS_BANISHMENT, 40)
-        && !borg_equips_item(st, st.act.banishment, true)
+    if !borg_spell_okay_fail(&Means::of(st), MASS_BANISHMENT, 40)
+        && !borg_equips_item(&Means::of(st), st.act.banishment, true)
         && tr(&st.borg, BI_AMASSBAN) == 0
     {
         /* Mass Banishment scroll */
@@ -269,10 +270,10 @@ pub(super) fn borg_defend_aux_genocide_score(st: &BorgState, mut p1: i32, notes:
     }
 
     /* Make sure I have the spell */
-    let genocide_spell = borg_spell_okay_fail(st, BANISHMENT, fail_allowed)
-        || borg_equips_item(st, st.act.banishment, true)
-        || borg_equips_staff_fail(st, st.item_val.sv_staff_banishment)
-        || (-1 != borg_slot(st, TV_SCROLL as i32, st.item_val.sv_scroll_banishment));
+    let genocide_spell = borg_spell_okay_fail(&Means::of(st), BANISHMENT, fail_allowed)
+        || borg_equips_item(&Means::of(st), st.act.banishment, true)
+        || borg_equips_staff_fail(&Means::of(st), st.item_val.sv_staff_banishment)
+        || (-1 != borg_slot(&Means::of(st), TV_SCROLL as i32, st.item_val.sv_scroll_banishment));
 
     if !genocide_spell {
         return None;
@@ -558,9 +559,9 @@ pub(super) fn borg_defend_aux_genocide_nasties_score(st: &BorgState, p1: i32) ->
         return None;
     }
 
-    let genocide_spell = borg_spell_okay_fail(st, BANISHMENT, 35)
-        || borg_equips_item(st, st.act.banishment, true)
-        || borg_equips_staff_fail(st, st.item_val.sv_staff_banishment);
+    let genocide_spell = borg_spell_okay_fail(&Means::of(st), BANISHMENT, 35)
+        || borg_equips_item(&Means::of(st), st.act.banishment, true)
+        || borg_equips_staff_fail(&Means::of(st), st.item_val.sv_staff_banishment);
 
     if !genocide_spell {
         return None;
@@ -686,9 +687,9 @@ pub(super) fn borg_defend_aux_banishment_score(st: &BorgState, mut p1: i32) -> O
         return None;
     }
 
-    let using_artifact = borg_equips_item(st, st.act.loskill, true) && st.borg.tr(BI_CURHP) > 100;
+    let using_artifact = borg_equips_item(&Means::of(st), st.act.loskill, true) && st.borg.tr(BI_CURHP) > 100;
 
-    if !using_artifact && !borg_spell_okay_fail(st, BANISH_EVIL, fail_allowed) {
+    if !using_artifact && !borg_spell_okay_fail(&Means::of(st), BANISH_EVIL, fail_allowed) {
         return None;
     }
 

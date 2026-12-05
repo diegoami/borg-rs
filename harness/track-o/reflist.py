@@ -8,7 +8,7 @@ than the parts it reads, computed from its body:
 * `parts`: the parts of the state it reads itself (`st.borg`, `st.cave`, ...);
 * `hands on`: the functions it gives the whole state to, which take
   `&BorgState` or `&mut BorgState` themselves (or a view built from it:
-  `Me::of(st)`, `Kit::view(st, ..)`);
+  `Me::of(st)`, `Means::of(st)`, `Kit::view(st, ..)`);
 * `table`: it is a check of a think table (`Run::Reads`, `Run::Decides`, ...)
   or a command table, whose signature takes the state.
 
@@ -32,7 +32,7 @@ ROOT = Path(__file__).resolve().parents[2]
 OUT = ROOT / "docs/track-o/ref-functions.md"
 REF = re.compile(r"(\w+)\s*:\s*&\s*(?:'\w+\s+)?(?:crate::state::)?BorgState\b")
 MUT = re.compile(r"&\s*(?:'\w+\s+)?mut\s+(?:crate::state::)?BorgState\b")
-VIEW = re.compile(r"\b(?:Me::of|Kit::(?:view|copy_of|kit_of)|kit_of|Trials::new)\s*\(\s*(?:&\s*\*?\s*)?st\b")
+VIEW = re.compile(r"\b(?:Me::of|Means::of|Kit::(?:view|copy_of|kit_of)|kit_of|Trials::new)\s*\(\s*(?:&\s*\*?\s*)?st\b")
 PARTS = 3
 
 
@@ -90,7 +90,7 @@ def collect(src=ratchet.SOURCE):
             if not cands:
                 hands.add(n)
         if VIEW.search(body_st):
-            hands.add("(a view: Me::of, Kit)")
+            hands.add("(a view: Me::of, Means::of, Kit)")
         if table:
             hands.add("(a check table)")
         if re.search(r"\b[A-Z]\w*\s*\{(?:\s*st\s*[,}]|[^}]*(?:,\s*st\s*[,}]|:\s*st\s*[,}]))|\b[A-Z]\w*\(\s*st\s*\)", body_st):

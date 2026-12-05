@@ -2,6 +2,7 @@
 //!
 //! Moved from `borg_flow_kill.rs` (Track O2, O14), no body changed.
 
+use crate::borg_danger::Means;
 use super::*;
 
 /// Scan the monster lists for certain types of monster that we should be
@@ -290,9 +291,9 @@ pub fn borg_shoot_scoot_safe(st: &BorgState, emergency: i32, turns: i32, b_p: i3
             // All other borgs need to make sure he would shoot. The
             // criteria are exactly the same as the list in
             // borg_launch_damage_one().
-            if borg_spell_okay(st, MAGIC_MISSILE)
-                || borg_spell_okay(st, ORB_OF_DRAINING)
-                || borg_spell_okay(st, NETHER_BOLT)
+            if borg_spell_okay(&Means::of(st), MAGIC_MISSILE)
+                || borg_spell_okay(&Means::of(st), ORB_OF_DRAINING)
+                || borg_spell_okay(&Means::of(st), NETHER_BOLT)
                 || borg_danger_one_kill(
                     st,
                     kill.pos.y,

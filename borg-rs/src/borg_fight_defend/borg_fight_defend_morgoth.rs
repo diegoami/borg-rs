@@ -2,6 +2,7 @@
 //!
 //! Moved from `borg_fight_defend.rs` (Track O2, O14), no body changed.
 
+use crate::borg_danger::Means;
 use super::*;
 
 /// Try to get rid of all of the monsters while I build my Sea of Runes
@@ -64,7 +65,7 @@ pub(super) fn borg_defend_aux_tele_away_morgoth_score(st: &BorgState, sc: &mut F
     }
 
     /* Do I have the T.O. spell? */
-    if !borg_spell_okay_fail(st, TELEPORT_OTHER, fail_allowed) {
+    if !borg_spell_okay_fail(&Means::of(st), TELEPORT_OTHER, fail_allowed) {
         return None;
     }
 
@@ -216,8 +217,8 @@ pub(super) fn borg_defend_aux_banishment_morgoth_score(st: &BorgState) -> Option
 
     /* (C has a disabled "#if 0" glyph count here) */
 
-    let banish_evil = borg_spell_okay_fail(st, BANISH_EVIL, fail_allowed);
-    let banishment = borg_spell_okay_fail(st, MASS_BANISHMENT, fail_allowed);
+    let banish_evil = borg_spell_okay_fail(&Means::of(st), BANISH_EVIL, fail_allowed);
+    let banishment = borg_spell_okay_fail(&Means::of(st), MASS_BANISHMENT, fail_allowed);
 
     /* Do I have the spell? (Banish Evil) */
     if !banishment && !banish_evil {
@@ -342,9 +343,9 @@ pub(super) fn borg_defend_aux_light_morgoth_score(st: &BorgState) -> Option<(i32
     }
 
     /* Do I have the spell? */
-    if !borg_spell_okay_fail(st, SPEAR_OF_LIGHT, fail_allowed)
-        && !borg_spell_okay_fail(st, CLAIRVOYANCE, fail_allowed)
-        && !borg_spell_okay_fail(st, FUME_OF_MORDOR, fail_allowed)
+    if !borg_spell_okay_fail(&Means::of(st), SPEAR_OF_LIGHT, fail_allowed)
+        && !borg_spell_okay_fail(&Means::of(st), CLAIRVOYANCE, fail_allowed)
+        && !borg_spell_okay_fail(&Means::of(st), FUME_OF_MORDOR, fail_allowed)
     {
         return None;
     }

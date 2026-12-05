@@ -18,6 +18,7 @@
 //! the same "start removing it" chain (scroll, staff, spell, *scroll*,
 //! activations, in C's order); they only differ in the item they pick.
 
+use crate::borg_danger::Means;
 use crate::borg_types::Slot;
 use crate::borg_inventory::borg_slot;
 use crate::borg_execute::{borg_execute, Command};
@@ -33,18 +34,18 @@ use crate::state::BorgState;
 
 /// The "Ability for curses" test: false when the Borg has no scroll,
 /// staff, spell or activation that removes a curse.
-fn can_decurse(st: &BorgState) -> bool {
-    let sv_scroll = st.item_val.sv_scroll_remove_curse;
-    let sv_staff = st.item_val.sv_staff_remove_curse;
-    let sv_star = st.item_val.sv_scroll_star_remove_curse;
-    let (act1, act2) = (st.act.remove_curse, st.act.remove_curse2);
+fn can_decurse(m: &Means) -> bool {
+    let sv_scroll = m.item_val.sv_scroll_remove_curse;
+    let sv_staff = m.item_val.sv_staff_remove_curse;
+    let sv_star = m.item_val.sv_scroll_star_remove_curse;
+    let (act1, act2) = (m.act.remove_curse, m.act.remove_curse2);
 
-    !(-1 == borg_slot(st, TV_SCROLL as i32, sv_scroll)
-        && !borg_equips_staff_fail(st, sv_staff)
-        && !borg_spell_okay_fail(st, REMOVE_CURSE, 40)
-        && -1 == borg_slot(st, TV_SCROLL as i32, sv_star)
-        && !borg_equips_item(st, act1, true)
-        && !borg_equips_item(st, act2, true))
+    !(-1 == borg_slot(m, TV_SCROLL as i32, sv_scroll)
+        && !borg_equips_staff_fail(m, sv_staff)
+        && !borg_spell_okay_fail(m, REMOVE_CURSE, 40)
+        && -1 == borg_slot(m, TV_SCROLL as i32, sv_star)
+        && !borg_equips_item(m, act1, true)
+        && !borg_equips_item(m, act2, true))
 }
 
 /// "remove the curse": read, use, cast or activate the first thing that
@@ -66,7 +67,7 @@ fn start_decurse(st: &mut BorgState) -> bool {
 /// Remove the curse of a swap item in pack slot `swap - 1`.
 fn decurse_swap(st: &mut BorgState, swap: fn(&BorgState) -> i32) -> bool {
     /* Ability for curses */
-    if !can_decurse(st) {
+    if !can_decurse(&Means::of(st)) {
         return false;
     }
 
@@ -109,7 +110,7 @@ pub fn borg_decurse_weapon(st: &mut BorgState) -> bool {
 /// Remove Curse any
 pub fn borg_decurse_any(st: &mut BorgState) -> bool {
     if st.borg.tr(BI_FIRST_CURSED) != 0 {
-        if !can_decurse(st) {
+        if !can_decurse(&Means::of(st)) {
             return false;
         }
 

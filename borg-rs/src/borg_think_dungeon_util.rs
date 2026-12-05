@@ -20,6 +20,7 @@
 //! table). `borg_feeling_stuff` is `st.think_dungeon.feeling_stuff`
 //! (borg_think_dungeon).
 
+use crate::borg_danger::Means;
 use crate::borg_types::Dir;
 use crate::borg_cave::{AUTO_MAX_X, AUTO_MAX_Y};
 use crate::borg::BorgTime;
@@ -251,11 +252,11 @@ pub fn borg_think_dungeon_light(st: &mut BorgState, rng: &mut dyn crate::rng::Dr
         && (st.cave.grid(st.borg.c.x, st.borg.c.y).info & BORG_GLOW != 0
             || st.borg.tr(BI_CLASS) == CLASS_NECROMANCER)
         && st.borg.tr(BI_ISWEAK) == 0
-        && (borg_spell_legal(st, HERBAL_CURING)
-            || borg_spell_legal(st, REMOVE_HUNGER)
+        && (borg_spell_legal(&Means::of(st), HERBAL_CURING)
+            || borg_spell_legal(&Means::of(st), REMOVE_HUNGER)
             || st.borg.tr(BI_FOOD) >= st.borg.tr(BI_CDEPTH))
-        && (borg_spell_legal(st, CALL_LIGHT) || borg_spell_legal(st, LIGHT_ROOM))
-        && (!borg_spell_okay(st, CALL_LIGHT) && !borg_spell_okay(st, LIGHT_ROOM))
+        && (borg_spell_legal(&Means::of(st), CALL_LIGHT) || borg_spell_legal(&Means::of(st), LIGHT_ROOM))
+        && (!borg_spell_okay(&Means::of(st), CALL_LIGHT) && !borg_spell_okay(&Means::of(st), LIGHT_ROOM))
     {
         let mut not_safe = false;
 
@@ -1138,8 +1139,8 @@ pub fn borg_excavate_vault(st: &mut BorgState, range: i32) -> bool {
     }
 
     /* only if you can cast the spell */
-    if !borg_spell_okay_fail(st, TURN_STONE_TO_MUD, 30)
-        && !borg_spell_okay_fail(st, SHATTER_STONE, 30)
+    if !borg_spell_okay_fail(&Means::of(st), TURN_STONE_TO_MUD, 30)
+        && !borg_spell_okay_fail(&Means::of(st), SHATTER_STONE, 30)
     {
         return false;
     }

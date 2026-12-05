@@ -20,6 +20,7 @@
 //! which scores bolts, beams, balls and "dispels" at every target (and the
 //! grids next to it), or `borg_launch_arc` for arcs and cones.
 
+use crate::borg_danger::Means;
 use crate::borg_types::{Dir, EffectChoice, Slot};
 use crate::borg::BorgTime;
 use crate::borg_cave::{BorgGrid, DUNGEON_HGT, DUNGEON_WID};
@@ -306,10 +307,10 @@ fn paranoia(sc: &FightScratch, pct: i32, rng: &mut dyn crate::rng::Draw) -> bool
 }
 
 /// "Not if low on food": no food, weak and able to cure it by magic.
-fn low_on_food(st: &BorgState) -> bool {
-    tr(&st.borg, BI_FOOD) == 0
-        && (tr(&st.borg, BI_ISWEAK) != 0
-            && (borg_spell_legal(st, REMOVE_HUNGER) || borg_spell_legal(st, HERBAL_CURING)))
+fn low_on_food(m: &Means) -> bool {
+    tr(m.borg, BI_FOOD) == 0
+        && (tr(m.borg, BI_ISWEAK) != 0
+            && (borg_spell_legal(m, REMOVE_HUNGER) || borg_spell_legal(m, HERBAL_CURING)))
 }
 
 /// `borg_danger_one_kill(borg.c.y, borg.c.x, c, i, true, full)`

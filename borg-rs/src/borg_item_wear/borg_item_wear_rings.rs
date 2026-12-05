@@ -2,6 +2,7 @@
 //!
 //! Moved from `borg_item_wear.rs` (Track O2, O14), no body changed.
 
+use crate::borg_danger::Means;
 use super::*;
 
 /// Make sure that, if possible, the "best" ring is on the "right" (tight)
@@ -11,7 +12,7 @@ pub fn borg_swap_rings(st: &mut BorgState) -> bool {
     /* The loadout of the last trial (what the donor's live records held) */
     let mut last: Option<Kit> = None;
 
-    let hole = borg_first_empty_inventory_slot(st);
+    let hole = borg_first_empty_inventory_slot(&Means::of(st));
     let left = inven_left();
     let right = inven_right();
 
@@ -155,7 +156,7 @@ pub fn borg_swap_rings(st: &mut BorgState) -> bool {
 /// that gives the most "power" is worn. Only used when both ring fingers
 /// are empty.
 pub fn borg_wear_rings(st: &mut BorgState) -> bool {
-    let hole = borg_first_empty_inventory_slot(st);
+    let hole = borg_first_empty_inventory_slot(&Means::of(st));
     let left = inven_left() as usize;
 
     let mut b_p: i32 = 0;

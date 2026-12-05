@@ -2,6 +2,7 @@
 //!
 //! Moved from `borg_flow_misc.rs` (Track O2, O14), no body changed.
 
+use crate::borg_danger::Means;
 use super::*;
 
 /// Attempt to flow to a safe grid in order to rest up properly.  Following a
@@ -149,7 +150,7 @@ pub fn borg_flow_vein(st: &mut BorgState, viewable: bool, nearness: i32, rng: &m
     if st.borg.times_twitch > 21 {
         min_feat = FEAT_MAGMA_K as u8;
     }
-    if !borg_can_dig(st, true, min_feat) {
+    if !borg_can_dig(&Means::of(st), true, min_feat) {
         return false;
     }
 
@@ -625,11 +626,11 @@ pub fn borg_flow_vault(st: &mut BorgState, nearness: i32, rng: &mut dyn crate::r
     }
 
     /* no need if we can't dig at least quartz */
-    if !borg_can_dig(st, false, FEAT_QUARTZ as u8) {
+    if !borg_can_dig(&Means::of(st), false, FEAT_QUARTZ as u8) {
         return false;
     }
 
-    let can_dig_hard = borg_can_dig(st, false, FEAT_GRANITE as u8);
+    let can_dig_hard = borg_can_dig(&Means::of(st), false, FEAT_GRANITE as u8);
 
     let (screen_hgt, screen_wid) = screen_hgt_wid(&st.game);
     let (w_x, w_y) = (st.core.w_x, st.core.w_y);

@@ -2,6 +2,7 @@
 //!
 //! Moved from `borg_fight_attack.rs` (Track O2, O14), no body changed.
 
+use crate::borg_danger::Means;
 use super::*;
 
 /// trying the Whirlwind Attack spell (`borg_attack_aux_whirlwind_attack`)
@@ -26,7 +27,7 @@ pub(super) fn borg_attack_aux_whirlwind_attack_score(st: &BorgState, _sc: &mut F
     let mut total_d = 0;
 
     /* Can I do it */
-    if !borg_spell_okay_fail(st, WHIRLWIND_ATTACK, if st.borg.near.unique != 0 { 40 } else { 25 }) {
+    if !borg_spell_okay_fail(&Means::of(st), WHIRLWIND_ATTACK, if st.borg.near.unique != 0 { 40 } else { 25 }) {
         return None;
     }
 
@@ -129,7 +130,7 @@ pub(super) fn borg_attack_aux_leap_into_battle_score(st: &BorgState, sc: &mut Fi
     let mut b_d: i32 = -1;
 
     /* Can I do it */
-    if !borg_spell_okay_fail(st, LEAP_INTO_BATTLE, if st.borg.near.unique != 0 { 40 } else { 25 }) {
+    if !borg_spell_okay_fail(&Means::of(st), LEAP_INTO_BATTLE, if st.borg.near.unique != 0 { 40 } else { 25 }) {
         return None;
     }
 
@@ -243,7 +244,7 @@ pub(super) fn borg_attack_aux_maim_foe_score(st: &BorgState, _sc: &mut FightScra
     }
 
     /* Can I do it */
-    if !borg_spell_okay_fail(st, MAIM_FOE, if st.borg.near.unique != 0 { 40 } else { 25 }) {
+    if !borg_spell_okay_fail(&Means::of(st), MAIM_FOE, if st.borg.near.unique != 0 { 40 } else { 25 }) {
         return None;
     }
 
@@ -322,7 +323,7 @@ pub(super) fn borg_attack_aux_vampire_strike_score(st: &BorgState, sc: &mut Figh
     let mut best_dist = max_range();
 
     /* Can I do it */
-    if !borg_spell_okay_fail(st, VAMPIRE_STRIKE, if st.borg.near.unique != 0 { 40 } else { 25 }) {
+    if !borg_spell_okay_fail(&Means::of(st), VAMPIRE_STRIKE, if st.borg.near.unique != 0 { 40 } else { 25 }) {
         return None;
     }
 
@@ -476,7 +477,7 @@ pub(super) fn borg_attack_aux_crush(st: &mut BorgState) -> i32 {
 /// with the locals its act part reads. `None` where the donor returned 0.
 pub(super) fn borg_attack_aux_crush_score(st: &BorgState, _sc: &mut FightScratch) -> Option<(i32, (i32, ))> {
     /* Can I do it */
-    if !borg_spell_okay(st, CRUSH) {
+    if !borg_spell_okay(&Means::of(st), CRUSH) {
         return None;
     }
 
@@ -542,7 +543,7 @@ pub(super) fn borg_attack_aux_trance(st: &mut BorgState) -> i32 {
 /// with the locals its act part reads. `None` where the donor returned 0.
 pub(super) fn borg_attack_aux_trance_score(st: &BorgState, _sc: &mut FightScratch) -> Option<(i32, (i32, ))> {
     /* Can I do it */
-    if !borg_spell_okay(st, TRANCE) {
+    if !borg_spell_okay(&Means::of(st), TRANCE) {
         return None;
     }
 
