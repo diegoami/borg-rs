@@ -12,12 +12,10 @@ use super::*;
 /// inventory is not changed.
 pub(super) fn backup_try(st: &mut BorgState, i: i32) -> Option<(i32, i32, Kit)> {
     /* Where does it go */
-    let slot = borg_wield_slot(&st.items.items[i as usize]);
-
     /* safety check in case slot = -1 */
-    if slot < 0 {
+    let Some(crate::borg_types::Slot(slot)) = borg_wield_slot(&st.items.items[i as usize]) else {
         return None;
-    }
+    };
 
     let mut kit = Kit::effective(st, None);
 

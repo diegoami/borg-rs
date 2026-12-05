@@ -313,7 +313,7 @@ pub(super) fn borg_attack_aux_object_score(st: &BorgState, sc: &mut FightScratch
         }
 
         /* Skip "equipment" items (not ammo) */
-        if borg_wield_slot(&item) >= 0 {
+        if borg_wield_slot(&item).is_some() {
             continue;
         }
 
