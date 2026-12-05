@@ -35,9 +35,6 @@ pub(super) fn backup_try(st: &mut BorgState, i: i32) -> Option<(i32, i32, Kit)> 
     /* Evaluate the power with the new item worn */
     let d = danger_here_as(st, &kit.me());
 
-    /* The donor's restore (in the caller): the old item, the new item */
-    crate::borg_trait::restore_from_safe(&mut st.items, crate::borg_types::Slot(slot));
-    crate::borg_trait::restore_from_safe(&mut st.items, crate::borg_types::Slot(i));
     Some((slot, d, kit))
 }
 

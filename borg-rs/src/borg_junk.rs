@@ -588,9 +588,6 @@ pub fn borg_drop_junk(st: &mut BorgState) -> bool {
         /* Evaluate the inventory */
         let p = kit.power(st);
 
-        /* Restore the item (the donor's restore) */
-        crate::borg_trait::restore_from_safe(&mut st.items, crate::borg_types::Slot(i));
-
         last = Some(kit);
 
         /* skip things we are using */
@@ -909,9 +906,6 @@ pub fn borg_drop_hole(st: &mut BorgState, desperate: bool) -> bool {
 
         /* Evaluate the inventory */
         let mut p = kit.power(st);
-
-        /* Restore the item (the donor's restore) */
-        crate::borg_trait::restore_from_safe(&mut st.items, crate::borg_types::Slot(i));
 
         last = Some(kit);
 
@@ -1431,11 +1425,6 @@ pub fn borg_remove_stuff(st: &mut BorgState) -> bool {
 
         /* Evaluate the inventory */
         let p = kit.power(st);
-
-        /* Restore the item and the hole (the donor's restore) */
-        let moved = st.items.items[i as usize];
-        crate::borg_trait::restore_from_safe(&mut st.items, crate::borg_types::Slot(i));
-        crate::borg_trait::leave_in_hole(&mut st.items, hole, moved);
 
         last = Some(kit);
 

@@ -602,8 +602,8 @@ impl Kit {
     pub(crate) fn view<'a>(st: &'a BorgState, last: &'a Option<Kit>) -> Me<'a> {
         match last {
             // The donor's live records held the trial's traits, but its live
-            // inventory was restored after the trial (with its marks): the
-            // live items, not the candidate's.
+            // inventory was restored after the trial: the live items, not the
+            // candidate's.
             Some(k) => Me::new(&k.borg, &k.traits, &st.items.items, &k.trait_swap, &k.home),
             None => Me::of(st),
         }
@@ -636,28 +636,13 @@ impl Kit {
     }
 }
 
-/// The donor's trial restored a slot it had changed from the safety
-/// inventory (`safe_items`, the last full read), which can be older than
-/// the live inventory: the trials keep that mark on the live inventory
-/// (donor defect, borg-rs#264).
-pub(crate) fn restore_from_safe(items: &mut crate::borg_item::ItemState, slot: crate::borg_types::Slot) {
-    items.items[slot.ix()] = items.safe_items[slot.ix()];
-}
-
-/// The donor's trial moved an item into an empty slot and emptied it again
-/// by its quantity only: the copy stays there (donor defect, as
-/// `restore_from_safe`).
-pub(crate) fn leave_in_hole(items: &mut crate::borg_item::ItemState, hole: i32, item: crate::borg_item::BorgItem) {
-    items.items[hole as usize] = crate::borg_item::BorgItem { iqty: 0, ..item };
-}
-
 /// A sequence of trials on candidate loadouts (Track O, O4), for the trial
 /// code whose item changes are interleaved (the store trials): `items` is
 /// the inventory as the donor's live one was during the trials (the
 /// donor's code writes it instead of the live inventory), `last` the
 /// loadout of the last notice (what the donor's live records held). The
 /// live inventory goes back at the end, with the marks the donor's restores
-/// left on it (borg-rs#264).
+/// left on it (borg-rs#264, kept for the store trials: borg-rs#462).
 pub(crate) struct Trials {
     pub items: Vec<crate::borg_item::BorgItem>,
     pub last: Option<Kit>,

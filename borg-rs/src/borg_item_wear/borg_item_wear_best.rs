@@ -270,7 +270,8 @@ pub(super) fn borg_best_stuff_aux(
             continue;
         }
 
-        /* Wear the new item */
+        /* Wear the new item (what the slot held goes back after the trial) */
+        let worn = trial.items[slot as usize];
         trial.items[slot as usize] = if in_pack {
             trial.items[i as usize]
         } else {
@@ -285,8 +286,7 @@ pub(super) fn borg_best_stuff_aux(
         borg_best_stuff_aux(st, trial, n + 1, test, best, vp);
 
         /* Restore equipment */
-        trial.items[slot as usize] = st.items.safe_items[slot as usize];
-        trial.restored.push(slot);
+        trial.items[slot as usize] = worn;
     }
 }
 
@@ -323,13 +323,8 @@ pub fn borg_best_stuff(st: &mut BorgState) -> bool {
     let mut value = st.borg.power;
 
     /* Determine the best possible equipment */
-    let mut trial = BestTrial { items: st.items.items.clone(), last: None, restored: Vec::new() };
+    let mut trial = BestTrial { items: st.items.items.clone(), last: None };
     borg_best_stuff_aux(st, &mut trial, 0, &mut test, &mut best, &mut value);
-
-    /* The donor's restores of the equipment */
-    for &slot in &trial.restored {
-        crate::borg_trait::restore_from_safe(&mut st.items, crate::borg_types::Slot(slot));
-    }
 
     /* Restore bonuses: the search left the live records as they were (the
      * donor's restoring notice recomputed them from the live inventory) */

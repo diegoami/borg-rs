@@ -75,6 +75,8 @@ the grid positions passed as integer pairs.
 
 **Lining up a shot only scores (#251).** `borg_has_distance_attack` (`borg_flow_kill_aim`) asked whether Magic Missile, Nether Bolt or a launcher would score. In the donor it scored or acted (cast, targeted, fired) depending on the `simulate` flag the last fight decision left, and Track O kept that by reading the flag there. It now only scores. Nothing else read the flag, so `TraitState.simulate` and the fight drivers' writes of it are gone. Every gate lane stays identical to the donor.
 
+**Exact restores after a trial (#264).** The donor's equipment trials restored a changed slot from the safety inventory (`safe_items`, the last full read) and emptied the hole by its quantity only, leaving the moved item's other fields there. Track O kept those marks on the live inventory to keep play identical. The equipment trials, the junk trials and the best-stuff search now leave the live inventory as it was, and the search restores a slot to what it held before the trial. Every gate lane stays identical to the donor, and the records show these trials no longer write `st.items`. The store trials keep the same marks on their trial inventory (#462).
+
 ## The read check (O16)
 
 Rule 1 lets a read of the game move only if it has no effect. The diagnostic build `--features track-o-read-check` (never shipped; `read_checked` and `game_fingerprint` in `borg-rs/src/engine.rs`) checks every read of the game view, a square or an object:
