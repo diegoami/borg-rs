@@ -519,10 +519,10 @@ def install_fixture(root):
 def install_native_fallback_fixture(source):
     module = source / "borg-rs/src/track_r/mod.rs"
     code = module.read_text()
-    anchor = "    if mode == Mode::Full {\n        let value = candidate(input());"
+    anchor = "    if mode.uses_typed_policy_only() {\n        let value = candidate(input());"
     if code.count(anchor) != 1:
         raise ValueError(f"{module}: expected one full policy dispatch")
-    hook = '''    if mode == Mode::Full && matches!(entry, Entry::WallLike)
+    hook = '''    if mode.uses_typed_policy_only() && matches!(entry, Entry::WallLike)
         && std::env::var_os("BORG_TRACK_R_FORCE_NATIVE_CALLBACK").is_some()
     {
         return invoke_native(mode, entry, || {
