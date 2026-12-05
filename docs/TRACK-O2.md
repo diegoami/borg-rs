@@ -73,6 +73,8 @@ the grid positions passed as integer pairs.
 
 **Grid positions (#457).** A function that takes a grid position takes a `loc` (`at`, `c`, `t`, ... as the donor's names were `y`/`x`, `cy`/`cx`, `ty`/`tx`), not two integers. This covers the projection and line-of-sight tests (`borg_los`, `borg_projectable` and its variants), the distance and motion helpers, the flow's costs, queue and data grids, the step and dig helpers, the danger and fear sums (`borg_danger`, `borg_danger_one_kill`, `borg_fear_grid`, `borg_fear_regional`, ...), the cave's light and view, the escape tests, the bolt and arc launches, the kill and take records, the detection marks and the panel test. Each body starts by naming the pair as before (`let (y, x) = (at.y, at.x);`), so the arithmetic is the donor's. The angle table is read by a grid's offset from the arc's origin (`get_angle_to_grid(d)`), and centres the offset on the table itself. `grid_pairs` fell from 84 to 0.
 
+**Lining up a shot only scores (#251).** `borg_has_distance_attack` (`borg_flow_kill_aim`) asked whether Magic Missile, Nether Bolt or a launcher would score. In the donor it scored or acted (cast, targeted, fired) depending on the `simulate` flag the last fight decision left, and Track O kept that by reading the flag there. It now only scores. Nothing else read the flag, so `TraitState.simulate` and the fight drivers' writes of it are gone. Every gate lane stays identical to the donor.
+
 ## The read check (O16)
 
 Rule 1 lets a read of the game move only if it has no effect. The diagnostic build `--features track-o-read-check` (never shipped; `read_checked` and `game_fingerprint` in `borg-rs/src/engine.rs`) checks every read of the game view, a square or an object:
