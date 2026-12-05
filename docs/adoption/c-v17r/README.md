@@ -112,7 +112,11 @@ Rust scenarios exercise the one profile Rust has.
   `--features vanilla-angband` build (`cargo test --release --lib`; the debug
   profile does not link the engine-free stubs for the new tests).
 * C/Rust parity, same checkout for both roles, `harness/suite.sh` and
-  `harness/diff`: see the [validation receipt](../../validation/2026-12-05-c-v17r/README.md).
+  `harness/diff`: smoke 3/3, full 45/45 and options 24/24 identical on keys,
+  messages and state at the final runtime source; see the
+  [validation receipt](../../validation/2026-12-05-c-v17r/README.md).
+* Vanilla smoke gate (`harness/vanilla/check.sh`): the `vanilla-angband`
+  Rust build matches the stock C Borg at `c14fa18b0` in 3/3 runs.
 * The stored oracles in `harness/reference/` were not refreshed; fresh C and
   Rust runs are compared, as for v16R.
 
