@@ -148,6 +148,7 @@ jobs:
           BORGH_DATA_ROOT="$PWD/angband/lib" BORG_SHADOW=full harness/suite.sh "$SUITE" "$output/full" | tee "$output/suite-full.log"
           harness/diff --suite "$SUITE" --expect-impl rust "$output/donor" "$output/full" | tee "$output/comparison.log"
           PYTHONPATH=harness/track-r python3 - "$output" "$SUITE" <<'PY'
+          import json
           from pathlib import Path
           import sys
 
@@ -158,9 +159,24 @@ jobs:
               fields[0] for line in (Path("harness/suites") / suite).read_text().splitlines()
               if (fields := line.split("#", 1)[0].split())
           ]
+          receipts = 0
           for name in names:
-              receipt(output / "full" / name / "track-r.json", "full")
-          print(f"Verified {len(names)} full-route receipts for patched {suite}.")
+              path = output / "full" / name / "track-r.json"
+              if suite == "options" and name == "opt-scum-done-mage":
+                  for role in ("donor", "full"):
+                      run = output / role / name
+                      summary = json.loads((run / "summary.json").read_text())
+                      notes = (run / "messages.log").read_bytes()
+                      if (summary["stop_reason"] != "borg_stopped" or summary["borg_decisions"] != 0
+                              or summary["player_turns"] != 0
+                              or notes.count(b"# Aborting (Money Scum complete.).") != 1):
+                          raise ValueError(f"{run}: expected money-scumming to stop before the first decision")
+                  print(f"Verified the pre-decision stop in patched {name}.")
+                  if not path.exists():
+                      continue
+              receipt(path, "full")
+              receipts += 1
+          print(f"Verified {receipts} full-route receipts for patched {suite}.")
           PY
       - name: Retain patched receipts and raw streams
         if: always()
