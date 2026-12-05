@@ -96,7 +96,6 @@ pub(crate) struct PackItem {
     pub aware: bool,
     pub tval: u8,
     pub sval: u8,
-    pub pval: i16,
 }
 
 impl PackRequest {

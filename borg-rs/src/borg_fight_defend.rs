@@ -61,21 +61,21 @@ use crate::borg_headers::borg_trait_h::{
 use crate::headers::list_mon_race_flags_h::{RF_EVIL, RF_UNIQUE};
 use crate::headers::list_player_timed_h::TMD_OPP_ACID;
 use crate::headers::list_terrain_h::{
-    FEAT_BROKEN, FEAT_CLOSED, FEAT_GRANITE, FEAT_LESS, FEAT_MORE, FEAT_OPEN, FEAT_PERM,
+    FEAT_PERM,
     FEAT_RUBBLE,
 };
 use crate::headers::list_tvals_h::{TV_MUSHROOM, TV_POTION, TV_SCROLL, TV_WAND};
 use crate::headers::ui_event_h::keycode_t;
 use crate::headers::z_type_h::loc;
 use crate::state::BorgState;
-use crate::track_r::resistance_defence::{Projection as ResistanceProjection, Source as ResistanceSource, Sources as ResistanceSources};
-use crate::track_r::physical_defence::{BerserkOrder, BerserkSource, Buff as PhysicalBuff, Check as PhysicalCheck, Result as BuffResult};
+use crate::track_r::resistance_defence::{Projection as ResistanceProjection, Source as ResistanceSource};
+use crate::track_r::physical_defence::{BerserkSource, Buff as PhysicalBuff, Check as PhysicalCheck};
 use crate::track_r::physical_defence_check as check_physical;
 use crate::track_r::reactive_speed::{Blessing, SpeedProjection, SpeedUse};
 use crate::track_r::{reactive_blessing, reactive_speed_projection, reactive_speed_use};
 use crate::track_r::combat::{
     CombatChoice, CombatDomain, CombatSelection, DefenceFailure, DefenceImprovement, DefenceWindow,
-    Resistance, ResistancePlan, ResistanceProfile,
+    Resistance, ResistanceProfile,
 };
 use crate::track_r::defensive_position::{Check as PositionCheck, PanelAxis};
 use crate::track_r::{defensive_panel_direction, defensive_position_check as check_position};
@@ -84,7 +84,7 @@ use crate::track_r::{defensive_door_penalty, defensive_terrain_check as check_te
 use crate::track_r::defensive_wards::{Check as WardCheck, Score as WardScore};
 use crate::track_r::{defensive_ward_check as check_ward, defensive_ward_score as score_ward};
 use crate::track_r::effects::{observe_combat_scores, Effect, OrderedPairs};
-use crate::track_r::reactive_detection::{Check as DetectCheck, Duration as DetectionDuration, Source as DetectSource, Sources as DetectSources};
+use crate::track_r::reactive_detection::{Check as DetectCheck, Source as DetectSource};
 use crate::track_r::{reactive_detection_check as check_reactive_detection, reactive_detection_sources, reactive_detection_duration};
 use crate::track_r::morgoth_defence::Check as MorgothDefence;
 use crate::track_r::{morgoth_defence_check as check_morgoth, morgoth_teleport_score, morgoth_banishment_weight};
@@ -92,7 +92,7 @@ use crate::track_r::banishment::{Check as Banishment, EvilProjection, MassProjec
 use crate::track_r::{banishment_check as check_banishment, mass_banishment_projection};
 use crate::track_r::emergency_defence::{Check as EmergencyDefence, Projection as EmergencyProjection};
 use crate::track_r::{emergency_defence_check as check_emergency_defence, emergency_defence_projection};
-use crate::track_r::teleport_other::{Check as TeleOther, Source as TeleOtherSource, Sources as TeleOtherSources};
+use crate::track_r::teleport_other::{Check as TeleOther, Source as TeleOtherSource};
 use crate::track_r::{teleport_other_check as check_tele_other, teleport_other_failure, teleport_other_sources};
 
 /// The module's globals (borg-fight-defend.c).
@@ -192,19 +192,7 @@ fn screwed(st: &BorgState) -> bool {
 /// scary (`p1 < avoidance / 3`) `low` more.
 fn scaled_fail(st: &BorgState, p1: i32, base: i32, mid: i32, low: i32) -> i32 {
     let input = DefenceFailure { danger: p1, avoidance: avoid(st), base, mid, low };
-    crate::track_r::defence_failure(input, native_defence_failure)
-}
-
-fn native_defence_failure(input: DefenceFailure) -> i32 {
-    if input.danger > input.avoidance {
-        input.base - 19
-    } else if input.danger > input.avoidance * 2 / 3 {
-        input.base - input.mid
-    } else if input.danger < input.avoidance / 3 {
-        input.base + input.low
-    } else {
-        input.base
-    }
+    crate::track_r::defence_failure(input)
 }
 
 /// `(borg.near.unique ? ((borg.avoidance * 2) / 3) : (borg.avoidance / 2))`
@@ -222,17 +210,7 @@ fn improves(st: &BorgState, p1: i32, p2: i32, div: i32) -> bool {
     let cap = (p1 > p2).then(|| limit(st));
     let minimum = cap.filter(|&cap| p2 <= cap).map(|_| avoid(st) / div);
     let input = DefenceImprovement { before: p1, after: p2, cap, minimum };
-    crate::track_r::defence_improvement(input, native_defence_improvement)
-}
-
-fn native_defence_improvement(input: DefenceImprovement) -> bool {
-    let Some(cap) = input.cap else {
-        return false;
-    };
-    if input.before <= input.after || input.after > cap {
-        return false;
-    }
-    input.minimum.is_some_and(|minimum| input.before > minimum)
+    crate::track_r::defence_improvement(input)
 }
 
 /// The "some danger but not much" window of the low priority buffs:
@@ -244,14 +222,7 @@ fn some_danger(st: &BorgState, p1: i32) -> bool {
         avoidance,
         near_unique: (p1 > avoidance / 10).then(|| st.borg.near.unique != 0),
     };
-    crate::track_r::defence_window(input, native_defence_window)
-}
-
-fn native_defence_window(input: DefenceWindow) -> bool {
-    input.danger > input.avoidance / 10
-        && input.near_unique.is_some_and(|unique| {
-            input.danger < input.avoidance * if unique { 7 } else { 5 } / 10
-        })
+    crate::track_r::defence_window(input)
 }
 
 /// `!(ag->info & BORG_GLOW) && borg.trait[BI_LIGHT] == 0` for the Borg's
@@ -402,7 +373,6 @@ fn borg_defend_aux_bless(st: &mut BorgState, p1: i32) -> i32 {
     let level = tr(st, BI_CLEVEL);
     if reactive_blessing(
         Blessing { danger: p1, avoidance: a, level, nearby_monster: borg_near_kill },
-        || (p1 > a / 12 || level <= 15) && p1 > 0 && borg_near_kill && p1 < a / 2,
     ) {
         /* Simulation */
         /* bless is a low priority */
@@ -513,15 +483,12 @@ fn borg_defend_aux_speed(st: &mut BorgState, p1: i32) -> i32 {
             depth: tr(st, BI_CDEPTH),
             named_unique,
         },
-        native_speed_projection,
     );
 
     let a = avoid(st);
     let u = unique != 0;
     if reactive_speed_use(
         SpeedUse { before: p1, after: p2, avoidance: a, unique: u, renewable_speed: good_speed },
-        || ((p1 > p2) && p2 <= (if u { (a * 2) / 3 } else { a / 2 }) && (p1 > (a / 5)) && good_speed)
-            || ((p1 > p2) && p2 <= (if u { (a * 2) / 3 } else { a / 3 }) && (p1 > (a / 7))),
     ) {
         /* Simulation */
         if simulating(st) {
@@ -553,32 +520,6 @@ fn borg_defend_aux_speed(st: &mut BorgState, p1: i32) -> i32 {
     0
 }
 
-fn native_speed_projection(input: SpeedProjection) -> i32 {
-    let mut danger = input.danger;
-    if input.scary_monster {
-        danger = danger * 3 / 10;
-    }
-    if input.renewable_speed && input.unique != 0 {
-        danger = danger * 7 / 10;
-    }
-    if input.summoner && input.unique != 0 {
-        danger = danger * 7 / 10;
-    }
-    if input.depth == 99 && input.unique >= 10 {
-        danger = danger * 6 / 10;
-    }
-    if input.unique != 0 && input.named_unique {
-        danger = danger * 6 / 10;
-    }
-    if input.depth == 100 && input.unique >= 10 {
-        danger = danger * 5 / 10;
-    }
-    if input.depth >= 97 && input.unique == 0 && !input.renewable_speed {
-        danger = 9999;
-    }
-    danger
-}
-
 /// Grim Purpose (`borg_defend_aux_grim_purpose`).
 fn borg_defend_aux_grim_purpose(st: &mut BorgState, mut p1: i32) -> i32 {
     /* C keeps the two traits in `bool`s and writes them back as 0/1 */
@@ -586,7 +527,7 @@ fn borg_defend_aux_grim_purpose(st: &mut BorgState, mut p1: i32) -> i32 {
     let save_fa = tr(st, BI_FRACT) != 0;
 
     /* already protected */
-    if check_ward(WardCheck::GrimCovered { confusion: save_conf, free_action: save_fa }, || save_conf && save_fa) {
+    if check_ward(WardCheck::GrimCovered { confusion: save_conf, free_action: save_fa }) {
         return 0;
     }
 
@@ -616,7 +557,7 @@ fn borg_defend_aux_grim_purpose(st: &mut BorgState, mut p1: i32) -> i32 {
     /* if this is an improvement and we may not avoid monster now and */
     /* we may have before */
     if improves(st, p1, p2, 7) {
-        let score = score_ward(WardScore::GrimPurpose { before: p1, after: p2 }, || p1 - p2 + 2);
+        let score = score_ward(WardScore::GrimPurpose { before: p1, after: p2 });
         /* Simulation */
         if simulating(st) {
             return score;
@@ -638,6 +579,7 @@ fn borg_defend_aux_grim_purpose(st: &mut BorgState, mut p1: i32) -> i32 {
     0
 }
 
+#[cfg(test)]
 fn native_resistance_plan(profile: ResistanceProfile) -> ResistancePlan {
     use Resistance::*;
 
@@ -676,7 +618,7 @@ fn set_resistance(st: &mut BorgState, element: Resistance, value: bool) {
 }
 
 fn projected_resistance_danger(st: &mut BorgState, profile: ResistanceProfile, saved_fire: Option<bool>) -> i32 {
-    let plan = crate::track_r::resistance_projection(profile, native_resistance_plan);
+    let plan = crate::track_r::resistance_projection(profile);
     let snapshot = |st: &BorgState, saved_fire: Option<bool>| {
         let mut mask = 0u8;
         for (index, &element) in plan.0.iter().enumerate() {
@@ -701,25 +643,6 @@ fn projected_resistance_danger(st: &mut BorgState, profile: ResistanceProfile, s
         });
     }
     danger
-}
-
-fn native_resistance_sources(profile: ResistanceProfile, execution: bool) -> ResistanceSources {
-    use Resistance::*;
-    use ResistanceProfile::*;
-    use ResistanceSource::*;
-
-    ResistanceSources(match (profile, execution) {
-        (All, _) => &[AllActivation, RageActivation],
-        (Single(Fire), false) => &[Spell, AllActivation, ElementActivation, RageActivation, Ring, RingActivation, Potion],
-        (Single(Cold), false) => &[Spell, AllActivation, RageActivation, ElementActivation, Ring, RingActivation, Potion],
-        (Single(Acid), false) => &[Spell, ElementActivation, AllActivation, RageActivation, Ring],
-        (Single(Electricity), false) => &[Spell, ElementActivation, AllActivation, RageActivation, Ring, RingActivation],
-        (Single(Poison), false) => &[Spell, ElementActivation, AllActivation, RageActivation, Potion],
-        (Single(Fire), true) => &[Ring, RingActivation, AllActivation, ElementActivation, RageActivation, Spell, Potion],
-        (Single(Cold), true) => &[Ring, RingActivation, AllActivation, RageActivation, ElementActivation, Spell, Potion],
-        (Single(Acid | Electricity), true) => &[UncheckedSpell, Ring, RingActivation, ElementActivation, AllActivation, RageActivation],
-        (Single(Poison), true) => &[Spell, ElementActivation, AllActivation, RageActivation, Potion],
-    })
 }
 
 /// Engine identities for the sources named in the resistance order.
@@ -801,7 +724,7 @@ fn defend_resistance(st: &mut BorgState, danger: i32, profile: ResistanceProfile
 
     let fail = if all { 0 } else { scaled_fail(st, danger, 25, 10, 10) };
     let ids = ResistanceItems::observe(st, profile);
-    let observed = crate::track_r::resistance_defence_sources(profile, false, || native_resistance_sources(profile, false));
+    let observed = crate::track_r::resistance_defence_sources(profile, false);
     if !observed.0.iter().copied().any(|source| can_resist(st, &ids, source, fail)) {
         return 0;
     }
@@ -811,19 +734,9 @@ fn defend_resistance(st: &mut BorgState, danger: i32, profile: ResistanceProfile
     let tarrasque = matches!(profile, All | Single(Resistance::Fire | Resistance::Cold))
         && st.borg.near.unique != 0 && unique_is(st, b"The Tarrasque");
     let level = if all { tr(st, BI_CLEVEL) } else { 0 };
-    let native = || {
-        let mut native = projected;
-        if tarrasque {
-            native = native * 8 / 10;
-        }
-        if all && level >= 45 {
-            native = native * 8 / 10;
-        }
-        native
-    };
+
     let after = crate::track_r::resistance_defence_projection(
         ResistanceProjection { profile, danger: projected, tarrasque, level },
-        native,
     );
     if !improves(st, before, after, 7) {
         return 0;
@@ -832,7 +745,7 @@ fn defend_resistance(st: &mut BorgState, danger: i32, profile: ResistanceProfile
     let score = before - after + if all { 2 } else { 0 };
     if !simulating(st) {
         borg_note(st, ids.note);
-        let order = crate::track_r::resistance_defence_sources(profile, true, || native_resistance_sources(profile, true));
+        let order = crate::track_r::resistance_defence_sources(profile, true);
         if let Some(source) = order.0.iter().copied().find(|&source| do_resist(st, &ids, source, fail)) {
             match source {
                 ResistanceSource::Ring | ResistanceSource::RingActivation => {
@@ -875,7 +788,7 @@ fn borg_defend_aux_resist_p(st: &mut BorgState, danger: i32) -> i32 {
 fn borg_defend_aux_prot_evil(st: &mut BorgState, mut p1: i32) -> i32 {
     let active = st.borg.temp.prot_from_evil;
     let impaired = !active && screwed(st);
-    if !check_ward(WardCheck::React { active, impaired }, || !active && !impaired) {
+    if !check_ward(WardCheck::React { active, impaired }) {
         return 0;
     }
 
@@ -889,7 +802,6 @@ fn borg_defend_aux_prot_evil(st: &mut BorgState, mut p1: i32) -> i32 {
     let activation = borg_equips_item(st, st.act.protevil, true);
     if !check_ward(
         WardCheck::EvilMagic { spell, scroll, disoriented, dark, activation },
-        || ((spell || scroll) && !disoriented && !dark) || activation,
     ) {
         return 0;
     }
@@ -909,7 +821,7 @@ fn borg_defend_aux_prot_evil(st: &mut BorgState, mut p1: i32) -> i32 {
         || {
             let money_goal = st.core.cfg[BORG_MONEY_SCUM_AMOUNT as usize];
             let depth = tr(st, BI_CDEPTH);
-            check_ward(WardCheck::EvilInTown { money_goal, depth }, || money_goal >= 1 && depth == 0)
+            check_ward(WardCheck::EvilInTown { money_goal, depth })
         }
     {
         /* Simulation */
@@ -940,12 +852,12 @@ fn borg_defend_aux_prot_evil(st: &mut BorgState, mut p1: i32) -> i32 {
 fn borg_defend_aux_shield(st: &mut BorgState, p1: i32) -> i32 {
     let active = st.borg.temp.shield;
     let impaired = !active && screwed(st);
-    if !check_ward(WardCheck::React { active, impaired }, || !active && !impaired) {
+    if !check_ward(WardCheck::React { active, impaired }) {
         return 0;
     }
 
     let stoneskin = i32::from(st.borg.has[st.item_val.kv_mush_stoneskin as usize]);
-    if !check_ward(WardCheck::ShieldMushroom(stoneskin), || stoneskin > 0)
+    if !check_ward(WardCheck::ShieldMushroom(stoneskin))
         && !borg_equips_item(st, st.act.shroom_stone, true)
     {
         return 0;
@@ -960,7 +872,6 @@ fn borg_defend_aux_shield(st: &mut BorgState, p1: i32) -> i32 {
     let unique = st.borg.near.unique != 0;
     let p2 = score_ward(
         WardScore::ShieldProjection { danger, unique },
-        || if unique { danger * 7 / 10 } else { danger },
     );
 
     /* if this is an improvement and we may not avoid monster now and */
@@ -1007,7 +918,6 @@ fn borg_defend_aux_tele_away(st: &mut BorgState, p1: i32) -> i32 {
     let simulation = low && mana > 30 && simulating(st);
     if check_tele_other(
         TeleOther::HoldMana { danger: p1, avoidance: a, unique, mana, simulation },
-        || low && mana > 30 && simulation,
     ) {
         return 0;
     }
@@ -1016,15 +926,12 @@ fn borg_defend_aux_tele_away(st: &mut BorgState, p1: i32) -> i32 {
     let simulation = no_danger && simulating(st);
     if check_tele_other(
         TeleOther::LowDanger { danger: p1, avoidance: a, simulation },
-        || no_danger && simulation,
     ) {
         return 0;
     }
 
-    let fail_allowed = teleport_other_failure(p1, a, || {
-        if p1 > a * 3 { 40 } else if p1 > a * 2 { 45 } else { 50 }
-    });
-    let sources = teleport_other_sources(|| TeleOtherSources(&[Spell, Activation, Wand, Rod]));
+    let fail_allowed = teleport_other_failure(p1, a);
+    let sources = teleport_other_sources();
     let spell_ok = sources.0.iter().any(|source| match source {
         Spell => borg_spell_okay_fail(st, TELEPORT_OTHER, fail_allowed),
         Activation => borg_equips_item(st, st.act.tele_other, true),
@@ -1060,7 +967,7 @@ fn borg_defend_aux_tele_away(st: &mut BorgState, p1: i32) -> i32 {
     /* Nobody around so don't worry */
     let empty = st.kills.cnt == 0;
     let simulation = empty && simulating(st);
-    if check_tele_other(TeleOther::EmptySimulation { empty, simulation }, || simulation) {
+    if check_tele_other(TeleOther::EmptySimulation { empty, simulation }) {
         return 0;
     }
 
@@ -1089,7 +996,6 @@ fn borg_defend_aux_tele_away(st: &mut BorgState, p1: i32) -> i32 {
         let solid = (FEAT_RUBBLE..=FEAT_PERM).contains(&u32::from(ag.feat));
         if !check_tele_other(
             TeleOther::TargetGrid { on_panel, visible, solid },
-            || on_panel && visible && !solid,
         ) {
             continue;
         }
@@ -1109,7 +1015,7 @@ fn borg_defend_aux_tele_away(st: &mut BorgState, p1: i32) -> i32 {
     /* No targets for me. */
     let empty = st.flow.temp_n == 0;
     let simulation = empty && simulating(st);
-    if check_tele_other(TeleOther::EmptySimulation { empty, simulation }, || simulation) {
+    if check_tele_other(TeleOther::EmptySimulation { empty, simulation }) {
         return 0;
     }
 
@@ -1135,7 +1041,6 @@ fn borg_defend_aux_tele_away(st: &mut BorgState, p1: i32) -> i32 {
         let avoidance = avoid(st);
         if check_tele_other(
             TeleOther::Improvement { score: p2, avoidance },
-            || p2 != 0 && p2 > avoidance / 2,
         ) {
             /* Simulation */
             return p2;
@@ -1182,11 +1087,11 @@ fn borg_defend_aux_tele_away(st: &mut BorgState, p1: i32) -> i32 {
 
 fn physical_buff_ready(st: &BorgState, active: bool) -> bool {
     let impaired = !active && screwed(st);
-    check_physical(PhysicalCheck::Ready { active, impaired }, || !active && !impaired)
+    check_physical(PhysicalCheck::Ready { active, impaired })
 }
 
-fn physical_buff_result(st: &mut BorgState, buff: PhysicalBuff, native: impl FnOnce() -> BuffResult, apply: bool) -> i32 {
-    let result = crate::track_r::physical_buff_result(buff, native);
+fn physical_buff_result(st: &mut BorgState, buff: PhysicalBuff, apply: bool) -> i32 {
+    let result = crate::track_r::physical_buff_result(buff);
     if apply {
         if let Some(delay) = result.rest_delay {
             st.borg.no_rest_prep = delay;
@@ -1203,19 +1108,19 @@ fn borg_defend_aux_hero(st: &mut BorgState, p1: i32) -> i32 {
     let spell = borg_spell_okay_fail(st, HEROISM, 15) && {
         let level = tr(st, BI_CLEVEL);
         let minimum = borg_heroism_level(st);
-        check_physical(PhysicalCheck::HeroTier { level, minimum }, || level >= minimum)
+        check_physical(PhysicalCheck::HeroTier { level, minimum })
     };
     let potion = -1 != borg_slot(st, TV_POTION as i32, st.item_val.sv_potion_heroism);
     if (!potion && !spell) || !some_danger(st, p1) {
         return 0;
     }
-    let native = || BuffResult { score: 1, rest_delay: Some(10000) };
+
     if simulating(st) {
-        return physical_buff_result(st, PhysicalBuff::Hero, native, false);
+        return physical_buff_result(st, PhysicalBuff::Hero, false);
     }
     borg_note(st, "# Attempting to cast Hero");
     if (spell && borg_spell(st, HEROISM)) || borg_quaff_potion(st, st.item_val.sv_potion_heroism) {
-        return physical_buff_result(st, PhysicalBuff::Hero, native, true);
+        return physical_buff_result(st, PhysicalBuff::Hero, true);
     }
     0
 }
@@ -1225,18 +1130,18 @@ fn borg_defend_aux_regen(st: &mut BorgState, p1: i32) -> i32 {
         return 0;
     }
     let hp = tr(st, BI_MAXHP);
-    if !check_physical(PhysicalCheck::RegenHp(hp), || hp >= 100)
+    if !check_physical(PhysicalCheck::RegenHp(hp))
         || !borg_spell_okay_fail(st, RAPID_REGENERATION, 15)
         || !some_danger(st, p1)
     {
         return 0;
     }
-    let native = || BuffResult { score: 1, rest_delay: Some(10000) };
+
     if simulating(st) {
-        return physical_buff_result(st, PhysicalBuff::Regen, native, false);
+        return physical_buff_result(st, PhysicalBuff::Regen, false);
     }
     if borg_spell(st, RAPID_REGENERATION) {
-        return physical_buff_result(st, PhysicalBuff::Regen, native, true);
+        return physical_buff_result(st, PhysicalBuff::Regen, true);
     }
     0
 }
@@ -1263,24 +1168,24 @@ fn cast_berserk_source(st: &mut BorgState, source: BerserkSource) -> bool {
 
 /// Berserk to prepare for battle, +24 tohit, -10 AC.
 fn borg_defend_aux_berserk(st: &mut BorgState, p1: i32) -> i32 {
-    use BerserkSource::*;
+
 
     if !physical_buff_ready(st, st.borg.temp.berserk) {
         return 0;
     }
-    let observed = || BerserkOrder([Spell, Potion, Berserker, RageBlessResist, Shero]);
-    if !crate::track_r::physical_berserk_order(true, observed).0.into_iter().any(|source| check_berserk_source(st, source))
+
+    if !crate::track_r::physical_berserk_order(true).0.into_iter().any(|source| check_berserk_source(st, source))
         || !some_danger(st, p1)
     {
         return 0;
     }
-    let native = || BuffResult { score: 5, rest_delay: None };
+
     if simulating(st) {
-        return physical_buff_result(st, PhysicalBuff::Berserk, native, false);
+        return physical_buff_result(st, PhysicalBuff::Berserk, false);
     }
-    let methods = || BerserkOrder([Spell, Berserker, RageBlessResist, Shero, Potion]);
-    if crate::track_r::physical_berserk_order(false, methods).0.into_iter().any(|source| cast_berserk_source(st, source)) {
-        return physical_buff_result(st, PhysicalBuff::Berserk, native, true);
+
+    if crate::track_r::physical_berserk_order(false).0.into_iter().any(|source| cast_berserk_source(st, source)) {
+        return physical_buff_result(st, PhysicalBuff::Berserk, true);
     }
     0
 }
@@ -1293,11 +1198,11 @@ fn near_evil(st: &BorgState) -> bool {
         }
         let age = borg_timer(st, kill.when);
         let on_screen = age <= 2 && st.cave.grid(kill.pos.x, kill.pos.y).info & BORG_OKAY != 0;
-        if !check_physical(PhysicalCheck::Seen { age, on_screen }, || age <= 2 && on_screen) {
+        if !check_physical(PhysicalCheck::Seen { age, on_screen }) {
             continue;
         }
         let distance = engine::distance(st.borg.c, kill.pos);
-        if check_physical(PhysicalCheck::Close(distance), || distance <= 3)
+        if check_physical(PhysicalCheck::Close(distance))
             && engine::race_flag_has(usize::from(kill.r_idx), RF_EVIL)
         {
             return true;
@@ -1315,19 +1220,19 @@ fn borg_defend_aux_smite_evil(st: &mut BorgState, p1: i32) -> i32 {
     {
         return 0;
     }
-    let native = || BuffResult { score: 5, rest_delay: None };
+
     if simulating(st) {
-        return physical_buff_result(st, PhysicalBuff::SmiteEvil, native, false);
+        return physical_buff_result(st, PhysicalBuff::SmiteEvil, false);
     }
     if borg_spell(st, SMITE_EVIL) {
-        return physical_buff_result(st, PhysicalBuff::SmiteEvil, native, true);
+        return physical_buff_result(st, PhysicalBuff::SmiteEvil, true);
     }
     0
 }
 
 /// Glyph of Warding and Rune of Protection (`borg_defend_aux_glyph`).
 fn borg_defend_aux_glyph(st: &mut BorgState, p1: i32) -> i32 {
-    use crate::track_r::glyph_flow::{Method, Methods};
+    use crate::track_r::glyph_flow::Method;
     use Method::{Activation, Scroll, Spell};
 
     if screwed(st) {
@@ -1344,19 +1249,17 @@ fn borg_defend_aux_glyph(st: &mut BorgState, p1: i32) -> i32 {
     };
     if !check_terrain(
         TerrainCheck::GlyphGrid(observed),
-        || !observed.object && !observed.trap
-            && !matches!(observed.feature, FEAT_LESS | FEAT_MORE | FEAT_OPEN | FEAT_BROKEN),
     ) {
         return 0;
     }
 
     let unique = i32::from(st.borg.near.unique);
-    if !check_terrain(TerrainCheck::GlyphOpponent(unique), || unique < 10) {
+    if !check_terrain(TerrainCheck::GlyphOpponent(unique)) {
         return 0;
     }
 
     let fail_allowed = scaled_fail(st, p1, 25, 5, 20);
-    let methods = crate::track_r::glyph_methods(|| Methods([Spell, Scroll, Activation]));
+    let methods = crate::track_r::glyph_methods();
     let mut available = false;
     for method in methods.0 {
         available |= match method {
@@ -1369,7 +1272,6 @@ fn borg_defend_aux_glyph(st: &mut BorgState, p1: i32) -> i32 {
     let dark = dark_here(st);
     if !check_terrain(
         TerrainCheck::GlyphUsable { available, impaired, dark },
-        || available && !impaired && !dark,
     ) {
         return 0;
     }
@@ -1456,18 +1358,11 @@ fn borg_defend_aux_create_door(st: &mut BorgState, p1: i32) -> i32 {
                 object: ag.take != 0,
                 trap: ag.trap,
             };
-            door_bad += defensive_door_penalty(observed, || {
-                let protected = observed.glyph || observed.monster
-                    || matches!(feat, FEAT_GRANITE | FEAT_PERM | FEAT_CLOSED);
-                let cannot_protect = observed.object || observed.trap
-                    || matches!(feat, FEAT_LESS | FEAT_MORE | FEAT_OPEN | FEAT_BROKEN)
-                    || observed.monster;
-                i32::from(protected) + i32::from(cannot_protect)
-            });
+            door_bad += defensive_door_penalty(observed);
         }
     }
 
-    if !check_terrain(TerrainCheck::DoorWorthwhile(door_bad), || door_bad < 6) {
+    if !check_terrain(TerrainCheck::DoorWorthwhile(door_bad)) {
         return 0;
     }
 
@@ -1527,7 +1422,6 @@ fn borg_defend_aux_mass_genocide(st: &mut BorgState, p1: i32) -> i32 {
     let simulation = low && simulating(st);
     if !check_banishment(
         Banishment::MassDanger { danger: p1, avoidance, simulation },
-        || !(low && simulation),
     ) {
         return 0;
     }
@@ -1570,18 +1464,13 @@ fn borg_defend_aux_mass_genocide(st: &mut BorgState, p1: i32) -> i32 {
      * is greater than hp, don't cast it
      */
     let hp = tr(st, BI_CURHP);
-    if !check_banishment(Banishment::MassStrain { strain: hit, hp }, || hit * 12 / 10 < hp) {
+    if !check_banishment(Banishment::MassStrain { strain: hit, hp }) {
         return 0;
     }
 
     let unique = i32::from(st.borg.near.unique);
     let p2 = mass_banishment_projection(
         MassProjection { danger: p1, removed: b_p, strain: hit, unique },
-        || {
-            let p2 = (p1 - b_p).max(0) + hit;
-            // Be more likely to use this when fighting Morgoth.
-            if unique >= 10 && hit / 3 > 8 { p2 * 6 / 10 } else { p2 }
-        },
     );
 
     /* if this is an improvement and we may not avoid monster now and */
@@ -1589,7 +1478,6 @@ fn borg_defend_aux_mass_genocide(st: &mut BorgState, p1: i32) -> i32 {
     let danger_limit = if p1 > p2 { limit(st) } else { 0 };
     if check_banishment(
         Banishment::Improvement { before: p1, after: p2, limit: danger_limit },
-        || p1 > p2 && p2 <= danger_limit,
     ) {
         /* Simulation */
         if simulating(st) {
@@ -1692,7 +1580,7 @@ fn borg_defend_aux_genocide(st: &mut BorgState, mut p1: i32) -> i32 {
 
     /* Don't try it if really weak */
     let hp = tr(st, BI_CURHP);
-    if !check_banishment(Banishment::SymbolHealth { hp, minimum: 76 }, || hp > 75) {
+    if !check_banishment(Banishment::SymbolHealth { hp, minimum: 76 }) {
         return 0;
     }
 
@@ -1765,20 +1653,8 @@ fn borg_defend_aux_genocide(st: &mut BorgState, mut p1: i32) -> i32 {
             level: b_threat[i],
             total_immediate: total_danger_to_me,
         };
-        let native = || {
-            let mut native = rank;
-            if b_danger[i] > native.maximum {
-                native.maximum = b_danger[i];
-                native.immediate = i as u8;
-                native.remaining = total_danger_to_me - b_danger[usize::from(native.immediate)];
-            }
-            if b_threat[i] > native.maximum {
-                native.maximum = b_threat[i];
-                native.level = i as u8;
-            }
-            native
-        };
-        rank = crate::track_r::banishment_symbol_rank(rank, candidate, native);
+
+        rank = crate::track_r::banishment_symbol_rank(rank, candidate);
 
         /* Leave an interesting note for debugging */
         if !simulating(st) {
@@ -1804,14 +1680,14 @@ fn borg_defend_aux_genocide(st: &mut BorgState, mut p1: i32) -> i32 {
     if biggest_threat != 0 {
         /* Not if I am weak (should have 400 HP really in case of a Pit) */
         let hp = tr(st, BI_CURHP);
-        if !check_banishment(Banishment::SymbolHealth { hp, minimum: 375 }, || hp >= 375) {
+        if !check_banishment(Banishment::SymbolHealth { hp, minimum: 375 }) {
             biggest_threat = 0;
         }
 
         /* The threat must be real */
         let threat = b_threat[usize::from(biggest_threat)];
         let max_hp = tr(st, BI_MAXHP);
-        if !check_banishment(Banishment::SymbolThreat { threat, max_hp }, || threat >= max_hp * 3) {
+        if !check_banishment(Banishment::SymbolThreat { threat, max_hp }) {
             biggest_threat = 0;
         }
 
@@ -1819,20 +1695,20 @@ fn borg_defend_aux_genocide(st: &mut BorgState, mut p1: i32) -> i32 {
          */
         let count = b_kill_count[usize::from(biggest_threat)];
         let hp = tr(st, BI_CURHP);
-        if !check_banishment(Banishment::SymbolStrain { count, hp }, || (count * 4) * 12 / 10 < hp) {
+        if !check_banishment(Banishment::SymbolStrain { count, hp }) {
             biggest_threat = 0;
         }
 
         /* Loads of monsters might be a pit, in which case, try not to nuke them
          */
         let count = b_kill_count[usize::from(biggest_threat)];
-        if !check_banishment(Banishment::SymbolPit(count), || count < 75) {
+        if !check_banishment(Banishment::SymbolPit(count)) {
             biggest_threat = 0;
         }
 
         /* Do not perform in Danger */
         let avoidance = avoid(st);
-        if !check_banishment(Banishment::SymbolQuiet { danger: p1, avoidance }, || p1 <= avoidance / 5) {
+        if !check_banishment(Banishment::SymbolQuiet { danger: p1, avoidance }) {
             biggest_threat = 0;
         }
 
@@ -1861,7 +1737,7 @@ fn borg_defend_aux_genocide(st: &mut BorgState, mut p1: i32) -> i32 {
          */
         let count = b_kill_count[usize::from(biggest_danger)];
         let hp = tr(st, BI_CURHP);
-        if !check_banishment(Banishment::SymbolStrain { count, hp }, || (count * 4) * 12 / 10 < hp) {
+        if !check_banishment(Banishment::SymbolStrain { count, hp }) {
             biggest_danger = 0;
         }
 
@@ -1873,7 +1749,6 @@ fn borg_defend_aux_genocide(st: &mut BorgState, mut p1: i32) -> i32 {
         let depth = if below { 0 } else { tr(st, BI_CDEPTH) };
         if !check_banishment(
             Banishment::SymbolImmediate { danger: p1, avoidance: a, depth },
-            || !(below || (depth > 75 && p1 < a * 6 / 10)),
         ) {
             biggest_danger = 0;
         }
@@ -1881,7 +1756,6 @@ fn borg_defend_aux_genocide(st: &mut BorgState, mut p1: i32) -> i32 {
         /* Did this help improve my situation? */
         if !check_banishment(
             Banishment::SymbolRemaining { remaining: p_without_kill, avoidance: a },
-            || p_without_kill > a / 2,
         ) {
             biggest_danger = 0;
         }
@@ -1987,13 +1861,13 @@ fn borg_defend_aux_genocide_nasties(st: &mut BorgState, p1: i32) -> i32 {
     /* Not if I am weak */
     let hp = tr(st, BI_CURHP);
     let max_hp = tr(st, BI_MAXHP);
-    if !check_banishment(Banishment::NastyHealth { hp, max_hp }, || hp >= max_hp * 7 / 10 && hp >= 250) {
+    if !check_banishment(Banishment::NastyHealth { hp, max_hp }) {
         return 0;
     }
 
     /* only do it when Hounds start to show up, */
     let depth = tr(st, BI_CDEPTH);
-    if !check_banishment(Banishment::NastyDepth(depth), || depth >= 25) {
+    if !check_banishment(Banishment::NastyDepth(depth)) {
         return 0;
     }
 
@@ -2005,7 +1879,7 @@ fn borg_defend_aux_genocide_nasties(st: &mut BorgState, p1: i32) -> i32 {
     /* Do not perform in Danger */
     let avoidance = avoid(st);
     if !check_banishment(
-        Banishment::NastyDanger { danger: p1, avoidance }, || p1 <= avoidance / 4,
+        Banishment::NastyDanger { danger: p1, avoidance },
     ) {
         return 0;
     }
@@ -2022,7 +1896,7 @@ fn borg_defend_aux_genocide_nasties(st: &mut BorgState, p1: i32) -> i32 {
     for i in 0..usize::from(st.kills.nasties_num) {
         let population = i32::from(st.kills.nasties_count[i]);
         let limit = i32::from(st.kills.nasties_limit[i]);
-        if check_banishment(Banishment::NastyCount { population, limit }, || population >= limit) {
+        if check_banishment(Banishment::NastyCount { population, limit }) {
             b_i = i as i32;
         }
     }
@@ -2118,7 +1992,6 @@ fn borg_defend_aux_earthquake(st: &mut BorgState, p1: i32) -> i32 {
     let summoner = st.borg.near.summoner;
     if !check_emergency_defence(
         EmergencyDefence::QuakeDanger { danger: p1, avoidance, summoner },
-        || !(p1 < avoidance * 6 / 10 && !summoner),
     ) {
         return 0;
     }
@@ -2139,12 +2012,9 @@ fn borg_defend_aux_earthquake(st: &mut BorgState, p1: i32) -> i32 {
 
     /* Real danger? */
     let a = avoid(st);
-    let native = || if threat_count >= 4 && p1 > a * 7 / 10 { p1 / 3 }
-        else if threat_count == 3 && p1 > a * 7 / 10 { p1 * 6 / 10 }
-        else { 9999 };
+
     let p2 = emergency_defence_projection(
         EmergencyProjection::Quake { danger: p1, avoidance: a, threats: threat_count },
-        native,
     );
 
     if improves(st, p1, p2, 5) {
@@ -2194,7 +2064,6 @@ fn borg_defend_aux_destruction(st: &mut BorgState, p1: i32) -> i32 {
     let deep_and_wounded = danger_in_depth && tr(st, BI_CDEPTH) >= 90 && tr(st, BI_CURHP) <= 300;
     if !check_emergency_defence(
         EmergencyDefence::DestructionDanger { danger: p1, avoidance: a, deep_and_wounded },
-        || p1 > a || deep_and_wounded,
     ) {
         return 0;
     }
@@ -2237,7 +2106,6 @@ fn borg_defend_aux_destruction(st: &mut BorgState, p1: i32) -> i32 {
     let low_hp = !desperate && p1 > a && tr(st, BI_CURHP) <= 150;
     if check_emergency_defence(
         EmergencyDefence::DestructionStaff { danger: p1, avoidance: a, low_hp },
-        || desperate || low_hp,
     ) && borg_equips_staff_fail(st, st.item_val.sv_staff_destruction)
     {
         spell = true;
@@ -2249,10 +2117,9 @@ fn borg_defend_aux_destruction(st: &mut BorgState, p1: i32) -> i32 {
 
     /* Try not to use destruction against uniques. */
     let unique = i32::from(st.borg.near.unique);
-    let native = || if (unique <= 2 && p1 < a * 2) || unique >= 10 { 0 } else { p1 };
+
     let d = emergency_defence_projection(
         EmergencyProjection::Destruction { danger: p1, avoidance: a, unique },
-        native,
     );
 
     /* Simulation */
@@ -2281,7 +2148,7 @@ fn borg_defend_aux_teleportlevel(st: &mut BorgState, p1: i32) -> i32 {
     /* See if he is in real danger */
     let avoidance = avoid(st);
     if !check_emergency_defence(
-        EmergencyDefence::LevelDanger { danger: p1, avoidance }, || p1 >= avoidance * 2,
+        EmergencyDefence::LevelDanger { danger: p1, avoidance },
     ) {
         return 0;
     }
@@ -2320,7 +2187,6 @@ fn borg_defend_aux_teleportlevel(st: &mut BorgState, p1: i32) -> i32 {
     let anti_summon = st.borg.status.anti_summon;
     if !check_emergency_defence(
         EmergencyDefence::LevelUnique { morgoth, unique, anti_summon },
-        || !(morgoth || (unique >= 1 && anti_summon)),
     ) {
         return 0;
     }
@@ -2355,7 +2221,7 @@ fn borg_defend_aux_banishment(st: &mut BorgState, mut p1: i32) -> i32 {
     let a = avoid(st);
 
     /* Only tell away if scared */
-    if !check_banishment(Banishment::EvilDanger { danger: p1, avoidance: a }, || p1 >= a / 10) {
+    if !check_banishment(Banishment::EvilDanger { danger: p1, avoidance: a }) {
         return 0;
     }
 
@@ -2371,7 +2237,7 @@ fn borg_defend_aux_banishment(st: &mut BorgState, mut p1: i32) -> i32 {
 
     let using_artifact = borg_equips_item(st, st.act.loskill, true) && {
         let hp = tr(st, BI_CURHP);
-        check_banishment(Banishment::ArtifactHp(hp), || hp > 100)
+        check_banishment(Banishment::ArtifactHp(hp))
     };
 
     if !using_artifact && !borg_spell_okay_fail(st, BANISH_EVIL, fail_allowed) {
@@ -2446,7 +2312,7 @@ fn borg_defend_aux_banishment(st: &mut BorgState, mut p1: i32) -> i32 {
         /* Unique Monster in good health*/
         let unique = engine::race_flag_has(usize::from(kill.r_idx), RF_UNIQUE);
         let injury = i32::from(kill.injury);
-        if check_banishment(Banishment::WoundedUnique { unique, injury }, || unique && injury > 60) {
+        if check_banishment(Banishment::WoundedUnique { unique, injury }) {
             /* Note who gets to stay */
             if !simulating(st) {
                 let what = format!("Unique not considered: Injury {}.", kill.injury);
@@ -2491,28 +2357,14 @@ fn borg_defend_aux_banishment(st: &mut BorgState, mut p1: i32) -> i32 {
     let unique = i32::from(st.borg.near.unique);
     let hp = tr(st, BI_CURHP);
     let depth = tr(st, BI_CDEPTH);
-    let native = || {
-        let mut native = p2.max(0);
-        if banished_monsters == 0 {
-            native = 9999;
-        }
-        if unique >= 10 && hp > 250 && depth == 99 {
-            native = 9999;
-        }
-        if unique >= 10 && hp > 350 && depth == 100 {
-            native = 9999;
-        }
-        native
-    };
+
     let p2 = crate::track_r::evil_banishment_projection(
         EvilProjection { remaining: p2, removed: banished_monsters, unique, hp, depth },
-        native,
     );
 
     let danger_limit = if p1 > p2 { limit(st) } else { 0 };
     if check_banishment(
         Banishment::Improvement { before: p1, after: p2, limit: danger_limit },
-        || p1 > p2 && p2 <= danger_limit,
     ) {
         /* Simulation */
         if simulating(st) {
@@ -2531,27 +2383,24 @@ fn borg_defend_aux_inviso(st: &mut BorgState, p1: i32) -> i32 {
     let impaired = tr(st, BI_ISFORGET) != 0 || tr(st, BI_ISBLIND) != 0 || tr(st, BI_ISCONFUSED) != 0;
     let seeing_invisible = !impaired && st.borg.see_inv != 0;
     if !check_reactive_detection(
-        DetectCheck::NeedsSight { impaired, seeing_invisible }, || !impaired && !seeing_invisible,
+        DetectCheck::NeedsSight { impaired, seeing_invisible },
     ) {
         return 0;
     }
 
     let age = borg_timer(st, st.borg.need_see_invis);
-    if !check_reactive_detection(DetectCheck::InvisoAge(age), || age <= 45) {
+    if !check_reactive_detection(DetectCheck::InvisoAge(age)) {
         return 0;
     }
 
     let avoidance = avoid(st);
     if !check_reactive_detection(
-        DetectCheck::InvisoDanger { danger: p1, avoidance }, || p1 <= avoidance * 2,
+        DetectCheck::InvisoDanger { danger: p1, avoidance },
     ) {
         return 0;
     }
 
-    let readiness = reactive_detection_sources(false, || DetectSources(&[
-        Potion, Scroll, InvisStaff, EvilStaff, SenseInvisible, Detection, RevealMonsters,
-        DetectInvis, TimedInvis, TimedEsp, DetectEvil,
-    ]));
+    let readiness = reactive_detection_sources(false);
     let available = readiness.0.iter().any(|source| match source {
         Potion => borg_slot(st, TV_POTION as i32, st.item_val.sv_potion_detect_invis) != -1,
         Scroll => borg_slot(st, TV_SCROLL as i32, st.item_val.sv_scroll_detect_invis) != -1,
@@ -2572,10 +2421,7 @@ fn borg_defend_aux_inviso(st: &mut BorgState, p1: i32) -> i32 {
         return 10;
     }
 
-    let execution = reactive_detection_sources(true, || DetectSources(&[
-        RevealMonsters, Detection, Scroll, InvisStaff, EvilStaff, DetectInvis, TimedInvis,
-        TimedEsp, DetectEvil, Potion, SenseInvisible,
-    ]));
+    let execution = reactive_detection_sources(true);
     let selected = execution.0.iter().copied().find(|source| match source {
         RevealMonsters => borg_spell_fail(st, REVEAL_MONSTERS, fail_allowed),
         Detection => borg_spell_fail(st, DETECTION, fail_allowed),
@@ -2592,12 +2438,8 @@ fn borg_defend_aux_inviso(st: &mut BorgState, p1: i32) -> i32 {
     let Some(source) = selected else {
         return 0;
     };
-    let native = || match source {
-        Potion => DetectionDuration { see_invis: 18000, no_rest_prep: Some(18000) },
-        SenseInvisible => DetectionDuration { see_invis: 30000, no_rest_prep: Some(16000) },
-        _ => DetectionDuration { see_invis: 3000, no_rest_prep: None },
-    };
-    let duration = reactive_detection_duration(source, native);
+
+    let duration = reactive_detection_duration(source);
     st.borg.see_inv = duration.see_invis;
     if let Some(delay) = duration.no_rest_prep {
         st.borg.no_rest_prep = delay;
@@ -2620,7 +2462,7 @@ fn borg_defend_aux_lbeam(st: &mut BorgState, p1: i32) -> i32 {
     /* Light Beam section to spot non seen guys */
     /* not recent, don't bother */
     let age = borg_timer(st, st.borg.need_see_invis);
-    if !check_reactive_detection(DetectCheck::BeamAge(age), || age >= 48) {
+    if !check_reactive_detection(DetectCheck::BeamAge(age)) {
         return 0;
     }
 
@@ -2677,7 +2519,6 @@ fn borg_defend_aux_lbeam(st: &mut BorgState, p1: i32) -> i32 {
     let avoidance = if simulation { avoid(st) } else { 0 };
     if !check_reactive_detection(
         DetectCheck::BeamDanger { danger: p1, avoidance, simulation },
-        || !(simulation && p1 > avoidance * 3 / 4),
     ) {
         return 0;
     }
@@ -2718,14 +2559,14 @@ fn borg_defend_panel_shift(st: &mut BorgState) -> bool {
     let term = engine::term_geometry();
     let needed = st.borg.need_shift_panel;
     let depth = tr(st, BI_CDEPTH);
-    if !check_position(PositionCheck::ShiftNeeded { requested: needed, depth }, || needed || depth >= 70) {
+    if !check_position(PositionCheck::ShiftNeeded { requested: needed, depth }) {
         return false;
     }
 
     let same_panel = depth == 100
         && st.core.w_y == st.borg.mon.morgoth_panel.y
         && st.core.w_x == st.borg.mon.morgoth_panel.x;
-    if !check_position(PositionCheck::MorgothOffPanel { depth, same_panel }, || !same_panel) {
+    if !check_position(PositionCheck::MorgothOffPanel { depth, same_panel }) {
         return false;
     }
 
@@ -2746,25 +2587,8 @@ fn borg_defend_panel_shift(st: &mut BorgState) -> bool {
         edge_size: borg_panel_hgt(),
         count: st.borg.panels.y,
     };
-    let native = || {
-        let panel_num_x = width_for_index.map_or(1, |width| ((term.offset_x * 2) / width) + 1);
-        let panel_num_y = height_for_index.map_or(1, |height| ((term.offset_y * 2) / height) + 1);
-        let mut native = 0;
-        if horizontal.edge_size - horizontal.player < 5 && panel_num_x < horizontal.count {
-            native = 6;
-        }
-        if horizontal.player < 5 && panel_num_x > 1 {
-            native = 4;
-        }
-        if vertical.edge_size - vertical.player < 5 && panel_num_y < vertical.count {
-            native = 2;
-        }
-        if vertical.player < 5 && panel_num_y > 1 {
-            native = 8;
-        }
-        native
-    };
-    let dir = defensive_panel_direction(horizontal, vertical, native);
+
+    let dir = defensive_panel_direction(horizontal, vertical);
 
     if dir == 0 {
         return false;
@@ -2791,7 +2615,6 @@ fn borg_defend_panel_shift(st: &mut BorgState) -> bool {
         let morgoth_age = if shift_age > 10 { borg_timer(st, st.borg.time.morgoth) } else { 0 };
         if !check_position(
             PositionCheck::ShiftCooldown { previous: true, shift_age, morgoth_age },
-            || shift_age > 10 && morgoth_age > 10,
         ) {
             return false;
         }
@@ -2838,14 +2661,14 @@ fn borg_defend_aux_rest(st: &mut BorgState) -> i32 {
                 return 0;
             }
             let age = borg_timer(st, st.borg.time.antisummon);
-            if !check_position(PositionCheck::FreshAntisummon(age), || age < 50) {
+            if !check_position(PositionCheck::FreshAntisummon(age)) {
                 return 0;
             }
         }
     }
 
     let depth = tr(st, BI_CDEPTH);
-    if !check_position(PositionCheck::Dungeon(depth), || depth != 0) {
+    if !check_position(PositionCheck::Dungeon(depth)) {
         return 0;
     }
 
@@ -2872,7 +2695,7 @@ fn borg_defend_aux_rest(st: &mut BorgState) -> i32 {
         let ay = if y9 > st.borg.c.y { y9 - st.borg.c.y } else { st.borg.c.y - y9 };
 
         let range = max_range();
-        if !check_position(PositionCheck::ThreatInRange { dx: ax, dy: ay, range }, || ax.max(ay) <= range) {
+        if !check_position(PositionCheck::ThreatInRange { dx: ax, dy: ay, range }) {
             continue;
         }
 
@@ -2885,7 +2708,6 @@ fn borg_defend_aux_rest(st: &mut BorgState) -> i32 {
                 let hp = tr(st, BI_CURHP);
                 if check_position(
                     PositionCheck::ThreatPreventsRest { morgoth, ranged, avoidance, hp },
-                    || avoidance <= hp,
                 ) {
                     borg_note(st, "# Not resting. I can see Morgoth or a shooter.");
                     return 0;
@@ -2918,7 +2740,7 @@ fn borg_defend_aux_tele_away_morgoth(st: &mut BorgState) -> i32 {
 
     /* Only if on level 100 */
     let depth = tr(st, BI_CDEPTH);
-    if !check_morgoth(MorgothDefence::Depth(depth), || depth == 100) {
+    if !check_morgoth(MorgothDefence::Depth(depth)) {
         return 0;
     }
 
@@ -2940,7 +2762,7 @@ fn borg_defend_aux_tele_away_morgoth(st: &mut BorgState) -> i32 {
     /* Do I have the Glyph spell? No good to use TO if I cant build the sea of
      * runes */
     let glyphs = tr(st, BI_AGLYPH);
-    if !check_morgoth(MorgothDefence::GlyphSupply(glyphs), || glyphs >= 10) {
+    if !check_morgoth(MorgothDefence::GlyphSupply(glyphs)) {
         return 0;
     }
 
@@ -2954,7 +2776,7 @@ fn borg_defend_aux_tele_away_morgoth(st: &mut BorgState) -> i32 {
     /* Nobody around so dont worry */
     let empty = st.kills.cnt == 0;
     let simulation = empty && simulating(st);
-    if !check_morgoth(MorgothDefence::Empty { empty, simulation }, || !(empty && simulation)) {
+    if !check_morgoth(MorgothDefence::Empty { empty, simulation }) {
         return 0;
     }
 
@@ -2973,7 +2795,7 @@ fn borg_defend_aux_tele_away_morgoth(st: &mut BorgState) -> i32 {
 
         /* Require current knowledge */
         let age = borg_timer(st, kill.when);
-        if !check_morgoth(MorgothDefence::Fresh(age), || age <= 2) {
+        if !check_morgoth(MorgothDefence::Fresh(age)) {
             continue;
         }
 
@@ -3011,7 +2833,7 @@ fn borg_defend_aux_tele_away_morgoth(st: &mut BorgState) -> i32 {
     /* No destinations */
     let empty = st.flow.temp_n == 0;
     let simulation = empty && simulating(st);
-    if !check_morgoth(MorgothDefence::Empty { empty, simulation }, || !(empty && simulation)) {
+    if !check_morgoth(MorgothDefence::Empty { empty, simulation }) {
         return 0;
     }
 
@@ -3020,7 +2842,7 @@ fn borg_defend_aux_tele_away_morgoth(st: &mut BorgState) -> i32 {
      * If left as beam, he targets the collection of monsters.
      */
     let value = borg_launch_bolt(st, 0, 50, BORG_ATTACK_AWAY_ALL_MORGOTH as i32, max_range(), 0);
-    let p2 = morgoth_teleport_score(value, || if value > 1000 { 1000 } else { value });
+    let p2 = morgoth_teleport_score(value);
 
     /* Reset list */
     reset_lists(st);
@@ -3111,7 +2933,7 @@ fn borg_defend_aux_banishment_morgoth(st: &mut BorgState) -> i32 {
 
         /* Require current knowledge */
         let age = borg_timer(st, kill.when);
-        if !check_morgoth(MorgothDefence::Fresh(age), || age <= 2) {
+        if !check_morgoth(MorgothDefence::Fresh(age)) {
             continue;
         }
 
@@ -3134,7 +2956,7 @@ fn borg_defend_aux_banishment_morgoth(st: &mut BorgState) -> i32 {
 
         /* Count the number of monsters too close double*/
         let distance = engine::distance(st.borg.c, kill.pos);
-        count += morgoth_banishment_weight(distance, || if distance <= 7 { 2 } else { 1 });
+        count += morgoth_banishment_weight(distance);
     }
 
     /* No destinations */
@@ -3142,7 +2964,6 @@ fn borg_defend_aux_banishment_morgoth(st: &mut BorgState) -> i32 {
     let simulation = count_candidate < 8 && simulating(st);
     if !check_morgoth(
         MorgothDefence::ProjectedCount { count: count_candidate, minimum: 8, simulation },
-        || !simulation || count_candidate >= 8,
     ) {
         return 0;
     }
@@ -3240,7 +3061,7 @@ fn borg_defend_aux_light_morgoth(st: &mut BorgState) -> i32 {
 
         /* Require current knowledge */
         let age = borg_timer(st, kill.when);
-        if !check_morgoth(MorgothDefence::Fresh(age), || age <= 2) {
+        if !check_morgoth(MorgothDefence::Fresh(age)) {
             continue;
         }
 
@@ -3253,7 +3074,7 @@ fn borg_defend_aux_light_morgoth(st: &mut BorgState) -> i32 {
             continue;
         }
         let distance = engine::distance(st.borg.c, kill.pos);
-        if !check_morgoth(MorgothDefence::LightDistance(distance), || distance > 5) {
+        if !check_morgoth(MorgothDefence::LightDistance(distance)) {
             continue;
         }
 
@@ -3273,7 +3094,6 @@ fn borg_defend_aux_light_morgoth(st: &mut BorgState) -> i32 {
     let simulation = count_candidate < 1 && simulating(st);
     if !check_morgoth(
         MorgothDefence::ProjectedCount { count: count_candidate, minimum: 1, simulation },
-        || !simulation || count_candidate >= 1,
     ) {
         return 0;
     }
@@ -3362,7 +3182,6 @@ pub fn borg_defend(st: &mut BorgState, p1: i32) -> bool {
     let remaining = i32::from(st.borg.resistance);
     if check_terrain(
         TerrainCheck::RefreshExpiring { remaining, ratio },
-        || remaining != 0 && remaining < ratio * 2,
     ) {
         /* check 'true' danger. This will make sure we do not */
         /* refresh our Resistance if no-one is around */
@@ -3372,7 +3191,7 @@ pub fn borg_defend(st: &mut BorgState, p1: i32) -> bool {
         let (cy, cx) = (st.borg.c.y as usize, st.borg.c.x as usize);
         let fear = i32::from(st.danger.fear_region[cy / 11][cx / 11]);
         let unique = st.borg.near.unique != 0;
-        if check_terrain(TerrainCheck::RefreshThreat { danger: p, fear, unique }, || p > fear || unique)
+        if check_terrain(TerrainCheck::RefreshThreat { danger: p, fear, unique })
             && borg_spell(st, RESISTANCE)
         {
             let ratio = st.traits.game_ratio;
@@ -3430,7 +3249,6 @@ mod track_r_tests {
     fn track_r_resistance_projection_preserves_the_flag_order() {
         use Resistance::*;
         let all = ResistancePlan(&[Fire, Electricity, Cold, Acid, Poison]);
-        assert_eq!(native_resistance_plan(ResistanceProfile::All), all);
         assert_eq!(ResistanceProfile::All.plan(), all);
         for element in all.0 {
             let profile = ResistanceProfile::Single(*element);
@@ -3444,7 +3262,6 @@ mod track_r_tests {
     fn track_r_defence_risk_preserves_strict_limits_and_unique_window() {
         for (danger, expected) in [(31, 29), (32, 25), (64, 25), (65, 17), (96, 17), (97, 6)] {
             let input = DefenceFailure { danger, avoidance: 96, base: 25, mid: 8, low: 4 };
-            assert_eq!(native_defence_failure(input), expected);
             assert_eq!(input.allowed(), expected);
         }
         for (before, after, cap, minimum, expected) in [
@@ -3454,15 +3271,16 @@ mod track_r_tests {
             (71, 70, Some(70), Some(70), true),
         ] {
             let input = DefenceImprovement { before, after, cap, minimum };
-            assert_eq!(native_defence_improvement(input), expected);
             assert_eq!(input.useful(), expected);
         }
         for (danger, near_unique, expected) in [
             (10, None, false), (50, Some(false), false), (50, Some(true), true), (70, Some(true), false),
         ] {
             let input = DefenceWindow { danger, avoidance: 100, near_unique };
-            assert_eq!(native_defence_window(input), expected);
             assert_eq!(input.allows_buff(), expected);
         }
     }
 }
+
+#[cfg(test)]
+use crate::track_r::combat::ResistancePlan;

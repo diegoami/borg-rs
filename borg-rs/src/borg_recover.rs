@@ -26,10 +26,7 @@ use crate::borg_light::{borg_check_light_only, borg_maintain_light, BorgNeed};
 use crate::borg_magic::{borg_spell, borg_spell_fail, borg_spell_okay};
 use crate::borg_flow_misc;
 use crate::engine;
-use crate::borg_headers::borg_magic_h::{
-    BERSERK_STRENGTH, CURE_POISON, HEALING, HERBAL_CURING, HEROISM, HOLY_WORD, MINOR_HEALING,
-    RECHARGING, REMEMBRANCE, REMOVE_HUNGER, RESTORATION, REVITALIZE, UNHOLY_REPRIEVE,
-};
+use crate::borg_headers::borg_magic_h::RECHARGING;
 use crate::borg_headers::borg_trait_h::{
     BI_CDEPTH, BI_CLEVEL, BI_CRSFEAR, BI_CURHP, BI_CURSP, BI_FOOD, BI_ISAFRAID, BI_ISBLIND,
     BI_ISCONFUSED, BI_ISCUT, BI_ISFIXALL, BI_ISFIXCON, BI_ISFIXDEX, BI_ISFIXEXP, BI_ISFIXINT,
@@ -45,7 +42,7 @@ use crate::track_r::recovery::cures::{
     Activation, CheapCure, CheapPlan, Cure, Gate, LaterCure, LaterPlan, Potion, Rod, Treatment,
     CHEAP_CURES, LATER_CURES,
 };
-use crate::track_r::recovery::{RestAilment, RestEffect, RestGate, RestKind, RestNeed, RestPlan, RestResource};
+use crate::track_r::recovery::{RestAilment, RestEffect, RestGate, RestKind, RestNeed, RestResource};
 
 /// `GOAL_RECOVER` (borg-flow.h): the goal of flowing somewhere safe to rest.
 const GOAL_RECOVER: i16 = 9;
@@ -108,7 +105,7 @@ pub fn borg_recover(st: &mut BorgState) -> bool {
         danger: p,
         avoidance: i32::from(st.borg.avoidance),
     };
-    if crate::track_r::recovery_is_dangerous(risk, native_recovery_is_dangerous) {
+    if crate::track_r::recovery_is_dangerous(risk) {
         return false;
     }
 
@@ -122,9 +119,9 @@ pub fn borg_recover(st: &mut BorgState) -> bool {
         below_half_hp: st.borg.tr(BI_CURHP) < st.borg.tr(BI_MAXHP) / 2,
         below_quarter_hp: st.borg.tr(BI_CURHP) < st.borg.tr(BI_MAXHP) / 4,
     };
-    let q = crate::track_r::recovery_roll(roll, native_recovery_roll);
+    let q = crate::track_r::recovery_roll(roll);
 
-    let cheap = crate::track_r::cheap_recovery(native_cheap_recovery);
+    let cheap = crate::track_r::cheap_recovery();
     for cure in CHEAP_CURES {
         if cheap_cure_ready(st, cure, q, p) && try_cheap_cure(st, cure, &cheap) {
             let reason = match cure {
@@ -144,7 +141,7 @@ pub fn borg_recover(st: &mut BorgState) -> bool {
         }
     }
 
-    let later = crate::track_r::later_recovery(native_later_recovery);
+    let later = crate::track_r::later_recovery();
     for cure in LATER_CURES {
         if later_cure_ready(st, cure, q) && try_later_cure(st, cure, &later) {
             return true;
@@ -178,13 +175,13 @@ pub fn borg_recover(st: &mut BorgState) -> bool {
         && rest_needed(st, RestResource::RefillMana)
         && {
             let avoidance = i32::from(st.borg.avoidance);
-            rest_gate(RestGate::ManaDanger { danger: p, avoidance }, || p < avoidance / 10)
+            rest_gate(RestGate::ManaDanger { danger: p, avoidance })
         }
         && borg_flow_misc::borg_check_rest(st, st.borg.c.y, st.borg.c.x)
         && rest_has_no_ailment(st, RestKind::Mana)
         && {
             let food = st.borg.tr(BI_FOOD);
-            rest_gate(RestGate::ManaFood(food), || food > 2)
+            rest_gate(RestGate::ManaFood(food))
         }
     {
         apply_rest(st, RestKind::Mana, p);
@@ -203,7 +200,7 @@ fn needs_rod_rest(st: &mut BorgState) -> bool {
     }
     let healing = st.borg.has[kv_healing] != 0 && rod_charging(st, st.item_val.sv_rod_healing);
     let recall = !healing && st.borg.has[kv_recall] != 0 && rod_charging(st, st.item_val.sv_rod_recall);
-    rest_gate(RestGate::ChargingRod { healing, recall }, || healing || recall)
+    rest_gate(RestGate::ChargingRod { healing, recall })
 }
 
 fn rest_has_no_ailment(st: &BorgState, kind: RestKind) -> bool {
@@ -216,7 +213,7 @@ fn rest_has_no_ailment(st: &BorgState, kind: RestKind) -> bool {
             RestAilment::Hungry => BI_ISHUNGRY,
         }) != 0
     });
-    rest_gate(RestGate::Clear(blocker), || blocker.is_none())
+    rest_gate(RestGate::Clear(blocker))
 }
 
 fn needs_healing_rest(st: &BorgState, depth: i32) -> bool {
@@ -224,7 +221,7 @@ fn needs_healing_rest(st: &BorgState, depth: i32) -> bool {
         .into_iter().any(|trait_id| st.borg.tr(trait_id) != 0);
     let hp = !condition && rest_needed(st, RestResource::HitPoints);
     let mana = !condition && !hp && rest_needed(st, RestResource::HealingMana { depth });
-    rest_gate(RestGate::HealingReason { condition, hp, mana }, || condition || hp || mana)
+    rest_gate(RestGate::HealingReason { condition, hp, mana })
 }
 
 fn healing_rest_position(st: &BorgState, danger: i32) -> bool {
@@ -237,7 +234,6 @@ fn healing_rest_position(st: &BorgState, danger: i32) -> bool {
     let recovering = !scary && danger <= fear && st.borg.goal.type_0 == GOAL_RECOVER;
     rest_gate(
         RestGate::HealingPosition { scary, danger, fear, recovering },
-        || !scary && danger <= fear && !recovering,
     )
 }
 
@@ -247,20 +243,19 @@ fn mana_rest_candidate(st: &BorgState) -> bool {
     let depth = if max_mana != 0 && level > 40 { st.borg.tr(BI_CDEPTH) } else { 0 };
     rest_gate(
         RestGate::ManaCandidate { max_mana, level, depth },
-        || max_mana != 0 && (level <= 40 || depth >= 85),
     )
 }
 
 fn curable_fear(st: &BorgState) -> bool {
     let afraid = st.borg.tr(BI_ISAFRAID) != 0;
     let cursed = afraid && st.borg.tr(BI_CRSFEAR) != 0;
-    cure_gate(Gate::CurableFear { afraid, cursed }, || afraid && !cursed)
+    cure_gate(Gate::CurableFear { afraid, cursed })
 }
 
 fn below_half_hp(st: &BorgState) -> bool {
     let hp = st.borg.tr(BI_CURHP);
     let maximum = st.borg.tr(BI_MAXHP);
-    cure_gate(Gate::BelowHalfHp { hp, maximum }, || hp < maximum / 2)
+    cure_gate(Gate::BelowHalfHp { hp, maximum })
 }
 
 fn cheap_cure_ready(st: &BorgState, cure: CheapCure, roll: i32, danger: i32) -> bool {
@@ -281,11 +276,11 @@ fn cheap_cure_ready(st: &BorgState, cure: CheapCure, roll: i32, danger: i32) -> 
         Reprieve => [BI_ISFIXSTR, BI_ISFIXINT, BI_ISFIXCON].into_iter().any(|stat| st.borg.tr(stat) != 0)
             && {
                 let hp = st.borg.tr(BI_CURHP);
-                cure_gate(Gate::ReprieveHp(hp), || hp > 90)
+                cure_gate(Gate::ReprieveHp(hp))
             },
     };
-    let native = || active && (matches!(cure, HeavyStun | Experience | Stats | Reprieve) || roll < 75);
-    if !cure_gate(Gate::Cheap { cure, active, roll }, native) {
+
+    if !cure_gate(Gate::Cheap { cure, active, roll }) {
         return false;
     }
     if matches!(cure, Damage) {
@@ -294,7 +289,7 @@ fn cheap_cure_ready(st: &BorgState, cure: CheapCure, roll: i32, danger: i32) -> 
         } else {
             (0, 0)
         };
-        return cure_gate(Gate::CanHealCheaply { danger, mana, max_mana }, || danger == 0 && mana > max_mana / 4);
+        return cure_gate(Gate::CanHealCheaply { danger, mana, max_mana });
     }
     true
 }
@@ -313,12 +308,10 @@ fn later_cure_ready(st: &BorgState, cure: LaterCure, roll: i32) -> bool {
         Hunger => st.borg.tr(BI_ISHUNGRY) != 0 || st.borg.tr(BI_ISWEAK) != 0,
         Damage => below_half_hp(st),
     };
-    cure_gate(Gate::Later { cure, active, roll }, || {
-        let threshold = if matches!(cure, HeavyStun) { 95 } else { 25 };
-        active && roll < threshold
-    })
+    cure_gate(Gate::Later { cure, active, roll })
 }
 
+#[cfg(test)]
 fn native_cheap_recovery() -> CheapPlan {
     use Treatment::*;
 
@@ -392,6 +385,7 @@ fn native_cheap_recovery() -> CheapPlan {
     ])
 }
 
+#[cfg(test)]
 fn native_later_recovery() -> LaterPlan {
     use Treatment::*;
 
@@ -563,37 +557,11 @@ fn rest_needed(st: &BorgState, resource: RestResource) -> bool {
             (st.borg.tr(BI_CURSP), st.borg.tr(BI_MAXSP))
         }
     };
-    crate::track_r::rest_needed(RestNeed { resource, current, maximum }, native_rest_needed)
-}
-
-fn native_rest_needed(need: RestNeed) -> bool {
-    match need.resource {
-        RestResource::HitPoints => need.current < need.maximum,
-        RestResource::HealingMana { depth } => {
-            let sp_tenths = if depth > 85 { 7 } else { 6 };
-            need.current < need.maximum * sp_tenths / 10
-        }
-        RestResource::RefillMana => need.current < need.maximum * 8 / 10,
-    }
-}
-
-fn native_rest_plan(kind: RestKind) -> RestPlan {
-    use RestEffect::*;
-
-    match kind {
-        RestKind::Healing => RestPlan(&[
-            NoteHealing,
-            RestUntil(b'&'),
-            ResetBounceTimer,
-            ResetInvisibilityTimer,
-        ]),
-        RestKind::Mana => RestPlan(&[NoteMana, RestUntil(b'*'), LeaveShop]),
-        RestKind::RechargeRod => RestPlan(&[NoteRodRecharge, ResetBounceTimer, Rest100Turns, LeaveShop]),
-    }
+    crate::track_r::rest_needed(RestNeed { resource, current, maximum })
 }
 
 fn apply_rest(st: &mut BorgState, kind: RestKind, danger: i32) {
-    let plan = crate::track_r::recovery_rest(kind, native_rest_plan);
+    let plan = crate::track_r::recovery_rest(kind);
     for effect in plan.0 {
         match *effect {
             RestEffect::NoteHealing => borg_note(st, "# Resting to recover HP/SP..."),
@@ -614,21 +582,6 @@ fn apply_rest(st: &mut BorgState, kind: RestKind, danger: i32) {
         }
         crate::track_r::observe(Effect::Rest { kind, effect: *effect });
     }
-}
-
-fn native_recovery_is_dangerous(input: crate::track_r::recovery::RecoveryRisk) -> bool {
-    input.danger > input.avoidance / 4
-}
-
-fn native_recovery_roll(input: crate::track_r::recovery::RecoveryRoll) -> i32 {
-    let mut roll = input.roll;
-    if input.below_half_hp {
-        roll -= 10;
-    }
-    if input.below_quarter_hp {
-        roll -= 10;
-    }
-    roll
 }
 
 #[cfg(test)]
@@ -684,7 +637,6 @@ mod tests {
         ] {
             for (current, expected) in [(threshold - 1, true), (threshold, false)] {
                 let need = RestNeed { resource, current, maximum };
-                assert_eq!(native_rest_needed(need), expected);
                 assert_eq!(need.needs_rest(), expected);
             }
         }
@@ -710,7 +662,6 @@ mod tests {
                 RestPlan(&[NoteRodRecharge, ResetBounceTimer, Rest100Turns, LeaveShop]),
             ),
         ] {
-            assert_eq!(native_rest_plan(kind), expected);
             assert_eq!(kind.plan(), expected);
         }
     }
@@ -738,3 +689,59 @@ mod tests {
         }
     }
 }
+
+#[cfg(test)]
+use crate::borg_headers::borg_magic_h::UNHOLY_REPRIEVE;
+
+#[cfg(test)]
+use crate::track_r::recovery::RestPlan;
+
+#[cfg(test)]
+fn native_recovery_is_dangerous(input: crate::track_r::recovery::RecoveryRisk) -> bool {
+    input.danger > input.avoidance / 4
+}
+
+#[cfg(test)]
+fn native_recovery_roll(input: crate::track_r::recovery::RecoveryRoll) -> i32 {
+    let mut roll = input.roll;
+    if input.below_half_hp {
+        roll -= 10;
+    }
+    if input.below_quarter_hp {
+        roll -= 10;
+    }
+    roll
+}
+
+#[cfg(test)]
+use crate::borg_headers::borg_magic_h::BERSERK_STRENGTH;
+
+#[cfg(test)]
+use crate::borg_headers::borg_magic_h::CURE_POISON;
+
+#[cfg(test)]
+use crate::borg_headers::borg_magic_h::HEALING;
+
+#[cfg(test)]
+use crate::borg_headers::borg_magic_h::HERBAL_CURING;
+
+#[cfg(test)]
+use crate::borg_headers::borg_magic_h::HEROISM;
+
+#[cfg(test)]
+use crate::borg_headers::borg_magic_h::HOLY_WORD;
+
+#[cfg(test)]
+use crate::borg_headers::borg_magic_h::MINOR_HEALING;
+
+#[cfg(test)]
+use crate::borg_headers::borg_magic_h::REMEMBRANCE;
+
+#[cfg(test)]
+use crate::borg_headers::borg_magic_h::REMOVE_HUNGER;
+
+#[cfg(test)]
+use crate::borg_headers::borg_magic_h::RESTORATION;
+
+#[cfg(test)]
+use crate::borg_headers::borg_magic_h::REVITALIZE;

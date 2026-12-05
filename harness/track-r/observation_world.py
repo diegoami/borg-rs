@@ -167,26 +167,20 @@ report = {
     }
 }
 read_totals = Counter()
-modes = ('check', 'switch', 'full') if os.environ.get('TRACK_R_FULL_REPLAY') == '1' else ('check', 'switch')
 for case in ('fresh', 'saved'):
     native, native_reads, directory, deltas = replay(sources['donor'], 'native', 'off', case)
-    trials_by_mode = {}
-    for mode in modes:
-        actual, actual_reads, current, _ = replay(sources['candidate'], mode, mode, case)
-        trials_by_mode[mode] = trial_counts(current)
-        for index, (before, after) in enumerate(zip(native, actual)):
-            if before != after:
-                raise ValueError(f'{case}/{mode} first differing update {index}: {before} != {after}')
-        if len(native) != len(actual):
-            raise ValueError(f'{case}/{mode} different observation sequence lengths')
-        for index, (before, after) in enumerate(zip(native_reads, actual_reads, strict=True)):
-            if before != after:
-                raise ValueError(f'{case}/{mode} first differing ordered reads {index}: {before} != {after}')
-        for stream in ('keys.log', 'state.log', 'messages.log'):
-            if (directory / stream).read_bytes() != (current / stream).read_bytes():
-                raise ValueError(f'{case}/{mode} differing {stream}')
-    if any(trials != trials_by_mode['check'] for trials in trials_by_mode.values()):
-        raise ValueError(f'{case}: different wear or trade trial counts between modes')
+    actual, actual_reads, current, _ = replay(sources['candidate'], 'full', 'full', case)
+    for index, (before, after) in enumerate(zip(native, actual)):
+        if before != after:
+            raise ValueError(f'{case} first differing update {index}: {before} != {after}')
+    if len(native) != len(actual):
+        raise ValueError(f'{case} different observation sequence lengths')
+    for index, (before, after) in enumerate(zip(native_reads, actual_reads, strict=True)):
+        if before != after:
+            raise ValueError(f'{case} first differing ordered reads {index}: {before} != {after}')
+    for stream in ('keys.log', 'state.log', 'messages.log'):
+        if (directory / stream).read_bytes() != (current / stream).read_bytes():
+            raise ValueError(f'{case} differing {stream}')
     for required in ('depth_transitions', 'monsters_decreased_on_same_depth', 'objects_decreased_on_same_depth'):
         if not deltas[required]:
             raise ValueError(f'{case}: no observations for {required}')
@@ -200,7 +194,7 @@ for case in ('fresh', 'saved'):
         'deltas': dict(deltas),
         'trace_sha256': sha256(b'\n'.join(b' '.join(line) for line in native)).hexdigest(),
         'read_counts': dict(read_counts),
-        'candidate_trial_effects': trials_by_mode['check'],
+        'candidate_trial_effects': trial_counts(current),
         'ordered_reads_sha256': sha256(b'\n'.join(b' '.join(line) for line in native_reads)).hexdigest(),
     }
 for kind in read_kinds:

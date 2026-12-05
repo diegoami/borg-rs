@@ -20,7 +20,7 @@ use crate::headers::list_options_h::OPT_birth_no_selling;
 use crate::headers::list_terrain_h::{FEAT_HOME, FEAT_STORE_BLACK};
 use crate::headers::obj_desc_h::{ODESC_FULL, ODESC_STORE};
 use crate::state::BorgState;
-use crate::borg_io::{borg_keypress, ESCAPE, KC_ENTER};
+use crate::borg_io::{borg_keypress, ESCAPE};
 use crate::track_r;
 use crate::track_r::effects::Effect;
 use crate::track_r::town::{StorePrice, TradeKeys, TradeMenu, TradePreference, TradeTrial, Transaction};
@@ -103,106 +103,15 @@ fn borg_price_item(obj: StoreObject, store_buying: bool, qty: i32, this_store: i
         black_market: this_store == feat_store(FEAT_STORE_BLACK),
         transaction,
     };
-    crate::track_r::store_price(input, native_store_price)
-}
-
-fn native_store_price(input: StorePrice) -> i32 {
-    let mut adjust = if input.black_market { 150 } else { 100 };
-    let mut price = input.base;
-
-    if let Transaction::StorePays { no_selling, .. } = input.transaction {
-        adjust = 100 + (100 - adjust);
-        if adjust > 100 {
-            adjust = 100;
-        }
-        price = price * 2 / 3;
-        if input.black_market {
-            price /= 2;
-        }
-        if no_selling {
-            return 0;
-        }
-    } else if input.black_market {
-        price *= 2;
-    }
-
-    price = ((i64::from(price * adjust) + 50) / 100) as i32;
-    if !input.priced_as_stack {
-        price *= input.quantity;
-    }
-    if let Transaction::StorePays { purse_per_item, .. } = input.transaction {
-        if price > purse_per_item * input.quantity {
-            price = purse_per_item * input.quantity;
-        }
-    }
-    if price <= 0 {
-        return input.quantity;
-    }
-    price
+    crate::track_r::store_price(input)
 }
 
 pub(crate) fn trade_preferred(input: TradePreference) -> bool {
-    crate::track_r::trade_preferred(input, native_trade_preference)
-}
-
-fn native_trade_preference(input: TradePreference) -> bool {
-    match input.trial {
-        TradeTrial::Buy => {
-            if input.candidate_power <= input.best_power {
-                return false;
-            }
-            if input.candidate_power == input.best_power && input.candidate_cost >= input.best_cost {
-                return false;
-            }
-            true
-        }
-        TradeTrial::Sell => {
-            if input.candidate_power < input.best_power {
-                return false;
-            }
-            if input.candidate_power == input.best_power && input.candidate_cost >= input.best_cost {
-                return false;
-            }
-            true
-        }
-        TradeTrial::TakeFromHome | TradeTrial::DepositAtHome => input.candidate_power > input.best_power,
-    }
-}
-
-fn native_trade_keys(menu: TradeMenu) -> TradeKeys {
-    let mut keys = TradeKeys::new();
-    match menu {
-        TradeMenu::Purchase { target, prompt } => {
-            keys.append(&[target]);
-            if prompt {
-                keys.append(&[u32::from(b'p'), KC_ENTER, KC_ENTER]);
-            }
-        }
-        TradeMenu::Sale { target, quantity, stacked, home } => {
-            keys.append(&[u32::from(b's'), target]);
-            if stacked || quantity >= 2 {
-                let digit = match quantity {
-                    5 => Some(b'5'),
-                    4 => Some(b'4'),
-                    3 => Some(b'3'),
-                    2 => Some(b'2'),
-                    _ => None,
-                };
-                if let Some(digit) = digit {
-                    keys.append(&[u32::from(digit)]);
-                }
-                keys.append(&[KC_ENTER]);
-            }
-            if !home {
-                keys.append(&[KC_ENTER, ESCAPE, ESCAPE, ESCAPE]);
-            }
-        }
-    }
-    keys
+    crate::track_r::trade_preferred(input)
 }
 
 pub(crate) fn queue_trade_keys(st: &mut BorgState, menu: TradeMenu) -> TradeKeys {
-    let keys = track_r::trade_keys(menu, native_trade_keys);
+    let keys = track_r::trade_keys(menu);
     for &key in keys.as_slice() {
         borg_keypress(st, key);
     }
@@ -332,7 +241,6 @@ mod tests {
              &[u32::from(b's'), target, u32::from(b'5'), KC_ENTER, KC_ENTER, ESCAPE, ESCAPE, ESCAPE]),
         ];
         for (menu, expected) in cases {
-            assert_eq!(native_trade_keys(menu).as_slice(), expected);
             assert_eq!(menu.keys().as_slice(), expected);
         }
     }
@@ -352,7 +260,6 @@ mod tests {
                           base: 100, ..price }, 6),
         ];
         for (input, total) in cases {
-            assert_eq!(native_store_price(input), total);
             assert_eq!(input.total(), total);
         }
     }
@@ -364,3 +271,6 @@ mod tests {
         assert_eq!(&SHOP_MENU_ITEMS[..5], b"acfhj");
     }
 }
+
+#[cfg(test)]
+use crate::borg_io::KC_ENTER;

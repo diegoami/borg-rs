@@ -23,7 +23,6 @@
 use crate::borg_headers::borg_trait_h::{
     BI_AID, BI_CLASS, BI_CLEVEL, BI_MAXCLEVEL, BI_MAXDEPTH, BI_MAXSP,
 };
-use crate::headers::list_stats_h::{STAT_CON, STAT_DEX, STAT_STR};
 use crate::headers::list_tvals_h::{TV_FOOD, TV_POTION, TV_SCROLL, TV_STAFF};
 use crate::state::BorgState;
 use crate::track_r;
@@ -35,11 +34,13 @@ const CLASS_WARRIOR: i32 = 0;
 
 /// `value += x` with `x` a C `long` expression: computed in i64, then
 /// truncated to `int32_t`.
+#[cfg(test)]
 fn add(value: i32, x: i64) -> i32 {
     (i64::from(value) + x) as i32
 }
 
 /// `value -= x` with `x` a C `long` expression.
+#[cfg(test)]
 fn sub(value: i32, x: i64) -> i32 {
     (i64::from(value) - x) as i32
 }
@@ -50,6 +51,7 @@ fn sub(value: i32, x: i64) -> i32 {
 /// else if (n == 2) value += two;
 /// else if (n > 2) value += two + (n - 2) * each;
 /// ```
+#[cfg(test)]
 fn spare(value: i32, n: i32, one: i64, two: i64, each: i64) -> i32 {
     if n == 1 {
         add(value, one)
@@ -62,15 +64,6 @@ fn spare(value: i32, n: i32, one: i64, two: i64, each: i64) -> i32 {
     }
 }
 
-/// `if (n > limit) value -= (n - limit) * each;`
-fn too_many(value: i32, n: i32, limit: i32, each: i64) -> i32 {
-    if n > limit {
-        sub(value, i64::from(n - limit) * each)
-    } else {
-        value
-    }
-}
-
 /// The stat-gain tiers:
 /// ```c
 /// if (s < lo) value += s * a;
@@ -78,6 +71,7 @@ fn too_many(value: i32, n: i32, limit: i32, each: i64) -> i32 {
 /// else value += base3 + (s - hi) * c;
 /// ```
 #[allow(clippy::too_many_arguments)]
+#[cfg(test)]
 fn stat_tiers(
     value: i32,
     s: i32,
@@ -103,117 +97,8 @@ fn max_stack(tval: u32) -> i32 {
     engine::kb_info()[tval as usize].max_stack
 }
 
-/// Helper function -- calculate power of equipment in the home
-fn native_home_equipment(input: HomeEquipment<'_>) -> i32 {
-    let home = input.counts;
-    let mut value: i32 = 0;
-
-    // This would be better separated by item type (so 1 bonus for resist
-    // cold armor, 1 bonus for resist cold shield... but that would take a
-    // bunch more code.
-
-    // try to collect at least 2 of each resist/power (for swapping)
-    // This can be used to get rid of extra artifacts...
-
-    // spare lite sources.  Artifacts only
-    value = spare(value, i32::from(home.num_LIGHT), 150, 170, 5);
-    value = spare(value, i32::from(home.num_slow_digest), 50, 70, 5);
-    value = spare(value, i32::from(home.num_regenerate), 75, 100, 10);
-    value = spare(value, i32::from(home.num_telepathy), 1000, 1500, 10);
-    value = spare(value, i32::from(home.num_see_inv), 800, 1200, 10);
-    value = spare(value, i32::from(home.num_ffall), 10, 15, 1);
-    value = spare(value, i32::from(home.num_free_act), 1000, 1500, 10);
-    value = spare(value, i32::from(home.num_hold_life), 1000, 1500, 10);
-
-    value = spare(value, i32::from(home.num_resist_acid), 1000, 1500, 1);
-    value = spare(value, i32::from(home.num_immune_acid), 3000, 5000, 30);
-    value = spare(value, i32::from(home.num_resist_elec), 1000, 1500, 1);
-    value = spare(value, i32::from(home.num_immune_elec), 3000, 5000, 30);
-    value = spare(value, i32::from(home.num_resist_fire), 1000, 1500, 1);
-    value = spare(value, i32::from(home.num_immune_fire), 3000, 5000, 30);
-    value = spare(value, i32::from(home.num_resist_cold), 1000, 1500, 1);
-    value = spare(value, i32::from(home.num_immune_cold), 3000, 5000, 30);
-
-    value = spare(value, i32::from(home.num_resist_pois), 5000, 9000, 40);
-    value = spare(value, i32::from(home.num_resist_conf), 2000, 8000, 45);
-    value = spare(value, i32::from(home.num_resist_sound), 500, 700, 30);
-    value = spare(value, i32::from(home.num_resist_LIGHT), 100, 150, 1);
-    value = spare(value, i32::from(home.num_resist_dark), 100, 150, 1);
-    value = spare(value, i32::from(home.num_resist_chaos), 1000, 1500, 10);
-    value = spare(value, i32::from(home.num_resist_disen), 5000, 7000, 35);
-    value = spare(value, i32::from(home.num_resist_shard), 100, 150, 1);
-    value = spare(value, i32::from(home.num_resist_nexus), 200, 300, 2);
-    value = spare(value, i32::from(home.num_resist_blind), 500, 1000, 5);
-    value = spare(value, i32::from(home.num_resist_neth), 3000, 4000, 45);
-
-    // stat gain items as well...(good to carry ring of dex +6 in
-    //                            house even if I don't need it right now)
-    let s = i32::from(home.home_stat_add[STAT_STR as usize]);
-    value = stat_tiers(value, s, 9, 15, 300, 9 * 300, 200, 9 * 300 + 6 * 200, 1);
-    let s = i32::from(home.home_stat_add[STAT_DEX as usize]);
-    value = stat_tiers(value, s, 9, 15, 300, 9 * 300, 200, 9 * 300 + 6 * 200, 1);
-
-    // HACK extra con for thorin and other such things
-    let s = i32::from(home.home_stat_add[STAT_CON as usize]);
-    value = stat_tiers(value, s, 15, 21, 300, 15 * 300, 200, 15 * 300 + 6 * 200, 1);
-
-    // spell stat is only bonused for spell casters.
-    if let Some(bonus) = input.casting_bonus {
-        let s = i32::from(bonus);
-        // C bug 8: the last tier starts from 20 * 100, not 20 * 400.
-        value = stat_tiers(value, s, 20, 26, 400, 20 * 400, 300, 20 * 100 + 6 * 300, 5);
-    }
-
-    // Sustains
-    value = spare(value, i32::from(home.num_sustain_str), 200, 250, 1);
-    value = spare(value, i32::from(home.num_sustain_int), 200, 250, 1);
-    value = spare(value, i32::from(home.num_sustain_wis), 200, 250, 1);
-    value = spare(value, i32::from(home.num_sustain_con), 200, 250, 1);
-    value = spare(value, i32::from(home.num_sustain_dex), 200, 250, 1);
-    value = spare(value, i32::from(home.num_sustain_all), 1000, 1500, 1);
-
-    // do a minus for too many duplicates.  This way we do not store
-    // useless items and spread out types of items.
-    let n = i32::from(home.num_weapons);
-    if n > 5 {
-        value = too_many(value, n, 5, 2000);
-    } else {
-        value = too_many(value, n, 1, 100);
-    }
-    value = too_many(value, i32::from(home.num_bow), 2, 1000);
-    let n = i32::from(home.num_rings);
-    if n > 6 {
-        value = too_many(value, n, 6, 4000);
-    } else {
-        value = too_many(value, n, 4, 2000);
-    }
-    value = too_many(value, i32::from(home.num_neck), 3, 1500);
-    value = too_many(value, i32::from(home.num_armor), 6, 1000);
-    value = too_many(value, i32::from(home.num_cloaks), 3, 1000);
-    value = too_many(value, i32::from(home.num_shields), 3, 1000);
-    value = too_many(value, i32::from(home.num_hats), 4, 1000);
-    value = too_many(value, i32::from(home.num_gloves), 3, 1000);
-    value = too_many(value, i32::from(home.num_boots), 3, 1000);
-
-    // `int` addition (no `long` here)
-    value = value.wrapping_add(i32::from(home.home_damage));
-
-    // if edged and priest, small penalty
-    value = sub(value, i64::from(i32::from(home.num_edged_weapon)) * 50);
-
-    // if gloves and mage or ranger and not FA/Dex, dump it.
-    value = sub(value, i64::from(i32::from(home.num_bad_gloves)) * 3000);
-
-    // do not allow duplication of items.
-    value = sub(
-        value,
-        i64::from(i32::from(home.num_duplicate_items)) * 50000,
-    );
-
-    value
-}
-
 /// `for (k = 0; k < lim && k < n; k++) value += base - k * step;`
+#[cfg(test)]
 fn stack(value: i32, lim: i32, n: i32, base: i64, step: i64) -> i32 {
     let mut value = value;
     let mut k = 0;
@@ -224,245 +109,6 @@ fn stack(value: i32, lim: i32, n: i32, base: i64, step: i64) -> i32 {
     value
 }
 
-/// Helper function -- calculate power of items in the home
-///
-/// The weird calculations help spread out the purchase order
-fn native_home_inventory(input: HomeInventory<'_>) -> i32 {
-    let home = input.counts;
-    let mut value: i32 = 0;
-
-    // *** Basic abilities ***
-
-    // Collect food
-    if input.max_level < 10 {
-        value = stack(
-            value,
-            input.limits.food,
-            i32::from(home.num_food),
-            8000,
-            10,
-        );
-    }
-
-    // Collect ident
-    value = stack(
-        value,
-        input.limits.scroll,
-        i32::from(home.num_ident),
-        2000,
-        10,
-    );
-
-    // Collect enchantments armour
-    if input.level < 45 {
-        value = stack(
-            value,
-            input.limits.scroll,
-            i32::from(home.num_enchant_to_a),
-            500,
-            10,
-        );
-    }
-    // Collect enchantments to hit
-    if input.level < 45 {
-        value = stack(
-            value,
-            input.limits.scroll,
-            i32::from(home.num_enchant_to_h),
-            500,
-            10,
-        );
-    }
-    // Collect enchantments to dam
-    if input.level < 45 {
-        value = stack(
-            value,
-            input.limits.scroll,
-            i32::from(home.num_enchant_to_d),
-            500,
-            10,
-        );
-    }
-
-    // Collect pfe
-    value = stack(
-        value,
-        input.limits.scroll,
-        i32::from(home.num_pfe),
-        500,
-        10,
-    );
-
-    // Collect glyphs
-    value = stack(
-        value,
-        input.limits.scroll,
-        i32::from(home.num_glyph),
-        500,
-        10,
-    );
-
-    // Reward Genocide scrolls. Just scrolls, mainly used for Morgoth
-    value = stack(
-        value,
-        input.limits.scroll * 2,
-        i32::from(home.num_genocide),
-        500,
-        10,
-    );
-
-    // Reward Mass Genocide scrolls. Just scrolls, mainly used for Morgoth
-    value = stack(
-        value,
-        input.limits.scroll * 2,
-        i32::from(home.num_mass_genocide),
-        500,
-        0,
-    );
-
-    // Collect Recharge ability
-    value = stack(
-        value,
-        input.limits.scroll,
-        i32::from(home.num_recharge),
-        500,
-        10,
-    );
-
-    // Reward Resistance Potions for Warriors
-    if input.warrior
-        && input.max_depth > 20
-        && input.max_depth < 80
-    {
-        // `k` carries over from the first loop into the second.
-        let mut k = 0;
-        while k < input.limits.potion && k < i32::from(home.num_pot_rheat) {
-            value = add(value, 100 - i64::from(k) * 10);
-            k += 1;
-        }
-        while k < input.limits.potion && k < i32::from(home.num_pot_rcold) {
-            value = add(value, 100 - i64::from(k) * 10);
-            k += 1;
-        }
-    }
-
-    // Collect recall - stick to 5 spare, for if you run out of money
-    value = stack(value, 5, i32::from(home.num_recall), 100, 0);
-
-    // Collect escape  (staff of teleport)
-    value = stack(value, 85, i32::from(home.num_escape), 2000, 10);
-
-    // Collect only one stack worth of teleport staffs at home
-    let mut k = input.limits.staff;
-    while k < i32::from(home.num_tele_staves) {
-        value = sub(value, 50000);
-        k += 1;
-    }
-
-    // Collect teleport
-    value = stack(value, 85, i32::from(home.num_teleport), 5000, 0);
-
-    // Collect phase
-    if input.max_level < 10 {
-        value = stack(
-            value,
-            input.limits.scroll,
-            i32::from(home.num_phase),
-            5000,
-            0,
-        );
-    }
-
-    // Collect Speed
-    // for (k = 0; k < 85 && k < num_speed; k++) value += 5000L - k*10L;
-
-    // collect mana/
-    if input.max_mana > 1 {
-        value = stack(
-            value,
-            input.limits.potion,
-            i32::from(home.num_mana),
-            6000,
-            8,
-        );
-    }
-
-    // Level 1 priests are given a Potion of Healing.  It is better
-    // for them to sell that potion and buy equipment or several
-    // Cure Crits with it.
-    if input.level == 1 {
-        value = stack(value, 10, i32::from(home.num_heal), -5000, 0);
-    }
-
-    // *** Healing ***
-
-    // Collect cure critical
-    value = stack(
-        value,
-        input.limits.potion,
-        i32::from(home.num_cure_critical),
-        1500,
-        10,
-    );
-
-    // Collect heal, *Heal*, Life
-    value = stack(value, 90, i32::from(home.num_heal), 3000, 0);
-    value = stack(value, 198, i32::from(home.num_ezheal), 8000, 0);
-    value = stack(value, 198, i32::from(home.num_life), 9000, 0);
-
-    // junk cure serious if we have some in the home
-    // don't bother keeping them if high level
-    if input.level > 35 {
-        // value -= 1500L - k * 10L
-        value = stack(value, 90, i32::from(home.num_cure_serious), -1500, -10);
-    }
-
-    // *** Various ***
-
-    // Fixing Stats
-    if input.level == 50 && i32::from(home.num_fix_exp) != 0 {
-        value = sub(value, 7500);
-    }
-    if input.level > 35 && input.level <= 49 {
-        value = stack(value, 70, i32::from(home.num_fix_exp), 1000, 10);
-    } else if input.level <= 35 {
-        value = stack(value, 5, i32::from(home.num_fix_exp), 1000, 10);
-    }
-
-    // *** books ***
-
-    // Reward books
-    for book in 0..9 {
-        // only collect books up to level 14.
-        // After that, just buy them, they are always in stock
-        if input.level < 15 {
-            // Collect up to 5 copies of each normal book
-            let mut k = 0;
-            while k < 5 && k < i32::from(home.num_book[book]) {
-                // Only stockpile useful books
-                if i32::from(home.num_book[book]) != 0 {
-                    value = add(value, 5000 - i64::from(k) * 10);
-                }
-                k += 1;
-            }
-        }
-    }
-
-    // Reward artifacts in the home
-    value = add(value, i64::from(i32::from(home.num_artifact)) * 500);
-
-    // Reward certain types of egos in the home
-    value = add(value, i64::from(i32::from(home.num_ego)) * 5000);
-
-    // Only allow unid'd stuff if we can't id them
-    let un_id = i32::from(home.home_un_id);
-    if un_id != 0 {
-        value = add(value, i64::from(un_id - input.identify) * 1005);
-    }
-
-    value
-}
-
 /// Calculate the "power" of the home
 pub fn borg_power_home(st: &BorgState) -> i32 {
     let spell_stat = crate::borg_magic::borg_spell_stat();
@@ -470,7 +116,7 @@ pub fn borg_power_home(st: &BorgState) -> i32 {
         counts: &st.home,
         casting_bonus: (spell_stat >= 0).then(|| st.home.home_stat_add[spell_stat as usize]),
     };
-    let equipment_score = track_r::home_equipment(equipment, native_home_equipment);
+    let equipment_score = track_r::home_equipment(equipment);
 
     let tr = |i| st.borg.tr(i);
     let max_level = tr(BI_MAXCLEVEL);
@@ -489,7 +135,7 @@ pub fn borg_power_home(st: &BorgState) -> i32 {
         max_mana: tr(BI_MAXSP),
         identify: tr(BI_AID),
     };
-    equipment_score.wrapping_add(track_r::home_inventory(inventory, native_home_inventory))
+    equipment_score.wrapping_add(track_r::home_inventory(inventory))
 }
 
 #[cfg(test)]

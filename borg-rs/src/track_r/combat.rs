@@ -41,13 +41,6 @@ impl CombatSelection {
     }
 }
 
-pub(crate) fn native_combat_selection(input: CombatSelection) -> CombatChoice {
-    if input.candidate.score <= input.best.score {
-        return input.best;
-    }
-    input.candidate
-}
-
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct MeleeScore {
     pub(crate) damage: i32,
@@ -245,6 +238,14 @@ impl ProjectilePriority {
         }
         if self.conserve_arrow { 0 } else { value }
     }
+}
+
+#[cfg(test)]
+pub(crate) fn native_combat_selection(input: CombatSelection) -> CombatChoice {
+    if input.candidate.score <= input.best.score {
+        return input.best;
+    }
+    input.candidate
 }
 
 pub(crate) fn first_best_breath(scores: &[i32]) -> usize {

@@ -66,7 +66,7 @@ use crate::borg_headers::borg_trait_h::{
 use crate::headers::list_tvals_h::TV_DIGGING;
 use crate::state::BorgState;
 use crate::track_r;
-use crate::track_r::shop_route::{ShopAttempt, ShopGuard, ShopNeeds, ShopPhase, ShopPlan, ShopUrgency};
+use crate::track_r::shop_route::{ShopAttempt, ShopGuard, ShopNeeds, ShopPhase};
 
 /// `borg_timer(t)` (borg-think-dungeon-util.h): game turns since `t`.
 fn borg_timer(st: &BorgState, t: BorgTime) -> BorgTime {
@@ -136,7 +136,7 @@ fn leave(st: &mut BorgState) {
 /// a shop, not even the one a human asked for.
 pub fn town_strategy_disabled(st: &BorgState) -> bool {
     let config = st.cfg(BORG_TOWN_NO_STORES);
-    track_r::live_town_check(track_r::live_town::Check::StoresDisabled { config }, || config != 0)
+    track_r::live_town_check(track_r::live_town::Check::StoresDisabled { config })
 }
 
 /// The negative-baseline arm's gate, extracted pure so a test binary can
@@ -166,40 +166,6 @@ pub fn borg_choose_shop(st: &mut BorgState) -> bool {
         if !live { crate::borg_town_shadow::shadow_visit(st); }
     }
     decided
-}
-
-fn native_shop_urgency(input: ShopNeeds) -> ShopUrgency {
-    let alchemist = input.cut || input.poisoned;
-    let general_store = input.food == 0 || (input.light == 0 && input.level >= 2)
-        || (input.light == 1 && input.gold >= 100);
-    let immediate = input.light == 0 || input.food == 0 || input.cut || input.poisoned
-        || (input.light == 1 && input.gold >= 100 && input.level < 10);
-    ShopUrgency { alchemist, general_store, immediate }
-}
-
-fn native_shop_guard(input: ShopGuard) -> bool {
-    match input {
-        ShopGuard::Visit { depth } => depth == 0,
-        ShopGuard::Overdue { dwell, bounces } => dwell > 2000 || i32::from(bounces) > 1350,
-        ShopGuard::KeepGoal { shop, ware } => shop != -1 && ware != -1,
-        ShopGuard::PlayerMoneyScum { gold, target, depth, light, self_scum } => {
-            gold < target && target != 0 && depth == 0 && light != 0 && !self_scum
-        }
-        ShopGuard::StockHome { target } => target == 0,
-        ShopGuard::StoreClock { dwell } => dwell >= 20000 && dwell <= 20010,
-        ShopGuard::WieldingDigger { digger, artifact } => digger && !artifact,
-    }
-}
-
-fn native_shop_plan(phase: ShopPhase) -> ShopPlan {
-    use ShopAttempt::*;
-    ShopPlan(match phase {
-        ShopPhase::Urgent => &[UrgentPurchase, UrgentHomeRetrieval],
-        ShopPhase::MoneyScum => &[ScumPurchase],
-        ShopPhase::Routine => &[Deposit, Sell, Purchase, Retrieve, ClearHome],
-        ShopPhase::StockHome => &[StockHome, WeaponBackup, ArmorBackup],
-        ShopPhase::Transact => &[SellCurrent, BuyCurrent],
-    })
 }
 
 fn execute_shop_attempt(st: &mut BorgState, action: ShopAttempt) -> bool {
@@ -255,12 +221,12 @@ fn execute_shop_attempt(st: &mut BorgState, action: ShopAttempt) -> bool {
 }
 
 fn run_shop_phase(st: &mut BorgState, phase: ShopPhase) -> bool {
-    track_r::shop_plan(phase, native_shop_plan).0.iter().any(|&action| execute_shop_attempt(st, action))
+    track_r::shop_plan(phase).0.iter().any(|&action| execute_shop_attempt(st, action))
 }
 
 /// The body of `borg_choose_shop`.
 fn borg_choose_shop_inner(st: &mut BorgState) -> bool {
-    let guard = |input| track_r::shop_guard(input, native_shop_guard);
+    let guard = |input| track_r::shop_guard(input);
     if !guard(ShopGuard::Visit { depth: st.borg.tr(BI_CDEPTH) }) {
         return false;
     }
@@ -304,7 +270,7 @@ fn borg_choose_shop_inner(st: &mut BorgState) -> bool {
         level: st.borg.tr(BI_CLEVEL),
         gold: st.borg.tr(BI_GOLD),
     };
-    let urgency = track_r::shop_urgency(needs, native_shop_urgency);
+    let urgency = track_r::shop_urgency(needs);
     if urgency.alchemist {
         st.borg.goal.shop = 4;
     }
@@ -342,7 +308,7 @@ fn borg_choose_shop_inner(st: &mut BorgState) -> bool {
 
 /// Deal with being in a store (`borg_think_store`).
 pub fn borg_think_store(st: &mut BorgState) -> bool {
-    let guard = |input| track_r::shop_guard(input, native_shop_guard);
+    let guard = |input| track_r::shop_guard(input);
     /* Cheat the store number */
     st.think.shop_num = engine::player_square_shopnum() as i16;
 

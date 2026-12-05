@@ -358,217 +358,6 @@ fn is_armour(tval: u8) -> bool {
     )
 }
 
-/// The rewards of a weapon/armour swap that are the same in both copies
-/// (`v` after the damage, to-hit and to-dam rewards): the slays and
-/// brands, the abilities, the immunities and the resists, in C's order.
-/// `armour` selects the armour copy's differences: its slay order and no
-/// fear resist.
-fn value_flags(st: &BorgState, f: &SwapFlags, damage: i32, mut v: i32, armour: bool) -> i32 {
-    let t = |bi| tr(st, bi);
-    let blows = t(BI_BLOWS);
-    let add = |v: &mut i32, x: i32| *v = v.wrapping_add(x);
-
-    /* assume 2x base damage for x% of creatures */
-    let mut dam = damage.wrapping_mul(2).wrapping_mul(blows);
-    /* reward SAnimal if no electric brand */
-    if t(BI_WS_ANIMAL) == 0 && t(BI_WB_ELEC) == 0 && f.slay_animal != 0 {
-        add(&mut v, dam.wrapping_mul(i32::from(f.slay_animal)) / 2);
-    }
-    if t(BI_WS_EVIL) == 0 && f.slay_evil != 0 {
-        add(&mut v, dam.wrapping_mul(i32::from(f.slay_evil)) / 2);
-    }
-
-    /* assume 3x base damage for x% of creatures */
-    dam = damage.wrapping_mul(3).wrapping_mul(blows);
-
-    if !armour {
-        /* half of the reward now for SOrc and STroll*/
-        if t(BI_WS_ORC) == 0 && f.slay_orc != 0 {
-            add(&mut v, dam.wrapping_mul(i32::from(f.slay_orc)) / 2);
-        }
-        if t(BI_WS_TROLL) == 0 && f.slay_troll != 0 {
-            add(&mut v, dam.wrapping_mul(i32::from(f.slay_troll)) / 2);
-        }
-    }
-
-    if t(BI_WS_UNDEAD) == 0 && f.slay_undead != 0 {
-        add(&mut v, dam.wrapping_mul(i32::from(f.slay_undead)) / 2);
-    }
-    if t(BI_WS_DEMON) == 0 && f.slay_demon != 0 {
-        add(&mut v, dam.wrapping_mul(i32::from(f.slay_demon)) / 2);
-    }
-    if t(BI_WS_GIANT) == 0 && f.slay_giant != 0 {
-        add(&mut v, dam.wrapping_mul(i32::from(f.slay_giant)) / 2);
-    }
-    if t(BI_WS_DRAGON) == 0 && t(BI_WK_DRAGON) == 0 && f.slay_dragon != 0 {
-        add(&mut v, dam.wrapping_mul(i32::from(f.slay_dragon)) / 2);
-    }
-    if t(BI_WB_ACID) == 0 && f.brand_acid {
-        add(&mut v, dam.wrapping_mul(4) / 2);
-    }
-    if t(BI_WB_ELEC) == 0 && f.brand_elec {
-        add(&mut v, dam.wrapping_mul(5) / 2);
-    }
-    if t(BI_WB_FIRE) == 0 && f.brand_fire {
-        add(&mut v, dam.wrapping_mul(3) / 2);
-    }
-    if t(BI_WB_COLD) == 0 && f.brand_cold {
-        add(&mut v, dam.wrapping_mul(3) / 2);
-    }
-    if t(BI_WB_POIS) == 0 && f.brand_pois {
-        add(&mut v, dam.wrapping_mul(3) / 2);
-    }
-    if armour {
-        /* SOrc and STroll get 1/2 reward now */
-        if t(BI_WS_ORC) == 0 && f.slay_orc != 0 {
-            add(&mut v, dam.wrapping_mul(i32::from(f.slay_orc)) / 2);
-        }
-        if t(BI_WS_TROLL) == 0 && f.slay_troll != 0 {
-            add(&mut v, dam.wrapping_mul(i32::from(f.slay_troll)) / 2);
-        }
-    }
-    /* Orcs and Trolls get the second half of the reward if SEvil is */
-    /* not possessed. */
-    if t(BI_WS_ORC) == 0 && t(BI_WS_EVIL) == 0 && f.slay_orc != 0 {
-        add(&mut v, dam.wrapping_mul(i32::from(f.slay_orc)) / 2);
-    }
-    if t(BI_WS_TROLL) == 0 && t(BI_WS_EVIL) == 0 && f.slay_troll != 0 {
-        add(&mut v, dam.wrapping_mul(i32::from(f.slay_troll)) / 2);
-    }
-    v
-}
-
-/// The ability, immunity and resist rewards (both copies; the weapon's
-/// digger reward comes before, the fear resist only in the weapon copy).
-fn value_abilities(st: &BorgState, f: &SwapFlags, mut v: i32, fear: bool) -> i32 {
-    let t = |bi| tr(st, bi);
-    let mut add = |c: bool, x: i32| {
-        if c {
-            v = v.wrapping_add(x);
-        }
-    };
-
-    /* Other Skills */
-    add(t(BI_SDIG) == 0 && f.slow_digest, 10);
-    add(f.aggravate, -8000);
-    add(f.bad_curse, -100000);
-    add(f.decurse, -5000);
-    add(t(BI_REG) == 0 && f.regenerate, 2000);
-    add(t(BI_ESP) == 0 && f.telepathy, 5000);
-    add(t(BI_LIGHT) == 0 && f.light, 2000);
-    add(t(BI_SINV) == 0 && f.see_invis, 50000);
-    add(t(BI_FEATH) == 0 && f.ffall, 10);
-    add(t(BI_FRACT) == 0 && f.free_act, 10000);
-    add(t(BI_HLIFE) == 0 && t(BI_MAXCLEVEL) < 50 && f.hold_life, 2000);
-    add(t(BI_IFIRE) == 0 && f.immune_fire, 70000);
-    add(t(BI_IACID) == 0 && f.immune_acid, 30000);
-    add(t(BI_ICOLD) == 0 && f.immune_cold, 50000);
-    add(t(BI_IELEC) == 0 && f.immune_elec, 25000);
-    add(t(BI_RFIRE) == 0 && f.resist_fire, 8000);
-    add(t(BI_RACID) == 0 && f.resist_acid, 6000);
-    add(t(BI_RCOLD) == 0 && f.resist_cold, 4000);
-    add(t(BI_RELEC) == 0 && f.resist_elec, 3000);
-    /* extra bonus for getting all basic resist */
-    add(f.resist_fire && f.resist_acid && f.resist_elec && f.resist_cold, 10000);
-    add(t(BI_RPOIS) == 0 && f.resist_pois, 20000);
-    add(t(BI_RCONF) == 0 && f.resist_conf, 5000);
-    add(t(BI_RSND) == 0 && f.resist_sound, 2000);
-    add(t(BI_RLITE) == 0 && f.resist_light, 800);
-    add(t(BI_RDARK) == 0 && f.resist_dark, 800);
-    add(t(BI_RKAOS) == 0 && f.resist_chaos, 8000);
-    add(t(BI_RDIS) == 0 && f.resist_disen, 5000);
-    add(t(BI_RSHRD) == 0 && f.resist_shard, 100);
-    add(t(BI_RNXUS) == 0 && f.resist_nexus, 100);
-    add(t(BI_RBLIND) == 0 && f.resist_blind, 5000);
-    add(t(BI_RNTHR) == 0 && f.resist_neth, 5500);
-    if fear {
-        add(t(BI_RFEAR) == 0 && f.resist_fear, 5500);
-    }
-
-    /* Special concern if Tarrasque is alive */
-    let icold = t(BI_ICOLD) == 0 && f.immune_cold;
-    let ifire = t(BI_IFIRE) == 0 && f.immune_fire;
-    if t(BI_MAXDEPTH) >= 75
-        && (icold || ifire)
-        && st.kills.race_death[st.borg.id.tarrasque as usize] == 0
-    {
-        add(icold, 90000);
-        add(ifire, 90000);
-    }
-    v
-}
-
-/// `damage`, then `v` after the damage, to-hit and to-dam rewards (the
-/// two copies differ in their factors: 25/75 weapon, 35/35 armour).
-fn value_base(st: &BorgState, item: &borg_item, dmg_factor: i32, todam_factor: i32) -> (i32, i32) {
-    /* calculating the value of the swap weapon. */
-    let damage = (i32::from(item.dd) * i32::from(item.ds)).wrapping_mul(dmg_factor);
-
-    let mut v: i32 = -1;
-    /* Reward "damage" and increased blows per round*/
-    v = v.wrapping_add(damage.wrapping_mul(tr(st, BI_BLOWS).wrapping_add(1)));
-    /* Reward "bonus to hit" */
-    v = v.wrapping_add(tr(st, BI_TOHIT).wrapping_add(i32::from(item.to_h)).wrapping_mul(100));
-    /* Reward "bonus to dam" */
-    v = v.wrapping_add(
-        tr(st, BI_TODAM).wrapping_add(i32::from(item.to_d)).wrapping_mul(todam_factor),
-    );
-    (damage, v)
-}
-
-/// The value of pack item `i` as the swap weapon (C's weapon case after
-/// the flags are noted).
-fn weapon_value(st: &BorgState, item: &borg_item) -> i32 {
-    let f = &st.trait_swap.weapon;
-    let (damage, v) = value_base(st, item, 25, 75);
-    let mut v = value_flags(st, f, damage, v, false);
-
-    /* reward the Tunnel factor when low level */
-    let d = st.trait_swap.weapon_swap_digger;
-    if tr(st, BI_MAXDEPTH) <= 40 && tr(st, BI_MAXDEPTH) >= 25 && tr(st, BI_GOLD) < 100000 && d != 0
-    {
-        v = v.wrapping_add(i32::from(d).wrapping_mul(3500).wrapping_add(1000));
-    }
-
-    let mut v = value_abilities(st, f, v, true);
-
-    /*  Mega-Hack -- resists (level 60) */
-    let depth1 = tr(st, BI_MAXDEPTH).wrapping_add(1);
-    if tr(st, BI_RNTHR) == 0 && depth1 >= 55 && f.resist_neth {
-        v = v.wrapping_add(100000);
-    }
-    if tr(st, BI_RKAOS) == 0 && depth1 >= 60 && f.resist_chaos {
-        v = v.wrapping_add(100000);
-    }
-    if tr(st, BI_RDIS) == 0 && depth1 >= 60 && f.resist_disen {
-        v = v.wrapping_add(100000);
-    }
-    v
-}
-
-/// The value of an item as the swap armour (C's armour case after the
-/// flags are noted). The high resists count only if the swap weapon
-/// lacks them.
-fn armour_value(st: &BorgState, item: &borg_item) -> i32 {
-    let f = &st.trait_swap.armour;
-    let w = &st.trait_swap.weapon;
-    let (damage, v) = value_base(st, item, 35, 35);
-    let v = value_flags(st, f, damage, v, true);
-    let mut v = value_abilities(st, f, v, false);
-
-    let depth1 = tr(st, BI_MAXDEPTH).wrapping_add(1);
-    if tr(st, BI_RNTHR) == 0 && depth1 >= 55 && !w.resist_neth && f.resist_neth {
-        v = v.wrapping_add(105000);
-    }
-    if tr(st, BI_RKAOS) == 0 && depth1 >= 60 && !w.resist_chaos && f.resist_chaos {
-        v = v.wrapping_add(104000);
-    }
-    if tr(st, BI_RDIS) == 0 && depth1 >= 60 && !w.resist_disen && f.resist_disen {
-        v = v.wrapping_add(100000);
-    }
-    v
-}
-
 fn swap_power<'a>(
     st: &BorgState,
     item: &borg_item,
@@ -641,43 +430,6 @@ fn swap_power<'a>(
     }
 }
 
-fn native_swap_preferred(input: SwapPreference) -> bool {
-    if input.candidate <= 1_000 {
-        return false;
-    }
-    if let Some(best) = input.best {
-        if input.candidate < best {
-            return false;
-        }
-    }
-    true
-}
-
-fn native_swap_check(input: SwapCheck) -> bool {
-    match input {
-        SwapCheck::WeaponDepth { max_depth, digger } => !(max_depth < 50 && !digger),
-        SwapCheck::StopWeaponScan { enabled, digger } => !enabled && !digger,
-        SwapCheck::UsefulDigger { value, cursed } => !(value <= 0 || cursed),
-        SwapCheck::ArmorCandidate { max_depth, cursed, can_uncurse, one_ring } => {
-            if max_depth < 50 || (cursed && !can_uncurse) {
-                false
-            } else {
-                !one_ring
-            }
-        }
-    }
-}
-
-fn native_swap_enchant(input: SwapEnchant) -> i32 {
-    if (input.can_enchant || input.strong_enchantment_scrolls >= 1) && input.eligible {
-        10
-    } else if input.eligible {
-        8
-    } else {
-        0
-    }
-}
-
 /// Notice the player swap weapon.
 ///
 /// Diggers are looked at at any depth, other weapons from max depth 50 on
@@ -704,7 +456,7 @@ pub fn borg_notice_weapon_swap(st: &mut BorgState) {
            Unless the item is a digger, then carry it */
         let digging = u32::from(item.tval) == TV_DIGGING;
         let depth = SwapCheck::WeaponDepth { max_depth: tr(st, BI_MAXDEPTH), digger: digging };
-        if !track_r::swap_check(depth, native_swap_check) {
+        if !track_r::swap_check(depth) {
             continue;
         }
 
@@ -713,7 +465,7 @@ pub fn borg_notice_weapon_swap(st: &mut BorgState) {
             enabled: crate::borg_trait::borg_uses_swaps(st),
             digger: digging,
         };
-        if track_r::swap_check(stop, native_swap_check) {
+        if track_r::swap_check(stop) {
             return;
         }
         let item = st.items.items[i as usize];
@@ -732,7 +484,7 @@ pub fn borg_notice_weapon_swap(st: &mut BorgState) {
             /* Ignore worthless ones (including cursed): C's `break` out
              * of the switch */
             let useful = SwapCheck::UsefulDigger { value: item.value, cursed: item.cursed };
-            if !track_r::swap_check(useful, native_swap_check) {
+            if !track_r::swap_check(useful) {
                 continue;
             }
             /* Don't notice digger if we can turn stone to mud,
@@ -752,10 +504,9 @@ pub fn borg_notice_weapon_swap(st: &mut BorgState) {
         let role = SwapRole::Weapon { digger: st.trait_swap.weapon_swap_digger };
         let value = track_r::swap_value(
             || swap_power(st, &item, role, &st.trait_swap.weapon),
-            || weapon_value(st, &item),
         );
         let preference = SwapPreference { candidate: value, best: Some(b_v) };
-        if !track_r::swap_preferred(preference, native_swap_preferred) {
+        if !track_r::swap_preferred(preference) {
             continue;
         }
 
@@ -790,7 +541,7 @@ pub fn borg_notice_weapon_swap(st: &mut BorgState) {
         can_enchant: borg_spell_legal_fail(st, ENCHANT_WEAPON, 65),
         strong_enchantment_scrolls: tr(st, BI_AENCH_SWEP),
     };
-    let target = track_r::swap_enchant(enchant, native_swap_enchant);
+    let target = track_r::swap_enchant(enchant);
     if target != 0 {
         let ts = &mut st.trait_swap;
         if to_h < target {
@@ -837,7 +588,7 @@ pub fn borg_notice_armour_swap(st: &mut BorgState) {
             can_uncurse: item.uncursable,
             one_ring: item.one_ring,
         };
-        if !track_r::swap_check(candidate, native_swap_check) {
+        if !track_r::swap_check(candidate) {
             continue;
         }
 
@@ -855,10 +606,9 @@ pub fn borg_notice_armour_swap(st: &mut BorgState) {
         let role = SwapRole::Armor { weapon: &st.trait_swap.weapon };
         let value = track_r::swap_value(
             || swap_power(st, &item, role, &st.trait_swap.armour),
-            || armour_value(st, &item),
         );
         let preference = SwapPreference { candidate: value, best: (b_i >= 0).then_some(b_v) };
-        if !track_r::swap_preferred(preference, native_swap_preferred) {
+        if !track_r::swap_preferred(preference) {
             continue;
         }
 
@@ -893,7 +643,7 @@ pub fn borg_notice_armour_swap(st: &mut BorgState) {
         can_enchant: borg_spell_legal_fail(st, ENCHANT_ARMOUR, 65),
         strong_enchantment_scrolls: tr(st, BI_AENCH_SARM),
     };
-    let target = track_r::swap_enchant(enchant, native_swap_enchant);
+    let target = track_r::swap_enchant(enchant);
     if to_a < target {
         st.trait_swap.enchant_armour_swap_to_a += target - to_a;
     }

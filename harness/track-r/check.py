@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Compare the pinned Track R Rust donor with the candidate's policy routes."""
+"""Compare the typed candidate with the Rust donor and the frozen shadow build."""
 import argparse
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor, as_completed
@@ -18,11 +18,10 @@ import sys
 
 ROOT = Path(__file__).resolve().parents[2]
 DONOR = "a4ccd0db06a35f680074a6a0218f1c5ab18285bf"
+SHADOW_REFERENCE = "562907ebe6c43066f2b6555041a443269f8e28c1"
 ZOO = "207efe2eddf6ea6fb6bf487dd87f08333222d502"
 ZOO_SUITES = ("classes-18", "classes-18-300k")
-ARMS = ("native", "check", "switch")
-if os.environ.get("TRACK_R_FULL_REPLAY") == "1":
-    ARMS += ("full",)
+ARMS = ("native", "check", "switch", "full")
 ENTRIES = (
     "wall_like", "monster_danger", "grid_danger", "protection_from_evil",
     "sleep_danger", "crush_danger",
@@ -1117,7 +1116,7 @@ def comparison(paths, builds, diff, output, outcomes, planned_cells, required_en
                 failures.append(f"{name}: check and switch coverage differs")
             if row["arms"]["check"]["effects"] != row["arms"]["switch"]["effects"]:
                 failures.append(f"{name}: check and switch ordered effects differ")
-            if "full" in ARMS and row["arms"]["switch"]["effects"] != row["arms"]["full"]["effects"]:
+            if row["arms"]["switch"]["effects"] != row["arms"]["full"]["effects"]:
                 failures.append(f"{name}: switch and full ordered effects differ")
         pairs.append(row)
     if len(examined) != planned_cells:
@@ -1531,6 +1530,9 @@ def main():
     parser.add_argument("candidate", type=Path, help="vanilla harness output for the candidate")
     parser.add_argument("output", type=Path, help="fresh results directory")
     parser.add_argument("--candidate-commit", default=None, help="defaults to this checkout's HEAD")
+    parser.add_argument("--shadow-reference", type=Path, default=os.environ.get("TRACK_R_SHADOW_REFERENCE"),
+                        required="TRACK_R_SHADOW_REFERENCE" not in os.environ,
+                        help="vanilla harness output for the frozen check and switch arms")
     suite = parser.add_mutually_exclusive_group()
     suite.add_argument("--zoo-checkout", type=Path, help="run a pinned Zoo suite instead of smoke")
     suite.add_argument("--saved-controls", action="store_true", help="replay living saves and deep fixtures from the donor")
@@ -1551,8 +1553,10 @@ def main():
     try:
         native = Build.load(args.donor.resolve(), DONOR)
         candidate = Build.load(args.candidate.resolve(), args.candidate_commit or git(ROOT, "rev-parse", "HEAD"))
+        shadow = Build.load(args.shadow_reference.resolve(), SHADOW_REFERENCE)
         ensure_comparable(native, candidate)
-        builds = {arm: native if arm == "native" else candidate for arm in ARMS}
+        ensure_comparable(native, shadow)
+        builds = {"native": native, "check": shadow, "switch": shadow, "full": candidate}
         output = args.output.resolve()
         output.mkdir()
         loader = SourceFileLoader("borg_diff", str(ROOT / "harness/diff"))

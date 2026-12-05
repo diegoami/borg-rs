@@ -1,5 +1,9 @@
 # Track R R1 validation
 
+This document records the historical R1 gate. For the current typed-only
+runtime, supported launch settings, and three-build replay setup, see
+[the R9 validation guide](TRACK-R-R9.md#full-route).
+
 [R1](https://github.com/diegoami/borg-rs/issues/119) uses the vanilla Rust
 build from #114 at `a4ccd0db06a35f680074a6a0218f1c5ab18285bf`.
 The reference arm is that exact Rust build. Passing this gate establishes
@@ -20,19 +24,18 @@ vanilla ranged terrain checks.
 - **Switch** uses the typed result and compares it with the native
   result. Both evaluations are pure.
 
-The two candidate arms use one binary. The default is `off`.
-`BORG_SHADOW=check` or `switch` enables the gate, and the headless
-frontend accepts `-borg-shadow` for runners that clear ambient settings.
+At R1, the two candidate arms used one binary. Its default was `off`.
+The R1 binary accepted `BORG_SHADOW=check` or `switch` and the headless
+frontend accepted `-borg-shadow` for runners that cleared ambient settings.
 A completed harness candidate run writes `track-r.json` beside its summary.
 Only builds with the harness observer produce this receipt. It records the
 mode, calls made in that start, mismatch count, and first mismatch.
 The first mismatch also goes to stderr when it occurs.
 
-Build the frozen donor and candidate with
+The historical procedure built the frozen donor and candidate with
 [`harness/vanilla/check.sh`](../harness/vanilla/check.sh) from their
-respective checkouts, using the same tools. From the candidate checkout,
-pass those gate output directories and a fresh results path to the
-three-arm driver.
+respective checkouts. These commands illustrate the original three-arm
+driver and require an R1 checkout.
 
 ```sh
 python3 harness/track-r/check.py /tmp/donor /tmp/candidate /tmp/r1-smoke
@@ -47,8 +50,7 @@ upstream data paths at the adapter's command boundary.
 It retains all completed cell records and the raw attempt directories.
 The gate pairs by suite, profile, and seed, checks all three arms for each
 pair, and checks the number of examined directories against the planned Zoo
-cells. CI runs both suites on every PR into Track R and every push to the
-integration branch.
+cells. The current CI layout is documented in the R9 guide.
 
 The gate checks binary, donor, engine, toolchain, and configuration
 identity. It requires matching raw keys, messages, and state, equivalent

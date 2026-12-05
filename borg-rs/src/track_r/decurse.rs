@@ -12,12 +12,6 @@ pub(crate) enum Method {
     SecondActivation,
 }
 
-#[derive(Clone, Copy, Debug)]
-pub(crate) enum Phase {
-    Availability,
-    Execute,
-}
-
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) struct Methods(pub &'static [Method]);
 

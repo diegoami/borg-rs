@@ -149,11 +149,6 @@ fn antibounce(st: &mut BorgState) {
     st.borg.antibounce_count = st.borg.antibounce_count.wrapping_add(1);
 }
 
-/// `value += n` with a `long` constant, stored back into an `int32_t`.
-fn add_long(value: i32, n: i64) -> i32 {
-    (i64::from(value) + n) as i32
-}
-
 /// The item gives a bonus to a stat (`modifiers[OBJ_MOD_STR..CON] > 0`).
 fn stat_bonus(item: &borg_item) -> bool {
     [OBJ_MOD_STR, OBJ_MOD_INT, OBJ_MOD_WIS, OBJ_MOD_DEX, OBJ_MOD_CON]
@@ -194,7 +189,7 @@ fn slot_keys(st: &mut BorgState, b_i: i32) {
 pub fn borg_destroy_floor(st: &mut BorgState) -> bool {
     let (x, y) = (st.borg.c.x, st.borg.c.y);
     let t = st.cave.grid(x, y).take;
-    if !track_r::cleanup_check(CleanupCheck::TrackedFloor { take: t }, || t != 0) {
+    if !track_r::cleanup_check(CleanupCheck::TrackedFloor { take: t }) {
         return false;
     }
 
@@ -205,7 +200,7 @@ pub fn borg_destroy_floor(st: &mut BorgState) -> bool {
     }
 
     let take = st.takes.takes[usize::from(t)];
-    if !track_r::cleanup_check(CleanupCheck::FloorJunk { value: take.value }, || take.value == -10) {
+    if !track_r::cleanup_check(CleanupCheck::FloorJunk { value: take.value }) {
         return false;
     }
 
@@ -365,62 +360,6 @@ fn borg_consume(st: &mut BorgState, i: i32) -> bool {
     false
 }
 
-fn native_junk_guard(input: JunkGuard) -> bool {
-    use JunkGuard::*;
-    match input {
-        Available { town_plan, requested, recalling } => !town_plan && requested && !recalling,
-        Dangerous { danger, hp } => danger > hp / 10,
-        KeepUnidentified { scroll, boots, aware, identified } => {
-            (scroll && !aware) || (boots && !identified)
-        }
-        KeepUnvalued { below_chest, identified, value } => below_chest || (!identified && value > 0),
-        ReserveSupply { always, restore_mana, max_mana, warrior_supply, warrior } => {
-            (restore_mana && max_mana >= 1) || always || (warrior && warrior_supply)
-        }
-        ReserveTeleportLevel { scroll, available } => scroll && available < 1000,
-        KeepForGold { value, worship, level, target, gold, cursed } => {
-            value > 0 && ((worship || level < 10) || (target < gold && target != 0))
-                && level <= 20 && !cursed
-        }
-        KeepAtDepth { depth, value } => [
-            (5, 0), (10, 15), (15, 100), (30, 500), (40, 1000),
-            (60, 1200), (80, 1400), (90, 1600), (95, 4800), (127, 5600),
-        ].iter().any(|&(d, v)| depth < d && value > v),
-        KeepRandomArtifact { enabled, artifact, identified } => enabled && artifact && !identified,
-        SplitStack { quantity } => quantity > 1,
-    }
-}
-
-fn native_junk_value(input: JunkValue) -> i32 {
-    use JunkValue::*;
-    match input {
-        Uncharged { mut value, device, aware, quantity, charges } => {
-            if device && aware && i32::from(quantity) > i32::from(charges) {
-                value = 0;
-            }
-            value
-        }
-        Bonuses { mut value, raises_stat, matching_ammo } => {
-            if raises_stat && value > 0 {
-                value = add_long(value, 2000);
-            }
-            if matching_ammo && value > 0 {
-                value = add_long(value, 5000);
-            }
-            value
-        }
-        Supply { mut value, reserve, digger, mismatched_ammo } => {
-            if reserve {
-                value = add_long(value, 5000);
-            }
-            if digger || mismatched_ammo {
-                value = 0;
-            }
-            value
-        }
-    }
-}
-
 /// `borg_drop_junk`: "keep some stuff" (the +5000 list).
 fn junk_keep_some(st: &BorgState, item: &borg_item) -> bool {
     if !item.aware {
@@ -449,19 +388,19 @@ fn junk_keep_some(st: &BorgState, item: &borg_item) -> bool {
         warrior_supply,
         warrior: st.borg.tr(BI_CLASS) == CLASS_WARRIOR,
     };
-    track_r::junk_guard(supply, native_junk_guard)
+    track_r::junk_guard(supply)
         || (item.ego_idx != 0 && borg_ego_has_random_power(usize::from(item.ego_idx)))
         || track_r::junk_guard(JunkGuard::ReserveTeleportLevel {
             scroll: is(item, TV_SCROLL, v.sv_scroll_teleport_level),
             available: st.borg.tr(BI_ATELEPORTLVL),
-        }, native_junk_guard)
+        })
         || is(item, TV_SCROLL, v.sv_scroll_protection_from_evil)
 }
 
 /// Drop "junk" items, marking them for destruction (`borg_drop_junk`).
 pub fn borg_drop_junk(st: &mut BorgState) -> bool {
-    let guard = |input| track_r::junk_guard(input, native_junk_guard);
-    let score = |input| track_r::junk_value(input, native_junk_value);
+    let guard = |input| track_r::junk_guard(input);
+    let score = |input| track_r::junk_value(input);
     let town_plan = st.borg.tr(BI_CDEPTH) == 0 && crate::borg_town_live::active(st)
         && st.cfg(crate::borg_headers::borg_h::BORG_TOWN_NO_STORES) == 0;
     if !guard(JunkGuard::Available {
@@ -579,7 +518,7 @@ pub fn borg_drop_junk(st: &mut BorgState) -> bool {
                 restored: st.items.items[i as usize] == st.items.safe_items[i as usize],
             });
         }
-        if track_r::junk_preference(p, b_p, || p > b_p) {
+        if track_r::junk_preference(p, b_p) {
             b_p = p;
             b_i = i;
         }
@@ -655,133 +594,12 @@ fn hole_cool_stuff(st: &BorgState, item: &borg_item) -> bool {
     })
 }
 
-fn native_disposal_check(input: DisposalCheck) -> bool {
-    use DisposalCheck::*;
-    match input {
-        BlockedTown { town_plan } => town_plan,
-        MakeSpace { full, on_floor } => full && on_floor,
-        CheckSpaceDanger { danger, hp } => danger > hp / 10,
-        CheckSpaceDangerAgain { hp, max_hp } => hp == max_hp,
-        ExcessSpaceDanger { danger, hp } => danger > (hp * 2) / 3,
-        OverweightDanger { danger, hp } => danger > hp / 20,
-        Overweight { depth, speed } => depth != 0 && speed < 110,
-        KeepProtected { desperate } => !desperate,
-        ConsumeFood { full } => !full,
-        ConsumeStat { stat, current, class } => {
-            use PotionClass::*;
-            if current >= 118 {
-                return false;
-            }
-            match stat {
-                PotionStat::Strength => !matches!(class, Mage | Druid | Necromancer),
-                PotionStat::Intelligence => matches!(class, Mage | Necromancer),
-                PotionStat::Wisdom => matches!(class, Priest | Druid),
-                PotionStat::Dexterity => !matches!(class, Mage | Priest | Druid | Necromancer),
-                PotionStat::Constitution => true,
-            }
-        }
-        KeepSpaceSupply {
-            guaranteed, restore_mana, mana, teleport_level, escape_scrolls,
-            healing_rod, mapping_rod, quantity, teleport_wand, teleports, warrior, light_rod, light,
-        } => {
-            (restore_mana && mana >= 1) || guaranteed || (teleport_level && escape_scrolls < 1000)
-                || ((healing_rod || (mapping_rod && warrior)) && quantity <= 5)
-                || (teleport_wand && warrior && teleports <= 8) || (light_rod && light <= 0)
-        }
-        KeepFood { food, supply } => food && supply < 5,
-        KeepOverweightRod { light_rod, healing_rod, light } => (light_rod && light <= 0) || healing_rod,
-        SpaceRank { found, after, best, weight, best_weight } => {
-            !(found && after < best) && !(best == after && weight < best_weight)
-        }
-        OverweightRank { after, best } => !(after < best),
-        AcceptOverweight { found, best, baseline } => found && best >= baseline,
-        RetrySpace { desperate } => !desperate,
-    }
-}
-
-fn native_disposal_value(input: DisposalValue) -> i32 {
-    use DisposalValue::*;
-    match input {
-        Greed { gold, level, speed } => {
-            let mut greed = (i64::from(gold) / 100 + 100) as i32;
-            if greed < 500 && level > 35 { greed = 500; }
-            if greed > 25000 { greed = 25000; }
-            greed = greed.wrapping_sub((110 - speed).wrapping_mul(500));
-            if greed <= 0 { greed = 0; }
-            greed
-        }
-        AdjustWeight { mut power, value, weight, greed } => {
-            let mut price = if value < 30000 { value } else { 30000 };
-            if price < greed { price = 0; }
-            power = power.wrapping_sub(price);
-            power.wrapping_add(weight.wrapping_mul(100))
-        }
-        AdjustSpace { power, mut value, town_without_food } => {
-            value /= 100;
-            if town_without_food { value /= 500; }
-            power.wrapping_sub(value)
-        }
-        SpaceBoost { mut value, stat, ammo, missiles, depth } => {
-            if stat { value = add_long(value, 20000); }
-            if ammo && value > 0 && missiles <= 35 && depth >= 1 {
-                value = add_long(value, 5000);
-            }
-            value
-        }
-        SpaceReserve(reason) => match reason {
-            ReserveReason::BootsOrWeapon => 10000,
-            ReserveReason::Runes => 5000,
-            ReserveReason::DesperatePass => 7000,
-            ReserveReason::RandomEgo => 10000,
-        },
-        UnknownDepth { depth, kind, value } => match kind {
-            KnowledgeKind::Jewelry => (i64::from(depth) * 5000) as i32,
-            KnowledgeKind::Rod => (i64::from(depth) * 3000) as i32,
-            KnowledgeKind::Device => (i64::from(depth) * 2000) as i32,
-            KnowledgeKind::Consumable => (i64::from(depth) * 500) as i32,
-            KnowledgeKind::Food => (i64::from(depth) * 10) as i32,
-            _ => value,
-        },
-        UnidentifiedValue { value, kind } => match kind {
-            KnowledgeKind::Ammo => add_long(value, 100),
-            KnowledgeKind::Bow => add_long(value, 20000),
-            KnowledgeKind::Digger => add_long(value, 10),
-            KnowledgeKind::Weapon => add_long(value, 10000),
-            KnowledgeKind::Armor => add_long(value, 15000),
-            KnowledgeKind::Jewelry => add_long(value, 5000),
-            KnowledgeKind::Device => add_long(value, 1000),
-            _ => value,
-        },
-        StackPrice { quantity, unit, pricing } => {
-            let qty = |value: i32| i32::from(quantity).wrapping_mul(value);
-            let reserve = |value: i64| (i64::from(quantity) * value) as i32;
-            use StackPricing::*;
-            match pricing {
-                Standard => qty(unit),
-                Ring => qty(unit).wrapping_mul(10),
-                Gear => qty(unit).wrapping_mul(5),
-                Cloak { random_ego } => if random_ego { reserve(300000) } else { qty(unit) },
-                Rod { reserve: keep } => if keep { reserve(300000) } else { qty(unit) },
-                Staff { always, strong, strong_charges, destroys, destruction_charges } => {
-                    if always || (strong && strong_charges < 2) || (destroys && destruction_charges < 2) {
-                        reserve(300000)
-                    } else { qty(unit / 2) }
-                }
-                Wand { reserve: keep } => if keep { reserve(300000) } else { qty(unit / 2) },
-                Scroll { reserve: keep } => if keep { reserve(30000) } else { qty(unit / 10) },
-                Potion { reserve: keep } => if keep { reserve(300000) } else { qty(unit / 10) },
-                Other => qty(unit / 3),
-            }
-        },
-    }
-}
-
 fn disposal_check(input: DisposalCheck) -> bool {
-    track_r::disposal_check(input, native_disposal_check)
+    track_r::disposal_check(input)
 }
 
 fn disposal_value(input: DisposalValue) -> i32 {
-    track_r::disposal_value(input, native_disposal_value)
+    track_r::disposal_value(input)
 }
 
 fn hole_stack_pricing(st: &BorgState, item: &borg_item) -> StackPricing {
@@ -1020,7 +838,7 @@ pub fn borg_drop_hole(st: &mut BorgState, desperate: bool) -> bool {
         });
         if !track_r::disposal_rank(DisposalCheck::SpaceRank {
             found: b_i >= 0, after: p, best: b_p, weight: w, best_weight: b_w,
-        }, native_disposal_check) {
+        }) {
             continue;
         }
 
@@ -1191,7 +1009,7 @@ pub fn borg_drop_slow(st: &mut BorgState) -> bool {
         });
         if !track_r::disposal_rank(DisposalCheck::OverweightRank {
             after: p, best: b_p,
-        }, native_disposal_check) {
+        }) {
             continue;
         }
 
@@ -1246,7 +1064,7 @@ pub fn borg_drop_slow(st: &mut BorgState) -> bool {
 fn cleanup_ready(st: &BorgState) -> bool {
     let hungry = st.borg.tr(BI_ISHUNGRY) != 0;
     let weak = st.borg.tr(BI_ISWEAK) != 0;
-    if !track_r::cleanup_check(CleanupCheck::Rested { hungry, weak }, || !hungry && !weak) {
+    if !track_r::cleanup_check(CleanupCheck::Rested { hungry, weak }) {
         return false;
     }
 
@@ -1254,7 +1072,6 @@ fn cleanup_ready(st: &BorgState) -> bool {
     let bounces = st.borg.antibounce_count;
     track_r::cleanup_check(
         CleanupCheck::WithinLevelBudget { elapsed, bounces },
-        || !(elapsed > 2000 || bounces > 150),
     )
 }
 
@@ -1282,26 +1099,21 @@ pub fn borg_dump_quiver(st: &mut BorgState) -> bool {
     let class = st.borg.tr(BI_CLASS);
     let martial = class == CLASS_RANGER || class == CLASS_WARRIOR;
     let slots = i32::from(engine::z_info().quiver_size);
-    let capacity = track_r::quiver_capacity(max_stack, slots, martial, || {
-        let stack_capacity = if martial { (max_stack - 1) * 2 } else { max_stack - 1 };
-        stack_capacity * slots
-    });
+    let capacity = track_r::quiver_capacity(max_stack, slots, martial);
 
     let mut selected = None;
     for slot in (quiver_start()..quiver_end()).rev() {
         let item = &st.items.items[slot as usize];
-        if !track_r::cleanup_check(CleanupCheck::QuiverSlot { quantity: item.iqty }, || item.iqty != 0) {
+        if !track_r::cleanup_check(CleanupCheck::QuiverSlot { quantity: item.iqty }) {
             continue;
         }
 
         let matching = i32::from(item.tval) == st.borg.tr(BI_AMMO_TVAL);
         if track_r::cleanup_check(
             CleanupCheck::ProtectAmmo { cursed: item.cursed, matching },
-            || !item.cursed && matching,
         ) {
             if track_r::cleanup_check(
                 CleanupCheck::ValuableAmmo { to_damage: item.to_d, to_hit: item.to_h },
-                || item.to_d > 0 && item.to_h > 0,
             ) || borg_item_note_needs_id(st, item) {
                 continue;
             }
@@ -1309,14 +1121,13 @@ pub fn borg_dump_quiver(st: &mut BorgState) -> bool {
             let carried = st.borg.tr(BI_AMISSILES);
             if track_r::cleanup_check(
                 CleanupCheck::WithinAmmoLimit { carried, capacity, to_damage: item.to_d, to_hit: item.to_h },
-                || carried <= capacity && item.to_d >= 0 && item.to_h >= 0,
             ) {
                 continue;
             }
         }
 
         // The donor unconditionally replaces its choice during this descending scan.
-        if track_r::cleanup_check(CleanupCheck::PreferQuiver { slot, selected }, || true) {
+        if track_r::cleanup_check(CleanupCheck::PreferQuiver { slot, selected }) {
             selected = Some(slot);
         }
     }
@@ -1337,7 +1148,7 @@ pub fn borg_dump_quiver(st: &mut BorgState) -> bool {
     let drop_key = digit(slot - quiver_start());
     borg_keypress(st, drop_key);
     let quantity = st.items.items[slot as usize].iqty;
-    let split = track_r::cleanup_check(CleanupCheck::SplitStack { quantity }, || quantity > 1);
+    let split = track_r::cleanup_check(CleanupCheck::SplitStack { quantity });
     if split {
         borg_keypress(st, key(b'*'));
         borg_keypress(st, KC_ENTER);
@@ -1355,7 +1166,7 @@ pub fn borg_dump_quiver(st: &mut BorgState) -> bool {
 /// Try removing equipment. Select the last trial that meets the starting power.
 pub fn borg_remove_stuff(st: &mut BorgState) -> bool {
     let hole = borg_first_empty_inventory_slot(st);
-    if !track_r::cleanup_check(CleanupCheck::PackHole { slot: hole }, || hole != -1) || !cleanup_ready(st) {
+    if !track_r::cleanup_check(CleanupCheck::PackHole { slot: hole }) || !cleanup_ready(st) {
         return false;
     }
 
@@ -1366,7 +1177,6 @@ pub fn borg_remove_stuff(st: &mut BorgState) -> bool {
         let item = &st.items.items[slot as usize];
         if !track_r::cleanup_check(
             CleanupCheck::KnownEquipment { quantity: item.iqty, aware: item.aware },
-            || item.iqty != 0 && item.aware,
         ) {
             continue;
         }
@@ -1374,7 +1184,6 @@ pub fn borg_remove_stuff(st: &mut BorgState) -> bool {
         let needs_id = borg_item_note_needs_id(st, item);
         if !track_r::cleanup_check(
             CleanupCheck::Removable { needs_id, cursed: item.cursed, one_ring: item.one_ring },
-            || !(needs_id && !item.cursed) && !item.one_ring,
         ) {
             continue;
         }
@@ -1395,7 +1204,7 @@ pub fn borg_remove_stuff(st: &mut BorgState) -> bool {
             });
         }
 
-        if track_r::removal_preference(power, baseline, || power >= baseline) {
+        if track_r::removal_preference(power, baseline) {
             selected = Some((slot, power));
         }
     }

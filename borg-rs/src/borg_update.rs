@@ -591,7 +591,7 @@ fn add_fear(v: &mut u16, d: i32) {
 /// Each monster gives some danger to the grids it can see within 6
 /// grids, more the closer they are.
 fn borg_fear_grid(st: &mut BorgState, y: i32, x: i32, k: i32) {
-    use crate::track_r::fear_spread::{GridBand, GridPlan};
+
 
     // Not in town
     if st.borg.tr(BI_CDEPTH) == 0 {
@@ -612,16 +612,7 @@ fn borg_fear_grid(st: &mut BorgState, y: i32, x: i32, k: i32) {
     let kill = st.kills.kills[usize::from(st.cave.grid(x, y).kill)].pos;
 
     let level = st.borg.tr(BI_CLEVEL);
-    let plan = crate::track_r::fear_grid_spread(level, k, || {
-        let score = if level == 50 { k * 5 / 10 } else { k };
-        GridPlan([
-            GridBand { radius: 6, score: score / 8 },
-            GridBand { radius: 4, score: score / 5 },
-            GridBand { radius: 2, score: score / 3 },
-            GridBand { radius: 1, score: score / 2 },
-            GridBand { radius: 0, score },
-        ])
-    });
+    let plan = crate::track_r::fear_grid_spread(level, k);
     let radius = plan.0[0].radius;
     for x1 in -radius..=radius {
         for y1 in -radius..=radius {
@@ -670,30 +661,8 @@ fn borg_fear_regional(
         st.borg.need_shift_panel = true;
     }
 
-    let native = || {
-        // Current region
-        let y0 = y / 11;
-        let x0 = x / 11;
 
-        // Nearby regions
-        let y1 = if y0 > 0 { y0 - 1 } else { 0 };
-        let x1 = if x0 > 0 { x0 - 1 } else { 0 };
-        let y2 = if y0 < 5 { y0 + 1 } else { 5 };
-        let x2 = if x0 < 17 { x0 + 1 } else { 17 };
-
-        crate::track_r::fear_spread::RegionPlan([
-            (y0, x0, k),
-            (y0, x1, k),
-            (y0, x2, k),
-            (y1, x0, k / 2),
-            (y2, x0, k / 2),
-            (y1, x1, k / 2),
-            (y1, x2, k / 3),
-            (y2, x1, k / 3),
-            (y2, x2, k / 3),
-        ])
-    };
-    let plan = crate::track_r::fear_region_spread(y, x, k, native);
+    let plan = crate::track_r::fear_region_spread(y, x, k);
     for (row, column, score) in plan.0 {
         add_fear(&mut st.danger.fear_region[idx(row)][idx(column)], score);
     }
@@ -705,7 +674,7 @@ fn borg_fear_spell(st: &mut BorgState, spell: i32) -> i32 {
     use crate::track_r::unseen_fear::Reaction;
 
     let report = crate::track_r::unseen_spell_fear(
-        observe_fear_player(st), spell as u32, || native_fear_spell(st, spell),
+        observe_fear_player(st), spell as u32,
     );
     match report.reaction {
         Some(Reaction::MarkLevelUnsafe) => {
@@ -750,6 +719,7 @@ fn observe_fear_player(st: &BorgState) -> crate::track_r::unseen_fear::Player {
     }
 }
 
+#[cfg(test)]
 fn native_fear_spell(st: &BorgState, i: i32) -> crate::track_r::unseen_fear::Report {
     use crate::track_r::unseen_fear::{Reaction, Report};
     let mut reaction = None;
@@ -2391,7 +2361,6 @@ fn handle_late_messages(st: &mut BorgState, hit_dist: i32) {
                 let (y, x) = (st.borg.c.y, st.borg.c.x);
                 let fear = crate::track_r::threat_reach_adjustment(
                     crate::track_r::threat_reach::Adjustment::UnseenContact { hit: true, depth },
-                    || 4 * ((depth / 5) + 1),
                 );
                 borg_fear_regional(st, what, y, x, fear, false);
                 set_msg_use(st, i, 5);
@@ -2400,7 +2369,6 @@ fn handle_late_messages(st: &mut BorgState, hit_dist: i32) {
                 let (y, x) = (st.borg.c.y, st.borg.c.x);
                 let fear = crate::track_r::threat_reach_adjustment(
                     crate::track_r::threat_reach::Adjustment::UnseenContact { hit: false, depth },
-                    || 2 * ((depth / 5) + 1),
                 );
                 borg_fear_regional(st, what, y, x, fear, false);
                 set_msg_use(st, i, 5);
@@ -2457,7 +2425,6 @@ fn spread_monster_fear(st: &mut BorgState) {
         let distance = engine::distance(kill.pos, st.borg.c);
         if !crate::track_r::threat_reach(
             crate::track_r::threat_reach::Reach::SpreadNearby(distance),
-            || distance < 20,
         ) {
             continue;
         }
@@ -2495,7 +2462,6 @@ fn spread_monster_fear(st: &mut BorgState) {
         let score = borg_danger(st, kill.pos.y, kill.pos.x, 1, false, false);
         let p = crate::track_r::threat_reach_adjustment(
             crate::track_r::threat_reach::Adjustment::SpreadMonster(score),
-            || score / 10,
         );
 
         // Apply the Fear

@@ -66,48 +66,24 @@ pub fn borg_slot(st: &mut BorgState, tval: i32, sval: i32) -> i32 {
             aware: item.aware,
             tval: item.tval,
             sval: item.sval,
-            pval: item.pval,
+
         }
     });
-    crate::track_r::pack_slot(request, items, native_pack_slot)
-}
-
-fn native_pack_slot(request: PackRequest, items: impl Iterator<Item = PackItem>) -> i32 {
-    let mut best: Option<PackItem> = None;
-    for item in items {
-        if item.quantity == 0 || !item.aware {
-            continue;
-        }
-        if i32::from(item.tval) != request.tval || i32::from(item.sval) != request.sval {
-            continue;
-        }
-        if let Some(previous) = best {
-            if item.quantity > previous.quantity {
-                continue;
-            }
-            // The donor's pval tie check is unreachable after the quantity check.
-            if item.pval < previous.pval && item.quantity > previous.quantity {
-                continue;
-            }
-        }
-        best = Some(item);
-    }
-    best.map_or(-1, |item| item.slot)
+    crate::track_r::pack_slot(request, items)
 }
 
 #[cfg(test)]
 #[test]
 fn track_r_pack_slot_chooses_last_smallest_aware_stack() {
     let request = PackRequest { tval: 1, sval: 2 };
-    let first = PackItem { slot: 0, quantity: 2, aware: true, tval: 1, sval: 2, pval: 9 };
+    let first = PackItem { slot: 0, quantity: 2, aware: true, tval: 1, sval: 2 };
     let items = [
         first,
         PackItem { slot: 1, quantity: 1, aware: false, ..first },
-        PackItem { slot: 2, quantity: 2, pval: 0, ..first },
+        PackItem { slot: 2, quantity: 2, ..first },
         PackItem { slot: 3, quantity: 3, ..first },
         PackItem { slot: 4, quantity: 0, ..first },
     ];
-    assert_eq!(native_pack_slot(request, items.into_iter()), 2);
     assert_eq!(request.select(items.into_iter()), 2);
 }
 
