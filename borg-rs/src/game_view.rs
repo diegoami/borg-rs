@@ -435,7 +435,7 @@ impl GameView {
 
     /// The player's race (`player->race`).
     pub fn race(&self) -> &'static crate::knowledge::PlayerRace {
-        crate::knowledge::player_race(self.race.expect("borg-rs: the player has no race"))
+        crate::knowledge::player_race(crate::borg_types::PlayerRaceIdx(self.race.expect("borg-rs: the player has no race")))
     }
 
     /// The player's class (`player->class`).

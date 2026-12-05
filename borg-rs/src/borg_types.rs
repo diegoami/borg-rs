@@ -154,3 +154,50 @@ impl From<EquipSlot> for i64 {
         i64::from(s.0)
     }
 }
+
+/// A spell book by its place in the class's book list (`class->magic.books`).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct BookIdx(pub i32);
+
+impl BookIdx {
+    /// The index into the class's book list.
+    pub fn ix(self) -> usize {
+        self.0 as usize
+    }
+}
+
+impl core::fmt::Display for BookIdx {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        self.0.fmt(f)
+    }
+}
+
+/// An up staircase by its place in the Borg's list of them
+/// (`track_less`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct StairIdx(pub u16);
+
+impl StairIdx {
+    /// The index into the stair list.
+    pub fn ix(self) -> usize {
+        usize::from(self.0)
+    }
+}
+
+/// A player race by the game's index (`player->race->ridx`), a different
+/// table from the monster races of [`RaceIdx`].
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct PlayerRaceIdx(pub u32);
+
+impl PlayerRaceIdx {
+    /// The index into the game's player races.
+    pub fn ix(self) -> usize {
+        self.0 as usize
+    }
+}
+
+impl core::fmt::Display for PlayerRaceIdx {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        self.0.fmt(f)
+    }
+}

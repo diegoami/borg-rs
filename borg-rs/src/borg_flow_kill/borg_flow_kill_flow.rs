@@ -256,7 +256,7 @@ pub fn borg_flow_kill(st: &mut BorgState, viewable: bool, nearness: i32, rng: &m
 
     // Spread the flow: if we are not flowing toward monsters that we can
     // see, make sure they are at least easily reachable.
-    borg_flow::borg_flow_spread(st, &mut map, nearness, true, !viewable, false, -1, false);
+    borg_flow::borg_flow_spread(st, &mut map, nearness, true, !viewable, false, None, false);
 
     // Attempt to Commit the flow
     if !borg_flow::borg_flow_commit(st, &map, c"kill", i32::from(GOAL_KILL)) {
@@ -408,7 +408,7 @@ pub fn borg_flow_kill_aim(st: &mut BorgState, viewable: bool, rng: &mut dyn crat
                 st.borg.c.y = s_c_y;
 
                 // Spread the flow
-                borg_flow::borg_flow_spread(st, &mut map, 5, true, !viewable, false, -1, false);
+                borg_flow::borg_flow_spread(st, &mut map, 5, true, !viewable, false, None, false);
 
                 // Attempt to Commit the flow
                 if !borg_flow::borg_flow_commit(st, &map, c"targetable position", i32::from(GOAL_KILL)) {
@@ -475,7 +475,7 @@ pub(super) fn dig_to(st: &mut BorgState, y: i32, x: i32, depth: i32, who: &CStr,
     if twice {
         st.borg.status.digging = true;
     }
-    borg_flow::borg_flow_spread(st, &mut map, depth, true, false, true, -1, false);
+    borg_flow::borg_flow_spread(st, &mut map, depth, true, false, true, None, false);
 
     // Attempt to Commit the flow
     if !borg_flow::borg_flow_commit(st, &map, who, GOAL_DIGGING) {
@@ -599,7 +599,7 @@ pub fn borg_flow_kill_corridor(st: &mut BorgState, rng: &mut dyn crate::rng::Dra
         let mut map = borg_flow::borg_flow_clear(st);
         st.borg.status.digging = true;
         borg_flow::borg_flow_enqueue_grid(st, &mut map, kill.pos.y, kill.pos.x);
-        borg_flow::borg_flow_spread(st, &mut map, 10, true, !mapped, false, -1, false);
+        borg_flow::borg_flow_spread(st, &mut map, 10, true, !mapped, false, None, false);
         if !borg_flow::borg_flow_commit(st, &map, c"Monster Path", i32::from(GOAL_KILL)) {
             return false;
         }
@@ -822,7 +822,7 @@ pub(super) fn dig_to_direct(st: &mut BorgState, y: i32, x: i32, depth: i32, who:
     borg_flow::borg_flow_enqueue_grid(st, &mut map, y, x);
 
     // Spread the flow
-    borg_flow::borg_flow_spread(st, &mut map, depth, true, false, true, -1, false);
+    borg_flow::borg_flow_spread(st, &mut map, depth, true, false, true, None, false);
 
     // Attempt to Commit the flow
     if !borg_flow::borg_flow_commit(st, &map, who, GOAL_DIGGING) {

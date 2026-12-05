@@ -165,7 +165,7 @@ pub fn borg_flow_glyph(st: &mut BorgState, rng: &mut dyn crate::rng::Draw) -> bo
     // Reverse flow, not optimized: it starts at the borg's own grid (cost 0)
     // and an optimized spread stops before reaching any other grid
     // (better-borg-c milestone7 patch 0065, formerly local correction #345).
-    let map = borg_flow_misc::borg_flow_reverse(st, 250, false, false, false, -1, false);
+    let map = borg_flow_misc::borg_flow_reverse(st, 250, false, false, false, None, false);
 
     let needs_new_sea = st.glyph.needs_new_sea;
     let cx = i32::from(st.glyph.center_x);
@@ -325,7 +325,7 @@ pub fn borg_flow_glyph(st: &mut BorgState, rng: &mut dyn crate::rng::Draw) -> bo
     borg_flow::borg_flow_enqueue_grid(st, &mut map, b_y, b_x);
 
     /* Spread the flow */
-    borg_flow::borg_flow_spread(st, &mut map, 250, true, false, false, -1, false);
+    borg_flow::borg_flow_spread(st, &mut map, 250, true, false, false, None, false);
 
     /* Attempt to Commit the flow */
     if !borg_flow::borg_flow_commit(st, &map, c"Glyph", GOAL_MISC) {

@@ -675,7 +675,7 @@ fn borg_cmd_swaps(st: &mut BorgState) {
 }
 
 /// `format("Exam spell book %d.  Press any key for next book.", book)`
-fn book_prompt(book: i32) -> Vec<u8> {
+fn book_prompt(book: crate::borg_types::BookIdx) -> Vec<u8> {
     format!("Exam spell book {book}.  Press any key for next book.").into_bytes()
 }
 
@@ -688,13 +688,13 @@ fn borg_cmd_spells(st: &mut BorgState) {
 
     // Dump the spells
     if crate::borg_magic::borg_can_cast(&st.game) {
-        let mut book = -1;
+        let mut book = crate::borg_types::BookIdx(-1);
 
         for i in 0..st.game.class().total_spells {
             let i = i as usize;
             if st.magic.magics[i].level < 99 {
                 if book != st.magic.magics[i].book {
-                    if book != -1 {
+                    if book != crate::borg_types::BookIdx(-1) {
                         get_com_text(st, &book_prompt(st.magic.magics[i].book));
                     }
 

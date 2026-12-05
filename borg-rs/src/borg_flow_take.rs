@@ -480,7 +480,7 @@ fn spread_to_temp(st: &mut BorgState, nearness: i32, optimize: bool, viewable: b
     /* if we are not flowing toward items that we can see, make sure they */
     /* are at least easily reachable.  The second flag is weather or not  */
     /* to avoid unknown squares.  This was for performance. */
-    borg_flow::borg_flow_spread(st, &mut map, nearness, optimize, !viewable, false, -1, sneak);
+    borg_flow::borg_flow_spread(st, &mut map, nearness, optimize, !viewable, false, None, sneak);
     map
 }
 

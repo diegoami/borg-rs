@@ -56,7 +56,7 @@ pub(crate) fn warrior_in_a_room_with(change: impl FnOnce(&mut crate::game_view::
     // Skills in the game's order: disarm (physical, magical), device,
     // save, stealth, search, melee, bows, throwing, digging.
     k.player_races = vec![crate::knowledge::PlayerRace {
-        ridx: 0,
+        ridx: crate::borg_types::PlayerRaceIdx(0),
         r_adj: [0; 5],
         r_skills: [0; 10],
         infra: 0,

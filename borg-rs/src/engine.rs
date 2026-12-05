@@ -1731,7 +1731,7 @@ fn read_player_races() -> Vec<crate::knowledge::PlayerRace> {
     let head = unsafe { crate::headers::player_h::races };
     by_index(head, |r| r.next, |r| {
         (r.ridx, crate::knowledge::PlayerRace {
-            ridx: r.ridx,
+            ridx: crate::borg_types::PlayerRaceIdx(r.ridx),
             r_adj: r.r_adj,
             r_skills: r.r_skills,
             infra: r.infra,

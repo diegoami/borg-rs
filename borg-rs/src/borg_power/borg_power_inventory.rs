@@ -569,10 +569,10 @@ pub(super) fn borg_power_inventory_as(game: &crate::game_view::LiveGame, item_va
         }
 
         // The "hard" books
-        if game.class().book(book).dungeon {
+        if game.class().book(crate::borg_types::BookIdx(book)).dungeon {
             // Scan the spells
             for what in 0..9 {
-                let Some(si) = borg_get_spell_entry(&game, &magic, book, what) else {
+                let Some(si) = borg_get_spell_entry(&game, &magic, crate::borg_types::BookIdx(book), what) else {
                     break;
                 };
                 let spell = &magic.magics[si];
@@ -597,7 +597,7 @@ pub(super) fn borg_power_inventory_as(game: &crate::game_view::LiveGame, item_va
 
             // Scan the spells
             for what in 0..9 {
-                let Some(si) = borg_get_spell_entry(&game, &magic, book, what) else {
+                let Some(si) = borg_get_spell_entry(&game, &magic, crate::borg_types::BookIdx(book), what) else {
                     break;
                 };
 

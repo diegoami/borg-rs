@@ -144,7 +144,7 @@ pub fn borg_flow_cost_stair(st: &mut BorgState, y: i32, x: i32, b_stair: i32) ->
     borg_flow::borg_flow_enqueue_grid(st, &mut map, sy, sx);
 
     /* Spread, but do NOT optimize */
-    borg_flow::borg_flow_spread(st, &mut map, 250, false, false, false, b_stair, false);
+    borg_flow::borg_flow_spread(st, &mut map, 250, false, false, false, Some(crate::borg_types::StairIdx(b_stair as u16)), false);
 
     /* Distance from the grid to the stair */
     let cost = i32::from(map.cost_at(y, x));
@@ -187,7 +187,7 @@ pub fn borg_flow_stair_both(st: &mut BorgState, why: i32, sneak: bool, rng: &mut
     enqueue_stairs(st, &mut map, Which::More);
 
     /* Spread the flow */
-    borg_flow::borg_flow_spread(st, &mut map, 250, false, false, false, -1, sneak);
+    borg_flow::borg_flow_spread(st, &mut map, 250, false, false, false, None, sneak);
 
     commit_and_step(st, &map, c"stairs", why, rng)
 }
@@ -212,11 +212,11 @@ pub fn borg_flow_stair_less(st: &mut BorgState, why: i32, sneak: bool, rng: &mut
 
     if st.borg.tr(BI_CLEVEL) > 35 || st.borg.tr(BI_LIGHT) == 0 {
         /* Spread the flow */
-        borg_flow::borg_flow_spread(st, &mut map, 250, true, false, false, -1, sneak);
+        borg_flow::borg_flow_spread(st, &mut map, 250, true, false, false, None, sneak);
     } else {
         /* Spread the flow, No Optimize, Avoid */
         let avoid = !st.borg.status.desperate;
-        borg_flow::borg_flow_spread(st, &mut map, 250, false, avoid, false, -1, sneak);
+        borg_flow::borg_flow_spread(st, &mut map, 250, false, avoid, false, None, sneak);
     }
 
     commit_and_step(st, &map, c"up-stairs", why, rng)
@@ -274,7 +274,7 @@ pub fn borg_flow_stair_more(st: &mut BorgState, why: i32, sneak: bool, brave: bo
     enqueue_stairs(st, &mut map, Which::More);
 
     /* Spread the flow */
-    borg_flow::borg_flow_spread(st, &mut map, 250, true, false, false, -1, sneak);
+    borg_flow::borg_flow_spread(st, &mut map, 250, true, false, false, None, sneak);
 
     commit_and_step(st, &map, c"down-stairs", why, rng)
 }

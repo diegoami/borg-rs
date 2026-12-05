@@ -92,7 +92,7 @@ pub fn borg_flow_recover(st: &mut BorgState, dist: i32, rng: &mut dyn crate::rng
     enqueue_temp(st, &mut map);
 
     /* Spread the flow */
-    borg_flow_spread(st, &mut map, dist, false, true, false, -1, false);
+    borg_flow_spread(st, &mut map, dist, false, true, false, None, false);
 
     commit_and_step(st, &map, c"Recover Grid", GOAL_RECOVER, rng)
 }
@@ -209,7 +209,7 @@ pub fn borg_flow_vein(st: &mut BorgState, viewable: bool, nearness: i32, rng: &m
     /* if we are not flowing toward items that we can see, make sure they */
     /* are at least easily reachable.  The second flag is weather or not  */
     /* to avoid unkown squares.  This was for performance. */
-    borg_flow_spread(st, &mut map, nearness, true, !viewable, false, -1, false);
+    borg_flow_spread(st, &mut map, nearness, true, !viewable, false, None, false);
 
     commit_and_step(st, &map, c"vein", GOAL_TAKE, rng)
 }
@@ -367,7 +367,7 @@ pub fn borg_flow_spastic(st: &mut BorgState, bored: bool, rng: &mut dyn crate::r
 
     /* Reverse flow, not optimized: it starts at the borg's own grid (cost 0)
      * and an optimized spread stops before reaching any other grid. */
-    let map = borg_flow_reverse(st, 250, cfg!(feature = "vanilla-angband"), false, false, -1, false);
+    let map = borg_flow_reverse(st, 250, cfg!(feature = "vanilla-angband"), false, false, None, false);
 
     let panel_hgt = borg_panel_hgt(&st.game);
     let panel_wid = borg_panel_wid(&st.game);
@@ -503,7 +503,7 @@ pub fn borg_flow_spastic(st: &mut BorgState, bored: bool, rng: &mut dyn crate::r
     borg_flow_enqueue_grid(st, &mut map, b_y, b_x);
 
     /* Spread the flow */
-    borg_flow_spread(st, &mut map, 250, true, false, false, -1, false);
+    borg_flow_spread(st, &mut map, 250, true, false, false, None, false);
 
     commit_and_step(st, &map, c"spastic", GOAL_XTRA, rng)
 }
@@ -543,7 +543,7 @@ pub fn borg_flow_shop_entry(st: &mut BorgState, i: i32, rng: &mut dyn crate::rng
     borg_flow_enqueue_grid(st, &mut map, y, x);
 
     /* Spread the flow */
-    borg_flow_spread(st, &mut map, 250, true, false, false, -1, false);
+    borg_flow_spread(st, &mut map, 250, true, false, false, None, false);
 
     /* Attempt to Commit the flow (as the store's feature name) */
     let name = crate::knowledge::store_feat_name(i as usize);
@@ -610,7 +610,7 @@ pub fn borg_flow_light(st: &mut BorgState, why: i32, rng: &mut dyn crate::rng::D
     }
 
     /* Spread the flow */
-    borg_flow_spread(st, &mut map, 250, true, false, false, -1, false);
+    borg_flow_spread(st, &mut map, 250, true, false, false, None, false);
 
     commit_and_step(st, &map, c"a lighted area", why, rng)
 }
@@ -692,7 +692,7 @@ pub fn borg_flow_vault(st: &mut BorgState, nearness: i32, rng: &mut dyn crate::r
     enqueue_temp(st, &mut map);
 
     /* Spread the flow */
-    borg_flow_spread(st, &mut map, 250, true, false, false, -1, false);
+    borg_flow_spread(st, &mut map, 250, true, false, false, None, false);
 
     commit_and_step(st, &map, c"vault excavation", GOAL_VAULT, rng)
 }

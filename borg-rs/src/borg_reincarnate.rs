@@ -97,7 +97,7 @@ pub fn borg_reincarnate_start(st: &mut BorgState) {
     };
 
     // pick race
-    if race != st.game.race().ridx {
+    if race != st.game.race().ridx.0 {
         borg_execute(&st.cmds, Command::ChooseMenu(MenuEntry(race as i32)));
     }
     borg_execute(&st.cmds, Command::Accept);
