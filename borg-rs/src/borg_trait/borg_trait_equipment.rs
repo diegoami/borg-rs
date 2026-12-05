@@ -309,10 +309,30 @@ pub(super) fn borg_notice_equipment(st: &BorgState, kit: &mut Kit) {
         }
 
         /* if hasting */
-        if st.game.timed(TMD_FAST) != 0 || st.game.timed(TMD_SPRINT) != 0 {
-            t[BI_SPEED] += 10;
-        } else if st.game.timed(TMD_TERROR) != 0 {
-            t[BI_SPEED] += 5;
+        if cfg!(feature = "vanilla-angband") {
+            if st.game.timed(TMD_FAST) != 0 || st.game.timed(TMD_SPRINT) != 0 {
+                t[BI_SPEED] += 10;
+            } else if st.game.timed(TMD_TERROR) != 0 {
+                t[BI_SPEED] += 5;
+            }
+        } else {
+            /* the speed each timed effect gives, read from the Borg's own
+             * flags (official 2512255, patched-borg-c 0154): the game gives
+             * +10 for haste, sprint and terror, -10 for slow, -5 for stone
+             * skin */
+            let temp = kit.borg.temp;
+            if temp.fast || temp.sprint {
+                t[BI_SPEED] += 10;
+            }
+            if temp.terror {
+                t[BI_SPEED] += 10;
+            }
+            if temp.slow {
+                t[BI_SPEED] -= 10;
+            }
+            if temp.stone_skin {
+                t[BI_SPEED] -= 5;
+            }
         }
     }
 

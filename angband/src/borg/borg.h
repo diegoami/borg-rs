@@ -202,6 +202,10 @@ struct borg_struct {
 
         bool prot_from_evil;
         bool fast;
+        bool sprint;
+        bool terror;
+        bool stone_skin;
+        bool slow;
         bool bless;
         bool hero;
         bool berserk;
@@ -211,6 +215,11 @@ struct borg_struct {
         bool venom;
         bool shield;
     } temp;
+
+    struct {
+        bool fast;
+    } fake;
+
 
     /*
      * Status variables

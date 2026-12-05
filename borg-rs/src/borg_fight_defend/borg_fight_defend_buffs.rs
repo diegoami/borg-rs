@@ -136,7 +136,7 @@ pub(super) fn borg_defend_aux_speed_score(st: &BorgState, p1: i32) -> Option<(i3
     let mut speed_rod = false;
 
     /* already fast */
-    if st.borg.temp.fast {
+    if st.borg.temp.fast || (!cfg!(feature = "vanilla-angband") && st.borg.temp.sprint) {
         return None;
     }
 
@@ -189,7 +189,11 @@ pub(super) fn borg_defend_aux_speed_score(st: &BorgState, p1: i32) -> Option<(i3
 
     /* pretend we are protected and look again */
     let mut p2 = danger_here_assuming(st, true, |borg, _traits| {
-        borg.temp.fast = true;
+        if cfg!(feature = "vanilla-angband") {
+            borg.temp.fast = true;
+        } else {
+            borg.fake.fast = true;
+        }
     });
 
     /* if scaryguy around cast it. */

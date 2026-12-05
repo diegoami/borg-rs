@@ -420,6 +420,9 @@ pub(super) fn borg_parse_aux(st: &mut BorgState, msg: &[u8], len: i32) {
     if set_temp(st, msg, TEMP_EFFECTS) {
         return;
     }
+    if !cfg!(feature = "vanilla-angband") && set_temp(st, msg, TEMP_SPEED_EFFECTS) {
+        return;
+    }
 
     // Sense Invisible
     if prefix(msg, b"Your eyes feel very sensitive!") {
@@ -668,8 +671,13 @@ pub(super) fn parse_monster_message(st: &mut BorgState, msg: &[u8], len: i32) ->
     let who_after = |tmp: usize| who_text(size_of_int(1 + len - (tmp as i32 + 1)), &msg[tmp..]);
 
     // "It screams in pain." (etc)
+    // A monster's pain message names the monster, never the player, so a
+    // "You ..." message ("You feel yourself slow down.") is not one: left
+    // to this test it never reaches the timed effects (patched-borg-c
+    // 0154, neo-angband-tracker#647).
     let pain = st.messages.suffix_pain.as_ref().expect("pain messages not initialised");
-    if let Some(p) = pain.iter().find(|p| suffix(msg, p)) {
+    let not_you = cfg!(feature = "vanilla-angband") || !prefix(msg, b"You ");
+    if let Some(p) = pain.iter().filter(|_| not_you).find(|p| suffix(msg, p)) {
         let who = who_before(p.len());
         borg_react(st, msg, &tagged(b"PAIN:", &who));
         return true;

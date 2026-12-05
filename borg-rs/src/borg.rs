@@ -52,6 +52,7 @@ pub struct Borg {
     pub in_shop: bool,
     pub ready_morgoth: i32,
     pub temp: BorgTemp,
+    pub fake: BorgFake,
     pub status: BorgStatus,
     pub time: BorgTimes,
     pub need_see_invis: BorgTime,
@@ -111,6 +112,12 @@ pub struct BorgTemp {
     pub res_pois: bool,
     pub prot_from_evil: bool,
     pub fast: bool,
+    /// Sprinting, terror, stone skin and slow: tracked so the speed trait
+    /// can be read from the Borg's own flags (patched-borg-c 0154).
+    pub sprint: bool,
+    pub terror: bool,
+    pub stone_skin: bool,
+    pub slow: bool,
     pub bless: bool,
     pub hero: bool,
     pub berserk: bool,
@@ -119,6 +126,12 @@ pub struct BorgTemp {
     pub smite_evil: bool,
     pub venom: bool,
     pub shield: bool,
+}
+
+/// What the Borg only pretends while it weighs a danger (`borg.fake`).
+#[derive(Copy, Clone, Default)]
+pub struct BorgFake {
+    pub fast: bool,
 }
 
 #[derive(Copy, Clone, Default)]

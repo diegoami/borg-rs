@@ -541,6 +541,24 @@ const TEMP_EFFECTS: &[TempEffect] = &[
     (b"You no longer feel berserk.", |t| &mut t.berserk, false),
 ];
 
+/// The speed effects the haste carry adds (patched-borg-c 0154, official
+/// Angband `2512255`), tested right after the haste pair in C. The stock
+/// build does not track them.
+const TEMP_SPEED_EFFECTS: &[TempEffect] = &[
+    // sprint
+    (b"You start sprinting.", |t| &mut t.sprint, true),
+    (b"You suddenly stop sprinting.", |t| &mut t.sprint, false),
+    // terror
+    (b"You feel the need to run away and fast!", |t| &mut t.terror, true),
+    (b"The urge to run dissipates.", |t| &mut t.terror, false),
+    // stone skin
+    (b"Your skin turns to stone.", |t| &mut t.stone_skin, true),
+    (b"A fleshy shade returns to your skin.", |t| &mut t.stone_skin, false),
+    // slow
+    (b"You feel yourself moving slower!", |t| &mut t.slow, true),
+    (b"You feel yourself speed up.", |t| &mut t.slow, false),
+];
+
 /// Temporary resistances and the shield, in C order.
 const TEMP_RESISTS: &[TempEffect] = &[
     // resist acid
@@ -588,6 +606,8 @@ pub fn borg_free_messages(st: &mut BorgState) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::borg_headers::borg_trait_h::BI_SPEED;
+    use crate::borg_messages_react::MsgState;
 
     /// `MON_MSG_REPOSITORY` is list-mon-message.h.
     #[test]
@@ -663,6 +683,105 @@ mod tests {
         assert_eq!(f(b"{name} {verb} {x} {y}."), rm(b"", Some(b""), None));
         // unclosed variable
         assert_eq!(f(b"{name} hits {oops"), rm(b"hits ", None, None));
+    }
+
+    /// The pain messages the game's repository gives every monster (the
+    /// part of `borg_init_pain_messages` that needs no engine tables).
+    fn standard_pain(st: &mut BorgState) {
+        let mut list = Vec::new();
+        for &(std_pain, kind) in MON_MSG_REPOSITORY.iter() {
+            if kind != MSG_KILL {
+                borg_messages_init::borg_insert_pain(&mut list, std_pain);
+            }
+        }
+        st.messages.suffix_pain = Some(list);
+        // The pattern tables (spells, hits) are empty here: each ends at once
+        st.messages.hit_by = Some(vec![ReadMessage::default()]);
+        st.messages.spell_invis = Some(vec![ReadMessage::default()]);
+        st.messages.spell = Some(vec![ReadMessage::default()]);
+        st.msgs = MsgState { siz: 4096, max: 256, buf: vec![0; 4096], pos: vec![0; 256], use_: vec![0; 257], ..MsgState::default() };
+    }
+
+    /// A message arrives and the next `borg_parse` call parses it.
+    fn hear(st: &mut BorgState, msg: &[u8]) {
+        crate::borg_messages::borg_parse(st, Some(msg));
+        crate::borg_messages::borg_parse(st, None);
+    }
+
+    /// Patched carry 0154 (official Angband `2512255`, Adam Goodman, and the
+    /// "You " guard on the monster pain messages, neo-angband-tracker#647):
+    /// the speed trait follows the temporary effect the Borg has been told
+    /// of, and the effect's end message clears it. The decision observed is
+    /// the speed trait the Borg reads, through the real message parser and
+    /// `borg_notice`. The game's speeds (player-calcs.c): haste, sprint and
+    /// terror +10, slow -10, stone skin -5.
+    #[test]
+    fn speed_trait_follows_the_temporary_effect() {
+        use crate::headers::list_player_timed_h::{TMD_FAST, TMD_SLOW, TMD_SPRINT, TMD_STONESKIN, TMD_TERROR};
+        // (effect, the message that ends it)
+        let cases: [(Option<usize>, &[u8]); 6] = [
+            (None, b"You feel yourself slow down."),
+            (Some(TMD_FAST as usize), b"You feel yourself slow down."),
+            (Some(TMD_SPRINT as usize), b"You suddenly stop sprinting."),
+            (Some(TMD_TERROR as usize), b"The urge to run dissipates."),
+            (Some(TMD_SLOW as usize), b"You feel yourself speed up."),
+            (Some(TMD_STONESKIN as usize), b"A fleshy shade returns to your skin."),
+        ];
+        // Each case's (speed while the effect lasts, speed after its end
+        // message, a haste/slow flag left set), in the order above.
+        let mut seen = Vec::new();
+        for (effect, end) in cases {
+            let mut st = crate::test_state::warrior_in_a_room_with(|v| {
+                if let Some(t) = effect {
+                    v.timed[t] = 10;
+                }
+            });
+            standard_pain(&mut st);
+            crate::borg_trait::borg_notice(&mut st, true);
+            let during = st.borg.tr(BI_SPEED);
+
+            // The effect ends: the game clears it (a Borg whose game has no
+            // effect, holding what the Borg was told) and says so
+            let told = st.borg.temp;
+            let mut st = crate::test_state::warrior_in_a_room();
+            standard_pain(&mut st);
+            st.borg.temp = told;
+            hear(&mut st, end);
+            crate::borg_trait::borg_notice(&mut st, true);
+            let t = st.borg.temp;
+            let stale = t.fast || t.sprint || t.terror || t.slow || t.stone_skin;
+            seen.push((during, st.borg.tr(BI_SPEED), stale));
+        }
+        // The carried Borg: the game's speed, 110 after, nothing stale.
+        // The stock Borg reads the game's timed values, so haste and sprint
+        // are right while they last and terror is half (115) and slow and
+        // stone skin nothing; after the end the speed is right (the game's
+        // value is gone) but the flag of a haste, sprint or terror stays set:
+        // haste's own end message is taken for a monster's pain and the
+        // other two have no end message handler.
+        let want = if cfg!(feature = "vanilla-angband") {
+            vec![(110, 110, false), (120, 110, true), (120, 110, true), (115, 110, true), (110, 110, false), (110, 110, false)]
+        } else {
+            vec![(110, 110, false), (120, 110, false), (120, 110, false), (120, 110, false), (100, 110, false), (105, 110, false)]
+        };
+        assert_eq!(seen, want);
+    }
+
+    /// "You feel yourself slow down." is the player's, not a monster's pain:
+    /// the carried parser does not queue it as one, the stock parser does.
+    #[test]
+    fn a_you_message_is_not_a_monsters_pain() {
+        let mut st = crate::test_state::warrior_in_a_room();
+        standard_pain(&mut st);
+        for msg in [&b"You feel yourself slow down."[..], b"You feel yourself speed up."] {
+            standard_pain(&mut st);
+            hear(&mut st, msg);
+            assert_eq!(st.msgs.num != 0, cfg!(feature = "vanilla-angband"), "{}", String::from_utf8_lossy(msg));
+        }
+        // Control, unchanged: a monster's pain still is one
+        standard_pain(&mut st);
+        hear(&mut st, b"The cave bear grunts in pain.");
+        assert_eq!(st.msgs.num, 1);
     }
 
     #[test]
