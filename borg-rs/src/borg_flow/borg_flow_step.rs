@@ -350,7 +350,7 @@ pub(super) fn borg_play_step(st: &mut BorgState, at2: loc, rng: &mut dyn crate::
         let r_idx = kill.r_idx;
 
         /* dead monsters or "player ghosts" */
-        if r_idx == crate::borg_types::RaceIdx(0) || r_idx >= crate::borg_types::RaceIdx((i32::from(crate::knowledge::z_info().r_max) - 1) as u16) {
+        if r_idx == crate::borg_types::RaceIdx(0) || i32::from(r_idx.0) >= i32::from(crate::knowledge::z_info().r_max) - 1 {
             return false;
         }
 
