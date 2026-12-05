@@ -478,6 +478,14 @@ fn generate_keypress(st: &mut BorgState, flush_first: bool) -> keypress {
     crate::borg_messages::borg_parse(st, None);
     st.borg.dont_react = false;
 
+    if crate::track_r::PATCHED_V17 && st.update.failure && engine::cmd_get_nrepeats() > 0 {
+        st.update.failure = false;
+        key.code = ESCAPE;
+        // Clear the cancellation message after the engine stops repeating.
+        crate::borg_io::borg_keypress(st, u32::from(b' '));
+        return key;
+    }
+
     let borg_ch = borg_inkey(st, true);
     if borg_ch != 0 {
         key.code = borg_ch;

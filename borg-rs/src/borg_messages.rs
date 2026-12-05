@@ -422,7 +422,9 @@ pub fn borg_get_messages(st: &mut BorgState, key: &mut keypress, cursor: loc) ->
     // Catch normal messages
     // If there is text on the first line...
     // And the game wants a command
-    if borg_prompt && engine::inkey_flag() {
+    if borg_prompt
+        && (engine::inkey_flag() || (crate::track_r::PATCHED_V17 && engine::cmd_get_nrepeats() != 0))
+    {
         if st.cfg(BORG_VERBOSE) != 0 {
             borg_note(st, "# parse normal message");
         }
@@ -443,9 +445,12 @@ pub fn borg_get_messages(st: &mut BorgState, key: &mut keypress, cursor: loc) ->
             borg_parse(st, Some(&text));
         }
 
-        // Clear the message
-        key.code = u32::from(b' ');
-        return true;
+        // During repeat, parse the message so a failure can cancel the
+        // command before sending an acknowledgement key.
+        if !crate::track_r::PATCHED_V17 || engine::inkey_flag() {
+            key.code = u32::from(b' ');
+            return true;
+        }
     }
 
     false
@@ -696,6 +701,11 @@ fn borg_parse_aux(st: &mut BorgState, msg: &[u8], len: i32) {
         return;
     }
 
+    if crate::track_r::PATCHED_V17 && prefix(msg, b"Cancelled") {
+        st.update.failure = false;
+        return;
+    }
+
     if prefix(msg, b"The cave ") {
         borg_react(st, msg, b"QUAKE:Somebody");
         st.glyph.needs_new_sea = true;
@@ -712,24 +722,39 @@ fn borg_parse_aux(st: &mut BorgState, msg: &[u8], len: i32) {
     if prefix(msg, b"You feel your memories fade.") {
         // Set the borg flag
         st.borg.trait_[BI_ISFORGET as usize] = 1;
+        if crate::track_r::PATCHED_V17 {
+            return;
+        }
     }
     if streq(msg, b"Your memories come flooding back.") {
         st.borg.trait_[BI_ISFORGET as usize] = 0;
+        if crate::track_r::PATCHED_V17 {
+            return;
+        }
     }
 
     if streq(msg, b"You have been knocked out.") {
         borg_note(st, "Ignoring Messages While KO'd");
         st.borg.dont_react = true;
+        if crate::track_r::PATCHED_V17 {
+            return;
+        }
     }
     if streq(msg, b"You are paralyzed") {
         borg_note(st, "Ignoring Messages While Paralyzed");
         st.borg.dont_react = true;
+        if crate::track_r::PATCHED_V17 {
+            return;
+        }
     }
 
     // Hallucination -- Open
     if streq(msg, b"You feel drugged!") {
         borg_note(st, "# Hallucinating.  Special control of wanks.");
         st.borg.trait_[BI_ISIMAGE as usize] = 1;
+        if crate::track_r::PATCHED_V17 {
+            return;
+        }
     }
 
     if streq(msg, b"The draining fails.") {

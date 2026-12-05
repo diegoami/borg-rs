@@ -20,7 +20,7 @@ The patched-C release feeds the borg-rs Rust carry and then Track R. The officia
 | --- | --- |
 | 0146–0150 | Verify backup ring prompts, tracked health, zero-HP scoring, replacement slots and lighting against the patched carry. |
 | 0151 | `borg_caution.rs` observes poison and cuts before the rest-safety probe. `track_r/caution_lifecycle.rs` rejects rest if afflicted and enables the fallback heal only while fleeing with pending recall. The adapter retains the heal execution, rest note, queued `R500 Enter`, and shop-state write. Targeted unit cases cover both afflictions and the eligibility controls. |
-| 0152 | Map known-device repeat counts, bare unknown attacks, failure and cancellation handling. |
+| 0152 | `track_r/execution.rs` adds `0 1 Enter` before known-device command keys and keeps the two unknown attack commands bare. The `borg.rs` input adapter owns repeat cancellation. `borg_messages.rs` parses while the engine repeats, handles the cancellation and ends parsing after amnesia, knockout, paralysis and hallucination messages as in the donor. |
 | 0153 | Map weak and strong brands to observations, scoring, swaps and configuration. Verify racial acid resistance separately. |
 | 0154 | Map timed speed changes, the player-message guard, fake haste and initial item observation. |
 

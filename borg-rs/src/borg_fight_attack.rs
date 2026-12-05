@@ -77,6 +77,7 @@ use crate::track_r::{projectile_control_check as check_control, projectile_contr
 use crate::track_r::projectile_path::{Collateral, Miss, Unmapped};
 use crate::track_r::{projectile_miss, projectile_stopped_score, projectile_unmapped};
 use crate::track_r::{device_attack_check, device_attack_score};
+use crate::track_r::execution::DeviceCommand;
 use crate::track_r::special_melee::{Blows, Check as SpecialMelee};
 use crate::track_r::{special_melee_check as check_special_melee, special_melee_blows};
 use crate::track_r::spell_attack::{AreaSpellCost, Caster, Check as SpellCheck, Primary, Profile};
@@ -2824,7 +2825,8 @@ fn borg_attack_aux_bolt_unknown(st: &mut BorgState, dam: i32, typ: i32, rod: boo
     borg_note_bytes(st, &m);
 
     /* Perform the action */
-    borg_keypress(st, key(if rod { b'z' } else { b'a' }));
+    let command = if rod { DeviceCommand::ZapUnknown } else { DeviceCommand::AimUnknown };
+    command.enqueue(st);
     borg_keypress(st, keycode_t::from(engine::all_letters_nohjkl(b_i)));
 
     /* Use target */
