@@ -30,7 +30,7 @@ use crate::borg_cave_light::BORG_LIGHT;
 use crate::borg_cave_view::BORG_VIEW;
 use crate::borg_danger::{borg_danger, borg_danger_one_kill};
 use crate::borg_fight_attack::{
-    borg_attack_aux_launch, borg_attack_aux_launch_score, borg_attack_aux_spell_bolt,
+    borg_attack_aux_launch_score,
     borg_attack_aux_spell_bolt_score, FightScratch,
 };
 use crate::borg_io::borg_note_bytes;
