@@ -525,7 +525,7 @@
     "action_records": 0,
     "engine_in_borg": 0,
     "engine_rng": 0,
-    "fn_mut_state": 473,
+    "fn_mut_state": 472,
     "fn_ref_state": 221,
     "goal_writes": 0,
     "grid_pairs": 0,

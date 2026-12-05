@@ -640,9 +640,9 @@ impl Kit {
 /// code whose item changes are interleaved (the store trials): `items` is
 /// the inventory as the donor's live one was during the trials (the
 /// donor's code writes it instead of the live inventory), `last` the
-/// loadout of the last notice (what the donor's live records held). The
-/// live inventory goes back at the end, with the marks the donor's restores
-/// left on it (borg-rs#264, kept for the store trials: borg-rs#462).
+/// loadout of the last notice (what the donor's live records held). Each
+/// trial puts the inventory back as it was before it (borg-rs#462), so at
+/// the end the live inventory takes only the restoring notice's writes.
 pub(crate) struct Trials {
     pub items: Vec<crate::borg_item::BorgItem>,
     pub last: Option<Kit>,

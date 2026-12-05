@@ -121,6 +121,10 @@ pub(super) fn borg_think_shop_buy_useful_in(st: &mut BorgState, tr: &mut crate::
             /* Save the number to trade */
             let qty = min_quantity_as(&st.store, &tr.view(st), k, n);
 
+            /* What the trial changes goes back to this (#462) */
+            let saved = tr.items.clone();
+            let saved_ware = *ware(&st.store, k, n);
+
             /* Remove one item from shop (sometimes) */
             sub_iqty(&mut ware_mut(st, k, n).iqty, qty);
 
@@ -188,10 +192,10 @@ pub(super) fn borg_think_shop_buy_useful_in(st: &mut BorgState, tr: &mut crate::
                 p = tr.power(st);
 
                 /* Restore old item */
-                tr_from_safe(&st.items, tr, slot, slot);
+                tr_restore(tr, &saved);
 
                 /* restore the hole */
-                tr_item(tr, hole).iqty = 0;
+                tr_restore(tr, &saved);
             }
             /* Consider new inventory */
             else {
@@ -212,10 +216,10 @@ pub(super) fn borg_think_shop_buy_useful_in(st: &mut BorgState, tr: &mut crate::
             }
 
             /* Restore hole */
-            tr_item(tr, hole).iqty = 0;
+            tr_restore(tr, &saved);
 
             /* Restore shop item */
-            restore_ware(st, k, n);
+            *ware_mut(st, k, n) = saved_ware;
 
             /* Obtain the "cost" of the item */
             let c = ware(&st.store, k, n).cost.wrapping_mul(qty);
@@ -325,6 +329,10 @@ pub(super) fn borg_think_home_buy_useful_in(st: &mut BorgState, tr: &mut crate::
         /* Save the number */
         let qty = min_quantity_as(&st.store, &tr.view(st), home, n);
 
+        /* What the trial changes goes back to this (#462) */
+        let saved = tr.items.clone();
+        let saved_ware = *ware(&st.store, home, n);
+
         /* Remove one item from shop (sometimes) */
         sub_iqty(&mut ware_mut(st, home, n).iqty, qty);
 
@@ -344,7 +352,7 @@ pub(super) fn borg_think_home_buy_useful_in(st: &mut BorgState, tr: &mut crate::
             /* Require two empty slots */
             if hole == -1 || (hole + 1) >= pack_slots_as( &tr.view(st)) {
                 /* Restore shop item */
-                restore_ware(st, home, n);
+                *ware_mut(st, home, n) = saved_ware;
                 continue;
             }
 
@@ -373,7 +381,7 @@ pub(super) fn borg_think_home_buy_useful_in(st: &mut BorgState, tr: &mut crate::
                     p_left = tr.power(st);
 
                     /* Restore old item */
-                    tr_from_safe(&st.items, tr, slot, slot);
+                    tr_restore(tr, &saved);
                 }
 
                 /* Second Check Right Hand */
@@ -398,14 +406,14 @@ pub(super) fn borg_think_home_buy_useful_in(st: &mut BorgState, tr: &mut crate::
                     p_right = tr.power(st);
 
                     /* Restore old item */
-                    tr_from_safe(&st.items, tr, inven_right(), inven_right());
+                    tr_restore(tr, &saved);
                 }
 
                 /* Is this ring better than one of mine? */
                 p = if p_right < p_left { p_left } else { p_right };
 
                 /* Restore hole */
-                tr_from_safe(&st.items, tr, hole, hole);
+                tr_restore(tr, &saved);
             } else {
                 /* non rings */
 
@@ -428,7 +436,7 @@ pub(super) fn borg_think_home_buy_useful_in(st: &mut BorgState, tr: &mut crate::
                 p = tr.power(st);
 
                 /* Restore old item */
-                tr_from_safe(&st.items, tr, slot, slot);
+                tr_restore(tr, &saved);
             }
         }
 
@@ -438,7 +446,7 @@ pub(super) fn borg_think_home_buy_useful_in(st: &mut BorgState, tr: &mut crate::
             /* Restore hole if we are trying an item in inventory that didn't
              * work equipped */
             if slot.is_some() {
-                tr_item(tr, hole).iqty = 0;
+                tr_restore(tr, &saved);
             }
 
             if stack != -1 {
@@ -448,7 +456,7 @@ pub(super) fn borg_think_home_buy_useful_in(st: &mut BorgState, tr: &mut crate::
             /* Require two empty slots */
             if stack == -1 && (hole == -1 || (hole + 1) >= pack_slots_as( &tr.view(st))) {
                 /* Restore shop item */
-                restore_ware(st, home, n);
+                *ware_mut(st, home, n) = saved_ware;
                 continue;
             }
 
@@ -487,10 +495,10 @@ pub(super) fn borg_think_home_buy_useful_in(st: &mut BorgState, tr: &mut crate::
         }
 
         /* Restore hole */
-        tr_from_safe(&st.items, tr, hole, hole);
+        tr_restore(tr, &saved);
 
         /* Restore shop item */
-        restore_ware(st, home, n);
+        *ware_mut(st, home, n) = saved_ware;
 
         /* Ignore "silly" purchases */
         if p <= b_p {

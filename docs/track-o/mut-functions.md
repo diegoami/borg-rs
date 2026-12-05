@@ -9,7 +9,7 @@ A row's reasons are what its body shows; a function in a check
 or command table takes the state mutably because the table's
 signature does.
 
-614 functions (the ratchet's raw `fn_mut_state`: test modules and test-only files are left out). ^Z commands: 40, decision (decides and acts in one step): 418, engine boundary: 21, executor and key queue: 16, set-up: 57, update: 62.
+613 functions (the ratchet's raw `fn_mut_state`: test modules and test-only files are left out). ^Z commands: 40, decision (decides and acts in one step): 417, engine boundary: 21, executor and key queue: 16, set-up: 57, update: 62.
 
 ## ^Z commands
 
@@ -299,21 +299,20 @@ signature does.
 | borg_store_buy/borg_store_buy_swaps.rs | `borg_think_home_buy_swap_armour` |  |  | `home_buy_swap` |
 | borg_store_buy/borg_store_buy_swaps.rs | `borg_think_home_buy_swap_weapon` |  |  | `home_buy_swap` |
 | borg_store_buy/borg_store_buy_useful.rs | `borg_think_home_buy_useful` |  |  | `Trials::finish`, `borg_think_home_buy_useful_in` |
-| borg_store_buy/borg_store_buy_useful.rs | `borg_think_home_buy_useful_in` | `st.borg.goal` |  | `Kit::notice`, `Kit::power`, `Trials::end`, `Trials::notice`, `Trials::power`, `restore_ware`, `ware_mut` |
+| borg_store_buy/borg_store_buy_useful.rs | `borg_think_home_buy_useful_in` | `st.borg.goal` |  | `Kit::notice`, `Kit::power`, `Trials::end`, `Trials::notice`, `Trials::power`, `ware_mut` |
 | borg_store_buy.rs | `borg_think_home_grab_useless` |  |  | `Trials::finish`, `borg_think_home_grab_useless_in` |
-| borg_store_buy.rs | `borg_think_home_grab_useless_in` | `st.borg.goal` |  | `restore_ware`, `ware_mut` |
+| borg_store_buy.rs | `borg_think_home_grab_useless_in` | `st.borg.goal` |  | `ware_mut` |
 | borg_store_buy.rs | `borg_think_shop_buy` |  |  | `buy_selected` |
 | borg_store_buy/borg_store_buy_useful.rs | `borg_think_shop_buy_useful` |  |  | `Trials::finish`, `borg_buy_identify`, `borg_buy_reserve410`, `borg_think_shop_buy_useful_in` |
-| borg_store_buy/borg_store_buy_useful.rs | `borg_think_shop_buy_useful_in` | `st.borg.goal` |  | `Kit::notice`, `Kit::power`, `Trials::end`, `Trials::notice`, `Trials::power`, `borg_good_buy_in`, `restore_ware`, `ware_mut` |
+| borg_store_buy/borg_store_buy_useful.rs | `borg_think_shop_buy_useful_in` | `st.borg.goal` |  | `Kit::notice`, `Kit::power`, `Trials::end`, `Trials::notice`, `Trials::power`, `borg_good_buy_in`, `ware_mut` |
 | borg_store_buy.rs | `borg_think_shop_grab_interesting` |  |  | `Trials::finish`, `borg_think_shop_grab_interesting_in` |
 | borg_store_buy.rs | `borg_think_shop_grab_interesting_in` | `st.borg.goal` |  | `borg_good_buy_in`, `borg_think_home_sell_useful_in` |
 | borg_store_buy.rs | `buy_selected` | `st.borg.in_shop` |  | `confirm_purchase`, `purchase_done`, `remember_purchase`, `reset_money_scum` |
 | borg_store_buy.rs | `confirm_purchase` |  |  | `remember_purchase`, `reset_money_scum` |
 | borg_store_buy/borg_store_buy_swaps.rs | `home_buy_swap` |  |  | `Trials::finish`, `home_buy_swap_in` |
-| borg_store_buy/borg_store_buy_swaps.rs | `home_buy_swap_in` | `st.borg.goal`, `st.trait_swap.armour_swap_value`, `st.trait_swap.weapon_swap_value` |  | `Kit::notice`, `Trials::end`, `Trials::notice`, `restore_ware`, `set_swaps`, `ware_mut` |
+| borg_store_buy/borg_store_buy_swaps.rs | `home_buy_swap_in` | `st.borg.goal`, `st.trait_swap.armour_swap_value`, `st.trait_swap.weapon_swap_value` |  | `Kit::notice`, `Trials::end`, `Trials::notice`, `set_swaps`, `ware_mut` |
 | borg_store_buy.rs | `purchase_done` | `st.borg.antibounce_count`, `st.borg.goal` |  |  |
 | borg_store_buy.rs | `remember_purchase` | `st.buy` |  |  |
-| borg_store_buy.rs | `restore_ware` | `st.store.shops` |  |  |
 | borg_store_buy/borg_store_buy_swaps.rs | `set_swaps` | `st.trait_swap` |  |  |
 | borg_store_buy.rs | `take_selected_for_sale` |  |  | `buy_selected` |
 | borg_store_buy.rs | `ware_mut` | `st.store.shops` |  |  |
@@ -322,7 +321,7 @@ signature does.
 | borg_store_sell.rs | `borg_think_home_sell_bad_in` |  |  | `Kit::notice`, `Kit::power`, `Trials::notice`, `Trials::power` |
 | borg_store_sell.rs | `borg_think_home_sell_best_in` | `st.store.shops`, `st.store_sell.best_item`, `st.store_sell.test_item` |  | `borg_think_home_sell_bad_in`, `home_ware` |
 | borg_store_sell.rs | `borg_think_home_sell_useful` |  |  | `Trials::finish`, `borg_think_home_sell_useful_in` |
-| borg_store_sell.rs | `borg_think_home_sell_useful_in` | `st.borg.goal`, `st.store.shops`, `st.store_sell.best_item`, `st.store_sell.test_item` |  | `Trials::end`, `borg_think_home_sell_best_in`, `home_ware` |
+| borg_store_sell.rs | `borg_think_home_sell_useful_in` | `st.borg.goal`, `st.store_sell.best_item`, `st.store_sell.test_item` |  | `Trials::end`, `borg_think_home_sell_best_in`, `home_ware` |
 | borg_store_sell.rs | `borg_think_shop_sell` |  |  | `sell_selected` |
 | borg_store_sell.rs | `borg_think_shop_sell_useless` |  |  | `Trials::finish`, `borg_think_shop_sell_useless_in` |
 | borg_store_sell.rs | `borg_think_shop_sell_useless_in` | `st.borg.goal`, `st.store.shops` |  | `Kit::notice`, `Kit::power`, `Trials::end`, `Trials::notice`, `Trials::power` |
