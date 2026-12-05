@@ -2,6 +2,8 @@
 //!
 //! Moved from `borg_fight_attack.rs` (Track O2, O14), no body changed.
 
+use crate::headers::z_type_h::loc;
+use crate::borg_danger::Means;
 use super::*;
 
 /// trying the Whirlwind Attack spell (`borg_attack_aux_whirlwind_attack`)
@@ -26,7 +28,7 @@ pub(super) fn borg_attack_aux_whirlwind_attack_score(st: &BorgState, _sc: &mut F
     let mut total_d = 0;
 
     /* Can I do it */
-    if !borg_spell_okay_fail(st, WHIRLWIND_ATTACK, if st.borg.near.unique != 0 { 40 } else { 25 }) {
+    if !borg_spell_okay_fail(&Means::of(st), WHIRLWIND_ATTACK, if st.borg.near.unique != 0 { 40 } else { 25 }) {
         return None;
     }
 
@@ -39,12 +41,12 @@ pub(super) fn borg_attack_aux_whirlwind_attack_score(st: &BorgState, _sc: &mut F
         i += 1;
 
         /* Require "adjacent" */
-        if dist_to(&st.borg, x, y) > 1 {
+        if dist_to(&st.borg, loc { x: x, y: y }) > 1 {
             continue;
         }
 
         /* Acquire grid */
-        let k = i32::from(grid(&st.cave, x, y).kill);
+        let k = i32::from(grid(&st.cave, loc { x: x, y: y }).kill);
 
         /* Calculate "average" damage */
         let d = borg_thrust_damage_one(&st.borg, &st.items, &st.kills, k);
@@ -57,7 +59,7 @@ pub(super) fn borg_attack_aux_whirlwind_attack_score(st: &BorgState, _sc: &mut F
         /* get to do "blows" attacks */
         let d = d * blows;
 
-        let Some(d) = melee_score(st, k, x, y, d) else {
+        let Some(d) = melee_score(st, k, loc { x: x, y: y }, d) else {
             continue;
         };
 
@@ -87,11 +89,11 @@ pub(super) fn borg_attack_aux_leap_into_battle(st: &mut BorgState) -> i32 {
     st.borg.goal.aim_y(ty);
 
     let g = st.borg.goal.g;
-    let kill = st.kills.kills[usize::from(grid(&st.cave, g.x, g.y).kill)];
+    let kill = st.kills.kills[usize::from(grid(&st.cave, g).kill)];
 
     /* Note */
     let mut m = b"# Leaping at ".to_vec();
-    m.extend_from_slice(borg_race_name(i32::from(kill.r_idx)).to_bytes());
+    m.extend_from_slice(borg_race_name(kill.r_idx).to_bytes());
     m.extend_from_slice(
         format!(
             " at ({},{} dist {}) who has {} Hit Points.",
@@ -129,7 +131,7 @@ pub(super) fn borg_attack_aux_leap_into_battle_score(st: &BorgState, sc: &mut Fi
     let mut b_d: i32 = -1;
 
     /* Can I do it */
-    if !borg_spell_okay_fail(st, LEAP_INTO_BATTLE, if st.borg.near.unique != 0 { 40 } else { 25 }) {
+    if !borg_spell_okay_fail(&Means::of(st), LEAP_INTO_BATTLE, if st.borg.near.unique != 0 { 40 } else { 25 }) {
         return None;
     }
 
@@ -149,13 +151,13 @@ pub(super) fn borg_attack_aux_leap_into_battle_score(st: &BorgState, sc: &mut Fi
         i += 1;
 
         /* Require up to distance 4 */
-        let m_dist = dist_to(&st.borg, x, y);
+        let m_dist = dist_to(&st.borg, loc { x: x, y: y });
         if m_dist > 4 {
             continue;
         }
 
         /* Acquire grid */
-        let k = i32::from(grid(&st.cave, x, y).kill);
+        let k = i32::from(grid(&st.cave, loc { x: x, y: y }).kill);
 
         if k == 0 {
             continue;
@@ -177,7 +179,7 @@ pub(super) fn borg_attack_aux_leap_into_battle_score(st: &BorgState, sc: &mut Fi
             continue;
         }
 
-        let Some(d) = melee_score(st, k, x, y, d) else {
+        let Some(d) = melee_score(st, k, loc { x: x, y: y }, d) else {
             continue;
         };
 
@@ -220,12 +222,12 @@ pub(super) fn borg_attack_aux_maim_foe(st: &mut BorgState) -> i32 {
 
     /* Get a direction for attacking */
     let g = st.borg.goal.g;
-    let dir = borg_extract_dir(st.borg.c.y, st.borg.c.x, g.y, g.x);
+    let dir = borg_extract_dir(st.borg.c, g);
 
     /* (the donor checked the simulation again here; only the second pass
      * gets this far) */
     let _ = borg_spell(st, MAIM_FOE);
-    borg_execute(&st.cmds, Command::Direction(Dir(dir)));
+    borg_execute(&st.cmds, Command::Direction(dir));
 
     b_d
 }
@@ -243,7 +245,7 @@ pub(super) fn borg_attack_aux_maim_foe_score(st: &BorgState, _sc: &mut FightScra
     }
 
     /* Can I do it */
-    if !borg_spell_okay_fail(st, MAIM_FOE, if st.borg.near.unique != 0 { 40 } else { 25 }) {
+    if !borg_spell_okay_fail(&Means::of(st), MAIM_FOE, if st.borg.near.unique != 0 { 40 } else { 25 }) {
         return None;
     }
 
@@ -256,12 +258,12 @@ pub(super) fn borg_attack_aux_maim_foe_score(st: &BorgState, _sc: &mut FightScra
         i += 1;
 
         /* Require "adjacent" */
-        if dist_to(&st.borg, x, y) > 1 {
+        if dist_to(&st.borg, loc { x: x, y: y }) > 1 {
             continue;
         }
 
         /* Acquire grid */
-        let k = i32::from(grid(&st.cave, x, y).kill);
+        let k = i32::from(grid(&st.cave, loc { x: x, y: y }).kill);
 
         /* Calculate "average" damage */
         d = borg_thrust_damage_one(&st.borg, &st.items, &st.kills, k) * blows;
@@ -276,7 +278,7 @@ pub(super) fn borg_attack_aux_maim_foe_score(st: &BorgState, _sc: &mut FightScra
             continue;
         }
 
-        let Some(dd) = melee_score(st, k, x, y, d) else {
+        let Some(dd) = melee_score(st, k, loc { x: x, y: y }, d) else {
             continue;
         };
         d = dd;
@@ -322,7 +324,7 @@ pub(super) fn borg_attack_aux_vampire_strike_score(st: &BorgState, sc: &mut Figh
     let mut best_dist = max_range();
 
     /* Can I do it */
-    if !borg_spell_okay_fail(st, VAMPIRE_STRIKE, if st.borg.near.unique != 0 { 40 } else { 25 }) {
+    if !borg_spell_okay_fail(&Means::of(st), VAMPIRE_STRIKE, if st.borg.near.unique != 0 { 40 } else { 25 }) {
         return None;
     }
 
@@ -332,7 +334,7 @@ pub(super) fn borg_attack_aux_vampire_strike_score(st: &BorgState, sc: &mut Figh
         let (y, x) = st.flow.temp_at(i as usize);
 
         /* closest distance */
-        let dist = dist_to(&st.borg, x, y);
+        let dist = dist_to(&st.borg, loc { x: x, y: y });
         if dist <= best_dist {
             best_dist = dist;
             b_i = i;
@@ -365,7 +367,7 @@ pub(super) fn borg_attack_aux_vampire_strike_score(st: &BorgState, sc: &mut Figh
                 let x2 = x + o_x;
                 let y2 = y + o_y;
 
-                let ag = grid(&st.cave, x2, y2);
+                let ag = grid(&st.cave, loc { x: x2, y: y2 });
                 if ag.kill == 0
                     && u32::from(ag.feat) == FEAT_FLOOR
                     && !ag.web
@@ -385,12 +387,12 @@ pub(super) fn borg_attack_aux_vampire_strike_score(st: &BorgState, sc: &mut Figh
     }
 
     /* Check the projectable, assume unknown grids are walls */
-    if !borg_offset_projectable(&st.cave, st.borg.c.y, st.borg.c.x, y, x) {
+    if !borg_offset_projectable(&st.cave, st.borg.c, loc { y: y, x: x }) {
         return None;
     }
 
     /* Acquire grid */
-    let k = i32::from(grid(&st.cave, x, y).kill);
+    let k = i32::from(grid(&st.cave, loc { x: x, y: y }).kill);
 
     /* Calculate "average" damage */
     let mut d = tr(&st.borg, BI_CLEVEL) * 2;
@@ -410,7 +412,7 @@ pub(super) fn borg_attack_aux_vampire_strike_score(st: &BorgState, sc: &mut Figh
     /* Avoid waking most "hard" sleeping monsters */
     if !kill.awake && d <= i32::from(kill.power) {
         /* Calculate danger */
-        let p = borg_danger_one_kill(st, y, x, 1, k, true, true);
+        let p = borg_danger_one_kill(st, loc { y: y, x: x }, 1, k, true, true);
 
         if p > avoid(&st.borg) * 2 {
             return None;
@@ -445,12 +447,12 @@ pub(super) fn danger_with_flag(st: &BorgState, f: SpellFlag) -> (i32, i32) {
     /* Obtain initial danger */
     let without = traits_with(&st.traits, f, false);
     let me = Me::of(st).with_traits(&without);
-    let p1 = borg_danger_as(st, &me, y, x, 4, true, false);
+    let p1 = borg_danger_as(st, &me, loc { y: y, x: x }, 4, true, false);
 
     /* What effect is there? */
     let with = traits_with(&st.traits, f, true);
     let me = Me::of(st).with_traits(&with);
-    let p2 = borg_danger_as(st, &me, y, x, 4, true, false);
+    let p2 = borg_danger_as(st, &me, loc { y: y, x: x }, 4, true, false);
     (p1, p2)
 }
 
@@ -476,7 +478,7 @@ pub(super) fn borg_attack_aux_crush(st: &mut BorgState) -> i32 {
 /// with the locals its act part reads. `None` where the donor returned 0.
 pub(super) fn borg_attack_aux_crush_score(st: &BorgState, _sc: &mut FightScratch) -> Option<(i32, (i32, ))> {
     /* Can I do it */
-    if !borg_spell_okay(st, CRUSH) {
+    if !borg_spell_okay(&Means::of(st), CRUSH) {
         return None;
     }
 
@@ -542,7 +544,7 @@ pub(super) fn borg_attack_aux_trance(st: &mut BorgState) -> i32 {
 /// with the locals its act part reads. `None` where the donor returned 0.
 pub(super) fn borg_attack_aux_trance_score(st: &BorgState, _sc: &mut FightScratch) -> Option<(i32, (i32, ))> {
     /* Can I do it */
-    if !borg_spell_okay(st, TRANCE) {
+    if !borg_spell_okay(&Means::of(st), TRANCE) {
         return None;
     }
 

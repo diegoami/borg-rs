@@ -17,10 +17,11 @@
 //! There are several types of setup moves: temporary speed, Protection from
 //! Evil, Bless/Prayer, Berserk/Heroism, temporary resists (all or some),
 //! Shield, teleport away, Glyph of Warding, See Invisible, and many others.
-//! `borg_defend` simulates each of them (`borg_simulate`) and then performs
+//! `borg_defend` scores each of them and then performs
 //! the best one. The simulations pretend to be protected, look at the danger
 //! again, and restore what they changed, in C's order.
 
+use crate::borg_danger::Means;
 use crate::borg_types::Dir;
 use crate::borg::BorgTime;
 use crate::borg_cave::BorgGrid;
@@ -140,8 +141,9 @@ fn avoid(borg: &crate::borg::Borg) -> i32 {
 }
 
 /// A copy of `borg_grids[y][x]`.
-fn grid(cave: &crate::borg_cave::CaveState, x: i32, y: i32) -> BorgGrid {
-    *cave.grid(x, y)
+fn grid(cave: &crate::borg_cave::CaveState, at: loc) -> BorgGrid {
+    let (x, y) = (at.x, at.y);
+    *cave.grid(loc { x: x, y: y })
 }
 
 /// "Cant when screwed": blind, confused or amnesiac.
@@ -190,13 +192,13 @@ fn some_danger(borg: &crate::borg::Borg, p1: i32) -> bool {
 /// `!(ag->info & BORG_GLOW) && borg.trait[BI_LIGHT] == 0` for the Borg's
 /// grid.
 fn dark_here(borg: &crate::borg::Borg, cave: &crate::borg_cave::CaveState) -> bool {
-    let ag = grid(&cave, borg.c.x, borg.c.y);
+    let ag = grid(&cave, borg.c);
     ag.info & BORG_GLOW == 0 && tr(&borg, BI_LIGHT) == 0
 }
 
 /// `kill->r_idx >= z_info->r_max - 1` ("player ghosts").
-fn is_ghost(r_idx: u16) -> bool {
-    i32::from(r_idx) >= i32::from(crate::knowledge::z_info().r_max) - 1
+fn is_ghost(r_idx: crate::borg_types::RaceIdx) -> bool {
+    i32::from(r_idx.0) >= i32::from(crate::knowledge::z_info().r_max) - 1
 }
 
 /// `z_info->max_range`
@@ -207,7 +209,7 @@ fn max_range() -> i32 {
 /// `borg_danger(borg.c.y, borg.c.x, 1, average, false)`
 fn danger_here(st: &BorgState, average: bool) -> i32 {
     let (y, x) = (st.borg.c.y, st.borg.c.x);
-    borg_danger(st, y, x, 1, average, false)
+    borg_danger(st, loc { y: y, x: x }, 1, average, false)
 }
 
 /// The danger here, computed on copies of the Borg's player and trait
@@ -225,23 +227,23 @@ fn danger_here_assuming(
     let mut traits = st.traits.clone();
     assume(&mut borg, &mut traits);
     let (y, x) = (st.borg.c.y, st.borg.c.x);
-    borg_danger_as(st, &Me::of(st).with_borg(&borg).with_traits(&traits), y, x, 1, average, false)
+    borg_danger_as(st, &Me::of(st).with_borg(&borg).with_traits(&traits), loc { y: y, x: x }, 1, average, false)
 }
 
 /// `borg_danger_one_kill(borg.c.y, borg.c.x, 1, i, true, full_damage)`
 fn danger_one_here(st: &BorgState, i: i32, full_damage: bool) -> i32 {
     let (y, x) = (st.borg.c.y, st.borg.c.x);
-    borg_danger_one_kill(st, y, x, 1, i, true, full_damage)
+    borg_danger_one_kill(st, loc { y: y, x: x }, 1, i, true, full_damage)
 }
 
 /// `streq(r_info[borg.mon.unique].name, name)`
 fn unique_is(borg: &crate::borg::Borg, name: &[u8]) -> bool {
-    crate::knowledge::race_name(borg.mon.unique as usize) == name
+    crate::knowledge::race_name(crate::borg_types::RaceIdx(borg.mon.unique as u16)) == name
 }
 
 /// `rf_has(r_info[r_idx].flags, flag)`
-fn rf(r_idx: u16, flag: u32) -> bool {
-    crate::knowledge::race_flag_has(usize::from(r_idx), flag)
+fn rf(r_idx: crate::borg_types::RaceIdx, flag: u32) -> bool {
+    crate::knowledge::race_flag_has(r_idx, flag)
 }
 
 /// Log the pathway and feature of the spell pathway
@@ -255,7 +257,7 @@ fn borg_log_spellpath(st: &BorgState) {
     let mut dist = 0;
 
     loop {
-        let ag = grid(&st.cave, n_x, n_y);
+        let ag = grid(&st.cave, loc { x: n_x, y: n_y });
         let kill = st.kills.kills[usize::from(ag.kill)];
 
         /* Note the Pathway */
@@ -265,7 +267,7 @@ fn borg_log_spellpath(st: &BorgState) {
         } else if ag.kill != 0 {
             let d = danger_one_here(st, i32::from(ag.kill), false);
             let mut m = format!("# Logging Spell pathway ({},{}): ", n_y, n_x).into_bytes();
-            m.extend_from_slice(borg_race_name(i32::from(kill.r_idx)).to_bytes());
+            m.extend_from_slice(borg_race_name(kill.r_idx).to_bytes());
             m.extend_from_slice(format!(", danger {}", d).as_bytes());
             borg_note_bytes(&st.log, &m);
         } else if n_y == st.borg.c.y && n_x == st.borg.c.x {
@@ -287,7 +289,7 @@ fn borg_log_spellpath(st: &BorgState) {
 
         /* Calculate the new location */
         let (cy, cx) = (st.borg.c.y, st.borg.c.x);
-        borg_inc_motion(&mut n_y, &mut n_x, cy, cx, y, x);
+        borg_inc_motion(&mut n_y, &mut n_x, loc { y: cy, x: cx }, loc { y: y, x: x });
     }
 }
 
@@ -344,7 +346,7 @@ fn borg_calculate_defense_effectiveness(st: &mut BorgState, what: i32, p1: i32, 
 }
 
 /// The score of a defence (Track O, O3): what the donor's simulation pass
-/// returned. Functions not yet split still run with the simulate flag set.
+/// returned.
 fn borg_calculate_defense_score(st: &BorgState, sc: &mut FightScratch, what: i32, p1: i32, rng: &mut dyn crate::rng::Draw) -> i32 {
     /* Analyze */
     match what {
@@ -358,10 +360,10 @@ fn borg_calculate_defense_score(st: &BorgState, sc: &mut FightScratch, what: i32
         BD_RESIST_E => borg_defend_aux_resist_e_score(st, p1).map_or(0, |(value, _)| value),
         BD_RESIST_P => borg_defend_aux_resist_p_score(st, p1).map_or(0, |(value, _)| value),
         BD_BLESS => borg_defend_aux_bless_score(st, p1).map_or(0, |(value, _)| value),
-        BD_HERO => borg_defend_aux_hero_score(st, p1).map_or(0, |(value, _)| value),
-        BD_BERSERK => borg_defend_aux_berserk_score(st, p1).map_or(0, |(value, _)| value),
+        BD_HERO => borg_defend_aux_hero_score(&Means::of(st), p1).map_or(0, |(value, _)| value),
+        BD_BERSERK => borg_defend_aux_berserk_score(&Means::of(st), p1).map_or(0, |(value, _)| value),
         BD_SMITE_EVIL => borg_defend_aux_smite_evil_score(st, p1).map_or(0, |(value, _)| value),
-        BD_REGEN => borg_defend_aux_regen_score(st, p1).map_or(0, |(value, _)| value),
+        BD_REGEN => borg_defend_aux_regen_score(&Means::of(st), p1).map_or(0, |(value, _)| value),
         BD_SHIELD => borg_defend_aux_shield_score(st, p1).map_or(0, |(value, _)| value),
         BD_TELE_AWAY => borg_defend_aux_tele_away_score(st, sc, p1).map_or(0, |(value, _)| value),
         BD_GLYPH => borg_defend_aux_glyph_score(st, p1).map_or(0, |(value, _)| value),
@@ -412,9 +414,6 @@ pub fn borg_defend(st: &mut BorgState, p1: i32, rng: &mut dyn crate::rng::Draw) 
     if borg_defend_panel_shift(st) {
         return true;
     }
-
-    /* Simulate */
-    st.traits.simulate = true;
 
     /* if you have Resist All and it is about to drop, */
     /* refresh it (if you can) */
@@ -469,9 +468,6 @@ pub fn borg_defend(st: &mut BorgState, p1: i32, rng: &mut dyn crate::rng::Draw) 
 
     /* Note */
     borg_note(&st.log, &format!("# Performing defense type {} with value {}", b_g, b_n));
-
-    /* Instantiate */
-    st.traits.simulate = false;
 
     /* Instantiate */
     let _ = borg_calculate_defense_effectiveness(st, b_g, p1, rng);

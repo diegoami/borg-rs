@@ -20,6 +20,8 @@
 //! stops at 1023 bytes; the Rust code builds the same bytes and cuts them
 //! the same way (`putf`).
 
+use crate::headers::z_type_h::loc;
+use crate::borg_danger::Means;
 use crate::engine::{self, OpenFile, WriteMode};
 use crate::headers::__stddef_wchar_t_h::wchar_t;
 use crate::borg_headers::borg_h::{
@@ -321,11 +323,8 @@ pub fn borg_write_map(st: &mut BorgState, ask: bool) {
     let mut ch_line: Vec<u8> = vec![0; DUNGEON_WID + 1];
     for i in 0..DUNGEON_HGT {
         for j in 0..DUNGEON_WID as i32 {
-            let ag = *st.cave.grid(j, i);
-            let m_idx: i16 = match engine::square_monster_midx(j, i) {
-                Some(midx) => midx as i16,
-                None => 0,
-            };
+            let ag = *st.cave.grid(loc { x: j, y: i });
+            let m_idx = engine::square_monster_midx(j, i).unwrap_or_default();
 
             // reset the ch each time through
             let mut ch: wchar_t = b' ' as wchar_t;
@@ -338,20 +337,20 @@ pub fn borg_write_map(st: &mut BorgState, ask: bool) {
             // Known Items
             if ag.take != 0 {
                 let kidx = st.takes.takes[usize::from(ag.take)].kidx;
-                if kidx != 0 {
-                    ch = crate::knowledge::kind(kidx as usize).d_char;
+                if kidx != crate::borg_types::KindIdx(0) {
+                    ch = crate::knowledge::kind(kidx).d_char;
                 }
             }
 
             // UnKnown Monsters
-            if m_idx != 0 {
+            if m_idx != crate::borg_types::MonIdx(0) {
                 ch = b'&' as wchar_t;
             }
 
             // Known Monsters
             if ag.kill != 0 {
                 let kill = st.kills.kills[usize::from(ag.kill)];
-                ch = crate::knowledge::race(usize::from(kill.r_idx)).d_char;
+                ch = crate::knowledge::race(kill.r_idx).d_char;
             }
 
             // The Player
@@ -381,12 +380,12 @@ pub fn borg_write_map(st: &mut BorgState, ask: bool) {
         let kill = st.kills.kills[i as usize];
 
         // Skip dead monsters
-        if kill.r_idx == 0 {
+        if kill.r_idx == crate::borg_types::RaceIdx(0) {
             continue;
         }
 
         // Note
-        let name = crate::borg_flow_kill::borg_race_name(i32::from(kill.r_idx)).to_bytes();
+        let name = crate::borg_flow_kill::borg_race_name(kill.r_idx).to_bytes();
         putf(
             f,
             &cat(&[
@@ -683,12 +682,12 @@ pub fn borg_write_map(st: &mut BorgState, ask: bool) {
 
             if as_.level < 99 {
                 let (spell, name, times) = (as_.spell_enum, as_.name, as_.times);
-                let legal: &[u8] = if crate::borg_magic::borg_spell_legal(st, spell) {
+                let legal: &[u8] = if crate::borg_magic::borg_spell_legal(&Means::of(st), spell) {
                     b"Yes"
                 } else {
                     b"No "
                 };
-                let failpercent = crate::borg_magic::borg_spell_fail_rate(st, spell);
+                let failpercent = crate::borg_magic::borg_spell_fail_rate(&Means::of(st), spell);
 
                 putf(
                     f,
@@ -870,7 +869,8 @@ pub fn borg_display_item(st: &BorgState, f: &[u8; OF_SIZE], n: i32) {
 }
 
 /// `Term_putstr(x, y, -1, attr, s)`
-fn put_at(x: i32, y: i32, attr: i32, s: &[u8]) {
+fn put_at(at: loc, attr: i32, s: &[u8]) {
+    let (x, y) = (at.x, at.y);
     engine::term_putstr(x, y, -1, attr, s);
 }
 
@@ -914,7 +914,7 @@ fn display_status_window(st: &mut BorgState) {
     let tr = |st: &BorgState, i: u32| st.borg.tr(i) != 0;
 
     // Display what resists the borg (thinks he) has
-    put_at(5, 0, COLOUR_WHITE, b"RESISTS");
+    put_at(loc { x: 5, y: 0 }, COLOUR_WHITE, b"RESISTS");
 
     // Basic four
     let basic = [
@@ -934,7 +934,7 @@ fn display_status_window(st: &mut BorgState) {
         if tr(st, imm) {
             attr = COLOUR_WHITE;
         }
-        put_at(1, y, attr, name);
+        put_at(loc { x: 1, y: y }, attr, name);
     }
 
     // High resists
@@ -945,7 +945,7 @@ fn display_status_window(st: &mut BorgState) {
     if st.borg.temp.res_pois {
         attr = COLOUR_GREEN;
     }
-    put_at(1, 5, attr, b"Pois");
+    put_at(loc { x: 1, y: 5 }, attr, b"Pois");
 
     // (trait, x, y, text): blue when the Borg has it
     let blue: [(u32, i32, i32, &[u8]); 19] = [
@@ -971,15 +971,15 @@ fn display_status_window(st: &mut BorgState) {
         (BI_HLIFE, 12, 8, b"HLife"),
     ];
     for (t, x, y, name) in blue {
-        put_at(x, y, lit(tr(st, t), COLOUR_BLUE), name);
+        put_at(loc { x: x, y: y }, lit(tr(st, t), COLOUR_BLUE), name);
     }
 
     // Display the slays
-    put_at(5, 10, COLOUR_WHITE, b"Weapon Slays:");
+    put_at(loc { x: 5, y: 10 }, COLOUR_WHITE, b"Weapon Slays:");
 
-    put_at(1, 11, lit(tr(st, BI_WS_ANIMAL), COLOUR_BLUE), b"Animal");
-    put_at(8, 11, lit(tr(st, BI_WS_EVIL), COLOUR_BLUE), b"Evil");
-    put_at(15, 11, lit(tr(st, BI_WS_UNDEAD), COLOUR_BLUE), b"Undead");
+    put_at(loc { x: 1, y: 11 }, lit(tr(st, BI_WS_ANIMAL), COLOUR_BLUE), b"Animal");
+    put_at(loc { x: 8, y: 11 }, lit(tr(st, BI_WS_EVIL), COLOUR_BLUE), b"Evil");
+    put_at(loc { x: 15, y: 11 }, lit(tr(st, BI_WS_UNDEAD), COLOUR_BLUE), b"Undead");
 
     // C bug 13: the slay's blue is always overwritten by the kill test
     let mut attr;
@@ -987,164 +987,150 @@ fn display_status_window(st: &mut BorgState) {
         attr = COLOUR_BLUE;
     }
     attr = lit(tr(st, BI_WK_DEMON), COLOUR_GREEN);
-    put_at(22, 11, attr, b"Demon");
+    put_at(loc { x: 22, y: 11 }, attr, b"Demon");
 
-    put_at(1, 12, lit(tr(st, BI_WS_ORC), COLOUR_BLUE), b"Orc");
-    put_at(8, 12, lit(tr(st, BI_WS_TROLL), COLOUR_BLUE), b"Troll");
-    put_at(15, 12, lit(tr(st, BI_WS_GIANT), COLOUR_BLUE), b"Giant");
+    put_at(loc { x: 1, y: 12 }, lit(tr(st, BI_WS_ORC), COLOUR_BLUE), b"Orc");
+    put_at(loc { x: 8, y: 12 }, lit(tr(st, BI_WS_TROLL), COLOUR_BLUE), b"Troll");
+    put_at(loc { x: 15, y: 12 }, lit(tr(st, BI_WS_GIANT), COLOUR_BLUE), b"Giant");
 
     // C bug 13, as for demons
     if tr(st, BI_WS_DRAGON) {
         attr = COLOUR_BLUE;
     }
     attr = lit(tr(st, BI_WK_DRAGON), COLOUR_GREEN);
-    put_at(22, 12, attr, b"Dragon");
+    put_at(loc { x: 22, y: 12 }, attr, b"Dragon");
 
-    put_at(1, 13, lit(tr(st, BI_WB_ACID), COLOUR_BLUE), b"Acid");
-    put_at(8, 13, lit(tr(st, BI_WB_COLD), COLOUR_BLUE), b"Cold");
-    put_at(15, 13, lit(tr(st, BI_WB_ELEC), COLOUR_BLUE), b"Elec");
-    put_at(22, 13, lit(tr(st, BI_WB_FIRE), COLOUR_BLUE), b"Fire");
+    put_at(loc { x: 1, y: 13 }, lit(tr(st, BI_WB_ACID), COLOUR_BLUE), b"Acid");
+    put_at(loc { x: 8, y: 13 }, lit(tr(st, BI_WB_COLD), COLOUR_BLUE), b"Cold");
+    put_at(loc { x: 15, y: 13 }, lit(tr(st, BI_WB_ELEC), COLOUR_BLUE), b"Elec");
+    put_at(loc { x: 22, y: 13 }, lit(tr(st, BI_WB_FIRE), COLOUR_BLUE), b"Fire");
 
     // Display the Concerns
-    put_at(36, 10, COLOUR_WHITE, b"Concerns:");
+    put_at(loc { x: 36, y: 10 }, COLOUR_WHITE, b"Concerns:");
 
-    put_at(29, 11, lit(tr(st, BI_FIRST_CURSED), COLOUR_BLUE), b"Cursed");
-    put_at(36, 11, lit(tr(st, BI_ISWEAK), COLOUR_BLUE), b"Weak");
-    put_at(43, 11, lit(tr(st, BI_ISPOISONED), COLOUR_BLUE), b"Poison");
-    put_at(29, 12, lit(tr(st, BI_ISCUT), COLOUR_BLUE), b"Cut");
-    put_at(36, 12, lit(tr(st, BI_ISSTUN), COLOUR_BLUE), b"Stun");
-    put_at(43, 12, lit(tr(st, BI_ISCONFUSED), COLOUR_BLUE), b"Confused");
+    put_at(loc { x: 29, y: 11 }, lit(tr(st, BI_FIRST_CURSED), COLOUR_BLUE), b"Cursed");
+    put_at(loc { x: 36, y: 11 }, lit(tr(st, BI_ISWEAK), COLOUR_BLUE), b"Weak");
+    put_at(loc { x: 43, y: 11 }, lit(tr(st, BI_ISPOISONED), COLOUR_BLUE), b"Poison");
+    put_at(loc { x: 29, y: 12 }, lit(tr(st, BI_ISCUT), COLOUR_BLUE), b"Cut");
+    put_at(loc { x: 36, y: 12 }, lit(tr(st, BI_ISSTUN), COLOUR_BLUE), b"Stun");
+    put_at(loc { x: 43, y: 12 }, lit(tr(st, BI_ISCONFUSED), COLOUR_BLUE), b"Confused");
     put_at(
-        29,
-        13,
+        loc { x: 29, y: 13 },
         lit(st.borg.goal.fleeing, COLOUR_BLUE),
         b"Goal Fleeing",
     );
     put_at(
-        43,
-        13,
+        loc { x: 43, y: 13 },
         lit(st.borg.no_rest_prep > 0, COLOUR_BLUE),
         b"No Resting",
     );
 
     // Display the Time
-    put_at(60, 10, COLOUR_WHITE, b"Time:");
+    put_at(loc { x: 60, y: 10 }, COLOUR_WHITE, b"Time:");
 
-    put_at(54, 11, COLOUR_SLATE, b"This Level         ");
+    put_at(loc { x: 54, y: 11 }, COLOUR_SLATE, b"This Level         ");
     put_at(
-        65,
-        11,
+        loc { x: 65, y: 11 },
         COLOUR_WHITE,
         borg_timer(&st.borg, st.borg.time.level).to_string().as_bytes(),
     );
 
-    put_at(54, 12, COLOUR_SLATE, b"Since Town         ");
+    put_at(loc { x: 54, y: 12 }, COLOUR_SLATE, b"Since Town         ");
     put_at(
-        65,
-        12,
+        loc { x: 65, y: 12 },
         COLOUR_WHITE,
         borg_timer(&st.borg, st.borg.time.town).to_string().as_bytes(),
     );
 
-    put_at(54, 13, COLOUR_SLATE, b"Anti-bounce count  ");
+    put_at(loc { x: 54, y: 13 }, COLOUR_SLATE, b"Anti-bounce count  ");
     put_at(
-        65,
-        13,
+        loc { x: 65, y: 13 },
         COLOUR_WHITE,
         st.borg.antibounce_count.to_string().as_bytes(),
     );
 
     // Sustains
-    put_at(19, 0, COLOUR_WHITE, b"Sustains");
+    put_at(loc { x: 19, y: 0 }, COLOUR_WHITE, b"Sustains");
 
-    put_at(21, 1, lit(tr(st, BI_SSTR), COLOUR_WHITE), b"STR");
-    put_at(21, 2, lit(tr(st, BI_SINT), COLOUR_WHITE), b"INT");
-    put_at(21, 3, lit(tr(st, BI_SWIS), COLOUR_WHITE), b"WIS");
-    put_at(21, 4, lit(tr(st, BI_SDEX), COLOUR_WHITE), b"DEX");
-    put_at(21, 5, lit(tr(st, BI_SCON), COLOUR_WHITE), b"CON");
+    put_at(loc { x: 21, y: 1 }, lit(tr(st, BI_SSTR), COLOUR_WHITE), b"STR");
+    put_at(loc { x: 21, y: 2 }, lit(tr(st, BI_SINT), COLOUR_WHITE), b"INT");
+    put_at(loc { x: 21, y: 3 }, lit(tr(st, BI_SWIS), COLOUR_WHITE), b"WIS");
+    put_at(loc { x: 21, y: 4 }, lit(tr(st, BI_SDEX), COLOUR_WHITE), b"DEX");
+    put_at(loc { x: 21, y: 5 }, lit(tr(st, BI_SCON), COLOUR_WHITE), b"CON");
 
     // Temporary effects
-    put_at(28, 0, COLOUR_WHITE, b"Temp Effects");
+    put_at(loc { x: 28, y: 0 }, COLOUR_WHITE, b"Temp Effects");
 
     let temp = &st.borg.temp;
-    put_at(28, 1, lit(temp.prot_from_evil, COLOUR_WHITE), b"Prot. Evil");
-    put_at(28, 2, lit(temp.fastcast, COLOUR_WHITE), b"Fastcast");
-    put_at(28, 3, lit(temp.hero, COLOUR_WHITE), b"Heroism");
-    put_at(28, 4, lit(temp.berserk, COLOUR_WHITE), b"Berserk");
-    put_at(28, 5, lit(temp.shield, COLOUR_WHITE), b"Shielded");
-    put_at(28, 6, lit(temp.bless, COLOUR_WHITE), b"Blessed");
-    put_at(28, 7, lit(temp.fast, COLOUR_WHITE), b"Fast");
-    put_at(28, 8, lit(st.borg.see_inv >= 1, COLOUR_WHITE), b"See Inv");
+    put_at(loc { x: 28, y: 1 }, lit(temp.prot_from_evil, COLOUR_WHITE), b"Prot. Evil");
+    put_at(loc { x: 28, y: 2 }, lit(temp.fastcast, COLOUR_WHITE), b"Fastcast");
+    put_at(loc { x: 28, y: 3 }, lit(temp.hero, COLOUR_WHITE), b"Heroism");
+    put_at(loc { x: 28, y: 4 }, lit(temp.berserk, COLOUR_WHITE), b"Berserk");
+    put_at(loc { x: 28, y: 5 }, lit(temp.shield, COLOUR_WHITE), b"Shielded");
+    put_at(loc { x: 28, y: 6 }, lit(temp.bless, COLOUR_WHITE), b"Blessed");
+    put_at(loc { x: 28, y: 7 }, lit(temp.fast, COLOUR_WHITE), b"Fast");
+    put_at(loc { x: 28, y: 8 }, lit(st.borg.see_inv >= 1, COLOUR_WHITE), b"See Inv");
 
     // Temporary effects
-    put_at(42, 0, COLOUR_WHITE, b"Level Information");
+    put_at(loc { x: 42, y: 0 }, COLOUR_WHITE, b"Level Information");
 
     put_at(
-        42,
-        1,
+        loc { x: 42, y: 1 },
         lit(st.borg.status.vault, COLOUR_WHITE),
         b"Vault on level",
     );
 
     let unique = st.borg.mon.unique;
     let attr = lit(unique != 0, COLOUR_WHITE);
-    put_at(42, 2, attr, b"Unique on level");
+    put_at(loc { x: 42, y: 2 }, attr, b"Unique on level");
     if unique != 0 {
         put_at(
-            58,
-            2,
+            loc { x: 58, y: 2 },
             attr,
-            &cat(&[b"(", crate::knowledge::race_name(unique as usize), b")"]),
+            &cat(&[b"(", crate::knowledge::race_name(crate::borg_types::RaceIdx(unique as u16)), b")"]),
         );
     } else {
         put_at(
-            58,
-            2,
+            loc { x: 58, y: 2 },
             attr,
             b"                                                ",
         );
     }
 
     put_at(
-        42,
-        3,
+        loc { x: 42, y: 3 },
         lit(st.borg.mon.scary, COLOUR_WHITE),
         b"Scary Guy on level",
     );
     put_at(
-        42,
-        4,
+        loc { x: 42, y: 4 },
         lit(st.borg.near.breeder, COLOUR_WHITE),
         b"Breeder level (closing doors)",
     );
     put_at(
-        42,
-        5,
-        lit(st.borg.near.summoner_idx != -1, COLOUR_WHITE),
+        loc { x: 42, y: 5 },
+        lit(st.borg.near.summoner_idx.is_some(), COLOUR_WHITE),
         b"Summoner very close (AS-Corridor)",
     );
 
     // level preparedness
-    put_at(42, 6, COLOUR_SLATE, b"Reason for not diving:");
+    put_at(loc { x: 42, y: 6 }, COLOUR_SLATE, b"Reason for not diving:");
     let depth = st.borg.tr(BI_MAXDEPTH) + 1;
     let reason = crate::borg_prepared::borg_prepared_c(st, depth).unwrap_or_default();
     put_at(
-        64,
-        6,
+        loc { x: 64, y: 6 },
         COLOUR_WHITE,
         &cat(&[&reason, b"                              "]),
     );
 
     put_at(
-        42,
-        7,
+        loc { x: 42, y: 7 },
         COLOUR_SLATE,
         b"Scumming: not active                          ",
     );
     if st.cfg(BORG_MONEY_SCUM_AMOUNT) != 0 {
         put_at(
-            42,
-            7,
+            loc { x: 42, y: 7 },
             COLOUR_WHITE,
             format!(
                 "Scumming: ${}                  ",
@@ -1153,10 +1139,9 @@ fn display_status_window(st: &mut BorgState) {
             .as_bytes(),
         );
     }
-    put_at(42, 8, COLOUR_SLATE, b"Maximal Depth:");
+    put_at(loc { x: 42, y: 8 }, COLOUR_SLATE, b"Maximal Depth:");
     put_at(
-        56,
-        8,
+        loc { x: 56, y: 8 },
         COLOUR_WHITE,
         format!("{}    ", st.borg.tr(BI_MAXDEPTH)).as_bytes(),
     );
@@ -1172,23 +1157,22 @@ fn display_status_window(st: &mut BorgState) {
     // Important endgame information
     if st.borg.tr(BI_MAXDEPTH) >= 50 {
         // 85
-        put_at(5, 15, COLOUR_WHITE, b"Important Deep Events:");
+        put_at(loc { x: 5, y: 15 }, COLOUR_WHITE, b"Important Deep Events:");
 
-        put_at(1, 16, COLOUR_SLATE, b"Home *Heal*:        ");
-        put_at(13, 16, COLOUR_WHITE, format!("{ezheal}   ").as_bytes());
+        put_at(loc { x: 1, y: 16 }, COLOUR_SLATE, b"Home *Heal*:        ");
+        put_at(loc { x: 13, y: 16 }, COLOUR_WHITE, format!("{ezheal}   ").as_bytes());
 
-        put_at(1, 17, COLOUR_SLATE, b"Home Heal:        ");
-        put_at(11, 17, COLOUR_WHITE, format!("{heal}   ").as_bytes());
+        put_at(loc { x: 1, y: 17 }, COLOUR_SLATE, b"Home Heal:        ");
+        put_at(loc { x: 11, y: 17 }, COLOUR_WHITE, format!("{heal}   ").as_bytes());
 
-        put_at(1, 18, COLOUR_SLATE, b"Home Life:        ");
-        put_at(11, 18, COLOUR_WHITE, format!("{life}   ").as_bytes());
+        put_at(loc { x: 1, y: 18 }, COLOUR_SLATE, b"Home Life:        ");
+        put_at(loc { x: 11, y: 18 }, COLOUR_WHITE, format!("{life}   ").as_bytes());
 
-        put_at(1, 19, COLOUR_SLATE, b"Res_Mana:        ");
-        put_at(11, 19, COLOUR_WHITE, format!("{mana}   ").as_bytes());
+        put_at(loc { x: 1, y: 19 }, COLOUR_SLATE, b"Res_Mana:        ");
+        put_at(loc { x: 11, y: 19 }, COLOUR_WHITE, format!("{mana}   ").as_bytes());
 
         put_at(
-            1,
-            20,
+            loc { x: 1, y: 20 },
             lit(st.borg.near.morgoth, COLOUR_BLUE),
             format!(
                 "Morgoth on Level.  Last seen:{}       ",
@@ -1201,28 +1185,27 @@ fn display_status_window(st: &mut BorgState) {
         if st.glyph.needs_new_sea {
             attr = COLOUR_WHITE;
         }
-        put_at(1, 21, attr, b"Sea of Runes.");
+        put_at(loc { x: 1, y: 21 }, attr, b"Sea of Runes.");
 
         put_at(
-            1,
-            22,
+            loc { x: 1, y: 22 },
             lit(st.borg.ready_morgoth != 0, COLOUR_BLUE),
             b"Ready for Morgoth.",
         );
     } else {
-        put_at(5, 15, COLOUR_WHITE, b"                        ");
+        put_at(loc { x: 5, y: 15 }, COLOUR_WHITE, b"                        ");
 
-        put_at(1, 16, COLOUR_SLATE, b"                    ");
-        put_at(10, 16, COLOUR_WHITE, format!("{ezheal}       ").as_bytes());
+        put_at(loc { x: 1, y: 16 }, COLOUR_SLATE, b"                    ");
+        put_at(loc { x: 10, y: 16 }, COLOUR_WHITE, format!("{ezheal}       ").as_bytes());
 
-        put_at(1, 17, COLOUR_SLATE, b"                    ");
-        put_at(10, 17, COLOUR_WHITE, format!("{life}       ").as_bytes());
+        put_at(loc { x: 1, y: 17 }, COLOUR_SLATE, b"                    ");
+        put_at(loc { x: 10, y: 17 }, COLOUR_WHITE, format!("{life}       ").as_bytes());
 
-        put_at(1, 18, COLOUR_SLATE, b"                    ");
-        put_at(11, 18, COLOUR_WHITE, format!("{heal}       ").as_bytes());
+        put_at(loc { x: 1, y: 18 }, COLOUR_SLATE, b"                    ");
+        put_at(loc { x: 11, y: 18 }, COLOUR_WHITE, format!("{heal}       ").as_bytes());
 
-        put_at(1, 19, COLOUR_SLATE, b"                   ");
-        put_at(11, 19, COLOUR_WHITE, format!("{mana}       ").as_bytes());
+        put_at(loc { x: 1, y: 19 }, COLOUR_SLATE, b"                   ");
+        put_at(loc { x: 11, y: 19 }, COLOUR_WHITE, format!("{mana}       ").as_bytes());
     }
 }
 

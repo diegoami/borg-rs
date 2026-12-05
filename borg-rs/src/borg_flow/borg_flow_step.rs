@@ -2,10 +2,13 @@
 //!
 //! Moved from `borg_flow.rs` (Track O2, O14), no body changed.
 
+use crate::headers::z_type_h::loc;
+use crate::borg_danger::Means;
 use super::*;
 
 /// A note `prefix` + `name` + `' at (y,x)`.
-pub(super) fn note_at(log: &crate::borg_io::NoteLog, prefix: &str, name: &[u8], y: i32, x: i32) {
+pub(super) fn note_at(log: &crate::borg_io::NoteLog, prefix: &str, name: &[u8], at: loc) {
+    let (y, x) = (at.y, at.x);
     let mut msg = prefix.as_bytes().to_vec();
     msg.extend_from_slice(name);
     msg.extend_from_slice(format!("' at ({y},{x})").as_bytes());
@@ -14,7 +17,8 @@ pub(super) fn note_at(log: &crate::borg_io::NoteLog, prefix: &str, name: &[u8], 
 
 /// Breeder levels: close an open door next to the Borg (not the goal
 /// grid). `true` if a door was found (and a close queued).
-pub(super) fn close_breeder_door(st: &mut BorgState, y2: i32, x2: i32) -> bool {
+pub(super) fn close_breeder_door(st: &mut BorgState, at2: loc) -> bool {
+    let (y2, x2) = (at2.y, at2.x);
     let (cy, cx) = (st.borg.c.y, st.borg.c.x);
     let mut o_y = 0;
     let mut o_x = 0;
@@ -29,7 +33,7 @@ pub(super) fn close_breeder_door(st: &mut BorgState, y2: i32, x2: i32) -> bool {
             }
 
             /* Acquire location */
-            let ag = *st.cave.grid(ox + cx, oy + cy);
+            let ag = *st.cave.grid(loc { x: ox + cx, y: oy + cy });
 
             /* skip non open doors */
             if u32::from(ag.feat) != FEAT_OPEN {
@@ -59,7 +63,7 @@ pub(super) fn close_breeder_door(st: &mut BorgState, y2: i32, x2: i32) -> bool {
     }
 
     /* Get a direction, if possible */
-    let dir = borg_flow_misc::borg_goto_dir(&st.cave, &st.game, cy, cx, cy + o_y, cx + o_x);
+    let dir = borg_flow_misc::borg_goto_dir(&st.cave, &st.game, loc { y: cy, x: cx }, loc { y: cy + o_y, x: cx + o_x });
 
     /* Obtain the destination */
     let x = st.borg.c.x + dir.dx();
@@ -97,10 +101,11 @@ pub(super) fn close_breeder_door(st: &mut BorgState, y2: i32, x2: i32) -> bool {
 }
 
 /// Step onto an object grid (chests, Orb of Draining, pick up).
-pub(super) fn step_take(st: &mut BorgState, ag: &BorgGrid, dir: Dir, y2: i32, x2: i32) -> bool {
+pub(super) fn step_take(st: &mut BorgState, ag: &BorgGrid, dir: Dir, at2: loc) -> bool {
+    let (y2, x2) = (at2.y, at2.x);
     let t = usize::from(ag.take);
     let take = st.takes.takes[t];
-    let name = crate::knowledge::kind_name(take.kidx as usize);
+    let name = crate::knowledge::kind_name(take.kidx);
 
     /*** Handle Chests ***/
     /* The borg will cheat when it comes to chests.
@@ -111,7 +116,7 @@ pub(super) fn step_take(st: &mut BorgState, ag: &BorgGrid, dir: Dir, y2: i32, x2
      */
 
     if contains(name, b"chest") && !contains(name, b"Ruined") {
-        let Some(o) = st.game.top_floor_object(x2, y2) else {
+        let Some(o) = st.game.top_floor_object(loc { x: x2, y: y2 }) else {
             /* this should only happen when something picks up the chest */
             /* outside the borgs view.  */
             borg_flow_take::borg_delete_take(st, i32::from(ag.take));
@@ -124,7 +129,7 @@ pub(super) fn step_take(st: &mut BorgState, ag: &BorgGrid, dir: Dir, y2: i32, x2
             && o.has_known
             && st.borg.tr(BI_DEV) - pval >= st.core.cfg[BORG_CHEST_FAIL_TOLERANCE as usize]
         {
-            note_at(&st.log, "# Disarming a '", name, i32::from(take.y), i32::from(take.x));
+            note_at(&st.log, "# Disarming a '", name, loc { y: i32::from(take.y), x: i32::from(take.x) });
 
             /* Open it */
             borg_execute(&st.cmds, Command::Disarm);
@@ -134,7 +139,7 @@ pub(super) fn step_take(st: &mut BorgState, ag: &BorgGrid, dir: Dir, y2: i32, x2
 
         /* No trap, or unknown trap that passed above checks - Open it */
         if pval < 0 || !o.has_known {
-            note_at(&st.log, "# Opening a '", name, i32::from(take.y), i32::from(take.x));
+            note_at(&st.log, "# Opening a '", name, loc { y: i32::from(take.y), x: i32::from(take.x) });
 
             /* Open it */
             borg_execute(&st.cmds, Command::Open);
@@ -160,7 +165,7 @@ pub(super) fn step_take(st: &mut BorgState, ag: &BorgGrid, dir: Dir, y2: i32, x2
     if !take.orbed
         && (take.tval >= TV_SHOT as i32 && take.tval < TV_STAFF as i32)
         && crate::knowledge::distance(loc { x: i32::from(take.x), y: i32::from(take.y) }, st.borg.c) == 1
-        && borg_spell_okay_fail(st, ORB_OF_DRAINING, 25)
+        && borg_spell_okay_fail(&Means::of(st), ORB_OF_DRAINING, 25)
     {
         /* Target the Take location */
         borg_target(st, loc { x: i32::from(take.x), y: i32::from(take.y) }, false);
@@ -185,10 +190,10 @@ pub(super) fn step_take(st: &mut BorgState, ag: &BorgGrid, dir: Dir, y2: i32, x2
             let yy = i32::from(st.takes.takes[t].y) + dy;
 
             /* Check the grid for a take */
-            if !st.game.in_bounds_fully(xx, yy) {
+            if !st.game.in_bounds_fully(loc { x: xx, y: yy }) {
                 continue;
             }
-            let t2 = st.cave.grid(xx, yy).take;
+            let t2 = st.cave.grid(loc { x: xx, y: yy }).take;
             if t2 != 0 {
                 /* This item was orbed (mostly true)*/
                 st.takes.takes[usize::from(t2)].orbed = true;
@@ -201,7 +206,7 @@ pub(super) fn step_take(st: &mut BorgState, ag: &BorgGrid, dir: Dir, y2: i32, x2
 
     /*** Handle other takes ***/
     /* Message */
-    note_at(&st.log, "# Walking onto and deleting a '", name, i32::from(take.y), i32::from(take.x));
+    note_at(&st.log, "# Walking onto and deleting a '", name, loc { y: i32::from(take.y), x: i32::from(take.x) });
 
     /* Delete the item from the list */
     borg_flow_take::borg_delete_take(st, i32::from(ag.take));
@@ -241,7 +246,7 @@ pub(super) fn step_closed_door(st: &mut BorgState, dir: Dir, rng: &mut dyn crate
         /* If monster adjacent to me and I'm weak, don't
          * even try to open the door
          */
-        if st.cave.grid(x, y).kill != 0
+        if st.cave.grid(loc { x: x, y: y }).kill != 0
             && st.borg.tr(BI_CLEVEL) < 15
             && st.borg.tr(BI_ISAFRAID) == 0
         {
@@ -297,16 +302,17 @@ pub(super) fn step_closed_door(st: &mut BorgState, dir: Dir, rng: &mut dyn crate
 }
 
 /// Take one "step" towards the given location, return true if possible.
-pub(super) fn borg_play_step(st: &mut BorgState, y2: i32, x2: i32, rng: &mut dyn crate::rng::Draw) -> bool {
+pub(super) fn borg_play_step(st: &mut BorgState, at2: loc, rng: &mut dyn crate::rng::Draw) -> bool {
+    let (y2, x2) = (at2.y, at2.x);
     /* Breeder levels, close all doors */
-    if st.borg.near.breeder && close_breeder_door(st, y2, x2) {
+    if st.borg.near.breeder && close_breeder_door(st, loc { y: y2, x: x2 }) {
         return true;
     }
 
     /* Stand stairs up */
     if st.borg.goal.less {
         /* Define the grid we are looking at to be our own grid */
-        let feat = st.cave.grid(st.borg.c.x, st.borg.c.y).feat;
+        let feat = st.cave.grid(st.borg.c).feat;
 
         /* Up stairs. Cheat the game grid info in.
          * (cave_feat[borg.c.y][borg.c.x] == FEAT_LESS) */
@@ -320,7 +326,7 @@ pub(super) fn borg_play_step(st: &mut BorgState, y2: i32, x2: i32, rng: &mut dyn
     }
 
     /* Get a direction, if possible */
-    let dir = borg_flow_misc::borg_goto_dir(&st.cave, &st.game, st.borg.c.y, st.borg.c.x, y2, x2);
+    let dir = borg_flow_misc::borg_goto_dir(&st.cave, &st.game, st.borg.c, loc { y: y2, x: x2 });
 
     /* We have arrived */
     if dir == Dir(5) {
@@ -332,7 +338,7 @@ pub(super) fn borg_play_step(st: &mut BorgState, y2: i32, x2: i32, rng: &mut dyn
     let y = st.borg.c.y + dir.dy();
 
     /* Access the grid we are stepping on */
-    let ag = *st.cave.grid(x, y);
+    let ag = *st.cave.grid(loc { x: x, y: y });
 
     /* Set goal */
     st.borg.goal.aim_x(x);
@@ -341,10 +347,10 @@ pub(super) fn borg_play_step(st: &mut BorgState, y2: i32, x2: i32, rng: &mut dyn
     /* Monsters -- Attack */
     if ag.kill != 0 {
         let kill = st.kills.kills[usize::from(ag.kill)];
-        let r_idx = i32::from(kill.r_idx);
+        let r_idx = kill.r_idx;
 
         /* dead monsters or "player ghosts" */
-        if r_idx == 0 || r_idx >= i32::from(crate::knowledge::z_info().r_max) - 1 {
+        if r_idx == crate::borg_types::RaceIdx(0) || i32::from(r_idx.0) >= i32::from(crate::knowledge::z_info().r_max) - 1 {
             return false;
         }
 
@@ -354,7 +360,7 @@ pub(super) fn borg_play_step(st: &mut BorgState, y2: i32, x2: i32, rng: &mut dyn
         }
 
         /* Ignore Maggot until later. */
-        if crate::knowledge::race_flag_has(r_idx as usize, RF_UNIQUE)
+        if crate::knowledge::race_flag_has(r_idx, RF_UNIQUE)
             && st.borg.tr(BI_CDEPTH) == 0
             && st.borg.tr(BI_CLEVEL) < 5
         {
@@ -366,8 +372,7 @@ pub(super) fn borg_play_step(st: &mut BorgState, y2: i32, x2: i32, rng: &mut dyn
             &st.log,
             "# Walking into a '",
             borg_flow_kill::borg_race_name(r_idx).to_bytes(),
-            kill.pos.y,
-            kill.pos.x,
+            kill.pos,
         );
 
         /* Walk into it */
@@ -381,8 +386,8 @@ pub(super) fn borg_play_step(st: &mut BorgState, y2: i32, x2: i32, rng: &mut dyn
     }
 
     /* Objects -- Take */
-    if ag.take != 0 && st.takes.takes[usize::from(ag.take)].kidx != 0 {
-        return step_take(st, &ag, dir, y2, x2);
+    if ag.take != 0 && st.takes.takes[usize::from(ag.take)].kidx != crate::borg_types::KindIdx(0) {
+        return step_take(st, &ag, dir, loc { y: y2, x: x2 });
     }
 
     /* Glyph of Warding */
@@ -407,7 +412,7 @@ pub(super) fn borg_play_step(st: &mut BorgState, y2: i32, x2: i32, rng: &mut dyn
         /* allow "destroy doors" activation */
         if borg_activate_item(st, st.act.disable_traps) {
             borg_note(&st.log, "# Activation to Disable Traps, Destroy Doors");
-            st.cave.grid_mut(x, y).trap = false;
+            st.cave.grid_mut(loc { x: x, y: y }).trap = false;
             /* since this just disables the trap and doesn't remove it, */
             /* don't rest next to it */
             borg_record(&st.cmds, Record::NoRestPrep(3000));
@@ -423,7 +428,7 @@ pub(super) fn borg_play_step(st: &mut BorgState, y2: i32, x2: i32, rng: &mut dyn
             && borg_spell(st, DISABLE_TRAPS_DESTROY_DOORS)
         {
             borg_note(&st.log, "# Disable Traps, Destroy Doors");
-            st.cave.grid_mut(x, y).trap = false;
+            st.cave.grid_mut(loc { x: x, y: y }).trap = false;
             /* since this just disables the trap and doesn't remove it, */
             /* don't rest next to it */
             borg_record(&st.cmds, Record::NoRestPrep(3000));
@@ -436,7 +441,7 @@ pub(super) fn borg_play_step(st: &mut BorgState, y2: i32, x2: i32, rng: &mut dyn
         borg_queue_direction(st, dir);
 
         /* We are not sure if the trap will get 'untrapped'. pretend it will*/
-        st.cave.grid_mut(x, y).trap = false;
+        st.cave.grid_mut(loc { x: x, y: y }).trap = false;
         return true;
     }
 
@@ -466,7 +471,7 @@ pub(super) fn borg_play_step(st: &mut BorgState, y2: i32, x2: i32, rng: &mut dyn
         }
 
         /* Don't bother digging without sufficient dig ability */
-        if !borg_can_dig(st, false, ag.feat) {
+        if !borg_can_dig(&Means::of(st), false, ag.feat) {
             st.borg.goal.forget();
             return false;
         }
@@ -565,7 +570,7 @@ pub fn borg_flow_old(st: &mut BorgState, why: i32, rng: &mut dyn crate::rng::Dra
         let y = st.borg.c.y + i32::from(crate::knowledge::ddy_ddd(b_i as usize));
 
         /* Attempt motion */
-        if borg_play_step(st, y, x, rng) {
+        if borg_play_step(st, loc { y: y, x: x }, rng) {
             return true;
         }
     }

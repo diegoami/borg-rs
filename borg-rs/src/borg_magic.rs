@@ -15,6 +15,7 @@
 //!    and not for profit purposes provided that this copyright and statement
 //!    are included in all such copies.  Other copyrights may also apply.
 
+use crate::borg_danger::Means;
 use crate::borg_types::{MenuEntry, Slot};
 use crate::borg_trait::Kit;
 use core::ffi::CStr;
@@ -79,7 +80,7 @@ pub struct BorgMagic {
     /// offset of this spell in the book it is in
     pub book_offset: i32,
     /// book index
-    pub book: i32,
+    pub book: crate::borg_types::BookIdx,
     /// Times this spell was cast
     pub times: i32,
     pub spell_enum: borg_spells,
@@ -97,7 +98,7 @@ impl Default for BorgMagic {
             power: 0,
             sfail: 0,
             book_offset: 0,
-            book: 0,
+            book: crate::borg_types::BookIdx(0),
             times: 0,
             spell_enum: 0,
         }
@@ -315,7 +316,7 @@ static RATINGS_BLACKGUARD: [SpellRating; 15] = [
 pub fn borg_spell_stat(game: &crate::game_view::GameView) -> i32 {
     if borg_can_cast(game) {
         // C: `&books[0].spells[0]` is never NULL
-        return game.class().book_spell(0, 0).realm_stat.expect("class spell without a realm");
+        return game.class().book_spell(crate::borg_types::BookIdx(0), 0).realm_stat.expect("class spell without a realm");
     }
 
     -1
@@ -336,8 +337,8 @@ pub fn borg_primarily_caster(game: &crate::game_view::GameView) -> bool {
 
 /// Get the level at which Heroism (spell) grants Heroism (effect)
 /// (`borg_heroism_level`)
-pub fn borg_heroism_level(st: &BorgState) -> i32 {
-    borg_heroism_level_as( &Me::of(st))
+pub fn borg_heroism_level(m: &Means) -> i32 {
+    borg_heroism_level_as( &m.me())
 }
 
 /// `borg_heroism_level` reading the Borg's own records from `me` (Track O, O4).
@@ -360,7 +361,7 @@ pub fn borg_get_book_num(game: &crate::game_view::GameView, sval: i32) -> i32 {
 
     let mut book_num = 0;
     while book_num < game.class().num_books() {
-        if game.class().book(book_num).sval == sval {
+        if game.class().book(crate::borg_types::BookIdx(book_num)).sval == sval {
             return book_num;
         }
         book_num += 1;
@@ -378,7 +379,7 @@ pub fn borg_is_dungeon_book(game: &crate::game_view::GameView, tval: i32, sval: 
     // keep track of if this is a book from the dungeon
     let mut i = 0;
     while i < game.class().num_books() {
-        let book = game.class().book(i);
+        let book = game.class().book(crate::borg_types::BookIdx(i));
         if tval == book.tval && sval == book.sval && book.dungeon {
             return true;
         }
@@ -390,7 +391,7 @@ pub fn borg_is_dungeon_book(game: &crate::game_view::GameView, tval: i32, sval: 
 
 /// Find the magic structure given a book/entry (`borg_get_spell_entry`):
 /// its index in `st.magic.magics`.
-pub fn borg_get_spell_entry(game: &crate::game_view::LiveGame, magic: &crate::borg_magic::MagicState, book: i32, entry: i32) -> Option<usize> {
+pub fn borg_get_spell_entry(game: &crate::game_view::LiveGame, magic: &crate::borg_magic::MagicState, book: crate::borg_types::BookIdx, entry: i32) -> Option<usize> {
     let mut entry_in_book = 0;
 
     let mut spell_num = 0;
@@ -440,8 +441,8 @@ pub fn borg_get_spell_power(game: &crate::game_view::LiveGame, magic: &crate::bo
 
 /// Determine if borg can cast a given spell (when fully rested)
 /// (`borg_spell_legal`)
-pub fn borg_spell_legal(st: &BorgState, spell: borg_spells) -> bool {
-    borg_spell_legal_as(&st.game, &st.magic, &Me::of(st), spell)
+pub fn borg_spell_legal(m: &Means, spell: borg_spells) -> bool {
+    borg_spell_legal_as(m.game, m.magic, &m.me(), spell)
 }
 
 /// `borg_spell_legal` reading the Borg's own records from `me` (Track O, O4).
@@ -454,7 +455,7 @@ pub fn borg_spell_legal_as(game: &crate::game_view::LiveGame, magic: &crate::bor
     let as_ = &magic.magics[spell_num as usize];
 
     // The book must be possessed
-    if me.borg.book_idx[as_.book as usize] < 0 {
+    if me.borg.book_idx[as_.book.ix()] < 0 {
         return false;
     }
 
@@ -478,8 +479,8 @@ fn borg_spell_has_effect(game: &crate::game_view::GameView, spell_num: i32, effe
 }
 
 /// Determine if borg can cast a given spell (right now) (`borg_spell_okay`)
-pub fn borg_spell_okay(st: &BorgState, spell: borg_spells) -> bool {
-    borg_spell_okay_as(&st.game, &st.magic, &Me::of(st), spell)
+pub fn borg_spell_okay(m: &Means, spell: borg_spells) -> bool {
+    borg_spell_okay_as(m.game, m.magic, &m.me(), spell)
 }
 
 /// `borg_spell_okay` reading the Borg's own records from `me` (Track O, O4).
@@ -556,8 +557,8 @@ pub fn borg_spell_okay_as(game: &crate::game_view::LiveGame, magic: &crate::borg
 }
 
 /// Fail rate on a spell (`borg_spell_fail_rate`)
-pub fn borg_spell_fail_rate(st: &BorgState, spell: borg_spells) -> i32 {
-    borg_spell_fail_rate_as(&st.game, &st.magic, &Me::of(st), spell)
+pub fn borg_spell_fail_rate(m: &Means, spell: borg_spells) -> i32 {
+    borg_spell_fail_rate_as(m.game, m.magic, &m.me(), spell)
 }
 
 /// `borg_spell_fail_rate` reading the Borg's own records from `me` (Track O, O4).
@@ -596,8 +597,8 @@ pub fn borg_spell_fail_rate_as(game: &crate::game_view::LiveGame, magic: &crate:
     // FORK (0099 guard): just after a level change the Borg's position can
     // still be on the previous, larger level
     if me.borg.tr(BI_CLASS) == CLASS_NECROMANCER
-        && game.in_bounds(me.borg.c.x, me.borg.c.y)
-        && game.square(me.borg.c.x, me.borg.c.y).lit
+        && game.in_bounds(me.borg.c)
+        && game.square(me.borg.c).lit
     {
         chance += 25;
     }
@@ -633,8 +634,8 @@ pub fn borg_spell_fail_rate_as(game: &crate::game_view::LiveGame, magic: &crate:
 }
 
 /// Same as `borg_spell_okay` with a fail % check (`borg_spell_okay_fail`)
-pub fn borg_spell_okay_fail(st: &BorgState, spell: borg_spells, allow_fail: i32) -> bool {
-    borg_spell_okay_fail_as(&st.game, &st.magic, &Me::of(st), spell, allow_fail)
+pub fn borg_spell_okay_fail(m: &Means, spell: borg_spells, allow_fail: i32) -> bool {
+    borg_spell_okay_fail_as(m.game, m.magic, &m.me(), spell, allow_fail)
 }
 
 /// `borg_spell_okay_fail` reading the Borg's own records from `me` (Track O, O4).
@@ -647,15 +648,15 @@ pub fn borg_spell_okay_fail_as(game: &crate::game_view::LiveGame, magic: &crate:
 
 /// Same as `borg_spell` with a fail % check (`borg_spell_fail`)
 pub fn borg_spell_fail(st: &BorgState, spell: borg_spells, allow_fail: i32) -> bool {
-    if borg_spell_fail_rate(st, spell) > allow_fail {
+    if borg_spell_fail_rate(&Means::of(st), spell) > allow_fail {
         return false;
     }
     borg_spell(st, spell)
 }
 
 /// Same as `borg_spell_legal` with a fail % check (`borg_spell_legal_fail`)
-pub fn borg_spell_legal_fail(st: &BorgState, spell: borg_spells, allow_fail: i32) -> bool {
-    borg_spell_legal_fail_as(&st.game, &st.magic, &Me::of(st), spell, allow_fail)
+pub fn borg_spell_legal_fail(m: &Means, spell: borg_spells, allow_fail: i32) -> bool {
+    borg_spell_legal_fail_as(m.game, m.magic, &m.me(), spell, allow_fail)
 }
 
 /// `borg_spell_legal_fail` reading the Borg's own records from `me` (Track O, O4).
@@ -675,14 +676,14 @@ pub fn borg_spell(st: &BorgState, spell: borg_spells) -> bool {
     let spell_num = spell_num as usize;
 
     // Require ability (right now)
-    if !borg_spell_okay(st, spell) {
+    if !borg_spell_okay(&Means::of(st), spell) {
         return false;
     }
 
     let as_ = st.magic.magics[spell_num];
 
     // Look for the book
-    let i = i32::from(st.borg.book_idx[as_.book as usize]);
+    let i = i32::from(st.borg.book_idx[as_.book.ix()]);
 
     // Paranoia
     if i < 0 {
@@ -707,9 +708,9 @@ pub fn borg_spell(st: &BorgState, spell: borg_spells) -> bool {
 
 /// Cheat the "spell" info for a single book (`borg_cheat_spell`)
 fn borg_cheat_spell(game: &crate::game_view::GameView, magic: &mut MagicState, kit: &Kit, book_num: i32) {
-    let book = game.class().book(book_num);
+    let book = game.class().book(crate::borg_types::BookIdx(book_num));
     for spell_num in 0..book.num_spells {
-        let cspell = game.class().book_spell(book_num, spell_num);
+        let cspell = game.class().book_spell(crate::borg_types::BookIdx(book_num), spell_num);
         let flags = i32::from(game.spell_flags(cspell.sidx));
         let clevel = kit.borg.tr(BI_CLEVEL);
         let as_ = &mut magic.magics[cspell.sidx as usize];
@@ -768,7 +769,7 @@ pub fn borg_cheat_spells_into(st: &mut BorgState, kit: &mut Kit) {
 
         let mut book_num = 0;
         while book_num < st.game.class().num_books() {
-            let book = st.game.class().book(book_num);
+            let book = st.game.class().book(crate::borg_types::BookIdx(book_num));
             if i32::from(tval) == book.tval && i32::from(sval) == book.sval {
                 // Note book locations
                 kit.borg.book_idx[book_num as usize] = i as i16;
@@ -809,8 +810,8 @@ fn borg_get_book_offset(game: &crate::game_view::GameView, index: i32) -> i32 {
     }
 
     // Find the book, count the spells in previous books
-    while count + game.class().book(book).num_spells - 1 < index {
-        count += game.class().book(book).num_spells;
+    while count + game.class().book(crate::borg_types::BookIdx(book)).num_spells - 1 < index {
+        count += game.class().book(crate::borg_types::BookIdx(book)).num_spells;
         book += 1;
     }
 
@@ -850,7 +851,7 @@ fn borg_init_spell(st: &mut BorgState, spell_num: i32) {
     // a bool: 0 or 1 (BORG_MAGIC_LOST) until borg_cheat_spells runs
     spell.status = u8::from(status);
     spell.times = 0;
-    spell.book = cspell.bidx;
+    spell.book = crate::borg_types::BookIdx(cspell.bidx);
 }
 
 /// Prepare a book (`borg_prepare_book_info`)

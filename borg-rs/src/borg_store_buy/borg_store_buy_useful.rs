@@ -2,12 +2,13 @@
 //!
 //! Moved from `borg_store_buy.rs` (Track O2, O14), no body changed.
 
+use crate::borg_danger::Means;
 use super::*;
 
 /// Step 3 -- buy "useful" things from a shop (to be used)
 /// (`borg_think_shop_buy_useful`).
 pub fn borg_think_shop_buy_useful(st: &mut BorgState) -> bool {
-    let hole = borg_first_empty_inventory_slot(st);
+    let hole = borg_first_empty_inventory_slot(&Means::of(st));
 
     /* Require one empty slot */
     if hole == -1 {
@@ -123,7 +124,7 @@ pub(super) fn borg_think_shop_buy_useful_in(st: &mut BorgState, tr: &mut crate::
             /* Remove one item from shop (sometimes) */
             sub_iqty(&mut ware_mut(st, k, n).iqty, qty);
 
-            let mut slot: i32 = -1;
+            let mut slot: Option<crate::borg_types::Slot> = None;
 
             /* require two empty slots to buy things to wield */
             if (hole + 1) < pack_slots_as( &tr.view(st)) {
@@ -142,7 +143,7 @@ pub(super) fn borg_think_shop_buy_useful_in(st: &mut BorgState, tr: &mut crate::
                      * purchase to be seen as fuel only
                      */
                     if crate::knowledge::flag_has(&light.flags, OF_BURNS_OUT as i32) {
-                        slot = -1;
+                        slot = None;
                     }
 
                     /* the borg will buy torches to replace a lantern when he should
@@ -152,7 +153,7 @@ pub(super) fn borg_think_shop_buy_useful_in(st: &mut BorgState, tr: &mut crate::
                     if i32::from(light.sval) == st.item_val.sv_light_lantern
                         && crate::knowledge::flag_has(&light.flags, OF_TAKES_FUEL as i32)
                     {
-                        slot = -1;
+                        slot = None;
                     }
                 }
 
@@ -160,14 +161,14 @@ pub(super) fn borg_think_shop_buy_useful_in(st: &mut BorgState, tr: &mut crate::
                  * replace our current weapon
                  */
                 if tval == TV_DIGGING {
-                    slot = -1;
+                    slot = None;
                 }
             }
 
             let p: i32;
 
             /* Consider new equipment */
-            if slot >= 0 {
+            if let Some(crate::borg_types::Slot(slot)) = slot {
                 /* Move equipment into inventory */
                 tr_from_safe(&st.items, tr, hole, slot);
 
@@ -339,7 +340,7 @@ pub(super) fn borg_think_home_buy_useful_in(st: &mut BorgState, tr: &mut crate::
 
         /* Consider new equipment-- Must check both ring slots */
         let mut p: i32 = 0;
-        if slot >= 0 {
+        if let Some(crate::borg_types::Slot(slot)) = slot {
             /* Require two empty slots */
             if hole == -1 || (hole + 1) >= pack_slots_as( &tr.view(st)) {
                 /* Restore shop item */
@@ -436,7 +437,7 @@ pub(super) fn borg_think_home_buy_useful_in(st: &mut BorgState, tr: &mut crate::
         if p <= b_p {
             /* Restore hole if we are trying an item in inventory that didn't
              * work equipped */
-            if slot >= 0 {
+            if slot.is_some() {
                 tr_item(tr, hole).iqty = 0;
             }
 

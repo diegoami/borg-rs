@@ -20,6 +20,7 @@
 //! to the store or the dungeon thinker. The globals `shop_num` and
 //! `borg_do_spell` and the statics of `borg_check_save` live in
 //! `ThinkState`. C bugs kept are listed in `docs/c-bugs.md` (section 51).
+use crate::headers::z_type_h::loc;
 use crate::borg_decision::{Change, Decision};
 use crate::borg::BorgTime;
 use crate::borg_execute::{borg_execute, Command};
@@ -323,7 +324,7 @@ fn think_store(st: &mut BorgState, rng: &mut dyn crate::rng::Draw, screen: &mut 
     /* Check for being in a store */
     // (the screen is read after the notes made so far are shown)
     crate::borg_io::flush_notes(st);
-    if 0 == borg_what_text(1, 3, 4, &mut t_a, &mut buf) && matches!(cstr(&buf), b"Stor" | b"Home") {
+    if 0 == borg_what_text(loc { x: 1, y: 3 }, 4, &mut t_a, &mut buf) && matches!(cstr(&buf), b"Stor" | b"Home") {
         // borg_think_store returns true on every path, so the think ends
         // here as in the donor.
         return crate::borg_think_store::borg_think_store(st, rng, screen);

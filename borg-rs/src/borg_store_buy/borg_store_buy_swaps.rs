@@ -81,7 +81,7 @@ pub(super) fn home_buy_swap_in(st: &mut BorgState, tr: &mut crate::borg_trait::T
         if which == Swap::Weapon {
             /* Obtain "slot" make sure its a weapon */
             let slot = borg_wield_slot(ware(&st.store, home, n));
-            if slot != inven_wield() {
+            if slot != Some(crate::borg_types::Slot(inven_wield())) {
                 continue;
             }
         }

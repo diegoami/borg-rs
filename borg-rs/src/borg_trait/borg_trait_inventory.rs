@@ -82,7 +82,7 @@ pub(super) fn notice_pack_item(core: &crate::borg::CoreState, game: &crate::game
         /* Books */
         TV_MAGIC_BOOK | TV_PRAYER_BOOK | TV_NATURE_BOOK | TV_SHADOW_BOOK | TV_OTHER_BOOK => {
             /* Skip incorrect books (if we can browse this book, it is good) */
-            if !game.can_browse(item.kind as usize) {
+            if !game.can_browse(crate::borg_types::KindIdx(item.kind as u16)) {
                 return;
             }
             /* Count the books (a book number of -1 panics where C writes
@@ -401,7 +401,7 @@ pub(super) fn borg_notice_inventory(st: &BorgState, kit: &mut Kit) {
         /* this happens when we are deciding what to buy so items */
         /* are put in empty slots */
         if borg_is_ammo(i32::from(item.tval)) {
-            borg_notice_ammo(st, kit, slot);
+            borg_notice_ammo(st, kit, crate::borg_types::Slot(slot));
             continue;
         }
 

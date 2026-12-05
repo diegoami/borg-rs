@@ -123,7 +123,7 @@ pub fn borg_play_magic(st: &BorgState, bored: bool) -> bool {
         return false;
     }
     // C bug 9: `==`, not `&` (kept)
-    if st.cave.grid(st.borg.c.x, st.borg.c.y).info == BORG_DARK {
+    if st.cave.grid(st.borg.c).info == BORG_DARK {
         return false;
     }
 
@@ -132,7 +132,7 @@ pub fn borg_play_magic(st: &BorgState, bored: bool) -> bool {
         let as_ = &st.magic.magics[spell_num as usize];
 
         // Look for the book in inventory
-        if st.borg.book_idx[as_.book as usize] < 0 {
+        if st.borg.book_idx[as_.book.ix()] < 0 {
             continue;
         }
 
@@ -175,7 +175,7 @@ pub fn borg_play_magic(st: &BorgState, bored: bool) -> bool {
         borg_note_bytes(&st.log, &note);
 
         // Learn the spell from the book
-        let book = i32::from(st.borg.book_idx[as_.book as usize]);
+        let book = i32::from(st.borg.book_idx[as_.book.ix()]);
         borg_execute(&st.cmds, Command::Study(Slot(book)));
 
         // Specify the spell
@@ -203,7 +203,7 @@ pub fn borg_play_magic(st: &BorgState, bored: bool) -> bool {
         let as_ = st.magic.magics[spell_num as usize];
 
         // No such book
-        if st.borg.book_idx[as_.book as usize] < 0 {
+        if st.borg.book_idx[as_.book.ix()] < 0 {
             continue;
         }
 

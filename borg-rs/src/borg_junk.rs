@@ -23,6 +23,7 @@
 //! swap slots (`weapon_swap`, `armour_swap`) are re-read at each use:
 //! `borg_notice(true)` recomputes them.
 
+use crate::headers::z_type_h::loc;
 use crate::borg_types::Slot;
 use crate::borg_danger::borg_danger_as;
 use crate::borg_inventory::borg_first_empty_inventory_slot_as;
@@ -100,12 +101,12 @@ fn randarts(game: &crate::game_view::GameView) -> bool {
 /// `danger_here` reading the Borg's own records from `me` (Track O, O4).
 fn danger_here_as(st: &BorgState, me: &Me) -> i32 {
     let (y, x) = (me.borg.c.y, me.borg.c.x);
-    borg_danger_as(st, me, y, x, 1, true, false)
+    borg_danger_as(st, me, loc { y: y, x: x }, 1, true, false)
 }
 
 /// `borg_grids[borg.c.y][borg.c.x].feat != FEAT_FLOOR`
 fn off_floor(borg: &crate::borg::Borg, cave: &crate::borg_cave::CaveState) -> bool {
-    u32::from(cave.grid(borg.c.x, borg.c.y).feat) != FEAT_FLOOR
+    u32::from(cave.grid(borg.c).feat) != FEAT_FLOOR
 }
 
 /// `is_swap` reading the Borg's own records from `me` (Track O, O4).
@@ -166,14 +167,14 @@ fn weapon_while_digging(items: &crate::borg_item::ItemState, item: &borg_item) -
 /// and destroy it (`borg_destroy_floor`).
 pub fn borg_destroy_floor(st: &BorgState) -> bool {
     let (x, y) = (st.borg.c.x, st.borg.c.y);
-    let t = st.cave.grid(x, y).take;
+    let t = st.cave.grid(loc { x: x, y: y }).take;
     if t == 0 {
         return false;
     }
 
     /* double check that there is an object here.  This is simulating doing */
     /* "look" so it is okay */
-    if st.game.top_floor_object(x, y).is_none() {
+    if st.game.top_floor_object(loc { x: x, y: y }).is_none() {
         return false;
     }
 
@@ -182,9 +183,9 @@ pub fn borg_destroy_floor(st: &BorgState) -> bool {
         return false;
     }
 
-    let base = if take.kidx != 0 { crate::knowledge::kind_base_name(take.kidx as usize) } else { None };
+    let base = if take.kidx != crate::borg_types::KindIdx(0) { crate::knowledge::kind_base_name(take.kidx) } else { None };
     if let Some(base) = base {
-        let s = [b"# Destroying floor item ", base, crate::knowledge::kind_name(take.kidx as usize)].concat();
+        let s = [b"# Destroying floor item ", base, crate::knowledge::kind_name(take.kidx)].concat();
         borg_note_bytes(&st.log, &s);
     } else {
         borg_note(&st.log, "# Destroying floor item.");
@@ -478,7 +479,7 @@ pub fn borg_drop_junk(st: &mut BorgState) -> bool {
         }
 
         /* dont crush our spell books */
-        if st.game.can_browse(item.kind as usize) {
+        if st.game.can_browse(crate::borg_types::KindIdx(item.kind as u16)) {
             continue;
         }
 
@@ -586,9 +587,6 @@ pub fn borg_drop_junk(st: &mut BorgState) -> bool {
 
         /* Evaluate the inventory */
         let p = kit.power(st);
-
-        /* Restore the item (the donor's restore) */
-        crate::borg_trait::restore_from_safe(&mut st.items, i);
 
         last = Some(kit);
 
@@ -832,7 +830,7 @@ pub fn borg_drop_hole(st: &mut BorgState, desperate: bool) -> bool {
         }
 
         /* don't crush our spell books */
-        if st.game.can_browse(item.kind as usize) {
+        if st.game.can_browse(crate::borg_types::KindIdx(item.kind as u16)) {
             continue;
         }
 
@@ -908,9 +906,6 @@ pub fn borg_drop_hole(st: &mut BorgState, desperate: bool) -> bool {
 
         /* Evaluate the inventory */
         let mut p = kit.power(st);
-
-        /* Restore the item (the donor's restore) */
-        crate::borg_trait::restore_from_safe(&mut st.items, i);
 
         last = Some(kit);
 
@@ -1430,11 +1425,6 @@ pub fn borg_remove_stuff(st: &mut BorgState) -> bool {
 
         /* Evaluate the inventory */
         let p = kit.power(st);
-
-        /* Restore the item and the hole (the donor's restore) */
-        let moved = st.items.items[i as usize];
-        crate::borg_trait::restore_from_safe(&mut st.items, i);
-        crate::borg_trait::leave_in_hole(&mut st.items, hole, moved);
 
         last = Some(kit);
 

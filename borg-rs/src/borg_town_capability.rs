@@ -3,6 +3,7 @@
 //! Rows are engine facts, not borg_power bonuses. The eight legacy needs
 //! remain intact for historical replay. New records carry these curves and
 //! per-copy supply vectors, including every secondary effect.
+use crate::borg_danger::Means;
 use std::collections::{BTreeMap, BTreeSet};
 use crate::borg_headers::{borg_h::*, borg_trait_h::*};
 use crate::borg_town_dispose::{KitItem, Place};
@@ -93,8 +94,8 @@ fn coverage(row: &[i64; 5], amount: i64) -> i64 {
 }
 
 impl Model {
-    pub fn units(&self, scope: i64, slot: i64, count: i64) -> Vec<(usize, i64)> {
-        self.supplies.iter().filter(|r| r[0] == scope && r[1] == slot)
+    pub fn units(&self, scope: i64, slot: crate::borg_types::StockSlot, count: i64) -> Vec<(usize, i64)> {
+        self.supplies.iter().filter(|r| r[0] == scope && r[1] == i64::from(slot))
             .map(|r| (r[2] as usize, r[3] * count)).collect()
     }
     pub fn gain(&self, units: &[(usize, i64)]) -> i64 {
@@ -106,18 +107,18 @@ impl Model {
             coverage(r, (r[3] + n).max(0)) - coverage(r, r[3])
         }).sum()
     }
-    pub fn ware(&self, shop: u8, slot: u8, count: i32) -> i64 {
-        self.gain(&self.units(i64::from(shop), i64::from(slot), i64::from(count)))
+    pub fn ware(&self, shop: u8, slot: crate::borg_types::StockSlot, count: i32) -> i64 {
+        self.gain(&self.units(i64::from(shop), slot, i64::from(count)))
     }
     pub fn scope(it: &KitItem) -> i64 { if it.place == Place::Pack { PACK } else { HOME } }
     pub fn keep(&self, it: &KitItem) -> i64 {
-        -self.gain(&self.units(Self::scope(it), i64::from(it.slot), -i64::from(it.qty)))
+        -self.gain(&self.units(Self::scope(it), it.slot, -i64::from(it.qty)))
     }
     pub fn take(&self, it: &KitItem) -> i64 {
-        self.gain(&self.units(Self::scope(it), i64::from(it.slot), i64::from(it.qty)))
+        self.gain(&self.units(Self::scope(it), it.slot, i64::from(it.qty)))
     }
     pub fn reserve(&self, it: &KitItem, sign: i64, discount: i64) -> i64 {
-        self.units(Self::scope(it), i64::from(it.slot), i64::from(it.qty)).into_iter().map(|(id, n)| {
+        self.units(Self::scope(it), it.slot, i64::from(it.qty)).into_iter().map(|(id, n)| {
             let r = &self.curves[id];
             let from = r[4];
             let to = (from + sign * n).max(0);
@@ -125,17 +126,17 @@ impl Model {
         }).sum()
     }
     pub fn change(&mut self, it: &KitItem, sign: i64) {
-        for (id, n) in self.units(Self::scope(it), i64::from(it.slot), sign * i64::from(it.qty)) {
+        for (id, n) in self.units(Self::scope(it), it.slot, sign * i64::from(it.qty)) {
             self.curves[id][3] = (self.curves[id][3] + n).max(0);
         }
     }
     pub fn change_home(&mut self, it: &KitItem, sign: i64) {
-        for (id, n) in self.units(Self::scope(it), i64::from(it.slot), sign * i64::from(it.qty)) {
+        for (id, n) in self.units(Self::scope(it), it.slot, sign * i64::from(it.qty)) {
             self.curves[id][4] = (self.curves[id][4] + n).max(0);
         }
     }
-    pub fn mask(&self, shop: u8, slot: u8) -> u64 {
-        self.units(i64::from(shop), i64::from(slot), 1).iter().fold(0, |m, &(id, _)| m | (1 << id))
+    pub fn mask(&self, shop: u8, slot: crate::borg_types::StockSlot) -> u64 {
+        self.units(i64::from(shop), slot, 1).iter().fold(0, |m, &(id, _)| m | (1 << id))
     }
     pub fn valid(&self) -> bool {
         self.available.iter().all(|r| (0..=7).contains(&r[0]) && (0..=255).contains(&r[1]) && (0..=255).contains(&r[2]))
@@ -300,7 +301,7 @@ fn supplies(item: &borg_item, ctx: &Context, origin: (i64, usize)) -> Vec<(usize
     if !item.aware { return Vec::new(); }
     let st = ctx.st;
     let qty = i64::from(item.iqty).max(1);
-    let mut effects = st.game.kind_effect_values(item.kind as usize, ctx.journey.level as i32);
+    let mut effects = st.game.kind_effect_values(crate::borg_types::KindIdx(item.kind as u16), ctx.journey.level as i32);
     if tval == TV_SCROLL && i32::from(item.sval) == st.item_val.sv_scroll_phase_door {
         return vec![(PHASE, UNIT)]; // TELEPORT(10) is not full Teleportation.
     }
@@ -332,11 +333,11 @@ fn supplies(item: &borg_item, ctx: &Context, origin: (i64, usize)) -> Vec<(usize
         return if item.timeout > 0 { vec![(LIGHT, i64::from(item.timeout) * UNIT)] } else { Vec::new() };
     }
     if tval == TV_DIGGING { return vec![(DIG, UNIT)]; }
-    if crate::knowledge::tval_is_book_k(item.kind as usize) {
+    if crate::knowledge::tval_is_book_k(crate::borg_types::KindIdx(item.kind as u16)) {
         for b in 0..st.game.class().num_books().min(9) {
-            let book = st.game.class().book(b);
+            let book = st.game.class().book(crate::borg_types::BookIdx(b));
             if book.tval != i32::from(item.tval) || book.sval != i32::from(item.sval) { continue; }
-            let usable = (0..book.num_spells).map(|s| st.game.class().book_spell(b, s))
+            let usable = (0..book.num_spells).map(|s| st.game.class().book_spell(crate::borg_types::BookIdx(b), s))
                 .filter(|s| s.slevel <= ctx.journey.level as i32 && s.smana <= st.borg.tr(BI_MAXSP)).count();
             if usable > 0 { return vec![(BOOKS + b as usize, UNIT)]; }
         }
@@ -367,13 +368,13 @@ fn supplies(item: &borg_item, ctx: &Context, origin: (i64, usize)) -> Vec<(usize
     let uses = if tval == TV_WAND || tval == TV_STAFF { i64::from(item.pval).max(0) * UNIT / qty }
         else if tval == TV_ROD {
             // MINIMISE/AVERAGE are pure; the rod's physical cooldown is not a level gate.
-            let turns = crate::knowledge::kind_recharge_average(item.kind as usize).max(1);
+            let turns = crate::knowledge::kind_recharge_average(crate::borg_types::KindIdx(item.kind as u16)).max(1);
             rod_uses(qty, i64::from(item.timeout), i64::from(turns), ctx.journey.turns) * UNIT / qty
         } else { UNIT };
     for (_, units) in &mut out { *units = *units * uses / UNIT; }
     out.retain(|&(_, units)| units > 0);
     if matches!(tval, TV_WAND | TV_STAFF) && item.pval > 0 {
-        let maximum = crate::knowledge::kind_charge_average(item.kind as usize).max(1);
+        let maximum = crate::knowledge::kind_charge_average(crate::borg_types::KindIdx(item.kind as u16)).max(1);
         if i64::from(item.pval) < i64::from(maximum) * qty { out.push((RECHARGE_TARGET, UNIT)); }
     }
     out
@@ -473,7 +474,7 @@ pub fn observe(st: &BorgState, stock: &Stock, kit: &[KitItem], journey: Journey)
     // are 1000 physical potions. Books and mana must actually be available.
     for (si, spell) in st.magic.magics.iter().enumerate() {
         if spell.status < crate::borg_magic::BORG_MAGIC_TEST || spell.rating == 0
-            || !crate::borg_magic::borg_spell_legal_fail(st, spell.spell_enum, 20) { continue; }
+            || !crate::borg_magic::borg_spell_legal_fail(&Means::of(st), spell.spell_enum, 20) { continue; }
         let effects = st.game.spell_effect_values(si as i32, journey.level as i32);
         // Only information/access services suppress duplicate purchases.
         // Mana-free attacks and healing remain valuable alongside spells.
@@ -504,7 +505,7 @@ pub fn audit(st: &BorgState, journey: Journey, model: &Model) {
         && !crate::knowledge::flag_has(&light.flags, crate::headers::list_object_flags_h::OF_NO_FUEL as i32) };
     let _ = writeln!(file, "{{\"hypothetical_known_items\":1,\"class\":{},\"level\":{},\"curves\":{:?}}}", st.borg.tr(BI_CLASS), journey.level, model.curves);
     for kind in 1..usize::from(crate::knowledge::z_info().k_max) {
-        let k = crate::knowledge::kind(kind);
+        let k = crate::knowledge::kind(crate::borg_types::KindIdx(kind as u16));
         if k.name.is_none() { continue; }
         let mut item = crate::borg_item::blank_item();
         item.kind = kind as u32;
@@ -520,8 +521,8 @@ pub fn audit(st: &BorgState, journey: Journey, model: &Model) {
         let units = supplies(&item, &ctx, (0, 0));
         let units_json = units.iter().map(|(id, n)| format!("[{id},{n}]")).collect::<Vec<_>>().join(",");
         let _ = writeln!(file, "{{\"kind\":{},\"name\":{:?},\"tval\":{},\"sval\":{},\"supplies\":[{}],\"gain\":{},\"gear\":{}}}",
-            kind, String::from_utf8_lossy(crate::knowledge::kind_name(kind)), k.tval, k.sval, units_json,
-            model.gain(&units), i32::from(crate::borg_inventory::borg_wield_slot(&item) >= 0));
+            kind, String::from_utf8_lossy(crate::knowledge::kind_name(crate::borg_types::KindIdx(kind as u16))), k.tval, k.sval, units_json,
+            model.gain(&units), i32::from(crate::borg_inventory::borg_wield_slot(&item).is_some()));
     }
 }
 
@@ -579,7 +580,7 @@ pub fn shared_groups(groups: Vec<crate::borg_town_solve::Group>, input: &crate::
             choice.cost += i64::from(count) * i64::from(c.price);
             choice.weight += i64::from(count) * i64::from(c.weight);
             if c.slots_cost > 0 { slots.insert(c.class); }
-            units.extend(model.units(i64::from(c.shop), i64::from(c.slot), i64::from(count)));
+            units.extend(model.units(i64::from(c.shop), c.slot, i64::from(count)));
             if facts.get(&(c.shop, c.slot)).is_some_and(|f| f.serves & (1 << crate::borg_town_utility::index(crate::borg_town_usefulness::Need::Knowledge)) != 0) { learned.insert(c.kind); }
         }
         choice.slots = slots.len() as i32;
@@ -631,7 +632,7 @@ mod tests {
     fn model() -> Model {
         Model { available: Vec::new(), packing: None, curves: (0..COUNT).map(|i| [i as i64, 100 * UNIT, UNIT, 0, 0]).collect(), supplies: Vec::new() }
     }
-    fn item(place: Place, slot: u8, count: i32) -> KitItem {
+    fn item(place: Place, slot: crate::borg_types::StockSlot, count: i32) -> KitItem {
         KitItem { joins_pack: false, place, slot, kind: 1, qty: count, weight: 10, need: -1, reduction: 0,
             power: 0, proceeds: 0, sell_shop: 0, unknown: false, unknown_flavour: false, just_bought: false, serves: 0 }
     }
@@ -690,20 +691,20 @@ mod tests {
     fn replenishment_competes_with_existing_and_substitute_stock() {
         let mut m = model();
         m.supplies = vec![[0, 0, ATTACK as i64, UNIT], [1, 0, ATTACK as i64, UNIT]];
-        let first = m.ware(0, 0, 1);
+        let first = m.ware(0, crate::borg_types::StockSlot(0), 1);
         let two_kinds = m.gain(&[(ATTACK, UNIT), (ATTACK, UNIT)]);
         assert!(two_kinds < first * 2, "two kinds do not each claim the full shortage");
         m.curves[ATTACK][3] = 10 * UNIT;
-        assert!(m.ware(0, 0, 1) < first);
+        assert!(m.ware(0, crate::borg_types::StockSlot(0), 1) < first);
         m.curves[ATTACK][2] = -UNIT; // one-time access/repair, such as a class book
-        assert_eq!(m.ware(0, 0, 1), 0);
+        assert_eq!(m.ware(0, crate::borg_types::StockSlot(0), 1), 0);
     }
     #[test]
     fn keeping_and_buying_use_identical_units_and_home_withdrawals_reprice() {
         let mut m = model();
         m.supplies = vec![[PACK, 0, ATTACK as i64, UNIT], [HOME, 0, ATTACK as i64, UNIT]];
-        let pack = item(Place::Pack, 0, 1);
-        let home = item(Place::Home, 0, 1);
+        let pack = item(Place::Pack, crate::borg_types::StockSlot(0), 1);
+        let home = item(Place::Home, crate::borg_types::StockSlot(0), 1);
         m.curves[ATTACK][3] = UNIT;
         let loss = m.keep(&pack);
         m.change(&pack, -1);
@@ -721,7 +722,7 @@ mod tests {
         m.curves[RECHARGE_TARGET][3] = UNIT;
         m.supplies.push([PACK, 0, RECHARGE_TARGET as i64, UNIT]);
         assert!(m.gain(&[(RECHARGE, UNIT)]) > 0);
-        m.change(&item(Place::Pack, 0, 1), -1);
+        m.change(&item(Place::Pack, crate::borg_types::StockSlot(0), 1), -1);
         assert_eq!(m.gain(&[(RECHARGE, UNIT)]), 0);
     }
     #[test]
@@ -729,10 +730,10 @@ mod tests {
         let mut m = model();
         m.curves[BOOKS][2] = -UNIT;
         m.supplies.push([4, 0, BOOKS as i64, UNIT]);
-        assert!(m.ware(4, 0, 1) > 0);
-        assert_eq!(m.ware(4, 0, 2), m.ware(4, 0, 1));
+        assert!(m.ware(4, crate::borg_types::StockSlot(0), 1) > 0);
+        assert_eq!(m.ware(4, crate::borg_types::StockSlot(0), 2), m.ware(4, crate::borg_types::StockSlot(0), 1));
         m.curves[BOOKS][3] = UNIT;
-        assert_eq!(m.ware(4, 0, 1), 0);
+        assert_eq!(m.ware(4, crate::borg_types::StockSlot(0), 1), 0);
     }
     #[test]
     fn temporary_sight_and_snapshot_detection_share_time_units() {
@@ -828,11 +829,11 @@ mod tests {
     fn wearable_and_fuel_share_one_curve_and_keep_slot_exclusivity() {
         use crate::borg_town_stock::Candidate;
         use crate::borg_town_solve::{Choice,Group,GroupKey,Limits};
-        let cs:Vec<_>=(0..3).map(|i|Candidate {shop:0,slot:i,kind:u32::from(i)+1,tval:0,sval:0,
+        let cs:Vec<_>=(0..3).map(|i|Candidate {shop:0,slot:crate::borg_types::StockSlot(i),kind:u32::from(i)+1,tval:0,sval:0,
             price:1,qty:1,weight:0,slots_cost:1,stack_count:0,class:u16::from(i)}).collect();
         let mut m=model();m.supplies=(0..3).map(|i|[0,i,LIGHT as i64,UNIT]).collect();
-        let choice=|i|Choice {picks:vec![(i,1)],cost:1,value:m.ware(0,i as u8,1),slots:1,weight:0};
-        let groups=vec![Group {key:GroupKey::Slot(5),options:vec![Choice::default(),choice(0),choice(1)]},
+        let choice=|i|Choice {picks:vec![(i,1)],cost:1,value:m.ware(0,crate::borg_types::StockSlot(i as u8),1),slots:1,weight:0};
+        let groups=vec![Group {key:GroupKey::Slot(crate::borg_types::EquipSlot(5)),options:vec![Choice::default(),choice(0),choice(1)]},
             Group {key:GroupKey::Class(2),options:vec![Choice::default(),choice(2)]}];
         let limits=Limits {gold:100,pack_slots:5,weight:100};
         let input=crate::borg_town_record::StepInput {revision:9,capability:Some(&m),utility:true,candidates:cs.clone(),facts:&[],tryon:&[],limits,
@@ -846,7 +847,7 @@ mod tests {
     }
     #[test]
     fn home_sale_changes_the_next_reserve_marginal() {
-        let mut m=model();let home=item(Place::Home,0,1);m.supplies=vec![[HOME,0,ATTACK as i64,UNIT]];
+        let mut m=model();let home=item(Place::Home, crate::borg_types::StockSlot(0),1);m.supplies=vec![[HOME,0,ATTACK as i64,UNIT]];
         m.curves[ATTACK][4]=2*UNIT;let first=m.reserve(&home,-1,500);
         m.change_home(&home,-1);let second=m.reserve(&home,-1,500);
         assert!(second<first,"the final remaining reserve is more valuable");

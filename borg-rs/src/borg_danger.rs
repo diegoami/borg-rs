@@ -19,6 +19,7 @@
 //! `borg_kills` (`st.kills`, borg-flow-kill.c), copied once per monster,
 //! and its race from the engine's `r_info`.
 
+use crate::headers::z_type_h::loc;
 use crate::borg_projection::borg_projectable_as;
 use crate::borg_magic::borg_spell_legal_as;
 use crate::borg_cave::{BorgGrid, AUTO_MAX_X, AUTO_MAX_Y};
@@ -193,6 +194,45 @@ impl<'a> Me<'a> {
 
 static NO_TP_OTHER: TpOther = TpOther::empty();
 
+/// The Borg's means (Track O2, #432): the records that say what it is,
+/// what it carries and what it can cast or activate, read together by the
+/// spell, item and slot checks. The map, the monsters, the command log and
+/// the notes are not here: a function that takes `Means` decides from the
+/// Borg's own means alone. The fields are named as `BorgState` names them.
+#[derive(Clone, Copy)]
+pub(crate) struct Means<'a> {
+    pub borg: &'a Borg,
+    pub traits: &'a TraitState,
+    pub items: &'a crate::borg_item::ItemState,
+    pub trait_swap: &'a TraitSwapState,
+    pub home: &'a crate::borg_home_notice::HomeState,
+    pub game: &'a crate::game_view::LiveGame,
+    pub magic: &'a crate::borg_magic::MagicState,
+    pub item_val: &'a crate::borg_item_val::ItemValState,
+    pub act: &'a crate::borg_item_activation::ActivationIds,
+}
+
+impl<'a> Means<'a> {
+    pub(crate) fn of(st: &'a BorgState) -> Self {
+        Means {
+            borg: &st.borg,
+            traits: &st.traits,
+            items: &st.items,
+            trait_swap: &st.trait_swap,
+            home: &st.home,
+            game: &st.game,
+            magic: &st.magic,
+            item_val: &st.item_val,
+            act: &st.act,
+        }
+    }
+
+    /// The `Me` view of the same records ([`Me::of`]).
+    pub(crate) fn me(&self) -> Me<'a> {
+        Me::new(self.borg, self.traits, &self.items.items, self.trait_swap, self.home)
+    }
+}
+
 /// No home counts: the view the home notice reads while it writes them.
 pub(crate) static NO_HOME: std::sync::LazyLock<crate::borg_home_notice::HomeState> =
     std::sync::LazyLock::new(Default::default);
@@ -201,31 +241,31 @@ pub(crate) static NO_HOME: std::sync::LazyLock<crate::borg_home_notice::HomeStat
 #[allow(clippy::too_many_arguments)]
 pub fn borg_danger_one_kill(
     st: &BorgState,
-    y: i32,
-    x: i32,
+    at: loc,
     c: i32,
     i: i32,
     average: bool,
     full_damage: bool,
 ) -> i32 {
-    borg_danger_one_kill_as(st, &Me::of(st), y, x, c, i, average, full_damage)
+    let (y, x) = (at.y, at.x);
+    borg_danger_one_kill_as(st, &Me::of(st), loc { y: y, x: x }, c, i, average, full_damage)
 }
 
 /// `borg_danger` with the live records (see [`borg_danger_as`]).
 pub fn borg_danger(
     st: &BorgState,
-    y: i32,
-    x: i32,
+    at: loc,
     c: i32,
     average: bool,
     full_damage: bool,
 ) -> i32 {
-    borg_danger_as(st, &Me::of(st), y, x, c, average, full_damage)
+    let (y, x) = (at.y, at.x);
+    borg_danger_as(st, &Me::of(st), loc { y: y, x: x }, c, average, full_damage)
 }
 
 /// `rf_has(r_info[kill->r_idx].flags, flag)`
 fn rf(kill: &BorgKill, flag: u32) -> bool {
-    crate::knowledge::race_flag_has(usize::from(kill.r_idx), flag)
+    crate::knowledge::race_flag_has(kill.r_idx, flag)
 }
 
 /// `INVEN_LIGHT` (`z_info->pack_size + 5`)
@@ -235,7 +275,7 @@ fn inven_light() -> usize {
 
 /// Does protection from evil work against this monster?
 fn pfe_applies(me: &Me, kill: &BorgKill) -> bool {
-    let r_ptr = crate::knowledge::race(usize::from(kill.r_idx));
+    let r_ptr = crate::knowledge::race(kill.r_idx);
     me.borg.temp.prot_from_evil && rf(kill, RF_EVIL) && me.borg.tr(BI_CLEVEL) >= r_ptr.level
 }
 
@@ -278,7 +318,7 @@ mod engine_free_tests {
     /// The danger at the Borg's grid for `c` turns.
     macro_rules! danger {
         ($st:expr, $c:expr) => {
-            borg_danger(&$st, $st.borg.c.y, $st.borg.c.x, $c, true, true)
+            borg_danger(&$st, $st.borg.c, $c, true, true)
         };
     }
 
@@ -300,7 +340,7 @@ mod engine_free_tests {
         // game turns a move give it 20 energy a turn, q = 20 a Borg turn,
         // and next to the Borg the blows scale by q / 10.
         let mut st = noticed_warrior();
-        add_monster(&mut st, GRIP, 51, 30, 25, true);
+        add_monster(&mut st, crate::borg_types::RaceIdx(GRIP), 51, 30, 25, true);
         assert_eq!(danger!(st, 1), 4 * 20 / 10);
         assert_eq!(danger!(st, 2), 4 * 40 / 10);
     }
@@ -308,7 +348,7 @@ mod engine_free_tests {
     #[test]
     fn a_monster_beyond_twenty_grids_has_no_danger() {
         let mut st = noticed_warrior();
-        add_monster(&mut st, GRIP, 80, 30, 25, true);
+        add_monster(&mut st, crate::borg_types::RaceIdx(GRIP), 80, 30, 25, true);
         assert_eq!(danger!(st, 1), 0);
     }
 
@@ -318,7 +358,7 @@ mod engine_free_tests {
         // action. The eye is slow to act (110: q = 10, no scaling) and
         // never moves, so two grids away its blows do not count.
         let mut st = noticed_warrior();
-        let near = add_monster(&mut st, FLOATING_EYE, 51, 30, 11, true);
+        let near = add_monster(&mut st, crate::borg_types::RaceIdx(FLOATING_EYE), 51, 30, 11, true);
         assert_eq!(danger!(st, 1), 200);
         st.kills.kills[near].pos.x = 52;
         assert_eq!(danger!(st, 1), 0);
@@ -330,7 +370,7 @@ mod engine_free_tests {
         // 4 + 7 = 11; asleep (sleepiness 80) adds 85%: 11 + 9 = 20; fast
         // (120), next to the Borg: 20 * 20 / 10 = 40.
         let mut st = noticed_warrior();
-        add_monster(&mut st, CAVE_SPIDER, 49, 29, 7, false);
+        add_monster(&mut st, crate::borg_types::RaceIdx(CAVE_SPIDER), 49, 29, 7, false);
         assert_eq!(danger!(st, 1), 40);
     }
 
@@ -339,7 +379,7 @@ mod engine_free_tests {
         // Two HIT:HURT:1d8 blows: 16; his escort (friends) adds 18/10:
         // 16 + 28 = 44; fast (120), next to the Borg: 44 * 20 / 10 = 88.
         let mut st = noticed_warrior();
-        add_monster(&mut st, BULLROARER_THE_HOBBIT, 50, 31, 60, true);
+        add_monster(&mut st, crate::borg_types::RaceIdx(BULLROARER_THE_HOBBIT), 50, 31, 60, true);
         assert_eq!(danger!(st, 1), 88);
     }
 }

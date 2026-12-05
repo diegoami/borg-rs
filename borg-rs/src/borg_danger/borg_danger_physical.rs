@@ -2,6 +2,7 @@
 //!
 //! Moved from `borg_danger.rs` (Track O2, O14), no body changed.
 
+use crate::headers::z_type_h::loc;
 use super::*;
 
 /// Calculate base danger from a monster's physical attacks
@@ -36,14 +37,14 @@ pub(super) fn borg_danger_physical(
     }
 
     // Mega-Hack -- unknown monsters (or "player ghosts"
-    if kill.r_idx == 0 {
+    if kill.r_idx == crate::borg_types::RaceIdx(0) {
         return 1000;
     }
-    if i32::from(kill.r_idx) >= i32::from(crate::knowledge::z_info().r_max) - 1 {
+    if i32::from(kill.r_idx.0) >= i32::from(crate::knowledge::z_info().r_max) - 1 {
         return 1000;
     }
 
-    let r_idx = usize::from(kill.r_idx);
+    let r_idx = kill.r_idx;
     let level = crate::knowledge::race(r_idx).level;
     let half = !flags.attacking && pfe;
 
@@ -570,7 +571,7 @@ pub(super) fn count_safe_spots(cave: &crate::borg_cave::CaveState, me: &Me, kill
             let x = spot_x + kill.pos.x;
             let y = spot_y + kill.pos.y;
 
-            let ag: &BorgGrid = cave.grid(x, y);
+            let ag: &BorgGrid = cave.grid(loc { x: x, y: y });
 
             // skip our own spot
             if x == kill.pos.x && y == kill.pos.y {

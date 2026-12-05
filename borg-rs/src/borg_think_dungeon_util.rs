@@ -20,6 +20,7 @@
 //! table). `borg_feeling_stuff` is `st.think_dungeon.feeling_stuff`
 //! (borg_think_dungeon).
 
+use crate::borg_danger::Means;
 use crate::borg_types::Dir;
 use crate::borg_cave::{AUTO_MAX_X, AUTO_MAX_Y};
 use crate::borg::BorgTime;
@@ -104,8 +105,9 @@ fn pack_slots(borg: &crate::borg::Borg) -> i32 {
 }
 
 /// `borg_grids[y][x].feat` as a terrain index.
-fn feat_at(cave: &crate::borg_cave::CaveState, x: i32, y: i32) -> u32 {
-    u32::from(cave.grid(x, y).feat)
+fn feat_at(cave: &crate::borg_cave::CaveState, at: loc) -> u32 {
+    let (x, y) = (at.x, at.y);
+    u32::from(cave.grid(loc { x: x, y: y }).feat)
 }
 
 /// `(ddx_ddd[i], ddy_ddd[i])`
@@ -152,15 +154,15 @@ pub fn borg_money_scum(st: &mut BorgState, rng: &mut dyn crate::rng::Draw) -> bo
 
     /* sometimes twitch in order to move around some */
     if i64::from(st.borg.time.now) % divisor != 0 {
-        let mut dirs = [0i32; 8];
+        let mut dirs = [Dir(0); 8];
         let mut count = 0usize;
 
         /* Enumerate candidates: there may be no adjacent floor at all. */
         for i in 0..8 {
             let (dx, dy) = dd(i);
             let (nx, ny) = (st.borg.c.x + dx, st.borg.c.y + dy);
-            if st.game.in_bounds_fully(nx, ny) && feat_at(&st.cave, nx, ny) == FEAT_FLOOR {
-                dirs[count] = i32::from(crate::knowledge::ddd(i));
+            if st.game.in_bounds_fully(loc { x: nx, y: ny }) && feat_at(&st.cave, loc { x: nx, y: ny }) == FEAT_FLOOR {
+                dirs[count] = crate::knowledge::ddd(i);
                 count += 1;
             }
         }
@@ -169,11 +171,11 @@ pub fn borg_money_scum(st: &mut BorgState, rng: &mut dyn crate::rng::Draw) -> bo
         if count != 0 {
             let dir = dirs[rng.randint0(count as u32) as usize];
             st.borg.goal.aim(loc {
-                x: st.borg.c.x + i32::from(crate::knowledge::ddx(dir as usize)),
-                y: st.borg.c.y + i32::from(crate::knowledge::ddy(dir as usize)),
+                x: st.borg.c.x + dir.dx(),
+                y: st.borg.c.y + dir.dy(),
             });
             borg_execute(&st.cmds, Command::Escape);
-            borg_execute(&st.cmds, Command::Move(Dir(dir)));
+            borg_execute(&st.cmds, Command::Move(dir));
         }
     }
 
@@ -236,7 +238,7 @@ pub fn borg_think_dungeon_light(st: &mut BorgState, rng: &mut dyn crate::rng::Dr
 
     /* Test for stairs */
     if !st.game.opt(OPT_birth_force_descend)
-        && feat_at(&st.cave, st.borg.c.x, st.borg.c.y) == FEAT_LESS
+        && feat_at(&st.cave, st.borg.c) == FEAT_LESS
     {
         /* Usable stairs */
         borg_note(&st.log, "# Testing for stairs .");
@@ -248,14 +250,14 @@ pub fn borg_think_dungeon_light(st: &mut BorgState, rng: &mut dyn crate::rng::Dr
 
     /* If on a glowing grid, got some food, and low mana, then rest here */
     if (st.borg.tr(BI_CURSP) < st.borg.tr(BI_MAXSP) && st.borg.tr(BI_MAXSP) > 0)
-        && (st.cave.grid(st.borg.c.x, st.borg.c.y).info & BORG_GLOW != 0
+        && (st.cave.grid(st.borg.c).info & BORG_GLOW != 0
             || st.borg.tr(BI_CLASS) == CLASS_NECROMANCER)
         && st.borg.tr(BI_ISWEAK) == 0
-        && (borg_spell_legal(st, HERBAL_CURING)
-            || borg_spell_legal(st, REMOVE_HUNGER)
+        && (borg_spell_legal(&Means::of(st), HERBAL_CURING)
+            || borg_spell_legal(&Means::of(st), REMOVE_HUNGER)
             || st.borg.tr(BI_FOOD) >= st.borg.tr(BI_CDEPTH))
-        && (borg_spell_legal(st, CALL_LIGHT) || borg_spell_legal(st, LIGHT_ROOM))
-        && (!borg_spell_okay(st, CALL_LIGHT) && !borg_spell_okay(st, LIGHT_ROOM))
+        && (borg_spell_legal(&Means::of(st), CALL_LIGHT) || borg_spell_legal(&Means::of(st), LIGHT_ROOM))
+        && (!borg_spell_okay(&Means::of(st), CALL_LIGHT) && !borg_spell_okay(&Means::of(st), LIGHT_ROOM))
     {
         let mut not_safe = false;
 
@@ -265,12 +267,12 @@ pub fn borg_think_dungeon_light(st: &mut BorgState, rng: &mut dyn crate::rng::Dr
             let (x, y) = (st.borg.c.x + dx, st.borg.c.y + dy);
 
             /* Bounds check */
-            if !st.game.in_bounds_fully(x, y) {
+            if !st.game.in_bounds_fully(loc { x: x, y: y }) {
                 continue;
             }
 
             /* Check for adjacent Monster */
-            if st.cave.grid(x, y).kill != 0 {
+            if st.cave.grid(loc { x: x, y: y }).kill != 0 {
                 not_safe = true;
             }
         }
@@ -309,12 +311,12 @@ pub fn borg_think_dungeon_light(st: &mut BorgState, rng: &mut dyn crate::rng::Dr
             let (x, y) = (st.borg.c.x + dx, st.borg.c.y + dy);
 
             /* Bounds check */
-            if !st.game.in_bounds_fully(x, y) {
+            if !st.game.in_bounds_fully(loc { x: x, y: y }) {
                 continue;
             }
 
             /* Access the grid */
-            let ag = *st.cave.grid(x, y);
+            let ag = *st.cave.grid(loc { x: x, y: y });
             let feat = u32::from(ag.feat);
 
             /* skip the Wall grids */
@@ -327,8 +329,8 @@ pub fn borg_think_dungeon_light(st: &mut BorgState, rng: &mut dyn crate::rng::Dr
                 && (y == st.borg.c.y && x == st.borg.c.x)
             {
                 /* Cheat the grid info to see if the door is lit */
-                if st.game.square(st.borg.c.x, st.borg.c.y).glow {
-                    st.cave.grid_mut(x, y).info |= BORG_GLOW;
+                if st.game.square(st.borg.c).glow {
+                    st.cave.grid_mut(loc { x: x, y: y }).info |= BORG_GLOW;
                 }
                 continue;
             }
@@ -388,7 +390,7 @@ pub fn borg_think_dungeon_light(st: &mut BorgState, rng: &mut dyn crate::rng::Dr
     if borg_flow_stair_less(st, GOAL_FLEE, false, rng) && !st.game.opt(OPT_birth_force_descend)
     {
         /* Usable stairs */
-        if feat_at(&st.cave, st.borg.c.x, st.borg.c.y) == FEAT_LESS {
+        if feat_at(&st.cave, st.borg.c) == FEAT_LESS {
             /* Take the stairs */
             borg_note(&st.log, "# Taking up Stairs (low Light).");
             borg_execute(&st.cmds, Command::GoUp);
@@ -465,7 +467,7 @@ pub fn borg_think_stair_scum(st: &mut BorgState, rng: &mut dyn crate::rng::Draw)
     /* `ag`: the Borg's grid (the Borg does not move during the call) */
     let (ax, ay) = (st.borg.c.x, st.borg.c.y);
 
-    let feat = u32::from(st.game.square(st.borg.c.x, st.borg.c.y).feat);
+    let feat = u32::from(st.game.square(st.borg.c).feat);
 
     /* examine equipment and swaps */
     crate::borg_trait::borg_notice(st, true);
@@ -485,7 +487,7 @@ pub fn borg_think_stair_scum(st: &mut BorgState, rng: &mut dyn crate::rng::Draw)
      * know that a stair is under him.  Cheat to see if one is
      * there
      */
-    if feat == FEAT_MORE && feat_at(&st.cave, ax, ay) != FEAT_MORE {
+    if feat == FEAT_MORE && feat_at(&st.cave, loc { x: ax, y: ay }) != FEAT_MORE {
         /* Check for an existing "down stairs" */
         let mut i = 0;
         while i < i32::from(st.stairs.more.num) {
@@ -502,10 +504,10 @@ pub fn borg_think_stair_scum(st: &mut BorgState, rng: &mut dyn crate::rng::Draw)
         track_stair(st, Stairs::More, i);
 
         /* tell the array */
-        st.cave.grid_mut(ax, ay).feat = FEAT_MORE as u8;
+        st.cave.grid_mut(loc { x: ax, y: ay }).feat = FEAT_MORE as u8;
     }
 
-    if feat == FEAT_LESS && feat_at(&st.cave, ax, ay) != FEAT_LESS {
+    if feat == FEAT_LESS && feat_at(&st.cave, loc { x: ax, y: ay }) != FEAT_LESS {
         /* Check for an existing "up stairs" */
         let mut i = 0;
         while i < i32::from(st.stairs.less.num) {
@@ -524,7 +526,7 @@ pub fn borg_think_stair_scum(st: &mut BorgState, rng: &mut dyn crate::rng::Draw)
         track_stair(st, Stairs::Less, i);
 
         /* Tell the array */
-        st.cave.grid_mut(ax, ay).feat = FEAT_LESS as u8;
+        st.cave.grid_mut(loc { x: ax, y: ay }).feat = FEAT_LESS as u8;
     }
 
     /* First deal with staying alive */
@@ -556,8 +558,8 @@ pub fn borg_think_stair_scum(st: &mut BorgState, rng: &mut dyn crate::rng::Draw)
 
     /* Scumming Mode - Going down */
     if st.stairs.more.num != 0
-        && (feat_at(&st.cave, ax, ay) == FEAT_MORE
-            || feat_at(&st.cave, ax, ay) == FEAT_LESS
+        && (feat_at(&st.cave, loc { x: ax, y: ay }) == FEAT_MORE
+            || feat_at(&st.cave, loc { x: ax, y: ay }) == FEAT_LESS
             || st.borg.tr(BI_CDEPTH) < 30)
     {
         if st.stairs.more.num >= 2 {
@@ -568,7 +570,7 @@ pub fn borg_think_stair_scum(st: &mut BorgState, rng: &mut dyn crate::rng::Draw)
         b_j = nearest_stair(&st.borg, &st.stairs, Stairs::More, b_j);
 
         /* if the downstair is close and path is safe, continue on */
-        if b_j < 8 || feat_at(&st.cave, ax, ay) == FEAT_MORE || st.borg.tr(BI_CDEPTH) < 30 {
+        if b_j < 8 || feat_at(&st.cave, loc { x: ax, y: ay }) == FEAT_MORE || st.borg.tr(BI_CDEPTH) < 30 {
             /* Note */
             borg_note(&st.log, "# Scumming Mode.  Power Diving. ");
 
@@ -583,7 +585,7 @@ pub fn borg_think_stair_scum(st: &mut BorgState, rng: &mut dyn crate::rng::Draw)
             }
 
             /* if standing on a stair */
-            if feat_at(&st.cave, ax, ay) == FEAT_MORE {
+            if feat_at(&st.cave, loc { x: ax, y: ay }) == FEAT_MORE {
                 /* Take the DownStair */
                 borg_execute(&st.cmds, Command::GoDown);
 
@@ -595,7 +597,7 @@ pub fn borg_think_stair_scum(st: &mut BorgState, rng: &mut dyn crate::rng::Draw)
     /* Scumming Mode - Going up */
     if st.stairs.less.num != 0
         && st.borg.tr(BI_CDEPTH) != 1
-        && (feat_at(&st.cave, ax, ay) == FEAT_MORE || feat_at(&st.cave, ax, ay) == FEAT_LESS)
+        && (feat_at(&st.cave, loc { x: ax, y: ay }) == FEAT_MORE || feat_at(&st.cave, loc { x: ax, y: ay }) == FEAT_LESS)
     {
         /* `tmp_ag`: the Borg's grid again */
         let (tx, ty) = (st.borg.c.x, st.borg.c.y);
@@ -605,7 +607,7 @@ pub fn borg_think_stair_scum(st: &mut BorgState, rng: &mut dyn crate::rng::Draw)
         b_j = nearest_stair(&st.borg, &st.stairs, Stairs::Less, b_j);
 
         /* if the upstair is close and safe path, continue */
-        if b_j < 8 || feat_at(&st.cave, tx, ty) == FEAT_LESS {
+        if b_j < 8 || feat_at(&st.cave, loc { x: tx, y: ty }) == FEAT_LESS {
             /* Note */
             borg_note(&st.log, "# Scumming Mode.  Power Climb. ");
 
@@ -625,7 +627,7 @@ pub fn borg_think_stair_scum(st: &mut BorgState, rng: &mut dyn crate::rng::Draw)
                 return true;
             }
 
-            if feat_at(&st.cave, tx, ty) == FEAT_LESS && !st.game.opt(OPT_birth_force_descend) {
+            if feat_at(&st.cave, loc { x: tx, y: ty }) == FEAT_LESS && !st.game.opt(OPT_birth_force_descend) {
                 /* Take the Up Stair */
                 borg_execute(&st.cmds, Command::GoUp);
                 return true;
@@ -1138,8 +1140,8 @@ pub fn borg_excavate_vault(st: &mut BorgState, range: i32) -> bool {
     }
 
     /* only if you can cast the spell */
-    if !borg_spell_okay_fail(st, TURN_STONE_TO_MUD, 30)
-        && !borg_spell_okay_fail(st, SHATTER_STONE, 30)
+    if !borg_spell_okay_fail(&Means::of(st), TURN_STONE_TO_MUD, 30)
+        && !borg_spell_okay_fail(&Means::of(st), SHATTER_STONE, 30)
     {
         return false;
     }
@@ -1158,7 +1160,7 @@ pub fn borg_excavate_vault(st: &mut BorgState, range: i32) -> bool {
             }
 
             /* only deal with excavatable walls */
-            let feat = feat_at(&st.cave, x, y);
+            let feat = feat_at(&st.cave, loc { x: x, y: y });
             if feat != FEAT_GRANITE
                 && feat != FEAT_RUBBLE
                 && feat != FEAT_QUARTZ
@@ -1176,12 +1178,12 @@ pub fn borg_excavate_vault(st: &mut BorgState, range: i32) -> bool {
                 let (b_x, b_y) = (x + dx, y + dy);
 
                 /* Bounds check */
-                if !st.game.in_bounds_fully(b_x, b_y) {
+                if !st.game.in_bounds_fully(loc { x: b_x, y: b_y }) {
                     continue;
                 }
 
                 /* Not a perma, and not our spot. */
-                if feat_at(&st.cave, b_x, b_y) != FEAT_PERM {
+                if feat_at(&st.cave, loc { x: b_x, y: b_y }) != FEAT_PERM {
                     continue;
                 }
 
@@ -1214,7 +1216,7 @@ pub fn borg_excavate_vault(st: &mut BorgState, range: i32) -> bool {
         i += 1;
 
         /* skip non-projectable grids grid (I cant shoot them) */
-        if !borg_los(&st.cave, &st.game, st.borg.c.y, st.borg.c.x, ty, tx) {
+        if !borg_los(&st.cave, &st.game, st.borg.c, loc { y: ty, x: tx }) {
             continue;
         }
 
@@ -1240,7 +1242,7 @@ pub fn borg_excavate_vault(st: &mut BorgState, range: i32) -> bool {
             st.update.do_update_view = true;
             st.update.do_update_lite = true;
 
-            let ag = st.cave.grid_mut(tx, ty);
+            let ag = st.cave.grid_mut(loc { x: tx, y: ty });
             /* Not Lit */
             ag.info &= !BORG_GLOW;
             /* Dark */

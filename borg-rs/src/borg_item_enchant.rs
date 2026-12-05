@@ -18,6 +18,7 @@
 //! C (bonus, traits and scroll differ); here they are one function,
 //! `enchant_weapon`, with the same tests in the same order.
 
+use crate::borg_danger::Means;
 use crate::borg_types::Slot;
 use crate::borg_execute::{borg_execute, Command};
 use crate::borg_item::{inven_wield, quiver_end, quiver_start};
@@ -74,8 +75,8 @@ fn pack_has(items: &crate::borg_item::ItemState, tvals: &[u32]) -> bool {
 /// "*enchant*" scroll (`star_trait`) an item is done at `limit`, else at 8.
 /// `borg_spell_okay_fail` is tested first, as in C (it has no side
 /// effects).
-fn enchanted(st: &BorgState, spell: borg_spells, star_trait: u32, a: i32, limit: i32) -> bool {
-    if borg_spell_okay_fail(st, spell, 65) || st.borg.tr(star_trait) >= 1 {
+fn enchanted(m: &Means, spell: borg_spells, star_trait: u32, a: i32, limit: i32) -> bool {
+    if borg_spell_okay_fail(m, spell, 65) || m.borg.tr(star_trait) >= 1 {
         a >= limit
     } else {
         a >= 8
@@ -169,7 +170,7 @@ fn borg_enchant_to_a(st: &mut BorgState) -> bool {
         let a = i32::from(item.to_a);
 
         /* Skip "boring" items */
-        if enchanted(st, ENCHANT_ARMOUR, BI_AENCH_SARM, a, limit) {
+        if enchanted(&Means::of(st), ENCHANT_ARMOUR, BI_AENCH_SARM, a, limit) {
             continue;
         }
 
@@ -279,7 +280,7 @@ fn enchant_weapon(st: &mut BorgState, bonus: Bonus) -> bool {
         let a = bonus.of(item);
 
         /* Skip "boring" items */
-        if enchanted(st, ENCHANT_WEAPON, BI_AENCH_SWEP, a, limit) {
+        if enchanted(&Means::of(st), ENCHANT_WEAPON, BI_AENCH_SWEP, a, limit) {
             continue;
         }
 
@@ -313,7 +314,7 @@ fn enchant_weapon(st: &mut BorgState, bonus: Bonus) -> bool {
             let s_a = bonus.of(item);
 
             /* Skip items that are already enchanted */
-            if enchanted(st, ENCHANT_WEAPON, BI_AENCH_SWEP, s_a, limit) {
+            if enchanted(&Means::of(st), ENCHANT_WEAPON, BI_AENCH_SWEP, s_a, limit) {
                 skip = true;
             }
 
@@ -359,7 +360,7 @@ fn enchant_weapon(st: &mut BorgState, bonus: Bonus) -> bool {
             let a = bonus.of(item);
 
             /* Skip items that are already enchanted */
-            if enchanted(st, ENCHANT_WEAPON, BI_AENCH_SWEP, a, 10) {
+            if enchanted(&Means::of(st), ENCHANT_WEAPON, BI_AENCH_SWEP, a, 10) {
                 continue;
             }
 

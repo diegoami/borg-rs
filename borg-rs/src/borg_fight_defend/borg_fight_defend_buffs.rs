@@ -2,6 +2,7 @@
 //!
 //! Moved from `borg_fight_defend.rs` (Track O2, O14), no body changed.
 
+use crate::borg_danger::Means;
 use super::*;
 
 /// Bless/Prayer to prepare for battle (`borg_defend_aux_bless`).
@@ -53,13 +54,13 @@ pub(super) fn borg_defend_aux_bless_score(st: &BorgState, p1: i32) -> Option<(i3
     }
 
     /* no spell */
-    if !borg_spell_okay_fail(st, BLESS, fail_allowed)
-        && !borg_equips_item(st, st.act.blessing, true)
-        && !borg_equips_item(st, st.act.blessing2, true)
-        && !borg_equips_item(st, st.act.blessing3, true)
-        && -1 == borg_slot(st, TV_SCROLL as i32, st.item_val.sv_scroll_blessing)
-        && -1 == borg_slot(st, TV_SCROLL as i32, st.item_val.sv_scroll_holy_chant)
-        && -1 == borg_slot(st, TV_SCROLL as i32, st.item_val.sv_scroll_holy_prayer)
+    if !borg_spell_okay_fail(&Means::of(st), BLESS, fail_allowed)
+        && !borg_equips_item(&Means::of(st), st.act.blessing, true)
+        && !borg_equips_item(&Means::of(st), st.act.blessing2, true)
+        && !borg_equips_item(&Means::of(st), st.act.blessing3, true)
+        && -1 == borg_slot(&Means::of(st), TV_SCROLL as i32, st.item_val.sv_scroll_blessing)
+        && -1 == borg_slot(&Means::of(st), TV_SCROLL as i32, st.item_val.sv_scroll_holy_chant)
+        && -1 == borg_slot(&Means::of(st), TV_SCROLL as i32, st.item_val.sv_scroll_holy_prayer)
     {
         return None;
     }
@@ -69,7 +70,7 @@ pub(super) fn borg_defend_aux_bless_score(st: &BorgState, p1: i32) -> Option<(i3
         let kill = &st.kills.kills[i as usize];
 
         /* Skip dead monsters */
-        if kill.r_idx == 0 {
+        if kill.r_idx == crate::borg_types::RaceIdx(0) {
             continue;
         }
 
@@ -149,28 +150,28 @@ pub(super) fn borg_defend_aux_speed_score(st: &BorgState, p1: i32) -> Option<(i3
     let fail_allowed = scaled_fail(&st.borg, p1, 25, 10, 10);
 
     /* only cast defense spells if fail rate is not too high */
-    if borg_spell_okay_fail(st, HASTE_SELF, fail_allowed) {
+    if borg_spell_okay_fail(&Means::of(st), HASTE_SELF, fail_allowed) {
         speed_spell = true;
     }
 
     /* staff must have charges */
-    if borg_equips_staff_fail(st, st.item_val.sv_staff_speed) {
+    if borg_equips_staff_fail(&Means::of(st), st.item_val.sv_staff_speed) {
         speed_staff = true;
     }
 
     /* rod can't be charging */
-    if borg_equips_rod(st, st.item_val.sv_rod_speed) {
+    if borg_equips_rod(&Means::of(st), st.item_val.sv_rod_speed) {
         speed_rod = true;
     }
 
     /* Need some form */
-    if 0 > borg_slot(st, TV_POTION as i32, st.item_val.sv_potion_speed)
+    if 0 > borg_slot(&Means::of(st), TV_POTION as i32, st.item_val.sv_potion_speed)
         && !speed_staff
         && !speed_rod
         && !speed_spell
-        && !borg_equips_item(st, st.act.haste, true)
-        && !borg_equips_item(st, st.act.haste1, true)
-        && !borg_equips_item(st, st.act.haste2, true)
+        && !borg_equips_item(&Means::of(st), st.act.haste, true)
+        && !borg_equips_item(&Means::of(st), st.act.haste1, true)
+        && !borg_equips_item(&Means::of(st), st.act.haste2, true)
     {
         return None;
     }
@@ -180,9 +181,9 @@ pub(super) fn borg_defend_aux_speed_score(st: &BorgState, p1: i32) -> Option<(i3
     if speed_rod
         || speed_spell
         || speed_staff
-        || borg_equips_item(st, st.act.haste, true)
-        || borg_equips_item(st, st.act.haste1, true)
-        || borg_equips_item(st, st.act.haste2, true)
+        || borg_equips_item(&Means::of(st), st.act.haste, true)
+        || borg_equips_item(&Means::of(st), st.act.haste1, true)
+        || borg_equips_item(&Means::of(st), st.act.haste2, true)
     {
         good_speed = true;
     }
@@ -285,7 +286,7 @@ pub(super) fn borg_defend_aux_grim_purpose_score(st: &BorgState, mut p1: i32) ->
     /* if very scary, do not allow for much chance of fail */
     let fail_allowed = scaled_fail(&st.borg, p1, 25, 10, 10);
 
-    if !borg_spell_okay_fail(st, GRIM_PURPOSE, fail_allowed) {
+    if !borg_spell_okay_fail(&Means::of(st), GRIM_PURPOSE, fail_allowed) {
         return None;
     }
 
@@ -343,7 +344,7 @@ pub(super) fn borg_defend_aux_shield_score(st: &BorgState, p1: i32) -> Option<(i
     }
 
     if st.borg.has[st.item_val.kv_mush_stoneskin as usize] <= 0
-        && !borg_equips_item(st, st.act.shroom_stone, true)
+        && !borg_equips_item(&Means::of(st), st.act.shroom_stone, true)
     {
         return None;
     }
@@ -370,7 +371,7 @@ pub(super) fn borg_defend_aux_shield_score(st: &BorgState, p1: i32) -> Option<(i
 
 /// Hero to prepare for battle, +12 tohit (`borg_defend_aux_hero`).
 pub(super) fn borg_defend_aux_hero(st: &mut BorgState, p1: i32) -> i32 {
-    let Some((_, (spell, ))) = borg_defend_aux_hero_score(st, p1) else {
+    let Some((_, (spell, ))) = borg_defend_aux_hero_score(&Means::of(st), p1) else {
         return 0;
     };
 
@@ -390,23 +391,23 @@ pub(super) fn borg_defend_aux_hero(st: &mut BorgState, p1: i32) -> i32 {
 
 /// The score of `borg_defend_aux_hero` (Track O, O3): the donor's simulation of it,
 /// with the locals its act part reads. `None` where the donor returned 0.
-pub(super) fn borg_defend_aux_hero_score(st: &BorgState, p1: i32) -> Option<(i32, (bool, ))> {
+pub(super) fn borg_defend_aux_hero_score(m: &Means, p1: i32) -> Option<(i32, (bool, ))> {
     let fail_allowed = 15;
 
     /* already hero */
-    if st.borg.temp.hero {
+    if m.borg.temp.hero {
         return None;
     }
 
     /* Cant when screwed */
-    if screwed(&st.borg) {
+    if screwed(m.borg) {
         return None;
     }
 
     /* Heroism part of the heroism spell only kicks in after level 19 */
-    let spell = borg_spell_okay_fail(st, HEROISM, fail_allowed)
-        && tr(&st.borg, BI_CLEVEL) >= borg_heroism_level(st);
-    let potion = -1 != borg_slot(st, TV_POTION as i32, st.item_val.sv_potion_heroism);
+    let spell = borg_spell_okay_fail(m, HEROISM, fail_allowed)
+        && tr(m.borg, BI_CLEVEL) >= borg_heroism_level(m);
+    let potion = -1 != borg_slot(m, TV_POTION as i32, m.item_val.sv_potion_heroism);
     if !potion && !spell {
         return None;
     }
@@ -415,7 +416,7 @@ pub(super) fn borg_defend_aux_hero_score(st: &BorgState, p1: i32) -> Option<(i32
     /* "some danger" defined as "10% of x and not more than 50% of x */
     /* (not more than 70% when fighting a unique) */
     /* where x is the danger we are avoiding, usually current hp */
-    if some_danger(&st.borg, p1) {
+    if some_danger(m.borg, p1) {
         /* Simulation */
         /* hero is a low priority */
         return Some((1, (spell, )));
@@ -425,7 +426,7 @@ pub(super) fn borg_defend_aux_hero_score(st: &BorgState, p1: i32) -> Option<(i32
 
 /// Rapid Regen to prepare for battle (`borg_defend_aux_regen`).
 pub(super) fn borg_defend_aux_regen(st: &BorgState, p1: i32) -> i32 {
-    let Some((_, ())) = borg_defend_aux_regen_score(st, p1) else {
+    let Some((_, ())) = borg_defend_aux_regen_score(&Means::of(st), p1) else {
         return 0;
     };
 
@@ -441,30 +442,30 @@ pub(super) fn borg_defend_aux_regen(st: &BorgState, p1: i32) -> i32 {
 
 /// The score of `borg_defend_aux_regen` (Track O, O3): the donor's simulation of it,
 /// with the locals its act part reads. `None` where the donor returned 0.
-pub(super) fn borg_defend_aux_regen_score(st: &BorgState, p1: i32) -> Option<(i32, ())> {
+pub(super) fn borg_defend_aux_regen_score(m: &Means, p1: i32) -> Option<(i32, ())> {
     let fail_allowed = 15;
 
     /* already regenerating */
-    if st.borg.temp.regen {
+    if m.borg.temp.regen {
         return None;
     }
 
     /* Cant when screwed */
-    if screwed(&st.borg) {
+    if screwed(m.borg) {
         return None;
     }
 
     /* don't bother if not much to regenerate */
-    if tr(&st.borg, BI_MAXHP) < 100 {
+    if tr(m.borg, BI_MAXHP) < 100 {
         return None;
     }
 
-    if !borg_spell_okay_fail(st, RAPID_REGENERATION, fail_allowed) {
+    if !borg_spell_okay_fail(m, RAPID_REGENERATION, fail_allowed) {
         return None;
     }
 
     /* if we are in some danger but not much, go for a quick regen */
-    if some_danger(&st.borg, p1) {
+    if some_danger(m.borg, p1) {
         /* Simulation */
         /* regen is a low priority */
         return Some((1, ()));
@@ -475,7 +476,7 @@ pub(super) fn borg_defend_aux_regen_score(st: &BorgState, p1: i32) -> Option<(i3
 /// Berserk to prepare for battle, +24 tohit, -10 AC
 /// (`borg_defend_aux_berserk`).
 pub(super) fn borg_defend_aux_berserk(st: &mut BorgState, p1: i32) -> i32 {
-    let Some((_, ())) = borg_defend_aux_berserk_score(st, p1) else {
+    let Some((_, ())) = borg_defend_aux_berserk_score(&Means::of(st), p1) else {
         return 0;
     };
 
@@ -494,30 +495,30 @@ pub(super) fn borg_defend_aux_berserk(st: &mut BorgState, p1: i32) -> i32 {
 
 /// The score of `borg_defend_aux_berserk` (Track O, O3): the donor's simulation of it,
 /// with the locals its act part reads. `None` where the donor returned 0.
-pub(super) fn borg_defend_aux_berserk_score(st: &BorgState, p1: i32) -> Option<(i32, ())> {
+pub(super) fn borg_defend_aux_berserk_score(m: &Means, p1: i32) -> Option<(i32, ())> {
     let fail_allowed = 15;
 
     /* already berserk */
-    if st.borg.temp.berserk {
+    if m.borg.temp.berserk {
         return None;
     }
 
     /* Cant when screwed */
-    if screwed(&st.borg) {
+    if screwed(m.borg) {
         return None;
     }
 
-    if !borg_spell_okay_fail(st, BERSERK_STRENGTH, fail_allowed)
-        && -1 == borg_slot(st, TV_POTION as i32, st.item_val.sv_potion_berserk)
-        && !borg_equips_item(st, st.act.berserker, true)
-        && !borg_equips_item(st, st.act.rage_bless_resist, true)
-        && !borg_equips_item(st, st.act.shero, true)
+    if !borg_spell_okay_fail(m, BERSERK_STRENGTH, fail_allowed)
+        && -1 == borg_slot(m, TV_POTION as i32, m.item_val.sv_potion_berserk)
+        && !borg_equips_item(m, m.act.berserker, true)
+        && !borg_equips_item(m, m.act.rage_bless_resist, true)
+        && !borg_equips_item(m, m.act.shero, true)
     {
         return None;
     }
 
     /* if we are in some danger but not much, go for a quick bless */
-    if some_danger(&st.borg, p1) {
+    if some_danger(m.borg, p1) {
         /* Simulation */
         /* berserk is a low priority */
         return Some((5, ()));
@@ -533,7 +534,7 @@ pub(super) fn near_evil(borg: &crate::borg::Borg, cave: &crate::borg_cave::CaveS
         let kill = &kills.kills[i as usize];
 
         /* Skip dead monsters */
-        if kill.r_idx == 0 {
+        if kill.r_idx == crate::borg_types::RaceIdx(0) {
             continue;
         }
 
@@ -548,7 +549,7 @@ pub(super) fn near_evil(borg: &crate::borg::Borg, cave: &crate::borg_cave::CaveS
         }
 
         /* Get grid */
-        let ag = cave.grid(kill.pos.x, kill.pos.y);
+        let ag = cave.grid(kill.pos);
 
         /* don't count off-screen */
         if ag.info & BORG_OKAY == 0 {
@@ -598,7 +599,7 @@ pub(super) fn borg_defend_aux_smite_evil_score(st: &BorgState, p1: i32) -> Optio
         return None;
     }
 
-    if !borg_spell_okay_fail(st, SMITE_EVIL, fail_allowed) {
+    if !borg_spell_okay_fail(&Means::of(st), SMITE_EVIL, fail_allowed) {
         return None;
     }
 

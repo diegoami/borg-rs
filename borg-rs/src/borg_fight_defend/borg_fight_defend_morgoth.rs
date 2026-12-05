@@ -2,6 +2,8 @@
 //!
 //! Moved from `borg_fight_defend.rs` (Track O2, O14), no body changed.
 
+use crate::headers::z_type_h::loc;
+use crate::borg_danger::Means;
 use super::*;
 
 /// Try to get rid of all of the monsters while I build my Sea of Runes
@@ -64,7 +66,7 @@ pub(super) fn borg_defend_aux_tele_away_morgoth_score(st: &BorgState, sc: &mut F
     }
 
     /* Do I have the T.O. spell? */
-    if !borg_spell_okay_fail(st, TELEPORT_OTHER, fail_allowed) {
+    if !borg_spell_okay_fail(&Means::of(st), TELEPORT_OTHER, fail_allowed) {
         return None;
     }
 
@@ -98,7 +100,7 @@ pub(super) fn borg_defend_aux_tele_away_morgoth_score(st: &BorgState, sc: &mut F
         let kill = st.kills.kills[i as usize];
 
         /* Skip dead monsters */
-        if kill.r_idx == 0 {
+        if kill.r_idx == crate::borg_types::RaceIdx(0) {
             continue;
         }
 
@@ -108,7 +110,7 @@ pub(super) fn borg_defend_aux_tele_away_morgoth_score(st: &BorgState, sc: &mut F
         }
 
         /* Get grid */
-        let ag = grid(&st.cave, kill.pos.x, kill.pos.y);
+        let ag = grid(&st.cave, kill.pos);
 
         /* Never shoot off-screen */
         if ag.info & BORG_OKAY == 0 {
@@ -127,7 +129,7 @@ pub(super) fn borg_defend_aux_tele_away_morgoth_score(st: &BorgState, sc: &mut F
 
         /* Check the LOS */
         let (cy, cx) = (st.borg.c.y, st.borg.c.x);
-        if !borg_projectable(st, cy, cx, kill.pos.y, kill.pos.x) {
+        if !borg_projectable(st, loc { y: cy, x: cx }, kill.pos) {
             continue;
         }
 
@@ -179,7 +181,7 @@ pub(super) fn borg_defend_aux_banishment_morgoth(st: &mut BorgState) -> i32 {
             let r_idx = st.kills.kills[i as usize].r_idx;
 
             /* dead monsters or "player ghosts" */
-            if r_idx == 0 || is_ghost(r_idx) {
+            if r_idx == crate::borg_types::RaceIdx(0) || is_ghost(r_idx) {
                 continue;
             }
 
@@ -216,8 +218,8 @@ pub(super) fn borg_defend_aux_banishment_morgoth_score(st: &BorgState) -> Option
 
     /* (C has a disabled "#if 0" glyph count here) */
 
-    let banish_evil = borg_spell_okay_fail(st, BANISH_EVIL, fail_allowed);
-    let banishment = borg_spell_okay_fail(st, MASS_BANISHMENT, fail_allowed);
+    let banish_evil = borg_spell_okay_fail(&Means::of(st), BANISH_EVIL, fail_allowed);
+    let banishment = borg_spell_okay_fail(&Means::of(st), MASS_BANISHMENT, fail_allowed);
 
     /* Do I have the spell? (Banish Evil) */
     if !banishment && !banish_evil {
@@ -238,7 +240,7 @@ pub(super) fn borg_defend_aux_banishment_morgoth_score(st: &BorgState) -> Option
         let kill = st.kills.kills[i as usize];
 
         /* Skip dead monsters */
-        if kill.r_idx == 0 {
+        if kill.r_idx == crate::borg_types::RaceIdx(0) {
             continue;
         }
 
@@ -265,7 +267,7 @@ pub(super) fn borg_defend_aux_banishment_morgoth_score(st: &BorgState) -> Option
 
         /* Monster must be LOS */
         let (cy, cx) = (st.borg.c.y, st.borg.c.x);
-        if !borg_projectable(st, cy, cx, kill.pos.y, kill.pos.x) {
+        if !borg_projectable(st, loc { y: cy, x: cx }, kill.pos) {
             continue;
         }
 
@@ -342,9 +344,9 @@ pub(super) fn borg_defend_aux_light_morgoth_score(st: &BorgState) -> Option<(i32
     }
 
     /* Do I have the spell? */
-    if !borg_spell_okay_fail(st, SPEAR_OF_LIGHT, fail_allowed)
-        && !borg_spell_okay_fail(st, CLAIRVOYANCE, fail_allowed)
-        && !borg_spell_okay_fail(st, FUME_OF_MORDOR, fail_allowed)
+    if !borg_spell_okay_fail(&Means::of(st), SPEAR_OF_LIGHT, fail_allowed)
+        && !borg_spell_okay_fail(&Means::of(st), CLAIRVOYANCE, fail_allowed)
+        && !borg_spell_okay_fail(&Means::of(st), FUME_OF_MORDOR, fail_allowed)
     {
         return None;
     }
@@ -362,12 +364,12 @@ pub(super) fn borg_defend_aux_light_morgoth_score(st: &BorgState) -> Option<(i32
         let kill = &st.kills.kills[i as usize];
 
         /* Skip dead monsters */
-        if kill.r_idx == 0 {
+        if kill.r_idx == crate::borg_types::RaceIdx(0) {
             continue;
         }
 
         /* Skip non- Morgoth monsters */
-        if u32::from(kill.r_idx) != st.borg.id.morgoth {
+        if u32::from(kill.r_idx.0) != st.borg.id.morgoth {
             continue;
         }
 
@@ -389,7 +391,7 @@ pub(super) fn borg_defend_aux_light_morgoth_score(st: &BorgState) -> Option<(i32
         }
 
         /* We want at least one dark spot on the path */
-        if !borg_projectable_dark(&st.cave, st.borg.c.y, st.borg.c.x, y, x) {
+        if !borg_projectable_dark(&st.cave, st.borg.c, loc { y: y, x: x }) {
             continue;
         }
 

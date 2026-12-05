@@ -249,7 +249,7 @@ fn read_kind_dice() -> Vec<(usize, Vec<crate::knowledge::RandomValue>)> {
             .kinds
             .iter()
             .filter(|k| k.effect_list.iter().any(|e| e.dice == crate::knowledge::Dice::Expression))
-            .map(|k| (k.kidx as usize, live_dice(kind(k.kidx as usize).effect)))
+            .map(|k| (k.kidx.ix(), live_dice(kind(k.kidx.ix()).effect)))
             .collect()
     })
 }
@@ -824,13 +824,13 @@ pub fn race_max_num(r_idx: usize) -> u8 {
 unsafe fn monster_view(m: *const crate::headers::monster_h::monster) -> crate::game_view::MonsterView {
     let m = &*m;
     crate::game_view::MonsterView {
-        midx: m.midx,
+        midx: crate::borg_types::MonIdx(m.midx),
         grid: m.grid,
         hp: m.hp,
         maxhp: m.maxhp,
         m_timed: m.m_timed,
         mspeed: m.mspeed,
-        ridx: (!m.race.is_null()).then(|| (*m.race).ridx),
+        ridx: (!m.race.is_null()).then(|| crate::borg_types::RaceIdx((*m.race).ridx as u16)),
         attr: m.attr,
         mimics: !m.mimicked_obj.is_null(),
     }
@@ -850,7 +850,8 @@ pub fn square_monster(x: i32, y: i32) -> Option<crate::game_view::MonsterView> {
 }
 
 /// `cave->monsters[m_idx]` (any slot, live or not).
-pub fn cave_monster(m_idx: i32) -> crate::game_view::MonsterView {
+pub fn cave_monster(midx: crate::borg_types::MonIdx) -> crate::game_view::MonsterView {
+    let m_idx = midx.0;
     let max = i32::from(z_info().level_monster_max);
     assert!((0..max).contains(&m_idx), "monster index {m_idx} out of range");
     // SAFETY: `cave->monsters` has z_info->level_monster_max entries
@@ -1452,12 +1453,12 @@ fn read_store_feat_name(store: usize) -> Vec<u8> {
 // Map and messages (borg-log.c)
 
 /// `square_monster(cave, loc(x, y))->midx`, or `None` for no monster.
-pub fn square_monster_midx(x: i32, y: i32) -> Option<i32> {
+pub fn square_monster_midx(x: i32, y: i32) -> Option<crate::borg_types::MonIdx> {
     // SAFETY: `cave` is the current level; square_monster checks the
     // bounds itself (NULL outside); the result is NULL or a live monster.
     unsafe {
         let m = crate::headers::cave_h::square_monster(crate::headers::cave_h::cave, loc { x, y });
-        (!m.is_null()).then(|| (*m).midx)
+        (!m.is_null()).then(|| crate::borg_types::MonIdx((*m).midx))
     }
 }
 
@@ -1730,7 +1731,7 @@ fn read_player_races() -> Vec<crate::knowledge::PlayerRace> {
     let head = unsafe { crate::headers::player_h::races };
     by_index(head, |r| r.next, |r| {
         (r.ridx, crate::knowledge::PlayerRace {
-            ridx: r.ridx,
+            ridx: crate::borg_types::PlayerRaceIdx(r.ridx),
             r_adj: r.r_adj,
             r_skills: r.r_skills,
             infra: r.infra,
@@ -1807,7 +1808,7 @@ fn read_kind(kidx: usize) -> crate::knowledge::Kind {
     // the game.
     let base = (!k.base.is_null()).then(|| unsafe { &*k.base });
     crate::knowledge::Kind {
-        kidx: k.kidx,
+        kidx: crate::borg_types::KindIdx(k.kidx as u16),
         tval: k.tval,
         sval: k.sval,
         dd: k.dd,
@@ -1861,7 +1862,7 @@ fn read_race(r_idx: usize) -> crate::knowledge::Race {
             .collect()
     });
     crate::knowledge::Race {
-        ridx: r.ridx,
+        ridx: crate::borg_types::RaceIdx(r.ridx as u16),
         name: text(r.name).map(CStr::to_owned),
         plural: text(r.plural).map(|p| p.to_bytes().to_vec()),
         base_name: base_name.map(|n| n.to_bytes().to_vec()),

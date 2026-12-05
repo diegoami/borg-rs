@@ -2,6 +2,7 @@
 //!
 //! Moved from `borg_update.rs` (Track O2, O14), no body changed.
 
+use crate::headers::z_type_h::loc;
 use super::*;
 
 /// `v += d` on a `uint16_t` fear counter (computed in `int`, truncated).
@@ -12,7 +13,8 @@ pub(super) fn add_fear(v: &mut u16, d: i32) {
 /// Increase the "grid danger" from lots of monsters (`borg_fear_grid`).
 /// Each monster gives some danger to the grids it can see within 6
 /// grids, more the closer they are.
-pub(super) fn borg_fear_grid(st: &mut BorgState, y: i32, x: i32, mut k: i32) {
+pub(super) fn borg_fear_grid(st: &mut BorgState, at: loc, mut k: i32) {
+    let (y, x) = (at.y, at.x);
     // Not in town
     if st.borg.tr(BI_CDEPTH) == 0 {
         return;
@@ -29,7 +31,7 @@ pub(super) fn borg_fear_grid(st: &mut BorgState, y: i32, x: i32, mut k: i32) {
     }
 
     // Access the grid info
-    let kill = st.kills.kills[usize::from(st.cave.grid(x, y).kill)].pos;
+    let kill = st.kills.kills[usize::from(st.cave.grid(loc { x: x, y: y }).kill)].pos;
 
     // Level 50 borgs have greatly reduced Monster Fear
     if st.borg.tr(BI_CLEVEL) == 50 {
@@ -49,7 +51,7 @@ pub(super) fn borg_fear_grid(st: &mut BorgState, y: i32, x: i32, mut k: i32) {
             let (fy, fx) = (idx(y + y1), idx(x + x1));
 
             // Very Weak Fear at this range
-            if borg_los(&st.cave, &st.game, kill.y, kill.x, y + y1, x + x1) {
+            if borg_los(&st.cave, &st.game, kill, loc { y: y + y1, x: x + x1 }) {
                 add_fear(&mut st.danger.fear_monsters[fy][fx], k / 8);
             }
 
@@ -59,7 +61,7 @@ pub(super) fn borg_fear_grid(st: &mut BorgState, y: i32, x: i32, mut k: i32) {
             }
 
             // Weak Fear at this range
-            if borg_los(&st.cave, &st.game, kill.y, kill.x, y + y1, x + x1) {
+            if borg_los(&st.cave, &st.game, kill, loc { y: y + y1, x: x + x1 }) {
                 add_fear(&mut st.danger.fear_monsters[fy][fx], k / 5);
             }
 
@@ -69,7 +71,7 @@ pub(super) fn borg_fear_grid(st: &mut BorgState, y: i32, x: i32, mut k: i32) {
             }
 
             // Fear at this range
-            if borg_los(&st.cave, &st.game, kill.y, kill.x, y + y1, x + x1) {
+            if borg_los(&st.cave, &st.game, kill, loc { y: y + y1, x: x + x1 }) {
                 add_fear(&mut st.danger.fear_monsters[fy][fx], k / 3);
             }
 
@@ -79,7 +81,7 @@ pub(super) fn borg_fear_grid(st: &mut BorgState, y: i32, x: i32, mut k: i32) {
             }
 
             // Mild Fear at this range
-            if borg_los(&st.cave, &st.game, kill.y, kill.x, y + y1, x + x1) {
+            if borg_los(&st.cave, &st.game, kill, loc { y: y + y1, x: x + x1 }) {
                 add_fear(&mut st.danger.fear_monsters[fy][fx], k / 2);
             }
 
@@ -89,7 +91,7 @@ pub(super) fn borg_fear_grid(st: &mut BorgState, y: i32, x: i32, mut k: i32) {
             }
 
             // Full fear close to this monster
-            if borg_los(&st.cave, &st.game, kill.y, kill.x, y + y1, x + x1) {
+            if borg_los(&st.cave, &st.game, kill, loc { y: y + y1, x: x + x1 }) {
                 add_fear(&mut st.danger.fear_monsters[fy][fx], k);
             }
         }
@@ -103,11 +105,11 @@ pub(super) fn borg_fear_grid(st: &mut BorgState, y: i32, x: i32, mut k: i32) {
 pub(super) fn borg_fear_regional(
     st: &mut BorgState,
     who: Option<&[u8]>,
-    y: i32,
-    x: i32,
+    at: loc,
     k: i32,
     seen_guy: bool,
 ) {
+    let (y, x) = (at.y, at.x);
     // Do not add fear in a vault -- Cheating the cave info
     if engine::square_isvault(x, y) {
         return;
@@ -462,11 +464,11 @@ pub(super) fn spread_monster_fear(st: &mut BorgState) {
         let mut monster_in_vault = false;
 
         // Skip dead monsters
-        if kill.r_idx == 0 {
+        if kill.r_idx == crate::borg_types::RaceIdx(0) {
             continue;
         }
 
-        let r_idx = usize::from(kill.r_idx);
+        let r_idx = kill.r_idx;
         if crate::knowledge::race_flag_has(r_idx, RF_MULTIPLY) {
             st.borg.mon.breeders = st.borg.mon.breeders.wrapping_add(1);
         }
@@ -490,12 +492,12 @@ pub(super) fn spread_monster_fear(st: &mut BorgState) {
                 let y = kill.pos.y + i32::from(crate::knowledge::ddy_ddd(ii));
 
                 // Legal grid
-                if !st.game.in_bounds_fully(x, y) {
+                if !st.game.in_bounds_fully(loc { x: x, y: y }) {
                     continue;
                 }
 
                 // Skip unknown grids (important); mark a Vault monster
-                let feat = u32::from(st.cave.grid(x, y).feat);
+                let feat = u32::from(st.cave.grid(loc { x: x, y: y }).feat);
                 if feat == FEAT_NONE {
                     continue;
                 }
@@ -511,9 +513,9 @@ pub(super) fn spread_monster_fear(st: &mut BorgState) {
         }
 
         // Obtain some danger
-        let p = borg_danger(st, kill.pos.y, kill.pos.x, 1, false, false) / 10;
+        let p = borg_danger(st, kill.pos, 1, false, false) / 10;
 
         // Apply the Fear
-        borg_fear_grid(st, kill.pos.y, kill.pos.x, p);
+        borg_fear_grid(st, kill.pos, p);
     }
 }

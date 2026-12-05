@@ -2,6 +2,7 @@
 //!
 //! Moved from `borg_update.rs` (Track O2, O14), no body changed.
 
+use crate::headers::z_type_h::loc;
 use super::*;
 
 /// The level changed: reset the clocks, goals, lists and the map.
@@ -80,11 +81,11 @@ pub(super) fn new_level(st: &mut BorgState) {
     // Clear "panel" flags
     for y in 0..st.borg.panels.y {
         for x in 0..st.borg.panels.x {
-            st.update.set_detect(Detect::Wall, y, x, false);
-            st.update.set_detect(Detect::Trap, y, x, false);
-            st.update.set_detect(Detect::Door, y, x, false);
-            st.update.set_detect(Detect::Evil, y, x, false);
-            st.update.set_detect(Detect::Obj, y, x, false);
+            st.update.set_detect(Detect::Wall, loc { y: y, x: x }, false);
+            st.update.set_detect(Detect::Trap, loc { y: y, x: x }, false);
+            st.update.set_detect(Detect::Door, loc { y: y, x: x }, false);
+            st.update.set_detect(Detect::Evil, loc { y: y, x: x }, false);
+            st.update.set_detect(Detect::Obj, loc { y: y, x: x }, false);
         }
     }
 
@@ -109,7 +110,7 @@ pub(super) fn new_level(st: &mut BorgState) {
     b.goal.forget();
 
     // Clear "shop" goals
-    b.goal.choose_item(-1);
+    b.goal.choose_item(None);
     b.goal.choose_ware(-1);
     b.goal.visit_shop(-1);
 
@@ -225,7 +226,7 @@ pub(super) fn count_live_uniques(st: &mut BorgState) {
     while u_i < (r_max - 1) as u32 {
         let u = u_i as usize;
         u_i += 1;
-        let r = crate::knowledge::race(u);
+        let r = crate::knowledge::race(crate::borg_types::RaceIdx(u as u16));
 
         // Skip non-monsters
         if r.name.is_none() {
@@ -233,7 +234,7 @@ pub(super) fn count_live_uniques(st: &mut BorgState) {
         }
 
         // Skip non-uniques
-        if !crate::knowledge::race_flag_has(u, RF_UNIQUE) {
+        if !crate::knowledge::race_flag_has(crate::borg_types::RaceIdx(u as u16), RF_UNIQUE) {
             continue;
         }
 
@@ -248,7 +249,7 @@ pub(super) fn count_live_uniques(st: &mut BorgState) {
         }
 
         // skip certain questor or seasonal Monsters
-        if crate::knowledge::race_flag_has(u, RF_QUESTOR) || crate::knowledge::race_flag_has(u, RF_SEASONAL) {
+        if crate::knowledge::race_flag_has(crate::borg_types::RaceIdx(u as u16), RF_QUESTOR) || crate::knowledge::race_flag_has(crate::borg_types::RaceIdx(u as u16), RF_SEASONAL) {
             continue;
         }
 
@@ -437,7 +438,7 @@ pub(super) fn old_level(st: &mut BorgState) {
                 }
 
                 // Clear the "okay" field
-                st.cave.grid_mut(x, y).info &= !BORG_OKAY;
+                st.cave.grid_mut(loc { x: x, y: y }).info &= !BORG_OKAY;
             }
             dy += 1;
         }
