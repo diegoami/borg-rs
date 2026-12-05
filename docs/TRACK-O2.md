@@ -63,6 +63,8 @@ the grid positions passed as integer pairs.
 
 **Item-list slots (#433).** The item list is read by `Slot` (`items[slot]`: `Index<Slot>` for the list, `Slot::ix` for a raw index). The goal's pack item is a `GoalItem`, an `Option<Slot>` where the donor stored -1, and a new goal names slot 0, as the donor's zeroed record did. `GoalItem::raw` gives the donor's integer for the town records. The donor's `goal.ware = goal.item` in `clear_shop`, the light module and the sale is `copy_item_into_ware`. The helpers `note_desc`, `wear_trial`, `borg_notice_ammo`, `restore_from_safe` and `learning_key` take a `Slot`. Still open: `borg_wield_slot`, which returns -1 for none, and the locals that hold its result (`b_slot` in wear, `slot` in the buy trials), and the town planner's record fields, which name a slot of a shop's or the Home's stock as well as of the pack.
 
+**Books, stairs and the player race (#433).** A spell book by its place in the class's book list is a `BookIdx` (the magic table's `book`, the class's `book` and `book_spell`, the spell-entry lookups and the `^Z` spell list's prompt). The up staircase a flow starts from is an `Option<StairIdx>` (`borg_flow_spread`, `borg_flow_reverse`), `None` where the donor passed -1. The player's race is a `PlayerRaceIdx`, a different table from the monster races of `RaceIdx` (`PlayerRace.ridx`, `player_race`). `raw_ints` fell from 34 to 24.
+
 ## The read check (O16)
 
 Rule 1 lets a read of the game move only if it has no effect. The diagnostic build `--features track-o-read-check` (never shipped; `read_checked` and `game_fingerprint` in `borg-rs/src/engine.rs`) checks every read of the game view, a square or an object:

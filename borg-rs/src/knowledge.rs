@@ -77,7 +77,7 @@ pub struct Knowledge {
 /// fields the Borg reads.
 #[derive(Clone, Debug, Default)]
 pub struct PlayerRace {
-    pub ridx: u32,
+    pub ridx: crate::borg_types::PlayerRaceIdx,
     pub r_adj: [i32; 5],
     pub r_skills: [i32; 10],
     pub infra: i32,
@@ -209,13 +209,13 @@ impl PlayerClass {
     }
 
     /// `magic.books[book]` (panics for a book the class does not have).
-    pub fn book(&self, book: i32) -> &ClassBook {
-        assert!(book >= 0 && (book as usize) < self.books.len(), "class book index out of range");
-        &self.books[book as usize]
+    pub fn book(&self, book: crate::borg_types::BookIdx) -> &ClassBook {
+        assert!(book.0 >= 0 && book.ix() < self.books.len(), "class book index out of range");
+        &self.books[book.ix()]
     }
 
     /// `magic.books[book].spells[n]`.
-    pub fn book_spell(&self, book: i32, n: i32) -> &ClassSpell {
+    pub fn book_spell(&self, book: crate::borg_types::BookIdx, n: i32) -> &ClassSpell {
         let b = self.book(book);
         assert!(n >= 0 && (n as usize) < b.spells.len(), "book spell index out of range");
         &b.spells[n as usize]
@@ -283,10 +283,10 @@ pub fn find_class(name: &[u8]) -> i32 {
 }
 
 /// `races[ridx]` (the player race; panics for a race the game does not have).
-pub fn player_race(ridx: u32) -> &'static PlayerRace {
+pub fn player_race(ridx: crate::borg_types::PlayerRaceIdx) -> &'static PlayerRace {
     let races = &know().player_races;
-    assert!((ridx as usize) < races.len(), "player race {ridx} out of range");
-    &races[ridx as usize]
+    assert!(ridx.ix() < races.len(), "player race {ridx} out of range");
+    &races[ridx.ix()]
 }
 
 /// What the game data fixes of an object kind (`k_info[kidx]`): the

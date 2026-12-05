@@ -718,7 +718,7 @@ fn borg_flow_dark_3(st: &mut BorgState, b_stair: i32, rng: &mut dyn crate::rng::
     enqueue_temp(st, &mut map);
 
     /* Spread the flow (limit depth) */
-    crate::borg_flow::borg_flow_spread(st, &mut map, 5, false, true, false, -1, false);
+    crate::borg_flow::borg_flow_spread(st, &mut map, 5, false, true, false, None, false);
 
     commit_and_step(st, &map, c"dark-3", rng)
 }
@@ -776,10 +776,10 @@ fn borg_flow_dark_4(st: &mut BorgState, b_stair: i32, rng: &mut dyn crate::rng::
     /* Spread the flow (limit depth Leash) */
     if st.borg.tr(BI_CLEVEL) < 15 {
         /* Short Leash */
-        crate::borg_flow::borg_flow_spread(st, &mut map, leash, true, true, false, -1, false);
+        crate::borg_flow::borg_flow_spread(st, &mut map, leash, true, true, false, None, false);
     } else {
         /* Long Leash */
-        crate::borg_flow::borg_flow_spread(st, &mut map, 250, true, true, false, -1, false);
+        crate::borg_flow::borg_flow_spread(st, &mut map, 250, true, true, false, None, false);
     }
 
     /* Clear the edges (C bug 31: also forgets marks set before) */
@@ -820,10 +820,10 @@ fn borg_flow_dark_5(st: &mut BorgState, b_stair: i32, rng: &mut dyn crate::rng::
     let brave = i32::from(st.borg.avoidance) <= st.borg.tr(BI_CURHP);
     if (st.borg.tr(BI_CLEVEL) <= 5 && brave) || (st.borg.tr(BI_CLEVEL) <= 30 && brave) {
         /* Short Leash */
-        crate::borg_flow::borg_flow_spread(st, &mut map, leash, true, true, false, -1, false);
+        crate::borg_flow::borg_flow_spread(st, &mut map, leash, true, true, false, None, false);
     } else {
         /* Long Leash */
-        crate::borg_flow::borg_flow_spread(st, &mut map, 250, true, true, false, -1, false);
+        crate::borg_flow::borg_flow_spread(st, &mut map, 250, true, true, false, None, false);
     }
 
     commit_and_step(st, &map, c"dark-5", rng)

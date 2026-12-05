@@ -600,7 +600,7 @@ pub fn borg_flow_spread(
     mut optimize: bool,
     avoid: bool,
     tunneling: bool,
-    stair_idx: i32,
+    stair_idx: Option<crate::borg_types::StairIdx>,
     sneak: bool,
 ) {
     let data = map.data.clone();
@@ -616,9 +616,9 @@ pub fn borg_flow_spread(
 
     /* Use the closest stair for calculation distance (cost) from the stair to
      * the goal */
-    if stair_idx >= 0 && st.borg.tr(BI_CLEVEL) < 15 {
-        origin_y = st.stairs.less.y[stair_idx as usize];
-        origin_x = st.stairs.less.x[stair_idx as usize];
+    if let Some(stair) = stair_idx.filter(|_| st.borg.tr(BI_CLEVEL) < 15) {
+        origin_y = st.stairs.less.y[stair.ix()];
+        origin_x = st.stairs.less.x[stair.ix()];
         optimize = false;
     }
 
@@ -950,7 +950,7 @@ mod engine_free_tests {
     fn flow_to(st: &mut BorgState, gx: i32, gy: i32) -> FlowMap {
         let mut map = borg_flow_clear(st);
         borg_flow_enqueue_grid(st, &mut map, gy, gx);
-        borg_flow_spread(st, &mut map, 250, false, false, false, -1, false);
+        borg_flow_spread(st, &mut map, 250, false, false, false, None, false);
         map
     }
 
@@ -975,7 +975,7 @@ mod engine_free_tests {
         let mut st = warrior_in_a_room();
         let mut map = borg_flow_clear(&mut st);
         borg_flow_enqueue_grid(&mut st, &mut map, 28, 54);
-        borg_flow_spread(&mut st, &mut map, 2, false, false, false, -1, false);
+        borg_flow_spread(&mut st, &mut map, 2, false, false, false, None, false);
         for y in 27..=33 {
             for x in 45..=55 {
                 let d = chebyshev(x, y, 54, 28);
@@ -1052,7 +1052,7 @@ mod engine_free_tests {
         let mut st = warrior_in_a_room();
         let mut map = borg_flow_clear(&mut st);
         borg_flow_enqueue_grid(&mut st, &mut map, 30, 60);
-        borg_flow_spread(&mut st, &mut map, 250, false, true, false, -1, false);
+        borg_flow_spread(&mut st, &mut map, 250, false, true, false, None, false);
         assert_eq!(map.cost_at(30, 50), 255);
         assert_eq!(map.cost_at(30, 60), 0);
         assert!(!flow_commit(&mut st, &map, None, GOAL_MISC));

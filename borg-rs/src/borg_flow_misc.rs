@@ -162,7 +162,7 @@ pub fn borg_flow_reverse(
     optimize: bool,
     avoid: bool,
     tunneling: bool,
-    stair_idx: i32,
+    stair_idx: Option<crate::borg_types::StairIdx>,
     sneak: bool,
 ) -> crate::borg_flow::FlowMap {
     /* Clear the flow codes */

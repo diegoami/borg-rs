@@ -78,7 +78,7 @@ pub(super) fn used_immediately_as(item_val: &crate::borg_item_val::ItemValState,
 /// `total - (n * k)` computed in `long` and stored back in an `int32_t`.
 /// `borg_get_spell_entry(book, entry)` (borg-magic.c): the spell's
 /// `(level, power)`, or `None` for NULL.
-pub(super) fn spell_entry(game: &crate::game_view::LiveGame, magic: &crate::borg_magic::MagicState, book: i32, entry: i32) -> Option<(u8, u8)> {
+pub(super) fn spell_entry(game: &crate::game_view::LiveGame, magic: &crate::borg_magic::MagicState, book: crate::borg_types::BookIdx, entry: i32) -> Option<(u8, u8)> {
     crate::borg_magic::borg_get_spell_entry(&game, &magic, book, entry).map(|i| {
         let m = &magic.magics[i];
         (m.level, m.power)
@@ -202,10 +202,10 @@ pub fn borg_power_dynamic_as(st: &mut BorgState, me: &Me) -> i32 {
             continue;
         }
 
-        if st.game.class().book(book).dungeon {
+        if st.game.class().book(crate::borg_types::BookIdx(book)).dungeon {
             // The "hard" books: scan the spells
             for what in 0..9 {
-                let Some((level, power)) = spell_entry(&st.game, &st.magic, book, what) else {
+                let Some((level, power)) = spell_entry(&st.game, &st.magic, crate::borg_types::BookIdx(book), what) else {
                     break;
                 };
 
@@ -226,7 +226,7 @@ pub fn borg_power_dynamic_as(st: &mut BorgState, me: &Me) -> i32 {
             // The "easy" books: scan the spells
             let mut when: i32 = 99;
             for what in 0..9 {
-                let Some((level, _power)) = spell_entry(&st.game, &st.magic, book, what) else {
+                let Some((level, _power)) = spell_entry(&st.game, &st.magic, crate::borg_types::BookIdx(book), what) else {
                     break;
                 };
 
