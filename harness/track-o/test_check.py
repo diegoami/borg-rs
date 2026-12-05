@@ -176,6 +176,26 @@ class RatchetTests(unittest.TestCase):
         self.assertEqual(self.count(code, "fn_mut_state"), 1)
         self.assertEqual(self.count(code, "fn_ref_state"), 1)
 
+    def test_an_exception_that_matches_nothing_is_reported(self):
+        rules = {"fn_mut_state": [{"file": "borg_x.rs", "fn": "used", "reason": "r"},
+                                  {"file": "borg_x.rs", "fn": "gone", "reason": "r"},
+                                  {"file": "borg_y.rs", "fn": "*", "reason": "r"}]}
+        with TemporaryDirectory() as scratch:
+            root = Path(scratch)
+            (root / "borg_x.rs").write_text("fn used(st: &mut BorgState) {}\nfn other(st: &BorgState) {}\n")
+            used = set()
+            counts, _, _ = ratchet.measure(root, rules, ["fn_mut_state"], used=used)
+        self.assertEqual(counts["fn_mut_state"], 0)
+        self.assertEqual(ratchet.unused_exceptions(rules, used),
+                         ["exception fn_mut_state: borg_x.rs::gone matches nothing; remove it",
+                          "exception fn_mut_state: borg_y.rs::* matches nothing; remove it"])
+
+    def test_the_committed_exceptions_all_match(self):
+        baseline = ratchet.load_baseline(ratchet.BASELINE)
+        used = set()
+        ratchet.measure(ratchet.SOURCE, baseline.get("exceptions", {}), list(ratchet.MEASURES), used=used)
+        self.assertEqual(ratchet.unused_exceptions(baseline.get("exceptions", {}), used), [])
+
     def test_executor_file_is_exempt(self):
         self.assertEqual(self.count("fn g(st: &mut S) { borg_keypress(st, 1); }", "keypress",
                                     filename="borg_io.rs"), 0)
