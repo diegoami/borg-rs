@@ -306,6 +306,16 @@ class RatchetTests(unittest.TestCase):
         self.assertEqual(self.count("x\n" * 1500 + "\n\n", "long_modules"), 0)
         self.assertEqual(self.count("x\n" * 3000, "long_modules"), 1)
 
+    def test_grid_pairs(self):
+        # a `y`/`x` parameter pair of the same name, one position per pair;
+        # an offset (`dy`, `dx`), a mismatched pair or a `loc` is not counted
+        self.assertEqual(self.count("fn f(y: i32, x: i32) {}", "grid_pairs"), 1)
+        self.assertEqual(self.count("fn f(y1: i32, x1: i32, y2: i32, x2: i32) {}", "grid_pairs"), 2)
+        self.assertEqual(self.count("fn f(q_y: i16, q_x: i16) {}", "grid_pairs"), 1)
+        self.assertEqual(self.count("fn f(dy: i32, dx: i32) {}", "grid_pairs"), 0)
+        self.assertEqual(self.count("fn f(y1: i32, x2: i32) {}", "grid_pairs"), 0)
+        self.assertEqual(self.count("fn f(grid: loc) {}", "grid_pairs"), 0)
+
     def test_an_older_baseline_may_lack_a_new_measure(self):
         with TemporaryDirectory() as tmp:
             older = Path(tmp, "older.json")
