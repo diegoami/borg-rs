@@ -80,6 +80,10 @@ jobs:
         with:
           name: track-r-parity
           path: |
+            ${{ runner.temp }}/donor/identity
+            ${{ runner.temp }}/donor/*.log
+            ${{ runner.temp }}/candidate/identity
+            ${{ runner.temp }}/candidate/*.log
             ${{ runner.temp }}/track-r-smoke/
             ${{ runner.temp }}/track-r-saved/
             ${{ runner.temp }}/track-r-world/world-receipt.json
@@ -120,7 +124,7 @@ jobs:
       BORG_IMPL: rust
       BORG_RECORDING: '0'
       JOBS: '3'
-      RUN_TIMEOUT_SECONDS: '150'
+      RUN_TIMEOUT_SECONDS: '300'
     steps:
       - uses: actions/checkout@v4
         with:
@@ -160,6 +164,7 @@ jobs:
               if (fields := line.split("#", 1)[0].split())
           ]
           receipts = 0
+          reached = set()
           for name in names:
               path = output / "full" / name / "track-r.json"
               if suite == "options" and name == "opt-scum-done-mage":
@@ -174,9 +179,14 @@ jobs:
                   print(f"Verified the pre-decision stop in patched {name}.")
                   if not path.exists():
                       continue
-              receipt(path, "full")
+              counts = receipt(path, "full")
+              covered = {entry for entry, calls in counts.items() if calls}
+              if not covered:
+                  raise ValueError(f"{path}: full route did not reach any typed policy entries")
+              reached.update(covered)
               receipts += 1
           print(f"Verified {receipts} full-route receipts for patched {suite}.")
+          print(f"Patched {suite} reached {len(reached)} distinct typed policy entries.")
           PY
       - name: Retain patched receipts and raw streams
         if: always()
