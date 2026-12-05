@@ -23,6 +23,7 @@
 //! swap slots (`weapon_swap`, `armour_swap`) are re-read at each use:
 //! `borg_notice(true)` recomputes them.
 
+use crate::headers::z_type_h::loc;
 use crate::borg_types::Slot;
 use crate::borg_danger::borg_danger_as;
 use crate::borg_inventory::borg_first_empty_inventory_slot_as;
@@ -100,7 +101,7 @@ fn randarts(game: &crate::game_view::GameView) -> bool {
 /// `danger_here` reading the Borg's own records from `me` (Track O, O4).
 fn danger_here_as(st: &BorgState, me: &Me) -> i32 {
     let (y, x) = (me.borg.c.y, me.borg.c.x);
-    borg_danger_as(st, me, y, x, 1, true, false)
+    borg_danger_as(st, me, loc { y: y, x: x }, 1, true, false)
 }
 
 /// `borg_grids[borg.c.y][borg.c.x].feat != FEAT_FLOOR`

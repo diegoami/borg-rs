@@ -183,7 +183,7 @@ pub fn borg_flow_glyph(st: &mut BorgState, rng: &mut dyn crate::rng::Draw) -> bo
             }
 
             /* Acquire the cost */
-            let cost = i32::from(map.cost_at(y, x));
+            let cost = i32::from(map.cost_at(loc { y: y, x: x }));
 
             /* Skip grids that are really far away.  He probably
              * won't be able to safely get there
@@ -322,7 +322,7 @@ pub fn borg_flow_glyph(st: &mut BorgState, rng: &mut dyn crate::rng::Draw) -> bo
     st.glyph.glyph_y = b_y as u8;
 
     /* Enqueue the grid */
-    borg_flow::borg_flow_enqueue_grid(st, &mut map, b_y, b_x);
+    borg_flow::borg_flow_enqueue_grid(st, &mut map, loc { y: b_y, x: b_x });
 
     /* Spread the flow */
     borg_flow::borg_flow_spread(st, &mut map, 250, true, false, false, None, false);

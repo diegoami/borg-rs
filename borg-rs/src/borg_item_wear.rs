@@ -22,6 +22,7 @@
 //! pack hole holding the old equipment reads the candidate's `desc` while
 //! the candidate is worn (review of 4c06cec08, finding 1).
 
+use crate::headers::z_type_h::loc;
 use crate::borg_danger::Means;
 use crate::borg_types::Slot;
 use crate::borg_danger::Me;
@@ -109,7 +110,7 @@ fn danger_here(st: &BorgState) -> i32 {
 /// `danger_here` with the Borg's records from `me`.
 fn danger_here_as(st: &BorgState, me: &Me) -> i32 {
     let (y, x) = (st.borg.c.y, st.borg.c.x);
-    crate::borg_danger::borg_danger_as(st, me, y, x, 1, true, false)
+    crate::borg_danger::borg_danger_as(st, me, loc { y: y, x: x }, 1, true, false)
 }
 
 /// `borg.antibounce_count++` (an `int16_t`).
@@ -140,7 +141,7 @@ pub fn borg_test_stuff(st: &mut BorgState) -> bool {
     /* don't ID stuff when you can't recover spent spell point immediately */
     if st.borg.tr(BI_CURSP) < 50 && borg_spell_legal(&Means::of(st), IDENTIFY_RUNE) && {
         let (y, x) = (st.borg.c.y, st.borg.c.x);
-        !borg_flow_misc::borg_check_rest(st, y, x)
+        !borg_flow_misc::borg_check_rest(st, loc { y: y, x: x })
     } {
         return false;
     }
@@ -590,7 +591,7 @@ pub fn borg_wear_recharge(st: &mut BorgState) -> bool {
 
     /* No resting in danger */
     let (y, x) = (st.borg.c.y, st.borg.c.x);
-    if !borg_flow_misc::borg_check_rest(st, y, x) {
+    if !borg_flow_misc::borg_check_rest(st, loc { y: y, x: x }) {
         return false;
     }
 

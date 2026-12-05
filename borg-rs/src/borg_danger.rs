@@ -19,6 +19,7 @@
 //! `borg_kills` (`st.kills`, borg-flow-kill.c), copied once per monster,
 //! and its race from the engine's `r_info`.
 
+use crate::headers::z_type_h::loc;
 use crate::borg_projection::borg_projectable_as;
 use crate::borg_magic::borg_spell_legal_as;
 use crate::borg_cave::{BorgGrid, AUTO_MAX_X, AUTO_MAX_Y};
@@ -240,26 +241,26 @@ pub(crate) static NO_HOME: std::sync::LazyLock<crate::borg_home_notice::HomeStat
 #[allow(clippy::too_many_arguments)]
 pub fn borg_danger_one_kill(
     st: &BorgState,
-    y: i32,
-    x: i32,
+    at: loc,
     c: i32,
     i: i32,
     average: bool,
     full_damage: bool,
 ) -> i32 {
-    borg_danger_one_kill_as(st, &Me::of(st), y, x, c, i, average, full_damage)
+    let (y, x) = (at.y, at.x);
+    borg_danger_one_kill_as(st, &Me::of(st), loc { y: y, x: x }, c, i, average, full_damage)
 }
 
 /// `borg_danger` with the live records (see [`borg_danger_as`]).
 pub fn borg_danger(
     st: &BorgState,
-    y: i32,
-    x: i32,
+    at: loc,
     c: i32,
     average: bool,
     full_damage: bool,
 ) -> i32 {
-    borg_danger_as(st, &Me::of(st), y, x, c, average, full_damage)
+    let (y, x) = (at.y, at.x);
+    borg_danger_as(st, &Me::of(st), loc { y: y, x: x }, c, average, full_damage)
 }
 
 /// `rf_has(r_info[kill->r_idx].flags, flag)`
@@ -317,7 +318,7 @@ mod engine_free_tests {
     /// The danger at the Borg's grid for `c` turns.
     macro_rules! danger {
         ($st:expr, $c:expr) => {
-            borg_danger(&$st, $st.borg.c.y, $st.borg.c.x, $c, true, true)
+            borg_danger(&$st, $st.borg.c, $c, true, true)
         };
     }
 

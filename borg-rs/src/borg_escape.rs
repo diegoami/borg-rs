@@ -58,8 +58,10 @@ fn borg_timer(borg: &crate::borg::Borg, t: BorgTime) -> BorgTime {
 
 /// `double_distance(Y1, X1, Y2, X2)`: "twice" the distance between two
 /// points, so diagonals look further than adjacent grids.
-fn double_distance(y1: i32, x1: i32, y2: i32, x2: i32) -> i32 {
-    borg_distance(y1 << 1, x1 << 1, y2 << 1, x2 << 1)
+fn double_distance(at1: loc, at2: loc) -> i32 {
+    let (y1, x1) = (at1.y, at1.x);
+    let (y2, x2) = (at2.y, at2.x);
+    borg_distance(loc { y: y1 << 1, x: x1 << 1 }, loc { y: y2 << 1, x: x2 << 1 })
 }
 
 /// `rand_spread(a, d)` (z-rand.h): `a + randint0(1 + d + d) - d`.
@@ -199,7 +201,7 @@ pub fn borg_surrounded_notes(st: &BorgState, notes: &mut Notes) -> bool {
         }
 
         // if he cant see me then forget it.
-        if !borg_los(&st.cave, &st.game, c.y, c.x, y9, x9) {
+        if !borg_los(&st.cave, &st.game, c, loc { y: y9, x: x9 }) {
             continue;
         }
 
@@ -301,13 +303,14 @@ pub fn borg_surrounded_notes(st: &BorgState, notes: &mut Notes) -> bool {
 /// This method is used in town to chase the stairs.
 ///
 /// XXX XXX XXX We should attempt to walk "around" buildings.
-pub fn borg_freedom(borg: &crate::borg::Borg, stairs: &crate::borg_flow_stairs::StairsState, y: i32, x: i32) -> i32 {
+pub fn borg_freedom(borg: &crate::borg::Borg, stairs: &crate::borg_flow_stairs::StairsState, at: loc) -> i32 {
+    let (y, x) = (at.y, at.x);
     let mut f = 0;
 
     // Chase down stairs in town
     if borg.tr(BI_CDEPTH) == 0 && stairs.more.num != 0 {
         // Love the stairs!
-        let d = double_distance(y, x, stairs.more.y[0], stairs.more.x[0]);
+        let d = double_distance(loc { y: y, x: x }, loc { y: stairs.more.y[0], x: stairs.more.x[0] });
 
         // Proximity is good
         f += 1000 - d;
@@ -321,7 +324,7 @@ pub fn borg_freedom(borg: &crate::borg::Borg, stairs: &crate::borg_flow_stairs::
     // Chase Up Stairs in dungeon
     if borg.tr(BI_CDEPTH) != 0 && stairs.less.num != 0 {
         // Love the stairs!
-        let d = double_distance(y, x, stairs.less.y[0], stairs.less.x[0]);
+        let d = double_distance(loc { y: y, x: x }, loc { y: stairs.less.y[0], x: stairs.less.x[0] });
 
         // Proximity is good
         f += 1000 - d;
@@ -391,7 +394,7 @@ fn count_scary(
             }
 
             // Skip walls
-            if !borg_cave_floor_bold(&st.cave, &st.game, y, x) {
+            if !borg_cave_floor_bold(&st.cave, &st.game, loc { y: y, x: x }) {
                 i += 1;
                 continue;
             }
@@ -428,7 +431,7 @@ fn count_scary(
         }
 
         // Examine
-        let p = borg_danger(st, y, x, turns, true, false);
+        let p = borg_danger(st, loc { y: y, x: x }, turns, true, false);
 
         // if *very* scary, do not allow jumps at all
         if p > st.borg.tr(BI_CURHP) {
@@ -481,10 +484,10 @@ pub fn borg_caution_teleport_notes(st: &BorgState, emergency: i32, turns: i32, n
     // otherwise, consider ok
     let n = count_scary(st, 100, turns, |st, x, y| {
         u32::from(st.cave.grid(x, y).feat) == FEAT_NONE
-            && ((detect_wall(&st.update, q_y, q_x)
-                && detect_wall(&st.update, q_y, q_x + 1)
-                && detect_wall(&st.update, q_y + 1, q_x)
-                && detect_wall(&st.update, q_y + 1, q_x + 1))
+            && ((detect_wall(&st.update, loc { y: q_y, x: q_x })
+                && detect_wall(&st.update, loc { y: q_y, x: q_x + 1 })
+                && detect_wall(&st.update, loc { y: q_y + 1, x: q_x })
+                && detect_wall(&st.update, loc { y: q_y + 1, x: q_x + 1 }))
                 || borg_timer(&st.borg, st.borg.time.level) > 2000)
     }, rng);
 
@@ -500,8 +503,9 @@ pub fn borg_caution_teleport_notes(st: &BorgState, emergency: i32, turns: i32, n
 }
 
 /// `borg_detect_wall[y][x] == true` (borg-update.c's detection map).
-fn detect_wall(update: &crate::borg_update::UpdateState, y: i32, x: i32) -> bool {
-    update.detect(Detect::Wall, y, x)
+fn detect_wall(update: &crate::borg_update::UpdateState, at: loc) -> bool {
+    let (y, x) = (at.y, at.x);
+    update.detect(Detect::Wall, loc { y: y, x: x })
 }
 
 /// If the borg is standing on a stair and is in some danger, just leave
@@ -599,7 +603,7 @@ pub fn borg_dimension_door(st: &mut BorgState, allow_fail: i32) -> bool {
                 continue;
             }
 
-            let d = borg_danger(st, t_y, t_x, 2, true, false);
+            let d = borg_danger(st, loc { y: t_y, x: t_x }, 2, true, false);
             if d < best_d {
                 best_d = d;
                 best.x = t_x;

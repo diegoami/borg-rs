@@ -224,7 +224,7 @@ pub(super) fn borg_attack_aux_rest_score(st: &BorgState, sc: &mut FightScratch) 
             }
 
             /* Cant have an obstacle between us */
-            if !borg_los(&st.cave, &st.game, st.borg.c.y, st.borg.c.x, kill.pos.y, kill.pos.x) {
+            if !borg_los(&st.cave, &st.game, st.borg.c, kill.pos) {
                 break 'check false;
             }
 

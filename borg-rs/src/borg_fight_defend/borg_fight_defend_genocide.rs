@@ -2,6 +2,7 @@
 //!
 //! Moved from `borg_fight_defend.rs` (Track O2, O14), no body changed.
 
+use crate::headers::z_type_h::loc;
 use crate::borg_danger::Means;
 use super::*;
 
@@ -323,7 +324,7 @@ pub(super) fn borg_defend_aux_genocide_score(st: &BorgState, mut p1: i32, notes:
         let p = danger_one_here(st, i, true);
 
         /* Danger of this monster to his own grid */
-        let p_threat = borg_danger_one_kill(st, kill.pos.y, kill.pos.x, 1, i, true, true);
+        let p_threat = borg_danger_one_kill(st, kill.pos, 1, i, true, true);
 
         /* Our char of the monster.  This is used because genocide uses a */
         /* single char designation for selecting the kill */
@@ -620,7 +621,7 @@ pub(super) fn borg_defend_aux_banishment(st: &mut BorgState, p1: i32) -> i32 {
 
         /* Check the LOS */
         let (cy, cx) = (st.borg.c.y, st.borg.c.x);
-        if !borg_projectable(st, cy, cx, kill.pos.y, kill.pos.x) {
+        if !borg_projectable(st, loc { y: cy, x: cx }, kill.pos) {
             continue;
         }
 
@@ -643,7 +644,7 @@ pub(super) fn borg_defend_aux_banishment(st: &mut BorgState, p1: i32) -> i32 {
         }
 
         /* Monsters in walls cant be booted */
-        if !borg_cave_floor_bold(&st.cave, &st.game, kill.pos.y, kill.pos.x) {
+        if !borg_cave_floor_bold(&st.cave, &st.game, kill.pos) {
             /* Note who gets banished */
             banish_note(st, crate::borg_types::KillIdx(i as u16), true, "Stays (in wall).");
             continue;
@@ -708,7 +709,7 @@ pub(super) fn borg_defend_aux_banishment_score(st: &BorgState, mut p1: i32) -> O
 
         /* Check the LOS */
         let (cy, cx) = (st.borg.c.y, st.borg.c.x);
-        if !borg_projectable(st, cy, cx, kill.pos.y, kill.pos.x) {
+        if !borg_projectable(st, loc { y: cy, x: cx }, kill.pos) {
             continue;
         }
 
@@ -739,7 +740,7 @@ pub(super) fn borg_defend_aux_banishment_score(st: &BorgState, mut p1: i32) -> O
 
         /* Check the LOS */
         let (cy, cx) = (st.borg.c.y, st.borg.c.x);
-        if !borg_projectable(st, cy, cx, kill.pos.y, kill.pos.x) {
+        if !borg_projectable(st, loc { y: cy, x: cx }, kill.pos) {
             continue;
         }
 
@@ -754,7 +755,7 @@ pub(super) fn borg_defend_aux_banishment_score(st: &BorgState, mut p1: i32) -> O
         }
 
         /* Monsters in walls cant be booted */
-        if !borg_cave_floor_bold(&st.cave, &st.game, kill.pos.y, kill.pos.x) {
+        if !borg_cave_floor_bold(&st.cave, &st.game, kill.pos) {
             continue;
         }
 

@@ -50,7 +50,8 @@ enum FlowData {
 }
 
 /// `borg_data_<which>->data[y][x]`.
-fn borg_data_at(flow: &crate::borg_flow::FlowState, which: FlowData, y: i32, x: i32) -> u8 {
+fn borg_data_at(flow: &crate::borg_flow::FlowState, which: FlowData, at: loc) -> u8 {
+    let (y, x) = (at.y, at.x);
     let f = &flow;
     let d = match which {
         FlowData::Know => &f.data_know,
@@ -61,7 +62,8 @@ fn borg_data_at(flow: &crate::borg_flow::FlowState, which: FlowData, y: i32, x: 
 }
 
 /// `borg_data_<which>->data[y][x] = v`.
-fn set_borg_data(st: &mut BorgState, which: FlowData, y: i32, x: i32, v: u8) {
+fn set_borg_data(st: &mut BorgState, which: FlowData, at: loc, v: u8) {
+    let (y, x) = (at.y, at.x);
     let f = &mut st.flow;
     let d = match which {
         FlowData::Know => &mut f.data_know,
@@ -94,7 +96,8 @@ fn borg_timer(borg: &crate::borg::Borg, t: BorgTime) -> BorgTime {
 /// A grid is "interesting" if it is a closed door, rubble, hidden treasure,
 /// or an "unknown" grid.
 /// or a non-perma-wall adjacent to a perma-wall. (GCV)
-fn borg_flow_dark_interesting(st: &BorgState, y: i32, x: i32) -> bool {
+fn borg_flow_dark_interesting(st: &BorgState, at: loc) -> bool {
+    let (y, x) = (at.y, at.x);
     /* Get the borg_grid */
     let mut ag = *st.cave.grid(x, y);
     let feat = u32::from(ag.feat);
@@ -208,7 +211,8 @@ fn clumsy(borg: &crate::borg::Borg) -> bool {
 }
 
 /// Determine if a grid is "reachable" (and can be explored)
-fn borg_flow_dark_reachable(cave: &crate::borg_cave::CaveState, y: i32, x: i32) -> bool {
+fn borg_flow_dark_reachable(cave: &crate::borg_cave::CaveState, at: loc) -> bool {
+    let (y, x) = (at.y, at.x);
     /* Scan neighbors */
     for j in 0..8 {
         let y2 = y + i32::from(crate::knowledge::ddy_ddd(j));
@@ -275,20 +279,21 @@ fn direct_fear(borg: &crate::borg::Borg) -> i32 {
 /// The "Analyze every grid once" step of `borg_flow_direct()`: on the first
 /// visit of a grid, mark it known and, if it is too dangerous, icky.
 /// Returns false when the grid is (now) icky and the path must stop.
-fn analyze_once(st: &mut BorgState, y: i32, x: i32) -> bool {
-    if borg_data_at(&st.flow, FlowData::Know, y, x) == 0 {
+fn analyze_once(st: &mut BorgState, at: loc) -> bool {
+    let (y, x) = (at.y, at.x);
+    if borg_data_at(&st.flow, FlowData::Know, loc { y: y, x: x }) == 0 {
         /* Mark as known */
-        set_borg_data(st, FlowData::Know, y, x, 1);
+        set_borg_data(st, FlowData::Know, loc { y: y, x: x }, 1);
 
         /* Get the danger */
-        let p = borg_danger(st, y, x, 1, true, false);
+        let p = borg_danger(st, loc { y: y, x: x }, 1, true, false);
 
         let fear = direct_fear(&st.borg);
 
         /* Avoid dangerous grids (forever) */
         if p > fear {
             /* Mark as icky */
-            set_borg_data(st, FlowData::Icky, y, x, 1);
+            set_borg_data(st, FlowData::Icky, loc { y: y, x: x }, 1);
 
             /* Abort */
             return false;
@@ -311,17 +316,17 @@ fn borg_flow_direct(st: &mut BorgState, map: &mut crate::borg_flow::FlowMap, mut
     let mut n: i32 = 0;
 
     /* Avoid icky grids */
-    if borg_data_at(&st.flow, FlowData::Icky, y, x) != 0 {
+    if borg_data_at(&st.flow, FlowData::Icky, loc { y: y, x: x }) != 0 {
         return;
     }
 
     /* Unknown: mark as known, dangerous grids as icky */
-    if !analyze_once(st, y, x) {
+    if !analyze_once(st, loc { y: y, x: x }) {
         return;
     }
 
     /* Save the flow cost (zero) */
-    map.set_cost(y, x, 0);
+    map.set_cost(loc { y: y, x: x }, 0);
 
     /* Save "origin" */
     let y1 = y;
@@ -398,49 +403,51 @@ fn borg_flow_direct(st: &mut BorgState, map: &mut crate::borg_flow::FlowMap, mut
         }
 
         /* Abort at "icky" grids */
-        if borg_data_at(&st.flow, FlowData::Icky, y, x) != 0 {
+        if borg_data_at(&st.flow, FlowData::Icky, loc { y: y, x: x }) != 0 {
             return;
         }
 
         /* Analyze every grid once */
-        if !analyze_once(st, y, x) {
+        if !analyze_once(st, loc { y: y, x: x }) {
             return;
         }
 
         /* Abort "pointless" paths if possible */
-        if i32::from(map.cost_at(y, x)) <= n {
+        if i32::from(map.cost_at(loc { y: y, x: x })) <= n {
             break;
         }
 
         /* Save the new flow cost (uint8_t, truncated as in C) */
-        map.set_cost(y, x, n as u8);
+        map.set_cost(loc { y: y, x: x }, n as u8);
     }
 }
 
 /// Mark off the edges of a rectangle as "avoid" or "clear"
-fn borg_flow_border(st: &mut BorgState, y1: i32, x1: i32, y2: i32, x2: i32, stop: bool) {
+fn borg_flow_border(st: &mut BorgState, at1: loc, at2: loc, stop: bool) {
+    let (y1, x1) = (at1.y, at1.x);
+    let (y2, x2) = (at2.y, at2.x);
     let v = u8::from(stop);
 
     /* Scan west/east edges */
     for y in y1..=y2 {
         /* Avoid/Clear west edge */
-        set_borg_data(st, FlowData::Know, y, x1, v);
-        set_borg_data(st, FlowData::Icky, y, x1, v);
+        set_borg_data(st, FlowData::Know, loc { y: y, x: x1 }, v);
+        set_borg_data(st, FlowData::Icky, loc { y: y, x: x1 }, v);
 
         /* Avoid/Clear east edge */
-        set_borg_data(st, FlowData::Know, y, x2, v);
-        set_borg_data(st, FlowData::Icky, y, x2, v);
+        set_borg_data(st, FlowData::Know, loc { y: y, x: x2 }, v);
+        set_borg_data(st, FlowData::Icky, loc { y: y, x: x2 }, v);
     }
 
     /* Scan north/south edges */
     for x in x1..=x2 {
         /* Avoid/Clear north edge */
-        set_borg_data(st, FlowData::Know, y1, x, v);
-        set_borg_data(st, FlowData::Icky, y1, x, v);
+        set_borg_data(st, FlowData::Know, loc { y: y1, x: x }, v);
+        set_borg_data(st, FlowData::Icky, loc { y: y1, x: x }, v);
 
         /* Avoid/Clear south edge */
-        set_borg_data(st, FlowData::Know, y2, x, v);
-        set_borg_data(st, FlowData::Icky, y2, x, v);
+        set_borg_data(st, FlowData::Know, loc { y: y2, x: x }, v);
+        set_borg_data(st, FlowData::Icky, loc { y: y2, x: x }, v);
     }
 }
 
@@ -463,7 +470,7 @@ fn enqueue_temp(st: &mut BorgState, map: &mut crate::borg_flow::FlowMap) {
         let (y, x) = st.flow.temp_at(i as usize);
 
         /* Enqueue the grid */
-        crate::borg_flow::borg_flow_enqueue_grid(st, map, y, x);
+        crate::borg_flow::borg_flow_enqueue_grid(st, map, loc { y: y, x: x });
         i += 1;
     }
 }
@@ -541,7 +548,7 @@ fn borg_flow_dark_1(st: &mut BorgState, b_stair: i32, rng: &mut dyn crate::rng::
         i += 1;
 
         /* Skip "boring" grids (assume reachable) */
-        if !borg_flow_dark_interesting(st, y, x) {
+        if !borg_flow_dark_interesting(st, loc { y: y, x: x }) {
             continue;
         }
 
@@ -551,7 +558,7 @@ fn borg_flow_dark_1(st: &mut BorgState, b_stair: i32, rng: &mut dyn crate::rng::
         }
 
         /* Careful -- Remember it */
-        st.flow.temp_push(y, x);
+        st.flow.temp_push(loc { y: y, x: x });
     }
 
     /* Nothing */
@@ -615,7 +622,7 @@ fn borg_flow_dark_2(st: &mut BorgState, b_stair: i32, rng: &mut dyn crate::rng::
         }
 
         /* Careful -- Remember it */
-        st.flow.temp_push(y, x);
+        st.flow.temp_push(loc { y: y, x: x });
     }
 
     /* Nothing */
@@ -654,12 +661,12 @@ fn scan_region(
     for y in y1..=y2 {
         for x in x1..=x2 {
             /* Skip "boring" grids */
-            if !borg_flow_dark_interesting(st, y, x) {
+            if !borg_flow_dark_interesting(st, loc { y: y, x: x }) {
                 continue;
             }
 
             /* Skip "unreachable" grids */
-            if !borg_flow_dark_reachable(&st.cave, y, x) {
+            if !borg_flow_dark_reachable(&st.cave, loc { y: y, x: x }) {
                 continue;
             }
 
@@ -675,7 +682,7 @@ fn scan_region(
             }
 
             /* Careful -- Remember it */
-            st.flow.temp_push(y, x);
+            st.flow.temp_push(loc { y: y, x: x });
 
             /* Paranoia -- Check for overflow (double break) */
             if stop_when_full && i32::from(st.flow.temp_n) == AUTO_TEMP_MAX {
@@ -771,7 +778,7 @@ fn borg_flow_dark_4(st: &mut BorgState, b_stair: i32, rng: &mut dyn crate::rng::
     let (y1, x1, y2, x2) = (y1 - 1, x1 - 1, y2 + 1, x2 + 1);
 
     /* Avoid the edges */
-    borg_flow_border(st, y1, x1, y2, x2, true);
+    borg_flow_border(st, loc { y: y1, x: x1 }, loc { y: y2, x: x2 }, true);
 
     /* Spread the flow (limit depth Leash) */
     if st.borg.tr(BI_CLEVEL) < 15 {
@@ -783,7 +790,7 @@ fn borg_flow_dark_4(st: &mut BorgState, b_stair: i32, rng: &mut dyn crate::rng::
     }
 
     /* Clear the edges (C bug 31: also forgets marks set before) */
-    borg_flow_border(st, y1, x1, y2, x2, false);
+    borg_flow_border(st, loc { y: y1, x: x1 }, loc { y: y2, x: x2 }, false);
 
     commit_and_step(st, &map, c"dark-4", rng)
 }
@@ -844,7 +851,7 @@ pub fn borg_flow_dark(st: &mut BorgState, neer: bool, rng: &mut dyn crate::rng::
 
     /* Paranoia */
     let (cy, cx) = (st.borg.c.y, st.borg.c.x);
-    if borg_flow_dark_interesting(st, cy, cx) {
+    if borg_flow_dark_interesting(st, loc { y: cy, x: cx }) {
         return false;
     }
 

@@ -2,6 +2,7 @@
 //!
 //! Moved from `borg_fight_attack.rs` (Track O2, O14), no body changed.
 
+use crate::headers::z_type_h::loc;
 use super::*;
 
 /// Guess how much damage a physical attack will do to a monster
@@ -173,7 +174,7 @@ pub(super) fn melee_score(st: &BorgState, k: i32, x: i32, y: i32, mut d: i32) ->
     /* Avoid waking most "hard" sleeping monsters */
     if !st.kills.kills[k as usize].awake && d <= power(&st.kills, k as usize) {
         /* Calculate danger */
-        let p = borg_danger_one_kill(st, y, x, 1, k, true, true);
+        let p = borg_danger_one_kill(st, loc { y: y, x: x }, 1, k, true, true);
 
         if p > avoid(&st.borg) * 2 {
             return None;
@@ -227,7 +228,7 @@ pub(super) fn borg_attack_aux_thrust(st: &mut BorgState) -> i32 {
     borg_note_bytes(&st.log, &m);
 
     /* Get a direction for attacking */
-    let dir = borg_extract_dir(st.borg.c.y, st.borg.c.x, g.y, g.x);
+    let dir = borg_extract_dir(st.borg.c, g);
 
     /* Attack the grid */
     borg_execute(&st.cmds, Command::Alter(dir));
@@ -255,7 +256,7 @@ pub(super) fn borg_attack_aux_thrust_score(st: &BorgState, _sc: &mut FightScratc
 
         // FORK: reject stale targets on the player's square, matching C.
         // Queuing +5 there aborts play (docs/c-bugs.md section 54).
-        if borg_distance(st.borg.c.y, st.borg.c.x, y, x) != 1 {
+        if borg_distance(st.borg.c, loc { y: y, x: x }) != 1 {
             continue;
         }
 

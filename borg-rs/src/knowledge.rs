@@ -610,9 +610,10 @@ pub fn extract_energy(speed: usize) -> u8 {
     know().extract_energy[speed]
 }
 
-/// `get_angle_to_grid[y][x]` (generate.c); panics out of range.
-pub fn get_angle_to_grid(y: usize, x: usize) -> u8 {
-    know().angle_to_grid[y][x]
+/// `get_angle_to_grid` (generate.c) for a grid at offset `d` from the
+/// origin: the table is centred on [20][20]; panics out of range.
+pub fn get_angle_to_grid(d: crate::headers::z_type_h::loc) -> u8 {
+    know().angle_to_grid[(d.y + 20) as usize][(d.x + 20) as usize]
 }
 
 /// The food levels of player-timed.c: (`PY_FOOD_WEAK`, `PY_FOOD_HUNGRY`,

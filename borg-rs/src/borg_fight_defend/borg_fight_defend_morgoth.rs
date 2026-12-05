@@ -2,6 +2,7 @@
 //!
 //! Moved from `borg_fight_defend.rs` (Track O2, O14), no body changed.
 
+use crate::headers::z_type_h::loc;
 use crate::borg_danger::Means;
 use super::*;
 
@@ -128,7 +129,7 @@ pub(super) fn borg_defend_aux_tele_away_morgoth_score(st: &BorgState, sc: &mut F
 
         /* Check the LOS */
         let (cy, cx) = (st.borg.c.y, st.borg.c.x);
-        if !borg_projectable(st, cy, cx, kill.pos.y, kill.pos.x) {
+        if !borg_projectable(st, loc { y: cy, x: cx }, kill.pos) {
             continue;
         }
 
@@ -266,7 +267,7 @@ pub(super) fn borg_defend_aux_banishment_morgoth_score(st: &BorgState) -> Option
 
         /* Monster must be LOS */
         let (cy, cx) = (st.borg.c.y, st.borg.c.x);
-        if !borg_projectable(st, cy, cx, kill.pos.y, kill.pos.x) {
+        if !borg_projectable(st, loc { y: cy, x: cx }, kill.pos) {
             continue;
         }
 
@@ -390,7 +391,7 @@ pub(super) fn borg_defend_aux_light_morgoth_score(st: &BorgState) -> Option<(i32
         }
 
         /* We want at least one dark spot on the path */
-        if !borg_projectable_dark(&st.cave, st.borg.c.y, st.borg.c.x, y, x) {
+        if !borg_projectable_dark(&st.cave, st.borg.c, loc { y: y, x: x }) {
             continue;
         }
 

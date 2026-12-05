@@ -150,7 +150,7 @@ fn enqueue_temp(st: &mut BorgState, map: &mut crate::borg_flow::FlowMap) {
     while i < i32::from(st.flow.temp_n) {
         /* Enqueue the grid */
         let (y, x) = st.flow.temp_at(i as usize);
-        borg_flow_enqueue_grid(st, map, y, x);
+        borg_flow_enqueue_grid(st, map, loc { y: y, x: x });
         i += 1;
     }
 }
@@ -169,7 +169,7 @@ pub fn borg_flow_reverse(
     let mut map = borg_flow_clear(st);
 
     /* Enqueue the player's grid */
-    borg_flow_enqueue_grid(st, &mut map, st.borg.c.y, st.borg.c.x);
+    borg_flow_enqueue_grid(st, &mut map, st.borg.c);
 
     /* Spread, but do NOT optimize */
     borg_flow_spread(st, &mut map, depth, optimize, avoid, tunneling, stair_idx, sneak);
@@ -213,7 +213,8 @@ pub fn borg_get_leash(borg: &crate::borg::Borg, pick_up: bool) -> i32 {
 /// allowing you to retreat from a single normal monster forever.
 /// Stepped on grids are good because they likely stem from an area
 /// which has been cleared of monsters.
-pub fn borg_happy_grid_bold(st: &BorgState, y: i32, x: i32) -> bool {
+pub fn borg_happy_grid_bold(st: &BorgState, at: loc) -> bool {
+    let (y, x) = (at.y, at.x);
     /* Bounds Check */
     if y >= AUTO_MAX_Y - 2 || y <= 2 || x >= AUTO_MAX_X - 2 || x <= 2 {
         return false;
@@ -246,7 +247,7 @@ pub fn borg_happy_grid_bold(st: &BorgState, y: i32, x: i32) -> bool {
         return false;
     }
 
-    let fl = |dy: i32, dx: i32| borg_cave_floor_bold(&st.cave, &st.game, y + dy, x + dx);
+    let fl = |dy: i32, dx: i32| borg_cave_floor_bold(&st.cave, &st.game, loc { y: y + dy, x: x + dx });
 
     /* Case 1a: north-south corridor */
     if fl(-1, 0)
@@ -462,7 +463,9 @@ pub fn borg_twitchy(st: &mut BorgState, rng: &mut dyn crate::rng::Draw) -> bool 
 /// Note that we use "diagonal" motion whenever possible.
 ///
 /// We return "5" if no motion is needed.
-pub fn borg_extract_dir(y1: i32, x1: i32, y2: i32, x2: i32) -> Dir {
+pub fn borg_extract_dir(at1: loc, at2: loc) -> Dir {
+    let (y1, x1) = (at1.y, at1.x);
+    let (y2, x2) = (at2.y, at2.x);
     /* No movement required */
     if y1 == y2 && x1 == x2 {
         return Dir(5);
@@ -501,15 +504,17 @@ pub fn borg_extract_dir(y1: i32, x1: i32, y2: i32, x2: i32) -> Dir {
 /// If no "obvious" path is available, we use "borg_extract_dir()".
 ///
 /// We return "5" if no motion is needed.
-pub fn borg_goto_dir(cave: &crate::borg_cave::CaveState, game: &crate::game_view::LiveGame, y1: i32, x1: i32, y2: i32, x2: i32) -> Dir {
+pub fn borg_goto_dir(cave: &crate::borg_cave::CaveState, game: &crate::game_view::LiveGame, at1: loc, at2: loc) -> Dir {
+    let (y1, x1) = (at1.y, at1.x);
+    let (y2, x2) = (at2.y, at2.x);
     let ay = if y2 > y1 { y2 - y1 } else { y1 - y2 };
     let ax = if x2 > x1 { x2 - x1 } else { x1 - x2 };
 
     /* Is the grid one step in direction d a floor? */
-    let open = |d: Dir| borg_cave_floor_bold(&cave, &game, y1 + d.dy(), x1 + d.dx());
+    let open = |d: Dir| borg_cave_floor_bold(&cave, &game, loc { y: y1 + d.dy(), x: x1 + d.dx() });
 
     /* Default direction */
-    let e = borg_extract_dir(y1, x1, y2, x2);
+    let e = borg_extract_dir(loc { y: y1, x: x1 }, loc { y: y2, x: x2 });
 
     /* Adjacent location, use default */
     if ax <= 1 && ay <= 1 {
@@ -533,7 +538,7 @@ pub fn borg_goto_dir(cave: &crate::borg_cave::CaveState, game: &crate::game_view
     }
 
     /* Try diagonal */
-    let d = borg_extract_dir(y1, x1, y2, x2);
+    let d = borg_extract_dir(loc { y: y1, x: x1 }, loc { y: y2, x: x2 });
 
     /* Check for walls */
     if open(d) {
@@ -591,7 +596,8 @@ pub fn borg_goto_dir(cave: &crate::borg_cave::CaveState, game: &crate::game_view
 }
 
 /// check to make sure there are no monsters around that should prevent resting
-pub fn borg_check_rest(st: &BorgState, y: i32, x: i32) -> bool {
+pub fn borg_check_rest(st: &BorgState, at: loc) -> bool {
+    let (y, x) = (at.y, at.x);
     let mut borg_in_vault = false;
 
     /* never rest to recover SP (if HP at max) if you only recover */
@@ -669,7 +675,7 @@ pub fn borg_check_rest(st: &BorgState, y: i32, x: i32) -> bool {
         }
 
         /* Be concerned about the Monster Danger. */
-        if borg_danger(st, y, x, 1, true, false) > st.borg.tr(BI_CURHP) / 40 && st.borg.tr(BI_CDEPTH) >= 85 {
+        if borg_danger(st, loc { y: y, x: x }, 1, true, false) > st.borg.tr(BI_CURHP) / 40 && st.borg.tr(BI_CDEPTH) >= 85 {
             return false;
         }
 
@@ -732,7 +738,7 @@ pub fn borg_check_rest(st: &BorgState, y: i32, x: i32) -> bool {
         /* Rate the monster at its own grid, not at (y, x): this is the
          * danger it poses once it has closed in, so a melee monster a few
          * grids away still counts against resting here. (patch 0130) */
-        let p = borg_danger_one_kill(st, y9, x9, 1, i, true, true);
+        let p = borg_danger_one_kill(st, loc { y: y9, x: x9 }, 1, i, true, true);
 
         /* Ignore proximity checks while inside a vault */
         if !borg_in_vault {
@@ -746,7 +752,7 @@ pub fn borg_check_rest(st: &BorgState, y: i32, x: i32) -> bool {
         }
 
         /* should check LOS... monster to me concerned for Ranged Attacks */
-        if borg_los(&st.cave, &st.game, y9, x9, y, x) && kill.ranged_attack != 0 {
+        if borg_los(&st.cave, &st.game, loc { y: y9, x: x9 }, loc { y: y, x: x }) && kill.ranged_attack != 0 {
             return false;
         }
 
@@ -778,7 +784,7 @@ pub fn borg_flow_far_from_stairs_dist(
 ) -> bool {
     if st.borg.tr(BI_CDEPTH) >= st.borg.tr(BI_CLEVEL) - 5 && st.borg.tr(BI_CLEVEL) < 20 {
         /* obtain the number of steps from this take to the stairs */
-        let cost = borg_flow_cost_stair(st, y, x, b_stair);
+        let cost = borg_flow_cost_stair(st, loc { y: y, x: x }, b_stair);
 
         /* Check the distance to stair for this proposed grid */
         if cost > distance {
@@ -815,15 +821,15 @@ mod tests {
 
     #[test]
     fn extract_dir_matches_c() {
-        assert_eq!(borg_extract_dir(5, 5, 5, 5), Dir(5));
-        assert_eq!(borg_extract_dir(5, 5, 9, 5), Dir(2));
-        assert_eq!(borg_extract_dir(5, 5, 1, 5), Dir(8));
-        assert_eq!(borg_extract_dir(5, 5, 5, 9), Dir(6));
-        assert_eq!(borg_extract_dir(5, 5, 5, 1), Dir(4));
-        assert_eq!(borg_extract_dir(5, 5, 9, 9), Dir(3));
-        assert_eq!(borg_extract_dir(5, 5, 9, 1), Dir(1));
-        assert_eq!(borg_extract_dir(5, 5, 1, 9), Dir(9));
-        assert_eq!(borg_extract_dir(5, 5, 1, 1), Dir(7));
+        assert_eq!(borg_extract_dir(loc { y: 5, x: 5 }, loc { y: 5, x: 5 }), Dir(5));
+        assert_eq!(borg_extract_dir(loc { y: 5, x: 5 }, loc { y: 9, x: 5 }), Dir(2));
+        assert_eq!(borg_extract_dir(loc { y: 5, x: 5 }, loc { y: 1, x: 5 }), Dir(8));
+        assert_eq!(borg_extract_dir(loc { y: 5, x: 5 }, loc { y: 5, x: 9 }), Dir(6));
+        assert_eq!(borg_extract_dir(loc { y: 5, x: 5 }, loc { y: 5, x: 1 }), Dir(4));
+        assert_eq!(borg_extract_dir(loc { y: 5, x: 5 }, loc { y: 9, x: 9 }), Dir(3));
+        assert_eq!(borg_extract_dir(loc { y: 5, x: 5 }, loc { y: 9, x: 1 }), Dir(1));
+        assert_eq!(borg_extract_dir(loc { y: 5, x: 5 }, loc { y: 1, x: 9 }), Dir(9));
+        assert_eq!(borg_extract_dir(loc { y: 5, x: 5 }, loc { y: 1, x: 1 }), Dir(7));
     }
 
     #[test]

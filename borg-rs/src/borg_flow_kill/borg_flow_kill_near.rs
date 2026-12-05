@@ -2,6 +2,7 @@
 //!
 //! Moved from `borg_flow_kill.rs` (Track O2, O14), no body changed.
 
+use crate::headers::z_type_h::loc;
 use crate::borg_danger::Means;
 use super::*;
 
@@ -296,8 +297,7 @@ pub fn borg_shoot_scoot_safe(st: &BorgState, emergency: i32, turns: i32, b_p: i3
                 || borg_spell_okay(&Means::of(st), NETHER_BOLT)
                 || borg_danger_one_kill(
                     st,
-                    kill.pos.y,
-                    kill.pos.x,
+                    kill.pos,
                     1,
                     i32::from(ag_kill),
                     true,
@@ -360,7 +360,7 @@ pub fn borg_shoot_scoot_safe(st: &BorgState, emergency: i32, turns: i32, b_p: i3
             }
 
             // Skip walls
-            if !borg_cave_floor_bold(&st.cave, &st.game, y, x) {
+            if !borg_cave_floor_bold(&st.cave, &st.game, loc { y: y, x: x }) {
                 i += 1;
                 continue;
             }
@@ -383,7 +383,7 @@ pub fn borg_shoot_scoot_safe(st: &BorgState, emergency: i32, turns: i32, b_p: i3
         }
 
         // Examine danger of that grid
-        let p = borg_danger(st, y, x, turns, true, false);
+        let p = borg_danger(st, loc { y: y, x: x }, turns, true, false);
 
         // if more scary than my current one, do not allow jumps at all
         if p > b_p {

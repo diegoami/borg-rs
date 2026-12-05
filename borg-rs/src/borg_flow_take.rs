@@ -19,6 +19,7 @@
 //! reallocated by `borg_init_flow_take` / `borg_free_flow_take`. The flow
 //! itself is `borg_flow`.
 
+use crate::headers::z_type_h::loc;
 use crate::borg::BorgTime;
 use crate::borg_cave_view::BORG_VIEW;
 use crate::borg_projection::borg_distance;
@@ -200,7 +201,8 @@ pub fn borg_follow_take(st: &mut BorgState, i: i32) {
 }
 
 /// Obtain a new "take" index (`borg_new_take`).
-fn borg_new_take(st: &mut BorgState, kind: &engine::ObjectKind, y: i32, x: i32, rng: &mut dyn crate::rng::Draw) -> i32 {
+fn borg_new_take(st: &mut BorgState, kind: &engine::ObjectKind, at: loc, rng: &mut dyn crate::rng::Draw) -> i32 {
+    let (y, x) = (at.y, at.x);
     /* (C gets the top object here, `o_ptr`; it is looked up below, where it
      * is read: the engine object handle cannot be kept across the `&mut st`
      * calls in between, and nothing in between changes the floor) */
@@ -311,7 +313,8 @@ fn borg_new_take(st: &mut BorgState, kind: &engine::ObjectKind, y: i32, x: i32, 
 }
 
 /// Attempt to notice a changing "take" (`observe_take_diff`).
-pub fn observe_take_diff(st: &mut BorgState, y: i32, x: i32, _a: u8, _c: wchar_t, rng: &mut dyn crate::rng::Draw) -> bool {
+pub fn observe_take_diff(st: &mut BorgState, at: loc, _a: u8, _c: wchar_t, rng: &mut dyn crate::rng::Draw) -> bool {
+    let (y, x) = (at.y, at.x);
     /* Guess the kind (borg_guess_kind: the actual top object, a cheat) */
     let Some(o) = engine::top_floor_object(&st.access, x, y) else {
         /* Oops */
@@ -325,7 +328,7 @@ pub fn observe_take_diff(st: &mut BorgState, y: i32, x: i32, _a: u8, _c: wchar_t
     }
 
     /* Make a new object */
-    let i = borg_new_take(st, &kind, y, x, rng);
+    let i = borg_new_take(st, &kind, loc { y: y, x: x }, rng);
 
     /* Timestamp */
     st.takes.takes[i as usize].when = st.borg.time.now;
@@ -337,7 +340,8 @@ pub fn observe_take_diff(st: &mut BorgState, y: i32, x: i32, _a: u8, _c: wchar_t
 /// Attempt to "track" a "take" at the given location
 /// (`observe_take_move`). Assume that the object has not moved more than
 /// "d" grids.
-pub fn observe_take_move(st: &mut BorgState, y: i32, x: i32, d: i32, a: u8, c: wchar_t) -> bool {
+pub fn observe_take_move(st: &mut BorgState, at: loc, d: i32, a: u8, c: wchar_t) -> bool {
+    let (y, x) = (at.y, at.x);
     /* Scan the objects */
     let mut i: i32 = 1;
     while i < i32::from(st.takes.nxt) {
@@ -360,7 +364,7 @@ pub fn observe_take_move(st: &mut BorgState, y: i32, x: i32, d: i32, a: u8, c: w
         let oy = i32::from(take.y);
 
         /* Calculate distance */
-        let z = borg_distance(oy, ox, y, x);
+        let z = borg_distance(loc { y: oy, x: ox }, loc { y: y, x: x });
 
         /* Possible match */
         if z > d {
@@ -472,7 +476,7 @@ fn spread_to_temp(st: &mut BorgState, nearness: i32, optimize: bool, viewable: b
     while i < i32::from(st.flow.temp_n) {
         /* Enqueue the grid */
         let (y, x) = st.flow.temp_at(i as usize);
-        borg_flow::borg_flow_enqueue_grid(st, &mut map, y, x);
+        borg_flow::borg_flow_enqueue_grid(st, &mut map, loc { y: y, x: x });
         i += 1;
     }
 
@@ -554,7 +558,7 @@ fn take_select(st: &mut BorgState, viewable: bool, nearness: i32) -> bool {
         if b_stair != -1 && st.borg.tr(BI_CLEVEL) < 10 {
             /* Check the distance of this 'take' to the stair */
             let (sy, sx) = st.stairs.less.at(b_stair as usize);
-            let j = borg_distance(sy, sx, y, x);
+            let j = borg_distance(loc { y: sy, x: sx }, loc { y: y, x: x });
             /* skip far away takes while I am close to stair*/
             if j != 255 && (b_j <= leash && j >= leash) {
                 continue;
@@ -603,13 +607,13 @@ fn take_select(st: &mut BorgState, viewable: bool, nearness: i32) -> bool {
         /* Check the distance to stair for this proposed grid and leash*/
         if nearness > 5
             && st.borg.tr(BI_CLEVEL) < 20
-            && crate::borg_flow_stairs::borg_flow_cost_stair(st, y, x, b_stair) > leash
+            && crate::borg_flow_stairs::borg_flow_cost_stair(st, loc { y: y, x: x }, b_stair) > leash
         {
             continue;
         }
 
         /* Careful -- Remember it */
-        st.flow.temp_push(y, x);
+        st.flow.temp_push(loc { y: y, x: x });
     }
 
     /* Nothing to take */
@@ -693,7 +697,7 @@ fn scum_select(st: &mut BorgState, viewable: bool) -> bool {
         }
 
         /* Careful -- Remember it */
-        st.flow.temp_push(y, x);
+        st.flow.temp_push(loc { y: y, x: x });
     }
 
     /* Nothing to take */

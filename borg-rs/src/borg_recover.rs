@@ -87,7 +87,7 @@ pub fn borg_recover(st: &mut BorgState, rng: &mut dyn crate::rng::Draw) -> bool 
     /*** Do not recover when in danger ***/
 
     // Look around for danger
-    let p = borg_danger(st, st.borg.c.y, st.borg.c.x, 1, true, false);
+    let p = borg_danger(st, st.borg.c, 1, true, false);
 
     // Never recover in dangerous situations
     if p > i32::from(st.borg.avoidance) / 4 {
@@ -379,7 +379,7 @@ pub fn borg_recover(st: &mut BorgState, rng: &mut dyn crate::rng::Draw) -> bool 
         && st.borg.tr(BI_ISCUT) == 0
         && st.borg.tr(BI_ISHUNGRY) == 0
         && st.borg.tr(BI_ISPOISONED) == 0
-        && borg_flow_misc::borg_check_rest(st, st.borg.c.y, st.borg.c.x)
+        && borg_flow_misc::borg_check_rest(st, st.borg.c)
         && !borg_spell_okay(&Means::of(st), RECHARGING)
     {
         borg_note(&st.log, "# Resting to recharge a rod...");
@@ -412,7 +412,7 @@ pub fn borg_recover(st: &mut BorgState, rng: &mut dyn crate::rng::Draw) -> bool 
             || st.borg.tr(BI_ISHEAVYSTUN) != 0
             || st.borg.tr(BI_CURHP) < st.borg.tr(BI_MAXHP)
             || st.borg.tr(BI_CURSP) < st.borg.tr(BI_MAXSP) * sp_tenths / 10)
-        && borg_flow_misc::borg_check_rest(st, st.borg.c.y, st.borg.c.x)
+        && borg_flow_misc::borg_check_rest(st, st.borg.c)
         && !st.borg.mon.scary
         && p <= i32::from(
             st.danger.fear_region[(st.borg.c.y / 11) as usize][(st.borg.c.x / 11) as usize],
@@ -445,7 +445,7 @@ pub fn borg_recover(st: &mut BorgState, rng: &mut dyn crate::rng::Draw) -> bool 
         && (st.borg.tr(BI_CLEVEL) <= 40 || st.borg.tr(BI_CDEPTH) >= 85)
         && st.borg.tr(BI_CURSP) < st.borg.tr(BI_MAXSP) * 8 / 10
         && p < i32::from(st.borg.avoidance) / 10
-        && borg_flow_misc::borg_check_rest(st, st.borg.c.y, st.borg.c.x)
+        && borg_flow_misc::borg_check_rest(st, st.borg.c)
         && st.borg.tr(BI_ISWEAK) == 0
         && st.borg.tr(BI_ISCUT) == 0
         && st.borg.tr(BI_ISHUNGRY) == 0

@@ -148,7 +148,7 @@ pub(crate) enum FightEvent {
 fn set_temp_list(st: &mut BorgState, list: &[(i32, i32)]) {
     st.flow.temp_n = 0;
     for &(y, x) in list {
-        st.flow.temp_push(y, x);
+        st.flow.temp_push(loc { y: y, x: x });
     }
 }
 
@@ -316,13 +316,13 @@ fn low_on_food(m: &Means) -> bool {
 /// `borg_danger_one_kill(borg.c.y, borg.c.x, c, i, true, full)`
 fn danger_one_here(st: &BorgState, c: i32, i: i32, full_damage: bool) -> i32 {
     let (y, x) = (st.borg.c.y, st.borg.c.x);
-    borg_danger_one_kill(st, y, x, c, i, true, full_damage)
+    borg_danger_one_kill(st, loc { y: y, x: x }, c, i, true, full_damage)
 }
 
 /// `borg_danger(borg.c.y, borg.c.x, c, average, false)`
 fn danger_here(st: &BorgState, c: i32, average: bool) -> i32 {
     let (y, x) = (st.borg.c.y, st.borg.c.x);
-    borg_danger(st, y, x, c, average, false)
+    borg_danger(st, loc { y: y, x: x }, c, average, false)
 }
 
 /// `distance(borg.c, loc(x, y))`
@@ -1236,7 +1236,7 @@ pub fn borg_attack(st: &mut BorgState, boosted_bravery: bool, rng: &mut dyn crat
         }
 
         /* Save the location (careful) */
-        st.flow.temp_push(kill.pos.y, kill.pos.x);
+        st.flow.temp_push(kill.pos);
     }
 
     /* No destinations */

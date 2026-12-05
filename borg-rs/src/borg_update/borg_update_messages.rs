@@ -2,6 +2,7 @@
 //!
 //! Moved from `borg_update.rs` (Track O2, O14), no body changed.
 
+use crate::headers::z_type_h::loc;
 use super::*;
 
 /// Message `i` of the queue (`borg_msg_buf + borg_msg_pos[i]`), without
@@ -202,7 +203,7 @@ pub(super) fn handle_messages(st: &mut BorgState, rng: &mut dyn crate::rng::Draw
     // prohibits a ranged attack.
     if st.fight_attack.successful_target < 0 && st.fight_attack.successful_target > -10 {
         st.fight_attack.successful_target -= 10;
-        if borg_target_unknown_wall(st, st.borg.goal.g.y, st.borg.goal.g.x) {
+        if borg_target_unknown_wall(st, st.borg.goal.g) {
             st.fight_attack.successful_target = 2;
         }
     }
@@ -335,8 +336,8 @@ pub(super) fn created_traps_here(st: &mut BorgState) {
     // a new cave.
     let q_y = st.update.o_w_y / borg_panel_hgt(&st.game);
     let q_x = st.update.o_w_x / borg_panel_wid(&st.game);
-    if detect_panel_ok(&st.borg, q_y, q_x) {
-        st.update.mark4(Detect::Trap, q_y, q_x, false);
+    if detect_panel_ok(&st.borg, loc { y: q_y, x: q_x }) {
+        st.update.mark4(Detect::Trap, loc { y: q_y, x: q_x }, false);
     }
 
     // Leave a note
@@ -421,18 +422,18 @@ pub(super) fn handle_late_messages(st: &mut BorgState, hit_dist: i32, rng: &mut 
             if msg.starts_with(b"HIT_BY:") {
                 // Handle "xxx hits you."
                 let (y, x) = (st.borg.c.y, st.borg.c.x);
-                borg_fear_regional(st, what, y, x, 4 * ((depth / 5) + 1), false);
+                borg_fear_regional(st, what, loc { y: y, x: x }, 4 * ((depth / 5) + 1), false);
                 set_msg_use(st, i, 5);
             } else if msg.starts_with(b"MISS_BY:") {
                 // Handle "xxx misses you."
                 let (y, x) = (st.borg.c.y, st.borg.c.x);
-                borg_fear_regional(st, what, y, x, 2 * ((depth / 5) + 1), false);
+                borg_fear_regional(st, what, loc { y: y, x: x }, 2 * ((depth / 5) + 1), false);
                 set_msg_use(st, i, 5);
             } else if msg.starts_with(b"SPELL_") {
                 // Handle "spell"
                 let (y, x) = (st.borg.c.y, st.borg.c.x);
                 let k = borg_fear_spell(st, atoi(&msg[6..]));
-                borg_fear_regional(st, what, y, x, k, false);
+                borg_fear_regional(st, what, loc { y: y, x: x }, k, false);
                 set_msg_use(st, i, 5);
             }
         }

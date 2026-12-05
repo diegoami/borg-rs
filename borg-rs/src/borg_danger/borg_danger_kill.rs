@@ -2,6 +2,7 @@
 //!
 //! Moved from `borg_danger.rs` (Track O2, O14), no body changed.
 
+use crate::headers::z_type_h::loc;
 use super::*;
 
 /// Is the grid a wall/seam grid for the move simulation of
@@ -44,15 +45,15 @@ pub(super) fn sleepable(me: &Me, kill: &BorgKill) -> bool {
 pub fn borg_danger_one_kill_as(
     st: &BorgState,
     me: &Me,
-    y: i32,
-    x: i32,
+    at: loc,
     c: i32,
     i: i32,
     average: bool,
     full_damage: bool,
 ) -> i32 {
+    let (y, x) = (at.y, at.x);
     let kill = st.kills.kills[i as usize];
-    danger_one_kill(st, me, &kill, y, x, c, i, average, full_damage)
+    danger_one_kill(st, me, &kill, loc { y: y, x: x }, c, i, average, full_damage)
 }
 
 /// `borg_danger_one_kill()` on a copy of `borg_kills[i]`.
@@ -61,13 +62,13 @@ pub(super) fn danger_one_kill(
     st: &BorgState,
     me: &Me,
     kill: &BorgKill,
-    y: i32,
-    x: i32,
+    at: loc,
     c: i32,
     i: i32,
     average: bool,
     full_damage: bool,
 ) -> i32 {
+    let (y, x) = (at.y, at.x);
     let x9 = kill.pos.x;
     let y9 = kill.pos.y;
 
@@ -314,22 +315,22 @@ pub(super) fn danger_one_kill(
             // Cannot occupy a wall/seam grid (unless pass_wall or kill_wall)
             if wall_like(feat) {
                 // legally on a wall of some sort, check for closeness
-                if rf(kill, RF_PASS_WALL) && borg_distance(y_temp, x_temp, y, x) == 1 {
+                if rf(kill, RF_PASS_WALL) && borg_distance(loc { y: y_temp, x: x_temp }, loc { y: y, x: x }) == 1 {
                     b_v1 = v1;
                 }
-                if rf(kill, RF_KILL_WALL) && borg_distance(y_temp, x_temp, y, x) == 1 {
+                if rf(kill, RF_KILL_WALL) && borg_distance(loc { y: y_temp, x: x_temp }, loc { y: y, x: x }) == 1 {
                     b_v1 = v1;
                 }
             }
 
             // Is this grid being considered adjacent to the grid for which
             // the borg_danger() was called?
-            if borg_distance(y_temp, x_temp, y, x) > 1 {
+            if borg_distance(loc { y: y_temp, x: x_temp }, loc { y: y, x: x }) > 1 {
                 continue;
             }
 
             // A legal floor grid
-            if borg_cave_floor_bold(&st.cave, &st.game, y_temp, x_temp) {
+            if borg_cave_floor_bold(&st.cave, &st.game, loc { y: y_temp, x: x_temp }) {
                 // Really fast monster can hit me more than once after it's
                 // move
                 b_v1 = v1 * (q / (d * 10));
@@ -351,7 +352,7 @@ pub(super) fn danger_one_kill(
     }
 
     // Ranged Attacks
-    v2 = borg_danger_spell(&st.cave, &st.glyph, me, kill, flags, y, x, d, average);
+    v2 = borg_danger_spell(&st.cave, &st.glyph, me, kill, flags, loc { y: y, x: x }, d, average);
 
     // Never cast spells
     if r_ptr.freq_innate == 0 && r_ptr.freq_spell == 0 {
@@ -359,13 +360,13 @@ pub(super) fn danger_one_kill(
     }
 
     // Verify distance
-    if borg_distance(y9, x9, y, x) > i32::from(crate::knowledge::z_info().max_range) {
+    if borg_distance(loc { y: y9, x: x9 }, loc { y: y, x: x }) > i32::from(crate::knowledge::z_info().max_range) {
         v2 = 0;
     }
 
     // Verify line of sight (both ways) for monsters who can only move 1
     // grid.
-    if q <= 10 && !borg_projectable_as(&st.borg, &st.cave, &st.danger, me, y9, x9, y, x) && !borg_projectable_as(&st.borg, &st.cave, &st.danger, me, y, x, y9, x9) {
+    if q <= 10 && !borg_projectable_as(&st.borg, &st.cave, &st.danger, me, loc { y: y9, x: x9 }, loc { y: y, x: x }) && !borg_projectable_as(&st.borg, &st.cave, &st.danger, me, loc { y: y, x: x }, loc { y: y9, x: x9 }) {
         v2 = 0;
     }
 
@@ -429,15 +430,15 @@ pub(super) fn danger_one_kill(
             // Cannot occupy a wall/seam grid (unless pass_wall or kill_wall)
             if wall_like(feat) || (cfg!(feature = "vanilla-angband") && feat >= FEAT_GRANITE) {
                 // legally on a wall of some sort, check for LOS
-                if rf(kill, RF_PASS_WALL) && borg_projectable_as(&st.borg, &st.cave, &st.danger, me, y_temp, x_temp, y, x) {
+                if rf(kill, RF_PASS_WALL) && borg_projectable_as(&st.borg, &st.cave, &st.danger, me, loc { y: y_temp, x: x_temp }, loc { y: y, x: x }) {
                     b_v2 = v2 * b_q / 10;
                 }
-                if rf(kill, RF_KILL_WALL) && borg_projectable_as(&st.borg, &st.cave, &st.danger, me, y_temp, x_temp, y, x) {
+                if rf(kill, RF_KILL_WALL) && borg_projectable_as(&st.borg, &st.cave, &st.danger, me, loc { y: y_temp, x: x_temp }, loc { y: y, x: x }) {
                     b_v2 = v2 * b_q / 10;
                 }
             }
             // Monster on a legal floor grid.  Can he see me?
-            else if borg_projectable_as(&st.borg, &st.cave, &st.danger, me, y_temp, x_temp, y, x) {
+            else if borg_projectable_as(&st.borg, &st.cave, &st.danger, me, loc { y: y_temp, x: x_temp }, loc { y: y, x: x }) {
                 b_v2 = v2 * b_q / 10;
             }
         }
@@ -585,12 +586,12 @@ pub(super) fn crushable(cave: &crate::borg_cave::CaveState, me: &Me, kill: &Borg
 pub fn borg_danger_as(
     st: &BorgState,
     me: &Me,
-    y: i32,
-    x: i32,
+    at: loc,
     c: i32,
     average: bool,
     full_damage: bool,
 ) -> i32 {
+    let (y, x) = (at.y, at.x);
     let mut p: i32 = 0;
 
     if !st.game.in_bounds(x, y) {
@@ -632,7 +633,7 @@ pub fn borg_danger_as(
         }
 
         // Collect danger from monster
-        p += danger_one_kill(st, me, &kill, y, x, c, i, average, full_damage);
+        p += danger_one_kill(st, me, &kill, loc { y: y, x: x }, c, i, average, full_damage);
     }
 
     // Return the danger

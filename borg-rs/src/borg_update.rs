@@ -188,25 +188,28 @@ impl UpdateState {
     /// `borg_detect_<what>[y][x]`. Panics when the arrays are not
     /// allocated or the panel is past them (C would read through NULL or
     /// out of bounds).
-    pub fn detect(&self, what: Detect, y: i32, x: i32) -> bool {
+    pub fn detect(&self, what: Detect, at: loc) -> bool {
+        let (y, x) = (at.y, at.x);
         let a = self.arr(what);
         assert!(!a.is_empty(), "borg_detect: arrays not allocated");
         a[idx(y)][idx(x)]
     }
 
     /// `borg_detect_<what>[y][x] = v` (panics as `detect`).
-    fn set_detect(&mut self, what: Detect, y: i32, x: i32, v: bool) {
+    fn set_detect(&mut self, what: Detect, at: loc, v: bool) {
+        let (y, x) = (at.y, at.x);
         let a = self.arr_mut(what);
         assert!(!a.is_empty(), "borg_detect: arrays not allocated");
         a[idx(y)][idx(x)] = v;
     }
 
     /// Mark the four panels from (`q_y`, `q_x`) as detected.
-    fn mark4(&mut self, what: Detect, q_y: i32, q_x: i32, v: bool) {
-        self.set_detect(what, q_y, q_x, v);
-        self.set_detect(what, q_y, q_x + 1, v);
-        self.set_detect(what, q_y + 1, q_x, v);
-        self.set_detect(what, q_y + 1, q_x + 1, v);
+    fn mark4(&mut self, what: Detect, q_at: loc, v: bool) {
+        let (q_y, q_x) = (q_at.y, q_at.x);
+        self.set_detect(what, loc { y: q_y, x: q_x }, v);
+        self.set_detect(what, loc { y: q_y, x: q_x + 1 }, v);
+        self.set_detect(what, loc { y: q_y + 1, x: q_x }, v);
+        self.set_detect(what, loc { y: q_y + 1, x: q_x + 1 }, v);
     }
 }
 
@@ -248,7 +251,7 @@ fn borg_handle_self(st: &mut BorgState, s: &[u8]) {
     let q_x = st.update.o_w_x / borg_panel_wid(&st.game);
     let q_y = st.update.o_w_y / borg_panel_hgt(&st.game);
     let range = format!("({},{} to {},{})", q_y, q_x, q_y + 1, q_x + 1);
-    let ok = detect_panel_ok(&st.borg, q_y, q_x);
+    let ok = detect_panel_ok(&st.borg, loc { y: q_y, x: q_x });
 
     if st.update.failure {
         // Handle failure
@@ -292,40 +295,41 @@ fn borg_handle_self(st: &mut BorgState, s: &[u8]) {
     } else if ok && s.starts_with(b"wall") {
         // Handle "detect walls"
         borg_note(&st.log, &format!("# Detected walls {range}"));
-        st.update.mark4(Detect::Wall, q_y, q_x, true);
+        st.update.mark4(Detect::Wall, loc { y: q_y, x: q_x }, true);
     } else if ok && s.starts_with(b"trap") {
         // Handle "detect traps"
         borg_note(&st.log, &format!("# Detected traps {range}"));
-        st.update.mark4(Detect::Trap, q_y, q_x, true);
+        st.update.mark4(Detect::Trap, loc { y: q_y, x: q_x }, true);
     } else if ok && s.starts_with(b"door") {
         // Handle "detect doors"
         borg_note(&st.log, &format!("# Detected doors {range}"));
-        st.update.mark4(Detect::Door, q_y, q_x, true);
+        st.update.mark4(Detect::Door, loc { y: q_y, x: q_x }, true);
     } else if ok && s.starts_with(b"both") {
         // Handle "detect traps and doors"
         borg_note(&st.log, &format!("# Detected traps and doors {range}"));
-        st.update.mark4(Detect::Trap, q_y, q_x, true);
-        st.update.mark4(Detect::Door, q_y, q_x, true);
+        st.update.mark4(Detect::Trap, loc { y: q_y, x: q_x }, true);
+        st.update.mark4(Detect::Door, loc { y: q_y, x: q_x }, true);
     } else if ok && s.starts_with(b"TDE") {
         // Handle "detect traps and doors and evil"
         borg_note(&st.log, &format!("# Detected traps, doors & evil {range}"));
-        st.update.mark4(Detect::Trap, q_y, q_x, true);
-        st.update.mark4(Detect::Door, q_y, q_x, true);
-        st.update.mark4(Detect::Evil, q_y, q_x, true);
+        st.update.mark4(Detect::Trap, loc { y: q_y, x: q_x }, true);
+        st.update.mark4(Detect::Door, loc { y: q_y, x: q_x }, true);
+        st.update.mark4(Detect::Evil, loc { y: q_y, x: q_x }, true);
     } else if ok && s.starts_with(b"evil") {
         // Handle DETECT_EVIL
         borg_note(&st.log, &format!("# Detected evil {range}"));
-        st.update.mark4(Detect::Evil, q_y, q_x, true);
+        st.update.mark4(Detect::Evil, loc { y: q_y, x: q_x }, true);
     } else if ok && s.starts_with(b"obj") {
         // Handle "detect objects"
         borg_note(&st.log, &format!("# Detected objects {range}"));
-        st.update.mark4(Detect::Obj, q_y, q_x, true);
+        st.update.mark4(Detect::Obj, loc { y: q_y, x: q_x }, true);
     }
 }
 
 /// Whether the four panels from (`q_y`, `q_x`) lie inside the current
 /// panel count, so a stale reaction cannot mark outside the arrays.
-fn detect_panel_ok(borg: &crate::borg::Borg, q_y: i32, q_x: i32) -> bool {
+fn detect_panel_ok(borg: &crate::borg::Borg, q_at: loc) -> bool {
+    let (q_y, q_x) = (q_at.y, q_at.x);
     q_x >= 0 && q_y >= 0 && q_x < borg.panels.x && q_y < borg.panels.y
 }
 
@@ -521,7 +525,7 @@ pub fn borg_update(st: &mut BorgState, rng: &mut dyn crate::rng::Draw) {
         if j <= 7 && feat <= FEAT_MORE {
             floor_grid += 1;
         }
-        if j >= 8 && feat <= FEAT_MORE && borg_los(&st.cave, &st.game, st.borg.c.y, st.borg.c.x, y, x) {
+        if j >= 8 && feat <= FEAT_MORE && borg_los(&st.cave, &st.game, st.borg.c, loc { y: y, x: x }) {
             floor_grid += 1;
         }
     }
@@ -554,34 +558,34 @@ pub fn borg_update(st: &mut BorgState, rng: &mut dyn crate::rng::Draw) {
     let x = |w: BorgWank| i32::from(w.x);
     // Pass 1 -- stationary monsters
     track_wanks(st, true, |st, w| {
-        observe_kill_move(st, y(w), x(w), 0, w.t_a, w.t_c, false)
+        observe_kill_move(st, loc { y: y(w), x: x(w) }, 0, w.t_a, w.t_c, false)
     });
     // Pass 2 -- stationary objects
     track_wanks(st, false, |st, w| {
-        observe_take_move(st, y(w), x(w), 0, w.t_a, w.t_c)
+        observe_take_move(st, loc { y: y(w), x: x(w) }, 0, w.t_a, w.t_c)
     });
     // Pass 3a -- moving monsters (distance 1)
     track_wanks(st, true, |st, w| {
-        observe_kill_move(st, y(w), x(w), 1, w.t_a, w.t_c, false)
+        observe_kill_move(st, loc { y: y(w), x: x(w) }, 1, w.t_a, w.t_c, false)
     });
     // Pass 3b -- moving monsters (distance 2)
     track_wanks(st, true, |st, w| {
-        observe_kill_move(st, y(w), x(w), 2, w.t_a, w.t_c, false)
+        observe_kill_move(st, loc { y: y(w), x: x(w) }, 2, w.t_a, w.t_c, false)
     });
     // Pass 3c -- moving monsters (distance 3)
     track_wanks(st, true, |st, w| {
-        observe_kill_move(st, y(w), x(w), 3, w.t_a, w.t_c, false)
+        observe_kill_move(st, loc { y: y(w), x: x(w) }, 3, w.t_a, w.t_c, false)
     });
     // Pass 3d -- moving monsters (distance 7, allow changes)
     track_wanks(st, true, |st, w| {
-        observe_kill_move(st, y(w), x(w), 7, w.t_a, w.t_c, true)
+        observe_kill_move(st, loc { y: y(w), x: x(w) }, 7, w.t_a, w.t_c, true)
     });
     // Pass 4 -- new objects
     track_wanks(st, false, |st, w| {
-        observe_take_diff(st, y(w), x(w), w.t_a, w.t_c, rng)
+        observe_take_diff(st, loc { y: y(w), x: x(w) }, w.t_a, w.t_c, rng)
     });
     // Pass 5 -- new monsters (the screen attr/char are not used)
-    track_wanks(st, true, |st, w| observe_kill_diff(st, y(w), x(w), rng));
+    track_wanks(st, true, |st, w| observe_kill_diff(st, loc { y: y(w), x: x(w) }, rng));
 
     // *** Handle messages ***
     handle_late_messages(st, hit_dist, rng);

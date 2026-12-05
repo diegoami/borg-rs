@@ -2,6 +2,7 @@
 //!
 //! Moved from `borg_caution.rs` (Track O2, O14), no body changed.
 
+use crate::headers::z_type_h::loc;
 use super::*;
 
 /// Notes on where the Borg stands: on a glyph, on stairs. Returns
@@ -186,17 +187,17 @@ pub(super) fn retreat(st: &mut BorgState, pos_danger: i32, borg_surround: bool) 
         }
 
         // Require "floor" grids
-        if !borg_cave_floor_bold(&st.cave, &st.game, y2, x2) {
+        if !borg_cave_floor_bold(&st.cave, &st.game, loc { y: y2, x: x2 }) {
             continue;
         }
 
         // Try to avoid pillar dancing if at good health
-        if bouncing(&st.borg, &st.flow, y2, x2) {
+        if bouncing(&st.borg, &st.flow, loc { y: y2, x: x2 }) {
             continue;
         }
 
         // Require "happy" grids (most of the time)
-        if !crate::borg_flow_misc::borg_happy_grid_bold(st, y2, x2) {
+        if !crate::borg_flow_misc::borg_happy_grid_bold(st, loc { y: y2, x: x2 }) {
             continue;
         }
 
@@ -217,7 +218,7 @@ pub(super) fn retreat(st: &mut BorgState, pos_danger: i32, borg_surround: bool) 
         // Simulate movement
         loop {
             // Obtain direction
-            let d = crate::borg_flow_misc::borg_goto_dir(&st.cave, &st.game, y1, x1, y2, x2);
+            let d = crate::borg_flow_misc::borg_goto_dir(&st.cave, &st.game, loc { y: y1, x: x1 }, loc { y: y2, x: x2 });
 
             // Verify direction
             if d == Dir(0) || d == Dir(5) {
@@ -232,7 +233,7 @@ pub(super) fn retreat(st: &mut BorgState, pos_danger: i32, borg_surround: bool) 
             x1 += d.dx();
 
             // Lets make one more check that we are not bouncing
-            if bouncing(&st.borg, &st.flow, y1, x1) {
+            if bouncing(&st.borg, &st.flow, loc { y: y1, x: x1 }) {
                 break;
             }
 
@@ -250,7 +251,7 @@ pub(super) fn retreat(st: &mut BorgState, pos_danger: i32, borg_surround: bool) 
             }
 
             // Check danger of that spot
-            p1 = borg_danger(st, y1, x1, 1, true, false);
+            p1 = borg_danger(st, loc { y: y1, x: x1 }, 1, true, false);
             if p1 >= pos_danger {
                 break;
             }
@@ -330,7 +331,7 @@ pub(super) fn retreat(st: &mut BorgState, pos_danger: i32, borg_surround: bool) 
     // Retreat
     if b_r >= 0 {
         // Save direction
-        let b_d = crate::borg_flow_misc::borg_goto_dir(&st.cave, &st.game, st.borg.c.y, st.borg.c.x, b_y, b_x);
+        let b_d = crate::borg_flow_misc::borg_goto_dir(&st.cave, &st.game, st.borg.c, loc { y: b_y, x: b_x });
 
         // Set goal
         st.borg.goal.aim_x(st.borg.c.x + b_d.dx());
@@ -372,7 +373,7 @@ pub(super) fn back_away(st: &mut BorgState, pos_danger: i32, borg_surround: bool
     }
 
     // Check the freedom
-    let mut b_f = borg_freedom(&st.borg, &st.stairs, st.borg.c.y, st.borg.c.x);
+    let mut b_f = borg_freedom(&st.borg, &st.stairs, st.borg.c);
 
     // Attempt to find a better grid
     for i in 0..8 {
@@ -408,7 +409,7 @@ pub(super) fn back_away(st: &mut BorgState, pos_danger: i32, borg_surround: bool
         }
 
         // If i was here last round and 3 rounds ago, suggesting a "bounce"
-        if bouncing(&st.borg, &st.flow, y, x) {
+        if bouncing(&st.borg, &st.flow, loc { y: y, x: x }) {
             continue;
         }
 
@@ -448,7 +449,7 @@ pub(super) fn back_away(st: &mut BorgState, pos_danger: i32, borg_surround: bool
         }
 
         // Extract the danger there
-        let k = borg_danger(st, y, x, 1, true, false);
+        let k = borg_danger(st, loc { y: y, x: x }, 1, true, false);
 
         // Skip this grid if danger is higher than my HP.
         // Take my chances with fighting.
@@ -484,7 +485,7 @@ pub(super) fn back_away(st: &mut BorgState, pos_danger: i32, borg_surround: bool
         g_k = k;
 
         // Check the freedom there
-        let f = borg_freedom(&st.borg, &st.stairs, y, x);
+        let f = borg_freedom(&st.borg, &st.stairs, loc { y: y, x: x });
 
         // Danger is the same, so look at the nature of the grid
         if b_k == k {

@@ -2,6 +2,7 @@
 //!
 //! Moved from `borg_fight_attack.rs` (Track O2, O14), no body changed.
 
+use crate::headers::z_type_h::loc;
 use super::*;
 
 /// Simulate / Invoke the launching of a bolt at a monster
@@ -93,7 +94,7 @@ pub(super) fn borg_launch_bolt_aux_hack(st: &BorgState, sc: &mut FightScratch, i
     /* Calculate danger (at the monster's grid: `x`, `y` are still the
      * monster's position, or its last neighbour for a ghost) */
     let (dy, dx) = if rf(r, RF_PASS_WALL) { (kill.pos.y + 1, kill.pos.x + 1) } else { (y, x) };
-    let p2 = borg_danger_one_kill(st, dy, dx, 1, i, true, false);
+    let p2 = borg_danger_one_kill(st, loc { y: dy, x: dx }, 1, i, true, false);
 
     /* Avoid waking most "hard" sleeping monsters */
     if !kill.awake && p2 > avoid(&st.borg) / 2 && d <= i32::from(kill.power) {
@@ -206,10 +207,10 @@ pub(super) fn missed_before(sc: &mut FightScratch) -> bool {
 /// false: no wall detection in the four panels around `(q_x, q_y)` and
 /// the region's fear below `avoidance / 20` (C's `&&` order).
 pub(super) fn not_mapped(borg: &crate::borg::Borg, danger: &crate::borg_danger::DangerState, update: &crate::borg_update::UpdateState, q_x: i32, q_y: i32) -> bool {
-    !update.detect(Detect::Wall, q_y, q_x)
-        && !update.detect(Detect::Wall, q_y, q_x + 1)
-        && !update.detect(Detect::Wall, q_y + 1, q_x)
-        && !update.detect(Detect::Wall, q_y + 1, q_x + 1)
+    !update.detect(Detect::Wall, loc { y: q_y, x: q_x })
+        && !update.detect(Detect::Wall, loc { y: q_y, x: q_x + 1 })
+        && !update.detect(Detect::Wall, loc { y: q_y + 1, x: q_x })
+        && !update.detect(Detect::Wall, loc { y: q_y + 1, x: q_x + 1 })
         && i32::from(danger.fear_region[(borg.c.y / 11) as usize][(borg.c.x / 11) as usize])
             < avoid(&borg) / 20
 }
@@ -225,14 +226,14 @@ pub(super) fn not_mapped(borg: &crate::borg::Borg, danger: &crate::borg_danger::
 pub(super) fn borg_launch_bolt_at_location(
     st: &BorgState,
     sc: &mut FightScratch,
-    y: i32,
-    x: i32,
+    at: loc,
     rad: i32,
     dam: i32,
     typ: i32,
     max: i32,
     ammo_location: i32,
 ) -> i32 {
+    let (y, x) = (at.y, at.x);
     /* Extract panel */
     let q_x = st.core.w_x / borg_panel_wid(&st.game);
     let q_y = st.core.w_y / borg_panel_hgt(&st.game);
@@ -270,7 +271,7 @@ pub(super) fn borg_launch_bolt_at_location(
     let mut dist = 1;
     while dist < max {
         /* Calculate the new location */
-        borg_inc_motion(&mut y, &mut x, y1, x1, y2, x2);
+        borg_inc_motion(&mut y, &mut x, loc { y: y1, x: x1 }, loc { y: y2, x: x2 });
 
         /* Bounds Check */
         if !st.game.in_bounds_fully(x, y) {
@@ -402,7 +403,7 @@ pub(super) fn borg_launch_bolt_at_location(
             let ag = grid(&st.cave, rx, ry);
 
             /* Check distance */
-            let mut r = borg_distance(y2, x2, ry, rx);
+            let mut r = borg_distance(loc { y: y2, x: x2 }, loc { y: ry, x: rx });
 
             /* Maximal distance */
             if r > rad {
@@ -410,7 +411,7 @@ pub(super) fn borg_launch_bolt_at_location(
             }
 
             /* Never pass through walls*/
-            if !borg_los(&st.cave, &st.game, y2, x2, ry, rx) {
+            if !borg_los(&st.cave, &st.game, loc { y: y2, x: x2 }, loc { y: ry, x: rx }) {
                 continue;
             }
 
@@ -527,7 +528,7 @@ pub(crate) fn borg_launch_bolt_score_on(
 
                 /* Consider it if its a ball spell or right on top of it */
                 if (rad >= 2 && u32::from(grid(&st.cave, x, y).feat) != FEAT_NONE) || (y == ty && x == tx) {
-                    n = borg_launch_bolt_at_location(st, sc, y, x, rad, dam, typ, max, ammo_location);
+                    n = borg_launch_bolt_at_location(st, sc, loc { y: y, x: x }, rad, dam, typ, max, ammo_location);
                 }
 
                 /* Teleport Other is now considered */
@@ -538,7 +539,7 @@ pub(crate) fn borg_launch_bolt_score_on(
                      */
                     let (cy, cx) = (st.borg.c.y, st.borg.c.x);
                     let me = Me::of(st).with_tp_other(&sc.tp_other);
-                    n = borg_danger_as(st, &me, cy, cx, 1, true, false);
+                    n = borg_danger_as(st, &me, loc { y: cy, x: cx }, 1, true, false);
 
                     /* since this is the danger after monster removal */
                     /* and dam for tel away is the previous danger */
@@ -603,7 +604,8 @@ pub(crate) fn borg_launch_bolt_score_on(
 ///
 /// This code is copied from borg_launch_bolt_at_location
 /// both need to be optimized for shared code !FIX
-pub(super) fn borg_launch_arc_at_location(st: &BorgState, sc: &mut FightScratch, y: i32, x: i32, degrees: i32, dam: i32, typ: i32, max: i32) -> i32 {
+pub(super) fn borg_launch_arc_at_location(st: &BorgState, sc: &mut FightScratch, at: loc, degrees: i32, dam: i32, typ: i32, max: i32) -> i32 {
+    let (y, x) = (at.y, at.x);
     let mut path_grids = [loc { x: 0, y: 0 }; 256];
 
     /* Extract panel */
@@ -647,7 +649,7 @@ pub(super) fn borg_launch_arc_at_location(st: &BorgState, sc: &mut FightScratch,
     let mut dist = 1;
     while dist < max {
         /* Calculate the new location */
-        borg_inc_motion(&mut y, &mut x, y1, x1, y2, x2);
+        borg_inc_motion(&mut y, &mut x, loc { y: y1, x: x1 }, loc { y: y2, x: x2 });
 
         /* Bounds Check */
         if !st.game.in_bounds_fully(x, y) {
@@ -708,8 +710,7 @@ pub(super) fn borg_launch_arc_at_location(st: &BorgState, sc: &mut FightScratch,
     /* Use angle comparison to delineate an arc. */
 
     /* reorient arc beam */
-    let n1y = path_grids[dist as usize].y - y1 + 20;
-    let n1x = path_grids[dist as usize].x - x1 + 20;
+    let n1 = loc { y: path_grids[dist as usize].y - y1, x: path_grids[dist as usize].x - x1 };
 
     /* Check monsters and objects in blast radius and on the arc */
     /* for an arc, blast radius starts at player */
@@ -724,7 +725,7 @@ pub(super) fn borg_launch_arc_at_location(st: &BorgState, sc: &mut FightScratch,
             let ag = grid(&st.cave, rx, ry);
 
             /* Check distance */
-            let r = borg_distance(y1, x1, ry, rx);
+            let r = borg_distance(loc { y: y1, x: x1 }, loc { y: ry, x: rx });
 
             /* Maximal distance */
             if r > max {
@@ -732,20 +733,19 @@ pub(super) fn borg_launch_arc_at_location(st: &BorgState, sc: &mut FightScratch,
             }
 
             /* Never pass through walls*/
-            if !borg_los(&st.cave, &st.game, y1, x1, ry, rx) {
+            if !borg_los(&st.cave, &st.game, loc { y: y1, x: x1 }, loc { y: ry, x: rx }) {
                 continue;
             }
 
             /* check on angle */
-            /* Reorient current grid for table access. */
-            let n2y = ry - y1 + 20;
-            let n2x = rx - x1 + 20;
+            /* The current grid's offset from the arc's origin. */
+            let n2 = loc { y: ry - y1, x: rx - x1 };
 
             /* Find the angular difference (/2) between the lines to
              * the end of the arc's center-line and to the current grid.
              */
-            let rotate = 90 - i32::from(crate::knowledge::get_angle_to_grid(n1y as usize, n1x as usize));
-            let tmp = (i32::from(crate::knowledge::get_angle_to_grid(n2y as usize, n2x as usize)) + rotate).abs() % 180;
+            let rotate = 90 - i32::from(crate::knowledge::get_angle_to_grid(n1));
+            let tmp = (i32::from(crate::knowledge::get_angle_to_grid(n2)) + rotate).abs() % 180;
             let diff = (90 - tmp).abs();
 
             /* If difference is greater then that allowed, skip it,
@@ -800,7 +800,7 @@ pub(super) fn borg_launch_arc_score(st: &BorgState, sc: &mut FightScratch, degre
         }
 
         /* Consider it if its a ball spell or right on top of it */
-        let n = borg_launch_arc_at_location(st, sc, y, x, degrees, dam, typ, max);
+        let n = borg_launch_arc_at_location(st, sc, loc { y: y, x: x }, degrees, dam, typ, max);
 
         /* Skip useless attacks */
         if n <= 0 {

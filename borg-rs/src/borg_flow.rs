@@ -190,12 +190,14 @@ impl FlowMap {
     }
 
     /// `borg_data_cost->data[y][x]`.
-    pub fn cost_at(&self, y: i32, x: i32) -> u8 {
+    pub fn cost_at(&self, at: loc) -> u8 {
+        let (y, x) = (at.y, at.x);
         self.data.borrow().cost[y as usize][x as usize]
     }
 
     /// `borg_data_cost->data[y][x] = v`.
-    pub fn set_cost(&mut self, y: i32, x: i32, v: u8) {
+    pub fn set_cost(&mut self, at: loc, v: u8) {
+        let (y, x) = (at.y, at.x);
         self.data.borrow_mut().cost[y as usize][x as usize] = v;
     }
 }
@@ -203,7 +205,8 @@ impl FlowMap {
 impl MapData {
     /// Enqueue (x, y) at the head of the circular queue (overflow drops the
     /// entry, as in C). Writes `first` when the entry goes to slot 0.
-    fn enqueue(&mut self, first: &mut (u8, u8), y: i32, x: i32) {
+    fn enqueue(&mut self, first: &mut (u8, u8), at: loc) {
+        let (y, x) = (at.y, at.x);
         /* Enqueue that entry */
         self.flow_x[self.head as usize] = x as u8;
         self.flow_y[self.head as usize] = y as u8;
@@ -236,7 +239,8 @@ impl FlowState {
 
     /// `borg_temp_x[borg_temp_n] = x; borg_temp_y[borg_temp_n] = y;
     /// borg_temp_n++;` (panics past `AUTO_TEMP_MAX`, where C overruns).
-    pub fn temp_push(&mut self, y: i32, x: i32) {
+    pub fn temp_push(&mut self, at: loc) {
+        let (y, x) = (at.y, at.x);
         let n = self.temp_n as usize;
         self.temp_x[n] = x as u8;
         self.temp_y[n] = y as u8;
@@ -697,7 +701,7 @@ pub fn borg_flow_spread(
 
                 if !ignores_danger {
                     /* Get the danger */
-                    let p = borg_danger(st, y, x, 1, true, false);
+                    let p = borg_danger(st, loc { y: y, x: x }, 1, true, false);
 
                     /* Increase bravery */
                     let fear = flow_fear(&st.borg);
@@ -717,7 +721,7 @@ pub fn borg_flow_spread(
             m.cost[y as usize][x as usize] = n as u8;
 
             /* Enqueue that entry */
-            m.enqueue(&mut st.flow.queue_first, y, x);
+            m.enqueue(&mut st.flow.queue_first, loc { y: y, x: x });
         }
     }
 
@@ -738,7 +742,8 @@ fn borg_flow_ignores_danger(borg: &crate::borg::Borg) -> bool {
 }
 
 /// Enqueue a fresh (legal) starting grid, if it is safe.
-pub fn borg_flow_enqueue_grid(st: &mut BorgState, map: &mut FlowMap, y: i32, x: i32) {
+pub fn borg_flow_enqueue_grid(st: &mut BorgState, map: &mut FlowMap, at: loc) {
+    let (y, x) = (at.y, at.x);
     let data = map.data.clone();
     let mut m = data.borrow_mut();
     /* Avoid icky grids */
@@ -757,7 +762,7 @@ pub fn borg_flow_enqueue_grid(st: &mut BorgState, map: &mut FlowMap, y: i32, x: 
         /* Mark dangerous grids as icky */
 
         /* Get the danger */
-        let p = borg_danger(st, y, x, 1, true, false);
+        let p = borg_danger(st, loc { y: y, x: x }, 1, true, false);
 
         /* Increase bravery */
         let fear = flow_fear(&st.borg);
@@ -781,7 +786,7 @@ pub fn borg_flow_enqueue_grid(st: &mut BorgState, map: &mut FlowMap, y: i32, x: 
     m.cost[y as usize][x as usize] = 0;
 
     /* Enqueue that entry */
-    m.enqueue(&mut st.flow.queue_first, y, x);
+    m.enqueue(&mut st.flow.queue_first, loc { y: y, x: x });
 }
 
 /// Commit the current "flow".
@@ -792,7 +797,7 @@ pub fn borg_flow_commit(st: &mut BorgState, map: &FlowMap, who: &CStr, why: i32)
 /// `borg_flow_commit(who, why)` with `who` possibly `NULL` (no note).
 pub fn flow_commit(st: &mut BorgState, map: &FlowMap, who: Option<&[u8]>, why: i32) -> bool {
     /* Cost of current grid */
-    let cost = i32::from(map.cost_at(st.borg.c.y, st.borg.c.x));
+    let cost = i32::from(map.cost_at(st.borg.c));
 
     /* Verify the total "cost" */
     if cost >= 250 {
@@ -884,7 +889,7 @@ mod tests {
         let mut first = (0, 0);
         assert_eq!(m.flow_x.len(), 1536);
         for i in 0..AUTO_FLOW_MAX + 10 {
-            m.enqueue(&mut first, i % 60, i % 190);
+            m.enqueue(&mut first, loc { y: i % 60, x: i % 190 });
         }
         /* The last slot before the tail is never used */
         assert_eq!(m.head, AUTO_FLOW_MAX - 1);
@@ -892,19 +897,19 @@ mod tests {
         assert_eq!(first, (0, 0));
         m.tail = 5;
         m.head = AUTO_FLOW_MAX - 1;
-        m.enqueue(&mut first, 7, 8);
+        m.enqueue(&mut first, loc { y: 7, x: 8 });
         assert_eq!(m.head, 0);
         assert_eq!((m.flow_y[AUTO_FLOW_MAX as usize - 1], m.flow_x[AUTO_FLOW_MAX as usize - 1]), (7, 8));
         /* A wrap writes slot 0 again: the queue's first entry follows it */
         m.tail = 3;
-        m.enqueue(&mut first, 9, 10);
+        m.enqueue(&mut first, loc { y: 9, x: 10 });
         assert_eq!(first, (9, 10));
     }
 
     #[test]
     fn temp_list_truncates_like_c() {
         let mut f = FlowState::default();
-        f.temp_push(65, 300);
+        f.temp_push(loc { y: 65, x: 300 });
         assert_eq!((f.temp_n, f.temp_at(0)), (1, (65, 44)));
     }
 
@@ -949,7 +954,7 @@ mod engine_free_tests {
     /// grid spread one (depth 250, not optimized, unknown grids allowed).
     fn flow_to(st: &mut BorgState, gx: i32, gy: i32) -> FlowMap {
         let mut map = borg_flow_clear(st);
-        borg_flow_enqueue_grid(st, &mut map, gy, gx);
+        borg_flow_enqueue_grid(st, &mut map, crate::headers::z_type_h::loc { y: gy, x: gx });
         borg_flow_spread(st, &mut map, 250, false, false, false, None, false);
         map
     }
@@ -960,13 +965,13 @@ mod engine_free_tests {
         let map = flow_to(&mut st, 54, 28);
         for y in 27..=33 {
             for x in 45..=55 {
-                assert_eq!(i32::from(map.cost_at(y, x)), chebyshev(x, y, 54, 28), "at ({x}, {y})");
+                assert_eq!(i32::from(map.cost_at(crate::headers::z_type_h::loc { y: y, x: x })), chebyshev(x, y, 54, 28), "at ({x}, {y})");
             }
         }
         // the granite walls are never entered: their cost stays 255
         for x in 44..=56 {
-            assert_eq!(map.cost_at(26, x), 255);
-            assert_eq!(map.cost_at(34, x), 255);
+            assert_eq!(map.cost_at(crate::headers::z_type_h::loc { y: 26, x: x }), 255);
+            assert_eq!(map.cost_at(crate::headers::z_type_h::loc { y: 34, x: x }), 255);
         }
     }
 
@@ -974,13 +979,13 @@ mod engine_free_tests {
     fn a_shallow_flow_stops_at_its_depth() {
         let mut st = warrior_in_a_room();
         let mut map = borg_flow_clear(&mut st);
-        borg_flow_enqueue_grid(&mut st, &mut map, 28, 54);
+        borg_flow_enqueue_grid(&mut st, &mut map, crate::headers::z_type_h::loc { y: 28, x: 54 });
         borg_flow_spread(&mut st, &mut map, 2, false, false, false, None, false);
         for y in 27..=33 {
             for x in 45..=55 {
                 let d = chebyshev(x, y, 54, 28);
                 let want = if d <= 2 { d } else { 255 };
-                assert_eq!(i32::from(map.cost_at(y, x)), want, "at ({x}, {y})");
+                assert_eq!(i32::from(map.cost_at(crate::headers::z_type_h::loc { y: y, x: x })), want, "at ({x}, {y})");
             }
         }
     }
@@ -1007,7 +1012,7 @@ mod engine_free_tests {
         assert!(i32::from(st.borg.avoidance) * 3 / 10 < 200);
         for y in 31..=33 {
             for x in 49..=51 {
-                assert_eq!(map.cost_at(y, x), 255, "at ({x}, {y})");
+                assert_eq!(map.cost_at(crate::headers::z_type_h::loc { y: y, x: x }), 255, "at ({x}, {y})");
                 let hidden = x == 50 && y >= 32;
                 assert_eq!(st.flow.data_icky[y as usize][x as usize], u8::from(!hidden), "at ({x}, {y})");
                 assert_eq!(st.flow.data_know[y as usize][x as usize], u8::from(!hidden), "at ({x}, {y})");
@@ -1015,7 +1020,7 @@ mod engine_free_tests {
         }
         // The Borg's grid, two grids from the eye, keeps its distance (5):
         // the way west along row 30, then down to (45, 33), avoids them.
-        assert_eq!(map.cost_at(30, 50), 5);
+        assert_eq!(map.cost_at(crate::headers::z_type_h::loc { y: 30, x: 50 }), 5);
     }
 
     #[test]
@@ -1027,7 +1032,7 @@ mod engine_free_tests {
         assert!(i32::from(st.borg.avoidance) * 100 > 200);
         for y in 27..=33 {
             for x in 45..=55 {
-                assert_eq!(i32::from(map.cost_at(y, x)), chebyshev(x, y, 45, 33), "at ({x}, {y})");
+                assert_eq!(i32::from(map.cost_at(crate::headers::z_type_h::loc { y: y, x: x })), chebyshev(x, y, 45, 33), "at ({x}, {y})");
                 assert_eq!(st.flow.data_icky[y as usize][x as usize], 0);
             }
         }
@@ -1051,10 +1056,10 @@ mod engine_free_tests {
         // same, so that a flow can reach a door or rubble.)
         let mut st = warrior_in_a_room();
         let mut map = borg_flow_clear(&mut st);
-        borg_flow_enqueue_grid(&mut st, &mut map, 30, 60);
+        borg_flow_enqueue_grid(&mut st, &mut map, crate::headers::z_type_h::loc { y: 30, x: 60 });
         borg_flow_spread(&mut st, &mut map, 250, false, true, false, None, false);
-        assert_eq!(map.cost_at(30, 50), 255);
-        assert_eq!(map.cost_at(30, 60), 0);
+        assert_eq!(map.cost_at(crate::headers::z_type_h::loc { y: 30, x: 50 }), 255);
+        assert_eq!(map.cost_at(crate::headers::z_type_h::loc { y: 30, x: 60 }), 0);
         assert!(!flow_commit(&mut st, &map, None, GOAL_MISC));
         assert_eq!(st.borg.goal.type_0, 0);
     }
