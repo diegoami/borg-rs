@@ -2,6 +2,7 @@
 //!
 //! Moved from `borg_update.rs` (Track O2, O14), no body changed.
 
+use crate::headers::z_type_h::loc;
 use super::*;
 
 /// `v += d` on a `uint16_t` fear counter (computed in `int`, truncated).
@@ -49,7 +50,7 @@ pub(super) fn borg_fear_grid(st: &mut BorgState, y: i32, x: i32, mut k: i32) {
             let (fy, fx) = (idx(y + y1), idx(x + x1));
 
             // Very Weak Fear at this range
-            if borg_los(&st.cave, &st.game, kill.y, kill.x, y + y1, x + x1) {
+            if borg_los(&st.cave, &st.game, kill, loc { y: y + y1, x: x + x1 }) {
                 add_fear(&mut st.danger.fear_monsters[fy][fx], k / 8);
             }
 
@@ -59,7 +60,7 @@ pub(super) fn borg_fear_grid(st: &mut BorgState, y: i32, x: i32, mut k: i32) {
             }
 
             // Weak Fear at this range
-            if borg_los(&st.cave, &st.game, kill.y, kill.x, y + y1, x + x1) {
+            if borg_los(&st.cave, &st.game, kill, loc { y: y + y1, x: x + x1 }) {
                 add_fear(&mut st.danger.fear_monsters[fy][fx], k / 5);
             }
 
@@ -69,7 +70,7 @@ pub(super) fn borg_fear_grid(st: &mut BorgState, y: i32, x: i32, mut k: i32) {
             }
 
             // Fear at this range
-            if borg_los(&st.cave, &st.game, kill.y, kill.x, y + y1, x + x1) {
+            if borg_los(&st.cave, &st.game, kill, loc { y: y + y1, x: x + x1 }) {
                 add_fear(&mut st.danger.fear_monsters[fy][fx], k / 3);
             }
 
@@ -79,7 +80,7 @@ pub(super) fn borg_fear_grid(st: &mut BorgState, y: i32, x: i32, mut k: i32) {
             }
 
             // Mild Fear at this range
-            if borg_los(&st.cave, &st.game, kill.y, kill.x, y + y1, x + x1) {
+            if borg_los(&st.cave, &st.game, kill, loc { y: y + y1, x: x + x1 }) {
                 add_fear(&mut st.danger.fear_monsters[fy][fx], k / 2);
             }
 
@@ -89,7 +90,7 @@ pub(super) fn borg_fear_grid(st: &mut BorgState, y: i32, x: i32, mut k: i32) {
             }
 
             // Full fear close to this monster
-            if borg_los(&st.cave, &st.game, kill.y, kill.x, y + y1, x + x1) {
+            if borg_los(&st.cave, &st.game, kill, loc { y: y + y1, x: x + x1 }) {
                 add_fear(&mut st.danger.fear_monsters[fy][fx], k);
             }
         }

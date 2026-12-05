@@ -2,6 +2,7 @@
 //!
 //! Moved from `borg_caution.rs` (Track O2, O14), no body changed.
 
+use crate::headers::z_type_h::loc;
 use super::*;
 
 /// Notes on where the Borg stands: on a glyph, on stairs. Returns
@@ -196,7 +197,7 @@ pub(super) fn retreat(st: &mut BorgState, pos_danger: i32, borg_surround: bool) 
         }
 
         // Require "happy" grids (most of the time)
-        if !crate::borg_flow_misc::borg_happy_grid_bold(st, y2, x2) {
+        if !crate::borg_flow_misc::borg_happy_grid_bold(st, loc { y: y2, x: x2 }) {
             continue;
         }
 
@@ -217,7 +218,7 @@ pub(super) fn retreat(st: &mut BorgState, pos_danger: i32, borg_surround: bool) 
         // Simulate movement
         loop {
             // Obtain direction
-            let d = crate::borg_flow_misc::borg_goto_dir(&st.cave, &st.game, y1, x1, y2, x2);
+            let d = crate::borg_flow_misc::borg_goto_dir(&st.cave, &st.game, loc { y: y1, x: x1 }, loc { y: y2, x: x2 });
 
             // Verify direction
             if d == Dir(0) || d == Dir(5) {
@@ -330,7 +331,7 @@ pub(super) fn retreat(st: &mut BorgState, pos_danger: i32, borg_surround: bool) 
     // Retreat
     if b_r >= 0 {
         // Save direction
-        let b_d = crate::borg_flow_misc::borg_goto_dir(&st.cave, &st.game, st.borg.c.y, st.borg.c.x, b_y, b_x);
+        let b_d = crate::borg_flow_misc::borg_goto_dir(&st.cave, &st.game, st.borg.c, loc { y: b_y, x: b_x });
 
         // Set goal
         st.borg.goal.aim_x(st.borg.c.x + b_d.dx());

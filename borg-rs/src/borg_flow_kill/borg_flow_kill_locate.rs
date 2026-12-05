@@ -2,6 +2,7 @@
 //!
 //! Moved from `borg_flow_kill.rs` (Track O2, O14), no body changed.
 
+use crate::headers::z_type_h::loc;
 use super::*;
 
 /// Attempt to guess what type of monster is at the given location
@@ -83,7 +84,7 @@ pub fn observe_kill_move(
         let oy = kill.pos.y;
 
         // Calculate distance
-        let z = borg_distance(oy, ox, y, x);
+        let z = borg_distance(loc { y: oy, x: ox }, loc { y: y, x: x });
 
         // Access the monster race
         let r = crate::knowledge::race(kill.r_idx);
@@ -648,7 +649,7 @@ pub fn borg_locate_kill(st: &mut BorgState, who: &[u8], mut c: loc, r: i32, rng:
         }
 
         // Hopefully this will add fear to our grid
-        if !borg_projectable(st, kill.pos.y, kill.pos.x, c.y, c.x) {
+        if !borg_projectable(st, kill.pos, c) {
             continue;
         }
 

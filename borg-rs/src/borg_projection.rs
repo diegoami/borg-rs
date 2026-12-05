@@ -39,12 +39,12 @@ fn feat_is(g: &BorgGrid, feat: u32) -> bool {
 /// A simple, fast, integer-based line-of-sight algorithm (`borg_los`).
 ///
 /// See "los()" in "cave-view.c" for complete documentation
-pub fn borg_los(cave: &crate::borg_cave::CaveState, game: &crate::game_view::LiveGame, y1: i32, x1: i32, y2: i32, x2: i32) -> bool {
+pub fn borg_los(cave: &crate::borg_cave::CaveState, game: &crate::game_view::LiveGame, at1: loc, at2: loc) -> bool {
+    let (y1, x1) = (at1.y, at1.x);
+    let (y2, x2) = (at2.y, at2.x);
     los_with(
-        y1,
-        x1,
-        y2,
-        x2,
+        loc { y: y1, x: x1 },
+        loc { y: y2, x: x2 },
         || game.in_bounds_fully(x1, y1),
         |y, x| borg_cave_floor_bold(&cave, &game, y, x),
     )
@@ -53,13 +53,13 @@ pub fn borg_los(cave: &crate::borg_cave::CaveState, game: &crate::game_view::Liv
 /// `borg_los` with the origin check (`square_in_bounds_fully`) and the
 /// floor test (`borg_cave_floor_bold(y, x)`) passed in.
 fn los_with(
-    y1: i32,
-    x1: i32,
-    y2: i32,
-    x2: i32,
+    at1: loc,
+    at2: loc,
     origin_ok: impl FnOnce() -> bool,
     floor: impl Fn(i32, i32) -> bool,
 ) -> bool {
+    let (y1, x1) = (at1.y, at1.x);
+    let (y2, x2) = (at2.y, at2.x);
     /* Extract the offset */
     let dy = y2 - y1;
     let dx = x2 - x1;
@@ -256,12 +256,16 @@ fn fear_region_scary(borg: &crate::borg::Borg, danger: &crate::borg_danger::Dang
 /// Assume that there is no monster in the way.
 /// HACK: We refuse to assume that unknown grids are floors
 /// Adapted from "projectable()" in "spells1.c".
-pub fn borg_projectable(st: &BorgState, y1: i32, x1: i32, y2: i32, x2: i32) -> bool {
-    borg_projectable_as(&st.borg, &st.cave, &st.danger, &Me::of(st), y1, x1, y2, x2)
+pub fn borg_projectable(st: &BorgState, at1: loc, at2: loc) -> bool {
+    let (y1, x1) = (at1.y, at1.x);
+    let (y2, x2) = (at2.y, at2.x);
+    borg_projectable_as(&st.borg, &st.cave, &st.danger, &Me::of(st), loc { y: y1, x: x1 }, loc { y: y2, x: x2 })
 }
 
 /// `borg_projectable` reading the Borg's own records from `me` (Track O, O4).
-pub fn borg_projectable_as(borg: &crate::borg::Borg, cave: &crate::borg_cave::CaveState, danger: &crate::borg_danger::DangerState, me: &Me, y1: i32, x1: i32, y2: i32, x2: i32) -> bool {
+pub fn borg_projectable_as(borg: &crate::borg::Borg, cave: &crate::borg_cave::CaveState, danger: &crate::borg_danger::DangerState, me: &Me, at1: loc, at2: loc) -> bool {
+    let (y1, x1) = (at1.y, at1.x);
+    let (y2, x2) = (at2.y, at2.x);
     /* Start at the initial location */
     let mut y = y1;
     let mut x = x1;
@@ -332,7 +336,7 @@ pub fn borg_projectable_as(borg: &crate::borg::Borg, cave: &crate::borg_cave::Ca
         }
 
         /* Calculate the new location */
-        borg_inc_motion(&mut y, &mut x, y1, x1, y2, x2);
+        borg_inc_motion(&mut y, &mut x, loc { y: y1, x: x1 }, loc { y: y2, x: x2 });
         dist += 1;
     }
 
@@ -346,7 +350,9 @@ pub fn borg_projectable_as(borg: &crate::borg::Borg, cave: &crate::borg_cave::Ca
 /// We refuse to assume that unknown grids are floors
 /// Adapted from "projectable()" in "spells1.c".
 /// This is used by borg_offset()
-pub fn borg_offset_projectable(cave: &crate::borg_cave::CaveState, y1: i32, x1: i32, y2: i32, x2: i32) -> bool {
+pub fn borg_offset_projectable(cave: &crate::borg_cave::CaveState, at1: loc, at2: loc) -> bool {
+    let (y1, x1) = (at1.y, at1.x);
+    let (y2, x2) = (at2.y, at2.x);
     /* Start at the initial location */
     let mut y = y1;
     let mut x = x1;
@@ -378,7 +384,7 @@ pub fn borg_offset_projectable(cave: &crate::borg_cave::CaveState, y1: i32, x1: 
         }
 
         /* Calculate the new location */
-        borg_inc_motion(&mut y, &mut x, y1, x1, y2, x2);
+        borg_inc_motion(&mut y, &mut x, loc { y: y1, x: x1 }, loc { y: y2, x: x2 });
         dist += 1;
     }
 
@@ -391,7 +397,9 @@ pub fn borg_offset_projectable(cave: &crate::borg_cave::CaveState, y1: i32, x1: 
 /// We refuse to assume that unknown grids are floors
 /// In fact, we assume they are walls.
 /// Adapted from "projectable()" in "spells1.c".
-pub fn borg_projectable_pure(cave: &crate::borg_cave::CaveState, y1: i32, x1: i32, y2: i32, x2: i32) -> bool {
+pub fn borg_projectable_pure(cave: &crate::borg_cave::CaveState, at1: loc, at2: loc) -> bool {
+    let (y1, x1) = (at1.y, at1.x);
+    let (y2, x2) = (at2.y, at2.x);
     /* Start at the initial location */
     let mut y = y1;
     let mut x = x1;
@@ -423,7 +431,7 @@ pub fn borg_projectable_pure(cave: &crate::borg_cave::CaveState, y1: i32, x1: i3
         }
 
         /* Calculate the new location */
-        borg_inc_motion(&mut y, &mut x, y1, x1, y2, x2);
+        borg_inc_motion(&mut y, &mut x, loc { y: y1, x: x1 }, loc { y: y2, x: x2 });
         dist += 1;
     }
 
@@ -438,7 +446,9 @@ pub fn borg_projectable_pure(cave: &crate::borg_cave::CaveState, y1: i32, x1: i3
 ///
 /// This routine is used mainly aiming beams of light and
 /// shooting into darkness, testing the projection path.
-pub fn borg_projectable_dark(cave: &crate::borg_cave::CaveState, y1: i32, x1: i32, y2: i32, x2: i32) -> bool {
+pub fn borg_projectable_dark(cave: &crate::borg_cave::CaveState, at1: loc, at2: loc) -> bool {
+    let (y1, x1) = (at1.y, at1.x);
+    let (y2, x2) = (at2.y, at2.x);
     let mut unknown = 0;
 
     /* Start at the initial location */
@@ -472,7 +482,7 @@ pub fn borg_projectable_dark(cave: &crate::borg_cave::CaveState, y1: i32, x1: i3
         }
 
         /* Calculate the new location */
-        borg_inc_motion(&mut y, &mut x, y1, x1, y2, x2);
+        borg_inc_motion(&mut y, &mut x, loc { y: y1, x: x1 }, loc { y: y2, x: x2 });
         dist += 1;
     }
 
@@ -486,7 +496,9 @@ pub fn borg_projectable_dark(cave: &crate::borg_cave::CaveState, y1: i32, x1: i3
 ///
 /// changing this to be more like project_path
 /// note that this is much slower but much more accurate
-pub fn borg_inc_motion(py: &mut i32, px: &mut i32, y1: i32, x1: i32, y2: i32, x2: i32) {
+pub fn borg_inc_motion(py: &mut i32, px: &mut i32, at1: loc, at2: loc) {
+    let (y1, x1) = (at1.y, at1.x);
+    let (y2, x2) = (at2.y, at2.x);
     /* Extract the distance travelled */
     /* Analyze "dy" */
     let (dy, sy) = if y2 < y1 { (y1 - y2, -1) } else { (y2 - y1, 1) };
@@ -645,7 +657,9 @@ pub fn borg_inc_motion(py: &mut i32, px: &mut i32, y1: i32, x1: i32, y2: i32, x2
 }
 
 /// Helper to change the old y/x/y2/x2 to loc/loc (`borg_distance`).
-pub fn borg_distance(y: i32, x: i32, y2: i32, x2: i32) -> i32 {
+pub fn borg_distance(at: loc, at2: loc) -> i32 {
+    let (y, x) = (at.y, at.x);
+    let (y2, x2) = (at2.y, at2.x);
     crate::knowledge::distance(loc { x, y }, loc { x: x2, y: y2 })
 }
 
@@ -694,7 +708,8 @@ fn is_floor(cave: &crate::borg_cave::CaveState, x: i32, y: i32) -> bool {
 /// the wall we ran into but also might be.
 ///
 /// Warning -- This will only work for locations on the current panel
-pub fn borg_target_unknown_wall(st: &mut BorgState, y: i32, x: i32) -> bool {
+pub fn borg_target_unknown_wall(st: &mut BorgState, at: loc) -> bool {
+    let (y, x) = (at.y, at.x);
     let mut y_hall = false;
     let mut x_hall = false;
 
@@ -775,7 +790,7 @@ pub fn borg_target_unknown_wall(st: &mut BorgState, y: i32, x: i32) -> bool {
         if n_x == x && n_y == y {
             /* end of the pathway */
             let (cy, cx) = (st.borg.c.y, st.borg.c.x);
-            borg_inc_motion(&mut n_y, &mut n_x, y, x, cy, cx);
+            borg_inc_motion(&mut n_y, &mut n_x, loc { y: y, x: x }, loc { y: cy, x: cx });
             borg_note(&st.log,
                 &format!("# Guessing wall ({},{}) near target ({},{})", n_y, n_x, y, x),
             );
@@ -785,7 +800,7 @@ pub fn borg_target_unknown_wall(st: &mut BorgState, y: i32, x: i32) -> bool {
 
         /* Calculate the new location */
         let (cy, cx) = (st.borg.c.y, st.borg.c.x);
-        borg_inc_motion(&mut n_y, &mut n_x, cy, cx, y, x);
+        borg_inc_motion(&mut n_y, &mut n_x, loc { y: cy, x: cx }, loc { y: y, x: x });
     }
 }
 
@@ -794,11 +809,13 @@ mod tests {
     use super::*;
 
     /// Follow `borg_inc_motion` from (y1, x1) for `n` steps.
-    fn path(y1: i32, x1: i32, y2: i32, x2: i32, n: usize) -> Vec<(i32, i32)> {
+    fn path(at1: loc, at2: loc, n: usize) -> Vec<(i32, i32)> {
+        let (y1, x1) = (at1.y, at1.x);
+        let (y2, x2) = (at2.y, at2.x);
         let (mut y, mut x) = (y1, x1);
         let mut out = Vec::new();
         for _ in 0..n {
-            borg_inc_motion(&mut y, &mut x, y1, x1, y2, x2);
+            borg_inc_motion(&mut y, &mut x, loc { y: y1, x: x1 }, loc { y: y2, x: x2 });
             out.push((y, x));
         }
         out
@@ -806,25 +823,25 @@ mod tests {
 
     #[test]
     fn inc_motion_straight_and_diagonal() {
-        assert_eq!(path(5, 5, 5, 8, 3), vec![(5, 6), (5, 7), (5, 8)]);
-        assert_eq!(path(5, 5, 2, 5, 3), vec![(4, 5), (3, 5), (2, 5)]);
-        assert_eq!(path(5, 5, 8, 2, 3), vec![(6, 4), (7, 3), (8, 2)]);
+        assert_eq!(path(loc { y: 5, x: 5 }, loc { y: 5, x: 8 }, 3), vec![(5, 6), (5, 7), (5, 8)]);
+        assert_eq!(path(loc { y: 5, x: 5 }, loc { y: 2, x: 5 }, 3), vec![(4, 5), (3, 5), (2, 5)]);
+        assert_eq!(path(loc { y: 5, x: 5 }, loc { y: 8, x: 2 }, 3), vec![(6, 4), (7, 3), (8, 2)]);
         /* No motion */
-        assert_eq!(path(5, 5, 5, 5, 1), vec![(5, 5)]);
+        assert_eq!(path(loc { y: 5, x: 5 }, loc { y: 5, x: 5 }, 1), vec![(5, 5)]);
     }
 
     #[test]
     fn inc_motion_slopes() {
         /* dx = 4, dy = 1: half = 4, frac starts 1, m = 2 */
-        assert_eq!(path(10, 10, 11, 14, 4), vec![(10, 11), (10, 12), (11, 13), (11, 14)]);
+        assert_eq!(path(loc { y: 10, x: 10 }, loc { y: 11, x: 14 }, 4), vec![(10, 11), (10, 12), (11, 13), (11, 14)]);
         /* dy = 5, dx = 2: half = 10, frac starts 4, m = 8 */
         assert_eq!(
-            path(10, 10, 5, 12, 5),
+            path(loc { y: 10, x: 10 }, loc { y: 5, x: 12 }, 5),
             vec![(9, 10), (8, 11), (7, 11), (6, 11), (5, 12)]
         );
         /* One step past the target the replay runs out of steps and the
          * position stays put (as in C) */
-        assert_eq!(path(0, 0, 0, 2, 4), vec![(0, 1), (0, 2), (0, 3), (0, 3)]);
+        assert_eq!(path(loc { y: 0, x: 0 }, loc { y: 0, x: 2 }, 4), vec![(0, 1), (0, 2), (0, 3), (0, 3)]);
     }
 
     /// A hand-made map: '#' is a wall, anything else a floor.
@@ -851,7 +868,7 @@ mod tests {
     #[test]
     fn los_on_hand_made_map() {
         let f = map_floor(MAP);
-        let los = |y1, x1, y2, x2| los_with(y1, x1, y2, x2, || true, &f);
+        let los = |y1, x1, y2, x2| los_with(loc { y: y1, x: x1 }, loc { y: y2, x: x2 }, || true, &f);
         /* Adjacent, even into walls */
         assert!(los(1, 1, 0, 0));
         /* Straight lines */
@@ -874,7 +891,7 @@ mod tests {
         assert!(!los(1, 4, 4, 1));
         assert!(los(1, 5, 4, 2));
         /* Bad origin (adjacent grids never ask) */
-        assert!(!los_with(1, 4, 3, 9, || false, &f));
-        assert!(los_with(1, 1, 2, 2, || false, &f));
+        assert!(!los_with(loc { y: 1, x: 4 }, loc { y: 3, x: 9 }, || false, &f));
+        assert!(los_with(loc { y: 1, x: 1 }, loc { y: 2, x: 2 }, || false, &f));
     }
 }

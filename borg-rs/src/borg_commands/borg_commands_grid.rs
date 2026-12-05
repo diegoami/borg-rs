@@ -2,6 +2,7 @@
 //!
 //! Moved from `borg_commands.rs` (Track O2, O14), no body changed.
 
+use crate::headers::z_type_h::loc;
 use super::*;
 
 /// Display an entry of the features menu (`get_feature_display`).
@@ -267,7 +268,7 @@ pub(super) fn borg_cmd_targeting(st: &mut BorgState) {
         }
 
         // Calculate the new location
-        borg_inc_motion(&mut n_y, &mut n_x, st.borg.c.y, st.borg.c.x, y, x);
+        borg_inc_motion(&mut n_y, &mut n_x, st.borg.c, loc { y: y, x: x });
     }
 
     msg(st, "Borg's Targeting Path");
@@ -465,7 +466,7 @@ pub(super) fn borg_cmd_grid_line_of_sight(st: &mut BorgState) {
     while y < st.core.w_y + screen_hgt(&st.game) {
         let mut x = st.core.w_x;
         while x < st.core.w_x + screen_wid(&st.game) {
-            if borg_los(&st.cave, &st.game, st.borg.c.y, st.borg.c.x, y, x) {
+            if borg_los(&st.cave, &st.game, st.borg.c, loc { y: y, x: x }) {
                 engine::print_rel(b'*', COLOUR_RED, y, x);
             }
             x += 1;
@@ -482,7 +483,7 @@ pub(super) fn borg_cmd_grid_line_of_sight(st: &mut BorgState) {
     while y < st.core.w_y + screen_hgt(&st.game) {
         let mut x = st.core.w_x;
         while x < st.core.w_x + screen_wid(&st.game) {
-            if st.game.in_bounds(x, y) && borg_projectable_dark(&st.cave, st.borg.c.y, st.borg.c.x, y, x) {
+            if st.game.in_bounds(x, y) && borg_projectable_dark(&st.cave, st.borg.c, loc { y: y, x: x }) {
                 engine::print_rel(b'*', COLOUR_YELLOW, y, x);
             }
             x += 1;
@@ -497,7 +498,7 @@ pub(super) fn borg_cmd_grid_line_of_sight(st: &mut BorgState) {
     while y < st.core.w_y + screen_hgt(&st.game) {
         let mut x = st.core.w_x;
         while x < st.core.w_x + screen_wid(&st.game) {
-            if borg_los(&st.cave, &st.game, st.borg.c.y, st.borg.c.x, y, x) {
+            if borg_los(&st.cave, &st.game, st.borg.c, loc { y: y, x: x }) {
                 engine::print_rel(b'*', COLOUR_GREEN, y, x);
             }
             x += 1;

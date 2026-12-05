@@ -56,7 +56,6 @@ use crate::headers::list_options_h::OPT_birth_force_descend;
 use crate::headers::list_player_timed_h::TMD_OPP_ACID;
 use crate::headers::list_terrain_h::{FEAT_LAVA, FEAT_LESS, FEAT_MORE};
 use crate::headers::list_tvals_h::{TV_MUSHROOM, TV_POTION, TV_ROD, TV_STAFF};
-use crate::headers::z_type_h::loc;
 use crate::state::BorgState;
 
 const CLASS_WARRIOR: i32 = 0;
@@ -384,7 +383,7 @@ pub fn borg_caution(st: &mut BorgState, rng: &mut dyn crate::rng::Draw) -> bool 
 
     // If I am waiting for recall,  & safe, then stay put.
     if st.borg.goal.recalling != 0
-        && crate::borg_flow_misc::borg_check_rest(st, st.borg.c.y, st.borg.c.x)
+        && crate::borg_flow_misc::borg_check_rest(st, st.borg.c)
         && st.borg.tr(BI_CDEPTH) != 0
         && st.borg.tr(BI_ISHUNGRY) == 0
     {

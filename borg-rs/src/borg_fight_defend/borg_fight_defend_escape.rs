@@ -2,6 +2,7 @@
 //!
 //! Moved from `borg_fight_defend.rs` (Track O2, O14), no body changed.
 
+use crate::headers::z_type_h::loc;
 use crate::borg_danger::Means;
 use super::*;
 
@@ -549,13 +550,13 @@ pub(super) fn borg_defend_panel_shift(st: &mut BorgState) -> bool {
     let (cy, cx) = (st.borg.c.y, st.borg.c.x);
 
     /* shift up? only if a north corridor */
-    if (dir == Dir(8) && borg_projectable_pure(&st.cave, cy, cx, cy - 2, cx) && last_y != cy - 1)
+    if (dir == Dir(8) && borg_projectable_pure(&st.cave, loc { y: cy, x: cx }, loc { y: cy - 2, x: cx }) && last_y != cy - 1)
         /* shift down? only if a south corridor */
-        || (dir == Dir(2) && borg_projectable_pure(&st.cave, cy, cx, cy + 2, cx) && last_y != cy + 1)
+        || (dir == Dir(2) && borg_projectable_pure(&st.cave, loc { y: cy, x: cx }, loc { y: cy + 2, x: cx }) && last_y != cy + 1)
         /* shift Left? only if a west corridor */
-        || (dir == Dir(4) && borg_projectable_pure(&st.cave, cy, cx, cy, cx - 2) && last_x != cx - 1)
+        || (dir == Dir(4) && borg_projectable_pure(&st.cave, loc { y: cy, x: cx }, loc { y: cy, x: cx - 2 }) && last_x != cx - 1)
         /* shift Right? only if a east corridor */
-        || (dir == Dir(6) && borg_projectable_pure(&st.cave, cy, cx, cy, cx + 2) && last_x != cx + 1)
+        || (dir == Dir(6) && borg_projectable_pure(&st.cave, loc { y: cy, x: cx }, loc { y: cy, x: cx + 2 }) && last_x != cx + 1)
     {
         /* (the four copied blocks of C) */
         shift_as_precaution(st, dir);
@@ -642,7 +643,7 @@ pub(super) fn borg_defend_aux_rest_score(st: &BorgState, notes: &mut Notes) -> O
         }
 
         /* If I can see Morgoth or a guy with Ranged Attacks, don't rest. */
-        if borg_los(&st.cave, &st.game, st.borg.c.y, st.borg.c.x, kill.pos.y, kill.pos.x)
+        if borg_los(&st.cave, &st.game, st.borg.c, kill.pos)
             && (u32::from(kill.r_idx.0) == st.borg.id.morgoth || kill.ranged_attack != 0)
             && avoid(&st.borg) <= tr(&st.borg, BI_CURHP)
         {

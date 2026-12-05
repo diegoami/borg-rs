@@ -19,6 +19,7 @@
 //! reallocated by `borg_init_flow_take` / `borg_free_flow_take`. The flow
 //! itself is `borg_flow`.
 
+use crate::headers::z_type_h::loc;
 use crate::borg::BorgTime;
 use crate::borg_cave_view::BORG_VIEW;
 use crate::borg_projection::borg_distance;
@@ -360,7 +361,7 @@ pub fn observe_take_move(st: &mut BorgState, y: i32, x: i32, d: i32, a: u8, c: w
         let oy = i32::from(take.y);
 
         /* Calculate distance */
-        let z = borg_distance(oy, ox, y, x);
+        let z = borg_distance(loc { y: oy, x: ox }, loc { y: y, x: x });
 
         /* Possible match */
         if z > d {
@@ -472,7 +473,7 @@ fn spread_to_temp(st: &mut BorgState, nearness: i32, optimize: bool, viewable: b
     while i < i32::from(st.flow.temp_n) {
         /* Enqueue the grid */
         let (y, x) = st.flow.temp_at(i as usize);
-        borg_flow::borg_flow_enqueue_grid(st, &mut map, y, x);
+        borg_flow::borg_flow_enqueue_grid(st, &mut map, loc { y: y, x: x });
         i += 1;
     }
 
@@ -554,7 +555,7 @@ fn take_select(st: &mut BorgState, viewable: bool, nearness: i32) -> bool {
         if b_stair != -1 && st.borg.tr(BI_CLEVEL) < 10 {
             /* Check the distance of this 'take' to the stair */
             let (sy, sx) = st.stairs.less.at(b_stair as usize);
-            let j = borg_distance(sy, sx, y, x);
+            let j = borg_distance(loc { y: sy, x: sx }, loc { y: y, x: x });
             /* skip far away takes while I am close to stair*/
             if j != 255 && (b_j <= leash && j >= leash) {
                 continue;
@@ -603,13 +604,13 @@ fn take_select(st: &mut BorgState, viewable: bool, nearness: i32) -> bool {
         /* Check the distance to stair for this proposed grid and leash*/
         if nearness > 5
             && st.borg.tr(BI_CLEVEL) < 20
-            && crate::borg_flow_stairs::borg_flow_cost_stair(st, y, x, b_stair) > leash
+            && crate::borg_flow_stairs::borg_flow_cost_stair(st, loc { y: y, x: x }, b_stair) > leash
         {
             continue;
         }
 
         /* Careful -- Remember it */
-        st.flow.temp_push(y, x);
+        st.flow.temp_push(loc { y: y, x: x });
     }
 
     /* Nothing to take */
@@ -693,7 +694,7 @@ fn scum_select(st: &mut BorgState, viewable: bool) -> bool {
         }
 
         /* Careful -- Remember it */
-        st.flow.temp_push(y, x);
+        st.flow.temp_push(loc { y: y, x: x });
     }
 
     /* Nothing to take */

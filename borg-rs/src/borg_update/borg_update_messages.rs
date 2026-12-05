@@ -2,6 +2,7 @@
 //!
 //! Moved from `borg_update.rs` (Track O2, O14), no body changed.
 
+use crate::headers::z_type_h::loc;
 use super::*;
 
 /// Message `i` of the queue (`borg_msg_buf + borg_msg_pos[i]`), without
@@ -202,7 +203,7 @@ pub(super) fn handle_messages(st: &mut BorgState, rng: &mut dyn crate::rng::Draw
     // prohibits a ranged attack.
     if st.fight_attack.successful_target < 0 && st.fight_attack.successful_target > -10 {
         st.fight_attack.successful_target -= 10;
-        if borg_target_unknown_wall(st, st.borg.goal.g.y, st.borg.goal.g.x) {
+        if borg_target_unknown_wall(st, st.borg.goal.g) {
             st.fight_attack.successful_target = 2;
         }
     }

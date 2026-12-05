@@ -59,7 +59,7 @@ fn borg_timer(borg: &crate::borg::Borg, t: BorgTime) -> BorgTime {
 /// `double_distance(Y1, X1, Y2, X2)`: "twice" the distance between two
 /// points, so diagonals look further than adjacent grids.
 fn double_distance(y1: i32, x1: i32, y2: i32, x2: i32) -> i32 {
-    borg_distance(y1 << 1, x1 << 1, y2 << 1, x2 << 1)
+    borg_distance(loc { y: y1 << 1, x: x1 << 1 }, loc { y: y2 << 1, x: x2 << 1 })
 }
 
 /// `rand_spread(a, d)` (z-rand.h): `a + randint0(1 + d + d) - d`.
@@ -199,7 +199,7 @@ pub fn borg_surrounded_notes(st: &BorgState, notes: &mut Notes) -> bool {
         }
 
         // if he cant see me then forget it.
-        if !borg_los(&st.cave, &st.game, c.y, c.x, y9, x9) {
+        if !borg_los(&st.cave, &st.game, c, loc { y: y9, x: x9 }) {
             continue;
         }
 

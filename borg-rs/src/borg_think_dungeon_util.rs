@@ -1215,7 +1215,7 @@ pub fn borg_excavate_vault(st: &mut BorgState, range: i32) -> bool {
         i += 1;
 
         /* skip non-projectable grids grid (I cant shoot them) */
-        if !borg_los(&st.cave, &st.game, st.borg.c.y, st.borg.c.x, ty, tx) {
+        if !borg_los(&st.cave, &st.game, st.borg.c, loc { y: ty, x: tx }) {
             continue;
         }
 

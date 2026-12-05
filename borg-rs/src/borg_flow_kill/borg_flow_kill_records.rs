@@ -2,6 +2,7 @@
 //!
 //! Moved from `borg_flow_kill.rs` (Track O2, O14), no body changed.
 
+use crate::headers::z_type_h::loc;
 use super::*;
 
 /// Update a "new" monster (`borg_update_kill_new`)
@@ -540,7 +541,7 @@ pub(super) fn borg_new_kill(st: &mut BorgState, r_idx: crate::borg_types::RaceId
     }
 
     // Wipe goals only if I have some light source
-    if st.borg.tr(BI_LIGHT) != 0 && borg_los(&st.cave, &st.game, kill.pos.y, kill.pos.x, st.borg.c.y, st.borg.c.x)
+    if st.borg.tr(BI_LIGHT) != 0 && borg_los(&st.cave, &st.game, kill.pos, st.borg.c)
     {
         st.borg.goal.forget();
     }

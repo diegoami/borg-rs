@@ -148,7 +148,7 @@ pub(crate) enum FightEvent {
 fn set_temp_list(st: &mut BorgState, list: &[(i32, i32)]) {
     st.flow.temp_n = 0;
     for &(y, x) in list {
-        st.flow.temp_push(y, x);
+        st.flow.temp_push(loc { y: y, x: x });
     }
 }
 
@@ -1236,7 +1236,7 @@ pub fn borg_attack(st: &mut BorgState, boosted_bravery: bool, rng: &mut dyn crat
         }
 
         /* Save the location (careful) */
-        st.flow.temp_push(kill.pos.y, kill.pos.x);
+        st.flow.temp_push(kill.pos);
     }
 
     /* No destinations */

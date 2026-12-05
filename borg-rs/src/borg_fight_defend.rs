@@ -288,7 +288,7 @@ fn borg_log_spellpath(st: &BorgState) {
 
         /* Calculate the new location */
         let (cy, cx) = (st.borg.c.y, st.borg.c.x);
-        borg_inc_motion(&mut n_y, &mut n_x, cy, cx, y, x);
+        borg_inc_motion(&mut n_y, &mut n_x, loc { y: cy, x: cx }, loc { y: y, x: x });
     }
 }
 

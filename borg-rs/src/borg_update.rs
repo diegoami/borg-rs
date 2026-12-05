@@ -521,7 +521,7 @@ pub fn borg_update(st: &mut BorgState, rng: &mut dyn crate::rng::Draw) {
         if j <= 7 && feat <= FEAT_MORE {
             floor_grid += 1;
         }
-        if j >= 8 && feat <= FEAT_MORE && borg_los(&st.cave, &st.game, st.borg.c.y, st.borg.c.x, y, x) {
+        if j >= 8 && feat <= FEAT_MORE && borg_los(&st.cave, &st.game, st.borg.c, loc { y: y, x: x }) {
             floor_grid += 1;
         }
     }

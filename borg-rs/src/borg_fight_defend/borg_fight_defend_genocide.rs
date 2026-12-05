@@ -2,6 +2,7 @@
 //!
 //! Moved from `borg_fight_defend.rs` (Track O2, O14), no body changed.
 
+use crate::headers::z_type_h::loc;
 use crate::borg_danger::Means;
 use super::*;
 
@@ -620,7 +621,7 @@ pub(super) fn borg_defend_aux_banishment(st: &mut BorgState, p1: i32) -> i32 {
 
         /* Check the LOS */
         let (cy, cx) = (st.borg.c.y, st.borg.c.x);
-        if !borg_projectable(st, cy, cx, kill.pos.y, kill.pos.x) {
+        if !borg_projectable(st, loc { y: cy, x: cx }, kill.pos) {
             continue;
         }
 
@@ -708,7 +709,7 @@ pub(super) fn borg_defend_aux_banishment_score(st: &BorgState, mut p1: i32) -> O
 
         /* Check the LOS */
         let (cy, cx) = (st.borg.c.y, st.borg.c.x);
-        if !borg_projectable(st, cy, cx, kill.pos.y, kill.pos.x) {
+        if !borg_projectable(st, loc { y: cy, x: cx }, kill.pos) {
             continue;
         }
 
@@ -739,7 +740,7 @@ pub(super) fn borg_defend_aux_banishment_score(st: &BorgState, mut p1: i32) -> O
 
         /* Check the LOS */
         let (cy, cx) = (st.borg.c.y, st.borg.c.x);
-        if !borg_projectable(st, cy, cx, kill.pos.y, kill.pos.x) {
+        if !borg_projectable(st, loc { y: cy, x: cx }, kill.pos) {
             continue;
         }
 

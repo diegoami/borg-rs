@@ -17,6 +17,7 @@
 //! The known up and down staircases (`track_less`, `track_more`) live in
 //! `StairsState`. The flow itself is `borg_flow`.
 
+use crate::headers::z_type_h::loc;
 use crate::borg_danger::Means;
 use crate::borg_execute::{borg_record, Record};
 use crate::borg_headers::borg_magic_h::{
@@ -107,7 +108,7 @@ fn enqueue_stairs(st: &mut BorgState, map: &mut crate::borg_flow::FlowMap, which
         }
 
         /* Enqueue the grid */
-        borg_flow::borg_flow_enqueue_grid(st, map, y, x);
+        borg_flow::borg_flow_enqueue_grid(st, map, loc { y: y, x: x });
         i += 1;
     }
 }
@@ -129,7 +130,8 @@ fn commit_and_step(st: &mut BorgState, map: &crate::borg_flow::FlowMap, who: &st
 }
 
 /// Do a Stair-Flow. Look at how far away this grid is to my closest stair.
-pub fn borg_flow_cost_stair(st: &mut BorgState, y: i32, x: i32, b_stair: i32) -> i32 {
+pub fn borg_flow_cost_stair(st: &mut BorgState, at: loc, b_stair: i32) -> i32 {
+    let (y, x) = (at.y, at.x);
     /* Clear the flow codes */
     let mut map = borg_flow::borg_flow_clear(st);
 
@@ -141,13 +143,13 @@ pub fn borg_flow_cost_stair(st: &mut BorgState, y: i32, x: i32, b_stair: i32) ->
     /* Enqueue the player's grid (C reads any allocated entry) */
     let sy = st.stairs.less.y[b_stair as usize];
     let sx = st.stairs.less.x[b_stair as usize];
-    borg_flow::borg_flow_enqueue_grid(st, &mut map, sy, sx);
+    borg_flow::borg_flow_enqueue_grid(st, &mut map, loc { y: sy, x: sx });
 
     /* Spread, but do NOT optimize */
     borg_flow::borg_flow_spread(st, &mut map, 250, false, false, false, Some(crate::borg_types::StairIdx(b_stair as u16)), false);
 
     /* Distance from the grid to the stair */
-    let cost = i32::from(map.cost_at(y, x));
+    let cost = i32::from(map.cost_at(loc { y: y, x: x }));
 
     /* if it is impossible to get to the stairs, go off leash */
     if cost == 255 {

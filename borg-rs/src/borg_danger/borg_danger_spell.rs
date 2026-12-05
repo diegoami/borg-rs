@@ -1200,7 +1200,7 @@ pub(super) fn borg_danger_spell(
         }
 
         // A bolt spell cannot jump monsters to hit the borg.
-        if bolt && !borg_projectable_pure(&cave, kill.pos.y, kill.pos.x, me.borg.c.y, me.borg.c.x)
+        if bolt && !borg_projectable_pure(&cave, kill.pos, me.borg.c)
         {
             z = 0;
         }

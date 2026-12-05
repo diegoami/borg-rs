@@ -267,7 +267,7 @@ pub(super) fn borg_defend_aux_earthquake_score(st: &BorgState, p1: i32) -> Optio
         let kill = &st.kills.kills[i];
 
         /* Look for threats */
-        if borg_los(&st.cave, &st.game, st.borg.c.y, st.borg.c.x, kill.pos.y, kill.pos.x)
+        if borg_los(&st.cave, &st.game, st.borg.c, kill.pos)
             && kill.ranged_attack != 0
             && crate::knowledge::distance(kill.pos, st.borg.c) >= 2
         {

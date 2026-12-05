@@ -2,6 +2,7 @@
 //!
 //! Moved from `borg_fight_attack.rs` (Track O2, O14), no body changed.
 
+use crate::headers::z_type_h::loc;
 use crate::borg_danger::Means;
 use super::*;
 
@@ -221,7 +222,7 @@ pub(super) fn borg_attack_aux_maim_foe(st: &mut BorgState) -> i32 {
 
     /* Get a direction for attacking */
     let g = st.borg.goal.g;
-    let dir = borg_extract_dir(st.borg.c.y, st.borg.c.x, g.y, g.x);
+    let dir = borg_extract_dir(st.borg.c, g);
 
     /* (the donor checked the simulation again here; only the second pass
      * gets this far) */
@@ -386,7 +387,7 @@ pub(super) fn borg_attack_aux_vampire_strike_score(st: &BorgState, sc: &mut Figh
     }
 
     /* Check the projectable, assume unknown grids are walls */
-    if !borg_offset_projectable(&st.cave, st.borg.c.y, st.borg.c.x, y, x) {
+    if !borg_offset_projectable(&st.cave, st.borg.c, loc { y: y, x: x }) {
         return None;
     }
 

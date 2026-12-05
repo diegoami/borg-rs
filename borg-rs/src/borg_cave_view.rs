@@ -14,6 +14,7 @@
 //!    and not for profit purposes provided that this copyright and statement
 //!    are included in all such copies.  Other copyrights may also apply.
 
+use crate::headers::z_type_h::loc;
 use crate::borg_cave::{AUTO_MAX_X, AUTO_MAX_Y};
 use crate::borg_cave_util::borg_cave_floor_grid;
 use crate::borg_projection::borg_los;
@@ -156,7 +157,7 @@ fn borg_update_view_aux(
 
     /* Check line of sight */
     let (cy, cx) = (st.borg.c.y, st.borg.c.x);
-    if borg_los(&st.cave, &st.game, cy, cx, y, x) {
+    if borg_los(&st.cave, &st.game, loc { y: cy, x: cx }, loc { y: y, x: x }) {
         borg_cave_view_hack(st, y, x);
 
         return wall;

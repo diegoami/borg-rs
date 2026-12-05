@@ -566,7 +566,7 @@ pub(super) fn borg_launch_damage_one(st: &BorgState, sc: &mut FightScratch, i: i
         BORG_ATTACK_ELEC_STRIKE => {
             if rf(r, RF_IM_ELEC) {
                 dam = 0;
-            } else if !borg_projectable_pure(&st.cave, st.borg.c.y, st.borg.c.x, kill.pos.y, kill.pos.x) {
+            } else if !borg_projectable_pure(&st.cave, st.borg.c, kill.pos) {
                 /* don't let lightning strike pass through unknown squares */
                 dam = 0;
             }

@@ -2,6 +2,7 @@
 //!
 //! Moved from `borg_fight_attack.rs` (Track O2, O14), no body changed.
 
+use crate::headers::z_type_h::loc;
 use super::*;
 
 /// Simulate / Invoke the launching of a bolt at a monster
@@ -270,7 +271,7 @@ pub(super) fn borg_launch_bolt_at_location(
     let mut dist = 1;
     while dist < max {
         /* Calculate the new location */
-        borg_inc_motion(&mut y, &mut x, y1, x1, y2, x2);
+        borg_inc_motion(&mut y, &mut x, loc { y: y1, x: x1 }, loc { y: y2, x: x2 });
 
         /* Bounds Check */
         if !st.game.in_bounds_fully(x, y) {
@@ -402,7 +403,7 @@ pub(super) fn borg_launch_bolt_at_location(
             let ag = grid(&st.cave, rx, ry);
 
             /* Check distance */
-            let mut r = borg_distance(y2, x2, ry, rx);
+            let mut r = borg_distance(loc { y: y2, x: x2 }, loc { y: ry, x: rx });
 
             /* Maximal distance */
             if r > rad {
@@ -410,7 +411,7 @@ pub(super) fn borg_launch_bolt_at_location(
             }
 
             /* Never pass through walls*/
-            if !borg_los(&st.cave, &st.game, y2, x2, ry, rx) {
+            if !borg_los(&st.cave, &st.game, loc { y: y2, x: x2 }, loc { y: ry, x: rx }) {
                 continue;
             }
 
@@ -647,7 +648,7 @@ pub(super) fn borg_launch_arc_at_location(st: &BorgState, sc: &mut FightScratch,
     let mut dist = 1;
     while dist < max {
         /* Calculate the new location */
-        borg_inc_motion(&mut y, &mut x, y1, x1, y2, x2);
+        borg_inc_motion(&mut y, &mut x, loc { y: y1, x: x1 }, loc { y: y2, x: x2 });
 
         /* Bounds Check */
         if !st.game.in_bounds_fully(x, y) {
@@ -724,7 +725,7 @@ pub(super) fn borg_launch_arc_at_location(st: &BorgState, sc: &mut FightScratch,
             let ag = grid(&st.cave, rx, ry);
 
             /* Check distance */
-            let r = borg_distance(y1, x1, ry, rx);
+            let r = borg_distance(loc { y: y1, x: x1 }, loc { y: ry, x: rx });
 
             /* Maximal distance */
             if r > max {
@@ -732,7 +733,7 @@ pub(super) fn borg_launch_arc_at_location(st: &BorgState, sc: &mut FightScratch,
             }
 
             /* Never pass through walls*/
-            if !borg_los(&st.cave, &st.game, y1, x1, ry, rx) {
+            if !borg_los(&st.cave, &st.game, loc { y: y1, x: x1 }, loc { y: ry, x: rx }) {
                 continue;
             }
 

@@ -142,7 +142,7 @@ fn collect_light(st: &mut BorgState, cy: i32, cx: i32, light: i32) {
         for x in (cx - radius).max(0)..=(cx + radius).min(AUTO_MAX_X - 1) {
             if (x == cx && y == cy)
                 || crate::knowledge::distance(st.borg.c, loc { x, y }) > radius
-                || !borg_los(&st.cave, &st.game, cy, cx, y, x)
+                || !borg_los(&st.cave, &st.game, loc { y: cy, x: cx }, loc { y: y, x: x })
             {
                 continue;
             }
