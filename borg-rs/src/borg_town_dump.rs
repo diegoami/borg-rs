@@ -467,7 +467,7 @@ pub(crate) fn push_integer_record_at(
     let notice = st.game.notice();
     let shop = st.borg.goal.shop;
     let ware = st.borg.goal.ware;
-    let item = st.borg.goal.item;
+    let item = st.borg.goal.item.raw();
 
     out.push_str("{\"v\":");
     push_num(out, version);
@@ -714,7 +714,7 @@ pub fn dump_town_visit(st: &BorgState) {
         // The decision.
         let shop = st.borg.goal.shop;
         let ware = st.borg.goal.ware;
-        let item = st.borg.goal.item;
+        let item = st.borg.goal.item.raw();
         let (_, action_name) = decision_action(shop, ware, item);
 
         out.push_str(",\"decision\":{\"action\":");

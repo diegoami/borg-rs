@@ -328,7 +328,7 @@ pub fn borg_best_stuff(st: &mut BorgState) -> bool {
 
     /* The donor's restores of the equipment */
     for &slot in &trial.restored {
-        crate::borg_trait::restore_from_safe(&mut st.items, slot);
+        crate::borg_trait::restore_from_safe(&mut st.items, crate::borg_types::Slot(slot));
     }
 
     /* Restore bonuses: the search left the live records as they were (the

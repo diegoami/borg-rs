@@ -96,9 +96,16 @@ impl BorgGoal {
         self.ware = ware;
     }
 
-    /// The pack item to sell or drop there (`goal.item`; -1: none).
-    pub(crate) fn choose_item(&mut self, item: i16) {
-        self.item = item;
+    /// The pack item to sell or drop there (`goal.item`; `None` for the
+    /// donor's -1).
+    pub(crate) fn choose_item(&mut self, item: Option<crate::borg_types::Slot>) {
+        self.item = crate::borg::GoalItem(item);
+    }
+
+    /// The donor's `goal.ware = goal.item`: the item's slot number (-1 for
+    /// none) becomes the ware's, as in C's chained assignment.
+    pub(crate) fn copy_item_into_ware(&mut self) {
+        self.ware = self.item.0.map_or(-1, |s| s.0 as i16);
     }
 
     /// Whether the "best stuff" optimisation is to run (`goal.do_best`).
@@ -158,8 +165,8 @@ impl BorgGoal {
     /// `borg.goal.shop = borg.goal.ware = borg.goal.item = -1`, in C's
     /// right-to-left order.
     pub(crate) fn clear_shop(&mut self) {
-        self.choose_item(-1);
-        self.choose_ware(self.item);
+        self.choose_item(None);
+        self.copy_item_into_ware();
         self.visit_shop(self.ware);
     }
 
@@ -167,7 +174,7 @@ impl BorgGoal {
     /// (`goal.item`) is cleared first: `borg_think_shop_sell` would otherwise
     /// sell it on entering the chosen shop instead of buying the ware.
     pub(crate) fn buy_ware(&mut self, shop: i32, ware: i32) {
-        self.choose_item(-1);
+        self.choose_item(None);
         self.visit_shop(shop as i16);
         self.choose_ware(ware as i16);
     }

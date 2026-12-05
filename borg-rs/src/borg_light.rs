@@ -527,8 +527,8 @@ fn borg_refuel_lantern(st: &mut BorgState) -> bool {
     borg_execute(&st.cmds, Command::Refuel(Slot(i)));
 
     /* Clear "shop" goals */
-    st.borg.goal.choose_item(-1);
-    st.borg.goal.choose_ware(st.borg.goal.item);
+    st.borg.goal.choose_item(None);
+    st.borg.goal.copy_item_into_ware();
     st.borg.goal.visit_shop(st.borg.goal.ware);
 
     /* Success */
