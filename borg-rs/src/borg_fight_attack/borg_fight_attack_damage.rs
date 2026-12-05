@@ -2,6 +2,7 @@
 //!
 //! Moved from `borg_fight_attack.rs` (Track O2, O14), no body changed.
 
+use crate::headers::z_type_h::loc;
 use super::*;
 
 /// `borg_<flag>_spell = v` (borg-trait.c globals).
@@ -32,7 +33,7 @@ pub(super) fn commission_value(st: &BorgState, sc: &FightScratch, i: i32, f: Spe
     let (y, x) = (st.borg.c.y, st.borg.c.x);
     let without = traits_with(&st.traits, f, false);
     let me = Me::of(st).with_traits(&without).with_tp_other(&sc.tp_other);
-    let mut p1 = borg_danger_one_kill_as(st, &me, y, x, 1, i, true, true);
+    let mut p1 = borg_danger_one_kill_as(st, &me, loc { y: y, x: x }, 1, i, true, true);
     /* Make certain monsters appear to have more danger so the borg is more
      * likely to use this attack */
     if afraid_bonus && st.kills.kills[i as usize].afraid && tr(&st.borg, BI_CLEVEL) <= 10 {
@@ -40,7 +41,7 @@ pub(super) fn commission_value(st: &BorgState, sc: &FightScratch, i: i32, f: Spe
     }
     let with = traits_with(&st.traits, f, true);
     let me = Me::of(st).with_traits(&with).with_tp_other(&sc.tp_other);
-    let p2 = borg_danger_one_kill_as(st, &me, y, x, 1, i, true, true);
+    let p2 = borg_danger_one_kill_as(st, &me, loc { y: y, x: x }, 1, i, true, true);
     p1 - p2
 }
 
@@ -577,7 +578,7 @@ pub(super) fn borg_launch_damage_one(st: &BorgState, sc: &mut FightScratch, i: i
 
     /* use Missiles on certain types of monsters */
     if tr(&st.borg, BI_CDEPTH) >= 1
-        && (borg_danger_one_kill(st, kill.pos.y, kill.pos.x, 1, i, true, true) > avoid(&st.borg) * 2 / 10
+        && (borg_danger_one_kill(st, kill.pos, 1, i, true, true) > avoid(&st.borg) * 2 / 10
             || (has_friends(r) /* monster has friends*/
                 && i32::from(kill.level) >= tr(&st.borg, BI_CLEVEL) - 5/* close levels */)
             || kill.ranged_attack != 0 /* monster has a ranged attack */

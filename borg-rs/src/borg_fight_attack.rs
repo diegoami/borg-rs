@@ -316,13 +316,13 @@ fn low_on_food(m: &Means) -> bool {
 /// `borg_danger_one_kill(borg.c.y, borg.c.x, c, i, true, full)`
 fn danger_one_here(st: &BorgState, c: i32, i: i32, full_damage: bool) -> i32 {
     let (y, x) = (st.borg.c.y, st.borg.c.x);
-    borg_danger_one_kill(st, y, x, c, i, true, full_damage)
+    borg_danger_one_kill(st, loc { y: y, x: x }, c, i, true, full_damage)
 }
 
 /// `borg_danger(borg.c.y, borg.c.x, c, average, false)`
 fn danger_here(st: &BorgState, c: i32, average: bool) -> i32 {
     let (y, x) = (st.borg.c.y, st.borg.c.x);
-    borg_danger(st, y, x, c, average, false)
+    borg_danger(st, loc { y: y, x: x }, c, average, false)
 }
 
 /// `distance(borg.c, loc(x, y))`

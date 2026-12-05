@@ -472,7 +472,7 @@ const WEST: Pattern = Pattern {
 /// Create a kill at the given location (`borg_create_kill`)
 pub fn borg_create_kill(st: &mut BorgState, who: &[u8], c: loc, rng: &mut dyn crate::rng::Draw) -> i32 {
     let r_idx = borg_guess_race_name(&st.borg, &st.kills, &st.log, who);
-    borg_new_kill(st, crate::borg_types::RaceIdx(r_idx as u16), c.y, c.x, rng)
+    borg_new_kill(st, crate::borg_types::RaceIdx(r_idx as u16), c, rng)
 }
 
 /// Sort a name table with the Borg's quicksort (strcmp, then index).

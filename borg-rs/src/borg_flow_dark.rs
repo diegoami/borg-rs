@@ -286,7 +286,7 @@ fn analyze_once(st: &mut BorgState, at: loc) -> bool {
         set_borg_data(st, FlowData::Know, loc { y: y, x: x }, 1);
 
         /* Get the danger */
-        let p = borg_danger(st, y, x, 1, true, false);
+        let p = borg_danger(st, loc { y: y, x: x }, 1, true, false);
 
         let fear = direct_fear(&st.borg);
 

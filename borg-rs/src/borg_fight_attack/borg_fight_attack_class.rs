@@ -412,7 +412,7 @@ pub(super) fn borg_attack_aux_vampire_strike_score(st: &BorgState, sc: &mut Figh
     /* Avoid waking most "hard" sleeping monsters */
     if !kill.awake && d <= i32::from(kill.power) {
         /* Calculate danger */
-        let p = borg_danger_one_kill(st, y, x, 1, k, true, true);
+        let p = borg_danger_one_kill(st, loc { y: y, x: x }, 1, k, true, true);
 
         if p > avoid(&st.borg) * 2 {
             return None;
@@ -447,12 +447,12 @@ pub(super) fn danger_with_flag(st: &BorgState, f: SpellFlag) -> (i32, i32) {
     /* Obtain initial danger */
     let without = traits_with(&st.traits, f, false);
     let me = Me::of(st).with_traits(&without);
-    let p1 = borg_danger_as(st, &me, y, x, 4, true, false);
+    let p1 = borg_danger_as(st, &me, loc { y: y, x: x }, 4, true, false);
 
     /* What effect is there? */
     let with = traits_with(&st.traits, f, true);
     let me = Me::of(st).with_traits(&with);
-    let p2 = borg_danger_as(st, &me, y, x, 4, true, false);
+    let p2 = borg_danger_as(st, &me, loc { y: y, x: x }, 4, true, false);
     (p1, p2)
 }
 

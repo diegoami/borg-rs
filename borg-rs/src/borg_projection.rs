@@ -46,7 +46,7 @@ pub fn borg_los(cave: &crate::borg_cave::CaveState, game: &crate::game_view::Liv
         loc { y: y1, x: x1 },
         loc { y: y2, x: x2 },
         || game.in_bounds_fully(x1, y1),
-        |y, x| borg_cave_floor_bold(&cave, &game, y, x),
+        |y, x| borg_cave_floor_bold(&cave, &game, loc { y: y, x: x }),
     )
 }
 

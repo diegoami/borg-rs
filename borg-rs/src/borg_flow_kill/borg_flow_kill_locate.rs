@@ -7,7 +7,8 @@ use super::*;
 
 /// Attempt to guess what type of monster is at the given location
 /// (`borg_guess_race`). This is a cheat: it reads the game's monster.
-pub(super) fn borg_guess_race(y: i32, x: i32) -> crate::borg_types::RaceIdx {
+pub(super) fn borg_guess_race(at: loc) -> crate::borg_types::RaceIdx {
+    let (y, x) = (at.y, at.x);
     match engine::square_monster(x, y) {
         // Actual monsters
         Some(m) => m.ridx.expect("a live monster has a race"),
@@ -16,9 +17,10 @@ pub(super) fn borg_guess_race(y: i32, x: i32) -> crate::borg_types::RaceIdx {
 }
 
 /// Attempt to notice a changing "kill" (`observe_kill_diff`)
-pub fn observe_kill_diff(st: &mut BorgState, y: i32, x: i32, rng: &mut dyn crate::rng::Draw) -> bool {
+pub fn observe_kill_diff(st: &mut BorgState, at: loc, rng: &mut dyn crate::rng::Draw) -> bool {
+    let (y, x) = (at.y, at.x);
     // Guess the race
-    let r_idx = borg_guess_race(y, x);
+    let r_idx = borg_guess_race(loc { y: y, x: x });
 
     // Oops
     if r_idx == crate::borg_types::RaceIdx(0) {
@@ -31,7 +33,7 @@ pub fn observe_kill_diff(st: &mut BorgState, y: i32, x: i32, rng: &mut dyn crate
     }
 
     // Create a new monster (never -1 here: the game has a monster there)
-    let i = borg_new_kill(st, r_idx, y, x, rng);
+    let i = borg_new_kill(st, r_idx, loc { y: y, x: x }, rng);
 
     // Get the object (C indexes with -1 unchecked)
     let now = st.borg.time.now;
@@ -55,13 +57,13 @@ pub fn observe_kill_diff(st: &mut BorgState, y: i32, x: i32, rng: &mut dyn crate
 /// grids. If "flag" is true, allow monster "conversion".
 pub fn observe_kill_move(
     st: &mut BorgState,
-    y: i32,
-    x: i32,
+    at: loc,
     mut d: i32,
     a: u8,
     c: i32,
     flag: bool,
 ) -> bool {
+    let (y, x) = (at.y, at.x);
     let mut flicker = false;
 
     // Look at the monsters
@@ -133,7 +135,7 @@ pub fn observe_kill_move(
             }
 
             // Find a multi-hued monster
-            let r_idx = borg_guess_race(y, x);
+            let r_idx = borg_guess_race(loc { y: y, x: x });
 
             // Handle failure
             if r_idx == crate::borg_types::RaceIdx(0) {
@@ -499,7 +501,7 @@ pub fn borg_locate_kill(st: &mut BorgState, who: &[u8], mut c: loc, r: i32, rng:
         crate::borg_flow_take::borg_delete_take(st, b_i);
 
         // Make a new monster
-        let b_i = borg_new_kill(st, crate::borg_types::RaceIdx(r_idx as u16), c.y, c.x, rng);
+        let b_i = borg_new_kill(st, crate::borg_types::RaceIdx(r_idx as u16), c, rng);
         if b_i < 0 {
             return b_i;
         }

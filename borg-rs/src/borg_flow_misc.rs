@@ -247,7 +247,7 @@ pub fn borg_happy_grid_bold(st: &BorgState, at: loc) -> bool {
         return false;
     }
 
-    let fl = |dy: i32, dx: i32| borg_cave_floor_bold(&st.cave, &st.game, y + dy, x + dx);
+    let fl = |dy: i32, dx: i32| borg_cave_floor_bold(&st.cave, &st.game, loc { y: y + dy, x: x + dx });
 
     /* Case 1a: north-south corridor */
     if fl(-1, 0)
@@ -511,7 +511,7 @@ pub fn borg_goto_dir(cave: &crate::borg_cave::CaveState, game: &crate::game_view
     let ax = if x2 > x1 { x2 - x1 } else { x1 - x2 };
 
     /* Is the grid one step in direction d a floor? */
-    let open = |d: Dir| borg_cave_floor_bold(&cave, &game, y1 + d.dy(), x1 + d.dx());
+    let open = |d: Dir| borg_cave_floor_bold(&cave, &game, loc { y: y1 + d.dy(), x: x1 + d.dx() });
 
     /* Default direction */
     let e = borg_extract_dir(loc { y: y1, x: x1 }, loc { y: y2, x: x2 });
@@ -675,7 +675,7 @@ pub fn borg_check_rest(st: &BorgState, at: loc) -> bool {
         }
 
         /* Be concerned about the Monster Danger. */
-        if borg_danger(st, y, x, 1, true, false) > st.borg.tr(BI_CURHP) / 40 && st.borg.tr(BI_CDEPTH) >= 85 {
+        if borg_danger(st, loc { y: y, x: x }, 1, true, false) > st.borg.tr(BI_CURHP) / 40 && st.borg.tr(BI_CDEPTH) >= 85 {
             return false;
         }
 
@@ -738,7 +738,7 @@ pub fn borg_check_rest(st: &BorgState, at: loc) -> bool {
         /* Rate the monster at its own grid, not at (y, x): this is the
          * danger it poses once it has closed in, so a melee monster a few
          * grids away still counts against resting here. (patch 0130) */
-        let p = borg_danger_one_kill(st, y9, x9, 1, i, true, true);
+        let p = borg_danger_one_kill(st, loc { y: y9, x: x9 }, 1, i, true, true);
 
         /* Ignore proximity checks while inside a vault */
         if !borg_in_vault {

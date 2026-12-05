@@ -2,6 +2,7 @@
 //!
 //! Moved from `borg_danger.rs` (Track O2, O14), no body changed.
 
+use crate::headers::z_type_h::loc;
 use super::*;
 
 /// Calculate base danger from a monster's spell attacks
@@ -19,11 +20,11 @@ pub(super) fn borg_danger_spell(
     me: &Me,
     kill: &BorgKill,
     flags: SpellFlags,
-    y: i32,
-    x: i32,
+    at: loc,
     d: i32,
     average: bool,
 ) -> i32 {
+    let (y, x) = (at.y, at.x);
     let mut n: i32 = 0;
     let mut glyph = false;
     let mut spot_safe: i32 = 1;

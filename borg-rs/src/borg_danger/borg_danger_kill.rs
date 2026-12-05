@@ -45,15 +45,15 @@ pub(super) fn sleepable(me: &Me, kill: &BorgKill) -> bool {
 pub fn borg_danger_one_kill_as(
     st: &BorgState,
     me: &Me,
-    y: i32,
-    x: i32,
+    at: loc,
     c: i32,
     i: i32,
     average: bool,
     full_damage: bool,
 ) -> i32 {
+    let (y, x) = (at.y, at.x);
     let kill = st.kills.kills[i as usize];
-    danger_one_kill(st, me, &kill, y, x, c, i, average, full_damage)
+    danger_one_kill(st, me, &kill, loc { y: y, x: x }, c, i, average, full_damage)
 }
 
 /// `borg_danger_one_kill()` on a copy of `borg_kills[i]`.
@@ -62,13 +62,13 @@ pub(super) fn danger_one_kill(
     st: &BorgState,
     me: &Me,
     kill: &BorgKill,
-    y: i32,
-    x: i32,
+    at: loc,
     c: i32,
     i: i32,
     average: bool,
     full_damage: bool,
 ) -> i32 {
+    let (y, x) = (at.y, at.x);
     let x9 = kill.pos.x;
     let y9 = kill.pos.y;
 
@@ -330,7 +330,7 @@ pub(super) fn danger_one_kill(
             }
 
             // A legal floor grid
-            if borg_cave_floor_bold(&st.cave, &st.game, y_temp, x_temp) {
+            if borg_cave_floor_bold(&st.cave, &st.game, loc { y: y_temp, x: x_temp }) {
                 // Really fast monster can hit me more than once after it's
                 // move
                 b_v1 = v1 * (q / (d * 10));
@@ -352,7 +352,7 @@ pub(super) fn danger_one_kill(
     }
 
     // Ranged Attacks
-    v2 = borg_danger_spell(&st.cave, &st.glyph, me, kill, flags, y, x, d, average);
+    v2 = borg_danger_spell(&st.cave, &st.glyph, me, kill, flags, loc { y: y, x: x }, d, average);
 
     // Never cast spells
     if r_ptr.freq_innate == 0 && r_ptr.freq_spell == 0 {
@@ -586,12 +586,12 @@ pub(super) fn crushable(cave: &crate::borg_cave::CaveState, me: &Me, kill: &Borg
 pub fn borg_danger_as(
     st: &BorgState,
     me: &Me,
-    y: i32,
-    x: i32,
+    at: loc,
     c: i32,
     average: bool,
     full_damage: bool,
 ) -> i32 {
+    let (y, x) = (at.y, at.x);
     let mut p: i32 = 0;
 
     if !st.game.in_bounds(x, y) {
@@ -633,7 +633,7 @@ pub fn borg_danger_as(
         }
 
         // Collect danger from monster
-        p += danger_one_kill(st, me, &kill, y, x, c, i, average, full_damage);
+        p += danger_one_kill(st, me, &kill, loc { y: y, x: x }, c, i, average, full_damage);
     }
 
     // Return the danger

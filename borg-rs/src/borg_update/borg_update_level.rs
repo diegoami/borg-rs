@@ -80,11 +80,11 @@ pub(super) fn new_level(st: &mut BorgState) {
     // Clear "panel" flags
     for y in 0..st.borg.panels.y {
         for x in 0..st.borg.panels.x {
-            st.update.set_detect(Detect::Wall, y, x, false);
-            st.update.set_detect(Detect::Trap, y, x, false);
-            st.update.set_detect(Detect::Door, y, x, false);
-            st.update.set_detect(Detect::Evil, y, x, false);
-            st.update.set_detect(Detect::Obj, y, x, false);
+            st.update.set_detect(Detect::Wall, loc { y: y, x: x }, false);
+            st.update.set_detect(Detect::Trap, loc { y: y, x: x }, false);
+            st.update.set_detect(Detect::Door, loc { y: y, x: x }, false);
+            st.update.set_detect(Detect::Evil, loc { y: y, x: x }, false);
+            st.update.set_detect(Detect::Obj, loc { y: y, x: x }, false);
         }
     }
 

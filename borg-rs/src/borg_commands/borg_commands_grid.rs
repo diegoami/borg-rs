@@ -88,7 +88,7 @@ pub(super) fn borg_cmd_grid_feature(st: &mut BorgState) {
             }
 
             // Color
-            if borg_cave_floor_bold(&st.cave, &st.game, y, x) {
+            if borg_cave_floor_bold(&st.cave, &st.game, loc { y: y, x: x }) {
                 a = COLOUR_YELLOW;
             }
 
@@ -164,7 +164,7 @@ pub(super) fn borg_cmd_grid_target_danger(st: &mut BorgState) {
     let n = engine::get_quantity(st, c"Time on square? ", 1000);
 
     // Danger of grid
-    let p = borg_danger(st, l.y, l.x, n, true, false);
+    let p = borg_danger(st, l, n, true, false);
     msg(st, format!("Danger({},{},{}) is {}", l.x, l.y, n, p));
     engine::prt_map();
 }

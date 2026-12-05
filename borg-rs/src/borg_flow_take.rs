@@ -201,7 +201,8 @@ pub fn borg_follow_take(st: &mut BorgState, i: i32) {
 }
 
 /// Obtain a new "take" index (`borg_new_take`).
-fn borg_new_take(st: &mut BorgState, kind: &engine::ObjectKind, y: i32, x: i32, rng: &mut dyn crate::rng::Draw) -> i32 {
+fn borg_new_take(st: &mut BorgState, kind: &engine::ObjectKind, at: loc, rng: &mut dyn crate::rng::Draw) -> i32 {
+    let (y, x) = (at.y, at.x);
     /* (C gets the top object here, `o_ptr`; it is looked up below, where it
      * is read: the engine object handle cannot be kept across the `&mut st`
      * calls in between, and nothing in between changes the floor) */
@@ -312,7 +313,8 @@ fn borg_new_take(st: &mut BorgState, kind: &engine::ObjectKind, y: i32, x: i32, 
 }
 
 /// Attempt to notice a changing "take" (`observe_take_diff`).
-pub fn observe_take_diff(st: &mut BorgState, y: i32, x: i32, _a: u8, _c: wchar_t, rng: &mut dyn crate::rng::Draw) -> bool {
+pub fn observe_take_diff(st: &mut BorgState, at: loc, _a: u8, _c: wchar_t, rng: &mut dyn crate::rng::Draw) -> bool {
+    let (y, x) = (at.y, at.x);
     /* Guess the kind (borg_guess_kind: the actual top object, a cheat) */
     let Some(o) = engine::top_floor_object(&st.access, x, y) else {
         /* Oops */
@@ -326,7 +328,7 @@ pub fn observe_take_diff(st: &mut BorgState, y: i32, x: i32, _a: u8, _c: wchar_t
     }
 
     /* Make a new object */
-    let i = borg_new_take(st, &kind, y, x, rng);
+    let i = borg_new_take(st, &kind, loc { y: y, x: x }, rng);
 
     /* Timestamp */
     st.takes.takes[i as usize].when = st.borg.time.now;
@@ -338,7 +340,8 @@ pub fn observe_take_diff(st: &mut BorgState, y: i32, x: i32, _a: u8, _c: wchar_t
 /// Attempt to "track" a "take" at the given location
 /// (`observe_take_move`). Assume that the object has not moved more than
 /// "d" grids.
-pub fn observe_take_move(st: &mut BorgState, y: i32, x: i32, d: i32, a: u8, c: wchar_t) -> bool {
+pub fn observe_take_move(st: &mut BorgState, at: loc, d: i32, a: u8, c: wchar_t) -> bool {
+    let (y, x) = (at.y, at.x);
     /* Scan the objects */
     let mut i: i32 = 1;
     while i < i32::from(st.takes.nxt) {

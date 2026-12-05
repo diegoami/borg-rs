@@ -25,6 +25,7 @@
 //! state of its own. C bugs kept are listed in `docs/c-bugs.md`
 //! (section 40).
 
+use crate::headers::z_type_h::loc;
 use crate::borg_danger::Means;
 use std::ffi::CString;
 
@@ -296,7 +297,7 @@ fn borg_cmd_avoidances(st: &mut BorgState) {
     for y in 1..=AUTO_MAX_Y - 1 {
         for x in 1..=AUTO_MAX_X - 1 {
             // Obtain danger
-            let p = borg_danger(st, y, x, 1, true, false);
+            let p = borg_danger(st, loc { y: y, x: x }, 1, true, false);
 
             if let Some(a) = avoidance_colour(p, i32::from(st.borg.avoidance)) {
                 // Display

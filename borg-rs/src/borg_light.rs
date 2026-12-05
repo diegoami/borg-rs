@@ -14,6 +14,7 @@
 //!    and not for profit purposes provided that this copyright and statement
 //!    are included in all such copies.  Other copyrights may also apply.
 
+use crate::headers::z_type_h::loc;
 use crate::borg_danger::Means;
 use crate::borg_types::{Dir, Slot};
 use crate::borg::BorgTime;
@@ -82,11 +83,12 @@ fn inven_light() -> i32 {
 /// True if one of the four panels around (q_x, q_y) is not yet marked in
 /// the given detection array (the four `if (!borg_detect_x[..][..])`
 /// tests; all four are read, as in C).
-fn undetected(update: &crate::borg_update::UpdateState, what: Detect, q_y: i32, q_x: i32) -> bool {
-    let a = update.detect(what, q_y, q_x);
-    let b = update.detect(what, q_y, q_x + 1);
-    let c = update.detect(what, q_y + 1, q_x);
-    let d = update.detect(what, q_y + 1, q_x + 1);
+fn undetected(update: &crate::borg_update::UpdateState, what: Detect, q_at: loc) -> bool {
+    let (q_y, q_x) = (q_at.y, q_at.x);
+    let a = update.detect(what, loc { y: q_y, x: q_x });
+    let b = update.detect(what, loc { y: q_y, x: q_x + 1 });
+    let c = update.detect(what, loc { y: q_y + 1, x: q_x });
+    let d = update.detect(what, loc { y: q_y + 1, x: q_x + 1 });
     !a || !b || !c || !d
 }
 
@@ -307,11 +309,11 @@ pub fn borg_check_light(st: &mut BorgState) -> bool {
     let q_y = st.core.w_y / borg_panel_hgt(&st.game);
 
     /* Determine if we need to detect traps, doors, walls, evil, objects */
-    let mut do_trap = undetected(&st.update, Detect::Trap, q_y, q_x);
-    let mut do_door = undetected(&st.update, Detect::Door, q_y, q_x);
-    let mut do_wall = undetected(&st.update, Detect::Wall, q_y, q_x);
-    let mut do_evil = undetected(&st.update, Detect::Evil, q_y, q_x);
-    let do_obj = undetected(&st.update, Detect::Obj, q_y, q_x);
+    let mut do_trap = undetected(&st.update, Detect::Trap, loc { y: q_y, x: q_x });
+    let mut do_door = undetected(&st.update, Detect::Door, loc { y: q_y, x: q_x });
+    let mut do_wall = undetected(&st.update, Detect::Wall, loc { y: q_y, x: q_x });
+    let mut do_evil = undetected(&st.update, Detect::Evil, loc { y: q_y, x: q_x });
+    let do_obj = undetected(&st.update, Detect::Obj, loc { y: q_y, x: q_x });
 
     /* Dont bother if I have ESP */
     if st.borg.tr(BI_ESP) != 0 {
@@ -601,14 +603,14 @@ fn beam_blocked(borg: &crate::borg::Borg, cave: &crate::borg_cave::CaveState, ga
     let beyond_unknown = u32::from(cave.grid(bx, by).feat) == FEAT_NONE;
 
     /* Must be on the panel */
-    if !game.panel_contains(by, bx) {
+    if !game.panel_contains(loc { y: by, x: bx }) {
         return None;
     }
 
     /* Check each grid in our light radius along the course */
     for i in first..=light {
         let (x, y) = (cx + dx * i, cy + dy * i);
-        if !((borg_cave_floor_bold(&cave, &game, y, x) || u32::from(cave.grid(x, y).feat) == FEAT_NONE)
+        if !((borg_cave_floor_bold(&cave, &game, loc { y: y, x: x }) || u32::from(cave.grid(x, y).feat) == FEAT_NONE)
             && beyond_unknown)
         {
             return Some(true);

@@ -208,7 +208,7 @@ fn max_range() -> i32 {
 /// `borg_danger(borg.c.y, borg.c.x, 1, average, false)`
 fn danger_here(st: &BorgState, average: bool) -> i32 {
     let (y, x) = (st.borg.c.y, st.borg.c.x);
-    borg_danger(st, y, x, 1, average, false)
+    borg_danger(st, loc { y: y, x: x }, 1, average, false)
 }
 
 /// The danger here, computed on copies of the Borg's player and trait
@@ -226,13 +226,13 @@ fn danger_here_assuming(
     let mut traits = st.traits.clone();
     assume(&mut borg, &mut traits);
     let (y, x) = (st.borg.c.y, st.borg.c.x);
-    borg_danger_as(st, &Me::of(st).with_borg(&borg).with_traits(&traits), y, x, 1, average, false)
+    borg_danger_as(st, &Me::of(st).with_borg(&borg).with_traits(&traits), loc { y: y, x: x }, 1, average, false)
 }
 
 /// `borg_danger_one_kill(borg.c.y, borg.c.x, 1, i, true, full_damage)`
 fn danger_one_here(st: &BorgState, i: i32, full_damage: bool) -> i32 {
     let (y, x) = (st.borg.c.y, st.borg.c.x);
-    borg_danger_one_kill(st, y, x, 1, i, true, full_damage)
+    borg_danger_one_kill(st, loc { y: y, x: x }, 1, i, true, full_damage)
 }
 
 /// `streq(r_info[borg.mon.unique].name, name)`

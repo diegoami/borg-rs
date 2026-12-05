@@ -386,7 +386,7 @@ pub(super) fn borg_defend_aux_lbeam_score(st: &BorgState, p1: i32) -> Option<(i3
         return None;
     }
 
-    let floor = |dy: i32, dx: i32| borg_cave_floor_bold(&st.cave, &st.game, y + dy, x + dx);
+    let floor = |dy: i32, dx: i32| borg_cave_floor_bold(&st.cave, &st.game, loc { y: y + dy, x: x + dx });
 
     /* Check to see if I am in a hallway */
     /* Case 1a: north-south corridor */

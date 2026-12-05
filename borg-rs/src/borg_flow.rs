@@ -701,7 +701,7 @@ pub fn borg_flow_spread(
 
                 if !ignores_danger {
                     /* Get the danger */
-                    let p = borg_danger(st, y, x, 1, true, false);
+                    let p = borg_danger(st, loc { y: y, x: x }, 1, true, false);
 
                     /* Increase bravery */
                     let fear = flow_fear(&st.borg);
@@ -762,7 +762,7 @@ pub fn borg_flow_enqueue_grid(st: &mut BorgState, map: &mut FlowMap, at: loc) {
         /* Mark dangerous grids as icky */
 
         /* Get the danger */
-        let p = borg_danger(st, y, x, 1, true, false);
+        let p = borg_danger(st, loc { y: y, x: x }, 1, true, false);
 
         /* Increase bravery */
         let fear = flow_fear(&st.borg);

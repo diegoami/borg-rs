@@ -15,6 +15,7 @@
 //!    and not for profit purposes provided that this copyright and statement
 //!    are included in all such copies.  Other copyrights may also apply.
 
+use crate::headers::z_type_h::loc;
 use crate::borg_types::Dir;
 use crate::borg::BorgTime;
 use crate::borg_cave_util::{borg_cave_floor_bold, borg_cave_floor_grid};
@@ -86,7 +87,8 @@ fn set_cursp(st: &mut BorgState, v: i32) {
 /// The "am I bouncing between two grids" test of the retreat and back-away
 /// scans: healthy, and (x, y) is where the Borg was two steps ago while it
 /// was here three steps ago; or the anti-bounce counter is high.
-fn bouncing(borg: &crate::borg::Borg, flow: &crate::borg_flow::FlowState, y: i32, x: i32) -> bool {
+fn bouncing(borg: &crate::borg::Borg, flow: &crate::borg_flow::FlowState, at: loc) -> bool {
+    let (y, x) = (at.y, at.x);
     let ts = &flow.track_step;
     (borg.tr(BI_CURHP) >= borg.tr(BI_MAXHP) * 7 / 10
         && (ts.num > 2 && {
@@ -274,7 +276,7 @@ pub fn borg_caution(st: &mut BorgState, rng: &mut dyn crate::rng::Draw) -> bool 
     }
 
     // Look around
-    let pos_danger = borg_danger(st, st.borg.c.y, st.borg.c.x, 1, true, false);
+    let pos_danger = borg_danger(st, st.borg.c, 1, true, false);
 
     // Describe (briefly) the current situation
     // Danger (ignore stupid "fear" danger)

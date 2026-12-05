@@ -160,7 +160,8 @@ pub fn borg_sleep_kill(st: &mut BorgState, i: i32) {
 }
 
 /// Determine if a monster should be "viewable" (`borg_follow_kill_aux`)
-pub(super) fn borg_follow_kill_aux(borg: &crate::borg::Borg, cave: &crate::borg_cave::CaveState, kills: &crate::borg_flow_kill::KillState, i: usize, y: i32, x: i32) -> bool {
+pub(super) fn borg_follow_kill_aux(borg: &crate::borg::Borg, cave: &crate::borg_cave::CaveState, kills: &crate::borg_flow_kill::KillState, i: usize, at: loc) -> bool {
+    let (y, x) = (at.y, at.x);
     let r_idx = kills.kills[i].r_idx;
 
     // Distance to player
@@ -259,7 +260,7 @@ pub fn borg_follow_kill(st: &mut BorgState, i: i32, rng: &mut dyn crate::rng::Dr
     let oy = kill.pos.y;
 
     // Out of sight
-    if !borg_follow_kill_aux(&st.borg, &st.cave, &st.kills, iu, oy, ox) {
+    if !borg_follow_kill_aux(&st.borg, &st.cave, &st.kills, iu, loc { y: oy, x: ox }) {
         return;
     }
 
@@ -274,7 +275,7 @@ pub fn borg_follow_kill(st: &mut BorgState, i: i32, rng: &mut dyn crate::rng::Dr
     );
 
     // Prevent silliness
-    if !borg_cave_floor_bold(&st.cave, &st.game, oy, ox) {
+    if !borg_cave_floor_bold(&st.cave, &st.game, loc { y: oy, x: ox }) {
         // Delete the monster
         borg_delete_kill(st, i);
         return;
@@ -332,7 +333,7 @@ pub fn borg_follow_kill(st: &mut BorgState, i: i32, rng: &mut dyn crate::rng::Dr
         }
 
         // Skip visible grids
-        if borg_follow_kill_aux(&st.borg, &st.cave, &st.kills, iu, y, x) {
+        if borg_follow_kill_aux(&st.borg, &st.cave, &st.kills, iu, loc { y: y, x: x }) {
             continue;
         }
 
@@ -408,7 +409,8 @@ pub fn borg_follow_kill(st: &mut BorgState, i: i32, rng: &mut dyn crate::rng::Dr
 
 /// Obtain a new "kill" index (`borg_new_kill`); -1 when the game has no
 /// monster at the grid.
-pub(super) fn borg_new_kill(st: &mut BorgState, r_idx: crate::borg_types::RaceIdx, y: i32, x: i32, rng: &mut dyn crate::rng::Draw) -> i32 {
+pub(super) fn borg_new_kill(st: &mut BorgState, r_idx: crate::borg_types::RaceIdx, at: loc, rng: &mut dyn crate::rng::Draw) -> i32 {
+    let (y, x) = (at.y, at.x);
     let mut n: i32 = -1;
 
     // Look for a "dead" monster

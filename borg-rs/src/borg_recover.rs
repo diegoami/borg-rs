@@ -87,7 +87,7 @@ pub fn borg_recover(st: &mut BorgState, rng: &mut dyn crate::rng::Draw) -> bool 
     /*** Do not recover when in danger ***/
 
     // Look around for danger
-    let p = borg_danger(st, st.borg.c.y, st.borg.c.x, 1, true, false);
+    let p = borg_danger(st, st.borg.c, 1, true, false);
 
     // Never recover in dangerous situations
     if p > i32::from(st.borg.avoidance) / 4 {

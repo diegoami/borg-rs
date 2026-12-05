@@ -474,7 +474,7 @@ pub(super) fn dungeon_stair_hug(st: &mut BorgState, rng: &mut dyn crate::rng::Dr
                 st.borg.goal.set_less(false);
 
                 /* if not dangerous, wait here */
-                if borg_danger(st, st.borg.c.y, st.borg.c.x, 1, true, false) == 0 {
+                if borg_danger(st, st.borg.c, 1, true, false) == 0 {
                     /* rest here a moment */
                     borg_note(&st.log, "# Resting on stair to gain Mana.");
                     borg_execute(&st.cmds, Command::Hold);
@@ -499,7 +499,7 @@ pub(super) fn dungeon_stair_hug(st: &mut BorgState, rng: &mut dyn crate::rng::Dr
                 /* I am standing on a stair */
 
                 /* if not dangerous, wait here */
-                if borg_danger(st, st.borg.c.y, st.borg.c.x, 1, true, false) == 0 {
+                if borg_danger(st, st.borg.c, 1, true, false) == 0 {
                     /* rest here a moment */
                     borg_note(&st.log, "# Resting on town stair to gain Mana.");
                     borg_execute(&st.cmds, Command::Hold);

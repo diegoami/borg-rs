@@ -110,7 +110,7 @@ fn danger_here(st: &BorgState) -> i32 {
 /// `danger_here` with the Borg's records from `me`.
 fn danger_here_as(st: &BorgState, me: &Me) -> i32 {
     let (y, x) = (st.borg.c.y, st.borg.c.x);
-    crate::borg_danger::borg_danger_as(st, me, y, x, 1, true, false)
+    crate::borg_danger::borg_danger_as(st, me, loc { y: y, x: x }, 1, true, false)
 }
 
 /// `borg.antibounce_count++` (an `int16_t`).

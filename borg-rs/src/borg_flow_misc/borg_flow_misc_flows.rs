@@ -323,7 +323,7 @@ pub fn borg_flow_spastic(st: &mut BorgState, bored: bool, rng: &mut dyn crate::r
     /* Not bored */
     if !bored {
         /* Look around for danger */
-        let p = borg_danger(st, st.borg.c.y, st.borg.c.x, 1, true, false);
+        let p = borg_danger(st, st.borg.c, 1, true, false);
 
         /* Avoid searching when in danger */
         if p > i32::from(st.borg.avoidance) / 4 {
@@ -428,7 +428,7 @@ pub fn borg_flow_spastic(st: &mut BorgState, bored: bool, rng: &mut dyn crate::r
             }
 
             /* Avoid searching detected sectors */
-            if st.update.detect(Detect::Door, y / panel_hgt, x / panel_wid) {
+            if st.update.detect(Detect::Door, loc { y: y / panel_hgt, x: x / panel_wid }) {
                 continue;
             }
 

@@ -174,7 +174,7 @@ pub(super) fn melee_score(st: &BorgState, k: i32, x: i32, y: i32, mut d: i32) ->
     /* Avoid waking most "hard" sleeping monsters */
     if !st.kills.kills[k as usize].awake && d <= power(&st.kills, k as usize) {
         /* Calculate danger */
-        let p = borg_danger_one_kill(st, y, x, 1, k, true, true);
+        let p = borg_danger_one_kill(st, loc { y: y, x: x }, 1, k, true, true);
 
         if p > avoid(&st.borg) * 2 {
             return None;

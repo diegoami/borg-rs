@@ -164,7 +164,7 @@ pub fn borg_flow_kill(st: &mut BorgState, viewable: bool, nearness: i32, rng: &m
         }
 
         // Calculate danger
-        let p = borg_danger(st, y, x, 1, true, false);
+        let p = borg_danger(st, loc { y: y, x: x }, 1, true, false);
 
         // Skip "deadly" monsters unless uniques
         if st.borg.tr(BI_CLEVEL) > 25
@@ -594,10 +594,10 @@ pub fn borg_flow_kill_corridor(st: &mut BorgState, rng: &mut dyn crate::rng::Dra
         let q_x = st.core.w_x / borg_panel_wid(&st.game);
         let q_y = st.core.w_y / borg_panel_hgt(&st.game);
 
-        let mapped = st.update.detect(Detect::Wall, q_y, q_x)
-            && st.update.detect(Detect::Wall, q_y, q_x + 1)
-            && st.update.detect(Detect::Wall, q_y + 1, q_x)
-            && st.update.detect(Detect::Wall, q_y + 1, q_x + 1);
+        let mapped = st.update.detect(Detect::Wall, loc { y: q_y, x: q_x })
+            && st.update.detect(Detect::Wall, loc { y: q_y, x: q_x + 1 })
+            && st.update.detect(Detect::Wall, loc { y: q_y + 1, x: q_x })
+            && st.update.detect(Detect::Wall, loc { y: q_y + 1, x: q_x + 1 });
         let mut map = borg_flow::borg_flow_clear(st);
         st.borg.status.digging = true;
         borg_flow::borg_flow_enqueue_grid(st, &mut map, kill.pos);

@@ -387,7 +387,8 @@ impl GameView {
     /// (`textui_panel_contains`, ui-output.c): is the grid on the map panel
     /// of the current terminal? The arguments are C `unsigned int`s (a
     /// negative value wraps, as in C).
-    pub fn panel_contains(&self, y: i32, x: i32) -> bool {
+    pub fn panel_contains(&self, at: loc) -> bool {
+        let (y, x) = (at.y, at.x);
         if !self.panel_hook {
             return true;
         }
@@ -576,23 +577,23 @@ mod tests {
         };
         let mut g = GameView { term: Some(term), panel_hook: true, ..Default::default() };
         // SCREEN_HGT = 24 - 1 - 1 = 22, SCREEN_WID = 80 - 13 - 1 = 66
-        assert!(g.panel_contains(11, 33));
-        assert!(g.panel_contains(32, 98));
-        assert!(!g.panel_contains(33, 98));
-        assert!(!g.panel_contains(32, 99));
+        assert!(g.panel_contains(loc { y: 11, x: 33 }));
+        assert!(g.panel_contains(loc { y: 32, x: 98 }));
+        assert!(!g.panel_contains(loc { y: 33, x: 98 }));
+        assert!(!g.panel_contains(loc { y: 32, x: 99 }));
         // below the offset: unsigned arithmetic wraps
-        assert!(!g.panel_contains(10, 40));
+        assert!(!g.panel_contains(loc { y: 10, x: 40 }));
         // another terminal: its size in tiles
         g.term = Some(TermGeometry { is_main: false, tile_width: 2, ..term });
-        assert!(g.panel_contains(11 + 23, 33 + 39));
-        assert!(!g.panel_contains(11 + 24, 33));
-        assert!(!g.panel_contains(11, 33 + 40));
+        assert!(g.panel_contains(loc { y: 11 + 23, x: 33 + 39 }));
+        assert!(!g.panel_contains(loc { y: 11 + 24, x: 33 }));
+        assert!(!g.panel_contains(loc { y: 11, x: 33 + 40 }));
         // no hook, or no Term: always on the panel
         g.panel_hook = false;
-        assert!(g.panel_contains(0, 0));
+        assert!(g.panel_contains(loc { y: 0, x: 0 }));
         g.panel_hook = true;
         g.term = None;
-        assert!(g.panel_contains(0, 0));
+        assert!(g.panel_contains(loc { y: 0, x: 0 }));
     }
 
     #[test]
