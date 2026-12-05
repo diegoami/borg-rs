@@ -350,7 +350,7 @@ pub(crate) fn borg_object_similar_as(store: &crate::borg_store::StoreState, me: 
     }
 
     // Maximal "stacking" limit
-    if total >= crate::knowledge::kind_max_stack(o_ptr.kind as usize) {
+    if total >= crate::knowledge::kind_max_stack(crate::borg_types::KindIdx(o_ptr.kind as u16)) {
         return false;
     }
 
@@ -1306,7 +1306,7 @@ fn borg_count_sell_in(st: &mut BorgState, tr: &mut crate::borg_trait::Trials) ->
         }
 
         // Don't sell my books
-        if st.game.can_browse(item.kind as usize) {
+        if st.game.can_browse(crate::borg_types::KindIdx(item.kind as u16)) {
             continue;
         }
 

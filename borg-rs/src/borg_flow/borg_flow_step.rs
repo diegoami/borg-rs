@@ -101,7 +101,7 @@ pub(super) fn close_breeder_door(st: &mut BorgState, y2: i32, x2: i32) -> bool {
 pub(super) fn step_take(st: &mut BorgState, ag: &BorgGrid, dir: Dir, y2: i32, x2: i32) -> bool {
     let t = usize::from(ag.take);
     let take = st.takes.takes[t];
-    let name = crate::knowledge::kind_name(take.kidx as usize);
+    let name = crate::knowledge::kind_name(take.kidx);
 
     /*** Handle Chests ***/
     /* The borg will cheat when it comes to chests.
@@ -342,10 +342,10 @@ pub(super) fn borg_play_step(st: &mut BorgState, y2: i32, x2: i32, rng: &mut dyn
     /* Monsters -- Attack */
     if ag.kill != 0 {
         let kill = st.kills.kills[usize::from(ag.kill)];
-        let r_idx = i32::from(kill.r_idx);
+        let r_idx = kill.r_idx;
 
         /* dead monsters or "player ghosts" */
-        if r_idx == 0 || r_idx >= i32::from(crate::knowledge::z_info().r_max) - 1 {
+        if r_idx == crate::borg_types::RaceIdx(0) || r_idx >= crate::borg_types::RaceIdx((i32::from(crate::knowledge::z_info().r_max) - 1) as u16) {
             return false;
         }
 
@@ -355,7 +355,7 @@ pub(super) fn borg_play_step(st: &mut BorgState, y2: i32, x2: i32, rng: &mut dyn
         }
 
         /* Ignore Maggot until later. */
-        if crate::knowledge::race_flag_has(r_idx as usize, RF_UNIQUE)
+        if crate::knowledge::race_flag_has(r_idx, RF_UNIQUE)
             && st.borg.tr(BI_CDEPTH) == 0
             && st.borg.tr(BI_CLEVEL) < 5
         {
@@ -382,7 +382,7 @@ pub(super) fn borg_play_step(st: &mut BorgState, y2: i32, x2: i32, rng: &mut dyn
     }
 
     /* Objects -- Take */
-    if ag.take != 0 && st.takes.takes[usize::from(ag.take)].kidx != 0 {
+    if ag.take != 0 && st.takes.takes[usize::from(ag.take)].kidx != crate::borg_types::KindIdx(0) {
         return step_take(st, &ag, dir, y2, x2);
     }
 

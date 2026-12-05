@@ -106,7 +106,7 @@ pub fn borg_flow_kill(st: &mut BorgState, viewable: bool, nearness: i32, rng: &m
         }
 
         // Skip dead monsters
-        if kill.r_idx == 0 {
+        if kill.r_idx == crate::borg_types::RaceIdx(0) {
             continue;
         }
 
@@ -780,7 +780,7 @@ pub fn borg_flow_kill_direct(st: &mut BorgState, twitchy: bool, rng: &mut dyn cr
             let kill = st.kills.kills[i as usize];
 
             // Skip "dead" monsters
-            if kill.r_idx == 0 {
+            if kill.r_idx == crate::borg_types::RaceIdx(0) {
                 continue;
             }
 

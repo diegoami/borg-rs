@@ -49,7 +49,7 @@ const MAX_TAKES: usize = 256;
 #[derive(Clone, Copy, Default, Debug, PartialEq, Eq)]
 pub struct BorgTake {
     /// Kind index (0 = a dead entry)
-    pub kidx: u32,
+    pub kidx: crate::borg_types::KindIdx,
     /// Verified kind
     pub known: bool,
     /// Assigned motion
@@ -95,13 +95,13 @@ pub fn borg_delete_take(st: &mut BorgState, i: i32) {
     let take = st.takes.takes[i as usize];
 
     /* Paranoia -- Already wiped */
-    if take.kidx == 0 {
+    if take.kidx == crate::borg_types::KindIdx(0) {
         return;
     }
 
     /* Note */
     if st.cfg(BORG_VERBOSE) != 0 {
-        if take.kidx >= u32::from(crate::knowledge::z_info().k_max) {
+        if take.kidx >= crate::borg_types::KindIdx(crate::knowledge::z_info().k_max) {
             borg_io::borg_note(&st.log,
                 &format!("# Forgetting an object at ({},{})", take.y, take.x),
             );
@@ -110,7 +110,7 @@ pub fn borg_delete_take(st: &mut BorgState, i: i32) {
                 &st.log,
                 &[
                     b"# Forgetting an object '",
-                    crate::knowledge::kind_name(take.kidx as usize),
+                    crate::knowledge::kind_name(take.kidx),
                     format!("' at ({},{})", take.y, take.x).as_bytes(),
                 ],
             );
@@ -155,14 +155,14 @@ pub fn borg_follow_take(st: &mut BorgState, i: i32) {
     let (gx, gy) = (i32::from(take.x), i32::from(take.y));
 
     /* Paranoia */
-    if take.kidx == 0 {
+    if take.kidx == crate::borg_types::KindIdx(0) {
         return;
     }
 
     /* Old location */
     let ox = i32::from(take.x);
     let oy = i32::from(take.y);
-    let old_kidx = take.kidx as usize;
+    let old_kidx = take.kidx.ix();
 
     /* delete them if they are under me */
     if i32::from(take.y) == st.borg.c.y && i32::from(take.x) == st.borg.c.x {
@@ -177,7 +177,7 @@ pub fn borg_follow_take(st: &mut BorgState, i: i32) {
     /* Some monsters won't take or crush items */
     let kill = st.cave.grid(gx, gy).kill;
     if kill != 0 {
-        let r_idx = usize::from(st.kills.kills[usize::from(kill)].r_idx);
+        let r_idx = st.kills.kills[usize::from(kill)].r_idx;
         if !crate::knowledge::race_flag_has(r_idx, RF_TAKE_ITEM)
             && !crate::knowledge::race_flag_has(r_idx, RF_KILL_ITEM)
         {
@@ -190,7 +190,7 @@ pub fn borg_follow_take(st: &mut BorgState, i: i32) {
         &st.log,
         &[
             b"# There was an object '",
-            crate::knowledge::kind_name(old_kidx),
+            crate::knowledge::kind_name(crate::borg_types::KindIdx(old_kidx as u16)),
             format!("' at ({},{})", ox, oy).as_bytes(),
         ],
     );
@@ -210,7 +210,7 @@ fn borg_new_take(st: &mut BorgState, kind: &engine::ObjectKind, y: i32, x: i32, 
     let mut i: i32 = 1;
     while n < 0 && i < i32::from(st.takes.nxt) {
         /* Reuse "dead" objects */
-        if st.takes.takes[i as usize].kidx == 0 {
+        if st.takes.takes[i as usize].kidx == crate::borg_types::KindIdx(0) {
             n = i;
         }
         i += 1;
@@ -243,7 +243,7 @@ fn borg_new_take(st: &mut BorgState, kind: &engine::ObjectKind, y: i32, x: i32, 
     let take = &mut st.takes.takes[n as usize];
 
     /* Save the kind */
-    take.kidx = kind.kidx;
+    take.kidx = crate::borg_types::KindIdx(kind.kidx as u16);
     take.tval = kind.tval;
 
     /* Save the location */
@@ -293,7 +293,7 @@ fn borg_new_take(st: &mut BorgState, kind: &engine::ObjectKind, y: i32, x: i32, 
         &st.log,
         &[
             b"# Creating an object '",
-            crate::knowledge::kind_name(take.kidx as usize),
+            crate::knowledge::kind_name(take.kidx),
             format!("' at ({},{})", take.x, take.y).as_bytes(),
         ],
     );
@@ -346,7 +346,7 @@ pub fn observe_take_move(st: &mut BorgState, y: i32, x: i32, d: i32, a: u8, c: w
         let take = st.takes.takes[iu];
 
         /* Skip dead objects */
-        if take.kidx == 0 {
+        if take.kidx == crate::borg_types::KindIdx(0) {
             continue;
         }
 
@@ -368,7 +368,7 @@ pub fn observe_take_move(st: &mut BorgState, y: i32, x: i32, d: i32, a: u8, c: w
         }
 
         /* Access the kind */
-        let k = crate::knowledge::kind(take.kidx as usize);
+        let k = crate::knowledge::kind(take.kidx);
         let image = st.borg.tr(BI_ISIMAGE) != 0;
 
         /* Require matching char if not hallucinating*/
@@ -404,7 +404,7 @@ pub fn observe_take_move(st: &mut BorgState, y: i32, x: i32, d: i32, a: u8, c: w
                 &st.log,
                 &[
                     b"# Tracking an object '",
-                    crate::knowledge::kind_name(take.kidx as usize),
+                    crate::knowledge::kind_name(take.kidx),
                     format!("' at ({},{}) from ({},{})", ty, tx, ox, oy).as_bytes(),
                 ],
             );
@@ -542,7 +542,7 @@ fn take_select(st: &mut BorgState, viewable: bool, nearness: i32) -> bool {
         i += 1;
 
         /* Skip dead objects */
-        if take.kidx == 0 {
+        if take.kidx == crate::borg_types::KindIdx(0) {
             continue;
         }
 
@@ -583,8 +583,8 @@ fn take_select(st: &mut BorgState, viewable: bool, nearness: i32) -> bool {
             if take.tval == TV_GOLD as i32 {
                 continue;
             }
-            let kidx = take.kidx as usize;
-            if crate::knowledge::tval_is_book_k(kidx) && !st.game.can_browse(kidx) {
+            let kidx = take.kidx.ix();
+            if crate::knowledge::tval_is_book_k(crate::borg_types::KindIdx(kidx as u16)) && !st.game.can_browse(crate::borg_types::KindIdx(kidx as u16)) {
                 continue;
             }
             if (take.tval == TV_SHOT as i32
@@ -669,7 +669,7 @@ fn scum_select(st: &mut BorgState, viewable: bool) -> bool {
         i += 1;
 
         /* Skip dead objects */
-        if take.kidx == 0 {
+        if take.kidx == crate::borg_types::KindIdx(0) {
             continue;
         }
 

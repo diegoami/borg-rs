@@ -246,7 +246,7 @@ pub(super) fn borg_attack_aux_spell_bolt_reserve_score(
         let kill = st.kills.kills[i as usize];
 
         /* Skip dead monsters */
-        if kill.r_idx == 0 {
+        if kill.r_idx == crate::borg_types::RaceIdx(0) {
             continue;
         }
 

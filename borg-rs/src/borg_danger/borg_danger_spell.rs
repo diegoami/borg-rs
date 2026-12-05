@@ -54,10 +54,10 @@ pub(super) fn borg_danger_spell(
     }
 
     // Mega-Hack -- unknown monsters (or "player ghosts")
-    if kill.r_idx == 0 {
+    if kill.r_idx == crate::borg_types::RaceIdx(0) {
         return 1000;
     }
-    if i32::from(kill.r_idx) >= i32::from(crate::knowledge::z_info().r_max) - 1 {
+    if i32::from(kill.r_idx.0) >= i32::from(crate::knowledge::z_info().r_max) - 1 {
         return 1000;
     }
 
@@ -66,7 +66,7 @@ pub(super) fn borg_danger_spell(
         return 0;
     }
 
-    let spell_power = crate::knowledge::race(usize::from(kill.r_idx)).spell_power;
+    let spell_power = crate::knowledge::race(kill.r_idx).spell_power;
     let unique = rf(kill, RF_UNIQUE);
     let near_unique = me.borg.near.unique != 0;
     let create_door = flags.create_door;

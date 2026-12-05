@@ -249,7 +249,7 @@ fn read_kind_dice() -> Vec<(usize, Vec<crate::knowledge::RandomValue>)> {
             .kinds
             .iter()
             .filter(|k| k.effect_list.iter().any(|e| e.dice == crate::knowledge::Dice::Expression))
-            .map(|k| (k.kidx as usize, live_dice(kind(k.kidx as usize).effect)))
+            .map(|k| (k.kidx.ix(), live_dice(kind(k.kidx.ix()).effect)))
             .collect()
     })
 }
@@ -830,7 +830,7 @@ unsafe fn monster_view(m: *const crate::headers::monster_h::monster) -> crate::g
         maxhp: m.maxhp,
         m_timed: m.m_timed,
         mspeed: m.mspeed,
-        ridx: (!m.race.is_null()).then(|| (*m.race).ridx),
+        ridx: (!m.race.is_null()).then(|| crate::borg_types::RaceIdx((*m.race).ridx as u16)),
         attr: m.attr,
         mimics: !m.mimicked_obj.is_null(),
     }
@@ -1807,7 +1807,7 @@ fn read_kind(kidx: usize) -> crate::knowledge::Kind {
     // the game.
     let base = (!k.base.is_null()).then(|| unsafe { &*k.base });
     crate::knowledge::Kind {
-        kidx: k.kidx,
+        kidx: crate::borg_types::KindIdx(k.kidx as u16),
         tval: k.tval,
         sval: k.sval,
         dd: k.dd,
@@ -1861,7 +1861,7 @@ fn read_race(r_idx: usize) -> crate::knowledge::Race {
             .collect()
     });
     crate::knowledge::Race {
-        ridx: r.ridx,
+        ridx: crate::borg_types::RaceIdx(r.ridx as u16),
         name: text(r.name).map(CStr::to_owned),
         plural: text(r.plural).map(|p| p.to_bytes().to_vec()),
         base_name: base_name.map(|n| n.to_bytes().to_vec()),

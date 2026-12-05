@@ -264,7 +264,7 @@ pub fn borg_danger(
 
 /// `rf_has(r_info[kill->r_idx].flags, flag)`
 fn rf(kill: &BorgKill, flag: u32) -> bool {
-    crate::knowledge::race_flag_has(usize::from(kill.r_idx), flag)
+    crate::knowledge::race_flag_has(kill.r_idx, flag)
 }
 
 /// `INVEN_LIGHT` (`z_info->pack_size + 5`)
@@ -274,7 +274,7 @@ fn inven_light() -> usize {
 
 /// Does protection from evil work against this monster?
 fn pfe_applies(me: &Me, kill: &BorgKill) -> bool {
-    let r_ptr = crate::knowledge::race(usize::from(kill.r_idx));
+    let r_ptr = crate::knowledge::race(kill.r_idx);
     me.borg.temp.prot_from_evil && rf(kill, RF_EVIL) && me.borg.tr(BI_CLEVEL) >= r_ptr.level
 }
 
@@ -339,7 +339,7 @@ mod engine_free_tests {
         // game turns a move give it 20 energy a turn, q = 20 a Borg turn,
         // and next to the Borg the blows scale by q / 10.
         let mut st = noticed_warrior();
-        add_monster(&mut st, GRIP, 51, 30, 25, true);
+        add_monster(&mut st, crate::borg_types::RaceIdx(GRIP), 51, 30, 25, true);
         assert_eq!(danger!(st, 1), 4 * 20 / 10);
         assert_eq!(danger!(st, 2), 4 * 40 / 10);
     }
@@ -347,7 +347,7 @@ mod engine_free_tests {
     #[test]
     fn a_monster_beyond_twenty_grids_has_no_danger() {
         let mut st = noticed_warrior();
-        add_monster(&mut st, GRIP, 80, 30, 25, true);
+        add_monster(&mut st, crate::borg_types::RaceIdx(GRIP), 80, 30, 25, true);
         assert_eq!(danger!(st, 1), 0);
     }
 
@@ -357,7 +357,7 @@ mod engine_free_tests {
         // action. The eye is slow to act (110: q = 10, no scaling) and
         // never moves, so two grids away its blows do not count.
         let mut st = noticed_warrior();
-        let near = add_monster(&mut st, FLOATING_EYE, 51, 30, 11, true);
+        let near = add_monster(&mut st, crate::borg_types::RaceIdx(FLOATING_EYE), 51, 30, 11, true);
         assert_eq!(danger!(st, 1), 200);
         st.kills.kills[near].pos.x = 52;
         assert_eq!(danger!(st, 1), 0);
@@ -369,7 +369,7 @@ mod engine_free_tests {
         // 4 + 7 = 11; asleep (sleepiness 80) adds 85%: 11 + 9 = 20; fast
         // (120), next to the Borg: 20 * 20 / 10 = 40.
         let mut st = noticed_warrior();
-        add_monster(&mut st, CAVE_SPIDER, 49, 29, 7, false);
+        add_monster(&mut st, crate::borg_types::RaceIdx(CAVE_SPIDER), 49, 29, 7, false);
         assert_eq!(danger!(st, 1), 40);
     }
 
@@ -378,7 +378,7 @@ mod engine_free_tests {
         // Two HIT:HURT:1d8 blows: 16; his escort (friends) adds 18/10:
         // 16 + 28 = 44; fast (120), next to the Borg: 44 * 20 / 10 = 88.
         let mut st = noticed_warrior();
-        add_monster(&mut st, BULLROARER_THE_HOBBIT, 50, 31, 60, true);
+        add_monster(&mut st, crate::borg_types::RaceIdx(BULLROARER_THE_HOBBIT), 50, 31, 60, true);
         assert_eq!(danger!(st, 1), 88);
     }
 }

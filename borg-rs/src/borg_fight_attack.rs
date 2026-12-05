@@ -265,23 +265,23 @@ fn max_range() -> i32 {
 }
 
 /// `kill->r_idx >= z_info->r_max - 1` ("player ghosts").
-fn is_ghost(r_idx: u16) -> bool {
-    i32::from(r_idx) >= i32::from(crate::knowledge::z_info().r_max) - 1
+fn is_ghost(r_idx: crate::borg_types::RaceIdx) -> bool {
+    i32::from(r_idx.0) >= i32::from(crate::knowledge::z_info().r_max) - 1
 }
 
 /// `rf_has(r_info[r_idx].flags, flag)`
-fn rf(r_idx: u16, flag: u32) -> bool {
-    crate::knowledge::race_flag_has(usize::from(r_idx), flag)
+fn rf(r_idx: crate::borg_types::RaceIdx, flag: u32) -> bool {
+    crate::knowledge::race_flag_has(r_idx, flag)
 }
 
 /// `rsf_has(r_info[r_idx].spell_flags, flag)`
-fn rsf(r_idx: u16, flag: u32) -> bool {
-    crate::knowledge::flag_has(&crate::knowledge::race(usize::from(r_idx)).spell_flags, flag as i32)
+fn rsf(r_idx: crate::borg_types::RaceIdx, flag: u32) -> bool {
+    crate::knowledge::flag_has(&crate::knowledge::race(r_idx).spell_flags, flag as i32)
 }
 
 /// `r_ptr->friends || r_ptr->friends_base`
-fn has_friends(r_idx: u16) -> bool {
-    let r = crate::knowledge::race(usize::from(r_idx));
+fn has_friends(r_idx: crate::borg_types::RaceIdx) -> bool {
+    let r = crate::knowledge::race(r_idx);
     r.has_friends
 }
 
@@ -349,7 +349,7 @@ fn tp_other_add(kills: &crate::borg_flow_kill::KillState, sc: &mut FightScratch,
 
 /// The summoner test (`rsf_has(.., RSF_S_*) || ...`); `hi_dragon` adds
 /// `RSF_S_HI_DRAGON`, which the melee version leaves out.
-fn is_summoner(r_idx: u16, hi_dragon: bool) -> bool {
+fn is_summoner(r_idx: crate::borg_types::RaceIdx, hi_dragon: bool) -> bool {
     rsf(r_idx, RSF_S_KIN)
         || rsf(r_idx, RSF_S_HI_DEMON)
         || rsf(r_idx, RSF_S_MONSTER)
@@ -1145,7 +1145,7 @@ pub fn borg_attack(st: &mut BorgState, boosted_bravery: bool, rng: &mut dyn crat
         let r = kill.r_idx;
 
         /* Skip dead monsters */
-        if r == 0 {
+        if r == crate::borg_types::RaceIdx(0) {
             continue;
         }
 
@@ -1166,7 +1166,7 @@ pub fn borg_attack(st: &mut BorgState, boosted_bravery: bool, rng: &mut dyn crat
 
         /* Low level mages need to conserve the mana in town. These guys
          * don't fight back */
-        let name = crate::knowledge::race_name(usize::from(r));
+        let name = crate::knowledge::race_name(r);
         if tr(&st.borg, BI_CLASS) == CLASS_MAGE
             && tr(&st.borg, BI_MAXCLEVEL) < 10
             && tr(&st.borg, BI_CDEPTH) == 0
@@ -1337,20 +1337,20 @@ mod engine_free_tests {
         // A blow scores its damage plus the target's danger over two
         // turns: Grip's is 16, the floating eye's paralysing gaze 400.
         let mut st = warrior_in_a_room();
-        add_monster(&mut st, GRIP, 51, 30, 25, true);
-        add_monster(&mut st, FLOATING_EYE, 49, 30, 11, true);
+        add_monster(&mut st, crate::borg_types::RaceIdx(GRIP), 51, 30, 25, true);
+        add_monster(&mut st, crate::borg_types::RaceIdx(FLOATING_EYE), 49, 30, 11, true);
         assert_eq!(test_attack(&mut st), (true, vec![Command::Alter(crate::borg_types::Dir(4))]));
         // and the other way round, the eye recorded first
         let mut st = warrior_in_a_room();
-        add_monster(&mut st, FLOATING_EYE, 51, 30, 11, true);
-        add_monster(&mut st, GRIP, 49, 30, 25, true);
+        add_monster(&mut st, crate::borg_types::RaceIdx(FLOATING_EYE), 51, 30, 11, true);
+        add_monster(&mut st, crate::borg_types::RaceIdx(GRIP), 49, 30, 25, true);
         assert_eq!(test_attack(&mut st), (true, vec![Command::Alter(crate::borg_types::Dir(6))]));
     }
 
     #[test]
     fn a_monster_two_grids_away_is_not_hit() {
         let mut st = warrior_in_a_room();
-        add_monster(&mut st, FLOATING_EYE, 52, 30, 11, true);
+        add_monster(&mut st, crate::borg_types::RaceIdx(FLOATING_EYE), 52, 30, 11, true);
         assert_eq!(test_attack(&mut st), (false, vec![]));
     }
 }

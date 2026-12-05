@@ -176,12 +176,12 @@ pub fn borg_surrounded_notes(st: &BorgState, notes: &mut Notes) -> bool {
         let y9 = kill.pos.y;
 
         // Skip dead monsters
-        if r_idx == 0 {
+        if r_idx == crate::borg_types::RaceIdx(0) {
             continue;
         }
 
         // "player ghosts"
-        if i32::from(r_idx) >= r_max - 1 {
+        if i32::from(r_idx.0) >= r_max - 1 {
             continue;
         }
 
@@ -209,10 +209,10 @@ pub fn borg_surrounded_notes(st: &BorgState, notes: &mut Notes) -> bool {
         }
 
         // Monsters with Pass Wall are dangerous, no escape from them
-        if crate::knowledge::race_flag_has(usize::from(r_idx), RF_PASS_WALL) {
+        if crate::knowledge::race_flag_has(r_idx, RF_PASS_WALL) {
             continue;
         }
-        if crate::knowledge::race_flag_has(usize::from(r_idx), RF_KILL_WALL) {
+        if crate::knowledge::race_flag_has(r_idx, RF_KILL_WALL) {
             continue;
         }
 

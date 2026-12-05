@@ -182,9 +182,9 @@ pub fn borg_destroy_floor(st: &BorgState) -> bool {
         return false;
     }
 
-    let base = if take.kidx != 0 { crate::knowledge::kind_base_name(take.kidx as usize) } else { None };
+    let base = if take.kidx != crate::borg_types::KindIdx(0) { crate::knowledge::kind_base_name(take.kidx) } else { None };
     if let Some(base) = base {
-        let s = [b"# Destroying floor item ", base, crate::knowledge::kind_name(take.kidx as usize)].concat();
+        let s = [b"# Destroying floor item ", base, crate::knowledge::kind_name(take.kidx)].concat();
         borg_note_bytes(&st.log, &s);
     } else {
         borg_note(&st.log, "# Destroying floor item.");
@@ -478,7 +478,7 @@ pub fn borg_drop_junk(st: &mut BorgState) -> bool {
         }
 
         /* dont crush our spell books */
-        if st.game.can_browse(item.kind as usize) {
+        if st.game.can_browse(crate::borg_types::KindIdx(item.kind as u16)) {
             continue;
         }
 
@@ -832,7 +832,7 @@ pub fn borg_drop_hole(st: &mut BorgState, desperate: bool) -> bool {
         }
 
         /* don't crush our spell books */
-        if st.game.can_browse(item.kind as usize) {
+        if st.game.can_browse(crate::borg_types::KindIdx(item.kind as u16)) {
             continue;
         }
 
