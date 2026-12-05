@@ -89,7 +89,7 @@ fn goal_ware_desc(borg: &crate::borg::Borg, store: &crate::borg_store::StoreStat
 
 /// `borg_items[borg.goal.item].desc`
 fn goal_item_desc(borg: &crate::borg::Borg, items: &crate::borg_item::ItemState) -> Vec<u8> {
-    cstr(&items.items[borg.goal.item as usize].desc).collect()
+    cstr(&items.items[borg.goal.item.raw() as usize].desc).collect()
 }
 
 /// `f_info[stores[borg.goal.shop].feat].name`
@@ -188,7 +188,7 @@ fn borg_choose_shop_inner(st: &mut BorgState) -> bool {
     if let Some(shop) = st.borg.shop_override {
         st.borg.goal.visit_shop(shop);
         st.borg.goal.choose_ware(-1);
-        st.borg.goal.choose_item(-1);
+        st.borg.goal.choose_item(None);
         return true;
     }
 
@@ -289,7 +289,7 @@ fn borg_choose_shop_inner(st: &mut BorgState) -> bool {
     /* Step 1 -- Sell items to the home */
     if borg_think_home_sell_useful(st, &mut best_home_power) {
         /* Message */
-        if st.borg.goal.item != -1 {
+        if st.borg.goal.item.0.is_some() {
             let desc = goal_item_desc(&st.borg, &st.items);
             note(&st.log, &[b"# Selling '", &desc, b"' to the home"]);
         } else {
@@ -545,11 +545,11 @@ mod tests {
         let mut st = state(1);
         st.borg.goal.visit_shop(0);
         st.borg.goal.choose_ware(3);
-        st.borg.goal.choose_item(2);
+        st.borg.goal.choose_item(Some(crate::borg_types::Slot(2)));
         assert!(null_arm_gate(&mut st));
         assert_eq!(st.borg.goal.shop, -1);
         assert_eq!(st.borg.goal.ware, -1);
-        assert_eq!(st.borg.goal.item, -1);
+        assert_eq!(st.borg.goal.item.0, None);
     }
 
     #[test]
@@ -557,10 +557,10 @@ mod tests {
         let mut st = state(0);
         st.borg.goal.visit_shop(0);
         st.borg.goal.choose_ware(3);
-        st.borg.goal.choose_item(2);
+        st.borg.goal.choose_item(Some(crate::borg_types::Slot(2)));
         assert!(!null_arm_gate(&mut st));
         assert_eq!(st.borg.goal.shop, 0);
         assert_eq!(st.borg.goal.ware, 3);
-        assert_eq!(st.borg.goal.item, 2);
+        assert_eq!(st.borg.goal.item.0, Some(crate::borg_types::Slot(2)));
     }
 }

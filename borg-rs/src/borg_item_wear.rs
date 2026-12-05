@@ -292,19 +292,19 @@ pub fn borg_test_stuff(st: &mut BorgState) -> bool {
 /// candidate in the live inventory and restored the items but not the
 /// traits; the candidate loadout goes to `last`, which stands for what the
 /// donor's live records held until its restoring notice.
-fn wear_trial(st: &mut BorgState, last: &mut Option<Kit>, hole: i32, slot: i32, i: i32) -> (i32, i32) {
+fn wear_trial(st: &mut BorgState, last: &mut Option<Kit>, hole: i32, slot: crate::borg_types::Slot, i: i32) -> (i32, i32) {
 
     let mut kit = Kit::effective(st, last.as_ref());
     let safe = &st.items.safe_items;
 
     /* Take off old item */
-    kit.items[hole as usize] = safe[slot as usize];
+    kit.items[hole as usize] = safe[slot.ix()];
 
     /* Wear new item */
-    kit.items[slot as usize] = safe[i as usize];
+    kit.items[slot.ix()] = safe[i as usize];
 
     /* Only a single item */
-    kit.items[slot as usize].iqty = 1;
+    kit.items[slot.ix()].iqty = 1;
 
     /* Reduce the inventory quantity by one */
     let q = &mut kit.items[i as usize].iqty;
@@ -320,9 +320,9 @@ fn wear_trial(st: &mut BorgState, last: &mut Option<Kit>, hole: i32, slot: i32, 
     let d = danger_here_as(st, &kit.me());
 
     /* The donor's restore: the old item, the new item, the hole */
-    let moved = st.items.safe_items[slot as usize];
+    let moved = st.items.safe_items[slot.ix()];
     crate::borg_trait::restore_from_safe(&mut st.items, slot);
-    crate::borg_trait::restore_from_safe(&mut st.items, i);
+    crate::borg_trait::restore_from_safe(&mut st.items, crate::borg_types::Slot(i));
     crate::borg_trait::leave_in_hole(&mut st.items, hole, moved);
 
     *last = Some(kit);
@@ -453,7 +453,7 @@ pub fn borg_wear_stuff(st: &mut BorgState, rng: &mut dyn crate::rng::Draw) -> bo
         {
             /* Fix later */
             fix = true;
-            let (mut p, d) = wear_trial(st, &mut last, hole, slot, i);
+            let (mut p, d) = wear_trial(st, &mut last, hole, crate::borg_types::Slot(slot), i);
 
             /* Need to be careful not to put the One Ring onto
              * the Left Hand
@@ -488,7 +488,7 @@ pub fn borg_wear_stuff(st: &mut BorgState, rng: &mut dyn crate::rng::Draw) -> bo
                 for ii in right..=left {
                     /* Does One Ring need to be handled here? */
                     fix = true;
-                    let (mut p, d) = wear_trial(st, &mut last, hole, ii, i);
+                    let (mut p, d) = wear_trial(st, &mut last, hole, crate::borg_types::Slot(ii), i);
 
                     /* Need to be careful not to put the One Ring onto
                      * the Left Hand

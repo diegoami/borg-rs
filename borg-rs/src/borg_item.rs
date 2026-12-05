@@ -84,6 +84,20 @@ pub struct ItemState {
     pub safe_items: Vec<borg_item>,
 }
 
+/// The item list read by slot (Track O2, #433): `items[slot]`.
+impl core::ops::Index<crate::borg_types::Slot> for Vec<BorgItem> {
+    type Output = BorgItem;
+    fn index(&self, slot: crate::borg_types::Slot) -> &BorgItem {
+        &self[slot.ix()]
+    }
+}
+
+impl core::ops::IndexMut<crate::borg_types::Slot> for Vec<BorgItem> {
+    fn index_mut(&mut self, slot: crate::borg_types::Slot) -> &mut BorgItem {
+        &mut self[slot.ix()]
+    }
+}
+
 /// `INVEN_WIELD`: the first equipment slot.
 pub fn inven_wield() -> i32 {
     i32::from(crate::knowledge::z_info().pack_size)

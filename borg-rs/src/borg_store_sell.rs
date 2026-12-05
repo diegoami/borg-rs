@@ -700,7 +700,7 @@ pub(crate) fn borg_think_home_sell_useful_in(st: &mut BorgState, tr: &mut crate:
             }
 
             st.borg.goal.visit_shop(BORG_HOME as i16);
-            st.borg.goal.choose_item((best - sim) as i16);
+            st.borg.goal.choose_item(Some(Slot((best - sim) as i32)));
 
             return true;
         }
@@ -757,7 +757,7 @@ pub(crate) fn borg_think_home_sell_useful_in(st: &mut BorgState, tr: &mut crate:
             }
 
             st.borg.goal.visit_shop(BORG_HOME as i16);
-            st.borg.goal.choose_item((best - sim) as i16);
+            st.borg.goal.choose_item(Some(Slot((best - sim) as i32)));
 
             return true;
         }
@@ -1136,7 +1136,7 @@ fn borg_think_shop_sell_useless_in(st: &mut BorgState, tr: &mut crate::borg_trai
         st.borg.goal.visit_shop(b_k as i16);
 
         // Sell that item
-        st.borg.goal.choose_item(b_i as i16);
+        st.borg.goal.choose_item(Some(Slot(b_i as i32)));
 
         // Success
         return true;
@@ -1157,8 +1157,8 @@ pub fn sell_one_selected(st: &mut BorgState) -> bool {
 
 fn sell_selected(st: &mut BorgState, one: bool) -> bool {
     // Sell something if requested
-    if st.borg.goal.shop == st.think.shop_num && st.borg.goal.item >= 0 {
-        let idx = st.borg.goal.item as usize;
+    if let (true, Some(slot)) = (st.borg.goal.shop == st.think.shop_num, st.borg.goal.item.0) {
+        let idx = slot.0 as usize;
         let item = st.items.items[idx];
 
         let qty = if one { 1 } else { borg_min_item_quantity(&Means::of(st), &item) };
@@ -1172,7 +1172,7 @@ fn sell_selected(st: &mut BorgState, one: bool) -> bool {
         borg_execute(&st.cmds, Command::Sell);
 
         // Sell the desired item
-        borg_execute(&st.cmds, Command::ChoosePack(Slot(i32::from(st.borg.goal.item))));
+        borg_execute(&st.cmds, Command::ChoosePack(slot));
 
         // Sell a single item
         if st.items.items[idx].iqty > 1 || qty >= 2 {
@@ -1213,8 +1213,8 @@ fn sell_selected(st: &mut BorgState, one: bool) -> bool {
         }
 
         // The purchase is complete
-        st.borg.goal.choose_item(-1);
-        st.borg.goal.choose_ware(st.borg.goal.item);
+        st.borg.goal.choose_item(None);
+        st.borg.goal.copy_item_into_ware();
         st.borg.goal.visit_shop(st.borg.goal.ware);
 
         // Increment our anti-bounce count to avoid loops
@@ -1467,7 +1467,7 @@ mod engine_free_tests {
         // the Borg knows.
         let mut st = warrior(true);
         assert!(sell_useless(&mut st));
-        assert_eq!((st.borg.goal.shop, st.borg.goal.item), (ALCHEMIST, 0));
+        assert_eq!((st.borg.goal.shop, st.borg.goal.item.raw()), (ALCHEMIST, 0));
     }
 
     #[test]
@@ -1478,7 +1478,7 @@ mod engine_free_tests {
         let mut st = warrior(false);
         assert_eq!(st.borg.tr(BI_ACLW), 3);
         assert!(sell_useless(&mut st));
-        assert_eq!((st.borg.goal.shop, st.borg.goal.item), (ALCHEMIST, 1));
+        assert_eq!((st.borg.goal.shop, st.borg.goal.item.raw()), (ALCHEMIST, 1));
     }
 
     #[test]

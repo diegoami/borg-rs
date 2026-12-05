@@ -642,8 +642,8 @@ impl Kit {
 /// inventory (`safe_items`, the last full read), which can be older than
 /// the live inventory: the trials keep that mark on the live inventory
 /// (donor defect, borg-rs#264).
-pub(crate) fn restore_from_safe(items: &mut crate::borg_item::ItemState, slot: i32) {
-    items.items[slot as usize] = items.safe_items[slot as usize];
+pub(crate) fn restore_from_safe(items: &mut crate::borg_item::ItemState, slot: crate::borg_types::Slot) {
+    items.items[slot.ix()] = items.safe_items[slot.ix()];
 }
 
 /// The donor's trial moved an item into an empty slot and emptied it again

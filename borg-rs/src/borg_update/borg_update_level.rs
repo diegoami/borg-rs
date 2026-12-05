@@ -109,7 +109,7 @@ pub(super) fn new_level(st: &mut BorgState) {
     b.goal.forget();
 
     // Clear "shop" goals
-    b.goal.choose_item(-1);
+    b.goal.choose_item(None);
     b.goal.choose_ware(-1);
     b.goal.visit_shop(-1);
 
