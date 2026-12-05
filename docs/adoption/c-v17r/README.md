@@ -42,7 +42,7 @@ the `vanilla-angband` build keeps, or from the fix disabled, as noted.
 
 | Unit | Official / source | Rust result | Scenario and values (after; before) |
 | --- | --- | --- | --- |
-| 0148 zero-HP attack score | [tracker #662](https://github.com/diegoami/neo-angband-tracker/issues/662), PR #681; consumer [#558](https://github.com/diegoami/patched-borg-c/issues/558) | already correct (v16R) | `attacks_on_a_monster_at_zero_hit_points_score`: missile of 5 at a 0 hp eye scores 4 (0); equal damage and hp 5 (10, counted a kill); 4 hp: 10 (10); 11 hp control 5 (5). Melee on the 0 hp eye acts (no attack); the 11 hp control acts in both. `a_dangerous_sleeper_is_left_…`: damage 5 at 5 hp is left alone (-999). |
+| 0148 zero-HP attack score | [tracker #662](https://github.com/diegoami/neo-angband-tracker/issues/662), PR #681; consumer [#558](https://github.com/diegoami/patched-borg-c/issues/558) | already correct (v16R) | `attacks_on_a_monster_at_zero_hit_points_score`: missile of 5 at a 0 hp eye scores 4 (0); equal damage and hp 5 (10, counted a kill); 4 hp: 10 (10); 11 hp control 5 (5). Melee on the 0 hp eye acts (no attack); the 11 hp control acts in both. `a_dangerous_sleeper_is_left_…`: damage 5 at 5 hp is left alone in the carry (-999); the stock build is not observed there (its fixture monster has no danger, so it scores the kill bonus alone, 10). |
 | 0147 tracked health | official [`53a2faa`](https://github.com/angband/angband/commit/53a2faa393850935de35be94076f63741494f55c); [tracker #662](https://github.com/diegoami/neo-angband-tracker/issues/662); consumer [#555](https://github.com/diegoami/patched-borg-c/issues/555) | already correct: borg-rs's C and Rust Borgs already use the official ten-segment estimate (the carry was retired upstream as byte-identical to `53a2faa`) | `tracked_health_matches_reference`, now including the C record's 1-of-12 case: power 1, injury 90 (power 0, injury 92). |
 | 0149 kill table slots | [tracker #656](https://github.com/diegoami/neo-angband-tracker/issues/656); consumer [#557](https://github.com/diegoami/patched-borg-c/issues/557) | already correct (v16R) for the patched Borg; the stock build was not stock (see below) | `a_full_table_steals_inside_the_active_slots`: with the draw pinned at each end, slots 1 and 254 (2 and 255). |
 | 0150 light map | [tracker #644](https://github.com/diegoami/neo-angband-tracker/issues/644), [#660](https://github.com/diegoami/neo-angband-tracker/pull/660), official [#6872](https://github.com/angband/angband/pull/6872); consumer [#561](https://github.com/diegoami/patched-borg-c/issues/561) | already correct (v16R) | `the_light_map_matches_the_engines`: floor grids that differ from the engine's personal light, torch/lantern/bright light: (0,0) each; stock (10,0), (20,6), (0,14) as (Borg only, engine only). `a_wall_keeps_the_grid_behind_it_dark`; `a_necromancers_unlight_keeps_its_radius` (9 grids at light 1, 1 at 0). |
@@ -100,8 +100,8 @@ Notes on how the units were ported:
   (`BI_WB_*` renamed to `BI_WB_*2` in `native_spatial.c` and `spatial.rs`). Its
   fixture never sets the five x3 brand traits, so the strong-brand path has no
   native C/Rust differential coverage, and no workflow runs the checker. The
-  strong brands are covered by the decision-level unit test and the whole-program
-  suites.
+  strong brands are covered by the decision-level unit test; whether any
+  full or options run carries a strong-branded weapon was not checked.
 * **Fixture drift (not changed).** `harness/adoption/*/fixtures/*/borg.txt`
   still use the old brand trait names; those fixtures are historical and were
   not rewritten. The town-record schema stays at 11; the new brand traits
@@ -127,7 +127,8 @@ Rust scenarios exercise the one profile Rust has.
   profile does not link the engine-free stubs for the new tests).
 * C/Rust parity, same checkout for both roles, `harness/suite.sh` and
   `harness/diff`: smoke 3/3, full 45/45 and options 24/24 identical on keys,
-  messages and state at the final runtime source; see the
+  messages and state at Rust source `333abced5086241c`; smoke again 3/3 at the head's
+  `97e0f7067874ec08` (the review-fix commit; full and options not re-run); see the
   [validation receipt](../../validation/2026-12-05-c-v17r/README.md).
 * Vanilla smoke gate (`harness/vanilla/check.sh`): the `vanilla-angband`
   Rust build matches the stock C Borg at `c14fa18b0` in 3/3 runs.
