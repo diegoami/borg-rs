@@ -94,3 +94,46 @@ impl core::fmt::Display for KindIdx {
         self.0.fmt(f)
     }
 }
+
+/// A slot the town planner names in a list other than the Borg's own item
+/// list's equipment: a ware of a shop's stock, a stack of the Home's stock,
+/// or a pack stack, as the record's shop or place says. The planner's
+/// records keep it as the game's `u8`.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct StockSlot(pub u8);
+
+impl StockSlot {
+    /// The index into the list the record names.
+    pub fn ix(self) -> usize {
+        usize::from(self.0)
+    }
+}
+
+impl core::fmt::Display for StockSlot {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        self.0.fmt(f)
+    }
+}
+
+impl From<StockSlot> for usize {
+    fn from(s: StockSlot) -> usize {
+        s.ix()
+    }
+}
+
+impl From<StockSlot> for i64 {
+    fn from(s: StockSlot) -> i64 {
+        i64::from(s.0)
+    }
+}
+
+/// An equipment position counted from `inven_wield` (0 the weapon, 1 the
+/// bow, ...), as the town planner's try-on records keep it.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct EquipSlot(pub u8);
+
+impl From<EquipSlot> for i64 {
+    fn from(s: EquipSlot) -> i64 {
+        i64::from(s.0)
+    }
+}
