@@ -2,6 +2,7 @@
 //!
 //! Moved from `borg_fight_defend.rs` (Track O2, O14), no body changed.
 
+use crate::borg_danger::Means;
 use super::*;
 
 /// All resists (`borg_defend_aux_resist_fecap`).
@@ -37,8 +38,8 @@ pub(super) fn borg_defend_aux_resist_fecap_score(st: &BorgState, mut p1: i32) ->
         return None;
     }
 
-    if !borg_equips_item(st, st.act.resist_all, true)
-        && !borg_equips_item(st, st.act.rage_bless_resist, true)
+    if !borg_equips_item(&Means::of(st), st.act.resist_all, true)
+        && !borg_equips_item(&Means::of(st), st.act.rage_bless_resist, true)
     {
         return None;
     }
@@ -123,13 +124,13 @@ pub(super) fn borg_defend_aux_resist_f_score(st: &BorgState, mut p1: i32) -> Opt
     /* if very scary, do not allow for much chance of fail */
     let fail_allowed = scaled_fail(&st.borg, p1, 25, 10, 10);
 
-    if !borg_spell_okay_fail(st, RESISTANCE, fail_allowed)
-        && !borg_equips_item(st, st.act.resist_all, true)
-        && !borg_equips_item(st, st.act.resist_fire, true)
-        && !borg_equips_item(st, st.act.rage_bless_resist, true)
-        && !borg_equips_ring(st, st.item_val.sv_ring_flames)
-        && !borg_equips_item(st, st.act.ring_flames, true)
-        && -1 == borg_slot(st, TV_POTION as i32, st.item_val.sv_potion_resist_heat)
+    if !borg_spell_okay_fail(&Means::of(st), RESISTANCE, fail_allowed)
+        && !borg_equips_item(&Means::of(st), st.act.resist_all, true)
+        && !borg_equips_item(&Means::of(st), st.act.resist_fire, true)
+        && !borg_equips_item(&Means::of(st), st.act.rage_bless_resist, true)
+        && !borg_equips_ring(&Means::of(st), st.item_val.sv_ring_flames)
+        && !borg_equips_item(&Means::of(st), st.act.ring_flames, true)
+        && -1 == borg_slot(&Means::of(st), TV_POTION as i32, st.item_val.sv_potion_resist_heat)
     {
         return None;
     }
@@ -203,13 +204,13 @@ pub(super) fn borg_defend_aux_resist_c_score(st: &BorgState, mut p1: i32) -> Opt
     /* if very scary, do not allow for much chance of fail */
     let fail_allowed = scaled_fail(&st.borg, p1, 25, 10, 10);
 
-    if !borg_spell_okay_fail(st, RESISTANCE, fail_allowed)
-        && !borg_equips_item(st, st.act.resist_all, true)
-        && !borg_equips_item(st, st.act.rage_bless_resist, true)
-        && !borg_equips_item(st, st.act.resist_cold, true)
-        && !borg_equips_ring(st, st.item_val.sv_ring_ice)
-        && !borg_equips_item(st, st.act.ring_ice, true)
-        && -1 == borg_slot(st, TV_POTION as i32, st.item_val.sv_potion_resist_cold)
+    if !borg_spell_okay_fail(&Means::of(st), RESISTANCE, fail_allowed)
+        && !borg_equips_item(&Means::of(st), st.act.resist_all, true)
+        && !borg_equips_item(&Means::of(st), st.act.rage_bless_resist, true)
+        && !borg_equips_item(&Means::of(st), st.act.resist_cold, true)
+        && !borg_equips_ring(&Means::of(st), st.item_val.sv_ring_ice)
+        && !borg_equips_item(&Means::of(st), st.act.ring_ice, true)
+        && -1 == borg_slot(&Means::of(st), TV_POTION as i32, st.item_val.sv_potion_resist_cold)
     {
         return None;
     }
@@ -287,11 +288,11 @@ pub(super) fn borg_defend_aux_resist_a_score(st: &BorgState, mut p1: i32) -> Opt
     /* if very scary, do not allow for much chance of fail */
     let fail_allowed = scaled_fail(&st.borg, p1, 25, 10, 10);
 
-    if !borg_spell_okay_fail(st, RESISTANCE, fail_allowed)
-        && !borg_equips_item(st, st.act.resist_acid, true)
-        && !borg_equips_item(st, st.act.resist_all, true)
-        && !borg_equips_item(st, st.act.rage_bless_resist, true)
-        && !borg_equips_ring(st, st.item_val.sv_ring_acid)
+    if !borg_spell_okay_fail(&Means::of(st), RESISTANCE, fail_allowed)
+        && !borg_equips_item(&Means::of(st), st.act.resist_acid, true)
+        && !borg_equips_item(&Means::of(st), st.act.resist_all, true)
+        && !borg_equips_item(&Means::of(st), st.act.rage_bless_resist, true)
+        && !borg_equips_ring(&Means::of(st), st.item_val.sv_ring_acid)
     {
         return None;
     }
@@ -363,12 +364,12 @@ pub(super) fn borg_defend_aux_resist_e_score(st: &BorgState, mut p1: i32) -> Opt
     /* if very scary, do not allow for much chance of fail */
     let fail_allowed = scaled_fail(&st.borg, p1, 25, 10, 10);
 
-    if !borg_spell_okay_fail(st, RESISTANCE, fail_allowed)
-        && !borg_equips_item(st, st.act.resist_elec, true)
-        && !borg_equips_item(st, st.act.resist_all, true)
-        && !borg_equips_item(st, st.act.rage_bless_resist, true)
-        && !borg_equips_ring(st, st.item_val.sv_ring_lightning)
-        && !borg_equips_item(st, st.act.ring_lightning, true)
+    if !borg_spell_okay_fail(&Means::of(st), RESISTANCE, fail_allowed)
+        && !borg_equips_item(&Means::of(st), st.act.resist_elec, true)
+        && !borg_equips_item(&Means::of(st), st.act.resist_all, true)
+        && !borg_equips_item(&Means::of(st), st.act.rage_bless_resist, true)
+        && !borg_equips_ring(&Means::of(st), st.item_val.sv_ring_lightning)
+        && !borg_equips_item(&Means::of(st), st.act.ring_lightning, true)
     {
         return None;
     }
@@ -429,11 +430,11 @@ pub(super) fn borg_defend_aux_resist_p_score(st: &BorgState, mut p1: i32) -> Opt
     /* if very scary, do not allow for much chance of fail */
     let fail_allowed = scaled_fail(&st.borg, p1, 25, 10, 10);
 
-    if !borg_spell_okay_fail(st, RESIST_POISON, fail_allowed)
-        && !borg_equips_item(st, st.act.resist_pois, true)
-        && !borg_equips_item(st, st.act.resist_all, true)
-        && !borg_equips_item(st, st.act.rage_bless_resist, true)
-        && -1 == borg_slot(st, TV_POTION as i32, st.item_val.sv_potion_resist_pois)
+    if !borg_spell_okay_fail(&Means::of(st), RESIST_POISON, fail_allowed)
+        && !borg_equips_item(&Means::of(st), st.act.resist_pois, true)
+        && !borg_equips_item(&Means::of(st), st.act.resist_all, true)
+        && !borg_equips_item(&Means::of(st), st.act.rage_bless_resist, true)
+        && -1 == borg_slot(&Means::of(st), TV_POTION as i32, st.item_val.sv_potion_resist_pois)
     {
         return None;
     }
@@ -496,11 +497,11 @@ pub(super) fn borg_defend_aux_prot_evil_score(st: &BorgState, mut p1: i32) -> Op
     /* if very scary, do not allow for much chance of fail */
     let fail_allowed = scaled_fail(&st.borg, p1, 25, 5, 10);
 
-    if borg_spell_okay_fail(st, PROTECTION_FROM_EVIL, fail_allowed) {
+    if borg_spell_okay_fail(&Means::of(st), PROTECTION_FROM_EVIL, fail_allowed) {
         pfe_spell = true;
     }
 
-    if 0 <= borg_slot(st, TV_SCROLL as i32, st.item_val.sv_scroll_protection_from_evil) {
+    if 0 <= borg_slot(&Means::of(st), TV_SCROLL as i32, st.item_val.sv_scroll_protection_from_evil) {
         pfe_spell = true;
     }
 
@@ -512,7 +513,7 @@ pub(super) fn borg_defend_aux_prot_evil_score(st: &BorgState, mut p1: i32) -> Op
         pfe_spell = false;
     }
 
-    if borg_equips_item(st, st.act.protevil, true) {
+    if borg_equips_item(&Means::of(st), st.act.protevil, true) {
         pfe_spell = true;
     }
 

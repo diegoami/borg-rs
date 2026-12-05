@@ -2,6 +2,7 @@
 //!
 //! Moved from `borg_fight_defend.rs` (Track O2, O14), no body changed.
 
+use crate::borg_danger::Means;
 use super::*;
 
 /// Try to get rid of all of the non-uniques around so you can go at it
@@ -81,13 +82,13 @@ pub(super) fn borg_defend_aux_tele_away_score(st: &BorgState, sc: &mut FightScra
     }
 
     /* do I have the ability? */
-    let spell_ok = borg_spell_okay_fail(st, TELEPORT_OTHER, fail_allowed)
-        || borg_equips_item(st, st.act.tele_other, true)
-        || (-1 != borg_slot(st, TV_WAND as i32, st.item_val.sv_wand_teleport_away) && {
-            let s = borg_slot(st, TV_WAND as i32, st.item_val.sv_wand_teleport_away);
+    let spell_ok = borg_spell_okay_fail(&Means::of(st), TELEPORT_OTHER, fail_allowed)
+        || borg_equips_item(&Means::of(st), st.act.tele_other, true)
+        || (-1 != borg_slot(&Means::of(st), TV_WAND as i32, st.item_val.sv_wand_teleport_away) && {
+            let s = borg_slot(&Means::of(st), TV_WAND as i32, st.item_val.sv_wand_teleport_away);
             st.items.items[s as usize].pval != 0
         })
-        || borg_equips_rod(st, st.item_val.sv_rod_teleport_other);
+        || borg_equips_rod(&Means::of(st), st.item_val.sv_rod_teleport_other);
 
     if !spell_ok {
         return None;
@@ -250,7 +251,7 @@ pub(super) fn borg_defend_aux_teleportlevel_score(st: &BorgState, p1: i32, notes
     }
 
     /* capable of casting the spell */
-    if !borg_spell_okay_fail(st, TELEPORT_LEVEL, 55) {
+    if !borg_spell_okay_fail(&Means::of(st), TELEPORT_LEVEL, 55) {
         return None;
     }
 
@@ -328,17 +329,17 @@ pub(super) fn borg_defend_aux_inviso_score(st: &BorgState, p1: i32) -> Option<(i
     }
 
     /* Do I have anything that will work? */
-    if -1 == borg_slot(st, TV_POTION as i32, st.item_val.sv_potion_detect_invis)
-        && -1 == borg_slot(st, TV_SCROLL as i32, st.item_val.sv_scroll_detect_invis)
-        && !borg_equips_staff_fail(st, st.item_val.sv_staff_detect_invis)
-        && !borg_equips_staff_fail(st, st.item_val.sv_staff_detect_evil)
-        && !borg_spell_okay_fail(st, SENSE_INVISIBLE, fail_allowed)
-        && !borg_spell_okay_fail(st, DETECTION, fail_allowed)
-        && !borg_spell_okay_fail(st, REVEAL_MONSTERS, fail_allowed)
-        && !borg_equips_item(st, st.act.detect_invis, true)
-        && !borg_equips_item(st, st.act.tmd_sinvis, true)
-        && !borg_equips_item(st, st.act.tmd_esp, true)
-        && !borg_equips_item(st, st.act.detect_evil, true)
+    if -1 == borg_slot(&Means::of(st), TV_POTION as i32, st.item_val.sv_potion_detect_invis)
+        && -1 == borg_slot(&Means::of(st), TV_SCROLL as i32, st.item_val.sv_scroll_detect_invis)
+        && !borg_equips_staff_fail(&Means::of(st), st.item_val.sv_staff_detect_invis)
+        && !borg_equips_staff_fail(&Means::of(st), st.item_val.sv_staff_detect_evil)
+        && !borg_spell_okay_fail(&Means::of(st), SENSE_INVISIBLE, fail_allowed)
+        && !borg_spell_okay_fail(&Means::of(st), DETECTION, fail_allowed)
+        && !borg_spell_okay_fail(&Means::of(st), REVEAL_MONSTERS, fail_allowed)
+        && !borg_equips_item(&Means::of(st), st.act.detect_invis, true)
+        && !borg_equips_item(&Means::of(st), st.act.tmd_sinvis, true)
+        && !borg_equips_item(&Means::of(st), st.act.tmd_esp, true)
+        && !borg_equips_item(&Means::of(st), st.act.detect_evil, true)
     {
         return None;
     }
@@ -611,7 +612,7 @@ pub(super) fn borg_defend_aux_rest_score(st: &BorgState, notes: &mut Notes) -> O
     }
 
     /* Not if I can not teleport others away */
-    if borg_spell_okay_fail(st, TELEPORT_OTHER, 30) {
+    if borg_spell_okay_fail(&Means::of(st), TELEPORT_OTHER, 30) {
         return None;
     }
 

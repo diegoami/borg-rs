@@ -22,6 +22,7 @@
 //! as phase 1 decided. A ware serves one need here; a food that also cures
 //! poison is priced as food, and its poison urgent need is still in `serves`.
 
+use crate::borg_danger::Means;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use crate::borg_headers::borg_h::BORG_TOWN_PLAN;
@@ -108,7 +109,7 @@ fn ware_role(borg: &crate::borg::Borg, core: &crate::borg::CoreState, item_val: 
 /// there is nowhere to put the worn item, and nothing is tried on.
 fn try_on(st: &mut BorgState, stock: &Stock) -> (Vec<TryOn>, Vec<(usize, i32)>) {
     use crate::headers::list_tvals_h::{TV_DIGGING, TV_LIGHT};
-    let hole = crate::borg_inventory::borg_first_empty_inventory_slot(st);
+    let hole = crate::borg_inventory::borg_first_empty_inventory_slot(&Means::of(st));
     let Ok(hole) = usize::try_from(hole) else {
         return (Vec::new(), Vec::new());
     };
@@ -257,7 +258,7 @@ fn kit_of(st: &mut BorgState) -> Vec<KitItem> {
     let items = st.items.items.clone();
     let buffer = st.prepared.buffer.clone();
     let do_spell = st.think.do_spell;
-    let hole = usize::try_from(crate::borg_inventory::borg_first_empty_inventory_slot(st)).ok();
+    let hole = usize::try_from(crate::borg_inventory::borg_first_empty_inventory_slot(&Means::of(st))).ok();
     let base = i64::from(crate::borg_power::borg_power(st));
     let base_light = i64::from(crate::borg_power::borg_power_equipment(st));
     let light_slot = pack_end + 5;
@@ -373,7 +374,7 @@ fn evaluate(st: &mut BorgState, live: bool) -> TownAction {
 
     // A curing spell cures cuts and poison, and no trait counts it.
     let cure_spell = crate::borg_magic::borg_spell_legal_fail(
-        st,
+        &Means::of(st),
         crate::borg_headers::borg_magic_h::HERBAL_CURING,
         80,
     );

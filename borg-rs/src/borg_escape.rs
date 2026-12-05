@@ -14,6 +14,7 @@
 //!    and not for profit purposes provided that this copyright and statement
 //!    are included in all such copies.  Other copyrights may also apply.
 
+use crate::borg_danger::Means;
 use crate::borg::BorgTime;
 use crate::borg_cave::{AUTO_MAX_X, AUTO_MAX_Y};
 use crate::borg_cave_util::{
@@ -558,7 +559,7 @@ pub fn borg_dimension_door(st: &mut BorgState, allow_fail: i32) -> bool {
     let range = 50;
 
     // Require ability (right now)
-    if !borg_spell_okay_fail(st, DIMENSION_DOOR, allow_fail) {
+    if !borg_spell_okay_fail(&Means::of(st), DIMENSION_DOOR, allow_fail) {
         return false;
     }
 
@@ -1197,8 +1198,8 @@ pub fn borg_escape(st: &mut BorgState, b_q: i32, rng: &mut dyn crate::rng::Draw)
     }
 
     // 7- Shoot N Scoot
-    if (borg_spell_okay_fail(st, PHASE_DOOR, allow_fail)
-        || borg_spell_okay_fail(st, PORTAL, allow_fail))
+    if (borg_spell_okay_fail(&Means::of(st), PHASE_DOOR, allow_fail)
+        || borg_spell_okay_fail(&Means::of(st), PORTAL, allow_fail))
         && borg_shoot_scoot_safe(st, 20, 2, b_q, rng)
         // Phase door
         && (borg_spell_fail(st, PHASE_DOOR, allow_fail)

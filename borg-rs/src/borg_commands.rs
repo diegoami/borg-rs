@@ -25,6 +25,7 @@
 //! state of its own. C bugs kept are listed in `docs/c-bugs.md`
 //! (section 40).
 
+use crate::borg_danger::Means;
 use std::ffi::CString;
 
 use crate::borg_cave::{BorgGrid, AUTO_MAX_X, AUTO_MAX_Y};
@@ -581,7 +582,7 @@ fn borg_cmd_power(st: &mut BorgState) {
 
     // Report it
     msg(st, format!("Current Borg Power {}", ld_of_int32(p)));
-    let home = crate::borg_home_power::borg_power_home(st);
+    let home = crate::borg_home_power::borg_power_home(&Means::of(st));
     msg(st, format!("Current Home Power {}", ld_of_int32(home)));
 }
 
@@ -706,12 +707,12 @@ fn borg_cmd_spells(st: &mut BorgState) {
                 }
 
                 let spell = st.magic.magics[i].spell_enum;
-                let legal = if crate::borg_magic::borg_spell_legal(st, spell) {
+                let legal = if crate::borg_magic::borg_spell_legal(&Means::of(st), spell) {
                     "legal"
                 } else {
                     "Not Legal "
                 };
-                let failpercent = crate::borg_magic::borg_spell_fail_rate(st, spell);
+                let failpercent = crate::borg_magic::borg_spell_fail_rate(&Means::of(st), spell);
 
                 let as_ = &st.magic.magics[i];
                 let mut text = as_.name.to_bytes().to_vec();

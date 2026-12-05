@@ -14,6 +14,7 @@
 //!    and not for profit purposes provided that this copyright and statement
 //!    are included in all such copies.  Other copyrights may also apply.
 
+use crate::borg_danger::Means;
 use crate::borg_types::{Dir, Slot};
 use crate::borg::BorgTime;
 use crate::borg_cave::{AUTO_MAX_X, AUTO_MAX_Y};
@@ -470,7 +471,7 @@ fn borg_refuel_lantern(st: &mut BorgState) -> bool {
     let lantern = st.item_val.sv_light_lantern;
 
     /* Look for a flask of oil */
-    let mut i = borg_slot(st, TV_FLASK as i32, st.item_val.sv_flask_oil);
+    let mut i = borg_slot(&Means::of(st), TV_FLASK as i32, st.item_val.sv_flask_oil);
 
     /* None available check for lantern */
     if i < 0 {
@@ -554,7 +555,7 @@ pub fn borg_maintain_light(st: &mut BorgState) -> BorgNeed {
                 return BorgNeed::NoNeed;
             }
             /* Look for another torch */
-            if borg_slot(st, TV_LIGHT as i32, st.item_val.sv_light_torch) < 0 {
+            if borg_slot(&Means::of(st), TV_LIGHT as i32, st.item_val.sv_light_torch) < 0 {
                 return BorgNeed::UnmetNeed;
             }
 
@@ -573,9 +574,9 @@ pub fn borg_maintain_light(st: &mut BorgState) -> BorgNeed {
         }
         BorgNeed::NoNeed
     } else {
-        let mut i = borg_slot(st, TV_LIGHT as i32, st.item_val.sv_light_lantern);
+        let mut i = borg_slot(&Means::of(st), TV_LIGHT as i32, st.item_val.sv_light_lantern);
         if i < 0 {
-            i = borg_slot(st, TV_LIGHT as i32, st.item_val.sv_light_torch);
+            i = borg_slot(&Means::of(st), TV_LIGHT as i32, st.item_val.sv_light_torch);
         }
 
         if i < 0 {
@@ -661,13 +662,13 @@ pub fn borg_light_beam_dir(st: &BorgState) -> Option<i32> {
     }
 
     /* Require the ability */
-    if borg_spell_okay_fail(st, SPEAR_OF_LIGHT, 20)
-        || (-1 != borg_slot(st, TV_WAND as i32, st.item_val.sv_wand_light) && {
+    if borg_spell_okay_fail(&Means::of(st), SPEAR_OF_LIGHT, 20)
+        || (-1 != borg_slot(&Means::of(st), TV_WAND as i32, st.item_val.sv_wand_light) && {
             /* C calls borg_slot() again for the index */
-            let w = borg_slot(st, TV_WAND as i32, st.item_val.sv_wand_light);
+            let w = borg_slot(&Means::of(st), TV_WAND as i32, st.item_val.sv_wand_light);
             st.items.items[w as usize].pval != 0
         })
-        || borg_equips_rod(st, st.item_val.sv_rod_light)
+        || borg_equips_rod(&Means::of(st), st.item_val.sv_rod_light)
     {
         spell_ok = true;
     }

@@ -2,6 +2,7 @@
 //!
 //! Moved from `borg_update.rs` (Track O2, O14), no body changed.
 
+use crate::borg_danger::Means;
 use super::*;
 
 /// Add (x, y) to a track list unless it is there already or the list is
@@ -229,7 +230,7 @@ pub(super) fn update_map_grid(st: &mut BorgState, x: i32, y: i32) {
         // anywhere, count regular veins as worth digging out
         if st.borg.times_twitch > 21 {
             // but only quartz if we can dig it
-            if !borg_can_dig(st, true, FEAT_QUARTZ_K as u8) && g.f_idx == FEAT_QUARTZ {
+            if !borg_can_dig(&Means::of(st), true, FEAT_QUARTZ_K as u8) && g.f_idx == FEAT_QUARTZ {
                 return;
             }
 

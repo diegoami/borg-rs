@@ -19,6 +19,7 @@
 //! list (`borg_temp_*`) and the step/door tracks live in `FlowState`.
 //! C bugs kept are listed in `docs/c-bugs.md` (section 31).
 
+use crate::borg_danger::Means;
 use crate::borg_types::Dir;
 use std::ffi::CStr;
 
@@ -274,11 +275,11 @@ fn contains(hay: &[u8], needle: &[u8]) -> bool {
 /// Check if the borg can dig.
 ///   check_fail = check if the spell failure rate is too high
 ///   feat = the type of terrain to dig
-pub fn borg_can_dig(st: &BorgState, check_fail: bool, feat: u8) -> bool {
+pub fn borg_can_dig(m: &Means, check_fail: bool, feat: u8) -> bool {
     let feat = u32::from(feat);
 
     /* No digging when hungry */
-    if st.borg.tr(BI_ISHUNGRY) != 0 {
+    if m.borg.tr(BI_ISHUNGRY) != 0 {
         return false;
     }
 
@@ -300,36 +301,36 @@ pub fn borg_can_dig(st: &BorgState, check_fail: bool, feat: u8) -> bool {
      * the check is twenty over the threshold so this still prevents trying
      * the impossible
      */
-    let twitch = i32::from(st.borg.times_twitch);
+    let twitch = i32::from(m.borg.times_twitch);
     if twitch > 10 {
         dig_check -= (twitch - 10).min(19);
     }
 
-    let weapon_swap = st.trait_swap.weapon_swap;
+    let weapon_swap = m.trait_swap.weapon_swap;
     if (weapon_swap != 0
-        && st.borg.tr(BI_DIG) >= dig_check
-        && u32::from(st.items.items[(weapon_swap - 1) as usize].tval) == TV_DIGGING)
-        || st.borg.tr(BI_DIG) >= dig_check + 20
+        && m.borg.tr(BI_DIG) >= dig_check
+        && u32::from(m.items.items[(weapon_swap - 1) as usize].tval) == TV_DIGGING)
+        || m.borg.tr(BI_DIG) >= dig_check + 20
     {
         return true;
     }
 
-    if (feat == FEAT_RUBBLE || feat == FEAT_PASS_RUBBLE) && st.borg.tr(BI_ISWEAK) == 0 {
+    if (feat == FEAT_RUBBLE || feat == FEAT_PASS_RUBBLE) && m.borg.tr(BI_ISWEAK) == 0 {
         return true;
     }
 
     if check_fail {
-        if borg_spell_okay_fail(st, TURN_STONE_TO_MUD, 40)
-            || borg_spell_okay_fail(st, SHATTER_STONE, 40)
-            || borg_equips_item(st, st.act.stone_to_mud, true)
-            || borg_equips_ring(st, st.item_val.sv_ring_digging)
+        if borg_spell_okay_fail(m, TURN_STONE_TO_MUD, 40)
+            || borg_spell_okay_fail(m, SHATTER_STONE, 40)
+            || borg_equips_item(m, m.act.stone_to_mud, true)
+            || borg_equips_ring(m, m.item_val.sv_ring_digging)
         {
             return true;
         }
-    } else if borg_spell_okay(st, TURN_STONE_TO_MUD)
-        || borg_spell_okay(st, SHATTER_STONE)
-        || borg_equips_item(st, st.act.stone_to_mud, false)
-        || borg_equips_ring(st, st.item_val.sv_ring_digging)
+    } else if borg_spell_okay(m, TURN_STONE_TO_MUD)
+        || borg_spell_okay(m, SHATTER_STONE)
+        || borg_equips_item(m, m.act.stone_to_mud, false)
+        || borg_equips_ring(m, m.item_val.sv_ring_digging)
     {
         return true;
     }
