@@ -145,8 +145,40 @@ pub(crate) enum StandardEscapeStage {
     TierEightTeleport,
 }
 
+const MAX_STANDARD_ATTEMPTS: usize = 12;
+
+impl StandardEscapeStage {
+    pub(crate) fn attempts(self, allow_fail: i32) -> impl Iterator<Item = DirectEscape> {
+        use StandardEscapeStage::*;
+
+        let attempts = match self {
+            TierTwoTeleport => tier_two_teleport(allow_fail).into_slots(),
+            TierTwoPhase => tier_two_phase(allow_fail).into_slots(),
+            TierThreePhase | TierSixPhase | TierEightPhase => tier_three_phase(allow_fail).into_slots(),
+            TierThreeTeleport => tier_three_teleport(allow_fail).into_slots(),
+            TierThreeFallbackPhase => tier_three_fallback_phase(allow_fail).into_slots(),
+            TierFourPhase | TierFivePhase => phase_then_shadow(allow_fail).into_slots(),
+            TierFourTeleport => tier_four_teleport(allow_fail).into_slots(),
+            TierFourFallbackPhase => tier_four_fallback_phase(allow_fail).into_slots(),
+            TierFiveTeleport => tier_five_teleport(allow_fail).into_slots(),
+            TierFiveFallbackPhase => tier_five_fallback_phase(allow_fail).into_slots(),
+            TierSixTeleport => tier_six_teleport(allow_fail).into_slots(),
+            ShootAndScoot => shoot_and_scoot(allow_fail).into_slots(),
+            TierEightTeleport => tier_eight_teleport(allow_fail).into_slots(),
+        };
+        attempts.into_iter().flatten()
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct StandardEscapePlan<const N: usize>(pub(crate) [DirectEscape; N]);
+
+impl<const N: usize> StandardEscapePlan<N> {
+    fn into_slots(self) -> [Option<DirectEscape>; MAX_STANDARD_ATTEMPTS] {
+        const { assert!(N <= MAX_STANDARD_ATTEMPTS) };
+        std::array::from_fn(|index| self.0.get(index).copied())
+    }
+}
 
 impl<const N: usize> std::fmt::Display for StandardEscapePlan<N> {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
