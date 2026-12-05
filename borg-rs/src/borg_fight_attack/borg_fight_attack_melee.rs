@@ -230,7 +230,7 @@ pub(super) fn borg_attack_aux_thrust(st: &mut BorgState) -> i32 {
     let dir = borg_extract_dir(st.borg.c.y, st.borg.c.x, g.y, g.x);
 
     /* Attack the grid */
-    borg_execute(&st.cmds, Command::Alter(Dir(dir)));
+    borg_execute(&st.cmds, Command::Alter(dir));
 
     /* Success */
     b_d
