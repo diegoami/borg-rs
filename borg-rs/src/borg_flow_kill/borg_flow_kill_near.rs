@@ -15,7 +15,7 @@ pub fn borg_near_monster_type(st: &mut BorgState, dist: i32) {
     st.borg.near.summoner = false;
     st.borg.near.unique = 0;
     st.borg.near.evil_unique = false;
-    st.borg.near.summoner_idx = -1;
+    st.borg.near.summoner_idx = None;
 
     // Scan the monsters
     for i in 1..i32::from(st.kills.nxt) {
@@ -204,7 +204,7 @@ pub fn borg_near_monster_type(st: &mut BorgState, dist: i32) {
             // recheck the distance to see if close
             // and mark the index for as-corridor
             if d < 8 {
-                st.borg.near.summoner_idx = i as i16;
+                st.borg.near.summoner_idx = Some(crate::borg_types::KillIdx(i as u16));
             }
         }
     }

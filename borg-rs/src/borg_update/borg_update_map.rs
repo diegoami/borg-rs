@@ -293,7 +293,7 @@ pub(super) fn update_map_grid(st: &mut BorgState, x: i32, y: i32) {
         };
         // Monster symbol takes priority
         if g.m_idx != 0 {
-            let m = engine::cave_monster(g.m_idx as i32);
+            let m = engine::cave_monster(crate::borg_types::MonIdx(g.m_idx as i32));
             wank.t_a = m.attr;
             let ridx = m
                 .ridx

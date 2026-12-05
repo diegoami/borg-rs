@@ -258,14 +258,31 @@ pub struct BorgIdInfo {
     pub drolem: u32,
 }
 
-#[derive(Copy, Clone, Default)]
+#[derive(Copy, Clone)]
 pub struct BorgNear {
     pub morgoth: bool,
     pub breeder: bool,
     pub unique: i16,
     pub evil_unique: bool,
     pub summoner: bool,
-    pub summoner_idx: i16,
+    /// The summoner close enough for an anti-summon corridor, `None`
+    /// where the donor stored -1.
+    pub summoner_idx: Option<crate::borg_types::KillIdx>,
+}
+
+impl Default for BorgNear {
+    /// The donor's zeroed record: its summoner index named kill 0 until the
+    /// first scan reset it to -1.
+    fn default() -> Self {
+        Self {
+            morgoth: false,
+            breeder: false,
+            unique: 0,
+            evil_unique: false,
+            summoner: false,
+            summoner_idx: Some(crate::borg_types::KillIdx(0)),
+        }
+    }
 }
 
 impl Borg {

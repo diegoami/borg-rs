@@ -522,7 +522,7 @@ pub fn audit(st: &BorgState, journey: Journey, model: &Model) {
         let units_json = units.iter().map(|(id, n)| format!("[{id},{n}]")).collect::<Vec<_>>().join(",");
         let _ = writeln!(file, "{{\"kind\":{},\"name\":{:?},\"tval\":{},\"sval\":{},\"supplies\":[{}],\"gain\":{},\"gear\":{}}}",
             kind, String::from_utf8_lossy(crate::knowledge::kind_name(crate::borg_types::KindIdx(kind as u16))), k.tval, k.sval, units_json,
-            model.gain(&units), i32::from(crate::borg_inventory::borg_wield_slot(&item) >= 0));
+            model.gain(&units), i32::from(crate::borg_inventory::borg_wield_slot(&item).is_some()));
     }
 }
 
