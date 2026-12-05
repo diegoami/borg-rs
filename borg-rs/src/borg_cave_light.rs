@@ -274,3 +274,106 @@ fn collect_light(st: &mut BorgState, cy: i32, cx: i32, light: i32) {
         }
     }
 }
+
+/// The Borg's light map against the engine's personal light, on recorded
+/// game facts without the engine (Track O, O9): the test room
+/// (`test_state`), the Borg at its centre (50, 30), floor x 45..=55 and y
+/// 27..=33.
+#[cfg(test)]
+mod engine_free_tests {
+    use super::*;
+    use crate::borg_headers::borg_trait_h::BI_CLASS;
+    use crate::test_state::warrior_in_a_room;
+
+    /// The engine's distance (`distance()`): the longer axis plus half the
+    /// shorter.
+    fn engine_distance(dx: i32, dy: i32) -> i32 {
+        let (dx, dy) = (dx.abs(), dy.abs());
+        if dy > dx { dy + dx / 2 } else { dx + dy / 2 }
+    }
+
+    fn lit(st: &BorgState, x: i32, y: i32) -> bool {
+        st.cave.grid(x, y).info & BORG_LIGHT != 0
+    }
+
+    /// The Borg's light of strength `light` in the open room: the floor
+    /// grids it marks lit that the engine's light would not, and the
+    /// engine's it misses. The engine lights a floor grid in view within
+    /// the distance `light - 1` (`calc_lighting`); every floor grid of the
+    /// open room is in view.
+    fn compare(light: i32) -> (usize, usize) {
+        let mut st = warrior_in_a_room();
+        st.borg.trait_[BI_LIGHT as usize] = light;
+        borg_update_light(&mut st);
+        let (mut extra, mut missed) = (0, 0);
+        for y in 27..=33 {
+            for x in 45..=55 {
+                let engine = engine_distance(x - 50, y - 30) <= light - 1;
+                match (lit(&st, x, y), engine) {
+                    (true, false) => extra += 1,
+                    (false, true) => missed += 1,
+                    _ => {}
+                }
+            }
+        }
+        (extra, missed)
+    }
+
+    /// Patched carry 0150 (patched-borg-c; neo-angband-tracker#644, #660,
+    /// official 6872): the Borg's light map is the engine's, so an awake
+    /// monster that steps from the light into a grid the Borg wrongly
+    /// counted as lit is not forgotten. The observation is the count of
+    /// known floor grids that differ from the engine's personal light:
+    /// (lit by the Borg only, lit by the engine only).
+    #[test]
+    fn the_light_map_matches_the_engines() {
+        // torch (strength 2), lantern (3), bright light (7)
+        let seen: Vec<(usize, usize)> = [2, 3, 7].iter().map(|&l| compare(l)).collect();
+        if cfg!(feature = "vanilla-angband") {
+            // The stock map reads the strength as the radius and keeps the
+            // old lantern shape
+            assert!(seen.iter().all(|&(extra, missed)| extra + missed > 0), "{seen:?}");
+        } else {
+            assert_eq!(seen, vec![(0, 0), (0, 0), (0, 0)]);
+        }
+    }
+
+    /// A wall in the light's way keeps the grid behind it dark: with a
+    /// pillar next to the Borg at (51, 30) and a lantern (strength 3), the
+    /// grid behind it, (52, 30), is not lit. The old map lit it, whatever
+    /// stood between.
+    #[test]
+    fn a_wall_keeps_the_grid_behind_it_dark() {
+        let mut st = warrior_in_a_room();
+        st.cave.grid_mut(51, 30).feat = crate::headers::list_terrain_h::FEAT_GRANITE as u8;
+        crate::borg_cave_view::borg_update_view(&mut st);
+        st.borg.trait_[BI_LIGHT as usize] = 3;
+        borg_update_light(&mut st);
+        assert_eq!(lit(&st, 52, 30), cfg!(feature = "vanilla-angband"));
+        // controls: the grid on the other side, and one off the pillar's
+        // line, are lit either way
+        assert!(lit(&st, 48, 30));
+        assert!(lit(&st, 50, 32));
+    }
+
+    /// The Necromancer's unlight: strength 1 lights its own ring, a light
+    /// of 1 for any other class only the grid it stands on; strength 0 lights
+    /// nothing beyond its own grid. (The stock Borg does the same: carry
+    /// 0150 keeps this convention.)
+    #[test]
+    fn a_necromancers_unlight_keeps_its_radius() {
+        let ring = |class: i32, light: i32| {
+            let mut st = warrior_in_a_room();
+            st.borg.trait_[BI_CLASS as usize] = class;
+            st.borg.trait_[BI_LIGHT as usize] = light;
+            borg_update_light(&mut st);
+            st.light.light_n
+        };
+        assert_eq!(ring(4, 1), 9);
+        assert_eq!(ring(4, 0), 1);
+        // Control, unchanged: a Warrior's light of 1 is the one grid
+        if !cfg!(feature = "vanilla-angband") {
+            assert_eq!(ring(0, 1), 1);
+        }
+    }
+}
