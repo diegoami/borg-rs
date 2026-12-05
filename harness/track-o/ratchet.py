@@ -282,6 +282,22 @@ MUT_STATE = re.compile(r"&\s*(?:'\w+\s+)?mut\s+(?:[\w]+::)*BorgState\b")
 REF_STATE = re.compile(r"&\s*(?:'\w+\s+)?(?:[\w]+::)*BorgState\b")
 
 
+GRID_INT = r"(?:i8|i16|i32|i64|i128|isize|u8|u16|u32|u64|u128|usize)"
+GRID_PAIR = re.compile(r"(?<![\w.])(\w*?)y(\w*)\s*:\s*%s\s*,\s*(\w*?)x(\w*)\s*:\s*%s\b" % (GRID_INT, GRID_INT))
+
+
+def grid_pairs(path, code):
+    """#433: a grid position passed as two integer parameters, `y: i32,
+    x: i32` (or `y1`/`x1`, `q_y`/`q_x`, ...: the same name with `y` and
+    `x`), one position per pair. An offset (`dy`, `dx`) is not a position."""
+    for f in functions(code):
+        base = f.start - len(f.signature)
+        for m in GRID_PAIR.finditer(f.signature):
+            if (m.group(1), m.group(2)) != (m.group(3), m.group(4)) or m.group(1).startswith("d"):
+                continue
+            yield base + m.start()
+
+
 def fn_signatures(pattern, unless=None):
     def find(path, code):
         for f in functions(code):
@@ -338,6 +354,9 @@ MEASURES = {
     # 1,501st line). A long module is split into parts (`<stem>/<part>.rs`);
     # one that stays long is a named exception with its reason.
     "long_modules": (long_module, ()),
+    # #433: grid positions passed as `y: i32, x: i32` parameter pairs, which
+    # a `loc` would carry (engine.rs names the engine's own coordinates).
+    "grid_pairs": (grid_pairs, ("engine.rs",)),
 }
 INFORMATION = {
 }
