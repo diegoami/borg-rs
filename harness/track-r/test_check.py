@@ -2,13 +2,67 @@
 import contextlib
 import io
 import json
+import os
 from pathlib import Path
+import sys
 from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 import unittest
+from unittest.mock import call, patch
 
+import check
 from check import (ARMS, DUNGEON_PHASE_ACTIONS, EFFECTS_LOG, ENTRIES, SAVED_EFFECTS, STREAMS, Build, comparison,
                    check_panel_detection, coverage_entries, cure_receipt, missing_escape_stages, saved_outcome, zoo_paths)
+from vault import reject_retired_policy_mode
+
+
+class ReplaySetupTests(unittest.TestCase):
+    def test_shadow_reference_is_required_without_environment_default(self):
+        stderr = io.StringIO()
+        argv = ["check.py", "donor", "candidate", "out"]
+        with patch.dict(os.environ, {}, clear=True), patch.object(sys, "argv", argv), contextlib.redirect_stderr(stderr):
+            with self.assertRaises(SystemExit) as err:
+                check.main()
+        self.assertEqual(err.exception.code, 2)
+        self.assertIn("--shadow-reference", stderr.getvalue())
+
+    def test_replay_maps_and_checks_the_three_pinned_builds(self):
+        donor, candidate, shadow = object(), object(), object()
+        with TemporaryDirectory() as temp:
+            root = Path(temp).resolve()
+            paths = [root / name for name in ("donor", "candidate", "out", "shadow")]
+            argv = ["check.py", *map(str, paths[:3]), "--candidate-commit", "candidate-sha",
+                    "--shadow-reference", str(paths[3])]
+            with patch.object(sys, "argv", argv), patch.object(Build, "load", side_effect=[donor, candidate, shadow]) as load, \
+                    patch.object(check, "ensure_comparable") as compatible, \
+                    patch.object(check, "smoke", return_value=({}, {}, 0)) as smoke, \
+                    patch.object(check, "comparison", return_value=True):
+                self.assertEqual(check.main(), 0)
+        self.assertEqual(load.call_args_list, [
+            call(paths[0], check.DONOR), call(paths[1], "candidate-sha"), call(paths[3], check.SHADOW_REFERENCE),
+        ])
+        self.assertEqual(compatible.call_args_list, [
+            call(donor, candidate), call(donor, shadow), call(shadow, candidate),
+        ])
+        smoke.assert_called_once_with({"native": donor, "check": shadow, "switch": shadow, "full": candidate}, paths[2], 3)
+
+    def test_retired_mode_requires_the_expected_rejection_and_executable(self):
+        with TemporaryDirectory() as temp:
+            directory = Path(temp)
+            build = SimpleNamespace(source=directory, build_id={"binary_sha256": "candidate"})
+            process = {
+                "exit_code": 2, "executable_sha256_before": "candidate", "executable_sha256_after": "candidate",
+            }
+            (directory / "process.json").write_text(json.dumps(process))
+            (directory / "stderr.log").write_text("borg: BORG_SHADOW expects full\n")
+            with patch("vault.subprocess.run", return_value=SimpleNamespace(returncode=1)) as run, contextlib.redirect_stdout(io.StringIO()):
+                reject_retired_policy_mode(build, directory)
+                self.assertEqual(run.call_args.kwargs["env"]["BORG_SHADOW"], "off")
+                for field, value in (("exit_code", 0), ("executable_sha256_after", "other")):
+                    with self.subTest(field=field):
+                        (directory / "process.json").write_text(json.dumps({**process, field: value}))
+                        with self.assertRaises(ValueError):
+                            reject_retired_policy_mode(build, directory)
 
 
 class GateTests(unittest.TestCase):

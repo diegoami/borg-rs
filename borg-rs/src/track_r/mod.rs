@@ -2176,11 +2176,11 @@ pub(crate) fn critical_escape_plan() -> escape::CriticalEscapePlan {
     decide(Entry::CriticalEscape, escape::CriticalEscapePlan::new)
 }
 
-pub(crate) fn standard_escape_plan<const N: usize>(
+pub(crate) fn standard_escape_attempts(
+    stage: escape::StandardEscapeStage,
     allow_fail: i32,
-    policy: fn(i32) -> escape::StandardEscapePlan<N>,
-) -> escape::StandardEscapePlan<N> {
-    decide(Entry::StandardEscape, || policy(allow_fail))
+) -> impl Iterator<Item = escape::DirectEscape> {
+    decide(Entry::StandardEscape, || stage.attempts(allow_fail))
 }
 
 pub(crate) fn emergency_plan() -> escape::EmergencyPlan {
