@@ -12,7 +12,8 @@ Exceptions are named in `baseline.json` under "exceptions": a list of
 {"file", "fn", "reason"} per measure. `fn` is the name of the enclosing
 function (the innermost `fn` item that contains the position), a shell
 pattern of such names (`dungeon_*`), or "*" for the whole file. Positions inside an exception do not count. Every exception has
-a reason, and the list is printed so that a reviewer sees it grow.
+a reason, and the list is printed so that a reviewer sees it grow; an exception
+that excepts nothing fails the check (#437).
 """
 import argparse
 from fnmatch import fnmatchcase
@@ -403,7 +404,9 @@ def shown(path):
     return path.name if module_file(path) == path.name else f"{path.parent.name}/{path.name}"
 
 
-def measure(root, exceptions=None, names=None):
+def measure(root, exceptions=None, names=None, used=None):
+    """Count each measure under `root`. With `used`, a set, add to it each
+    exception rule (`(measure, file, fn)`) that excepts a position."""
     exceptions = exceptions or {}
     table = {**MEASURES, **INFORMATION}
     names = names or list(table)
@@ -431,6 +434,8 @@ def measure(root, exceptions=None, names=None):
                     fn = enclosing(funcs, pos)
                     matched = [rule for rule in rules if rule["file"] == rel and rule_matches(rule["fn"], fn)]
                     if matched:
+                        if used is not None:
+                            used.update((name, rule["file"], rule["fn"]) for rule in matched)
                         for rule in matched:
                             if not any(c in rule["fn"] for c in "*?[") and not rule["fn"].startswith("<"):
                                 seen.setdefault((name, rel, rule["fn"]), set()).add(fn.full)
@@ -447,6 +452,15 @@ def measure(root, exceptions=None, names=None):
             raise ValueError(f"exception {name}: {rel}::{fn} names {len(quals)} functions "
                              f"({', '.join(sorted(quals))}); qualify it with its impl type and trait")
     return counts, detail, excepted
+
+
+def unused_exceptions(exceptions, used):
+    """The exception rules that excepted nothing (#437): a dead rule is a
+    silent allowance, which a later change could fill without the count
+    rising."""
+    return [f"exception {name}: {rule['file']}::{rule['fn']} matches nothing; remove it"
+            for name, rules in sorted(exceptions.items())
+            for rule in rules if (name, rule["file"], rule["fn"]) not in used]
 
 
 def rule_matches(pattern, fn):
@@ -526,7 +540,8 @@ def main(argv=None):
     parser.add_argument("--json", action="store_true")
     args = parser.parse_args(argv)
     baseline = load_baseline(args.baseline)
-    counts, detail, excepted = measure(args.root, baseline.get("exceptions", {}))
+    used = set()
+    counts, detail, excepted = measure(args.root, baseline.get("exceptions", {}), used=used)
     if args.json:
         print(json.dumps({"counts": counts,
                           "files": {k: len(v) for k, v in detail.items()}}, indent=2, sort_keys=True))
@@ -542,6 +557,7 @@ def main(argv=None):
         for rule in rules:
             print(f"exception {name}: {rule['file']}::{rule['fn']} - {rule['reason']}")
     problems, lowered = compare(counts, baseline)
+    problems += unused_exceptions(baseline.get("exceptions", {}), used)
     if args.against:
         older = load_baseline(args.against, older=True)
         for name in MEASURES:
