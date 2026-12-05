@@ -320,12 +320,6 @@ fn wear_trial(st: &mut BorgState, last: &mut Option<Kit>, hole: i32, slot: crate
     /* Evaluate local danger */
     let d = danger_here_as(st, &kit.me());
 
-    /* The donor's restore: the old item, the new item, the hole */
-    let moved = st.items.safe_items[slot.ix()];
-    crate::borg_trait::restore_from_safe(&mut st.items, slot);
-    crate::borg_trait::restore_from_safe(&mut st.items, crate::borg_types::Slot(i));
-    crate::borg_trait::leave_in_hole(&mut st.items, hole, moved);
-
     *last = Some(kit);
     (p, d)
 }
@@ -578,8 +572,6 @@ struct BestTrial {
     /// The loadout of the last evaluation (what the donor's live records
     /// held)
     last: Option<Kit>,
-    /// The slots the donor restored from the safety inventory
-    restored: Vec<i32>,
 }
 
 /// Scan the item list and recharge items before leaving the level
