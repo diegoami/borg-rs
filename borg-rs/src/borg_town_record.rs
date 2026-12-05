@@ -68,7 +68,7 @@ pub mod flag {
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct WareFact {
     pub shop: u8,
-    pub slot: u8,
+    pub slot: crate::borg_types::StockSlot,
     /// The object kind (`k_idx`); v2's tuple carries the tval.
     pub kind: u32,
     /// The stack class (phase 2).
@@ -90,8 +90,8 @@ pub struct WareFact {
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct TryOn {
     pub shop: u8,
-    pub slot: u8,
-    pub eq_slot: u8,
+    pub slot: crate::borg_types::StockSlot,
+    pub eq_slot: crate::borg_types::EquipSlot,
     /// The power gained by wearing it, in `borg_power` points; [`step`]
     /// prices it through the power need's curve.
     pub value: i64,
@@ -134,7 +134,7 @@ pub struct PlanRecord {
     /// `[pack_capacity, home_capacity]`.
     pub caps: [i64; 2],
     /// `(shop, slot, needs)` of each urgent purchase, `needs` a bitmask.
-    pub urgent: Vec<(u8, u8, u8)>,
+    pub urgent: Vec<(u8, crate::borg_types::StockSlot, u8)>,
     /// The urgent needs the visit could not meet, a bitmask.
     pub unmet: u8,
     pub wares: Vec<WareFact>,
@@ -519,7 +519,7 @@ impl PlanRecord {
             urgent: rows("urgent")?
                 .into_iter()
                 .map(|r| match r[..] {
-                    [s, sl, n] => Ok((s as u8, sl as u8, n as u8)),
+                    [s, sl, n] => Ok((s as u8, crate::borg_types::StockSlot(sl as u8), n as u8)),
                     _ => Err("an urgent purchase has 3 fields".to_string()),
                 })
                 .collect::<Result<_, _>>()?,
@@ -529,7 +529,7 @@ impl PlanRecord {
                 .map(|r| match r[..] {
                     [shop, slot, kind, class, slots_cost, weight, need, reduction, serves] => Ok(WareFact {
                         shop: shop as u8,
-                        slot: slot as u8,
+                        slot: crate::borg_types::StockSlot(slot as u8),
                         kind: kind as u32,
                         class: class as u16,
                         slots_cost: slots_cost as i32,
@@ -545,7 +545,7 @@ impl PlanRecord {
                 .into_iter()
                 .map(|r| match r[..] {
                     [shop, slot, eq_slot, value] => {
-                        Ok(TryOn { shop: shop as u8, slot: slot as u8, eq_slot: eq_slot as u8, value })
+                        Ok(TryOn { shop: shop as u8, slot: crate::borg_types::StockSlot(slot as u8), eq_slot: crate::borg_types::EquipSlot(eq_slot as u8), value })
                     }
                     _ => Err("a try-on has 4 fields".to_string()),
                 })
@@ -559,7 +559,7 @@ impl PlanRecord {
                     [place, slot, kind, qty, weight, need, reduction, power, proceeds, sell_shop, flags] => Ok(KitItem {
                         joins_pack: schema >= 9 && flags & 8 != 0,
                         place: if place == 1 { Place::Home } else { Place::Pack },
-                        slot: slot as u8,
+                        slot: crate::borg_types::StockSlot(slot as u8),
                         kind: kind as u32,
                         qty: qty as i32,
                         weight: weight as i32,
@@ -875,7 +875,7 @@ mod tests {
             .map(|c| TryOn {
                 shop: c.shop,
                 slot: c.slot,
-                eq_slot: 6,
+                eq_slot: crate::borg_types::EquipSlot(6),
                 value: if c.kind == ARMOUR { 60_000 } else { 80_000 },
             })
             .collect()
@@ -1014,11 +1014,11 @@ mod tests {
         let stock = stock();
         let (line, _) = produce(&stock, 300, &traits(), &[], &[]);
         let (_, mut out) = replay(&line).unwrap();
-        let pack = KitItem { joins_pack: false, place: Place::Pack, slot: 0, kind: 1, qty: 1,
+        let pack = KitItem { joins_pack: false, place: Place::Pack, slot: crate::borg_types::StockSlot(0), kind: 1, qty: 1,
             weight: 1, need: -1, reduction: 0, power: 0, proceeds: 0,
             sell_shop: 4, unknown: false, unknown_flavour: false,
             just_bought: false, serves: 0 };
-        let home = KitItem { joins_pack: false, place: Place::Home, slot: 5, ..pack };
+        let home = KitItem { joins_pack: false, place: Place::Home, slot: crate::borg_types::StockSlot(5), ..pack };
         let kit = [pack, home];
         out.dispositions = vec![Disposition::Store, Disposition::Sell];
         assert_eq!(first_executable_action(&stock.candidates, &[], &out, &[], &kit, 0, 1).0, action::SELL_HOME);
@@ -1058,7 +1058,7 @@ mod tests {
         let run = |gold: i64, unmet: &[Need]| {
             let (line, _) = produce(&s, gold, &traits(), &[], unmet);
             let (rec, out) = replay(&line).unwrap();
-            let idx: BTreeMap<(u8, u8), usize> = s.candidates.iter().enumerate().map(|(i, c)| ((c.shop, c.slot), i)).collect();
+            let idx: BTreeMap<(u8, crate::borg_types::StockSlot), usize> = s.candidates.iter().enumerate().map(|(i, c)| ((c.shop, c.slot), i)).collect();
             let urgent: Vec<UrgentPurchase> = rec
                 .urgent
                 .iter()
@@ -1209,7 +1209,7 @@ mod tests {
         let junk = KitItem { joins_pack: false,
             serves: 0,
             place: Place::Pack,
-            slot: 4,
+            slot: crate::borg_types::StockSlot(4),
             kind: 99,
             qty: 1,
             weight: 50,
@@ -1222,7 +1222,7 @@ mod tests {
             unknown_flavour: false,
             just_bought: false,
         };
-        let rations = KitItem { joins_pack: false, place: Place::Home, slot: 0, kind: RATION, qty: 5, weight: 10, need: 1, reduction: 1, proceeds: 0, ..junk };
+        let rations = KitItem { joins_pack: false, place: Place::Home, slot: crate::borg_types::StockSlot(0), kind: RATION, qty: 5, weight: 10, need: 1, reduction: 1, proceeds: 0, ..junk };
         let (line, rec) = produce_kit(&s, 300, &traits(), &[], &[], &[junk, rations]);
         assert_eq!(rec.dispose, [2, 4], "the junk sold, the rations taken");
         assert!(replays(&line).unwrap(), "the dispositions replay");
@@ -1303,7 +1303,7 @@ mod tests {
     fn full_pack_frees_room_before_urgent_buy_and_does_not_queue_an_impossible_buy() {
         let stock=stock();let (line,_)=produce(&stock,300,&traits(),&[],&[]);
         let (_,mut out)=replay(&line).unwrap();
-        let pack=KitItem {joins_pack:false,place:Place::Pack,slot:0,kind:1,qty:1,weight:1,need:-1,reduction:0,power:0,
+        let pack=KitItem {joins_pack:false,place:Place::Pack,slot:crate::borg_types::StockSlot(0),kind:1,qty:1,weight:1,need:-1,reduction:0,power:0,
             proceeds:0,sell_shop:4,unknown:false,unknown_flavour:false,just_bought:false,serves:0};
         let kit=[pack];out.dispositions=vec![Disposition::Sell];
         let urgent=[UrgentPurchase {candidate:0,needs:vec![Need::Food]}];
