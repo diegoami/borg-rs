@@ -506,7 +506,7 @@ part's mutable borrow.
 ## borg_store_buy.rs
 
 - owns: `st.buy`
-- writes: `st.borg.antibounce_count`, `st.borg.goal`, `st.borg.in_shop`, `st.buy`, `st.buy.money_scum_ware`, `st.buy.money_scum_who`, `st.core.cfg`, `st.store.shops`, `st.trait_swap`, `st.trait_swap.armour_swap_value`, `st.trait_swap.weapon_swap_value` (26 functions take the state mutably)
+- writes: `st.borg.antibounce_count`, `st.borg.goal`, `st.borg.in_shop`, `st.buy`, `st.buy.money_scum_ware`, `st.buy.money_scum_who`, `st.core.cfg`, `st.store.shops`, `st.trait_swap`, `st.trait_swap.armour_swap_value`, `st.trait_swap.weapon_swap_value` (25 functions take the state mutably)
 - reads: `st.borg`, `st.cmds`, `st.core`, `st.game`, `st.item_val`, `st.items`, `st.log`, `st.store`, `st.store_sell`, `st.think`
 - records: `st.cmds`, `st.log`
 - views: `Me`, `Means`
