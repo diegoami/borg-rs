@@ -148,7 +148,7 @@ pub struct BorgState {
     /// `borg_failure`, `borg_do_update_view/lite`, the monster/object
     /// tracking list (`borg_wanks`) and the old panel and location
     pub update: UpdateState,
-    /// borg-trait.c: `borg_simulate`, `borg_attacking`, the defence flags
+    /// borg-trait.c: `borg_attacking`, the defence flags
     /// (`borg_on_glyph`, `borg_create_door`, the `borg_*_spell` flags) and
     /// `borg_game_ratio`
     pub traits: TraitState,

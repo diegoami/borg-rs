@@ -15,11 +15,12 @@
 //!    are included in all such copies.  Other copyrights may also apply.
 //!
 //! `borg_attack` collects the monsters in reach, simulates every attack
-//! type (`borg_calculate_attack_effectiveness` with `borg_simulate` set),
+//! type (`borg_calculate_attack_effectiveness`, scoring only),
 //! and performs the best one. Most attacks go through `borg_launch_bolt`,
 //! which scores bolts, beams, balls and "dispels" at every target (and the
 //! grids next to it), or `borg_launch_arc` for arcs and cones.
 
+use crate::borg_danger::Means;
 use crate::borg_types::{Dir, EffectChoice, Slot};
 use crate::borg::BorgTime;
 use crate::borg_cave::{BorgGrid, DUNGEON_HGT, DUNGEON_WID};
@@ -147,7 +148,7 @@ pub(crate) enum FightEvent {
 fn set_temp_list(st: &mut BorgState, list: &[(i32, i32)]) {
     st.flow.temp_n = 0;
     for &(y, x) in list {
-        st.flow.temp_push(y, x);
+        st.flow.temp_push(loc { y: y, x: x });
     }
 }
 
@@ -254,8 +255,9 @@ fn borg_timer(borg: &crate::borg::Borg, t: BorgTime) -> BorgTime {
 }
 
 /// A copy of `borg_grids[y][x]`.
-fn grid(cave: &crate::borg_cave::CaveState, x: i32, y: i32) -> BorgGrid {
-    *cave.grid(x, y)
+fn grid(cave: &crate::borg_cave::CaveState, at: loc) -> BorgGrid {
+    let (x, y) = (at.x, at.y);
+    *cave.grid(loc { x: x, y: y })
 }
 
 /// `z_info->max_range`
@@ -264,23 +266,23 @@ fn max_range() -> i32 {
 }
 
 /// `kill->r_idx >= z_info->r_max - 1` ("player ghosts").
-fn is_ghost(r_idx: u16) -> bool {
-    i32::from(r_idx) >= i32::from(crate::knowledge::z_info().r_max) - 1
+fn is_ghost(r_idx: crate::borg_types::RaceIdx) -> bool {
+    i32::from(r_idx.0) >= i32::from(crate::knowledge::z_info().r_max) - 1
 }
 
 /// `rf_has(r_info[r_idx].flags, flag)`
-fn rf(r_idx: u16, flag: u32) -> bool {
-    crate::knowledge::race_flag_has(usize::from(r_idx), flag)
+fn rf(r_idx: crate::borg_types::RaceIdx, flag: u32) -> bool {
+    crate::knowledge::race_flag_has(r_idx, flag)
 }
 
 /// `rsf_has(r_info[r_idx].spell_flags, flag)`
-fn rsf(r_idx: u16, flag: u32) -> bool {
-    crate::knowledge::flag_has(&crate::knowledge::race(usize::from(r_idx)).spell_flags, flag as i32)
+fn rsf(r_idx: crate::borg_types::RaceIdx, flag: u32) -> bool {
+    crate::knowledge::flag_has(&crate::knowledge::race(r_idx).spell_flags, flag as i32)
 }
 
 /// `r_ptr->friends || r_ptr->friends_base`
-fn has_friends(r_idx: u16) -> bool {
-    let r = crate::knowledge::race(usize::from(r_idx));
+fn has_friends(r_idx: crate::borg_types::RaceIdx) -> bool {
+    let r = crate::knowledge::race(r_idx);
     r.has_friends
 }
 
@@ -299,33 +301,35 @@ fn cant_aim(borg: &crate::borg::Borg) -> bool {
     tr(&borg, BI_ISBLIND) != 0 || tr(&borg, BI_ISCONFUSED) != 0 || tr(&borg, BI_ISIMAGE) != 0
 }
 
-/// "Paranoia": `borg_simulate && randint0(100) < pct` (the RNG is drawn
-/// only while simulating).
+/// "Paranoia": the donor's `borg_simulate && randint0(100) < pct`; the
+/// scratch's `roll_paranoia` stands for the flag (the RNG is drawn only
+/// while scoring).
 fn paranoia(sc: &FightScratch, pct: i32, rng: &mut dyn crate::rng::Draw) -> bool {
     sc.roll_paranoia && rng.randint0(100) < pct
 }
 
 /// "Not if low on food": no food, weak and able to cure it by magic.
-fn low_on_food(st: &BorgState) -> bool {
-    tr(&st.borg, BI_FOOD) == 0
-        && (tr(&st.borg, BI_ISWEAK) != 0
-            && (borg_spell_legal(st, REMOVE_HUNGER) || borg_spell_legal(st, HERBAL_CURING)))
+fn low_on_food(m: &Means) -> bool {
+    tr(m.borg, BI_FOOD) == 0
+        && (tr(m.borg, BI_ISWEAK) != 0
+            && (borg_spell_legal(m, REMOVE_HUNGER) || borg_spell_legal(m, HERBAL_CURING)))
 }
 
 /// `borg_danger_one_kill(borg.c.y, borg.c.x, c, i, true, full)`
 fn danger_one_here(st: &BorgState, c: i32, i: i32, full_damage: bool) -> i32 {
     let (y, x) = (st.borg.c.y, st.borg.c.x);
-    borg_danger_one_kill(st, y, x, c, i, true, full_damage)
+    borg_danger_one_kill(st, loc { y: y, x: x }, c, i, true, full_damage)
 }
 
 /// `borg_danger(borg.c.y, borg.c.x, c, average, false)`
 fn danger_here(st: &BorgState, c: i32, average: bool) -> i32 {
     let (y, x) = (st.borg.c.y, st.borg.c.x);
-    borg_danger(st, y, x, c, average, false)
+    borg_danger(st, loc { y: y, x: x }, c, average, false)
 }
 
 /// `distance(borg.c, loc(x, y))`
-fn dist_to(borg: &crate::borg::Borg, x: i32, y: i32) -> i32 {
+fn dist_to(borg: &crate::borg::Borg, at: loc) -> i32 {
+    let (x, y) = (at.x, at.y);
     crate::knowledge::distance(borg.c, loc { x, y })
 }
 
@@ -348,7 +352,7 @@ fn tp_other_add(kills: &crate::borg_flow_kill::KillState, sc: &mut FightScratch,
 
 /// The summoner test (`rsf_has(.., RSF_S_*) || ...`); `hi_dragon` adds
 /// `RSF_S_HI_DRAGON`, which the melee version leaves out.
-fn is_summoner(r_idx: u16, hi_dragon: bool) -> bool {
+fn is_summoner(r_idx: crate::borg_types::RaceIdx, hi_dragon: bool) -> bool {
     rsf(r_idx, RSF_S_KIN)
         || rsf(r_idx, RSF_S_HI_DEMON)
         || rsf(r_idx, RSF_S_MONSTER)
@@ -1144,7 +1148,7 @@ pub fn borg_attack(st: &mut BorgState, boosted_bravery: bool, rng: &mut dyn crat
         let r = kill.r_idx;
 
         /* Skip dead monsters */
-        if r == 0 {
+        if r == crate::borg_types::RaceIdx(0) {
             continue;
         }
 
@@ -1165,7 +1169,7 @@ pub fn borg_attack(st: &mut BorgState, boosted_bravery: bool, rng: &mut dyn crat
 
         /* Low level mages need to conserve the mana in town. These guys
          * don't fight back */
-        let name = crate::knowledge::race_name(usize::from(r));
+        let name = crate::knowledge::race_name(r);
         if tr(&st.borg, BI_CLASS) == CLASS_MAGE
             && tr(&st.borg, BI_MAXCLEVEL) < 10
             && tr(&st.borg, BI_CDEPTH) == 0
@@ -1210,7 +1214,7 @@ pub fn borg_attack(st: &mut BorgState, boosted_bravery: bool, rng: &mut dyn crat
         }
 
         /* Get grid */
-        let ag = grid(&st.cave, kill.pos.x, kill.pos.y);
+        let ag = grid(&st.cave, kill.pos);
 
         /* Never shoot off-screen */
         if ag.info & BORG_OKAY == 0 {
@@ -1231,11 +1235,11 @@ pub fn borg_attack(st: &mut BorgState, boosted_bravery: bool, rng: &mut dyn crat
          * are lots of monsters on screen.  If he does lose one, reinject the
          * index here. */
         if ag.kill == 0 {
-            st.cave.grid_mut(kill.pos.x, kill.pos.y).kill = k as u8;
+            st.cave.grid_mut(kill.pos).kill = k as u8;
         }
 
         /* Save the location (careful) */
-        st.flow.temp_push(kill.pos.y, kill.pos.x);
+        st.flow.temp_push(kill.pos);
     }
 
     /* No destinations */
@@ -1243,9 +1247,6 @@ pub fn borg_attack(st: &mut BorgState, boosted_bravery: bool, rng: &mut dyn crat
         st.traits.attacking = false;
         return false;
     }
-
-    /* Simulate */
-    st.traits.simulate = true;
 
     /* some attacks are only possible for random artifacts */
     /* those are lumped at the end so people without random artifacts */
@@ -1281,9 +1282,6 @@ pub fn borg_attack(st: &mut BorgState, boosted_bravery: bool, rng: &mut dyn crat
 
     /* Note */
     borg_note(&st.log, &format!("# Performing attack type {} with value {}.", b_g, b_n));
-
-    /* Instantiate */
-    st.traits.simulate = false;
 
     /* Instantiate */
     let _ = attack_perform(st, attack_move(&st.act, &st.borg, &st.item_val, b_g), rng);
@@ -1336,13 +1334,13 @@ mod engine_free_tests {
         // A blow scores its damage plus the target's danger over two
         // turns: Grip's is 16, the floating eye's paralysing gaze 400.
         let mut st = warrior_in_a_room();
-        add_monster(&mut st, GRIP, 51, 30, 25, true);
-        add_monster(&mut st, FLOATING_EYE, 49, 30, 11, true);
+        add_monster(&mut st, crate::borg_types::RaceIdx(GRIP), 51, 30, 25, true);
+        add_monster(&mut st, crate::borg_types::RaceIdx(FLOATING_EYE), 49, 30, 11, true);
         assert_eq!(test_attack(&mut st), (true, vec![Command::Alter(crate::borg_types::Dir(4))]));
         // and the other way round, the eye recorded first
         let mut st = warrior_in_a_room();
-        add_monster(&mut st, FLOATING_EYE, 51, 30, 11, true);
-        add_monster(&mut st, GRIP, 49, 30, 25, true);
+        add_monster(&mut st, crate::borg_types::RaceIdx(FLOATING_EYE), 51, 30, 11, true);
+        add_monster(&mut st, crate::borg_types::RaceIdx(GRIP), 49, 30, 25, true);
         assert_eq!(test_attack(&mut st), (true, vec![Command::Alter(crate::borg_types::Dir(6))]));
     }
 
@@ -1351,7 +1349,7 @@ mod engine_free_tests {
     /// and the danger the eye adds to it.
     fn missile_score(power: i16, dam: i32, awake: bool) -> (i32, i32) {
         let mut st = warrior_in_a_room();
-        let i = add_monster(&mut st, FLOATING_EYE, 53, 30, power, awake) as i32;
+        let i = add_monster(&mut st, crate::borg_types::RaceIdx(FLOATING_EYE), 53, 30, power, awake) as i32;
         crate::borg_trait::borg_notice(&mut st, true);
         let mut sc = super::FightScratch::scoring(&st);
         let p1 = super::danger_one_here(&st, 1, i, false);
@@ -1383,7 +1381,7 @@ mod engine_free_tests {
         // 11 hp, the control, in both
         let melee = |hp: i16| {
             let mut st = warrior_in_a_room();
-            add_monster(&mut st, FLOATING_EYE, 51, 30, hp, true);
+            add_monster(&mut st, crate::borg_types::RaceIdx(FLOATING_EYE), 51, 30, hp, true);
             test_attack(&mut st)
         };
         assert_eq!(melee(0), if patched { (true, vec![Command::Alter(crate::borg_types::Dir(6))]) } else { (false, vec![]) });
@@ -1396,7 +1394,7 @@ mod engine_free_tests {
     fn a_dangerous_sleeper_is_left_when_the_damage_does_not_exceed_its_hit_points() {
         let score = |power: i16| {
             let mut st = warrior_in_a_room();
-            let i = add_monster(&mut st, crate::test_tables::CAVE_SPIDER, 51, 30, power, false) as i32;
+            let i = add_monster(&mut st, crate::borg_types::RaceIdx(crate::test_tables::CAVE_SPIDER), 51, 30, power, false) as i32;
             crate::borg_trait::borg_notice(&mut st, true);
             st.borg.avoidance = 1;
             let mut sc = super::FightScratch::scoring(&st);
@@ -1418,7 +1416,7 @@ mod engine_free_tests {
     #[test]
     fn a_monster_two_grids_away_is_not_hit() {
         let mut st = warrior_in_a_room();
-        add_monster(&mut st, FLOATING_EYE, 52, 30, 11, true);
+        add_monster(&mut st, crate::borg_types::RaceIdx(FLOATING_EYE), 52, 30, 11, true);
         assert_eq!(test_attack(&mut st), (false, vec![]));
     }
 }

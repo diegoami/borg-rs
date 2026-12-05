@@ -25,6 +25,8 @@
 //! state of its own. C bugs kept are listed in `docs/c-bugs.md`
 //! (section 40).
 
+use crate::headers::z_type_h::loc;
+use crate::borg_danger::Means;
 use std::ffi::CString;
 
 use crate::borg_cave::{BorgGrid, AUTO_MAX_X, AUTO_MAX_Y};
@@ -295,7 +297,7 @@ fn borg_cmd_avoidances(st: &mut BorgState) {
     for y in 1..=AUTO_MAX_Y - 1 {
         for x in 1..=AUTO_MAX_X - 1 {
             // Obtain danger
-            let p = borg_danger(st, y, x, 1, true, false);
+            let p = borg_danger(st, loc { y: y, x: x }, 1, true, false);
 
             if let Some(a) = avoidance_colour(p, i32::from(st.borg.avoidance)) {
                 // Display
@@ -586,7 +588,7 @@ fn borg_cmd_power(st: &mut BorgState) {
 
     // Report it
     msg(st, format!("Current Borg Power {}", ld_of_int32(p)));
-    let home = crate::borg_home_power::borg_power_home(st);
+    let home = crate::borg_home_power::borg_power_home(&Means::of(st));
     msg(st, format!("Current Home Power {}", ld_of_int32(home)));
 }
 
@@ -679,7 +681,7 @@ fn borg_cmd_swaps(st: &mut BorgState) {
 }
 
 /// `format("Exam spell book %d.  Press any key for next book.", book)`
-fn book_prompt(book: i32) -> Vec<u8> {
+fn book_prompt(book: crate::borg_types::BookIdx) -> Vec<u8> {
     format!("Exam spell book {book}.  Press any key for next book.").into_bytes()
 }
 
@@ -692,13 +694,13 @@ fn borg_cmd_spells(st: &mut BorgState) {
 
     // Dump the spells
     if crate::borg_magic::borg_can_cast(&st.game) {
-        let mut book = -1;
+        let mut book = crate::borg_types::BookIdx(-1);
 
         for i in 0..st.game.class().total_spells {
             let i = i as usize;
             if st.magic.magics[i].level < 99 {
                 if book != st.magic.magics[i].book {
-                    if book != -1 {
+                    if book != crate::borg_types::BookIdx(-1) {
                         get_com_text(st, &book_prompt(st.magic.magics[i].book));
                     }
 
@@ -711,12 +713,12 @@ fn borg_cmd_spells(st: &mut BorgState) {
                 }
 
                 let spell = st.magic.magics[i].spell_enum;
-                let legal = if crate::borg_magic::borg_spell_legal(st, spell) {
+                let legal = if crate::borg_magic::borg_spell_legal(&Means::of(st), spell) {
                     "legal"
                 } else {
                     "Not Legal "
                 };
-                let failpercent = crate::borg_magic::borg_spell_fail_rate(st, spell);
+                let failpercent = crate::borg_magic::borg_spell_fail_rate(&Means::of(st), spell);
 
                 let as_ = &st.magic.magics[i];
                 let mut text = as_.name.to_bytes().to_vec();
@@ -780,7 +782,7 @@ fn borg_cmd_has(st: &mut BorgState) {
             HasWhat::Any => {
                 if st.borg.has[i] != 0 {
                     let mut text = format!("Item-Kind:{item:03} name=").into_bytes();
-                    text.extend_from_slice(crate::knowledge::kind_name_or_empty(i));
+                    text.extend_from_slice(crate::knowledge::kind_name_or_empty(crate::borg_types::KindIdx(i as u16)));
                     text.extend_from_slice(format!(" value= {}.", st.borg.has[i]).as_bytes());
                     borg_note_bytes(&st.log, &text);
                 }
@@ -983,7 +985,7 @@ fn borg_cmd_shop(st: &mut BorgState, key: u8) {
             // instead of to the store the strategy had picked.
             st.borg.goal.visit_shop(shop);
             st.borg.goal.choose_ware(-1);
-            st.borg.goal.choose_item(-1);
+            st.borg.goal.choose_item(None);
             let name = crate::knowledge::store_feat_name(shop as usize);
             msg(
                 st,

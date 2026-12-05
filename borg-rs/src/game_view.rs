@@ -77,14 +77,14 @@ pub struct GameView {
 /// The fields of a game monster (`struct monster`) the Borg cheats.
 #[derive(Clone, Copy, Debug)]
 pub struct MonsterView {
-    pub midx: i32,
+    pub midx: crate::borg_types::MonIdx,
     pub grid: loc,
     pub hp: i16,
     pub maxhp: i16,
     pub m_timed: [i16; crate::headers::list_mon_timed_h::MON_TMD_MAX as usize],
     pub mspeed: u8,
     /// `race->ridx`, `None` for a NULL race (an unused slot).
-    pub ridx: Option<u32>,
+    pub ridx: Option<crate::borg_types::RaceIdx>,
     /// `attr`: the colour the monster is drawn in
     pub attr: u8,
     /// `mimicked_obj != NULL`: the monster mimics an object
@@ -231,7 +231,8 @@ impl Squares {
     }
 
     /// The square at `(x, y)`.
-    pub fn get(&self, x: i32, y: i32) -> Square {
+    pub fn get(&self, at: loc) -> Square {
+        let (x, y) = (at.x, at.y);
         if let Some(s) = self.cells.borrow().get(&(x, y)) {
             return *s;
         }
@@ -368,14 +369,16 @@ impl std::ops::DerefMut for LiveGame {
 
 impl GameView {
     /// The flags of the grid at `(x, y)` (panics out of bounds).
-    pub fn square(&self, x: i32, y: i32) -> SquareFlags {
-        self.squares.get(x, y).flags.expect("grid out of bounds")
+    pub fn square(&self, at: loc) -> SquareFlags {
+        let (x, y) = (at.x, at.y);
+        self.squares.get(loc { x: x, y: y }).flags.expect("grid out of bounds")
     }
 
     /// `borg_get_top_object(cave, loc(x, y))`: the top floor object that is
     /// not ignored, if any.
-    pub fn top_floor_object(&self, x: i32, y: i32) -> Option<FloorTop> {
-        self.squares.get(x, y).floor
+    pub fn top_floor_object(&self, at: loc) -> Option<FloorTop> {
+        let (x, y) = (at.x, at.y);
+        self.squares.get(loc { x: x, y: y }).floor
     }
 
     /// The geometry of the current terminal.
@@ -387,7 +390,8 @@ impl GameView {
     /// (`textui_panel_contains`, ui-output.c): is the grid on the map panel
     /// of the current terminal? The arguments are C `unsigned int`s (a
     /// negative value wraps, as in C).
-    pub fn panel_contains(&self, y: i32, x: i32) -> bool {
+    pub fn panel_contains(&self, at: loc) -> bool {
+        let (y, x) = (at.y, at.x);
         if !self.panel_hook {
             return true;
         }
@@ -402,9 +406,9 @@ impl GameView {
     }
 
     /// `k_info[kidx].aware` (panics out of range).
-    pub fn kind_aware(&self, kidx: usize) -> bool {
-        assert!(kidx < self.kind_aware.len(), "object kind {kidx} out of range");
-        self.kind_aware[kidx]
+    pub fn kind_aware(&self, kidx: crate::borg_types::KindIdx) -> bool {
+        assert!(kidx.ix() < self.kind_aware.len(), "object kind {kidx} out of range");
+        self.kind_aware[kidx.ix()]
     }
 
     /// `player_has_temporary_brand(player, idx)`: a timed effect with this
@@ -435,7 +439,7 @@ impl GameView {
 
     /// The player's race (`player->race`).
     pub fn race(&self) -> &'static crate::knowledge::PlayerRace {
-        crate::knowledge::player_race(self.race.expect("borg-rs: the player has no race"))
+        crate::knowledge::player_race(crate::borg_types::PlayerRaceIdx(self.race.expect("borg-rs: the player has no race")))
     }
 
     /// The player's class (`player->class`).
@@ -464,9 +468,9 @@ impl GameView {
 
     /// The average magnitude of each effect of a kind at `level`, as
     /// `(index, subtype, amount)` (see `knowledge::effect_values`).
-    pub fn kind_effect_values(&self, kidx: usize, level: i32) -> Vec<(u16, i32, i64)> {
+    pub fn kind_effect_values(&self, kidx: crate::borg_types::KindIdx, level: i32) -> Vec<(u16, i32, i64)> {
         let kind_dice = self.kind_dice.value();
-        let live = kind_dice.binary_search_by_key(&kidx, |(k, _)| *k).map_or(&[][..], |i| &kind_dice[i].1[..]);
+        let live = kind_dice.binary_search_by_key(&kidx, |(k, _)| crate::borg_types::KindIdx((*k) as u16)).map_or(&[][..], |i| &kind_dice[i].1[..]);
         crate::knowledge::effect_values(&crate::knowledge::kind(kidx).effect_list, live, level, |t| self.timed(t))
     }
 
@@ -479,7 +483,7 @@ impl GameView {
 
     /// `obj_kind_can_browse(&k_info[kidx])`: the player's class can
     /// browse books of this kind.
-    pub fn can_browse(&self, kidx: usize) -> bool {
+    pub fn can_browse(&self, kidx: crate::borg_types::KindIdx) -> bool {
         let k = crate::knowledge::kind(kidx);
         self.class().can_browse(k.tval, k.sval)
     }
@@ -506,13 +510,15 @@ impl GameView {
     }
 
     /// `square_in_bounds(cave, loc(x, y))` on the current level.
-    pub fn in_bounds(&self, x: i32, y: i32) -> bool {
+    pub fn in_bounds(&self, at: loc) -> bool {
+        let (x, y) = (at.x, at.y);
         let (w, h) = self.cave_size();
         square_in_bounds(w, h, loc { x, y })
     }
 
     /// `square_in_bounds_fully(cave, loc(x, y))` on the current level.
-    pub fn in_bounds_fully(&self, x: i32, y: i32) -> bool {
+    pub fn in_bounds_fully(&self, at: loc) -> bool {
+        let (x, y) = (at.x, at.y);
         let (w, h) = self.cave_size();
         square_in_bounds_fully(w, h, loc { x, y })
     }
@@ -542,15 +548,15 @@ mod tests {
             Square { flags: Some(SquareFlags { feat: x as u8, ..Default::default() }), floor: None }
         }
         let g = GameView { squares: Squares::new(Some(read)), ..Default::default() };
-        assert_eq!(g.square(3, 1).feat, 3);
-        assert_eq!(g.square(3, 1).feat, 3);
-        assert_eq!(g.square(4, 1).feat, 4);
+        assert_eq!(g.square(loc { x: 3, y: 1 }).feat, 3);
+        assert_eq!(g.square(loc { x: 3, y: 1 }).feat, 3);
+        assert_eq!(g.square(loc { x: 4, y: 1 }).feat, 4);
         assert_eq!(READS.load(Ordering::Relaxed), 2);
         // a test record holds its squares without a reader
         let lit = Square { flags: Some(SquareFlags { lit: true, ..Default::default() }), floor: Some(FloorTop { pval: 2, has_known: true }) };
         let g = GameView { squares: Squares::known([((1, 2), lit)]), ..Default::default() };
-        assert!(g.square(1, 2).lit);
-        assert_eq!(g.top_floor_object(1, 2).map(|o| o.pval), Some(2));
+        assert!(g.square(loc { x: 1, y: 2 }).lit);
+        assert_eq!(g.top_floor_object(loc { x: 1, y: 2 }).map(|o| o.pval), Some(2));
     }
 
     #[test]
@@ -576,23 +582,23 @@ mod tests {
         };
         let mut g = GameView { term: Some(term), panel_hook: true, ..Default::default() };
         // SCREEN_HGT = 24 - 1 - 1 = 22, SCREEN_WID = 80 - 13 - 1 = 66
-        assert!(g.panel_contains(11, 33));
-        assert!(g.panel_contains(32, 98));
-        assert!(!g.panel_contains(33, 98));
-        assert!(!g.panel_contains(32, 99));
+        assert!(g.panel_contains(loc { y: 11, x: 33 }));
+        assert!(g.panel_contains(loc { y: 32, x: 98 }));
+        assert!(!g.panel_contains(loc { y: 33, x: 98 }));
+        assert!(!g.panel_contains(loc { y: 32, x: 99 }));
         // below the offset: unsigned arithmetic wraps
-        assert!(!g.panel_contains(10, 40));
+        assert!(!g.panel_contains(loc { y: 10, x: 40 }));
         // another terminal: its size in tiles
         g.term = Some(TermGeometry { is_main: false, tile_width: 2, ..term });
-        assert!(g.panel_contains(11 + 23, 33 + 39));
-        assert!(!g.panel_contains(11 + 24, 33));
-        assert!(!g.panel_contains(11, 33 + 40));
+        assert!(g.panel_contains(loc { y: 11 + 23, x: 33 + 39 }));
+        assert!(!g.panel_contains(loc { y: 11 + 24, x: 33 }));
+        assert!(!g.panel_contains(loc { y: 11, x: 33 + 40 }));
         // no hook, or no Term: always on the panel
         g.panel_hook = false;
-        assert!(g.panel_contains(0, 0));
+        assert!(g.panel_contains(loc { y: 0, x: 0 }));
         g.panel_hook = true;
         g.term = None;
-        assert!(g.panel_contains(0, 0));
+        assert!(g.panel_contains(loc { y: 0, x: 0 }));
     }
 
     #[test]

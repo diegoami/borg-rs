@@ -2,6 +2,7 @@
 //!
 //! Moved from `borg_danger.rs` (Track O2, O14), no body changed.
 
+use crate::headers::z_type_h::loc;
 use super::*;
 
 /// Is the grid a wall/seam grid for the move simulation of
@@ -44,15 +45,15 @@ pub(super) fn sleepable(me: &Me, kill: &BorgKill) -> bool {
 pub fn borg_danger_one_kill_as(
     st: &BorgState,
     me: &Me,
-    y: i32,
-    x: i32,
+    at: loc,
     c: i32,
     i: i32,
     average: bool,
     full_damage: bool,
 ) -> i32 {
+    let (y, x) = (at.y, at.x);
     let kill = st.kills.kills[i as usize];
-    danger_one_kill(st, me, &kill, y, x, c, i, average, full_damage)
+    danger_one_kill(st, me, &kill, loc { y: y, x: x }, c, i, average, full_damage)
 }
 
 /// `borg_danger_one_kill()` on a copy of `borg_kills[i]`.
@@ -61,13 +62,13 @@ pub(super) fn danger_one_kill(
     st: &BorgState,
     me: &Me,
     kill: &BorgKill,
-    y: i32,
-    x: i32,
+    at: loc,
     c: i32,
     i: i32,
     average: bool,
     full_damage: bool,
 ) -> i32 {
+    let (y, x) = (at.y, at.x);
     let x9 = kill.pos.x;
     let y9 = kill.pos.y;
 
@@ -79,16 +80,16 @@ pub(super) fn danger_one_kill(
     let mut monster_speed: i32 = i32::from(kill.speed);
 
     // Paranoia
-    if kill.r_idx == 0 {
+    if kill.r_idx == crate::borg_types::RaceIdx(0) {
         return 0;
     }
 
     // "player ghosts"
-    if i32::from(kill.r_idx) >= i32::from(crate::knowledge::z_info().r_max) - 1 {
+    if i32::from(kill.r_idx.0) >= i32::from(crate::knowledge::z_info().r_max) - 1 {
         return 100;
     }
 
-    let r_ptr = crate::knowledge::race(usize::from(kill.r_idx));
+    let r_ptr = crate::knowledge::race(kill.r_idx);
     let flags = SpellFlags::read(me);
 
     // Skip certain monster indexes.
@@ -289,11 +290,11 @@ pub(super) fn danger_one_kill(
             let x_temp = x9 + i32::from(crate::knowledge::ddx_ddd(ii));
 
             // Check for legality
-            if !st.game.in_bounds_fully(x_temp, y_temp) {
+            if !st.game.in_bounds_fully(loc { x: x_temp, y: y_temp }) {
                 continue;
             }
 
-            let g = *st.cave.grid(x_temp, y_temp);
+            let g = *st.cave.grid(loc { x: x_temp, y: y_temp });
             let feat = u32::from(g.feat);
 
             // Cannot occupy another monster's grid
@@ -314,22 +315,22 @@ pub(super) fn danger_one_kill(
             // Cannot occupy a wall/seam grid (unless pass_wall or kill_wall)
             if wall_like(feat) {
                 // legally on a wall of some sort, check for closeness
-                if rf(kill, RF_PASS_WALL) && borg_distance(y_temp, x_temp, y, x) == 1 {
+                if rf(kill, RF_PASS_WALL) && borg_distance(loc { y: y_temp, x: x_temp }, loc { y: y, x: x }) == 1 {
                     b_v1 = v1;
                 }
-                if rf(kill, RF_KILL_WALL) && borg_distance(y_temp, x_temp, y, x) == 1 {
+                if rf(kill, RF_KILL_WALL) && borg_distance(loc { y: y_temp, x: x_temp }, loc { y: y, x: x }) == 1 {
                     b_v1 = v1;
                 }
             }
 
             // Is this grid being considered adjacent to the grid for which
             // the borg_danger() was called?
-            if borg_distance(y_temp, x_temp, y, x) > 1 {
+            if borg_distance(loc { y: y_temp, x: x_temp }, loc { y: y, x: x }) > 1 {
                 continue;
             }
 
             // A legal floor grid
-            if borg_cave_floor_bold(&st.cave, &st.game, y_temp, x_temp) {
+            if borg_cave_floor_bold(&st.cave, &st.game, loc { y: y_temp, x: x_temp }) {
                 // Really fast monster can hit me more than once after it's
                 // move
                 b_v1 = v1 * (q / (d * 10));
@@ -351,7 +352,7 @@ pub(super) fn danger_one_kill(
     }
 
     // Ranged Attacks
-    v2 = borg_danger_spell(&st.cave, &st.glyph, me, kill, flags, y, x, d, average);
+    v2 = borg_danger_spell(&st.cave, &st.glyph, me, kill, flags, loc { y: y, x: x }, d, average);
 
     // Never cast spells
     if r_ptr.freq_innate == 0 && r_ptr.freq_spell == 0 {
@@ -359,13 +360,13 @@ pub(super) fn danger_one_kill(
     }
 
     // Verify distance
-    if borg_distance(y9, x9, y, x) > i32::from(crate::knowledge::z_info().max_range) {
+    if borg_distance(loc { y: y9, x: x9 }, loc { y: y, x: x }) > i32::from(crate::knowledge::z_info().max_range) {
         v2 = 0;
     }
 
     // Verify line of sight (both ways) for monsters who can only move 1
     // grid.
-    if q <= 10 && !borg_projectable_as(&st.borg, &st.cave, &st.danger, me, y9, x9, y, x) && !borg_projectable_as(&st.borg, &st.cave, &st.danger, me, y, x, y9, x9) {
+    if q <= 10 && !borg_projectable_as(&st.borg, &st.cave, &st.danger, me, loc { y: y9, x: x9 }, loc { y: y, x: x }) && !borg_projectable_as(&st.borg, &st.cave, &st.danger, me, loc { y: y, x: x }, loc { y: y9, x: x9 }) {
         v2 = 0;
     }
 
@@ -404,11 +405,11 @@ pub(super) fn danger_one_kill(
             let x_temp = x9 + i32::from(crate::knowledge::ddx_ddd(ii));
 
             // Check for legality
-            if !st.game.in_bounds_fully(x_temp, y_temp) {
+            if !st.game.in_bounds_fully(loc { x: x_temp, y: y_temp }) {
                 continue;
             }
 
-            let g = *st.cave.grid(x_temp, y_temp);
+            let g = *st.cave.grid(loc { x: x_temp, y: y_temp });
             let feat = u32::from(g.feat);
 
             // Cannot occupy another monster's grid
@@ -429,15 +430,15 @@ pub(super) fn danger_one_kill(
             // Cannot occupy a wall/seam grid (unless pass_wall or kill_wall)
             if wall_like(feat) || (cfg!(feature = "vanilla-angband") && feat >= FEAT_GRANITE) {
                 // legally on a wall of some sort, check for LOS
-                if rf(kill, RF_PASS_WALL) && borg_projectable_as(&st.borg, &st.cave, &st.danger, me, y_temp, x_temp, y, x) {
+                if rf(kill, RF_PASS_WALL) && borg_projectable_as(&st.borg, &st.cave, &st.danger, me, loc { y: y_temp, x: x_temp }, loc { y: y, x: x }) {
                     b_v2 = v2 * b_q / 10;
                 }
-                if rf(kill, RF_KILL_WALL) && borg_projectable_as(&st.borg, &st.cave, &st.danger, me, y_temp, x_temp, y, x) {
+                if rf(kill, RF_KILL_WALL) && borg_projectable_as(&st.borg, &st.cave, &st.danger, me, loc { y: y_temp, x: x_temp }, loc { y: y, x: x }) {
                     b_v2 = v2 * b_q / 10;
                 }
             }
             // Monster on a legal floor grid.  Can he see me?
-            else if borg_projectable_as(&st.borg, &st.cave, &st.danger, me, y_temp, x_temp, y, x) {
+            else if borg_projectable_as(&st.borg, &st.cave, &st.danger, me, loc { y: y_temp, x: x_temp }, loc { y: y, x: x }) {
                 b_v2 = v2 * b_q / 10;
             }
         }
@@ -555,7 +556,7 @@ pub(super) fn crushable(cave: &crate::borg_cave::CaveState, me: &Me, kill: &Borg
     // than 4x the borgs leve in hp and be in view.
     // So power(total hp) times (100-injury(percent injured)) divided by 100
     if (i32::from(kill.power) * (100 - i32::from(kill.injury))) / 100 < me.borg.tr(BI_CLEVEL) * 4 {
-        let ag = cave.grid(kill.pos.x, kill.pos.y);
+        let ag = cave.grid(kill.pos);
         if ag.info & BORG_VIEW != 0 && borg_cave_floor_grid(ag) {
             return true;
         }
@@ -585,21 +586,21 @@ pub(super) fn crushable(cave: &crate::borg_cave::CaveState, me: &Me, kill: &Borg
 pub fn borg_danger_as(
     st: &BorgState,
     me: &Me,
-    y: i32,
-    x: i32,
+    at: loc,
     c: i32,
     average: bool,
     full_damage: bool,
 ) -> i32 {
+    let (y, x) = (at.y, at.x);
     let mut p: i32 = 0;
 
-    if !st.game.in_bounds(x, y) {
+    if !st.game.in_bounds(loc { x: x, y: y }) {
         return 2000;
     }
 
     // Base danger (from regional fear) but not within a vault.  Cheating the
     // floor grid
-    if !st.game.square(x, y).vault && me.borg.tr(BI_CDEPTH) <= 80 {
+    if !st.game.square(loc { x: x, y: y }).vault && me.borg.tr(BI_CDEPTH) <= 80 {
         p += i32::from(st.danger.fear_region[(y / 11) as usize][(x / 11) as usize]) * c;
     }
 
@@ -611,7 +612,7 @@ pub fn borg_danger_as(
     // Added danger (from a lot of monsters).
     // But do not add it if we have been bouncing for too long, or monster's
     // in a vault.  The fear_monsters[][] can induce some bouncy behavior.
-    if me.borg.antibounce_count <= 200 && !st.game.square(x, y).vault {
+    if me.borg.antibounce_count <= 200 && !st.game.square(loc { x: x, y: y }).vault {
         p += i32::from(st.danger.fear_monsters[y as usize][x as usize]) * c;
     }
 
@@ -627,12 +628,12 @@ pub fn borg_danger_as(
         let kill = st.kills.kills[i as usize];
 
         // Skip dead monsters
-        if kill.r_idx == 0 {
+        if kill.r_idx == crate::borg_types::RaceIdx(0) {
             continue;
         }
 
         // Collect danger from monster
-        p += danger_one_kill(st, me, &kill, y, x, c, i, average, full_damage);
+        p += danger_one_kill(st, me, &kill, loc { y: y, x: x }, c, i, average, full_damage);
     }
 
     // Return the danger

@@ -17,6 +17,8 @@
 //! The known up and down staircases (`track_less`, `track_more`) live in
 //! `StairsState`. The flow itself is `borg_flow`.
 
+use crate::headers::z_type_h::loc;
+use crate::borg_danger::Means;
 use crate::borg_execute::{borg_record, Record};
 use crate::borg_headers::borg_magic_h::{
     BERSERK_STRENGTH, BLESS, DEMON_BANE, HASTE_SELF, HEROISM, MANA_CHANNEL, PROTECTION_FROM_EVIL,
@@ -100,13 +102,13 @@ fn enqueue_stairs(st: &mut BorgState, map: &mut crate::borg_flow::FlowMap, which
         let (y, x) = track(st, which).at(i as usize);
 
         /* Not if a monster is parked on the stair */
-        if st.cave.grid(x, y).kill != 0 {
+        if st.cave.grid(loc { x: x, y: y }).kill != 0 {
             i += 1;
             continue;
         }
 
         /* Enqueue the grid */
-        borg_flow::borg_flow_enqueue_grid(st, map, y, x);
+        borg_flow::borg_flow_enqueue_grid(st, map, loc { y: y, x: x });
         i += 1;
     }
 }
@@ -128,7 +130,8 @@ fn commit_and_step(st: &mut BorgState, map: &crate::borg_flow::FlowMap, who: &st
 }
 
 /// Do a Stair-Flow. Look at how far away this grid is to my closest stair.
-pub fn borg_flow_cost_stair(st: &mut BorgState, y: i32, x: i32, b_stair: i32) -> i32 {
+pub fn borg_flow_cost_stair(st: &mut BorgState, at: loc, b_stair: i32) -> i32 {
+    let (y, x) = (at.y, at.x);
     /* Clear the flow codes */
     let mut map = borg_flow::borg_flow_clear(st);
 
@@ -140,13 +143,13 @@ pub fn borg_flow_cost_stair(st: &mut BorgState, y: i32, x: i32, b_stair: i32) ->
     /* Enqueue the player's grid (C reads any allocated entry) */
     let sy = st.stairs.less.y[b_stair as usize];
     let sx = st.stairs.less.x[b_stair as usize];
-    borg_flow::borg_flow_enqueue_grid(st, &mut map, sy, sx);
+    borg_flow::borg_flow_enqueue_grid(st, &mut map, loc { y: sy, x: sx });
 
     /* Spread, but do NOT optimize */
-    borg_flow::borg_flow_spread(st, &mut map, 250, false, false, false, b_stair, false);
+    borg_flow::borg_flow_spread(st, &mut map, 250, false, false, false, Some(crate::borg_types::StairIdx(b_stair as u16)), false);
 
     /* Distance from the grid to the stair */
-    let cost = i32::from(map.cost_at(y, x));
+    let cost = i32::from(map.cost_at(loc { y: y, x: x }));
 
     /* if it is impossible to get to the stairs, go off leash */
     if cost == 255 {
@@ -186,7 +189,7 @@ pub fn borg_flow_stair_both(st: &mut BorgState, why: i32, sneak: bool, rng: &mut
     enqueue_stairs(st, &mut map, Which::More);
 
     /* Spread the flow */
-    borg_flow::borg_flow_spread(st, &mut map, 250, false, false, false, -1, sneak);
+    borg_flow::borg_flow_spread(st, &mut map, 250, false, false, false, None, sneak);
 
     commit_and_step(st, &map, c"stairs", why, rng)
 }
@@ -211,11 +214,11 @@ pub fn borg_flow_stair_less(st: &mut BorgState, why: i32, sneak: bool, rng: &mut
 
     if st.borg.tr(BI_CLEVEL) > 35 || st.borg.tr(BI_LIGHT) == 0 {
         /* Spread the flow */
-        borg_flow::borg_flow_spread(st, &mut map, 250, true, false, false, -1, sneak);
+        borg_flow::borg_flow_spread(st, &mut map, 250, true, false, false, None, sneak);
     } else {
         /* Spread the flow, No Optimize, Avoid */
         let avoid = !st.borg.status.desperate;
-        borg_flow::borg_flow_spread(st, &mut map, 250, false, avoid, false, -1, sneak);
+        borg_flow::borg_flow_spread(st, &mut map, 250, false, avoid, false, None, sneak);
     }
 
     commit_and_step(st, &map, c"up-stairs", why, rng)
@@ -273,7 +276,7 @@ pub fn borg_flow_stair_more(st: &mut BorgState, why: i32, sneak: bool, brave: bo
     enqueue_stairs(st, &mut map, Which::More);
 
     /* Spread the flow */
-    borg_flow::borg_flow_spread(st, &mut map, 250, true, false, false, -1, sneak);
+    borg_flow::borg_flow_spread(st, &mut map, 250, true, false, false, None, sneak);
 
     commit_and_step(st, &map, c"down-stairs", why, rng)
 }
@@ -325,7 +328,7 @@ pub fn borg_prep_leave_level_spells(st: &BorgState) -> bool {
     /* Cast heroism if above level it gives temp attribute */
     if !st.borg.temp.hero
         && borg_magic::borg_spell_fail(st, HEROISM, 15)
-        && st.borg.tr(BI_CLEVEL) > borg_magic::borg_heroism_level(st)
+        && st.borg.tr(BI_CLEVEL) > borg_magic::borg_heroism_level(&Means::of(st))
     {
         return prep_cast(&st.cmds, &st.log, "# Casting Heroism spell before leaving level.", 3000);
     }

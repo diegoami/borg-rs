@@ -2,6 +2,7 @@
 //!
 //! Moved from `borg_item_wear.rs` (Track O2, O14), no body changed.
 
+use crate::borg_danger::Means;
 use super::*;
 
 /// Make sure that, if possible, the "best" ring is on the "right" (tight)
@@ -11,7 +12,7 @@ pub fn borg_swap_rings(st: &mut BorgState) -> bool {
     /* The loadout of the last trial (what the donor's live records held) */
     let mut last: Option<Kit> = None;
 
-    let hole = borg_first_empty_inventory_slot(st);
+    let hole = borg_first_empty_inventory_slot(&Means::of(st));
     let left = inven_left();
     let right = inven_right();
 
@@ -85,11 +86,6 @@ pub fn borg_swap_rings(st: &mut BorgState) -> bool {
         /* Evaluate the inventory */
         let v1 = kit.power(st);
 
-        /* The donor's restore: the ring, the hole */
-        let moved = st.items.items[left as usize];
-        crate::borg_trait::restore_from_safe(&mut st.items, left);
-        crate::borg_trait::leave_in_hole(&mut st.items, hole, moved);
-
         last = Some(kit);
         v1
     } else {
@@ -111,11 +107,6 @@ pub fn borg_swap_rings(st: &mut BorgState) -> bool {
 
     /* Evaluate the inventory */
     let v2 = kit.power(st);
-
-    /* The donor's restore: the ring, the hole */
-    let moved = st.items.items[right as usize];
-    crate::borg_trait::restore_from_safe(&mut st.items, right);
-    crate::borg_trait::leave_in_hole(&mut st.items, hole, moved);
 
     /*** Swap rings if necessary ***/
 
@@ -155,7 +146,7 @@ pub fn borg_swap_rings(st: &mut BorgState) -> bool {
 /// that gives the most "power" is worn. Only used when both ring fingers
 /// are empty.
 pub fn borg_wear_rings(st: &mut BorgState) -> bool {
-    let hole = borg_first_empty_inventory_slot(st);
+    let hole = borg_first_empty_inventory_slot(&Means::of(st));
     let left = inven_left() as usize;
 
     let mut b_p: i32 = 0;
@@ -251,10 +242,6 @@ pub fn borg_wear_rings(st: &mut BorgState) -> bool {
         if kit.items[i as usize].one_ring {
             p = st.borg.power.wrapping_mul(2);
         }
-
-        /* The donor's restore: the ring stays on the hand, emptied */
-        let moved = st.items.items[i as usize];
-        crate::borg_trait::leave_in_hole(&mut st.items, left as i32, moved);
 
         last = Some(kit);
 

@@ -15,6 +15,7 @@
 //!    and not for profit purposes provided that this copyright and statement
 //!    are included in all such copies.  Other copyrights may also apply.
 
+use crate::borg_danger::Means;
 use crate::borg_types::Slot;
 use crate::borg_danger::Me;
 use crate::borg::BorgTime;
@@ -52,17 +53,17 @@ fn desc(item: &borg_item) -> Vec<u8> {
 }
 
 /// `borg_note(format("<pre>%s<post>", item->desc))`.
-fn note_desc(items: &crate::borg_item::ItemState, log: &crate::borg_io::NoteLog, pre: &[u8], item_idx: usize, post: &[u8]) {
+fn note_desc(items: &crate::borg_item::ItemState, log: &crate::borg_io::NoteLog, pre: &[u8], item: crate::borg_types::Slot, post: &[u8]) {
     let mut note = pre.to_vec();
-    note.extend_from_slice(&desc(&items.items[item_idx]));
+    note.extend_from_slice(&desc(&items.items[item]));
     note.extend_from_slice(post);
     borg_note_bytes(&log, &note);
 }
 
 /// `skill = BI_DEV`, cut by confusion: the device skill used for the
 /// fail checks.
-fn device_skill(st: &BorgState) -> i32 {
-    device_skill_as( &Me::of(st))
+fn device_skill(m: &Means) -> i32 {
+    device_skill_as( &m.me())
 }
 
 /// `device_skill` reading the Borg's own records from `me` (Track O, O4).
@@ -157,7 +158,7 @@ pub fn borg_quaff_crit(st: &mut BorgState, no_check: bool, rng: &mut dyn crate::
 /// Attempt to quaff the given potion (by sval).
 pub fn borg_quaff_potion(st: &mut BorgState, sval: i32) -> bool {
     /* Look for that potion */
-    let i = borg_slot(st, TV_POTION as i32, sval);
+    let i = borg_slot(&Means::of(st), TV_POTION as i32, sval);
 
     /* None available */
     if i < 0 {
@@ -165,7 +166,7 @@ pub fn borg_quaff_potion(st: &mut BorgState, sval: i32) -> bool {
     }
 
     /* Log the message */
-    note_desc(&st.items, &st.log, b"# Quaffing ", i as usize, b".");
+    note_desc(&st.items, &st.log, b"# Quaffing ", crate::borg_types::Slot(i), b".");
 
     /* The session object log: what the Borg uses. */
     crate::borg_object_log::log_use(&st.borg, "quaff", &st.items.items[i as usize]);
@@ -190,7 +191,7 @@ pub fn borg_quaff_unknown(st: &mut BorgState) -> bool {
     }
 
     /* Log the message */
-    note_desc(&st.items, &st.log, b"# Quaffing unknown potion ", n as usize, b".");
+    note_desc(&st.items, &st.log, b"# Quaffing unknown potion ", crate::borg_types::Slot(n), b".");
 
     /* The session object log: what the Borg uses. */
     crate::borg_object_log::log_use(&st.borg, "quaff", &st.items.items[n as usize]);
@@ -223,7 +224,7 @@ pub fn borg_read_scroll(st: &mut BorgState, sval: i32) -> bool {
     }
 
     /* Look for that scroll */
-    let i = borg_slot(st, TV_SCROLL as i32, sval);
+    let i = borg_slot(&Means::of(st), TV_SCROLL as i32, sval);
 
     /* None available */
     if i < 0 {
@@ -231,7 +232,7 @@ pub fn borg_read_scroll(st: &mut BorgState, sval: i32) -> bool {
     }
 
     /* Log the message */
-    note_desc(&st.items, &st.log, b"# Reading ", i as usize, b".");
+    note_desc(&st.items, &st.log, b"# Reading ", crate::borg_types::Slot(i), b".");
 
     /* The session object log: what the Borg uses. */
     crate::borg_object_log::log_use(&st.borg, "read", &st.items.items[i as usize]);
@@ -268,7 +269,7 @@ pub fn borg_read_unknown(st: &mut BorgState) -> bool {
     }
 
     /* Log the message */
-    note_desc(&st.items, &st.log, b"# Reading unknown scroll ", n as usize, b".");
+    note_desc(&st.items, &st.log, b"# Reading unknown scroll ", crate::borg_types::Slot(n), b".");
 
     /* The session object log: what the Borg uses. */
     crate::borg_object_log::log_use(&st.borg, "read", &st.items.items[n as usize]);
@@ -291,7 +292,7 @@ pub fn borg_read_unknown(st: &mut BorgState) -> bool {
 /// Attempt to eat the given food or mushroom.
 pub fn borg_eat(st: &mut BorgState, tval: i32, sval: i32) -> bool {
     /* Look for that food */
-    let i = borg_slot(st, tval, sval);
+    let i = borg_slot(&Means::of(st), tval, sval);
 
     /* None available */
     if i < 0 {
@@ -299,7 +300,7 @@ pub fn borg_eat(st: &mut BorgState, tval: i32, sval: i32) -> bool {
     }
 
     /* Log the message */
-    note_desc(&st.items, &st.log, b"# Eating ", i as usize, b".");
+    note_desc(&st.items, &st.log, b"# Eating ", crate::borg_types::Slot(i), b".");
 
     /* Perform the action */
     borg_execute(&st.cmds, Command::Eat(Slot(i)));
@@ -321,7 +322,7 @@ pub fn borg_eat_unknown(st: &mut BorgState) -> bool {
     }
 
     /* Log the message */
-    note_desc(&st.items, &st.log, b"# Eating unknown mushroom ", n as usize, b".");
+    note_desc(&st.items, &st.log, b"# Eating unknown mushroom ", crate::borg_types::Slot(n), b".");
 
     /* Perform the action */
     borg_execute(&st.cmds, Command::Eat(Slot(n)));
@@ -433,9 +434,9 @@ pub fn borg_eat_food_any(st: &mut BorgState) -> bool {
 }
 
 /// Checks rod (by sval) and make a fail check on it.
-pub fn borg_equips_rod(st: &BorgState, sval: i32) -> bool {
+pub fn borg_equips_rod(m: &Means, sval: i32) -> bool {
     /* Look for that staff */
-    let i = borg_slot(st, TV_ROD as i32, sval);
+    let i = borg_slot(m, TV_ROD as i32, sval);
 
     /* None available */
     if i < 0 {
@@ -443,15 +444,15 @@ pub fn borg_equips_rod(st: &BorgState, sval: i32) -> bool {
     }
 
     /* No charges */
-    if st.items.items[i as usize].pval == 0 {
+    if m.items.items[i as usize].pval == 0 {
         return false;
     }
 
     /* Extract the item level */
-    let lev = i32::from(st.items.items[i as usize].level);
+    let lev = i32::from(m.items.items[i as usize].level);
 
     /* Base chance of success, confusion hurts skill */
-    let skill = device_skill(st);
+    let skill = device_skill(m);
 
     /* High level objects are harder */
     let fail = device_fail(skill, lev);
@@ -468,7 +469,7 @@ pub fn borg_equips_rod(st: &BorgState, sval: i32) -> bool {
 /// Attempt to zap the given (charged) rod (by sval).
 pub fn borg_zap_rod(st: &BorgState, sval: i32) -> bool {
     /* Look for that rod */
-    let i = borg_slot(st, TV_ROD as i32, sval);
+    let i = borg_slot(&Means::of(st), TV_ROD as i32, sval);
 
     /* None available */
     if i < 0 {
@@ -484,7 +485,7 @@ pub fn borg_zap_rod(st: &BorgState, sval: i32) -> bool {
     let lev = i32::from(st.items.items[i as usize].level);
 
     /* Base chance of success, confusion hurts skill */
-    let skill = device_skill(st);
+    let skill = device_skill(&Means::of(st));
 
     /* High level objects are harder */
     let fail = device_fail(skill, lev);
@@ -495,7 +496,7 @@ pub fn borg_zap_rod(st: &BorgState, sval: i32) -> bool {
     }
 
     /* Log the message */
-    note_desc(&st.items, &st.log, b"# Zapping ", i as usize, b".");
+    note_desc(&st.items, &st.log, b"# Zapping ", crate::borg_types::Slot(i), b".");
 
     /* The session object log: what the Borg uses. */
     crate::borg_object_log::log_use(&st.borg, "zap", &st.items.items[i as usize]);
@@ -510,7 +511,7 @@ pub fn borg_zap_rod(st: &BorgState, sval: i32) -> bool {
 /// Attempt to use the given (charged) staff (by sval).
 pub fn borg_use_staff(st: &BorgState, sval: i32) -> bool {
     /* Look for that staff */
-    let i = borg_slot(st, TV_STAFF as i32, sval);
+    let i = borg_slot(&Means::of(st), TV_STAFF as i32, sval);
 
     /* None available */
     if i < 0 {
@@ -523,7 +524,7 @@ pub fn borg_use_staff(st: &BorgState, sval: i32) -> bool {
     }
 
     /* Log the message */
-    note_desc(&st.items, &st.log, b"# Using ", i as usize, b".");
+    note_desc(&st.items, &st.log, b"# Using ", crate::borg_types::Slot(i), b".");
 
     /* The session object log: what the Borg uses. */
     crate::borg_object_log::log_use(&st.borg, "use", &st.items.items[i as usize]);
@@ -545,7 +546,7 @@ pub fn borg_use_unknown(st: &mut BorgState) -> bool {
     }
 
     /* Log the message */
-    note_desc(&st.items, &st.log, b"# Using unknown Staff ", n as usize, b".");
+    note_desc(&st.items, &st.log, b"# Using unknown Staff ", crate::borg_types::Slot(n), b".");
 
     /* The session object log: what the Borg uses. */
     crate::borg_object_log::log_use(&st.borg, "use", &st.items.items[n as usize]);
@@ -566,7 +567,7 @@ pub fn borg_use_unknown(st: &mut BorgState) -> bool {
 /// check on it.
 pub fn borg_use_staff_fail(st: &BorgState, sval: i32) -> bool {
     /* Look for that staff */
-    let i = borg_slot(st, TV_STAFF as i32, sval);
+    let i = borg_slot(&Means::of(st), TV_STAFF as i32, sval);
 
     /* None available */
     if i < 0 {
@@ -582,7 +583,7 @@ pub fn borg_use_staff_fail(st: &BorgState, sval: i32) -> bool {
     let lev = i32::from(st.items.items[i as usize].level);
 
     /* Base chance of success, confusion hurts skill */
-    let skill = device_skill(st);
+    let skill = device_skill(&Means::of(st));
 
     /* High level objects are harder */
     let fail = device_fail(skill, lev);
@@ -603,7 +604,7 @@ pub fn borg_use_staff_fail(st: &BorgState, sval: i32) -> bool {
     }
 
     /* Log the message */
-    note_desc(&st.items, &st.log, b"# Using ", i as usize, b".");
+    note_desc(&st.items, &st.log, b"# Using ", crate::borg_types::Slot(i), b".");
 
     /* The session object log: what the Borg uses. */
     crate::borg_object_log::log_use(&st.borg, "use", &st.items.items[i as usize]);
@@ -616,9 +617,9 @@ pub fn borg_use_staff_fail(st: &BorgState, sval: i32) -> bool {
 }
 
 /// Checks staff (by sval) and make a fail check on it.
-pub fn borg_equips_staff_fail(st: &BorgState, sval: i32) -> bool {
+pub fn borg_equips_staff_fail(m: &Means, sval: i32) -> bool {
     /* Look for that staff */
-    let i = borg_slot(st, TV_STAFF as i32, sval);
+    let i = borg_slot(m, TV_STAFF as i32, sval);
 
     /* None available */
     if i < 0 {
@@ -626,33 +627,33 @@ pub fn borg_equips_staff_fail(st: &BorgState, sval: i32) -> bool {
     }
 
     /* No charges */
-    if st.items.items[i as usize].pval == 0 {
+    if m.items.items[i as usize].pval == 0 {
         return false;
     }
 
     /* Extract the item level */
-    let lev = i32::from(st.items.items[i as usize].level);
+    let lev = i32::from(m.items.items[i as usize].level);
 
     /* Base chance of success, confusion hurts skill */
-    let skill = device_skill(st);
+    let skill = device_skill(m);
 
     /* High level objects are harder */
     let fail = device_fail(skill, lev);
 
     /* If its a Destruction, we only use it in emergencies, attempt it */
-    if sval == st.item_val.sv_staff_destruction {
+    if sval == m.item_val.sv_staff_destruction {
         return true;
     }
 
     /* Roll for usage, but if its a Teleport be generous. */
     if fail > 500 {
         /* No real chance of success on other types of staffs */
-        if sval != st.item_val.sv_staff_teleportation {
+        if sval != m.item_val.sv_staff_teleportation {
             return false;
         }
 
         /* We need to give some "desperation attempt to teleport staff" */
-        if sval == st.item_val.sv_staff_teleportation && st.borg.tr(BI_ISCONFUSED) == 0 {
+        if sval == m.item_val.sv_staff_teleportation && m.borg.tr(BI_ISCONFUSED) == 0 {
             /* We really have no chance, return false, attempt the scroll */
             if fail < 650 {
                 return false;
@@ -669,7 +670,7 @@ pub fn borg_equips_staff_fail(st: &BorgState, sval: i32) -> bool {
 /// Attempt to aim the given (charged) wand (by sval).
 pub fn borg_aim_wand(st: &BorgState, sval: i32) -> bool {
     /* Look for that wand */
-    let i = borg_slot(st, TV_WAND as i32, sval);
+    let i = borg_slot(&Means::of(st), TV_WAND as i32, sval);
 
     /* None available */
     if i < 0 {
@@ -682,7 +683,7 @@ pub fn borg_aim_wand(st: &BorgState, sval: i32) -> bool {
     }
 
     /* Log the message */
-    note_desc(&st.items, &st.log, b"# Aiming ", i as usize, b".");
+    note_desc(&st.items, &st.log, b"# Aiming ", crate::borg_types::Slot(i), b".");
 
     /* The session object log: what the Borg uses. */
     crate::borg_object_log::log_use(&st.borg, "aim", &st.items.items[i as usize]);
@@ -716,8 +717,8 @@ fn inven_total() -> i32 {
 
 /// Check and see if borg is wielding a ring and if he will pass a fail
 /// check.
-pub fn borg_equips_ring(st: &BorgState, ring_sval: i32) -> bool {
-    borg_equips_ring_as( &Me::of(st), ring_sval)
+pub fn borg_equips_ring(m: &Means, ring_sval: i32) -> bool {
+    borg_equips_ring_as( &m.me(), ring_sval)
 }
 
 /// `borg_equips_ring` reading the Borg's own records from `me` (Track O, O4).
@@ -800,7 +801,7 @@ pub fn borg_activate_ring(st: &BorgState, ring_sval: i32) -> bool {
         }
 
         /* Log the message */
-        note_desc(&st.items, &st.log, b"# Activating ring ", i as usize, b".");
+        note_desc(&st.items, &st.log, b"# Activating ring ", crate::borg_types::Slot(i), b".");
 
         /* The session object log: what the Borg uses. */
         crate::borg_object_log::log_use(&st.borg, "activate", &st.items.items[i as usize]);
@@ -845,9 +846,9 @@ fn dragon_ready(item: &borg_item, drag_sval: i32) -> bool {
 
 /// Check and see if borg is wielding a dragon armor and if he will pass a
 /// fail check.
-pub fn borg_equips_dragon(st: &BorgState, drag_sval: i32) -> bool {
+pub fn borg_equips_dragon(m: &Means, drag_sval: i32) -> bool {
     /* Check the equipment */
-    let item = &st.items.items[inven_body() as usize];
+    let item = &m.items.items[inven_body() as usize];
 
     if !dragon_ready(item, drag_sval) {
         return false;
@@ -866,7 +867,7 @@ pub fn borg_equips_dragon(st: &BorgState, drag_sval: i32) -> bool {
     let lev = i32::from(item.level);
 
     /* Base chance of success, confusion hurts skill */
-    let skill = device_skill(st);
+    let skill = device_skill(m);
 
     /* High level objects are harder */
     let numerator = (skill - lev) - (141 - 1);
@@ -897,7 +898,7 @@ pub fn borg_activate_dragon(st: &BorgState, drag_sval: i32) -> bool {
     }
 
     /* Log the message */
-    note_desc(&st.items, &st.log, b"# Activating dragon scale ", body as usize, b".");
+    note_desc(&st.items, &st.log, b"# Activating dragon scale ", crate::borg_types::Slot(body), b".");
 
     /* The session object log: what the Borg uses. */
     crate::borg_object_log::log_use(&st.borg, "activate", &st.items.items[body as usize]);
@@ -935,7 +936,7 @@ pub fn borg_activate_item(st: &BorgState, activation: i32) -> bool {
         }
 
         /* Log the message */
-        note_desc(&st.items, &st.log, b"# Activating item ", i as usize, b".");
+        note_desc(&st.items, &st.log, b"# Activating item ", crate::borg_types::Slot(i), b".");
 
         /* The session object log: what the Borg uses. */
         crate::borg_object_log::log_use(&st.borg, "activate", &st.items.items[i as usize]);
@@ -952,8 +953,8 @@ pub fn borg_activate_item(st: &BorgState, activation: i32) -> bool {
 }
 
 /// Check and see if borg is wielding an item with this activation.
-pub fn borg_equips_item(st: &BorgState, activation: i32, check_charge: bool) -> bool {
-    borg_equips_item_as( &Me::of(st), activation, check_charge)
+pub fn borg_equips_item(m: &Means, activation: i32, check_charge: bool) -> bool {
+    borg_equips_item_as( &m.me(), activation, check_charge)
 }
 
 /// `borg_equips_item` reading the Borg's own records from `me` (Track O, O4).
@@ -995,8 +996,8 @@ pub fn borg_equips_item_as( me: &Me, activation: i32, check_charge: bool) -> boo
 /// The lower the number, the better the chance of success
 /// 200 is 80% of success
 /// 600 is 40% chance of success
-pub fn borg_activate_failure(st: &BorgState, tval: i32, sval: i32) -> i32 {
-    borg_activate_failure_as( &Me::of(st), tval, sval)
+pub fn borg_activate_failure(m: &Means, tval: i32, sval: i32) -> i32 {
+    borg_activate_failure_as( &m.me(), tval, sval)
 }
 
 /// `borg_activate_failure` reading the Borg's own records from `me` (Track O, O4).
@@ -1216,7 +1217,7 @@ pub fn borg_recharging(st: &mut BorgState) -> bool {
              * the borg has the big recharge spell. And its not a *Dest*
              */
             if pval < 2
-                && borg_spell_okay_fail(st, RECHARGING, 96)
+                && borg_spell_okay_fail(&Means::of(st), RECHARGING, 96)
                 && sval < st.item_val.sv_staff_power
             {
                 charge = true;

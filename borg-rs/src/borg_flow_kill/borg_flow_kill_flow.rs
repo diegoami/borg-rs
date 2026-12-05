@@ -2,11 +2,14 @@
 //!
 //! Moved from `borg_flow_kill.rs` (Track O2, O14), no body changed.
 
+use crate::headers::z_type_h::loc;
+use crate::borg_danger::Means;
 use super::*;
 
 /// Is the grid a wall for the "in a hall" counts (glyph or MAGMA..PERM)?
-pub(super) fn hall_wall(cave: &crate::borg_cave::CaveState, x: i32, y: i32) -> bool {
-    let ag = cave.grid(x, y);
+pub(super) fn hall_wall(cave: &crate::borg_cave::CaveState, at: loc) -> bool {
+    let (x, y) = (at.x, at.y);
+    let ag = cave.grid(loc { x: x, y: y });
     let f = u32::from(ag.feat);
     ag.glyph || (FEAT_MAGMA..=FEAT_PERM).contains(&f)
 }
@@ -63,7 +66,7 @@ pub fn borg_flow_kill(st: &mut BorgState, viewable: bool, nearness: i32, rng: &m
             let y = hall_y + st.borg.c.y;
 
             // track walls
-            if hall_wall(&st.cave, x, y) {
+            if hall_wall(&st.cave, loc { x: x, y: y }) {
                 hall_walls += 1;
             }
 
@@ -105,7 +108,7 @@ pub fn borg_flow_kill(st: &mut BorgState, viewable: bool, nearness: i32, rng: &m
         }
 
         // Skip dead monsters
-        if kill.r_idx == 0 {
+        if kill.r_idx == crate::borg_types::RaceIdx(0) {
             continue;
         }
 
@@ -157,12 +160,12 @@ pub fn borg_flow_kill(st: &mut BorgState, viewable: bool, nearness: i32, rng: &m
         let y = kill.pos.y;
 
         // Require line of sight if requested
-        if viewable && st.cave.grid(x, y).info & BORG_VIEW == 0 {
+        if viewable && st.cave.grid(loc { x: x, y: y }).info & BORG_VIEW == 0 {
             continue;
         }
 
         // Calculate danger
-        let p = borg_danger(st, y, x, 1, true, false);
+        let p = borg_danger(st, loc { y: y, x: x }, 1, true, false);
 
         // Skip "deadly" monsters unless uniques
         if st.borg.tr(BI_CLEVEL) > 25
@@ -179,7 +182,7 @@ pub fn borg_flow_kill(st: &mut BorgState, viewable: bool, nearness: i32, rng: &m
         if b_stair != -1 && st.borg.tr(BI_CLEVEL) < 10 {
             // Check the distance of this monster to the stair
             let (sy, sx) = st.stairs.less.at(b_stair as usize);
-            let j = borg_distance(sy, sx, y, x);
+            let j = borg_distance(loc { y: sy, x: sx }, loc { y: y, x: x });
             // skip far away monsters while I am close to stair
             let leash = st.borg.tr(BI_CLEVEL) * 5 + 9;
             if b_j <= leash && j >= leash {
@@ -195,12 +198,12 @@ pub fn borg_flow_kill(st: &mut BorgState, viewable: bool, nearness: i32, rng: &m
             }
             for hall_x in -1..=1 {
                 for hall_y in -1..=1 {
-                    if !st.game.in_bounds_fully(hall_x + x, hall_y + y) {
+                    if !st.game.in_bounds_fully(loc { x: hall_x + x, y: hall_y + y }) {
                         continue;
                     }
 
                     // track walls
-                    if hall_wall(&st.cave, hall_x + x, hall_y + y) {
+                    if hall_wall(&st.cave, loc { x: hall_x + x, y: hall_y + y }) {
                         hall_walls += 1;
                     }
                     if cfg!(feature = "vanilla-angband") && hall_walls < 4 {
@@ -229,12 +232,12 @@ pub fn borg_flow_kill(st: &mut BorgState, viewable: bool, nearness: i32, rng: &m
         }
 
         // don't go too far from the stairs
-        if borg_flow_misc::borg_flow_far_from_stairs(st, x, y, b_stair) {
+        if borg_flow_misc::borg_flow_far_from_stairs(st, loc { x: x, y: y }, b_stair) {
             continue;
         }
 
         // Careful -- Remember it
-        st.flow.temp_push(y, x);
+        st.flow.temp_push(loc { y: y, x: x });
     }
 
     // Nothing to kill
@@ -250,12 +253,12 @@ pub fn borg_flow_kill(st: &mut BorgState, viewable: bool, nearness: i32, rng: &m
     for i in 0..usize::from(n as u16) {
         // Enqueue the grid
         let (y, x) = st.flow.temp_at(i);
-        borg_flow::borg_flow_enqueue_grid(st, &mut map, y, x);
+        borg_flow::borg_flow_enqueue_grid(st, &mut map, loc { y: y, x: x });
     }
 
     // Spread the flow: if we are not flowing toward monsters that we can
     // see, make sure they are at least easily reachable.
-    borg_flow::borg_flow_spread(st, &mut map, nearness, true, !viewable, false, -1, false);
+    borg_flow::borg_flow_spread(st, &mut map, nearness, true, !viewable, false, None, false);
 
     // Attempt to Commit the flow
     if !borg_flow::borg_flow_commit(st, &map, c"kill", i32::from(GOAL_KILL)) {
@@ -275,60 +278,19 @@ pub fn borg_flow_kill(st: &mut BorgState, viewable: bool, nearness: i32, rng: &m
 pub(super) fn borg_has_distance_attack(st: &mut BorgState, rng: &mut dyn crate::rng::Draw) -> bool {
     let max_range = i32::from(crate::knowledge::z_info().max_range);
 
-    /* Donor defect (borg-rs#251): these calls only score while the simulate
-     * flag the last fight decision left is set, and act when it is clear.
-     * Track O keeps that: it reads the flag here and calls the scores or
-     * the performs. */
-    if st.traits.simulate {
-        let mut sc = FightScratch::scoring(st);
-        // line up Magic Missile shots (covers Mages)
-        let found = borg_attack_aux_spell_bolt_score(st, &mut sc, MAGIC_MISSILE, 0, 10, BORG_ATTACK_MISSILE as i32, max_range, false, rng)
-        .is_some_and(|(value, _)| value > 0)
-            // line up Nether Bolt shots (covers Necromancers)
-            || borg_attack_aux_spell_bolt_score(st, &mut sc, NETHER_BOLT, 0, 10, BORG_ATTACK_NETHER as i32, max_range, false, rng)
-            .is_some_and(|(value, _)| value > 0)
-            // or arrows (covers warrior/ranger/paladins/rogues)
-            || borg_attack_aux_launch_score(st, &mut sc).is_some_and(|(value, _)| value > 0);
-        sc.end_scoring(st);
-        return found;
-    }
-
+    /* Only score: the donor scored or acted depending on the simulate flag
+     * the last fight decision left (borg-rs#251). */
+    let mut sc = FightScratch::scoring(st);
     // line up Magic Missile shots (covers Mages)
-    if borg_attack_aux_spell_bolt(
-        st,
-        MAGIC_MISSILE,
-        0,
-        10,
-        BORG_ATTACK_MISSILE as i32,
-        max_range,
-        false,
-        rng,
-    ) > 0
-    {
-        return true;
-    }
-
-    // line up Nether Bolt shots (covers Necromancers)
-    if borg_attack_aux_spell_bolt(
-        st,
-        NETHER_BOLT,
-        0,
-        10,
-        BORG_ATTACK_NETHER as i32,
-        max_range,
-        false,
-        rng,
-    ) > 0
-    {
-        return true;
-    }
-
-    // or arrows (covers warrior/ranger/paladins/rogues)
-    if borg_attack_aux_launch(st) > 0 {
-        return true;
-    }
-
-    false
+    let found = borg_attack_aux_spell_bolt_score(st, &mut sc, MAGIC_MISSILE, 0, 10, BORG_ATTACK_MISSILE as i32, max_range, false, rng)
+    .is_some_and(|(value, _)| value > 0)
+        // line up Nether Bolt shots (covers Necromancers)
+        || borg_attack_aux_spell_bolt_score(st, &mut sc, NETHER_BOLT, 0, 10, BORG_ATTACK_NETHER as i32, max_range, false, rng)
+        .is_some_and(|(value, _)| value > 0)
+        // or arrows (covers warrior/ranger/paladins/rogues)
+        || borg_attack_aux_launch_score(st, &mut sc).is_some_and(|(value, _)| value > 0);
+    sc.end_scoring(st);
+    found
 }
 
 /// Take a couple of steps to line up a shot (`borg_flow_kill_aim`)
@@ -400,14 +362,14 @@ pub fn borg_flow_kill_aim(st: &mut BorgState, viewable: bool, rng: &mut dyn crat
 
                 // Enqueue the grid
                 let (cy, cx) = (st.borg.c.y, st.borg.c.x);
-                borg_flow::borg_flow_enqueue_grid(st, &mut map, cy, cx);
+                borg_flow::borg_flow_enqueue_grid(st, &mut map, loc { y: cy, x: cx });
 
                 // restore the saved player position
                 st.borg.c.x = s_c_x;
                 st.borg.c.y = s_c_y;
 
                 // Spread the flow
-                borg_flow::borg_flow_spread(st, &mut map, 5, true, !viewable, false, -1, false);
+                borg_flow::borg_flow_spread(st, &mut map, 5, true, !viewable, false, None, false);
 
                 // Attempt to Commit the flow
                 if !borg_flow::borg_flow_commit(st, &map, c"targetable position", i32::from(GOAL_KILL)) {
@@ -433,7 +395,8 @@ pub fn borg_flow_kill_aim(st: &mut BorgState, viewable: bool, rng: &mut dyn crat
 
 /// Count the grids of a pattern placed at the Borg plus (o_x, o_y) that
 /// fit it (25 = a good spot). Out-of-bounds grids do not count.
-pub(super) fn pattern_score(borg: &crate::borg::Borg, cave: &crate::borg_cave::CaveState, game: &crate::game_view::LiveGame, p: &Pattern, o_x: i32, o_y: i32) -> i32 {
+pub(super) fn pattern_score(borg: &crate::borg::Borg, cave: &crate::borg_cave::CaveState, game: &crate::game_view::LiveGame, p: &Pattern, o_at: loc) -> i32 {
+    let (o_x, o_y) = (o_at.x, o_at.y);
     let mut walls = 0;
     for i in 0..25 {
         // Check grids near borg
@@ -441,11 +404,11 @@ pub(super) fn pattern_score(borg: &crate::borg::Borg, cave: &crate::borg_cave::C
         let m_x = borg.c.x + o_x + p.dx[i];
 
         // avoid screen edges
-        if !game.in_bounds_fully(m_x, m_y) {
+        if !game.in_bounds_fully(loc { x: m_x, y: m_y }) {
             continue;
         }
 
-        let f = u32::from(cave.grid(m_x, m_y).feat);
+        let f = u32::from(cave.grid(loc { x: m_x, y: m_y }).feat);
         let wall_like = (FEAT_MAGMA..=FEAT_QUARTZ_K).contains(&f) || f == FEAT_GRANITE;
 
         // Certain grids must not be floor types
@@ -462,19 +425,20 @@ pub(super) fn pattern_score(borg: &crate::borg::Borg, cave: &crate::borg_cave::C
 }
 
 /// Enqueue a hiding grid, dig to it and take one step.
-pub(super) fn dig_to(st: &mut BorgState, y: i32, x: i32, depth: i32, who: &CStr, twice: bool, rng: &mut dyn crate::rng::Draw) -> bool {
+pub(super) fn dig_to(st: &mut BorgState, at: loc, depth: i32, who: &CStr, twice: bool, rng: &mut dyn crate::rng::Draw) -> bool {
+    let (y, x) = (at.y, at.x);
     // Clear the flow codes
     let mut map = borg_flow::borg_flow_clear(st);
 
     // Enqueue the grid where I will hide
     st.borg.status.digging = true;
-    borg_flow::borg_flow_enqueue_grid(st, &mut map, y, x);
+    borg_flow::borg_flow_enqueue_grid(st, &mut map, loc { y: y, x: x });
 
     // Spread the flow
     if twice {
         st.borg.status.digging = true;
     }
-    borg_flow::borg_flow_spread(st, &mut map, depth, true, false, true, -1, false);
+    borg_flow::borg_flow_spread(st, &mut map, depth, true, false, true, None, false);
 
     // Attempt to Commit the flow
     if !borg_flow::borg_flow_commit(st, &map, who, GOAL_DIGGING) {
@@ -520,9 +484,9 @@ pub fn borg_flow_kill_corridor(st: &mut BorgState, rng: &mut dyn crate::rng::Dra
     }
 
     // Only do this to summoners when they are close
-    if st.borg.near.summoner_idx == -1 {
+    let Some(summoner) = st.borg.near.summoner_idx else {
         return false;
-    }
+    };
 
     // Hungry,starving
     if st.borg.tr(BI_ISHUNGRY) != 0 || st.borg.tr(BI_ISWEAK) != 0 {
@@ -553,7 +517,7 @@ pub fn borg_flow_kill_corridor(st: &mut BorgState, rng: &mut dyn crate::rng::Dra
     }
 
     // get the summoning monster
-    let kill = st.kills.kills[st.borg.near.summoner_idx as usize];
+    let kill = st.kills.kills[summoner.ix()];
 
     // Summoner must be mobile
     if rf_has(kill.r_idx, RF_NEVER_MOVE) {
@@ -573,10 +537,10 @@ pub fn borg_flow_kill_corridor(st: &mut BorgState, rng: &mut dyn crate::rng::Dra
     }
 
     // Must have Stone to Mud spell
-    if !borg_spell_okay(st, TURN_STONE_TO_MUD)
-        && !borg_spell_okay(st, SHATTER_STONE)
-        && !crate::borg_item_use::borg_equips_ring(st, st.item_val.sv_ring_digging)
-        && !crate::borg_item_use::borg_equips_item(st, st.act.stone_to_mud, true)
+    if !borg_spell_okay(&Means::of(st), TURN_STONE_TO_MUD)
+        && !borg_spell_okay(&Means::of(st), SHATTER_STONE)
+        && !crate::borg_item_use::borg_equips_ring(&Means::of(st), st.item_val.sv_ring_digging)
+        && !crate::borg_item_use::borg_equips_item(&Means::of(st), st.act.stone_to_mud, true)
     {
         return false;
     }
@@ -586,19 +550,19 @@ pub fn borg_flow_kill_corridor(st: &mut BorgState, rng: &mut dyn crate::rng::Dra
     // 1) have LOS on him or
     // 2) this panel needs to have had Magic Map or Wizard light cast on it.
     // If Mapped, then the flow codes needs to be used.
-    if !borg_los(&st.cave, &st.game, kill.pos.y, kill.pos.x, st.borg.c.y, st.borg.c.x) {
+    if !borg_los(&st.cave, &st.game, kill.pos, st.borg.c) {
         // Extract panel
         let q_x = st.core.w_x / borg_panel_wid(&st.game);
         let q_y = st.core.w_y / borg_panel_hgt(&st.game);
 
-        let mapped = st.update.detect(Detect::Wall, q_y, q_x)
-            && st.update.detect(Detect::Wall, q_y, q_x + 1)
-            && st.update.detect(Detect::Wall, q_y + 1, q_x)
-            && st.update.detect(Detect::Wall, q_y + 1, q_x + 1);
+        let mapped = st.update.detect(Detect::Wall, loc { y: q_y, x: q_x })
+            && st.update.detect(Detect::Wall, loc { y: q_y, x: q_x + 1 })
+            && st.update.detect(Detect::Wall, loc { y: q_y + 1, x: q_x })
+            && st.update.detect(Detect::Wall, loc { y: q_y + 1, x: q_x + 1 });
         let mut map = borg_flow::borg_flow_clear(st);
         st.borg.status.digging = true;
-        borg_flow::borg_flow_enqueue_grid(st, &mut map, kill.pos.y, kill.pos.x);
-        borg_flow::borg_flow_spread(st, &mut map, 10, true, !mapped, false, -1, false);
+        borg_flow::borg_flow_enqueue_grid(st, &mut map, kill.pos);
+        borg_flow::borg_flow_spread(st, &mut map, 10, true, !mapped, false, None, false);
         if !borg_flow::borg_flow_commit(st, &map, c"Monster Path", i32::from(GOAL_KILL)) {
             return false;
         }
@@ -611,7 +575,7 @@ pub fn borg_flow_kill_corridor(st: &mut BorgState, rng: &mut dyn crate::rng::Dra
         let o_x = 0;
 
         // If I found 25 grids, then that spot will work well
-        if pattern_score(&st.borg, &st.cave, &st.game, &NORTH, o_x, o_y) == 25 {
+        if pattern_score(&st.borg, &st.cave, &st.game, &NORTH, loc { x: o_x, y: o_y }) == 25 {
             let spot = loc { x: st.borg.c.x + o_x + NORTH.dx[7], y: st.borg.c.y + o_y + NORTH.dy[7] };
             if crate::knowledge::distance(st.borg.c, spot) < b_distance {
                 b_y = o_y;
@@ -629,9 +593,9 @@ pub fn borg_flow_kill_corridor(st: &mut BorgState, rng: &mut dyn crate::rng::Dra
         let o_x = 0;
 
         // If I found 25 grids, then that spot will work well
-        if pattern_score(&st.borg, &st.cave, &st.game, &SOUTH, o_x, o_y) == 25 {
+        if pattern_score(&st.borg, &st.cave, &st.game, &SOUTH, loc { x: o_x, y: o_y }) == 25 {
             let (cy, cx) = (st.borg.c.y, st.borg.c.x);
-            if borg_distance(cy, cx, cy + o_y + SOUTH.dy[17], cx + o_x + SOUTH.dx[17])
+            if borg_distance(loc { y: cy, x: cx }, loc { y: cy + o_y + SOUTH.dy[17], x: cx + o_x + SOUTH.dx[17] })
                 < b_distance
             {
                 b_y = o_y;
@@ -639,7 +603,7 @@ pub fn borg_flow_kill_corridor(st: &mut BorgState, rng: &mut dyn crate::rng::Dra
                 b_s = true;
                 b_n = false;
                 b_distance =
-                    borg_distance(cy, cx, cy + b_y + SOUTH.dy[17], cx + b_x + SOUTH.dx[17]);
+                    borg_distance(loc { y: cy, x: cx }, loc { y: cy + b_y + SOUTH.dy[17], x: cx + b_x + SOUTH.dx[17] });
             }
         }
     }
@@ -651,9 +615,9 @@ pub fn borg_flow_kill_corridor(st: &mut BorgState, rng: &mut dyn crate::rng::Dra
         let o_y = 0;
 
         // If I found 25 grids, then that spot will work well
-        if pattern_score(&st.borg, &st.cave, &st.game, &EAST, o_x, o_y) == 25 {
+        if pattern_score(&st.borg, &st.cave, &st.game, &EAST, loc { x: o_x, y: o_y }) == 25 {
             let (cy, cx) = (st.borg.c.y, st.borg.c.x);
-            if borg_distance(cy, cx, cy + o_y + EAST.dy[13], cx + o_x + EAST.dx[13]) < b_distance
+            if borg_distance(loc { y: cy, x: cx }, loc { y: cy + o_y + EAST.dy[13], x: cx + o_x + EAST.dx[13] }) < b_distance
             {
                 b_y = o_y;
                 b_x = o_x;
@@ -661,7 +625,7 @@ pub fn borg_flow_kill_corridor(st: &mut BorgState, rng: &mut dyn crate::rng::Dra
                 b_s = false;
                 b_n = false;
                 b_distance =
-                    borg_distance(cy, cx, cy + b_y + EAST.dy[13], cx + b_x + EAST.dx[13]);
+                    borg_distance(loc { y: cy, x: cx }, loc { y: cy + b_y + EAST.dy[13], x: cx + b_x + EAST.dx[13] });
             }
         }
     }
@@ -673,9 +637,9 @@ pub fn borg_flow_kill_corridor(st: &mut BorgState, rng: &mut dyn crate::rng::Dra
         let o_y = 0;
 
         // If I found 25 grids, then that spot will work well
-        if pattern_score(&st.borg, &st.cave, &st.game, &WEST, o_x, o_y) == 25 {
+        if pattern_score(&st.borg, &st.cave, &st.game, &WEST, loc { x: o_x, y: o_y }) == 25 {
             let (cy, cx) = (st.borg.c.y, st.borg.c.x);
-            if borg_distance(cy, cx, cy + o_y + WEST.dy[11], cx + o_x + WEST.dx[11]) < b_distance
+            if borg_distance(loc { y: cy, x: cx }, loc { y: cy + o_y + WEST.dy[11], x: cx + o_x + WEST.dx[11] }) < b_distance
             {
                 b_y = o_y;
                 b_x = o_x;
@@ -684,7 +648,7 @@ pub fn borg_flow_kill_corridor(st: &mut BorgState, rng: &mut dyn crate::rng::Dra
                 b_s = false;
                 b_n = false;
                 b_distance =
-                    borg_distance(cy, cx, cy + o_y + WEST.dy[11], cx + o_x + WEST.dx[11]);
+                    borg_distance(loc { y: cy, x: cx }, loc { y: cy + o_y + WEST.dy[11], x: cx + o_x + WEST.dx[11] });
             }
         }
     }
@@ -695,8 +659,7 @@ pub fn borg_flow_kill_corridor(st: &mut BorgState, rng: &mut dyn crate::rng::Dra
     if b_n {
         return dig_to(
             st,
-            cy + b_y + NORTH.dy[7],
-            cx + b_x + NORTH.dx[7],
+            loc { y: cy + b_y + NORTH.dy[7], x: cx + b_x + NORTH.dx[7] },
             5,
             c"anti-summon corridor north type 1",
             false,
@@ -706,8 +669,7 @@ pub fn borg_flow_kill_corridor(st: &mut BorgState, rng: &mut dyn crate::rng::Dra
     if b_s {
         return dig_to(
             st,
-            cy + b_y + SOUTH.dy[17],
-            cx + b_x + SOUTH.dx[17],
+            loc { y: cy + b_y + SOUTH.dy[17], x: cx + b_x + SOUTH.dx[17] },
             6,
             c"anti-summon corridor south type 1",
             false,
@@ -717,8 +679,7 @@ pub fn borg_flow_kill_corridor(st: &mut BorgState, rng: &mut dyn crate::rng::Dra
     if b_e {
         return dig_to(
             st,
-            cy + b_y + EAST.dy[13],
-            cx + b_x + EAST.dx[13],
+            loc { y: cy + b_y + EAST.dy[13], x: cx + b_x + EAST.dx[13] },
             5,
             c"anti-summon corridor east type 1",
             true,
@@ -728,8 +689,7 @@ pub fn borg_flow_kill_corridor(st: &mut BorgState, rng: &mut dyn crate::rng::Dra
     if b_w {
         return dig_to(
             st,
-            cy + b_y + WEST.dy[11],
-            cx + b_x + WEST.dx[11],
+            loc { y: cy + b_y + WEST.dy[11], x: cx + b_x + WEST.dx[11] },
             5,
             c"anti-summon corridor west type 1",
             false,
@@ -746,7 +706,7 @@ pub fn borg_flow_kill_direct(st: &mut BorgState, twitchy: bool, rng: &mut dyn cr
     let mut b_d = i32::from(crate::knowledge::z_info().max_sight);
 
     // Assume we need to dig granite
-    if !borg_flow::borg_can_dig(st, false, FEAT_GRANITE as u8) {
+    if !borg_flow::borg_can_dig(&Means::of(st), false, FEAT_GRANITE as u8) {
         return false;
     }
 
@@ -779,7 +739,7 @@ pub fn borg_flow_kill_direct(st: &mut BorgState, twitchy: bool, rng: &mut dyn cr
             let kill = st.kills.kills[i as usize];
 
             // Skip "dead" monsters
-            if kill.r_idx == 0 {
+            if kill.r_idx == crate::borg_types::RaceIdx(0) {
                 continue;
             }
 
@@ -799,29 +759,30 @@ pub fn borg_flow_kill_direct(st: &mut BorgState, twitchy: bool, rng: &mut dyn cr
 
     // If no Kill, then pick the center of the map
     if b_i == -1 {
-        return dig_to_direct(st, AUTO_MAX_Y / 2, AUTO_MAX_X / 2, 150, c"center direct", rng);
+        return dig_to_direct(st, loc { y: AUTO_MAX_Y / 2, x: AUTO_MAX_X / 2 }, 150, c"center direct", rng);
     }
 
     // don't want it near permawall
     if b_i != 0 {
         // get the closest monster
         let kill = st.kills.kills[b_i as usize];
-        return dig_to_direct(st, kill.pos.y, kill.pos.x, 15, c"kill direct", rng);
+        return dig_to_direct(st, kill.pos, 15, c"kill direct", rng);
     }
 
     false
 }
 
 /// The flow of `borg_flow_kill_direct` (no `digging` flag).
-pub(super) fn dig_to_direct(st: &mut BorgState, y: i32, x: i32, depth: i32, who: &CStr, rng: &mut dyn crate::rng::Draw) -> bool {
+pub(super) fn dig_to_direct(st: &mut BorgState, at: loc, depth: i32, who: &CStr, rng: &mut dyn crate::rng::Draw) -> bool {
+    let (y, x) = (at.y, at.x);
     // Clear the flow codes
     let mut map = borg_flow::borg_flow_clear(st);
 
     // Enqueue the grid
-    borg_flow::borg_flow_enqueue_grid(st, &mut map, y, x);
+    borg_flow::borg_flow_enqueue_grid(st, &mut map, loc { y: y, x: x });
 
     // Spread the flow
-    borg_flow::borg_flow_spread(st, &mut map, depth, true, false, true, -1, false);
+    borg_flow::borg_flow_spread(st, &mut map, depth, true, false, true, None, false);
 
     // Attempt to Commit the flow
     if !borg_flow::borg_flow_commit(st, &map, who, GOAL_DIGGING) {

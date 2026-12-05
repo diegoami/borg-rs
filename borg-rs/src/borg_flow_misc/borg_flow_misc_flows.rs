@@ -2,6 +2,8 @@
 //!
 //! Moved from `borg_flow_misc.rs` (Track O2, O14), no body changed.
 
+use crate::headers::z_type_h::loc;
+use crate::borg_danger::Means;
 use super::*;
 
 /// Attempt to flow to a safe grid in order to rest up properly.  Following a
@@ -70,9 +72,9 @@ pub fn borg_flow_recover(st: &mut BorgState, dist: i32, rng: &mut dyn crate::rng
     while y < st.borg.c.y + 25 {
         let mut x = st.borg.c.x - 25;
         while x < st.borg.c.x + 25 {
-            if recover_grid_ok(st, y, x) {
+            if recover_grid_ok(st, loc { y: y, x: x }) {
                 /* Careful -- Remember it */
-                st.flow.temp_push(y, x);
+                st.flow.temp_push(loc { y: y, x: x });
             }
             x += 1;
         }
@@ -91,15 +93,16 @@ pub fn borg_flow_recover(st: &mut BorgState, dist: i32, rng: &mut dyn crate::rng
     enqueue_temp(st, &mut map);
 
     /* Spread the flow */
-    borg_flow_spread(st, &mut map, dist, false, true, false, -1, false);
+    borg_flow_spread(st, &mut map, dist, false, true, false, None, false);
 
     commit_and_step(st, &map, c"Recover Grid", GOAL_RECOVER, rng)
 }
 
 /// The tests of one grid of `borg_flow_recover()`'s scan, in C's order.
-pub(super) fn recover_grid_ok(st: &BorgState, y: i32, x: i32) -> bool {
+pub(super) fn recover_grid_ok(st: &BorgState, at: loc) -> bool {
+    let (y, x) = (at.y, at.x);
     /* Stay in bounds */
-    if !st.game.in_bounds(x, y) {
+    if !st.game.in_bounds(loc { x: x, y: y }) {
         return false;
     }
 
@@ -114,19 +117,19 @@ pub(super) fn recover_grid_ok(st: &BorgState, y: i32, x: i32) -> bool {
     }
 
     /* Is this grid a happy grid? */
-    if !borg_happy_grid_bold(st, y, x) {
+    if !borg_happy_grid_bold(st, loc { y: y, x: x }) {
         return false;
     }
 
     /* Can't rest on a wall grid. */
     /* HACK depends on FEAT order, kinda evil */
-    let feat = u32::from(st.cave.grid(x, y).feat);
+    let feat = u32::from(st.cave.grid(loc { x: x, y: y }).feat);
     if feat >= FEAT_SECRET && feat != FEAT_PASS_RUBBLE {
         return false;
     }
 
     /* Can I rest on that one? */
-    borg_check_rest(st, y, x)
+    borg_check_rest(st, loc { y: y, x: x })
 }
 
 /// Prepare to "flow" towards mineral veins with treasure
@@ -149,7 +152,7 @@ pub fn borg_flow_vein(st: &mut BorgState, viewable: bool, nearness: i32, rng: &m
     if st.borg.times_twitch > 21 {
         min_feat = FEAT_MAGMA_K as u8;
     }
-    if !borg_can_dig(st, true, min_feat) {
+    if !borg_can_dig(&Means::of(st), true, min_feat) {
         return false;
     }
 
@@ -168,7 +171,7 @@ pub fn borg_flow_vein(st: &mut BorgState, viewable: bool, nearness: i32, rng: &m
         i += 1;
 
         /* Get the grid */
-        let ag = *st.cave.grid(x, y);
+        let ag = *st.cave.grid(loc { x: x, y: y });
 
         /* Require line of sight if requested */
         if viewable && ag.info & BORG_VIEW == 0 {
@@ -181,7 +184,7 @@ pub fn borg_flow_vein(st: &mut BorgState, viewable: bool, nearness: i32, rng: &m
 
         /* obtain the number of steps from this take to the stairs */
         if nearness > 5 && st.borg.tr(BI_CLEVEL) < 20 {
-            let cost = borg_flow_cost_stair(st, y, x, b_stair);
+            let cost = borg_flow_cost_stair(st, loc { y: y, x: x }, b_stair);
 
             /* Check the distance to stair for this proposed grid, unless i am
              * looking for very close items (leash) */
@@ -190,7 +193,7 @@ pub fn borg_flow_vein(st: &mut BorgState, viewable: bool, nearness: i32, rng: &m
             }
         }
         /* Careful -- Remember it */
-        st.flow.temp_push(y, x);
+        st.flow.temp_push(loc { y: y, x: x });
     }
 
     /* Nothing to mine */
@@ -208,7 +211,7 @@ pub fn borg_flow_vein(st: &mut BorgState, viewable: bool, nearness: i32, rng: &m
     /* if we are not flowing toward items that we can see, make sure they */
     /* are at least easily reachable.  The second flag is weather or not  */
     /* to avoid unkown squares.  This was for performance. */
-    borg_flow_spread(st, &mut map, nearness, true, !viewable, false, -1, false);
+    borg_flow_spread(st, &mut map, nearness, true, !viewable, false, None, false);
 
     commit_and_step(st, &map, c"vein", GOAL_TAKE, rng)
 }
@@ -320,7 +323,7 @@ pub fn borg_flow_spastic(st: &mut BorgState, bored: bool, rng: &mut dyn crate::r
     /* Not bored */
     if !bored {
         /* Look around for danger */
-        let p = borg_danger(st, st.borg.c.y, st.borg.c.x, 1, true, false);
+        let p = borg_danger(st, st.borg.c, 1, true, false);
 
         /* Avoid searching when in danger */
         if p > i32::from(st.borg.avoidance) / 4 {
@@ -340,7 +343,7 @@ pub fn borg_flow_spastic(st: &mut BorgState, bored: bool, rng: &mut dyn crate::r
         st.flow_misc.spastic_y = 0;
 
         let (cx, cy) = (st.borg.c.x, st.borg.c.y);
-        let xtra = st.cave.grid(cx, cy).xtra;
+        let xtra = st.cave.grid(loc { x: cx, y: cy }).xtra;
 
         /* Take note */
         borg_note(&st.log, &format!("# Spastic Searching at ({cx},{cy})...value:{xtra}"));
@@ -352,7 +355,7 @@ pub fn borg_flow_spastic(st: &mut BorgState, bored: bool, rng: &mut dyn crate::r
             let yy = cy + i32::from(crate::knowledge::ddy_ddd(i));
 
             /* Current grid */
-            let ag = st.cave.grid_mut(xx, yy);
+            let ag = st.cave.grid_mut(loc { x: xx, y: yy });
 
             /* Tweak -- Remember the search */
             if ag.xtra < 100 {
@@ -366,7 +369,7 @@ pub fn borg_flow_spastic(st: &mut BorgState, bored: bool, rng: &mut dyn crate::r
 
     /* Reverse flow, not optimized: it starts at the borg's own grid (cost 0)
      * and an optimized spread stops before reaching any other grid. */
-    let map = borg_flow_reverse(st, 250, cfg!(feature = "vanilla-angband"), false, false, -1, false);
+    let map = borg_flow_reverse(st, 250, cfg!(feature = "vanilla-angband"), false, false, None, false);
 
     let panel_hgt = borg_panel_hgt(&st.game);
     let panel_wid = borg_panel_wid(&st.game);
@@ -376,7 +379,7 @@ pub fn borg_flow_spastic(st: &mut BorgState, bored: bool, rng: &mut dyn crate::r
     for y in 1..AUTO_MAX_Y - 1 {
         for x in 1..AUTO_MAX_X - 1 {
             /* Acquire the grid */
-            let ag = *st.cave.grid(x, y);
+            let ag = *st.cave.grid(loc { x: x, y: y });
 
             /* Skip unknown grids */
             if u32::from(ag.feat) == FEAT_NONE {
@@ -394,7 +397,7 @@ pub fn borg_flow_spastic(st: &mut BorgState, bored: bool, rng: &mut dyn crate::r
             }
 
             /* Acquire the cost */
-            let cost = i32::from(map.cost_at(y, x));
+            let cost = i32::from(map.cost_at(loc { y: y, x: x }));
 
             /* Skip "unreachable" grids */
             if cost >= 250 {
@@ -425,7 +428,7 @@ pub fn borg_flow_spastic(st: &mut BorgState, bored: bool, rng: &mut dyn crate::r
             }
 
             /* Avoid searching detected sectors */
-            if st.update.detect(Detect::Door, y / panel_hgt, x / panel_wid) {
+            if st.update.detect(Detect::Door, loc { y: y / panel_hgt, x: x / panel_wid }) {
                 continue;
             }
 
@@ -434,9 +437,9 @@ pub fn borg_flow_spastic(st: &mut BorgState, bored: bool, rng: &mut dyn crate::r
                 let (sy, sx) = (st.stairs.less.y[b_stair as usize], st.stairs.less.x[b_stair as usize]);
 
                 /* Check the distance of this grid to the stair */
-                let j = borg_distance(sy, sx, y, x);
+                let j = borg_distance(loc { y: sy, x: sx }, loc { y: y, x: x });
                 /* Distance of me to the stairs */
-                let b_j = borg_distance(st.borg.c.y, st.borg.c.x, sy, sx);
+                let b_j = borg_distance(st.borg.c, loc { y: sy, x: sx });
 
                 /* skip far away grids while I am close to stair*/
                 if b_j <= clevel * 3 + 9 && j >= clevel * 3 + 9 {
@@ -467,7 +470,7 @@ pub fn borg_flow_spastic(st: &mut BorgState, bored: bool, rng: &mut dyn crate::r
                 let yy = y + i32::from(crate::knowledge::ddy_ddd(i));
 
                 /* Get the grid contents */
-                *g = *st.cave.grid(xx, yy);
+                *g = *st.cave.grid(loc { x: xx, y: yy });
             }
 
             let Some(v) = spastic_value(&st.borg, &nb, ag.xtra, cost, bored) else {
@@ -499,10 +502,10 @@ pub fn borg_flow_spastic(st: &mut BorgState, bored: bool, rng: &mut dyn crate::r
     st.flow_misc.spastic_y = b_y as u8;
 
     /* Enqueue the grid */
-    borg_flow_enqueue_grid(st, &mut map, b_y, b_x);
+    borg_flow_enqueue_grid(st, &mut map, loc { y: b_y, x: b_x });
 
     /* Spread the flow */
-    borg_flow_spread(st, &mut map, 250, true, false, false, -1, false);
+    borg_flow_spread(st, &mut map, 250, true, false, false, None, false);
 
     commit_and_step(st, &map, c"spastic", GOAL_XTRA, rng)
 }
@@ -539,10 +542,10 @@ pub fn borg_flow_shop_entry(st: &mut BorgState, i: i32, rng: &mut dyn crate::rng
     let mut map = borg_flow_clear(st);
 
     /* Enqueue the grid */
-    borg_flow_enqueue_grid(st, &mut map, y, x);
+    borg_flow_enqueue_grid(st, &mut map, loc { y: y, x: x });
 
     /* Spread the flow */
-    borg_flow_spread(st, &mut map, 250, true, false, false, -1, false);
+    borg_flow_spread(st, &mut map, 250, true, false, false, None, false);
 
     /* Attempt to Commit the flow (as the store's feature name) */
     let name = crate::knowledge::store_feat_name(i as usize);
@@ -572,7 +575,7 @@ pub fn borg_flow_light(st: &mut BorgState, why: i32, rng: &mut dyn crate::rng::D
     for y in w_y..(w_y + screen_hgt).min(AUTO_MAX_Y) {
         for x in w_x..(w_x + screen_wid).min(AUTO_MAX_X) {
             /* Not a perma-lit, and not our spot. */
-            if st.cave.grid(x, y).info & BORG_GLOW == 0 {
+            if st.cave.grid(loc { x: x, y: y }).info & BORG_GLOW == 0 {
                 continue;
             }
 
@@ -604,12 +607,12 @@ pub fn borg_flow_light(st: &mut BorgState, why: i32, rng: &mut dyn crate::rng::D
         /* Enqueue the grid */
         let y = i32::from(st.light.glow_y[i as usize]);
         let x = i32::from(st.light.glow_x[i as usize]);
-        borg_flow_enqueue_grid(st, &mut map, y, x);
+        borg_flow_enqueue_grid(st, &mut map, loc { y: y, x: x });
         i += 1;
     }
 
     /* Spread the flow */
-    borg_flow_spread(st, &mut map, 250, true, false, false, -1, false);
+    borg_flow_spread(st, &mut map, 250, true, false, false, None, false);
 
     commit_and_step(st, &map, c"a lighted area", why, rng)
 }
@@ -625,11 +628,11 @@ pub fn borg_flow_vault(st: &mut BorgState, nearness: i32, rng: &mut dyn crate::r
     }
 
     /* no need if we can't dig at least quartz */
-    if !borg_can_dig(st, false, FEAT_QUARTZ as u8) {
+    if !borg_can_dig(&Means::of(st), false, FEAT_QUARTZ as u8) {
         return false;
     }
 
-    let can_dig_hard = borg_can_dig(st, false, FEAT_GRANITE as u8);
+    let can_dig_hard = borg_can_dig(&Means::of(st), false, FEAT_GRANITE as u8);
 
     let (screen_hgt, screen_wid) = screen_hgt_wid(&st.game);
     let (w_x, w_y) = (st.core.w_x, st.core.w_y);
@@ -643,7 +646,7 @@ pub fn borg_flow_vault(st: &mut BorgState, nearness: i32, rng: &mut dyn crate::r
                 continue;
             }
 
-            let feat = u32::from(st.cave.grid(x, y).feat);
+            let feat = u32::from(st.cave.grid(loc { x: x, y: y }).feat);
 
             /* only deal with excavatable walls */
             if feat != FEAT_RUBBLE
@@ -665,17 +668,17 @@ pub fn borg_flow_vault(st: &mut BorgState, nearness: i32, rng: &mut dyn crate::r
                 let b_y = y + i32::from(crate::knowledge::ddy_ddd(i));
 
                 /* Bounds check */
-                if !st.game.in_bounds_fully(b_x, b_y) {
+                if !st.game.in_bounds_fully(loc { x: b_x, y: b_y }) {
                     continue;
                 }
 
                 /* Not a perma, and not our spot. */
-                if u32::from(st.cave.grid(b_x, b_y).feat) != FEAT_PERM {
+                if u32::from(st.cave.grid(loc { x: b_x, y: b_y }).feat) != FEAT_PERM {
                     continue;
                 }
 
                 /* keep count */
-                st.flow.temp_push(y, x);
+                st.flow.temp_push(loc { y: y, x: x });
             }
         }
     }
@@ -691,7 +694,7 @@ pub fn borg_flow_vault(st: &mut BorgState, nearness: i32, rng: &mut dyn crate::r
     enqueue_temp(st, &mut map);
 
     /* Spread the flow */
-    borg_flow_spread(st, &mut map, 250, true, false, false, -1, false);
+    borg_flow_spread(st, &mut map, 250, true, false, false, None, false);
 
     commit_and_step(st, &map, c"vault excavation", GOAL_VAULT, rng)
 }

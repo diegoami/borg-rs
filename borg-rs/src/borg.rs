@@ -168,6 +168,25 @@ pub struct BorgTimes {
     pub last_kill_mult: BorgTime,
 }
 
+/// The pack item a shop goal sells or drops (`goal.item`): `None` where the
+/// donor stored -1 (Track O2, #433). A new goal names slot 0, as the donor's
+/// zeroed `borg` record did.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct GoalItem(pub Option<crate::borg_types::Slot>);
+
+impl GoalItem {
+    /// The donor's integer: the slot, or -1 for none (the town records).
+    pub fn raw(self) -> i16 {
+        self.0.map_or(-1, |s| s.0 as i16)
+    }
+}
+
+impl Default for GoalItem {
+    fn default() -> Self {
+        GoalItem(Some(crate::borg_types::Slot(0)))
+    }
+}
+
 #[derive(Clone, Default)]
 pub struct BorgGoal {
     pub type_0: i16,
@@ -183,7 +202,7 @@ pub struct BorgGoal {
     pub descending: i32,
     pub shop: i16,
     pub ware: i16,
-    pub item: i16,
+    pub item: GoalItem,
     pub do_best: bool,
     /// `z_info->equip_slots_max` entries while a "best" list is pending
     /// (borg-item-wear.c); empty = NULL.
@@ -252,14 +271,31 @@ pub struct BorgIdInfo {
     pub drolem: u32,
 }
 
-#[derive(Copy, Clone, Default)]
+#[derive(Copy, Clone)]
 pub struct BorgNear {
     pub morgoth: bool,
     pub breeder: bool,
     pub unique: i16,
     pub evil_unique: bool,
     pub summoner: bool,
-    pub summoner_idx: i16,
+    /// The summoner close enough for an anti-summon corridor, `None`
+    /// where the donor stored -1.
+    pub summoner_idx: Option<crate::borg_types::KillIdx>,
+}
+
+impl Default for BorgNear {
+    /// The donor's zeroed record: its summoner index named kill 0 until the
+    /// first scan reset it to -1.
+    fn default() -> Self {
+        Self {
+            morgoth: false,
+            breeder: false,
+            unique: 0,
+            evil_unique: false,
+            summoner: false,
+            summoner_idx: Some(crate::borg_types::KillIdx(0)),
+        }
+    }
 }
 
 impl Borg {

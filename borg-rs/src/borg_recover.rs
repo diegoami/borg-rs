@@ -15,6 +15,7 @@
 //!    and not for profit purposes provided that this copyright and statement
 //!    are included in all such copies.  Other copyrights may also apply.
 
+use crate::borg_danger::Means;
 use crate::borg_danger::borg_danger;
 use crate::borg_inventory::borg_slot;
 use crate::borg_execute::{borg_execute, Command};
@@ -52,9 +53,9 @@ fn rest(cmds: &crate::borg_execute::CommandLog, c: u8) {
 /// Like C, this assumes the slot exists (the caller has checked
 /// `borg.has[kind]`); a missing rod would index `borg_items[-1]` in C and
 /// panics here.
-fn rod_charging(st: &BorgState, sval: i32) -> bool {
-    let slot = borg_slot(st, TV_ROD as i32, sval);
-    st.items.items[slot as usize].pval == 0
+fn rod_charging(m: &Means, sval: i32) -> bool {
+    let slot = borg_slot(m, TV_ROD as i32, sval);
+    m.items.items[slot as usize].pval == 0
 }
 
 /// Attempt to recover from damage and such after a battle.
@@ -86,7 +87,7 @@ pub fn borg_recover(st: &mut BorgState, rng: &mut dyn crate::rng::Draw) -> bool 
     /*** Do not recover when in danger ***/
 
     // Look around for danger
-    let p = borg_danger(st, st.borg.c.y, st.borg.c.x, 1, true, false);
+    let p = borg_danger(st, st.borg.c, 1, true, false);
 
     // Never recover in dangerous situations
     if p > i32::from(st.borg.avoidance) / 4 {
@@ -369,8 +370,8 @@ pub fn borg_recover(st: &mut BorgState, rng: &mut dyn crate::rng::Draw) -> bool 
     let kv_healing = st.item_val.kv_rod_healing as usize;
     if (st.borg.has[kv_recall] != 0 || st.borg.has[kv_healing] != 0)
         // Step 1.  Recharge just 1 rod.
-        && ((st.borg.has[kv_healing] != 0 && rod_charging(st, st.item_val.sv_rod_healing))
-            || (st.borg.has[kv_recall] != 0 && rod_charging(st, st.item_val.sv_rod_recall)))
+        && ((st.borg.has[kv_healing] != 0 && rod_charging(&Means::of(st), st.item_val.sv_rod_healing))
+            || (st.borg.has[kv_recall] != 0 && rod_charging(&Means::of(st), st.item_val.sv_rod_recall)))
         // Mages can cast the recharge spell
 
         // Rest until at least one recharges
@@ -378,8 +379,8 @@ pub fn borg_recover(st: &mut BorgState, rng: &mut dyn crate::rng::Draw) -> bool 
         && st.borg.tr(BI_ISCUT) == 0
         && st.borg.tr(BI_ISHUNGRY) == 0
         && st.borg.tr(BI_ISPOISONED) == 0
-        && borg_flow_misc::borg_check_rest(st, st.borg.c.y, st.borg.c.x)
-        && !borg_spell_okay(st, RECHARGING)
+        && borg_flow_misc::borg_check_rest(st, st.borg.c)
+        && !borg_spell_okay(&Means::of(st), RECHARGING)
     {
         borg_note(&st.log, "# Resting to recharge a rod...");
 
@@ -411,7 +412,7 @@ pub fn borg_recover(st: &mut BorgState, rng: &mut dyn crate::rng::Draw) -> bool 
             || st.borg.tr(BI_ISHEAVYSTUN) != 0
             || st.borg.tr(BI_CURHP) < st.borg.tr(BI_MAXHP)
             || st.borg.tr(BI_CURSP) < st.borg.tr(BI_MAXSP) * sp_tenths / 10)
-        && borg_flow_misc::borg_check_rest(st, st.borg.c.y, st.borg.c.x)
+        && borg_flow_misc::borg_check_rest(st, st.borg.c)
         && !st.borg.mon.scary
         && p <= i32::from(
             st.danger.fear_region[(st.borg.c.y / 11) as usize][(st.borg.c.x / 11) as usize],
@@ -444,7 +445,7 @@ pub fn borg_recover(st: &mut BorgState, rng: &mut dyn crate::rng::Draw) -> bool 
         && (st.borg.tr(BI_CLEVEL) <= 40 || st.borg.tr(BI_CDEPTH) >= 85)
         && st.borg.tr(BI_CURSP) < st.borg.tr(BI_MAXSP) * 8 / 10
         && p < i32::from(st.borg.avoidance) / 10
-        && borg_flow_misc::borg_check_rest(st, st.borg.c.y, st.borg.c.x)
+        && borg_flow_misc::borg_check_rest(st, st.borg.c)
         && st.borg.tr(BI_ISWEAK) == 0
         && st.borg.tr(BI_ISCUT) == 0
         && st.borg.tr(BI_ISHUNGRY) == 0

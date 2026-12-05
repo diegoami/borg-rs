@@ -52,8 +52,8 @@ pub fn borg_calc_blows_as(game: &crate::game_view::LiveGame, me: &Me, item: &bor
 }
 
 /// Helper function -- notice one slot of ammo (`borg_notice_ammo`).
-pub(super) fn borg_notice_ammo(st: &BorgState, kit: &mut Kit, slot: i32) {
-    let item = kit.items[slot as usize];
+pub(super) fn borg_notice_ammo(st: &BorgState, kit: &mut Kit, slot: crate::borg_types::Slot) {
+    let item = kit.items[slot.ix()];
 
     /* Skip empty items */
     if item.iqty == 0 {
@@ -65,7 +65,7 @@ pub(super) fn borg_notice_ammo(st: &BorgState, kit: &mut Kit, slot: i32) {
         let mut t = Traits(&mut kit.borg.trait_);
 
         /* number of inventory slots the quiver used  */
-        if slot >= quiver_start() {
+        if slot >= crate::borg_types::Slot(quiver_start()) {
             t[BI_QUIVER_SLOTS] += 1;
         }
 
@@ -86,7 +86,7 @@ pub(super) fn borg_notice_ammo(st: &BorgState, kit: &mut Kit, slot: i32) {
         if item.uncursable {
             t[BI_WHERE_CURSED] |= BORG_QUILL as i32;
             if t[BI_FIRST_CURSED] == 0 {
-                t[BI_FIRST_CURSED] = slot + 1;
+                t[BI_FIRST_CURSED] = slot.0 + 1;
             }
 
             t[BI_AMISSILES_CURSED] += iqty;
@@ -1237,6 +1237,6 @@ pub(super) fn borg_notice_equipment(st: &BorgState, kit: &mut Kit) {
 
     /* Ignore invalid missiles */
     for i in quiver_start()..quiver_end() {
-        borg_notice_ammo(st, kit, i);
+        borg_notice_ammo(st, kit, crate::borg_types::Slot(i));
     }
 }

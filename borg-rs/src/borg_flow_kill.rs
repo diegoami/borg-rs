@@ -30,7 +30,7 @@ use crate::borg_cave_light::BORG_LIGHT;
 use crate::borg_cave_view::BORG_VIEW;
 use crate::borg_danger::{borg_danger, borg_danger_one_kill};
 use crate::borg_fight_attack::{
-    borg_attack_aux_launch, borg_attack_aux_launch_score, borg_attack_aux_spell_bolt,
+    borg_attack_aux_launch_score,
     borg_attack_aux_spell_bolt_score, FightScratch,
 };
 use crate::borg_io::borg_note_bytes;
@@ -95,7 +95,7 @@ pub const KILLS_MAX: usize = 256;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct BorgKill {
     /// Race index
-    pub r_idx: u16,
+    pub r_idx: crate::borg_types::RaceIdx,
     /// Verified race
     pub known: bool,
     /// Probably awake
@@ -139,13 +139,13 @@ pub struct BorgKill {
     /// When last seen
     pub when: BorgTime,
     /// Game's index
-    pub m_idx: i16,
+    pub m_idx: crate::borg_types::MonIdx,
 }
 
 impl BorgKill {
     /// An all-zero record (`memset(kill, 0, sizeof(borg_kill))`).
     pub const BLANK: BorgKill = BorgKill {
-        r_idx: 0,
+        r_idx: crate::borg_types::RaceIdx(0),
         known: false,
         awake: false,
         confused: false,
@@ -168,7 +168,7 @@ impl BorgKill {
         level: 0,
         spell_flags: [0; 85],
         when: 0,
-        m_idx: 0,
+        m_idx: crate::borg_types::MonIdx(0),
     };
 }
 
@@ -238,13 +238,13 @@ fn borg_timer(borg: &crate::borg::Borg, t: BorgTime) -> i32 {
 }
 
 /// `rf_has(r_info[r_idx].flags, flag)`
-fn rf_has(r_idx: impl Into<u32>, flag: u32) -> bool {
-    crate::knowledge::race_flag_has(r_idx.into() as usize, flag)
+fn rf_has(r_idx: crate::borg_types::RaceIdx, flag: u32) -> bool {
+    crate::knowledge::race_flag_has(r_idx, flag)
 }
 
 /// `rsf_has(r_info[r_idx].spell_flags, flag)`
-fn rsf_has(r_idx: impl Into<u32>, flag: u32) -> bool {
-    let r = crate::knowledge::race(r_idx.into() as usize);
+fn rsf_has(r_idx: crate::borg_types::RaceIdx, flag: u32) -> bool {
+    let r = crate::knowledge::race(r_idx);
     crate::knowledge::flag_has(&r.spell_flags, flag as i32)
 }
 
@@ -326,23 +326,23 @@ fn screen_hgt_wid(game: &crate::game_view::GameView) -> (i32, i32) {
 
 /// The race name to show (`borg_race_name`): adds safeguards against
 /// player ghosts or dead monsters.
-pub fn borg_race_name(r_idx: i32) -> &'static CStr {
+pub fn borg_race_name(r_idx: crate::borg_types::RaceIdx) -> &'static CStr {
     // Paranoia
-    if r_idx == 0 {
+    if r_idx == crate::borg_types::RaceIdx::default() {
         return c"dead monster";
     }
 
     // "player ghosts"
-    if r_idx >= i32::from(crate::knowledge::z_info().r_max) - 1 {
+    if r_idx.ix() + 1 >= usize::from(crate::knowledge::z_info().r_max) {
         return c"player ghost";
     }
 
-    crate::knowledge::race_name_cstr(r_idx as usize)
+    crate::knowledge::race_name_cstr(r_idx)
 }
 
 /// `borg_race_name(r_idx)` as bytes.
-fn race_name(r_idx: impl Into<i32>) -> &'static [u8] {
-    borg_race_name(r_idx.into()).to_bytes()
+fn race_name(r_idx: crate::borg_types::RaceIdx) -> &'static [u8] {
+    borg_race_name(r_idx).to_bytes()
 }
 
 // ---------------------------------------------------------------------------
@@ -384,7 +384,7 @@ fn set_health(kill: &mut BorgKill, m: &crate::game_view::MonsterView) {
 
 /// Preload the spells from the race into this individual monster.
 pub(crate) fn load_spells(kill: &mut BorgKill) {
-    let r = crate::knowledge::race(usize::from(kill.r_idx));
+    let r = crate::knowledge::race(kill.r_idx);
     kill.spell_flags[0] = u32::from(r.spell_flags[0]);
     kill.spell_flags[1] = u32::from(r.spell_flags[1]);
     kill.spell_flags[2] = u32::from(r.spell_flags[2]);
@@ -408,7 +408,7 @@ fn update_kill_tail(st: &mut BorgState, i: usize) {
     let kill = st.kills.kills[i];
 
     // We want to remember Morgy's panel
-    if u32::from(kill.r_idx) == st.borg.id.morgoth {
+    if u32::from(kill.r_idx.0) == st.borg.id.morgoth {
         let (screen_hgt, screen_wid) = screen_hgt_wid(&st.game);
         st.borg.mon.morgoth_panel.y =
             morgoth_panel(kill.pos.y, borg_panel_hgt(&st.game), DUNGEON_HGT, screen_hgt);
@@ -419,7 +419,7 @@ fn update_kill_tail(st: &mut BorgState, i: usize) {
     // Force the monster to be sitting on a floor
     // grid unless that monster can pass through walls
     let pass_wall = rf_has(kill.r_idx, RF_PASS_WALL);
-    let g = st.cave.grid_mut(kill.pos.x, kill.pos.y);
+    let g = st.cave.grid_mut(kill.pos);
     if !pass_wall {
         g.feat = FEAT_FLOOR as u8;
     }
@@ -472,7 +472,7 @@ const WEST: Pattern = Pattern {
 /// Create a kill at the given location (`borg_create_kill`)
 pub fn borg_create_kill(st: &mut BorgState, who: &[u8], c: loc, rng: &mut dyn crate::rng::Draw) -> i32 {
     let r_idx = borg_guess_race_name(&st.borg, &st.kills, &st.log, who);
-    borg_new_kill(st, r_idx, c.y, c.x, rng)
+    borg_new_kill(st, crate::borg_types::RaceIdx(r_idx as u16), c, rng)
 }
 
 /// Sort a name table with the Borg's quicksort (strcmp, then index).
@@ -504,25 +504,25 @@ const NAMES_MAX: usize = 1024;
 
 /// Record the race indexes the Borg code refers to by name (each test
 /// sets its own field, so the C order does not matter).
-fn note_monster_id(st: &mut BorgState, name: &[u8], ridx: u32) {
+fn note_monster_id(st: &mut BorgState, name: &[u8], ridx: crate::borg_types::RaceIdx) {
     let id = &mut st.borg.id;
     if name == b"Morgoth, Lord of Darkness" {
-        id.morgoth = ridx;
+        id.morgoth = u32::from(ridx.0);
     }
     if name == b"Sauron, the Sorcerer" {
-        id.sauron = ridx;
+        id.sauron = u32::from(ridx.0);
     }
     if name == b"The Tarrasque" {
-        id.tarrasque = ridx;
+        id.tarrasque = u32::from(ridx.0);
     }
     if name == b"squint-eyed rogue" {
-        id.squint_eyed_rogue = ridx;
+        id.squint_eyed_rogue = u32::from(ridx.0);
     }
     if prefix(name, b"Grip") {
-        id.grip = ridx;
+        id.grip = u32::from(ridx.0);
     }
     if prefix(name, b"Fang") {
-        id.fang = ridx;
+        id.fang = u32::from(ridx.0);
     }
     let exact: [(&[u8], &mut u32); 30] = [
         (b"small kobold", &mut id.small_kobold),
@@ -558,14 +558,14 @@ fn note_monster_id(st: &mut BorgState, name: &[u8], ridx: u32) {
     ];
     for (want, slot) in exact {
         if name == want {
-            *slot = ridx;
+            *slot = u32::from(ridx.0);
         }
     }
     if stristr(name, b"Herald of Ulmo") {
-        id.osse = ridx;
+        id.osse = u32::from(ridx.0);
     }
     if name == b"drolem" {
-        id.drolem = ridx;
+        id.drolem = u32::from(ridx.0);
     }
 }
 
@@ -580,7 +580,7 @@ fn borg_init_monster_names(st: &mut BorgState) {
 
     // Collect "unique" monsters
     for i in 1..r_max {
-        let r = crate::knowledge::race(i as usize);
+        let r = crate::knowledge::race(crate::borg_types::RaceIdx(i as u16));
 
         // Skip non-monsters
         if r.name.is_none() {
@@ -588,15 +588,15 @@ fn borg_init_monster_names(st: &mut BorgState) {
         }
 
         // mark off any monster ids that are used in the code
-        note_monster_id(st, crate::knowledge::race_name(i as usize), r.ridx);
+        note_monster_id(st, crate::knowledge::race_name(crate::borg_types::RaceIdx(i as u16)), r.ridx);
 
         // Skip non-unique monsters
-        if !rf_has(i, RF_UNIQUE) {
+        if !rf_has(crate::borg_types::RaceIdx(i as u16), RF_UNIQUE) {
             continue;
         }
 
         assert!(text.len() < NAMES_MAX, "C overflows text[1024]");
-        text.push(massage(crate::knowledge::race_name(i as usize)));
+        text.push(massage(crate::knowledge::race_name(crate::borg_types::RaceIdx(i as u16))));
         what.push(i as i16);
     }
 
@@ -611,7 +611,7 @@ fn borg_init_monster_names(st: &mut BorgState) {
 
     // Collect "normal" monsters
     for i in 1..r_max {
-        let r = crate::knowledge::race(i as usize);
+        let r = crate::knowledge::race(crate::borg_types::RaceIdx(i as u16));
 
         // Skip non-monsters
         if r.name.is_none() {
@@ -619,14 +619,14 @@ fn borg_init_monster_names(st: &mut BorgState) {
         }
 
         // Skip unique monsters
-        if rf_has(i, RF_UNIQUE) {
+        if rf_has(crate::borg_types::RaceIdx(i as u16), RF_UNIQUE) {
             continue;
         }
 
         assert!(text.len() < NAMES_MAX, "C overflows text[1024]");
-        text.push(massage(crate::knowledge::race_name(i as usize)));
+        text.push(massage(crate::knowledge::race_name(crate::borg_types::RaceIdx(i as u16))));
         what.push(i as i16);
-        if let Some(plural) = crate::knowledge::race_plural(i as usize) {
+        if let Some(plural) = crate::knowledge::race_plural(crate::borg_types::RaceIdx(i as u16)) {
             assert!(text.len() < NAMES_MAX, "C overflows text[1024]");
             text.push(massage(plural));
             what.push(i as i16);
@@ -674,7 +674,7 @@ pub fn borg_init_flow_kill(st: &mut BorgState) {
     // marked non-uniques with max_num 0; it now seeds the dead-unique
     // table with the uniques)
     for i in 1..(r_max as i32 - 1) {
-        let r = crate::knowledge::race(i as usize);
+        let r = crate::knowledge::race(crate::borg_types::RaceIdx(i as u16));
 
         // Skip non-monsters
         if r.name.is_none() {
@@ -682,7 +682,7 @@ pub fn borg_init_flow_kill(st: &mut BorgState) {
         }
 
         // Skip non-uniques
-        if !rf_has(i as u32, RF_UNIQUE) {
+        if !rf_has(crate::borg_types::RaceIdx(i as u16), RF_UNIQUE) {
             continue;
         }
 
@@ -710,7 +710,7 @@ mod tests {
     #[test]
     fn tracked_health_matches_reference() {
         let mut monster = crate::game_view::MonsterView {
-            midx: 1,
+            midx: crate::borg_types::MonIdx(1),
             grid: loc { x: 0, y: 0 },
             hp: 0,
             maxhp: 0,

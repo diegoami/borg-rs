@@ -11,7 +11,7 @@ use super::*;
 /// of excessive danger, or because the level is "bizarre".
 pub(super) fn borg_think_dungeon_brave(st: &mut BorgState, rng: &mut dyn crate::rng::Draw) -> bool {
     /*** Local stuff ***/
-    let p1 = borg_danger(st, st.borg.c.y, st.borg.c.x, 1, true, false);
+    let p1 = borg_danger(st, st.borg.c, 1, true, false);
 
     /* Try a defense maneuver on 100 */
     if st.borg.tr(BI_CDEPTH) == 100 && borg_defend(st, p1, rng) {
@@ -32,7 +32,7 @@ pub(super) fn borg_think_dungeon_brave(st: &mut BorgState, rng: &mut dyn crate::
 
     /* Take stairs down */
     /* Usable stairs */
-    if feat_at(&st.cave, st.borg.c.x, st.borg.c.y) == FEAT_MORE {
+    if feat_at(&st.cave, st.borg.c) == FEAT_MORE {
         /* Take the stairs */
         borg_note(&st.log, "# Fleeing via stairs.");
         borg_execute(&st.cmds, Command::GoDown);

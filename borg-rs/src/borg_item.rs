@@ -85,6 +85,20 @@ pub struct ItemState {
     pub safe_items: Vec<borg_item>,
 }
 
+/// The item list read by slot (Track O2, #433): `items[slot]`.
+impl core::ops::Index<crate::borg_types::Slot> for Vec<BorgItem> {
+    type Output = BorgItem;
+    fn index(&self, slot: crate::borg_types::Slot) -> &BorgItem {
+        &self[slot.ix()]
+    }
+}
+
+impl core::ops::IndexMut<crate::borg_types::Slot> for Vec<BorgItem> {
+    fn index_mut(&mut self, slot: crate::borg_types::Slot) -> &mut BorgItem {
+        &mut self[slot.ix()]
+    }
+}
+
 /// `INVEN_WIELD`: the first equipment slot.
 pub fn inven_wield() -> i32 {
     i32::from(crate::knowledge::z_info().pack_size)
@@ -158,7 +172,7 @@ pub enum NoteOrigin {
     /// `borg_items[i]`
     Item(u16),
     /// `borg_shops[shop].ware[slot]`
-    Ware { shop: u8, slot: u8 },
+    Ware { shop: u8, slot: crate::borg_types::StockSlot },
 }
 
 /// C's `note` pointer: `origin->desc + offset`.
@@ -348,7 +362,7 @@ mod tests {
         let mut st = BorgState::default();
         st.items.items = vec![blank_item(); 1];
         st.store.shops = vec![crate::borg_store::BorgShop { ware: vec![blank_item(); 1] }];
-        let w = NoteOrigin::Ware { shop: 0, slot: 0 };
+        let w = NoteOrigin::Ware { shop: 0, slot: crate::borg_types::StockSlot(0) };
         put(&mut st.store.shops[0].ware[0], "A ware {??}", w, 7);
         st.items.items[0] = st.store.shops[0].ware[0];
         put(&mut st.store.shops[0].ware[0], "Changed {magical}", w, 8);

@@ -337,7 +337,7 @@ fn borg_has_bad_curse(item: &borg_item) -> bool {
 
 /// "Skip un-aware items", "Skip empty items", "Skip non-wearable items".
 fn wearable(item: &borg_item) -> bool {
-    item.iqty != 0 && item.aware && borg_wield_slot(item) != -1
+    item.iqty != 0 && item.aware && borg_wield_slot(item).is_some()
 }
 
 /// The weapon tvals of the switch in `borg_notice_weapon_swap`.

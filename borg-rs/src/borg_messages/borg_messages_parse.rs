@@ -2,6 +2,7 @@
 //!
 //! Moved from `borg_messages.rs` (Track O2, O14), no body changed.
 
+use crate::headers::z_type_h::loc;
 use super::*;
 
 /// Set the flag of the first entry whose text starts `msg`; returns
@@ -54,8 +55,8 @@ pub(super) fn inven_wield() -> usize {
 pub(super) fn borg_parse_aux(st: &mut BorgState, msg: &[u8], len: i32) {
     // `ag` (`&borg_grids[borg.goal.g.y][borg.goal.g.x]`), read at each use
     let g = st.borg.goal.g;
-    let ag_feat = |st: &BorgState| i32::from(st.cave.grid(g.x, g.y).feat);
-    let set_ag_feat = |st: &mut BorgState, f: u32| st.cave.grid_mut(g.x, g.y).feat = f as u8;
+    let ag_feat = |st: &BorgState| i32::from(st.cave.grid(g).feat);
+    let set_ag_feat = |st: &mut BorgState, f: u32| st.cave.grid_mut(g).feat = f as u8;
 
     // "who" after a prefix of `tmp` bytes:
     // `strnfmt(who, 1 + len - (tmp + 1), "%s", msg + tmp)`
@@ -350,7 +351,7 @@ pub(super) fn borg_parse_aux(st: &mut BorgState, msg: &[u8], len: i32) {
     if prefix(msg, b"You chip away futilely ") {
         // get rid of the goal monster we were chasing
         if i32::from(st.borg.goal.type_0) == GOAL_KILL {
-            let k = st.cave.grid(g.x, g.y).kill;
+            let k = st.cave.grid(g).kill;
             if k != 0 {
                 borg_flow_kill::borg_delete_kill(st, i32::from(k));
             }
@@ -470,7 +471,7 @@ pub(super) fn borg_parse_aux(st: &mut BorgState, msg: &[u8], len: i32) {
         st.stairs.less.num = 0;
         st.stairs.more.num = 0;
         let c = st.borg.c;
-        st.cave.grid_mut(c.x, c.y).feat = FEAT_BROKEN as u8;
+        st.cave.grid_mut(c).feat = FEAT_BROKEN as u8;
 
         return;
     }
@@ -593,8 +594,8 @@ pub(super) fn borg_parse_aux(st: &mut BorgState, msg: &[u8], len: i32) {
             let c = st.borg.c;
             for y in c.y - 1..=c.y + 1 {
                 for x in c.x - 1..=c.x + 1 {
-                    if st.game.in_bounds(x, y) {
-                        let grid = st.cave.grid_mut(x, y);
+                    if st.game.in_bounds(loc { x: x, y: y }) {
+                        let grid = st.cave.grid_mut(loc { x: x, y: y });
                         if grid.feat == FEAT_RUBBLE as u8 {
                             grid.feat = FEAT_BROKEN as u8;
                         }

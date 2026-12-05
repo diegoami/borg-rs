@@ -2,6 +2,7 @@
 //!
 //! Moved from `borg_item_wear.rs` (Track O2, O14), no body changed.
 
+use crate::borg_danger::Means;
 use super::*;
 
 /// Order of the slots (`borg_best_stuff_order`).
@@ -110,7 +111,7 @@ pub(super) fn borg_one_step_wearing_best(st: &mut BorgState, skip: i32) -> bool 
         }
 
         /* if we can't get an item from the home, try the next change */
-        if borg_inventory_full(st) {
+        if borg_inventory_full(&Means::of(st)) {
             return borg_one_step_wearing_best(st, skip + 1);
         }
 
@@ -138,7 +139,7 @@ pub(super) fn borg_one_step_wearing_best(st: &mut BorgState, skip: i32) -> bool 
         /* if wearing an item in that slot, take it off */
         if st.items.items[slot as usize].iqty != 0 {
             /* take off an item because there is no room, try next */
-            if borg_inventory_full(st) {
+            if borg_inventory_full(&Means::of(st)) {
                 return borg_one_step_wearing_best(st, skip + 1);
             }
 
@@ -252,8 +253,8 @@ pub(super) fn borg_best_stuff_aux(
 
             /* Make sure it goes in this slot, special consideration for checking
              * rings */
-            let ws = borg_wield_slot(item);
-            if !((slot == ws) || (slot == inven_right() && ws == inven_left())) {
+            let ws = borg_wield_slot(item).map(|s| s.0);
+            if !((ws == Some(slot)) || (slot == inven_right() && ws == Some(inven_left()))) {
                 continue;
             }
         }
@@ -269,7 +270,8 @@ pub(super) fn borg_best_stuff_aux(
             continue;
         }
 
-        /* Wear the new item */
+        /* Wear the new item (what the slot held goes back after the trial) */
+        let worn = trial.items[slot as usize];
         trial.items[slot as usize] = if in_pack {
             trial.items[i as usize]
         } else {
@@ -284,8 +286,7 @@ pub(super) fn borg_best_stuff_aux(
         borg_best_stuff_aux(st, trial, n + 1, test, best, vp);
 
         /* Restore equipment */
-        trial.items[slot as usize] = st.items.safe_items[slot as usize];
-        trial.restored.push(slot);
+        trial.items[slot as usize] = worn;
     }
 }
 
@@ -305,7 +306,7 @@ pub fn borg_best_stuff(st: &mut BorgState) -> bool {
     }
 
     /* must have a free inventory slot and a free home slot */
-    if borg_home_full(&st.store) || borg_inventory_full(st) {
+    if borg_home_full(&st.store) || borg_inventory_full(&Means::of(st)) {
         return false;
     }
 
@@ -322,13 +323,8 @@ pub fn borg_best_stuff(st: &mut BorgState) -> bool {
     let mut value = st.borg.power;
 
     /* Determine the best possible equipment */
-    let mut trial = BestTrial { items: st.items.items.clone(), last: None, restored: Vec::new() };
+    let mut trial = BestTrial { items: st.items.items.clone(), last: None };
     borg_best_stuff_aux(st, &mut trial, 0, &mut test, &mut best, &mut value);
-
-    /* The donor's restores of the equipment */
-    for &slot in &trial.restored {
-        crate::borg_trait::restore_from_safe(&mut st.items, slot);
-    }
 
     /* Restore bonuses: the search left the live records as they were (the
      * donor's restoring notice recomputed them from the live inventory) */

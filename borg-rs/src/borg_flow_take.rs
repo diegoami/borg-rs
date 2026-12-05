@@ -19,6 +19,7 @@
 //! reallocated by `borg_init_flow_take` / `borg_free_flow_take`. The flow
 //! itself is `borg_flow`.
 
+use crate::headers::z_type_h::loc;
 use crate::borg::BorgTime;
 use crate::borg_cave_view::BORG_VIEW;
 use crate::borg_projection::borg_distance;
@@ -49,7 +50,7 @@ const MAX_TAKES: usize = 256;
 #[derive(Clone, Copy, Default, Debug, PartialEq, Eq)]
 pub struct BorgTake {
     /// Kind index (0 = a dead entry)
-    pub kidx: u32,
+    pub kidx: crate::borg_types::KindIdx,
     /// Verified kind
     pub known: bool,
     /// Assigned motion
@@ -95,13 +96,13 @@ pub fn borg_delete_take(st: &mut BorgState, i: i32) {
     let take = st.takes.takes[i as usize];
 
     /* Paranoia -- Already wiped */
-    if take.kidx == 0 {
+    if take.kidx == crate::borg_types::KindIdx(0) {
         return;
     }
 
     /* Note */
     if st.cfg(BORG_VERBOSE) != 0 {
-        if take.kidx >= u32::from(crate::knowledge::z_info().k_max) {
+        if take.kidx >= crate::borg_types::KindIdx(crate::knowledge::z_info().k_max) {
             borg_io::borg_note(&st.log,
                 &format!("# Forgetting an object at ({},{})", take.y, take.x),
             );
@@ -110,7 +111,7 @@ pub fn borg_delete_take(st: &mut BorgState, i: i32) {
                 &st.log,
                 &[
                     b"# Forgetting an object '",
-                    crate::knowledge::kind_name(take.kidx as usize),
+                    crate::knowledge::kind_name(take.kidx),
                     format!("' at ({},{})", take.y, take.x).as_bytes(),
                 ],
             );
@@ -118,7 +119,7 @@ pub fn borg_delete_take(st: &mut BorgState, i: i32) {
     }
 
     /* Forget it */
-    st.cave.grid_mut(i32::from(take.x), i32::from(take.y)).take = 0;
+    st.cave.grid_mut(loc { x: i32::from(take.x), y: i32::from(take.y) }).take = 0;
 
     /* Kill the object */
     st.takes.takes[i as usize] = BorgTake::default();
@@ -137,7 +138,7 @@ fn borg_follow_take_aux(cave: &crate::borg_cave::CaveState, takes: &crate::borg_
     let take = &takes.takes[i as usize];
 
     /* Not on-screen */
-    cave.grid(i32::from(take.x), i32::from(take.y)).info & BORG_OKAY != 0
+    cave.grid(loc { x: i32::from(take.x), y: i32::from(take.y) }).info & BORG_OKAY != 0
 }
 
 /// Attempt to "follow" a missing object (`borg_follow_take`).
@@ -155,14 +156,14 @@ pub fn borg_follow_take(st: &mut BorgState, i: i32) {
     let (gx, gy) = (i32::from(take.x), i32::from(take.y));
 
     /* Paranoia */
-    if take.kidx == 0 {
+    if take.kidx == crate::borg_types::KindIdx(0) {
         return;
     }
 
     /* Old location */
     let ox = i32::from(take.x);
     let oy = i32::from(take.y);
-    let old_kidx = take.kidx as usize;
+    let old_kidx = take.kidx.ix();
 
     /* delete them if they are under me */
     if i32::from(take.y) == st.borg.c.y && i32::from(take.x) == st.borg.c.x {
@@ -175,9 +176,9 @@ pub fn borg_follow_take(st: &mut BorgState, i: i32) {
     }
 
     /* Some monsters won't take or crush items */
-    let kill = st.cave.grid(gx, gy).kill;
+    let kill = st.cave.grid(loc { x: gx, y: gy }).kill;
     if kill != 0 {
-        let r_idx = usize::from(st.kills.kills[usize::from(kill)].r_idx);
+        let r_idx = st.kills.kills[usize::from(kill)].r_idx;
         if !crate::knowledge::race_flag_has(r_idx, RF_TAKE_ITEM)
             && !crate::knowledge::race_flag_has(r_idx, RF_KILL_ITEM)
         {
@@ -190,7 +191,7 @@ pub fn borg_follow_take(st: &mut BorgState, i: i32) {
         &st.log,
         &[
             b"# There was an object '",
-            crate::knowledge::kind_name(old_kidx),
+            crate::knowledge::kind_name(crate::borg_types::KindIdx(old_kidx as u16)),
             format!("' at ({},{})", ox, oy).as_bytes(),
         ],
     );
@@ -200,7 +201,8 @@ pub fn borg_follow_take(st: &mut BorgState, i: i32) {
 }
 
 /// Obtain a new "take" index (`borg_new_take`).
-fn borg_new_take(st: &mut BorgState, kind: &engine::ObjectKind, y: i32, x: i32, rng: &mut dyn crate::rng::Draw) -> i32 {
+fn borg_new_take(st: &mut BorgState, kind: &engine::ObjectKind, at: loc, rng: &mut dyn crate::rng::Draw) -> i32 {
+    let (y, x) = (at.y, at.x);
     /* (C gets the top object here, `o_ptr`; it is looked up below, where it
      * is read: the engine object handle cannot be kept across the `&mut st`
      * calls in between, and nothing in between changes the floor) */
@@ -210,7 +212,7 @@ fn borg_new_take(st: &mut BorgState, kind: &engine::ObjectKind, y: i32, x: i32, 
     let mut i: i32 = 1;
     while n < 0 && i < i32::from(st.takes.nxt) {
         /* Reuse "dead" objects */
-        if st.takes.takes[i as usize].kidx == 0 {
+        if st.takes.takes[i as usize].kidx == crate::borg_types::KindIdx(0) {
             n = i;
         }
         i += 1;
@@ -243,7 +245,7 @@ fn borg_new_take(st: &mut BorgState, kind: &engine::ObjectKind, y: i32, x: i32, 
     let take = &mut st.takes.takes[n as usize];
 
     /* Save the kind */
-    take.kidx = kind.kidx;
+    take.kidx = crate::borg_types::KindIdx(kind.kidx as u16);
     take.tval = kind.tval;
 
     /* Save the location */
@@ -286,14 +288,14 @@ fn borg_new_take(st: &mut BorgState, kind: &engine::ObjectKind, y: i32, x: i32, 
     let take = *take;
 
     /* Save the index */
-    st.cave.grid_mut(x, y).take = n as u8;
+    st.cave.grid_mut(loc { x: x, y: y }).take = n as u8;
 
     /* Note */
     note(
         &st.log,
         &[
             b"# Creating an object '",
-            crate::knowledge::kind_name(take.kidx as usize),
+            crate::knowledge::kind_name(take.kidx),
             format!("' at ({},{})", take.x, take.y).as_bytes(),
         ],
     );
@@ -304,14 +306,15 @@ fn borg_new_take(st: &mut BorgState, kind: &engine::ObjectKind, y: i32, x: i32, 
     }
 
     /* Force the object to sit on a floor grid */
-    st.cave.grid_mut(x, y).feat = FEAT_FLOOR as u8;
+    st.cave.grid_mut(loc { x: x, y: y }).feat = FEAT_FLOOR as u8;
 
     /* Result */
     n
 }
 
 /// Attempt to notice a changing "take" (`observe_take_diff`).
-pub fn observe_take_diff(st: &mut BorgState, y: i32, x: i32, _a: u8, _c: wchar_t, rng: &mut dyn crate::rng::Draw) -> bool {
+pub fn observe_take_diff(st: &mut BorgState, at: loc, _a: u8, _c: wchar_t, rng: &mut dyn crate::rng::Draw) -> bool {
+    let (y, x) = (at.y, at.x);
     /* Guess the kind (borg_guess_kind: the actual top object, a cheat) */
     let Some(o) = engine::top_floor_object(&st.access, x, y) else {
         /* Oops */
@@ -325,7 +328,7 @@ pub fn observe_take_diff(st: &mut BorgState, y: i32, x: i32, _a: u8, _c: wchar_t
     }
 
     /* Make a new object */
-    let i = borg_new_take(st, &kind, y, x, rng);
+    let i = borg_new_take(st, &kind, loc { y: y, x: x }, rng);
 
     /* Timestamp */
     st.takes.takes[i as usize].when = st.borg.time.now;
@@ -337,7 +340,8 @@ pub fn observe_take_diff(st: &mut BorgState, y: i32, x: i32, _a: u8, _c: wchar_t
 /// Attempt to "track" a "take" at the given location
 /// (`observe_take_move`). Assume that the object has not moved more than
 /// "d" grids.
-pub fn observe_take_move(st: &mut BorgState, y: i32, x: i32, d: i32, a: u8, c: wchar_t) -> bool {
+pub fn observe_take_move(st: &mut BorgState, at: loc, d: i32, a: u8, c: wchar_t) -> bool {
+    let (y, x) = (at.y, at.x);
     /* Scan the objects */
     let mut i: i32 = 1;
     while i < i32::from(st.takes.nxt) {
@@ -346,7 +350,7 @@ pub fn observe_take_move(st: &mut BorgState, y: i32, x: i32, d: i32, a: u8, c: w
         let take = st.takes.takes[iu];
 
         /* Skip dead objects */
-        if take.kidx == 0 {
+        if take.kidx == crate::borg_types::KindIdx(0) {
             continue;
         }
 
@@ -360,7 +364,7 @@ pub fn observe_take_move(st: &mut BorgState, y: i32, x: i32, d: i32, a: u8, c: w
         let oy = i32::from(take.y);
 
         /* Calculate distance */
-        let z = borg_distance(oy, ox, y, x);
+        let z = borg_distance(loc { y: oy, x: ox }, loc { y: y, x: x });
 
         /* Possible match */
         if z > d {
@@ -368,7 +372,7 @@ pub fn observe_take_move(st: &mut BorgState, y: i32, x: i32, d: i32, a: u8, c: w
         }
 
         /* Access the kind */
-        let k = crate::knowledge::kind(take.kidx as usize);
+        let k = crate::knowledge::kind(take.kidx);
         let image = st.borg.tr(BI_ISIMAGE) != 0;
 
         /* Require matching char if not hallucinating*/
@@ -388,7 +392,7 @@ pub fn observe_take_move(st: &mut BorgState, y: i32, x: i32, d: i32, a: u8, c: w
         /* Actual movement (?) */
         if z != 0 {
             /* Update the grids */
-            st.cave.grid_mut(ox, oy).take = 0;
+            st.cave.grid_mut(loc { x: ox, y: oy }).take = 0;
 
             /* Track it */
             let t = &mut st.takes.takes[iu];
@@ -397,14 +401,14 @@ pub fn observe_take_move(st: &mut BorgState, y: i32, x: i32, d: i32, a: u8, c: w
             let (tx, ty) = (t.x, t.y);
 
             /* Update the grids */
-            st.cave.grid_mut(i32::from(tx), i32::from(ty)).take = iu as u8;
+            st.cave.grid_mut(loc { x: i32::from(tx), y: i32::from(ty) }).take = iu as u8;
 
             /* Note */
             note(
                 &st.log,
                 &[
                     b"# Tracking an object '",
-                    crate::knowledge::kind_name(take.kidx as usize),
+                    crate::knowledge::kind_name(take.kidx),
                     format!("' at ({},{}) from ({},{})", ty, tx, ox, oy).as_bytes(),
                 ],
             );
@@ -426,7 +430,7 @@ pub fn observe_take_move(st: &mut BorgState, y: i32, x: i32, d: i32, a: u8, c: w
 
         /* Mark floor underneath */
         let (tx, ty) = (t.x, t.y);
-        st.cave.grid_mut(i32::from(tx), i32::from(ty)).feat = FEAT_FLOOR as u8;
+        st.cave.grid_mut(loc { x: i32::from(tx), y: i32::from(ty) }).feat = FEAT_FLOOR as u8;
 
         /* Done */
         return true;
@@ -472,7 +476,7 @@ fn spread_to_temp(st: &mut BorgState, nearness: i32, optimize: bool, viewable: b
     while i < i32::from(st.flow.temp_n) {
         /* Enqueue the grid */
         let (y, x) = st.flow.temp_at(i as usize);
-        borg_flow::borg_flow_enqueue_grid(st, &mut map, y, x);
+        borg_flow::borg_flow_enqueue_grid(st, &mut map, loc { y: y, x: x });
         i += 1;
     }
 
@@ -480,7 +484,7 @@ fn spread_to_temp(st: &mut BorgState, nearness: i32, optimize: bool, viewable: b
     /* if we are not flowing toward items that we can see, make sure they */
     /* are at least easily reachable.  The second flag is weather or not  */
     /* to avoid unknown squares.  This was for performance. */
-    borg_flow::borg_flow_spread(st, &mut map, nearness, optimize, !viewable, false, -1, sneak);
+    borg_flow::borg_flow_spread(st, &mut map, nearness, optimize, !viewable, false, None, sneak);
     map
 }
 
@@ -542,7 +546,7 @@ fn take_select(st: &mut BorgState, viewable: bool, nearness: i32) -> bool {
         i += 1;
 
         /* Skip dead objects */
-        if take.kidx == 0 {
+        if take.kidx == crate::borg_types::KindIdx(0) {
             continue;
         }
 
@@ -554,7 +558,7 @@ fn take_select(st: &mut BorgState, viewable: bool, nearness: i32) -> bool {
         if b_stair != -1 && st.borg.tr(BI_CLEVEL) < 10 {
             /* Check the distance of this 'take' to the stair */
             let (sy, sx) = st.stairs.less.at(b_stair as usize);
-            let j = borg_distance(sy, sx, y, x);
+            let j = borg_distance(loc { y: sy, x: sx }, loc { y: y, x: x });
             /* skip far away takes while I am close to stair*/
             if j != 255 && (b_j <= leash && j >= leash) {
                 continue;
@@ -567,7 +571,7 @@ fn take_select(st: &mut BorgState, viewable: bool, nearness: i32) -> bool {
         }
 
         /* Require line of sight if requested */
-        if viewable && st.cave.grid(x, y).info & BORG_VIEW == 0 {
+        if viewable && st.cave.grid(loc { x: x, y: y }).info & BORG_VIEW == 0 {
             continue;
         }
 
@@ -583,8 +587,8 @@ fn take_select(st: &mut BorgState, viewable: bool, nearness: i32) -> bool {
             if take.tval == TV_GOLD as i32 {
                 continue;
             }
-            let kidx = take.kidx as usize;
-            if crate::knowledge::tval_is_book_k(kidx) && !st.game.can_browse(kidx) {
+            let kidx = take.kidx.ix();
+            if crate::knowledge::tval_is_book_k(crate::borg_types::KindIdx(kidx as u16)) && !st.game.can_browse(crate::borg_types::KindIdx(kidx as u16)) {
                 continue;
             }
             if (take.tval == TV_SHOT as i32
@@ -603,13 +607,13 @@ fn take_select(st: &mut BorgState, viewable: bool, nearness: i32) -> bool {
         /* Check the distance to stair for this proposed grid and leash*/
         if nearness > 5
             && st.borg.tr(BI_CLEVEL) < 20
-            && crate::borg_flow_stairs::borg_flow_cost_stair(st, y, x, b_stair) > leash
+            && crate::borg_flow_stairs::borg_flow_cost_stair(st, loc { y: y, x: x }, b_stair) > leash
         {
             continue;
         }
 
         /* Careful -- Remember it */
-        st.flow.temp_push(y, x);
+        st.flow.temp_push(loc { y: y, x: x });
     }
 
     /* Nothing to take */
@@ -669,7 +673,7 @@ fn scum_select(st: &mut BorgState, viewable: bool) -> bool {
         i += 1;
 
         /* Skip dead objects */
-        if take.kidx == 0 {
+        if take.kidx == crate::borg_types::KindIdx(0) {
             continue;
         }
 
@@ -683,17 +687,17 @@ fn scum_select(st: &mut BorgState, viewable: bool) -> bool {
         }
 
         /* Require line of sight if requested */
-        if viewable && st.cave.grid(x, y).info & BORG_VIEW == 0 {
+        if viewable && st.cave.grid(loc { x: x, y: y }).info & BORG_VIEW == 0 {
             continue;
         }
 
         /* don't go too far from the stairs */
-        if borg_flow_misc::borg_flow_far_from_stairs(st, x, y, b_stair) {
+        if borg_flow_misc::borg_flow_far_from_stairs(st, loc { x: x, y: y }, b_stair) {
             continue;
         }
 
         /* Careful -- Remember it */
-        st.flow.temp_push(y, x);
+        st.flow.temp_push(loc { y: y, x: x });
     }
 
     /* Nothing to take */

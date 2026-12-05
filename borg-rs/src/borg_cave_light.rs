@@ -24,7 +24,6 @@ use crate::borg_cave_util::borg_cave_floor_bold;
 use crate::borg_cave_view::BORG_VIEW;
 #[cfg(not(feature = "vanilla-angband"))]
 use crate::borg_projection::borg_los;
-#[cfg(not(feature = "vanilla-angband"))]
 use crate::headers::z_type_h::loc;
 use crate::state::BorgState;
 
@@ -75,8 +74,9 @@ impl Default for LightState {
 /// Add a grid to the "lite" array (the `borg_cave_light_hack` macro).
 ///
 /// Called once per in-bounds grid, while the array has capacity.
-fn borg_cave_light_hack(st: &mut BorgState, y: i32, x: i32) {
-    st.cave.grid_mut(x, y).info |= BORG_LIGHT;
+fn borg_cave_light_hack(st: &mut BorgState, at: loc) {
+    let (y, x) = (at.y, at.x);
+    st.cave.grid_mut(loc { x: x, y: y }).info |= BORG_LIGHT;
     let n = st.light.light_n as usize;
     st.light.light_y[n] = y as u8;
     st.light.light_x[n] = x as u8;
@@ -104,7 +104,7 @@ pub fn borg_update_light(st: &mut BorgState) {
         let x = i32::from(st.light.light_x[i as usize]);
 
         /* Mark the grid as not "lite" */
-        st.cave.grid_mut(x, y).info &= !BORG_LIGHT;
+        st.cave.grid_mut(loc { x: x, y: y }).info &= !BORG_LIGHT;
     }
 
     /* None left */
@@ -122,13 +122,14 @@ pub fn borg_update_light(st: &mut BorgState) {
     let light = st.borg.tr(BI_LIGHT);
 
     /* Player grid */
-    borg_cave_light_hack(st, cy, cx);
+    borg_cave_light_hack(st, loc { y: cy, x: cx });
 
-    collect_light(st, cy, cx, light);
+    collect_light(st, loc { y: cy, x: cx }, light);
 }
 
 #[cfg(not(feature = "vanilla-angband"))]
-fn collect_light(st: &mut BorgState, cy: i32, cx: i32, light: i32) {
+fn collect_light(st: &mut BorgState, c: loc, light: i32) {
+    let (cy, cx) = (c.y, c.x);
     // The engine lights through line of sight out to strength minus one.
     // Necromancers with little light can still see by unlight.
     let radius = if st.borg.tr(BI_CLASS) == CLASS_NECROMANCER && light <= 1 {
@@ -142,7 +143,7 @@ fn collect_light(st: &mut BorgState, cy: i32, cx: i32, light: i32) {
         for x in (cx - radius).max(0)..=(cx + radius).min(AUTO_MAX_X - 1) {
             if (x == cx && y == cy)
                 || crate::knowledge::distance(st.borg.c, loc { x, y }) > radius
-                || !borg_los(&st.cave, &st.game, cy, cx, y, x)
+                || !borg_los(&st.cave, &st.game, loc { y: cy, x: cx }, loc { y: y, x: x })
             {
                 continue;
             }
@@ -150,58 +151,59 @@ fn collect_light(st: &mut BorgState, cy: i32, cx: i32, light: i32) {
             if st.light.light_n as usize >= AUTO_LIGHT_MAX {
                 return;
             }
-            borg_cave_light_hack(st, y, x);
+            borg_cave_light_hack(st, loc { y: y, x: x });
         }
     }
 }
 
 /// Keep upstream's grid order, including duplicate west-corner entries.
 #[cfg(feature = "vanilla-angband")]
-fn collect_light(st: &mut BorgState, cy: i32, cx: i32, light: i32) {
+fn collect_light(st: &mut BorgState, c: loc, light: i32) {
+    let (cy, cx) = (c.y, c.x);
     /* Radius 1 -- torch radius */
     if light >= 1 {
         /* Adjacent grid */
-        borg_cave_light_hack(st, cy + 1, cx);
-        borg_cave_light_hack(st, cy - 1, cx);
-        borg_cave_light_hack(st, cy, cx + 1);
-        borg_cave_light_hack(st, cy, cx - 1);
+        borg_cave_light_hack(st, loc { y: cy + 1, x: cx });
+        borg_cave_light_hack(st, loc { y: cy - 1, x: cx });
+        borg_cave_light_hack(st, loc { y: cy, x: cx + 1 });
+        borg_cave_light_hack(st, loc { y: cy, x: cx - 1 });
 
         /* Diagonal grids */
-        borg_cave_light_hack(st, cy + 1, cx + 1);
-        borg_cave_light_hack(st, cy + 1, cx - 1);
-        borg_cave_light_hack(st, cy - 1, cx + 1);
-        borg_cave_light_hack(st, cy - 1, cx - 1);
+        borg_cave_light_hack(st, loc { y: cy + 1, x: cx + 1 });
+        borg_cave_light_hack(st, loc { y: cy + 1, x: cx - 1 });
+        borg_cave_light_hack(st, loc { y: cy - 1, x: cx + 1 });
+        borg_cave_light_hack(st, loc { y: cy - 1, x: cx - 1 });
     }
 
     /* Radius 2 -- lantern radius */
     if light >= 2 && cy + 2 < AUTO_MAX_Y && cy - 2 > 0 && cx + 2 < AUTO_MAX_X && cx - 2 > 0 {
         /* South of the player */
-        if borg_cave_floor_bold(&st.cave, &st.game, cy + 2, cx) {
-            borg_cave_light_hack(st, cy + 2, cx);
-            borg_cave_light_hack(st, cy + 2, cx + 2);
-            borg_cave_light_hack(st, cy + 2, cx - 2);
+        if borg_cave_floor_bold(&st.cave, &st.game, loc { y: cy + 2, x: cx }) {
+            borg_cave_light_hack(st, loc { y: cy + 2, x: cx });
+            borg_cave_light_hack(st, loc { y: cy + 2, x: cx + 2 });
+            borg_cave_light_hack(st, loc { y: cy + 2, x: cx - 2 });
         }
 
         /* North of the player */
-        if borg_cave_floor_bold(&st.cave, &st.game, cy - 2, cx) {
-            borg_cave_light_hack(st, cy - 2, cx);
-            borg_cave_light_hack(st, cy - 2, cx + 2);
-            borg_cave_light_hack(st, cy - 2, cx - 2);
+        if borg_cave_floor_bold(&st.cave, &st.game, loc { y: cy - 2, x: cx }) {
+            borg_cave_light_hack(st, loc { y: cy - 2, x: cx });
+            borg_cave_light_hack(st, loc { y: cy - 2, x: cx + 2 });
+            borg_cave_light_hack(st, loc { y: cy - 2, x: cx - 2 });
         }
 
         /* East of the player */
-        if borg_cave_floor_bold(&st.cave, &st.game, cy, cx + 2) {
-            borg_cave_light_hack(st, cy, cx + 2);
-            borg_cave_light_hack(st, cy + 1, cx + 2);
-            borg_cave_light_hack(st, cy - 1, cx + 2);
+        if borg_cave_floor_bold(&st.cave, &st.game, loc { y: cy, x: cx + 2 }) {
+            borg_cave_light_hack(st, loc { y: cy, x: cx + 2 });
+            borg_cave_light_hack(st, loc { y: cy + 1, x: cx + 2 });
+            borg_cave_light_hack(st, loc { y: cy - 1, x: cx + 2 });
         }
 
         /* West of the player */
-        if borg_cave_floor_bold(&st.cave, &st.game, cy, cx - 2) {
-            borg_cave_light_hack(st, cy, cx - 2);
+        if borg_cave_floor_bold(&st.cave, &st.game, loc { y: cy, x: cx - 2 }) {
+            borg_cave_light_hack(st, loc { y: cy, x: cx - 2 });
             /* C bug (kept): should be y+1 / y-1 like "East"; see c-bugs.md */
-            borg_cave_light_hack(st, cy + 2, cx - 2);
-            borg_cave_light_hack(st, cy - 2, cx - 2);
+            borg_cave_light_hack(st, loc { y: cy + 2, x: cx - 2 });
+            borg_cave_light_hack(st, loc { y: cy - 2, x: cx - 2 });
         }
     }
 
@@ -212,23 +214,23 @@ fn collect_light(st: &mut BorgState, cy: i32, cx: i32, light: i32) {
         let p = light.min(5);
 
         /* South-East of the player */
-        if borg_cave_floor_bold(&st.cave, &st.game, cy + 3, cx + 3) {
-            borg_cave_light_hack(st, cy + 3, cx + 3);
+        if borg_cave_floor_bold(&st.cave, &st.game, loc { y: cy + 3, x: cx + 3 }) {
+            borg_cave_light_hack(st, loc { y: cy + 3, x: cx + 3 });
         }
 
         /* South-West of the player */
-        if borg_cave_floor_bold(&st.cave, &st.game, cy + 3, cx - 3) {
-            borg_cave_light_hack(st, cy + 3, cx - 3);
+        if borg_cave_floor_bold(&st.cave, &st.game, loc { y: cy + 3, x: cx - 3 }) {
+            borg_cave_light_hack(st, loc { y: cy + 3, x: cx - 3 });
         }
 
         /* North-East of the player */
-        if borg_cave_floor_bold(&st.cave, &st.game, cy - 3, cx + 3) {
-            borg_cave_light_hack(st, cy - 3, cx + 3);
+        if borg_cave_floor_bold(&st.cave, &st.game, loc { y: cy - 3, x: cx + 3 }) {
+            borg_cave_light_hack(st, loc { y: cy - 3, x: cx + 3 });
         }
 
         /* North-West of the player */
-        if borg_cave_floor_bold(&st.cave, &st.game, cy - 3, cx - 3) {
-            borg_cave_light_hack(st, cy - 3, cx - 3);
+        if borg_cave_floor_bold(&st.cave, &st.game, loc { y: cy - 3, x: cx - 3 }) {
+            borg_cave_light_hack(st, loc { y: cy - 3, x: cx - 3 });
         }
 
         /* Maximal north */
@@ -266,9 +268,9 @@ fn collect_light(st: &mut BorgState, cy: i32, cx: i32, light: i32) {
                 }
 
                 /* Viewable, nearby, grids get "torch lit" */
-                if st.cave.grid(x, y).info & BORG_VIEW != 0 {
+                if st.cave.grid(loc { x: x, y: y }).info & BORG_VIEW != 0 {
                     /* This grid is "torch lit" */
-                    borg_cave_light_hack(st, y, x);
+                    borg_cave_light_hack(st, loc { y: y, x: x });
                 }
             }
         }
@@ -293,7 +295,7 @@ mod engine_free_tests {
     }
 
     fn lit(st: &BorgState, x: i32, y: i32) -> bool {
-        st.cave.grid(x, y).info & BORG_LIGHT != 0
+        st.cave.grid(loc { x, y }).info & BORG_LIGHT != 0
     }
 
     /// The Borg's light of strength `light` in the open room: the floor
@@ -345,7 +347,7 @@ mod engine_free_tests {
     #[test]
     fn a_wall_keeps_the_grid_behind_it_dark() {
         let mut st = warrior_in_a_room();
-        st.cave.grid_mut(51, 30).feat = crate::headers::list_terrain_h::FEAT_GRANITE as u8;
+        st.cave.grid_mut(loc { x: 51, y: 30 }).feat = crate::headers::list_terrain_h::FEAT_GRANITE as u8;
         crate::borg_cave_view::borg_update_view(&mut st);
         st.borg.trait_[BI_LIGHT as usize] = 3;
         borg_update_light(&mut st);

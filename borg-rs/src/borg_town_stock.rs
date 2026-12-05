@@ -60,7 +60,7 @@ pub struct Candidate {
     /// 0..6; the Home is not a shop.
     pub shop: u8,
     /// The ware's slot in that shop's stock.
-    pub slot: u8,
+    pub slot: crate::borg_types::StockSlot,
     pub kind: u32,
     pub tval: u8,
     pub sval: u8,
@@ -92,7 +92,7 @@ impl Candidate {
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct Stack {
     /// The slot in the pack or in the Home's stock.
-    pub slot: u8,
+    pub slot: crate::borg_types::StockSlot,
     pub kind: u32,
     pub tval: u8,
     pub sval: u8,
@@ -225,7 +225,7 @@ fn groups(items: &[borg_item]) -> Vec<Group> {
             continue;
         }
         by_kind.entry(it.kind).or_default().push(Stack {
-            slot: slot as u8,
+            slot: crate::borg_types::StockSlot(slot as u8),
             kind: it.kind,
             tval: it.tval,
             sval: it.sval,
@@ -275,7 +275,7 @@ impl Stock {
                 raw.push(w);
                 candidates.push(Candidate {
                     shop: shop as u8,
-                    slot: slot as u8,
+                    slot: crate::borg_types::StockSlot(slot as u8),
                     kind: w.kind,
                     tval: w.tval,
                     sval: w.sval,
@@ -502,7 +502,7 @@ pub(crate) mod tests {
             &[item(4, 1, 0)],
         ]);
         let s = build(&t, &[]);
-        let got: Vec<(u8, u8, u32)> = s.candidates.iter().map(|c| (c.shop, c.slot, c.kind)).collect();
+        let got: Vec<(u8, u8, u32)> = s.candidates.iter().map(|c| (c.shop, c.slot.0, c.kind)).collect();
         assert_eq!(got, [(0, 0, 1), (0, 1, 2), (2, 0, 3), (6, 0, 1)]);
         assert!(s.candidates[3].is_black_market());
         assert!(!s.candidates[0].is_black_market());
@@ -536,7 +536,7 @@ pub(crate) mod tests {
         let t = town([&[], &[], &[item(9, 1, 5), item(9, 1, 5)], &[], &[], &[item(9, 1, 5)], &[], &[]]);
         let s = build(&t, &[]);
         let o = s.offer(9).unwrap();
-        let order: Vec<(u8, u8)> = o.wares.iter().map(|&i| (s.candidates[i].shop, s.candidates[i].slot)).collect();
+        let order: Vec<(u8, u8)> = o.wares.iter().map(|&i| (s.candidates[i].shop, s.candidates[i].slot.0)).collect();
         assert_eq!(order, [(2, 0), (2, 1), (5, 0)]);
     }
 

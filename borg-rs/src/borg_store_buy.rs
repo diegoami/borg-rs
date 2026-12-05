@@ -183,7 +183,7 @@ fn is_device(tval: u8) -> bool {
 
 /// `obj_kind_can_browse(&k_info[item->kind])`
 fn can_browse(game: &crate::game_view::GameView, item: &borg_item) -> bool {
-    game.can_browse(item.kind as usize)
+    game.can_browse(crate::borg_types::KindIdx(item.kind as u16))
 }
 
 /// `iqty -= qty` on an `uint8_t`.
@@ -594,7 +594,7 @@ fn borg_think_shop_grab_interesting_in(st: &mut BorgState, tr: &mut crate::borg_
     borg_power_home_as(&st.game, &tr.view(st), tr.home());
 
     /* remove the target that optimizing the home gave */
-    st.borg.goal.choose_item(-1);
+    st.borg.goal.choose_item(None);
     st.borg.goal.choose_ware(-1);
     st.borg.goal.visit_shop(-1);
 
@@ -741,7 +741,7 @@ enum Swap {
 /// `borg.antibounce_count++` (an `int16_t`).
 fn purchase_done(st: &mut BorgState) {
     /* The purchase is complete */
-    st.borg.goal.choose_item(-1);
+    st.borg.goal.choose_item(None);
     st.borg.goal.choose_ware(-1);
     st.borg.goal.visit_shop(-1);
 
@@ -872,9 +872,9 @@ mod tests {
     #[test]
     fn buy_goal_clears_a_pending_pack_sale() {
         let mut st = BorgState::default();
-        st.borg.goal.choose_item(5);
+        st.borg.goal.choose_item(Some(crate::borg_types::Slot(5)));
         st.borg.goal.buy_ware(4, 2);
-        assert_eq!(st.borg.goal.item, -1);
+        assert_eq!(st.borg.goal.item.0, None);
         assert_eq!(st.borg.goal.shop, 4);
         assert_eq!(st.borg.goal.ware, 2);
     }

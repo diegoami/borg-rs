@@ -2,14 +2,15 @@
 //!
 //! Moved from `borg_flow_kill.rs` (Track O2, O14), no body changed.
 
+use crate::headers::z_type_h::loc;
 use super::*;
 
 /// Update a "new" monster (`borg_update_kill_new`)
 pub(super) fn borg_update_kill_new(st: &mut BorgState, i: usize) {
     let mut kill = st.kills.kills[i];
 
-    let m = engine::cave_monster(i32::from(kill.m_idx));
-    let r_idx = usize::from(kill.r_idx);
+    let m = engine::cave_monster(kill.m_idx);
+    let r_idx = kill.r_idx;
 
     // Extract the monster speed
     kill.speed = m.mspeed;
@@ -27,7 +28,7 @@ pub(super) fn borg_update_kill_new(st: &mut BorgState, i: usize) {
     }
 
     // Cheat in the game's index of the monster. Used in tracking monsters
-    kill.m_idx = monster_at(kill.pos).midx as i16;
+    kill.m_idx = monster_at(kill.pos).midx;
 
     set_timed_flags(&mut kill, &m);
 
@@ -52,7 +53,7 @@ pub(super) fn borg_update_kill_old(st: &mut BorgState, i: usize) {
     set_timed_flags(&mut kill, &m);
 
     // Cheat in the game's index of the monster. Used in tracking monsters
-    kill.m_idx = monster_at(kill.pos).midx as i16;
+    kill.m_idx = monster_at(kill.pos).midx;
 
     // Extract the monster speed
     kill.speed = m.mspeed;
@@ -77,8 +78,8 @@ pub(super) fn borg_update_kill_old(st: &mut BorgState, i: usize) {
     // is not caught so he thinks they are still running
     // around (patch 0122: index the death by the race,
     // not by the kill record)
-    if rf_has(kill.r_idx, RF_UNIQUE) && engine::race_max_num(usize::from(kill.r_idx)) == 0 {
-        st.kills.race_death[kill.r_idx as usize] = 1;
+    if rf_has(kill.r_idx, RF_UNIQUE) && engine::race_max_num(kill.r_idx.ix()) == 0 {
+        st.kills.race_death[kill.r_idx.ix()] = 1;
     }
 
     update_kill_tail(st, i);
@@ -90,7 +91,7 @@ pub fn borg_delete_kill(st: &mut BorgState, i: i32) {
     let kill = st.kills.kills[i];
 
     // Paranoia -- Already wiped
-    if kill.r_idx == 0 {
+    if kill.r_idx == crate::borg_types::RaceIdx(0) {
         return;
     }
 
@@ -111,7 +112,7 @@ pub fn borg_delete_kill(st: &mut BorgState, i: i32) {
     }
 
     // Update the grids
-    st.cave.grid_mut(kill.pos.x, kill.pos.y).kill = 0;
+    st.cave.grid_mut(kill.pos).kill = 0;
 
     // save a time stamp of when the last multiplier was killed
     if rf_has(kill.r_idx, RF_MULTIPLY) {
@@ -134,7 +135,7 @@ pub fn borg_sleep_kill(st: &mut BorgState, i: i32) {
     let kill = st.kills.kills[i];
 
     // Paranoia -- Already wiped
-    if kill.r_idx == 0 {
+    if kill.r_idx == crate::borg_types::RaceIdx(0) {
         return;
     }
 
@@ -159,7 +160,8 @@ pub fn borg_sleep_kill(st: &mut BorgState, i: i32) {
 }
 
 /// Determine if a monster should be "viewable" (`borg_follow_kill_aux`)
-pub(super) fn borg_follow_kill_aux(borg: &crate::borg::Borg, cave: &crate::borg_cave::CaveState, kills: &crate::borg_flow_kill::KillState, i: usize, y: i32, x: i32) -> bool {
+pub(super) fn borg_follow_kill_aux(borg: &crate::borg::Borg, cave: &crate::borg_cave::CaveState, kills: &crate::borg_flow_kill::KillState, i: usize, at: loc) -> bool {
+    let (y, x) = (at.y, at.x);
     let r_idx = kills.kills[i].r_idx;
 
     // Distance to player
@@ -171,7 +173,7 @@ pub(super) fn borg_follow_kill_aux(borg: &crate::borg::Borg, cave: &crate::borg_
     }
 
     // Access the grid
-    let ag = cave.grid(x, y);
+    let ag = cave.grid(loc { x: x, y: y });
 
     // Not on-screen
     if ag.info & BORG_OKAY == 0 {
@@ -249,7 +251,7 @@ pub fn borg_follow_kill(st: &mut BorgState, i: i32, rng: &mut dyn crate::rng::Dr
     let kill = st.kills.kills[iu];
 
     // Paranoia
-    if kill.r_idx == 0 {
+    if kill.r_idx == crate::borg_types::RaceIdx(0) {
         return;
     }
 
@@ -258,7 +260,7 @@ pub fn borg_follow_kill(st: &mut BorgState, i: i32, rng: &mut dyn crate::rng::Dr
     let oy = kill.pos.y;
 
     // Out of sight
-    if !borg_follow_kill_aux(&st.borg, &st.cave, &st.kills, iu, oy, ox) {
+    if !borg_follow_kill_aux(&st.borg, &st.cave, &st.kills, iu, loc { y: oy, x: ox }) {
         return;
     }
 
@@ -273,7 +275,7 @@ pub fn borg_follow_kill(st: &mut BorgState, i: i32, rng: &mut dyn crate::rng::Dr
     );
 
     // Prevent silliness
-    if !borg_cave_floor_bold(&st.cave, &st.game, oy, ox) {
+    if !borg_cave_floor_bold(&st.cave, &st.game, loc { y: oy, x: ox }) {
         // Delete the monster
         borg_delete_kill(st, i);
         return;
@@ -313,12 +315,12 @@ pub fn borg_follow_kill(st: &mut BorgState, i: i32, rng: &mut dyn crate::rng::Dr
         let y = oy + dy;
 
         // legal
-        if !st.game.in_bounds_fully(x, y) {
+        if !st.game.in_bounds_fully(loc { x: x, y: y }) {
             continue;
         }
 
         // Access the grid
-        let ag = st.cave.grid(x, y);
+        let ag = st.cave.grid(loc { x: x, y: y });
 
         // Skip known walls and doors
         if !borg_cave_floor_grid(ag) {
@@ -331,7 +333,7 @@ pub fn borg_follow_kill(st: &mut BorgState, i: i32, rng: &mut dyn crate::rng::Dr
         }
 
         // Skip visible grids
-        if borg_follow_kill_aux(&st.borg, &st.cave, &st.kills, iu, y, x) {
+        if borg_follow_kill_aux(&st.borg, &st.cave, &st.kills, iu, loc { y: y, x: x }) {
             continue;
         }
 
@@ -349,7 +351,7 @@ pub fn borg_follow_kill(st: &mut BorgState, i: i32, rng: &mut dyn crate::rng::Dr
     let y = oy + b_dy;
 
     // Access the grid
-    let ag = *st.cave.grid(x, y);
+    let ag = *st.cave.grid(loc { x: x, y: y });
 
     // Avoid walls and doors
     if !borg_cave_floor_grid(&ag) {
@@ -372,7 +374,7 @@ pub fn borg_follow_kill(st: &mut BorgState, i: i32, rng: &mut dyn crate::rng::Dr
     }
 
     // Update the grids
-    st.cave.grid_mut(kill.pos.x, kill.pos.y).kill = 0;
+    st.cave.grid_mut(kill.pos).kill = 0;
 
     let k = &mut st.kills.kills[iu];
 
@@ -386,7 +388,7 @@ pub fn borg_follow_kill(st: &mut BorgState, i: i32, rng: &mut dyn crate::rng::Dr
     let pos = k.pos;
 
     // Update the grids
-    st.cave.grid_mut(pos.x, pos.y).kill = i as u8;
+    st.cave.grid_mut(pos).kill = i as u8;
 
     // Note
     note(
@@ -422,14 +424,15 @@ pub(super) fn full_table_victim(nxt: i16, rng: &mut dyn crate::rng::Draw) -> i32
 
 /// Obtain a new "kill" index (`borg_new_kill`); -1 when the game has no
 /// monster at the grid.
-pub(super) fn borg_new_kill(st: &mut BorgState, r_idx: u32, y: i32, x: i32, rng: &mut dyn crate::rng::Draw) -> i32 {
+pub(super) fn borg_new_kill(st: &mut BorgState, r_idx: crate::borg_types::RaceIdx, at: loc, rng: &mut dyn crate::rng::Draw) -> i32 {
+    let (y, x) = (at.y, at.x);
     let mut n: i32 = -1;
 
     // Look for a "dead" monster
     let mut i = 1;
     while n < 0 && i < i32::from(st.kills.nxt) {
         // Skip real entries
-        if st.kills.kills[i as usize].r_idx == 0 {
+        if st.kills.kills[i as usize].r_idx == crate::borg_types::RaceIdx(0) {
             n = i;
         }
         i += 1;
@@ -470,7 +473,7 @@ pub(super) fn borg_new_kill(st: &mut BorgState, r_idx: u32, y: i32, x: i32, rng:
         let kill = &mut st.kills.kills[nu];
 
         // Save the race
-        kill.r_idx = r_idx as u16;
+        kill.r_idx = r_idx;
 
         // Location
         kill.pos.x = x;
@@ -479,17 +482,17 @@ pub(super) fn borg_new_kill(st: &mut BorgState, r_idx: u32, y: i32, x: i32, rng:
         kill.oy = y as u8;
 
         // Games Index of the monster
-        kill.m_idx = m.midx as i16;
+        kill.m_idx = m.midx;
     }
 
     // Update the grids
-    st.cave.grid_mut(x, y).kill = n as u8;
+    st.cave.grid_mut(loc { x: x, y: y }).kill = n as u8;
 
     // Timestamp
     st.kills.kills[nu].when = st.borg.time.now;
 
     // Mark the Morgoth time stamp if needed
-    if u32::from(st.kills.kills[nu].r_idx) == st.borg.id.morgoth {
+    if u32::from(st.kills.kills[nu].r_idx.0) == st.borg.id.morgoth {
         st.borg.time.morgoth = st.borg.time.now;
     }
 
@@ -555,7 +558,7 @@ pub(super) fn borg_new_kill(st: &mut BorgState, r_idx: u32, y: i32, x: i32, rng:
     }
 
     // Wipe goals only if I have some light source
-    if st.borg.tr(BI_LIGHT) != 0 && borg_los(&st.cave, &st.game, kill.pos.y, kill.pos.x, st.borg.c.y, st.borg.c.x)
+    if st.borg.tr(BI_LIGHT) != 0 && borg_los(&st.cave, &st.game, kill.pos, st.borg.c)
     {
         st.borg.goal.forget();
     }
@@ -563,7 +566,7 @@ pub(super) fn borg_new_kill(st: &mut BorgState, r_idx: u32, y: i32, x: i32, rng:
     #[cfg(feature = "vanilla-angband")]
     {
         // Upstream uses the race from the slot before assigning the new race.
-        st.cave.grid_mut(x, y).feat = if rf_has(previous_race, RF_PASS_WALL) {
+        st.cave.grid_mut(loc { x: x, y: y }).feat = if rf_has(previous_race, RF_PASS_WALL) {
             FEAT_GRANITE as u8
         } else {
             FEAT_FLOOR as u8
@@ -571,7 +574,7 @@ pub(super) fn borg_new_kill(st: &mut BorgState, r_idx: u32, y: i32, x: i32, rng:
     }
 
     // Count up out list of Nasties
-    let d_char = crate::knowledge::race(usize::from(kill.r_idx)).d_char;
+    let d_char = crate::knowledge::race(kill.r_idx).d_char;
     for k in 0..usize::from(st.kills.nasties_num) {
         // Count them up
         if d_char == i32::from(st.kills.nasties[k]) {

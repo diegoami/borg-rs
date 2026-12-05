@@ -2,6 +2,8 @@
 //!
 //! Moved from `borg_flow_kill.rs` (Track O2, O14), no body changed.
 
+use crate::headers::z_type_h::loc;
+use crate::borg_danger::Means;
 use super::*;
 
 /// Scan the monster lists for certain types of monster that we should be
@@ -14,24 +16,24 @@ pub fn borg_near_monster_type(st: &mut BorgState, dist: i32) {
     st.borg.near.summoner = false;
     st.borg.near.unique = 0;
     st.borg.near.evil_unique = false;
-    st.borg.near.summoner_idx = -1;
+    st.borg.near.summoner_idx = None;
 
     // Scan the monsters
     for i in 1..i32::from(st.kills.nxt) {
         let kill = st.kills.kills[i as usize];
 
         // Skip dead monsters
-        if kill.r_idx == 0 {
+        if kill.r_idx == crate::borg_types::RaceIdx(0) {
             continue;
         }
 
         // "player ghosts"
-        if i32::from(kill.r_idx) >= i32::from(crate::knowledge::z_info().r_max) - 1 {
+        if i32::from(kill.r_idx.0) >= i32::from(crate::knowledge::z_info().r_max) - 1 {
             continue;
         }
 
         let r_idx = kill.r_idx;
-        let ridx = crate::knowledge::race(usize::from(r_idx)).ridx;
+        let ridx = crate::knowledge::race(r_idx).ridx;
         let id = st.borg.id;
         let b = &st.borg;
         let clevel = b.tr(BI_CLEVEL);
@@ -42,82 +44,82 @@ pub fn borg_near_monster_type(st: &mut BorgState, dist: i32) {
         // the level, not scary guys near me.
 
         // run from certain scaries
-        if clevel <= 5 && ridx == id.squint_eyed_rogue {
+        if clevel <= 5 && ridx == crate::borg_types::RaceIdx(id.squint_eyed_rogue as u16) {
             scary = true;
         }
 
         // Mage and priest are extra fearful
         if clevel <= 6
             && (b.tr(BI_CLASS) == CLASS_MAGE || b.tr(BI_CLASS) == CLASS_PRIEST)
-            && ridx == id.squint_eyed_rogue
+            && ridx == crate::borg_types::RaceIdx(id.squint_eyed_rogue as u16)
         {
             scary = true;
         }
 
         // run from certain dungeon scaries
-        if clevel <= 5 && (ridx == id.grip || ridx == id.fang || ridx == id.small_kobold) {
+        if clevel <= 5 && (ridx == crate::borg_types::RaceIdx(id.grip as u16) || ridx == crate::borg_types::RaceIdx(id.fang as u16) || ridx == crate::borg_types::RaceIdx(id.small_kobold as u16)) {
             scary = true;
         }
 
         // run from certain scaries
         if clevel <= 8
-            && (ridx == id.soldier
-                || ridx == id.cutpurse
-                || ridx == id.acolyte
-                || ridx == id.apprentice
-                || ridx == id.kobold
-                || ridx == id.shrieker_mushroom_patch
-                || ridx == id.maggot
-                || ridx == id.filthy_street_urchin
-                || ridx == id.battle_scarred_veteran
-                || ridx == id.mean_looking_mercenary)
+            && (ridx == crate::borg_types::RaceIdx(id.soldier as u16)
+                || ridx == crate::borg_types::RaceIdx(id.cutpurse as u16)
+                || ridx == crate::borg_types::RaceIdx(id.acolyte as u16)
+                || ridx == crate::borg_types::RaceIdx(id.apprentice as u16)
+                || ridx == crate::borg_types::RaceIdx(id.kobold as u16)
+                || ridx == crate::borg_types::RaceIdx(id.shrieker_mushroom_patch as u16)
+                || ridx == crate::borg_types::RaceIdx(id.maggot as u16)
+                || ridx == crate::borg_types::RaceIdx(id.filthy_street_urchin as u16)
+                || ridx == crate::borg_types::RaceIdx(id.battle_scarred_veteran as u16)
+                || ridx == crate::borg_types::RaceIdx(id.mean_looking_mercenary as u16))
         {
             scary = true;
         }
 
         if clevel <= 15
-            && (ridx == id.bullroarer
-                || ((ridx == id.giant_white_mouse
-                    || ridx == id.white_worm_mass
-                    || ridx == id.green_worm_mass)
+            && (ridx == crate::borg_types::RaceIdx(id.bullroarer as u16)
+                || ((ridx == crate::borg_types::RaceIdx(id.giant_white_mouse as u16)
+                    || ridx == crate::borg_types::RaceIdx(id.white_worm_mass as u16)
+                    || ridx == crate::borg_types::RaceIdx(id.green_worm_mass as u16))
                     && breeder_count >= clevel))
         {
             scary = true;
         }
 
         if clevel <= 20
-            && (ridx == id.cave_spider
-                || ridx == id.red_naga
-                || ridx == id.giant_red_frog
-                || ridx == id.radiation_eye
-                || (ridx == id.yellow_worm_mass && breeder_count >= clevel))
+            && (ridx == crate::borg_types::RaceIdx(id.cave_spider as u16)
+                || ridx == crate::borg_types::RaceIdx(id.red_naga as u16)
+                || ridx == crate::borg_types::RaceIdx(id.giant_red_frog as u16)
+                || ridx == crate::borg_types::RaceIdx(id.radiation_eye as u16)
+                || (ridx == crate::borg_types::RaceIdx(id.yellow_worm_mass as u16) && breeder_count >= clevel))
         {
             scary = true;
         }
 
         if clevel < 45
-            && (ridx == id.gravity_hound
-                || ridx == id.inertia_hound
-                || prefix_i(crate::knowledge::race_base_name(usize::from(r_idx)), b"ancient dragon")
-                || ridx == id.beorn
-                || ridx == id.dread)
+            && (ridx == crate::borg_types::RaceIdx(id.gravity_hound as u16)
+                || ridx == crate::borg_types::RaceIdx(id.inertia_hound as u16)
+                || prefix_i(crate::knowledge::race_base_name(r_idx), b"ancient dragon")
+                || ridx == crate::borg_types::RaceIdx(id.beorn as u16)
+                || ridx == crate::borg_types::RaceIdx(id.dread as u16))
         {
             scary = true;
         }
 
         // Nether breath is bad
         if b.tr(BI_SRNTHR) == 0
-            && (ridx == id.osse // Ossë, Herald of Ulmo
-                || ridx == id.dracolich
-                || ridx == id.dracolisk)
+            && (ridx == crate::borg_types::RaceIdx(id.osse as u16) // Ossë, Herald of Ulmo
+                || ridx == crate::borg_types::RaceIdx(id.dracolich as u16)
+                || ridx == crate::borg_types::RaceIdx(id.dracolisk as u16))
         {
             scary = true;
         }
 
         // Blindness is really bad
         if b.tr(BI_SRBLIND) == 0
-            && ((ridx == id.light_hound && b.tr(BI_SRLITE) == 0)
-                || (ridx == id.dark_hound && b.tr(BI_SRDARK) == 0))
+            && ((ridx == crate::borg_types::RaceIdx(id.light_hound as u16) && b.tr(BI_SRLITE) == 0)
+                || (ridx == crate::borg_types::RaceIdx(id.dark_hound as u16) && b.tr(BI_SRDARK) == 0))
         {
             scary = true;
         }
@@ -127,12 +129,12 @@ pub fn borg_near_monster_type(st: &mut BorgState, dist: i32) {
             scary = true;
         }
 
-        if b.tr(BI_SRCONF) == 0 && (ridx == id.pukelman || ridx == id.night_mare) {
+        if b.tr(BI_SRCONF) == 0 && (ridx == crate::borg_types::RaceIdx(id.pukelman as u16) || ridx == crate::borg_types::RaceIdx(id.night_mare as u16)) {
             scary = true;
         }
 
         // Poison is really Bad (note the RPois not SRPois)
-        if b.tr(BI_RPOIS) == 0 && ridx == id.drolem {
+        if b.tr(BI_RPOIS) == 0 && ridx == crate::borg_types::RaceIdx(id.drolem as u16) {
             scary = true;
         }
 
@@ -161,7 +163,7 @@ pub fn borg_near_monster_type(st: &mut BorgState, dist: i32) {
         // this is a unique.
         if rf_has(r_idx, RF_UNIQUE) {
             // Set a flag for use with certain types of spells
-            st.borg.mon.unique = u32::from(r_idx);
+            st.borg.mon.unique = u32::from(r_idx.0);
 
             // return 1 if not Morgy, +10 if it is Morgy or Sauron
             if rf_has(r_idx, RF_QUESTOR) {
@@ -203,7 +205,7 @@ pub fn borg_near_monster_type(st: &mut BorgState, dist: i32) {
             // recheck the distance to see if close
             // and mark the index for as-corridor
             if d < 8 {
-                st.borg.near.summoner_idx = i as i16;
+                st.borg.near.summoner_idx = Some(crate::borg_types::KillIdx(i as u16));
             }
         }
     }
@@ -239,7 +241,7 @@ pub fn borg_shoot_scoot_safe(st: &BorgState, emergency: i32, turns: i32, b_p: i3
 
     // Cheat the floor grid. Not if in a vault since it throws us out of
     // the vault
-    if st.game.square(st.borg.c.x, st.borg.c.y).vault {
+    if st.game.square(st.borg.c).vault {
         return false;
     }
 
@@ -275,9 +277,9 @@ pub fn borg_shoot_scoot_safe(st: &BorgState, emergency: i32, turns: i32, b_p: i3
         let y = st.borg.c.y + i32::from(crate::knowledge::ddy_ddd(i));
 
         // Access the grid, obtain the monster
-        let ag_kill = st.cave.grid(x, y).kill;
+        let ag_kill = st.cave.grid(loc { x: x, y: y }).kill;
         let kill = st.kills.kills[usize::from(ag_kill)];
-        let r = usize::from(kill.r_idx);
+        let r = kill.r_idx;
 
         // If a qualifying monster is adjacent to me.
         if (ag_kill != 0 && kill.awake)
@@ -290,13 +292,12 @@ pub fn borg_shoot_scoot_safe(st: &BorgState, emergency: i32, turns: i32, b_p: i3
             // All other borgs need to make sure he would shoot. The
             // criteria are exactly the same as the list in
             // borg_launch_damage_one().
-            if borg_spell_okay(st, MAGIC_MISSILE)
-                || borg_spell_okay(st, ORB_OF_DRAINING)
-                || borg_spell_okay(st, NETHER_BOLT)
+            if borg_spell_okay(&Means::of(st), MAGIC_MISSILE)
+                || borg_spell_okay(&Means::of(st), ORB_OF_DRAINING)
+                || borg_spell_okay(&Means::of(st), NETHER_BOLT)
                 || borg_danger_one_kill(
                     st,
-                    kill.pos.y,
-                    kill.pos.x,
+                    kill.pos,
                     1,
                     i32::from(ag_kill),
                     true,
@@ -350,7 +351,7 @@ pub fn borg_shoot_scoot_safe(st: &BorgState, emergency: i32, turns: i32, b_p: i3
             }
 
             // Access
-            let ag = st.cave.grid(x, y);
+            let ag = st.cave.grid(loc { x: x, y: y });
 
             // Skip unknown grids
             if u32::from(ag.feat) == FEAT_NONE {
@@ -359,13 +360,13 @@ pub fn borg_shoot_scoot_safe(st: &BorgState, emergency: i32, turns: i32, b_p: i3
             }
 
             // Skip walls
-            if !borg_cave_floor_bold(&st.cave, &st.game, y, x) {
+            if !borg_cave_floor_bold(&st.cave, &st.game, loc { y: y, x: x }) {
                 i += 1;
                 continue;
             }
 
             // Skip monsters
-            if st.cave.grid(x, y).kill != 0 {
+            if st.cave.grid(loc { x: x, y: y }).kill != 0 {
                 i += 1;
                 continue;
             }
@@ -382,7 +383,7 @@ pub fn borg_shoot_scoot_safe(st: &BorgState, emergency: i32, turns: i32, b_p: i3
         }
 
         // Examine danger of that grid
-        let p = borg_danger(st, y, x, turns, true, false);
+        let p = borg_danger(st, loc { y: y, x: x }, turns, true, false);
 
         // if more scary than my current one, do not allow jumps at all
         if p > b_p {
@@ -395,7 +396,7 @@ pub fn borg_shoot_scoot_safe(st: &BorgState, emergency: i32, turns: i32, b_p: i3
             // Access the grid, obtain the monster
             let ag_kill = st
                 .cave
-                .grid(x + i32::from(crate::knowledge::ddx_ddd(u)), y + i32::from(crate::knowledge::ddy_ddd(u)))
+                .grid(loc { x: x + i32::from(crate::knowledge::ddx_ddd(u)), y: y + i32::from(crate::knowledge::ddy_ddd(u)) })
                 .kill;
             let kill = &st.kills.kills[usize::from(ag_kill)];
 

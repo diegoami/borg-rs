@@ -29,6 +29,7 @@
 //! proposal of docs/TRIP-POLICY.md, to be fitted on runs and confirmed on
 //! others.
 
+use crate::borg_danger::Means;
 use std::fs::{File, OpenOptions};
 use std::io::Write;
 use std::sync::{Mutex, OnceLock};
@@ -83,20 +84,20 @@ fn is_unknown(st: &BorgState, item: &crate::borg_headers::borg_item_h::borg_item
     !item.ident || !item.aware || crate::borg_item_id::borg_item_note_needs_id(st, item)
 }
 
-fn learning_key(game: &crate::game_view::LiveGame, items: &crate::borg_item::ItemState, slot: usize) -> Vec<u8> {
+fn learning_key(game: &crate::game_view::LiveGame, items: &crate::borg_item::ItemState, slot: crate::borg_types::Slot) -> Vec<u8> {
     let wield = crate::borg_item::inven_wield() as usize;
     let quiver = crate::borg_item::quiver_start() as usize;
     use crate::game_view::{ObjectAnswer, ObjectAt, ObjectQuery};
-    let at = if slot < wield { ObjectAt::Pack(slot) }
-        else if slot < quiver { ObjectAt::Equip(slot - wield) }
-        else { ObjectAt::Quiver(slot - quiver) };
+    let at = if slot.ix() < wield { ObjectAt::Pack(slot.ix()) }
+        else if slot.ix() < quiver { ObjectAt::Equip(slot.ix() - wield) }
+        else { ObjectAt::Quiver(slot.ix() - quiver) };
     let mut key = vec![items.items[slot].tval];
     if let Some(ObjectAnswer::Key(k)) = game.objects.get(at, ObjectQuery::LearningKey) { key.extend(k); }
     key
 }
 
-fn id_spell(st: &BorgState) -> bool {
-    crate::borg_magic::borg_spell_legal(st, crate::borg_headers::borg_magic_h::IDENTIFY_RUNE)
+fn id_spell(m: &Means) -> bool {
+    crate::borg_magic::borg_spell_legal(m, crate::borg_headers::borg_magic_h::IDENTIFY_RUNE)
 }
 
 /// Cache only information observed in town, never current hidden dungeon-
@@ -132,24 +133,24 @@ pub fn observe_town(st: &mut BorgState) {
         }
     }
     let unresolved = st.items.items.iter().enumerate().filter(|(_, i)| i.iqty > 0 && is_unknown(st, i))
-        .map(|(slot, _)| learning_key(&st.game, &st.items, slot)).collect();
+        .map(|(slot, _)| learning_key(&st.game, &st.items, crate::borg_types::Slot(slot as i32))).collect();
     st.trip = TripState { town_seen: true, id_price, learning_price,
         departure_gold: i64::from(st.borg.tr(BI_GOLD)),
         departure_id: st.borg.tr(crate::borg_headers::borg_trait_h::BI_AID) % 1000,
-        departure_spell: id_spell(st), unresolved };
+        departure_spell: id_spell(&Means::of(st)), unresolved };
 }
 
 fn learning_counts(st: &BorgState) -> (i32, i32, i32) {
     let stores = st.cfg(crate::borg_headers::borg_h::BORG_TOWN_NO_STORES) == 0;
     let gold = i64::from(st.borg.tr(BI_GOLD));
     let ids = st.borg.tr(crate::borg_headers::borg_trait_h::BI_AID) % 1000;
-    let spell = id_spell(st);
+    let spell = id_spell(&Means::of(st));
     let affordable = |price: Option<i64>| price.is_some_and(|p| gold >= p);
     let new_opportunity = st.trip.new_opportunity(gold, ids, spell);
     let mut matched = vec![false; st.trip.unresolved.len()];
     let mut counts = (0, 0, 0);
     for (slot, item) in st.items.items.iter().enumerate().filter(|(_, i)| i.iqty > 0 && is_unknown(st, i)) {
-        let key = learning_key(&st.game, &st.items, slot);
+        let key = learning_key(&st.game, &st.items, crate::borg_types::Slot(slot as i32));
         let previous = st.trip.unresolved.iter().enumerate()
             .find(|(i, old)| !matched[*i] && **old == key).map(|(i, _)| i);
         if let Some(i) = previous { matched[i] = true; }
@@ -598,7 +599,7 @@ pub fn observe(st: &mut BorgState, sellable: i32) -> TripInputs {
         clevel: st.borg.tr(BI_CLEVEL),
         max_clevel: st.borg.tr(BI_MAXCLEVEL),
         class: st.borg.tr(BI_CLASS),
-        race: st.game.race().ridx as i32,
+        race: st.game.race().ridx.0 as i32,
         depth,
         max_depth: st.borg.tr(BI_MAXDEPTH),
         prepared_depth,

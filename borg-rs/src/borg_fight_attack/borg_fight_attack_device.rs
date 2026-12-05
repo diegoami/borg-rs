@@ -2,6 +2,7 @@
 //!
 //! Moved from `borg_fight_attack.rs` (Track O2, O14), no body changed.
 
+use crate::borg_danger::Means;
 use super::*;
 
 /// Simulate/Apply the optimal result of using a "dispel" staff
@@ -36,7 +37,7 @@ pub(super) fn borg_attack_aux_staff_dispel_score(st: &BorgState, sc: &mut FightS
     }
 
     /* look for the staff */
-    if !borg_equips_staff_fail(st, sval) {
+    if !borg_equips_staff_fail(&Means::of(st), sval) {
         return None;
     }
 
@@ -86,12 +87,12 @@ pub(super) fn borg_attack_aux_rod_bolt_score(st: &BorgState, sc: &mut FightScrat
     }
 
     /* Not likely to be successful in the activation */
-    if 500 < borg_activate_failure(st, TV_ROD as i32, sval) {
+    if 500 < borg_activate_failure(&Means::of(st), TV_ROD as i32, sval) {
         return None;
     }
 
     /* Look for that rod */
-    if !borg_equips_rod(st, sval) {
+    if !borg_equips_rod(&Means::of(st), sval) {
         return None;
     }
 
@@ -154,7 +155,7 @@ pub(super) fn borg_attack_aux_wand_bolt_score(st: &BorgState, sc: &mut FightScra
     }
 
     /* Look for that wand */
-    let i = borg_slot(st, TV_WAND as i32, sval);
+    let i = borg_slot(&Means::of(st), TV_WAND as i32, sval);
 
     /* None available */
     if i < 0 {
@@ -167,7 +168,7 @@ pub(super) fn borg_attack_aux_wand_bolt_score(st: &BorgState, sc: &mut FightScra
     }
 
     /* Not likely to be successful in the activation */
-    if 500 < borg_activate_failure(st, TV_WAND as i32, sval) {
+    if 500 < borg_activate_failure(&Means::of(st), TV_WAND as i32, sval) {
         return None;
     }
 
@@ -358,7 +359,7 @@ pub(super) fn borg_attack_aux_activation_score(
     }
 
     /* Look for and item with that activation and to see if it is charged */
-    if !borg_equips_item(st, activation, true) {
+    if !borg_equips_item(&Means::of(st), activation, true) {
         return None;
     }
 
@@ -405,7 +406,7 @@ pub(super) fn borg_attack_aux_ring_score(st: &BorgState, sc: &mut FightScratch, 
     }
 
     /* Look for that ring and to see if it is charged */
-    if !borg_equips_ring(st, ring_name) {
+    if !borg_equips_ring(&Means::of(st), ring_name) {
         return None;
     }
 
@@ -460,7 +461,7 @@ pub(super) fn borg_attack_aux_dragon_score(st: &BorgState, sc: &mut FightScratch
     }
 
     /* Look for that scale mail and charged*/
-    if !borg_equips_dragon(st, sval) {
+    if !borg_equips_dragon(&Means::of(st), sval) {
         return None;
     }
 
@@ -492,7 +493,7 @@ pub(super) fn borg_attack_aux_artifact_holcolleth(st: &mut BorgState) -> i32 {
 /// The score of `borg_attack_aux_artifact_holcolleth` (Track O, O3): the donor's simulation of it,
 /// with the locals its act part reads. `None` where the donor returned 0.
 pub(super) fn borg_attack_aux_artifact_holcolleth_score(st: &BorgState, _sc: &mut FightScratch) -> Option<(i32, (i32, ))> {
-    if !borg_equips_item(st, st.act.sleepii, true) {
+    if !borg_equips_item(&Means::of(st), st.act.sleepii, true) {
         return None;
     }
 

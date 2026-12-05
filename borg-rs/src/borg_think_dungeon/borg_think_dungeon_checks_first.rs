@@ -193,7 +193,7 @@ pub(super) fn dungeon_correct_depth(st: &mut BorgState) -> bool {
         st.borg.goal.set_less(true);
 
         /* Take stairs */
-        if feat_at(&st.cave, st.borg.c.x, st.borg.c.y) == FEAT_LESS && !force_descend(&st.game) {
+        if feat_at(&st.cave, st.borg.c) == FEAT_LESS && !force_descend(&st.game) {
             borg_execute(&st.cmds, Command::GoUp);
             return true;
         }
@@ -474,7 +474,7 @@ pub(super) fn dungeon_stair_hug(st: &mut BorgState, rng: &mut dyn crate::rng::Dr
                 st.borg.goal.set_less(false);
 
                 /* if not dangerous, wait here */
-                if borg_danger(st, st.borg.c.y, st.borg.c.x, 1, true, false) == 0 {
+                if borg_danger(st, st.borg.c, 1, true, false) == 0 {
                     /* rest here a moment */
                     borg_note(&st.log, "# Resting on stair to gain Mana.");
                     borg_execute(&st.cmds, Command::Hold);
@@ -499,7 +499,7 @@ pub(super) fn dungeon_stair_hug(st: &mut BorgState, rng: &mut dyn crate::rng::Dr
                 /* I am standing on a stair */
 
                 /* if not dangerous, wait here */
-                if borg_danger(st, st.borg.c.y, st.borg.c.x, 1, true, false) == 0 {
+                if borg_danger(st, st.borg.c, 1, true, false) == 0 {
                     /* rest here a moment */
                     borg_note(&st.log, "# Resting on town stair to gain Mana.");
                     borg_execute(&st.cmds, Command::Hold);

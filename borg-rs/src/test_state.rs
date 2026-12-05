@@ -9,6 +9,7 @@
 //! (`test_tables.rs`), the energy and stat tables and a few monster races;
 //! it has no object kinds or spells.
 
+use crate::headers::z_type_h::loc;
 use crate::state::BorgState;
 
 /// The game's brands as the knowledge table holds them, `(resist flag,
@@ -84,7 +85,7 @@ pub(crate) fn warrior_in_a_room_with(change: impl FnOnce(&mut crate::game_view::
     // Skills in the game's order: disarm (physical, magical), device,
     // save, stealth, search, melee, bows, throwing, digging.
     k.player_races = vec![crate::knowledge::PlayerRace {
-        ridx: 0,
+        ridx: crate::borg_types::PlayerRaceIdx(0),
         r_adj: [0; 5],
         r_skills: [0; 10],
         infra: 0,
@@ -278,7 +279,7 @@ fn room(st: &mut BorgState) {
     for y in 0..h {
         for x in 0..w {
             if x == 0 || y == 0 || x == w - 1 || y == h - 1 {
-                let g = st.cave.grid_mut(x, y);
+                let g = st.cave.grid_mut(loc { x: x, y: y });
                 g.feat = FEAT_PERM as u8;
                 g.info = MARK;
             }
@@ -287,7 +288,7 @@ fn room(st: &mut BorgState) {
     for y in 26..=34 {
         for x in 44..=56 {
             let wall = y == 26 || y == 34 || x == 44 || x == 56;
-            let g = st.cave.grid_mut(x, y);
+            let g = st.cave.grid_mut(loc { x: x, y: y });
             g.feat = if wall { FEAT_GRANITE } else { FEAT_FLOOR } as u8;
             // on the screen (BORG_OKAY, as borg_update's map scan marks it)
             g.info = if wall { MARK | OKAY } else { MARK | GLOW | OKAY };
@@ -304,25 +305,25 @@ fn room(st: &mut BorgState) {
 /// (`x`, `y`), as `borg_new_kill` records one the game shows (the game's
 /// monster: the race's speed, unhurt, asleep or awake as given), and return
 /// its index.
-pub(crate) fn add_monster(st: &mut BorgState, r_idx: u16, x: i32, y: i32, hp: i16, awake: bool) -> usize {
+pub(crate) fn add_monster(st: &mut BorgState, r_idx: crate::borg_types::RaceIdx, x: i32, y: i32, hp: i16, awake: bool) -> usize {
     use crate::borg_headers::borg_trait_h::BI_SPEED;
     let n = st.kills.nxt as usize;
     st.kills.nxt += 1;
     st.kills.cnt += 1;
-    let race = crate::knowledge::race(usize::from(r_idx));
+    let race = crate::knowledge::race(r_idx);
     let mut kill = crate::borg_flow_kill::BorgKill::BLANK;
     kill.r_idx = r_idx;
     kill.pos = crate::headers::z_type_h::loc { x, y };
     kill.ox = x as u8;
     kill.oy = y as u8;
-    kill.m_idx = n as i16;
+    kill.m_idx = crate::borg_types::MonIdx(n as i32);
     kill.when = st.borg.time.now;
     kill.speed = race.speed as u8;
     // set_health on an unhurt monster: ten stars, the full hit points
     kill.power = hp;
     kill.injury = 0;
     kill.level = race.level as i16;
-    kill.awake = awake || crate::knowledge::race_flag_has(usize::from(r_idx), crate::headers::list_mon_race_flags_h::RF_NEVER_MOVE);
+    kill.awake = awake || crate::knowledge::race_flag_has(r_idx, crate::headers::list_mon_race_flags_h::RF_NEVER_MOVE);
     // borg_update_kill_old's moves (times ten)
     let t = {
         let e = i32::from(crate::knowledge::extract_energy(st.borg.tr(BI_SPEED) as usize));
@@ -331,7 +332,7 @@ pub(crate) fn add_monster(st: &mut BorgState, r_idx: u16, x: i32, y: i32, hp: i1
     kill.moves = (t * i32::from(crate::knowledge::extract_energy(usize::from(kill.speed))) / 10) as u8;
     crate::borg_flow_kill::load_spells(&mut kill);
     st.kills.kills[n] = kill;
-    st.cave.grid_mut(x, y).kill = n as u8;
+    st.cave.grid_mut(loc { x: x, y: y }).kill = n as u8;
     st.danger.wipe = true;
     n
 }
@@ -373,7 +374,7 @@ fn light_a_torch(st: &mut BorgState) {
 /// records what the game shows of an object in the pack or a store
 /// (Track O2, O15).
 pub(crate) fn object(kind: u32, qty: u8, name: &str) -> crate::borg_headers::borg_item_h::borg_item {
-    let k = crate::knowledge::kind(kind as usize);
+    let k = crate::knowledge::kind(crate::borg_types::KindIdx(kind as u16));
     let mut item = crate::borg_item::blank_item();
     for (d, &c) in item.desc.iter_mut().zip(name.as_bytes().iter()) {
         *d = c as core::ffi::c_char;
