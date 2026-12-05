@@ -439,11 +439,16 @@ pub const PREFIX_PREF: [&[u8]; BI_MAX as usize] = [
     b"wep kill demon",
     b"wep kill dragon",
     b"wep impact",
-    b"wep brand acid",
-    b"wep brand elec",
-    b"wep brand fire",
-    b"wep brand cold",
-    b"wep brand poison",
+    b"wep brand acid2",
+    b"wep brand elec2",
+    b"wep brand fire2",
+    b"wep brand cold2",
+    b"wep brand poison2",
+    b"wep brand acid3",
+    b"wep brand elec3",
+    b"wep brand fire3",
+    b"wep brand cold3",
+    b"wep brand poison3",
     // amounts
     b"amt phase",
     b"amt teleport",
@@ -914,8 +919,118 @@ mod tests {
         assert_eq!(PREFIX_PREF[BI_ISFIXALL as usize], b"is fixall");
         assert_eq!(PREFIX_PREF[BI_WHERE_CURSED as usize], b"where cursed");
         assert_eq!(PREFIX_PREF[BI_CRSUNKNO as usize], b"unknown curse");
-        assert_eq!(PREFIX_PREF[BI_WB_POIS as usize], b"wep brand poison");
+        // Weapon brands (patched carry 0153): weak (x2) and strong (x3) apart
+        for (bi, name) in [
+            (BI_WB_ACID2, "acid2"), (BI_WB_ELEC2, "elec2"), (BI_WB_FIRE2, "fire2"), (BI_WB_COLD2, "cold2"), (BI_WB_POIS2, "poison2"),
+            (BI_WB_ACID3, "acid3"), (BI_WB_ELEC3, "elec3"), (BI_WB_FIRE3, "fire3"), (BI_WB_COLD3, "cold3"), (BI_WB_POIS3, "poison3"),
+        ] {
+            assert_eq!(PREFIX_PREF[bi as usize], format!("wep brand {name}").as_bytes());
+        }
+        assert_eq!(PREFIX_PREF[BI_APHASE as usize], b"amt phase");
         assert_eq!(PREFIX_PREF[BI_PREP_BIG_FIGHT as usize], b"prep big fight");
+    }
+
+    /// The weapon-brand traits a Dagger holds when it carries exactly the
+    /// game's brand `brand` (an index of brand.txt's table; `None` for an
+    /// unbranded dagger), after the production `borg_notice` (the fixture of
+    /// patched-borg-c carry 0153, `tools/brand-scenario.c`, official
+    /// `d6649b9`). The traits are named by the Borg's own trait names.
+    fn dagger_brand_traits(brand: Option<usize>) -> Vec<&'static str> {
+        use crate::headers::list_tvals_h::TV_SWORD;
+        let mut st = crate::test_state::warrior_in_a_room();
+        let mut dagger = crate::borg_item::blank_item();
+        dagger.iqty = 1;
+        dagger.tval = TV_SWORD as u8;
+        dagger.dd = 1;
+        dagger.ds = 4;
+        dagger.weight = 12;
+        if let Some(i) = brand {
+            dagger.brands[i] = true;
+        }
+        st.items.items[crate::borg_item::inven_wield() as usize] = dagger;
+        crate::test_state::snapshot(&mut st);
+        crate::test_state::think_before_dungeon(&mut st);
+        PREFIX_PREF
+            .iter()
+            .enumerate()
+            .filter(|(i, name)| name.starts_with(b"wep brand ") && st.borg.trait_[*i] != 0)
+            .map(|(_, name)| std::str::from_utf8(name).unwrap())
+            .collect()
+    }
+
+    /// The trait name the game's brand `i` should give: its element (the
+    /// resist flag of brand.txt's entry) and multiplier.
+    fn expected_brand_trait(i: usize) -> String {
+        use crate::headers::list_mon_race_flags_h::{RF_IM_ACID, RF_IM_COLD, RF_IM_ELEC, RF_IM_FIRE, RF_IM_POIS};
+        let (resist, _, multiplier) = crate::knowledge::brand_resist_vuln_multiplier(i);
+        let element = [(RF_IM_ACID, "acid"), (RF_IM_ELEC, "elec"), (RF_IM_FIRE, "fire"), (RF_IM_COLD, "cold"), (RF_IM_POIS, "poison")]
+            .into_iter()
+            .find(|(f, _)| *f as i32 == resist)
+            .unwrap()
+            .1;
+        format!("wep brand {element}{multiplier}")
+    }
+
+    /// 0153, decision level, unrestricted configuration (the Rust Borg has
+    /// no munchkin or Lunal mode: both were removed, borg-rs#60, so those
+    /// profiles of the C fixture are unreachable here). Case 0 is the
+    /// unbranded control, cases 1 to 10 the game's ten brands; before the
+    /// carry ten of eleven misread (the C record: 40 of 44 over four
+    /// profiles), after it all eleven are right.
+    #[cfg(not(feature = "vanilla-angband"))]
+    #[test]
+    fn a_dagger_with_one_brand_holds_exactly_that_brand_trait() {
+        let _table = crate::test_state::warrior_in_a_room();
+        assert_eq!(dagger_brand_traits(None), Vec::<&str>::new());
+        for i in 1..usize::from(crate::knowledge::z_info().brand_max) {
+            assert_eq!(dagger_brand_traits(Some(i)), vec![expected_brand_trait(i).as_str()], "game brand {i}");
+        }
+    }
+
+    /// The vanilla build keeps the stock reading: every brand lands on the
+    /// trait of the element enumeration's index, for no brand at all or one
+    /// of the first five, whatever it is (the defect `d6649b9` fixes).
+    #[cfg(feature = "vanilla-angband")]
+    #[test]
+    fn the_stock_borg_reads_brands_through_the_element_enumeration() {
+        let _table = crate::test_state::warrior_in_a_room();
+        assert_eq!(dagger_brand_traits(None), Vec::<&str>::new());
+        // Brand 1 (weak poison) is read as element 1, lightning
+        assert_eq!(dagger_brand_traits(Some(1)), vec!["wep brand elec2"]);
+        // Brand 5 (weak acid) is not read at all
+        assert_eq!(dagger_brand_traits(Some(5)), Vec::<&str>::new());
+    }
+
+    #[test]
+    fn the_brand_table_is_the_games() {
+        // test_state's brand table against brand.txt, which lists the
+        // brands strongest first; the game numbers them from the end
+        let text = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/../angband/lib/gamedata/brand.txt")).unwrap();
+        let mut entries: Vec<(String, i32)> = Vec::new();
+        for line in text.lines() {
+            if line.starts_with("code:") {
+                entries.push((String::new(), 0));
+            } else if let Some(v) = line.strip_prefix("resist-flag:") {
+                entries.last_mut().unwrap().0 = v.trim().to_string();
+            } else if let Some(v) = line.strip_prefix("multiplier:") {
+                entries.last_mut().unwrap().1 = v.trim().parse().unwrap();
+            }
+        }
+        entries.reverse();
+        let table = crate::test_state::brands();
+        assert_eq!(table.len(), entries.len() + 1);
+        for (i, (flag, mult)) in entries.iter().enumerate() {
+            let (resist, _, multiplier) = table[i + 1];
+            let want = match flag.as_str() {
+                "IM_ACID" => crate::headers::list_mon_race_flags_h::RF_IM_ACID,
+                "IM_ELEC" => crate::headers::list_mon_race_flags_h::RF_IM_ELEC,
+                "IM_FIRE" => crate::headers::list_mon_race_flags_h::RF_IM_FIRE,
+                "IM_COLD" => crate::headers::list_mon_race_flags_h::RF_IM_COLD,
+                "IM_POIS" => crate::headers::list_mon_race_flags_h::RF_IM_POIS,
+                other => panic!("unknown resist flag {other}"),
+            };
+            assert_eq!((resist, multiplier), (want as i32, *mult), "brand {}", i + 1);
+        }
     }
 
     /// After a trial, the donor's live records held the trial's traits

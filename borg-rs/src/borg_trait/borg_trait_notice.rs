@@ -222,9 +222,28 @@ pub fn borg_notice_player_into(game: &crate::game_view::LiveGame, kills: &crate:
     if !b.temp.prot_from_evil && timed(TMD_PROTEVIL) != 0 {
         b.temp.prot_from_evil = timed(TMD_PROTEVIL) != 0;
     }
-    let fast = || timed(TMD_FAST) != 0 || timed(TMD_SPRINT) != 0 || timed(TMD_TERROR) != 0;
-    if !b.temp.fast && fast() {
-        b.temp.fast = fast();
+    if cfg!(feature = "vanilla-angband") {
+        let fast = || timed(TMD_FAST) != 0 || timed(TMD_SPRINT) != 0 || timed(TMD_TERROR) != 0;
+        if !b.temp.fast && fast() {
+            b.temp.fast = fast();
+        }
+    } else {
+        /* each speed effect has its own flag (patched-borg-c 0154) */
+        if !b.temp.fast && timed(TMD_FAST) != 0 {
+            b.temp.fast = true;
+        }
+        if !b.temp.sprint && timed(TMD_SPRINT) != 0 {
+            b.temp.sprint = true;
+        }
+        if !b.temp.terror && timed(TMD_TERROR) != 0 {
+            b.temp.terror = true;
+        }
+        if !b.temp.stone_skin && timed(TMD_STONESKIN) != 0 {
+            b.temp.stone_skin = true;
+        }
+        if !b.temp.slow && timed(TMD_SLOW) != 0 {
+            b.temp.slow = true;
+        }
     }
     b.temp.res_acid = timed(TMD_OPP_ACID) != 0;
     b.temp.res_elec = timed(TMD_OPP_ELEC) != 0;

@@ -1346,6 +1346,75 @@ mod engine_free_tests {
         assert_eq!(test_attack(&mut st), (true, vec![Command::Alter(crate::borg_types::Dir(6))]));
     }
 
+    /// The score of a magic missile of `dam` at a floating eye three grids
+    /// away with `power` tracked hit points (`borg_launch_bolt_aux_hack`),
+    /// and the danger the eye adds to it.
+    fn missile_score(power: i16, dam: i32, awake: bool) -> (i32, i32) {
+        let mut st = warrior_in_a_room();
+        let i = add_monster(&mut st, FLOATING_EYE, 53, 30, power, awake) as i32;
+        crate::borg_trait::borg_notice(&mut st, true);
+        let mut sc = super::FightScratch::scoring(&st);
+        let p1 = super::danger_one_here(&st, 1, i, false);
+        let n = super::borg_launch_bolt_aux_hack(&st, &mut sc, i, dam, crate::borg_headers::borg_fight_attack_h::BORG_ATTACK_MISSILE as i32, 0);
+        sc.end_scoring(&mut st);
+        (n, p1)
+    }
+
+    /// Patched carry 0148 (patched-borg-c; neo-angband-tracker#681, a
+    /// follow-up to 0147): a monster at 0 hit points is alive, so the
+    /// damage cap is twice at least 1, and a bolt scores the kill bonus only
+    /// for damage above the tracked hit points. The decision observed is
+    /// the score of the attack on the monster, through the Borg's own
+    /// scoring (`borg_launch_bolt_aux_hack`, `borg_attack`).
+    #[test]
+    fn attacks_on_a_monster_at_zero_hit_points_score() {
+        let patched = !cfg!(feature = "vanilla-angband");
+        // A magic missile of 5 damage at an awake floating eye three grids
+        // away: (tracked hit points, score). The danger it adds is 0 here.
+        let seen: Vec<i32> = [0i16, 5, 4, 11].iter().map(|&power| missile_score(power, 5, true).0).collect();
+        // 0 hp: the cap is 2, doubled for the kill; 5 hp: the damage only
+        // equals them, no kill; 4 hp: damage above them, a kill; 11 hp:
+        // the control, unchanged. The stock Borg caps at twice 0, scores
+        // nothing, and counts equal damage as a kill.
+        assert_eq!(seen, if patched { vec![4, 5, 10, 5] } else { vec![0, 10, 10, 5] });
+
+        // The same at melee range: the Borg attacks the eye at 0 hp (the
+        // stock Borg does not, the cap scores its blow 0), and the eye at
+        // 11 hp, the control, in both
+        let melee = |hp: i16| {
+            let mut st = warrior_in_a_room();
+            add_monster(&mut st, FLOATING_EYE, 51, 30, hp, true);
+            test_attack(&mut st)
+        };
+        assert_eq!(melee(0), if patched { (true, vec![Command::Alter(crate::borg_types::Dir(6))]) } else { (false, vec![]) });
+        assert_eq!(melee(11), (true, vec![Command::Alter(crate::borg_types::Dir(6))]));
+    }
+
+    /// The sleeping-monster check of the same scoring: a dangerous sleeper
+    /// the damage does not exceed is left asleep (`d <= power`).
+    #[test]
+    fn a_dangerous_sleeper_is_left_when_the_damage_does_not_exceed_its_hit_points() {
+        let score = |power: i16| {
+            let mut st = warrior_in_a_room();
+            let i = add_monster(&mut st, crate::test_tables::CAVE_SPIDER, 51, 30, power, false) as i32;
+            crate::borg_trait::borg_notice(&mut st, true);
+            st.borg.avoidance = 1;
+            let mut sc = super::FightScratch::scoring(&st);
+            let n = super::borg_launch_bolt_aux_hack(&st, &mut sc, i, 5, crate::borg_headers::borg_fight_attack_h::BORG_ATTACK_MISSILE as i32, 0);
+            sc.end_scoring(&mut st);
+            n
+        };
+        // damage 5 against 5 hit points: left alone; against 4: attacked.
+        // Only the carried Borg is observed: in the vanilla build the stock
+        // hit-chance formula gives this monster no danger (`p2` is 0), so
+        // the sleeper branch is not entered there whatever its test is, and
+        // the score is the kill bonus's alone.
+        assert!(score(4) > 0);
+        if !cfg!(feature = "vanilla-angband") {
+            assert_eq!(score(5), -999);
+        }
+    }
+
     #[test]
     fn a_monster_two_grids_away_is_not_hit() {
         let mut st = warrior_in_a_room();

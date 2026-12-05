@@ -1389,6 +1389,11 @@ with its issues.
 * Milestone9 ([Rust#21](https://github.com/diegoami/borg-rs/issues/21)): source18 counts Remove Hunger scrolls as food when there is no
   other food (0090), and source560 counts a Rod of Teleport Other in
   `BI_ATPORTOTHER` (0095), in C and Rust.
+* v17R branch ([record](adoption/c-v17r/README.md)): patched-borg-c 0153
+  (official `d6649b9`, Adam Goodman) reads a weapon's brands through the
+  game's brand table instead of the element enumeration, with separate x2
+  and x3 traits, and `BI_RACID` now reads the race's acid resistance, in C
+  and Rust. The `vanilla-angband` build keeps the slips above.
 
 ## 49. Dungeon-think slips (think dungeon)
 

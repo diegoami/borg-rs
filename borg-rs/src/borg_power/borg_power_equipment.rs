@@ -284,17 +284,39 @@ pub(crate) fn borg_power_equipment_as(st: &BorgState, me: &Me) -> i32 {
     if tr(BI_WS_GIANT) != 0 {
         value = addi(value, part(4));
     }
-    if tr(BI_WB_ACID) != 0 {
+    // Elemental brands (patched carry 0153): x2 for the vulnerable, then x3.
+    // The stock Borg (the vanilla build) has one trait of each of acid,
+    // lightning, fire and cold, valued 4, 5, 3 and 3, and none for poison.
+    let stock = cfg!(feature = "vanilla-angband");
+    if tr(BI_WB_ACID2) != 0 {
         value = addi(value, part(4));
     }
-    if tr(BI_WB_ELEC) != 0 {
+    if tr(BI_WB_ELEC2) != 0 {
         value = addi(value, part(5));
     }
-    if tr(BI_WB_FIRE) != 0 {
-        value = addi(value, part(3));
+    if tr(BI_WB_FIRE2) != 0 {
+        value = addi(value, part(if stock { 3 } else { 4 }));
     }
-    if tr(BI_WB_COLD) != 0 {
-        value = addi(value, part(3));
+    if tr(BI_WB_COLD2) != 0 {
+        value = addi(value, part(if stock { 3 } else { 4 }));
+    }
+    if !stock && tr(BI_WB_POIS2) != 0 {
+        value = addi(value, part(6));
+    }
+    if tr(BI_WB_ACID3) != 0 {
+        value = addi(value, part(5));
+    }
+    if tr(BI_WB_ELEC3) != 0 {
+        value = addi(value, part(6));
+    }
+    if tr(BI_WB_FIRE3) != 0 {
+        value = addi(value, part(5));
+    }
+    if tr(BI_WB_COLD3) != 0 {
+        value = addi(value, part(5));
+    }
+    if tr(BI_WB_POIS3) != 0 {
+        value = addi(value, part(7));
     }
     // SOrc and STroll get 1/2 of reward now
     if tr(BI_WS_ORC) != 0 {

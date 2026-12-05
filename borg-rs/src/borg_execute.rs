@@ -37,6 +37,11 @@ pub enum Command {
     Use(Slot),
     /// Aim the wand in this pack slot.
     Aim(Slot),
+    /// Try an unknown rod or wand in an attack (`borg_attack_aux_*_bolt_unknown`):
+    /// the C Borg sends the bare key there, even where carry 0152 gives the
+    /// other device commands a repeat count, so these keep the bare keys.
+    ZapUnknown(Slot),
+    AimUnknown(Slot),
     /// Activate the equipment in this item slot (an equipment slot).
     Activate(Slot),
     /// Wear or wield the item in this item slot (pack letter).
@@ -235,16 +240,32 @@ fn target_keys(from: loc, to: loc, require_monster: bool) -> Vec<keycode_t> {
     keys
 }
 
+/// A device command (zap, use, aim, activate): the game repeats a failed
+/// one up to 99 times unless it is given a repeat count, and the Borg
+/// decides one action per game turn. The patched Borg sends the count `0`,
+/// `1`, Enter first (patched-borg-c carry 0152, official Angband `9e4fdff`,
+/// Adam Goodman's `borg_no_repeat_action`). The vanilla build keeps the
+/// stock keys, which have no count.
+fn no_repeat(command: u8, item: keycode_t) -> Vec<keycode_t> {
+    if cfg!(feature = "vanilla-angband") {
+        vec![key(command), item]
+    } else {
+        vec![key(b'0'), key(b'1'), KC_ENTER, key(command), item]
+    }
+}
+
 /// The keys of one command, in queue order.
 pub fn command_keys(cmd: Command) -> Vec<keycode_t> {
     match cmd {
         Command::Quaff(Slot(i)) => vec![key(b'q'), letter(i)],
         Command::Read(Slot(i)) => vec![key(b'r'), letter(i)],
         Command::Eat(Slot(i)) => vec![key(b'E'), letter(i)],
-        Command::Zap(Slot(i)) => vec![key(b'z'), letter(i)],
-        Command::Use(Slot(i)) => vec![key(b'u'), letter(i)],
-        Command::Aim(Slot(i)) => vec![key(b'a'), letter(i)],
-        Command::Activate(Slot(i)) => vec![key(b'A'), letter(i - inven_wield())],
+        Command::Zap(Slot(i)) => no_repeat(b'z', letter(i)),
+        Command::Use(Slot(i)) => no_repeat(b'u', letter(i)),
+        Command::Aim(Slot(i)) => no_repeat(b'a', letter(i)),
+        Command::ZapUnknown(Slot(i)) => vec![key(b'z'), letter(i)],
+        Command::AimUnknown(Slot(i)) => vec![key(b'a'), letter(i)],
+        Command::Activate(Slot(i)) => no_repeat(b'A', letter(i - inven_wield())),
         Command::Wear(Slot(i)) => vec![key(b'w'), letter(i)],
         Command::WearBackup(Slot(i)) => vec![key(b'w'), if i == -1 { 0 } else { letter(i) }],
         Command::TakeOff(Slot(i)) => vec![key(b't'), letter(i - inven_wield())],
@@ -541,6 +562,34 @@ mod tests {
         for (cmd, expected) in cases {
             assert_eq!(literal_keys(cmd.clone()), Some(expected), "{cmd:?}");
         }
+    }
+
+    /// Patched carry 0152 (official Angband `9e4fdff`, Adam Goodman): the
+    /// four device commands carry a repeat count of one, so a failed use is
+    /// one game turn and the Borg looks again. The C fixture queued 2 keys
+    /// before and 5 after for a staff or rod.
+    #[test]
+    fn device_commands_carry_a_repeat_count_of_one() {
+        let _table = crate::test_state::warrior_in_a_room(); // loads the knowledge table
+        let count = vec![key(b'0'), key(b'1'), KC_ENTER];
+        // (The item letters come from the game's table, which the
+        // engine-free tests do not load: they read as zero here, and the
+        // test compares the command keys, not the letters.)
+        let bare = |c: u8, l: keycode_t| vec![key(c), l];
+        let pick = |c: u8, l: keycode_t| if cfg!(feature = "vanilla-angband") { bare(c, l) } else { [count.clone(), bare(c, l)].concat() };
+        assert_eq!(command_keys(Command::Zap(Slot(2))), pick(b'z', letter(2)));
+        assert_eq!(command_keys(Command::Use(Slot(2))), pick(b'u', letter(2)));
+        assert_eq!(command_keys(Command::Aim(Slot(2))), pick(b'a', letter(2)));
+        assert_eq!(command_keys(Command::Activate(Slot(inven_wield() + 1))), pick(b'A', letter(1)));
+        // The attack's unknown-device tries are bare in the C carry too
+        assert_eq!(command_keys(Command::ZapUnknown(Slot(2))), bare(b'z', letter(2)));
+        assert_eq!(command_keys(Command::AimUnknown(Slot(2))), bare(b'a', letter(2)));
+        // The other item commands are untouched: they do not repeat
+        assert_eq!(command_keys(Command::Quaff(Slot(2))), bare(b'q', letter(2)));
+        assert_eq!(command_keys(Command::Read(Slot(2))), bare(b'r', letter(2)));
+        assert_eq!(command_keys(Command::Eat(Slot(2))), bare(b'E', letter(2)));
+        // 2 keys before the carry, 5 after (the C fixture's count)
+        assert_eq!(command_keys(Command::Use(Slot(2))).len(), if cfg!(feature = "vanilla-angband") { 2 } else { 5 });
     }
 
     #[test]
