@@ -58,9 +58,10 @@ use crate::track_r::level_escape_check as check_level_escape;
 use crate::track_r::recall::{Check as RecallCheck, Depth, Method as RecallMethod, Stage as RecallStage};
 use crate::track_r::targeted_escape::{Check as TargetedEscapeCheck, SEARCH_RANGE};
 use crate::track_r::escape::{
-    self, CastingRisk, DirectEscape, EmergencyCast, EscapeThreshold,
-    LandingRisk, StandardEscapePlan, StandardEscapeStage,
+    CastingRisk, DirectEscape, EmergencyCast, EscapeThreshold, LandingRisk, StandardEscapeStage,
 };
+#[cfg(test)]
+use crate::track_r::escape::{self, StandardEscapePlan};
 
 const CLASS_WARRIOR: i32 = 0;
 const CLASS_MAGE: i32 = 1;
@@ -785,26 +786,25 @@ fn native_tier_eight_teleport(allow_fail: i32) -> StandardEscapePlan<7> {
     ])
 }
 
-fn try_standard_escape<const N: usize>(
+fn try_standard_escape(
     st: &mut BorgState,
     stage: StandardEscapeStage,
     allow_fail: i32,
-    policy: fn(i32) -> StandardEscapePlan<N>,
 ) -> bool {
-    let plan = crate::track_r::standard_escape_plan(allow_fail, policy);
+    let attempts = crate::track_r::standard_escape_attempts(stage, allow_fail);
     crate::track_r::observe(Effect::BeginStandardEscape { stage, allow_fail });
-    try_escape_attempts(plan, |attempt| {
+    try_escape_attempts(attempts, |attempt| {
         let succeeded = attempt_direct_escape(st, attempt);
         crate::track_r::observe(Effect::StandardEscapeAttempt { attempt, succeeded });
         succeeded
     })
 }
 
-fn try_escape_attempts<const N: usize>(
-    plan: StandardEscapePlan<N>,
+fn try_escape_attempts(
+    attempts: impl IntoIterator<Item = DirectEscape>,
     attempt: impl FnMut(DirectEscape) -> bool,
 ) -> bool {
-    plan.0.into_iter().any(attempt)
+    attempts.into_iter().any(attempt)
 }
 
 fn try_emergency_casts(st: &mut BorgState, stage: u8, casts: &[EmergencyCast]) -> bool {
@@ -1041,7 +1041,7 @@ pub fn borg_escape(st: &mut BorgState, b_q: i32) -> bool {
         if borg_escape_stair(st)
             || (borg_allow_teleport(st)
                 && try_standard_escape(
-                    st, StandardEscapeStage::TierTwoTeleport, allow_fail, escape::tier_two_teleport,
+                    st, StandardEscapeStage::TierTwoTeleport, allow_fail,
                 ))
         {
             // Flee!
@@ -1055,7 +1055,7 @@ pub fn borg_escape(st: &mut BorgState, b_q: i32) -> bool {
         if borg_safe_to_phase(st, 50, 2)
             && phase_after_antisummon(st)
             && try_standard_escape(
-                st, StandardEscapeStage::TierTwoPhase, allow_fail, escape::tier_two_phase,
+                st, StandardEscapeStage::TierTwoPhase, allow_fail,
             )
         {
             // Flee!
@@ -1075,7 +1075,7 @@ pub fn borg_escape(st: &mut BorgState, b_q: i32) -> bool {
             || (borg_safe_to_phase(st, 25, 2)
                 && phase_after_antisummon(st)
                 && try_standard_escape(
-                    st, StandardEscapeStage::TierThreePhase, allow_fail, escape::tier_three_phase,
+                    st, StandardEscapeStage::TierThreePhase, allow_fail,
                 ))
         {
             // Flee!
@@ -1090,7 +1090,7 @@ pub fn borg_escape(st: &mut BorgState, b_q: i32) -> bool {
         // Teleport via spell
         if borg_allow_teleport(st)
             && try_standard_escape(
-                st, StandardEscapeStage::TierThreeTeleport, allow_fail, escape::tier_three_teleport,
+                st, StandardEscapeStage::TierThreeTeleport, allow_fail,
             )
         {
             // Flee!
@@ -1104,7 +1104,7 @@ pub fn borg_escape(st: &mut BorgState, b_q: i32) -> bool {
         if borg_safe_to_phase(st, 75, 2)
             && phase_after_antisummon(st)
             && try_standard_escape(
-                st, StandardEscapeStage::TierThreeFallbackPhase, allow_fail, escape::tier_three_fallback_phase,
+                st, StandardEscapeStage::TierThreeFallbackPhase, allow_fail,
             )
         {
             // Flee!
@@ -1137,7 +1137,7 @@ pub fn borg_escape(st: &mut BorgState, b_q: i32) -> bool {
             || (borg_safe_to_phase(st, 20, 2)
                 && phase_after_antisummon(st)
                 && try_standard_escape(
-                    st, StandardEscapeStage::TierFourPhase, allow_fail, escape::phase_then_shadow,
+                    st, StandardEscapeStage::TierFourPhase, allow_fail,
                 ))
         {
             // Flee!
@@ -1152,7 +1152,7 @@ pub fn borg_escape(st: &mut BorgState, b_q: i32) -> bool {
         // Teleport via spell
         if borg_allow_teleport(st)
             && try_standard_escape(
-                st, StandardEscapeStage::TierFourTeleport, allow_fail, escape::tier_four_teleport,
+                st, StandardEscapeStage::TierFourTeleport, allow_fail,
             )
         {
             // Flee!
@@ -1169,7 +1169,7 @@ pub fn borg_escape(st: &mut BorgState, b_q: i32) -> bool {
             && borg_safe_to_phase(st, 65, 2)
             && phase_after_antisummon(st)
             && try_standard_escape(
-                st, StandardEscapeStage::TierFourFallbackPhase, allow_fail, escape::tier_four_fallback_phase,
+                st, StandardEscapeStage::TierFourFallbackPhase, allow_fail,
             )
         {
             // Flee!
@@ -1189,7 +1189,7 @@ pub fn borg_escape(st: &mut BorgState, b_q: i32) -> bool {
         if borg_escape_stair(st)
             || (borg_safe_to_phase(st, 20, 2)
                 && try_standard_escape(
-                    st, StandardEscapeStage::TierFivePhase, allow_fail, escape::phase_then_shadow,
+                    st, StandardEscapeStage::TierFivePhase, allow_fail,
                 ))
         {
             // Flee!
@@ -1203,7 +1203,7 @@ pub fn borg_escape(st: &mut BorgState, b_q: i32) -> bool {
         // Teleport via spell
         if borg_allow_teleport(st)
             && try_standard_escape(
-                st, StandardEscapeStage::TierFiveTeleport, allow_fail, escape::tier_five_teleport,
+                st, StandardEscapeStage::TierFiveTeleport, allow_fail,
             )
         {
             // Flee!
@@ -1219,7 +1219,7 @@ pub fn borg_escape(st: &mut BorgState, b_q: i32) -> bool {
         if weak_phase_caster(st, 8)
             && borg_safe_to_phase(st, 65, 2)
             && try_standard_escape(
-                st, StandardEscapeStage::TierFiveFallbackPhase, allow_fail, escape::tier_five_fallback_phase,
+                st, StandardEscapeStage::TierFiveFallbackPhase, allow_fail,
             )
         {
             // Flee!
@@ -1240,7 +1240,7 @@ pub fn borg_escape(st: &mut BorgState, b_q: i32) -> bool {
             || (borg_safe_to_phase(st, 20, 2)
                 && phase_after_antisummon(st)
                 && try_standard_escape(
-                    st, StandardEscapeStage::TierSixPhase, allow_fail, escape::tier_three_phase,
+                    st, StandardEscapeStage::TierSixPhase, allow_fail,
                 ))
         {
             // Flee!
@@ -1254,7 +1254,7 @@ pub fn borg_escape(st: &mut BorgState, b_q: i32) -> bool {
         // Teleport via spell
         if borg_allow_teleport(st)
             && try_standard_escape(
-                st, StandardEscapeStage::TierSixTeleport, allow_fail, escape::tier_six_teleport,
+                st, StandardEscapeStage::TierSixTeleport, allow_fail,
             )
         {
             // Flee!
@@ -1272,7 +1272,7 @@ pub fn borg_escape(st: &mut BorgState, b_q: i32) -> bool {
         && borg_shoot_scoot_safe(st, 20, 2, b_q)
         // Phase door
         && try_standard_escape(
-            st, StandardEscapeStage::ShootAndScoot, allow_fail, escape::shoot_and_scoot,
+            st, StandardEscapeStage::ShootAndScoot, allow_fail,
         )
     {
         // Flee!
@@ -1291,7 +1291,7 @@ pub fn borg_escape(st: &mut BorgState, b_q: i32) -> bool {
             || (borg_safe_to_phase(st, 20, 2)
                 && phase_after_antisummon(st)
                 && try_standard_escape(
-                    st, StandardEscapeStage::TierEightPhase, allow_fail, escape::tier_three_phase,
+                    st, StandardEscapeStage::TierEightPhase, allow_fail,
                 ))
         {
             // Flee!
@@ -1308,7 +1308,7 @@ pub fn borg_escape(st: &mut BorgState, b_q: i32) -> bool {
         // Teleport via spell
         if borg_allow_teleport(st)
             && try_standard_escape(
-                st, StandardEscapeStage::TierEightTeleport, allow_fail, escape::tier_eight_teleport,
+                st, StandardEscapeStage::TierEightTeleport, allow_fail,
             )
         {
             // Flee!
@@ -1336,7 +1336,7 @@ mod tests {
 
         for plan in [native_tier_three_phase(25), escape::tier_three_phase(25)] {
             let mut observed = Vec::new();
-            assert!(!try_escape_attempts(plan, |attempt| {
+            assert!(!try_escape_attempts(plan.0, |attempt| {
                 observed.push(attempt);
                 false
             }));
@@ -1344,7 +1344,7 @@ mod tests {
         }
         for plan in [native_tier_eight_teleport(25), escape::tier_eight_teleport(25)] {
             let mut observed = Vec::new();
-            assert!(try_escape_attempts(plan, |attempt| {
+            assert!(try_escape_attempts(plan.0, |attempt| {
                 observed.push(attempt);
                 attempt == LeaveLevel
             }));
@@ -1353,7 +1353,7 @@ mod tests {
                 StaffTeleportChecked, LeaveLevel,
             ]);
             let mut observed = Vec::new();
-            assert!(try_escape_attempts(plan, |attempt| {
+            assert!(try_escape_attempts(plan.0, |attempt| {
                 observed.push(attempt);
                 attempt == Portal(25)
             }));
@@ -1363,12 +1363,19 @@ mod tests {
 
     #[test]
     fn track_r_standard_escape_keeps_each_tier_two_and_three_order() {
+        use StandardEscapeStage::*;
+
         for allow_fail in [10, 25, 35] {
-            assert_eq!(native_tier_two_teleport(allow_fail), escape::tier_two_teleport(allow_fail));
-            assert_eq!(native_tier_two_phase(allow_fail), escape::tier_two_phase(allow_fail));
-            assert_eq!(native_tier_three_phase(allow_fail), escape::tier_three_phase(allow_fail));
-            assert_eq!(native_tier_three_teleport(allow_fail), escape::tier_three_teleport(allow_fail));
-            assert_eq!(native_tier_three_fallback_phase(allow_fail), escape::tier_three_fallback_phase(allow_fail));
+            let cases: &[(StandardEscapeStage, &[DirectEscape])] = &[
+                (TierTwoTeleport, &native_tier_two_teleport(allow_fail).0),
+                (TierTwoPhase, &native_tier_two_phase(allow_fail).0),
+                (TierThreePhase, &native_tier_three_phase(allow_fail).0),
+                (TierThreeTeleport, &native_tier_three_teleport(allow_fail).0),
+                (TierThreeFallbackPhase, &native_tier_three_fallback_phase(allow_fail).0),
+            ];
+            for &(stage, expected) in cases {
+                assert!(crate::track_r::standard_escape_attempts(stage, allow_fail).eq(expected.iter().copied()), "{stage:?}");
+            }
         }
         assert_eq!(escape::tier_two_teleport(10).0[0], DirectEscape::DimensionDoor(0));
         assert_eq!(escape::tier_two_phase(10).0[0], DirectEscape::PhaseDoorUnchecked);
@@ -1377,15 +1384,25 @@ mod tests {
 
     #[test]
     fn track_r_standard_escape_keeps_each_lower_tier_order() {
+        use StandardEscapeStage::*;
+
         for allow_fail in [10, 25, 35] {
-            assert_eq!(native_phase_then_shadow(allow_fail), escape::phase_then_shadow(allow_fail));
-            assert_eq!(native_tier_four_teleport(allow_fail), escape::tier_four_teleport(allow_fail));
-            assert_eq!(native_tier_four_fallback_phase(allow_fail), escape::tier_four_fallback_phase(allow_fail));
-            assert_eq!(native_tier_five_teleport(allow_fail), escape::tier_five_teleport(allow_fail));
-            assert_eq!(native_tier_five_fallback_phase(allow_fail), escape::tier_five_fallback_phase(allow_fail));
-            assert_eq!(native_tier_six_teleport(allow_fail), escape::tier_six_teleport(allow_fail));
-            assert_eq!(native_shoot_and_scoot(allow_fail), escape::shoot_and_scoot(allow_fail));
-            assert_eq!(native_tier_eight_teleport(allow_fail), escape::tier_eight_teleport(allow_fail));
+            let cases: &[(StandardEscapeStage, &[DirectEscape])] = &[
+                (TierFourPhase, &native_phase_then_shadow(allow_fail).0),
+                (TierFourTeleport, &native_tier_four_teleport(allow_fail).0),
+                (TierFourFallbackPhase, &native_tier_four_fallback_phase(allow_fail).0),
+                (TierFivePhase, &native_phase_then_shadow(allow_fail).0),
+                (TierFiveTeleport, &native_tier_five_teleport(allow_fail).0),
+                (TierFiveFallbackPhase, &native_tier_five_fallback_phase(allow_fail).0),
+                (TierSixPhase, &native_tier_three_phase(allow_fail).0),
+                (TierSixTeleport, &native_tier_six_teleport(allow_fail).0),
+                (ShootAndScoot, &native_shoot_and_scoot(allow_fail).0),
+                (TierEightPhase, &native_tier_three_phase(allow_fail).0),
+                (TierEightTeleport, &native_tier_eight_teleport(allow_fail).0),
+            ];
+            for &(stage, expected) in cases {
+                assert!(crate::track_r::standard_escape_attempts(stage, allow_fail).eq(expected.iter().copied()), "{stage:?}");
+            }
         }
         assert_eq!(escape::tier_four_teleport(10).0[3], DirectEscape::ActivateTeleport);
         assert_eq!(escape::tier_five_teleport(10).0[3], DirectEscape::ShadowShift(10));

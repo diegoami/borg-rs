@@ -1556,6 +1556,7 @@ def main():
         shadow = Build.load(args.shadow_reference.resolve(), SHADOW_REFERENCE)
         ensure_comparable(native, candidate)
         ensure_comparable(native, shadow)
+        ensure_comparable(shadow, candidate)
         builds = {"native": native, "check": shadow, "switch": shadow, "full": candidate}
         output = args.output.resolve()
         output.mkdir()
