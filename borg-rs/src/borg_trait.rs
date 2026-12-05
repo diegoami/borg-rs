@@ -604,8 +604,8 @@ impl Kit {
     pub(crate) fn view<'a>(st: &'a BorgState, last: &'a Option<Kit>) -> Me<'a> {
         match last {
             // The donor's live records held the trial's traits, but its live
-            // inventory was restored after the trial (with its marks): the
-            // live items, not the candidate's.
+            // inventory was restored after the trial: the live items, not the
+            // candidate's.
             Some(k) => Me::new(&k.borg, &k.traits, &st.items.items, &k.trait_swap, &k.home),
             None => Me::of(st),
         }
@@ -644,7 +644,7 @@ impl Kit {
 /// donor's code writes it instead of the live inventory), `last` the
 /// loadout of the last notice (what the donor's live records held). The
 /// live inventory goes back at the end, with the marks the donor's restores
-/// left on it (borg-rs#264).
+/// left on it (borg-rs#264, kept for the store trials: borg-rs#462).
 pub(crate) struct Trials {
     pub items: Vec<crate::borg_item::BorgItem>,
     pub last: Option<Kit>,

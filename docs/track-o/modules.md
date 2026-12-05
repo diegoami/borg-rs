@@ -367,8 +367,8 @@ part's mutable borrow.
 ## borg_item_wear.rs
 
 - owns: `st.wear`
-- writes: `st.borg.antibounce_count`, `st.borg.goal`, `st.init.init_failure`, `st.items`, `st.wear`, `st.wear.track_worn_name1` (14 functions take the state mutably)
-- reads: `st.borg`, `st.cmds`, `st.game`, `st.init`, `st.item_val`, `st.log`, `st.store`, `st.think`, `st.trait_swap`
+- writes: `st.borg.antibounce_count`, `st.borg.goal`, `st.init.init_failure`, `st.wear`, `st.wear.track_worn_name1` (14 functions take the state mutably)
+- reads: `st.borg`, `st.cmds`, `st.game`, `st.init`, `st.item_val`, `st.items`, `st.log`, `st.store`, `st.think`, `st.trait_swap`
 - records: `st.cmds`, `st.log`
 - views: `Kit`, `Me`, `Means`
 - lends the state to: `borg_commands.rs`, `borg_io.rs`, `borg_item_use.rs`, `borg_junk.rs`, `borg_think.rs`, `borg_trait.rs`, `engine.rs`
@@ -378,8 +378,8 @@ part's mutable borrow.
 ## borg_junk.rs
 
 - owns: nothing
-- writes: `st.borg.antibounce_count`, `st.inventory.do_crush_junk`, `st.items` (7 functions take the state mutably)
-- reads: `st.borg`, `st.cave`, `st.cmds`, `st.core`, `st.game`, `st.inventory`, `st.item_val`, `st.log`, `st.store`, `st.takes`
+- writes: `st.borg.antibounce_count`, `st.inventory.do_crush_junk` (7 functions take the state mutably)
+- reads: `st.borg`, `st.cave`, `st.cmds`, `st.core`, `st.game`, `st.inventory`, `st.item_val`, `st.items`, `st.log`, `st.store`, `st.takes`
 - records: `st.cmds`, `st.log`
 - views: `Kit`, `Me`
 - lends the state to: `borg_item_use.rs`, `borg_item_wear.rs`, `borg_trait.rs`

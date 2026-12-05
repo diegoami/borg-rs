@@ -248,24 +248,24 @@ signature does.
 | borg_item_val.rs | `borg_lookup_kind` |  | `msg` | `msg` |
 | borg_item_val.rs | `borg_lookup_sval_fail` | `st.init.init_failure` |  |  |
 | borg_item_wear.rs | `antibounce` | `st.borg.antibounce_count` |  |  |
-| borg_item_wear/borg_item_wear_backup.rs | `backup_try` | `st.items` |  | `Kit::notice`, `Trials::notice` |
+| borg_item_wear/borg_item_wear_backup.rs | `backup_try` |  |  | `Kit::notice`, `Trials::notice` |
 | borg_item_wear/borg_item_wear_backup.rs | `borg_backup_swap` |  |  | `backup_try`, `end_trials` |
-| borg_item_wear/borg_item_wear_best.rs | `borg_best_stuff` | `st.borg.goal`, `st.items` |  | `borg_best_stuff_aux`, `borg_one_step_wearing_best`, `end_trials` |
+| borg_item_wear/borg_item_wear_best.rs | `borg_best_stuff` | `st.borg.goal` |  | `borg_best_stuff_aux`, `borg_one_step_wearing_best`, `end_trials` |
 | borg_item_wear/borg_item_wear_best.rs | `borg_best_stuff_aux` |  |  | `Kit::notice`, `Kit::power`, `Trials::notice`, `Trials::power` |
 | borg_item_wear/borg_item_wear_best.rs | `borg_one_step_wearing_best` | `st.borg.goal` |  | `borg_oops` |
-| borg_item_wear/borg_item_wear_rings.rs | `borg_swap_rings` | `st.items` |  | `Kit::leave`, `Kit::notice`, `Kit::power`, `Trials::notice`, `Trials::power`, `borg_note_now`, `end_trials` |
+| borg_item_wear/borg_item_wear_rings.rs | `borg_swap_rings` |  |  | `Kit::leave`, `Kit::notice`, `Kit::power`, `Trials::notice`, `Trials::power`, `borg_note_now`, `end_trials` |
 | borg_item_wear.rs | `borg_test_stuff` |  |  | `borg_read_scroll` |
 | borg_item_wear.rs | `borg_wear_recharge` |  |  | `(a closure taking the state mutably)` |
-| borg_item_wear/borg_item_wear_rings.rs | `borg_wear_rings` | `st.items` |  | `Kit::notice`, `Kit::power`, `Trials::notice`, `Trials::power`, `antibounce`, `end_trials` |
+| borg_item_wear/borg_item_wear_rings.rs | `borg_wear_rings` |  |  | `Kit::notice`, `Kit::power`, `Trials::notice`, `Trials::power`, `antibounce`, `end_trials` |
 | borg_item_wear.rs | `borg_wear_stuff` | `st.wear` |  | `antibounce`, `end_trials`, `wear_trial` |
-| borg_item_wear.rs | `wear_trial` | `st.items` |  | `Kit::notice`, `Kit::power`, `Trials::notice`, `Trials::power` |
+| borg_item_wear.rs | `wear_trial` |  |  | `Kit::notice`, `Kit::power`, `Trials::notice`, `Trials::power` |
 | borg_junk.rs | `antibounce` | `st.borg.antibounce_count` |  |  |
 | borg_junk.rs | `borg_consume` |  |  | `borg_eat`, `borg_quaff_potion`, `borg_read_scroll` |
-| borg_junk.rs | `borg_drop_hole` | `st.items` |  | `Kit::notice`, `Kit::power`, `Trials::notice`, `Trials::power`, `borg_consume`, `end_trials` |
-| borg_junk.rs | `borg_drop_junk` | `st.inventory.do_crush_junk`, `st.items` |  | `Kit::notice`, `Kit::power`, `Trials::notice`, `Trials::power`, `end_trials`, `leave_trials` |
+| borg_junk.rs | `borg_drop_hole` |  |  | `Kit::notice`, `Kit::power`, `Trials::notice`, `Trials::power`, `borg_consume`, `end_trials` |
+| borg_junk.rs | `borg_drop_junk` | `st.inventory.do_crush_junk` |  | `Kit::notice`, `Kit::power`, `Trials::notice`, `Trials::power`, `end_trials`, `leave_trials` |
 | borg_junk.rs | `borg_drop_slow` |  |  | `Kit::notice`, `Kit::power`, `Trials::notice`, `Trials::power`, `borg_consume`, `end_trials` |
 | borg_junk.rs | `borg_dump_quiver` |  |  | `antibounce` |
-| borg_junk.rs | `borg_remove_stuff` | `st.items` |  | `Kit::notice`, `Kit::power`, `Trials::notice`, `Trials::power`, `antibounce`, `end_trials` |
+| borg_junk.rs | `borg_remove_stuff` |  |  | `Kit::notice`, `Kit::power`, `Trials::notice`, `Trials::power`, `antibounce`, `end_trials` |
 | borg_light.rs | `borg_check_dark_only` | `st.borg.time` |  |  |
 | borg_light.rs | `borg_check_light` | `st.borg.time`, `st.cave` |  | `borg_check_light_only`, `borg_react`, `borg_read_scroll` |
 | borg_light.rs | `borg_check_light_only` | `st.borg.time` |  | `borg_check_dark_only`, `borg_react`, `borg_read_scroll` |
