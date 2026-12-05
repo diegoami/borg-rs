@@ -17,6 +17,7 @@
 //! boundary (`engine.rs`) unchanged, so that decision code that uses them
 //! does not depend on the engine and runs in tests without it.
 
+use crate::borg_types::Dir;
 use std::cell::Cell;
 use std::ffi::{CStr, CString};
 
@@ -653,18 +654,18 @@ pub fn ddy_ddd(i: usize) -> i16 {
 }
 
 /// `ddd[i]` (cave.c): the keypad directions in `ddx_ddd` order (and 5).
-pub fn ddd(i: usize) -> i16 {
-    know().ddd[i]
+pub fn ddd(i: usize) -> Dir {
+    Dir(i32::from(know().ddd[i]))
 }
 
 /// `ddx[dir]` (cave.c): the x offset of keypad direction `dir` (0..9).
-pub fn ddx(dir: usize) -> i16 {
-    know().ddx[dir]
+pub fn ddx(dir: Dir) -> i16 {
+    know().ddx[dir.0 as usize]
 }
 
 /// `ddy[dir]` (cave.c): the y offset of keypad direction `dir` (0..9).
-pub fn ddy(dir: usize) -> i16 {
-    know().ddy[dir]
+pub fn ddy(dir: Dir) -> i16 {
+    know().ddy[dir.0 as usize]
 }
 
 /// `distance(grid1, grid2)` (cave-view.c): the game's approximate
@@ -853,7 +854,7 @@ mod tests {
         assert_eq!(z_info().pack_size, 23);
         // the eight directions of ddx_ddd are the keypad directions of ddd
         for i in 0..8 {
-            let d = ddd(i) as usize;
+            let d = ddd(i);
             assert_eq!((ddx(d), ddy(d)), (ddx_ddd(i), ddy_ddd(i)));
         }
         // a second table is refused

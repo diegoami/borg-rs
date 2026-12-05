@@ -152,7 +152,7 @@ pub fn borg_money_scum(st: &mut BorgState, rng: &mut dyn crate::rng::Draw) -> bo
 
     /* sometimes twitch in order to move around some */
     if i64::from(st.borg.time.now) % divisor != 0 {
-        let mut dirs = [0i32; 8];
+        let mut dirs = [Dir(0); 8];
         let mut count = 0usize;
 
         /* Enumerate candidates: there may be no adjacent floor at all. */
@@ -160,7 +160,7 @@ pub fn borg_money_scum(st: &mut BorgState, rng: &mut dyn crate::rng::Draw) -> bo
             let (dx, dy) = dd(i);
             let (nx, ny) = (st.borg.c.x + dx, st.borg.c.y + dy);
             if st.game.in_bounds_fully(nx, ny) && feat_at(&st.cave, nx, ny) == FEAT_FLOOR {
-                dirs[count] = i32::from(crate::knowledge::ddd(i));
+                dirs[count] = crate::knowledge::ddd(i);
                 count += 1;
             }
         }
@@ -169,11 +169,11 @@ pub fn borg_money_scum(st: &mut BorgState, rng: &mut dyn crate::rng::Draw) -> bo
         if count != 0 {
             let dir = dirs[rng.randint0(count as u32) as usize];
             st.borg.goal.aim(loc {
-                x: st.borg.c.x + i32::from(crate::knowledge::ddx(dir as usize)),
-                y: st.borg.c.y + i32::from(crate::knowledge::ddy(dir as usize)),
+                x: st.borg.c.x + dir.dx(),
+                y: st.borg.c.y + dir.dy(),
             });
             borg_execute(&st.cmds, Command::Escape);
-            borg_execute(&st.cmds, Command::Move(Dir(dir)));
+            borg_execute(&st.cmds, Command::Move(dir));
         }
     }
 
