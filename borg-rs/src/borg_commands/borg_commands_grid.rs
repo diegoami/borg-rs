@@ -2,6 +2,7 @@
 //!
 //! Moved from `borg_commands.rs` (Track O2, O14), no body changed.
 
+use crate::headers::z_type_h::loc;
 use super::*;
 
 /// Display an entry of the features menu (`get_feature_display`).
@@ -82,12 +83,12 @@ pub(super) fn borg_cmd_grid_feature(st: &mut BorgState) {
             let mut a = COLOUR_RED;
 
             // Show only those grids
-            if !grid_feature_shown(m.cursor(), st.cave.grid(x, y)) {
+            if !grid_feature_shown(m.cursor(), st.cave.grid(loc { x: x, y: y })) {
                 continue;
             }
 
             // Color
-            if borg_cave_floor_bold(&st.cave, &st.game, y, x) {
+            if borg_cave_floor_bold(&st.cave, &st.game, loc { y: y, x: x }) {
                 a = COLOUR_YELLOW;
             }
 
@@ -114,7 +115,7 @@ pub(super) fn borg_cmd_grid_target_feature(st: &mut BorgState) {
     let l = engine::target_get();
     let (y, x) = (l.y, l.x);
 
-    let mask = u16::from(st.cave.grid(x, y).feat);
+    let mask = u16::from(st.cave.grid(loc { x: x, y: y }).feat);
 
     // The game's feature under the Borg, not at the target (C bug 41)
     let feat = engine::square_feat(st.borg.c.x, st.borg.c.y);
@@ -136,7 +137,7 @@ pub(super) fn borg_cmd_grid_target_info(st: &mut BorgState) {
     // MARK GLOW DARK OKAY LITE VIEW TEMP XTRA, read before each test
     const NAMES: [&str; 8] = ["MARK", "GLOW", "DARK", "OKAY", "LITE", "VIEW", "TEMP", "XTRA"];
     for (name, bit) in NAMES.iter().zip(GRID_INFO_BITS) {
-        if st.cave.grid(x, y).info & bit != 0 {
+        if st.cave.grid(loc { x: x, y: y }).info & bit != 0 {
             msg(st, format!("Borg Info for grid ({y}, {x}) is {name}"));
         }
     }
@@ -163,7 +164,7 @@ pub(super) fn borg_cmd_grid_target_danger(st: &mut BorgState) {
     let n = engine::get_quantity(st, c"Time on square? ", 1000);
 
     // Danger of grid
-    let p = borg_danger(st, l.y, l.x, n, true, false);
+    let p = borg_danger(st, l, n, true, false);
     msg(st, format!("Danger({},{},{}) is {}", l.x, l.y, n, p));
     engine::prt_map();
 }
@@ -202,7 +203,7 @@ pub(super) fn borg_cmd_grid_monsters(st: &mut BorgState) {
         let kill = &st.kills.kills[i as usize];
 
         // Still alive
-        if kill.r_idx != 0 {
+        if kill.r_idx != crate::borg_types::RaceIdx(0) {
             // Display
             engine::print_rel(b'*', COLOUR_RED, kill.pos.y, kill.pos.x);
 
@@ -229,7 +230,7 @@ pub(super) fn borg_cmd_grid_objects(st: &mut BorgState) {
         let take = &st.takes.takes[i as usize];
 
         // Still alive
-        if take.kidx != 0 {
+        if take.kidx != crate::borg_types::KindIdx(0) {
             // Display
             engine::print_rel(b'*', COLOUR_RED, i32::from(take.y), i32::from(take.x));
 
@@ -267,7 +268,7 @@ pub(super) fn borg_cmd_targeting(st: &mut BorgState) {
         }
 
         // Calculate the new location
-        borg_inc_motion(&mut n_y, &mut n_x, st.borg.c.y, st.borg.c.x, y, x);
+        borg_inc_motion(&mut n_y, &mut n_x, st.borg.c, loc { y: y, x: x });
     }
 
     msg(st, "Borg's Targeting Path");
@@ -465,7 +466,7 @@ pub(super) fn borg_cmd_grid_line_of_sight(st: &mut BorgState) {
     while y < st.core.w_y + screen_hgt(&st.game) {
         let mut x = st.core.w_x;
         while x < st.core.w_x + screen_wid(&st.game) {
-            if borg_los(&st.cave, &st.game, st.borg.c.y, st.borg.c.x, y, x) {
+            if borg_los(&st.cave, &st.game, st.borg.c, loc { y: y, x: x }) {
                 engine::print_rel(b'*', COLOUR_RED, y, x);
             }
             x += 1;
@@ -482,7 +483,7 @@ pub(super) fn borg_cmd_grid_line_of_sight(st: &mut BorgState) {
     while y < st.core.w_y + screen_hgt(&st.game) {
         let mut x = st.core.w_x;
         while x < st.core.w_x + screen_wid(&st.game) {
-            if st.game.in_bounds(x, y) && borg_projectable_dark(&st.cave, st.borg.c.y, st.borg.c.x, y, x) {
+            if st.game.in_bounds(loc { x: x, y: y }) && borg_projectable_dark(&st.cave, st.borg.c, loc { y: y, x: x }) {
                 engine::print_rel(b'*', COLOUR_YELLOW, y, x);
             }
             x += 1;
@@ -497,7 +498,7 @@ pub(super) fn borg_cmd_grid_line_of_sight(st: &mut BorgState) {
     while y < st.core.w_y + screen_hgt(&st.game) {
         let mut x = st.core.w_x;
         while x < st.core.w_x + screen_wid(&st.game) {
-            if borg_los(&st.cave, &st.game, st.borg.c.y, st.borg.c.x, y, x) {
+            if borg_los(&st.cave, &st.game, st.borg.c, loc { y: y, x: x }) {
                 engine::print_rel(b'*', COLOUR_GREEN, y, x);
             }
             x += 1;

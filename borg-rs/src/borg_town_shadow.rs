@@ -22,6 +22,7 @@
 //! as phase 1 decided. A ware serves one need here; a food that also cures
 //! poison is priced as food, and its poison urgent need is still in `serves`.
 
+use crate::borg_danger::Means;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use crate::borg_headers::borg_h::BORG_TOWN_PLAN;
@@ -108,7 +109,7 @@ fn ware_role(borg: &crate::borg::Borg, core: &crate::borg::CoreState, item_val: 
 /// there is nowhere to put the worn item, and nothing is tried on.
 fn try_on(st: &mut BorgState, stock: &Stock) -> (Vec<TryOn>, Vec<(usize, i32)>) {
     use crate::headers::list_tvals_h::{TV_DIGGING, TV_LIGHT};
-    let hole = crate::borg_inventory::borg_first_empty_inventory_slot(st);
+    let hole = crate::borg_inventory::borg_first_empty_inventory_slot(&Means::of(st));
     let Ok(hole) = usize::try_from(hole) else {
         return (Vec::new(), Vec::new());
     };
@@ -123,8 +124,7 @@ fn try_on(st: &mut BorgState, stock: &Stock) -> (Vec<TryOn>, Vec<(usize, i32)>) 
             if tval == TV_DIGGING {
                 return None;
             }
-            let eq = crate::borg_inventory::borg_wield_slot(w);
-            usize::try_from(eq).ok().map(|eq| (i, eq))
+            crate::borg_inventory::borg_wield_slot(w).map(|eq| (i, eq.ix()))
         })
         .collect();
     if wearables.is_empty() {
@@ -158,7 +158,7 @@ fn try_on(st: &mut BorgState, stock: &Stock) -> (Vec<TryOn>, Vec<(usize, i32)>) 
         } else { (i64::from(tr.power(st)), base) };
         tr.items[eq] = items[eq];
         tr.items[hole] = items[hole];
-        tryon.push(TryOn { shop: c.shop, slot: c.slot, eq_slot: (eq - wield) as u8, value: p - before });
+        tryon.push(TryOn { shop: c.shop, slot: c.slot, eq_slot: crate::borg_types::EquipSlot((eq - wield) as u8), value: p - before });
         slots.push((i, i32::from(worn.iqty != 0)));
     }
 
@@ -178,7 +178,7 @@ fn try_on(st: &mut BorgState, stock: &Stock) -> (Vec<TryOn>, Vec<(usize, i32)>) 
 fn has_inventory_power(it: &borg_item) -> bool {
     use crate::headers::list_tvals_h::{TV_FLASK, TV_FOOD, TV_MUSHROOM, TV_POTION, TV_SCROLL};
     !matches!(u32::from(it.tval), TV_FLASK | TV_FOOD | TV_MUSHROOM | TV_POTION | TV_SCROLL)
-        && crate::borg_inventory::borg_wield_slot(it) >= 0
+        && crate::borg_inventory::borg_wield_slot(it).is_some()
 }
 
 fn unknown_durable(it: &borg_item) -> bool {
@@ -207,7 +207,7 @@ fn kit_of(st: &mut BorgState) -> Vec<KitItem> {
     use crate::headers::list_options_h::OPT_birth_no_selling;
     let no_selling = st.game.opt(OPT_birth_no_selling);
     let pack_end = inven_wield() as usize;
-    let fact = |st: &BorgState, it: &borg_item, place: Place, slot: usize, power: i64| -> KitItem {
+    let fact = |st: &BorgState, it: &borg_item, place: Place, slot: crate::borg_types::StockSlot, power: i64| -> KitItem {
         let (mut need, mut reduction) = ware_role(&st.borg, &st.core, &st.item_val, it);
         let consumable = crate::borg_item_id::flavour_sale_type(it.tval);
         let unknown_flavour = !it.aware && consumable;
@@ -217,9 +217,9 @@ fn kit_of(st: &mut BorgState) -> Vec<KitItem> {
             && crate::borg_store_sell::borg_store_buys(&st.game, it, i32::from(who))).unwrap_or(-1);
         let proceeds = if no_selling || sell_shop < 0 { 0 } else {
             match place {
-                Place::Pack => st.game.objects.get(ObjectAt::Pack(slot), ObjectQuery::SaleQuote { shop: sell_shop as usize, quantity: i32::from(it.iqty) })
+                Place::Pack => st.game.objects.get(ObjectAt::Pack(slot.ix()), ObjectQuery::SaleQuote { shop: sell_shop as usize, quantity: i32::from(it.iqty) })
                     .map_or(0, |a| i64::from(a.number())),
-                Place::Home => st.game.objects.get(ObjectAt::Ware(BORG_HOME, slot), ObjectQuery::SaleQuote { shop: sell_shop as usize, quantity: i32::from(it.iqty) })
+                Place::Home => st.game.objects.get(ObjectAt::Ware(BORG_HOME, slot.ix()), ObjectQuery::SaleQuote { shop: sell_shop as usize, quantity: i32::from(it.iqty) })
                     .map_or(0, |a| i64::from(a.number())),
             }
         };
@@ -228,11 +228,11 @@ fn kit_of(st: &mut BorgState) -> Vec<KitItem> {
             .any(|i| bought.bought_item_tval[i] == i32::from(it.tval) && bought.bought_item_sval[i] == i32::from(it.sval));
         KitItem {
             joins_pack: if place == Place::Home {
-                st.game.objects.get(ObjectAt::Ware(BORG_HOME, slot), ObjectQuery::MergeCapacity)
+                st.game.objects.get(ObjectAt::Ware(BORG_HOME, slot.ix()), ObjectQuery::MergeCapacity)
                     .is_some_and(|a| a.number() >= i32::from(it.iqty))
             } else { false },
             place,
-            slot: slot as u8,
+            slot,
             kind: it.kind,
             qty: i32::from(it.iqty),
             weight: i32::from(it.weight),
@@ -257,7 +257,7 @@ fn kit_of(st: &mut BorgState) -> Vec<KitItem> {
     let items = st.items.items.clone();
     let buffer = st.prepared.buffer.clone();
     let do_spell = st.think.do_spell;
-    let hole = usize::try_from(crate::borg_inventory::borg_first_empty_inventory_slot(st)).ok();
+    let hole = usize::try_from(crate::borg_inventory::borg_first_empty_inventory_slot(&Means::of(st))).ok();
     let base = i64::from(crate::borg_power::borg_power(st));
     let base_light = i64::from(crate::borg_power::borg_power_equipment(st));
     let light_slot = pack_end + 5;
@@ -274,11 +274,11 @@ fn kit_of(st: &mut BorgState) -> Vec<KitItem> {
             let gain = i64::from(crate::borg_power::borg_power_equipment_as(st, &tr.view(st))) - base_light;
             tr.items[light_slot] = items[light_slot];
             tr.end(st);
-            kit.push(fact(st, &it, Place::Pack, slot, gain.max(0)));
+            kit.push(fact(st, &it, Place::Pack, crate::borg_types::StockSlot(slot as u8), gain.max(0)));
             continue;
         }
         if !has_inventory_power(&it) {
-            kit.push(fact(st, &it, Place::Pack, slot, 0));
+            kit.push(fact(st, &it, Place::Pack, crate::borg_types::StockSlot(slot as u8), 0));
             continue;
         }
         tr.items[slot].iqty = 0;
@@ -286,7 +286,7 @@ fn kit_of(st: &mut BorgState) -> Vec<KitItem> {
         let loss = base - i64::from(tr.power(st));
         tr.items[slot] = it;
         tr.end(st);
-        kit.push(fact(st, &it, Place::Pack, slot, loss));
+        kit.push(fact(st, &it, Place::Pack, crate::borg_types::StockSlot(slot as u8), loss));
     }
     let home: Vec<borg_item> = st.store.shops.get(BORG_HOME).map_or(Vec::new(), |h| h.ware.clone());
     for (slot, it) in home.iter().enumerate() {
@@ -310,7 +310,7 @@ fn kit_of(st: &mut BorgState) -> Vec<KitItem> {
             None => 0,
         } };
         tr.end(st);
-        kit.push(fact(st, it, Place::Home, slot, gain));
+        kit.push(fact(st, it, Place::Home, crate::borg_types::StockSlot(slot as u8), gain));
     }
 
     // The home counts are the last restoring notice's; the Borg record,
@@ -373,7 +373,7 @@ fn evaluate(st: &mut BorgState, live: bool) -> TownAction {
 
     // A curing spell cures cuts and poison, and no trait counts it.
     let cure_spell = crate::borg_magic::borg_spell_legal_fail(
-        st,
+        &Means::of(st),
         crate::borg_headers::borg_magic_h::HERBAL_CURING,
         80,
     );
@@ -394,15 +394,15 @@ fn evaluate(st: &mut BorgState, live: bool) -> TownAction {
         // Unlight supplies sight without a carried torch. Keep this physical
         // suitability gate ahead of fuel, gear try-on and learning bonuses.
         if unusable_torch(unlight, c.tval, c.sval, st.item_val.sv_light_torch) { c.qty = 0; }
-        if live && crate::borg_town_live::buy_rejected(st, c.shop as i16, c.slot as usize) { c.qty = 0; }
+        if live && crate::borg_town_live::buy_rejected(st, c.shop as i16, c.slot) { c.qty = 0; }
     }
     let mut class = stock.candidates.iter().map(|c| c.class).max().unwrap_or(0).saturating_add(1);
     for (slot, item) in st.store.shops[BORG_HOME].ware.iter().enumerate() {
         if item.iqty == 0 { continue; }
-        let available = item.aware && !unusable_torch(unlight, item.tval, item.sval, st.item_val.sv_light_torch) && !(live && crate::borg_town_live::buy_rejected(st, 7, slot))
+        let available = item.aware && !unusable_torch(unlight, item.tval, item.sval, st.item_val.sv_light_torch) && !(live && crate::borg_town_live::buy_rejected(st, 7, crate::borg_types::StockSlot(slot as u8)))
             && !(live && crate::borg_town_live::home_moved(&st.think, item.kind, true));
         let joins = st.game.objects.get(ObjectAt::Ware(BORG_HOME, slot), ObjectQuery::MergeCapacity).is_some_and(|a| a.number() >= 1);
-        stock.candidates.push(crate::borg_town_stock::Candidate { shop:7,slot:slot as u8,
+        stock.candidates.push(crate::borg_town_stock::Candidate { shop:7,slot:crate::borg_types::StockSlot(slot as u8),
             kind:item.kind,tval:item.tval,sval:item.sval,price:0,qty:i32::from(available),weight:i32::from(item.weight),
             slots_cost:i32::from(!joins),stack_count:0,class });
         class = class.saturating_add(1);

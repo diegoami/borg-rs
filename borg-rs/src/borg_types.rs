@@ -18,6 +18,13 @@
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Slot(pub i32);
 
+impl Slot {
+    /// The index into the item list.
+    pub fn ix(self) -> usize {
+        self.0 as usize
+    }
+}
+
 /// A direction as on the keypad: 1 to 9 (5 is the Borg's own grid), as the
 /// donor's `I2D` queues it (`'0' + dir`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -31,12 +38,12 @@ impl Dir {
 
     /// The column offset of one step (`ddx[dir]`).
     pub fn dx(self) -> i32 {
-        i32::from(crate::knowledge::ddx(self.0 as usize))
+        i32::from(crate::knowledge::ddx(self))
     }
 
     /// The row offset of one step (`ddy[dir]`).
     pub fn dy(self) -> i32 {
-        i32::from(crate::knowledge::ddy(self.0 as usize))
+        i32::from(crate::knowledge::ddy(self))
     }
 }
 
@@ -49,3 +56,148 @@ pub struct MenuEntry(pub i32);
 /// `'b' + index`, as the donor queued it).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct EffectChoice(pub i32);
+
+/// A monster race by its index in the game's race table (`r_info[ridx]`,
+/// `race->ridx`). 0 is the table's unused first entry, which the kill
+/// records use for "no race".
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct RaceIdx(pub u16);
+
+impl RaceIdx {
+    /// The index into the race table.
+    pub fn ix(self) -> usize {
+        usize::from(self.0)
+    }
+}
+
+/// An object kind by its index in the game's kind table (`k_info[kidx]`,
+/// `kind->kidx`). 0 is the table's unused first entry, which the take
+/// records use for "no object".
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct KindIdx(pub u16);
+
+impl KindIdx {
+    /// The index into the kind table.
+    pub fn ix(self) -> usize {
+        usize::from(self.0)
+    }
+}
+
+impl core::fmt::Display for RaceIdx {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        self.0.fmt(f)
+    }
+}
+
+impl core::fmt::Display for KindIdx {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        self.0.fmt(f)
+    }
+}
+
+/// A monster by the game's index (`mon->midx`, `cave_monster(cave, midx)`).
+/// 0 is no monster, as in the game's list.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct MonIdx(pub i32);
+
+/// A kill record by its index in the Borg's kill list (`borg_kills[i]`).
+/// 0 is the list's unused first record.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct KillIdx(pub u16);
+
+impl KillIdx {
+    /// The index into the kill list.
+    pub fn ix(self) -> usize {
+        usize::from(self.0)
+    }
+}
+
+/// A slot the town planner names in a list other than the Borg's own item
+/// list's equipment: a ware of a shop's stock, a stack of the Home's stock,
+/// or a pack stack, as the record's shop or place says. The planner's
+/// records keep it as the game's `u8`.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct StockSlot(pub u8);
+
+impl StockSlot {
+    /// The index into the list the record names.
+    pub fn ix(self) -> usize {
+        usize::from(self.0)
+    }
+}
+
+impl core::fmt::Display for StockSlot {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        self.0.fmt(f)
+    }
+}
+
+impl From<StockSlot> for usize {
+    fn from(s: StockSlot) -> usize {
+        s.ix()
+    }
+}
+
+impl From<StockSlot> for i64 {
+    fn from(s: StockSlot) -> i64 {
+        i64::from(s.0)
+    }
+}
+
+/// An equipment position counted from `inven_wield` (0 the weapon, 1 the
+/// bow, ...), as the town planner's try-on records keep it.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct EquipSlot(pub u8);
+
+impl From<EquipSlot> for i64 {
+    fn from(s: EquipSlot) -> i64 {
+        i64::from(s.0)
+    }
+}
+
+/// A spell book by its place in the class's book list (`class->magic.books`).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct BookIdx(pub i32);
+
+impl BookIdx {
+    /// The index into the class's book list.
+    pub fn ix(self) -> usize {
+        self.0 as usize
+    }
+}
+
+impl core::fmt::Display for BookIdx {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        self.0.fmt(f)
+    }
+}
+
+/// An up staircase by its place in the Borg's list of them
+/// (`track_less`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct StairIdx(pub u16);
+
+impl StairIdx {
+    /// The index into the stair list.
+    pub fn ix(self) -> usize {
+        usize::from(self.0)
+    }
+}
+
+/// A player race by the game's index (`player->race->ridx`), a different
+/// table from the monster races of [`RaceIdx`].
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct PlayerRaceIdx(pub u32);
+
+impl PlayerRaceIdx {
+    /// The index into the game's player races.
+    pub fn ix(self) -> usize {
+        self.0 as usize
+    }
+}
+
+impl core::fmt::Display for PlayerRaceIdx {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        self.0.fmt(f)
+    }
+}

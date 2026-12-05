@@ -435,7 +435,7 @@ pub fn shared_groups(groups: Vec<Group>, input: &StepInput, candidates: &[crate:
     out
 }
 
-fn combine(groups: &[Group], pos: &[usize], input: &StepInput, facts: &BTreeMap<(u8, u8), &WareFact>, u: &Utility, limits: &Limits, borg: &crate::borg::Borg) -> Choice {
+fn combine(groups: &[Group], pos: &[usize], input: &StepInput, facts: &BTreeMap<(u8, crate::borg_types::StockSlot), &WareFact>, u: &Utility, limits: &Limits, borg: &crate::borg::Borg) -> Choice {
     let picks: Vec<_> = groups.iter().zip(pos).flat_map(|(g, &o)| g.options[o].picks.clone()).collect();
     let mut units = [0; 8];
     let mut learned = BTreeSet::new();
@@ -542,7 +542,7 @@ mod tests {
     }
 
     fn recall(place: Place) -> KitItem {
-        KitItem { joins_pack: false, place, slot: 0, kind: 42, qty: 1, weight: 5, need: index(Need::Trip) as i8,
+        KitItem { joins_pack: false, place, slot: crate::borg_types::StockSlot(0), kind: 42, qty: 1, weight: 5, need: index(Need::Trip) as i8,
             reduction: UNIT, serves: 0, power: 0, proceeds: 0, sell_shop: 4, unknown: false, unknown_flavour: false, just_bought: false }
     }
 
@@ -662,11 +662,11 @@ mod tests {
         let st = state(9, 10, 100);
         let u = Utility::of(&st, &[], false);
         let candidate = |kind, slot, price| Candidate { shop: 4, slot, kind, tval: 1, sval: 0,
-            price, qty: 2, weight: 4, slots_cost: 1, stack_count: 0, class: slot as u16 };
-        let candidates = vec![candidate(100, 0, 20), candidate(101, 1, 35)];
-        let facts = [WareFact { shop: 4, slot: 0, kind: 100, class: 0, slots_cost: 1, weight: 4,
+            price, qty: 2, weight: 4, slots_cost: 1, stack_count: 0, class: slot.0 as u16 };
+        let candidates = vec![candidate(100, crate::borg_types::StockSlot(0), 20), candidate(101, crate::borg_types::StockSlot(1), 35)];
+        let facts = [WareFact { shop: 4, slot: crate::borg_types::StockSlot(0), kind: 100, class: 0, slots_cost: 1, weight: 4,
             need: index(Need::Healing) as i8, reduction: 20 * UNIT, serves: 0 },
-            WareFact { shop: 4, slot: 1, kind: 101, class: 1, slots_cost: 1, weight: 4,
+            WareFact { shop: 4, slot: crate::borg_types::StockSlot(1), kind: 101, class: 1, slots_cost: 1, weight: 4,
             need: index(Need::Healing) as i8, reduction: 40 * UNIT, serves: 0 }];
         let mut inp = input(&[]);
         inp.candidates = candidates.clone();
@@ -740,7 +740,7 @@ mod tests {
         let mut st = state(0, 1, 20);
         st.borg.trait_[BI_FOOD as usize] = 1;
         let junk = KitItem { joins_pack: false, place: Place::Home, need: -1, reduction: 0, ..recall(Place::Pack) };
-        let heavy = KitItem { joins_pack: false, slot: 1, need: index(Need::Food) as i8, weight: 2000, ..recall(Place::Pack) };
+        let heavy = KitItem { joins_pack: false, slot: crate::borg_types::StockSlot(1), need: index(Need::Food) as i8, weight: 2000, ..recall(Place::Pack) };
         let kit = [junk, heavy];
         let mut u = Utility::of(&st, &kit, false);
         let mut inp = input(&kit);
@@ -755,8 +755,8 @@ mod tests {
     fn overweight_gear_stores_the_lowest_utility_per_weight_first() {
         let st = state(0, 1, 20);
         let a = KitItem { joins_pack: false, need: -1, reduction: 0, weight: 100, power: 200000, ..recall(Place::Pack) };
-        let b = KitItem { joins_pack: false, slot: 1, power: 40000, ..a };
-        let c = KitItem { joins_pack: false, slot: 2, weight: 10, ..b };
+        let b = KitItem { joins_pack: false, slot: crate::borg_types::StockSlot(1), power: 40000, ..a };
+        let c = KitItem { joins_pack: false, slot: crate::borg_types::StockSlot(2), weight: 10, ..b };
         let kit = [a, b, c];
         let mut u = Utility::of(&st, &kit, false);
         let mut inp = input(&kit);

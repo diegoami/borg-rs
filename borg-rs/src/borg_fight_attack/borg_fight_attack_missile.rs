@@ -132,7 +132,7 @@ pub(super) fn borg_attack_aux_rest(st: &mut BorgState) -> i32 {
     /* Rest */
     borg_execute(&st.cmds, Command::Hold);
     let mut m = b"# Waiting for monster '".to_vec();
-    m.extend_from_slice(crate::knowledge::race_name(usize::from(st.kills.kills[i as usize].r_idx)));
+    m.extend_from_slice(crate::knowledge::race_name(st.kills.kills[i as usize].r_idx));
     m.extend_from_slice(b"' to approach.");
     borg_note_bytes(&st.log, &m);
     st.borg.goal.set_waiting(true);
@@ -167,7 +167,7 @@ pub(super) fn borg_attack_aux_rest_score(st: &BorgState, sc: &mut FightScratch) 
 
         let ok = 'check: {
             /* Skip dead monsters */
-            if kill.r_idx == 0 {
+            if kill.r_idx == crate::borg_types::RaceIdx(0) {
                 break 'check false;
             }
 
@@ -224,7 +224,7 @@ pub(super) fn borg_attack_aux_rest_score(st: &BorgState, sc: &mut FightScratch) 
             }
 
             /* Cant have an obstacle between us */
-            if !borg_los(&st.cave, &st.game, st.borg.c.y, st.borg.c.x, kill.pos.y, kill.pos.x) {
+            if !borg_los(&st.cave, &st.game, st.borg.c, kill.pos) {
                 break 'check false;
             }
 
@@ -308,17 +308,17 @@ pub(super) fn borg_attack_aux_object_score(st: &BorgState, sc: &mut FightScratch
         }
 
         /* Skip my spell/prayer book */
-        if st.game.can_browse(item.kind as usize) {
+        if st.game.can_browse(crate::borg_types::KindIdx(item.kind as u16)) {
             continue;
         }
 
         /* Skip "equipment" items (not ammo) */
-        if borg_wield_slot(&item) >= 0 {
+        if borg_wield_slot(&item).is_some() {
             continue;
         }
 
         /* Determine average damage from object */
-        let kind = crate::knowledge::kind(item.kind as usize);
+        let kind = crate::knowledge::kind(crate::borg_types::KindIdx(item.kind as u16));
         let d = kind.dd * (kind.ds + 1) / 2;
 
         /* Skip things that are worth money unless they do a lot of damage */

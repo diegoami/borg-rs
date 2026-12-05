@@ -14,6 +14,7 @@
 //!    and not for profit purposes provided that this copyright and statement
 //!    are included in all such copies.  Other copyrights may also apply.
 
+use crate::borg_danger::Means;
 use crate::engine::{self, StoreObject};
 use crate::borg_headers::borg_item_h::borg_item;
 use crate::headers::list_options_h::OPT_birth_no_selling;
@@ -54,8 +55,8 @@ pub fn borg_home_full(store: &crate::borg_store::StoreState) -> bool {
 }
 
 /// check for the a full inventory
-pub fn borg_inventory_full(st: &BorgState) -> bool {
-    crate::borg_inventory::borg_first_empty_inventory_slot(st) == -1
+pub fn borg_inventory_full(m: &Means) -> bool {
+    crate::borg_inventory::borg_first_empty_inventory_slot(m) == -1
 }
 
 /// `f_info[feat].shopnum - 1`: the store index of a shop feature.
@@ -182,7 +183,7 @@ pub fn borg_notice_store(st: &mut BorgState) {
             // (`borg_item_analyze(&borg_shops[shop].ware[slot], obj, desc, in_store)`)
             crate::borg_item_analyze::borg_item_analyze(
                 &mut store.shops[store_num].ware[slot],
-                crate::borg_item::NoteOrigin::Ware { shop: store_num as u8, slot: slot as u8 },
+                crate::borg_item::NoteOrigin::Ware { shop: store_num as u8, slot: crate::borg_types::StockSlot(slot as u8) },
                 o_ptr.into(),
                 &buf,
                 store_num != BORG_HOME,

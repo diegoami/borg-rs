@@ -11,17 +11,27 @@ use crate::borg_town_shadow::TownAction;
 use crate::state::BorgState;
 use crate::game_view::{ObjectAt, ObjectQuery};
 
+use crate::borg_types::StockSlot;
+
+/// What the Borg saw of an item it tried to sell or buy, to tell later
+/// whether the attempt changed anything. `S` is where the item was: a pack
+/// [`Slot`] for a sale, a shop's [`StockSlot`] for a purchase.
 #[derive(Clone, PartialEq, Eq)]
-struct SaleStamp {
+struct Stamp<S> {
     shop: i16,
-    slot: usize,
+    slot: S,
     desc: [core::ffi::c_char; 80],
     qty: u8,
     value: i32,
 }
 
-impl SaleStamp {
-    fn of(shop: i16, slot: usize, item: &crate::borg_headers::borg_item_h::borg_item) -> Self {
+/// A sale: the pack item offered.
+type SaleStamp = Stamp<Slot>;
+/// A purchase: the shop's ware bought.
+type OfferStamp = Stamp<StockSlot>;
+
+impl<S> Stamp<S> {
+    fn of(shop: i16, slot: S, item: &crate::borg_headers::borg_item_h::borg_item) -> Self {
         Self { shop, slot, desc: item.desc, qty: item.iqty, value: item.value }
     }
     fn matches(&self, item: &crate::borg_headers::borg_item_h::borg_item) -> bool {
@@ -43,7 +53,7 @@ impl CarryContext {
 }
 #[derive(Clone)]
 struct BuyAttempt {
-    offer: SaleStamp,
+    offer: OfferStamp,
     context: CarryContext,
     item: crate::borg_headers::borg_item_h::borg_item,
     keep: bool,
@@ -119,7 +129,7 @@ fn settle_sale(st: &mut BorgState) {
         }
     }
     if let Some(attempt) = st.think.town_live.pending_sale.take() {
-        if st.items.items.get(attempt.slot).is_some_and(|it| attempt.matches(it)) {
+        if st.items.items.get(attempt.slot.ix()).is_some_and(|it| attempt.matches(it)) {
             st.think.town_live.rejected_sales.push(attempt);
             borg_note(&st.log, "# Town plan: sale made no inventory change; exclude that offer this visit");
         }
@@ -130,8 +140,8 @@ pub fn sale_rejected(think: &crate::borg_think::ThinkState, shop: i16, item: &cr
     think.town_live.rejected_sales.iter().any(|s| s.shop == shop && s.matches(item))
 }
 
-pub fn buy_rejected(st: &BorgState, shop: i16, slot: usize) -> bool {
-    let Some(item) = st.store.shops.get(shop as usize).and_then(|s| s.ware.get(slot)) else { return true; };
+pub fn buy_rejected(st: &BorgState, shop: i16, slot: StockSlot) -> bool {
+    let Some(item) = st.store.shops.get(shop as usize).and_then(|s| s.ware.get(slot.ix())) else { return true; };
     let context = CarryContext::of(st);
     st.think.town_live.rejected_buys.iter().any(|a|
         a.offer.shop == shop && a.offer.slot == slot && a.offer.matches(item) && a.context == context)
@@ -142,21 +152,21 @@ pub fn active(core: &crate::borg::CoreState) -> bool { core.cfg(BORG_TOWN_PLAN) 
 fn clear(st: &mut BorgState) {
     st.borg.goal.visit_shop(-1);
     st.borg.goal.choose_ware(-1);
-    st.borg.goal.choose_item(-1);
+    st.borg.goal.choose_item(None);
     st.think.town_action = None;
 }
 
 /// Map model actions to shop goals. A Home sale first withdraws from Home;
 /// the next solve then sees an ordinary carried stack eligible for sale.
-fn goal(a: TownAction) -> Option<(i16, i16, i16)> {
+fn goal(a: TownAction) -> Option<(i16, i16, Option<crate::borg_types::Slot>)> {
     let slot = i16::try_from(a.at[1]).ok()?;
     if slot < 0 || a.at[2] <= 0 { return None; }
     match a.code {
-        action::BUY if (0..7).contains(&a.at[0]) => Some((a.at[0] as i16, slot, -1)),
-        action::SELL if (0..7).contains(&a.at[0]) => Some((a.at[0] as i16, -1, slot)),
-        action::STORE => Some((7, -1, slot)),
-        action::TAKE_HOME | action::SELL_HOME => Some((7, slot, -1)),
-        action::DROP => Some((-1, -1, slot)),
+        action::BUY if (0..7).contains(&a.at[0]) => Some((a.at[0] as i16, slot, None)),
+        action::SELL if (0..7).contains(&a.at[0]) => Some((a.at[0] as i16, -1, Some(crate::borg_types::Slot(i32::from(slot))))),
+        action::STORE => Some((7, -1, Some(crate::borg_types::Slot(i32::from(slot))))),
+        action::TAKE_HOME | action::SELL_HOME => Some((7, slot, None)),
+        action::DROP => Some((-1, -1, Some(crate::borg_types::Slot(i32::from(slot))))),
         _ => None,
     }
 }
@@ -197,8 +207,10 @@ pub fn execute_store(st: &mut BorgState) -> bool {
     if matches!(a.code, action::BUY | action::TAKE_HOME | action::SELL_HOME) {
         let shop = st.think.shop_num as usize;
         let slot = a.at[1] as usize;
-        let Some(item) = st.store.shops[shop].ware.get(slot).copied().filter(|i| i.iqty > 0) else { clear(st); return false; };
-        let attempt = BuyAttempt { offer: SaleStamp::of(shop as i16, slot, &item),
+        // A ware that exists has a slot below the store's stock size, which
+        // fits the game's u8.
+        let Some((ware, item)) = u8::try_from(slot).ok().zip(st.store.shops[shop].ware.get(slot).copied().filter(|i| i.iqty > 0)) else { clear(st); return false; };
+        let attempt = BuyAttempt { offer: OfferStamp::of(shop as i16, StockSlot(ware), &item),
             context: CarryContext::of(st), item, keep: a.code != action::SELL_HOME };
         let fits = st.game.objects.get(ObjectAt::Ware(shop, slot), ObjectQuery::CarryCapacity)
             .is_some_and(|a| a.number() > 0);
@@ -217,7 +229,7 @@ pub fn execute_store(st: &mut BorgState) -> bool {
         action::SELL_HOME => crate::borg_store_buy::take_selected_for_sale(st),
         action::SELL | action::STORE => {
             if a.code == action::SELL {
-                st.think.town_live.pending_sale = Some(SaleStamp::of(st.think.shop_num, a.at[1] as usize, &st.items.items[a.at[1] as usize]));
+                st.think.town_live.pending_sale = Some(SaleStamp::of(st.think.shop_num, Slot(a.at[1] as i32), &st.items.items[Slot(a.at[1] as i32)]));
             }
             crate::borg_store_sell::sell_one_selected(st)
         }
@@ -275,7 +287,7 @@ pub(crate) fn test_home_attempt(st: &mut BorgState, stored: bool, success: bool,
     st.store.shops[BORG_HOME].ware = vec![item];
     st.borg.goal.visit_shop(7);
     st.borg.goal.choose_ware(if stored { -1 } else { 0 });
-    st.borg.goal.choose_item(if stored { 0 } else { -1 });
+    st.borg.goal.choose_item(stored.then_some(crate::borg_types::Slot(0)));
     st.think.shop_num = 7;
     st.borg.in_shop = true;
     st.think.town_action = Some(TownAction {
@@ -290,7 +302,7 @@ pub(crate) fn test_home_attempt(st: &mut BorgState, stored: bool, success: bool,
     }
     settle_sale(st);
     let after = home_moved(&st.think, kind, stored);
-    let rejected = !stored && buy_rejected(st, 7, 0);
+    let rejected = !stored && buy_rejected(st, 7, StockSlot(0));
     // The new visit must clear both confirmed and pending history.
     st.borg.time.level += 1;
     settle_sale(st);
@@ -308,7 +320,7 @@ mod tests {
         let mut it = crate::borg_item::blank_item();
         it.iqty = 3;
         it.value = 20;
-        let stamp = SaleStamp::of(4, 0, &it);
+        let stamp = SaleStamp::of(4, Slot(0), &it);
         assert!(stamp.matches(&it), "unchanged item is not a completed sale");
         it.iqty = 2;
         assert!(!stamp.matches(&it), "one copy really left");
@@ -339,18 +351,18 @@ mod tests {
         st.borg.shop_override = Some(7);
         st.think.town_action = Some(TownAction { code: action::BUY, at: [4, 2, 1, 10] });
         assert_eq!(visit_gate(&mut st), Some(true));
-        assert_eq!((st.borg.goal.shop, st.borg.goal.ware, st.borg.goal.item), (7, -1, -1));
+        assert_eq!((st.borg.goal.shop, st.borg.goal.ware, st.borg.goal.item.raw()), (7, -1, -1));
         assert!(st.think.town_action.is_none());
     }
     #[test]
     fn actions_route_pack_and_home_indices_to_the_correct_ui() {
         let a = |code, shop, slot| TownAction { code, at: [shop, slot, 1, 0] };
-        assert_eq!(goal(a(action::BUY, 4, 2)), Some((4, 2, -1)));
-        assert_eq!(goal(a(action::SELL, 1, 3)), Some((1, -1, 3)));
-        assert_eq!(goal(a(action::STORE, 7, 3)), Some((7, -1, 3)));
-        assert_eq!(goal(a(action::TAKE_HOME, 7, 5)), Some((7, 5, -1)));
-        assert_eq!(goal(a(action::SELL_HOME, 4, 5)), Some((7, 5, -1)));
-        assert_eq!(goal(a(action::DROP, -1, 3)), Some((-1, -1, 3)));
+        assert_eq!(goal(a(action::BUY, 4, 2)), Some((4, 2, None)));
+        assert_eq!(goal(a(action::SELL, 1, 3)), Some((1, -1, Some(crate::borg_types::Slot(3)))));
+        assert_eq!(goal(a(action::STORE, 7, 3)), Some((7, -1, Some(crate::borg_types::Slot(3)))));
+        assert_eq!(goal(a(action::TAKE_HOME, 7, 5)), Some((7, 5, None)));
+        assert_eq!(goal(a(action::SELL_HOME, 4, 5)), Some((7, 5, None)));
+        assert_eq!(goal(a(action::DROP, -1, 3)), Some((-1, -1, Some(crate::borg_types::Slot(3)))));
         assert_eq!(goal(a(action::LEAVE, -1, -1)), None);
         assert_eq!(goal(a(action::BUY, 99, 2)), None);
         assert_eq!(goal(a(action::SELL, 1, -1)), None);
@@ -415,9 +427,9 @@ mod tests {
         st.store.shops=(0..8).map(|_|crate::borg_store::BorgShop::default()).collect();
         st.store.shops[4].ware=vec![crate::borg_item::blank_item()];st.store.shops[4].ware[0].iqty=3;
         let item=st.store.shops[4].ware[0];
-        st.think.town_live.rejected_buys.push(BuyAttempt {offer:SaleStamp::of(4,0,&item),context:CarryContext::of(&st),item,keep:true});
-        assert!(buy_rejected(&st,4,0));st.items.items[0].iqty=1;assert!(!buy_rejected(&st,4,0));
-        st.items.items[0].iqty=0;st.store.shops[4].ware[0].iqty=2;assert!(!buy_rejected(&st,4,0));
+        st.think.town_live.rejected_buys.push(BuyAttempt {offer:OfferStamp::of(4,StockSlot(0),&item),context:CarryContext::of(&st),item,keep:true});
+        assert!(buy_rejected(&st,4,StockSlot(0)));st.items.items[0].iqty=1;assert!(!buy_rejected(&st,4,StockSlot(0)));
+        st.items.items[0].iqty=0;st.store.shops[4].ware[0].iqty=2;assert!(!buy_rejected(&st,4,StockSlot(0)));
     }
 
 }
@@ -425,22 +437,35 @@ mod tests {
 mod engine_free_tests {
     //! The town planner on the test state (Track O2, O15): the live
     //! choice (`choose`) from the Borg's records and the stores the tests
-    //! stock, the room standing for the town.
+    //! stock, the room standing for the town. The sales (#438) take the
+    //! engine's answers about live objects (sale quotes, merge room) from
+    //! the test's game view.
     use super::choose;
     use crate::borg_headers::borg_trait_h::{BI_FOOD, BI_ISHUNGRY};
     use crate::headers::list_player_timed_h::TMD_FOOD;
     use crate::state::BorgState;
-    use crate::test_state::{snapshot, stock, think_before_dungeon, warrior_in_a_room_with};
-    use crate::test_tables::{FOOD_LEVELS, KIND_PHASE, KIND_RATION, SV_FOOD_RATION, SV_SCROLL_PHASE};
+    use crate::game_view::{GameView, ObjectAnswer, ObjectAt, ObjectQuery, Objects};
+    use crate::headers::list_options_h::OPT_birth_no_selling;
+    use crate::test_state::{carry, snapshot, stock, think_before_dungeon, warrior_in_a_room_with};
+    use crate::test_tables::{FOOD_LEVELS, KIND_CSW, KIND_PHASE, KIND_RATION, SV_FOOD_RATION, SV_SCROLL_PHASE};
 
     /// The warrior, carrying no food, at `depth` (0: the town) with its food
     /// timer at `food`, Rations of Food in the General Store (ware 2) and
     /// Phase Door in the Alchemist's (ware 0), the town plan on.
     fn in_town(depth: i16, food: i16) -> BorgState {
+        in_town_selling(depth, food, |_| {}, |_| {})
+    }
+
+    /// [`in_town`], with `carry` filling the pack and the Home before the
+    /// Borg examines them, and `game` setting what the game answers (the
+    /// engine's answers about live objects, such as sale quotes; options).
+    fn in_town_selling(depth: i16, food: i16, carry: impl FnOnce(&mut BorgState), game: impl FnOnce(&mut GameView)) -> BorgState {
         let mut st = warrior_in_a_room_with(|view| {
             view.notice.as_mut().unwrap().depth = depth;
             view.timed[TMD_FOOD as usize] = food;
+            game(view);
         });
+        carry(&mut st);
         st.item_val.sv_scroll_phase_door = i32::from(SV_SCROLL_PHASE);
         st.item_val.sv_food_ration = i32::from(SV_FOOD_RATION);
         stock(&mut st, 0, 2, KIND_RATION, 10, 3, "Rations of Food");
@@ -456,7 +481,7 @@ mod engine_free_tests {
     const HUNGRY: i16 = ((FOOD_LEVELS.0 + FOOD_LEVELS.1) / 2) as i16;
 
     fn goal(st: &BorgState) -> (i16, i16, i16) {
-        (st.borg.goal.shop, st.borg.goal.ware, st.borg.goal.item)
+        (st.borg.goal.shop, st.borg.goal.ware, st.borg.goal.item.raw())
     }
 
     #[test]
@@ -496,5 +521,87 @@ mod engine_free_tests {
         assert!(choose(&mut st));
         assert_eq!(goal(&st), (5, -1, -1));
         assert!(st.think.town_action.is_none());
+    }
+
+    /// The engine's quotes for the stack in pack slot `slot` at the
+    /// Alchemist (shop 4): `whole` for the stack, `one` for one copy.
+    fn quotes(at: ObjectAt, whole: (i32, i32), one: i32) -> Vec<((ObjectAt, ObjectQuery), Option<ObjectAnswer>)> {
+        vec![
+            ((at, ObjectQuery::SaleQuote { shop: 4, quantity: whole.0 }), Some(ObjectAnswer::Number(whole.1))),
+            ((at, ObjectQuery::SaleQuote { shop: 4, quantity: 1 }), Some(ObjectAnswer::Number(one))),
+        ]
+    }
+
+    /// Fed: between the Hungry and Full levels.
+    const FED: i16 = (FOOD_LEVELS.1 + 1000) as i16;
+
+    #[test]
+    fn a_worthless_carried_potion_is_sold_to_the_alchemist() {
+        // The test's item values name no Cure Serious Wounds, so the potion
+        // serves no need (ware_role), and a potion's power is not counted
+        // (a consumable): its keep value is 0, and an aware, identified
+        // stack worth nothing is sold (dispose) to the first shop that buys
+        // potions, the Alchemist (shop 4). The pack's sales come first
+        // (first_action_with_room); the live action sells one copy at the
+        // engine's one-copy quote (10), not the stack's (30).
+        let mut st = in_town_selling(0, FED, |st| carry(st, 0, KIND_CSW, 3, "Potions of Cure Serious Wounds"),
+                                     |view| view.objects = Objects::known(quotes(ObjectAt::Pack(0), (3, 30), 10)));
+        assert!(choose(&mut st));
+        assert_eq!(goal(&st), (4, -1, 0));
+        let a = st.think.town_action.unwrap();
+        assert_eq!((a.code, a.at), (super::action::SELL, [4, 0, 1, 10]));
+    }
+
+    #[test]
+    fn an_escape_is_kept_and_the_potion_beside_it_sold() {
+        // Phase Door serves the escape need (ware_role), so its keep value
+        // is positive and it stays, though the Alchemist would buy it (the
+        // planner prices every saleable stack); the worthless potion in
+        // slot 1 is sold.
+        let mut st = in_town_selling(0, FED, |st| {
+            carry(st, 0, KIND_PHASE, 5, "Scrolls of Phase Door");
+            carry(st, 1, KIND_CSW, 3, "Potions of Cure Serious Wounds");
+        }, |view| view.objects = Objects::known([quotes(ObjectAt::Pack(0), (5, 50), 10), quotes(ObjectAt::Pack(1), (3, 30), 10)].concat()));
+        assert!(choose(&mut st));
+        assert_eq!(goal(&st), (4, -1, 1));
+        let a = st.think.town_action.unwrap();
+        assert_eq!((a.code, a.at), (super::action::SELL, [4, 1, 1, 10]));
+    }
+
+    /// The warrior with a worthless stack of three potions in the Home
+    /// (ware 0), which joins no pack stack, and the engine's quotes for it.
+    fn with_a_worthless_home_stack(no_selling: bool) -> BorgState {
+        let mut answers = quotes(ObjectAt::Ware(7, 0), (3, 30), 10);
+        answers.push(((ObjectAt::Ware(7, 0), ObjectQuery::MergeCapacity), Some(ObjectAnswer::Number(0))));
+        in_town_selling(0, FED, |st| stock(st, 7, 0, KIND_CSW, 3, 0, "Potions of Cure Serious Wounds"), |view| {
+            view.objects = Objects::known(answers);
+            view.opts[OPT_birth_no_selling as usize] = no_selling;
+        })
+    }
+
+    #[test]
+    fn a_worthless_home_stack_is_sold_when_the_sale_pays() {
+        // The Home's worthless stack is sold only when the sale pays gold
+        // (dispose, owner 2026-11-14): with selling on, the stack's quote
+        // (30) is its proceeds, and the Home's sale goes to the Alchemist
+        // (the goal is the Home, ware 0, from which it is taken to sell).
+        let mut st = with_a_worthless_home_stack(false);
+        assert!(choose(&mut st));
+        assert_eq!(goal(&st), (7, 0, -1));
+        let a = st.think.town_action.unwrap();
+        assert_eq!((a.code, a.at), (super::action::SELL_HOME, [4, 0, 1, 10]));
+    }
+
+    #[test]
+    fn under_no_selling_a_worthless_home_stack_stays() {
+        // birth_no_selling: a sale pays nothing, so the Home keeps the
+        // stack (it is a free stash). With no disposition, the first action
+        // is the best purchase: one Phase Door (the warrior carries no
+        // escape) from the Alchemist's ware 0 at 15.
+        let mut st = with_a_worthless_home_stack(true);
+        assert!(choose(&mut st));
+        assert_eq!(goal(&st), (4, 0, -1));
+        let a = st.think.town_action.unwrap();
+        assert_eq!((a.code, a.at), (super::action::BUY, [4, 0, 1, 15]));
     }
 }

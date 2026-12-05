@@ -2,6 +2,7 @@
 //!
 //! Moved from `borg_caution.rs` (Track O2, O14), no body changed.
 
+use crate::headers::z_type_h::loc;
 use super::*;
 
 /// Notes on where the Borg stands: on a glyph, on stairs. Returns
@@ -59,7 +60,7 @@ pub(super) fn nearest_free_stair(borg: &crate::borg::Borg, cave: &crate::borg_ca
         let j = crate::knowledge::distance(borg.c, loc { x, y });
 
         // Skip stairs if a monster is on the stair
-        if cave.grid(x, y).kill != 0 {
+        if cave.grid(loc { x: x, y: y }).kill != 0 {
             continue;
         }
 
@@ -131,12 +132,12 @@ pub(super) fn desperate_for_stairs(st: &mut BorgState, pos_danger: i32, rng: &mu
             let y = st.borg.c.y + i32::from(crate::knowledge::ddy_ddd(i));
 
             // check for bounds
-            if !st.game.in_bounds(x, y) {
+            if !st.game.in_bounds(loc { x: x, y: y }) {
                 continue;
             }
 
             // Monster there ?
-            let kill = st.cave.grid(x, y).kill;
+            let kill = st.cave.grid(loc { x: x, y: y }).kill;
             if kill == 0 {
                 continue;
             }
@@ -186,17 +187,17 @@ pub(super) fn retreat(st: &mut BorgState, pos_danger: i32, borg_surround: bool) 
         }
 
         // Require "floor" grids
-        if !borg_cave_floor_bold(&st.cave, &st.game, y2, x2) {
+        if !borg_cave_floor_bold(&st.cave, &st.game, loc { y: y2, x: x2 }) {
             continue;
         }
 
         // Try to avoid pillar dancing if at good health
-        if bouncing(&st.borg, &st.flow, y2, x2) {
+        if bouncing(&st.borg, &st.flow, loc { y: y2, x: x2 }) {
             continue;
         }
 
         // Require "happy" grids (most of the time)
-        if !crate::borg_flow_misc::borg_happy_grid_bold(st, y2, x2) {
+        if !crate::borg_flow_misc::borg_happy_grid_bold(st, loc { y: y2, x: x2 }) {
             continue;
         }
 
@@ -217,7 +218,7 @@ pub(super) fn retreat(st: &mut BorgState, pos_danger: i32, borg_surround: bool) 
         // Simulate movement
         loop {
             // Obtain direction
-            let d = crate::borg_flow_misc::borg_goto_dir(&st.cave, &st.game, y1, x1, y2, x2);
+            let d = crate::borg_flow_misc::borg_goto_dir(&st.cave, &st.game, loc { y: y1, x: x1 }, loc { y: y2, x: x2 });
 
             // Verify direction
             if d == Dir(0) || d == Dir(5) {
@@ -232,12 +233,12 @@ pub(super) fn retreat(st: &mut BorgState, pos_danger: i32, borg_surround: bool) 
             x1 += d.dx();
 
             // Lets make one more check that we are not bouncing
-            if bouncing(&st.borg, &st.flow, y1, x1) {
+            if bouncing(&st.borg, &st.flow, loc { y: y1, x: x1 }) {
                 break;
             }
 
             // Require floor
-            let ag = *st.cave.grid(x1, y1);
+            let ag = *st.cave.grid(loc { x: x1, y: y1 });
             if !borg_cave_floor_grid(&ag)
                 || (u32::from(ag.feat) == FEAT_LAVA && st.borg.tr(BI_IFIRE) == 0)
             {
@@ -250,7 +251,7 @@ pub(super) fn retreat(st: &mut BorgState, pos_danger: i32, borg_surround: bool) 
             }
 
             // Check danger of that spot
-            p1 = borg_danger(st, y1, x1, 1, true, false);
+            p1 = borg_danger(st, loc { y: y1, x: x1 }, 1, true, false);
             if p1 >= pos_danger {
                 break;
             }
@@ -289,7 +290,7 @@ pub(super) fn retreat(st: &mut BorgState, pos_danger: i32, borg_surround: bool) 
                     && st.kills.kills[1..st.kills.nxt.max(1) as usize]
                         .iter()
                         .any(|kill| {
-                            kill.r_idx != 0
+                            kill.r_idx != crate::borg_types::RaceIdx(0)
                                 && borg_timer(&st.borg, kill.when) <= 2
                                 && crate::knowledge::distance(kill.pos, loc { x: x1, y: y1 }) <= 1
                                 && i32::from(kill.speed) > st.borg.tr(BI_SPEED)
@@ -299,7 +300,7 @@ pub(super) fn retreat(st: &mut BorgState, pos_danger: i32, borg_surround: bool) 
                 }
             }
 
-            let ag = *st.cave.grid(x1, y1);
+            let ag = *st.cave.grid(loc { x: x1, y: y1 });
 
             // Skip monsters
             if ag.kill != 0 {
@@ -330,7 +331,7 @@ pub(super) fn retreat(st: &mut BorgState, pos_danger: i32, borg_surround: bool) 
     // Retreat
     if b_r >= 0 {
         // Save direction
-        let b_d = crate::borg_flow_misc::borg_goto_dir(&st.cave, &st.game, st.borg.c.y, st.borg.c.x, b_y, b_x);
+        let b_d = crate::borg_flow_misc::borg_goto_dir(&st.cave, &st.game, st.borg.c, loc { y: b_y, x: b_x });
 
         // Set goal
         st.borg.goal.aim_x(st.borg.c.x + b_d.dx());
@@ -372,7 +373,7 @@ pub(super) fn back_away(st: &mut BorgState, pos_danger: i32, borg_surround: bool
     }
 
     // Check the freedom
-    let mut b_f = borg_freedom(&st.borg, &st.stairs, st.borg.c.y, st.borg.c.x);
+    let mut b_f = borg_freedom(&st.borg, &st.stairs, st.borg.c);
 
     // Attempt to find a better grid
     for i in 0..8 {
@@ -385,7 +386,7 @@ pub(super) fn back_away(st: &mut BorgState, pos_danger: i32, borg_surround: bool
         }
 
         // Access the grid
-        let ag = *st.cave.grid(x, y);
+        let ag = *st.cave.grid(loc { x: x, y: y });
 
         // Skip walls/doors
         if !borg_cave_floor_grid(&ag) {
@@ -408,7 +409,7 @@ pub(super) fn back_away(st: &mut BorgState, pos_danger: i32, borg_surround: bool
         }
 
         // If i was here last round and 3 rounds ago, suggesting a "bounce"
-        if bouncing(&st.borg, &st.flow, y, x) {
+        if bouncing(&st.borg, &st.flow, loc { y: y, x: x }) {
             continue;
         }
 
@@ -419,7 +420,7 @@ pub(super) fn back_away(st: &mut BorgState, pos_danger: i32, borg_surround: bool
             let kill = &st.kills.kills[ii as usize];
 
             // Skip dead monsters
-            if kill.r_idx == 0 {
+            if kill.r_idx == crate::borg_types::RaceIdx(0) {
                 continue;
             }
 
@@ -448,7 +449,7 @@ pub(super) fn back_away(st: &mut BorgState, pos_danger: i32, borg_surround: bool
         }
 
         // Extract the danger there
-        let k = borg_danger(st, y, x, 1, true, false);
+        let k = borg_danger(st, loc { y: y, x: x }, 1, true, false);
 
         // Skip this grid if danger is higher than my HP.
         // Take my chances with fighting.
@@ -484,7 +485,7 @@ pub(super) fn back_away(st: &mut BorgState, pos_danger: i32, borg_surround: bool
         g_k = k;
 
         // Check the freedom there
-        let f = borg_freedom(&st.borg, &st.stairs, y, x);
+        let f = borg_freedom(&st.borg, &st.stairs, loc { y: y, x: x });
 
         // Danger is the same, so look at the nature of the grid
         if b_k == k {
@@ -526,7 +527,7 @@ pub(super) fn back_away(st: &mut BorgState, pos_danger: i32, borg_surround: bool
         borg_note(&st.log, &note);
 
         // Back away from danger
-        borg_execute(&st.cmds, Command::Move(Dir(i32::from(crate::knowledge::ddd(bi)))));
+        borg_execute(&st.cmds, Command::Move(crate::knowledge::ddd(bi)));
 
         // Reset my Movement and Flow Goals
         st.borg.goal.forget();
@@ -557,7 +558,7 @@ pub(super) fn may_move_away(
         && !st.borg.morgoth_position
         && borg_timer(&st.borg, st.borg.time.antisummon) >= 50
         && st.borg.tr(BI_ISCONFUSED) == 0
-        && !st.game.square(st.borg.c.x, st.borg.c.y).vault
+        && !st.game.square(st.borg.c).vault
         && st.borg.tr(BI_CURHP) < 500
         && !(!cfg!(feature = "vanilla-angband") && retreat && borg_adjacent_kill_in_one_blow(&st.borg, &st.items, &st.kills))
 }

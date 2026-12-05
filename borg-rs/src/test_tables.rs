@@ -66,8 +66,8 @@ pub(crate) const KIND_PHASE: u32 = 6;
 /// default stack (40, object_base.txt).
 pub(crate) fn kinds() -> Vec<crate::knowledge::Kind> {
     use crate::headers::list_tvals_h::*;
-    let kind = |kidx: u32, tval: u32, sval: i32, cost: i32, name: &str, effects: Vec<(u16, i32)>| crate::knowledge::Kind {
-        kidx,
+    let kind = |kidx: u16, tval: u32, sval: i32, cost: i32, name: &str, effects: Vec<(u16, i32)>| crate::knowledge::Kind {
+        kidx: crate::borg_types::KindIdx(kidx),
         tval: tval as i32,
         sval,
         cost,
@@ -111,11 +111,11 @@ pub(crate) fn races(mon_blows_max: usize) -> Vec<Race> {
         list.resize_with(mon_blows_max, RaceBlow::default);
         Some(list)
     };
-    let blank = |ridx: u32| Race { ridx, blows: blows(Vec::new()), ..Race::default() };
+    let blank = |ridx: u16| Race { ridx: crate::borg_types::RaceIdx(ridx), blows: blows(Vec::new()), ..Race::default() };
     vec![
         blank(0),
         Race {
-            ridx: 1,
+            ridx: crate::borg_types::RaceIdx(1),
             name: Some(std::ffi::CString::new("Grip, Farmer Maggot's Dog").unwrap()),
             base_name: Some(b"canine".to_vec()),
             ac: 36,
@@ -135,7 +135,7 @@ pub(crate) fn races(mon_blows_max: usize) -> Vec<Race> {
             ..Race::default()
         },
         Race {
-            ridx: 2,
+            ridx: crate::borg_types::RaceIdx(2),
             name: Some(std::ffi::CString::new("cave spider").unwrap()),
             base_name: Some(b"spider".to_vec()),
             ac: 19,
@@ -155,7 +155,7 @@ pub(crate) fn races(mon_blows_max: usize) -> Vec<Race> {
             ..Race::default()
         },
         Race {
-            ridx: 3,
+            ridx: crate::borg_types::RaceIdx(3),
             name: Some(std::ffi::CString::new("floating eye").unwrap()),
             base_name: Some(b"eye".to_vec()),
             ac: 7,
@@ -175,7 +175,7 @@ pub(crate) fn races(mon_blows_max: usize) -> Vec<Race> {
             ..Race::default()
         },
         Race {
-            ridx: 4,
+            ridx: crate::borg_types::RaceIdx(4),
             name: Some(std::ffi::CString::new("Bullroarer the Hobbit").unwrap()),
             base_name: Some(b"humanoid".to_vec()),
             ac: 12,

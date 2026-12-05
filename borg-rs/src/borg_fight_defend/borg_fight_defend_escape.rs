@@ -2,6 +2,8 @@
 //!
 //! Moved from `borg_fight_defend.rs` (Track O2, O14), no body changed.
 
+use crate::headers::z_type_h::loc;
+use crate::borg_danger::Means;
 use super::*;
 
 /// Try to get rid of all of the non-uniques around so you can go at it
@@ -81,13 +83,13 @@ pub(super) fn borg_defend_aux_tele_away_score(st: &BorgState, sc: &mut FightScra
     }
 
     /* do I have the ability? */
-    let spell_ok = borg_spell_okay_fail(st, TELEPORT_OTHER, fail_allowed)
-        || borg_equips_item(st, st.act.tele_other, true)
-        || (-1 != borg_slot(st, TV_WAND as i32, st.item_val.sv_wand_teleport_away) && {
-            let s = borg_slot(st, TV_WAND as i32, st.item_val.sv_wand_teleport_away);
+    let spell_ok = borg_spell_okay_fail(&Means::of(st), TELEPORT_OTHER, fail_allowed)
+        || borg_equips_item(&Means::of(st), st.act.tele_other, true)
+        || (-1 != borg_slot(&Means::of(st), TV_WAND as i32, st.item_val.sv_wand_teleport_away) && {
+            let s = borg_slot(&Means::of(st), TV_WAND as i32, st.item_val.sv_wand_teleport_away);
             st.items.items[s as usize].pval != 0
         })
-        || borg_equips_rod(st, st.item_val.sv_rod_teleport_other);
+        || borg_equips_rod(&Means::of(st), st.item_val.sv_rod_teleport_other);
 
     if !spell_ok {
         return None;
@@ -127,7 +129,7 @@ pub(super) fn borg_defend_aux_tele_away_score(st: &BorgState, sc: &mut FightScra
         let kill = st.kills.kills[i as usize];
 
         /* Skip dead monsters */
-        if kill.r_idx == 0 {
+        if kill.r_idx == crate::borg_types::RaceIdx(0) {
             continue;
         }
 
@@ -137,7 +139,7 @@ pub(super) fn borg_defend_aux_tele_away_score(st: &BorgState, sc: &mut FightScra
         }
 
         /* Get grid */
-        let ag = grid(&st.cave, kill.pos.x, kill.pos.y);
+        let ag = grid(&st.cave, kill.pos);
 
         /* Never shoot off-screen */
         if ag.info & BORG_OKAY == 0 {
@@ -250,7 +252,7 @@ pub(super) fn borg_defend_aux_teleportlevel_score(st: &BorgState, p1: i32, notes
     }
 
     /* capable of casting the spell */
-    if !borg_spell_okay_fail(st, TELEPORT_LEVEL, 55) {
+    if !borg_spell_okay_fail(&Means::of(st), TELEPORT_LEVEL, 55) {
         return None;
     }
 
@@ -328,17 +330,17 @@ pub(super) fn borg_defend_aux_inviso_score(st: &BorgState, p1: i32) -> Option<(i
     }
 
     /* Do I have anything that will work? */
-    if -1 == borg_slot(st, TV_POTION as i32, st.item_val.sv_potion_detect_invis)
-        && -1 == borg_slot(st, TV_SCROLL as i32, st.item_val.sv_scroll_detect_invis)
-        && !borg_equips_staff_fail(st, st.item_val.sv_staff_detect_invis)
-        && !borg_equips_staff_fail(st, st.item_val.sv_staff_detect_evil)
-        && !borg_spell_okay_fail(st, SENSE_INVISIBLE, fail_allowed)
-        && !borg_spell_okay_fail(st, DETECTION, fail_allowed)
-        && !borg_spell_okay_fail(st, REVEAL_MONSTERS, fail_allowed)
-        && !borg_equips_item(st, st.act.detect_invis, true)
-        && !borg_equips_item(st, st.act.tmd_sinvis, true)
-        && !borg_equips_item(st, st.act.tmd_esp, true)
-        && !borg_equips_item(st, st.act.detect_evil, true)
+    if -1 == borg_slot(&Means::of(st), TV_POTION as i32, st.item_val.sv_potion_detect_invis)
+        && -1 == borg_slot(&Means::of(st), TV_SCROLL as i32, st.item_val.sv_scroll_detect_invis)
+        && !borg_equips_staff_fail(&Means::of(st), st.item_val.sv_staff_detect_invis)
+        && !borg_equips_staff_fail(&Means::of(st), st.item_val.sv_staff_detect_evil)
+        && !borg_spell_okay_fail(&Means::of(st), SENSE_INVISIBLE, fail_allowed)
+        && !borg_spell_okay_fail(&Means::of(st), DETECTION, fail_allowed)
+        && !borg_spell_okay_fail(&Means::of(st), REVEAL_MONSTERS, fail_allowed)
+        && !borg_equips_item(&Means::of(st), st.act.detect_invis, true)
+        && !borg_equips_item(&Means::of(st), st.act.tmd_sinvis, true)
+        && !borg_equips_item(&Means::of(st), st.act.tmd_esp, true)
+        && !borg_equips_item(&Means::of(st), st.act.detect_evil, true)
     {
         return None;
     }
@@ -384,7 +386,7 @@ pub(super) fn borg_defend_aux_lbeam_score(st: &BorgState, p1: i32) -> Option<(i3
         return None;
     }
 
-    let floor = |dy: i32, dx: i32| borg_cave_floor_bold(&st.cave, &st.game, y + dy, x + dx);
+    let floor = |dy: i32, dx: i32| borg_cave_floor_bold(&st.cave, &st.game, loc { y: y + dy, x: x + dx });
 
     /* Check to see if I am in a hallway */
     /* Case 1a: north-south corridor */
@@ -548,13 +550,13 @@ pub(super) fn borg_defend_panel_shift(st: &mut BorgState) -> bool {
     let (cy, cx) = (st.borg.c.y, st.borg.c.x);
 
     /* shift up? only if a north corridor */
-    if (dir == Dir(8) && borg_projectable_pure(&st.cave, cy, cx, cy - 2, cx) && last_y != cy - 1)
+    if (dir == Dir(8) && borg_projectable_pure(&st.cave, loc { y: cy, x: cx }, loc { y: cy - 2, x: cx }) && last_y != cy - 1)
         /* shift down? only if a south corridor */
-        || (dir == Dir(2) && borg_projectable_pure(&st.cave, cy, cx, cy + 2, cx) && last_y != cy + 1)
+        || (dir == Dir(2) && borg_projectable_pure(&st.cave, loc { y: cy, x: cx }, loc { y: cy + 2, x: cx }) && last_y != cy + 1)
         /* shift Left? only if a west corridor */
-        || (dir == Dir(4) && borg_projectable_pure(&st.cave, cy, cx, cy, cx - 2) && last_x != cx - 1)
+        || (dir == Dir(4) && borg_projectable_pure(&st.cave, loc { y: cy, x: cx }, loc { y: cy, x: cx - 2 }) && last_x != cx - 1)
         /* shift Right? only if a east corridor */
-        || (dir == Dir(6) && borg_projectable_pure(&st.cave, cy, cx, cy, cx + 2) && last_x != cx + 1)
+        || (dir == Dir(6) && borg_projectable_pure(&st.cave, loc { y: cy, x: cx }, loc { y: cy, x: cx + 2 }) && last_x != cx + 1)
     {
         /* (the four copied blocks of C) */
         shift_as_precaution(st, dir);
@@ -611,7 +613,7 @@ pub(super) fn borg_defend_aux_rest_score(st: &BorgState, notes: &mut Notes) -> O
     }
 
     /* Not if I can not teleport others away */
-    if borg_spell_okay_fail(st, TELEPORT_OTHER, 30) {
+    if borg_spell_okay_fail(&Means::of(st), TELEPORT_OTHER, 30) {
         return None;
     }
 
@@ -624,7 +626,7 @@ pub(super) fn borg_defend_aux_rest_score(st: &BorgState, notes: &mut Notes) -> O
         let y9 = kill.pos.y;
 
         /* Skip dead monsters */
-        if kill.r_idx == 0 {
+        if kill.r_idx == crate::borg_types::RaceIdx(0) {
             continue;
         }
 
@@ -641,8 +643,8 @@ pub(super) fn borg_defend_aux_rest_score(st: &BorgState, notes: &mut Notes) -> O
         }
 
         /* If I can see Morgoth or a guy with Ranged Attacks, don't rest. */
-        if borg_los(&st.cave, &st.game, st.borg.c.y, st.borg.c.x, kill.pos.y, kill.pos.x)
-            && (u32::from(kill.r_idx) == st.borg.id.morgoth || kill.ranged_attack != 0)
+        if borg_los(&st.cave, &st.game, st.borg.c, kill.pos)
+            && (u32::from(kill.r_idx.0) == st.borg.id.morgoth || kill.ranged_attack != 0)
             && avoid(&st.borg) <= tr(&st.borg, BI_CURHP)
         {
             notes.note("# Not resting. I can see Morgoth or a shooter.");

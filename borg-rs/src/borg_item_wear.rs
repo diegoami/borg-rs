@@ -22,6 +22,8 @@
 //! pack hole holding the old equipment reads the candidate's `desc` while
 //! the candidate is worn (review of 4c06cec08, finding 1).
 
+use crate::headers::z_type_h::loc;
+use crate::borg_danger::Means;
 use crate::borg_types::Slot;
 use crate::borg_danger::Me;
 use crate::borg_trait::Kit;
@@ -108,7 +110,7 @@ fn danger_here(st: &BorgState) -> i32 {
 /// `danger_here` with the Borg's records from `me`.
 fn danger_here_as(st: &BorgState, me: &Me) -> i32 {
     let (y, x) = (st.borg.c.y, st.borg.c.x);
-    crate::borg_danger::borg_danger_as(st, me, y, x, 1, true, false)
+    crate::borg_danger::borg_danger_as(st, me, loc { y: y, x: x }, 1, true, false)
 }
 
 /// `borg.antibounce_count++` (an `int16_t`).
@@ -134,12 +136,12 @@ pub fn borg_test_stuff(st: &mut BorgState) -> bool {
     let mut b_i: i32 = -1;
     let mut b_v: i32 = -1;
     let mut inv_item_needs_id = false;
-    let free_id = borg_spell_legal(st, IDENTIFY_RUNE);
+    let free_id = borg_spell_legal(&Means::of(st), IDENTIFY_RUNE);
 
     /* don't ID stuff when you can't recover spent spell point immediately */
-    if st.borg.tr(BI_CURSP) < 50 && borg_spell_legal(st, IDENTIFY_RUNE) && {
+    if st.borg.tr(BI_CURSP) < 50 && borg_spell_legal(&Means::of(st), IDENTIFY_RUNE) && {
         let (y, x) = (st.borg.c.y, st.borg.c.x);
-        !borg_flow_misc::borg_check_rest(st, y, x)
+        !borg_flow_misc::borg_check_rest(st, loc { y: y, x: x })
     } {
         return false;
     }
@@ -291,19 +293,19 @@ pub fn borg_test_stuff(st: &mut BorgState) -> bool {
 /// candidate in the live inventory and restored the items but not the
 /// traits; the candidate loadout goes to `last`, which stands for what the
 /// donor's live records held until its restoring notice.
-fn wear_trial(st: &mut BorgState, last: &mut Option<Kit>, hole: i32, slot: i32, i: i32) -> (i32, i32) {
+fn wear_trial(st: &mut BorgState, last: &mut Option<Kit>, hole: i32, slot: crate::borg_types::Slot, i: i32) -> (i32, i32) {
 
     let mut kit = Kit::effective(st, last.as_ref());
     let safe = &st.items.safe_items;
 
     /* Take off old item */
-    kit.items[hole as usize] = safe[slot as usize];
+    kit.items[hole as usize] = safe[slot.ix()];
 
     /* Wear new item */
-    kit.items[slot as usize] = safe[i as usize];
+    kit.items[slot.ix()] = safe[i as usize];
 
     /* Only a single item */
-    kit.items[slot as usize].iqty = 1;
+    kit.items[slot.ix()].iqty = 1;
 
     /* Reduce the inventory quantity by one */
     let q = &mut kit.items[i as usize].iqty;
@@ -317,12 +319,6 @@ fn wear_trial(st: &mut BorgState, last: &mut Option<Kit>, hole: i32, slot: i32, 
 
     /* Evaluate local danger */
     let d = danger_here_as(st, &kit.me());
-
-    /* The donor's restore: the old item, the new item, the hole */
-    let moved = st.items.safe_items[slot as usize];
-    crate::borg_trait::restore_from_safe(&mut st.items, slot);
-    crate::borg_trait::restore_from_safe(&mut st.items, i);
-    crate::borg_trait::leave_in_hole(&mut st.items, hole, moved);
 
     *last = Some(kit);
     (p, d)
@@ -355,7 +351,7 @@ pub fn borg_wear_stuff(st: &mut BorgState, rng: &mut dyn crate::rng::Draw) -> bo
     }
 
     /* We need an empty slot to simulate pushing equipment */
-    let hole = borg_first_empty_inventory_slot(st);
+    let hole = borg_first_empty_inventory_slot(&Means::of(st));
     if hole == -1 {
         return false;
     }
@@ -419,12 +415,10 @@ pub fn borg_wear_stuff(st: &mut BorgState, rng: &mut dyn crate::rng::Draw) -> bo
         }
 
         /* Where does it go */
-        let slot = borg_wield_slot(item);
-
         /* Cannot wear this item */
-        if slot < 0 {
+        let Some(crate::borg_types::Slot(slot)) = borg_wield_slot(item) else {
             continue;
-        }
+        };
 
         /* Do not wear certain items if I am over weight limit.  It induces
          * loops */
@@ -452,7 +446,7 @@ pub fn borg_wear_stuff(st: &mut BorgState, rng: &mut dyn crate::rng::Draw) -> bo
         {
             /* Fix later */
             fix = true;
-            let (mut p, d) = wear_trial(st, &mut last, hole, slot, i);
+            let (mut p, d) = wear_trial(st, &mut last, hole, crate::borg_types::Slot(slot), i);
 
             /* Need to be careful not to put the One Ring onto
              * the Left Hand
@@ -487,7 +481,7 @@ pub fn borg_wear_stuff(st: &mut BorgState, rng: &mut dyn crate::rng::Draw) -> bo
                 for ii in right..=left {
                     /* Does One Ring need to be handled here? */
                     fix = true;
-                    let (mut p, d) = wear_trial(st, &mut last, hole, ii, i);
+                    let (mut p, d) = wear_trial(st, &mut last, hole, crate::borg_types::Slot(ii), i);
 
                     /* Need to be careful not to put the One Ring onto
                      * the Left Hand
@@ -578,8 +572,6 @@ struct BestTrial {
     /// The loadout of the last evaluation (what the donor's live records
     /// held)
     last: Option<Kit>,
-    /// The slots the donor restored from the safety inventory
-    restored: Vec<i32>,
 }
 
 /// Scan the item list and recharge items before leaving the level
@@ -587,11 +579,11 @@ struct BestTrial {
 /// of recall.
 pub fn borg_wear_recharge(st: &mut BorgState) -> bool {
     let mut b_i: i32 = -1;
-    let mut b_slot: i32 = -1;
+    let mut b_slot: Option<crate::borg_types::Slot> = None;
 
     /* No resting in danger */
     let (y, x) = (st.borg.c.y, st.borg.c.x);
-    if !borg_flow_misc::borg_check_rest(st, y, x) {
+    if !borg_flow_misc::borg_check_rest(st, loc { y: y, x: x }) {
         return false;
     }
 
@@ -662,7 +654,7 @@ pub fn borg_wear_recharge(st: &mut BorgState) -> bool {
     }
     /* Item must be worn to be recharged
      */
-    if b_slot >= inven_wield() {
+    if b_slot.is_some_and(|s| s.0 >= inven_wield()) {
         /* wear the item */
         borg_note(&st.log, "# Swapping Item for Recharge.");
         borg_execute(&st.cmds, Command::Escape);

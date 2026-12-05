@@ -597,7 +597,7 @@ pub(super) fn dungeon_wait_for_recall(st: &BorgState) -> bool {
 
     /* Wait for recall, unless in danger */
     if st.borg.goal.recalling != 0
-        && borg_danger(st, st.borg.c.y, st.borg.c.x, 1, true, false) <= 0
+        && borg_danger(st, st.borg.c, 1, true, false) <= 0
     {
         /* Take note */
         borg_note(&st.log, "# Waiting for Recall...");

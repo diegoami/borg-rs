@@ -63,7 +63,7 @@ pub struct KitItem {
     pub joins_pack: bool,
     pub place: Place,
     /// The slot in the pack, or in the Home's stock.
-    pub slot: u8,
+    pub slot: crate::borg_types::StockSlot,
     pub kind: u32,
     pub qty: i32,
     /// The weight of one copy.
@@ -274,12 +274,12 @@ mod tests {
         st
     }
 
-    fn item(place: Place, slot: u8, need: i8, qty: i32) -> KitItem {
+    fn item(place: Place, slot: crate::borg_types::StockSlot, need: i8, qty: i32) -> KitItem {
         KitItem {
             joins_pack: false,
             place,
             slot,
-            kind: u32::from(slot) + 100,
+            kind: u32::from(slot.0) + 100,
             qty,
             weight: 10,
             need,
@@ -306,10 +306,10 @@ mod tests {
     fn useful_is_kept_useless_is_sold_or_dropped() {
         let mut st = state();
         st.borg.trait_[BI_FOOD as usize] = 3; // 3 of 10 rations carried
-        let mut junk = item(Place::Pack, 1, -1, 1);
-        let mut unsellable = item(Place::Pack, 2, -1, 1);
+        let mut junk = item(Place::Pack, crate::borg_types::StockSlot(1), -1, 1);
+        let mut unsellable = item(Place::Pack, crate::borg_types::StockSlot(2), -1, 1);
         unsellable.sell_shop = -1;
-        let kit = [item(Place::Pack, 0, 1, 3), junk, unsellable];
+        let kit = [item(Place::Pack, crate::borg_types::StockSlot(0), 1, 3), junk, unsellable];
         let (d, f) = run(&kit, &st, 5, 5, 1000);
         assert_eq!(d, [Disposition::Keep, Disposition::Sell, Disposition::Drop]);
         assert_eq!(f, Freed { pack_slots: 2, home_slots: 0, weight: 20, gold: 5 });
@@ -324,12 +324,12 @@ mod tests {
     #[test]
     fn unknowns_and_just_bought() {
         let st = state();
-        let mut unknown = item(Place::Pack, 0, -1, 1);
+        let mut unknown = item(Place::Pack, crate::borg_types::StockSlot(0), -1, 1);
         unknown.unknown = true;
-        let mut flavour = item(Place::Pack, 1, -1, 1);
+        let mut flavour = item(Place::Pack, crate::borg_types::StockSlot(1), -1, 1);
         flavour.unknown_flavour = true;
         flavour.power = 10_000; // valued, but unknown: sold to learn it
-        let mut bought = item(Place::Pack, 2, -1, 1);
+        let mut bought = item(Place::Pack, crate::borg_types::StockSlot(2), -1, 1);
         bought.just_bought = true;
         let (d, _) = run(&[unknown, flavour, bought], &st, 5, 5, 1000);
         assert_eq!(d, [Disposition::Keep, Disposition::Sell, Disposition::Keep]);
@@ -340,7 +340,7 @@ mod tests {
     #[test]
     fn healing_potions_are_a_stock_and_the_only_cure_is_kept_while_cut() {
         let mut st = state();
-        let cure = item(Place::Pack, 0, 2, 1);
+        let cure = item(Place::Pack, crate::borg_types::StockSlot(0), 2, 1);
         st.borg.trait_[BI_ACLW as usize] = 1; // the carried one counts itself
         let (d, _) = run(&[cure], &st, 5, 5, 1000);
         assert_eq!(d, [Disposition::Keep], "below the stock: kept");
@@ -368,14 +368,14 @@ mod tests {
     #[test]
     fn a_home_stack_is_sold_only_for_gold_or_room() {
         let st = state();
-        let mut junk = item(Place::Home, 0, -1, 1);
+        let mut junk = item(Place::Home, crate::borg_types::StockSlot(0), -1, 1);
         junk.proceeds = 0;
         let (d, _) = run(&[junk], &st, 5, 0, 1000);
         assert_eq!(d, [Disposition::Keep], "no gold, no room wanted: stays");
         // the pack is overweight with a low-value kept stack, the Home full
         let mut st = state();
         st.borg.trait_[BI_FOOD as usize] = 1; // the carried ration itself
-        let mut heavy = item(Place::Pack, 1, 1, 1);
+        let mut heavy = item(Place::Pack, crate::borg_types::StockSlot(1), 1, 1);
         heavy.weight = 2000;
         let (d, f) = run(&[junk, heavy], &st, 5, 0, -1900);
         assert_eq!(d, [Disposition::Sell, Disposition::Store], "{f:?}");
@@ -388,11 +388,11 @@ mod tests {
         let mut st = state();
         let trip_need = Need::ALL.iter().position(|&n| n == Need::Trip).unwrap() as i8;
         st.borg.trait_[BI_RECALL as usize] = 1;
-        let carried = item(Place::Pack, 0, trip_need, 1);
+        let carried = item(Place::Pack, crate::borg_types::StockSlot(0), trip_need, 1);
         let (d, _) = run(&[carried], &st, 5, 5, 1000);
         assert_eq!(d, [Disposition::Keep]);
         st.borg.trait_[BI_RECALL as usize] = 0;
-        let spare = item(Place::Home, 1, trip_need, 1);
+        let spare = item(Place::Home, crate::borg_types::StockSlot(1), trip_need, 1);
         let (d, _) = run(&[spare], &st, 5, 5, 1000);
         assert_eq!(d, [Disposition::Take]);
     }
@@ -402,13 +402,13 @@ mod tests {
     #[test]
     fn overweight_stores_the_least_value_per_weight() {
         let st = state();
-        let mut a = item(Place::Pack, 0, -1, 1);
+        let mut a = item(Place::Pack, crate::borg_types::StockSlot(0), -1, 1);
         a.power = 200_000; // worth 50
         a.weight = 100;
-        let mut b = item(Place::Pack, 1, -1, 1);
+        let mut b = item(Place::Pack, crate::borg_types::StockSlot(1), -1, 1);
         b.power = 40_000; // worth 10
         b.weight = 100;
-        let mut c = item(Place::Pack, 2, -1, 1);
+        let mut c = item(Place::Pack, crate::borg_types::StockSlot(2), -1, 1);
         c.power = 40_000; // worth 10, light
         c.weight = 10;
         let (d, f) = run(&[a, b, c], &st, 0, 5, -50);
@@ -425,10 +425,10 @@ mod tests {
     fn the_home_gives_back_what_is_wanted() {
         let mut st = state();
         st.borg.trait_[BI_FOOD as usize] = 0;
-        let rations = item(Place::Home, 0, 1, 5); // food: wanted
-        let mut armour = item(Place::Home, 1, -1, 1);
+        let rations = item(Place::Home, crate::borg_types::StockSlot(0), 1, 5); // food: wanted
+        let mut armour = item(Place::Home, crate::borg_types::StockSlot(1), -1, 1);
         armour.power = 400_000; // worth 50
-        let junk = item(Place::Home, 2, -1, 1);
+        let junk = item(Place::Home, crate::borg_types::StockSlot(2), -1, 1);
         let (d, f) = run(&[rations, armour, junk], &st, 1, 0, 1000);
         // one pack slot: the rations (5 of a 10-ration gap, worth 50) and
         // the armour (a trip's preparation, worth 50) tie; the earlier

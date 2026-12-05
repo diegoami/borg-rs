@@ -54,14 +54,15 @@ pub struct GlyphState {
 
 /// The 24 grids around (x, y) in `borg_ddx_ddd`/`borg_ddy_ddd` order, as
 /// `(feat, glyph)`.
-fn ring(cave: &crate::borg_cave::CaveState, x: i32, y: i32) -> [(u8, bool); 24] {
+fn ring(cave: &crate::borg_cave::CaveState, at: loc) -> [(u8, bool); 24] {
+    let (x, y) = (at.x, at.y);
     let mut out = [(0, false); 24];
     for (i, o) in out.iter_mut().enumerate() {
         /* Extract the location */
         let (dx, dy) = borg_flow::borg_ddxy_ddd(i);
 
         /* Get the grid contents */
-        let g = cave.grid(x + dx, y + dy);
+        let g = cave.grid(loc { x: x + dx, y: y + dy });
         *o = (g.feat, g.glyph);
     }
     out
@@ -165,7 +166,7 @@ pub fn borg_flow_glyph(st: &mut BorgState, rng: &mut dyn crate::rng::Draw) -> bo
     // Reverse flow, not optimized: it starts at the borg's own grid (cost 0)
     // and an optimized spread stops before reaching any other grid
     // (better-borg-c milestone7 patch 0065, formerly local correction #345).
-    let map = borg_flow_misc::borg_flow_reverse(st, 250, false, false, false, -1, false);
+    let map = borg_flow_misc::borg_flow_reverse(st, 250, false, false, false, None, false);
 
     let needs_new_sea = st.glyph.needs_new_sea;
     let cx = i32::from(st.glyph.center_x);
@@ -175,7 +176,7 @@ pub fn borg_flow_glyph(st: &mut BorgState, rng: &mut dyn crate::rng::Draw) -> bo
     for y in 15..AUTO_MAX_Y - 15 {
         for x in 50..AUTO_MAX_X - 50 {
             /* Acquire the grid */
-            let here = *st.cave.grid(x, y);
+            let here = *st.cave.grid(loc { x: x, y: y });
 
             /* Skip every non floor/glyph (C bug 29: only glyphed non-floors) */
             if here.feat != FEAT_FLOOR as u8 && here.glyph {
@@ -183,7 +184,7 @@ pub fn borg_flow_glyph(st: &mut BorgState, rng: &mut dyn crate::rng::Draw) -> bo
             }
 
             /* Acquire the cost */
-            let cost = i32::from(map.cost_at(y, x));
+            let cost = i32::from(map.cost_at(loc { y: y, x: x }));
 
             /* Skip grids that are really far away.  He probably
              * won't be able to safely get there
@@ -193,7 +194,7 @@ pub fn borg_flow_glyph(st: &mut BorgState, rng: &mut dyn crate::rng::Draw) -> bo
             }
 
             /* Extract adjacent locations to each considered grid */
-            let around = ring(&st.cave, x, y);
+            let around = ring(&st.cave, loc { x: x, y: y });
 
             /* Center Grid */
             if needs_new_sea {
@@ -296,7 +297,7 @@ pub fn borg_flow_glyph(st: &mut BorgState, rng: &mut dyn crate::rng::Draw) -> bo
             let (dx, dy) = borg_flow::borg_ddxy_ddd(i);
 
             /* Count the glyphs */
-            if st.cave.grid(cx + dx, cy + dy).glyph {
+            if st.cave.grid(loc { x: cx + dx, y: cy + dy }).glyph {
                 glyph += 1;
             }
 
@@ -322,10 +323,10 @@ pub fn borg_flow_glyph(st: &mut BorgState, rng: &mut dyn crate::rng::Draw) -> bo
     st.glyph.glyph_y = b_y as u8;
 
     /* Enqueue the grid */
-    borg_flow::borg_flow_enqueue_grid(st, &mut map, b_y, b_x);
+    borg_flow::borg_flow_enqueue_grid(st, &mut map, loc { y: b_y, x: b_x });
 
     /* Spread the flow */
-    borg_flow::borg_flow_spread(st, &mut map, 250, true, false, false, -1, false);
+    borg_flow::borg_flow_spread(st, &mut map, 250, true, false, false, None, false);
 
     /* Attempt to Commit the flow */
     if !borg_flow::borg_flow_commit(st, &map, c"Glyph", GOAL_MISC) {

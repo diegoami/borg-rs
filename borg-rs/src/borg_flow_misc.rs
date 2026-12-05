@@ -150,7 +150,7 @@ fn enqueue_temp(st: &mut BorgState, map: &mut crate::borg_flow::FlowMap) {
     while i < i32::from(st.flow.temp_n) {
         /* Enqueue the grid */
         let (y, x) = st.flow.temp_at(i as usize);
-        borg_flow_enqueue_grid(st, map, y, x);
+        borg_flow_enqueue_grid(st, map, loc { y: y, x: x });
         i += 1;
     }
 }
@@ -162,14 +162,14 @@ pub fn borg_flow_reverse(
     optimize: bool,
     avoid: bool,
     tunneling: bool,
-    stair_idx: i32,
+    stair_idx: Option<crate::borg_types::StairIdx>,
     sneak: bool,
 ) -> crate::borg_flow::FlowMap {
     /* Clear the flow codes */
     let mut map = borg_flow_clear(st);
 
     /* Enqueue the player's grid */
-    borg_flow_enqueue_grid(st, &mut map, st.borg.c.y, st.borg.c.x);
+    borg_flow_enqueue_grid(st, &mut map, st.borg.c);
 
     /* Spread, but do NOT optimize */
     borg_flow_spread(st, &mut map, depth, optimize, avoid, tunneling, stair_idx, sneak);
@@ -213,13 +213,14 @@ pub fn borg_get_leash(borg: &crate::borg::Borg, pick_up: bool) -> i32 {
 /// allowing you to retreat from a single normal monster forever.
 /// Stepped on grids are good because they likely stem from an area
 /// which has been cleared of monsters.
-pub fn borg_happy_grid_bold(st: &BorgState, y: i32, x: i32) -> bool {
+pub fn borg_happy_grid_bold(st: &BorgState, at: loc) -> bool {
+    let (y, x) = (at.y, at.x);
     /* Bounds Check */
     if y >= AUTO_MAX_Y - 2 || y <= 2 || x >= AUTO_MAX_X - 2 || x <= 2 {
         return false;
     }
 
-    let ag = st.cave.grid(x, y);
+    let ag = st.cave.grid(loc { x: x, y: y });
     let feat = u32::from(ag.feat);
 
     /* Accept stairs */
@@ -246,7 +247,7 @@ pub fn borg_happy_grid_bold(st: &BorgState, y: i32, x: i32) -> bool {
         return false;
     }
 
-    let fl = |dy: i32, dx: i32| borg_cave_floor_bold(&st.cave, &st.game, y + dy, x + dx);
+    let fl = |dy: i32, dx: i32| borg_cave_floor_bold(&st.cave, &st.game, loc { y: y + dy, x: x + dx });
 
     /* Case 1a: north-south corridor */
     if fl(-1, 0)
@@ -374,14 +375,14 @@ pub fn borg_twitchy(st: &mut BorgState, rng: &mut dyn crate::rng::Draw) -> bool 
         count -= 1;
 
         /* Set goal */
-        st.borg.goal.aim_x(st.borg.c.x + i32::from(crate::knowledge::ddx(dir as usize)));
-        st.borg.goal.aim_y(st.borg.c.y + i32::from(crate::knowledge::ddy(dir as usize)));
+        st.borg.goal.aim_x(st.borg.c.x + Dir(dir).dx());
+        st.borg.goal.aim_y(st.borg.c.y + Dir(dir).dy());
 
-        if !st.game.in_bounds_fully(st.borg.goal.g.x, st.borg.goal.g.y) {
+        if !st.game.in_bounds_fully(st.borg.goal.g) {
             continue;
         }
 
-        let grid = *st.cave.grid(st.borg.goal.g.x, st.borg.goal.g.y);
+        let grid = *st.cave.grid(st.borg.goal.g);
 
         /* don't twitch into walls */
         if is_wall(&grid) {
@@ -408,15 +409,15 @@ pub fn borg_twitchy(st: &mut BorgState, rng: &mut dyn crate::rng::Draw) -> bool 
             }
 
             /* get the location of position + direction */
-            let lx = st.borg.c.x + i32::from(crate::knowledge::ddx(dir as usize));
-            let ly = st.borg.c.y + i32::from(crate::knowledge::ddy(dir as usize));
+            let lx = st.borg.c.x + Dir(dir).dx();
+            let ly = st.borg.c.y + Dir(dir).dy();
 
-            if !st.game.in_bounds_fully(lx, ly) {
+            if !st.game.in_bounds_fully(loc { x: lx, y: ly }) {
                 dir += 1;
                 continue;
             }
 
-            let grid = *st.cave.grid(lx, ly);
+            let grid = *st.cave.grid(loc { x: lx, y: ly });
 
             /* don't twitch into walls */
             /* unless afraid (and even then, not perm walls) */
@@ -462,34 +463,36 @@ pub fn borg_twitchy(st: &mut BorgState, rng: &mut dyn crate::rng::Draw) -> bool 
 /// Note that we use "diagonal" motion whenever possible.
 ///
 /// We return "5" if no motion is needed.
-pub fn borg_extract_dir(y1: i32, x1: i32, y2: i32, x2: i32) -> i32 {
+pub fn borg_extract_dir(at1: loc, at2: loc) -> Dir {
+    let (y1, x1) = (at1.y, at1.x);
+    let (y2, x2) = (at2.y, at2.x);
     /* No movement required */
     if y1 == y2 && x1 == x2 {
-        return 5;
+        return Dir(5);
     }
 
     /* South or North */
     if x1 == x2 {
-        return if y1 < y2 { 2 } else { 8 };
+        return Dir(if y1 < y2 { 2 } else { 8 });
     }
 
     /* East or West */
     if y1 == y2 {
-        return if x1 < x2 { 6 } else { 4 };
+        return Dir(if x1 < x2 { 6 } else { 4 });
     }
 
     /* South-east or South-west */
     if y1 < y2 {
-        return if x1 < x2 { 3 } else { 1 };
+        return Dir(if x1 < x2 { 3 } else { 1 });
     }
 
     /* North-east or North-west */
     if y1 > y2 {
-        return if x1 < x2 { 9 } else { 7 };
+        return Dir(if x1 < x2 { 9 } else { 7 });
     }
 
     /* Paranoia */
-    5
+    Dir(5)
 }
 
 /// Given a "source" and "target" locations, travel in a "direction",
@@ -501,103 +504,100 @@ pub fn borg_extract_dir(y1: i32, x1: i32, y2: i32, x2: i32) -> i32 {
 /// If no "obvious" path is available, we use "borg_extract_dir()".
 ///
 /// We return "5" if no motion is needed.
-pub fn borg_goto_dir(cave: &crate::borg_cave::CaveState, game: &crate::game_view::LiveGame, y1: i32, x1: i32, y2: i32, x2: i32) -> Dir {
+pub fn borg_goto_dir(cave: &crate::borg_cave::CaveState, game: &crate::game_view::LiveGame, at1: loc, at2: loc) -> Dir {
+    let (y1, x1) = (at1.y, at1.x);
+    let (y2, x2) = (at2.y, at2.x);
     let ay = if y2 > y1 { y2 - y1 } else { y1 - y2 };
     let ax = if x2 > x1 { x2 - x1 } else { x1 - x2 };
 
     /* Is the grid one step in direction d a floor? */
-    let open = |d: i32| {
-        borg_cave_floor_bold(
-            &cave, &game,
-            y1 + i32::from(crate::knowledge::ddy(d as usize)),
-            x1 + i32::from(crate::knowledge::ddx(d as usize)),
-        )
-    };
+    let open = |d: Dir| borg_cave_floor_bold(&cave, &game, loc { y: y1 + d.dy(), x: x1 + d.dx() });
 
     /* Default direction */
-    let e = borg_extract_dir(y1, x1, y2, x2);
+    let e = borg_extract_dir(loc { y: y1, x: x1 }, loc { y: y2, x: x2 });
 
     /* Adjacent location, use default */
     if ax <= 1 && ay <= 1 {
-        return Dir(e);
+        return e;
     }
 
     /* Try south/north (primary) */
     if ay > ax {
-        let d = if y1 < y2 { 2 } else { 8 };
+        let d = Dir(if y1 < y2 { 2 } else { 8 });
         if open(d) {
-            return Dir(d);
+            return d;
         }
     }
 
     /* Try east/west (primary) */
     if ay < ax {
-        let d = if x1 < x2 { 6 } else { 4 };
+        let d = Dir(if x1 < x2 { 6 } else { 4 });
         if open(d) {
-            return Dir(d);
+            return d;
         }
     }
 
     /* Try diagonal */
-    let d = borg_extract_dir(y1, x1, y2, x2);
+    let d = borg_extract_dir(loc { y: y1, x: x1 }, loc { y: y2, x: x2 });
 
     /* Check for walls */
     if open(d) {
-        return Dir(d);
+        return d;
     }
 
     /* Try south/north (secondary) */
     if ay <= ax {
-        let d = if y1 < y2 { 2 } else { 8 };
+        let d = Dir(if y1 < y2 { 2 } else { 8 });
         if open(d) {
-            return Dir(d);
+            return d;
         }
     }
 
     /* Try east/west (secondary) */
     if ay >= ax {
-        let d = if x1 < x2 { 6 } else { 4 };
+        let d = Dir(if x1 < x2 { 6 } else { 4 });
         if open(d) {
-            return Dir(d);
+            return d;
         }
     }
 
     /* Circle obstacles */
     if ay == 0 {
         /* Circle to the south */
-        let d = if x1 < x2 { 3 } else { 1 };
+        let d = Dir(if x1 < x2 { 3 } else { 1 });
         if open(d) {
-            return Dir(d);
+            return d;
         }
 
         /* Circle to the north */
-        let d = if x1 < x2 { 9 } else { 7 };
+        let d = Dir(if x1 < x2 { 9 } else { 7 });
         if open(d) {
-            return Dir(d);
+            return d;
         }
     }
 
     /* Circle obstacles */
     if ax == 0 {
         /* Circle to the east */
-        let d = if y1 < y2 { 3 } else { 9 };
+        let d = Dir(if y1 < y2 { 3 } else { 9 });
         if open(d) {
-            return Dir(d);
+            return d;
         }
 
         /* Circle to the west */
-        let d = if y1 < y2 { 1 } else { 7 };
+        let d = Dir(if y1 < y2 { 1 } else { 7 });
         if open(d) {
-            return Dir(d);
+            return d;
         }
     }
 
     /* Oops */
-    Dir(e)
+    e
 }
 
 /// check to make sure there are no monsters around that should prevent resting
-pub fn borg_check_rest(st: &BorgState, y: i32, x: i32) -> bool {
+pub fn borg_check_rest(st: &BorgState, at: loc) -> bool {
+    let (y, x) = (at.y, at.x);
     let mut borg_in_vault = false;
 
     /* never rest to recover SP (if HP at max) if you only recover */
@@ -632,11 +632,11 @@ pub fn borg_check_rest(st: &BorgState, y: i32, x: i32) -> bool {
                 let (gx, gy) = (st.borg.c.x + ii, st.borg.c.y + i);
 
                 /* check bounds */
-                if !st.game.in_bounds_fully(gx, gy) {
+                if !st.game.in_bounds_fully(loc { x: gx, y: gy }) {
                     continue;
                 }
 
-                if u32::from(st.cave.grid(gx, gy).feat) == FEAT_PERM {
+                if u32::from(st.cave.grid(loc { x: gx, y: gy }).feat) == FEAT_PERM {
                     borg_in_vault = true;
                 }
             }
@@ -654,7 +654,7 @@ pub fn borg_check_rest(st: &BorgState, y: i32, x: i32) -> bool {
     }
 
     /* Don't rest on lava unless we are immune to fire */
-    if u32::from(st.cave.grid(x, y).feat) == FEAT_LAVA && b.tr(BI_IFIRE) == 0 {
+    if u32::from(st.cave.grid(loc { x: x, y: y }).feat) == FEAT_LAVA && b.tr(BI_IFIRE) == 0 {
         return false;
     }
 
@@ -675,7 +675,7 @@ pub fn borg_check_rest(st: &BorgState, y: i32, x: i32) -> bool {
         }
 
         /* Be concerned about the Monster Danger. */
-        if borg_danger(st, y, x, 1, true, false) > st.borg.tr(BI_CURHP) / 40 && st.borg.tr(BI_CDEPTH) >= 85 {
+        if borg_danger(st, loc { y: y, x: x }, 1, true, false) > st.borg.tr(BI_CURHP) / 40 && st.borg.tr(BI_CDEPTH) >= 85 {
             return false;
         }
 
@@ -692,13 +692,13 @@ pub fn borg_check_rest(st: &BorgState, y: i32, x: i32) -> bool {
     let mut i = 1;
     while i < i32::from(st.kills.nxt) {
         let kill = st.kills.kills[i as usize];
-        let r_idx = usize::from(kill.r_idx);
+        let r_idx = kill.r_idx;
 
         let x9 = kill.pos.x;
         let y9 = kill.pos.y;
 
         /* Skip dead monsters */
-        if kill.r_idx == 0 {
+        if kill.r_idx == crate::borg_types::RaceIdx(0) {
             i += 1;
             continue;
         }
@@ -738,7 +738,7 @@ pub fn borg_check_rest(st: &BorgState, y: i32, x: i32) -> bool {
         /* Rate the monster at its own grid, not at (y, x): this is the
          * danger it poses once it has closed in, so a melee monster a few
          * grids away still counts against resting here. (patch 0130) */
-        let p = borg_danger_one_kill(st, y9, x9, 1, i, true, true);
+        let p = borg_danger_one_kill(st, loc { y: y9, x: x9 }, 1, i, true, true);
 
         /* Ignore proximity checks while inside a vault */
         if !borg_in_vault {
@@ -752,7 +752,7 @@ pub fn borg_check_rest(st: &BorgState, y: i32, x: i32) -> bool {
         }
 
         /* should check LOS... monster to me concerned for Ranged Attacks */
-        if borg_los(&st.cave, &st.game, y9, x9, y, x) && kill.ranged_attack != 0 {
+        if borg_los(&st.cave, &st.game, loc { y: y9, x: x9 }, loc { y: y, x: x }) && kill.ranged_attack != 0 {
             return false;
         }
 
@@ -769,22 +769,23 @@ pub fn borg_check_rest(st: &BorgState, y: i32, x: i32) -> bool {
 }
 
 /// check if this spot is too far from the stairs
-pub fn borg_flow_far_from_stairs(st: &mut BorgState, x: i32, y: i32, b_stair: i32) -> bool {
+pub fn borg_flow_far_from_stairs(st: &mut BorgState, at: loc, b_stair: i32) -> bool {
+    let (x, y) = (at.x, at.y);
     let leash = borg_get_leash(&st.borg, false);
-    borg_flow_far_from_stairs_dist(st, x, y, b_stair, leash)
+    borg_flow_far_from_stairs_dist(st, loc { x: x, y: y }, b_stair, leash)
 }
 
 /// check if this spot is too far from the stairs
 pub fn borg_flow_far_from_stairs_dist(
     st: &mut BorgState,
-    x: i32,
-    y: i32,
+    at: loc,
     b_stair: i32,
     distance: i32,
 ) -> bool {
+    let (x, y) = (at.x, at.y);
     if st.borg.tr(BI_CDEPTH) >= st.borg.tr(BI_CLEVEL) - 5 && st.borg.tr(BI_CLEVEL) < 20 {
         /* obtain the number of steps from this take to the stairs */
-        let cost = borg_flow_cost_stair(st, y, x, b_stair);
+        let cost = borg_flow_cost_stair(st, loc { y: y, x: x }, b_stair);
 
         /* Check the distance to stair for this proposed grid */
         if cost > distance {
@@ -821,15 +822,15 @@ mod tests {
 
     #[test]
     fn extract_dir_matches_c() {
-        assert_eq!(borg_extract_dir(5, 5, 5, 5), 5);
-        assert_eq!(borg_extract_dir(5, 5, 9, 5), 2);
-        assert_eq!(borg_extract_dir(5, 5, 1, 5), 8);
-        assert_eq!(borg_extract_dir(5, 5, 5, 9), 6);
-        assert_eq!(borg_extract_dir(5, 5, 5, 1), 4);
-        assert_eq!(borg_extract_dir(5, 5, 9, 9), 3);
-        assert_eq!(borg_extract_dir(5, 5, 9, 1), 1);
-        assert_eq!(borg_extract_dir(5, 5, 1, 9), 9);
-        assert_eq!(borg_extract_dir(5, 5, 1, 1), 7);
+        assert_eq!(borg_extract_dir(loc { y: 5, x: 5 }, loc { y: 5, x: 5 }), Dir(5));
+        assert_eq!(borg_extract_dir(loc { y: 5, x: 5 }, loc { y: 9, x: 5 }), Dir(2));
+        assert_eq!(borg_extract_dir(loc { y: 5, x: 5 }, loc { y: 1, x: 5 }), Dir(8));
+        assert_eq!(borg_extract_dir(loc { y: 5, x: 5 }, loc { y: 5, x: 9 }), Dir(6));
+        assert_eq!(borg_extract_dir(loc { y: 5, x: 5 }, loc { y: 5, x: 1 }), Dir(4));
+        assert_eq!(borg_extract_dir(loc { y: 5, x: 5 }, loc { y: 9, x: 9 }), Dir(3));
+        assert_eq!(borg_extract_dir(loc { y: 5, x: 5 }, loc { y: 9, x: 1 }), Dir(1));
+        assert_eq!(borg_extract_dir(loc { y: 5, x: 5 }, loc { y: 1, x: 9 }), Dir(9));
+        assert_eq!(borg_extract_dir(loc { y: 5, x: 5 }, loc { y: 1, x: 1 }), Dir(7));
     }
 
     #[test]

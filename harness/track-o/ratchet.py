@@ -12,7 +12,8 @@ Exceptions are named in `baseline.json` under "exceptions": a list of
 {"file", "fn", "reason"} per measure. `fn` is the name of the enclosing
 function (the innermost `fn` item that contains the position), a shell
 pattern of such names (`dungeon_*`), or "*" for the whole file. Positions inside an exception do not count. Every exception has
-a reason, and the list is printed so that a reviewer sees it grow.
+a reason, and the list is printed so that a reviewer sees it grow; an exception
+that excepts nothing fails the check (#437).
 """
 import argparse
 from fnmatch import fnmatchcase
@@ -281,6 +282,30 @@ MUT_STATE = re.compile(r"&\s*(?:'\w+\s+)?mut\s+(?:[\w]+::)*BorgState\b")
 REF_STATE = re.compile(r"&\s*(?:'\w+\s+)?(?:[\w]+::)*BorgState\b")
 
 
+GRID_INT = r"(?:i8|i16|i32|i64|i128|isize|u8|u16|u32|u64|u128|usize)"
+# One pattern per order (`y, x` and `x, y`); a `mut` binding is still a
+# parameter (#466 review).
+GRID_PAIRS = [
+    re.compile(r"(?<![\w.])(?:mut\s+)?(\w*?)%s(\w*)\s*:\s*%s\s*,\s*(?:mut\s+)?(\w*?)%s(\w*)\s*:\s*%s\b"
+               % (a, GRID_INT, b, GRID_INT))
+    for a, b in (("y", "x"), ("x", "y"))
+]
+
+
+def grid_pairs(path, code):
+    """#433: a grid position passed as two integer parameters, `y: i32,
+    x: i32` or `x: i32, y: i32` (or `y1`/`x1`, `q_y`/`q_x`, ...: the same
+    name with `y` and `x`; either may be `mut`), one position per pair. An
+    offset (`dy`, `dx`) is not a position."""
+    for f in functions(code):
+        base = f.start - len(f.signature)
+        for pattern in GRID_PAIRS:
+            for m in pattern.finditer(f.signature):
+                if (m.group(1), m.group(2)) != (m.group(3), m.group(4)) or m.group(1).startswith("d"):
+                    continue
+                yield base + m.start()
+
+
 def fn_signatures(pattern, unless=None):
     def find(path, code):
         for f in functions(code):
@@ -337,6 +362,9 @@ MEASURES = {
     # 1,501st line). A long module is split into parts (`<stem>/<part>.rs`);
     # one that stays long is a named exception with its reason.
     "long_modules": (long_module, ()),
+    # #433: grid positions passed as `y: i32, x: i32` parameter pairs, which
+    # a `loc` would carry (engine.rs names the engine's own coordinates).
+    "grid_pairs": (grid_pairs, ("engine.rs",)),
 }
 INFORMATION = {
 }
@@ -403,7 +431,9 @@ def shown(path):
     return path.name if module_file(path) == path.name else f"{path.parent.name}/{path.name}"
 
 
-def measure(root, exceptions=None, names=None):
+def measure(root, exceptions=None, names=None, used=None):
+    """Count each measure under `root`. With `used`, a set, add to it each
+    exception rule (`(measure, file, fn)`) that excepts a position."""
     exceptions = exceptions or {}
     table = {**MEASURES, **INFORMATION}
     names = names or list(table)
@@ -431,6 +461,8 @@ def measure(root, exceptions=None, names=None):
                     fn = enclosing(funcs, pos)
                     matched = [rule for rule in rules if rule["file"] == rel and rule_matches(rule["fn"], fn)]
                     if matched:
+                        if used is not None:
+                            used.update((name, rule["file"], rule["fn"]) for rule in matched)
                         for rule in matched:
                             if not any(c in rule["fn"] for c in "*?[") and not rule["fn"].startswith("<"):
                                 seen.setdefault((name, rel, rule["fn"]), set()).add(fn.full)
@@ -447,6 +479,15 @@ def measure(root, exceptions=None, names=None):
             raise ValueError(f"exception {name}: {rel}::{fn} names {len(quals)} functions "
                              f"({', '.join(sorted(quals))}); qualify it with its impl type and trait")
     return counts, detail, excepted
+
+
+def unused_exceptions(exceptions, used):
+    """The exception rules that excepted nothing (#437): a dead rule is a
+    silent allowance, which a later change could fill without the count
+    rising."""
+    return [f"exception {name}: {rule['file']}::{rule['fn']} matches nothing; remove it"
+            for name, rules in sorted(exceptions.items())
+            for rule in rules if (name, rule["file"], rule["fn"]) not in used]
 
 
 def rule_matches(pattern, fn):
@@ -526,7 +567,8 @@ def main(argv=None):
     parser.add_argument("--json", action="store_true")
     args = parser.parse_args(argv)
     baseline = load_baseline(args.baseline)
-    counts, detail, excepted = measure(args.root, baseline.get("exceptions", {}))
+    used = set()
+    counts, detail, excepted = measure(args.root, baseline.get("exceptions", {}), used=used)
     if args.json:
         print(json.dumps({"counts": counts,
                           "files": {k: len(v) for k, v in detail.items()}}, indent=2, sort_keys=True))
@@ -542,6 +584,7 @@ def main(argv=None):
         for rule in rules:
             print(f"exception {name}: {rule['file']}::{rule['fn']} - {rule['reason']}")
     problems, lowered = compare(counts, baseline)
+    problems += unused_exceptions(baseline.get("exceptions", {}), used)
     if args.against:
         older = load_baseline(args.against, older=True)
         for name in MEASURES:

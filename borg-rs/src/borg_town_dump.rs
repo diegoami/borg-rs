@@ -288,8 +288,26 @@ fn desc_bytes(item: &borg_item) -> Vec<u8> {
         .collect()
 }
 
+/// Where a printed item row is: a slot of the Borg's item list (the pack
+/// and the equipment) or a ware of the Home's or a shop's stock. The row
+/// prints its index.
+#[derive(Clone, Copy)]
+enum Row {
+    Item(crate::borg_types::Slot),
+    Ware(crate::borg_types::StockSlot),
+}
+
+impl std::fmt::Display for Row {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Row::Item(s) => s.0.fmt(f),
+            Row::Ware(s) => s.fmt(f),
+        }
+    }
+}
+
 /// One item of the pack, the equipment, the home or a shop stock.
-fn push_item(out: &mut String, item: &borg_item, slot: usize, price: bool) {
+fn push_item(out: &mut String, item: &borg_item, slot: Row, price: bool) {
     out.push_str("{\"slot\":");
     push_num(out, slot);
     out.push_str(",\"desc\":");
@@ -321,7 +339,7 @@ fn push_item(out: &mut String, item: &borg_item, slot: usize, price: bool) {
 ///
 /// The awareness bits are what the knowledge need reads - whether the
 /// character knows what the item is - so they travel with the item.
-fn push_item_integers(out: &mut String, item: &borg_item, slot: usize, price: bool) {
+fn push_item_integers(out: &mut String, item: &borg_item, slot: Row, price: bool) {
     out.push('[');
     push_num(out, slot);
     out.push(',');
@@ -382,14 +400,14 @@ fn push_traits(out: &mut String, borg: &crate::borg::Borg) {
 }
 
 /// The decision's action: the integer code and the name.
-fn decision_action(shop: i16, ware: i16, item: i16) -> (i64, &'static str) {
+fn decision_action(shop: i16, ware: i16, item: crate::borg::GoalItem) -> (i64, &'static str) {
     if ware >= 0 {
         if shop == BORG_HOME as i16 {
             (action::TAKE_HOME, "take_home")
         } else {
             (action::BUY, "buy")
         }
-    } else if item >= 0 {
+    } else if item.raw() >= 0 {
         if shop == BORG_HOME as i16 {
             (action::SELL_HOME, "sell_home")
         } else {
@@ -467,7 +485,7 @@ pub(crate) fn push_integer_record_at(
     let notice = st.game.notice();
     let shop = st.borg.goal.shop;
     let ware = st.borg.goal.ware;
-    let item = st.borg.goal.item;
+    let item = st.borg.goal.item.raw();
 
     out.push_str("{\"v\":");
     push_num(out, version);
@@ -499,7 +517,7 @@ pub(crate) fn push_integer_record_at(
     push_traits(out, &st.borg);
     out.push_str(",\"action\":");
     if decision {
-        let (code, _) = decision_action(shop, ware, item);
+        let (code, _) = decision_action(shop, ware, st.borg.goal.item);
         push_num(out, code);
     } else {
         /* No decision in this record: the state on its own. */
@@ -548,7 +566,7 @@ pub(crate) fn push_integer_record_at(
             out.push(',');
         }
         first = false;
-        push_item_integers(out, item, slot, false);
+        push_item_integers(out, item, Row::Item(crate::borg_types::Slot(slot as i32)), false);
     }
     out.push_str("],\"equip\":[");
     first = true;
@@ -563,7 +581,7 @@ pub(crate) fn push_integer_record_at(
             out.push(',');
         }
         first = false;
-        push_item_integers(out, item, slot, false);
+        push_item_integers(out, item, Row::Item(crate::borg_types::Slot(slot as i32)), false);
     }
     out.push(']');
 
@@ -579,7 +597,7 @@ pub(crate) fn push_integer_record_at(
                 out.push(',');
             }
             first = false;
-            push_item_integers(out, item, slot, false);
+            push_item_integers(out, item, Row::Ware(crate::borg_types::StockSlot(slot as u8)), false);
         }
     }
     out.push(']');
@@ -604,7 +622,7 @@ pub(crate) fn push_integer_record_at(
                 out.push(',');
             }
             first_ware = false;
-            push_item_integers(out, item, slot, true);
+            push_item_integers(out, item, Row::Ware(crate::borg_types::StockSlot(slot as u8)), true);
         }
         out.push_str("]]");
     }
@@ -645,7 +663,7 @@ pub fn dump_town_visit(st: &BorgState) {
                 out.push(',');
             }
             first = false;
-            push_item(&mut out, item, slot, false);
+            push_item(&mut out, item, Row::Item(crate::borg_types::Slot(slot as i32)), false);
         }
         out.push_str("],\"equipment\":[");
         first = true;
@@ -660,7 +678,7 @@ pub fn dump_town_visit(st: &BorgState) {
                 out.push(',');
             }
             first = false;
-            push_item(&mut out, item, slot, false);
+            push_item(&mut out, item, Row::Item(crate::borg_types::Slot(slot as i32)), false);
         }
         out.push(']');
 
@@ -676,7 +694,7 @@ pub fn dump_town_visit(st: &BorgState) {
                     out.push(',');
                 }
                 first = false;
-                push_item(&mut out, item, slot, false);
+                push_item(&mut out, item, Row::Ware(crate::borg_types::StockSlot(slot as u8)), false);
             }
         }
         out.push(']');
@@ -705,7 +723,7 @@ pub fn dump_town_visit(st: &BorgState) {
                     out.push(',');
                 }
                 first_ware = false;
-                push_item(&mut out, item, slot, true);
+                push_item(&mut out, item, Row::Ware(crate::borg_types::StockSlot(slot as u8)), true);
             }
             out.push_str("]}");
         }
@@ -714,8 +732,8 @@ pub fn dump_town_visit(st: &BorgState) {
         // The decision.
         let shop = st.borg.goal.shop;
         let ware = st.borg.goal.ware;
-        let item = st.borg.goal.item;
-        let (_, action_name) = decision_action(shop, ware, item);
+        let item = st.borg.goal.item.raw();
+        let (_, action_name) = decision_action(shop, ware, st.borg.goal.item);
 
         out.push_str(",\"decision\":{\"action\":");
         push_str(&mut out, action_name.as_bytes());
@@ -795,7 +813,7 @@ pub fn dump_purchase(borg: &crate::borg::Borg, store: &crate::borg_store::StoreS
         out.push_str(",\"gold_before\":");
         push_num(&mut out, borg.tr(BI_GOLD));
         out.push_str(",\"ware\":");
-        push_item(&mut out, item, 0, true);
+        push_item(&mut out, item, Row::Ware(crate::borg_types::StockSlot(0)), true);
         out.push('}');
 
         write_record(descriptive, &out);
@@ -816,7 +834,7 @@ pub fn dump_purchase(borg: &crate::borg::Borg, store: &crate::borg_store::StoreS
         out.push_str(",\"gold_before\":");
         push_num(&mut out, borg.tr(BI_GOLD));
         out.push_str(",\"ware\":");
-        push_item_integers(&mut out, item, 0, true);
+        push_item_integers(&mut out, item, Row::Ware(crate::borg_types::StockSlot(0)), true);
         out.push('}');
 
         write_record(integers, &out);

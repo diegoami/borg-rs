@@ -176,6 +176,26 @@ class RatchetTests(unittest.TestCase):
         self.assertEqual(self.count(code, "fn_mut_state"), 1)
         self.assertEqual(self.count(code, "fn_ref_state"), 1)
 
+    def test_an_exception_that_matches_nothing_is_reported(self):
+        rules = {"fn_mut_state": [{"file": "borg_x.rs", "fn": "used", "reason": "r"},
+                                  {"file": "borg_x.rs", "fn": "gone", "reason": "r"},
+                                  {"file": "borg_y.rs", "fn": "*", "reason": "r"}]}
+        with TemporaryDirectory() as scratch:
+            root = Path(scratch)
+            (root / "borg_x.rs").write_text("fn used(st: &mut BorgState) {}\nfn other(st: &BorgState) {}\n")
+            used = set()
+            counts, _, _ = ratchet.measure(root, rules, ["fn_mut_state"], used=used)
+        self.assertEqual(counts["fn_mut_state"], 0)
+        self.assertEqual(ratchet.unused_exceptions(rules, used),
+                         ["exception fn_mut_state: borg_x.rs::gone matches nothing; remove it",
+                          "exception fn_mut_state: borg_y.rs::* matches nothing; remove it"])
+
+    def test_the_committed_exceptions_all_match(self):
+        baseline = ratchet.load_baseline(ratchet.BASELINE)
+        used = set()
+        ratchet.measure(ratchet.SOURCE, baseline.get("exceptions", {}), list(ratchet.MEASURES), used=used)
+        self.assertEqual(ratchet.unused_exceptions(baseline.get("exceptions", {}), used), [])
+
     def test_executor_file_is_exempt(self):
         self.assertEqual(self.count("fn g(st: &mut S) { borg_keypress(st, 1); }", "keypress",
                                     filename="borg_io.rs"), 0)
@@ -285,6 +305,23 @@ class RatchetTests(unittest.TestCase):
         self.assertEqual(self.count("x\n" * 1500, "long_modules"), 0)
         self.assertEqual(self.count("x\n" * 1500 + "\n\n", "long_modules"), 0)
         self.assertEqual(self.count("x\n" * 3000, "long_modules"), 1)
+
+    def test_grid_pairs(self):
+        # a `y`/`x` parameter pair of the same name, one position per pair;
+        # an offset (`dy`, `dx`), a mismatched pair or a `loc` is not counted
+        self.assertEqual(self.count("fn f(y: i32, x: i32) {}", "grid_pairs"), 1)
+        self.assertEqual(self.count("fn f(y1: i32, x1: i32, y2: i32, x2: i32) {}", "grid_pairs"), 2)
+        self.assertEqual(self.count("fn f(q_y: i16, q_x: i16) {}", "grid_pairs"), 1)
+        self.assertEqual(self.count("fn f(dy: i32, dx: i32) {}", "grid_pairs"), 0)
+        self.assertEqual(self.count("fn f(y1: i32, x2: i32) {}", "grid_pairs"), 0)
+        self.assertEqual(self.count("fn f(grid: loc) {}", "grid_pairs"), 0)
+        # either may be `mut`, and the `x, y` order counts too (#466 review)
+        self.assertEqual(self.count("fn f(mut y: i32, mut x: i32) {}", "grid_pairs"), 1)
+        self.assertEqual(self.count("fn f(y: i32, mut x: i32) {}", "grid_pairs"), 1)
+        self.assertEqual(self.count("fn f(x: i32, y: i32) {}", "grid_pairs"), 1)
+        self.assertEqual(self.count("fn f(mut x: i32, y: i32) {}", "grid_pairs"), 1)
+        self.assertEqual(self.count("fn f(dx: i32, dy: i32) {}", "grid_pairs"), 0)
+        self.assertEqual(self.count("fn f(y1: i32, x1: i32, y2: i32, x2: i32) {}", "grid_pairs"), 2)
 
     def test_an_older_baseline_may_lack_a_new_measure(self):
         with TemporaryDirectory() as tmp:

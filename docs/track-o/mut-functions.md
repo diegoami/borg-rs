@@ -85,7 +85,7 @@ signature does.
 | borg_fight_attack.rs | `FightScratch::end_scoring` | `st.borg.goal`, `st.fight_attack.successful_target`, `st.fight_attack.target_closest` |  | `set_temp_list` |
 | borg_fight_attack.rs | `attack_perform` |  |  | `FightScratch::end_scoring`, `borg_attack_aux_activation`, `borg_attack_aux_artifact_holcolleth`, `borg_attack_aux_bolt_unknown`, `borg_attack_aux_crush`, `borg_attack_aux_dragon`, `borg_attack_aux_launch`, `borg_attack_aux_leap_into_battle`, `borg_attack_aux_maim_foe`, `borg_attack_aux_object`, `borg_attack_aux_rest`, `borg_attack_aux_ring`, `borg_attack_aux_rod_bolt`, `borg_attack_aux_spell_bolt`, `borg_attack_aux_spell_bolt_reserve`, `borg_attack_aux_spell_dispel`, `borg_attack_aux_staff_dispel`, `borg_attack_aux_thrust`, `borg_attack_aux_trance`, `borg_attack_aux_vampire_strike`, `borg_attack_aux_wand_bolt`, `borg_attack_aux_whirlwind_attack` |
 | borg_fight_attack.rs | `attack_score_mut` |  |  | `borg_attack_aux_spell_bolt_reserve_score` |
-| borg_fight_attack.rs | `borg_attack` | `st.cave`, `st.flow`, `st.flow.temp_n`, `st.traits.attacking`, `st.traits.simulate` |  | `FightScratch::end_scoring`, `attack_perform`, `attack_score_mut` |
+| borg_fight_attack.rs | `borg_attack` | `st.cave`, `st.flow`, `st.flow.temp_n`, `st.traits.attacking` |  | `FightScratch::end_scoring`, `attack_perform`, `attack_score_mut` |
 | borg_fight_attack/borg_fight_attack_device.rs | `borg_attack_aux_activation` | `st.fight_attack.successful_target` |  | `FightScratch::end_performing` |
 | borg_fight_attack/borg_fight_attack_device.rs | `borg_attack_aux_artifact_holcolleth` |  |  | `FightScratch::end_performing` |
 | borg_fight_attack/borg_fight_attack_device.rs | `borg_attack_aux_bolt_unknown` | `st.borg.trying_unknown`, `st.fight_attack.successful_target` |  | `FightScratch::end_performing` |
@@ -110,7 +110,7 @@ signature does.
 | borg_fight_attack/borg_fight_attack_class.rs | `borg_attack_aux_whirlwind_attack` |  |  | `FightScratch::end_performing` |
 | borg_fight_attack.rs | `set_temp_list` | `st.flow`, `st.flow.temp_n` |  |  |
 | borg_fight_defend.rs | `borg_calculate_defense_effectiveness` |  |  | `borg_defend_aux_banishment`, `borg_defend_aux_banishment_morgoth`, `borg_defend_aux_berserk`, `borg_defend_aux_bless`, `borg_defend_aux_create_door`, `borg_defend_aux_destruction`, `borg_defend_aux_earthquake`, `borg_defend_aux_genocide`, `borg_defend_aux_genocide_nasties`, `borg_defend_aux_glyph`, `borg_defend_aux_hero`, `borg_defend_aux_inviso`, `borg_defend_aux_light_morgoth`, `borg_defend_aux_mass_genocide`, `borg_defend_aux_prot_evil`, `borg_defend_aux_resist_c`, `borg_defend_aux_resist_f`, `borg_defend_aux_resist_p`, `borg_defend_aux_shield`, `borg_defend_aux_speed`, `borg_defend_aux_tele_away`, `borg_defend_aux_tele_away_morgoth`, `borg_defend_aux_teleportlevel` |
-| borg_fight_defend.rs | `borg_defend` | `st.borg.resistance`, `st.fight_defend.attempting_refresh_resist`, `st.traits.attacking`, `st.traits.simulate` |  | `FightScratch::end_scoring`, `borg_calculate_defense_effectiveness`, `borg_defend_panel_shift` |
+| borg_fight_defend.rs | `borg_defend` | `st.borg.resistance`, `st.fight_defend.attempting_refresh_resist`, `st.traits.attacking` |  | `FightScratch::end_scoring`, `borg_calculate_defense_effectiveness`, `borg_defend_panel_shift` |
 | borg_fight_defend/borg_fight_defend_genocide.rs | `borg_defend_aux_banishment` |  |  | `borg_delete_kill` |
 | borg_fight_defend/borg_fight_defend_morgoth.rs | `borg_defend_aux_banishment_morgoth` |  |  | `borg_delete_kill` |
 | borg_fight_defend/borg_fight_defend_buffs.rs | `borg_defend_aux_berserk` |  |  | `borg_quaff_potion` |
@@ -138,7 +138,7 @@ signature does.
 | borg_fight_defend/borg_fight_defend_escape.rs | `shift_as_precaution` | `st.borg.when_shift_panel` |  |  |
 | borg_fight_perm.rs | `borg_perma_aux` |  |  | `borg_perma_aux_berserk_potion` |
 | borg_fight_perm.rs | `borg_perma_aux_berserk_potion` |  |  | `borg_quaff_potion` |
-| borg_fight_perm.rs | `borg_perma_spell` | `st.traits.simulate` |  | `borg_perma_aux` |
+| borg_fight_perm.rs | `borg_perma_spell` |  |  | `borg_perma_aux` |
 | borg_flow.rs | `borg_flow_clear` | `st.danger.wipe`, `st.flow` |  |  |
 | borg_flow.rs | `borg_flow_commit` |  |  | `flow_commit` |
 | borg_flow.rs | `borg_flow_enqueue_grid` | `st.flow.data_icky`, `st.flow.data_know`, `st.flow.queue_first` |  |  |
@@ -174,7 +174,7 @@ signature does.
 | borg_flow_kill/borg_flow_kill_flow.rs | `borg_flow_kill_corridor` | `st.borg.status` |  | `borg_flow_clear`, `borg_flow_commit`, `borg_flow_enqueue_grid`, `borg_flow_spread`, `dig_to` |
 | borg_flow_kill/borg_flow_kill_flow.rs | `borg_flow_kill_direct` |  |  | `dig_to_direct` |
 | borg_flow_kill/borg_flow_kill_records.rs | `borg_follow_kill` | `st.cave`, `st.danger.wipe`, `st.kills.kills` |  | `borg_delete_kill`, `clear_goal_after_move` |
-| borg_flow_kill/borg_flow_kill_flow.rs | `borg_has_distance_attack` |  |  | `FightScratch::end_scoring`, `borg_attack_aux_launch`, `borg_attack_aux_spell_bolt` |
+| borg_flow_kill/borg_flow_kill_flow.rs | `borg_has_distance_attack` |  |  | `FightScratch::end_scoring` |
 | borg_flow_kill/borg_flow_kill_locate.rs | `borg_locate_kill` | `st.borg.goal`, `st.borg.need_see_invis`, `st.borg.need_shift_panel`, `st.borg.time`, `st.danger.wipe`, `st.kills.kills`, `st.kills.race_count` |  | `borg_delete_take`, `borg_new_kill`, `borg_update_kill_new`, `borg_update_kill_old` |
 | borg_flow_kill/borg_flow_kill_near.rs | `borg_near_monster_type` | `st.borg.mon`, `st.borg.near` |  |  |
 | borg_flow_kill/borg_flow_kill_records.rs | `borg_new_kill` | `st.borg.goal`, `st.borg.time`, `st.cave`, `st.danger.fear_region`, `st.danger.wipe`, `st.kills.cnt`, `st.kills.kills`, `st.kills.nasties_count`, `st.kills.nxt` |  | `borg_delete_kill`, `borg_update_kill_new`, `borg_update_kill_old` |
@@ -248,24 +248,24 @@ signature does.
 | borg_item_val.rs | `borg_lookup_kind` |  | `msg` | `msg` |
 | borg_item_val.rs | `borg_lookup_sval_fail` | `st.init.init_failure` |  |  |
 | borg_item_wear.rs | `antibounce` | `st.borg.antibounce_count` |  |  |
-| borg_item_wear/borg_item_wear_backup.rs | `backup_try` | `st.items` |  | `Kit::notice`, `Trials::notice` |
+| borg_item_wear/borg_item_wear_backup.rs | `backup_try` |  |  | `Kit::notice`, `Trials::notice` |
 | borg_item_wear/borg_item_wear_backup.rs | `borg_backup_swap` |  |  | `backup_try`, `end_trials` |
-| borg_item_wear/borg_item_wear_best.rs | `borg_best_stuff` | `st.borg.goal`, `st.items` |  | `borg_best_stuff_aux`, `borg_one_step_wearing_best`, `end_trials` |
+| borg_item_wear/borg_item_wear_best.rs | `borg_best_stuff` | `st.borg.goal` |  | `borg_best_stuff_aux`, `borg_one_step_wearing_best`, `end_trials` |
 | borg_item_wear/borg_item_wear_best.rs | `borg_best_stuff_aux` |  |  | `Kit::notice`, `Kit::power`, `Trials::notice`, `Trials::power` |
 | borg_item_wear/borg_item_wear_best.rs | `borg_one_step_wearing_best` | `st.borg.goal` |  | `borg_oops` |
-| borg_item_wear/borg_item_wear_rings.rs | `borg_swap_rings` | `st.items` |  | `Kit::leave`, `Kit::notice`, `Kit::power`, `Trials::notice`, `Trials::power`, `borg_note_now`, `end_trials` |
+| borg_item_wear/borg_item_wear_rings.rs | `borg_swap_rings` |  |  | `Kit::leave`, `Kit::notice`, `Kit::power`, `Trials::notice`, `Trials::power`, `borg_note_now`, `end_trials` |
 | borg_item_wear.rs | `borg_test_stuff` |  |  | `borg_read_scroll` |
 | borg_item_wear.rs | `borg_wear_recharge` |  |  | `(a closure taking the state mutably)` |
-| borg_item_wear/borg_item_wear_rings.rs | `borg_wear_rings` | `st.items` |  | `Kit::notice`, `Kit::power`, `Trials::notice`, `Trials::power`, `antibounce`, `end_trials` |
+| borg_item_wear/borg_item_wear_rings.rs | `borg_wear_rings` |  |  | `Kit::notice`, `Kit::power`, `Trials::notice`, `Trials::power`, `antibounce`, `end_trials` |
 | borg_item_wear.rs | `borg_wear_stuff` | `st.wear` |  | `antibounce`, `end_trials`, `wear_trial` |
-| borg_item_wear.rs | `wear_trial` | `st.items` |  | `Kit::notice`, `Kit::power`, `Trials::notice`, `Trials::power` |
+| borg_item_wear.rs | `wear_trial` |  |  | `Kit::notice`, `Kit::power`, `Trials::notice`, `Trials::power` |
 | borg_junk.rs | `antibounce` | `st.borg.antibounce_count` |  |  |
 | borg_junk.rs | `borg_consume` |  |  | `borg_eat`, `borg_quaff_potion`, `borg_read_scroll` |
-| borg_junk.rs | `borg_drop_hole` | `st.items` |  | `Kit::notice`, `Kit::power`, `Trials::notice`, `Trials::power`, `borg_consume`, `end_trials` |
-| borg_junk.rs | `borg_drop_junk` | `st.inventory.do_crush_junk`, `st.items` |  | `Kit::notice`, `Kit::power`, `Trials::notice`, `Trials::power`, `end_trials`, `leave_trials` |
+| borg_junk.rs | `borg_drop_hole` |  |  | `Kit::notice`, `Kit::power`, `Trials::notice`, `Trials::power`, `borg_consume`, `end_trials` |
+| borg_junk.rs | `borg_drop_junk` | `st.inventory.do_crush_junk` |  | `Kit::notice`, `Kit::power`, `Trials::notice`, `Trials::power`, `end_trials`, `leave_trials` |
 | borg_junk.rs | `borg_drop_slow` |  |  | `Kit::notice`, `Kit::power`, `Trials::notice`, `Trials::power`, `borg_consume`, `end_trials` |
 | borg_junk.rs | `borg_dump_quiver` |  |  | `antibounce` |
-| borg_junk.rs | `borg_remove_stuff` | `st.items` |  | `Kit::notice`, `Kit::power`, `Trials::notice`, `Trials::power`, `antibounce`, `end_trials` |
+| borg_junk.rs | `borg_remove_stuff` |  |  | `Kit::notice`, `Kit::power`, `Trials::notice`, `Trials::power`, `antibounce`, `end_trials` |
 | borg_light.rs | `borg_check_dark_only` | `st.borg.time` |  |  |
 | borg_light.rs | `borg_check_light` | `st.borg.time`, `st.cave` |  | `borg_check_light_only`, `borg_react`, `borg_read_scroll` |
 | borg_light.rs | `borg_check_light_only` | `st.borg.time` |  | `borg_check_dark_only`, `borg_react`, `borg_read_scroll` |

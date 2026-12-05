@@ -2,6 +2,7 @@
 //!
 //! Moved from `borg_fight_attack.rs` (Track O2, O14), no body changed.
 
+use crate::borg_danger::Means;
 use super::*;
 
 /// The class's main attack spell, which is not penalized for its mana
@@ -95,12 +96,12 @@ pub(crate) fn borg_attack_aux_spell_bolt_score(
     }
 
     /* Not if low on food */
-    if low_on_food(st) {
+    if low_on_food(&Means::of(st)) {
         return None;
     }
 
     /* Require ability (right now) */
-    if !borg_spell_okay_fail(st, spell, if st.borg.near.unique != 0 { 40 } else { 25 }) {
+    if !borg_spell_okay_fail(&Means::of(st), spell, if st.borg.near.unique != 0 { 40 } else { 25 }) {
         return None;
     }
 
@@ -119,7 +120,7 @@ pub(crate) fn borg_attack_aux_spell_bolt_score(
     /* weak == those that can't teleport reliably anyway */
     let unpenalized = b_n;
     let weak_primary = spell == primary
-        && (!borg_spell_legal_fail(st, TELEPORT_SELF, 15) || tr(&st.borg, BI_MAXCLEVEL) <= 30);
+        && (!borg_spell_legal_fail(&Means::of(st), TELEPORT_SELF, 15) || tr(&st.borg, BI_MAXCLEVEL) <= 30);
 
     /* Penalize mana usage except on MM */
     let spell_power = borg_get_spell_power(&st.game, &st.magic, spell);
@@ -226,12 +227,12 @@ pub(super) fn borg_attack_aux_spell_bolt_reserve_score(
     }
 
     /* Not if low on food */
-    if tr(&st.borg, BI_FOOD) == 0 && (tr(&st.borg, BI_ISWEAK) != 0 && borg_spell_legal(st, REMOVE_HUNGER)) {
+    if tr(&st.borg, BI_FOOD) == 0 && (tr(&st.borg, BI_ISWEAK) != 0 && borg_spell_legal(&Means::of(st), REMOVE_HUNGER)) {
         return None;
     }
 
     /* Must not have enough mana right now */
-    if borg_spell_okay_fail(st, spell, 25) {
+    if borg_spell_okay_fail(&Means::of(st), spell, 25) {
         return None;
     }
 
@@ -245,7 +246,7 @@ pub(super) fn borg_attack_aux_spell_bolt_reserve_score(
         let kill = st.kills.kills[i as usize];
 
         /* Skip dead monsters */
-        if kill.r_idx == 0 {
+        if kill.r_idx == crate::borg_types::RaceIdx(0) {
             continue;
         }
 
@@ -289,7 +290,7 @@ pub(super) fn borg_attack_aux_spell_bolt_reserve_score(
 
     /* Require ability (with faked mana) */
     st.borg.trait_[BI_CURSP as usize] = tr(&st.borg, BI_MAXSP);
-    if !borg_spell_okay_fail(st, spell, 25) {
+    if !borg_spell_okay_fail(&Means::of(st), spell, 25) {
         /* Restore Mana */
         st.borg.trait_[BI_CURSP as usize] = sv_mana;
         return None;
@@ -331,7 +332,7 @@ pub(super) fn borg_attack_aux_spell_dispel_score(st: &BorgState, sc: &mut FightS
     }
 
     /* Not if low on food */
-    if low_on_food(st) {
+    if low_on_food(&Means::of(st)) {
         return None;
     }
 
@@ -341,7 +342,7 @@ pub(super) fn borg_attack_aux_spell_dispel_score(st: &BorgState, sc: &mut FightS
     }
 
     /* Require ability */
-    if !borg_spell_okay_fail(st, spell, 25) {
+    if !borg_spell_okay_fail(&Means::of(st), spell, 25) {
         return None;
     }
 

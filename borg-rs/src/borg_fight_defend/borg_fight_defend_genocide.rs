@@ -2,6 +2,8 @@
 //!
 //! Moved from `borg_fight_defend.rs` (Track O2, O14), no body changed.
 
+use crate::headers::z_type_h::loc;
+use crate::borg_danger::Means;
 use super::*;
 
 /// This will simulate and cast the mass genocide spell
@@ -22,7 +24,7 @@ pub(super) fn borg_defend_aux_mass_genocide(st: &mut BorgState, p1: i32) -> i32 
             let r_idx = st.kills.kills[i as usize].r_idx;
 
             /* dead monsters */
-            if r_idx == 0 {
+            if r_idx == crate::borg_types::RaceIdx(0) {
                 continue;
             }
 
@@ -59,8 +61,8 @@ pub(super) fn borg_defend_aux_mass_genocide_score(st: &BorgState, p1: i32) -> Op
     }
 
     /* see if prayer is legal */
-    if !borg_spell_okay_fail(st, MASS_BANISHMENT, 40)
-        && !borg_equips_item(st, st.act.banishment, true)
+    if !borg_spell_okay_fail(&Means::of(st), MASS_BANISHMENT, 40)
+        && !borg_equips_item(&Means::of(st), st.act.banishment, true)
         && tr(&st.borg, BI_AMASSBAN) == 0
     {
         /* Mass Banishment scroll */
@@ -79,7 +81,7 @@ pub(super) fn borg_defend_aux_mass_genocide_score(st: &BorgState, p1: i32) -> Op
         let kill = st.kills.kills[i as usize];
 
         /* Skip dead monsters */
-        if kill.r_idx == 0 {
+        if kill.r_idx == crate::borg_types::RaceIdx(0) {
             continue;
         }
 
@@ -195,7 +197,7 @@ pub(super) fn borg_defend_aux_genocide(st: &mut BorgState, p1: i32) -> i32 {
         /* Remove this race from the borg_kill */
         for i in 1..i32::from(st.kills.nxt) {
             /* Monster (dead ones too: they read r_info[0]) */
-            let r_idx = usize::from(st.kills.kills[i as usize].r_idx);
+            let r_idx = st.kills.kills[i as usize].r_idx;
 
             /* Our char of the monster */
             if crate::knowledge::race(r_idx).d_char != i32::from(tmp_genocide_target) {
@@ -269,10 +271,10 @@ pub(super) fn borg_defend_aux_genocide_score(st: &BorgState, mut p1: i32, notes:
     }
 
     /* Make sure I have the spell */
-    let genocide_spell = borg_spell_okay_fail(st, BANISHMENT, fail_allowed)
-        || borg_equips_item(st, st.act.banishment, true)
-        || borg_equips_staff_fail(st, st.item_val.sv_staff_banishment)
-        || (-1 != borg_slot(st, TV_SCROLL as i32, st.item_val.sv_scroll_banishment));
+    let genocide_spell = borg_spell_okay_fail(&Means::of(st), BANISHMENT, fail_allowed)
+        || borg_equips_item(&Means::of(st), st.act.banishment, true)
+        || borg_equips_staff_fail(&Means::of(st), st.item_val.sv_staff_banishment)
+        || (-1 != borg_slot(&Means::of(st), TV_SCROLL as i32, st.item_val.sv_scroll_banishment));
 
     if !genocide_spell {
         return None;
@@ -303,7 +305,7 @@ pub(super) fn borg_defend_aux_genocide_score(st: &BorgState, mut p1: i32, notes:
         let kill = st.kills.kills[i as usize];
 
         /* Skip dead monsters */
-        if kill.r_idx == 0 {
+        if kill.r_idx == crate::borg_types::RaceIdx(0) {
             continue;
         }
 
@@ -322,11 +324,11 @@ pub(super) fn borg_defend_aux_genocide_score(st: &BorgState, mut p1: i32, notes:
         let p = danger_one_here(st, i, true);
 
         /* Danger of this monster to his own grid */
-        let p_threat = borg_danger_one_kill(st, kill.pos.y, kill.pos.x, 1, i, true, true);
+        let p_threat = borg_danger_one_kill(st, kill.pos, 1, i, true, true);
 
         /* Our char of the monster.  This is used because genocide uses a */
         /* single char designation for selecting the kill */
-        let kill_char = crate::knowledge::race(usize::from(kill.r_idx)).d_char as u8 as usize;
+        let kill_char = crate::knowledge::race(kill.r_idx).d_char as u8 as usize;
 
         /* total danger to me */
         total_danger_to_me += p;
@@ -515,7 +517,7 @@ pub(super) fn borg_defend_aux_genocide_nasties(st: &mut BorgState, p1: i32) -> i
         /* Remove this race from the borg_kill */
         for i in 1..i32::from(st.kills.nxt) {
             /* Monster (dead ones too: they read r_info[0]) */
-            let r_idx = usize::from(st.kills.kills[i as usize].r_idx);
+            let r_idx = st.kills.kills[i as usize].r_idx;
 
             /* Our char of the monster */
             if crate::knowledge::race(r_idx).d_char != i32::from(st.kills.nasties[b]) {
@@ -558,9 +560,9 @@ pub(super) fn borg_defend_aux_genocide_nasties_score(st: &BorgState, p1: i32) ->
         return None;
     }
 
-    let genocide_spell = borg_spell_okay_fail(st, BANISHMENT, 35)
-        || borg_equips_item(st, st.act.banishment, true)
-        || borg_equips_staff_fail(st, st.item_val.sv_staff_banishment);
+    let genocide_spell = borg_spell_okay_fail(&Means::of(st), BANISHMENT, 35)
+        || borg_equips_item(&Means::of(st), st.act.banishment, true)
+        || borg_equips_staff_fail(&Means::of(st), st.item_val.sv_staff_banishment);
 
     if !genocide_spell {
         return None;
@@ -583,12 +585,12 @@ pub(super) fn borg_defend_aux_genocide_nasties_score(st: &BorgState, p1: i32) ->
 /// The kill's danger to the Borg's grid for the banishment notes:
 /// `borg_danger_one_kill(borg.c.y, borg.c.x, 1, ag->kill, true, full)`,
 /// where `ag` is the grid the kill is on (C bug: not always kill `i`).
-pub(super) fn banish_note(st: &BorgState, kill_idx: i32, full_damage: bool, what: &str) {
-    let kill = st.kills.kills[kill_idx as usize];
-    let ag_kill = i32::from(grid(&st.cave, kill.pos.x, kill.pos.y).kill);
+pub(super) fn banish_note(st: &BorgState, kill_idx: crate::borg_types::KillIdx, full_damage: bool, what: &str) {
+    let kill = st.kills.kills[kill_idx.ix()];
+    let ag_kill = i32::from(grid(&st.cave, kill.pos).kill);
     let d = danger_one_here(st, ag_kill, full_damage);
     let mut m = format!("# Banishing Evil: ({},{}): ", kill.pos.y, kill.pos.x).into_bytes();
-    m.extend_from_slice(borg_race_name(i32::from(kill.r_idx)).to_bytes());
+    m.extend_from_slice(borg_race_name(kill.r_idx).to_bytes());
     m.extend_from_slice(format!(", danger {}. {}", d, what).as_bytes());
     borg_note_bytes(&st.log, &m);
 }
@@ -608,7 +610,7 @@ pub(super) fn borg_defend_aux_banishment(st: &mut BorgState, p1: i32) -> i32 {
         let kill = st.kills.kills[i as usize];
 
         /* Skip dead monsters */
-        if kill.r_idx == 0 {
+        if kill.r_idx == crate::borg_types::RaceIdx(0) {
             continue;
         }
 
@@ -619,17 +621,17 @@ pub(super) fn borg_defend_aux_banishment(st: &mut BorgState, p1: i32) -> i32 {
 
         /* Check the LOS */
         let (cy, cx) = (st.borg.c.y, st.borg.c.x);
-        if !borg_projectable(st, cy, cx, kill.pos.y, kill.pos.x) {
+        if !borg_projectable(st, loc { y: cy, x: cx }, kill.pos) {
             continue;
         }
 
         /* Note who gets considered */
-        banish_note(st, i, false, "is considered.");
+        banish_note(st, crate::borg_types::KillIdx(i as u16), false, "is considered.");
 
         /* Non evil monsters*/
         if !rf(kill.r_idx, RF_EVIL) {
             /* Note who gets to stay */
-            banish_note(st, i, false, "Stays (not evil).");
+            banish_note(st, crate::borg_types::KillIdx(i as u16), false, "Stays (not evil).");
             continue;
         }
 
@@ -637,19 +639,19 @@ pub(super) fn borg_defend_aux_banishment(st: &mut BorgState, p1: i32) -> i32 {
         if rf(kill.r_idx, RF_UNIQUE) && kill.injury > 60 {
             /* Note who gets to stay */
             let what = format!("Unique not considered: Injury {}.", kill.injury);
-            banish_note(st, i, false, &what);
+            banish_note(st, crate::borg_types::KillIdx(i as u16), false, &what);
             continue;
         }
 
         /* Monsters in walls cant be booted */
-        if !borg_cave_floor_bold(&st.cave, &st.game, kill.pos.y, kill.pos.x) {
+        if !borg_cave_floor_bold(&st.cave, &st.game, kill.pos) {
             /* Note who gets banished */
-            banish_note(st, i, true, "Stays (in wall).");
+            banish_note(st, crate::borg_types::KillIdx(i as u16), true, "Stays (in wall).");
             continue;
         }
 
         /* Note who gets banished */
-        banish_note(st, i, true, "Booted.");
+        banish_note(st, crate::borg_types::KillIdx(i as u16), true, "Booted.");
         borg_delete_kill(st, i);
     }
 
@@ -686,9 +688,9 @@ pub(super) fn borg_defend_aux_banishment_score(st: &BorgState, mut p1: i32) -> O
         return None;
     }
 
-    let using_artifact = borg_equips_item(st, st.act.loskill, true) && st.borg.tr(BI_CURHP) > 100;
+    let using_artifact = borg_equips_item(&Means::of(st), st.act.loskill, true) && st.borg.tr(BI_CURHP) > 100;
 
-    if !using_artifact && !borg_spell_okay_fail(st, BANISH_EVIL, fail_allowed) {
+    if !using_artifact && !borg_spell_okay_fail(&Means::of(st), BANISH_EVIL, fail_allowed) {
         return None;
     }
 
@@ -701,13 +703,13 @@ pub(super) fn borg_defend_aux_banishment_score(st: &BorgState, mut p1: i32) -> O
         let kill = st.kills.kills[i as usize];
 
         /* Skip dead monsters */
-        if kill.r_idx == 0 {
+        if kill.r_idx == crate::borg_types::RaceIdx(0) {
             continue;
         }
 
         /* Check the LOS */
         let (cy, cx) = (st.borg.c.y, st.borg.c.x);
-        if !borg_projectable(st, cy, cx, kill.pos.y, kill.pos.x) {
+        if !borg_projectable(st, loc { y: cy, x: cx }, kill.pos) {
             continue;
         }
 
@@ -727,7 +729,7 @@ pub(super) fn borg_defend_aux_banishment_score(st: &BorgState, mut p1: i32) -> O
         let kill = st.kills.kills[i as usize];
 
         /* Skip dead monsters */
-        if kill.r_idx == 0 {
+        if kill.r_idx == crate::borg_types::RaceIdx(0) {
             continue;
         }
 
@@ -738,7 +740,7 @@ pub(super) fn borg_defend_aux_banishment_score(st: &BorgState, mut p1: i32) -> O
 
         /* Check the LOS */
         let (cy, cx) = (st.borg.c.y, st.borg.c.x);
-        if !borg_projectable(st, cy, cx, kill.pos.y, kill.pos.x) {
+        if !borg_projectable(st, loc { y: cy, x: cx }, kill.pos) {
             continue;
         }
 
@@ -753,7 +755,7 @@ pub(super) fn borg_defend_aux_banishment_score(st: &BorgState, mut p1: i32) -> O
         }
 
         /* Monsters in walls cant be booted */
-        if !borg_cave_floor_bold(&st.cave, &st.game, kill.pos.y, kill.pos.x) {
+        if !borg_cave_floor_bold(&st.cave, &st.game, kill.pos) {
             continue;
         }
 

@@ -2,25 +2,28 @@
 //!
 //! Moved from `borg_flow_kill.rs` (Track O2, O14), no body changed.
 
+use crate::headers::z_type_h::loc;
 use super::*;
 
 /// Attempt to guess what type of monster is at the given location
 /// (`borg_guess_race`). This is a cheat: it reads the game's monster.
-pub(super) fn borg_guess_race(y: i32, x: i32) -> u32 {
+pub(super) fn borg_guess_race(at: loc) -> crate::borg_types::RaceIdx {
+    let (y, x) = (at.y, at.x);
     match engine::square_monster(x, y) {
         // Actual monsters
         Some(m) => m.ridx.expect("a live monster has a race"),
-        None => 0,
+        None => crate::borg_types::RaceIdx::default(),
     }
 }
 
 /// Attempt to notice a changing "kill" (`observe_kill_diff`)
-pub fn observe_kill_diff(st: &mut BorgState, y: i32, x: i32, rng: &mut dyn crate::rng::Draw) -> bool {
+pub fn observe_kill_diff(st: &mut BorgState, at: loc, rng: &mut dyn crate::rng::Draw) -> bool {
+    let (y, x) = (at.y, at.x);
     // Guess the race
-    let r_idx = borg_guess_race(y, x);
+    let r_idx = borg_guess_race(loc { y: y, x: x });
 
     // Oops
-    if r_idx == 0 {
+    if r_idx == crate::borg_types::RaceIdx(0) {
         return false;
     }
 
@@ -30,7 +33,7 @@ pub fn observe_kill_diff(st: &mut BorgState, y: i32, x: i32, rng: &mut dyn crate
     }
 
     // Create a new monster (never -1 here: the game has a monster there)
-    let i = borg_new_kill(st, r_idx, y, x, rng);
+    let i = borg_new_kill(st, r_idx, loc { y: y, x: x }, rng);
 
     // Get the object (C indexes with -1 unchecked)
     let now = st.borg.time.now;
@@ -41,7 +44,7 @@ pub fn observe_kill_diff(st: &mut BorgState, y: i32, x: i32, rng: &mut dyn crate
     kill.when = now;
 
     // Mark the Morgoth time stamp if needed
-    if u32::from(kill.r_idx) == morgoth {
+    if u32::from(kill.r_idx.0) == morgoth {
         st.borg.time.morgoth = now;
     }
 
@@ -54,13 +57,13 @@ pub fn observe_kill_diff(st: &mut BorgState, y: i32, x: i32, rng: &mut dyn crate
 /// grids. If "flag" is true, allow monster "conversion".
 pub fn observe_kill_move(
     st: &mut BorgState,
-    y: i32,
-    x: i32,
+    at: loc,
     mut d: i32,
     a: u8,
     c: i32,
     flag: bool,
 ) -> bool {
+    let (y, x) = (at.y, at.x);
     let mut flicker = false;
 
     // Look at the monsters
@@ -69,7 +72,7 @@ pub fn observe_kill_move(
         let kill = st.kills.kills[iu];
 
         // Skip dead monsters
-        if kill.r_idx == 0 {
+        if kill.r_idx == crate::borg_types::RaceIdx(0) {
             continue;
         }
 
@@ -83,10 +86,10 @@ pub fn observe_kill_move(
         let oy = kill.pos.y;
 
         // Calculate distance
-        let z = borg_distance(oy, ox, y, x);
+        let z = borg_distance(loc { y: oy, x: ox }, loc { y: y, x: x });
 
         // Access the monster race
-        let r = crate::knowledge::race(usize::from(kill.r_idx));
+        let r = crate::knowledge::race(kill.r_idx);
 
         // Double the distance for uniques so the borg does not create 2 of
         // the same unique monster on the level (C bug 24: it stays doubled
@@ -101,7 +104,7 @@ pub fn observe_kill_move(
         }
 
         // Verify that we are looking at the right one
-        if i32::from(kill.m_idx) != monster_at(loc { x, y }).midx {
+        if kill.m_idx != monster_at(loc { x, y }).midx {
             continue;
         }
 
@@ -132,10 +135,10 @@ pub fn observe_kill_move(
             }
 
             // Find a multi-hued monster
-            let r_idx = borg_guess_race(y, x);
+            let r_idx = borg_guess_race(loc { y: y, x: x });
 
             // Handle failure
-            if r_idx == 0 {
+            if r_idx == crate::borg_types::RaceIdx(0) {
                 continue;
             }
 
@@ -144,7 +147,7 @@ pub fn observe_kill_move(
                 &st.log,
                 &[
                     b"# Flickering monster '",
-                    crate::knowledge::race_name(r_idx as usize),
+                    crate::knowledge::race_name(r_idx),
                     format!("' at ({},{})", y, x).as_bytes(),
                 ],
             );
@@ -160,7 +163,7 @@ pub fn observe_kill_move(
             );
 
             // Change the race
-            st.kills.kills[iu].r_idx = r_idx as u16;
+            st.kills.kills[iu].r_idx = r_idx;
 
             // Monster flickers
             flicker = true;
@@ -175,7 +178,7 @@ pub fn observe_kill_move(
         // Actual movement
         if z != 0 {
             // Update the grids
-            st.cave.grid_mut(kill.pos.x, kill.pos.y).kill = 0;
+            st.cave.grid_mut(kill.pos).kill = 0;
 
             let k = &mut st.kills.kills[iu];
 
@@ -189,7 +192,7 @@ pub fn observe_kill_move(
             let r_now = k.r_idx;
 
             // Update the grids
-            st.cave.grid_mut(x, y).kill = i as u8;
+            st.cave.grid_mut(loc { x: x, y: y }).kill = i as u8;
 
             // Note
             note(
@@ -212,7 +215,7 @@ pub fn observe_kill_move(
         st.kills.kills[iu].when = st.borg.time.now;
 
         // Mark the Morgoth time stamp if needed
-        if u32::from(st.kills.kills[iu].r_idx) == st.borg.id.morgoth {
+        if u32::from(st.kills.kills[iu].r_idx.0) == st.borg.id.morgoth {
             st.borg.time.morgoth = st.borg.time.now;
         }
 
@@ -269,7 +272,7 @@ pub(super) fn search_last_le(text: &[Vec<u8>], who: &[u8]) -> usize {
 pub(super) fn borg_guess_race_name(borg: &crate::borg::Borg, kills: &crate::borg_flow_kill::KillState, log: &crate::borg_io::NoteLog, who: &[u8]) -> u32 {
     let ghost = u32::from(crate::knowledge::z_info().r_max) - 1;
     let cdepth = borg.tr(BI_CDEPTH);
-    let score = |i: u32| 1000 - (crate::knowledge::race(i as usize).level - cdepth).abs();
+    let score = |i: u32| 1000 - (crate::knowledge::race(crate::borg_types::RaceIdx(i as u16)).level - cdepth).abs();
     let (r_idx, notes) = guess_race_name(&kills, who, ghost, &score);
     for n in notes {
         borg_note_bytes(&log, &n);
@@ -403,7 +406,7 @@ pub fn borg_locate_kill(st: &mut BorgState, who: &[u8], mut c: loc, r: i32, rng:
     let r_idx = borg_guess_race_name(&st.borg, &st.kills, &st.log, who);
 
     // Access the monster race
-    let rr = crate::knowledge::race(r_idx as usize);
+    let rr = crate::knowledge::race(crate::borg_types::RaceIdx(r_idx as u16));
 
     // Note
     if st.cfg(BORG_VERBOSE) != 0 {
@@ -411,7 +414,7 @@ pub fn borg_locate_kill(st: &mut BorgState, who: &[u8], mut c: loc, r: i32, rng:
             &st.log,
             &[
                 b"# There is a monster '",
-                race_name(r_idx as i32),
+                race_name(crate::borg_types::RaceIdx(r_idx as u16)),
                 format!("' within {} grids of {},{}", r, c.y, c.x).as_bytes(),
             ],
         );
@@ -423,12 +426,12 @@ pub fn borg_locate_kill(st: &mut BorgState, who: &[u8], mut c: loc, r: i32, rng:
     }
 
     // Handle trappers and lurkers and mimics
-    if rf_has(r_idx, RF_CHAR_CLEAR) {
+    if rf_has(crate::borg_types::RaceIdx(r_idx as u16), RF_CHAR_CLEAR) {
         // Note
         note(&st.log, &[b"# Bizarre monster nearby"]);
     }
 
-    let attr_free = rf_has(r_idx, RF_ATTR_MULTI) || rf_has(r_idx, RF_ATTR_CLEAR);
+    let attr_free = rf_has(crate::borg_types::RaceIdx(r_idx as u16), RF_ATTR_MULTI) || rf_has(crate::borg_types::RaceIdx(r_idx as u16), RF_ATTR_CLEAR);
 
     // *** Find a similar object ***
 
@@ -441,12 +444,12 @@ pub fn borg_locate_kill(st: &mut BorgState, who: &[u8], mut c: loc, r: i32, rng:
         let take = st.takes.takes[i as usize];
 
         // Skip "dead" objects
-        if take.kidx == 0 {
+        if take.kidx == crate::borg_types::KindIdx(0) {
             continue;
         }
 
         // Access kind
-        let k_ptr = crate::knowledge::kind(take.kidx as usize);
+        let k_ptr = crate::knowledge::kind(take.kidx);
 
         // Verify char
         if k_ptr.d_char != rr.d_char {
@@ -485,7 +488,7 @@ pub fn borg_locate_kill(st: &mut BorgState, who: &[u8], mut c: loc, r: i32, rng:
             &st.log,
             &[
                 b"# Converting an object '",
-                crate::knowledge::kind_name(take.kidx as usize),
+                crate::knowledge::kind_name(take.kidx),
                 format!("' at ({},{})", take.y, take.x).as_bytes(),
             ],
         );
@@ -498,7 +501,7 @@ pub fn borg_locate_kill(st: &mut BorgState, who: &[u8], mut c: loc, r: i32, rng:
         crate::borg_flow_take::borg_delete_take(st, b_i);
 
         // Make a new monster
-        let b_i = borg_new_kill(st, r_idx, c.y, c.x, rng);
+        let b_i = borg_new_kill(st, crate::borg_types::RaceIdx(r_idx as u16), c, rng);
         if b_i < 0 {
             return b_i;
         }
@@ -511,7 +514,7 @@ pub fn borg_locate_kill(st: &mut BorgState, who: &[u8], mut c: loc, r: i32, rng:
         kill.when = now;
 
         // Mark the Morgoth time stamp if needed
-        if u32::from(kill.r_idx) == st.borg.id.morgoth {
+        if u32::from(kill.r_idx.0) == st.borg.id.morgoth {
             st.borg.time.morgoth = now;
         }
 
@@ -535,22 +538,22 @@ pub fn borg_locate_kill(st: &mut BorgState, who: &[u8], mut c: loc, r: i32, rng:
         let kill = st.kills.kills[i as usize];
 
         // Skip "dead" monsters
-        if kill.r_idx == 0 {
+        if kill.r_idx == crate::borg_types::RaceIdx(0) {
             continue;
         }
 
         // Skip "matching" monsters
-        if u32::from(kill.r_idx) == r_idx {
+        if u32::from(kill.r_idx.0) == r_idx {
             continue;
         }
 
         // check the position is the same
-        let m = engine::cave_monster(i32::from(kill.m_idx));
+        let m = engine::cave_monster(kill.m_idx);
         if m.grid.x != kill.pos.x || m.grid.y != kill.pos.y {
             continue;
         }
 
-        let kr = crate::knowledge::race(usize::from(kill.r_idx));
+        let kr = crate::knowledge::race(kill.r_idx);
 
         // Verify char
         if kr.d_char != rr.d_char {
@@ -596,7 +599,7 @@ pub fn borg_locate_kill(st: &mut BorgState, who: &[u8], mut c: loc, r: i32, rng:
         );
 
         // Change the race
-        st.kills.kills[bu].r_idx = r_idx as u16;
+        st.kills.kills[bu].r_idx = crate::borg_types::RaceIdx(r_idx as u16);
 
         // Update the monster
         borg_update_kill_new(st, bu);
@@ -630,12 +633,12 @@ pub fn borg_locate_kill(st: &mut BorgState, who: &[u8], mut c: loc, r: i32, rng:
         let kill = st.kills.kills[i as usize];
 
         // Skip "dead" monsters
-        if kill.r_idx == 0 {
+        if kill.r_idx == crate::borg_types::RaceIdx(0) {
             continue;
         }
 
         // Skip "different" monsters
-        if u32::from(kill.r_idx) != r_idx {
+        if u32::from(kill.r_idx.0) != r_idx {
             continue;
         }
 
@@ -648,7 +651,7 @@ pub fn borg_locate_kill(st: &mut BorgState, who: &[u8], mut c: loc, r: i32, rng:
         }
 
         // Hopefully this will add fear to our grid
-        if !borg_projectable(st, kill.pos.y, kill.pos.x, c.y, c.x) {
+        if !borg_projectable(st, kill.pos, c) {
             continue;
         }
 
@@ -677,12 +680,12 @@ pub fn borg_locate_kill(st: &mut BorgState, who: &[u8], mut c: loc, r: i32, rng:
             let kill = st.kills.kills[i as usize];
 
             // Skip "dead" monsters
-            if kill.r_idx == 0 {
+            if kill.r_idx == crate::borg_types::RaceIdx(0) {
                 continue;
             }
 
             // Skip "different" monsters
-            if u32::from(kill.r_idx) != r_idx {
+            if u32::from(kill.r_idx.0) != r_idx {
                 continue;
             }
 
@@ -738,7 +741,7 @@ pub fn borg_locate_kill(st: &mut BorgState, who: &[u8], mut c: loc, r: i32, rng:
             &st.log,
             &[
                 b"# Unable to locate monster '",
-                race_name(r_idx as i32),
+                race_name(crate::borg_types::RaceIdx(r_idx as u16)),
                 format!("' near ({},{}), which generated the msg (", c.y, c.x).as_bytes(),
                 who,
                 b").",
@@ -755,12 +758,12 @@ pub fn borg_locate_kill(st: &mut BorgState, who: &[u8], mut c: loc, r: i32, rng:
 pub fn borg_count_death(st: &mut BorgState, i: i32) {
     let kill = st.kills.kills[i as usize];
 
-    if kill.r_idx != 0 {
-        let r = usize::from(kill.r_idx);
+    if kill.r_idx != crate::borg_types::RaceIdx(0) {
+        let r = kill.r_idx;
 
         // Count racial deaths
-        if st.kills.race_death[r] < SHRT_MAX {
-            st.kills.race_death[r] += 1;
+        if st.kills.race_death[r.ix()] < SHRT_MAX {
+            st.kills.race_death[r.ix()] += 1;
         }
 
         // if it was a unique then remove the borg.mon.unique flag
