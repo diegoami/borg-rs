@@ -414,9 +414,6 @@ pub fn borg_defend(st: &mut BorgState, p1: i32, rng: &mut dyn crate::rng::Draw) 
         return true;
     }
 
-    /* Simulate */
-    st.traits.simulate = true;
-
     /* if you have Resist All and it is about to drop, */
     /* refresh it (if you can) */
     let ratio = i32::from(st.traits.game_ratio);
@@ -470,9 +467,6 @@ pub fn borg_defend(st: &mut BorgState, p1: i32, rng: &mut dyn crate::rng::Draw) 
 
     /* Note */
     borg_note(&st.log, &format!("# Performing defense type {} with value {}", b_g, b_n));
-
-    /* Instantiate */
-    st.traits.simulate = false;
 
     /* Instantiate */
     let _ = borg_calculate_defense_effectiveness(st, b_g, p1, rng);
