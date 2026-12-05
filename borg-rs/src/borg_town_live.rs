@@ -275,7 +275,7 @@ pub(crate) fn test_home_attempt(st: &mut BorgState, stored: bool, success: bool,
     st.store.shops[BORG_HOME].ware = vec![item];
     st.borg.goal.visit_shop(7);
     st.borg.goal.choose_ware(if stored { -1 } else { 0 });
-    st.borg.goal.choose_item((!stored).then_some(crate::borg_types::Slot(0)));
+    st.borg.goal.choose_item(stored.then_some(crate::borg_types::Slot(0)));
     st.think.shop_num = 7;
     st.borg.in_shop = true;
     st.think.town_action = Some(TownAction {
