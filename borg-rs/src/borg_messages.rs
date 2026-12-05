@@ -423,7 +423,9 @@ pub fn borg_get_messages(st: &mut BorgState, key: &mut keypress, cursor: loc) ->
     // Catch normal messages
     // If there is text on the first line...
     // And the game wants a command
-    if borg_prompt && engine::inkey_flag() {
+    // (Patched carry 0152, official `9e4fdff`: also while the game repeats a
+    // command, so a failure message reaches the parser during the repeat.)
+    if borg_prompt && (engine::inkey_flag() || (!cfg!(feature = "vanilla-angband") && engine::cmd_get_nrepeats() != 0)) {
         if st.cfg(BORG_VERBOSE) != 0 {
             borg_note(&st.log, "# parse normal message");
         }
@@ -444,9 +446,12 @@ pub fn borg_get_messages(st: &mut BorgState, key: &mut keypress, cursor: loc) ->
             borg_parse(st, Some(&text));
         }
 
-        // Clear the message
-        key.code = u32::from(b' ');
-        return true;
+        // Clear the message (the game is asking for a command only when
+        // not repeating one)
+        if engine::inkey_flag() || cfg!(feature = "vanilla-angband") {
+            key.code = u32::from(b' ');
+            return true;
+        }
     }
 
     false
