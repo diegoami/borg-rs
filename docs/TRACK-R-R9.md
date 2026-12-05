@@ -38,7 +38,9 @@ donor supplies the gameplay streams, and the frozen shadow build at
 `562907ebe6c43066f2b6555041a443269f8e28c1` supplies the `check` and
 `switch` receipts. The candidate runs `full` and must match donor gameplay
 and the shadow build's ordered effects. The ordered world observation
-control compares the candidate directly with the Rust donor. The negative
+control compares only the candidate's `full` arm with the Rust donor's
+`native` arm. The [default-promotion artifact](https://github.com/diegoami/borg-rs/actions/runs/47477251634/artifacts/15915329774)
+retains the earlier world observations for `check` and `switch`. The negative
 controls confirm that the frozen shadow build rejects an injected legacy
 callback in both full settings and that the candidate rejects the retired
 `off` setting.
