@@ -800,11 +800,6 @@ pub fn borg_perma_spell(st: &mut BorgState) -> bool {
     let mut b_n = 0;
     let mut b_g = -1;
 
-    /* Simulate. The aux functions no longer read this; the flag is kept
-     * for borg_has_distance_attack, which reads the value the last fight
-     * decision left (a donor defect, kept). */
-    st.traits.simulate = true;
-
     /* Not in town */
     if st.borg.tr(BI_CDEPTH) == 0 {
         return false;
@@ -847,9 +842,6 @@ pub fn borg_perma_spell(st: &mut BorgState) -> bool {
 
     /* Note */
     borg_note(&st.log, &format!("# Performing perma-spell type {b_g} with value {b_n}"));
-
-    /* Instantiate */
-    st.traits.simulate = false;
 
     /* Instantiate */
     borg_perma_aux(st, b_g);

@@ -277,60 +277,19 @@ pub fn borg_flow_kill(st: &mut BorgState, viewable: bool, nearness: i32, rng: &m
 pub(super) fn borg_has_distance_attack(st: &mut BorgState, rng: &mut dyn crate::rng::Draw) -> bool {
     let max_range = i32::from(crate::knowledge::z_info().max_range);
 
-    /* Donor defect (borg-rs#251): these calls only score while the simulate
-     * flag the last fight decision left is set, and act when it is clear.
-     * Track O keeps that: it reads the flag here and calls the scores or
-     * the performs. */
-    if st.traits.simulate {
-        let mut sc = FightScratch::scoring(st);
-        // line up Magic Missile shots (covers Mages)
-        let found = borg_attack_aux_spell_bolt_score(st, &mut sc, MAGIC_MISSILE, 0, 10, BORG_ATTACK_MISSILE as i32, max_range, false, rng)
-        .is_some_and(|(value, _)| value > 0)
-            // line up Nether Bolt shots (covers Necromancers)
-            || borg_attack_aux_spell_bolt_score(st, &mut sc, NETHER_BOLT, 0, 10, BORG_ATTACK_NETHER as i32, max_range, false, rng)
-            .is_some_and(|(value, _)| value > 0)
-            // or arrows (covers warrior/ranger/paladins/rogues)
-            || borg_attack_aux_launch_score(st, &mut sc).is_some_and(|(value, _)| value > 0);
-        sc.end_scoring(st);
-        return found;
-    }
-
+    /* Only score: the donor scored or acted depending on the simulate flag
+     * the last fight decision left (borg-rs#251). */
+    let mut sc = FightScratch::scoring(st);
     // line up Magic Missile shots (covers Mages)
-    if borg_attack_aux_spell_bolt(
-        st,
-        MAGIC_MISSILE,
-        0,
-        10,
-        BORG_ATTACK_MISSILE as i32,
-        max_range,
-        false,
-        rng,
-    ) > 0
-    {
-        return true;
-    }
-
-    // line up Nether Bolt shots (covers Necromancers)
-    if borg_attack_aux_spell_bolt(
-        st,
-        NETHER_BOLT,
-        0,
-        10,
-        BORG_ATTACK_NETHER as i32,
-        max_range,
-        false,
-        rng,
-    ) > 0
-    {
-        return true;
-    }
-
-    // or arrows (covers warrior/ranger/paladins/rogues)
-    if borg_attack_aux_launch(st) > 0 {
-        return true;
-    }
-
-    false
+    let found = borg_attack_aux_spell_bolt_score(st, &mut sc, MAGIC_MISSILE, 0, 10, BORG_ATTACK_MISSILE as i32, max_range, false, rng)
+    .is_some_and(|(value, _)| value > 0)
+        // line up Nether Bolt shots (covers Necromancers)
+        || borg_attack_aux_spell_bolt_score(st, &mut sc, NETHER_BOLT, 0, 10, BORG_ATTACK_NETHER as i32, max_range, false, rng)
+        .is_some_and(|(value, _)| value > 0)
+        // or arrows (covers warrior/ranger/paladins/rogues)
+        || borg_attack_aux_launch_score(st, &mut sc).is_some_and(|(value, _)| value > 0);
+    sc.end_scoring(st);
+    found
 }
 
 /// Take a couple of steps to line up a shot (`borg_flow_kill_aim`)

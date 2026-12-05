@@ -1245,9 +1245,6 @@ pub fn borg_attack(st: &mut BorgState, boosted_bravery: bool, rng: &mut dyn crat
         return false;
     }
 
-    /* Simulate */
-    st.traits.simulate = true;
-
     /* some attacks are only possible for random artifacts */
     /* those are lumped at the end so people without random artifacts */
     /* don't look for them. */
@@ -1282,9 +1279,6 @@ pub fn borg_attack(st: &mut BorgState, boosted_bravery: bool, rng: &mut dyn crat
 
     /* Note */
     borg_note(&st.log, &format!("# Performing attack type {} with value {}.", b_g, b_n));
-
-    /* Instantiate */
-    st.traits.simulate = false;
 
     /* Instantiate */
     let _ = attack_perform(st, attack_move(&st.act, &st.borg, &st.item_val, b_g), rng);

@@ -88,8 +88,6 @@ const BORG_DIG: i32 = 10;
 /// The globals of borg-trait.c (`st.traits`).
 #[derive(Clone, Default, PartialEq, Eq, Debug)]
 pub struct TraitState {
-    /// `borg_simulate`: simulation flag (attacks are only rated)
-    pub simulate: bool,
     /// `borg_attacking`: simulation flag
     pub attacking: bool,
     /// `borg_on_glyph`: the Borg is standing on a glyph of warding
