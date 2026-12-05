@@ -32,11 +32,11 @@ pub struct InventoryState {
     pub do_crush_junk: bool,
 }
 
-/// Return the slot that items of the given type are wielded into, or -1
-/// if the item cannot be wielded (`borg_wield_slot`).
-pub fn borg_wield_slot(item: &borg_item) -> i32 {
+/// Return the slot that items of the given type are wielded into, or `None`
+/// (the donor's -1) if the item cannot be wielded (`borg_wield_slot`).
+pub fn borg_wield_slot(item: &borg_item) -> Option<crate::borg_types::Slot> {
     let w = inven_wield();
-    match u32::from(item.tval) {
+    let slot = match u32::from(item.tval) {
         TV_SWORD | TV_POLEARM | TV_HAFTED | TV_DIGGING => w,
         TV_DRAG_ARMOR | TV_HARD_ARMOR | TV_SOFT_ARMOR => w + 6, // INVEN_BODY
         TV_SHIELD => w + 8,                                     // INVEN_ARM
@@ -49,8 +49,9 @@ pub fn borg_wield_slot(item: &borg_item) -> i32 {
         TV_GLOVES => w + 10,                                    // INVEN_HANDS
         TV_BOOTS => w + 11,                                     // INVEN_FEET
         /* No slot available */
-        _ => -1,
-    }
+        _ => return None,
+    };
+    Some(crate::borg_types::Slot(slot))
 }
 
 /// Find the pack slot of an aware item with the given tval/sval, or -1
@@ -241,5 +242,5 @@ pub fn borg_item_worth_id_as(store: &crate::borg_store::StoreState, me: &Me, ite
     }
 
     /* Things that can't be wielded can't be ID'd (potions, scrolls etc) */
-    borg_wield_slot(item) >= 0
+    borg_wield_slot(item).is_some()
 }

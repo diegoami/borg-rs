@@ -124,8 +124,7 @@ fn try_on(st: &mut BorgState, stock: &Stock) -> (Vec<TryOn>, Vec<(usize, i32)>) 
             if tval == TV_DIGGING {
                 return None;
             }
-            let eq = crate::borg_inventory::borg_wield_slot(w);
-            usize::try_from(eq).ok().map(|eq| (i, eq))
+            crate::borg_inventory::borg_wield_slot(w).map(|eq| (i, eq.ix()))
         })
         .collect();
     if wearables.is_empty() {
@@ -179,7 +178,7 @@ fn try_on(st: &mut BorgState, stock: &Stock) -> (Vec<TryOn>, Vec<(usize, i32)>) 
 fn has_inventory_power(it: &borg_item) -> bool {
     use crate::headers::list_tvals_h::{TV_FLASK, TV_FOOD, TV_MUSHROOM, TV_POTION, TV_SCROLL};
     !matches!(u32::from(it.tval), TV_FLASK | TV_FOOD | TV_MUSHROOM | TV_POTION | TV_SCROLL)
-        && crate::borg_inventory::borg_wield_slot(it) >= 0
+        && crate::borg_inventory::borg_wield_slot(it).is_some()
 }
 
 fn unknown_durable(it: &borg_item) -> bool {
