@@ -8,7 +8,7 @@ use super::*;
 pub(super) fn borg_update_kill_new(st: &mut BorgState, i: usize) {
     let mut kill = st.kills.kills[i];
 
-    let m = engine::cave_monster(i32::from(kill.m_idx));
+    let m = engine::cave_monster(kill.m_idx);
     let r_idx = kill.r_idx;
 
     // Extract the monster speed
@@ -27,7 +27,7 @@ pub(super) fn borg_update_kill_new(st: &mut BorgState, i: usize) {
     }
 
     // Cheat in the game's index of the monster. Used in tracking monsters
-    kill.m_idx = monster_at(kill.pos).midx as i16;
+    kill.m_idx = monster_at(kill.pos).midx;
 
     set_timed_flags(&mut kill, &m);
 
@@ -52,7 +52,7 @@ pub(super) fn borg_update_kill_old(st: &mut BorgState, i: usize) {
     set_timed_flags(&mut kill, &m);
 
     // Cheat in the game's index of the monster. Used in tracking monsters
-    kill.m_idx = monster_at(kill.pos).midx as i16;
+    kill.m_idx = monster_at(kill.pos).midx;
 
     // Extract the monster speed
     kill.speed = m.mspeed;
@@ -464,7 +464,7 @@ pub(super) fn borg_new_kill(st: &mut BorgState, r_idx: crate::borg_types::RaceId
         kill.oy = y as u8;
 
         // Games Index of the monster
-        kill.m_idx = m.midx as i16;
+        kill.m_idx = m.midx;
     }
 
     // Update the grids
