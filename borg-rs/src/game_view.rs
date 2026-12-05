@@ -77,7 +77,7 @@ pub struct GameView {
 /// The fields of a game monster (`struct monster`) the Borg cheats.
 #[derive(Clone, Copy, Debug)]
 pub struct MonsterView {
-    pub midx: i32,
+    pub midx: crate::borg_types::MonIdx,
     pub grid: loc,
     pub hp: i16,
     pub maxhp: i16,

@@ -95,6 +95,66 @@ impl core::fmt::Display for KindIdx {
     }
 }
 
+/// A monster by the game's index (`mon->midx`, `cave_monster(cave, midx)`).
+/// 0 is no monster, as in the game's list.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct MonIdx(pub i32);
+
+/// A kill record by its index in the Borg's kill list (`borg_kills[i]`).
+/// 0 is the list's unused first record.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct KillIdx(pub u16);
+
+impl KillIdx {
+    /// The index into the kill list.
+    pub fn ix(self) -> usize {
+        usize::from(self.0)
+    }
+}
+
+/// A slot the town planner names in a list other than the Borg's own item
+/// list's equipment: a ware of a shop's stock, a stack of the Home's stock,
+/// or a pack stack, as the record's shop or place says. The planner's
+/// records keep it as the game's `u8`.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct StockSlot(pub u8);
+
+impl StockSlot {
+    /// The index into the list the record names.
+    pub fn ix(self) -> usize {
+        usize::from(self.0)
+    }
+}
+
+impl core::fmt::Display for StockSlot {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        self.0.fmt(f)
+    }
+}
+
+impl From<StockSlot> for usize {
+    fn from(s: StockSlot) -> usize {
+        s.ix()
+    }
+}
+
+impl From<StockSlot> for i64 {
+    fn from(s: StockSlot) -> i64 {
+        i64::from(s.0)
+    }
+}
+
+/// An equipment position counted from `inven_wield` (0 the weapon, 1 the
+/// bow, ...), as the town planner's try-on records keep it.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct EquipSlot(pub u8);
+
+impl From<EquipSlot> for i64 {
+    fn from(s: EquipSlot) -> i64 {
+        i64::from(s.0)
+    }
+}
+
 /// A spell book by its place in the class's book list (`class->magic.books`).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct BookIdx(pub i32);

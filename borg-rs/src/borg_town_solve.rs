@@ -61,7 +61,7 @@ pub enum GroupKey {
     /// Alternatives serving one shared need (utility model, v5).
     Need(u8),
     /// The wares that fit one equipment slot; at most one is bought.
-    Slot(u8),
+    Slot(crate::borg_types::EquipSlot),
 }
 
 /// One option of a group: what it buys and what it costs.
@@ -440,7 +440,7 @@ pub fn groups(
     stock: &Stock,
     budget: &Budget,
     caution: i64,
-    wearable: impl Fn(&Candidate) -> Option<(u8, i64)>,
+    wearable: impl Fn(&Candidate) -> Option<(crate::borg_types::EquipSlot, i64)>,
     value: impl Fn(&Candidate, i32) -> i64,
 ) -> Vec<Group> {
     // The copies left after the urgent needs.
@@ -452,7 +452,7 @@ pub fn groups(
     let allowed = |bm_cost: i64| caution <= 0 || bm_cost.saturating_mul(caution) <= purse;
 
     let mut by_class: BTreeMap<u16, Vec<usize>> = BTreeMap::new();
-    let mut by_slot: BTreeMap<u8, Vec<(usize, i64)>> = BTreeMap::new();
+    let mut by_slot: BTreeMap<crate::borg_types::EquipSlot, Vec<(usize, i64)>> = BTreeMap::new();
     for (i, c) in stock.candidates.iter().enumerate() {
         if qty[i] < 1 {
             continue;
@@ -603,7 +603,7 @@ mod tests {
             picks: vec![(i, 1)],
             ..opt(c, v, s, w)
         }));
-        Group { key: GroupKey::Slot(key), options }
+        Group { key: GroupKey::Slot(crate::borg_types::EquipSlot(key)), options }
     }
 
     /// P15, the worked instance: A worth 12 for 6 (cap 1), B worth 9 a
@@ -1049,13 +1049,13 @@ mod tests {
         let t = town([&[], &[item(7, 1, 100), item(8, 1, 120)], &[], &[], &[], &[], &[], &[]]);
         let s = build(&t, &[]);
         let wear = |c: &Candidate| match c.kind {
-            7 => Some((3u8, 40)),
-            8 => Some((3u8, 45)),
+            7 => Some((crate::borg_types::EquipSlot(3), 40)),
+            8 => Some((crate::borg_types::EquipSlot(3), 45)),
             _ => None,
         };
         let g = groups(&s, &budget(10_000), 10, wear, |_, _| 0);
         assert_eq!(g.len(), 1);
-        assert_eq!(g[0].key, GroupKey::Slot(3));
+        assert_eq!(g[0].key, GroupKey::Slot(crate::borg_types::EquipSlot(3)));
         let sol = solve(&g, &limits(10_000));
         assert_eq!(sol.chosen, [2], "the better armour, not both");
         assert_eq!(sol.value, 45);

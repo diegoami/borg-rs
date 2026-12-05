@@ -287,7 +287,7 @@ pub(crate) fn add_monster(st: &mut BorgState, r_idx: crate::borg_types::RaceIdx,
     kill.pos = crate::headers::z_type_h::loc { x, y };
     kill.ox = x as u8;
     kill.oy = y as u8;
-    kill.m_idx = n as i16;
+    kill.m_idx = crate::borg_types::MonIdx(n as i32);
     kill.when = st.borg.time.now;
     kill.speed = race.speed as u8;
     // set_health on an unhurt monster: ten stars, the full hit points

@@ -420,12 +420,10 @@ pub fn borg_wear_stuff(st: &mut BorgState, rng: &mut dyn crate::rng::Draw) -> bo
         }
 
         /* Where does it go */
-        let slot = borg_wield_slot(item);
-
         /* Cannot wear this item */
-        if slot < 0 {
+        let Some(crate::borg_types::Slot(slot)) = borg_wield_slot(item) else {
             continue;
-        }
+        };
 
         /* Do not wear certain items if I am over weight limit.  It induces
          * loops */
@@ -588,7 +586,7 @@ struct BestTrial {
 /// of recall.
 pub fn borg_wear_recharge(st: &mut BorgState) -> bool {
     let mut b_i: i32 = -1;
-    let mut b_slot: i32 = -1;
+    let mut b_slot: Option<crate::borg_types::Slot> = None;
 
     /* No resting in danger */
     let (y, x) = (st.borg.c.y, st.borg.c.x);
@@ -663,7 +661,7 @@ pub fn borg_wear_recharge(st: &mut BorgState) -> bool {
     }
     /* Item must be worn to be recharged
      */
-    if b_slot >= inven_wield() {
+    if b_slot.is_some_and(|s| s.0 >= inven_wield()) {
         /* wear the item */
         borg_note(&st.log, "# Swapping Item for Recharge.");
         borg_execute(&st.cmds, Command::Escape);

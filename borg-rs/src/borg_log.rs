@@ -323,10 +323,7 @@ pub fn borg_write_map(st: &mut BorgState, ask: bool) {
     for i in 0..DUNGEON_HGT {
         for j in 0..DUNGEON_WID as i32 {
             let ag = *st.cave.grid(j, i);
-            let m_idx: i16 = match engine::square_monster_midx(j, i) {
-                Some(midx) => midx as i16,
-                None => 0,
-            };
+            let m_idx = engine::square_monster_midx(j, i).unwrap_or_default();
 
             // reset the ch each time through
             let mut ch: wchar_t = b' ' as wchar_t;
@@ -345,7 +342,7 @@ pub fn borg_write_map(st: &mut BorgState, ask: bool) {
             }
 
             // UnKnown Monsters
-            if m_idx != 0 {
+            if m_idx != crate::borg_types::MonIdx(0) {
                 ch = b'&' as wchar_t;
             }
 
@@ -1121,7 +1118,7 @@ fn display_status_window(st: &mut BorgState) {
     put_at(
         42,
         5,
-        lit(st.borg.near.summoner_idx != -1, COLOUR_WHITE),
+        lit(st.borg.near.summoner_idx.is_some(), COLOUR_WHITE),
         b"Summoner very close (AS-Corridor)",
     );
 

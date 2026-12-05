@@ -253,8 +253,8 @@ pub(super) fn borg_best_stuff_aux(
 
             /* Make sure it goes in this slot, special consideration for checking
              * rings */
-            let ws = borg_wield_slot(item);
-            if !((slot == ws) || (slot == inven_right() && ws == inven_left())) {
+            let ws = borg_wield_slot(item).map(|s| s.0);
+            if !((ws == Some(slot)) || (slot == inven_right() && ws == Some(inven_left()))) {
                 continue;
             }
         }

@@ -824,7 +824,7 @@ pub fn race_max_num(r_idx: usize) -> u8 {
 unsafe fn monster_view(m: *const crate::headers::monster_h::monster) -> crate::game_view::MonsterView {
     let m = &*m;
     crate::game_view::MonsterView {
-        midx: m.midx,
+        midx: crate::borg_types::MonIdx(m.midx),
         grid: m.grid,
         hp: m.hp,
         maxhp: m.maxhp,
@@ -850,7 +850,8 @@ pub fn square_monster(x: i32, y: i32) -> Option<crate::game_view::MonsterView> {
 }
 
 /// `cave->monsters[m_idx]` (any slot, live or not).
-pub fn cave_monster(m_idx: i32) -> crate::game_view::MonsterView {
+pub fn cave_monster(midx: crate::borg_types::MonIdx) -> crate::game_view::MonsterView {
+    let m_idx = midx.0;
     let max = i32::from(z_info().level_monster_max);
     assert!((0..max).contains(&m_idx), "monster index {m_idx} out of range");
     // SAFETY: `cave->monsters` has z_info->level_monster_max entries
@@ -1452,12 +1453,12 @@ fn read_store_feat_name(store: usize) -> Vec<u8> {
 // Map and messages (borg-log.c)
 
 /// `square_monster(cave, loc(x, y))->midx`, or `None` for no monster.
-pub fn square_monster_midx(x: i32, y: i32) -> Option<i32> {
+pub fn square_monster_midx(x: i32, y: i32) -> Option<crate::borg_types::MonIdx> {
     // SAFETY: `cave` is the current level; square_monster checks the
     // bounds itself (NULL outside); the result is NULL or a live monster.
     unsafe {
         let m = crate::headers::cave_h::square_monster(crate::headers::cave_h::cave, loc { x, y });
-        (!m.is_null()).then(|| (*m).midx)
+        (!m.is_null()).then(|| crate::borg_types::MonIdx((*m).midx))
     }
 }
 

@@ -456,7 +456,7 @@ mod tests {
     fn an_urgent_home_cure_precedes_a_paid_shop_cure() {
         let mut s=build(&general_and_alchemist(),&[]);
         let mut home=*s.candidates.iter().find(|c|c.kind==CURE_POISON).unwrap();
-        home.shop=7;home.slot=0;home.class=200;home.qty=1;home.price=0;home.slots_cost=0;
+        home.shop=7;home.slot=crate::borg_types::StockSlot(0);home.class=200;home.qty=1;home.price=0;home.slots_cost=0;
         s.candidates.push(home);
         let mut f=facts(0);f.pack_capacity=0;
         let b=Budget::build(&f,&s,&[Need::Poison],serves);

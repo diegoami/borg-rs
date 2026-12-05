@@ -91,7 +91,7 @@ pub fn step(input: &StepInput) -> StepOutput {
                 }
             }
             if let Some(m) = &mut utility.capability {
-                for (id, units) in m.units(i64::from(c.shop), i64::from(c.slot), 1) { m.curves[id][3] += units; }
+                for (id, units) in m.units(i64::from(c.shop), c.slot, 1) { m.curves[id][3] += units; }
             }
             if let Some(f) = input.facts.iter().find(|f| f.shop == c.shop && f.slot == c.slot) {
                 utility.add(f.need, f.reduction);
@@ -129,7 +129,7 @@ pub fn step(input: &StepInput) -> StepOutput {
         for purchase in &input.urgent {
             let c = &input.candidates[purchase.candidate];
             if let Some(m) = &mut utility.capability {
-                for (id, units) in m.units(i64::from(c.shop), i64::from(c.slot), 1) { m.curves[id][3] += units; }
+                for (id, units) in m.units(i64::from(c.shop), c.slot, 1) { m.curves[id][3] += units; }
             }
             if let Some(f) = input.facts.iter().find(|f| f.shop == c.shop && f.slot == c.slot) {
                 utility.add(f.need, f.reduction);
@@ -146,8 +146,8 @@ pub fn step(input: &StepInput) -> StepOutput {
         weight: input.limits.weight + freed.weight,
     };
     let st = st;
-    let facts: BTreeMap<(u8, u8), &WareFact> = input.facts.iter().map(|f| ((f.shop, f.slot), f)).collect();
-    let tryon: BTreeMap<(u8, u8), &TryOn> = input.tryon.iter().map(|t| ((t.shop, t.slot), t)).collect();
+    let facts: BTreeMap<(u8, crate::borg_types::StockSlot), &WareFact> = input.facts.iter().map(|f| ((f.shop, f.slot), f)).collect();
+    let tryon: BTreeMap<(u8, crate::borg_types::StockSlot), &TryOn> = input.tryon.iter().map(|t| ((t.shop, t.slot), t)).collect();
     let mut candidates = input.candidates.clone();
     if input.utility {
         for c in &mut candidates {
@@ -378,7 +378,7 @@ pub fn replay_parts(line: &str) -> Result<(PlanRecord, ReplayParts), String> {
     let candidates: Vec<Candidate> = facts
         .iter()
         .map(|f| {
-            let w = shop_rows.get(&(f.shop, f.slot)).ok_or(format!("ware {}:{} not in shops", f.shop, f.slot))?;
+            let w = shop_rows.get(&(f.shop, f.slot.0)).ok_or(format!("ware {}:{} not in shops", f.shop, f.slot))?;
             match w[..] {
                 [_, tval, sval, qty, price, _] => Ok(Candidate {
                     shop: f.shop,
@@ -397,7 +397,7 @@ pub fn replay_parts(line: &str) -> Result<(PlanRecord, ReplayParts), String> {
             }
         })
         .collect::<Result<_, String>>()?;
-    let index: BTreeMap<(u8, u8), usize> =
+    let index: BTreeMap<(u8, crate::borg_types::StockSlot), usize> =
         candidates.iter().enumerate().map(|(i, c)| ((c.shop, c.slot), i)).collect();
     let urgent_buys = rec
         .urgent
