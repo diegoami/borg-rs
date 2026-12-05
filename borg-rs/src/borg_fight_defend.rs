@@ -196,8 +196,8 @@ fn dark_here(borg: &crate::borg::Borg, cave: &crate::borg_cave::CaveState) -> bo
 }
 
 /// `kill->r_idx >= z_info->r_max - 1` ("player ghosts").
-fn is_ghost(r_idx: u16) -> bool {
-    i32::from(r_idx) >= i32::from(crate::knowledge::z_info().r_max) - 1
+fn is_ghost(r_idx: crate::borg_types::RaceIdx) -> bool {
+    i32::from(r_idx.0) >= i32::from(crate::knowledge::z_info().r_max) - 1
 }
 
 /// `z_info->max_range`
@@ -237,12 +237,12 @@ fn danger_one_here(st: &BorgState, i: i32, full_damage: bool) -> i32 {
 
 /// `streq(r_info[borg.mon.unique].name, name)`
 fn unique_is(borg: &crate::borg::Borg, name: &[u8]) -> bool {
-    crate::knowledge::race_name(borg.mon.unique as usize) == name
+    crate::knowledge::race_name(crate::borg_types::RaceIdx(borg.mon.unique as u16)) == name
 }
 
 /// `rf_has(r_info[r_idx].flags, flag)`
-fn rf(r_idx: u16, flag: u32) -> bool {
-    crate::knowledge::race_flag_has(usize::from(r_idx), flag)
+fn rf(r_idx: crate::borg_types::RaceIdx, flag: u32) -> bool {
+    crate::knowledge::race_flag_has(r_idx, flag)
 }
 
 /// Log the pathway and feature of the spell pathway
@@ -266,7 +266,7 @@ fn borg_log_spellpath(st: &BorgState) {
         } else if ag.kill != 0 {
             let d = danger_one_here(st, i32::from(ag.kill), false);
             let mut m = format!("# Logging Spell pathway ({},{}): ", n_y, n_x).into_bytes();
-            m.extend_from_slice(borg_race_name(i32::from(kill.r_idx)).to_bytes());
+            m.extend_from_slice(borg_race_name(kill.r_idx).to_bytes());
             m.extend_from_slice(format!(", danger {}", d).as_bytes());
             borg_note_bytes(&st.log, &m);
         } else if n_y == st.borg.c.y && n_x == st.borg.c.x {

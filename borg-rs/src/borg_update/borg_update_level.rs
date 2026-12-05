@@ -225,7 +225,7 @@ pub(super) fn count_live_uniques(st: &mut BorgState) {
     while u_i < (r_max - 1) as u32 {
         let u = u_i as usize;
         u_i += 1;
-        let r = crate::knowledge::race(u);
+        let r = crate::knowledge::race(crate::borg_types::RaceIdx(u as u16));
 
         // Skip non-monsters
         if r.name.is_none() {
@@ -233,7 +233,7 @@ pub(super) fn count_live_uniques(st: &mut BorgState) {
         }
 
         // Skip non-uniques
-        if !crate::knowledge::race_flag_has(u, RF_UNIQUE) {
+        if !crate::knowledge::race_flag_has(crate::borg_types::RaceIdx(u as u16), RF_UNIQUE) {
             continue;
         }
 
@@ -248,7 +248,7 @@ pub(super) fn count_live_uniques(st: &mut BorgState) {
         }
 
         // skip certain questor or seasonal Monsters
-        if crate::knowledge::race_flag_has(u, RF_QUESTOR) || crate::knowledge::race_flag_has(u, RF_SEASONAL) {
+        if crate::knowledge::race_flag_has(crate::borg_types::RaceIdx(u as u16), RF_QUESTOR) || crate::knowledge::race_flag_has(crate::borg_types::RaceIdx(u as u16), RF_SEASONAL) {
             continue;
         }
 

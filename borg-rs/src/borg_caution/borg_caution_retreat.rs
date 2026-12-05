@@ -289,7 +289,7 @@ pub(super) fn retreat(st: &mut BorgState, pos_danger: i32, borg_surround: bool) 
                     && st.kills.kills[1..st.kills.nxt.max(1) as usize]
                         .iter()
                         .any(|kill| {
-                            kill.r_idx != 0
+                            kill.r_idx != crate::borg_types::RaceIdx(0)
                                 && borg_timer(&st.borg, kill.when) <= 2
                                 && crate::knowledge::distance(kill.pos, loc { x: x1, y: y1 }) <= 1
                                 && i32::from(kill.speed) > st.borg.tr(BI_SPEED)
@@ -419,7 +419,7 @@ pub(super) fn back_away(st: &mut BorgState, pos_danger: i32, borg_surround: bool
             let kill = &st.kills.kills[ii as usize];
 
             // Skip dead monsters
-            if kill.r_idx == 0 {
+            if kill.r_idx == crate::borg_types::RaceIdx(0) {
                 continue;
             }
 
@@ -526,7 +526,7 @@ pub(super) fn back_away(st: &mut BorgState, pos_danger: i32, borg_surround: bool
         borg_note(&st.log, &note);
 
         // Back away from danger
-        borg_execute(&st.cmds, Command::Move(Dir(i32::from(crate::knowledge::ddd(bi)))));
+        borg_execute(&st.cmds, Command::Move(crate::knowledge::ddd(bi)));
 
         // Reset my Movement and Flow Goals
         st.borg.goal.forget();

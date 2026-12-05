@@ -92,7 +92,7 @@ pub(super) fn borg_attack_aux_leap_into_battle(st: &mut BorgState) -> i32 {
 
     /* Note */
     let mut m = b"# Leaping at ".to_vec();
-    m.extend_from_slice(borg_race_name(i32::from(kill.r_idx)).to_bytes());
+    m.extend_from_slice(borg_race_name(kill.r_idx).to_bytes());
     m.extend_from_slice(
         format!(
             " at ({},{} dist {}) who has {} Hit Points.",
@@ -226,7 +226,7 @@ pub(super) fn borg_attack_aux_maim_foe(st: &mut BorgState) -> i32 {
     /* (the donor checked the simulation again here; only the second pass
      * gets this far) */
     let _ = borg_spell(st, MAIM_FOE);
-    borg_execute(&st.cmds, Command::Direction(Dir(dir)));
+    borg_execute(&st.cmds, Command::Direction(dir));
 
     b_d
 }

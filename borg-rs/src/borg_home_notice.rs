@@ -717,8 +717,8 @@ fn borg_notice_home_aux(st: &BorgState, me: &Me, home: &mut HomeState, in_item: 
 
                 // Skip incorrect books (if we can browse this book, it is
                 // good), only ever store non-dungeon books
-                if st.game.can_browse(kind)
-                    && !crate::knowledge::flag_has(&crate::knowledge::kind(kind).kind_flags, KF_GOOD as i32)
+                if st.game.can_browse(crate::borg_types::KindIdx(kind as u16))
+                    && !crate::knowledge::flag_has(&crate::knowledge::kind(crate::borg_types::KindIdx(kind as u16)).kind_flags, KF_GOOD as i32)
                 {
                     // Count the books
                     add(&mut home.num_book[usize::from(item.sval)], iqty);

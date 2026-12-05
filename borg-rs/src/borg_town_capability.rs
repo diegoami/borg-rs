@@ -301,7 +301,7 @@ fn supplies(item: &borg_item, ctx: &Context, origin: (i64, usize)) -> Vec<(usize
     if !item.aware { return Vec::new(); }
     let st = ctx.st;
     let qty = i64::from(item.iqty).max(1);
-    let mut effects = st.game.kind_effect_values(item.kind as usize, ctx.journey.level as i32);
+    let mut effects = st.game.kind_effect_values(crate::borg_types::KindIdx(item.kind as u16), ctx.journey.level as i32);
     if tval == TV_SCROLL && i32::from(item.sval) == st.item_val.sv_scroll_phase_door {
         return vec![(PHASE, UNIT)]; // TELEPORT(10) is not full Teleportation.
     }
@@ -333,7 +333,7 @@ fn supplies(item: &borg_item, ctx: &Context, origin: (i64, usize)) -> Vec<(usize
         return if item.timeout > 0 { vec![(LIGHT, i64::from(item.timeout) * UNIT)] } else { Vec::new() };
     }
     if tval == TV_DIGGING { return vec![(DIG, UNIT)]; }
-    if crate::knowledge::tval_is_book_k(item.kind as usize) {
+    if crate::knowledge::tval_is_book_k(crate::borg_types::KindIdx(item.kind as u16)) {
         for b in 0..st.game.class().num_books().min(9) {
             let book = st.game.class().book(b);
             if book.tval != i32::from(item.tval) || book.sval != i32::from(item.sval) { continue; }
@@ -368,13 +368,13 @@ fn supplies(item: &borg_item, ctx: &Context, origin: (i64, usize)) -> Vec<(usize
     let uses = if tval == TV_WAND || tval == TV_STAFF { i64::from(item.pval).max(0) * UNIT / qty }
         else if tval == TV_ROD {
             // MINIMISE/AVERAGE are pure; the rod's physical cooldown is not a level gate.
-            let turns = crate::knowledge::kind_recharge_average(item.kind as usize).max(1);
+            let turns = crate::knowledge::kind_recharge_average(crate::borg_types::KindIdx(item.kind as u16)).max(1);
             rod_uses(qty, i64::from(item.timeout), i64::from(turns), ctx.journey.turns) * UNIT / qty
         } else { UNIT };
     for (_, units) in &mut out { *units = *units * uses / UNIT; }
     out.retain(|&(_, units)| units > 0);
     if matches!(tval, TV_WAND | TV_STAFF) && item.pval > 0 {
-        let maximum = crate::knowledge::kind_charge_average(item.kind as usize).max(1);
+        let maximum = crate::knowledge::kind_charge_average(crate::borg_types::KindIdx(item.kind as u16)).max(1);
         if i64::from(item.pval) < i64::from(maximum) * qty { out.push((RECHARGE_TARGET, UNIT)); }
     }
     out
@@ -505,7 +505,7 @@ pub fn audit(st: &BorgState, journey: Journey, model: &Model) {
         && !crate::knowledge::flag_has(&light.flags, crate::headers::list_object_flags_h::OF_NO_FUEL as i32) };
     let _ = writeln!(file, "{{\"hypothetical_known_items\":1,\"class\":{},\"level\":{},\"curves\":{:?}}}", st.borg.tr(BI_CLASS), journey.level, model.curves);
     for kind in 1..usize::from(crate::knowledge::z_info().k_max) {
-        let k = crate::knowledge::kind(kind);
+        let k = crate::knowledge::kind(crate::borg_types::KindIdx(kind as u16));
         if k.name.is_none() { continue; }
         let mut item = crate::borg_item::blank_item();
         item.kind = kind as u32;
@@ -521,7 +521,7 @@ pub fn audit(st: &BorgState, journey: Journey, model: &Model) {
         let units = supplies(&item, &ctx, (0, 0));
         let units_json = units.iter().map(|(id, n)| format!("[{id},{n}]")).collect::<Vec<_>>().join(",");
         let _ = writeln!(file, "{{\"kind\":{},\"name\":{:?},\"tval\":{},\"sval\":{},\"supplies\":[{}],\"gain\":{},\"gear\":{}}}",
-            kind, String::from_utf8_lossy(crate::knowledge::kind_name(kind)), k.tval, k.sval, units_json,
+            kind, String::from_utf8_lossy(crate::knowledge::kind_name(crate::borg_types::KindIdx(kind as u16))), k.tval, k.sval, units_json,
             model.gain(&units), i32::from(crate::borg_inventory::borg_wield_slot(&item) >= 0));
     }
 }

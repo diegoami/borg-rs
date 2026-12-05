@@ -374,8 +374,8 @@ pub fn borg_twitchy(st: &mut BorgState, rng: &mut dyn crate::rng::Draw) -> bool 
         count -= 1;
 
         /* Set goal */
-        st.borg.goal.aim_x(st.borg.c.x + i32::from(crate::knowledge::ddx(dir as usize)));
-        st.borg.goal.aim_y(st.borg.c.y + i32::from(crate::knowledge::ddy(dir as usize)));
+        st.borg.goal.aim_x(st.borg.c.x + Dir(dir).dx());
+        st.borg.goal.aim_y(st.borg.c.y + Dir(dir).dy());
 
         if !st.game.in_bounds_fully(st.borg.goal.g.x, st.borg.goal.g.y) {
             continue;
@@ -408,8 +408,8 @@ pub fn borg_twitchy(st: &mut BorgState, rng: &mut dyn crate::rng::Draw) -> bool 
             }
 
             /* get the location of position + direction */
-            let lx = st.borg.c.x + i32::from(crate::knowledge::ddx(dir as usize));
-            let ly = st.borg.c.y + i32::from(crate::knowledge::ddy(dir as usize));
+            let lx = st.borg.c.x + Dir(dir).dx();
+            let ly = st.borg.c.y + Dir(dir).dy();
 
             if !st.game.in_bounds_fully(lx, ly) {
                 dir += 1;
@@ -462,34 +462,34 @@ pub fn borg_twitchy(st: &mut BorgState, rng: &mut dyn crate::rng::Draw) -> bool 
 /// Note that we use "diagonal" motion whenever possible.
 ///
 /// We return "5" if no motion is needed.
-pub fn borg_extract_dir(y1: i32, x1: i32, y2: i32, x2: i32) -> i32 {
+pub fn borg_extract_dir(y1: i32, x1: i32, y2: i32, x2: i32) -> Dir {
     /* No movement required */
     if y1 == y2 && x1 == x2 {
-        return 5;
+        return Dir(5);
     }
 
     /* South or North */
     if x1 == x2 {
-        return if y1 < y2 { 2 } else { 8 };
+        return Dir(if y1 < y2 { 2 } else { 8 });
     }
 
     /* East or West */
     if y1 == y2 {
-        return if x1 < x2 { 6 } else { 4 };
+        return Dir(if x1 < x2 { 6 } else { 4 });
     }
 
     /* South-east or South-west */
     if y1 < y2 {
-        return if x1 < x2 { 3 } else { 1 };
+        return Dir(if x1 < x2 { 3 } else { 1 });
     }
 
     /* North-east or North-west */
     if y1 > y2 {
-        return if x1 < x2 { 9 } else { 7 };
+        return Dir(if x1 < x2 { 9 } else { 7 });
     }
 
     /* Paranoia */
-    5
+    Dir(5)
 }
 
 /// Given a "source" and "target" locations, travel in a "direction",
@@ -506,35 +506,29 @@ pub fn borg_goto_dir(cave: &crate::borg_cave::CaveState, game: &crate::game_view
     let ax = if x2 > x1 { x2 - x1 } else { x1 - x2 };
 
     /* Is the grid one step in direction d a floor? */
-    let open = |d: i32| {
-        borg_cave_floor_bold(
-            &cave, &game,
-            y1 + i32::from(crate::knowledge::ddy(d as usize)),
-            x1 + i32::from(crate::knowledge::ddx(d as usize)),
-        )
-    };
+    let open = |d: Dir| borg_cave_floor_bold(&cave, &game, y1 + d.dy(), x1 + d.dx());
 
     /* Default direction */
     let e = borg_extract_dir(y1, x1, y2, x2);
 
     /* Adjacent location, use default */
     if ax <= 1 && ay <= 1 {
-        return Dir(e);
+        return e;
     }
 
     /* Try south/north (primary) */
     if ay > ax {
-        let d = if y1 < y2 { 2 } else { 8 };
+        let d = Dir(if y1 < y2 { 2 } else { 8 });
         if open(d) {
-            return Dir(d);
+            return d;
         }
     }
 
     /* Try east/west (primary) */
     if ay < ax {
-        let d = if x1 < x2 { 6 } else { 4 };
+        let d = Dir(if x1 < x2 { 6 } else { 4 });
         if open(d) {
-            return Dir(d);
+            return d;
         }
     }
 
@@ -543,57 +537,57 @@ pub fn borg_goto_dir(cave: &crate::borg_cave::CaveState, game: &crate::game_view
 
     /* Check for walls */
     if open(d) {
-        return Dir(d);
+        return d;
     }
 
     /* Try south/north (secondary) */
     if ay <= ax {
-        let d = if y1 < y2 { 2 } else { 8 };
+        let d = Dir(if y1 < y2 { 2 } else { 8 });
         if open(d) {
-            return Dir(d);
+            return d;
         }
     }
 
     /* Try east/west (secondary) */
     if ay >= ax {
-        let d = if x1 < x2 { 6 } else { 4 };
+        let d = Dir(if x1 < x2 { 6 } else { 4 });
         if open(d) {
-            return Dir(d);
+            return d;
         }
     }
 
     /* Circle obstacles */
     if ay == 0 {
         /* Circle to the south */
-        let d = if x1 < x2 { 3 } else { 1 };
+        let d = Dir(if x1 < x2 { 3 } else { 1 });
         if open(d) {
-            return Dir(d);
+            return d;
         }
 
         /* Circle to the north */
-        let d = if x1 < x2 { 9 } else { 7 };
+        let d = Dir(if x1 < x2 { 9 } else { 7 });
         if open(d) {
-            return Dir(d);
+            return d;
         }
     }
 
     /* Circle obstacles */
     if ax == 0 {
         /* Circle to the east */
-        let d = if y1 < y2 { 3 } else { 9 };
+        let d = Dir(if y1 < y2 { 3 } else { 9 });
         if open(d) {
-            return Dir(d);
+            return d;
         }
 
         /* Circle to the west */
-        let d = if y1 < y2 { 1 } else { 7 };
+        let d = Dir(if y1 < y2 { 1 } else { 7 });
         if open(d) {
-            return Dir(d);
+            return d;
         }
     }
 
     /* Oops */
-    Dir(e)
+    e
 }
 
 /// check to make sure there are no monsters around that should prevent resting
@@ -692,13 +686,13 @@ pub fn borg_check_rest(st: &BorgState, y: i32, x: i32) -> bool {
     let mut i = 1;
     while i < i32::from(st.kills.nxt) {
         let kill = st.kills.kills[i as usize];
-        let r_idx = usize::from(kill.r_idx);
+        let r_idx = kill.r_idx;
 
         let x9 = kill.pos.x;
         let y9 = kill.pos.y;
 
         /* Skip dead monsters */
-        if kill.r_idx == 0 {
+        if kill.r_idx == crate::borg_types::RaceIdx(0) {
             i += 1;
             continue;
         }
@@ -821,15 +815,15 @@ mod tests {
 
     #[test]
     fn extract_dir_matches_c() {
-        assert_eq!(borg_extract_dir(5, 5, 5, 5), 5);
-        assert_eq!(borg_extract_dir(5, 5, 9, 5), 2);
-        assert_eq!(borg_extract_dir(5, 5, 1, 5), 8);
-        assert_eq!(borg_extract_dir(5, 5, 5, 9), 6);
-        assert_eq!(borg_extract_dir(5, 5, 5, 1), 4);
-        assert_eq!(borg_extract_dir(5, 5, 9, 9), 3);
-        assert_eq!(borg_extract_dir(5, 5, 9, 1), 1);
-        assert_eq!(borg_extract_dir(5, 5, 1, 9), 9);
-        assert_eq!(borg_extract_dir(5, 5, 1, 1), 7);
+        assert_eq!(borg_extract_dir(5, 5, 5, 5), Dir(5));
+        assert_eq!(borg_extract_dir(5, 5, 9, 5), Dir(2));
+        assert_eq!(borg_extract_dir(5, 5, 1, 5), Dir(8));
+        assert_eq!(borg_extract_dir(5, 5, 5, 9), Dir(6));
+        assert_eq!(borg_extract_dir(5, 5, 5, 1), Dir(4));
+        assert_eq!(borg_extract_dir(5, 5, 9, 9), Dir(3));
+        assert_eq!(borg_extract_dir(5, 5, 9, 1), Dir(1));
+        assert_eq!(borg_extract_dir(5, 5, 1, 9), Dir(9));
+        assert_eq!(borg_extract_dir(5, 5, 1, 1), Dir(7));
     }
 
     #[test]

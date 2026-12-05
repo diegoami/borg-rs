@@ -82,7 +82,7 @@ pub(super) fn notice_pack_item(core: &crate::borg::CoreState, game: &crate::game
         /* Books */
         TV_MAGIC_BOOK | TV_PRAYER_BOOK | TV_NATURE_BOOK | TV_SHADOW_BOOK | TV_OTHER_BOOK => {
             /* Skip incorrect books (if we can browse this book, it is good) */
-            if !game.can_browse(item.kind as usize) {
+            if !game.can_browse(crate::borg_types::KindIdx(item.kind as u16)) {
                 return;
             }
             /* Count the books (a book number of -1 panics where C writes

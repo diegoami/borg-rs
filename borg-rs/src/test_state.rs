@@ -276,12 +276,12 @@ fn room(st: &mut BorgState) {
 /// (`x`, `y`), as `borg_new_kill` records one the game shows (the game's
 /// monster: the race's speed, unhurt, asleep or awake as given), and return
 /// its index.
-pub(crate) fn add_monster(st: &mut BorgState, r_idx: u16, x: i32, y: i32, hp: i16, awake: bool) -> usize {
+pub(crate) fn add_monster(st: &mut BorgState, r_idx: crate::borg_types::RaceIdx, x: i32, y: i32, hp: i16, awake: bool) -> usize {
     use crate::borg_headers::borg_trait_h::BI_SPEED;
     let n = st.kills.nxt as usize;
     st.kills.nxt += 1;
     st.kills.cnt += 1;
-    let race = crate::knowledge::race(usize::from(r_idx));
+    let race = crate::knowledge::race(r_idx);
     let mut kill = crate::borg_flow_kill::BorgKill::BLANK;
     kill.r_idx = r_idx;
     kill.pos = crate::headers::z_type_h::loc { x, y };
@@ -294,7 +294,7 @@ pub(crate) fn add_monster(st: &mut BorgState, r_idx: u16, x: i32, y: i32, hp: i1
     kill.power = hp;
     kill.injury = 0;
     kill.level = race.level as i16;
-    kill.awake = awake || crate::knowledge::race_flag_has(usize::from(r_idx), crate::headers::list_mon_race_flags_h::RF_NEVER_MOVE);
+    kill.awake = awake || crate::knowledge::race_flag_has(r_idx, crate::headers::list_mon_race_flags_h::RF_NEVER_MOVE);
     // borg_update_kill_old's moves (times ten)
     let t = {
         let e = i32::from(crate::knowledge::extract_energy(st.borg.tr(BI_SPEED) as usize));
@@ -345,7 +345,7 @@ fn light_a_torch(st: &mut BorgState) {
 /// records what the game shows of an object in the pack or a store
 /// (Track O2, O15).
 pub(crate) fn object(kind: u32, qty: u8, name: &str) -> crate::borg_headers::borg_item_h::borg_item {
-    let k = crate::knowledge::kind(kind as usize);
+    let k = crate::knowledge::kind(crate::borg_types::KindIdx(kind as u16));
     let mut item = crate::borg_item::blank_item();
     for (d, &c) in item.desc.iter_mut().zip(name.as_bytes().iter()) {
         *d = c as core::ffi::c_char;

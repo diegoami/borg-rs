@@ -99,7 +99,7 @@ pub(super) fn borg_defend_aux_tele_away_morgoth_score(st: &BorgState, sc: &mut F
         let kill = st.kills.kills[i as usize];
 
         /* Skip dead monsters */
-        if kill.r_idx == 0 {
+        if kill.r_idx == crate::borg_types::RaceIdx(0) {
             continue;
         }
 
@@ -180,7 +180,7 @@ pub(super) fn borg_defend_aux_banishment_morgoth(st: &mut BorgState) -> i32 {
             let r_idx = st.kills.kills[i as usize].r_idx;
 
             /* dead monsters or "player ghosts" */
-            if r_idx == 0 || is_ghost(r_idx) {
+            if r_idx == crate::borg_types::RaceIdx(0) || is_ghost(r_idx) {
                 continue;
             }
 
@@ -239,7 +239,7 @@ pub(super) fn borg_defend_aux_banishment_morgoth_score(st: &BorgState) -> Option
         let kill = st.kills.kills[i as usize];
 
         /* Skip dead monsters */
-        if kill.r_idx == 0 {
+        if kill.r_idx == crate::borg_types::RaceIdx(0) {
             continue;
         }
 
@@ -363,12 +363,12 @@ pub(super) fn borg_defend_aux_light_morgoth_score(st: &BorgState) -> Option<(i32
         let kill = &st.kills.kills[i as usize];
 
         /* Skip dead monsters */
-        if kill.r_idx == 0 {
+        if kill.r_idx == crate::borg_types::RaceIdx(0) {
             continue;
         }
 
         /* Skip non- Morgoth monsters */
-        if u32::from(kill.r_idx) != st.borg.id.morgoth {
+        if u32::from(kill.r_idx.0) != st.borg.id.morgoth {
             continue;
         }
 

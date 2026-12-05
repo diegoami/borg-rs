@@ -117,13 +117,13 @@ fn borg_adjacent_kill_in_one_blow(borg: &crate::borg::Borg, items: &crate::borg_
         let i = i32::from(i);
         let kill = &kills.kills[i as usize];
 
-        if kill.r_idx == 0 {
+        if kill.r_idx == crate::borg_types::RaceIdx(0) {
             continue;
         }
         // C: `kill->r_idx >= z_info->r_max - 1`. `r_max` is a `uint16_t`
         // promoted to `int`, so the comparison is signed; with an empty
         // race table `r_max - 1` is -1 and every kill is skipped.
-        if crate::knowledge::r_max() == 0 || kill.r_idx as i32 >= crate::knowledge::r_max() as i32 - 1 {
+        if crate::knowledge::r_max() == 0 || i32::from(kill.r_idx.0) >= crate::knowledge::r_max() as i32 - 1 {
             continue;
         }
         if borg_timer(&borg, kill.when) > 2 {
@@ -897,7 +897,7 @@ mod engine_free_tests {
         let mut st = crate::test_state::warrior_in_a_room();
         st.game.notice.as_mut().unwrap().chp = chp;
         for &(r, x, y, hp, awake) in monsters {
-            crate::test_state::add_monster(&mut st, r, x, y, hp, awake);
+            crate::test_state::add_monster(&mut st, crate::borg_types::RaceIdx(r), x, y, hp, awake);
         }
         let mut rng = crate::rng::QuickRng { value: 1 };
         crate::borg_trait::borg_notice(&mut st, true);

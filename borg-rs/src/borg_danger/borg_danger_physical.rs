@@ -36,14 +36,14 @@ pub(super) fn borg_danger_physical(
     }
 
     // Mega-Hack -- unknown monsters (or "player ghosts"
-    if kill.r_idx == 0 {
+    if kill.r_idx == crate::borg_types::RaceIdx(0) {
         return 1000;
     }
-    if i32::from(kill.r_idx) >= i32::from(crate::knowledge::z_info().r_max) - 1 {
+    if i32::from(kill.r_idx.0) >= i32::from(crate::knowledge::z_info().r_max) - 1 {
         return 1000;
     }
 
-    let r_idx = usize::from(kill.r_idx);
+    let r_idx = kill.r_idx;
     let level = crate::knowledge::race(r_idx).level;
     let half = !flags.attacking && pfe;
 

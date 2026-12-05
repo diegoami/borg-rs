@@ -84,7 +84,7 @@ pub struct MonsterView {
     pub m_timed: [i16; crate::headers::list_mon_timed_h::MON_TMD_MAX as usize],
     pub mspeed: u8,
     /// `race->ridx`, `None` for a NULL race (an unused slot).
-    pub ridx: Option<u32>,
+    pub ridx: Option<crate::borg_types::RaceIdx>,
     /// `attr`: the colour the monster is drawn in
     pub attr: u8,
     /// `mimicked_obj != NULL`: the monster mimics an object
@@ -402,9 +402,9 @@ impl GameView {
     }
 
     /// `k_info[kidx].aware` (panics out of range).
-    pub fn kind_aware(&self, kidx: usize) -> bool {
-        assert!(kidx < self.kind_aware.len(), "object kind {kidx} out of range");
-        self.kind_aware[kidx]
+    pub fn kind_aware(&self, kidx: crate::borg_types::KindIdx) -> bool {
+        assert!(kidx.ix() < self.kind_aware.len(), "object kind {kidx} out of range");
+        self.kind_aware[kidx.ix()]
     }
 
     /// `player_has_temporary_brand(player, idx)`: a timed effect with this
@@ -464,9 +464,9 @@ impl GameView {
 
     /// The average magnitude of each effect of a kind at `level`, as
     /// `(index, subtype, amount)` (see `knowledge::effect_values`).
-    pub fn kind_effect_values(&self, kidx: usize, level: i32) -> Vec<(u16, i32, i64)> {
+    pub fn kind_effect_values(&self, kidx: crate::borg_types::KindIdx, level: i32) -> Vec<(u16, i32, i64)> {
         let kind_dice = self.kind_dice.value();
-        let live = kind_dice.binary_search_by_key(&kidx, |(k, _)| *k).map_or(&[][..], |i| &kind_dice[i].1[..]);
+        let live = kind_dice.binary_search_by_key(&kidx, |(k, _)| crate::borg_types::KindIdx((*k) as u16)).map_or(&[][..], |i| &kind_dice[i].1[..]);
         crate::knowledge::effect_values(&crate::knowledge::kind(kidx).effect_list, live, level, |t| self.timed(t))
     }
 
@@ -479,7 +479,7 @@ impl GameView {
 
     /// `obj_kind_can_browse(&k_info[kidx])`: the player's class can
     /// browse books of this kind.
-    pub fn can_browse(&self, kidx: usize) -> bool {
+    pub fn can_browse(&self, kidx: crate::borg_types::KindIdx) -> bool {
         let k = crate::knowledge::kind(kidx);
         self.class().can_browse(k.tval, k.sval)
     }

@@ -25,7 +25,7 @@ pub fn borg_thrust_damage_one(borg: &crate::borg::Borg, items: &crate::borg_item
     if is_ghost(r) {
         return 0;
     }
-    let r_ptr = crate::knowledge::race(usize::from(r));
+    let r_ptr = crate::knowledge::race(r);
 
     /* Damage */
     let mut dam = i32::from(item.dd) * (i32::from(item.ds) + 1) / 2;
@@ -218,7 +218,7 @@ pub(super) fn borg_attack_aux_thrust(st: &mut BorgState) -> i32 {
 
     /* Note */
     let mut m = b"# Facing ".to_vec();
-    m.extend_from_slice(borg_race_name(i32::from(kill.r_idx)).to_bytes());
+    m.extend_from_slice(borg_race_name(kill.r_idx).to_bytes());
     m.extend_from_slice(format!(" at ({},{}) who has {} Hit Points.", g.y, g.x, kill.power).as_bytes());
     borg_note_bytes(&st.log, &m);
     let mut m = b"# Attacking with weapon '".to_vec();
@@ -230,7 +230,7 @@ pub(super) fn borg_attack_aux_thrust(st: &mut BorgState) -> i32 {
     let dir = borg_extract_dir(st.borg.c.y, st.borg.c.x, g.y, g.x);
 
     /* Attack the grid */
-    borg_execute(&st.cmds, Command::Alter(Dir(dir)));
+    borg_execute(&st.cmds, Command::Alter(dir));
 
     /* Success */
     b_d
@@ -300,8 +300,8 @@ pub(super) fn borg_attack_aux_thrust_score(st: &BorgState, _sc: &mut FightScratc
 /// The best brand/slay multiplier of an object (or of the player's
 /// temporary brands and slays for an empty slot) against a race
 /// (`borg_best_mult`, adapted from player_attack.c make_ranged_shot()).
-pub(super) fn borg_best_mult(game: &crate::game_view::GameView, obj: &borg_item, r_idx: u16) -> i32 {
-    let flags = &crate::knowledge::race(usize::from(r_idx)).flags;
+pub(super) fn borg_best_mult(game: &crate::game_view::GameView, obj: &borg_item, r_idx: crate::borg_types::RaceIdx) -> i32 {
+    let flags = &crate::knowledge::race(r_idx).flags;
     let mut max_mult = 1;
 
     /* Brands */

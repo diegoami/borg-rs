@@ -989,7 +989,7 @@ mod engine_free_tests {
     /// with `food` rations of food.
     fn flow_past_an_eye(food: i32) -> (BorgState, FlowMap) {
         let mut st = warrior_in_a_room();
-        add_monster(&mut st, FLOATING_EYE, 50, 32, 11, true);
+        add_monster(&mut st, crate::borg_types::RaceIdx(FLOATING_EYE), 50, 32, 11, true);
         st.borg.trait_[crate::borg_headers::borg_trait_h::BI_FOOD as usize] = food;
         let map = flow_to(&mut st, 45, 33);
         (st, map)

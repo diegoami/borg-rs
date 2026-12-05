@@ -183,7 +183,7 @@ fn is_device(tval: u8) -> bool {
 
 /// `obj_kind_can_browse(&k_info[item->kind])`
 fn can_browse(game: &crate::game_view::GameView, item: &borg_item) -> bool {
-    game.can_browse(item.kind as usize)
+    game.can_browse(crate::borg_types::KindIdx(item.kind as u16))
 }
 
 /// `iqty -= qty` on an `uint8_t`.

@@ -339,8 +339,8 @@ pub fn borg_write_map(st: &mut BorgState, ask: bool) {
             // Known Items
             if ag.take != 0 {
                 let kidx = st.takes.takes[usize::from(ag.take)].kidx;
-                if kidx != 0 {
-                    ch = crate::knowledge::kind(kidx as usize).d_char;
+                if kidx != crate::borg_types::KindIdx(0) {
+                    ch = crate::knowledge::kind(kidx).d_char;
                 }
             }
 
@@ -352,7 +352,7 @@ pub fn borg_write_map(st: &mut BorgState, ask: bool) {
             // Known Monsters
             if ag.kill != 0 {
                 let kill = st.kills.kills[usize::from(ag.kill)];
-                ch = crate::knowledge::race(usize::from(kill.r_idx)).d_char;
+                ch = crate::knowledge::race(kill.r_idx).d_char;
             }
 
             // The Player
@@ -382,12 +382,12 @@ pub fn borg_write_map(st: &mut BorgState, ask: bool) {
         let kill = st.kills.kills[i as usize];
 
         // Skip dead monsters
-        if kill.r_idx == 0 {
+        if kill.r_idx == crate::borg_types::RaceIdx(0) {
             continue;
         }
 
         // Note
-        let name = crate::borg_flow_kill::borg_race_name(i32::from(kill.r_idx)).to_bytes();
+        let name = crate::borg_flow_kill::borg_race_name(kill.r_idx).to_bytes();
         putf(
             f,
             &cat(&[
@@ -1095,7 +1095,7 @@ fn display_status_window(st: &mut BorgState) {
             58,
             2,
             attr,
-            &cat(&[b"(", crate::knowledge::race_name(unique as usize), b")"]),
+            &cat(&[b"(", crate::knowledge::race_name(crate::borg_types::RaceIdx(unique as u16)), b")"]),
         );
     } else {
         put_at(

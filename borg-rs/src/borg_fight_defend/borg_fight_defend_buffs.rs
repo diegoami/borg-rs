@@ -70,7 +70,7 @@ pub(super) fn borg_defend_aux_bless_score(st: &BorgState, p1: i32) -> Option<(i3
         let kill = &st.kills.kills[i as usize];
 
         /* Skip dead monsters */
-        if kill.r_idx == 0 {
+        if kill.r_idx == crate::borg_types::RaceIdx(0) {
             continue;
         }
 
@@ -534,7 +534,7 @@ pub(super) fn near_evil(borg: &crate::borg::Borg, cave: &crate::borg_cave::CaveS
         let kill = &kills.kills[i as usize];
 
         /* Skip dead monsters */
-        if kill.r_idx == 0 {
+        if kill.r_idx == crate::borg_types::RaceIdx(0) {
             continue;
         }
 

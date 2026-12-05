@@ -298,7 +298,7 @@ pub(super) fn update_map_grid(st: &mut BorgState, x: i32, y: i32) {
             let ridx = m
                 .ridx
                 .expect("visible monster without a race (C NULL dereference)");
-            wank.t_c = crate::knowledge::race(ridx as usize).d_char;
+            wank.t_c = crate::knowledge::race(ridx).d_char;
 
             // HACK Check if the monster is a mimic. The borg shouldn't
             // auto-know what is and isn't a mimic

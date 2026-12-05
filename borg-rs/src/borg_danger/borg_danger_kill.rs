@@ -79,16 +79,16 @@ pub(super) fn danger_one_kill(
     let mut monster_speed: i32 = i32::from(kill.speed);
 
     // Paranoia
-    if kill.r_idx == 0 {
+    if kill.r_idx == crate::borg_types::RaceIdx(0) {
         return 0;
     }
 
     // "player ghosts"
-    if i32::from(kill.r_idx) >= i32::from(crate::knowledge::z_info().r_max) - 1 {
+    if i32::from(kill.r_idx.0) >= i32::from(crate::knowledge::z_info().r_max) - 1 {
         return 100;
     }
 
-    let r_ptr = crate::knowledge::race(usize::from(kill.r_idx));
+    let r_ptr = crate::knowledge::race(kill.r_idx);
     let flags = SpellFlags::read(me);
 
     // Skip certain monster indexes.
@@ -627,7 +627,7 @@ pub fn borg_danger_as(
         let kill = st.kills.kills[i as usize];
 
         // Skip dead monsters
-        if kill.r_idx == 0 {
+        if kill.r_idx == crate::borg_types::RaceIdx(0) {
             continue;
         }
 

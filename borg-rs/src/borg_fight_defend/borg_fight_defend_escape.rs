@@ -128,7 +128,7 @@ pub(super) fn borg_defend_aux_tele_away_score(st: &BorgState, sc: &mut FightScra
         let kill = st.kills.kills[i as usize];
 
         /* Skip dead monsters */
-        if kill.r_idx == 0 {
+        if kill.r_idx == crate::borg_types::RaceIdx(0) {
             continue;
         }
 
@@ -625,7 +625,7 @@ pub(super) fn borg_defend_aux_rest_score(st: &BorgState, notes: &mut Notes) -> O
         let y9 = kill.pos.y;
 
         /* Skip dead monsters */
-        if kill.r_idx == 0 {
+        if kill.r_idx == crate::borg_types::RaceIdx(0) {
             continue;
         }
 
@@ -643,7 +643,7 @@ pub(super) fn borg_defend_aux_rest_score(st: &BorgState, notes: &mut Notes) -> O
 
         /* If I can see Morgoth or a guy with Ranged Attacks, don't rest. */
         if borg_los(&st.cave, &st.game, st.borg.c.y, st.borg.c.x, kill.pos.y, kill.pos.x)
-            && (u32::from(kill.r_idx) == st.borg.id.morgoth || kill.ranged_attack != 0)
+            && (u32::from(kill.r_idx.0) == st.borg.id.morgoth || kill.ranged_attack != 0)
             && avoid(&st.borg) <= tr(&st.borg, BI_CURHP)
         {
             notes.note("# Not resting. I can see Morgoth or a shooter.");
