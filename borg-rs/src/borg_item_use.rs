@@ -20,7 +20,7 @@ use crate::borg_inventory::borg_slot;
 use crate::borg_io::{borg_keypress, borg_note_bytes, ESCAPE};
 use crate::borg_item::inven_wield;
 use crate::borg_item_analyze::borg_obj_has_effect;
-use crate::borg_magic::{borg_spell, borg_spell_fail, borg_spell_okay_fail};
+use crate::borg_magic::{borg_spell, borg_spell_fail};
 use crate::engine;
 use crate::borg_headers::borg_item_h::borg_item;
 use crate::borg_headers::borg_magic_h::{
@@ -33,7 +33,7 @@ use crate::borg_headers::borg_trait_h::{
 };
 use crate::headers::list_effects_h::EF_NOURISH;
 use crate::headers::list_tvals_h::{
-    TV_DRAG_ARMOR, TV_FOOD, TV_MUSHROOM, TV_POTION, TV_RING, TV_ROD, TV_SCROLL, TV_STAFF, TV_WAND,
+    TV_FOOD, TV_MUSHROOM, TV_POTION, TV_ROD, TV_SCROLL, TV_STAFF, TV_WAND,
 };
 use crate::headers::ui_event_h::keycode_t;
 use crate::state::BorgState;
@@ -41,7 +41,7 @@ use crate::track_r;
 use crate::track_r::consumable_attempts::Check as Consumable;
 use crate::track_r::consumable_check as check_consumable;
 use crate::track_r::effects::Effect;
-use crate::track_r::use_items::{UseAction, UseCheck, UseOrder, UsePlan, UseStage};
+use crate::track_r::use_items::{UseAction, UseCheck, UseStage};
 use crate::track_r::item::{ActivationItem, ActivationRule, DeviceFailure, DeviceUse};
 
 /// borg-item-use.c function statics.
@@ -83,6 +83,7 @@ fn clear_shop_goals(st: &mut BorgState) {
 }
 
 /// The donor guards the zero divisor for dragon armour only.
+#[cfg(test)]
 fn native_device_failure(input: DeviceFailure) -> i32 {
     let mut skill = input.skill;
     if input.confused {
@@ -105,9 +106,66 @@ fn item_failure(st: &BorgState, item: &borg_item, dragon_armour: bool) -> i32 {
         item_level: i32::from(item.level),
         dragon_armour,
     };
-    track_r::device_failure(input, native_device_failure)
+    track_r::device_failure(input)
 }
 
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn track_r_activation_check_and_execution_keep_distinct_slot_rules() {
+        let ring = ActivationItem {
+            quantity: 0, aware: true, identified: true, tval: TV_RING as u8,
+            sval: 2, activation: 3, timeout: 0,
+        };
+        let negative_timeout = ActivationItem { quantity: 1, timeout: -1, ..ring };
+        let cases = [
+            (ActivationRule::CheckRing(2), ring, false),
+            (ActivationRule::UseRing(2), ring, true),
+            (ActivationRule::CheckItem(3), negative_timeout, true),
+            (ActivationRule::UseItem(3), negative_timeout, false),
+        ];
+        for (rule, item, expected) in cases {
+            assert_eq!(rule.matches(item), expected);
+        }
+    }
+
+    #[test]
+    fn track_r_device_readiness_matches_donor_at_exception_boundaries() {
+        let purposes = [
+            DeviceUse::Ordinary,
+            DeviceUse::ZapRod { recall: false },
+            DeviceUse::ZapRod { recall: true },
+            DeviceUse::UseStaff { teleport: false, cannot_read: true },
+            DeviceUse::UseStaff { teleport: true, cannot_read: true },
+            DeviceUse::UseStaff { teleport: true, cannot_read: false },
+            DeviceUse::CheckStaff { destruction: false, teleport: true, confused: false },
+            DeviceUse::CheckStaff { destruction: false, teleport: true, confused: true },
+            DeviceUse::CheckStaff { destruction: false, teleport: false, confused: true },
+            DeviceUse::CheckStaff { destruction: true, teleport: false, confused: false },
+        ];
+        for purpose in purposes {
+            for failure in [-1, 499, 500, 501, 649, 650, 651] {
+                assert_eq!(purpose.ready(failure), native_device_ready(purpose, failure));
+            }
+        }
+    }
+
+    #[test]
+    fn track_r_device_failure_matches_rounding_and_dragon_divisor_fallback() {
+        for confused in [false, true] {
+            for skill in [0, 1, 17, 40, 100] {
+                for item_level in [0, 1, 20, 89, 90, 91, 100, 130, 165, 190] {
+                    let input = DeviceFailure { skill, confused, item_level, dragon_armour: true };
+                    assert_eq!(input.chance(), native_device_failure(input), "{input:?}");
+                }
+            }
+        }
+    }
+}
+
+#[cfg(test)]
 fn native_device_ready(purpose: DeviceUse, failure: i32) -> bool {
     match purpose {
         DeviceUse::Ordinary => {
@@ -147,63 +205,6 @@ fn native_device_ready(purpose: DeviceUse, failure: i32) -> bool {
     true
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn track_r_activation_check_and_execution_keep_distinct_slot_rules() {
-        let ring = ActivationItem {
-            quantity: 0, aware: true, identified: true, tval: TV_RING as u8,
-            sval: 2, activation: 3, timeout: 0,
-        };
-        let negative_timeout = ActivationItem { quantity: 1, timeout: -1, ..ring };
-        let cases = [
-            (ActivationRule::CheckRing(2), ring, false),
-            (ActivationRule::UseRing(2), ring, true),
-            (ActivationRule::CheckItem(3), negative_timeout, true),
-            (ActivationRule::UseItem(3), negative_timeout, false),
-        ];
-        for (rule, item, expected) in cases {
-            assert_eq!(native_activation_match(rule, item), expected);
-            assert_eq!(rule.matches(item), expected);
-        }
-    }
-
-    #[test]
-    fn track_r_device_readiness_matches_donor_at_exception_boundaries() {
-        let purposes = [
-            DeviceUse::Ordinary,
-            DeviceUse::ZapRod { recall: false },
-            DeviceUse::ZapRod { recall: true },
-            DeviceUse::UseStaff { teleport: false, cannot_read: true },
-            DeviceUse::UseStaff { teleport: true, cannot_read: true },
-            DeviceUse::UseStaff { teleport: true, cannot_read: false },
-            DeviceUse::CheckStaff { destruction: false, teleport: true, confused: false },
-            DeviceUse::CheckStaff { destruction: false, teleport: true, confused: true },
-            DeviceUse::CheckStaff { destruction: false, teleport: false, confused: true },
-            DeviceUse::CheckStaff { destruction: true, teleport: false, confused: false },
-        ];
-        for purpose in purposes {
-            for failure in [-1, 499, 500, 501, 649, 650, 651] {
-                assert_eq!(purpose.ready(failure), native_device_ready(purpose, failure));
-            }
-        }
-    }
-
-    #[test]
-    fn track_r_device_failure_matches_rounding_and_dragon_divisor_fallback() {
-        for confused in [false, true] {
-            for skill in [0, 1, 17, 40, 100] {
-                for item_level in [0, 1, 20, 89, 90, 91, 100, 130, 165, 190] {
-                    let input = DeviceFailure { skill, confused, item_level, dragon_armour: true };
-                    assert_eq!(input.chance(), native_device_failure(input), "{input:?}");
-                }
-            }
-        }
-    }
-}
-
 /// Index of the last item in the pack that is not empty, has the given
 /// tval test true and is not aware (the `*_unknown` scans), or -1.
 fn last_unaware(st: &BorgState, tval_ok: impl Fn(u32) -> bool) -> i32 {
@@ -218,7 +219,6 @@ fn last_unaware(st: &BorgState, tval_ok: impl Fn(u32) -> bool) -> i32 {
         let aware = item.aware;
         if !check_consumable(
             Consumable::UnknownMatch { quantity, type_matches, aware },
-            || quantity != 0 && type_matches && !aware,
         ) {
             continue;
         }
@@ -249,18 +249,18 @@ pub fn borg_quaff_crit(st: &mut BorgState, no_check: bool) -> bool {
     let last = st.item_use.when_last_quaff;
     let elapsed = st.borg.time.now - last;
     let vanilla = cfg!(feature = "vanilla-angband");
-    let native = || if vanilla { elapsed > 4 } else { last != 0 && (1..=4).contains(&elapsed) };
-    if check_consumable(Consumable::CriticalRation { vanilla, last, elapsed }, native) {
+
+    if check_consumable(Consumable::CriticalRation { vanilla, last, elapsed }) {
         let draw = engine::randint0(100);
         track_r::observe(Effect::CriticalPotionRoll { draw });
-        if check_consumable(Consumable::CriticalRoll(draw), || draw + 1 < 75) {
+        if check_consumable(Consumable::CriticalRoll(draw)) {
             return false;
         }
     }
 
     /* Save the last two for when we really need them */
     let quantity = st.borg.tr(BI_ACCW);
-    if !check_consumable(Consumable::CriticalStock(quantity), || quantity >= 2) {
+    if !check_consumable(Consumable::CriticalStock(quantity)) {
         return false;
     }
 
@@ -333,7 +333,6 @@ fn can_read_scroll(st: &BorgState, unknown: bool) -> bool {
     let forgetful = !unknown && !dark && !blind && !confused && st.borg.tr(BI_ISFORGET) != 0;
     check_consumable(
         Consumable::Read { dark, blind, confused, forgetful, unknown },
-        || !dark && !blind && !confused && !forgetful,
     )
 }
 
@@ -468,7 +467,6 @@ pub fn borg_eat_food_any(st: &mut BorgState) -> bool {
         let edible = tval == TV_FOOD;
         if !check_consumable(
             Consumable::Food { quantity, aware, edible },
-            || quantity != 0 && aware && edible,
         ) {
             continue;
         }
@@ -490,7 +488,6 @@ pub fn borg_eat_food_any(st: &mut BorgState) -> bool {
         let edible = tval == TV_FOOD || tval == TV_MUSHROOM;
         if !check_consumable(
             Consumable::Food { quantity, aware, edible },
-            || quantity != 0 && aware && edible,
         ) {
             continue;
         }
@@ -559,7 +556,7 @@ pub fn borg_equips_rod(st: &mut BorgState, sval: i32) -> bool {
     }
 
     let failure = item_failure(st, &st.items.items[i as usize], false);
-    track_r::device_ready(DeviceUse::Ordinary, failure, native_device_ready)
+    track_r::device_ready(DeviceUse::Ordinary, failure)
 }
 
 /// Attempt to zap the given (charged) rod (by sval).
@@ -579,7 +576,7 @@ pub fn borg_zap_rod(st: &mut BorgState, sval: i32) -> bool {
 
     let failure = item_failure(st, &st.items.items[i as usize], false);
     let purpose = DeviceUse::ZapRod { recall: sval == st.item_val.sv_rod_recall };
-    if !track_r::device_ready(purpose, failure, native_device_ready) {
+    if !track_r::device_ready(purpose, failure) {
         return false;
     }
 
@@ -675,7 +672,7 @@ pub fn borg_use_staff_fail(st: &mut BorgState, sval: i32) -> bool {
         teleport: sval == st.item_val.sv_staff_teleportation,
         cannot_read: st.borg.tr(BI_ISCONFUSED) != 0 || st.borg.tr(BI_ISBLIND) != 0,
     };
-    if !track_r::device_ready(purpose, failure, native_device_ready) {
+    if !track_r::device_ready(purpose, failure) {
         return false;
     }
 
@@ -714,7 +711,7 @@ pub fn borg_equips_staff_fail(st: &mut BorgState, sval: i32) -> bool {
         teleport: sval == st.item_val.sv_staff_teleportation,
         confused: st.borg.tr(BI_ISCONFUSED) != 0,
     };
-    track_r::device_ready(purpose, failure, native_device_ready)
+    track_r::device_ready(purpose, failure)
 }
 
 /// Attempt to aim the given (charged) wand (by sval).
@@ -766,44 +763,6 @@ fn inven_total() -> i32 {
     inven_wield() + 12
 }
 
-fn native_activation_match(rule: ActivationRule, item: ActivationItem) -> bool {
-    match rule {
-        ActivationRule::CheckRing(sval) => {
-            if item.quantity == 0 || !item.aware {
-                return false;
-            }
-            if u32::from(item.tval) != TV_RING || i32::from(item.sval) != sval {
-                return false;
-            }
-            item.timeout == 0 && item.identified
-        }
-        ActivationRule::UseRing(sval) => {
-            if !item.aware || u32::from(item.tval) != TV_RING || i32::from(item.sval) != sval {
-                return false;
-            }
-            item.timeout == 0 && item.identified
-        }
-        ActivationRule::DragonArmour(sval) => {
-            if item.quantity == 0 || !item.aware {
-                return false;
-            }
-            if u32::from(item.tval) != TV_DRAG_ARMOR || i32::from(item.sval) != sval {
-                return false;
-            }
-            item.timeout == 0 && item.identified
-        }
-        ActivationRule::CheckItem(index) | ActivationRule::UseItem(index) => {
-            if item.quantity == 0 || item.activation != index {
-                return false;
-            }
-            match rule {
-                ActivationRule::CheckItem(_) => item.timeout <= 0,
-                _ => item.timeout == 0,
-            }
-        }
-    }
-}
-
 fn activation_matches(rule: ActivationRule, item: &borg_item) -> bool {
     let candidate = ActivationItem {
         quantity: item.iqty,
@@ -814,7 +773,7 @@ fn activation_matches(rule: ActivationRule, item: &borg_item) -> bool {
         activation: item.activ_idx,
         timeout: i32::from(item.timeout),
     };
-    track_r::activation_match(rule, candidate, native_activation_match)
+    track_r::activation_match(rule, candidate)
 }
 
 fn queue_activation(st: &mut BorgState, slot: i32, note: &[u8]) -> bool {
@@ -835,7 +794,7 @@ pub fn borg_equips_ring(st: &mut BorgState, ring_sval: i32) -> bool {
         }
 
         let failure = item_failure(st, item, false);
-        if track_r::device_ready(DeviceUse::Ordinary, failure, native_device_ready) {
+        if track_r::device_ready(DeviceUse::Ordinary, failure) {
             return true;
         }
     }
@@ -861,7 +820,7 @@ pub fn borg_equips_dragon(st: &mut BorgState, drag_sval: i32) -> bool {
     }
 
     let failure = item_failure(st, item, true);
-    track_r::device_ready(DeviceUse::Ordinary, failure, native_device_ready)
+    track_r::device_ready(DeviceUse::Ordinary, failure)
 }
 
 /// Attempt to use the given dragon armour.
@@ -928,34 +887,9 @@ pub fn borg_activate_failure(st: &mut BorgState, tval: i32, sval: i32) -> i32 {
     item_failure(st, item, false)
 }
 
-fn native_use_plan(stage: UseStage) -> UsePlan {
-    use UseAction::*;
-    use UseStage::*;
-    UsePlan(match stage {
-        Experience => &[
-            Revitalize, Remembrance, UnholyReprieve, RestoreExp,
-            RestoreStLev, RestoreLife, DrinkRestoreLife,
-        ],
-        StatGains => &[GainStr, GainInt, GainWis, GainDex, GainCon],
-        RestoreStr => &[GainStr, Purging, ActivatePurging, ActivateRestoreStr, RestoreAll, Restoring],
-        RestoreInt => &[GainInt, ActivateRestoreInt, RestoreAll, Restoring],
-        RestoreWis => &[GainWis, ActivateRestoreWis, RestoreAll, Restoring],
-        RestoreDex => &[GainDex, ActivateRestoreDex, RestoreAll, Restoring],
-        RestoreCon => &[GainCon, ActivateRestoreCon, RestoreAll, Purging, ActivatePurging, Restoring],
-        Hunger => &[
-            RemoveHunger, HerbalCuring, DrinkSlimeMold, EatSlimeMold,
-            EatSlice, EatApple, EatPint, EatHandful,
-            EatHoneyCake, EatRation, EatWaybread, EatDraught,
-            ActivateWaybread,
-        ],
-        Immediate => &[],
-        Recharge => &[RechargeScroll, RechargeSpell, RechargeActivation],
-    })
-}
-
 fn run_use_plan(st: &mut BorgState, stage: UseStage) -> bool {
     use UseAction::*;
-    let plan = track_r::use_plan(stage, native_use_plan);
+    let plan = track_r::use_plan(stage);
     plan.0.iter().any(|action| match action {
         UnholyReprieve => st.borg.tr(BI_CURHP) > 90 && borg_spell(st, UNHOLY_REPRIEVE),
         DrinkRestoreLife => borg_quaff_potion(st, st.item_val.sv_potion_restore_life),
@@ -1000,17 +934,13 @@ fn run_use_plan(st: &mut BorgState, stage: UseStage) -> bool {
 fn can_read_for_use(st: &BorgState) -> bool {
     let blind = st.borg.tr(BI_ISBLIND) != 0;
     let confused = !blind && st.borg.tr(BI_ISCONFUSED) != 0;
-    track_r::use_check(UseCheck::CanRead { blind, confused }, || !blind && !confused)
+    track_r::use_check(UseCheck::CanRead { blind, confused })
 }
 
 /// Use things in a useful, but non-essential, manner.
 pub fn borg_use_things(st: &mut BorgState) -> bool {
     use UseStage::*;
-    let order = track_r::use_order(|| UseOrder(&[
-        Experience, StatGains,
-        RestoreStr, RestoreInt, RestoreWis, RestoreDex, RestoreCon,
-        Immediate, Hunger,
-    ]));
+    let order = track_r::use_order();
     for &stage in order.0 {
         let eligible = match stage {
             Experience => st.borg.tr(BI_ISFIXEXP) != 0,
@@ -1042,7 +972,6 @@ fn use_immediate_items(st: &mut BorgState) -> bool {
         let item = &st.items.items[i];
         if !track_r::use_check(
             UseCheck::Known { quantity: item.iqty, aware: item.aware },
-            || item.iqty != 0 && item.aware,
         ) {
             continue;
         }
@@ -1055,7 +984,6 @@ fn use_immediate_items(st: &mut BorgState) -> bool {
                 let in_dungeon = enlightenment && st.borg.tr(BI_CDEPTH) != 0;
                 if track_r::use_check(
                     UseCheck::ImmediatePotion { enlightenment, augmentation, in_dungeon },
-                    || (enlightenment && in_dungeon) || augmentation,
                 ) && borg_quaff_potion(st, sval) {
                     track_r::observe(Effect::UsedImmediateItem { scroll: false });
                     return true;
@@ -1070,7 +998,7 @@ fn use_immediate_items(st: &mut BorgState) -> bool {
                     || sval == st.item_val.sv_scroll_star_acquirement;
                 let in_dungeon = useful && st.borg.tr(BI_CDEPTH) != 0;
                 if track_r::use_check(
-                    UseCheck::ImmediateScroll { useful, in_dungeon }, || useful && in_dungeon,
+                    UseCheck::ImmediateScroll { useful, in_dungeon },
                 ) && borg_read_scroll(st, sval) {
                     track_r::observe(Effect::UsedImmediateItem { scroll: true });
                     return true;
@@ -1095,7 +1023,6 @@ pub fn borg_recharging(st: &mut BorgState) -> bool {
         let item = st.items.items[i as usize];
         if !track_r::use_check(
             UseCheck::RechargeKnown { quantity: item.iqty, aware: item.aware, identified: item.ident },
-            || item.iqty != 0 && item.ident && item.aware,
         ) {
             continue;
         }
@@ -1103,20 +1030,12 @@ pub fn borg_recharging(st: &mut BorgState) -> bool {
         let sval = i32::from(item.sval);
         let charges = i32::from(item.pval);
         let eligible = match u32::from(item.tval) {
-            TV_WAND => track_r::use_check(UseCheck::RechargeWand { charges }, || charges <= 1),
+            TV_WAND => track_r::use_check(UseCheck::RechargeWand { charges }),
             TV_STAFF => {
                 let teleport_in_town = sval == st.item_val.sv_staff_teleportation
                     && charges < 3 && st.borg.tr(BI_CDEPTH) == 0;
                 track_r::use_check(
                     UseCheck::RechargeStaff { charges, quantity: item.iqty, teleport_in_town },
-                    || {
-                        // Keep the spell query in the donor comparison. Low charges
-                        // already qualify under the typed rule.
-                        let spell_allows = charges < 2 && borg_spell_okay_fail(st, RECHARGING, 96)
-                            && sval < st.item_val.sv_staff_power;
-                        let enough = i32::from(item.iqty) + charges >= 4 && charges >= 1;
-                        (spell_allows || charges <= 1 || teleport_in_town) && !enough
-                    },
                 )
             }
             _ => false,
@@ -1151,3 +1070,6 @@ pub fn borg_recharging(st: &mut BorgState) -> bool {
 
     false
 }
+
+#[cfg(test)]
+use crate::headers::list_tvals_h::TV_RING;

@@ -82,10 +82,10 @@ use crate::headers::ui_event_h::keycode_t;
 use crate::headers::z_type_h::loc;
 use crate::state::BorgState;
 use crate::track_r;
-use crate::track_r::dungeon::{DungeonAction, DungeonPhase, DungeonPlan, FlowGoal};
-use crate::track_r::fallback::{BraveryCheck, EscapeAttempt, EscapePlan, EscapeStage};
+use crate::track_r::dungeon::{DungeonAction, DungeonPhase, FlowGoal};
+use crate::track_r::fallback::{BraveryCheck, EscapeAttempt, EscapeStage};
 use crate::track_r::startup::{ClockAction, StartupCheck};
-use crate::track_r::dungeon_checks::{Bounce, BounceResponse, BreederResponse, Breeders, DungeonGuard};
+use crate::track_r::dungeon_checks::{Bounce, BounceResponse, Breeders, DungeonGuard};
 use crate::track_r::effects::Effect;
 use crate::track_r::navigation::{LeashDecision, RecallWait, StairLeash};
 
@@ -118,9 +118,6 @@ const GOAL_VAULT: i32 = 8;
 const GOAL_RECOVER: i32 = 9;
 /// `GOAL_DIGGING` (borg-flow.h)
 const GOAL_DIGGING: i32 = 10;
-
-/// `BORG_TIME_MAX` (borg.h: `INT32_MAX`)
-const BORG_TIME_MAX: BorgTime = i32::MAX;
 
 /// `TERM_XTRA_DELAY` (ui-term.h)
 const TERM_XTRA_DELAY: i32 = 13;
@@ -214,7 +211,7 @@ fn check_light_for_doors(st: &mut BorgState) -> bool {
         recorded: st.borg.time.detect_doors != 0,
         elapsed: borg_timer(st, st.borg.time.detect_doors),
     };
-    track_r::dungeon_guard(input, native_dungeon_guard) && borg_check_light(st)
+    track_r::dungeon_guard(input) && borg_check_light(st)
 }
 
 /// Perform an action in the dungeon under boosted bravery
@@ -227,7 +224,7 @@ fn borg_think_dungeon_brave(st: &mut BorgState) -> bool {
     let p1 = borg_danger(st, st.borg.c.y, st.borg.c.x, 1, true, false);
 
     /* Try a defense maneuver on 100 */
-    let guard = |input| track_r::dungeon_guard(input, native_dungeon_guard);
+    let guard = |input| track_r::dungeon_guard(input);
     if guard(DungeonGuard::BraveDefense { depth: st.borg.tr(BI_CDEPTH) }) && borg_defend(st, p1) {
         return true;
     }
@@ -323,27 +320,9 @@ fn borg_think_dungeon_brave(st: &mut BorgState) -> bool {
         || run_dungeon_phase(st, DungeonPhase::BraveExplore)
 }
 
-/// Prevent a "bouncing Borg" bug. Where borg with telepathy
-/// will sit in a narrow area bouncing between 2 or 3 places
-/// tracking and flowing to a bouncing monster behind a wall.
-/// First, reset goals.
-/// Second, clear all known monsters/takes
-/// Third, Flee the level
-fn native_bounce(input: Bounce) -> BounceResponse {
-    if input.depth != 0 && (300..=303).contains(&input.count) {
-        BounceResponse::ClearGoal
-    } else if input.depth != 0 && (500..=503).contains(&input.count) {
-        BounceResponse::ForgetTargets
-    } else if input.depth != 0 && input.count >= 700 {
-        BounceResponse::Leave
-    } else {
-        BounceResponse::Continue
-    }
-}
-
 fn borg_check_bounciness(st: &mut BorgState) {
     let input = Bounce { depth: st.borg.tr(BI_CDEPTH), count: st.borg.antibounce_count };
-    match track_r::bounce(input, native_bounce) {
+    match track_r::bounce(input) {
         BounceResponse::Continue => {}
         BounceResponse::ClearGoal => st.borg.goal.type_0 = 0,
         BounceResponse::ForgetTargets => {
@@ -367,15 +346,6 @@ fn borg_check_bounciness(st: &mut BorgState) {
     }
 }
 
-fn native_breeders(input: Breeders) -> BreederResponse {
-    let close_doors = input.count >= 3;
-    if input.count >= (input.level + 2).min(5) && (input.recall <= 0 || input.level < 35) {
-        BreederResponse { close_doors, ignore: !input.ignoring && input.elapsed >= 2500, leave: true }
-    } else {
-        BreederResponse { close_doors, ignore: false, leave: false }
-    }
-}
-
 fn borg_check_breeders(st: &mut BorgState) {
     let input = Breeders {
         count: i32::from(st.borg.mon.breeders),
@@ -384,7 +354,7 @@ fn borg_check_breeders(st: &mut BorgState) {
         ignoring: st.borg.goal.ignoring,
         elapsed: borg_timer(st, st.borg.time.level),
     };
-    let response = track_r::breeders(input, native_breeders);
+    let response = track_r::breeders(input);
     if response.close_doors {
         st.borg.near.breeder = true;
     }
@@ -394,34 +364,6 @@ fn borg_check_breeders(st: &mut BorgState) {
     }
     if response.leave {
         start_leaving_fleeing(st, "no recall");
-    }
-}
-
-fn native_dungeon_guard(input: DungeonGuard) -> bool {
-    use DungeonGuard::*;
-    match input {
-        Recovery { light, cut, poisoned, food } => light == 0 || cut || poisoned || food == 0,
-        PreventRetreat { remaining } => remaining > 0,
-        TwitchFlight { twitches } => twitches > 20,
-        ManaStair { level, max_mana, mana, rest_prep, boosted } => {
-            level < 10 && max_mana != 0 && mana == 0 && rest_prep <= 1 && !boosted
-        }
-        SafeStair { danger } => danger == 0,
-        TownCannotAffordSupplies { depth, level, gold } => depth == 0 && level < 6 && gold < 10,
-        TooLittleToSell { quantity } => quantity < 5,
-        Flee { fleeing, recall_pending } => fleeing && !recall_pending,
-        Leave { leaving, recall_pending, unique } => leaving && !recall_pending && !unique,
-        SeekMorgothPosition { winner, near, at_position, glyphs, blind, confused } => {
-            !winner && near && !at_position && glyphs >= 10 && (!blind && !confused)
-        }
-        DoorDetection { recorded, elapsed } => !recorded || elapsed >= 500,
-        BraveDefense { depth } => depth == 100,
-        BraveFlight { fleeing, leaving, scary } => fleeing || leaving || scary,
-        InDungeon { depth } => depth != 0,
-        PowerDive { ascend } => !ascend,
-        MoneyScum { gold, target, depth, light, risky } => {
-            gold < target && target != 0 && depth == 0 && light != 0 && !risky
-        }
     }
 }
 
@@ -455,36 +397,11 @@ fn boost_bravery(st: &mut BorgState, n: i32, to: i32, before: impl FnOnce(&mut B
     done
 }
 
-fn native_bravery_check(input: BraveryCheck) -> bool {
-    match input {
-        BraveryCheck::RefreshLevel { depth, elapsed } => {
-            (depth == 0 && elapsed > 800) || elapsed > 28000
-        }
-        BraveryCheck::Boost { avoidance, target } => avoidance < target,
-        BraveryCheck::TryEscape { stage: EscapeStage::Phase, count } => count < 3,
-        BraveryCheck::TryEscape { stage: EscapeStage::Teleport, count } => count < 5,
-    }
-}
-
-fn native_bravery_escape_plan(stage: EscapeStage) -> EscapePlan {
-    use EscapeAttempt::*;
-    match stage {
-        EscapeStage::Phase => EscapePlan(&[
-            PhaseDoor, ActivatePhase, PhaseScroll, DimensionDoor, TeleportSelf, Portal,
-            ShadowShift,
-        ]),
-        EscapeStage::Teleport => EscapePlan(&[
-            DimensionDoor, TeleportSelf, Portal, ShadowShift, TeleportStaff, TeleportScroll,
-            TeleportLevelScroll, ActivateTeleportLevel,
-        ]),
-    }
-}
-
 fn try_bravery_escape(st: &mut BorgState, stage: EscapeStage) -> bool {
     if !borg_allow_teleport(st) {
         return false;
     }
-    let plan = track_r::bravery_escape_plan(stage, native_bravery_escape_plan);
+    let plan = track_r::bravery_escape_plan(stage);
     plan.0.iter().copied().any(|attempt| match attempt {
         EscapeAttempt::PhaseDoor => borg_spell(st, PHASE_DOOR),
         EscapeAttempt::ActivatePhase => borg_activate_item(st, st.act.tele_phase),
@@ -497,147 +414,6 @@ fn try_bravery_escape(st: &mut BorgState, stage: EscapeStage) -> bool {
         EscapeAttempt::TeleportScroll => borg_read_scroll(st, st.item_val.sv_scroll_teleport),
         EscapeAttempt::TeleportLevelScroll => borg_read_scroll(st, st.item_val.sv_scroll_teleport_level),
         EscapeAttempt::ActivateTeleportLevel => borg_activate_item(st, st.act.tele_level),
-    })
-}
-
-fn native_startup_clock(now: BorgTime) -> ClockAction {
-    if (12000..=12025).contains(&now) || (25000..=25025).contains(&now) {
-        ClockAction::RefreshLevel
-    } else if now >= BORG_TIME_MAX - 3000 {
-        ClockAction::ResetClock
-    } else {
-        ClockAction::Continue
-    }
-}
-
-fn native_startup_check(input: StartupCheck) -> bool {
-    match input {
-        StartupCheck::DwellLimit { turns } => turns >= 10000,
-        StartupCheck::FullMonsterScan { max_level } => max_level < 15,
-        StartupCheck::FinishShopping { depth, fled_town } => depth == 1 && fled_town,
-        StartupCheck::ResetAvoidance { avoidance, hp } => avoidance != hp,
-        StartupCheck::StairLeash { upstairs, max_hp, level, depth } => {
-            upstairs != 0 && (max_hp < 30 || level < 15) && depth >= level - 5
-        }
-        StartupCheck::RecheckDepth { upstairs, level, returning } => {
-            upstairs != 0 && level < 10 && !returning
-        }
-    }
-}
-
-fn native_stair_leash(input: StairLeash) -> LeashDecision {
-    if !input.returning && input.distance > input.limit {
-        LeashDecision::Return
-    } else if input.returning && input.distance < 3 {
-        LeashDecision::Clear
-    } else {
-        LeashDecision::Keep
-    }
-}
-
-fn native_dungeon_plan(phase: DungeonPhase) -> DungeonPlan {
-    use DungeonAction::*;
-    use FlowGoal::*;
-    DungeonPlan(match phase {
-        DungeonPhase::Encounter => &[
-            Learn,
-            ArmDigger,
-            ArmUnarmed,
-            DigCorridor,
-            Attack,
-            Wear,
-            SwapRings,
-            WearRings,
-            Continue(Take),
-            Collect { visible: true, range: 5 },
-            WearRings,
-            RemoveEquipment,
-            DumpQuiver,
-            CheckLight,
-            Continue(Recover),
-            RecoverNow,
-            FindRecovery(50),
-            Buff,
-        ],
-        DungeonPhase::Resources => &[
-            Continue(Take),
-            Collect { visible: false, range: 5 },
-            Vein { visible: true, range: 5 },
-            Continue(Kill),
-            Hunt { visible: true, range: 20 },
-            Continue(Take),
-            Collect { visible: false, range: 10 },
-            Vein { visible: false, range: 10 },
-            Continue(Kill),
-            Continue(Vault),
-            Aim,
-            UseItems,
-            Identify,
-            Enchant,
-            Recharge,
-            DropJunk,
-            MakeSpace,
-            DropHeavy,
-            Continue(Take),
-            Collect { visible: true, range: 250 },
-            Vein { visible: true, range: 250 },
-        ],
-        DungeonPhase::ResumeExploration => &[
-            Continue(Misc),
-            Continue(Dark),
-            Continue(Extra),
-            Continue(Bore),
-            Continue(Vault),
-        ],
-        DungeonPhase::VaultSearch => &[
-            HuntVaultRange,
-            Collect { visible: false, range: 35 },
-            Vein { visible: false, range: 35 },
-            ExcavateVault,
-            FindVault(35),
-            ExploreNearby,
-        ],
-        DungeonPhase::DeepSearch => &[
-            Hunt { visible: false, range: 250 },
-            Collect { visible: false, range: 250 },
-            Vein { visible: false, range: 250 },
-            ExploreNearby,
-        ],
-        DungeonPhase::BraveContact => &[
-            BraveAttack,
-            LightBeam,
-        ],
-        DungeonPhase::BraveVault => &[
-            Continue(Kill),
-            Hunt { visible: true, range: 35 },
-            Continue(Take),
-            Collect { visible: true, range: 35 },
-            Vein { visible: true, range: 35 },
-            Continue(Vault),
-            FindVault(35),
-        ],
-        DungeonPhase::BraveSearch => &[
-            Continue(Kill),
-            Hunt { visible: true, range: 250 },
-            Continue(Take),
-            Collect { visible: true, range: 250 },
-            Vein { visible: true, range: 250 },
-        ],
-        DungeonPhase::BraveExplore => &[
-            Continue(Misc),
-            Continue(Dark),
-            Continue(Extra),
-            Continue(Bore),
-            ExploreNearby,
-            ExploreFar,
-            LightForDoors,
-            Collect { visible: false, range: 250 },
-            Vein { visible: false, range: 250 },
-            Hunt { visible: false, range: 250 },
-            LightForDoors,
-            LeaveBored,
-            SearchDoors,
-        ],
     })
 }
 
@@ -693,7 +469,7 @@ fn execute_dungeon_action(st: &mut BorgState, action: DungeonAction) -> bool {
 }
 
 fn run_dungeon_phase(st: &mut BorgState, phase: DungeonPhase) -> bool {
-    let actions = track_r::dungeon_plan(phase, native_dungeon_plan).0;
+    let actions = track_r::dungeon_plan(phase).0;
     let succeeded = actions.iter().position(|&action| execute_dungeon_action(st, action));
     track_r::observe(Effect::DungeonPhase {
         phase,
@@ -730,11 +506,11 @@ fn run_dungeon_phase(st: &mut BorgState, phase: DungeonPhase) -> bool {
 /// then takes a nap to recover from damage, but gets yanked
 /// back to town before he can collect his reward.
 pub fn borg_think_dungeon(st: &mut BorgState) -> bool {
-    let startup = |input| track_r::startup_check(input, native_startup_check);
-    let guard = |input| track_r::dungeon_guard(input, native_dungeon_guard);
+    let startup = |input| track_r::startup_check(input);
+    let guard = |input| track_r::dungeon_guard(input);
     let mut b_j = -1;
 
-    match track_r::startup_clock(st.borg.time.now, native_startup_clock) {
+    match track_r::startup_clock(st.borg.time.now) {
         ClockAction::RefreshLevel => {
             for _ in 0..4 {
                 borg_keypress(st, ESCAPE);
@@ -837,7 +613,7 @@ pub fn borg_think_dungeon(st: &mut BorgState) -> bool {
         let leash = st.borg.tr(BI_CLEVEL).wrapping_mul(3).wrapping_add(14);
 
         let input = StairLeash { distance: b_j, limit: leash, returning: st.borg.goal.less };
-        match track_r::stair_leash(input, native_stair_leash) {
+        match track_r::stair_leash(input) {
             LeashDecision::Return => {
                 borg_note(st, &format!("# Return to Stair (wandered too far.  Leash: {leash})"));
                 st.borg.goal.less = true;
@@ -1320,7 +1096,7 @@ pub fn borg_think_dungeon(st: &mut BorgState) -> bool {
 
     /*** Nothing to do ***/
 
-    let bravery = |input| track_r::bravery_check(input, native_bravery_check);
+    let bravery = |input| track_r::bravery_check(input);
 
     /* Twitching in town can be fatal.  Really he should not become twitchy
      * but sometimes he cant recall to the dungeon and that may induce the

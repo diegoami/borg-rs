@@ -32,7 +32,7 @@ use crate::headers::list_tvals_h::TV_SCROLL;
 use crate::headers::ui_event_h::keycode_t;
 use crate::state::BorgState;
 use crate::track_r::{self, effects::Effect};
-use crate::track_r::decurse::{Eligibility, Method, Methods, Phase, Request, Target};
+use crate::track_r::decurse::{Eligibility, Method, Request, Target};
 
 /// `all_letters_nohjkl[i]` as a key (a C `char`, sign-extended to
 /// `keycode_t`). `i` is -1 only for a swap index of 0 (a decurse flag
@@ -74,14 +74,9 @@ impl DecurseSources {
     }
 }
 
-const NATIVE_METHODS: Methods = Methods(&[
-    Method::Scroll, Method::Staff, Method::Spell, Method::StarScroll,
-    Method::Activation, Method::SecondActivation,
-]);
-
 fn can_decurse(st: &mut BorgState) -> bool {
     let source = DecurseSources::observe(st);
-    track_r::decurse_methods(Phase::Availability, || NATIVE_METHODS).0.iter().any(|method| match method {
+    track_r::decurse_methods().0.iter().any(|method| match method {
         Method::Scroll => borg_slot(st, TV_SCROLL as i32, source.scroll) != -1,
         Method::Staff => borg_equips_staff_fail(st, source.staff),
         Method::Spell => borg_spell_okay_fail(st, REMOVE_CURSE, 40),
@@ -93,7 +88,7 @@ fn can_decurse(st: &mut BorgState) -> bool {
 
 fn start_decurse(st: &mut BorgState) -> Option<Method> {
     let source = DecurseSources::observe(st);
-    track_r::decurse_methods(Phase::Execute, || NATIVE_METHODS).0.iter().copied().find(|method| match method {
+    track_r::decurse_methods().0.iter().copied().find(|method| match method {
         Method::Scroll => borg_read_scroll(st, source.scroll),
         Method::Staff => borg_use_staff(st, source.staff),
         Method::Spell => borg_spell(st, REMOVE_CURSE),
@@ -129,7 +124,7 @@ fn decurse_swap(st: &mut BorgState, swap: fn(&BorgState) -> i32) -> bool {
     }
     let Some(method) = start_decurse(st) else { return false; };
     let one_based = swap(st);
-    let target = track_r::decurse_target(Request::Swap { one_based }, || Target::Pack(one_based - 1));
+    let target = track_r::decurse_target(Request::Swap { one_based });
     queue_target(st, target, method);
     true
 }
@@ -137,20 +132,20 @@ fn decurse_swap(st: &mut BorgState, swap: fn(&BorgState) -> i32) -> bool {
 pub fn borg_decurse_armour(st: &mut BorgState) -> bool {
     let enabled = crate::borg_trait::borg_uses_swaps(st);
     let cursed = enabled && st.trait_swap.armour.decurse;
-    track_r::decurse_eligibility(Eligibility::Swap { enabled, cursed }, || enabled && cursed)
+    track_r::decurse_eligibility(Eligibility::Swap { enabled, cursed })
         && decurse_swap(st, |st| st.trait_swap.armour_swap)
 }
 
 pub fn borg_decurse_weapon(st: &mut BorgState) -> bool {
     let enabled = crate::borg_trait::borg_uses_swaps(st);
     let cursed = enabled && st.trait_swap.weapon.decurse;
-    track_r::decurse_eligibility(Eligibility::Swap { enabled, cursed }, || enabled && cursed)
+    track_r::decurse_eligibility(Eligibility::Swap { enabled, cursed })
         && decurse_swap(st, |st| st.trait_swap.weapon_swap)
 }
 
 pub fn borg_decurse_any(st: &mut BorgState) -> bool {
     let first = st.borg.tr(BI_FIRST_CURSED);
-    if !track_r::decurse_eligibility(Eligibility::FirstCursed(first), || first != 0) || !can_decurse(st) {
+    if !track_r::decurse_eligibility(Eligibility::FirstCursed(first)) || !can_decurse(st) {
         return false;
     }
     let Some(method) = start_decurse(st) else { return false; };
@@ -162,16 +157,10 @@ pub fn borg_decurse_any(st: &mut BorgState) -> bool {
     let quiver_start = if first > equipment_start { quiver_start() } else { equipment_start };
     let pack_shown = where_ & BORG_INVEN as i32 != 0;
     let equipment_shown = where_ & BORG_EQUIP as i32 != 0;
-    let native = || if first <= equipment_start {
-        Target::Pack(first - 1)
-    } else if first <= quiver_start {
-        Target::Equipment { offset: first - equipment_start - 1, prefix: pack_shown }
-    } else {
-        Target::Quiver { offset: first - 1 - quiver_start, prefix: where_ & 1 != 0 || equipment_shown }
-    };
+
     let target = track_r::decurse_target(Request::First {
         one_based: first, equipment_start, quiver_start, pack_shown, equipment_shown,
-    }, native);
+    });
     queue_target(st, target, method);
     true
 }

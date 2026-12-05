@@ -28,25 +28,23 @@ pins and evidence. [Source index](TRACK-R-SOURCE.md) ·
 
 ## Full route
 
-An ordinary Rust Borg launch with `BORG_SHADOW` unset runs the typed
-side of the shared comparison boundary with replay observation disabled.
-Setting `BORG_SHADOW=full` runs the same policy with call and effect
-receipts enabled. The shared legacy callback invoker exits with the
-entry name if reached in either case. The `off`, `check`, and `switch`
-routes retain their diagnostic behavior. Native
-counterparts remain available for those routes. Shared engine observations
-and effects stay available in every mode.
+An ordinary Rust Borg launch runs typed policy with replay observation
+disabled. `BORG_SHADOW=full` records policy calls and effects in a replay.
+The compiled policy boundary accepts typed decisions only. Shared engine
+observations and effects remain available to both launch settings.
 
-The workflow enables the full arm alongside native, check and switch
-in the fixed fresh, saved, configured, Zoo and constructed controls.
-The full receipt attests to zero legacy policy callbacks. The guard exits
-before it can write a receipt if it reaches any such callback. The replay
-compares its gameplay streams with the Rust donor and its ordered effect
-receipts with switch. The ordered world observation control also compares
-the full arm. The instrumented negative control deliberately routes the
-live wall policy through the guarded legacy invoker. It checks the
-rejection message, exact child exit, executable identity and lack of
-a successful policy receipt.
+The official Angband workflow runs three exact builds. The external Rust
+donor supplies the gameplay streams, and the frozen shadow build at
+`562907ebe6c43066f2b6555041a443269f8e28c1` supplies the `check` and
+`switch` receipts. The candidate runs `full` and must match donor gameplay
+and the shadow build's ordered effects. The ordered world observation
+control compares the candidate directly with the Rust donor. The negative
+controls confirm that the frozen shadow build rejects an injected legacy
+callback in both full settings and that the candidate rejects the retired
+`off` setting.
+
+For a local replay, pass `--shadow-reference` to `harness/track-r/check.py`
+with the vanilla harness output directory for the frozen shadow build.
 
 The constructed recovery saves require one actual activation each.
 The Heavy Stun case starts above 50 timed-stun units and reaches zero
@@ -54,9 +52,8 @@ with the donor's Heavy Stun message. The drained-experience case starts
 at 100,000 experience and checks the restoration message and state gain.
 Both preserve the loaded save identity, key count and ordered effects.
 
-The full route gates legacy policy at the shared boundary. The source
-index separately accounts for engine and adapter work performed outside
-that boundary. Keep the donor path, typed implementation and effect
+The source index accounts for engine and adapter work performed outside
+the policy boundary. Keep the donor path, typed implementation and effect
 owner linked when extending the ledger.
 
 ## Patched Rust build
@@ -69,9 +66,7 @@ deterministic summaries and full-route receipts. The money-scumming
 completion fixture stops before its first Borg decision, so the gate
 checks the matching stop reason, decision count and abort message for
 that run. The smoke lane also compares an ordinary launch against the
-donor and checks that the default run writes no Track R receipt. The
-official Angband fallback control checks the unset and explicit full
-settings.
+donor and checks that the default run writes no Track R receipt.
 
 The patched build follows the impact-v16 engine and policy lineage. Its
 replay evidence compares two Rust builds. A C parity claim requires an

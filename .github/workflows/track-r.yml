@@ -12,8 +12,6 @@ jobs:
   r1-parity:
     runs-on: ubuntu-24.04
     timeout-minutes: 40
-    env:
-      TRACK_R_FULL_REPLAY: '1'
     steps:
       - uses: actions/checkout@v4
         with:
@@ -22,15 +20,19 @@ jobs:
       - run: sudo apt-get update -qq && sudo apt-get install -y -qq bc libx11-dev
       - name: Test the parity gate
         run: |
-          TRACK_R_FULL_REPLAY=0 python3 -m unittest discover -s harness/track-r
-          TRACK_R_FULL_REPLAY=1 python3 -m unittest discover -s harness/track-r
-      - name: Build the exact Rust donor and candidate
+          python3 -m unittest discover -s harness/track-r
+      - name: Build the exact Rust donor, shadow reference, and candidate
         run: |
           donor=$(PYTHONPATH=harness/track-r python3 -c 'from check import DONOR; print(DONOR)')
           git fetch --no-tags --depth 1 origin "$donor"
           git worktree add --detach "$RUNNER_TEMP/track-r-donor" "$donor"
+          shadow=$(PYTHONPATH=harness/track-r python3 -c 'from check import SHADOW_REFERENCE; print(SHADOW_REFERENCE)')
+          git fetch --no-tags --depth 1 origin "$shadow"
+          git worktree add --detach "$RUNNER_TEMP/track-r-shadow" "$shadow"
           "$RUNNER_TEMP/track-r-donor/harness/vanilla/check.sh" "$RUNNER_TEMP/donor"
+          "$RUNNER_TEMP/track-r-shadow/harness/vanilla/check.sh" "$RUNNER_TEMP/shadow" "$RUNNER_TEMP/donor/upstream.git"
           harness/vanilla/check.sh "$RUNNER_TEMP/candidate" "$RUNNER_TEMP/donor/upstream.git"
+          echo "TRACK_R_SHADOW_REFERENCE=$RUNNER_TEMP/shadow" >> "$GITHUB_ENV"
       - name: Compare Rust routes on fresh smoke
         run: |
           python3 harness/track-r/check.py "$RUNNER_TEMP/donor" "$RUNNER_TEMP/candidate" "$RUNNER_TEMP/track-r-smoke"
@@ -82,6 +84,8 @@ jobs:
           path: |
             ${{ runner.temp }}/donor/identity
             ${{ runner.temp }}/donor/*.log
+            ${{ runner.temp }}/shadow/identity
+            ${{ runner.temp }}/shadow/*.log
             ${{ runner.temp }}/candidate/identity
             ${{ runner.temp }}/candidate/*.log
             ${{ runner.temp }}/track-r-smoke/

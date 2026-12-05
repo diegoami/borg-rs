@@ -46,13 +46,12 @@ use crate::headers::list_mon_spells_h::*;
 use crate::headers::list_object_flags_h::OF_NO_FUEL;
 use crate::headers::list_stats_h::{STAT_INT, STAT_WIS};
 use crate::headers::list_terrain_h::{
-    FEAT_CLOSED, FEAT_GRANITE, FEAT_MAGMA, FEAT_MAGMA_K, FEAT_PERM, FEAT_QUARTZ, FEAT_QUARTZ_K,
-    FEAT_RUBBLE,
+    FEAT_CLOSED, FEAT_GRANITE, FEAT_PERM,
 };
 use crate::state::BorgState;
 use crate::track_r::assessment::{
     BlowArmor, BlowDamage, BlowElement, BlowHit, BlowLoss, BlowStatus, BreathThreat,
-    ConfusionExposure, DamageThreat, ElementalBlow,
+    ConfusionExposure, ElementalBlow,
     ElementalDefense, ElementalDelivery, ElementalSpell, ExperienceLoss, HitRule, ImpactBlow,
     ImpactKind, LightEffectDefense, LossBlow, NetherDelivery, Projectile, SpecialBreath,
     SpecialSpell, SpecialSpellThreat, SpellEffectThreat, SpellElement, SpellMean, SpellPeak,
@@ -154,7 +153,7 @@ fn pfe_applies(st: &BorgState, kill: &BorgKill) -> bool {
         || rf(kill, RF_EVIL),
         || st.borg.tr(BI_CLEVEL),
     );
-    crate::track_r::protection_from_evil(input, native_evil_protection)
+    crate::track_r::protection_from_evil(input)
 }
 
 fn evil_protection_input(
@@ -177,6 +176,7 @@ fn evil_protection_input(
     }
 }
 
+#[cfg(test)]
 fn native_evil_protection(input: crate::track_r::assessment::EvilProtection) -> bool {
     use crate::track_r::assessment::EvilProtection;
 
@@ -209,7 +209,7 @@ fn borg_danger_physical(
     let mut pfe = false;
 
     let armor = BlowArmor { armor: st.borg.tr(BI_ARMOR) as i16, shielded: st.borg.temp.shield };
-    let ac = crate::track_r::blow_armor(armor, native_blow_armor);
+    let ac = crate::track_r::blow_armor(armor);
 
     // PFE gives a protection.
     // Apply PROTECTION_FROM_EVIL
@@ -255,7 +255,7 @@ fn borg_danger_physical(
                 let input = ImpactBlow {
                     kind, dice: d_dice, sides: d_side, protected_from_evil: half,
                 };
-                let impact = crate::track_r::impact_blow(input, native_impact_blow);
+                let impact = crate::track_r::impact_blow(input);
                 z = impact.damage;
                 n += impact.extra_fear;
                 power = hit_power;
@@ -329,7 +329,7 @@ fn borg_danger_physical(
                         power = 10;
                     }
                     let input = ElementalBlow { element, damage, defense, protected_from_evil: half };
-                    z = crate::track_r::elemental_blow(input, native_elemental_blow);
+                    z = crate::track_r::elemental_blow(input);
                 }
             }
 
@@ -425,7 +425,7 @@ fn borg_danger_physical(
         }
 
         let damage = BlowDamage { score: z, damage_reduction: st.borg.tr(BI_DAM_RED) };
-        z = crate::track_r::reduced_blow(damage, native_reduced_blow);
+        z = crate::track_r::reduced_blow(damage);
 
         if !full_damage {
             let rule = if cfg!(feature = "vanilla-angband") {
@@ -434,7 +434,7 @@ fn borg_danger_physical(
                 HitRule::Patched
             };
             let hit = BlowHit { armor: ac, level, power, rule };
-            z = z * crate::track_r::blow_hit_chance(hit, native_blow_hit_chance) / 100;
+            z = z * crate::track_r::blow_hit_chance(hit) / 100;
         }
 
         // Add in damage
@@ -445,116 +445,14 @@ fn borg_danger_physical(
     n
 }
 
-fn native_blow_armor(input: BlowArmor) -> i16 {
-    if input.shielded { (i32::from(input.armor) + 50) as i16 } else { input.armor }
-}
-
-fn native_impact_blow(input: ImpactBlow) -> DamageThreat {
-    let mut damage = input.dice * input.sides;
-    let mut extra_fear = 0;
-    match input.kind {
-        ImpactKind::Hurt => {
-            if input.sides < 3 && input.dice > 5 {
-                extra_fear = 400;
-            }
-        }
-        ImpactKind::Shatter { armor } => {
-            let cap = if armor < 150 { armor } else { 150 };
-            damage -= damage * i32::from(cap) / 250;
-            damage += 150;
-        }
-        ImpactKind::LoseAllStats => return DamageThreat { damage, extra_fear },
-    }
-    if input.protected_from_evil {
-        damage /= 2;
-    }
-    DamageThreat { damage, extra_fear }
-}
-
 fn score_loss_blow(loss: BlowLoss, damage: i32, protected_from_evil: bool) -> i32 {
     let input = LossBlow { loss, damage, protected_from_evil };
-    crate::track_r::loss_blow(input, native_loss_blow)
-}
-
-fn native_loss_blow(input: LossBlow) -> i32 {
-    let mut score = input.damage;
-    match input.loss {
-        BlowLoss::Gold { low_level, exposed } => {
-            if low_level {
-                score += 50;
-            }
-            if !exposed {
-                return score;
-            }
-            score += 5;
-        }
-        BlowLoss::Item { exposed } | BlowLoss::Food { exposed } | BlowLoss::Light { exposed } => {
-            if !exposed {
-                return score;
-            }
-            score += 5;
-        }
-        BlowLoss::Stat(status) => {
-            if matches!(status, StatLoss::Prevented) {
-                return score;
-            }
-            score += 150;
-            match status {
-                StatLoss::LowPhysicalStat => score += 100,
-                StatLoss::CastingStat => score += 50,
-                _ => {}
-            }
-        }
-        BlowLoss::Experience { severity, exposed } => {
-            if !exposed {
-                return score;
-            }
-            score += match severity {
-                ExperienceLoss::Exp10 => 100,
-                ExperienceLoss::Exp20 => 150,
-                ExperienceLoss::Exp40 => 200,
-                ExperienceLoss::Exp80 => 250,
-            };
-        }
-    }
-    if input.protected_from_evil {
-        score /= 2;
-    }
-    score
+    crate::track_r::loss_blow(input)
 }
 
 fn score_status_blow(status: BlowStatus, damage: i32, protected_from_evil: bool) -> i32 {
     let input = StatusBlow { status, damage, protected_from_evil };
-    crate::track_r::status_blow(input, native_status_blow)
-}
-
-fn native_status_blow(input: StatusBlow) -> i32 {
-    let mut score = input.damage;
-    match input.status {
-        BlowStatus::Resisted => return score,
-        BlowStatus::Poison => score += 10,
-        BlowStatus::Disenchantment => score += 500,
-        BlowStatus::DrainCharges => score += 20,
-        BlowStatus::Blind { mage } => {
-            score += 10;
-            if mage {
-                score += 75;
-            }
-        }
-        BlowStatus::Confuse { mage } => {
-            score += 200;
-            if mage {
-                score += 200;
-            }
-        }
-        BlowStatus::Terrify => score *= 2,
-        BlowStatus::Paralyze => score += 200,
-        BlowStatus::Hallucinate => score += 250,
-    }
-    if input.protected_from_evil {
-        score /= 2;
-    }
-    score
+    crate::track_r::status_blow(input)
 }
 
 fn elemental_defense(st: &BorgState, element: BlowElement) -> Option<ElementalDefense> {
@@ -575,101 +473,6 @@ fn elemental_defense(st: &BorgState, element: BlowElement) -> Option<ElementalDe
         BlowElement::Cold => st.borg.temp.res_cold,
     };
     Some(ElementalDefense { resistant, temporary_resistance, vulnerable: st.borg.tr(vulnerability) != 0 })
-}
-
-fn native_elemental_blow(input: ElementalBlow) -> i32 {
-    let mut score = input.damage;
-    if input.defense.resistant {
-        score = (score + 2) / 3;
-    }
-    if input.defense.temporary_resistance && (input.element == BlowElement::Cold || !input.defense.vulnerable) {
-        score = (score + 2) / 3;
-    }
-    if input.defense.vulnerable && !input.defense.temporary_resistance {
-        score = score * 4 / 3;
-    }
-    if input.element == BlowElement::Acid {
-        score += 200;
-    } else {
-        score *= 2;
-    }
-    if input.protected_from_evil {
-        score /= 2;
-    }
-    score
-}
-
-fn native_elemental_spell(input: ElementalSpell) -> DamageThreat {
-    use BlowElement::{Acid, Cold, Electricity, Fire};
-    use ElementalDelivery::{Ball, Bolt, Breath};
-    use SpellElement::{Element, Poison};
-
-    let Some(defense) = input.defense else {
-        return DamageThreat { damage: 0, extra_fear: 0 };
-    };
-    let mut damage = match (input.delivery, input.element) {
-        (Breath(hp), Poison) => (hp / 3).min(800),
-        (Breath(hp), Element(_)) => (hp / 3).min(1600),
-        (Ball(power), Element(Acid)) => (power * 3) + 15,
-        (Ball(power), Element(Electricity)) => (power * 3) / 2 + 8,
-        (Ball(power), Element(Fire)) => (power * 7) / 2 + 10,
-        (Ball(power), Element(Cold)) => (power * 3 / 2) + 10,
-        (Ball(power), Poison) => (power / 2 + 3) * 4,
-        (Bolt(power), Element(Acid)) => (7 * 8) + (power / 3),
-        (Bolt(power), Element(Electricity)) => (4 * 8) + (power / 3),
-        (Bolt(power), Element(Fire) | Poison) => (9 * 8) + (power / 3),
-        (Bolt(power), Element(Cold)) => (6 * 8) + (power / 3),
-    };
-    if defense.resistant {
-        damage = (damage + 2) / 3;
-    }
-    if defense.temporary_resistance && !defense.vulnerable {
-        damage = (damage + 2) / 3;
-    }
-    if defense.vulnerable && !defense.temporary_resistance {
-        damage = damage * 4 / 3;
-    }
-    let extra_fear = match input.element {
-        Element(Acid | Fire) => 40,
-        Element(Electricity | Cold) => 20,
-        Poison => {
-            if matches!(input.delivery, Bolt(_)) || defense.temporary_resistance || defense.resistant {
-                0
-            } else {
-                20
-            }
-        }
-    };
-    DamageThreat { damage, extra_fear }
-}
-
-fn native_reduced_blow(damage: BlowDamage) -> i32 {
-    let score = damage.score - damage.damage_reduction;
-    if score < 0 { 0 } else { score }
-}
-
-fn native_blow_hit_chance(hit: BlowHit) -> i32 {
-    let chance = match hit.rule {
-        HitRule::Vanilla { unique_nearby } => {
-            if unique_nearby || hit.level + hit.power > 0 {
-                150 - ((i32::from(hit.armor) * 300) / 4 + (hit.level + hit.power) * 3)
-            } else {
-                -1
-            }
-        }
-        HitRule::Patched => {
-            if hit.level + hit.power > 0 {
-                150 - (((i32::from(hit.armor) * 300) / 4) / ((hit.level + hit.power) * 3))
-            } else {
-                -1
-            }
-        }
-    };
-    let chance = chance.max(5);
-    match hit.rule {
-        HitRule::Vanilla { .. } => chance,
-        HitRule::Patched => chance.min(100),
-    }
 }
 
 /// The summon cases' count of the protected grids around the monster
@@ -800,7 +603,7 @@ fn borg_danger_spell(
                         UtilitySpell::MagicMissile(spell_power)
                     }
                 };
-                let score = crate::track_r::utility_spell(utility, native_utility_spell);
+                let score = crate::track_r::utility_spell(utility);
                 z = score.damage;
                 p += score.extra_fear;
             }
@@ -838,7 +641,7 @@ fn borg_danger_spell(
                 bolt = matches!(delivery, ElementalDelivery::Bolt(_))
                     && (spell == RSF_BO_ACID || defense.is_some());
                 let input = ElementalSpell { element, delivery, defense };
-                let score = crate::track_r::elemental_spell(input, native_elemental_spell);
+                let score = crate::track_r::elemental_spell(input);
                 z = score.damage;
                 p += score.extra_fear;
             }
@@ -870,7 +673,7 @@ fn borg_danger_spell(
                     _ => SpecialBreath::Mana,
                 };
                 let input = BreathThreat { kind, hp };
-                let score = crate::track_r::breath_threat(input, native_breath_threat);
+                let score = crate::track_r::breath_threat(input);
                 z = score.damage;
                 p += score.extra_fear;
             }
@@ -929,7 +732,7 @@ fn borg_danger_spell(
                     | RSF_BO_PLAS | RSF_BO_ICE | RSF_BE_NETH)
                     || matches!(kind, SpecialSpell::ElectricBeam(Some(_)));
                 let input = SpecialSpellThreat { spell: kind, power: spell_power };
-                let score = crate::track_r::special_spell_threat(input, native_special_spell_threat);
+                let score = crate::track_r::special_spell_threat(input);
                 z = score.damage;
                 p += score.extra_fear;
             }
@@ -956,7 +759,7 @@ fn borg_danger_spell(
                         _ => UtilitySpell::Forget { mana: st.borg.tr(BI_CURSP) },
                     }
                 };
-                p += crate::track_r::utility_spell(utility, native_utility_spell).extra_fear;
+                p += crate::track_r::utility_spell(utility).extra_fear;
             }
 
             RSF_HASTE | RSF_HEAL | RSF_TPORT | RSF_TELE_TO | RSF_TELE_SELF_TO
@@ -971,7 +774,7 @@ fn borg_danger_spell(
                     RSF_TRAPS => UtilitySpell::Traps,
                     _ => UtilitySpell::Shapechange,
                 };
-                p += crate::track_r::utility_spell(utility, native_utility_spell).extra_fear;
+                p += crate::track_r::utility_spell(utility).extra_fear;
             }
 
             RSF_HEAL_KIN | RSF_BLINK => {}
@@ -1009,7 +812,7 @@ fn borg_danger_spell(
                     near_unique,
                     unique_summoner: unique,
                 };
-                p += crate::track_r::summon_threat(input, native_summon_threat);
+                p += crate::track_r::summon_threat(input);
             }
 
             _ => {}
@@ -1022,7 +825,7 @@ fn borg_danger_spell(
         }
 
         let effect = SpellEffectThreat { damage: z, fear: p, max_depth: st.borg.tr(BI_MAXDEPTH) };
-        let p = crate::track_r::spell_effect_threat(effect, native_spell_effect_threat);
+        let p = crate::track_r::spell_effect_threat(effect);
 
         // Track the most dangerous spell
         if p > n {
@@ -1039,7 +842,7 @@ fn borg_danger_spell(
         sheltered: st.borg.morgoth_position || st.borg.status.anti_summon,
         count: i32::from(kill.ranged_attack),
     };
-    let av = crate::track_r::spell_mean(mean, native_spell_mean);
+    let av = crate::track_r::spell_mean(mean);
 
     // If the most dangerous spell is a lot bigger than the average,
     // then return the dangerous one.
@@ -1084,7 +887,7 @@ fn borg_danger_spell(
         current_hp: (n < av * 15 / 10).then(|| st.borg.tr(BI_CURHP)),
     });
     let score = SpellScore { mean: av, peak };
-    crate::track_r::spell_score(score, native_spell_score)
+    crate::track_r::spell_score(score)
 }
 
 fn light_effect_defense(st: &BorgState, resistance: u32) -> LightEffectDefense {
@@ -1099,101 +902,6 @@ fn light_effect_defense(st: &BorgState, resistance: u32) -> LightEffectDefense {
     }
 }
 
-fn native_special_spell_threat(input: SpecialSpellThreat) -> DamageThreat {
-    use SpecialSpell::*;
-    let power = input.power;
-    let (damage, extra_fear) = match input.spell {
-        Boulder => ((1 + power / 7) * 12, 0),
-        ShardBall { resistant } => {
-            let base = ((power * 3) / 2) + 10;
-            if resistant { ((base * 6) / 9, 0) } else { (base, 20) }
-        }
-        Nether { delivery, resistant } => {
-            let (base, fear) = match delivery {
-                NetherDelivery::Ball => ((power * 4) + (10 * 10), 250),
-                NetherDelivery::Bolt => ((5 * 5) + (power * 3 / 2) + 50, 200),
-                NetherDelivery::Beam => ((5 * 5) + (power * 2) + 30, 0),
-            };
-            if resistant { ((base * 6) / 8, 0) } else { (base, fear) }
-        }
-        Water { bolt, exposure } => {
-            let damage = if bolt { (10 * 10) + power } else { (power * 5) / 2 + 50 };
-            let mut fear = 0;
-            if let Some(exposure) = exposure {
-                if exposure.stun.stunned {
-                    fear += 500;
-                }
-                if exposure.stun.heavily_stunned {
-                    fear += 1000;
-                }
-                match exposure.confusion {
-                    ConfusionExposure::Resistant => {}
-                    ConfusionExposure::Mage => fear += if bolt { 40 } else { 70 },
-                    ConfusionExposure::Ordinary => fear += if bolt { 20 } else { 50 },
-                }
-            }
-            (damage, fear)
-        }
-        Mana { bolt } => (if bolt { (power * 5) / 2 + 50 } else { (power * 5) + (10 * 10) }, 50),
-        HolyBall => (10 + ((power * 3) / 2 + 1) / 2, 50),
-        LightOrDarkBall { dark, defense } => {
-            let base = if dark { (power * 4) + (10 * 10) } else { 10 + (power * 3 / 2) };
-            match defense {
-                LightEffectDefense::Resistant => ((base * 6) / 9, 0),
-                LightEffectDefense::BlindnessResisted => (base, 0),
-                LightEffectDefense::Mage => (base, 20 + 20),
-                LightEffectDefense::Ordinary => (base, 20),
-            }
-        }
-        Storm(stun) => (70 + (power * 5), native_special_stun_bonus(stun, 500, 1000)),
-        DrainMana { has_mana } => (0, if has_mana { 100 } else { 0 }),
-        MindBlast { unresisted_confusion } => match unresisted_confusion {
-            Some(true) => (8 * 8, 10),
-            Some(false) => (8 * 8, 0),
-            None => (0, 0),
-        },
-        BrainSmash { saving_throw } => ((12 * (15 + 1)) / 2, (200 - 2 * saving_throw).max(0)),
-        Wound { saving_throw } => {
-            let mut damage = 0;
-            if let Some(save) = saving_throw {
-                damage = (power / 3 * 2) * 5;
-                damage = damage * (120 - save) / 100;
-            }
-            (damage, 0)
-        }
-        PlasmaBolt(stun) => (10 + (8 * 7) + power + native_special_stun_bonus(stun, 500, 1000), 0),
-        IceBolt(stun) => ((6 * 6) + power + native_special_stun_bonus(stun, 50, 1000), 20),
-        ElectricBeam(None) => (0, 0),
-        ElectricBeam(Some(defense)) => {
-            let mut damage = (5 * 5) + (power * 2) + 30;
-            if defense.resistant {
-                damage = (damage + 2) / 3;
-            }
-            if defense.temporary_resistance && !defense.vulnerable {
-                damage = (damage + 2) / 3;
-            }
-            if defense.vulnerable && !defense.temporary_resistance {
-                damage = damage * 4 / 3;
-            }
-            (damage, 0)
-        }
-    };
-    DamageThreat { damage, extra_fear }
-}
-
-fn native_special_stun_bonus(stun: Option<StunExposure>, stunned_bonus: i32, heavy_bonus: i32) -> i32 {
-    let mut bonus = 0;
-    if let Some(stun) = stun {
-        if stun.stunned {
-            bonus += stunned_bonus;
-        }
-        if stun.heavily_stunned {
-            bonus += heavy_bonus;
-        }
-    }
-    bonus
-}
-
 fn stun_exposure(st: &BorgState) -> Option<StunExposure> {
     (st.borg.tr(BI_PSTUN) == 0).then(|| StunExposure {
         stunned: st.borg.tr(BI_ISSTUN) != 0,
@@ -1201,174 +909,10 @@ fn stun_exposure(st: &BorgState) -> Option<StunExposure> {
     })
 }
 
-fn native_breath_threat(input: BreathThreat) -> DamageThreat {
-    use LightEffectDefense::*;
-    use SpecialBreath::*;
-
-    let hp = input.hp;
-    let (mut damage, extra_fear, stun, stunned_bonus, heavy_bonus) = match input.kind {
-        Nether { resistant } => {
-            let damage = (hp / 6).min(600);
-            if resistant { (damage * 6 / 9, 0, None, 0, 0) } else { (damage, 125, None, 0, 0) }
-        }
-        LightOrDark(defense) => {
-            let damage = (hp / 6).min(500);
-            match defense {
-                Resistant => (damage * 2 / 3, 0, None, 0, 0),
-                BlindnessResisted => (damage, 0, None, 0, 0),
-                Mage => (damage, 40, None, 0, 0),
-                Ordinary => (damage, 20, None, 0, 0),
-            }
-        }
-        Sound { resistant, stun } => {
-            let damage = (hp / 6).min(500);
-            if resistant {
-                (damage * 5 / 9, 0, None, 0, 0)
-            } else {
-                (damage, if stun.is_some() { 50 } else { 0 }, stun, 500, 1000)
-            }
-        }
-        Chaos { resistant } => {
-            let damage = (hp / 6).min(600);
-            if resistant { (damage * 6 / 9, 100, None, 0, 0) } else { (damage, 300, None, 0, 0) }
-        }
-        Disenchantment { resistant } => {
-            let damage = (hp / 6).min(500);
-            if resistant { (damage * 6 / 10, 0, None, 0, 0) } else { (damage, 500, None, 0, 0) }
-        }
-        Nexus { resistant } => {
-            let damage = (hp / 6).min(400);
-            if resistant { (damage * 6 / 10, 0, None, 0, 0) } else { (damage, 100, None, 0, 0) }
-        }
-        Time => ((hp / 3).min(150), 250, None, 0, 0),
-        Inertia => ((hp / 6).min(200), 100, None, 0, 0),
-        Gravity(stun) => ((hp / 3).min(200), 100, stun, 500, 1000),
-        Shards { resistant } => {
-            let damage = (hp / 6).min(500);
-            if resistant { (damage * 6 / 9, 0, None, 0, 0) } else { (damage, 50, None, 0, 0) }
-        }
-        Plasma(stun) => ((hp / 6).min(150), if stun.is_some() { 100 } else { 0 }, stun, 500, 1000),
-        Force(stun) => ((hp / 6).min(200), if stun.is_some() { 50 } else { 0 }, stun, 100, 500),
-        Mana => ((hp / 3).min(1600), 0, None, 0, 0),
-    };
-    if let Some(stun) = stun {
-        if stun.stunned {
-            damage += stunned_bonus;
-        }
-        if stun.heavily_stunned {
-            damage += heavy_bonus;
-        }
-    }
-    DamageThreat { damage, extra_fear }
-}
-
-fn native_utility_spell(input: UtilitySpell) -> DamageThreat {
-    let mut damage = 0;
-    let mut extra_fear = 0;
-    match input {
-        UtilitySpell::Prevented => {}
-        UtilitySpell::Shriek => extra_fear += 5,
-        UtilitySpell::Whip(distance) => {
-            if distance < 3 {
-                damage = 100;
-            }
-        }
-        UtilitySpell::Spit(distance) => {
-            if distance < 4 {
-                damage = 100;
-            }
-        }
-        UtilitySpell::Projectile { kind, power } => {
-            damage = match kind {
-                Projectile::Shot => ((power / 8) + 1) * 5,
-                Projectile::Arrow => ((power / 8) + 1) * 6,
-                Projectile::Bolt => ((power / 8) + 1) * 7,
-            };
-        }
-        UtilitySpell::MagicMissile(power) => damage = (2 * 6) + (power / 3),
-        UtilitySpell::Scare | UtilitySpell::Blind | UtilitySpell::Confuse => extra_fear += 10,
-        UtilitySpell::Slow => extra_fear += 5,
-        UtilitySpell::Hold => extra_fear += 150,
-        UtilitySpell::Haste | UtilitySpell::Heal => extra_fear += 10,
-        UtilitySpell::Teleport | UtilitySpell::TeleportAway => extra_fear += 10,
-        UtilitySpell::TeleportTo => extra_fear += 20,
-        UtilitySpell::TeleportLevel => extra_fear += 50,
-        UtilitySpell::Darkness => extra_fear += 5,
-        UtilitySpell::Traps => extra_fear += 50,
-        UtilitySpell::Forget { mana } => {
-            if mana < 15 {
-                extra_fear += 500;
-            } else {
-                extra_fear += 30;
-            }
-        }
-        UtilitySpell::Shapechange => extra_fear += 200,
-    }
-    DamageThreat { damage, extra_fear }
-}
-
-fn native_spell_effect_threat(input: SpellEffectThreat) -> i32 {
-    let mut fear = input.fear;
-    if input.max_depth >= 75 {
-        fear = 0;
-    }
-    fear + input.damage
-}
-
-fn native_spell_mean(input: SpellMean) -> i32 {
-    let mut total = input.total - input.damage_reduction;
-    if total < 0 {
-        total = 0;
-    }
-    if input.sheltered {
-        total = total * 7 / 10;
-    }
-    total / input.count
-}
-
-fn native_spell_score(input: SpellScore) -> i32 {
-    if let Some(peak) = input.peak {
-        if peak.damage >= input.mean * 15 / 10
-            || peak.current_hp.is_some_and(|hp| peak.damage > hp * 8 / 10)
-        {
-            return peak.damage;
-        }
-    }
-    input.mean
-}
-
-fn native_summon_threat(input: SummonThreat) -> i32 {
-    use SummonKind::*;
-
-    let sheltered = input.warded || input.near_unique;
-    let protected = input.protected_from_evil;
-    let power = input.power;
-    let fear = match input.kind {
-        Monster | Monsters | Beast => {
-            if protected || sheltered {
-                return 0;
-            }
-            if input.kind == Monsters { power * 7 } else { power * 5 }
-        }
-        Ainu if protected || input.near_unique => power,
-        GreaterDragon if protected => 0,
-        _ if protected => power,
-        Kin | Ainu | DemonUndeadDragon if sheltered => power * 3,
-        Kin | Ainu | DemonUndeadDragon => power * 7,
-        GreaterDemon | GreaterUndead | GreaterDragon if sheltered => power * 6,
-        GreaterDemon | GreaterUndead | GreaterDragon => power * 12,
-        Hydra if sheltered => power * 2,
-        Hydra => power * 5,
-        Unique if input.warded => power * 3,
-        Unique => power * 6,
-    } / input.safe_spots;
-
-    if input.unique_summoner && input.kind != Monster { (fear * 75) / 100 } else { fear }
-}
-
 /// Is the grid a wall/seam grid for the move simulation of
 /// `borg_danger_one_kill`? Both loops test `feat == FEAT_GRANITE`: features
 /// above granite (permanent wall, lava, passable rubble) are not walls here.
+#[cfg(test)]
 fn wall_like(feat: u32) -> bool {
     feat == FEAT_GRANITE
         || feat == FEAT_MAGMA
@@ -1398,6 +942,7 @@ fn sleep_danger_input(
     }
 }
 
+#[cfg(test)]
 fn native_sleep_danger(input: crate::track_r::assessment::SleepDanger) -> bool {
     use crate::track_r::assessment::{SleepDanger, SleepLimit};
 
@@ -1423,7 +968,7 @@ fn physical_sleep_danger(st: &BorgState, kill: &BorgKill, enabled: bool) -> bool
         || rf(kill, RF_UNIQUE),
         || SleepLimit::Physical(st.borg.tr(BI_CLEVEL)),
     );
-    crate::track_r::sleep_danger(input, native_sleep_danger)
+    crate::track_r::sleep_danger(input)
 }
 
 fn ranged_sleep_danger(st: &BorgState, kill: &BorgKill, enabled: bool, distance: i32) -> bool {
@@ -1442,7 +987,7 @@ fn ranged_sleep_danger(st: &BorgState, kill: &BorgKill, enabled: bool, distance:
     } else {
         SleepDanger::Inactive
     };
-    crate::track_r::sleep_danger(input, native_sleep_danger)
+    crate::track_r::sleep_danger(input)
 }
 
 fn sleeping_danger_input(
@@ -1462,6 +1007,7 @@ fn sleeping_danger_input(
     }
 }
 
+#[cfg(test)]
 fn native_sleeping_adjustment(input: crate::track_r::assessment::SleepingDanger) -> i32 {
     let mut score = input.score;
     if let Some(monster) = input.sleeping {
@@ -1473,6 +1019,7 @@ fn native_sleeping_adjustment(input: crate::track_r::assessment::SleepingDanger)
     score
 }
 
+#[cfg(test)]
 fn native_condition_adjustment(input: crate::track_r::assessment::ConditionDanger) -> i32 {
     let mut score = input.score;
     if input.confused {
@@ -1486,7 +1033,7 @@ fn native_condition_adjustment(input: crate::track_r::assessment::ConditionDange
 
 fn adjust_sleeping(st: &BorgState, kill: &BorgKill, sleep: i32, score: i32) -> i32 {
     let input = sleeping_danger_input(score, kill.awake, sleep, || st.borg.tr(BI_CLEVEL));
-    crate::track_r::sleeping_adjustment(input, native_sleeping_adjustment)
+    crate::track_r::sleeping_adjustment(input)
 }
 
 fn adjust_confused_and_stunned(kill: &BorgKill, score: i32) -> i32 {
@@ -1495,7 +1042,7 @@ fn adjust_confused_and_stunned(kill: &BorgKill, score: i32) -> i32 {
         confused: kill.confused,
         stunned: kill.stunned,
     };
-    crate::track_r::condition_adjustment(input, native_condition_adjustment)
+    crate::track_r::condition_adjustment(input)
 }
 
 /// Calculate the danger to a grid from a monster (`borg_danger_one_kill`).
@@ -1560,7 +1107,7 @@ fn danger_one_kill(
 
     // "player ghosts"
     if i32::from(kill.r_idx) >= i32::from(engine::z_info().r_max) - 1 {
-        return threat_reach_adjustment(Adjustment::GhostDanger, || 100);
+        return threat_reach_adjustment(Adjustment::GhostDanger);
     }
 
     let r_ptr = engine::race(usize::from(kill.r_idx));
@@ -1592,7 +1139,7 @@ fn danger_one_kill(
     }
 
     // Minimal distance
-    if !threat_reach(Reach::Nearby(d), || d <= 20) {
+    if !threat_reach(Reach::Nearby(d)) {
         return 0;
     }
 
@@ -1606,11 +1153,11 @@ fn danger_one_kill(
         slow_monster: flags.slow_spell,
         low_max_hp_in_dungeon: st.borg.tr(BI_MAXHP) < 20 && st.borg.tr(BI_CDEPTH) != 0,
     };
-    let speed = crate::track_r::threat_speed(speed, native_threat_speed);
+    let speed = crate::track_r::threat_speed(speed);
 
     // Keep the player lookup and cadence before the monster lookup.
     let player_energy = PlayerCadence(engine::extract_energy(speed.player as usize));
-    let player_turns = crate::track_r::player_cadence(player_energy, native_player_cadence);
+    let player_turns = crate::track_r::player_cadence(player_energy);
     let moves = MonsterMoves {
         horizon: c,
         player_turns,
@@ -1634,7 +1181,7 @@ fn danger_one_kill(
     // going to hurt.
     // So we make sure the monster is at least as fast as us.
     // But the monster is allowed to be faster than us.
-    let mut q = crate::track_r::monster_moves(moves, native_monster_moves);
+    let mut q = crate::track_r::monster_moves(moves);
 
     // Danger from physical attacks
 
@@ -1657,7 +1204,6 @@ fn danger_one_kill(
     };
     v1 = crate::track_r::threat_pressure(
         ThreatPressure::Physical { score: v1, stalled, cannot_blow, immobile_outside_melee, multiplies, pack },
-        native_threat_pressure,
     );
 
     v1 = adjust_sleeping(st, kill, r_ptr.sleep, v1);
@@ -1666,7 +1212,6 @@ fn danger_one_kill(
         let critical_health = st.borg.tr(BI_CLEVEL) < 20 && st.borg.tr(BI_CURHP) < st.borg.tr(BI_MAXHP) / 2;
         v1 = threat_reach_adjustment(
             Adjustment::Control { score: v1, effect: Control::AdjacentSleep, critical_health },
-            || if critical_health { 0 } else { v1 / 3 },
         );
     }
     // Reduce danger from sleeping monsters with the sleep 1,3 spell
@@ -1674,7 +1219,6 @@ fn danger_one_kill(
         let critical_health = st.borg.tr(BI_CLEVEL) < 20 && st.borg.tr(BI_CURHP) < st.borg.tr(BI_MAXHP) / 2;
         v1 = threat_reach_adjustment(
             Adjustment::Control { score: v1, effect: Control::DistanceSleep(d), critical_health },
-            || if critical_health { 0 } else { v1 / (d + 2) },
         );
     }
     if crush_danger(st, kill, flags.crush_spell) {
@@ -1686,7 +1230,6 @@ fn danger_one_kill(
         let critical_health = st.borg.tr(BI_CLEVEL) < 20 && st.borg.tr(BI_CURHP) < st.borg.tr(BI_MAXHP) / 2;
         v1 = threat_reach_adjustment(
             Adjustment::Control { score: v1, effect: Control::DistanceSleep(d), critical_health },
-            || if critical_health { 0 } else { v1 / (d + 2) },
         );
     }
     // Perceive a reduce danger from scared monsters
@@ -1702,7 +1245,7 @@ fn danger_one_kill(
     // encounter monsters with a single category higher speed.
     let fast_melee = q > 10 && d != 1;
     let immobile = fast_melee && rf(kill, RF_NEVER_MOVE);
-    if threat_reach(Reach::MeleeMove { energy: q, distance: d, immobile }, || fast_melee && !immobile) {
+    if threat_reach(Reach::MeleeMove { energy: q, distance: d, immobile }) {
         let mut b_v1 = 0;
 
         // Check for a single grid movement, simulating the monster's move
@@ -1725,13 +1268,12 @@ fn danger_one_kill(
             let permanent = feat == FEAT_PERM;
             if !threat_reach(
                 Reach::CandidateGrid { occupied, door, permanent },
-                || !occupied && !door && !permanent,
             ) {
                 continue;
             }
 
             // Cannot occupy a wall/seam grid (unless pass_wall or kill_wall)
-            if crate::track_r::wall_like(g.feat, wall_like) {
+            if crate::track_r::wall_like(g.feat) {
                 // legally on a wall of some sort, check for closeness
                 if rf(kill, RF_PASS_WALL) && borg_distance(y_temp, x_temp, y, x) == 1 {
                     b_v1 = v1;
@@ -1753,7 +1295,6 @@ fn danger_one_kill(
                 // move
                 b_v1 = threat_reach_adjustment(
                     Adjustment::MeleeMove { score: v1, energy: q, distance: d },
-                    || v1 * (q / (d * 10)),
                 );
             }
         }
@@ -1764,7 +1305,6 @@ fn danger_one_kill(
 
     v1 = threat_reach_adjustment(
         Adjustment::MeleeStationary { score: v1, energy: q, distance: d },
-        || if q > 10 && d == 1 { v1 * q / 10 } else if q == 10 && d > 1 { 0 } else { v1 },
     );
 
     // Ranged Attacks
@@ -1773,20 +1313,20 @@ fn danger_one_kill(
     // Never cast spells
     let innate = i32::from(r_ptr.freq_innate);
     let spell = i32::from(r_ptr.freq_spell);
-    if !threat_reach(Reach::RangedAbility { innate, spell }, || innate != 0 || spell != 0) {
+    if !threat_reach(Reach::RangedAbility { innate, spell }) {
         v2 = 0;
     }
 
     // Verify distance.
     let distance = borg_distance(y9, x9, y, x);
     let maximum = i32::from(engine::z_info().max_range);
-    if !threat_reach(Reach::WithinSpellRange { distance, maximum }, || distance <= maximum) {
+    if !threat_reach(Reach::WithinSpellRange { distance, maximum }) {
         v2 = 0;
     }
 
     // Verify line of sight (both ways) for monsters who can only move 1
     // grid.
-    if threat_reach(Reach::RangedDirect(q), || q <= 10)
+    if threat_reach(Reach::RangedDirect(q))
         && !borg_projectable(st, y9, x9, y, x)
         && !borg_projectable(st, y, x, y9, x9)
     {
@@ -1811,11 +1351,11 @@ fn danger_one_kill(
     // ##############   moves and the D will be able to use a ranged attack
     //                  to grids 1, all in the same round. The borg should
     //                  not consider grid 1 as safe.
-    if threat_reach(Reach::RangedMove(q), || q >= 20) {
+    if threat_reach(Reach::RangedMove(q)) {
         let b_q = q;
         let mut b_v2 = 0;
 
-        q = threat_reach_adjustment(Adjustment::RangedEnergy(q), || if q > 20 { 20 } else { q });
+        q = threat_reach_adjustment(Adjustment::RangedEnergy(q));
 
         // Check for a single grid movement, simulating the monster's move
         // action.
@@ -1837,26 +1377,23 @@ fn danger_one_kill(
             let permanent = feat == FEAT_PERM;
             if !threat_reach(
                 Reach::CandidateGrid { occupied, door, permanent },
-                || !occupied && !door && !permanent,
             ) {
                 continue;
             }
 
             // Cannot occupy a wall/seam grid (unless pass_wall or kill_wall)
-            if crate::track_r::wall_like(g.feat, wall_like)
+            if crate::track_r::wall_like(g.feat)
                 || (cfg!(feature = "vanilla-angband") && feat >= FEAT_GRANITE)
             {
                 // legally on a wall of some sort, check for LOS
                 if rf(kill, RF_PASS_WALL) && borg_projectable(st, y_temp, x_temp, y, x) {
                     b_v2 = threat_reach_adjustment(
                         Adjustment::RangedMove { score: v2, energy: b_q },
-                        || v2 * b_q / 10,
                     );
                 }
                 if rf(kill, RF_KILL_WALL) && borg_projectable(st, y_temp, x_temp, y, x) {
                     b_v2 = threat_reach_adjustment(
                         Adjustment::RangedMove { score: v2, energy: b_q },
-                        || v2 * b_q / 10,
                     );
                 }
             }
@@ -1864,7 +1401,6 @@ fn danger_one_kill(
             else if borg_projectable(st, y_temp, x_temp, y, x) {
                 b_v2 = threat_reach_adjustment(
                     Adjustment::RangedMove { score: v2, energy: b_q },
-                    || v2 * b_q / 10,
                 );
             }
         }
@@ -1879,7 +1415,7 @@ fn danger_one_kill(
         multiplies: rf(kill, RF_MULTIPLY) && st.borg.tr(BI_CLEVEL) < 20,
         pack: has_friends && st.borg.tr(BI_CLEVEL) < 20,
     };
-    v2 = crate::track_r::threat_pressure(ranged_pressure, native_threat_pressure);
+    v2 = crate::track_r::threat_pressure(ranged_pressure);
 
     v2 = adjust_sleeping(st, kill, r_ptr.sleep, v2);
 
@@ -1887,7 +1423,6 @@ fn danger_one_kill(
     if ranged_sleep_danger(st, kill, flags.sleep_spell_ii, d) {
         v2 = threat_reach_adjustment(
             Adjustment::Control { score: v2, effect: Control::AdjacentSleep, critical_health: false },
-            || v2 / 3,
         );
     }
 
@@ -1904,14 +1439,12 @@ fn danger_one_kill(
     if flags.sleep_spell {
         v2 = threat_reach_adjustment(
             Adjustment::Control { score: v2, effect: Control::DistanceSleep(d), critical_health: false },
-            || v2 / (d + 2),
         );
     }
     v2 = adjust_confused_and_stunned(kill, v2);
     if flags.confuse_spell {
         v2 = threat_reach_adjustment(
             Adjustment::Control { score: v2, effect: Control::Confused, critical_health: false },
-            || v2 / 6,
         );
     }
 
@@ -1922,9 +1455,10 @@ fn danger_one_kill(
         energy: q,
         spell_frequency: (!full_damage).then(|| (r_ptr.freq_innate + r_ptr.freq_spell) / 2),
     };
-    crate::track_r::monster_danger(input, native_monster_danger)
+    crate::track_r::monster_danger(input)
 }
 
+#[cfg(test)]
 fn native_monster_danger(input: crate::track_r::assessment::MonsterDanger) -> i32 {
     let mut v2 = input.ranged;
     // Scared monsters can still cast. The reduction follows frequency.
@@ -1963,69 +1497,16 @@ fn crush_danger(st: &BorgState, kill: &BorgKill, enabled: bool) -> bool {
     } else {
         CrushDanger::Inactive
     };
-    crate::track_r::crush_danger(input, native_crush_danger)
+    crate::track_r::crush_danger(input)
 }
 
-fn native_threat_pressure(input: crate::track_r::assessment::ThreatPressure) -> i32 {
-    use crate::track_r::assessment::{MeleePack, ThreatPressure};
-
-    match input {
-        ThreatPressure::Physical { mut score, stalled, cannot_blow, immobile_outside_melee, multiplies, pack } => {
-            if stalled {
-                score /= 5;
-            }
-            if cannot_blow || immobile_outside_melee {
-                score = 0;
-            }
-            if multiplies {
-                score += score * 15 / 10;
-            }
-            if let Some(pack) = pack {
-                match pack {
-                    MeleePack::PlayerBelowFifteen => score += score * 18 / 10,
-                    MeleePack::PlayerBelowTwenty => score += score * 13 / 10,
-                }
-            }
-            score
-        }
-        ThreatPressure::Ranged { mut score, stalled, multiplies, pack } => {
-            if stalled {
-                score /= 5;
-            }
-            if multiplies {
-                score += score * 12 / 10;
-            }
-            if pack {
-                score += score * 12 / 10;
-            }
-            score
-        }
-    }
-}
-
-fn native_threat_speed(input: crate::track_r::assessment::ThreatSpeed) -> crate::track_r::assessment::EffectiveSpeed {
-    let mut player = input.player;
-    let mut monster = input.monster;
-    if let Some(near_unique) = input.fast_near_unique {
-        player = if near_unique { 120 } else { 125 };
-    }
-    if input.hasted {
-        player += 10;
-    }
-    if input.slow_monster {
-        monster -= 10;
-    }
-    if input.low_max_hp_in_dungeon {
-        monster += 3;
-    }
-    crate::track_r::assessment::EffectiveSpeed { player, monster }
-}
-
+#[cfg(test)]
 fn native_player_cadence(input: crate::track_r::assessment::PlayerCadence) -> i32 {
     let energy = i32::from(input.0);
     (100 + (energy - 1)) / energy
 }
 
+#[cfg(test)]
 fn native_monster_moves(input: crate::track_r::assessment::MonsterMoves) -> i32 {
     let mut q = input.horizon * ((input.player_turns * i32::from(input.monster_energy)) / 10);
     if input.full_damage {
@@ -2050,6 +1531,7 @@ fn crush_danger_input(
     }
 }
 
+#[cfg(test)]
 fn native_crush_danger(input: crate::track_r::assessment::CrushDanger) -> bool {
     use crate::track_r::assessment::CrushDanger;
 
@@ -2103,29 +1585,29 @@ pub fn borg_danger(
     // floor grid
     if !engine::square_isvault(x, y) && {
         let depth = st.borg.tr(BI_CDEPTH);
-        threat_reach(Reach::RegionalFearDepth(depth), || depth <= 80)
+        threat_reach(Reach::RegionalFearDepth(depth))
     } {
         let input = FearWeight {
             fear: st.danger.fear_region[(y / 11) as usize][(x / 11) as usize],
             turns: c,
         };
-        p += crate::track_r::fear_weight(input, native_fear_weight);
+        p += crate::track_r::fear_weight(input);
     }
 
     // Reduce regional fear on Depth 100
     let regional = RegionalFear { score: p, depth: st.borg.tr(BI_CDEPTH) };
-    p = crate::track_r::regional_fear_limit(regional, native_regional_fear_limit);
+    p = crate::track_r::regional_fear_limit(regional);
 
     // Added danger (from a lot of monsters).
     // But do not add it if we have been bouncing for too long, or monster's
     // in a vault.  The fear_monsters[][] can induce some bouncy behavior.
     let bounces = i32::from(st.borg.antibounce_count);
-    if threat_reach(Reach::LocalFearBounce(bounces), || bounces <= 200) && !engine::square_isvault(x, y) {
+    if threat_reach(Reach::LocalFearBounce(bounces)) && !engine::square_isvault(x, y) {
         let input = FearWeight {
             fear: st.danger.fear_monsters[y as usize][x as usize],
             turns: c,
         };
-        p += crate::track_r::fear_weight(input, native_fear_weight);
+        p += crate::track_r::fear_weight(input);
     }
 
     // C overrides the argument.  Grid danger is always the full (worst case)
@@ -2148,27 +1630,7 @@ pub fn borg_danger(
         p += danger_one_kill(st, &kill, y, x, c, i, average, full_damage);
     }
 
-    crate::track_r::grid_danger(crate::track_r::assessment::GridDanger(p), native_grid_danger)
-}
-
-fn native_fear_weight(input: crate::track_r::assessment::FearWeight) -> i32 {
-    i32::from(input.fear) * input.turns
-}
-
-fn native_regional_fear_limit(input: crate::track_r::assessment::RegionalFear) -> i32 {
-    if input.depth == 100 && input.score >= 300 {
-        300
-    } else {
-        input.score
-    }
-}
-
-fn native_grid_danger(p: i32) -> i32 {
-    if p > 2000 {
-        2000
-    } else {
-        p
-    }
+    crate::track_r::grid_danger(crate::track_r::assessment::GridDanger(p))
 }
 
 #[cfg(test)]
@@ -2214,17 +1676,14 @@ mod tests {
                 score: 100, stalled: true, cannot_blow: false, immobile_outside_melee: false,
                 multiplies: true, pack: Some(pack),
             };
-            assert_eq!(native_threat_pressure(physical), expected);
             assert_eq!(physical.adjusted(), expected);
         }
         let immobile = ThreatPressure::Physical {
             score: 100, stalled: true, cannot_blow: false, immobile_outside_melee: true,
             multiplies: true, pack: Some(MeleePack::PlayerBelowFifteen),
         };
-        assert_eq!(native_threat_pressure(immobile), 0);
         assert_eq!(immobile.adjusted(), 0);
         let ranged = ThreatPressure::Ranged { score: -5, stalled: true, multiplies: true, pack: true };
-        assert_eq!(native_threat_pressure(ranged), -4);
         assert_eq!(ranged.adjusted(), -4);
     }
 
@@ -2242,7 +1701,6 @@ mod tests {
                 player, monster: 110, fast_near_unique, hasted, slow_monster, low_max_hp_in_dungeon,
             };
             let expected = EffectiveSpeed { player: p, monster: m };
-            assert_eq!(native_threat_speed(input), expected);
             assert_eq!(input.effective(), expected);
         }
     }
@@ -2447,7 +1905,6 @@ mod tests {
     fn track_r_blow_damage_preserves_reduction_floor_and_hit_rules() {
         for (score, damage_reduction, reduced) in [(12, 3, 9), (3, 12, 0), (12, -3, 15)] {
             let input = BlowDamage { score, damage_reduction };
-            assert_eq!(native_reduced_blow(input), reduced);
             assert_eq!(input.reduced(), reduced);
         }
 
@@ -2464,7 +1921,6 @@ mod tests {
             (5, 0, 0, HitRule::Patched, 5),
         ] {
             let input = BlowHit { armor, level, power, rule };
-            assert_eq!(native_blow_hit_chance(input), chance);
             assert_eq!(input.chance(), chance);
         }
     }
@@ -2486,7 +1942,6 @@ mod tests {
                 defense: ElementalDefense { resistant, temporary_resistance, vulnerable },
                 protected_from_evil,
             };
-            assert_eq!(native_elemental_blow(input), score);
             assert_eq!(input.score(), score);
         }
     }
@@ -2508,7 +1963,6 @@ mod tests {
             (BlowStatus::Hallucinate, true, 129),
         ] {
             let input = StatusBlow { status, damage: 9, protected_from_evil };
-            assert_eq!(native_status_blow(input), score);
             assert_eq!(input.score(), score);
         }
     }
@@ -2533,7 +1987,6 @@ mod tests {
             (BlowLoss::Experience { severity: ExperienceLoss::Exp80, exposed: false }, true, 9),
         ] {
             let input = LossBlow { loss, damage: 9, protected_from_evil };
-            assert_eq!(native_loss_blow(input), score);
             assert_eq!(input.score(), score);
         }
     }
@@ -2551,13 +2004,11 @@ mod tests {
         ] {
             let input = ImpactBlow { kind, dice, sides, protected_from_evil: true };
             let expected = DamageThreat { damage, extra_fear };
-            assert_eq!(native_impact_blow(input), expected);
             assert_eq!(input.score(), expected);
         }
 
         for (armor, shielded, expected) in [(0, true, 50), (23, false, 23), (32760, true, -32726)] {
             let input = BlowArmor { armor, shielded };
-            assert_eq!(native_blow_armor(input), expected);
             assert_eq!(input.effective(), expected);
         }
     }
@@ -2590,7 +2041,6 @@ mod tests {
         ] {
             let input = ElementalSpell { element, delivery, defense };
             let expected = DamageThreat { damage, extra_fear };
-            assert_eq!(native_elemental_spell(input), expected);
             assert_eq!(input.score(), expected);
         }
     }
@@ -2617,7 +2067,6 @@ mod tests {
                 kind, power: 7, safe_spots: 3, protected_from_evil, warded, near_unique,
                 unique_summoner,
             };
-            assert_eq!(native_summon_threat(input), expected);
             assert_eq!(input.fear(), expected);
         }
     }
@@ -2627,7 +2076,6 @@ mod tests {
     fn track_r_spell_aggregation_keeps_depth_rounding_and_peak_thresholds() {
         for (depth, expected) in [(74, 54), (75, 4), (76, 4)] {
             let input = SpellEffectThreat { damage: 4, fear: 50, max_depth: depth };
-            assert_eq!(native_spell_effect_threat(input), expected);
             assert_eq!(input.score(), expected);
         }
         for (total, damage_reduction, sheltered, count, expected) in [
@@ -2635,7 +2083,6 @@ mod tests {
             (8, -2, true, 1, 7),
         ] {
             let input = SpellMean { total, damage_reduction, sheltered, count };
-            assert_eq!(native_spell_mean(input), expected);
             assert_eq!(input.score(), expected);
         }
         for (peak, expected) in [
@@ -2645,7 +2092,6 @@ mod tests {
             (Some(SpellPeak { damage: 29, current_hp: Some(35) }), 29),
         ] {
             let input = SpellScore { mean: 20, peak };
-            assert_eq!(native_spell_score(input), expected);
             assert_eq!(input.score(), expected);
         }
     }
@@ -2669,7 +2115,6 @@ mod tests {
             (UtilitySpell::Forget { mana: 15 }, 0, 30),
         ] {
             let expected = DamageThreat { damage, extra_fear };
-            assert_eq!(native_utility_spell(spell), expected);
             assert_eq!(spell.score(), expected);
         }
     }
@@ -2697,7 +2142,6 @@ mod tests {
         ] {
             let input = BreathThreat { kind, hp: 3000 };
             let expected = DamageThreat { damage, extra_fear };
-            assert_eq!(native_breath_threat(input), expected);
             assert_eq!(input.score(), expected);
         }
     }
@@ -2729,9 +2173,49 @@ mod tests {
         ] {
             let input = SpecialSpellThreat { spell, power: 9 };
             let expected = DamageThreat { damage, extra_fear };
-            assert_eq!(native_special_spell_threat(input), expected);
             assert_eq!(input.score(), expected);
         }
     }
 
 }
+
+#[cfg(test)]
+use crate::headers::list_terrain_h::FEAT_MAGMA_K;
+
+#[cfg(test)]
+use crate::headers::list_terrain_h::FEAT_QUARTZ_K;
+
+#[cfg(test)]
+use crate::headers::list_terrain_h::FEAT_RUBBLE;
+
+#[cfg(test)]
+use crate::track_r::assessment::DamageThreat;
+
+#[cfg(test)]
+fn native_fear_weight(input: crate::track_r::assessment::FearWeight) -> i32 {
+    i32::from(input.fear) * input.turns
+}
+
+#[cfg(test)]
+fn native_regional_fear_limit(input: crate::track_r::assessment::RegionalFear) -> i32 {
+    if input.depth == 100 && input.score >= 300 {
+        300
+    } else {
+        input.score
+    }
+}
+
+#[cfg(test)]
+fn native_grid_danger(p: i32) -> i32 {
+    if p > 2000 {
+        2000
+    } else {
+        p
+    }
+}
+
+#[cfg(test)]
+use crate::headers::list_terrain_h::FEAT_MAGMA;
+
+#[cfg(test)]
+use crate::headers::list_terrain_h::FEAT_QUARTZ;

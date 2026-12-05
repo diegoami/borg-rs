@@ -369,42 +369,7 @@ pub fn borg_min_item_quantity(st: &mut BorgState, item: &borg_item) -> i32 {
         tval: item.tval,
         quantity: item.iqty,
     };
-    crate::track_r::trade_quantity(input, native_trade_quantity)
-}
-
-fn native_trade_quantity(input: TradeQuantity) -> i32 {
-    // Only trade in bunches if sufficient cash
-    if input.gold < 250 {
-        return 1;
-    }
-
-    // Don't trade expensive items in bunches
-    if input.item_value > 5 {
-        return 1;
-    }
-
-    // Don't trade non-known items in bunches
-    if !input.aware {
-        return 1;
-    }
-
-    // Only allow some types
-    match u32::from(input.tval) {
-        TV_SHOT | TV_ARROW | TV_BOLT => {
-            // Maximum number of items
-            if input.quantity < 5 {
-                return i32::from(input.quantity);
-            }
-            5
-        }
-        TV_FOOD => {
-            if input.quantity < 3 {
-                return i32::from(input.quantity);
-            }
-            3
-        }
-        _ => 1,
-    }
+    crate::track_r::trade_quantity(input)
 }
 
 fn borg_think_home_sell_bad(st: &mut BorgState, i: i32, borg_empty_home_power: i32) -> bool {
@@ -1230,55 +1195,6 @@ fn sell_selected(st: &mut BorgState, one: bool) -> bool {
     false
 }
 
-/// `(borg.trait[BI_GOLD] / 100L) + add`, stored in an `int32_t`.
-fn gold_greed(st: &BorgState, add: i64) -> i32 {
-    (i64::from(st.borg.tr(BI_GOLD)) / 100 + add) as i32
-}
-
-fn native_sell_greed(st: &BorgState) -> i32 {
-    // Calculate "greed" factor
-    let mut greed = gold_greed(st, 100);
-
-    // Minimal greed
-    greed = greed.clamp(1000, 25000);
-    if st.borg.tr(BI_MAXDEPTH) >= 50 {
-        greed = 75000;
-    }
-    if st.borg.tr(BI_CLEVEL) < 25 {
-        greed = gold_greed(st, 50);
-    }
-    if st.borg.tr(BI_CLEVEL) < 20 {
-        greed = gold_greed(st, 35);
-    }
-    if st.borg.tr(BI_CLEVEL) < 15 {
-        greed = gold_greed(st, 20);
-    }
-    if st.borg.tr(BI_CLEVEL) < 13 {
-        greed = gold_greed(st, 10);
-    }
-    if st.borg.tr(BI_CLEVEL) < 10 {
-        greed = gold_greed(st, 5);
-    }
-    if st.borg.tr(BI_CLEVEL) < 5 {
-        greed = gold_greed(st, 0);
-    }
-
-    greed
-}
-
-fn native_sell_count_check(input: SellCountCheck) -> bool {
-    match input {
-        SellCountCheck::HasValue { quantity, value } => !(quantity == 0 || value <= 0),
-        SellCountCheck::KeepGear { swap, ammo } => swap || ammo,
-        SellCountCheck::KeepSupply(supply) => match supply {
-            SaleSupply::Healing | SaleSupply::Speed | SaleSupply::Escape | SaleSupply::AttackWand => true,
-            SaleSupply::Other => false,
-        },
-        SellCountCheck::Cheap { unit_price, quantity, threshold } => unit_price * i32::from(quantity) < threshold,
-        SellCountCheck::KeepPower { before, after } => !(after.wrapping_add(50) < before),
-    }
-}
-
 fn sale_supply(st: &BorgState, item: &borg_item) -> SaleSupply {
     let iv = &st.item_val;
     let sval = i32::from(item.sval);
@@ -1302,8 +1218,8 @@ pub fn borg_count_sell(st: &mut BorgState) -> i32 {
         level: st.borg.tr(BI_CLEVEL),
         max_depth: st.borg.tr(BI_MAXDEPTH),
     };
-    let greed = track_r::sell_greed(input, || native_sell_greed(st));
-    let check = |input| track_r::sell_count_check(input, native_sell_count_check);
+    let greed = track_r::sell_greed(input);
+    let check = |input| track_r::sell_count_check(input);
     let mut count = 0;
     for slot in 0..pack_size() {
         let item = *pack_item(st, slot);
@@ -1378,7 +1294,6 @@ mod tests {
             (TradeQuantity { tval: TV_FOOD as u8, ..ammo }, 3),
         ];
         for (input, amount) in cases {
-            assert_eq!(native_trade_quantity(input), amount);
             assert_eq!(input.amount(), amount);
         }
     }

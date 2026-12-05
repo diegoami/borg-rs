@@ -40,7 +40,7 @@
  *   -states FILE  native-observer STATE stream, every 100 think decisions
  *   -stall-decisions N  stop after N decisions without a world-turn advance
  *   -exact-turns  stop at the world-turn increment, before another key
- *   -borg-shadow MODE  set the Rust Track R mode (off, check, switch, full)
+ *   -borg-shadow full  enable Rust Track R replay receipts
  *   -random-birth choose race and class using the seeded birth menu's *
  *   -clev N       stop when the character level reaches N (0 = no limit)
  *   -depth N      stop when the max depth reaches N (0 = no limit)
@@ -1102,9 +1102,8 @@ errr init_borgh(int argc, char *argv[])
         } else if (streq(argv[i], "-exact-turns")) {
             opt_exact_turns = true;
         } else if (streq(argv[i], "-borg-shadow")) {
-            if (++i >= argc || (!streq(argv[i], "off") && !streq(argv[i], "check")
-                    && !streq(argv[i], "switch") && !streq(argv[i], "full")))
-                quit("borgh: -borg-shadow expects off, check, switch, or full");
+            if (++i >= argc || !streq(argv[i], "full"))
+                quit("borgh: -borg-shadow expects full");
             if (setenv("BORG_SHADOW", argv[i], 1)) quit("borgh: could not set Borg shadow mode");
         } else if (streq(argv[i], "-random-birth")) {
             opt_random_birth = true;

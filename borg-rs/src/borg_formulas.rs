@@ -1041,22 +1041,6 @@ fn calc_power<E: FormulaEnv>(env: &mut E, p: &PowerLine) -> i32 {
     total.wrapping_add(reward_value(env, p.reward, 0))
 }
 
-fn native_formula_adjustments(input: FormulaAdjustments) -> i32 {
-    let mut total: i32 = 0;
-    if let Some(chance) = input.first_spell_chance {
-        total = total.wrapping_add((100 - i32::from(chance)).wrapping_mul(100));
-    }
-    if let Some(chance) = input.zero_fail_chance {
-        if chance < 1 {
-            total = total.wrapping_add(30000);
-        }
-    }
-    if input.unidentified_random_cloak {
-        total = total.wrapping_add(999999);
-    }
-    total.wrapping_add(borg_power::native_armor_weight(input.armor_weight))
-}
-
 /// `borg_power_dynamic()`: calculate the basic "power".
 pub fn borg_power_dynamic(st: &mut BorgState) -> i32 {
     let mut total: i32 = 0;
@@ -1083,7 +1067,7 @@ pub fn borg_power_dynamic(st: &mut BorgState) -> i32 {
         unidentified_random_cloak,
         armor_weight: borg_power::armor_weight(st, slot),
     };
-    total = total.wrapping_add(track_r::formula_adjustments(input, native_formula_adjustments));
+    total = total.wrapping_add(track_r::formula_adjustments(input));
     total = total.wrapping_add(borg_power::digger_power(st, || slot(borg_power::WIELD)));
     total = total.wrapping_add(borg_power::book_power(st));
     total = total.wrapping_add(borg_power::pack_encumbrance(st, || pack_size as i32));

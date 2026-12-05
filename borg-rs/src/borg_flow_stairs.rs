@@ -17,10 +17,6 @@
 //! The known up and down staircases (`track_less`, `track_more`) live in
 //! `StairsState`. The flow itself is `borg_flow`.
 
-use crate::borg_headers::borg_magic_h::{
-    BERSERK_STRENGTH, BLESS, DEMON_BANE, HASTE_SELF, HEROISM, MANA_CHANNEL, PROTECTION_FROM_EVIL,
-    RAPID_REGENERATION, RESISTANCE, SMITE_EVIL, VENOM,
-};
 use crate::borg_headers::borg_trait_h::{
     BI_CDEPTH, BI_CLEVEL, BI_CURHP, BI_CURSP, BI_FOOD, BI_ISHUNGRY, BI_ISWEAK, BI_LIGHT,
     BI_MAXSP, BI_WB_POIS, BI_WS_EVIL,
@@ -29,7 +25,7 @@ use crate::headers::list_options_h::OPT_birth_force_descend;
 use crate::state::BorgState;
 use crate::track_r::{self, effects::Effect};
 use crate::track_r::permanent_buffs::Rest;
-use crate::track_r::stair_prep::{Check as PrepCheck, Prep, PrepOrder, Spells};
+use crate::track_r::stair_prep::{Check as PrepCheck, Prep, Spells};
 use crate::track_r::navigation::{StairEligibility, StairSpread, UpStairSearch};
 use crate::{borg_flow, borg_io, borg_magic, engine};
 
@@ -159,50 +155,8 @@ pub fn borg_flow_cost_stair(st: &mut BorgState, y: i32, x: i32, b_stair: i32) ->
     cost
 }
 
-fn native_stair_allowed(input: StairEligibility) -> bool {
-    match input {
-        StairEligibility::Either { up, down, fleeing, scary, avoidance, health, low_food, light, depth } => {
-            if !up && !down {
-                return false;
-            }
-            if !fleeing && !scary && !up && avoidance <= health * 15 / 10 && low_food {
-                return false;
-            }
-            if !light && depth != 0 {
-                return false;
-            }
-            true
-        }
-        StairEligibility::Up { available, forced_descent } => {
-            if forced_descent {
-                return false;
-            }
-            available
-        }
-        StairEligibility::DownFood { brave, depth, scary, low_food } => {
-            !(!brave && depth != 0 && !scary && low_food)
-        }
-        StairEligibility::DownFinish { up, light, recalling } => {
-            if up && !light {
-                return false;
-            }
-            !recalling
-        }
-    }
-}
-
 fn low_on_food(st: &BorgState) -> bool {
     st.borg.tr(BI_ISWEAK) != 0 || st.borg.tr(BI_ISHUNGRY) != 0 || st.borg.tr(BI_FOOD) < 2
-}
-
-fn native_up_stair_search(input: UpStairSearch) -> StairSpread {
-    if input.level > 35 || !input.light {
-        StairSpread::Optimize
-    } else if !input.desperate {
-        StairSpread::AvoidUnknown
-    } else {
-        StairSpread::Explore
-    }
 }
 
 /// Prepare to flee the level via stairs.
@@ -218,7 +172,7 @@ pub fn borg_flow_stair_both(st: &mut BorgState, why: i32, sneak: bool) -> bool {
         light: st.borg.tr(BI_LIGHT) != 0,
         depth: st.borg.tr(BI_CDEPTH),
     };
-    if !track_r::stair_allowed(input, native_stair_allowed) {
+    if !track_r::stair_allowed(input) {
         return false;
     }
 
@@ -241,7 +195,7 @@ pub fn borg_flow_stair_less(st: &mut BorgState, why: i32, sneak: bool) -> bool {
         available: st.stairs.less.num != 0,
         forced_descent: engine::player_opt(OPT_birth_force_descend),
     };
-    if !track_r::stair_allowed(input, native_stair_allowed) {
+    if !track_r::stair_allowed(input) {
         return false;
     }
 
@@ -256,7 +210,7 @@ pub fn borg_flow_stair_less(st: &mut BorgState, why: i32, sneak: bool) -> bool {
         light: st.borg.tr(BI_LIGHT) != 0,
         desperate: st.borg.status.desperate,
     };
-    let spread = track_r::up_stair_search(observation, native_up_stair_search);
+    let spread = track_r::up_stair_search(observation);
     borg_flow::borg_flow_spread(
         st, 250, spread == StairSpread::Optimize, spread == StairSpread::AvoidUnknown, false, -1, sneak,
     );
@@ -287,7 +241,7 @@ pub fn borg_flow_stair_more(st: &mut BorgState, why: i32, sneak: bool, brave: bo
             scary: st.borg.mon.scary,
             low_food: low_on_food(st),
         };
-        if !track_r::stair_allowed(input, native_stair_allowed) {
+        if !track_r::stair_allowed(input) {
             return false;
         }
 
@@ -302,7 +256,7 @@ pub fn borg_flow_stair_more(st: &mut BorgState, why: i32, sneak: bool, brave: bo
         light: st.borg.tr(BI_LIGHT) != 0,
         recalling: st.borg.goal.recalling != 0,
     };
-    if !track_r::stair_allowed(input, native_stair_allowed) {
+    if !track_r::stair_allowed(input) {
         return false;
     }
 
@@ -317,11 +271,6 @@ pub fn borg_flow_stair_more(st: &mut BorgState, why: i32, sneak: bool, brave: bo
 
     commit_and_step(st, c"down-stairs", why)
 }
-
-const NATIVE_PREP_ORDER: PrepOrder = PrepOrder(&[
-    Prep::Speed, Prep::Resistance, Prep::FastCast, Prep::Berserk, Prep::Heroism,
-    Prep::Regeneration, Prep::SmiteEvil, Prep::Venom, Prep::ProtectionFromEvil, Prep::Bless,
-]);
 
 fn needed_for_departure(st: &BorgState, prep: Prep) -> bool {
     let t = &st.borg.temp;
@@ -340,47 +289,32 @@ fn needed_for_departure(st: &BorgState, prep: Prep) -> bool {
                 PrepCheck::Resistance {
                     fire: t.res_fire, acid: t.res_acid, electricity: t.res_elec, cold: t.res_cold,
                 },
-                || {
-                    i32::from(t.res_fire) + i32::from(t.res_acid)
-                        + i32::from(t.res_elec) + i32::from(t.res_cold) < 3
-                },
             );
         }
     };
-    track_r::stair_prep_check(PrepCheck::NewEffect { active }, || !active)
+    track_r::stair_prep_check(PrepCheck::NewEffect { active })
 }
 
 fn departure_spells(prep: Prep) -> Spells {
-    let native = || match prep {
-        Prep::Speed => Spells(HASTE_SELF, None),
-        Prep::Resistance => Spells(RESISTANCE, None),
-        Prep::FastCast => Spells(MANA_CHANNEL, None),
-        Prep::Berserk => Spells(BERSERK_STRENGTH, None),
-        Prep::Heroism => Spells(HEROISM, None),
-        Prep::Regeneration => Spells(RAPID_REGENERATION, None),
-        Prep::SmiteEvil => Spells(SMITE_EVIL, None),
-        Prep::Venom => Spells(VENOM, None),
-        Prep::ProtectionFromEvil => Spells(PROTECTION_FROM_EVIL, None),
-        Prep::Bless => Spells(BLESS, Some(DEMON_BANE)),
-    };
-    track_r::stair_prep_spells(prep, native)
+
+    track_r::stair_prep_spells(prep)
 }
 
 fn record_departure_buff(st: &mut BorgState, prep: Prep) {
-    let (note, native): (&str, fn() -> Rest) = match prep {
-        Prep::Speed => ("# Casting speed spell before leaving level.", || Rest::Fixed(5000)),
-        Prep::Resistance => ("# Casting Resistance spell before leaving level.", || Rest::Fixed(21000)),
-        Prep::FastCast => ("# Casting Mana Channel spell before leaving level.", || Rest::Fixed(6000)),
-        Prep::Berserk => ("# Casting Berserk Strength spell before leaving level.", || Rest::Fixed(10000)),
-        Prep::Heroism => ("# Casting Heroism spell before leaving level.", || Rest::Fixed(3000)),
-        Prep::Regeneration => ("# Casting Regen before leaving level.", || Rest::Fixed(6000)),
-        Prep::SmiteEvil => ("# Casting Smite Evil before leaving level.", || Rest::Fixed(21000)),
-        Prep::Venom => ("# Casting Venom before leaving level.", || Rest::Fixed(18000)),
-        Prep::ProtectionFromEvil => ("# Casting PFE before leaving level.", || Rest::PerLevel),
-        Prep::Bless => ("# Casting blessing before leaving level.", || Rest::Fixed(11000)),
+    let note = match prep {
+        Prep::Speed => "# Casting speed spell before leaving level.",
+        Prep::Resistance => "# Casting Resistance spell before leaving level.",
+        Prep::FastCast => "# Casting Mana Channel spell before leaving level.",
+        Prep::Berserk => "# Casting Berserk Strength spell before leaving level.",
+        Prep::Heroism => "# Casting Heroism spell before leaving level.",
+        Prep::Regeneration => "# Casting Regen before leaving level.",
+        Prep::SmiteEvil => "# Casting Smite Evil before leaving level.",
+        Prep::Venom => "# Casting Venom before leaving level.",
+        Prep::ProtectionFromEvil => "# Casting PFE before leaving level.",
+        Prep::Bless => "# Casting blessing before leaving level.",
     };
     let previous = st.borg.no_rest_prep;
-    let rest = track_r::stair_prep_rest(prep, native);
+    let rest = track_r::stair_prep_rest(prep);
     let no_rest = match rest {
         Rest::NoChange => previous,
         Rest::Fixed(turns) => turns,
@@ -397,13 +331,12 @@ pub fn borg_prep_leave_level_spells(st: &mut BorgState) -> bool {
     let (mana, maximum) = if fleeing { (0, 0) } else { (st.borg.tr(BI_CURSP), st.borg.tr(BI_MAXSP)) };
     if !track_r::stair_prep_check(
         PrepCheck::Ready { fleeing, mana, maximum },
-        || !fleeing && mana >= (maximum * 6) / 10,
     ) {
         return false;
     }
 
-    let fail = track_r::stair_prep_failure(|| 15);
-    for &prep in track_r::stair_prep_order(|| NATIVE_PREP_ORDER).0 {
+    let fail = track_r::stair_prep_failure();
+    for &prep in track_r::stair_prep_order().0 {
         if !needed_for_departure(st, prep) {
             continue;
         }
@@ -420,7 +353,6 @@ pub fn borg_prep_leave_level_spells(st: &mut BorgState) -> bool {
             let threshold = borg_magic::borg_heroism_level(st);
             if !track_r::stair_prep_check(
                 PrepCheck::Heroism { post_cast_level: level, threshold },
-                || level > threshold,
             ) {
                 let no_rest = st.borg.no_rest_prep;
                 track_r::observe(Effect::StairPrep { prep, completed: false, previous: no_rest, no_rest });
@@ -471,7 +403,6 @@ mod tests {
             (StairEligibility::DownFinish { up: false, light: true, recalling: true }, false),
         ];
         for (input, expected) in cases {
-            assert_eq!(native_stair_allowed(input), expected);
             assert_eq!(input.allowed(), expected);
         }
     }
@@ -486,7 +417,6 @@ mod tests {
             (UpStairSearch { desperate: true, ..input }, StairSpread::Explore),
         ];
         for (input, expected) in cases {
-            assert_eq!(native_up_stair_search(input), expected);
             assert_eq!(input.spread(), expected);
         }
     }

@@ -68,7 +68,7 @@ use crate::track_r::{bolt_target_check, bolt_target_score};
 use crate::track_r::combat::{
     AmmoChoice, AttackRoll, AttackWait, CombatChoice, CombatDomain, CombatSelection, MeleeDamage, MeleeHit, MeleePriority,
     ManaReserves, MeleeScore, MeleeSlays, MeleeTarget, NetherTarget, ProjectilePriority, ProjectileRule, RangedTarget, SpellCost,
-    WaitDecision, WaitEffect, WaitEffects,
+    WaitDecision, WaitEffect,
 };
 use crate::track_r::device_attack::{Check as DeviceCheck, Score as DeviceScore};
 use crate::track_r::effects::{observe_combat_scores, Effect, OrderedPairs};
@@ -216,11 +216,7 @@ fn paranoia(st: &mut BorgState, pct: i32) -> bool {
 fn roll_attack_skip(threshold: i32) -> bool {
     let draw = engine::randint0(100);
     crate::track_r::observe(Effect::AttackRoll { draw, threshold });
-    crate::track_r::attack_roll(AttackRoll { draw, threshold }, native_attack_roll)
-}
-
-fn native_attack_roll(roll: AttackRoll) -> bool {
-    roll.draw < roll.threshold
+    crate::track_r::attack_roll(AttackRoll { draw, threshold })
 }
 
 /// `borg_danger_one_kill(borg.c.y, borg.c.x, c, i, true, full)`
@@ -379,7 +375,7 @@ pub fn borg_thrust_damage_one(st: &BorgState, i: i32) -> i32 {
         player_bonus: tr(st, BI_TODAM),
         blows: tr(st, BI_BLOWS),
     };
-    let damage = crate::track_r::melee_damage(damage, native_melee_damage);
+    let damage = crate::track_r::melee_damage(damage);
     let hit = MeleeHit {
         damage,
         skill: tr(st, BI_THN),
@@ -390,7 +386,7 @@ pub fn borg_thrust_damage_one(st: &BorgState, i: i32) -> i32 {
         caster_with_mana: (tr(st, BI_CLASS) == CLASS_MAGE || tr(st, BI_CLASS) == CLASS_NECROMANCER)
             && tr(st, BI_CURSP) > 1,
     };
-    let damage = crate::track_r::melee_hit(hit, native_melee_hit);
+    let damage = crate::track_r::melee_hit(hit);
     let priority = MeleePriority {
         damage,
         // A monster can still be alive at zero HP.
@@ -405,72 +401,7 @@ pub fn borg_thrust_damage_one(st: &BorgState, i: i32) -> i32 {
         summoner: is_summoner(r, false),
         questor: rf(r, RF_QUESTOR),
     };
-    crate::track_r::melee_priority(priority, native_melee_priority)
-}
-
-fn native_melee_priority(input: MeleePriority) -> i32 {
-    let mut damage = input.damage;
-    if let Some(cap) = input.cap {
-        damage = damage.min(cap);
-    }
-    if input.prefer_casting {
-        damage = (damage * 8 / 10) + 1;
-    }
-    if input.dungeon_unique {
-        damage += damage * 5;
-    }
-    if let Some(below_level_five) = input.town_unique_below_level_five {
-        damage = damage * 2 / 3;
-        if below_level_five {
-            damage = 0;
-        }
-    }
-    if input.breeder {
-        damage = damage * 3 / 2;
-    }
-    if input.summoner {
-        damage += (damage * 3) / 2;
-    }
-    if input.questor {
-        damage += damage * 5;
-    }
-    damage
-}
-
-fn native_melee_damage(input: MeleeDamage) -> i32 {
-    let mut damage = input.dice * (input.sides + 1) / 2;
-    let mut multiplier = 1;
-    if input.slays.lesser {
-        multiplier = 2;
-    }
-    if input.slays.slay_or_brand {
-        multiplier = 3;
-    }
-    if input.slays.greater {
-        multiplier = 5;
-    }
-    damage *= multiplier;
-    damage += input.weapon_bonus;
-    damage += input.player_bonus;
-    damage *= input.blows;
-    damage
-}
-
-fn native_melee_hit(input: MeleeHit) -> i32 {
-    let mut damage = input.damage;
-    let mut chance = input.skill + ((input.player_to_hit + input.weapon_to_hit) * 3);
-    if chance < (input.armor * 3 / 4) * 8 / 10 {
-        damage = 0;
-    }
-    chance = chance.clamp(5, 95);
-    if input.experienced {
-        chance += 10;
-    }
-    if input.caster_with_mana {
-        chance -= 10;
-    }
-    damage = damage * chance / 100;
-    if damage <= 0 { 1 } else { damage }
+    crate::track_r::melee_priority(priority)
 }
 
 /// The usual melee target scoring of thrust-like attacks: for an adjacent
@@ -487,7 +418,7 @@ fn melee_score(st: &mut BorgState, k: i32, x: i32, y: i32, d: i32) -> Option<i32
         let p = borg_danger_one_kill(st, y, x, 1, k, true, true);
 
         let avoidance = avoid(st);
-        if check_target(Check::SleepingThreat { danger: p, avoidance }, || p > avoidance * 2) {
+        if check_target(Check::SleepingThreat { danger: p, avoidance }) {
             return None;
         }
     }
@@ -495,7 +426,7 @@ fn melee_score(st: &mut BorgState, k: i32, x: i32, y: i32, d: i32) -> Option<i32
     /* Ignore sleeping town monsters */
     let depth = tr(st, BI_CDEPTH);
     let awake = depth == 0 && st.kills.kills[k as usize].awake;
-    if check_target(Check::SleepingInTown { depth, awake }, || depth == 0 && !awake) {
+    if check_target(Check::SleepingInTown { depth, awake }) {
         return None;
     }
 
@@ -508,24 +439,7 @@ fn melee_score(st: &mut BorgState, k: i32, x: i32, y: i32, d: i32) -> Option<i32
         danger,
         partial_at_high_level: d <= power(st, k as usize) && tr(st, BI_MAXCLEVEL) > 15,
     };
-    Some(crate::track_r::melee_score(input, native_melee_score))
-}
-
-fn native_melee_score(input: MeleeScore) -> i32 {
-    let mut danger = input.danger;
-    if input.partial_at_high_level {
-        danger /= 10;
-    }
-    input.damage + danger
-}
-
-fn native_melee_target(input: MeleeTarget) -> bool {
-    if let Some(previous) = input.previous {
-        if input.score < previous {
-            return false;
-        }
-    }
-    true
+    Some(crate::track_r::melee_score(input))
 }
 
 /// Simulate/Apply the optimal result of making a physical attack
@@ -540,7 +454,7 @@ fn borg_attack_aux_thrust(st: &mut BorgState) -> i32 {
     /* Too afraid to attack */
     let afraid = tr(st, BI_ISAFRAID) != 0;
     let fear_curse = !afraid && tr(st, BI_CRSFEAR) != 0;
-    if !check_target(Check::MeleeReady { afraid, fear_curse }, || !afraid && !fear_curse) {
+    if !check_target(Check::MeleeReady { afraid, fear_curse }) {
         return 0;
     }
 
@@ -553,7 +467,7 @@ fn borg_attack_aux_thrust(st: &mut BorgState) -> i32 {
         // FORK: reject stale targets on the player's square, matching C.
         // Queuing +5 there aborts play (docs/c-bugs.md section 54).
         let distance = borg_distance(st.borg.c.y, st.borg.c.x, y, x);
-        if !check_target(Check::MeleeAdjacent(distance), || distance == 1) {
+        if !check_target(Check::MeleeAdjacent(distance)) {
             continue;
         }
 
@@ -564,7 +478,7 @@ fn borg_attack_aux_thrust(st: &mut BorgState) -> i32 {
         let d = borg_thrust_damage_one(st, k);
 
         /* No damage */
-        if !check_target(Check::PositiveDamage(d), || d > 0) {
+        if !check_target(Check::PositiveDamage(d)) {
             continue;
         }
 
@@ -579,7 +493,7 @@ fn borg_attack_aux_thrust(st: &mut BorgState) -> i32 {
 
         /* Ignore lower damage */
         let target = MeleeTarget { previous: (b_i >= 0).then_some(b_d), score: d };
-        if !crate::track_r::melee_target(target, native_melee_target) {
+        if !crate::track_r::melee_target(target) {
             continue;
         }
 
@@ -657,7 +571,6 @@ fn borg_best_mult(obj: &borg_item, r_idx: u16) -> i32 {
             max_mult = crate::track_r::missile_affinity(
                 Affinity::Brand { multiplier, vulnerable },
                 max_mult,
-                || (if vulnerable { multiplier * 2 } else { multiplier }).max(max_mult),
             );
         }
     }
@@ -681,7 +594,6 @@ fn borg_best_mult(obj: &borg_item, r_idx: u16) -> i32 {
             max_mult = crate::track_r::missile_affinity(
                 Affinity::Slay(multiplier),
                 max_mult,
-                || multiplier.max(max_mult),
             );
         }
     }
@@ -700,10 +612,7 @@ fn strchr_egv(d_char: i32) -> bool {
 fn too_high_level(st: &BorgState, level: i16) -> bool {
     let player = tr(st, BI_CLEVEL);
     let monster = i32::from(level);
-    check_control(ControlCheck::Level { player, monster }, || {
-        let native_max = if player < 13 { 10 } else { ((player - 10) / 4) * 3 + 10 };
-        monster > native_max
-    })
+    check_control(ControlCheck::Level { player, monster })
 }
 
 /// Which borg-trait.c spell flag a "put out of commission" simulation sets.
@@ -739,10 +648,7 @@ fn commission_value(st: &mut BorgState, i: i32, f: SpellFlag, afraid_bonus: bool
     set_flag(st, f, true);
     let after = danger_one_here(st, 1, i, true);
     set_flag(st, f, false);
-    projectile_control_reduction(Reduction { before, after, afraid_at_low_level }, || {
-        let native_before = if afraid_at_low_level { before + 20 } else { before };
-        native_before - after
-    })
+    projectile_control_reduction(Reduction { before, after, afraid_at_low_level })
 }
 
 /// Guess how much damage a spell attack will do to a monster
@@ -810,13 +716,13 @@ fn borg_launch_damage_one(st: &mut BorgState, i: i32, mut dam: i32, typ: i32, am
                 chance,
                 armor,
             };
-            dam = crate::track_r::projectile_damage(rule, dam, native_projectile_damage);
+            dam = crate::track_r::projectile_damage(rule, dam);
         }
 
         BORG_ATTACK_MANA => {
             let boost = st.borg.near.unique != 0
                 && st.borg.has[st.item_val.kv_potion_restore_mana as usize] > 3;
-            dam = crate::track_r::projectile_damage(ProjectileRule::DoubleIf(boost), dam, native_projectile_damage);
+            dam = crate::track_r::projectile_damage(ProjectileRule::DoubleIf(boost), dam);
         }
 
         /* Meteor -- powerful magic missile */
@@ -836,12 +742,12 @@ fn borg_launch_damage_one(st: &mut BorgState, i: i32, mut dam: i32, typ: i32, am
                 immune: rf(r, immunity),
                 vulnerable: vulnerability.is_some_and(|flag| rf(r, flag)),
             };
-            dam = crate::track_r::projectile_damage(rule, dam, native_projectile_damage);
+            dam = crate::track_r::projectile_damage(rule, dam);
         }
 
         BORG_ATTACK_HOLY_ORB => {
             let rule = ProjectileRule::DoubleIf(rf(r, RF_EVIL));
-            dam = crate::track_r::projectile_damage(rule, dam, native_projectile_damage);
+            dam = crate::track_r::projectile_damage(rule, dam);
         }
 
         BORG_ATTACK_DISP_UNDEAD | BORG_ATTACK_DISP_SPIRITS | BORG_ATTACK_DISP_EVIL
@@ -853,18 +759,18 @@ fn borg_launch_damage_one(st: &mut BorgState, i: i32, mut dam: i32, typ: i32, am
                 BORG_ATTACK_DRAIN_LIFE => !(rf(r, RF_NONLIVING) || rf(r, RF_UNDEAD)),
                 _ => rf(r, RF_HURT_LIGHT),
             };
-            dam = crate::track_r::projectile_damage(ProjectileRule::DamageIf(applies), dam, native_projectile_damage);
+            dam = crate::track_r::projectile_damage(ProjectileRule::DamageIf(applies), dam);
         }
 
         BORG_ATTACK_OLD_DRAIN => {
             let adjacent = engine::distance(st.borg.c, kill.pos) == 1;
             let immune = rf(r, RF_UNDEAD) || rf(r, RF_DEMON) || strchr_egv(r_ptr.d_char);
-            dam = crate::track_r::projectile_damage(ProjectileRule::OldDrain { adjacent, immune }, dam, native_projectile_damage);
+            dam = crate::track_r::projectile_damage(ProjectileRule::OldDrain { adjacent, immune }, dam);
         }
 
         BORG_ATTACK_KILL_WALL => {
             dam = crate::track_r::projectile_damage(
-                ProjectileRule::DamageIf(rf(r, RF_HURT_ROCK)), dam, native_projectile_damage,
+                ProjectileRule::DamageIf(rf(r, RF_HURT_ROCK)), dam,
             );
         }
 
@@ -873,18 +779,18 @@ fn borg_launch_damage_one(st: &mut BorgState, i: i32, mut dam: i32, typ: i32, am
                 else if rsf(r, RSF_BR_NETH) { NetherTarget::BreathesNether }
                 else if rf(r, RF_EVIL) { NetherTarget::Evil }
                 else { NetherTarget::Other };
-            dam = crate::track_r::projectile_damage(ProjectileRule::Nether(target), dam, native_projectile_damage);
+            dam = crate::track_r::projectile_damage(ProjectileRule::Nether(target), dam);
         }
 
         BORG_ATTACK_CHAOS => {
             let resists = rsf(r, RSF_BR_CHAO);
             let unique = rf(r, RF_UNIQUE);
-            dam = crate::track_r::projectile_damage(ProjectileRule::Chaos { resists, unique }, dam, native_projectile_damage);
+            dam = crate::track_r::projectile_damage(ProjectileRule::Chaos { resists, unique }, dam);
         }
 
         BORG_ATTACK_CONFU => {
             dam = crate::track_r::projectile_damage(
-                ProjectileRule::DamageIf(!rf(r, RF_NO_CONF)), dam, native_projectile_damage,
+                ProjectileRule::DamageIf(!rf(r, RF_NO_CONF)), dam,
             );
         }
 
@@ -909,7 +815,7 @@ fn borg_launch_damage_one(st: &mut BorgState, i: i32, mut dam: i32, typ: i32, am
                 resists: rsf(r, flag),
                 water: typ as u32 == BORG_ATTACK_WATER,
             };
-            dam = crate::track_r::projectile_damage(rule, dam, native_projectile_damage);
+            dam = crate::track_r::projectile_damage(rule, dam);
         }
 
         /* Various */
@@ -1063,7 +969,6 @@ fn borg_launch_damage_one(st: &mut BorgState, i: i32, mut dam: i32, typ: i32, am
             let high_level = !blocked && !slowed && !kill.confused && kill.awake && too_high_level(st, kill.level);
             let ready = check_control(
                 ControlCheck::Ready { blocked, slowed, confused: kill.confused, awake: kill.awake, high_level },
-                || !(blocked || slowed || kill.confused || !kill.awake || high_level),
             );
             dam = if !ready { 0 }
                 else if rf(r, RF_UNIQUE) { -999 }
@@ -1080,7 +985,6 @@ fn borg_launch_damage_one(st: &mut BorgState, i: i32, mut dam: i32, typ: i32, am
                     let avoidance = avoid(st);
                     if !check_control(
                         ControlCheck::Polymorph { danger: dam, avoidance, afraid: kill.afraid },
-                        || !(dam < avoidance * 2 && !kill.afraid),
                     ) {
                         dam = 0;
                     }
@@ -1096,7 +1000,6 @@ fn borg_launch_damage_one(st: &mut BorgState, i: i32, mut dam: i32, typ: i32, am
                 let monster = i32::from(kill.level);
                 if check_control(
                     ControlCheck::TurnUndead { confused: kill.confused, slowed, awake: kill.awake, monster, player },
-                    || !(kill.confused || slowed || !kill.awake || monster > player - 5),
                 ) {
                     dam = commission_value(st, i, SpellFlag::FearMon, false);
                 }
@@ -1129,18 +1032,18 @@ fn borg_launch_damage_one(st: &mut BorgState, i: i32, mut dam: i32, typ: i32, am
             // The donor subtracts current spell points from themselves.
             let mana_drained = if undead { tr(st, BI_CURSP) - tr(st, BI_CURSP) } else { 0 };
             let rule = ProjectileRule::TapUnlife { undead, mana_drained, target_hp: i32::from(kill.power) };
-            dam = crate::track_r::projectile_damage(rule, dam, native_projectile_damage);
+            dam = crate::track_r::projectile_damage(rule, dam);
         }
 
         BORG_ATTACK_CURSE => {
             let rule = ProjectileRule::Curse { level: tr(st, BI_CLEVEL), injury: i32::from(kill.injury) };
-            dam = crate::track_r::projectile_damage(rule, dam, native_projectile_damage);
+            dam = crate::track_r::projectile_damage(rule, dam);
         }
 
         BORG_ATTACK_ELEC_STRIKE => {
             let reaches = !rf(r, RF_IM_ELEC)
                 && borg_projectable_pure(st, st.borg.c.y, st.borg.c.x, kill.pos.y, kill.pos.x);
-            dam = crate::track_r::projectile_damage(ProjectileRule::DamageIf(reaches), dam, native_projectile_damage);
+            dam = crate::track_r::projectile_damage(ProjectileRule::DamageIf(reaches), dam);
         }
 
         _ => {}
@@ -1179,92 +1082,7 @@ fn borg_launch_damage_one(st: &mut BorgState, i: i32, mut dam: i32, typ: i32, am
         questor: rf(r, RF_QUESTOR),
         conserve_arrow: typ as u32 == BORG_ATTACK_ARROW && !borg_use_missile,
     };
-    crate::track_r::projectile_priority(priority, native_projectile_priority)
-}
-
-fn native_projectile_priority(input: ProjectilePriority) -> i32 {
-    let mut damage = input.damage;
-    if let Some(cap) = input.nonunique_cap {
-        damage = damage.min(cap);
-    }
-    if input.nonunique_cap.is_none() && input.player_depth >= 1 {
-        damage *= 3;
-    }
-    if input.nonunique_cap.is_none() && input.player_depth == 0 {
-        damage = damage * 2 / 3;
-        if input.player_level < 5 {
-            damage = 0;
-        }
-    }
-    if input.breeder {
-        damage = damage * 3 / 2;
-    }
-    if input.summoner {
-        damage += (damage * 3) / 2;
-    }
-    if input.questor {
-        damage += damage * 9;
-    }
-    if input.conserve_arrow {
-        damage = 0;
-    }
-    damage
-}
-
-fn native_projectile_damage(rule: ProjectileRule, mut damage: i32) -> i32 {
-    match rule {
-        ProjectileRule::Arrow { multiplier, point_blank_nonunique, chance, armor } => {
-            damage *= multiplier;
-            if point_blank_nonunique {
-                damage /= 5;
-            }
-            if chance < armor * 8 / 10 {
-                damage = 0;
-            }
-        }
-        ProjectileRule::Element { immune, vulnerable } => {
-            if immune {
-                damage = 0;
-            }
-            if vulnerable {
-                damage *= 2;
-            }
-        }
-        ProjectileRule::DoubleIf(applies) => {
-            if applies {
-                damage *= 2;
-            }
-        }
-        ProjectileRule::DamageIf(applies) => {
-            if !applies {
-                damage = 0;
-            }
-        }
-        ProjectileRule::OldDrain { adjacent, immune } => {
-            if adjacent { damage /= 5; }
-            if immune { damage = 0; }
-        }
-        ProjectileRule::Nether(target) => match target {
-            NetherTarget::Undead => damage = 0,
-            NetherTarget::BreathesNether => { damage *= 3; damage /= 9; }
-            NetherTarget::Evil => damage /= 2,
-            NetherTarget::Other => {}
-        },
-        ProjectileRule::Chaos { resists, unique } => {
-            if resists { damage *= 3; damage /= 9; }
-            if !unique { damage = -999; }
-        }
-        ProjectileRule::BreathResistance { resists, water } => {
-            if resists { damage *= 3; damage /= 9; }
-            if water { damage /= 2; }
-        }
-        ProjectileRule::TapUnlife { undead, mana_drained, target_hp } => {
-            if !undead { damage = 0; }
-            else if mana_drained < target_hp { damage = target_hp - mana_drained; }
-        }
-        ProjectileRule::Curse { level, injury } => damage = ((level / 12) * ((50 + injury) + 1)) / 2,
-    }
-    damage
+    crate::track_r::projectile_priority(priority)
 }
 
 /// `r_ptr->blow[k].effect ? r_ptr->blow[k].effect->name : NULL` for the
@@ -1295,7 +1113,7 @@ fn borg_launch_bolt_aux_hack(st: &mut BorgState, i: i32, dam: i32, typ: i32, amm
 
     /* Require current knowledge */
     let age = borg_timer(st, kill.when);
-    if !bolt_target_check(BoltCheck::Recent(age), || age <= 2) {
+    if !bolt_target_check(BoltCheck::Recent(age)) {
         return 0;
     }
 
@@ -1317,7 +1135,6 @@ fn borg_launch_bolt_aux_hack(st: &mut BorgState, i: i32, dam: i32, typ: i32, amm
     let open_floor = matches!(feat, FEAT_FLOOR | FEAT_OPEN | FEAT_BROKEN);
     if !bolt_target_check(
         BoltCheck::KnownPhasingTerrain { passes_walls, open_floor, trap: ag.trap },
-        || !passes_walls || open_floor || ag.trap,
     ) {
         return 0;
     }
@@ -1340,7 +1157,7 @@ fn borg_launch_bolt_aux_hack(st: &mut BorgState, i: i32, dam: i32, typ: i32, amm
             }
         }
         /* Is the ghost likely in a wall? */
-        if bolt_target_check(BoltCheck::PhasingNeighbors { walls, unknown }, || walls >= 2 && unknown >= 1) {
+        if bolt_target_check(BoltCheck::PhasingNeighbors { walls, unknown }) {
             return 0;
         }
     }
@@ -1375,14 +1192,13 @@ fn borg_launch_bolt_aux_hack(st: &mut BorgState, i: i32, dam: i32, typ: i32, amm
     let hp = i32::from(kill.power);
     if bolt_target_check(
         BoltCheck::WakesDanger { awake, danger: p2, avoidance, damage: d, hp },
-        || !awake && p2 > avoidance / 2 && d <= hp,
     ) {
         return -999;
     }
 
     /* Ignore sleeping town monsters */
     let depth = tr(st, BI_CDEPTH);
-    if bolt_target_check(BoltCheck::TownSleeper { depth, awake }, || depth == 0 && !awake) {
+    if bolt_target_check(BoltCheck::TownSleeper { depth, awake }) {
         return 0;
     }
 
@@ -1392,10 +1208,7 @@ fn borg_launch_bolt_aux_hack(st: &mut BorgState, i: i32, dam: i32, typ: i32, amm
     /* Vanilla counts equal damage as lethal, the patched profile needs more. */
     let equal_hp_is_lethal = cfg!(feature = "vanilla-angband");
     let score = BoltScore { damage: d, danger: p1, hp, equal_hp_is_lethal };
-    bolt_target_score(score, || {
-        let damage = if d > hp || (equal_hp_is_lethal && d == hp) { d * 2 } else { d };
-        damage + p1
-    })
+    bolt_target_score(score)
 }
 
 /// Upstream caps estimates at twice the tracked HP, including at zero HP.
@@ -1435,19 +1248,14 @@ fn borg_launch_destroy_stuff(st: &BorgState, ag: &BorgGrid, typ: i32) -> i32 {
         }
         _ => Collateral::Unexposed,
     };
-    crate::track_r::projectile_collateral(input, || match input {
-        Collateral::Boots { aware } => if aware { 0 } else { 20 },
-        Collateral::Ring { aware, speed } => if !aware { 20 } else if speed { 2000 } else { 0 },
-        Collateral::Potion { important } => if important { 2000 } else { 20 },
-        Collateral::Unexposed => 0,
-    })
+    crate::track_r::projectile_collateral(input)
 }
 
 /// The "stop here" result of the path scans: beams (`rad == -1`) and
 /// "dispels" (`rad == 10`) keep what they collected, everything else
 /// scores 0.
 fn path_stop(rad: i32, n: i32) -> i32 {
-    projectile_stopped_score(rad, n, || if rad != -1 && rad != 10 { 0 } else { n })
+    projectile_stopped_score(rad, n)
 }
 
 /// "Stop at unseen walls / we just shot and missed": with
@@ -1455,12 +1263,8 @@ fn path_stop(rad: i32, n: i32) -> i32 {
 /// forgotten, so only one round is skipped). `true` = stop.
 fn missed_before(st: &mut BorgState) -> bool {
     let previous = st.fight_attack.successful_target;
-    let native = || if previous < 0 {
-        if previous <= -12 { Miss::SkipAndForget } else { Miss::Skip }
-    } else {
-        Miss::Continue
-    };
-    let result = projectile_miss(previous, native);
+
+    let result = projectile_miss(previous);
     if result == Miss::SkipAndForget {
         st.fight_attack.successful_target = 0;
     }
@@ -1481,7 +1285,7 @@ fn not_mapped(st: &BorgState, q_x: i32, q_y: i32) -> bool {
         let fear = i32::from(st.danger.fear_region[(st.borg.c.y / 11) as usize][(st.borg.c.x / 11) as usize]);
         (fear, avoid(st))
     };
-    projectile_unmapped(Unmapped { detected, fear, avoidance }, || !detected && fear < avoidance / 20)
+    projectile_unmapped(Unmapped { detected, fear, avoidance })
 }
 
 /// Determine the "reward" of launching a beam/bolt/ball at a location
@@ -1801,7 +1605,7 @@ pub fn borg_launch_bolt(st: &mut BorgState, rad: i32, dam: i32, typ: i32, max: i
                 let target = RangedTarget {
                     has_target: b_i >= 0, score: n, distance: d, best_score: b_n, best_distance: b_d,
                 };
-                if !crate::track_r::ranged_target(target, native_ranged_target) {
+                if !crate::track_r::ranged_target(target) {
                     continue;
                 }
 
@@ -2055,7 +1859,7 @@ fn borg_launch_arc(st: &mut BorgState, degrees: i32, dam: i32, typ: i32, mut max
         let target = RangedTarget {
             has_target: b_i >= 0, score: n, distance: d, best_score: b_n, best_distance: b_d,
         };
-        if !crate::track_r::ranged_target(target, native_ranged_target) {
+        if !crate::track_r::ranged_target(target) {
             continue;
         }
 
@@ -2084,23 +1888,6 @@ fn borg_launch_arc(st: &mut BorgState, degrees: i32, dam: i32, typ: i32, mut max
 
     /* Result */
     b_n
-}
-
-fn native_ranged_target(input: RangedTarget) -> bool {
-    if input.has_target && input.score < input.best_score {
-        return false;
-    }
-    if input.score == input.best_score && input.distance > input.best_distance {
-        return false;
-    }
-    true
-}
-
-fn native_ammo_choice(input: AmmoChoice) -> bool {
-    if input.score == input.best_score && input.value >= input.best_value {
-        return false;
-    }
-    input.score >= input.best_score
 }
 
 /// Simulate/Apply the optimal result of launching a missile
@@ -2167,7 +1954,7 @@ pub fn borg_attack_aux_launch(st: &mut BorgState) -> i32 {
         let n = borg_launch_bolt(st, 0, d, BORG_ATTACK_ARROW as i32, power, k);
 
         let ammo = AmmoChoice { score: n, value: v, best_score: b_n, best_value: b_v };
-        if crate::track_r::ammo_choice(ammo, native_ammo_choice) {
+        if crate::track_r::ammo_choice(ammo) {
             b_n = n;
             b_v = v;
             b_k = k;
@@ -2212,7 +1999,7 @@ pub fn borg_attack_aux_launch(st: &mut BorgState) -> i32 {
 /// attack and that I am inclined to attack him.
 fn borg_attack_aux_rest(st: &mut BorgState) -> i32 {
     let wait = AttackWait::BeforeScan { waiting: simulating(st).then(|| st.borg.goal.waiting) };
-    if crate::track_r::attack_wait(wait, native_attack_wait) == WaitDecision::Clear {
+    if crate::track_r::attack_wait(wait) == WaitDecision::Clear {
         st.borg.goal.waiting = false;
         crate::track_r::observe(Effect::ClearCombatWaiting(st.borg.goal.waiting));
         return 0;
@@ -2307,13 +2094,13 @@ fn borg_attack_aux_rest(st: &mut BorgState) -> i32 {
     let wait = AttackWait::AfterScan {
         simulation: (i < i32::from(st.kills.nxt)).then(|| simulating(st)),
     };
-    match crate::track_r::attack_wait(wait, native_attack_wait) {
+    match crate::track_r::attack_wait(wait) {
         WaitDecision::Reject => 0,
         // A pre-scan decision here is already recorded as a mismatch.
         // Finish the replay without applying any wait effects.
         WaitDecision::Score | WaitDecision::Scan | WaitDecision::Clear => 1,
         WaitDecision::Execute => {
-            let effects = crate::track_r::attack_wait_effects(native_wait_effects);
+            let effects = crate::track_r::attack_wait_effects();
             for effect in effects.0 {
                 match effect {
                     WaitEffect::QueueWait => {
@@ -2332,24 +2119,6 @@ fn borg_attack_aux_rest(st: &mut BorgState) -> i32 {
             1
         }
     }
-}
-
-fn native_attack_wait(input: AttackWait) -> WaitDecision {
-    match input {
-        AttackWait::BeforeScan { waiting } => {
-            if waiting == Some(true) { WaitDecision::Clear } else { WaitDecision::Scan }
-        }
-        AttackWait::AfterScan { simulation } => {
-            if simulation.is_none() {
-                return WaitDecision::Reject;
-            }
-            if simulation == Some(true) { WaitDecision::Score } else { WaitDecision::Execute }
-        }
-    }
-}
-
-fn native_wait_effects() -> WaitEffects {
-    WaitEffects([WaitEffect::QueueWait, WaitEffect::NoteMonster, WaitEffect::SetWaiting])
 }
 
 /// Simulate/Apply the optimal result of throwing an object
@@ -2395,13 +2164,11 @@ fn borg_attack_aux_object(st: &mut BorgState) -> i32 {
         let kind = engine::kind(item.kind as usize);
         let d = throwing_score(
             ThrowScore::AverageDamage { dice: kind.dd, sides: kind.ds },
-            || kind.dd * (kind.ds + 1) / 2,
         );
         let potion = u32::from(item.tval) == TV_POTION;
         let value = item.value;
         if !throwing_check(
             ThrowCheck::WorthThrowing { value, damage: d, potion },
-            || !(value > 100 && d < 5) && d > 0 && !potion,
         ) {
             continue;
         }
@@ -2423,7 +2190,6 @@ fn borg_attack_aux_object(st: &mut BorgState) -> i32 {
             let unique = st.borg.near.unique != 0;
             if throwing_check(
                 ThrowCheck::ReserveOil { planned: policy, reserve, fuel, unique },
-                || oil_reserved(policy, reserve, fuel, unique),
             ) {
                 continue;
             }
@@ -2432,7 +2198,6 @@ fn borg_attack_aux_object(st: &mut BorgState) -> i32 {
         let device = u32::from(item.tval) == TV_WAND || u32::from(item.tval) == TV_ROD;
         if !throwing_check(
             ThrowCheck::BetterCandidate { device, best: (b_k >= 0).then_some(b_d), damage: d },
-            || !device && (b_k < 0 || d > b_d),
         ) {
             continue;
         }
@@ -2458,7 +2223,7 @@ fn borg_attack_aux_object(st: &mut BorgState) -> i32 {
 
     /* Choose optimal location */
     let ammo_power = tr(st, BI_AMMO_POWER);
-    let power = throwing_score(ThrowScore::TargetRange(ammo_power), || 6 + 2 * ammo_power);
+    let power = throwing_score(ThrowScore::TargetRange(ammo_power));
     let b_n = borg_launch_bolt(st, 0, b_d, BORG_ATTACK_ARROW as i32, power, b_k);
 
     /* Simulation */
@@ -2488,13 +2253,6 @@ fn borg_attack_aux_object(st: &mut BorgState) -> i32 {
     b_n
 }
 
-/// The experimental supply model may stock oil for throwing with a torch.
-/// Preserve the control's gate; reserve fuel only for a fuel-burning lantern
-/// under the new policy. The unique-fight emergency exception stays intact.
-fn oil_reserved(capability_policy: bool, required: i32, fuel: i32, unique: bool) -> bool {
-    !unique && fuel <= if capability_policy { required } else { 1 } && (!capability_policy || required > 0)
-}
-
 fn spell_caster(class: i32) -> Caster {
     match class {
         CLASS_MAGE => Caster::Mage,
@@ -2508,27 +2266,9 @@ fn spell_caster(class: i32) -> Caster {
     }
 }
 
-fn native_spell_profile(class: i32) -> Profile {
-    let primary = match class {
-        CLASS_DRUID => Primary::StinkingCloud,
-        CLASS_PRIEST => Primary::OrbOfDraining,
-        CLASS_NECROMANCER => Primary::NetherBolt,
-        _ => Primary::MagicMissile,
-    };
-    let escape_mana = match class {
-        CLASS_MAGE => 6,
-        CLASS_RANGER => 22,
-        CLASS_ROGUE | CLASS_PALADIN => 20,
-        CLASS_PRIEST => 8,
-        CLASS_NECROMANCER => 10,
-        _ => 0,
-    };
-    Profile { primary, escape_mana }
-}
-
 fn attack_spell_profile(st: &BorgState) -> Profile {
     let class = tr(st, BI_CLASS);
-    spell_attack_profile(spell_caster(class), || native_spell_profile(class))
+    spell_attack_profile(spell_caster(class))
 }
 
 fn may_aim_attack(st: &BorgState) -> bool {
@@ -2538,14 +2278,13 @@ fn may_aim_attack(st: &BorgState) -> bool {
             confused: tr(st, BI_ISCONFUSED) != 0,
             hallucinating: tr(st, BI_ISIMAGE) != 0,
         },
-        || !cant_aim(st),
     )
 }
 
 fn spell_hunger(st: &BorgState, herbal_curing: bool) -> bool {
     let food = tr(st, BI_FOOD);
     let weak = tr(st, BI_ISWEAK) != 0;
-    spell_attack_check(SpellCheck::Hungry { food, weak }, || food == 0 && weak)
+    spell_attack_check(SpellCheck::Hungry { food, weak })
         && (borg_spell_legal(st, REMOVE_HUNGER)
             || (herbal_curing && borg_spell_legal(st, HERBAL_CURING)))
 }
@@ -2574,7 +2313,6 @@ pub fn borg_attack_aux_spell_bolt(
     let level = tr(st, BI_CLEVEL);
     if spell_attack_check(
         SpellCheck::Roll { simulating: simulation, caster: spell_caster(class), level },
-        || simulation && class != CLASS_MAGE && class != CLASS_NECROMANCER && level <= 2,
     ) && roll_attack_skip(1) {
         return 0;
     }
@@ -2586,7 +2324,7 @@ pub fn borg_attack_aux_spell_bolt(
 
     /* Require ability (right now) */
     let unique = st.borg.near.unique != 0;
-    let failure = spell_attack_failure(unique, || if unique { 40 } else { 25 });
+    let failure = spell_attack_failure(unique);
     if !borg_spell_okay_fail(st, spell, failure) {
         return 0;
     }
@@ -2613,7 +2351,6 @@ pub fn borg_attack_aux_spell_bolt(
         let simulation = simulating(st);
         if spell_attack_check(
             SpellCheck::PrimaryExemption { reliable_teleport, max_level, simulating: simulation },
-            || (!reliable_teleport || max_level <= 30) && simulation,
         ) {
             return b_n;
         }
@@ -2631,7 +2368,7 @@ pub fn borg_attack_aux_spell_bolt(
         ordinary,
         uses_escape_reserve: tr(st, BI_MAXSP) > 30 && tr(st, BI_CURSP) - spell_power < profile.escape_mana,
     };
-    let b_n = crate::track_r::spell_cost(cost, native_spell_cost);
+    let b_n = crate::track_r::spell_cost(cost);
 
     /* Simulation */
     if simulating(st) {
@@ -2649,26 +2386,6 @@ pub fn borg_attack_aux_spell_bolt(
 
     /* Value */
     b_n
-}
-
-fn native_spell_cost(input: SpellCost) -> i32 {
-    let mut score = input.score;
-    if let Some(ordinary) = input.ordinary {
-        score -= input.mana;
-        if ordinary.small_pool && input.mana > score {
-            score -= input.mana;
-        }
-        if ordinary.below_half {
-            score -= input.mana * 3;
-        }
-        if ordinary.below_third {
-            score -= input.mana * 5;
-        }
-    }
-    if input.uses_escape_reserve {
-        score -= input.mana * 750;
-    }
-    score
 }
 
 /// The same as `borg_attack_aux_spell_bolt` only in an emergency case:
@@ -2689,7 +2406,7 @@ fn borg_attack_aux_spell_bolt_reserve(
 
     /* Only Weak guys should try this */
     let level = tr(st, BI_CLEVEL);
-    if !spell_attack_check(SpellCheck::BorrowLevel(level), || level < 15) {
+    if !spell_attack_check(SpellCheck::BorrowLevel(level)) {
         return 0;
     }
 
@@ -2711,7 +2428,7 @@ fn borg_attack_aux_spell_bolt_reserve(
     /* Must be dangerous */
     let danger = danger_here(st, 1, true);
     let avoidance = avoid(st);
-    if !spell_attack_check(SpellCheck::BorrowDanger { danger, avoidance }, || danger >= avoidance * 2) {
+    if !spell_attack_check(SpellCheck::BorrowDanger { danger, avoidance }) {
         return 0;
     }
 
@@ -2739,7 +2456,7 @@ fn borg_attack_aux_spell_bolt_reserve(
          * There should only be one close monster.
          * We do not want to risk fainting.
          */
-        if spell_attack_check(SpellCheck::Nearby(d), || d < 7) {
+        if spell_attack_check(SpellCheck::Nearby(d)) {
             near_monsters += 1;
 
             /* If it has too many hp to be taken out with this */
@@ -2750,7 +2467,6 @@ fn borg_attack_aux_spell_bolt_reserve(
             let depth = tr(st, BI_CDEPTH);
             if !spell_attack_check(
                 SpellCheck::BorrowTarget { hp, damage: dam, depth },
-                || hp <= dam + 4 && depth != 0,
             ) {
                 return 0;
             }
@@ -2758,7 +2474,7 @@ fn borg_attack_aux_spell_bolt_reserve(
     }
 
     /* Should only be 1 near monster */
-    if !spell_attack_check(SpellCheck::BorrowCount(near_monsters), || near_monsters <= 1) {
+    if !spell_attack_check(SpellCheck::BorrowCount(near_monsters)) {
         return 0;
     }
 
@@ -2840,14 +2556,13 @@ fn borg_attack_aux_spell_dispel(st: &mut BorgState, spell: borg_spells, dam: i32
         ordinary: Some(ManaReserves { small_pool: false, below_half, below_third }),
         uses_escape_reserve: max_mana > 30 && remaining < escape_mana,
     };
-    let b_n = crate::track_r::spell_cost(cost, native_spell_cost);
+    let b_n = crate::track_r::spell_cost(cost);
 
     /* Never tap if we previously missed a tap. */
     let target = st.fight_attack.target_closest;
     let tap_unlife = BORG_ATTACK_TAP_UNLIFE as i32 == typ;
     if spell_attack_check(
         SpellCheck::MissedTap { target, tap_unlife, score: b_n },
-        || target < 0 && tap_unlife && b_n > 0,
     ) {
         st.fight_attack.target_closest = 0;
         return 0;
@@ -2888,7 +2603,7 @@ fn borg_attack_aux_staff_dispel(st: &mut BorgState, sval: i32, rad: i32, dam: i3
     let value = borg_launch_bolt(st, rad, dam, typ, max_range(), 0);
 
     /* Big Penalize charge usage */
-    let b_n = device_attack_score(DeviceScore::Staff(value), || value - 50);
+    let b_n = device_attack_score(DeviceScore::Staff(value));
 
     /* Simulation */
     if simulating(st) {
@@ -2917,7 +2632,7 @@ fn borg_attack_aux_rod_bolt(st: &mut BorgState, sval: i32, rad: i32, dam: i32, t
 
     /* Not likely to be successful in the activation */
     let failure = borg_activate_failure(st, TV_ROD as i32, sval);
-    if !device_attack_check(DeviceCheck::DeviceFailure(failure), || failure <= 500) {
+    if !device_attack_check(DeviceCheck::DeviceFailure(failure)) {
         return 0;
     }
 
@@ -2965,7 +2680,7 @@ fn borg_attack_aux_wand_bolt(st: &mut BorgState, sval: i32, rad: i32, dam: i32, 
 
     /* Dont use wands in town, charges are too spendy */
     let depth = tr(st, BI_CDEPTH);
-    if !device_attack_check(DeviceCheck::WandDepth(depth), || depth != 0) {
+    if !device_attack_check(DeviceCheck::WandDepth(depth)) {
         return 0;
     }
 
@@ -2984,13 +2699,13 @@ fn borg_attack_aux_wand_bolt(st: &mut BorgState, sval: i32, rad: i32, dam: i32, 
 
     /* No charges */
     let charges = i32::from(st.items.items[i as usize].pval);
-    if !device_attack_check(DeviceCheck::Charges(charges), || charges != 0) {
+    if !device_attack_check(DeviceCheck::Charges(charges)) {
         return 0;
     }
 
     /* Not likely to be successful in the activation */
     let failure = borg_activate_failure(st, TV_WAND as i32, sval);
-    if !device_attack_check(DeviceCheck::DeviceFailure(failure), || failure <= 500) {
+    if !device_attack_check(DeviceCheck::DeviceFailure(failure)) {
         return 0;
     }
 
@@ -3001,7 +2716,6 @@ fn borg_attack_aux_wand_bolt(st: &mut BorgState, sval: i32, rad: i32, dam: i32, 
     let level = tr(st, BI_CLEVEL);
     let mut b_n = device_attack_score(
         DeviceScore::Wand { value, level },
-        || if level > 5 { value - 5 } else { value },
     );
 
     /* Wands of wonder are used in last ditch efforts.  They behave
@@ -3015,7 +2729,7 @@ fn borg_attack_aux_wand_bolt(st: &mut BorgState, sval: i32, rad: i32, dam: i32, 
         if b_n > 0 && {
             let danger = danger_here(st, 1, true);
             let avoidance = avoid(st);
-            device_attack_check(DeviceCheck::WonderDanger { danger, avoidance }, || danger >= avoidance * 7 / 10)
+            device_attack_check(DeviceCheck::WonderDanger { danger, avoidance })
         } {
             /* make the wand appear deadly */
             b_n = 999;
@@ -3076,14 +2790,13 @@ fn borg_attack_aux_bolt_unknown(st: &mut BorgState, dam: i32, typ: i32, rod: boo
         let charged = item.pval != 0;
         if !device_attack_check(
             DeviceCheck::UnknownSlot { present, matching_type, aware, charged },
-            || present && matching_type && !aware && charged,
         ) {
             continue;
         }
 
         /* A rod marked tried was found unsuitable for attacking. */
         let tried = rod && contains(&desc(item), b"tried");
-        if !device_attack_check(DeviceCheck::UnknownName { rod, tried }, || !tried) {
+        if !device_attack_check(DeviceCheck::UnknownName { rod, tried }) {
             continue;
         }
 
@@ -3238,7 +2951,7 @@ fn borg_attack_aux_dragon(st: &mut BorgState, sval: i32, rad: i32, dam: i32, typ
 
     /* Randart dragon armors do not activate for breath */
     let artifact = st.items.items[(inven_wield() + 6) as usize].art_idx != 0;
-    if !device_attack_check(DeviceCheck::DragonArmour { artifact }, || !artifact) {
+    if !device_attack_check(DeviceCheck::DragonArmour { artifact }) {
         return 0;
     }
 
@@ -3277,13 +2990,13 @@ fn borg_attack_aux_whirlwind_attack(st: &mut BorgState) -> i32 {
 
     /* Can I do it */
     let unique = st.borg.near.unique != 0;
-    let failure = spell_attack_failure(unique, || if unique { 40 } else { 25 });
+    let failure = spell_attack_failure(unique);
     if !borg_spell_okay_fail(st, WHIRLWIND_ATTACK, failure) {
         return 0;
     }
 
     let level = tr(st, BI_CLEVEL);
-    let blows = special_melee_blows(Blows::Whirlwind(level), || (level + 10) / 15);
+    let blows = special_melee_blows(Blows::Whirlwind(level));
 
     /* Examine possible destinations */
     let mut i = 0;
@@ -3293,7 +3006,7 @@ fn borg_attack_aux_whirlwind_attack(st: &mut BorgState) -> i32 {
 
         /* Require "adjacent" */
         let distance = dist_to(st, x, y);
-        if !check_special_melee(SpecialMelee::Reach { distance, limit: 1 }, || distance <= 1) {
+        if !check_special_melee(SpecialMelee::Reach { distance, limit: 1 }) {
             continue;
         }
 
@@ -3342,7 +3055,7 @@ fn borg_attack_aux_leap_into_battle(st: &mut BorgState) -> i32 {
 
     /* Can I do it */
     let unique = st.borg.near.unique != 0;
-    let failure = spell_attack_failure(unique, || if unique { 40 } else { 25 });
+    let failure = spell_attack_failure(unique);
     if !borg_spell_okay_fail(st, LEAP_INTO_BATTLE, failure) {
         return 0;
     }
@@ -3350,12 +3063,12 @@ fn borg_attack_aux_leap_into_battle(st: &mut BorgState) -> i32 {
     /* Too afraid to attack */
     let afraid = tr(st, BI_ISAFRAID) != 0;
     let cursed = !afraid && tr(st, BI_CRSFEAR) != 0;
-    if check_special_melee(SpecialMelee::Fear { afraid, cursed }, || afraid || cursed) {
+    if check_special_melee(SpecialMelee::Fear { afraid, cursed }) {
         return 0;
     }
 
     let closest = st.fight_attack.target_closest;
-    if !check_special_melee(SpecialMelee::LeapReadiness(closest), || closest >= 10) {
+    if !check_special_melee(SpecialMelee::LeapReadiness(closest)) {
         return 0;
     }
 
@@ -3367,7 +3080,7 @@ fn borg_attack_aux_leap_into_battle(st: &mut BorgState) -> i32 {
 
         /* Require up to distance 4 */
         let m_dist = dist_to(st, x, y);
-        if !check_special_melee(SpecialMelee::Reach { distance: m_dist, limit: 4 }, || m_dist <= 4) {
+        if !check_special_melee(SpecialMelee::Reach { distance: m_dist, limit: 4 }) {
             continue;
         }
 
@@ -3381,7 +3094,7 @@ fn borg_attack_aux_leap_into_battle(st: &mut BorgState) -> i32 {
         /* Calculate "average" damage */
         let mut d = borg_thrust_damage_one(st, k);
         let level = tr(st, BI_CLEVEL);
-        let blows = special_melee_blows(Blows::Leap { level, distance: m_dist }, || (((level + 5) / 15 * m_dist + 2) / 4) + 1);
+        let blows = special_melee_blows(Blows::Leap { level, distance: m_dist });
         d *= blows;
 
         /* No damage */
@@ -3400,7 +3113,7 @@ fn borg_attack_aux_leap_into_battle(st: &mut BorgState) -> i32 {
 
         /* Ignore lower damage */
         let target = MeleeTarget { previous: (b_i >= 0).then_some(b_d), score: d };
-        if !crate::track_r::melee_target(target, native_melee_target) {
+        if !crate::track_r::melee_target(target) {
             continue;
         }
 
@@ -3474,19 +3187,19 @@ fn borg_attack_aux_maim_foe(st: &mut BorgState) -> i32 {
     /* Too afraid to attack */
     let afraid = tr(st, BI_ISAFRAID) != 0;
     let cursed = !afraid && tr(st, BI_CRSFEAR) != 0;
-    if check_special_melee(SpecialMelee::Fear { afraid, cursed }, || afraid || cursed) {
+    if check_special_melee(SpecialMelee::Fear { afraid, cursed }) {
         return 0;
     }
 
     /* Can I do it */
     let unique = st.borg.near.unique != 0;
-    let failure = spell_attack_failure(unique, || if unique { 40 } else { 25 });
+    let failure = spell_attack_failure(unique);
     if !borg_spell_okay_fail(st, MAIM_FOE, failure) {
         return 0;
     }
 
     let level = tr(st, BI_CLEVEL);
-    let blows = special_melee_blows(Blows::Maim(level), || level / 15);
+    let blows = special_melee_blows(Blows::Maim(level));
 
     /* Examine possible destinations */
     let mut i = 0;
@@ -3496,7 +3209,7 @@ fn borg_attack_aux_maim_foe(st: &mut BorgState) -> i32 {
 
         /* Require "adjacent" */
         let distance = dist_to(st, x, y);
-        if !check_special_melee(SpecialMelee::Reach { distance, limit: 1 }, || distance <= 1) {
+        if !check_special_melee(SpecialMelee::Reach { distance, limit: 1 }) {
             continue;
         }
 
@@ -3523,7 +3236,7 @@ fn borg_attack_aux_maim_foe(st: &mut BorgState) -> i32 {
 
         /* Ignore lower damage */
         let target = MeleeTarget { previous: (b_i >= 0).then_some(b_d), score: d };
-        if !crate::track_r::melee_target(target, native_melee_target) {
+        if !crate::track_r::melee_target(target) {
             continue;
         }
 
@@ -3569,7 +3282,7 @@ fn borg_attack_aux_vampire_strike(st: &mut BorgState) -> i32 {
 
     /* Can I do it */
     let unique = st.borg.near.unique != 0;
-    let failure = spell_attack_failure(unique, || if unique { 40 } else { 25 });
+    let failure = spell_attack_failure(unique);
     if !borg_spell_okay_fail(st, VAMPIRE_STRIKE, failure) {
         return 0;
     }
@@ -3583,7 +3296,6 @@ fn borg_attack_aux_vampire_strike(st: &mut BorgState) -> i32 {
         let dist = dist_to(st, x, y);
         if check_special_melee(
             SpecialMelee::VampireRank { distance: dist, best_distance: best_dist },
-            || dist <= best_dist,
         ) {
             best_dist = dist;
             b_i = i;
@@ -3597,7 +3309,7 @@ fn borg_attack_aux_vampire_strike(st: &mut BorgState) -> i32 {
     }
 
     /* Nothing to attack, require relatively close */
-    if !check_special_melee(SpecialMelee::Reach { distance: best_dist, limit: 19 }, || best_dist < 20) {
+    if !check_special_melee(SpecialMelee::Reach { distance: best_dist, limit: 19 }) {
         return 0;
     }
 
@@ -3622,7 +3334,6 @@ fn borg_attack_aux_vampire_strike(st: &mut BorgState) -> i32 {
                 let player_grid = y2 == st.borg.c.y && x2 == st.borg.c.x;
                 if check_special_melee(
                     SpecialMelee::VampireLanding { occupied, floor, web: ag.web, glyph: ag.glyph, player_grid },
-                    || !occupied && floor && !ag.web && !ag.glyph && !player_grid,
                 ) {
                     found = true;
                 }
@@ -3665,7 +3376,7 @@ fn borg_attack_aux_vampire_strike(st: &mut BorgState) -> i32 {
         let p = borg_danger_one_kill(st, y, x, 1, k, true, true);
 
         let avoidance = avoid(st);
-        if check_special_melee(SpecialMelee::VampireSleeper { danger: p, avoidance }, || p > avoidance * 2) {
+        if check_special_melee(SpecialMelee::VampireSleeper { danger: p, avoidance }) {
             return 0;
         }
     }
@@ -3683,7 +3394,7 @@ fn borg_attack_aux_vampire_strike(st: &mut BorgState) -> i32 {
 
     /* never vampire strike if we previously missed a vampire strike (or other shot) */
     let target = st.fight_attack.target_closest;
-    if check_special_melee(SpecialMelee::PreviousMiss { target, score: d }, || target < 0 && d > 0) {
+    if check_special_melee(SpecialMelee::PreviousMiss { target, score: d }) {
         st.fight_attack.target_closest = 0;
         return 0;
     }
@@ -3717,14 +3428,7 @@ fn danger_with_flag(st: &mut BorgState, f: SpellFlag) -> (i32, i32) {
 fn area_spell_value(st: &BorgState, before: i32, after: i32, mana: i32) -> i32 {
     let below_half = tr(st, BI_CURSP) - mana < tr(st, BI_MAXSP) / 2;
     let input = AreaSpellCost { before, after, mana, below_half };
-    area_spell_cost(input, || {
-        let mut score = before - after;
-        score -= mana;
-        if below_half {
-            score -= mana * 10;
-        }
-        score
-    })
+    area_spell_cost(input)
 }
 
 /// trying the Crush spell (`borg_attack_aux_crush`): right now it is coded
@@ -3738,7 +3442,7 @@ fn borg_attack_aux_crush(st: &mut BorgState) -> i32 {
     /* don't kill yourself or leave less than 10hp */
     let hp = tr(st, BI_CURHP);
     let level = tr(st, BI_CLEVEL);
-    if !spell_attack_check(SpellCheck::CrushHealth { hp, level }, || hp + 10 >= level * 4) {
+    if !spell_attack_check(SpellCheck::CrushHealth { hp, level }) {
         return 0;
     }
 
@@ -3748,7 +3452,6 @@ fn borg_attack_aux_crush(st: &mut BorgState) -> i32 {
     let simulation = simulating(st);
     if !spell_attack_check(
         SpellCheck::CrushProjected { simulation, danger: p2, hp: new_hp },
-        || !(simulation && (p2 >= new_hp * 2 || new_hp <= 50)),
     ) {
         return 0;
     }
@@ -3845,7 +3548,7 @@ fn best_of(st: &mut BorgState, types: &[u32], mut f: impl FnMut(&mut BorgState, 
         value[x] = f(st, t as i32, x as i32);
     }
 
-    let biggest = crate::track_r::breath_choice(&value[..types.len()], native_breath_choice);
+    let biggest = crate::track_r::breath_choice(&value[..types.len()]);
 
     st.traits.simulate = tmp_simulate;
     if !simulating(st) {
@@ -3853,16 +3556,6 @@ fn best_of(st: &mut BorgState, types: &[u32], mut f: impl FnMut(&mut BorgState, 
     }
 
     value[biggest]
-}
-
-fn native_breath_choice(value: &[i32]) -> usize {
-    let mut biggest = 0;
-    for x in 1..value.len() {
-        if value[x] > value[biggest] {
-            biggest = x;
-        }
-    }
-    biggest
 }
 
 /// Simulate/Apply the optimal result of using the given "type" of attack
@@ -3946,7 +3639,7 @@ pub fn borg_calculate_attack_effectiveness(st: &mut BorgState, attack_type: i32)
 
         /* Spell -- magic missile */
         BF_SPELL_MAGIC_MISSILE => {
-            bolt(st, MAGIC_MISSILE, 0, estimate(Estimate::MagicMissile, cl, || ((((cl - 1) / 5) + 3) * (4 + 1)) / 2), BORG_ATTACK_MISSILE, mr)
+            bolt(st, MAGIC_MISSILE, 0, estimate(Estimate::MagicMissile, cl), BORG_ATTACK_MISSILE, mr)
         }
 
         /* Spell -- magic missile EMERGENCY*/
@@ -3954,46 +3647,46 @@ pub fn borg_calculate_attack_effectiveness(st: &mut BorgState, attack_type: i32)
             st,
             MAGIC_MISSILE,
             0,
-            estimate(Estimate::ReserveMissile, cl, || (((cl - 1) / 5) + 3) * (4 + 1)),
+            estimate(Estimate::ReserveMissile, cl),
             BORG_ATTACK_MISSILE as i32,
             mr,
         ),
 
         /* Spell -- cold bolt */
-        BF_SPELL_COLD_BOLT => bolt(st, FROST_BOLT, 0, estimate(Estimate::FrostBolt, cl, || ((((cl - 5) / 3) + 6) * (8 + 1)) / 2), BORG_ATTACK_COLD, mr),
+        BF_SPELL_COLD_BOLT => bolt(st, FROST_BOLT, 0, estimate(Estimate::FrostBolt, cl), BORG_ATTACK_COLD, mr),
 
         /* Spell -- stinking cloud */
-        BF_SPELL_STINK_CLOUD => bolt(st, STINKING_CLOUD, 2, estimate(Estimate::StinkingCloud, cl, || 10 + (cl / 2)), BORG_ATTACK_POIS, mr),
+        BF_SPELL_STINK_CLOUD => bolt(st, STINKING_CLOUD, 2, estimate(Estimate::StinkingCloud, cl), BORG_ATTACK_POIS, mr),
 
         /* Spell -- fire ball */
-        BF_SPELL_FIRE_BALL => bolt(st, FIRE_BALL, 2, estimate(Estimate::FireBall, cl, || cl * 2), BORG_ATTACK_FIRE, mr),
+        BF_SPELL_FIRE_BALL => bolt(st, FIRE_BALL, 2, estimate(Estimate::FireBall, cl), BORG_ATTACK_FIRE, mr),
 
         /* Spell -- Ice Storm */
-        BF_SPELL_COLD_STORM => dispel(st, ICE_STORM, estimate(Estimate::IceStorm, cl, || (3 * ((cl * 3) + 1)) / 2), BORG_ATTACK_ICE),
+        BF_SPELL_COLD_STORM => dispel(st, ICE_STORM, estimate(Estimate::IceStorm, cl), BORG_ATTACK_ICE),
 
         /* Spell -- Meteor Swarm */
         BF_SPELL_METEOR_SWARM => {
-            bolt(st, METEOR_SWARM, 1, estimate(Estimate::MeteorSwarm, cl, || (30 + cl / 2) + (cl / 20) + 2), BORG_ATTACK_METEOR, mr)
+            bolt(st, METEOR_SWARM, 1, estimate(Estimate::MeteorSwarm, cl), BORG_ATTACK_METEOR, mr)
         }
 
         /* Spell -- Rift */
-        BF_SPELL_RIFT => bolt(st, RIFT, -1, estimate(Estimate::Rift, cl, || (cl * 3) + 40), BORG_ATTACK_GRAVITY, mr),
+        BF_SPELL_RIFT => bolt(st, RIFT, -1, estimate(Estimate::Rift, cl), BORG_ATTACK_GRAVITY, mr),
 
         /* Spell -- mana storm */
-        BF_SPELL_MANA_STORM => bolt(st, MANA_STORM, 3, estimate(Estimate::ManaStorm, cl, || 300 + (cl * 2)), BORG_ATTACK_MANA, mr),
+        BF_SPELL_MANA_STORM => bolt(st, MANA_STORM, 3, estimate(Estimate::ManaStorm, cl), BORG_ATTACK_MANA, mr),
 
         /* Spell -- Shock Wave */
-        BF_SPELL_SHOCK_WAVE => bolt(st, SHOCK_WAVE, 2, estimate(Estimate::ShockWave, cl, || cl * 2), BORG_ATTACK_SOUND, mr),
+        BF_SPELL_SHOCK_WAVE => bolt(st, SHOCK_WAVE, 2, estimate(Estimate::ShockWave, cl), BORG_ATTACK_SOUND, mr),
 
         /* Spell -- Explosion (hack pretend it is all shards) */
-        BF_SPELL_EXPLOSION => bolt(st, EXPLOSION, 2, estimate(Estimate::Explosion, cl, || (cl * 2) + (cl / 5)), BORG_ATTACK_SHARD, mr),
+        BF_SPELL_EXPLOSION => bolt(st, EXPLOSION, 2, estimate(Estimate::Explosion, cl), BORG_ATTACK_SHARD, mr),
 
         /* Prayer -- orb of draining */
         BF_PRAYER_HOLY_ORB_BALL => bolt(
             st,
             ORB_OF_DRAINING,
-            estimate(Estimate::HolyOrbRadius, cl, || if cl >= 30 { 3 } else { 2 }),
-            estimate(Estimate::OrbOfDraining, cl, || ((cl * 3) / 2) + (3 * (6 + 1)) / 2),
+            estimate(Estimate::HolyOrbRadius, cl),
+            estimate(Estimate::OrbOfDraining, cl),
             BORG_ATTACK_HOLY_ORB,
             mr,
         ),
@@ -4002,10 +3695,10 @@ pub fn borg_calculate_attack_effectiveness(st: &mut BorgState, attack_type: i32)
         BF_SPELL_TRANCE => borg_attack_aux_trance(st),
 
         /* Prayer -- Dispel Undead */
-        BF_PRAYER_DISP_UNDEAD => dispel(st, DISPEL_UNDEAD, estimate(Estimate::DispelUndead, cl, || ((cl * 5) + 1) / 2), BORG_ATTACK_DISP_UNDEAD),
+        BF_PRAYER_DISP_UNDEAD => dispel(st, DISPEL_UNDEAD, estimate(Estimate::DispelUndead, cl), BORG_ATTACK_DISP_UNDEAD),
 
         /* Prayer -- Dispel Evil */
-        BF_PRAYER_DISP_EVIL => dispel(st, DISPEL_EVIL, estimate(Estimate::DispelEvil, cl, || ((cl * 5) + 1) / 2), BORG_ATTACK_DISP_EVIL),
+        BF_PRAYER_DISP_EVIL => dispel(st, DISPEL_EVIL, estimate(Estimate::DispelEvil, cl), BORG_ATTACK_DISP_EVIL),
 
         /* Prayer -- Banishment (teleport evil away)*/
         /* This is a defense spell:  done in borg_defense() */
@@ -4014,46 +3707,46 @@ pub fn borg_calculate_attack_effectiveness(st: &mut BorgState, attack_type: i32)
          * borg_heal */
         BF_PRAYER_HOLY_WORD => {
             let missing = tr(st, BI_MAXHP) - tr(st, BI_CURHP);
-            if spell_attack_check(SpellCheck::HolyWordMissingHp(missing), || missing >= 300) {
+            if spell_attack_check(SpellCheck::HolyWordMissingHp(missing)) {
                 /* force him to think the spell is more deadly to get him to
                  * cast it.  This will provide some healing for him.
                  */
-                dispel(st, HOLY_WORD, estimate(Estimate::HolyWord, cl, || cl * 10), BORG_ATTACK_DISP_EVIL)
+                dispel(st, HOLY_WORD, estimate(Estimate::HolyWord, cl), BORG_ATTACK_DISP_EVIL)
             } else {
                 /* If he is not wounded don't cast this, use Disp Evil
                  * instead. */
-                dispel(st, DISPEL_EVIL, estimate(Estimate::HolyWordFallback, cl, || ((cl * 3) / 2) - 50), BORG_ATTACK_DISP_EVIL)
+                dispel(st, DISPEL_EVIL, estimate(Estimate::HolyWordFallback, cl), BORG_ATTACK_DISP_EVIL)
             }
         }
 
         /* Prayer -- Annihilate */
-        BF_SPELL_ANNIHILATE => bolt(st, ANNIHILATE, 0, estimate(Estimate::Annihilate, cl, || cl * 4), BORG_ATTACK_OLD_DRAIN, mr),
+        BF_SPELL_ANNIHILATE => bolt(st, ANNIHILATE, 0, estimate(Estimate::Annihilate, cl), BORG_ATTACK_OLD_DRAIN, mr),
 
         /* Spell -- Electric Arc */
-        BF_SPELL_ELECTRIC_ARC => bolt(st, ELECTRIC_ARC, 0, estimate(Estimate::ElectricArc, cl, || ((((cl - 1) / 5) + 3) * (6 + 1)) / 2), BORG_ATTACK_ELEC, cl),
+        BF_SPELL_ELECTRIC_ARC => bolt(st, ELECTRIC_ARC, 0, estimate(Estimate::ElectricArc, cl), BORG_ATTACK_ELEC, cl),
 
         BF_SPELL_ACID_SPRAY => borg_attack_aux_spell_bolt(
             st,
             ACID_SPRAY,
             60,
-            estimate(Estimate::AcidSpray, cl, || ((cl / 2) * (8 + 1)) / 2),
+            estimate(Estimate::AcidSpray, cl),
             BORG_ATTACK_ACID as i32,
             10,
             true,
         ),
 
         /* Spell -- mana bolt */
-        BF_SPELL_MANA_BOLT => bolt(st, MANA_BOLT, 0, estimate(Estimate::ManaBolt, cl, || (cl - 10) * (8 + 1) / 2), BORG_ATTACK_MANA, mr),
+        BF_SPELL_MANA_BOLT => bolt(st, MANA_BOLT, 0, estimate(Estimate::ManaBolt, cl), BORG_ATTACK_MANA, mr),
 
         /* Spell -- thrust away */
-        BF_SPELL_THRUST_AWAY => bolt(st, THRUST_AWAY, 0, estimate(Estimate::ThrustAway, cl, || cl * (8 + 1) / 2), BORG_ATTACK_FORCE, estimate(Estimate::ThrustRange, cl, || (cl / 10) + 1)),
+        BF_SPELL_THRUST_AWAY => bolt(st, THRUST_AWAY, 0, estimate(Estimate::ThrustAway, cl), BORG_ATTACK_FORCE, estimate(Estimate::ThrustRange, cl)),
 
         /* Spell -- Lightning Strike (HACK pretend it is all elec) */
         BF_SPELL_LIGHTNING_STRIKE => bolt(
             st,
             LIGHTNING_STRIKE,
             0,
-            estimate(Estimate::LightningStrike, cl, || ((cl / 4) * (4 + 1) / 2) + cl + 5),
+            estimate(Estimate::LightningStrike, cl),
             BORG_ATTACK_ELEC_STRIKE,
             mr,
         ),
@@ -4063,16 +3756,16 @@ pub fn borg_calculate_attack_effectiveness(st: &mut BorgState, attack_type: i32)
             st,
             EARTH_RISING,
             0,
-            estimate(Estimate::EarthRising, cl, || (((cl / 3) + 2) * (6 + 1) / 2) + cl + 5),
+            estimate(Estimate::EarthRising, cl),
             BORG_ATTACK_SHARD,
-            estimate(Estimate::EarthRange, cl, || (cl / 5) + 4),
+            estimate(Estimate::EarthRange, cl),
         ),
 
         /* Spell -- Volcanic Eruption */
         /* just count the damage.  The earthquake defense is a side bennie,
          * perhaps... */
         BF_SPELL_VOLCANIC_ERUPTION => {
-            bolt(st, VOLCANIC_ERUPTION, 0, estimate(Estimate::VolcanicEruption, cl, || (((cl * 3) / 2) * ((cl * 3) + 1)) / 2), BORG_ATTACK_FIRE, mr)
+            bolt(st, VOLCANIC_ERUPTION, 0, estimate(Estimate::VolcanicEruption, cl), BORG_ATTACK_FIRE, mr)
         }
 
         /* Spell -- River of Lightning */
@@ -4080,55 +3773,55 @@ pub fn borg_calculate_attack_effectiveness(st: &mut BorgState, attack_type: i32)
             st,
             RIVER_OF_LIGHTNING,
             20,
-            estimate(Estimate::RiverOfLightning, cl, || (cl + 10) * (8 + 1) / 2),
+            estimate(Estimate::RiverOfLightning, cl),
             BORG_ATTACK_PLASMA as i32,
             20,
             true,
         ),
 
         /* spell -- Spear of Orom(e + diaresis) */
-        BF_SPELL_SPEAR_OF_OROME => bolt(st, SPEAR_OF_OROME, 0, estimate(Estimate::SpearOfOrome, cl, || ((cl / 2) + (8 + 1)) / 2), BORG_ATTACK_HOLY_ORB, mr),
+        BF_SPELL_SPEAR_OF_OROME => bolt(st, SPEAR_OF_OROME, 0, estimate(Estimate::SpearOfOrome, cl), BORG_ATTACK_HOLY_ORB, mr),
 
         /* spell -- Light of Varda */
-        BF_SPELL_LIGHT_OF_VARDA => bolt(st, LIGHT_OF_VARDA, 0, estimate(Estimate::LightOfVarda, cl, || cl * 5 + 100), BORG_ATTACK_LIGHT, mr),
+        BF_SPELL_LIGHT_OF_VARDA => bolt(st, LIGHT_OF_VARDA, 0, estimate(Estimate::LightOfVarda, cl), BORG_ATTACK_LIGHT, mr),
 
         /* spell -- Nether Bolt */
-        BF_SPELL_NETHER_BOLT => bolt(st, NETHER_BOLT, 0, estimate(Estimate::NetherBolt, cl, || (((cl / 4) + 3) * (4 + 1)) / 2), BORG_ATTACK_NETHER, mr),
+        BF_SPELL_NETHER_BOLT => bolt(st, NETHER_BOLT, 0, estimate(Estimate::NetherBolt, cl), BORG_ATTACK_NETHER, mr),
 
         /* spell -- Tap Unlife */
-        BF_SPELL_TAP_UNLIFE => dispel(st, TAP_UNLIFE, estimate(Estimate::TapUnlife, cl, || (((cl / 4) + 3) * (4 + 1)) / 2), BORG_ATTACK_TAP_UNLIFE),
+        BF_SPELL_TAP_UNLIFE => dispel(st, TAP_UNLIFE, estimate(Estimate::TapUnlife, cl), BORG_ATTACK_TAP_UNLIFE),
 
         /* Spell - Crush */
         BF_SPELL_CRUSH => borg_attack_aux_crush(st),
 
-        BF_SPELL_SLEEP_EVIL => dispel(st, SLEEP_EVIL, estimate(Estimate::SleepEvil, cl, || cl * 10 + 500), BORG_ATTACK_SLEEP_EVIL),
+        BF_SPELL_SLEEP_EVIL => dispel(st, SLEEP_EVIL, estimate(Estimate::SleepEvil, cl), BORG_ATTACK_SLEEP_EVIL),
 
         /* spell -- Disenchant */
-        BF_SPELL_DISENCHANT => bolt(st, DISENCHANT, 0, estimate(Estimate::Disenchant, cl, || ((((cl * 2) + 10) + 1) / 2) * 2), BORG_ATTACK_DISEN, mr),
+        BF_SPELL_DISENCHANT => bolt(st, DISENCHANT, 0, estimate(Estimate::Disenchant, cl), BORG_ATTACK_DISEN, mr),
 
         /* spell -- Frighten */
-        BF_SPELL_FRIGHTEN => bolt(st, FRIGHTEN, 0, estimate(Estimate::Frighten, cl, || cl), BORG_ATTACK_TURN_ALL, mr),
+        BF_SPELL_FRIGHTEN => bolt(st, FRIGHTEN, 0, estimate(Estimate::Frighten, cl), BORG_ATTACK_TURN_ALL, mr),
 
         /* Spell - Vampire Strike*/
         BF_SPELL_VAMPIRE_STRIKE => borg_attack_aux_vampire_strike(st),
 
         /* Spell - Dispel Life */
-        BF_PRAYER_DISPEL_LIFE => bolt(st, DISPEL_LIFE, 0, estimate(Estimate::DispelLife, cl, || ((cl * 3) + 1) / 2), BORG_ATTACK_DRAIN_LIFE, mr),
+        BF_PRAYER_DISPEL_LIFE => bolt(st, DISPEL_LIFE, 0, estimate(Estimate::DispelLife, cl), BORG_ATTACK_DRAIN_LIFE, mr),
 
         /* spell -- Dark Spear */
-        BF_SPELL_DARK_SPEAR => bolt(st, DARK_SPEAR, 0, estimate(Estimate::DarkSpear, cl, || (((cl * 2) + 1) / 2) * 2), BORG_ATTACK_DARK, mr),
+        BF_SPELL_DARK_SPEAR => bolt(st, DARK_SPEAR, 0, estimate(Estimate::DarkSpear, cl), BORG_ATTACK_DARK, mr),
 
         /* spell -- Unleash Chaos */
-        BF_SPELL_UNLEASH_CHAOS => bolt(st, UNLEASH_CHAOS, 0, estimate(Estimate::UnleashChaos, cl, || ((cl + 1) / 2) * 8), BORG_ATTACK_CHAOS, mr),
+        BF_SPELL_UNLEASH_CHAOS => bolt(st, UNLEASH_CHAOS, 0, estimate(Estimate::UnleashChaos, cl), BORG_ATTACK_CHAOS, mr),
 
         /* Spell -- Storm of Darkness */
-        BF_SPELL_STORM_OF_DARKNESS => bolt(st, STORM_OF_DARKNESS, 4, estimate(Estimate::StormOfDarkness, cl, || (((cl * 2) + 1) / 2) * 4), BORG_ATTACK_DARK, mr),
+        BF_SPELL_STORM_OF_DARKNESS => bolt(st, STORM_OF_DARKNESS, 4, estimate(Estimate::StormOfDarkness, cl), BORG_ATTACK_DARK, mr),
 
         /* Spell - Curse */
         BF_SPELL_CURSE => {
             /* costs 100hp to cast.  Don't kill yourself doing it */
             let hp = tr(st, BI_CURHP);
-            if !spell_attack_check(SpellCheck::CurseHp(hp), || hp >= 120) {
+            if !spell_attack_check(SpellCheck::CurseHp(hp)) {
                 return 0;
             }
             bolt(st, CURSE, 0, -1, BORG_ATTACK_CURSE, mr)
@@ -4144,7 +3837,7 @@ pub fn borg_calculate_attack_effectiveness(st: &mut BorgState, attack_type: i32)
         BF_SPELL_MAIM_FOE => borg_attack_aux_maim_foe(st),
 
         /* spell - Howl of the Damned */
-        BF_SPELL_HOWL_OF_THE_DAMNED => dispel(st, HOWL_OF_THE_DAMNED, estimate(Estimate::HowlOfTheDamned, cl, || cl), BORG_ATTACK_TURN_ALL),
+        BF_SPELL_HOWL_OF_THE_DAMNED => dispel(st, HOWL_OF_THE_DAMNED, estimate(Estimate::HowlOfTheDamned, cl), BORG_ATTACK_TURN_ALL),
 
         /* Rod -- unid'd rod */
         BF_ROD_UNKNOWN => borg_attack_aux_bolt_unknown(st, 75, BORG_ATTACK_MISSILE as i32, true),
@@ -4156,7 +3849,7 @@ pub fn borg_calculate_attack_effectiveness(st: &mut BorgState, attack_type: i32)
         BF_STAFF_HOLINESS => {
             let hp = tr(st, BI_CURHP);
             let max_hp = tr(st, BI_MAXHP);
-            let boosted = spell_attack_check(SpellCheck::HolinessBoost { hp, max_hp }, || hp < max_hp / 2);
+            let boosted = spell_attack_check(SpellCheck::HolinessBoost { hp, max_hp });
             let dam = if boosted { 500 } else { 120 };
             staff(st, iv.sv_staff_holiness, dam, BORG_ATTACK_DISP_EVIL)
         }
@@ -4165,12 +3858,12 @@ pub fn borg_calculate_attack_effectiveness(st: &mut BorgState, attack_type: i32)
         BF_ACT_SLEEPII => borg_attack_aux_artifact_holcolleth(st),
 
         /* Artifact -- INGWE- DISPEL EVIL X5 */
-        BF_ACT_DISPEL_EVIL => activation(st, act.dispel_evil, 10, estimate(Estimate::ActivationDispelEvil, cl, || 10 + (cl * 5) / 2), BORG_ATTACK_DISP_EVIL, true),
+        BF_ACT_DISPEL_EVIL => activation(st, act.dispel_evil, 10, estimate(Estimate::ActivationDispelEvil, cl), BORG_ATTACK_DISP_EVIL, true),
 
         BF_ACT_STAFF_HOLY => {
             let hp = tr(st, BI_CURHP);
             let max_hp = tr(st, BI_MAXHP);
-            let boosted = spell_attack_check(SpellCheck::HolinessBoost { hp, max_hp }, || hp < max_hp / 2);
+            let boosted = spell_attack_check(SpellCheck::HolinessBoost { hp, max_hp });
             let dam = if boosted { 500 } else { 120 };
             /* The effect floods the area with goodness: an area-of-sight
              * dispel, not a single-target bolt. */
@@ -4241,7 +3934,7 @@ pub fn borg_attack(st: &mut BorgState, boosted_bravery: bool) -> bool {
         }
 
         let age = borg_timer(st, kill.when);
-        if !check_target(Check::Fresh(age), || age <= 2) {
+        if !check_target(Check::Fresh(age)) {
             continue;
         }
 
@@ -4250,7 +3943,6 @@ pub fn borg_attack(st: &mut BorgState, boosted_bravery: bool) -> bool {
         let multiplies = ignoring && !afraid && rf(r, RF_MULTIPLY);
         if check_target(
             Check::IgnoreBreeder { ignoring, afraid, multiplies },
-            || ignoring && !afraid && multiplies,
         ) {
             continue;
         }
@@ -4263,18 +3955,17 @@ pub fn borg_attack(st: &mut BorgState, boosted_bravery: bool) -> bool {
         let farmer = mage && level < 10 && depth == 0 && contains(name, b"Farmer");
         if check_target(
             Check::SpareFarmer { mage, level, depth, farmer },
-            || mage && level < 10 && depth == 0 && farmer,
         ) {
             continue;
         }
 
         let close_and_fast = i32::from(kill.speed) > tr(st, BI_SPEED) && {
             let distance = engine::distance(st.borg.c, kill.pos);
-            check_target(Check::Close { distance, limit: 2 }, || distance <= 2)
+            check_target(Check::Close { distance, limit: 2 })
         };
         if close_and_fast || {
             let distance = engine::distance(st.borg.c, kill.pos);
-            check_target(Check::Close { distance, limit: 1 }, || distance <= 1)
+            check_target(Check::Close { distance, limit: 1 })
         } {
             adjacent_monster = true;
         }
@@ -4287,7 +3978,6 @@ pub fn borg_attack(st: &mut BorgState, boosted_bravery: bool) -> bool {
                 let multiplies = depth <= 5 && depth != 0 && rf(r, RF_MULTIPLY);
                 check_target(
                     Check::ShallowBreeder { depth, multiplies },
-                    || depth <= 5 && depth != 0 && multiplies,
                 )
             } {
                 /* Fight shallow worms and mice. */
@@ -4296,7 +3986,6 @@ pub fn borg_attack(st: &mut BorgState, boosted_bravery: bool) -> bool {
                 let town_age = if level_age < 2000 { borg_timer(st, st.borg.time.town) } else { 0 };
                 check_target(
                     Check::Lingering { level_age, town_age },
-                    || level_age >= 2000 || town_age >= 3000,
                 )
             } {
                 /* Fight after spending too long in the area. */
@@ -4306,14 +3995,13 @@ pub fn borg_attack(st: &mut BorgState, boosted_bravery: bool) -> bool {
                 let descending = st.borg.goal.descending != 0;
                 check_target(
                     Check::Forced { boosted: boosted_bravery, no_retreat, recalling, descending },
-                    || boosted_bravery || no_retreat >= 1 || recalling || descending,
                 )
             } {
                 borg_note(st, "# Bored, or recalling and fighting a monster on Scaryguy Level.");
             } else if {
                 let depth = tr(st, BI_CDEPTH);
                 let level = tr(st, BI_CLEVEL);
-                check_target(Check::HighLevel { depth, level }, || depth * 4 <= level && level > 10)
+                check_target(Check::HighLevel { depth, level })
             } {
                 borg_note(st, "# High clevel fighting monster on Scaryguy Level.");
             } else if adjacent_monster {
@@ -4326,13 +4014,13 @@ pub fn borg_attack(st: &mut BorgState, boosted_bravery: bool) -> bool {
         let ag = grid(st, kill.pos.x, kill.pos.y);
         let on_panel = ag.info & BORG_OKAY != 0;
         let in_view = ag.info & BORG_VIEW != 0;
-        if !check_target(Check::OnScreen { on_panel, in_view }, || on_panel && in_view) {
+        if !check_target(Check::OnScreen { on_panel, in_view }) {
             continue;
         }
 
         let distance = engine::distance(st.borg.c, kill.pos);
         let limit = max_range();
-        if !check_target(Check::Close { distance, limit }, || distance <= limit) {
+        if !check_target(Check::Close { distance, limit }) {
             continue;
         }
 
@@ -4401,15 +4089,14 @@ pub fn borg_attack(st: &mut BorgState, boosted_bravery: bool) -> bool {
 
 #[cfg(test)]
 mod wait_tests {
-    use super::{native_attack_wait, native_wait_effects, AttackWait, WaitDecision, WaitEffect, WaitEffects};
+    use super::{AttackWait, WaitDecision, WaitEffect, WaitEffects};
 
     #[test]
     fn track_r_attack_roll_keeps_strict_cutoff() {
-        use super::{native_attack_roll, AttackRoll};
+        use super::{AttackRoll};
 
         for (draw, threshold, expected) in [(0, 0, false), (0, 1, true), (1, 1, false), (1, 2, true), (99, 2, false)] {
             let input = AttackRoll { draw, threshold };
-            assert_eq!(native_attack_roll(input), expected);
             assert_eq!(input.skip(), expected);
         }
     }
@@ -4424,11 +4111,9 @@ mod wait_tests {
             (AttackWait::AfterScan { simulation: Some(true) }, WaitDecision::Score),
             (AttackWait::AfterScan { simulation: Some(false) }, WaitDecision::Execute),
         ] {
-            assert_eq!(native_attack_wait(input), expected);
             assert_eq!(input.decision(), expected);
         }
         let effects = WaitEffects([WaitEffect::QueueWait, WaitEffect::NoteMonster, WaitEffect::SetWaiting]);
-        assert_eq!(native_wait_effects(), effects);
         assert_eq!(WaitEffects::plan(), effects);
     }
 }
@@ -4436,7 +4121,6 @@ mod wait_tests {
 #[cfg(test)]
 mod projectile_tests {
     use super::{
-        native_ammo_choice, native_projectile_damage, native_ranged_target, native_spell_cost,
         AmmoChoice, ManaReserves, ProjectileRule, RangedTarget, SpellCost,
     };
 
@@ -4446,16 +4130,13 @@ mod projectile_tests {
             score: 100, mana: 10, uses_escape_reserve: true,
             ordinary: Some(ManaReserves { small_pool: false, below_half: true, below_third: true }),
         };
-        assert_eq!(native_spell_cost(cost), -7490);
         assert_eq!(cost.score(), -7490);
         cost.ordinary = None;
-        assert_eq!(native_spell_cost(cost), -7400);
         assert_eq!(cost.score(), -7400);
         let cost = SpellCost {
             score: 16, mana: 9, uses_escape_reserve: false,
             ordinary: Some(ManaReserves { small_pool: true, below_half: false, below_third: false }),
         };
-        assert_eq!(native_spell_cost(cost), -2);
         assert_eq!(cost.score(), -2);
     }
 
@@ -4463,12 +4144,10 @@ mod projectile_tests {
     fn track_r_projectile_target_and_ammo_use_distinct_ties() {
         for (score, distance, expected) in [(7, 5, true), (7, 6, false), (8, 8, true), (6, 3, false)] {
             let target = RangedTarget { has_target: true, score, distance, best_score: 7, best_distance: 5 };
-            assert_eq!(native_ranged_target(target), expected);
             assert_eq!(target.preferred(), expected);
         }
         for (score, value, expected) in [(7, 9, true), (7, 10, false), (8, 12, true), (6, 1, false)] {
             let ammo = AmmoChoice { score, value, best_score: 7, best_value: 10 };
-            assert_eq!(native_ammo_choice(ammo), expected);
             assert_eq!(ammo.preferred(), expected);
         }
     }
@@ -4485,7 +4164,6 @@ mod projectile_tests {
             (DamageIf(false), 0),
             (DoubleIf(false), 17),
         ] {
-            assert_eq!(native_projectile_damage(rule, 17), expected);
             assert_eq!(rule.damage(17), expected);
         }
     }
@@ -4495,13 +4173,12 @@ mod projectile_tests {
 mod melee_tests {
     #[test]
     fn track_r_melee_damage_keeps_order_and_hit_cutoffs() {
-        use super::{native_melee_damage, native_melee_hit, MeleeDamage, MeleeHit, MeleeSlays};
+        use super::{MeleeDamage, MeleeHit, MeleeSlays};
 
         let damage = MeleeDamage {
             dice: 3, sides: 4, slays: MeleeSlays { lesser: true, slay_or_brand: true, greater: false },
             weapon_bonus: 2, player_bonus: -1, blows: 2,
         };
-        assert_eq!(native_melee_damage(damage), 44);
         assert_eq!(damage.damage(), 44);
         for (skill, armor, experienced, caster_with_mana, expected) in [
             (40, 100, false, false, 1),
@@ -4511,38 +4188,33 @@ mod melee_tests {
             (0, 0, false, true, 1),
         ] {
             let hit = MeleeHit { damage: 100, skill, player_to_hit: 0, weapon_to_hit: 0, armor, experienced, caster_with_mana };
-            assert_eq!(native_melee_hit(hit), expected);
             assert_eq!(hit.expected_damage(), expected);
         }
     }
 
     #[test]
     fn track_r_melee_priority_preserves_caps_and_compound_bonuses() {
-        use super::{native_melee_priority, MeleePriority};
+        use super::{MeleePriority};
 
         let mut input = MeleePriority {
             damage: 22, cap: Some(10), prefer_casting: true, dungeon_unique: false,
             town_unique_below_level_five: None, breeder: true, summoner: true, questor: true,
         };
-        assert_eq!(native_melee_priority(input), 192);
         assert_eq!(input.score(), 192);
         input.town_unique_below_level_five = Some(true);
-        assert_eq!(native_melee_priority(input), 0);
         assert_eq!(input.score(), 0);
     }
 
     #[test]
     fn track_r_melee_scoring_keeps_partial_bonus_and_last_equal_target() {
-        use super::{native_melee_score, native_melee_target, MeleeScore, MeleeTarget};
+        use super::{MeleeScore, MeleeTarget};
 
         for (partial_at_high_level, expected) in [(true, 18), (false, -9)] {
             let input = MeleeScore { damage: 20, danger: -29, partial_at_high_level };
-            assert_eq!(native_melee_score(input), expected);
             assert_eq!(input.score(), expected);
         }
         for (previous, score, expected) in [(None, -1, true), (Some(7), 6, false), (Some(7), 7, true)] {
             let input = MeleeTarget { previous, score };
-            assert_eq!(native_melee_target(input), expected);
             assert_eq!(input.preferred(), expected);
         }
     }
@@ -4550,15 +4222,18 @@ mod melee_tests {
 
 #[cfg(test)]
 mod town_oil_tests {
-    use super::oil_reserved;
+    use crate::track_r::throwing::Check;
     #[test]
     fn throwing_oil_does_not_wait_for_unneeded_lantern_fuel_with_a_torch() {
-        assert!(!oil_reserved(true, 0, 0, false));
-        assert!(oil_reserved(true, 1, 1, false));
-        assert!(!oil_reserved(true, 1, 2, false));
-        assert!(!oil_reserved(true, 1, 1, true));
-        assert!(oil_reserved(true, 3, 3, false), "a longer forecast can need several fuel bottles");
-        assert!(!oil_reserved(true, 0, 1, false), "a filled lantern can cover the forecast already");
-        assert!(oil_reserved(false, 0, 0, false), "control retains its original behaviour");
+        assert!(!(Check::ReserveOil { planned: true, reserve: 0, fuel: 0, unique: false }).passes());
+        assert!((Check::ReserveOil { planned: true, reserve: 1, fuel: 1, unique: false }).passes());
+        assert!(!(Check::ReserveOil { planned: true, reserve: 1, fuel: 2, unique: false }).passes());
+        assert!(!(Check::ReserveOil { planned: true, reserve: 1, fuel: 1, unique: true }).passes());
+        assert!((Check::ReserveOil { planned: true, reserve: 3, fuel: 3, unique: false }).passes(), "a longer forecast can need several fuel bottles");
+        assert!(!(Check::ReserveOil { planned: true, reserve: 0, fuel: 1, unique: false }).passes(), "a filled lantern can cover the forecast already");
+        assert!((Check::ReserveOil { planned: false, reserve: 0, fuel: 0, unique: false }).passes(), "control retains its original behaviour");
     }
 }
+
+#[cfg(test)]
+use crate::track_r::combat::WaitEffects;

@@ -57,8 +57,7 @@ use crate::borg_headers::borg_trait_h::{
 use crate::headers::list_object_flags_h::OF_NO_FUEL;
 use crate::headers::list_options_h::OPT_birth_force_descend;
 use crate::headers::list_terrain_h::{
-    FEAT_BROKEN, FEAT_FLOOR, FEAT_GRANITE, FEAT_LESS, FEAT_MAGMA, FEAT_MAGMA_K, FEAT_MORE,
-    FEAT_NONE, FEAT_OPEN, FEAT_PERM, FEAT_QUARTZ, FEAT_QUARTZ_K, FEAT_RUBBLE,
+    FEAT_FLOOR, FEAT_GRANITE, FEAT_LESS, FEAT_MAGMA, FEAT_MAGMA_K, FEAT_MORE, FEAT_PERM, FEAT_QUARTZ, FEAT_QUARTZ_K, FEAT_RUBBLE,
 };
 use crate::headers::ui_event_h::keycode_t;
 use crate::headers::z_type_h::loc;
@@ -69,9 +68,8 @@ use crate::track_r::departure::{
 };
 use crate::track_r::dungeon::{
     ExitStartAction, LevelExitStart, LevelStay, LevelTimeout, ShopRotationHold, TimeoutAction,
-    BORG_STUFF_FEELING,
 };
-use crate::track_r::dungeon_checks::{ExcavationAction, ExcavationPlan, MoneyMovement};
+use crate::track_r::dungeon_checks::{ExcavationAction, MoneyMovement};
 use crate::track_r::effects::Effect;
 use crate::track_r::fallback::ScumCheck;
 use crate::track_r::light::{GridLightAction, LightCheck, LightGrid};
@@ -123,25 +121,6 @@ fn dd(i: usize) -> (i32, i32) {
     (i32::from(engine::ddx_ddd(i)), i32::from(engine::ddy_ddd(i)))
 }
 
-fn native_money_rest_turns(level: i32) -> i32 {
-    if level >= 35 {
-        500
-    } else if level >= 15 {
-        75
-    } else {
-        25
-    }
-}
-
-fn native_money_movement(input: MoneyMovement) -> bool {
-    let mut divisor: i64 = 2;
-    let day = 10 * i64::from(input.day_length);
-    if input.game_turn % day < day / 2 {
-        divisor = 5;
-    }
-    i64::from(input.borg_turn) % divisor != 0
-}
-
 /// money Scumming is a type of town scumming for money
 pub fn borg_money_scum(st: &mut BorgState) -> bool {
     /* Just a quick check to make sure we are supposed to do this */
@@ -158,7 +137,7 @@ pub fn borg_money_scum(st: &mut BorgState) -> bool {
 
     /* Rest for 9 months */
     let level = st.borg.tr(BI_CLEVEL);
-    let keys: &[keycode_t] = match track_r::money_rest_turns(level, native_money_rest_turns) {
+    let keys: &[keycode_t] = match track_r::money_rest_turns(level) {
         500 => &[ESCAPE, key(b'R'), key(b'5'), key(b'0'), key(b'0'), KC_ENTER],
         75 => &[ESCAPE, key(b'R'), key(b'7'), key(b'5'), KC_ENTER],
         _ => &[ESCAPE, key(b'R'), key(b'2'), key(b'5'), KC_ENTER],
@@ -176,7 +155,7 @@ pub fn borg_money_scum(st: &mut BorgState) -> bool {
         game_turn: i64::from(engine::game_turn()),
         borg_turn: st.borg.time.now,
     };
-    if track_r::money_movement(movement, native_money_movement) {
+    if track_r::money_movement(movement) {
         let mut dirs = [0i32; 8];
         let mut count = 0usize;
 
@@ -210,20 +189,8 @@ pub fn borg_money_scum(st: &mut BorgState) -> bool {
     true
 }
 
-fn native_recall_wait(wait: RecallWait) -> bool {
-    match wait {
-        RecallWait::NoLight { pending } => pending,
-        RecallWait::SafeGrid { danger } => {
-            if danger > 0 {
-                return false;
-            }
-            true
-        }
-    }
-}
-
 pub(crate) fn wait_for_recall(st: &mut BorgState, wait: RecallWait) -> bool {
-    if !track_r::recall_wait(wait, native_recall_wait) {
+    if !track_r::recall_wait(wait) {
         return false;
     }
 
@@ -241,41 +208,9 @@ pub(crate) fn wait_for_recall(st: &mut BorgState, wait: RecallWait) -> bool {
     true
 }
 
-fn native_light_check(input: LightCheck) -> bool {
-    match input {
-        LightCheck::CheckFuel { vanilla, quantity, timeout } => {
-            !vanilla && quantity != 0 && timeout <= 3
-        }
-        LightCheck::Emergency { depth, unlit, dying } => (unlit || dying) && depth >= 1,
-        LightCheck::MissingMana { current, maximum } => current < maximum && maximum > 0,
-        LightCheck::RestOnGrid { glowing, necromancer, weak } => (glowing || necromancer) && !weak,
-        LightCheck::SafeToRest { adjacent_monster, regional_fear, monster_fear, hp } => {
-            !(adjacent_monster || regional_fear > hp / 10 || monster_fear > hp / 10)
-        }
-        LightCheck::Scan { last_cast, elapsed } => last_cast == 0 || elapsed > 7,
-    }
-}
-
-fn native_light_grid(grid: LightGrid) -> GridLightAction {
-    if (FEAT_RUBBLE..=FEAT_PERM).contains(&grid.feature) {
-        return GridLightAction::Skip;
-    }
-    if (grid.feature == FEAT_OPEN || grid.feature == FEAT_BROKEN) && grid.at_player {
-        return GridLightAction::InspectDoor;
-    }
-    if !grid.necromancer {
-        if grid.dark || grid.feature == FEAT_NONE || !grid.marked || !grid.glowing {
-            return GridLightAction::Light;
-        }
-    } else if !grid.dark || grid.feature == FEAT_NONE || !grid.marked || grid.glowing {
-        return GridLightAction::Darken;
-    }
-    GridLightAction::Skip
-}
-
 /// Attempt a series of maneuvers to stay alive when you run out of light
 pub fn borg_think_dungeon_light(st: &mut BorgState) -> bool {
-    let check = |input| track_r::light_check(input, native_light_check);
+    let check = |input| track_r::light_check(input);
     /* Consume needed things */
     if st.borg.tr(BI_ISHUNGRY) != 0 && borg_use_things(st) {
         return true;
@@ -418,7 +353,7 @@ pub fn borg_think_dungeon_light(st: &mut BorgState) -> bool {
                 marked: ag.info & BORG_MARK != 0,
                 glowing: ag.info & BORG_GLOW != 0,
             };
-            match track_r::light_grid(grid, native_light_grid) {
+            match track_r::light_grid(grid) {
                 GridLightAction::Skip => {}
                 GridLightAction::InspectDoor => {
                     if engine::square_isglow(st.borg.c.x, st.borg.c.y) {
@@ -540,27 +475,9 @@ fn nearest_stair(st: &BorgState, which: Stairs, mut b_j: i32) -> i32 {
     b_j
 }
 
-fn native_scum_check(input: ScumCheck) -> bool {
-    match input {
-        ScumCheck::Stop { depth, weak } => depth == 0 || weak,
-        ScumCheck::ReadStair { actual, known } => actual != known,
-        ScumCheck::SearchDown { depth, feature } => {
-            feature == FEAT_MORE || feature == FEAT_LESS || depth < 30
-        }
-        ScumCheck::ContinueDown { depth, distance, feature } => {
-            distance < 8 || feature == FEAT_MORE || depth < 30
-        }
-        ScumCheck::SearchUp { depth, feature } => {
-            depth != 1 && (feature == FEAT_MORE || feature == FEAT_LESS)
-        }
-        ScumCheck::ContinueUp { distance, feature } => distance < 8 || feature == FEAT_LESS,
-        ScumCheck::UseAnyStair { depth } => depth >= 2,
-    }
-}
-
 /// Collect nearby items and return to the stairs.
 pub fn borg_think_stair_scum(st: &mut BorgState) -> bool {
-    let scum = |input| track_r::scum_check(input, native_scum_check);
+    let scum = |input| track_r::scum_check(input);
     let mut b_j = -1;
 
     /* `ag`: the Borg's grid (the Borg does not move during the call) */
@@ -767,18 +684,6 @@ pub fn borg_think_stair_scum(st: &mut BorgState) -> bool {
     false
 }
 
-fn native_level_stay(input: LevelStay) -> i32 {
-    match input {
-        LevelStay::EarlyLevel { level } => level.wrapping_mul(50),
-        LevelStay::LowFood { regenerates } => {
-            if regenerates { 2000 } else { 2500 }
-        }
-        LevelStay::AwaitFeeling { minimum_squares } => i32::from(minimum_squares) * 10,
-        LevelStay::ItemFeeling { index, bored: true } => BORG_STUFF_FEELING[index] / 10,
-        LevelStay::ItemFeeling { index, bored: false } => BORG_STUFF_FEELING[index],
-    }
-}
-
 /// How long should the Borg explore?
 fn borg_time_to_stay_on_level(st: &BorgState, bored: bool) -> i32 {
     let feeling_stuff = st.think_dungeon.feeling_stuff;
@@ -802,21 +707,7 @@ fn borg_time_to_stay_on_level(st: &BorgState, bored: bool) -> i32 {
         item_feeling
     };
 
-    track_r::level_stay(input, native_level_stay)
-}
-
-fn native_level_timeout(input: LevelTimeout) -> TimeoutAction {
-    if input.elapsed > input.budget && (input.max_depth < 99 || !input.tracking_unique) {
-        if input.avoid_descent {
-            return TimeoutAction::Ascend;
-        }
-        return TimeoutAction::RandomStair;
-    }
-    TimeoutAction::Stay
-}
-
-fn native_shop_rotation_hold(input: ShopRotationHold) -> bool {
-    input.level > 10 && input.depth == 1 && input.elapsed < 200 && input.ascending && input.food > 1
+    track_r::level_stay(input)
 }
 
 /// `borg_prepared(depth)`, keeping C's pointer: a formatted reason is the
@@ -839,113 +730,12 @@ fn note_with(st: &mut BorgState, prefix: &[u8], text: &[u8], suffix: &[u8]) {
     borg_note_bytes(st, &note);
 }
 
-fn native_level_exit_start(input: LevelExitStart) -> ExitStartAction {
-    if input.recalling && input.depth != 1 {
-        return ExitStartAction::WaitForRecall;
-    }
-    if input.depth == 100 && input.morgoth_nearby && input.since_morgoth < 5000 {
-        return ExitStartAction::ResetLeavingGoals;
-    }
-    ExitStartAction::Continue
-}
-
-fn native_heading_check(check: HeadingCheck) -> bool {
-    match check {
-        HeadingCheck::BlockDescent { sellable, drained } => sellable >= 12 || drained,
-        HeadingCheck::BoredUnprepared { bored, next_unprepared } => bored && next_unprepared,
-        HeadingCheck::BoredUnsafe { bored, avoidance, hp } => bored && avoidance > hp,
-        HeadingCheck::DiveShallow { sellable } => sellable < 13,
-        HeadingCheck::DiveDeep { next_ready, depth } => next_ready && depth >= 75 && depth < 100,
-        HeadingCheck::ScumBeforeMorgoth { depth, sauron_dead, ready_morgoth } => {
-            depth == 99
-                && sauron_dead
-                && ready_morgoth != 1
-        }
-        HeadingCheck::EndgameDive { king, ready_for_99 } => king || ready_for_99,
-        HeadingCheck::DepthLimit { direction, depth, limit } => direction == 0 && depth > limit,
-        HeadingCheck::ReturnUp { direction, rising } => direction == 0 && rising,
-    }
-}
-
-fn native_return_check(check: ReturnCheck) -> bool {
-    match check {
-        ReturnCheck::ClimbUnprepared { tracking_unique } => !tracking_unique,
-        ReturnCheck::ReturnUnprepared { max_depth } => max_depth > 65,
-        ReturnCheck::RecallDeeper { max_depth, depth, recalls, gold } => {
-            max_depth > depth + 20
-                && (recalls >= 3 || gold > 2000)
-        }
-        ReturnCheck::SellForGold { worships_gold, max_level, sellable } => {
-            (worships_gold || max_level < 15)
-                && max_level <= 25
-                && sellable >= 12
-        }
-        ReturnCheck::SellWhenBored { bored, max_level, sellable } => {
-            bored
-                && max_level >= 26
-                && sellable >= 12
-        }
-        ReturnCheck::FixExperience { bored, drained, level } => bored && drained && level != 50,
-        ReturnCheck::MissHome {
-            rising,
-            bored,
-            vault,
-            unique_nearby,
-            turns,
-            max_depth,
-            tracking_unique,
-        } => {
-            !rising
-                && bored
-                && !vault
-                && !unique_nearby
-                && turns > 8000
-                && (max_depth < 99 || !tracking_unique)
-        }
-        ReturnCheck::ScummedLongEnough { max_depth, depth, turns } => {
-            max_depth >= depth + 10
-                && depth <= 12
-                && turns > 3500
-        }
-        ReturnCheck::DepositPotions { vault, final_fight, extra_heal, life } => {
-            !vault
-                && final_fight
-                && (extra_heal >= 3 || life >= 1)
-        }
-    }
-}
-
-fn native_travel_check(check: TravelCheck) -> bool {
-    match check {
-        TravelCheck::MarkUpstairs { forced_descent } => !forced_descent,
-        TravelCheck::RecallRising { rising, turns, depth } => rising && turns > 200 && depth >= 5,
-        TravelCheck::RecallRestock { need_restock, depth } => need_restock && depth >= 5,
-        TravelCheck::RecallNoStairs { rising, bored, turns } => rising && bored && turns >= 1000,
-        TravelCheck::FallbackDown { upstairs } => upstairs == 0,
-    }
-}
-
-fn native_town_restock(input: TownRestock) -> bool {
-    input.max_depth == 100 && !input.risky
-}
-
-fn native_town_recall(input: TownRecall) -> TownRecallStatus {
-    let recall_depth = if input.worships_gold { 10 } else { 8 };
-    if input.max_depth >= recall_depth && input.recalls >= 3 {
-        TownRecallStatus::CheckPreparation
-    } else if input.max_depth < recall_depth {
-        TownRecallStatus::Shallow
-    } else {
-        TownRecallStatus::LowStock
-    }
-}
-
 /// Leave the level if necessary (or bored)
 /// Scumming defined in borg_prepared.
 pub fn borg_leave_level(st: &mut BorgState, mut bored: bool) -> bool {
-    let heading = |input| track_r::heading_check(input, native_heading_check);
-    let returning = |input| track_r::return_check(input, native_return_check);
-    let travel = |input| track_r::travel_check(input, native_travel_check);
+    let heading = |input| track_r::heading_check(input);
+    let returning = |input| track_r::return_check(input);
+    let travel = |input| track_r::travel_check(input);
     let mut g = 0;
 
     let mut need_restock = false;
@@ -956,7 +746,7 @@ pub fn borg_leave_level(st: &mut BorgState, mut bored: bool) -> bool {
         morgoth_nearby: st.borg.near.morgoth,
         since_morgoth: borg_timer(st, st.borg.time.morgoth),
     };
-    match track_r::level_exit_start(start, native_level_exit_start) {
+    match track_r::level_exit_start(start) {
         ExitStartAction::WaitForRecall => return false,
         ExitStartAction::ResetLeavingGoals => {
             st.borg.goal.leaving = false;
@@ -1212,7 +1002,7 @@ pub fn borg_leave_level(st: &mut BorgState, mut bored: bool) -> bool {
         ascending: g < 0,
         food: st.borg.tr(BI_FOOD),
     };
-    if track_r::shop_rotation_hold(hold, native_shop_rotation_hold) {
+    if track_r::shop_rotation_hold(hold) {
         borg_note(st, "# Staying on level 1 to rotate shops.");
         g = 0;
     }
@@ -1226,7 +1016,7 @@ pub fn borg_leave_level(st: &mut BorgState, mut bored: bool) -> bool {
             tracking_unique: st.borg.mon.unique != 0,
             avoid_descent: try_not_to_descend,
         };
-        let action = track_r::level_timeout(timeout, native_level_timeout);
+        let action = track_r::level_timeout(timeout);
         let mut draw = None;
         if action != TimeoutAction::Stay {
             let elapsed = timeout.elapsed;
@@ -1333,7 +1123,7 @@ fn leave_town(st: &mut BorgState, bored: bool) -> bool {
             recalls: st.borg.tr(BI_RECALL),
             worships_gold,
         };
-        track_r::town_recall(input, native_town_recall)
+        track_r::town_recall(input)
     };
 
     /* Case for those who cannot Teleport Level */
@@ -1341,7 +1131,7 @@ fn leave_town(st: &mut BorgState, bored: bool) -> bool {
         max_depth: st.borg.tr(BI_MAXDEPTH),
         risky: st.cfg(BORG_PLAYS_RISKY) != 0,
     };
-    if track_r::town_restock(restock, native_town_restock) && borg_restock(st, 100).is_some() {
+    if track_r::town_restock(restock) && borg_restock(st, 100).is_some() {
         /* These pple must crawl down to 100, Sorry */
         st.borg.goal.fleeing = true;
         st.borg.goal.leaving = true;
@@ -1389,21 +1179,6 @@ fn leave_town(st: &mut BorgState, bored: bool) -> bool {
 
     /* Attempt to use those stairs */
     borg_flow_stair_more(st, GOAL_BORE, false, false)
-}
-
-/// Excavate an existing vault using ranged spells.
-/// Stand where you are, use stone to mud to excavate the vault.  This will
-/// allow the druid or blackgaurd borgs to get a few more attack spells on
-/// the monster. Without this routine, he would approach the vault and use
-/// Stone to Mud when he was adjacent to the wall, giving him only 1 or 2
-/// shots before the monster is next to the borg.
-fn native_excavation_plan() -> ExcavationPlan {
-    ExcavationPlan([
-        ExcavationAction::StoneToMud,
-        ExcavationAction::DiggingRing,
-        ExcavationAction::DiggingActivation,
-        ExcavationAction::AdjacentShatter,
-    ])
 }
 
 pub fn borg_excavate_vault(st: &mut BorgState, range: i32) -> bool {
@@ -1502,7 +1277,7 @@ pub fn borg_excavate_vault(st: &mut BorgState, range: i32) -> bool {
         /* Attempt to excavate it with "stone to mud" */
         let sv_ring = st.item_val.sv_ring_digging;
         let act = st.act.stone_to_mud;
-        let actions = track_r::excavation_plan(native_excavation_plan).0;
+        let actions = track_r::excavation_plan().0;
         if actions.into_iter().any(|action| match action {
             ExcavationAction::StoneToMud => borg_spell(st, TURN_STONE_TO_MUD),
             ExcavationAction::DiggingRing => borg_activate_ring(st, sv_ring),

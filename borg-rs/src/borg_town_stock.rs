@@ -389,7 +389,7 @@ pub fn needs_served(st: &BorgState, item: &borg_item) -> Vec<Need> {
     use crate::headers::list_player_timed_h::{TMD_CONFUSED, TMD_POISONED};
     use crate::headers::list_tvals_h::{TV_FOOD, TV_LIGHT, TV_MUSHROOM, TV_POTION, TV_SCROLL};
 
-    use crate::track_r::town_ware::{NeedList, Needs};
+    use crate::track_r::town_ware::Needs;
     let v = &st.item_val;
     let tval = u32::from(item.tval);
     let sval = i32::from(item.sval);
@@ -434,28 +434,7 @@ pub fn needs_served(st: &BorgState, item: &borg_item) -> Vec<Need> {
             || sval == v.sv_potion_life;
         needs.potion_cures_poison = [v.sv_potion_cure_poison, v.sv_potion_cure_critical, v.sv_potion_healing, v.sv_potion_star_healing, v.sv_potion_life].contains(&sval);
     }
-    crate::track_r::town_ware_needs(needs, || {
-        let mut out = Vec::new();
-        if needs.hunger_scroll {
-            out.push(Need::Food);
-        }
-        if needs.usable_light {
-            out.push(Need::Light);
-        }
-        if !needs.harmful_food && needs.nourishes {
-            out.push(Need::Food);
-        }
-        if needs.food_cures_poison {
-            out.push(Need::Poison);
-        }
-        if needs.healing_potion {
-            out.push(Need::Healing);
-        }
-        if needs.potion_cures_poison {
-            out.push(Need::Poison);
-        }
-        NeedList(out)
-    }).0
+    crate::track_r::town_ware_needs(needs).0
 }
 
 #[cfg(test)]

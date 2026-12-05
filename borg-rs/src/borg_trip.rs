@@ -70,8 +70,6 @@ impl TripState {
                 departure_spell: self.departure_spell,
                 id_price: self.id_price,
             },
-            || (!spell && !self.departure_spell && ids > self.departure_id) || spell && !self.departure_spell
-                || !spell && ids == 0 && self.id_price.is_some_and(|p| gold >= p && self.departure_gold < p),
         )
     }
 }
@@ -80,13 +78,9 @@ impl TripState {
 /// it can influence the next return to town.
 fn learning_opportunity(already_tried: bool, new_opportunity: bool,
     rune_resource: bool, sale_learning: bool, stores: bool, gold: i64) -> Learning {
-    let native = || if already_tried && !new_opportunity { Learning::Deferred }
-        else if rune_resource || sale_learning { Learning::Actionable }
-        else if stores && gold > 0 { Learning::Exploratory }
-        else { Learning::Deferred };
+
     track_r::trip_learning(
         LearningOpportunity { already_tried, new_opportunity, rune_resource, sale_learning, stores, gold },
-        native,
     )
 }
 
@@ -155,7 +149,7 @@ fn learning_counts(st: &BorgState) -> (i32, i32, i32) {
     let gold = i64::from(st.borg.tr(BI_GOLD));
     let ids = st.borg.tr(crate::borg_headers::borg_trait_h::BI_AID) % 1000;
     let spell = id_spell(st);
-    let affordable = |price: Option<i64>| price.is_some_and(|p| gold >= p);
+
     let new_opportunity = st.trip.new_opportunity(gold, ids, spell);
     let mut matched = vec![false; st.trip.unresolved.len()];
     let mut counts = (0, 0, 0);
@@ -167,24 +161,20 @@ fn learning_counts(st: &BorgState) -> (i32, i32, i32) {
         let runes = crate::borg_item_id::borg_item_note_needs_id(st, item);
         let rune_resource = track_r::trip_learning_gate(
             LearningGate::RuneResource { has_runes: runes, ids, spell, stores, gold, quote: st.trip.id_price },
-            || runes && (ids > 0 || spell || stores && affordable(st.trip.id_price)),
         );
         // Learning by disposal is allowed for unaware consumables, including
         // mushrooms/food. Unknown equipment/devices remain protected.
         let examine_sale = track_r::trip_learning_gate(
             LearningGate::AskToSell { stores, aware: item.aware },
-            || stores && !item.aware,
         );
         let sale_learning = examine_sale && crate::borg_item_id::flavour_sale_type(item.tval)
-            && track_r::trip_learning_gate(LearningGate::WorthSelling { value: item.value }, || item.value > 0)
+            && track_r::trip_learning_gate(LearningGate::WorthSelling { value: item.value })
             && (0..7).any(|shop| crate::borg_store_sell::borg_store_buys(item, shop));
         let relevant_new = track_r::trip_learning_gate(
             LearningGate::ChangedResources {
                 has_runes: runes, rune_resource, new_opportunity, stores, gold,
                 departure_gold: st.trip.departure_gold, quote: st.trip.learning_price,
             },
-            || runes && rune_resource && new_opportunity || !runes && stores
-                && track_r::trip_policy::crossed_quote(gold, st.trip.departure_gold, st.trip.learning_price),
         );
         match learning_opportunity(st.trip.town_seen && previous.is_some(), relevant_new,
             rune_resource, sale_learning, stores, gold) {
@@ -255,7 +245,7 @@ pub fn config_error(cfg: &[i32]) -> Option<&'static str> {
 /// Is the policy acting (`borg_trip_policy = 1`)?
 pub fn acting(st: &BorgState) -> bool {
     let option = if st.core.cfg.is_empty() { 0 } else { st.cfg(BORG_TRIP_POLICY) };
-    track_r::trip_check(Check::Enabled { option }, || option == 1)
+    track_r::trip_check(Check::Enabled { option })
 }
 
 /// What the decision reads: what the player knows, nothing hidden.
@@ -436,95 +426,9 @@ impl Decision {
 /// Add a town-return request without changing the inherited depth decisions.
 pub fn apply_return(action: Action, before: (i32, bool)) -> (i32, bool) {
     let input = Heading(before.0, before.1);
-    let native = || if action == Action::Return { Heading(before.0.min(-1), true) } else { input };
-    let Heading(direction, rising) = track_r::trip_heading(action, input, native);
+
+    let Heading(direction, rising) = track_r::trip_heading(action, input);
     (direction, rising)
-}
-
-/// The planned depth: the deepest prepared level less the margin, never
-/// above level 1, never past the deepest level.
-pub fn planned_depth(i: &TripInputs, p: &TripParams) -> i32 {
-    (i.prepared_depth - p.depth_margin).clamp(1, MAX_DEPTH)
-}
-
-/// The route a move in this direction takes from here.
-fn route(i: &TripInputs, action: Action) -> Route {
-    match action {
-        Action::Continue => Route::None,
-        Action::Return if i.depth >= RECALL_MIN_DEPTH && i.recall >= 1 => Route::Recall,
-        Action::Return | Action::Ascend if i.up_stairs_known => Route::Stairs,
-        Action::Descend if i.down_stairs_known => Route::Stairs,
-        _ => Route::Search,
-    }
-}
-
-/// The decision. The priorities, highest first:
-///
-/// 1. **restock** - a crucial supply is out: return;
-/// 2. **unprepared** - the level is beyond what the Borg is ready for:
-///    ascend;
-/// 3. **the value of going back** - the pack is nearly full, too much is
-///    unknown, or the purse is worth a visit: return, with every one of
-///    these that fired;
-/// 4. **the planned depth** - descend above it, continue at it, ascend
-///    below it.
-///
-/// Survival is not on the list: `borg_caution` runs first and is not
-/// delayed by anything here. In town (`depth == 0`) there is nothing to
-/// decide: continue.
-pub fn decide(i: &TripInputs, p: &TripParams) -> Decision {
-    let target = planned_depth(i, p);
-    let done = |action: Action, reasons: Vec<Reason>| Decision {
-        action,
-        route: route(i, action),
-        target,
-        reasons,
-    };
-    if i.depth == 0 {
-        return done(Action::Continue, Vec::new());
-    }
-
-    // 1. a crucial supply is out
-    let mut back = Vec::new();
-    if i.restock {
-        back.push(Reason::Restock);
-    }
-
-    // 3. the value of going back (collected now; 2 outranks it below)
-    if i.pack_free() <= p.pack_slack {
-        back.push(Reason::PackFull { free: i.pack_free(), slack: p.pack_slack });
-    }
-    if p.unknown_stacks > 0 && i.knowledge_actionable + i.knowledge_exploratory >= p.unknown_stacks {
-        back.push(Reason::Unknown { stacks: i.knowledge_actionable + i.knowledge_exploratory, threshold: p.unknown_stacks });
-    }
-    if p.return_gold > 0 {
-        let worth = i.gold + i.sale_value;
-        let threshold = i64::from(p.return_gold) * i64::from(i.clevel.max(1));
-        if worth >= threshold {
-            back.push(Reason::Purse { worth, threshold });
-        }
-    }
-
-    // 2. not ready for this level: one level up, unless a return is due
-    // for a supply anyway (the return goes up too, and further)
-    if !i.prepared_here && !i.restock {
-        let mut reasons =
-            vec![Reason::Unprepared { depth: i.depth, prepared_depth: i.prepared_depth }];
-        reasons.extend(back);
-        return done(Action::Ascend, reasons);
-    }
-    if !back.is_empty() {
-        return done(Action::Return, back);
-    }
-
-    // 4. the planned depth
-    if i.depth < target {
-        done(Action::Descend, vec![Reason::BelowPlan { depth: i.depth, target }])
-    } else if i.depth == target {
-        done(Action::Continue, vec![Reason::AtPlan { depth: i.depth, target }])
-    } else {
-        done(Action::Ascend, vec![Reason::BeyondPlan { depth: i.depth, target }])
-    }
 }
 
 /// Historical forecast shape retained for compatibility and arithmetic tests.
@@ -550,7 +454,7 @@ pub struct PlannedTrip {
 /// Historical forecast arithmetic retained only as a test fixture.
 #[cfg(test)]
 pub fn plan_trip(i: &TripInputs, p: &TripParams) -> PlannedTrip {
-    let depth_target = planned_depth(i, p);
+    let depth_target = crate::track_r::trip_policy::decision(i, p).target;
     let start = if i.max_depth >= RECALL_MIN_DEPTH { i.max_depth.min(depth_target) } else { 1 };
     let down = i32::from(i.max_depth >= RECALL_MIN_DEPTH);
     let up = i32::from(depth_target >= RECALL_MIN_DEPTH);
@@ -725,7 +629,7 @@ pub fn consult(st: &mut BorgState, sellable: i32) -> Option<Decision> {
     }
     let params = TripParams::of(&st.core.cfg);
     let inputs = observe(st, sellable);
-    let decision = track_r::trip_decision(&inputs, &params, || decide(&inputs, &params));
+    let decision = track_r::trip_decision(&inputs, &params);
     track_r::observe(Effect::TripDecision { action: decision.action, target: decision.target, applied: act });
 
     let summary = decision.summary();
@@ -787,17 +691,11 @@ pub fn legacy_sale_hold(st: &mut BorgState) -> bool {
     let depth = st.borg.tr(BI_CDEPTH);
     let level = st.borg.tr(BI_CLEVEL);
     let gold = st.borg.tr(BI_GOLD);
-    if !track_r::trip_check(Check::SaleGate { depth, level, gold }, || legacy_sale_gate(depth, level, gold)) {
+    if !track_r::trip_check(Check::SaleGate { depth, level, gold }) {
         return false;
     }
     let count = crate::borg_store_sell::borg_count_sell(st);
-    track_r::trip_check(Check::Sellable { count }, || count >= 13)
-}
-
-/// The part of [`legacy_sale_hold`] before `borg_count_sell`: in the
-/// dungeon, below level 25 and 25,000 gold, independently of the policy.
-fn legacy_sale_gate(depth: i32, clevel: i32, gold: i32) -> bool {
-    depth != 0 && clevel < 25 && gold < 25000
+    track_r::trip_check(Check::Sellable { count })
 }
 
 #[cfg(test)]
@@ -884,19 +782,19 @@ mod tests {
     fn the_planned_depth_follows_preparation_and_margin() {
         let mut p = params();
         let i = base();
-        assert_eq!(decide(&i, &p).action, Action::Descend);
-        assert_eq!(decide(&i, &p).reasons, vec![Reason::BelowPlan { depth: 5, target: 8 }]);
+        assert_eq!(crate::track_r::trip_policy::decision(&i, &p).action, Action::Descend);
+        assert_eq!(crate::track_r::trip_policy::decision(&i, &p).reasons, vec![Reason::BelowPlan { depth: 5, target: 8 }]);
         p.depth_margin = 3;
-        let d = decide(&i, &p);
+        let d = crate::track_r::trip_policy::decision(&i, &p);
         assert_eq!((d.action, d.target), (Action::Continue, 5));
         p.depth_margin = 4;
-        assert_eq!(decide(&i, &p).action, Action::Ascend);
+        assert_eq!(crate::track_r::trip_policy::decision(&i, &p).action, Action::Ascend);
         // a stronger character (same class, deeper preparation) plans deeper
         let strong = TripInputs { clevel: 25, prepared_depth: 20, ..base() };
-        assert_eq!(decide(&strong, &params()).target, 20);
+        assert_eq!(crate::track_r::trip_policy::decision(&strong, &params()).target, 20);
         // the margin never plans above level 1
         p.depth_margin = 100;
-        assert_eq!(planned_depth(&i, &p), 1);
+        assert_eq!(crate::track_r::trip_policy::decision(&i, &p).target, 1);
     }
 
     /// The owner's case: plenty of unknown items, return earlier.
@@ -904,28 +802,28 @@ mod tests {
     fn returning_with_unidentified_items_is_justified() {
         let p = params();
         let i = TripInputs { unknown_stacks: 5, knowledge_exploratory: 5, unknown_gear_stacks: 5, ..base() };
-        let d = decide(&i, &p);
+        let d = crate::track_r::trip_policy::decision(&i, &p);
         assert_eq!(d.action, Action::Return);
         assert_eq!(d.route, Route::Recall);
         assert_eq!(d.reasons, vec![Reason::Unknown { stacks: 5, threshold: 4 }]);
         // below the threshold, the trip goes on
         let i = TripInputs { unknown_stacks: 3, knowledge_exploratory: 3, unknown_gear_stacks: 3, ..base() };
-        assert_eq!(decide(&i, &p).action, Action::Descend);
+        assert_eq!(crate::track_r::trip_policy::decision(&i, &p).action, Action::Descend);
         // 0 switches the reason off
         let off = TripParams { unknown_stacks: 0, ..p };
         let i = TripInputs { unknown_stacks: 20, knowledge_exploratory: 20, unknown_gear_stacks: 20, ..base() };
-        assert_eq!(decide(&i, &off).action, Action::Descend);
+        assert_eq!(crate::track_r::trip_policy::decision(&i, &off).action, Action::Descend);
     }
 
     #[test]
     fn unknown_consumables_can_end_a_roomy_trip() {
         let i = TripInputs { unknown_stacks: 4, knowledge_actionable: 4,
             unknown_gear_stacks: 0, ..base() };
-        assert_eq!(decide(&i, &params()).action, Action::Return);
+        assert_eq!(crate::track_r::trip_policy::decision(&i, &params()).action, Action::Return);
         let unavailable = TripInputs { knowledge_actionable: 0, knowledge_deferred: 4, ..i };
-        assert_eq!(decide(&unavailable, &params()).action, Action::Descend);
+        assert_eq!(crate::track_r::trip_policy::decision(&unavailable, &params()).action, Action::Descend);
         let explore = TripInputs { knowledge_exploratory: 4, ..unavailable };
-        assert_eq!(decide(&explore, &params()).action, Action::Return);
+        assert_eq!(crate::track_r::trip_policy::decision(&explore, &params()).action, Action::Return);
     }
 
     #[test]
@@ -1011,9 +909,9 @@ mod tests {
     fn pack_pressure_returns_before_the_pack_is_full() {
         let p = params();
         let i = TripInputs { pack_used: 20, ..base() };
-        assert_eq!(decide(&i, &p).action, Action::Descend);
+        assert_eq!(crate::track_r::trip_policy::decision(&i, &p).action, Action::Descend);
         let i = TripInputs { pack_used: 21, ..base() };
-        let d = decide(&i, &p);
+        let d = crate::track_r::trip_policy::decision(&i, &p);
         assert_eq!(d.action, Action::Return);
         assert_eq!(d.reasons, vec![Reason::PackFull { free: 2, slack: 2 }]);
     }
@@ -1023,15 +921,15 @@ mod tests {
     fn the_purse_returns_when_worth_a_visit() {
         let p = TripParams { return_gold: 40, ..params() };
         // 300 + 100 = 400 >= 40 * 10
-        let d = decide(&base(), &p);
+        let d = crate::track_r::trip_policy::decision(&base(), &p);
         assert_eq!(d.action, Action::Return);
         assert_eq!(d.reasons, vec![Reason::Purse { worth: 400, threshold: 400 }]);
         // the same purse is not worth it at level 20
         let i = TripInputs { clevel: 20, ..base() };
-        assert_eq!(decide(&i, &p).action, Action::Descend);
+        assert_eq!(crate::track_r::trip_policy::decision(&i, &p).action, Action::Descend);
         // a sale estimate counts as well as the gold
         let i = TripInputs { clevel: 20, sale_value: 600, ..base() };
-        assert_eq!(decide(&i, &p).action, Action::Return);
+        assert_eq!(crate::track_r::trip_policy::decision(&i, &p).action, Action::Return);
     }
 
     /// Every reason that fired is kept, the first one decides.
@@ -1039,7 +937,7 @@ mod tests {
     fn every_reason_is_recorded() {
         let p = TripParams { return_gold: 1, ..params() };
         let i = TripInputs { restock: true, pack_used: 23, unknown_stacks: 6, knowledge_exploratory: 6, unknown_gear_stacks: 6, ..base() };
-        let d = decide(&i, &p);
+        let d = crate::track_r::trip_policy::decision(&i, &p);
         assert_eq!(d.action, Action::Return);
         assert_eq!(d.reasons.len(), 4);
         assert_eq!(d.reasons[0], Reason::Restock);
@@ -1051,12 +949,12 @@ mod tests {
     fn unprepared_ascends_and_restock_outranks_it() {
         let p = params();
         let i = TripInputs { prepared_here: false, prepared_depth: 4, unknown_stacks: 9, knowledge_exploratory: 9, unknown_gear_stacks: 9, ..base() };
-        let d = decide(&i, &p);
+        let d = crate::track_r::trip_policy::decision(&i, &p);
         assert_eq!(d.action, Action::Ascend);
         assert_eq!(d.reasons[0], Reason::Unprepared { depth: 5, prepared_depth: 4 });
         assert_eq!(d.reasons.len(), 2, "the return reasons are kept for the record");
         let i = TripInputs { restock: true, ..i };
-        assert_eq!(decide(&i, &p).action, Action::Return);
+        assert_eq!(crate::track_r::trip_policy::decision(&i, &p).action, Action::Return);
     }
 
     /// The route is part of the decision, and an unavailable route is not
@@ -1065,24 +963,24 @@ mod tests {
     fn unavailable_routes_are_reported_not_hidden() {
         let p = params();
         let full = TripInputs { pack_used: 23, ..base() };
-        assert_eq!(decide(&full, &p).route, Route::Recall);
+        assert_eq!(crate::track_r::trip_policy::decision(&full, &p).route, Route::Recall);
         let no_recall = TripInputs { recall: 0, ..full };
-        assert_eq!(decide(&no_recall, &p).route, Route::Stairs);
+        assert_eq!(crate::track_r::trip_policy::decision(&no_recall, &p).route, Route::Stairs);
         let lost = TripInputs { up_stairs_known: false, ..no_recall };
-        let d = decide(&lost, &p);
+        let d = crate::track_r::trip_policy::decision(&lost, &p);
         assert_eq!((d.action, d.route), (Action::Return, Route::Search));
         // shallower than RECALL_MIN_DEPTH the stairs are the route
         let shallow = TripInputs { depth: 3, ..full };
-        assert_eq!(decide(&shallow, &p).route, Route::Stairs);
+        assert_eq!(crate::track_r::trip_policy::decision(&shallow, &p).route, Route::Stairs);
         // no known down staircase: search for one
         let i = TripInputs { down_stairs_known: false, ..base() };
-        assert_eq!(decide(&i, &p).route, Route::Search);
+        assert_eq!(crate::track_r::trip_policy::decision(&i, &p).route, Route::Search);
     }
 
     #[test]
     fn town_decides_nothing() {
         let i = TripInputs { depth: 0, pack_used: 23, restock: true, ..base() };
-        let d = decide(&i, &params());
+        let d = crate::track_r::trip_policy::decision(&i, &params());
         assert_eq!((d.action, d.route), (Action::Continue, Route::None));
         assert!(d.reasons.is_empty());
     }
@@ -1118,7 +1016,7 @@ mod tests {
     fn the_record_line_is_stable() {
         let p = params();
         let i = TripInputs { unknown_stacks: 5, knowledge_exploratory: 5, unknown_gear_stacks: 5, ..base() };
-        let d = decide(&i, &p);
+        let d = crate::track_r::trip_policy::decision(&i, &p);
         let line = record_line(1234, 5678, &i, &p, &d);
         assert!(line.starts_with("{\"v\":3,\"turn\":1234,\"game_turn\":5678,\"params\":{\"policy\":0,"));
         assert!(line.contains("\"unknown_stacks\":5,"));
@@ -1134,15 +1032,15 @@ mod tests {
     fn one_and_zero_thresholds_have_distinct_semantics() {
         let mut p=params();p.pack_slack=1;p.unknown_stacks=0;
         let mut i=base();i.pack_used=i.pack_capacity-1;
-        assert_eq!(decide(&i,&p).action,Action::Return);
+        assert_eq!(crate::track_r::trip_policy::decision(&i,&p).action,Action::Return);
         i.pack_used-=1;
-        assert_ne!(decide(&i,&p).action,Action::Return);
+        assert_ne!(crate::track_r::trip_policy::decision(&i,&p).action,Action::Return);
         p.pack_slack=0;p.unknown_stacks=1;i.knowledge_actionable=1;
-        assert_eq!(decide(&i,&p).action,Action::Return);
+        assert_eq!(crate::track_r::trip_policy::decision(&i,&p).action,Action::Return);
         p.unknown_stacks=0;
-        assert_ne!(decide(&i,&p).action,Action::Return,"zero disables learning returns, not always true");
+        assert_ne!(crate::track_r::trip_policy::decision(&i,&p).action,Action::Return,"zero disables learning returns, not always true");
         i.pack_used=i.pack_capacity;
-        assert_eq!(decide(&i,&p).action,Action::Return,"zero pack slack still returns when full");
+        assert_eq!(crate::track_r::trip_policy::decision(&i,&p).action,Action::Return,"zero pack slack still returns when full");
     }
 
     #[test]
@@ -1175,10 +1073,10 @@ mod tests {
     /// sale count is only reached past the depth, level and gold tests.
     #[test]
     fn the_legacy_gate_keeps_the_c_backstop_independently_of_the_policy() {
-        assert!(legacy_sale_gate(3, 10, 100));
-        assert!(!legacy_sale_gate(0, 10, 100), "town");
-        assert!(!legacy_sale_gate(3, 25, 100), "level 25");
-        assert!(!legacy_sale_gate(3, 10, 25000), "25,000 gold");
+        assert!((Check::SaleGate { depth: 3, level: 10, gold: 100 }).matches());
+        assert!(!(Check::SaleGate { depth: 0, level: 10, gold: 100 }).matches(), "town");
+        assert!(!(Check::SaleGate { depth: 3, level: 25, gold: 100 }).matches(), "level 25");
+        assert!(!(Check::SaleGate { depth: 3, level: 10, gold: 25000 }).matches(), "25,000 gold");
     }
     #[test]
     fn scrolls_do_not_reopen_unchanged_tasks_already_covered_by_an_id_spell() {

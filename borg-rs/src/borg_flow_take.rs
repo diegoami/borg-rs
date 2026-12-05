@@ -35,7 +35,7 @@ use crate::headers::list_tvals_h::{
 };
 use crate::state::BorgState;
 use crate::track_r::{self, execution::execute_floor_item_flow};
-use crate::track_r::floor_items::{Check, Flow, Purpose, StairChoice};
+use crate::track_r::floor_items::{Check, Purpose, StairChoice};
 use crate::track_r::navigation::RouteLeash;
 use crate::{borg_flow, borg_flow_misc, borg_io, engine};
 
@@ -457,7 +457,6 @@ fn nearest_up_stair(st: &mut BorgState) -> (i32, i32) {
         let vanilla = cfg!(feature = "vanilla-angband");
         if track_r::floor_item_stair(
             StairChoice { best: b_j, candidate: j, vanilla },
-            || b_j == -1 || if vanilla { j > b_j } else { j < b_j },
         ) {
             /* track it */
             b_j = j;
@@ -471,15 +470,15 @@ fn nearest_up_stair(st: &mut BorgState) -> (i32, i32) {
 fn room_to_collect(st: &BorgState) -> bool {
     let has_targets = st.takes.cnt != 0;
     let pack_open = has_targets && st.items.items[(pack_slots(st) - 1) as usize].iqty == 0;
-    track_r::floor_item_check(Check::Room { has_targets, pack_open }, || has_targets && pack_open)
+    track_r::floor_item_check(Check::Room { has_targets, pack_open })
 }
 
 fn floor_item_useful(st: &BorgState, value: i32, viewable: bool, x: i32, y: i32) -> bool {
-    if !track_r::floor_item_check(Check::Value { value }, || value > 0) {
+    if !track_r::floor_item_check(Check::Value { value }) {
         return false;
     }
     let visible = viewable && st.cave.grid(x, y).info & BORG_VIEW != 0;
-    track_r::floor_item_check(Check::View { requested: viewable, visible }, || !viewable || visible)
+    track_r::floor_item_check(Check::View { requested: viewable, visible })
 }
 
 /// Prepare to "flow" towards objects to "take" (`borg_flow_take`).
@@ -502,7 +501,7 @@ fn take_select(st: &mut BorgState, viewable: bool, nearness: i32) -> bool {
     let qss = i32::from(engine::z_info().quiver_slot_size);
     let fast_shots = st.borg.tr(BI_FAST_SHOTS) != 0;
     let full_quiver = track_r::floor_item_capacity(
-        qss, fast_shots, || if fast_shots { (qss - 1) * 2 } else { qss - 1 },
+        qss, fast_shots,
     );
     if !room_to_collect(st) {
         return false;
@@ -512,7 +511,6 @@ fn take_select(st: &mut BorgState, viewable: bool, nearness: i32) -> bool {
     let rune_sea = !scary && light != 0 && st.borg.morgoth_position;
     if !track_r::floor_item_check(
         Check::Ready { scary, light, rune_sea },
-        || !scary && light != 0 && !rune_sea,
     ) {
         return false;
     }
@@ -542,13 +540,11 @@ fn take_select(st: &mut BorgState, viewable: bool, nearness: i32) -> bool {
         let level = if has_stair { st.borg.tr(BI_CLEVEL) } else { 0 };
         if track_r::floor_item_check(
             Check::StraightLeashProbe { has_stair, level },
-            || has_stair && level < 10,
         ) {
             let (sy, sx) = st.stairs.less.at(b_stair as usize);
             let j = borg_distance(sy, sx, y, x);
             if !track_r::floor_item_check(
                 Check::StraightLeash { player: b_j, target: j, leash },
-                || j == 255 || !(b_j <= leash && j >= leash),
             ) {
                 continue;
             }
@@ -561,7 +557,6 @@ fn take_select(st: &mut BorgState, viewable: bool, nearness: i32) -> bool {
         let count = if matching { st.borg.tr(BI_AMISSILES) } else { 0 };
         if !track_r::floor_item_check(
             Check::Ammo { matching, count, capacity: full_quiver },
-            || !matching || count < full_quiver,
         ) {
             continue;
         }
@@ -570,7 +565,6 @@ fn take_select(st: &mut BorgState, viewable: bool, nearness: i32) -> bool {
         let scum_amount = if gold >= 500_000 { st.cfg(BORG_MONEY_SCUM_AMOUNT) } else { 0 };
         if track_r::floor_item_check(
             Check::FilterStock { gold, scum_amount },
-            || gold >= 500_000 && scum_amount == 0,
         ) {
             let money = take.tval == TV_GOLD as i32;
             let kidx = take.kidx as usize;
@@ -580,7 +574,6 @@ fn take_select(st: &mut BorgState, viewable: bool, nearness: i32) -> bool {
                 && take.tval != st.borg.tr(BI_AMMO_TVAL);
             if !track_r::floor_item_check(
                 Check::Stock { money, foreign_book, spare_ammo },
-                || !money && !foreign_book && !spare_ammo,
             ) {
                 continue;
             }
@@ -589,9 +582,9 @@ fn take_select(st: &mut BorgState, viewable: bool, nearness: i32) -> bool {
         // Clear the flow even when this target does not need a path estimate.
         borg_flow::borg_flow_clear(st);
         let level = if nearness > 5 { st.borg.tr(BI_CLEVEL) } else { 0 };
-        if track_r::route_leash(RouteLeash::PickupProbe { nearness, level }, || nearness > 5 && level < 20) {
+        if track_r::route_leash(RouteLeash::PickupProbe { nearness, level }) {
             let cost = crate::borg_flow_stairs::borg_flow_cost_stair(st, y, x, b_stair);
-            if !track_r::route_leash(RouteLeash::InRange { cost, limit: leash }, || cost <= leash) {
+            if !track_r::route_leash(RouteLeash::InRange { cost, limit: leash }) {
                 continue;
             }
         }
@@ -605,9 +598,7 @@ fn take_select(st: &mut BorgState, viewable: bool, nearness: i32) -> bool {
 }
 
 fn run_item_flow(st: &mut BorgState, viewable: bool, nearness: i32, purpose: Purpose) -> bool {
-    let plan = track_r::floor_item_flow(purpose, viewable, || Flow {
-        purpose, avoid_unknown: !viewable, sneak: purpose == Purpose::StairScum,
-    });
+    let plan = track_r::floor_item_flow(purpose, viewable);
     execute_floor_item_flow(st, nearness, plan)
 }
 

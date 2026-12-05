@@ -41,7 +41,7 @@ use crate::headers::list_mon_race_flags_h::RF_UNIQUE;
 use crate::headers::list_options_h::OPT_birth_force_descend;
 use crate::headers::list_terrain_h::{
     FEAT_CLOSED, FEAT_GRANITE, FEAT_LAVA, FEAT_LESS, FEAT_NONE, FEAT_OPEN, FEAT_PASS_RUBBLE,
-    FEAT_PERM, FEAT_QUARTZ, FEAT_QUARTZ_K, FEAT_RUBBLE, FEAT_SECRET,
+    FEAT_PERM, FEAT_RUBBLE, FEAT_SECRET,
 };
 use crate::headers::list_tvals_h::{TV_DIGGING, TV_SHOT, TV_STAFF};
 use crate::headers::ui_event_h::keycode_t;
@@ -49,9 +49,9 @@ use crate::headers::z_type_h::loc;
 use crate::state::BorgState;
 use crate::track_r;
 use crate::track_r::effects::Effect;
-use crate::track_r::flow_terrain::{Check as TerrainCheck, Melt, MeltSources, Roll};
+use crate::track_r::flow_terrain::{Check as TerrainCheck, Melt, Roll};
 use crate::track_r::flow_contact::{Check as ContactCheck, Contact};
-use crate::track_r::navigation::{FlowBudget, FlowCell, FlowCellPlan, FlowRisk, FlowTie, FlowTiePlan};
+use crate::track_r::navigation::{FlowBudget, FlowCell, FlowCellPlan, FlowRisk, FlowTie};
 use crate::{borg_flow_glyph, borg_flow_kill, borg_flow_misc, borg_flow_stairs, borg_flow_take, engine};
 
 /// Size of the circular flow queue (`AUTO_FLOW_MAX`).
@@ -59,11 +59,6 @@ pub const AUTO_FLOW_MAX: i32 = 1536;
 
 /// Size of the temporary grid list (`AUTO_TEMP_MAX`).
 pub const AUTO_TEMP_MAX: usize = 9000;
-
-/// Digging ability needed for rubble/magma, quartz and granite/doors.
-const BORG_DIG: i32 = 10;
-const BORG_DIG_MOD: i32 = 20;
-const BORG_DIG_HARD: i32 = 40;
 
 /// `GOAL_DARK` / `GOAL_DIGGING` (borg-flow.h).
 const GOAL_DARK: i32 = 4;
@@ -237,24 +232,13 @@ pub fn borg_can_dig(st: &mut BorgState, check_fail: bool, feat: u8) -> bool {
     let feat = u32::from(feat);
 
     let hungry = st.borg.tr(BI_ISHUNGRY) != 0;
-    let native = || !hungry && !(feat == FEAT_PERM || feat == FEAT_LAVA || (feat < FEAT_SECRET && feat != FEAT_CLOSED));
-    if !track_r::flow_terrain_check(TerrainCheck::Diggable { hungry, feature: feat }, native) {
+
+    if !track_r::flow_terrain_check(TerrainCheck::Diggable { hungry, feature: feat }) {
         return false;
     }
 
     let twitch = i32::from(st.borg.times_twitch);
-    let dig_check = track_r::flow_digging_threshold(feat, twitch, || {
-        let base = if feat == FEAT_GRANITE || feat == FEAT_CLOSED || feat == FEAT_SECRET {
-            BORG_DIG_HARD
-        } else if feat == FEAT_QUARTZ || feat == FEAT_QUARTZ_K {
-            BORG_DIG_MOD
-        } else {
-            BORG_DIG
-        };
-
-        // When twitching, reduce the threshold without allowing an impossible dig.
-        if twitch > 10 { base - (twitch - 10).min(19) } else { base }
-    });
+    let dig_check = track_r::flow_digging_threshold(feat, twitch);
     let weapon_swap = st.trait_swap.weapon_swap;
     if (weapon_swap != 0
         && st.borg.tr(BI_DIG) >= dig_check
@@ -336,45 +320,7 @@ fn flow_fear(st: &BorgState) -> i32 {
         food: b.tr(BI_FOOD),
         direct: false,
     };
-    track_r::flow_risk(input, native_flow_risk)
-}
-
-fn native_flow_risk(input: FlowRisk) -> i32 {
-    let avoidance = input.avoidance;
-    let mut fear = 0;
-
-    /* Increase bravery */
-    if input.max_level == 50 {
-        fear = avoidance * 5 / 10;
-    }
-    if input.max_level != 50 {
-        fear = avoidance * 3 / 10;
-    }
-    if input.scary {
-        fear = avoidance * 2;
-    }
-    if input.unique && input.vault && input.max_level == 50 {
-        fear = avoidance * 3;
-    }
-    if input.scary && input.level <= 5 {
-        fear = avoidance * 3;
-    }
-    if input.ignoring {
-        fear = avoidance * 5;
-    }
-    if input.elapsed > 5000 {
-        fear = avoidance * 25;
-    }
-    if input.food == 0 {
-        fear = avoidance * 100;
-    }
-
-    /* Normal in town */
-    if input.level == 0 {
-        fear = avoidance * 3 / 10;
-    }
-
-    fear
+    track_r::flow_risk(input)
 }
 
 /// Is any in-bounds neighbour of (x, y) holding a monster?
@@ -502,13 +448,6 @@ fn spread_blocked(
     false
 }
 
-fn native_flow_budget(input: FlowBudget) -> bool {
-    if input.origin_cost.is_some_and(|cost| input.next_cost > cost) {
-        return false;
-    }
-    input.next_cost <= input.depth_limit
-}
-
 /// Spread a "flow" from the "destination" grids outwards
 ///
 /// We fill in the "cost" field of every grid that the player can
@@ -620,7 +559,7 @@ pub fn borg_flow_spread(
                 depth_limit: depth,
                 origin_cost: optimize.then(|| i32::from(st.flow.data_cost[origin_y as usize][origin_x as usize])),
             };
-            if !track_r::flow_budget(budget, native_flow_budget) {
+            if !track_r::flow_budget(budget) {
                 break;
             }
 
@@ -684,19 +623,6 @@ fn borg_flow_ignores_danger(st: &BorgState) -> bool {
     st.borg.status.desperate || st.borg.status.digging
 }
 
-fn native_flow_cell(input: FlowCell) -> FlowCellPlan {
-    if input.blocked {
-        return FlowCellPlan::Block;
-    }
-    if !input.known && (input.vanilla || !input.ignores_danger) {
-        if input.seed || !input.ignores_danger {
-            return FlowCellPlan::Assess;
-        }
-        return FlowCellPlan::MarkKnown;
-    }
-    FlowCellPlan::Use
-}
-
 fn flow_cell_is_usable(st: &mut BorgState, y: i32, x: i32, seed: bool) -> bool {
     let (row, column) = (y as usize, x as usize);
     let input = FlowCell {
@@ -706,7 +632,7 @@ fn flow_cell_is_usable(st: &mut BorgState, y: i32, x: i32, seed: bool) -> bool {
         vanilla: cfg!(feature = "vanilla-angband"),
         seed,
     };
-    match track_r::flow_cell(input, native_flow_cell) {
+    match track_r::flow_cell(input) {
         FlowCellPlan::Block => return false,
         FlowCellPlan::Use => {}
         FlowCellPlan::MarkKnown => st.flow.data_know[row][column] = 1,
@@ -805,7 +731,7 @@ fn close_breeder_door(st: &mut BorgState, y2: i32, x2: i32) -> bool {
             let open = u32::from(ag.feat) == FEAT_OPEN;
             let occupied = ag.kill != 0;
             let goal = oy + cy == y2 && ox + cx == x2;
-            if !track_r::flow_terrain_check(TerrainCheck::DoorToClose { open, occupied, goal }, || open && !occupied && !goal) {
+            if !track_r::flow_terrain_check(TerrainCheck::DoorToClose { open, occupied, goal }) {
                 continue;
             }
 
@@ -851,7 +777,7 @@ fn close_breeder_door(st: &mut BorgState, y2: i32, x2: i32) -> bool {
     /* Track the newly closed door */
     let count = i32::from(st.flow.track_door.num);
     let capacity = i32::from(st.flow.track_door.size);
-    if track_r::flow_terrain_check(TerrainCheck::TrackDoor { index: i, count, capacity }, || i == count && i < capacity) {
+    if track_r::flow_terrain_check(TerrainCheck::TrackDoor { index: i, count, capacity }) {
         borg_note(st, "# Noting the closing of a door.");
         let t = &mut st.flow.track_door;
         t.num += 1;
@@ -893,7 +819,6 @@ fn step_take(st: &mut BorgState, ag: &BorgGrid, dir: i32, y2: i32, x2: i32) -> b
         };
         if track_r::flow_contact_check(
             ContactCheck::ChestDisarm { power: pval, known, skill, failure },
-            || known && skill - pval >= failure,
         ) {
             track_r::observe(Effect::FlowContact { contact: Contact::ChestDisarm });
             note_at(st, "# Disarming a '", name, i32::from(take.y), i32::from(take.x));
@@ -907,7 +832,7 @@ fn step_take(st: &mut BorgState, ag: &BorgGrid, dir: i32, y2: i32, x2: i32) -> b
         /* No trap, or unknown trap that passed above checks - Open it */
         let unknown = pval >= 0 && !o.has_known();
         if track_r::flow_contact_check(
-            ContactCheck::ChestOpen { power: pval, unknown }, || pval < 0 || unknown,
+            ContactCheck::ChestOpen { power: pval, unknown },
         ) {
             track_r::observe(Effect::FlowContact { contact: Contact::ChestOpen });
             note_at(st, "# Opening a '", name, i32::from(take.y), i32::from(take.x));
@@ -935,7 +860,7 @@ fn step_take(st: &mut BorgState, ag: &BorgGrid, dir: i32, y2: i32, x2: i32) -> b
      */
     let (first, end) = (TV_SHOT as i32, TV_STAFF as i32);
     let orb_type = ContactCheck::OrbType { orbed: take.orbed, tval: take.tval, first, end };
-    if track_r::flow_contact_check(orb_type, || !take.orbed && take.tval >= first && take.tval < end)
+    if track_r::flow_contact_check(orb_type)
         && engine::distance(loc { x: i32::from(take.x), y: i32::from(take.y) }, st.borg.c) == 1
         && borg_spell_okay_fail(st, ORB_OF_DRAINING, 25)
     {
@@ -994,8 +919,8 @@ fn step_take(st: &mut BorgState, ag: &BorgGrid, dir: i32, y2: i32, x2: i32) -> b
 /// `borg_spell(TURN_STONE_TO_MUD) || borg_spell(SHATTER_STONE) ||
 /// borg_activate_ring(sv_ring_digging) || borg_activate_item(act_stone_to_mud)`
 fn melt(st: &mut BorgState) -> bool {
-    let native = || MeltSources([Melt::StoneToMud, Melt::ShatterStone, Melt::Ring, Melt::Activation]);
-    track_r::flow_melt_sources(native).0.into_iter().any(|method| match method {
+
+    track_r::flow_melt_sources().0.into_iter().any(|method| match method {
         Melt::StoneToMud => borg_spell(st, TURN_STONE_TO_MUD),
         Melt::ShatterStone => borg_spell(st, SHATTER_STONE),
         Melt::Ring => borg_activate_ring(st, st.item_val.sv_ring_digging),
@@ -1029,7 +954,7 @@ fn step_closed_door(st: &mut BorgState, dir: i32) -> bool {
         let occupied = st.cave.grid(x, y).kill != 0;
         let level = if occupied { st.borg.tr(BI_CLEVEL) } else { 0 };
         let afraid = occupied && level < 15 && st.borg.tr(BI_ISAFRAID) != 0;
-        if track_r::flow_terrain_check(TerrainCheck::DoorRisk { occupied, level, afraid }, || occupied && level < 15 && !afraid) {
+        if track_r::flow_terrain_check(TerrainCheck::DoorRisk { occupied, level, afraid }) {
             return false;
         }
     }
@@ -1038,7 +963,7 @@ fn step_closed_door(st: &mut BorgState, dir: i32) -> bool {
     let draw = engine::randint0(100);
     track_r::observe(Effect::FlowTerrainRoll { kind: Roll::DoorAlternate, draw });
     let bounces = st.borg.antibounce_count;
-    if track_r::flow_terrain_check(TerrainCheck::DoorAlternate { draw, bounces }, || draw == 0 || bounces >= 500) {
+    if track_r::flow_terrain_check(TerrainCheck::DoorAlternate { draw, bounces }) {
         /* Mega-Hack -- allow "destroy doors" */
         if borg_spell(st, DISABLE_TRAPS_DESTROY_DOORS)
             || borg_activate_item(st, st.act.destroy_doors)
@@ -1100,7 +1025,7 @@ fn borg_play_step(st: &mut BorgState, y2: i32, x2: i32) -> bool {
          * (cave_feat[borg.c.y][borg.c.x] == FEAT_LESS) */
         let up = u32::from(feat) == FEAT_LESS;
         let forced_descent = up && engine::player_opt(OPT_birth_force_descend);
-        if track_r::flow_contact_check(ContactCheck::Climb { up, forced_descent }, || up && !forced_descent) {
+        if track_r::flow_contact_check(ContactCheck::Climb { up, forced_descent }) {
             st.borg.goal.less = false;
             borg_keypress(st, keycode_t::from(b'<'));
             track_r::observe(Effect::FlowContact { contact: Contact::Climb });
@@ -1137,7 +1062,6 @@ fn borg_play_step(st: &mut BorgState, y2: i32, x2: i32) -> bool {
         let max_race = if r_idx == 0 { 1 } else { i32::from(engine::z_info().r_max) };
         if !track_r::flow_contact_check(
             ContactCheck::Monster { race: r_idx, max_race },
-            || r_idx != 0 && r_idx < max_race - 1,
         ) {
             return false;
         }
@@ -1149,7 +1073,7 @@ fn borg_play_step(st: &mut BorgState, y2: i32, x2: i32) -> bool {
             && st.borg.tr(BI_CDEPTH) == 0
             && st.borg.tr(BI_CLEVEL) < 5;
         if !track_r::flow_contact_check(
-            ContactCheck::Attack { afraid, protected_town_unique }, || !afraid && !protected_town_unique,
+            ContactCheck::Attack { afraid, protected_town_unique },
         ) {
             return false;
         }
@@ -1200,7 +1124,6 @@ fn borg_play_step(st: &mut BorgState, y2: i32, x2: i32) -> bool {
     let trap = ag.trap;
     if track_r::flow_contact_check(
         ContactCheck::Trap { light, blind, confused, frightening, trap },
-        || light && !blind && !confused && !frightening && trap,
     ) {
         /* allow "destroy doors" activation */
         if borg_activate_item(st, st.act.disable_traps) {
@@ -1220,7 +1143,7 @@ fn borg_play_step(st: &mut BorgState, y2: i32, x2: i32) -> bool {
         /* don't bother unless we are near full mana */
         let mana = st.borg.tr(BI_CURSP);
         let max_mana = st.borg.tr(BI_MAXSP);
-        if track_r::flow_contact_check(ContactCheck::TrapSpell { mana, max_mana }, || mana > max_mana * 4 / 5)
+        if track_r::flow_contact_check(ContactCheck::TrapSpell { mana, max_mana })
             && borg_spell(st, DISABLE_TRAPS_DESTROY_DOORS)
         {
             borg_note(st, "# Disable Traps, Destroy Doors");
@@ -1253,7 +1176,7 @@ fn borg_play_step(st: &mut BorgState, y2: i32, x2: i32) -> bool {
     let permanent = feat == FEAT_PERM;
     let lava = feat == FEAT_LAVA;
     let immune = lava && st.borg.tr(BI_IFIRE) != 0;
-    if track_r::flow_terrain_check(TerrainCheck::Blocked { permanent, lava, immune }, || permanent || (lava && !immune)) {
+    if track_r::flow_terrain_check(TerrainCheck::Blocked { permanent, lava, immune }) {
         return false;
     }
 
@@ -1263,7 +1186,7 @@ fn borg_play_step(st: &mut BorgState, y2: i32, x2: i32) -> bool {
         /* Don't dig walls and seams when exploring (do dig rubble) */
         let rubble = feat == FEAT_RUBBLE;
         let exploring = i32::from(st.borg.goal.type_0) == GOAL_DARK;
-        if !track_r::flow_terrain_check(TerrainCheck::DigDuringExplore { rubble, exploring }, || rubble || !exploring) {
+        if !track_r::flow_terrain_check(TerrainCheck::DigDuringExplore { rubble, exploring }) {
             return false;
         }
 
@@ -1288,7 +1211,7 @@ fn borg_play_step(st: &mut BorgState, y2: i32, x2: i32) -> bool {
         let draw = engine::randint0(500);
         track_r::observe(Effect::FlowTerrainRoll { kind: Roll::DigAbort, draw });
         let vault = st.borg.status.vault;
-        if track_r::flow_terrain_check(TerrainCheck::DigAbort { draw, vault }, || draw <= 5 && !vault) {
+        if track_r::flow_terrain_check(TerrainCheck::DigAbort { draw, vault }) {
             return false;
         }
 
@@ -1358,7 +1281,7 @@ fn borg_play_step(st: &mut BorgState, y2: i32, x2: i32) -> bool {
 pub fn borg_flow_old(st: &mut BorgState, why: i32) -> bool {
     /* Continue */
     let current = i32::from(st.borg.goal.type_0);
-    if !track_r::flow_terrain_check(TerrainCheck::FlowGoal { current, expected: why }, || current == why) {
+    if !track_r::flow_terrain_check(TerrainCheck::FlowGoal { current, expected: why }) {
         /* Nothing to do */
         return false;
     }
@@ -1381,7 +1304,7 @@ pub fn borg_flow_old(st: &mut BorgState, why: i32) -> bool {
     let (fy, fx) = st.flow.first();
     let digging = i32::from(st.borg.goal.type_0) == GOAL_DIGGING;
     let at_origin = st.borg.c.y == fy && st.borg.c.x == fx;
-    if track_r::flow_terrain_check(TerrainCheck::CorridorArrival { digging, at_origin }, || digging && at_origin) {
+    if track_r::flow_terrain_check(TerrainCheck::CorridorArrival { digging, at_origin }) {
         st.borg.time.antisummon = st.borg.time.now;
     }
 
@@ -1390,27 +1313,6 @@ pub fn borg_flow_old(st: &mut BorgState, why: i32) -> bool {
 
     /* Nothing to do */
     false
-}
-
-fn native_flow_tie(input: FlowTie) -> FlowTiePlan {
-    let mut equal_count = input.equal_count;
-    let mut draw_bound = 0;
-    let mut skip = false;
-    if input.candidate_cost < input.best_cost {
-        equal_count = 0;
-    }
-    if input.depth == 0 {
-        equal_count += 1;
-        if equal_count >= 2 {
-            draw_bound = equal_count;
-        }
-    } else if input.depth >= 1 {
-        equal_count += 1;
-        if equal_count >= 2 {
-            skip = true;
-        }
-    }
-    FlowTiePlan { equal_count, draw_bound, skip }
 }
 
 /// The "Look around" part of `borg_flow_old()`: the direction index
@@ -1435,7 +1337,7 @@ fn select_step(st: &BorgState) -> i32 {
         let c = i32::from(st.flow.data_flow[y as usize][x as usize]) * 10;
 
         /* Never backtrack */
-        if !track_r::flow_terrain_check(TerrainCheck::Progress { cost: c, best: b_c }, || c <= b_c) {
+        if !track_r::flow_terrain_check(TerrainCheck::Progress { cost: c, best: b_c }) {
             continue;
         }
 
@@ -1450,7 +1352,7 @@ fn select_step(st: &BorgState) -> i32 {
             equal_count: b_n,
             depth: st.borg.tr(BI_CDEPTH),
         };
-        let plan = track_r::flow_tie(tie, native_flow_tie);
+        let plan = track_r::flow_tie(tie);
         b_n = plan.equal_count;
         if plan.skip {
             continue;
@@ -1563,7 +1465,6 @@ mod tests {
             (FlowCell { blocked: true, known: true, ..cell }, FlowCellPlan::Block),
         ];
         for (input, expected) in cases {
-            assert_eq!(native_flow_cell(input), expected);
             assert_eq!(input.plan(), expected);
         }
     }
@@ -1578,7 +1479,6 @@ mod tests {
             (FlowTie { depth: -1, ..tie }, FlowTiePlan { equal_count: 2, draw_bound: 0, skip: false }),
         ];
         for (input, expected) in cases {
-            assert_eq!(native_flow_tie(input), expected);
             assert_eq!(input.plan(), expected);
         }
     }
@@ -1602,7 +1502,6 @@ mod tests {
             (FlowRisk { level: 0, food: 0, elapsed: 5001, ..overlaid }, 5),
         ];
         for (input, expected) in cases {
-            assert_eq!(native_flow_risk(input), expected);
             assert_eq!(input.limit(), expected);
         }
     }
@@ -1618,7 +1517,6 @@ mod tests {
             (FlowBudget { origin_cost: Some(251), depth_limit: 249, ..budget }, false),
         ];
         for (input, expected) in cases {
-            assert_eq!(native_flow_budget(input), expected);
             assert_eq!(input.can_expand(), expected);
         }
     }
@@ -1674,3 +1572,6 @@ mod tests {
         assert!(contains(b"abc", b""));
     }
 }
+
+#[cfg(test)]
+use crate::track_r::navigation::FlowTiePlan;

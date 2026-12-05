@@ -165,9 +165,9 @@ pub fn borg_item_note_needs_id(st: &BorgState, item: &borg_item) -> bool {
 /// Consumables whose unknown flavour can be learned by a successful sale.
 /// Having a buyer is checked separately; Home storage teaches nothing.
 pub(crate) fn flavour_sale_type(tval: u8) -> bool {
-    use crate::headers::list_tvals_h::*;
-    let native = || matches!(u32::from(tval), TV_POTION | TV_SCROLL | TV_FOOD | TV_MUSHROOM | TV_FLASK);
-    crate::track_r::trip_check(crate::track_r::trip_policy::Check::LearnFromSale(tval), native)
+
+
+    crate::track_r::trip_check(crate::track_r::trip_policy::Check::LearnFromSale(tval))
 }
 
 #[cfg(test)]

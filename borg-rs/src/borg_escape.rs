@@ -53,13 +53,12 @@ use crate::track_r::escape_spacing::Check as Spacing;
 use crate::track_r::escape_spacing_check as check_spacing;
 use crate::track_r::level_escape::{
     Check as LevelEscape, FailedTier, Goal as EscapeGoal, Method as LevelMethod,
-    Methods as LevelMethods,
 };
 use crate::track_r::level_escape_check as check_level_escape;
-use crate::track_r::recall::{Answer, Check as RecallCheck, Depth, Method as RecallMethod, Stage as RecallStage};
+use crate::track_r::recall::{Check as RecallCheck, Depth, Method as RecallMethod, Stage as RecallStage};
 use crate::track_r::targeted_escape::{Check as TargetedEscapeCheck, SEARCH_RANGE};
 use crate::track_r::escape::{
-    self, CastingRisk, CriticalEscapePlan, DirectEscape, EmergencyCast, EmergencyPlan, EscapeThreshold,
+    self, CastingRisk, DirectEscape, EmergencyCast, EscapeThreshold,
     LandingRisk, StandardEscapePlan, StandardEscapeStage,
 };
 
@@ -105,14 +104,13 @@ fn phase_not_escape(st: &mut BorgState) {
 /// artifact activations added throughout this code
 pub fn borg_recall(st: &mut BorgState) -> bool {
     let pending = st.borg.goal.recalling;
-    if crate::track_r::recall_check(RecallCheck::Pending(pending), || pending != 0) {
+    if crate::track_r::recall_check(RecallCheck::Pending(pending)) {
         return false;
     }
 
     use RecallMethod::{RecallActivation, RecallRod, RecallScroll, RecallSpell};
     let methods = crate::track_r::recall_order(
         RecallStage::Initiate,
-        || &[RecallRod, RecallActivation, RecallSpell, RecallScroll],
     );
     if !methods.iter().any(|method| match method {
         RecallRod => borg_zap_rod(st, st.item_val.sv_rod_recall),
@@ -136,17 +134,7 @@ pub fn borg_recall(st: &mut BorgState) -> bool {
     let sauron_defeated = near_unique && current >= 80 && current < 100
         && st.kills.race_death[st.borg.id.sauron as usize] != 0;
     let king = near_unique && !sauron_defeated && current >= 100 && st.borg.tr(BI_KING) != 0;
-    let answer = crate::track_r::recall_depth(Depth { current, maximum, unique, king }, || {
-        if !changing_depth {
-            Answer::NoPrompt
-        } else if !near_unique {
-            Answer::KeepDepth
-        } else if !sauron_defeated && current >= 100 && !king {
-            Answer::KeepEndgameDepth
-        } else {
-            Answer::ResetDepth
-        }
-    });
+    let answer = crate::track_r::recall_depth(Depth { current, maximum, unique, king });
     crate::track_r::execution::enqueue_recall_answer(st, answer);
     true
 }
@@ -170,7 +158,7 @@ pub fn borg_surrounded(st: &mut BorgState) -> bool {
         let x = kill.pos.x;
         let y = kill.pos.y;
         let id = i32::from(r_idx);
-        if !check_spacing(Spacing::Race { id, limit }, || id != 0 && id < limit - 1) {
+        if !check_spacing(Spacing::Race { id, limit }) {
             continue;
         }
 
@@ -178,7 +166,7 @@ pub fn borg_surrounded(st: &mut BorgState) -> bool {
         let ax = if x > c.x { x - c.x } else { c.x - x };
         let ay = if y > c.y { y - c.y } else { c.y - y };
         let distance = ax.max(ay);
-        if !check_spacing(Spacing::Nearby(distance), || distance <= 3)
+        if !check_spacing(Spacing::Nearby(distance))
             || !borg_los(st, c.y, c.x, y, x)
             || !awake
         {
@@ -187,11 +175,11 @@ pub fn borg_surrounded(st: &mut BorgState) -> bool {
 
         let passes = engine::race_flag_has(usize::from(r_idx), RF_PASS_WALL);
         let digs = !passes && engine::race_flag_has(usize::from(r_idx), RF_KILL_WALL);
-        if check_spacing(Spacing::WallWalker { passes, digs }, || passes || digs) {
+        if check_spacing(Spacing::WallWalker { passes, digs }) {
             continue;
         }
 
-        adjacent += i32::from(check_spacing(Spacing::Adjoins(distance), || distance == 1));
+        adjacent += i32::from(check_spacing(Spacing::Adjoins(distance)));
         monsters += 1;
     }
 
@@ -208,7 +196,6 @@ pub fn borg_surrounded(st: &mut BorgState) -> bool {
         let occupied = grid.kill != 0;
         if check_spacing(
             Spacing::Blocked { floor, unknown, occupied },
-            || !floor || unknown || occupied,
         ) {
             blocked += 1;
             continue;
@@ -217,13 +204,12 @@ pub fn borg_surrounded(st: &mut BorgState) -> bool {
         let shop = engine::feat_is_shop(i32::from(grid.feat));
         let trap = grid.trap;
         let glyph = grid.glyph;
-        blocked += i32::from(check_spacing(Spacing::Unsafe { shop, trap, glyph }, || shop || (trap && !glyph)));
+        blocked += i32::from(check_spacing(Spacing::Unsafe { shop, trap, glyph }));
     }
 
     let safe = 8 - blocked;
     if check_spacing(
         Spacing::Crowded { blocked, adjacent, monsters },
-        || !(safe == 1 && adjacent == 1) && monsters > safe,
     ) {
         borg_note(
             st,
@@ -258,17 +244,8 @@ pub fn borg_freedom(st: &mut BorgState, y: i32, x: i32) -> i32 {
     let up = (st.borg.tr(BI_CDEPTH) != 0 && st.stairs.less.num != 0)
         .then(|| double_distance(y, x, st.stairs.less.y[0], st.stairs.less.x[0]));
     let distance = down.or(up);
-    let native = || {
-        let mut score = 0;
-        if let Some(distance) = distance {
-            score += 1000 - distance;
-            if distance < 4 {
-                score += 2000 - distance * 500;
-            }
-        }
-        score
-    };
-    crate::track_r::escape_stair_proximity(distance, native)
+
+    crate::track_r::escape_stair_proximity(distance)
 }
 
 /// The common part of `borg_safe_to_phase` and `borg_caution_teleport`:
@@ -306,7 +283,7 @@ fn count_scary(
                     draws.record(y, x);
                 }
                 let d = engine::distance(st.borg.c, loc { x, y });
-                if check_landing(Landing::Distance { distance: d, extent: dis }, || d >= dis / 2 && d <= dis) {
+                if check_landing(Landing::Distance { distance: d, extent: dis }) {
                     break;
                 }
             }
@@ -314,7 +291,6 @@ fn count_scary(
             // Ignore illegal locations
             if !check_landing(
                 Landing::Interior { x, y, width: AUTO_MAX_X, height: AUTO_MAX_Y },
-                || y > 0 && y < AUTO_MAX_Y - 1 && x > 0 && x < AUTO_MAX_X - 1,
             ) {
                 i += 1;
                 continue;
@@ -333,7 +309,7 @@ fn count_scary(
             let floor = borg_cave_floor_bold(st, y, x);
             let occupied = g.kill != 0;
             let web = g.web;
-            if check_landing(Landing::Blocked { floor, occupied, web }, || !floor || occupied || web) {
+            if check_landing(Landing::Blocked { floor, occupied, web }) {
                 i += 1;
                 continue;
             }
@@ -347,7 +323,6 @@ fn count_scary(
         let max_hp = if unknown { st.borg.tr(BI_MAXHP) } else { 0 };
         if check_landing(
             Landing::Unreliable { unknown, max_hp, attempts: i },
-            || (unknown && max_hp < 30) || i >= 100,
         ) {
             n += 1;
             continue;
@@ -358,7 +333,7 @@ fn count_scary(
 
         // if *very* scary, do not allow jumps at all
         let hp = st.borg.tr(BI_CURHP);
-        if check_landing(Landing::Fatal { danger: p, hp }, || p > hp) {
+        if check_landing(Landing::Fatal { danger: p, hp }) {
             n += 1;
         }
     }
@@ -372,7 +347,7 @@ fn count_scary(
 pub fn borg_safe_to_phase(st: &mut BorgState, emergency: i32, turns: i32) -> bool {
     // must have the ability
     let phase_or_teleport = st.borg.tr(BI_APHASE);
-    if !check_landing(Landing::Supplies { phase_or_teleport, escape: 0 }, || phase_or_teleport != 0) {
+    if !check_landing(Landing::Supplies { phase_or_teleport, escape: 0 }) {
         return false;
     }
 
@@ -384,7 +359,7 @@ pub fn borg_safe_to_phase(st: &mut BorgState, emergency: i32, turns: i32) -> boo
     // Too much danger
     // in an emergency try with extra danger allowed
     let risk = LandingRisk { scary_squares: n, tolerance: emergency };
-    if crate::track_r::landing_is_scary(risk, native_landing_is_scary) {
+    if crate::track_r::landing_is_scary(risk) {
         borg_note(st, &format!("# No Phase. scary squares: {n}"));
         return false;
     } else {
@@ -406,7 +381,6 @@ pub fn borg_caution_teleport(st: &mut BorgState, emergency: i32, turns: i32) -> 
     let escape = if phase_or_teleport == 0 { st.borg.tr(BI_AESCAPE) } else { 0 };
     if !check_landing(
         Landing::Supplies { phase_or_teleport, escape },
-        || phase_or_teleport != 0 || escape != 0,
     ) {
         return false;
     }
@@ -422,13 +396,13 @@ pub fn borg_caution_teleport(st: &mut BorgState, emergency: i32, turns: i32) -> 
             && detect_wall(st, q_y + 1, q_x)
             && detect_wall(st, q_y + 1, q_x + 1);
         let age = if detected { 0 } else { borg_timer(st, st.borg.time.level) };
-        check_landing(Landing::TeleportUnknown { detected, age }, || detected || age > 2000)
+        check_landing(Landing::TeleportUnknown { detected, age })
     });
 
     // Too much danger
     // in an emergency try with extra danger allowed
     let risk = LandingRisk { scary_squares: n, tolerance: emergency };
-    if crate::track_r::landing_is_scary(risk, native_landing_is_scary) {
+    if crate::track_r::landing_is_scary(risk) {
         borg_note(st, &format!("# No Teleport. scary squares: {n}"));
         return false;
     }
@@ -437,6 +411,7 @@ pub fn borg_caution_teleport(st: &mut BorgState, emergency: i32, turns: i32) -> 
     true
 }
 
+#[cfg(test)]
 fn native_landing_is_scary(risk: LandingRisk) -> bool {
     risk.scary_squares > risk.tolerance
 }
@@ -454,7 +429,6 @@ fn borg_escape_stair(st: &mut BorgState) -> bool {
     let forced_down = on_stair && engine::player_opt(OPT_birth_force_descend);
     if check_level_escape(
         LevelEscape::Ascending { on_stair, forced_down },
-        || on_stair && !forced_down,
     ) {
         borg_note(st, "# Escaping level via stairs.");
         borg_keypress(st, key(b'<'));
@@ -470,7 +444,6 @@ pub fn borg_allow_teleport(st: &mut BorgState) -> bool {
     let cursed = !arena && !forbidden_grid && st.borg.tr(BI_CRSNOTEL) != 0;
     crate::track_r::targeted_escape_check(
         TargetedEscapeCheck::Teleport { arena, forbidden_grid, cursed },
-        || !arena && !forbidden_grid && !cursed,
     )
 }
 
@@ -478,7 +451,7 @@ pub fn borg_allow_teleport(st: &mut BorgState) -> bool {
 pub fn borg_shadow_shift(st: &mut BorgState, allow_fail: i32) -> bool {
     // disallow if hp too low
     let hp = st.borg.tr(BI_CURHP);
-    if !crate::track_r::targeted_escape_check(TargetedEscapeCheck::ShadowShift { hp }, || hp >= 12) {
+    if !crate::track_r::targeted_escape_check(TargetedEscapeCheck::ShadowShift { hp }) {
         return false;
     }
     borg_spell_fail(st, SHADOW_SHIFT, allow_fail)
@@ -525,7 +498,6 @@ pub fn borg_dimension_door(st: &mut BorgState, allow_fail: i32) -> bool {
             let occupied = known_floor && ag.kill != 0;
             if !crate::track_r::targeted_escape_check(
                 TargetedEscapeCheck::Landing { known_floor, lava, occupied },
-                || known_floor && !occupied,
             ) {
                 continue;
             }
@@ -533,7 +505,6 @@ pub fn borg_dimension_door(st: &mut BorgState, allow_fail: i32) -> bool {
             let d = borg_danger(st, t_y, t_x, 2, true, false);
             if crate::track_r::targeted_escape_check(
                 TargetedEscapeCheck::Improves { danger: d, best_danger: best_d },
-                || d < best_d,
             ) {
                 best_d = d;
                 best.x = t_x;
@@ -545,7 +516,6 @@ pub fn borg_dimension_door(st: &mut BorgState, allow_fail: i32) -> bool {
     let best_danger = region(st);
     if crate::track_r::targeted_escape_check(
         TargetedEscapeCheck::Improves { danger: best_d, best_danger },
-        || best_d < best_danger,
     ) {
         borg_target(st, best, false);
         borg_spell(st, DIMENSION_DOOR);
@@ -565,17 +535,13 @@ pub fn borg_dimension_door(st: &mut BorgState, allow_fail: i32) -> bool {
 fn borg_teleport_off_level(st: &mut BorgState, allow_delayed: bool) -> bool {
     let recall = st.borg.goal.recalling;
     let descent = st.borg.goal.descending;
-    if check_level_escape(LevelEscape::Pending { recall, descent }, || recall != 0 || descent != 0) {
+    if check_level_escape(LevelEscape::Pending { recall, descent }) {
         return false;
     }
 
     use LevelMethod::*;
-    let native = || if allow_delayed {
-        LevelMethods(&[TeleportScroll, TeleportActivation, DescentActivation, DescentScroll])
-    } else {
-        LevelMethods(&[TeleportScroll, TeleportActivation])
-    };
-    crate::track_r::level_escape_methods(allow_delayed, native).0.iter().any(|method| match method {
+
+    crate::track_r::level_escape_methods(allow_delayed).0.iter().any(|method| match method {
         TeleportScroll => borg_read_scroll(st, st.item_val.sv_scroll_teleport_level),
         TeleportActivation => borg_activate_item(st, st.act.tele_level),
         DescentActivation => borg_activate_item(st, st.act.deep_descent),
@@ -590,13 +556,15 @@ fn avoid(st: &BorgState, tenths: i32, risky_boost: i32) -> i32 {
         tenths,
         risky_boost,
     };
-    crate::track_r::escape_threshold(input, native_escape_threshold)
+    crate::track_r::escape_threshold(input)
 }
 
+#[cfg(test)]
 fn native_escape_threshold(input: EscapeThreshold) -> i32 {
     input.avoidance * (input.tenths + input.risky_boost) / 10
 }
 
+#[cfg(test)]
 fn native_escape_casting_risk(input: CastingRisk) -> i32 {
     let mut allow_fail = 25;
     if input.hp_percent > 70 {
@@ -608,11 +576,7 @@ fn native_escape_casting_risk(input: CastingRisk) -> i32 {
     allow_fail
 }
 
-/// `borg.near.unique >= 1 && borg.near.unique <= 8`
-fn near_unique_1_8(st: &BorgState) -> bool {
-    st.borg.near.unique >= 1 && st.borg.near.unique <= 8
-}
-
+#[cfg(test)]
 fn native_critical_escape_plan() -> CriticalEscapePlan {
     use DirectEscape::*;
     let allow_fail = 15;
@@ -669,11 +633,12 @@ fn try_critical_escape(st: &mut BorgState) -> bool {
     if !borg_allow_teleport(st) {
         return false;
     }
-    let plan = crate::track_r::critical_escape_plan(native_critical_escape_plan);
+    let plan = crate::track_r::critical_escape_plan();
     try_direct_escape(st, false, &plan.teleport)
         || (borg_safe_to_phase(st, 75, 2) && try_direct_escape(st, true, &plan.phase))
 }
 
+#[cfg(test)]
 fn native_tier_two_teleport(allow_fail: i32) -> StandardEscapePlan<12> {
     use DirectEscape::*;
     StandardEscapePlan([
@@ -692,6 +657,7 @@ fn native_tier_two_teleport(allow_fail: i32) -> StandardEscapePlan<12> {
     ])
 }
 
+#[cfg(test)]
 fn native_tier_two_phase(_allow_fail: i32) -> StandardEscapePlan<4> {
     use DirectEscape::*;
     StandardEscapePlan([
@@ -702,6 +668,7 @@ fn native_tier_two_phase(_allow_fail: i32) -> StandardEscapePlan<4> {
     ])
 }
 
+#[cfg(test)]
 fn native_tier_three_phase(allow_fail: i32) -> StandardEscapePlan<4> {
     use DirectEscape::*;
     StandardEscapePlan([
@@ -712,6 +679,7 @@ fn native_tier_three_phase(allow_fail: i32) -> StandardEscapePlan<4> {
     ])
 }
 
+#[cfg(test)]
 fn native_tier_three_teleport(allow_fail: i32) -> StandardEscapePlan<8> {
     use DirectEscape::*;
     StandardEscapePlan([
@@ -726,6 +694,7 @@ fn native_tier_three_teleport(allow_fail: i32) -> StandardEscapePlan<8> {
     ])
 }
 
+#[cfg(test)]
 fn native_tier_three_fallback_phase(allow_fail: i32) -> StandardEscapePlan<5> {
     use DirectEscape::*;
     StandardEscapePlan([
@@ -737,6 +706,7 @@ fn native_tier_three_fallback_phase(allow_fail: i32) -> StandardEscapePlan<5> {
     ])
 }
 
+#[cfg(test)]
 fn native_phase_then_shadow(allow_fail: i32) -> StandardEscapePlan<5> {
     use DirectEscape::*;
     StandardEscapePlan([
@@ -746,6 +716,7 @@ fn native_phase_then_shadow(allow_fail: i32) -> StandardEscapePlan<5> {
     ])
 }
 
+#[cfg(test)]
 fn native_tier_four_teleport(allow_fail: i32) -> StandardEscapePlan<7> {
     use DirectEscape::*;
     StandardEscapePlan([
@@ -756,6 +727,7 @@ fn native_tier_four_teleport(allow_fail: i32) -> StandardEscapePlan<7> {
     ])
 }
 
+#[cfg(test)]
 fn native_tier_four_fallback_phase(allow_fail: i32) -> StandardEscapePlan<4> {
     use DirectEscape::*;
     StandardEscapePlan([
@@ -764,6 +736,7 @@ fn native_tier_four_fallback_phase(allow_fail: i32) -> StandardEscapePlan<4> {
     ])
 }
 
+#[cfg(test)]
 fn native_tier_five_teleport(allow_fail: i32) -> StandardEscapePlan<7> {
     use DirectEscape::*;
     StandardEscapePlan([
@@ -774,6 +747,7 @@ fn native_tier_five_teleport(allow_fail: i32) -> StandardEscapePlan<7> {
     ])
 }
 
+#[cfg(test)]
 fn native_tier_five_fallback_phase(allow_fail: i32) -> StandardEscapePlan<4> {
     use DirectEscape::*;
     StandardEscapePlan([
@@ -782,6 +756,7 @@ fn native_tier_five_fallback_phase(allow_fail: i32) -> StandardEscapePlan<4> {
     ])
 }
 
+#[cfg(test)]
 fn native_tier_six_teleport(allow_fail: i32) -> StandardEscapePlan<6> {
     use DirectEscape::*;
     StandardEscapePlan([
@@ -791,6 +766,7 @@ fn native_tier_six_teleport(allow_fail: i32) -> StandardEscapePlan<6> {
     ])
 }
 
+#[cfg(test)]
 fn native_shoot_and_scoot(allow_fail: i32) -> StandardEscapePlan<2> {
     use DirectEscape::*;
     StandardEscapePlan([
@@ -798,6 +774,7 @@ fn native_shoot_and_scoot(allow_fail: i32) -> StandardEscapePlan<2> {
     ])
 }
 
+#[cfg(test)]
 fn native_tier_eight_teleport(allow_fail: i32) -> StandardEscapePlan<7> {
     use DirectEscape::*;
     StandardEscapePlan([
@@ -812,10 +789,9 @@ fn try_standard_escape<const N: usize>(
     st: &mut BorgState,
     stage: StandardEscapeStage,
     allow_fail: i32,
-    native: fn(i32) -> StandardEscapePlan<N>,
     policy: fn(i32) -> StandardEscapePlan<N>,
 ) -> bool {
-    let plan = crate::track_r::standard_escape_plan(stage, allow_fail, native, policy);
+    let plan = crate::track_r::standard_escape_plan(allow_fail, policy);
     crate::track_r::observe(Effect::BeginStandardEscape { stage, allow_fail });
     try_escape_attempts(plan, |attempt| {
         let succeeded = attempt_direct_escape(st, attempt);
@@ -829,15 +805,6 @@ fn try_escape_attempts<const N: usize>(
     attempt: impl FnMut(DirectEscape) -> bool,
 ) -> bool {
     plan.0.into_iter().any(attempt)
-}
-
-fn native_emergency_plan() -> EmergencyPlan {
-    use EmergencyCast::*;
-    EmergencyPlan {
-        teleport: [DimensionDoor(90), TeleportSelf, Portal],
-        phase_item: [ActivatePhase, ReadPhase],
-        phase_spell: [PhaseDoor(15), Portal],
-    }
 }
 
 fn try_emergency_casts(st: &mut BorgState, stage: u8, casts: &[EmergencyCast]) -> bool {
@@ -856,7 +823,7 @@ fn try_emergency_casts(st: &mut BorgState, stage: u8, casts: &[EmergencyCast]) -
 }
 
 fn try_emergency_escape(st: &mut BorgState, danger: i32, risky_boost: i32, saved_mana: i32) -> bool {
-    let plan = crate::track_r::emergency_plan(native_emergency_plan);
+    let plan = crate::track_r::emergency_plan();
 
     // The donor leaves the borrowed mana in place when an attempt succeeds.
     let full_mana = st.borg.tr(BI_MAXSP);
@@ -898,7 +865,7 @@ fn try_emergency_escape(st: &mut BorgState, danger: i32, risky_boost: i32, saved
 }
 
 fn escape_tier(
-    st: &BorgState, danger: i32, risky_boost: i32, tier: EscapeTier, native: impl FnOnce() -> bool,
+    st: &BorgState, danger: i32, risky_boost: i32, tier: EscapeTier,
 ) -> bool {
     crate::track_r::escape_tier(|| {
         let class = st.borg.tr(BI_CLASS);
@@ -923,18 +890,18 @@ fn escape_tier(
             missiles: st.borg.tr(BI_AMISSILES),
             twitch: i32::from(st.borg.times_twitch),
         }
-    }, tier, native)
+    }, tier)
 }
 
 fn phase_after_antisummon(st: &BorgState) -> bool {
     let age = borg_timer(st, st.borg.time.antisummon);
-    check_level_escape(LevelEscape::PhaseAfterAntisummon(age), || age > 50)
+    check_level_escape(LevelEscape::PhaseAfterAntisummon(age))
 }
 
 fn weak_phase_caster(st: &BorgState, limit: i32) -> bool {
     let caster = matches!(st.borg.tr(BI_CLASS), CLASS_MAGE | CLASS_NECROMANCER);
     let level = if caster { st.borg.tr(BI_CLEVEL) } else { 0 };
-    check_level_escape(LevelEscape::WeakCaster { caster, level, limit }, || caster && level <= limit)
+    check_level_escape(LevelEscape::WeakCaster { caster, level, limit })
 }
 
 fn apply_failed_teleport(st: &mut BorgState, tier: FailedTier) {
@@ -951,15 +918,9 @@ fn apply_failed_teleport(st: &mut BorgState, tier: FailedTier) {
         };
         let level = if !already_set && reads_level { st.borg.tr(BI_CLEVEL) } else { 0 };
         let vault = st.borg.status.vault;
-        let native = || !already_set && match (tier, goal) {
-            (FailedTier::StunOrFear, _) => (!unique || level < 35) && !vault,
-            (FailedTier::Compromised, EscapeGoal::Flee) => !unique && level < 25 && !vault,
-            (FailedTier::Compromised, EscapeGoal::Leave) => !unique && !vault,
-            (FailedTier::NewCharacter, _) => !unique,
-        };
+
         if check_level_escape(
             LevelEscape::AfterFailedTeleport { tier, goal, already_set, unique, level, vault },
-            native,
         ) {
             match goal {
                 EscapeGoal::Flee => {
@@ -985,7 +946,7 @@ pub fn borg_escape(st: &mut BorgState, b_q: i32) -> bool {
         hp_percent: st.borg.tr(BI_CURHP) * 100 / st.borg.tr(BI_MAXHP),
         heavy_stun: st.borg.tr(BI_ISHEAVYSTUN) != 0,
     };
-    let allow_fail = crate::track_r::escape_casting_risk(casting, native_escape_casting_risk);
+    let allow_fail = crate::track_r::escape_casting_risk(casting);
 
     // for emergencies
     let sv_mana = st.borg.tr(BI_CURSP);
@@ -998,7 +959,7 @@ pub fn borg_escape(st: &mut BorgState, b_q: i32) -> bool {
     let depth = st.borg.tr(BI_CDEPTH);
     let needs_shop = depth == 0 && (st.borg.tr(BI_ISPOISONED) != 0
         || st.borg.tr(BI_ISWEAK) != 0 || st.borg.tr(BI_ISCUT) != 0);
-    if check_level_escape(LevelEscape::TownAilment { depth, needs_shop }, || depth == 0 && needs_shop) {
+    if check_level_escape(LevelEscape::TownAilment { depth, needs_shop }) {
         return false;
     }
 
@@ -1006,7 +967,7 @@ pub fn borg_escape(st: &mut BorgState, b_q: i32) -> bool {
     // and mostly healthy stay put
     let depth = st.borg.tr(BI_CDEPTH);
     let (hp, max_hp) = if depth == 100 { (st.borg.tr(BI_CURHP), st.borg.tr(BI_MAXHP)) } else { (0, 0) };
-    if check_level_escape(LevelEscape::SeaOfRunes { depth, hp, max_hp }, || depth == 100 && hp >= max_hp * 5 / 10) {
+    if check_level_escape(LevelEscape::SeaOfRunes { depth, hp, max_hp }) {
         // In a sea of runes
         if st.borg.morgoth_position {
             return false;
@@ -1024,7 +985,7 @@ pub fn borg_escape(st: &mut BorgState, b_q: i32) -> bool {
             }
         }
         // Touching at least 3 glyphs
-        if check_level_escape(LevelEscape::EnoughGlyphs(glyphs), || glyphs >= 3) {
+        if check_level_escape(LevelEscape::EnoughGlyphs(glyphs)) {
             return false;
         }
     }
@@ -1034,7 +995,7 @@ pub fn borg_escape(st: &mut BorgState, b_q: i32) -> bool {
     // the benefit of rising to town.
     let weak = st.borg.tr(BI_ISWEAK) != 0;
     let depth = if weak { st.borg.tr(BI_CDEPTH) } else { 0 };
-    if check_level_escape(LevelEscape::StarvingAtOne { weak, depth }, || weak && depth == 1)
+    if check_level_escape(LevelEscape::StarvingAtOne { weak, depth })
         && borg_teleport_off_level(st, true)
     {
         borg_note(st, "# Attempting to leave via teleport level/deep descent");
@@ -1050,22 +1011,7 @@ pub fn borg_escape(st: &mut BorgState, b_q: i32) -> bool {
 
     // 1. really scary, I'm about to die
     // Try an emergency teleport, or phase door as last resort
-    if escape_tier(st, b_q, rb, EscapeTier::ImminentDeath, || st.borg.tr(BI_ISHEAVYSTUN) != 0
-        || b_q > avoid(st, 45, rb)
-        || (b_q > avoid(st, 40, rb)
-            && st.borg.near.unique >= 10
-            && st.borg.tr(BI_CDEPTH) == 100
-            && st.borg.tr(BI_CURHP) < 600)
-        || (b_q > avoid(st, 30, rb)
-            && st.borg.near.unique >= 10
-            && st.borg.tr(BI_CDEPTH) == 99
-            && st.borg.tr(BI_CURHP) < 600)
-        || (b_q > avoid(st, 25, rb)
-            && near_unique_1_8(st)
-            && st.borg.tr(BI_CDEPTH) >= 95
-            && st.borg.tr(BI_CURHP) < 550)
-        || (b_q > avoid(st, 17, rb) && near_unique_1_8(st) && st.borg.tr(BI_CDEPTH) < 95)
-        || (b_q > avoid(st, 15, rb) && st.borg.near.unique == 0))
+    if escape_tier(st, b_q, rb, EscapeTier::ImminentDeath)
     {
         if borg_escape_stair(st) || try_critical_escape(st) {
             // Flee!
@@ -1081,10 +1027,7 @@ pub fn borg_escape(st: &mut BorgState, b_q: i32) -> bool {
 
     // If fighting a unique and at the end of the game try to stay and
     // finish the fight.  Only bail out in extreme danger as above.
-    if escape_tier(st, b_q, rb, EscapeTier::StayWithUnique, || b_q < avoid(st, 25, rb)
-        && st.borg.near.unique >= 1
-        && st.borg.near.unique <= 3
-        && st.borg.tr(BI_CDEPTH) >= 97)
+    if escape_tier(st, b_q, rb, EscapeTier::StayWithUnique)
     {
         return false;
     }
@@ -1092,20 +1035,13 @@ pub fn borg_escape(st: &mut BorgState, b_q: i32) -> bool {
     // 2 - a bit more scary/
     // Attempt to teleport (usually)
     // do not escape from uniques so quick
-    if escape_tier(st, b_q, rb, EscapeTier::Teleport, || st.borg.tr(BI_ISHEAVYSTUN) != 0
-        || (b_q > avoid(st, 3, rb)
-            && st.borg.tr(BI_CLASS) == CLASS_MAGE
-            && st.borg.tr(BI_CURSP) <= 20
-            && st.borg.tr(BI_MAXCLEVEL) >= 45)
-        || (b_q > avoid(st, 13, rb) && near_unique_1_8(st) && st.borg.tr(BI_CDEPTH) != 99)
-        || (b_q > avoid(st, 11, rb) && st.borg.near.unique == 0))
+    if escape_tier(st, b_q, rb, EscapeTier::Teleport)
     {
         // Try teleportation
         if borg_escape_stair(st)
             || (borg_allow_teleport(st)
                 && try_standard_escape(
-                    st, StandardEscapeStage::TierTwoTeleport, allow_fail,
-                    native_tier_two_teleport, escape::tier_two_teleport,
+                    st, StandardEscapeStage::TierTwoTeleport, allow_fail, escape::tier_two_teleport,
                 ))
         {
             // Flee!
@@ -1119,8 +1055,7 @@ pub fn borg_escape(st: &mut BorgState, b_q: i32) -> bool {
         if borg_safe_to_phase(st, 50, 2)
             && phase_after_antisummon(st)
             && try_standard_escape(
-                st, StandardEscapeStage::TierTwoPhase, allow_fail,
-                native_tier_two_phase, escape::tier_two_phase,
+                st, StandardEscapeStage::TierTwoPhase, allow_fail, escape::tier_two_phase,
             )
         {
             // Flee!
@@ -1133,20 +1068,14 @@ pub fn borg_escape(st: &mut BorgState, b_q: i32) -> bool {
 
     // 3- not too bad
     // also run if stunned or it is scary here
-    if escape_tier(st, b_q, rb, EscapeTier::StunOrFear, || st.borg.tr(BI_ISHEAVYSTUN) != 0
-        || (b_q > avoid(st, 13, rb) && st.borg.near.unique >= 2 && st.borg.near.unique <= 8)
-        || (b_q > avoid(st, 10, rb) && st.borg.near.unique == 0)
-        || (b_q > avoid(st, 10, rb)
-            && st.borg.tr(BI_ISAFRAID) != 0
-            && (st.borg.tr(BI_AMISSILES) <= 0 && st.borg.tr(BI_CLASS) == CLASS_WARRIOR)))
+    if escape_tier(st, b_q, rb, EscapeTier::StunOrFear)
     {
         // Phase door, if useful
         if borg_escape_stair(st)
             || (borg_safe_to_phase(st, 25, 2)
                 && phase_after_antisummon(st)
                 && try_standard_escape(
-                    st, StandardEscapeStage::TierThreePhase, allow_fail,
-                    native_tier_three_phase, escape::tier_three_phase,
+                    st, StandardEscapeStage::TierThreePhase, allow_fail, escape::tier_three_phase,
                 ))
         {
             // Flee!
@@ -1161,8 +1090,7 @@ pub fn borg_escape(st: &mut BorgState, b_q: i32) -> bool {
         // Teleport via spell
         if borg_allow_teleport(st)
             && try_standard_escape(
-                st, StandardEscapeStage::TierThreeTeleport, allow_fail,
-                native_tier_three_teleport, escape::tier_three_teleport,
+                st, StandardEscapeStage::TierThreeTeleport, allow_fail, escape::tier_three_teleport,
             )
         {
             // Flee!
@@ -1176,8 +1104,7 @@ pub fn borg_escape(st: &mut BorgState, b_q: i32) -> bool {
         if borg_safe_to_phase(st, 75, 2)
             && phase_after_antisummon(st)
             && try_standard_escape(
-                st, StandardEscapeStage::TierThreeFallbackPhase, allow_fail,
-                native_tier_three_fallback_phase, escape::tier_three_fallback_phase,
+                st, StandardEscapeStage::TierThreeFallbackPhase, allow_fail, escape::tier_three_fallback_phase,
             )
         {
             // Flee!
@@ -1203,21 +1130,14 @@ pub fn borg_escape(st: &mut BorgState, b_q: i32) -> bool {
     }
 
     // 4- not too scary but I'm compromised
-    if escape_tier(st, b_q, rb, EscapeTier::Compromised, || (b_q > avoid(st, 8, rb)
-        && (st.borg.tr(BI_CLEVEL) < 35 || st.borg.tr(BI_CURHP) <= st.borg.tr(BI_MAXHP) / 3))
-        || (b_q > avoid(st, 9, rb)
-            && near_unique_1_8(st)
-            && (st.borg.tr(BI_CLEVEL) < 35 || st.borg.tr(BI_CURHP) <= st.borg.tr(BI_MAXHP) / 3))
-        || (b_q > avoid(st, 6, rb) && st.borg.tr(BI_CLEVEL) <= 20 && st.borg.near.unique == 0)
-        || (b_q > avoid(st, 6, rb) && st.borg.tr(BI_CLEVEL) <= 35))
+    if escape_tier(st, b_q, rb, EscapeTier::Compromised)
     {
         // Phase door, if useful
         if borg_escape_stair(st)
             || (borg_safe_to_phase(st, 20, 2)
                 && phase_after_antisummon(st)
                 && try_standard_escape(
-                    st, StandardEscapeStage::TierFourPhase, allow_fail,
-                    native_phase_then_shadow, escape::phase_then_shadow,
+                    st, StandardEscapeStage::TierFourPhase, allow_fail, escape::phase_then_shadow,
                 ))
         {
             // Flee!
@@ -1232,8 +1152,7 @@ pub fn borg_escape(st: &mut BorgState, b_q: i32) -> bool {
         // Teleport via spell
         if borg_allow_teleport(st)
             && try_standard_escape(
-                st, StandardEscapeStage::TierFourTeleport, allow_fail,
-                native_tier_four_teleport, escape::tier_four_teleport,
+                st, StandardEscapeStage::TierFourTeleport, allow_fail, escape::tier_four_teleport,
             )
         {
             // Flee!
@@ -1250,8 +1169,7 @@ pub fn borg_escape(st: &mut BorgState, b_q: i32) -> bool {
             && borg_safe_to_phase(st, 65, 2)
             && phase_after_antisummon(st)
             && try_standard_escape(
-                st, StandardEscapeStage::TierFourFallbackPhase, allow_fail,
-                native_tier_four_fallback_phase, escape::tier_four_fallback_phase,
+                st, StandardEscapeStage::TierFourFallbackPhase, allow_fail, escape::tier_four_fallback_phase,
             )
         {
             // Flee!
@@ -1265,15 +1183,13 @@ pub fn borg_escape(st: &mut BorgState, b_q: i32) -> bool {
     }
 
     // 5- not too scary but I'm very low level
-    if escape_tier(st, b_q, rb, EscapeTier::NewCharacter, || st.borg.tr(BI_CLEVEL) < 10
-        && (b_q > avoid(st, 5, rb) || (b_q > avoid(st, 7, rb) && near_unique_1_8(st))))
+    if escape_tier(st, b_q, rb, EscapeTier::NewCharacter)
     {
         // Phase door, if useful
         if borg_escape_stair(st)
             || (borg_safe_to_phase(st, 20, 2)
                 && try_standard_escape(
-                    st, StandardEscapeStage::TierFivePhase, allow_fail,
-                    native_phase_then_shadow, escape::phase_then_shadow,
+                    st, StandardEscapeStage::TierFivePhase, allow_fail, escape::phase_then_shadow,
                 ))
         {
             // Flee!
@@ -1287,8 +1203,7 @@ pub fn borg_escape(st: &mut BorgState, b_q: i32) -> bool {
         // Teleport via spell
         if borg_allow_teleport(st)
             && try_standard_escape(
-                st, StandardEscapeStage::TierFiveTeleport, allow_fail,
-                native_tier_five_teleport, escape::tier_five_teleport,
+                st, StandardEscapeStage::TierFiveTeleport, allow_fail, escape::tier_five_teleport,
             )
         {
             // Flee!
@@ -1304,8 +1219,7 @@ pub fn borg_escape(st: &mut BorgState, b_q: i32) -> bool {
         if weak_phase_caster(st, 8)
             && borg_safe_to_phase(st, 65, 2)
             && try_standard_escape(
-                st, StandardEscapeStage::TierFiveFallbackPhase, allow_fail,
-                native_tier_five_fallback_phase, escape::tier_five_fallback_phase,
+                st, StandardEscapeStage::TierFiveFallbackPhase, allow_fail, escape::tier_five_fallback_phase,
             )
         {
             // Flee!
@@ -1319,19 +1233,14 @@ pub fn borg_escape(st: &mut BorgState, b_q: i32) -> bool {
     }
 
     // 6- not too scary but I'm out of mana
-    if escape_tier(st, b_q, rb, EscapeTier::LowMana, || (st.borg.tr(BI_CLASS) == CLASS_MAGE
-        || st.borg.tr(BI_CLASS) == CLASS_PRIEST
-        || st.borg.tr(BI_CLASS) == CLASS_NECROMANCER)
-        && (b_q > avoid(st, 6, rb) || (b_q > avoid(st, 8, rb) && near_unique_1_8(st)))
-        && (st.borg.tr(BI_CURSP) <= st.borg.tr(BI_MAXSP) / 10 && st.borg.tr(BI_MAXSP) >= 100))
+    if escape_tier(st, b_q, rb, EscapeTier::LowMana)
     {
         // Phase door, if useful
         if borg_escape_stair(st)
             || (borg_safe_to_phase(st, 20, 2)
                 && phase_after_antisummon(st)
                 && try_standard_escape(
-                    st, StandardEscapeStage::TierSixPhase, allow_fail,
-                    native_tier_three_phase, escape::tier_three_phase,
+                    st, StandardEscapeStage::TierSixPhase, allow_fail, escape::tier_three_phase,
                 ))
         {
             // Flee!
@@ -1345,8 +1254,7 @@ pub fn borg_escape(st: &mut BorgState, b_q: i32) -> bool {
         // Teleport via spell
         if borg_allow_teleport(st)
             && try_standard_escape(
-                st, StandardEscapeStage::TierSixTeleport, allow_fail,
-                native_tier_six_teleport, escape::tier_six_teleport,
+                st, StandardEscapeStage::TierSixTeleport, allow_fail, escape::tier_six_teleport,
             )
         {
             // Flee!
@@ -1364,8 +1272,7 @@ pub fn borg_escape(st: &mut BorgState, b_q: i32) -> bool {
         && borg_shoot_scoot_safe(st, 20, 2, b_q)
         // Phase door
         && try_standard_escape(
-            st, StandardEscapeStage::ShootAndScoot, allow_fail,
-            native_shoot_and_scoot, escape::shoot_and_scoot,
+            st, StandardEscapeStage::ShootAndScoot, allow_fail, escape::shoot_and_scoot,
         )
     {
         // Flee!
@@ -1378,14 +1285,13 @@ pub fn borg_escape(st: &mut BorgState, b_q: i32) -> bool {
     }
 
     // 8- not too scary but twitching
-    if escape_tier(st, b_q, rb, EscapeTier::Twitching, || st.borg.times_twitch > 50) {
+    if escape_tier(st, b_q, rb, EscapeTier::Twitching) {
         // Phase door, if useful
         if borg_escape_stair(st)
             || (borg_safe_to_phase(st, 20, 2)
                 && phase_after_antisummon(st)
                 && try_standard_escape(
-                    st, StandardEscapeStage::TierEightPhase, allow_fail,
-                    native_tier_three_phase, escape::tier_three_phase,
+                    st, StandardEscapeStage::TierEightPhase, allow_fail, escape::tier_three_phase,
                 ))
         {
             // Flee!
@@ -1402,8 +1308,7 @@ pub fn borg_escape(st: &mut BorgState, b_q: i32) -> bool {
         // Teleport via spell
         if borg_allow_teleport(st)
             && try_standard_escape(
-                st, StandardEscapeStage::TierEightTeleport, allow_fail,
-                native_tier_eight_teleport, escape::tier_eight_teleport,
+                st, StandardEscapeStage::TierEightTeleport, allow_fail, escape::tier_eight_teleport,
             )
         {
             // Flee!
@@ -1509,7 +1414,6 @@ mod tests {
             phase_item: [ActivatePhase, ReadPhase],
             phase_spell: [PhaseDoor(15), Portal],
         };
-        assert_eq!(native_emergency_plan(), expected);
         assert_eq!(EmergencyPlan::new(), expected);
     }
 
@@ -1548,3 +1452,9 @@ mod tests {
         }
     }
 }
+
+#[cfg(test)]
+use crate::track_r::escape::CriticalEscapePlan;
+
+#[cfg(test)]
+use crate::track_r::escape::EmergencyPlan;

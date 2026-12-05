@@ -647,21 +647,42 @@ def reject_native_callback(build, directory, mode=None):
         print(expected.decode(), flush=True)
 
 
+def reject_retired_policy_mode(build, directory):
+    env = {
+        "PATH": os.environ["PATH"], "BORG_IMPL": "rust", "BORG_SHADOW": "off",
+        "RUN_TIMEOUT_SECONDS": "120", "BORGH_DATA_ROOT": str(build.source / "angband/lib"),
+    }
+    run = subprocess.run(
+        [build.source / "harness/run.sh", directory, "602", "0", "0", "22000", "menu,key-limit=4500",
+         "--", "-exact-turns"], env=env, check=False,
+    )
+    process = json.loads((directory / "process.json").read_text())
+    binary = build.build_id["binary_sha256"]
+    if (run.returncode != 1 or process["exit_code"] != 2
+            or process["executable_sha256_before"] != binary
+            or process["executable_sha256_after"] != binary
+            or (directory / "stderr.log").read_bytes().count(b"BORG_SHADOW expects full") != 1
+            or (directory / "track-r.json").exists()):
+        raise ValueError(f"{directory}: the typed build failed to reject the retired policy mode")
+    print("The typed build rejected the retired off route.", flush=True)
+
+
 def vault_control(builds, output, diff):
-    profiles = compare_attack_profiles(builds["native"].source, builds["check"].source)
+    profiles = compare_attack_profiles(builds["native"].source, builds["full"].source)
     (output / "attack-profiles.json").write_text(json.dumps({
         "donor": builds["native"].identity["port_commit"],
-        "candidate": builds["check"].identity["port_commit"],
+        "candidate": builds["full"].identity["port_commit"],
         "matched": profiles,
     }, indent=2) + "\n")
     print(f"Fixed attack profiles match the staged donor: {profiles}", flush=True)
 
     native = instrument(builds["native"], output / "donor-build")
-    candidate = instrument(builds["check"], output / "candidate-build", native_fallback="full" in ARMS)
-    builds = {arm: native if arm == "native" else candidate for arm in ARMS}
-    if "full" in ARMS:
-        reject_native_callback(candidate, output / "reject-native-callback", "full")
-        reject_native_callback(candidate, output / "default-reject-native-callback")
+    shadow = instrument(builds["check"], output / "shadow-build", native_fallback=True)
+    candidate = instrument(builds["full"], output / "candidate-build")
+    builds = {"native": native, "check": shadow, "switch": shadow, "full": candidate}
+    reject_native_callback(shadow, output / "reject-native-callback", "full")
+    reject_native_callback(shadow, output / "default-reject-native-callback")
+    reject_retired_policy_mode(candidate, output / "reject-retired-policy-mode")
     origin = output / "origin"
     start = run_fixture(native, origin, "off", 1000, "menu,living-save", "-make-fixture", "65")
     if start["stop_reason"] != "fixture" or start["dead"] or start["depth"] != 65:
