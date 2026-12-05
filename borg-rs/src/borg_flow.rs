@@ -93,9 +93,6 @@ pub struct FlowState {
     pub head: i32,
     /// `flow_tail`: next entry to dequeue
     pub tail: i32,
-    /// `borg_flow_n` (never read, in C either)
-    #[allow(dead_code)]
-    pub n: i16,
     /// `borg_flow_x`: the queue (`AUTO_FLOW_MAX` entries)
     pub flow_x: Vec<u8>,
     /// `borg_flow_y`
@@ -130,7 +127,6 @@ impl Default for FlowState {
         FlowState {
             head: 0,
             tail: 0,
-            n: 0,
             flow_x: vec![0; AUTO_FLOW_MAX as usize],
             flow_y: vec![0; AUTO_FLOW_MAX as usize],
             data_flow: Vec::new(),

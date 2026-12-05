@@ -36,9 +36,6 @@ pub struct BorgItem {
     /// `aware`, which C forces true in a store. Rust-only, read by the
     /// town plan alone: a shop's `{unseen}` ware is `!flavour_aware`.
     pub flavour_aware: bool,
-    /// `xxxx` (never read, in C either)
-    #[allow(dead_code)]
-    pub xxxx: bool,
     pub tval: u8,
     pub sval: u8,
     pub pval: i16,
@@ -116,7 +113,6 @@ pub fn blank_item() -> borg_item {
         needs_ident: false,
         flavour_aware: false,
         aware: false,
-        xxxx: false,
         tval: 0,
         sval: 0,
         pval: 0,
