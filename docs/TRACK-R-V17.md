@@ -1,0 +1,27 @@
+# Track R patched-v17 checkpoint
+
+The Track R roadmap records the acceptance and evidence for each donor. This is the staged patched-v17 port. The Cargo feature `patched-v17` selects work in progress in this checkpoint. The default patched-v16 profile and the independent official Angband profile continue to use their existing replay gates. The `vanilla-angband` feature takes precedence.
+
+## Source pins
+
+| Reference | Commit and scope |
+| --- | --- |
+| Patched C release | [`e08c901ee5fe2eeab41be66efe1809450437fc1c`](https://github.com/diegoami/patched-borg-c/commit/e08c901ee5fe2eeab41be66efe1809450437fc1c) (4.2.6-impact-v17) on Angband `57ec343debeb743092e1b58de48eaeb1255268b0` |
+| Rust carry | [`c99727ac991fe8878a583a4dd6850198cdce93b2`](https://github.com/diegoami/borg-rs/commit/c99727ac991fe8878a583a4dd6850198cdce93b2) (borg-rs #467) |
+| Corresponding C in Rust carry | `angband/src/borg` tree `f4e2da36f8d04cd100ef6d2a5d6ab942f0f87b4d` over data tree `8f9a9f46b0bd4a9c9fd75e21376545178bf9eeb1` |
+| Historical patched-v16 Track R | [`f792064e36991bb3ab3f38e9e051f475103c721c`](https://github.com/diegoami/borg-rs/commit/f792064e36991bb3ab3f38e9e051f475103c721c) with Rust donor `a4ccd0db06a35f680074a6a0218f1c5ab18285bf` |
+| Official Track R | Angband `c14fa18b0c94c29904ce834f243a5d2af1152935` with Rust donor `a4ccd0db06a35f680074a6a0218f1c5ab18285bf` |
+
+The patched-C release feeds the borg-rs Rust carry and then Track R. The official Angband lineage runs separately through its historical Rust donor. The Rust carry repeats smoke at its corrected runtime source. Its archived full and options results use the earlier source identity. The Track R checkpoint will run the selected Rust pin against the completed candidate. [C handoff](https://github.com/diegoami/patched-borg-c/blob/7335e91385b0edf9ab4022c2023b47e1acfadb36/docs/measurement/BORG-RS-CARRIES.md) · [Rust carry receipts](https://github.com/diegoami/borg-rs/blob/c99727ac991fe8878a583a4dd6850198cdce93b2/docs/validation/2026-12-05-c-v17r/README.md)
+
+## Behavior coverage
+
+| Unit | Track R path and evidence |
+| --- | --- |
+| 0146–0150 | Verify backup ring prompts, tracked health, zero-HP scoring, replacement slots and lighting against the patched carry. |
+| 0151 | `borg_caution.rs` observes poison and cuts before the rest-safety probe. `track_r/caution_lifecycle.rs` rejects rest if afflicted and enables the fallback heal only while fleeing with pending recall. The adapter retains the heal execution, rest note, queued `R500 Enter`, and shop-state write. Targeted unit cases cover both afflictions and the eligibility controls. |
+| 0152 | Map known-device repeat counts, bare unknown attacks, failure and cancellation handling. |
+| 0153 | Map weak and strong brands to observations, scoring, swaps and configuration. Verify racial acid resistance separately. |
+| 0154 | Map timed speed changes, the player-message guard, fake haste and initial item observation. |
+
+Full acceptance requires ordered gameplay and effects, targeted cases exercising the changed paths, the patched suites, wider Zoo replay and independent review on one exact candidate. [Roadmap](https://github.com/diegoami/borg-rs/issues/115)

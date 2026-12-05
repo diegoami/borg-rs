@@ -1672,13 +1672,15 @@ pub fn borg_caution(st: &mut BorgState) -> bool {
         return true;
     }
 
+    // Patched-v17 observes poison and cuts before probing rest safety.
+    let afflicted = recall_afflicted(st);
     // A rest-safety observation is only needed while Recall is pending.
     let recalling = st.borg.goal.recalling != 0;
     let safe = recalling && crate::borg_flow_misc::borg_check_rest(st, st.borg.c.y, st.borg.c.x);
     let dungeon = safe && st.borg.tr(BI_CDEPTH) != 0;
     let hungry = dungeon && st.borg.tr(BI_ISHUNGRY) != 0;
     if crate::track_r::caution_lifecycle_check(
-        Lifecycle::RecallRest { recalling, safe, dungeon, hungry },
+        Lifecycle::RecallRest { recalling, safe, dungeon, hungry, afflicted },
     ) {
         // rest here until lift off
         borg_note(st, "# Resting for Recall.");
@@ -1691,6 +1693,16 @@ pub fn borg_caution(st: &mut BorgState) -> bool {
         // I'm not in a store
         st.borg.in_shop = false;
 
+        return true;
+    }
+
+    // A fleeing Borg waiting for recall can heal if the rest did not happen.
+    if crate::track_r::PATCHED_V17
+        && crate::track_r::caution_lifecycle_check(
+            Lifecycle::RecallHeal { fleeing: st.borg.goal.fleeing, recalling },
+        )
+        && borg_heal(st, pos_danger)
+    {
         return true;
     }
 
@@ -2179,9 +2191,55 @@ fn try_recall_delay(st: &mut BorgState, stage: RecallStage) -> bool {
     })
 }
 
+fn recall_afflicted(st: &BorgState) -> bool {
+    crate::track_r::PATCHED_V17
+        && (st.borg.tr(BI_ISPOISONED) != 0 || st.borg.tr(BI_ISCUT) != 0)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn track_r_recall_wait_handles_affliction_and_preserves_rest_controls() {
+        let mut st = BorgState::default();
+        st.borg.trait_.resize(BI_ISPOISONED.max(BI_ISCUT) as usize + 1, 0);
+        for (poisoned, cut) in [(0, 0), (1, 0), (0, 1), (1, 1)] {
+            st.borg.trait_[BI_ISPOISONED as usize] = poisoned;
+            st.borg.trait_[BI_ISCUT as usize] = cut;
+            let afflicted = recall_afflicted(&st);
+            for (recalling, safe, dungeon, hungry, eligible) in [
+                (true, true, true, false, true),
+                (false, true, true, false, false),
+                (true, false, true, false, false),
+                (true, true, false, false, false),
+                (true, true, true, true, false),
+            ] {
+                let rested = crate::track_r::caution_lifecycle_check(Lifecycle::RecallRest {
+                    recalling, safe, dungeon, hungry, afflicted,
+                });
+                let blocked = cfg!(feature = "patched-v17")
+                    && !cfg!(feature = "vanilla-angband")
+                    && (poisoned != 0 || cut != 0);
+                assert_eq!(
+                    rested, eligible && !blocked,
+                    "poisoned={poisoned} cut={cut} recalling={recalling} safe={safe} dungeon={dungeon} hungry={hungry}",
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn track_r_recall_wait_heal_requires_fleeing_and_pending_recall() {
+        for (fleeing, recalling, expected) in [
+            (true, true, true), (true, false, false), (false, true, false), (false, false, false),
+        ] {
+            assert_eq!(
+                crate::track_r::caution_lifecycle_check(Lifecycle::RecallHeal { fleeing, recalling }),
+                expected,
+            );
+        }
+    }
 
     #[test]
     fn track_r_caution_moves_keep_target_note_key_and_flow_order() {

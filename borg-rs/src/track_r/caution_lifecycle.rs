@@ -27,6 +27,11 @@ pub(crate) enum Check {
         safe: bool,
         dungeon: bool,
         hungry: bool,
+        afflicted: bool,
+    },
+    RecallHeal {
+        fleeing: bool,
+        recalling: bool,
     },
     RecallTown {
         recalling: i32,
@@ -87,7 +92,9 @@ impl Check {
                 safe,
                 dungeon,
                 hungry,
-            } => recalling && safe && dungeon && !hungry,
+                afflicted,
+            } => recalling && safe && dungeon && !hungry && !afflicted,
+            Self::RecallHeal { fleeing, recalling } => fleeing && recalling,
             Self::RecallTown {
                 recalling,
                 ratio,

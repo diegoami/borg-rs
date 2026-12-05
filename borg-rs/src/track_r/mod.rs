@@ -6,6 +6,9 @@ use std::io::{self, BufWriter, Write};
 use std::path::Path;
 use std::sync::{Mutex, OnceLock};
 
+pub(crate) const PATCHED_V17: bool =
+    cfg!(all(feature = "patched-v17", not(feature = "vanilla-angband")));
+
 pub(crate) mod observations;
 pub(crate) mod execution;
 pub(crate) mod assessment;
