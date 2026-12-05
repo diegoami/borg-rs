@@ -142,21 +142,21 @@ pub fn active(core: &crate::borg::CoreState) -> bool { core.cfg(BORG_TOWN_PLAN) 
 fn clear(st: &mut BorgState) {
     st.borg.goal.visit_shop(-1);
     st.borg.goal.choose_ware(-1);
-    st.borg.goal.choose_item(-1);
+    st.borg.goal.choose_item(None);
     st.think.town_action = None;
 }
 
 /// Map model actions to shop goals. A Home sale first withdraws from Home;
 /// the next solve then sees an ordinary carried stack eligible for sale.
-fn goal(a: TownAction) -> Option<(i16, i16, i16)> {
+fn goal(a: TownAction) -> Option<(i16, i16, Option<crate::borg_types::Slot>)> {
     let slot = i16::try_from(a.at[1]).ok()?;
     if slot < 0 || a.at[2] <= 0 { return None; }
     match a.code {
-        action::BUY if (0..7).contains(&a.at[0]) => Some((a.at[0] as i16, slot, -1)),
-        action::SELL if (0..7).contains(&a.at[0]) => Some((a.at[0] as i16, -1, slot)),
-        action::STORE => Some((7, -1, slot)),
-        action::TAKE_HOME | action::SELL_HOME => Some((7, slot, -1)),
-        action::DROP => Some((-1, -1, slot)),
+        action::BUY if (0..7).contains(&a.at[0]) => Some((a.at[0] as i16, slot, None)),
+        action::SELL if (0..7).contains(&a.at[0]) => Some((a.at[0] as i16, -1, Some(crate::borg_types::Slot(i32::from(slot))))),
+        action::STORE => Some((7, -1, Some(crate::borg_types::Slot(i32::from(slot))))),
+        action::TAKE_HOME | action::SELL_HOME => Some((7, slot, None)),
+        action::DROP => Some((-1, -1, Some(crate::borg_types::Slot(i32::from(slot))))),
         _ => None,
     }
 }
@@ -275,7 +275,7 @@ pub(crate) fn test_home_attempt(st: &mut BorgState, stored: bool, success: bool,
     st.store.shops[BORG_HOME].ware = vec![item];
     st.borg.goal.visit_shop(7);
     st.borg.goal.choose_ware(if stored { -1 } else { 0 });
-    st.borg.goal.choose_item(if stored { 0 } else { -1 });
+    st.borg.goal.choose_item((!stored).then_some(crate::borg_types::Slot(0)));
     st.think.shop_num = 7;
     st.borg.in_shop = true;
     st.think.town_action = Some(TownAction {
@@ -339,18 +339,18 @@ mod tests {
         st.borg.shop_override = Some(7);
         st.think.town_action = Some(TownAction { code: action::BUY, at: [4, 2, 1, 10] });
         assert_eq!(visit_gate(&mut st), Some(true));
-        assert_eq!((st.borg.goal.shop, st.borg.goal.ware, st.borg.goal.item), (7, -1, -1));
+        assert_eq!((st.borg.goal.shop, st.borg.goal.ware, st.borg.goal.item.raw()), (7, -1, -1));
         assert!(st.think.town_action.is_none());
     }
     #[test]
     fn actions_route_pack_and_home_indices_to_the_correct_ui() {
         let a = |code, shop, slot| TownAction { code, at: [shop, slot, 1, 0] };
-        assert_eq!(goal(a(action::BUY, 4, 2)), Some((4, 2, -1)));
-        assert_eq!(goal(a(action::SELL, 1, 3)), Some((1, -1, 3)));
-        assert_eq!(goal(a(action::STORE, 7, 3)), Some((7, -1, 3)));
-        assert_eq!(goal(a(action::TAKE_HOME, 7, 5)), Some((7, 5, -1)));
-        assert_eq!(goal(a(action::SELL_HOME, 4, 5)), Some((7, 5, -1)));
-        assert_eq!(goal(a(action::DROP, -1, 3)), Some((-1, -1, 3)));
+        assert_eq!(goal(a(action::BUY, 4, 2)), Some((4, 2, None)));
+        assert_eq!(goal(a(action::SELL, 1, 3)), Some((1, -1, Some(crate::borg_types::Slot(3)))));
+        assert_eq!(goal(a(action::STORE, 7, 3)), Some((7, -1, Some(crate::borg_types::Slot(3)))));
+        assert_eq!(goal(a(action::TAKE_HOME, 7, 5)), Some((7, 5, None)));
+        assert_eq!(goal(a(action::SELL_HOME, 4, 5)), Some((7, 5, None)));
+        assert_eq!(goal(a(action::DROP, -1, 3)), Some((-1, -1, Some(crate::borg_types::Slot(3)))));
         assert_eq!(goal(a(action::LEAVE, -1, -1)), None);
         assert_eq!(goal(a(action::BUY, 99, 2)), None);
         assert_eq!(goal(a(action::SELL, 1, -1)), None);
@@ -469,7 +469,7 @@ mod engine_free_tests {
     const HUNGRY: i16 = ((FOOD_LEVELS.0 + FOOD_LEVELS.1) / 2) as i16;
 
     fn goal(st: &BorgState) -> (i16, i16, i16) {
-        (st.borg.goal.shop, st.borg.goal.ware, st.borg.goal.item)
+        (st.borg.goal.shop, st.borg.goal.ware, st.borg.goal.item.raw())
     }
 
     #[test]

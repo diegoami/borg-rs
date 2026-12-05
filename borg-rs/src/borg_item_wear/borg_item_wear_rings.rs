@@ -88,7 +88,7 @@ pub fn borg_swap_rings(st: &mut BorgState) -> bool {
 
         /* The donor's restore: the ring, the hole */
         let moved = st.items.items[left as usize];
-        crate::borg_trait::restore_from_safe(&mut st.items, left);
+        crate::borg_trait::restore_from_safe(&mut st.items, crate::borg_types::Slot(left));
         crate::borg_trait::leave_in_hole(&mut st.items, hole, moved);
 
         last = Some(kit);
@@ -115,7 +115,7 @@ pub fn borg_swap_rings(st: &mut BorgState) -> bool {
 
     /* The donor's restore: the ring, the hole */
     let moved = st.items.items[right as usize];
-    crate::borg_trait::restore_from_safe(&mut st.items, right);
+    crate::borg_trait::restore_from_safe(&mut st.items, crate::borg_types::Slot(right));
     crate::borg_trait::leave_in_hole(&mut st.items, hole, moved);
 
     /*** Swap rings if necessary ***/

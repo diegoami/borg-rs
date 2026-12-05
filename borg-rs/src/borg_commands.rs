@@ -979,7 +979,7 @@ fn borg_cmd_shop(st: &mut BorgState, key: u8) {
             // instead of to the store the strategy had picked.
             st.borg.goal.visit_shop(shop);
             st.borg.goal.choose_ware(-1);
-            st.borg.goal.choose_item(-1);
+            st.borg.goal.choose_item(None);
             let name = crate::knowledge::store_feat_name(shop as usize);
             msg(
                 st,

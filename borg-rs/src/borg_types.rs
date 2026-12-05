@@ -18,6 +18,13 @@
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Slot(pub i32);
 
+impl Slot {
+    /// The index into the item list.
+    pub fn ix(self) -> usize {
+        self.0 as usize
+    }
+}
+
 /// A direction as on the keypad: 1 to 9 (5 is the Borg's own grid), as the
 /// donor's `I2D` queues it (`'0' + dir`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]

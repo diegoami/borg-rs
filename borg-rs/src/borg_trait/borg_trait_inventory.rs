@@ -401,7 +401,7 @@ pub(super) fn borg_notice_inventory(st: &BorgState, kit: &mut Kit) {
         /* this happens when we are deciding what to buy so items */
         /* are put in empty slots */
         if borg_is_ammo(i32::from(item.tval)) {
-            borg_notice_ammo(st, kit, slot);
+            borg_notice_ammo(st, kit, crate::borg_types::Slot(slot));
             continue;
         }
 

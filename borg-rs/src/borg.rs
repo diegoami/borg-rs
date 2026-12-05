@@ -155,6 +155,25 @@ pub struct BorgTimes {
     pub last_kill_mult: BorgTime,
 }
 
+/// The pack item a shop goal sells or drops (`goal.item`): `None` where the
+/// donor stored -1 (Track O2, #433). A new goal names slot 0, as the donor's
+/// zeroed `borg` record did.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct GoalItem(pub Option<crate::borg_types::Slot>);
+
+impl GoalItem {
+    /// The donor's integer: the slot, or -1 for none (the town records).
+    pub fn raw(self) -> i16 {
+        self.0.map_or(-1, |s| s.0 as i16)
+    }
+}
+
+impl Default for GoalItem {
+    fn default() -> Self {
+        GoalItem(Some(crate::borg_types::Slot(0)))
+    }
+}
+
 #[derive(Clone, Default)]
 pub struct BorgGoal {
     pub type_0: i16,
@@ -170,7 +189,7 @@ pub struct BorgGoal {
     pub descending: i32,
     pub shop: i16,
     pub ware: i16,
-    pub item: i16,
+    pub item: GoalItem,
     pub do_best: bool,
     /// `z_info->equip_slots_max` entries while a "best" list is pending
     /// (borg-item-wear.c); empty = NULL.

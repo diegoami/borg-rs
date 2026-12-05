@@ -53,9 +53,9 @@ fn desc(item: &borg_item) -> Vec<u8> {
 }
 
 /// `borg_note(format("<pre>%s<post>", item->desc))`.
-fn note_desc(items: &crate::borg_item::ItemState, log: &crate::borg_io::NoteLog, pre: &[u8], item_idx: usize, post: &[u8]) {
+fn note_desc(items: &crate::borg_item::ItemState, log: &crate::borg_io::NoteLog, pre: &[u8], item: crate::borg_types::Slot, post: &[u8]) {
     let mut note = pre.to_vec();
-    note.extend_from_slice(&desc(&items.items[item_idx]));
+    note.extend_from_slice(&desc(&items.items[item]));
     note.extend_from_slice(post);
     borg_note_bytes(&log, &note);
 }
@@ -166,7 +166,7 @@ pub fn borg_quaff_potion(st: &mut BorgState, sval: i32) -> bool {
     }
 
     /* Log the message */
-    note_desc(&st.items, &st.log, b"# Quaffing ", i as usize, b".");
+    note_desc(&st.items, &st.log, b"# Quaffing ", crate::borg_types::Slot(i), b".");
 
     /* The session object log: what the Borg uses. */
     crate::borg_object_log::log_use(&st.borg, "quaff", &st.items.items[i as usize]);
@@ -191,7 +191,7 @@ pub fn borg_quaff_unknown(st: &mut BorgState) -> bool {
     }
 
     /* Log the message */
-    note_desc(&st.items, &st.log, b"# Quaffing unknown potion ", n as usize, b".");
+    note_desc(&st.items, &st.log, b"# Quaffing unknown potion ", crate::borg_types::Slot(n), b".");
 
     /* The session object log: what the Borg uses. */
     crate::borg_object_log::log_use(&st.borg, "quaff", &st.items.items[n as usize]);
@@ -232,7 +232,7 @@ pub fn borg_read_scroll(st: &mut BorgState, sval: i32) -> bool {
     }
 
     /* Log the message */
-    note_desc(&st.items, &st.log, b"# Reading ", i as usize, b".");
+    note_desc(&st.items, &st.log, b"# Reading ", crate::borg_types::Slot(i), b".");
 
     /* The session object log: what the Borg uses. */
     crate::borg_object_log::log_use(&st.borg, "read", &st.items.items[i as usize]);
@@ -269,7 +269,7 @@ pub fn borg_read_unknown(st: &mut BorgState) -> bool {
     }
 
     /* Log the message */
-    note_desc(&st.items, &st.log, b"# Reading unknown scroll ", n as usize, b".");
+    note_desc(&st.items, &st.log, b"# Reading unknown scroll ", crate::borg_types::Slot(n), b".");
 
     /* The session object log: what the Borg uses. */
     crate::borg_object_log::log_use(&st.borg, "read", &st.items.items[n as usize]);
@@ -300,7 +300,7 @@ pub fn borg_eat(st: &mut BorgState, tval: i32, sval: i32) -> bool {
     }
 
     /* Log the message */
-    note_desc(&st.items, &st.log, b"# Eating ", i as usize, b".");
+    note_desc(&st.items, &st.log, b"# Eating ", crate::borg_types::Slot(i), b".");
 
     /* Perform the action */
     borg_execute(&st.cmds, Command::Eat(Slot(i)));
@@ -322,7 +322,7 @@ pub fn borg_eat_unknown(st: &mut BorgState) -> bool {
     }
 
     /* Log the message */
-    note_desc(&st.items, &st.log, b"# Eating unknown mushroom ", n as usize, b".");
+    note_desc(&st.items, &st.log, b"# Eating unknown mushroom ", crate::borg_types::Slot(n), b".");
 
     /* Perform the action */
     borg_execute(&st.cmds, Command::Eat(Slot(n)));
@@ -496,7 +496,7 @@ pub fn borg_zap_rod(st: &BorgState, sval: i32) -> bool {
     }
 
     /* Log the message */
-    note_desc(&st.items, &st.log, b"# Zapping ", i as usize, b".");
+    note_desc(&st.items, &st.log, b"# Zapping ", crate::borg_types::Slot(i), b".");
 
     /* The session object log: what the Borg uses. */
     crate::borg_object_log::log_use(&st.borg, "zap", &st.items.items[i as usize]);
@@ -524,7 +524,7 @@ pub fn borg_use_staff(st: &BorgState, sval: i32) -> bool {
     }
 
     /* Log the message */
-    note_desc(&st.items, &st.log, b"# Using ", i as usize, b".");
+    note_desc(&st.items, &st.log, b"# Using ", crate::borg_types::Slot(i), b".");
 
     /* The session object log: what the Borg uses. */
     crate::borg_object_log::log_use(&st.borg, "use", &st.items.items[i as usize]);
@@ -546,7 +546,7 @@ pub fn borg_use_unknown(st: &mut BorgState) -> bool {
     }
 
     /* Log the message */
-    note_desc(&st.items, &st.log, b"# Using unknown Staff ", n as usize, b".");
+    note_desc(&st.items, &st.log, b"# Using unknown Staff ", crate::borg_types::Slot(n), b".");
 
     /* The session object log: what the Borg uses. */
     crate::borg_object_log::log_use(&st.borg, "use", &st.items.items[n as usize]);
@@ -604,7 +604,7 @@ pub fn borg_use_staff_fail(st: &BorgState, sval: i32) -> bool {
     }
 
     /* Log the message */
-    note_desc(&st.items, &st.log, b"# Using ", i as usize, b".");
+    note_desc(&st.items, &st.log, b"# Using ", crate::borg_types::Slot(i), b".");
 
     /* The session object log: what the Borg uses. */
     crate::borg_object_log::log_use(&st.borg, "use", &st.items.items[i as usize]);
@@ -683,7 +683,7 @@ pub fn borg_aim_wand(st: &BorgState, sval: i32) -> bool {
     }
 
     /* Log the message */
-    note_desc(&st.items, &st.log, b"# Aiming ", i as usize, b".");
+    note_desc(&st.items, &st.log, b"# Aiming ", crate::borg_types::Slot(i), b".");
 
     /* The session object log: what the Borg uses. */
     crate::borg_object_log::log_use(&st.borg, "aim", &st.items.items[i as usize]);
@@ -801,7 +801,7 @@ pub fn borg_activate_ring(st: &BorgState, ring_sval: i32) -> bool {
         }
 
         /* Log the message */
-        note_desc(&st.items, &st.log, b"# Activating ring ", i as usize, b".");
+        note_desc(&st.items, &st.log, b"# Activating ring ", crate::borg_types::Slot(i), b".");
 
         /* The session object log: what the Borg uses. */
         crate::borg_object_log::log_use(&st.borg, "activate", &st.items.items[i as usize]);
@@ -898,7 +898,7 @@ pub fn borg_activate_dragon(st: &BorgState, drag_sval: i32) -> bool {
     }
 
     /* Log the message */
-    note_desc(&st.items, &st.log, b"# Activating dragon scale ", body as usize, b".");
+    note_desc(&st.items, &st.log, b"# Activating dragon scale ", crate::borg_types::Slot(body), b".");
 
     /* The session object log: what the Borg uses. */
     crate::borg_object_log::log_use(&st.borg, "activate", &st.items.items[body as usize]);
@@ -936,7 +936,7 @@ pub fn borg_activate_item(st: &BorgState, activation: i32) -> bool {
         }
 
         /* Log the message */
-        note_desc(&st.items, &st.log, b"# Activating item ", i as usize, b".");
+        note_desc(&st.items, &st.log, b"# Activating item ", crate::borg_types::Slot(i), b".");
 
         /* The session object log: what the Borg uses. */
         crate::borg_object_log::log_use(&st.borg, "activate", &st.items.items[i as usize]);

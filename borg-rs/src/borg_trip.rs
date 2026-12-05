@@ -84,13 +84,13 @@ fn is_unknown(st: &BorgState, item: &crate::borg_headers::borg_item_h::borg_item
     !item.ident || !item.aware || crate::borg_item_id::borg_item_note_needs_id(st, item)
 }
 
-fn learning_key(game: &crate::game_view::LiveGame, items: &crate::borg_item::ItemState, slot: usize) -> Vec<u8> {
+fn learning_key(game: &crate::game_view::LiveGame, items: &crate::borg_item::ItemState, slot: crate::borg_types::Slot) -> Vec<u8> {
     let wield = crate::borg_item::inven_wield() as usize;
     let quiver = crate::borg_item::quiver_start() as usize;
     use crate::game_view::{ObjectAnswer, ObjectAt, ObjectQuery};
-    let at = if slot < wield { ObjectAt::Pack(slot) }
-        else if slot < quiver { ObjectAt::Equip(slot - wield) }
-        else { ObjectAt::Quiver(slot - quiver) };
+    let at = if slot.ix() < wield { ObjectAt::Pack(slot.ix()) }
+        else if slot.ix() < quiver { ObjectAt::Equip(slot.ix() - wield) }
+        else { ObjectAt::Quiver(slot.ix() - quiver) };
     let mut key = vec![items.items[slot].tval];
     if let Some(ObjectAnswer::Key(k)) = game.objects.get(at, ObjectQuery::LearningKey) { key.extend(k); }
     key
@@ -133,7 +133,7 @@ pub fn observe_town(st: &mut BorgState) {
         }
     }
     let unresolved = st.items.items.iter().enumerate().filter(|(_, i)| i.iqty > 0 && is_unknown(st, i))
-        .map(|(slot, _)| learning_key(&st.game, &st.items, slot)).collect();
+        .map(|(slot, _)| learning_key(&st.game, &st.items, crate::borg_types::Slot(slot as i32))).collect();
     st.trip = TripState { town_seen: true, id_price, learning_price,
         departure_gold: i64::from(st.borg.tr(BI_GOLD)),
         departure_id: st.borg.tr(crate::borg_headers::borg_trait_h::BI_AID) % 1000,
@@ -150,7 +150,7 @@ fn learning_counts(st: &BorgState) -> (i32, i32, i32) {
     let mut matched = vec![false; st.trip.unresolved.len()];
     let mut counts = (0, 0, 0);
     for (slot, item) in st.items.items.iter().enumerate().filter(|(_, i)| i.iqty > 0 && is_unknown(st, i)) {
-        let key = learning_key(&st.game, &st.items, slot);
+        let key = learning_key(&st.game, &st.items, crate::borg_types::Slot(slot as i32));
         let previous = st.trip.unresolved.iter().enumerate()
             .find(|(i, old)| !matched[*i] && **old == key).map(|(i, _)| i);
         if let Some(i) = previous { matched[i] = true; }
