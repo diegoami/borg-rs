@@ -34,7 +34,7 @@ fn put(st: &mut BorgState, at: At, desc: &str, note_off: usize, ident: bool, nee
     }
     let origin = match at {
         At::Item(i) => NoteOrigin::Item(i as u16),
-        At::Ware(j) => NoteOrigin::Ware { shop: 0, slot: j as u8 },
+        At::Ware(j) => NoteOrigin::Ware { shop: 0, slot: crate::borg_types::StockSlot(j as u8) },
     };
     set_item_note(it, origin, note_off);
 }

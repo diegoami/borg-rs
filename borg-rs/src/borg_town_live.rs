@@ -11,17 +11,27 @@ use crate::borg_town_shadow::TownAction;
 use crate::state::BorgState;
 use crate::game_view::{ObjectAt, ObjectQuery};
 
+use crate::borg_types::StockSlot;
+
+/// What the Borg saw of an item it tried to sell or buy, to tell later
+/// whether the attempt changed anything. `S` is where the item was: a pack
+/// [`Slot`] for a sale, a shop's [`StockSlot`] for a purchase.
 #[derive(Clone, PartialEq, Eq)]
-struct SaleStamp {
+struct Stamp<S> {
     shop: i16,
-    slot: usize,
+    slot: S,
     desc: [core::ffi::c_char; 80],
     qty: u8,
     value: i32,
 }
 
-impl SaleStamp {
-    fn of(shop: i16, slot: usize, item: &crate::borg_headers::borg_item_h::borg_item) -> Self {
+/// A sale: the pack item offered.
+type SaleStamp = Stamp<Slot>;
+/// A purchase: the shop's ware bought.
+type OfferStamp = Stamp<StockSlot>;
+
+impl<S> Stamp<S> {
+    fn of(shop: i16, slot: S, item: &crate::borg_headers::borg_item_h::borg_item) -> Self {
         Self { shop, slot, desc: item.desc, qty: item.iqty, value: item.value }
     }
     fn matches(&self, item: &crate::borg_headers::borg_item_h::borg_item) -> bool {
@@ -43,7 +53,7 @@ impl CarryContext {
 }
 #[derive(Clone)]
 struct BuyAttempt {
-    offer: SaleStamp,
+    offer: OfferStamp,
     context: CarryContext,
     item: crate::borg_headers::borg_item_h::borg_item,
     keep: bool,
@@ -119,7 +129,7 @@ fn settle_sale(st: &mut BorgState) {
         }
     }
     if let Some(attempt) = st.think.town_live.pending_sale.take() {
-        if st.items.items.get(attempt.slot).is_some_and(|it| attempt.matches(it)) {
+        if st.items.items.get(attempt.slot.ix()).is_some_and(|it| attempt.matches(it)) {
             st.think.town_live.rejected_sales.push(attempt);
             borg_note(&st.log, "# Town plan: sale made no inventory change; exclude that offer this visit");
         }
@@ -130,8 +140,8 @@ pub fn sale_rejected(think: &crate::borg_think::ThinkState, shop: i16, item: &cr
     think.town_live.rejected_sales.iter().any(|s| s.shop == shop && s.matches(item))
 }
 
-pub fn buy_rejected(st: &BorgState, shop: i16, slot: usize) -> bool {
-    let Some(item) = st.store.shops.get(shop as usize).and_then(|s| s.ware.get(slot)) else { return true; };
+pub fn buy_rejected(st: &BorgState, shop: i16, slot: StockSlot) -> bool {
+    let Some(item) = st.store.shops.get(shop as usize).and_then(|s| s.ware.get(slot.ix())) else { return true; };
     let context = CarryContext::of(st);
     st.think.town_live.rejected_buys.iter().any(|a|
         a.offer.shop == shop && a.offer.slot == slot && a.offer.matches(item) && a.context == context)
@@ -197,8 +207,10 @@ pub fn execute_store(st: &mut BorgState) -> bool {
     if matches!(a.code, action::BUY | action::TAKE_HOME | action::SELL_HOME) {
         let shop = st.think.shop_num as usize;
         let slot = a.at[1] as usize;
-        let Some(item) = st.store.shops[shop].ware.get(slot).copied().filter(|i| i.iqty > 0) else { clear(st); return false; };
-        let attempt = BuyAttempt { offer: SaleStamp::of(shop as i16, slot, &item),
+        // A ware that exists has a slot below the store's stock size, which
+        // fits the game's u8.
+        let Some((ware, item)) = u8::try_from(slot).ok().zip(st.store.shops[shop].ware.get(slot).copied().filter(|i| i.iqty > 0)) else { clear(st); return false; };
+        let attempt = BuyAttempt { offer: OfferStamp::of(shop as i16, StockSlot(ware), &item),
             context: CarryContext::of(st), item, keep: a.code != action::SELL_HOME };
         let fits = st.game.objects.get(ObjectAt::Ware(shop, slot), ObjectQuery::CarryCapacity)
             .is_some_and(|a| a.number() > 0);
@@ -217,7 +229,7 @@ pub fn execute_store(st: &mut BorgState) -> bool {
         action::SELL_HOME => crate::borg_store_buy::take_selected_for_sale(st),
         action::SELL | action::STORE => {
             if a.code == action::SELL {
-                st.think.town_live.pending_sale = Some(SaleStamp::of(st.think.shop_num, a.at[1] as usize, &st.items.items[a.at[1] as usize]));
+                st.think.town_live.pending_sale = Some(SaleStamp::of(st.think.shop_num, Slot(a.at[1] as i32), &st.items.items[Slot(a.at[1] as i32)]));
             }
             crate::borg_store_sell::sell_one_selected(st)
         }
@@ -290,7 +302,7 @@ pub(crate) fn test_home_attempt(st: &mut BorgState, stored: bool, success: bool,
     }
     settle_sale(st);
     let after = home_moved(&st.think, kind, stored);
-    let rejected = !stored && buy_rejected(st, 7, 0);
+    let rejected = !stored && buy_rejected(st, 7, StockSlot(0));
     // The new visit must clear both confirmed and pending history.
     st.borg.time.level += 1;
     settle_sale(st);
@@ -308,7 +320,7 @@ mod tests {
         let mut it = crate::borg_item::blank_item();
         it.iqty = 3;
         it.value = 20;
-        let stamp = SaleStamp::of(4, 0, &it);
+        let stamp = SaleStamp::of(4, Slot(0), &it);
         assert!(stamp.matches(&it), "unchanged item is not a completed sale");
         it.iqty = 2;
         assert!(!stamp.matches(&it), "one copy really left");
@@ -415,9 +427,9 @@ mod tests {
         st.store.shops=(0..8).map(|_|crate::borg_store::BorgShop::default()).collect();
         st.store.shops[4].ware=vec![crate::borg_item::blank_item()];st.store.shops[4].ware[0].iqty=3;
         let item=st.store.shops[4].ware[0];
-        st.think.town_live.rejected_buys.push(BuyAttempt {offer:SaleStamp::of(4,0,&item),context:CarryContext::of(&st),item,keep:true});
-        assert!(buy_rejected(&st,4,0));st.items.items[0].iqty=1;assert!(!buy_rejected(&st,4,0));
-        st.items.items[0].iqty=0;st.store.shops[4].ware[0].iqty=2;assert!(!buy_rejected(&st,4,0));
+        st.think.town_live.rejected_buys.push(BuyAttempt {offer:OfferStamp::of(4,StockSlot(0),&item),context:CarryContext::of(&st),item,keep:true});
+        assert!(buy_rejected(&st,4,StockSlot(0)));st.items.items[0].iqty=1;assert!(!buy_rejected(&st,4,StockSlot(0)));
+        st.items.items[0].iqty=0;st.store.shops[4].ware[0].iqty=2;assert!(!buy_rejected(&st,4,StockSlot(0)));
     }
 
 }
