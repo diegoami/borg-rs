@@ -526,7 +526,7 @@ pub(super) fn back_away(st: &mut BorgState, pos_danger: i32, borg_surround: bool
         borg_note(&st.log, &note);
 
         // Back away from danger
-        borg_execute(&st.cmds, Command::Move(Dir(i32::from(crate::knowledge::ddd(bi)))));
+        borg_execute(&st.cmds, Command::Move(crate::knowledge::ddd(bi)));
 
         // Reset my Movement and Flow Goals
         st.borg.goal.forget();

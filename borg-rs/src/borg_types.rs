@@ -31,12 +31,12 @@ impl Dir {
 
     /// The column offset of one step (`ddx[dir]`).
     pub fn dx(self) -> i32 {
-        i32::from(crate::knowledge::ddx(self.0 as usize))
+        i32::from(crate::knowledge::ddx(self))
     }
 
     /// The row offset of one step (`ddy[dir]`).
     pub fn dy(self) -> i32 {
-        i32::from(crate::knowledge::ddy(self.0 as usize))
+        i32::from(crate::knowledge::ddy(self))
     }
 }
 
