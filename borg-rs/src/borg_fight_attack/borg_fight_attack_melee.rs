@@ -33,7 +33,19 @@ pub fn borg_thrust_damage_one(borg: &crate::borg::Borg, items: &crate::borg_item
     /* here is the place for slays and such */
     let mut mult = 1;
 
-    if (tr(&borg, BI_WS_ANIMAL) != 0 && rf(r, RF_ANIMAL)) || (tr(&borg, BI_WS_EVIL) != 0 && rf(r, RF_EVIL))
+    // The weak (x2) brands multiply by two and the strong (x3) by three
+    // (patched carry 0153, official `d6649b9`); the stock Borg has the one
+    // brand trait of each element and multiplies by three.
+    let stock = cfg!(feature = "vanilla-angband");
+    let weak = |t: u32, im: u32| tr(&borg, t) != 0 && !rf(r, im);
+    if (tr(&borg, BI_WS_ANIMAL) != 0 && rf(r, RF_ANIMAL))
+        || (tr(&borg, BI_WS_EVIL) != 0 && rf(r, RF_EVIL))
+        || (!stock
+            && (weak(BI_WB_ACID2, RF_IM_ACID)
+                || weak(BI_WB_FIRE2, RF_IM_FIRE)
+                || weak(BI_WB_COLD2, RF_IM_COLD)
+                || weak(BI_WB_POIS2, RF_IM_POIS)
+                || weak(BI_WB_ELEC2, RF_IM_ELEC)))
     {
         mult = 2;
     }
@@ -43,11 +55,17 @@ pub fn borg_thrust_damage_one(borg: &crate::borg::Borg, items: &crate::borg_item
         || (tr(&borg, BI_WS_TROLL) != 0 && rf(r, RF_TROLL))
         || (tr(&borg, BI_WS_GIANT) != 0 && rf(r, RF_GIANT))
         || (tr(&borg, BI_WS_DRAGON) != 0 && rf(r, RF_DRAGON))
-        || (tr(&borg, BI_WB_ACID) != 0 && !rf(r, RF_IM_ACID))
-        || (tr(&borg, BI_WB_FIRE) != 0 && !rf(r, RF_IM_FIRE))
-        || (tr(&borg, BI_WB_COLD) != 0 && !rf(r, RF_IM_COLD))
-        || (tr(&borg, BI_WB_POIS) != 0 && !rf(r, RF_IM_POIS))
-        || (tr(&borg, BI_WB_ELEC) != 0 && !rf(r, RF_IM_ELEC))
+        || (stock
+            && (weak(BI_WB_ACID2, RF_IM_ACID)
+                || weak(BI_WB_FIRE2, RF_IM_FIRE)
+                || weak(BI_WB_COLD2, RF_IM_COLD)
+                || weak(BI_WB_POIS2, RF_IM_POIS)
+                || weak(BI_WB_ELEC2, RF_IM_ELEC)))
+        || weak(BI_WB_ACID3, RF_IM_ACID)
+        || weak(BI_WB_FIRE3, RF_IM_FIRE)
+        || weak(BI_WB_COLD3, RF_IM_COLD)
+        || weak(BI_WB_POIS3, RF_IM_POIS)
+        || weak(BI_WB_ELEC3, RF_IM_ELEC)
     {
         mult = 3;
     }

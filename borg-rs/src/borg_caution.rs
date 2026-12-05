@@ -965,15 +965,17 @@ mod engine_free_tests {
         // The four affliction cases: poisoned or cut, calm or fleeing, no
         // cure in the pack. The stock Borg rests until it dies; the carry
         // does not rest.
+        // (The vanilla build is the stock Borg, which does rest.)
+        let stock = cfg!(feature = "vanilla-angband");
         for t in [TMD_POISONED as usize, TMD_CUT as usize] {
             for fleeing in [false, true] {
-                assert_ne!(recall_wait(Some(t), fleeing, &[], &[]), rest, "timed {t} fleeing {fleeing}");
+                assert_eq!(recall_wait(Some(t), fleeing, &[], &[]) == rest, stock, "timed {t} fleeing {fleeing}");
             }
         }
         // Control: poisoned and fleeing with a cure in the pack still
         // acts (it is not the rest), as the C fixture's cure case
         let clw = [(crate::test_tables::KIND_CLW, 3, "3 Potions of Cure Light Wounds")];
-        assert_ne!(recall_wait(Some(TMD_POISONED as usize), true, &clw, &[]), rest);
+        assert_eq!(recall_wait(Some(TMD_POISONED as usize), true, &clw, &[]) == rest, stock);
     }
 
     #[test]
