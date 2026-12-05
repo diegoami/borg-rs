@@ -620,12 +620,14 @@ def run_fixture(build, output, mode, turns, flags, *options, save_root=None, twi
     return json.loads((output / "summary.json").read_text())
 
 
-def reject_native_callback(build, directory):
+def reject_native_callback(build, directory, mode=None):
     env = {
-        "PATH": os.environ["PATH"], "BORG_IMPL": "rust", "BORG_SHADOW": "full",
+        "PATH": os.environ["PATH"], "BORG_IMPL": "rust",
         "BORG_TRACK_R_FORCE_NATIVE_CALLBACK": "1", "RUN_TIMEOUT_SECONDS": "120",
         "BORGH_DATA_ROOT": str(build.source / "angband/lib"),
     }
+    if mode is not None:
+        env["BORG_SHADOW"] = mode
     run = subprocess.run(
         [build.source / "harness/run.sh", directory, "602", "0", "0", "22000", "menu,key-limit=4500",
          "--", "-exact-turns"], env=env, check=False,
@@ -639,7 +641,10 @@ def reject_native_callback(build, directory):
             or stderr.count(expected) != 1 or b"Track R negative control reached the legacy body" in stderr
             or (directory / "track-r.json").exists()):
         raise ValueError(f"{directory}: full route failed to reject the injected legacy callback")
-    print(expected.decode(), flush=True)
+    if mode is None:
+        print("Default launch rejected the forced wall_like callback.", flush=True)
+    else:
+        print(expected.decode(), flush=True)
 
 
 def vault_control(builds, output, diff):
@@ -655,7 +660,8 @@ def vault_control(builds, output, diff):
     candidate = instrument(builds["check"], output / "candidate-build", native_fallback="full" in ARMS)
     builds = {arm: native if arm == "native" else candidate for arm in ARMS}
     if "full" in ARMS:
-        reject_native_callback(candidate, output / "reject-native-callback")
+        reject_native_callback(candidate, output / "reject-native-callback", "full")
+        reject_native_callback(candidate, output / "default-reject-native-callback")
     origin = output / "origin"
     start = run_fixture(native, origin, "off", 1000, "menu,living-save", "-make-fixture", "65")
     if start["stop_reason"] != "fixture" or start["dead"] or start["depth"] != 65:
