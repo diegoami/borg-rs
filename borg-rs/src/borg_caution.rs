@@ -79,7 +79,9 @@ use crate::track_r::questor_healing::{Check as Questor, Drains, Method as Questo
 use crate::track_r::questor_healing_check as check_questor;
 use crate::track_r::recall::{Check as RecallCheck, Method as RecallMethod, Stage as RecallStage};
 use crate::track_r::recall_check;
-use crate::track_r::recovery::cures::{CombatCure, Cure, Treatment};
+use crate::track_r::recovery::cures::{CombatCure, Cure};
+#[cfg(test)]
+use crate::track_r::recovery::cures::Treatment;
 use crate::track_r::recovery::{CombatHealing, CombatHealingRoll, HealingAmounts, HealingUrgency};
 
 const CLASS_WARRIOR: i32 = 0;

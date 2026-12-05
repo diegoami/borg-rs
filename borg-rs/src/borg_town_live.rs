@@ -322,6 +322,8 @@ pub fn execute_outside(st: &mut BorgState) -> bool {
 /// UI commands are queued by production code, then discarded by the fixture.
 #[cfg(feature = "test-town-review")]
 pub(crate) fn test_home_attempt(st: &mut BorgState, stored: bool, success: bool, kind: u32) -> u32 {
+    use crate::borg_town_record::action;
+
     *st = BorgState::default();
     st.core.cfg = crate::borg_init::BORG_SETTINGS.iter().map(|s| s.default_value).collect();
     st.core.cfg[BORG_TOWN_PLAN as usize] = 1;
