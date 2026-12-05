@@ -41,7 +41,7 @@ use crate::borg_headers::borg_trait_h::{
     BI_IACID, BI_ICOLD, BI_IELEC, BI_IFIRE, BI_LIGHT, BI_MAXCLEVEL, BI_MAXDEPTH, BI_RACID,
     BI_RBLIND, BI_RCOLD, BI_RCONF, BI_RDARK, BI_RDIS, BI_REG, BI_RELEC, BI_RFEAR, BI_RFIRE,
     BI_RKAOS, BI_RLITE, BI_RNTHR, BI_RNXUS, BI_RPOIS, BI_RSHRD, BI_RSND, BI_SDIG, BI_SINV,
-    BI_TODAM, BI_TOHIT, BI_WB_ACID, BI_WB_COLD, BI_WB_ELEC, BI_WB_FIRE, BI_WB_POIS,
+    BI_TODAM, BI_TOHIT,
     BI_WK_DRAGON, BI_WS_ANIMAL, BI_WS_DEMON, BI_WS_DRAGON, BI_WS_EVIL, BI_WS_GIANT, BI_WS_ORC,
     BI_WS_TROLL, BI_WS_UNDEAD,
 };
@@ -82,11 +82,7 @@ pub struct SwapFlags {
     pub slay_giant: u8,
     pub slay_dragon: u8,
     pub impact: bool,
-    pub brand_acid: bool,
-    pub brand_elec: bool,
-    pub brand_fire: bool,
-    pub brand_cold: bool,
-    pub brand_pois: bool,
+    pub(crate) brands: crate::track_r::weapon_brands::WeaponBrands,
     /// `+=` of the item's infravision modifier (truncated to `uint8_t`)
     pub see_infra: u8,
     pub slow_digest: bool,
@@ -149,20 +145,13 @@ impl SwapFlags {
         if of_has(item, OF_IMPACT) {
             self.impact = true;
         }
-        if item.brands[ELEM_ACID as usize] {
-            self.brand_acid = true;
-        }
-        if item.brands[ELEM_ELEC as usize] {
-            self.brand_elec = true;
-        }
-        if item.brands[ELEM_FIRE as usize] {
-            self.brand_fire = true;
-        }
-        if item.brands[ELEM_COLD as usize] {
-            self.brand_cold = true;
-        }
-        if item.brands[ELEM_POIS as usize] {
-            self.brand_pois = true;
+        let brands = crate::track_r::weapon_brands::WeaponBrands::from_item(
+            &item.brands, crate::track_r::PATCHED_V17,
+        );
+        for (flag, present) in self.brands.weak.iter_mut().zip(brands.weak)
+            .chain(self.brands.strong.iter_mut().zip(brands.strong))
+        {
+            *flag |= present;
         }
 
         /* Affect infravision */
@@ -374,11 +363,7 @@ fn swap_power<'a>(
         slay_troll: u8::from(present(BI_WS_TROLL)),
         slay_giant: u8::from(present(BI_WS_GIANT)),
         slay_dragon: u8::from(present(BI_WS_DRAGON)),
-        brand_acid: present(BI_WB_ACID),
-        brand_elec: present(BI_WB_ELEC),
-        brand_fire: present(BI_WB_FIRE),
-        brand_cold: present(BI_WB_COLD),
-        brand_pois: present(BI_WB_POIS),
+        brands: crate::track_r::weapon_brands::WeaponBrands::from_traits(|id| tr(st, id)),
         slow_digest: present(BI_SDIG),
         regenerate: present(BI_REG),
         telepathy: present(BI_ESP),

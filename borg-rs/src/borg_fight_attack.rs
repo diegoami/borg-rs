@@ -352,18 +352,30 @@ pub fn borg_thrust_damage_one(st: &BorgState, i: i32) -> i32 {
     let sides = i32::from(item.ds);
 
     /* here is the place for slays and such */
-    let lesser = (tr(st, BI_WS_ANIMAL) != 0 && rf(r, RF_ANIMAL)) || (tr(st, BI_WS_EVIL) != 0 && rf(r, RF_EVIL));
+    let brand_applies = |id, immunity| tr(st, id) != 0 && !rf(r, immunity);
+    let weak_brand_applies = || {
+        brand_applies(BI_WB_ACID, RF_IM_ACID)
+            || brand_applies(BI_WB_FIRE, RF_IM_FIRE)
+            || brand_applies(BI_WB_COLD, RF_IM_COLD)
+            || brand_applies(BI_WB_POIS, RF_IM_POIS)
+            || brand_applies(BI_WB_ELEC, RF_IM_ELEC)
+    };
+    let lesser = (tr(st, BI_WS_ANIMAL) != 0 && rf(r, RF_ANIMAL))
+        || (tr(st, BI_WS_EVIL) != 0 && rf(r, RF_EVIL))
+        || (crate::track_r::PATCHED_V17 && weak_brand_applies());
     let slay_or_brand = (tr(st, BI_WS_UNDEAD) != 0 && rf(r, RF_UNDEAD))
         || (tr(st, BI_WS_DEMON) != 0 && rf(r, RF_DEMON))
         || (tr(st, BI_WS_ORC) != 0 && rf(r, RF_ORC))
         || (tr(st, BI_WS_TROLL) != 0 && rf(r, RF_TROLL))
         || (tr(st, BI_WS_GIANT) != 0 && rf(r, RF_GIANT))
         || (tr(st, BI_WS_DRAGON) != 0 && rf(r, RF_DRAGON))
-        || (tr(st, BI_WB_ACID) != 0 && !rf(r, RF_IM_ACID))
-        || (tr(st, BI_WB_FIRE) != 0 && !rf(r, RF_IM_FIRE))
-        || (tr(st, BI_WB_COLD) != 0 && !rf(r, RF_IM_COLD))
-        || (tr(st, BI_WB_POIS) != 0 && !rf(r, RF_IM_POIS))
-        || (tr(st, BI_WB_ELEC) != 0 && !rf(r, RF_IM_ELEC));
+        || (!crate::track_r::PATCHED_V17 && weak_brand_applies())
+        || (crate::track_r::PATCHED_V17
+            && (brand_applies(BI_WB_ACID3, RF_IM_ACID)
+                || brand_applies(BI_WB_FIRE3, RF_IM_FIRE)
+                || brand_applies(BI_WB_COLD3, RF_IM_COLD)
+                || brand_applies(BI_WB_POIS3, RF_IM_POIS)
+                || brand_applies(BI_WB_ELEC3, RF_IM_ELEC)));
     let greater = (tr(st, BI_WK_UNDEAD) != 0 && rf(r, RF_UNDEAD))
         || (tr(st, BI_WK_DEMON) != 0 && rf(r, RF_DEMON))
         || (tr(st, BI_WK_DRAGON) != 0 && rf(r, RF_DRAGON));

@@ -14,10 +14,7 @@ pub(crate) struct WeaponModifiers {
     pub slay_giant: bool,
     pub slay_orc: bool,
     pub slay_troll: bool,
-    pub brand_acid: bool,
-    pub brand_electricity: bool,
-    pub brand_fire: bool,
-    pub brand_cold: bool,
+    pub brands: super::weapon_brands::WeaponBrands,
     pub kill_undead: bool,
     pub kill_demon: bool,
     pub kill_dragon: bool,
@@ -107,10 +104,16 @@ impl WeaponPower {
             (modifiers.slay_demon && !modifiers.kill_demon, 3),
             (modifiers.slay_dragon && !modifiers.kill_dragon, 6),
             (modifiers.slay_giant, 4),
-            (modifiers.brand_acid, 4),
-            (modifiers.brand_electricity, 5),
-            (modifiers.brand_fire, 3),
-            (modifiers.brand_cold, 3),
+            (modifiers.brands.weak[0], 4),
+            (modifiers.brands.weak[1], 5),
+            (modifiers.brands.weak[2], if super::PATCHED_V17 { 4 } else { 3 }),
+            (modifiers.brands.weak[3], if super::PATCHED_V17 { 4 } else { 3 }),
+            (super::PATCHED_V17 && modifiers.brands.weak[4], 6),
+            (modifiers.brands.strong[0], 5),
+            (modifiers.brands.strong[1], 6),
+            (modifiers.brands.strong[2], 5),
+            (modifiers.brands.strong[3], 5),
+            (modifiers.brands.strong[4], 7),
             (modifiers.slay_orc, 1),
             (modifiers.slay_troll, 2),
             (modifiers.slay_orc && !modifiers.slay_evil, 1),
@@ -683,6 +686,26 @@ mod tests {
             quintuple_damage: 4000,
             handling: -409950,
         });
+    }
+
+    #[test]
+    fn patched_v17_weapon_brand_shares_match_donor_weights() {
+        let tr = |id| {
+            use crate::borg_headers::borg_trait_h::*;
+            i32::from(matches!(id, BI_WB_FIRE | BI_WB_POIS | BI_WB_FIRE3 | BI_WB_ELEC3))
+        };
+        let input = WeaponPower {
+            dice: 2,
+            sides: 4,
+            blows: 2,
+            modifiers: WeaponModifiers {
+                brands: super::super::weapon_brands::WeaponBrands::from_traits(tr),
+                ..WeaponModifiers::default()
+            },
+            ..WeaponPower::default()
+        };
+        let expected_weight = if super::super::PATCHED_V17 { 4 + 6 + 5 + 6 } else { 3 };
+        assert_eq!(input.score().triple_damage, 480 * expected_weight);
     }
 
     #[test]
