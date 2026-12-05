@@ -104,3 +104,85 @@ jobs:
             ${{ runner.temp }}/track-r-zoo-300k/cells/
             ${{ runner.temp }}/track-r-zoo-300k/builds/*/build.json
           retention-days: 90
+
+  patched-parity:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    defaults:
+      run:
+        shell: bash
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: [smoke, full, options]
+    env:
+      SUITE: ${{ matrix.suite }}
+      BORG_IMPL: rust
+      BORG_RECORDING: '0'
+      JOBS: '3'
+      RUN_TIMEOUT_SECONDS: '150'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - uses: dtolnay/rust-toolchain@stable
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq bc cmake libx11-dev
+      - name: Build the patched Rust donor and candidate
+        run: |
+          output="$RUNNER_TEMP/track-r-patched"
+          mkdir "$output"
+          donor=$(PYTHONPATH=harness/track-r python3 -c 'from check import DONOR; print(DONOR)')
+          git fetch --no-tags --depth 1 origin "$donor"
+          git worktree add --detach "$RUNNER_TEMP/patched-donor" "$donor"
+          (cd "$RUNNER_TEMP/patched-donor" && harness/build.sh) | tee "$output/build-donor.log"
+          harness/build.sh | tee "$output/build-candidate.log"
+          cp "$RUNNER_TEMP/patched-donor/build/rust/BUILD_ID" "$output/BUILD_ID.donor"
+          cp build/rust/BUILD_ID "$output/BUILD_ID.candidate"
+      - name: Compare patched donor and typed full route
+        run: |
+          output="$RUNNER_TEMP/track-r-patched"
+          (
+            cd "$RUNNER_TEMP/patched-donor"
+            BORGH_DATA_ROOT="$PWD/angband/lib" BORG_SHADOW=off harness/suite.sh "$SUITE" "$output/donor"
+          ) | tee "$output/suite-donor.log"
+          BORGH_DATA_ROOT="$PWD/angband/lib" BORG_SHADOW=full harness/suite.sh "$SUITE" "$output/full" | tee "$output/suite-full.log"
+          harness/diff --suite "$SUITE" --expect-impl rust "$output/donor" "$output/full" | tee "$output/comparison.log"
+          PYTHONPATH=harness/track-r python3 - "$output" "$SUITE" <<'PY'
+          import json
+          from pathlib import Path
+          import sys
+
+          from check import receipt
+
+          output, suite = Path(sys.argv[1]), sys.argv[2]
+          names = [
+              fields[0] for line in (Path("harness/suites") / suite).read_text().splitlines()
+              if (fields := line.split("#", 1)[0].split())
+          ]
+          receipts = 0
+          for name in names:
+              path = output / "full" / name / "track-r.json"
+              if suite == "options" and name == "opt-scum-done-mage":
+                  for role in ("donor", "full"):
+                      run = output / role / name
+                      summary = json.loads((run / "summary.json").read_text())
+                      notes = (run / "messages.log").read_bytes()
+                      if (summary["stop_reason"] != "borg_stopped" or summary["borg_decisions"] != 0
+                              or summary["player_turns"] != 0
+                              or notes.count(b"# Aborting (Money Scum complete.).") != 1):
+                          raise ValueError(f"{run}: expected money-scumming to stop before the first decision")
+                  print(f"Verified the pre-decision stop in patched {name}.")
+                  if not path.exists():
+                      continue
+              receipt(path, "full")
+              receipts += 1
+          print(f"Verified {receipts} full-route receipts for patched {suite}.")
+          PY
+      - name: Retain patched receipts and raw streams
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: track-r-patched-${{ matrix.suite }}
+          path: ${{ runner.temp }}/track-r-patched/
+          retention-days: 90
+          if-no-files-found: error
