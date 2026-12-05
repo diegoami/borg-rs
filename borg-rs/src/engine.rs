@@ -1005,16 +1005,6 @@ pub fn all_letters_nohjkl(i: i32) -> u8 {
     unsafe { crate::headers::ui_menu_h::all_letters_nohjkl[i as usize] as u8 }
 }
 
-/// `all_letters[i]` (ui-menu.c): the menu letters a-z, A-Z (53 bytes with
-/// the NUL; panics past it, where C would read out of bounds).
-/// C mirror; the respawn birth menu now uses `all_letters_nohjkl` (0123).
-#[allow(dead_code)]
-pub fn all_letters(i: usize) -> u8 {
-    // SAFETY: a constant array defined in ui-menu.c, declared with its C
-    // length (`[c_char; 53]`); nothing writes it.
-    unsafe { crate::headers::ui_menu_h::all_letters[i] as u8 }
-}
-
 /// `randint0(m)` (z-rand.h): `(int32_t) Rand_div(m)` from the game RNG
 /// (the Borg's own RNG while it thinks, see `borg::generate_keypress`).
 /// Panics for `m > 0x10000000`, where `Rand_div` divides by zero (its
@@ -1906,17 +1896,6 @@ pub fn square_islit(x: i32, y: i32) -> bool {
 pub fn panel_contains(y: i32, x: i32) -> bool {
     // SAFETY: plain call; the hook reads the main term's offsets and size.
     unsafe { headers::game_input_h::panel_contains(y as u32, x as u32) }
-}
-
-/// `feat_is_trap_holding(feat)` (cave.c): can the terrain feature hold a
-/// trap?
-/// C mirror; the visible-trap exploration case was removed from the
-/// dark-flow scan (0127).
-#[allow(dead_code)]
-pub fn feat_is_trap_holding(feat: i32) -> bool {
-    assert!((0..crate::headers::cave_h::FEAT_MAX as i32).contains(&feat), "feature out of range");
-    // SAFETY: plain call; reads `f_info[feat]` (index checked above).
-    unsafe { headers::cave_h::feat_is_trap_holding(feat) }
 }
 
 /// `ddx_ddd[i]` (cave.c): the x offsets of the 8 directions (and 0).
@@ -2980,10 +2959,6 @@ pub struct MapGrid {
     /// `first_kind`: `(kidx, d_attr, d_char)` of the first visible object
     /// kind, `None` for NULL
     pub first_kind: Option<(u32, u8, wchar_t)>,
-    /// `lighting` (`LIGHTING_*`). Never read: the corrected "Floors" branch
-    /// of `borg_update_map` tests `square_islit()` instead.
-    #[allow(dead_code)]
-    pub lighting: u32,
     pub in_view: bool,
     pub is_player: bool,
     /// `g.trap && trf_has(g.trap->flags, TRF_GLYPH)`: the trap the player
@@ -3023,7 +2998,6 @@ pub fn map_info(x: i32, y: i32) -> MapGrid {
                 let k = &*g.first_kind;
                 (k.kidx, k.d_attr, k.d_char)
             }),
-            lighting: g.lighting,
             in_view: g.in_view,
             is_player: g.is_player,
             glyph: !g.trap.is_null()
