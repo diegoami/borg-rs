@@ -58,7 +58,7 @@ impl Facts {
         let z = crate::knowledge::z_info();
         Facts {
             gold: i64::from(st.borg.tr(BI_GOLD)),
-            pack_capacity: i32::from(z.pack_size) - crate::borg_town_packing::reserved(st),
+            pack_capacity: i32::from(z.pack_size) - crate::borg_town_packing::reserved(&st.items),
             home_capacity: i32::from(z.store_inven_max),
             carry: st.borg.tr(BI_CARRY),
             weight: st.borg.tr(BI_WEIGHT),
@@ -227,7 +227,7 @@ impl Budget {
     pub fn of(st: &BorgState, stock: &Stock, trip: &Trip) -> Self {
         Self::build(&Facts::of(st), stock, &crate::borg_town_utility::urgent_needs(st, trip), |c| {
             let ware = &st.store.shops[usize::from(c.shop)].ware[usize::from(c.slot)];
-            crate::borg_town_stock::needs_served(st, ware)
+            crate::borg_town_stock::needs_served(&st.core, &st.item_val, ware)
         })
     }
 }

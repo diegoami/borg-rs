@@ -20,6 +20,7 @@
 //! to the store or the dungeon thinker. The globals `shop_num` and
 //! `borg_do_spell` and the statics of `borg_check_save` live in
 //! `ThinkState`. C bugs kept are listed in `docs/c-bugs.md` (section 51).
+use crate::borg_decision::{Change, Decision};
 use crate::borg::BorgTime;
 use crate::borg_execute::{borg_execute, Command};
 use crate::borg_io::{borg_flush, borg_note, borg_warning, borg_what_text};
@@ -44,6 +45,14 @@ pub(crate) struct Check {
 /// screen (O7), which it is given; `Plain` for one that does neither.
 #[derive(Clone, Copy)]
 pub(crate) enum Run {
+    /// A check that only reads the state (O11): it decides, and acts only
+    /// through the executor, which takes `&BorgState`
+    Reads(fn(&BorgState) -> bool),
+    /// A reading check that shows something on the screen
+    ReadsShows(fn(&BorgState, &mut dyn crate::screen::Screen) -> bool),
+    /// A reading check that decides goal changes; the table applies them
+    /// the moment it returns, before the next check runs (O11)
+    Decides(fn(&BorgState) -> crate::borg_decision::Decision),
     Plain(fn(&mut BorgState) -> bool),
     Draws(fn(&mut BorgState, &mut dyn crate::rng::Draw) -> bool),
     Shows(fn(&mut BorgState, &mut dyn crate::screen::Screen) -> bool),
@@ -53,12 +62,20 @@ pub(crate) enum Run {
 
 impl Run {
     pub(crate) fn call(self, st: &mut BorgState, rng: &mut dyn crate::rng::Draw, screen: &mut dyn crate::screen::Screen) -> bool {
-        match self {
+        let acted = match self {
+            Run::Reads(f) => f(st),
+            Run::ReadsShows(f) => f(st, screen),
+            Run::Decides(f) => f(st).apply(&mut st.borg, &mut st.think),
             Run::Plain(f) => f(st),
             Run::Draws(f) => f(st, rng),
             Run::Shows(f) => f(st, screen),
             Run::Both(f) => f(st, rng, screen),
-        }
+        };
+        // The records of the check's actions are written before the next
+        // check reads the state (O13b): the donor wrote them at the call
+        // site.
+        crate::borg_execute::apply_records(st);
+        acted
     }
 }
 
@@ -109,17 +126,17 @@ pub fn borg_oops(st: &mut BorgState, what: &str) {
 }
 
 /// Attempt to save the game (`borg_save_game`). Always true.
-fn borg_save_game(st: &BorgState) -> bool {
+fn borg_save_game(cmds: &crate::borg_execute::CommandLog) -> bool {
     /* Cancel everything */
-    borg_execute(st, Command::Escape);
-    borg_execute(st, Command::Escape);
+    borg_execute(&cmds, Command::Escape);
+    borg_execute(&cmds, Command::Escape);
 
     /* Save the game */
-    borg_execute(st, Command::SaveGame);
+    borg_execute(&cmds, Command::SaveGame);
 
     /* Cancel everything */
-    borg_execute(st, Command::Escape);
-    borg_execute(st, Command::Escape);
+    borg_execute(&cmds, Command::Escape);
+    borg_execute(&cmds, Command::Escape);
 
     /* Success */
     true
@@ -129,7 +146,7 @@ fn borg_save_game(st: &BorgState) -> bool {
 /// (`borg_check_save`).
 fn borg_check_save(st: &mut BorgState) -> bool {
     /* save now */
-    if st.borg.status.save && borg_save_game(st) {
+    if st.borg.status.save && borg_save_game(&st.cmds) {
         /* Log */
         borg_note(&st.log, "# Auto Save!");
 
@@ -174,7 +191,7 @@ fn borg_check_save(st: &mut BorgState) -> bool {
     if st.think.just_saved {
         let sv: &[u8; SAVEFILE_LEN] = st.think.sv_savefile[..].try_into().expect("svSavefile size");
         engine::set_savefile(sv);
-        borg_save_game(st);
+        borg_save_game(&st.cmds);
         st.think.just_saved = false;
         return true;
     }
@@ -205,21 +222,21 @@ pub fn borg_think(st: &mut BorgState, rng: &mut dyn crate::rng::Draw, screen: &m
 /// The top-level think's checks, in the donor's order (`borg_think`); after them the dungeon think runs. The store check returns the store think's result, which is always true.
 pub(crate) const THINK_CHECKS: &[Check] = &[
     Check { name: "find_items", run: Run::Plain(think_find_items) },
-    Check { name: "log_acquisitions", run: Run::Plain(think_log_acquisitions) },
-    Check { name: "dump_town_state", run: Run::Plain(think_dump_town_state) },
+    Check { name: "log_acquisitions", run: Run::Reads(think_log_acquisitions) },
+    Check { name: "dump_town_state", run: Run::Reads(think_dump_town_state) },
     Check { name: "save", run: Run::Plain(think_save) },
     Check { name: "cheat_spells", run: Run::Plain(think_cheat_spells) },
-    Check { name: "revert_shape", run: Run::Plain(think_revert_shape) },
+    Check { name: "revert_shape", run: Run::Reads(think_revert_shape) },
     Check { name: "notice", run: Run::Plain(think_notice) },
     Check { name: "update", run: Run::Draws(think_update) },
     Check { name: "observe_town", run: Run::Plain(think_observe_town) },
     Check { name: "power", run: Run::Plain(think_power) },
     Check { name: "store", run: Run::Both(think_store) },
-    Check { name: "check_spells_later", run: Run::Plain(think_check_spells_later) },
-    Check { name: "track_maxima", run: Run::Plain(think_track_maxima) },
+    Check { name: "check_spells_later", run: Run::Decides(think_check_spells_later) },
+    Check { name: "track_maxima", run: Run::Decides(think_track_maxima) },
     Check { name: "clock", run: Run::Plain(think_clock) },
-    Check { name: "antibounce", run: Run::Plain(think_antibounce) },
-    Check { name: "cancel", run: Run::Plain(think_cancel) },
+    Check { name: "antibounce", run: Run::Decides(think_antibounce) },
+    Check { name: "cancel", run: Run::Reads(think_cancel) },
 ];
 
 fn think_find_items(st: &mut BorgState) -> bool {
@@ -228,14 +245,14 @@ fn think_find_items(st: &mut BorgState) -> bool {
     false
 }
 
-fn think_log_acquisitions(st: &mut BorgState) -> bool {
+fn think_log_acquisitions(st: &BorgState) -> bool {
     /* The session object log: what appeared in the pack since the last
      * look. */
-    crate::borg_object_log::log_acquisitions(st);
+    crate::borg_object_log::log_acquisitions(&st.borg, &st.items);
     false
 }
 
-fn think_dump_town_state(st: &mut BorgState) -> bool {
+fn think_dump_town_state(st: &BorgState) -> bool {
     /* Record the state, if the state file is on and the character is in
      * town. A human-in-the-loop session needs this: the human's choices
      * come from the game's messages, and the states they were made in come
@@ -261,12 +278,12 @@ fn think_cheat_spells(st: &mut BorgState) -> bool {
     false
 }
 
-fn think_revert_shape(st: &mut BorgState) -> bool {
+fn think_revert_shape(st: &BorgState) -> bool {
     /* Always revert shapechanged players to normal form. */
     if st.game.shapechanged() {
         /* it looks like throw is a good command that checks */
         /* your form without a prerequisite check */
-        borg_execute(st, Command::RevertShape);
+        borg_execute(&st.cmds, Command::RevertShape);
         return true;
     }
     false
@@ -314,23 +331,23 @@ fn think_store(st: &mut BorgState, rng: &mut dyn crate::rng::Draw, screen: &mut 
     false
 }
 
-fn think_check_spells_later(st: &mut BorgState) -> bool {
+fn think_check_spells_later(_st: &BorgState) -> Decision {
     /* Check spells again later */
-    st.think.do_spell = true;
-    false
+    Decision::change(Change::CheckSpells)
 }
 
-fn think_track_maxima(st: &mut BorgState) -> bool {
+fn think_track_maxima(st: &BorgState) -> Decision {
     /*** Analyze status ***/
+    let mut changes = Vec::new();
 
     /* Track best level */
     if st.borg.tr(BI_CLEVEL) > st.borg.tr(BI_MAXCLEVEL) {
-        st.borg.trait_[BI_MAXCLEVEL as usize] = st.borg.tr(BI_CLEVEL);
+        changes.push(Change::Trait(BI_MAXCLEVEL, st.borg.tr(BI_CLEVEL)));
     }
     if st.borg.tr(BI_CDEPTH) > st.borg.tr(BI_MAXDEPTH) {
-        st.borg.trait_[BI_MAXDEPTH as usize] = st.borg.tr(BI_CDEPTH);
+        changes.push(Change::Trait(BI_MAXDEPTH, st.borg.tr(BI_CDEPTH)));
     }
-    false
+    Decision::changes(changes)
 }
 
 fn think_clock(st: &mut BorgState) -> bool {
@@ -346,13 +363,12 @@ fn think_clock(st: &mut BorgState) -> bool {
     false
 }
 
-fn think_antibounce(st: &mut BorgState) -> bool {
+fn think_antibounce(_st: &BorgState) -> Decision {
     /* Increment our anti-bounce count to avoid loops */
-    st.borg.antibounce_count = st.borg.antibounce_count.wrapping_add(1);
-    false
+    Decision::change(Change::CountBounce)
 }
 
-fn think_cancel(st: &mut BorgState) -> bool {
+fn think_cancel(st: &BorgState) -> bool {
     /* Allow user abort */
     if st.borg.status.cancel {
         return true;

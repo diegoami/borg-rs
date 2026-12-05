@@ -1,0 +1,10 @@
+[
+ {"part": "map", "doc": "The Borg's map: forgotten on a new level, updated from the screen grid by grid.",
+  "fns": ["track_add", "borg_forget_map", "borg_update_map", "update_map_grid"]},
+ {"part": "fear", "doc": "Fear of grids and regions: where monsters were seen, what their spells did.",
+  "fns": ["add_fear", "borg_fear_grid", "borg_fear_regional", "borg_fear_spell", "spread_monster_fear"]},
+ {"part": "messages", "doc": "The game's messages read into the Borg's records, now and after the turn.",
+  "fns": ["msg_text", "msg_args", "args", "msg_used", "set_msg_use", "target_worked", "kill_found", "locate", "track_wanks", "handle_messages", "goal_message", "old_location_message", "created_traps_here", "handle_late_messages"]},
+ {"part": "level", "doc": "A new level and the time on the old one.",
+  "fns": ["new_level", "count_live_uniques", "old_level"]}
+]

@@ -14,6 +14,7 @@
 //!    and not for profit purposes provided that this copyright and statement
 //!    are included in all such copies.  Other copyrights may also apply.
 
+use crate::borg_types::MenuEntry;
 use crate::borg_execute::{borg_execute, Command};
 use crate::borg_io::borg_note;
 use crate::borg_headers::borg_h::{BORG_RESPAWN_CLASS, BORG_RESPAWN_RACE};
@@ -30,7 +31,7 @@ const MAX_CLASSES: u32 = 9;
 /// Kill the borg and force a reincarnation.
 pub fn borg_force_reincarnate(st: &mut BorgState) {
     // Kill the borg
-    borg_execute(st, Command::Suicide);
+    borg_execute(&st.cmds, Command::Suicide);
 
     // Respawn the borg
     borg_reincarnate_start(st);
@@ -78,10 +79,10 @@ pub fn borg_reincarnate_start(st: &mut BorgState) {
     borg_note(&st.log, "# Respawning");
 
     // New character
-    borg_execute(st, Command::NewCharacter);
+    borg_execute(&st.cmds, Command::NewCharacter);
 
     // Not based on old character
-    borg_execute(st, Command::No);
+    borg_execute(&st.cmds, Command::No);
 
     // C keeps race and class in `unsigned int`s
     let race: u32 = if st.cfg(BORG_RESPAWN_RACE) != -1 {
@@ -97,28 +98,28 @@ pub fn borg_reincarnate_start(st: &mut BorgState) {
 
     // pick race
     if race != st.game.race().ridx {
-        borg_execute(st, Command::ChooseMenu(race as i32));
+        borg_execute(&st.cmds, Command::ChooseMenu(MenuEntry(race as i32)));
     }
-    borg_execute(st, Command::Accept);
+    borg_execute(&st.cmds, Command::Accept);
 
     // pick class
     if class != st.game.class().cidx {
-        borg_execute(st, Command::ChooseMenu(class as i32));
+        borg_execute(&st.cmds, Command::ChooseMenu(MenuEntry(class as i32)));
     }
-    borg_execute(st, Command::Accept);
+    borg_execute(&st.cmds, Command::Accept);
 
     // point based
-    borg_execute(st, Command::Accept);
+    borg_execute(&st.cmds, Command::Accept);
 
     // accept points
-    borg_execute(st, Command::Accept);
+    borg_execute(&st.cmds, Command::Accept);
 
     // Ask the birth menu to generate a random name.
-    borg_execute(st, Command::RandomName);
+    borg_execute(&st.cmds, Command::RandomName);
 
     // accept history
-    borg_execute(st, Command::Accept);
+    borg_execute(&st.cmds, Command::Accept);
 
     // continue
-    borg_execute(st, Command::Accept);
+    borg_execute(&st.cmds, Command::Accept);
 }

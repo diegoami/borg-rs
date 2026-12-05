@@ -169,6 +169,13 @@ class RatchetTests(unittest.TestCase):
                "fn g(st: &mut BorgState) { borg_keypresses(st, b\"ab\"); let f = borg_keypress; }\n"
         self.assertEqual(self.count(code, "keypress"), 2)
 
+    def test_a_callback_type_does_not_make_a_shared_state_function(self):
+        # `&mut BorgState` with a callback typed `fn(&BorgState)`: fn_mut_state's, not fn_ref_state's
+        code = "fn swap(st: &mut BorgState, f: fn(&BorgState) -> i32) -> bool { true }\n" \
+               "fn read(st: &BorgState) -> i32 { 0 }\n"
+        self.assertEqual(self.count(code, "fn_mut_state"), 1)
+        self.assertEqual(self.count(code, "fn_ref_state"), 1)
+
     def test_executor_file_is_exempt(self):
         self.assertEqual(self.count("fn g(st: &mut S) { borg_keypress(st, 1); }", "keypress",
                                     filename="borg_io.rs"), 0)
@@ -254,6 +261,55 @@ class RatchetTests(unittest.TestCase):
         code = "fn f() { engine::randint0(3); engine::set_rand_state(true, 1); engine::rand_state(); engine::turn(); }"
         self.assertEqual(self.count(code, "engine_rng"), 3)
 
+    def test_raw_ints(self):
+        code = ("struct A { slot: u8, eq_slot: u8, r_idx: u16, count: i32 }\n"
+                "fn f(dir: i32, item: i16, s: Slot, d: Dir, n: usize) { let x = slot: i32::from(1); }\n"
+                "fn g(kidx: usize, book: i32, b_slot: i32, y: i32, x: i32) {}")
+        # slot, eq_slot, r_idx, dir, item, kidx, book, b_slot; not count, n,
+        # the typed slot and direction, a call `i32::from`, nor y and x
+        self.assertEqual(self.count(code, "raw_ints"), 8)
+        self.assertEqual(self.count(code, "raw_ints", filename="engine.rs"), 0)
+
+    def test_action_records(self):
+        code = ("fn f() { st.borg.no_rest_prep = 3; b.see_inv -= 1; m.times += 1; if x.see_inv == 0 {} }\n"
+                "fn g() { borg_delete_kill(st, 1); borg_flow_take::borg_delete_take(st, 2); }\n"
+                "pub fn borg_delete_kill(st: &mut BorgState, i: i32) {}")
+        # three writes and two deletions; not a comparison nor a definition
+        self.assertEqual(self.count(code, "action_records"), 5)
+        self.assertEqual(self.count(code, "action_records", filename="borg_execute.rs"), 0)
+
+    def test_long_modules(self):
+        # one position for a file over 1,500 lines, none at 1,500 or with
+        # only blank lines after the 1,500th
+        self.assertEqual(self.count("x\n" * 1501, "long_modules"), 1)
+        self.assertEqual(self.count("x\n" * 1500, "long_modules"), 0)
+        self.assertEqual(self.count("x\n" * 1500 + "\n\n", "long_modules"), 0)
+        self.assertEqual(self.count("x\n" * 3000, "long_modules"), 1)
+
+    def test_an_older_baseline_may_lack_a_new_measure(self):
+        with TemporaryDirectory() as tmp:
+            older = Path(tmp, "older.json")
+            measures = {name: 5 for name in ratchet.MEASURES if name != "raw_ints"}
+            older.write_text(json.dumps({"measures": measures}))
+            self.assertNotIn("raw_ints", ratchet.load_baseline(older, older=True)["measures"])
+            with self.assertRaises(ValueError):
+                ratchet.load_baseline(older)
+
+    def test_reading_may_rise_as_writing_falls(self):
+        base = {"measures": {name: 5 for name in ratchet.MEASURES}}
+        counts = {name: 5 for name in ratchet.MEASURES}
+        counts["fn_mut_state"], counts["fn_ref_state"] = 3, 7
+        problems, changed = ratchet.compare(counts, base)
+        self.assertEqual(problems, [])
+        self.assertEqual(len(changed), 2)
+        counts["fn_ref_state"] = 8
+        problems, _ = ratchet.compare(counts, base)
+        self.assertEqual(problems, ["fn_ref_state rose from 5 to 8"])
+        # no other measure trades
+        counts["fn_ref_state"], counts["notice"] = 5, 6
+        problems, _ = ratchet.compare(counts, base)
+        self.assertEqual(problems, ["notice rose from 5 to 6"])
+
     def test_baseline_comparison(self):
         base = {"measures": {name: 5 for name in ratchet.MEASURES}}
         counts = {name: 5 for name in ratchet.MEASURES}
@@ -268,6 +324,35 @@ class RatchetTests(unittest.TestCase):
         baseline = ratchet.load_baseline(ratchet.BASELINE)
         counts, _, _ = ratchet.measure(ratchet.SOURCE, baseline.get("exceptions", {}), list(ratchet.MEASURES))
         self.assertEqual(ratchet.compare(counts, baseline), ([], []))
+
+
+
+class ModuleRecordTests(unittest.TestCase):
+    """The writes the module records find behind a shared reference (#413)."""
+
+    def test_self_methods_and_shared_cells(self):
+        import modules
+        codes = {"log.rs": """
+pub struct NoteLog { pending: RefCell<Vec<u8>> }
+impl NoteLog {
+    fn suspend(&self) -> Vec<u8> { std::mem::take(&mut *self.pending.borrow_mut()) }
+    fn count(&self) -> usize { self.pending.borrow().len() }
+    fn clear(&mut self) { self.pending.borrow_mut().clear() }
+}
+""", "flow.rs": """
+pub struct FlowMap { data: Rc<RefCell<Vec<u8>>> }
+impl FlowMap {
+    pub fn set_cost(&mut self, v: u8) { self.data.borrow_mut().push(v); }
+    pub fn cost(&self) -> u8 { self.data.borrow()[0] }
+}
+pub fn spread(st: &mut BorgState, map: &mut FlowMap) { let d = map.data.clone(); d.borrow_mut().push(1); }
+pub fn look(map: &FlowMap) -> u8 { map.cost() }
+"""}
+        methods, functions = modules.hidden_writers(codes, {"log": "NoteLog", "flow": "FlowState"})
+        # a `&self` method that changes its cell; not a read, nor a `&mut self` method
+        self.assertEqual(methods, {"suspend": "st.log"})
+        # the flow map's writers, through its method or a function taking it
+        self.assertEqual(functions, {"set_cost": "st.flow", "spread": "st.flow"})
 
 
 if __name__ == "__main__":

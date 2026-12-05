@@ -47,7 +47,7 @@ UPDATE_FILES = {"borg_update.rs", "borg_messages.rs", "borg_messages_react.rs", 
 
 
 def phase(path, name):
-    f = path.name
+    f = ratchet.module_file(path)
     if f in ("borg_execute.rs", "borg_io.rs"):
         return "executor and key queue"
     if f in ("engine.rs", "borg.rs"):
@@ -109,10 +109,14 @@ def state_calls(body):
 
 
 def load(src):
-    """Every function (with test modules left out), keyed by file and its
-    name qualified by the type of its `impl` block."""
+    """Every function (with test modules and the test-only files left out),
+    keyed by module and its name qualified by the type of its `impl`
+    block."""
     out = {}
+    test_only = ratchet.test_files(src)
     for path in ratchet.sources(src):
+        if path in test_only:
+            continue
         raw = path.read_text()
         code = ratchet.blank(raw)
         spans = owners(code)
@@ -127,7 +131,7 @@ def load(src):
             attrs = re.findall(r"#\[cfg\(([^\]]*)\)\]", raw[code.rfind("\n\n", 0, line_start) + 1:line_start])
             if attrs:
                 name += f" [cfg({attrs[-1]})]"
-            out[(path.name, name)] = (path, f, code[f.start:f.end])
+            out[(ratchet.module_file(path), name)] = (path, f, code[f.start:f.end])
     return out
 
 
@@ -168,7 +172,7 @@ def collect(src=ratchet.SOURCE):
         calls = set()
         for n in names:
             # this file's definition, else any file's
-            cands = [k for k in by_name.get(n, []) if k[0] == path.name] or by_name.get(n, [])
+            cands = [k for k in by_name.get(n, []) if k[0] == ratchet.module_file(path)] or by_name.get(n, [])
             for c in cands:
                 if c in mut and c != key:
                     calls.add(c[1])
@@ -189,7 +193,7 @@ def collect(src=ratchet.SOURCE):
             writes.add("(in a check or command table: the table's signature)")
         if re.search(r"->\s*&\s*mut\s+BorgState", f.signature):
             writes.add("(hands out the state mutably)")
-        rows.append((phase(path, f.name), path.name, key[1], sorted(writes), lends, sorted(calls)))
+        rows.append((phase(path, f.name), ratchet.shown(path), key[1], sorted(writes), lends, sorted(calls)))
     return rows
 
 
@@ -206,7 +210,7 @@ def render(rows):
            "A row's reasons are what its body shows; a function in a check",
            "or command table takes the state mutably because the table's",
            "signature does.", ""]
-    out.append(f"{len(rows)} functions (the ratchet's raw `fn_mut_state` less the definitions in test modules). " + ", ".join(f"{k}: {len(v)}" for k, v in sorted(by.items())) + ".")
+    out.append(f"{len(rows)} functions (the ratchet's raw `fn_mut_state`: test modules and test-only files are left out). " + ", ".join(f"{k}: {len(v)}" for k, v in sorted(by.items())) + ".")
     for ph in sorted(by):
         out += ["", f"## {ph}", "", "| file | function | writes | lends | calls |", "|---|---|---|---|---|"]
         for _, file, name, w, l, c in by[ph]:

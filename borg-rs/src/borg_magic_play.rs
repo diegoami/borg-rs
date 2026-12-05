@@ -14,6 +14,7 @@
 //!    and not for profit purposes provided that this copyright and statement
 //!    are included in all such copies.  Other copyrights may also apply.
 
+use crate::borg_types::{MenuEntry, Slot};
 use crate::borg_execute::{borg_execute, Command};
 use crate::borg_io::{borg_note, borg_note_bytes};
 use crate::borg_magic::{borg_spell, BorgMagic, BORG_MAGIC_OKAY, BORG_MAGIC_TEST};
@@ -101,7 +102,7 @@ fn borg_can_play_spell(as_: &BorgMagic) -> bool {
 }
 
 /// Study and/or Test spells/prayers (`borg_play_magic`)
-pub fn borg_play_magic(st: &mut BorgState, bored: bool) -> bool {
+pub fn borg_play_magic(st: &BorgState, bored: bool) -> bool {
     let mut b_r: i32 = -1;
     let mut b_spell_num: i32 = -1;
 
@@ -175,12 +176,12 @@ pub fn borg_play_magic(st: &mut BorgState, bored: bool) -> bool {
 
         // Learn the spell from the book
         let book = i32::from(st.borg.book_idx[as_.book as usize]);
-        borg_execute(st, Command::Study(book));
+        borg_execute(&st.cmds, Command::Study(Slot(book)));
 
         // Specify the spell
         if st.game.has(PF_CHOOSE_SPELLS) {
             // Specify the spell
-            borg_execute(st, Command::ChooseMenu(as_.book_offset));
+            borg_execute(&st.cmds, Command::ChooseMenu(MenuEntry(as_.book_offset)));
         }
 
         // Success
@@ -226,13 +227,13 @@ pub fn borg_play_magic(st: &mut BorgState, bored: bool) -> bool {
             let effect = u32::from(as_.effect_index);
             if effect_aim(as_.effect_index) || effect == EF_RANDOM || effect == EF_TELEPORT_TO {
                 // Target self
-                borg_execute(st, Command::TargetPick(b't'));
+                borg_execute(&st.cmds, Command::TargetPick(b't'));
             }
 
             // Allow spells that require selection of a monster type
             if effect == EF_BANISH {
                 // Target Maggot
-                borg_execute(st, Command::MonsterSymbol(crate::headers::ui_event_h::keycode_t::from(b'h')));
+                borg_execute(&st.cmds, Command::MonsterSymbol(crate::headers::ui_event_h::keycode_t::from(b'h')));
             }
 
             // Success

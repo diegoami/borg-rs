@@ -63,6 +63,86 @@ LOADOUT = re.compile(
 )
 CALL = re.compile(r"(?<![\w.:])((?:(?:crate|super|[a-z_]\w*)::)*)(\w+!?)\s*\(\s*(?:&\s*mut\s*\*|&\s*\*)?st\b")
 MACRO = re.compile(r"\bmacro_rules!\s*(\w+)\s*\{")
+# A call `name(...)` and an argument that hands it the state or a part of it
+# (O12 narrows a function to the part it reads: `f(&st.borg)`).
+CALL_NAME = re.compile(r"(?<![\w.:])((?:(?:crate|super|[a-z_]\w*)::)*)(\w+!?)\s*\(")
+WHOLE_ARG = re.compile(r"\s*(?:&\s*mut\s*\*|&\s*\*|&\s*)?st\s*")
+PART_ARG = re.compile(r"\s*(?:&\s*(?:mut\s+)?)?st\.(\w+)\s*")
+
+
+def split_args(text, i):
+    """The argument spans of the call whose `(` is at text[i]."""
+    depth, j, start, out = 0, i, i + 1, []
+    while j < len(text):
+        ch = text[j]
+        if ch in "([{":
+            depth += 1
+        elif ch in ")]}":
+            depth -= 1
+            if depth == 0:
+                out.append((start, j))
+                return out
+        elif ch == "," and depth == 1:
+            out.append((start, j))
+            start = j + 1
+        j += 1
+    return out
+
+
+def param_names(signature):
+    """The parameter names of a signature, in order (`_` for a pattern)."""
+    if "(" not in signature:
+        return []
+    i = signature.index("(")
+    names = []
+    for a, b in split_args(signature, i):
+        m = re.match(r"\s*(?:mut\s+)?(\w+)\s*:", signature[a:b])
+        names.append(m.group(1) if m else "_")
+    return names
+
+
+def state_calls(body):
+    """Every call in body that hands the callee the state: (prefix, name,
+    {argument index: "st" or "st.<part>"}, spans of the part arguments)."""
+    for m in CALL_NAME.finditer(body):
+        args = split_args(body, m.end() - 1)
+        given, spans = {}, []
+        for k, (a, b) in enumerate(args):
+            arg = body[a:b]
+            if WHOLE_ARG.fullmatch(arg):
+                given[k] = "st"
+            else:
+                part = PART_ARG.fullmatch(arg)
+                if part:
+                    given[k] = "st." + part.group(1)
+                    spans.append((a, b))
+        if given:
+            yield m.group(1), m.group(2), given, spans
+
+
+def blank_spans(body, spans):
+    for a, b in spans:
+        body = body[:a] + " " * (b - a) + body[b:]
+    return body
+
+
+def substitute(body, names):
+    """The body with each parameter that holds a part of the state written as
+    that part (`borg.tr(..)` as `st.borg.tr(..)`), so the checks read it."""
+    for name, part in names:
+        body = re.sub(r"(?<![\w.])%s\b(?!\s*:)" % re.escape(name), part, body)
+    return body
+
+
+def callee_parts(defs, given):
+    """The substitutions for a callee: its parameters that hold a part."""
+    out = []
+    for path, f, body, code in defs:
+        params = param_names(f.signature)
+        for k, part in given.items():
+            if part != "st" and k < len(params) and params[k] not in ("_", "st"):
+                out.append((params[k], part))
+    return tuple(sorted(set(out)))
 TRAITS = re.compile(
     r"(?<!&mut )\bst\.borg\.(?:tr\b|trait_\b|has\b|activation\b|need_statgain\b|amt_statgain\b|amt_book\b)"
     r"(?!(?:\[[^]]*\])?(?:\.\w+)?\s*[-+|]?=[^=])"
@@ -82,8 +162,8 @@ def resolve(fns, path, prefix, name):
     if mods:
         key = (mods[-1] + ".rs", name)
         return [key] if key in fns else []
-    if (path.name, name) in fns:
-        return [(path.name, name)]
+    if (ratchet.module_file(path), name) in fns:
+        return [(ratchet.module_file(path), name)]
     return [k for k in fns if k[1] == name]
 
 
@@ -95,7 +175,7 @@ def load(src):
         for f in ratchet.functions(code):
             body = code[f.start:f.end]
             # Leave out nested test modules' helpers: they never run in play.
-            fns.setdefault((path.name, f.name), []).append((path, f, body, code))
+            fns.setdefault((ratchet.module_file(path), f.name), []).append((path, f, body, code))
         # A macro is followed like a function named `name!`, with its
         # metavariables read as the names they stand for (`$st` as `st`).
         for m in MACRO.finditer(code):
@@ -107,7 +187,7 @@ def load(src):
                 k += 1
             body = re.sub(r"\$(\w+)", r"\1", code[m.end():k])
             f = ratchet.Function(m.group(1) + "!", m.end(), k, "")
-            fns.setdefault((path.name, f.name), []).append((path, f, body, code))
+            fns.setdefault((ratchet.module_file(path), f.name), []).append((path, f, body, code))
     return fns
 
 
@@ -116,13 +196,15 @@ def check(src):
     fns = load(src)
     findings = []
     kit_roots = {k for k, defs in fns.items() for (_, f, _, _) in defs if KIT_SIG.search(f.signature)}
+    kit_parts = {(k, ()) for k in kit_roots}
     # What a live refresh (`Kit::take` ... `put`) calls runs with the
     # records moved out, whatever it takes.
     for k, defs in fns.items():
         for path, f, body, code in defs:
             if re.search(r"\bKit::take\s*\(", body):
-                for m in CALL.finditer(body):
-                    kit_roots.update(resolve(fns, path, m.group(1), m.group(2)))
+                for prefix, name, given, _ in state_calls(body):
+                    for callee in resolve(fns, path, prefix, name):
+                        kit_parts.add((callee, callee_parts(fns[callee], given)))
     me_roots = {k for k, defs in fns.items() for (_, f, _, _) in defs if ME_SIG.search(f.signature)}
     # A function that keeps the last trial's loadout (`last: Option<Kit>`)
     # reads the traits through `Kit::view(st, &last)` throughout (its own
@@ -131,11 +213,14 @@ def check(src):
     for k, defs in fns.items():
         for path, f, body, code in defs:
             if LAST_DECL.search(body):
-                for m in TRAITS.finditer(body):
+                # its own body only: a part handed to a helper is the helper's
+                own = blank_spans(body, [sp for *_, spans in state_calls(body) for sp in spans])
+                for m in TRAITS.finditer(own):
                     line = code.count("\n", 0, f.start + m.start()) + 1
-                    findings.append(f"{path.name}:{line}: {m.group(0)!r} in {f.name} (trial function)")
-    strict = walk(fns, kit_roots, STRICT, findings, set())
-    walk(fns, me_roots, LOADOUT, findings, set(strict))
+                    findings.append(f"{ratchet.shown(path)}:{line}: {m.group(0)!r} in {f.name} (trial function)")
+    kit_roots = {k for k, _ in kit_parts}
+    strict = walk(fns, sorted(kit_parts), STRICT, findings, set())
+    walk(fns, [(k, ()) for k in sorted(me_roots)], LOADOUT, findings, set(strict))
     return kit_roots, me_roots, strict, findings
 
 
@@ -149,24 +234,36 @@ def main():
 
 
 def walk(fns, roots, live, findings, seen):
-    stack = [(r, (r[1],)) for r in sorted(roots)]
+    """Follow the state from roots ((key, parts) pairs) through every call
+    that hands it on, whole or in part; return the functions reached."""
+    stack = [(key, parts, (key[1],)) for key, parts in roots]
+    before, visited = set(seen), set()
     while stack:
-        key, chain = stack.pop()
-        if key in seen:
+        key, parts, chain = stack.pop()
+        # a function the stricter walk checked already, or this function
+        # with the same parts handed to it
+        if key in before or (key, parts) in visited:
             continue
+        visited.add((key, parts))
         seen.add(key)
         for path, f, body, code in fns.get(key, []):
             if path.name == "borg_shadow.rs" or SHADOW_ONLY.search(code[max(0, f.start - len(f.signature) - 80): f.start - len(f.signature)]):
                 continue
             if "#[cfg(test)]" in code[: f.start] and "mod tests" in code[code.rfind("#[cfg(test)]", 0, f.start): f.start]:
                 continue
-            for m in live.finditer(body):
-                line = code.count("\n", 0, f.start + m.start()) + 1
-                findings.append(f"{path.name}:{line}: {m.group(0)!r} in {' -> '.join(chain)}")
-            for m in CALL.finditer(body):
-                for callee in resolve(fns, path, m.group(1), m.group(2)):
-                    if callee not in seen:
-                        stack.append((callee, chain + (callee[1],)))
+            body = substitute(body, parts)
+            calls = list(state_calls(body))
+            # a part handed on is checked in the callee that reads it
+            own = blank_spans(body, [sp for *_, spans in calls for sp in spans])
+            first = code.count("\n", 0, f.start)
+            for m in live.finditer(own):
+                line = first + own.count("\n", 0, m.start()) + 1
+                findings.append(f"{ratchet.shown(path)}:{line}: {m.group(0)!r} in {' -> '.join(chain)}")
+            for prefix, name, given, _ in calls:
+                for callee in resolve(fns, path, prefix, name):
+                    sub = callee_parts(fns[callee], given)
+                    if (callee, sub) not in visited:
+                        stack.append((callee, sub, chain + (callee[1],)))
     return seen
 
 

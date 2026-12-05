@@ -2428,8 +2428,10 @@ fn read_square_now(x: i32, y: i32) -> crate::game_view::Square {
 /// effect; with the `track-o-read-check` feature (a diagnostic build, never
 /// shipped), each read is checked: it may not draw from the generator (it
 /// runs in the simple mode on a sentinel value, which any draw changes) and
-/// may not change the player, its upkeep or timed effects, the level's
-/// record, the stores or the game turn. A read that does is reported on
+/// may not change the player, its upkeep, timed effects or gear, the
+/// level and the player's memory of it (squares, objects, monsters), the
+/// stores and their stock, the game turn, the message log, the screen or
+/// the save file (`game_fingerprint`). A read that does is reported on
 /// standard error (`readcheck EFFECT`); the count of reads of each kind is
 /// reported at every power of two (`readcheck ok`).
 #[cfg(feature = "track-o-read-check")]
@@ -2437,22 +2439,26 @@ fn read_checked<T>(what: &'static str, read: impl FnOnce() -> T) -> T {
     use std::cell::RefCell;
     thread_local!(static COUNTS: RefCell<std::collections::HashMap<&'static str, u64>> = RefCell::default());
     const SENTINEL: u32 = 0x5eed_0b0e;
-    let before = game_fingerprint();
-    let (quick, value) = rand_state();
-    set_rand_state(true, SENTINEL);
-    let r = read();
-    let drew = rand_state().1 != SENTINEL;
-    set_rand_state(quick, value);
-    let changed = game_fingerprint() != before;
-    if drew || changed {
-        eprintln!("readcheck EFFECT {what} drew={drew} changed={changed}");
-    }
     let n = COUNTS.with(|c| {
         let mut c = c.borrow_mut();
         let n = c.entry(what).or_insert(0);
         *n += 1;
         *n
     });
+    // The level is hashed for the first 64 reads of each kind and every
+    // 64th after (a read of the whole map costs as much as thousands of
+    // reads): each kind is one code path, checked many times a game.
+    let level = n <= 64 || n.is_multiple_of(64);
+    let before = game_fingerprint(level);
+    let (quick, value) = rand_state();
+    set_rand_state(true, SENTINEL);
+    let r = read();
+    let drew = rand_state().1 != SENTINEL;
+    set_rand_state(quick, value);
+    let changed = game_fingerprint(level) != before;
+    if drew || changed {
+        eprintln!("readcheck EFFECT {what} drew={drew} changed={changed}");
+    }
     if n.is_power_of_two() {
         eprintln!("readcheck ok {what} {n}");
     }
@@ -2466,20 +2472,88 @@ fn read_checked<T>(_what: &'static str, read: impl FnOnce() -> T) -> T {
 }
 
 /// A hash of the game state a read could change (see `read_checked`).
+///
+/// It follows the pointers a read could write behind (O16, #412): the
+/// objects of the gear, the stores' stock (and the player's knowledge of
+/// each), the level's objects, monsters, squares (with their flags) and
+/// heat maps, for the level and the player's memory of it (`level`, which
+/// `read_checked` asks for on a sample of the reads). It also hashes
+/// what a read could only show: the message log (its length and newest
+/// message) and the main term's screen, cursor and key queue. The game's
+/// other generator, `Rand_simple`, keeps its seed in a function-local
+/// static the check cannot read; its only caller is `file_get_savefile`,
+/// reached only by `savefile_save`, so the check hashes the save file's
+/// size and modification time instead: a read that saved would change them.
 #[cfg(feature = "track-o-read-check")]
-fn game_fingerprint() -> u64 {
+fn game_fingerprint(level: bool) -> u64 {
+    use crate::headers::object_h::{curse_data, object};
+    use std::collections::hash_map::DefaultHasher;
     use std::hash::Hasher;
-    fn bytes<T>(h: &mut std::collections::hash_map::DefaultHasher, p: *const T, n: usize) {
+    fn bytes<T>(h: &mut DefaultHasher, p: *const T, n: usize) {
         if !p.is_null() {
             // SAFETY: a diagnostic read of `n` live values of type T (see
             // the callers); padding is hashed as it is.
             h.write(unsafe { std::slice::from_raw_parts(p as *const u8, n * core::mem::size_of::<T>()) });
         }
     }
-    let mut h = std::collections::hash_map::DefaultHasher::new();
+    // SAFETY (the helpers below): the pointers are the engine's, each NULL
+    // or live while the game runs, with the sizes the engine allocates.
+    unsafe fn one_object(h: &mut DefaultHasher, o: *const object, z: &crate::headers::init_h::angband_constants) {
+        if o.is_null() {
+            return;
+        }
+        bytes(h, o, 1);
+        bytes(h, (*o).brands, usize::from(z.brand_max));
+        bytes(h, (*o).slays, usize::from(z.slay_max));
+        bytes(h, (*o).curses as *const curse_data, usize::from(z.curse_max));
+    }
+    unsafe fn object(h: &mut DefaultHasher, o: *const object, z: &crate::headers::init_h::angband_constants) {
+        if !o.is_null() {
+            one_object(h, o, z);
+            one_object(h, (*o).known, z);
+        }
+    }
+    unsafe fn list(h: &mut DefaultHasher, mut o: *const object, z: &crate::headers::init_h::angband_constants) {
+        while !o.is_null() {
+            object(h, o, z);
+            o = (*o).next;
+        }
+    }
+    unsafe fn chunk(h: &mut DefaultHasher, c: *const headers::cave_h::chunk, z: &crate::headers::init_h::angband_constants) {
+        if c.is_null() {
+            return;
+        }
+        bytes(h, c, 1);
+        let (height, width) = (usize::try_from((*c).height).unwrap_or(0), usize::try_from((*c).width).unwrap_or(0));
+        for y in 0..height {
+            if !(*c).squares.is_null() {
+                let row = *(*c).squares.add(y);
+                bytes(h, row, width);
+                for x in 0..width {
+                    if !row.is_null() {
+                        bytes(h, (*row.add(x)).info, SQUARE_SIZE);
+                    }
+                }
+            }
+            for map in [(*c).noise.grids, (*c).scent.grids] {
+                if !map.is_null() {
+                    bytes(h, *map.add(y), width);
+                }
+            }
+        }
+        if !(*c).objects.is_null() {
+            for i in 0..usize::from((*c).obj_max) {
+                object(h, *(*c).objects.add(i), z);
+            }
+        }
+        bytes(h, (*c).monsters, usize::from((*c).mon_max));
+    }
+    let mut h = DefaultHasher::new();
     // SAFETY: the engine's globals, each NULL or live while the game runs;
-    // `timed` has TMD_MAX entries, `stores` has `store_max`.
+    // `timed` has TMD_MAX entries, `stores` has `store_max`, the term's
+    // rows have its width.
     unsafe {
+        let zi = headers::init_h::z_info;
         let p = crate::headers::player_h::player;
         bytes(&mut h, p, 1);
         if !p.is_null() {
@@ -2487,10 +2561,62 @@ fn game_fingerprint() -> u64 {
             bytes(&mut h, (*p).timed, crate::headers::player_timed_h::TMD_MAX as usize);
         }
         bytes(&mut h, headers::cave_h::cave, 1);
-        if !headers::init_h::z_info.is_null() {
-            bytes(&mut h, crate::headers::store_h::stores, usize::from((*headers::init_h::z_info).store_max));
+        if !zi.is_null() {
+            let z = &*zi;
+            if !p.is_null() {
+                list(&mut h, (*p).gear, z);
+            }
+            if level {
+                if !p.is_null() {
+                    chunk(&mut h, (*p).cave, z);
+                }
+                chunk(&mut h, headers::cave_h::cave, z);
+            }
+            let stores = crate::headers::store_h::stores;
+            bytes(&mut h, stores, usize::from(z.store_max));
+            if !stores.is_null() {
+                for i in 0..usize::from(z.store_max) {
+                    let s = stores.add(i);
+                    list(&mut h, (*s).stock, z);
+                    list(&mut h, (*s).stock_k, z);
+                }
+            }
         }
         h.write_i32(crate::headers::game_world_h::turn);
+        // What a read could only show: the messages and the screen.
+        let n = crate::headers::message_h::messages_num();
+        h.write_u16(n);
+        if n > 0 {
+            let m = crate::headers::message_h::message_str(0);
+            if !m.is_null() {
+                h.write(std::ffi::CStr::from_ptr(m).to_bytes());
+            }
+        }
+        let t = crate::headers::ui_term_h::Term;
+        if !t.is_null() {
+            bytes(&mut h, t, 1);
+            let scr = (*t).scr;
+            if !scr.is_null() {
+                bytes(&mut h, scr, 1);
+                let (wid, hgt) = (usize::try_from((*t).wid).unwrap_or(0), usize::try_from((*t).hgt).unwrap_or(0));
+                for y in 0..hgt {
+                    if !(*scr).a.is_null() {
+                        bytes(&mut h, *(*scr).a.add(y), wid);
+                    }
+                    if !(*scr).c.is_null() {
+                        bytes(&mut h, *(*scr).c.add(y), wid);
+                    }
+                }
+            }
+        }
+        // `Rand_simple`'s only use: a save, which rewrites the save file.
+        let path = std::ffi::CStr::from_ptr(std::ptr::addr_of!(crate::headers::ui_game_h::savefile).cast::<core::ffi::c_char>());
+        if let Ok(meta) = std::fs::metadata(path.to_string_lossy().as_ref()) {
+            h.write_u64(meta.len());
+            if let Ok(t) = meta.modified() {
+                h.write_u128(t.duration_since(std::time::UNIX_EPOCH).map(|d| d.as_nanos()).unwrap_or(0));
+            }
+        }
     }
     h.finish()
 }

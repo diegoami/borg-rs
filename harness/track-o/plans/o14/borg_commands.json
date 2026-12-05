@@ -1,0 +1,24 @@
+[
+ {
+  "part": "grid",
+  "doc": "The ^Z commands that show the map's grids: features, targets, monsters, objects, flows, fear, line of sight.",
+  "fns": [
+   "get_feature_display",
+   "grid_feature_shown",
+   "borg_cmd_grid_feature",
+   "borg_cmd_grid_target_feature",
+   "borg_cmd_grid_target_info",
+   "borg_cmd_grid_target_danger",
+   "borg_cmd_steps",
+   "borg_cmd_grid_monsters",
+   "borg_cmd_grid_objects",
+   "borg_cmd_targeting",
+   "borg_cmd_flow",
+   "borg_cmd_fear",
+   "borg_cmd_time",
+   "screen_hgt",
+   "screen_wid",
+   "borg_cmd_grid_line_of_sight"
+  ]
+ }
+]

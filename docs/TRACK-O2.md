@@ -1,0 +1,95 @@
+# Track O2: continue restructuring the Rust Borg in place
+
+Track O2 continues [Track O](TRACK-O.md), which was promoted to `main` by
+[#417](https://github.com/diegoami/borg-rs/pull/417). It keeps Track O's
+purpose: the Borg plays exactly as before, and its code becomes easier to read,
+test and change. Epic: [#425](https://github.com/diegoami/borg-rs/issues/425).
+Owner direction (2026-12-04): all seven steps, starting with O10, with Track R
+kept separate. The owner added O13b on 2026-12-04, after O11.
+
+## Donor, branch and rules
+
+| Item | Value |
+| --- | --- |
+| Donor | `main` at `985f99a70ac2dcc9585912130bb2e4f35c0b9737`, the promotion of Track O, frozen (`harness/track-o/check.py`, `DONOR`). See [LINEAGE.md](LINEAGE.md) for what it plays: the patched v16 Borg in the default build, and the stock Borg of Angband `c14fa18b0` in the vanilla build. |
+| Integration branch | `feature/track-o2`, created from the donor |
+| Task branches | `task/track-o2-<step>-<short-name>`, from `feature/track-o2`, merged back by pull request |
+| Label and milestone | `track:O`, "Track O2" |
+
+Track O's rules 1 to 6 apply unchanged, including the owner's reading of rule 1
+on engine calls with an effect. Track R stays separate: neither branch takes the
+other's commits.
+
+## The gate
+
+Track O's gate, with one addition:
+
+- **The vanilla lanes** (`harness/track-o/check.py`): smoke, saved controls,
+  formula, money, town plan, death, vault, the negative control, and the Zoo
+  `classes-18` and `classes-18-300k` suites. Both arms are built with
+  `harness/vanilla/check.sh`.
+- **The patched lanes** (`harness/track-o/patched.py`, O10). Both arms are
+  built with `BORG_IMPL=rust harness/build.sh`, the default build that releases
+  ship. Each arm runs the patched suites `smoke`, `full` and `options`, and
+  `harness/diff` must find every run identical on keys, messages and state. A
+  negative control changes one key in the candidate, and the lane must catch
+  it.
+
+A pull request merges into `feature/track-o2` when both sets of lanes and the
+ratchet pass.
+
+## The ratchet
+
+Track O's measures and `harness/track-o/baseline.json`, starting from the values
+at the donor. O12 adds `fn_ref_state` to the ratcheted measures, and O13 adds a
+measure of bare integers used for slots, directions and indices.
+
+| Measure | Exact definition | Value when added |
+| --- | --- | --- |
+| `fn_ref_state` (O12) | A function item with a body whose signature contains `&BorgState` and not `&mut BorgState` (a `&mut BorgState` function with a callback typed `fn(&BorgState)` is not counted: the completion review found one counted, so the value fell from 261 to 260). | 479 |
+| `raw_ints` (O13) | A parameter, field or binding named `slot`, `*_slot`, `item`, `*_item`, `dir`, `*_dir`, `direction`, `book`, or as an item or monster index (`i_idx`, `item_idx`, `k_idx`, `kidx`, `m_idx`, `midx`, `r_idx`, `ridx`, `kill_idx`, `summoner_idx`, `stair_idx`, `t_idx`, `take_idx`), typed as a bare integer (`i8` to `u128`, `isize`, `usize`). `engine.rs` is excluded: it names the engine's own integers. The Borg's types are in `borg-rs/src/borg_types.rs`. | 88 |
+| `action_records` (O13b) | An assignment (`=`, `+=`, `-=`) to `no_rest_prep` or `see_inv`, or to a `.times` count, and a call of `borg_delete_kill` or `borg_delete_take`, outside `borg_execute.rs`. The executor writes an action's records from the decision's `Record`s (`borg_record`); the writes that are not an action's record (time passing, the game's messages, set-up, trials) are named exceptions, and so are the decisions that delete the kill and take records they act on: a deletion notes what it forgets, and the notes reach the game's message log, which the gate compares, in the donor's order. | 0 (38 excepted); 37 after O15 removed a test's exception |
+| `long_modules` (O14) | A source file over 1,500 lines, counted once. A long module is split into parts, `borg-rs/src/<stem>/<stem>_<part>.rs`, by `harness/track-o/split.py` under the plans in `harness/track-o/plans/o14/` (no function body changes). The records (`mut-functions.md`, `ref-functions.md`, `modules.md`, kitcheck) count a part as part of its module. `engine.rs`, the engine boundary, is a named exception. | 0 (1 excepted); 18 modules over 1,500 lines before the split. Since O15 a file's test modules are not counted: `borg_store_sell.rs` is 1,506 lines with its tests |
+
+**Test code is not measured (O15).** The ratchet measures the code that plays. Every measure skips the `#[cfg(test)] mod tests` blocks and the test-only files (`engine_free.rs`, `test_state.rs`, `test_tables.rs`), as `mutlist.py` and `modules.py` already skipped test modules; `long_modules` counts a file's lines without its test modules. Without this, the O15 tests and their helpers raised `fn_mut_state` and put `borg_store_sell.rs` over 1,500 lines. The change moved the counts from `fn_mut_state` 475, `fn_ref_state` 262, `raw_ints` 84 to 473, 261 and 80. It also left 46 exceptions matching nothing, which O15 removed: 15 for functions in test modules, 25 parent-file copies of exceptions that O14's split moved to the part files, and 6 that were already unused (`borg_io.rs` `flush` and `flush_all`, which take `&BorgState`; `borg_think.rs` `think_clock` and `borg_update_messages.rs` under `engine_in_borg`; `borg_commands_grid.rs` under `notice`; `test_caution`, a test). The ratchet does not report an unused exception ([#437](https://github.com/diegoami/borg-rs/issues/437)).
+
+**A function that stops writing (O13b).** When a function no longer writes the state, it moves from `fn_mut_state` to `fn_ref_state` if what it reads is a helper that takes the whole state (`borg_spell`, the item helpers; #432). So `fn_ref_state` may rise by as much as `fn_mut_state` falls in the same change (`TRADES` in `ratchet.py`). The baseline records both values.
+
+## The read check (O16)
+
+Rule 1 lets a read of the game move only if it has no effect. The diagnostic build `--features track-o-read-check` (never shipped; `read_checked` and `game_fingerprint` in `borg-rs/src/engine.rs`) checks every read of the game view, a square or an object:
+
+- **The generator.** The read runs in the simple mode on a sentinel value; any draw changes it.
+- **The state, followed through its pointers (O16, #412).** The player, its upkeep, timed effects and gear (each object with its brands, slays and curses, and the player's knowledge of it); the stores and their stock (and known stock); the level and the player's memory of it (each square with its flags, the noise and scent maps, the objects and the monsters); the game turn. The two maps are hashed on each read kind's first 64 reads and every 64th after, because hashing them on every read made the runs time out. A systematic effect (one a kind of read has whenever it runs) is caught; a one-off effect on the level between two sampled reads, overwritten before the next, may not be.
+- **What a read could only show.** The message log (its length and newest message) and the main term's screen, cursor and key queue.
+- **`Rand_simple`.** Its seed is a static inside the function, which the check cannot read. Its only caller is `file_get_savefile`, reached only by `savefile_save`, so the check hashes the save file's size and modification time: a read that saved would change them.
+
+What it does not follow (the completion review, #425): the order of the pack and quiver (`upkeep->inven`, `upkeep->quiver`: their objects are the gear list, which is hashed, but not their order), the player's rune knowledge (`player->obj_k`), the kinds' awareness (`k_info[].aware`), and the level's monster groups. A read that changed only these would be reported clean. It compares the state before and after each read, so a read that wrote and restored state within itself would not be reported either. The gate lanes, which compare keys, messages, state and saves with the donor, are the check for these.
+
+What it still does not see, and why that is safe: **uninitialized padding** is hashed as it is, so a read that copied a struct over itself could be reported without an effect, but nothing it writes is missed; **output that leaves the game** (standard output, a log file) is not hashed: `PRICE_DEBUG`, the pricing log the issue names, is not defined in any of our builds, so `price_item` writes nothing.
+
+**Result (O16).** The instrumented build ran every local gate lane (smoke 4/4, saved 10/10, formula 2/2, money 1/1, town 2/2, death 1/1, vault 1/1), all identical to the donor, with no read reported as having an effect. A single run reads up to 524,288 squares. The instrumented runs take up to forty times as long, so the saved lane needs a run timeout above the gate's 120 seconds (one start took longer); the Zoo lanes run without the feature.
+
+## Steps
+
+| Step | Change | Exit criteria |
+| --- | --- | --- |
+| [O10](https://github.com/diegoami/borg-rs/issues/418) | **A gate lane for the patched build.** | The patched lanes run on every Track O2 pull request, and their negative control fails. |
+| [O11](https://github.com/diegoami/borg-rs/issues/419) | **Update, decide, act.** Move the Borg's own state writes out of decision code where the donor interleaves them, wherever the gate shows that play is unchanged. | The functions that take `&mut BorgState` (680 at the donor, counted in `docs/track-o/mut-functions.md`, check-table functions included) fall, and each remaining entry says why it must write. The ratcheted `fn_mut_state` (511) does not count the check-table functions under the table exceptions. |
+| [O12](https://github.com/diegoami/borg-rs/issues/420) | **Narrow views.** Scoring and decision functions take the views they use (`Me`, `Kit`, the game view, specific records) instead of `&BorgState`. | `fn_ref_state` is ratcheted, and each remaining function on it is named with a reason (`docs/track-o/ref-functions.md`, generated by `harness/track-o/reflist.py`). |
+| [O13](https://github.com/diegoami/borg-rs/issues/421) | **Borg types.** Slots, directions, item and monster indices, and grid positions become named types; `Command` uses them. | `Command` and the check table take no bare integer for these. A ratchet measure counts the rest. |
+| [O13b](https://github.com/diegoami/borg-rs/issues/429) | **Act, then record.** An action's records (`no_rest_prep` after a prep spell, a spell's cast count, kill and take records deleted on sight) move out of decision code; the executor writes them from the `Command` it executed. After O13, so the records use the typed commands; before O14, so each function moves once. | Action records are written only by the executor, or by named exceptions with a reason. The `&mut BorgState` list falls by every function that took it only for those records. |
+| [O14](https://github.com/diegoami/borg-rs/issues/422) | **Split the large modules** along the check table and the score/perform split. No function body changes. | No Borg module is over 1,500 lines, except named ones. The module records are regenerated. |
+| [O15](https://github.com/diegoami/borg-rs/issues/423) | **More engine-free tests:** flows and pathing, store buying and selling, the town planner, item use. | Each area has engine-free tests whose expected values are derived. |
+| [O16](https://github.com/diegoami/borg-rs/issues/424) | **The recorded limits:** the read check's coverage (#412) and hidden writes in the module records (#413). | #412 and #413 are closed. |
+
+## Reviews and completion
+
+The owner chooses the reviewer. Track O2 is complete when every exit criterion
+holds on one commit of `feature/track-o2` that passes the full gate. Promotion
+to `main` is a separate owner decision.
+
+## Out of scope
+
+As in Track O: any change to how the Borg plays (fixes included), modes, goals
+with budgets, and renaming for its own sake.

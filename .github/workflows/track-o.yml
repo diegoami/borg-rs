@@ -1,11 +1,11 @@
 name: track-o
 on:
   pull_request:
-    branches: [feature/track-o]
+    branches: [feature/track-o, feature/track-o2]
   push:
     # Task branches too: pull-request events opened by an app token start
     # no workflow, pushes do.
-    branches: [feature/track-o, 'task/track-o-**']
+    branches: [feature/track-o, 'task/track-o-**', feature/track-o2, 'task/track-o2-**']
   workflow_dispatch:
 
 permissions:
@@ -28,16 +28,30 @@ jobs:
         run: python3 harness/track-o/kitcheck.py
       - name: The named list of functions that take the state mutably is current (O6)
         run: python3 harness/track-o/mutlist.py --check
+      - name: The named list of functions that take the whole state is current (O12)
+        run: python3 harness/track-o/reflist.py --check
       - name: The module records are current (O9)
         run: python3 harness/track-o/modules.py --check
       - name: The engine-free tests' game tables are the engine's (O9)
         run: python3 harness/track-o/test_tables.py --check
-      - name: The baseline may not rise above feature/track-o's
+      - name: The baseline may not rise above its integration branch's
+        env:
+          BASE_REF: ${{ github.base_ref }}
+          REF_NAME: ${{ github.ref_name }}
         run: |
-          git show "origin/feature/track-o:harness/track-o/baseline.json" > "$RUNNER_TEMP/base-baseline.json" 2>/dev/null || {
-            echo "feature/track-o has no baseline yet"; exit 0; }
+          # The pull request's base; on a push, the track's integration branch
+          # (Track O2's branches compare with feature/track-o2).
+          base="$BASE_REF"
+          if [ -z "$base" ]; then
+            case "$REF_NAME" in
+              feature/track-o2|task/track-o2-*) base=feature/track-o2 ;;
+              *) base=feature/track-o ;;
+            esac
+          fi
+          git show "origin/$base:harness/track-o/baseline.json" > "$RUNNER_TEMP/base-baseline.json" 2>/dev/null || {
+            echo "$base has no baseline yet"; exit 0; }
           python3 harness/track-o/ratchet.py --against "$RUNNER_TEMP/base-baseline.json"
-          git diff "origin/feature/track-o" -- harness/track-o/baseline.json
+          git diff "origin/$base" -- harness/track-o/baseline.json
 
   engine-free-tests:
     runs-on: ubuntu-24.04
@@ -49,9 +63,9 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - name: Engine-free Rust tests (no C engine, no cmake)
         run: cargo test --release --manifest-path borg-rs/Cargo.toml
-      - name: Every feature set compiles (test-only features included)
+      - name: Every feature set compiles (test-only and diagnostic features included)
         run: |
-          for features in vanilla-angband test-town-review test-force-nested recording; do
+          for features in vanilla-angband test-town-review test-force-nested recording vanilla-angband,track-o-read-check; do
             cargo check --release --tests --manifest-path borg-rs/Cargo.toml --features "$features"
           done
 
@@ -111,5 +125,42 @@ jobs:
             ${{ runner.temp }}/candidate/identity
             ${{ runner.temp }}/donor/source/build/rust/BUILD_ID
             ${{ runner.temp }}/candidate/source/build/rust/BUILD_ID
+          retention-days: 90
+          if-no-files-found: error
+
+  # O10 (#418): the default (patched) build, the one releases ship. The gate
+  # lanes above play the vanilla build only.
+  patched:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        lane: [smoke, full, options, negative]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - uses: dtolnay/rust-toolchain@stable
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq bc cmake libx11-dev
+      - name: Check out the frozen Rust donor
+        run: |
+          donor=$(PYTHONPATH=harness/track-o python3 -c 'from check import DONOR; print(DONOR)')
+          git fetch --no-tags --depth 1 origin "$donor"
+          git worktree add --detach "$RUNNER_TEMP/patched-donor" "$donor"
+      - name: Compare donor and candidate on the patched build (${{ matrix.lane }})
+        run: |
+          case "${{ matrix.lane }}" in
+            negative) lane=(--negative-control) ;;
+            *) lane=(--suite "${{ matrix.lane }}") ;;
+          esac
+          python3 harness/track-o/patched.py "$RUNNER_TEMP/patched-donor" "$GITHUB_WORKSPACE" \
+            "$RUNNER_TEMP/patched-${{ matrix.lane }}" "${lane[@]}"
+      - name: Retain receipts and raw streams
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: track-o-patched-${{ matrix.lane }}
+          path: ${{ runner.temp }}/patched-${{ matrix.lane }}/
           retention-days: 90
           if-no-files-found: error

@@ -32,13 +32,14 @@ RUST_ENTRY = '''
         }
     }
 '''
-RUST_FIXTURE = {
-    "donor": ('pub fn borg_think_dungeon(st: &mut BorgState) -> bool {', RUST_ENTRY),
-    # O7: the level size is one of the live game values (`st.game`).
-    # O8, O7: the dungeon think is given the generator and the screen.
-    "candidate": ('pub fn borg_think_dungeon(st: &mut BorgState, rng: &mut dyn crate::rng::Draw, screen: &mut dyn crate::screen::Screen) -> bool {',
-                  RUST_ENTRY.replace("engine::cave_size()", "st.game.cave_size()")),
-}
+# O7: the level size is one of the live game values (`st.game`).
+# O8, O7: the dungeon think is given the generator and the screen.
+TRACK_O_FIXTURE = ('pub fn borg_think_dungeon(st: &mut BorgState, rng: &mut dyn crate::rng::Draw, screen: &mut dyn crate::screen::Screen) -> bool {',
+                   RUST_ENTRY.replace("engine::cave_size()", "st.game.cave_size()"))
+# Track O2's donor (985f99a7) is Track O's final code, so both arms take the
+# fixture Track O's candidate took. Track O's own donor (a4ccd0db) took
+# ('pub fn borg_think_dungeon(st: &mut BorgState) -> bool {', RUST_ENTRY).
+RUST_FIXTURE = {"donor": TRACK_O_FIXTURE, "candidate": TRACK_O_FIXTURE}
 
 
 def install_fixture(root, arm):

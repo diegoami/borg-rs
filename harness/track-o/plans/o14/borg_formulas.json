@@ -1,0 +1,46 @@
+[
+ {
+  "part": "parse",
+  "doc": "Reading the formulas file: its sections, values, conditions and depth and power lines.",
+  "fns": [
+   "parse_calculation",
+   "calculate",
+   "formula_error",
+   "formula_error_format",
+   "parse_depth",
+   "is_all_number",
+   "parse_formula_section",
+   "parse_bracketed_formula",
+   "parse_condition",
+   "parse_reward",
+   "parse_range",
+   "get_value_type",
+   "get_value_index",
+   "calculate_from_value",
+   "parse_value_in",
+   "get_section",
+   "scan_sections",
+   "parse_depth_line",
+   "parse_power_line",
+   "borg_load_formulas_from",
+   "load_formulas"
+  ]
+ },
+ {
+  "part": "power",
+  "doc": "The dynamic power, preparedness and restock values the formulas compute.",
+  "fns": [
+   "check_condition",
+   "reward_value",
+   "calc_power",
+   "used_immediately_as",
+   "spell_entry",
+   "sub_long",
+   "borg_power_dynamic_as",
+   "depth_lines",
+   "dynamic_reason",
+   "borg_prepared_dynamic_as",
+   "borg_restock_dynamic_as"
+  ]
+ }
+]

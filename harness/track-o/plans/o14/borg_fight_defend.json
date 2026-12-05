@@ -1,0 +1,14 @@
+[
+ {"part": "buffs", "doc": "Preparations that raise the Borg: bless, speed, grim purpose, heroism, regeneration, berserk strength, smite evil, stone skin; score and act.",
+  "fns": ["borg_defend_aux_bless", "borg_defend_aux_bless_score", "borg_defend_aux_speed", "borg_defend_aux_speed_score", "borg_defend_aux_grim_purpose", "borg_defend_aux_grim_purpose_score", "borg_defend_aux_shield", "borg_defend_aux_shield_score", "borg_defend_aux_hero", "borg_defend_aux_hero_score", "borg_defend_aux_regen", "borg_defend_aux_regen_score", "borg_defend_aux_berserk", "borg_defend_aux_berserk_score", "near_evil", "borg_defend_aux_smite_evil", "borg_defend_aux_smite_evil_score"]},
+ {"part": "resist", "doc": "Resistances and protection from evil; score and act.",
+  "fns": ["borg_defend_aux_resist_fecap", "borg_defend_aux_resist_fecap_score", "borg_defend_aux_resist_f", "borg_defend_aux_resist_f_score", "borg_defend_aux_resist_c", "borg_defend_aux_resist_c_score", "borg_defend_aux_resist_a", "borg_defend_aux_resist_a_score", "borg_defend_aux_resist_e", "borg_defend_aux_resist_e_score", "borg_defend_aux_resist_p", "borg_defend_aux_resist_p_score", "borg_defend_aux_prot_evil", "borg_defend_aux_prot_evil_score"]},
+ {"part": "escape", "doc": "Getting monsters away or out of sight: teleport other, teleport level, invisibility, light beam, panel shift, resting; score and act.",
+  "fns": ["borg_defend_aux_tele_away", "borg_defend_aux_tele_away_score", "borg_defend_aux_teleportlevel", "borg_defend_aux_teleportlevel_score", "borg_defend_aux_inviso", "borg_defend_aux_inviso_score", "borg_defend_aux_lbeam", "borg_defend_aux_lbeam_score", "shift_as_precaution", "borg_defend_panel_shift", "borg_defend_aux_rest", "borg_defend_aux_rest_score"]},
+ {"part": "terrain", "doc": "Changing the ground: glyph of warding, doors, earthquake, destruction; score and act.",
+  "fns": ["borg_defend_aux_glyph", "borg_defend_aux_glyph_score", "borg_defend_aux_create_door", "borg_defend_aux_create_door_score", "borg_defend_aux_earthquake", "borg_defend_aux_earthquake_score", "borg_defend_aux_destruction", "borg_defend_aux_destruction_score"]},
+ {"part": "genocide", "doc": "Removing monsters: mass genocide, genocide, banishment; score and act.",
+  "fns": ["borg_defend_aux_mass_genocide", "borg_defend_aux_mass_genocide_score", "borg_defend_aux_genocide", "borg_defend_aux_genocide_score", "borg_defend_aux_genocide_nasties", "borg_defend_aux_genocide_nasties_score", "banish_note", "borg_defend_aux_banishment", "borg_defend_aux_banishment_score"]},
+ {"part": "morgoth", "doc": "The defences against Morgoth: teleport him away, banish around him, light his room; score and act.",
+  "fns": ["borg_defend_aux_tele_away_morgoth", "borg_defend_aux_tele_away_morgoth_score", "borg_defend_aux_banishment_morgoth", "borg_defend_aux_banishment_morgoth_score", "borg_defend_aux_light_morgoth", "borg_defend_aux_light_morgoth_score"]}
+]

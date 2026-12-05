@@ -1,0 +1,18 @@
+[
+ {
+  "part": "equipment",
+  "doc": "The power of the worn equipment and its activations (`borg_power_equipment_as`).",
+  "fns": [
+   "activation_bonus",
+   "borg_power_equipment",
+   "borg_power_equipment_as"
+  ]
+ },
+ {
+  "part": "inventory",
+  "doc": "The power of the pack (`borg_power_inventory_as`).",
+  "fns": [
+   "borg_power_inventory_as"
+  ]
+ }
+]

@@ -12,8 +12,18 @@ build's commit:
 - the food levels `PY_FOOD_WEAK`, `PY_FOOD_HUNGRY`, `PY_FOOD_FULL` and
   `PY_FOOD_MAX`, as player-timed.c sets them: the FOOD grades of
   player_timed.txt times `food-value` (constants.txt);
-- the svals of the light sources (object.txt, in the order of their kind:
-  a tval's svals count from 1);
+- the svals of the light sources, the Potions of Cure Light and Critical
+  Wounds, Phase Door and the Ration of Food (object.txt, in the order of their kind: a tval's svals
+  count from 1);
+- a few object kinds (object.txt): the Wooden Torch, the Ration of Food,
+  the Potions of Cure Light, Serious and Critical Wounds and the Scroll of
+  Phase Door, with their tval, sval, cost and effects (the effect's index
+  in list-effects.h after `EF_NONE`, its subtype as effects.c's
+  `effect_subtype` reads it: a timed effect's index in
+  list-player-timed.h, a nourishment's mode), at the test table's own
+  indices (1 on; 0 is a blank kind), with object_base.txt's default stack;
+- `z_info->store_max`, as init.c counts it (the terrain with the SHOP flag
+  in terrain.txt), and `z_info->store_inven_max` (constants.txt);
 - `z_info->mon_blows_max`, as mon-init.c computes it: the most blows of any
   race in monster.txt;
 - a few monster races, as mon-init.c parses them from monster.txt and
@@ -204,11 +214,79 @@ def main():
     w("/// grades Weak, Hungry, Fed and Full (player_timed.txt) times `food-value`")
     w(f"pub(crate) const FOOD_LEVELS: (i32, i32, i32, i32) = ({grades['Weak']}, {grades['Hungry']}, {grades['Fed']}, {grades['Full']});")
     w("")
-    lights = [dict(r)["name"] for r in records("object.txt") if dict(r).get("type") == "light"]
-    for name in ["Wooden Torch", "Lantern"]:
-        sv = 1 + [re.sub(r"^& |~$", "", n) for n in lights].index(name)
-        w(f"/// The sval of the {name} (object.txt)")
-        w(f"pub(crate) const SV_{name.split()[-1].upper()}: u8 = {sv};")
+    def sval(kind, name):
+        names = [re.sub(r"^& |~", "", dict(r)["name"]) for r in records("object.txt") if dict(r).get("type") == kind]
+        return 1 + names.index(name)
+    for kind, name, const in [("light", "Wooden Torch", "SV_TORCH"), ("light", "Lantern", "SV_LANTERN"),
+                              ("potion", "Cure Light Wounds", "SV_POTION_CLW"),
+                              ("potion", "Cure Critical Wounds", "SV_POTION_CCW"),
+                              ("scroll", "Phase Door", "SV_SCROLL_PHASE"),
+                              ("food", "Ration of Food", "SV_FOOD_RATION")]:
+        w(f"/// The sval of the {kind} {name} (object.txt)")
+        w(f"pub(crate) const {const}: u8 = {sval(kind, name)};")
+    w("")
+    shops = sum(1 for r in records("terrain.txt")
+                if "SHOP" in " ".join(v for k, v in r if k == "flags").replace("|", " ").split())
+    inven = int(re.search(r"^store:inven-max:(\d+)", (DATA / "constants.txt").read_text(), re.M).group(1))
+    w("/// `z_info->store_max`: the terrain with the SHOP flag (terrain.txt; init.c)")
+    w(f"pub(crate) const STORE_MAX: u16 = {shops};")
+    w("/// `z_info->store_inven_max` (constants.txt `store:inven-max`)")
+    w(f"pub(crate) const STORE_INVEN_MAX: u16 = {inven};")
+    w("")
+    effects = re.findall(r"^EFFECT\((\w+)", (SRC / "list-effects.h").read_text(), re.M)
+    timed = re.findall(r"^TMD\((\w+)", (SRC / "list-player-timed.h").read_text(), re.M)
+    nourish = ["INC_BY", "DEC_BY", "SET_TO", "INC_TO"]
+    tvals = {"light": "TV_LIGHT", "food": "TV_FOOD", "potion": "TV_POTION", "scroll": "TV_SCROLL"}
+    stack = int(re.search(r"^default:max-stack:(\d+)", (DATA / "object_base.txt").read_text(), re.M).group(1))
+    kinds = []
+    for kind, name, const in [("light", "Wooden Torch", "KIND_TORCH"), ("food", "Ration of Food", "KIND_RATION"),
+                              ("potion", "Cure Light Wounds", "KIND_CLW"),
+                              ("potion", "Cure Serious Wounds", "KIND_CSW"),
+                              ("potion", "Cure Critical Wounds", "KIND_CCW"),
+                              ("scroll", "Phase Door", "KIND_PHASE")]:
+        rec = next(r for r in records("object.txt")
+                   if dict(r).get("type") == kind and re.sub(r"^& |~", "", dict(r)["name"]) == name)
+        effs = []
+        for k, v in rec:
+            if k != "effect":
+                continue
+            eff, _, sub = v.partition(":")
+            if not sub:
+                s = 0
+            elif eff in ("CURE", "TIMED_SET", "TIMED_INC", "TIMED_INC_NO_RES", "TIMED_DEC"):
+                s = timed.index(sub)
+            elif eff == "NOURISH":
+                s = nourish.index(sub)
+            else:
+                sys.exit(f"{name}: effect subtype {v} not read")
+            effs.append((1 + effects.index(eff), s))
+        kinds.append((const, kind, name, sval(kind, name), int(dict(rec)["cost"]), effs))
+    w("/// The test table's object kinds; their indices:")
+    for i, (const, *_rest) in enumerate(kinds, start=1):
+        w(f"pub(crate) const {const}: u32 = {i};")
+    w("")
+    w("/// `k_info` for the tests: a blank kind 0 and the kinds above (object.txt:")
+    w("/// tval, sval, cost, the effects as `(index, subtype)`), each of its base's")
+    w(f"/// default stack ({stack}, object_base.txt).")
+    w("pub(crate) fn kinds() -> Vec<crate::knowledge::Kind> {")
+    w("    use crate::headers::list_tvals_h::*;")
+    w("    let kind = |kidx: u32, tval: u32, sval: i32, cost: i32, name: &str, effects: Vec<(u16, i32)>| crate::knowledge::Kind {")
+    w("        kidx,")
+    w("        tval: tval as i32,")
+    w("        sval,")
+    w("        cost,")
+    w("        name: Some(std::ffi::CString::new(name).unwrap()),")
+    w(f"        base_max_stack: Some({stack}),")
+    w("        effects,")
+    w("        ..Default::default()")
+    w("    };")
+    w("    vec![")
+    w("        crate::knowledge::Kind::default(),")
+    for i, (const, kind, name, sv, cost, effs) in enumerate(kinds, start=1):
+        e = ", ".join(f"({a}, {b})" for a, b in effs)
+        w(f"        kind({i}, {tvals[kind]}, {sv}, {cost}, \"{name}\", vec![{e}]),")
+    w("    ]")
+    w("}")
     w("")
     w("/// `z_info->mon_blows_max`: the most blows of a race in monster.txt")
     w(f"pub(crate) const MON_BLOWS_MAX: u8 = {blows_max};")

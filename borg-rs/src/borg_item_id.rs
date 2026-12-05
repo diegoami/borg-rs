@@ -14,6 +14,7 @@
 //!    and not for profit purposes provided that this copyright and statement
 //!    are included in all such copies.  Other copyrights may also apply.
 
+use crate::borg_types::Slot;
 use crate::borg_danger::Me;
 use crate::borg_execute::{borg_execute, Command};
 use crate::borg_item::{inven_wield, quiver_end};
@@ -67,13 +68,13 @@ pub fn borg_object_fully_id(st: &BorgState) -> bool {
             && (note == b"{ }" || note.is_empty() || contains(&note, b"uncursed"))
         {
             // make the inscription
-            borg_execute(st, Command::Inscribe);
+            borg_execute(&st.cmds, Command::Inscribe);
 
             if i >= inven_wield() {
                 // C names quiver items by an equipment letter here too.
-                borg_execute(st, Command::ChooseEquip { slot: i, switch: true });
+                borg_execute(&st.cmds, Command::ChooseEquip { slot: Slot(i), switch: true });
             } else {
-                borg_execute(st, Command::ChoosePack(i));
+                borg_execute(&st.cmds, Command::ChoosePack(Slot(i)));
             }
             let mut text = Vec::new();
 
@@ -144,10 +145,10 @@ pub fn borg_object_fully_id(st: &BorgState) -> bool {
                 text.extend_from_slice(b"SInv");
             }
 
-            borg_execute(st, Command::Inscription(text));
+            borg_execute(&st.cmds, Command::Inscription(text));
 
             // end the inscription
-            borg_execute(st, Command::Accept);
+            borg_execute(&st.cmds, Command::Accept);
         }
     }
     true
@@ -157,11 +158,11 @@ pub fn borg_object_fully_id(st: &BorgState) -> bool {
 /// powers. This helper keeps the check isolated in case this ever changes
 /// (`borg_item_note_needs_id`).
 pub fn borg_item_note_needs_id(st: &BorgState, item: &borg_item) -> bool {
-    borg_item_note_needs_id_as(st, &Me::of(st), item)
+    borg_item_note_needs_id_as(&st.store, &Me::of(st), item)
 }
 
 /// `borg_item_note_needs_id` reading the Borg's own records from `me` (Track O, O4).
-pub fn borg_item_note_needs_id_as(st: &BorgState, me: &Me, item: &borg_item) -> bool {
+pub fn borg_item_note_needs_id_as(store: &crate::borg_store::StoreState, me: &Me, item: &borg_item) -> bool {
     if item.ident {
         return false;
     }
@@ -171,7 +172,7 @@ pub fn borg_item_note_needs_id_as(st: &BorgState, me: &Me, item: &borg_item) -> 
         return true;
     }
 
-    contains(&crate::borg_item::item_note_as(st, me, item), b"{??}")
+    contains(&crate::borg_item::item_note_as(&store, me, item), b"{??}")
 }
 
 /// Consumables whose unknown flavour can be learned by a successful sale.

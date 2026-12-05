@@ -21,6 +21,7 @@
 //! (struct copies: a copied item's `note` keeps pointing into the
 //! original's `desc`, as with `memcpy`).
 
+use crate::borg_types::Slot;
 use crate::borg_danger::Me;
 use crate::borg_buy_strategy::{reserve410_unmet_as, retain_reserve410_item_as};
 use crate::borg_home_power::borg_power_home_as;
@@ -73,8 +74,8 @@ pub struct StoreSellState {
 
 /// `(sold_item_tval[p], sold_item_sval[p], sold_item_store[p])`; panics
 /// past the 10 entries.
-pub fn sold_item(st: &BorgState, p: usize) -> (i32, i32, i32) {
-    let s = &st.store_sell;
+pub fn sold_item(store_sell: &crate::borg_store_sell::StoreSellState, p: usize) -> (i32, i32, i32) {
+    let s = &store_sell;
     (s.sold_item_tval[p], s.sold_item_sval[p], s.sold_item_store[p])
 }
 
@@ -110,11 +111,11 @@ fn inven_total() -> i32 {
 
 /// `PACK_SLOTS`: the pack slots not taken by the quiver.
 fn pack_slots(st: &BorgState) -> i32 {
-    pack_slots_as(st, &Me::of(st))
+    pack_slots_as( &Me::of(st))
 }
 
 /// `pack_slots` reading the Borg's own records from `me` (Track O, O4).
-fn pack_slots_as(_st: &BorgState, me: &Me) -> i32 {
+fn pack_slots_as( me: &Me) -> i32 {
     pack_size() - me.borg.tr(BI_QUIVER_SLOTS)
 }
 
@@ -144,7 +145,7 @@ fn home_ware(st: &mut BorgState, n: i32) -> &mut borg_item {
 }
 
 /// `is_swap` reading the Borg's own records from `me` (Track O, O4).
-fn is_swap_as(_st: &BorgState, me: &Me, i: i32) -> bool {
+fn is_swap_as( me: &Me, i: i32) -> bool {
     let weapon_swap = me.trait_swap.weapon_swap;
     if weapon_swap != 0 && i == weapon_swap - 1 {
         return true;
@@ -175,11 +176,11 @@ fn is_swap_as(_st: &BorgState, me: &Me, i: i32) -> bool {
 /// Ego items may stack as long as they have the same ego-item type.
 /// This is primarily to allow ego-missiles to stack.
 pub(crate) fn borg_object_similar(st: &BorgState, o_ptr: &borg_item, j_ptr: &borg_item) -> bool {
-    borg_object_similar_as(st, &Me::of(st), o_ptr, j_ptr)
+    borg_object_similar_as(&st.store, &Me::of(st), o_ptr, j_ptr)
 }
 
 /// `borg_object_similar` reading the Borg's own records from `me` (Track O, O4).
-pub(crate) fn borg_object_similar_as(st: &BorgState, me: &Me, o_ptr: &borg_item, j_ptr: &borg_item) -> bool {
+pub(crate) fn borg_object_similar_as(store: &crate::borg_store::StoreState, me: &Me, o_ptr: &borg_item, j_ptr: &borg_item) -> bool {
     // NOTE: This assumes the giving of one item at a time
     let total = i32::from(o_ptr.iqty) + 1;
 
@@ -335,8 +336,8 @@ pub(crate) fn borg_object_similar_as(st: &BorgState, me: &Me, o_ptr: &borg_item,
     }
 
     if o_note && j_note {
-        let a = crate::borg_item::item_note_as(st, me, o_ptr);
-        let b = crate::borg_item::item_note_as(st, me, j_ptr);
+        let a = crate::borg_item::item_note_as(&store, me, o_ptr);
+        let b = crate::borg_item::item_note_as(&store, me, j_ptr);
         if !a.is_empty() && !b.is_empty() && a != b {
             return false;
         }
@@ -360,11 +361,11 @@ pub(crate) fn borg_object_similar_as(st: &BorgState, me: &Me, o_ptr: &borg_item,
 /// items this is 1, but for certain items (such as ammunition)
 /// it may be higher.  -- RML
 pub fn borg_min_item_quantity(st: &BorgState, item: &borg_item) -> i32 {
-    borg_min_item_quantity_as(st, &Me::of(st), item)
+    borg_min_item_quantity_as( &Me::of(st), item)
 }
 
 /// `borg_min_item_quantity` reading the Borg's own records from `me` (Track O, O4).
-pub fn borg_min_item_quantity_as(_st: &BorgState, me: &Me, item: &borg_item) -> i32 {
+pub fn borg_min_item_quantity_as( me: &Me, item: &borg_item) -> i32 {
     // Only trade in bunches if sufficient cash
     if me.borg.tr(BI_GOLD) < 250 {
         return 1;
@@ -412,7 +413,7 @@ fn borg_think_home_sell_bad_in(st: &mut BorgState, tr: &mut crate::borg_trait::T
     }
 
     // Skip swap items
-    if is_swap_as(st, &tr.view(st), i) {
+    if is_swap_as( &tr.view(st), i) {
         return true;
     }
 
@@ -434,7 +435,7 @@ fn borg_think_home_sell_bad_in(st: &mut BorgState, tr: &mut crate::borg_trait::T
     // the house
     let bought_num = st.buy.bought_item_num;
     for p in 0..bought_num {
-        let b = crate::borg_store_buy::bought_item(st, p as usize);
+        let b = crate::borg_store_buy::bought_item(&st.buy, p as usize);
         let item = tr.item_mut(i);
         if b.tval == i32::from(item.tval)
             && b.sval == i32::from(item.sval)
@@ -447,7 +448,7 @@ fn borg_think_home_sell_bad_in(st: &mut BorgState, tr: &mut crate::borg_trait::T
 
     let copy = *tr.item_mut(i);
     tr.notice_home(st, Some(&copy), false);
-    if borg_power_home_as(st, &tr.view(st), tr.home()) <= borg_empty_home_power {
+    if borg_power_home_as(&st.game, &tr.view(st), tr.home()) <= borg_empty_home_power {
         return true;
     }
 
@@ -500,14 +501,14 @@ fn borg_think_home_sell_best_in(st: &mut BorgState, tr: &mut crate::borg_trait::
 
     // get what an empty home would have for power
     tr.notice_home(st, None, true);
-    let borg_empty_home_power = borg_power_home_as(st, &tr.view(st), tr.home());
+    let borg_empty_home_power = borg_power_home_as(&st.game, &tr.view(st), tr.home());
 
     // get the starting best (current)
     // Examine the home
     tr.notice_home(st, None, false);
 
     // Evaluate the home
-    *best_home_power = borg_power_home_as(st, &tr.view(st), tr.home());
+    *best_home_power = borg_power_home_as(&st.game, &tr.view(st), tr.home());
 
     let mut first_empty = 0;
     while first_empty < sim {
@@ -537,7 +538,7 @@ fn borg_think_home_sell_best_in(st: &mut BorgState, tr: &mut crate::borg_trait::
 
             // stacking?
             let item = tr.items[i as usize];
-            if borg_object_similar_as(st, &tr.view(st), &st.store.shops[BORG_HOME].ware[n as usize], &item) {
+            if borg_object_similar_as(&st.store, &tr.view(st), &st.store.shops[BORG_HOME].ware[n as usize], &item) {
                 // if this stacks with what was previously here
                 let item2 = home_ware(st, n);
                 item2.iqty = item2.iqty.wrapping_add(1);
@@ -548,7 +549,7 @@ fn borg_think_home_sell_best_in(st: &mut BorgState, tr: &mut crate::borg_trait::
                 // eliminate items that would stack else where in the list.
                 let mut found_match = false;
                 for k in 0..sim {
-                    if borg_object_similar_as(st, &tr.view(st), &st.store.safe_shops[BORG_HOME].ware[k as usize], &item) {
+                    if borg_object_similar_as(&st.store, &tr.view(st), &st.store.safe_shops[BORG_HOME].ware[k as usize], &item) {
                         found_match = true;
                         break;
                     }
@@ -586,7 +587,7 @@ fn borg_think_home_sell_best_in(st: &mut BorgState, tr: &mut crate::borg_trait::
             tr.notice_home(st, None, false);
 
             // Evaluate the home
-            let home_power = borg_power_home_as(st, &tr.view(st), tr.home());
+            let home_power = borg_power_home_as(&st.game, &tr.view(st), tr.home());
 
             // Track best
             if home_power > *best_home_power {
@@ -637,7 +638,7 @@ pub(crate) fn borg_think_home_sell_useful_in(st: &mut BorgState, tr: &mut crate:
     // The home is full
     // and pack is full
     if home_ware(st, sim - 1).iqty != 0 && {
-        let last = pack_slots_as(st, &tr.view(st)) - 1;
+        let last = pack_slots_as( &tr.view(st)) - 1;
         tr.item_mut(last).iqty != 0
     } {
         return false;
@@ -646,9 +647,9 @@ pub(crate) fn borg_think_home_sell_useful_in(st: &mut BorgState, tr: &mut crate:
     // #410's reserve pass must not buy items that the home-best pass stores
     // immediately afterward (the rejected upstream v1 buy/store loop). Keep
     // carried reserve items in the pack until the deficit closes (#25).
-    if reserve410_unmet_as(st, &tr.view(st)) {
+    if reserve410_unmet_as(&st.core, &tr.view(st)) {
         for i in 0..pack_slots(st) {
-            if retain_reserve410_item_as(st, &tr.view(st), &tr.items[i as usize]) {
+            if retain_reserve410_item_as(&st.core, &st.item_val, &tr.view(st), &tr.items[i as usize]) {
                 return false;
             }
         }
@@ -688,7 +689,7 @@ pub(crate) fn borg_think_home_sell_useful_in(st: &mut BorgState, tr: &mut crate:
 
             // if this item is not the same as what was
             // there before take it.
-            if !borg_object_similar_as(st, &tr.view(st), &item2, &item) {
+            if !borg_object_similar_as(&st.store, &tr.view(st), &item2, &item) {
                 continue;
             }
 
@@ -706,7 +707,7 @@ pub(crate) fn borg_think_home_sell_useful_in(st: &mut BorgState, tr: &mut crate:
 
     // Get rid of stuff in house but not in 'best' house if
     // pack is not full
-    let last = pack_slots_as(st, &tr.view(st)) - 1;
+    let last = pack_slots_as( &tr.view(st)) - 1;
     if tr.item_mut(last).iqty == 0 {
         for i in 0..sim {
             // if this is not the item that was there,
@@ -718,7 +719,7 @@ pub(crate) fn borg_think_home_sell_useful_in(st: &mut BorgState, tr: &mut crate:
 
                 // if this item is not the same as what was
                 // there before take it.
-                if borg_object_similar_as(st, &tr.view(st), &item, &item2) {
+                if borg_object_similar_as(&st.store, &tr.view(st), &item, &item2) {
                     continue;
                 }
 
@@ -769,7 +770,7 @@ pub(crate) fn borg_think_home_sell_useful_in(st: &mut BorgState, tr: &mut crate:
 }
 
 /// `borg_has_mutiple` reading the Borg's own records from `me` (Track O, O4).
-fn borg_has_mutiple_as(_st: &BorgState, me: &Me, idx: i32) -> bool {
+fn borg_has_mutiple_as( me: &Me, idx: i32) -> bool {
     let in_item = me.items[idx as usize];
     if in_item.iqty > 1 {
         return true;
@@ -889,9 +890,9 @@ fn borg_good_sell_as(st: &BorgState, me: &Me, i: i32, who: i32) -> bool {
 
     // Never sell valuable non-id'd items
     // unless you have a stack, in which case, sell one to ID them
-    if borg_item_note_needs_id_as(st, me, &item) {
+    if borg_item_note_needs_id_as(&st.store, me, &item) {
         // note if we have more than one
-        multiple = borg_has_mutiple_as(st, me, i);
+        multiple = borg_has_mutiple_as( me, i);
         if !multiple {
             return false;
         }
@@ -931,7 +932,7 @@ fn borg_good_sell_as(st: &BorgState, me: &Me, i: i32, who: i32) -> bool {
             // Never sell if not "known"
             // unless we have more than one or are deep
             TV_FOOD | TV_ROD | TV_WAND | TV_STAFF | TV_RING | TV_AMULET | TV_LIGHT
-                if borg_item_worth_id_as(st, me, &item) && me.borg.tr(BI_MAXDEPTH) < 35 && !multiple =>
+                if borg_item_worth_id_as(&st.store, me, &item) && me.borg.tr(BI_MAXDEPTH) < 35 && !multiple =>
             {
                 return false;
             }
@@ -940,7 +941,7 @@ fn borg_good_sell_as(st: &BorgState, me: &Me, i: i32, who: i32) -> bool {
             TV_BOW | TV_DIGGING | TV_HAFTED | TV_POLEARM | TV_SWORD | TV_BOOTS | TV_GLOVES
             | TV_HELM | TV_CROWN | TV_SHIELD | TV_CLOAK | TV_SOFT_ARMOR | TV_HARD_ARMOR
             | TV_DRAG_ARMOR
-                if borg_item_worth_id_as(st, me, &item) && !multiple =>
+                if borg_item_worth_id_as(&st.store, me, &item) && !multiple =>
             {
                 return false;
             }
@@ -968,7 +969,7 @@ fn borg_good_sell_as(st: &BorgState, me: &Me, i: i32, who: i32) -> bool {
     // do not buy the item if I just sold it.
     let bought_num = st.buy.bought_item_num;
     for p in 0..bought_num {
-        let b = crate::borg_store_buy::bought_item(st, p as usize);
+        let b = crate::borg_store_buy::bought_item(&st.buy, p as usize);
         if b.tval == i32::from(item.tval)
             && b.sval == i32::from(item.sval)
             && (b.store == who || who != BORG_HOME as i32)
@@ -1050,7 +1051,7 @@ fn borg_think_shop_sell_useless_in(st: &mut BorgState, tr: &mut crate::borg_trai
             }
 
             // don't sell our swap items
-            if is_swap_as(st, &tr.view(st), i) {
+            if is_swap_as( &tr.view(st), i) {
                 continue;
             }
 
@@ -1066,7 +1067,7 @@ fn borg_think_shop_sell_useless_in(st: &mut BorgState, tr: &mut crate::borg_trai
 
             // get the quantity
             let copy = tr.items[iu];
-            let qty = borg_min_item_quantity_as(st, &tr.view(st), &copy);
+            let qty = borg_min_item_quantity_as( &tr.view(st), &copy);
 
             // Give "qty" items
             st.store.shops[ku].ware[icky].iqty = qty as u8;
@@ -1167,27 +1168,27 @@ fn sell_selected(st: &mut BorgState, one: bool) -> bool {
         borg_note_bytes(&st.log, &note);
 
         // Sell an item
-        borg_execute(st, Command::Sell);
+        borg_execute(&st.cmds, Command::Sell);
 
         // Sell the desired item
-        borg_execute(st, Command::ChoosePack(i32::from(st.borg.goal.item)));
+        borg_execute(&st.cmds, Command::ChoosePack(Slot(i32::from(st.borg.goal.item))));
 
         // Sell a single item
         if st.items.items[idx].iqty > 1 || qty >= 2 {
             // C types a count of two to five; otherwise it accepts the default.
             if (2..=5).contains(&qty) {
-                borg_execute(st, Command::Quantity(qty));
+                borg_execute(&st.cmds, Command::Quantity(qty));
             } else {
-                borg_execute(st, Command::Accept);
+                borg_execute(&st.cmds, Command::Accept);
             }
         }
 
         // Mega-Hack -- Accept the price
         if st.borg.goal.shop != BORG_HOME as i16 {
-            borg_execute(st, Command::Accept);
-            borg_execute(st, Command::Escape);
-            borg_execute(st, Command::Escape);
-            borg_execute(st, Command::Escape);
+            borg_execute(&st.cmds, Command::Accept);
+            borg_execute(&st.cmds, Command::Escape);
+            borg_execute(&st.cmds, Command::Escape);
+            borg_execute(&st.cmds, Command::Escape);
         }
 
         // Mark our last item sold
@@ -1219,9 +1220,9 @@ fn sell_selected(st: &mut BorgState, one: bool) -> bool {
         st.borg.antibounce_count = st.borg.antibounce_count.wrapping_add(1);
 
         // I'm not in a store
-        borg_execute(st, Command::Escape);
-        borg_execute(st, Command::Escape);
-        borg_execute(st, Command::Escape);
+        borg_execute(&st.cmds, Command::Escape);
+        borg_execute(&st.cmds, Command::Escape);
+        borg_execute(&st.cmds, Command::Escape);
         st.borg.in_shop = false;
         // Success
         return true;
@@ -1232,7 +1233,7 @@ fn sell_selected(st: &mut BorgState, one: bool) -> bool {
 }
 
 /// `gold_greed` reading the Borg's own records from `me` (Track O, O4).
-fn gold_greed_as(_st: &BorgState, me: &Me, add: i64) -> i32 {
+fn gold_greed_as( me: &Me, add: i64) -> i32 {
     (i64::from(me.borg.tr(BI_GOLD)) / 100 + add) as i32
 }
 
@@ -1251,7 +1252,7 @@ fn borg_count_sell_in(st: &mut BorgState, tr: &mut crate::borg_trait::Trials) ->
     let mut k: i32 = 0;
 
     // Calculate "greed" factor
-    let mut greed = gold_greed_as(st, &tr.view(st), 100);
+    let mut greed = gold_greed_as( &tr.view(st), 100);
 
     // Minimal greed
     greed = greed.clamp(1000, 25000);
@@ -1259,22 +1260,22 @@ fn borg_count_sell_in(st: &mut BorgState, tr: &mut crate::borg_trait::Trials) ->
         greed = 75000;
     }
     if tr.view(st).borg.tr(BI_CLEVEL) < 25 {
-        greed = gold_greed_as(st, &tr.view(st), 50);
+        greed = gold_greed_as( &tr.view(st), 50);
     }
     if tr.view(st).borg.tr(BI_CLEVEL) < 20 {
-        greed = gold_greed_as(st, &tr.view(st), 35);
+        greed = gold_greed_as( &tr.view(st), 35);
     }
     if tr.view(st).borg.tr(BI_CLEVEL) < 15 {
-        greed = gold_greed_as(st, &tr.view(st), 20);
+        greed = gold_greed_as( &tr.view(st), 20);
     }
     if tr.view(st).borg.tr(BI_CLEVEL) < 13 {
-        greed = gold_greed_as(st, &tr.view(st), 10);
+        greed = gold_greed_as( &tr.view(st), 10);
     }
     if tr.view(st).borg.tr(BI_CLEVEL) < 10 {
-        greed = gold_greed_as(st, &tr.view(st), 5);
+        greed = gold_greed_as( &tr.view(st), 5);
     }
     if tr.view(st).borg.tr(BI_CLEVEL) < 5 {
-        greed = gold_greed_as(st, &tr.view(st), 0);
+        greed = gold_greed_as( &tr.view(st), 0);
     }
 
     // Count "sellable" items
@@ -1294,7 +1295,7 @@ fn borg_count_sell_in(st: &mut BorgState, tr: &mut crate::borg_trait::Trials) ->
         }
 
         // skip our swap weapon
-        if is_swap_as(st, &tr.view(st), i) {
+        if is_swap_as( &tr.view(st), i) {
             continue;
         }
 
@@ -1310,9 +1311,9 @@ fn borg_count_sell_in(st: &mut BorgState, tr: &mut crate::borg_trait::Trials) ->
 
         // Never sell valuable non-id'd items
         // unless you have a stack, in which case, sell one to ID them
-        if borg_item_note_needs_id_as(st, &tr.view(st), &item) {
+        if borg_item_note_needs_id_as(&st.store, &tr.view(st), &item) {
             // note if we have more than one
-            if !borg_has_mutiple_as(st, &tr.view(st), i) {
+            if !borg_has_mutiple_as( &tr.view(st), i) {
                 continue;
             }
         }
@@ -1336,7 +1337,7 @@ fn borg_count_sell_in(st: &mut BorgState, tr: &mut crate::borg_trait::Trials) ->
         let price = capped_value(&item);
 
         // Skip cheap "known" (or "average") items
-        if price * i32::from(item.iqty) < greed && !borg_item_note_needs_id_as(st, &tr.view(st), &item) {
+        if price * i32::from(item.iqty) < greed && !borg_item_note_needs_id_as(&st.store, &tr.view(st), &item) {
             continue;
         }
 
@@ -1412,3 +1413,94 @@ mod tests {
     }
 }
 
+#[cfg(test)]
+mod engine_free_tests {
+    //! Selling on the test state (Track O2, O15): which item the Borg
+    //! chooses to sell and to which shop, from a pack the tests fill, the
+    //! trials leaving the Borg's records as they found them.
+    use crate::borg_headers::borg_trait_h::{BI_ACLW, BI_APHASE};
+    use crate::state::BorgState;
+    use crate::test_state::{carry, snapshot, think_before_dungeon, warrior_in_a_room};
+    use crate::test_tables::{KIND_CLW, KIND_CSW, KIND_PHASE, SV_POTION_CLW, SV_SCROLL_PHASE, STORE_INVEN_MAX};
+
+    /// The Alchemist: the fifth shop of store.txt, index 4, the one that
+    /// buys potions and scrolls (borg_store_buys).
+    const ALCHEMIST: i16 = 4;
+
+    /// The warrior carrying, in slot 0, two potions it has never tried (not
+    /// aware, so not identified, and worth nothing as far as it knows) when
+    /// `unknown`, and in slot 1 three Potions of Cure Light Wounds worth 20
+    /// gold each.
+    fn warrior(unknown: bool) -> BorgState {
+        let mut st = warrior_in_a_room();
+        st.item_val.sv_potion_cure_light = i32::from(SV_POTION_CLW);
+        if unknown {
+            carry(&mut st, 0, KIND_CSW, 2, "2 Grey Potions");
+            st.items.items[0].aware = false;
+            st.items.items[0].ident = false;
+            st.items.items[0].value = 0;
+        }
+        carry(&mut st, 1, KIND_CLW, 3, "3 Potions of Cure Light Wounds");
+        snapshot(&mut st);
+        think_before_dungeon(&mut st);
+        st
+    }
+
+    /// Run the sell check; return whether it chose a sale, and check the
+    /// trials left the records as they were.
+    fn sell_useless(st: &mut BorgState) -> bool {
+        let (items, power, clw) = (st.items.items.clone(), st.borg.power, st.borg.tr(BI_ACLW));
+        let chose = super::borg_think_shop_sell_useless(st);
+        assert!(st.items.items.iter().zip(items.iter()).all(|(a, b)| a.iqty == b.iqty && a.sval == b.sval));
+        assert_eq!((st.borg.power, st.borg.tr(BI_ACLW)), (power, clw));
+        chose
+    }
+
+    #[test]
+    fn an_untried_potion_is_sold_to_the_alchemist() {
+        // Selling is the only way to learn what an untried potion is
+        // (borg_good_sell); without it the Borg's power is the same, so it
+        // is a sale that loses nothing. So is a Cure Light Wounds potion at
+        // level 10 (below), but of two sales that lose nothing the cheaper
+        // comes first, and the untried potion is worth nothing as far as
+        // the Borg knows.
+        let mut st = warrior(true);
+        assert!(sell_useless(&mut st));
+        assert_eq!((st.borg.goal.shop, st.borg.goal.item), (ALCHEMIST, 0));
+    }
+
+    #[test]
+    fn a_level_10_warrior_sells_its_cure_light_wounds() {
+        // borg_power rewards Cure Light Wounds potions only below level 8
+        // and Cure Critical only above level 10: at level 10 neither counts,
+        // and the light potions are a sale that loses nothing.
+        let mut st = warrior(false);
+        assert_eq!(st.borg.tr(BI_ACLW), 3);
+        assert!(sell_useless(&mut st));
+        assert_eq!((st.borg.goal.shop, st.borg.goal.item), (ALCHEMIST, 1));
+    }
+
+    #[test]
+    fn phase_door_is_kept() {
+        // borg_power rewards up to eight Phase Door scrolls at any level:
+        // selling one would lower the power, so no sale.
+        let mut st = warrior_in_a_room();
+        st.item_val.sv_scroll_phase_door = i32::from(SV_SCROLL_PHASE);
+        carry(&mut st, 0, KIND_PHASE, 4, "4 Scrolls of Phase Door");
+        snapshot(&mut st);
+        think_before_dungeon(&mut st);
+        assert_eq!(st.borg.tr(BI_APHASE), 4);
+        assert!(!sell_useless(&mut st));
+    }
+
+    #[test]
+    fn nothing_is_sold_to_a_full_shop() {
+        // A shop whose last ware slot is taken is full; only the Alchemist
+        // buys potions, so there is no sale.
+        let mut st = warrior(true);
+        let last = usize::from(STORE_INVEN_MAX) - 1;
+        st.store.shops[ALCHEMIST as usize].ware[last].iqty = 1;
+        snapshot(&mut st);
+        assert!(!sell_useless(&mut st));
+    }
+}

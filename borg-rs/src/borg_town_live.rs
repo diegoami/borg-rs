@@ -1,5 +1,6 @@
 //! Execute the town plan through the existing store UI, refreshing after
 //! every transaction. Default-off: the historical chooser remains control.
+use crate::borg_types::Slot;
 use crate::borg_headers::borg_h::{BORG_TOWN_NO_STORES, BORG_TOWN_PLAN};
 use crate::borg_store::BORG_HOME;
 use crate::borg_headers::borg_trait_h::BI_CDEPTH;
@@ -54,8 +55,8 @@ struct HomeMove {
     carried: u32,
 }
 
-fn carried_kind(st: &BorgState, kind: u32) -> u32 {
-    st.items.items.iter().filter(|i| i.kind == kind).map(|i| u32::from(i.iqty)).sum()
+fn carried_kind(items: &crate::borg_item::ItemState, kind: u32) -> u32 {
+    items.items.iter().filter(|i| i.kind == kind).map(|i| u32::from(i.iqty)).sum()
 }
 
 impl HomeMove {
@@ -65,7 +66,7 @@ impl HomeMove {
             action::TAKE_HOME => (st.store.shops[BORG_HOME].ware.get(a.at[1] as usize)?, false),
             _ => return None,
         };
-        Some(Self { kind: item.kind, stored, carried: carried_kind(st, item.kind) })
+        Some(Self { kind: item.kind, stored, carried: carried_kind(&st.items, item.kind) })
     }
 }
 
@@ -88,7 +89,7 @@ pub struct LiveState {
 /// across all slots, so stack merging/reordering cannot confirm a canceled move.
 fn settle_home(st: &mut BorgState) {
     if let Some(attempt) = st.think.town_live.pending_home.take() {
-        let carried = carried_kind(st, attempt.kind);
+        let carried = carried_kind(&st.items, attempt.kind);
         let confirmed = if attempt.stored { carried < attempt.carried } else { carried > attempt.carried };
         if confirmed {
             st.think.town_live.home_moves.push((attempt.kind, attempt.stored));
@@ -97,8 +98,8 @@ fn settle_home(st: &mut BorgState) {
 }
 
 /// Whether this visit already moved `kind` into (`stored`) or out of the Home.
-pub fn home_moved(st: &BorgState, kind: u32, stored: bool) -> bool {
-    st.think.town_live.home_moves.iter().any(|&(k, s)| k == kind && s == stored)
+pub fn home_moved(think: &crate::borg_think::ThinkState, kind: u32, stored: bool) -> bool {
+    think.town_live.home_moves.iter().any(|&(k, s)| k == kind && s == stored)
 }
 
 /// The native store may reject an otherwise plausible offer (for example,
@@ -125,8 +126,8 @@ fn settle_sale(st: &mut BorgState) {
     }
 }
 
-pub fn sale_rejected(st: &BorgState, shop: i16, item: &crate::borg_headers::borg_item_h::borg_item) -> bool {
-    st.think.town_live.rejected_sales.iter().any(|s| s.shop == shop && s.matches(item))
+pub fn sale_rejected(think: &crate::borg_think::ThinkState, shop: i16, item: &crate::borg_headers::borg_item_h::borg_item) -> bool {
+    think.town_live.rejected_sales.iter().any(|s| s.shop == shop && s.matches(item))
 }
 
 pub fn buy_rejected(st: &BorgState, shop: i16, slot: usize) -> bool {
@@ -136,7 +137,7 @@ pub fn buy_rejected(st: &BorgState, shop: i16, slot: usize) -> bool {
         a.offer.shop == shop && a.offer.slot == slot && a.offer.matches(item) && a.context == context)
 }
 
-pub fn active(st: &BorgState) -> bool { st.cfg(BORG_TOWN_PLAN) == 1 }
+pub fn active(core: &crate::borg::CoreState) -> bool { core.cfg(BORG_TOWN_PLAN) == 1 }
 
 fn clear(st: &mut BorgState) {
     st.borg.goal.visit_shop(-1);
@@ -232,7 +233,7 @@ pub fn execute_store(st: &mut BorgState) -> bool {
 
 /// A drop is an outside action, not a request to route to shop -1.
 pub fn execute_outside(st: &mut BorgState) -> bool {
-    if !active(st) || st.borg.in_shop { return false; }
+    if !active(&st.core) || st.borg.in_shop { return false; }
     let Some(a) = st.think.town_action else { return false; };
     if a.code != action::DROP { return false; }
     let slot = a.at[1] as usize;
@@ -240,14 +241,14 @@ pub fn execute_outside(st: &mut BorgState) -> bool {
     let qty = item.iqty;
     if qty == 0 || slot >= crate::borg_item::inven_wield() as usize { clear(st); return false; }
     borg_note(&st.log, "# Town plan dropping worthless stack");
-    borg_execute(st, Command::Inscribe);
-    borg_execute(st, Command::ChoosePack(slot as i32));
-    borg_execute(st, Command::Inscription(b"borg ignore".to_vec()));
-    borg_execute(st, Command::Accept);
-    borg_execute(st, Command::Drop);
-    borg_execute(st, Command::ChoosePack(slot as i32));
+    borg_execute(&st.cmds, Command::Inscribe);
+    borg_execute(&st.cmds, Command::ChoosePack(Slot(slot as i32)));
+    borg_execute(&st.cmds, Command::Inscription(b"borg ignore".to_vec()));
+    borg_execute(&st.cmds, Command::Accept);
+    borg_execute(&st.cmds, Command::Drop);
+    borg_execute(&st.cmds, Command::ChoosePack(Slot(slot as i32)));
     if qty > 1 {
-        borg_execute(st, Command::Quantity(i32::from(qty)));
+        borg_execute(&st.cmds, Command::Quantity(i32::from(qty)));
     }
     clear(st);
     true
@@ -282,18 +283,18 @@ pub(crate) fn test_home_attempt(st: &mut BorgState, stored: bool, success: bool,
     });
     crate::borg_io::borg_init_io(st);
     let queued = execute_store(st);
-    let before = home_moved(st, kind, stored);
+    let before = home_moved(&st.think, kind, stored);
     if success {
         item.iqty = 1;
         st.items.items[0] = item;
     }
     settle_sale(st);
-    let after = home_moved(st, kind, stored);
+    let after = home_moved(&st.think, kind, stored);
     let rejected = !stored && buy_rejected(st, 7, 0);
     // The new visit must clear both confirmed and pending history.
     st.borg.time.level += 1;
     settle_sale(st);
-    let reset = !home_moved(st, kind, stored) && st.think.town_live.pending_home.is_none();
+    let reset = !home_moved(&st.think, kind, stored) && st.think.town_live.pending_home.is_none();
     crate::borg_io::borg_free_io(st);
     u32::from(queued) | (u32::from(before) << 1) | (u32::from(after) << 2)
         | (u32::from(rejected) << 3) | (u32::from(reset) << 4)
@@ -358,12 +359,12 @@ mod tests {
     fn home_moves_are_remembered_per_direction() {
         let mut st = state();
         st.think.town_live.home_moves.push((42, true));
-        assert!(home_moved(&st, 42, true));
-        assert!(!home_moved(&st, 42, false), "only the executed direction is recorded");
-        assert!(!home_moved(&st, 43, true));
+        assert!(home_moved(&st.think, 42, true));
+        assert!(!home_moved(&st.think, 42, false), "only the executed direction is recorded");
+        assert!(!home_moved(&st.think, 43, true));
         // A new visit rebuilds LiveState (settle_sale), dropping the moves.
         st.think.town_live = LiveState::default();
-        assert!(!home_moved(&st, 42, true));
+        assert!(!home_moved(&st.think, 42, true));
     }
     fn home_state() -> BorgState {
         let mut st = state();
@@ -380,13 +381,13 @@ mod tests {
         for (code, stored, after) in [(action::STORE, true, 2), (action::TAKE_HOME, false, 4)] {
             let mut st = home_state();
             st.think.town_live.pending_home = HomeMove::pending(&st, TownAction { code, at: [7, 0, 1, 0] });
-            assert!(!home_moved(&st, 42, stored), "queuing is not confirmation");
+            assert!(!home_moved(&st.think, 42, stored), "queuing is not confirmation");
             st.items.items[0].iqty = after;
             // A refreshed inventory may put the stack in another slot.
             st.items.items.swap(0, 1);
             settle_home(&mut st);
-            assert!(home_moved(&st, 42, stored));
-            assert!(!home_moved(&st, 42, !stored));
+            assert!(home_moved(&st.think, 42, stored));
+            assert!(!home_moved(&st.think, 42, !stored));
             assert!(st.think.town_live.pending_home.is_none());
             settle_home(&mut st);
             assert_eq!(st.think.town_live.home_moves.len(), 1);
@@ -419,4 +420,81 @@ mod tests {
         st.items.items[0].iqty=0;st.store.shops[4].ware[0].iqty=2;assert!(!buy_rejected(&st,4,0));
     }
 
+}
+#[cfg(test)]
+mod engine_free_tests {
+    //! The town planner on the test state (Track O2, O15): the live
+    //! choice (`choose`) from the Borg's records and the stores the tests
+    //! stock, the room standing for the town.
+    use super::choose;
+    use crate::borg_headers::borg_trait_h::{BI_FOOD, BI_ISHUNGRY};
+    use crate::headers::list_player_timed_h::TMD_FOOD;
+    use crate::state::BorgState;
+    use crate::test_state::{snapshot, stock, think_before_dungeon, warrior_in_a_room_with};
+    use crate::test_tables::{FOOD_LEVELS, KIND_PHASE, KIND_RATION, SV_FOOD_RATION, SV_SCROLL_PHASE};
+
+    /// The warrior, carrying no food, at `depth` (0: the town) with its food
+    /// timer at `food`, Rations of Food in the General Store (ware 2) and
+    /// Phase Door in the Alchemist's (ware 0), the town plan on.
+    fn in_town(depth: i16, food: i16) -> BorgState {
+        let mut st = warrior_in_a_room_with(|view| {
+            view.notice.as_mut().unwrap().depth = depth;
+            view.timed[TMD_FOOD as usize] = food;
+        });
+        st.item_val.sv_scroll_phase_door = i32::from(SV_SCROLL_PHASE);
+        st.item_val.sv_food_ration = i32::from(SV_FOOD_RATION);
+        stock(&mut st, 0, 2, KIND_RATION, 10, 3, "Rations of Food");
+        stock(&mut st, 4, 0, KIND_PHASE, 10, 15, "Scrolls of Phase Door");
+        snapshot(&mut st);
+        think_before_dungeon(&mut st);
+        st.core.cfg[super::BORG_TOWN_PLAN as usize] = 1;
+        st.borg.goal.clear_shop();
+        st
+    }
+
+    /// Hungry: between the Weak and Hungry levels (player_timed.txt).
+    const HUNGRY: i16 = ((FOOD_LEVELS.0 + FOOD_LEVELS.1) / 2) as i16;
+
+    fn goal(st: &BorgState) -> (i16, i16, i16) {
+        (st.borg.goal.shop, st.borg.goal.ware, st.borg.goal.item)
+    }
+
+    #[test]
+    fn a_hungry_borg_without_food_buys_a_ration_first() {
+        // Hungry and nothing to eat makes food an urgent need
+        // (urgent_needs), and the first action serves the urgent needs
+        // first: one ration from the General Store's ware 2.
+        let mut st = in_town(0, HUNGRY);
+        assert_eq!((st.borg.tr(BI_ISHUNGRY), st.borg.tr(BI_FOOD)), (1, 0));
+        assert!(choose(&mut st));
+        assert_eq!(goal(&st), (0, 2, -1));
+        let a = st.think.town_action.unwrap();
+        assert_eq!((a.code, a.at[0], a.at[1], a.at[2]), (super::action::BUY, 0, 2, 1));
+    }
+
+    #[test]
+    fn below_the_town_there_is_no_town_plan() {
+        let mut st = in_town(5, HUNGRY);
+        assert!(!choose(&mut st));
+        assert_eq!(goal(&st), (-1, -1, -1));
+        assert!(st.think.town_action.is_none());
+    }
+
+    #[test]
+    fn with_the_stores_off_the_goal_is_cleared() {
+        let mut st = in_town(0, HUNGRY);
+        st.core.cfg[super::BORG_TOWN_NO_STORES as usize] = 1;
+        st.borg.goal.visit_shop(4);
+        assert!(!choose(&mut st));
+        assert_eq!(goal(&st), (-1, -1, -1));
+    }
+
+    #[test]
+    fn a_shop_override_sends_the_borg_to_that_shop() {
+        let mut st = in_town(0, HUNGRY);
+        st.borg.shop_override = Some(5);
+        assert!(choose(&mut st));
+        assert_eq!(goal(&st), (5, -1, -1));
+        assert!(st.think.town_action.is_none());
+    }
 }

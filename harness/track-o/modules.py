@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """The module records (Track O, O9): what each module reads and writes.
 
-For every module of borg-rs/src (test modules left out), computed from
+For every module of borg-rs/src (test modules and the test-only files
+left out), computed from
 its source:
 
 * `owns`: the parts of `BorgState` whose type the module defines;
@@ -22,9 +23,14 @@ its source:
 * `records`: what it appends to through a shared reference: the command
   log (`st.cmds`, through `borg_execute`) and the note log (`st.log`,
   through `borg_note`), and any part it changes through a cell on a state
-  path (`st.x.borrow_mut()`, `.set(`, `.replace(`); a `&self` method that
-  changes a cell inside the part it is called on (the flow map's cost
-  cache) is not seen;
+  path (`st.x.borrow_mut()`, `.set(`, `.replace(`), and (O16, #413) the
+  writes hidden behind a method or function: a `&self` method of a
+  state part's type that changes a cell of its own, called on that part
+  (`st.log.suspend()`), and a function that writes a value whose cell the
+  state shares (`SHARED`: the flow map, whose data is the state's
+  `st.flow.latest`), called anywhere in the module. The game view's
+  caches (its `&self` reads remember the engine's answers) are not
+  listed: they hold what the engine answered, not the Borg's state;
 * `draws` and `screen`: whether its functions take the generator (O8) or
   the screen (O7).
 
@@ -45,6 +51,15 @@ OUT = ROOT / "docs/track-o/modules.md"
 SRC = ratchet.SOURCE
 TEST_MOD = re.compile(r"#\[cfg\(test\)\]\s*(?:#\[[^\]]*\]\s*)*(?:pub(?:\([^)]*\))?\s+)?mod\s+\w+\s*(?:;|\{)")
 CELL_WRITE = re.compile(r"(?<![\w.])st\.(\w+)(?:\.\w+|\.0)*\.(?:borrow_mut|set|replace)\s*\(")
+# a cell-holding type whose cell the state shares, and the part it is shared
+# with (the flow map's data is `st.flow.latest`, borg_flow.rs)
+SHARED = {"FlowMap": "st.flow"}
+# the game view's own caches: `&self` reads that remember the engine's answers
+CACHES = {"LiveGame", "GameView", "Lazy", "Objects", "Squares"}
+IMPL = re.compile(r"\bimpl\b[^{;]*?\b(\w+)\s*(?:<[^{;]*>)?\s*\{")
+FN = re.compile(r"\bfn\s+(\w+)\s*(?:<[^>(]*>)?\s*\(([^)]*)\)")
+SELF_CELL = re.compile(r"\bself\.[\w.]*\.(?:borrow_mut|set|replace|take)\s*\(")
+ANY_CELL = re.compile(r"\.(?:borrow_mut|set|replace|take)\s*\(")
 STATE_PATH = re.compile(r"(?<![\w.])st\.(\w+)(?:\.([a-z_]\w*)\b(?!\s*\())?")
 
 
@@ -61,6 +76,42 @@ def without_tests(code):
     return "".join(out)
 
 
+def hidden_writers(codes, fields):
+    """The methods and functions that write the state behind a shared
+    reference (O16, #413): (methods: name -> part, functions: name -> part).
+
+    A method is a `&self` method of a state part's type that changes a cell
+    of its own (it is counted where it is called on that part); a function
+    is a method of a `SHARED` type that changes its cell, or a function
+    taking a `SHARED` type whose body changes a cell (counted wherever it is
+    called; its name is defined once in the crate)."""
+    part_of = {t: f"st.{f}" for f, t in fields.items() if t not in CACHES}
+    defined = defaultdict(int)
+    methods, functions = {}, {}
+    for code in codes.values():
+        impls = [(m.start(), m.group(1)) for m in IMPL.finditer(code)]
+        for f in FN.finditer(code):
+            name, params = f.group(1), f.group(2)
+            defined[name] += 1
+            body = code[f.end():mutlist._block_end(code, f.start())]
+            owner = next((t for start, t in reversed(impls) if start < f.start()), None)
+            is_self = re.match(r"\s*&\s*(?:'\w+\s+)?(?:mut\s+)?self\b", params)
+            if is_self and owner in part_of and SELF_CELL.search(body) and not params.lstrip().startswith("&mut"):
+                methods[name] = part_of[owner]
+            elif is_self and owner in SHARED and SELF_CELL.search(body):
+                functions[name] = SHARED[owner]
+            elif not is_self:
+                for t, part in SHARED.items():
+                    if re.search(r"\b" + t + r"\b", params) and ANY_CELL.search(body):
+                        functions[name] = part
+    return methods, {n: p for n, p in functions.items() if defined[n] == 1}
+
+
+def _module(shown):
+    """The module file of a file as the records show it (`stem/part.rs`)."""
+    return shown.split("/")[0] + ".rs" if "/" in shown else shown
+
+
 def state_fields():
     """BorgState's fields: name -> type name."""
     code = ratchet.blank((SRC / "state.rs").read_text())
@@ -71,8 +122,13 @@ def state_fields():
 
 def main(argv):
     fields = state_fields()
-    files = {p.name: p for p in ratchet.sources(SRC)}
-    codes = {name: without_tests(ratchet.blank(p.read_text())) for name, p in files.items()}
+    # a module with its parts (O14) is one module
+    files = defaultdict(list)
+    tests = ratchet.test_files(SRC)
+    for p in ratchet.sources(SRC):
+        if p not in tests:
+            files[ratchet.module_file(p)].append(p)
+    codes = {name: "\n".join(without_tests(ratchet.blank(p.read_text())) for p in ps) for name, ps in files.items()}
     # where each type is defined
     defined = {}
     for name, code in codes.items():
@@ -83,11 +139,14 @@ def main(argv):
         if t in defined:
             owns[defined[t]].append(f"st.{f}")
 
+    hidden_methods, hidden_functions = hidden_writers(codes, fields)
+
     rows = mutlist.collect()
     writes = defaultdict(set)
     calls = defaultdict(set)
     mut_fns = defaultdict(list)
     fn_file = defaultdict(set)
+    rows = [(ph, _module(file), name, w, l, c) for ph, file, name, w, l, c in rows]
     for _, file, name, w, _, c in rows:
         fn_file[name.split(" [")[0].split("::")[-1]].add(file)
     for _, file, name, w, _, c in rows:
@@ -109,7 +168,10 @@ def main(argv):
            "generator (O8) or acts on the screen (O7). `writes` and the mutating",
            "functions come from [mut-functions.md](mut-functions.md); `records` are",
            "the appends through a shared reference (the command log `st.cmds`, the",
-           "note log `st.log`, a cell on a state path); a write made",
+           "note log `st.log`, a cell on a state path, and a write hidden behind",
+           "a `&self` method or behind the flow map, which shares its cell with",
+           "`st.flow.latest`, named after the method or function: O16); the game",
+           "view's caches of the engine's answers are not listed; a write made",
            "through a local name for a part (`let b = &mut st.borg`) shows as the",
            "part's mutable borrow.", ""]
     head = len(out)
@@ -141,6 +203,12 @@ def main(argv):
         if re.search(r"\bborg_note(?:_bytes)?\s*\(", code):
             records.add("st.log")
         records |= {f"st.{m.group(1)}" for m in CELL_WRITE.finditer(code) if m.group(1) in fields}
+        for method, part in hidden_methods.items():
+            if re.search(r"(?<![\w.])" + re.escape(part) + r"\." + method + r"\s*\(", code):
+                records.add(f"{part} ({method})")
+        for function, part in hidden_functions.items():
+            if re.search(r"(?<!fn )\b" + function + r"\s*\(", code):
+                records.add(f"{part} ({function})")
         draws = bool(re.search(r"\brng\s*:\s*&\s*mut\s+dyn\s+(?:crate::rng::)?Draw\b", code))
         screen = bool(re.search(r"\bscreen\s*:\s*&\s*mut\s+dyn\s+(?:crate::screen::)?Screen\b", code))
         if not (owns[name] or w or r or views or game or mut_fns[name] or draws or screen or records):

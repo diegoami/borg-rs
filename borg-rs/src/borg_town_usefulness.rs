@@ -95,15 +95,15 @@ impl Need {
 /// The wound cures the character has: Cure Light, Serious and Critical
 /// Wounds (potions, and the devices `borg_trait` adds 1000 for), and a
 /// curing spell.
-pub fn wound_cures(st: &BorgState, trip: &Trip) -> i32 {
-    st.borg.tr(BI_ACLW) + st.borg.tr(BI_ACSW) + st.borg.tr(BI_ACCW) + 1000 * i32::from(trip.cure_spell)
+pub fn wound_cures(borg: &crate::borg::Borg, trip: &Trip) -> i32 {
+    borg.tr(BI_ACLW) + borg.tr(BI_ACSW) + borg.tr(BI_ACCW) + 1000 * i32::from(trip.cure_spell)
 }
 
 /// The poison cures the character has: Neutralize Poison and the
 /// poison-curing foods (`BI_ACUREPOIS`), Cure Critical Wounds, and a
 /// curing spell (2026-11-14).
-pub fn poison_cures(st: &BorgState, trip: &Trip) -> i32 {
-    st.borg.tr(BI_ACUREPOIS) + st.borg.tr(BI_ACCW) + 1000 * i32::from(trip.cure_spell)
+pub fn poison_cures(borg: &crate::borg::Borg, trip: &Trip) -> i32 {
+    borg.tr(BI_ACUREPOIS) + borg.tr(BI_ACCW) + 1000 * i32::from(trip.cure_spell)
 }
 
 /// The urgent needs: needed **now**, with **no other way** to meet them,
@@ -117,18 +117,18 @@ pub fn poison_cures(st: &BorgState, trip: &Trip) -> i32 {
 ///   counts the rations, the Remove Hunger scrolls and the hunger spells;
 /// * **bleeding** - cut, and no wound cure ([`wound_cures`]);
 /// * **poison** - poisoned, and no poison cure ([`poison_cures`]).
-pub fn urgent_needs(st: &BorgState, trip: &Trip) -> Vec<Need> {
+pub fn urgent_needs(borg: &crate::borg::Borg, items: &crate::borg_item::ItemState, trip: &Trip) -> Vec<Need> {
     let mut out = Vec::new();
-    if st.borg.tr(BI_LIGHT) < 1 && carried_lights(st) < 1 {
+    if borg.tr(BI_LIGHT) < 1 && carried_lights(&items) < 1 {
         out.push(Need::Light);
     }
-    if (st.borg.tr(BI_ISHUNGRY) != 0 || st.borg.tr(BI_ISWEAK) != 0) && st.borg.tr(BI_FOOD) < 1 {
+    if (borg.tr(BI_ISHUNGRY) != 0 || borg.tr(BI_ISWEAK) != 0) && borg.tr(BI_FOOD) < 1 {
         out.push(Need::Food);
     }
-    if st.borg.tr(BI_ISCUT) != 0 && wound_cures(st, trip) < 1 {
+    if borg.tr(BI_ISCUT) != 0 && wound_cures(&borg, trip) < 1 {
         out.push(Need::Healing);
     }
-    if st.borg.tr(BI_ISPOISONED) != 0 && poison_cures(st, trip) < 1 {
+    if borg.tr(BI_ISPOISONED) != 0 && poison_cures(&borg, trip) < 1 {
         out.push(Need::Poison);
     }
     out
@@ -318,8 +318,8 @@ pub fn marginal(weight: i64, reduction: i64, gap: i64, copy: i64) -> i64 {
 /// 2026-11-13: a second light is wanted past the descent target, and a
 /// spare matters because torches burn out); the light is **urgent** only
 /// when there is none at all (2026-11-14, [`urgent_needs`]).
-pub fn carried_lights(st: &BorgState) -> i32 {
-    st.items
+pub fn carried_lights(items: &crate::borg_item::ItemState) -> i32 {
+    items
         .items
         .iter()
         .filter(|it| it.iqty != 0 && u32::from(it.tval) == TV_LIGHT)
@@ -332,10 +332,10 @@ pub fn carried_lights(st: &BorgState) -> i32 {
 /// `None` for the others. The keep value of a stack is the curve's value at
 /// `carried` against at `carried` less its copies - so surplus copies,
 /// past the target, are worth nothing.
-pub fn counted(need: Need, st: &BorgState, trip: &Trip) -> Option<(i64, i64)> {
-    let t = |i: u32| i64::from(st.borg.tr(i));
+pub fn counted(need: Need, borg: &crate::borg::Borg, items: &crate::borg_item::ItemState, trip: &Trip) -> Option<(i64, i64)> {
+    let t = |i: u32| i64::from(borg.tr(i));
     match need {
-        Need::Light => Some((i64::from(carried_lights(st)), i64::from(trip.required_light()))),
+        Need::Light => Some((i64::from(carried_lights(&items)), i64::from(trip.required_light()))),
         Need::Food => Some((t(BI_FOOD), i64::from(trip.required_food()))),
         Need::Healing => Some((t(BI_ACLW) + t(BI_ACSW) + t(BI_ACCW), i64::from(trip.required_healing()))),
         Need::Escape => Some((t(BI_APHASE), i64::from(trip.escapes_needed()))),
@@ -354,23 +354,23 @@ pub fn counted(need: Need, st: &BorgState, trip: &Trip) -> Option<(i64, i64)> {
 /// poison wears off, so that is gone). Knowledge reads 0 until the
 /// catalogue (#35 item 4) prices it, Trip reads 0 until the stock's
 /// reduction table prices the recall.
-pub fn deficit(need: Need, st: &BorgState, trip: &Trip) -> i64 {
+pub fn deficit(need: Need, borg: &crate::borg::Borg, items: &crate::borg_item::ItemState, trip: &Trip) -> i64 {
     let d = match need {
-        Need::Light => trip.required_light() - carried_lights(st),
-        Need::Food => trip.required_food() - st.borg.tr(BI_FOOD),
+        Need::Light => trip.required_light() - carried_lights(&items),
+        Need::Food => trip.required_food() - borg.tr(BI_FOOD),
         // The stock for the trip, counted in potions and devices (a spell
         // is no stock: potions cost no mana); at least 1 while cut with no
         // cure at all, the spell included.
         Need::Healing => {
             let stock = trip.required_healing()
-                - (st.borg.tr(BI_ACLW) + st.borg.tr(BI_ACSW) + st.borg.tr(BI_ACCW));
-            stock.max(i32::from(st.borg.tr(BI_ISCUT) != 0 && wound_cures(st, trip) < 1))
+                - (borg.tr(BI_ACLW) + borg.tr(BI_ACSW) + borg.tr(BI_ACCW));
+            stock.max(i32::from(borg.tr(BI_ISCUT) != 0 && wound_cures(&borg, trip) < 1))
         }
-        Need::Poison => (st.borg.tr(BI_ISPOISONED) != 0 && poison_cures(st, trip) < 1) as i32,
-        Need::Escape => trip.escapes_needed() - st.borg.tr(BI_APHASE),
+        Need::Poison => (borg.tr(BI_ISPOISONED) != 0 && poison_cures(&borg, trip) < 1) as i32,
+        Need::Escape => trip.escapes_needed() - borg.tr(BI_APHASE),
         Need::Knowledge => 0,
         Need::Power => trip.power_gap(),
-        Need::Trip => trip.required_recall() - st.borg.tr(BI_RECALL),
+        Need::Trip => trip.required_recall() - borg.tr(BI_RECALL),
     };
     i64::from(d).max(0)
 }
@@ -381,11 +381,11 @@ pub fn usefulness(
     need: Need,
     reduction: i64,
     copies: i64,
-    st: &BorgState,
+    borg: &crate::borg::Borg, items: &crate::borg_item::ItemState,
     trip: &Trip,
     weights: &Weights,
 ) -> i64 {
-    value(weights.get(need), reduction, deficit(need, st, trip), copies)
+    value(weights.get(need), reduction, deficit(need, &borg, &items, trip), copies)
 }
 
 #[cfg(test)]
@@ -512,7 +512,7 @@ mod tests {
         let urgent = |st: &BorgState, spell: bool| {
             let mut trip = Trip::of(st);
             trip.cure_spell = spell;
-            urgent_needs(st, &trip)
+            urgent_needs(&st.borg, &st.items, &trip)
         };
         // the empty kit, fed and well: only the missing light is urgent -
         // no floors, so no food or poison cure is wanted "just in case"
@@ -573,24 +573,24 @@ mod tests {
         torch.tval = TV_LIGHT as u8;
         torch.iqty = 1;
         st.items.items = vec![torch];
-        assert_eq!(carried_lights(&st), 1);
+        assert_eq!(carried_lights(&st.items), 1);
         st.borg.trait_[BI_FOOD as usize] = 4;
         st.borg.trait_[BI_APHASE as usize] = 1;
         st.borg.power = 20000;
         let trip = Trip::of(&st);
         let w = Weights::of(&cfg());
-        assert_eq!(usefulness(Need::Light, 1, 1, &st, &trip, &w), 100);
-        assert_eq!(usefulness(Need::Food, 1, 1, &st, &trip, &w), 16);
-        assert_eq!(usefulness(Need::Food, 1, 6, &st, &trip, &w), 100);
-        assert_eq!(usefulness(Need::Food, 1, 7, &st, &trip, &w), 100);
-        assert_eq!(usefulness(Need::Escape, 1, 1, &st, &trip, &w), 0);
-        assert_eq!(usefulness(Need::Power, 40_000, 1, &st, &trip, &w), 10);
-        assert_eq!(usefulness(Need::Power, 250_000, 1, &st, &trip, &w), 50);
+        assert_eq!(usefulness(Need::Light, 1, 1, &st.borg, &st.items, &trip, &w), 100);
+        assert_eq!(usefulness(Need::Food, 1, 1, &st.borg, &st.items, &trip, &w), 16);
+        assert_eq!(usefulness(Need::Food, 1, 6, &st.borg, &st.items, &trip, &w), 100);
+        assert_eq!(usefulness(Need::Food, 1, 7, &st.borg, &st.items, &trip, &w), 100);
+        assert_eq!(usefulness(Need::Escape, 1, 1, &st.borg, &st.items, &trip, &w), 0);
+        assert_eq!(usefulness(Need::Power, 40_000, 1, &st.borg, &st.items, &trip, &w), 10);
+        assert_eq!(usefulness(Need::Power, 250_000, 1, &st.borg, &st.items, &trip, &w), 50);
         // Knowledge is priced per ware in the step, so its deficit reads 0;
         // the trip wants two Recall and carries none: one is worth 50*1/2
-        assert_eq!(usefulness(Need::Knowledge, 1, 1, &st, &trip, &w), 0);
-        assert_eq!(usefulness(Need::Trip, 1, 1, &st, &trip, &w), 25);
-        assert_eq!(usefulness(Need::Trip, 1, 3, &st, &trip, &w), 50);
+        assert_eq!(usefulness(Need::Knowledge, 1, 1, &st.borg, &st.items, &trip, &w), 0);
+        assert_eq!(usefulness(Need::Trip, 1, 1, &st.borg, &st.items, &trip, &w), 25);
+        assert_eq!(usefulness(Need::Trip, 1, 3, &st.borg, &st.items, &trip, &w), 50);
     }
 
     /// Healing is a trip's stock of wound potions (5), urgent while cut
@@ -602,31 +602,31 @@ mod tests {
         let mut trip = Trip::of(&st);
         let w = Weights::of(&cfg());
         // no potions, not cut: the stock is 5 short, one potion is 100/5
-        assert_eq!(usefulness(Need::Healing, 1, 1, &st, &trip, &w), 20);
-        assert_eq!(usefulness(Need::Healing, 1, 5, &st, &trip, &w), 100);
+        assert_eq!(usefulness(Need::Healing, 1, 1, &st.borg, &st.items, &trip, &w), 20);
+        assert_eq!(usefulness(Need::Healing, 1, 5, &st.borg, &st.items, &trip, &w), 100);
         // four carried: one more fills the stock, a sixth adds nothing
         st.borg.trait_[BI_ACLW as usize] = 4;
-        assert_eq!(usefulness(Need::Healing, 1, 1, &st, &trip, &w), 100);
+        assert_eq!(usefulness(Need::Healing, 1, 1, &st.borg, &st.items, &trip, &w), 100);
         st.borg.trait_[BI_ACLW as usize] = 5;
-        assert_eq!(usefulness(Need::Healing, 1, 1, &st, &trip, &w), 0);
+        assert_eq!(usefulness(Need::Healing, 1, 1, &st.borg, &st.items, &trip, &w), 0);
         // a healing spell is no stock: potions cost no mana
         st.borg.trait_[BI_ACLW as usize] = 0;
         trip.cure_spell = true;
-        assert_eq!(usefulness(Need::Healing, 1, 1, &st, &trip, &w), 20);
+        assert_eq!(usefulness(Need::Healing, 1, 1, &st.borg, &st.items, &trip, &w), 20);
         // cut with no cure at all: still at least the urgent 1 - with the
         // spell, the cut is curable, and the stock alone counts
         trip.cure_spell = false;
         st.borg.trait_[BI_ACLW as usize] = 5;
         st.borg.trait_[BI_ISCUT as usize] = 0;
-        assert_eq!(deficit(Need::Healing, &st, &trip), 0);
+        assert_eq!(deficit(Need::Healing, &st.borg, &st.items, &trip), 0);
         // not poisoned: no poison need at all, cure or no cure (poison
         // wears off; the standing capability is gone, 2026-11-14)
-        assert_eq!(usefulness(Need::Poison, 1, 1, &st, &trip, &w), 0);
+        assert_eq!(usefulness(Need::Poison, 1, 1, &st.borg, &st.items, &trip, &w), 0);
         // poisoned with no cure: gap 1
         st.borg.trait_[BI_ISPOISONED as usize] = 1;
-        assert_eq!(usefulness(Need::Poison, 1, 1, &st, &trip, &w), 100);
+        assert_eq!(usefulness(Need::Poison, 1, 1, &st.borg, &st.items, &trip, &w), 100);
         // a CCW carried is a cure
         st.borg.trait_[BI_ACCW as usize] = 1;
-        assert_eq!(usefulness(Need::Poison, 1, 1, &st, &trip, &w), 0);
+        assert_eq!(usefulness(Need::Poison, 1, 1, &st.borg, &st.items, &trip, &w), 0);
     }
 }

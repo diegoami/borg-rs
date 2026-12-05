@@ -51,8 +51,8 @@ const CLASS_PRIEST: i32 = 3;
 const CLASS_NECROMANCER: i32 = 4;
 
 /// `borg_timer(t)`: game turns since `t`.
-fn borg_timer(st: &BorgState, t: BorgTime) -> BorgTime {
-    st.borg.time.now.wrapping_sub(t)
+fn borg_timer(borg: &crate::borg::Borg, t: BorgTime) -> BorgTime {
+    borg.time.now.wrapping_sub(t)
 }
 
 /// `double_distance(Y1, X1, Y2, X2)`: "twice" the distance between two
@@ -68,7 +68,7 @@ fn rand_spread(a: i32, d: i32, rng: &mut dyn crate::rng::Draw) -> i32 {
 
 /// "Reset timer if borg was in a anti-summon corridor".
 fn reset_antisummon(st: &mut BorgState) {
-    if borg_timer(st, st.borg.time.antisummon) < 50 {
+    if borg_timer(&st.borg, st.borg.time.antisummon) < 50 {
         st.borg.time.antisummon = 0;
     }
 }
@@ -109,30 +109,30 @@ pub fn borg_recall(st: &mut BorgState) -> bool {
                     {
                         // Do reset Depth
                         borg_note(&st.log, "# Resetting recall depth.");
-                        borg_execute(st, Command::Yes);
+                        borg_execute(&st.cmds, Command::Yes);
                     } else if st.borg.tr(BI_CDEPTH) >= 100 && st.borg.tr(BI_KING) == 0 {
                         // Do not reset Depth
                         borg_note(&st.log, "# Not Resetting recall depth.");
-                        borg_execute(st, Command::No);
+                        borg_execute(&st.cmds, Command::No);
                     } else if st.borg.tr(BI_MAXDEPTH) == 99 && st.prepared.numb_live_unique < 5 {
                         // Do reset Depth, cleaning up last uniques to hit
                         // Morgoth.
                         borg_note(&st.log, "# Resetting recall depth.");
-                        borg_execute(st, Command::Yes);
+                        borg_execute(&st.cmds, Command::Yes);
                     } else {
                         // Do reset Depth
                         borg_note(&st.log, "# Resetting recall depth.");
-                        borg_execute(st, Command::Yes);
+                        borg_execute(&st.cmds, Command::Yes);
                     }
                 } else {
                     // reset recall depth in dungeon?
                     // Do not reset Depth
                     borg_note(&st.log, "# Not resetting recall depth.");
-                    borg_execute(st, Command::No);
+                    borg_execute(&st.cmds, Command::No);
                 }
             }
 
-            borg_execute(st, Command::Escape);
+            borg_execute(&st.cmds, Command::Escape);
 
             // Success
             return true;
@@ -198,7 +198,7 @@ pub fn borg_surrounded_notes(st: &BorgState, notes: &mut Notes) -> bool {
         }
 
         // if he cant see me then forget it.
-        if !borg_los(st, c.y, c.x, y9, x9) {
+        if !borg_los(&st.cave, &st.game, c.y, c.x, y9, x9) {
             continue;
         }
 
@@ -300,13 +300,13 @@ pub fn borg_surrounded_notes(st: &BorgState, notes: &mut Notes) -> bool {
 /// This method is used in town to chase the stairs.
 ///
 /// XXX XXX XXX We should attempt to walk "around" buildings.
-pub fn borg_freedom(st: &BorgState, y: i32, x: i32) -> i32 {
+pub fn borg_freedom(borg: &crate::borg::Borg, stairs: &crate::borg_flow_stairs::StairsState, y: i32, x: i32) -> i32 {
     let mut f = 0;
 
     // Chase down stairs in town
-    if st.borg.tr(BI_CDEPTH) == 0 && st.stairs.more.num != 0 {
+    if borg.tr(BI_CDEPTH) == 0 && stairs.more.num != 0 {
         // Love the stairs!
-        let d = double_distance(y, x, st.stairs.more.y[0], st.stairs.more.x[0]);
+        let d = double_distance(y, x, stairs.more.y[0], stairs.more.x[0]);
 
         // Proximity is good
         f += 1000 - d;
@@ -318,9 +318,9 @@ pub fn borg_freedom(st: &BorgState, y: i32, x: i32) -> i32 {
     }
 
     // Chase Up Stairs in dungeon
-    if st.borg.tr(BI_CDEPTH) != 0 && st.stairs.less.num != 0 {
+    if borg.tr(BI_CDEPTH) != 0 && stairs.less.num != 0 {
         // Love the stairs!
-        let d = double_distance(y, x, st.stairs.less.y[0], st.stairs.less.x[0]);
+        let d = double_distance(y, x, stairs.less.y[0], stairs.less.x[0]);
 
         // Proximity is good
         f += 1000 - d;
@@ -390,7 +390,7 @@ fn count_scary(
             }
 
             // Skip walls
-            if !borg_cave_floor_bold(st, y, x) {
+            if !borg_cave_floor_bold(&st.cave, &st.game, y, x) {
                 i += 1;
                 continue;
             }
@@ -480,11 +480,11 @@ pub fn borg_caution_teleport_notes(st: &BorgState, emergency: i32, turns: i32, n
     // otherwise, consider ok
     let n = count_scary(st, 100, turns, |st, x, y| {
         u32::from(st.cave.grid(x, y).feat) == FEAT_NONE
-            && ((detect_wall(st, q_y, q_x)
-                && detect_wall(st, q_y, q_x + 1)
-                && detect_wall(st, q_y + 1, q_x)
-                && detect_wall(st, q_y + 1, q_x + 1))
-                || borg_timer(st, st.borg.time.level) > 2000)
+            && ((detect_wall(&st.update, q_y, q_x)
+                && detect_wall(&st.update, q_y, q_x + 1)
+                && detect_wall(&st.update, q_y + 1, q_x)
+                && detect_wall(&st.update, q_y + 1, q_x + 1))
+                || borg_timer(&st.borg, st.borg.time.level) > 2000)
     }, rng);
 
     // Too much danger
@@ -499,8 +499,8 @@ pub fn borg_caution_teleport_notes(st: &BorgState, emergency: i32, turns: i32, n
 }
 
 /// `borg_detect_wall[y][x] == true` (borg-update.c's detection map).
-fn detect_wall(st: &BorgState, y: i32, x: i32) -> bool {
-    st.update.detect(Detect::Wall, y, x)
+fn detect_wall(update: &crate::borg_update::UpdateState, y: i32, x: i32) -> bool {
+    update.detect(Detect::Wall, y, x)
 }
 
 /// If the borg is standing on a stair and is in some danger, just leave
@@ -514,7 +514,7 @@ fn borg_escape_stair(st: &BorgState) -> bool {
     if u32::from(feat) == FEAT_LESS && !st.game.opt(OPT_birth_force_descend) {
         // Take the stairs
         borg_note(&st.log, "# Escaping level via stairs.");
-        borg_execute(st, Command::GoUp);
+        borg_execute(&st.cmds, Command::GoUp);
 
         // Success
         return true;
@@ -524,19 +524,19 @@ fn borg_escape_stair(st: &BorgState) -> bool {
 }
 
 /// Is teleport currently allowed
-pub fn borg_allow_teleport(st: &BorgState) -> bool {
+pub fn borg_allow_teleport(borg: &crate::borg::Borg, game: &crate::game_view::LiveGame) -> bool {
     // No teleporting in arena levels
-    if st.game.arena_level {
+    if game.arena_level {
         return false;
     }
 
     // Check for a no teleport grid
-    if st.game.square(st.borg.c.x, st.borg.c.y).no_teleport {
+    if game.square(borg.c.x, borg.c.y).no_teleport {
         return false;
     }
 
     // Check for a no teleport curse
-    if st.borg.tr(BI_CRSNOTEL) != 0 {
+    if borg.tr(BI_CRSNOTEL) != 0 {
         return false;
     }
 
@@ -544,7 +544,7 @@ pub fn borg_allow_teleport(st: &BorgState) -> bool {
 }
 
 /// short range teleport + pain
-pub fn borg_shadow_shift(st: &mut BorgState, allow_fail: i32) -> bool {
+pub fn borg_shadow_shift(st: &BorgState, allow_fail: i32) -> bool {
     // disallow if hp too low
     if st.borg.tr(BI_CURHP) < 12 {
         return false;
@@ -613,7 +613,7 @@ pub fn borg_dimension_door(st: &mut BorgState, allow_fail: i32) -> bool {
         borg_spell(st, DIMENSION_DOOR);
 
         // pick target
-        borg_execute(st, Command::UseTarget);
+        borg_execute(&st.cmds, Command::UseTarget);
         return true;
     }
     false
@@ -643,13 +643,13 @@ fn borg_teleport_off_level(st: &mut BorgState, allow_delayed: bool) -> bool {
 }
 
 /// `borg.avoidance * (tenths + risky_boost) / 10`
-fn avoid(st: &BorgState, tenths: i32, risky_boost: i32) -> i32 {
-    i32::from(st.borg.avoidance) * (tenths + risky_boost) / 10
+fn avoid(borg: &crate::borg::Borg, tenths: i32, risky_boost: i32) -> i32 {
+    i32::from(borg.avoidance) * (tenths + risky_boost) / 10
 }
 
 /// `borg.near.unique >= 1 && borg.near.unique <= 8`
-fn near_unique_1_8(st: &BorgState) -> bool {
-    st.borg.near.unique >= 1 && st.borg.near.unique <= 8
+fn near_unique_1_8(borg: &crate::borg::Borg) -> bool {
+    borg.near.unique >= 1 && borg.near.unique <= 8
 }
 
 /// Try to phase door or teleport
@@ -732,26 +732,26 @@ pub fn borg_escape(st: &mut BorgState, b_q: i32, rng: &mut dyn crate::rng::Draw)
     // 1. really scary, I'm about to die
     // Try an emergency teleport, or phase door as last resort
     if st.borg.tr(BI_ISHEAVYSTUN) != 0
-        || b_q > avoid(st, 45, rb)
-        || (b_q > avoid(st, 40, rb)
+        || b_q > avoid(&st.borg, 45, rb)
+        || (b_q > avoid(&st.borg, 40, rb)
             && st.borg.near.unique >= 10
             && st.borg.tr(BI_CDEPTH) == 100
             && st.borg.tr(BI_CURHP) < 600)
-        || (b_q > avoid(st, 30, rb)
+        || (b_q > avoid(&st.borg, 30, rb)
             && st.borg.near.unique >= 10
             && st.borg.tr(BI_CDEPTH) == 99
             && st.borg.tr(BI_CURHP) < 600)
-        || (b_q > avoid(st, 25, rb)
-            && near_unique_1_8(st)
+        || (b_q > avoid(&st.borg, 25, rb)
+            && near_unique_1_8(&st.borg)
             && st.borg.tr(BI_CDEPTH) >= 95
             && st.borg.tr(BI_CURHP) < 550)
-        || (b_q > avoid(st, 17, rb) && near_unique_1_8(st) && st.borg.tr(BI_CDEPTH) < 95)
-        || (b_q > avoid(st, 15, rb) && st.borg.near.unique == 0)
+        || (b_q > avoid(&st.borg, 17, rb) && near_unique_1_8(&st.borg) && st.borg.tr(BI_CDEPTH) < 95)
+        || (b_q > avoid(&st.borg, 15, rb) && st.borg.near.unique == 0)
     {
         let tmp_allow_fail = 15;
 
         if borg_escape_stair(st)
-            || (borg_allow_teleport(st)
+            || (borg_allow_teleport(&st.borg, &st.game)
                 && (borg_dimension_door(st, tmp_allow_fail - 10)
                     || borg_spell_fail(st, TELEPORT_SELF, tmp_allow_fail - 10)
                     || borg_spell_fail(st, PORTAL, tmp_allow_fail - 10)
@@ -791,7 +791,7 @@ pub fn borg_escape(st: &mut BorgState, b_q: i32, rng: &mut dyn crate::rng::Draw)
         if st.borg.tr(BI_CDEPTH) != 0
             && st.borg.tr(BI_CLEVEL) < 10
             && st.borg.tr(BI_CURHP) < st.borg.tr(BI_MAXHP) / 10
-            && borg_allow_teleport(st)
+            && borg_allow_teleport(&st.borg, &st.game)
             && (borg_dimension_door(st, 90)
                 || borg_spell(st, TELEPORT_SELF)
                 || borg_spell(st, PORTAL))
@@ -804,7 +804,7 @@ pub fn borg_escape(st: &mut BorgState, b_q: i32, rng: &mut dyn crate::rng::Draw)
 
         // emergency phase activation no concern for safety of landing zone.
         if st.borg.tr(BI_CDEPTH) != 0
-            && (st.borg.tr(BI_CURHP) < st.borg.tr(BI_MAXHP) / 10 || b_q > avoid(st, 45, rb))
+            && (st.borg.tr(BI_CURHP) < st.borg.tr(BI_MAXHP) / 10 || b_q > avoid(&st.borg, 45, rb))
             && (borg_activate_item(st, st.act.tele_phase)
                 || borg_read_scroll(st, st.item_val.sv_scroll_phase_door))
         {
@@ -833,7 +833,7 @@ pub fn borg_escape(st: &mut BorgState, b_q: i32, rng: &mut dyn crate::rng::Draw)
 
     // If fighting a unique and at the end of the game try to stay and
     // finish the fight.  Only bail out in extreme danger as above.
-    if b_q < avoid(st, 25, rb)
+    if b_q < avoid(&st.borg, 25, rb)
         && st.borg.near.unique >= 1
         && st.borg.near.unique <= 3
         && st.borg.tr(BI_CDEPTH) >= 97
@@ -845,16 +845,16 @@ pub fn borg_escape(st: &mut BorgState, b_q: i32, rng: &mut dyn crate::rng::Draw)
     // Attempt to teleport (usually)
     // do not escape from uniques so quick
     if st.borg.tr(BI_ISHEAVYSTUN) != 0
-        || (b_q > avoid(st, 3, rb)
+        || (b_q > avoid(&st.borg, 3, rb)
             && st.borg.tr(BI_CLASS) == CLASS_MAGE
             && st.borg.tr(BI_CURSP) <= 20
             && st.borg.tr(BI_MAXCLEVEL) >= 45)
-        || (b_q > avoid(st, 13, rb) && near_unique_1_8(st) && st.borg.tr(BI_CDEPTH) != 99)
-        || (b_q > avoid(st, 11, rb) && st.borg.near.unique == 0)
+        || (b_q > avoid(&st.borg, 13, rb) && near_unique_1_8(&st.borg) && st.borg.tr(BI_CDEPTH) != 99)
+        || (b_q > avoid(&st.borg, 11, rb) && st.borg.near.unique == 0)
     {
         // Try teleportation
         if borg_escape_stair(st)
-            || (borg_allow_teleport(st)
+            || (borg_allow_teleport(&st.borg, &st.game)
                 && (borg_dimension_door(st, allow_fail - 10)
                     || borg_spell_fail(st, TELEPORT_SELF, allow_fail - 10)
                     || borg_spell_fail(st, PORTAL, allow_fail - 10)
@@ -877,7 +877,7 @@ pub fn borg_escape(st: &mut BorgState, b_q: i32, rng: &mut dyn crate::rng::Draw)
         }
         // Phase door, if useful
         if borg_safe_to_phase(st, 50, 2, rng)
-            && borg_timer(st, st.borg.time.antisummon) > 50
+            && borg_timer(&st.borg, st.borg.time.antisummon) > 50
             && (borg_spell(st, PHASE_DOOR)
                 || borg_spell(st, PORTAL)
                 || borg_read_scroll(st, st.item_val.sv_scroll_phase_door)
@@ -894,16 +894,16 @@ pub fn borg_escape(st: &mut BorgState, b_q: i32, rng: &mut dyn crate::rng::Draw)
     // 3- not too bad
     // also run if stunned or it is scary here
     if st.borg.tr(BI_ISHEAVYSTUN) != 0
-        || (b_q > avoid(st, 13, rb) && st.borg.near.unique >= 2 && st.borg.near.unique <= 8)
-        || (b_q > avoid(st, 10, rb) && st.borg.near.unique == 0)
-        || (b_q > avoid(st, 10, rb)
+        || (b_q > avoid(&st.borg, 13, rb) && st.borg.near.unique >= 2 && st.borg.near.unique <= 8)
+        || (b_q > avoid(&st.borg, 10, rb) && st.borg.near.unique == 0)
+        || (b_q > avoid(&st.borg, 10, rb)
             && st.borg.tr(BI_ISAFRAID) != 0
             && (st.borg.tr(BI_AMISSILES) <= 0 && st.borg.tr(BI_CLASS) == CLASS_WARRIOR))
     {
         // Phase door, if useful
         if borg_escape_stair(st)
             || (borg_safe_to_phase(st, 25, 2, rng)
-                && borg_timer(st, st.borg.time.antisummon) > 50
+                && borg_timer(&st.borg, st.borg.time.antisummon) > 50
                 && (borg_spell_fail(st, PHASE_DOOR, allow_fail)
                     || borg_spell_fail(st, PORTAL, allow_fail)
                     || borg_activate_item(st, st.act.tele_phase)
@@ -919,7 +919,7 @@ pub fn borg_escape(st: &mut BorgState, b_q: i32, rng: &mut dyn crate::rng::Draw)
         }
 
         // Teleport via spell
-        if borg_allow_teleport(st)
+        if borg_allow_teleport(&st.borg, &st.game)
             && (borg_dimension_door(st, allow_fail)
                 || borg_spell_fail(st, TELEPORT_SELF, allow_fail)
                 || borg_spell_fail(st, PORTAL, allow_fail)
@@ -938,7 +938,7 @@ pub fn borg_escape(st: &mut BorgState, b_q: i32, rng: &mut dyn crate::rng::Draw)
         }
         // Phase door, if useful
         if borg_safe_to_phase(st, 75, 2, rng)
-            && borg_timer(st, st.borg.time.antisummon) > 50
+            && borg_timer(&st.borg, st.borg.time.antisummon) > 50
             && (borg_spell_fail(st, PHASE_DOOR, allow_fail)
                 || borg_spell_fail(st, PORTAL, allow_fail)
                 || borg_shadow_shift(st, allow_fail)
@@ -991,18 +991,18 @@ pub fn borg_escape(st: &mut BorgState, b_q: i32, rng: &mut dyn crate::rng::Draw)
     }
 
     // 4- not too scary but I'm compromised
-    if (b_q > avoid(st, 8, rb)
+    if (b_q > avoid(&st.borg, 8, rb)
         && (st.borg.tr(BI_CLEVEL) < 35 || st.borg.tr(BI_CURHP) <= st.borg.tr(BI_MAXHP) / 3))
-        || (b_q > avoid(st, 9, rb)
-            && near_unique_1_8(st)
+        || (b_q > avoid(&st.borg, 9, rb)
+            && near_unique_1_8(&st.borg)
             && (st.borg.tr(BI_CLEVEL) < 35 || st.borg.tr(BI_CURHP) <= st.borg.tr(BI_MAXHP) / 3))
-        || (b_q > avoid(st, 6, rb) && st.borg.tr(BI_CLEVEL) <= 20 && st.borg.near.unique == 0)
-        || (b_q > avoid(st, 6, rb) && st.borg.tr(BI_CLEVEL) <= 35)
+        || (b_q > avoid(&st.borg, 6, rb) && st.borg.tr(BI_CLEVEL) <= 20 && st.borg.near.unique == 0)
+        || (b_q > avoid(&st.borg, 6, rb) && st.borg.tr(BI_CLEVEL) <= 35)
     {
         // Phase door, if useful
         if borg_escape_stair(st)
             || (borg_safe_to_phase(st, 20, 2, rng)
-                && borg_timer(st, st.borg.time.antisummon) > 50
+                && borg_timer(&st.borg, st.borg.time.antisummon) > 50
                 && (borg_spell_fail(st, PHASE_DOOR, allow_fail)
                     || borg_spell_fail(st, PORTAL, allow_fail)
                     || borg_activate_item(st, st.act.tele_phase)
@@ -1019,7 +1019,7 @@ pub fn borg_escape(st: &mut BorgState, b_q: i32, rng: &mut dyn crate::rng::Draw)
         }
 
         // Teleport via spell
-        if borg_allow_teleport(st)
+        if borg_allow_teleport(&st.borg, &st.game)
             && (borg_dimension_door(st, allow_fail)
                 || borg_spell_fail(st, TELEPORT_SELF, allow_fail)
                 || borg_spell_fail(st, PORTAL, allow_fail)
@@ -1062,7 +1062,7 @@ pub fn borg_escape(st: &mut BorgState, b_q: i32, rng: &mut dyn crate::rng::Draw)
         if ((st.borg.tr(BI_CLASS) == CLASS_MAGE || st.borg.tr(BI_CLASS) == CLASS_NECROMANCER)
             && st.borg.tr(BI_CLEVEL) <= 35)
             && borg_safe_to_phase(st, 65, 2, rng)
-            && borg_timer(st, st.borg.time.antisummon) > 50
+            && borg_timer(&st.borg, st.borg.time.antisummon) > 50
             && (borg_spell_fail(st, PHASE_DOOR, allow_fail)
                 || borg_activate_item(st, st.act.tele_phase)
                 || borg_activate_item(st, st.act.tele_long)
@@ -1080,7 +1080,7 @@ pub fn borg_escape(st: &mut BorgState, b_q: i32, rng: &mut dyn crate::rng::Draw)
 
     // 5- not too scary but I'm very low level
     if st.borg.tr(BI_CLEVEL) < 10
-        && (b_q > avoid(st, 5, rb) || (b_q > avoid(st, 7, rb) && near_unique_1_8(st)))
+        && (b_q > avoid(&st.borg, 5, rb) || (b_q > avoid(&st.borg, 7, rb) && near_unique_1_8(&st.borg)))
     {
         // Phase door, if useful
         if borg_escape_stair(st)
@@ -1100,7 +1100,7 @@ pub fn borg_escape(st: &mut BorgState, b_q: i32, rng: &mut dyn crate::rng::Draw)
         }
 
         // Teleport via spell
-        if borg_allow_teleport(st)
+        if borg_allow_teleport(&st.borg, &st.game)
             && (borg_dimension_door(st, allow_fail)
                 || borg_spell_fail(st, TELEPORT_SELF, allow_fail)
                 || borg_spell_fail(st, PORTAL, allow_fail)
@@ -1158,13 +1158,13 @@ pub fn borg_escape(st: &mut BorgState, b_q: i32, rng: &mut dyn crate::rng::Draw)
     if (st.borg.tr(BI_CLASS) == CLASS_MAGE
         || st.borg.tr(BI_CLASS) == CLASS_PRIEST
         || st.borg.tr(BI_CLASS) == CLASS_NECROMANCER)
-        && (b_q > avoid(st, 6, rb) || (b_q > avoid(st, 8, rb) && near_unique_1_8(st)))
+        && (b_q > avoid(&st.borg, 6, rb) || (b_q > avoid(&st.borg, 8, rb) && near_unique_1_8(&st.borg)))
         && (st.borg.tr(BI_CURSP) <= st.borg.tr(BI_MAXSP) / 10 && st.borg.tr(BI_MAXSP) >= 100)
     {
         // Phase door, if useful
         if borg_escape_stair(st)
             || (borg_safe_to_phase(st, 20, 2, rng)
-                && borg_timer(st, st.borg.time.antisummon) > 50
+                && borg_timer(&st.borg, st.borg.time.antisummon) > 50
                 && (borg_spell_fail(st, PHASE_DOOR, allow_fail)
                     || borg_spell_fail(st, PORTAL, allow_fail)
                     || borg_activate_item(st, st.act.tele_phase)
@@ -1179,7 +1179,7 @@ pub fn borg_escape(st: &mut BorgState, b_q: i32, rng: &mut dyn crate::rng::Draw)
         }
 
         // Teleport via spell
-        if borg_allow_teleport(st)
+        if borg_allow_teleport(&st.borg, &st.game)
             && (borg_dimension_door(st, allow_fail)
                 || borg_spell_fail(st, TELEPORT_SELF, allow_fail)
                 || borg_spell_fail(st, PORTAL, allow_fail)
@@ -1218,7 +1218,7 @@ pub fn borg_escape(st: &mut BorgState, b_q: i32, rng: &mut dyn crate::rng::Draw)
         // Phase door, if useful
         if borg_escape_stair(st)
             || (borg_safe_to_phase(st, 20, 2, rng)
-                && borg_timer(st, st.borg.time.antisummon) > 50
+                && borg_timer(&st.borg, st.borg.time.antisummon) > 50
                 && (borg_spell_fail(st, PHASE_DOOR, allow_fail)
                     || borg_spell_fail(st, PORTAL, allow_fail)
                     || borg_activate_item(st, st.act.tele_phase)
@@ -1236,7 +1236,7 @@ pub fn borg_escape(st: &mut BorgState, b_q: i32, rng: &mut dyn crate::rng::Draw)
         }
 
         // Teleport via spell
-        if borg_allow_teleport(st)
+        if borg_allow_teleport(&st.borg, &st.game)
             && (borg_dimension_door(st, allow_fail)
                 || borg_spell_fail(st, TELEPORT_SELF, allow_fail)
                 || borg_spell_fail(st, PORTAL, allow_fail)

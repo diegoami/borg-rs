@@ -52,6 +52,46 @@ class KitCheckTest(unittest.TestCase):
         self.assertNotIn("ready_morgoth", text)
         self.assertEqual(len(findings), 2)
 
+    def test_findings_follow_a_part_of_the_state(self):
+        # O12 hands a helper only the part of the state it reads.
+        source = """
+fn notice_into(st: &mut BorgState, kit: &mut Kit) {
+    slots(&st.borg, 1);
+    timer(1, &st.core);
+}
+fn slots(borg: &Borg, n: i32) -> i32 {
+    deeper(borg) + n
+}
+fn deeper(b: &Borg) -> i32 {
+    b.tr(3)
+}
+fn timer(n: i32, core: &CoreState) -> i32 {
+    core.x + n
+}
+fn view_as(st: &BorgState, me: &Me) -> i32 {
+    safe(&st.items) + live(&st.items) + me.borg.tr(1) + pos(&st.borg)
+}
+fn safe(items: &ItemState) -> i32 {
+    items.safe_items.len() as i32
+}
+fn live(items: &ItemState) -> i32 {
+    items.items.len() as i32
+}
+fn pos(borg: &Borg) -> i32 {
+    borg.c.x
+}
+"""
+        _, _, strict, findings = self.run_check({"a.rs": source})
+        text = "\n".join(findings)
+        # The record is read through two helpers, in the part handed on.
+        self.assertIn("a.rs:10: 'st.borg' in notice_into -> slots -> deeper", text)
+        self.assertIn(("a.rs", "timer"), strict)
+        # A view may read the safe items and the live position, not the live items.
+        self.assertIn("a.rs:22: 'st.items' in view_as -> live", text)
+        self.assertNotIn("safe", text)
+        self.assertNotIn("pos", text)
+        self.assertEqual(len(findings), 2)
+
     def test_the_source_is_clean(self):
         self.assertEqual(kitcheck.check(kitcheck.ratchet.SOURCE)[3], [])
 

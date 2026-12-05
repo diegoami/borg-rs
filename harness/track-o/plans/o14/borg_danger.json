@@ -1,0 +1,8 @@
+[
+ {"part": "physical", "doc": "The danger of a monster's blows (`borg_danger_physical`) and the safe spots around the Borg.",
+  "fns": ["borg_danger_physical", "count_safe_spots"]},
+ {"part": "spell", "doc": "The danger of a monster's spells and breaths (`borg_danger_spell`).",
+  "fns": ["borg_danger_spell"]},
+ {"part": "kill", "doc": "The danger of one monster at a grid (`danger_one_kill`) and of all of them (`borg_danger_as`).",
+  "fns": ["wall_like", "sleepable", "borg_danger_one_kill_as", "danger_one_kill", "crushable", "borg_danger_as"]}
+]

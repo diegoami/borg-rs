@@ -358,10 +358,10 @@ fn awareness_flags(item: &borg_item) -> i64 {
 /// poison-cure capability among them), and a record that only carries the
 /// ones that happen to be read today cannot be replayed against one that
 /// reads another. A trait that is absent is zero.
-fn push_traits(out: &mut String, st: &BorgState) {
+fn push_traits(out: &mut String, borg: &crate::borg::Borg) {
     out.push_str("\"traits\":[");
     let mut first = true;
-    let mut traits: Vec<_> = st.borg.trait_.iter().enumerate()
+    let mut traits: Vec<_> = borg.trait_.iter().enumerate()
         .map(|(i, value)| (crate::borg_town_traits::record_index(i), value)).collect();
     traits.sort_by_key(|&(index, _)| index);
     for (index, value) in traits {
@@ -401,23 +401,23 @@ fn decision_action(shop: i16, ware: i16, item: i16) -> (i64, &'static str) {
 }
 
 /// The state the town strategy reads.
-fn push_state(out: &mut String, st: &BorgState) {
-    let notice = st.game.notice();
+fn push_state(out: &mut String, borg: &crate::borg::Borg, game: &crate::game_view::LiveGame) {
+    let notice = game.notice();
     let summary = engine::player_summary();
 
     out.push_str("\"turn\":");
-    push_num(out, st.borg.time.now);
+    push_num(out, borg.time.now);
     out.push_str(",\"depth\":");
-    push_num(out, st.borg.tr(BI_CDEPTH));
+    push_num(out, borg.tr(BI_CDEPTH));
     out.push_str(",\"level\":");
-    push_num(out, st.borg.tr(BI_CLEVEL));
+    push_num(out, borg.tr(BI_CLEVEL));
     out.push_str(",\"hp\":[");
     push_num(out, notice.chp);
     out.push(',');
     push_num(out, notice.mhp);
     out.push(']');
     out.push_str(",\"gold\":");
-    push_num(out, st.borg.tr(BI_GOLD));
+    push_num(out, borg.tr(BI_GOLD));
     out.push_str(",\"race\":");
     push_str(out, summary.race_name);
     out.push_str(",\"class\":");
@@ -425,17 +425,17 @@ fn push_state(out: &mut String, st: &BorgState) {
     out.push_str(",\"name\":");
     push_str(out, &summary.full_name);
     out.push_str(",\"traits\":{\"light\":");
-    push_num(out, st.borg.tr(BI_LIGHT));
+    push_num(out, borg.tr(BI_LIGHT));
     out.push_str(",\"food\":");
-    push_num(out, st.borg.tr(BI_FOOD));
+    push_num(out, borg.tr(BI_FOOD));
     out.push_str(",\"cut\":");
-    push_num(out, st.borg.tr(BI_ISCUT));
+    push_num(out, borg.tr(BI_ISCUT));
     out.push_str(",\"poisoned\":");
-    push_num(out, st.borg.tr(BI_ISPOISONED));
+    push_num(out, borg.tr(BI_ISPOISONED));
     /* The poison-cure capability: the plan's poison need reads it, and the
      * town strategy does not, so it would otherwise never be written down. */
     out.push_str(",\"acurepois\":");
-    push_num(out, st.borg.tr(BI_ACUREPOIS));
+    push_num(out, borg.tr(BI_ACUREPOIS));
     out.push('}');
 }
 
@@ -496,7 +496,7 @@ pub(crate) fn push_integer_record_at(
     /* The whole trait vector, sparsely: the record carries what the
      * usefulness function reads, not what the town strategy reads today. */
     out.push(',');
-    push_traits(out, st);
+    push_traits(out, &st.borg);
     out.push_str(",\"action\":");
     if decision {
         let (code, _) = decision_action(shop, ware, item);
@@ -628,7 +628,7 @@ pub fn dump_town_visit(st: &BorgState) {
         out.push_str("{\"type\":\"decision\",\"seq\":");
         push_num(&mut out, seq);
         out.push(',');
-        push_state(&mut out, st);
+        push_state(&mut out, &st.borg, &st.game);
 
         // The pack (slots 0..pack_size) and the equipment (the next twelve).
         let pack_end = inven_wield() as usize;
@@ -770,7 +770,7 @@ pub fn dump_town_visit(st: &BorgState) {
 }
 
 /// Record a purchase that was actually carried out.
-pub fn dump_purchase(st: &BorgState, shop: i32, item: &borg_item) {
+pub fn dump_purchase(borg: &crate::borg::Borg, store: &crate::borg_store::StoreState, shop: i32, item: &borg_item) {
     let descriptive = dump_file();
     let integers = integers_file();
     if descriptive.is_none() && integers.is_none() {
@@ -783,17 +783,17 @@ pub fn dump_purchase(st: &BorgState, shop: i32, item: &borg_item) {
         out.push_str("{\"type\":\"purchase\",\"seq\":");
         push_num(&mut out, seq);
         out.push_str(",\"turn\":");
-        push_num(&mut out, st.borg.time.now);
+        push_num(&mut out, borg.time.now);
         out.push_str(",\"shop\":");
         push_num(&mut out, shop);
         out.push_str(",\"shop_name\":");
-        if shop >= 0 && usize::from(shop as u16) < st.store.shops.len() {
+        if shop >= 0 && usize::from(shop as u16) < store.shops.len() {
             push_str(&mut out, &crate::knowledge::store_feat_name(shop as usize));
         } else {
             push_str(&mut out, b"");
         }
         out.push_str(",\"gold_before\":");
-        push_num(&mut out, st.borg.tr(BI_GOLD));
+        push_num(&mut out, borg.tr(BI_GOLD));
         out.push_str(",\"ware\":");
         push_item(&mut out, item, 0, true);
         out.push('}');
@@ -808,13 +808,13 @@ pub fn dump_purchase(st: &BorgState, shop: i32, item: &borg_item) {
         out.push_str(",\"seq\":");
         push_num(&mut out, seq);
         out.push_str(",\"turn\":");
-        push_num(&mut out, st.borg.time.now);
+        push_num(&mut out, borg.time.now);
         out.push_str(",\"shop\":");
         push_num(&mut out, shop);
         out.push_str(",\"price\":");
         push_num(&mut out, item.cost);
         out.push_str(",\"gold_before\":");
-        push_num(&mut out, st.borg.tr(BI_GOLD));
+        push_num(&mut out, borg.tr(BI_GOLD));
         out.push_str(",\"ware\":");
         push_item_integers(&mut out, item, 0, true);
         out.push('}');

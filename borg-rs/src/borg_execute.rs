@@ -14,6 +14,7 @@
 
 use crate::borg_io::{borg_keypress, KC_ENTER, ESCAPE};
 use crate::borg_item::{inven_wield, quiver_start};
+use crate::borg_types::{Dir, EffectChoice, MenuEntry, Slot};
 use crate::engine;
 use crate::headers::z_type_h::loc;
 use crate::headers::ui_event_h::keycode_t;
@@ -25,28 +26,28 @@ pub enum Command {
     /// Cancel a prompt, a menu or a pending command.
     Escape,
     /// Quaff the potion in this pack slot.
-    Quaff(i32),
+    Quaff(Slot),
     /// Read the scroll in this pack slot.
-    Read(i32),
+    Read(Slot),
     /// Eat the food in this pack slot.
-    Eat(i32),
+    Eat(Slot),
     /// Zap the rod in this pack slot.
-    Zap(i32),
+    Zap(Slot),
     /// Use the staff in this pack slot.
-    Use(i32),
+    Use(Slot),
     /// Aim the wand in this pack slot.
-    Aim(i32),
+    Aim(Slot),
     /// Activate the equipment in this item slot (an equipment slot).
-    Activate(i32),
+    Activate(Slot),
     /// Wear or wield the item in this item slot (pack letter).
-    Wear(i32),
+    Wear(Slot),
     /// Wear the backup swap in this pack slot. C reads the byte before the
     /// letter array for slot -1 (an armour swap with no weapon swap,
     /// docs/c-bugs.md): that byte is padding, so the key is 0 and
     /// `borg_keypress` notes `BAD KEY`.
-    WearBackup(i32),
+    WearBackup(Slot),
     /// Take off the equipment in this item slot.
-    TakeOff(i32),
+    TakeOff(Slot),
     /// Start dropping an item (in the home: put it there); the item follows.
     Drop,
     /// Choose the ware with this store menu letter.
@@ -66,14 +67,14 @@ pub enum Command {
     QuantityAll,
     /// Answer an item prompt with this item slot: a pack letter, or `/` and
     /// an equipment letter, or `|` and a quiver digit.
-    ChooseItem(i32),
+    ChooseItem(Slot),
     /// Cast the spell at this offset of the book at this pack slot (`m`).
-    Cast { book: i32, spell: i32 },
+    Cast { book: Slot, spell: MenuEntry },
     /// Start studying from the book at this pack slot (`G`).
-    Study(i32),
+    Study(Slot),
     /// Choose the entry with this index of a lettered menu (a spell in a
     /// book, a race or a class at birth).
-    ChooseMenu(i32),
+    ChooseMenu(MenuEntry),
     /// Answer a direction prompt by entering targeting (`*`) and picking
     /// the first target with this key (`t` or `5`); the donor's comments
     /// call it targeting self.
@@ -82,34 +83,34 @@ pub enum Command {
     /// donor computed from it).
     MonsterSymbol(keycode_t),
     /// Shift the map panel in this direction (`L`, direction).
-    LocatePanel(i32),
+    LocatePanel(Dir),
     /// Refuel the light from this pack slot (`F`).
-    Refuel(i32),
+    Refuel(Slot),
     /// Answer a direction prompt with this direction (`'0' + dir`).
-    Direction(i32),
+    Direction(Dir),
     /// Target a location (`borg_target`): target mode (`*`), location
     /// targeting (`p`), the cursor moves from `from` to `to` (diagonals
     /// first, then straight), `m` when a monster is required, and `5` to
     /// select it.
     Target { from: loc, to: loc, require_monster: bool },
     /// Alter (attack, tunnel, open) the grid in this direction (`+`).
-    Alter(i32),
+    Alter(Dir),
     /// Fire the missile in this quiver slot (an item slot) (`f`, digit).
-    Fire(i32),
+    Fire(Slot),
     /// Throw the item in this pack slot (`v`, letter).
-    Throw(i32),
+    Throw(Slot),
     /// Answer a direction prompt with the current target (`5`).
     UseTarget,
     /// Hold still for a turn (`,`).
     Hold,
     /// Choose an effect of a multi-effect device (`'b' + selection`).
-    ChooseEffect(i32),
+    ChooseEffect(EffectChoice),
     /// Move one step in this direction (the bare direction key).
-    Move(i32),
+    Move(Dir),
     /// Walk one step in this direction without altering (`;`, direction).
-    Walk(i32),
+    Walk(Dir),
     /// Tunnel in this direction (`T`, direction).
-    Tunnel(i32),
+    Tunnel(Dir),
     /// Start altering; the direction is queued separately (`+`).
     AlterStart,
     /// Start opening; the direction is queued separately (`o`).
@@ -152,13 +153,13 @@ pub enum Command {
     /// Start removing an inscription; the item follows.
     Uninscribe,
     /// Answer an item prompt with this pack slot.
-    ChoosePack(i32),
+    ChoosePack(Slot),
     /// Answer an item prompt with this equipment slot (an item slot), first
     /// switching the prompt to the equipment (`/`) when `switch`.
-    ChooseEquip { slot: i32, switch: bool },
+    ChooseEquip { slot: Slot, switch: bool },
     /// Answer an item prompt with this quiver slot (an item slot), first
     /// switching the prompt to the quiver (`|`) when `switch`.
-    ChooseQuiver { slot: i32, switch: bool },
+    ChooseQuiver { slot: Slot, switch: bool },
 }
 
 /// `all_letters_nohjkl[i]` as a key (a C `char`, sign-extended).
@@ -171,12 +172,12 @@ fn key(c: u8) -> keycode_t {
 }
 
 /// A direction key (`I2D`).
-fn direction(dir: i32) -> keycode_t {
-    (dir + i32::from(b'0')) as keycode_t
+fn direction(dir: Dir) -> keycode_t {
+    dir.key()
 }
 
 /// The quiver digit of an item slot, as the donor computed it.
-fn quiver_digit(slot: i32) -> keycode_t {
+fn quiver_digit(Slot(slot): Slot) -> keycode_t {
     (i32::from(b'0') + (slot - quiver_start())) as keycode_t
 }
 
@@ -237,33 +238,33 @@ fn target_keys(from: loc, to: loc, require_monster: bool) -> Vec<keycode_t> {
 /// The keys of one command, in queue order.
 pub fn command_keys(cmd: Command) -> Vec<keycode_t> {
     match cmd {
-        Command::Quaff(i) => vec![key(b'q'), letter(i)],
-        Command::Read(i) => vec![key(b'r'), letter(i)],
-        Command::Eat(i) => vec![key(b'E'), letter(i)],
-        Command::Zap(i) => vec![key(b'z'), letter(i)],
-        Command::Use(i) => vec![key(b'u'), letter(i)],
-        Command::Aim(i) => vec![key(b'a'), letter(i)],
-        Command::Activate(i) => vec![key(b'A'), letter(i - inven_wield())],
-        Command::Wear(i) => vec![key(b'w'), letter(i)],
-        Command::WearBackup(i) => vec![key(b'w'), if i == -1 { 0 } else { letter(i) }],
-        Command::TakeOff(i) => vec![key(b't'), letter(i - inven_wield())],
-        Command::ChooseItem(i) => {
+        Command::Quaff(Slot(i)) => vec![key(b'q'), letter(i)],
+        Command::Read(Slot(i)) => vec![key(b'r'), letter(i)],
+        Command::Eat(Slot(i)) => vec![key(b'E'), letter(i)],
+        Command::Zap(Slot(i)) => vec![key(b'z'), letter(i)],
+        Command::Use(Slot(i)) => vec![key(b'u'), letter(i)],
+        Command::Aim(Slot(i)) => vec![key(b'a'), letter(i)],
+        Command::Activate(Slot(i)) => vec![key(b'A'), letter(i - inven_wield())],
+        Command::Wear(Slot(i)) => vec![key(b'w'), letter(i)],
+        Command::WearBackup(Slot(i)) => vec![key(b'w'), if i == -1 { 0 } else { letter(i) }],
+        Command::TakeOff(Slot(i)) => vec![key(b't'), letter(i - inven_wield())],
+        Command::ChooseItem(Slot(i)) => {
             if i < inven_wield() {
                 vec![letter(i)]
             } else if i < quiver_start() {
                 vec![key(b'/'), letter(i - inven_wield())]
             } else {
-                vec![key(b'|'), quiver_digit(i)]
+                vec![key(b'|'), quiver_digit(Slot(i))]
             }
         }
-        Command::Cast { book, spell } => vec![key(b'm'), letter(book), letter(spell)],
-        Command::Study(book) => vec![key(b'G'), letter(book)],
-        Command::ChooseMenu(i) => vec![letter(i)],
-        Command::Refuel(i) => vec![key(b'F'), letter(i)],
-        Command::Fire(i) => vec![key(b'f'), quiver_digit(i)],
-        Command::Throw(i) => vec![key(b'v'), letter(i)],
-        Command::ChoosePack(i) => vec![letter(i)],
-        Command::ChooseEquip { slot, switch } => {
+        Command::Cast { book: Slot(book), spell: MenuEntry(spell) } => vec![key(b'm'), letter(book), letter(spell)],
+        Command::Study(Slot(book)) => vec![key(b'G'), letter(book)],
+        Command::ChooseMenu(MenuEntry(i)) => vec![letter(i)],
+        Command::Refuel(Slot(i)) => vec![key(b'F'), letter(i)],
+        Command::Fire(slot) => vec![key(b'f'), quiver_digit(slot)],
+        Command::Throw(Slot(i)) => vec![key(b'v'), letter(i)],
+        Command::ChoosePack(Slot(i)) => vec![letter(i)],
+        Command::ChooseEquip { slot: Slot(slot), switch } => {
             let mut keys = if switch { vec![key(b'/')] } else { vec![] };
             keys.push(letter(slot - inven_wield()));
             keys
@@ -307,7 +308,7 @@ fn literal_keys(cmd: Command) -> Option<Vec<keycode_t>> {
         Command::Alter(dir) => vec![key(b'+'), direction(dir)],
         Command::UseTarget => vec![key(b'5')],
         Command::Hold => vec![key(b',')],
-        Command::ChooseEffect(selection) => vec![(i32::from(b'b') + selection) as keycode_t],
+        Command::ChooseEffect(EffectChoice(selection)) => vec![(i32::from(b'b') + selection) as keycode_t],
         Command::Move(dir) => vec![direction(dir)],
         Command::Walk(dir) => vec![key(b';'), direction(dir)],
         Command::Tunnel(dir) => vec![key(b'T'), direction(dir)],
@@ -336,36 +337,113 @@ fn literal_keys(cmd: Command) -> Option<Vec<keycode_t>> {
 }
 
 /// Queue the keys of one command (the executor).
-pub fn borg_execute(st: &BorgState, cmd: Command) {
-    st.cmds.0.borrow_mut().push_back(cmd);
+pub fn borg_execute(cmds: &crate::borg_execute::CommandLog, cmd: Command) {
+    cmds.0.borrow_mut().push_back(Entry::Keys(cmd));
 }
 
-/// The commands decided and not yet queued as keys (Track O, O6): deciding
-/// code records them with [`borg_execute`], which only needs the state to
-/// read; [`apply_commands`] queues their keys, in order, before anything
-/// reads or clears the key queue and before the Borg returns to the
-/// engine or lends it the state.
+/// What the Borg notes about an action it took (Track O2, O13b): the donor
+/// wrote these into the Borg's records at the call site, right after it
+/// queued the action's keys. Deciding code hands them to the executor with
+/// [`borg_record`], in order with the commands; [`apply_commands`] writes
+/// them.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Record {
+    /// A spell was cast: its count of attempts rises
+    /// (`borg_magics[spell].times++`).
+    SpellCast(usize),
+    /// No resting to recoup mana for a while after a preparation
+    /// (`borg.no_rest_prep = turns`).
+    NoRestPrep(i32),
+    /// The Borg can see invisible monsters for a while after a detection
+    /// (`borg.see_inv = turns`).
+    SeeInv(i16),
+}
+
+/// Hand a record of an action to the executor (Track O2, O13b).
+pub fn borg_record(cmds: &crate::borg_execute::CommandLog, record: Record) {
+    cmds.0.borrow_mut().push_back(Entry::Record(record));
+}
+
+/// One entry of the command log: a command's keys, or a record of an action.
+#[derive(Clone, Debug, PartialEq, Eq)]
+enum Entry {
+    Keys(Command),
+    Record(Record),
+}
+
+/// The commands and records decided and not yet applied (Track O, O6;
+/// records since O13b): deciding code adds them with [`borg_execute`] and
+/// [`borg_record`], which only need the state to read; [`apply_records`]
+/// writes the records after each check of a think table, and
+/// [`apply_commands`] queues the keys and writes the records, in order,
+/// before anything reads or clears the key queue and before the Borg
+/// returns to the engine or lends it the state.
 #[derive(Default)]
-pub struct CommandLog(std::cell::RefCell<std::collections::VecDeque<Command>>);
+pub struct CommandLog(std::cell::RefCell<std::collections::VecDeque<Entry>>);
 
 impl CommandLog {
     /// The commands recorded and not yet queued as keys, in order (for
     /// tests: what a decision told the game).
     #[cfg(test)]
     pub(crate) fn recorded(&self) -> Vec<Command> {
-        self.0.borrow().iter().cloned().collect()
+        self.0.borrow().iter().filter_map(|e| match e {
+            Entry::Keys(c) => Some(c.clone()),
+            Entry::Record(_) => None,
+        }).collect()
+    }
+
+    /// The records not yet written, in order (for tests).
+    #[cfg(test)]
+    pub(crate) fn records(&self) -> Vec<Record> {
+        self.0.borrow().iter().filter_map(|e| match e {
+            Entry::Record(r) => Some(r.clone()),
+            Entry::Keys(_) => None,
+        }).collect()
     }
 }
 
-/// Queue the keys of the commands recorded so far, in order (each as the
-/// donor's call site queued them, through `borg_keypress`).
+/// Write one record into the Borg's records (the executor).
+fn write_record(st: &mut BorgState, record: Record) {
+    match record {
+        Record::SpellCast(spell) => st.magic.magics[spell].times += 1,
+        Record::NoRestPrep(turns) => st.borg.no_rest_prep = turns,
+        Record::SeeInv(turns) => st.borg.see_inv = turns,
+    }
+}
+
+/// Write the records handed to the executor so far, in order, and keep the
+/// commands for [`apply_commands`] (O13b): run after each check of a think
+/// table, so that the next check reads the records as the donor left them.
+/// The records do not depend on the keys, so writing them before the keys
+/// are queued writes the same values.
+pub fn apply_records(st: &mut BorgState) {
+    let entries = std::mem::take(&mut *st.cmds.0.borrow_mut());
+    let mut keep = std::collections::VecDeque::with_capacity(entries.len());
+    for entry in entries {
+        match entry {
+            Entry::Record(record) => write_record(st, record),
+            keys => keep.push_back(keys),
+        }
+    }
+    // Writing a record hands nothing to the executor, so the log is empty.
+    *st.cmds.0.borrow_mut() = keep;
+}
+
+/// Queue the keys of the commands recorded so far and write the records,
+/// in order (each as the donor's call site queued or wrote them, keys
+/// through `borg_keypress`).
 pub fn apply_commands(st: &mut BorgState) {
     // Taken all at once: `borg_keypress` applies pending commands first,
     // and finds none.
-    let cmds = std::mem::take(&mut *st.cmds.0.borrow_mut());
-    for cmd in cmds {
-        for k in command_keys(cmd) {
-            borg_keypress(st, k);
+    let entries = std::mem::take(&mut *st.cmds.0.borrow_mut());
+    for entry in entries {
+        match entry {
+            Entry::Keys(cmd) => {
+                for k in command_keys(cmd) {
+                    borg_keypress(st, k);
+                }
+            }
+            Entry::Record(record) => write_record(st, record),
         }
     }
 }
@@ -373,6 +451,36 @@ pub fn apply_commands(st: &mut BorgState) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// After a check, the records are written and the commands stay for
+    /// the executor, in their order (O13b).
+    #[test]
+    fn a_check_writes_its_records_and_keeps_its_commands() {
+        let mut st = BorgState::default();
+        borg_execute(&st.cmds, Command::Hold);
+        borg_record(&st.cmds, Record::NoRestPrep(21000));
+        borg_execute(&st.cmds, Command::Escape);
+        apply_records(&mut st);
+        assert_eq!(st.borg.no_rest_prep, 21000);
+        assert_eq!(st.cmds.recorded(), vec![Command::Hold, Command::Escape]);
+        assert!(st.cmds.records().is_empty());
+    }
+
+    /// A record waits in the log with the commands and is written, in
+    /// order, when the executor applies the log (O13b).
+    #[test]
+    fn records_are_written_when_the_log_is_applied() {
+        let mut st = BorgState::default();
+        borg_record(&st.cmds, Record::NoRestPrep(11000));
+        borg_record(&st.cmds, Record::SeeInv(18000));
+        borg_record(&st.cmds, Record::NoRestPrep(3000));
+        assert_eq!(st.cmds.records(), vec![Record::NoRestPrep(11000), Record::SeeInv(18000), Record::NoRestPrep(3000)]);
+        assert!(st.cmds.recorded().is_empty());
+        assert_eq!((st.borg.no_rest_prep, st.borg.see_inv), (0, 0));
+        apply_commands(&mut st);
+        assert_eq!((st.borg.no_rest_prep, st.borg.see_inv), (3000, 18000));
+        assert!(st.cmds.records().is_empty());
+    }
 
     fn keys(s: &[u8]) -> Vec<keycode_t> {
         s.iter().map(|&c| keycode_t::from(c)).collect()
@@ -407,16 +515,16 @@ mod tests {
             (Command::TargetPick(b'5'), keys(b"*5")),
             (Command::MonsterSymbol(keycode_t::from(b'h')), keys(b"h")),
             (Command::MonsterSymbol(-3i8 as keycode_t), vec![-3i8 as keycode_t]),
-            (Command::LocatePanel(6), keys(b"L6")),
-            (Command::Direction(7), keys(b"7")),
-            (Command::Alter(2), keys(b"+2")),
+            (Command::LocatePanel(Dir(6)), keys(b"L6")),
+            (Command::Direction(Dir(7)), keys(b"7")),
+            (Command::Alter(Dir(2)), keys(b"+2")),
             (Command::UseTarget, keys(b"5")),
             (Command::Hold, keys(b",")),
-            (Command::ChooseEffect(-1 + 1), keys(b"b")),
-            (Command::ChooseEffect(2), keys(b"d")),
-            (Command::Move(3), keys(b"3")),
-            (Command::Walk(4), keys(b";4")),
-            (Command::Tunnel(8), keys(b"T8")),
+            (Command::ChooseEffect(EffectChoice(-1 + 1)), keys(b"b")),
+            (Command::ChooseEffect(EffectChoice(2)), keys(b"d")),
+            (Command::Move(Dir(3)), keys(b"3")),
+            (Command::Walk(Dir(4)), keys(b";4")),
+            (Command::Tunnel(Dir(8)), keys(b"T8")),
             (Command::AlterStart, keys(b"+")),
             (Command::Open, keys(b"o")),
             (Command::Close, keys(b"c")),

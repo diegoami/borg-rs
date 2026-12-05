@@ -293,6 +293,13 @@ impl BorgState {
     }
 }
 
+impl CoreState {
+    /// `borg_cfg[i]`, for a function that takes only the core record (O12)
+    pub fn cfg(&self, i: u32) -> i32 {
+        self.cfg[i as usize]
+    }
+}
+
 /// The `inkey_hack` callback: capture control from the game and feed it
 /// keypresses (`borg_entry_point`).
 extern "C" fn borg_entry_point(flush_first: core::ffi::c_int) -> keypress {
@@ -327,8 +334,8 @@ fn check_for_deactivate_or_death(st: &mut BorgState, key: &mut keypress) -> bool
         {
             crate::borg_log::borg_write_map(st, false);
         }
-        crate::borg_log::borg_log_death(st);
-        crate::borg_log::borg_log_death_data(st);
+        crate::borg_log::borg_log_death(&st.core, &st.game);
+        crate::borg_log::borg_log_death_data(&st.core);
         borg_flush(st);
         crate::borg_messages::borg_parse(st, None);
         crate::borg_messages_react::borg_clear_reactions(st);
@@ -344,8 +351,8 @@ fn check_for_deactivate_or_death(st: &mut BorgState, key: &mut keypress) -> bool
         }
         if st.cfg(BORG_RESPAWN_WINNERS) != 0 {
             crate::borg_log::borg_write_map(st, false);
-            crate::borg_log::borg_log_death(st);
-            crate::borg_log::borg_log_death_data(st);
+            crate::borg_log::borg_log_death(&st.core, &st.game);
+            crate::borg_log::borg_log_death_data(&st.core);
             borg_flush(st);
             crate::borg_reincarnate::borg_force_reincarnate(st);
             return false;
@@ -416,14 +423,14 @@ fn user_abort(st: &mut BorgState) -> bool {
 ///
 /// Off unless the environment variable says so, so the headless arms (the
 /// null arm among them) are untouched.
-fn player_in_town(st: &BorgState) -> bool {
+fn player_in_town(borg: &crate::borg::Borg) -> bool {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     let on = *ON.get_or_init(|| {
         std::env::var("BORG_TOWN_PLAYER")
             .map(|value| value == "1" || value.eq_ignore_ascii_case("true"))
             .unwrap_or(false)
     });
-    on && st.borg.tr(BI_CDEPTH) == 0
+    on && borg.tr(BI_CDEPTH) == 0
 }
 
 /// Return one keypress to the game (`generate_keypress`).
@@ -447,7 +454,7 @@ fn generate_keypress(st: &mut BorgState, flush_first: bool) -> keypress {
 
     // The handover: in town, the player has the keyboard. The state is
     // read first, so the record is of the state the player is looking at.
-    if player_in_town(st) {
+    if player_in_town(&st.borg) {
         // Look at the screen, so the Borg knows the town the player is
         // walking through (the store doors, the walls, the player). The
         // Borg needs that to visit a store on its own later.
@@ -468,7 +475,7 @@ fn generate_keypress(st: &mut BorgState, flush_first: bool) -> keypress {
 
         // The session object log: the player's purchases and pickups show
         // up in the pack, and the pack is the only place they show up.
-        crate::borg_object_log::log_acquisitions(st);
+        crate::borg_object_log::log_acquisitions(&st.borg, &st.items);
 
         key.type_0 = EVT_NONE;
         return key;

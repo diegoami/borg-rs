@@ -7,6 +7,7 @@
 //! the donor's.
 
 use crate::borg::{BorgBest, BorgGoal};
+use crate::borg_io::{borg_note, NoteLog};
 use crate::headers::z_type_h::loc;
 
 impl BorgGoal {
@@ -110,8 +111,128 @@ impl BorgGoal {
         self.best_item = list;
     }
 
+    /// Start leaving the level, with its note, if not leaving yet
+    /// (`borg.goal.leaving = true`).
+    pub(crate) fn start_leaving(&mut self, log: &NoteLog, why: &str) {
+        if !self.leaving {
+            borg_note(log, why);
+            self.set_leaving(true);
+        }
+    }
+
+    /// Start fleeing the level, with its note, if not fleeing yet
+    /// (`borg.goal.fleeing = true`).
+    pub(crate) fn start_fleeing(&mut self, log: &NoteLog, why: &str) {
+        if !self.fleeing {
+            borg_note(log, why);
+            self.set_fleeing(true);
+        }
+    }
+
+    /// "Start leaving" and "Start fleeing", each with its note
+    /// (`# Leaving (why)`, `# Fleeing (why)`).
+    pub(crate) fn start_leaving_fleeing(&mut self, log: &NoteLog, why: &str) {
+        for change in self.leaving_fleeing(log, why) {
+            self.apply(change);
+        }
+    }
+
+    /// The changes of [`BorgGoal::start_leaving_fleeing`], with its notes,
+    /// for a check that decides them (O11). Neither change reads the field
+    /// the other writes, so deciding both before making either is the
+    /// donor's order.
+    pub(crate) fn leaving_fleeing(&self, log: &NoteLog, why: &str) -> Vec<GoalChange> {
+        let mut changes = Vec::new();
+        if !self.leaving {
+            borg_note(log, &format!("# Leaving ({why})"));
+            changes.push(GoalChange::Leaving(true));
+        }
+        if !self.fleeing {
+            borg_note(log, &format!("# Fleeing ({why})"));
+            changes.push(GoalChange::Fleeing(true));
+        }
+        changes
+    }
+
+
+    /// `borg.goal.shop = borg.goal.ware = borg.goal.item = -1`, in C's
+    /// right-to-left order.
+    pub(crate) fn clear_shop(&mut self) {
+        self.choose_item(-1);
+        self.choose_ware(self.item);
+        self.visit_shop(self.ware);
+    }
+
+    /// Point the Borg at one shop ware for purchase. A pending pack-sale goal
+    /// (`goal.item`) is cleared first: `borg_think_shop_sell` would otherwise
+    /// sell it on entering the chosen shop instead of buying the ware.
+    pub(crate) fn buy_ware(&mut self, shop: i32, ware: i32) {
+        self.choose_item(-1);
+        self.visit_shop(shop as i16);
+        self.choose_ware(ware as i16);
+    }
+
+    /// Clear out the "best" swap list and trigger to do another
+    /// (`borg_clear_best`).
+    pub(crate) fn clear_best(&mut self) {
+        self.set_best_list(Vec::new());
+        self.set_do_best(true);
+    }
+
+    /// Make a change a deciding check returned (O11).
+    pub(crate) fn apply(&mut self, change: GoalChange) {
+        change.apply(self);
+    }
+
     /// One entry of the "best stuff" list (`goal.best_item[k]`).
     pub(crate) fn best_mut(&mut self, k: usize) -> &mut BorgBest {
         &mut self.best_item[k]
+    }
+}
+
+/// A goal transition decided by a check and applied by the check table the
+/// moment the check returns (Track O2, O11). A check that only reads the
+/// state returns its changes instead of writing them. This is used only where
+/// nothing reads the goal between the donor's write and the check's return,
+/// so play is unchanged.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum GoalChange {
+    /// [`BorgGoal::forget`]
+    Forget,
+    /// [`BorgGoal::set_less`]
+    Less(bool),
+    /// [`BorgGoal::set_fleeing`]
+    Fleeing(bool),
+    /// [`BorgGoal::set_leaving`]
+    Leaving(bool),
+}
+
+impl GoalChange {
+    /// Make the change, as the donor's assignment did.
+    pub(crate) fn apply(self, goal: &mut BorgGoal) {
+        match self {
+            GoalChange::Forget => goal.forget(),
+            GoalChange::Less(on) => goal.set_less(on),
+            GoalChange::Fleeing(on) => goal.set_fleeing(on),
+            GoalChange::Leaving(on) => goal.set_leaving(on),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn changes_apply_in_order() {
+        let mut goal = BorgGoal::default();
+        goal.flow(3);
+        goal.set_less(true);
+        for c in [GoalChange::Less(false), GoalChange::Forget, GoalChange::Fleeing(true)] {
+            goal.apply(c);
+        }
+        assert!(!goal.less);
+        assert_eq!(goal.type_0, 0);
+        assert!(goal.fleeing);
     }
 }

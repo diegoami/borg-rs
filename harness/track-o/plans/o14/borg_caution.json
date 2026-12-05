@@ -1,0 +1,6 @@
+[
+ {"part": "heal", "doc": "Healing and curing: the rods, the amounts, the stats to fix (`borg_heal`).",
+  "fns": ["rod_ok", "heal_amount", "stats_needing_fix", "borg_heal"]},
+ {"part": "retreat", "doc": "Retreating: to stairs, away from danger, backing off.",
+  "fns": ["note_standing", "nearest_free_stair", "desperate_flow", "desperate_for_stairs", "retreat", "back_away", "may_move_away"]}
+]

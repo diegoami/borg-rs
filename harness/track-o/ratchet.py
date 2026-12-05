@@ -215,6 +215,25 @@ def regex(pattern, flags=0):
     return find
 
 
+LONG_MODULE = 1500
+
+
+def long_module(path, code):
+    """The start of the line after the 1,500th, in a file longer than that,
+    its test modules left out (a test module's lines are not counted)."""
+    tested = blank(path.read_text())
+    code = tested
+    for a, b in reversed(test_spans(tested)):
+        code = code[:a] + code[b:]
+    k = -1
+    for _ in range(LONG_MODULE):
+        k = code.find("\n", k + 1)
+        if k < 0:
+            return
+    if code[k + 1:].strip():
+        yield k + 1
+
+
 def is_borg_file(path):
     return path.name.startswith("borg_") and path.suffix == ".rs"
 
@@ -253,14 +272,19 @@ GOAL_WRITE = re.compile(
     r"\bgoal\s*\.\s*\w+(?:\s*\.\s*\w+|\s*\[[^\]\n]*\])*\s*(?:<<|>>|[-+*/%&|^])?=(?![=>])"
     r"|&\s*mut\s+[\w.\[\]]*\bgoal\b"
 )
+RAW_INT = re.compile(
+    r"(?<![\w.:])(?:slot|\w+_slot|item|\w+_item|dir|\w+_dir|direction|book"
+    r"|i_idx|item_idx|k_idx|kidx|m_idx|midx|r_idx|ridx|kill_idx|summoner_idx|stair_idx|t_idx|take_idx)"
+    r"\s*:\s*(?:i8|i16|i32|i64|i128|isize|u8|u16|u32|u64|u128|usize)\b(?!\s*::)"
+)
 MUT_STATE = re.compile(r"&\s*(?:'\w+\s+)?mut\s+(?:[\w]+::)*BorgState\b")
 REF_STATE = re.compile(r"&\s*(?:'\w+\s+)?(?:[\w]+::)*BorgState\b")
 
 
-def fn_signatures(pattern):
+def fn_signatures(pattern, unless=None):
     def find(path, code):
         for f in functions(code):
-            if pattern.search(f.signature):
+            if pattern.search(f.signature) and not (unless and unless.search(f.signature)):
                 yield f.start - len(f.signature) + f.signature.find("fn")
     return find
 
@@ -287,15 +311,96 @@ MEASURES = {
     # O8: calls through the engine's global generator (draws and swaps).
     "engine_rng": (regex(r"\bengine\s*::\s*(?:randint0|randint1|rand_state|set_rand_state|Rand_\w+|rand_\w+)\b"),
                    ("engine.rs",)),
+    # O12: function items whose signature takes `&BorgState` (not `&mut`):
+    # a decision reads the parts of the state it uses (Track O2). A function
+    # that loses `&mut BorgState` goes to the views it reads, not to
+    # `&BorgState`.
+    # A signature that takes `&mut BorgState` is `fn_mut_state`'s, even if
+    # it also names `&BorgState` (a callback's type: `fn(&BorgState) -> i32`).
+    "fn_ref_state": (fn_signatures(re.compile(r"&\s*(?:'\w+\s+)?(?:[\w]+::)*BorgState\b(?<!mut BorgState)"),
+                                   unless=MUT_STATE), ()),
+    # O13: a parameter, field or binding named as a slot of the item list, a
+    # direction, or an item or monster index, typed as a bare integer. The
+    # Borg's own types (borg_types.rs: Slot, Dir, ...) do not count; the
+    # engine boundary (engine.rs) names the engine's integers.
+    "raw_ints": (regex(RAW_INT.pattern), ("engine.rs",)),
+    # O13b: writes of an action's records (the time without resting after a
+    # preparation, the time the Borg sees invisible, a spell's count of
+    # casts) and deletions of kill and take records, outside the executor, which writes them from the decision's
+    # records. Writes that are not an action's record (the records' update
+    # as time passes, the game's messages, set-up, trials) are named
+    # exceptions.
+    "action_records": (regex(r"\b(?:no_rest_prep|see_inv)\s*(?:[-+]?=)(?!=)|\.times\s*(?:\+?=)(?!=)"
+                             r"|(?<!fn )\bborg_delete_(?:kill|take)\s*\("),
+                       ("borg_execute.rs",)),
+    # O14: modules over 1,500 lines (one position per such file, at its
+    # 1,501st line). A long module is split into parts (`<stem>/<part>.rs`);
+    # one that stays long is a named exception with its reason.
+    "long_modules": (long_module, ()),
 }
 INFORMATION = {
-    # Shown, never ratcheted: narrowing raises it.
-    "fn_ref_state": (fn_signatures(re.compile(r"&\s*(?:'\w+\s+)?(?:[\w]+::)*BorgState\b(?<!mut BorgState)")), ()),
 }
 
 
 def sources(root):
     return sorted(p for p in root.rglob("*.rs"))
+
+
+# A test module: `#[cfg(test)]`, other attributes, then `mod name;` (its own
+# file) or `mod name { ... }`.
+TEST_MOD = re.compile(r"#\[cfg\(test\)\]\s*(?:#\[[^\]]*\]\s*)*(?:pub(?:\([^)]*\))?\s+)?mod\s+(\w+)\s*([;{])")
+
+
+def _close(code, k):
+    """The offset of the brace that closes the one at `k`."""
+    depth = 0
+    for j in range(k, len(code)):
+        depth += {"{": 1, "}": -1}.get(code[j], 0)
+        if depth == 0:
+            return j
+    return len(code)
+
+
+def test_spans(code):
+    """The (start, end) offsets of the inline test modules of blanked code."""
+    return [(m.start(), _close(code, m.end() - 1) + 1) for m in TEST_MOD.finditer(code) if m.group(2) == "{"]
+
+
+def without_tests(code):
+    """Blanked code with its test modules blanked too (newlines kept)."""
+    out = list(code)
+    for a, b in test_spans(code):
+        for k in range(a, b):
+            if out[k] != "\n":
+                out[k] = " "
+    return "".join(out)
+
+
+def test_files(root):
+    """The files of the test modules declared as `#[cfg(test)] mod name;`:
+    `name.rs` beside `lib.rs`, or in the declaring module's folder."""
+    out = set()
+    for path in sources(root):
+        for m in TEST_MOD.finditer(blank(path.read_text())):
+            if m.group(2) == ";":
+                folder = path.parent if path.name in ("lib.rs", "main.rs", "mod.rs") else path.parent / path.stem
+                out.add(folder / (m.group(1) + ".rs"))
+    return out
+
+
+def module_file(path):
+    """The file of the module `path` belongs to: a part split out of a
+    module (O14, `<stem>/<part>.rs` beside `<stem>.rs`) belongs to its
+    parent's file; any other file is its own module."""
+    parent = path.parent
+    if (parent.parent / (parent.name + ".rs")).is_file():
+        return parent.name + ".rs"
+    return path.name
+
+
+def shown(path):
+    """A file as the records show it: a part with its module's folder."""
+    return path.name if module_file(path) == path.name else f"{path.parent.name}/{path.name}"
 
 
 def measure(root, exceptions=None, names=None):
@@ -306,9 +411,13 @@ def measure(root, exceptions=None, names=None):
     detail = {name: Counter() for name in names}
     excepted = {name: Counter() for name in names}
     seen = {}
+    # The measures count the code that plays: test modules are left out.
+    tests = test_files(root)
     for path in sources(root):
+        if path in tests:
+            continue
         rel = path.relative_to(root).as_posix()
-        code = blank(path.read_text())
+        code = without_tests(blank(path.read_text()))
         funcs = None
         for name in names:
             find, skipped = table[name]
@@ -355,9 +464,14 @@ def rule_matches(pattern, fn):
     return fnmatchcase(fn.name, pattern)
 
 
-def load_baseline(path):
+def load_baseline(path, older=False):
+    """Read a baseline. An older baseline (`--against`) may lack a measure
+    added since: the measure is new, and its first value is the one this
+    change records."""
     data = json.loads(Path(path).read_text())
     for name in MEASURES:
+        if older and name not in data["measures"]:
+            continue
         if not isinstance(data["measures"].get(name), int):
             raise ValueError(f"{path}: missing measure {name}")
     for name, rules in data.get("exceptions", {}).items():
@@ -369,15 +483,33 @@ def load_baseline(path):
     return data
 
 
+# O13b: a function that stops writing moves from `fn_mut_state` to
+# `fn_ref_state` when what it reads is a whole-state helper; the second may
+# rise by as much as the first falls in the same change.
+TRADES = {"fn_ref_state": "fn_mut_state"}
+
+
+def ceiling(name, counts, baseline):
+    """The most `name` may count: its baseline, plus what the measure it
+    trades with fell by."""
+    was = baseline["measures"][name]
+    other = TRADES.get(name)
+    if other is None or other not in baseline["measures"]:
+        return was
+    return was + max(0, baseline["measures"][other] - counts[other])
+
+
 def compare(counts, baseline):
     """Return (problems, lowered) for counts against the baseline."""
     problems, lowered = [], []
     for name in MEASURES:
         was, now = baseline["measures"][name], counts[name]
-        if now > was:
+        if now > ceiling(name, counts, baseline):
             problems.append(f"{name} rose from {was} to {now}")
         elif now < was:
             lowered.append(f"{name} fell from {was} to {now}")
+        elif now > was:
+            lowered.append(f"{name} rose from {was} to {now}, as {TRADES[name]} fell")
     return problems, lowered
 
 
@@ -411,9 +543,11 @@ def main(argv=None):
             print(f"exception {name}: {rule['file']}::{rule['fn']} - {rule['reason']}")
     problems, lowered = compare(counts, baseline)
     if args.against:
-        older = load_baseline(args.against)
+        older = load_baseline(args.against, older=True)
         for name in MEASURES:
-            if baseline["measures"][name] > older["measures"][name]:
+            if name not in older["measures"]:
+                print(f"ratchet: {name} is a new measure (baseline {baseline['measures'][name]})")
+            elif baseline["measures"][name] > ceiling(name, baseline["measures"], older):
                 problems.append(f"baseline {name} rose from {older['measures'][name]} "
                                 f"to {baseline['measures'][name]}")
     if args.update and not problems:
