@@ -425,22 +425,35 @@ mod tests {
 mod engine_free_tests {
     //! The town planner on the test state (Track O2, O15): the live
     //! choice (`choose`) from the Borg's records and the stores the tests
-    //! stock, the room standing for the town.
+    //! stock, the room standing for the town. The sales (#438) take the
+    //! engine's answers about live objects (sale quotes, merge room) from
+    //! the test's game view.
     use super::choose;
     use crate::borg_headers::borg_trait_h::{BI_FOOD, BI_ISHUNGRY};
     use crate::headers::list_player_timed_h::TMD_FOOD;
     use crate::state::BorgState;
-    use crate::test_state::{snapshot, stock, think_before_dungeon, warrior_in_a_room_with};
-    use crate::test_tables::{FOOD_LEVELS, KIND_PHASE, KIND_RATION, SV_FOOD_RATION, SV_SCROLL_PHASE};
+    use crate::game_view::{GameView, ObjectAnswer, ObjectAt, ObjectQuery, Objects};
+    use crate::headers::list_options_h::OPT_birth_no_selling;
+    use crate::test_state::{carry, snapshot, stock, think_before_dungeon, warrior_in_a_room_with};
+    use crate::test_tables::{FOOD_LEVELS, KIND_CSW, KIND_PHASE, KIND_RATION, SV_FOOD_RATION, SV_SCROLL_PHASE};
 
     /// The warrior, carrying no food, at `depth` (0: the town) with its food
     /// timer at `food`, Rations of Food in the General Store (ware 2) and
     /// Phase Door in the Alchemist's (ware 0), the town plan on.
     fn in_town(depth: i16, food: i16) -> BorgState {
+        in_town_selling(depth, food, |_| {}, |_| {})
+    }
+
+    /// [`in_town`], with `carry` filling the pack and the Home before the
+    /// Borg examines them, and `game` setting what the game answers (the
+    /// engine's answers about live objects, such as sale quotes; options).
+    fn in_town_selling(depth: i16, food: i16, carry: impl FnOnce(&mut BorgState), game: impl FnOnce(&mut GameView)) -> BorgState {
         let mut st = warrior_in_a_room_with(|view| {
             view.notice.as_mut().unwrap().depth = depth;
             view.timed[TMD_FOOD as usize] = food;
+            game(view);
         });
+        carry(&mut st);
         st.item_val.sv_scroll_phase_door = i32::from(SV_SCROLL_PHASE);
         st.item_val.sv_food_ration = i32::from(SV_FOOD_RATION);
         stock(&mut st, 0, 2, KIND_RATION, 10, 3, "Rations of Food");
@@ -496,5 +509,87 @@ mod engine_free_tests {
         assert!(choose(&mut st));
         assert_eq!(goal(&st), (5, -1, -1));
         assert!(st.think.town_action.is_none());
+    }
+
+    /// The engine's quotes for the stack in pack slot `slot` at the
+    /// Alchemist (shop 4): `whole` for the stack, `one` for one copy.
+    fn quotes(at: ObjectAt, whole: (i32, i32), one: i32) -> Vec<((ObjectAt, ObjectQuery), Option<ObjectAnswer>)> {
+        vec![
+            ((at, ObjectQuery::SaleQuote { shop: 4, quantity: whole.0 }), Some(ObjectAnswer::Number(whole.1))),
+            ((at, ObjectQuery::SaleQuote { shop: 4, quantity: 1 }), Some(ObjectAnswer::Number(one))),
+        ]
+    }
+
+    /// Fed: between the Hungry and Full levels.
+    const FED: i16 = (FOOD_LEVELS.1 + 1000) as i16;
+
+    #[test]
+    fn a_worthless_carried_potion_is_sold_to_the_alchemist() {
+        // The test's item values name no Cure Serious Wounds, so the potion
+        // serves no need (ware_role), and a potion's power is not counted
+        // (a consumable): its keep value is 0, and an aware, identified
+        // stack worth nothing is sold (dispose) to the first shop that buys
+        // potions, the Alchemist (shop 4). The pack's sales come first
+        // (first_action_with_room); the live action sells one copy at the
+        // engine's one-copy quote (10), not the stack's (30).
+        let mut st = in_town_selling(0, FED, |st| carry(st, 0, KIND_CSW, 3, "Potions of Cure Serious Wounds"),
+                                     |view| view.objects = Objects::known(quotes(ObjectAt::Pack(0), (3, 30), 10)));
+        assert!(choose(&mut st));
+        assert_eq!(goal(&st), (4, -1, 0));
+        let a = st.think.town_action.unwrap();
+        assert_eq!((a.code, a.at), (super::action::SELL, [4, 0, 1, 10]));
+    }
+
+    #[test]
+    fn an_escape_is_kept_and_the_potion_beside_it_sold() {
+        // Phase Door serves the escape need (ware_role), so its keep value
+        // is positive and it stays, though the Alchemist would buy it (the
+        // planner prices every saleable stack); the worthless potion in
+        // slot 1 is sold.
+        let mut st = in_town_selling(0, FED, |st| {
+            carry(st, 0, KIND_PHASE, 5, "Scrolls of Phase Door");
+            carry(st, 1, KIND_CSW, 3, "Potions of Cure Serious Wounds");
+        }, |view| view.objects = Objects::known([quotes(ObjectAt::Pack(0), (5, 50), 10), quotes(ObjectAt::Pack(1), (3, 30), 10)].concat()));
+        assert!(choose(&mut st));
+        assert_eq!(goal(&st), (4, -1, 1));
+        let a = st.think.town_action.unwrap();
+        assert_eq!((a.code, a.at), (super::action::SELL, [4, 1, 1, 10]));
+    }
+
+    /// The warrior with a worthless stack of three potions in the Home
+    /// (ware 0), which joins no pack stack, and the engine's quotes for it.
+    fn with_a_worthless_home_stack(no_selling: bool) -> BorgState {
+        let mut answers = quotes(ObjectAt::Ware(7, 0), (3, 30), 10);
+        answers.push(((ObjectAt::Ware(7, 0), ObjectQuery::MergeCapacity), Some(ObjectAnswer::Number(0))));
+        in_town_selling(0, FED, |st| stock(st, 7, 0, KIND_CSW, 3, 0, "Potions of Cure Serious Wounds"), |view| {
+            view.objects = Objects::known(answers);
+            view.opts[OPT_birth_no_selling as usize] = no_selling;
+        })
+    }
+
+    #[test]
+    fn a_worthless_home_stack_is_sold_when_the_sale_pays() {
+        // The Home's worthless stack is sold only when the sale pays gold
+        // (dispose, owner 2026-11-14): with selling on, the stack's quote
+        // (30) is its proceeds, and the Home's sale goes to the Alchemist
+        // (the goal is the Home, ware 0, from which it is taken to sell).
+        let mut st = with_a_worthless_home_stack(false);
+        assert!(choose(&mut st));
+        assert_eq!(goal(&st), (7, 0, -1));
+        let a = st.think.town_action.unwrap();
+        assert_eq!((a.code, a.at), (super::action::SELL_HOME, [4, 0, 1, 10]));
+    }
+
+    #[test]
+    fn under_no_selling_a_worthless_home_stack_stays() {
+        // birth_no_selling: a sale pays nothing, so the Home keeps the
+        // stack (it is a free stash). With no disposition, the first action
+        // is the best purchase: one Phase Door (the warrior carries no
+        // escape) from the Alchemist's ware 0 at 15.
+        let mut st = with_a_worthless_home_stack(true);
+        assert!(choose(&mut st));
+        assert_eq!(goal(&st), (4, 0, -1));
+        let a = st.think.town_action.unwrap();
+        assert_eq!((a.code, a.at), (super::action::BUY, [4, 0, 1, 15]));
     }
 }
