@@ -584,8 +584,8 @@ pub(super) fn borg_defend_aux_genocide_nasties_score(st: &BorgState, p1: i32) ->
 /// The kill's danger to the Borg's grid for the banishment notes:
 /// `borg_danger_one_kill(borg.c.y, borg.c.x, 1, ag->kill, true, full)`,
 /// where `ag` is the grid the kill is on (C bug: not always kill `i`).
-pub(super) fn banish_note(st: &BorgState, kill_idx: i32, full_damage: bool, what: &str) {
-    let kill = st.kills.kills[kill_idx as usize];
+pub(super) fn banish_note(st: &BorgState, kill_idx: crate::borg_types::KillIdx, full_damage: bool, what: &str) {
+    let kill = st.kills.kills[kill_idx.ix()];
     let ag_kill = i32::from(grid(&st.cave, kill.pos.x, kill.pos.y).kill);
     let d = danger_one_here(st, ag_kill, full_damage);
     let mut m = format!("# Banishing Evil: ({},{}): ", kill.pos.y, kill.pos.x).into_bytes();
@@ -625,12 +625,12 @@ pub(super) fn borg_defend_aux_banishment(st: &mut BorgState, p1: i32) -> i32 {
         }
 
         /* Note who gets considered */
-        banish_note(st, i, false, "is considered.");
+        banish_note(st, crate::borg_types::KillIdx(i as u16), false, "is considered.");
 
         /* Non evil monsters*/
         if !rf(kill.r_idx, RF_EVIL) {
             /* Note who gets to stay */
-            banish_note(st, i, false, "Stays (not evil).");
+            banish_note(st, crate::borg_types::KillIdx(i as u16), false, "Stays (not evil).");
             continue;
         }
 
@@ -638,19 +638,19 @@ pub(super) fn borg_defend_aux_banishment(st: &mut BorgState, p1: i32) -> i32 {
         if rf(kill.r_idx, RF_UNIQUE) && kill.injury > 60 {
             /* Note who gets to stay */
             let what = format!("Unique not considered: Injury {}.", kill.injury);
-            banish_note(st, i, false, &what);
+            banish_note(st, crate::borg_types::KillIdx(i as u16), false, &what);
             continue;
         }
 
         /* Monsters in walls cant be booted */
         if !borg_cave_floor_bold(&st.cave, &st.game, kill.pos.y, kill.pos.x) {
             /* Note who gets banished */
-            banish_note(st, i, true, "Stays (in wall).");
+            banish_note(st, crate::borg_types::KillIdx(i as u16), true, "Stays (in wall).");
             continue;
         }
 
         /* Note who gets banished */
-        banish_note(st, i, true, "Booted.");
+        banish_note(st, crate::borg_types::KillIdx(i as u16), true, "Booted.");
         borg_delete_kill(st, i);
     }
 

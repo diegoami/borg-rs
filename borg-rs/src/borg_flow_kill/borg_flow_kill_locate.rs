@@ -101,7 +101,7 @@ pub fn observe_kill_move(
         }
 
         // Verify that we are looking at the right one
-        if i32::from(kill.m_idx) != monster_at(loc { x, y }).midx {
+        if kill.m_idx != monster_at(loc { x, y }).midx {
             continue;
         }
 
@@ -545,7 +545,7 @@ pub fn borg_locate_kill(st: &mut BorgState, who: &[u8], mut c: loc, r: i32, rng:
         }
 
         // check the position is the same
-        let m = engine::cave_monster(i32::from(kill.m_idx));
+        let m = engine::cave_monster(kill.m_idx);
         if m.grid.x != kill.pos.x || m.grid.y != kill.pos.y {
             continue;
         }

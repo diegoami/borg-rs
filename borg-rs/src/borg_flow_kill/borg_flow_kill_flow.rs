@@ -521,9 +521,9 @@ pub fn borg_flow_kill_corridor(st: &mut BorgState, rng: &mut dyn crate::rng::Dra
     }
 
     // Only do this to summoners when they are close
-    if st.borg.near.summoner_idx == -1 {
+    let Some(summoner) = st.borg.near.summoner_idx else {
         return false;
-    }
+    };
 
     // Hungry,starving
     if st.borg.tr(BI_ISHUNGRY) != 0 || st.borg.tr(BI_ISWEAK) != 0 {
@@ -554,7 +554,7 @@ pub fn borg_flow_kill_corridor(st: &mut BorgState, rng: &mut dyn crate::rng::Dra
     }
 
     // get the summoning monster
-    let kill = st.kills.kills[st.borg.near.summoner_idx as usize];
+    let kill = st.kills.kills[summoner.ix()];
 
     // Summoner must be mobile
     if rf_has(kill.r_idx, RF_NEVER_MOVE) {
