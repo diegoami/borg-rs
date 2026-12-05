@@ -15,6 +15,7 @@
 //!    and not for profit purposes provided that this copyright and statement
 //!    are included in all such copies.  Other copyrights may also apply.
 
+use crate::borg_danger::Means;
 use crate::borg_types::{MenuEntry, Slot};
 use crate::borg_trait::Kit;
 use core::ffi::CStr;
@@ -336,8 +337,8 @@ pub fn borg_primarily_caster(game: &crate::game_view::GameView) -> bool {
 
 /// Get the level at which Heroism (spell) grants Heroism (effect)
 /// (`borg_heroism_level`)
-pub fn borg_heroism_level(st: &BorgState) -> i32 {
-    borg_heroism_level_as( &Me::of(st))
+pub fn borg_heroism_level(m: &Means) -> i32 {
+    borg_heroism_level_as( &m.me())
 }
 
 /// `borg_heroism_level` reading the Borg's own records from `me` (Track O, O4).
@@ -440,8 +441,8 @@ pub fn borg_get_spell_power(game: &crate::game_view::LiveGame, magic: &crate::bo
 
 /// Determine if borg can cast a given spell (when fully rested)
 /// (`borg_spell_legal`)
-pub fn borg_spell_legal(st: &BorgState, spell: borg_spells) -> bool {
-    borg_spell_legal_as(&st.game, &st.magic, &Me::of(st), spell)
+pub fn borg_spell_legal(m: &Means, spell: borg_spells) -> bool {
+    borg_spell_legal_as(m.game, m.magic, &m.me(), spell)
 }
 
 /// `borg_spell_legal` reading the Borg's own records from `me` (Track O, O4).
@@ -478,8 +479,8 @@ fn borg_spell_has_effect(game: &crate::game_view::GameView, spell_num: i32, effe
 }
 
 /// Determine if borg can cast a given spell (right now) (`borg_spell_okay`)
-pub fn borg_spell_okay(st: &BorgState, spell: borg_spells) -> bool {
-    borg_spell_okay_as(&st.game, &st.magic, &Me::of(st), spell)
+pub fn borg_spell_okay(m: &Means, spell: borg_spells) -> bool {
+    borg_spell_okay_as(m.game, m.magic, &m.me(), spell)
 }
 
 /// `borg_spell_okay` reading the Borg's own records from `me` (Track O, O4).
@@ -556,8 +557,8 @@ pub fn borg_spell_okay_as(game: &crate::game_view::LiveGame, magic: &crate::borg
 }
 
 /// Fail rate on a spell (`borg_spell_fail_rate`)
-pub fn borg_spell_fail_rate(st: &BorgState, spell: borg_spells) -> i32 {
-    borg_spell_fail_rate_as(&st.game, &st.magic, &Me::of(st), spell)
+pub fn borg_spell_fail_rate(m: &Means, spell: borg_spells) -> i32 {
+    borg_spell_fail_rate_as(m.game, m.magic, &m.me(), spell)
 }
 
 /// `borg_spell_fail_rate` reading the Borg's own records from `me` (Track O, O4).
@@ -633,8 +634,8 @@ pub fn borg_spell_fail_rate_as(game: &crate::game_view::LiveGame, magic: &crate:
 }
 
 /// Same as `borg_spell_okay` with a fail % check (`borg_spell_okay_fail`)
-pub fn borg_spell_okay_fail(st: &BorgState, spell: borg_spells, allow_fail: i32) -> bool {
-    borg_spell_okay_fail_as(&st.game, &st.magic, &Me::of(st), spell, allow_fail)
+pub fn borg_spell_okay_fail(m: &Means, spell: borg_spells, allow_fail: i32) -> bool {
+    borg_spell_okay_fail_as(m.game, m.magic, &m.me(), spell, allow_fail)
 }
 
 /// `borg_spell_okay_fail` reading the Borg's own records from `me` (Track O, O4).
@@ -647,15 +648,15 @@ pub fn borg_spell_okay_fail_as(game: &crate::game_view::LiveGame, magic: &crate:
 
 /// Same as `borg_spell` with a fail % check (`borg_spell_fail`)
 pub fn borg_spell_fail(st: &BorgState, spell: borg_spells, allow_fail: i32) -> bool {
-    if borg_spell_fail_rate(st, spell) > allow_fail {
+    if borg_spell_fail_rate(&Means::of(st), spell) > allow_fail {
         return false;
     }
     borg_spell(st, spell)
 }
 
 /// Same as `borg_spell_legal` with a fail % check (`borg_spell_legal_fail`)
-pub fn borg_spell_legal_fail(st: &BorgState, spell: borg_spells, allow_fail: i32) -> bool {
-    borg_spell_legal_fail_as(&st.game, &st.magic, &Me::of(st), spell, allow_fail)
+pub fn borg_spell_legal_fail(m: &Means, spell: borg_spells, allow_fail: i32) -> bool {
+    borg_spell_legal_fail_as(m.game, m.magic, &m.me(), spell, allow_fail)
 }
 
 /// `borg_spell_legal_fail` reading the Borg's own records from `me` (Track O, O4).
@@ -675,7 +676,7 @@ pub fn borg_spell(st: &BorgState, spell: borg_spells) -> bool {
     let spell_num = spell_num as usize;
 
     // Require ability (right now)
-    if !borg_spell_okay(st, spell) {
+    if !borg_spell_okay(&Means::of(st), spell) {
         return false;
     }
 

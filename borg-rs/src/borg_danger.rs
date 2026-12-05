@@ -193,6 +193,45 @@ impl<'a> Me<'a> {
 
 static NO_TP_OTHER: TpOther = TpOther::empty();
 
+/// The Borg's means (Track O2, #432): the records that say what it is,
+/// what it carries and what it can cast or activate, read together by the
+/// spell, item and slot checks. The map, the monsters, the command log and
+/// the notes are not here: a function that takes `Means` decides from the
+/// Borg's own means alone. The fields are named as `BorgState` names them.
+#[derive(Clone, Copy)]
+pub(crate) struct Means<'a> {
+    pub borg: &'a Borg,
+    pub traits: &'a TraitState,
+    pub items: &'a crate::borg_item::ItemState,
+    pub trait_swap: &'a TraitSwapState,
+    pub home: &'a crate::borg_home_notice::HomeState,
+    pub game: &'a crate::game_view::LiveGame,
+    pub magic: &'a crate::borg_magic::MagicState,
+    pub item_val: &'a crate::borg_item_val::ItemValState,
+    pub act: &'a crate::borg_item_activation::ActivationIds,
+}
+
+impl<'a> Means<'a> {
+    pub(crate) fn of(st: &'a BorgState) -> Self {
+        Means {
+            borg: &st.borg,
+            traits: &st.traits,
+            items: &st.items,
+            trait_swap: &st.trait_swap,
+            home: &st.home,
+            game: &st.game,
+            magic: &st.magic,
+            item_val: &st.item_val,
+            act: &st.act,
+        }
+    }
+
+    /// The `Me` view of the same records ([`Me::of`]).
+    pub(crate) fn me(&self) -> Me<'a> {
+        Me::new(self.borg, self.traits, &self.items.items, self.trait_swap, self.home)
+    }
+}
+
 /// No home counts: the view the home notice reads while it writes them.
 pub(crate) static NO_HOME: std::sync::LazyLock<crate::borg_home_notice::HomeState> =
     std::sync::LazyLock::new(Default::default);

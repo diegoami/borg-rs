@@ -9,7 +9,7 @@ Two kinds of roots:
   state, runs inside the live refresh, while the Borg's records have been moved out of
   the state. It, and every function it calls with the state, may not read
   `st.borg`, `st.items`, `st.traits`, `st.trait_swap` or `st.home` at all (nor
-  destructure them out of `BorgState`, nor call `Me::of(st)`, `Kit::take`
+  destructure them out of `BorgState`, nor call `Me::of(st)`, `Means::of(st)`, `Kit::take`
   or `Kit::copy_of`);
 * a function that takes a view of the records (`me: &Me`), or a sequence
   of trials (`tr: &mut Trials`, which it reads through `tr.view`), runs on a
@@ -46,7 +46,7 @@ import ratchet  # noqa: E402
 STRICT = re.compile(
     r"\bst\.(?:borg\b(?!\.ready_morgoth)|items\b(?!\.safe_items)|traits\b|trait_swap\b|home\b)"
     r"|\bBorgState\s*\{[^}]*\b(?:borg|items|traits|trait_swap)\b"
-    r"|\bMe::of\s*\(|\bKit::(?:take|copy_of)\s*\("
+    r"|\bMe::of\s*\(|\bMeans::of\s*\(|\bKit::(?:take|copy_of)\s*\("
 )
 # On a candidate loadout the rest of the Borg record is the live one (the
 # loadout is a copy); only the loadout's own fields may not be read live.
@@ -59,7 +59,7 @@ LOADOUT = re.compile(
     # a borrow of the whole Borg record, read through the alias
     r"|(?<!mut )&st\.borg\b(?!\.)"
     r"|\bBorgState\s*\{[^}]*\b(?:borg|items|traits|trait_swap)\b"
-    r"|\bMe::of\s*\(|\bKit::(?:take|copy_of)\s*\("
+    r"|\bMe::of\s*\(|\bMeans::of\s*\(|\bKit::(?:take|copy_of)\s*\("
 )
 CALL = re.compile(r"(?<![\w.:])((?:(?:crate|super|[a-z_]\w*)::)*)(\w+!?)\s*\(\s*(?:&\s*mut\s*\*|&\s*\*)?st\b")
 MACRO = re.compile(r"\bmacro_rules!\s*(\w+)\s*\{")

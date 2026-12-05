@@ -2,6 +2,7 @@
 //!
 //! Moved from `borg_item_wear.rs` (Track O2, O14), no body changed.
 
+use crate::borg_danger::Means;
 use super::*;
 
 /// Order of the slots (`borg_best_stuff_order`).
@@ -110,7 +111,7 @@ pub(super) fn borg_one_step_wearing_best(st: &mut BorgState, skip: i32) -> bool 
         }
 
         /* if we can't get an item from the home, try the next change */
-        if borg_inventory_full(st) {
+        if borg_inventory_full(&Means::of(st)) {
             return borg_one_step_wearing_best(st, skip + 1);
         }
 
@@ -138,7 +139,7 @@ pub(super) fn borg_one_step_wearing_best(st: &mut BorgState, skip: i32) -> bool 
         /* if wearing an item in that slot, take it off */
         if st.items.items[slot as usize].iqty != 0 {
             /* take off an item because there is no room, try next */
-            if borg_inventory_full(st) {
+            if borg_inventory_full(&Means::of(st)) {
                 return borg_one_step_wearing_best(st, skip + 1);
             }
 
@@ -305,7 +306,7 @@ pub fn borg_best_stuff(st: &mut BorgState) -> bool {
     }
 
     /* must have a free inventory slot and a free home slot */
-    if borg_home_full(&st.store) || borg_inventory_full(st) {
+    if borg_home_full(&st.store) || borg_inventory_full(&Means::of(st)) {
         return false;
     }
 

@@ -2,6 +2,7 @@
 //!
 //! Moved from `borg_fight_defend.rs` (Track O2, O14), no body changed.
 
+use crate::borg_danger::Means;
 use super::*;
 
 /// Glyph of Warding and Rune of Protection (`borg_defend_aux_glyph`).
@@ -73,15 +74,15 @@ pub(super) fn borg_defend_aux_glyph_score(st: &BorgState, p1: i32) -> Option<(i3
     /* if very scary, do not allow for much chance of fail */
     let fail_allowed = scaled_fail(&st.borg, p1, 25, 5, 20);
 
-    if borg_spell_okay_fail(st, GLYPH_OF_WARDING, fail_allowed) {
+    if borg_spell_okay_fail(&Means::of(st), GLYPH_OF_WARDING, fail_allowed) {
         glyph_spell = true;
     }
 
-    if 0 <= borg_slot(st, TV_SCROLL as i32, st.item_val.sv_scroll_rune_of_protection) {
+    if 0 <= borg_slot(&Means::of(st), TV_SCROLL as i32, st.item_val.sv_scroll_rune_of_protection) {
         glyph_spell = true;
     }
 
-    if borg_equips_item(st, st.act.glyph, true) {
+    if borg_equips_item(&Means::of(st), st.act.glyph, true) {
         glyph_spell = true;
     }
 
@@ -153,7 +154,7 @@ pub(super) fn borg_defend_aux_create_door_score(st: &BorgState, p1: i32) -> Opti
     /* if very scary, do not allow for much chance of fail */
     let fail_allowed = scaled_fail(&st.borg, p1, 30, 5, 20);
 
-    if !borg_spell_okay_fail(st, DOOR_CREATION, fail_allowed) {
+    if !borg_spell_okay_fail(&Means::of(st), DOOR_CREATION, fail_allowed) {
         return None;
     }
 
@@ -248,10 +249,10 @@ pub(super) fn borg_defend_aux_earthquake_score(st: &BorgState, p1: i32) -> Optio
     }
 
     /* Can I cast the spell? */
-    if !borg_spell_okay_fail(st, TREMOR, 35)
-        && !borg_spell_okay_fail(st, QUAKE, 35)
-        && !borg_spell_okay_fail(st, GRONDS_BLOW, 35)
-        && !borg_equips_item(st, st.act.earthquakes, true)
+    if !borg_spell_okay_fail(&Means::of(st), TREMOR, 35)
+        && !borg_spell_okay_fail(&Means::of(st), QUAKE, 35)
+        && !borg_spell_okay_fail(&Means::of(st), GRONDS_BLOW, 35)
+        && !borg_equips_item(&Means::of(st), st.act.earthquakes, true)
     {
         return None;
     }
@@ -370,16 +371,16 @@ pub(super) fn borg_defend_aux_destruction_score(st: &BorgState, p1: i32, notes: 
     }
 
     /* capable of casting the spell */
-    if borg_spell_okay_fail(st, WORD_OF_DESTRUCTION, 55)
-        || borg_equips_staff_fail(st, st.item_val.sv_staff_destruction)
-        || borg_equips_item(st, st.act.destruction2, true)
+    if borg_spell_okay_fail(&Means::of(st), WORD_OF_DESTRUCTION, 55)
+        || borg_equips_staff_fail(&Means::of(st), st.item_val.sv_staff_destruction)
+        || borg_equips_item(&Means::of(st), st.act.destruction2, true)
     {
         spell = true;
     }
 
     /* Special check for super danger--no fail check */
     if (p1 > (a * 4) || (p1 > a && tr(&st.borg, BI_CURHP) <= 150))
-        && borg_equips_staff_fail(st, st.item_val.sv_staff_destruction)
+        && borg_equips_staff_fail(&Means::of(st), st.item_val.sv_staff_destruction)
     {
         spell = true;
     }

@@ -21,6 +21,7 @@
 //! (struct copies: a copied item's `note` keeps pointing into the
 //! original's `desc`, as with `memcpy`).
 
+use crate::borg_danger::Means;
 use crate::borg_types::Slot;
 use crate::borg_danger::Me;
 use crate::borg_buy_strategy::{reserve410_unmet_as, retain_reserve410_item_as};
@@ -360,8 +361,8 @@ pub(crate) fn borg_object_similar_as(store: &crate::borg_store::StoreState, me: 
 /// Find the minimum amount of some item to buy/sell. For most
 /// items this is 1, but for certain items (such as ammunition)
 /// it may be higher.  -- RML
-pub fn borg_min_item_quantity(st: &BorgState, item: &borg_item) -> i32 {
-    borg_min_item_quantity_as( &Me::of(st), item)
+pub fn borg_min_item_quantity(m: &Means, item: &borg_item) -> i32 {
+    borg_min_item_quantity_as( &m.me(), item)
 }
 
 /// `borg_min_item_quantity` reading the Borg's own records from `me` (Track O, O4).
@@ -1160,7 +1161,7 @@ fn sell_selected(st: &mut BorgState, one: bool) -> bool {
         let idx = st.borg.goal.item as usize;
         let item = st.items.items[idx];
 
-        let qty = if one { 1 } else { borg_min_item_quantity(st, &item) };
+        let qty = if one { 1 } else { borg_min_item_quantity(&Means::of(st), &item) };
 
         // Log
         let mut note = b"# Selling ".to_vec();

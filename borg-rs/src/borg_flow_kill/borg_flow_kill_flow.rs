@@ -2,6 +2,7 @@
 //!
 //! Moved from `borg_flow_kill.rs` (Track O2, O14), no body changed.
 
+use crate::borg_danger::Means;
 use super::*;
 
 /// Is the grid a wall for the "in a hall" counts (glyph or MAGMA..PERM)?
@@ -573,10 +574,10 @@ pub fn borg_flow_kill_corridor(st: &mut BorgState, rng: &mut dyn crate::rng::Dra
     }
 
     // Must have Stone to Mud spell
-    if !borg_spell_okay(st, TURN_STONE_TO_MUD)
-        && !borg_spell_okay(st, SHATTER_STONE)
-        && !crate::borg_item_use::borg_equips_ring(st, st.item_val.sv_ring_digging)
-        && !crate::borg_item_use::borg_equips_item(st, st.act.stone_to_mud, true)
+    if !borg_spell_okay(&Means::of(st), TURN_STONE_TO_MUD)
+        && !borg_spell_okay(&Means::of(st), SHATTER_STONE)
+        && !crate::borg_item_use::borg_equips_ring(&Means::of(st), st.item_val.sv_ring_digging)
+        && !crate::borg_item_use::borg_equips_item(&Means::of(st), st.act.stone_to_mud, true)
     {
         return false;
     }
@@ -746,7 +747,7 @@ pub fn borg_flow_kill_direct(st: &mut BorgState, twitchy: bool, rng: &mut dyn cr
     let mut b_d = i32::from(crate::knowledge::z_info().max_sight);
 
     // Assume we need to dig granite
-    if !borg_flow::borg_can_dig(st, false, FEAT_GRANITE as u8) {
+    if !borg_flow::borg_can_dig(&Means::of(st), false, FEAT_GRANITE as u8) {
         return false;
     }
 

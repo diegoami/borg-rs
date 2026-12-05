@@ -2,6 +2,7 @@
 //!
 //! Moved from `borg_flow.rs` (Track O2, O14), no body changed.
 
+use crate::borg_danger::Means;
 use super::*;
 
 /// A note `prefix` + `name` + `' at (y,x)`.
@@ -160,7 +161,7 @@ pub(super) fn step_take(st: &mut BorgState, ag: &BorgGrid, dir: Dir, y2: i32, x2
     if !take.orbed
         && (take.tval >= TV_SHOT as i32 && take.tval < TV_STAFF as i32)
         && crate::knowledge::distance(loc { x: i32::from(take.x), y: i32::from(take.y) }, st.borg.c) == 1
-        && borg_spell_okay_fail(st, ORB_OF_DRAINING, 25)
+        && borg_spell_okay_fail(&Means::of(st), ORB_OF_DRAINING, 25)
     {
         /* Target the Take location */
         borg_target(st, loc { x: i32::from(take.x), y: i32::from(take.y) }, false);
@@ -466,7 +467,7 @@ pub(super) fn borg_play_step(st: &mut BorgState, y2: i32, x2: i32, rng: &mut dyn
         }
 
         /* Don't bother digging without sufficient dig ability */
-        if !borg_can_dig(st, false, ag.feat) {
+        if !borg_can_dig(&Means::of(st), false, ag.feat) {
             st.borg.goal.forget();
             return false;
         }

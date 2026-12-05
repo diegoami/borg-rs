@@ -45,6 +45,7 @@
 //!   attempt to use the home as a "stockpile", even though that is
 //!   not worth any money, since it may save us money eventually.
 
+use crate::borg_danger::Means;
 use crate::borg_decision::{Change, Decision};
 use crate::borg_goal::GoalChange;
 use crate::borg::BorgTime;
@@ -258,7 +259,7 @@ fn borg_choose_shop_inner(st: &mut BorgState) -> bool {
 
     /* If it is time to try to put on our best stuff, and we have free slots, go
      * home */
-    if st.borg.goal.do_best && !borg_home_full(&st.store) && !borg_inventory_full(st) {
+    if st.borg.goal.do_best && !borg_home_full(&st.store) && !borg_inventory_full(&Means::of(st)) {
         st.borg.goal.visit_shop(BORG_HOME as i16);
         return true;
     }

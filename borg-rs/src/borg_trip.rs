@@ -29,6 +29,7 @@
 //! proposal of docs/TRIP-POLICY.md, to be fitted on runs and confirmed on
 //! others.
 
+use crate::borg_danger::Means;
 use std::fs::{File, OpenOptions};
 use std::io::Write;
 use std::sync::{Mutex, OnceLock};
@@ -95,8 +96,8 @@ fn learning_key(game: &crate::game_view::LiveGame, items: &crate::borg_item::Ite
     key
 }
 
-fn id_spell(st: &BorgState) -> bool {
-    crate::borg_magic::borg_spell_legal(st, crate::borg_headers::borg_magic_h::IDENTIFY_RUNE)
+fn id_spell(m: &Means) -> bool {
+    crate::borg_magic::borg_spell_legal(m, crate::borg_headers::borg_magic_h::IDENTIFY_RUNE)
 }
 
 /// Cache only information observed in town, never current hidden dungeon-
@@ -136,14 +137,14 @@ pub fn observe_town(st: &mut BorgState) {
     st.trip = TripState { town_seen: true, id_price, learning_price,
         departure_gold: i64::from(st.borg.tr(BI_GOLD)),
         departure_id: st.borg.tr(crate::borg_headers::borg_trait_h::BI_AID) % 1000,
-        departure_spell: id_spell(st), unresolved };
+        departure_spell: id_spell(&Means::of(st)), unresolved };
 }
 
 fn learning_counts(st: &BorgState) -> (i32, i32, i32) {
     let stores = st.cfg(crate::borg_headers::borg_h::BORG_TOWN_NO_STORES) == 0;
     let gold = i64::from(st.borg.tr(BI_GOLD));
     let ids = st.borg.tr(crate::borg_headers::borg_trait_h::BI_AID) % 1000;
-    let spell = id_spell(st);
+    let spell = id_spell(&Means::of(st));
     let affordable = |price: Option<i64>| price.is_some_and(|p| gold >= p);
     let new_opportunity = st.trip.new_opportunity(gold, ids, spell);
     let mut matched = vec![false; st.trip.unresolved.len()];

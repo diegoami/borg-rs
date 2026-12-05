@@ -2,12 +2,13 @@
 //!
 //! Moved from `borg_store_buy.rs` (Track O2, O14), no body changed.
 
+use crate::borg_danger::Means;
 use super::*;
 
 /// Step 3 -- buy "useful" things from a shop (to be used)
 /// (`borg_think_shop_buy_useful`).
 pub fn borg_think_shop_buy_useful(st: &mut BorgState) -> bool {
-    let hole = borg_first_empty_inventory_slot(st);
+    let hole = borg_first_empty_inventory_slot(&Means::of(st));
 
     /* Require one empty slot */
     if hole == -1 {

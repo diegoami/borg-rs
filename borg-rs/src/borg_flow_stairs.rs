@@ -17,6 +17,7 @@
 //! The known up and down staircases (`track_less`, `track_more`) live in
 //! `StairsState`. The flow itself is `borg_flow`.
 
+use crate::borg_danger::Means;
 use crate::borg_execute::{borg_record, Record};
 use crate::borg_headers::borg_magic_h::{
     BERSERK_STRENGTH, BLESS, DEMON_BANE, HASTE_SELF, HEROISM, MANA_CHANNEL, PROTECTION_FROM_EVIL,
@@ -325,7 +326,7 @@ pub fn borg_prep_leave_level_spells(st: &BorgState) -> bool {
     /* Cast heroism if above level it gives temp attribute */
     if !st.borg.temp.hero
         && borg_magic::borg_spell_fail(st, HEROISM, 15)
-        && st.borg.tr(BI_CLEVEL) > borg_magic::borg_heroism_level(st)
+        && st.borg.tr(BI_CLEVEL) > borg_magic::borg_heroism_level(&Means::of(st))
     {
         return prep_cast(&st.cmds, &st.log, "# Casting Heroism spell before leaving level.", 3000);
     }

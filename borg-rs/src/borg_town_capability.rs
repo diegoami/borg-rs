@@ -3,6 +3,7 @@
 //! Rows are engine facts, not borg_power bonuses. The eight legacy needs
 //! remain intact for historical replay. New records carry these curves and
 //! per-copy supply vectors, including every secondary effect.
+use crate::borg_danger::Means;
 use std::collections::{BTreeMap, BTreeSet};
 use crate::borg_headers::{borg_h::*, borg_trait_h::*};
 use crate::borg_town_dispose::{KitItem, Place};
@@ -473,7 +474,7 @@ pub fn observe(st: &BorgState, stock: &Stock, kit: &[KitItem], journey: Journey)
     // are 1000 physical potions. Books and mana must actually be available.
     for (si, spell) in st.magic.magics.iter().enumerate() {
         if spell.status < crate::borg_magic::BORG_MAGIC_TEST || spell.rating == 0
-            || !crate::borg_magic::borg_spell_legal_fail(st, spell.spell_enum, 20) { continue; }
+            || !crate::borg_magic::borg_spell_legal_fail(&Means::of(st), spell.spell_enum, 20) { continue; }
         let effects = st.game.spell_effect_values(si as i32, journey.level as i32);
         // Only information/access services suppress duplicate purchases.
         // Mana-free attacks and healing remain valuable alongside spells.

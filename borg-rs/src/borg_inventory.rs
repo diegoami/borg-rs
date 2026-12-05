@@ -15,6 +15,7 @@
 //!    and not for profit purposes provided that this copyright and statement
 //!    are included in all such copies.  Other copyrights may also apply.
 
+use crate::borg_danger::Means;
 use crate::borg_danger::Me;
 use crate::borg_item::{blank_item, borg_deinscribe, inven_wield, quiver_start};
 use crate::borg_item_analyze::borg_item_analyze;
@@ -55,8 +56,8 @@ pub fn borg_wield_slot(item: &borg_item) -> i32 {
 /// Find the pack slot of an aware item with the given tval/sval, or -1
 /// (`borg_slot`). Prefers the smallest pile; the "largest pval" test is
 /// dead code in C (see docs/c-bugs.md) and kept.
-pub fn borg_slot(st: &BorgState, tval: i32, sval: i32) -> i32 {
-    borg_slot_as( &Me::of(st), tval, sval)
+pub fn borg_slot(m: &Means, tval: i32, sval: i32) -> i32 {
+    borg_slot_as( &m.me(), tval, sval)
 }
 
 /// `borg_slot` reading the Borg's own records from `me` (Track O, O4).
@@ -204,8 +205,8 @@ pub fn borg_inventory(st: &mut BorgState) {
 
 /// The first empty pack slot after the last used one, or -1
 /// (`borg_first_empty_inventory_slot`). An empty pack gives slot 0.
-pub fn borg_first_empty_inventory_slot(st: &BorgState) -> i32 {
-    borg_first_empty_inventory_slot_as( &Me::of(st))
+pub fn borg_first_empty_inventory_slot(m: &Means) -> i32 {
+    borg_first_empty_inventory_slot_as( &m.me())
 }
 
 /// `borg_first_empty_inventory_slot` reading the Borg's own records from `me` (Track O, O4).
