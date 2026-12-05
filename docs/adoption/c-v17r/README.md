@@ -12,27 +12,24 @@ The work is on branch `claude/fervent-faraday-2yw0q9`, started from main
 `b2c42db`. It is **not** an accepted milestone and has no tag: derived
 tags and milestone acceptance need the owner's direction (CLAUDE.md).
 
-## Decision for the owner: the pinned C oracle was changed
+## Owner decision: the C oracle target is changed
 
 The brief says a change that makes the Rust Borg diverge from a pinned
-pristine C Borg needs the owner's explicit change of target, to be asked
-for rather than assumed. This branch makes four of the nine units change
-Borg behaviour (0151, 0152, 0153, 0154). To keep the C/Rust parity gate
-meaningful, **the vendored C Borg under `angband/src/borg/` was changed with
-the donor's own patches** (`0151`–`0154`, applied unmodified), as the earlier
-owner-directed carries did, and `harness/borg.txt` was updated with the 0153
-trait names. The pristine baseline is untouched in git history: main at
-`b2c42db`, tag `4.2.6-impact-v10` and the stored oracles under
-`harness/reference/` (which were not refreshed; they come from the v13R C
-build, see its README).
+pristine C Borg needs the owner's explicit change of target. This branch makes
+four of the nine units change Borg behaviour (0151, 0152, 0153, 0154), so the
+**vendored C Borg under `angband/src/borg/` was changed with the donor's own
+patches** (`0151`–`0154`, applied unmodified), and `harness/borg.txt` was
+updated with the 0153 trait names, to keep the C/Rust parity gate meaningful.
 
-I did not have the owner's answer, so this needs a decision before merging:
-either accept this branch's C oracle as the new carry target (the C paths are
-`angband/src/borg/*` and `harness/borg.txt`; the carry patch files are
-unchanged from the donor), or keep the pinned C and treat these four units as
-deliberate Rust-only divergence (revert those paths; the parity gate then
-fails by design on 0151–0154). No C Borg object is in the Rust binary either
-way (`harness/check-no-c-borg.sh`).
+**On 2026-12-05 the owner answered "Accept the new C target, keep the
+carries".** The C oracle with patches 0151–0154 is the target of this carry
+and the Rust carries stay. This is the owner's decision on the target only:
+the branch is not yet reviewed, not merged, and has no tag (a derived or
+milestone tag still needs the owner's direction, CLAUDE.md). The pristine
+baseline remains in git history: main at `b2c42db`, tag `4.2.6-impact-v10`,
+and the stored oracles under `harness/reference/`, which were not refreshed
+(they come from the v13R C build, see its README). No C Borg object is in the
+Rust binary (`harness/check-no-c-borg.sh`).
 
 ## The units, in the brief's order
 
