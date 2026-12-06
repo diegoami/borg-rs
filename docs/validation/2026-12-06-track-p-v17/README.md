@@ -19,6 +19,12 @@ the line has the pre-Track-O harness hooks around the same `angband/` tree.
 Each comparison covers the keypress, message and state logs (216 log pairs).
 The [link audit](no-c-borg.log) found no C Borg code in the Rust binary.
 
+The [vanilla smoke gate](vanilla-smoke-gate.log) (`harness/vanilla/check.sh`, run
+locally on the committed tree) matches the stock C Borg at `c14fa18b0` with the
+`vanilla-angband` Rust build in 3/3 runs, and its link audit finds no C Borg
+code. The vanilla pin is unchanged; the Rust engine header mirror differs from
+`c14fa18b0` by `chest_trap.code`, which no Rust code reads.
+
 Unit tests: `cargo test --release --lib` passes 297 (4 ignored) in the default
 and the `vanilla-angband` builds.
 

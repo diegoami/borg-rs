@@ -1,0 +1,53 @@
+From https://github.com/angband/angband
+ * branch            c14fa18b0c94c29904ce834f243a5d2af1152935 -> FETCH_HEAD
+/tmp/claude-0/s/043325328394/scratchpad/vanilla-out2/source/build/c/game/angband
+done smoke-priest-3
+done smoke-mage-2
+done smoke-warrior-1
+suite=smoke impl=c jobs=3 wall_seconds=4.051590898 result=OK
+smoke-warrior-1 turns turns=20004 pturns=2086 clev=3 maxdepth=1 keys=2705 wall=3.9 Human Warrior
+smoke-mage-2 turns turns=20005 pturns=2045 clev=2 maxdepth=1 keys=1978 wall=1.6 Elf Mage
+smoke-priest-3 turns turns=20005 pturns=2049 clev=1 maxdepth=2 keys=2567 wall=1.5 Dwarf Priest
+done smoke-mage-2
+done smoke-priest-3
+done smoke-warrior-1
+suite=smoke impl=c jobs=3 wall_seconds=4.097491372 result=OK
+smoke-warrior-1 turns turns=20004 pturns=2086 clev=3 maxdepth=1 keys=2705 wall=4.0 Human Warrior
+smoke-mage-2 turns turns=20005 pturns=2045 clev=2 maxdepth=1 keys=1978 wall=1.6 Elf Mage
+smoke-priest-3 turns turns=20005 pturns=2049 clev=1 maxdepth=2 keys=2567 wall=1.7 Dwarf Priest
+A: /tmp/claude-0/s/043325328394/scratchpad/vanilla-out2/c-first: impl=c (BORG_IMPL=c; executable c, CMakeCache c, BUILD_ID c) binary_sha256=0d08f8f45a09fffb
+A:   built from 610260d6097b (dirty=no, inputs dirty=no) source_sha256=12660d7dbd9bd3c1; run at 610260d6097b (dirty=no) overrides=none
+B: /tmp/claude-0/s/043325328394/scratchpad/vanilla-out2/c-repeat: impl=c (BORG_IMPL=c; executable c, CMakeCache c, BUILD_ID c) binary_sha256=0d08f8f45a09fffb
+B:   built from 610260d6097b (dirty=no, inputs dirty=no) source_sha256=12660d7dbd9bd3c1; run at 610260d6097b (dirty=no) overrides=none
+3/3 runs identical (expected 3)
+messages.log compared in 3 run(s)
+state.log compared in 3 run(s)
+A: /tmp/claude-0/s/043325328394/scratchpad/vanilla-out2/reference/harness/reference/angband/c14fa18b0c94c29904ce834f243a5d2af1152935/smoke: impl=c (BORG_IMPL=c; executable c, CMakeCache c, BUILD_ID c) binary_sha256=b7d00b7d271c8fdd
+A:   built from 45d8a95d998c (dirty=no, inputs dirty=no) source_sha256=8d29163aa4009ced; run at 45d8a95d998c (dirty=no) overrides=none
+B: /tmp/claude-0/s/043325328394/scratchpad/vanilla-out2/c-first: impl=c (BORG_IMPL=c; executable c, CMakeCache c, BUILD_ID c) binary_sha256=0d08f8f45a09fffb
+B:   built from 610260d6097b (dirty=no, inputs dirty=no) source_sha256=12660d7dbd9bd3c1; run at 610260d6097b (dirty=no) overrides=none
+3/3 runs identical (expected 3)
+messages.log compared in 3 run(s)
+state.log compared in 3 run(s)
+/tmp/claude-0/s/043325328394/scratchpad/vanilla-out2/source/build/rust/game/angband
+done smoke-priest-3
+done smoke-mage-2
+done smoke-warrior-1
+suite=smoke impl=rust jobs=3 wall_seconds=4.016735705 result=OK
+smoke-warrior-1 turns turns=20004 pturns=2086 clev=3 maxdepth=1 keys=2705 wall=3.9 Human Warrior
+smoke-mage-2 turns turns=20005 pturns=2045 clev=2 maxdepth=1 keys=1978 wall=1.5 Elf Mage
+smoke-priest-3 turns turns=20005 pturns=2049 clev=1 maxdepth=2 keys=2567 wall=1.4 Dwarf Priest
+A: /tmp/claude-0/s/043325328394/scratchpad/vanilla-out2/c-first: impl=c (BORG_IMPL=c; executable c, CMakeCache c, BUILD_ID c) binary_sha256=0d08f8f45a09fffb
+A:   built from 610260d6097b (dirty=no, inputs dirty=no) source_sha256=12660d7dbd9bd3c1; run at 610260d6097b (dirty=no) overrides=none
+B: /tmp/claude-0/s/043325328394/scratchpad/vanilla-out2/rust: impl=rust (BORG_IMPL=rust; executable rust, CMakeCache rust, BUILD_ID rust) binary_sha256=8248d1fce5cfe9be
+B:   built from 610260d6097b (dirty=no, inputs dirty=no) source_sha256=a252dc81843836b8; run at 610260d6097b (dirty=no) overrides=none
+3/3 runs identical (expected 3)
+messages.log compared in 3 run(s)
+state.log compared in 3 run(s)
+1. rust build: src/borg/*.c entries in compile_commands.json: 0
+   rust build: src/borg object files: 0
+2. staticlib members: 344; rustc objects: 309 (borg_rs crate: 17); compiler-builtins C objects: 35
+3. C Borg symbols: 1155; rust binary symbols: 9837; borg_rs exports: 2033; C Borg names in the rust binary: 2, of those exported by borg_rs: 1
+4. engine objects: 154 in build/c, byte-identical in build/rust: 154 (buildid.c.o may differ)
+5. link inputs (ld --trace of a relink identical to the binary): engine objects: 154; staticlib members pulled in: 31; system files and members: 28
+OK: no C Borg code in /tmp/claude-0/s/043325328394/scratchpad/vanilla-out2/source/build/rust/game/angband
