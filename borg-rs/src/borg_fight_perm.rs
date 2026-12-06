@@ -233,7 +233,7 @@ fn borg_perma_aux_resist_p(st: &mut BorgState) -> i32 {
 fn borg_perma_aux_speed(st: &mut BorgState) -> i32 {
     let buff = Buff::Speed;
     let fail = fail_allowed(st, buff);
-    if !new_effect(st.borg.temp.fast) || !borg_spell_okay_fail(st, HASTE_SELF, fail) {
+    if !new_effect(st.borg.temp.speed.fast) || !borg_spell_okay_fail(st, HASTE_SELF, fail) {
         return 0;
     }
     let cost = borg_get_spell_power(st, HASTE_SELF);

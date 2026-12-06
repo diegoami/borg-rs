@@ -733,6 +733,7 @@ fn borg_notice_equipment(st: &mut BorgState) {
     let mut my_num_fire = 1i32;
 
     let res = |e: u32| i32::from(rb.el_info[e as usize].res_level);
+    let timed_speed = st.borg.temp.speed;
 
     {
         let mut t = tr(st);
@@ -861,7 +862,9 @@ fn borg_notice_equipment(st: &mut BorgState) {
         }
 
         /* if hasting */
-        if engine::player_timed(TMD_FAST) != 0 || engine::player_timed(TMD_SPRINT) != 0 {
+        if crate::track_r::PATCHED_V17 {
+            t[BI_SPEED] += timed_speed.bonus();
+        } else if engine::player_timed(TMD_FAST) != 0 || engine::player_timed(TMD_SPRINT) != 0 {
             t[BI_SPEED] += 10;
         } else if engine::player_timed(TMD_TERROR) != 0 {
             t[BI_SPEED] += 5;
@@ -2710,9 +2713,24 @@ pub fn borg_notice_player(st: &mut BorgState) {
     if !b.temp.prot_from_evil && timed(TMD_PROTEVIL) != 0 {
         b.temp.prot_from_evil = timed(TMD_PROTEVIL) != 0;
     }
-    let fast = || timed(TMD_FAST) != 0 || timed(TMD_SPRINT) != 0 || timed(TMD_TERROR) != 0;
-    if !b.temp.fast && fast() {
-        b.temp.fast = fast();
+    let speed = &mut b.temp.speed;
+    if crate::track_r::PATCHED_V17 {
+        for (flag, effect) in [
+            (&mut speed.fast, TMD_FAST),
+            (&mut speed.sprint, TMD_SPRINT),
+            (&mut speed.terror, TMD_TERROR),
+            (&mut speed.stone_skin, TMD_STONESKIN),
+            (&mut speed.slow, TMD_SLOW),
+        ] {
+            if !*flag && timed(effect) != 0 {
+                *flag = true;
+            }
+        }
+    } else {
+        let fast = || timed(TMD_FAST) != 0 || timed(TMD_SPRINT) != 0 || timed(TMD_TERROR) != 0;
+        if !speed.fast && fast() {
+            speed.fast = fast();
+        }
     }
     b.temp.res_acid = timed(TMD_OPP_ACID) != 0;
     b.temp.res_elec = timed(TMD_OPP_ELEC) != 0;

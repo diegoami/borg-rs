@@ -1085,7 +1085,7 @@ fn display_status_window(st: &mut BorgState) {
     put_at(28, 4, lit(temp.berserk, COLOUR_WHITE), b"Berserk");
     put_at(28, 5, lit(temp.shield, COLOUR_WHITE), b"Shielded");
     put_at(28, 6, lit(temp.bless, COLOUR_WHITE), b"Blessed");
-    put_at(28, 7, lit(temp.fast, COLOUR_WHITE), b"Fast");
+    put_at(28, 7, lit(temp.speed.fast, COLOUR_WHITE), b"Fast");
     put_at(28, 8, lit(st.borg.see_inv >= 1, COLOUR_WHITE), b"See Inv");
 
     // Temporary effects

@@ -524,8 +524,8 @@ const TEMP_EFFECTS: &[TempEffect] = &[
     (b"You feel safe from evil!", |t| &mut t.prot_from_evil, true),
     (b"You no longer feel safe from evil.", |t| &mut t.prot_from_evil, false),
     // haste self
-    (b"You feel yourself moving faster!", |t| &mut t.fast, true),
-    (b"You feel yourself slow down.", |t| &mut t.fast, false),
+    (b"You feel yourself moving faster!", |t| &mut t.speed.fast, true),
+    (b"You feel yourself slow down.", |t| &mut t.speed.fast, false),
     // Bless
     (b"You feel righteous", |t| &mut t.bless, true),
     (b"The prayer has expired.", |t| &mut t.bless, false),
@@ -538,6 +538,17 @@ const TEMP_EFFECTS: &[TempEffect] = &[
     // berserk
     (b"You feel like a killing machine!", |t| &mut t.berserk, true),
     (b"You no longer feel berserk.", |t| &mut t.berserk, false),
+];
+
+const TEMP_SPEED_EFFECTS: &[TempEffect] = &[
+    (b"You start sprinting.", |t| &mut t.speed.sprint, true),
+    (b"You suddenly stop sprinting.", |t| &mut t.speed.sprint, false),
+    (b"You feel the need to run away and fast!", |t| &mut t.speed.terror, true),
+    (b"The urge to run dissipates.", |t| &mut t.speed.terror, false),
+    (b"Your skin turns to stone.", |t| &mut t.speed.stone_skin, true),
+    (b"A fleshy shade returns to your skin.", |t| &mut t.speed.stone_skin, false),
+    (b"You feel yourself moving slower!", |t| &mut t.speed.slow, true),
+    (b"You feel yourself speed up.", |t| &mut t.speed.slow, false),
 ];
 
 /// Temporary resistances and the shield, in C order.
@@ -566,10 +577,10 @@ const TEMP_RESISTS: &[TempEffect] = &[
 
 /// Set the flag of the first entry whose text starts `msg`; returns
 /// whether one matched.
-fn set_temp(st: &mut BorgState, msg: &[u8], effects: &[TempEffect]) -> bool {
+fn set_temp(temp: &mut BorgTemp, msg: &[u8], effects: &[TempEffect]) -> bool {
     for (text, flag, v) in effects {
         if prefix(msg, text) {
-            *flag(&mut st.borg.temp) = *v;
+            *flag(temp) = *v;
             return true;
         }
     }
@@ -972,7 +983,9 @@ fn borg_parse_aux(st: &mut BorgState, msg: &[u8], len: i32) {
     }
 
     // Temporary effects (each test returns when it matches)
-    if set_temp(st, msg, TEMP_EFFECTS) {
+    if set_temp(&mut st.borg.temp, msg, TEMP_EFFECTS)
+        || (crate::track_r::PATCHED_V17 && set_temp(&mut st.borg.temp, msg, TEMP_SPEED_EFFECTS))
+    {
         return;
     }
 
@@ -1080,7 +1093,7 @@ fn borg_parse_aux(st: &mut BorgState, msg: &[u8], len: i32) {
 
     // Temporary resistances and the shield (each test returns when it
     // matches)
-    if set_temp(st, msg, TEMP_RESISTS) {
+    if set_temp(&mut st.borg.temp, msg, TEMP_RESISTS) {
         return;
     }
 
@@ -1212,6 +1225,13 @@ fn borg_parse_aux(st: &mut BorgState, msg: &[u8], len: i32) {
     }
 }
 
+fn monster_pain_suffix<'a>(pain: &'a [Vec<u8>], msg: &[u8], patched_v17: bool) -> Option<&'a [u8]> {
+    if patched_v17 && prefix(msg, b"You ") {
+        return None;
+    }
+    pain.iter().find(|p| suffix(msg, p)).map(Vec::as_slice)
+}
+
 /// The monster messages of `borg_parse_aux` (pain, kills, deaths, blinks,
 /// misses, hits, spells, states), for messages that do not start with
 /// "Your ". Returns true where C returns.
@@ -1224,7 +1244,7 @@ fn parse_monster_message(st: &mut BorgState, msg: &[u8], len: i32) -> bool {
 
     // "It screams in pain." (etc)
     let pain = st.messages.suffix_pain.as_ref().expect("pain messages not initialised");
-    if let Some(p) = pain.iter().find(|p| suffix(msg, p)) {
+    if let Some(p) = monster_pain_suffix(pain, msg, crate::track_r::PATCHED_V17) {
         let who = who_before(p.len());
         borg_react(st, msg, &tagged(b"PAIN:", &who));
         return true;
@@ -1711,6 +1731,31 @@ pub fn borg_free_messages(st: &mut BorgState) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn patched_v17_speed_messages_set_and_clear_each_modifier() {
+        for (start, end, bonus, table) in [
+            (&b"You feel yourself moving faster!"[..], &b"You feel yourself slow down."[..], 10, TEMP_EFFECTS),
+            (b"You start sprinting.", b"You suddenly stop sprinting.", 10, TEMP_SPEED_EFFECTS),
+            (b"You feel the need to run away and fast!", b"The urge to run dissipates.", 10, TEMP_SPEED_EFFECTS),
+            (b"You feel yourself moving slower!", b"You feel yourself speed up.", -10, TEMP_SPEED_EFFECTS),
+            (b"Your skin turns to stone.", b"A fleshy shade returns to your skin.", -5, TEMP_SPEED_EFFECTS),
+        ] {
+            let mut temp = BorgTemp::default();
+            assert!(set_temp(&mut temp, start, table));
+            assert_eq!(temp.speed.bonus(), bonus);
+            assert!(set_temp(&mut temp, end, table));
+            assert_eq!(temp.speed.bonus(), 0);
+        }
+    }
+
+    #[test]
+    fn patched_v17_player_speed_message_bypasses_the_monster_pain_match() {
+        let pain = vec![b" slows down.".to_vec(), b" slow down.".to_vec()];
+        assert!(monster_pain_suffix(&pain, b"You feel yourself slow down.", false).is_some());
+        assert!(monster_pain_suffix(&pain, b"You feel yourself slow down.", true).is_none());
+        assert!(monster_pain_suffix(&pain, b"The orc slows down.", true).is_some());
+    }
 
     /// `MON_MSG_REPOSITORY` is list-mon-message.h.
     #[test]

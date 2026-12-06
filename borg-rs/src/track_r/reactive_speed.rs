@@ -1,5 +1,37 @@
 //! Blessing and speed decisions made during combat defence.
 
+#[derive(Clone, Copy, Debug, Default)]
+pub(crate) struct TimedSpeed {
+    pub(crate) fast: bool,
+    pub(crate) sprint: bool,
+    pub(crate) terror: bool,
+    pub(crate) slow: bool,
+    pub(crate) stone_skin: bool,
+}
+
+impl TimedSpeed {
+    pub(crate) fn bonus(self) -> i32 {
+        10 * i32::from(self.fast || self.sprint)
+            + 10 * i32::from(self.terror)
+            - 10 * i32::from(self.slow)
+            - 5 * i32::from(self.stone_skin)
+    }
+
+    pub(crate) fn already_fast(self, patched_v17: bool) -> bool {
+        self.fast || (patched_v17 && self.sprint)
+    }
+}
+
+#[cfg(test)]
+#[test]
+fn overlapping_speed_effects_count_haste_and_sprint_once() {
+    let speed = TimedSpeed { fast: true, sprint: true, terror: true, slow: true, stone_skin: true };
+    assert_eq!(speed.bonus(), 5);
+    let sprinting = TimedSpeed { sprint: true, ..TimedSpeed::default() };
+    assert!(sprinting.already_fast(true));
+    assert!(!sprinting.already_fast(false));
+}
+
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Blessing {
     pub danger: i32,

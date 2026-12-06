@@ -275,7 +275,7 @@ pub fn borg_flow_stair_more(st: &mut BorgState, why: i32, sneak: bool, brave: bo
 fn needed_for_departure(st: &BorgState, prep: Prep) -> bool {
     let t = &st.borg.temp;
     let active = match prep {
-        Prep::Speed => t.fast,
+        Prep::Speed => t.speed.fast,
         Prep::FastCast => t.fastcast,
         Prep::Berserk => t.berserk,
         Prep::Heroism => t.hero,
