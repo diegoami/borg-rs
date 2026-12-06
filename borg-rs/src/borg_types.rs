@@ -144,6 +144,39 @@ impl From<StockSlot> for i64 {
     }
 }
 
+/// A shop by the game's store index (`f_info[feat].shopnum - 1`, the Home
+/// `BORG_HOME`).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct ShopIdx(pub u8);
+
+impl ShopIdx {
+    /// The Home (`BORG_HOME`).
+    pub const HOME: ShopIdx = ShopIdx(crate::borg_store::BORG_HOME as u8);
+
+    /// The index into the Borg's shop records.
+    pub fn ix(self) -> usize {
+        usize::from(self.0)
+    }
+}
+
+impl core::fmt::Display for ShopIdx {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        self.0.fmt(f)
+    }
+}
+
+impl From<ShopIdx> for usize {
+    fn from(s: ShopIdx) -> usize {
+        s.ix()
+    }
+}
+
+impl From<ShopIdx> for i64 {
+    fn from(s: ShopIdx) -> i64 {
+        i64::from(s.0)
+    }
+}
+
 /// An equipment position counted from `inven_wield` (0 the weapon, 1 the
 /// bow, ...), as the town planner's try-on records keep it.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]

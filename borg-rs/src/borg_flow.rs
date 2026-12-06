@@ -495,9 +495,9 @@ fn spread_blocked(
     } else {
         y != b.c.y || x != b.c.x
     };
-    if b.goal.shop >= 0
+    if b.goal.shop.is_some()
         && crate::knowledge::feat_is_shop(i32::from(ag.feat))
-        && i32::from(ag.store) != i32::from(b.goal.shop)
+        && i32::from(ag.store) != i32::from(b.goal.shop_raw())
         && avoid_shop
     {
         return true;

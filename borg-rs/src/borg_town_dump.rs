@@ -47,6 +47,7 @@
 //! plan's decision as well, and to be replayable from its own logged
 //! inputs. This one carries today's side only.
 
+use crate::borg_types::{ShopIdx, StockSlot};
 use std::cell::RefCell;
 use std::fs::{File, OpenOptions};
 use std::io::Write;
@@ -400,15 +401,15 @@ fn push_traits(out: &mut String, borg: &crate::borg::Borg) {
 }
 
 /// The decision's action: the integer code and the name.
-fn decision_action(shop: i16, ware: i16, item: crate::borg::GoalItem) -> (i64, &'static str) {
-    if ware >= 0 {
-        if shop == BORG_HOME as i16 {
+fn decision_action(shop: Option<ShopIdx>, ware: Option<StockSlot>, item: crate::borg::GoalItem) -> (i64, &'static str) {
+    if ware.is_some() {
+        if shop == Some(ShopIdx::HOME) {
             (action::TAKE_HOME, "take_home")
         } else {
             (action::BUY, "buy")
         }
     } else if item.raw() >= 0 {
-        if shop == BORG_HOME as i16 {
+        if shop == Some(ShopIdx::HOME) {
             (action::SELL_HOME, "sell_home")
         } else {
             (action::SELL, "sell")
@@ -525,13 +526,13 @@ pub(crate) fn push_integer_record_at(
     }
     out.push_str(",\"shop\":");
     if decision {
-        push_num(out, shop);
+        push_num(out, st.borg.goal.shop_raw());
     } else {
         push_num(out, -1);
     }
     out.push_str(",\"ware\":");
     if decision {
-        push_num(out, ware);
+        push_num(out, st.borg.goal.ware_raw());
     } else {
         push_num(out, -1);
     }
@@ -542,8 +543,8 @@ pub(crate) fn push_integer_record_at(
         push_num(out, -1);
     }
     out.push_str(",\"price\":");
-    if decision && ware >= 0 {
-        match st.store.shops.get(shop as usize).and_then(|s| s.ware.get(ware as usize)) {
+    if let (true, Some(ware)) = (decision, ware) {
+        match shop.and_then(|k| st.store.shops.get(k.ix())).and_then(|s| s.ware.get(ware.ix())) {
             Some(w) => push_num(out, w.cost),
             None => push_num(out, -1),
         }
@@ -738,19 +739,19 @@ pub fn dump_town_visit(st: &BorgState) {
         out.push_str(",\"decision\":{\"action\":");
         push_str(&mut out, action_name.as_bytes());
         out.push_str(",\"shop\":");
-        push_num(&mut out, shop);
+        push_num(&mut out, st.borg.goal.shop_raw());
         out.push_str(",\"shop_name\":");
-        if shop >= 0 && usize::from(shop as u16) < st.store.shops.len() {
-            push_str(&mut out, &crate::knowledge::store_feat_name(shop as usize));
+        if let Some(shop) = shop.filter(|k| k.ix() < st.store.shops.len()) {
+            push_str(&mut out, &crate::knowledge::store_feat_name(shop.ix()));
         } else {
             push_str(&mut out, b"");
         }
         out.push_str(",\"ware\":");
-        push_num(&mut out, ware);
+        push_num(&mut out, st.borg.goal.ware_raw());
         out.push_str(",\"ware_desc\":");
-        if ware >= 0 {
-            if let Some(shops) = st.store.shops.get(shop as usize) {
-                if let Some(w) = shops.ware.get(ware as usize) {
+        if let Some(ware) = ware {
+            if let Some(shops) = shop.and_then(|k| st.store.shops.get(k.ix())) {
+                if let Some(w) = shops.ware.get(ware.ix()) {
                     push_str(&mut out, &desc_bytes(w));
                 } else {
                     push_str(&mut out, b"");
@@ -788,7 +789,7 @@ pub fn dump_town_visit(st: &BorgState) {
 }
 
 /// Record a purchase that was actually carried out.
-pub fn dump_purchase(borg: &crate::borg::Borg, store: &crate::borg_store::StoreState, shop: i32, item: &borg_item) {
+pub fn dump_purchase(borg: &crate::borg::Borg, store: &crate::borg_store::StoreState, shop: ShopIdx, item: &borg_item) {
     let descriptive = dump_file();
     let integers = integers_file();
     if descriptive.is_none() && integers.is_none() {
@@ -805,8 +806,8 @@ pub fn dump_purchase(borg: &crate::borg::Borg, store: &crate::borg_store::StoreS
         out.push_str(",\"shop\":");
         push_num(&mut out, shop);
         out.push_str(",\"shop_name\":");
-        if shop >= 0 && usize::from(shop as u16) < store.shops.len() {
-            push_str(&mut out, &crate::knowledge::store_feat_name(shop as usize));
+        if shop.ix() < store.shops.len() {
+            push_str(&mut out, &crate::knowledge::store_feat_name(shop.ix()));
         } else {
             push_str(&mut out, b"");
         }

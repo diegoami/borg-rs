@@ -183,7 +183,7 @@ pub fn borg_notice_store(st: &mut BorgState) {
             // (`borg_item_analyze(&borg_shops[shop].ware[slot], obj, desc, in_store)`)
             crate::borg_item_analyze::borg_item_analyze(
                 &mut store.shops[store_num].ware[slot],
-                crate::borg_item::NoteOrigin::Ware { shop: store_num as u8, slot: crate::borg_types::StockSlot(slot as u8) },
+                crate::borg_item::NoteOrigin::Ware { shop: crate::borg_types::ShopIdx(store_num as u8), slot: crate::borg_types::StockSlot(slot as u8) },
                 o_ptr.into(),
                 &buf,
                 store_num != BORG_HOME,

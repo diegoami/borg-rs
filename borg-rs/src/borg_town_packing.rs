@@ -80,7 +80,7 @@ impl Packing {
 #[cfg(test)]
 mod tests {
     use super::*;
-    fn c(class: u16) -> Candidate { Candidate { shop:0,slot:crate::borg_types::StockSlot(0),kind:1,tval:TV_ARROW as u8,sval:0,price:1,qty:99,weight:2,slots_cost:1,stack_count:0,class } }
+    fn c(class: u16) -> Candidate { Candidate { shop: crate::borg_types::ShopIdx(0),slot:crate::borg_types::StockSlot(0),kind:1,tval:TV_ARROW as u8,sval:0,price:1,qty:99,weight:2,slots_cost:1,stack_count:0,class } }
     #[test]
     fn joining_quiver_is_free_until_native_pack_expansion_boundary() {
         let p=Packing {block:40,used:2,classes:vec![[0,38]]};let cs=[c(0)];

@@ -277,7 +277,7 @@ pub fn dispositions(input: &StepInput, u: &mut Utility, borg: &crate::borg::Borg
             && out[*j] == Disposition::Keep
             && !u.capability.as_ref().is_some_and(|m| m.available.iter().any(|r| r[0] == 7 && r[1] == i64::from(k.slot) && r[2] == 0))
             && !(input.revision >= 9 && input.urgent.iter().any(|f| {
-                let c = &input.candidates[f.candidate]; c.shop == 7 && c.slot == k.slot
+                let c = &input.candidates[f.candidate]; c.shop == crate::borg_types::ShopIdx::HOME && c.slot == k.slot
             })) && !k.unknown && !k.just_bought && k.sell_shop >= 0
             && u.power(k.power) == 0 && (if let Some(m) = &u.capability {
                 m.take(k) == 0 && m.reserve(k, -1, u.home_discount) == 0
@@ -342,7 +342,7 @@ pub fn dispositions(input: &StepInput, u: &mut Utility, borg: &crate::borg::Borg
         // One urgent copy is already accounted for. Re-evaluate the remaining
         // stack after that native withdrawal, rather than taking it twice.
         if input.revision >= 9 && input.urgent.iter().any(|f| {
-            let c = &input.candidates[f.candidate]; c.shop == 7 && c.slot == it.slot
+            let c = &input.candidates[f.candidate]; c.shop == crate::borg_types::ShopIdx::HOME && c.slot == it.slot
         }) { continue; }
         let weight = i64::from(it.weight) * i64::from(it.qty);
         let slots = input.limits.pack_slots + freed.pack_slots;
@@ -435,7 +435,7 @@ pub fn shared_groups(groups: Vec<Group>, input: &StepInput, candidates: &[crate:
     out
 }
 
-fn combine(groups: &[Group], pos: &[usize], input: &StepInput, facts: &BTreeMap<(u8, crate::borg_types::StockSlot), &WareFact>, u: &Utility, limits: &Limits, borg: &crate::borg::Borg) -> Choice {
+fn combine(groups: &[Group], pos: &[usize], input: &StepInput, facts: &BTreeMap<(crate::borg_types::ShopIdx, crate::borg_types::StockSlot), &WareFact>, u: &Utility, limits: &Limits, borg: &crate::borg::Borg) -> Choice {
     let picks: Vec<_> = groups.iter().zip(pos).flat_map(|(g, &o)| g.options[o].picks.clone()).collect();
     let mut units = [0; 8];
     let mut learned = BTreeSet::new();
@@ -661,12 +661,12 @@ mod tests {
         use crate::borg_town_stock::Candidate;
         let st = state(9, 10, 100);
         let u = Utility::of(&st, &[], false);
-        let candidate = |kind, slot, price| Candidate { shop: 4, slot, kind, tval: 1, sval: 0,
+        let candidate = |kind, slot, price| Candidate { shop: crate::borg_types::ShopIdx(4), slot, kind, tval: 1, sval: 0,
             price, qty: 2, weight: 4, slots_cost: 1, stack_count: 0, class: slot.0 as u16 };
         let candidates = vec![candidate(100, crate::borg_types::StockSlot(0), 20), candidate(101, crate::borg_types::StockSlot(1), 35)];
-        let facts = [WareFact { shop: 4, slot: crate::borg_types::StockSlot(0), kind: 100, class: 0, slots_cost: 1, weight: 4,
+        let facts = [WareFact { shop: crate::borg_types::ShopIdx(4), slot: crate::borg_types::StockSlot(0), kind: 100, class: 0, slots_cost: 1, weight: 4,
             need: index(Need::Healing) as i8, reduction: 20 * UNIT, serves: 0 },
-            WareFact { shop: 4, slot: crate::borg_types::StockSlot(1), kind: 101, class: 1, slots_cost: 1, weight: 4,
+            WareFact { shop: crate::borg_types::ShopIdx(4), slot: crate::borg_types::StockSlot(1), kind: 101, class: 1, slots_cost: 1, weight: 4,
             need: index(Need::Healing) as i8, reduction: 40 * UNIT, serves: 0 }];
         let mut inp = input(&[]);
         inp.candidates = candidates.clone();

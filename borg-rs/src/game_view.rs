@@ -112,7 +112,7 @@ pub enum ObjectQuery {
     QuiverStackRoom,
     MergeCapacity,
     /// the native sale quote of `quantity` copies to `shop`
-    SaleQuote { shop: usize, quantity: i32 },
+    SaleQuote { shop: crate::borg_types::ShopIdx, quantity: i32 },
     /// the store's public price of one copy, `price_item(store, obj,
     /// false, 1)` (wares only; the ware's own shop)
     PurchaseQuote,
@@ -561,7 +561,7 @@ mod tests {
 
     #[test]
     fn object_answers_are_kept_per_record() {
-        let quote = ObjectQuery::SaleQuote { shop: 2, quantity: 1 };
+        let quote = ObjectQuery::SaleQuote { shop: crate::borg_types::ShopIdx(2), quantity: 1 };
         let g = GameView {
             objects: Objects::known([
                 ((ObjectAt::Ware(7, 0), ObjectQuery::MergeCapacity), Some(ObjectAnswer::Number(3))),

@@ -30,7 +30,7 @@ pub(crate) enum Change {
     /// `borg.in_shop = on`
     InShop(bool),
     /// `borg.shop_override = shop` (the human's shop request)
-    ShopOverride(Option<i16>),
+    ShopOverride(Option<crate::borg_types::ShopIdx>),
     /// `borg.trait[i] = v`
     Trait(u32, i32),
     /// `borg.old_depth = 126`: forget the level's exploration and shopping

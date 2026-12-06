@@ -499,7 +499,7 @@ pub(super) fn dungeon_visit_shops(st: &mut BorgState, rng: &mut dyn crate::rng::
     if borg_choose_shop(st) {
         if crate::borg_town_live::execute_outside(st) { return true; }
         /* Try and visit a shop, if so desired */
-        let shop = i32::from(st.borg.goal.shop);
+        let shop = i32::from(st.borg.goal.shop_raw());
         if shop >= 0 && borg_flow_shop_entry(st, shop, rng) {
             return true;
         }
