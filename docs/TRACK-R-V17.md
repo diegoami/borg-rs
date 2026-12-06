@@ -7,12 +7,30 @@ The Track R roadmap records the acceptance and evidence for each donor. Patched-
 | Reference | Commit and scope |
 | --- | --- |
 | Patched C release | [`e08c901ee5fe2eeab41be66efe1809450437fc1c`](https://github.com/diegoami/patched-borg-c/commit/e08c901ee5fe2eeab41be66efe1809450437fc1c) (4.2.6-impact-v17) on Angband `57ec343debeb743092e1b58de48eaeb1255268b0` |
-| Rust carry | [`c99727ac991fe8878a583a4dd6850198cdce93b2`](https://github.com/diegoami/borg-rs/commit/c99727ac991fe8878a583a4dd6850198cdce93b2) (borg-rs #467) |
-| Corresponding C in Rust carry | `angband/src/borg` tree `f4e2da36f8d04cd100ef6d2a5d6ab942f0f87b4d` over data tree `8f9a9f46b0bd4a9c9fd75e21376545178bf9eeb1` |
+| Rust carry | [`35141a8f73f66c8883180bf2a66337e5f30bcc12`](https://github.com/diegoami/borg-rs/commit/35141a8f73f66c8883180bf2a66337e5f30bcc12) on `track-p`, based on historical donor `a4ccd0db` |
+| Corresponding C in Rust carry | `angband/src/borg` tree `e4bb7087f55d71f5398c2019044b433d3a325da0` over data tree `9c44699f8fc2177c4326692dd27311d260886272`, with Angband base `57ec343de` |
 | Historical patched-v16 Track R | [`f792064e36991bb3ab3f38e9e051f475103c721c`](https://github.com/diegoami/borg-rs/commit/f792064e36991bb3ab3f38e9e051f475103c721c) with Rust donor `a4ccd0db06a35f680074a6a0218f1c5ab18285bf` |
 | Official Track R | Angband `c14fa18b0c94c29904ce834f243a5d2af1152935` with Rust donor `a4ccd0db06a35f680074a6a0218f1c5ab18285bf` |
 
-The patched-C release feeds the borg-rs Rust carry and then Track R. The official Angband lineage runs separately through its historical Rust donor. The Rust carry repeats smoke at its corrected runtime source. Its archived full and options results use the earlier source identity. The accepted checkpoint compared the completed Track R candidate with the selected Rust pin and its matching C oracle. [C handoff](https://github.com/diegoami/patched-borg-c/blob/7335e91385b0edf9ab4022c2023b47e1acfadb36/docs/measurement/BORG-RS-CARRIES.md) · [Rust carry receipts](https://github.com/diegoami/borg-rs/blob/c99727ac991fe8878a583a4dd6850198cdce93b2/docs/validation/2026-12-05-c-v17r/README.md)
+Track P carries the patched-C release in the v16 Rust structure. Both donor
+roles build from the same Track P checkout. Its complete `angband/` tree is
+`6e39b9385f6e607414a44b350aab8d48c8a1ffc5`. Track R applied only the engine
+and data delta from `a4ccd0db` to `35141a8f`. The Track R engine adapters,
+typed policies and v17 configuration remain in use. The C oracle comes from
+the Track P checkout. [Track P carry](https://github.com/diegoami/borg-rs/blob/597f39e81e7386a5d0155e0c122df185f239bb37/docs/TRACK-P.md) · [Track P receipts](https://github.com/diegoami/borg-rs/tree/597f39e81e7386a5d0155e0c122df185f239bb37/docs/validation/2026-12-06-track-p-v17)
+
+The original accepted checkpoint used Rust `c99727ac991fe8878a583a4dd6850198cdce93b2`,
+C tree `f4e2da36f8d04cd100ef6d2a5d6ab942f0f87b4d` and data tree
+`8f9a9f46b0bd4a9c9fd75e21376545178bf9eeb1` on Angband `c14fa18b0`.
+Its [replay receipts](https://github.com/diegoami/borg-rs/actions/runs/47649776934/artifacts/15988822768)
+identify that checkpoint.
+
+For the next carry, compare the last pinned Track P source, the next Track P
+source and the current Track R rewrite. Check that the old pin is an ancestor
+of the new one. Carry only the changed behaviors into the Track R seams by
+hand, including any engine and data changes. Update the donor, engine and data
+identities in CI together, refresh the historical engine patch if needed and
+retain fresh fixed-suite, saved-replay and Zoo evidence.
 
 ## Behavior coverage
 
@@ -24,7 +42,7 @@ The patched-C release feeds the borg-rs Rust carry and then Track R. The officia
 | 0153 | `track_r/weapon_brands.rs` maps engine indices to weak and strong equipment brands. The engine adapter verifies the table at startup, preserves raw missile indices and reads racial acid resistance from acid. Typed melee, equipment and swap scoring use their donor weights, and existing strong or weak poison suppresses Venom precast. Track R appends the strong brands at engine IDs 270–274 to preserve existing trait IDs. The Rust donor inserts them at engine IDs 215–219. Both project the strong brands to town-record IDs 270–274. The v17 replay must use the pinned donor's formula configuration with strength-specific names. |
 | 0154 | The message and trait adapters collect haste, sprint, terror, slow and stone skin for the typed speed contribution. Player messages bypass the monster-pain suffix check. Threat assessment distinguishes a speed simulation from live haste. The manual step adapter refreshes items before notice. The monster-message block stays in its existing position, following the Rust carry's disposition of tracker #695. |
 
-The native comparison uses `BORG_IMPL=rust harness/build.sh` in `build/rust`. The build records the profile reported by `angband --borg-profile`. The historical v16 build uses `build/rust-v16`. The pinned official build records its explicit profile from the vanilla CMake adapter and retains the original engine overlay. To replay it, pass `BORG_IMPL=rust ANGBAND_BIN="$PWD/build/rust-v16/game/angband"` to the harness. CI compares the effective configuration of each run, and the v17 stock file is byte-identical to the pinned Rust donor's configuration.
+The native comparison uses `BORG_IMPL=rust harness/build.sh` in `build/rust`. The build records the profile reported by `angband --borg-profile`. The historical v16 harness build stages its original engine and data in `build/engines/patched-v16` and writes the binary to `build/rust-v16`. To replay v16, pass `BORG_IMPL=rust ANGBAND_BIN="$PWD/build/rust-v16/game/angband"` and use the binary’s bundled data. The pinned official build records its explicit profile from the vanilla CMake adapter. CI compares the effective configuration of each run, and the v17 stock file is byte-identical to the pinned Rust donor's configuration.
 
 The launcher copies `harness/borg-patched-v17.txt` when a user has no `borg.txt`. Existing files are read in place. In old formulas, an unsuffixed weapon-brand name such as `wep brand cold` matches either strength once. Use `cold2` and `cold3` in strength-specific formulas.
 

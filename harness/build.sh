@@ -20,6 +20,7 @@ mkdir -p "$ROOT/build"
 case "$IMPL" in c|rust) ;; *) echo "BORG_IMPL must be c or rust" >&2; exit 2;; esac
 FEATURE_ARGS=()
 RUST_PROFILE="${BORG_RUST_PROFILE:-patched-v17}"
+ENGINE_SOURCE="$ROOT/angband"
 if [ "${BORG_PATCHED_V17:-0}" = 1 ]; then
     if [ "$IMPL" != rust ] || [ "$RUST_PROFILE" != patched-v17 ]; then
         echo "BORG_PATCHED_V17 requires the patched-v17 Rust build" >&2
@@ -43,6 +44,21 @@ fi
 ID="$ROOT/harness/identity.sh"
 rm -f "$BUILD/BUILD_ID"
 SRC_BEFORE=$("$ID" source-hash "$IMPL")
+if [ "$IMPL" = rust ] && [ "$RUST_PROFILE" = patched-v16 ]; then
+    # Replay v16 with its original engine and data alongside the v17 tree.
+    ENGINE_SOURCE="$ROOT/build/engines/patched-v16/angband"
+    ENGINE_PARENT="$(dirname "$ENGINE_SOURCE")"
+    mkdir -p "$ENGINE_PARENT"
+    ln -sfn "$ROOT/vendor" "$ENGINE_PARENT/vendor"
+    STAGE=$(mktemp -d "$ENGINE_PARENT/.stage.XXXXXX")
+    trap 'rm -rf "$STAGE"' EXIT
+    cp -a "$ROOT/angband/." "$STAGE/"
+    (cd "$STAGE" && GIT_CEILING_DIRECTORIES="$ENGINE_PARENT" \
+        git apply --no-index --whitespace=nowarn "$ROOT/angband/track-r-patched-v16.patch")
+    rm -rf "$ENGINE_SOURCE"
+    mv "$STAGE" "$ENGINE_SOURCE"
+    FEATURE_ARGS+=("-DBORG_PORT_ROOT=$ROOT")
+fi
 # Always pass BORG_IMPL: it is a CMake cache variable, so a build dir once
 # configured with another value would otherwise keep it.
 # BORG_RECORDING=1 adds the native recording (the C side's
@@ -51,7 +67,12 @@ SRC_BEFORE=$("$ID" source-hash "$IMPL")
 # passed, because the cmake cache would otherwise keep the old value.
 RECORDING_FLAG=(-DSUPPORT_BORG_RECORDING=OFF)
 [ "${BORG_RECORDING:-0}" = 1 ] && RECORDING_FLAG=(-DSUPPORT_BORG_RECORDING=ON)
-cmake -S "$ROOT/angband" -B "$BUILD" -DCMAKE_BUILD_TYPE=Release \
+if [ -f "$BUILD/CMakeCache.txt" ] &&
+   ! grep -Fxq "CMAKE_HOME_DIRECTORY:INTERNAL=$ENGINE_SOURCE" "$BUILD/CMakeCache.txt"; then
+    rm -f "$BUILD/CMakeCache.txt"
+    rm -rf "$BUILD/CMakeFiles"
+fi
+cmake -S "$ENGINE_SOURCE" -B "$BUILD" -DCMAKE_BUILD_TYPE=Release \
     -DSUPPORT_BORG_HARNESS=ON -DCMAKE_EXPORT_COMPILE_COMMANDS=ON \
     -DBORG_IMPL="$IMPL" "${RECORDING_FLAG[@]}" "${FEATURE_ARGS[@]}" >"$BUILD.cmake.log" 2>&1 || {
     cat "$BUILD.cmake.log"; exit 1; }

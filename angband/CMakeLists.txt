@@ -1,5 +1,6 @@
 cmake_minimum_required(VERSION 3.7...3.26 FATAL_ERROR)
 project(Angband LANGUAGES C)
+set(BORG_PORT_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/.." CACHE PATH "Borg-rs sources for an isolated engine build")
 string(TOLOWER ${PROJECT_NAME} OUR_EXECUTABLE_NAME)
 
 # Append the custom modules to the search path.
@@ -407,16 +408,16 @@ if(SUPPORT_BORG_RECORDING)
         message(FATAL_ERROR "Recording is available only in Rust builds")
     endif()
     find_package(Python3 REQUIRED COMPONENTS Interpreter)
-    execute_process(COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/../borg-rs/check-recorder-pin.py"
-        "${CMAKE_CURRENT_SOURCE_DIR}/../recorder-pin.json" "${CMAKE_CURRENT_SOURCE_DIR}/../vendor/angband-recorder"
+    execute_process(COMMAND "${Python3_EXECUTABLE}" "${BORG_PORT_ROOT}/borg-rs/check-recorder-pin.py"
+        "${BORG_PORT_ROOT}/recorder-pin.json" "${BORG_PORT_ROOT}/vendor/angband-recorder"
         RESULT_VARIABLE RECORDER_PIN_STATUS)
     if(NOT RECORDER_PIN_STATUS EQUAL 0)
         message(FATAL_ERROR "Recorder pin differs")
     endif()
-    include_directories("${CMAKE_CURRENT_SOURCE_DIR}/../vendor/angband-recorder/include")
-    target_sources(OurCoreLib PRIVATE src/native-replay.c "${CMAKE_CURRENT_SOURCE_DIR}/../vendor/angband-recorder/host/observations.c")
+    include_directories("${BORG_PORT_ROOT}/vendor/angband-recorder/include")
+    target_sources(OurCoreLib PRIVATE src/native-replay.c "${BORG_PORT_ROOT}/vendor/angband-recorder/host/observations.c")
     target_include_directories(OurCoreLib PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/src"
-        "${CMAKE_CURRENT_SOURCE_DIR}/../vendor/angband-recorder/include" "${CMAKE_CURRENT_SOURCE_DIR}/../vendor/angband-recorder/host")
+        "${BORG_PORT_ROOT}/vendor/angband-recorder/include" "${BORG_PORT_ROOT}/vendor/angband-recorder/host")
     target_compile_definitions(OurCoreLib PRIVATE ANGBAND_RECORDER_BUILD="borg-rs-recorder-v0.1.0")
     list(APPEND ANGBAND_CORE_LINK_LIBRARIES "-Wl,--wrap=time")
 endif()
@@ -560,7 +561,7 @@ endif()
 
 # borg-rs: link the Rust Borg (staticlib built by cargo)
 if(BORG_IMPL STREQUAL "rust")
-    set(BORG_RS_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/..")
+    set(BORG_RS_ROOT "${BORG_PORT_ROOT}")
     set(BORG_RS_TARGET_DIR "${CMAKE_CURRENT_BINARY_DIR}/cargo")
     set(BORG_RS_LIB "${BORG_RS_TARGET_DIR}/release/libborg_rs.a")
     # Test-only cargo features (e.g. test-force-nested for
@@ -611,7 +612,7 @@ if(SUPPORT_BORG_HARNESS)
     target_compile_definitions(OurExecutable PRIVATE -D ALLOW_BORG -D BORG_HARNESS -D USE_BORGH)
     if(BORG_IMPL STREQUAL "c")
         set_source_files_properties(src/borg/borg.c PROPERTIES
-            COMPILE_OPTIONS "-include;${CMAKE_CURRENT_SOURCE_DIR}/../harness/measurement/c-adapter.h")
+            COMPILE_OPTIONS "-include;${BORG_PORT_ROOT}/harness/measurement/c-adapter.h")
     endif()
     message(STATUS "Support for borg-rs harness front end - Ready")
 endif()

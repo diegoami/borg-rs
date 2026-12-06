@@ -239,6 +239,7 @@ pub struct poss_item {
 pub struct chest_trap {
     pub next: *mut chest_trap,
     pub name: *mut ::core::ffi::c_char,
+    #[cfg(any(not(feature = "patched-v17"), feature = "vanilla-angband"))]
     pub code: *mut ::core::ffi::c_char,
     pub level: ::core::ffi::c_int,
     pub effect: *mut effect,
