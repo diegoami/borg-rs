@@ -42,6 +42,41 @@ def load_diff():
     return diff
 
 
+def verify_failed_repeat(run):
+    keys = [int(row.split()[2], 16) for row in (run / "keys.log").read_text().splitlines()]
+    failures = set()
+    cancellations = set()
+    for line in (run / "messages.log").read_bytes().splitlines():
+        count, _turn, _type, message = line.split(b" ", 3)
+        if message == b"# Normal failure.":
+            failures.add(int(count))
+        elif message == b"Cancelled.":
+            cancellations.add(int(count))
+    if not any(count + 1 in cancellations and keys[count:count + 2] == [0xE000, ord(" ")]
+               for count in failures):
+        raise ValueError(f"{run}: no parsed repeat failure followed by Escape, Cancelled, and Space")
+
+
+def verify_sprint_expiry(run):
+    def timed_effects(row):
+        return {int(effect.split(":", 1)[0]) for effect in row.split()[9][1:].split(",")
+                if ":" in effect}
+
+    # Indices in angband/src/list-player-timed.h.
+    sprint, slow = 29, 1
+    relevant = {sprint, slow}
+    states = (timed_effects(row) & relevant for row in (run / "state.log").read_text().splitlines())
+    for expected, label in [({sprint}, "sprint"), ({slow}, "sprint penalty"), (set(), "penalty expiry")]:
+        if not any(flags == expected for flags in states):
+            raise ValueError(f"{run}: did not observe {label}")
+    messages = (run / "messages.log").read_bytes()
+    sprint_end = messages.find(b"You suddenly stop sprinting.")
+    slow_start = messages.find(b"You feel yourself moving slower!")
+    slow_end = messages.find(b"You feel yourself speed up.")
+    if not 0 <= sprint_end < slow_start < slow_end:
+        raise ValueError(f"{run}: missing the ordered sprint expiry and slowness messages")
+
+
 def verify(output, donor_commit, candidate_commit):
     reached = set()
     for suite, expected_count in [("smoke", 3), ("full", 45), ("options", 24)]:
@@ -104,6 +139,8 @@ def verify(output, donor_commit, candidate_commit):
             observed += 1
         print(f"{suite}: verified {expected_count} configurations and {observed} typed receipts")
     require_entries("patched-v17 fixed suites", reached, REQUIRED_FIXED_ENTRIES)
+    verify_failed_repeat(output / "smoke/candidate/smoke-warrior-1")
+    print("smoke-warrior-1: verified repeat cancellation and dismissal")
 
 
 def load_builds(donor_source, donor_commit, candidate_commit):
@@ -190,26 +227,37 @@ def verify_recall(output, donor_source, donor_commit, candidate_commit):
             raise ValueError(f"{out}: fixture used an unverified binary")
         return json.loads((out / "summary.json").read_text())
 
-    for case, affliction in [("healthy", None), ("poisoned", 7), ("cut", 8)]:
+    for case, affliction in [("healthy", None), ("poisoned", 7), ("cut", 8), ("sprint", None)]:
         save = fixtures / f"{case}.save"
+        fixture_settings = (
+            {"BORGH_TRACK_R_V17_SPRINT_FIXTURE": "1"} if case == "sprint"
+            else {"BORGH_TRACK_R_V17_RECALL_FIXTURE": case}
+        )
         fixture = run(
             output / case / "generator", ROOT / "build/c/game/angband", "c", 1_000, "menu",
             ("-make-fixture", "5", "-save-on-stop", str(save)),
-            BORGH_TRACK_R_V17_RECALL_FIXTURE=case,
+            **fixture_settings,
         )
         if fixture["stop_reason"] != "fixture" or not save.is_file():
             raise ValueError(f"{case}: recall fixture save was not created")
         native = output / case / "native"
         full = output / case / "full"
-        turns = fixture["game_turns"] + 300
-        flags = f"menu,save={save.name},key-limit=40"
+        turns = fixture["game_turns"] + (2_000 if case == "sprint" else 300)
+        key_limit = 1_200 if case == "sprint" else 40
+        flags = f"menu,save={save.name},key-limit={key_limit}"
         run(native, builds["native"].binary, "rust", turns, flags)
         run(full, builds["full"].binary, "rust", turns, flags, BORG_SHADOW="full")
-        if not diff.compare_run(f"recall-{case}", str(native), str(full)):
-            raise ValueError(f"{case}: recall replay differs from the Rust donor")
+        if not diff.compare_run(case, str(native), str(full)):
+            raise ValueError(f"{case}: saved replay differs from the Rust donor")
         if sha(native / "config.txt") != sha(full / "config.txt"):
             raise ValueError(f"{case}: replay configuration differs from the Rust donor")
         calls = receipt(full / "track-r.json", "full")
+        if case == "sprint":
+            if calls["weapon_power"] == 0:
+                raise ValueError("sprint: no weapon scoring with the equipped fixture")
+            verify_sprint_expiry(full)
+            print(f"Sprint fixture matched the donor, save sha256 {sha(save)}", flush=True)
+            continue
         if calls["caution_lifecycle_check"] == 0:
             raise ValueError(f"{case}: no caution lifecycle decision")
         messages = (full / "messages.log").read_bytes().splitlines()

@@ -854,6 +854,7 @@ static void make_fixture(void)
 	};
 	size_t i;
 	const char *recall_fixture = getenv("BORGH_TRACK_R_V17_RECALL_FIXTURE");
+	bool sprint_fixture = getenv("BORGH_TRACK_R_V17_SPRINT_FIXTURE") != NULL;
 	bool more = OPT(player, auto_more);
 	option_set("auto_more", true);
 	player->noscore |= NOSCORE_WIZARD;
@@ -919,6 +920,12 @@ static void make_fixture(void)
 		} else if (!streq(recall_fixture, "healthy")) {
 			quit("borgh: unknown recall fixture");
 		}
+	}
+	if (sprint_fixture) {
+		if (opt_fixture_depth != 5 || recall_fixture)
+			quit("borgh: sprint fixture requires depth 5 without a recall fixture");
+		wipe_mon_list(cave, player);
+		player_set_timed(player, TMD_SPRINT, 8, false, false);
 	}
 	player->upkeep->update |= PU_BONUS | PU_HP | PU_MANA | PU_INVEN | PU_UPDATE_VIEW | PU_MONSTERS;
 	handle_stuff(player);

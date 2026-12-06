@@ -284,7 +284,7 @@ jobs:
           python3 harness/track-r/patched_v17.py "$output" "$V17_DONOR" "$(git rev-parse HEAD)" \
             | tee "$output/receipt-check.log"
           exit "$result"
-      - name: Replay healthy, poisoned and bleeding recall saves
+      - name: Replay recall saves and sprint expiry
         run: |
           python3 harness/track-r/patched_v17.py "$RUNNER_TEMP/track-r-v17/recall" "$V17_DONOR" "$(git rev-parse HEAD)" \
             --donor-source "$RUNNER_TEMP/track-r-v17-donor" --recall-fixtures

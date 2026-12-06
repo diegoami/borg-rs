@@ -66,6 +66,38 @@ class ReplaySetupTests(unittest.TestCase):
                             reject_retired_policy_mode(build, directory)
 
 
+class PatchedV17SavedReplayTests(unittest.TestCase):
+    def test_repeat_assertion_rejects_failure_without_escape(self):
+        with TemporaryDirectory() as temp:
+            run = Path(temp)
+            (run / "messages.log").write_text("1 10 0 # Normal failure.\n2 10 0 Cancelled.\n")
+            keys = run / "keys.log"
+            keys.write_text("0 1 6f 0\n10 1 e000 0\n10 1 20 0\n")
+            patched_v17.verify_failed_repeat(run)
+            keys.write_text("0 1 6f 0\n10 1 20 0\n10 1 20 0\n")
+            with self.assertRaisesRegex(ValueError, "no parsed repeat failure"):
+                patched_v17.verify_failed_repeat(run)
+
+    def test_sprint_assertion_requires_penalty_and_expiry_in_order(self):
+        with TemporaryDirectory() as temp:
+            run = Path(temp)
+            (run / "messages.log").write_text(
+                "1 10 0 You suddenly stop sprinting.\n"
+                "1 10 0 You feel yourself moving slower!\n"
+                "2 20 0 You feel yourself speed up.\n"
+            )
+            state = run / "state.log"
+
+            def write_timed(values):
+                state.write_text("".join(f"0 0,0 d5/5 hp1/1 sp0/0 f0 au0 xp0 lv1 t{value}\n"
+                                         for value in values))
+            write_timed(("29:2", "1:98", "-"))
+            patched_v17.verify_sprint_expiry(run)
+            write_timed(("29:2", "-", "1:98"))
+            with self.assertRaisesRegex(ValueError, "did not observe penalty expiry"):
+                patched_v17.verify_sprint_expiry(run)
+
+
 class GateTests(unittest.TestCase):
     def test_patched_v17_gate_rejects_missing_policy_coverage(self):
         required = patched_v17.REQUIRED_FIXED_ENTRIES
