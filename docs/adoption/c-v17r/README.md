@@ -9,8 +9,10 @@ official base `c14fa18b0`). The units are patches `0146`–`0154` of
 `patches/series.json`.
 
 The work is on branch `claude/fervent-faraday-2yw0q9`, started from main
-`b2c42db`. It is **not** an accepted milestone and has no tag: derived
-tags and milestone acceptance need the owner's direction (CLAUDE.md).
+`b2c42db` and merged with main after Track O2 (`53de917`). It includes the
+engine import (below), so it is the full v17 carry, not a subset. It is **not**
+an accepted milestone and has no tag yet: the tag goes on the merge commit
+of PR #467 (`docs/LINEAGE.md`), by the owner.
 
 ## Owner decision: the C oracle target is changed
 
@@ -30,6 +32,47 @@ baseline remains in git history: main at `b2c42db`, tag `4.2.6-impact-v10`,
 and the stored oracles under `harness/reference/`, which were not refreshed
 (they come from the v13R C build, see its README). No C Borg object is in the
 Rust binary (`harness/check-no-c-borg.sh`).
+
+## Engine import (official `c14fa18b0..57ec343de`)
+
+The first state of this branch carried only the Borg fixes and left the engine
+at `c14fa18b0`; the owner asked for the engine import too. It was done the way
+v16R did it, from the official source rather than the donor's tree:
+
+* The official diff `c14fa18b0..57ec343de` for `src/` and `lib/` without
+  `src/borg` (20 commits, 34 files) applies to `angband/` unchanged. After it,
+  `angband/lib` is identical to the donor's v17, and `angband/src` outside
+  `src/borg` differs from it only in borg-rs's own fork files (replay and
+  harness hooks, the cure-all fix, store, `z-rand` and the others in
+  FORK-CORRECTIONS).
+* `src/borg` follows the donor, not the official tree: the donor kept its
+  patched Borg through the import and carries the official Borg commits as
+  patches. Merging the donor's v16 to v17 changes file by file into borg-rs's
+  `src/borg` leaves `borg-flow-kill.c` as the only file that was not already
+  equal (the donor retired carry 0102 for the upstream text of `380ab30`;
+  behaviour-neutral by the donor's own matrix) and `borg.txt`, where borg-rs
+  keeps its removed-modes text. After that, `src/borg` equals the donor's v17
+  except in borg-rs's local fork deltas.
+* Rust: every changed engine header was compared as a token stream with
+  comments stripped. The only code changes are the removed `chest_trap.code`
+  field (mirrored in `headers/object_h.rs`; nothing in Rust reads that struct's
+  fields), the removed `OPT_PAGE_BIRTH` (unused in Rust) and a moved typedef.
+  Engine behaviour that changes: monster hit-point regeneration is rewritten
+  with the same result and now also teaches the player the regeneration flag;
+  the lore text for the frightened flag; the artifact activation message; the
+  chest trap `code:` data lines are gone. Both Borgs link the same engine, so
+  C/Rust parity is unaffected by construction and is re-measured below.
+* **The vanilla pin stays at `c14fa18b0`.** `harness/vanilla/check.sh` builds
+  the stock Borg and the vanilla Rust Borg against a pristine upstream checkout
+  at `harness/vanilla/upstream-commit`. The stock Borg at `57ec343de` is not the
+  one at `c14fa18b0`: it holds the official forms of 0151 to 0154 (including
+  `2512255`'s move of the monster messages into the Word of Destruction
+  handler, tracker #695), and the vanilla build, which keeps the pre-fix
+  behaviours, would not match it. Moving the pin therefore means making the
+  vanilla build reproduce that Borg, including the defect. That is a separate
+  decision and is not made here.
+* The stored oracles in `harness/reference/` are not refreshed (they come from
+  the v13R C build); fresh C and Rust runs are compared, as for v16R.
 
 ## The units, in the brief's order
 

@@ -36,7 +36,7 @@ harness/diff --suite smoke harness/out/c/smoke harness/out/rust/smoke
 
 | Track | What to compare | Recorded scope |
 | --- | --- | --- |
-| Patched C parity | Rust and the pinned patched C Borg with the same engine, data and settings | The [v16R carry](adoption/c-v16r/README.md) imports Angband `c14fa18b0`. The [receipt](validation/2026-11-29-c-v16r/README.md) records matching keys, messages and state in 72 smoke, full and options runs. |
+| Patched C parity | Rust and the pinned patched C Borg with the same engine, data and settings | The [v17R carry](adoption/c-v17r/README.md) imports Angband `57ec343de` (the [v16R carry](adoption/c-v16r/README.md) imported `c14fa18b0`). The [v17R receipt](validation/2026-12-05-c-v17r/README.md) and the [v16R receipt](validation/2026-11-29-c-v16r/README.md) record matching keys, messages and state in smoke, full and options runs. |
 | Vanilla Angband parity | Rust and stock upstream C on the same starts | For donor [#114](https://github.com/diegoami/borg-rs/pull/114), all three opening smoke cases match. The wider pilot matched 3 of 18 starts. The [follow-up](TRACK-R.md#vanilla-parity-follow-up) describes the first difference and criteria for publishing a reference. |
 | Borg family | A strategy variant and its declared control | The [registry](FAMILY.md) records the impact-v10 base, configuration and evidence for each experiment. |
 | Track R | A rewrite and its exact Rust donor | At the first [accepted R5 checkpoint](TRACK-R.md#accepted-r5-checkpoint), check and switch modes matched the donor across 138 replay runs. |
