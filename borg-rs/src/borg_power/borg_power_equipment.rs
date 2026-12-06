@@ -383,7 +383,7 @@ pub(crate) fn borg_power_equipment_as(st: &BorgState, me: &Me) -> i32 {
 
     // slings force you to carry heavy ammo.  Penalty for that unless you
     // have lots of str
-    if i32::from(item.sval) == st.item_val.sv_sling && item.art_idx == 0 && tr(BI_STR) < 9 {
+    if i32::from(item.sval) == st.item_val.sv_sling && item.art_idx == crate::borg_types::ArtIdx::NONE && tr(BI_STR) < 9 {
         value = sub(value, 5000);
     }
 
@@ -970,7 +970,7 @@ pub(crate) fn borg_power_equipment_as(st: &BorgState, me: &Me) -> i32 {
     // powers
     if items[inven(OUTER)].iqty != 0 {
         let item = &items[inven(OUTER)];
-        if borg_ego_has_random_power(usize::from(item.ego_idx)) && !item.ident {
+        if borg_ego_has_random_power(item.ego_idx) && !item.ident {
             value = add(value, 999999);
         }
     }

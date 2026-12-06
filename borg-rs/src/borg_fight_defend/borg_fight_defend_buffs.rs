@@ -58,9 +58,9 @@ pub(super) fn borg_defend_aux_bless_score(st: &BorgState, p1: i32) -> Option<(i3
         && !borg_equips_item(&Means::of(st), st.act.blessing, true)
         && !borg_equips_item(&Means::of(st), st.act.blessing2, true)
         && !borg_equips_item(&Means::of(st), st.act.blessing3, true)
-        && -1 == borg_slot(&Means::of(st), TV_SCROLL as i32, st.item_val.sv_scroll_blessing)
-        && -1 == borg_slot(&Means::of(st), TV_SCROLL as i32, st.item_val.sv_scroll_holy_chant)
-        && -1 == borg_slot(&Means::of(st), TV_SCROLL as i32, st.item_val.sv_scroll_holy_prayer)
+        && borg_slot(&Means::of(st), TV_SCROLL as i32, st.item_val.sv_scroll_blessing).is_none()
+        && borg_slot(&Means::of(st), TV_SCROLL as i32, st.item_val.sv_scroll_holy_chant).is_none()
+        && borg_slot(&Means::of(st), TV_SCROLL as i32, st.item_val.sv_scroll_holy_prayer).is_none()
     {
         return None;
     }
@@ -165,7 +165,7 @@ pub(super) fn borg_defend_aux_speed_score(st: &BorgState, p1: i32) -> Option<(i3
     }
 
     /* Need some form */
-    if 0 > borg_slot(&Means::of(st), TV_POTION as i32, st.item_val.sv_potion_speed)
+    if borg_slot(&Means::of(st), TV_POTION as i32, st.item_val.sv_potion_speed).is_none()
         && !speed_staff
         && !speed_rod
         && !speed_spell
@@ -407,7 +407,7 @@ pub(super) fn borg_defend_aux_hero_score(m: &Means, p1: i32) -> Option<(i32, (bo
     /* Heroism part of the heroism spell only kicks in after level 19 */
     let spell = borg_spell_okay_fail(m, HEROISM, fail_allowed)
         && tr(m.borg, BI_CLEVEL) >= borg_heroism_level(m);
-    let potion = -1 != borg_slot(m, TV_POTION as i32, m.item_val.sv_potion_heroism);
+    let potion = borg_slot(m, TV_POTION as i32, m.item_val.sv_potion_heroism).is_some();
     if !potion && !spell {
         return None;
     }
@@ -509,7 +509,7 @@ pub(super) fn borg_defend_aux_berserk_score(m: &Means, p1: i32) -> Option<(i32, 
     }
 
     if !borg_spell_okay_fail(m, BERSERK_STRENGTH, fail_allowed)
-        && -1 == borg_slot(m, TV_POTION as i32, m.item_val.sv_potion_berserk)
+        && borg_slot(m, TV_POTION as i32, m.item_val.sv_potion_berserk).is_none()
         && !borg_equips_item(m, m.act.berserker, true)
         && !borg_equips_item(m, m.act.rage_bless_resist, true)
         && !borg_equips_item(m, m.act.shero, true)

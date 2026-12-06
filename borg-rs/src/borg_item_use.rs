@@ -158,12 +158,10 @@ pub fn borg_quaff_crit(st: &mut BorgState, no_check: bool, rng: &mut dyn crate::
 /// Attempt to quaff the given potion (by sval).
 pub fn borg_quaff_potion(st: &mut BorgState, sval: i32) -> bool {
     /* Look for that potion */
-    let i = borg_slot(&Means::of(st), TV_POTION as i32, sval);
-
     /* None available */
-    if i < 0 {
+    let Some(crate::borg_types::Slot(i)) = borg_slot(&Means::of(st), TV_POTION as i32, sval) else {
         return false;
-    }
+    };
 
     /* Log the message */
     note_desc(&st.items, &st.log, b"# Quaffing ", crate::borg_types::Slot(i), b".");
@@ -224,12 +222,10 @@ pub fn borg_read_scroll(st: &mut BorgState, sval: i32) -> bool {
     }
 
     /* Look for that scroll */
-    let i = borg_slot(&Means::of(st), TV_SCROLL as i32, sval);
-
     /* None available */
-    if i < 0 {
+    let Some(crate::borg_types::Slot(i)) = borg_slot(&Means::of(st), TV_SCROLL as i32, sval) else {
         return false;
-    }
+    };
 
     /* Log the message */
     note_desc(&st.items, &st.log, b"# Reading ", crate::borg_types::Slot(i), b".");
@@ -292,12 +288,10 @@ pub fn borg_read_unknown(st: &mut BorgState) -> bool {
 /// Attempt to eat the given food or mushroom.
 pub fn borg_eat(st: &mut BorgState, tval: i32, sval: i32) -> bool {
     /* Look for that food */
-    let i = borg_slot(&Means::of(st), tval, sval);
-
     /* None available */
-    if i < 0 {
+    let Some(crate::borg_types::Slot(i)) = borg_slot(&Means::of(st), tval, sval) else {
         return false;
-    }
+    };
 
     /* Log the message */
     note_desc(&st.items, &st.log, b"# Eating ", crate::borg_types::Slot(i), b".");
@@ -436,12 +430,10 @@ pub fn borg_eat_food_any(st: &mut BorgState) -> bool {
 /// Checks rod (by sval) and make a fail check on it.
 pub fn borg_equips_rod(m: &Means, sval: i32) -> bool {
     /* Look for that staff */
-    let i = borg_slot(m, TV_ROD as i32, sval);
-
     /* None available */
-    if i < 0 {
+    let Some(crate::borg_types::Slot(i)) = borg_slot(m, TV_ROD as i32, sval) else {
         return false;
-    }
+    };
 
     /* No charges */
     if m.items.items[i as usize].pval == 0 {
@@ -469,12 +461,10 @@ pub fn borg_equips_rod(m: &Means, sval: i32) -> bool {
 /// Attempt to zap the given (charged) rod (by sval).
 pub fn borg_zap_rod(st: &BorgState, sval: i32) -> bool {
     /* Look for that rod */
-    let i = borg_slot(&Means::of(st), TV_ROD as i32, sval);
-
     /* None available */
-    if i < 0 {
+    let Some(crate::borg_types::Slot(i)) = borg_slot(&Means::of(st), TV_ROD as i32, sval) else {
         return false;
-    }
+    };
 
     /* Still charging */
     if st.items.items[i as usize].pval == 0 {
@@ -511,12 +501,10 @@ pub fn borg_zap_rod(st: &BorgState, sval: i32) -> bool {
 /// Attempt to use the given (charged) staff (by sval).
 pub fn borg_use_staff(st: &BorgState, sval: i32) -> bool {
     /* Look for that staff */
-    let i = borg_slot(&Means::of(st), TV_STAFF as i32, sval);
-
     /* None available */
-    if i < 0 {
+    let Some(crate::borg_types::Slot(i)) = borg_slot(&Means::of(st), TV_STAFF as i32, sval) else {
         return false;
-    }
+    };
 
     /* No charges */
     if st.items.items[i as usize].pval == 0 {
@@ -567,12 +555,10 @@ pub fn borg_use_unknown(st: &mut BorgState) -> bool {
 /// check on it.
 pub fn borg_use_staff_fail(st: &BorgState, sval: i32) -> bool {
     /* Look for that staff */
-    let i = borg_slot(&Means::of(st), TV_STAFF as i32, sval);
-
     /* None available */
-    if i < 0 {
+    let Some(crate::borg_types::Slot(i)) = borg_slot(&Means::of(st), TV_STAFF as i32, sval) else {
         return false;
-    }
+    };
 
     /* No charges */
     if st.items.items[i as usize].pval == 0 {
@@ -619,12 +605,10 @@ pub fn borg_use_staff_fail(st: &BorgState, sval: i32) -> bool {
 /// Checks staff (by sval) and make a fail check on it.
 pub fn borg_equips_staff_fail(m: &Means, sval: i32) -> bool {
     /* Look for that staff */
-    let i = borg_slot(m, TV_STAFF as i32, sval);
-
     /* None available */
-    if i < 0 {
+    let Some(crate::borg_types::Slot(i)) = borg_slot(m, TV_STAFF as i32, sval) else {
         return false;
-    }
+    };
 
     /* No charges */
     if m.items.items[i as usize].pval == 0 {
@@ -670,12 +654,10 @@ pub fn borg_equips_staff_fail(m: &Means, sval: i32) -> bool {
 /// Attempt to aim the given (charged) wand (by sval).
 pub fn borg_aim_wand(st: &BorgState, sval: i32) -> bool {
     /* Look for that wand */
-    let i = borg_slot(&Means::of(st), TV_WAND as i32, sval);
-
     /* None available */
-    if i < 0 {
+    let Some(crate::borg_types::Slot(i)) = borg_slot(&Means::of(st), TV_WAND as i32, sval) else {
         return false;
-    }
+    };
 
     /* No charges */
     if st.items.items[i as usize].pval == 0 {
@@ -1003,12 +985,10 @@ pub fn borg_activate_failure(m: &Means, tval: i32, sval: i32) -> i32 {
 /// `borg_activate_failure` reading the Borg's own records from `me` (Track O, O4).
 pub fn borg_activate_failure_as( me: &Me, tval: i32, sval: i32) -> i32 {
     /* Look for that item */
-    let i = borg_slot_as( me, tval, sval);
-
     /* None available */
-    if i < 0 {
+    let Some(crate::borg_types::Slot(i)) = borg_slot_as( me, tval, sval) else {
         return 100;
-    }
+    };
 
     let item = &me.items[i as usize];
 

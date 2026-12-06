@@ -57,8 +57,8 @@ fn borg_object_value_known(iv: &ItemValState, item: &borg_item) -> i32 {
     let mut value: i32 = k_ptr.cost;
 
     /* Use artifact base costs Cheat */
-    if item.art_idx != 0 {
-        let a_ptr = engine::artifact(usize::from(item.art_idx));
+    if item.art_idx != crate::borg_types::ArtIdx::NONE {
+        let a_ptr = engine::artifact(usize::from(item.art_idx.0));
 
         /* Worthless artifacts */
         if a_ptr.cost == 0 {
@@ -70,8 +70,8 @@ fn borg_object_value_known(iv: &ItemValState, item: &borg_item) -> i32 {
     }
 
     /* Add in ego-item bonus cost Cheat */
-    if item.ego_idx != 0 {
-        let e_ptr = engine::ego(usize::from(item.ego_idx));
+    if item.ego_idx != crate::borg_types::EgoIdx::NONE {
+        let e_ptr = engine::ego(item.ego_idx.ix());
 
         /* Worthless ego-items */
         if e_ptr.cost == 0 {
@@ -569,11 +569,11 @@ pub fn borg_item_analyze(
     }
 
     if let Some(aidx) = o.artifact_aidx() {
-        item.art_idx = aidx as u8;
+        item.art_idx = crate::borg_types::ArtIdx(aidx as u8);
     }
 
     if let Some(eidx) = o.ego_eidx() {
-        item.ego_idx = eidx as u8;
+        item.ego_idx = crate::borg_types::EgoIdx(eidx as u8);
     }
 
     /* Notice values */
@@ -610,7 +610,8 @@ pub fn ego_kind_flags_have_random_power(kind_flags: &[u8]) -> bool {
 
 /// This checks if an item has a random power or sustain
 /// (`borg_ego_has_random_power(&e_info[ego_idx])`).
-pub fn borg_ego_has_random_power(ego_idx: usize) -> bool {
+pub fn borg_ego_has_random_power(ego_idx: crate::borg_types::EgoIdx) -> bool {
+    let ego_idx = ego_idx.ix();
     ego_kind_flags_have_random_power(&engine::ego(ego_idx).kind_flags)
 }
 

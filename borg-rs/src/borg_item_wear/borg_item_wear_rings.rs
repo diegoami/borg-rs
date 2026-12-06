@@ -208,7 +208,7 @@ pub fn borg_wear_rings(st: &mut BorgState) -> bool {
         }
 
         /* skip artifact rings not star id'd  */
-        if randarts(&st.game) && !item.ident && item.art_idx != 0 {
+        if randarts(&st.game) && !item.ident && item.art_idx != crate::borg_types::ArtIdx::NONE {
             continue;
         }
 

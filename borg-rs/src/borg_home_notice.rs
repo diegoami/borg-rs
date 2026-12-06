@@ -360,7 +360,7 @@ fn borg_notice_home_dupe(
 
     // check for a duplicate.
     // be careful about extra powers (elvenkind/magi)
-    if borg_ego_has_random_power(usize::from(item.ego_idx)) {
+    if borg_ego_has_random_power(item.ego_idx) {
         return;
     }
 
@@ -578,11 +578,11 @@ fn borg_notice_home_aux(st: &BorgState, me: &Me, home: &mut HomeState, in_item: 
         );
 
         // count artifacts
-        if item.art_idx != 0 {
+        if item.art_idx != crate::borg_types::ArtIdx::NONE {
             add(&mut h.num_artifact, iqty);
         }
         // count egos that need *ID*
-        if borg_ego_has_random_power(usize::from(item.ego_idx)) && item.needs_ident {
+        if borg_ego_has_random_power(item.ego_idx) && item.needs_ident {
             add(&mut home.num_ego, iqty);
         }
 
@@ -652,7 +652,7 @@ fn borg_notice_home_aux(st: &BorgState, me: &Me, home: &mut HomeState, in_item: 
                 }
 
                 // Artifacts
-                if item.art_idx != 0 {
+                if item.art_idx != crate::borg_types::ArtIdx::NONE {
                     add(&mut home.num_LIGHT, iqty);
                 }
             }

@@ -155,12 +155,10 @@ pub(super) fn borg_attack_aux_wand_bolt_score(st: &BorgState, sc: &mut FightScra
     }
 
     /* Look for that wand */
-    let i = borg_slot(&Means::of(st), TV_WAND as i32, sval);
-
     /* None available */
-    if i < 0 {
+    let Some(crate::borg_types::Slot(i)) = borg_slot(&Means::of(st), TV_WAND as i32, sval) else {
         return None;
-    }
+    };
 
     /* No charges */
     if st.items.items[i as usize].pval == 0 {
@@ -456,7 +454,7 @@ pub(super) fn borg_attack_aux_dragon_score(st: &BorgState, sc: &mut FightScratch
     }
 
     /* Randart dragon armors do not activate for breath */
-    if st.items.items[(inven_wield() + 6) as usize].art_idx != 0 {
+    if st.items.items[(inven_wield() + 6) as usize].art_idx != crate::borg_types::ArtIdx::NONE {
         return None;
     }
 

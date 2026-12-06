@@ -792,9 +792,9 @@ fn borg_cmd_has(st: &mut BorgState) {
                 }
             }
             HasWhat::Artifact => {
-                if st.items.items[i].iqty != 0 && st.items.items[i].art_idx != 0 {
+                if st.items.items[i].iqty != 0 && st.items.items[i].art_idx != crate::borg_types::ArtIdx::NONE {
                     let mut text = format!("Item-Arti:{item:03} name= ").into_bytes();
-                    text.extend_from_slice(engine::artifact_name_or_empty(usize::from(st.items.items[i].art_idx)));
+                    text.extend_from_slice(engine::artifact_name_or_empty(usize::from(st.items.items[i].art_idx.0)));
                     text.push(b'.');
                     borg_note_bytes(&st.log, &text);
                 }

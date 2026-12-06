@@ -61,7 +61,7 @@ pub struct PreparedState {
     /// `borg_numb_live_unique`
     pub numb_live_unique: i32,
     /// `borg_first_living_unique` (a race index)
-    pub first_living_unique: u32,
+    pub first_living_unique: crate::borg_types::RaceIdx,
     /// `borg_depth_hunted_unique`
     pub depth_hunted_unique: i32,
     /// `borg_prepared_buffer`: the text up to its NUL (empty at start, as
@@ -858,7 +858,7 @@ pub fn borg_prepared_as(st: &mut BorgState, me: &Me, home: &mut HomeState, depth
         }
 
         // Reset our description for not diving
-        let name = crate::knowledge::race_name(crate::borg_types::RaceIdx(pr.first_living_unique as u16));
+        let name = crate::knowledge::race_name(pr.first_living_unique);
         return Some(Reason::Formatted([b"Must kill ", name, b"."].concat()));
     } else if me.borg.tr(BI_MAXDEPTH) >= 98 && depth >= 98 {
         // check to make sure the borg does not go to level 100
@@ -869,7 +869,7 @@ pub fn borg_prepared_as(st: &mut BorgState, me: &Me, home: &mut HomeState, depth
 
         // is only Morgoth alive?
         let pr = &st.prepared;
-        if pr.numb_live_unique < 1 || pr.first_living_unique == me.borg.id.morgoth {
+        if pr.numb_live_unique < 1 || u32::from(pr.first_living_unique.0) == me.borg.id.morgoth {
             if depth >= 99 {
                 st.borg.ready_morgoth = 1;
             }
@@ -887,7 +887,7 @@ pub fn borg_prepared_as(st: &mut BorgState, me: &Me, home: &mut HomeState, depth
         }
 
         // Access the living unique obtained from borg_update()
-        let name = crate::knowledge::race_name(crate::borg_types::RaceIdx(st.prepared.first_living_unique as u16));
+        let name = crate::knowledge::race_name(st.prepared.first_living_unique);
         return Some(Reason::Formatted([name, b" still alive!"].concat()));
     }
     None

@@ -479,7 +479,7 @@ fn store_wield_digger(st: &mut BorgState, rng: &mut dyn crate::rng::Draw) -> boo
      * it as a normal weapon
      */
     let wield = &st.items.items[inven_wield() as usize];
-    if i32::from(wield.tval) == TV_DIGGING as i32 && wield.art_idx == 0 && borg_wear_stuff(st, rng) {
+    if i32::from(wield.tval) == TV_DIGGING as i32 && wield.art_idx == crate::borg_types::ArtIdx::NONE && borg_wear_stuff(st, rng) {
         return true;
     }
     false

@@ -79,7 +79,7 @@ pub(super) fn borg_defend_aux_glyph_score(st: &BorgState, p1: i32) -> Option<(i3
         glyph_spell = true;
     }
 
-    if 0 <= borg_slot(&Means::of(st), TV_SCROLL as i32, st.item_val.sv_scroll_rune_of_protection) {
+    if borg_slot(&Means::of(st), TV_SCROLL as i32, st.item_val.sv_scroll_rune_of_protection).is_some() {
         glyph_spell = true;
     }
 

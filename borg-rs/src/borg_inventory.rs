@@ -54,15 +54,15 @@ pub fn borg_wield_slot(item: &borg_item) -> Option<crate::borg_types::Slot> {
     Some(crate::borg_types::Slot(slot))
 }
 
-/// Find the pack slot of an aware item with the given tval/sval, or -1
-/// (`borg_slot`). Prefers the smallest pile; the "largest pval" test is
+/// Find the pack slot of an aware item with the given tval/sval, `None`
+/// where the donor returned -1 (`borg_slot`). Prefers the smallest pile; the "largest pval" test is
 /// dead code in C (see docs/c-bugs.md) and kept.
-pub fn borg_slot(m: &Means, tval: i32, sval: i32) -> i32 {
+pub fn borg_slot(m: &Means, tval: i32, sval: i32) -> Option<crate::borg_types::Slot> {
     borg_slot_as( &m.me(), tval, sval)
 }
 
 /// `borg_slot` reading the Borg's own records from `me` (Track O, O4).
-pub fn borg_slot_as( me: &Me, tval: i32, sval: i32) -> i32 {
+pub fn borg_slot_as( me: &Me, tval: i32, sval: i32) -> Option<crate::borg_types::Slot> {
     let mut n: i32 = -1;
     let items = &me.items;
 
@@ -104,7 +104,7 @@ pub fn borg_slot_as( me: &Me, tval: i32, sval: i32) -> i32 {
         n = i;
     }
 
-    n
+    (n >= 0).then_some(crate::borg_types::Slot(n))
 }
 
 /// Analyze one carried object into slot `i` (no price), then remove a `!`

@@ -692,7 +692,7 @@ fn borg_perma_aux_berserk_potion_score(m: &Means) -> Option<(i32, ())> {
     }
 
     /* do I have any? */
-    if -1 == borg_slot(m, TV_POTION as i32, m.item_val.sv_potion_berserk) {
+    if borg_slot(m, TV_POTION as i32, m.item_val.sv_potion_berserk).is_none() {
         return None;
     }
 

@@ -64,7 +64,7 @@ pub fn borg_object_fully_id(st: &BorgState) -> bool {
         if st.borg.tr(BI_CDEPTH) != 0
             && u32::from(item.tval) >= TV_BOW
             && u32::from(item.tval) <= TV_RING
-            && (borg_ego_has_random_power(usize::from(item.ego_idx)) || item.art_idx != 0)
+            && (borg_ego_has_random_power(item.ego_idx) || item.art_idx != crate::borg_types::ArtIdx::NONE)
             && (note == b"{ }" || note.is_empty() || contains(&note, b"uncursed"))
         {
             // make the inscription

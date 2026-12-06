@@ -274,7 +274,7 @@ pub(super) fn borg_defend_aux_genocide_score(st: &BorgState, mut p1: i32, notes:
     let genocide_spell = borg_spell_okay_fail(&Means::of(st), BANISHMENT, fail_allowed)
         || borg_equips_item(&Means::of(st), st.act.banishment, true)
         || borg_equips_staff_fail(&Means::of(st), st.item_val.sv_staff_banishment)
-        || (-1 != borg_slot(&Means::of(st), TV_SCROLL as i32, st.item_val.sv_scroll_banishment));
+        || (borg_slot(&Means::of(st), TV_SCROLL as i32, st.item_val.sv_scroll_banishment).is_some());
 
     if !genocide_spell {
         return None;

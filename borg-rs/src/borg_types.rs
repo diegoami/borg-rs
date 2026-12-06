@@ -144,6 +144,41 @@ impl From<StockSlot> for i64 {
     }
 }
 
+/// An artifact by the game's index (`obj->artifact->aidx`), 0 for none.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct ArtIdx(pub u8);
+
+impl ArtIdx {
+    /// No artifact (the game's 0).
+    pub const NONE: ArtIdx = ArtIdx(0);
+}
+
+impl core::fmt::Display for ArtIdx {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        self.0.fmt(f)
+    }
+}
+
+/// An ego item type by the game's index (`obj->ego->eidx`), 0 for none.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct EgoIdx(pub u8);
+
+impl EgoIdx {
+    /// No ego type (the game's 0).
+    pub const NONE: EgoIdx = EgoIdx(0);
+
+    /// The index into the ego table.
+    pub fn ix(self) -> usize {
+        usize::from(self.0)
+    }
+}
+
+impl core::fmt::Display for EgoIdx {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        self.0.fmt(f)
+    }
+}
+
 /// A shop by the game's store index (`f_info[feat].shopnum - 1`, the Home
 /// `BORG_HOME`).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]

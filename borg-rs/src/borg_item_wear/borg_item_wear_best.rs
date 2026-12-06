@@ -247,7 +247,7 @@ pub(super) fn borg_best_stuff_aux(
             }
 
             /* Do not wear not *idd* artifacts */
-            if randarts(&st.game) && item.art_idx != 0 && !item.ident {
+            if randarts(&st.game) && item.art_idx != crate::borg_types::ArtIdx::NONE && !item.ident {
                 continue;
             }
 

@@ -216,7 +216,7 @@ pub(super) fn new_level(st: &mut BorgState) {
 pub(super) fn count_live_uniques(st: &mut BorgState) {
     // Clear our Uniques vars
     st.prepared.numb_live_unique = 0;
-    st.prepared.first_living_unique = 0;
+    st.prepared.first_living_unique = crate::borg_types::RaceIdx(0);
     st.prepared.depth_hunted_unique = 0;
     let mut unique_depths = [0i32; 4];
 
@@ -269,7 +269,7 @@ pub(super) fn count_live_uniques(st: &mut BorgState) {
 
             // this is the first living unique
             if p.numb_live_unique == 1 {
-                p.first_living_unique = u as u32;
+                p.first_living_unique = crate::borg_types::RaceIdx(u as u16);
             }
 
             // sort the top 3

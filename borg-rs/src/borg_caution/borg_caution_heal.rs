@@ -91,7 +91,7 @@ pub(super) fn borg_heal(st: &mut BorgState, danger: i32, rng: &mut dyn crate::rn
 
     // Quick check for rod success (used later on)
     let mut rod_good = false;
-    if borg_slot(&Means::of(st), TV_ROD as i32, st.item_val.sv_rod_healing) != -1 {
+    if borg_slot(&Means::of(st), TV_ROD as i32, st.item_val.sv_rod_healing).is_some() {
         // Reasonable chance of success
         if borg_activate_failure(&Means::of(st), TV_ROD as i32, st.item_val.sv_rod_healing) < 500 {
             rod_good = true;
