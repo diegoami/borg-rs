@@ -22,6 +22,7 @@
 #define VERSION_NAME	"Angband"
 
 extern const char *buildid;
+extern const char *borg_runtime_profile(void);
 extern const char *buildver;
 extern const char *copyright;
 

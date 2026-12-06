@@ -52,7 +52,14 @@ SAVE_NAME=""
 BIRTH_ARGS=(-n)
 BORGH_FLAGS=()
 CONFIG_SED=()   # extra borg.txt rewrites from config flags
-CONFIG_FILE="${BORG_CONFIG_FILE:-$ROOT/harness/borg.txt}"
+STOCK_CONFIG="$ROOT/harness/borg.txt"
+if [ -z "${BORG_CONFIG_FILE:-}" ] && [ -r "$ROOT/harness/borg-patched-v17.txt" ]; then
+    BUILD_DIR="$(dirname "$(dirname "$(realpath "$BIN")")")"
+    if grep -Fxq 'rust_profile=patched-v17' "$BUILD_DIR/BUILD_ID" 2>/dev/null; then
+        STOCK_CONFIG="$ROOT/harness/borg-patched-v17.txt"
+    fi
+fi
+CONFIG_FILE="${BORG_CONFIG_FILE:-$STOCK_CONFIG}"
 [ -r "$CONFIG_FILE" ] || { echo "run.sh: cannot read Borg config $CONFIG_FILE" >&2; exit 2; }
 SET_SED=()      # NAME=VALUE flags, applied last
 SET_CHECK=()    # the lines they must produce

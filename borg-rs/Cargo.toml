@@ -12,9 +12,10 @@ path = "src/lib.rs"
 crate-type = ["staticlib", "rlib"]
 
 [features]
+default = ["patched-v17"]
 recording = ["dep:angband-recorder"]
 vanilla-angband = []
-# Stages the patched-v17 behavior while the default v16 replay stays pinned.
+# Selects the patched-v17 runtime. Build with no default features for patched-v16.
 patched-v17 = []
 # Test only (harness/regress/nested): every 500th think step shows two long
 # messages, so the engine waits for a key and runs a nested Borg turn.

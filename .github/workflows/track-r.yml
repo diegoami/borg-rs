@@ -21,8 +21,10 @@ jobs:
       - name: Test the parity gate
         run: |
           python3 -m unittest discover -s harness/track-r
-      - name: Test the staged patched-v17 policy
-        run: cargo test --locked --release --features patched-v17
+      - name: Test the default patched-v17 policy
+        run: cargo test --locked --release
+      - name: Test the explicit historical patched-v16 profile
+        run: cargo test --locked --release --no-default-features
       - name: Build the exact Rust donor, shadow reference, and candidate
         run: |
           donor=$(PYTHONPATH=harness/track-r python3 -c 'from check import DONOR; print(DONOR)')
@@ -145,9 +147,10 @@ jobs:
           git fetch --no-tags --depth 1 origin "$donor"
           git worktree add --detach "$RUNNER_TEMP/patched-donor" "$donor"
           (cd "$RUNNER_TEMP/patched-donor" && harness/build.sh) | tee "$output/build-donor.log"
-          harness/build.sh | tee "$output/build-candidate.log"
+          BORG_RUST_PROFILE=patched-v16 harness/build.sh | tee "$output/build-candidate.log"
           cp "$RUNNER_TEMP/patched-donor/build/rust/BUILD_ID" "$output/BUILD_ID.donor"
-          cp build/rust/BUILD_ID "$output/BUILD_ID.candidate"
+          cp build/rust-v16/BUILD_ID "$output/BUILD_ID.candidate"
+          grep -Fxq 'rust_profile=patched-v16' "$output/BUILD_ID.candidate"
       - name: Compare patched donor and typed full route
         run: |
           output="$RUNNER_TEMP/track-r-patched"
@@ -155,7 +158,9 @@ jobs:
             cd "$RUNNER_TEMP/patched-donor"
             BORGH_DATA_ROOT="$PWD/angband/lib" BORG_SHADOW=off harness/suite.sh "$SUITE" "$output/donor"
           ) | tee "$output/suite-donor.log"
-          BORGH_DATA_ROOT="$PWD/angband/lib" BORG_SHADOW=full harness/suite.sh "$SUITE" "$output/full" | tee "$output/suite-full.log"
+          ANGBAND_BIN="$PWD/build/rust-v16/game/angband" BORGH_DATA_ROOT="$PWD/angband/lib" \
+            BORG_SHADOW=full harness/suite.sh "$SUITE" "$output/full" | tee "$output/suite-full.log"
+          grep -Fxq 'build_id_rust_profile=patched-v16' "$output/full/manifest"
           harness/diff --suite "$SUITE" --expect-impl rust "$output/donor" "$output/full" | tee "$output/comparison.log"
           PYTHONPATH=harness/track-r python3 - "$output" "$SUITE" <<'PY'
           import json
@@ -194,11 +199,12 @@ jobs:
           print(f"Verified {receipts} full-route receipts for patched {suite}.")
           print(f"Patched {suite} reached {len(reached)} distinct typed policy entries.")
           PY
-      - name: Compare ordinary launches with the patched donor
+      - name: Compare ordinary launches of the historical patched-v16 build
         if: matrix.suite == 'smoke'
         run: |
           output="$RUNNER_TEMP/track-r-patched"
-          env -u BORG_SHADOW BORGH_DATA_ROOT="$PWD/angband/lib" harness/suite.sh smoke "$output/default" | tee "$output/suite-default.log"
+          env -u BORG_SHADOW ANGBAND_BIN="$PWD/build/rust-v16/game/angband" \
+            BORGH_DATA_ROOT="$PWD/angband/lib" harness/suite.sh smoke "$output/default" | tee "$output/suite-default.log"
           harness/diff --suite smoke --expect-impl rust "$output/donor" "$output/default" | tee "$output/default-comparison.log"
           for file in "$output/default"/*/track-r.json "$output/default"/*/track-r-effects.jsonl; do
             if [[ -e "$file" ]]; then
@@ -259,20 +265,20 @@ jobs:
             harness/diff --suite "$suite" --expect-impl rust "$output/$suite/c" "$output/$suite/rust" \
               | tee "$output/$suite/comparison.log"
           done
-      - name: Build the exact staged Track R candidate
+      - name: Build the exact default Track R candidate
         run: |
           output="$RUNNER_TEMP/track-r-v17"
           test "$(git rev-parse HEAD:angband/lib)" = "$V17_DATA_TREE"
-          BORG_IMPL=rust BORG_PATCHED_V17=1 harness/build.sh | tee "$output/build-candidate.log"
-          cp build/rust-v17/BUILD_ID "$output/BUILD_ID.candidate"
+          cmp harness/borg-patched-v17.txt "$RUNNER_TEMP/track-r-v17-donor/harness/borg.txt"
+          BORG_IMPL=rust harness/build.sh | tee "$output/build-candidate.log"
+          cp build/rust/BUILD_ID "$output/BUILD_ID.candidate"
+          grep -Fxq 'rust_profile=patched-v17' "$output/BUILD_ID.candidate"
           BORG_IMPL=c harness/build.sh | tee "$output/build-candidate-c-link-reference.log"
-          RUST_BUILD="$PWD/build/rust-v17" harness/check-no-c-borg.sh | tee "$output/link-audit.log"
-      - name: Compare the staged Track R candidate with the pinned Rust donor
+          harness/check-no-c-borg.sh | tee "$output/link-audit.log"
+      - name: Compare the default Track R candidate with the pinned Rust donor
         run: |
           output="$RUNNER_TEMP/track-r-v17"
           export BORG_IMPL=rust BORG_SHADOW=full BORGH_DATA_ROOT="$PWD/angband/lib"
-          export ANGBAND_BIN="$PWD/build/rust-v17/game/angband"
-          export BORG_CONFIG_FILE="$RUNNER_TEMP/track-r-v17-donor/harness/borg.txt"
           result=0
           for suite in smoke full options; do
             harness/suite.sh "$suite" "$output/$suite/candidate"
@@ -284,6 +290,18 @@ jobs:
           python3 harness/track-r/patched_v17.py "$output" "$V17_DONOR" "$(git rev-parse HEAD)" \
             | tee "$output/receipt-check.log"
           exit "$result"
+      - name: Compare ordinary patched-v17 launches with the Rust donor
+        run: |
+          output="$RUNNER_TEMP/track-r-v17"
+          BORG_IMPL=rust BORGH_DATA_ROOT="$PWD/angband/lib" harness/suite.sh smoke "$output/default"
+          grep -Fxq 'build_id_rust_profile=patched-v17' "$output/default/manifest"
+          harness/diff --suite smoke --expect-impl rust "$output/smoke/rust" "$output/default"
+          for file in "$output/default"/*/track-r.json "$output/default"/*/track-r-effects.jsonl; do
+            if [[ -e "$file" ]]; then
+              echo "Default launch unexpectedly wrote $file" >&2
+              exit 1
+            fi
+          done
       - name: Replay recall saves and sprint expiry
         run: |
           python3 harness/track-r/patched_v17.py "$RUNNER_TEMP/track-r-v17/recall" "$V17_DONOR" "$(git rev-parse HEAD)" \

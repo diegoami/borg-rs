@@ -136,6 +136,18 @@ fn lend<R>(st: &mut BorgState, f: impl FnOnce() -> R) -> R {
     r
 }
 
+/// Report the compiled runtime profile to the native launcher.
+#[no_mangle]
+extern "C" fn borg_runtime_profile() -> *const libc::c_char {
+    if cfg!(feature = "vanilla-angband") {
+        c"vanilla-angband".as_ptr()
+    } else if crate::track_r::PATCHED_V17 {
+        c"patched-v17".as_ptr()
+    } else {
+        c"patched-v16".as_ptr()
+    }
+}
+
 /// The engine's call into the Borg commands (`do_cmd_borg`, called by
 /// `do_cmd_try_borg` in cmd-misc.c for `^Z`). Private: only the engine
 /// calls it (the `#[no_mangle]` symbol is exported all the same).

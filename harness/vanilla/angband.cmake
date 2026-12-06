@@ -15,6 +15,7 @@ if(BORG_IMPL STREQUAL "c")
     set_source_files_properties(src/borg/borg.c PROPERTIES
         COMPILE_OPTIONS "-include;${PORT_ROOT}/harness/measurement/c-adapter.h")
 elseif(BORG_IMPL STREQUAL "rust")
+    set(BORG_RS_PROFILE "vanilla-angband" CACHE INTERNAL "Pinned official Rust Borg profile")
     get_target_property(core_sources OurCoreLib SOURCES)
     list(FILTER core_sources EXCLUDE REGEX "^src/borg/")
     set_property(TARGET OurCoreLib PROPERTY SOURCES "${core_sources}")
@@ -26,7 +27,7 @@ elseif(BORG_IMPL STREQUAL "rust")
     add_custom_target(BorgRs ALL
         COMMAND "${Python3_EXECUTABLE}" "${PORT_ROOT}/harness/measurement/rust-overlay.py"
             "${PORT_ROOT}" "${rust_source}"
-        COMMAND cargo build --locked --release -p borg-rs --features vanilla-angband
+        COMMAND cargo build --locked --release -p borg-rs --no-default-features --features vanilla-angband
             --manifest-path "${rust_source}/Cargo.toml" --target-dir "${rust_target}"
         BYPRODUCTS "${rust_library}"
         USES_TERMINAL

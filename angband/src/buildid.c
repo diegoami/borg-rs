@@ -34,6 +34,13 @@
 #define VERSION_STRING "4.2.6"
 #endif
 
+#ifndef BORG_PROFILE_FROM_RUST
+const char *borg_runtime_profile(void)
+{
+	return "c";
+}
+#endif
+
 const char *buildid = VERSION_NAME " " VERSION_STRING;
 const char *buildver = VERSION_STRING;
 

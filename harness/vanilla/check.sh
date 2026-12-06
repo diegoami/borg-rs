@@ -67,7 +67,7 @@ done
 
 build() {
     local implementation="$1"
-    BORG_IMPL="$implementation" BORG_RECORDING=0 "$STAGE/harness/build.sh"
+    BORG_IMPL="$implementation" BORG_RUST_PROFILE=vanilla-angband BORG_RECORDING=0 "$STAGE/harness/build.sh"
     cat "$OUT/identity" >> "$STAGE/build/$implementation/BUILD_ID"
 }
 
@@ -75,6 +75,10 @@ suite() {
     local manifest="$OUT/$2/manifest"
     env -i PATH="$PATH" BORG_IMPL="$1" JOBS="${JOBS:-3}" RUN_TIMEOUT_SECONDS="${RUN_TIMEOUT_SECONDS:-120}" \
         BORGH_DATA_ROOT="$STAGE/angband/lib" "$STAGE/harness/suite.sh" smoke "$OUT/$2"
+    if [ "$1" = rust ] && ! grep -Fxq 'build_id_rust_profile=vanilla-angband' "$manifest"; then
+        echo "Expected the compiled vanilla Rust profile in $manifest" >&2
+        return 1
+    fi
     if ! grep -Fxq 'build_id_parity_target=vanilla' "$manifest" ||
        ! grep -Fxq "build_id_upstream_commit=$UPSTREAM_COMMIT" "$manifest"; then
         echo "Expected vanilla parity target at $UPSTREAM_COMMIT in $manifest" >&2

@@ -144,11 +144,10 @@ def verify(output, donor_commit, candidate_commit):
 
 
 def load_builds(donor_source, donor_commit, candidate_commit):
-    config = donor_source / "harness/borg.txt"
     builds = {}
     for role, source, directory, commit in [
         ("native", donor_source, "rust", donor_commit),
-        ("full", ROOT, "rust-v17", candidate_commit),
+        ("full", ROOT, "rust", candidate_commit),
     ]:
         build_dir = source / "build" / directory
         build_id = read_id(build_dir / "BUILD_ID")
@@ -157,6 +156,7 @@ def load_builds(donor_source, donor_commit, candidate_commit):
                 or build_id["git_rev"] != commit
                 or build_id["binary_sha256"] != sha(binary)):
             raise ValueError(f"{role}: binary does not match the selected source")
+        config = source / "harness" / ("borg.txt" if role == "native" else "borg-patched-v17.txt")
         builds[role] = Build(source, binary, config, {"port_commit": commit}, build_id)
     if builds["full"].build_id["rust_profile"] != "patched-v17":
         raise ValueError("candidate is missing the patched-v17 build profile")
@@ -209,7 +209,7 @@ def verify_recall(output, donor_source, donor_commit, candidate_commit):
     env = {
         **os.environ,
         "BORGH_DATA_ROOT": str(ROOT / "angband/lib"),
-        "BORG_CONFIG_FILE": str(donor_source / "harness/borg.txt"),
+        "BORG_CONFIG_FILE": str(builds["full"].config),
         "RUN_TIMEOUT_SECONDS": "120",
         "SAVE_ROOT": str(fixtures),
     }

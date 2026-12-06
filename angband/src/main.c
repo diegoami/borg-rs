@@ -358,6 +358,11 @@ int main(int argc, char *argv[])
 	const char *mstr = NULL;
 	bool args = true;
 
+	if (argc == 2 && streq(argv[1], "--borg-profile")) {
+		puts(borg_runtime_profile());
+		return 0;
+	}
+
 	/* Save the "program name" XXX XXX XXX */
 	argv0 = argv[0];
 

@@ -20,7 +20,7 @@ Confirm the initial Borg warning if shown. Press any key to stop the Borg.
 
 Saves and settings: the sibling player-cemetery checkout (preserved between builds).
 GUI sessions are recorded under player-cemetery/recordings/ for verified replay.
-The initial borg.txt uses the stock settings, with cheat death off.
+The initial borg.txt uses the patched-v17 stock settings, with cheat death off.
 Pass -n to start a new character, or -uNAME to select another save name.
 --build-only builds and checks the executable without opening a window.
 Set JOBS to control build parallelism (default: 4).
@@ -44,7 +44,8 @@ CONFIGURE=0
 for option in 'BORG_IMPL:STRING=rust' 'SUPPORT_BORG:BOOL=ON' \
     'SUPPORT_X11_FRONTEND:BOOL=ON' 'SUPPORT_BORG_HARNESS:BOOL=OFF' \
     'SUPPORT_BORG_RECORDING:BOOL=ON' 'SUPPORT_TEST_FRONTEND:BOOL=ON' \
-    'CMAKE_BUILD_TYPE:STRING=Release' 'SC_INSTALL:BOOL=ON' 'BORG_RS_FEATURES:STRING='; do
+    'CMAKE_BUILD_TYPE:STRING=Release' 'SC_INSTALL:BOOL=ON' 'BORG_RS_FEATURES:STRING=' \
+    'BORG_RS_USE_DEFAULT_FEATURES:BOOL=ON'; do
     if ! grep -Fxq -- "$option" "$PLAY_BUILD/CMakeCache.txt" 2>/dev/null; then
         CONFIGURE=1
         break
@@ -57,7 +58,8 @@ if [ "$CONFIGURE" = 1 ]; then
     -DSUPPORT_X11_FRONTEND=ON -DSUPPORT_GCU_FRONTEND=OFF \
     -DSUPPORT_NCURSES_FRONTEND=OFF -DSUPPORT_SDL_FRONTEND=OFF \
     -DSUPPORT_SDL2_FRONTEND=OFF -DSUPPORT_BORG_HARNESS=OFF \
-    -DSUPPORT_BORG_RECORDING=ON -DSUPPORT_TEST_FRONTEND=ON -DBUILD_DOC=OFF -DSC_INSTALL=ON -DBORG_RS_FEATURES= \
+    -DSUPPORT_BORG_RECORDING=ON -DSUPPORT_TEST_FRONTEND=ON -DBUILD_DOC=OFF -DSC_INSTALL=ON \
+    -DBORG_RS_USE_DEFAULT_FEATURES=ON -DBORG_RS_FEATURES= \
     >"$PLAY_BUILD/configure.log" 2>&1 || {
         cat "$PLAY_BUILD/configure.log" >&2
         exit 1
@@ -70,6 +72,12 @@ cmake --build "$PLAY_BUILD" --parallel "${JOBS:-4}" \
     }
 if [ "$("$PROJECT_ROOT/harness/identity.sh" binary-impl "$PLAY_BUILD/game/angband")" != rust ]; then
     printf 'The built executable could not be verified as the Rust Borg.\n' >&2
+    exit 1
+fi
+
+PROFILE=$("$PLAY_BUILD/game/angband" --borg-profile)
+if [ "$PROFILE" != patched-v17 ]; then
+    printf 'Expected the patched-v17 Rust Borg, found %s.\n' "$PROFILE" >&2
     exit 1
 fi
 
@@ -103,7 +111,7 @@ if [ -n "$RESTORE_SLOT" ]; then
 fi
 python3 "$PROJECT_ROOT/tools/borg_saves.py" backup "$PLAY_DATA/save/$PLAY_CHARACTER"
 if [ ! -e "$PLAY_DATA/user/borg.txt" ]; then
-    cp "$PROJECT_ROOT/angband/src/borg/borg.txt" "$PLAY_DATA/user/borg.txt"
+    cp "$PROJECT_ROOT/harness/borg-patched-v17.txt" "$PLAY_DATA/user/borg.txt"
 fi
 # Match better-borg-c/start-borg.sh; the window-specific setting also overrides
 # a small FONT_0 saved by an earlier launch. Keep fixed for auxiliary windows.
