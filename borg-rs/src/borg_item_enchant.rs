@@ -288,7 +288,7 @@ fn enchant_weapon(st: &mut BorgState, bonus: Bonus) -> bool {
          * (like a long bow); skip a plain x2 shooter (see the C comment). */
         if i == inven_bow() /* bow */
             && st.borg.tr(BI_AMMO_POWER) < 3 /* 3x shooter */
-            && (item.art_idx == 0 && item.ego_idx == 0)
+            && (item.art_idx == crate::borg_types::ArtIdx::NONE && item.ego_idx == crate::borg_types::EgoIdx::NONE)
         /* Not artifact or ego */
         {
             continue;
@@ -335,7 +335,7 @@ fn enchant_weapon(st: &mut BorgState, bonus: Bonus) -> bool {
              * (borg_enchant_to_d tests BI_AMMO_POWER < 3 a second time:
              * no effect.) */
             let bow = &st.items.items[inven_bow() as usize];
-            if st.borg.tr(BI_AMMO_POWER) < 3 || (bow.art_idx == 0 && bow.ego_idx == 0) {
+            if st.borg.tr(BI_AMMO_POWER) < 3 || (bow.art_idx == crate::borg_types::ArtIdx::NONE && bow.ego_idx == crate::borg_types::EgoIdx::NONE) {
                 continue;
             }
 
@@ -434,7 +434,7 @@ fn borg_brand_weapon(st: &BorgState) -> bool {
         let a = i32::from(item.to_h);
 
         /* Skip branded items */
-        if item.ego_idx != 0 {
+        if item.ego_idx != crate::borg_types::EgoIdx::NONE {
             continue;
         }
 

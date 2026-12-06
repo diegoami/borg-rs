@@ -54,7 +54,7 @@ pub(super) fn lost_critical(me: &Me, save_rconf: i32, save_rblind: i32, save_fra
 /// curse that cannot be removed.
 pub(super) fn backup_forbidden(game: &crate::game_view::LiveGame, items: &crate::borg_item::ItemState, i: i32) -> [bool; 2] {
     let item = &items.items[i as usize];
-    [randarts(&game) && item.art_idx != 0 && !item.ident, item.cursed && !item.uncursable]
+    [randarts(&game) && item.art_idx != crate::borg_types::ArtIdx::NONE && !item.ident, item.cursed && !item.uncursable]
 }
 
 /// The emergency-swap choice (`borg_backup_swap`).

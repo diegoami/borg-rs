@@ -456,7 +456,7 @@ pub(super) fn borg_attack_aux_dragon_score(st: &BorgState, sc: &mut FightScratch
     }
 
     /* Randart dragon armors do not activate for breath */
-    if st.items.items[(inven_wield() + 6) as usize].art_idx != 0 {
+    if st.items.items[(inven_wield() + 6) as usize].art_idx != crate::borg_types::ArtIdx::NONE {
         return None;
     }
 

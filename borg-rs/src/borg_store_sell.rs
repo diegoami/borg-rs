@@ -422,7 +422,7 @@ fn borg_think_home_sell_bad_in(st: &mut BorgState, tr: &mut crate::borg_trait::T
     // this is good with random artifacts.
     {
         let item = tr.item_mut(i);
-        if randarts(&st.game) && item.art_idx != 0 && !item.ident {
+        if randarts(&st.game) && item.art_idx != crate::borg_types::ArtIdx::NONE && !item.ident {
             return true;
         }
 
@@ -951,7 +951,7 @@ fn borg_good_sell_as(st: &BorgState, me: &Me, i: i32, who: i32) -> bool {
     }
 
     // Do not sell stuff that is not fully id'd and should be
-    if randarts(&st.game) && item.art_idx != 0 && !item.ident {
+    if randarts(&st.game) && item.art_idx != crate::borg_types::ArtIdx::NONE && !item.ident {
         // CHECK THE ARTIFACTS
         // For now check all artifacts
         return false;
@@ -959,9 +959,9 @@ fn borg_good_sell_as(st: &BorgState, me: &Me, i: i32, who: i32) -> bool {
 
     // Do not sell stuff that is not fully id'd and should be
     if !item.ident
-        && item.ego_idx != 0
+        && item.ego_idx != crate::borg_types::EgoIdx::NONE
         && item.iqty < 2
-        && borg_ego_has_random_power(usize::from(item.ego_idx))
+        && borg_ego_has_random_power(item.ego_idx)
     {
         return false;
     }
