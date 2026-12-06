@@ -322,12 +322,12 @@ pub(super) fn borg_notice_equipment(st: &BorgState, kit: &mut Kit) {
     let total = wield + 12;
     for i in wield..total {
         let a = kit.items[i as usize].activ_idx;
-        if a != 0 {
-            kit.borg.activation[a as usize] += 1;
+        if a != crate::borg_types::ActIdx::NONE {
+            kit.borg.activation[a.ix()] += 1;
         }
     }
 
-    if kit.borg.activation[st.act.staff_magi as usize] != 0 {
+    if kit.borg.activation[st.act.staff_magi.ix()] != 0 {
         Traits(&mut kit.borg.trait_)[BI_ASTFMAGI] += 10;
     }
 

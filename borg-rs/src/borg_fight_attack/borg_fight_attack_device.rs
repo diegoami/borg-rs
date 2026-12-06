@@ -301,7 +301,7 @@ pub(super) fn borg_attack_aux_bolt_unknown_score(st: &BorgState, sc: &mut FightS
 /// (`borg_attack_aux_activation`).
 pub(super) fn borg_attack_aux_activation(
     st: &mut BorgState,
-    activation: i32,
+    activation: crate::borg_types::ActIdx,
     rad: i32,
     dam: i32,
     typ: i32,
@@ -338,7 +338,7 @@ pub(super) fn borg_attack_aux_activation(
 /// with the locals its act part reads. `None` where the donor returned 0.
 pub(super) fn borg_attack_aux_activation_score(
     st: &BorgState, sc: &mut FightScratch,
-    activation: i32,
+    activation: crate::borg_types::ActIdx,
     rad: i32,
     dam: i32,
     typ: i32,

@@ -575,16 +575,6 @@
         "file": "borg_town_traits.rs",
         "fn": "engine_index",
         "reason": "#482: the stable mapping between the engine's object-kind numbers and the record files' IDs, read by the native coverage reader; it converts the integers themselves"
-      },
-      {
-        "file": "borg_item.rs",
-        "fn": "BorgItem.activ_idx",
-        "reason": "#482: the game's activation index, compared with the Borg's activation table (ActivationIds), whose ids are bare integers too; typing it types that table (#483)"
-      },
-      {
-        "file": "borg_magic.rs",
-        "fn": "BorgMagic.effect_index",
-        "reason": "#482: the game's effect index of a spell's first effect, as the class's spell table gives it; typing it types the effect tests it is passed to (#483)"
       }
     ]
   },

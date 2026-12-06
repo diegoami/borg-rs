@@ -462,6 +462,7 @@ pub fn borg_item_analyze(
     /* check if we know this is the one ring */
     /* HACK we assume The One Ring is the only artifact that does BIZARRE */
     if let Some(index) = o.activation_index() {
+        let index = crate::borg_types::ActIdx(index);
         if index == act.bizarre {
             item.one_ring = true;
         }

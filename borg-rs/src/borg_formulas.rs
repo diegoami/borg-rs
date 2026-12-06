@@ -281,7 +281,7 @@ impl FormulaEnv for StEnv<'_> {
     fn findact(&mut self, name: &[u8]) -> i32 {
         // borg.txt is ASCII; a non-UTF-8 name cannot match an activation
         // name either way (only the failure note could differ).
-        borg_findact(self.0, &String::from_utf8_lossy(name))
+        borg_findact(self.0, &String::from_utf8_lossy(name)).0
     }
     fn find_class(&mut self, name: &[u8]) -> i32 {
         crate::knowledge::find_class(name)
