@@ -21,7 +21,7 @@ use crate::borg_headers::borg_magic_h::{
 };
 use crate::borg_headers::borg_trait_h::{
     BI_CDEPTH, BI_CLEVEL, BI_CURSP, BI_ISBLIND, BI_ISCONFUSED, BI_ISFORGET, BI_LIGHT, BI_MAXHP,
-    BI_MAXSP, BI_SINV, BI_WB_POIS, BI_WS_EVIL,
+    BI_MAXSP, BI_SINV, BI_WB_POIS, BI_WB_POIS3, BI_WS_EVIL,
 };
 use crate::borg_inventory::borg_slot;
 use crate::borg_io::borg_note;
@@ -233,7 +233,7 @@ fn borg_perma_aux_resist_p(st: &mut BorgState) -> i32 {
 fn borg_perma_aux_speed(st: &mut BorgState) -> i32 {
     let buff = Buff::Speed;
     let fail = fail_allowed(st, buff);
-    if !new_effect(st.borg.temp.fast) || !borg_spell_okay_fail(st, HASTE_SELF, fail) {
+    if !new_effect(st.borg.temp.speed.fast) || !borg_spell_okay_fail(st, HASTE_SELF, fail) {
         return 0;
     }
     let cost = borg_get_spell_power(st, HASTE_SELF);
@@ -348,7 +348,8 @@ fn borg_perma_aux_smite_evil(st: &mut BorgState) -> i32 {
 fn borg_perma_aux_venom(st: &mut BorgState) -> i32 {
     let buff = Buff::Venom;
     let fail = fail_allowed(st, buff);
-    if !new_effect(st.borg.temp.venom || st.borg.tr(BI_WB_POIS) != 0)
+    if !new_effect(st.borg.temp.venom || st.borg.tr(BI_WB_POIS) != 0
+        || (crate::track_r::PATCHED_V17 && st.borg.tr(BI_WB_POIS3) != 0))
         || !clear_head(impaired(st))
         || !borg_spell_okay_fail(st, VENOM, fail)
     {

@@ -10,6 +10,7 @@ pub fn record_index(native: usize) -> usize {
     match native {
         85 => 265,
         193..=196 => 266 + native - 193,
+        270..=274 if crate::track_r::PATCHED_V17 => native,
         _ => native - usize::from(native > 85) - 4 * usize::from(native > 196),
     }
 }
@@ -19,6 +20,7 @@ pub fn engine_index(record: usize) -> Option<usize> {
         0..=264 => Some(record + usize::from(record >= 85) + 4 * usize::from(record >= 192)),
         265 => Some(85),
         266..=269 => Some(193 + record - 266),
+        270..=274 if crate::track_r::PATCHED_V17 => Some(record),
         _ => None,
     }
 }
@@ -28,7 +30,7 @@ mod tests {
     use super::*;
     #[test]
     fn m13_projection_is_a_bijection_and_keeps_m12_ids() {
-        assert_eq!(BI_MAX,270,"new engine traits require an explicit serialization mapping");
+        assert_eq!(BI_MAX, if crate::track_r::PATCHED_V17 { 275 } else { 270 });
         let mut ids=std::collections::BTreeSet::new();
         for native in 0..BI_MAX as usize {
             let record=record_index(native);assert!(ids.insert(record));
@@ -40,6 +42,12 @@ mod tests {
         assert_eq!(record_index(BI_ACLW as usize),233);
         assert_eq!(record_index(BI_CARRY as usize),261);
         assert_eq!(record_index(BI_PSTUN as usize),265);
-        assert_eq!(engine_index(270),None);
+        assert_eq!(engine_index(270), crate::track_r::PATCHED_V17.then_some(270));
+        if crate::track_r::PATCHED_V17 {
+            assert_eq!(record_index(BI_WB_ACID as usize), 205);
+            assert_eq!(record_index(BI_WB_POIS as usize), 209);
+            assert_eq!(record_index(BI_WB_ACID3 as usize), 270);
+            assert_eq!(record_index(BI_WB_POIS3 as usize), 274);
+        }
     }
 }

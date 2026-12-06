@@ -86,6 +86,7 @@
 #include "obj-make.h"
 #include "obj-pile.h"
 #include "obj-util.h"
+#include "mon-make.h"
 #include "mon-util.h"
 #include "object.h"
 #include "player.h"
@@ -852,6 +853,7 @@ static void make_fixture(void)
 		{ TV_SCROLL, "Word of Recall", 5 }, { TV_FOOD, "Ration of Food", 10 }
 	};
 	size_t i;
+	const char *recall_fixture = getenv("BORGH_TRACK_R_V17_RECALL_FIXTURE");
 	bool more = OPT(player, auto_more);
 	option_set("auto_more", true);
 	player->noscore |= NOSCORE_WIZARD;
@@ -872,6 +874,7 @@ static void make_fixture(void)
 		fixture_carry(obj, true);
 	}
 	for (i = 0; i < N_ELEMENTS(kit); i++) {
+		if (recall_fixture && kit[i].tval == TV_POTION) continue;
 		struct object *obj = object_new();
 		int sval = lookup_sval(kit[i].tval, kit[i].name);
 		struct object_kind *kind = lookup_kind(kit[i].tval, sval);
@@ -904,6 +907,18 @@ static void make_fixture(void)
 			}
 		}
 		if (!placed) quit("borgh: no empty square next to Morgoth");
+	}
+	if (recall_fixture) {
+		if (opt_fixture_depth != 5) quit("borgh: recall fixture requires depth 5");
+		wipe_mon_list(cave, player);
+		player->word_recall = 100;
+		if (streq(recall_fixture, "poisoned")) {
+			player_set_timed(player, TMD_POISONED, 200, false, false);
+		} else if (streq(recall_fixture, "cut")) {
+			player_set_timed(player, TMD_CUT, 200, false, false);
+		} else if (!streq(recall_fixture, "healthy")) {
+			quit("borgh: unknown recall fixture");
+		}
 	}
 	player->upkeep->update |= PU_BONUS | PU_HP | PU_MANA | PU_INVEN | PU_UPDATE_VIEW | PU_MONSTERS;
 	handle_stuff(player);

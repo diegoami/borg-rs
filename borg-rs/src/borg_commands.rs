@@ -329,6 +329,9 @@ fn borg_cmd_step(st: &mut BorgState) {
         st.core.step = 1;
     }
 
+    if crate::track_r::PATCHED_V17 {
+        crate::borg_item::borg_find_all_items(st);
+    }
     crate::borg_trait::borg_notice(st, true);
 
     // Message

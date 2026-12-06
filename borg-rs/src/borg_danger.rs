@@ -1149,7 +1149,7 @@ fn danger_one_kill(
         player: player_speed,
         monster: monster_speed,
         fast_near_unique: (st.borg.tr(BI_SPEED) >= 135).then(|| st.borg.near.unique != 0),
-        hasted: st.borg.temp.fast,
+        hasted: if crate::track_r::PATCHED_V17 { st.borg.simulated_haste } else { st.borg.temp.speed.fast },
         slow_monster: flags.slow_spell,
         low_max_hp_in_dungeon: st.borg.tr(BI_MAXHP) < 20 && st.borg.tr(BI_CDEPTH) != 0,
     };

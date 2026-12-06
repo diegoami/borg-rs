@@ -409,7 +409,7 @@ fn borg_defend_aux_speed(st: &mut BorgState, p1: i32) -> i32 {
     let mut speed_rod = false;
 
     /* already fast */
-    if st.borg.temp.fast {
+    if st.borg.temp.speed.already_fast(crate::track_r::PATCHED_V17) {
         return 0;
     }
 
@@ -461,9 +461,18 @@ fn borg_defend_aux_speed(st: &mut BorgState, p1: i32) -> i32 {
     }
 
     /* pretend we are protected and look again */
-    st.borg.temp.fast = true;
+    let haste = if crate::track_r::PATCHED_V17 {
+        &mut st.borg.simulated_haste
+    } else {
+        &mut st.borg.temp.speed.fast
+    };
+    let previous = std::mem::replace(haste, true);
     let projected = danger_here(st, true);
-    st.borg.temp.fast = false;
+    if crate::track_r::PATCHED_V17 {
+        st.borg.simulated_haste = previous;
+    } else {
+        st.borg.temp.speed.fast = previous;
+    }
 
     let unique = i32::from(st.borg.near.unique);
     let named_unique = unique != 0

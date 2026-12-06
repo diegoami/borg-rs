@@ -1483,7 +1483,7 @@ def zoo(builds, output, jobs, checkout, suite):
             "ref": ref, "kind": "borg-rs", "impl": "rust", "exact_turns": True,
             "depth_stream": True, "verify_effective_settings": True,
         }
-    experiment = {"suites": [suite], "specimens": ARMS, "profiles": [profile]}
+    experiment = {"suites": [suite], "specimens": list(builds), "profiles": [profile]}
     cells = catalogue.cells(experiment, cat)
     work = output / "cells"
     paths = zoo_paths(cells, work, catalogue.cell_key)

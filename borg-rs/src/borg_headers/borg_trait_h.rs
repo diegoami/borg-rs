@@ -1,7 +1,12 @@
 //! `angband/src/borg/borg-trait.h`
 pub use super::borg_item_h::borg_item;
 pub type C2RustUnnamedH_8 = ::core::ffi::c_uint;
-pub const BI_MAX: C2RustUnnamedH_8 = 270;
+pub const BI_MAX: C2RustUnnamedH_8 = if crate::track_r::PATCHED_V17 { 275 } else { 270 };
+pub const BI_WB_ACID3: C2RustUnnamedH_8 = 270;
+pub const BI_WB_ELEC3: C2RustUnnamedH_8 = 271;
+pub const BI_WB_FIRE3: C2RustUnnamedH_8 = 272;
+pub const BI_WB_COLD3: C2RustUnnamedH_8 = 273;
+pub const BI_WB_POIS3: C2RustUnnamedH_8 = 274;
 pub const BI_PREP_BIG_FIGHT: C2RustUnnamedH_8 = 269;
 pub const BI_SAURON_DEAD: C2RustUnnamedH_8 = 268;
 pub const BI_EMPTY: C2RustUnnamedH_8 = 267;

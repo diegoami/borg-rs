@@ -30,6 +30,37 @@ impl ThinkCommand {
     }
 }
 
+pub(crate) enum DeviceCommand {
+    Zap,
+    Use,
+    Aim,
+    Activate,
+    ZapUnknown,
+    AimUnknown,
+}
+
+impl DeviceCommand {
+    pub(crate) fn enqueue(self, st: &mut BorgState) {
+        for key in self.keys(super::PATCHED_V17) {
+            borg_keypress(st, key);
+        }
+    }
+
+    fn keys(&self, patched_v17: bool) -> impl Iterator<Item = keycode_t> {
+        let (command, repeat_count) = match self {
+            Self::Zap => (b'z', patched_v17),
+            Self::Use => (b'u', patched_v17),
+            Self::Aim => (b'a', patched_v17),
+            Self::Activate => (b'A', patched_v17),
+            Self::ZapUnknown => (b'z', false),
+            Self::AimUnknown => (b'a', false),
+        };
+        [b'0'.into(), b'1'.into(), KC_ENTER, command.into()]
+            .into_iter()
+            .skip(if repeat_count { 0 } else { 3 })
+    }
+}
+
 pub(crate) fn enqueue_spell_test_prompt(st: &mut BorgState, prompt: TestPrompt) {
     let keys: &[u8] = match prompt {
         TestPrompt::None => &[],
@@ -120,5 +151,20 @@ mod tests {
     fn think_commands_expand_to_the_donor_keys() {
         assert_eq!(ThinkCommand::Save.keys(), [ESCAPE, ESCAPE, 94, 83, ESCAPE, ESCAPE]);
         assert_eq!(ThinkCommand::RevertShape.keys(), [118, 114]);
+    }
+
+    #[test]
+    fn device_commands_add_one_repeat_only_for_the_carried_paths() {
+        for (command, key) in [
+            (DeviceCommand::Zap, b'z'),
+            (DeviceCommand::Use, b'u'),
+            (DeviceCommand::Aim, b'a'),
+            (DeviceCommand::Activate, b'A'),
+        ] {
+            assert!(command.keys(false).eq([key.into()]));
+            assert!(command.keys(true).eq([b'0'.into(), b'1'.into(), KC_ENTER, key.into()]));
+        }
+        assert!(DeviceCommand::ZapUnknown.keys(true).eq([b'z'.into()]));
+        assert!(DeviceCommand::AimUnknown.keys(true).eq([b'a'.into()]));
     }
 }

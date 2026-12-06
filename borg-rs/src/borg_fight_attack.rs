@@ -77,6 +77,7 @@ use crate::track_r::{projectile_control_check as check_control, projectile_contr
 use crate::track_r::projectile_path::{Collateral, Miss, Unmapped};
 use crate::track_r::{projectile_miss, projectile_stopped_score, projectile_unmapped};
 use crate::track_r::{device_attack_check, device_attack_score};
+use crate::track_r::execution::DeviceCommand;
 use crate::track_r::special_melee::{Blows, Check as SpecialMelee};
 use crate::track_r::{special_melee_check as check_special_melee, special_melee_blows};
 use crate::track_r::spell_attack::{AreaSpellCost, Caster, Check as SpellCheck, Primary, Profile};
@@ -351,18 +352,30 @@ pub fn borg_thrust_damage_one(st: &BorgState, i: i32) -> i32 {
     let sides = i32::from(item.ds);
 
     /* here is the place for slays and such */
-    let lesser = (tr(st, BI_WS_ANIMAL) != 0 && rf(r, RF_ANIMAL)) || (tr(st, BI_WS_EVIL) != 0 && rf(r, RF_EVIL));
+    let brand_applies = |id, immunity| tr(st, id) != 0 && !rf(r, immunity);
+    let weak_brand_applies = || {
+        brand_applies(BI_WB_ACID, RF_IM_ACID)
+            || brand_applies(BI_WB_FIRE, RF_IM_FIRE)
+            || brand_applies(BI_WB_COLD, RF_IM_COLD)
+            || brand_applies(BI_WB_POIS, RF_IM_POIS)
+            || brand_applies(BI_WB_ELEC, RF_IM_ELEC)
+    };
+    let lesser = (tr(st, BI_WS_ANIMAL) != 0 && rf(r, RF_ANIMAL))
+        || (tr(st, BI_WS_EVIL) != 0 && rf(r, RF_EVIL))
+        || (crate::track_r::PATCHED_V17 && weak_brand_applies());
     let slay_or_brand = (tr(st, BI_WS_UNDEAD) != 0 && rf(r, RF_UNDEAD))
         || (tr(st, BI_WS_DEMON) != 0 && rf(r, RF_DEMON))
         || (tr(st, BI_WS_ORC) != 0 && rf(r, RF_ORC))
         || (tr(st, BI_WS_TROLL) != 0 && rf(r, RF_TROLL))
         || (tr(st, BI_WS_GIANT) != 0 && rf(r, RF_GIANT))
         || (tr(st, BI_WS_DRAGON) != 0 && rf(r, RF_DRAGON))
-        || (tr(st, BI_WB_ACID) != 0 && !rf(r, RF_IM_ACID))
-        || (tr(st, BI_WB_FIRE) != 0 && !rf(r, RF_IM_FIRE))
-        || (tr(st, BI_WB_COLD) != 0 && !rf(r, RF_IM_COLD))
-        || (tr(st, BI_WB_POIS) != 0 && !rf(r, RF_IM_POIS))
-        || (tr(st, BI_WB_ELEC) != 0 && !rf(r, RF_IM_ELEC));
+        || (!crate::track_r::PATCHED_V17 && weak_brand_applies())
+        || (crate::track_r::PATCHED_V17
+            && (brand_applies(BI_WB_ACID3, RF_IM_ACID)
+                || brand_applies(BI_WB_FIRE3, RF_IM_FIRE)
+                || brand_applies(BI_WB_COLD3, RF_IM_COLD)
+                || brand_applies(BI_WB_POIS3, RF_IM_POIS)
+                || brand_applies(BI_WB_ELEC3, RF_IM_ELEC)));
     let greater = (tr(st, BI_WK_UNDEAD) != 0 && rf(r, RF_UNDEAD))
         || (tr(st, BI_WK_DEMON) != 0 && rf(r, RF_DEMON))
         || (tr(st, BI_WK_DRAGON) != 0 && rf(r, RF_DRAGON));
@@ -2824,7 +2837,8 @@ fn borg_attack_aux_bolt_unknown(st: &mut BorgState, dam: i32, typ: i32, rod: boo
     borg_note_bytes(st, &m);
 
     /* Perform the action */
-    borg_keypress(st, key(if rod { b'z' } else { b'a' }));
+    let command = if rod { DeviceCommand::ZapUnknown } else { DeviceCommand::AimUnknown };
+    command.enqueue(st);
     borg_keypress(st, keycode_t::from(engine::all_letters_nohjkl(b_i)));
 
     /* Use target */

@@ -275,6 +275,24 @@ pub fn borg_find_all_items(st: &mut BorgState) {
 
 /// Allocate the item arrays (`borg_init_item`).
 pub fn borg_init_item(st: &mut BorgState) {
+    if crate::track_r::PATCHED_V17 {
+        use crate::track_r::weapon_brands::{expected_engine_brand, ENGINE_BRAND_COUNT};
+        let count = usize::from(engine::z_info().brand_max);
+        if count != ENGINE_BRAND_COUNT {
+            crate::borg_io::borg_note(
+                st,
+                &format!("borg init failure BORG_BRAND_MAX ({ENGINE_BRAND_COUNT}) != z_info->brand_max ({count})"),
+            );
+            st.init.init_failure = true;
+        }
+        for index in 1..count.min(ENGINE_BRAND_COUNT) {
+            let (resist, _, multiplier) = engine::brand_resist_vuln_multiplier(index);
+            if expected_engine_brand(index) != Some((resist, multiplier)) {
+                crate::borg_io::borg_note(st, &format!("borg init failure brand {index} is out of order"));
+                st.init.init_failure = true;
+            }
+        }
+    }
     let n = quiver_end() as usize;
     st.items.items = vec![blank_item(); n];
     st.items.safe_items = vec![blank_item(); n];

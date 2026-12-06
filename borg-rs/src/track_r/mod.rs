@@ -14,6 +14,7 @@ pub(crate) mod execution;
 pub(crate) mod assessment;
 pub(crate) mod caution;
 pub(crate) mod combat;
+pub(crate) mod weapon_brands;
 pub(crate) mod physical_defence;
 pub(crate) mod reactive_speed;
 pub(crate) mod defensive_wards;

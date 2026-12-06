@@ -52,6 +52,8 @@ SAVE_NAME=""
 BIRTH_ARGS=(-n)
 BORGH_FLAGS=()
 CONFIG_SED=()   # extra borg.txt rewrites from config flags
+CONFIG_FILE="${BORG_CONFIG_FILE:-$ROOT/harness/borg.txt}"
+[ -r "$CONFIG_FILE" ] || { echo "run.sh: cannot read Borg config $CONFIG_FILE" >&2; exit 2; }
 SET_SED=()      # NAME=VALUE flags, applied last
 SET_CHECK=()    # the lines they must produce
 if [ "$FLAGS" != "-" ]; then
@@ -91,9 +93,9 @@ if [ "$FLAGS" != "-" ]; then
                     echo "run.sh: flag '$fl': value must be TRUE, FALSE or an integer" >&2; exit 2; }
                 [ "$name" != borg_cheat_death ] || {
                     echo "run.sh: flag '$fl': use the cheat flag for borg_cheat_death" >&2; exit 2; }
-                n=$(grep -c "^$name = " "$ROOT/harness/borg.txt" || true)
+                n=$(grep -c "^$name = " "$CONFIG_FILE" || true)
                 [ "$n" = 1 ] || {
-                    echo "run.sh: flag '$fl': $n lines '$name = ' in harness/borg.txt (unknown option?)" >&2; exit 2; }
+                    echo "run.sh: flag '$fl': $n lines '$name = ' in $CONFIG_FILE (unknown option?)" >&2; exit 2; }
                 SET_SED+=(-e "s/^$name = .*/$name = $val/")
                 SET_CHECK+=("$name = $val");;
             *) echo "run.sh: unknown flag '$fl'" >&2; exit 2;;
@@ -122,7 +124,7 @@ sed -e "s/^borg_respawn_race = .*/borg_respawn_race = $RACE/" \
     -e "s/^borg_respawn_class = .*/borg_respawn_class = $CLASS/" \
     -e "s/^borg_cheat_death = .*/borg_cheat_death = $CHEAT/" \
     "${CONFIG_SED[@]}" \
-    "$ROOT/harness/borg.txt" > "$OUT/user/borg.txt"
+    "$CONFIG_FILE" > "$OUT/user/borg.txt"
 # The game's options (the store's direct buy, for one) can be set from a
 # file: the game reads customized_interface_options.txt when the player is
 # made, so the file has to be there before the game starts.

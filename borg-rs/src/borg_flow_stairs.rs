@@ -19,7 +19,7 @@
 
 use crate::borg_headers::borg_trait_h::{
     BI_CDEPTH, BI_CLEVEL, BI_CURHP, BI_CURSP, BI_FOOD, BI_ISHUNGRY, BI_ISWEAK, BI_LIGHT,
-    BI_MAXSP, BI_WB_POIS, BI_WS_EVIL,
+    BI_MAXSP, BI_WB_POIS, BI_WB_POIS3, BI_WS_EVIL,
 };
 use crate::headers::list_options_h::OPT_birth_force_descend;
 use crate::state::BorgState;
@@ -275,13 +275,14 @@ pub fn borg_flow_stair_more(st: &mut BorgState, why: i32, sneak: bool, brave: bo
 fn needed_for_departure(st: &BorgState, prep: Prep) -> bool {
     let t = &st.borg.temp;
     let active = match prep {
-        Prep::Speed => t.fast,
+        Prep::Speed => t.speed.fast,
         Prep::FastCast => t.fastcast,
         Prep::Berserk => t.berserk,
         Prep::Heroism => t.hero,
         Prep::Regeneration => t.regen,
         Prep::SmiteEvil => t.smite_evil || st.borg.tr(BI_WS_EVIL) != 0,
-        Prep::Venom => t.venom || st.borg.tr(BI_WB_POIS) != 0,
+        Prep::Venom => t.venom || st.borg.tr(BI_WB_POIS) != 0
+            || (crate::track_r::PATCHED_V17 && st.borg.tr(BI_WB_POIS3) != 0),
         Prep::ProtectionFromEvil => t.prot_from_evil,
         Prep::Bless => t.bless,
         Prep::Resistance => {

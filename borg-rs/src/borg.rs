@@ -52,6 +52,7 @@ pub struct Borg {
     pub in_shop: bool,
     pub ready_morgoth: i32,
     pub temp: BorgTemp,
+    pub(crate) simulated_haste: bool,
     pub status: BorgStatus,
     pub time: BorgTimes,
     pub need_see_invis: BorgTime,
@@ -105,7 +106,7 @@ pub struct BorgTemp {
     pub res_elec: bool,
     pub res_pois: bool,
     pub prot_from_evil: bool,
-    pub fast: bool,
+    pub(crate) speed: crate::track_r::reactive_speed::TimedSpeed,
     pub bless: bool,
     pub hero: bool,
     pub berserk: bool,
@@ -477,6 +478,14 @@ fn generate_keypress(st: &mut BorgState, flush_first: bool) -> keypress {
 
     crate::borg_messages::borg_parse(st, None);
     st.borg.dont_react = false;
+
+    if crate::track_r::PATCHED_V17 && st.update.failure && engine::cmd_get_nrepeats() > 0 {
+        st.update.failure = false;
+        key.code = ESCAPE;
+        // Clear the cancellation message after the engine stops repeating.
+        crate::borg_io::borg_keypress(st, u32::from(b' '));
+        return key;
+    }
 
     let borg_ch = borg_inkey(st, true);
     if borg_ch != 0 {

@@ -433,11 +433,11 @@ pub const PREFIX_PREF: [&[u8]; BI_MAX as usize] = [
     b"wep kill demon",
     b"wep kill dragon",
     b"wep impact",
-    b"wep brand acid",
-    b"wep brand elec",
-    b"wep brand fire",
-    b"wep brand cold",
-    b"wep brand poison",
+    if crate::track_r::PATCHED_V17 { b"wep brand acid2" } else { b"wep brand acid" },
+    if crate::track_r::PATCHED_V17 { b"wep brand elec2" } else { b"wep brand elec" },
+    if crate::track_r::PATCHED_V17 { b"wep brand fire2" } else { b"wep brand fire" },
+    if crate::track_r::PATCHED_V17 { b"wep brand cold2" } else { b"wep brand cold" },
+    if crate::track_r::PATCHED_V17 { b"wep brand poison2" } else { b"wep brand poison" },
     // amounts
     b"amt phase",
     b"amt teleport",
@@ -494,6 +494,16 @@ pub const PREFIX_PREF: [&[u8]; BI_MAX as usize] = [
     b"empty slots",
     b"sauron dead",
     b"prep big fight",
+    #[cfg(all(feature = "patched-v17", not(feature = "vanilla-angband")))]
+    b"wep brand acid3",
+    #[cfg(all(feature = "patched-v17", not(feature = "vanilla-angband")))]
+    b"wep brand elec3",
+    #[cfg(all(feature = "patched-v17", not(feature = "vanilla-angband")))]
+    b"wep brand fire3",
+    #[cfg(all(feature = "patched-v17", not(feature = "vanilla-angband")))]
+    b"wep brand cold3",
+    #[cfg(all(feature = "patched-v17", not(feature = "vanilla-angband")))]
+    b"wep brand poison3",
 ];
 
 /// The name of trait `i` (`prefix_pref[i]`); panics for `i >= BI_MAX`
@@ -723,6 +733,7 @@ fn borg_notice_equipment(st: &mut BorgState) {
     let mut my_num_fire = 1i32;
 
     let res = |e: u32| i32::from(rb.el_info[e as usize].res_level);
+    let timed_speed = st.borg.temp.speed;
 
     {
         let mut t = tr(st);
@@ -810,10 +821,9 @@ fn borg_notice_equipment(st: &mut BorgState) {
             t[BI_IELEC] = 1;
         }
 
-        /* Resistance flags (the racial fire resistance sets BI_RACID,
-         * C bug 48) */
+        /* Patched-v17 corrects the race's acid resistance source (C bug 48). */
         for (elem, bi) in [
-            (ELEM_FIRE, BI_RACID),
+            (if crate::track_r::PATCHED_V17 { ELEM_ACID } else { ELEM_FIRE }, BI_RACID),
             (ELEM_ELEC, BI_RELEC),
             (ELEM_FIRE, BI_RFIRE),
             (ELEM_COLD, BI_RCOLD),
@@ -852,7 +862,9 @@ fn borg_notice_equipment(st: &mut BorgState) {
         }
 
         /* if hasting */
-        if engine::player_timed(TMD_FAST) != 0 || engine::player_timed(TMD_SPRINT) != 0 {
+        if crate::track_r::PATCHED_V17 {
+            t[BI_SPEED] += timed_speed.bonus();
+        } else if engine::player_timed(TMD_FAST) != 0 || engine::player_timed(TMD_SPRINT) != 0 {
             t[BI_SPEED] += 10;
         } else if engine::player_timed(TMD_TERROR) != 0 {
             t[BI_SPEED] += 5;
@@ -946,15 +958,12 @@ fn borg_notice_equipment(st: &mut BorgState) {
             t[BI_WK_DRAGON] = 1;
         }
 
-        /* various brands */
-        for (elem, bi) in [
-            (ELEM_ACID, BI_WB_ACID),
-            (ELEM_ELEC, BI_WB_ELEC),
-            (ELEM_FIRE, BI_WB_FIRE),
-            (ELEM_COLD, BI_WB_COLD),
-            (ELEM_POIS, BI_WB_POIS),
-        ] {
-            if item.brands[elem as usize] {
+        use crate::track_r::weapon_brands::{WeaponBrands, STRONG_TRAITS, WEAK_TRAITS};
+        let brands = WeaponBrands::from_item(&item.brands, crate::track_r::PATCHED_V17);
+        for (bi, has) in WEAK_TRAITS.into_iter().zip(brands.weak)
+            .chain(STRONG_TRAITS.into_iter().zip(brands.strong))
+        {
+            if has {
                 t[bi] = 1;
             }
         }
@@ -2704,9 +2713,24 @@ pub fn borg_notice_player(st: &mut BorgState) {
     if !b.temp.prot_from_evil && timed(TMD_PROTEVIL) != 0 {
         b.temp.prot_from_evil = timed(TMD_PROTEVIL) != 0;
     }
-    let fast = || timed(TMD_FAST) != 0 || timed(TMD_SPRINT) != 0 || timed(TMD_TERROR) != 0;
-    if !b.temp.fast && fast() {
-        b.temp.fast = fast();
+    let speed = &mut b.temp.speed;
+    if crate::track_r::PATCHED_V17 {
+        for (flag, effect) in [
+            (&mut speed.fast, TMD_FAST),
+            (&mut speed.sprint, TMD_SPRINT),
+            (&mut speed.terror, TMD_TERROR),
+            (&mut speed.stone_skin, TMD_STONESKIN),
+            (&mut speed.slow, TMD_SLOW),
+        ] {
+            if !*flag && timed(effect) != 0 {
+                *flag = true;
+            }
+        }
+    } else {
+        let fast = || timed(TMD_FAST) != 0 || timed(TMD_SPRINT) != 0 || timed(TMD_TERROR) != 0;
+        if !speed.fast && fast() {
+            speed.fast = fast();
+        }
     }
     b.temp.res_acid = timed(TMD_OPP_ACID) != 0;
     b.temp.res_elec = timed(TMD_OPP_ELEC) != 0;
@@ -2870,7 +2894,8 @@ mod tests {
         assert_eq!(PREFIX_PREF[BI_ISFIXALL as usize], b"is fixall");
         assert_eq!(PREFIX_PREF[BI_WHERE_CURSED as usize], b"where cursed");
         assert_eq!(PREFIX_PREF[BI_CRSUNKNO as usize], b"unknown curse");
-        assert_eq!(PREFIX_PREF[BI_WB_POIS as usize], b"wep brand poison");
+        let poison: &[u8] = if crate::track_r::PATCHED_V17 { b"wep brand poison2" } else { b"wep brand poison" };
+        assert_eq!(PREFIX_PREF[BI_WB_POIS as usize], poison);
         assert_eq!(PREFIX_PREF[BI_PREP_BIG_FIGHT as usize], b"prep big fight");
     }
 

@@ -46,7 +46,7 @@ impl SwapPower<'_> {
         let triple = damage.wrapping_mul(3).wrapping_mul(self.blows);
         let mut score: i32 = 0;
         for (missing, weight) in [
-            (worn.slay_animal == 0 && !worn.brand_elec, item.slay_animal),
+            (worn.slay_animal == 0 && !worn.brands.weak[1], item.slay_animal),
             (worn.slay_evil == 0, item.slay_evil),
         ] {
             if missing {
@@ -60,11 +60,16 @@ impl SwapPower<'_> {
             (worn.slay_demon == 0, item.slay_demon),
             (worn.slay_giant == 0, item.slay_giant),
             (worn.slay_dragon == 0 && !self.worn_kills_dragon, item.slay_dragon),
-            (!worn.brand_acid && item.brand_acid, 4),
-            (!worn.brand_elec && item.brand_elec, 5),
-            (!worn.brand_fire && item.brand_fire, 3),
-            (!worn.brand_cold && item.brand_cold, 3),
-            (!worn.brand_pois && item.brand_pois, 3),
+            (!worn.brands.weak[0] && item.brands.weak[0], 4),
+            (!worn.brands.weak[1] && item.brands.weak[1], 5),
+            (!worn.brands.weak[2] && item.brands.weak[2], 3),
+            (!worn.brands.weak[3] && item.brands.weak[3], 3),
+            (!worn.brands.weak[4] && item.brands.weak[4], 3),
+            (!worn.brands.strong[0] && item.brands.strong[0], 5),
+            (!worn.brands.strong[1] && item.brands.strong[1], 6),
+            (!worn.brands.strong[2] && item.brands.strong[2], 4),
+            (!worn.brands.strong[3] && item.brands.strong[3], 4),
+            (!worn.brands.strong[4] && item.brands.strong[4], 4),
             (worn.slay_orc == 0 && worn.slay_evil == 0, item.slay_orc),
             (worn.slay_troll == 0 && worn.slay_evil == 0, item.slay_troll),
         ] {
@@ -202,6 +207,23 @@ impl SwapEnchant {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn swap_brand_rewards_compare_the_same_strength() {
+        let mut item = SwapFlags::default();
+        item.brands.weak[2] = true;
+        item.brands.strong[2] = true;
+        let mut worn = SwapFlags::default();
+        worn.brands.weak[2] = true;
+        let input = SwapPower {
+            role: SwapRole::Weapon { digger: 0 },
+            item: &item, worn, worn_kills_dragon: false,
+            dice: 2, sides: 4, blows: 2, to_hit: 0, to_damage: 0,
+            max_depth: 50, max_level: 20, gold: 0, tarrasque_alive: false,
+        };
+        assert_eq!(input.slays_and_brands(200), 2_400);
+        assert_eq!(input.score(), 2_999);
+    }
 
     #[test]
     fn ranking_rejects_the_floor_and_prefers_the_later_equal_candidate() {

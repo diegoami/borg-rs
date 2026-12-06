@@ -41,6 +41,7 @@ use crate::track_r;
 use crate::track_r::consumable_attempts::Check as Consumable;
 use crate::track_r::consumable_check as check_consumable;
 use crate::track_r::effects::Effect;
+use crate::track_r::execution::DeviceCommand;
 use crate::track_r::use_items::{UseAction, UseCheck, UseStage};
 use crate::track_r::item::{ActivationItem, ActivationRule, DeviceFailure, DeviceUse};
 
@@ -587,7 +588,7 @@ pub fn borg_zap_rod(st: &mut BorgState, sval: i32) -> bool {
     crate::borg_object_log::log_use(st, "zap", &st.items.items[i as usize]);
 
     /* Perform the action */
-    borg_keypress(st, key(b'z'));
+    DeviceCommand::Zap.enqueue(st);
     borg_keypress(st, letter(i));
 
     /* Success */
@@ -616,7 +617,7 @@ pub fn borg_use_staff(st: &mut BorgState, sval: i32) -> bool {
     crate::borg_object_log::log_use(st, "use", &st.items.items[i as usize]);
 
     /* Perform the action */
-    borg_keypress(st, key(b'u'));
+    DeviceCommand::Use.enqueue(st);
     borg_keypress(st, letter(i));
 
     /* Success */
@@ -639,7 +640,7 @@ pub fn borg_use_unknown(st: &mut BorgState) -> bool {
     crate::borg_object_log::log_use(st, "use", &st.items.items[n as usize]);
 
     /* Perform the action */
-    borg_keypress(st, key(b'u'));
+    DeviceCommand::Use.enqueue(st);
     borg_keypress(st, letter(n));
 
     /* In case it is ID staff, ESCAPE out. */
@@ -683,7 +684,7 @@ pub fn borg_use_staff_fail(st: &mut BorgState, sval: i32) -> bool {
     crate::borg_object_log::log_use(st, "use", &st.items.items[i as usize]);
 
     /* Perform the action */
-    borg_keypress(st, key(b'u'));
+    DeviceCommand::Use.enqueue(st);
     borg_keypress(st, letter(i));
 
     /* Success */
@@ -736,7 +737,7 @@ pub fn borg_aim_wand(st: &mut BorgState, sval: i32) -> bool {
     crate::borg_object_log::log_use(st, "aim", &st.items.items[i as usize]);
 
     /* Perform the action */
-    borg_keypress(st, key(b'a'));
+    DeviceCommand::Aim.enqueue(st);
     borg_keypress(st, letter(i));
 
     /* Success */
@@ -779,7 +780,7 @@ fn activation_matches(rule: ActivationRule, item: &borg_item) -> bool {
 fn queue_activation(st: &mut BorgState, slot: i32, note: &[u8]) -> bool {
     note_desc(st, note, slot as usize, b".");
     crate::borg_object_log::log_use(st, "activate", &st.items.items[slot as usize]);
-    borg_keypress(st, key(b'A'));
+    DeviceCommand::Activate.enqueue(st);
     borg_keypress(st, letter(slot - inven_wield()));
     true
 }
