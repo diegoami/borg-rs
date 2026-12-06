@@ -217,7 +217,7 @@ jobs:
 
   patched-v17-donor:
     runs-on: ubuntu-24.04
-    timeout-minutes: 40
+    timeout-minutes: 55
     defaults:
       run:
         shell: bash
@@ -284,6 +284,15 @@ jobs:
           python3 harness/track-r/patched_v17.py "$output" "$V17_DONOR" "$(git rev-parse HEAD)" \
             | tee "$output/receipt-check.log"
           exit "$result"
+      - name: Compare both patched-v17 builds on the pinned Zoo
+        run: |
+          zoo="$RUNNER_TEMP/track-r-v17-zoo"
+          pin=$(PYTHONPATH=harness/track-r python3 -c 'from check import ZOO; print(ZOO)')
+          git init "$zoo"
+          git -C "$zoo" fetch --no-tags --depth 1 https://github.com/diegoami/borg-zoo.git "$pin"
+          git -C "$zoo" checkout --detach FETCH_HEAD
+          python3 harness/track-r/patched_v17.py "$RUNNER_TEMP/track-r-v17/zoo" "$V17_DONOR" "$(git rev-parse HEAD)" \
+            --donor-source "$RUNNER_TEMP/track-r-v17-donor" --zoo-checkout "$zoo"
       - name: Retain build identities and replay evidence
         if: always()
         uses: actions/upload-artifact@v4
