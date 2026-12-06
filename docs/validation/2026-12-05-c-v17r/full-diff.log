@@ -1,7 +1,7 @@
-A: harness/out/c/full: impl=c (BORG_IMPL=c; executable c, CMakeCache c, BUILD_ID c) binary_sha256=f45208e8fb3c4a92
-A:   built from 6ecc084153ac (dirty=yes, inputs dirty=no) source_sha256=5bdbd785fd3ff278; run at 6ecc084153ac (dirty=yes) overrides=none
-B: harness/out/rust/full: impl=rust (BORG_IMPL=rust; executable rust, CMakeCache rust, BUILD_ID rust) binary_sha256=f08e473a58a5e368
-B:   built from 6ecc084153ac (dirty=yes, inputs dirty=no) source_sha256=333abced5086241c; run at f1f856fcacca (dirty=no) overrides=none
+A: harness/out/c/full: impl=c (BORG_IMPL=c; executable c, CMakeCache c, BUILD_ID c) binary_sha256=ff2ef5bf539e10b7
+A:   built from c33b7a27d68f (dirty=no, inputs dirty=no) source_sha256=73ba660f9042ccd7; run at c33b7a27d68f (dirty=yes) overrides=none
+B: harness/out/rust/full: impl=rust (BORG_IMPL=rust; executable rust, CMakeCache rust, BUILD_ID rust) binary_sha256=163c47d7c20606f1
+B:   built from c33b7a27d68f (dirty=yes, inputs dirty=no) source_sha256=1710bbfd0e04b94a; run at 8147dfdac5b3 (dirty=no) overrides=none
 45/45 runs identical (expected 45)
 messages.log compared in 45 run(s)
 state.log compared in 45 run(s)
