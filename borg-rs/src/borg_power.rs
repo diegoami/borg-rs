@@ -176,18 +176,19 @@ mod tests {
     #[test]
     fn activation_chain_first_match() {
         let mut a = ActivationIds::default();
+        use crate::borg_types::ActIdx;
         // Unset ids are 0 and never match `act >= 1`.
-        assert_eq!(activation_bonus(&a, CLASS_WARRIOR, 1, 5), 0);
-        a.mapping = 5;
-        a.dragon_power = 5;
-        assert_eq!(activation_bonus(&a, CLASS_WARRIOR, 1, 5), 550);
-        a.mapping = 0;
-        assert_eq!(activation_bonus(&a, CLASS_WARRIOR, 1, 5), 5150);
-        a.tele_other = 7;
-        assert_eq!(activation_bonus(&a, CLASS_MAGE, 1, 7), 500);
-        assert_eq!(activation_bonus(&a, CLASS_WARRIOR, 1, 7), 1000);
-        a.dispel_evil = 8;
-        assert_eq!(activation_bonus(&a, CLASS_WARRIOR, 21, 8), 500 + 10 + 52);
+        assert_eq!(activation_bonus(&a, CLASS_WARRIOR, 1, ActIdx(5)), 0);
+        a.mapping = ActIdx(5);
+        a.dragon_power = ActIdx(5);
+        assert_eq!(activation_bonus(&a, CLASS_WARRIOR, 1, ActIdx(5)), 550);
+        a.mapping = ActIdx(0);
+        assert_eq!(activation_bonus(&a, CLASS_WARRIOR, 1, ActIdx(5)), 5150);
+        a.tele_other = ActIdx(7);
+        assert_eq!(activation_bonus(&a, CLASS_MAGE, 1, ActIdx(7)), 500);
+        assert_eq!(activation_bonus(&a, CLASS_WARRIOR, 1, ActIdx(7)), 1000);
+        a.dispel_evil = ActIdx(8);
+        assert_eq!(activation_bonus(&a, CLASS_WARRIOR, 21, ActIdx(8)), 500 + 10 + 52);
     }
 }
 

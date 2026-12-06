@@ -68,7 +68,7 @@ pub struct BorgMagic {
     /// Status (`BORG_MAGIC_*`)
     pub status: u8,
     /// effect index
-    pub effect_index: u16,
+    pub effect_index: crate::borg_types::EffectIdx,
     /// Usefulness
     pub rating: u8,
     /// Required level
@@ -92,7 +92,7 @@ impl Default for BorgMagic {
         BorgMagic {
             name: c"",
             status: 0,
-            effect_index: 0,
+            effect_index: crate::borg_types::EffectIdx(0),
             rating: 0,
             level: 0,
             power: 0,
@@ -845,7 +845,7 @@ fn borg_init_spell(st: &mut BorgState, spell_num: i32) {
     spell.spell_enum = r.spell_enum;
     spell.level = cspell.slevel as u8;
     spell.book_offset = book_offset;
-    spell.effect_index = effect_index;
+    spell.effect_index = crate::borg_types::EffectIdx(effect_index);
     spell.power = cspell.smana as u8;
     spell.sfail = cspell.sfail as u8;
     // a bool: 0 or 1 (BORG_MAGIC_LOST) until borg_cheat_spells runs

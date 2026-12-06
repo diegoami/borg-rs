@@ -3,11 +3,12 @@
 //! Moved from `borg_power.rs` (Track O2, O14), no body changed.
 
 use super::*;
+use crate::borg_types::ActIdx;
 
 /// The bonus of one activation, the `else if` chain of
 /// `borg_power_equipment()` in C order (the first matching index wins; an
 /// index no entry names gets 0).
-pub(super) fn activation_bonus(a: &ActivationIds, class: i32, clevel: i32, act: i32) -> i32 {
+pub(super) fn activation_bonus(a: &ActivationIds, class: i32, clevel: i32, act: ActIdx) -> i32 {
     let tele_other = if class == CLASS_MAGE { 500 } else { 500 + 500 };
     let rem_fear_pois = if class == CLASS_MAGE || class == CLASS_PRIEST || class == CLASS_DRUID {
         500
@@ -30,7 +31,7 @@ pub(super) fn activation_bonus(a: &ActivationIds, class: i32, clevel: i32, act: 
     let rage_bless_resist = (500 + 150) + if class != CLASS_MAGE { 25000 } else { 0 };
     let dispel_evil = 500 + (10 + clevel.wrapping_mul(5) / 2);
 
-    let chain: [(i32, i32); 160] = [
+    let chain: [(ActIdx, i32); 160] = [
         (a.illumination, 500),
         (a.mapping, 550),
         (a.clairvoyance, 600),
@@ -962,7 +963,7 @@ pub(crate) fn borg_power_equipment_as(st: &BorgState, me: &Me) -> i32 {
         }
         // an extra bonus for activations; the bonus is per item that has
         // this activation
-        let bonus = activation_bonus(&st.act, tr(BI_CLASS), tr(BI_CLEVEL), act);
+        let bonus = activation_bonus(&st.act, tr(BI_CLASS), tr(BI_CLEVEL), ActIdx(act));
         value = addi(value, bonus.wrapping_mul(n));
     }
 

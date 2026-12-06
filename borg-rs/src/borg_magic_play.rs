@@ -40,7 +40,7 @@ const BORG_DARK: u16 = 0x04;
 /// `effects[index].aim`: the `aim` column of `list-effects.h`, which
 /// borg-magic-play.c copies into its own `effects[]` table (indexed by
 /// effect index; `EF_NONE` and `EF_MAX` have `aim == false`).
-fn effect_aim(index: u16) -> bool {
+fn effect_aim(index: crate::borg_types::EffectIdx) -> bool {
     matches!(
         u32::from(index),
         EF_BALL
@@ -253,10 +253,10 @@ mod tests {
     #[test]
     fn aim_table_matches_list_effects() {
         // 22 effects have `aim == true` in list-effects.h
-        let n = (EF_NONE..=EF_MAX).filter(|&i| effect_aim(i as u16)).count();
+        let n = (EF_NONE..=EF_MAX).filter(|&i| effect_aim(crate::borg_types::EffectIdx(i as u16))).count();
         assert_eq!(n, 22);
-        assert!(!effect_aim(EF_RANDOM as u16));
-        assert!(!effect_aim(EF_TELEPORT_TO as u16));
-        assert!(effect_aim(EF_BOLT as u16));
+        assert!(!effect_aim(crate::borg_types::EffectIdx(EF_RANDOM as u16)));
+        assert!(!effect_aim(crate::borg_types::EffectIdx(EF_TELEPORT_TO as u16)));
+        assert!(effect_aim(crate::borg_types::EffectIdx(EF_BOLT as u16)));
     }
 }
