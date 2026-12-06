@@ -321,3 +321,15 @@ This correction covers the new item lookup. The historical key selection
 case and its v12 correction are documented in
 [C bugs §21](c-bugs.md#21-equipment-swaps-and-the-best-list-item-wear).
 [v16 adoption record](adoption/c-v16r/README.md)
+
+## Unknown-device tries stay bare in the v17R branch
+
+Carry 0152 (official `9e4fdff`) puts a repeat count of one before the zap,
+use, aim and activate commands. The attack's unknown-wand and unknown-rod
+tries (`borg_attack_aux_wand_bolt_unknown`, `borg_attack_aux_rod_bolt_unknown`)
+send a bare `a` or `z` in the C Borg, before and after the carry. The Rust
+Borg matches C there (`Command::AimUnknown`, `Command::ZapUnknown`), so those
+two paths still repeat a failed use as the carry leaves them. The first Rust
+port repeated-count every aim and the full parity run found 6 of 45 runs
+diverging at that keypress.
+[v17R record](adoption/c-v17r/README.md)

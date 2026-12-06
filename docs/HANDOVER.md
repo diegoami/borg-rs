@@ -21,7 +21,7 @@ For the next session working on borg-rs. Read this first, then
 
 A faithful port to Rust of the Angband Borg, the game's built-in automatic
 player (59 C modules, about 64k lines in `angband/src/borg/`, Angband
-`c14fa18b0` — see the [v16 carry](adoption/c-v16r/README.md) — vendored
+`57ec343de` — see the [v17 carry](adoption/c-v17r/README.md) — vendored
 as a git subtree, with the documented fork corrections (`docs/FORK-CORRECTIONS.md`)
 and gated harness hooks on top). The Rust Borg
 must produce the same keypress stream as the C Borg, byte for byte, when it

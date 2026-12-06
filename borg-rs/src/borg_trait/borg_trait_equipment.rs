@@ -266,10 +266,11 @@ pub(super) fn borg_notice_equipment(st: &BorgState, kit: &mut Kit) {
             t[BI_IELEC] = 1;
         }
 
-        /* Resistance flags (the racial fire resistance sets BI_RACID,
-         * C bug 48) */
+        /* Resistance flags (the stock Borg's racial fire resistance sets
+         * BI_RACID, C bug 48; patched carry 0153, official `d6649b9`,
+         * reads the acid resistance) */
         for (elem, bi) in [
-            (ELEM_FIRE, BI_RACID),
+            (if cfg!(feature = "vanilla-angband") { ELEM_FIRE } else { ELEM_ACID }, BI_RACID),
             (ELEM_ELEC, BI_RELEC),
             (ELEM_FIRE, BI_RFIRE),
             (ELEM_COLD, BI_RCOLD),
@@ -308,10 +309,30 @@ pub(super) fn borg_notice_equipment(st: &BorgState, kit: &mut Kit) {
         }
 
         /* if hasting */
-        if st.game.timed(TMD_FAST) != 0 || st.game.timed(TMD_SPRINT) != 0 {
-            t[BI_SPEED] += 10;
-        } else if st.game.timed(TMD_TERROR) != 0 {
-            t[BI_SPEED] += 5;
+        if cfg!(feature = "vanilla-angband") {
+            if st.game.timed(TMD_FAST) != 0 || st.game.timed(TMD_SPRINT) != 0 {
+                t[BI_SPEED] += 10;
+            } else if st.game.timed(TMD_TERROR) != 0 {
+                t[BI_SPEED] += 5;
+            }
+        } else {
+            /* the speed each timed effect gives, read from the Borg's own
+             * flags (official 2512255, patched-borg-c 0154): the game gives
+             * +10 for haste, sprint and terror, -10 for slow, -5 for stone
+             * skin */
+            let temp = kit.borg.temp;
+            if temp.fast || temp.sprint {
+                t[BI_SPEED] += 10;
+            }
+            if temp.terror {
+                t[BI_SPEED] += 10;
+            }
+            if temp.slow {
+                t[BI_SPEED] -= 10;
+            }
+            if temp.stone_skin {
+                t[BI_SPEED] -= 5;
+            }
         }
     }
 
@@ -402,15 +423,14 @@ pub(super) fn borg_notice_equipment(st: &BorgState, kit: &mut Kit) {
             t[BI_WK_DRAGON] = 1;
         }
 
-        /* various brands */
-        for (elem, bi) in [
-            (ELEM_ACID, BI_WB_ACID),
-            (ELEM_ELEC, BI_WB_ELEC),
-            (ELEM_FIRE, BI_WB_FIRE),
-            (ELEM_COLD, BI_WB_COLD),
-            (ELEM_POIS, BI_WB_POIS),
-        ] {
-            if item.brands[elem as usize] {
+        /* various brands (patched carry 0153: by the Borg's own brand
+         * index; the stock Borg read the element enumeration, which names
+         * another brand: see `item_brands`) */
+        for (has, bi) in crate::borg_item_analyze::item_brands(item).into_iter().zip([
+            BI_WB_ACID2, BI_WB_ELEC2, BI_WB_FIRE2, BI_WB_COLD2, BI_WB_POIS2,
+            BI_WB_ACID3, BI_WB_ELEC3, BI_WB_FIRE3, BI_WB_COLD3, BI_WB_POIS3,
+        ]) {
+            if has {
                 t[bi] = 1;
             }
         }

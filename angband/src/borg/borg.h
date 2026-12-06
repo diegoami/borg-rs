@@ -202,6 +202,10 @@ struct borg_struct {
 
         bool prot_from_evil;
         bool fast;
+        bool sprint;
+        bool terror;
+        bool stone_skin;
+        bool slow;
         bool bless;
         bool hero;
         bool berserk;
@@ -211,6 +215,11 @@ struct borg_struct {
         bool venom;
         bool shield;
     } temp;
+
+    struct {
+        bool fast;
+    } fake;
+
 
     /*
      * Status variables
@@ -235,6 +244,8 @@ struct borg_struct {
         bool vault; /* guess that there is a vault on this level */
 
         bool desperate; /* borg is desperate and will take risks */
+
+        bool failure; /* received failure notification */
     } status;
 
     /* times */

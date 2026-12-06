@@ -29,7 +29,7 @@ use crate::borg_headers::borg_magic_h::{
 };
 use crate::borg_headers::borg_trait_h::{
     BI_CDEPTH, BI_CLEVEL, BI_CURSP, BI_ISBLIND, BI_ISCONFUSED, BI_ISFORGET, BI_LIGHT, BI_MAXHP,
-    BI_MAXSP, BI_SINV, BI_WB_POIS, BI_WS_EVIL,
+    BI_MAXSP, BI_SINV, BI_WB_POIS2, BI_WB_POIS3, BI_WS_EVIL,
 };
 use crate::headers::list_tvals_h::TV_POTION;
 use crate::state::BorgState;
@@ -598,7 +598,7 @@ fn borg_perma_aux_venom_score(m: &Means) -> Option<(i32, ())> {
     let fail_allowed = fail_allowed(m.borg, 5, 10, 15);
 
     /* already smiting */
-    if m.borg.temp.venom || m.borg.tr(BI_WB_POIS) != 0 {
+    if m.borg.temp.venom || m.borg.tr(BI_WB_POIS2) != 0 || m.borg.tr(BI_WB_POIS3) != 0 {
         return None;
     }
 
