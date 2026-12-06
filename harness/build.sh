@@ -69,8 +69,16 @@ if [ "$ELF_IMPL" != "$IMPL" ]; then
     echo "$BIN reads as implementation '$ELF_IMPL', expected '$IMPL'" >&2; exit 1
 fi
 if [ "$IMPL" = rust ]; then
-    if [ "$RUST_PROFILE" = vanilla-angband ]; then
-        ACTUAL_PROFILE=$(sed -n 's/^BORG_RS_PROFILE:INTERNAL=//p' "$BUILD/CMakeCache.txt")
+    OFFICIAL_PROFILE=$(sed -n 's/^BORG_RS_PROFILE:INTERNAL=//p' "$BUILD/CMakeCache.txt")
+    if [ "$OFFICIAL_PROFILE" = vanilla-angband ]; then
+        ACTUAL_PROFILE="$OFFICIAL_PROFILE"
+        # Fixture rebuilds use this same official CMake adapter.
+        if [ -z "${BORG_RUST_PROFILE:-}" ] && [ "${BORG_PATCHED_V17:-0}" != 1 ]; then
+            RUST_PROFILE="$OFFICIAL_PROFILE"
+        fi
+    elif [ "$RUST_PROFILE" = vanilla-angband ]; then
+        echo "$BIN lacks the official Rust profile marker" >&2
+        exit 1
     else
         ACTUAL_PROFILE=$("$BIN" --borg-profile)
     fi

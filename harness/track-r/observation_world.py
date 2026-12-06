@@ -93,7 +93,7 @@ def instrument(label, baseline):
         path.write_text(code)
     patch = subprocess.check_output(['git', 'diff', '--', 'borg-rs/src'], cwd=source)
     (output / f'{label}-instrumentation.patch').write_bytes(patch)
-    env = dict(os.environ, BORG_IMPL='rust', BORG_RUST_PROFILE='vanilla-angband')
+    env = dict(os.environ, BORG_IMPL='rust')
     with (output / f'{label}-build.log').open('w') as log:
         subprocess.run(['bash', 'harness/build.sh'], cwd=source, env=env, stdout=log, stderr=subprocess.STDOUT, check=True)
     return source
