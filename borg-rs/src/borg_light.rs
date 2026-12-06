@@ -531,7 +531,7 @@ fn borg_refuel_lantern(st: &mut BorgState) -> bool {
     /* Clear "shop" goals */
     st.borg.goal.choose_item(None);
     st.borg.goal.copy_item_into_ware();
-    st.borg.goal.visit_shop(st.borg.goal.ware);
+    st.borg.goal.copy_ware_into_shop();
 
     /* Success */
     true

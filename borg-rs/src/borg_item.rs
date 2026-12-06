@@ -171,7 +171,7 @@ pub enum NoteOrigin {
     /// `borg_items[i]`
     Item(u16),
     /// `borg_shops[shop].ware[slot]`
-    Ware { shop: u8, slot: crate::borg_types::StockSlot },
+    Ware { shop: crate::borg_types::ShopIdx, slot: crate::borg_types::StockSlot },
 }
 
 /// C's `note` pointer: `origin->desc + offset`.
@@ -341,7 +341,7 @@ mod tests {
         let mut st = BorgState::default();
         st.items.items = vec![blank_item(); 1];
         st.store.shops = vec![crate::borg_store::BorgShop { ware: vec![blank_item(); 1] }];
-        let w = NoteOrigin::Ware { shop: 0, slot: crate::borg_types::StockSlot(0) };
+        let w = NoteOrigin::Ware { shop: crate::borg_types::ShopIdx(0), slot: crate::borg_types::StockSlot(0) };
         put(&mut st.store.shops[0].ware[0], "A ware {??}", w, 7);
         st.items.items[0] = st.store.shops[0].ware[0];
         put(&mut st.store.shops[0].ware[0], "Changed {magical}", w, 8);

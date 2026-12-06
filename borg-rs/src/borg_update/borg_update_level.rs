@@ -111,8 +111,8 @@ pub(super) fn new_level(st: &mut BorgState) {
 
     // Clear "shop" goals
     b.goal.choose_item(None);
-    b.goal.choose_ware(-1);
-    b.goal.visit_shop(-1);
+    b.goal.choose_ware(None);
+    b.goal.visit_shop(None);
 
     // Do not use any stairs
     b.stair_more = false;

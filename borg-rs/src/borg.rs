@@ -85,7 +85,7 @@ pub struct Borg {
     /// strategy decides. The Borg walks to that shop and the override is
     /// dropped once it has been there. Rust-only: the C borg has no such
     /// field and its command menu has no such command.
-    pub shop_override: Option<i16>,
+    pub shop_override: Option<crate::borg_types::ShopIdx>,
 }
 
 #[derive(Copy, Clone, Default)]
@@ -187,8 +187,10 @@ pub struct BorgGoal {
     pub waiting: bool,
     pub recalling: i32,
     pub descending: i32,
-    pub shop: i16,
-    pub ware: i16,
+    /// The shop to visit (`None` for the donor's -1).
+    pub shop: Option<crate::borg_types::ShopIdx>,
+    /// The ware to buy there (`None` for the donor's -1).
+    pub ware: Option<crate::borg_types::StockSlot>,
     pub item: GoalItem,
     pub do_best: bool,
     /// `z_info->equip_slots_max` entries while a "best" list is pending

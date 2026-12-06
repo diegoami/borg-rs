@@ -16,7 +16,7 @@ pub fn borg_think_shop_buy_useful(st: &mut BorgState) -> bool {
     };
 
     /* Already have a target 9-4-05*/
-    if st.borg.goal.ware != -1 {
+    if st.borg.goal.ware.is_some() {
         return false;
     }
 
@@ -247,10 +247,10 @@ pub(super) fn borg_think_shop_buy_useful_in(st: &mut BorgState, tr: &mut crate::
     /* Buy something */
     if (b_k >= 0) && (b_n >= 0) {
         /* Visit that shop */
-        st.borg.goal.visit_shop(b_k as i16);
+        st.borg.goal.visit_shop(Some(crate::borg_types::ShopIdx(b_k as u8)));
 
         /* Buy that item */
-        st.borg.goal.choose_ware(b_n as i16);
+        st.borg.goal.choose_ware(Some(crate::borg_types::StockSlot(b_n as u8)));
 
         /* Success */
         return true;
@@ -510,10 +510,10 @@ pub(super) fn borg_think_home_buy_useful_in(st: &mut BorgState, tr: &mut crate::
     /* Buy something */
     if (b_n >= 0) && (b_p > st.borg.power) {
         /* Go to the home */
-        st.borg.goal.visit_shop(BORG_HOME as i16);
+        st.borg.goal.visit_shop(Some(crate::borg_types::ShopIdx::HOME));
 
         /* Buy that item */
-        st.borg.goal.choose_ware(b_n as i16);
+        st.borg.goal.choose_ware(Some(crate::borg_types::StockSlot(b_n as u8)));
 
         /* Success */
         return true;

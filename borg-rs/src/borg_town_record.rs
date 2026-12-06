@@ -67,7 +67,7 @@ pub mod flag {
 /// The engine-decided facts of one ware (the `wares` field).
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct WareFact {
-    pub shop: u8,
+    pub shop: crate::borg_types::ShopIdx,
     pub slot: crate::borg_types::StockSlot,
     /// The object kind (`k_idx`); v2's tuple carries the tval.
     pub kind: u32,
@@ -89,7 +89,7 @@ pub struct WareFact {
 /// power gained by wearing it.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct TryOn {
-    pub shop: u8,
+    pub shop: crate::borg_types::ShopIdx,
     pub slot: crate::borg_types::StockSlot,
     pub eq_slot: crate::borg_types::EquipSlot,
     /// The power gained by wearing it, in `borg_power` points; [`step`]
@@ -134,7 +134,7 @@ pub struct PlanRecord {
     /// `[pack_capacity, home_capacity]`.
     pub caps: [i64; 2],
     /// `(shop, slot, needs)` of each urgent purchase, `needs` a bitmask.
-    pub urgent: Vec<(u8, crate::borg_types::StockSlot, u8)>,
+    pub urgent: Vec<(crate::borg_types::ShopIdx, crate::borg_types::StockSlot, u8)>,
     /// The urgent needs the visit could not meet, a bitmask.
     pub unmet: u8,
     pub wares: Vec<WareFact>,
@@ -519,7 +519,7 @@ impl PlanRecord {
             urgent: rows("urgent")?
                 .into_iter()
                 .map(|r| match r[..] {
-                    [s, sl, n] => Ok((s as u8, crate::borg_types::StockSlot(sl as u8), n as u8)),
+                    [s, sl, n] => Ok((crate::borg_types::ShopIdx(s as u8), crate::borg_types::StockSlot(sl as u8), n as u8)),
                     _ => Err("an urgent purchase has 3 fields".to_string()),
                 })
                 .collect::<Result<_, _>>()?,
@@ -528,7 +528,7 @@ impl PlanRecord {
                 .into_iter()
                 .map(|r| match r[..] {
                     [shop, slot, kind, class, slots_cost, weight, need, reduction, serves] => Ok(WareFact {
-                        shop: shop as u8,
+                        shop: crate::borg_types::ShopIdx(shop as u8),
                         slot: crate::borg_types::StockSlot(slot as u8),
                         kind: kind as u32,
                         class: class as u16,
@@ -545,7 +545,7 @@ impl PlanRecord {
                 .into_iter()
                 .map(|r| match r[..] {
                     [shop, slot, eq_slot, value] => {
-                        Ok(TryOn { shop: shop as u8, slot: crate::borg_types::StockSlot(slot as u8), eq_slot: crate::borg_types::EquipSlot(eq_slot as u8), value })
+                        Ok(TryOn { shop: crate::borg_types::ShopIdx(shop as u8), slot: crate::borg_types::StockSlot(slot as u8), eq_slot: crate::borg_types::EquipSlot(eq_slot as u8), value })
                     }
                     _ => Err("a try-on has 4 fields".to_string()),
                 })
@@ -714,7 +714,7 @@ mod tests {
         out.push_str("],\"action\":0,\"shop\":-1,\"ware\":-1,\"item\":-1,\"price\":-1,");
         // the carried light: one torch worn, of the two wanted
         out.push_str("\"pack\":[],\"equip\":[[29,19,0,1,0,1]],\"home\":[],\"shops\":[");
-        let mut by_shop: BTreeMap<u8, Vec<String>> = BTreeMap::new();
+        let mut by_shop: BTreeMap<crate::borg_types::ShopIdx, Vec<String>> = BTreeMap::new();
         for c in &stock.candidates {
             by_shop
                 .entry(c.shop)
@@ -1058,7 +1058,7 @@ mod tests {
         let run = |gold: i64, unmet: &[Need]| {
             let (line, _) = produce(&s, gold, &traits(), &[], unmet);
             let (rec, out) = replay(&line).unwrap();
-            let idx: BTreeMap<(u8, crate::borg_types::StockSlot), usize> = s.candidates.iter().enumerate().map(|(i, c)| ((c.shop, c.slot), i)).collect();
+            let idx: BTreeMap<(crate::borg_types::ShopIdx, crate::borg_types::StockSlot), usize> = s.candidates.iter().enumerate().map(|(i, c)| ((c.shop, c.slot), i)).collect();
             let urgent: Vec<UrgentPurchase> = rec
                 .urgent
                 .iter()
@@ -1293,7 +1293,7 @@ mod tests {
         assert_eq!(chosen,(action::BUY,[i64::from(cs[1].shop),i64::from(cs[1].slot),1,i64::from(cs[1].price)],3,true));
         // When room exists the original urgent order still wins.
         assert_eq!(first_executable_action(&cs,&urgent,&out,&[],&[],1,1).1[1],i64::from(cs[0].slot));
-        cs[1].shop=7;
+        cs[1].shop=crate::borg_types::ShopIdx::HOME;
         assert_eq!(first_executable_action(&cs,&urgent,&out,&[],&[],1,0).0,action::TAKE_HOME);
         cs[1].slots_cost=1;
         assert_eq!(first_executable_action(&cs,&urgent,&out,&[],&[],1,0).0,action::LEAVE);
@@ -1311,7 +1311,7 @@ mod tests {
         out.dispositions[0]=Disposition::Keep;out.solution.chosen.fill(0);
         assert_eq!(first_executable_action(&stock.candidates,&urgent,&out,&[],&kit,1,0).0,action::LEAVE);
         assert_eq!(first_executable_action(&stock.candidates,&urgent,&out,&[],&kit,1,1).0,action::BUY);
-        let mut cs=stock.candidates.clone();cs[0].shop=7;cs[0].slots_cost=0;
+        let mut cs=stock.candidates.clone();cs[0].shop=crate::borg_types::ShopIdx::HOME;cs[0].slots_cost=0;
         assert_eq!(first_executable_action(&cs,&urgent,&out,&[],&kit,1,0).0,action::TAKE_HOME);
     }
 
