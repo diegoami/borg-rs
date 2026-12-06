@@ -487,9 +487,9 @@ fn borg_think_shop_grab_interesting_in(st: &mut BorgState, tr: &mut crate::borg_
     let hole = borg_first_empty_inventory_slot_as( &tr.view(st));
 
     /* Require two empty slots */
-    if hole == -1 {
+    let Some(crate::borg_types::Slot(hole)) = hole else {
         return false;
-    }
+    };
     if hole + 1 >= pack_slots_as( &tr.view(st)) {
         return false;
     }
@@ -632,9 +632,9 @@ fn borg_think_home_grab_useless_in(st: &mut BorgState, tr: &mut crate::borg_trai
     let hole = borg_first_empty_inventory_slot_as( &tr.view(st));
 
     /* Require two empty slots */
-    if hole == -1 {
+    let Some(crate::borg_types::Slot(hole)) = hole else {
         return false;
-    }
+    };
     if hole + 1 >= pack_slots_as( &tr.view(st)) {
         return false;
     }

@@ -293,13 +293,13 @@ pub fn borg_test_stuff(st: &mut BorgState) -> bool {
 /// candidate in the live inventory and restored the items but not the
 /// traits; the candidate loadout goes to `last`, which stands for what the
 /// donor's live records held until its restoring notice.
-fn wear_trial(st: &mut BorgState, last: &mut Option<Kit>, hole: i32, slot: crate::borg_types::Slot, i: i32) -> (i32, i32) {
+fn wear_trial(st: &mut BorgState, last: &mut Option<Kit>, hole: crate::borg_types::Slot, slot: crate::borg_types::Slot, i: i32) -> (i32, i32) {
 
     let mut kit = Kit::effective(st, last.as_ref());
     let safe = &st.items.safe_items;
 
     /* Take off old item */
-    kit.items[hole as usize] = safe[slot.ix()];
+    kit.items[hole.ix()] = safe[slot.ix()];
 
     /* Wear new item */
     kit.items[slot.ix()] = safe[i as usize];
@@ -351,10 +351,9 @@ pub fn borg_wear_stuff(st: &mut BorgState, rng: &mut dyn crate::rng::Draw) -> bo
     }
 
     /* We need an empty slot to simulate pushing equipment */
-    let hole = borg_first_empty_inventory_slot(&Means::of(st));
-    if hole == -1 {
+    let Some(hole) = borg_first_empty_inventory_slot(&Means::of(st)) else {
         return false;
-    }
+    };
 
     /* Forbid if been sitting on level forever */
     /*    Just come back and work through the loop later */

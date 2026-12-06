@@ -11,9 +11,9 @@ pub fn borg_think_shop_buy_useful(st: &mut BorgState) -> bool {
     let hole = borg_first_empty_inventory_slot(&Means::of(st));
 
     /* Require one empty slot */
-    if hole == -1 {
+    let Some(hole) = hole else {
         return false;
-    }
+    };
 
     /* Already have a target 9-4-05*/
     if st.borg.goal.ware != -1 {
@@ -39,7 +39,8 @@ pub fn borg_think_shop_buy_useful(st: &mut BorgState) -> bool {
 
 /// `borg_think_shop_buy_useful` on a sequence of trials (Track O, O4; see
 /// `Trials`), from its valuation on.
-pub(super) fn borg_think_shop_buy_useful_in(st: &mut BorgState, tr: &mut crate::borg_trait::Trials, hole: i32) -> bool {
+pub(super) fn borg_think_shop_buy_useful_in(st: &mut BorgState, tr: &mut crate::borg_trait::Trials, hole: crate::borg_types::Slot) -> bool {
+    let hole = hole.0;
     let mut b_k: i32 = -1;
     let mut b_n: i32 = -1;
     let mut b_c: i32 = 0;
@@ -311,10 +312,9 @@ pub(super) fn borg_think_home_buy_useful_in(st: &mut BorgState, tr: &mut crate::
         }
 
         /* Reset the 'hole' in case it was changed by the last stacked item.*/
-        let mut hole = borg_first_empty_inventory_slot_as( &tr.view(st));
-        if hole == -1 {
+        let Some(crate::borg_types::Slot(mut hole)) = borg_first_empty_inventory_slot_as( &tr.view(st)) else {
             continue;
-        }
+        };
 
         /* for wands and staffs adjust charges */
         if is_device(tval) {
@@ -342,7 +342,7 @@ pub(super) fn borg_think_home_buy_useful_in(st: &mut BorgState, tr: &mut crate::
         let mut p: i32 = 0;
         if let Some(crate::borg_types::Slot(slot)) = slot {
             /* Require two empty slots */
-            if hole == -1 || (hole + 1) >= pack_slots_as( &tr.view(st)) {
+            if (hole + 1) >= pack_slots_as( &tr.view(st)) {
                 /* Restore shop item */
                 restore_ware(st, home, n);
                 continue;
@@ -446,7 +446,7 @@ pub(super) fn borg_think_home_buy_useful_in(st: &mut BorgState, tr: &mut crate::
             }
 
             /* Require two empty slots */
-            if stack == -1 && (hole == -1 || (hole + 1) >= pack_slots_as( &tr.view(st))) {
+            if stack == -1 && (hole + 1) >= pack_slots_as( &tr.view(st)) {
                 /* Restore shop item */
                 restore_ware(st, home, n);
                 continue;

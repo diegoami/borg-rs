@@ -1360,9 +1360,9 @@ pub fn borg_remove_stuff(st: &mut BorgState) -> bool {
     let mut fix = false;
 
     /* if there was no hole, done */
-    if hole == -1 {
+    let Some(crate::borg_types::Slot(hole)) = hole else {
         return false;
-    }
+    };
 
     /* Prevents swap loops when hungry or weak. This is a workaround for a
      * deeper bug where the Borg may swap items back and forth due to power
