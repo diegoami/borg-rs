@@ -889,18 +889,6 @@ static void make_fixture(void)
 	prepare_next_level(player);
 	player->upkeep->generate_level = false;
 	on_new_level();
-	if (recall_fixture) {
-		if (opt_fixture_depth != 5 || opt_near_morgoth) quit("borgh: recall fixture requires depth 5");
-		wipe_mon_list(cave, player);
-		player->word_recall = 100;
-		if (streq(recall_fixture, "poisoned")) {
-			player_set_timed(player, TMD_POISONED, 200, false, false);
-		} else if (streq(recall_fixture, "cut")) {
-			player_set_timed(player, TMD_CUT, 200, false, false);
-		} else if (!streq(recall_fixture, "healthy")) {
-			quit("borgh: unknown recall fixture");
-		}
-	}
 	if (opt_near_morgoth) {
 		struct monster *boss = NULL;
 		int j, dx, dy;
@@ -919,6 +907,18 @@ static void make_fixture(void)
 			}
 		}
 		if (!placed) quit("borgh: no empty square next to Morgoth");
+	}
+	if (recall_fixture) {
+		if (opt_fixture_depth != 5) quit("borgh: recall fixture requires depth 5");
+		wipe_mon_list(cave, player);
+		player->word_recall = 100;
+		if (streq(recall_fixture, "poisoned")) {
+			player_set_timed(player, TMD_POISONED, 200, false, false);
+		} else if (streq(recall_fixture, "cut")) {
+			player_set_timed(player, TMD_CUT, 200, false, false);
+		} else if (!streq(recall_fixture, "healthy")) {
+			quit("borgh: unknown recall fixture");
+		}
 	}
 	player->upkeep->update |= PU_BONUS | PU_HP | PU_MANA | PU_INVEN | PU_UPDATE_VIEW | PU_MONSTERS;
 	handle_stuff(player);
