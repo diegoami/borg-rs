@@ -958,14 +958,11 @@ fn borg_notice_equipment(st: &mut BorgState) {
             t[BI_WK_DRAGON] = 1;
         }
 
-        use crate::track_r::weapon_brands::{WeaponBrands, STRONG_TRAITS, WEAK_TRAITS};
-        let brands = WeaponBrands::from_item(&item.brands, crate::track_r::PATCHED_V17);
-        for (bi, has) in WEAK_TRAITS.into_iter().zip(brands.weak)
-            .chain(STRONG_TRAITS.into_iter().zip(brands.strong))
-        {
-            if has {
-                t[bi] = 1;
-            }
+        let brands = crate::track_r::weapon_brands::WeaponBrands::from_item(
+            &item.brands, crate::track_r::PATCHED_V17,
+        );
+        for bi in brands.present_traits() {
+            t[bi] = 1;
         }
         if of_has(&item.flags, OF_IMPACT) {
             t[BI_W_IMPACT] = 1;

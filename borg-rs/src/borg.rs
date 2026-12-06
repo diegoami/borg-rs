@@ -422,7 +422,26 @@ fn player_in_town(st: &BorgState) -> bool {
     on && st.borg.tr(BI_CDEPTH) == 0
 }
 
-/// Return one keypress to the game (`generate_keypress`).
+fn cancel_failed_repeat(failure: &mut bool, repeats: impl FnOnce() -> i32) -> Option<(u32, u32)> {
+    if !*failure || repeats() <= 0 {
+        return None;
+    }
+    *failure = false;
+    // Escape interrupts the repeat. Space clears the cancellation message.
+    Some((ESCAPE, u32::from(b' ')))
+}
+
+#[cfg(test)]
+#[test]
+fn failed_repeat_cancels_once_before_normal_queued_input_resumes() {
+    let mut failure = true;
+    assert_eq!(cancel_failed_repeat(&mut failure, || 0), None);
+    assert!(failure);
+    assert_eq!(cancel_failed_repeat(&mut failure, || 1), Some((ESCAPE, u32::from(b' '))));
+    assert!(!failure);
+    assert_eq!(cancel_failed_repeat(&mut failure, || panic!("failure was already consumed")), None);
+}
+
 fn generate_keypress(st: &mut BorgState, flush_first: bool) -> keypress {
     let mut key = keypress { type_0: EVT_KBRD, code: 0, mods: 0 };
 
@@ -479,12 +498,12 @@ fn generate_keypress(st: &mut BorgState, flush_first: bool) -> keypress {
     crate::borg_messages::borg_parse(st, None);
     st.borg.dont_react = false;
 
-    if crate::track_r::PATCHED_V17 && st.update.failure && engine::cmd_get_nrepeats() > 0 {
-        st.update.failure = false;
-        key.code = ESCAPE;
-        // Clear the cancellation message after the engine stops repeating.
-        crate::borg_io::borg_keypress(st, u32::from(b' '));
-        return key;
+    if crate::track_r::PATCHED_V17 {
+        if let Some((cancel, dismiss)) = cancel_failed_repeat(&mut st.update.failure, engine::cmd_get_nrepeats) {
+            key.code = cancel;
+            crate::borg_io::borg_keypress(st, dismiss);
+            return key;
+        }
     }
 
     let borg_ch = borg_inkey(st, true);

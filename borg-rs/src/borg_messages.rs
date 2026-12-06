@@ -1745,8 +1745,28 @@ mod tests {
             assert!(set_temp(&mut temp, start, table));
             assert_eq!(temp.speed.bonus(), bonus);
             assert!(set_temp(&mut temp, end, table));
-            assert_eq!(temp.speed.bonus(), 0);
+            let speed = temp.speed;
+            assert_eq!(speed.bonus(), 0);
+            assert!(!(speed.fast || speed.sprint || speed.terror || speed.slow || speed.stone_skin));
         }
+    }
+
+    #[test]
+    fn patched_v17_sprint_and_slow_expire_independently_of_haste() {
+        let mut temp = BorgTemp::default();
+        for (msg, table, bonus) in [
+            (&b"You feel yourself moving faster!"[..], TEMP_EFFECTS, 10),
+            (b"You start sprinting.", TEMP_SPEED_EFFECTS, 10),
+            (b"You feel yourself moving slower!", TEMP_SPEED_EFFECTS, 0),
+            (b"You feel yourself slow down.", TEMP_EFFECTS, 0),
+            (b"You suddenly stop sprinting.", TEMP_SPEED_EFFECTS, -10),
+            (b"You feel yourself speed up.", TEMP_SPEED_EFFECTS, 0),
+        ] {
+            assert!(set_temp(&mut temp, msg, table));
+            assert_eq!(temp.speed.bonus(), bonus);
+        }
+        let speed = temp.speed;
+        assert!(!(speed.fast || speed.sprint || speed.slow));
     }
 
     #[test]

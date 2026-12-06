@@ -12,6 +12,22 @@ import subprocess
 from check import Build, ROOT, STREAMS, ZOO_SUITES, effect_receipt, git, read_id, receipt, sha, zoo
 
 
+# These policies cover the adapters changed in 0152–0154. Branch-specific
+# behavior is also checked separately, since receipts only count calls.
+REQUIRED_FIXED_ENTRIES = frozenset({
+    "activation_match", "device_failure", "melee_damage", "reactive_speed_projection",
+    "swap_value", "threat_speed", "weapon_power",
+})
+REQUIRED_ZOO_ENTRIES = REQUIRED_FIXED_ENTRIES - {"device_failure"}
+
+
+def require_entries(label, observed, required):
+    missing = required - observed
+    if missing:
+        raise ValueError(f"{label} did not reach typed policies: {', '.join(sorted(missing))}")
+    print(f"{label}: reached all {len(required)} required typed policies")
+
+
 def manifest(directory):
     return dict(
         line.split("=", 1)
@@ -27,6 +43,7 @@ def load_diff():
 
 
 def verify(output, donor_commit, candidate_commit):
+    reached = set()
     for suite, expected_count in [("smoke", 3), ("full", 45), ("options", 24)]:
         root = output / suite
         native = manifest(root / "rust")
@@ -72,14 +89,21 @@ def verify(output, donor_commit, candidate_commit):
                         or summary["player_turns"] != 0
                         or messages.count(b"# Aborting (Money Scum complete.).") != 1):
                     raise ValueError(f"{suite}/{case} did not stop before the first decision")
-                if not audit.exists():
-                    continue
+                if audit.exists():
+                    calls = receipt(audit, "full")
+                    if any(calls.values()):
+                        raise ValueError(f"{suite}/{case} recorded policy calls before its stop")
+                    if (run / "track-r-effects.jsonl").exists():
+                        effect_receipt(run / "track-r-effects.jsonl", calls)
+                continue
             calls = receipt(audit, "full")
             if not any(calls.values()):
                 raise ValueError(f"{suite}/{case} did not reach typed policy")
             effect_receipt(run / "track-r-effects.jsonl", calls)
+            reached.update(entry for entry, count in calls.items() if count)
             observed += 1
         print(f"{suite}: verified {expected_count} configurations and {observed} typed receipts")
+    require_entries("patched-v17 fixed suites", reached, REQUIRED_FIXED_ENTRIES)
 
 
 def load_builds(donor_source, donor_commit, candidate_commit):
@@ -106,8 +130,9 @@ def verify_zoo(output, donor_source, checkout, donor_commit, candidate_commit):
     builds = load_builds(donor_source, donor_commit, candidate_commit)
     diff = load_diff()
     failures = []
+    reached = set()
     for suite in ZOO_SUITES:
-        paths, outcomes, planned = zoo(builds, output / suite, 3, checkout, suite)
+        paths, outcomes, planned = zoo(builds, output / suite, 3, checkout, suite, arms=("native", "full"))
         if len(paths) != 18 or planned != 36:
             raise ValueError(f"{suite}: expected 18 paired starts, got {len(paths)}")
         report = {}
@@ -120,6 +145,7 @@ def verify_zoo(output, donor_source, checkout, donor_commit, candidate_commit):
             valid_outcome = valid_outcome and result.get("native") == result.get("full")
             calls = receipt(full / "track-r.json", "full")
             effects = effect_receipt(full / "track-r-effects.jsonl", calls)
+            reached.update(entry for entry, count in calls.items() if count)
             report[case] = {
                 "matches": matching_streams and matching_config and valid_outcome and any(calls.values()),
                 "outcomes": outcomes[case],
@@ -135,6 +161,7 @@ def verify_zoo(output, donor_source, checkout, donor_commit, candidate_commit):
         print(f"{suite}: {sum(row['matches'] for row in report.values())}/18 patched-v17 Zoo pairs matched")
     if failures:
         raise ValueError(f"{len(failures)} patched-v17 Zoo pairs differed: {failures}")
+    require_entries("patched-v17 Zoo suites", reached, REQUIRED_ZOO_ENTRIES)
 
 
 def verify_recall(output, donor_source, donor_commit, candidate_commit):

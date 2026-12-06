@@ -286,8 +286,7 @@ pub fn borg_init_item(st: &mut BorgState) {
             st.init.init_failure = true;
         }
         for index in 1..count.min(ENGINE_BRAND_COUNT) {
-            let (resist, _, multiplier) = engine::brand_resist_vuln_multiplier(index);
-            if expected_engine_brand(index) != Some((resist, multiplier)) {
+            if expected_engine_brand(index) != Some(engine::brand_resist_vuln_multiplier(index)) {
                 crate::borg_io::borg_note(st, &format!("borg init failure brand {index} is out of order"));
                 st.init.init_failure = true;
             }
