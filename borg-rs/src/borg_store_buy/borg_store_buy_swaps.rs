@@ -61,12 +61,12 @@ pub(super) fn home_buy_swap_in(st: &mut BorgState, tr: &mut crate::borg_trait::T
         }
         h
     } else {
-        swap - 1
+        Some(crate::borg_types::Slot(swap - 1))
     };
-    if hole == -1 {
+    let Some(crate::borg_types::Slot(hole)) = hole else {
         // C returns without restoring the value (docs/c-bugs.md)
         return false;
-    }
+    };
 
     /* Extract the "power" */
     let mut b_p: i32 = swap_value_as( &tr.view(st), which);

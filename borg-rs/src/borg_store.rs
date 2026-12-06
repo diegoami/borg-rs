@@ -56,7 +56,7 @@ pub fn borg_home_full(store: &crate::borg_store::StoreState) -> bool {
 
 /// check for the a full inventory
 pub fn borg_inventory_full(m: &Means) -> bool {
-    crate::borg_inventory::borg_first_empty_inventory_slot(m) == -1
+    crate::borg_inventory::borg_first_empty_inventory_slot(m).is_none()
 }
 
 /// `f_info[feat].shopnum - 1`: the store index of a shop feature.

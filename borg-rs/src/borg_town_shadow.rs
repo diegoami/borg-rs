@@ -109,8 +109,7 @@ fn ware_role(borg: &crate::borg::Borg, core: &crate::borg::CoreState, item_val: 
 /// there is nowhere to put the worn item, and nothing is tried on.
 fn try_on(st: &mut BorgState, stock: &Stock) -> (Vec<TryOn>, Vec<(usize, i32)>) {
     use crate::headers::list_tvals_h::{TV_DIGGING, TV_LIGHT};
-    let hole = crate::borg_inventory::borg_first_empty_inventory_slot(&Means::of(st));
-    let Ok(hole) = usize::try_from(hole) else {
+    let Some(hole) = crate::borg_inventory::borg_first_empty_inventory_slot(&Means::of(st)).map(crate::borg_types::Slot::ix) else {
         return (Vec::new(), Vec::new());
     };
     let wield = inven_wield() as usize;
@@ -257,7 +256,7 @@ fn kit_of(st: &mut BorgState) -> Vec<KitItem> {
     let items = st.items.items.clone();
     let buffer = st.prepared.buffer.clone();
     let do_spell = st.think.do_spell;
-    let hole = usize::try_from(crate::borg_inventory::borg_first_empty_inventory_slot(&Means::of(st))).ok();
+    let hole = crate::borg_inventory::borg_first_empty_inventory_slot(&Means::of(st)).map(crate::borg_types::Slot::ix);
     let base = i64::from(crate::borg_power::borg_power(st));
     let base_light = i64::from(crate::borg_power::borg_power_equipment(st));
     let light_slot = pack_end + 5;
