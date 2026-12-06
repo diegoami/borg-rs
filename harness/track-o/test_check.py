@@ -301,6 +301,32 @@ class RatchetTests(unittest.TestCase):
         # index functions; not the count, a typed return, nor a function
         # whose name is not an index
         self.assertEqual(self.count(code, "raw_ints"), 8)
+        # #482: any `*_idx`/`*_index` name, and the `*_raw`/`raw` accessors
+        # and `*_index` functions that hand out an index's raw integer
+        code = ("struct S { activ_idx: i32, effect_index: u16, n_idx: Option<i32> }\n"
+                "impl G { fn shop_raw(&self) -> i16 { 0 } fn raw(self) -> i32 { 0 } }\n"
+                "fn f(shop_idx: u8, range_index: i32) {}\n"
+                "fn line_index(n: usize) -> usize { n }\n"
+                "fn raw_count() -> i32 { 0 }")
+        # activ_idx, effect_index, shop_raw, raw, shop_idx, range_index and
+        # line_index; not an Option field, nor a function whose name only
+        # starts with raw
+        self.assertEqual(self.count(code, "raw_ints"), 7)
+
+    def test_field_exception(self):
+        """#482: an exception can name one field of a struct."""
+        code = ("struct S { activ_idx: i32, other_idx: i32 }\n"
+                "struct T { activ_idx: i32 }\n"
+                "fn f(activ_idx: i32) {}")
+        rules = {"raw_ints": [{"file": "borg_x.rs", "fn": "S.activ_idx", "reason": "r"}]}
+        # only S's field; not S's other field, T's field of the same name, nor
+        # a parameter of that name
+        self.assertEqual(self.count(code, "raw_ints", rules), 3)
+        used = set()
+        with TemporaryDirectory() as scratch:
+            (Path(scratch) / "borg_x.rs").write_text(code)
+            ratchet.measure(Path(scratch), rules, ["raw_ints"], used=used)
+        self.assertEqual(ratchet.unused_exceptions(rules, used), [])
 
     def test_action_records(self):
         code = ("fn f() { st.borg.no_rest_prep = 3; b.see_inv -= 1; m.times += 1; if x.see_inv == 0 {} }\n"

@@ -129,7 +129,7 @@ pub fn borg_object_fully_id(st: &BorgState) -> bool {
                 text.extend_from_slice(b"Disn");
             }
             // TR2_activate was removed
-            if item.activ_idx != 0 {
+            if item.activ_idx != crate::borg_types::ActIdx::NONE {
                 text.extend_from_slice(b"Actv");
             }
             if of_has(&item, OF_TELEPATHY) {

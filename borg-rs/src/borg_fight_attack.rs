@@ -449,7 +449,7 @@ enum AttackMove {
     Ring { sval: i32, dam: i32, typ: i32 },
     Dragon { sval: i32, rad: i32, dam: i32, typ: i32, selection: i32 },
     Wand { sval: i32, rad: i32, dam: i32, typ: i32, selection: i32 },
-    Activation { activation: i32, rad: i32, dam: i32, typ: i32, aim: bool, selection: i32 },
+    Activation { activation: crate::borg_types::ActIdx, rad: i32, dam: i32, typ: i32, aim: bool, selection: i32 },
     Unknown { dam: i32, typ: i32, rod: bool },
     Crush,
     Trance,
@@ -465,7 +465,7 @@ enum AttackMove {
 /// The breath weapon a [`AttackMove::BestOf`] uses for each effect.
 #[derive(Clone, Copy)]
 enum Breath {
-    Activation { activation: i32, rad: i32, dam: i32 },
+    Activation { activation: crate::borg_types::ActIdx, rad: i32, dam: i32 },
     Dragon { sval: i32, rad: i32, dam: i32 },
 }
 

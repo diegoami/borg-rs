@@ -11,7 +11,8 @@ in docs/TRACK-O.md, section "Ratchet definitions".
 Exceptions are named in `baseline.json` under "exceptions": a list of
 {"file", "fn", "reason"} per measure. `fn` is the name of the enclosing
 function (the innermost `fn` item that contains the position), a shell
-pattern of such names (`dungeon_*`), or "*" for the whole file. Positions inside an exception do not count. Every exception has
+pattern of such names (`dungeon_*`), one field of a struct outside any
+function (`BorgItem.activ_idx`, #482), or "*" for the whole file. Positions inside an exception do not count. Every exception has
 a reason, and the list is printed so that a reviewer sees it grow; an exception
 that excepts nothing fails the check (#437).
 """
@@ -171,6 +172,27 @@ def functions(code):
     return found
 
 
+STRUCT = re.compile(r"\bstruct\s+(\w+)[^;{]*\{")
+
+
+def field_at(code, pos):
+    """`Struct.field` for a position on a field of a struct definition (the
+    field's name starts at `pos`), or None (#482)."""
+    name = re.match(r"\w+", code[pos:])
+    if name is None:
+        return None
+    for m in STRUCT.finditer(code, 0, pos):
+        depth, j = 0, m.end() - 1
+        while j < len(code):
+            depth += {"{": 1, "}": -1}.get(code[j], 0)
+            if depth == 0:
+                break
+            j += 1
+        if m.end() <= pos < j:
+            return f"{m.group(1)}.{name.group(0)}"
+    return None
+
+
 def enclosing(funcs, pos):
     """The innermost function item containing `pos`: its signature or its
     body (an item starts at its `fn`)."""
@@ -278,11 +300,15 @@ RAW_INT = re.compile(
     r"|i_idx|item_idx|k_idx|kidx|m_idx|midx|r_idx|ridx|kill_idx|summoner_idx|stair_idx|t_idx|take_idx"
     # #468: the pack hole, a shop and its ware, an artifact and an ego type,
     # the first living unique (a race)
-    r"|hole|shop|ware|art_idx|ego_idx|first_living_unique)"
+    r"|hole|shop|ware|art_idx|ego_idx|first_living_unique"
+    # #482: any index by name (`*_idx`, `*_index`)
+    r"|\w+_idx|\w+_index)"
     r"\s*:\s*(?:i8|i16|i32|i64|i128|isize|u8|u16|u32|u64|u128|usize)\b(?!\s*::)"
     # #468: a function named as a slot or an index (`*_slot`, `*_idx`, and
-    # their `_as` forms) that returns one as a bare integer, or an Option of one
-    r"|\bfn\s+\w*(?:_slot|_idx)(?:_as)?\s*(?:<[^>{]*>)?\s*\([^{;]*?\)\s*->\s*(?:Option\s*<\s*)?"
+    # their `_as` forms) that returns one as a bare integer, or an Option of one;
+    # #482: also `*_index`, and a `*_raw` accessor that hands out an index's
+    # raw integer
+    r"|\bfn\s+(?:raw|\w*(?:_slot|_idx|_index|_raw))(?:_as)?\s*(?:<[^>{]*>)?\s*\([^{;]*?\)\s*->\s*(?:Option\s*<\s*)?"
     r"(?:i8|i16|i32|i64|i128|isize|u8|u16|u32|u64|u128|usize)\b"
 )
 MUT_STATE = re.compile(r"&\s*(?:'\w+\s+)?mut\s+(?:[\w]+::)*BorgState\b")
@@ -469,12 +495,15 @@ def measure(root, exceptions=None, names=None, used=None):
                     funcs = funcs if funcs is not None else functions(code)
                     # A signature measure names its own function.
                     fn = enclosing(funcs, pos)
-                    matched = [rule for rule in rules if rule["file"] == rel and rule_matches(rule["fn"], fn)]
+                    field = field_at(code, pos) if fn is None else None
+                    matched = [rule for rule in rules if rule["file"] == rel
+                               and (rule["fn"] == field if field and "." in rule["fn"]
+                                    else rule_matches(rule["fn"], fn))]
                     if matched:
                         if used is not None:
                             used.update((name, rule["file"], rule["fn"]) for rule in matched)
                         for rule in matched:
-                            if not any(c in rule["fn"] for c in "*?[") and not rule["fn"].startswith("<"):
+                            if fn is not None and not any(c in rule["fn"] for c in "*?[") and not rule["fn"].startswith("<"):
                                 seen.setdefault((name, rel, rule["fn"]), set()).add(fn.full)
                         excepted[name][rel] += 1
                         continue
