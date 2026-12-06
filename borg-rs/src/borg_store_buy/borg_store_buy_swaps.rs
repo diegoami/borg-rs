@@ -61,12 +61,12 @@ pub(super) fn home_buy_swap_in(st: &mut BorgState, tr: &mut crate::borg_trait::T
         }
         h
     } else {
-        swap - 1
+        Some(crate::borg_types::Slot(swap - 1))
     };
-    if hole == -1 {
+    let Some(crate::borg_types::Slot(hole)) = hole else {
         // C returns without restoring the value (docs/c-bugs.md)
         return false;
-    }
+    };
 
     /* Extract the "power" */
     let mut b_p: i32 = swap_value_as( &tr.view(st), which);
@@ -132,10 +132,10 @@ pub(super) fn home_buy_swap_in(st: &mut BorgState, tr: &mut crate::borg_trait::T
     /* Buy something */
     if (b_n >= 0) && (b_p > swap_value_as( &tr.view(st), which)) {
         /* Go to the home */
-        st.borg.goal.visit_shop(BORG_HOME as i16);
+        st.borg.goal.visit_shop(Some(crate::borg_types::ShopIdx::HOME));
 
         /* Buy that item */
-        st.borg.goal.choose_ware(b_n as i16);
+        st.borg.goal.choose_ware(Some(crate::borg_types::StockSlot(b_n as u8)));
 
         /* Restore the values */
         set_swaps(st, old);

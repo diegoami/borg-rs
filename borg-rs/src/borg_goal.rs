@@ -86,13 +86,24 @@ impl BorgGoal {
         self.descending = turns;
     }
 
-    /// The shop to visit (`goal.shop`; -1: none).
-    pub(crate) fn visit_shop(&mut self, shop: i16) {
+    /// The shop to visit (`goal.shop`; `None` for the donor's -1).
+    pub(crate) fn visit_shop(&mut self, shop: Option<crate::borg_types::ShopIdx>) {
         self.shop = shop;
     }
 
-    /// The ware to buy there (`goal.ware`; -1: none).
-    pub(crate) fn choose_ware(&mut self, ware: i16) {
+    /// The donor's `goal.shop` as its integer (-1 for none), to compare with
+    /// the shop the Borg is in (`shop_num`) and to print.
+    pub(crate) fn shop_raw(&self) -> i16 {
+        self.shop.map_or(-1, |s| i16::from(s.0))
+    }
+
+    /// The donor's `goal.ware` as its integer (-1 for none), to print.
+    pub(crate) fn ware_raw(&self) -> i16 {
+        self.ware.map_or(-1, |w| i16::from(w.0))
+    }
+
+    /// The ware to buy there (`goal.ware`; `None` for the donor's -1).
+    pub(crate) fn choose_ware(&mut self, ware: Option<crate::borg_types::StockSlot>) {
         self.ware = ware;
     }
 
@@ -105,7 +116,13 @@ impl BorgGoal {
     /// The donor's `goal.ware = goal.item`: the item's slot number (-1 for
     /// none) becomes the ware's, as in C's chained assignment.
     pub(crate) fn copy_item_into_ware(&mut self) {
-        self.ware = self.item.0.map_or(-1, |s| s.0 as i16);
+        self.ware = self.item.0.map(|s| crate::borg_types::StockSlot(s.0 as u8));
+    }
+
+    /// The donor's `goal.shop = goal.ware`: the ware's number (-1 for none)
+    /// becomes the shop's, as in C's chained assignment.
+    pub(crate) fn copy_ware_into_shop(&mut self) {
+        self.shop = self.ware.map(|w| crate::borg_types::ShopIdx(w.0));
     }
 
     /// Whether the "best stuff" optimisation is to run (`goal.do_best`).
@@ -167,16 +184,16 @@ impl BorgGoal {
     pub(crate) fn clear_shop(&mut self) {
         self.choose_item(None);
         self.copy_item_into_ware();
-        self.visit_shop(self.ware);
+        self.copy_ware_into_shop();
     }
 
     /// Point the Borg at one shop ware for purchase. A pending pack-sale goal
     /// (`goal.item`) is cleared first: `borg_think_shop_sell` would otherwise
     /// sell it on entering the chosen shop instead of buying the ware.
-    pub(crate) fn buy_ware(&mut self, shop: i32, ware: i32) {
+    pub(crate) fn buy_ware(&mut self, shop: crate::borg_types::ShopIdx, ware: crate::borg_types::StockSlot) {
         self.choose_item(None);
-        self.visit_shop(shop as i16);
-        self.choose_ware(ware as i16);
+        self.visit_shop(Some(shop));
+        self.choose_ware(Some(ware));
     }
 
     /// Clear out the "best" swap list and trigger to do another

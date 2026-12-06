@@ -54,15 +54,15 @@ pub fn borg_wield_slot(item: &borg_item) -> Option<crate::borg_types::Slot> {
     Some(crate::borg_types::Slot(slot))
 }
 
-/// Find the pack slot of an aware item with the given tval/sval, or -1
-/// (`borg_slot`). Prefers the smallest pile; the "largest pval" test is
+/// Find the pack slot of an aware item with the given tval/sval, `None`
+/// where the donor returned -1 (`borg_slot`). Prefers the smallest pile; the "largest pval" test is
 /// dead code in C (see docs/c-bugs.md) and kept.
-pub fn borg_slot(m: &Means, tval: i32, sval: i32) -> i32 {
+pub fn borg_slot(m: &Means, tval: i32, sval: i32) -> Option<crate::borg_types::Slot> {
     borg_slot_as( &m.me(), tval, sval)
 }
 
 /// `borg_slot` reading the Borg's own records from `me` (Track O, O4).
-pub fn borg_slot_as( me: &Me, tval: i32, sval: i32) -> i32 {
+pub fn borg_slot_as( me: &Me, tval: i32, sval: i32) -> Option<crate::borg_types::Slot> {
     let mut n: i32 = -1;
     let items = &me.items;
 
@@ -104,7 +104,7 @@ pub fn borg_slot_as( me: &Me, tval: i32, sval: i32) -> i32 {
         n = i;
     }
 
-    n
+    (n >= 0).then_some(crate::borg_types::Slot(n))
 }
 
 /// Analyze one carried object into slot `i` (no price), then remove a `!`
@@ -204,14 +204,15 @@ pub fn borg_inventory(st: &mut BorgState) {
     }
 }
 
-/// The first empty pack slot after the last used one, or -1
-/// (`borg_first_empty_inventory_slot`). An empty pack gives slot 0.
-pub fn borg_first_empty_inventory_slot(m: &Means) -> i32 {
+/// The first empty pack slot after the last used one, `None` where the
+/// donor returned -1 (`borg_first_empty_inventory_slot`). An empty pack
+/// gives slot 0.
+pub fn borg_first_empty_inventory_slot(m: &Means) -> Option<crate::borg_types::Slot> {
     borg_first_empty_inventory_slot_as( &m.me())
 }
 
 /// `borg_first_empty_inventory_slot` reading the Borg's own records from `me` (Track O, O4).
-pub fn borg_first_empty_inventory_slot_as( me: &Me) -> i32 {
+pub fn borg_first_empty_inventory_slot_as( me: &Me) -> Option<crate::borg_types::Slot> {
     /* PACK_SLOTS */
     let pack_slots = i32::from(crate::knowledge::z_info().pack_size) - me.borg.tr(BI_QUIVER_SLOTS);
 
@@ -223,9 +224,9 @@ pub fn borg_first_empty_inventory_slot_as( me: &Me) -> i32 {
 
     /* The slot after it is the first empty one, if the pack has room */
     if (i + 1) < pack_slots {
-        i + 1
+        Some(crate::borg_types::Slot(i + 1))
     } else {
-        -1
+        None
     }
 }
 

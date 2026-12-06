@@ -430,7 +430,7 @@ fn junk_keep_some_as(item_val: &crate::borg_item_val::ItemValState, me: &Me, ite
             || is(item, TV_WAND, v.sv_wand_drain_life)
             || is(item, TV_WAND, v.sv_wand_annihilation)
             || (is(item, TV_WAND, v.sv_wand_teleport_away) && warrior)
-            || (item.ego_idx != 0 && borg_ego_has_random_power(usize::from(item.ego_idx)))
+            || (item.ego_idx != crate::borg_types::EgoIdx::NONE && borg_ego_has_random_power(item.ego_idx))
             || (is(item, TV_SCROLL, v.sv_scroll_teleport_level)
                 && me.borg.tr(BI_ATELEPORTLVL) < 1000)
             || is(item, TV_SCROLL, v.sv_scroll_protection_from_evil))
@@ -569,7 +569,7 @@ pub fn borg_drop_junk(st: &mut BorgState) -> bool {
         }
 
         /* With random artifacts some are good and bad so check them all */
-        if randarts(&st.game) && item.art_idx != 0 && !item.ident {
+        if randarts(&st.game) && item.art_idx != crate::borg_types::ArtIdx::NONE && !item.ident {
             continue;
         }
 
@@ -674,7 +674,7 @@ fn hole_high_level_value_as(item_val: &crate::borg_item_val::ItemValState, me: &
         }
 
         TV_CLOAK => {
-            if item.ego_idx != 0 && borg_ego_has_random_power(usize::from(item.ego_idx)) {
+            if item.ego_idx != crate::borg_types::EgoIdx::NONE && borg_ego_has_random_power(item.ego_idx) {
                 qty_long(item, 300000)
             } else {
                 qty_int(item, value)
@@ -815,7 +815,7 @@ pub fn borg_drop_hole(st: &mut BorgState, desperate: bool) -> bool {
         }
 
         /* Skip "artifacts" */
-        if item.art_idx != 0 {
+        if item.art_idx != crate::borg_types::ArtIdx::NONE {
             continue;
         }
 
@@ -853,7 +853,7 @@ pub fn borg_drop_hole(st: &mut BorgState, desperate: bool) -> bool {
         }
 
         /* Skip "artifacts" */
-        if item.art_idx != 0 && !item.ident {
+        if item.art_idx != crate::borg_types::ArtIdx::NONE && !item.ident {
             continue;
         }
 
@@ -876,8 +876,8 @@ pub fn borg_drop_hole(st: &mut BorgState, desperate: bool) -> bool {
         }
 
         /* a boost for things with random powers */
-        if item.ego_idx != 0
-            && borg_ego_has_random_power(usize::from(item.ego_idx))
+        if item.ego_idx != crate::borg_types::EgoIdx::NONE
+            && borg_ego_has_random_power(item.ego_idx)
             && !item.ident
         {
             if desperate {
@@ -1128,7 +1128,7 @@ pub fn borg_drop_slow(st: &mut BorgState) -> bool {
         }
 
         /* Skip artifacts */
-        if randarts(&st.game) && item.art_idx != 0 && !item.ident {
+        if randarts(&st.game) && item.art_idx != crate::borg_types::ArtIdx::NONE && !item.ident {
             continue;
         }
         if borg_item_note_needs_id_as(&st.store, &Kit::view(st, &last), &item) {
@@ -1360,9 +1360,9 @@ pub fn borg_remove_stuff(st: &mut BorgState) -> bool {
     let mut fix = false;
 
     /* if there was no hole, done */
-    if hole == -1 {
+    let Some(crate::borg_types::Slot(hole)) = hole else {
         return false;
-    }
+    };
 
     /* Prevents swap loops when hungry or weak. This is a workaround for a
      * deeper bug where the Borg may swap items back and forth due to power

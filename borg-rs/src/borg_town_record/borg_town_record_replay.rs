@@ -81,7 +81,7 @@ pub fn step(input: &StepInput) -> StepOutput {
     if input.utility && input.revision >= 9 {
         for purchase in &input.urgent {
             let c = &input.candidates[purchase.candidate];
-            if c.shop == 7 {
+            if c.shop == crate::borg_types::ShopIdx::HOME {
                 if let Some(k) = input.kit.iter().find(|k| k.place == Place::Home && k.slot == c.slot) {
                     let one = KitItem { qty: 1, ..*k };
                     if let Some(m) = &mut utility.capability { m.change_home(&one, -1); }
@@ -146,12 +146,12 @@ pub fn step(input: &StepInput) -> StepOutput {
         weight: input.limits.weight + freed.weight,
     };
     let st = st;
-    let facts: BTreeMap<(u8, crate::borg_types::StockSlot), &WareFact> = input.facts.iter().map(|f| ((f.shop, f.slot), f)).collect();
-    let tryon: BTreeMap<(u8, crate::borg_types::StockSlot), &TryOn> = input.tryon.iter().map(|t| ((t.shop, t.slot), t)).collect();
+    let facts: BTreeMap<(crate::borg_types::ShopIdx, crate::borg_types::StockSlot), &WareFact> = input.facts.iter().map(|f| ((f.shop, f.slot), f)).collect();
+    let tryon: BTreeMap<(crate::borg_types::ShopIdx, crate::borg_types::StockSlot), &TryOn> = input.tryon.iter().map(|t| ((t.shop, t.slot), t)).collect();
     let mut candidates = input.candidates.clone();
     if input.utility {
         for c in &mut candidates {
-            if input.revision >= 9 && c.shop == 7 { c.qty = 0; }
+            if input.revision >= 9 && c.shop == crate::borg_types::ShopIdx::HOME { c.qty = 0; }
             if !tryon.contains_key(&(c.shop, c.slot)) && input.kit.iter().zip(&dispositions).any(|(it, d)|
                 it.place == Place::Pack && it.kind == c.kind && *d != Disposition::Keep) {
                 c.slots_cost = 1;
@@ -300,7 +300,7 @@ pub(super) fn first_action_with_room(
     if let Some(f) = feasible_urgent {
         let c = &candidates[f.candidate];
         let need = f.needs.first().and_then(|n| Need::ALL.iter().position(|x| x == n)).map_or(-1, |i| i as i64);
-        return (if c.shop == 7 { action::TAKE_HOME } else { action::BUY }, [i64::from(c.shop), i64::from(c.slot), 1, i64::from(c.price)], need, true);
+        return (if c.shop == crate::borg_types::ShopIdx::HOME { action::TAKE_HOME } else { action::BUY }, [i64::from(c.shop), i64::from(c.slot), 1, i64::from(c.price)], need, true);
     }
     // The dispositions before the purchases, in the order that frees room
     // first: the pack's sales and drops, then its stores, then the Home's
@@ -378,7 +378,7 @@ pub fn replay_parts(line: &str) -> Result<(PlanRecord, ReplayParts), String> {
     let candidates: Vec<Candidate> = facts
         .iter()
         .map(|f| {
-            let w = shop_rows.get(&(f.shop, f.slot.0)).ok_or(format!("ware {}:{} not in shops", f.shop, f.slot))?;
+            let w = shop_rows.get(&(f.shop.0, f.slot.0)).ok_or(format!("ware {}:{} not in shops", f.shop, f.slot))?;
             match w[..] {
                 [_, tval, sval, qty, price, _] => Ok(Candidate {
                     shop: f.shop,
@@ -397,7 +397,7 @@ pub fn replay_parts(line: &str) -> Result<(PlanRecord, ReplayParts), String> {
             }
         })
         .collect::<Result<_, String>>()?;
-    let index: BTreeMap<(u8, crate::borg_types::StockSlot), usize> =
+    let index: BTreeMap<(crate::borg_types::ShopIdx, crate::borg_types::StockSlot), usize> =
         candidates.iter().enumerate().map(|(i, c)| ((c.shop, c.slot), i)).collect();
     let urgent_buys = rec
         .urgent

@@ -59,7 +59,7 @@ pub struct WearState {
     /// `track_worn_size`
     pub track_worn_size: i16,
     /// `track_worn_name1`: `track_worn_size` artifact indexes (empty = NULL).
-    pub track_worn_name1: Vec<u8>,
+    pub track_worn_name1: Vec<crate::borg_types::ArtIdx>,
     /// `track_worn_time` (an `int16_t`: `borg.time.now` is truncated).
     pub track_worn_time: i16,
 }
@@ -165,11 +165,11 @@ pub fn borg_test_stuff(st: &mut BorgState) -> bool {
         }
 
         /* Preferentially ID egos and artifacts */
-        if item.art_idx != 0 {
+        if item.art_idx != crate::borg_types::ArtIdx::NONE {
             v = add_long(item.value, 150000);
         }
 
-        if borg_ego_has_random_power(usize::from(item.ego_idx)) {
+        if borg_ego_has_random_power(item.ego_idx) {
             v = add_long(item.value, 100000);
         }
 
@@ -211,7 +211,7 @@ pub fn borg_test_stuff(st: &mut BorgState) -> bool {
         }
 
         /* Preferentially ID artifacts */
-        if item.art_idx != 0 {
+        if item.art_idx != crate::borg_types::ArtIdx::NONE {
             v = add_long(item.value, 150000);
         }
 
@@ -293,13 +293,13 @@ pub fn borg_test_stuff(st: &mut BorgState) -> bool {
 /// candidate in the live inventory and restored the items but not the
 /// traits; the candidate loadout goes to `last`, which stands for what the
 /// donor's live records held until its restoring notice.
-fn wear_trial(st: &mut BorgState, last: &mut Option<Kit>, hole: i32, slot: crate::borg_types::Slot, i: i32) -> (i32, i32) {
+fn wear_trial(st: &mut BorgState, last: &mut Option<Kit>, hole: crate::borg_types::Slot, slot: crate::borg_types::Slot, i: i32) -> (i32, i32) {
 
     let mut kit = Kit::effective(st, last.as_ref());
     let safe = &st.items.safe_items;
 
     /* Take off old item */
-    kit.items[hole as usize] = safe[slot.ix()];
+    kit.items[hole.ix()] = safe[slot.ix()];
 
     /* Wear new item */
     kit.items[slot.ix()] = safe[i as usize];
@@ -351,10 +351,9 @@ pub fn borg_wear_stuff(st: &mut BorgState, rng: &mut dyn crate::rng::Draw) -> bo
     }
 
     /* We need an empty slot to simulate pushing equipment */
-    let hole = borg_first_empty_inventory_slot(&Means::of(st));
-    if hole == -1 {
+    let Some(hole) = borg_first_empty_inventory_slot(&Means::of(st)) else {
         return false;
-    }
+    };
 
     /* Forbid if been sitting on level forever */
     /*    Just come back and work through the loop later */
@@ -388,7 +387,7 @@ pub fn borg_wear_stuff(st: &mut BorgState, rng: &mut dyn crate::rng::Draw) -> bo
         }
 
         /* do not wear not *idd* artifacts */
-        if randarts(&st.game) && item.art_idx != 0 && !item.ident {
+        if randarts(&st.game) && item.art_idx != crate::borg_types::ArtIdx::NONE && !item.ident {
             continue;
         }
 
@@ -548,7 +547,7 @@ pub fn borg_wear_stuff(st: &mut BorgState, rng: &mut dyn crate::rng::Draw) -> bo
         antibounce(st);
 
         /* Track the newly worn artifact item to avoid loops */
-        if item.art_idx != 0 && (st.wear.track_worn_num < st.wear.track_worn_size) {
+        if item.art_idx != crate::borg_types::ArtIdx::NONE && (st.wear.track_worn_num < st.wear.track_worn_size) {
             borg_note(&st.log, "# Noting the wearing of artifact.");
             let w = &mut st.wear;
             w.track_worn_name1[w.track_worn_num as usize] = item.art_idx;
@@ -685,7 +684,7 @@ pub fn borg_init_item_wear(st: &mut BorgState) {
     w.track_worn_num = 0;
     w.track_worn_size = 10;
     w.track_worn_time = 0;
-    w.track_worn_name1 = vec![0; w.track_worn_size as usize];
+    w.track_worn_name1 = vec![crate::borg_types::ArtIdx::NONE; w.track_worn_size as usize];
 
     let z = crate::knowledge::z_info();
     if i32::from(z.equip_slots_max) + i32::from(z.pack_size) >= 100 {

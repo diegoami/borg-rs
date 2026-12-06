@@ -410,7 +410,7 @@ fn borg_buy_reserve410(st: &mut BorgState) -> bool {
     }
 
     if b_kr >= 0 {
-        st.borg.goal.buy_ware(b_kr, b_nr);
+        st.borg.goal.buy_ware(crate::borg_types::ShopIdx(b_kr as u8), crate::borg_types::StockSlot(b_nr as u8));
         return true;
     }
 
@@ -445,7 +445,7 @@ fn borg_buy_identify(st: &mut BorgState) -> bool {
     if b_k >= 0 {
         let item = *ware(&st.store, b_k, b_n);
         note_desc(&st.log, "# Learning '", &item, "'");
-        st.borg.goal.buy_ware(b_k, b_n);
+        st.borg.goal.buy_ware(crate::borg_types::ShopIdx(b_k as u8), crate::borg_types::StockSlot(b_n as u8));
         return true;
     }
     false
@@ -487,9 +487,9 @@ fn borg_think_shop_grab_interesting_in(st: &mut BorgState, tr: &mut crate::borg_
     let hole = borg_first_empty_inventory_slot_as( &tr.view(st));
 
     /* Require two empty slots */
-    if hole == -1 {
+    let Some(crate::borg_types::Slot(hole)) = hole else {
         return false;
-    }
+    };
     if hole + 1 >= pack_slots_as( &tr.view(st)) {
         return false;
     }
@@ -595,16 +595,16 @@ fn borg_think_shop_grab_interesting_in(st: &mut BorgState, tr: &mut crate::borg_
 
     /* remove the target that optimizing the home gave */
     st.borg.goal.choose_item(None);
-    st.borg.goal.choose_ware(-1);
-    st.borg.goal.visit_shop(-1);
+    st.borg.goal.choose_ware(None);
+    st.borg.goal.visit_shop(None);
 
     /* Buy something */
     if (b_k >= 0) && (b_n >= 0) {
         /* Visit that shop */
-        st.borg.goal.visit_shop(b_k as i16);
+        st.borg.goal.visit_shop(Some(crate::borg_types::ShopIdx(b_k as u8)));
 
         /* Buy that item */
-        st.borg.goal.choose_ware(b_n as i16);
+        st.borg.goal.choose_ware(Some(crate::borg_types::StockSlot(b_n as u8)));
 
         /* Success */
         return true;
@@ -632,9 +632,9 @@ fn borg_think_home_grab_useless_in(st: &mut BorgState, tr: &mut crate::borg_trai
     let hole = borg_first_empty_inventory_slot_as( &tr.view(st));
 
     /* Require two empty slots */
-    if hole == -1 {
+    let Some(crate::borg_types::Slot(hole)) = hole else {
         return false;
-    }
+    };
     if hole + 1 >= pack_slots_as( &tr.view(st)) {
         return false;
     }
@@ -713,10 +713,10 @@ fn borg_think_home_grab_useless_in(st: &mut BorgState, tr: &mut crate::borg_trai
     /* Stockpile */
     if b_n >= 0 {
         /* Visit the home */
-        st.borg.goal.visit_shop(BORG_HOME as i16);
+        st.borg.goal.visit_shop(Some(crate::borg_types::ShopIdx::HOME));
 
         /* Grab that item */
-        st.borg.goal.choose_ware(b_n as i16);
+        st.borg.goal.choose_ware(Some(crate::borg_types::StockSlot(b_n as u8)));
 
         /* Success */
         return true;
@@ -742,8 +742,8 @@ enum Swap {
 fn purchase_done(st: &mut BorgState) {
     /* The purchase is complete */
     st.borg.goal.choose_item(None);
-    st.borg.goal.choose_ware(-1);
-    st.borg.goal.visit_shop(-1);
+    st.borg.goal.choose_ware(None);
+    st.borg.goal.visit_shop(None);
 
     /* Increment our anti-bounce count to avoid loops */
     st.borg.antibounce_count = st.borg.antibounce_count.wrapping_add(1);
@@ -759,7 +759,7 @@ pub fn take_selected_for_sale(st: &mut BorgState) -> bool {
     buy_selected(st, false)
 }
 
-fn remember_purchase(st: &mut BorgState, item: &borg_item, shop: i32) {
+fn remember_purchase(st: &mut BorgState, item: &borg_item, shop: crate::borg_types::ShopIdx) {
     let b = &mut st.buy;
     if b.bought_item_nxt >= 9 {
         b.bought_item_nxt = 0;
@@ -768,7 +768,7 @@ fn remember_purchase(st: &mut BorgState, item: &borg_item, shop: i32) {
     b.bought_item_pval[i] = i32::from(item.pval);
     b.bought_item_tval[i] = i32::from(item.tval);
     b.bought_item_sval[i] = i32::from(item.sval);
-    b.bought_item_store[i] = shop;
+    b.bought_item_store[i] = i32::from(shop.0);
     if cfg!(feature = "vanilla-angband") {
         b.bought_item_num = b.bought_item_nxt;
     }
@@ -779,10 +779,10 @@ fn remember_purchase(st: &mut BorgState, item: &borg_item, shop: i32) {
 }
 
 /// Live mode calls this only after observing the native transaction.
-pub fn confirm_purchase(st: &mut BorgState, item: &borg_item, shop: i32, keep: bool) {
+pub fn confirm_purchase(st: &mut BorgState, item: &borg_item, shop: crate::borg_types::ShopIdx, keep: bool) {
     note_desc(&st.log, "# Buying ", item, ".");
-    let shop_name = String::from_utf8_lossy(&crate::knowledge::store_feat_name(shop as usize)).to_string();
-    crate::borg_object_log::log_buy(&st.borg, item, &shop_name, item.cost, shop == BORG_HOME as i32);
+    let shop_name = String::from_utf8_lossy(&crate::knowledge::store_feat_name(shop.ix())).to_string();
+    crate::borg_object_log::log_buy(&st.borg, item, &shop_name, item.cost, shop == crate::borg_types::ShopIdx::HOME);
     crate::borg_town_dump::dump_purchase(&st.borg, &st.store, shop, item);
     if keep { remember_purchase(st, item, shop); }
     if crate::borg_town_live::active(&st.core) { reset_money_scum(st, item); }
@@ -808,9 +808,9 @@ fn reset_money_scum(st: &mut BorgState, item: &borg_item) {
 
 fn buy_selected(st: &mut BorgState, keep_purchase: bool) -> bool {
     /* Buy something if requested */
-    if i32::from(st.borg.goal.shop) == i32::from(st.think.shop_num) && st.borg.goal.ware >= 0 {
-        let shop = st.borg.goal.shop as i32;
-        let w = st.borg.goal.ware as i32;
+    if i32::from(st.borg.goal.shop_raw()) == i32::from(st.think.shop_num) && st.borg.goal.ware.is_some() {
+        let shop = i32::from(st.borg.goal.shop_raw());
+        let w = i32::from(st.borg.goal.ware_raw());
         // the ware does not change in here
         let item = *ware(&st.store, shop, w);
 
@@ -822,7 +822,7 @@ fn buy_selected(st: &mut BorgState, keep_purchase: bool) -> bool {
             return false;
         }
 
-        if !crate::borg_town_live::active(&st.core) { confirm_purchase(st, &item, shop, false); }
+        if !crate::borg_town_live::active(&st.core) { confirm_purchase(st, &item, crate::borg_types::ShopIdx(shop as u8), false); }
 
         /* Buy the desired item */
         borg_execute(&st.cmds, Command::ChooseWare(purchase_target));
@@ -838,7 +838,7 @@ fn buy_selected(st: &mut BorgState, keep_purchase: bool) -> bool {
 
         if !crate::borg_town_live::active(&st.core) { reset_money_scum(st, &item); }
 
-        if keep_purchase && !crate::borg_town_live::active(&st.core) { remember_purchase(st, &item, shop); }
+        if keep_purchase && !crate::borg_town_live::active(&st.core) { remember_purchase(st, &item, crate::borg_types::ShopIdx(shop as u8)); }
 
         purchase_done(st);
 
@@ -873,10 +873,10 @@ mod tests {
     fn buy_goal_clears_a_pending_pack_sale() {
         let mut st = BorgState::default();
         st.borg.goal.choose_item(Some(crate::borg_types::Slot(5)));
-        st.borg.goal.buy_ware(4, 2);
+        st.borg.goal.buy_ware(crate::borg_types::ShopIdx(4), crate::borg_types::StockSlot(2));
         assert_eq!(st.borg.goal.item.0, None);
-        assert_eq!(st.borg.goal.shop, 4);
-        assert_eq!(st.borg.goal.ware, 2);
+        assert_eq!(st.borg.goal.shop_raw(), 4);
+        assert_eq!(st.borg.goal.ware_raw(), 2);
     }
 
     #[test]
@@ -931,7 +931,7 @@ mod engine_free_tests {
         let power = st.borg.power;
         let chose = super::borg_think_shop_buy_useful(st);
         assert_eq!(st.borg.power, power, "the trials leave the power as they found it");
-        chose.then_some((st.borg.goal.shop, st.borg.goal.ware))
+        chose.then_some((st.borg.goal.shop_raw(), st.borg.goal.ware_raw()))
     }
 
     #[test]

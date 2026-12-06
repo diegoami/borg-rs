@@ -46,8 +46,8 @@ pub struct BorgItem {
     pub pval: i16,
     pub iqty: u8,
     pub weight: i16,
-    pub art_idx: u8,
-    pub ego_idx: u8,
+    pub art_idx: crate::borg_types::ArtIdx,
+    pub ego_idx: crate::borg_types::EgoIdx,
     pub activ_idx: i32,
     pub one_ring: bool,
     pub timeout: i16,
@@ -138,8 +138,8 @@ pub fn blank_item() -> borg_item {
         pval: 0,
         iqty: 0,
         weight: 0,
-        art_idx: 0,
-        ego_idx: 0,
+        art_idx: crate::borg_types::ArtIdx::NONE,
+        ego_idx: crate::borg_types::EgoIdx::NONE,
         activ_idx: 0,
         one_ring: false,
         timeout: 0,
@@ -172,7 +172,7 @@ pub enum NoteOrigin {
     /// `borg_items[i]`
     Item(u16),
     /// `borg_shops[shop].ware[slot]`
-    Ware { shop: u8, slot: crate::borg_types::StockSlot },
+    Ware { shop: crate::borg_types::ShopIdx, slot: crate::borg_types::StockSlot },
 }
 
 /// C's `note` pointer: `origin->desc + offset`.
@@ -362,7 +362,7 @@ mod tests {
         let mut st = BorgState::default();
         st.items.items = vec![blank_item(); 1];
         st.store.shops = vec![crate::borg_store::BorgShop { ware: vec![blank_item(); 1] }];
-        let w = NoteOrigin::Ware { shop: 0, slot: crate::borg_types::StockSlot(0) };
+        let w = NoteOrigin::Ware { shop: crate::borg_types::ShopIdx(0), slot: crate::borg_types::StockSlot(0) };
         put(&mut st.store.shops[0].ware[0], "A ware {??}", w, 7);
         st.items.items[0] = st.store.shops[0].ware[0];
         put(&mut st.store.shops[0].ware[0], "Changed {magical}", w, 8);

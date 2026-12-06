@@ -406,7 +406,7 @@ mod tests {
         let t = town([&[], &[], &[], &[], &[item(CLW, 1, 20)], &[item(CLW, 1, 20)], &[item(CLW, 1, 60)], &[]]);
         let s = build(&t, &[]);
         let b = Budget::build(&facts(100), &s, &[Need::Healing], serves);
-        assert_eq!(s.candidates[b.urgent[0].candidate].shop, 4);
+        assert_eq!(s.candidates[b.urgent[0].candidate].shop, crate::borg_types::ShopIdx(4));
         // only the Black Market has it: it is bought, cap or no cap
         let t = town([&[], &[], &[], &[], &[], &[], &[item(CLW, 1, 60)], &[]]);
         let s = build(&t, &[]);
@@ -456,14 +456,14 @@ mod tests {
     fn an_urgent_home_cure_precedes_a_paid_shop_cure() {
         let mut s=build(&general_and_alchemist(),&[]);
         let mut home=*s.candidates.iter().find(|c|c.kind==CURE_POISON).unwrap();
-        home.shop=7;home.slot=crate::borg_types::StockSlot(0);home.class=200;home.qty=1;home.price=0;home.slots_cost=0;
+        home.shop=crate::borg_types::ShopIdx::HOME;home.slot=crate::borg_types::StockSlot(0);home.class=200;home.qty=1;home.price=0;home.slots_cost=0;
         s.candidates.push(home);
         let mut f=facts(0);f.pack_capacity=0;
         let b=Budget::build(&f,&s,&[Need::Poison],serves);
         assert!(b.unmet.is_empty());assert_eq!(b.gold,0);assert_eq!(b.pack_slots,0);
-        assert_eq!(s.candidates[b.urgent[0].candidate].shop,7);
+        assert_eq!(s.candidates[b.urgent[0].candidate].shop,crate::borg_types::ShopIdx::HOME);
         let b=Budget::build(&facts(100),&s,&[Need::Poison],serves);
-        assert_eq!(s.candidates[b.urgent[0].candidate].shop,7);
+        assert_eq!(s.candidates[b.urgent[0].candidate].shop,crate::borg_types::ShopIdx::HOME);
     }
 
 }

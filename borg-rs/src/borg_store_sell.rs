@@ -422,7 +422,7 @@ fn borg_think_home_sell_bad_in(st: &mut BorgState, tr: &mut crate::borg_trait::T
     // this is good with random artifacts.
     {
         let item = tr.item_mut(i);
-        if randarts(&st.game) && item.art_idx != 0 && !item.ident {
+        if randarts(&st.game) && item.art_idx != crate::borg_types::ArtIdx::NONE && !item.ident {
             return true;
         }
 
@@ -699,7 +699,7 @@ pub(crate) fn borg_think_home_sell_useful_in(st: &mut BorgState, tr: &mut crate:
                 continue;
             }
 
-            st.borg.goal.visit_shop(BORG_HOME as i16);
+            st.borg.goal.visit_shop(Some(crate::borg_types::ShopIdx::HOME));
             st.borg.goal.choose_item(Some(Slot((best - sim) as i32)));
 
             return true;
@@ -737,8 +737,8 @@ pub(crate) fn borg_think_home_sell_useful_in(st: &mut BorgState, tr: &mut crate:
                     }
                 }
 
-                st.borg.goal.visit_shop(BORG_HOME as i16);
-                st.borg.goal.choose_ware(i as i16);
+                st.borg.goal.visit_shop(Some(crate::borg_types::ShopIdx::HOME));
+                st.borg.goal.choose_ware(Some(crate::borg_types::StockSlot(i as u8)));
 
                 return true;
             }
@@ -756,7 +756,7 @@ pub(crate) fn borg_think_home_sell_useful_in(st: &mut BorgState, tr: &mut crate:
                 return false;
             }
 
-            st.borg.goal.visit_shop(BORG_HOME as i16);
+            st.borg.goal.visit_shop(Some(crate::borg_types::ShopIdx::HOME));
             st.borg.goal.choose_item(Some(Slot((best - sim) as i32)));
 
             return true;
@@ -951,7 +951,7 @@ fn borg_good_sell_as(st: &BorgState, me: &Me, i: i32, who: i32) -> bool {
     }
 
     // Do not sell stuff that is not fully id'd and should be
-    if randarts(&st.game) && item.art_idx != 0 && !item.ident {
+    if randarts(&st.game) && item.art_idx != crate::borg_types::ArtIdx::NONE && !item.ident {
         // CHECK THE ARTIFACTS
         // For now check all artifacts
         return false;
@@ -959,9 +959,9 @@ fn borg_good_sell_as(st: &BorgState, me: &Me, i: i32, who: i32) -> bool {
 
     // Do not sell stuff that is not fully id'd and should be
     if !item.ident
-        && item.ego_idx != 0
+        && item.ego_idx != crate::borg_types::EgoIdx::NONE
         && item.iqty < 2
-        && borg_ego_has_random_power(usize::from(item.ego_idx))
+        && borg_ego_has_random_power(item.ego_idx)
     {
         return false;
     }
@@ -1133,7 +1133,7 @@ fn borg_think_shop_sell_useless_in(st: &mut BorgState, tr: &mut crate::borg_trai
     // Sell something (if useless)
     if b_k >= 0 && b_i >= 0 {
         // Visit that shop
-        st.borg.goal.visit_shop(b_k as i16);
+        st.borg.goal.visit_shop(Some(crate::borg_types::ShopIdx(b_k as u8)));
 
         // Sell that item
         st.borg.goal.choose_item(Some(Slot(b_i as i32)));
@@ -1157,7 +1157,7 @@ pub fn sell_one_selected(st: &mut BorgState) -> bool {
 
 fn sell_selected(st: &mut BorgState, one: bool) -> bool {
     // Sell something if requested
-    if let (true, Some(slot)) = (st.borg.goal.shop == st.think.shop_num, st.borg.goal.item.0) {
+    if let (true, Some(slot)) = (st.borg.goal.shop_raw() == st.think.shop_num, st.borg.goal.item.0) {
         let idx = slot.0 as usize;
         let item = st.items.items[idx];
 
@@ -1185,7 +1185,7 @@ fn sell_selected(st: &mut BorgState, one: bool) -> bool {
         }
 
         // Mega-Hack -- Accept the price
-        if st.borg.goal.shop != BORG_HOME as i16 {
+        if st.borg.goal.shop != Some(crate::borg_types::ShopIdx::HOME) {
             borg_execute(&st.cmds, Command::Accept);
             borg_execute(&st.cmds, Command::Escape);
             borg_execute(&st.cmds, Command::Escape);
@@ -1194,7 +1194,7 @@ fn sell_selected(st: &mut BorgState, one: bool) -> bool {
 
         // Mark our last item sold
         let item = st.items.items[idx];
-        let shop = i32::from(st.borg.goal.shop);
+        let shop = i32::from(st.borg.goal.shop_raw());
         let s = &mut st.store_sell;
         if s.sold_item_nxt >= 9 {
             s.sold_item_nxt = 0;
@@ -1215,7 +1215,7 @@ fn sell_selected(st: &mut BorgState, one: bool) -> bool {
         // The purchase is complete
         st.borg.goal.choose_item(None);
         st.borg.goal.copy_item_into_ware();
-        st.borg.goal.visit_shop(st.borg.goal.ware);
+        st.borg.goal.copy_ware_into_shop();
 
         // Increment our anti-bounce count to avoid loops
         st.borg.antibounce_count = st.borg.antibounce_count.wrapping_add(1);
@@ -1467,7 +1467,7 @@ mod engine_free_tests {
         // the Borg knows.
         let mut st = warrior(true);
         assert!(sell_useless(&mut st));
-        assert_eq!((st.borg.goal.shop, st.borg.goal.item.raw()), (ALCHEMIST, 0));
+        assert_eq!((st.borg.goal.shop_raw(), st.borg.goal.item.raw()), (ALCHEMIST, 0));
     }
 
     #[test]
@@ -1478,7 +1478,7 @@ mod engine_free_tests {
         let mut st = warrior(false);
         assert_eq!(st.borg.tr(BI_ACLW), 3);
         assert!(sell_useless(&mut st));
-        assert_eq!((st.borg.goal.shop, st.borg.goal.item.raw()), (ALCHEMIST, 1));
+        assert_eq!((st.borg.goal.shop_raw(), st.borg.goal.item.raw()), (ALCHEMIST, 1));
     }
 
     #[test]

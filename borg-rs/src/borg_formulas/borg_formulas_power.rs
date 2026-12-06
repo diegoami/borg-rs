@@ -124,7 +124,7 @@ pub fn borg_power_dynamic_as(st: &mut BorgState, me: &Me) -> i32 {
     // Hack-- Reward the borg for carrying a NON-ID items that have random
     // powers
     let outer = me.items[inven_outer as usize];
-    if outer.iqty != 0 && borg_ego_has_random_power(usize::from(outer.ego_idx)) && !outer.ident {
+    if outer.iqty != 0 && borg_ego_has_random_power(outer.ego_idx) && !outer.ident {
         total = total.wrapping_add(999999);
     }
 

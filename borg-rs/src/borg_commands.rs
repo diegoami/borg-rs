@@ -797,9 +797,9 @@ fn borg_cmd_has(st: &mut BorgState) {
                 }
             }
             HasWhat::Artifact => {
-                if st.items.items[i].iqty != 0 && st.items.items[i].art_idx != 0 {
+                if st.items.items[i].iqty != 0 && st.items.items[i].art_idx != crate::borg_types::ArtIdx::NONE {
                     let mut text = format!("Item-Arti:{item:03} name= ").into_bytes();
-                    text.extend_from_slice(engine::artifact_name_or_empty(usize::from(st.items.items[i].art_idx)));
+                    text.extend_from_slice(engine::artifact_name_or_empty(usize::from(st.items.items[i].art_idx.0)));
                     text.push(b'.');
                     borg_note_bytes(&st.log, &text);
                 }
@@ -971,22 +971,20 @@ fn borg_cmd_shop(st: &mut BorgState, key: u8) {
     let base = st
         .borg
         .shop_override
-        .or(if st.borg.goal.shop >= 0 {
-            Some(st.borg.goal.shop)
-        } else {
-            None
-        })
-        .unwrap_or(0);
+        .or(st.borg.goal.shop)
+        .map_or(0, |s| i16::from(s.0));
 
     match shop_choice(key, base, count) {
         Some(ShopChoice::Shop(shop)) => {
+            // `shop_choice` gives a store below `count`: not negative
+            let shop = crate::borg_types::ShopIdx(shop as u8);
             st.borg.shop_override = Some(shop);
             // The goal follows the override, so the Borg walks there now
             // instead of to the store the strategy had picked.
-            st.borg.goal.visit_shop(shop);
-            st.borg.goal.choose_ware(-1);
+            st.borg.goal.visit_shop(Some(shop));
+            st.borg.goal.choose_ware(None);
             st.borg.goal.choose_item(None);
-            let name = crate::knowledge::store_feat_name(shop as usize);
+            let name = crate::knowledge::store_feat_name(shop.ix());
             msg(
                 st,
                 format!("The Borg will visit the {}.", String::from_utf8_lossy(&name)).as_bytes(),

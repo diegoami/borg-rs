@@ -144,6 +144,74 @@ impl From<StockSlot> for i64 {
     }
 }
 
+/// An artifact by the game's index (`obj->artifact->aidx`), 0 for none.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct ArtIdx(pub u8);
+
+impl ArtIdx {
+    /// No artifact (the game's 0).
+    pub const NONE: ArtIdx = ArtIdx(0);
+}
+
+impl core::fmt::Display for ArtIdx {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        self.0.fmt(f)
+    }
+}
+
+/// An ego item type by the game's index (`obj->ego->eidx`), 0 for none.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct EgoIdx(pub u8);
+
+impl EgoIdx {
+    /// No ego type (the game's 0).
+    pub const NONE: EgoIdx = EgoIdx(0);
+
+    /// The index into the ego table.
+    pub fn ix(self) -> usize {
+        usize::from(self.0)
+    }
+}
+
+impl core::fmt::Display for EgoIdx {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        self.0.fmt(f)
+    }
+}
+
+/// A shop by the game's store index (`f_info[feat].shopnum - 1`, the Home
+/// `BORG_HOME`).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct ShopIdx(pub u8);
+
+impl ShopIdx {
+    /// The Home (`BORG_HOME`).
+    pub const HOME: ShopIdx = ShopIdx(crate::borg_store::BORG_HOME as u8);
+
+    /// The index into the Borg's shop records.
+    pub fn ix(self) -> usize {
+        usize::from(self.0)
+    }
+}
+
+impl core::fmt::Display for ShopIdx {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        self.0.fmt(f)
+    }
+}
+
+impl From<ShopIdx> for usize {
+    fn from(s: ShopIdx) -> usize {
+        s.ix()
+    }
+}
+
+impl From<ShopIdx> for i64 {
+    fn from(s: ShopIdx) -> i64 {
+        i64::from(s.0)
+    }
+}
+
 /// An equipment position counted from `inven_wield` (0 the weapon, 1 the
 /// bow, ...), as the town planner's try-on records keep it.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]

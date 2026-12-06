@@ -58,7 +58,7 @@ pub const BORG_BLACK_MARKET: usize = 6;
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct Candidate {
     /// 0..6; the Home is not a shop.
-    pub shop: u8,
+    pub shop: crate::borg_types::ShopIdx,
     /// The ware's slot in that shop's stock.
     pub slot: crate::borg_types::StockSlot,
     pub kind: u32,
@@ -274,7 +274,7 @@ impl Stock {
                     .any(|p| p.iqty != 0 && p.kind == w.kind && stacks_with(p, w));
                 raw.push(w);
                 candidates.push(Candidate {
-                    shop: shop as u8,
+                    shop: crate::borg_types::ShopIdx(shop as u8),
                     slot: crate::borg_types::StockSlot(slot as u8),
                     kind: w.kind,
                     tval: w.tval,
@@ -502,7 +502,7 @@ pub(crate) mod tests {
             &[item(4, 1, 0)],
         ]);
         let s = build(&t, &[]);
-        let got: Vec<(u8, u8, u32)> = s.candidates.iter().map(|c| (c.shop, c.slot.0, c.kind)).collect();
+        let got: Vec<(u8, u8, u32)> = s.candidates.iter().map(|c| (c.shop.0, c.slot.0, c.kind)).collect();
         assert_eq!(got, [(0, 0, 1), (0, 1, 2), (2, 0, 3), (6, 0, 1)]);
         assert!(s.candidates[3].is_black_market());
         assert!(!s.candidates[0].is_black_market());
@@ -536,7 +536,7 @@ pub(crate) mod tests {
         let t = town([&[], &[], &[item(9, 1, 5), item(9, 1, 5)], &[], &[], &[item(9, 1, 5)], &[], &[]]);
         let s = build(&t, &[]);
         let o = s.offer(9).unwrap();
-        let order: Vec<(u8, u8)> = o.wares.iter().map(|&i| (s.candidates[i].shop, s.candidates[i].slot.0)).collect();
+        let order: Vec<(u8, u8)> = o.wares.iter().map(|&i| (s.candidates[i].shop.0, s.candidates[i].slot.0)).collect();
         assert_eq!(order, [(2, 0), (2, 1), (5, 0)]);
     }
 

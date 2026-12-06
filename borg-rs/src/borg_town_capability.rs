@@ -107,7 +107,7 @@ impl Model {
             coverage(r, (r[3] + n).max(0)) - coverage(r, r[3])
         }).sum()
     }
-    pub fn ware(&self, shop: u8, slot: crate::borg_types::StockSlot, count: i32) -> i64 {
+    pub fn ware(&self, shop: crate::borg_types::ShopIdx, slot: crate::borg_types::StockSlot, count: i32) -> i64 {
         self.gain(&self.units(i64::from(shop), slot, i64::from(count)))
     }
     pub fn scope(it: &KitItem) -> i64 { if it.place == Place::Pack { PACK } else { HOME } }
@@ -135,7 +135,7 @@ impl Model {
             self.curves[id][4] = (self.curves[id][4] + n).max(0);
         }
     }
-    pub fn mask(&self, shop: u8, slot: crate::borg_types::StockSlot) -> u64 {
+    pub fn mask(&self, shop: crate::borg_types::ShopIdx, slot: crate::borg_types::StockSlot) -> u64 {
         self.units(i64::from(shop), slot, 1).iter().fold(0, |m, &(id, _)| m | (1 << id))
     }
     pub fn valid(&self) -> bool {
@@ -691,13 +691,13 @@ mod tests {
     fn replenishment_competes_with_existing_and_substitute_stock() {
         let mut m = model();
         m.supplies = vec![[0, 0, ATTACK as i64, UNIT], [1, 0, ATTACK as i64, UNIT]];
-        let first = m.ware(0, crate::borg_types::StockSlot(0), 1);
+        let first = m.ware(crate::borg_types::ShopIdx(0), crate::borg_types::StockSlot(0), 1);
         let two_kinds = m.gain(&[(ATTACK, UNIT), (ATTACK, UNIT)]);
         assert!(two_kinds < first * 2, "two kinds do not each claim the full shortage");
         m.curves[ATTACK][3] = 10 * UNIT;
-        assert!(m.ware(0, crate::borg_types::StockSlot(0), 1) < first);
+        assert!(m.ware(crate::borg_types::ShopIdx(0), crate::borg_types::StockSlot(0), 1) < first);
         m.curves[ATTACK][2] = -UNIT; // one-time access/repair, such as a class book
-        assert_eq!(m.ware(0, crate::borg_types::StockSlot(0), 1), 0);
+        assert_eq!(m.ware(crate::borg_types::ShopIdx(0), crate::borg_types::StockSlot(0), 1), 0);
     }
     #[test]
     fn keeping_and_buying_use_identical_units_and_home_withdrawals_reprice() {
@@ -730,10 +730,10 @@ mod tests {
         let mut m = model();
         m.curves[BOOKS][2] = -UNIT;
         m.supplies.push([4, 0, BOOKS as i64, UNIT]);
-        assert!(m.ware(4, crate::borg_types::StockSlot(0), 1) > 0);
-        assert_eq!(m.ware(4, crate::borg_types::StockSlot(0), 2), m.ware(4, crate::borg_types::StockSlot(0), 1));
+        assert!(m.ware(crate::borg_types::ShopIdx(4), crate::borg_types::StockSlot(0), 1) > 0);
+        assert_eq!(m.ware(crate::borg_types::ShopIdx(4), crate::borg_types::StockSlot(0), 2), m.ware(crate::borg_types::ShopIdx(4), crate::borg_types::StockSlot(0), 1));
         m.curves[BOOKS][3] = UNIT;
-        assert_eq!(m.ware(4, crate::borg_types::StockSlot(0), 1), 0);
+        assert_eq!(m.ware(crate::borg_types::ShopIdx(4), crate::borg_types::StockSlot(0), 1), 0);
     }
     #[test]
     fn temporary_sight_and_snapshot_detection_share_time_units() {
@@ -829,10 +829,10 @@ mod tests {
     fn wearable_and_fuel_share_one_curve_and_keep_slot_exclusivity() {
         use crate::borg_town_stock::Candidate;
         use crate::borg_town_solve::{Choice,Group,GroupKey,Limits};
-        let cs:Vec<_>=(0..3).map(|i|Candidate {shop:0,slot:crate::borg_types::StockSlot(i),kind:u32::from(i)+1,tval:0,sval:0,
+        let cs:Vec<_>=(0..3).map(|i|Candidate {shop: crate::borg_types::ShopIdx(0),slot:crate::borg_types::StockSlot(i),kind:u32::from(i)+1,tval:0,sval:0,
             price:1,qty:1,weight:0,slots_cost:1,stack_count:0,class:u16::from(i)}).collect();
         let mut m=model();m.supplies=(0..3).map(|i|[0,i,LIGHT as i64,UNIT]).collect();
-        let choice=|i|Choice {picks:vec![(i,1)],cost:1,value:m.ware(0,crate::borg_types::StockSlot(i as u8),1),slots:1,weight:0};
+        let choice=|i|Choice {picks:vec![(i,1)],cost:1,value:m.ware(crate::borg_types::ShopIdx(0),crate::borg_types::StockSlot(i as u8),1),slots:1,weight:0};
         let groups=vec![Group {key:GroupKey::Slot(crate::borg_types::EquipSlot(5)),options:vec![Choice::default(),choice(0),choice(1)]},
             Group {key:GroupKey::Class(2),options:vec![Choice::default(),choice(2)]}];
         let limits=Limits {gold:100,pack_slots:5,weight:100};

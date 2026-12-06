@@ -955,8 +955,8 @@ mod tests {
         assert_eq!(before.matches("\"slot\"").count(), 1);
         assert!(before.contains("\"unknown\":true"));
         st.items.items[0].level = 99;
-        st.items.items[0].art_idx = 42;
-        st.items.items[0].ego_idx = 23;
+        st.items.items[0].art_idx = crate::borg_types::ArtIdx(42);
+        st.items.items[0].ego_idx = crate::borg_types::EgoIdx(23);
         assert_eq!(before, pack_record(&st, 2));
         // A real change in the known estimate must make evidence change,
         // even when every aggregate inventory count is unchanged.

@@ -19,9 +19,9 @@ pub fn borg_swap_rings(st: &mut BorgState) -> bool {
     /*** Check conditions ***/
 
     /* Require two empty slots */
-    if hole == -1 {
+    let Some(crate::borg_types::Slot(hole)) = hole else {
         return false;
-    }
+    };
 
     if (hole + 1) >= pack_slots(&st.borg) {
         return false;
@@ -157,9 +157,9 @@ pub fn borg_wear_rings(st: &mut BorgState) -> bool {
     /* The loadout of the last trial (what the donor's live records held) */
     let mut last: Option<Kit> = None;
 
-    if hole == -1 {
+    let Some(crate::borg_types::Slot(hole)) = hole else {
         return false;
-    }
+    };
 
     /* Require no rings */
     if st.items.items[left].iqty != 0 {
@@ -208,7 +208,7 @@ pub fn borg_wear_rings(st: &mut BorgState) -> bool {
         }
 
         /* skip artifact rings not star id'd  */
-        if randarts(&st.game) && !item.ident && item.art_idx != 0 {
+        if randarts(&st.game) && !item.ident && item.art_idx != crate::borg_types::ArtIdx::NONE {
             continue;
         }
 

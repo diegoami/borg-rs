@@ -109,8 +109,7 @@ fn ware_role(borg: &crate::borg::Borg, core: &crate::borg::CoreState, item_val: 
 /// there is nowhere to put the worn item, and nothing is tried on.
 fn try_on(st: &mut BorgState, stock: &Stock) -> (Vec<TryOn>, Vec<(usize, i32)>) {
     use crate::headers::list_tvals_h::{TV_DIGGING, TV_LIGHT};
-    let hole = crate::borg_inventory::borg_first_empty_inventory_slot(&Means::of(st));
-    let Ok(hole) = usize::try_from(hole) else {
+    let Some(hole) = crate::borg_inventory::borg_first_empty_inventory_slot(&Means::of(st)).map(crate::borg_types::Slot::ix) else {
         return (Vec::new(), Vec::new());
     };
     let wield = inven_wield() as usize;
@@ -213,13 +212,13 @@ fn kit_of(st: &mut BorgState) -> Vec<KitItem> {
         let unknown_flavour = !it.aware && consumable;
         if unknown_flavour { need = -1; reduction = 0; }
         let sell_shop = (0..7i8).find(|&who| apparently_saleable(it)
-            && !crate::borg_town_live::sale_rejected(&st.think, i16::from(who), it)
+            && !crate::borg_town_live::sale_rejected(&st.think, crate::borg_types::ShopIdx(who as u8), it)
             && crate::borg_store_sell::borg_store_buys(&st.game, it, i32::from(who))).unwrap_or(-1);
         let proceeds = if no_selling || sell_shop < 0 { 0 } else {
             match place {
-                Place::Pack => st.game.objects.get(ObjectAt::Pack(slot.ix()), ObjectQuery::SaleQuote { shop: sell_shop as usize, quantity: i32::from(it.iqty) })
+                Place::Pack => st.game.objects.get(ObjectAt::Pack(slot.ix()), ObjectQuery::SaleQuote { shop: crate::borg_types::ShopIdx(sell_shop as u8), quantity: i32::from(it.iqty) })
                     .map_or(0, |a| i64::from(a.number())),
-                Place::Home => st.game.objects.get(ObjectAt::Ware(BORG_HOME, slot.ix()), ObjectQuery::SaleQuote { shop: sell_shop as usize, quantity: i32::from(it.iqty) })
+                Place::Home => st.game.objects.get(ObjectAt::Ware(BORG_HOME, slot.ix()), ObjectQuery::SaleQuote { shop: crate::borg_types::ShopIdx(sell_shop as u8), quantity: i32::from(it.iqty) })
                     .map_or(0, |a| i64::from(a.number())),
             }
         };
@@ -257,7 +256,7 @@ fn kit_of(st: &mut BorgState) -> Vec<KitItem> {
     let items = st.items.items.clone();
     let buffer = st.prepared.buffer.clone();
     let do_spell = st.think.do_spell;
-    let hole = usize::try_from(crate::borg_inventory::borg_first_empty_inventory_slot(&Means::of(st))).ok();
+    let hole = crate::borg_inventory::borg_first_empty_inventory_slot(&Means::of(st)).map(crate::borg_types::Slot::ix);
     let base = i64::from(crate::borg_power::borg_power(st));
     let base_light = i64::from(crate::borg_power::borg_power_equipment(st));
     let light_slot = pack_end + 5;
@@ -394,15 +393,15 @@ fn evaluate(st: &mut BorgState, live: bool) -> TownAction {
         // Unlight supplies sight without a carried torch. Keep this physical
         // suitability gate ahead of fuel, gear try-on and learning bonuses.
         if unusable_torch(unlight, c.tval, c.sval, st.item_val.sv_light_torch) { c.qty = 0; }
-        if live && crate::borg_town_live::buy_rejected(st, c.shop as i16, c.slot) { c.qty = 0; }
+        if live && crate::borg_town_live::buy_rejected(st, c.shop, c.slot) { c.qty = 0; }
     }
     let mut class = stock.candidates.iter().map(|c| c.class).max().unwrap_or(0).saturating_add(1);
     for (slot, item) in st.store.shops[BORG_HOME].ware.iter().enumerate() {
         if item.iqty == 0 { continue; }
-        let available = item.aware && !unusable_torch(unlight, item.tval, item.sval, st.item_val.sv_light_torch) && !(live && crate::borg_town_live::buy_rejected(st, 7, crate::borg_types::StockSlot(slot as u8)))
+        let available = item.aware && !unusable_torch(unlight, item.tval, item.sval, st.item_val.sv_light_torch) && !(live && crate::borg_town_live::buy_rejected(st, crate::borg_types::ShopIdx::HOME, crate::borg_types::StockSlot(slot as u8)))
             && !(live && crate::borg_town_live::home_moved(&st.think, item.kind, true));
         let joins = st.game.objects.get(ObjectAt::Ware(BORG_HOME, slot), ObjectQuery::MergeCapacity).is_some_and(|a| a.number() >= 1);
-        stock.candidates.push(crate::borg_town_stock::Candidate { shop:7,slot:crate::borg_types::StockSlot(slot as u8),
+        stock.candidates.push(crate::borg_town_stock::Candidate { shop:crate::borg_types::ShopIdx::HOME,slot:crate::borg_types::StockSlot(slot as u8),
             kind:item.kind,tval:item.tval,sval:item.sval,price:0,qty:i32::from(available),weight:i32::from(item.weight),
             slots_cost:i32::from(!joins),stack_count:0,class });
         class = class.saturating_add(1);
@@ -432,7 +431,7 @@ fn evaluate(st: &mut BorgState, live: bool) -> TownAction {
                 // makes the flavour aware and learns every rune
                 // (store.c, "Learn flavor, any effect and all the runes").
                 serves: mask(&needs_served(&st.core, &st.item_val, item))
-                    | if c.shop != 7 && (item.needs_ident || !item.flavour_aware) { 1 << need_index(Need::Knowledge) } else { 0 },
+                    | if c.shop != crate::borg_types::ShopIdx::HOME && (item.needs_ident || !item.flavour_aware) { 1 << need_index(Need::Knowledge) } else { 0 },
             }
         })
         .collect();
@@ -492,10 +491,10 @@ fn evaluate(st: &mut BorgState, live: bool) -> TownAction {
             // Charged devices need native splitting even for the one-copy
             // action; a whole-stack average can differ from the first sale.
             act[3] = if paction == crate::borg_town_record::action::SELL {
-                st.game.objects.get(ObjectAt::Pack(act[1] as usize), ObjectQuery::SaleQuote { shop: act[0] as usize, quantity: 1 })
+                st.game.objects.get(ObjectAt::Pack(act[1] as usize), ObjectQuery::SaleQuote { shop: crate::borg_types::ShopIdx(act[0] as u8), quantity: 1 })
                     .map_or(0, |a| i64::from(a.number()))
             } else {
-                st.game.objects.get(ObjectAt::Ware(BORG_HOME, act[1] as usize), ObjectQuery::SaleQuote { shop: act[0] as usize, quantity: 1 })
+                st.game.objects.get(ObjectAt::Ware(BORG_HOME, act[1] as usize), ObjectQuery::SaleQuote { shop: crate::borg_types::ShopIdx(act[0] as u8), quantity: 1 })
                     .map_or(0, |a| i64::from(a.number()))
             };
         }

@@ -289,6 +289,18 @@ class RatchetTests(unittest.TestCase):
         # the typed slot and direction, a call `i32::from`, nor y and x
         self.assertEqual(self.count(code, "raw_ints"), 8)
         self.assertEqual(self.count(code, "raw_ints", filename="engine.rs"), 0)
+        # #468: the new names, and index functions' return types
+        code = ("struct G { shop: i16, ware: i16, art_idx: u8, first_living_unique: u32, numb_live_unique: i32 }\n"
+                "fn t(hole: i32, ego_idx: usize) {}\n"
+                "fn borg_slot(m: &Means, tval: i32) -> i32 { 0 }\n"
+                "fn borg_slot_as(me: &Me) -> Option<i32> { None }\n"
+                "fn find_idx(n: i32) -> Option<RaceIdx> { None }\n"
+                "fn borg_wield_slot(item: &Item) -> Option<Slot> { None }\n"
+                "fn count(n: i32) -> i32 { n }")
+        # shop, ware, art_idx, first_living_unique, hole, ego_idx and the two
+        # index functions; not the count, a typed return, nor a function
+        # whose name is not an index
+        self.assertEqual(self.count(code, "raw_ints"), 8)
 
     def test_action_records(self):
         code = ("fn f() { st.borg.no_rest_prep = 3; b.see_inv -= 1; m.times += 1; if x.see_inv == 0 {} }\n"

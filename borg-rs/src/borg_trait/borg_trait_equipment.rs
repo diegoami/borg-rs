@@ -93,7 +93,7 @@ pub(super) fn borg_notice_ammo(st: &BorgState, kit: &mut Kit, slot: crate::borg_
             return;
         }
 
-        if item.ego_idx != 0 {
+        if item.ego_idx != crate::borg_types::EgoIdx::NONE {
             t[BI_AMISSILES_SPECIAL] += iqty;
         }
 
@@ -110,8 +110,8 @@ pub(super) fn borg_notice_ammo(st: &BorgState, kit: &mut Kit, slot: crate::borg_
         if (equips!(st, kit, firebrand) || borg_spell_legal_fail_as(&st.game, &st.magic, &kit.me(), BRAND_AMMUNITION, 65))
             && item.iqty >= 5
             /* Skip artifacts and ego-items */
-            && item.ego_idx == 0
-            && item.art_idx == 0
+            && item.ego_idx == crate::borg_types::EgoIdx::NONE
+            && item.art_idx == crate::borg_types::ArtIdx::NONE
             && item.ident
             && i32::from(item.tval) == kit.borg.tr(BI_AMMO_TVAL)
         {
@@ -144,7 +144,7 @@ pub(super) fn cursed_nonartifact(item: &borg_item) -> bool {
         return false;
     }
 
-    if item.art_idx != 0 {
+    if item.art_idx != crate::borg_types::ArtIdx::NONE {
         return false;
     }
 
@@ -715,7 +715,7 @@ pub(super) fn borg_notice_equipment(st: &BorgState, kit: &mut Kit) {
          * thus encouraging him to remove the non-helpful-non-harmful but
          * heavy-none-the-less item.
          */
-        if (item.art_idx == 0 && item.ego_idx == 0)
+        if (item.art_idx == crate::borg_types::ArtIdx::NONE && item.ego_idx == crate::borg_types::EgoIdx::NONE)
             && item.ac >= 1
             && i32::from(item.to_a) + i32::from(item.ac) <= 0
         {
@@ -872,7 +872,7 @@ pub(super) fn borg_notice_equipment(st: &BorgState, kit: &mut Kit) {
         t[BI_BTODAM] = i32::from(item.to_d);
         t[BI_BID] = i32::from(item.ident);
         t[BI_SLING] = i32::from(i32::from(item.sval) == item_val.sv_sling);
-        t[BI_BART] = i32::from(item.art_idx);
+        t[BI_BART] = i32::from(item.art_idx.0);
 
         let w10 = i32::from(item.weight) / 10;
 
@@ -1098,7 +1098,7 @@ pub(super) fn borg_notice_equipment(st: &BorgState, kit: &mut Kit) {
          */
         if i == wield + 1 /* bow */
             && kit.borg.tr(BI_AMMO_POWER) < 3 /* 3x shooter */
-            && (item.art_idx == 0 && item.ego_idx == 0)
+            && (item.art_idx == crate::borg_types::ArtIdx::NONE && item.ego_idx == crate::borg_types::EgoIdx::NONE)
         /* Not Ego or Artifact */
         {
             continue;

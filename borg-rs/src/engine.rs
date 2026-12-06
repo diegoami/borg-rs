@@ -2372,7 +2372,7 @@ fn read_object_now(at: crate::game_view::ObjectAt, query: crate::game_view::Obje
             Q::CarryCapacity => Number(o.carry_capacity()),
             Q::QuiverStackRoom => Number(o.quiver_stack_room()),
             Q::MergeCapacity => Number(o.merge_capacity()),
-            Q::SaleQuote { shop, quantity } => Number(o.sale_quote(shop, quantity)),
+            Q::SaleQuote { shop, quantity } => Number(o.sale_quote(shop.ix(), quantity)),
             Q::PurchaseQuote => Number(o.purchase_quote(shop)),
             Q::LearningKey => panic!("borg-rs: a ware has no learning key"),
         }),
@@ -2384,7 +2384,7 @@ fn read_object_now(at: crate::game_view::ObjectAt, query: crate::game_view::Obje
                 ObjectAt::Ware(..) => unreachable!(),
             };
             o.map(|o| match query {
-                Q::SaleQuote { shop, quantity } => Number(o.sale_quote(shop, quantity)),
+                Q::SaleQuote { shop, quantity } => Number(o.sale_quote(shop.ix(), quantity)),
                 Q::LearningKey => Key(object_learning_key(o)),
                 q => panic!("borg-rs: {q:?} is asked of wares only"),
             })

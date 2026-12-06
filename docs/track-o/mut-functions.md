@@ -307,7 +307,7 @@ signature does.
 | borg_store_buy/borg_store_buy_useful.rs | `borg_think_shop_buy_useful_in` | `st.borg.goal` |  | `Kit::notice`, `Kit::power`, `Trials::end`, `Trials::notice`, `Trials::power`, `borg_good_buy_in`, `restore_ware`, `ware_mut` |
 | borg_store_buy.rs | `borg_think_shop_grab_interesting` |  |  | `Trials::finish`, `borg_think_shop_grab_interesting_in` |
 | borg_store_buy.rs | `borg_think_shop_grab_interesting_in` | `st.borg.goal` |  | `borg_good_buy_in`, `borg_think_home_sell_useful_in` |
-| borg_store_buy.rs | `buy_selected` | `st.borg.in_shop` |  | `confirm_purchase`, `purchase_done`, `remember_purchase`, `reset_money_scum` |
+| borg_store_buy.rs | `buy_selected` | `st.borg.goal`, `st.borg.in_shop` |  | `confirm_purchase`, `purchase_done`, `remember_purchase`, `reset_money_scum` |
 | borg_store_buy.rs | `confirm_purchase` |  |  | `remember_purchase`, `reset_money_scum` |
 | borg_store_buy/borg_store_buy_swaps.rs | `home_buy_swap` |  |  | `Trials::finish`, `home_buy_swap_in` |
 | borg_store_buy/borg_store_buy_swaps.rs | `home_buy_swap_in` | `st.borg.goal`, `st.trait_swap.armour_swap_value`, `st.trait_swap.weapon_swap_value` |  | `Kit::notice`, `Trials::end`, `Trials::notice`, `restore_ware`, `set_swaps`, `ware_mut` |
@@ -349,7 +349,7 @@ signature does.
 | borg_think_dungeon/borg_think_dungeon_brave.rs | `borg_think_dungeon_brave` | `st.borg.stair_less`, `st.borg.stair_more` |  | `borg_attack`, `borg_defend`, `borg_flow_dark`, `borg_flow_kill`, `borg_flow_old`, `borg_flow_spastic`, `borg_flow_stair_both`, `borg_flow_stair_less`, `borg_flow_stair_more`, `borg_flow_take`, `borg_flow_vault`, `borg_flow_vein`, `borg_leave_level`, `check_light_for_doors`, `prepared_null` |
 | borg_think_dungeon.rs | `check_light_for_doors` |  |  | `borg_check_light` |
 | borg_think_dungeon/borg_think_dungeon_checks_first.rs | `dungeon_attack` | `(in a check or command table: the table's signature)` |  | `borg_attack` |
-| borg_think_dungeon/borg_think_dungeon_checks_first.rs | `dungeon_bad_shape` | `(in a check or command table: the table's signature)` |  | `borg_choose_shop`, `borg_drop_hole`, `borg_flow_shop_entry`, `borg_maintain_light`, `borg_recover`, `borg_wear_stuff`, `execute_outside` |
+| borg_think_dungeon/borg_think_dungeon_checks_first.rs | `dungeon_bad_shape` | `(in a check or command table: the table's signature)`, `st.borg.goal` |  | `borg_choose_shop`, `borg_drop_hole`, `borg_flow_shop_entry`, `borg_maintain_light`, `borg_recover`, `borg_wear_stuff`, `execute_outside` |
 | borg_think_dungeon/borg_think_dungeon_checks_then.rs | `dungeon_boost_bravery_1` | `(in a check or command table: the table's signature)` |  | `boost_bravery` |
 | borg_think_dungeon/borg_think_dungeon_checks_then.rs | `dungeon_boost_bravery_2` | `(in a check or command table: the table's signature)` |  | `boost_bravery` |
 | borg_think_dungeon/borg_think_dungeon_checks_then.rs | `dungeon_boost_bravery_3` | `(in a check or command table: the table's signature)`, `st.borg.goal`, `st.borg.mon`, `st.borg.near`, `st.flow.track_closed`, `st.flow.track_door`, `st.flow.track_step`, `st.flow_misc.track_vein`, `st.glyph.track`, `st.stairs.less`, `st.stairs.more`, `st.takes.cnt`, `st.takes.nxt` |  | `boost_bravery` |
@@ -431,7 +431,7 @@ signature does.
 | borg_think_dungeon/borg_think_dungeon_checks_then.rs | `dungeon_vein_mid_10` | `(in a check or command table: the table's signature)` |  | `borg_flow_vein` |
 | borg_think_dungeon/borg_think_dungeon_checks_then.rs | `dungeon_vein_near_5` | `(in a check or command table: the table's signature)` |  | `borg_flow_vein` |
 | borg_think_dungeon/borg_think_dungeon_checks_then.rs | `dungeon_vein_old` | `(in a check or command table: the table's signature)` |  | `borg_flow_vein` |
-| borg_think_dungeon/borg_think_dungeon_checks_then.rs | `dungeon_visit_shops` | `(in a check or command table: the table's signature)` |  | `borg_choose_shop`, `borg_flow_shop_entry`, `execute_outside` |
+| borg_think_dungeon/borg_think_dungeon_checks_then.rs | `dungeon_visit_shops` | `(in a check or command table: the table's signature)`, `st.borg.goal` |  | `borg_choose_shop`, `borg_flow_shop_entry`, `execute_outside` |
 | borg_think_dungeon/borg_think_dungeon_checks_first.rs | `dungeon_wear_empty_handed` | `(in a check or command table: the table's signature)` |  | `borg_wear_stuff` |
 | borg_think_dungeon/borg_think_dungeon_checks_then.rs | `dungeon_wear_recharge` | `(in a check or command table: the table's signature)` |  | `borg_wear_recharge` |
 | borg_think_dungeon/borg_think_dungeon_checks_first.rs | `dungeon_wear_rings` | `(in a check or command table: the table's signature)` |  | `borg_wear_rings` |
@@ -452,12 +452,12 @@ signature does.
 | borg_think_store.rs | `borg_think_store` | `st.borg.goal`, `st.borg.in_shop` |  | `(a check table)`, `Run::call` |
 | borg_think_store.rs | `null_arm_gate` | `st.borg.goal` |  |  |
 | borg_think_store.rs | `store_best_stuff` | `(in a check or command table: the table's signature)` |  | `borg_best_stuff` |
-| borg_think_store.rs | `store_choose_shop` | `(in a check or command table: the table's signature)`, `st.borg.in_shop` |  | `borg_choose_shop`, `borg_think_shop_buy`, `borg_think_shop_sell`, `execute_store` |
+| borg_think_store.rs | `store_choose_shop` | `(in a check or command table: the table's signature)`, `st.borg.goal`, `st.borg.in_shop` |  | `borg_choose_shop`, `borg_think_shop_buy`, `borg_think_shop_sell`, `execute_store` |
 | borg_think_store.rs | `store_wield_digger` | `(in a check or command table: the table's signature)` |  | `borg_wear_stuff` |
 | borg_town_live.rs | `choose` | `st.borg.goal`, `st.think.town_action` |  | `clear`, `live_action`, `settle_sale`, `visit_gate` |
 | borg_town_live.rs | `clear` | `st.borg.goal`, `st.think.town_action` |  |  |
 | borg_town_live.rs | `execute_outside` |  |  | `clear` |
-| borg_town_live.rs | `execute_store` | `st.think.town_action`, `st.think.town_live` |  | `borg_think_shop_buy`, `clear`, `sell_one_selected`, `take_selected_for_sale` |
+| borg_town_live.rs | `execute_store` | `st.borg.goal`, `st.think.town_action`, `st.think.town_live` |  | `borg_think_shop_buy`, `clear`, `sell_one_selected`, `take_selected_for_sale` |
 | borg_town_live.rs | `settle_home` | `st.think.town_live` |  |  |
 | borg_town_live.rs | `settle_sale` | `st.think.town_live` |  | `confirm_purchase`, `settle_home` |
 | borg_town_live.rs | `test_home_attempt [cfg(feature = "test-town-review")]` | `st.borg.goal`, `st.borg.in_shop`, `st.borg.time`, `st.borg.trait_`, `st.core.cfg`, `st.game`, `st.items.items`, `st.store.shops`, `st.think.shop_num`, `st.think.town_action`, `st.think.town_live` |  | `borg_free_io`, `borg_init_io`, `execute_store`, `settle_sale` |

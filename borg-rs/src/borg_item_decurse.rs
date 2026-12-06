@@ -40,10 +40,10 @@ fn can_decurse(m: &Means) -> bool {
     let sv_star = m.item_val.sv_scroll_star_remove_curse;
     let (act1, act2) = (m.act.remove_curse, m.act.remove_curse2);
 
-    !(-1 == borg_slot(m, TV_SCROLL as i32, sv_scroll)
+    !(borg_slot(m, TV_SCROLL as i32, sv_scroll).is_none()
         && !borg_equips_staff_fail(m, sv_staff)
         && !borg_spell_okay_fail(m, REMOVE_CURSE, 40)
-        && -1 == borg_slot(m, TV_SCROLL as i32, sv_star)
+        && borg_slot(m, TV_SCROLL as i32, sv_star).is_none()
         && !borg_equips_item(m, act1, true)
         && !borg_equips_item(m, act2, true))
 }
