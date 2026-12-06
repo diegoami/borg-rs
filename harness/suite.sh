@@ -75,9 +75,13 @@ IMPL_ELF=$("$ID" binary-impl "$BIN")
 CACHE_IMPL=$(sed -n 's/^BORG_IMPL:[A-Z]*=//p' "$BUILD_DIR/CMakeCache.txt" 2>/dev/null || true)
 CACHE_IMPL=${CACHE_IMPL:-unknown}
 BID="$BUILD_DIR/BUILD_ID"
-CONFIG_FILE="${BORG_CONFIG_FILE:-$ROOT/harness/borg.txt}"
-[ -r "$CONFIG_FILE" ] || refuse "cannot read Borg config $CONFIG_FILE"
 bid() { [ -f "$BID" ] && sed -n "s/^$1=//p" "$BID" | head -1 || true; }
+STOCK_CONFIG="$ROOT/harness/borg.txt"
+if [ "$(bid rust_profile)" = patched-v17 ]; then
+    STOCK_CONFIG="$ROOT/harness/borg-patched-v17.txt"
+fi
+CONFIG_FILE="${BORG_CONFIG_FILE:-$STOCK_CONFIG}"
+[ -r "$CONFIG_FILE" ] || refuse "cannot read Borg config $CONFIG_FILE"
 BID_IMPL=$(bid impl); BID_IMPL=${BID_IMPL:-unknown}
 OVERRIDES=()
 
@@ -164,12 +168,12 @@ if [ -n "$(git -C "$ROOT" status --porcelain 2>/dev/null)" ]; then DIRTY=yes; el
     echo "started_utc=$(date -u +%Y-%m-%dT%H:%M:%SZ)"
 } > "$WORK/manifest"
 
-export BIN
+export BIN CONFIG_FILE
 START=$(date +%s.%N)
 set +e
 printf '%s\n' "${RUNS[@]}" | \
   xargs -P "$JOBS" -n 6 bash -c \
-    'if ANGBAND_BIN="$BIN" "$0" "$1/$2" "$3" "$4" "$5" "$6" "$7"; then echo "done $2"; else echo "FAILED $2" >&2; exit 1; fi' \
+    'if ANGBAND_BIN="$BIN" BORG_CONFIG_FILE="$CONFIG_FILE" "$0" "$1/$2" "$3" "$4" "$5" "$6" "$7"; then echo "done $2"; else echo "FAILED $2" >&2; exit 1; fi' \
     "$ROOT/harness/run.sh" "$WORK"
 XRC=$?
 set -e

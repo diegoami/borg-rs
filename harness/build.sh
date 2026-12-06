@@ -1,9 +1,11 @@
 #!/usr/bin/env bash
 # Build the harness binary.
 #   BORG_IMPL=c    (default) engine + C Borg            -> build/c
-#   BORG_IMPL=rust engine + Rust Borg staticlib         -> build/rust
+#   BORG_IMPL=rust engine + patched-v17 Rust Borg      -> build/rust
 # Usage: harness/build.sh            (uses $BORG_IMPL)
-# BORG_PATCHED_V17=1 builds the staged Rust profile separately in build/rust-v17.
+# BORG_RUST_PROFILE=patched-v16 builds the historical profile in build/rust-v16.
+# BORG_RUST_PROFILE=vanilla-angband is for the pinned official overlay.
+# BORG_PATCHED_V17=1 still selects the separate build/rust-v17 directory.
 # After a successful build it writes build/<impl>/BUILD_ID (key=value
 # lines): the implementation, the git revision and dirty flags, the sha256
 # of the build inputs (harness/identity.sh source-hash) and the sha256 of
@@ -17,10 +19,26 @@ BUILD="$ROOT/build/$IMPL"
 mkdir -p "$ROOT/build"
 case "$IMPL" in c|rust) ;; *) echo "BORG_IMPL must be c or rust" >&2; exit 2;; esac
 FEATURE_ARGS=()
+RUST_PROFILE="${BORG_RUST_PROFILE:-patched-v17}"
 if [ "${BORG_PATCHED_V17:-0}" = 1 ]; then
-    [ "$IMPL" = rust ] || { echo "BORG_PATCHED_V17 requires the Rust build" >&2; exit 2; }
+    if [ "$IMPL" != rust ] || [ "$RUST_PROFILE" != patched-v17 ]; then
+        echo "BORG_PATCHED_V17 requires the patched-v17 Rust build" >&2
+        exit 2
+    fi
     BUILD="$ROOT/build/rust-v17"
-    FEATURE_ARGS=(-DBORG_RS_FEATURES=patched-v17)
+fi
+if [ "$IMPL" = rust ]; then
+    case "$RUST_PROFILE" in
+        patched-v17)
+            FEATURE_ARGS=(-DBORG_RS_USE_DEFAULT_FEATURES=ON -DBORG_RS_FEATURES=)
+            ;;
+        patched-v16)
+            BUILD="$ROOT/build/rust-v16"
+            FEATURE_ARGS=(-DBORG_RS_USE_DEFAULT_FEATURES=OFF -DBORG_RS_FEATURES=)
+            ;;
+        vanilla-angband) ;; # The official overlay selects Cargo's features.
+        *) echo "Unknown Rust Borg profile: $RUST_PROFILE" >&2; exit 2;;
+    esac
 fi
 ID="$ROOT/harness/identity.sh"
 rm -f "$BUILD/BUILD_ID"
@@ -50,6 +68,13 @@ ELF_IMPL=$("$ID" binary-impl "$BIN")
 if [ "$ELF_IMPL" != "$IMPL" ]; then
     echo "$BIN reads as implementation '$ELF_IMPL', expected '$IMPL'" >&2; exit 1
 fi
+if [ "$IMPL" = rust ]; then
+    ACTUAL_PROFILE=$("$BIN" --borg-profile)
+    if [ "$ACTUAL_PROFILE" != "$RUST_PROFILE" ]; then
+        echo "$BIN reports profile '$ACTUAL_PROFILE', expected '$RUST_PROFILE'" >&2
+        exit 1
+    fi
+fi
 if [ -n "$(git -C "$ROOT" status --porcelain 2>/dev/null)" ]; then DIRTY=yes; else DIRTY=no; fi
 {
     echo "impl=$IMPL"
@@ -59,7 +84,7 @@ if [ -n "$(git -C "$ROOT" status --porcelain 2>/dev/null)" ]; then DIRTY=yes; el
     echo "source_sha256=$SRC_AFTER"
     echo "binary=$BIN"
     echo "binary_sha256=$(sha256sum < "$BIN" | cut -d' ' -f1)"
-    if [ "${BORG_PATCHED_V17:-0}" = 1 ]; then echo "rust_profile=patched-v17"; fi
+    if [ "$IMPL" = rust ]; then echo "rust_profile=$ACTUAL_PROFILE"; fi
     echo "cc=$(cc --version 2>/dev/null | head -1)"
     if [ "$IMPL" = rust ]; then echo "rustc=$(rustc --version 2>/dev/null || echo unknown)"; fi
     echo "built_utc=$(date -u +%Y-%m-%dT%H:%M:%SZ)"

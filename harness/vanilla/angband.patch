@@ -41,7 +41,15 @@
  #ifdef USE_TEST
  	{ "test", help_test, init_test, false, true },
  #endif /* !USE_TEST */
-@@ -545,6 +548,7 @@
+@@ -352,2 +355,7 @@ int main(int argc, char *argv[])
++	if (argc == 2 && streq(argv[1], "--borg-profile")) {
++		puts(borg_runtime_profile());
++		return 0;
++	}
++
+ 	/* Save the "program name" XXX XXX XXX */
+ 	argv0 = argv[0];
+@@ -545,6 +553,7 @@
  	/* Make sure we have a display! */
  	if (!done) quit("Unable to prepare any 'display module'!");
 
@@ -270,3 +278,22 @@
 
  		/* Basic seed */
  		seed = (uint32_t)(time(NULL));
+--- a/src/buildid.c
++++ b/src/buildid.c
+@@ -37,2 +37,9 @@
++#ifndef BORG_PROFILE_FROM_RUST
++const char *borg_runtime_profile(void)
++{
++	return "c";
++}
++#endif
++
+ const char *buildid = VERSION_NAME " " VERSION_STRING;
+ const char *buildver = VERSION_STRING;
+--- a/src/buildid.h
++++ b/src/buildid.h
+@@ -24,3 +24,4 @@
+ extern const char *buildid;
++extern const char *borg_runtime_profile(void);
+ extern const char *buildver;
+ extern const char *copyright;

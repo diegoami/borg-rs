@@ -41,6 +41,9 @@ use crate::borg_item_analyze::borg_ego_has_random_power;
 use crate::track_r::inventory_valuation::FormulaAdjustments;
 use crate::{borg_io, borg_power, engine, track_r};
 
+// Only constructed by the Rust parser for an unsuffixed v16 brand name.
+const VT_LEGACY_BRAND: value_type = VT_MAX + 1;
+
 /// `struct value_sec`: a parsed `value(type, name)`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ValueSec {
@@ -675,6 +678,10 @@ pub fn calculate_from_value(st: &BorgState, value: &ValueSec, range_index: i32) 
     match value.vtype {
         VT_ACTIVATION => st.borg.activation[index],
         VT_TRAIT => st.borg.trait_[index],
+        VT_LEGACY_BRAND => {
+            use track_r::weapon_brands::{STRONG_TRAITS, WEAK_TRAITS};
+            st.borg.tr(WEAK_TRAITS[index]).max(st.borg.tr(STRONG_TRAITS[index]))
+        }
         VT_CONFIG => st.core.cfg[index],
         VT_CLASS => (st.borg.tr(BI_CLASS) == value.index) as i32,
         VT_RANGE_INDEX => range_index,
@@ -732,7 +739,18 @@ fn parse_value_in<E: FormulaEnv>(env: &mut E, line: &[u8], full_line: &[u8]) -> 
         return None;
     }
 
-    let index = get_value_index(env, t, cstr(&buf, val2), full_line);
+    let name = cstr(&buf, val2);
+    if t == VT_TRAIT && track_r::PATCHED_V17 {
+        let legacy_names: [&[u8]; 5] = [
+            b"wep brand acid", b"wep brand elec", b"wep brand fire",
+            b"wep brand cold", b"wep brand poison",
+        ];
+        if let Some(index) = legacy_names.iter().position(|old| stricmp_eq(old, name)) {
+            return Some(ValueSec { vtype: VT_LEGACY_BRAND, index: index as i32 });
+        }
+    }
+
+    let index = get_value_index(env, t, name, full_line);
     if index == -1 {
         return None;
     }
@@ -1347,6 +1365,35 @@ pub(crate) mod tests {
             let i = dynamic_reason(self, restock, depth)?;
             let r = &depth_lines(&self.st, restock)[i].reason;
             Some(r.to_str().unwrap().to_string())
+        }
+    }
+
+    #[test]
+    fn legacy_brand_formula_reads_either_strength_in_v17() {
+        use crate::borg_headers::borg_trait_h::{BI_WB_COLD, BI_WB_COLD3};
+
+        let mut env = TestEnv::new(true);
+        let old = b"value(trait, Wep Brand Cold)";
+        let combined = parse_value_in(&mut env, old, old).unwrap();
+        env.st.borg.trait_[BI_WB_COLD as usize] = 1;
+        assert_eq!(calculate_from_value(&env.st, &combined, 0), 1);
+
+        if track_r::PATCHED_V17 {
+            let weak = b"value(trait, wep brand cold2)";
+            let strong = b"value(trait, wep brand cold3)";
+            let weak = parse_value_in(&mut env, weak, weak).unwrap();
+            let strong = parse_value_in(&mut env, strong, strong).unwrap();
+            assert_eq!(calculate_from_value(&env.st, &weak, 0), 1);
+            assert_eq!(calculate_from_value(&env.st, &strong, 0), 0);
+            env.st.borg.trait_[BI_WB_COLD as usize] = 0;
+            env.st.borg.trait_[BI_WB_COLD3 as usize] = 1;
+            assert_eq!(calculate_from_value(&env.st, &weak, 0), 0);
+            assert_eq!(calculate_from_value(&env.st, &strong, 0), 1);
+            assert_eq!(calculate_from_value(&env.st, &combined, 0), 1);
+            env.st.borg.trait_[BI_WB_COLD as usize] = 1;
+            assert_eq!(calculate_from_value(&env.st, &combined, 0), 1);
+        } else {
+            assert_eq!(combined, ValueSec { vtype: VT_TRAIT, index: BI_WB_COLD as i32 });
         }
     }
 
