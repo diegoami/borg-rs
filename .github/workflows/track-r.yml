@@ -21,6 +21,8 @@ jobs:
       - name: Test the parity gate
         run: |
           python3 -m unittest discover -s harness/track-r
+      - name: Test the staged patched-v17 policy
+        run: cargo test --locked --release --features patched-v17
       - name: Build the exact Rust donor, shadow reference, and candidate
         run: |
           donor=$(PYTHONPATH=harness/track-r python3 -c 'from check import DONOR; print(DONOR)')
@@ -210,5 +212,58 @@ jobs:
         with:
           name: track-r-patched-${{ matrix.suite }}
           path: ${{ runner.temp }}/track-r-patched/
+          retention-days: 90
+          if-no-files-found: error
+
+  patched-v17-donor:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+    env:
+      BORG_RECORDING: '0'
+      JOBS: '3'
+      RUN_TIMEOUT_SECONDS: '300'
+      V17_DONOR: c99727ac991fe8878a583a4dd6850198cdce93b2
+      V17_C_BORG_TREE: f4e2da36f8d04cd100ef6d2a5d6ab942f0f87b4d
+      V17_DATA_TREE: 8f9a9f46b0bd4a9c9fd75e21376545178bf9eeb1
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - uses: dtolnay/rust-toolchain@stable
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq bc cmake libx11-dev
+      - name: Build the selected Rust donor and its matching C oracle
+        run: |
+          output="$RUNNER_TEMP/track-r-v17"
+          mkdir "$output"
+          git fetch --no-tags --depth 1 origin "$V17_DONOR"
+          git worktree add --detach "$RUNNER_TEMP/track-r-v17-donor" "$V17_DONOR"
+          cd "$RUNNER_TEMP/track-r-v17-donor"
+          test "$(git rev-parse HEAD:angband/src/borg)" = "$V17_C_BORG_TREE"
+          test "$(git rev-parse HEAD:angband/lib)" = "$V17_DATA_TREE"
+          BORG_IMPL=c harness/build.sh | tee "$output/build-c.log"
+          BORG_IMPL=rust harness/build.sh | tee "$output/build-rust.log"
+          cp build/c/BUILD_ID "$output/BUILD_ID.c"
+          cp build/rust/BUILD_ID "$output/BUILD_ID.rust"
+      - name: Validate the pinned donor
+        run: |
+          output="$RUNNER_TEMP/track-r-v17"
+          cd "$RUNNER_TEMP/track-r-v17-donor"
+          export BORGH_DATA_ROOT="$PWD/angband/lib"
+          cargo test --locked --release --lib recall_wait | tee "$output/recall-wait.log"
+          for suite in smoke full options; do
+            BORG_IMPL=c harness/suite.sh "$suite" "$output/$suite/c"
+            BORG_IMPL=rust harness/suite.sh "$suite" "$output/$suite/rust"
+            harness/diff --suite "$suite" --expect-impl rust "$output/$suite/c" "$output/$suite/rust" \
+              | tee "$output/$suite/comparison.log"
+          done
+      - name: Retain donor identity and replay evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: track-r-patched-v17-donor
+          path: ${{ runner.temp }}/track-r-v17
           retention-days: 90
           if-no-files-found: error
