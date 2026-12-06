@@ -11,6 +11,7 @@ import unittest
 from unittest.mock import call, patch
 
 import check
+import patched_v17
 from check import (ARMS, DUNGEON_PHASE_ACTIONS, EFFECTS_LOG, ENTRIES, SAVED_EFFECTS, STREAMS, Build, comparison,
                    check_panel_detection, coverage_entries, cure_receipt, missing_escape_stages, saved_outcome, zoo_paths)
 from vault import reject_retired_policy_mode
@@ -66,6 +67,12 @@ class ReplaySetupTests(unittest.TestCase):
 
 
 class GateTests(unittest.TestCase):
+    def test_patched_v17_gate_rejects_missing_policy_coverage(self):
+        required = patched_v17.REQUIRED_FIXED_ENTRIES
+        with self.assertRaisesRegex(ValueError, "did not reach typed policies: device_failure"):
+            patched_v17.require_entries("fixed suites", required - {"device_failure"}, required)
+
+
     def setUp(self):
         scratch = TemporaryDirectory()
         self.addCleanup(scratch.cleanup)

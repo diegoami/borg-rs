@@ -1456,7 +1456,9 @@ def zoo_paths(cells, work, cell_key):
     return paths
 
 
-def zoo(builds, output, jobs, checkout, suite):
+def zoo(builds, output, jobs, checkout, suite, *, arms=ARMS):
+    if len(arms) != len(builds) or set(arms) != set(builds):
+        raise ValueError(f"Zoo arms {arms} do not match the supplied builds {tuple(builds)}")
     if git(checkout, "rev-parse", "HEAD") != ZOO or git(checkout, "status", "--porcelain"):
         raise ValueError(f"Zoo checkout must be clean at {ZOO}")
     sys.path.insert(0, str(checkout))
@@ -1483,7 +1485,7 @@ def zoo(builds, output, jobs, checkout, suite):
             "ref": ref, "kind": "borg-rs", "impl": "rust", "exact_turns": True,
             "depth_stream": True, "verify_effective_settings": True,
         }
-    experiment = {"suites": [suite], "specimens": list(builds), "profiles": [profile]}
+    experiment = {"suites": [suite], "specimens": list(arms), "profiles": [profile]}
     cells = catalogue.cells(experiment, cat)
     work = output / "cells"
     paths = zoo_paths(cells, work, catalogue.cell_key)
