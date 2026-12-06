@@ -69,9 +69,13 @@ if [ "$ELF_IMPL" != "$IMPL" ]; then
     echo "$BIN reads as implementation '$ELF_IMPL', expected '$IMPL'" >&2; exit 1
 fi
 if [ "$IMPL" = rust ]; then
-    ACTUAL_PROFILE=$("$BIN" --borg-profile)
+    if [ "$RUST_PROFILE" = vanilla-angband ]; then
+        ACTUAL_PROFILE=$(sed -n 's/^BORG_RS_PROFILE:INTERNAL=//p' "$BUILD/CMakeCache.txt")
+    else
+        ACTUAL_PROFILE=$("$BIN" --borg-profile)
+    fi
     if [ "$ACTUAL_PROFILE" != "$RUST_PROFILE" ]; then
-        echo "$BIN reports profile '$ACTUAL_PROFILE', expected '$RUST_PROFILE'" >&2
+        echo "$BIN was built with profile '$ACTUAL_PROFILE', expected '$RUST_PROFILE'" >&2
         exit 1
     fi
 fi

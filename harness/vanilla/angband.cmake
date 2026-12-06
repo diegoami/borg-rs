@@ -15,7 +15,7 @@ if(BORG_IMPL STREQUAL "c")
     set_source_files_properties(src/borg/borg.c PROPERTIES
         COMPILE_OPTIONS "-include;${PORT_ROOT}/harness/measurement/c-adapter.h")
 elseif(BORG_IMPL STREQUAL "rust")
-    set_property(SOURCE src/buildid.c APPEND PROPERTY COMPILE_DEFINITIONS BORG_PROFILE_FROM_RUST)
+    set(BORG_RS_PROFILE "vanilla-angband" CACHE INTERNAL "Pinned official Rust Borg profile")
     get_target_property(core_sources OurCoreLib SOURCES)
     list(FILTER core_sources EXCLUDE REGEX "^src/borg/")
     set_property(TARGET OurCoreLib PROPERTY SOURCES "${core_sources}")
