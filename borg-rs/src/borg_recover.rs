@@ -54,8 +54,8 @@ fn rest(cmds: &crate::borg_execute::CommandLog, c: u8) {
 /// `borg.has[kind]`); a missing rod would index `borg_items[-1]` in C and
 /// panics here.
 fn rod_charging(m: &Means, sval: i32) -> bool {
-    let slot = borg_slot(m, TV_ROD as i32, sval);
-    m.items.items[slot as usize].pval == 0
+    let slot = borg_slot(m, TV_ROD as i32, sval).expect("the rod is carried");
+    m.items.items[slot.ix()].pval == 0
 }
 
 /// Attempt to recover from damage and such after a battle.

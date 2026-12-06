@@ -130,7 +130,7 @@ pub(super) fn borg_defend_aux_resist_f_score(st: &BorgState, mut p1: i32) -> Opt
         && !borg_equips_item(&Means::of(st), st.act.rage_bless_resist, true)
         && !borg_equips_ring(&Means::of(st), st.item_val.sv_ring_flames)
         && !borg_equips_item(&Means::of(st), st.act.ring_flames, true)
-        && -1 == borg_slot(&Means::of(st), TV_POTION as i32, st.item_val.sv_potion_resist_heat)
+        && borg_slot(&Means::of(st), TV_POTION as i32, st.item_val.sv_potion_resist_heat).is_none()
     {
         return None;
     }
@@ -210,7 +210,7 @@ pub(super) fn borg_defend_aux_resist_c_score(st: &BorgState, mut p1: i32) -> Opt
         && !borg_equips_item(&Means::of(st), st.act.resist_cold, true)
         && !borg_equips_ring(&Means::of(st), st.item_val.sv_ring_ice)
         && !borg_equips_item(&Means::of(st), st.act.ring_ice, true)
-        && -1 == borg_slot(&Means::of(st), TV_POTION as i32, st.item_val.sv_potion_resist_cold)
+        && borg_slot(&Means::of(st), TV_POTION as i32, st.item_val.sv_potion_resist_cold).is_none()
     {
         return None;
     }
@@ -434,7 +434,7 @@ pub(super) fn borg_defend_aux_resist_p_score(st: &BorgState, mut p1: i32) -> Opt
         && !borg_equips_item(&Means::of(st), st.act.resist_pois, true)
         && !borg_equips_item(&Means::of(st), st.act.resist_all, true)
         && !borg_equips_item(&Means::of(st), st.act.rage_bless_resist, true)
-        && -1 == borg_slot(&Means::of(st), TV_POTION as i32, st.item_val.sv_potion_resist_pois)
+        && borg_slot(&Means::of(st), TV_POTION as i32, st.item_val.sv_potion_resist_pois).is_none()
     {
         return None;
     }
@@ -501,7 +501,7 @@ pub(super) fn borg_defend_aux_prot_evil_score(st: &BorgState, mut p1: i32) -> Op
         pfe_spell = true;
     }
 
-    if 0 <= borg_slot(&Means::of(st), TV_SCROLL as i32, st.item_val.sv_scroll_protection_from_evil) {
+    if borg_slot(&Means::of(st), TV_SCROLL as i32, st.item_val.sv_scroll_protection_from_evil).is_some() {
         pfe_spell = true;
     }
 

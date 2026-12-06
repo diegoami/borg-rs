@@ -275,8 +275,15 @@ GOAL_WRITE = re.compile(
 )
 RAW_INT = re.compile(
     r"(?<![\w.:])(?:slot|\w+_slot|item|\w+_item|dir|\w+_dir|direction|book"
-    r"|i_idx|item_idx|k_idx|kidx|m_idx|midx|r_idx|ridx|kill_idx|summoner_idx|stair_idx|t_idx|take_idx)"
+    r"|i_idx|item_idx|k_idx|kidx|m_idx|midx|r_idx|ridx|kill_idx|summoner_idx|stair_idx|t_idx|take_idx"
+    # #468: the pack hole, a shop and its ware, an artifact and an ego type,
+    # the first living unique (a race)
+    r"|hole|shop|ware|art_idx|ego_idx|first_living_unique)"
     r"\s*:\s*(?:i8|i16|i32|i64|i128|isize|u8|u16|u32|u64|u128|usize)\b(?!\s*::)"
+    # #468: a function named as a slot or an index (`*_slot`, `*_idx`, and
+    # their `_as` forms) that returns one as a bare integer, or an Option of one
+    r"|\bfn\s+\w*(?:_slot|_idx)(?:_as)?\s*(?:<[^>{]*>)?\s*\([^{;]*?\)\s*->\s*(?:Option\s*<\s*)?"
+    r"(?:i8|i16|i32|i64|i128|isize|u8|u16|u32|u64|u128|usize)\b"
 )
 MUT_STATE = re.compile(r"&\s*(?:'\w+\s+)?mut\s+(?:[\w]+::)*BorgState\b")
 REF_STATE = re.compile(r"&\s*(?:'\w+\s+)?(?:[\w]+::)*BorgState\b")
@@ -345,7 +352,10 @@ MEASURES = {
     "fn_ref_state": (fn_signatures(re.compile(r"&\s*(?:'\w+\s+)?(?:[\w]+::)*BorgState\b(?<!mut BorgState)"),
                                    unless=MUT_STATE), ()),
     # O13: a parameter, field or binding named as a slot of the item list, a
-    # direction, or an item or monster index, typed as a bare integer. The
+    # direction, or an item or monster index, typed as a bare integer; since
+    # #468 also the pack hole, a shop, a ware, an artifact or ego index and
+    # the first living unique, and a function named `*_slot` or `*_idx` that
+    # returns a bare integer. The
     # Borg's own types (borg_types.rs: Slot, Dir, ...) do not count; the
     # engine boundary (engine.rs) names the engine's integers.
     "raw_ints": (regex(RAW_INT.pattern), ("engine.rs",)),

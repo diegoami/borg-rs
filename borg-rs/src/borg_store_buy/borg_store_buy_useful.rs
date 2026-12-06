@@ -441,12 +441,12 @@ pub(super) fn borg_think_home_buy_useful_in(st: &mut BorgState, tr: &mut crate::
                 tr_item(tr, hole).iqty = 0;
             }
 
-            if stack != -1 {
+            if let Some(crate::borg_types::Slot(stack)) = stack {
                 hole = stack;
             }
 
             /* Require two empty slots */
-            if stack == -1 && (hole + 1) >= pack_slots_as( &tr.view(st)) {
+            if stack.is_none() && (hole + 1) >= pack_slots_as( &tr.view(st)) {
                 /* Restore shop item */
                 restore_ware(st, home, n);
                 continue;
@@ -456,7 +456,7 @@ pub(super) fn borg_think_home_buy_useful_in(st: &mut BorgState, tr: &mut crate::
             tr_from_safe_ware(&st.store, tr, hole, home, n);
 
             /* Is this new item merging into an existing stack? */
-            if stack != -1 {
+            if stack.is_some() {
                 /* Add a quantity to the stack */
                 let safe_qty = i32::from(st.items.safe_items[hole as usize].iqty);
                 tr_item(tr, hole).iqty = (safe_qty + qty) as u8;
