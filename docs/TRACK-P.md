@@ -1,0 +1,80 @@
+# track-p: the carry line
+
+`track-p` is a borg-rs branch that carries patched-borg-c's fixes in the **v16
+structure** of the Rust Borg and nothing else. It exists for the two
+consumers that take borg-rs as a pinned source, [Track R](TRACK-R.md) and
+Parametrized-Borg's `borg-core/`, so that a carry reaches them as a small
+three-way refresh and not as a refresh across the Track O and O2 restructure
+of `main`.
+
+(The name is the owner's. It has no connection to Parametrized-Borg's own
+"Track P", which names the thresholds of its vendored core.)
+
+## Why a separate line
+
+Carries are ported to `main`, which Track O and O2 restructured: the
+executor, the game view, the split modules. A consumer that pins a v16-era
+commit of borg-rs then meets the restructure in every refresh. Measured on
+2026-12-06, re-vendoring Parametrized-Borg's `borg-core` (pinned at the v16
+tag `62899a63`) with `scripts/borg-core-vendor.py refresh`:
+
+| Refresh to | Files with conflicts | Conflict sections |
+| --- | ---: | ---: |
+| the v16 carry itself (its own handover) | 10 | 31 |
+| `4.2.6-impact-v17`, the restructured `main` | 57 | 514 |
+| `track-p` at the first v17 commit (`35141a8f`) | 15 | 34 |
+
+The line keeps the carry small by being structure-stable: each carry is ported
+once more in the old structure (a line-by-line translation of the C Borg), and
+each consumer refreshes from it mechanically.
+
+## Base
+
+`a4ccd0db`: the v16 tag `62899a63` plus the vanilla-harness commits
+([LINEAGE.md](LINEAGE.md), the donor of Tracks O and R). Chosen because Track R's
+branch descends from it and because it has the `vanilla-angband` build and the
+`vanilla-parity` job, so each carry keeps its stock-behaviour arm. Its cost to
+Parametrized-Borg is 20 Rust files with 65 `vanilla-angband` sites (off by
+default; `borg-core/Cargo.toml` must declare the feature) over the bare v16
+tag. The base is not a tag; the line has no tag yet (tags are the owner's).
+
+## What is on the line
+
+- **C side:** `angband/` and `harness/borg.txt` are the `4.2.6-impact-v17`
+  tree: official Angband `57ec343de`, the donor's patches 0151 to 0154, the
+  donor's v17 `borg-flow-kill.c`. `a4ccd0db..v17` changes nothing in `angband/`
+  but the carry, so it was taken whole.
+- **Rust side**, ported by hand from the main-line commits:
+  - 0151 recall rest while poisoned or cut (`borg_caution.rs`).
+  - 0152 a repeat count of one before zap, use, aim and activate
+    (`borg_item_use.rs`), the failure cancel (`borg.rs`), "Cancelled" and the
+    messages that end the parse (`borg_messages.rs`).
+  - 0153 weapon brands through the game's brand table (`BI_WB_*2`/`*3`,
+    `brand_index`, racial acid, valuations, melee multipliers, the start-up
+    check).
+  - 0154 sprint, terror, stone skin and slow tracked beside haste, speed read
+    from them, `borg.fake.fast`, the "You " pain guard, `borg_find_all_items`
+    on a step. Not the official move of the monster messages (tracker #695).
+  - The engine header mirror: `chest_trap.code` removed.
+- 0146 to 0150 and the official `53a2faa` estimate are already in this
+  structure from the v16 carry.
+- The `vanilla-angband` build keeps the stock behaviour for each unit.
+
+## Rules for the line
+
+1. Carries only: no restructure, no refactor, no new features. A change that is
+   not a donor carry or a correction the owner allowed goes to `main`.
+2. Each carry is ported from the donor's C patch and checked against the same
+   C oracle as `main` (`harness/suite.sh`, `harness/diff`: smoke, full, options).
+3. A carry on `main` and on the line must play the same keys (the Track O gate
+   on `main` compares the restructured Borg with a donor; once the line is the
+   donor, that gate checks the two against each other).
+4. Tags, merges into `main` and changes of a consumer's pin are the owner's.
+
+## Evidence and limits
+
+See the [receipt](validation/2026-12-06-track-p-v17/README.md). Decision-level
+scenarios of the main-line carry (engine-free, with stock values as "before")
+depend on Track O's fixtures and are not on this line; here the evidence is
+C/Rust parity and the unit tests (297, both builds), and the main-line
+scenarios remain the acceptance checks for the behaviour.
