@@ -25,6 +25,9 @@ use crate::state::BorgState;
 pub enum Command {
     /// Cancel a prompt, a menu or a pending command.
     Escape,
+    /// Clear a message with a space (`' '`): the "Cancelled" message after a
+    /// repeated command is stopped (patched carry 0152).
+    ClearMessage,
     /// Quaff the potion in this pack slot.
     Quaff(Slot),
     /// Read the scroll in this pack slot.
@@ -304,6 +307,7 @@ pub fn command_keys(cmd: Command) -> Vec<keycode_t> {
 fn literal_keys(cmd: Command) -> Option<Vec<keycode_t>> {
     Some(match cmd {
         Command::Escape => vec![ESCAPE],
+        Command::ClearMessage => vec![key(b' ')],
         Command::Drop => vec![key(b'd')],
         Command::ChooseWare(menu) => vec![menu as i8 as keycode_t],
         Command::Purchase => vec![key(b'p')],
@@ -513,6 +517,7 @@ mod tests {
     fn commands_queue_the_donors_literal_keys() {
         let cases: Vec<(Command, Vec<keycode_t>)> = vec![
             (Command::Escape, vec![ESCAPE]),
+            (Command::ClearMessage, keys(b" ")),
             (Command::Accept, vec![KC_ENTER]),
             (Command::Yes, keys(b"y")),
             (Command::No, keys(b"n")),

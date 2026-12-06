@@ -14,7 +14,7 @@
 //!    and not for profit purposes provided that this copyright and statement
 //!    are included in all such copies.  Other copyrights may also apply.
 
-use crate::borg_io::{borg_flush, borg_inkey, borg_keypress, borg_note, ESCAPE};
+use crate::borg_io::{borg_flush, borg_inkey, borg_note, ESCAPE};
 use crate::borg_headers::borg_h::{
     BORG_DUMP_LEVEL, BORG_MONEY_SCUM_AMOUNT, BORG_RESPAWN_WINNERS, BORG_SELF_SCUM,
     BORG_STOP_CLEVEL, BORG_STOP_DLEVEL, BORG_STOP_KING,
@@ -550,7 +550,7 @@ fn generate_keypress(st: &mut BorgState, flush_first: bool) -> keypress {
         key.code = ESCAPE;
 
         // clear the canceled message
-        borg_keypress(st, u32::from(b' '));
+        crate::borg_execute::borg_execute(&st.cmds, crate::borg_execute::Command::ClearMessage);
         return key;
     }
 
