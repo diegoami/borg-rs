@@ -2136,7 +2136,7 @@ fn danger_one_kill(
     }
 
     // Consider the character haste and slow monster spells
-    if st.borg.temp.fast {
+    if if cfg!(feature = "vanilla-angband") { st.borg.temp.fast } else { st.borg.fake.fast } {
         fake_speed += 10;
     }
     if flags.slow_spell {
@@ -2181,7 +2181,7 @@ fn danger_one_kill(
     // going to hurt.
     // So we make sure the monster is at least as fast as us.
     // But the monster is allowed to be faster than us.
-    if q <= 10 {
+    if q < 10 {
         q = 10;
     }
 

@@ -267,7 +267,7 @@ bool borg_get_messages(struct keypress* key, struct loc cursor)
     /* Catch normal messages */
     /* If there is text on the first line... */
     /* And the game wants a command */
-    if (borg_prompt && inkey_flag) {
+    if (borg_prompt && (inkey_flag || cmd_get_nrepeats())) {
         if (borg_cfg[BORG_VERBOSE])
             borg_note("# parse normal message");
         /* Get the message(s) */
@@ -289,9 +289,11 @@ bool borg_get_messages(struct keypress* key, struct loc cursor)
             borg_parse(buf);
         }
 
-        /* Clear the message */
-        key->code = ' ';
-        return true;
+        if (inkey_flag) {
+            /* Clear the message */
+            key->code = ' ';
+            return true;
+        }
     }
 
     return false;
@@ -379,7 +381,7 @@ static void borg_parse_aux(char *msg, int len)
         borg_note("# Normal failure.");
 
         /* Set the failure flag */
-        borg_failure = true;
+        borg.status.failure = true;
 
         /* Flush our key-buffer */
         borg_flush();
@@ -419,6 +421,13 @@ static void borg_parse_aux(char *msg, int len)
     if (prefix(msg, "A small dart "))
         return;
 
+    /* Ignore canceled repeat messages */
+    if (prefix(msg, "Cancelled")) {
+        /* canceling clears old failures */
+        borg.status.failure = false;
+        return;
+    }
+
     if (prefix(msg, "The cave ")) {
         borg_react(msg, "QUAKE:Somebody");
         borg_needs_new_sea = true;
@@ -437,24 +446,29 @@ static void borg_parse_aux(char *msg, int len)
     if (prefix(msg, "You feel your memories fade.")) {
         /* Set the borg flag */
         borg.trait[BI_ISFORGET] = true;
+        return;
     }
     if (streq(msg, "Your memories come flooding back.")) {
         borg.trait[BI_ISFORGET] = false;
+        return;
     }
 
     if (streq(msg, "You have been knocked out.")) {
         borg_note("Ignoring Messages While KO'd");
         borg.dont_react = true;
+        return;
     }
     if (streq(msg, "You are paralyzed")) {
         borg_note("Ignoring Messages While Paralyzed");
         borg.dont_react = true;
+        return;
     }
 
     /* Hallucination -- Open */
     if (streq(msg, "You feel drugged!")) {
         borg_note("# Hallucinating.  Special control of wanks.");
         borg.trait[BI_ISIMAGE] = true;
+        return;
     }
 
     if (streq(msg, "The draining fails.")) {
@@ -533,8 +547,13 @@ static void borg_parse_aux(char *msg, int len)
             return;
         }
     } else {
-        /* "It screams in pain." (etc) */
-        for (i = 0; suffix_pain[i]; i++) {
+        /* "It screams in pain." (etc)
+         * A monster's pain message names the monster, never the player, so
+         * a "You ..." message (such as "You feel yourself slow down.") is
+         * not one.  Left to this loop it is taken for a monster's pain and
+         * never reaches the timed effect handlers below.
+         */
+        for (i = 0; !prefix(msg, "You ") && suffix_pain[i]; i++) {
             /* "It screams in pain." (etc) */
             if (suffix(msg, suffix_pain[i])) {
                 tmp = strlen(suffix_pain[i]);
@@ -900,6 +919,8 @@ static void borg_parse_aux(char *msg, int len)
         return;
     }
 
+    /* temporary effects */
+
     /* protect from evil */
     if (prefix(msg, "You feel safe from evil!")) {
         borg.temp.prot_from_evil = true;
@@ -916,6 +937,42 @@ static void borg_parse_aux(char *msg, int len)
     }
     if (prefix(msg, "You feel yourself slow down.")) {
         borg.temp.fast = false;
+        return;
+    }
+    /* sprint */
+    if (prefix(msg, "You start sprinting.")) {
+        borg.temp.sprint = true;
+        return;
+    }
+    if (prefix(msg, "You suddenly stop sprinting.")) {
+        borg.temp.sprint = false;
+        return;
+    }
+    /* terror */
+    if (prefix(msg, "You feel the need to run away and fast!")) {
+        borg.temp.terror = true;
+        return;
+    }
+    if (prefix(msg, "The urge to run dissipates.")) {
+        borg.temp.terror = false;
+        return;
+    }
+    /* stone skin */
+    if (prefix(msg, "Your skin turns to stone.")) {
+        borg.temp.stone_skin = true;
+        return;
+    }
+    if (prefix(msg, "A fleshy shade returns to your skin.")) {
+        borg.temp.stone_skin = false;
+        return;
+    }
+    /* slow */
+    if (prefix(msg, "You feel yourself moving slower!")) {
+        borg.temp.slow = true;
+        return;
+    }
+    if (prefix(msg, "You feel yourself speed up.")) {
+        borg.temp.slow = false;
         return;
     }
     /* Bless */
