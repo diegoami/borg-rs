@@ -5,7 +5,9 @@ import argparse
 from importlib.machinery import SourceFileLoader
 from importlib.util import module_from_spec, spec_from_loader
 import json
+import os
 from pathlib import Path
+import subprocess
 
 from check import Build, ROOT, STREAMS, ZOO_SUITES, effect_receipt, git, read_id, receipt, sha, zoo
 
@@ -15,6 +17,13 @@ def manifest(directory):
         line.split("=", 1)
         for line in (directory / "manifest").read_text().splitlines()
     )
+
+
+def load_diff():
+    loader = SourceFileLoader("borg_diff", str(ROOT / "harness/diff"))
+    diff = module_from_spec(spec_from_loader(loader.name, loader))
+    loader.exec_module(diff)
+    return diff
 
 
 def verify(output, donor_commit, candidate_commit):
@@ -73,7 +82,7 @@ def verify(output, donor_commit, candidate_commit):
         print(f"{suite}: verified {expected_count} configurations and {observed} typed receipts")
 
 
-def verify_zoo(output, donor_source, checkout, donor_commit, candidate_commit):
+def load_builds(donor_source, donor_commit, candidate_commit):
     config = donor_source / "harness/borg.txt"
     builds = {}
     for role, source, directory, commit in [
@@ -86,12 +95,16 @@ def verify_zoo(output, donor_source, checkout, donor_commit, candidate_commit):
         if (git(source, "rev-parse", "HEAD") != commit
                 or build_id["git_rev"] != commit
                 or build_id["binary_sha256"] != sha(binary)):
-            raise ValueError(f"{role}: Zoo binary does not match the selected source")
+            raise ValueError(f"{role}: binary does not match the selected source")
         builds[role] = Build(source, binary, config, {"port_commit": commit}, build_id)
+    if builds["full"].build_id["rust_profile"] != "patched-v17":
+        raise ValueError("candidate is missing the patched-v17 build profile")
+    return builds
 
-    loader = SourceFileLoader("borg_diff", str(ROOT / "harness/diff"))
-    diff = module_from_spec(spec_from_loader(loader.name, loader))
-    loader.exec_module(diff)
+
+def verify_zoo(output, donor_source, checkout, donor_commit, candidate_commit):
+    builds = load_builds(donor_source, donor_commit, candidate_commit)
+    diff = load_diff()
     failures = []
     for suite in ZOO_SUITES:
         paths, outcomes, planned = zoo(builds, output / suite, 3, checkout, suite)
@@ -124,6 +137,83 @@ def verify_zoo(output, donor_source, checkout, donor_commit, candidate_commit):
         raise ValueError(f"{len(failures)} patched-v17 Zoo pairs differed: {failures}")
 
 
+def verify_recall(output, donor_source, donor_commit, candidate_commit):
+    builds = load_builds(donor_source, donor_commit, candidate_commit)
+    diff = load_diff()
+    fixtures = output / "saves"
+    fixtures.mkdir(parents=True)
+    env = {
+        **os.environ,
+        "BORGH_DATA_ROOT": str(ROOT / "angband/lib"),
+        "BORG_CONFIG_FILE": str(donor_source / "harness/borg.txt"),
+        "RUN_TIMEOUT_SECONDS": "120",
+        "SAVE_ROOT": str(fixtures),
+    }
+
+    def run(out, binary, impl, turns, flags, extra=(), **override):
+        executable = sha(binary)
+        subprocess.run(
+            [ROOT / "harness/run.sh", out, "721", "0", "0", str(turns), flags, "--", *extra],
+            env=dict(env, ANGBAND_BIN=str(binary), BORG_IMPL=impl, **override), check=True,
+        )
+        process = json.loads((out / "process.json").read_text())
+        if (process["exit_code"] != 0
+                or process["executable_sha256_before"] != executable
+                or process["executable_sha256_after"] != executable):
+            raise ValueError(f"{out}: fixture used an unverified binary")
+        return json.loads((out / "summary.json").read_text())
+
+    for case, affliction in [("healthy", None), ("poisoned", 7), ("cut", 8)]:
+        save = fixtures / f"{case}.save"
+        fixture = run(
+            output / case / "generator", ROOT / "build/c/game/angband", "c", 1_000, "menu",
+            ("-make-fixture", "5", "-save-on-stop", str(save)),
+            BORGH_TRACK_R_V17_RECALL_FIXTURE=case,
+        )
+        if fixture["stop_reason"] != "fixture" or not save.is_file():
+            raise ValueError(f"{case}: recall fixture save was not created")
+        native = output / case / "native"
+        full = output / case / "full"
+        turns = fixture["game_turns"] + 300
+        flags = f"menu,save={save.name},key-limit=40"
+        run(native, builds["native"].binary, "rust", turns, flags)
+        run(full, builds["full"].binary, "rust", turns, flags, BORG_SHADOW="full")
+        if not diff.compare_run(f"recall-{case}", str(native), str(full)):
+            raise ValueError(f"{case}: recall replay differs from the Rust donor")
+        if sha(native / "config.txt") != sha(full / "config.txt"):
+            raise ValueError(f"{case}: replay configuration differs from the Rust donor")
+        calls = receipt(full / "track-r.json", "full")
+        if calls["caution_lifecycle_check"] == 0:
+            raise ValueError(f"{case}: no caution lifecycle decision")
+        messages = (full / "messages.log").read_bytes().splitlines()
+        rests = [int(row.split()[0]) for row in messages if b"# Resting for Recall." in row]
+        key_codes = [
+            int(row.split()[2], 16) for row in (full / "keys.log").read_text().splitlines()
+        ]
+        if affliction is None:
+            if not rests:
+                raise ValueError("healthy: the Borg never reached recall rest")
+            start = rests[0]
+            commands = key_codes[start:start + 5]
+            if commands != [ord("R"), ord("5"), ord("0"), ord("0"), 0x9C]:
+                raise ValueError(f"healthy: incorrect recall rest keys {commands}")
+        else:
+            state = (full / "state.log").read_text().splitlines()
+            afflicted = [
+                any(timed.startswith(f"{affliction}:") for timed in row.split()[9][1:].split(","))
+                for row in state
+            ]
+            if not any(afflicted):
+                raise ValueError(f"{case}: replay did not observe the timed affliction")
+            if any(start >= len(afflicted) or afflicted[start] for start in rests):
+                raise ValueError(f"{case}: the Borg attempted recall rest while afflicted")
+        if case == "cut":
+            prefix = [ord("0"), ord("1"), 0x9C, ord("A")]
+            if not any(key_codes[i:i + 4] == prefix for i in range(len(key_codes) - 4)):
+                raise ValueError("cut: the cure did not exercise the activation repeat prefix")
+        print(f"Recall fixture {case} matched the donor, save sha256 {sha(save)}", flush=True)
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("output", type=Path)
@@ -131,10 +221,15 @@ if __name__ == "__main__":
     parser.add_argument("candidate")
     parser.add_argument("--zoo-checkout", type=Path)
     parser.add_argument("--donor-source", type=Path)
+    parser.add_argument("--recall-fixtures", action="store_true")
     args = parser.parse_args()
     if args.zoo_checkout:
         if args.donor_source is None:
             parser.error("--zoo-checkout requires --donor-source")
         verify_zoo(args.output, args.donor_source, args.zoo_checkout, args.donor, args.candidate)
+    elif args.recall_fixtures:
+        if args.donor_source is None:
+            parser.error("--recall-fixtures requires --donor-source")
+        verify_recall(args.output, args.donor_source, args.donor, args.candidate)
     else:
         verify(args.output, args.donor, args.candidate)
