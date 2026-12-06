@@ -681,8 +681,9 @@
       "smoke": "3/3",
       "full": "45/45",
       "options": "24/24",
-      "rust_source_sha256_prefix": "1710bbfd0e04b94a",
+      "rust_source_sha256_prefix": "9db759de719a9e31",
       "c_source_sha256_prefix": "73ba660f9042ccd7"
-    }
+    },
+    "track_o_gate": "passes locally at dce9ae16; the workflow does not trigger on PRs into main"
   }
 }

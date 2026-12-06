@@ -170,12 +170,18 @@ Rust scenarios exercise the one profile Rust has.
   profile does not link the engine-free stubs for the new tests).
 * C/Rust parity at the imported engine, same checkout for both roles,
   `harness/suite.sh` and `harness/diff`: smoke 3/3, full 45/45 and options 24/24
-  identical on keys, messages and state, at Rust source `1710bbfd0e04b94a` and C
+  identical on keys, messages and state, at Rust source `9db759de719a9e31` and C
   source `73ba660f9042ccd7`. The earlier runs (before and after merging main,
   on the old engine) are kept in the
   [validation receipt](../../validation/2026-12-05-c-v17r/README.md).
 * CI on the head: all five jobs pass, `vanilla-parity` included, against the
   unchanged vanilla pin.
+* Track O: the gate of `.github/workflows/track-o.yml` passes locally (ratchet,
+  kitcheck, mutlist, reflist, modules, test_tables, unit tests). The workflow
+  only triggers on `feature/track-o*` branches, so PR CI does not run it. The
+  first state of this branch failed the ratchet (a direct `borg_keypress` in
+  `generate_keypress`); the clearing of the "Cancelled" message is now a
+  `Command::ClearMessage` for the executor.
 
 ## Not claimed
 
