@@ -11,7 +11,7 @@ kept separate. The owner added O13b on 2026-12-04, after O11.
 
 | Item | Value |
 | --- | --- |
-| Donor | `main` at `985f99a70ac2dcc9585912130bb2e4f35c0b9737`, the promotion of Track O, frozen (`harness/track-o/check.py`, `DONOR`). See [LINEAGE.md](LINEAGE.md) for what it plays: the patched v16 Borg in the default build, and the stock Borg of Angband `c14fa18b0` in the vanilla build. |
+| Donor | `main` at `1fb11dc3505468ec42c7bfecf93532830c841d8d`, the promotion #488 and the vanilla brand names #498 (#496), frozen (`harness/track-o/check.py`, `DONOR`; owner decision 2026-12-07, #489). It plays v17R (#467) in the default build and the stock Borg of Angband `c14fa18b0` in the vanilla build ([LINEAGE.md](LINEAGE.md)). The first donor, until #489, was `main` at `985f99a70ac2dcc9585912130bb2e4f35c0b9737`, the promotion of Track O, which played the patched v16 Borg in the default build. `feature/track-o2` took in `main` (v17R) in the same pull request. |
 | Integration branch | `feature/track-o2`, created from the donor |
 | Task branches | `task/track-o2-<step>-<short-name>`, from `feature/track-o2`, merged back by pull request |
 | Label and milestone | `track:O`, "Track O2" |
@@ -37,6 +37,15 @@ Track O's gate, with one addition:
 
 A pull request merges into `feature/track-o2` when both sets of lanes and the
 ratchet pass.
+
+**The merged tree (#489).** The ratchet and its unit tests also run on the
+branch merged, in memory, with the branch it will meet
+(`harness/track-o/merged.sh`): a Track O2 branch with `main`, and a pull request
+into `main` with `main`, then `feature/track-o2`. #487 was a change that passed
+on both branches and failed only once they were merged. For `main` and pull
+requests into it the workflow runs the ratchet, the merged tree and the
+engine-free tests, but not the play lanes: `main` may change how the Borg plays
+(a carry), and C/Rust parity is its check (`rust-test`).
 
 ## The ratchet
 

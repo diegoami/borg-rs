@@ -23,11 +23,11 @@ part's mutable borrow.
 ## borg.rs
 
 - owns: `st.borg`, `st.core`
-- writes: `st.borg.dont_react`, `st.borg.in_shop`, `st.borg.status`, `st.borg.targeting`, `st.core.rand_local`, `st.core.step` (4 functions take the state mutably)
-- reads: `st.borg`, `st.core`, `st.game`, `st.items`, `st.log`
-- records: `st.log`
+- writes: `st.borg.dont_react`, `st.borg.in_shop`, `st.borg.status`, `st.borg.targeting`, `st.core.rand_local`, `st.core.step`, `st.update.failure` (4 functions take the state mutably)
+- reads: `st.borg`, `st.cmds`, `st.core`, `st.game`, `st.items`, `st.log`, `st.update`
+- records: `st.cmds`, `st.log`
 - lends the state to: `borg_commands.rs`, `borg_init.rs`, `borg_io.rs`, `borg_item.rs`, `borg_log.rs`, `borg_messages.rs`, `borg_messages_react.rs`, `borg_reincarnate.rs`, `borg_think.rs`, `borg_trait.rs`, `borg_update.rs`, `engine.rs`
-- game: game view, engine (22 uses)
+- game: game view, engine (23 uses)
 
 ## borg_buy_strategy.rs
 
@@ -294,9 +294,9 @@ part's mutable borrow.
 ## borg_item.rs
 
 - owns: `st.items`
-- writes: `st.items.items`, `st.items.safe_items` (3 functions take the state mutably)
-- reads: `st.cmds`, `st.item_val`, `st.items`, `st.store`
-- records: `st.cmds`
+- writes: `st.init.init_failure`, `st.items.items`, `st.items.safe_items` (3 functions take the state mutably)
+- reads: `st.cmds`, `st.init`, `st.item_val`, `st.items`, `st.log`, `st.store`
+- records: `st.cmds`, `st.log`
 - views: `Me`
 - lends the state to: `borg_inventory.rs`, `borg_store.rs`
 - game: knowledge table
@@ -429,7 +429,7 @@ part's mutable borrow.
 - reads: `st.borg`, `st.cmds`, `st.danger`, `st.fight_attack`, `st.fight_defend`, `st.game`, `st.glyph`, `st.io`, `st.items`, `st.kills`, `st.log`, `st.stairs`, `st.update`
 - records: `st.cmds`, `st.log`
 - lends the state to: `borg_flow_kill.rs`, `borg_io.rs`, `borg_messages_react.rs`, `borg_think.rs`
-- game: game view, knowledge table, engine (10 uses)
+- game: game view, knowledge table, engine (12 uses)
 
 ## borg_messages_react.rs
 

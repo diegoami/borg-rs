@@ -43,10 +43,11 @@ Tag names in borg-rs reuse the patched C milestone numbers. A tag in borg-rs and
 | (no v14 tag) | | better-borg-c v14 `cdfb6d477`, folded into v15R | |
 | `4.2.6-impact-v15` | `007e3a1b` | better-borg-c v15 `646ebfc2a` (v15R) | `574b618c3` |
 | `4.2.6-impact-v16` | `62899a63` | patched-borg-c v16, native snapshot `83e38276` (package `86ffcb7f`) | `c14fa18b0` (`4.2.6-297-gc14fa18b0`) |
+| `4.2.6-impact-v17` | (to be placed on the merge of PR #467) | patched-borg-c v17 `e08c901e` (v17R): patches 0151 to 0154 carried, 0146 to 0150 shown present, 0102 retired for the upstream text | `57ec343de` |
 
 Two other tags mark family experiments, not carries: `4.2.6-rs-town-v11` (`0e0439aa`, the no-store negative baseline) and `4.2.6-rs-town-trip-m13-v1` (`1443c2d1`, the town and trip integration on M13). The family's own tag form is `4.2.6-impact-v10-<variant>` ([FAMILY.md](FAMILY.md)); none has been placed yet.
 
-Each carry's evidence is in its record: [c-m2](adoption/c-m2/README.md) to [c-m10](adoption/c-m10/README.md), [c-v11r](adoption/c-v11r/README.md), [c-v12r](adoption/c-v12r/README.md), [c-v13r](adoption/c-v13r/README.md), [c-v15r](adoption/c-v15r/README.md) and [c-v16r](adoption/c-v16r/README.md). The receipts are under [validation/](validation/).
+Each carry's evidence is in its record: [c-m2](adoption/c-m2/README.md) to [c-m10](adoption/c-m10/README.md), [c-v11r](adoption/c-v11r/README.md), [c-v12r](adoption/c-v12r/README.md), [c-v13r](adoption/c-v13r/README.md), [c-v15r](adoption/c-v15r/README.md), [c-v16r](adoption/c-v16r/README.md) and [c-v17r](adoption/c-v17r/README.md). The receipts are under [validation/](validation/).
 
 ## One source, two builds
 
@@ -54,8 +55,10 @@ Since the vanilla harness (commits `b2c9e990` to `a4ccd0db`), one borg-rs source
 
 | Build | How | Plays like | Engine | Checked against |
 | --- | --- | --- | --- | --- |
-| **default (patched)** | `BORG_IMPL=rust harness/build.sh`, or the release build | the patched C Borg of the last carry (v16) | the vendored `angband/` (`c14fa18b0` with borg-rs's corrections and hooks) | the C suites (`harness/reference/smoke`, `full`, `options` …) and the v16R receipt |
+| **default (patched)** | `BORG_IMPL=rust harness/build.sh`, or the release build | the patched C Borg of the last carry (v17) | the vendored `angband/` (`57ec343de` with borg-rs's corrections and hooks) | the C suites (`harness/reference/smoke`, `full`, `options` …) and the v17R receipt ([validation/2026-12-05-c-v17r](validation/2026-12-05-c-v17r/README.md)) |
 | **vanilla** | `harness/vanilla/check.sh` (`--features vanilla-angband`) | the stock C Borg of upstream Angband | a pristine upstream checkout at `harness/vanilla/upstream-commit` (`c14fa18b0`) | `harness/reference/angband/c14fa18b0…/smoke` ([ANGBAND-REFERENCE.md](ANGBAND-REFERENCE.md)) |
+
+Since v17R the two builds use different engines: the default build the vendored `57ec343de`, the vanilla check the pristine `c14fa18b0`. The Rust Borg's engine headers match the vendored engine; the one difference to `c14fa18b0` (the chest trap `code` field) is not read by the Rust Borg. The pin moves only on its own decision: the stock Borg at `57ec343de` now holds the official forms of the v17 fixes (including the Word of Destruction relocation of the monster messages), which the vanilla build does not reproduce.
 
 The code differs between the two builds only at `cfg(feature = "vanilla-angband")` sites. A check on one build says nothing about the code that only the other build runs.
 
@@ -66,7 +69,7 @@ The code differs between the two builds only at `cfg(feature = "vanilla-angband"
 | Borg family | `4.2.6-impact-v10` | the accepted M10 snapshot | each variant against its control ([FAMILY.md](FAMILY.md)) |
 | [Track R](TRACK-R.md) (`feature/track-r`) | `a4ccd0db` ([#114](https://github.com/diegoami/borg-rs/pull/114)) | see below | the rewrite against the donor on the vanilla path; "the patched path has no Track R donor yet" |
 | [Track O](TRACK-O.md) (`feature/track-o`) | `a4ccd0db`, frozen | see below | the candidate against the donor, lane by lane (below) |
-| [Track O2](TRACK-O2.md) (`feature/track-o2`) | `985f99a7`, frozen | `main` after Track O's promotion (#417) | Track O's vanilla lanes plus the patched lanes (O10) |
+| [Track O2](TRACK-O2.md) (`feature/track-o2`) | `1fb11dc3`, frozen (since #489; `985f99a7` before) | `main` after the promotion #488, which plays v17R, and #498 (`985f99a7` was `main` after Track O's promotion #417, the patched v16 Borg) | Track O's vanilla lanes plus the patched lanes (O10), and the ratchet on the merged tree (#489) |
 
 **The donor `a4ccd0db` is `4.2.6-impact-v16` plus five commits.** One documents the tracks (`e0ce9ff8`). Four add the vanilla harness (`b2c9e990`, `dd1ffa9b`, `c5886425`, `a4ccd0db`), and with it the `vanilla-angband` code paths. So the donor's default build plays the patched v16 Borg, and its vanilla build plays the stock Borg of Angband `c14fa18b0`. `main` holds `e0ce9ff8`, but not the four harness commits.
 

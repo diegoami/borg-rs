@@ -219,7 +219,7 @@ pub(super) fn borg_attack_aux_bolt_unknown(st: &mut BorgState, dam: i32, typ: i3
     borg_note_bytes(&st.log, &m);
 
     /* Perform the action */
-    borg_execute(&st.cmds, if rod { Command::Zap(Slot(b_i)) } else { Command::Aim(Slot(b_i)) });
+    borg_execute(&st.cmds, if rod { Command::ZapUnknown(Slot(b_i)) } else { Command::AimUnknown(Slot(b_i)) });
 
     /* Use target */
     borg_execute(&st.cmds, Command::UseTarget);

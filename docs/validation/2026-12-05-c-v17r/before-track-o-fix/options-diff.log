@@ -1,0 +1,7 @@
+A: harness/out/c/options: impl=c (BORG_IMPL=c; executable c, CMakeCache c, BUILD_ID c) binary_sha256=ff2ef5bf539e10b7
+A:   built from c33b7a27d68f (dirty=no, inputs dirty=no) source_sha256=73ba660f9042ccd7; run at 8147dfdac5b3 (dirty=no) overrides=none
+B: harness/out/rust/options: impl=rust (BORG_IMPL=rust; executable rust, CMakeCache rust, BUILD_ID rust) binary_sha256=163c47d7c20606f1
+B:   built from c33b7a27d68f (dirty=yes, inputs dirty=no) source_sha256=1710bbfd0e04b94a; run at 8147dfdac5b3 (dirty=no) overrides=none
+24/24 runs identical (expected 24)
+messages.log compared in 24 run(s)
+state.log compared in 24 run(s)

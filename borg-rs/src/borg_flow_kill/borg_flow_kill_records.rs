@@ -407,6 +407,21 @@ pub fn borg_follow_kill(st: &mut BorgState, i: i32, rng: &mut dyn crate::rng::Dr
     clear_goal_after_move(st, pos);
 }
 
+/// The slot `borg_new_kill` steals when the table is full (`nxt` is 255 and
+/// the active slots are 1..=254): the tracking scans visit exactly those.
+/// Patched carry 0149 (patched-borg-c; neo-angband-tracker#656) draws
+/// `randint0(nxt - 1) + 1`, 1..=254. The stock Borg drew
+/// `randint1(nxt - 1) + 1`, 2..=255: slot 255 is outside the scans, so a monster put there is
+/// never refreshed or forgotten, and slot 1 was never chosen.
+pub(super) fn full_table_victim(nxt: i16, rng: &mut dyn crate::rng::Draw) -> i32 {
+    let n = rng.randint0((nxt - 1) as u32) + 1;
+    if cfg!(feature = "vanilla-angband") {
+        n + 1
+    } else {
+        n
+    }
+}
+
 /// Obtain a new "kill" index (`borg_new_kill`); -1 when the game has no
 /// monster at the grid.
 pub(super) fn borg_new_kill(st: &mut BorgState, r_idx: crate::borg_types::RaceIdx, at: loc, rng: &mut dyn crate::rng::Draw) -> i32 {
@@ -436,7 +451,7 @@ pub(super) fn borg_new_kill(st: &mut BorgState, r_idx: crate::borg_types::RaceId
         note(&st.log, &[b"# Too many monsters"]);
 
         // The tracking scans visit active slots 1..nxt.
-        n = rng.randint0((st.kills.nxt - 1) as u32) + 1;
+        n = full_table_victim(st.kills.nxt, rng);
 
         // Kill it
         borg_delete_kill(st, n);
@@ -569,4 +584,38 @@ pub(super) fn borg_new_kill(st: &mut BorgState, r_idx: crate::borg_types::RaceId
 
     // Return the monster
     n
+}
+
+#[cfg(test)]
+mod full_table_tests {
+    use super::full_table_victim;
+
+    /// A generator whose next draw is pinned (the endpoints of the range).
+    struct Pinned(i32);
+    impl crate::rng::Draw for Pinned {
+        fn randint0(&mut self, m: u32) -> i32 {
+            assert!((self.0 as u32) < m, "the pinned draw is out of range for randint0({m})");
+            self.0
+        }
+    }
+
+    /// Patched carry 0149: the table is full (`nxt` 255, active slots 1 to
+    /// 254) and the draw is pinned at each end of its range: the lowest
+    /// draw takes slot 1, the highest slot 254. The stock Borg took 2 and
+    /// 255, an unscanned slot.
+    #[test]
+    fn a_full_table_steals_inside_the_active_slots() {
+        let at = |draw: i32| full_table_victim(255, &mut Pinned(draw));
+        let (lowest, highest) = (at(0), at(253));
+        if cfg!(feature = "vanilla-angband") {
+            assert_eq!((lowest, highest), (2, 255));
+        } else {
+            assert_eq!((lowest, highest), (1, 254));
+        }
+        // every draw names a scanned slot (the stock draw could name 255)
+        for draw in 0..254 {
+            let n = at(draw);
+            assert!(cfg!(feature = "vanilla-angband") || (1..255).contains(&n), "draw {draw} chose slot {n}");
+        }
+    }
 }

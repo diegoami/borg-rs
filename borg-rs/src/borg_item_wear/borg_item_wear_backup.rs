@@ -57,6 +57,18 @@ pub(super) fn backup_forbidden(game: &crate::game_view::LiveGame, items: &crate:
     [randarts(&game) && item.art_idx != crate::borg_types::ArtIdx::NONE && !item.ident, item.cursed && !item.uncursable]
 }
 
+/// Whether wearing the backup `swap` is followed by the choice of the ring
+/// to replace. The game asks only when both ring slots are occupied; the
+/// carried Borg (patched-borg-c 0146) sends the key only then, where the
+/// stock Borg sent it for any ring. A swap index with no item (the
+/// armour-swap sentinel -1) names no ring (the checked lookup of
+/// docs/FORK-CORRECTIONS.md, "Backup ring item lookup").
+pub(super) fn backup_ring_choice_asked(items: &crate::borg_item::ItemState, swap: i32) -> bool {
+    let is_ring = items.items.get(swap as usize).is_some_and(|item| u32::from(item.tval) == TV_RING);
+    let both_full = items.items[inven_left() as usize].iqty != 0 && items.items[inven_right() as usize].iqty != 0;
+    is_ring && (cfg!(feature = "vanilla-angband") || both_full)
+}
+
 /// The emergency-swap choice (`borg_backup_swap`).
 ///
 /// The candidate with the lower danger is worn; the weapon wins a tie. A
@@ -190,14 +202,8 @@ pub fn borg_backup_swap(st: &mut BorgState, p: i32) -> bool {
 
         /* Wear it */
         borg_execute(&st.cmds, Command::WearBackup(Slot(swap)));
-        let left = inven_left();
-        let right = inven_right();
-        // The equipment prompt only appears when both rings are occupied.
-        if st.items.items.get(swap as usize).is_some_and(|item| u32::from(item.tval) == TV_RING)
-            && st.items.items[left as usize].iqty != 0
-            && st.items.items[right as usize].iqty != 0
-        {
-            borg_execute(&st.cmds, Command::ChooseEquip { slot: Slot(left), switch: false });
+        if backup_ring_choice_asked(&st.items, swap) {
+            borg_execute(&st.cmds, Command::ChooseEquip { slot: Slot(inven_left()), switch: false });
         }
 
         /* Did something */
@@ -206,4 +212,37 @@ pub fn borg_backup_swap(st: &mut BorgState, p: i32) -> bool {
 
     /* Nope */
     false
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::headers::list_tvals_h::{TV_RING, TV_SWORD};
+
+    /// Patched carry 0146 (patched-borg-c): the key that names the ring to
+    /// replace is queued only when both ring slots are occupied. The pack
+    /// holds the backup (slot 0); the cases are the ring slots, left and
+    /// right, empty or full.
+    #[test]
+    fn the_ring_choice_is_asked_only_with_both_ring_slots_full() {
+        let mut st = crate::test_state::warrior_in_a_room();
+        let items = &mut st.items;
+        items.items[0].tval = TV_RING as u8;
+        items.items[1].tval = TV_SWORD as u8;
+        let mut ask = |left: u8, right: u8, swap: i32| {
+            items.items[inven_left() as usize].iqty = left;
+            items.items[inven_right() as usize].iqty = right;
+            backup_ring_choice_asked(items, swap)
+        };
+        let stock = cfg!(feature = "vanilla-angband");
+        // a ring as the backup: the game asks only with both slots full
+        assert_eq!(ask(0, 0, 0), stock);
+        assert_eq!(ask(1, 0, 0), stock);
+        assert_eq!(ask(0, 1, 0), stock);
+        assert!(ask(1, 1, 0));
+        // controls, unchanged: a backup that is not a ring never asks, and
+        // neither does a swap index with no item
+        assert!(!ask(1, 1, 1));
+        assert!(!ask(1, 1, -1));
+    }
 }

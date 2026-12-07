@@ -74,6 +74,9 @@ through deliberate adoption. The [v15 carry](adoption/c-v15r/README.md)
 advanced the owner-accepted pin to `574b618c3` on 2026-11-20.
 The [v16 candidate](adoption/c-v16r/README.md) advances the vendored tree
 to `c14fa18b0` with the local fork corrections and harness hooks.
+The [v17 carry](adoption/c-v17r/README.md) advances it to the official
+`57ec343de` and carries patches 0151 to 0154. The vanilla pin
+(`harness/vanilla/upstream-commit`) stays at `c14fa18b0`; see that record.
 Verified milestones proceed through review, owner acceptance, and tagging.
 
 ## Reconcile and implement a bounded batch
