@@ -130,6 +130,12 @@ Notes on how the units were ported:
   observe the sleeper branch: the stock hit-chance formula gives the fixture
   monster no danger, so the branch is not entered there (review finding 1);
   that arm of the test was dropped rather than left to look like coverage.
+  Since #498 (#496) the vanilla build also keeps the stock names of the five
+  weak brand traits (`wep brand acid`, `elec`, `fire`, `cold`, `poison`), the
+  names of the stock Borg's trait table; the stock `borg.txt`'s dynamic
+  formulas use the first four. The five strong (x3)
+  traits keep their v17R names, which no stock formula uses. If the vanilla
+  pin moves, these five names follow the stock Borg's.
 * **Brand-table check, C versus Rust.** The C oracle's start-up check loops to
   `BORG_BRAND_MAX` whatever `z_info->brand_max` is and prints a note per
   constant; the Rust check clamps to the smaller table and prints one generic

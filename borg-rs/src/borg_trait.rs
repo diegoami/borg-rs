@@ -218,6 +218,19 @@ const BORG_ADJ_MAG_STAT: [i32; 38] = [
     27, 30, 33, 36, 39, 42, 45, 48, 51, 54, 57,
 ];
 
+/// The weak (x2) brand traits' names. The vanilla build keeps the stock
+/// reading of brands (carry 0153), which lands on these five traits, and so
+/// keeps the stock Borg's names for them: the stock `borg.txt` of Angband
+/// `c14fa18b0` names them in its dynamic formulas (#496).
+const fn wb_name(stock: &'static [u8], patched: &'static [u8]) -> &'static [u8] {
+    if cfg!(feature = "vanilla-angband") { stock } else { patched }
+}
+const WB_ACID2: &[u8] = wb_name(b"wep brand acid", b"wep brand acid2");
+const WB_ELEC2: &[u8] = wb_name(b"wep brand elec", b"wep brand elec2");
+const WB_FIRE2: &[u8] = wb_name(b"wep brand fire", b"wep brand fire2");
+const WB_COLD2: &[u8] = wb_name(b"wep brand cold", b"wep brand cold2");
+const WB_POIS2: &[u8] = wb_name(b"wep brand poison", b"wep brand poison2");
+
 /// The names of the `BI_*` traits (`prefix_pref`, without C's NULL end
 /// entry). NOTE: This must exactly match the enum in borg-trait.h.
 pub const PREFIX_PREF: [&[u8]; BI_MAX as usize] = [
@@ -437,11 +450,11 @@ pub const PREFIX_PREF: [&[u8]; BI_MAX as usize] = [
     b"wep kill demon",
     b"wep kill dragon",
     b"wep impact",
-    b"wep brand acid2",
-    b"wep brand elec2",
-    b"wep brand fire2",
-    b"wep brand cold2",
-    b"wep brand poison2",
+    WB_ACID2,
+    WB_ELEC2,
+    WB_FIRE2,
+    WB_COLD2,
+    WB_POIS2,
     b"wep brand acid3",
     b"wep brand elec3",
     b"wep brand fire3",
@@ -902,10 +915,14 @@ mod tests {
         assert_eq!(PREFIX_PREF[BI_ISFIXALL as usize], b"is fixall");
         assert_eq!(PREFIX_PREF[BI_WHERE_CURSED as usize], b"where cursed");
         assert_eq!(PREFIX_PREF[BI_CRSUNKNO as usize], b"unknown curse");
-        // Weapon brands (patched carry 0153): weak (x2) and strong (x3) apart
+        // Weapon brands (patched carry 0153): weak (x2) and strong (x3) apart.
+        // The vanilla build keeps the stock names for the weak ones (#496).
+        let x2 = if cfg!(feature = "vanilla-angband") { "" } else { "2" };
         for (bi, name) in [
-            (BI_WB_ACID2, "acid2"), (BI_WB_ELEC2, "elec2"), (BI_WB_FIRE2, "fire2"), (BI_WB_COLD2, "cold2"), (BI_WB_POIS2, "poison2"),
-            (BI_WB_ACID3, "acid3"), (BI_WB_ELEC3, "elec3"), (BI_WB_FIRE3, "fire3"), (BI_WB_COLD3, "cold3"), (BI_WB_POIS3, "poison3"),
+            (BI_WB_ACID2, format!("acid{x2}")), (BI_WB_ELEC2, format!("elec{x2}")), (BI_WB_FIRE2, format!("fire{x2}")),
+            (BI_WB_COLD2, format!("cold{x2}")), (BI_WB_POIS2, format!("poison{x2}")),
+            (BI_WB_ACID3, "acid3".into()), (BI_WB_ELEC3, "elec3".into()), (BI_WB_FIRE3, "fire3".into()),
+            (BI_WB_COLD3, "cold3".into()), (BI_WB_POIS3, "poison3".into()),
         ] {
             assert_eq!(PREFIX_PREF[bi as usize], format!("wep brand {name}").as_bytes());
         }
@@ -979,7 +996,8 @@ mod tests {
         let _table = crate::test_state::warrior_in_a_room();
         assert_eq!(dagger_brand_traits(None), Vec::<&str>::new());
         // Brand 1 (weak poison) is read as element 1, lightning
-        assert_eq!(dagger_brand_traits(Some(1)), vec!["wep brand elec2"]);
+        // (under the stock Borg's name for that trait, #496)
+        assert_eq!(dagger_brand_traits(Some(1)), vec!["wep brand elec"]);
         // Brand 5 (weak acid) is not read at all
         assert_eq!(dagger_brand_traits(Some(5)), Vec::<&str>::new());
     }
