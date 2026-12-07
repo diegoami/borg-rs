@@ -302,3 +302,33 @@ impl core::fmt::Display for PlayerRaceIdx {
         self.0.fmt(f)
     }
 }
+
+/// A player class by the game's index (`player_class.cidx`, the `classes`
+/// list) (#488 review).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct ClassIdx(pub u32);
+
+impl ClassIdx {
+    /// The index into the `classes` list, as the donor's `as usize`.
+    pub fn ix(self) -> usize {
+        self.0 as usize
+    }
+}
+
+impl core::fmt::Display for ClassIdx {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        self.0.fmt(f)
+    }
+}
+
+/// A class spell by the game's index (`class_spell.sidx`): the index into
+/// `player->spell_flags` and the Borg's magic table (#488 review).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct SpellIdx(pub i32);
+
+impl SpellIdx {
+    /// The index into `spell_flags` or the magic table, as the donor's `as usize`.
+    pub fn ix(self) -> usize {
+        self.0 as usize
+    }
+}

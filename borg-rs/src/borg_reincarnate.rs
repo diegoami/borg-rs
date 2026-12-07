@@ -103,7 +103,7 @@ pub fn borg_reincarnate_start(st: &mut BorgState) {
     borg_execute(&st.cmds, Command::Accept);
 
     // pick class
-    if class != st.game.class().cidx {
+    if class != st.game.class().cidx.0 {
         borg_execute(&st.cmds, Command::ChooseMenu(MenuEntry(class as i32)));
     }
     borg_execute(&st.cmds, Command::Accept);

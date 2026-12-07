@@ -12,7 +12,8 @@ Exceptions are named in `baseline.json` under "exceptions": a list of
 {"file", "fn", "reason"} per measure. `fn` is the name of the enclosing
 function (the innermost `fn` item that contains the position), a shell
 pattern of such names (`dungeon_*`), one field of a struct outside any
-function (`BorgItem.activ_idx`, #482), or "*" for the whole file. Positions inside an exception do not count. Every exception has
+function (`Struct.field`, #482; no committed rule uses this form at present),
+or "*" for the whole file. Positions inside an exception do not count. Every exception has
 a reason, and the list is printed so that a reviewer sees it grow; an exception
 that excepts nothing fails the check (#437).
 """
@@ -302,7 +303,9 @@ RAW_INT = re.compile(
     # the first living unique (a race)
     r"|hole|shop|ware|art_idx|ego_idx|first_living_unique"
     # #482: any index by name (`*_idx`, `*_index`)
-    r"|\w+_idx|\w+_index)"
+    r"|\w+_idx|\w+_index"
+    # #488 review: the donor's own class, book and spell indices
+    r"|sidx|bidx|cidx)"
     r"\s*:\s*(?:i8|i16|i32|i64|i128|isize|u8|u16|u32|u64|u128|usize)\b(?!\s*::)"
     # #468: a function named as a slot or an index (`*_slot`, `*_idx`, and
     # their `_as` forms) that returns one as a bare integer, or an Option of one;

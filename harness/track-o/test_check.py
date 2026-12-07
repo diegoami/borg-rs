@@ -312,6 +312,11 @@ class RatchetTests(unittest.TestCase):
         # line_index; not an Option field, nor a function whose name only
         # starts with raw
         self.assertEqual(self.count(code, "raw_ints"), 7)
+        # #488 review: the donor's own class, book and spell indices
+        code = ("struct C { cidx: u32, sidx: i32, bidx: i32, ridx_x: SpellIdx }\n"
+                "fn class(cidx: u32) {} fn flags(sidx: i32) {} fn f(c: ClassIdx, s: SpellIdx) {}")
+        # cidx, sidx, bidx and the two parameters; not a typed one
+        self.assertEqual(self.count(code, "raw_ints"), 5)
 
     def test_field_exception(self):
         """#482: an exception can name one field of a struct."""
