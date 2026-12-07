@@ -383,11 +383,16 @@ pub fn borg_caution(st: &mut BorgState, rng: &mut dyn crate::rng::Draw) -> bool 
         return true;
     }
 
-    // If I am waiting for recall,  & safe, then stay put.
+    // If I am waiting for recall, & safe, and not taking damage, stay put.
+    // (Patched carry 0151, official Angband `f514618`: poison and cuts
+    // cost hit points every turn, so the stock rest is not taken.)
+    let afflicted = !cfg!(feature = "vanilla-angband")
+        && (st.borg.tr(BI_ISPOISONED) != 0 || st.borg.tr(BI_ISCUT) != 0);
     if st.borg.goal.recalling != 0
         && crate::borg_flow_misc::borg_check_rest(st, st.borg.c)
         && st.borg.tr(BI_CDEPTH) != 0
         && st.borg.tr(BI_ISHUNGRY) == 0
+        && !afflicted
     {
         // rest here until lift off
         borg_note(&st.log, "# Resting for Recall.");
@@ -396,6 +401,16 @@ pub fn borg_caution(st: &mut BorgState, rng: &mut dyn crate::rng::Draw) -> bool 
         // I'm not in a store
         st.borg.in_shop = false;
 
+        return true;
+    }
+
+    // Waiting for recall but not resting: the heal is skipped when fleeing
+    // (0151, official `f514618`)
+    if !cfg!(feature = "vanilla-angband")
+        && st.borg.goal.fleeing
+        && st.borg.goal.recalling != 0
+        && borg_heal(st, pos_danger, rng)
+    {
         return true;
     }
 
@@ -905,6 +920,75 @@ mod engine_free_tests {
         st.borg.avoidance = chp;
         let acted = super::borg_caution(&mut st, &mut rng);
         (acted, st.cmds.recorded(), st.log.pending())
+    }
+
+    /// Caution while waiting for Word of Recall (patched carry 0151, the
+    /// official Angband commit `f514618`; the C fixture is
+    /// `tools/recall-rest-scenario.c` in patched-borg-c): a safe, fed
+    /// Warrior on dungeon level 5 with five rations, Recall active, given
+    /// a timed effect, whether it is fleeing, the pack's extra potions
+    /// (kind, quantity) and the monsters beside it. Returns the commands
+    /// the decision recorded.
+    fn recall_wait(timed: Option<usize>, fleeing: bool, extra: &[(u32, u8, &str)], monsters: &[(u16, i32, i32, i16, bool)]) -> Vec<Command> {
+        use crate::test_tables::KIND_RATION;
+        let mut st = crate::test_state::warrior_in_a_room_with(|v| {
+            if let Some(t) = timed {
+                v.timed[t] = 10;
+            }
+        });
+        // The item tables are read from the game in play (`borg_init_item_val`);
+        // here the one sval the food count needs is set by hand.
+        st.item_val.sv_food_ration = i32::from(crate::test_tables::SV_FOOD_RATION);
+        crate::test_state::carry(&mut st, 0, KIND_RATION, 5, "5 Rations of Food");
+        for (slot, &(kind, qty, name)) in extra.iter().enumerate() {
+            crate::test_state::carry(&mut st, slot + 1, kind, qty, name);
+        }
+        for &(r, x, y, hp, awake) in monsters {
+            crate::test_state::add_monster(&mut st, crate::borg_types::RaceIdx(r), x, y, hp, awake);
+        }
+        crate::test_state::snapshot(&mut st);
+        crate::test_state::think_before_dungeon(&mut st);
+        st.borg.goal.recalling = 1000;
+        st.borg.goal.fleeing = fleeing;
+        st.borg.avoidance = st.game.notice().chp;
+        let mut rng = crate::rng::QuickRng { value: 1 };
+        super::borg_caution(&mut st, &mut rng);
+        st.cmds.recorded()
+    }
+
+    #[test]
+    fn recall_wait_rests_only_when_not_poisoned_or_cut() {
+        use crate::headers::list_player_timed_h::{TMD_CUT, TMD_POISONED};
+        let rest = vec![Command::RestTurns(500)];
+        // Controls: a healthy Borg rests, calm or fleeing (both builds)
+        assert_eq!(recall_wait(None, false, &[], &[]), rest);
+        assert_eq!(recall_wait(None, true, &[], &[]), rest);
+        // The four affliction cases: poisoned or cut, calm or fleeing, no
+        // cure in the pack. The stock Borg rests until it dies; the carry
+        // does not rest.
+        // (The vanilla build is the stock Borg, which does rest.)
+        let stock = cfg!(feature = "vanilla-angband");
+        for t in [TMD_POISONED as usize, TMD_CUT as usize] {
+            for fleeing in [false, true] {
+                assert_eq!(recall_wait(Some(t), fleeing, &[], &[]) == rest, stock, "timed {t} fleeing {fleeing}");
+            }
+        }
+        // Control: poisoned and fleeing with a cure in the pack still
+        // acts (it is not the rest), as the C fixture's cure case
+        let clw = [(crate::test_tables::KIND_CLW, 3, "3 Potions of Cure Light Wounds")];
+        assert_eq!(recall_wait(Some(TMD_POISONED as usize), true, &clw, &[]) == rest, stock);
+    }
+
+    #[test]
+    fn recall_wait_with_a_monster_beside_the_borg_does_not_rest() {
+        // Control, unchanged by the carry: `borg_check_rest` refuses a rest
+        // with a monster adjacent, poisoned or not.
+        use crate::headers::list_player_timed_h::TMD_POISONED;
+        use crate::test_tables::FLOATING_EYE as E;
+        let rest = vec![Command::RestTurns(500)];
+        for t in [None, Some(TMD_POISONED as usize)] {
+            assert_ne!(recall_wait(t, true, &[], &[(E, 51, 30, 11, true)]), rest);
+        }
     }
 
     #[test]

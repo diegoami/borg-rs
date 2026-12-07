@@ -12,6 +12,28 @@
 use crate::headers::z_type_h::loc;
 use crate::state::BorgState;
 
+/// The game's brands as the knowledge table holds them, `(resist flag,
+/// vulnerability flag, multiplier)` by the game's brand index
+/// (brand.txt, read by the test `the_brand_table_is_the_games`).
+pub(crate) fn brands() -> Vec<(i32, i32, i32)> {
+    use crate::headers::list_mon_race_flags_h::{RF_HURT_COLD, RF_HURT_FIRE, RF_IM_ACID, RF_IM_COLD, RF_IM_ELEC, RF_IM_FIRE, RF_IM_POIS};
+    let (acid, elec, fire, cold, pois) = (RF_IM_ACID as i32, RF_IM_ELEC as i32, RF_IM_FIRE as i32, RF_IM_COLD as i32, RF_IM_POIS as i32);
+    let (hurt_fire, hurt_cold) = (RF_HURT_FIRE as i32, RF_HURT_COLD as i32);
+    vec![
+        (0, 0, 0),
+        (pois, 0, 2),
+        (cold, hurt_cold, 2),
+        (fire, hurt_fire, 2),
+        (elec, 0, 2),
+        (acid, 0, 2),
+        (pois, 0, 3),
+        (cold, hurt_cold, 3),
+        (fire, hurt_fire, 3),
+        (elec, 0, 3),
+        (acid, 0, 3),
+    ]
+}
+
 /// A level 10 Human Warrior, unhurt, carrying nothing but a lit torch, in a
 /// lit empty room on dungeon level 5, the Borg's settings at their
 /// defaults, as `borg_think` leaves it for the dungeon think. Without food
@@ -40,6 +62,12 @@ pub(crate) fn warrior_in_a_room_with(change: impl FnOnce(&mut crate::game_view::
     k.z.store_max = crate::test_tables::STORE_MAX;
     k.z.store_inven_max = crate::test_tables::STORE_INVEN_MAX;
     k.z.act_max = 1;
+    // The game's brands (brand.txt), at the indices the game gives them:
+    // the file lists them strongest first and the game numbers them from
+    // the end of the file, index 0 the blank brand
+    // ((resist flag, vulnerability flag, multiplier), `the_brand_table_is_the_games`)
+    k.brands = brands();
+    k.z.brand_max = k.brands.len() as u8;
     // The test races (monster.txt; index 0 the game's blank race, which
     // the unset unique ids, `st.borg.id`, name) and the game's tables.
     k.z.mon_blows_max = u16::from(crate::test_tables::MON_BLOWS_MAX);

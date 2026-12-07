@@ -97,7 +97,10 @@ pub(super) fn borg_launch_bolt_aux_hack(st: &BorgState, sc: &mut FightScratch, i
     let p2 = borg_danger_one_kill(st, loc { y: dy, x: dx }, 1, i, true, false);
 
     /* Avoid waking most "hard" sleeping monsters */
-    if !kill.awake && p2 > avoid(&st.borg) / 2 && d <= i32::from(kill.power) {
+    // (Patched carry 0148 leaves a sleeper alone when the damage does not
+    // exceed its hit points, `d <= power`; the stock test is `d < power`.)
+    let sleeper = if cfg!(feature = "vanilla-angband") { d < i32::from(kill.power) } else { d <= i32::from(kill.power) };
+    if !kill.awake && p2 > avoid(&st.borg) / 2 && sleeper {
         return -999;
     }
 

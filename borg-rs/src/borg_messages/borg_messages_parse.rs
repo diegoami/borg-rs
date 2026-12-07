@@ -142,6 +142,13 @@ pub(super) fn borg_parse_aux(st: &mut BorgState, msg: &[u8], len: i32) {
         return;
     }
 
+    // Ignore canceled repeat messages (0152, official `9e4fdff`)
+    if !cfg!(feature = "vanilla-angband") && prefix(msg, b"Cancelled") {
+        // canceling clears old failures
+        st.update.failure = false;
+        return;
+    }
+
     if prefix(msg, b"The cave ") {
         borg_react(st, msg, b"QUAKE:Somebody");
         st.glyph.needs_new_sea = true;
@@ -155,27 +162,45 @@ pub(super) fn borg_parse_aux(st: &mut BorgState, msg: &[u8], len: i32) {
     }
 
     // amnesia attacks, re-id wands, staves, equipment.
+    // (0152, official `9e4fdff`: each of these now ends the parse; the
+    // stock Borg fell through to the later tests.)
+    let ends = !cfg!(feature = "vanilla-angband");
     if prefix(msg, b"You feel your memories fade.") {
         // Set the borg flag
         st.borg.trait_[BI_ISFORGET as usize] = 1;
+        if ends {
+            return;
+        }
     }
     if streq(msg, b"Your memories come flooding back.") {
         st.borg.trait_[BI_ISFORGET as usize] = 0;
+        if ends {
+            return;
+        }
     }
 
     if streq(msg, b"You have been knocked out.") {
         borg_note(&st.log, "Ignoring Messages While KO'd");
         st.borg.dont_react = true;
+        if ends {
+            return;
+        }
     }
     if streq(msg, b"You are paralyzed") {
         borg_note(&st.log, "Ignoring Messages While Paralyzed");
         st.borg.dont_react = true;
+        if ends {
+            return;
+        }
     }
 
     // Hallucination -- Open
     if streq(msg, b"You feel drugged!") {
         borg_note(&st.log, "# Hallucinating.  Special control of wanks.");
         st.borg.trait_[BI_ISIMAGE as usize] = 1;
+        if ends {
+            return;
+        }
     }
 
     if streq(msg, b"The draining fails.") {
@@ -394,6 +419,9 @@ pub(super) fn borg_parse_aux(st: &mut BorgState, msg: &[u8], len: i32) {
 
     // Temporary effects (each test returns when it matches)
     if set_temp(st, msg, TEMP_EFFECTS) {
+        return;
+    }
+    if !cfg!(feature = "vanilla-angband") && set_temp(st, msg, TEMP_SPEED_EFFECTS) {
         return;
     }
 
@@ -644,8 +672,13 @@ pub(super) fn parse_monster_message(st: &mut BorgState, msg: &[u8], len: i32) ->
     let who_after = |tmp: usize| who_text(size_of_int(1 + len - (tmp as i32 + 1)), &msg[tmp..]);
 
     // "It screams in pain." (etc)
+    // A monster's pain message names the monster, never the player, so a
+    // "You ..." message ("You feel yourself slow down.") is not one: left
+    // to this test it never reaches the timed effects (patched-borg-c
+    // 0154, neo-angband-tracker#647).
     let pain = st.messages.suffix_pain.as_ref().expect("pain messages not initialised");
-    if let Some(p) = pain.iter().find(|p| suffix(msg, p)) {
+    let not_you = cfg!(feature = "vanilla-angband") || !prefix(msg, b"You ");
+    if let Some(p) = pain.iter().filter(|_| not_you).find(|p| suffix(msg, p)) {
         let who = who_before(p.len());
         borg_react(st, msg, &tagged(b"PAIN:", &who));
         return true;

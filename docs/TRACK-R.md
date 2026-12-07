@@ -1,20 +1,20 @@
 # Track R — rewrite the Rust Borg
 
 Track R re-expresses the behavior of a pinned Rust Borg in the
-[Reborn layered architecture](https://github.com/diegoami/borg-reborn-rs/blob/main/docs/architecture/reborn-layers.md).
+[Reborn layered architecture](https://github.com/diegoami/Parametrized-Borg/blob/main/docs/architecture/reborn-layers.md).
 The upstream C comparison measures the Rust donor's fidelity. Track R
 measures the rewrite against that exact Rust donor.
 
 The [GitHub epic](https://github.com/diegoami/borg-rs/issues/115) tracks
 implementation issues, dependencies, and milestone exit criteria.
 
-[Reborn Track R](https://github.com/diegoami/borg-reborn-rs/issues/217)
+[Reborn Track R](https://github.com/diegoami/Parametrized-Borg/issues/217)
 started with a read-only view of native state and a pure danger helper
 behind a shadow check. Its accepted
-[R4.5 run](https://github.com/diegoami/borg-reborn-rs/pull/1286) compared
+[R4.5 run](https://github.com/diegoami/Parametrized-Borg/pull/1286) compared
 the pinned Rust reference with the candidate in check and switch modes.
 Both modes matched all 45 starts. The
-[R5 gate](https://github.com/diegoami/borg-reborn-rs/issues/1449) also
+[R5 gate](https://github.com/diegoami/Parametrized-Borg/issues/1449) also
 requires coverage by policy entry and keeps evidence from failed cells.
 
 ## Donor paths
@@ -90,7 +90,7 @@ checkpoint.
 Start with a typed, read-only view over the current `BorgState` and a
 small assessment function. Use the existing `wall_like` terrain
 predicate in `borg-rs/src/borg_danger.rs` as the first seam, following
-[Reborn's R1 precedent](https://github.com/diegoami/borg-reborn-rs/pull/261).
+[Reborn's R1 precedent](https://github.com/diegoami/Parametrized-Borg/pull/261).
 Keep the caller's vanilla terrain conditions and native distance and
 movement logic intact. Exercise every terrain value the predicate
 distinguishes and prove an injected mismatch fails the gate.
