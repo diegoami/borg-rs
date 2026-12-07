@@ -471,7 +471,7 @@ pub fn borg_item_analyze(
             }
             let (resist_flag, _, multiplier) = crate::knowledge::brand_resist_vuln_multiplier(i);
             if let Some(index) = brand_index(resist_flag, multiplier) {
-                item.brands[index] = true;
+                item.brands[index.ix()] = true;
             }
         }
     }
@@ -636,12 +636,12 @@ pub fn borg_ego_has_random_power(ego_idx: crate::borg_types::EgoIdx) -> bool {
 /// multiplier (`borg_item_analyze`'s brand block): a weak (x2) brand of
 /// the element, or any other multiplier as the strong (x3) one, as C does.
 /// `None` for a brand whose resist flag is not one of the five elements.
-pub(crate) fn brand_index(resist_flag: i32, multiplier: i32) -> Option<usize> {
+pub(crate) fn brand_index(resist_flag: i32, multiplier: i32) -> Option<crate::borg_types::BrandIdx> {
     use crate::borg_headers::borg_item_h::*;
     use crate::headers::list_mon_race_flags_h::{RF_IM_ACID, RF_IM_COLD, RF_IM_ELEC, RF_IM_FIRE, RF_IM_POIS};
     let weak = multiplier == 2;
     let flag = resist_flag as u32;
-    Some(if flag == RF_IM_ACID {
+    Some(crate::borg_types::BrandIdx(if flag == RF_IM_ACID {
         if weak { BORG_BRAND_ACID2 } else { BORG_BRAND_ACID3 }
     } else if flag == RF_IM_FIRE {
         if weak { BORG_BRAND_FIRE2 } else { BORG_BRAND_FIRE3 }
@@ -653,7 +653,7 @@ pub(crate) fn brand_index(resist_flag: i32, multiplier: i32) -> Option<usize> {
         if weak { BORG_BRAND_POIS2 } else { BORG_BRAND_POIS3 }
     } else {
         return None;
-    })
+    }))
 }
 
 /// The brands an item is noted to have, in the order acid, lightning,

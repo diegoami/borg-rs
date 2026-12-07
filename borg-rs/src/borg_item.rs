@@ -303,7 +303,7 @@ pub fn borg_init_item(st: &mut BorgState) {
         }
         for i in 1..BORG_BRAND_MAX.min(brand_max) {
             let (resist_flag, _, multiplier) = crate::knowledge::brand_resist_vuln_multiplier(i);
-            if crate::borg_item_analyze::brand_index(resist_flag, multiplier) != Some(i) {
+            if crate::borg_item_analyze::brand_index(resist_flag, multiplier) != Some(crate::borg_types::BrandIdx(i)) {
                 borg_note(&st.log, &format!("borg init failure brand {i} (resist flag {resist_flag}, multiplier {multiplier}) is not the Borg's brand {i}"));
                 st.init.init_failure = true;
             }

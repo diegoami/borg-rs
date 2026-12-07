@@ -57,6 +57,23 @@ pub struct MenuEntry(pub i32);
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct EffectChoice(pub i32);
 
+/// A weapon brand by the Borg's own brand index (`BORG_BRAND_*`, carry 0153):
+/// the weak (x2) or the strong (x3) brand of an element (#487). Index 0
+/// (`BORG_BRAND_NONE`, also `BrandIdx::default()`) is the table's blank
+/// entry; `brand_index` says "no brand" with `None`, not with index 0, so
+/// the type has no `NONE`. This types the producer side (`brand_index`); the
+/// readers of `item.brands` still index it with the raw `BORG_BRAND_*`
+/// constants (#492).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct BrandIdx(pub usize);
+
+impl BrandIdx {
+    /// The index into an item's brands (`item.brands`).
+    pub fn ix(self) -> usize {
+        self.0
+    }
+}
+
 /// A monster race by its index in the game's race table (`r_info[ridx]`,
 /// `race->ridx`). 0 is the table's unused first entry, which the kill
 /// records use for "no race".
