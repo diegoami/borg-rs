@@ -58,7 +58,12 @@ pub struct MenuEntry(pub i32);
 pub struct EffectChoice(pub i32);
 
 /// A weapon brand by the Borg's own brand index (`BORG_BRAND_*`, carry 0153):
-/// the weak (x2) or the strong (x3) brand of an element (#487).
+/// the weak (x2) or the strong (x3) brand of an element (#487). Index 0
+/// (`BORG_BRAND_NONE`, also `BrandIdx::default()`) is the table's blank
+/// entry; `brand_index` says "no brand" with `None`, not with index 0, so
+/// the type has no `NONE`. This types the producer side (`brand_index`); the
+/// readers of `item.brands` still index it with the raw `BORG_BRAND_*`
+/// constants (#492).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct BrandIdx(pub usize);
 
