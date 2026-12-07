@@ -89,7 +89,7 @@ pub struct PlayerRace {
 /// the fields the Borg reads, and its magic.
 #[derive(Clone, Debug, Default)]
 pub struct PlayerClass {
-    pub cidx: u32,
+    pub cidx: crate::borg_types::ClassIdx,
     /// `name` (bytes up to the NUL)
     pub name: Vec<u8>,
     pub c_adj: [i32; 5],
@@ -122,8 +122,8 @@ pub struct ClassBook {
 pub struct ClassSpell {
     /// `name` (bytes up to the NUL)
     pub name: Vec<u8>,
-    pub sidx: i32,
-    pub bidx: i32,
+    pub sidx: crate::borg_types::SpellIdx,
+    pub bidx: crate::borg_types::BookIdx,
     pub slevel: i32,
     pub smana: i32,
     pub sfail: i32,
@@ -265,21 +265,21 @@ pub fn store_feat_name(store: usize) -> Vec<u8> {
 }
 
 /// `classes[cidx]` (panics for a class the game does not have).
-pub fn class(cidx: u32) -> &'static PlayerClass {
+pub fn class(cidx: crate::borg_types::ClassIdx) -> &'static PlayerClass {
     let classes = &know().classes;
-    assert!((cidx as usize) < classes.len(), "class {cidx} out of range");
-    &classes[cidx as usize]
+    assert!(cidx.ix() < classes.len(), "class {cidx} out of range");
+    &classes[cidx.ix()]
 }
 
 /// `player_id2class(id)->name` (panics where C would read through NULL).
 pub fn class_name_by_id(id: u32) -> &'static [u8] {
-    &class(id).name
+    &class(crate::borg_types::ClassIdx(id)).name
 }
 
 /// The `cidx` of the first class in the `classes` list whose name equals
 /// `name` ignoring ASCII case (`my_stricmp`), or -1.
 pub fn find_class(name: &[u8]) -> i32 {
-    know().classes.iter().find(|c| c.name.eq_ignore_ascii_case(name)).map_or(-1, |c| c.cidx as i32)
+    know().classes.iter().find(|c| c.name.eq_ignore_ascii_case(name)).map_or(-1, |c| c.cidx.0 as i32)
 }
 
 /// `races[ridx]` (the player race; panics for a race the game does not have).
@@ -783,7 +783,7 @@ mod tests {
             sval,
             dungeon: false,
             num_spells: spells.len() as i32,
-            spells: spells.iter().map(|&sidx| ClassSpell { sidx, ..Default::default() }).collect(),
+            spells: spells.iter().map(|&sidx| ClassSpell { sidx: crate::borg_types::SpellIdx(sidx), ..Default::default() }).collect(),
         }
     }
 
@@ -792,10 +792,10 @@ mod tests {
         // player-spell.c: spell_by_index walks the books, counting spells.
         let c = PlayerClass { total_spells: 5, books: vec![book(90, 1, &[0, 1]), book(90, 2, &[2, 3, 4])], ..Default::default() };
         assert_eq!(c.spell_by_index(-1).map(|s| s.sidx), None);
-        assert_eq!(c.spell_by_index(0).map(|s| s.sidx), Some(0));
-        assert_eq!(c.spell_by_index(1).map(|s| s.sidx), Some(1));
-        assert_eq!(c.spell_by_index(2).map(|s| s.sidx), Some(2));
-        assert_eq!(c.spell_by_index(4).map(|s| s.sidx), Some(4));
+        assert_eq!(c.spell_by_index(0).map(|s| s.sidx), Some(crate::borg_types::SpellIdx(0)));
+        assert_eq!(c.spell_by_index(1).map(|s| s.sidx), Some(crate::borg_types::SpellIdx(1)));
+        assert_eq!(c.spell_by_index(2).map(|s| s.sidx), Some(crate::borg_types::SpellIdx(2)));
+        assert_eq!(c.spell_by_index(4).map(|s| s.sidx), Some(crate::borg_types::SpellIdx(4)));
         assert_eq!(c.spell_by_index(5).map(|s| s.sidx), None);
         // obj_kind_can_browse: the tval and sval of one of the books
         assert!(c.can_browse(90, 2));
@@ -839,8 +839,8 @@ mod tests {
     fn find_class_ignores_case() {
         let mut t = for_tests_table();
         t.classes = vec![
-            PlayerClass { cidx: 0, name: b"Warrior".to_vec(), ..Default::default() },
-            PlayerClass { cidx: 1, name: b"Mage".to_vec(), ..Default::default() },
+            PlayerClass { cidx: crate::borg_types::ClassIdx(0), name: b"Warrior".to_vec(), ..Default::default() },
+            PlayerClass { cidx: crate::borg_types::ClassIdx(1), name: b"Mage".to_vec(), ..Default::default() },
         ];
         assert!(install(t));
         assert_eq!(find_class(b"mage"), 1);

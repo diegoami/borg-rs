@@ -92,7 +92,7 @@ pub(crate) fn warrior_in_a_room_with(change: impl FnOnce(&mut crate::game_view::
         res_level: vec![0; crate::headers::object_h::ELEM_MAX as usize],
     }];
     k.classes = vec![crate::knowledge::PlayerClass {
-        cidx: 0,
+        cidx: crate::borg_types::ClassIdx(0),
         name: b"Warrior".to_vec(),
         c_adj: [3, -2, -2, 2, 2],
         c_skills: [25, 20, 18, 18, 0, 10, 70, 55, 55, 0],

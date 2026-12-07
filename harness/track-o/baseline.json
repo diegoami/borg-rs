@@ -519,6 +519,73 @@
         "fn": "dungeon_notice",
         "reason": "O9: a live notice, not a trial: it computes the Borg's traits from its own records (the dungeon think's notice check, after a wield or a swap)"
       }
+    ],
+    "raw_ints": [
+      {
+        "file": "borg.rs",
+        "fn": "GoalItem::raw",
+        "reason": "#482: hands out the donor's raw integer (-1 for none) where the typed record is compared with the game's integer or printed (the town records)"
+      },
+      {
+        "file": "borg_goal.rs",
+        "fn": "BorgGoal::shop_raw",
+        "reason": "#482: hands out the donor's raw integer (-1 for none) where the typed record is compared with the game's integer or printed (the shop the Borg is in, the dump, the notes)"
+      },
+      {
+        "file": "borg_goal.rs",
+        "fn": "BorgGoal::ware_raw",
+        "reason": "#482: hands out the donor's raw integer (-1 for none) where the typed record is compared with the game's integer or printed (the dump, the notes)"
+      },
+      {
+        "file": "borg_formulas.rs",
+        "fn": "*",
+        "reason": "#482: the formula engine: a formula's range position, calculation and value positions in its own tables (math_section, get_value_index), not the game's indices. A whole-file rule: the position in the trait FormulaEnv's default method `value` cannot be named apart from `MeEnv::value` (#488 review)"
+      },
+      {
+        "file": "borg_formulas_calc.rs",
+        "fn": "*",
+        "reason": "#482: the formula engine: a formula's range position, calculation and value positions in its own tables (math_section, get_value_index), not the game's indices. A whole-file rule: one position is a trait method declaration without a body (CalcEnv::calculate_from_value), which no function rule can name (#488 review)"
+      },
+      {
+        "file": "borg_formulas/borg_formulas_parse.rs",
+        "fn": "calculate",
+        "reason": "#482: the formula engine: a formula's range position, calculation and value positions in its own tables (math_section, get_value_index), not the game's indices"
+      },
+      {
+        "file": "borg_formulas/borg_formulas_parse.rs",
+        "fn": "get_value_index",
+        "reason": "#482: the formula engine: a formula's range position, calculation and value positions in its own tables (math_section, get_value_index), not the game's indices"
+      },
+      {
+        "file": "borg_formulas/borg_formulas_parse.rs",
+        "fn": "calculate_from_value",
+        "reason": "#482: the formula engine: a formula's range position, calculation and value positions in its own tables (math_section, get_value_index), not the game's indices"
+      },
+      {
+        "file": "borg_formulas/borg_formulas_power.rs",
+        "fn": "reward_value",
+        "reason": "#482: the formula engine: a formula's range position, calculation and value positions in its own tables (math_section, get_value_index), not the game's indices"
+      },
+      {
+        "file": "borg_prepared.rs",
+        "fn": "line_index",
+        "reason": "#482: a position in the prepared-depth formula lines, not the game's index"
+      },
+      {
+        "file": "borg_town_shadow.rs",
+        "fn": "need_index",
+        "reason": "#482: a need's position in Need::ALL (an ordinal for the record files), not the game's index"
+      },
+      {
+        "file": "borg_town_traits.rs",
+        "fn": "record_index",
+        "reason": "#482: the stable mapping between the engine's object-kind numbers and the record files' IDs, read by the native coverage reader; it converts the integers themselves"
+      },
+      {
+        "file": "borg_town_traits.rs",
+        "fn": "engine_index",
+        "reason": "#482: the stable mapping between the engine's object-kind numbers and the record files' IDs, read by the native coverage reader; it converts the integers themselves"
+      }
     ]
   },
   "measures": {

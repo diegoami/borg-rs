@@ -196,6 +196,39 @@ impl core::fmt::Display for EgoIdx {
     }
 }
 
+/// An activation by the game's index (`activation.index`, `obj->activation`),
+/// 0 for none or for a name the Borg could not find (#483).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct ActIdx(pub i32);
+
+impl ActIdx {
+    /// No activation (the game's 0).
+    pub const NONE: ActIdx = ActIdx(0);
+
+    /// The index into the Borg's activation counts (`borg.activation`), as
+    /// the donor's `as usize`.
+    pub fn ix(self) -> usize {
+        self.0 as usize
+    }
+}
+
+impl core::fmt::Display for ActIdx {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        self.0.fmt(f)
+    }
+}
+
+/// An effect by the game's index (`effect_index`, `EF_*`), as a class's spell
+/// table gives a spell's first effect (#483).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct EffectIdx(pub u16);
+
+impl From<EffectIdx> for u32 {
+    fn from(e: EffectIdx) -> u32 {
+        u32::from(e.0)
+    }
+}
+
 /// A shop by the game's store index (`f_info[feat].shopnum - 1`, the Home
 /// `BORG_HOME`).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -284,5 +317,35 @@ impl PlayerRaceIdx {
 impl core::fmt::Display for PlayerRaceIdx {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         self.0.fmt(f)
+    }
+}
+
+/// A player class by the game's index (`player_class.cidx`, the `classes`
+/// list) (#488 review).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct ClassIdx(pub u32);
+
+impl ClassIdx {
+    /// The index into the `classes` list, as the donor's `as usize`.
+    pub fn ix(self) -> usize {
+        self.0 as usize
+    }
+}
+
+impl core::fmt::Display for ClassIdx {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        self.0.fmt(f)
+    }
+}
+
+/// A class spell by the game's index (`class_spell.sidx`): the index into
+/// `player->spell_flags` and the Borg's magic table (#488 review).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct SpellIdx(pub i32);
+
+impl SpellIdx {
+    /// The index into `spell_flags` or the magic table, as the donor's `as usize`.
+    pub fn ix(self) -> usize {
+        self.0 as usize
     }
 }

@@ -893,9 +893,9 @@ pub fn borg_activate_dragon(st: &BorgState, drag_sval: i32) -> bool {
 }
 
 /// Attempt to use the given artifact.
-pub fn borg_activate_item(st: &BorgState, activation: i32) -> bool {
+pub fn borg_activate_item(st: &BorgState, activation: crate::borg_types::ActIdx) -> bool {
     /* a quick check of the array */
-    if st.borg.activation[activation as usize] == 0 {
+    if st.borg.activation[activation.ix()] == 0 {
         return false;
     }
 
@@ -935,14 +935,14 @@ pub fn borg_activate_item(st: &BorgState, activation: i32) -> bool {
 }
 
 /// Check and see if borg is wielding an item with this activation.
-pub fn borg_equips_item(m: &Means, activation: i32, check_charge: bool) -> bool {
+pub fn borg_equips_item(m: &Means, activation: crate::borg_types::ActIdx, check_charge: bool) -> bool {
     borg_equips_item_as( &m.me(), activation, check_charge)
 }
 
 /// `borg_equips_item` reading the Borg's own records from `me` (Track O, O4).
-pub fn borg_equips_item_as( me: &Me, activation: i32, check_charge: bool) -> bool {
+pub fn borg_equips_item_as( me: &Me, activation: crate::borg_types::ActIdx, check_charge: bool) -> bool {
     /* a quick check of the array */
-    if me.borg.activation[activation as usize] == 0 {
+    if me.borg.activation[activation.ix()] == 0 {
         return false;
     } else if !check_charge {
         return true;
@@ -998,7 +998,7 @@ pub fn borg_activate_failure_as( me: &Me, tval: i32, sval: i32) -> i32 {
     }
 
     /* no known activation */
-    if item.activ_idx == 0 {
+    if item.activ_idx == crate::borg_types::ActIdx::NONE {
         return 100;
     }
 
