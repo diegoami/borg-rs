@@ -110,4 +110,20 @@ if [ "$formulas" = 0 ] && grep -aq "formulas disabled" "$OUT/rust-formulas/messa
     formulas=1
 fi
 echo "dynamic formulas: $([ "$formulas" = 0 ] && echo loaded || echo FAILED)" | tee "$OUT/formulas.log"
-test "$comparison" = 0 && test "$audit" = 0 && test "$formulas" = 0
+# #497: the seed-42 Human Warrior plays 20,000 game turns as the stock C
+# Borg does. It met three fixes the patched build carries from better-borg-c
+# (0055, 0056, 0138), which the vanilla build leaves out; the smoke suite's
+# warrior does not reach them.
+regression=0
+for impl in c rust; do
+    env -i PATH="$PATH" BORG_IMPL=$impl BORGH_DATA_ROOT="$STAGE/angband/lib" \
+        "$STAGE/harness/run.sh" "$OUT/regression-$impl" 42 0 0 20000 menu,cheat \
+        > "$OUT/regression-$impl.log" 2>&1 || regression=$?
+done
+if [ "$regression" = 0 ]; then
+    for log in keys.log messages.log state.log; do
+        cmp "$OUT/regression-c/$log" "$OUT/regression-rust/$log" >&2 || regression=1
+    done
+fi
+echo "regression starts: $([ "$regression" = 0 ] && echo identical || echo FAILED)" | tee "$OUT/regression.log"
+test "$comparison" = 0 && test "$audit" = 0 && test "$formulas" = 0 && test "$regression" = 0

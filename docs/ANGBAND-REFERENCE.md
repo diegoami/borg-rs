@@ -52,6 +52,16 @@ opening runs reached at most dungeon depth 2 and character level 3.
 The Rust link audit matched all 154 engine objects and found zero C Borg
 objects. [First vanilla reference](../harness/reference/angband/c14fa18b0c94c29904ce834f243a5d2af1152935)
 
+The Rust Borg carries better-borg-c's fixes to the C Borg; the vanilla
+build leaves out each fix the stock Borg lacks, so that it plays as the
+stock Borg. The seed-42 Human Warrior, run to 20,000 game turns, met three
+of them in `borg_caution` (#497): 0055, which keeps the nearest free
+staircase in the desperate dash for stairs; 0056, which judges each grid of
+the back-away step on its own; and 0138, which rules out a retreat whose
+first step is next to a faster monster. The check plays that start in C
+and in Rust and requires identical keypress, message and game-state logs.
+Other carried fixes may still be missing their vanilla gate.
+
 Stored oracles live at `harness/reference/angband/<upstream-sha>/`.
 The smoke check requires the stored oracle for that pin and checks the
 vanilla target and upstream SHA in each fresh manifest before comparing
