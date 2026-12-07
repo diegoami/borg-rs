@@ -97,4 +97,17 @@ comparison=0
 "$STAGE/harness/diff" --suite smoke --expect-impl rust "$OUT/c-first" "$OUT/rust" | tee "$OUT/rust-parity.log" || comparison=$?
 audit=0
 "$STAGE/harness/check-no-c-borg.sh" | tee "$OUT/link-audit.log" || audit=$?
-test "$comparison" = 0 && test "$audit" = 0
+# #496: the stock borg.txt's dynamic formulas load in the Rust Borg. The
+# smoke suite plays with them off (the stock default), so it cannot see a
+# trait name the formulas use and the Rust Borg lacks.
+formulas=0
+env -i PATH="$PATH" BORG_IMPL=rust BORGH_DATA_ROOT="$STAGE/angband/lib" \
+    "$STAGE/harness/run.sh" "$OUT/rust-formulas" 42 0 0 2000 menu,cheat,borg_uses_dynamic_calcs=TRUE \
+    > "$OUT/rust-formulas.log" 2>&1 || formulas=$?
+if [ "$formulas" = 0 ] && grep -aq "formulas disabled" "$OUT/rust-formulas/messages.log"; then
+    grep -a -B1 -A3 "borg formula failure" "$OUT/rust-formulas/messages.log" | head -8 >&2
+    echo "The Rust Borg disabled the stock borg.txt's dynamic formulas" >&2
+    formulas=1
+fi
+echo "dynamic formulas: $([ "$formulas" = 0 ] && echo loaded || echo FAILED)" | tee "$OUT/formulas.log"
+test "$comparison" = 0 && test "$audit" = 0 && test "$formulas" = 0
