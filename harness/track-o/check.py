@@ -32,9 +32,11 @@ import subprocess
 import sys
 
 ROOT = Path(__file__).resolve().parents[2]
-# Track O2 (#425): the promotion of Track O to main (#417). Track O's own
-# donor was a4ccd0db06a35f680074a6a0218f1c5ab18285bf.
-DONOR = "985f99a70ac2dcc9585912130bb2e4f35c0b9737"
+# Track O2 (#425, #489): main after the promotion #488, which plays v17R
+# (#467). Track O2's first donor was 985f99a70ac2dcc9585912130bb2e4f35c0b9737,
+# the promotion of Track O (#417); Track O's own was
+# a4ccd0db06a35f680074a6a0218f1c5ab18285bf.
+DONOR = "07e1a4b79b52f79abfddea38a93b260eb9c17db6"
 ZOO = "207efe2eddf6ea6fb6bf487dd87f08333222d502"
 ZOO_SUITES = ("classes-18", "classes-18-300k")
 ARMS = ("donor", "candidate")

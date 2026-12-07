@@ -36,14 +36,15 @@ RUST_ENTRY = '''
 # O8, O7: the dungeon think is given the generator and the screen.
 TRACK_O_FIXTURE = ('pub fn borg_think_dungeon(st: &mut BorgState, rng: &mut dyn crate::rng::Draw, screen: &mut dyn crate::screen::Screen) -> bool {',
                    RUST_ENTRY.replace("engine::cave_size()", "st.game.cave_size()"))
-# Track O2's donor (985f99a7) is Track O's final code, so both arms take the
-# fixture Track O's candidate took. Track O's own donor (a4ccd0db) took
-# ('pub fn borg_think_dungeon(st: &mut BorgState) -> bool {', RUST_ENTRY).
-# #466: the candidate's cave grid takes a `loc` (the grid pair measure).
+# #466: the cave grid takes a `loc` (the grid pair measure).
 LOC_FIXTURE = (TRACK_O_FIXTURE[0], TRACK_O_FIXTURE[1]
                .replace("grid_mut(x, origin.y)", "grid_mut(crate::headers::z_type_h::loc { x, y: origin.y })")
                .replace("grid_mut(x, y)", "grid_mut(crate::headers::z_type_h::loc { x, y })"))
-RUST_FIXTURE = {"donor": TRACK_O_FIXTURE, "candidate": LOC_FIXTURE}
+# Track O2's donor since #489 (07e1a4b7, main after #488) holds #466, so both
+# arms take the `loc` fixture. Its first donor (985f99a7, Track O's final
+# code) took TRACK_O_FIXTURE; Track O's own donor (a4ccd0db) took
+# ('pub fn borg_think_dungeon(st: &mut BorgState) -> bool {', RUST_ENTRY).
+RUST_FIXTURE = {"donor": LOC_FIXTURE, "candidate": LOC_FIXTURE}
 
 
 def install_fixture(root, arm):
