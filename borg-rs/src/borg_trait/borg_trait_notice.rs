@@ -160,7 +160,7 @@ pub fn borg_notice_player_into(game: &crate::game_view::LiveGame, kills: &crate:
         let mut t = Traits(&mut kit.borg.trait_);
 
         /*** Extract class Cheat ***/
-        t[BI_CLASS] = game.class().cidx as i32;
+        t[BI_CLASS] = game.class().cidx.0 as i32;
 
         /* Assume level is fine */
         t[BI_ISFIXLEV] = 0;

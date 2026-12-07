@@ -444,19 +444,19 @@ impl GameView {
 
     /// The player's class (`player->class`).
     pub fn class(&self) -> &'static crate::knowledge::PlayerClass {
-        crate::knowledge::class(self.class.expect("borg-rs: the player has no class"))
+        crate::knowledge::class(crate::borg_types::ClassIdx(self.class.expect("borg-rs: the player has no class")))
     }
 
     /// `player->spell_flags[sidx]` (panics out of range).
-    pub fn spell_flags(&self, sidx: i32) -> u8 {
-        assert!(sidx >= 0 && (sidx as usize) < self.spell_flags.len(), "spell index out of range");
-        self.spell_flags[sidx as usize]
+    pub fn spell_flags(&self, sidx: crate::borg_types::SpellIdx) -> u8 {
+        assert!(sidx.0 >= 0 && sidx.ix() < self.spell_flags.len(), "spell index out of range");
+        self.spell_flags[sidx.ix()]
     }
 
     /// `spell_okay_to_cast(player, index)`: the spell is learned.
     pub fn spell_okay_to_cast(&self, index: i32) -> bool {
         // PY_SPELL_LEARNED (player.h)
-        self.spell_flags(index) & 0x01 != 0
+        self.spell_flags(crate::borg_types::SpellIdx(index)) & 0x01 != 0
     }
 
     /// `spell_chance(index)`: the fail rate of a spell; 100 where C finds

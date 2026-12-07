@@ -1769,8 +1769,8 @@ fn read_classes() -> Vec<crate::knowledge::PlayerClass> {
                             }
                             crate::knowledge::ClassSpell {
                                 name: CStr::from_ptr(s.name).to_bytes().to_vec(),
-                                sidx: s.sidx,
-                                bidx: s.bidx,
+                                sidx: crate::borg_types::SpellIdx(s.sidx),
+                                bidx: crate::borg_types::BookIdx(s.bidx),
                                 slevel: s.slevel,
                                 smana: s.smana,
                                 sfail: s.sfail,
@@ -1784,7 +1784,7 @@ fn read_classes() -> Vec<crate::knowledge::PlayerClass> {
             })
             .collect();
         (c.cidx, crate::knowledge::PlayerClass {
-            cidx: c.cidx,
+            cidx: crate::borg_types::ClassIdx(c.cidx),
             name: c_bytes(c.name).to_vec(),
             c_adj: c.c_adj,
             c_skills: c.c_skills,

@@ -539,16 +539,26 @@
       {
         "file": "borg_formulas.rs",
         "fn": "*",
-        "reason": "#482: the formula engine: a formula's range position, calculation and value positions in its own tables (math_section, get_value_index), not the game's indices"
+        "reason": "#482: the formula engine: a formula's range position, calculation and value positions in its own tables (math_section, get_value_index), not the game's indices. A whole-file rule: the position in the trait FormulaEnv's default method `value` cannot be named apart from `MeEnv::value` (#488 review)"
       },
       {
         "file": "borg_formulas_calc.rs",
         "fn": "*",
+        "reason": "#482: the formula engine: a formula's range position, calculation and value positions in its own tables (math_section, get_value_index), not the game's indices. A whole-file rule: one position is a trait method declaration without a body (CalcEnv::calculate_from_value), which no function rule can name (#488 review)"
+      },
+      {
+        "file": "borg_formulas/borg_formulas_parse.rs",
+        "fn": "calculate",
         "reason": "#482: the formula engine: a formula's range position, calculation and value positions in its own tables (math_section, get_value_index), not the game's indices"
       },
       {
         "file": "borg_formulas/borg_formulas_parse.rs",
-        "fn": "*",
+        "fn": "get_value_index",
+        "reason": "#482: the formula engine: a formula's range position, calculation and value positions in its own tables (math_section, get_value_index), not the game's indices"
+      },
+      {
+        "file": "borg_formulas/borg_formulas_parse.rs",
+        "fn": "calculate_from_value",
         "reason": "#482: the formula engine: a formula's range position, calculation and value positions in its own tables (math_section, get_value_index), not the game's indices"
       },
       {
