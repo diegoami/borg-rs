@@ -57,6 +57,18 @@ pub struct MenuEntry(pub i32);
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct EffectChoice(pub i32);
 
+/// A weapon brand by the Borg's own brand index (`BORG_BRAND_*`, carry 0153):
+/// the weak (x2) or the strong (x3) brand of an element (#487).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct BrandIdx(pub usize);
+
+impl BrandIdx {
+    /// The index into an item's brands (`item.brands`).
+    pub fn ix(self) -> usize {
+        self.0
+    }
+}
+
 /// A monster race by its index in the game's race table (`r_info[ridx]`,
 /// `race->ridx`). 0 is the table's unused first entry, which the kill
 /// records use for "no race".
@@ -267,17 +279,5 @@ impl PlayerRaceIdx {
 impl core::fmt::Display for PlayerRaceIdx {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         self.0.fmt(f)
-    }
-}
-
-/// A weapon brand by the Borg's own brand index (`BORG_BRAND_*`, carry 0153):
-/// the weak (x2) or the strong (x3) brand of an element (#487).
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
-pub struct BrandIdx(pub usize);
-
-impl BrandIdx {
-    /// The index into an item's brands (`item.brands`).
-    pub fn ix(self) -> usize {
-        self.0
     }
 }
