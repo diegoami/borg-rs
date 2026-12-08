@@ -6,7 +6,7 @@ roles were built from the same checkout, so both link the same engine
 (official `57ec343de`).
 
 Sources: Rust `746dcdf1bfe071c0`, C `45a3079cd742e1d1` (commit `d491c430`, the
-fixes of the review of #493), as `harness/identity.sh` reproduces them from the
+fixes of the first review of #493), as `harness/identity.sh` reproduces them from the
 committed tree (later commits change only documents). The first state of the
 line (`35141a8f`, Rust `72d4322a9770ad7c`) had the same results; its files are in
 [first-state](first-state/). The review fixes changed the vanilla build's brand
@@ -29,7 +29,7 @@ locally on the committed tree) matches the stock C Borg at `c14fa18b0` with the
 code. The vanilla pin is unchanged; the Rust engine header mirror differs from
 `c14fa18b0` by `chest_trap.code`, which no Rust code reads.
 
-Unit tests: `cargo test --release --lib` passes 297 (4 ignored) in the default
+Unit tests: `cargo test --release --lib` passes 298 (4 ignored) in the default
 and the `vanilla-angband` builds.
 
 ## Parametrized-Borg refresh, measured
@@ -53,7 +53,7 @@ body, not run by CI) was already broken on this line (it could not find
 generator now cover the strong brands (bits 16 to 20). 3000 states on each of
 two seeds PASS; removing the poison x2 clause, the poison x3 clause or all x3
 clauses from the Rust is detected ([log](native-checker-spatial.log)). This is
-the only C/Rust differential that reaches 0153, and only for the melee
+the only C/Rust differential that reaches 0153 (the three fault controls are `harness/native-checker/brand_controls.py`), and only for the melee
 multiplier: the parity suites above never hold a branded weapon.
 
 ## Limits

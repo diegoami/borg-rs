@@ -90,5 +90,5 @@ valuations; for those the acceptance checks are main's decision-level scenarios
 See the [receipt](validation/2026-12-06-track-p-v17/README.md). Decision-level
 scenarios of the main-line carry (engine-free, with stock values as "before")
 depend on Track O's fixtures and are not on this line; here the evidence is
-C/Rust parity and the unit tests (297, both builds), and the main-line
+C/Rust parity and the unit tests (298, both builds), and the main-line
 scenarios remain the acceptance checks for the behaviour.
