@@ -839,11 +839,13 @@ fn choose_stairs(st: &mut BorgState, pos_danger: i32) {
 /// potions (the last block but one of `borg_caution`).
 fn buy_time_for_recall(st: &mut BorgState, rng: &mut dyn crate::rng::Draw) -> bool {
     // `CURSP < MAXSP / 4` (before milestone6 patch 0054 C compared the
-    // current mana with itself, true only for negative mana).
+    // current mana with itself, true only for negative mana). The vanilla
+    // build keeps the stock comparison (#497).
+    let low_mana_limit = if cfg!(feature = "vanilla-angband") { st.borg.tr(BI_CURSP) } else { st.borg.tr(BI_MAXSP) } / 4;
     if st.borg.tr(BI_ISCONFUSED) == 0
         && st.borg.tr(BI_ISBLIND) == 0
         && st.borg.tr(BI_MAXSP) > 60
-        && st.borg.tr(BI_CURSP) < st.borg.tr(BI_MAXSP) / 4
+        && st.borg.tr(BI_CURSP) < low_mana_limit
         && (borg_quaff_potion(st, st.item_val.sv_potion_restore_mana)
             || borg_activate_item(st, st.act.restore_mana))
     {

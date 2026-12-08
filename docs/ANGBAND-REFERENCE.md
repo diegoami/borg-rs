@@ -52,15 +52,21 @@ opening runs reached at most dungeon depth 2 and character level 3.
 The Rust link audit matched all 154 engine objects and found zero C Borg
 objects. [First vanilla reference](../harness/reference/angband/c14fa18b0c94c29904ce834f243a5d2af1152935)
 
-The Rust Borg carries better-borg-c's fixes to the C Borg; the vanilla
-build leaves out each fix the stock Borg lacks, so that it plays as the
-stock Borg. The seed-42 Human Warrior, run to 20,000 game turns, met three
-of them in `borg_caution` (#497): 0055, which keeps the nearest free
-staircase in the desperate dash for stairs; 0056, which judges each grid of
-the back-away step on its own; and 0138, which rules out a retreat whose
-first step is next to a faster monster. The check plays that start in C
-and in Rust and requires identical keypress, message and game-state logs.
-Other carried fixes may still be missing their vanilla gate.
+The Rust Borg carries better-borg-c's fixes to the C Borg. The vanilla
+build is meant to leave out each fix the stock Borg lacks, behind the
+`vanilla-angband` feature, so that it plays as the stock Borg; a fix
+without that gate makes the vanilla build play differently. In
+`borg_caution`, all eleven differences between the stock and the patched C
+Borg now have the gate (#497). Four were added for #497: 0055, which keeps
+the nearest free staircase in the desperate dash for stairs; 0056, which
+judges each grid of the back-away step on its own (two differences); 0138,
+which rules out a retreat whose first step is next to a faster monster; and
+0054, which compares the current mana with the maximum while waiting for
+recall. The check plays the seed-42 Human Warrior and the seed-12345
+Half-Elf Mage to 20,000 game turns, with the dynamic formulas off and on, in
+C and in Rust, and requires identical keypress, message and game-state logs.
+Carried fixes outside `borg_caution` have not been audited and may still
+lack the gate.
 
 Stored oracles live at `harness/reference/angband/<upstream-sha>/`.
 The smoke check requires the stored oracle for that pin and checks the
