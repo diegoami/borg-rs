@@ -41,6 +41,17 @@ committed there:
 
 The v16 carry's own refresh was 10 files and 31 sections.
 
+## Native checker (review of #493)
+
+`harness/native-checker` (actual C `borg_thrust_damage_one` against the Rust
+body, not run by CI) was already broken on this line (it could not find
+`monster_damage_cap`); the extractor now takes that helper. Its trait mask and
+generator now cover the strong brands (bits 16 to 20). 3000 states on each of
+two seeds PASS; removing the poison x2 clause, the poison x3 clause or all x3
+clauses from the Rust is detected ([log](native-checker-spatial.log)). This is
+the only C/Rust differential that reaches 0153, and only for the melee
+multiplier: the parity suites above never hold a branded weapon.
+
 ## Limits
 
 Decision-level scenarios of the main-line carry (engine-free fixtures, stock

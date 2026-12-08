@@ -71,6 +71,20 @@ tag. The base is not a tag; the line has no tag yet (tags are the owner's).
    donor, that gate checks the two against each other).
 4. Tags, merges into `main` and changes of a consumer's pin are the owner's.
 
+## What the suites reach (review of #493)
+
+The C/Rust suites are strong for 0152 (thousands of failed uses and "Cancelled"
+messages), partial for 0151 (poison only) and 0154 (a few slow/speed-up
+messages; no sprint, terror, stone skin or haste), and **do not reach 0153 at
+all**: no run holds a branded weapon. For the melee side of 0153 the line
+therefore uses `harness/native-checker` (the actual C `borg_thrust_damage_one`
+against the Rust body, 3000 states on each of two seeds, with the strong brands
+in the trait mask and three fault controls: removing the poison x2 clause, the
+poison x3 clause or all x3 clauses is detected). That covers the melee
+multiplier, not the trait derivation from the item or the power and swap
+valuations; for those the acceptance checks are main's decision-level scenarios
+(`docs/adoption/c-v17r` on `main`), to be run before a consumer refresh.
+
 ## Evidence and limits
 
 See the [receipt](validation/2026-12-06-track-p-v17/README.md). Decision-level

@@ -429,6 +429,12 @@ fn load(packet: &[u8]) -> (BorgState, [i32; 32], Vec<(i32, i32)>) {
         BI_WK_UNDEAD,
         BI_WK_DEMON,
         BI_WK_DRAGON,
+        // the strong (x3) brands (patched carry 0153), bits 16 to 20
+        BI_WB_ACID3,
+        BI_WB_FIRE3,
+        BI_WB_COLD3,
+        BI_WB_POIS3,
+        BI_WB_ELEC3,
     ]
     .iter()
     .enumerate()
@@ -1074,12 +1080,15 @@ fn packet(r: &mut Rng, i: usize) -> Vec<u8> {
         r.n(61) as i32 - 20,
         (i % 9) as i32,
         r.n(25) as i32,
-        if i % 20 < 16 {
-            1 << (i % 16)
-        } else if i % 20 == 16 {
+        // one slay/brand/kill trait at a time (bits 0 to 20: the strong
+        // brands are bits 16 to 20, patched carry 0153), none, or a random
+        // set of them
+        if i % 26 < 21 {
+            1 << (i % 26)
+        } else if i % 26 == 21 {
             0
         } else {
-            r.n(65536) as i32
+            r.n(1 << 21) as i32
         },
     ];
     for n in damage {
