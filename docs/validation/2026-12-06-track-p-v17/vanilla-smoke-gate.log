@@ -1,46 +1,46 @@
 From https://github.com/angband/angband
  * branch            c14fa18b0c94c29904ce834f243a5d2af1152935 -> FETCH_HEAD
-/tmp/claude-0/s/043325328394/scratchpad/vanilla-out2/source/build/c/game/angband
+/tmp/claude-0/s/043325328394/scratchpad/vanilla-out3/source/build/c/game/angband
 done smoke-priest-3
 done smoke-mage-2
 done smoke-warrior-1
-suite=smoke impl=c jobs=3 wall_seconds=4.051590898 result=OK
-smoke-warrior-1 turns turns=20004 pturns=2086 clev=3 maxdepth=1 keys=2705 wall=3.9 Human Warrior
-smoke-mage-2 turns turns=20005 pturns=2045 clev=2 maxdepth=1 keys=1978 wall=1.6 Elf Mage
-smoke-priest-3 turns turns=20005 pturns=2049 clev=1 maxdepth=2 keys=2567 wall=1.5 Dwarf Priest
-done smoke-mage-2
+suite=smoke impl=c jobs=3 wall_seconds=5.190961273 result=OK
+smoke-warrior-1 turns turns=20004 pturns=2086 clev=3 maxdepth=1 keys=2705 wall=5.1 Human Warrior
+smoke-mage-2 turns turns=20005 pturns=2045 clev=2 maxdepth=1 keys=1978 wall=1.9 Elf Mage
+smoke-priest-3 turns turns=20005 pturns=2049 clev=1 maxdepth=2 keys=2567 wall=1.8 Dwarf Priest
 done smoke-priest-3
+done smoke-mage-2
 done smoke-warrior-1
-suite=smoke impl=c jobs=3 wall_seconds=4.097491372 result=OK
-smoke-warrior-1 turns turns=20004 pturns=2086 clev=3 maxdepth=1 keys=2705 wall=4.0 Human Warrior
-smoke-mage-2 turns turns=20005 pturns=2045 clev=2 maxdepth=1 keys=1978 wall=1.6 Elf Mage
-smoke-priest-3 turns turns=20005 pturns=2049 clev=1 maxdepth=2 keys=2567 wall=1.7 Dwarf Priest
-A: /tmp/claude-0/s/043325328394/scratchpad/vanilla-out2/c-first: impl=c (BORG_IMPL=c; executable c, CMakeCache c, BUILD_ID c) binary_sha256=0d08f8f45a09fffb
-A:   built from 610260d6097b (dirty=no, inputs dirty=no) source_sha256=12660d7dbd9bd3c1; run at 610260d6097b (dirty=no) overrides=none
-B: /tmp/claude-0/s/043325328394/scratchpad/vanilla-out2/c-repeat: impl=c (BORG_IMPL=c; executable c, CMakeCache c, BUILD_ID c) binary_sha256=0d08f8f45a09fffb
-B:   built from 610260d6097b (dirty=no, inputs dirty=no) source_sha256=12660d7dbd9bd3c1; run at 610260d6097b (dirty=no) overrides=none
+suite=smoke impl=c jobs=3 wall_seconds=5.202444069 result=OK
+smoke-warrior-1 turns turns=20004 pturns=2086 clev=3 maxdepth=1 keys=2705 wall=5.1 Human Warrior
+smoke-mage-2 turns turns=20005 pturns=2045 clev=2 maxdepth=1 keys=1978 wall=2.0 Elf Mage
+smoke-priest-3 turns turns=20005 pturns=2049 clev=1 maxdepth=2 keys=2567 wall=1.8 Dwarf Priest
+A: /tmp/claude-0/s/043325328394/scratchpad/vanilla-out3/c-first: impl=c (BORG_IMPL=c; executable c, CMakeCache c, BUILD_ID c) binary_sha256=75caa6eaf9bd309e
+A:   built from 97c1bb2232b3 (dirty=no, inputs dirty=no) source_sha256=12660d7dbd9bd3c1; run at 97c1bb2232b3 (dirty=no) overrides=none
+B: /tmp/claude-0/s/043325328394/scratchpad/vanilla-out3/c-repeat: impl=c (BORG_IMPL=c; executable c, CMakeCache c, BUILD_ID c) binary_sha256=75caa6eaf9bd309e
+B:   built from 97c1bb2232b3 (dirty=no, inputs dirty=no) source_sha256=12660d7dbd9bd3c1; run at 97c1bb2232b3 (dirty=no) overrides=none
 3/3 runs identical (expected 3)
 messages.log compared in 3 run(s)
 state.log compared in 3 run(s)
-A: /tmp/claude-0/s/043325328394/scratchpad/vanilla-out2/reference/harness/reference/angband/c14fa18b0c94c29904ce834f243a5d2af1152935/smoke: impl=c (BORG_IMPL=c; executable c, CMakeCache c, BUILD_ID c) binary_sha256=b7d00b7d271c8fdd
+A: /tmp/claude-0/s/043325328394/scratchpad/vanilla-out3/reference/harness/reference/angband/c14fa18b0c94c29904ce834f243a5d2af1152935/smoke: impl=c (BORG_IMPL=c; executable c, CMakeCache c, BUILD_ID c) binary_sha256=b7d00b7d271c8fdd
 A:   built from 45d8a95d998c (dirty=no, inputs dirty=no) source_sha256=8d29163aa4009ced; run at 45d8a95d998c (dirty=no) overrides=none
-B: /tmp/claude-0/s/043325328394/scratchpad/vanilla-out2/c-first: impl=c (BORG_IMPL=c; executable c, CMakeCache c, BUILD_ID c) binary_sha256=0d08f8f45a09fffb
-B:   built from 610260d6097b (dirty=no, inputs dirty=no) source_sha256=12660d7dbd9bd3c1; run at 610260d6097b (dirty=no) overrides=none
+B: /tmp/claude-0/s/043325328394/scratchpad/vanilla-out3/c-first: impl=c (BORG_IMPL=c; executable c, CMakeCache c, BUILD_ID c) binary_sha256=75caa6eaf9bd309e
+B:   built from 97c1bb2232b3 (dirty=no, inputs dirty=no) source_sha256=12660d7dbd9bd3c1; run at 97c1bb2232b3 (dirty=no) overrides=none
 3/3 runs identical (expected 3)
 messages.log compared in 3 run(s)
 state.log compared in 3 run(s)
-/tmp/claude-0/s/043325328394/scratchpad/vanilla-out2/source/build/rust/game/angband
+/tmp/claude-0/s/043325328394/scratchpad/vanilla-out3/source/build/rust/game/angband
 done smoke-priest-3
 done smoke-mage-2
 done smoke-warrior-1
-suite=smoke impl=rust jobs=3 wall_seconds=4.016735705 result=OK
-smoke-warrior-1 turns turns=20004 pturns=2086 clev=3 maxdepth=1 keys=2705 wall=3.9 Human Warrior
-smoke-mage-2 turns turns=20005 pturns=2045 clev=2 maxdepth=1 keys=1978 wall=1.5 Elf Mage
-smoke-priest-3 turns turns=20005 pturns=2049 clev=1 maxdepth=2 keys=2567 wall=1.4 Dwarf Priest
-A: /tmp/claude-0/s/043325328394/scratchpad/vanilla-out2/c-first: impl=c (BORG_IMPL=c; executable c, CMakeCache c, BUILD_ID c) binary_sha256=0d08f8f45a09fffb
-A:   built from 610260d6097b (dirty=no, inputs dirty=no) source_sha256=12660d7dbd9bd3c1; run at 610260d6097b (dirty=no) overrides=none
-B: /tmp/claude-0/s/043325328394/scratchpad/vanilla-out2/rust: impl=rust (BORG_IMPL=rust; executable rust, CMakeCache rust, BUILD_ID rust) binary_sha256=8248d1fce5cfe9be
-B:   built from 610260d6097b (dirty=no, inputs dirty=no) source_sha256=a252dc81843836b8; run at 610260d6097b (dirty=no) overrides=none
+suite=smoke impl=rust jobs=3 wall_seconds=5.330034367 result=OK
+smoke-warrior-1 turns turns=20004 pturns=2086 clev=3 maxdepth=1 keys=2705 wall=5.2 Human Warrior
+smoke-mage-2 turns turns=20005 pturns=2045 clev=2 maxdepth=1 keys=1978 wall=2.1 Elf Mage
+smoke-priest-3 turns turns=20005 pturns=2049 clev=1 maxdepth=2 keys=2567 wall=1.8 Dwarf Priest
+A: /tmp/claude-0/s/043325328394/scratchpad/vanilla-out3/c-first: impl=c (BORG_IMPL=c; executable c, CMakeCache c, BUILD_ID c) binary_sha256=75caa6eaf9bd309e
+A:   built from 97c1bb2232b3 (dirty=no, inputs dirty=no) source_sha256=12660d7dbd9bd3c1; run at 97c1bb2232b3 (dirty=no) overrides=none
+B: /tmp/claude-0/s/043325328394/scratchpad/vanilla-out3/rust: impl=rust (BORG_IMPL=rust; executable rust, CMakeCache rust, BUILD_ID rust) binary_sha256=f4082a5963a608df
+B:   built from 97c1bb2232b3 (dirty=no, inputs dirty=no) source_sha256=c82f4bbf7bf2f930; run at 97c1bb2232b3 (dirty=no) overrides=none
 3/3 runs identical (expected 3)
 messages.log compared in 3 run(s)
 state.log compared in 3 run(s)
@@ -50,4 +50,4 @@ state.log compared in 3 run(s)
 3. C Borg symbols: 1155; rust binary symbols: 9837; borg_rs exports: 2033; C Borg names in the rust binary: 2, of those exported by borg_rs: 1
 4. engine objects: 154 in build/c, byte-identical in build/rust: 154 (buildid.c.o may differ)
 5. link inputs (ld --trace of a relink identical to the binary): engine objects: 154; staticlib members pulled in: 31; system files and members: 28
-OK: no C Borg code in /tmp/claude-0/s/043325328394/scratchpad/vanilla-out2/source/build/rust/game/angband
+OK: no C Borg code in /tmp/claude-0/s/043325328394/scratchpad/vanilla-out3/source/build/rust/game/angband

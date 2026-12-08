@@ -5,9 +5,13 @@ for the [track-p carry line](../../TRACK-P.md) at its first v17 state. Both
 roles were built from the same checkout, so both link the same engine
 (official `57ec343de`).
 
-Sources: Rust `72d4322a9770ad7c`, C `45a3079cd742e1d1`, as `harness/identity.sh`
-reproduces them from the committed tree (commits after `35141a8f` change only
-documents). The C hash differs from `main`'s v17 receipt (`73ba660f…`) because
+Sources: Rust `746dcdf1bfe071c0`, C `45a3079cd742e1d1` (commit `d491c430`, the
+fixes of the review of #493), as `harness/identity.sh` reproduces them from the
+committed tree (later commits change only documents). The first state of the
+line (`35141a8f`, Rust `72d4322a9770ad7c`) had the same results; its files are in
+[first-state](first-state/). The review fixes changed the vanilla build's brand
+trait names, clippy casts and the start-up brand check, so parity and the
+vanilla gate were run again. The C hash differs from `main`'s v17 receipt (`73ba660f…`) because
 the line has the pre-Track-O harness hooks around the same `angband/` tree.
 
 | Suite | Matching C/Rust runs | Manifests | Comparison | Per-log SHA-256 |
