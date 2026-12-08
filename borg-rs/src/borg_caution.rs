@@ -839,11 +839,13 @@ fn choose_stairs(st: &mut BorgState, pos_danger: i32) {
 /// potions (the last block but one of `borg_caution`).
 fn buy_time_for_recall(st: &mut BorgState, rng: &mut dyn crate::rng::Draw) -> bool {
     // `CURSP < MAXSP / 4` (before milestone6 patch 0054 C compared the
-    // current mana with itself, true only for negative mana).
+    // current mana with itself, true only for negative mana). The vanilla
+    // build keeps the stock comparison (#497).
+    let low_mana_limit = if cfg!(feature = "vanilla-angband") { st.borg.tr(BI_CURSP) } else { st.borg.tr(BI_MAXSP) } / 4;
     if st.borg.tr(BI_ISCONFUSED) == 0
         && st.borg.tr(BI_ISBLIND) == 0
         && st.borg.tr(BI_MAXSP) > 60
-        && st.borg.tr(BI_CURSP) < st.borg.tr(BI_MAXSP) / 4
+        && st.borg.tr(BI_CURSP) < low_mana_limit
         && (borg_quaff_potion(st, st.item_val.sv_potion_restore_mana)
             || borg_activate_item(st, st.act.restore_mana))
     {
@@ -1008,9 +1010,16 @@ mod engine_free_tests {
     fn caution_with_a_floating_eye_beside_the_borg() {
         // Its gaze (danger 200) is above the avoidance, and the eye never
         // moves: the Borg backs up to a grid out of its reach, north-west.
+        // (vanilla-angband: the stock scan keeps the flag of the first grid
+        // next to the eye and skips every later grid, so caution does not
+        // act (#497).)
         use crate::test_tables::FLOATING_EYE as E;
         for chp in [full(), 30] {
             let (acted, cmds, notes) = test_caution(chp, &[(E, 51, 30, 11, true)]);
+            if cfg!(feature = "vanilla-angband") {
+                assert_eq!((acted, cmds), (false, vec![]));
+                continue;
+            }
             assert_eq!((acted, cmds), (true, vec![Command::Move(crate::borg_types::Dir(7))]));
             assert_eq!(notes.last().map(String::as_str), Some("# Backing up to 49,29 (200 > 0)"));
         }

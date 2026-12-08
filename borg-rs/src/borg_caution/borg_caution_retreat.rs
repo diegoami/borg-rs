@@ -49,6 +49,11 @@ pub(super) fn note_standing(st: &BorgState) -> (bool, bool) {
 
 /// The distance of the nearest stair of `track` without a monster on it,
 /// or -1.
+///
+/// The vanilla build keeps the stock Borg's scan, which keeps the farthest
+/// free stair ("skip the closer ones"); the patched build carries
+/// better-borg-c's 0055 (neo-angband-tracker#153), which keeps the nearest
+/// (#497).
 pub(super) fn nearest_free_stair(borg: &crate::borg::Borg, cave: &crate::borg_cave::CaveState, stairs: &crate::borg_flow_stairs::StairsState, up: bool) -> i32 {
     let track = if up { &stairs.less } else { &stairs.more };
     let mut best = -1;
@@ -64,9 +69,16 @@ pub(super) fn nearest_free_stair(borg: &crate::borg::Borg, cave: &crate::borg_ca
             continue;
         }
 
-        // skip the farther ones
-        if best <= j && best != -1 {
-            continue;
+        if cfg!(feature = "vanilla-angband") {
+            // skip the closer ones
+            if best >= j {
+                continue;
+            }
+        } else {
+            // skip the farther ones
+            if best <= j && best != -1 {
+                continue;
+            }
         }
 
         // track it
@@ -286,7 +298,12 @@ pub(super) fn retreat(st: &mut BorgState, pos_danger: i32, borg_surround: bool) 
                 }
 
                 // A faster monster adjacent to the first step can hit us there.
-                if !borg_surround
+                // The patched build carries better-borg-c's 0138
+                // (neo-angband-tracker#154); the stock Borg's check only
+                // leaves its monster loop, so the vanilla build keeps the
+                // grid (#497).
+                if !cfg!(feature = "vanilla-angband")
+                    && !borg_surround
                     && st.kills.kills[1..st.kills.nxt.max(1) as usize]
                         .iter()
                         .any(|kill| {
@@ -361,8 +378,8 @@ pub(super) fn retreat(st: &mut BorgState, pos_danger: i32, borg_surround: bool) 
 pub(super) fn back_away(st: &mut BorgState, pos_danger: i32, borg_surround: bool) -> bool {
     let mut b_i = -1;
     let mut g_k = 0;
-    // Whether the grid being examined is next to a monster (reset per grid)
-    let mut adjacent_monster;
+    // Whether the grid being examined is next to a monster (reset per grid in the patched build, #497)
+    let mut adjacent_monster = false;
 
     // Current danger
     let mut b_k = pos_danger;
@@ -404,7 +421,13 @@ pub(super) fn back_away(st: &mut BorgState, pos_danger: i32, borg_surround: bool
         }
 
         // Mega-Hack -- skip traps XXX XXX XXX
+        // The stock Borg ends the whole scan at a trap; the patched build
+        // carries better-borg-c's 0056 (neo-angband-tracker#155), which skips
+        // only the trapped grid (#497).
         if ag.trap && !ag.glyph {
+            if cfg!(feature = "vanilla-angband") {
+                break;
+            }
             continue;
         }
 
@@ -415,7 +438,12 @@ pub(super) fn back_away(st: &mut BorgState, pos_danger: i32, borg_surround: bool
 
         // Skip this grid if it is adjacent to a monster.  He will just hit
         // me when I land on that grid.
-        adjacent_monster = false;
+        // The patched build clears the flag for each grid (0056); the stock
+        // Borg never clears it, so once one grid is next to a monster every
+        // later grid is skipped too (#497).
+        if !cfg!(feature = "vanilla-angband") {
+            adjacent_monster = false;
+        }
         for ii in 1..i32::from(st.kills.nxt).max(1) {
             let kill = &st.kills.kills[ii as usize];
 

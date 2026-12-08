@@ -409,8 +409,15 @@ mod engine_free_tests {
         crate::test_state::add_monster(&mut st, crate::borg_types::RaceIdx(crate::test_tables::FLOATING_EYE), 51, 30, 11, true);
         // Its paralysing gaze (danger 200) is above the avoidance: caution,
         // before the attack, backs away out of its reach.
+        // (vanilla-angband: the stock back-away scan finds no grid, and the
+        // Borg attacks the eye, to the east (#497).)
         let (name, cmds) = test_acting(&mut st, 1);
-        assert_eq!((name, cmds), (Some("caution"), vec![Command::Move(crate::borg_types::Dir(7))]));
+        let expected = if cfg!(feature = "vanilla-angband") {
+            (Some("attack"), vec![Command::Alter(crate::borg_types::Dir(6))])
+        } else {
+            (Some("caution"), vec![Command::Move(crate::borg_types::Dir(7))])
+        };
+        assert_eq!((name, cmds), expected);
     }
 
     #[test]

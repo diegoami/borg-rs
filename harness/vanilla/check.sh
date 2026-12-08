@@ -102,6 +102,7 @@ audit=0
 # trait name the formulas use and the Rust Borg lacks.
 formulas=0
 env -i PATH="$PATH" BORG_IMPL=rust BORGH_DATA_ROOT="$STAGE/angband/lib" \
+    RUN_TIMEOUT_SECONDS="${RUN_TIMEOUT_SECONDS:-120}" \
     "$STAGE/harness/run.sh" "$OUT/rust-formulas" 42 0 0 2000 menu,cheat,borg_uses_dynamic_calcs=TRUE \
     > "$OUT/rust-formulas.log" 2>&1 || formulas=$?
 if [ "$formulas" = 0 ] && grep -aq "formulas disabled" "$OUT/rust-formulas/messages.log"; then
@@ -110,4 +111,30 @@ if [ "$formulas" = 0 ] && grep -aq "formulas disabled" "$OUT/rust-formulas/messa
     formulas=1
 fi
 echo "dynamic formulas: $([ "$formulas" = 0 ] && echo loaded || echo FAILED)" | tee "$OUT/formulas.log"
-test "$comparison" = 0 && test "$audit" = 0 && test "$formulas" = 0
+# #497: starts that play 20,000 game turns as the stock C Borg does, with
+# the dynamic formulas off (the stock default) and on. The seed-42 Human
+# Warrior met three fixes the patched build carries from better-borg-c
+# (0055, 0056, 0138), which the vanilla build leaves out; the smoke suite's
+# warrior does not reach them. The seed-12345 Half-Elf Mage has spell points,
+# so it can reach the recall-mana comparison (0054), which the warrior
+# cannot.
+regression=0
+for start in "warrior 42 0 0" "mage 12345 1 1"; do
+    set -- $start
+    for calcs in off on; do
+        flags=menu,cheat
+        [ "$calcs" = on ] && flags=$flags,borg_uses_dynamic_calcs=TRUE
+        case_dir="$OUT/regression-$1-formulas-$calcs"
+        for impl in c rust; do
+            env -i PATH="$PATH" BORG_IMPL=$impl BORGH_DATA_ROOT="$STAGE/angband/lib" \
+                RUN_TIMEOUT_SECONDS="${RUN_TIMEOUT_SECONDS:-120}" \
+                "$STAGE/harness/run.sh" "$case_dir/$impl" "$2" "$3" "$4" 20000 "$flags" \
+                > "$case_dir-$impl.log" 2>&1 || { regression=1; continue; }
+        done
+        for log in keys.log messages.log state.log; do
+            cmp "$case_dir/c/$log" "$case_dir/rust/$log" >&2 || regression=1
+        done
+    done
+done
+echo "regression starts: $([ "$regression" = 0 ] && echo identical || echo FAILED)" | tee "$OUT/regression.log"
+test "$comparison" = 0 && test "$audit" = 0 && test "$formulas" = 0 && test "$regression" = 0
