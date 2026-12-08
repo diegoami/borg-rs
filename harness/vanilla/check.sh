@@ -121,10 +121,10 @@ echo "dynamic formulas: $([ "$formulas" = 0 ] && echo loaded || echo FAILED)" | 
 regression=0
 for start in "warrior 42 0 0" "mage 12345 1 1"; do
     set -- $start
-    for formulas in off on; do
+    for calcs in off on; do
         flags=menu,cheat
-        [ "$formulas" = on ] && flags=$flags,borg_uses_dynamic_calcs=TRUE
-        case_dir="$OUT/regression-$1-formulas-$formulas"
+        [ "$calcs" = on ] && flags=$flags,borg_uses_dynamic_calcs=TRUE
+        case_dir="$OUT/regression-$1-formulas-$calcs"
         for impl in c rust; do
             env -i PATH="$PATH" BORG_IMPL=$impl BORGH_DATA_ROOT="$STAGE/angband/lib" \
                 RUN_TIMEOUT_SECONDS="${RUN_TIMEOUT_SECONDS:-120}" \
