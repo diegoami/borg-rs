@@ -40,7 +40,7 @@ TRACK_O_FIXTURE = ('pub fn borg_think_dungeon(st: &mut BorgState, rng: &mut dyn 
 LOC_FIXTURE = (TRACK_O_FIXTURE[0], TRACK_O_FIXTURE[1]
                .replace("grid_mut(x, origin.y)", "grid_mut(crate::headers::z_type_h::loc { x, y: origin.y })")
                .replace("grid_mut(x, y)", "grid_mut(crate::headers::z_type_h::loc { x, y })"))
-# Track O2's donor since #489 (1fb11dc3, main after #488 and #498) holds #466, so both
+# Track O2's donor since #489 (5ffdfd45, main after #488, #498 and #500) holds #466, so both
 # arms take the `loc` fixture. Its first donor (985f99a7, Track O's final
 # code) took TRACK_O_FIXTURE; Track O's own donor (a4ccd0db) took
 # ('pub fn borg_think_dungeon(st: &mut BorgState) -> bool {', RUST_ENTRY).

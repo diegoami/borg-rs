@@ -33,11 +33,12 @@ import sys
 
 ROOT = Path(__file__).resolve().parents[2]
 # Track O2 (#425, #489): main after the promotion #488, which plays v17R
-# (#467), and #498, which keeps the vanilla build's dynamic formulas loading
-# (#496). Track O2's first donor was 985f99a70ac2dcc9585912130bb2e4f35c0b9737,
+# (#467), #498, which keeps the vanilla build's dynamic formulas loading
+# (#496), and #500, which keeps the stock Borg's caution in the vanilla build
+# (#497). Track O2's first donor was 985f99a70ac2dcc9585912130bb2e4f35c0b9737,
 # the promotion of Track O (#417); Track O's own was
 # a4ccd0db06a35f680074a6a0218f1c5ab18285bf.
-DONOR = "1fb11dc3505468ec42c7bfecf93532830c841d8d"
+DONOR = "5ffdfd45a631427e104a7bad6f7b023b5c5455d4"
 ZOO = "207efe2eddf6ea6fb6bf487dd87f08333222d502"
 ZOO_SUITES = ("classes-18", "classes-18-300k")
 ARMS = ("donor", "candidate")
