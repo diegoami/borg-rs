@@ -322,6 +322,8 @@ pub(super) fn borg_attack_aux_vampire_strike(st: &mut BorgState) -> i32 {
 pub(super) fn borg_attack_aux_vampire_strike_score(st: &BorgState, sc: &mut FightScratch) -> Option<(i32, (i32, ))> {
     let mut b_i: i32 = -1;
     let mut best_dist = max_range();
+    /* the distance of the last destination examined (`dist`) */
+    let mut last_dist = 0;
 
     /* Can I do it */
     if !borg_spell_okay_fail(&Means::of(st), VAMPIRE_STRIKE, if st.borg.near.unique != 0 { 40 } else { 25 }) {
@@ -335,6 +337,7 @@ pub(super) fn borg_attack_aux_vampire_strike_score(st: &BorgState, sc: &mut Figh
 
         /* closest distance */
         let dist = dist_to(&st.borg, loc { x: x, y: y });
+        last_dist = dist;
         if dist <= best_dist {
             best_dist = dist;
             b_i = i;
@@ -348,7 +351,9 @@ pub(super) fn borg_attack_aux_vampire_strike_score(st: &BorgState, sc: &mut Figh
     }
 
     /* Nothing to attack, require relatively close */
-    if best_dist >= 20 {
+    /* the stock Borg tests the last destination examined, not the
+     * closest (#502) */
+    if (if cfg!(feature = "vanilla-angband") { last_dist } else { best_dist }) >= 20 {
         return None;
     }
 

@@ -424,7 +424,8 @@ pub fn borg_init_item_val(st: &mut BorgState) {
     st.item_val.sv_wand_hold_monster = borg_lookup_sval_fail(st, tval, "Hold Monster");
     st.item_val.sv_wand_slow_monster = borg_lookup_sval_fail(st, tval, "Slow Monster");
     st.item_val.sv_wand_fear_monster = borg_lookup_sval_fail(st, tval, "Scare Monster");
-    st.item_val.sv_wand_confuse_monster = borg_lookup_sval_fail(st, tval, "Confuse Monster");
+    /* the stock Borg looks up "Scare Monster" here (0131, #502) */
+    st.item_val.sv_wand_confuse_monster = borg_lookup_sval_fail(st, tval, if cfg!(feature = "vanilla-angband") { "Scare Monster" } else { "Confuse Monster" });
     st.item_val.sv_wand_fire_bolt = borg_lookup_sval_fail(st, tval, "Fire Bolts");
     st.item_val.sv_wand_cold_bolt = borg_lookup_sval_fail(st, tval, "Frost Bolts");
     st.item_val.sv_wand_acid_bolt = borg_lookup_sval_fail(st, tval, "Acid Bolts");
@@ -432,7 +433,8 @@ pub fn borg_init_item_val(st: &mut BorgState) {
     st.item_val.sv_wand_fire_ball = borg_lookup_sval_fail(st, tval, "Fire Balls");
     st.item_val.sv_wand_cold_ball = borg_lookup_sval_fail(st, tval, "Cold Balls");
     st.item_val.sv_wand_acid_ball = borg_lookup_sval_fail(st, tval, "Acid Balls");
-    st.item_val.sv_wand_elec_ball = borg_lookup_sval_fail(st, tval, "Lightning Balls");
+    /* the stock Borg looks up "Lightning Bolts" here (0131, #502) */
+    st.item_val.sv_wand_elec_ball = borg_lookup_sval_fail(st, tval, if cfg!(feature = "vanilla-angband") { "Lightning Bolts" } else { "Lightning Balls" });
     st.item_val.sv_wand_dragon_cold = borg_lookup_sval_fail(st, tval, "Dragon's Frost");
     st.item_val.sv_wand_dragon_fire = borg_lookup_sval_fail(st, tval, "Dragon's Flame");
     st.item_val.sv_wand_drain_life = borg_lookup_sval_fail(st, tval, "Drain Life");

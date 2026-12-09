@@ -140,6 +140,12 @@ impl SwapFlags {
     /// curses, immunities, resistances and uncursability block, copied
     /// four times in C).
     fn note(&mut self, item: &borg_item) {
+        self.note_with(item, false);
+    }
+
+    /// `note` where the stock Borg's chosen weapon swap read the acid
+    /// resistance from the lightning one (`acid_from_elec`, 0066, #502).
+    fn note_with(&mut self, item: &borg_item, acid_from_elec: bool) {
         self.slay_animal = item.slays[RF_ANIMAL as usize] as u8;
         self.slay_evil = item.slays[RF_EVIL as usize] as u8;
         self.slay_undead = item.slays[RF_UNDEAD as usize] as u8;
@@ -210,7 +216,8 @@ impl SwapFlags {
         if of_has(item, OF_PROT_BLIND) {
             self.resist_blind = true;
         }
-        if of_has(item, OF_PROT_FEAR) {
+        /* the stock Borg never sets it (0132, #502) */
+        if !cfg!(feature = "vanilla-angband") && of_has(item, OF_PROT_FEAR) {
             self.resist_fear = true;
         }
 
@@ -235,7 +242,7 @@ impl SwapFlags {
         }
 
         /* Resistance flags */
-        if res(ELEM_ACID) > 0 {
+        if res(if acid_from_elec { ELEM_ELEC } else { ELEM_ACID }) > 0 {
             self.resist_acid = true;
         }
         if res(ELEM_ELEC) > 0 {
@@ -361,7 +368,7 @@ fn is_armour(tval: u8) -> bool {
             | TV_SOFT_ARMOR
             | TV_HARD_ARMOR
             | TV_DRAG_ARMOR
-    )
+    ) && !(cfg!(feature = "vanilla-angband") && u32::from(tval) == TV_GLOVES) /* the stock Borg's scan has no gloves (0045, #502) */
 }
 
 /// The rewards of a weapon/armour swap that are the same in both copies
@@ -393,7 +400,9 @@ fn value_flags( kit: &Kit, f: &SwapFlags, damage: i32, mut v: i32, armour: bool)
             add(&mut v, dam.wrapping_mul(i32::from(f.slay_orc)) / 2);
         }
         if t(BI_WS_TROLL) == 0 && f.slay_troll != 0 {
-            add(&mut v, dam.wrapping_mul(i32::from(f.slay_troll)) / 2);
+            /* the stock Borg's weapon copy counts a slay of 2 (0073, #502) */
+            let slay = if cfg!(feature = "vanilla-angband") { 2 } else { i32::from(f.slay_troll) };
+            add(&mut v, dam.wrapping_mul(slay) / 2);
         }
     }
 
@@ -713,7 +722,7 @@ pub fn borg_notice_weapon_swap(st: &BorgState, kit: &mut Kit) {
         }
     }
 
-    kit.trait_swap.weapon.note(&item);
+    kit.trait_swap.weapon.note_with(&item, cfg!(feature = "vanilla-angband"));
 }
 
 /// Notice the player swap armour.
@@ -845,7 +854,7 @@ mod tests {
         item.flags[(bit / 8) as usize] |= 1 << (bit % 8);
         let mut f = SwapFlags::default();
         f.note(&item);
-        assert!(f.resist_fear);
+        assert_eq!(f.resist_fear, !cfg!(feature = "vanilla-angband"));
         assert!(!f.resist_blind);
 
         // and clear() wipes it again (the 0132 reset blocks)
@@ -858,7 +867,8 @@ mod tests {
         assert!(is_weapon(TV_DIGGING as u8) && is_weapon(TV_SWORD as u8));
         assert!(!is_weapon(TV_BOOTS as u8));
         assert!(is_armour(TV_RING as u8) && is_armour(TV_DRAG_ARMOR as u8));
-        assert!(is_armour(TV_GLOVES as u8));
+        /* (the stock Borg leaves the gloves out, #502) */
+        assert_eq!(is_armour(TV_GLOVES as u8), !cfg!(feature = "vanilla-angband"));
         assert!(!is_armour(TV_LIGHT as u8));
     }
 }

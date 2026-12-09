@@ -688,7 +688,10 @@ pub(super) fn borg_defend_aux_banishment_score(st: &BorgState, mut p1: i32) -> O
         return None;
     }
 
-    let using_artifact = borg_equips_item(&Means::of(st), st.act.loskill, true) && st.borg.tr(BI_CURHP) > 100;
+    /* The stock Borg reads the item counts (`borg.has`) at the index of
+     * the current hit points here (#502) */
+    let hp = if cfg!(feature = "vanilla-angband") { st.borg.has.get(BI_CURHP as usize).copied().unwrap_or(0) } else { st.borg.tr(BI_CURHP) };
+    let using_artifact = borg_equips_item(&Means::of(st), st.act.loskill, true) && hp > 100;
 
     if !using_artifact && !borg_spell_okay_fail(&Means::of(st), BANISH_EVIL, fail_allowed) {
         return None;

@@ -31,7 +31,8 @@ pub(super) fn borg_defend_aux_tele_away(st: &mut BorgState, p1: i32) -> i32 {
     if borg_spell(st, TELEPORT_OTHER)
         || borg_activate_item(st, st.act.tele_other)
         || borg_aim_wand(st, st.item_val.sv_wand_teleport_away)
-        || borg_zap_rod(st, st.item_val.sv_rod_teleport_other)
+        /* the stock Borg has no Teleport Other rod here (#502) */
+        || (!cfg!(feature = "vanilla-angband") && borg_zap_rod(st, st.item_val.sv_rod_teleport_other))
     {
         /* Use target */
         borg_execute(&st.cmds, Command::UseTarget);
@@ -81,6 +82,9 @@ pub(super) fn borg_defend_aux_tele_away_score(st: &BorgState, sc: &mut FightScra
         /* scary */
         fail_allowed -= 5;
     }
+    /* The stock Borg has a third branch, "a little scary" (p1 > a * 5 / 2):
+     * +5. It can never run, since it follows p1 <= a * 2, so the vanilla
+     * build needs no gate for it (#502, PR #505 review). */
 
     /* do I have the ability? */
     let spell_ok = borg_spell_okay_fail(&Means::of(st), TELEPORT_OTHER, fail_allowed)
@@ -89,7 +93,7 @@ pub(super) fn borg_defend_aux_tele_away_score(st: &BorgState, sc: &mut FightScra
             let s = borg_slot(&Means::of(st), TV_WAND as i32, st.item_val.sv_wand_teleport_away).expect("found just above");
             st.items.items[s.ix()].pval != 0
         })
-        || borg_equips_rod(&Means::of(st), st.item_val.sv_rod_teleport_other);
+        || (!cfg!(feature = "vanilla-angband") && borg_equips_rod(&Means::of(st), st.item_val.sv_rod_teleport_other));
 
     if !spell_ok {
         return None;

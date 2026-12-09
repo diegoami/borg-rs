@@ -207,7 +207,12 @@ pub(super) fn borg_launch_damage_one(st: &BorgState, sc: &mut FightScratch, i: i
         /*  Dispel life: the game's drain only hurts living monsters
          * (nonliving is undead or nonliving). */
         BORG_ATTACK_DRAIN_LIFE => {
-            if rf(r, RF_NONLIVING) || rf(r, RF_UNDEAD) {
+            if cfg!(feature = "vanilla-angband") {
+                // the stock Borg hurts only what is both nonliving and undead
+                if !rf(r, RF_NONLIVING) || !rf(r, RF_UNDEAD) {
+                    dam = 0;
+                }
+            } else if rf(r, RF_NONLIVING) || rf(r, RF_UNDEAD) {
                 dam = 0;
             }
         }

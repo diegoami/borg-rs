@@ -99,7 +99,7 @@ pub fn borg_flow_recover(st: &mut BorgState, dist: i32, rng: &mut dyn crate::rng
 }
 
 /// The tests of one grid of `borg_flow_recover()`'s scan, in C's order.
-pub(super) fn recover_grid_ok(st: &BorgState, at: loc) -> bool {
+pub(super) fn recover_grid_ok(st: &mut BorgState, at: loc) -> bool {
     let (y, x) = (at.y, at.x);
     /* Stay in bounds */
     if !st.game.in_bounds(loc { x: x, y: y }) {
@@ -473,7 +473,7 @@ pub fn borg_flow_spastic(st: &mut BorgState, bored: bool, rng: &mut dyn crate::r
                 *g = *st.cave.grid(loc { x: xx, y: yy });
             }
 
-            let Some(v) = spastic_value(&st.borg, &nb, ag.xtra, cost, bored) else {
+            let Some(v) = spastic_value(&st.borg, &nb, /* (stock reads the last neighbour's count, 0089, #502) */ if cfg!(feature = "vanilla-angband") { nb[7].xtra } else { ag.xtra }, cost, bored) else {
                 continue;
             };
 

@@ -609,8 +609,9 @@ fn borg_think_home_sell_best_in(st: &mut BorgState, tr: &mut crate::borg_trait::
             let item = tr.item_mut(i);
             item.iqty = item.iqty.wrapping_add(1);
 
-            // for wands and staffs put the charges back too
-            if is_charged(item) {
+            // for wands and staffs put the charges back too; the stock Borg
+            // does not (0116, #502)
+            if !cfg!(feature = "vanilla-angband") && is_charged(item) {
                 item.pval = (i32::from(item.pval) + charge_each) as i16;
             }
 
@@ -870,6 +871,8 @@ pub(crate) fn borg_store_buys(game: &crate::game_view::GameView, item: &borg_ite
 /// `borg_good_sell` reading the Borg's own records from `me` (Track O, O4).
 fn borg_good_sell_as(st: &BorgState, me: &Me, i: i32, who: i32) -> bool {
     let item = me.items[i as usize];
+    // the worn cloak's ego (`borg_items[INVEN_OUTER].ego_idx`, `INVEN_WIELD + 7`)
+    let outer_ego = me.items[(crate::borg_item::inven_wield() + 7) as usize].ego_idx;
     // do I have more than one, even if not stacked
     // only used for non-IDd items
     let mut multiple = false;
@@ -961,7 +964,8 @@ fn borg_good_sell_as(st: &BorgState, me: &Me, i: i32, who: i32) -> bool {
     if !item.ident
         && item.ego_idx != crate::borg_types::EgoIdx::NONE
         && item.iqty < 2
-        && borg_ego_has_random_power(item.ego_idx)
+        // the stock Borg tests the worn cloak's ego (0117, #502)
+        && borg_ego_has_random_power(if cfg!(feature = "vanilla-angband") { outer_ego } else { item.ego_idx })
     {
         return false;
     }
@@ -1315,6 +1319,10 @@ fn borg_count_sell_in(st: &mut BorgState, tr: &mut crate::borg_trait::Trials) ->
         if borg_item_note_needs_id_as(&st.store, &tr.view(st), &item) {
             // note if we have more than one
             if !borg_has_mutiple_as( &tr.view(st), i) {
+                // the stock Borg returns a count of 0 here (0060, #502)
+                if cfg!(feature = "vanilla-angband") {
+                    return 0;
+                }
                 continue;
             }
         }

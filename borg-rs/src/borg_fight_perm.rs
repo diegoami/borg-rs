@@ -611,6 +611,11 @@ fn borg_perma_aux_venom_score(m: &Means) -> Option<(i32, ())> {
         return None;
     }
 
+    /* The stock Borg checks the cost, of Smite Evil (#502) */
+    if cfg!(feature = "vanilla-angband") && too_costly(m.borg, borg_get_spell_power(m.game, m.magic, SMITE_EVIL)) {
+        return None;
+    }
+
     /* Simulation */
     /* smite evil is a low priority */
     Some((3, ()))
@@ -822,8 +827,9 @@ pub fn borg_perma_spell(st: &mut BorgState) -> bool {
 
     /* Analyze the possible setup moves */
     for g in 0..BP_MAX {
-        /* Score */
-        let n = borg_perma_aux_score(st, g);
+        /* Score; the stock Borg's regeneration has no simulation guard, so
+         * scoring it casts the spell and records the rest (#502) */
+        let n = if cfg!(feature = "vanilla-angband") && g == BP_REGEN { borg_perma_aux(st, g) } else { borg_perma_aux_score(st, g) };
 
         /* Track "best" move */
         if n <= b_n {
@@ -856,12 +862,17 @@ mod tests {
     use crate::borg_headers::borg_trait_h::BI_MAX;
 
     #[test]
-    fn no_rest_prep_does_not_wrap_at_high_level() {
+    fn no_rest_prep_at_high_level() {
         let mut st = BorgState::default();
         st.borg.trait_ = vec![0; BI_MAX as usize];
         st.borg.trait_[BI_CLEVEL as usize] = 35;
-        st.borg.no_rest_prep = level_times_1000(&st.borg);
-        assert_eq!(st.borg.no_rest_prep, 35_000);
-        assert!(st.borg.no_rest_prep > 0);
+        st.borg.no_rest_prep = crate::borg::rest_prep_turns(level_times_1000(&st.borg));
+        if cfg!(feature = "vanilla-angband") {
+            /* The stock Borg's 16-bit counter wraps (#502) */
+            assert_eq!(st.borg.no_rest_prep, 35_000 - 65_536);
+        } else {
+            assert_eq!(st.borg.no_rest_prep, 35_000);
+            assert!(st.borg.no_rest_prep > 0);
+        }
     }
 }

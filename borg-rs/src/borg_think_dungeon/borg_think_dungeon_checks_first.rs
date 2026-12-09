@@ -29,6 +29,11 @@ pub(super) fn dungeon_clock_reset(st: &mut BorgState) -> bool {
      * playing.  This must run before any panic: the borg_think() overflow
      * check remains as a failsafe in case the reset was somehow missed. */
     if st.borg.time.now >= BORG_TIME_MAX - 3000 {
+        /* The stock Borg panics instead (0052, #502) */
+        if cfg!(feature = "vanilla-angband") {
+            crate::borg_think::borg_oops(st, "clock overflow");
+            return true;
+        }
         st.borg.time.now = 1;
         crate::borg_io::borg_warning(st, "*****WARNING***** Borg Clock Overflow");
     }
