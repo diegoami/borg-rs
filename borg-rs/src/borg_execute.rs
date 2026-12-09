@@ -382,6 +382,10 @@ pub enum Record {
     /// The Borg can see invisible monsters for a while after a detection
     /// (`borg.see_inv = turns`).
     SeeInv(i16),
+    /// The stock Borg forgets its last multiplier kill when it judges a
+    /// rest (`borg.time.last_kill_mult = 0`, 0079; vanilla build only,
+    /// #502).
+    ForgetMultiplierKill,
 }
 
 /// Hand a record of an action to the executor (Track O2, O13b).
@@ -433,6 +437,7 @@ fn write_record(st: &mut BorgState, record: Record) {
         Record::SpellCast(spell) => st.magic.magics[spell].times += 1,
         Record::NoRestPrep(turns) => st.borg.no_rest_prep = crate::borg::rest_prep_turns(turns),
         Record::SeeInv(turns) => st.borg.see_inv = turns,
+        Record::ForgetMultiplierKill => st.borg.time.last_kill_mult = Default::default(),
     }
 }
 
