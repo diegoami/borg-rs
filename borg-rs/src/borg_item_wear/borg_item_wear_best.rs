@@ -46,6 +46,11 @@ pub(super) fn borg_one_step_wearing_best(st: &mut BorgState, skip: i32) -> bool 
 
     /* find a change */
     loop {
+        /* the stock Borg declares `skipping` inside the loop, so it starts
+         * again at `skip` on every pass (0075, #502) */
+        if cfg!(feature = "vanilla-angband") {
+            skipping = skip;
+        }
         let b = st.borg.goal.best_item[item_num];
         if b.tval != 0 || b.pval != 0 || b.sval != 0 {
             if skipping != 0 {
@@ -262,6 +267,11 @@ pub(super) fn borg_best_stuff_aux(
         /* don't test the same item in both ring slots; the left ring is
          * chosen first, so only the right ring needs the check */
         if slot == inven_right() && i32::from(test[nu - 1]) == mark {
+            continue;
+        }
+        /* the stock Borg also checks the left ring against the right
+         * ring's slot, which still holds the last choice (0113, #502) */
+        if cfg!(feature = "vanilla-angband") && slot == inven_left() && i32::from(test[nu + 1]) == mark {
             continue;
         }
 

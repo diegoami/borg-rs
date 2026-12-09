@@ -97,17 +97,31 @@ fn borg_object_value_known(iv: &ItemValState, item: &borg_item) -> i32 {
         /* Wearable items */
         TV_SHOT | TV_ARROW | TV_BOLT | TV_BOW | TV_DIGGING | TV_HAFTED | TV_POLEARM
         | TV_SWORD | TV_BOOTS | TV_GLOVES | TV_HELM | TV_CROWN | TV_SHIELD | TV_CLOAK
-        | TV_SOFT_ARMOR | TV_HARD_ARMOR | TV_DRAG_ARMOR | TV_LIGHT | TV_AMULET | TV_RING => {
+        | TV_SOFT_ARMOR | TV_HARD_ARMOR | TV_DRAG_ARMOR | TV_LIGHT | TV_AMULET | TV_RING => 'arm: {
             /* Negative "pval" is always bad */
             if item.pval < 0 {
                 return 0;
             }
 
-            /* Give credit for stat bonuses (the stat modifiers themselves:
-             * better-borg-c milestone8 patch 0082) */
-            for stat in [OBJ_MOD_STR, OBJ_MOD_INT, OBJ_MOD_WIS, OBJ_MOD_DEX, OBJ_MOD_CON] {
-                if m(stat) > 0 {
-                    value = add_long(value, m(stat) * 200);
+            if cfg!(feature = "vanilla-angband") {
+                /* The stock Borg: no credit without a pval, and the stat
+                 * credit tests the object flags numbered as the stats
+                 * (0: none, then the four first sustains) (0082, #502) */
+                if item.pval == 0 {
+                    break 'arm;
+                }
+                for stat in 0..5 {
+                    if crate::knowledge::flag_has(&item.flags, stat) {
+                        value = add_long(value, i64::from(item.pval) * 200);
+                    }
+                }
+            } else {
+                /* Give credit for stat bonuses (the stat modifiers themselves:
+                 * better-borg-c milestone8 patch 0082) */
+                for stat in [OBJ_MOD_STR, OBJ_MOD_INT, OBJ_MOD_WIS, OBJ_MOD_DEX, OBJ_MOD_CON] {
+                    if m(stat) > 0 {
+                        value = add_long(value, m(stat) * 200);
+                    }
                 }
             }
 

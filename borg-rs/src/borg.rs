@@ -63,6 +63,7 @@ pub struct Borg {
     pub no_retreat: i16,
     pub resistance: i16,
     /// `no_rest_prep`: C `int`; time left before resting after a prep spell.
+    /// Store it through [`rest_prep_turns`].
     pub no_rest_prep: i32,
     pub times_twitch: i16,
     pub escapes: i16,
@@ -87,6 +88,11 @@ pub struct Borg {
     /// dropped once it has been there. Rust-only: the C borg has no such
     /// field and its command menu has no such command.
     pub shop_override: Option<crate::borg_types::ShopIdx>,
+    /// Whether the Borg's own grid is lit by its light in its map
+    /// (`borg_grids[borg.c].info & BORG_LIGHT`), noted at the end of each
+    /// update. The stock Borg's spell fail rate reads it (#502); the
+    /// patched one reads the game's light instead.
+    pub light_here: bool,
 }
 
 #[derive(Copy, Clone, Default)]
@@ -635,5 +641,16 @@ fn force_nested_entry(st: &mut BorgState) {
     if STEPS.fetch_add(1, Ordering::Relaxed) % 500 == 499 {
         engine::msg(st, &[b'x'; 70]);
         engine::msg(st, &[b'y'; 70]);
+    }
+}
+
+/// A value to store in `Borg::no_rest_prep`. The stock Borg keeps the
+/// counter in an `int16_t`, so `clevel * 1000` wraps from level 33 on
+/// (c-bugs sections 27 and 28); the vanilla build keeps that wrap (#502).
+pub fn rest_prep_turns(turns: i32) -> i32 {
+    if cfg!(feature = "vanilla-angband") {
+        i32::from(turns as i16)
+    } else {
+        turns
     }
 }

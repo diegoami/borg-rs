@@ -299,7 +299,8 @@ pub fn borg_shoot_scoot_safe(st: &BorgState, emergency: i32, turns: i32, b_p: i3
                     st,
                     kill.pos,
                     1,
-                    i32::from(ag_kill),
+                    /* (the stock Borg passes the direction, not the kill, #502) */
+                    if cfg!(feature = "vanilla-angband") { i as i32 } else { i32::from(ag_kill) },
                     true,
                     false,
                 ) > i32::from(st.borg.avoidance) * 3 / 10

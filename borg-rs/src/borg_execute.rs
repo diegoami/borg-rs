@@ -431,7 +431,7 @@ impl CommandLog {
 fn write_record(st: &mut BorgState, record: Record) {
     match record {
         Record::SpellCast(spell) => st.magic.magics[spell].times += 1,
-        Record::NoRestPrep(turns) => st.borg.no_rest_prep = turns,
+        Record::NoRestPrep(turns) => st.borg.no_rest_prep = crate::borg::rest_prep_turns(turns),
         Record::SeeInv(turns) => st.borg.see_inv = turns,
     }
 }

@@ -65,7 +65,10 @@ pub(super) fn borg_power_inventory_as(game: &crate::game_view::LiveGame, item_va
 
     // collect Resistance pots if not immune -- All Classes
     if tr(BI_IPOIS) == 0 && tr(BI_ACUREPOIS) <= 20 {
-        k = 0;
+        // the stock Borg carries `k` over from the loop before (0062, #502)
+        if !cfg!(feature = "vanilla-angband") {
+            k = 0;
+        }
         count_up(v, &mut k, 4, tr(BI_ARESPOIS), 300);
     }
 
@@ -81,7 +84,10 @@ pub(super) fn borg_power_inventory_as(game: &crate::game_view::LiveGame, item_va
         if tr(BI_ICOLD) == 0 {
             count_up(v, &mut k, 4, tr(BI_ARESCOLD), 500);
         }
-        k = 0;
+        // the stock Borg carries `k` over from the cold loop (0063, #502)
+        if !cfg!(feature = "vanilla-angband") {
+            k = 0;
+        }
         // collect pots if not immune
         if tr(BI_IPOIS) == 0 {
             count_up(v, &mut k, 4, tr(BI_ARESPOIS), 500);

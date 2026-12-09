@@ -265,6 +265,21 @@ pub(super) fn borg_attack_aux_spell_bolt_reserve_score(
          * There should only be one close monster.
          * We do not want to risk fainting.
          */
+        if cfg!(feature = "vanilla-angband") {
+            /* The stock Borg's block has no braces: it counts a close
+             * monster, then checks the first live monster at any distance
+             * and stops there (#502) */
+            if d < 7 {
+                near_monsters += 1;
+            }
+            if i32::from(kill.power) > dam + 4 {
+                return None;
+            }
+            if tr(&st.borg, BI_CDEPTH) == 0 {
+                return None;
+            }
+            break;
+        }
         if d < 7 {
             near_monsters += 1;
 
@@ -367,6 +382,11 @@ pub(super) fn borg_attack_aux_spell_dispel_score(st: &BorgState, sc: &mut FightS
     /* Really penalize use of mana needed for final teleport */
     let penalty = class_penalty(&st.borg);
     if tr(&st.borg, BI_MAXSP) > 30 && tr(&st.borg, BI_CURSP) - spell_power < penalty {
+        b_n -= spell_power * 750;
+    }
+
+    /* the stock Borg penalizes it a second time below 6 points (#502) */
+    if cfg!(feature = "vanilla-angband") && tr(&st.borg, BI_MAXSP) > 30 && tr(&st.borg, BI_CURSP) - spell_power < 6 {
         b_n -= spell_power * 750;
     }
 

@@ -321,8 +321,8 @@ pub(super) fn borg_defend_aux_resist_e(st: &BorgState, p1: i32) -> i32 {
         return 0;
     };
 
-    /* (C's note says RAcid here too) */
-    borg_note(&st.log, "# Attempting to cast RElec");
+    /* (the stock Borg's note says RAcid here, #502) */
+    borg_note(&st.log, if cfg!(feature = "vanilla-angband") { "# Attempting to cast RAcid" } else { "# Attempting to cast RElec" });
 
     /* do it! */
     if borg_spell(st, RESISTANCE) {

@@ -97,7 +97,10 @@ pub(super) fn danger_one_kill(
     // checks in borg6.c in the defense maneuvers.
     let tp_other_n = me.tp_other.n;
     if tp_other_n != 0 {
-        for ii in 0..i32::from(tp_other_n) {
+        // The stock Borg also reads the slot after the list (0012); the
+        // array has 255 slots
+        let end = if cfg!(feature = "vanilla-angband") { (i32::from(tp_other_n) + 1).min(255) } else { i32::from(tp_other_n) };
+        for ii in 0..end {
             // Is the current danger check same as a saved monster index?
             if i == me.tp_other.index[ii as usize] {
                 return 0;

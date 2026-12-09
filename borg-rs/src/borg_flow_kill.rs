@@ -682,7 +682,8 @@ pub fn borg_init_flow_kill(st: &mut BorgState) {
         }
 
         // Skip non-uniques
-        if !rf_has(crate::borg_types::RaceIdx(i as u16), RF_UNIQUE) {
+        /* (the stock Borg skips the uniques instead, 0121, #502) */
+        if rf_has(crate::borg_types::RaceIdx(i as u16), RF_UNIQUE) == cfg!(feature = "vanilla-angband") {
             continue;
         }
 

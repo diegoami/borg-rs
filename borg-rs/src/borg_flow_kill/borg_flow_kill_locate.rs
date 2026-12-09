@@ -378,7 +378,7 @@ pub fn guess_race_name(
 /// give up.
 pub fn borg_locate_kill(st: &mut BorgState, who: &[u8], mut c: loc, r: i32, rng: &mut dyn crate::rng::Draw) -> i32 {
     // Handle invisible monsters
-    if strnieq(who, b"Something", 9) || strnieq(who, b"It", 3) {
+    if strnieq(who, b"Something", 9) || strnieq(who, b"It", if cfg!(feature = "vanilla-angband") { 2 } else { 3 }) /* (stock matches any "It" prefix, 0007, #502) */ {
         // Note
         note(&st.log, &[b"# Invisible monster nearby."]);
         // if I can, cast detect inviso--time stamp it

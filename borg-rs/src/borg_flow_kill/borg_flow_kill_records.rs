@@ -79,7 +79,9 @@ pub(super) fn borg_update_kill_old(st: &mut BorgState, i: usize) {
     // around (patch 0122: index the death by the race,
     // not by the kill record)
     if rf_has(kill.r_idx, RF_UNIQUE) && engine::race_max_num(kill.r_idx.ix()) == 0 {
-        st.kills.race_death[kill.r_idx.ix()] = 1;
+        /* (the stock Borg indexes by the kill record, 0122, #502) */
+        let r = if cfg!(feature = "vanilla-angband") { i } else { kill.r_idx.ix() };
+        st.kills.race_death[r] = 1;
     }
 
     update_kill_tail(st, i);
