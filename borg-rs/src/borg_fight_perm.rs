@@ -611,6 +611,11 @@ fn borg_perma_aux_venom_score(m: &Means) -> Option<(i32, ())> {
         return None;
     }
 
+    /* The stock Borg checks the cost, of Smite Evil (#502) */
+    if cfg!(feature = "vanilla-angband") && too_costly(m.borg, borg_get_spell_power(m.game, m.magic, SMITE_EVIL)) {
+        return None;
+    }
+
     /* Simulation */
     /* smite evil is a low priority */
     Some((3, ()))
@@ -822,8 +827,9 @@ pub fn borg_perma_spell(st: &mut BorgState) -> bool {
 
     /* Analyze the possible setup moves */
     for g in 0..BP_MAX {
-        /* Score */
-        let n = borg_perma_aux_score(st, g);
+        /* Score; the stock Borg's regeneration has no simulation guard, so
+         * scoring it casts the spell and records the rest (#502) */
+        let n = if cfg!(feature = "vanilla-angband") && g == BP_REGEN { borg_perma_aux(st, g) } else { borg_perma_aux_score(st, g) };
 
         /* Track "best" move */
         if n <= b_n {

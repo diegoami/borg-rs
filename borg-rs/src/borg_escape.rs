@@ -118,10 +118,16 @@ pub fn borg_recall(st: &mut BorgState) -> bool {
                         borg_note(&st.log, "# Not Resetting recall depth.");
                         borg_execute(&st.cmds, Command::No);
                     } else if st.borg.tr(BI_MAXDEPTH) == 99 && st.prepared.numb_live_unique < 5 {
-                        // Do reset Depth, cleaning up last uniques to hit
-                        // Morgoth.
-                        borg_note(&st.log, "# Resetting recall depth.");
-                        borg_execute(&st.cmds, Command::Yes);
+                        if cfg!(feature = "vanilla-angband") {
+                            // The stock Borg keeps the depth here (#502)
+                            borg_note(&st.log, "# Not Resetting recall depth.");
+                            borg_execute(&st.cmds, Command::No);
+                        } else {
+                            // Do reset Depth, cleaning up last uniques to hit
+                            // Morgoth.
+                            borg_note(&st.log, "# Resetting recall depth.");
+                            borg_execute(&st.cmds, Command::Yes);
+                        }
                     } else {
                         // Do reset Depth
                         borg_note(&st.log, "# Resetting recall depth.");
@@ -252,10 +258,15 @@ pub fn borg_surrounded_notes(st: &BorgState, notes: &mut Notes) -> bool {
         } else if crate::knowledge::feat_is_shop(i32::from(ag.feat)) {
             // Mega-Hack -- skip stores XXX XXX XXX
             non_safe_grids += 1;
-        } else if ag.trap && !ag.glyph {
+        } else if !cfg!(feature = "vanilla-angband") && ag.trap && !ag.glyph {
             // Mega-Hack -- skip traps XXX XXX XXX
             // (part of the same chain: a trapped wall is one non-safe
             // grid, not two)
+            non_safe_grids += 1;
+        }
+        // The stock Borg tests traps on their own, so a trapped wall,
+        // unknown, monster or shop grid counts twice (#502)
+        if cfg!(feature = "vanilla-angband") && ag.trap && !ag.glyph {
             non_safe_grids += 1;
         }
     }
@@ -594,11 +605,12 @@ pub fn borg_dimension_door(st: &mut BorgState, allow_fail: i32) -> bool {
             /* Only aim at a known floor grid without a monster, as the
              * game moves the player elsewhere when the target is not a
              * legal landing grid (better-borg-c milestone8 patch 0086) */
+            /* (the stock Borg has no such filter, #502) */
             let ag = st.cave.grid(loc { x: t_x, y: t_y });
-            if u32::from(ag.feat) == FEAT_NONE
+            if !cfg!(feature = "vanilla-angband") && (u32::from(ag.feat) == FEAT_NONE
                 || u32::from(ag.feat) == FEAT_LAVA
                 || !borg_cave_floor_grid(ag)
-                || ag.kill != 0
+                || ag.kill != 0)
             {
                 continue;
             }
@@ -635,8 +647,9 @@ fn borg_teleport_off_level(st: &mut BorgState, allow_delayed: bool) -> bool {
             return true;
         }
 
-        // Deep Descent takes several turns, so only use it when delay is safe.
-        if allow_delayed
+        // Deep Descent takes several turns, so only use it when delay is
+        // safe; the stock Borg always allows it (#502).
+        if (allow_delayed || cfg!(feature = "vanilla-angband"))
             && (borg_activate_item(st, st.act.deep_descent)
                 || borg_read_scroll(st, st.item_val.sv_scroll_deep_descent))
         {

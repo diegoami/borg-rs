@@ -284,9 +284,10 @@ fn borg_good_buy_in(st: &mut BorgState, tr: &mut crate::borg_trait::Trials, who:
                     /* druid and ranger can cast haste*/
                     || (sval == iv.sv_rod_speed && class != CLASS_DRUID && class != CLASS_RANGER)
                     /* mage and rogue can cast teleport away */
+                    /* (the stock Borg tests `== CLASS_ROGUE`, 0096, #502) */
                     || (sval == iv.sv_rod_teleport_other
                         && class != CLASS_MAGE
-                        && class != CLASS_ROGUE)
+                        && (if cfg!(feature = "vanilla-angband") { class == CLASS_ROGUE } else { class != CLASS_ROGUE }))
                     || (sval == iv.sv_rod_illumination && b.tr(BI_ALITE) == 0)))
             || (can_browse(&st.game, &item)
                 && b.amt_book[borg_get_book_num(&st.game, sval) as usize] == 0
@@ -645,6 +646,10 @@ fn borg_think_home_grab_useless_in(st: &mut BorgState, tr: &mut crate::borg_trai
     /* Evaluate the home */
     let mut b_s: i32 = borg_power_home_as(&st.game, &tr.view(st), tr.home());
 
+    /* The stock Borg declares `skip_it` once: after one ware matches a sold
+     * item, every later ware is skipped (0115, #502) */
+    let mut skip_held = false;
+
     /* Scan the home */
     for n in 0..store_inven_max() {
         /* Skip empty items */
@@ -653,7 +658,7 @@ fn borg_think_home_grab_useless_in(st: &mut BorgState, tr: &mut crate::borg_trai
         }
 
         /* skip stuff if we sold bought it */
-        let mut skip_it = false;
+        let mut skip_it = cfg!(feature = "vanilla-angband") && skip_held;
         let mut p = 0;
         while p < st.store_sell.sold_item_num {
             let (s_tval, s_sval, s_store) = crate::borg_store_sell::sold_item(&st.store_sell, p as usize);
@@ -663,6 +668,7 @@ fn borg_think_home_grab_useless_in(st: &mut BorgState, tr: &mut crate::borg_trai
             }
             p += 1;
         }
+        skip_held = skip_it;
         if skip_it {
             continue;
         }

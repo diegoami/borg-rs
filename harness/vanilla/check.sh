@@ -136,5 +136,23 @@ for start in "warrior 42 0 0" "mage 12345 1 1"; do
         done
     done
 done
+# #502: six of the 18 classes-18 pilot starts, which played differently
+# from the stock C Borg until the fixes outside borg_caution had the gate,
+# play 100,000 game turns with the stock settings: a Human Druid, Priest,
+# Necromancer, Rogue and Blackguard and a Half-Elf Necromancer.
+for start in "druid 102023799 0 2" "priest 1569794094 0 3" "necromancer 300036923 0 4" \
+    "rogue 1502695781 0 6" "blackguard 1472012981 0 8" "he-necromancer 1574344917 1 4"; do
+    set -- $start
+    case_dir="$OUT/regression-$1-$2"
+    for impl in c rust; do
+        env -i PATH="$PATH" BORG_IMPL=$impl BORGH_DATA_ROOT="$STAGE/angband/lib" \
+            RUN_TIMEOUT_SECONDS="${RUN_TIMEOUT_SECONDS:-120}" \
+            "$STAGE/harness/run.sh" "$case_dir/$impl" "$2" "$3" "$4" 100000 menu,cheat \
+            > "$case_dir-$impl.log" 2>&1 || { regression=1; continue; }
+    done
+    for log in keys.log messages.log state.log; do
+        cmp "$case_dir/c/$log" "$case_dir/rust/$log" >&2 || regression=1
+    done
+done
 echo "regression starts: $([ "$regression" = 0 ] && echo identical || echo FAILED)" | tee "$OUT/regression.log"
 test "$comparison" = 0 && test "$audit" = 0 && test "$formulas" = 0 && test "$regression" = 0

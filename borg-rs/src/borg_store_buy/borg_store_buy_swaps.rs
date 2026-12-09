@@ -108,8 +108,13 @@ pub(super) fn home_buy_swap_in(st: &mut BorgState, tr: &mut crate::borg_trait::T
         /* Evaluate the new equipment */
         p = swap_value_as( &tr.view(st), which);
 
-        /* Restore hole (the current swap, if the trial used its slot) */
-        tr_from_safe(&st.items, tr, hole, hole);
+        /* Restore hole (the current swap, if the trial used its slot); the
+         * stock Borg only empties it (0114, #502) */
+        if cfg!(feature = "vanilla-angband") {
+            tr_item(tr, hole).iqty = 0;
+        } else {
+            tr_from_safe(&st.items, tr, hole, hole);
+        }
 
         /* Restore shop item */
         restore_ware(st, home, n);

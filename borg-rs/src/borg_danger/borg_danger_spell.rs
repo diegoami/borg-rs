@@ -5,6 +5,10 @@
 use crate::headers::z_type_h::loc;
 use super::*;
 
+/// The trait that protects from a spell's stun: the stock Borg reads sound
+/// resistance, the patched one stun protection (0135, #502).
+const STUN_PROTECTION: crate::borg_headers::borg_trait_h::C2RustUnnamedH_8 = if cfg!(feature = "vanilla-angband") { BI_RSND } else { BI_PSTUN };
+
 /// Calculate base danger from a monster's spell attacks
 /// (`borg_danger_spell`).
 ///
@@ -75,9 +79,13 @@ pub(super) fn borg_danger_spell(
     // Extract hit-points
     let hp = i32::from(kill.power);
 
+    // The stock Borg declares `bolt` once for all the spells: once a bolt
+    // spell sets it, it stays set for the later spells (0009, #502)
+    let mut bolt_stays = false;
+
     // Analyze the spells
     for q in 0..usize::from(kill.ranged_attack) {
-        let mut bolt = false;
+        let mut bolt = cfg!(feature = "vanilla-angband") && bolt_stays;
         let mut p: i32 = 0;
         let mut z: i32 = 0;
 
@@ -375,7 +383,7 @@ pub(super) fn borg_danger_spell(
                 }
                 // Add fear for the effect
                 p += 100;
-                if me.borg.tr(BI_PSTUN) != 0 {
+                if me.borg.tr(STUN_PROTECTION) != 0 {
                     break 'b;
                 }
                 // if already stunned be REALLY nervous about this
@@ -409,7 +417,7 @@ pub(super) fn borg_danger_spell(
                 if z > 150 {
                     z = 150;
                 }
-                if me.borg.tr(BI_PSTUN) != 0 {
+                if me.borg.tr(STUN_PROTECTION) != 0 {
                     break 'b;
                 }
                 // Pump this up if you have goi so that the borg is sure
@@ -430,7 +438,7 @@ pub(super) fn borg_danger_spell(
                 if z > 200 {
                     z = 200;
                 }
-                if me.borg.tr(BI_PSTUN) != 0 {
+                if me.borg.tr(STUN_PROTECTION) != 0 {
                     break 'b;
                 }
                 // if already stunned be REALLY nervous about this
@@ -578,7 +586,7 @@ pub(super) fn borg_danger_spell(
 
             RSF_BA_WATE => 'b: {
                 z = (spell_power * 5) / 2 + 50;
-                if me.borg.tr(BI_PSTUN) != 0 {
+                if me.borg.tr(STUN_PROTECTION) != 0 {
                     break 'b;
                 }
                 // if already stunned be REALLY nervous about this
@@ -648,7 +656,7 @@ pub(super) fn borg_danger_spell(
 
             RSF_STORM => 'b: {
                 z = 70 + (spell_power * 5);
-                if me.borg.tr(BI_PSTUN) != 0 {
+                if me.borg.tr(STUN_PROTECTION) != 0 {
                     break 'b;
                 }
                 // if already stunned be REALLY nervous about this
@@ -670,10 +678,15 @@ pub(super) fn borg_danger_spell(
 
             RSF_MIND_BLAST => {
                 if me.borg.tr(BI_SAV) < 100 {
-                    // 8d8 damage followed by 3+1d4 turns of confusion.
-                    z = 8 * 8;
-                    if me.borg.tr(BI_RCONF) == 0 {
-                        p += 10;
+                    if cfg!(feature = "vanilla-angband") {
+                        // the stock Borg's estimate (0140)
+                        z = spell_power / 2 + 1;
+                    } else {
+                        // 8d8 damage followed by 3+1d4 turns of confusion.
+                        z = 8 * 8;
+                        if me.borg.tr(BI_RCONF) == 0 {
+                            p += 10;
+                        }
                     }
                 }
             }
@@ -801,7 +814,7 @@ pub(super) fn borg_danger_spell(
             RSF_BO_WATE => 'b: {
                 z = (10 * 10) + spell_power;
                 bolt = true;
-                if me.borg.tr(BI_PSTUN) != 0 {
+                if me.borg.tr(STUN_PROTECTION) != 0 {
                     break 'b;
                 }
                 // if already stunned be REALLY nervous about this
@@ -831,7 +844,7 @@ pub(super) fn borg_danger_spell(
             RSF_BO_PLAS => 'b: {
                 z = 10 + (8 * 7) + spell_power;
                 bolt = true;
-                if me.borg.tr(BI_PSTUN) != 0 {
+                if me.borg.tr(STUN_PROTECTION) != 0 {
                     break 'b;
                 }
                 // if already stunned be REALLY nervous about this
@@ -848,7 +861,7 @@ pub(super) fn borg_danger_spell(
                 bolt = true;
                 // Add fear for the effect
                 p += 20;
-                if me.borg.tr(BI_PSTUN) != 0 {
+                if me.borg.tr(STUN_PROTECTION) != 0 {
                     break 'b;
                 }
                 // if already stunned be REALLY nervous about this
@@ -1199,6 +1212,8 @@ pub(super) fn borg_danger_spell(
 
             _ => {}
         }
+
+        bolt_stays = bolt;
 
         // A bolt spell cannot jump monsters to hit the borg.
         if bolt && !borg_projectable_pure(&cave, kill.pos, me.borg.c)

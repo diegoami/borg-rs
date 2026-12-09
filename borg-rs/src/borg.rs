@@ -87,6 +87,11 @@ pub struct Borg {
     /// dropped once it has been there. Rust-only: the C borg has no such
     /// field and its command menu has no such command.
     pub shop_override: Option<crate::borg_types::ShopIdx>,
+    /// Whether the Borg's own grid is lit by its light in its map
+    /// (`borg_grids[borg.c].info & BORG_LIGHT`), noted at the end of each
+    /// update. The stock Borg's spell fail rate reads it (#502); the
+    /// patched one reads the game's light instead.
+    pub light_here: bool,
 }
 
 #[derive(Copy, Clone, Default)]

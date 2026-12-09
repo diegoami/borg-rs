@@ -562,7 +562,7 @@ fn attack_move(acts: &crate::borg_item_activation::ActivationIds, borg: &crate::
         /* Prayer -- blind creature */
         /* Frighten is a fear effect; scoring it as confusion made the
          * Borg expect a confused monster where the game applies fear. */
-        BF_SPELL_BLIND_CREATURE => AttackMove::Bolt { spell: FRIGHTEN, rad: 0, dam: 10, typ: BORG_ATTACK_TURN_ALL as i32, max: mr, is_arc: false },
+        BF_SPELL_BLIND_CREATURE => AttackMove::Bolt { spell: FRIGHTEN, rad: 0, dam: 10, typ: if cfg!(feature = "vanilla-angband") { BORG_ATTACK_OLD_CONF } else { BORG_ATTACK_TURN_ALL } as i32, max: mr, is_arc: false },
 
         /* Druid - Trance */
         BF_SPELL_TRANCE => AttackMove::Trance,
@@ -886,7 +886,8 @@ fn attack_move(acts: &crate::borg_item_activation::ActivationIds, borg: &crate::
 
         BF_ACT_ACID_BOLT2 => AttackMove::Activation { activation: act.acid_bolt2, rad: 0, dam: 10 * (8 + 1) / 2, typ: BORG_ATTACK_ACID as i32, aim: true, selection: -1 },
 
-        BF_ACT_ACID_BOLT3 => AttackMove::Activation { activation: act.acid_bolt3, rad: 0, dam: 12 * (8 + 1) / 2, typ: BORG_ATTACK_ACID as i32, aim: true, selection: -1 },
+        /* the stock Borg activates the acid bolt 2 here (#502) */
+        BF_ACT_ACID_BOLT3 => AttackMove::Activation { activation: if cfg!(feature = "vanilla-angband") { act.acid_bolt2 } else { act.acid_bolt3 }, rad: 0, dam: 12 * (8 + 1) / 2, typ: BORG_ATTACK_ACID as i32, aim: true, selection: -1 },
 
         BF_ACT_ACID_BALL => AttackMove::Activation { activation: act.acid_ball, rad: 2, dam: 120, typ: BORG_ATTACK_ACID as i32, aim: true, selection: -1 },
 
@@ -906,7 +907,8 @@ fn attack_move(acts: &crate::borg_item_activation::ActivationIds, borg: &crate::
 
         BF_ACT_DISPEL_UNDEAD => AttackMove::Activation { activation: act.dispel_undead, rad: 10, dam: 60, typ: BORG_ATTACK_DISP_UNDEAD as i32, aim: false, selection: -1 },
 
-        BF_ACT_DISPEL_ALL => AttackMove::Activation { activation: act.dispel_all, rad: 10, dam: 60, typ: BORG_ATTACK_DISP_ALL as i32, aim: false, selection: -1 },
+        /* the stock Borg activates the dispel undead here (#502) */
+        BF_ACT_DISPEL_ALL => AttackMove::Activation { activation: if cfg!(feature = "vanilla-angband") { act.dispel_undead } else { act.dispel_all }, rad: 10, dam: 60, typ: BORG_ATTACK_DISP_ALL as i32, aim: false, selection: -1 },
 
         BF_ACT_LOSSLOW => AttackMove::Activation { activation: act.losslow, rad: 10, dam: 20, typ: BORG_ATTACK_OLD_SLOW as i32, aim: false, selection: -1 },
 
@@ -921,7 +923,8 @@ fn attack_move(acts: &crate::borg_item_activation::ActivationIds, borg: &crate::
             let dam = if tr(&borg, BI_CURHP) < tr(&borg, BI_MAXHP) / 2 { 500 } else { 120 };
             /* The effect floods the area with goodness: an area-of-sight
              * dispel, not a single-target bolt. */
-            AttackMove::Activation { activation: act.staff_holy, rad: 10, dam: dam, typ: BORG_ATTACK_DISP_EVIL as i32, aim: false, selection: -1 }
+            /* the stock Borg's `rad` is still 0 here (#502) */
+            AttackMove::Activation { activation: act.staff_holy, rad: if cfg!(feature = "vanilla-angband") { 0 } else { 10 }, dam: dam, typ: BORG_ATTACK_DISP_EVIL as i32, aim: false, selection: -1 }
         }
 
         BF_ACT_RING_ACID => AttackMove::Activation { activation: act.ring_acid, rad: 2, dam: 70, typ: BORG_ATTACK_ACID as i32, aim: true, selection: -1 },

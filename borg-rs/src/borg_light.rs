@@ -479,12 +479,18 @@ fn borg_refuel_lantern(st: &mut BorgState) -> bool {
     /* None available check for lantern */
     if i < 0 {
         /* get first lantern */
-        i = (0..pack_size)
-            .find(|&k| {
-                let item = &st.items.items[k as usize];
-                item.iqty != 0 && u32::from(item.tval) == TV_LIGHT && i32::from(item.sval) == lantern
-            })
-            .unwrap_or(-1);
+        i = if cfg!(feature = "vanilla-angband") {
+            /* the stock Borg's `borg_slot`: an aware lantern, the smallest
+             * pile (#502) */
+            crate::borg_inventory::borg_slot(&Means::of(st), TV_LIGHT as i32, lantern).map_or(-1, |s| s.ix() as i32)
+        } else {
+            (0..pack_size)
+                .find(|&k| {
+                    let item = &st.items.items[k as usize];
+                    item.iqty != 0 && u32::from(item.tval) == TV_LIGHT && i32::from(item.sval) == lantern
+                })
+                .unwrap_or(-1)
+        };
 
         if i >= 0 {
             /* loop through lanterns (they should be next to each other) */
@@ -708,12 +714,14 @@ pub fn borg_light_beam_dir(st: &BorgState) -> Option<i32> {
         }
     }
 
-    /* Don't do it if on the edge of shifting the panel. */
+    /* Don't do it if on the edge of shifting the panel; the stock Borg
+     * compares the map row, not the row on the panel (#502) */
+    let panel_top = if cfg!(feature = "vanilla-angband") { 0 } else { st.game.term().offset_y };
     if dir == 5
         || !spell_ok
         || blocked
-        || (dir == 2 && cy - st.game.term().offset_y > borg_panel_hgt(&st.game) - 2)
-        || (dir == 8 && cy - st.game.term().offset_y > borg_panel_hgt(&st.game) - 2)
+        || (dir == 2 && cy - panel_top > borg_panel_hgt(&st.game) - 2)
+        || (dir == 8 && cy - panel_top > borg_panel_hgt(&st.game) - 2)
     {
         return None;
     }

@@ -21,7 +21,8 @@ pub fn borg_calc_blows_as(game: &crate::game_view::LiveGame, me: &Me, item: &bor
 
     /* The engine weighs one weapon (object_weight_one): blows per
      * weapon must not depend on how many weapons are stacked. */
-    let weight = i32::from(item.weight);
+    /* (the stock Borg weighs the whole stack, 0031, #502) */
+    let weight = if cfg!(feature = "vanilla-angband") { i32::from(item.weight) * i32::from(item.iqty) } else { i32::from(item.weight) };
     let min_weight = class.min_weight;
 
     /* Enforce a minimum "weight" (tenth pounds) */
@@ -136,6 +137,19 @@ pub(super) fn borg_notice_ammo(st: &BorgState, kit: &mut Kit, slot: crate::borg_
             }
         }
     } /* Ammo Power > 3 */
+
+    /* The stock Borg checks the brand a second time (0035, #502) */
+    if cfg!(feature = "vanilla-angband")
+        && kit.borg.tr(BI_AMMO_POWER) >= 3
+        && (equips!(st, kit, firebrand) || borg_spell_legal_fail_as(&st.game, &st.magic, &kit.me(), BRAND_AMMUNITION, 65))
+        && item.iqty >= 5
+        && item.art_idx == crate::borg_types::ArtIdx::NONE
+        && item.ego_idx == crate::borg_types::EgoIdx::NONE
+        && item.ident
+        && i32::from(item.tval) == kit.borg.tr(BI_AMMO_TVAL)
+    {
+        Traits(&mut kit.borg.trait_)[BI_NEED_BRAND_WEAPON] += 10;
+    }
 }
 
 /// don't give credit for perm-cursed non-artifacts (`cursed_nonartifact`)
@@ -303,6 +317,10 @@ pub(super) fn borg_notice_equipment(st: &BorgState, kit: &mut Kit) {
             (OF_SUST_DEX, BI_SDEX),
             (OF_SUST_CON, BI_SCON),
         ] {
+            /* The stock Borg has no stun protection trait (0135) */
+            if cfg!(feature = "vanilla-angband") && bi == BI_PSTUN {
+                continue;
+            }
             if of_has(&f, flag) {
                 t[bi] = 1;
             }
@@ -492,6 +510,11 @@ pub(super) fn borg_notice_equipment(st: &BorgState, kit: &mut Kit) {
             if m(OBJ_MOD_LIGHT) > 0 && class == CLASS_NECROMANCER {
                 t[BI_LIGHT] -= 1;
             }
+
+            /* The stock Borg counts the modifier twice (0029, #502) */
+            if cfg!(feature = "vanilla-angband") {
+                t[BI_LIGHT] += m(OBJ_MOD_LIGHT);
+            }
         }
 
         /* Boost mod moves */
@@ -630,6 +653,10 @@ pub(super) fn borg_notice_equipment(st: &BorgState, kit: &mut Kit) {
             (OF_PROT_BLIND, BI_RBLIND),
             (OF_PROT_STUN, BI_PSTUN),
         ] {
+            /* The stock Borg has no stun protection trait (0135) */
+            if cfg!(feature = "vanilla-angband") && bi == BI_PSTUN {
+                continue;
+            }
             if of_has(&item.flags, flag) {
                 t[bi] = 1;
             }
@@ -1194,7 +1221,9 @@ pub(super) fn borg_notice_equipment(st: &BorgState, kit: &mut Kit) {
     }
 
     /*** A vulnerability cancels the matching permanent resistance (0136) ***/
-    {
+    /* The stock Borg has neither the cancellation nor the vulnerability
+     * traits, so the danger's `BI_V*` terms stay off (#502) */
+    if !cfg!(feature = "vanilla-angband") {
         let mut t = Traits(&mut kit.borg.trait_);
         /* A vulnerability (such as the burning up, chilled to the bone or
          * steelskin curse) takes away one level of the permanent resistance

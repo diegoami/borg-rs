@@ -65,8 +65,30 @@ which rules out a retreat whose first step is next to a faster monster; and
 recall. The check plays the seed-42 Human Warrior and the seed-12345
 Half-Elf Mage to 20,000 game turns, with the dynamic formulas off and on, in
 C and in Rust, and requires identical keypress, message and game-state logs.
-Carried fixes outside `borg_caution` have not been audited and may still
-lack the gate.
+
+Outside `borg_caution`, every remaining difference between the stock and
+the patched C Borg has been audited against the Rust code and given the gate
+(#502): danger, fight and defence, escape, recover, light, item values,
+wear, junk, power, the stores, the traits and the trait swap, the flows,
+item use and the dungeon think. Before #502, 12 of the 18 classes-18 pilot
+starts (two races, nine classes) played 100,000 game turns as the stock C
+Borg does; after it, all 18 do, with identical keypress, message and
+game-state logs. The check now also plays the six starts that differed
+before (a Human Druid, Priest, Necromancer, Rogue and Blackguard and a
+Half-Elf Necromancer) to 100,000 game turns.
+
+Some differences stay on purpose:
+
+- the crash fix in the thrust attack (c-bugs §54), which a fork
+  correction keeps in both builds;
+- the negative values in a malformed `borg.txt` (0057, 0058), which the
+  stock file never has, and the rest-preparation counter's width, which
+  only reaches the log;
+- the Teleport Other scoring slot: the stock Borg keeps it in a global
+  that a later scoring can read stale, while Rust starts each scoring
+  afresh;
+- screen-bounds guards, and the munchkin and lunal modes, which the Rust
+  port does not support.
 
 Stored oracles live at `harness/reference/angband/<upstream-sha>/`.
 The smoke check requires the stored oracle for that pin and checks the

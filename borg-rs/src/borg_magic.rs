@@ -596,10 +596,14 @@ pub fn borg_spell_fail_rate_as(game: &crate::game_view::LiveGame, magic: &crate:
     // them (their own light, permanent light, a monster's light)
     // FORK (0099 guard): just after a level change the Borg's position can
     // still be on the previous, larger level
-    if me.borg.tr(BI_CLASS) == CLASS_NECROMANCER
-        && game.in_bounds(me.borg.c)
-        && game.square(me.borg.c).lit
-    {
+    // The stock Borg reads its own light map instead: a grid its light or
+    // the line of sight lights, not a daylit one (#502)
+    let lit_here = if cfg!(feature = "vanilla-angband") {
+        me.borg.light_here
+    } else {
+        game.in_bounds(me.borg.c) && game.square(me.borg.c).lit
+    };
+    if me.borg.tr(BI_CLASS) == CLASS_NECROMANCER && lit_here {
         chance += 25;
     }
 

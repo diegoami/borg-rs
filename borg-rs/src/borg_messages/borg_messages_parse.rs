@@ -590,7 +590,13 @@ pub(super) fn borg_parse_aux(st: &mut BorgState, msg: &[u8], len: i32) {
 
     // In the dark, clear remembered rubble around the borg.
     if prefix(msg, b"You have removed the ") {
-        if st.borg.tr(BI_LIGHT) == 0 {
+        if cfg!(feature = "vanilla-angband") {
+            // The stock Borg's loop runs once and tests the goal grid
+            // (`ag`), not the grids around it (0142, #502)
+            if st.borg.tr(BI_LIGHT) == 0 && ag_feat(st) == FEAT_RUBBLE as i32 {
+                set_ag_feat(st, FEAT_BROKEN);
+            }
+        } else if st.borg.tr(BI_LIGHT) == 0 {
             let c = st.borg.c;
             for y in c.y - 1..=c.y + 1 {
                 for x in c.x - 1..=c.x + 1 {

@@ -85,7 +85,10 @@ pub(super) fn new_level(st: &mut BorgState) {
             st.update.set_detect(Detect::Trap, loc { y: y, x: x }, false);
             st.update.set_detect(Detect::Door, loc { y: y, x: x }, false);
             st.update.set_detect(Detect::Evil, loc { y: y, x: x }, false);
-            st.update.set_detect(Detect::Obj, loc { y: y, x: x }, false);
+            // the stock Borg leaves the object flags as they were (0046)
+            if !cfg!(feature = "vanilla-angband") {
+                st.update.set_detect(Detect::Obj, loc { y: y, x: x }, false);
+            }
         }
     }
 
