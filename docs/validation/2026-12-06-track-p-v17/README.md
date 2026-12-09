@@ -45,6 +45,18 @@ committed there:
 
 The v16 carry's own refresh was 10 files and 31 sections.
 
+## The line against main
+
+`TRACK-P.md` requires the line and `main` to play the same keys. Comparing the
+per-log SHA-256 tables of this receipt with those of `main`'s v17 receipt
+([docs/validation/2026-12-05-c-v17r](https://github.com/diegoami/borg-rs/tree/main/docs/validation/2026-12-05-c-v17r),
+Rust `9db759de719a9e31` on the restructured `main`): for all 72 runs of the three
+suites, `keys.log`, `messages.log` and `state.log` hash the same on both trees,
+for the Rust role and for the C role (216 log pairs each way). This is the
+same reach as the parity suites themselves (no branded weapon, no sprint,
+terror or stone skin), so it shows the restructure and the line agree where the
+suites look, not beyond.
+
 ## Native checker (review of #493)
 
 `harness/native-checker` (actual C `borg_thrust_damage_one` against the Rust
