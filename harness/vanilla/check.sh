@@ -146,13 +146,23 @@ for start in "druid 102023799 0 2" "priest 1569794094 0 3" "necromancer 30003692
     case_dir="$OUT/regression-$1-$2"
     for impl in c rust; do
         env -i PATH="$PATH" BORG_IMPL=$impl BORGH_DATA_ROOT="$STAGE/angband/lib" \
-            RUN_TIMEOUT_SECONDS="${RUN_TIMEOUT_SECONDS:-120}" \
+            RUN_TIMEOUT_SECONDS="${RUN_TIMEOUT_SECONDS:-600}" \
             "$STAGE/harness/run.sh" "$case_dir/$impl" "$2" "$3" "$4" 100000 menu,cheat \
             > "$case_dir-$impl.log" 2>&1 || { regression=1; continue; }
     done
     for log in keys.log messages.log state.log; do
         cmp "$case_dir/c/$log" "$case_dir/rust/$log" >&2 || regression=1
     done
+    # Both runs reached the turn limit, and their summaries agree apart
+    # from the wall time.
+    python3 - "$case_dir/c/summary.json" "$case_dir/rust/summary.json" >&2 <<'PY' || regression=1
+import json, sys
+c, r = (json.load(open(p)) for p in sys.argv[1:])
+for s in (c, r):
+    s.pop("wall_seconds", None)
+if c != r or c.get("stop_reason") != "turns":
+    sys.exit(f"{sys.argv[1]}: summaries differ or the run stopped early ({c.get('stop_reason')})")
+PY
 done
 echo "regression starts: $([ "$regression" = 0 ] && echo identical || echo FAILED)" | tee "$OUT/regression.log"
 test "$comparison" = 0 && test "$audit" = 0 && test "$formulas" = 0 && test "$regression" = 0

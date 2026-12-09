@@ -63,6 +63,7 @@ pub struct Borg {
     pub no_retreat: i16,
     pub resistance: i16,
     /// `no_rest_prep`: C `int`; time left before resting after a prep spell.
+    /// Store it through [`rest_prep_turns`].
     pub no_rest_prep: i32,
     pub times_twitch: i16,
     pub escapes: i16,
@@ -640,5 +641,16 @@ fn force_nested_entry(st: &mut BorgState) {
     if STEPS.fetch_add(1, Ordering::Relaxed) % 500 == 499 {
         engine::msg(st, &[b'x'; 70]);
         engine::msg(st, &[b'y'; 70]);
+    }
+}
+
+/// A value to store in `Borg::no_rest_prep`. The stock Borg keeps the
+/// counter in an `int16_t`, so `clevel * 1000` wraps from level 33 on
+/// (c-bugs sections 27 and 28); the vanilla build keeps that wrap (#502).
+pub fn rest_prep_turns(turns: i32) -> i32 {
+    if cfg!(feature = "vanilla-angband") {
+        i32::from(turns as i16)
+    } else {
+        turns
     }
 }

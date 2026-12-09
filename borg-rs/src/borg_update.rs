@@ -677,7 +677,9 @@ pub fn borg_update(st: &mut BorgState, rng: &mut dyn crate::rng::Draw) {
 
     // The light on the Borg's own grid, as the stock Borg's spell fail rate
     // reads it from the map (#502)
-    st.borg.light_here = st.cave.grid(st.borg.c).info & BORG_LIGHT != 0;
+    if cfg!(feature = "vanilla-angband") {
+        st.borg.light_here = st.cave.grid(st.borg.c).info & BORG_LIGHT != 0;
+    }
 }
 
 /// Scan the monsters: clear their flags and expire the ones not seen for

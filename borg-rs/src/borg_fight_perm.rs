@@ -862,12 +862,17 @@ mod tests {
     use crate::borg_headers::borg_trait_h::BI_MAX;
 
     #[test]
-    fn no_rest_prep_does_not_wrap_at_high_level() {
+    fn no_rest_prep_at_high_level() {
         let mut st = BorgState::default();
         st.borg.trait_ = vec![0; BI_MAX as usize];
         st.borg.trait_[BI_CLEVEL as usize] = 35;
-        st.borg.no_rest_prep = level_times_1000(&st.borg);
-        assert_eq!(st.borg.no_rest_prep, 35_000);
-        assert!(st.borg.no_rest_prep > 0);
+        st.borg.no_rest_prep = crate::borg::rest_prep_turns(level_times_1000(&st.borg));
+        if cfg!(feature = "vanilla-angband") {
+            /* The stock Borg's 16-bit counter wraps (#502) */
+            assert_eq!(st.borg.no_rest_prep, 35_000 - 65_536);
+        } else {
+            assert_eq!(st.borg.no_rest_prep, 35_000);
+            assert!(st.borg.no_rest_prep > 0);
+        }
     }
 }

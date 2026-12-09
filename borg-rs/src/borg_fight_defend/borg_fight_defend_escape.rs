@@ -82,6 +82,9 @@ pub(super) fn borg_defend_aux_tele_away_score(st: &BorgState, sc: &mut FightScra
         /* scary */
         fail_allowed -= 5;
     }
+    /* The stock Borg has a third branch, "a little scary" (p1 > a * 5 / 2):
+     * +5. It can never run, since it follows p1 <= a * 2, so the vanilla
+     * build needs no gate for it (#502, PR #505 review). */
 
     /* do I have the ability? */
     let spell_ok = borg_spell_okay_fail(&Means::of(st), TELEPORT_OTHER, fail_allowed)

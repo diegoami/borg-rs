@@ -206,9 +206,10 @@ fn borg_choose_shop_inner(st: &mut BorgState) -> bool {
         return true;
     }
 
-    /* If poisoned or bleeding -- flow to the Alchemy shop */
+    /* If poisoned or bleeding -- flow to the Alchemy shop (the stock Borg
+     * flows to the Temple, shop 3, #502) */
     if st.borg.tr(BI_ISCUT) != 0 || st.borg.tr(BI_ISPOISONED) != 0 {
-        st.borg.goal.visit_shop(Some(crate::borg_types::ShopIdx(4)));
+        st.borg.goal.visit_shop(Some(crate::borg_types::ShopIdx(if cfg!(feature = "vanilla-angband") { 3 } else { 4 })));
     }
 
     /* If Starving  -- flow to general store */

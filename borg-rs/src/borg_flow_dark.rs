@@ -197,6 +197,11 @@ fn borg_flow_dark_interesting(st: &BorgState, at: loc) -> bool {
         return true;
     }
 
+    /* The stock Borg explores "visible traps" here (feat_is_trap_holding).
+     * Only FLOOR holds traps (terrain.txt), and the "boring grids" test above
+     * has already returned for it, so that block can never run and the
+     * vanilla build needs no gate for it (#502, PR #505 review). */
+
     /* Ignore other grids */
     false
 }

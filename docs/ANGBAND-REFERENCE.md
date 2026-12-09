@@ -81,12 +81,15 @@ Some differences stay on purpose:
 
 - the crash fix in the thrust attack (c-bugs §54), which a fork
   correction keeps in both builds;
-- the negative values in a malformed `borg.txt` (0057, 0058), which the
-  stock file never has, and the rest-preparation counter's width, which
-  only reaches the log;
-- the Teleport Other scoring slot: the stock Borg keeps it in a global
-  that a later scoring can read stale, while Rust starts each scoring
-  afresh;
+- reading a malformed `borg.txt` value (0057, 0058): on a line with a
+  minus sign and no number after it, the stock Borg negates the setting's
+  default. The stock `borg.txt` has no such line (its negative values,
+  such as `borg_respawn_race = -1`, are well formed and read the same);
+- the stale contents of the Teleport Other list: the stock Borg keeps the
+  list in a global, and its danger scan reads one entry past the list's
+  end. The vanilla build reads that extra entry too (0012), but Rust
+  builds the list afresh for each scoring, so that entry never holds what
+  an earlier scoring left there;
 - screen-bounds guards, and the munchkin and lunal modes, which the Rust
   port does not support.
 
