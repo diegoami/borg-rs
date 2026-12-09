@@ -945,7 +945,10 @@ mod engine_free_tests {
         // With no food the Borg shops only for food (the 'immediate
         // shopping' check), whatever else would raise its power more.
         let mut st = shopping(0);
-        assert_eq!(buy(&mut st), Some((GENERAL_STORE, 2)));
+        // (The stock Borg finds no empty slot in an empty pack, so it
+        // buys nothing, #502.)
+        let want = if cfg!(feature = "vanilla-angband") { None } else { Some((GENERAL_STORE, 2)) };
+        assert_eq!(buy(&mut st), want);
     }
 
     #[test]

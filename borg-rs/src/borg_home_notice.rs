@@ -817,7 +817,8 @@ fn borg_notice_home_aux(st: &BorgState, me: &Me, home: &mut HomeState, in_item: 
                     add(&mut h.num_teleport_level, iqty);
                 } else if sval == v.sv_scroll_recharging {
                     add(&mut h.num_recharge, iqty);
-                } else if sval == v.sv_scroll_banishment {
+                } else if !cfg!(feature = "vanilla-angband") && sval == v.sv_scroll_banishment {
+                    /* (the stock Borg does not count these, #502) */
                     add(&mut h.num_genocide, iqty);
                 } else if sval == v.sv_scroll_mass_banishment {
                     add(&mut h.num_mass_genocide, iqty);
