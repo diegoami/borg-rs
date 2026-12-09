@@ -57,6 +57,15 @@ same reach as the parity suites themselves (no branded weapon, no sprint,
 terror or stone skin), so it shows the restructure and the line agree where the
 suites look, not beyond.
 
+To check it, from a clone with `origin/main` fetched:
+
+```sh
+for s in smoke full options; do
+  cmp <(git show origin/main:docs/validation/2026-12-05-c-v17r/$s-log-sha256.tsv | sort) \
+      <(sort docs/validation/2026-12-06-track-p-v17/$s-log-sha256.tsv) && echo "$s identical"
+done
+```
+
 ## Native checker (review of #493)
 
 `harness/native-checker` (actual C `borg_thrust_damage_one` against the Rust
@@ -67,6 +76,14 @@ two seeds PASS; removing the poison x2 clause, the poison x3 clause or all x3
 clauses from the Rust is detected ([log](native-checker-spatial.log)). This is
 the only C/Rust differential that reaches 0153 (the three fault controls are `harness/native-checker/brand_controls.py`), and only for the melee
 multiplier: the parity suites above never hold a branded weapon.
+
+## Hand-verified, not mechanically checked
+
+0153's trait derivation from an item, its power values (`borg_power.rs`), swap
+valuations (`borg_trait_swap.rs`) and log display (`borg_log.rs`) are checked by
+reading, constant by constant, against the donor's C (patched build) and the stock
+C at `c14fa18b0` (vanilla build); the native checker does not extract those
+modules. The final review of #493 did that reading and found them equal.
 
 ## Limits
 
