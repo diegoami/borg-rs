@@ -624,6 +624,14 @@ pub fn borg_check_rest(st: &BorgState, at: loc) -> bool {
         return false;
     }
 
+    /* The stock Borg forgets the multiplier kill here (0079, #502). The
+     * executor writes it after this check: a later call in the same think
+     * has already passed the test above with the old value, at the same
+     * time, so it decides the same way. */
+    if cfg!(feature = "vanilla-angband") {
+        crate::borg_execute::borg_record(&st.cmds, crate::borg_execute::Record::ForgetMultiplierKill);
+    }
+
     /* Most of the time, its ok to rest in a vault
      * (C bug 39: only the 2x2 grids up and left of the Borg) */
     if st.borg.status.vault {

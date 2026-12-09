@@ -292,14 +292,16 @@ pub(super) fn borg_launch_bolt_at_location(
             return path_stop(rad, n);
         }
 
-        /* Collect damage (bolts/beams) */
-        if rad <= 0 {
+        /* Collect damage (bolts/beams); the stock Borg also collects for
+         * the dispels (rad 10), which keep going like beams (#502) */
+        let beam_like = cfg!(feature = "vanilla-angband") && rad == 10;
+        if rad <= 0 || beam_like {
             n += borg_launch_bolt_aux_hack(st, sc, i32::from(ag.kill), dam, typ, ammo_location);
         }
 
         /* Check for arrival at "final target" */
         /* except beams, which keep going. */
-        if rad != -1 && (x == x2 && y == y2) {
+        if rad != -1 && !beam_like && (x == x2 && y == y2) {
             break;
         }
 
@@ -396,8 +398,10 @@ pub(super) fn borg_launch_bolt_at_location(
     }
 
     /* Check monsters and objects in blast radius */
-    for ry in (y2 - rad)..=(y2 + rad) {
-        for rx in (x2 - rad)..=(x2 + rad) {
+    /* the stock Borg's box stops one short of the radius (#502) */
+    let reach = if cfg!(feature = "vanilla-angband") { rad - 1 } else { rad };
+    for ry in (y2 - rad)..=(y2 + reach) {
+        for rx in (x2 - rad)..=(x2 + reach) {
             /* Bounds check */
             if !st.game.in_bounds(loc { x: rx, y: ry }) {
                 continue;
@@ -585,7 +589,8 @@ pub(crate) fn borg_launch_bolt_score_on(
         i += 1;
     }
     if b_i == -1 {
-        return 0;
+        /* the stock Borg returns its "no target" score, -1 (#502) */
+        return if cfg!(feature = "vanilla-angband") { b_n } else { 0 };
     }
 
     /* Reset Teleport Other variables */
@@ -718,8 +723,10 @@ pub(super) fn borg_launch_arc_at_location(st: &BorgState, sc: &mut FightScratch,
 
     /* Check monsters and objects in blast radius and on the arc */
     /* for an arc, blast radius starts at player */
-    for ry in (y1 - max)..=(y1 + max) {
-        for rx in (x1 - max)..=(x1 + max) {
+    /* the stock Borg's box stops one short of the range (#502) */
+    let reach = if cfg!(feature = "vanilla-angband") { max - 1 } else { max };
+    for ry in (y1 - max)..=(y1 + reach) {
+        for rx in (x1 - max)..=(x1 + reach) {
             /* Bounds check */
             if !st.game.in_bounds(loc { x: rx, y: ry }) {
                 continue;
@@ -743,7 +750,10 @@ pub(super) fn borg_launch_arc_at_location(st: &BorgState, sc: &mut FightScratch,
 
             /* check on angle */
             /* The current grid's offset from the arc's origin. */
-            let n2 = loc { y: ry - y1, x: rx - x1 };
+            /* The stock Borg reads the last grid of the path here, not the
+             * current grid, so every grid in range passes its angle test
+             * when that grid is the arc's end (#502) */
+            let n2 = if cfg!(feature = "vanilla-angband") { loc { y: y - y1, x: x - x1 } } else { loc { y: ry - y1, x: rx - x1 } };
 
             /* Find the angular difference (/2) between the lines to
              * the end of the arc's center-line and to the current grid.

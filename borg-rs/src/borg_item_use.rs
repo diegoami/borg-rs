@@ -414,7 +414,10 @@ pub fn borg_eat_food_any(st: &mut BorgState) -> bool {
         return true;
     }
     /* Consume in order, when hurting */
-    if (st.borg.tr(BI_CURHP) < 4 || st.borg.tr(BI_CURHP) < st.borg.tr(BI_MAXHP))
+    /* (the stock Borg also drinks at full hit points, #502) */
+    if (st.borg.tr(BI_CURHP) < 4
+        || st.borg.tr(BI_CURHP) < st.borg.tr(BI_MAXHP)
+        || (cfg!(feature = "vanilla-angband") && st.borg.tr(BI_CURHP) == st.borg.tr(BI_MAXHP)))
         && (borg_quaff_potion(st, st.item_val.sv_potion_cure_light)
             || borg_quaff_potion(st, st.item_val.sv_potion_cure_serious)
             || borg_quaff_potion(st, st.item_val.sv_potion_cure_critical)
@@ -705,7 +708,8 @@ pub fn borg_equips_ring(m: &Means, ring_sval: i32) -> bool {
 
 /// `borg_equips_ring` reading the Borg's own records from `me` (Track O, O4).
 pub fn borg_equips_ring_as( me: &Me, ring_sval: i32) -> bool {
-    for i in inven_right()..=inven_left() {
+    /* (the stock Borg checks the right ring only, 0005, #502) */
+    for i in inven_right()..inven_left() + i32::from(!cfg!(feature = "vanilla-angband")) {
         let item = &me.items[i as usize];
 
         if item.iqty == 0 || !item.aware {
@@ -756,7 +760,8 @@ pub fn borg_equips_ring_as( me: &Me, ring_sval: i32) -> bool {
 /// Attempt to use the given ring.
 pub fn borg_activate_ring(st: &BorgState, ring_sval: i32) -> bool {
     /* Check the equipment */
-    for i in inven_right()..=inven_left() {
+    /* (the stock Borg checks the right ring only, 0005, #502) */
+    for i in inven_right()..inven_left() + i32::from(!cfg!(feature = "vanilla-angband")) {
         let item = &st.items.items[i as usize];
 
         /*  Make Sure item is IDed */
@@ -1090,7 +1095,8 @@ pub fn borg_use_things(st: &mut BorgState) -> bool {
                 /* Check the potion */
                 if sval == st.item_val.sv_potion_enlightenment {
                     /* Never quaff these in town */
-                    if st.borg.tr(BI_CDEPTH) != 0 && borg_quaff_potion(st, sval) {
+                    /* (the stock Borg never quaffs it here, 0040, #502) */
+                    if !cfg!(feature = "vanilla-angband") && st.borg.tr(BI_CDEPTH) != 0 && borg_quaff_potion(st, sval) {
                         return true;
                     }
                 } else if sval == st.item_val.sv_potion_inc_all {
@@ -1369,9 +1375,15 @@ mod engine_free_tests {
         carry(&mut st, 1, KIND_RATION, 2, "2 Rations of Food");
         assert!(super::borg_eat_food_any(&mut st));
         assert_eq!(st.cmds.recorded(), vec![Command::Eat(Slot(1))]);
-        // No food, unhurt: a healing potion is not drunk for its food.
+        // No food, unhurt: a healing potion is not drunk for its food
+        // (the stock Borg drinks it all the same, #502).
         let mut st = warrior();
         carry(&mut st, 0, KIND_CLW, 3, "3 Potions of Cure Light Wounds");
+        if cfg!(feature = "vanilla-angband") {
+            assert!(super::borg_eat_food_any(&mut st));
+            assert_eq!(st.cmds.recorded(), vec![Command::Quaff(Slot(0))]);
+            return;
+        }
         assert!(!super::borg_eat_food_any(&mut st));
         assert_eq!(st.cmds.recorded(), vec![]);
         // No food, hurt: it is.

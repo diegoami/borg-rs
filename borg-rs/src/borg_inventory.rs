@@ -222,8 +222,9 @@ pub fn borg_first_empty_inventory_slot_as( me: &Me) -> Option<crate::borg_types:
         i -= 1;
     }
 
-    /* The slot after it is the first empty one, if the pack has room */
-    if (i + 1) < pack_slots {
+    /* The slot after it is the first empty one, if the pack has room (the
+     * stock Borg finds none in an empty pack, #502) */
+    if (i + 1) < pack_slots && (i >= 0 || !cfg!(feature = "vanilla-angband")) {
         Some(crate::borg_types::Slot(i + 1))
     } else {
         None

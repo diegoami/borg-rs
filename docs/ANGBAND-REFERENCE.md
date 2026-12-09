@@ -65,8 +65,33 @@ which rules out a retreat whose first step is next to a faster monster; and
 recall. The check plays the seed-42 Human Warrior and the seed-12345
 Half-Elf Mage to 20,000 game turns, with the dynamic formulas off and on, in
 C and in Rust, and requires identical keypress, message and game-state logs.
-Carried fixes outside `borg_caution` have not been audited and may still
-lack the gate.
+
+Outside `borg_caution`, every remaining difference between the stock and
+the patched C Borg has been audited against the Rust code and given the gate
+(#502): danger, fight and defence, escape, recover, light, item values,
+wear, junk, power, the stores, the traits and the trait swap, the flows,
+item use and the dungeon think. Before #502, 12 of the 18 classes-18 pilot
+starts (two races, nine classes) played 100,000 game turns as the stock C
+Borg does; after it, all 18 do, with identical keypress, message and
+game-state logs. The check now also plays the six starts that differed
+before (a Human Druid, Priest, Necromancer, Rogue and Blackguard and a
+Half-Elf Necromancer) to 100,000 game turns.
+
+Some differences stay on purpose:
+
+- the crash fix in the thrust attack (c-bugs §54), which a fork
+  correction keeps in both builds;
+- reading a malformed `borg.txt` value (0057, 0058): on a line with a
+  minus sign and no number after it, the stock Borg negates the setting's
+  default. The stock `borg.txt` has no such line (its negative values,
+  such as `borg_respawn_race = -1`, are well formed and read the same);
+- the stale contents of the Teleport Other list: the stock Borg keeps the
+  list in a global, and its danger scan reads one entry past the list's
+  end. The vanilla build reads that extra entry too (0012), but Rust
+  builds the list afresh for each scoring, so that entry never holds what
+  an earlier scoring left there;
+- screen-bounds guards, and the munchkin and lunal modes, which the Rust
+  port does not support.
 
 Stored oracles live at `harness/reference/angband/<upstream-sha>/`.
 The smoke check requires the stored oracle for that pin and checks the

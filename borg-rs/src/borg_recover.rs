@@ -260,6 +260,8 @@ pub fn borg_recover(st: &mut BorgState, rng: &mut dyn crate::rng::Draw) -> bool 
         && (borg_use_staff_fail(st, st.item_val.sv_staff_curing)
             || borg_zap_rod(st, st.item_val.sv_rod_curing)
             || borg_zap_rod(st, st.item_val.sv_rod_healing)
+            // the stock Borg also tries the HEAL1 and HEAL2 activations (#502)
+            || (cfg!(feature = "vanilla-angband") && (borg_activate_item(st, st.act.heal1) || borg_activate_item(st, st.act.heal2)))
             || borg_quaff_crit(st, false, rng))
     {
         return true;
@@ -271,7 +273,9 @@ pub fn borg_recover(st: &mut BorgState, rng: &mut dyn crate::rng::Draw) -> bool 
         && (borg_quaff_crit(st, true, rng)
             || borg_use_staff_fail(st, st.item_val.sv_staff_curing)
             || borg_zap_rod(st, st.item_val.sv_rod_curing)
-            || borg_zap_rod(st, st.item_val.sv_rod_healing))
+            || borg_zap_rod(st, st.item_val.sv_rod_healing)
+            // the stock Borg also tries the HEAL1 and HEAL2 activations (#502)
+            || (cfg!(feature = "vanilla-angband") && (borg_activate_item(st, st.act.heal1) || borg_activate_item(st, st.act.heal2))))
     {
         return true;
     }
@@ -310,11 +314,14 @@ pub fn borg_recover(st: &mut BorgState, rng: &mut dyn crate::rng::Draw) -> bool 
     if st.borg.tr(BI_ISBLIND) != 0
         && q < 25
         && (borg_eat(st, TV_MUSHROOM as i32, st.item_val.sv_mush_fast_recovery)
+            // the stock Borg also tries Waybread, eaten and activated (#502)
+            || (cfg!(feature = "vanilla-angband") && borg_eat(st, TV_FOOD as i32, st.item_val.sv_food_waybread))
             || borg_quaff_potion(st, st.item_val.sv_potion_cure_light)
             || borg_quaff_potion(st, st.item_val.sv_potion_cure_serious)
             || borg_quaff_crit(st, false, rng)
             || borg_use_staff_fail(st, st.item_val.sv_staff_curing)
-            || borg_zap_rod(st, st.item_val.sv_rod_curing))
+            || borg_zap_rod(st, st.item_val.sv_rod_curing)
+            || (cfg!(feature = "vanilla-angband") && borg_activate_item(st, st.act.food_waybread)))
     {
         return true;
     }

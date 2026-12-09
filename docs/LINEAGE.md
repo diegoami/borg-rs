@@ -69,7 +69,7 @@ The code differs between the two builds only at `cfg(feature = "vanilla-angband"
 | Borg family | `4.2.6-impact-v10` | the accepted M10 snapshot | each variant against its control ([FAMILY.md](FAMILY.md)) |
 | [Track R](TRACK-R.md) (`feature/track-r`) | `a4ccd0db` ([#114](https://github.com/diegoami/borg-rs/pull/114)) | see below | the rewrite against the donor on the vanilla path; "the patched path has no Track R donor yet" |
 | [Track O](TRACK-O.md) (`feature/track-o`) | `a4ccd0db`, frozen | see below | the candidate against the donor, lane by lane (below) |
-| [Track O2](TRACK-O2.md) (`feature/track-o2`) | `5ffdfd45`, frozen (since #489; `985f99a7` before) | `main` after the promotion #488, which plays v17R, #498 and #500 (`985f99a7` was `main` after Track O's promotion #417, the patched v16 Borg) | Track O's vanilla lanes plus the patched lanes (O10), and the ratchet on the merged tree (#489) |
+| [Track O2](TRACK-O2.md) (`feature/track-o2`) | `efb6a2d0`, frozen (since #489; `985f99a7` before) | `main` after the promotion #488, which plays v17R, #498, #500 and #505 (`985f99a7` was `main` after Track O's promotion #417, the patched v16 Borg) | Track O's vanilla lanes plus the patched lanes (O10), and the ratchet on the merged tree (#489) |
 
 **The donor `a4ccd0db` is `4.2.6-impact-v16` plus five commits.** One documents the tracks (`e0ce9ff8`). Four add the vanilla harness (`b2c9e990`, `dd1ffa9b`, `c5886425`, `a4ccd0db`), and with it the `vanilla-angband` code paths. So the donor's default build plays the patched v16 Borg, and its vanilla build plays the stock Borg of Angband `c14fa18b0`. `main` holds `e0ce9ff8`, but not the four harness commits.
 

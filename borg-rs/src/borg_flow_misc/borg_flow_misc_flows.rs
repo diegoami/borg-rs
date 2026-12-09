@@ -473,7 +473,7 @@ pub fn borg_flow_spastic(st: &mut BorgState, bored: bool, rng: &mut dyn crate::r
                 *g = *st.cave.grid(loc { x: xx, y: yy });
             }
 
-            let Some(v) = spastic_value(&st.borg, &nb, ag.xtra, cost, bored) else {
+            let Some(v) = spastic_value(&st.borg, &nb, /* (stock reads the last neighbour's count, 0089, #502) */ if cfg!(feature = "vanilla-angband") { nb[7].xtra } else { ag.xtra }, cost, bored) else {
                 continue;
             };
 

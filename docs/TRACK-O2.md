@@ -11,7 +11,7 @@ kept separate. The owner added O13b on 2026-12-04, after O11.
 
 | Item | Value |
 | --- | --- |
-| Donor | `main` at `5ffdfd45a631427e104a7bad6f7b023b5c5455d4`, the promotion #488, the vanilla brand names #498 (#496) and the vanilla caution #500 (#497), frozen (`harness/track-o/check.py`, `DONOR`; owner decision 2026-12-07, #489). It plays v17R (#467) in the default build and the stock Borg of Angband `c14fa18b0` in the vanilla build ([LINEAGE.md](LINEAGE.md)). The first donor, until #489, was `main` at `985f99a70ac2dcc9585912130bb2e4f35c0b9737`, the promotion of Track O, which played the patched v16 Borg in the default build. `feature/track-o2` took in `main` (v17R) in the same pull request. |
+| Donor | `main` at `efb6a2d0c8d7839aada9dac740f1ae3fb820bae5`, the promotion #488, the vanilla brand names #498 (#496), the vanilla caution #500 (#497) and the remaining vanilla gates #505 (#502), frozen (`harness/track-o/check.py`, `DONOR`; owner decision 2026-12-07, #489). It plays v17R (#467) in the default build and the stock Borg of Angband `c14fa18b0` in the vanilla build ([LINEAGE.md](LINEAGE.md)). The first donor, until #489, was `main` at `985f99a70ac2dcc9585912130bb2e4f35c0b9737`, the promotion of Track O, which played the patched v16 Borg in the default build. `feature/track-o2` took in `main` (v17R) in the same pull request. |
 | Integration branch | `feature/track-o2`, created from the donor |
 | Task branches | `task/track-o2-<step>-<short-name>`, from `feature/track-o2`, merged back by pull request |
 | Label and milestone | `track:O`, "Track O2" |

@@ -244,8 +244,10 @@ pub fn borg_think_dungeon_light(st: &mut BorgState, rng: &mut dyn crate::rng::Dr
         borg_note(&st.log, "# Testing for stairs .");
         borg_execute(&st.cmds, Command::GoUp);
 
-        /* Done */
-        return true;
+        /* Done (the stock Borg goes on to the checks below, 0041, #502) */
+        if !cfg!(feature = "vanilla-angband") {
+            return true;
+        }
     }
 
     /* If on a glowing grid, got some food, and low mana, then rest here */
@@ -514,7 +516,9 @@ pub fn borg_think_stair_scum(st: &mut BorgState, rng: &mut dyn crate::rng::Draw)
             /* We already knew about this one */
             /* (break, like the down-stair loop above: continuing past a
              * match re-adds the known staircase as a duplicate) */
-            if st.stairs.less.x[i as usize] == st.borg.c.x
+            /* (the stock Borg continues, 0036, #502) */
+            if !cfg!(feature = "vanilla-angband")
+                && st.stairs.less.x[i as usize] == st.borg.c.x
                 && st.stairs.less.y[i as usize] == st.borg.c.y
             {
                 break;
@@ -759,9 +763,19 @@ pub fn borg_leave_level(st: &mut BorgState, mut bored: bool, rng: &mut dyn crate
      * Keep a private copy of the text. */
     let prep_cur_text = prep_cur_depth.as_ref().map(|p| prep_text(&st.prepared, p));
     let prep_next_depth = prepared(st, st.borg.tr(BI_CDEPTH) + 1);
+    /* The stock Borg reads the shared buffer at each use (#502) */
+    macro_rules! cur_text {
+        () => {
+            if cfg!(feature = "vanilla-angband") {
+                prep_cur_depth.as_ref().map(|p| prep_text(&st.prepared, p))
+            } else {
+                prep_cur_text.clone()
+            }
+        };
+    }
 
     /* if not prepared for this level, head upward */
-    if let Some(t) = &prep_cur_text {
+    if let Some(t) = &cur_text!() {
         g = -1;
         note_with(&st.log, b"# heading up, not prep for current level: ", t, b")");
     }
@@ -780,7 +794,8 @@ pub fn borg_leave_level(st: &mut BorgState, mut bored: bool, rng: &mut dyn crate
 
     /* Do not dive when drained (whenever the experience is drained, not
      * only when an earlier check already chose to head up) */
-    if st.borg.tr(BI_ISFIXEXP) != 0 {
+    /* (the stock Borg checks only when already heading up, 0061, #502) */
+    if st.borg.tr(BI_ISFIXEXP) != 0 && (!cfg!(feature = "vanilla-angband") || g != 0) {
         try_not_to_descend = true;
     }
 
@@ -816,7 +831,7 @@ pub fn borg_leave_level(st: &mut BorgState, mut bored: bool, rng: &mut dyn crate
     }
 
     /* Power-climb upwards when needed */
-    if let Some(t) = &prep_cur_text {
+    if prep_cur_text.is_some() {
         /* Certain checks are bypassed if Unique monster on level */
         if st.borg.mon.unique == 0 {
             /* if I am really out of depth go to town */
@@ -824,10 +839,12 @@ pub fn borg_leave_level(st: &mut BorgState, mut bored: bool, rng: &mut dyn crate
                 && prepared(st, st.borg.tr(BI_MAXDEPTH) * 5 / 10).is_some()
                 && st.borg.tr(BI_MAXDEPTH) > 65
             {
-                note_with(&st.log, b"# Returning to town (too deep: ", t, b")");
+                let t = cur_text!().unwrap_or_default();
+                note_with(&st.log, b"# Returning to town (too deep: ", &t, b")");
                 st.borg.goal.set_rising(true);
             } else {
-                note_with(&st.log, b"# Climbing (too deep: ", t, b")");
+                let t = cur_text!().unwrap_or_default();
+                note_with(&st.log, b"# Climbing (too deep: ", &t, b")");
                 g = -1;
             }
         }
@@ -844,7 +861,7 @@ pub fn borg_leave_level(st: &mut BorgState, mut bored: bool, rng: &mut dyn crate
         }
 
         /* I must return to collect stock from the house. */
-        if t.windows(18).any(|w| w == b"Collect from house") {
+        if cur_text!().unwrap_or_default().windows(18).any(|w| w == b"Collect from house") {
             borg_note(&st.log, "# Returning to town to Collect stock.");
             st.borg.goal.set_rising(true);
             need_restock = true;
@@ -1245,8 +1262,8 @@ pub fn borg_excavate_vault(st: &mut BorgState, range: i32) -> bool {
             let ag = st.cave.grid_mut(loc { x: tx, y: ty });
             /* Not Lit */
             ag.info &= !BORG_GLOW;
-            /* Dark */
-            ag.info |= BORG_DARK;
+            /* Dark (the stock Borg sets the glow flag back, 0043, #502) */
+            ag.info |= if cfg!(feature = "vanilla-angband") { BORG_GLOW } else { BORG_DARK };
             /* Feat Floor */
             ag.feat = FEAT_FLOOR as u8;
             /*

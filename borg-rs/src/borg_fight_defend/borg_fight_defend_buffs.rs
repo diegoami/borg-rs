@@ -107,7 +107,7 @@ pub(super) fn borg_defend_aux_speed(st: &mut BorgState, p1: i32) -> i32 {
     borg_note(&st.log, "# Attempting to cast Speed");
 
     /* No resting to recoup mana */
-    st.borg.no_rest_prep = tr(&st.borg, BI_CLEVEL) * 1000;
+    st.borg.no_rest_prep = crate::borg::rest_prep_turns(tr(&st.borg, BI_CLEVEL) * 1000);
 
     /* do it! */
     if borg_zap_rod(st, st.item_val.sv_rod_speed)

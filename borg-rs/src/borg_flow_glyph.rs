@@ -79,7 +79,8 @@ fn track_new_glyph(st: &mut BorgState) -> bool {
     while i < i32::from(st.glyph.track.num) {
         /* Stop if we already new about this glyph */
         if st.glyph.track.x[i as usize] == bx && st.glyph.track.y[i as usize] == by {
-            return true;
+            /* (the stock Borg reports failure here, 0119, #502) */
+            return !cfg!(feature = "vanilla-angband");
         }
         i += 1;
     }
@@ -166,7 +167,7 @@ pub fn borg_flow_glyph(st: &mut BorgState, rng: &mut dyn crate::rng::Draw) -> bo
     // Reverse flow, not optimized: it starts at the borg's own grid (cost 0)
     // and an optimized spread stops before reaching any other grid
     // (better-borg-c milestone7 patch 0065, formerly local correction #345).
-    let map = borg_flow_misc::borg_flow_reverse(st, 250, false, false, false, None, false);
+    let map = borg_flow_misc::borg_flow_reverse(st, 250, cfg!(feature = "vanilla-angband"), false, false, None, false);
 
     let needs_new_sea = st.glyph.needs_new_sea;
     let cx = i32::from(st.glyph.center_x);

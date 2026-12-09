@@ -34,11 +34,12 @@ import sys
 ROOT = Path(__file__).resolve().parents[2]
 # Track O2 (#425, #489): main after the promotion #488, which plays v17R
 # (#467), #498, which keeps the vanilla build's dynamic formulas loading
-# (#496), and #500, which keeps the stock Borg's caution in the vanilla build
-# (#497). Track O2's first donor was 985f99a70ac2dcc9585912130bb2e4f35c0b9737,
+# (#496), #500, which keeps the stock Borg's caution in the vanilla build
+# (#497), and #505, which gates the remaining fixes the stock Borg lacks
+# (#502). Track O2's first donor was 985f99a70ac2dcc9585912130bb2e4f35c0b9737,
 # the promotion of Track O (#417); Track O's own was
 # a4ccd0db06a35f680074a6a0218f1c5ab18285bf.
-DONOR = "5ffdfd45a631427e104a7bad6f7b023b5c5455d4"
+DONOR = "efb6a2d0c8d7839aada9dac740f1ae3fb820bae5"
 ZOO = "207efe2eddf6ea6fb6bf487dd87f08333222d502"
 ZOO_SUITES = ("classes-18", "classes-18-300k")
 ARMS = ("donor", "candidate")
@@ -335,7 +336,11 @@ SAVED_CONTROLS = (
     # perma spells and the rarer defences the other starts do not reach.
     SavedControl(701, 0, 1, 1000, 30000, depth=40, required_message=b"# Performing perma-spell"),
     SavedControl(702, 0, 3, 1000, 30000, depth=30, required_message=b"# Performing perma-spell"),
-    SavedControl(705, 0, 2, 1000, 30000, depth=30, required_message=b"# Performing perma-spell"),
+    # 705 is the one control that casts Resist Poison (perma type 5, only
+    # with a unique on the level). Since the donor moved to efb6a2d0 (#505),
+    # whose vanilla build plays the stock Borg's exploration, its first cast
+    # comes at game turn 45381, so it plays to 60000 (#502).
+    SavedControl(705, 0, 2, 1000, 60000, depth=30, required_message=b"# Performing perma-spell"),
     SavedControl(
         4002, 1, 2, 1_000_029, 1_050_029, depth=11,
         required_message=b" power (slow)",

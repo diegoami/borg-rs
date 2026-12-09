@@ -216,8 +216,8 @@ pub(super) fn notice_pack_item(core: &crate::borg::CoreState, game: &crate::game
                     iqty
                 };
                 Traits(&mut kit.borg.trait_)[BI_ASPEED] += n;
-            } else if sval == v.tele_other {
-                /* Counted like a wand of teleport other */
+            } else if !cfg!(feature = "vanilla-angband") && sval == v.tele_other {
+                /* Counted like a wand of teleport other (not in the stock Borg, 0095, #502) */
                 Traits(&mut kit.borg.trait_)[BI_ATPORTOTHER] += iqty;
             } else if sval == v.mapping {
                 Traits(&mut kit.borg.trait_)[BI_AMAGICMAP] += iqty * 100;
@@ -728,7 +728,8 @@ pub(super) fn borg_notice_inventory(st: &BorgState, kit: &mut Kit) {
     t[BI_FOOD] += t[BI_FOOD_LO];
 
     /* With no other food, Remove Hunger scrolls are the food supply */
-    if t[BI_FOOD] == 0 {
+    /* (the stock Borg has no such fallback, 0090, #502) */
+    if !cfg!(feature = "vanilla-angband") && t[BI_FOOD] == 0 {
         t[BI_FOOD] = remove_hunger;
     }
 

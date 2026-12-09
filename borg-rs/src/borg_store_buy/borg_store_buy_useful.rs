@@ -56,12 +56,14 @@ pub(super) fn borg_think_shop_buy_useful_in(st: &mut BorgState, tr: &mut crate::
         if (tr.view(st).borg.tr(BI_LIGHT) == 0 || tr.view(st).borg.tr(BI_FOOD) == 0)
             && k != 0
             && k != BORG_HOME as i32
-            && !(tr.view(st).borg.tr(BI_FOOD) == 0 && k == 4)
+            /* (the stock Borg has no exception for the Alchemist, 0087/0090, #502) */
+            && (cfg!(feature = "vanilla-angband") || !(tr.view(st).borg.tr(BI_FOOD) == 0 && k == 4))
         {
             continue;
         }
-        /* Cures for poison and cuts are sold in the Alchemy shop */
-        if (tr.view(st).borg.tr(BI_ISCUT) != 0 || tr.view(st).borg.tr(BI_ISPOISONED) != 0) && k != 4 {
+        /* Cures for poison and cuts are sold in the Alchemy shop; the stock
+         * Borg looks in shop 3 (0087, #502) */
+        if (tr.view(st).borg.tr(BI_ISCUT) != 0 || tr.view(st).borg.tr(BI_ISPOISONED) != 0) && k != if cfg!(feature = "vanilla-angband") { 3 } else { 4 } {
             continue;
         }
 
@@ -94,9 +96,14 @@ pub(super) fn borg_think_shop_buy_useful_in(st: &mut BorgState, tr: &mut crate::
             let sval = i32::from(ware(&st.store, k, n).sval);
 
             /* Special check for 'immediate shopping' */
+            /* (the stock Borg's test: neither a scroll nor Satisfy Hunger, 0090, #502) */
             if tr.view(st).borg.tr(BI_FOOD) == 0
                 && tval != TV_FOOD
-                && !(tval == TV_SCROLL && sval == st.item_val.sv_scroll_satisfy_hunger)
+                && (if cfg!(feature = "vanilla-angband") {
+                    tval != TV_SCROLL && sval != st.item_val.sv_scroll_satisfy_hunger
+                } else {
+                    !(tval == TV_SCROLL && sval == st.item_val.sv_scroll_satisfy_hunger)
+                })
             {
                 continue;
             }
@@ -343,8 +350,11 @@ pub(super) fn borg_think_home_buy_useful_in(st: &mut BorgState, tr: &mut crate::
         if let Some(crate::borg_types::Slot(slot)) = slot {
             /* Require two empty slots */
             if (hole + 1) >= pack_slots_as( &tr.view(st)) {
-                /* Restore shop item */
-                restore_ware(st, home, n);
+                /* Restore shop item; the stock Borg leaves it reduced
+                 * (0093, #502) */
+                if !cfg!(feature = "vanilla-angband") {
+                    restore_ware(st, home, n);
+                }
                 continue;
             }
 
@@ -447,8 +457,11 @@ pub(super) fn borg_think_home_buy_useful_in(st: &mut BorgState, tr: &mut crate::
 
             /* Require two empty slots */
             if stack.is_none() && (hole + 1) >= pack_slots_as( &tr.view(st)) {
-                /* Restore shop item */
-                restore_ware(st, home, n);
+                /* Restore shop item; the stock Borg leaves it reduced
+                 * (0093, #502) */
+                if !cfg!(feature = "vanilla-angband") {
+                    restore_ware(st, home, n);
+                }
                 continue;
             }
 

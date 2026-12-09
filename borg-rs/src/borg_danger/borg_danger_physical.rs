@@ -262,7 +262,9 @@ pub(super) fn borg_danger_physical(
                 if me.borg.tr(BI_RCOLD) != 0 {
                     z = (z + 2) / 3;
                 }
-                if me.borg.temp.res_cold {
+                /* the stock Borg tests the temporary acid resistance here (0004) */
+                let temp_res = if cfg!(feature = "vanilla-angband") { me.borg.temp.res_acid } else { me.borg.temp.res_cold };
+                if temp_res {
                     z = (z + 2) / 3;
                 }
                 if me.borg.tr(BI_VCOLD) != 0 && !me.borg.temp.res_cold {
@@ -403,7 +405,8 @@ pub(super) fn borg_danger_physical(
                 // Add fear for the effect
                 z += 150;
                 // extra scary to have con drain below 8
-                if me.borg.tr(BI_CCON) < 8 {
+                /* the stock Borg tests strength here (0107) */
+                if me.borg.tr(if cfg!(feature = "vanilla-angband") { BI_CSTR } else { BI_CCON }) < 8 {
                     z += 100;
                 }
                 if half {
