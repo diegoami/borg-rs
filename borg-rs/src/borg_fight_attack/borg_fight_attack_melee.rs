@@ -328,8 +328,10 @@ pub(super) fn borg_best_mult(game: &crate::game_view::GameView, obj: &borg_item,
     for i in 1..i32::from(crate::knowledge::z_info().brand_max) {
         let (resist_flag, vuln_flag, multiplier) = crate::knowledge::brand_resist_vuln_multiplier(i as usize);
         if obj.iqty != 0 {
-            /* Brand is on an object */
-            if !obj.brands[i as usize] {
+            /* Brand is on an object: the game's brand `i` is the Borg's
+             * brand `i` (`borg_init_item` checks it; the vanilla build
+             * stores the game's index) */
+            if !obj.brand(crate::borg_types::BrandIdx(i as usize)) {
                 continue;
             }
         } else {

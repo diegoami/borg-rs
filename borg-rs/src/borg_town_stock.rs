@@ -402,13 +402,13 @@ pub fn needs_served(core: &crate::borg::CoreState, item_val: &crate::borg_item_v
     }
     if tval == TV_FOOD || tval == TV_MUSHROOM {
         let capability_mode = core.cfg(crate::borg_headers::borg_h::BORG_TOWN_PLAN) == 1;
-        let harmful = (!capability_mode && borg_obj_has_effect(item.kind, EF_CRUNCH as i32, -1))
-            || borg_obj_has_effect(item.kind, EF_TIMED_INC as i32, TMD_CONFUSED as i32);
+        let harmful = (!capability_mode && borg_obj_has_effect(item.kind, crate::borg_types::EffectIdx(EF_CRUNCH as u16), -1))
+            || borg_obj_has_effect(item.kind, crate::borg_types::EffectIdx(EF_TIMED_INC as u16), TMD_CONFUSED as i32);
         let nourishes = if capability_mode {
-            borg_obj_has_effect(item.kind, EF_NOURISH as i32, 0)
-                || borg_obj_has_effect(item.kind, EF_NOURISH as i32, 3)
+            borg_obj_has_effect(item.kind, crate::borg_types::EffectIdx(EF_NOURISH as u16), 0)
+                || borg_obj_has_effect(item.kind, crate::borg_types::EffectIdx(EF_NOURISH as u16), 3)
         } else if tval == TV_MUSHROOM {
-            borg_obj_has_effect(item.kind, EF_NOURISH as i32, 0)
+            borg_obj_has_effect(item.kind, crate::borg_types::EffectIdx(EF_NOURISH as u16), 0)
         } else {
             [
                 v.sv_food_apple,
@@ -427,7 +427,7 @@ pub fn needs_served(core: &crate::borg::CoreState, item_val: &crate::borg_item_v
         if !harmful && nourishes {
             out.push(Need::Food);
         }
-        if !harmful && borg_obj_has_effect(item.kind, EF_CURE as i32, TMD_POISONED as i32) {
+        if !harmful && borg_obj_has_effect(item.kind, crate::borg_types::EffectIdx(EF_CURE as u16), TMD_POISONED as i32) {
             out.push(Need::Poison);
         }
     }

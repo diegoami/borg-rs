@@ -61,9 +61,11 @@ pub struct EffectChoice(pub i32);
 /// the weak (x2) or the strong (x3) brand of an element (#487). Index 0
 /// (`BORG_BRAND_NONE`, also `BrandIdx::default()`) is the table's blank
 /// entry; `brand_index` says "no brand" with `None`, not with index 0, so
-/// the type has no `NONE`. This types the producer side (`brand_index`); the
-/// readers of `item.brands` still index it with the raw `BORG_BRAND_*`
-/// constants (#492).
+/// the type has no `NONE` of its own (`BORG_BRAND_NONE` is index 0). The
+/// `BORG_BRAND_*` constants are of this type, and an item's brands are read
+/// and written only through `BorgItem::brand` and `BorgItem::set_brand`
+/// (#492). The vanilla build stores the game's brand index in this array, as
+/// the stock Borg did; its readers and writers say so where they wrap it.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct BrandIdx(pub usize);
 
@@ -347,5 +349,11 @@ impl SpellIdx {
     /// The index into `spell_flags` or the magic table, as the donor's `as usize`.
     pub fn ix(self) -> usize {
         self.0 as usize
+    }
+}
+
+impl core::fmt::Display for SpellIdx {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        self.0.fmt(f)
     }
 }
