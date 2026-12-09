@@ -800,7 +800,8 @@ pub fn borg_cheat_spells_into(st: &mut BorgState, kit: &mut Kit) {
 
 /// Get the offset in the book this spell is so you can cast it (book)
 /// (offset) (`borg_get_book_offset`)
-fn borg_get_book_offset(game: &crate::game_view::GameView, index: i32) -> i32 {
+fn borg_get_book_offset(game: &crate::game_view::GameView, index: crate::borg_types::SpellIdx) -> i32 {
+    let index = index.0;
     let mut book = 0;
     let mut count = 0;
 
@@ -837,7 +838,7 @@ fn borg_init_spell(st: &mut BorgState, spell_num: i32) {
     }
     // C dereferences `cspell->effect` (never NULL for a class spell)
     let effect_index = st.game.class().spell_by_index(spell_num).expect("spell_by_index: no such spell").effects[0];
-    let book_offset = borg_get_book_offset(&st.game, cspell.sidx.0);
+    let book_offset = borg_get_book_offset(&st.game, cspell.sidx);
     let status = st.game.spell_okay_to_cast(spell_num);
     let spell = &mut st.magic.magics[spell_num as usize];
     spell.rating = r.rating;
