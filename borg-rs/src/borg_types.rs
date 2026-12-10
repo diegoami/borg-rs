@@ -76,6 +76,29 @@ impl BrandIdx {
     }
 }
 
+/// A slay by the game's index (`slays[idx]`, `player_has_temporary_slay`).
+/// Index 0 is the table's blank entry.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct SlayIdx(pub usize);
+
+impl SlayIdx {
+    /// The index into the game's slay table or a temporary-slay array.
+    pub fn ix(self) -> usize {
+        self.0
+    }
+}
+
+/// A timed effect by the game's index (`TMD_*`, `player->timed[idx]`).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct TmdIdx(pub u32);
+
+impl TmdIdx {
+    /// The index into `player->timed`.
+    pub fn ix(self) -> usize {
+        self.0 as usize
+    }
+}
+
 /// A monster race by its index in the game's race table (`r_info[ridx]`,
 /// `race->ridx`). 0 is the table's unused first entry, which the kill
 /// records use for "no race".

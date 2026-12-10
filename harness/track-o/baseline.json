@@ -585,6 +585,31 @@
         "file": "borg_town_traits.rs",
         "fn": "engine_index",
         "reason": "#482: the stable mapping between the engine's object-kind numbers and the record files' IDs, read by the native coverage reader; it converts the integers themselves"
+      },
+      {
+        "file": "borg_buy_strategy.rs",
+        "fn": "config_error",
+        "reason": "#503: a position in the Borg's own settings table (`cfg[index]`, a BORG_BUY_STRATEGY_* setting), not the game's index"
+      },
+      {
+        "file": "borg_buy_strategy.rs",
+        "fn": "selected",
+        "reason": "#503: a position in the Borg's own settings table (`cfg[index]`, a BORG_BUY_STRATEGY_* setting), not the game's index"
+      },
+      {
+        "file": "borg_init/borg_init_settings.rs",
+        "fn": "retired_verdict",
+        "reason": "#503: a position in the Borg's own table of retired settings (RETIRED_SETTINGS), not the game's index"
+      },
+      {
+        "file": "borg_messages.rs",
+        "fn": "ReadMessage.index",
+        "reason": "#503: the donor's `index[i]` of a message table: a monster spell's index in the spell tables, a blow's message type in the hit-by table, so no one game type fits; the parsers compare it with both"
+      },
+      {
+        "file": "borg_messages/borg_messages_init.rs",
+        "fn": "borg_load_read_message",
+        "reason": "#503: the donor's `index[i]` of a message table, stored in ReadMessage.index (a monster spell's index in the spell tables, a blow's message type in the hit-by table)"
       }
     ]
   },

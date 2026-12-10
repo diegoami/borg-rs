@@ -336,7 +336,7 @@ pub(super) fn borg_best_mult(game: &crate::game_view::GameView, obj: &borg_item,
             }
         } else {
             /* Temporary brand */
-            if !game.has_temporary_brand(i) {
+            if !game.has_temporary_brand(crate::borg_types::BrandIdx(i as usize)) {
                 continue;
             }
         }
@@ -361,7 +361,7 @@ pub(super) fn borg_best_mult(game: &crate::game_view::GameView, obj: &borg_item,
             }
         } else {
             /* Temporary slay */
-            if !game.has_temporary_slay(i) {
+            if !game.has_temporary_slay(crate::borg_types::SlayIdx(i as usize)) {
                 continue;
             }
         }

@@ -317,6 +317,15 @@ class RatchetTests(unittest.TestCase):
                 "fn class(cidx: u32) {} fn flags(sidx: i32) {} fn f(c: ClassIdx, s: SpellIdx) {}")
         # cidx, sidx, bidx and the two parameters; not a typed one
         self.assertEqual(self.count(code, "raw_ints"), 5)
+        # #503: a bare `index` or `idx`, as a field, a parameter or a
+        # closure's parameter; not a typed one, an untyped binding, a field
+        # read, nor a name that only ends in `index` or `idx`
+        code = ("struct E { index: u16, n: SpellIdx }\n"
+                "fn timed(&self, idx: u32) {} fn s(index: SpellIdx) { let index = s.0; let v = e.index; }\n"
+                "fn c() { let get = |index: u32| 0; }\n"
+                "fn r(reindex: i32, rawidx: usize) {}")
+        # index, idx and the closure's index
+        self.assertEqual(self.count(code, "raw_ints"), 3)
 
     def test_field_exception(self):
         """#482: an exception can name one field of a struct."""
