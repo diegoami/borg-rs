@@ -422,7 +422,9 @@ pub fn borg_get_messages(st: &mut BorgState, key: &mut keypress, cursor: loc) ->
     // Catch normal messages
     // If there is text on the first line...
     // And the game wants a command
-    if borg_prompt && engine::inkey_flag() {
+    // (Patched carry 0152, official `9e4fdff`: also while the game repeats a
+    // command, so a failure message reaches the parser during the repeat.)
+    if borg_prompt && (engine::inkey_flag() || (!cfg!(feature = "vanilla-angband") && engine::cmd_get_nrepeats() != 0)) {
         if st.cfg(BORG_VERBOSE) != 0 {
             borg_note(st, "# parse normal message");
         }
@@ -443,9 +445,12 @@ pub fn borg_get_messages(st: &mut BorgState, key: &mut keypress, cursor: loc) ->
             borg_parse(st, Some(&text));
         }
 
-        // Clear the message
-        key.code = u32::from(b' ');
-        return true;
+        // Clear the message (the game is asking for a command only when
+        // not repeating one)
+        if engine::inkey_flag() || cfg!(feature = "vanilla-angband") {
+            key.code = u32::from(b' ');
+            return true;
+        }
     }
 
     false
@@ -533,6 +538,24 @@ const TEMP_EFFECTS: &[TempEffect] = &[
     // berserk
     (b"You feel like a killing machine!", |t| &mut t.berserk, true),
     (b"You no longer feel berserk.", |t| &mut t.berserk, false),
+];
+
+/// The speed effects the haste carry adds (patched-borg-c 0154, official
+/// Angband `2512255`), tested right after the haste pair in C. The stock
+/// build does not track them.
+const TEMP_SPEED_EFFECTS: &[TempEffect] = &[
+    // sprint
+    (b"You start sprinting.", |t| &mut t.sprint, true),
+    (b"You suddenly stop sprinting.", |t| &mut t.sprint, false),
+    // terror
+    (b"You feel the need to run away and fast!", |t| &mut t.terror, true),
+    (b"The urge to run dissipates.", |t| &mut t.terror, false),
+    // stone skin
+    (b"Your skin turns to stone.", |t| &mut t.stone_skin, true),
+    (b"A fleshy shade returns to your skin.", |t| &mut t.stone_skin, false),
+    // slow
+    (b"You feel yourself moving slower!", |t| &mut t.slow, true),
+    (b"You feel yourself speed up.", |t| &mut t.slow, false),
 ];
 
 /// Temporary resistances and the shield, in C order.
@@ -696,6 +719,13 @@ fn borg_parse_aux(st: &mut BorgState, msg: &[u8], len: i32) {
         return;
     }
 
+    // Ignore canceled repeat messages (0152, official `9e4fdff`)
+    if !cfg!(feature = "vanilla-angband") && prefix(msg, b"Cancelled") {
+        // canceling clears old failures
+        st.update.failure = false;
+        return;
+    }
+
     if prefix(msg, b"The cave ") {
         borg_react(st, msg, b"QUAKE:Somebody");
         st.glyph.needs_new_sea = true;
@@ -709,27 +739,45 @@ fn borg_parse_aux(st: &mut BorgState, msg: &[u8], len: i32) {
     }
 
     // amnesia attacks, re-id wands, staves, equipment.
+    // (0152, official `9e4fdff`: each of these now ends the parse; the
+    // stock Borg fell through to the later tests.)
+    let ends = !cfg!(feature = "vanilla-angband");
     if prefix(msg, b"You feel your memories fade.") {
         // Set the borg flag
         st.borg.trait_[BI_ISFORGET as usize] = 1;
+        if ends {
+            return;
+        }
     }
     if streq(msg, b"Your memories come flooding back.") {
         st.borg.trait_[BI_ISFORGET as usize] = 0;
+        if ends {
+            return;
+        }
     }
 
     if streq(msg, b"You have been knocked out.") {
         borg_note(st, "Ignoring Messages While KO'd");
         st.borg.dont_react = true;
+        if ends {
+            return;
+        }
     }
     if streq(msg, b"You are paralyzed") {
         borg_note(st, "Ignoring Messages While Paralyzed");
         st.borg.dont_react = true;
+        if ends {
+            return;
+        }
     }
 
     // Hallucination -- Open
     if streq(msg, b"You feel drugged!") {
         borg_note(st, "# Hallucinating.  Special control of wanks.");
         st.borg.trait_[BI_ISIMAGE as usize] = 1;
+        if ends {
+            return;
+        }
     }
 
     if streq(msg, b"The draining fails.") {
@@ -948,6 +996,9 @@ fn borg_parse_aux(st: &mut BorgState, msg: &[u8], len: i32) {
 
     // Temporary effects (each test returns when it matches)
     if set_temp(st, msg, TEMP_EFFECTS) {
+        return;
+    }
+    if !cfg!(feature = "vanilla-angband") && set_temp(st, msg, TEMP_SPEED_EFFECTS) {
         return;
     }
 
@@ -1198,8 +1249,13 @@ fn parse_monster_message(st: &mut BorgState, msg: &[u8], len: i32) -> bool {
     let who_after = |tmp: usize| who_text(size_of_int(1 + len - (tmp as i32 + 1)), &msg[tmp..]);
 
     // "It screams in pain." (etc)
+    // A monster's pain message names the monster, never the player, so a
+    // "You ..." message ("You feel yourself slow down.") is not one: left
+    // to this test it never reaches the timed effects (patched-borg-c
+    // 0154, neo-angband-tracker#647).
     let pain = st.messages.suffix_pain.as_ref().expect("pain messages not initialised");
-    if let Some(p) = pain.iter().find(|p| suffix(msg, p)) {
+    let not_you = cfg!(feature = "vanilla-angband") || !prefix(msg, b"You ");
+    if let Some(p) = pain.iter().filter(|_| not_you).find(|p| suffix(msg, p)) {
         let who = who_before(p.len());
         borg_react(st, msg, &tagged(b"PAIN:", &who));
         return true;
@@ -1686,6 +1742,46 @@ pub fn borg_free_messages(st: &mut BorgState) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Patched carry 0154 (official Angband `2512255`): each speed effect's
+    /// begin message sets its own flag and its end message clears it; the
+    /// stock Borg tracks haste only.
+    #[test]
+    fn the_speed_effects_are_tracked_by_their_messages() {
+        let flags = |st: &BorgState| {
+            let t = st.borg.temp;
+            [t.fast, t.sprint, t.terror, t.stone_skin, t.slow]
+        };
+        let mut st = BorgState::default();
+        let cases: [(&[u8], [bool; 5]); 8] = [
+            (b"You feel yourself moving faster!", [true, false, false, false, false]),
+            (b"You feel yourself slow down.", [false; 5]),
+            (b"You start sprinting.", [false, true, false, false, false]),
+            (b"You suddenly stop sprinting.", [false; 5]),
+            (b"You feel the need to run away and fast!", [false, false, true, false, false]),
+            (b"The urge to run dissipates.", [false; 5]),
+            (b"Your skin turns to stone.", [false, false, false, true, false]),
+            (b"A fleshy shade returns to your skin.", [false; 5]),
+        ];
+        for (msg, want) in cases {
+            let patched = !cfg!(feature = "vanilla-angband");
+            let handled = set_temp(&mut st, msg, TEMP_EFFECTS) || (patched && set_temp(&mut st, msg, TEMP_SPEED_EFFECTS));
+            // the stock Borg handles haste only (its shield flag is the
+            // other path for stone skin)
+            let haste = msg.starts_with(b"You feel yourself");
+            assert_eq!(handled, patched || haste, "{}", String::from_utf8_lossy(msg));
+            if patched {
+                assert_eq!(flags(&st), want, "{}", String::from_utf8_lossy(msg));
+            }
+        }
+        // slow and its end message
+        if !cfg!(feature = "vanilla-angband") {
+            assert!(set_temp(&mut st, b"You feel yourself moving slower!", TEMP_SPEED_EFFECTS));
+            assert!(st.borg.temp.slow);
+            assert!(set_temp(&mut st, b"You feel yourself speed up.", TEMP_SPEED_EFFECTS));
+            assert!(!st.borg.temp.slow);
+        }
+    }
 
     /// `MON_MSG_REPOSITORY` is list-mon-message.h.
     #[test]

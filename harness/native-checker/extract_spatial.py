@@ -56,7 +56,7 @@ text+='}\n'
 text+='pub mod directions {use super::*; use flow::{borg_flow_clear,borg_flow_enqueue_grid,borg_flow_spread};\n'+item('borg-rs/src/borg_flow_misc.rs','pub fn borg_extract_dir(')+'\n'+item('borg-rs/src/borg_flow_misc.rs','pub fn borg_goto_dir(')+'\n'+item('borg-rs/src/borg_flow_misc.rs','pub fn borg_flow_reverse(')+'\n}\nuse directions::borg_extract_dir;\n'
 text+='pub mod combat {use super::*; use cave::BorgGrid; use traits::*; use projection::borg_distance; use borg_item_h::borg_item; type keycode_t=u32; use race_flags::*; use spell_flags::*;\n'
 text+=statement('borg-rs/src/borg_fight_attack.rs','CLASS_MAGE')+'\n'+statement('borg-rs/src/borg_fight_attack.rs','CLASS_NECROMANCER')+'\n'
-for name in ['key','i2d','tr','avoid','simulating','grid','is_ghost','rf','rsf','is_summoner','desc','danger_one_here','power','melee_score','borg_attack_aux_thrust']:
+for name in ['key','i2d','tr','avoid','simulating','grid','is_ghost','rf','rsf','is_summoner','desc','danger_one_here','power','monster_damage_cap','melee_score','borg_attack_aux_thrust']:
  body=item('borg-rs/src/borg_fight_attack.rs','fn '+name+'(')
  if name=='borg_attack_aux_thrust':body='pub '+body
  text+=body+'\n'

@@ -1,0 +1,5 @@
+PASS 3000 native C/Rust spatial states seed=1832132646: projection/motion/directions, physical melee damage and combat scores/goals, complete staged map/flow/queue state, callbacks, notes and keys
+PASS 3000 native C/Rust spatial states seed=305441741: projection/motion/directions, physical melee damage and combat scores/goals, complete staged map/flow/queue state, callbacks, notes and keys
+FAULT x2-pois: MISMATCH spatial case=11 byte=272 native_len=309176 rust_len (rc 1 = detected)
+FAULT x3-all: MISMATCH spatial case=16 byte=268 native_len=310819 rust_len (rc 1 = detected)
+FAULT x3-poison: MISMATCH spatial case=19 byte=268 native_len=310854 rust_len (rc 1 = detected)

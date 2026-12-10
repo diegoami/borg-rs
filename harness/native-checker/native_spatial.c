@@ -111,8 +111,8 @@ size_t spatial_snapshot(const uint8_t *packet,size_t packet_size,uint8_t *result
     int d[11];for(int i=0;i<11;i++)d[i]=(int32_t)read32();
     fixture_items[0].dd=d[0];fixture_items[0].ds=d[1];fixture_items[0].to_d=d[2];fixture_items[0].to_h=d[3];
     traits[BI_TODAM]=d[4];traits[BI_BLOWS]=d[5];traits[BI_THN]=d[6];traits[BI_TOHIT]=d[7];traits[BI_CLASS]=d[8];traits[BI_CURSP]=d[9];
-    int slay_traits[]={BI_WS_ANIMAL,BI_WS_EVIL,BI_WS_UNDEAD,BI_WS_DEMON,BI_WS_ORC,BI_WS_TROLL,BI_WS_GIANT,BI_WS_DRAGON,BI_WB_ACID,BI_WB_FIRE,BI_WB_COLD,BI_WB_POIS,BI_WB_ELEC,BI_WK_UNDEAD,BI_WK_DEMON,BI_WK_DRAGON};
-    for(int i=0;i<16;i++)traits[slay_traits[i]]=(d[10]&(1<<i))!=0;
+    int slay_traits[]={BI_WS_ANIMAL,BI_WS_EVIL,BI_WS_UNDEAD,BI_WS_DEMON,BI_WS_ORC,BI_WS_TROLL,BI_WS_GIANT,BI_WS_DRAGON,BI_WB_ACID2,BI_WB_FIRE2,BI_WB_COLD2,BI_WB_POIS2,BI_WB_ELEC2,BI_WK_UNDEAD,BI_WK_DEMON,BI_WK_DRAGON,BI_WB_ACID3,BI_WB_FIRE3,BI_WB_COLD3,BI_WB_POIS3,BI_WB_ELEC3};
+    for(int i=0;i<21;i++)traits[slay_traits[i]]=(d[10]&(1<<i))!=0;
     int race_flags[]={RF_ANIMAL,RF_EVIL,RF_UNDEAD,RF_DEMON,RF_ORC,RF_TROLL,RF_GIANT,RF_DRAGON,RF_IM_ACID,RF_IM_FIRE,RF_IM_COLD,RF_IM_POIS,RF_IM_ELEC,RF_UNIQUE,RF_MULTIPLY,RF_QUESTOR};
     int spell_flags[]={RSF_S_KIN,RSF_S_HI_DEMON,RSF_S_MONSTER,RSF_S_MONSTERS,RSF_S_ANIMAL,RSF_S_SPIDER,RSF_S_HOUND,RSF_S_HYDRA,RSF_S_AINU,RSF_S_DEMON,RSF_S_UNDEAD,RSF_S_DRAGON,RSF_S_HI_UNDEAD,RSF_S_WRAITH,RSF_S_UNIQUE,RSF_S_HI_DRAGON};
     for(int i=0;i<16;i++)put32(race_flags[i]);put32(RF_PASS_WALL);for(int i=0;i<16;i++)put32(spell_flags[i]);

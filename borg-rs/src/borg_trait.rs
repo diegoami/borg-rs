@@ -216,6 +216,19 @@ const BORG_ADJ_MAG_STAT: [i32; 38] = [
 
 /// The names of the `BI_*` traits (`prefix_pref`, without C's NULL end
 /// entry). NOTE: This must exactly match the enum in borg-trait.h.
+/// The name of a weak (x2) brand trait: the stock Borg's own name in the
+/// vanilla build (the stock `borg.txt` names `wep brand acid`, not
+/// `wep brand acid2`, and the stock formulas must resolve it), the carried
+/// Borg's (patched carry 0153) otherwise. The strong (x3) brand traits are
+/// not in the stock Borg, and the stock `borg.txt` never names them.
+const fn brand_name(stock: &'static [u8], carried: &'static [u8]) -> &'static [u8] {
+    if cfg!(feature = "vanilla-angband") {
+        stock
+    } else {
+        carried
+    }
+}
+
 pub const PREFIX_PREF: [&[u8]; BI_MAX as usize] = [
     // personal attributes
     b"str",
@@ -433,11 +446,16 @@ pub const PREFIX_PREF: [&[u8]; BI_MAX as usize] = [
     b"wep kill demon",
     b"wep kill dragon",
     b"wep impact",
-    b"wep brand acid",
-    b"wep brand elec",
-    b"wep brand fire",
-    b"wep brand cold",
-    b"wep brand poison",
+    brand_name(b"wep brand acid", b"wep brand acid2"),
+    brand_name(b"wep brand elec", b"wep brand elec2"),
+    brand_name(b"wep brand fire", b"wep brand fire2"),
+    brand_name(b"wep brand cold", b"wep brand cold2"),
+    brand_name(b"wep brand poison", b"wep brand poison2"),
+    b"wep brand acid3",
+    b"wep brand elec3",
+    b"wep brand fire3",
+    b"wep brand cold3",
+    b"wep brand poison3",
     // amounts
     b"amt phase",
     b"amt teleport",
@@ -721,6 +739,8 @@ fn borg_notice_equipment(st: &mut BorgState) {
 
     /* Start with a single shot per turn */
     let mut my_num_fire = 1i32;
+    // the temporary effects the Borg was told of (patched carry 0154)
+    let temp = st.borg.temp;
 
     let res = |e: u32| i32::from(rb.el_info[e as usize].res_level);
 
@@ -813,7 +833,7 @@ fn borg_notice_equipment(st: &mut BorgState) {
         /* Resistance flags (the racial fire resistance sets BI_RACID,
          * C bug 48) */
         for (elem, bi) in [
-            (ELEM_FIRE, BI_RACID),
+            (if cfg!(feature = "vanilla-angband") { ELEM_FIRE } else { ELEM_ACID }, BI_RACID),
             (ELEM_ELEC, BI_RELEC),
             (ELEM_FIRE, BI_RFIRE),
             (ELEM_COLD, BI_RCOLD),
@@ -852,10 +872,29 @@ fn borg_notice_equipment(st: &mut BorgState) {
         }
 
         /* if hasting */
-        if engine::player_timed(TMD_FAST) != 0 || engine::player_timed(TMD_SPRINT) != 0 {
-            t[BI_SPEED] += 10;
-        } else if engine::player_timed(TMD_TERROR) != 0 {
-            t[BI_SPEED] += 5;
+        if cfg!(feature = "vanilla-angband") {
+            if engine::player_timed(TMD_FAST) != 0 || engine::player_timed(TMD_SPRINT) != 0 {
+                t[BI_SPEED] += 10;
+            } else if engine::player_timed(TMD_TERROR) != 0 {
+                t[BI_SPEED] += 5;
+            }
+        } else {
+            /* the speed each timed effect gives, read from the Borg's own
+             * flags (official 2512255, patched-borg-c 0154): the game gives
+             * +10 for haste, sprint and terror, -10 for slow, -5 for stone
+             * skin */
+            if temp.fast || temp.sprint {
+                t[BI_SPEED] += 10;
+            }
+            if temp.terror {
+                t[BI_SPEED] += 10;
+            }
+            if temp.slow {
+                t[BI_SPEED] -= 10;
+            }
+            if temp.stone_skin {
+                t[BI_SPEED] -= 5;
+            }
         }
     }
 
@@ -946,15 +985,14 @@ fn borg_notice_equipment(st: &mut BorgState) {
             t[BI_WK_DRAGON] = 1;
         }
 
-        /* various brands */
-        for (elem, bi) in [
-            (ELEM_ACID, BI_WB_ACID),
-            (ELEM_ELEC, BI_WB_ELEC),
-            (ELEM_FIRE, BI_WB_FIRE),
-            (ELEM_COLD, BI_WB_COLD),
-            (ELEM_POIS, BI_WB_POIS),
-        ] {
-            if item.brands[elem as usize] {
+        /* various brands (patched carry 0153: by the Borg's own brand
+         * index; the stock Borg read the element enumeration, which names
+         * another brand: see `item_brands`) */
+        for (has, bi) in crate::borg_item_analyze::item_brands(item).into_iter().zip([
+            BI_WB_ACID2, BI_WB_ELEC2, BI_WB_FIRE2, BI_WB_COLD2, BI_WB_POIS2,
+            BI_WB_ACID3, BI_WB_ELEC3, BI_WB_FIRE3, BI_WB_COLD3, BI_WB_POIS3,
+        ]) {
+            if has {
                 t[bi] = 1;
             }
         }
@@ -2719,9 +2757,28 @@ pub fn borg_notice_player(st: &mut BorgState) {
     if !b.temp.prot_from_evil && timed(TMD_PROTEVIL) != 0 {
         b.temp.prot_from_evil = timed(TMD_PROTEVIL) != 0;
     }
-    let fast = || timed(TMD_FAST) != 0 || timed(TMD_SPRINT) != 0 || timed(TMD_TERROR) != 0;
-    if !b.temp.fast && fast() {
-        b.temp.fast = fast();
+    if cfg!(feature = "vanilla-angband") {
+        let fast = || timed(TMD_FAST) != 0 || timed(TMD_SPRINT) != 0 || timed(TMD_TERROR) != 0;
+        if !b.temp.fast && fast() {
+            b.temp.fast = fast();
+        }
+    } else {
+        /* each speed effect has its own flag (patched-borg-c 0154) */
+        if !b.temp.fast && timed(TMD_FAST) != 0 {
+            b.temp.fast = true;
+        }
+        if !b.temp.sprint && timed(TMD_SPRINT) != 0 {
+            b.temp.sprint = true;
+        }
+        if !b.temp.terror && timed(TMD_TERROR) != 0 {
+            b.temp.terror = true;
+        }
+        if !b.temp.stone_skin && timed(TMD_STONESKIN) != 0 {
+            b.temp.stone_skin = true;
+        }
+        if !b.temp.slow && timed(TMD_SLOW) != 0 {
+            b.temp.slow = true;
+        }
     }
     b.temp.res_acid = timed(TMD_OPP_ACID) != 0;
     b.temp.res_elec = timed(TMD_OPP_ELEC) != 0;
@@ -2891,8 +2948,62 @@ mod tests {
         assert_eq!(PREFIX_PREF[BI_ISFIXALL as usize], b"is fixall");
         assert_eq!(PREFIX_PREF[BI_WHERE_CURSED as usize], b"where cursed");
         assert_eq!(PREFIX_PREF[BI_CRSUNKNO as usize], b"unknown curse");
-        assert_eq!(PREFIX_PREF[BI_WB_POIS as usize], b"wep brand poison");
+        // Weapon brands (patched carry 0153): weak (x2) and strong (x3) apart
+        // (the vanilla build keeps the stock names of the x2 traits: the stock
+        // borg.txt names them, and the stock formulas must resolve them)
+        let stock = cfg!(feature = "vanilla-angband");
+        for (bi, name) in [
+            (BI_WB_ACID2, "acid"), (BI_WB_ELEC2, "elec"), (BI_WB_FIRE2, "fire"), (BI_WB_COLD2, "cold"), (BI_WB_POIS2, "poison"),
+        ] {
+            let want = if stock { format!("wep brand {name}") } else { format!("wep brand {name}2") };
+            assert_eq!(PREFIX_PREF[bi as usize], want.as_bytes());
+        }
+        for (bi, name) in [
+            (BI_WB_ACID3, "acid3"), (BI_WB_ELEC3, "elec3"), (BI_WB_FIRE3, "fire3"), (BI_WB_COLD3, "cold3"), (BI_WB_POIS3, "poison3"),
+        ] {
+            assert_eq!(PREFIX_PREF[bi as usize], format!("wep brand {name}").as_bytes());
+        }
         assert_eq!(PREFIX_PREF[BI_PREP_BIG_FIGHT as usize], b"prep big fight");
+    }
+
+    /// Patched carry 0153 (official `d6649b9`): the Borg's own brand index
+    /// (`brand_index`) for each brand of the game's table, read from
+    /// brand.txt, which lists the brands strongest first; the game numbers
+    /// them from the end, index 0 the blank brand. The index names the
+    /// element and the multiplier the traits are built from: 1 to 5 the x2
+    /// brands (poison, cold, fire, lightning, acid, as the file orders the
+    /// weak ones), 6 to 10 the x3 brands.
+    #[test]
+    fn the_brand_table_is_the_games() {
+        use crate::headers::list_mon_race_flags_h::{RF_IM_ACID, RF_IM_COLD, RF_IM_ELEC, RF_IM_FIRE, RF_IM_POIS};
+        let text = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/../angband/lib/gamedata/brand.txt")).unwrap();
+        let mut entries: Vec<(String, i32)> = Vec::new();
+        for line in text.lines() {
+            if line.starts_with("code:") {
+                entries.push((String::new(), 0));
+            } else if let Some(v) = line.strip_prefix("resist-flag:") {
+                entries.last_mut().unwrap().0 = v.trim().to_string();
+            } else if let Some(v) = line.strip_prefix("multiplier:") {
+                entries.last_mut().unwrap().1 = v.trim().parse().unwrap();
+            }
+        }
+        entries.reverse();
+        assert_eq!(entries.len(), crate::borg_headers::borg_item_h::BORG_BRAND_MAX - 1);
+        for (i, (flag, mult)) in entries.iter().enumerate() {
+            let resist = match flag.as_str() {
+                "IM_ACID" => RF_IM_ACID,
+                "IM_ELEC" => RF_IM_ELEC,
+                "IM_FIRE" => RF_IM_FIRE,
+                "IM_COLD" => RF_IM_COLD,
+                "IM_POIS" => RF_IM_POIS,
+                other => panic!("unknown resist flag {other}"),
+            };
+            assert_eq!(crate::borg_item_analyze::brand_index(resist as i32, *mult), Some(i + 1), "brand {}", i + 1);
+        }
+        // control: a resist flag that is not one of the five elements names
+        // no index; any multiplier but 2 is the strong brand, as in C
+        assert_eq!(crate::borg_item_analyze::brand_index(0, 2), None);
+        assert_eq!(crate::borg_item_analyze::brand_index(RF_IM_ACID as i32, 4), Some(crate::borg_headers::borg_item_h::BORG_BRAND_ACID3));
     }
 
     #[test]
