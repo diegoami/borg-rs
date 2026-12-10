@@ -474,8 +474,8 @@ pub fn borg_spell_legal_as(game: &crate::game_view::LiveGame, magic: &crate::bor
 }
 
 /// Check a spell for a given effect (`borg_spell_has_effect`)
-fn borg_spell_has_effect(game: &crate::game_view::GameView, spell_num: i32, effect: u16) -> bool {
-    game.class().spell_by_index(spell_num).expect("spell_by_index: no such spell").effects.contains(&effect)
+fn borg_spell_has_effect(game: &crate::game_view::GameView, sidx: crate::borg_types::SpellIdx, effect: u16) -> bool {
+    game.class().spell_by_index(sidx).expect("spell_by_index: no such spell").effects.contains(&effect)
 }
 
 /// Determine if borg can cast a given spell (right now) (`borg_spell_okay`)
@@ -534,12 +534,12 @@ pub fn borg_spell_okay_as(game: &crate::game_view::LiveGame, magic: &crate::borg
     // Do not cut into reserve mana (for final teleport)
     if me.borg.tr(BI_CURSP) - i32::from(as_.power) < reserve_mana {
         // nourishing spells okay
-        if borg_spell_has_effect(&game, spell_num, EF_NOURISH as u16) {
+        if borg_spell_has_effect(&game, crate::borg_types::SpellIdx(spell_num), EF_NOURISH as u16) {
             return true;
         }
 
         // okay to run away
-        if borg_spell_has_effect(&game, spell_num, EF_TELEPORT as u16) {
+        if borg_spell_has_effect(&game, crate::borg_types::SpellIdx(spell_num), EF_TELEPORT as u16) {
             return true;
         }
 
@@ -825,11 +825,11 @@ fn borg_get_book_offset(game: &crate::game_view::GameView, index: crate::borg_ty
 }
 
 /// Initialize the spell data (`borg_init_spell`)
-fn borg_init_spell(st: &mut BorgState, spell_num: i32) {
-    let cspell = st.game.class().spell_by_index(spell_num).expect("spell_by_index: no such spell");
+fn borg_init_spell(st: &mut BorgState, sidx: crate::borg_types::SpellIdx) {
+    let cspell = st.game.class().spell_by_index(sidx).expect("spell_by_index: no such spell");
     let ratings = st.magic.ratings.expect("borg_spell_ratings set");
     // C reads past the table if the class has more spells than it has rows
-    let r = ratings[spell_num as usize];
+    let r = ratings[sidx.ix()];
     if cspell.name != r.name.to_bytes() {
         let mut note = b"**STARTUP FAILURE** spell definition mismatch. <".to_vec();
         note.extend_from_slice(&cspell.name);
@@ -841,10 +841,10 @@ fn borg_init_spell(st: &mut BorgState, spell_num: i32) {
         return;
     }
     // C dereferences `cspell->effect` (never NULL for a class spell)
-    let effect_index = st.game.class().spell_by_index(spell_num).expect("spell_by_index: no such spell").effects[0];
+    let effect_index = st.game.class().spell_by_index(sidx).expect("spell_by_index: no such spell").effects[0];
     let book_offset = borg_get_book_offset(&st.game, cspell.sidx);
-    let status = st.game.spell_okay_to_cast(spell_num);
-    let spell = &mut st.magic.magics[spell_num as usize];
+    let status = st.game.spell_okay_to_cast(sidx);
+    let spell = &mut st.magic.magics[sidx.ix()];
     spell.rating = r.rating;
     spell.name = r.name;
     spell.spell_enum = r.spell_enum;
@@ -881,7 +881,7 @@ pub fn borg_prepare_book_info(st: &mut BorgState) {
     st.magic.magics = vec![BorgMagic::default(); total_spells as usize];
 
     for spell in 0..total_spells {
-        borg_init_spell(st, spell);
+        borg_init_spell(st, crate::borg_types::SpellIdx(spell));
     }
 }
 

@@ -305,7 +305,9 @@ RAW_INT = re.compile(
     # #482: any index by name (`*_idx`, `*_index`)
     r"|\w+_idx|\w+_index"
     # #488 review: the donor's own class, book and spell indices
-    r"|sidx|bidx|cidx)"
+    r"|sidx|bidx|cidx"
+    # #503: a bare `index` or `idx`
+    r"|index|idx)"
     r"\s*:\s*(?:i8|i16|i32|i64|i128|isize|u8|u16|u32|u64|u128|usize)\b(?!\s*::)"
     # #468: a function named as a slot or an index (`*_slot`, `*_idx`, and
     # their `_as` forms) that returns one as a bare integer, or an Option of one;

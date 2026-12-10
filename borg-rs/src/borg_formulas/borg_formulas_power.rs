@@ -100,14 +100,14 @@ pub fn borg_power_dynamic_as(st: &mut BorgState, me: &Me) -> i32 {
 
     // HUGE HACK need some extra stuff that is hard to make dynamic
     if crate::borg_magic::borg_spell_stat(&st.game) > 0 {
-        let chance = i32::from(st.game.spell_chance(0));
+        let chance = i32::from(st.game.spell_chance(crate::borg_types::SpellIdx(0)));
         total = total.wrapping_add((100 - chance).wrapping_mul(100));
     }
 
     // should try to get min fail to 0
     if st.game.has(PF_ZERO_FAIL) {
         // other fail rates
-        if i32::from(st.game.spell_chance(0)) < 1 {
+        if i32::from(st.game.spell_chance(crate::borg_types::SpellIdx(0))) < 1 {
             total = total.wrapping_add(30000);
         }
     }
