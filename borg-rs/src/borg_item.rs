@@ -66,7 +66,9 @@ pub struct BorgItem {
     pub flags: [u8; 5],
     pub modifiers: [i16; 16],
     pub el_info: [crate::headers::object_h::element_info; 25],
-    pub brands: [bool; crate::borg_headers::borg_item_h::BORG_BRAND_MAX],
+    /// By the Borg's brand index; read and written through `brand` and
+    /// `set_brand` (#492).
+    brands: [bool; crate::borg_headers::borg_item_h::BORG_BRAND_MAX],
     pub slays: [i32; 85],
 }
 
@@ -83,6 +85,18 @@ pub struct BorgItem {
 pub struct ItemState {
     pub items: Vec<borg_item>,
     pub safe_items: Vec<borg_item>,
+}
+
+impl BorgItem {
+    /// Does the item carry this brand? (`item->brands[index]`, #492)
+    pub fn brand(&self, index: crate::borg_types::BrandIdx) -> bool {
+        self.brands[index.ix()]
+    }
+
+    /// Note that the item carries this brand (`item->brands[index] = true`).
+    pub fn set_brand(&mut self, index: crate::borg_types::BrandIdx) {
+        self.brands[index.ix()] = true;
+    }
 }
 
 /// The item list read by slot (Track O2, #433): `items[slot]`.

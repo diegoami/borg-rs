@@ -772,8 +772,8 @@ pub(crate) fn borg_think_home_sell_useful_in(st: &mut BorgState, tr: &mut crate:
 }
 
 /// `borg_has_mutiple` reading the Borg's own records from `me` (Track O, O4).
-fn borg_has_mutiple_as( me: &Me, idx: i32) -> bool {
-    let in_item = me.items[idx as usize];
+fn borg_has_mutiple_as( me: &Me, slot: crate::borg_types::Slot) -> bool {
+    let in_item = me.items[slot.ix()];
     if in_item.iqty > 1 {
         return true;
     }
@@ -792,7 +792,7 @@ fn borg_has_mutiple_as( me: &Me, idx: i32) -> bool {
 
     // check the pack
     for i in 0..pack_size() {
-        if i == idx {
+        if i == slot.0 {
             continue;
         }
         let item = &me.items[i as usize];
@@ -896,7 +896,7 @@ fn borg_good_sell_as(st: &BorgState, me: &Me, i: i32, who: i32) -> bool {
     // unless you have a stack, in which case, sell one to ID them
     if borg_item_note_needs_id_as(&st.store, me, &item) {
         // note if we have more than one
-        multiple = borg_has_mutiple_as( me, i);
+        multiple = borg_has_mutiple_as( me, crate::borg_types::Slot(i));
         if !multiple {
             return false;
         }
@@ -1318,7 +1318,7 @@ fn borg_count_sell_in(st: &mut BorgState, tr: &mut crate::borg_trait::Trials) ->
         // unless you have a stack, in which case, sell one to ID them
         if borg_item_note_needs_id_as(&st.store, &tr.view(st), &item) {
             // note if we have more than one
-            if !borg_has_mutiple_as( &tr.view(st), i) {
+            if !borg_has_mutiple_as( &tr.view(st), crate::borg_types::Slot(i)) {
                 // the stock Borg returns a count of 0 here (0060, #502)
                 if cfg!(feature = "vanilla-angband") {
                     return 0;

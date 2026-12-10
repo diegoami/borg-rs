@@ -328,9 +328,9 @@ pub(super) fn borg_notice_equipment(st: &BorgState, kit: &mut Kit) {
 
         /* if hasting */
         if cfg!(feature = "vanilla-angband") {
-            if st.game.timed(TMD_FAST) != 0 || st.game.timed(TMD_SPRINT) != 0 {
+            if st.game.timed(crate::borg_types::TmdIdx(TMD_FAST)) != 0 || st.game.timed(crate::borg_types::TmdIdx(TMD_SPRINT)) != 0 {
                 t[BI_SPEED] += 10;
-            } else if st.game.timed(TMD_TERROR) != 0 {
+            } else if st.game.timed(crate::borg_types::TmdIdx(TMD_TERROR)) != 0 {
                 t[BI_SPEED] += 5;
             }
         } else {
