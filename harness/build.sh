@@ -49,14 +49,31 @@ if [ "$IMPL" = rust ] && [ "$RUST_PROFILE" = patched-v16 ]; then
     ENGINE_SOURCE="$ROOT/build/engines/patched-v16/angband"
     ENGINE_PARENT="$(dirname "$ENGINE_SOURCE")"
     mkdir -p "$ENGINE_PARENT"
+    # Serialize v16 builds: one build must not replace the stage while
+    # another configures or compiles from it. The lock lasts until exit.
+    exec 9>"$ENGINE_PARENT/.lock"
+    flock 9
     ln -sfn "$ROOT/vendor" "$ENGINE_PARENT/vendor"
-    STAGE=$(mktemp -d "$ENGINE_PARENT/.stage.XXXXXX")
-    trap 'rm -rf "$STAGE"' EXIT
-    cp -a "$ROOT/angband/." "$STAGE/"
-    (cd "$STAGE" && GIT_CEILING_DIRECTORIES="$ENGINE_PARENT" \
-        git apply --no-index --whitespace=nowarn "$ROOT/angband/track-r-patched-v16.patch")
-    rm -rf "$ENGINE_SOURCE"
-    mv "$STAGE" "$ENGINE_SOURCE"
+    # The stage is keyed on the engine tree as it is in the working tree,
+    # which includes the patch. Reuse an identical stage, so its files
+    # keep their mtimes and make does not recompile the whole engine.
+    STAGE_MARKER=.borg-rs-patched-v16
+    STAGE_KEY=$(cd "$ROOT" &&
+        git -c core.quotepath=off ls-files -z -c -o --exclude-standard -- angband \
+        | sort -z | xargs -0 git hash-object -- \
+        | paste -d' ' - <(git -c core.quotepath=off ls-files -z -c -o --exclude-standard -- angband \
+            | sort -z | tr '\0' '\n') \
+        | sha256sum | cut -d' ' -f1)
+    if [ "$(cat "$ENGINE_SOURCE/$STAGE_MARKER" 2>/dev/null)" != "$STAGE_KEY" ]; then
+        STAGE=$(mktemp -d "$ENGINE_PARENT/.stage.XXXXXX")
+        trap 'rm -rf "$STAGE"' EXIT
+        cp -a "$ROOT/angband/." "$STAGE/"
+        (cd "$STAGE" && GIT_CEILING_DIRECTORIES="$ENGINE_PARENT" \
+            git apply --no-index --whitespace=nowarn "$ROOT/angband/track-r-patched-v16.patch")
+        echo "$STAGE_KEY" > "$STAGE/$STAGE_MARKER"
+        rm -rf "$ENGINE_SOURCE"
+        mv "$STAGE" "$ENGINE_SOURCE"
+    fi
     FEATURE_ARGS+=("-DBORG_PORT_ROOT=$ROOT")
 fi
 # Always pass BORG_IMPL: it is a CMake cache variable, so a build dir once

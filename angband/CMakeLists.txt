@@ -574,6 +574,16 @@ if(BORG_IMPL STREQUAL "rust")
     option(BORG_RS_USE_DEFAULT_FEATURES "Enable Cargo's default Rust Borg profile" ON)
     set(BORG_RS_FEATURE_ARGS "")
     if(NOT BORG_RS_USE_DEFAULT_FEATURES)
+        # Without default features Cargo builds the historical patched-v16
+        # profile, whose structs (e.g. chest_trap.code) follow the v16
+        # engine. harness/build.sh stages that engine and marks it; refuse
+        # to link v16 Rust against this v17 tree.
+        if(NOT BORG_RS_FEATURES MATCHES "vanilla-angband"
+           AND NOT EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/.borg-rs-patched-v16")
+            message(FATAL_ERROR "BORG_RS_USE_DEFAULT_FEATURES=OFF selects the "
+                "patched-v16 Rust profile, which needs the staged v16 engine. "
+                "Build it with BORG_IMPL=rust BORG_RUST_PROFILE=patched-v16 harness/build.sh.")
+        endif()
         list(APPEND BORG_RS_FEATURE_ARGS --no-default-features)
     endif()
     if(BORG_RS_FEATURES)

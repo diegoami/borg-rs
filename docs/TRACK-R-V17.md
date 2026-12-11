@@ -22,8 +22,11 @@ the Track P checkout. [Track P carry](https://github.com/diegoami/borg-rs/blob/5
 The original accepted checkpoint used Rust `c99727ac991fe8878a583a4dd6850198cdce93b2`,
 C tree `f4e2da36f8d04cd100ef6d2a5d6ab942f0f87b4d` and data tree
 `8f9a9f46b0bd4a9c9fd75e21376545178bf9eeb1` on Angband `c14fa18b0`.
-Its [replay receipts](https://github.com/diegoami/borg-rs/actions/runs/47649776934/artifacts/15988822768)
-identify that checkpoint.
+Its [C handoff](https://github.com/diegoami/patched-borg-c/blob/7335e91385b0edf9ab4022c2023b47e1acfadb36/docs/measurement/BORG-RS-CARRIES.md)
+and committed [Rust carry receipts](https://github.com/diegoami/borg-rs/blob/c99727ac991fe8878a583a4dd6850198cdce93b2/docs/validation/2026-12-05-c-v17r/README.md)
+remain the durable record. The checkpoint's
+[replay receipts](https://github.com/diegoami/borg-rs/actions/runs/47649776934/artifacts/15988822768)
+are a GitHub Actions artifact and expire 90 days after the run.
 
 For the next carry, compare the last pinned Track P source, the next Track P
 source and the current Track R rewrite. Check that the old pin is an ancestor

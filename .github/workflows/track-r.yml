@@ -152,6 +152,10 @@ jobs:
           cp build/rust-v16/BUILD_ID "$output/BUILD_ID.candidate"
           grep -Fxq 'rust_profile=patched-v16' "$output/BUILD_ID.candidate"
           diff -qr "$RUNNER_TEMP/patched-donor/angband/lib" build/engines/patched-v16/angband/lib
+          # The staged engine source must be the donor's, apart from the
+          # borg-rs harness files that build identity and the v17 profile.
+          diff -qr -x buildid.c -x buildid.h -x main-borgh.c -x main-borgh.h -x main.c \
+            "$RUNNER_TEMP/patched-donor/angband/src" build/engines/patched-v16/angband/src
       - name: Compare patched donor and typed full route
         run: |
           output="$RUNNER_TEMP/track-r-patched"
