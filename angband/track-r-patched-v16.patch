@@ -1,0 +1,2989 @@
+diff --git a/lib/gamedata/chest_trap.txt b/lib/gamedata/chest_trap.txt
+index 7c70660..5c66b45 100644
+--- a/lib/gamedata/chest_trap.txt
++++ b/lib/gamedata/chest_trap.txt
+@@ -5,6 +5,7 @@
+ ### Understanding chest_trap.txt ###
+ 
+ # name: name
++# code: code to indicate the trap's presence (see chest.txt)
+ # level: minimum object level of chest for this trap to appear on
+ #    The maximum for this should be less than the maximum value for the
+ #    level of a chest in object.txt (currently 55).
+@@ -27,15 +28,18 @@
+ # of trap; if there are more than six, those calculations will need to change.
+ 
+ name:locked
++code:NO_TRAP
+ level:1
+ 
+ name:gas trap
++code:POISON
+ level:1
+ effect:TIMED_INC:POISONED
+ dice:10+d20
+ msg:A puff of green gas surrounds you!
+ 
+ name:poison needle
++code:LOSE_STR
+ level:2
+ effect:DAMAGE
+ dice:1d4
+@@ -44,6 +48,7 @@ msg:A small needle has pricked you!
+ msg-death:a poison needle
+ 
+ name:poison needle
++code:LOSE_CON
+ level:3
+ effect:DAMAGE
+ dice:1d4
+@@ -52,6 +57,7 @@ msg:A small needle has pricked you!
+ msg-death:a poison needle
+ 
+ name:summoning runes
++code:SUMMON
+ level:15
+ effect:SUMMON:ANY
+ dice:2+1d3
+@@ -59,12 +65,14 @@ magic:1
+ msg:You are enveloped in a cloud of smoke!
+ 
+ name:gas trap
++code:PARALYZE
+ level:19
+ effect:TIMED_INC:PARALYZED
+ dice:10+d20
+ msg:A puff of yellow gas surrounds you!
+ 
+ name:explosion device
++code:EXPLODE
+ level:25
+ effect:DAMAGE
+ dice:5d8
+diff --git a/src/cmd-obj.c b/src/cmd-obj.c
+index 6dab7c5..d09542c 100644
+--- a/src/cmd-obj.c
++++ b/src/cmd-obj.c
+@@ -122,17 +122,18 @@ static int beam_chance(int tval)
+ 
+ 
+ /**
+- * Print an additional message, if any, for an activation.
++ * Print an artifact activation message.
+  */
+ static void activation_message(struct object *obj, const struct player *p)
+ {
+ 	const char *message;
+ 
+-	assert(obj->activation);
++	/* See if we have a message, then print it */
++	if (!obj->activation) return;
++	if (!obj->activation->message) return;
+ 	if (obj->artifact && obj->artifact->alt_msg) {
+ 		message = obj->artifact->alt_msg;
+ 	} else {
+-		if (!obj->activation->message) return;
+ 		message = obj->activation->message;
+ 	}
+ 	print_custom_message(obj, message, MSG_GENERIC, p);
+diff --git a/src/main-ibm.c b/src/main-ibm.c
+index 886ef50..618c2a3 100644
+--- a/src/main-ibm.c
++++ b/src/main-ibm.c
+@@ -1,7 +1,6 @@
+-/**
+- * \file main-ibm.c
+- * \brief Angband DOS port
+- *
++/* File: main-ibm.c */
++
++/*
+  * Copyright (c) 1997 Ben Harrison, and others
+  *
+  * This work is free software; you can redistribute it and/or modify it
+@@ -14,9 +13,12 @@
+  *    This software may be copied and distributed for educational, research,
+  *    and not for profit purposes provided that this copyright and statement
+  *    are included in all such copies.  Other copyrights may also apply.
+- *
+- * Provides an implementation for DOS hooked into main.c and ui-term.c
+- *
++ */
++
++/* Purpose: Visual Display Support for "z-term.c", for the IBM */
++
++
++/*
+  * Original code by "Billy Tanksley (wtanksle@ucsd.edu)"
+  * Use "Makefile.ibm" to compile Angband using this file.
+  *
+diff --git a/src/main-nds-arm7.c b/src/main-nds-arm7.c
+index 3ed826e..b01822e 100644
+--- a/src/main-nds-arm7.c
++++ b/src/main-nds-arm7.c
+@@ -1,7 +1,6 @@
+-/**--------------------------------------------------------------------------------
++/*---------------------------------------------------------------------------------
+ 
+-	\file main-nds-arm7.c
+-	\brief angband ARM7 core
++	angband ARM7 core
+ 
+ 	modified from the default ARM7 core
+ 
+diff --git a/src/main-sdl2.c b/src/main-sdl2.c
+index 98fd522..86cf491 100644
+--- a/src/main-sdl2.c
++++ b/src/main-sdl2.c
+@@ -1740,7 +1740,7 @@ static void resize_shortcut_editor(struct sdlpui_dialog *d,
+ 		struct sdlpui_window *w, int width, int height)
+ {
+ 	struct shortcut_editor_data *pse;
+-	int i, x, y, cw, ch, cw1, ch1, rowh;
++	int i, x, y, cw, ch, rowh;
+ 
+ 	SDL_assert(d->type_code == SHORTCUT_EDITOR_CODE && d->priv);
+ 	pse = d->priv;
+@@ -1759,46 +1759,40 @@ static void resize_shortcut_editor(struct sdlpui_dialog *d,
+ 		rowh = 0;
+ 		(*pse->labels[i].ftb->query_natural_size)(&pse->labels[i], d, w,
+ 			&cw, &ch);
+-		pse->labels[i].rect.x = x;
+-		pse->labels[i].rect.y = y;
+ 		if (pse->labels[i].ftb->resize) {
+ 			(*pse->labels[i].ftb->resize)(&pse->labels[i], d, w,
+ 				cw, ch);
+-			SDL_assert(pse->labels[i].rect.x == x);
+-			SDL_assert(pse->labels[i].rect.y == y);
+ 		} else {
+ 			pse->labels[i].rect.w = cw;
+ 			pse->labels[i].rect.h = ch;
+ 		}
++		pse->labels[i].rect.x = x;
++		pse->labels[i].rect.y = y;
+ 		x += cw;
+ 		rowh = MAX(rowh, ch);
+ 
+-		pse->shortcut_displays[i].rect.x = x;
+-		pse->shortcut_displays[i].rect.y = y;
+ 		if (pse->shortcut_displays[i].ftb->resize) {
+ 			(*pse->shortcut_displays[i].ftb->resize)(
+ 				&pse->shortcut_displays[i], d, w, cw * 2, ch);
+-			SDL_assert(pse->shortcut_displays[i].rect.x == x);
+-			SDL_assert(pse->shortcut_displays[i].rect.y == y);
+ 		} else {
+ 			pse->shortcut_displays[i].rect.w = cw * 2;
+ 			pse->shortcut_displays[i].rect.h = ch;
+ 		}
++		pse->shortcut_displays[i].rect.x = x;
++		pse->shortcut_displays[i].rect.y = y;
+ 		x += cw * 2;
+ 
+ 		(*pse->change_buttons[i].ftb->query_natural_size)(
+ 			&pse->change_buttons[i], d, w, &cw, &ch);
+-		pse->change_buttons[i].rect.x = x;
+-		pse->change_buttons[i].rect.y = y;
+ 		if (pse->change_buttons[i].ftb->resize) {
+ 			(*pse->change_buttons[i].ftb->resize)(
+ 				&pse->change_buttons[i], d, w, cw, ch);
+-			SDL_assert(pse->change_buttons[i].rect.x == x);
+-			SDL_assert(pse->change_buttons[i].rect.y == y);
+ 		} else {
+ 			pse->change_buttons[i].rect.w = cw;
+ 			pse->change_buttons[i].rect.h = ch;
+ 		}
++		pse->change_buttons[i].rect.x = x;
++		pse->change_buttons[i].rect.y = y;
+ 		/*
+ 		 * Leave 1/8 of the width as space between the change and clear
+ 		 * buttons.
+@@ -1806,19 +1800,17 @@ static void resize_shortcut_editor(struct sdlpui_dialog *d,
+ 		x += (9 * cw + 7) / 8;
+ 		rowh = MAX(rowh, ch);
+ 
+-		pse->clear_buttons[i].rect.x = x;
+-		pse->clear_buttons[i].rect.y = y;
+ 		(*pse->clear_buttons[i].ftb->query_natural_size)(
+ 			&pse->clear_buttons[i], d, w, &cw, &ch);
+ 		if (pse->clear_buttons[i].ftb->resize) {
+ 			(*pse->clear_buttons[i].ftb->resize)(
+ 				&pse->clear_buttons[i], d, w, cw, ch);
+-			SDL_assert(pse->clear_buttons[i].rect.x == x);
+-			SDL_assert(pse->clear_buttons[i].rect.y == y);
+ 		} else {
+ 			pse->clear_buttons[i].rect.w = cw;
+ 			pse->clear_buttons[i].rect.h = ch;
+ 		}
++		pse->clear_buttons[i].rect.x = x;
++		pse->clear_buttons[i].rect.y = y;
+ 		x += cw;
+ 		rowh = MAX(rowh, ch);
+ 
+@@ -1828,58 +1820,49 @@ static void resize_shortcut_editor(struct sdlpui_dialog *d,
+ 	(*pse->prompt_label.ftb->query_natural_size)(&pse->prompt_label, d, w,
+ 		&cw, &ch);
+ 	SDL_assert(width >= cw);
+-	pse->prompt_label.rect.x = 0;
+-	pse->prompt_label.rect.y = y;
+ 	if (pse->prompt_label.ftb->resize) {
+ 		(*pse->prompt_label.ftb->resize)(&pse->prompt_label, d, w,
+ 			width, ch);
+-		SDL_assert(pse->prompt_label.rect.x == 0);
+-		SDL_assert(pse->prompt_label.rect.y == y);
+ 	} else {
+ 		pse->prompt_label.rect.w = width;
+ 		pse->prompt_label.rect.h = ch;
+ 	}
++	pse->prompt_label.rect.x = 0;
++	pse->prompt_label.rect.y = y;
+ 	y += ch;
+ 
+ 	x = width / 8;
+ 	rowh = 0;
+ 	(*pse->close_button.ftb->query_natural_size)(&pse->close_button, d, w,
+ 		&cw, &ch);
+-	(*pse->reset_button.ftb->query_natural_size)(&pse->reset_button, d, w,
+-		&cw1, &ch1);
+ 	SDL_assert(width >= cw * 4);
+ 	cw = MAX(cw, width / 4);
+-	if (ch >= ch1) {
+-		rowh = MAX(rowh, ch);
+-	} else {
+-		rowh = MAX(rowh, ch1);
+-	}
+-	SDL_assert(y + rowh <= height);
+-	pse->close_button.rect.x = x;
+-	pse->close_button.rect.y = height - rowh;
++	rowh = MAX(rowh, ch);
+ 	if (pse->close_button.ftb->resize) {
+ 		(*pse->close_button.ftb->resize)(
+ 			&pse->close_button, d, w, cw, ch);
+-		SDL_assert(pse->close_button.rect.x == x);
+-		SDL_assert(pse->close_button.rect.y == height - rowh);
+ 	} else {
+ 		pse->close_button.rect.w = cw;
+ 		pse->close_button.rect.h = ch;
+ 	}
++	pse->close_button.rect.x = x;
+ 	x += cw + width / 4;
+-	SDL_assert(width >= cw1 * 4);
+-	cw1 = MAX(cw1, width / 4);
+-	pse->reset_button.rect.x = x;
+-	pse->reset_button.rect.y = height - rowh;
++	(*pse->reset_button.ftb->query_natural_size)(&pse->reset_button, d, w,
++		&cw, &ch);
++	SDL_assert(width >= cw * 4);
++	cw = MAX(cw, width / 4);
++	rowh = MAX(rowh, ch);
+ 	if (pse->reset_button.ftb->resize) {
+ 		(*pse->reset_button.ftb->resize)(
+-			&pse->reset_button, d, w, cw1, ch1);
+-		SDL_assert(pse->reset_button.rect.x == x);
+-		SDL_assert(pse->reset_button.rect.y == height - rowh);
++			&pse->reset_button, d, w, cw, ch);
+ 	} else {
+-		pse->reset_button.rect.w = cw1;
+-		pse->reset_button.rect.h = ch1;
++		pse->reset_button.rect.w = cw;
++		pse->reset_button.rect.h = ch;
+ 	}
++	pse->reset_button.rect.x = x;
++	SDL_assert(y + rowh <= height);
++	pse->close_button.rect.y = height - rowh;
++	pse->reset_button.rect.y = height - rowh;
+ 
+ 	d->rect.w = width;
+ 	d->rect.h = height;
+@@ -2139,16 +2122,14 @@ static void show_shortcut_editor(struct sdlpui_window *w, int x, int y)
+ 	sdlpui_register_dialog(w->shorte);
+ 
+ 	(*w->shorte->ftb->query_natural_size)(w->shorte, w, &dw, &dh);
+-	w->shorte->rect.x = x;
+-	w->shorte->rect.y = y;
+ 	if (w->shorte->ftb->resize) {
+ 		(*w->shorte->ftb->resize)(w->shorte, w, dw, dh);
+-		SDL_assert(w->shorte->rect.x == x);
+-		SDL_assert(w->shorte->rect.y == y);
+ 	} else {
+ 		w->shorte->rect.w = dw;
+ 		w->shorte->rect.h = dh;
+ 	}
++	w->shorte->rect.x = x;
++	w->shorte->rect.y = y;
+ 	sdlpui_popup_dialog(w->shorte, w, SDL_TRUE);
+ }
+ 
+diff --git a/src/main-win.c b/src/main-win.c
+index 0b93c6d..a63b2fc 100644
+--- a/src/main-win.c
++++ b/src/main-win.c
+@@ -4246,10 +4246,10 @@ static void handle_wm_paint(HWND hWnd)
+ 			windows_map_aux();
+ 		} else {
+ 			/* Get the area that should be updated (rounding up/down) */
+-			x1 = ((ps.rcPaint.left - (int)td->size_ow1) / (int)td->tile_wid) - 1;
+-			x2 = ((ps.rcPaint.right - (int)td->size_ow1) / (int)td->tile_wid) + 1;
+-			y1 = ((ps.rcPaint.top - (int)td->size_oh1) / (int)td->tile_hgt) - 1;
+-			y2 = ((ps.rcPaint.bottom - (int)td->size_oh1) / (int)td->tile_hgt) + 1;
++			x1 = ((ps.rcPaint.left - td->size_ow1) / td->tile_wid) - 1;
++			x2 = ((ps.rcPaint.right - td->size_ow1) / td->tile_wid) + 1;
++			y1 = ((ps.rcPaint.top - td->size_oh1) / td->tile_hgt) - 1;
++			y2 = ((ps.rcPaint.bottom - td->size_oh1) / td->tile_hgt) + 1;
+ 
+ 			/* Redraw */
+ 			term_data_redraw_section(td, x1, y1, x2, y2);
+diff --git a/src/mon-lore.c b/src/mon-lore.c
+index 271d7bf..bae6c92 100644
+--- a/src/mon-lore.c
++++ b/src/mon-lore.c
+@@ -1417,11 +1417,6 @@ void lore_append_movement(textblock *tb, const struct monster_race *race,
+ 
+ 	/* End this sentence */
+ 	textblock_append(tb, ".  ");
+-
+-	if (rf_has(known_flags, RF_FRIGHTENED)) {
+-		textblock_append(tb, "%s will always attempt to flee.  ",
+-			lore_pronoun_nominative(lore_monster_sex(race), true));
+-	}
+ }
+ 
+ /**
+diff --git a/src/mon-move.c b/src/mon-move.c
+index 1dac526..4fcc4e5 100644
+--- a/src/mon-move.c
++++ b/src/mon-move.c
+@@ -1097,7 +1097,7 @@ static enum monster_stagger monster_turn_should_stagger(struct monster *mon)
+ 		return CONFUSED_STAGGER;
+ 	}
+ 	lore_learn_flags_if_visible(lore, player, mon, RF_RAND_25, RF_RAND_50,
+-		RF_FRIGHTENED, RF_MAX);
++		RF_MAX);
+ 	return (roll < chance) ? INNATE_STAGGER : NO_STAGGER;
+ }
+ 
+@@ -1834,51 +1834,23 @@ static void regen_monster(struct monster *mon, int num)
+ {
+ 	/* Regenerate (if needed) */
+ 	if (mon->hp < mon->maxhp) {
+-		int deficit = mon->maxhp - mon->hp;
+ 		/* Base regeneration */
+-		int base_amt = mon->maxhp / 100, amt;
+-		/* Some monsters regenerate quickly */
+-		bool fast = rf_has(mon->race->flags, RF_REGENERATE);
+-
+-		/* Always have some regeneration */
+-		if (!base_amt) base_amt = 1;
++		int frac = mon->maxhp / 100;
+ 
+-		/* Multiply by number of regenerations */
+-		assert(num > 0);
+-		if (num == 1) {
+-			amt = base_amt;
+-			if (fast) amt *= 2;
+-		} else {
+-			if (base_amt < INT_MAX / num) {
+-				base_amt *= num;
+-				amt = base_amt;
+-				if (fast) {
+-					if (amt < INT_MAX / 2) {
+-						amt *= 2;
+-					} else {
+-						amt = INT_MAX;
+-					}
+-				}
+-			} else {
+-				base_amt = INT_MAX;
+-				amt = INT_MAX;
+-			}
+-		}
++		/* Minimal regeneration rate */
++		if (!frac) frac = 1;
+ 
+-		/*
+-		 * Learn about the presence or absence of RF_REGENERATE if
+-		 * the monster hit point deficit is more than the base
+-		 * regeneration.
+-		 */
+-		if (deficit > base_amt) {
+-			struct monster_lore *lore = get_lore(mon->race);
++		/* Some monsters regenerate quickly */
++		if (rf_has(mon->race->flags, RF_REGENERATE)) frac *= 2;
+ 
+-			lore_learn_flag_if_visible(lore, player, mon,
+-				RF_REGENERATE);
+-		}
++		/* Multiply by number of regenerations */
++		frac *= num;
+ 
+ 		/* Regenerate */
+-		mon->hp = (deficit > amt) ? mon->hp + amt : mon->maxhp;
++		mon->hp += frac;
++
++		/* Do not over-regenerate */
++		if (mon->hp > mon->maxhp) mon->hp = mon->maxhp;
+ 
+ 		/* Redraw (later) if needed */
+ 		if (player->upkeep->health_who == mon)
+diff --git a/src/obj-chest.c b/src/obj-chest.c
+index 4b6e66b..ad40b2a 100644
+--- a/src/obj-chest.c
++++ b/src/obj-chest.c
+@@ -54,13 +54,13 @@ struct chest_trap *chest_traps;
+ 
+ /**
+  * ------------------------------------------------------------------------
+- * Parsing functions for chest_trap.txt
++ * Parsing functions for chest_trap.txt and chest.txt
+  * ------------------------------------------------------------------------ */
+ static enum parser_error parse_chest_trap_name(struct parser *p)
+ {
+-	const char *name = parser_getstr(p, "name");
+-	struct chest_trap *h = parser_priv(p);
+-	struct chest_trap *t = mem_zalloc(sizeof *t);
++    const char *name = parser_getstr(p, "name");
++    struct chest_trap *h = parser_priv(p);
++    struct chest_trap *t = mem_zalloc(sizeof *t);
+ 
+ 	/* Order the traps correctly and set the pval */
+ 	if (h) {
+@@ -70,23 +70,34 @@ static enum parser_error parse_chest_trap_name(struct parser *p)
+ 		chest_traps = t;
+ 		t->pval = 1;
+ 	}
+-	t->name = string_make(name);
+-	parser_setpriv(p, t);
+-	return PARSE_ERROR_NONE;
++    t->name = string_make(name);
++    parser_setpriv(p, t);
++    return PARSE_ERROR_NONE;
++}
++
++static enum parser_error parse_chest_trap_code(struct parser *p)
++{
++    const char *code = parser_getstr(p, "code");
++    struct chest_trap *t = parser_priv(p);
++
++    if (!t)
++		return PARSE_ERROR_MISSING_RECORD_HEADER;
++    t->code = string_make(code);
++    return PARSE_ERROR_NONE;
+ }
+ 
+ static enum parser_error parse_chest_trap_level(struct parser *p)
+ {
+-	struct chest_trap *t = parser_priv(p);
++    struct chest_trap *t = parser_priv(p);
+ 
+-	if (!t)
++    if (!t)
+ 		return PARSE_ERROR_MISSING_RECORD_HEADER;
+-	t->level = parser_getint(p, "level");
+-	return PARSE_ERROR_NONE;
++    t->level = parser_getint(p, "level");
++    return PARSE_ERROR_NONE;
+ }
+ 
+ static enum parser_error parse_chest_trap_effect(struct parser *p) {
+-	struct chest_trap *t = parser_priv(p);
++    struct chest_trap *t = parser_priv(p);
+ 	struct effect *effect;
+ 	struct effect *new_effect = mem_zalloc(sizeof(*new_effect));
+ 
+@@ -185,54 +196,55 @@ static enum parser_error parse_chest_trap_expr(struct parser *p) {
+ }
+ 
+ static enum parser_error parse_chest_trap_destroy(struct parser *p) {
+-	struct chest_trap *t = parser_priv(p);
++    struct chest_trap *t = parser_priv(p);
+ 	int val = 0;
+ 
+ 	if (!t)
+ 		return PARSE_ERROR_MISSING_RECORD_HEADER;
+-	val = parser_getint(p, "val");
++    val = parser_getint(p, "val");
+ 	if (val) {
+ 		t->destroy = true;
+ 	}
+-	return PARSE_ERROR_NONE;
++    return PARSE_ERROR_NONE;
+ }
+ 
+ static enum parser_error parse_chest_trap_magic(struct parser *p) {
+-	struct chest_trap *t = parser_priv(p);
++    struct chest_trap *t = parser_priv(p);
+ 	int val = 0;
+ 
+ 	if (!t)
+ 		return PARSE_ERROR_MISSING_RECORD_HEADER;
+-	val = parser_getint(p, "val");
++    val = parser_getint(p, "val");
+ 	if (val) {
+ 		t->magic = true;
+ 	}
+-	return PARSE_ERROR_NONE;
++    return PARSE_ERROR_NONE;
+ }
+ 
+ static enum parser_error parse_chest_trap_msg(struct parser *p) {
+-	struct chest_trap *t = parser_priv(p);
++    struct chest_trap *t = parser_priv(p);
+ 
+ 	if (!t)
+ 		return PARSE_ERROR_MISSING_RECORD_HEADER;
+-	t->msg = string_append(t->msg, parser_getstr(p, "text"));
+-	return PARSE_ERROR_NONE;
++    t->msg = string_append(t->msg, parser_getstr(p, "text"));
++    return PARSE_ERROR_NONE;
+ }
+ 
+ static enum parser_error parse_chest_trap_msg_death(struct parser *p) {
+-	struct chest_trap *t = parser_priv(p);
++    struct chest_trap *t = parser_priv(p);
+ 
+ 	if (!t)
+ 		return PARSE_ERROR_MISSING_RECORD_HEADER;
+-	t->msg_death = string_append(t->msg_death, parser_getstr(p, "text"));
+-	return PARSE_ERROR_NONE;
++    t->msg_death = string_append(t->msg_death, parser_getstr(p, "text"));
++    return PARSE_ERROR_NONE;
+ }
+ 
+ struct parser *init_parse_chest_trap(void) {
+-	struct parser *p = parser_new();
+-	parser_setpriv(p, NULL);
+-	parser_reg(p, "name str name", parse_chest_trap_name);
+-	parser_reg(p, "level int level", parse_chest_trap_level);
++    struct parser *p = parser_new();
++    parser_setpriv(p, NULL);
++    parser_reg(p, "name str name", parse_chest_trap_name);
++    parser_reg(p, "code str code", parse_chest_trap_code);
++    parser_reg(p, "level int level", parse_chest_trap_level);
+ 	parser_reg(p, "effect sym eff ?sym type ?int radius ?int other", parse_chest_trap_effect);
+ 	parser_reg(p, "dice str dice", parse_chest_trap_dice);
+ 	parser_reg(p, "expr sym name sym base str expr", parse_chest_trap_expr);
+@@ -240,11 +252,11 @@ struct parser *init_parse_chest_trap(void) {
+ 	parser_reg(p, "magic int val", parse_chest_trap_magic);
+ 	parser_reg(p, "msg str text", parse_chest_trap_msg);
+ 	parser_reg(p, "msg-death str text", parse_chest_trap_msg_death);
+-	return p;
++    return p;
+ }
+ 
+ static errr run_parse_chest_trap(struct parser *p) {
+-	return parse_file_quit_not_found(p, "chest_trap");
++    return parse_file_quit_not_found(p, "chest_trap");
+ }
+ 
+ static errr finish_parse_chest_trap(struct parser *p) {
+@@ -258,6 +270,7 @@ static void cleanup_chest_trap(void)
+ 	while (trap) {
+ 		struct chest_trap *old = trap;
+ 		string_free(trap->name);
++		string_free(trap->code);
+ 		string_free(trap->msg);
+ 		string_free(trap->msg_death);
+ 		free_effect(trap->effect);
+@@ -267,11 +280,11 @@ static void cleanup_chest_trap(void)
+ }
+ 
+ struct file_parser chest_trap_parser = {
+-	"chest_trap",
+-	init_parse_chest_trap,
+-	run_parse_chest_trap,
+-	finish_parse_chest_trap,
+-	cleanup_chest_trap
++    "chest_trap",
++    init_parse_chest_trap,
++    run_parse_chest_trap,
++    finish_parse_chest_trap,
++    cleanup_chest_trap
+ };
+ 
+ /**
+diff --git a/src/obj-randart.c b/src/obj-randart.c
+index 9fa2ca9..9fcd143 100644
+--- a/src/obj-randart.c
++++ b/src/obj-randart.c
+@@ -1273,6 +1273,7 @@ static void adjust_freqs(struct artifact_set_data *data)
+ static void parse_frequencies(struct artifact_set_data *data)
+ {
+ 	size_t i;
++	int j;
+ 
+ 	file_putf(log_file, "\n****** BEGINNING GENERATION OF FREQUENCIES\n\n");
+ 
+@@ -1311,10 +1312,9 @@ static void parse_frequencies(struct artifact_set_data *data)
+ 			(unsigned long) i, data->art_probs[i]);
+ 
+ 	/* Build a cumulative frequency table for tvals */
+-	data->tv_freq[0] = data->tv_probs[0];
+-	for (i = 1; i < TV_MAX; i++) {
+-		data->tv_freq[i] = data->tv_probs[i] + data->tv_freq[i - 1];
+-	}
++	for (i = 0; i < TV_MAX; i++)
++		for (j = i; j < TV_MAX; j++)
++			data->tv_freq[j] += data->tv_probs[i];
+ 
+ 	/* Print out the frequency table, for verification */
+ 	for (i = 0; i < TV_MAX; i++)
+diff --git a/src/object.h b/src/object.h
+index 852b22a..1c69c9e 100644
+--- a/src/object.h
++++ b/src/object.h
+@@ -67,6 +67,7 @@ struct effect {
+ struct chest_trap {
+ 	struct chest_trap *next;
+ 	char *name;
++	char *code;
+ 	int level;
+ 	struct effect *effect;
+ 	int pval;
+diff --git a/src/option.h b/src/option.h
+index 1806767..4574fb9 100644
+--- a/src/option.h
++++ b/src/option.h
+@@ -53,6 +53,7 @@ enum
+  * Information for "do_cmd_options()".
+  */
+ #define OPT_PAGE_MAX				OP_SCORE
++#define OPT_PAGE_BIRTH				1
+ 
+ /**
+  * The option data structures
+diff --git a/src/parser.h b/src/parser.h
+index d7f6232..fac5a7c 100644
+--- a/src/parser.h
++++ b/src/parser.h
+@@ -14,7 +14,9 @@
+  *    This software may be copied and distributed for educational, research,
+  *    and not for profit purposes provided that this copyright and statement
+  *    are included in all such copies.  Other copyrights may also apply.
+- *
++ */
++
++/**
+  * The basic structure of the parser is as follows: there is a table of hooks
+  * which are run when a directive matching their format is encountered. When the
+  * hook is called, all the arguments it declares in its format have been parsed
+diff --git a/src/player-attack.h b/src/player-attack.h
+index 8343517..9de95ae 100644
+--- a/src/player-attack.h
++++ b/src/player-attack.h
+@@ -30,14 +30,11 @@ struct attack_result {
+     char *hit_verb;
+ };
+ 
+-/** Messaging for a type of hit or miss */
++/**
++ * A list of the different hit types and their associated special message
++ */
+ struct hit_types {
+-	/** The MSG_ code to use for messages */
+ 	uint32_t msg_type;
+-	/**
+-	 * Additional message to display; if NULL, no additional text is
+-	 * displayed
+-	 */
+ 	const char *text;
+ };
+ 
+diff --git a/src/player-calcs.h b/src/player-calcs.h
+index bce8154..4d84227 100644
+--- a/src/player-calcs.h
++++ b/src/player-calcs.h
+@@ -22,96 +22,59 @@
+ 
+ #include "player.h"
+ 
+-/** Bit flag for struct player_upkeep's notice field; combine the pack */
+-#define PN_COMBINE      0x00000001L
+-/** Bit flag for struct player_upkeep's notice field; ignore stuff */
+-#define PN_IGNORE       0x00000002L
+ /**
+- * Bit flag for struct player_upkeep's notice field; flush monster pain messages
++ * Bit flags for the "player->upkeep->notice" variable
+  */
+-#define PN_MON_MESSAGE	0x00000004L
+-
+-
+-/** Bit flag for struct player_upkeep's update field; calculate bonuses */
+-#define PU_BONUS		0x00000001L
+-/** Bit flag for struct player_upkeep's update field; calculate torch radius */
+-#define PU_TORCH		0x00000002L
+-/** Bit flag for struct player_upkeep's update field; calculate hit points */
+-#define PU_HP			0x00000004L
+-/** Bit flag for struct player_upkeep's update field; calculate mana */
+-#define PU_MANA			0x00000008L
+-/** Bit flag for struct player_upkeep's update field; calculate spells */
+-#define PU_SPELLS		0x00000010L
+-/** Bit flag for struct player_upkeep's update field; update field of view */
+-#define PU_UPDATE_VIEW		0x00000020L
+-/** Bit flag for struct player_upkeep's update field; update monsters */
+-#define PU_MONSTERS		0x00000040L
+-/** Bit flag for struct player_upkeep's update field; update distances */
+-#define PU_DISTANCE		0x00000080L
+-/** Bit flag for struct player_upkeep's update field; update panel */
+-#define PU_PANEL		0x00000100L
+-/** Bit flag for struct player_upkeep's update field; update inventory */
+-#define PU_INVEN		0x00000200L
+-
+-
+-/** Bit flag for struct player_upkeep's redraw field; redraw race/class */
+-#define PR_MISC			0x00000001L
+-/** Bit flag for struct player_upkeep's redraw field; redraw title */
+-#define PR_TITLE		0x00000002L
+-/** Bit flag for struct player_upkeep's redraw field; redraw level */
+-#define PR_LEV			0x00000004L
+-/** Bit flag for struct player_upkeep's redraw field; redraw experience */
+-#define PR_EXP			0x00000008L
+-/** Bit flag for struct player_upkeep's redraw field; redraw stats */
+-#define PR_STATS		0x00000010L
+-/** Bit flag for struct player_upkeep's redraw field; redraw armor */
+-#define PR_ARMOR		0x00000020L
+-/** Bit flag for struct player_upkeep's redraw field; redraw hit points */
+-#define PR_HP			0x00000040L
+-/** Bit flag for struct player_upkeep's redraw field; redraw mana */
+-#define PR_MANA			0x00000080L
+-/** Bit flag for struct player_upkeep's redraw field; redraw gold */
+-#define PR_GOLD			0x00000100L
+-/** Bit flag for struct player_upkeep's redraw field; redraw health bar */
+-#define PR_HEALTH		0x00000200L
+-/** Bit flag for struct player_upkeep's redraw field; redraw speed */
+-#define PR_SPEED		0x00000400L
+-/** Bit flag for struct player_upkeep's redraw field; redraw study indicator */
+-#define PR_STUDY		0x00000800L
+-/** Bit flag for struct player_upkeep's redraw field; redraw depth */
+-#define PR_DEPTH		0x00001000L
+-/** Bit flag for struct player_upkeep's redraw field; redraw status line */
+-#define PR_STATUS		0x00002000L
++#define PN_COMBINE      0x00000001L    /* Combine the pack */
++#define PN_IGNORE       0x00000002L    /* Ignore stuff */
++#define PN_MON_MESSAGE	0x00000004L	   /* flush monster pain messages */
++
++
+ /**
+- * Bit flag for struct player_upkeep's redraw field; redraw detection indicator
++ * Bit flags for the "player->upkeep->update" variable
+  */
+-#define PR_DTRAP		0x00004000L
++#define PU_BONUS		0x00000001L	/* Calculate bonuses */
++#define PU_TORCH		0x00000002L	/* Calculate torch radius */
++#define PU_HP			0x00000004L	/* Calculate chp and mhp */
++#define PU_MANA			0x00000008L	/* Calculate csp and msp */
++#define PU_SPELLS		0x00000010L	/* Calculate spells */
++#define PU_UPDATE_VIEW	0x00000020L	/* Update field of view */
++#define PU_MONSTERS		0x00000040L	/* Update monsters */
++#define PU_DISTANCE		0x00000080L	/* Update distances */
++#define PU_PANEL		0x00000100L	/* Update panel */
++#define PU_INVEN		0x00000200L	/* Update inventory */
++
++
+ /**
+- * Bit flag for struct player_upkeep's redraw field; redraw repeat/resting count
++ * Bit flags for the "player->upkeep->redraw" variable
+  */
+-#define PR_STATE		0x00008000L
+-/** Bit flag for struct player_upkeep's redraw field; redraw whole map */
+-#define PR_MAP			0x00010000L
+-/** Bit flag for struct player_upkeep's redraw field; refresh map terminals */
+-#define PR_REFRESH_MAP		0x00020000L
+-/** Bit flag for struct player_upkeep's redraw field; redraw inventory */
+-#define PR_INVEN		0x00040000L
+-/** Bit flag for struct player_upkeep's redraw field; redraw equipment */
+-#define PR_EQUIP		0x00080000L
+-/** Bit flag for struct player upkeep's redraw field; redraw messages */
+-#define PR_MESSAGE		0x00100000L
+-/** Bit flag for struct player upkeep's redraw field; redraw monster recall */
+-#define PR_MONSTER		0x00200000L
+-/** Bit flag for struct player upkeep's redraw field; redraw object recall */
+-#define PR_OBJECT		0x00400000L
+-/** Bit flag for struct player upkeep's redraw field; redraw monster list */
+-#define PR_MONLIST		0x00800000L
+-/** Bit flag for struct player upkeep's redraw field; redraw item list */
+-#define PR_ITEMLIST		0x01000000L
+-/** Bit flag for struct player upkeep's redraw field; redraw level feeling */
+-#define PR_FEELING		0x02000000L
+-/** Bit flag for struct player upkeep's redraw field; redraw light level */
+-#define PR_LIGHT		0x04000000L
++#define PR_MISC			0x00000001L	/* Display Race/Class */
++#define PR_TITLE		0x00000002L	/* Display Title */
++#define PR_LEV			0x00000004L	/* Display Level */
++#define PR_EXP			0x00000008L	/* Display Experience */
++#define PR_STATS		0x00000010L	/* Display Stats */
++#define PR_ARMOR		0x00000020L	/* Display Armor */
++#define PR_HP			0x00000040L	/* Display Hitpoints */
++#define PR_MANA			0x00000080L	/* Display Mana */
++#define PR_GOLD			0x00000100L	/* Display Gold */
++#define PR_HEALTH		0x00000200L	/* Display Health Bar */
++#define PR_SPEED		0x00000400L	/* Display Extra (Speed) */
++#define PR_STUDY		0x00000800L	/* Display Extra (Study) */
++#define PR_DEPTH		0x00001000L	/* Display Depth */
++#define PR_STATUS		0x00002000L
++#define PR_DTRAP		0x00004000L	/* Trap detection indicator */
++#define PR_STATE		0x00008000L	/* Display Extra (State) */
++#define PR_MAP			0x00010000L	/* Update whole map */
++#define PR_REFRESH_MAP		0x00020000L	/* Refresh map terminals */
++#define PR_INVEN		0x00040000L	/* Display inven/equip */
++#define PR_EQUIP		0x00080000L	/* Display equip/inven */
++#define PR_MESSAGE		0x00100000L	/* Display messages */
++#define PR_MONSTER		0x00200000L	/* Display monster recall */
++#define PR_OBJECT		0x00400000L	/* Display object recall */
++#define PR_MONLIST		0x00800000L	/* Display monster list */
++#define PR_ITEMLIST		0x01000000L	/* Display item list */
++#define PR_FEELING		0x02000000L	/* Display level feeling */
++#define PR_LIGHT		0x04000000L	/* Display light level */
+ 
+ /**
+  * Display Basic Info
+diff --git a/src/player-history.h b/src/player-history.h
+index 7fe5999..a961161 100644
+--- a/src/player-history.h
++++ b/src/player-history.h
+@@ -42,15 +42,15 @@ enum {
+ #define hist_copy(f1, f2)	flag_copy(f1, f2, HIST_SIZE)
+ 
+ /**
+- * Player history entry
++ * Player history table
+  */
+ struct history_info {
+-	bitflag type[HIST_SIZE];	/**< Kind of history item */
+-	int16_t dlev;			/**< Dungeon level when this entry was recorded */
+-	int16_t clev;			/**< Character level when this entry was recorded */
+-	uint8_t a_idx;			/**< Artifact index this entry relates to */
+-	int32_t turn;			/**< Turn when this entry was recorded */
+-	char event[80];			/**< Description of the entry */
++	bitflag type[HIST_SIZE];	/* Kind of history item */
++	int16_t dlev;			/* Dungeon level when this item was recorded */
++	int16_t clev;			/* Character level when this item was recorded */
++	uint8_t a_idx;			/* Artifact this item relates to */
++	int32_t turn;			/* Turn this item was recorded on */
++	char event[80];			/* The text of the item */
+ };
+ 
+ void history_clear(struct player *p);
+diff --git a/src/player-quest.h b/src/player-quest.h
+index 9b0d866..956ca4d 100644
+--- a/src/player-quest.h
++++ b/src/player-quest.h
+@@ -19,7 +19,7 @@
+ #ifndef QUEST_H
+ #define QUEST_H
+ 
+-/** Quest list */
++/* Quest list */
+ extern struct quest *quests;
+ 
+ /* Functions */
+diff --git a/src/player-timed.h b/src/player-timed.h
+index 036c9e7..782711d 100644
+--- a/src/player-timed.h
++++ b/src/player-timed.h
+@@ -48,148 +48,56 @@ enum {
+  * Bits in timed_effect_data's flags field
+  */
+ enum {
+-	/**
++	/*
+ 	 * A complete rest will only end normally if no timed effect with this
+ 	 * flag affects the player
+ 	 */
+ 	TMD_FLAG_COMPLETE_REST = 0x01,
+-	/** Increases to duration will be blocked if effect is already active */
++	/* Increases to duration will be blocked if effect is already active */
+ 	TMD_FLAG_NONSTACKING = 0x02,
+ };
+ 
+ struct timed_grade {
+-	/** Zero-based index within the timed effect's list of grades */
+ 	int grade;
+-	/**
+-	 * Color table index to use when displaying the grade's name on the
+-	 * status line
+-	 */
+ 	uint8_t color;
+-	/** Maximum value for the timed effect to be in this grade or lower */
+ 	int max;
+-	/**
+-	 * Name of the grade to show on the status line; if NULL, nothing
+-	 * for the timed effect is shown on the status line when in this grade
+-	 */
+ 	char *name;
+-	/**
+-	 * Text of the message to be displayed when reaching this grade from
+-	 * a lower grade; may be NULL, in which case no message is displayed
+-	 */
+ 	char *up_msg;
+-	/**
+-	 * Text of the message to be displayed when reaching this grade from
+-	 * a higher grade; may be NULL, in which case no message is displayed
+-	 */
+ 	char *down_msg;
+-	/** The next grade, which has a larger maximum, in the linked list */
+ 	struct timed_grade *next;
+ };
+ 
+ struct timed_failure {
+ 	struct timed_failure *next;
+-	int code; /**< one of the TMD_FAIL_FLAG_* constants */
+-	int idx; /**< index for object or player flag, timed effect, element */
++	int code; /* one of the TMD_FAIL_FLAG_* constants */
++	int idx; /* index for object or player flag, timed effect, element */
+ };
+ 
+ /**
+- * Holds a timed effect's properties
++ * Data struct
+  */
+ struct timed_effect_data {
+-	/**
+-	 * The effect's code name; one of the first arguments to TMD() in
+-	 * list-player-timed.h
+-	 */
+ 	const char *name;
+-	/**
+-	 * The combination of PR_ constants specifying what needs to be redrawn
+-	 * when the effect changes grades or notification is explicitly
+-	 * requested; copied from the second argument to TMD() in
+-	 * list-player-timed.h
+-	 */
+ 	uint32_t flag_redraw;
+-	/**
+-	 * The combination of PU_ constants specifying what needs to be
+-	 * recalculated when the effect changes grades or notification is
+-	 * explicitly requested; copied from the third argument to TMD() in
+-	 * list-player-timed.h
+-	 */
+ 	uint32_t flag_update;
+ 
+-	/** Brief description of effect */
+ 	char *desc;
+-	/**
+-	 * Text of message to issue when the effect lapses and notification
+-	 * has been requested; if NULL, a message is not issued in those
+-	 * conditions
+-	 */
+ 	char *on_end;
+-	/**
+-	 * Text of message to issue when the duration of the effect increases
+-	 * and notification has been requested; if NULL, a message is not
+-	 * issued in those conditions
+-	 */
+ 	char *on_increase;
+-	/**
+-	 * Text of message to issue when the effect decreases and notification
+-	 * has been requested; if NULL, a message is not issued in those
+-	 * conditions
+-	 */
+ 	char *on_decrease;
+-	/**
+-	 * The message type (MSG_) to use for the on_increase, on_decrease,
+-	 * or grade change messages
+-	 */
+ 	int msgt;
+-	/**
+-	 * Linked list of conditions that could cause a checked increase
+-	 * of the duration of the effect to fail; may be NULL if there are
+-	 * no such conditions
+-	 */
+ 	struct timed_failure *fail;
+-	/**
+-	 * Linked list of the grades, in ascending order by the max field in
+-	 * the grade structure; never empty as each timed effect has an off
+-	 * grade with a maximum of zero and one or more grades with maximums
+-	 * greater than zero
+-	 */
+ 	struct timed_grade *grade;
+-	/** This effect chain is triggered when the timed effect starts. */
++	/* This effect chain is triggered when the timed effect starts. */
+ 	struct effect *on_begin_effect;
+-	/** This effect chain is triggered when the timed effect lapses. */
++	/* This effect chain is triggered when the timed effect lapses. */
+ 	struct effect *on_end_effect;
+-	/** Zero or a bitwise-or of one or more of the TMD_FLAG_ constants */
+ 	bitflag flags;
+-	/** Enforced lower bound for the effect's duration; usually zero */
+ 	int lower_bound;
+-	/**
+-	 * If not OF_NONE, it is the OF_ property this timed effect is (largely)
+-	 * synonymous to.
+-	 */
+ 	int oflag_dup;
+-	/**
+-	 * If true, the timed effect is exactly the same, except for duration,
+-	 * as the object property specified by oflag_dup.  Otherwise, the timed
+-	 * effect has other effects which are not implied by that property.
+-	 */
+ 	bool oflag_syn;
+-	/**
+-	 * If non-zero, temp_resist is the index of the element this timed
+-	 * effect grants a temporary resistance to.  If zero, the timed effect
+-	 * does not grant a temporary elemental resistance.
+-	 */
+ 	int temp_resist;
+-	/**
+-	 * If non-zero, brands[temp_brand] is the brand this timed effect adds
+-	 * to equipped weapons.  If zero, the timed effect does not add a
+-	 * brand to equipped weapons.
+-	 */
+ 	int temp_brand;
+-	/**
+-	 * If non-zero, slays[temp_slay] is the slay this timed effect adds
+-	 * to equipped weapons.  If zero, the timed effect does not add a
+-	 * slay to equipped weapons.
+-	 */
+ 	int temp_slay;
+ };
+ 
+@@ -197,27 +105,24 @@ struct timed_effect_data {
+  * Holds state while parsing.  Exposed for use by unit test cases.
+  */
+ struct timed_effect_parse_state {
+-	/** Points to timed effect being populated.  May be NULL. */
++	/* Points to timed effect being populated.  May be NULL. */
+ 	struct timed_effect_data *t;
+-	/**
++	/*
+ 	 * Points to the most recent effect chain being modified in the timed
+ 	 * effect.  May be NULL.
+ 	 */
+ 	struct effect *e;
+ };
+ 
+-/** Player food value; bloated */
+-extern int PY_FOOD_MAX;
+-/** Player food value; normal */
+-extern int PY_FOOD_FULL;
+-/** Player food value; hungry */
+-extern int PY_FOOD_HUNGRY;
+-/** Player food value; weak */
+-extern int PY_FOOD_WEAK;
+-/** Player food value; fainting */
+-extern int PY_FOOD_FAINT;
+-/** Player food value; starving */
+-extern int PY_FOOD_STARVE;
++/**
++ * Player food values
++ */
++extern int PY_FOOD_MAX; 	/* Food value (Bloated) */
++extern int PY_FOOD_FULL;	/* Food value (Normal) */
++extern int PY_FOOD_HUNGRY;	/* Food value (Hungry) */
++extern int PY_FOOD_WEAK;	/* Food value (Weak) */
++extern int PY_FOOD_FAINT;	/* Food value (Fainting) */
++extern int PY_FOOD_STARVE;	/* Food value (Starving) */
+ 
+ extern struct file_parser player_timed_parser;
+ extern struct timed_effect_data timed_effects[TMD_MAX];
+diff --git a/src/player-util.h b/src/player-util.h
+index 57a0a3e..a7e39a1 100644
+--- a/src/player-util.h
++++ b/src/player-util.h
+@@ -23,18 +23,14 @@
+ #include "cmd-core.h"
+ #include "player.h"
+ 
+-/** Player regeneration constant; regeneration factor * 2^16 when full */
+-#define PY_REGEN_NORMAL		197
+-/** Player regeneration constant; regeneration factor * 2^16 when weak */
+-#define PY_REGEN_WEAK		98
+-/** Player regeneration constant; regeneration factor * 2^16 when fainting */
+-#define PY_REGEN_FAINT		33
+-/** Minimum amount of hit point regeneration * 2^16 */
+-#define PY_REGEN_HPBASE		1442
+-/** Minimum amount of mana regeneration * 2^16 */
+-#define PY_REGEN_MNBASE		524
++/* Player regeneration constants */
++#define PY_REGEN_NORMAL		197		/* Regen factor*2^16 when full */
++#define PY_REGEN_WEAK		98		/* Regen factor*2^16 when weak */
++#define PY_REGEN_FAINT		33		/* Regen factor*2^16 when fainting */
++#define PY_REGEN_HPBASE		1442	/* Min amount hp regen*2^16 */
++#define PY_REGEN_MNBASE		524		/* Min amount mana regen*2^16 */
+ 
+-/** Player over-exertion */
++/* Player over-exertion */
+ enum {
+ 	PY_EXERT_NONE = 0x00,
+ 	PY_EXERT_CON = 0x01,
+diff --git a/src/player.h b/src/player.h
+index 22460a7..5dc74ae 100644
+--- a/src/player.h
++++ b/src/player.h
+@@ -73,44 +73,30 @@ enum
+  */
+ #define STAT_RANGE 38
+ 
+-/** Player's maximum amount of experience */
+-#define PY_MAX_EXP		99999999L
+-/** Player level to know all runes (currently unused */
+-#define PY_KNOW_LEVEL	30
+-/** Player's maximum level */
+-#define PY_MAX_LEVEL	50
+-
+-/** Bit flag for player.spell_flags[]; spell has been learned */
+-#define PY_SPELL_LEARNED    0x01
+-/** Bit flag for player.spell_flags[]; spell has been successfully tried */
+-#define PY_SPELL_WORKED     0x02
+-/** Bit flag for player.spell_flags[]; spell has been forgotten */
+-#define PY_SPELL_FORGOTTEN  0x04
+-
+-/** Scale factor for plus-to-hit before adding to relevant player skill */
+-#define BTH_PLUS_ADJ 3
+-
+ /**
+- * Bit flag for struct player's noscore field (cheater marking); has used
+- * wizard mode
++ * Player constants
+  */
+-#define NOSCORE_WIZARD  0x0002
++#define PY_MAX_EXP		99999999L	/* Maximum exp */
++#define PY_KNOW_LEVEL	30			/* Level to know all runes */
++#define PY_MAX_LEVEL	50			/* Maximum level */
++
+ /**
+- * Bit flag for struct player's noscore field (cheater marking); has used
+- * a debugging command
++ * Flags for player.spell_flags[]
+  */
+-#define NOSCORE_DEBUG   0x0008
++#define PY_SPELL_LEARNED    0x01 	/* Spell has been learned */
++#define PY_SPELL_WORKED     0x02 	/* Spell has been successfully tried */
++#define PY_SPELL_FORGOTTEN  0x04 	/* Spell has been forgotten */
++
++#define BTH_PLUS_ADJ    	3 		/* Adjust BTH per plus-to-hit */
++
+ /**
+- * Bit flag for struct player's noscore field (cheater marking); has used
+- * jump level debugging command
++ * Ways in which players can be marked as cheaters
+  */
+-#define NOSCORE_JUMPING 0x0010
++#define NOSCORE_WIZARD		0x0002
++#define NOSCORE_DEBUG		0x0008
++#define NOSCORE_JUMPING     0x0010
+ #ifdef ALLOW_BORG
+-/**
+- * Bit flag for struct player's noscore field (cheater marking); has used
+- * a borg command
+- */
+-#define NOSCORE_BORG    0x0020
++#define NOSCORE_BORG		0x0020
+ #endif
+ 
+ /**
+@@ -130,16 +116,16 @@ enum {
+  * Skill indexes
+  */
+ enum {
+-	SKILL_DISARM_PHYS,		/**< Disarming - physical */
+-	SKILL_DISARM_MAGIC,		/**< Disarming - magical */
+-	SKILL_DEVICE,			/**< Magic Devices */
+-	SKILL_SAVE,			/**< Saving throw */
+-	SKILL_SEARCH,			/**< Searching ability */
+-	SKILL_STEALTH,			/**< Stealth factor */
+-	SKILL_TO_HIT_MELEE,		/**< To hit (normal) */
+-	SKILL_TO_HIT_BOW,		/**< To hit (shooting) */
+-	SKILL_TO_HIT_THROW,		/**< To hit (throwing) */
+-	SKILL_DIGGING,			/**< Digging */
++	SKILL_DISARM_PHYS,		/* Disarming - physical */
++	SKILL_DISARM_MAGIC,		/* Disarming - magical */
++	SKILL_DEVICE,			/* Magic Devices */
++	SKILL_SAVE,				/* Saving throw */
++	SKILL_SEARCH,			/* Searching ability */
++	SKILL_STEALTH,			/* Stealth factor */
++	SKILL_TO_HIT_MELEE,		/* To hit (normal) */
++	SKILL_TO_HIT_BOW,		/* To hit (shooting) */
++	SKILL_TO_HIT_THROW,		/* To hit (throwing) */
++	SKILL_DIGGING,			/* Digging */
+ 
+ 	SKILL_MAX
+ };
+@@ -149,13 +135,13 @@ enum {
+  */
+ struct quest
+ {
+-	struct quest *next;		/**< next entry in linked list */
+-	uint8_t index;			/**< 0-based index of quest */
+-	char *name;			/**< name to display for quest */
+-	uint8_t level;			/**< Dungeon level */
+-	struct monster_race *race;	/**< Monster race */
+-	int cur_num;			/**< Number killed */
+-	int max_num;			/**< Number required */
++	struct quest *next;
++	uint8_t index;
++	char *name;
++	uint8_t level;			/* Dungeon level */
++	struct monster_race *race;	/* Monster race */
++	int cur_num;			/* Number killed (unused) */
++	int max_num;			/* Number required (unused) */
+ };
+ 
+ /**
+@@ -189,20 +175,20 @@ struct player_race {
+ 
+ 	unsigned int ridx;
+ 
+-	int r_mhp;			/**< Hit-dice modifier */
+-	int r_exp;			/**< Experience factor */
++	int r_mhp;		/**< Hit-dice modifier */
++	int r_exp;		/**< Experience factor */
+ 
+-	int b_age;			/**< Base age */
+-	int m_age;			/**< Mod age */
++	int b_age;		/**< Base age */
++	int m_age;		/**< Mod age */
+ 
+-	int base_hgt;			/**< Base height */
+-	int mod_hgt;			/**< Mod height */
+-	int base_wgt;			/**< Base weight */
+-	int mod_wgt;			/**< Mod weight */
++	int base_hgt;	/**< Base height */
++	int mod_hgt;	/**< Mod height */
++	int base_wgt;	/**< Base weight */
++	int mod_wgt;	/**< Mod weight */
+ 
+-	int infra;			/**< Infra-vision range */
++	int infra;		/**< Infra-vision range */
+ 
+-	int body;			/**< Race body */
++	int body;		/**< Race body */
+ 
+ 	int r_adj[STAT_MAX];		/**< Stat bonuses */
+ 
+@@ -237,14 +223,13 @@ struct player_shape {
+ 	int to_h;				/**< Plusses to hit */
+ 	int to_d;				/**< Plusses to damage */
+ 
+-	int skills[SKILL_MAX];			/**< Skills */
+-	bitflag flags[OF_SIZE];			/**< Shape (object) flags */
+-	bitflag pflags[PF_SIZE];		/**< Shape (player) flags */
+-	int modifiers[OBJ_MOD_MAX];		/**< Stat and other modifiers*/
+-	struct element_info el_info[ELEM_MAX];	/**< Resists */
++	int skills[SKILL_MAX];  /**< Skills */
++	bitflag flags[OF_SIZE];		/**< Shape (object) flags */
++	bitflag pflags[PF_SIZE];	/**< Shape (player) flags */
++	int modifiers[OBJ_MOD_MAX];	/**< Stat and other modifiers*/
++	struct element_info el_info[ELEM_MAX]; /**< Resists */
+ 
+-	struct effect *effect;			/**< Effect on taking this
+-							shape (effects.c) */
++	struct effect *effect;	/**< Effect on taking this shape (effects.c) */
+ 
+ 	struct player_blow *blows;
+ 	int num_blows;
+@@ -283,7 +268,7 @@ struct class_spell {
+ 	char *name;
+ 	char *text;
+ 
+-	struct effect *effect;			/**< The spell's effect */
++	struct effect *effect;	/**< The spell's effect */
+ 	const struct magic_realm *realm;	/**< The magic realm of this spell */
+ 
+ 	int sidx;				/**< The index of this spell for this class */
+@@ -298,12 +283,12 @@ struct class_spell {
+  * A structure to hold class-dependent information on spell books.
+  */
+ struct class_book {
+-	int tval;				/**< Item type of the book */
+-	int sval;				/**< Item sub-type for book */
+-	bool dungeon;				/**< Whether this is a dungeon book */
+-	int num_spells;				/**< Number of spells in this book */
++	int tval;							/**< Item type of the book */
++	int sval;							/**< Item sub-type for book */
++	bool dungeon;						/**< Whether this is a dungeon book */
++	int num_spells;						/**< Number of spells in this book */
+ 	const struct magic_realm *realm;	/**< The magic realm of this book */
+-	struct class_spell *spells;		/**< Spells in the book*/
++	struct class_spell *spells;			/**< Spells in the book*/
+ };
+ 
+ /**
+@@ -313,7 +298,7 @@ struct class_magic {
+ 	int spell_first;			/**< Level of first spell */
+ 	int spell_weight;			/**< Max armor weight to avoid mana penalties */
+ 	int num_books;				/**< Number of spellbooks */
+-	struct class_book *books;		/**< Details of spellbooks */
++	struct class_book *books;	/**< Details of spellbooks */
+ 	int total_spells;			/**< Number of spells for this class */
+ };
+ 
+@@ -332,15 +317,15 @@ struct player_class {
+ 	int c_skills[SKILL_MAX];	/**< Class skills */
+ 	int x_skills[SKILL_MAX];	/**< Extra skills */
+ 
+-	int c_mhp;			/**< Hit-dice adjustment */
+-	int c_exp;			/**< Experience factor */
++	int c_mhp;					/**< Hit-dice adjustment */
++	int c_exp;					/**< Experience factor */
+ 
+ 	bitflag flags[OF_SIZE];		/**< (Object) flags */
+ 	bitflag pflags[PF_SIZE];	/**< (Player) flags */
+ 
+-	int max_attacks;		/**< Maximum possible attacks */
+-	int min_weight;			/**< Minimum weapon weight for calculations */
+-	int att_multiply;		/**< Multiplier for attack calculations */
++	int max_attacks;			/**< Maximum possible attacks */
++	int min_weight;				/**< Minimum weapon weight for calculations */
++	int att_multiply;			/**< Multiplier for attack calculations */
+ 
+ 	struct start_item *start_items; /**< Starting inventory */
+ 
+@@ -352,12 +337,12 @@ struct player_class {
+  */
+ struct player_ability {
+ 	struct player_ability *next;
+-	uint16_t index;			/**< PF_*, OF_* or element index */
+-	char *type;			/**< Ability type */
+-	char *name;			/**< Ability name */
+-	char *desc;			/**< Ability description */
+-	int group;			/**< Ability group (set locally when viewing) */
+-	int value;			/*<* Resistance value for elements */
++	uint16_t index;			/* PF_*, OF_* or element index */
++	char *type;			/* Ability type */
++	char *name;			/* Ability name */
++	char *desc;			/* Ability description */
++	int group;			/* Ability group (set locally when viewing) */
++	int value;			/* Resistance value for elements */
+ };
+ 
+ /**
+@@ -404,8 +389,8 @@ struct history_chart {
+  */
+ struct player_history {
+ 	struct history_info *entries;	/**< List of entries */
+-	size_t next;			/**< First unused entry */
+-	size_t length;			/**< Current length */
++	size_t next;					/**< First unused entry */
++	size_t length;					/**< Current length */
+ };
+ 
+ /**
+@@ -419,9 +404,9 @@ struct player_state {
+ 	int stat_use[STAT_MAX];	/**< Current modified stats */
+ 	int stat_top[STAT_MAX];	/**< Maximal modified stats */
+ 
+-	int skills[SKILL_MAX];	/**< Skills */
++	int skills[SKILL_MAX];		/**< Skills */
+ 
+-	int speed;		/**< Current speed */
++	int speed;			/**< Current speed */
+ 
+ 	int num_blows;		/**< Number of blows x100 */
+ 	int num_shots;		/**< Number of shots x10 */
+@@ -430,12 +415,12 @@ struct player_state {
+ 	int ammo_mult;		/**< Ammo multiplier */
+ 	int ammo_tval;		/**< Ammo variety */
+ 
+-	int ac;			/**< Base ac */
++	int ac;				/**< Base ac */
+ 	int dam_red;		/**< Damage reduction */
+ 	int perc_dam_red;	/**< Percentage damage reduction */
+-	int to_a;		/**< Bonus to ac */
+-	int to_h;		/**< Bonus to hit */
+-	int to_d;		/**< Bonus to dam */
++	int to_a;			/**< Bonus to ac */
++	int to_h;			/**< Bonus to hit */
++	int to_d;			/**< Bonus to dam */
+ 
+ 	int see_infra;		/**< Infravision range */
+ 
+@@ -447,8 +432,8 @@ struct player_state {
+ 
+ 	bool cumber_armor;	/**< Mana draining armor */
+ 
+-	bitflag flags[OF_SIZE];			/**< Status flags from race and items */
+-	bitflag pflags[PF_SIZE];		/**< Player intrinsic flags */
++	bitflag flags[OF_SIZE];					/**< Status flags from race and items */
++	bitflag pflags[PF_SIZE];				/**< Player intrinsic flags */
+ 	struct element_info el_info[ELEM_MAX];	/**< Resists from race and items */
+ };
+ 
+@@ -460,57 +445,53 @@ struct player_state {
+  * XXX Some of these probably should go to the UI
+  */
+ struct player_upkeep {
+-	bool playing;		/**< True if player is playing */
+-	bool autosave;		/**< True if autosave is pending */
+-	bool generate_level;	/**< True if level needs regenerating */
+-	bool only_partial;	/**< True if only partial updates are needed */
+-	bool dropping;		/**< True if auto-drop is in progress */
+-
+-	int energy_use;		/**< Energy use this turn */
+-	int new_spells;		/**< Number of spells available */
+-
+-	struct monster *health_who;		/**< Health bar trackee */
+-	struct monster_race *monster_race;	/**< Monster race trackee */
+-	struct object *object;			/**< Object trackee */
+-	struct object_kind *object_kind;	/**< Object kind trackee */
+-
+-	uint32_t notice;		/**< Bit flags for pending actions such
+-						as reordering inventory,
+-						ignoring, etc. */
+-	uint32_t update;		/**< Bit flags for recalculations needed
+-						such as HP, or visible area */
+-	uint32_t redraw;		/**< Bit flags for things that /have/
+-						changed, and just need to be
+-						redrawn by the UI, such as HP,
+-						Speed, etc.*/
+-
+-	int command_wrk;		/**< Used by the UI to decide whether
+-						to start off showing equipment
+-						or inventory listings when
+-						offering a choice.  See
+-						obj-ui.c */
+-
+-	bool create_up_stair;		/**< Create up stair on next level */
+-	bool create_down_stair;		/**< Create down stair on next level */
+-	bool light_level;		/**< Level is to be lit on creation */
+-	bool arena_level;		/**< Current level is an arena */
+-
+-	int resting;			/**< Resting counter */
+-
+-	int running;			/**< Running counter */
+-	bool running_firststep;		/**< Is this our first step running or
+-						following a precomputed path? */
+-
+-	struct object **quiver;		/**< Quiver objects */
+-	struct object **inven;		/**< Inventory objects */
+-	int total_weight;		/**< Total weight being carried */
+-	int inven_cnt;			/**< Number of items in inventory */
+-	int equip_cnt;			/**< Number of items in equipment */
+-	int quiver_cnt;			/**< Number of items in the quiver */
+-	int recharge_pow;		/**< Power of recharge effect */
+-	int step_count;			/**< Pathfinding: number of steps left */
+-	int16_t *steps;			/**< Pathfinding: steps in reverse order */
+-	struct loc path_dest;		/**< Pathfinding: destination grid */
++	bool playing;			/* True if player is playing */
++	bool autosave;			/* True if autosave is pending */
++	bool generate_level;	/* True if level needs regenerating */
++	bool only_partial;		/* True if only partial updates are needed */
++	bool dropping;			/* True if auto-drop is in progress */
++
++	int energy_use;			/* Energy use this turn */
++	int new_spells;			/* Number of spells available */
++
++	struct monster *health_who;			/* Health bar trackee */
++	struct monster_race *monster_race;	/* Monster race trackee */
++	struct object *object;				/* Object trackee */
++	struct object_kind *object_kind;	/* Object kind trackee */
++
++	uint32_t notice;		/* Bit flags for pending actions such as
++							 * reordering inventory, ignoring, etc. */
++	uint32_t update;		/* Bit flags for recalculations needed
++							 * such as HP, or visible area */
++	uint32_t redraw;		/* Bit flags for things that /have/ changed,
++							 * and just need to be redrawn by the UI,
++							 * such as HP, Speed, etc.*/
++
++	int command_wrk;		/* Used by the UI to decide whether
++							 * to start off showing equipment or
++							 * inventory listings when offering
++							 * a choice.  See obj-ui.c */
++
++	bool create_up_stair;	/* Create up stair on next level */
++	bool create_down_stair;	/* Create down stair on next level */
++	bool light_level;		/* Level is to be lit on creation */
++	bool arena_level;		/* Current level is an arena */
++
++	int resting;			/* Resting counter */
++
++	int running;			/* Running counter */
++	bool running_firststep;		/* Is this our first step running or following a precomputed path? */
++
++	struct object **quiver;	/* Quiver objects */
++	struct object **inven;	/* Inventory objects */
++	int total_weight;		/* Total weight being carried */
++	int inven_cnt;			/* Number of items in inventory */
++	int equip_cnt;			/* Number of items in equipment */
++	int quiver_cnt;			/* Number of items in the quiver */
++	int recharge_pow;		/* Power of recharge effect */
++	int step_count;			/* Pathfinding: number of steps left */
++	int16_t *steps;			/* Pathfinding: steps in reverse order */
++	struct loc path_dest;		/* Pathfinding: destination grid */
+ };
+ 
+ /**
+@@ -528,115 +509,121 @@ struct player {
+ 	const struct player_race *race;
+ 	const struct player_class *class;
+ 
+-	struct loc grid;	/**< Player location */
+-	struct loc old_grid;	/**< Player location before leaving for an arena */
+-
+-	uint8_t hitdie;		/**< Hit dice (sides) */
+-	uint8_t expfact;	/**< Experience factor */
++	struct loc grid;	/* Player location */
++	struct loc old_grid;/* Player location before leaving for an arena */
+ 
+-	int16_t age;		/**< Characters age */
+-	int16_t ht;		/**< Height */
+-	int16_t wt;		/**< Weight */
++	uint8_t hitdie;		/* Hit dice (sides) */
++	uint8_t expfact;	/* Experience factor */
+ 
+-	int32_t au;		/**< Current Gold */
++	int16_t age;		/* Characters age */
++	int16_t ht;		/* Height */
++	int16_t wt;		/* Weight */
+ 
+-	int16_t max_depth;	/**< Maximum depth */
+-	int16_t recall_depth;	/**< Recall depth */
+-	int16_t depth;		/**< Current depth */
++	int32_t au;		/* Current Gold */
+ 
+-	int16_t max_lev;	/**< Maximum level */
+-	int16_t lev;		/**< Current level */
++	int16_t max_depth;	/* Max depth */
++	int16_t recall_depth;	/* Recall depth */
++	int16_t depth;		/* Cur depth */
+ 
+-	int32_t max_exp;	/**< Maximum experience */
+-	int32_t exp;		/**< Current experience */
+-	uint16_t exp_frac;	/**< Current experience fraction (times 2^16) */
++	int16_t max_lev;	/* Max level */
++	int16_t lev;		/* Cur level */
+ 
+-	int16_t mhp;		/**< Maximum hit points */
+-	int16_t chp;		/**< Curruent hit points */
+-	uint16_t chp_frac;	/**< Current hit point fraction (times 2^16) */
++	int32_t max_exp;	/* Max experience */
++	int32_t exp;		/* Cur experience */
++	uint16_t exp_frac;	/* Cur exp frac (times 2^16) */
+ 
+-	int16_t msp;		/**< Maximum mana points */
+-	int16_t csp;		/**< Current mana points */
+-	uint16_t csp_frac;	/**< Current mana point fraction (times 2^16) */
++	int16_t mhp;		/* Max hit pts */
++	int16_t chp;		/* Cur hit pts */
++	uint16_t chp_frac;	/* Cur hit frac (times 2^16) */
+ 
+-	int16_t stat_max[STAT_MAX];	/**< Current "maximal" stat values */
+-	int16_t stat_cur[STAT_MAX];	/**< Current "natural" stat values */
+-	int16_t stat_map[STAT_MAX];	/**< Tracks remapped stats from temp stat swap */
++	int16_t msp;		/* Max mana pts */
++	int16_t csp;		/* Cur mana pts */
++	uint16_t csp_frac;	/* Cur mana frac (times 2^16) */
+ 
+-	int16_t *timed;		/**< Timed effects */
++	int16_t stat_max[STAT_MAX];	/* Current "maximal" stat values */
++	int16_t stat_cur[STAT_MAX];	/* Current "natural" stat values */
++	int16_t stat_map[STAT_MAX];	/* Tracks remapped stats from temp stat swap */
+ 
+-	int16_t word_recall;	/**< Word of recall counter */
+-	int16_t deep_descent;	/**< Deep Descent counter */
++	int16_t *timed;				/* Timed effects */
+ 
+-	int16_t energy;		/**< Current energy */
+-	uint32_t total_energy;	/**< Total energy used (including resting) */
+-	uint32_t resting_turn;	/**< Number of player turns spent resting */
++	int16_t word_recall;			/* Word of recall counter */
++	int16_t deep_descent;			/* Deep Descent counter */
+ 
+-	int16_t food;		/**< Current nutrition */
++	int16_t energy;				/* Current energy */
++	uint32_t total_energy;			/* Total energy used (including resting) */
++	uint32_t resting_turn;			/* Number of player turns spent resting */
+ 
+-	uint8_t unignoring;	/**< Unignoring */
++	int16_t food;				/* Current nutrition */
+ 
+-	uint8_t skip_cmd_coercion;	/**< True if bloodlust check should be
+-						skipped on the next command
+-						(previous command successfully
+-						passed the bloodlust check
+-						but then was canceled by the
+-						user) */
+-	struct loc noise_grid;		/**< Position of the player the last
+-						time the noise was calculated
+-						or (0, 0) if the player has not
+-						been on the level long enough
+-						for the noise to be calculated */
+-	uint16_t noise_falloff;		/**< The rate, used the last time the
+-						noise was calculated, at which
+-						the noise drops off with one
+-						grid of extra distance */
+-	uint8_t *spell_flags;		/**< Spell flags */
+-	uint8_t *spell_order;		/**< Spell order */
++	uint8_t unignoring;			/* Unignoring */
+ 
+-	char full_name[PLAYER_NAME_LEN];	/**< Full name */
+-	char died_from[80];			/**< Cause of death */
+-	char *history;				/**< Player history */
+-	struct quest *quests;			/**< Quest history */
+-	uint16_t total_winner;			/**< Total winner */
++	uint8_t skip_cmd_coercion;		/* True if bloodlust check
++							should be skipped on
++							the next command
++							(previous command
++							successfully passed
++							the bloodlust check
++							but then was canceled
++							by the user) */
++	struct loc noise_grid;			/* Position of the player the
++							last time the noise
++							was calculated or (0, 0)
++							if the player has not
++							been on the level long
++							enough for the noise
++							to be calculated */
++	uint16_t noise_falloff;			/* The rate, used the last time
++							the noise was
++							calculated, at which
++							the noise drops off
++							with one grid of extra
++							distance */
++	uint8_t *spell_flags;			/* Spell flags */
++	uint8_t *spell_order;			/* Spell order */
+ 
+-	uint16_t noscore;			/**< Cheating flags */
++	char full_name[PLAYER_NAME_LEN];	/* Full name */
++	char died_from[80];					/* Cause of death */
++	char *history;						/* Player history */
++	struct quest *quests;				/* Quest history */
++	uint16_t total_winner;			/* Total winner */
+ 
+-	bool is_dead;				/**< Player is dead */
++	uint16_t noscore;			/* Cheating flags */
+ 
+-	bool wizard;				/**< Player is in wizard mode */
++	bool is_dead;				/* Player is dead */
+ 
+-	int16_t player_hp[PY_MAX_LEVEL];	/**< HP gained per level */
++	bool wizard;				/* Player is in wizard mode */
+ 
+-	int32_t au_birth;			/**< Saved value for quickstart;
+-							birth gold when option
+-							birth_money is false */
+-	int16_t stat_birth[STAT_MAX];		/**< Saved values for
+-							quickstart; birth
+-							"natural" stat values */
+-	int16_t ht_birth;			/**< Saved value for quickstart;
+-							birth height */
+-	int16_t wt_birth;			/**< Saved value for quickstart;
+-							birth weight */
++	int16_t player_hp[PY_MAX_LEVEL];	/* HP gained per level */
+ 
+-	struct player_options opts;		/**< Player options */
+-	struct player_history hist;		/**< Player history (see player-history.c) */
++	/* Saved values for quickstart */
++	int32_t au_birth;			/* Birth gold when option birth_money is false */
++	int16_t stat_birth[STAT_MAX];		/* Birth "natural" stat values */
++	int16_t ht_birth;			/* Birth Height */
++	int16_t wt_birth;			/* Birth Weight */
+ 
+-	struct player_body body;		/**< Equipment slots available */
+-	struct player_shape *shape;		/**< Current player shape */
++	struct player_options opts;			/* Player options */
++	struct player_history hist;			/* Player history (see player-history.c) */
+ 
+-	struct object *gear;			/**< Real gear */
+-	struct object *gear_k;			/**< Known gear */
++	struct player_body body;			/* Equipment slots available */
++	struct player_shape *shape;			/* Current player shape */
+ 
+-	struct object *obj_k;			/**< Object knowledge ("runes") */
+-	struct chunk *cave;			/**< Known version of current level */
++	struct object *gear;				/* Real gear */
++	struct object *gear_k;				/* Known gear */
+ 
+-	struct player_state state;		/**< Calculatable state */
+-	struct player_state known_state;	/**< What the player can know of the above */
+-	struct player_upkeep *upkeep;		/**< Temporary player-related values */
++	struct object *obj_k;				/* Object knowledge ("runes") */
++	struct chunk *cave;					/* Known version of current level */
++
++	struct player_state state;			/* Calculatable state */
++	struct player_state known_state;	/* What the player can know of the above */
++	struct player_upkeep *upkeep;		/* Temporary player-related values */
+ };
+ 
+ 
++/**
++ * ------------------------------------------------------------------------
++ * Externs
++ * ------------------------------------------------------------------------ */
++
+ extern struct player_body *bodies;
+ extern struct player_race *races;
+ extern struct player_shape *shapes;
+diff --git a/src/project.h b/src/project.h
+index 7fc23bc..8b852f5 100644
+--- a/src/project.h
++++ b/src/project.h
+@@ -61,43 +61,46 @@ enum
+ 
+ 
+ /**
+- * Bit flags for project()'s flg argument
++ *   NONE: No flags
++ *   JUMP: Jump directly to the target location without following a path
++ *   BEAM: Work as a beam weapon (affect every grid passed through)
++ *   THRU: May continue through the target (used for bolts and beams)
++ *   STOP: Stop as soon as we hit a monster (used for bolts)
++ *   GRID: May affect terrain in the blast area in some way
++ *   ITEM: May affect objects in the blast area in some way
++ *   KILL: May affect monsters in the blast area in some way
++ *   HIDE: Disable visual feedback from projection
++ *   AWARE: Effects are already obvious to the player
++ *   SAFE: Doesn't affect monsters of the same race as the caster
++ *   ARC: Projection is a sector of circle radiating from the caster
++ *   PLAY: May affect the player
++ *   INFO: Use believed map rather than truth for player ui
++ *   SHORT: Use one quarter of max_range
++ *   SELF: May affect the player, even when cast by the player
+  */
+ enum
+ {
+-	PROJECT_NONE  = 0x0000, /**< no flags */
+-	PROJECT_JUMP  = 0x0001, /**< jump directly to the target location
+-					without following a path */
+-	PROJECT_BEAM  = 0x0002,	/**< work as a beam weapon (affect every grid
+-					passed through */
+-	PROJECT_THRU  = 0x0004,	/**< may continue through the target (used for
+-					bolts and beams) */
+-	PROJECT_STOP  = 0x0008, /**< stop as soon as we hit a monster (used for
+-					bolts) */
+-	PROJECT_GRID  = 0x0010, /**< may affect terrain in the blast area in
+-					some way */
+-	PROJECT_ITEM  = 0x0020,	/**< may affect objects in the blast area in
+-					some way */
+-	PROJECT_KILL  = 0x0040, /**< may affect monsters in the blast area in
+-					some way */
+-	PROJECT_HIDE  = 0x0080, /**< disable visual feedback from projection */
+-	PROJECT_AWARE = 0x0100, /**< effects are already obvious to the player */
+-	PROJECT_SAFE  = 0x0200, /**< does not affect monsters of the same race
+-					as the caster */
+-	PROJECT_ARC   = 0x0400, /**< projection is a sector of a circle centered
+-					and expanding outward from the caster */
+-	PROJECT_PLAY  = 0x0800, /**< may affect the player */
+-	PROJECT_INFO  = 0x1000, /**< use believed map rather than truth for
+-					player UI */
+-	PROJECT_SHORT = 0x2000, /**< use one quarter of max_range */
+-	PROJECT_SELF  = 0x4000, /**< may affect the player, even when cast by
+-					the player */
+-	PROJECT_ROCK  = 0x8000, /**< do not stop at non-initial wall grids */
++	PROJECT_NONE  = 0x0000,
++	PROJECT_JUMP  = 0x0001,
++	PROJECT_BEAM  = 0x0002,
++	PROJECT_THRU  = 0x0004,
++	PROJECT_STOP  = 0x0008,
++	PROJECT_GRID  = 0x0010,
++	PROJECT_ITEM  = 0x0020,
++	PROJECT_KILL  = 0x0040,
++	PROJECT_HIDE  = 0x0080,
++	PROJECT_AWARE = 0x0100,
++	PROJECT_SAFE  = 0x0200,
++	PROJECT_ARC   = 0x0400,
++	PROJECT_PLAY  = 0x0800,
++	PROJECT_INFO  = 0x1000,
++	PROJECT_SHORT = 0x2000,
++	PROJECT_SELF  = 0x4000,
++	PROJECT_ROCK  = 0x8000,
+ };
+ 
+-/** Display attributes for the visual feedback of each projection */
++/* Display attrs and chars */
+ extern uint8_t proj_to_attr[PROJ_MAX][BOLT_MAX];
+-/** Display characters for the visual feedback of each projection */
+ extern wchar_t proj_to_char[PROJ_MAX][BOLT_MAX];
+ 
+ void thrust_away(struct loc centre, struct loc target, int grids_away);
+diff --git a/src/randname.h b/src/randname.h
+index 88fe257..2cadfe2 100644
+--- a/src/randname.h
++++ b/src/randname.h
+@@ -26,7 +26,7 @@ typedef enum {
+ 	RANDNAME_TOLKIEN = 1,
+ 	RANDNAME_SCROLL,
+  
+-	/** End of type marker - not a valid name type */
++	/* End of type marker - not a valid name type */
+ 	RANDNAME_NUM_TYPES 
+ } randname_type;
+ 
+diff --git a/src/sdl2/pui-ctrl.h b/src/sdl2/pui-ctrl.h
+index 270d56f..db7bf47 100644
+--- a/src/sdl2/pui-ctrl.h
++++ b/src/sdl2/pui-ctrl.h
+@@ -292,19 +292,18 @@ struct sdlpui_control_funcs {
+ 	 * accept focus or contain the given coordinates, relative to the
+ 	 * dialog) or one (the control accepts focus and the given coordinates
+ 	 * are in the control).  For a compound control return zero if there's
+-	 * no component that accepts focus and contains the given coordinates;
+-	 * otherwise returns the one-based index of the component at the given
+-	 * coordinates.  May be NULL:  callers will then assume the control is
+-	 * simple, accepts focus if get_interactable_component is not NULL and
+-	 * returns a non-zero value.
++	 * no component that accepts focus and contains the given coordinates.
++	 * May be NULL:  callers will then assume the control is simple,
++	 * accepts focus if get_interactable_component is not NULL and
++	 * returns a non-zero value, and will test the coordinate directly
++	 * against the control's rectangle.
+ 	 */
+ 	int (*get_interactable_component_at)(struct sdlpui_control *c,
+ 		Sint32 x, Sint32 y);
+ 	/**
+ 	 * Resize the control so it has the given dimensions.  May be NULL
+ 	 * if resizing the control is as simple as setting c->rect.w and
+-	 * c->rect.h to the desired dimensions.  The caller will set
+-	 * c->rect.x and c->rect.y, and this function must not modify them.
++	 * c->rect.h to the desired dimensions.
+ 	 */
+ 	void (*resize)(struct sdlpui_control *c, struct sdlpui_dialog *d,
+ 		struct sdlpui_window *w, int width, int height);
+@@ -391,7 +390,7 @@ struct sdlpui_label {
+ 
+ /**
+  * Holds the private data for a sdlpui_control used to represent a button in
+- * menu.  The corresponding type_code value is SDLPUI_CTRL_MENU_BUTTON.
++ * menu.  The corressponding type_code value is SDLPUI_CTRL_MENU_BUTTON.
+  */
+ struct sdlpui_menu_button {
+ 	SDL_Rect caption_rect;
+diff --git a/src/sdl2/pui-dlg.c b/src/sdl2/pui-dlg.c
+index 1f5654d..872813f 100644
+--- a/src/sdl2/pui-dlg.c
++++ b/src/sdl2/pui-dlg.c
+@@ -757,29 +757,25 @@ static void resize_simple_menu(struct sdlpui_dialog *d, struct sdlpui_window *w,
+ 		if (p->vertical) {
+ 			p->controls[i].rect.x = 0;
+ 			p->controls[i].rect.y = work;
++			work += ch;
+ 			if (p->controls[i].ftb->resize) {
+ 				(*p->controls[i].ftb->resize)(&p->controls[i],
+ 					d, w, width, ch);
+-				SDL_assert(p->controls[i].rect.x == 0);
+-				SDL_assert(p->controls[i].rect.y == work);
+ 			} else {
+ 				p->controls[i].rect.w = width;
+ 				p->controls[i].rect.h = ch;
+ 			}
+-			work += ch;
+ 		} else {
+ 			p->controls[i].rect.x = work;
+ 			p->controls[i].rect.y = 0;
++			work += cw;
+ 			if (p->controls[i].ftb->resize) {
+ 				(*p->controls[i].ftb->resize)(&p->controls[i],
+ 					d, w, cw, height);
+-				SDL_assert(p->controls[i].rect.x == work);
+-				SDL_assert(p->controls[i].rect.y == 0);
+ 			} else {
+ 				p->controls[i].rect.w = cw;
+ 				p->controls[i].rect.h = height;
+ 			}
+-			work += cw;
+ 		}
+ 	}
+ 
+@@ -818,8 +814,6 @@ static void resize_simple_menu(struct sdlpui_dialog *d, struct sdlpui_window *w,
+ 			if (p->controls[i].ftb->resize) {
+ 				(*p->controls[i].ftb->resize)(&p->controls[i],
+ 					d, w, width, ch);
+-				SDL_assert(p->controls[i].rect.x == 0);
+-				SDL_assert(p->controls[i].rect.y == work);
+ 			} else {
+ 				p->controls[i].rect.w = width;
+ 				p->controls[i].rect.h = ch;
+@@ -831,8 +825,6 @@ static void resize_simple_menu(struct sdlpui_dialog *d, struct sdlpui_window *w,
+ 			if (p->controls[i].ftb->resize) {
+ 				(*p->controls[i].ftb->resize)(&p->controls[i],
+ 					d, w, cw, height);
+-				SDL_assert(p->controls[i].rect.x == work);
+-				SDL_assert(p->controls[i].rect.y == 0);
+ 			} else {
+ 				p->controls[i].rect.w = cw;
+ 				p->controls[i].rect.h = height;
+@@ -1051,32 +1043,28 @@ static void resize_simple_info(struct sdlpui_dialog *d, struct sdlpui_window *w,
+ 	for (i = 0; i < psi->number; ++i) {
+ 		(*psi->labels[i].ftb->query_natural_size)(&psi->labels[i],
+ 			d, w, &cw, &ch);
+-		psi->labels[i].rect.x = 0;
+-		psi->labels[i].rect.y = y;
+ 		if (psi->labels[i].ftb->resize) {
+ 			(*psi->labels[i].ftb->resize)(&psi->labels[i], d, w,
+ 				width, ch);
+-			SDL_assert(psi->labels[i].rect.x == 0);
+-			SDL_assert(psi->labels[i].rect.y == y);
+ 		} else {
+ 			psi->labels[i].rect.w = width;
+ 			psi->labels[i].rect.h = ch;
+ 		}
++		psi->labels[i].rect.x = 0;
++		psi->labels[i].rect.y = y;
+ 		y += ch;
+ 	}
+ 	(*psi->button.ftb->query_natural_size)(&psi->button, d, w, &cw, &ch);
+-	SDL_assert(width >= cw);
+-	psi->button.rect.x = (width - cw) / 2;
+-	SDL_assert(y < height - ch);
+-	psi->button.rect.y = height - ch;
+ 	if (psi->button.ftb->resize) {
+ 		(*psi->button.ftb->resize)(&psi->button, d, w, cw, ch);
+-		SDL_assert(psi->button.rect.x == (width - cw) / 2);
+-		SDL_assert(psi->button.rect.y == height - ch);
+ 	} else {
+ 		psi->button.rect.w = cw;
+ 		psi->button.rect.h = ch;
+ 	}
++	SDL_assert(width >= cw);
++	psi->button.rect.x = (width - cw) / 2;
++	SDL_assert(y < height - ch);
++	psi->button.rect.y = height - ch;
+ 	d->rect.w = width;
+ 	d->rect.h = height;
+ }
+diff --git a/src/sdl2/pui-dlg.h b/src/sdl2/pui-dlg.h
+index e11a8e9..72014c0 100644
+--- a/src/sdl2/pui-dlg.h
++++ b/src/sdl2/pui-dlg.h
+@@ -145,7 +145,7 @@ struct sdlpui_dialog_funcs {
+ 	 * SDL_FALSE, go to the dialog's previous (with wrap around) control
+ 	 * before c that can accept focus.  May be NULL if the dialog never
+ 	 * accepts focus (goto_first_control is NULL or never switches focus
+-	 * to a control in the dialog and find_control_containing is NULL
++	 * to a control in the dialog) and find_control_containing is NULL
+ 	 * or always returns NULL) or if it only has one, simple, control
+ 	 * that can accept focus.
+ 	 */
+@@ -200,8 +200,7 @@ struct sdlpui_dialog_funcs {
+ 	/**
+ 	 * Resize the dialog so it has the given dimensions.  May be NULL
+ 	 * if resizing the dialog is as simple as setting d->rect.w and
+-	 * d->rect.h to the desired dimensions.  The caller will set
+-	 * d->rect.x and d->rect.y, and this function must not modify them.
++	 * d->rect.h to the desired dimensions.
+ 	 */
+ 	void (*resize)(struct sdlpui_dialog *d, struct sdlpui_window *w,
+ 		int width, int height);
+@@ -210,7 +209,7 @@ struct sdlpui_dialog_funcs {
+ 		struct sdlpui_window *w, int *width, int *height);
+ 	/**
+ 	 * Get the minimum size for the dialog.  May be NULL:  the caller
+-	 * will assume the minimum size is the natural size.
++	 * will assume the natural size is the minimum size.
+ 	 */
+ 	void (*query_minimum_size)(struct sdlpui_dialog *d,
+ 		struct sdlpui_window *w, int *width, int *height);
+@@ -228,7 +227,6 @@ struct sdlpui_dialog_funcs {
+ 	void (*cleanup)(struct sdlpui_dialog *d);
+ };
+ 
+-
+ /** Represents a menu or dialog displayed on top of a window. */
+ struct sdlpui_dialog {
+ 	const struct sdlpui_dialog_funcs *ftb;
+diff --git a/src/tests/parse/z-info.c b/src/tests/parse/z-info.c
+index e42550e..b0f96d7 100644
+--- a/src/tests/parse/z-info.c
++++ b/src/tests/parse/z-info.c
+@@ -474,7 +474,6 @@ struct test tests[] = {
+ 	{ "max_range", test_max_range },
+ 	{ "start_gold", test_start_gold },
+ 	{ "food_value", test_food_value },
+-	{ "lore_cast_threshold", test_lore_cast_threshold },
+ 	{ "m_crit_debuff_toh", test_m_crit_debuff_toh },
+ 	{ "m_crit_chance_weight_scl", test_m_crit_chance_weight_scl },
+ 	{ "m_crit_chance_toh_scl", test_m_crit_chance_toh_scl },
+diff --git a/src/ui-entry-combiner.c b/src/ui-entry-combiner.c
+index 25f9035..92aedc1 100644
+--- a/src/ui-entry-combiner.c
++++ b/src/ui-entry-combiner.c
+@@ -1,5 +1,5 @@
+ /**
+- * \file ui-entry-combiner.c
++ * \file ui-entry-combiner.h
+  * \brief Define algorithms for combining property values
+  *
+  * Copyright (c) 2020 Eric Branlund
+diff --git a/src/ui-game.h b/src/ui-game.h
+index 71cf68d..e6fe39d 100644
+--- a/src/ui-game.h
++++ b/src/ui-game.h
+@@ -25,14 +25,14 @@
+ 
+ /* These are the allowed modes of operation for play_game(). */
+ enum game_mode_type {
+-	GAME_LOAD,	/**< try to load the game from savefile; if it does not
++	GAME_LOAD,	/* try to load the game from savefile; if it does not
+ 				exist or the character is dead, start a new
+ 				game that'll be stored in that savefile */
+-	GAME_NEW,	/**< always start a new game regardless of the state
++	GAME_NEW,	/* always start a new game regardless of the state
+ 				of the character in savefile; new game will
+ 				be stored with the name in savefile unless it
+ 				is empty */
+-	GAME_SELECT	/**< have the player select with a menu what to do; if
++	GAME_SELECT	/* have the player select with a menu what to do; if
+ 				savefile is set and exists that will be the
+ 				default option in the menu for loading; if
+ 				savefile is not empty and does not exist,
+@@ -48,9 +48,9 @@ typedef struct savefile_getter_impl *savefile_getter;
+ 
+ /* Holds the information that can be gotten back from a savefile_getter. */
+ struct savefile_details {
+-	char *fnam;	/**< holds the file name component of its path */
+-	char *desc;	/**< holds the result from savefile_get_description() */
+-	size_t foff;	/**< holds the offset in fnam to get past the
++	char *fnam;	/* holds the file name component of its path */
++	char *desc;	/* holds the result from savefile_get_description() */
++	size_t foff;	/* holds the offset in fnam to get past the
+ 				player-specific prefix */
+ };
+ 
+diff --git a/src/ui-menu.h b/src/ui-menu.h
+index 21287b8..bed6dd3 100644
+--- a/src/ui-menu.h
++++ b/src/ui-menu.h
+@@ -27,8 +27,8 @@
+ /* Colors for interactive menus */
+ enum
+ {
+-	CURS_UNKNOWN = 0,	/**< Use gray / dark blue for cursor */
+-	CURS_KNOWN = 1		/**< Use white / light blue for cursor */
++	CURS_UNKNOWN = 0,		/* Use gray / dark blue for cursor */
++	CURS_KNOWN = 1			/* Use white / light blue for cursor */
+ };
+ 
+ /**
+@@ -79,13 +79,13 @@ struct menu;
+  */
+ typedef enum
+ {
+-	/**
++	/*
+ 	 * A simple list of actions with an associated name and id.
+ 	 * Private data: an array of menu_action
+ 	 */
+ 	MN_ITER_ACTIONS = 1,
+ 
+-	/**
++	/*
+ 	 * A list of strings to be selected from - no associated actions.
+ 	 * Private data: an array of const char *
+ 	 */
+@@ -105,13 +105,11 @@ typedef struct
+ } menu_action;
+ 
+ 
+-/** Flag for menu_action's flags field; allows selection but no action */
+-#define MN_ACT_GRAYED     0x0001
+ /**
+- * Flag for menu_action's flags field; row is hidden, but may be selected via
+- * tag
++ * Flags for menu_actions.
+  */
+-#define MN_ACT_HIDDEN     0x0002
++#define MN_ACT_GRAYED     0x0001 /* Allows selection but no action */
++#define MN_ACT_HIDDEN     0x0002 /* Row is hidden, but may be selected via tag */
+ 
+ 
+ /**
+@@ -119,24 +117,24 @@ typedef struct
+  */
+ typedef struct
+ {
+-	/** Returns menu item tag (optional) */
++	/* Returns menu item tag (optional) */
+ 	char (*get_tag)(struct menu *menu, int oid);
+ 
+-	/**
++	/*
+ 	 * Validity checker (optional--all rows are assumed valid if not present)
+  	 * Return values will be interpreted as: 0 = no, 1 = yes, 2 = hide.
+  	 */
+ 	int (*valid_row)(struct menu *menu, int oid);
+ 
+-	/** Displays a menu row */
++	/* Displays a menu row */
+ 	void (*display_row)(struct menu *menu, int oid, bool cursor,
+ 			int row, int col, int width);
+ 
+-	/** Handle 'positive' events (selections or cmd_keys) */
++	/* Handle 'positive' events (selections or cmd_keys) */
+ 	/* XXX split out into a select handler and a cmd_key handler */
+ 	bool (*row_handler)(struct menu *menu, const ui_event *event, int oid);
+ 
+-	/** Called when the screen resizes */
++	/* Called when the screen resizes */
+ 	void (*resize)(struct menu *m);
+ } menu_iter;
+ 
+@@ -158,16 +156,16 @@ typedef enum
+ /* Class functions for menu layout */
+ typedef struct
+ {
+-	/** Determines the cursor index given a (mouse) location */
++	/* Determines the cursor index given a (mouse) location */
+ 	int (*get_cursor)(int row, int col, int n, int top, region *loc);
+ 
+-	/** Displays the current list of visible menu items */
++	/* Displays the current list of visible menu items */
+ 	void (*display_list)(struct menu *menu, int cursor, int *top, region *);
+ 
+-	/** Specifies the relative menu item given the state of the menu */
++	/* Specifies the relative menu item given the state of the menu */
+ 	char (*get_tag)(struct menu *menu, int pos);
+ 
+-	/** Process a direction */
++	/* Process a direction */
+ 	ui_event (*process_dir)(struct menu *menu, int dir);
+ } menu_skin;
+ 
+@@ -180,29 +178,29 @@ typedef struct
+  */
+ enum
+ {
+-	/** Tags are associated with the view, not the element */
++	/* Tags are associated with the view, not the element */
+ 	MN_REL_TAGS = 0x01,
+ 
+-	/** No tags -- movement key and mouse browsing only */
++	/* No tags -- movement key and mouse browsing only */
+ 	MN_NO_TAGS = 0x02,
+ 
+-	/** Tags to be generated by the display function */
++	/* Tags to be generated by the display function */
+ 	MN_PVT_TAGS = 0x04,
+ 
+-	/** Tag selections can be made regardless of the case of the key pressed.
++	/* Tag selections can be made regardless of the case of the key pressed. 
+ 	 * i.e. 'a' activates the line tagged 'A'. */
+ 	MN_CASELESS_TAGS = 0x08,
+ 
+-	/** double tap (or keypress) for selection; single tap is cursor movement */
++	/* double tap (or keypress) for selection; single tap is cursor movement */
+ 	MN_DBL_TAP = 0x10,
+ 
+-	/** no select events to be triggered */
++	/* no select events to be triggered */
+ 	MN_NO_ACTION = 0x20,
+ 
+-	/** Tags can be selected via an inscription */
++	/* Tags can be selected via an inscription */
+ 	MN_INSCRIP_TAGS = 0x40,
+ 
+-	/** Allow a keymap trigger whose first character in the action is ESCAPE
++	/* Allow a keymap trigger whose first character in the action is ESCAPE
+ 	 * to break out of the menu; note that selections, cmd_keys, and
+ 	 * switch_keys take precedence so a keymap trigger that is also one
+ 	 * of those will not break out */
+@@ -213,112 +211,69 @@ enum
+ /* Base menu type */
+ struct menu
+ {
+-	/**
+-	 * (Public member) Single line of text to display before the first menu
+-	 * entry; if NULL, no header is displayed and the menu is one row
+-	 * smaller
+-	 */
++	/** Public variables **/
+ 	const char *header;
+-	/**
+-	 * (Public member) Single line of text to display at the top of the
+-	 * menu; a blank line will separate it from the rest of the menu;
+-	 * if NULL, no title is displayed and the menu is two rows smaller
+-	 */
+ 	const char *title;
+-	/**
+-	 * (Public member) Single line of text to display at the bottom of
+-	 * the menu; if NULL, no prompt is displayed and there is space in
+-	 * the menu for one additional entry
+-	 */
+ 	const char *prompt;
+ 
+-	/**
+-	 * (Public member) Keyboard shortcuts for menu selection; should not
+-	 * overlap cmd_keys
+-	 */
++	/* Keyboard shortcuts for menu selection-- shouldn't overlap cmd_keys */
+ 	const char *selections; 
+ 
+-	/** (Public member) Menu selections corresponding to inscriptions */
++	/* Menu selections corresponding to inscriptions */
+ 	char *inscriptions; 
+ 
+-	/**
+-	 * (Public member) String of characters that when pressed, menu
+-	 * handler should be called.  Must not overlap with 'selections' or
+-	 * some items may be unselectable.
+-	 */
++	/* String of characters that when pressed, menu handler should be called */
++	/* Mustn't overlap with 'selections' or some items may be unselectable */
+ 	const char *cmd_keys;
+ 
+-	/**
+-	 * (Public member) String of characters that when pressed, return an
+-	 * EVT_SWITCH.  Must not overlap with previous blah blah.
+-	 */
++	/* String of characters that when pressed, return an EVT_SWITCH */
++	/* Mustn't overlap with previous blah blah */
+ 	const char *switch_keys;
+ 
+-	/** (Public member) auxiliary browser help function */
++  	/* auxiliary browser help function */
+ 	void (*browse_hook)(int oid, void *db, const region *loc);
+ 
+-	/**
+-	 * (Public member) This is an auxiliary function to allow predefined
+-	 * skins to handle events for cmd_keys or switch_keys within
+-	 * menu_select() rather than have menu_select()'s caller handle them.
+-	 * If used, the function should return true if the event, ev, was
+-	 * handled or false if it was not. oid is the index of the cursor
+-	 * position in the list.
+-	 */
++	/* This is an auxiliary function to allow predefined skins to handle
++	 * events for cmd_keys or switch_keys within menu_select() rather than
++	 * have menu_select()'s caller handle them.  If used, the function
++	 * should return true if the event, ev, was handled or false if it was
++	 * not. oid is the index of the cursor position in the list. */
+ 	bool (*keys_hook)(struct menu *m, const ui_event *ev, int oid);
+ 
+-	/**
+-	 * (Public member) This is an auxiliary function to allow presentation
+-	 * of a context menu in response to a mouse click.  If used, the
+-	 * function should return true if the event, in, was handled or false
+-	 * if it was not.
++	/* This is an auxiliary function to allow presentation of a context
++	 * menu in response to a mouse click.  If used, the function should
++	 * return true if the event, in, was handled or false if it was not.
+ 	 * *out has the details for the event that will be passed upstream and
+ 	 * is initialized prior to the call to the auxiliary function.  If the
+ 	 * input event was handled, the function way want to modify *out.
+ 	 * This function is called after screening out any mouse events that
+-	 * are handled natively by menu_select().
+-	 */
++	 * are handled natively by menu_select(). */
+ 	bool (*context_hook)(struct menu *m, const ui_event *in, ui_event *out);
+ 
+-	/**
+-	 * (Public member) Flags specifying the behavior of this menu (from
+-	 * struct menu_flags)
+-	 */
++	/* Flags specifying the behavior of this menu (from struct menu_flags) */
+ 	int flags;
+ 
+-	/**
+-	 * (Private member) Stored boundary, set by menu_layout().  This is
+-	 * used to calculate where the menu should be displayed on display
+-	 * & resize
+-	 */
++
++	/** Private variables **/
++
++	/* Stored boundary, set by menu_layout().  This is used to calculate
++	 * where the menu should be displayed on display & resize */
+ 	region boundary;
+ 
+-	/** (Private member) number of rows in current view */
+-	int filter_count;
+-	/** (Private member) optional filter (view) of menu objects */
+-	const int *filter_list;
+-
+-	/** (Private member) number of rows in underlying data set */
+-	int count;
+-	/** (Private member) the data used to access rows */
+-	void *menu_data;
+-
+-	/** (Private member) menu display style functions */
+-	const menu_skin *skin;
+-	/** (Private member) menu skin functions */
+-	const menu_iter *row_funcs;
+-
+-	/** (State member) currently selected row */
+-	int cursor;
+-	/** (State member) position in list for partial display */
+-	int top;
+-	/** (State member) subregion actually active for selection */
+-	region active;
+-	/**
+-	 * (State member) adjustment to the default position of the cursor on
+-	 * a line
+-	 */
+-	int cursor_x_offset;
++	int filter_count;        /* number of rows in current view */
++	const int *filter_list;  /* optional filter (view) of menu objects */
++
++	int count;               /* number of rows in underlying data set */
++	void *menu_data;         /* the data used to access rows. */
++
++	const menu_skin *skin;      /* menu display style functions */
++	const menu_iter *row_funcs; /* menu skin functions */
++
++	/* State variables */
++	int cursor;             /* Currently selected row */
++	int top;                /* Position in list for partial display */
++	region active;          /* Subregion actually active for selection */
++	int cursor_x_offset;    /* Adjustment to the default position of the cursor on a line. */
+ };
+ 
+ 
+diff --git a/src/ui-object.h b/src/ui-object.h
+index 618a830..0802cd0 100644
+--- a/src/ui-object.h
++++ b/src/ui-object.h
+@@ -28,17 +28,16 @@
+  * show_floor()
+  */
+ typedef enum {
+-	OLIST_NONE   = 0x00,	/**< No options */
+-	OLIST_WINDOW = 0x01,	/**< Display list in a sub-term (left-align) */
+-	OLIST_QUIVER = 0x02,	/**< Display quiver lines */
+-	OLIST_GOLD   = 0x04,	/**< Include gold in the list */
+-	OLIST_WEIGHT = 0x08,	/**< Show item weight */
+-	OLIST_PRICE  = 0x10,	/**< Show item price */
+-	OLIST_FAIL   = 0x20,	/**< Show device failure rate */
+-	OLIST_SEMPTY = 0x40,	/**< Show empty entries */
+-	OLIST_DEATH  = 0x80,	/**< Format the list for display after the
+-					character's death */
+-	OLIST_RECHARGE = 0x100	/**< Show failure rate for device recharging */
++	OLIST_NONE   = 0x00,	/* No options */
++	OLIST_WINDOW = 0x01,	/* Display list in a sub-term (left-align) */
++	OLIST_QUIVER = 0x02,	/* Display quiver lines */
++	OLIST_GOLD   = 0x04,	/* Include gold in the list */
++	OLIST_WEIGHT = 0x08,	/* Show item weight */
++	OLIST_PRICE  = 0x10,	/* Show item price */
++	OLIST_FAIL   = 0x20,	/* Show device failure */
++	OLIST_SEMPTY = 0x40,
++	OLIST_DEATH  = 0x80,
++	OLIST_RECHARGE = 0x100	/* Show failure for device recharging */
+ } olist_detail_t;
+ 
+ 
+diff --git a/src/ui-options.c b/src/ui-options.c
+index efa6611..795d279 100644
+--- a/src/ui-options.c
++++ b/src/ui-options.c
+@@ -334,22 +334,18 @@ static void option_toggle_menu(const char *name, int page)
+ 	m->selections = selections;
+ 	m->flags = MN_DBL_TAP;
+ 
+-	/*
+-	 * We add 2 * OPT_PAGE_MAX onto the page amount to indicate we're at
+-	 * birth.
+-	 */
+-	if (page == OP_BIRTH) {
++	/* We add 10 onto the page amount to indicate we're at birth */
++	if (page == OPT_PAGE_BIRTH) {
+ 		m->prompt = "You can only modify these options at character birth.";
+ 		m->cmd_keys = "";
+ 		m->flags = MN_NO_TAGS;
+-	} else if (page == OP_BIRTH + 2 * OPT_PAGE_MAX
+-			|| page == OP_INTERFACE) {
++	} else if (page == OPT_PAGE_BIRTH + 10 || page == OP_INTERFACE) {
+ 		m->prompt = "Set option (y/n/t), 's' to save, 'r' to restore, 'x' to reset";
+ 		m->cmd_keys = "YyNnTtSsRrXx";
+ 		/* Provide a context menu for equivalents to 's', 'r', .... */
+ 		m->context_hook = use_option_context_menu;
+-		if (page == OP_BIRTH + 2 * OPT_PAGE_MAX) {
+-			page -= 2 * OPT_PAGE_MAX;
++		if (page == OPT_PAGE_BIRTH + 10) {
++			page -= 10;
+ 		}
+ 	}
+ 
+@@ -380,7 +376,7 @@ static void option_toggle_menu(const char *name, int page)
+  */
+ void do_cmd_options_birth(void)
+ {
+-	option_toggle_menu("Birth options", OP_BIRTH + 2 * OPT_PAGE_MAX);
++	option_toggle_menu("Birth options", OPT_PAGE_BIRTH + 10);
+ }
+ 
+ 
+diff --git a/src/ui-output.h b/src/ui-output.h
+index 86fe3e6..2d57821 100644
+--- a/src/ui-output.h
++++ b/src/ui-output.h
+@@ -33,11 +33,11 @@
+ typedef struct region region;
+ 
+ struct region {
+-	int col;	/**< x-coordinate of upper right corner */
+-	int row;	/**< y-coord of upper right coordinate */
+-	int width;	/**< width of display area. 1 - use system default.
+-				non-positive - rel to right of screen */
+-	int page_rows;	/**< non-positive value is relative to the bottom of the screen */
++	int col;	/* x-coordinate of upper right corner */
++	int row;	/* y-coord of upper right coordinate */
++	int width;	/* width of display area. 1 - use system default. */
++				/* non-positive - rel to right of screen */
++	int page_rows;	/* non-positive value is relative to the bottom of the screen */
+ };
+ 
+ /**
+diff --git a/src/ui-player-properties.h b/src/ui-player-properties.h
+index 8ba87e0..97d62ff 100644
+--- a/src/ui-player-properties.h
++++ b/src/ui-player-properties.h
+@@ -1,6 +1,6 @@
+ /**
+- * \file ui-player-properties.h
+- * \brief UI for class and race abilities
++ * \file ui-player-properties.c 
++ * \brief UI for lass and race abilities
+  *
+  * Copyright (c) 1997-2020 Ben Harrison, James E. Wilson, Robert A. Koeneke,
+  * Leon Marrick, Bahman Rabii, Nick McConnell
+diff --git a/src/ui-term.h b/src/ui-term.h
+index 8cbd916..d37e3aa 100644
+--- a/src/ui-term.h
++++ b/src/ui-term.h
+@@ -1,6 +1,5 @@
+ /**
+  * \file ui-term.h
+- * \brief Declarations for a generic, efficient, terminal window package
+  *
+  * Copyright (c) 1997 Ben Harrison
+  *
+@@ -16,207 +15,221 @@
+ #include "ui-event.h"
+ 
+ 
+-typedef struct term_win term_win;
+-
+ /**
+- * A term_win holds contents (by row and column) for a Term as well as
+- * cursor information.
++ * A term_win is a "window" for a Term
++ *
++ *	- Cursor Useless/Visible codes
++ *	- Cursor Location (see "Useless")
++ *
++ *	- Array[h] -- Access to the attribute array
++ *	- Array[h] -- Access to the character array
++ *
++ *	- Array[h*w] -- Attribute array
++ *	- Array[h*w] -- Character array
++ *
++ *	- next screen saved
++ *	- hook to be called on screen size change
+  *
+  * Note that the attr/char pair at (x,y) is a[y][x]/c[y][x]
+- * and that the yth row of attr/chars is a[y]/c[y]
++ * and that the row of attr/chars at (0,y) is a[y]/c[y]
+  */
+ 
++typedef struct term_win term_win;
++
+ struct term_win
+ {
+-	bool cu;	/**< true if cursor is useless; false otherwise */
+-	bool cv;	/**< true if cursor is visible; false otherwise */
+-	int cx;		/**< cursor x coordinate */
+-	int cy;		/**< cursor y coordinate */
+-	int cnx;	/**< cursor width, in columns */
+-	int cny;	/**< cursor height, in columns */
++	bool cu, cv;
++	int cx, cy;
++	int cnx, cny;
+ 
+-	int **a;	/**< pointers into va; a[y][x] is the foreground attribute at (x, y) */
+-	wchar_t **c;	/**< pointers into vc; c[y][x] is the foreground character at (x, y) */
++	int **a;
++	wchar_t **c;
+ 
+-	int *va;	/**< va[y * terminal columns + x] is the foreground attribute at (x, y) */
+-	wchar_t *vc;	/**< vc[y * terminal columns + x] is the foreground attribute at (x, y) */
++	int *va;
++	wchar_t *vc;
+ 
+-	int **ta;	/**< pointers into vta; ta[y][x] is the background (terrain) attribute at (x, y) */
+-	wchar_t **tc;	/**< pointers into vtc; tc[y][x] is the background (terrain) character at (x, y) */
++	int **ta;
++	wchar_t **tc;
+ 
+-	int *vta;	/**< vta[y * terminal columns + x] is the background (terrain) attribute at (x, y) */
+-	wchar_t *vtc;	/**< vtc[y * terminal columns + x] is the background (terrain) character at (x, h) */
++	int *vta;
++	wchar_t *vtc;
+ 
+-	term_win *next;	/**< next saved contents in stack */
++	term_win *next;
+ };
+ 
+ 
+-
+-typedef struct term term;
+-
+ /**
+  * An actual "term" structure
++ *
++ *	- Extra "user" info (used by application)
++ *
++ *	- Extra "data" info (used by implementation)
++ *
++ *
++ *	- Flag "user_flag"
++ *	  An extra "user" flag (used by application)
++ *
++ *
++ *	- Flag "data_flag"
++ *	  An extra "data" flag (used by implementation)
++ *
++ *
++ *	- Flag "active_flag"
++ *	  This "term" is "active"
++ *
++ *	- Flag "mapped_flag"
++ *	  This "term" is "mapped"
++ *
++ *	- Flag "total_erase"
++ *	  The full contents of this "term" will be sent to the front end the
++ *	  next time it is refreshed rather than only sending what is believed
++ *	  to have changed
++ *
++ *	- Flag "fixed_shape"
++ *	  This "term" is not allowed to resize
++ *
++ *	- Flag "icky_corner"
++ *	  This "term" has an "icky" corner grid
++ *
++ *	- Flag "soft_cursor"
++ *	  This "term" uses a "software" cursor
++ *
++ *	- Flag "always_pict"
++ *	  Use the "Term_pict()" routine for all text
++ *
++ *	- Flag "higher_pict"
++ *	  Use the "Term_pict()" routine for special text
++ *
++ *	- Flag "always_text"
++ *	  Use the "Term_text()" routine for invisible text
++ *
++ *	- Flag "xtra_clear"
++ *	  Call Term_xtra(TERM_XTRA_CLEAR, 0) the next time this "term" is
++ *	  refreshed so the front end clears whatever represents the "term"
++ *
++ *	- Flag "never_bored"
++ *	  Never call the "TERM_XTRA_BORED" action
++ *
++ *	- Flag "never_frosh"
++ *	  Never call the "TERM_XTRA_FROSH" action
++ *
++ *	- Flag "complex_input"
++ *	  Distinguish between Enter/^m/^j, Tab/^i, etc.
++ *
++ *	- Ignore this pointer
++ *
++ *	- Keypress Queue -- various data
++ *
++ *	- Keypress Queue -- pending keys
++ *
++ *
++ *	- Window Width (max 255)
++ *	- Window Height (max 255)
++ *
++ *	- Minimum modified row
++ *	- Maximum modified row
++ *
++ *	- Minimum modified column (per row)
++ *	- Maximum modified column (per row)
++ *
++ *
++ *	- Displayed screen image
++ *	- Requested screen image
++ *
++ *	- Temporary screen image
++ *	- Memorized screen image
++ *
++ *
++ *	- Hook for init-ing the term
++ *	- Hook for nuke-ing the term
++ *
++ *	- Hook for extra actions
++ *
++ *	- Hook for placing the cursor
++ *
++ *	- Hook for drawing some blank spaces
++ *
++ *	- Hook for drawing a string of chars using an attr
++ *
++ *	- Hook for drawing a sequence of special attr/char pairs
++ *
++ *      - Hook to test if an attr/char pair is a double-height tile
+  */
++
++typedef struct term term;
++
+ struct term
+ {
+-	void *user;	/**< pointer to data managed by the terminal's application */
+-
+-	void *data;	/**< pointer to the data the front end uses to implement the terminal */
+-
+-	bool user_flag;	/**< flag used by the terminal's application */
+-
+-	bool data_flag;	/**< flag used by the front end implementing the terminal */
+-
+-	bool active_flag;	/**< true if the terminal is active (initialized without a subsequent call to term_nuke()) */
+-	bool mapped_flag;	/**< true if the terminal is mapped */
+-	bool total_erase;	/**< if true, the full contents will be sent to
+-					the front end the next time this
+-					terminal is refreshed rather than
+-					only sending what is believed to have
+-					changed; reset to false in a refresh */
+-	bool fixed_shape;	/**< if true, this terminal is not allow to resize */
+-	bool icky_corner;	/**< if true, the bottom right corner gets
+-					special treatment by the front end;
+-					typically true for some dumb terminals
+-					and false for all others */
+-	bool soft_cursor;	/**< if true, the cursor is handled in software
+-					rather than being a hardwired aspect
+-					of a dumb terminal (or emulator for a
+-					dumb terminal) */
+-	bool always_pict;	/**< if true, the contents of the terminal are
+-					pushed to the front end by pict_hook */
+-	bool higher_pict;	/**< if true, always_pict is false, and a grid's
+-					attribute has the 0x80 bit set, the
+-					contents of the grid are pushed to the
+-					front end by pict_hook; otherwise, the
+-					grid's contents are pushed to the
+-					front end by text_hook or wipe_hook */
+-	bool always_text;	/**< sets how a grid whose attribute is zero
+-					is pushed to the front end when
+-					always_pict is false; if false,
+-					wipe_hook will be used and the grid's
+-					character is ignored; if true,
+-					text_hook is used */
+-	bool xtra_clear;	/**< if true, call Term_xtra(TERM_XTRA_CLEAR, 0)
+-					the next time the terminal is refreshed
+-					so the front end clears the terminal;
+-					reset to false in a refresh */
+-	bool never_bored;	/**< if true, ui-term.c never calls
+-					Term_xtra(TERM_XTRA_BORED, 0) */
+-	bool never_frosh;	/**< if true, ui-term.c does not call
+-					Term_xtra(TERM_XTRA_FROSH, y) after
+-					refreshing the yth row */
+-	int sidebar_mode;	/**< for the main terminal, stores how extra
+-					data is presented along with the map */
+-	bool complex_input;	/**< if true, the front end wants to distinguish
+-					between Enter/^m/^j, Tab/^i, etc. */
+-
+-	ui_event *key_queue;	/**< circular queue of input events */
+-
+-	uint16_t key_head;	/**< index, in key_queue, at which to store the
+-					next input event */
+-	uint16_t key_tail;	/**< index, in key_queue, of the oldest
+-					unprocessed event; if key_tail equals
+-					key_head, the queue is empty */
++	void *user;
++
++	void *data;
++
++	bool user_flag;
++
++	bool data_flag;
++
++	bool active_flag;
++	bool mapped_flag;
++	bool total_erase;
++	bool fixed_shape;
++	bool icky_corner;
++	bool soft_cursor;
++	bool always_pict;
++	bool higher_pict;
++	bool always_text;
++	bool xtra_clear;
++	bool never_bored;
++	bool never_frosh;
++	int sidebar_mode;
++
++	bool complex_input;
++
++	ui_event *key_queue;
++
++	uint16_t key_head;
++	uint16_t key_tail;
+ 	uint16_t key_xtra;
+-	uint16_t key_size;	/**< the maximum number of events that can be
+-					stored in key_queue */
+-
+-	int wid;		/**< number of columns */
+-	int hgt;		/**< number of rows */
+-
+-	int y1;			/**< row index for first modified row; will
+-					be hgt if nothing has been modified */
+-	int y2;			/**< row index for last modified row; will
+-					be zero if nothing has been modified */
+-
+-	int *x1;		/**< x1[y] is the column index for the first
+-					modified column in row y; x1[y] will
+-					be wid if nothing has been modified in
+-					the row */
+-	int *x2;		/**< x2[y] is the column index for the last
+-					modified column in row y; x2[y] will
+-					be zero if nothing has been modified
+-					in the row */
+-
+-	int offset_x;		/**< if this terminal represents a map, this is
+-					the x coordinate in the cave
+-					corresponding to the upper left corner
+-					of the map */
+-	int offset_y;		/**< if this terminal represents a map, this is
+-					the y coordinate in the cave
+-					corresponding to the upper right corner
+-					of the map */
+-
+-	term_win *old;		/**< the contents of the terminal at the last
+-					refresh */
+-	term_win *scr;		/**< the contents of the terminal to be
+-					displayed at the next refresh */
+-
+-	term_win *tmp;		/**< temporary screen image */
+-	term_win *mem;		/**< head of stack of stored screen images */
+-
+-	uint8_t saved;		/**< number of stored screen images */
+-
+-	/**
+-	 * front end's function to complete initialization of the terminal;
+-	 * not used if NULL
+-	 */
+-	void (*init_hook)(term *t);
++	uint16_t key_size;
++
++	int wid;
++	int hgt;
++
++	int y1;
++	int y2;
++
++	int *x1;
++	int *x2;
++
++	/* Offsets used by the map subwindows */
++	int offset_x;
++	int offset_y;
+ 
+-	/**
+-	 * front end's function to clean up what it allocated for a terminal;
+-	 * not used if NULL
+-	 */
++	term_win *old;
++	term_win *scr;
++
++	term_win *tmp;
++	term_win *mem;
++
++	/* Number of times saved */
++	uint8_t saved;
++
++	void (*init_hook)(term *t);
+ 	void (*nuke_hook)(term *t);
+ 
+-	/**
+-	 * front end's function to perform extra actions; not used if NULL but
+-	 * then it is not possible to request an input event from the front end
+-	 */
+ 	errr (*xtra_hook)(int n, int v);
+ 
+-	/**
+-	 * front end's function to draw (when soft_cursor is true) or move
+-	 * (when soft_cursor is false) the cursor
+-	 */
+ 	errr (*curs_hook)(int x, int y);
+ 
+-	/**
+-	 * front end's function to draw a big cursor; may be NULL if soft_cursor
+-	 * is false
+-	 */
+ 	errr (*bigcurs_hook)(int x, int y);
+ 
+-	/**
+-	 * front end's function to render grids whose attribute is zero;
+-	 * may be NULL if always_pict is true or always_text is true
+-	 */
+ 	errr (*wipe_hook)(int x, int y, int n);
+ 
+-	/**
+-	 * front end's function to render text; may be NULL if always_pict is
+-	 * true
+-	 */
+ 	errr (*text_hook)(int x, int y, int n, int a, const wchar_t *s);
+ 
+-	/**
+-	 * front end's function to render tiles; may be NULL if always_pict
+-	 * and higher_pict are false
+-	 */
+ 	errr (*pict_hook)(int x, int y, int n, const int *ap, const wchar_t *cp, const int *tap, const wchar_t *tcp);
+ 
+-	/**
+-	 * front end's function to render a map of the full level; may be NULL
+-	 * so that the default rendering in ui-map.c's display_map() is used
+-	 */
+ 	void (*view_map_hook)(term *t);
+ 
+-	/**
+-	 * front end's function to test if an attribute/character pair
+-	 * corresponds to a double-height tile; may be NULL if always_pict
+-	 * and higher_pict are false or double-height tiles are not used
+-	 */
+         int (*dblh_hook)(int a, wchar_t c);
+ 
+ };
+@@ -264,121 +277,55 @@ extern int col_map[SIDEBAR_MAX];
+ #define SCREEN_WID	((int)((Term->wid - COL_MAP - 1) / tile_width))
+ 
+ /**
+- * Value for the first parameter of Term_xtra() to request processing some
+- * pending input events; if the second parameter of Term_xtra() is non-zero,
+- * wait for an event if none is available; otherwise, return immediately if
+- * there are no events available
+- */
+-#define TERM_XTRA_EVENT 1
+-/**
+- * Value for the first parameter of Term_xtra() to request flushing all
+- * pending input events; the second parameter of Term_xtra is unused
+- */
+-#define TERM_XTRA_FLUSH 2
+-/**
+- * Value for the first parameter of Term_xtra() to request clearing the
+- * entire window; the second parameter of Term_xtra is unused
+- */
+-#define TERM_XTRA_CLEAR 3
+-/**
+- * Value for the first parameter of Term_xtra() to request changing the
+- * "shape" of the cursor; currently two values are used for the second
+- * parameter of Term_xtra():  zero to request an invisible cursor and one
+- * to request a normal and visible cursor; implementation by the front end
+- * is optional
+- */
+-#define TERM_XTRA_SHAPE 4
+-/**
+- * Value for the first parameter of Term_xtra() to signal that a row has
+- * been refreshed; the second parameter of Term_xtra() is the index of the
+- * row; implementation by the front end is optional, and the overhead of
+- * Term_xtra(TERM_XTRA_FROSH, ...) calls can be avoided by setting never_frosh
+- * to true on the terminal
+- */
+-#define TERM_XTRA_FROSH 5
+-/**
+- * Value for the first parameter of Term_xtra() to signal that a refresh has
+- * completed; the second parameter of Term_xtra is unused; implementation by
+- * the front end is optional
+- */
+-#define TERM_XTRA_FRESH 6
+-/**
+- * Value for the first parameter of Term_xtra() to request that the front
+- * end make a noise (ring the terminal bell); the second parameter of Term_xtra
+- * is unused; implementation by the front end is optional
+- */
+-#define TERM_XTRA_NOISE 7
+-/**
+- * Value for the first parameter of Term_xtra() to request that the front
+- * end handle stuff when nothing else is being done; the second parameter of
+- * Term_xtra is unused; implementation by the front end is optional, and the
+- * overhead of Term_xtra(TERM_XTRA_BORED, ...) calls can be avoided by setting
+- * never_bored to true on the terminal
+- */
+-#define TERM_XTRA_BORED 9
+-/**
+- * Value for the first parameter of Term_xtra() to request that the front
+- * end respond to a global change of some sort (color table change, tile set,
+- * tile size, ...); the second parameter of the Term_xtra is unused;
+- * implementation by the front end is optional
+- */
+-#define TERM_XTRA_REACT 10
+-/**
+- * Value for the first parameter of Term_xtra() to request changing the
+- * "hard" level; two values are used for the second parameter of Term_xtra():
+- * zero to indicate that the application is being suspended and one to
+- * indicate that the application is being resumed; implementation by the
+- * front end is optional
+- */
+-#define TERM_XTRA_ALIVE 11
+-/**
+- * Value for the first parameter of Term_xtra() to request changing the
+- * "soft" level; two values are used for the second parameter of Term_xtra():
+- * zero to indicate that the current active terminal, Term, is being replaced
+- * and one to indicate that the switch to a new active terminal, Term, is
+- * complete; implementation by the front end is optional
++ * Definitions for the "actions" of "Term_xtra()"
++ *
++ * These values may be used as the first parameter of "Term_xtra()",
++ * with the second parameter depending on the "action" itself.  Many
++ * of the actions shown below are optional on at least one platform.
++ *
++ * The "TERM_XTRA_EVENT" action uses "v" to "wait" for an event
++ * The "TERM_XTRA_SHAPE" action uses "v" to "show" the cursor
++ * The "TERM_XTRA_FROSH" action uses "v" for the index of the row
++ * The "TERM_XTRA_ALIVE" action uses "v" to "activate" (or "close")
++ * The "TERM_XTRA_LEVEL" action uses "v" to "resume" (or "suspend")
++ * The "TERM_XTRA_DELAY" action uses "v" as a "millisecond" value
++ *
++ * The other actions do not need a "v" code, so "zero" is used.
+  */
+-#define TERM_XTRA_LEVEL 12
++#define TERM_XTRA_EVENT    1    /* Process some pending events */
++#define TERM_XTRA_FLUSH 2    /* Flush all pending events */
++#define TERM_XTRA_CLEAR 3    /* Clear the entire window */
++#define TERM_XTRA_SHAPE 4    /* Set cursor shape (optional) */
++#define TERM_XTRA_FROSH 5    /* Flush one row (optional) */
++#define TERM_XTRA_FRESH 6    /* Flush all rows (optional) */
++#define TERM_XTRA_NOISE 7    /* Make a noise (optional) */
++#define TERM_XTRA_BORED 9    /* Handle stuff when bored (optional) */
++#define TERM_XTRA_REACT 10    /* React to global changes (optional) */
++#define TERM_XTRA_ALIVE 11    /* Change the "hard" level (optional) */
++#define TERM_XTRA_LEVEL 12    /* Change the "soft" level (optional) */
++#define TERM_XTRA_DELAY 13    /* Delay some milliseconds (optional) */
++
+ /**
+- * Value for the first parameter of Term_xtra() to request that the front end
+- * wait for the number of milliseconds specified in Term_xtra()'s second
+- * parameter; implementation by the front end is optional
++ * Bit flags for the "window_flag" variable.
+  */
+-#define TERM_XTRA_DELAY 13
+-
+-/** bit flag for window_flag; display inven/equip */
+-#define PW_INVEN            0x00000001L
+-/** bit flag for window_flag; display equip/inven */
+-#define PW_EQUIP            0x00000002L
+-/** bit flag for window_flag; display player (basic) */
+-#define PW_PLAYER_0         0x00000004L
+-/** bit flag for window_flag; display player (extra) */
+-#define PW_PLAYER_1         0x00000008L
+-/** bit flag for window_flag; display player (compact) */
+-#define PW_PLAYER_2         0x00000010L
+-/** bit flag for window_flag; display dungeon map */
+-#define PW_MAP              0x00000020L
+-/** bit flag for window_flag; display messages */
+-#define PW_MESSAGE          0x00000040L
+-/** bit flag for window_flag; display overhead view */
+-#define PW_OVERHEAD         0x00000080L
+-/** bit flag for window_flag; display monster recall */
+-#define PW_MONSTER          0x00000100L
+-/** bit flag for window_flag; display object recall */
+-#define PW_OBJECT           0x00000200L
+-/** bit flag for window_flag; display monster list */
+-#define PW_MONLIST          0x00000400L
+-/** bit flag for window_flag; display status */
+-#define PW_STATUS           0x00000800L
+-/** bit flag for window_flag; display item list */
+-#define PW_ITEMLIST         0x00001000L
+-/** bit flag for window_flag; display player (topbar) */
+-#define PW_PLAYER_3         0x00002000L
++#define PW_INVEN            0x00000001L /* Display inven/equip */
++#define PW_EQUIP            0x00000002L /* Display equip/inven */
++#define PW_PLAYER_0         0x00000004L /* Display player (basic) */
++#define PW_PLAYER_1         0x00000008L /* Display player (extra) */
++#define PW_PLAYER_2         0x00000010L /* Display player (compact) */
++#define PW_MAP              0x00000020L /* Display dungeon map */
++#define PW_MESSAGE          0x00000040L /* Display messages */
++#define PW_OVERHEAD         0x00000080L /* Display overhead view */
++#define PW_MONSTER          0x00000100L /* Display monster recall */
++#define PW_OBJECT           0x00000200L /* Display object recall */
++#define PW_MONLIST          0x00000400L /* Display monster list */
++#define PW_STATUS           0x00000800L /* Display status */
++#define PW_ITEMLIST         0x00001000L /* Display item list */
++#define PW_PLAYER_3         0x00002000L /* Display player (topbar) */
+ #ifdef ALLOW_BORG
+-/** bitflag for window_flag; display borg messages */
+-#define PW_BORG_1           0x00004000L
+-/** bitflag for window_flag; display borg status */
+-#define PW_BORG_2           0x00008000L
++ /* xxx */
++#define PW_BORG_1           0x00004000L /* Display borg messages */
++#define PW_BORG_2           0x00008000L /* Display borg status */
+ #endif
+ 
+ #define PW_MAPS (PW_MAP | PW_OVERHEAD)
