@@ -339,8 +339,10 @@ SAVED_CONTROLS = (
     # 705 is the one control that casts Resist Poison (perma type 5, only
     # with a unique on the level). Since the donor moved to efb6a2d0 (#505),
     # whose vanilla build plays the stock Borg's exploration, its first cast
-    # comes at game turn 45381, so it plays to 60000 (#502).
-    SavedControl(705, 0, 2, 1000, 60000, depth=30, required_message=b"# Performing perma-spell"),
+    # comes at game turn 45381, so it plays to 60000 (#502). The marker names
+    # type 5, so that another perma-spell cannot stand in for it (#509 review).
+    SavedControl(705, 0, 2, 1000, 60000, depth=30,
+                 required_message=b"# Performing perma-spell type 5 with value "),
     SavedControl(
         4002, 1, 2, 1_000_029, 1_050_029, depth=11,
         required_message=b" power (slow)",

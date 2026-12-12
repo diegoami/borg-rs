@@ -341,6 +341,17 @@ class RatchetTests(unittest.TestCase):
             (Path(scratch) / "borg_x.rs").write_text(code)
             ratchet.measure(Path(scratch), rules, ["raw_ints"], used=used)
         self.assertEqual(ratchet.unused_exceptions(rules, used), [])
+        # #509 review: a whole-file rule does not cover a field; only a rule
+        # that names the field does. A position in a field's type is not a
+        # field, so the whole-file rule still covers it.
+        code = ("struct V { index: i32, n: i32 }\n"
+                "fn f(index: i32) {}")
+        star = {"raw_ints": [{"file": "borg_x.rs", "fn": "*", "reason": "r"}]}
+        self.assertEqual(self.count(code, "raw_ints", star), 1)
+        named = {"raw_ints": star["raw_ints"] + [{"file": "borg_x.rs", "fn": "V.index", "reason": "r"}]}
+        self.assertEqual(self.count(code, "raw_ints", named), 0)
+        self.assertEqual(ratchet.field_at("struct W { fp: Option<engine::F> }", 22), None)
+        self.assertEqual(ratchet.field_at("struct W { fp: Option<engine::F> }", 11), "W.fp")
 
     def test_action_records(self):
         code = ("fn f() { st.borg.no_rest_prep = 3; b.see_inv -= 1; m.times += 1; if x.see_inv == 0 {} }\n"
