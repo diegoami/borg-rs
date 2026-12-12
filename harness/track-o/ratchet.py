@@ -12,8 +12,9 @@ Exceptions are named in `baseline.json` under "exceptions": a list of
 {"file", "fn", "reason"} per measure. `fn` is the name of the enclosing
 function (the innermost `fn` item that contains the position), a shell
 pattern of such names (`dungeon_*`), one field of a struct outside any
-function (`Struct.field`, #482; no committed rule uses this form at present),
-or "*" for the whole file. Positions inside an exception do not count. Every exception has
+function (`Struct.field`, #482), or "*" for the whole file. A struct field
+is excepted only by a rule that names it: "*" does not cover fields (#509
+review). Positions inside an exception do not count. Every exception has
 a reason, and the list is printed so that a reviewer sees it grow; an exception
 that excepts nothing fails the check (#437).
 """
@@ -178,8 +179,9 @@ STRUCT = re.compile(r"\bstruct\s+(\w+)[^;{]*\{")
 
 def field_at(code, pos):
     """`Struct.field` for a position on a field of a struct definition (the
-    field's name starts at `pos`), or None (#482)."""
-    name = re.match(r"\w+", code[pos:])
+    field's name, followed by its `:`, starts at `pos`), or None (#482). A
+    position inside a field's type is not a field (#509 review)."""
+    name = re.match(r"(\w+)\s*:(?!:)", code[pos:])
     if name is None:
         return None
     for m in STRUCT.finditer(code, 0, pos):
@@ -190,7 +192,7 @@ def field_at(code, pos):
                 break
             j += 1
         if m.end() <= pos < j:
-            return f"{m.group(1)}.{name.group(0)}"
+            return f"{m.group(1)}.{name.group(1)}"
     return None
 
 
@@ -501,8 +503,12 @@ def measure(root, exceptions=None, names=None, used=None):
                     # A signature measure names its own function.
                     fn = enclosing(funcs, pos)
                     field = field_at(code, pos) if fn is None else None
+                    # A struct field is excepted only by a rule that names
+                    # it (`Struct.field`): a whole-file rule does not cover
+                    # a field, so a field a widened measure starts to count
+                    # is not silently excepted (#509 review).
                     matched = [rule for rule in rules if rule["file"] == rel
-                               and (rule["fn"] == field if field and "." in rule["fn"]
+                               and (rule["fn"] == field if field
                                     else rule_matches(rule["fn"], fn))]
                     if matched:
                         if used is not None:

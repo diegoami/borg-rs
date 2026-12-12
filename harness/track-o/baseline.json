@@ -547,6 +547,16 @@
         "reason": "#482: the formula engine: a formula's range position, calculation and value positions in its own tables (math_section, get_value_index), not the game's indices. A whole-file rule: one position is a trait method declaration without a body (CalcEnv::calculate_from_value), which no function rule can name (#488 review)"
       },
       {
+        "file": "borg_formulas.rs",
+        "fn": "MathSection.calculation_index",
+        "reason": "#509 review: a calculation's position in the formula engine's own table (`math_section`), not the game's index"
+      },
+      {
+        "file": "borg_formulas.rs",
+        "fn": "ValueSec.index",
+        "reason": "#509 review: a parsed `value(type, name)`'s payload, whose meaning depends on `vtype`: a trait (`BI_*`) for VT_TRAIT, a position in the settings table for VT_CONFIG, an activation for VT_ACTIVATION, the game's class for VT_CLASS, an object kind (the `borg.has` index) for an item type, -1 for a name the parser did not find. No single type fits; typing it by kind is #510"
+      },
+      {
         "file": "borg_formulas/borg_formulas_parse.rs",
         "fn": "calculate",
         "reason": "#482: the formula engine: a formula's range position, calculation and value positions in its own tables (math_section, get_value_index), not the game's indices"
@@ -604,7 +614,7 @@
       {
         "file": "borg_messages.rs",
         "fn": "ReadMessage.index",
-        "reason": "#503: the donor's `index[i]` of a message table: a monster spell's index in the spell tables, a blow's message type in the hit-by table, so no one game type fits; the parsers compare it with both"
+        "reason": "#503, #509 review: the donor's `index[i]` of a message table: the loader stores a monster spell's index in the spell tables and a blow's message type in the hit-by table, but only the spell parsers read it (the hit-by parser reports from the matched text). Typing the payload by table is #510"
       },
       {
         "file": "borg_messages/borg_messages_init.rs",

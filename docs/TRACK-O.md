@@ -113,10 +113,11 @@ and a method of a trait's `impl` block also with the trait
 cover methods of two `impl` blocks in its file is refused. A field of a
 struct, outside any function, may be named as `Struct.field`
 (`MathSection.calculation_index`, #482): the exception covers that field and
-nothing else of the struct. No committed rule uses this form at present (the
-two it was added for were typed in #483); it is there for a field that a whole-file
-rule would otherwise have to cover. A `*` exception covers its whole file, code added to it later
-included.
+nothing else of the struct. It is the only form that covers a field: a `*`
+rule does not, so a field that a widened measure starts to count fails the
+ratchet until a rule names it (#509 review). A position inside a field's
+type is not a field. A `*` exception covers the rest of its whole file,
+code added to it later included.
 
 | Measure | Exact definition | Donor |
 | --- | --- | --- |
