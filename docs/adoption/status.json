@@ -651,7 +651,7 @@
   "engine_base_note": "The official import in the consumer milestone 12 moves the vendored engine base from e473720ed88a0f0c7ca66815cef3000eb4a38bc3 to the imported 42cd156ac9f95ddf4311e88dd7ad462292d6d1d6; borg-rs's own fork corrections (docs/FORK-CORRECTIONS.md) and harness hooks are unchanged.",
   "v17r_port_record": {
     "id": "c-v17r",
-    "state": "port_complete_engine_imported_c_target_accepted_by_owner_not_reviewed_not_merged_not_tagged",
+    "state": "reviewed_merged_tagged",
     "record": "docs/adoption/c-v17r/README.md",
     "receipt": "docs/validation/2026-12-05-c-v17r/README.md",
     "branch": "claude/fervent-faraday-2yw0q9",
@@ -682,8 +682,39 @@
       "full": "45/45",
       "options": "24/24",
       "rust_source_sha256_prefix": "9db759de719a9e31",
-      "c_source_sha256_prefix": "73ba660f9042ccd7"
+      "c_source_sha256_prefix": "73ba660f9042ccd7",
+      "at": "dce9ae16"
     },
-    "track_o_gate": "passes locally at dce9ae16; the workflow does not trigger on PRs into main"
+    "track_o_gate": "passes locally at dce9ae16; the workflow only triggers on feature/track-o* branches, not on PRs into main",
+    "merge_commit": "44545ac5e2294ce5564ee89a75388965d29276af",
+    "tag": "4.2.6-impact-v17",
+    "reviews": [
+      "e0db540",
+      "aea086e",
+      "c5830fb (notes closed at d9eaddeb)"
+    ],
+    "not_reviewed_separately": [
+      "dce9ae16 (Track O fix: Command::ClearMessage)",
+      "c2cfb911 (receipt refresh)"
+    ]
+  },
+  "track_p_line": {
+    "id": "track-p",
+    "record": "docs/TRACK-P.md",
+    "receipt": "docs/validation/2026-12-06-track-p-v17/README.md",
+    "branch": "track-p",
+    "base": "a4ccd0db06a35f680074a6a0218f1c5ab18285bf",
+    "review_anchor_branch": "track-p-base (merge of PR 493: b8aa847deea9edf9ca55f87e16360b9460ae48c8)",
+    "pin_for_consumers": "d491c4301da812d721d1ef06f023ea88f2ac8e56 (the last commit that changes the runtime; Rust 746dcdf1bfe071c0, C 45a3079cd742e1d1); by commit id, never by branch",
+    "head_at_review": "93ac288b3bba024c09d90f4462a8b8a8d9bf9be5",
+    "engine_commit": "57ec343debeb743092e1b58de48eaeb1255268b0",
+    "vanilla_pin_unchanged": "c14fa18b0c94c29904ce834f243a5d2af1152935",
+    "parity": {
+      "smoke": "3/3",
+      "full": "45/45",
+      "options": "24/24"
+    },
+    "pr": "https://github.com/diegoami/borg-rs/pull/493",
+    "not_tagged": "no tag form chosen for the line (the owner decides)"
   }
 }

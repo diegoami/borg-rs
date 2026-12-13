@@ -43,7 +43,9 @@ Tag names in borg-rs reuse the patched C milestone numbers. A tag in borg-rs and
 | (no v14 tag) | | better-borg-c v14 `cdfb6d477`, folded into v15R | |
 | `4.2.6-impact-v15` | `007e3a1b` | better-borg-c v15 `646ebfc2a` (v15R) | `574b618c3` |
 | `4.2.6-impact-v16` | `62899a63` | patched-borg-c v16, native snapshot `83e38276` (package `86ffcb7f`) | `c14fa18b0` (`4.2.6-297-gc14fa18b0`) |
-| `4.2.6-impact-v17` | (to be placed on the merge of PR #467) | patched-borg-c v17 `e08c901e` (v17R): patches 0151 to 0154 carried, 0146 to 0150 shown present, 0102 retired for the upstream text | `57ec343de` |
+| `4.2.6-impact-v17` | `44545ac5` | patched-borg-c v17 `e08c901e` (v17R): patches 0151 to 0154 carried, 0146 to 0150 shown present, 0102 retired for the upstream text | `57ec343de` |
+
+The **`track-p` carry line** (not a tag) carries patched-borg-c v17 in the v16 structure of the Rust Borg, from base `a4ccd0db`, for Track R and Parametrized-Borg ([TRACK-P.md](TRACK-P.md)). Consumers pin it by commit id: `d491c430` is the last commit that changes the runtime (the line's head at review was `93ac288b`; its review anchor `track-p-base` is at `b8aa847d`). It plays the same logs as `4.2.6-impact-v17` on the 72 runs of the smoke, full and options suites.
 
 Two other tags mark family experiments, not carries: `4.2.6-rs-town-v11` (`0e0439aa`, the no-store negative baseline) and `4.2.6-rs-town-trip-m13-v1` (`1443c2d1`, the town and trip integration on M13). The family's own tag form is `4.2.6-impact-v10-<variant>` ([FAMILY.md](FAMILY.md)); none has been placed yet.
 
