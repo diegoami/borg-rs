@@ -352,6 +352,29 @@ class RatchetTests(unittest.TestCase):
         self.assertEqual(self.count(code, "raw_ints", named), 0)
         self.assertEqual(ratchet.field_at("struct W { fp: Option<engine::F> }", 22), None)
         self.assertEqual(ratchet.field_at("struct W { fp: Option<engine::F> }", 11), "W.fp")
+        # #509 re-review: a generic struct whose where clause holds a `;`
+        # (`[u8; 4]`) still has its fields found, so `*` does not cover them
+        # and a named rule does
+        code = "struct G<T> where T: AsRef<[u8; 4]> { value: T, index: usize }\n"
+        self.assertEqual(self.count(code, "raw_ints", star), 1)
+        named = {"raw_ints": [{"file": "borg_x.rs", "fn": "G.index", "reason": "r"}]}
+        self.assertEqual(self.count(code, "raw_ints", named), 0)
+        # a callback's parameter in a field's type is not the field: the
+        # named rule excepts the field only, and `*` covers the parameter
+        code = "struct V { index: usize, callback: fn(index: usize) }\n"
+        named = {"raw_ints": [{"file": "borg_x.rs", "fn": "V.index", "reason": "r"}]}
+        self.assertEqual(self.count(code, "raw_ints", named), 1)
+        self.assertEqual(self.count(code, "raw_ints", star), 1)
+        # a struct declared inside another's type owns its own fields
+        code = "struct Outer { data: [u8; { struct Inner { index: usize } 1 }] }\n"
+        self.assertEqual(ratchet.field_at(code, code.index("index")), "Inner.index")
+        named = {"raw_ints": [{"file": "borg_x.rs", "fn": "Inner.index", "reason": "r"}]}
+        self.assertEqual(self.count(code, "raw_ints", named), 0)
+        # attributes, visibility and a `->` in the generics; a tuple struct
+        # has no named fields
+        code = ("pub struct X<F: Fn() -> u8> {\n    #[doc(hidden)]\n    pub(crate) index: Vec<Option<(u8, u8)>>,\n"
+                "    pub n: i32,\n}\nstruct T(u8, fn(index: usize));\n")
+        self.assertEqual(sorted(ratchet.struct_fields(code).values()), ["X.index", "X.n"])
 
     def test_action_records(self):
         code = ("fn f() { st.borg.no_rest_prep = 3; b.see_inv -= 1; m.times += 1; if x.see_inv == 0 {} }\n"
