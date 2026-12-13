@@ -174,26 +174,97 @@ def functions(code):
     return found
 
 
-STRUCT = re.compile(r"\bstruct\s+(\w+)[^;{]*\{")
+STRUCT = re.compile(r"\bstruct\s+(\w+)")
+OPEN, CLOSE = "([{<", ")]}>"
+
+
+def struct_body(code, j):
+    """The `{` that opens a struct's named-field body, scanning from `j`
+    (after the struct's name) at the outer bracket depth: generics and a
+    where clause may hold `;`, `{` or `}` inside brackets (`[u8; 4]`), so
+    only a `{` or `;` at depth 0 counts. None for a tuple or unit struct
+    (`;` or `(` at depth 0 first) (#509 re-review)."""
+    depth = 0
+    while j < len(code):
+        c = code[j]
+        if c in "-=" and code[j + 1:j + 2] == ">":  # `->`, `=>`: not a bracket
+            j += 2
+            continue
+        if depth == 0:
+            if c == "{":
+                return j
+            if c in ";(":
+                return None
+        if c in OPEN:
+            depth += 1
+        elif c in CLOSE:
+            depth -= 1
+        j += 1
+    return None
+
+
+def struct_fields(code):
+    """`{position: "Struct.field"}` for every named field of every struct
+    in `code`: a name followed by `:` (not `::`) at the top level of the
+    struct's body, after the body's `{` or a `,`, its attributes and its
+    visibility. A name inside a field's type (a callback's parameter, a
+    path, a struct declared in a const block) is not one of this struct's
+    fields; a struct declared inside another is its own owner (#509
+    re-review)."""
+    fields = {}
+    for m in STRUCT.finditer(code):
+        body = struct_body(code, m.end())
+        if body is None:
+            continue
+        depth, j, expect = 0, body + 1, True
+        while j < len(code):
+            c = code[j]
+            if c in "-=" and code[j + 1:j + 2] == ">":
+                j += 2
+                continue
+            if depth == 0 and c == "}":
+                break
+            if depth == 0 and c == ",":
+                expect = True
+                j += 1
+                continue
+            if depth == 0 and expect:
+                rest = code[j:]
+                skip = re.match(r"\s+|#\s*\[|pub\s*\([^)]*\)|pub\b", rest)
+                if skip and skip.group(0).lstrip().startswith("#"):
+                    # an attribute: skip to its closing `]`
+                    k, d = j + skip.end(), 1
+                    while k < len(code) and d:
+                        d += {"[": 1, "]": -1}.get(code[k], 0)
+                        k += 1
+                    j = k
+                    continue
+                if skip:
+                    j += skip.end()
+                    continue
+                name = re.match(r"(\w+)\s*:(?!:)", rest)
+                if name:
+                    fields[j] = f"{m.group(1)}.{name.group(1)}"
+                expect = False
+                continue
+            if c in OPEN:
+                depth += 1
+            elif c in CLOSE:
+                depth -= 1
+            j += 1
+    return fields
+
+
+_FIELDS = {}
 
 
 def field_at(code, pos):
-    """`Struct.field` for a position on a field of a struct definition (the
-    field's name, followed by its `:`, starts at `pos`), or None (#482). A
-    position inside a field's type is not a field (#509 review)."""
-    name = re.match(r"(\w+)\s*:(?!:)", code[pos:])
-    if name is None:
-        return None
-    for m in STRUCT.finditer(code, 0, pos):
-        depth, j = 0, m.end() - 1
-        while j < len(code):
-            depth += {"{": 1, "}": -1}.get(code[j], 0)
-            if depth == 0:
-                break
-            j += 1
-        if m.end() <= pos < j:
-            return f"{m.group(1)}.{name.group(1)}"
-    return None
+    """`Struct.field` for a position on the name of a named field of a
+    struct definition, or None (#482, #509 review and re-review)."""
+    if code not in _FIELDS:
+        _FIELDS.clear()
+        _FIELDS[code] = struct_fields(code)
+    return _FIELDS[code].get(pos)
 
 
 def enclosing(funcs, pos):

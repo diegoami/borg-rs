@@ -115,8 +115,12 @@ struct, outside any function, may be named as `Struct.field`
 (`MathSection.calculation_index`, #482): the exception covers that field and
 nothing else of the struct. It is the only form that covers a field: a `*`
 rule does not, so a field that a widened measure starts to count fails the
-ratchet until a rule names it (#509 review). A position inside a field's
-type is not a field. A `*` exception covers the rest of its whole file,
+ratchet until a rule names it (#509 review). A field is a name followed by
+`:` at the top level of its struct's body; the body is the first `{` after
+the struct's name at the outer bracket depth, so generics and a where clause
+(`T: AsRef<[u8; 4]>`) do not end it. A position inside a field's type (a
+path, a callback's parameter) is not a field, and a struct declared inside
+another's type owns its own fields (#509 re-review). A `*` exception covers the rest of its whole file,
 code added to it later included.
 
 | Measure | Exact definition | Donor |
