@@ -123,13 +123,21 @@ path, a callback's parameter) is not a field, and a struct declared inside
 another's type owns its own fields (#509 re-review). A `Struct.field` rule
 that would cover fields of two structs of the same name in its file is
 refused, and a raw identifier (`r#type`) is named without its `r#`. A
-trait's method declared without a body is named `Trait::method`. A `*`
+trait's method declared without a body is named `Trait::method`: the
+trait is the innermost whose body holds it, the method is at that body's
+top level, and a rule naming methods of two traits of one name is refused
+(#509 fourth review). A `fn` whose signature closes a bracket it never
+opened, or meets a `}`, sits in a token tree (a macro's matcher) and is not
+a function. A `*`
 exception covers the rest of its whole file, code added to it later
 included, but for `raw_ints` only positions inside a function: a position
 outside every function that no exact rule names (an enum variant's or a
 union's field, a const's type, a callback's parameter in a field's type)
 counts, so the measure fails closed where the scanner cannot name a
-position (#509 third review).
+position (#509 third review). The scanners that find functions, fields and declarations
+are text scanners, not a Rust parser: they are checked against the
+Borg's own source and against every form the #509 reviews raised, not
+against every valid Rust form. Replacing them with a parser is #514.
 
 | Measure | Exact definition | Donor |
 | --- | --- | --- |
