@@ -410,6 +410,32 @@ class RatchetTests(unittest.TestCase):
         rule = {"raw_ints": [{"file": "borg_x.rs", "fn": "V.index", "reason": "r"}]}
         with self.assertRaises(ValueError):
             self.count(code, "raw_ints", rule)
+        # #509 fourth review: a `fn` in a macro's matcher is not a function,
+        # and the next item's `{` is not its body, so `*` does not cover
+        # the field or the variant's field after it
+        for tree in ("(fn marker) => ()", "($x:ident) => { fn marker }", "[fn marker] => []"):
+            code = f"macro_rules! m {{ {tree} }}\nstruct S {{ index: usize }}\nenum E {{ A {{ index: usize }} }}\n"
+            self.assertEqual(self.count(code, "raw_ints", star), 2, code)
+            rule = {"raw_ints": [{"file": "borg_x.rs", "fn": "S.index", "reason": "r"}]}
+            self.assertEqual(self.count(code, "raw_ints", rule), 1, code)
+        # a function a macro's transcriber defines is still one
+        code = "macro_rules! m { () => { fn g(index: usize) {} } }\n"
+        self.assertEqual(self.count(code, "raw_ints", star), 0)
+        # a trait declared in another's const block owns its own methods
+        code = "trait Outer { const N: usize = { trait Inner { fn f(index: usize); } 1 }; }\n"
+        for fn, n in (("Outer::f", 1), ("Inner::f", 0)):
+            rule = {"raw_ints": [{"file": "borg_x.rs", "fn": fn, "reason": "r"}]}
+            self.assertEqual(self.count(code, "raw_ints", rule), n, fn)
+        # a method declared after a default body is still the trait's
+        code = "trait T { fn g(&self) -> u8 { 1 } fn f(&self, index: usize); }\n"
+        rule = {"raw_ints": [{"file": "borg_x.rs", "fn": "T::f", "reason": "r"}]}
+        self.assertEqual(self.count(code, "raw_ints", rule), 0)
+        # a method rule that names two traits of the same name is refused
+        code = ("mod a { trait T { fn f(&self, index: usize); } }\n"
+                "mod b { trait T { fn f(&self, index: usize); } }\n")
+        rule = {"raw_ints": [{"file": "borg_x.rs", "fn": "T::f", "reason": "r"}]}
+        with self.assertRaises(ValueError):
+            self.count(code, "raw_ints", rule)
 
     def test_action_records(self):
         code = ("fn f() { st.borg.no_rest_prep = 3; b.see_inv -= 1; m.times += 1; if x.see_inv == 0 {} }\n"

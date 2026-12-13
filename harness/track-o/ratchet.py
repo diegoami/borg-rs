@@ -149,15 +149,24 @@ def functions(code):
             if ch in "(<[":
                 depth += 1
             elif ch in ")>]":
-                # `->` is not a closing angle bracket.
-                if not (ch == ">" and code[j - 1] == "-"):
+                # `->` and `=>` are not closing angle brackets.
+                if not (ch == ">" and code[j - 1] in "-="):
                     depth -= 1
+                    # A bracket closed that the signature never opened, or
+                    # a `}`, ends the token tree the `fn` sits in (a macro's
+                    # matcher, `(fn marker) => ...`): it is not an item, and
+                    # the next item's `{` is not its body (#509 fourth
+                    # review).
+                    if depth < 0:
+                        break
+            elif ch == "}":
+                break
             elif ch == ";" and depth <= 0:
                 break
             elif ch == "{" and depth <= 0:
                 break
             j += 1
-        if j >= len(code) or code[j] == ";":
+        if j >= len(code) or code[j] != "{":
             continue
         signature = code[m.start():j]
         level, k = 0, j
@@ -297,9 +306,14 @@ def _field_entry(code, pos):
 
 
 def decl_at(code, pos):
-    """`Trait::method` for a position in the signature of a trait method
-    declared without a body (`fn name(...) -> T;`), which no function
-    contains, or None (#509 re-review)."""
+    """`("Trait::method", body offset)` for a position in the signature of
+    a trait method declared without a body (`fn name(...) -> T;`), which no
+    function contains, or None (#509 re-review). The trait is the innermost
+    one whose body holds `pos`, and the method is declared at the top level
+    of that body, so a trait declared inside another's const block is its
+    own owner; the body offset tells two traits of one name apart (#509
+    fourth review)."""
+    best = None
     for m in TRAIT.finditer(code, 0, pos):
         body = code.find("{", m.end())
         if body < 0 or body > pos:
@@ -310,12 +324,28 @@ def decl_at(code, pos):
             if depth == 0:
                 break
             j += 1
-        if not body < pos < j:
-            continue
-        fns = list(re.finditer(r"\bfn\s+(?:r#)?(\w+)", code[body:pos]))
-        if fns and not re.search(r"[{};]", code[body + fns[-1].end():pos]):
-            return f"{m.group(1)}::{fns[-1].group(1)}"
-    return None
+        if body < pos < j and (best is None or body > best[1]):
+            best = (m.group(1), body)
+    if best is None:
+        return None
+    trait, body = best
+    # the last `fn` at the top level of the trait's body before `pos`, with
+    # no `;`, `{` or `}` at that level between it and `pos`
+    d, j, last = _Depth(), body + 1, None
+    while j < pos:
+        if d.top:
+            if code[j] in ";{}":
+                last = None
+            else:
+                f = re.match(r"\bfn\s+(?:r#)?(\w+)", code[j:])
+                if f and not re.match(r"\w", code[j - 1]):
+                    last = f.group(1)
+                    j += f.end()
+                    continue
+        j = d.step(code, j)
+    if last is None:
+        return None
+    return (f"{trait}::{last}", body)
 
 
 # Measures whose positions outside a function (a struct field, a trait
@@ -634,7 +664,9 @@ def measure(root, exceptions=None, names=None, used=None):
                     # A signature measure names its own function.
                     fn = enclosing(funcs, pos)
                     entry = _field_entry(code, pos) if fn is None else None
-                    item = entry[0] if entry else (decl_at(code, pos) if fn is None else None)
+                    if entry is None and fn is None:
+                        entry = decl_at(code, pos)
+                    item = entry[0] if entry else None
                     # A struct field is excepted only by a rule that names
                     # it (`Struct.field`): a whole-file rule does not cover
                     # a field (#509 review). In a measure of
@@ -669,13 +701,15 @@ def measure(root, exceptions=None, names=None, used=None):
         if len(quals) > 1:
             raise ValueError(f"exception {name}: {rel}::{fn} names {len(quals)} functions "
                              f"({', '.join(sorted(quals))}); qualify it with its impl type and trait")
-    # A `Struct.field` rule must name one struct's field: two structs of the
-    # same name in one file (in two modules) need a rule each, which the
-    # form cannot tell apart, so the rule is refused (#509 re-review).
+    # A `Struct.field` or `Trait::method` rule must name one struct's field
+    # or one trait's method: two structs or traits of the same name in one
+    # file (in two modules) need a rule each, which the form cannot tell
+    # apart, so the rule is refused (#509 re-review and fourth review).
     for (name, rel, fn), bodies in sorted(owners.items()):
         if len(bodies) > 1:
-            raise ValueError(f"exception {name}: {rel}::{fn} names fields of {len(bodies)} structs; "
-                             f"rename one of the structs or type the field")
+            kind = "methods of" if "::" in fn else "fields of"
+            raise ValueError(f"exception {name}: {rel}::{fn} names {kind} {len(bodies)} items; "
+                             f"rename one of them or type the position")
     return counts, detail, excepted
 
 
