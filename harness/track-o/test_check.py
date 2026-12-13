@@ -360,11 +360,12 @@ class RatchetTests(unittest.TestCase):
         named = {"raw_ints": [{"file": "borg_x.rs", "fn": "G.index", "reason": "r"}]}
         self.assertEqual(self.count(code, "raw_ints", named), 0)
         # a callback's parameter in a field's type is not the field: the
-        # named rule excepts the field only, and `*` covers the parameter
+        # named rule excepts the field only. Outside a function nothing is
+        # covered by `*` (#509 re-review), so under `*` both count
         code = "struct V { index: usize, callback: fn(index: usize) }\n"
         named = {"raw_ints": [{"file": "borg_x.rs", "fn": "V.index", "reason": "r"}]}
         self.assertEqual(self.count(code, "raw_ints", named), 1)
-        self.assertEqual(self.count(code, "raw_ints", star), 1)
+        self.assertEqual(self.count(code, "raw_ints", star), 2)
         # a struct declared inside another's type owns its own fields
         code = "struct Outer { data: [u8; { struct Inner { index: usize } 1 }] }\n"
         self.assertEqual(ratchet.field_at(code, code.index("index")), "Inner.index")
@@ -374,7 +375,41 @@ class RatchetTests(unittest.TestCase):
         # has no named fields
         code = ("pub struct X<F: Fn() -> u8> {\n    #[doc(hidden)]\n    pub(crate) index: Vec<Option<(u8, u8)>>,\n"
                 "    pub n: i32,\n}\nstruct T(u8, fn(index: usize));\n")
-        self.assertEqual(sorted(ratchet.struct_fields(code).values()), ["X.index", "X.n"])
+        self.assertEqual(sorted(v[0] for v in ratchet.struct_fields(code).values()), ["X.index", "X.n"])
+        # #509 re-review: raw_ints fails closed outside functions. Each case
+        # below is counted under `*` alone and excepted by its named rule
+        # alone (which is then used): a tuple in a where clause, a `<` in a
+        # const default and in an array length, raw identifiers.
+        for code, item in (
+                ("struct W<T> where (T,): Sized { value: T, index: usize }\n", "W.index"),
+                ("struct C<const N: usize = { if 1 < 2 { 3 } else { 4 } }> { index: usize }\n", "C.index"),
+                ("struct F { buf: [u8; (1 < 2) as usize], index: usize }\n", "F.index"),
+                ("struct R { r#index: usize }\n", "R.index"),
+                ("struct r#type { index: usize }\n", "type.index")):
+            self.assertEqual(self.count(code, "raw_ints", star), 1, code)
+            rule = {"raw_ints": [{"file": "borg_x.rs", "fn": item, "reason": "r"}]}
+            self.assertEqual(self.count(code, "raw_ints", rule), 0, code)
+            used = set()
+            with TemporaryDirectory() as scratch:
+                (Path(scratch) / "borg_x.rs").write_text(code)
+                ratchet.measure(Path(scratch), rule, ["raw_ints"], used=used)
+            self.assertEqual(ratchet.unused_exceptions(rule, used), [], code)
+        # a position outside functions that no scanner names (an enum
+        # variant's field, a union's field) counts even under `*`
+        code = "enum E { A { index: usize } }\nunion N { index: usize, f: f32 }\n"
+        self.assertEqual(self.count(code, "raw_ints", star), 2)
+        # `*` still covers positions inside functions
+        self.assertEqual(self.count("fn f(index: usize) {}\n", "raw_ints", star), 0)
+        # a trait method declared without a body is named `Trait::method`
+        code = "trait T { fn f(&self, index: i32) -> i32; }\n"
+        self.assertEqual(self.count(code, "raw_ints", star), 1)
+        rule = {"raw_ints": [{"file": "borg_x.rs", "fn": "T::f", "reason": "r"}]}
+        self.assertEqual(self.count(code, "raw_ints", rule), 0)
+        # a field rule that names two structs of the same name is refused
+        code = "mod a { struct V { index: usize } }\nmod b { struct V { index: usize } }\n"
+        rule = {"raw_ints": [{"file": "borg_x.rs", "fn": "V.index", "reason": "r"}]}
+        with self.assertRaises(ValueError):
+            self.count(code, "raw_ints", rule)
 
     def test_action_records(self):
         code = ("fn f() { st.borg.no_rest_prep = 3; b.see_inv -= 1; m.times += 1; if x.see_inv == 0 {} }\n"

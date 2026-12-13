@@ -544,7 +544,12 @@
       {
         "file": "borg_formulas_calc.rs",
         "fn": "*",
-        "reason": "#482: the formula engine: a formula's range position, calculation and value positions in its own tables (math_section, get_value_index), not the game's indices. A whole-file rule: one position is a trait method declaration without a body (CalcEnv::calculate_from_value), which no function rule can name (#488 review)"
+        "reason": "#482: the formula engine: a formula's range position, calculation and value positions in its own tables (math_section, get_value_index), not the game's indices. A whole-file rule for the positions inside its functions; since the #509 re-review it covers nothing outside a function, and the trait method's declaration has its own rule (CalcEnv::calculate_from_value)"
+      },
+      {
+        "file": "borg_formulas_calc.rs",
+        "fn": "CalcEnv::calculate_from_value",
+        "reason": "#509 re-review: the declaration (without a body) of the trait method whose implementations the formula rules except: a formula's range position in the engine's own tables, not the game's index"
       },
       {
         "file": "borg_formulas.rs",
