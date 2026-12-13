@@ -120,8 +120,16 @@ ratchet until a rule names it (#509 review). A field is a name followed by
 the struct's name at the outer bracket depth, so generics and a where clause
 (`T: AsRef<[u8; 4]>`) do not end it. A position inside a field's type (a
 path, a callback's parameter) is not a field, and a struct declared inside
-another's type owns its own fields (#509 re-review). A `*` exception covers the rest of its whole file,
-code added to it later included.
+another's type owns its own fields (#509 re-review). A `Struct.field` rule
+that would cover fields of two structs of the same name in its file is
+refused, and a raw identifier (`r#type`) is named without its `r#`. A
+trait's method declared without a body is named `Trait::method`. A `*`
+exception covers the rest of its whole file, code added to it later
+included, but for `raw_ints` only positions inside a function: a position
+outside every function that no exact rule names (an enum variant's or a
+union's field, a const's type, a callback's parameter in a field's type)
+counts, so the measure fails closed where the scanner cannot name a
+position (#509 third review).
 
 | Measure | Exact definition | Donor |
 | --- | --- | --- |
