@@ -57,6 +57,21 @@ SRC_BEFORE=$("$ID" source-hash "$IMPL")
 if [ "$IMPL" = rust ] && [ "$RUST_PROFILE" = patched-v16 ]; then
     # Replay v16 with its original engine and data alongside the v17 tree.
     ln -sfn "$ROOT/vendor" "$ENGINE_PARENT/vendor"
+    STAGE=""
+    INVENTORY=""
+    trap 'rm -rf "$STAGE" "$INVENTORY"' EXIT
+    # Leftovers of a build that was killed. We hold the lock, so they are dead.
+    rm -rf "$ENGINE_PARENT"/.stage.* "$ENGINE_PARENT"/.inventory.*
+    STAGE_DIGEST="$ROOT/harness/stage-digest.py"
+    STAGE_MARKER=.borg-rs-patched-v16
+    # A digest, or a failure: an empty or failed result must never compare
+    # equal to anything or be written to the marker.
+    stage_digest() {
+        local out
+        out=$(python3 -I "$STAGE_DIGEST" "$@") || return 1
+        [[ $out =~ ^[0-9a-f]{64}$ ]] || return 1
+        printf '%s\n' "$out"
+    }
     # Stage exactly the files the engine tree has now: those git tracks or
     # does not ignore, minus tracked files deleted from the working tree.
     # The same list gives the key and the copy. Ignored files are neither.
@@ -66,33 +81,46 @@ if [ "$IMPL" = rust ] && [ "$RUST_PROFILE" = patched-v16 ]; then
             [ -e "$ROOT/angband/$f" ] || [ -L "$ROOT/angband/$f" ] || continue
             printf '%s\0' "$f"
         done > "$INVENTORY"
-    STAGE_DIGEST="$ROOT/harness/stage-digest.py"
-    STAGE_MARKER=.borg-rs-patched-v16
     # The key covers the patch too: it is part of the engine tree.
-    STAGE_KEY=$(python3 -I "$STAGE_DIGEST" "$ROOT/angband" --files0 "$INVENTORY")
-    # A reused stage keeps its file times, so make does not recompile the
-    # engine. Reuse it only if its key matches and its files still match
-    # what staging produced: a hand edit, an extra file or a changed mode
-    # restages it.
+    STAGE_KEY=$(stage_digest "$ROOT/angband" --files0 "$INVENTORY") || {
+        echo "cannot digest the engine tree for the patched-v16 stage" >&2; exit 1; }
+    # Reuse the stage only if its key matches and its files still match what
+    # staging produced; a hand edit, an extra file or a changed mode restages
+    # it. A reused stage keeps its file times, so make does not recompile.
     REUSE=no
+    MARK_KEY=""
+    MARK_DIGEST=""
     if [ -f "$ENGINE_SOURCE/$STAGE_MARKER" ]; then
         { read -r MARK_KEY; read -r MARK_DIGEST; } < "$ENGINE_SOURCE/$STAGE_MARKER" || true
-        if [ "${MARK_KEY:-}" = "$STAGE_KEY" ] && [ "${MARK_DIGEST:-}" = "$(python3 -I "$STAGE_DIGEST" "$ENGINE_SOURCE" --walk --exclude "$STAGE_MARKER")" ]; then
+        if [ "$MARK_KEY" = "$STAGE_KEY" ] && [[ $MARK_DIGEST =~ ^[0-9a-f]{64}$ ]] &&
+           CURRENT=$(stage_digest "$ENGINE_SOURCE" --walk --exclude "$STAGE_MARKER") &&
+           [ "$CURRENT" = "$MARK_DIGEST" ]; then
             REUSE=yes
         fi
     fi
     if [ "$REUSE" = no ]; then
         STAGE=$(mktemp -d "$ENGINE_PARENT/.stage.XXXXXX")
-        trap 'rm -rf "$STAGE" "$INVENTORY"' EXIT
-        tar -C "$ROOT/angband" --null -T "$INVENTORY" -cf - | tar -C "$STAGE" -xf -
+        # -m stamps the copy with the current time, newer than any object an
+        # earlier stage produced, so make recompiles what the new stage changes.
+        # -p keeps the modes whatever the umask.
+        tar -C "$ROOT/angband" --null -T "$INVENTORY" -cf - | tar -C "$STAGE" -xmpf -
+        # Bind the key to what was really copied, bytes and modes.
+        COPIED=$(stage_digest "$STAGE" --walk) || {
+            echo "cannot digest the copied patched-v16 stage" >&2; exit 1; }
+        if [ "$COPIED" != "$STAGE_KEY" ]; then
+            echo "the engine tree changed while the patched-v16 stage was copied" >&2; exit 1
+        fi
         (cd "$STAGE" && GIT_CEILING_DIRECTORIES="$ENGINE_PARENT" \
             git apply --no-index --whitespace=nowarn "$ROOT/angband/track-r-patched-v16.patch")
-        printf '%s\n%s\n' "$STAGE_KEY" \
-            "$(python3 -I "$STAGE_DIGEST" "$STAGE" --walk --exclude "$STAGE_MARKER")" > "$STAGE/$STAGE_MARKER"
+        PATCHED=$(stage_digest "$STAGE" --walk) || {
+            echo "cannot digest the patched-v16 stage" >&2; exit 1; }
+        printf '%s\n%s\n' "$STAGE_KEY" "$PATCHED" > "$STAGE/$STAGE_MARKER"
         rm -rf "$ENGINE_SOURCE"
         mv "$STAGE" "$ENGINE_SOURCE"
+        STAGE=""
     fi
     rm -f "$INVENTORY"
+    INVENTORY=""
     FEATURE_ARGS+=("-DBORG_PORT_ROOT=$ROOT")
 fi
 # Always pass BORG_IMPL: it is a CMake cache variable, so a build dir once

@@ -8,7 +8,9 @@
 The digest covers each file's relative path, kind (file, executable file or
 symlink) and contents (or link target). Timestamps and the owner are not part
 of it. Paths are sorted, so the same files give the same digest wherever they
-are listed from.
+are listed from. Each record carries the path's byte length, so a path with
+a newline in it cannot imitate other records. Anything but a regular file or
+a symlink is an error, so a FIFO cannot block the hash.
 """
 import hashlib
 import os
@@ -19,6 +21,8 @@ import sys
 def entry(root, rel):
     path = os.path.join(root, rel)
     st = os.lstat(path)
+    if not (stat.S_ISLNK(st.st_mode) or stat.S_ISREG(st.st_mode)):
+        sys.exit(f"stage-digest: unsupported file kind: {rel!r}")
     if stat.S_ISLNK(st.st_mode):
         return "l", hashlib.sha256(os.readlink(path).encode("utf-8", "surrogateescape")).hexdigest()
     kind = "x" if st.st_mode & stat.S_IXUSR else "f"
@@ -50,9 +54,10 @@ def main(argv):
                     files.append(name)  # a symlink to a directory is an entry
             rels += [os.path.relpath(os.path.join(base, n), root) for n in files]
     total = hashlib.sha256()
-    for rel in sorted(set(rels) - exclude):
+    for rel in sorted(set(rels) - exclude, key=os.fsencode):
         kind, digest = entry(root, rel)
-        total.update(f"{kind} {digest} {rel}\n".encode("utf-8", "surrogateescape"))
+        raw = os.fsencode(rel)
+        total.update(f"{kind} {digest} {len(raw)} ".encode() + raw + b"\n")
     print(total.hexdigest())
 
 
