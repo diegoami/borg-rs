@@ -757,20 +757,20 @@ pub(super) fn parse_monster_message(st: &mut BorgState, msg: &[u8], len: i32) ->
         && (prefix(msg, b"Something ") || prefix(msg, b"You "))
     {
         let found = patterns(&st.messages.spell_invis)
-            .find(|m| borg_message_contains(msg, m))
-            .map(|m| m.index);
-        if let Some(index) = found {
-            borg_react(st, msg, &tagged(format!("SPELL_{:03}:", index).as_bytes(), b"Something"));
+            .find(|m| borg_message_contains(msg, &m.pattern))
+            .map(|m| m.spell);
+        if let Some(spell) = found {
+            borg_react(st, msg, &tagged(format!("SPELL_{:03}:", spell.0).as_bytes(), b"Something"));
             return true;
         }
     }
     let spell = patterns(&st.messages.spell)
-        .find(|m| borg_message_contains(msg, m))
-        .map(|m| (m.index, strstr(msg, m.p1.as_deref().expect("p1"))));
-    if let Some((index, Some(start))) = spell {
+        .find(|m| borg_message_contains(msg, &m.pattern))
+        .map(|m| (m.spell, strstr(msg, m.pattern.p1.as_deref().expect("p1"))));
+    if let Some((spell, Some(start))) = spell {
         // `strnfmt(who, start - msg, "%s", msg)`
         let who = who_text(start, msg);
-        borg_react(st, msg, &tagged(format!("SPELL_{:03}:", index).as_bytes(), &who));
+        borg_react(st, msg, &tagged(format!("SPELL_{:03}:", spell.0).as_bytes(), &who));
         return true;
     }
 

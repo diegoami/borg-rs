@@ -3,6 +3,7 @@
 //! Moved from `borg_formulas.rs` (Track O2, O14), no body changed.
 
 use super::*;
+use crate::borg_types::{ActIdx, ClassIdx, ConfigIdx, KindIdx, TraitIdx};
 
 /// `parse_calculation_line(line, full_line)` (borg-formulas-calc.c).
 pub(super) fn parse_calculation<E: FormulaEnv>(env: &mut E, line: &[u8], full_line: &[u8]) -> i32 {
@@ -273,14 +274,15 @@ pub(super) fn get_value_type(value_type_name: &[u8]) -> value_type {
         .map_or(VT_NONE, |i| i as value_type - 1)
 }
 
-/// `get_value_index()`: turn the name in `value(type, name)` into an index
-/// that `calculate_from_value()` can use; -1 on failure.
+/// `get_value_index()`: turn the name in `value(type, name)` into a value
+/// that `calculate_from_value()` can use, its index typed by `t` (#510);
+/// `None` where the donor returns -1.
 pub(super) fn get_value_index<E: FormulaEnv>(
     env: &mut E,
     t: value_type,
     name: &[u8],
     full_line: &[u8],
-) -> i32 {
+) -> Option<ValueSec> {
     match t {
         VT_ACTIVATION => {
             // borg.txt is ASCII; a non-UTF-8 name cannot match an
@@ -294,13 +296,14 @@ pub(super) fn get_value_index<E: FormulaEnv>(
                     "value",
                     Some(b"** unable to find activation"),
                 );
+                return None;
             }
-            i
+            Some(ValueSec::Activation(ActIdx(i)))
         }
         VT_TRAIT => {
             for i in 0..BI_MAX as usize {
                 if stricmp_eq(crate::borg_trait::trait_name(i), name) {
-                    return i as i32;
+                    return Some(ValueSec::Trait(TraitIdx(i as u32)));
                 }
             }
             formula_error(
@@ -310,14 +313,14 @@ pub(super) fn get_value_index<E: FormulaEnv>(
                 "value",
                 Some(b"** unable to find trait"),
             );
-            -1
+            None
         }
         VT_CONFIG => {
             // (the table's NULL entry ends the C loop)
             for (i, setting) in crate::borg_init::BORG_SETTINGS.iter().enumerate() {
                 // +5 to get rid of borg_
                 if stricmp_eq(&setting.name.to_bytes()[5..], name) {
-                    return i as i32;
+                    return Some(ValueSec::Config(ConfigIdx(i as u16)));
                 }
             }
             formula_error(
@@ -327,15 +330,16 @@ pub(super) fn get_value_index<E: FormulaEnv>(
                 "value",
                 Some(b"** unable to find config"),
             );
-            -1
+            None
         }
-        VT_RANGE_INDEX => 1,
+        VT_RANGE_INDEX => Some(ValueSec::RangeIndex),
         VT_CLASS => {
             let i = env.find_class(name);
             if i == -1 {
                 formula_error(env, name, full_line, "value", Some(b"** invalid class"));
+                return None;
             }
-            i
+            Some(ValueSec::Class(ClassIdx(i as u32)))
         }
         VT_NONE | VT_NULL | VT_MAX => {
             formula_error(
@@ -345,7 +349,7 @@ pub(super) fn get_value_index<E: FormulaEnv>(
                 "value",
                 Some(b"** invalid value type"),
             );
-            -1
+            None
         }
         // lookup in the borg.has array
         _ => {
@@ -356,13 +360,14 @@ pub(super) fn get_value_index<E: FormulaEnv>(
             let sval = env.lookup_sval(tval, name);
             if sval == -1 {
                 formula_error_format(env, name, full_line, "value");
-                return -1;
+                return None;
             }
             let i = env.lookup_kind(tval, sval);
             if i == -1 {
                 formula_error_format(env, name, full_line, "value");
+                return None;
             }
-            i
+            Some(ValueSec::Item(t, KindIdx(i as u16)))
         }
     }
 }
@@ -370,14 +375,13 @@ pub(super) fn get_value_index<E: FormulaEnv>(
 /// `calculate_from_value()`: turn a value into a number that can be used
 /// in a formula.
 pub fn calculate_from_value(st: &BorgState, me: &Me, value: &ValueSec, range_index: i32) -> i32 {
-    let index = value.index as usize;
-    match value.vtype {
-        VT_ACTIVATION => me.borg.activation[index],
-        VT_TRAIT => me.borg.trait_[index],
-        VT_CONFIG => st.core.cfg[index],
-        VT_CLASS => (me.borg.tr(BI_CLASS) == value.index) as i32,
-        VT_RANGE_INDEX => range_index,
-        _ => me.borg.has[index],
+    match *value {
+        ValueSec::Activation(a) => me.borg.activation[a.ix()],
+        ValueSec::Trait(t) => me.borg.trait_[t.ix()],
+        ValueSec::Config(c) => st.core.cfg[c.ix()],
+        ValueSec::Class(c) => (me.borg.tr(BI_CLASS) == c.0 as i32) as i32,
+        ValueSec::RangeIndex => range_index,
+        ValueSec::Item(_, k) => me.borg.has[k.ix()],
     }
 }
 
@@ -431,12 +435,7 @@ pub(super) fn parse_value_in<E: FormulaEnv>(env: &mut E, line: &[u8], full_line:
         return None;
     }
 
-    let index = get_value_index(env, t, cstr(&buf, val2), full_line);
-    if index == -1 {
-        return None;
-    }
-
-    Some(ValueSec { vtype: t, index })
+    get_value_index(env, t, cstr(&buf, val2), full_line)
 }
 
 /// `get_section()`: dynamic formula lines are `name(xxx):name(xxx);`. If
