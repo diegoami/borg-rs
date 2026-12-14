@@ -11,17 +11,17 @@ pub(super) fn borg_read_message_equal(a: &ReadMessage, b: &ReadMessage) -> bool 
 
 /// Add a pattern to a table unless an equal one is there (`insert_msg`);
 /// `None` adds the NULL end.
-pub(super) fn insert_msg(msgs: &mut Option<Vec<ReadMessage>>, msg: Option<ReadMessage>) {
+pub(super) fn insert_msg<M: MessagePattern>(msgs: &mut Option<Vec<M>>, msg: Option<M>) {
     // this way we don't have to pre-create the array
     let v = msgs.get_or_insert_with(Vec::new);
 
     let Some(msg) = msg else {
         // NULL end (the C array is shrunk to fit here)
-        v.push(ReadMessage::default());
+        v.push(M::default());
         return;
     };
 
-    if !v.iter().any(|m| borg_read_message_equal(m, &msg)) {
+    if !v.iter().any(|m| borg_read_message_equal(m.pattern(), msg.pattern())) {
         v.push(msg);
     }
 }
@@ -58,8 +58,8 @@ pub(super) fn strchr(s: &[u8], c: u8) -> Option<usize> {
 /// would end up as
 /// " hits ", " followers with ", " ax and "
 /// hopefully this is enough to keep the messages as unique as possible
-pub(super) fn borg_load_read_message(message: &[u8], index: i32) -> ReadMessage {
-    let mut r = ReadMessage { index, ..ReadMessage::default() };
+pub(super) fn borg_load_read_message(message: &[u8]) -> ReadMessage {
+    let mut r = ReadMessage::default();
 
     let Some(close) = strchr(message, b'}') else {
         // no variables, use message as is
@@ -130,16 +130,17 @@ pub(super) fn borg_load_read_message(message: &[u8], index: i32) -> ReadMessage 
 /// Load the monster spell messages (`borg_init_spell_messages`).
 pub(super) fn borg_init_spell_messages(st: &mut BorgState) {
     for (index, levels) in engine::monster_spell_texts() {
-        let index = i32::from(index);
+        let spell = crate::borg_types::MonSpellIdx(index);
+        let entry = |m: &[u8]| Some(SpellMessage { pattern: borg_load_read_message(m), spell });
         for level in levels {
             if let Some(m) = &level.blind_message {
-                insert_msg(&mut st.messages.spell_invis, Some(borg_load_read_message(m, index)));
+                insert_msg(&mut st.messages.spell_invis, entry(m));
             }
             if let Some(m) = &level.message {
-                insert_msg(&mut st.messages.spell, Some(borg_load_read_message(m, index)));
+                insert_msg(&mut st.messages.spell, entry(m));
             }
             if let Some(m) = &level.miss_message {
-                insert_msg(&mut st.messages.spell, Some(borg_load_read_message(m, index)));
+                insert_msg(&mut st.messages.spell, entry(m));
             }
         }
     }
@@ -238,9 +239,11 @@ pub(super) fn borg_init_pain_messages(st: &mut BorgState) {
 
 /// Load the "player hit by" messages (`borg_init_hit_by_messages`).
 pub(super) fn borg_init_hit_by_messages(st: &mut BorgState) {
-    for (msgt, messages) in engine::blow_method_texts() {
+    // the donor also stores each blow's message type, which nothing reads
+    // (#510)
+    for (_msgt, messages) in engine::blow_method_texts() {
         for m in messages.iter().flatten() {
-            insert_msg(&mut st.messages.hit_by, Some(borg_load_read_message(m, msgt)));
+            insert_msg(&mut st.messages.hit_by, Some(borg_load_read_message(m)));
         }
     }
     // null terminate

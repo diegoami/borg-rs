@@ -45,12 +45,25 @@ use crate::state::BorgState;
 use crate::borg_item_analyze::borg_ego_has_random_power;
 use crate::{borg_io, engine};
 
-/// `struct value_sec`: a parsed `value(type, name)`.
+/// `struct value_sec`: a parsed `value(type, name)`. The donor's `type`
+/// and `index` are one variant each, so that the index carries its kind
+/// (#510).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct ValueSec {
-    /// `type` (`enum value_type`)
-    pub vtype: value_type,
-    pub index: i32,
+pub enum ValueSec {
+    /// `VT_ACTIVATION`: an activation (`borg.activation`)
+    Activation(crate::borg_types::ActIdx),
+    /// `VT_TRAIT`: a Borg trait (`borg.trait`)
+    Trait(crate::borg_types::TraitIdx),
+    /// `VT_CONFIG`: a Borg setting (`borg_cfg`)
+    Config(crate::borg_types::ConfigIdx),
+    /// `VT_CLASS`: true when the Borg is this class
+    Class(crate::borg_types::ClassIdx),
+    /// `VT_RANGE_INDEX`: the position in the range being evaluated (the
+    /// donor's index is a placeholder 1, never read)
+    RangeIndex,
+    /// an object type (`VT_NULL + tval`): the count of an object kind
+    /// (`borg.has`)
+    Item(value_type, crate::borg_types::KindIdx),
 }
 
 /// `struct math_section`: a number or the index of a calculation.
@@ -597,10 +610,9 @@ pub(crate) mod tests {
         );
         assert_eq!(
             env.st.formulas.power[2].value,
-            Some(ValueSec {
-                vtype: VT_TRAIT,
-                index: crate::borg_headers::borg_trait_h::BI_INT as i32
-            })
+            Some(ValueSec::Trait(crate::borg_types::TraitIdx(
+                crate::borg_headers::borg_trait_h::BI_INT
+            )))
         );
         assert_eq!(
             env.st.formulas.depth[0].reason.as_bytes(),
@@ -814,10 +826,10 @@ pub(crate) mod tests {
         check("Power\n[\nreward(value(potion, Healing));\n", true, &w);
         let mut env = TestEnv::new(true);
         assert!(!env.load("Power\n[\nreward(value(potion, cure light wounds));\n"));
-        let want = ValueSec {
-            vtype: crate::headers::list_tvals_h::VT_POTION,
-            index: TV_POTION as i32 * 100 + 2,
-        };
+        let want = ValueSec::Item(
+            crate::headers::list_tvals_h::VT_POTION,
+            crate::borg_types::KindIdx((TV_POTION as i32 * 100 + 2) as u16),
+        );
         let c = &env.st.formulas_calc.calculations[0];
         assert!(
             matches!(c.tokens[0].kind, crate::borg_formulas_calc::TokenKind::Value(v) if v == want)

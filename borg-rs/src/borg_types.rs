@@ -380,3 +380,32 @@ impl core::fmt::Display for SpellIdx {
         self.0.fmt(f)
     }
 }
+
+/// A Borg trait (`BI_*`): the index into the Borg's trait values
+/// (`borg.trait`) (#510).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct TraitIdx(pub u32);
+
+impl TraitIdx {
+    /// The index into `borg.trait`.
+    pub fn ix(self) -> usize {
+        self.0 as usize
+    }
+}
+
+/// A Borg setting by its position in the settings table (`borg_settings`,
+/// the values in `borg_cfg`) (#510).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct ConfigIdx(pub u16);
+
+impl ConfigIdx {
+    /// The index into `borg_cfg`.
+    pub fn ix(self) -> usize {
+        usize::from(self.0)
+    }
+}
+
+/// A monster spell by the game's index (`monster_spell.index`, the `RSF_*`
+/// flag) (#510).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct MonSpellIdx(pub u16);
