@@ -121,6 +121,9 @@ tool beside the ratchet (`harness/track-o/items/`, #514); the text
 scanners it replaced mis-scoped a valid Rust form in each review of #509.
 - **Function.** An item, `impl` or trait method with a body. Its owner is
   the type, and the trait, of the innermost `impl` block it is defined in.
+  A trait's default method has no owner; a function nested in it, or
+  anywhere else inside the trait, keeps the owner of the `impl` block
+  around the trait, if any (#521 review).
 - **Field.** A named field of a struct. A raw identifier (`r#type`) is
   named without its `r#`. A struct declared inside another's type owns its
   own fields.
@@ -129,7 +132,11 @@ scanners it replaced mis-scoped a valid Rust form in each review of #509.
 - **Ambiguous rule.** A `Struct.field` or `Trait::method` rule that would
   cover two structs or traits of the same name in its file is refused.
 - **Macro body.** The body of a macro (`macro_rules!` or an invocation) is
-  not parsed, so nothing in it is a function or a field.
+  not parsed, so nothing in it is a function or a field. A `macro_rules!`
+  body belongs to no function either, even inside one: a rule naming the
+  function does not cover it, and `*` does not (#521 review).
+- **Offsets.** Offsets are characters of the file as read, a leading byte
+  order mark included.
 - **Unparsable file.** A file the parser cannot read fails the check.
 
 A `*` exception covers the rest of its whole file, code added to it later

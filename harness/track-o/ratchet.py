@@ -185,10 +185,21 @@ def decl_at(text, pos):
     """`("Trait::method", body offset)` for a position in a trait method
     declared without a body (from its `fn` to its `;`), which no function
     contains, or None (#509 reviews, #514)."""
-    for start, end, name, body in parse(text)["decls"]:
-        if start <= pos < end:
-            return (name, body)
-    return None
+    # the innermost: a declaration inside another's signature (a trait in
+    # an array length's block) starts after it (#521 review)
+    found = [(start, name, body) for start, end, name, body in parse(text)["decls"] if start <= pos < end]
+    if not found:
+        return None
+    start, name, body = max(found)
+    return (name, body)
+
+
+def in_macro_definition(text, pos):
+    """Whether `pos` is in the body of a `macro_rules!` definition, which the
+    parser does not read: what it defines is no function, and a position in
+    it belongs to no function, not even one the definition sits in (#521
+    review)."""
+    return any(start <= pos < end for start, end in parse(text)["macros"])
 
 
 # Measures whose positions outside a function (a struct field, a trait
@@ -506,7 +517,7 @@ def measure(root, exceptions=None, names=None, used=None):
                 if rules:
                     funcs = funcs if funcs is not None else functions(text, code)
                     # A signature measure names its own function.
-                    fn = enclosing(funcs, pos)
+                    fn = None if in_macro_definition(text, pos) else enclosing(funcs, pos)
                     entry = struct_fields(text).get(pos) if fn is None else None
                     if entry is None and fn is None:
                         entry = decl_at(text, pos)

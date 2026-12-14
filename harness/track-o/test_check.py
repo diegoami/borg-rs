@@ -460,6 +460,30 @@ class RatchetTests(unittest.TestCase):
         self.assertEqual([f.name for f in ratchet.functions(text, code)], ["a"])
         self.assertEqual([f.name for f in ratchet.functions(text)], ["a", "b"])
 
+    def test_parser_review_521(self):
+        # a byte order mark does not shift the offsets
+        text = "﻿fn f(st: &mut BorgState) {}\n"
+        fns = ratchet.functions(text)
+        self.assertEqual([(f.name, text[f.start], f.signature[:4]) for f in fns], [("f", "{", "fn f")])
+        self.assertEqual(self.count(text, "fn_mut_state"), 1)
+        # the innermost declaration owns a parameter: a trait declared in
+        # an array length inside another trait's method
+        text = ("trait A { fn outer(&self, x: [u8; { trait B { fn inner(&self, index: usize); } 1 }]); }\n")
+        self.assertEqual(ratchet.decl_at(text, text.index("index"))[0], "B::inner")
+        # a macro_rules! body inside a function is not that function's code:
+        # a rule naming the function does not cover it
+        text = "fn outer() { macro_rules! m { () => { let index: usize = 0; } } }\n"
+        rule = {"raw_ints": [{"file": "borg_x.rs", "fn": "outer", "reason": "r"}]}
+        self.assertEqual(self.count(text, "raw_ints", rule), 1)
+        # a trait's default method has no owner, but a function nested in an
+        # impl method, inside a trait in a const, keeps the impl's owner
+        text = ("struct A;\nimpl A { fn m(&self) { trait T { fn d(&self) {} "
+                "const C: () = { fn local() {} }; } } }\n")
+        fns = {f.name: f for f in ratchet.functions(text)}
+        self.assertEqual(fns["d"].owner, None)
+        self.assertEqual(fns["m"].owner, "A")
+        self.assertEqual(fns["local"].owner, "A")
+
     def test_action_records(self):
         code = ("fn f() { st.borg.no_rest_prep = 3; b.see_inv -= 1; m.times += 1; if x.see_inv == 0 {} }\n"
                 "fn g() { borg_delete_kill(st, 1); borg_flow_take::borg_delete_take(st, 2); }\n"

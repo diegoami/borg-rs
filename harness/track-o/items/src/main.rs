@@ -13,7 +13,14 @@
 //!   one name apart;
 //! * `decls`: every trait method declared without a body, `[from, to,
 //!   "Trait::method", owner]`: from its `fn` keyword to the end of its `;`,
-//!   and the offset of its trait's body.
+//!   and the offset of its trait's body;
+//! * `macros`: the body of every `macro_rules!` definition, `[from, to]`,
+//!   which is not parsed: what it defines belongs to no function (#521
+//!   review).
+//!
+//! A trait's default method is in no `impl` block; any other function's
+//! owner is the innermost `impl` block around it. A leading byte-order mark
+//! counts as one character, as in Python (#521 review).
 //!
 //! Offsets count characters (Unicode scalar values) from the start of the
 //! text, as Python indexes a string. A function or item inside a macro's
@@ -28,6 +35,8 @@ use syn::visit::{self, Visit};
 struct Items {
     /// the character offset at which each line starts
     lines: Vec<usize>,
+    /// characters before the parsed text (a byte-order mark)
+    shift: usize,
     /// the `impl` blocks around the current item: (type, trait)
     impls: Vec<(Option<String>, Option<String>)>,
     /// the traits around the current item: (name, body offset)
@@ -35,6 +44,7 @@ struct Items {
     fns: Vec<String>,
     fields: Vec<String>,
     decls: Vec<String>,
+    macros: Vec<String>,
 }
 
 fn json_str(s: &str) -> String {
@@ -62,7 +72,7 @@ fn last_segment(path: &syn::Path) -> Option<String> {
 
 impl Items {
     fn at(&self, lc: LineColumn) -> usize {
-        self.lines[lc.line - 1] + lc.column
+        self.shift + self.lines[lc.line - 1] + lc.column
     }
 
     fn start(&self, span: Span) -> usize {
@@ -73,8 +83,9 @@ impl Items {
         self.at(span.end())
     }
 
-    fn function(&mut self, sig: &syn::Signature, block: &syn::Block) {
-        let (owner, tr) = self.impls.last().cloned().unwrap_or((None, None));
+    fn function(&mut self, sig: &syn::Signature, block: &syn::Block, in_impl: bool) {
+        let (owner, tr) =
+            if in_impl { self.impls.last().cloned().unwrap_or((None, None)) } else { (None, None) };
         let braces = block.brace_token.span;
         self.fns.push(format!(
             "[{}, {}, {}, {}, {}, {}]",
@@ -101,28 +112,27 @@ impl<'ast> Visit<'ast> for Items {
     }
 
     fn visit_item_fn(&mut self, f: &'ast syn::ItemFn) {
-        self.function(&f.sig, &f.block);
+        self.function(&f.sig, &f.block, true);
         visit::visit_item_fn(self, f);
     }
 
     fn visit_impl_item_fn(&mut self, f: &'ast syn::ImplItemFn) {
-        self.function(&f.sig, &f.block);
+        self.function(&f.sig, &f.block, true);
         visit::visit_impl_item_fn(self, f);
     }
 
     fn visit_item_trait(&mut self, t: &'ast syn::ItemTrait) {
         let body = self.start(t.brace_token.span.open());
         self.traits.push((t.ident.unraw().to_string(), body));
-        // a trait's default methods are not in an `impl` block
-        let impls = std::mem::take(&mut self.impls);
         visit::visit_item_trait(self, t);
-        self.impls = impls;
         self.traits.pop();
     }
 
     fn visit_trait_item_fn(&mut self, f: &'ast syn::TraitItemFn) {
         match (&f.default, &f.semi_token) {
-            (Some(block), _) => self.function(&f.sig, block),
+            // a trait's default method is in no `impl` block; a function
+            // nested in it keeps the innermost one around it
+            (Some(block), _) => self.function(&f.sig, block, false),
             (None, Some(semi)) => {
                 if let Some((name, body)) = self.traits.last().cloned() {
                     self.decls.push(format!(
@@ -137,6 +147,14 @@ impl<'ast> Visit<'ast> for Items {
             (None, None) => {}
         }
         visit::visit_trait_item_fn(self, f);
+    }
+
+    fn visit_item_macro(&mut self, m: &'ast syn::ItemMacro) {
+        if m.mac.path.is_ident("macro_rules") {
+            let span = m.mac.delimiter.span();
+            self.macros.push(format!("[{}, {}]", self.start(span.open()), self.end(span.close())));
+        }
+        visit::visit_item_macro(self, m);
     }
 
     fn visit_item_struct(&mut self, s: &'ast syn::ItemStruct) {
@@ -161,7 +179,10 @@ impl<'ast> Visit<'ast> for Items {
 fn main() {
     let mut text = String::new();
     std::io::stdin().read_to_string(&mut text).expect("read the source on standard input");
-    let file = match syn::parse_file(&text) {
+    // `syn` drops a leading byte-order mark before it counts columns
+    let body = text.strip_prefix('\u{feff}').unwrap_or(&text);
+    let shift = text.chars().count() - body.chars().count();
+    let file = match syn::parse_file(body) {
         Ok(file) => file,
         Err(e) => {
             let at = e.span().start();
@@ -170,18 +191,27 @@ fn main() {
         }
     };
     let mut lines = vec![0];
-    for (i, c) in text.chars().enumerate() {
+    for (i, c) in body.chars().enumerate() {
         if c == '\n' {
             lines.push(i + 1);
         }
     }
-    let mut items =
-        Items { lines, impls: Vec::new(), traits: Vec::new(), fns: Vec::new(), fields: Vec::new(), decls: Vec::new() };
+    let mut items = Items {
+        lines,
+        shift,
+        impls: Vec::new(),
+        traits: Vec::new(),
+        fns: Vec::new(),
+        fields: Vec::new(),
+        decls: Vec::new(),
+        macros: Vec::new(),
+    };
     items.visit_file(&file);
     println!(
-        "{{\"fns\": [{}], \"fields\": [{}], \"decls\": [{}]}}",
+        "{{\"fns\": [{}], \"fields\": [{}], \"decls\": [{}], \"macros\": [{}]}}",
         items.fns.join(", "),
         items.fields.join(", "),
-        items.decls.join(", ")
+        items.decls.join(", "),
+        items.macros.join(", ")
     );
 }
