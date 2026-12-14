@@ -41,39 +41,58 @@ if [ "$IMPL" = rust ]; then
         *) echo "Unknown Rust Borg profile: $RUST_PROFILE" >&2; exit 2;;
     esac
 fi
+if [ "$IMPL" = rust ] && [ "$RUST_PROFILE" = patched-v16 ]; then
+    ENGINE_SOURCE="$ROOT/build/engines/patched-v16/angband"
+    ENGINE_PARENT="$(dirname "$ENGINE_SOURCE")"
+    mkdir -p "$ENGINE_PARENT"
+    # Serialize v16 builds, receipt included: one build must not replace
+    # the stage, or delete or publish the BUILD_ID, while another build
+    # is working. The lock lasts until this script exits.
+    exec 9>"$ENGINE_PARENT/.lock"
+    flock 9
+fi
 ID="$ROOT/harness/identity.sh"
 rm -f "$BUILD/BUILD_ID"
 SRC_BEFORE=$("$ID" source-hash "$IMPL")
 if [ "$IMPL" = rust ] && [ "$RUST_PROFILE" = patched-v16 ]; then
     # Replay v16 with its original engine and data alongside the v17 tree.
-    ENGINE_SOURCE="$ROOT/build/engines/patched-v16/angband"
-    ENGINE_PARENT="$(dirname "$ENGINE_SOURCE")"
-    mkdir -p "$ENGINE_PARENT"
-    # Serialize v16 builds: one build must not replace the stage while
-    # another configures or compiles from it. The lock lasts until exit.
-    exec 9>"$ENGINE_PARENT/.lock"
-    flock 9
     ln -sfn "$ROOT/vendor" "$ENGINE_PARENT/vendor"
-    # The stage is keyed on the engine tree as it is in the working tree,
-    # which includes the patch. Reuse an identical stage, so its files
-    # keep their mtimes and make does not recompile the whole engine.
+    # Stage exactly the files the engine tree has now: those git tracks or
+    # does not ignore, minus tracked files deleted from the working tree.
+    # The same list gives the key and the copy. Ignored files are neither.
+    INVENTORY=$(mktemp "$ENGINE_PARENT/.inventory.XXXXXX")
+    git -C "$ROOT/angband" -c core.quotepath=off ls-files -z -c -o --exclude-standard \
+        | sort -zu | while IFS= read -r -d '' f; do
+            [ -e "$ROOT/angband/$f" ] || [ -L "$ROOT/angband/$f" ] || continue
+            printf '%s\0' "$f"
+        done > "$INVENTORY"
+    STAGE_DIGEST="$ROOT/harness/stage-digest.py"
     STAGE_MARKER=.borg-rs-patched-v16
-    STAGE_KEY=$(cd "$ROOT" &&
-        git -c core.quotepath=off ls-files -z -c -o --exclude-standard -- angband \
-        | sort -z | xargs -0 git hash-object -- \
-        | paste -d' ' - <(git -c core.quotepath=off ls-files -z -c -o --exclude-standard -- angband \
-            | sort -z | tr '\0' '\n') \
-        | sha256sum | cut -d' ' -f1)
-    if [ "$(cat "$ENGINE_SOURCE/$STAGE_MARKER" 2>/dev/null)" != "$STAGE_KEY" ]; then
+    # The key covers the patch too: it is part of the engine tree.
+    STAGE_KEY=$(python3 -I "$STAGE_DIGEST" "$ROOT/angband" --files0 "$INVENTORY")
+    # A reused stage keeps its file times, so make does not recompile the
+    # engine. Reuse it only if its key matches and its files still match
+    # what staging produced: a hand edit, an extra file or a changed mode
+    # restages it.
+    REUSE=no
+    if [ -f "$ENGINE_SOURCE/$STAGE_MARKER" ]; then
+        { read -r MARK_KEY; read -r MARK_DIGEST; } < "$ENGINE_SOURCE/$STAGE_MARKER" || true
+        if [ "${MARK_KEY:-}" = "$STAGE_KEY" ] && [ "${MARK_DIGEST:-}" = "$(python3 -I "$STAGE_DIGEST" "$ENGINE_SOURCE" --walk --exclude "$STAGE_MARKER")" ]; then
+            REUSE=yes
+        fi
+    fi
+    if [ "$REUSE" = no ]; then
         STAGE=$(mktemp -d "$ENGINE_PARENT/.stage.XXXXXX")
-        trap 'rm -rf "$STAGE"' EXIT
-        cp -a "$ROOT/angband/." "$STAGE/"
+        trap 'rm -rf "$STAGE" "$INVENTORY"' EXIT
+        tar -C "$ROOT/angband" --null -T "$INVENTORY" -cf - | tar -C "$STAGE" -xf -
         (cd "$STAGE" && GIT_CEILING_DIRECTORIES="$ENGINE_PARENT" \
             git apply --no-index --whitespace=nowarn "$ROOT/angband/track-r-patched-v16.patch")
-        echo "$STAGE_KEY" > "$STAGE/$STAGE_MARKER"
+        printf '%s\n%s\n' "$STAGE_KEY" \
+            "$(python3 -I "$STAGE_DIGEST" "$STAGE" --walk --exclude "$STAGE_MARKER")" > "$STAGE/$STAGE_MARKER"
         rm -rf "$ENGINE_SOURCE"
         mv "$STAGE" "$ENGINE_SOURCE"
     fi
+    rm -f "$INVENTORY"
     FEATURE_ARGS+=("-DBORG_PORT_ROOT=$ROOT")
 fi
 # Always pass BORG_IMPL: it is a CMake cache variable, so a build dir once

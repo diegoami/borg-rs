@@ -1,0 +1,60 @@
+#!/usr/bin/env python3
+"""Digest a directory's files for harness/build.sh's staged v16 engine.
+
+    stage-digest.py DIR --files0 LIST   the NUL-separated paths in LIST
+    stage-digest.py DIR --walk          every file under DIR
+    ... [--exclude NAME]                skip a top-level file
+
+The digest covers each file's relative path, kind (file, executable file or
+symlink) and contents (or link target). Timestamps and the owner are not part
+of it. Paths are sorted, so the same files give the same digest wherever they
+are listed from.
+"""
+import hashlib
+import os
+import stat
+import sys
+
+
+def entry(root, rel):
+    path = os.path.join(root, rel)
+    st = os.lstat(path)
+    if stat.S_ISLNK(st.st_mode):
+        return "l", hashlib.sha256(os.readlink(path).encode("utf-8", "surrogateescape")).hexdigest()
+    kind = "x" if st.st_mode & stat.S_IXUSR else "f"
+    digest = hashlib.sha256()
+    with open(path, "rb") as handle:
+        for chunk in iter(lambda: handle.read(1 << 20), b""):
+            digest.update(chunk)
+    return kind, digest.hexdigest()
+
+
+def main(argv):
+    exclude = set()
+    args = list(argv)
+    while "--exclude" in args:
+        i = args.index("--exclude")
+        exclude.add(args[i + 1])
+        del args[i:i + 2]
+    if len(args) < 2 or args[1] not in ("--files0", "--walk"):
+        sys.exit(__doc__)
+    root = args[0]
+    if args[1] == "--files0":
+        with open(args[2], "rb") as handle:
+            rels = [os.fsdecode(p) for p in handle.read().split(b"\0") if p]
+    else:
+        rels = []
+        for base, dirs, files in os.walk(root):
+            for name in dirs:
+                if os.path.islink(os.path.join(base, name)):
+                    files.append(name)  # a symlink to a directory is an entry
+            rels += [os.path.relpath(os.path.join(base, n), root) for n in files]
+    total = hashlib.sha256()
+    for rel in sorted(set(rels) - exclude):
+        kind, digest = entry(root, rel)
+        total.update(f"{kind} {digest} {rel}\n".encode("utf-8", "surrogateescape"))
+    print(total.hexdigest())
+
+
+if __name__ == "__main__":
+    main(sys.argv[1:])
