@@ -1,0 +1,16 @@
+[package]
+name = "track-o-items"
+version = "0.1.0"
+edition = "2021"
+publish = false
+description = "Track O ratchet: the items of a Rust source file (functions, struct fields, trait method declarations) with their offsets (#514)"
+
+# Its own workspace: a harness tool, not part of the Borg's crate.
+[workspace]
+
+[dependencies]
+proc-macro2 = { version = "1", features = ["span-locations"] }
+syn = { version = "2", default-features = false, features = ["full", "parsing", "visit", "printing"] }
+
+[profile.release]
+debug = false

@@ -178,7 +178,7 @@ def load(src):
     for path in ratchet.sources(src):
         text = path.read_text()
         code = ratchet.blank(text)
-        for f in ratchet.functions(code):
+        for f in ratchet.functions(text, code):
             body = code[f.start:f.end]
             # Leave out nested test modules' helpers: they never run in play.
             fns.setdefault((ratchet.module_file(path), f.name), []).append((path, f, body, code))

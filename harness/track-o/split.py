@@ -42,10 +42,10 @@ def depth_at(code, pos):
     return depth
 
 
-def top_level(code):
+def top_level(raw, code):
     """name -> Function for the free functions at the top of the file."""
     out = {}
-    for f in ratchet.functions(code):
+    for f in ratchet.functions(raw, code):
         if f.owner:
             continue
         sig = f.start - len(f.signature)
@@ -97,7 +97,7 @@ def main(argv):
     stem = module.stem
     raw = module.read_text()
     code = ratchet.blank(raw)
-    fns = top_level(code)
+    fns = top_level(raw, code)
     lines = raw.split("\n")
     taken = {}
     parts = []

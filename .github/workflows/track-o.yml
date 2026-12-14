@@ -20,6 +20,8 @@ jobs:
         with:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
           fetch-depth: 0
+      - name: Build the ratchet's Rust parser (#514)
+        run: cargo build --release --locked --manifest-path harness/track-o/items/Cargo.toml
       - name: Test the gate driver and the ratchet
         run: python3 -m unittest discover -s harness/track-o -v
       - name: Count the ratchet measures against the baseline

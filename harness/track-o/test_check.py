@@ -418,9 +418,10 @@ class RatchetTests(unittest.TestCase):
             self.assertEqual(self.count(code, "raw_ints", star), 2, code)
             rule = {"raw_ints": [{"file": "borg_x.rs", "fn": "S.index", "reason": "r"}]}
             self.assertEqual(self.count(code, "raw_ints", rule), 1, code)
-        # a function a macro's transcriber defines is still one
+        # a macro's body is not parsed (#514): a function its transcriber
+        # defines is not one, so its parameter counts even under `*`
         code = "macro_rules! m { () => { fn g(index: usize) {} } }\n"
-        self.assertEqual(self.count(code, "raw_ints", star), 0)
+        self.assertEqual(self.count(code, "raw_ints", star), 1)
         # a trait declared in another's const block owns its own methods
         code = "trait Outer { const N: usize = { trait Inner { fn f(index: usize); } 1 }; }\n"
         for fn, n in (("Outer::f", 1), ("Inner::f", 0)):
@@ -436,6 +437,28 @@ class RatchetTests(unittest.TestCase):
         rule = {"raw_ints": [{"file": "borg_x.rs", "fn": "T::f", "reason": "r"}]}
         with self.assertRaises(ValueError):
             self.count(code, "raw_ints", rule)
+
+    def test_parser_items(self):
+        # #514: the items come from a Rust parser; a text that does not
+        # parse is an error, not a silent count
+        with self.assertRaises(ValueError):
+            ratchet.parse("fn f( {")
+        text = ("impl<'a> From<A<'a>> for B<'a> { fn from(a: A<'a>) -> Self { todo!() } }\n"
+                "struct r#S { r#type: u8 }\n"
+                "trait T { fn f(&self, index: usize); fn g(&self) {} }\n")
+        fns = {f.name: f for f in ratchet.functions(text)}
+        # the impl block's type and trait, generics and all
+        self.assertEqual((fns["from"].owner, fns["from"].trait), ("B", "From"))
+        # a trait's default method is in no impl block
+        self.assertEqual((fns["g"].owner, fns["g"].trait), (None, None))
+        self.assertEqual([v[0] for v in ratchet.struct_fields(text).values()], ["S.type"])
+        at = text.index("index")
+        self.assertEqual(ratchet.decl_at(text, at)[0], "T::f")
+        # a function in a test module is left out where the code blanks it
+        text = "fn a() {}\n#[cfg(test)]\nmod tests { fn b() {} }\n"
+        code = ratchet.without_tests(ratchet.blank(text))
+        self.assertEqual([f.name for f in ratchet.functions(text, code)], ["a"])
+        self.assertEqual([f.name for f in ratchet.functions(text)], ["a", "b"])
 
     def test_action_records(self):
         code = ("fn f() { st.borg.no_rest_prep = 3; b.see_inv -= 1; m.times += 1; if x.see_inv == 0 {} }\n"
