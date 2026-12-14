@@ -675,14 +675,19 @@ mod tests {
             self.values_parsed.push(s.clone());
             let inner = s.to_ascii_lowercase();
             let inner = inner.strip_prefix("value(")?.strip_suffix(')')?;
-            let index = inner.trim().parse().ok()?;
-            Some(ValueSec { vtype: 0, index })
+            let index: u32 = inner.trim().parse().ok()?;
+            // `value(99)` stands for the range position
+            Some(if index == 99 {
+                ValueSec::RangeIndex
+            } else {
+                ValueSec::Trait(crate::borg_types::TraitIdx(index))
+            })
         }
         fn calculate_from_value(&mut self, v: &ValueSec, range_index: i32) -> i32 {
-            if v.index == 99 {
-                range_index
-            } else {
-                self.vals[v.index as usize]
+            match *v {
+                ValueSec::RangeIndex => range_index,
+                ValueSec::Trait(t) => self.vals[t.ix()],
+                _ => unreachable!(),
             }
         }
         fn formula_error(&mut self, _s: &[u8], _f: &[u8], label: &str, error: &str) {

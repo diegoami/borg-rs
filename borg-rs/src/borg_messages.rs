@@ -66,9 +66,33 @@ pub struct ReadMessage {
     pub p1: Option<Vec<u8>>,
     pub p2: Option<Vec<u8>>,
     pub p3: Option<Vec<u8>>,
-    /// `index[i]` of `struct borg_read_messages`: the spell index (or the
-    /// blow's message type)
-    pub index: i32,
+}
+
+/// An entry of a spell table: a pattern and the monster spell it reports,
+/// the donor's `index[i]` of `struct borg_read_messages`. The hit-by table
+/// holds patterns only: the donor stores a blow's message type there, which
+/// nothing reads (#510).
+#[derive(Clone, Debug, PartialEq, Eq, Default)]
+pub struct SpellMessage {
+    pub pattern: ReadMessage,
+    pub spell: crate::borg_types::MonSpellIdx,
+}
+
+/// An entry of a message table, seen as its pattern (#510).
+pub trait MessagePattern: Default {
+    fn pattern(&self) -> &ReadMessage;
+}
+
+impl MessagePattern for ReadMessage {
+    fn pattern(&self) -> &ReadMessage {
+        self
+    }
+}
+
+impl MessagePattern for SpellMessage {
+    fn pattern(&self) -> &ReadMessage {
+        &self.pattern
+    }
 }
 
 /// borg-messages.c globals and file statics.
@@ -88,9 +112,9 @@ pub struct MessagesState {
     /// `messages`)
     pub hit_by: Option<Vec<ReadMessage>>,
     /// `spell_msgs`: monster spells seen being cast
-    pub spell: Option<Vec<ReadMessage>>,
+    pub spell: Option<Vec<SpellMessage>>,
     /// `spell_invis_msgs`: monster spells cast unseen
-    pub spell_invis: Option<Vec<ReadMessage>>,
+    pub spell_invis: Option<Vec<SpellMessage>>,
 }
 
 impl Default for MessagesState {
@@ -333,8 +357,8 @@ fn borg_message_contains(value: &[u8], message: &ReadMessage) -> bool {
 /// The entries of a pattern table up to its NULL end (C loops `for (i =
 /// 0; msgs.messages[i].message_p1; i++)`). Panics if the table is not
 /// allocated (C dereferences NULL).
-fn patterns(t: &Option<Vec<ReadMessage>>) -> impl Iterator<Item = &ReadMessage> {
-    t.as_ref().expect("message table not initialised").iter().take_while(|m| m.p1.is_some())
+fn patterns<M: MessagePattern>(t: &Option<Vec<M>>) -> impl Iterator<Item = &M> {
+    t.as_ref().expect("message table not initialised").iter().take_while(|m| m.pattern().p1.is_some())
 }
 
 // ---------------------------------------------------------------------------
@@ -656,13 +680,12 @@ mod tests {
             p1: Some(p1.to_vec()),
             p2: p2.map(|s| s.to_vec()),
             p3: p3.map(|s| s.to_vec()),
-            index: 0,
         }
     }
 
     #[test]
     fn read_message_parts() {
-        let f = |s: &[u8]| borg_load_read_message(s, 0);
+        let f = borg_load_read_message;
         assert_eq!(f(b"You hear a scream."), rm(b"You hear a scream.", None, None));
         assert_eq!(f(b" lead space"), rm(b"lead space", None, None));
         assert_eq!(f(b"{name} hits you."), rm(b"hits you.", None, None));
@@ -697,8 +720,8 @@ mod tests {
         st.messages.suffix_pain = Some(list);
         // The pattern tables (spells, hits) are empty here: each ends at once
         st.messages.hit_by = Some(vec![ReadMessage::default()]);
-        st.messages.spell_invis = Some(vec![ReadMessage::default()]);
-        st.messages.spell = Some(vec![ReadMessage::default()]);
+        st.messages.spell_invis = Some(vec![SpellMessage::default()]);
+        st.messages.spell = Some(vec![SpellMessage::default()]);
         st.msgs = MsgState { siz: 4096, max: 256, buf: vec![0; 4096], pos: vec![0; 256], use_: vec![0; 257], ..MsgState::default() };
     }
 
