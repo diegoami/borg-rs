@@ -121,7 +121,7 @@ def load(src):
         code = ratchet.blank(raw)
         spans = owners(code)
         tests = [m.start() for m in re.finditer(r"#\[cfg\(test\)\]\s*(?:pub(?:\([^)]*\))?\s+)?mod\s+\w+", code)]
-        for f in ratchet.functions(code):
+        for f in ratchet.functions(raw, code):
             sig_start = f.start - len(f.signature)
             if any(t < sig_start for t in tests) and any(t < sig_start and _block_end(code, t) > sig_start for t in tests):
                 continue

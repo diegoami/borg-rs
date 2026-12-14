@@ -27,6 +27,8 @@ for ref in "$@"; do
   commit=$(git commit-tree "$tree" -p "$commit" -p "$other" -m "merged with $ref")
   echo "merged with $ref ($other): tree $tree"
 done
+# The ratchet's parser (items/, #514) builds once, in the checkout's target.
+export CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-$PWD/harness/track-o/items/target}"
 dir=$(mktemp -d)
 trap 'rm -rf "$dir"' EXIT
 git archive "$commit" | tar -x -C "$dir"
