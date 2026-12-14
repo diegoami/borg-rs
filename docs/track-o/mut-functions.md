@@ -511,7 +511,7 @@ signature does.
 |---|---|---|---|---|
 | borg_execute.rs | `apply_commands` |  |  | `borg_keypress`, `write_record` |
 | borg_execute.rs | `apply_records` |  |  | `write_record` |
-| borg_execute.rs | `write_record` | `st.borg.no_rest_prep`, `st.borg.see_inv`, `st.magic.magics` |  |  |
+| borg_execute.rs | `write_record` | `st.borg.no_rest_prep`, `st.borg.see_inv`, `st.borg.time`, `st.magic.magics` |  |  |
 | borg_io.rs | `borg_bell_impl` |  |  | `borg_oops` |
 | borg_io.rs | `borg_flush` | `st.io.key_tail`, `st.io.queued_direction` |  | `apply_commands` |
 | borg_io.rs | `borg_free_io` | `st.io.key_history`, `st.io.key_queue` |  | `apply_commands` |
@@ -580,7 +580,7 @@ signature does.
 | borg_store_buy.rs | `reset_money_scum` | `st.core.cfg` |  |  |
 | borg_store_sell.rs | `borg_free_store_sell` | `st.store_sell.best_item`, `st.store_sell.test_item` |  |  |
 | borg_store_sell.rs | `borg_init_store_sell` | `st.store_sell.best_item`, `st.store_sell.test_item` |  | `borg_free_store_sell` |
-| borg_think_dungeon/borg_think_dungeon_checks_first.rs | `dungeon_clock_reset` | `(in a check or command table: the table's signature)`, `st.borg.time` |  | `borg_warning` |
+| borg_think_dungeon/borg_think_dungeon_checks_first.rs | `dungeon_clock_reset` | `(in a check or command table: the table's signature)`, `st.borg.time` |  | `borg_oops`, `borg_warning` |
 | borg_think_dungeon/borg_think_dungeon_checks_first.rs | `dungeon_reset_avoidance` | `(in a check or command table: the table's signature)`, `st.borg.avoidance`, `st.danger.wipe` |  |  |
 | borg_trait.rs | `borg_trait_free` | `st.borg.activation`, `st.borg.has`, `st.borg.trait_` |  |  |
 | borg_trait.rs | `borg_trait_init` | `st.borg.activation`, `st.borg.has`, `st.borg.trait_` |  | `borg_trait_free` |
@@ -635,7 +635,7 @@ signature does.
 | borg_update/borg_update_fear.rs | `borg_fear_spell` | `st.borg.goal` |  |  |
 | borg_update/borg_update_map.rs | `borg_forget_map` | `st.cave`, `st.flow` |  | `borg_forget_view` |
 | borg_update.rs | `borg_handle_self` | `st.cave`, `st.update` |  |  |
-| borg_update.rs | `borg_update` | `st.borg.escapes`, `st.borg.goal`, `st.borg.mon`, `st.borg.morgoth_position`, `st.borg.oldchp`, `st.borg.panels`, `st.borg.status`, `st.borg.times_twitch`, `st.cave`, `st.core.w_x`, `st.core.w_y`, `st.fight_attack.successful_target`, `st.flow.track_step`, `st.msgs.len`, `st.msgs.num`, `st.update.do_update_lite`, `st.update.do_update_view`, `st.update.failure`, `st.update.o_w_x`, `st.update.o_w_y`, `st.update.old_c`, `st.update.wank_num` |  | `borg_alloc_detection`, `borg_follow_kill`, `borg_follow_take`, `borg_update_light`, `borg_update_map`, `borg_update_view`, `expire_kills`, `expire_takes`, `handle_late_messages`, `handle_messages`, `new_level`, `observe_kill_diff`, `observe_kill_move`, `observe_take_diff`, `observe_take_move`, `old_level`, `spread_monster_fear`, `track_wanks` |
+| borg_update.rs | `borg_update` | `st.borg.escapes`, `st.borg.goal`, `st.borg.light_here`, `st.borg.mon`, `st.borg.morgoth_position`, `st.borg.oldchp`, `st.borg.panels`, `st.borg.status`, `st.borg.times_twitch`, `st.cave`, `st.core.w_x`, `st.core.w_y`, `st.fight_attack.successful_target`, `st.flow.track_step`, `st.msgs.len`, `st.msgs.num`, `st.update.do_update_lite`, `st.update.do_update_view`, `st.update.failure`, `st.update.o_w_x`, `st.update.o_w_y`, `st.update.old_c`, `st.update.wank_num` |  | `borg_alloc_detection`, `borg_follow_kill`, `borg_follow_take`, `borg_update_light`, `borg_update_map`, `borg_update_view`, `expire_kills`, `expire_takes`, `handle_late_messages`, `handle_messages`, `new_level`, `observe_kill_diff`, `observe_kill_move`, `observe_take_diff`, `observe_take_move`, `old_level`, `spread_monster_fear`, `track_wanks` |
 | borg_update/borg_update_map.rs | `borg_update_map` |  |  | `update_map_grid` |
 | borg_update/borg_update_level.rs | `count_live_uniques` | `st.kills.race_death`, `st.prepared`, `st.prepared.depth_hunted_unique`, `st.prepared.first_living_unique`, `st.prepared.numb_live_unique` |  |  |
 | borg_update/borg_update_messages.rs | `created_traps_here` | `st.cave`, `st.update` |  |  |

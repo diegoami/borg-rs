@@ -174,7 +174,7 @@ borrow, a name defined in several places or called another way).
 | borg_flow/borg_flow_step.rs | `melt` | `st.act`, `st.item_val` | `borg_activate_item`, `borg_activate_ring`, `borg_spell` |  |
 | borg_flow_dark.rs | `borg_flow_dark_interesting` | `st.borg`, `st.cave`, `st.flow` | `(a view: Me::of, Means::of, Kit)`, `Means::of` |  |
 | borg_flow_kill/borg_flow_kill_near.rs | `borg_shoot_scoot_safe` | `st.borg`, `st.cave`, `st.game`, `st.kills`, `st.log` | `(a view: Me::of, Means::of, Kit)`, `Means::of`, `borg_danger`, `borg_danger_one_kill` |  |
-| borg_flow_misc.rs | `borg_check_rest` | `st.borg`, `st.cave`, `st.danger`, `st.game`, `st.kills` | `borg_danger`, `borg_danger_one_kill` |  |
+| borg_flow_misc.rs | `borg_check_rest` | `st.borg`, `st.cave`, `st.cmds`, `st.danger`, `st.game`, `st.kills` | `borg_danger`, `borg_danger_one_kill` |  |
 | borg_flow_misc/borg_flow_misc_flows.rs | `recover_grid_ok` | `st.borg`, `st.cave`, `st.game` | `borg_check_rest`, `borg_happy_grid_bold` |  |
 | borg_flow_stairs.rs | `borg_prep_leave_level_spells` | `st.borg`, `st.cmds`, `st.log` | `(a view: Me::of, Means::of, Kit)`, `Means::of`, `borg_spell_fail` |  |
 | borg_home_notice.rs | `borg_notice_home_as` |  | `borg_notice_home_aux` |  |

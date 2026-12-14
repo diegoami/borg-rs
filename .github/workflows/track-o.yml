@@ -1,11 +1,11 @@
 name: track-o
 on:
   pull_request:
-    branches: [feature/track-o, feature/track-o2]
+    branches: [feature/track-o, feature/track-o2, main]
   push:
     # Task branches too: pull-request events opened by an app token start
     # no workflow, pushes do.
-    branches: [feature/track-o, 'task/track-o-**', feature/track-o2, 'task/track-o2-**']
+    branches: [feature/track-o, 'task/track-o-**', feature/track-o2, 'task/track-o2-**', main]
   workflow_dispatch:
 
 permissions:
@@ -40,11 +40,12 @@ jobs:
           REF_NAME: ${{ github.ref_name }}
         run: |
           # The pull request's base; on a push, the track's integration branch
-          # (Track O2's branches compare with feature/track-o2).
+          # (Track O2's branches compare with feature/track-o2, main with main).
           base="$BASE_REF"
           if [ -z "$base" ]; then
             case "$REF_NAME" in
               feature/track-o2|task/track-o2-*) base=feature/track-o2 ;;
+              main) base=main ;;
               *) base=feature/track-o ;;
             esac
           fi
@@ -52,6 +53,21 @@ jobs:
             echo "$base has no baseline yet"; exit 0; }
           python3 harness/track-o/ratchet.py --against "$RUNNER_TEMP/base-baseline.json"
           git diff "origin/$base" -- harness/track-o/baseline.json
+      - name: The ratchet and its tests on the merged tree (#489)
+        env:
+          BASE_REF: ${{ github.base_ref }}
+          REF_NAME: ${{ github.ref_name }}
+        run: |
+          # A change can pass on its branch and fail once merged (#487). A pull
+          # request into main is merged with main, then with feature/track-o2
+          # (the next promotion); Track O2's branches are merged with main.
+          git fetch --no-tags origin main feature/track-o2
+          target="${BASE_REF:-$REF_NAME}"
+          case "$target" in
+            main) harness/track-o/merged.sh origin/main origin/feature/track-o2 ;;
+            feature/track-o2|task/track-o2-*) harness/track-o/merged.sh origin/main ;;
+            *) echo "no merged-tree check for $target" ;;
+          esac
 
   engine-free-tests:
     runs-on: ubuntu-24.04
@@ -69,7 +85,11 @@ jobs:
             cargo check --release --tests --manifest-path borg-rs/Cargo.toml --features "$features"
           done
 
+  # The play lanes compare with the frozen donor, so they do not run for main
+  # itself or a pull request into it: main may change how the Borg plays
+  # (a carry), and its own check is C/Rust parity (rust-test).
   gate:
+    if: github.base_ref != 'main' && github.ref_name != 'main'
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     strategy:
@@ -82,7 +102,7 @@ jobs:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
       - uses: dtolnay/rust-toolchain@stable
       - run: sudo apt-get update -qq && sudo apt-get install -y -qq bc libx11-dev
-      - name: Build the frozen Rust donor and the candidate
+      - name: Build the Rust donor and the candidate
         run: |
           donor=$(PYTHONPATH=harness/track-o python3 -c 'from check import DONOR; print(DONOR)')
           git fetch --no-tags --depth 1 origin "$donor"
@@ -131,6 +151,7 @@ jobs:
   # O10 (#418): the default (patched) build, the one releases ship. The gate
   # lanes above play the vanilla build only.
   patched:
+    if: github.base_ref != 'main' && github.ref_name != 'main'
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     strategy:
@@ -143,7 +164,7 @@ jobs:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
       - uses: dtolnay/rust-toolchain@stable
       - run: sudo apt-get update -qq && sudo apt-get install -y -qq bc cmake libx11-dev
-      - name: Check out the frozen Rust donor
+      - name: Check out the Rust donor
         run: |
           donor=$(PYTHONPATH=harness/track-o python3 -c 'from check import DONOR; print(DONOR)')
           git fetch --no-tags --depth 1 origin "$donor"

@@ -12,8 +12,9 @@ Exceptions are named in `baseline.json` under "exceptions": a list of
 {"file", "fn", "reason"} per measure. `fn` is the name of the enclosing
 function (the innermost `fn` item that contains the position), a shell
 pattern of such names (`dungeon_*`), one field of a struct outside any
-function (`Struct.field`, #482; no committed rule uses this form at present),
-or "*" for the whole file. Positions inside an exception do not count. Every exception has
+function (`Struct.field`, #482), or "*" for the whole file. A struct field
+is excepted only by a rule that names it: "*" does not cover fields (#509
+review). Positions inside an exception do not count. Every exception has
 a reason, and the list is printed so that a reviewer sees it grow; an exception
 that excepts nothing fails the check (#437).
 """
@@ -148,15 +149,24 @@ def functions(code):
             if ch in "(<[":
                 depth += 1
             elif ch in ")>]":
-                # `->` is not a closing angle bracket.
-                if not (ch == ">" and code[j - 1] == "-"):
+                # `->` and `=>` are not closing angle brackets.
+                if not (ch == ">" and code[j - 1] in "-="):
                     depth -= 1
+                    # A bracket closed that the signature never opened, or
+                    # a `}`, ends the token tree the `fn` sits in (a macro's
+                    # matcher, `(fn marker) => ...`): it is not an item, and
+                    # the next item's `{` is not its body (#509 fourth
+                    # review).
+                    if depth < 0:
+                        break
+            elif ch == "}":
+                break
             elif ch == ";" and depth <= 0:
                 break
             elif ch == "{" and depth <= 0:
                 break
             j += 1
-        if j >= len(code) or code[j] == ";":
+        if j >= len(code) or code[j] != "{":
             continue
         signature = code[m.start():j]
         level, k = 0, j
@@ -173,25 +183,177 @@ def functions(code):
     return found
 
 
-STRUCT = re.compile(r"\bstruct\s+(\w+)[^;{]*\{")
+STRUCT = re.compile(r"\bstruct\s+(?:r#)?(\w+)")
+TRAIT = re.compile(r"\btrait\s+(?:r#)?(\w+)")
+
+
+class _Depth:
+    """Bracket depth for the item scanners: `(`, `[` and `{` nest as
+    usual; `<` and `>` count only outside them, where they can only be
+    generics, so a comparison inside an expression (`{ 1 < 2 }`,
+    `[u8; (1 < 2) as usize]`) cannot unbalance them. `->` and `=>` are not
+    brackets (#509 re-review)."""
+
+    def __init__(self):
+        self.other = self.angle = 0
+
+    def step(self, code, j):
+        """Account for the character at `j`; return the next index."""
+        c = code[j]
+        if c in "-=" and code[j + 1:j + 2] == ">":
+            return j + 2
+        if c in "([{":
+            self.other += 1
+        elif c in ")]}":
+            self.other -= 1
+        elif self.other == 0 and c == "<":
+            self.angle += 1
+        elif self.other == 0 and c == ">":
+            self.angle -= 1
+        return j + 1
+
+    @property
+    def top(self):
+        return self.other == 0 and self.angle == 0
+
+
+def struct_body(code, j):
+    """The `{` that opens a struct's named-field body, scanning from `j`
+    (after the struct's name) at the outer bracket depth: generics and a
+    where clause may hold `;`, `(`, `{` or `}` inside brackets, so only a
+    `{` or `;` at depth 0 counts, and a `(` at depth 0 opens a tuple
+    struct's fields only before a `where` (#509 re-review). None for a
+    tuple or unit struct."""
+    d, after_where = _Depth(), False
+    while j < len(code):
+        c = code[j]
+        if d.top:
+            if c == "{":
+                return j
+            if c == ";" or (c == "(" and not after_where):
+                return None
+            if re.match(r"where\b", code[j:]) and not re.match(r"\w", code[j - 1]):
+                after_where = True
+        j = d.step(code, j)
+    return None
+
+
+def struct_fields(code):
+    """`{position: ("Struct.field", body offset)}` for every named field of
+    every struct in `code`: a name followed by `:` (not `::`) at the top
+    level of the struct's body, after the body's `{` or a `,`, its
+    attributes and its visibility. A name inside a field's type (a
+    callback's parameter, a path, a struct declared in a const block) is
+    not one of this struct's fields; a struct declared inside another is its
+    own owner. A raw identifier (`r#index`) is named without its `r#`
+    (#509 re-review)."""
+    fields = {}
+    for m in STRUCT.finditer(code):
+        body = struct_body(code, m.end())
+        if body is None:
+            continue
+        d, j, expect = _Depth(), body + 1, True
+        while j < len(code):
+            c = code[j]
+            if d.top and c == "}":
+                break
+            if d.top and c == ",":
+                expect = True
+                j += 1
+                continue
+            if d.top and expect:
+                rest = code[j:]
+                skip = re.match(r"\s+|#\s*\[|pub\s*\([^)]*\)|pub\b", rest)
+                if skip and skip.group(0).lstrip().startswith("#"):
+                    # an attribute: skip to its closing `]`
+                    k, n = j + skip.end(), 1
+                    while k < len(code) and n:
+                        n += {"[": 1, "]": -1}.get(code[k], 0)
+                        k += 1
+                    j = k
+                    continue
+                if skip:
+                    j += skip.end()
+                    continue
+                name = re.match(r"(r#)?(\w+)\s*:(?!:)", rest)
+                if name:
+                    # the measure's match is on the name, after any `r#`
+                    at = j + (2 if name.group(1) else 0)
+                    fields[at] = (f"{m.group(1)}.{name.group(2)}", body)
+                expect = False
+                continue
+            j = d.step(code, j)
+    return fields
+
+
+_FIELDS = {}
 
 
 def field_at(code, pos):
-    """`Struct.field` for a position on a field of a struct definition (the
-    field's name starts at `pos`), or None (#482)."""
-    name = re.match(r"\w+", code[pos:])
-    if name is None:
-        return None
-    for m in STRUCT.finditer(code, 0, pos):
-        depth, j = 0, m.end() - 1
+    """`Struct.field` for a position on the name of a named field of a
+    struct definition, or None (#482, #509 review and re-review)."""
+    found = _field_entry(code, pos)
+    return found[0] if found else None
+
+
+def _field_entry(code, pos):
+    """`("Struct.field", body offset)` for a field name at `pos`, or None;
+    the body offset tells two structs of the same name apart."""
+    if code not in _FIELDS:
+        _FIELDS.clear()
+        _FIELDS[code] = struct_fields(code)
+    return _FIELDS[code].get(pos)
+
+
+def decl_at(code, pos):
+    """`("Trait::method", body offset)` for a position in the signature of
+    a trait method declared without a body (`fn name(...) -> T;`), which no
+    function contains, or None (#509 re-review). The trait is the innermost
+    one whose body holds `pos`, and the method is declared at the top level
+    of that body, so a trait declared inside another's const block is its
+    own owner; the body offset tells two traits of one name apart (#509
+    fourth review)."""
+    best = None
+    for m in TRAIT.finditer(code, 0, pos):
+        body = code.find("{", m.end())
+        if body < 0 or body > pos:
+            continue
+        depth, j = 0, body
         while j < len(code):
             depth += {"{": 1, "}": -1}.get(code[j], 0)
             if depth == 0:
                 break
             j += 1
-        if m.end() <= pos < j:
-            return f"{m.group(1)}.{name.group(0)}"
-    return None
+        if body < pos < j and (best is None or body > best[1]):
+            best = (m.group(1), body)
+    if best is None:
+        return None
+    trait, body = best
+    # the last `fn` at the top level of the trait's body before `pos`, with
+    # no `;`, `{` or `}` at that level between it and `pos`
+    d, j, last = _Depth(), body + 1, None
+    while j < pos:
+        if d.top:
+            if code[j] in ";{}":
+                last = None
+            else:
+                f = re.match(r"\bfn\s+(?:r#)?(\w+)", code[j:])
+                if f and not re.match(r"\w", code[j - 1]):
+                    last = f.group(1)
+                    j += f.end()
+                    continue
+        j = d.step(code, j)
+    if last is None:
+        return None
+    return (f"{trait}::{last}", body)
+
+
+# Measures whose positions outside a function (a struct field, a trait
+# method's declaration) are excepted only by a rule that names the item:
+# `*` and other patterns cover their positions inside functions only, so a
+# position the item scanners cannot name counts instead of being excepted
+# unseen (fail closed, #509 re-review).
+NAMED_OUTSIDE_FUNCTIONS = {"raw_ints"}
 
 
 def enclosing(funcs, pos):
@@ -305,7 +467,9 @@ RAW_INT = re.compile(
     # #482: any index by name (`*_idx`, `*_index`)
     r"|\w+_idx|\w+_index"
     # #488 review: the donor's own class, book and spell indices
-    r"|sidx|bidx|cidx)"
+    r"|sidx|bidx|cidx"
+    # #503: a bare `index` or `idx`
+    r"|index|idx)"
     r"\s*:\s*(?:i8|i16|i32|i64|i128|isize|u8|u16|u32|u64|u128|usize)\b(?!\s*::)"
     # #468: a function named as a slot or an index (`*_slot`, `*_idx`, and
     # their `_as` forms) that returns one as a bare integer, or an Option of one;
@@ -480,6 +644,7 @@ def measure(root, exceptions=None, names=None, used=None):
     detail = {name: Counter() for name in names}
     excepted = {name: Counter() for name in names}
     seen = {}
+    owners = {}
     # The measures count the code that plays: test modules are left out.
     tests = test_files(root)
     for path in sources(root):
@@ -498,10 +663,26 @@ def measure(root, exceptions=None, names=None, used=None):
                     funcs = funcs if funcs is not None else functions(code)
                     # A signature measure names its own function.
                     fn = enclosing(funcs, pos)
-                    field = field_at(code, pos) if fn is None else None
-                    matched = [rule for rule in rules if rule["file"] == rel
-                               and (rule["fn"] == field if field and "." in rule["fn"]
-                                    else rule_matches(rule["fn"], fn))]
+                    entry = _field_entry(code, pos) if fn is None else None
+                    if entry is None and fn is None:
+                        entry = decl_at(code, pos)
+                    item = entry[0] if entry else None
+                    # A struct field is excepted only by a rule that names
+                    # it (`Struct.field`): a whole-file rule does not cover
+                    # a field (#509 review). In a measure of
+                    # NAMED_OUTSIDE_FUNCTIONS, nothing outside a function is
+                    # covered by a pattern: a position no scanner names
+                    # counts (#509 re-review).
+                    if item:
+                        matched = [rule for rule in rules if rule["file"] == rel and rule["fn"] == item]
+                    elif fn is None and name in NAMED_OUTSIDE_FUNCTIONS:
+                        matched = []
+                    else:
+                        matched = [rule for rule in rules if rule["file"] == rel
+                                   and rule_matches(rule["fn"], fn)]
+                    if entry:
+                        for rule in matched:
+                            owners.setdefault((name, rel, rule["fn"]), set()).add(entry[1])
                     if matched:
                         if used is not None:
                             used.update((name, rule["file"], rule["fn"]) for rule in matched)
@@ -520,6 +701,15 @@ def measure(root, exceptions=None, names=None, used=None):
         if len(quals) > 1:
             raise ValueError(f"exception {name}: {rel}::{fn} names {len(quals)} functions "
                              f"({', '.join(sorted(quals))}); qualify it with its impl type and trait")
+    # A `Struct.field` or `Trait::method` rule must name one struct's field
+    # or one trait's method: two structs or traits of the same name in one
+    # file (in two modules) need a rule each, which the form cannot tell
+    # apart, so the rule is refused (#509 re-review and fourth review).
+    for (name, rel, fn), bodies in sorted(owners.items()):
+        if len(bodies) > 1:
+            kind = "methods of" if "::" in fn else "fields of"
+            raise ValueError(f"exception {name}: {rel}::{fn} names {kind} {len(bodies)} items; "
+                             f"rename one of them or type the position")
     return counts, detail, excepted
 
 

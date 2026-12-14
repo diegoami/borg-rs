@@ -138,7 +138,7 @@ pub struct ClassSpell {
 /// An effect (`struct effect`) with what the game data fixes of its dice.
 #[derive(Clone, Debug, Default)]
 pub struct EffectEntry {
-    pub index: u16,
+    pub index: crate::borg_types::EffectIdx,
     pub subtype: i32,
     pub other: i32,
     pub dice: Dice,
@@ -185,7 +185,7 @@ pub fn randcalc_average(v: RandomValue, level: i32) -> i32 {
 /// except that a timed decrease with `other > 0` is `player->timed[subtype]
 /// / other`. `live` holds the values of the dice with expressions, in list
 /// order; `timed` reads `player->timed`.
-pub fn effect_values(list: &[EffectEntry], live: &[RandomValue], level: i32, timed: impl Fn(u32) -> i16) -> Vec<(u16, i32, i64)> {
+pub fn effect_values(list: &[EffectEntry], live: &[RandomValue], level: i32, timed: impl Fn(crate::borg_types::TmdIdx) -> i16) -> Vec<(u16, i32, i64)> {
     let mut live = live.iter();
     list.iter()
         .map(|e| {
@@ -195,9 +195,9 @@ pub fn effect_values(list: &[EffectEntry], live: &[RandomValue], level: i32, tim
                 Dice::Expression => randcalc_average(*live.next().expect("borg-rs: a live dice value is missing"), level),
             };
             if u32::from(e.index) == crate::headers::list_effects_h::EF_TIMED_DEC && e.other > 0 {
-                amount = i32::from(timed(e.subtype as u32)) / e.other;
+                amount = i32::from(timed(crate::borg_types::TmdIdx(e.subtype as u32))) / e.other;
             }
-            (e.index, e.subtype, i64::from(amount))
+            (e.index.0, e.subtype, i64::from(amount))
         })
         .collect()
 }
@@ -224,7 +224,8 @@ impl PlayerClass {
     /// `spell_by_index(p, index)` (player-spell.c) for a player of this
     /// class: the spell with this index counting through the books, or
     /// `None` where C returns NULL.
-    pub fn spell_by_index(&self, index: i32) -> Option<&ClassSpell> {
+    pub fn spell_by_index(&self, sidx: crate::borg_types::SpellIdx) -> Option<&ClassSpell> {
+        let index = sidx.0;
         if index < 0 || index >= self.total_spells {
             return None;
         }
@@ -791,12 +792,12 @@ mod tests {
     fn spell_by_index_counts_through_the_books() {
         // player-spell.c: spell_by_index walks the books, counting spells.
         let c = PlayerClass { total_spells: 5, books: vec![book(90, 1, &[0, 1]), book(90, 2, &[2, 3, 4])], ..Default::default() };
-        assert_eq!(c.spell_by_index(-1).map(|s| s.sidx), None);
-        assert_eq!(c.spell_by_index(0).map(|s| s.sidx), Some(crate::borg_types::SpellIdx(0)));
-        assert_eq!(c.spell_by_index(1).map(|s| s.sidx), Some(crate::borg_types::SpellIdx(1)));
-        assert_eq!(c.spell_by_index(2).map(|s| s.sidx), Some(crate::borg_types::SpellIdx(2)));
-        assert_eq!(c.spell_by_index(4).map(|s| s.sidx), Some(crate::borg_types::SpellIdx(4)));
-        assert_eq!(c.spell_by_index(5).map(|s| s.sidx), None);
+        assert_eq!(c.spell_by_index(crate::borg_types::SpellIdx(-1)).map(|s| s.sidx), None);
+        assert_eq!(c.spell_by_index(crate::borg_types::SpellIdx(0)).map(|s| s.sidx), Some(crate::borg_types::SpellIdx(0)));
+        assert_eq!(c.spell_by_index(crate::borg_types::SpellIdx(1)).map(|s| s.sidx), Some(crate::borg_types::SpellIdx(1)));
+        assert_eq!(c.spell_by_index(crate::borg_types::SpellIdx(2)).map(|s| s.sidx), Some(crate::borg_types::SpellIdx(2)));
+        assert_eq!(c.spell_by_index(crate::borg_types::SpellIdx(4)).map(|s| s.sidx), Some(crate::borg_types::SpellIdx(4)));
+        assert_eq!(c.spell_by_index(crate::borg_types::SpellIdx(5)).map(|s| s.sidx), None);
         // obj_kind_can_browse: the tval and sval of one of the books
         assert!(c.can_browse(90, 2));
         assert!(!c.can_browse(90, 3));
@@ -818,7 +819,7 @@ mod tests {
 
     #[test]
     fn effect_values_take_live_dice_in_order() {
-        let e = |index: u32, subtype, other, dice| EffectEntry { index: index as u16, subtype, other, dice };
+        let e = |index: u32, subtype, other, dice| EffectEntry { index: crate::borg_types::EffectIdx(index as u16), subtype, other, dice };
         let fixed = Dice::Fixed(RandomValue { base: 10, dice: 0, sides: 0, m_bonus: 0 });
         let list = [
             e(1, 0, 0, Dice::None),
@@ -829,7 +830,7 @@ mod tests {
             e(crate::headers::list_effects_h::EF_TIMED_DEC, 7, 2, fixed),
         ];
         let live = [RandomValue { base: 30, ..Default::default() }, RandomValue { base: 0, dice: 2, sides: 5, m_bonus: 0 }];
-        let got = effect_values(&list, &live, 0, |t| if t == 7 { 9 } else { 0 });
+        let got = effect_values(&list, &live, 0, |t| if t == crate::borg_types::TmdIdx(7) { 9 } else { 0 });
         let amounts: Vec<i64> = got.iter().map(|g| g.2).collect();
         assert_eq!(amounts, [0, 10, 30, 6, 4]);
         assert_eq!(got[4].1, 7);

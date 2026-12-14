@@ -413,13 +413,13 @@ impl GameView {
 
     /// `player_has_temporary_brand(player, idx)`: a timed effect with this
     /// temporary brand is on (false for an index no brand has).
-    pub fn has_temporary_brand(&self, idx: i32) -> bool {
-        usize::try_from(idx).ok().and_then(|i| self.temporary_brands.value().get(i)).copied().unwrap_or(false)
+    pub fn has_temporary_brand(&self, brand: crate::borg_types::BrandIdx) -> bool {
+        self.temporary_brands.value().get(brand.ix()).copied().unwrap_or(false)
     }
 
     /// `player_has_temporary_slay(player, idx)`.
-    pub fn has_temporary_slay(&self, idx: i32) -> bool {
-        usize::try_from(idx).ok().and_then(|i| self.temporary_slays.value().get(i)).copied().unwrap_or(false)
+    pub fn has_temporary_slay(&self, slay: crate::borg_types::SlayIdx) -> bool {
+        self.temporary_slays.value().get(slay.ix()).copied().unwrap_or(false)
     }
 
     /// `player_is_shapechanged(player)`.
@@ -454,16 +454,16 @@ impl GameView {
     }
 
     /// `spell_okay_to_cast(player, index)`: the spell is learned.
-    pub fn spell_okay_to_cast(&self, index: i32) -> bool {
+    pub fn spell_okay_to_cast(&self, sidx: crate::borg_types::SpellIdx) -> bool {
         // PY_SPELL_LEARNED (player.h)
-        self.spell_flags(crate::borg_types::SpellIdx(index)) & 0x01 != 0
+        self.spell_flags(sidx) & 0x01 != 0
     }
 
     /// `spell_chance(index)`: the fail rate of a spell; 100 where C finds
     /// no spell.
-    pub fn spell_chance(&self, index: i32) -> i16 {
+    pub fn spell_chance(&self, sidx: crate::borg_types::SpellIdx) -> i16 {
         let chances = self.spell_chances.value().as_ref().expect("borg-rs: spell chances read without a level");
-        usize::try_from(index).ok().and_then(|i| chances.get(i)).copied().unwrap_or(100)
+        usize::try_from(sidx.0).ok().and_then(|i| chances.get(i)).copied().unwrap_or(100)
     }
 
     /// The average magnitude of each effect of a kind at `level`, as
@@ -476,9 +476,9 @@ impl GameView {
 
     /// The same for the spell with this index (`spell_by_index`; panics
     /// where C gets NULL).
-    pub fn spell_effect_values(&self, index: i32, level: i32) -> Vec<(u16, i32, i64)> {
-        let spell = self.class().spell_by_index(index).expect("spell_by_index: no such spell");
-        crate::knowledge::effect_values(&spell.effect_list, &self.spell_dice.value()[index as usize], level, |t| self.timed(t))
+    pub fn spell_effect_values(&self, sidx: crate::borg_types::SpellIdx, level: i32) -> Vec<(u16, i32, i64)> {
+        let spell = self.class().spell_by_index(sidx).expect("spell_by_index: no such spell");
+        crate::knowledge::effect_values(&spell.effect_list, &self.spell_dice.value()[sidx.ix()], level, |t| self.timed(t))
     }
 
     /// `obj_kind_can_browse(&k_info[kidx])`: the player's class can
@@ -494,9 +494,9 @@ impl GameView {
     }
 
     /// `player->timed[idx]` (panics out of range).
-    pub fn timed(&self, idx: u32) -> i16 {
-        assert!((idx as usize) < self.timed.len(), "timed index out of range");
-        self.timed[idx as usize]
+    pub fn timed(&self, tmd: crate::borg_types::TmdIdx) -> i16 {
+        assert!(tmd.ix() < self.timed.len(), "timed index out of range");
+        self.timed[tmd.ix()]
     }
 
     /// `player_has(player, flag)`: `pf_has(player->state.pflags, flag)`.

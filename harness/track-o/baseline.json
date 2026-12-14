@@ -544,7 +544,22 @@
       {
         "file": "borg_formulas_calc.rs",
         "fn": "*",
-        "reason": "#482: the formula engine: a formula's range position, calculation and value positions in its own tables (math_section, get_value_index), not the game's indices. A whole-file rule: one position is a trait method declaration without a body (CalcEnv::calculate_from_value), which no function rule can name (#488 review)"
+        "reason": "#482: the formula engine: a formula's range position, calculation and value positions in its own tables (math_section, get_value_index), not the game's indices. A whole-file rule for the positions inside its functions; since the #509 re-review it covers nothing outside a function, and the trait method's declaration has its own rule (CalcEnv::calculate_from_value)"
+      },
+      {
+        "file": "borg_formulas_calc.rs",
+        "fn": "CalcEnv::calculate_from_value",
+        "reason": "#509 re-review: the declaration (without a body) of the trait method whose implementations the formula rules except: a formula's range position in the engine's own tables, not the game's index"
+      },
+      {
+        "file": "borg_formulas.rs",
+        "fn": "MathSection.calculation_index",
+        "reason": "#509 review: formula-local: a calculation's position in the formula engine's own table when `is_calculation` is true, or an immediate number when it is false (`reward(7)` stores 7, which evaluation returns as it is); not the game's index"
+      },
+      {
+        "file": "borg_formulas.rs",
+        "fn": "ValueSec.index",
+        "reason": "#509 review: a parsed `value(type, name)`'s payload, whose meaning depends on `vtype`: a trait (`BI_*`) for VT_TRAIT, a position in the settings table for VT_CONFIG, an activation for VT_ACTIVATION, the game's class for VT_CLASS, an object kind (the `borg.has` index) for an item type, and the placeholder 1 for VT_RANGE_INDEX (evaluation uses the range index instead). A lookup that fails returns -1, which `parse_value_in` rejects before a ValueSec is built. No single type fits; typing it by kind is #510"
       },
       {
         "file": "borg_formulas/borg_formulas_parse.rs",
@@ -585,6 +600,31 @@
         "file": "borg_town_traits.rs",
         "fn": "engine_index",
         "reason": "#482: the stable mapping between the engine's object-kind numbers and the record files' IDs, read by the native coverage reader; it converts the integers themselves"
+      },
+      {
+        "file": "borg_buy_strategy.rs",
+        "fn": "config_error",
+        "reason": "#503: a position in the Borg's own settings table (`cfg[index]`, a BORG_BUY_STRATEGY_* setting), not the game's index"
+      },
+      {
+        "file": "borg_buy_strategy.rs",
+        "fn": "selected",
+        "reason": "#503: a position in the Borg's own settings table (`cfg[index]`, a BORG_BUY_STRATEGY_* setting), not the game's index"
+      },
+      {
+        "file": "borg_init/borg_init_settings.rs",
+        "fn": "retired_verdict",
+        "reason": "#503: a position in the Borg's own table of retired settings (RETIRED_SETTINGS), not the game's index"
+      },
+      {
+        "file": "borg_messages.rs",
+        "fn": "ReadMessage.index",
+        "reason": "#503, #509 review: the donor's `index[i]` of a message table: the loader stores a monster spell's index in the spell tables and a blow's message type in the hit-by table, but only the spell parsers read it (the hit-by parser reports from the matched text). Typing the payload by table is #510"
+      },
+      {
+        "file": "borg_messages/borg_messages_init.rs",
+        "fn": "borg_load_read_message",
+        "reason": "#503: the donor's `index[i]` of a message table, stored in ReadMessage.index (a monster spell's index in the spell tables, a blow's message type in the hit-by table)"
       }
     ]
   },

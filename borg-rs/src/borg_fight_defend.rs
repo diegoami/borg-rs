@@ -433,7 +433,7 @@ pub fn borg_defend(st: &mut BorgState, p1: i32, rng: &mut dyn crate::rng::Draw) 
                 &format!(
                     "# Refreshing Resistance.  borg.resistance={}, player->={}, (ratio={})",
                     st.borg.resistance,
-                    st.game.timed(TMD_OPP_ACID),
+                    st.game.timed(crate::borg_types::TmdIdx(TMD_OPP_ACID)),
                     ratio
                 ),
             );

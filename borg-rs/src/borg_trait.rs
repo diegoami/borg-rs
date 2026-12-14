@@ -945,7 +945,7 @@ mod tests {
         dagger.ds = 4;
         dagger.weight = 12;
         if let Some(i) = brand {
-            dagger.brands[i] = true;
+            dagger.set_brand(crate::borg_types::BrandIdx(i));
         }
         st.items.items[crate::borg_item::inven_wield() as usize] = dagger;
         crate::test_state::snapshot(&mut st);

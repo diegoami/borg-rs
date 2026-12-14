@@ -357,7 +357,7 @@ fn supplies(item: &borg_item, ctx: &Context, origin: (i64, usize)) -> Vec<(usize
     });
     for (e, subtype, amount) in &mut effects {
         if reduction_cap(*subtype as u32).is_some() {
-            let timer = i64::from(st.game.timed(*subtype as u32)).max(0);
+            let timer = i64::from(st.game.timed(crate::borg_types::TmdIdx(*subtype as u32))).max(0);
             if u32::from(*e) == EF_CURE { *amount = timer.max(1); }
             if u32::from(*e) == EF_TIMED_DEC { *amount = (*amount).max(0).min(timer); }
         }
@@ -404,12 +404,12 @@ pub fn observe(st: &BorgState, stock: &Stock, kit: &[KitItem], journey: Journey)
     curve(HEAL, risk(BORG_TOWN_W_BLEEDING), journey.hp * exposure);
     curve(WOUNDS, 0, UNIT); // historical combined status ID is retained for replay
     for (cap, timed) in [(CUT, TMD_CUT), (STUN, TMD_STUN)] {
-        let timer = i64::from(st.game.timed(timed)).max(0);
+        let timer = i64::from(st.game.timed(crate::borg_types::TmdIdx(timed))).max(0);
         curve(cap, if timer > 0 { cfg(BORG_TOWN_W_BLEEDING) * UNIT } else { 0 }, -(timer * UNIT).max(UNIT));
     }
     curve(CONTROL, ordinary, exposure.max(UNIT));
     curve(POISON, if t(BI_ISPOISONED) > 0 { cfg(BORG_TOWN_W_POISON) * UNIT } else { 0 },
-        -(i64::from(st.game.timed(TMD_POISONED)).max(1) * UNIT));
+        -(i64::from(st.game.timed(crate::borg_types::TmdIdx(TMD_POISONED))).max(1) * UNIT));
     curve(PHASE, risk(BORG_TOWN_W_ESCAPE), exposure);
     curve(RECALL, cfg(BORG_TOWN_W_TRIP) * UNIT * journey.walk / journey.turns.max(journey.walk).max(1), UNIT);
     let damage_scale = journey.level * 2 + 4;
@@ -438,7 +438,7 @@ pub fn observe(st: &BorgState, stock: &Stock, kit: &[KitItem], journey: Journey)
     for (cap, condition) in [(CONFUSION, BI_ISCONFUSED), (BLIND, BI_ISBLIND), (FEAR, BI_ISAFRAID)] {
         curve(cap, if t(condition) > 0 { cfg(BORG_TOWN_W_RESTORE) * UNIT } else { ordinary }, if t(condition) > 0 {
             let timed = match cap { CONFUSION => TMD_CONFUSED, BLIND => TMD_BLIND, _ => TMD_AFRAID };
-            -(i64::from(st.game.timed(timed)).max(1) * UNIT)
+            -(i64::from(st.game.timed(crate::borg_types::TmdIdx(timed))).max(1) * UNIT)
         } else { exposure });
     }
     for stat in 0..5 {
@@ -475,7 +475,7 @@ pub fn observe(st: &BorgState, stock: &Stock, kit: &[KitItem], journey: Journey)
     for (si, spell) in st.magic.magics.iter().enumerate() {
         if spell.status < crate::borg_magic::BORG_MAGIC_TEST || spell.rating == 0
             || !crate::borg_magic::borg_spell_legal_fail(&Means::of(st), spell.spell_enum, 20) { continue; }
-        let effects = st.game.spell_effect_values(si as i32, journey.level as i32);
+        let effects = st.game.spell_effect_values(crate::borg_types::SpellIdx(si as i32), journey.level as i32);
         // Only information/access services suppress duplicate purchases.
         // Mana-free attacks and healing remain valuable alongside spells.
         if effects.iter().any(|&(e, _, amount)| u32::from(e) == EF_TELEPORT && amount <= 10) { model.curves[PHASE][1] = 0; }

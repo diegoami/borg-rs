@@ -479,13 +479,13 @@ pub fn borg_item_analyze(
                 continue;
             }
             if cfg!(feature = "vanilla-angband") {
-                /* the stock Borg keeps the game's own index */
-                item.brands[i] = true;
+                /* the stock Borg keeps the game's own index in the Borg's array */
+                item.set_brand(crate::borg_types::BrandIdx(i));
                 continue;
             }
             let (resist_flag, _, multiplier) = crate::knowledge::brand_resist_vuln_multiplier(i);
             if let Some(index) = brand_index(resist_flag, multiplier) {
-                item.brands[index.ix()] = true;
+                item.set_brand(index);
             }
         }
     }
@@ -624,12 +624,12 @@ pub fn borg_item_analyze(
 }
 
 /// Helper to see if an object kind does a certain thing
-/// (`borg_obj_has_effect`): `index` is the effect index, `subtype` its
+/// (`borg_obj_has_effect`): `index` is the effect, `subtype` its
 /// subtype (-1: any).
-pub fn borg_obj_has_effect(kind: u32, index: i32, subtype: i32) -> bool {
+pub fn borg_obj_has_effect(kind: u32, index: crate::borg_types::EffectIdx, subtype: i32) -> bool {
     crate::knowledge::kind_effects(crate::borg_types::KindIdx(kind as u16))
         .into_iter()
-        .any(|(i, s)| i32::from(i) == index && (s == subtype || subtype == -1))
+        .any(|(i, s)| i == index.0 && (s == subtype || subtype == -1))
 }
 
 /// Does an ego with these kind flags have a random power or sustain? (the
@@ -656,7 +656,7 @@ pub(crate) fn brand_index(resist_flag: i32, multiplier: i32) -> Option<crate::bo
     use crate::headers::list_mon_race_flags_h::{RF_IM_ACID, RF_IM_COLD, RF_IM_ELEC, RF_IM_FIRE, RF_IM_POIS};
     let weak = multiplier == 2;
     let flag = resist_flag as u32;
-    Some(crate::borg_types::BrandIdx(if flag == RF_IM_ACID {
+    Some(if flag == RF_IM_ACID {
         if weak { BORG_BRAND_ACID2 } else { BORG_BRAND_ACID3 }
     } else if flag == RF_IM_FIRE {
         if weak { BORG_BRAND_FIRE2 } else { BORG_BRAND_FIRE3 }
@@ -668,7 +668,7 @@ pub(crate) fn brand_index(resist_flag: i32, multiplier: i32) -> Option<crate::bo
         if weak { BORG_BRAND_POIS2 } else { BORG_BRAND_POIS3 }
     } else {
         return None;
-    }))
+    })
 }
 
 /// The brands an item is noted to have, in the order acid, lightning,
@@ -681,7 +681,8 @@ pub(crate) fn item_brands(item: &borg_item) -> [bool; 10] {
     use crate::borg_headers::borg_item_h::*;
     use crate::headers::list_elements_h::{ELEM_ACID, ELEM_COLD, ELEM_ELEC, ELEM_FIRE, ELEM_POIS};
     if cfg!(feature = "vanilla-angband") {
-        let by_element = |e: u32| item.brands[e as usize];
+        /* the stock Borg's reading: an element number as a brand index */
+        let by_element = |e: u32| item.brand(crate::borg_types::BrandIdx(e as usize));
         return [
             by_element(ELEM_ACID),
             by_element(ELEM_ELEC),
@@ -696,16 +697,16 @@ pub(crate) fn item_brands(item: &borg_item) -> [bool; 10] {
         ];
     }
     [
-        item.brands[BORG_BRAND_ACID2],
-        item.brands[BORG_BRAND_ELEC2],
-        item.brands[BORG_BRAND_FIRE2],
-        item.brands[BORG_BRAND_COLD2],
-        item.brands[BORG_BRAND_POIS2],
-        item.brands[BORG_BRAND_ACID3],
-        item.brands[BORG_BRAND_ELEC3],
-        item.brands[BORG_BRAND_FIRE3],
-        item.brands[BORG_BRAND_COLD3],
-        item.brands[BORG_BRAND_POIS3],
+        item.brand(BORG_BRAND_ACID2),
+        item.brand(BORG_BRAND_ELEC2),
+        item.brand(BORG_BRAND_FIRE2),
+        item.brand(BORG_BRAND_COLD2),
+        item.brand(BORG_BRAND_POIS2),
+        item.brand(BORG_BRAND_ACID3),
+        item.brand(BORG_BRAND_ELEC3),
+        item.brand(BORG_BRAND_FIRE3),
+        item.brand(BORG_BRAND_COLD3),
+        item.brand(BORG_BRAND_POIS3),
     ]
 }
 

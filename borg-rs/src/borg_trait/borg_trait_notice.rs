@@ -153,7 +153,7 @@ pub fn borg_notice_into(st: &mut BorgState, kit: &mut Kit, notice_swap: bool) {
 /// (`borg_notice_player`).
 pub fn borg_notice_player_into(game: &crate::game_view::LiveGame, kills: &crate::borg_flow_kill::KillState, kit: &mut Kit) {
     let p = game.notice();
-    let timed = |i: u32| i32::from(game.timed(i));
+    let timed = |i: u32| i32::from(game.timed(crate::borg_types::TmdIdx(i)));
     let (food_weak, food_hungry, food_full, food_max) = crate::knowledge::py_food_levels();
 
     {

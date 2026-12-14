@@ -519,7 +519,7 @@ pub fn borg_write_map(st: &mut BorgState, ask: bool) {
         format!("Current speed: {}. \n", st.borg.tr(BI_SPEED)).as_bytes(),
     );
 
-    let timed = |t| st.game.timed(t) != 0;
+    let timed = |t| st.game.timed(crate::borg_types::TmdIdx(t)) != 0;
     if timed(TMD_BLIND) {
         putf(f, b"You cannot see.\n");
     }

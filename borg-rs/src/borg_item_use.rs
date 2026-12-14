@@ -380,9 +380,9 @@ pub fn borg_eat_food_any(st: &mut BorgState) -> bool {
         }
 
         /* Skip non-food */
-        if !borg_obj_has_effect(item.kind, EF_NOURISH as i32, 0)
-            && !borg_obj_has_effect(item.kind, EF_NOURISH as i32, 2)
-            && !borg_obj_has_effect(item.kind, EF_NOURISH as i32, 3)
+        if !borg_obj_has_effect(item.kind, crate::borg_types::EffectIdx(EF_NOURISH as u16), 0)
+            && !borg_obj_has_effect(item.kind, crate::borg_types::EffectIdx(EF_NOURISH as u16), 2)
+            && !borg_obj_has_effect(item.kind, crate::borg_types::EffectIdx(EF_NOURISH as u16), 3)
         {
             continue;
         }

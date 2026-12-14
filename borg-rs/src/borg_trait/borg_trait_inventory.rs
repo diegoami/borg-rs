@@ -11,8 +11,8 @@ pub(super) fn notice_food(core: &crate::borg::CoreState, item_val: &crate::borg_
 
     /* check for food that hurts us */
     let capability_mode = core.cfg(crate::borg_headers::borg_h::BORG_TOWN_PLAN) == 1;
-    if (!capability_mode && borg_obj_has_effect(item.kind, EF_CRUNCH as i32, -1))
-        || borg_obj_has_effect(item.kind, EF_TIMED_INC as i32, TMD_CONFUSED as i32)
+    if (!capability_mode && borg_obj_has_effect(item.kind, crate::borg_types::EffectIdx(EF_CRUNCH as u16), -1))
+        || borg_obj_has_effect(item.kind, crate::borg_types::EffectIdx(EF_TIMED_INC as u16), TMD_CONFUSED as i32)
     {
         return;
     }
@@ -23,12 +23,12 @@ pub(super) fn notice_food(core: &crate::borg::CoreState, item_val: &crate::borg_
 
     /* check for food that gives nutrition */
     if capability_mode {
-        if borg_obj_has_effect(item.kind, EF_NOURISH as i32, 0) || borg_obj_has_effect(item.kind, EF_NOURISH as i32, 3) {
+        if borg_obj_has_effect(item.kind, crate::borg_types::EffectIdx(EF_NOURISH as u16), 0) || borg_obj_has_effect(item.kind, crate::borg_types::EffectIdx(EF_NOURISH as u16), 3) {
             t[BI_FOOD_LO] += iqty;
         }
     } else if u32::from(item.tval) == TV_MUSHROOM {
         /* mushrooms that increase nutrition are low effect */
-        if borg_obj_has_effect(item.kind, EF_NOURISH as i32, 0) {
+        if borg_obj_has_effect(item.kind, crate::borg_types::EffectIdx(EF_NOURISH as u16), 0) {
             t[BI_FOOD_LO] += iqty;
         }
     } else
@@ -52,13 +52,13 @@ pub(super) fn notice_food(core: &crate::borg::CoreState, item_val: &crate::borg_
     }
 
     /* check for food that does stuff */
-    if borg_obj_has_effect(item.kind, EF_CURE as i32, TMD_POISONED as i32) {
+    if borg_obj_has_effect(item.kind, crate::borg_types::EffectIdx(EF_CURE as u16), TMD_POISONED as i32) {
         t[BI_ACUREPOIS] += iqty;
     }
-    if borg_obj_has_effect(item.kind, EF_CURE as i32, TMD_CONFUSED as i32) {
+    if borg_obj_has_effect(item.kind, crate::borg_types::EffectIdx(EF_CURE as u16), TMD_CONFUSED as i32) {
         t[BI_FOOD_CURE_CONF] += iqty;
     }
-    if borg_obj_has_effect(item.kind, EF_CURE as i32, TMD_BLIND as i32) {
+    if borg_obj_has_effect(item.kind, crate::borg_types::EffectIdx(EF_CURE as u16), TMD_BLIND as i32) {
         t[BI_FOOD_CURE_BLIND] += iqty;
     }
 }

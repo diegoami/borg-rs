@@ -317,6 +317,15 @@ class RatchetTests(unittest.TestCase):
                 "fn class(cidx: u32) {} fn flags(sidx: i32) {} fn f(c: ClassIdx, s: SpellIdx) {}")
         # cidx, sidx, bidx and the two parameters; not a typed one
         self.assertEqual(self.count(code, "raw_ints"), 5)
+        # #503: a bare `index` or `idx`, as a field, a parameter or a
+        # closure's parameter; not a typed one, an untyped binding, a field
+        # read, nor a name that only ends in `index` or `idx`
+        code = ("struct E { index: u16, n: SpellIdx }\n"
+                "fn timed(&self, idx: u32) {} fn s(index: SpellIdx) { let index = s.0; let v = e.index; }\n"
+                "fn c() { let get = |index: u32| 0; }\n"
+                "fn r(reindex: i32, rawidx: usize) {}")
+        # index, idx and the closure's index
+        self.assertEqual(self.count(code, "raw_ints"), 3)
 
     def test_field_exception(self):
         """#482: an exception can name one field of a struct."""
@@ -332,6 +341,101 @@ class RatchetTests(unittest.TestCase):
             (Path(scratch) / "borg_x.rs").write_text(code)
             ratchet.measure(Path(scratch), rules, ["raw_ints"], used=used)
         self.assertEqual(ratchet.unused_exceptions(rules, used), [])
+        # #509 review: a whole-file rule does not cover a field; only a rule
+        # that names the field does. A position in a field's type is not a
+        # field, so the whole-file rule still covers it.
+        code = ("struct V { index: i32, n: i32 }\n"
+                "fn f(index: i32) {}")
+        star = {"raw_ints": [{"file": "borg_x.rs", "fn": "*", "reason": "r"}]}
+        self.assertEqual(self.count(code, "raw_ints", star), 1)
+        named = {"raw_ints": star["raw_ints"] + [{"file": "borg_x.rs", "fn": "V.index", "reason": "r"}]}
+        self.assertEqual(self.count(code, "raw_ints", named), 0)
+        self.assertEqual(ratchet.field_at("struct W { fp: Option<engine::F> }", 22), None)
+        self.assertEqual(ratchet.field_at("struct W { fp: Option<engine::F> }", 11), "W.fp")
+        # #509 re-review: a generic struct whose where clause holds a `;`
+        # (`[u8; 4]`) still has its fields found, so `*` does not cover them
+        # and a named rule does
+        code = "struct G<T> where T: AsRef<[u8; 4]> { value: T, index: usize }\n"
+        self.assertEqual(self.count(code, "raw_ints", star), 1)
+        named = {"raw_ints": [{"file": "borg_x.rs", "fn": "G.index", "reason": "r"}]}
+        self.assertEqual(self.count(code, "raw_ints", named), 0)
+        # a callback's parameter in a field's type is not the field: the
+        # named rule excepts the field only. Outside a function nothing is
+        # covered by `*` (#509 re-review), so under `*` both count
+        code = "struct V { index: usize, callback: fn(index: usize) }\n"
+        named = {"raw_ints": [{"file": "borg_x.rs", "fn": "V.index", "reason": "r"}]}
+        self.assertEqual(self.count(code, "raw_ints", named), 1)
+        self.assertEqual(self.count(code, "raw_ints", star), 2)
+        # a struct declared inside another's type owns its own fields
+        code = "struct Outer { data: [u8; { struct Inner { index: usize } 1 }] }\n"
+        self.assertEqual(ratchet.field_at(code, code.index("index")), "Inner.index")
+        named = {"raw_ints": [{"file": "borg_x.rs", "fn": "Inner.index", "reason": "r"}]}
+        self.assertEqual(self.count(code, "raw_ints", named), 0)
+        # attributes, visibility and a `->` in the generics; a tuple struct
+        # has no named fields
+        code = ("pub struct X<F: Fn() -> u8> {\n    #[doc(hidden)]\n    pub(crate) index: Vec<Option<(u8, u8)>>,\n"
+                "    pub n: i32,\n}\nstruct T(u8, fn(index: usize));\n")
+        self.assertEqual(sorted(v[0] for v in ratchet.struct_fields(code).values()), ["X.index", "X.n"])
+        # #509 re-review: raw_ints fails closed outside functions. Each case
+        # below is counted under `*` alone and excepted by its named rule
+        # alone (which is then used): a tuple in a where clause, a `<` in a
+        # const default and in an array length, raw identifiers.
+        for code, item in (
+                ("struct W<T> where (T,): Sized { value: T, index: usize }\n", "W.index"),
+                ("struct C<const N: usize = { if 1 < 2 { 3 } else { 4 } }> { index: usize }\n", "C.index"),
+                ("struct F { buf: [u8; (1 < 2) as usize], index: usize }\n", "F.index"),
+                ("struct R { r#index: usize }\n", "R.index"),
+                ("struct r#type { index: usize }\n", "type.index")):
+            self.assertEqual(self.count(code, "raw_ints", star), 1, code)
+            rule = {"raw_ints": [{"file": "borg_x.rs", "fn": item, "reason": "r"}]}
+            self.assertEqual(self.count(code, "raw_ints", rule), 0, code)
+            used = set()
+            with TemporaryDirectory() as scratch:
+                (Path(scratch) / "borg_x.rs").write_text(code)
+                ratchet.measure(Path(scratch), rule, ["raw_ints"], used=used)
+            self.assertEqual(ratchet.unused_exceptions(rule, used), [], code)
+        # a position outside functions that no scanner names (an enum
+        # variant's field, a union's field) counts even under `*`
+        code = "enum E { A { index: usize } }\nunion N { index: usize, f: f32 }\n"
+        self.assertEqual(self.count(code, "raw_ints", star), 2)
+        # `*` still covers positions inside functions
+        self.assertEqual(self.count("fn f(index: usize) {}\n", "raw_ints", star), 0)
+        # a trait method declared without a body is named `Trait::method`
+        code = "trait T { fn f(&self, index: i32) -> i32; }\n"
+        self.assertEqual(self.count(code, "raw_ints", star), 1)
+        rule = {"raw_ints": [{"file": "borg_x.rs", "fn": "T::f", "reason": "r"}]}
+        self.assertEqual(self.count(code, "raw_ints", rule), 0)
+        # a field rule that names two structs of the same name is refused
+        code = "mod a { struct V { index: usize } }\nmod b { struct V { index: usize } }\n"
+        rule = {"raw_ints": [{"file": "borg_x.rs", "fn": "V.index", "reason": "r"}]}
+        with self.assertRaises(ValueError):
+            self.count(code, "raw_ints", rule)
+        # #509 fourth review: a `fn` in a macro's matcher is not a function,
+        # and the next item's `{` is not its body, so `*` does not cover
+        # the field or the variant's field after it
+        for tree in ("(fn marker) => ()", "($x:ident) => { fn marker }", "[fn marker] => []"):
+            code = f"macro_rules! m {{ {tree} }}\nstruct S {{ index: usize }}\nenum E {{ A {{ index: usize }} }}\n"
+            self.assertEqual(self.count(code, "raw_ints", star), 2, code)
+            rule = {"raw_ints": [{"file": "borg_x.rs", "fn": "S.index", "reason": "r"}]}
+            self.assertEqual(self.count(code, "raw_ints", rule), 1, code)
+        # a function a macro's transcriber defines is still one
+        code = "macro_rules! m { () => { fn g(index: usize) {} } }\n"
+        self.assertEqual(self.count(code, "raw_ints", star), 0)
+        # a trait declared in another's const block owns its own methods
+        code = "trait Outer { const N: usize = { trait Inner { fn f(index: usize); } 1 }; }\n"
+        for fn, n in (("Outer::f", 1), ("Inner::f", 0)):
+            rule = {"raw_ints": [{"file": "borg_x.rs", "fn": fn, "reason": "r"}]}
+            self.assertEqual(self.count(code, "raw_ints", rule), n, fn)
+        # a method declared after a default body is still the trait's
+        code = "trait T { fn g(&self) -> u8 { 1 } fn f(&self, index: usize); }\n"
+        rule = {"raw_ints": [{"file": "borg_x.rs", "fn": "T::f", "reason": "r"}]}
+        self.assertEqual(self.count(code, "raw_ints", rule), 0)
+        # a method rule that names two traits of the same name is refused
+        code = ("mod a { trait T { fn f(&self, index: usize); } }\n"
+                "mod b { trait T { fn f(&self, index: usize); } }\n")
+        rule = {"raw_ints": [{"file": "borg_x.rs", "fn": "T::f", "reason": "r"}]}
+        with self.assertRaises(ValueError):
+            self.count(code, "raw_ints", rule)
 
     def test_action_records(self):
         code = ("fn f() { st.borg.no_rest_prep = 3; b.see_inv -= 1; m.times += 1; if x.see_inv == 0 {} }\n"

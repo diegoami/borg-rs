@@ -2231,7 +2231,7 @@ fn read_effect_list(mut e: *const crate::headers::object_h::effect) -> Vec<crate
                 // an expression (z-dice.c).
                 Dice::Fixed(RandomValue { base: (*d).b, dice: (*d).x, sides: (*d).y, m_bonus: (*d).m })
             };
-            out.push(crate::knowledge::EffectEntry { index: (*e).index, subtype: (*e).subtype, other: (*e).other, dice });
+            out.push(crate::knowledge::EffectEntry { index: crate::borg_types::EffectIdx((*e).index), subtype: (*e).subtype, other: (*e).other, dice });
             e = (*e).next;
         }
     }

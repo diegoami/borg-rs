@@ -310,7 +310,7 @@ pub fn borg_caution(st: &mut BorgState, rng: &mut dyn crate::rng::Draw) -> bool 
             let note = format!(
                 "# Protected by Resistance (borg turns:{}; game turns:{})",
                 i32::from(st.borg.resistance) / ratio,
-                st.game.timed(TMD_OPP_ACID)
+                st.game.timed(crate::borg_types::TmdIdx(TMD_OPP_ACID))
             );
             borg_note(&st.log, &note);
         }
