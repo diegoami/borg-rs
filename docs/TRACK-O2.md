@@ -109,19 +109,19 @@ What changed:
 On the Borg's source:
 - every measure's per-file counts and exceptions are unchanged;
 - all 2,664 struct fields and all 21 trait declarations are found as before;
-- of the 2,223 functions, two differ. They are `engine.rs`'s `impl<'a> From<StoreObject<'a>> for GameObject<'a>` methods, whose owner the old pattern read as `From` and the parser reads as `GameObject` (trait `From`). `engine.rs` is outside the measures that name functions (see the #521 review below).
+- of the 2,223 functions, two differ. They are `engine.rs`'s two `from` methods, in `impl<'a> From<StoreObject<'a>> for GameObject<'a>` and `impl<'a> From<CarriedObject<'a>> for GameObject<'a>`, whose owner the old pattern read as `From` and the parser reads as `GameObject` (trait `From`). `engine.rs` is outside the measures that name functions (see the #521 review below).
 
 The workflow builds the tool with `--locked` before the unit tests, and `merged.sh` reuses its build.
 
 The main review (#521) found three ways the parser could mis-place a position, and three smaller faults:
 - a byte order mark at a file's start shifted every offset by one; the tool now strips it and adds it back to each offset;
 - `decl_at` returned the outer trait's declaration when one trait is declared inside another's method signature; it now returns the innermost;
-- a `macro_rules!` body inside a function inherited that function's exception, so a rule naming the function covered positions the macro defines; such a body now belongs to no function, and fails closed;
+- a `macro_rules!` body inside a function inherited that function's exception, so a rule naming the function covered positions the macro defines; such a body now belongs to no function: in `raw_ints` no rule covers it, and in the other measures only a whole-file `*` rule does (#523);
 - `merged.sh` exported a relative `CARGO_TARGET_DIR`, which the build in another directory resolved elsewhere; it now exports an absolute path;
 - the tool cleared the `impl` stack for a whole trait, so a function nested in a trait inside an `impl` method lost its owner; only a default method itself now has none;
 - the two `engine.rs` owner corrections above leave every measure unchanged: `engine.rs` is scanned by the state-signature measures, but neither `from` method's signature matches them.
 
-Each fix has a unit test that fails on the earlier tool. On the Borg's source, the functions (2,733 with test modules), every measure's per-file counts and the exceptions used are unchanged.
+Each of the four parser fixes has a unit test that fails on the earlier tool; the `merged.sh` fix was checked by hand (a relative `CARGO_TARGET_DIR` reuses the checkout's build), and the docs fix needs none (#523). On the Borg's source, the functions (2,733 with test modules), every measure's per-file counts and the exceptions used are unchanged.
 
 **The trial methods in the loadout check (#466 review).** `Kit::notice` and `Kit::power` run on a candidate loadout but take it as `&mut self` and are reached by method dispatch, which kitcheck's call graph does not follow, so they were not checked. kitcheck now names them as view roots: a live read of the loadout's own fields in them (`st.borg.tr`, `st.items`, `Me::of(st)`, `Means::of(st)`, ...) fails it. `Trials::notice` and `Trials::power` are not roots: they build the candidate, from the live records before the first trial notice as the donor's live records were, and dispatch to `Kit`'s.
 
