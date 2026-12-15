@@ -7,7 +7,7 @@ The Track R roadmap records the acceptance and evidence for each donor. Patched-
 | Reference | Commit and scope |
 | --- | --- |
 | Patched C release | [`e08c901ee5fe2eeab41be66efe1809450437fc1c`](https://github.com/diegoami/patched-borg-c/commit/e08c901ee5fe2eeab41be66efe1809450437fc1c) (4.2.6-impact-v17) on Angband `57ec343debeb743092e1b58de48eaeb1255268b0` |
-| Rust carry | [`35141a8f73f66c8883180bf2a66337e5f30bcc12`](https://github.com/diegoami/borg-rs/commit/35141a8f73f66c8883180bf2a66337e5f30bcc12) on `track-p`, based on historical donor `a4ccd0db` |
+| Rust carry | [`d491c4301da812d721d1ef06f023ea88f2ac8e56`](https://github.com/diegoami/borg-rs/commit/d491c4301da812d721d1ef06f023ea88f2ac8e56) on `track-p`, based on historical donor `a4ccd0db`. It is the last commit of the line that changes the runtime. The first pin was the carry commit `35141a8f`; the commits between them (review fixes of borg-rs#493) change code only in `borg-rs/src` and the native checker, not in `angband/` or `harness/borg.txt`; the range also updates the Track P guide and receipts (three docs-only commits and the documentation of `d491c430`) |
 | Corresponding C in Rust carry | `angband/src/borg` tree `e4bb7087f55d71f5398c2019044b433d3a325da0` over data tree `9c44699f8fc2177c4326692dd27311d260886272`, with Angband base `57ec343de` |
 | Historical patched-v16 Track R | [`f792064e36991bb3ab3f38e9e051f475103c721c`](https://github.com/diegoami/borg-rs/commit/f792064e36991bb3ab3f38e9e051f475103c721c) with Rust donor `a4ccd0db06a35f680074a6a0218f1c5ab18285bf` |
 | Official Track R | Angband `c14fa18b0c94c29904ce834f243a5d2af1152935` with Rust donor `a4ccd0db06a35f680074a6a0218f1c5ab18285bf` |
@@ -17,7 +17,7 @@ roles build from the same Track P checkout. Its complete `angband/` tree is
 `6e39b9385f6e607414a44b350aab8d48c8a1ffc5`. Track R applied only the engine
 and data delta from `a4ccd0db` to `35141a8f`. The Track R engine adapters,
 typed policies and v17 configuration remain in use. The C oracle comes from
-the Track P checkout. [Track P carry](https://github.com/diegoami/borg-rs/blob/597f39e81e7386a5d0155e0c122df185f239bb37/docs/TRACK-P.md) · [Track P receipts](https://github.com/diegoami/borg-rs/tree/597f39e81e7386a5d0155e0c122df185f239bb37/docs/validation/2026-12-06-track-p-v17)
+the Track P checkout. [Track P carry](https://github.com/diegoami/borg-rs/blob/d491c4301da812d721d1ef06f023ea88f2ac8e56/docs/TRACK-P.md) · [Track P receipts](https://github.com/diegoami/borg-rs/tree/d491c4301da812d721d1ef06f023ea88f2ac8e56/docs/validation/2026-12-06-track-p-v17). The committed fixed-suite receipts there are historical: their manifests record the first v17 donor, `35141a8f` (Rust source hash `72d4322a9770ad7c`). `d491c430` builds as `746dcdf1bfe071c0`; its validation is [the hosted Track R run](https://github.com/diegoami/borg-rs/actions/runs/49265764907) of pull request 519 (donor and candidate match on 3/3 smoke, 45/45 full and 24/24 options)
 
 The original accepted checkpoint used Rust `c99727ac991fe8878a583a4dd6850198cdce93b2`,
 C tree `f4e2da36f8d04cd100ef6d2a5d6ab942f0f87b4d` and data tree
