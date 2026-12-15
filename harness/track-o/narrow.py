@@ -33,7 +33,7 @@ def candidates(path, text):
     code = ratchet.blank(text)
     out = []
     seen = {}
-    for f in ratchet.functions(code):
+    for f in ratchet.functions(text, code):
         sig_start = f.start - len(f.signature)
         params_end = code.find('->', sig_start, f.start)
         params_end = f.start if params_end < 0 else params_end
@@ -83,7 +83,7 @@ def enclosing_key(path, line):
     best = None
     seen = {}
     keyed = []
-    for f in ratchet.functions(code):
+    for f in ratchet.functions(text, code):
         k = seen.get(f.name, 0)
         seen[f.name] = k + 1
         sig_start = f.start - len(f.signature)

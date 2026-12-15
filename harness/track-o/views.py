@@ -129,7 +129,7 @@ def main():
     blanks = {p: ratchet.blank(t) for p, t in files.items()}
     defs = {}
     for p, code in blanks.items():
-        for f in ratchet.functions(code):
+        for f in ratchet.functions(files[p], code):
             defs.setdefault(f.name, []).append((p, f))
     plans = []
     # a check or command table names its functions as pointers of the table's type

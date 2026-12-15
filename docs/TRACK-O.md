@@ -115,29 +115,36 @@ struct, outside any function, may be named as `Struct.field`
 (`MathSection.calculation_index`, #482): the exception covers that field and
 nothing else of the struct. It is the only form that covers a field: a `*`
 rule does not, so a field that a widened measure starts to count fails the
-ratchet until a rule names it (#509 review). A field is a name followed by
-`:` at the top level of its struct's body; the body is the first `{` after
-the struct's name at the outer bracket depth, so generics and a where clause
-(`T: AsRef<[u8; 4]>`) do not end it. A position inside a field's type (a
-path, a callback's parameter) is not a field, and a struct declared inside
-another's type owns its own fields (#509 re-review). A `Struct.field` rule
-that would cover fields of two structs of the same name in its file is
-refused, and a raw identifier (`r#type`) is named without its `r#`. A
-trait's method declared without a body is named `Trait::method`: the
-trait is the innermost whose body holds it, the method is at that body's
-top level, and a rule naming methods of two traits of one name is refused
-(#509 fourth review). A `fn` whose signature closes a bracket it never
-opened, or meets a `}`, sits in a token tree (a macro's matcher) and is not
-a function. A `*`
-exception covers the rest of its whole file, code added to it later
-included, but for `raw_ints` only positions inside a function: a position
-outside every function that no exact rule names (an enum variant's or a
-union's field, a const's type, a callback's parameter in a field's type)
-counts, so the measure fails closed where the scanner cannot name a
-position (#509 third review). The scanners that find functions, fields and declarations
-are text scanners, not a Rust parser: they are checked against the
-Borg's own source and against every form the #509 reviews raised, not
-against every valid Rust form. Replacing them with a parser is #514.
+ratchet until a rule names it (#509 review). Functions, struct fields and
+trait method declarations are found by a Rust parser, `syn`, in a small
+tool beside the ratchet (`harness/track-o/items/`, #514); the text
+scanners it replaced mis-scoped a valid Rust form in each review of #509.
+- **Function.** An item, `impl` or trait method with a body. Its owner is
+  the type, and the trait, of the innermost `impl` block it is defined in.
+  A trait's default method has no owner; a function nested in it, or
+  anywhere else inside the trait, keeps the owner of the `impl` block
+  around the trait, if any (#521 review).
+- **Field.** A named field of a struct. A raw identifier (`r#type`) is
+  named without its `r#`. A struct declared inside another's type owns its
+  own fields.
+- **Declaration.** A trait method declared without a body is named
+  `Trait::method`, after the trait that declares it.
+- **Ambiguous rule.** A `Struct.field` or `Trait::method` rule that would
+  cover two structs or traits of the same name in its file is refused.
+- **Macro body.** The body of a macro (`macro_rules!` or an invocation) is
+  not parsed, so nothing in it is a function or a field. A `macro_rules!`
+  body belongs to no function either, even inside one: a rule naming the
+  function does not cover it, and `*` does not (#521 review).
+- **Offsets.** Offsets are characters of the file as read, a leading byte
+  order mark included.
+- **Unparsable file.** A file the parser cannot read fails the check.
+
+A `*` exception covers the rest of its whole file, code added to it later
+included. For `raw_ints`, it covers only positions inside a function. A
+position outside every function that no exact rule names (an enum variant's
+or a union's field, a const's type, a callback's parameter in a field's
+type, code in a macro's body) counts: the measure fails closed (#509 third
+review).
 
 | Measure | Exact definition | Donor |
 | --- | --- | --- |

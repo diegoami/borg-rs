@@ -114,238 +114,92 @@ class Function:
         return f"<{self.owner} as {self.trait}>::{self.name}" if self.trait else self.qualified
 
 
-FN = re.compile(r"\bfn\s+([A-Za-z_]\w*)")
-IMPL = re.compile(r"\bimpl\b(?:\s*<[^>{]*>)?\s+(?:([\w:]+)(?:<[^>{]*>)?\s+for\s+)?([\w:]+)")
+# The items of a file (functions, struct fields, trait method
+# declarations) come from a Rust parser (`syn`), a small tool beside this
+# script (items/, #514): a text scanner mis-scoped valid Rust forms in each
+# review of #509. Its offsets count characters of the original text, which
+# `blank` keeps.
+ITEMS = Path(__file__).resolve().with_name("items")
+_ITEMS_BIN = None
+_PARSED = {}
 
 
-def impl_blocks(code):
-    """(start, end, type, trait) of every `impl` block's body (trait `None`
-    for an inherent block)."""
-    spans = []
-    for m in IMPL.finditer(code):
-        k = code.find("{", m.end())
-        if k < 0:
-            continue
-        depth, j = 0, k
-        while j < len(code):
-            depth += {"{": 1, "}": -1}.get(code[j], 0)
-            if depth == 0:
-                break
-            j += 1
-        trait = m.group(1).split("::")[-1] if m.group(1) else None
-        spans.append((k, j, m.group(2).split("::")[-1], trait))
-    return spans
+def _items_binary():
+    global _ITEMS_BIN
+    if _ITEMS_BIN is None:
+        import os
+        import subprocess
+        subprocess.run(["cargo", "build", "--release", "--quiet", "--locked",
+                        "--manifest-path", str(ITEMS / "Cargo.toml")], check=True)
+        target = Path(os.environ.get("CARGO_TARGET_DIR") or ITEMS / "target")
+        _ITEMS_BIN = target / "release" / "track-o-items"
+    return _ITEMS_BIN
 
 
-def functions(code):
-    """Every `fn` item with a body: its name, body span, signature and the
-    type of the `impl` block it is defined in (innermost)."""
+def parse(text):
+    """The items of a Rust source text: {"fns": [...], "fields": [...],
+    "decls": [...]} (items/src/main.rs). A text that does not parse is an
+    error."""
+    if text not in _PARSED:
+        import subprocess
+        done = subprocess.run([str(_items_binary())], input=text.encode(), capture_output=True)
+        if done.returncode != 0:
+            raise ValueError(done.stderr.decode().strip() or "track-o-items failed")
+        if len(_PARSED) > 256:
+            _PARSED.clear()
+        _PARSED[text] = json.loads(done.stdout)
+    return _PARSED[text]
+
+
+def functions(text, code=None):
+    """Every function with a body in the source `text`: its name, body
+    span, signature (from its `fn` keyword to its body, in `code`, the
+    blanked text) and the type and trait of the innermost `impl` block it is
+    defined in. A function that `code` blanks (in a test module) is left
+    out. A function inside a macro's body is not one (#514)."""
+    code = blank(text) if code is None else code
     found = []
-    impls = impl_blocks(code)
-    for m in FN.finditer(code):
-        depth, j = 0, m.end()
-        while j < len(code):
-            ch = code[j]
-            if ch in "(<[":
-                depth += 1
-            elif ch in ")>]":
-                # `->` and `=>` are not closing angle brackets.
-                if not (ch == ">" and code[j - 1] in "-="):
-                    depth -= 1
-                    # A bracket closed that the signature never opened, or
-                    # a `}`, ends the token tree the `fn` sits in (a macro's
-                    # matcher, `(fn marker) => ...`): it is not an item, and
-                    # the next item's `{` is not its body (#509 fourth
-                    # review).
-                    if depth < 0:
-                        break
-            elif ch == "}":
-                break
-            elif ch == ";" and depth <= 0:
-                break
-            elif ch == "{" and depth <= 0:
-                break
-            j += 1
-        if j >= len(code) or code[j] != "{":
+    for name, at, open_, close, owner, trait in parse(text)["fns"]:
+        if code[at:at + 2] != "fn":
             continue
-        signature = code[m.start():j]
-        level, k = 0, j
-        while k < len(code):
-            if code[k] == "{":
-                level += 1
-            elif code[k] == "}":
-                level -= 1
-                if level == 0:
-                    break
-            k += 1
-        owner = [(t, tr) for (a, b, t, tr) in impls if a < m.start() < b]
-        found.append(Function(m.group(1), j, k + 1, signature, *(owner[-1] if owner else (None, None))))
+        found.append(Function(name, open_, close, code[at:open_], owner, trait))
     return found
 
 
-STRUCT = re.compile(r"\bstruct\s+(?:r#)?(\w+)")
-TRAIT = re.compile(r"\btrait\s+(?:r#)?(\w+)")
-
-
-class _Depth:
-    """Bracket depth for the item scanners: `(`, `[` and `{` nest as
-    usual; `<` and `>` count only outside them, where they can only be
-    generics, so a comparison inside an expression (`{ 1 < 2 }`,
-    `[u8; (1 < 2) as usize]`) cannot unbalance them. `->` and `=>` are not
-    brackets (#509 re-review)."""
-
-    def __init__(self):
-        self.other = self.angle = 0
-
-    def step(self, code, j):
-        """Account for the character at `j`; return the next index."""
-        c = code[j]
-        if c in "-=" and code[j + 1:j + 2] == ">":
-            return j + 2
-        if c in "([{":
-            self.other += 1
-        elif c in ")]}":
-            self.other -= 1
-        elif self.other == 0 and c == "<":
-            self.angle += 1
-        elif self.other == 0 and c == ">":
-            self.angle -= 1
-        return j + 1
-
-    @property
-    def top(self):
-        return self.other == 0 and self.angle == 0
-
-
-def struct_body(code, j):
-    """The `{` that opens a struct's named-field body, scanning from `j`
-    (after the struct's name) at the outer bracket depth: generics and a
-    where clause may hold `;`, `(`, `{` or `}` inside brackets, so only a
-    `{` or `;` at depth 0 counts, and a `(` at depth 0 opens a tuple
-    struct's fields only before a `where` (#509 re-review). None for a
-    tuple or unit struct."""
-    d, after_where = _Depth(), False
-    while j < len(code):
-        c = code[j]
-        if d.top:
-            if c == "{":
-                return j
-            if c == ";" or (c == "(" and not after_where):
-                return None
-            if re.match(r"where\b", code[j:]) and not re.match(r"\w", code[j - 1]):
-                after_where = True
-        j = d.step(code, j)
-    return None
-
-
-def struct_fields(code):
+def struct_fields(text):
     """`{position: ("Struct.field", body offset)}` for every named field of
-    every struct in `code`: a name followed by `:` (not `::`) at the top
-    level of the struct's body, after the body's `{` or a `,`, its
-    attributes and its visibility. A name inside a field's type (a
-    callback's parameter, a path, a struct declared in a const block) is
-    not one of this struct's fields; a struct declared inside another is its
-    own owner. A raw identifier (`r#index`) is named without its `r#`
-    (#509 re-review)."""
-    fields = {}
-    for m in STRUCT.finditer(code):
-        body = struct_body(code, m.end())
-        if body is None:
-            continue
-        d, j, expect = _Depth(), body + 1, True
-        while j < len(code):
-            c = code[j]
-            if d.top and c == "}":
-                break
-            if d.top and c == ",":
-                expect = True
-                j += 1
-                continue
-            if d.top and expect:
-                rest = code[j:]
-                skip = re.match(r"\s+|#\s*\[|pub\s*\([^)]*\)|pub\b", rest)
-                if skip and skip.group(0).lstrip().startswith("#"):
-                    # an attribute: skip to its closing `]`
-                    k, n = j + skip.end(), 1
-                    while k < len(code) and n:
-                        n += {"[": 1, "]": -1}.get(code[k], 0)
-                        k += 1
-                    j = k
-                    continue
-                if skip:
-                    j += skip.end()
-                    continue
-                name = re.match(r"(r#)?(\w+)\s*:(?!:)", rest)
-                if name:
-                    # the measure's match is on the name, after any `r#`
-                    at = j + (2 if name.group(1) else 0)
-                    fields[at] = (f"{m.group(1)}.{name.group(2)}", body)
-                expect = False
-                continue
-            j = d.step(code, j)
-    return fields
+    every struct in `text`, at the field's name (after a raw identifier's
+    `r#`); the body offset tells two structs of one name apart (#482, #509
+    reviews, #514)."""
+    return {at: (name, body) for at, name, body in parse(text)["fields"]}
 
 
-_FIELDS = {}
-
-
-def field_at(code, pos):
+def field_at(text, pos):
     """`Struct.field` for a position on the name of a named field of a
-    struct definition, or None (#482, #509 review and re-review)."""
-    found = _field_entry(code, pos)
+    struct definition, or None."""
+    found = struct_fields(text).get(pos)
     return found[0] if found else None
 
 
-def _field_entry(code, pos):
-    """`("Struct.field", body offset)` for a field name at `pos`, or None;
-    the body offset tells two structs of the same name apart."""
-    if code not in _FIELDS:
-        _FIELDS.clear()
-        _FIELDS[code] = struct_fields(code)
-    return _FIELDS[code].get(pos)
+def decl_at(text, pos):
+    """`("Trait::method", body offset)` for a position in a trait method
+    declared without a body (from its `fn` to its `;`), which no function
+    contains, or None (#509 reviews, #514)."""
+    # the innermost: a declaration inside another's signature (a trait in
+    # an array length's block) starts after it (#521 review)
+    found = [(start, name, body) for start, end, name, body in parse(text)["decls"] if start <= pos < end]
+    if not found:
+        return None
+    start, name, body = max(found)
+    return (name, body)
 
 
-def decl_at(code, pos):
-    """`("Trait::method", body offset)` for a position in the signature of
-    a trait method declared without a body (`fn name(...) -> T;`), which no
-    function contains, or None (#509 re-review). The trait is the innermost
-    one whose body holds `pos`, and the method is declared at the top level
-    of that body, so a trait declared inside another's const block is its
-    own owner; the body offset tells two traits of one name apart (#509
-    fourth review)."""
-    best = None
-    for m in TRAIT.finditer(code, 0, pos):
-        body = code.find("{", m.end())
-        if body < 0 or body > pos:
-            continue
-        depth, j = 0, body
-        while j < len(code):
-            depth += {"{": 1, "}": -1}.get(code[j], 0)
-            if depth == 0:
-                break
-            j += 1
-        if body < pos < j and (best is None or body > best[1]):
-            best = (m.group(1), body)
-    if best is None:
-        return None
-    trait, body = best
-    # the last `fn` at the top level of the trait's body before `pos`, with
-    # no `;`, `{` or `}` at that level between it and `pos`
-    d, j, last = _Depth(), body + 1, None
-    while j < pos:
-        if d.top:
-            if code[j] in ";{}":
-                last = None
-            else:
-                f = re.match(r"\bfn\s+(?:r#)?(\w+)", code[j:])
-                if f and not re.match(r"\w", code[j - 1]):
-                    last = f.group(1)
-                    j += f.end()
-                    continue
-        j = d.step(code, j)
-    if last is None:
-        return None
-    return (f"{trait}::{last}", body)
+def in_macro_definition(text, pos):
+    """Whether `pos` is in the body of a `macro_rules!` definition, which the
+    parser does not read: what it defines is no function, and a position in
+    it belongs to no function, not even one the definition sits in (#521
+    review)."""
+    return any(start <= pos < end for start, end in parse(text)["macros"])
 
 
 # Measures whose positions outside a function (a struct field, a trait
@@ -497,7 +351,7 @@ def grid_pairs(path, code):
     x: i32` or `x: i32, y: i32` (or `y1`/`x1`, `q_y`/`q_x`, ...: the same
     name with `y` and `x`; either may be `mut`), one position per pair. An
     offset (`dy`, `dx`) is not a position."""
-    for f in functions(code):
+    for f in functions(path.read_text(), code):
         base = f.start - len(f.signature)
         for pattern in GRID_PAIRS:
             for m in pattern.finditer(f.signature):
@@ -508,7 +362,7 @@ def grid_pairs(path, code):
 
 def fn_signatures(pattern, unless=None):
     def find(path, code):
-        for f in functions(code):
+        for f in functions(path.read_text(), code):
             if pattern.search(f.signature) and not (unless and unless.search(f.signature)):
                 yield f.start - len(f.signature) + f.signature.find("fn")
     return find
@@ -651,7 +505,8 @@ def measure(root, exceptions=None, names=None, used=None):
         if path in tests:
             continue
         rel = path.relative_to(root).as_posix()
-        code = without_tests(blank(path.read_text()))
+        text = path.read_text()
+        code = without_tests(blank(text))
         funcs = None
         for name in names:
             find, skipped = table[name]
@@ -660,12 +515,12 @@ def measure(root, exceptions=None, names=None, used=None):
             rules = exceptions.get(name, ())
             for pos in find(path, code):
                 if rules:
-                    funcs = funcs if funcs is not None else functions(code)
+                    funcs = funcs if funcs is not None else functions(text, code)
                     # A signature measure names its own function.
-                    fn = enclosing(funcs, pos)
-                    entry = _field_entry(code, pos) if fn is None else None
+                    fn = None if in_macro_definition(text, pos) else enclosing(funcs, pos)
+                    entry = struct_fields(text).get(pos) if fn is None else None
                     if entry is None and fn is None:
-                        entry = decl_at(code, pos)
+                        entry = decl_at(text, pos)
                     item = entry[0] if entry else None
                     # A struct field is excepted only by a rule that names
                     # it (`Struct.field`): a whole-file rule does not cover
