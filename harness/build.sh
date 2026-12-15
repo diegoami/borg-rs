@@ -84,9 +84,16 @@ if [ "$IMPL" = rust ] && [ "$RUST_PROFILE" = patched-v16 ]; then
     # The key covers the patch too: it is part of the engine tree.
     STAGE_KEY=$(stage_digest "$ROOT/angband" --files0 "$INVENTORY") || {
         echo "cannot digest the engine tree for the patched-v16 stage" >&2; exit 1; }
+    # The patch is applied from the staged copy, whose bytes the key covers.
+    # A symlinked patch could change under the key, so it is refused.
+    if [ -L "$ROOT/angband/track-r-patched-v16.patch" ]; then
+        echo "angband/track-r-patched-v16.patch must not be a symlink" >&2; exit 1
+    fi
     # Reuse the stage only if its key matches and its files still match what
-    # staging produced; a hand edit, an extra file or a changed mode restages
-    # it. A reused stage keeps its file times, so make does not recompile.
+    # staging produced (contents, file kinds and permission bits): a hand
+    # edit, an extra file or a changed mode restages it. Directories and
+    # empty directories are not compared. A reused stage keeps its file
+    # times, so make does not recompile.
     REUSE=no
     MARK_KEY=""
     MARK_DIGEST=""
@@ -100,18 +107,22 @@ if [ "$IMPL" = rust ] && [ "$RUST_PROFILE" = patched-v16 ]; then
     fi
     if [ "$REUSE" = no ]; then
         STAGE=$(mktemp -d "$ENGINE_PARENT/.stage.XXXXXX")
-        # -m stamps the copy with the current time, newer than any object an
-        # earlier stage produced, so make recompiles what the new stage changes.
-        # -p keeps the modes whatever the umask.
-        tar -C "$ROOT/angband" --null -T "$INVENTORY" -cf - | tar -C "$STAGE" -xmpf -
-        # Bind the key to what was really copied, bytes and modes.
+        # Objects built from an earlier stage must not survive: make compares
+        # file times, which a coarse or stepped clock can leave equal. Drop
+        # the CMake build tree (objects, libraries), so the engine is compiled
+        # from the new stage. The cargo target directory is kept.
+        rm -rf "$BUILD/CMakeCache.txt" "$BUILD/CMakeFiles"
+        # -p keeps each file's modes; umask 022 makes the directories the same
+        # whatever the caller's umask.
+        (umask 022; tar -C "$ROOT/angband" --null -T "$INVENTORY" -cf - | tar -C "$STAGE" -xpf -)
+        # Bind the key to what was really copied: contents and file modes.
         COPIED=$(stage_digest "$STAGE" --walk) || {
             echo "cannot digest the copied patched-v16 stage" >&2; exit 1; }
         if [ "$COPIED" != "$STAGE_KEY" ]; then
             echo "the engine tree changed while the patched-v16 stage was copied" >&2; exit 1
         fi
         (cd "$STAGE" && GIT_CEILING_DIRECTORIES="$ENGINE_PARENT" \
-            git apply --no-index --whitespace=nowarn "$ROOT/angband/track-r-patched-v16.patch")
+            git apply --no-index --whitespace=nowarn "$STAGE/track-r-patched-v16.patch")
         PATCHED=$(stage_digest "$STAGE" --walk) || {
             echo "cannot digest the patched-v16 stage" >&2; exit 1; }
         printf '%s\n%s\n' "$STAGE_KEY" "$PATCHED" > "$STAGE/$STAGE_MARKER"

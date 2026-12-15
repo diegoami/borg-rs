@@ -5,9 +5,9 @@
     stage-digest.py DIR --walk          every file under DIR
     ... [--exclude NAME]                skip a top-level file
 
-The digest covers each file's relative path, kind (file, executable file or
-symlink) and contents (or link target). Timestamps and the owner are not part
-of it. Paths are sorted, so the same files give the same digest wherever they
+The digest covers each file's relative path, kind (file or symlink), its
+permission bits (for a file) and its contents (or link target). It does not
+cover timestamps, owners, directories or empty directories. Paths are sorted, so the same files give the same digest wherever they
 are listed from. Each record carries the path's byte length, so a path with
 a newline in it cannot imitate other records. Anything but a regular file or
 a symlink is an error, so a FIFO cannot block the hash.
@@ -25,7 +25,7 @@ def entry(root, rel):
         sys.exit(f"stage-digest: unsupported file kind: {rel!r}")
     if stat.S_ISLNK(st.st_mode):
         return "l", hashlib.sha256(os.readlink(path).encode("utf-8", "surrogateescape")).hexdigest()
-    kind = "x" if st.st_mode & stat.S_IXUSR else "f"
+    kind = "f%o" % stat.S_IMODE(st.st_mode)
     digest = hashlib.sha256()
     with open(path, "rb") as handle:
         for chunk in iter(lambda: handle.read(1 << 20), b""):
@@ -47,8 +47,14 @@ def main(argv):
         with open(args[2], "rb") as handle:
             rels = [os.fsdecode(p) for p in handle.read().split(b"\0") if p]
     else:
+        if not os.path.isdir(root):
+            sys.exit(f"stage-digest: not a directory: {root}")
+
+        def fail(error):
+            raise error  # an unreadable directory must not be skipped silently
+
         rels = []
-        for base, dirs, files in os.walk(root):
+        for base, dirs, files in os.walk(root, onerror=fail):
             for name in dirs:
                 if os.path.islink(os.path.join(base, name)):
                     files.append(name)  # a symlink to a directory is an entry
