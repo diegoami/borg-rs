@@ -134,7 +134,10 @@ scanners it replaced mis-scoped a valid Rust form in each review of #509.
 - **Macro body.** The body of a macro (`macro_rules!` or an invocation) is
   not parsed, so nothing in it is a function or a field. A `macro_rules!`
   body belongs to no function either, even inside one: a rule naming the
-  function does not cover it, and `*` does not (#521 review).
+  function does not cover it (#521 review). Only a whole-file `*` rule
+  does, in every measure but `raw_ints`, where nothing does. An
+  invocation's body inside a function belongs to that function, since its
+  tokens expand there.
 - **Offsets.** Offsets are characters of the file as read, a leading byte
   order mark included.
 - **Unparsable file.** A file the parser cannot read fails the check.
@@ -143,8 +146,9 @@ A `*` exception covers the rest of its whole file, code added to it later
 included. For `raw_ints`, it covers only positions inside a function. A
 position outside every function that no exact rule names (an enum variant's
 or a union's field, a const's type, a callback's parameter in a field's
-type, code in a macro's body) counts: the measure fails closed (#509 third
-review).
+type, code in a macro's body outside a function, any `macro_rules!` body)
+counts: the measure fails closed (#509 third review, #523). In the other
+measures, `*` covers those positions too.
 
 | Measure | Exact definition | Donor |
 | --- | --- | --- |
