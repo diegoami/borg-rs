@@ -6,6 +6,7 @@ purpose: the Borg plays exactly as before, and its code becomes easier to read,
 test and change. Epic: [#425](https://github.com/diegoami/borg-rs/issues/425).
 The architecture that results, and how to build on it, is described in
 [TRACK-O-ARCHITECTURE.md](TRACK-O-ARCHITECTURE.md).
+Track O2 is complete; [Track O3](TRACK-O3.md) continues it.
 Owner direction (2026-12-04): all seven steps, starting with O10, with Track R
 kept separate. The owner added O13b on 2026-12-04, after O11.
 

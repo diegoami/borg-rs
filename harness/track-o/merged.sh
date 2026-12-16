@@ -10,8 +10,8 @@
 # A change can pass on its own branch and still fail once merged: #487 was
 # `main`'s `brand_index`, which `feature/track-o2`'s wider measure counted only
 # on main + feature/track-o2. The workflow runs this for a pull request into
-# `main` (with main, then feature/track-o2) and for Track O2's branches (with
-# main).
+# `main` (with main, then feature/track-o3, the next promotion) and for Track
+# O2's and O3's branches (with main).
 set -euo pipefail
 [ $# -ge 1 ] || { echo "usage: merged.sh REF..." >&2; exit 2; }
 export GIT_AUTHOR_NAME=track-o GIT_AUTHOR_EMAIL=track-o@invalid
