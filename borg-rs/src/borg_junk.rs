@@ -120,8 +120,9 @@ fn is_swap_as( me: &Me, i: i32) -> bool {
 }
 
 /// `borg.antibounce_count++` (an `int16_t`).
-fn antibounce(st: &mut BorgState) {
-    st.borg.antibounce_count = st.borg.antibounce_count.wrapping_add(1);
+/// Handed to the executor as a record (O19).
+fn antibounce(st: &BorgState) {
+    crate::borg_execute::borg_record(&st.cmds, crate::borg_execute::Record::Bounce);
 }
 
 /// `value += n` with a `long` constant, stored back into an `int32_t`.
@@ -198,7 +199,7 @@ pub fn borg_destroy_floor(st: &BorgState) -> bool {
 
 /// Attempt to consume an item as a method of destroying it
 /// (`borg_consume`).
-fn borg_consume(st: &mut BorgState, i: i32) -> bool {
+fn borg_consume(st: &BorgState, i: i32) -> bool {
     let item = st.items.items[i as usize];
     let sval = i32::from(item.sval);
     let class = st.borg.tr(BI_CLASS);
@@ -1265,7 +1266,7 @@ pub fn borg_drop_slow(st: &mut BorgState) -> bool {
 /// Borg will scan the quiver slots for items which are cursed or have
 /// negative bonuses.  Then shoot those items to get rid of them.
 /// He needs to do so when safe.
-pub fn borg_dump_quiver(st: &mut BorgState) -> bool {
+pub fn borg_dump_quiver(st: &BorgState) -> bool {
     let mut b_i: i32 = -1;
 
     /* Prevents swap loops when hungry or weak. This is a workaround for a

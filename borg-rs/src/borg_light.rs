@@ -468,7 +468,7 @@ pub fn borg_check_light(st: &mut BorgState) -> bool {
 }
 
 /// Refuel a lantern (`borg_refuel_lantern`).
-fn borg_refuel_lantern(st: &mut BorgState) -> bool {
+fn borg_refuel_lantern(st: &BorgState) -> bool {
     let pack_size = i32::from(crate::knowledge::z_info().pack_size);
     let lantern = st.item_val.sv_light_lantern;
 
@@ -536,16 +536,14 @@ fn borg_refuel_lantern(st: &mut BorgState) -> bool {
     borg_execute(&st.cmds, Command::Refuel(Slot(i)));
 
     /* Clear "shop" goals */
-    st.borg.goal.choose_item(None);
-    st.borg.goal.copy_item_into_ware();
-    st.borg.goal.copy_ware_into_shop();
+    crate::borg_execute::borg_record(&st.cmds, crate::borg_execute::Record::Goal(crate::borg_goal::GoalChange::ClearShop));
 
     /* Success */
     true
 }
 
 /// Refuel the light if it is needed (`borg_maintain_light`).
-pub fn borg_maintain_light(st: &mut BorgState) -> BorgNeed {
+pub fn borg_maintain_light(st: &BorgState) -> BorgNeed {
     let light = &st.items.items[inven_light() as usize];
 
     if crate::knowledge::flag_has(&light.flags, OF_NO_FUEL as i32) {

@@ -108,7 +108,7 @@ pub fn borg_delete_kill(st: &mut BorgState, i: i32) {
     );
 
     // Clear goals if I am flowing to this monster.
-    let (fy, fx) = st.flow.first();
+    let (fy, fx) = st.work.get().first();
     if st.borg.goal.type_0 == GOAL_KILL && fy == kill.pos.y && fx == kill.pos.x {
         st.borg.goal.forget();
     }
@@ -128,7 +128,7 @@ pub fn borg_delete_kill(st: &mut BorgState, i: i32) {
     st.kills.cnt = st.kills.cnt.wrapping_sub(1);
 
     // Recalculate danger
-    st.danger.wipe = true;
+    st.work.get_mut().wipe = true;
 }
 
 /// Force sleep onto a "kill" record (`borg_sleep_kill`)
@@ -158,7 +158,7 @@ pub fn borg_sleep_kill(st: &mut BorgState, i: i32) {
     st.borg.goal.forget();
 
     // Recalculate danger
-    st.danger.wipe = true;
+    st.work.get_mut().wipe = true;
 }
 
 /// Determine if a monster should be "viewable" (`borg_follow_kill_aux`)
@@ -227,7 +227,7 @@ pub(super) fn borg_follow_kill_aux(borg: &crate::borg::Borg, cave: &crate::borg_
 /// Clear the goal after a tracked monster moved: kill goals aimed at its
 /// new grid (without ESP).
 pub(super) fn clear_goal_after_move(st: &mut BorgState, pos: loc) {
-    let (fy, fx) = st.flow.first();
+    let (fy, fx) = st.work.get().first();
     if st.borg.tr(BI_ESP) == 0
         && st.borg.goal.type_0 == GOAL_KILL
         && (fy == pos.y && fx == pos.x)
@@ -403,7 +403,7 @@ pub fn borg_follow_kill(st: &mut BorgState, i: i32, rng: &mut dyn crate::rng::Dr
     );
 
     // Recalculate danger
-    st.danger.wipe = true;
+    st.work.get_mut().wipe = true;
 
     // Clear goals
     clear_goal_after_move(st, pos);
@@ -521,7 +521,7 @@ pub(super) fn borg_new_kill(st: &mut BorgState, r_idx: crate::borg_types::RaceId
     );
 
     // Recalculate danger
-    st.danger.wipe = true;
+    st.work.get_mut().wipe = true;
 
     // Remove Regional Fear which may have been induced from a non-LOS
     // monster. We assume this newly created monster is the one which

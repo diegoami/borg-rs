@@ -18,6 +18,26 @@ pub(super) fn hall_wall(cave: &crate::borg_cave::CaveState, at: loc) -> bool {
 /// But in a few phases, viewable, near and far.
 /// Note that monsters under the player are always deleted
 pub fn borg_flow_kill(st: &mut BorgState, viewable: bool, nearness: i32, rng: &mut dyn crate::rng::Draw) -> bool {
+    let Some(map) = crate::borg_flow::with_work(st, |st, w| borg_flow_kill_map(st, w, viewable, nearness)) else {
+        return false;
+    };
+    // Attempt to Commit the flow
+    if !borg_flow::borg_flow_commit(st, &map, c"kill", i32::from(GOAL_KILL)) {
+        return false;
+    }
+
+    // Take one step
+    if !borg_flow::borg_flow_old(st, i32::from(GOAL_KILL), rng) {
+        return false;
+    }
+
+    // Success
+    true
+}
+
+/// The map of [`borg_flow_kill`] (Track O3, O17): `None` where the donor
+/// returned false before its commit.
+fn borg_flow_kill_map(st: &BorgState, w: &mut crate::borg_flow::FlowWork, viewable: bool, nearness: i32) -> Option<crate::borg_flow::FlowMap> {
     let mut b_j: i32 = -1;
     let mut b_stair: i32 = -1;
 
@@ -27,7 +47,7 @@ pub fn borg_flow_kill(st: &mut BorgState, viewable: bool, nearness: i32, rng: &m
 
     // Efficiency -- Nothing to kill
     if st.kills.cnt == 0 {
-        return false;
+        return None;
     }
 
     // Don't chase down town monsters when you are just starting out
@@ -35,28 +55,28 @@ pub fn borg_flow_kill(st: &mut BorgState, viewable: bool, nearness: i32, rng: &m
         && st.borg.tr(BI_CLEVEL) < 20
         && st.cfg(BORG_MONEY_SCUM_AMOUNT) == 0
     {
-        return false;
+        return None;
     }
 
     // YOU ARE NOT A WARRIOR!! DON'T ACT LIKE ONE!!
     if (st.borg.tr(BI_CLASS) == CLASS_MAGE || st.borg.tr(BI_CLASS) == CLASS_NECROMANCER)
         && st.borg.tr(BI_CLEVEL) < (if st.borg.tr(BI_CDEPTH) != 0 { 35 } else { 25 })
     {
-        return false;
+        return None;
     }
 
     // Not if Weak from hunger or no food
     if st.borg.tr(BI_ISHUNGRY) != 0 || st.borg.tr(BI_ISWEAK) != 0 || st.borg.tr(BI_FOOD) == 0 {
-        return false;
+        return None;
     }
 
     // Not if sitting in a sea of runes
     if st.borg.morgoth_position {
-        return false;
+        return None;
     }
 
     // Nothing found
-    st.flow.temp_n = 0;
+    w.temp_n = 0;
 
     // check to see if in a hall, used later
     for hall_x in -1..=1 {
@@ -232,46 +252,35 @@ pub fn borg_flow_kill(st: &mut BorgState, viewable: bool, nearness: i32, rng: &m
         }
 
         // don't go too far from the stairs
-        if borg_flow_misc::borg_flow_far_from_stairs(st, loc { x: x, y: y }, b_stair) {
+        if borg_flow_misc::borg_flow_far_from_stairs(st, w, loc { x: x, y: y }, b_stair) {
             continue;
         }
 
         // Careful -- Remember it
-        st.flow.temp_push(loc { y: y, x: x });
+        w.temp_push(loc { y: y, x: x });
     }
 
     // Nothing to kill
-    let n = st.flow.temp_n;
+    let n = w.temp_n;
     if n == 0 {
-        return false;
+        return None;
     }
 
     // Clear the flow codes
-    let mut map = borg_flow::borg_flow_clear(st);
+    let mut map = borg_flow::borg_flow_clear(&st.flow, w);
 
     // Look for something to kill
     for i in 0..usize::from(n as u16) {
         // Enqueue the grid
-        let (y, x) = st.flow.temp_at(i);
-        borg_flow::borg_flow_enqueue_grid(st, &mut map, loc { y: y, x: x });
+        let (y, x) = w.temp_at(i);
+        borg_flow::borg_flow_enqueue_grid(st, w, &mut map, loc { y: y, x: x });
     }
 
     // Spread the flow: if we are not flowing toward monsters that we can
     // see, make sure they are at least easily reachable.
-    borg_flow::borg_flow_spread(st, &mut map, nearness, true, !viewable, false, None, false);
+    borg_flow::borg_flow_spread(st, w, &mut map, nearness, true, !viewable, false, None, false);
 
-    // Attempt to Commit the flow
-    if !borg_flow::borg_flow_commit(st, &map, c"kill", i32::from(GOAL_KILL)) {
-        return false;
-    }
-
-    // Take one step
-    if !borg_flow::borg_flow_old(st, i32::from(GOAL_KILL), rng) {
-        return false;
-    }
-
-    // Success
-    true
+    Some(map)
 }
 
 /// The borg can take a shot from a distance (`borg_has_distance_attack`)
@@ -358,18 +367,18 @@ pub fn borg_flow_kill_aim(st: &mut BorgState, viewable: bool, rng: &mut dyn crat
             // Check for a distance attack from here
             if borg_has_distance_attack(st, rng) {
                 // Clear the flow codes
-                let mut map = borg_flow::borg_flow_clear(st);
+                let mut map = crate::borg_flow::with_work(st, |st, w| borg_flow::borg_flow_clear(&st.flow, w));
 
                 // Enqueue the grid
                 let (cy, cx) = (st.borg.c.y, st.borg.c.x);
-                borg_flow::borg_flow_enqueue_grid(st, &mut map, loc { y: cy, x: cx });
+                crate::borg_flow::with_work(st, |st, w| borg_flow::borg_flow_enqueue_grid(st, w, &mut map, loc { y: cy, x: cx }));
 
                 // restore the saved player position
                 st.borg.c.x = s_c_x;
                 st.borg.c.y = s_c_y;
 
                 // Spread the flow
-                borg_flow::borg_flow_spread(st, &mut map, 5, true, !viewable, false, None, false);
+                crate::borg_flow::with_work(st, |st, w| borg_flow::borg_flow_spread(st, w, &mut map, 5, true, !viewable, false, None, false));
 
                 // Attempt to Commit the flow
                 if !borg_flow::borg_flow_commit(st, &map, c"targetable position", i32::from(GOAL_KILL)) {
@@ -428,17 +437,17 @@ pub(super) fn pattern_score(borg: &crate::borg::Borg, cave: &crate::borg_cave::C
 pub(super) fn dig_to(st: &mut BorgState, at: loc, depth: i32, who: &CStr, twice: bool, rng: &mut dyn crate::rng::Draw) -> bool {
     let (y, x) = (at.y, at.x);
     // Clear the flow codes
-    let mut map = borg_flow::borg_flow_clear(st);
+    let mut map = crate::borg_flow::with_work(st, |st, w| borg_flow::borg_flow_clear(&st.flow, w));
 
     // Enqueue the grid where I will hide
     st.borg.status.digging = true;
-    borg_flow::borg_flow_enqueue_grid(st, &mut map, loc { y: y, x: x });
+    crate::borg_flow::with_work(st, |st, w| borg_flow::borg_flow_enqueue_grid(st, w, &mut map, loc { y: y, x: x }));
 
     // Spread the flow
     if twice {
         st.borg.status.digging = true;
     }
-    borg_flow::borg_flow_spread(st, &mut map, depth, true, false, true, None, false);
+    crate::borg_flow::with_work(st, |st, w| borg_flow::borg_flow_spread(st, w, &mut map, depth, true, false, true, None, false));
 
     // Attempt to Commit the flow
     if !borg_flow::borg_flow_commit(st, &map, who, GOAL_DIGGING) {
@@ -559,10 +568,10 @@ pub fn borg_flow_kill_corridor(st: &mut BorgState, rng: &mut dyn crate::rng::Dra
             && st.update.detect(Detect::Wall, loc { y: q_y, x: q_x + 1 })
             && st.update.detect(Detect::Wall, loc { y: q_y + 1, x: q_x })
             && st.update.detect(Detect::Wall, loc { y: q_y + 1, x: q_x + 1 });
-        let mut map = borg_flow::borg_flow_clear(st);
+        let mut map = crate::borg_flow::with_work(st, |st, w| borg_flow::borg_flow_clear(&st.flow, w));
         st.borg.status.digging = true;
-        borg_flow::borg_flow_enqueue_grid(st, &mut map, kill.pos);
-        borg_flow::borg_flow_spread(st, &mut map, 10, true, !mapped, false, None, false);
+        crate::borg_flow::with_work(st, |st, w| borg_flow::borg_flow_enqueue_grid(st, w, &mut map, kill.pos));
+        crate::borg_flow::with_work(st, |st, w| borg_flow::borg_flow_spread(st, w, &mut map, 10, true, !mapped, false, None, false));
         if !borg_flow::borg_flow_commit(st, &map, c"Monster Path", i32::from(GOAL_KILL)) {
             return false;
         }
@@ -774,16 +783,9 @@ pub fn borg_flow_kill_direct(st: &mut BorgState, twitchy: bool, rng: &mut dyn cr
 
 /// The flow of `borg_flow_kill_direct` (no `digging` flag).
 pub(super) fn dig_to_direct(st: &mut BorgState, at: loc, depth: i32, who: &CStr, rng: &mut dyn crate::rng::Draw) -> bool {
-    let (y, x) = (at.y, at.x);
-    // Clear the flow codes
-    let mut map = borg_flow::borg_flow_clear(st);
-
-    // Enqueue the grid
-    borg_flow::borg_flow_enqueue_grid(st, &mut map, loc { y: y, x: x });
-
-    // Spread the flow
-    borg_flow::borg_flow_spread(st, &mut map, depth, true, false, true, None, false);
-
+    let Some(map) = crate::borg_flow::with_work(st, |st, w| dig_to_direct_map(st, w, at, depth)) else {
+        return false;
+    };
     // Attempt to Commit the flow
     if !borg_flow::borg_flow_commit(st, &map, who, GOAL_DIGGING) {
         return false;
@@ -795,4 +797,20 @@ pub(super) fn dig_to_direct(st: &mut BorgState, at: loc, depth: i32, who: &CStr,
     }
 
     true
+}
+
+/// The map of [`dig_to_direct`] (Track O3, O17): `None` where the donor
+/// returned false before its commit.
+fn dig_to_direct_map(st: &BorgState, w: &mut crate::borg_flow::FlowWork, at: loc, depth: i32) -> Option<crate::borg_flow::FlowMap> {
+    let (y, x) = (at.y, at.x);
+    // Clear the flow codes
+    let mut map = borg_flow::borg_flow_clear(&st.flow, w);
+
+    // Enqueue the grid
+    borg_flow::borg_flow_enqueue_grid(st, w, &mut map, loc { y: y, x: x });
+
+    // Spread the flow
+    borg_flow::borg_flow_spread(st, w, &mut map, depth, true, false, true, None, false);
+
+    Some(map)
 }

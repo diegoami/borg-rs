@@ -97,6 +97,27 @@ command log), `log` (the note log) and others.
   CI fails if they are out of date.
 - **Notes need no write access.** `borg_note(&st.log, …)` appends to a note
   sink through a shared reference, so logging no longer forces `&mut`.
+- **The flow's work is lent, not shared (Track O3, O17).** The buffers and
+  caches a flow is built with (the danger caches of the grids a flow has
+  looked at, the latest flow map, the queue's first entry, the temporary grid
+  list) are a `FlowWork` (`borg_flow.rs`, `st.work`). A function that builds a
+  flow takes `&BorgState` and `&mut FlowWork`; a caller holding `&mut
+  BorgState` lends the work with `with_work`, and a read of `st.work` during
+  the loan panics. A flow decision is split into its map
+  (`borg_flow_vein_map`, ..., on `&BorgState` and the work) and its commit.
+- **An action's goal change is a record (Track O3, O18).** Using an item
+  clears the shop goals, and a retreat or back-away step aims the goal at
+  the grid and forgets the flow. The donor made those changes right after it
+  queued the action's keys; they are now `Record::Goal`s handed to the
+  executor with the action, which writes them after the check, as O13b's
+  action records. So eating, quaffing, reading, refuelling, decursing,
+  enchanting, recharging and the buffs that use them, and the dungeon checks
+  that call only those (`Run::Reads`, `Run::ReadsDraws`), take `&BorgState`.
+  O19 does the same for the flags an action sets: trying an unknown item, the
+  anti-bounce count, the sea of runes a terrain spell spoils, a new glyph, the
+  turn of a Cure Critical Wounds potion, the panel shift and the rest
+  preparation of a buff (`Record::TryingUnknown`, `Bounce`, `NeedsNewSea`,
+  ...).
 
 ### 2.3 The engine boundary: game view, knowledge, generator, screen
 
@@ -131,6 +152,7 @@ check needs:
 |---|---|---|
 | `Reads` | `fn(&BorgState) -> bool` | reads the state; acts only through the executor |
 | `ReadsShows` | `fn(&BorgState, &mut dyn Screen) -> bool` | as `Reads`, and may act on the screen |
+| `ReadsDraws` | `fn(&BorgState, &mut dyn Draw) -> bool` | as `Reads`, and draws from the generator (O18, `dungeon_twitchy`) |
 | `Decides` | `fn(&BorgState) -> Decision` | reads, and returns the changes to the Borg's records it decided |
 | `Plain`, `Draws`, `Shows`, `Both` | `fn(&mut BorgState, …)` | still writes the state directly (the donor's shape), with a generator and/or screen if needed |
 
@@ -144,6 +166,15 @@ signature therefore says what it can touch.
   `Change`s. Each change is named after the donor's assignment it replaces:
   `NoRetreat(n)`, `TryingUnknown(on)`, `InShop(on)`, `ShopNum(n)`,
   `ResetLevel`, `Goal(GoalChange)` and a few others.
+- **A `Change` or a `Record`?** Some fields can be written both ways: the
+  goal (`Change::Goal` and `Record::Goal`, the same `GoalChange`), the
+  anti-bounce count (`Change::CountBounce`, `Record::Bounce`) and
+  `trying_unknown` (`Change::TryingUnknown`, `Record::TryingUnknown`). They
+  write the same value; they differ in *when*. A `Decides` check's changes
+  are applied the moment it returns, inside `Run::call`; records are applied
+  after the check, with its commands (§2.7). Use a `Change` for what a
+  check decides without acting, and a `Record` for what follows an action
+  the check takes through the executor.
 - **Goals** (`borg_goal.rs`): the goal record changes only through named
   transitions (`forget`, `set_less`, `set_fleeing`, `set_leaving`,
   `leaving_fleeing`, …). The ratchet allows no direct `goal.*` write outside
@@ -186,7 +217,8 @@ loadout and views, never the live records behind them.
   spell's cast count, the no-rest-prep timer after a preparation, the
   see-invisible timer after a detection. The donor wrote these at the call
   site; now `borg_record` hands them to the executor, which writes them in
-  order with the commands.
+  order with the commands. A `Record` and a `Decision`'s `Change` can
+  write the same field; §2.5 says which to use.
 - **`CommandLog`** (`st.cmds`): a decision only needs `&BorgState` to add
   commands and records. The log is applied before anything reads or clears
   the key queue, and before control returns to the engine.
@@ -263,7 +295,7 @@ The architecture is enforced, not only described:
 | Concern | Donor | Now |
 |---|---|---|
 | Find what the Borg does next | read `borg_think_dungeon`'s long `if … return` chain | read `DUNGEON_CHECKS`: 105 named entries in order |
-| Know what a function can change | anything (646 `&mut BorgState`) | its signature: `Reads`/`Decides` checks and views cannot write; the 614 `&mut` functions are listed with reasons (473 of them outside the ratchet's named exceptions) |
+| Know what a function can change | anything (646 `&mut BorgState`) | its signature: `Reads`/`Decides` checks and views cannot write; the 530 `&mut` functions are listed with reasons (400 of them outside the ratchet's named exceptions; 614 and 473 at the end of Track O2) |
 | Change how an action is typed | every call site that spelled its keys (374) | one `Command` arm in the executor |
 | Compute a score | run the acting code with `simulating` set | call a scoring function on `&BorgState` or a view |
 | Value an item or loadout | swap it into the live inventory and restore it | wear, swap, junk and best-stuff trials compute on a `Kit` copy and leave the live inventory untouched; the store trials still keep two donor restore defects (§6) |
@@ -325,13 +357,19 @@ to the game view (`game_view.rs`), read at the boundary in `engine.rs`.
 - A check that only reads and acts on the screen is a `ReadsShows` check,
   `fn(&BorgState, &mut dyn Screen) -> bool` (for example
   `dungeon_viewing_delay`). It does not raise the ratchet.
-- There is no read-only kind with a generator: a check that draws is a
-  `Draws` check and takes `&mut BorgState`, which the ratchet counts in
-  `fn_mut_state`. The named exceptions in `baseline.json` match the
-  function's name (not the check's label) by file: `dungeon_*` in
+- A check that only reads and draws from the generator is a `ReadsDraws`
+  check, `fn(&BorgState, &mut dyn Draw) -> bool` (O18, `dungeon_twitchy`).
+  A check that draws and still writes the state directly is a `Draws` check
+  and takes `&mut BorgState`.
+- The check functions are named exceptions in `baseline.json`, matched by
+  the function's name (not the check's label) and file: `dungeon_*` in
   `borg_think_dungeon/borg_think_dungeon_checks_first.rs` and
   `..._checks_then.rs`, `store_*` in `borg_think_store.rs`, `think_*` in
-  `borg_think.rs`. Name the function that way, or the ratchet fails.
+  `borg_think.rs`. Those exceptions cover `fn_mut_state`; a check that moves
+  to a reading kind (`Reads`, `ReadsShows`, `ReadsDraws`) then counts in
+  `fn_ref_state` and needs a named `fn_ref_state` exception of its own (the
+  `fn_ref_state`-for-`fn_mut_state` trade does not cover it). Name the
+  function that way, or the ratchet fails.
 
 **Keep the ratchet green.** If a measure rises, the change either moves code
 back into the old shape (fix it), or has a real reason (add a named exception
@@ -347,9 +385,9 @@ plays better.
 
 - **Many functions still decide and act in one step.** The update/decide/act
   split (O11) was applied only where the gate showed play unchanged.
-  `mut-functions.md` lists 418 decision functions that still take
+  `mut-functions.md` lists 334 decision functions that still take
   `&mut BorgState` (`Plain`, `Draws`, `Shows` and `Both` checks and their
-  callees), out of the 614 raw `&mut` functions (the ratchet's 473 is what
+  callees), out of the 530 raw `&mut` functions (the ratchet's 400 is what
   is left after its named exceptions). Moving them to `Reads`/`Decides` is the main
   remaining work in the same direction.
 - **Store trials** keep the donor's two restore defects (borg-rs#462). The

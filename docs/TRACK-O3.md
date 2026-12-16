@@ -1,0 +1,250 @@
+# Track O3: decision functions off `&mut BorgState`
+
+Track O3 continues [Track O2](TRACK-O2.md), promoted to `main` by
+[#533](https://github.com/diegoami/borg-rs/pull/533). It takes the first item of
+[TRACK-O-ARCHITECTURE.md](TRACK-O-ARCHITECTURE.md) §6, *What is not finished*:
+many functions still decide and act in one step on `&mut BorgState`. Epic:
+[#535](https://github.com/diegoami/borg-rs/issues/535). Owner direction
+(2026-12-16): open Track O3, start with the flow scratch.
+
+## Donor, branch and rules
+
+| Item | Value |
+| --- | --- |
+| Donor | Unchanged from Track O2: `main` at `efb6a2d0c8d7839aada9dac740f1ae3fb820bae5` (`harness/track-o/check.py`, `DONOR`). Every Track O2 change played identically to it, so Track O3 starts from a tree that plays as the donor. |
+| Integration branch | `feature/track-o3`, created from `main` at `7a64e0aaaad22fb444564ad0565fa4185c671eb9` (the promotion #533) |
+| Task branches | `task/track-o3-<step>-<short-name>`, from `feature/track-o3`, merged back by pull request when the gate and the ratchet pass |
+| Label and milestone | `track:O`, "Track O3" |
+| Promotion | A review pull request `feature/track-o3` → `main` after each step; the owner names the reviewer and approves each merge into `main` |
+
+Track O's rules apply unchanged: the Borg plays exactly as the donor on every
+gate lane (vanilla and patched), and the ratchet's measures may only fall.
+`fn_ref_state` may rise by as much as `fn_mut_state` falls in the same change
+(`TRADES` in `ratchet.py`): a function that stops writing moves from one to the
+other. Track R stays separate.
+
+## Where it starts
+
+`docs/track-o/mut-functions.md` at `7a64e0aa` lists 614 functions that take
+`&mut BorgState`, 418 of them decision functions. Of those 418:
+
+- 225 write nothing themselves: they take `&mut` because a function they call
+  does;
+- the others write flow scratch (the temporary grid list, the know/icky
+  danger caches, the latest flow map), goals (68 functions), Borg and think
+  flags (about 60), and records (kills, takes, cave marks, store and home);
+- about 175 also call update-phase code (`borg_notice`, `borg_power`, the kill
+  updates, `borg_react`) or queue keys directly (`borg_queue_direction`).
+
+## Steps
+
+Estimates come from a fixed point over the record's call graph (the record
+resolves a call by name, so they are approximate).
+
+| Step | What | Decision functions off `&mut` (cumulative, estimate) |
+| --- | --- | --- |
+| [O17](https://github.com/diegoami/borg-rs/issues/536) | **Flow scratch.** The flow code's work buffers move to a work object passed beside `&BorgState`. | ~56 |
+| [O18](https://github.com/diegoami/borg-rs/issues/537) | **Goals and flow commits** return `Change`s. | ~114 |
+| [O19](https://github.com/diegoami/borg-rs/issues/538) | **Borg and think flags** return `Change`s. | ~152 |
+| [O20](https://github.com/diegoami/borg-rs/issues/539) | **The remaining direct writes**, where deferring them keeps play and the message order. | ~243 |
+| [O21](https://github.com/diegoami/borg-rs/issues/540) | **Update calls and key queueing inside decisions**, case by case. | the rest, where play allows |
+
+A function whose write is read back later in the same function, or whose
+deferral would change the order of the game's messages, stays `&mut` with a
+reason, as in O11 and O13b.
+
+## O17: the flow's work
+
+**What moved.** The flow globals that are work, not belief, left `FlowState`
+and `DangerState` for a `FlowWork` (`borg_flow.rs`), held in `st.work`:
+
+- the danger caches `data_know` and `data_icky`, and the wipe request
+  (`borg_danger_wipe`, until now `st.danger.wipe`);
+- the latest flow map and the queue's first entry;
+- the temporary grid list (`temp_n`, `temp_x`, `temp_y`).
+
+The committed flow (`data_flow`), the constant map (`data_hard`) and the step
+and door tracks stay in `st.flow`: they are what the Borg follows and
+remembers.
+
+**How it is passed.** A function that builds a flow takes `&BorgState` and
+`&mut FlowWork`. A caller that holds `&mut BorgState` lends the work with
+`with_work(st, |st, w| ...)`, which takes it out of the state for the call and
+puts it back. While it is lent, `st.work` is empty and any read of it panics,
+so a function cannot see a stale copy. Code inside a loan holds only
+`&BorgState`, so it cannot reach a function that reads the work through the
+state mutably. The update phase, the kill and take records and the attack code
+that reads the target list reach the work through `st.work.get()` and
+`get_mut()`.
+
+**What changed shape.**
+- The flow builders: `borg_flow_clear` (on `&FlowState`), `borg_flow_enqueue_grid`,
+  `borg_flow_spread`, `borg_flow_reverse`, `borg_flow_cost_stair`,
+  `borg_flow_far_from_stairs(_dist)`, the stair and temp-list enqueues, the
+  dark flows' region scan, analysis and borders, and the take and scum
+  selections.
+- The flow decisions whose only write before their commit is the work are
+  split into a map and a commit: `borg_flow_dark_1` to `_5`, `borg_flow_kill`,
+  `dig_to_direct`, `borg_flow_recover`, `borg_flow_vein`, `borg_flow_vault`,
+  `borg_flow_stair_both` and `borg_flow_stair_less`. `NAME_map(st, w, ...)`
+  returns `Option<FlowMap>` (`None` where the donor returned false before its
+  commit), and `NAME` commits it and steps, as before. Order is unchanged:
+  nothing happens between the map and the commit.
+- Left as they were, because they write other state before their commit (O18
+  to O20): `borg_flow_glyph`, `borg_flow_kill_aim`, `dig_to`,
+  `borg_flow_kill_corridor`, `borg_flow_spastic`, `borg_flow_light`,
+  `borg_flow_stair_more` (it asks `borg_prepared_c` and the trip's sale hold),
+  `borg_flow_shop_entry` (it returns early with success).
+
+**Not moved: the targeting state.** `successful_target` and `target_closest`
+were listed under O17 in #536, but they are not scratch. An attack sets
+`successful_target` after it fires, the game's messages update it, and later
+turns read it: it is an action's record. It goes with the records in O19/O20.
+
+**Result.** `fn_mut_state` 473 → 453. `fn_ref_state` 221 → 236: the functions
+that stopped writing the state trade from one measure to the other (`TRADES`),
+and the 12 new map functions are named exceptions (`*_map` in the four flow
+files), because they are new functions, not functions that stopped writing.
+Decision functions in `mut-functions.md`: 418 → 398 (614 → 594 raw). The
+module records list the flow work as `st.work` (`modules.py`: a `&mut
+FlowWork` parameter or a `with_work` loan).
+
+## O18: an action's goal change is a record
+
+**What the step found.** Most goal writes in decision code are not a
+decision's result returned at its end. They follow an action: the donor queued
+the keys of an item use, then cleared the shop goals (`borg_goal.shop =
+borg_goal.ware = borg_goal.item = -1`), and a retreat step aimed the goal at
+the next grid and forgot the flow. Those are an action's records, so O18 uses
+O13b's mechanism instead of returning a `Decision` from every caller:
+
+- `Record::Goal(GoalChange)` (`borg_execute.rs`) hands the change to the
+  executor with the action's keys. The executor writes it after the check,
+  with the other records (`apply_records`), or before the keys are queued
+  (`apply_commands`).
+- `GoalChange` gains `ClearShop`, `AimX` and `AimY`.
+- `Run::ReadsDraws` is a reading check that draws from the generator, for the
+  twitch check.
+
+**What changed shape.**
+- The leaves: `borg_quaff_potion`, `borg_read_scroll`, `borg_eat`,
+  `borg_refuel_lantern`, `retreat`, `back_away` and `borg_twitchy` record the
+  goal change after their action and take `&BorgState`. The twitch loop keeps
+  the grid it tries in a local and records it with the step. Retreat and
+  back-away print the grid they aim at from that local, as the donor printed it
+  from the goal.
+- `borg_quaff_unknown`, `borg_read_unknown` and `borg_eat_unknown` record the
+  goal change too. At this step they still set `trying_unknown`, so they
+  stayed `&mut`; O19 made that a record and they now take `&BorgState`.
+- The functions that took `&mut` only to call those: the buffs and resists
+  (`borg_defend_aux_*`, `borg_perma_aux*`, `borg_perma_spell`), decursing,
+  enchanting, recharging, `borg_use_things`, `borg_test_stuff`,
+  `borg_eat_food_any`, `borg_consume`, `borg_recall`, `borg_teleport_off_level`,
+  `borg_maintain_light`, `borg_wear_recharge`. Also 10 dungeon checks, which
+  move from `Run::Plain` to `Run::Reads` (`dungeon_twitchy` to
+  `Run::ReadsDraws`).
+- The functions were found by flipping each decision function to `&BorgState`
+  and keeping those the compiler accepts (a fixed point).
+
+**Why play is unchanged.** Between the donor's write and the end of the check,
+nothing reads the goal. Each leaf's write was its last statement before it
+returned true. A scan of every call site of the converted leaves found none
+that reads the goal after a successful action before it returns. The gate
+checks it.
+
+**Not done here.**
+- Goal writes that are a decision's result, not an action's record (the
+  caution's flee and leave goals, the store think's shop goals, the flow
+  commits, the kill and take goals). They sit in functions that also write
+  other state, and the flow commit is followed by a step that reads the goal
+  it set (`borg_flow_old` compares `goal.type`). They move with O19 to O21.
+- `clear_goal_after_move` and the message parser's goal writes are
+  update-phase code.
+
+**Result.**
+
+| Measure | Before | After |
+| --- | --- | --- |
+| `fn_mut_state` | 453 | 418 |
+| `fn_ref_state` | 236 | 271 |
+| Decision functions in `mut-functions.md` | 398 | 353 |
+| Raw `&mut` functions | 594 | 549 |
+
+The 10 dungeon checks that now read were excepted from `fn_mut_state` (O2's
+`dungeon_*` rule), so their move does not lower it. They are named
+`fn_ref_state` exceptions.
+
+## O19: the flags an action sets are records
+
+**What moved.** O19 uses O18's mechanism for the Borg's flags. Where the donor
+set a flag next to an action, the decision now hands the flag to the executor
+as a `Record` (`borg_execute.rs`), and the executor writes it after the check:
+
+| Record | The donor's write | Where |
+| --- | --- | --- |
+| `TryingUnknown` | `borg.trying_unknown = true` | quaffing, reading, eating or using an unknown item |
+| `Bounce` | `borg.antibounce_count++` (an `int16_t`) | wearing, taking off, dumping the quiver (one `Decides` check in `borg_think.rs` still counts it through O11's `Change::CountBounce`, the same increment; a new path should use this record) |
+| `NeedsNewSea` | `borg_needs_new_sea = true` | door creation, earthquake, destruction, teleport level |
+| `NearBreeder` | `borg.near.breeder = true` | door creation |
+| `TrackGlyph(loc)` | the new glyph in `track_glyph` | a glyph of warding (the decision checks room and notes it, as before) |
+| `LastQuaff(turn)` | `when_last_quaff = turn` | `borg_quaff_crit` |
+| `ShiftedPanel(turn)`, `PanelFound` | `borg.when_shift_panel`, `borg.need_shift_panel = false` | the panel shifts |
+| `NoRestPrep` (O13b's) | `borg.no_rest_prep` | Bless and Speed |
+
+**Bless and Speed.** O13b excepted Bless and Speed because the donor sets
+`no_rest_prep` before it tries the blessings, so the write does not follow an
+action. Its reason noted that a record would apply at the same point (after
+the check), so O19 records it and removes the two `action_records`
+exceptions.
+
+**What changed shape.** The defenses that write only those flags take
+`&BorgState`:
+- `borg_defend_aux_bless`, `_speed`, `_glyph`, `_create_door`, `_earthquake`,
+  `_destruction`, `_teleportlevel` and `borg_defend_panel_shift`;
+- the unknown-item uses, `borg_quaff_crit` and `borg_dump_quiver`;
+- `buy_time_for_recall`, and the check `dungeon_dump_quiver` (`Run::Reads`).
+
+`borg_eat_unknown` and `shift_as_precaution` now take only the parts they read
+(the item list, the note log, the command log and the clock).
+
+**Why play is unchanged.** Every reader of these flags runs in a later check or
+a later think:
+- the sea and glyph flows;
+- `dungeon_clear_trying_unknown`;
+- the anti-bounce checks;
+- the panel shift's own test;
+- the rest checks.
+
+After a defense acts, `borg_defend` returns at once. After an item use acts,
+its caller returns. The gate checks it.
+
+**Not done here.** These flag writes sit in functions that also write other
+state, or are a decision's result. They move with O20:
+- the caution's escapes and stairs (`borg.escapes`, `stair_more`/`stair_less`);
+- the store's `in_shop`;
+- `ready_morgoth`;
+- `borg.time` marks and `think.*`;
+- the remaining writes of O19's own flags, in decisions O19 did not
+  convert (#551 re-review, R2):
+
+  | write | where (Rust) | the donor |
+  | --- | --- | --- |
+  | `trying_unknown = true` (the unknown wand, the unknown rod) | `borg_fight_attack/borg_fight_attack_device.rs` | `borg-fight-attack.c:2964`, `:3039` |
+  | `antibounce_count++` | `borg_store_buy.rs` (`purchase_done`) | `borg-store-buy.c:1202` |
+  | `antibounce_count++` | `borg_store_sell.rs` | `borg-store-sell.c:1145` |
+  | `needs_new_sea = true` | `borg_flow_glyph.rs` | `borg-flow-glyph.c:99` |
+  | `near.breeder = true` | `borg_think_dungeon/borg_think_dungeon_brave.rs` | `borg-think-dungeon.c:1210` |
+
+  The `TryingUnknown` row above covers the item uses only; the attack's
+  unknown wand and rod are among these.
+
+**Result.**
+
+| Measure | Before | After |
+| --- | --- | --- |
+| `fn_mut_state` | 418 | 400 |
+| `fn_ref_state` | 271 | 287 |
+| Decision functions in `mut-functions.md` | 353 | 334 |
+| Raw `&mut` functions | 549 | 530 |
+
+`dungeon_dump_quiver` is a named `fn_ref_state` exception, as O18's checks are.

@@ -134,7 +134,7 @@ pub(super) fn dungeon_reset_avoidance(st: &mut BorgState) -> bool {
         st.borg.avoidance = st.borg.tr(BI_CURHP) as i16;
 
         /* Re-calculate danger */
-        st.danger.wipe = true;
+        st.work.get_mut().wipe = true;
 
         /* Forget goals */
     }
@@ -300,7 +300,7 @@ pub(super) fn dungeon_must_return_to_town(st: &mut BorgState, rng: &mut dyn crat
     false
 }
 
-pub(super) fn dungeon_learn_spells(st: &mut BorgState) -> bool {
+pub(super) fn dungeon_learn_spells(st: &BorgState) -> bool {
     /* Learn useful spells immediately */
     if borg_play_magic(st, false) {
         return true;
@@ -400,7 +400,7 @@ pub(super) fn dungeon_remove_stuff(st: &mut BorgState) -> bool {
     false
 }
 
-pub(super) fn dungeon_dump_quiver(st: &mut BorgState) -> bool {
+pub(super) fn dungeon_dump_quiver(st: &BorgState) -> bool {
     if borg_dump_quiver(st) {
         return true;
     }
@@ -440,7 +440,7 @@ pub(super) fn dungeon_flow_recover(st: &mut BorgState, rng: &mut dyn crate::rng:
     false
 }
 
-pub(super) fn dungeon_perma_spell(st: &mut BorgState) -> bool {
+pub(super) fn dungeon_perma_spell(st: &BorgState) -> bool {
     /* Perform "cool" perma spells */
     if borg_perma_spell(st) {
         return true;

@@ -361,7 +361,7 @@ pub(super) fn borg_cmd_flow(st: &mut BorgState) {
             false_x = x;
         }
     }
-    engine::print_rel(b'*', COLOUR_YELLOW, i32::from(st.flow.queue_first.0), i32::from(st.flow.queue_first.1));
+    engine::print_rel(b'*', COLOUR_YELLOW, i32::from(st.work.get().queue_first.0), i32::from(st.work.get().queue_first.1));
     msg(st, "Probable Flow Path");
     message_flush(st);
 

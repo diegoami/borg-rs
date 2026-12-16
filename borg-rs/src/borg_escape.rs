@@ -83,7 +83,7 @@ fn phase_not_escape(st: &mut BorgState) {
 
 /// Attempt to induce WORD_OF_RECALL
 /// artifact activations added throughout this code
-pub fn borg_recall(st: &mut BorgState) -> bool {
+pub fn borg_recall(st: &BorgState) -> bool {
     // Multiple "recall" fails
     if st.borg.goal.recalling == 0 {
         // Try to "recall"
@@ -636,7 +636,7 @@ pub fn borg_dimension_door(st: &mut BorgState, allow_fail: i32) -> bool {
     false
 }
 
-fn borg_teleport_off_level(st: &mut BorgState, allow_delayed: bool) -> bool {
+fn borg_teleport_off_level(st: &BorgState, allow_delayed: bool) -> bool {
     // don't if we are already recalling or waiting for
     // deep descent
     if !(st.borg.goal.recalling != 0 || st.borg.goal.descending != 0) {

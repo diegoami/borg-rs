@@ -59,14 +59,15 @@ pub(super) fn borg_forget_map(st: &mut BorgState) {
     }
 
     let f = &mut st.flow;
+    let w = st.work.get_mut();
     // Reset "borg_data_cost" (the latest flow map, see `FlowMap`)
-    copy_data(&mut f.latest.borrow_mut().cost, &f.data_hard);
+    copy_data(&mut w.latest.borrow_mut().cost, &f.data_hard);
     // Reset "borg_data_flow"
     copy_data(&mut f.data_flow, &f.data_hard);
     // Clear "borg_data_know"
-    zero_data(&mut f.data_know);
+    zero_data(&mut w.data_know);
     // Clear "borg_data_icky"
-    zero_data(&mut f.data_icky);
+    zero_data(&mut w.data_icky);
 
     // Forget the view
     borg_forget_view(st);
@@ -327,8 +328,8 @@ pub(super) fn update_map_grid(st: &mut BorgState, at: loc) {
         if new_wall {
             st.flow.data_flow[idx(y)][idx(x)] = 255;
         }
-        st.flow.data_know[idx(y)][idx(x)] = 0;
-        st.flow.data_icky[idx(y)][idx(x)] = 0;
+        st.work.get_mut().data_know[idx(y)][idx(x)] = 0;
+        st.work.get_mut().data_icky[idx(y)][idx(x)] = 0;
 
         // Recalculate the view (if needed)
         if ag.info & BORG_VIEW != 0 {

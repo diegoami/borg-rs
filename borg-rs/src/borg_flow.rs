@@ -94,28 +94,10 @@ pub struct FlowState {
     /// `borg_flow_n` (never read, in C either)
     #[allow(dead_code)]
     pub n: i16,
-    /// `(borg_flow_y[0], borg_flow_x[0])`: the first entry of the flow
-    /// queue as the last flow that wrote it left it. The queue and the cost
-    /// map are a flow's own ([`FlowMap`], Track O O5); this entry is read
-    /// after the flow (as the flow's goal grid, by `borg_flow_old`, the
-    /// digging and the attack code), so it is kept here.
-    pub queue_first: (u8, u8),
-    /// The latest flow map (see [`FlowMap`]).
-    pub latest: std::rc::Rc<std::cell::RefCell<MapData>>,
     /// `borg_data_flow`: current "flow" data
     pub data_flow: BorgData,
     /// `borg_data_hard`: constant "hard" data (all 255)
     pub data_hard: BorgData,
-    /// `borg_data_know`: current "know" flags
-    pub data_know: BorgData,
-    /// `borg_data_icky`: current "icky" flags
-    pub data_icky: BorgData,
-    /// `borg_temp_n`: entries in use in the temporary grid list
-    pub temp_n: i16,
-    /// `borg_temp_x` (`AUTO_TEMP_MAX` entries)
-    pub temp_x: Vec<u8>,
-    /// `borg_temp_y`
-    pub temp_y: Vec<u8>,
     /// `track_step`: the Borg's steps
     pub track_step: StairTrack,
     /// `track_door`: doors the Borg closed
@@ -129,20 +111,107 @@ impl Default for FlowState {
     fn default() -> Self {
         FlowState {
             n: 0,
-            queue_first: (0, 0),
-            latest: Default::default(),
             data_flow: Vec::new(),
             data_hard: Vec::new(),
-            data_know: Vec::new(),
-            data_icky: Vec::new(),
-            temp_n: 0,
-            temp_x: vec![0; AUTO_TEMP_MAX],
-            temp_y: vec![0; AUTO_TEMP_MAX],
             track_step: StairTrack::default(),
             track_door: StairTrack::default(),
             track_closed: StairTrack::default(),
         }
     }
+}
+
+/// The flow's work (Track O3, O17): the buffers and caches a flow is built
+/// with, which the donor kept in its flow globals. They are not what the
+/// Borg believes or intends (that is the committed flow, `st.flow.data_flow`,
+/// and the goal), but later code reads some of them, so they persist:
+/// - the danger caches of the grids a flow has looked at (`borg_data_know`,
+///   `borg_data_icky`), and the request to wipe them (`borg_danger_wipe`),
+///   which the next [`borg_flow_clear`] serves;
+/// - the latest flow map ([`FlowMap`]) and the queue's first entry
+///   (`borg_flow_y[0]`, `borg_flow_x[0]`), read after a flow as its goal
+///   grid (by `borg_flow_old`, the digging and the attack code);
+/// - the temporary grid list (`borg_temp_*`) the selectors fill and the
+///   flows and the attack code read.
+///
+/// The state holds it in a [`WorkSlot`]. A function that builds a flow takes
+/// `&BorgState` and `&mut FlowWork`, so its signature says that it changes
+/// the flow's work and nothing else; a caller that holds `&mut BorgState`
+/// lends the work with [`with_work`].
+pub struct FlowWork {
+    /// `(borg_flow_y[0], borg_flow_x[0])`: the first entry of the flow
+    /// queue as the last flow that wrote it left it. The queue and the cost
+    /// map are a flow's own ([`FlowMap`], Track O O5); this entry is read
+    /// after the flow (as the flow's goal grid, by `borg_flow_old`, the
+    /// digging and the attack code), so it is kept here.
+    pub queue_first: (u8, u8),
+    /// The latest flow map (see [`FlowMap`]).
+    pub latest: std::rc::Rc<std::cell::RefCell<MapData>>,
+    /// `borg_data_know`: current "know" flags
+    pub data_know: BorgData,
+    /// `borg_data_icky`: current "icky" flags
+    pub data_icky: BorgData,
+    /// `borg_danger_wipe`: wipe the know and icky flags at the next flow
+    pub wipe: bool,
+    /// `borg_temp_n`: entries in use in the temporary grid list
+    pub temp_n: i16,
+    /// `borg_temp_x` (`AUTO_TEMP_MAX` entries)
+    pub temp_x: Vec<u8>,
+    /// `borg_temp_y`
+    pub temp_y: Vec<u8>,
+}
+
+impl Default for FlowWork {
+    /// The C statics: zeroed fixed arrays, `NULL` grid maps.
+    fn default() -> Self {
+        FlowWork {
+            queue_first: (0, 0),
+            latest: Default::default(),
+            data_know: Vec::new(),
+            data_icky: Vec::new(),
+            wipe: false,
+            temp_n: 0,
+            temp_x: vec![0; AUTO_TEMP_MAX],
+            temp_y: vec![0; AUTO_TEMP_MAX],
+        }
+    }
+}
+
+/// Where the state keeps the [`FlowWork`]: empty while [`with_work`] lends
+/// it, so a read of it through the state during the loan panics instead of
+/// reading a stale copy.
+pub struct WorkSlot(Option<FlowWork>);
+
+impl Default for WorkSlot {
+    fn default() -> Self {
+        WorkSlot(Some(FlowWork::default()))
+    }
+}
+
+impl WorkSlot {
+    /// The flow's work, when it is not lent.
+    pub fn get(&self) -> &FlowWork {
+        self.0.as_ref().expect("the flow work is lent (with_work)")
+    }
+
+    /// The flow's work, mutably, when it is not lent.
+    pub fn get_mut(&mut self) -> &mut FlowWork {
+        self.0.as_mut().expect("the flow work is lent (with_work)")
+    }
+}
+
+/// Lend the flow's work to `f` beside a shared borrow of the state, and put
+/// it back (Track O3, O17). Nothing else happens between, so the work holds
+/// what `f` left in it, as the donor's globals did.
+///
+/// If `f` panics the work is not put back. That cannot hide the first
+/// fault: both profiles abort on a panic (`panic = "abort"`), so the
+/// Borg stops with `f`'s own message before anything reads the slot again
+/// (#551 review, N3).
+pub fn with_work<R>(st: &mut BorgState, f: impl FnOnce(&BorgState, &mut FlowWork) -> R) -> R {
+    let mut w = st.work.0.take().expect("the flow work is lent (with_work)");
+    let r = f(st, &mut w);
+    st.work.0 = Some(w);
+    r
 }
 
 /// One flow's cost map and queue (`borg_data_cost`, `borg_flow_x/y`,
@@ -185,8 +254,8 @@ impl Default for MapData {
 impl FlowMap {
     /// The map the last flow left, for a flow that does not clear its own
     /// (the vault flow, C bug 39).
-    pub fn resume(st: &BorgState) -> FlowMap {
-        FlowMap { data: st.flow.latest.clone() }
+    pub fn resume(w: &FlowWork) -> FlowMap {
+        FlowMap { data: w.latest.clone() }
     }
 
     /// `borg_data_cost->data[y][x]`.
@@ -230,7 +299,7 @@ impl MapData {
     }
 }
 
-impl FlowState {
+impl FlowWork {
     /// `(borg_flow_y[0], borg_flow_x[0])`: the first grid enqueued by the
     /// last flow.
     pub fn first(&self) -> (i32, i32) {
@@ -343,25 +412,23 @@ pub fn borg_can_dig(m: &Means, check_fail: bool, feat: u8) -> bool {
 }
 
 /// Clear the "flow" information: a new flow's map.
-pub fn borg_flow_clear(st: &mut BorgState) -> FlowMap {
-    let f = &mut st.flow;
-
+pub fn borg_flow_clear(flow: &FlowState, w: &mut FlowWork) -> FlowMap {
     /* Reset the "cost" fields */
-    assert!(!f.data_hard.is_empty(), "borg_data not allocated");
-    let data = MapData { cost: f.data_hard.clone(), ..MapData::default() };
+    assert!(!flow.data_hard.is_empty(), "borg_data not allocated");
+    let data = MapData { cost: flow.data_hard.clone(), ..MapData::default() };
     let map = FlowMap { data: std::rc::Rc::new(std::cell::RefCell::new(data)) };
-    f.latest = map.data.clone();
+    w.latest = map.data.clone();
 
     /* Wipe costs and danger */
-    if st.danger.wipe {
+    if w.wipe {
         /* Wipe the "know" flags */
-        zero_data(&mut f.data_know);
+        zero_data(&mut w.data_know);
 
         /* Wipe the "icky" flags */
-        zero_data(&mut f.data_icky);
+        zero_data(&mut w.data_icky);
 
         /* Wipe complete */
-        st.danger.wipe = false;
+        w.wipe = false;
     }
 
     /* Start over (a new map's queue is empty) */
@@ -599,7 +666,8 @@ fn spread_blocked(
 ///
 /// "Sneak" will have the borg avoid grids which are adjacent to a monster.
 pub fn borg_flow_spread(
-    st: &mut BorgState,
+    st: &BorgState,
+    w: &mut FlowWork,
     map: &mut FlowMap,
     depth: i32,
     mut optimize: bool,
@@ -687,18 +755,18 @@ pub fn borg_flow_spread(
             }
 
             /* Ignore "icky" grids */
-            if st.flow.data_icky[y as usize][x as usize] != 0 {
+            if w.data_icky[y as usize][x as usize] != 0 {
                 continue;
             }
 
             /* Analyze every grid once (unless this mode skips the danger
              * check) */
             let ignores_danger = borg_flow_ignores_danger(&st.borg);
-            if st.flow.data_know[y as usize][x as usize] == 0
+            if w.data_know[y as usize][x as usize] == 0
                 && (cfg!(feature = "vanilla-angband") || !ignores_danger)
             {
                 /* Mark as known */
-                st.flow.data_know[y as usize][x as usize] = 1;
+                w.data_know[y as usize][x as usize] = 1;
 
                 if !ignores_danger {
                     /* Get the danger */
@@ -710,7 +778,7 @@ pub fn borg_flow_spread(
                     /* Dangerous grid */
                     if p > fear {
                         /* Mark as icky */
-                        st.flow.data_icky[y as usize][x as usize] = 1;
+                        w.data_icky[y as usize][x as usize] = 1;
 
                         /* Ignore this grid */
                         continue;
@@ -722,7 +790,7 @@ pub fn borg_flow_spread(
             m.cost[y as usize][x as usize] = n as u8;
 
             /* Enqueue that entry */
-            m.enqueue(&mut st.flow.queue_first, loc { y: y, x: x });
+            m.enqueue(&mut w.queue_first, loc { y: y, x: x });
         }
     }
 
@@ -743,22 +811,22 @@ fn borg_flow_ignores_danger(borg: &crate::borg::Borg) -> bool {
 }
 
 /// Enqueue a fresh (legal) starting grid, if it is safe.
-pub fn borg_flow_enqueue_grid(st: &mut BorgState, map: &mut FlowMap, at: loc) {
+pub fn borg_flow_enqueue_grid(st: &BorgState, w: &mut FlowWork, map: &mut FlowMap, at: loc) {
     let (y, x) = (at.y, at.x);
     let data = map.data.clone();
     let mut m = data.borrow_mut();
     /* Avoid icky grids */
-    if st.flow.data_icky[y as usize][x as usize] != 0 {
+    if w.data_icky[y as usize][x as usize] != 0 {
         return;
     }
 
     /* Unknown */
     let ignores_danger = borg_flow_ignores_danger(&st.borg);
-    if st.flow.data_know[y as usize][x as usize] == 0
+    if w.data_know[y as usize][x as usize] == 0
         && (cfg!(feature = "vanilla-angband") || !ignores_danger)
     {
         /* Mark as known */
-        st.flow.data_know[y as usize][x as usize] = 1;
+        w.data_know[y as usize][x as usize] = 1;
 
         /* Mark dangerous grids as icky */
 
@@ -771,7 +839,7 @@ pub fn borg_flow_enqueue_grid(st: &mut BorgState, map: &mut FlowMap, at: loc) {
         /* Dangerous grid */
         if p > fear && !ignores_danger {
             /* Icky */
-            st.flow.data_icky[y as usize][x as usize] = 1;
+            w.data_icky[y as usize][x as usize] = 1;
 
             /* Avoid */
             return;
@@ -787,7 +855,7 @@ pub fn borg_flow_enqueue_grid(st: &mut BorgState, map: &mut FlowMap, at: loc) {
     m.cost[y as usize][x as usize] = 0;
 
     /* Enqueue that entry */
-    m.enqueue(&mut st.flow.queue_first, loc { y: y, x: x });
+    m.enqueue(&mut w.queue_first, loc { y: y, x: x });
 }
 
 /// Commit the current "flow".
@@ -830,12 +898,14 @@ pub fn borg_init_flow(st: &mut BorgState) {
 
     /*** Grid data ***/
     st.flow.data_flow = new_data(0);
-    st.flow.latest = std::rc::Rc::new(std::cell::RefCell::new(MapData { cost: new_data(0), ..MapData::default() }));
+    let w = st.work.get_mut();
+    w.latest = std::rc::Rc::new(std::cell::RefCell::new(MapData { cost: new_data(0), ..MapData::default() }));
 
     /* Prepare "borg_data_hard" */
     st.flow.data_hard = new_data(255);
-    st.flow.data_know = new_data(0);
-    st.flow.data_icky = new_data(0);
+    let w = st.work.get_mut();
+    w.data_know = new_data(0);
+    w.data_icky = new_data(0);
 
     /* Track Steps */
     st.flow.track_step.init(TRACK_SIZE);
@@ -862,9 +932,10 @@ pub fn borg_free_flow(st: &mut BorgState) {
     st.flow.track_step.free();
 
     st.flow.data_flow = Vec::new();
-    st.flow.latest = Default::default();
-    st.flow.data_icky = Vec::new();
-    st.flow.data_know = Vec::new();
+    let w = st.work.get_mut();
+    w.latest = Default::default();
+    w.data_icky = Vec::new();
+    w.data_know = Vec::new();
     st.flow.data_hard = Vec::new();
 }
 
@@ -884,7 +955,7 @@ mod tests {
 
     #[test]
     fn queue_wraps_and_drops_on_overflow() {
-        let f = FlowState::default();
+        let f = FlowWork::default();
         assert_eq!(f.temp_x.len(), 9000);
         let mut m = MapData::default();
         let mut first = (0, 0);
@@ -909,7 +980,7 @@ mod tests {
 
     #[test]
     fn temp_list_truncates_like_c() {
-        let mut f = FlowState::default();
+        let mut f = FlowWork::default();
         f.temp_push(loc { y: 65, x: 300 });
         assert_eq!((f.temp_n, f.temp_at(0)), (1, (65, 44)));
     }
@@ -958,9 +1029,9 @@ mod engine_free_tests {
     /// grid spread one (depth 250, not optimized, unknown grids allowed).
     fn flow_to(st: &mut BorgState, gat: loc) -> FlowMap {
         let (gx, gy) = (gat.x, gat.y);
-        let mut map = borg_flow_clear(st);
-        borg_flow_enqueue_grid(st, &mut map, crate::headers::z_type_h::loc { y: gy, x: gx });
-        borg_flow_spread(st, &mut map, 250, false, false, false, None, false);
+        let mut map = crate::borg_flow::with_work(st, |st, w| borg_flow_clear(&st.flow, w));
+        crate::borg_flow::with_work(st, |st, w| borg_flow_enqueue_grid(st, w, &mut map, crate::headers::z_type_h::loc { y: gy, x: gx }));
+        crate::borg_flow::with_work(st, |st, w| borg_flow_spread(st, w, &mut map, 250, false, false, false, None, false));
         map
     }
 
@@ -983,9 +1054,12 @@ mod engine_free_tests {
     #[test]
     fn a_shallow_flow_stops_at_its_depth() {
         let mut st = warrior_in_a_room();
-        let mut map = borg_flow_clear(&mut st);
-        borg_flow_enqueue_grid(&mut st, &mut map, crate::headers::z_type_h::loc { y: 28, x: 54 });
-        borg_flow_spread(&mut st, &mut map, 2, false, false, false, None, false);
+        let map = crate::borg_flow::with_work(&mut st, |st, w| {
+            let mut map = borg_flow_clear(&st.flow, w);
+            borg_flow_enqueue_grid(st, w, &mut map, crate::headers::z_type_h::loc { y: 28, x: 54 });
+            borg_flow_spread(st, w, &mut map, 2, false, false, false, None, false);
+            map
+        });
         for y in 27..=33 {
             for x in 45..=55 {
                 let d = chebyshev(loc { x: x, y: y }, loc { x: 54, y: 28 });
@@ -1019,8 +1093,8 @@ mod engine_free_tests {
             for x in 49..=51 {
                 assert_eq!(map.cost_at(crate::headers::z_type_h::loc { y: y, x: x }), 255, "at ({x}, {y})");
                 let hidden = x == 50 && y >= 32;
-                assert_eq!(st.flow.data_icky[y as usize][x as usize], u8::from(!hidden), "at ({x}, {y})");
-                assert_eq!(st.flow.data_know[y as usize][x as usize], u8::from(!hidden), "at ({x}, {y})");
+                assert_eq!(st.work.get().data_icky[y as usize][x as usize], u8::from(!hidden), "at ({x}, {y})");
+                assert_eq!(st.work.get().data_know[y as usize][x as usize], u8::from(!hidden), "at ({x}, {y})");
             }
         }
         // The Borg's grid, two grids from the eye, keeps its distance (5):
@@ -1038,7 +1112,7 @@ mod engine_free_tests {
         for y in 27..=33 {
             for x in 45..=55 {
                 assert_eq!(i32::from(map.cost_at(crate::headers::z_type_h::loc { y: y, x: x })), chebyshev(loc { x: x, y: y }, loc { x: 45, y: 33 }), "at ({x}, {y})");
-                assert_eq!(st.flow.data_icky[y as usize][x as usize], 0);
+                assert_eq!(st.work.get().data_icky[y as usize][x as usize], 0);
             }
         }
     }
@@ -1060,9 +1134,12 @@ mod engine_free_tests {
         // 255, and the commit fails. (A goal in a wall is enqueued all the
         // same, so that a flow can reach a door or rubble.)
         let mut st = warrior_in_a_room();
-        let mut map = borg_flow_clear(&mut st);
-        borg_flow_enqueue_grid(&mut st, &mut map, crate::headers::z_type_h::loc { y: 30, x: 60 });
-        borg_flow_spread(&mut st, &mut map, 250, false, true, false, None, false);
+        let map = crate::borg_flow::with_work(&mut st, |st, w| {
+            let mut map = borg_flow_clear(&st.flow, w);
+            borg_flow_enqueue_grid(st, w, &mut map, crate::headers::z_type_h::loc { y: 30, x: 60 });
+            borg_flow_spread(st, w, &mut map, 250, false, true, false, None, false);
+            map
+        });
         assert_eq!(map.cost_at(crate::headers::z_type_h::loc { y: 30, x: 50 }), 255);
         assert_eq!(map.cost_at(crate::headers::z_type_h::loc { y: 30, x: 60 }), 0);
         assert!(!flow_commit(&mut st, &map, None, GOAL_MISC));

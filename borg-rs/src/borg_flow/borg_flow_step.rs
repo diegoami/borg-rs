@@ -561,7 +561,7 @@ pub fn borg_flow_old(st: &mut BorgState, why: i32, rng: &mut dyn crate::rng::Dra
         return false;
     }
 
-    let b_i = select_step(&st.borg, &st.flow, rng);
+    let b_i = select_step(&st.borg, &st.flow, st.work.get(), rng);
 
     /* Try it */
     if b_i >= 0 {
@@ -576,7 +576,7 @@ pub fn borg_flow_old(st: &mut BorgState, why: i32, rng: &mut dyn crate::rng::Dra
     }
 
     /* Mark a timestamp to wait on a anti-summon spot for a few turns */
-    let (fy, fx) = st.flow.first();
+    let (fy, fx) = st.work.get().first();
     if i32::from(st.borg.goal.type_0) == GOAL_DIGGING && st.borg.c.y == fy && st.borg.c.x == fx {
         st.borg.time.antisummon = st.borg.time.now;
     }
@@ -590,7 +590,7 @@ pub fn borg_flow_old(st: &mut BorgState, why: i32, rng: &mut dyn crate::rng::Dra
 
 /// The "Look around" part of `borg_flow_old()`: the direction index
 /// (`ddx_ddd`) of the best next grid along the committed flow, or -1.
-pub(super) fn select_step(borg: &crate::borg::Borg, flow: &crate::borg_flow::FlowState, rng: &mut dyn crate::rng::Draw) -> i32 {
+pub(super) fn select_step(borg: &crate::borg::Borg, flow: &crate::borg_flow::FlowState, work: &crate::borg_flow::FlowWork, rng: &mut dyn crate::rng::Draw) -> i32 {
     let mut b_n = 0;
     let mut b_i: i32 = -1;
 
@@ -642,7 +642,7 @@ pub(super) fn select_step(borg: &crate::borg::Borg, flow: &crate::borg_flow::Flo
             && (crate::knowledge::ddx_ddd(i) == 0 || crate::knowledge::ddy_ddd(i) == 0)
         {
             /* No straight lines */
-            let (fy, fx) = flow.first();
+            let (fy, fx) = work.first();
             if crate::knowledge::distance(borg.c, loc { x: fx, y: fy }) <= 2 {
                 continue;
             }

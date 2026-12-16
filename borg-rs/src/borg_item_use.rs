@@ -20,7 +20,8 @@ use crate::borg_types::Slot;
 use crate::borg_danger::Me;
 use crate::borg::BorgTime;
 use crate::borg_inventory::{borg_slot, borg_slot_as};
-use crate::borg_execute::{borg_execute, Command};
+use crate::borg_execute::{borg_execute, borg_record, Command, Record};
+use crate::borg_goal::GoalChange;
 use crate::borg_io::borg_note_bytes;
 use crate::borg_item::inven_wield;
 use crate::borg_item_analyze::borg_obj_has_effect;
@@ -122,10 +123,10 @@ fn last_unaware(items: &crate::borg_item::ItemState, tval_ok: impl Fn(u32) -> bo
 ///   3) if we are burning through them fast we should probably teleport out
 ///      of the fight.
 ///   4) When it is the only/best way out of danger, drink away
-pub fn borg_quaff_crit(st: &mut BorgState, no_check: bool, rng: &mut dyn crate::rng::Draw) -> bool {
+pub fn borg_quaff_crit(st: &BorgState, no_check: bool, rng: &mut dyn crate::rng::Draw) -> bool {
     if no_check {
         if borg_quaff_potion(st, st.item_val.sv_potion_cure_critical) {
-            st.item_use.when_last_quaff = st.borg.time.now;
+            borg_record(&st.cmds, Record::LastQuaff(st.borg.time.now));
             return true;
         }
         return false;
@@ -149,14 +150,14 @@ pub fn borg_quaff_crit(st: &mut BorgState, no_check: bool, rng: &mut dyn crate::
     }
 
     if borg_quaff_potion(st, st.item_val.sv_potion_cure_critical) {
-        st.item_use.when_last_quaff = st.borg.time.now;
+        borg_record(&st.cmds, Record::LastQuaff(st.borg.time.now));
         return true;
     }
     false
 }
 
 /// Attempt to quaff the given potion (by sval).
-pub fn borg_quaff_potion(st: &mut BorgState, sval: i32) -> bool {
+pub fn borg_quaff_potion(st: &BorgState, sval: i32) -> bool {
     /* Look for that potion */
     /* None available */
     let Some(crate::borg_types::Slot(i)) = borg_slot(&Means::of(st), TV_POTION as i32, sval) else {
@@ -173,14 +174,14 @@ pub fn borg_quaff_potion(st: &mut BorgState, sval: i32) -> bool {
     borg_execute(&st.cmds, Command::Quaff(Slot(i)));
 
     /* Clear "shop" goals. Inventory changed so goals need to be redone. */
-    st.borg.goal.clear_shop();
+    borg_record(&st.cmds, Record::Goal(GoalChange::ClearShop));
 
     /* Success */
     true
 }
 
 /// Attempt to quaff an unknown potion.
-pub fn borg_quaff_unknown(st: &mut BorgState) -> bool {
+pub fn borg_quaff_unknown(st: &BorgState) -> bool {
     let n = last_unaware(&st.items, |t| t == TV_POTION);
 
     /* None available */
@@ -198,16 +199,16 @@ pub fn borg_quaff_unknown(st: &mut BorgState) -> bool {
     borg_execute(&st.cmds, Command::Quaff(Slot(n)));
 
     /* Clear "shop" goals. Inventory changed so goals need to be redone. */
-    st.borg.goal.clear_shop();
+    borg_record(&st.cmds, Record::Goal(GoalChange::ClearShop));
 
-    st.borg.trying_unknown = true;
+    borg_record(&st.cmds, Record::TryingUnknown);
 
     /* Success */
     true
 }
 
 /// Attempt to read the given scroll (by sval).
-pub fn borg_read_scroll(st: &mut BorgState, sval: i32) -> bool {
+pub fn borg_read_scroll(st: &BorgState, sval: i32) -> bool {
     /* Dark */
     if st.game.no_light() {
         return false;
@@ -239,14 +240,14 @@ pub fn borg_read_scroll(st: &mut BorgState, sval: i32) -> bool {
     borg_execute(&st.cmds, Command::Read(Slot(i)));
 
     /* Clear "shop" goals */
-    st.borg.goal.clear_shop();
+    borg_record(&st.cmds, Record::Goal(GoalChange::ClearShop));
 
     /* Success */
     true
 }
 
 /// Attempt to read an unknown scroll.
-pub fn borg_read_unknown(st: &mut BorgState) -> bool {
+pub fn borg_read_unknown(st: &BorgState) -> bool {
     let n = last_unaware(&st.items, |t| t == TV_SCROLL);
 
     /* None available */
@@ -277,16 +278,16 @@ pub fn borg_read_unknown(st: &mut BorgState) -> bool {
     borg_execute(&st.cmds, Command::Escape);
 
     /* Clear "shop" goals */
-    st.borg.goal.clear_shop();
+    borg_record(&st.cmds, Record::Goal(GoalChange::ClearShop));
 
-    st.borg.trying_unknown = true;
+    borg_record(&st.cmds, Record::TryingUnknown);
 
     /* Success */
     true
 }
 
 /// Attempt to eat the given food or mushroom.
-pub fn borg_eat(st: &mut BorgState, tval: i32, sval: i32) -> bool {
+pub fn borg_eat(st: &BorgState, tval: i32, sval: i32) -> bool {
     /* Look for that food */
     /* None available */
     let Some(crate::borg_types::Slot(i)) = borg_slot(&Means::of(st), tval, sval) else {
@@ -300,15 +301,15 @@ pub fn borg_eat(st: &mut BorgState, tval: i32, sval: i32) -> bool {
     borg_execute(&st.cmds, Command::Eat(Slot(i)));
 
     /* Clear "shop" goals */
-    st.borg.goal.clear_shop();
+    borg_record(&st.cmds, Record::Goal(GoalChange::ClearShop));
 
     /* Success */
     true
 }
 
 /// Attempt to eat an unknown food/mushroom. This is done in emergencies.
-pub fn borg_eat_unknown(st: &mut BorgState) -> bool {
-    let n = last_unaware(&st.items, |t| t == TV_FOOD || t == TV_MUSHROOM);
+pub fn borg_eat_unknown(items: &crate::borg_item::ItemState, log: &crate::borg_io::NoteLog, cmds: &crate::borg_execute::CommandLog) -> bool {
+    let n = last_unaware(items, |t| t == TV_FOOD || t == TV_MUSHROOM);
 
     /* None available */
     if n < 0 {
@@ -316,22 +317,22 @@ pub fn borg_eat_unknown(st: &mut BorgState) -> bool {
     }
 
     /* Log the message */
-    note_desc(&st.items, &st.log, b"# Eating unknown mushroom ", crate::borg_types::Slot(n), b".");
+    note_desc(items, log, b"# Eating unknown mushroom ", crate::borg_types::Slot(n), b".");
 
     /* Perform the action */
-    borg_execute(&st.cmds, Command::Eat(Slot(n)));
+    borg_execute(cmds, Command::Eat(Slot(n)));
 
     /* Clear "shop" goals */
-    st.borg.goal.clear_shop();
+    borg_record(cmds, Record::Goal(GoalChange::ClearShop));
 
-    st.borg.trying_unknown = true;
+    borg_record(cmds, Record::TryingUnknown);
 
     /* Success */
     true
 }
 
 /// Prevent starvation by any means possible.
-pub fn borg_eat_food_any(st: &mut BorgState) -> bool {
+pub fn borg_eat_food_any(st: &BorgState) -> bool {
     let pack_size = usize::from(crate::knowledge::z_info().pack_size);
 
     /* Scan the inventory for "normal" food */
@@ -528,7 +529,7 @@ pub fn borg_use_staff(st: &BorgState, sval: i32) -> bool {
 }
 
 /// Attempt to use an unknown staff. This is done in emergencies.
-pub fn borg_use_unknown(st: &mut BorgState) -> bool {
+pub fn borg_use_unknown(st: &BorgState) -> bool {
     let n = last_unaware(&st.items, |t| t == TV_STAFF);
 
     /* None available */
@@ -548,7 +549,7 @@ pub fn borg_use_unknown(st: &mut BorgState) -> bool {
     /* In case it is ID staff, ESCAPE out. */
     borg_execute(&st.cmds, Command::Escape);
 
-    st.borg.trying_unknown = true;
+    borg_record(&st.cmds, Record::TryingUnknown);
 
     /* Success */
     true
@@ -1018,7 +1019,7 @@ pub fn borg_activate_failure_as( me: &Me, tval: i32, sval: i32) -> i32 {
 }
 
 /// Use things in a useful, but non-essential, manner.
-pub fn borg_use_things(st: &mut BorgState) -> bool {
+pub fn borg_use_things(st: &BorgState) -> bool {
     /* Quaff experience restoration potion */
     if st.borg.tr(BI_ISFIXEXP) != 0
         && (borg_spell(st, REVITALIZE)
@@ -1163,7 +1164,7 @@ pub fn borg_use_things(st: &mut BorgState) -> bool {
 /// Recharge things.
 ///
 /// XXX XXX XXX Prioritize available items
-pub fn borg_recharging(st: &mut BorgState) -> bool {
+pub fn borg_recharging(st: &BorgState) -> bool {
     /* Forbid blind/confused */
     if st.borg.tr(BI_ISBLIND) != 0 || st.borg.tr(BI_ISCONFUSED) != 0 {
         return false;
@@ -1287,16 +1288,32 @@ mod engine_free_tests {
         carry(&mut st, 0, KIND_CCW, 5, "5 Potions of Cure Critical Wounds");
         carry(&mut st, 1, KIND_CLW, 3, "3 Potions of Cure Light Wounds");
         carry(&mut st, 2, KIND_CCW, 2, "2 Potions of Cure Critical Wounds");
-        assert!(super::borg_quaff_potion(&mut st, i32::from(SV_POTION_CCW)));
+        assert!(super::borg_quaff_potion(&st, i32::from(SV_POTION_CCW)));
         assert_eq!(st.cmds.recorded(), vec![Command::Quaff(Slot(2))]);
         assert_eq!(st.log.pending(), vec!["# Quaffing 2 Potions of Cure Critical Wounds.".to_string()]);
+    }
+
+    /// Using an item clears the shop goals after the action (O18): the
+    /// decision hands the change to the executor as a record, and the
+    /// executor writes it after the check.
+    #[test]
+    fn a_quaff_clears_the_shop_goal_through_the_executor() {
+        let mut st = warrior();
+        carry(&mut st, 0, KIND_CCW, 2, "2 Potions of Cure Critical Wounds");
+        st.borg.goal.buy_ware(crate::borg_types::ShopIdx(2), crate::borg_types::StockSlot(3));
+        assert!(super::borg_quaff_potion(&st, i32::from(SV_POTION_CCW)));
+        assert_eq!((st.borg.goal.shop_raw(), st.borg.goal.ware_raw()), (2, 3), "the decision itself does not write the goal");
+        assert_eq!(st.cmds.records(), vec![crate::borg_execute::Record::Goal(crate::borg_goal::GoalChange::ClearShop)]);
+        crate::borg_execute::apply_records(&mut st);
+        assert_eq!(st.borg.goal.ware_raw(), -1);
+        assert_eq!(st.borg.goal.shop_raw(), -1);
     }
 
     #[test]
     fn no_potion_of_that_kind_no_quaff() {
         let mut st = warrior();
         carry(&mut st, 0, KIND_CLW, 3, "3 Potions of Cure Light Wounds");
-        assert!(!super::borg_quaff_potion(&mut st, i32::from(SV_POTION_CCW)));
+        assert!(!super::borg_quaff_potion(&st, i32::from(SV_POTION_CCW)));
         assert_eq!(st.cmds.recorded(), vec![]);
     }
 
@@ -1310,8 +1327,11 @@ mod engine_free_tests {
         if ago > 0 {
             st.item_use.when_last_quaff = st.borg.time.now - ago;
         }
-        let acted = super::borg_quaff_crit(&mut st, no_check, &mut QuickRng { value: seed });
-        (acted, st.cmds.recorded(), st.item_use.when_last_quaff)
+        let acted = super::borg_quaff_crit(&st, no_check, &mut QuickRng { value: seed });
+        let keys = st.cmds.recorded();
+        // the executor writes the turn of the quaff after the check (O19)
+        crate::borg_execute::apply_records(&mut st);
+        (acted, keys, st.item_use.when_last_quaff)
     }
 
     #[test]
@@ -1357,13 +1377,13 @@ mod engine_free_tests {
     fn a_scroll_is_read_after_two_escapes_and_not_when_blind() {
         let mut st = warrior();
         carry(&mut st, 3, KIND_PHASE, 4, "4 Scrolls of Phase Door");
-        assert!(super::borg_read_scroll(&mut st, i32::from(SV_SCROLL_PHASE)));
+        assert!(super::borg_read_scroll(&st, i32::from(SV_SCROLL_PHASE)));
         assert_eq!(st.cmds.recorded(), vec![Command::Escape, Command::Escape, Command::Read(Slot(3))]);
 
         let mut st = warrior();
         carry(&mut st, 3, KIND_PHASE, 4, "4 Scrolls of Phase Door");
         st.borg.trait_[BI_ISBLIND as usize] = 1;
-        assert!(!super::borg_read_scroll(&mut st, i32::from(SV_SCROLL_PHASE)));
+        assert!(!super::borg_read_scroll(&st, i32::from(SV_SCROLL_PHASE)));
         assert_eq!(st.cmds.recorded(), vec![]);
     }
 
@@ -1373,22 +1393,22 @@ mod engine_free_tests {
         let mut st = warrior();
         carry(&mut st, 0, KIND_CLW, 3, "3 Potions of Cure Light Wounds");
         carry(&mut st, 1, KIND_RATION, 2, "2 Rations of Food");
-        assert!(super::borg_eat_food_any(&mut st));
+        assert!(super::borg_eat_food_any(&st));
         assert_eq!(st.cmds.recorded(), vec![Command::Eat(Slot(1))]);
         // No food, unhurt: a healing potion is not drunk for its food
         // (the stock Borg drinks it all the same, #502).
         let mut st = warrior();
         carry(&mut st, 0, KIND_CLW, 3, "3 Potions of Cure Light Wounds");
         if cfg!(feature = "vanilla-angband") {
-            assert!(super::borg_eat_food_any(&mut st));
+            assert!(super::borg_eat_food_any(&st));
             assert_eq!(st.cmds.recorded(), vec![Command::Quaff(Slot(0))]);
             return;
         }
-        assert!(!super::borg_eat_food_any(&mut st));
+        assert!(!super::borg_eat_food_any(&st));
         assert_eq!(st.cmds.recorded(), vec![]);
         // No food, hurt: it is.
         st.borg.trait_[BI_CURHP as usize] -= 1;
-        assert!(super::borg_eat_food_any(&mut st));
+        assert!(super::borg_eat_food_any(&st));
         assert_eq!(st.cmds.recorded(), vec![Command::Quaff(Slot(0))]);
     }
 }

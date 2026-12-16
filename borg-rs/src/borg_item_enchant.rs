@@ -136,7 +136,7 @@ fn borg_pick_weapon(cmds: &crate::borg_execute::CommandLog, items: &crate::borg_
 }
 
 /// Enchant armor, not including my swap armour
-fn borg_enchant_to_a(st: &mut BorgState) -> bool {
+fn borg_enchant_to_a(st: &BorgState) -> bool {
     let mut b_i = -1;
     let mut b_a = 99;
 
@@ -226,7 +226,7 @@ impl Bonus {
 
 /// `borg_enchant_to_h` / `borg_enchant_to_d`: enchant weapons to hit or
 /// to dam (the swap weapon and, failing that, the ammo too).
-fn enchant_weapon(st: &mut BorgState, bonus: Bonus) -> bool {
+fn enchant_weapon(st: &BorgState, bonus: Bonus) -> bool {
     let mut b_i = -1;
     let mut b_a = 99;
 
@@ -467,7 +467,7 @@ fn borg_brand_weapon(st: &BorgState) -> bool {
 }
 
 /// Enchant things
-pub fn borg_enchanting(st: &mut BorgState) -> bool {
+pub fn borg_enchanting(st: &BorgState) -> bool {
     /* Forbid blind/confused */
     if st.borg.tr(BI_ISBLIND) != 0 || st.borg.tr(BI_ISCONFUSED) != 0 {
         return false;
