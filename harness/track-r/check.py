@@ -88,6 +88,7 @@ ENTRIES = (
     "stair_prep_order", "stair_prep_check", "stair_prep_failure", "stair_prep_spells", "stair_prep_rest",
     "magic_play_check", "magic_test_prompt",
     "decurse_eligibility", "decurse_methods", "decurse_target",
+    "trait_skills",
 )
 SAVED_COVERAGE = frozenset({
     "unseen_spell_fear",

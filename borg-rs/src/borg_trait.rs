@@ -1513,89 +1513,71 @@ fn borg_notice_equipment(st: &mut BorgState) {
     }
 
     {
-        /* Reward High Level Warriors with Res Fear */
-        if engine::player_has(PF_BRAVERY_30) {
-            /* Resist fear at level 30 */
-            if t(st, BI_CLEVEL) >= 30 {
-                tr(st)[BI_RFEAR] = 1;
-            }
-        }
+        use crate::track_r::trait_skills::{Finish, LevelSkills, Skills, StatBonuses};
 
-        let disp = level_skill(st, SKILL_DISARM_PHYS);
-        let dism = level_skill(st, SKILL_DISARM_MAGIC);
-        let dev = level_skill(st, SKILL_DEVICE);
-        let sav = level_skill(st, SKILL_SAVE);
-        let stl = level_skill(st, SKILL_STEALTH);
-        let srch = level_skill(st, SKILL_SEARCH);
-        let thn = level_skill(st, SKILL_TO_HIT_MELEE);
-        let thb = level_skill(st, SKILL_TO_HIT_BOW);
-        let tht = level_skill(st, SKILL_TO_HIT_THROW);
+        /* The engine reads keep their original order: the bravery flag, the
+         * nine class skills scaled by level, then the priest's weapon flag.
+         * The arithmetic that follows is typed policy. */
+        let bravery_at_30 = engine::player_has(PF_BRAVERY_30);
+        let character_level = t(st, BI_CLEVEL);
+        let level = LevelSkills {
+            disarm_phys: level_skill(st, SKILL_DISARM_PHYS),
+            disarm_magic: level_skill(st, SKILL_DISARM_MAGIC),
+            device: level_skill(st, SKILL_DEVICE),
+            save: level_skill(st, SKILL_SAVE),
+            stealth: level_skill(st, SKILL_STEALTH),
+            search: level_skill(st, SKILL_SEARCH),
+            melee: level_skill(st, SKILL_TO_HIT_MELEE),
+            bow: level_skill(st, SKILL_TO_HIT_BOW),
+            throw: level_skill(st, SKILL_TO_HIT_THROW),
+        };
+        let blessed_weapon_penalty = engine::player_has(PF_BLESS_WEAPON)
+            && (u32::from(weapon.tval) == TV_HAFTED || of_has(&weapon.flags, OF_BLESSED));
 
         let mut t = tr(st);
-
-        /* Affect Skill -- stealth (bonus one) */
-        t[BI_STL] += 1;
-
-        /* Affect Skill -- disarming (DEX and INT) */
-        t[BI_DISP] += BORG_ADJ_DEX_DIS[t[BI_DEX_INDEX] as usize];
-        t[BI_DISM] += BORG_ADJ_INT_DIS[t[BI_INT_INDEX] as usize];
-
-        /* Affect Skill -- magic devices (INT) */
-        t[BI_DEV] += BORG_ADJ_INT_DEV[t[BI_INT_INDEX] as usize];
-
-        /* Affect Skill -- saving throw (WIS) */
-        t[BI_SAV] += BORG_ADJ_WIS_SAV[t[BI_WIS_INDEX] as usize];
-
-        /* Affect Skill -- disarming (Level, by Class) */
-        t[BI_DISP] += disp;
-        t[BI_DISM] += dism;
-
-        /* Affect Skill -- magic devices (Level, by Class) */
-        t[BI_DEV] += dev;
-
-        /* Affect Skill -- saving throw (Level, by Class) */
-        t[BI_SAV] += sav;
-
-        /* Affect Skill -- stealth (Level, by Class) */
-        t[BI_STL] += stl;
-
-        /* Affect Skill -- search ability (Level, by Class) */
-        t[BI_SRCH] += srch;
-
-        /* Affect Skill -- combat (normal) (Level, by Class) */
-        t[BI_THN] += thn;
-
-        /* Affect Skill -- combat (shooting) (Level, by Class) */
-        t[BI_THB] += thb;
-
-        /* Affect Skill -- combat (throwing) (Level, by Class) */
-        t[BI_THT] += tht;
-
-        /* Limit Skill -- stealth from 0 to 30 */
-        t[BI_STL] = t[BI_STL].clamp(0, 30);
-
-        /* Limit Skill -- digging from 1 up */
-        if t[BI_DIG] < 1 {
-            t[BI_DIG] = 1;
-        }
-
-        /*** Some penalties to consider ***/
-
-        /* Fear from spell or effect or flag */
-        if t[BI_ISAFRAID] != 0 || t[BI_CRSFEAR] != 0 {
-            t[BI_TOHIT] -= 20;
-            t[BI_ARMOR] += 8;
-            t[BI_DEV] = t[BI_DEV] * 95 / 100;
-        }
-
-        /* priest weapon penalty for non-blessed edged weapons */
-        if engine::player_has(PF_BLESS_WEAPON)
-            && (u32::from(weapon.tval) == TV_HAFTED || of_has(&weapon.flags, OF_BLESSED))
-        {
-            /* Reduce the real bonuses */
-            t[BI_TOHIT] += 2;
-            t[BI_TODAM] += 2;
-        }
+        let finished = crate::track_r::trait_skills(Finish {
+            current: Skills {
+                stealth: t[BI_STL],
+                disarm_phys: t[BI_DISP],
+                disarm_magic: t[BI_DISM],
+                device: t[BI_DEV],
+                save: t[BI_SAV],
+                search: t[BI_SRCH],
+                melee: t[BI_THN],
+                bow: t[BI_THB],
+                throw: t[BI_THT],
+                dig: t[BI_DIG],
+                to_hit: t[BI_TOHIT],
+                to_dam: t[BI_TODAM],
+                armor: t[BI_ARMOR],
+                resist_fear: t[BI_RFEAR],
+            },
+            level,
+            stats: StatBonuses {
+                dex_disarm: BORG_ADJ_DEX_DIS[t[BI_DEX_INDEX] as usize],
+                int_disarm: BORG_ADJ_INT_DIS[t[BI_INT_INDEX] as usize],
+                int_device: BORG_ADJ_INT_DEV[t[BI_INT_INDEX] as usize],
+                wis_save: BORG_ADJ_WIS_SAV[t[BI_WIS_INDEX] as usize],
+            },
+            character_level,
+            bravery_at_30,
+            afraid: t[BI_ISAFRAID] != 0 || t[BI_CRSFEAR] != 0,
+            blessed_weapon_penalty,
+        });
+        t[BI_STL] = finished.stealth;
+        t[BI_DISP] = finished.disarm_phys;
+        t[BI_DISM] = finished.disarm_magic;
+        t[BI_DEV] = finished.device;
+        t[BI_SAV] = finished.save;
+        t[BI_SRCH] = finished.search;
+        t[BI_THN] = finished.melee;
+        t[BI_THB] = finished.bow;
+        t[BI_THT] = finished.throw;
+        t[BI_DIG] = finished.dig;
+        t[BI_TOHIT] = finished.to_hit;
+        t[BI_TODAM] = finished.to_dam;
+        t[BI_ARMOR] = finished.armor;
+        t[BI_RFEAR] = finished.resist_fear;
     }
 
     /*** Count needed enchantment ***/

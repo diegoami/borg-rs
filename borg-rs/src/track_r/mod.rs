@@ -116,6 +116,7 @@ pub(crate) mod town_utility;
 pub(crate) mod town_capability;
 pub(crate) mod town_supply;
 pub(crate) mod buying_strategy;
+pub(crate) mod trait_skills;
 
 #[derive(Clone, Copy)]
 enum Entry {
@@ -462,6 +463,7 @@ enum Entry {
     DecurseTarget,
     QuiverCapacity,
     RemovalPreference,
+    TraitSkills,
 }
 
 const ENTRIES: &[Entry] = &[
@@ -808,6 +810,7 @@ const ENTRIES: &[Entry] = &[
     Entry::DecurseTarget,
     Entry::QuiverCapacity,
     Entry::RemovalPreference,
+    Entry::TraitSkills,
 ];
 
 impl Entry {
@@ -1156,6 +1159,7 @@ impl Entry {
             Self::DecurseTarget => "decurse_target",
             Self::QuiverCapacity => "quiver_capacity",
             Self::RemovalPreference => "removal_preference",
+            Self::TraitSkills => "trait_skills",
         }
     }
 }
@@ -2843,6 +2847,10 @@ pub(crate) fn defensive_panel_direction(
         Entry::DefensivePanelDirection,
         || defensive_position::direction(horizontal, vertical),
     )
+}
+
+pub(crate) fn trait_skills(input: trait_skills::Finish) -> trait_skills::Skills {
+    decide(Entry::TraitSkills, || input.apply())
 }
 
 pub(crate) fn throwing_check(input: throwing::Check) -> bool {

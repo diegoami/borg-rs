@@ -53,7 +53,7 @@ evidence establish which paths are covered.
 | `borg_item_decurse.rs`, `borg_item_enchant.rs`, `borg_item_id.rs` | R7 covers decurse, enchant, brand and item-identification selection. Remaining item availability and target observations belong to R8. R9 owns target keys and prompts. |
 | `borg_item_wear.rs`, `borg_trait_swap.rs` | Regular wear, best home combinations, ring/recharge changes, removal, backup swaps and trait comparison. R4/R7 cover score and selection. R8 owns ordered notice and trial observations. R9 owns temporary item writes, restoration, and the selected swap, wear or removal command. |
 | `borg_junk.rs` | R7 covers junk, pack space, encumbrance, quiver trimming and retention. R8 supplies value, item identity and space. R9 owns trials, consume and discard effects. |
-| `borg_inventory.rs`, `borg_item.rs`, `borg_item_analyze.rs`, `borg_item_val.rs`, `borg_trait.rs` | R8 covers pack and equipment snapshots, actual and known item data, subtype identities, and trait updates. R4/R7 valuation and use callers consume these facts. The timed trait and rune update paths remain part of the R8 observation boundary. |
+| `borg_inventory.rs`, `borg_item.rs`, `borg_item_analyze.rs`, `borg_item_val.rs`, `borg_trait.rs` | R8 covers pack and equipment snapshots, actual and known item data, subtype identities, and trait updates. R4/R7 valuation and use callers consume these facts. The timed trait and rune update paths remain part of the R8 observation boundary. R10.1 moves the skill, level and penalty arithmetic that closes `borg_notice_equipment` into `track_r/trait_skills.rs`; the adapter keeps the order of the engine reads. |
 
 ## Valuation, town and trip planning
 
