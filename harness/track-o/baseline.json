@@ -38,16 +38,6 @@
         "reason": "O13b: update: the kill and take records follow what the Borg sees and the game's messages"
       },
       {
-        "file": "borg_fight_defend/borg_fight_defend_buffs.rs",
-        "fn": "borg_defend_aux_bless",
-        "reason": "O13b: not an action's record: the donor sets no_rest_prep before it tries any of the blessings, and keeps it when none is taken, so the write does not follow an action. A Record would apply at the same point (after the check), so the exception changes nothing in play; it keeps the write where the donor made it"
-      },
-      {
-        "file": "borg_fight_defend/borg_fight_defend_buffs.rs",
-        "fn": "borg_defend_aux_speed",
-        "reason": "O13b: not an action's record: the donor sets no_rest_prep before it tries any of the speed sources, and keeps it when none is taken, so the write does not follow an action. A Record would apply at the same point (after the check), so the exception changes nothing in play; it keeps the write where the donor made it"
-      },
-      {
         "file": "borg_fight_defend/borg_fight_defend_genocide.rs",
         "fn": "borg_defend_aux_*genocide*",
         "reason": "O13b: a decision deletes the kill and take records it acts on (on sight, banished, walked onto); the deletion notes what it forgets, and the notes reach the game's message log (messages.log, which the gate compares) in the donor's order, which a deletion deferred to the executor would change"
@@ -549,6 +539,11 @@
         "file": "borg_think_dungeon/borg_think_dungeon_checks_then.rs",
         "fn": "dungeon_wear_recharge",
         "reason": "O18: a check of the dungeon think that now only reads (its action's goal change is an executor record); the check was excepted from fn_mut_state as one of a think's checks (O2, `dungeon_*`), so its move does not lower fn_mut_state and the trade cannot cover it"
+      },
+      {
+        "file": "borg_think_dungeon/borg_think_dungeon_checks_first.rs",
+        "fn": "dungeon_dump_quiver",
+        "reason": "O19: a check of the dungeon think that now only reads (the quiver dump's anti-bounce count is an executor record); the check was excepted from fn_mut_state as one of a think's checks (O2, `dungeon_*`), so its move does not lower fn_mut_state and the trade cannot cover it"
       }
     ],
     "keypress": [
@@ -684,8 +679,8 @@
     "action_records": 0,
     "engine_in_borg": 0,
     "engine_rng": 0,
-    "fn_mut_state": 418,
-    "fn_ref_state": 271,
+    "fn_mut_state": 400,
+    "fn_ref_state": 287,
     "goal_writes": 0,
     "grid_pairs": 0,
     "keypress": 0,

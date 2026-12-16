@@ -6,7 +6,7 @@ use crate::borg_danger::Means;
 use super::*;
 
 /// Bless/Prayer to prepare for battle (`borg_defend_aux_bless`).
-pub(super) fn borg_defend_aux_bless(st: &mut BorgState, p1: i32) -> i32 {
+pub(super) fn borg_defend_aux_bless(st: &BorgState, p1: i32) -> i32 {
     let Some((_, ())) = borg_defend_aux_bless_score(st, p1) else {
         return 0;
     };
@@ -14,7 +14,7 @@ pub(super) fn borg_defend_aux_bless(st: &mut BorgState, p1: i32) -> i32 {
     borg_note(&st.log, "# Attempting to cast Bless");
 
     /* No resting to recoup mana */
-    st.borg.no_rest_prep = 11000;
+    crate::borg_execute::borg_record(&st.cmds, crate::borg_execute::Record::NoRestPrep(11000));
 
     /* do it! */
     if borg_spell(st, BLESS)
@@ -99,7 +99,7 @@ pub(super) fn borg_defend_aux_bless_score(st: &BorgState, p1: i32) -> Option<(i3
 }
 
 /// Speed to prepare for battle (`borg_defend_aux_speed`).
-pub(super) fn borg_defend_aux_speed(st: &mut BorgState, p1: i32) -> i32 {
+pub(super) fn borg_defend_aux_speed(st: &BorgState, p1: i32) -> i32 {
     let Some((_, (fail_allowed, p2, ))) = borg_defend_aux_speed_score(st, p1) else {
         return 0;
     };
@@ -107,7 +107,7 @@ pub(super) fn borg_defend_aux_speed(st: &mut BorgState, p1: i32) -> i32 {
     borg_note(&st.log, "# Attempting to cast Speed");
 
     /* No resting to recoup mana */
-    st.borg.no_rest_prep = crate::borg::rest_prep_turns(tr(&st.borg, BI_CLEVEL) * 1000);
+    crate::borg_execute::borg_record(&st.cmds, crate::borg_execute::Record::NoRestPrep(tr(&st.borg, BI_CLEVEL) * 1000));
 
     /* do it! */
     if borg_zap_rod(st, st.item_val.sv_rod_speed)

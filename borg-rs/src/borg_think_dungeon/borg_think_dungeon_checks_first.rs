@@ -400,7 +400,7 @@ pub(super) fn dungeon_remove_stuff(st: &mut BorgState) -> bool {
     false
 }
 
-pub(super) fn dungeon_dump_quiver(st: &mut BorgState) -> bool {
+pub(super) fn dungeon_dump_quiver(st: &BorgState) -> bool {
     if borg_dump_quiver(st) {
         return true;
     }

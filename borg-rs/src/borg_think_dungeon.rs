@@ -254,7 +254,7 @@ pub(crate) const DUNGEON_CHECKS: &[Check] = &[
     Check { name: "take_close_5", run: Run::Draws(dungeon_take_close_5) },
     Check { name: "repair_rings", run: Run::Plain(dungeon_repair_rings) },
     Check { name: "remove_stuff", run: Run::Plain(dungeon_remove_stuff) },
-    Check { name: "dump_quiver", run: Run::Plain(dungeon_dump_quiver) },
+    Check { name: "dump_quiver", run: Run::Reads(dungeon_dump_quiver) },
     Check { name: "check_light", run: Run::Plain(dungeon_check_light) },
     Check { name: "continue_recover", run: Run::Draws(dungeon_continue_recover) },
     Check { name: "recover", run: Run::Draws(dungeon_recover) },

@@ -7,7 +7,7 @@ use crate::borg_danger::Means;
 use super::*;
 
 /// Glyph of Warding and Rune of Protection (`borg_defend_aux_glyph`).
-pub(super) fn borg_defend_aux_glyph(st: &mut BorgState, p1: i32) -> i32 {
+pub(super) fn borg_defend_aux_glyph(st: &BorgState, p1: i32) -> i32 {
     let Some((_, (fail_allowed, p2, ))) = borg_defend_aux_glyph_score(st, p1) else {
         return 0;
     };
@@ -28,10 +28,7 @@ pub(super) fn borg_defend_aux_glyph(st: &mut BorgState, p1: i32) -> i32 {
         /* Track the newly discovered glyph */
         if st.glyph.track.num < st.glyph.track.size {
             borg_note(&st.log, "# Noting the creation of a glyph.");
-            let n = st.glyph.track.num as usize;
-            st.glyph.track.x[n] = st.borg.c.x;
-            st.glyph.track.y[n] = st.borg.c.y;
-            st.glyph.track.num += 1;
+            crate::borg_execute::borg_record(&st.cmds, crate::borg_execute::Record::TrackGlyph(st.borg.c));
         }
         return p1 - p2;
     }
@@ -117,7 +114,7 @@ pub(super) fn borg_defend_aux_glyph_score(st: &BorgState, p1: i32) -> Option<(i3
 }
 
 /// Create Door (`borg_defend_aux_create_door`).
-pub(super) fn borg_defend_aux_create_door(st: &mut BorgState, p1: i32) -> i32 {
+pub(super) fn borg_defend_aux_create_door(st: &BorgState, p1: i32) -> i32 {
     let Some((_, (fail_allowed, p2, ))) = borg_defend_aux_create_door_score(st, p1) else {
         return 0;
     };
@@ -125,10 +122,10 @@ pub(super) fn borg_defend_aux_create_door(st: &mut BorgState, p1: i32) -> i32 {
     /* do it! */
     if borg_spell_fail(st, DOOR_CREATION, fail_allowed) {
         /* Set the breeder flag to keep doors closed. Avoid summons */
-        st.borg.near.breeder = true;
+        crate::borg_execute::borg_record(&st.cmds, crate::borg_execute::Record::NearBreeder);
 
         /* Must make a new Sea too */
-        st.glyph.needs_new_sea = true;
+        crate::borg_execute::borg_record(&st.cmds, crate::borg_execute::Record::NeedsNewSea);
 
         /* Value */
         return p1 - p2;
@@ -215,12 +212,12 @@ pub(super) fn borg_defend_aux_create_door_score(st: &BorgState, p1: i32) -> Opti
 }
 
 /// Earthquake, priest and mage spells (`borg_defend_aux_earthquake`).
-pub(super) fn borg_defend_aux_earthquake(st: &mut BorgState, _p1: i32) -> i32 {
+pub(super) fn borg_defend_aux_earthquake(st: &BorgState, _p1: i32) -> i32 {
     /* the donor's starting value, returned by the spells without aim */
     let p2 = 9999;
 
     /* Must make a new Sea too */
-    st.glyph.needs_new_sea = true;
+    crate::borg_execute::borg_record(&st.cmds, crate::borg_execute::Record::NeedsNewSea);
 
     /* for now aim Tremor around the borg */
     if borg_spell(st, TREMOR) {
@@ -295,7 +292,7 @@ pub(super) fn borg_defend_aux_earthquake_score(st: &BorgState, p1: i32) -> Optio
 
 /// Word of Destruction, priest and mage spells.  Death is right around the
 /// corner, so kill everything (`borg_defend_aux_destruction`).
-pub(super) fn borg_defend_aux_destruction(st: &mut BorgState, _p1: i32) -> i32 {
+pub(super) fn borg_defend_aux_destruction(st: &BorgState, _p1: i32) -> i32 {
     /* Cant when screwed */
     if screwed(&st.borg) {
         return 0;
@@ -307,7 +304,7 @@ pub(super) fn borg_defend_aux_destruction(st: &mut BorgState, _p1: i32) -> i32 {
         || borg_activate_item(st, st.act.destruction2)
     {
         /* Must make a new Sea too */
-        st.glyph.needs_new_sea = true;
+        crate::borg_execute::borg_record(&st.cmds, crate::borg_execute::Record::NeedsNewSea);
 
         /* borg9.c will check for the success of the spell and remove the
          * danger from the grids.
