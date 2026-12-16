@@ -229,6 +229,12 @@ pub(crate) enum GoalChange {
     Fleeing(bool),
     /// [`BorgGoal::set_leaving`]
     Leaving(bool),
+    /// [`BorgGoal::clear_shop`]
+    ClearShop,
+    /// [`BorgGoal::aim_x`]
+    AimX(i32),
+    /// [`BorgGoal::aim_y`]
+    AimY(i32),
 }
 
 impl GoalChange {
@@ -239,6 +245,9 @@ impl GoalChange {
             GoalChange::Less(on) => goal.set_less(on),
             GoalChange::Fleeing(on) => goal.set_fleeing(on),
             GoalChange::Leaving(on) => goal.set_leaving(on),
+            GoalChange::ClearShop => goal.clear_shop(),
+            GoalChange::AimX(x) => goal.aim_x(x),
+            GoalChange::AimY(y) => goal.aim_y(y),
         }
     }
 }

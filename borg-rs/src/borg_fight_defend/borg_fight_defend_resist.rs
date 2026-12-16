@@ -80,7 +80,7 @@ pub(super) fn borg_defend_aux_resist_fecap_score(st: &BorgState, mut p1: i32) ->
 }
 
 /// Fire (`borg_defend_aux_resist_f`).
-pub(super) fn borg_defend_aux_resist_f(st: &mut BorgState, p1: i32) -> i32 {
+pub(super) fn borg_defend_aux_resist_f(st: &BorgState, p1: i32) -> i32 {
     let Some((_, (fail_allowed, p2, p1, ))) = borg_defend_aux_resist_f_score(st, p1) else {
         return 0;
     };
@@ -161,7 +161,7 @@ pub(super) fn borg_defend_aux_resist_f_score(st: &BorgState, mut p1: i32) -> Opt
 }
 
 /// Cold (`borg_defend_aux_resist_c`).
-pub(super) fn borg_defend_aux_resist_c(st: &mut BorgState, p1: i32) -> i32 {
+pub(super) fn borg_defend_aux_resist_c(st: &BorgState, p1: i32) -> i32 {
     let Some((_, (fail_allowed, p2, p1, ))) = borg_defend_aux_resist_c_score(st, p1) else {
         return 0;
     };
@@ -393,7 +393,7 @@ pub(super) fn borg_defend_aux_resist_e_score(st: &BorgState, mut p1: i32) -> Opt
 }
 
 /// Poison (`borg_defend_aux_resist_p`).
-pub(super) fn borg_defend_aux_resist_p(st: &mut BorgState, p1: i32) -> i32 {
+pub(super) fn borg_defend_aux_resist_p(st: &BorgState, p1: i32) -> i32 {
     let Some((_, (fail_allowed, p2, p1, ))) = borg_defend_aux_resist_p_score(st, p1) else {
         return 0;
     };
@@ -459,7 +459,7 @@ pub(super) fn borg_defend_aux_resist_p_score(st: &BorgState, mut p1: i32) -> Opt
 }
 
 /// Protection from Evil (`borg_defend_aux_prot_evil`).
-pub(super) fn borg_defend_aux_prot_evil(st: &mut BorgState, p1: i32) -> i32 {
+pub(super) fn borg_defend_aux_prot_evil(st: &BorgState, p1: i32) -> i32 {
     let Some((_, (fail_allowed, p2, p1, ))) = borg_defend_aux_prot_evil_score(st, p1) else {
         return 0;
     };

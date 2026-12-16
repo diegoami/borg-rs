@@ -670,7 +670,7 @@ fn borg_perma_aux_berserk_score(m: &Means) -> Option<(i32, ())> {
 }
 
 /// Berserk to prepare for battle
-fn borg_perma_aux_berserk_potion(st: &mut BorgState) -> i32 {
+fn borg_perma_aux_berserk_potion(st: &BorgState) -> i32 {
     let Some((_, ())) = borg_perma_aux_berserk_potion_score(&Means::of(st)) else {
         return 0;
     };
@@ -750,7 +750,7 @@ fn borg_perma_aux_see_inv_score(st: &BorgState) -> Option<(i32, (i32, ))> {
 }
 
 /// Simulate/Apply the optimal result of using the given "type" of set-up
-fn borg_perma_aux(st: &mut BorgState, what: i32) -> i32 {
+fn borg_perma_aux(st: &BorgState, what: i32) -> i32 {
     /* Analyze */
     match what {
         BP_SPEED => borg_perma_aux_speed(st),
@@ -801,7 +801,7 @@ fn borg_perma_aux_score(st: &BorgState, what: i32) -> i32 {
 }
 
 /// Walk around with certain spells on if you can afford to do so.
-pub fn borg_perma_spell(st: &mut BorgState) -> bool {
+pub fn borg_perma_spell(st: &BorgState) -> bool {
     let mut b_n = 0;
     let mut b_g = -1;
 

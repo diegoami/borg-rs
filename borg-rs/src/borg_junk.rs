@@ -198,7 +198,7 @@ pub fn borg_destroy_floor(st: &BorgState) -> bool {
 
 /// Attempt to consume an item as a method of destroying it
 /// (`borg_consume`).
-fn borg_consume(st: &mut BorgState, i: i32) -> bool {
+fn borg_consume(st: &BorgState, i: i32) -> bool {
     let item = st.items.items[i as usize];
     let sval = i32::from(item.sval);
     let class = st.borg.tr(BI_CLASS);

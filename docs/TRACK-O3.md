@@ -108,3 +108,67 @@ files), because they are new functions, not functions that stopped writing.
 Decision functions in `mut-functions.md`: 418 → 398 (614 → 594 raw). The
 module records list the flow work as `st.work` (`modules.py`: a `&mut
 FlowWork` parameter or a `with_work` loan).
+
+## O18: an action's goal change is a record
+
+**What the step found.** Most goal writes in decision code are not a
+decision's result returned at its end. They follow an action: the donor queued
+the keys of an item use, then cleared the shop goals (`borg_goal.shop =
+borg_goal.ware = borg_goal.item = -1`), and a retreat step aimed the goal at
+the next grid and forgot the flow. Those are an action's records, so O18 uses
+O13b's mechanism instead of returning a `Decision` from every caller:
+
+- `Record::Goal(GoalChange)` (`borg_execute.rs`) hands the change to the
+  executor with the action's keys. The executor writes it after the check,
+  with the other records (`apply_records`), or before the keys are queued
+  (`apply_commands`).
+- `GoalChange` gains `ClearShop`, `AimX` and `AimY`.
+- `Run::ReadsDraws` is a reading check that draws from the generator, for the
+  twitch check.
+
+**What changed shape.**
+- The leaves: `borg_quaff_potion`, `borg_read_scroll`, `borg_eat`,
+  `borg_refuel_lantern`, `retreat`, `back_away` and `borg_twitchy` record the
+  goal change after their action and take `&BorgState`. The twitch loop keeps
+  the grid it tries in a local and records it with the step. Retreat and
+  back-away print the grid they aim at from that local, as the donor printed it
+  from the goal.
+- `borg_quaff_unknown`, `borg_read_unknown` and `borg_eat_unknown` record the
+  goal change too. They still set `trying_unknown` (O19), so they stay `&mut`.
+- The functions that took `&mut` only to call those: the buffs and resists
+  (`borg_defend_aux_*`, `borg_perma_aux*`, `borg_perma_spell`), decursing,
+  enchanting, recharging, `borg_use_things`, `borg_test_stuff`,
+  `borg_eat_food_any`, `borg_consume`, `borg_recall`, `borg_teleport_off_level`,
+  `borg_maintain_light`, `borg_wear_recharge`. Also 10 dungeon checks, which
+  move from `Run::Plain` to `Run::Reads` (`dungeon_twitchy` to
+  `Run::ReadsDraws`).
+- The functions were found by flipping each decision function to `&BorgState`
+  and keeping those the compiler accepts (a fixed point).
+
+**Why play is unchanged.** Between the donor's write and the end of the check,
+nothing reads the goal. Each leaf's write was its last statement before it
+returned true. A scan of every call site of the converted leaves found none
+that reads the goal after a successful action before it returns. The gate
+checks it.
+
+**Not done here.**
+- Goal writes that are a decision's result, not an action's record (the
+  caution's flee and leave goals, the store think's shop goals, the flow
+  commits, the kill and take goals). They sit in functions that also write
+  other state, and the flow commit is followed by a step that reads the goal
+  it set (`borg_flow_old` compares `goal.type`). They move with O19 to O21.
+- `clear_goal_after_move` and the message parser's goal writes are
+  update-phase code.
+
+**Result.**
+
+| Measure | Before | After |
+| --- | --- | --- |
+| `fn_mut_state` | 453 | 418 |
+| `fn_ref_state` | 236 | 271 |
+| Decision functions in `mut-functions.md` | 398 | 353 |
+| Raw `&mut` functions | 594 | 549 |
+
+The 10 dungeon checks that now read were excepted from `fn_mut_state` (O2's
+`dungeon_*` rule), so their move does not lower it. They are named
+`fn_ref_state` exceptions.

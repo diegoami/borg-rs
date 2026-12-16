@@ -32,7 +32,8 @@ use crate::borg_flow::{
     borg_flow_spread, flow_commit,
 };
 use crate::borg_flow_stairs::{borg_flow_cost_stair, StairTrack};
-use crate::borg_execute::{borg_execute, Command};
+use crate::borg_execute::{borg_execute, borg_record, Command, Record};
+use crate::borg_goal::GoalChange;
 use crate::borg_io::borg_note;
 use crate::borg_item_use::{borg_activate_item, borg_read_scroll};
 use crate::borg_magic::{borg_primarily_caster, borg_spell_fail};
@@ -338,7 +339,7 @@ fn is_wall(g: &BorgGrid) -> bool {
 }
 
 /// Act twitchy
-pub fn borg_twitchy(st: &mut BorgState, rng: &mut dyn crate::rng::Draw) -> bool {
+pub fn borg_twitchy(st: &BorgState, rng: &mut dyn crate::rng::Draw) -> bool {
     let mut dir;
 
     /* This is a bad thing */
@@ -360,7 +361,8 @@ pub fn borg_twitchy(st: &mut BorgState, rng: &mut dyn crate::rng::Draw) -> bool 
 
     let afraid = |st: &BorgState| st.borg.tr(BI_ISAFRAID) != 0;
 
-    /* Pick a random direction */
+    /* Pick a random direction; the goal's grid is the last one tried */
+    let mut g = st.borg.goal.g;
     let mut count = 20;
     loop {
         dir = rng.randint0(10);
@@ -374,15 +376,14 @@ pub fn borg_twitchy(st: &mut BorgState, rng: &mut dyn crate::rng::Draw) -> bool 
 
         count -= 1;
 
-        /* Set goal */
-        st.borg.goal.aim_x(st.borg.c.x + Dir(dir).dx());
-        st.borg.goal.aim_y(st.borg.c.y + Dir(dir).dy());
+        /* Set goal (recorded with the action below, O18) */
+        g = loc { x: st.borg.c.x + Dir(dir).dx(), y: st.borg.c.y + Dir(dir).dy() };
 
-        if !st.game.in_bounds_fully(st.borg.goal.g) {
+        if !st.game.in_bounds_fully(g) {
             continue;
         }
 
-        let grid = *st.cave.grid(st.borg.goal.g);
+        let grid = *st.cave.grid(g);
 
         /* don't twitch into walls */
         if is_wall(&grid) {
@@ -438,6 +439,8 @@ pub fn borg_twitchy(st: &mut BorgState, rng: &mut dyn crate::rng::Draw) -> bool 
         if all_walls {
             /* Rest until done */
             borg_execute(&st.cmds, Command::RestTurns(100));
+            borg_record(&st.cmds, Record::Goal(GoalChange::AimX(g.x)));
+            borg_record(&st.cmds, Record::Goal(GoalChange::AimY(g.y)));
             /* We did something */
             return true;
         }
@@ -452,6 +455,8 @@ pub fn borg_twitchy(st: &mut BorgState, rng: &mut dyn crate::rng::Draw) -> bool 
 
     /* Send direction */
     borg_execute(&st.cmds, if alter { Command::Alter(Dir(dir)) } else { Command::Move(Dir(dir)) });
+    borg_record(&st.cmds, Record::Goal(GoalChange::AimX(g.x)));
+    borg_record(&st.cmds, Record::Goal(GoalChange::AimY(g.y)));
 
     /* We did something */
     true

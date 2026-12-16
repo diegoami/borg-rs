@@ -483,22 +483,72 @@
       {
         "file": "borg_flow_dark.rs",
         "fn": "*_map",
-        "reason": "O17: the map half of a flow decision, split from its commit: it builds the flow map on `&BorgState` and the flow work (`&mut FlowWork`) and returns it; the decision (a `&mut BorgState` wrapper of the same name) commits it, as the donor did, until O18 makes the commit a returned change. A new function, not one that stopped writing, so the trade with fn_mut_state does not cover it"
+        "reason": "O17: the map half of a flow decision, split from its commit: it builds the flow map on `&BorgState` and the flow work (`&mut FlowWork`) and returns it; the decision (a `&mut BorgState` wrapper of the same name) commits it, as the donor did; the commit takes a step (`borg_flow_old`, `borg_play_step`), which O18 left for O20/O21. A new function, not one that stopped writing, so the trade with fn_mut_state does not cover it"
       },
       {
         "file": "borg_flow_misc/borg_flow_misc_flows.rs",
         "fn": "*_map",
-        "reason": "O17: the map half of a flow decision, split from its commit: it builds the flow map on `&BorgState` and the flow work (`&mut FlowWork`) and returns it; the decision (a `&mut BorgState` wrapper of the same name) commits it, as the donor did, until O18 makes the commit a returned change. A new function, not one that stopped writing, so the trade with fn_mut_state does not cover it"
+        "reason": "O17: the map half of a flow decision, split from its commit: it builds the flow map on `&BorgState` and the flow work (`&mut FlowWork`) and returns it; the decision (a `&mut BorgState` wrapper of the same name) commits it, as the donor did; the commit takes a step (`borg_flow_old`, `borg_play_step`), which O18 left for O20/O21. A new function, not one that stopped writing, so the trade with fn_mut_state does not cover it"
       },
       {
         "file": "borg_flow_stairs.rs",
         "fn": "*_map",
-        "reason": "O17: the map half of a flow decision, split from its commit: it builds the flow map on `&BorgState` and the flow work (`&mut FlowWork`) and returns it; the decision (a `&mut BorgState` wrapper of the same name) commits it, as the donor did, until O18 makes the commit a returned change. A new function, not one that stopped writing, so the trade with fn_mut_state does not cover it"
+        "reason": "O17: the map half of a flow decision, split from its commit: it builds the flow map on `&BorgState` and the flow work (`&mut FlowWork`) and returns it; the decision (a `&mut BorgState` wrapper of the same name) commits it, as the donor did; the commit takes a step (`borg_flow_old`, `borg_play_step`), which O18 left for O20/O21. A new function, not one that stopped writing, so the trade with fn_mut_state does not cover it"
       },
       {
         "file": "borg_flow_kill/borg_flow_kill_flow.rs",
         "fn": "*_map",
-        "reason": "O17: the map half of a flow decision, split from its commit: it builds the flow map on `&BorgState` and the flow work (`&mut FlowWork`) and returns it; the decision (a `&mut BorgState` wrapper of the same name) commits it, as the donor did, until O18 makes the commit a returned change. A new function, not one that stopped writing, so the trade with fn_mut_state does not cover it"
+        "reason": "O17: the map half of a flow decision, split from its commit: it builds the flow map on `&BorgState` and the flow work (`&mut FlowWork`) and returns it; the decision (a `&mut BorgState` wrapper of the same name) commits it, as the donor did; the commit takes a step (`borg_flow_old`, `borg_play_step`), which O18 left for O20/O21. A new function, not one that stopped writing, so the trade with fn_mut_state does not cover it"
+      },
+      {
+        "file": "borg_think_dungeon/borg_think_dungeon_checks_first.rs",
+        "fn": "dungeon_learn_spells",
+        "reason": "O18: a check of the dungeon think that now only reads (its action's goal change is an executor record); the check was excepted from fn_mut_state as one of a think's checks (O2, `dungeon_*`), so its move does not lower fn_mut_state and the trade cannot cover it"
+      },
+      {
+        "file": "borg_think_dungeon/borg_think_dungeon_checks_first.rs",
+        "fn": "dungeon_perma_spell",
+        "reason": "O18: a check of the dungeon think that now only reads (its action's goal change is an executor record); the check was excepted from fn_mut_state as one of a think's checks (O2, `dungeon_*`), so its move does not lower fn_mut_state and the trade cannot cover it"
+      },
+      {
+        "file": "borg_think_dungeon/borg_think_dungeon_checks_then.rs",
+        "fn": "dungeon_enchant",
+        "reason": "O18: a check of the dungeon think that now only reads (its action's goal change is an executor record); the check was excepted from fn_mut_state as one of a think's checks (O2, `dungeon_*`), so its move does not lower fn_mut_state and the trade cannot cover it"
+      },
+      {
+        "file": "borg_think_dungeon/borg_think_dungeon_checks_then.rs",
+        "fn": "dungeon_play_magic",
+        "reason": "O18: a check of the dungeon think that now only reads (its action's goal change is an executor record); the check was excepted from fn_mut_state as one of a think's checks (O2, `dungeon_*`), so its move does not lower fn_mut_state and the trade cannot cover it"
+      },
+      {
+        "file": "borg_think_dungeon/borg_think_dungeon_checks_then.rs",
+        "fn": "dungeon_recharge",
+        "reason": "O18: a check of the dungeon think that now only reads (its action's goal change is an executor record); the check was excepted from fn_mut_state as one of a think's checks (O2, `dungeon_*`), so its move does not lower fn_mut_state and the trade cannot cover it"
+      },
+      {
+        "file": "borg_think_dungeon/borg_think_dungeon_checks_then.rs",
+        "fn": "dungeon_test_stuff",
+        "reason": "O18: a check of the dungeon think that now only reads (its action's goal change is an executor record); the check was excepted from fn_mut_state as one of a think's checks (O2, `dungeon_*`), so its move does not lower fn_mut_state and the trade cannot cover it"
+      },
+      {
+        "file": "borg_think_dungeon/borg_think_dungeon_checks_then.rs",
+        "fn": "dungeon_twitch_recall",
+        "reason": "O18: a check of the dungeon think that now only reads (its action's goal change is an executor record); the check was excepted from fn_mut_state as one of a think's checks (O2, `dungeon_*`), so its move does not lower fn_mut_state and the trade cannot cover it"
+      },
+      {
+        "file": "borg_think_dungeon/borg_think_dungeon_checks_then.rs",
+        "fn": "dungeon_use_things",
+        "reason": "O18: a check of the dungeon think that now only reads (its action's goal change is an executor record); the check was excepted from fn_mut_state as one of a think's checks (O2, `dungeon_*`), so its move does not lower fn_mut_state and the trade cannot cover it"
+      },
+      {
+        "file": "borg_think_dungeon/borg_think_dungeon_checks_then.rs",
+        "fn": "dungeon_twitchy",
+        "reason": "O18: a check of the dungeon think that now only reads (its action's goal change is an executor record); the check was excepted from fn_mut_state as one of a think's checks (O2, `dungeon_*`), so its move does not lower fn_mut_state and the trade cannot cover it"
+      },
+      {
+        "file": "borg_think_dungeon/borg_think_dungeon_checks_then.rs",
+        "fn": "dungeon_wear_recharge",
+        "reason": "O18: a check of the dungeon think that now only reads (its action's goal change is an executor record); the check was excepted from fn_mut_state as one of a think's checks (O2, `dungeon_*`), so its move does not lower fn_mut_state and the trade cannot cover it"
       }
     ],
     "keypress": [
@@ -634,8 +684,8 @@
     "action_records": 0,
     "engine_in_borg": 0,
     "engine_rng": 0,
-    "fn_mut_state": 453,
-    "fn_ref_state": 236,
+    "fn_mut_state": 418,
+    "fn_ref_state": 271,
     "goal_writes": 0,
     "grid_pairs": 0,
     "keypress": 0,

@@ -198,7 +198,7 @@ pub(super) fn dungeon_kill_aim(st: &mut BorgState, rng: &mut dyn crate::rng::Dra
     false
 }
 
-pub(super) fn dungeon_use_things(st: &mut BorgState) -> bool {
+pub(super) fn dungeon_use_things(st: &BorgState) -> bool {
     /*** Deal with inventory objects ***/
 
     /* check for anything that should be inscribed */
@@ -211,7 +211,7 @@ pub(super) fn dungeon_use_things(st: &mut BorgState) -> bool {
     false
 }
 
-pub(super) fn dungeon_test_stuff(st: &mut BorgState) -> bool {
+pub(super) fn dungeon_test_stuff(st: &BorgState) -> bool {
     /* Identify unknown things */
     if borg_test_stuff(st) {
         return true;
@@ -219,7 +219,7 @@ pub(super) fn dungeon_test_stuff(st: &mut BorgState) -> bool {
     false
 }
 
-pub(super) fn dungeon_enchant(st: &mut BorgState) -> bool {
+pub(super) fn dungeon_enchant(st: &BorgState) -> bool {
     /* Enchant things */
     if borg_enchanting(st) {
         return true;
@@ -227,7 +227,7 @@ pub(super) fn dungeon_enchant(st: &mut BorgState) -> bool {
     false
 }
 
-pub(super) fn dungeon_recharge(st: &mut BorgState) -> bool {
+pub(super) fn dungeon_recharge(st: &BorgState) -> bool {
     /* Recharge things */
     if borg_recharging(st) {
         return true;
@@ -507,7 +507,7 @@ pub(super) fn dungeon_visit_shops(st: &mut BorgState, rng: &mut dyn crate::rng::
     false
 }
 
-pub(super) fn dungeon_play_magic(st: &mut BorgState) -> bool {
+pub(super) fn dungeon_play_magic(st: &BorgState) -> bool {
     /*** Leave the Level ***/
 
     /* Study/Test boring spells/prayers */
@@ -541,7 +541,7 @@ pub(super) fn dungeon_kill_direct_first(st: &mut BorgState, rng: &mut dyn crate:
     false
 }
 
-pub(super) fn dungeon_wear_recharge(st: &mut BorgState) -> bool {
+pub(super) fn dungeon_wear_recharge(st: &BorgState) -> bool {
     /* Recharge items before leaving the level */
     if borg_wear_recharge(st) {
         return true;
@@ -779,7 +779,7 @@ pub(super) fn dungeon_twitch_teleport(st: &mut BorgState) -> bool {
     false
 }
 
-pub(super) fn dungeon_twitch_recall(st: &mut BorgState) -> bool {
+pub(super) fn dungeon_twitch_recall(st: &BorgState) -> bool {
     /* Recall to town */
     if st.borg.tr(BI_CDEPTH) != 0 && borg_recall(st) {
         /* Note */
@@ -817,7 +817,7 @@ pub(super) fn dungeon_dig_to_center(st: &mut BorgState, rng: &mut dyn crate::rng
     false
 }
 
-pub(super) fn dungeon_twitchy(st: &mut BorgState, rng: &mut dyn crate::rng::Draw) -> bool {
+pub(super) fn dungeon_twitchy(st: &BorgState, rng: &mut dyn crate::rng::Draw) -> bool {
     /* Twitch around */
     if borg_twitchy(st, rng) {
         return true;
