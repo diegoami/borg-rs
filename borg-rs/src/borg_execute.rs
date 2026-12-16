@@ -391,6 +391,29 @@ pub enum Record {
     /// example clearing the shop goals after using an item, or forgetting
     /// the flow after a retreat step.
     Goal(crate::borg_goal::GoalChange),
+    /// The Borg tried an unknown item (`borg.trying_unknown = true`, O19)
+    TryingUnknown,
+    /// The Borg did something that may bounce (`borg.antibounce_count++`,
+    /// an `int16_t`, O19)
+    Bounce,
+    /// A spell or item changed the terrain or the level, so the Borg needs
+    /// a new sea of runes (`borg_needs_new_sea = true`, O19)
+    NeedsNewSea,
+    /// A door was created around a breeder: keep doors closed
+    /// (`borg.near.breeder = true`, O19)
+    NearBreeder,
+    /// A glyph was created here: track it (`track_glyph`, O19); the decision
+    /// noted it and checked there is room
+    TrackGlyph(crate::headers::z_type_h::loc),
+    /// A potion of Cure Critical Wounds was drunk at this game turn
+    /// (`when_last_quaff`, O19)
+    LastQuaff(crate::borg::BorgTime),
+    /// The panel was shifted as a precaution at this game turn
+    /// (`borg.when_shift_panel`, O19)
+    ShiftedPanel(crate::borg::BorgTime),
+    /// The panel was shifted to find an offscreen monster
+    /// (`borg.need_shift_panel = false`, O19)
+    PanelFound,
 }
 
 /// Hand a record of an action to the executor (Track O2, O13b).
@@ -444,6 +467,19 @@ fn write_record(st: &mut BorgState, record: Record) {
         Record::SeeInv(turns) => st.borg.see_inv = turns,
         Record::ForgetMultiplierKill => st.borg.time.last_kill_mult = Default::default(),
         Record::Goal(change) => st.borg.goal.apply(change),
+        Record::TryingUnknown => st.borg.trying_unknown = true,
+        Record::Bounce => st.borg.antibounce_count = st.borg.antibounce_count.wrapping_add(1),
+        Record::NeedsNewSea => st.glyph.needs_new_sea = true,
+        Record::NearBreeder => st.borg.near.breeder = true,
+        Record::TrackGlyph(at) => {
+            let n = st.glyph.track.num as usize;
+            st.glyph.track.x[n] = at.x;
+            st.glyph.track.y[n] = at.y;
+            st.glyph.track.num += 1;
+        }
+        Record::LastQuaff(turn) => st.item_use.when_last_quaff = turn,
+        Record::ShiftedPanel(turn) => st.borg.when_shift_panel = turn,
+        Record::PanelFound => st.borg.need_shift_panel = false,
     }
 }
 
@@ -516,6 +552,29 @@ mod tests {
         apply_commands(&mut st);
         assert_eq!((st.borg.no_rest_prep, st.borg.see_inv), (3000, 18000));
         assert!(st.cmds.records().is_empty());
+    }
+
+    /// The O19 records write the Borg's flags as the donor's assignments
+    /// did, when the executor applies them.
+    #[test]
+    fn the_flag_records_write_the_donors_assignments() {
+        let mut st = BorgState::default();
+        st.glyph.track.init(4);
+        st.borg.antibounce_count = i16::MAX;
+        st.borg.need_shift_panel = true;
+        let here = crate::headers::z_type_h::loc { x: 7, y: 3 };
+        for r in [Record::TryingUnknown, Record::Bounce, Record::NeedsNewSea, Record::NearBreeder,
+                  Record::TrackGlyph(here), Record::LastQuaff(1234), Record::ShiftedPanel(99), Record::PanelFound] {
+            borg_record(&st.cmds, r);
+        }
+        assert!(!st.borg.trying_unknown && !st.glyph.needs_new_sea && !st.borg.near.breeder);
+        apply_records(&mut st);
+        assert!(st.borg.trying_unknown && st.glyph.needs_new_sea && st.borg.near.breeder);
+        assert_eq!(st.borg.antibounce_count, i16::MIN, "an int16_t counter wraps");
+        assert_eq!((st.glyph.track.num, st.glyph.track.x[0], st.glyph.track.y[0]), (1, 7, 3));
+        assert_eq!(st.item_use.when_last_quaff, 1234);
+        assert_eq!(st.borg.when_shift_panel, 99);
+        assert!(!st.borg.need_shift_panel);
     }
 
     fn keys(s: &[u8]) -> Vec<keycode_t> {

@@ -203,11 +203,11 @@ pub(super) fn borg_defend_aux_tele_away_score(st: &BorgState, sc: &mut FightScra
 
 /// Teleport Level, priest and mage spells.  Death is right around the
 /// corner, Get off the level now (`borg_defend_aux_teleportlevel`).
-pub(super) fn borg_defend_aux_teleportlevel(st: &mut BorgState, p1: i32, rng: &mut dyn crate::rng::Draw) -> i32 {
+pub(super) fn borg_defend_aux_teleportlevel(st: &BorgState, p1: i32, rng: &mut dyn crate::rng::Draw) -> i32 {
     /* Cast the spell */
     if borg_spell(st, TELEPORT_LEVEL) {
         /* Must make a new Sea too */
-        st.glyph.needs_new_sea = true;
+        crate::borg_execute::borg_record(&st.cmds, crate::borg_execute::Record::NeedsNewSea);
         return 500;
     }
 
@@ -455,19 +455,19 @@ pub(super) fn borg_defend_aux_lbeam_score(st: &BorgState, p1: i32) -> Option<(i3
 
 /// The keys and note of a panel shift "as a precaution", with the time
 /// mark (one of the four copied blocks of `borg_defend_panel_shift`).
-pub(super) fn shift_as_precaution(st: &mut BorgState, dir: Dir) {
+pub(super) fn shift_as_precaution(cmds: &crate::borg_execute::CommandLog, log: &crate::borg_io::NoteLog, now: crate::borg::BorgTime, dir: Dir) {
     /* Send action (view panel info) */
-    borg_execute(&st.cmds, Command::LocatePanel(dir));
-    borg_note(&st.log, "# Shifted panel as a precaution.");
+    borg_execute(cmds, Command::LocatePanel(dir));
+    borg_note(log, "# Shifted panel as a precaution.");
     /* Mark the time to avoid loops */
-    st.borg.when_shift_panel = st.borg.time.now;
+    crate::borg_execute::borg_record(cmds, crate::borg_execute::Record::ShiftedPanel(now));
     /* Leave the panel shift mode */
-    borg_execute(&st.cmds, Command::Escape);
+    borg_execute(cmds, Command::Escape);
 }
 
 /// Shift the panel to locate offscreen monsters
 /// (`borg_defend_panel_shift`).
-pub(super) fn borg_defend_panel_shift(st: &mut BorgState) -> bool {
+pub(super) fn borg_defend_panel_shift(st: &BorgState) -> bool {
     let mut dir = Dir(0);
 
     let mut panel_num_x = 1;
@@ -527,7 +527,7 @@ pub(super) fn borg_defend_panel_shift(st: &mut BorgState) -> bool {
         borg_execute(&st.cmds, Command::LocatePanel(dir));
 
         borg_note(&st.log, "# Shifted panel to locate offscreen monster.");
-        st.borg.need_shift_panel = false;
+        crate::borg_execute::borg_record(&st.cmds, crate::borg_execute::Record::PanelFound);
 
         /* Leave the panel shift mode */
         borg_execute(&st.cmds, Command::Escape);
@@ -563,7 +563,7 @@ pub(super) fn borg_defend_panel_shift(st: &mut BorgState) -> bool {
         || (dir == Dir(6) && borg_projectable_pure(&st.cave, loc { y: cy, x: cx }, loc { y: cy, x: cx + 2 }) && last_x != cx + 1)
     {
         /* (the four copied blocks of C) */
-        shift_as_precaution(st, dir);
+        shift_as_precaution(&st.cmds, &st.log, st.borg.time.now, dir);
         return true;
     }
 

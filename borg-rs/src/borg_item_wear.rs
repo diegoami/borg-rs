@@ -114,8 +114,9 @@ fn danger_here_as(st: &BorgState, me: &Me) -> i32 {
 }
 
 /// `borg.antibounce_count++` (an `int16_t`).
-fn antibounce(st: &mut BorgState) {
-    st.borg.antibounce_count = st.borg.antibounce_count.wrapping_add(1);
+/// Handed to the executor as a record (O19).
+fn antibounce(st: &BorgState) {
+    crate::borg_execute::borg_record(&st.cmds, crate::borg_execute::Record::Bounce);
 }
 
 /// `long` arithmetic stored back into an `int`: `(int)(a + b)`.

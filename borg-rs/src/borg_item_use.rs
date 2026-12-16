@@ -123,10 +123,10 @@ fn last_unaware(items: &crate::borg_item::ItemState, tval_ok: impl Fn(u32) -> bo
 ///   3) if we are burning through them fast we should probably teleport out
 ///      of the fight.
 ///   4) When it is the only/best way out of danger, drink away
-pub fn borg_quaff_crit(st: &mut BorgState, no_check: bool, rng: &mut dyn crate::rng::Draw) -> bool {
+pub fn borg_quaff_crit(st: &BorgState, no_check: bool, rng: &mut dyn crate::rng::Draw) -> bool {
     if no_check {
         if borg_quaff_potion(st, st.item_val.sv_potion_cure_critical) {
-            st.item_use.when_last_quaff = st.borg.time.now;
+            borg_record(&st.cmds, Record::LastQuaff(st.borg.time.now));
             return true;
         }
         return false;
@@ -150,7 +150,7 @@ pub fn borg_quaff_crit(st: &mut BorgState, no_check: bool, rng: &mut dyn crate::
     }
 
     if borg_quaff_potion(st, st.item_val.sv_potion_cure_critical) {
-        st.item_use.when_last_quaff = st.borg.time.now;
+        borg_record(&st.cmds, Record::LastQuaff(st.borg.time.now));
         return true;
     }
     false
@@ -181,7 +181,7 @@ pub fn borg_quaff_potion(st: &BorgState, sval: i32) -> bool {
 }
 
 /// Attempt to quaff an unknown potion.
-pub fn borg_quaff_unknown(st: &mut BorgState) -> bool {
+pub fn borg_quaff_unknown(st: &BorgState) -> bool {
     let n = last_unaware(&st.items, |t| t == TV_POTION);
 
     /* None available */
@@ -201,7 +201,7 @@ pub fn borg_quaff_unknown(st: &mut BorgState) -> bool {
     /* Clear "shop" goals. Inventory changed so goals need to be redone. */
     borg_record(&st.cmds, Record::Goal(GoalChange::ClearShop));
 
-    st.borg.trying_unknown = true;
+    borg_record(&st.cmds, Record::TryingUnknown);
 
     /* Success */
     true
@@ -247,7 +247,7 @@ pub fn borg_read_scroll(st: &BorgState, sval: i32) -> bool {
 }
 
 /// Attempt to read an unknown scroll.
-pub fn borg_read_unknown(st: &mut BorgState) -> bool {
+pub fn borg_read_unknown(st: &BorgState) -> bool {
     let n = last_unaware(&st.items, |t| t == TV_SCROLL);
 
     /* None available */
@@ -280,7 +280,7 @@ pub fn borg_read_unknown(st: &mut BorgState) -> bool {
     /* Clear "shop" goals */
     borg_record(&st.cmds, Record::Goal(GoalChange::ClearShop));
 
-    st.borg.trying_unknown = true;
+    borg_record(&st.cmds, Record::TryingUnknown);
 
     /* Success */
     true
@@ -308,8 +308,8 @@ pub fn borg_eat(st: &BorgState, tval: i32, sval: i32) -> bool {
 }
 
 /// Attempt to eat an unknown food/mushroom. This is done in emergencies.
-pub fn borg_eat_unknown(st: &mut BorgState) -> bool {
-    let n = last_unaware(&st.items, |t| t == TV_FOOD || t == TV_MUSHROOM);
+pub fn borg_eat_unknown(items: &crate::borg_item::ItemState, log: &crate::borg_io::NoteLog, cmds: &crate::borg_execute::CommandLog) -> bool {
+    let n = last_unaware(items, |t| t == TV_FOOD || t == TV_MUSHROOM);
 
     /* None available */
     if n < 0 {
@@ -317,15 +317,15 @@ pub fn borg_eat_unknown(st: &mut BorgState) -> bool {
     }
 
     /* Log the message */
-    note_desc(&st.items, &st.log, b"# Eating unknown mushroom ", crate::borg_types::Slot(n), b".");
+    note_desc(items, log, b"# Eating unknown mushroom ", crate::borg_types::Slot(n), b".");
 
     /* Perform the action */
-    borg_execute(&st.cmds, Command::Eat(Slot(n)));
+    borg_execute(cmds, Command::Eat(Slot(n)));
 
     /* Clear "shop" goals */
-    borg_record(&st.cmds, Record::Goal(GoalChange::ClearShop));
+    borg_record(cmds, Record::Goal(GoalChange::ClearShop));
 
-    st.borg.trying_unknown = true;
+    borg_record(cmds, Record::TryingUnknown);
 
     /* Success */
     true
@@ -529,7 +529,7 @@ pub fn borg_use_staff(st: &BorgState, sval: i32) -> bool {
 }
 
 /// Attempt to use an unknown staff. This is done in emergencies.
-pub fn borg_use_unknown(st: &mut BorgState) -> bool {
+pub fn borg_use_unknown(st: &BorgState) -> bool {
     let n = last_unaware(&st.items, |t| t == TV_STAFF);
 
     /* None available */
@@ -549,7 +549,7 @@ pub fn borg_use_unknown(st: &mut BorgState) -> bool {
     /* In case it is ID staff, ESCAPE out. */
     borg_execute(&st.cmds, Command::Escape);
 
-    st.borg.trying_unknown = true;
+    borg_record(&st.cmds, Record::TryingUnknown);
 
     /* Success */
     true
@@ -1327,8 +1327,11 @@ mod engine_free_tests {
         if ago > 0 {
             st.item_use.when_last_quaff = st.borg.time.now - ago;
         }
-        let acted = super::borg_quaff_crit(&mut st, no_check, &mut QuickRng { value: seed });
-        (acted, st.cmds.recorded(), st.item_use.when_last_quaff)
+        let acted = super::borg_quaff_crit(&st, no_check, &mut QuickRng { value: seed });
+        let keys = st.cmds.recorded();
+        // the executor writes the turn of the quaff after the check (O19)
+        crate::borg_execute::apply_records(&mut st);
+        (acted, keys, st.item_use.when_last_quaff)
     }
 
     #[test]

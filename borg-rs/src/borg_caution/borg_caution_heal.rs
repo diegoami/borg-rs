@@ -577,7 +577,7 @@ pub(super) fn borg_heal(st: &mut BorgState, danger: i32, rng: &mut dyn crate::rn
 
         // Quaff unknown potions / eat unknown mushrooms / use unknown
         // staffs in this emergency.  We might get lucky.
-        if borg_quaff_unknown(st) || borg_eat_unknown(st) || borg_use_unknown(st) {
+        if borg_quaff_unknown(st) || borg_eat_unknown(&st.items, &st.log, &st.cmds) || borg_use_unknown(st) {
             return true;
         }
     }
@@ -641,7 +641,7 @@ pub(super) fn borg_heal(st: &mut BorgState, danger: i32, rng: &mut dyn crate::rn
 
         // Quaff unknown potions / eat unknown mushrooms / use unknown
         // staffs in this emergency.  We might get lucky.
-        if borg_quaff_unknown(st) || borg_eat_unknown(st) || borg_use_unknown(st) {
+        if borg_quaff_unknown(st) || borg_eat_unknown(&st.items, &st.log, &st.cmds) || borg_use_unknown(st) {
             return true;
         }
     }

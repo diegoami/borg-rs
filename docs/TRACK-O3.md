@@ -172,3 +172,65 @@ checks it.
 The 10 dungeon checks that now read were excepted from `fn_mut_state` (O2's
 `dungeon_*` rule), so their move does not lower it. They are named
 `fn_ref_state` exceptions.
+
+## O19: the flags an action sets are records
+
+**What moved.** O19 uses O18's mechanism for the Borg's flags. Where the donor
+set a flag next to an action, the decision now hands the flag to the executor
+as a `Record` (`borg_execute.rs`), and the executor writes it after the check:
+
+| Record | The donor's write | Where |
+| --- | --- | --- |
+| `TryingUnknown` | `borg.trying_unknown = true` | quaffing, reading, eating or using an unknown item |
+| `Bounce` | `borg.antibounce_count++` (an `int16_t`) | wearing, taking off, dumping the quiver |
+| `NeedsNewSea` | `borg_needs_new_sea = true` | door creation, earthquake, destruction, teleport level |
+| `NearBreeder` | `borg.near.breeder = true` | door creation |
+| `TrackGlyph(loc)` | the new glyph in `track_glyph` | a glyph of warding (the decision checks room and notes it, as before) |
+| `LastQuaff(turn)` | `when_last_quaff = turn` | `borg_quaff_crit` |
+| `ShiftedPanel(turn)`, `PanelFound` | `borg.when_shift_panel`, `borg.need_shift_panel = false` | the panel shifts |
+| `NoRestPrep` (O13b's) | `borg.no_rest_prep` | Bless and Speed |
+
+**Bless and Speed.** O13b excepted Bless and Speed because the donor sets
+`no_rest_prep` before it tries the blessings, so the write does not follow an
+action. Its reason noted that a record would apply at the same point (after
+the check), so O19 records it and removes the two `action_records`
+exceptions.
+
+**What changed shape.** The defenses that write only those flags take
+`&BorgState`:
+- `borg_defend_aux_bless`, `_speed`, `_glyph`, `_create_door`, `_earthquake`,
+  `_destruction`, `_teleportlevel` and `borg_defend_panel_shift`;
+- the unknown-item uses, `borg_quaff_crit` and `borg_dump_quiver`;
+- `buy_time_for_recall`, and the check `dungeon_dump_quiver` (`Run::Reads`).
+
+`borg_eat_unknown` and `shift_as_precaution` now take only the parts they read
+(the item list, the note log, the command log and the clock).
+
+**Why play is unchanged.** Every reader of these flags runs in a later check or
+a later think:
+- the sea and glyph flows;
+- `dungeon_clear_trying_unknown`;
+- the anti-bounce checks;
+- the panel shift's own test;
+- the rest checks.
+
+After a defense acts, `borg_defend` returns at once. After an item use acts,
+its caller returns. The gate checks it.
+
+**Not done here.** These flag writes sit in functions that also write other
+state, or are a decision's result. They move with O20:
+- the caution's escapes and stairs (`borg.escapes`, `stair_more`/`stair_less`);
+- the store's `in_shop`;
+- `ready_morgoth`;
+- `borg.time` marks and `think.*`.
+
+**Result.**
+
+| Measure | Before | After |
+| --- | --- | --- |
+| `fn_mut_state` | 418 | 400 |
+| `fn_ref_state` | 271 | 287 |
+| Decision functions in `mut-functions.md` | 353 | 334 |
+| Raw `&mut` functions | 549 | 530 |
+
+`dungeon_dump_quiver` is a named `fn_ref_state` exception, as O18's checks are.
