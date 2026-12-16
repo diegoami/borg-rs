@@ -12,12 +12,19 @@ The Track R roadmap records the acceptance and evidence for each donor. Patched-
 | Historical patched-v16 Track R | [`f792064e36991bb3ab3f38e9e051f475103c721c`](https://github.com/diegoami/borg-rs/commit/f792064e36991bb3ab3f38e9e051f475103c721c) with Rust donor `a4ccd0db06a35f680074a6a0218f1c5ab18285bf` |
 | Official Track R | Angband `c14fa18b0c94c29904ce834f243a5d2af1152935` with Rust donor `a4ccd0db06a35f680074a6a0218f1c5ab18285bf` |
 
-Track P carries the patched-C release in the v16 Rust structure. Both donor
-roles build from the same Track P checkout. Its complete `angband/` tree is
-`6e39b9385f6e607414a44b350aab8d48c8a1ffc5`. Track R applied only the engine
-and data delta from `a4ccd0db` to `35141a8f`. The Track R engine adapters,
-typed policies and v17 configuration remain in use. The C oracle comes from
-the Track P checkout. [Track P carry](https://github.com/diegoami/borg-rs/blob/d491c4301da812d721d1ef06f023ea88f2ac8e56/docs/TRACK-P.md) · [Track P receipts](https://github.com/diegoami/borg-rs/tree/d491c4301da812d721d1ef06f023ea88f2ac8e56/docs/validation/2026-12-06-track-p-v17). The committed fixed-suite receipts there are historical: their manifests record the first v17 donor, `35141a8f` (Rust source hash `72d4322a9770ad7c`). `d491c430` builds as `746dcdf1bfe071c0`; its validation is [the hosted Track R run](https://github.com/diegoami/borg-rs/actions/runs/49265764907) of pull request 519 (donor and candidate match on 3/3 smoke, 45/45 full and 24/24 options)
+Track P carries the patched-C release in the v16 Rust structure. The two
+donor roles come from that line: the historical v16 role from `a4ccd0db` and
+the v17 role from the pinned carry commit. The carry's complete `angband/`
+tree is `6e39b9385f6e607414a44b350aab8d48c8a1ffc5`. Track R applied only the
+engine and data delta from `a4ccd0db` to `35141a8f`. The Track R engine
+adapters, typed policies and v17 configuration remain in use. The v17 C
+oracle comes from the pinned Track P checkout, which CI builds as the donor. [Track P carry](https://github.com/diegoami/borg-rs/blob/d491c4301da812d721d1ef06f023ea88f2ac8e56/docs/TRACK-P.md) · [Track P receipts](https://github.com/diegoami/borg-rs/tree/d491c4301da812d721d1ef06f023ea88f2ac8e56/docs/validation/2026-12-06-track-p-v17). The committed fixed-suite receipts there are historical: their manifests record the first v17 donor, `35141a8f` (Rust source hash `72d4322a9770ad7c`). `d491c430` builds as `746dcdf1bfe071c0`; its validation is [the hosted Track R run](https://github.com/diegoami/borg-rs/actions/runs/49265764907) of pull request 519 (donor and candidate match on 3/3 smoke, 45/45 full and 24/24 options)
+
+**Reading the pins.** Three things that look like mismatches are intended.
+
+- `angband/src/borg` in this repository (tree `4a221871fec1fabf6522235ca4037de172919e73`) is Track R's own typed C oracle and is deliberately not the donor's tree `e4bb7087`. The carry took the donor's engine and data, not its C Borg, which differs in 23 files. The donor's C Borg reaches the comparison only through the pinned donor worktree in CI. Copying the donor's `angband/src/borg` into Track R would replace the oracle and break the vanilla lane's no-C-Borg audit and the patched-v16 restoration.
+- The patched C release's own `src/borg` tree (`ad37ef8c42fd05e12463a948fe3f86945ad5e4ba`, per the independent review of borg-rs#499) is not the `e4bb7087` row above. That row is the carry, which re-expresses the release in the v16 Rust structure, so about 10 of its 118 C Borg files differ from the release.
+- The vanilla lane builds in a staging repository, so the `git_rev` in its hosted `BUILD_ID` lines is a synthetic commit that exists nowhere else. The donor's real identity is the `HEAD is now at` line of the same log and the recorded source hash.
 
 The original accepted checkpoint used Rust `c99727ac991fe8878a583a4dd6850198cdce93b2`,
 C tree `f4e2da36f8d04cd100ef6d2a5d6ab942f0f87b4d` and data tree
