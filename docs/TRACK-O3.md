@@ -134,7 +134,8 @@ O13b's mechanism instead of returning a `Decision` from every caller:
   back-away print the grid they aim at from that local, as the donor printed it
   from the goal.
 - `borg_quaff_unknown`, `borg_read_unknown` and `borg_eat_unknown` record the
-  goal change too. They still set `trying_unknown` (O19), so they stay `&mut`.
+  goal change too. At this step they still set `trying_unknown`, so they
+  stayed `&mut`; O19 made that a record and they now take `&BorgState`.
 - The functions that took `&mut` only to call those: the buffs and resists
   (`borg_defend_aux_*`, `borg_perma_aux*`, `borg_perma_spell`), decursing,
   enchanting, recharging, `borg_use_things`, `borg_test_stuff`,
@@ -182,7 +183,7 @@ as a `Record` (`borg_execute.rs`), and the executor writes it after the check:
 | Record | The donor's write | Where |
 | --- | --- | --- |
 | `TryingUnknown` | `borg.trying_unknown = true` | quaffing, reading, eating or using an unknown item |
-| `Bounce` | `borg.antibounce_count++` (an `int16_t`) | wearing, taking off, dumping the quiver |
+| `Bounce` | `borg.antibounce_count++` (an `int16_t`) | wearing, taking off, dumping the quiver (one `Decides` check in `borg_think.rs` still counts it through O11's `Change::CountBounce`, the same increment; a new path should use this record) |
 | `NeedsNewSea` | `borg_needs_new_sea = true` | door creation, earthquake, destruction, teleport level |
 | `NearBreeder` | `borg.near.breeder = true` | door creation |
 | `TrackGlyph(loc)` | the new glyph in `track_glyph` | a glyph of warding (the decision checks room and notes it, as before) |
@@ -222,7 +223,20 @@ state, or are a decision's result. They move with O20:
 - the caution's escapes and stairs (`borg.escapes`, `stair_more`/`stair_less`);
 - the store's `in_shop`;
 - `ready_morgoth`;
-- `borg.time` marks and `think.*`.
+- `borg.time` marks and `think.*`;
+- the remaining writes of O19's own flags, in decisions O19 did not
+  convert (#551 re-review, R2):
+
+  | write | where (Rust) | the donor |
+  | --- | --- | --- |
+  | `trying_unknown = true` (the unknown wand, the unknown rod) | `borg_fight_attack/borg_fight_attack_device.rs` | `borg-fight-attack.c:2964`, `:3039` |
+  | `antibounce_count++` | `borg_store_buy.rs` (`purchase_done`) | `borg-store-buy.c:1202` |
+  | `antibounce_count++` | `borg_store_sell.rs` | `borg-store-sell.c:1145` |
+  | `needs_new_sea = true` | `borg_flow_glyph.rs` | `borg-flow-glyph.c:99` |
+  | `near.breeder = true` | `borg_think_dungeon/borg_think_dungeon_brave.rs` | `borg-think-dungeon.c:1210` |
+
+  The `TryingUnknown` row above covers the item uses only; the attack's
+  unknown wand and rod are among these.
 
 **Result.**
 

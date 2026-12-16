@@ -8,7 +8,7 @@ the state to nothing could take its parts (`harness/track-o/views.py`);
 its row says what the tool does not narrow (a method, a returned
 borrow, a name defined in several places or called another way).
 
-310 functions (the ratchet's `fn_ref_state`). checks of a table: 39, could take its parts: 18, hands on the whole state: 228, reads more than 3 parts: 25.
+310 functions (the ratchet's raw `fn_ref_state`, before its named exceptions). checks of a table: 39, could take its parts: 18, hands on the whole state: 228, reads more than 3 parts: 25.
 
 ## checks of a table
 

@@ -152,6 +152,7 @@ check needs:
 |---|---|---|
 | `Reads` | `fn(&BorgState) -> bool` | reads the state; acts only through the executor |
 | `ReadsShows` | `fn(&BorgState, &mut dyn Screen) -> bool` | as `Reads`, and may act on the screen |
+| `ReadsDraws` | `fn(&BorgState, &mut dyn Draw) -> bool` | as `Reads`, and draws from the generator (O18, `dungeon_twitchy`) |
 | `Decides` | `fn(&BorgState) -> Decision` | reads, and returns the changes to the Borg's records it decided |
 | `Plain`, `Draws`, `Shows`, `Both` | `fn(&mut BorgState, …)` | still writes the state directly (the donor's shape), with a generator and/or screen if needed |
 
@@ -165,6 +166,15 @@ signature therefore says what it can touch.
   `Change`s. Each change is named after the donor's assignment it replaces:
   `NoRetreat(n)`, `TryingUnknown(on)`, `InShop(on)`, `ShopNum(n)`,
   `ResetLevel`, `Goal(GoalChange)` and a few others.
+- **A `Change` or a `Record`?** Some fields can be written both ways: the
+  goal (`Change::Goal` and `Record::Goal`, the same `GoalChange`), the
+  anti-bounce count (`Change::CountBounce`, `Record::Bounce`) and
+  `trying_unknown` (`Change::TryingUnknown`, `Record::TryingUnknown`). They
+  write the same value; they differ in *when*. A `Decides` check's changes
+  are applied the moment it returns, inside `Run::call`; records are applied
+  after the check, with its commands (§2.7). Use a `Change` for what a
+  check decides without acting, and a `Record` for what follows an action
+  the check takes through the executor.
 - **Goals** (`borg_goal.rs`): the goal record changes only through named
   transitions (`forget`, `set_less`, `set_fleeing`, `set_leaving`,
   `leaving_fleeing`, …). The ratchet allows no direct `goal.*` write outside
@@ -207,7 +217,8 @@ loadout and views, never the live records behind them.
   spell's cast count, the no-rest-prep timer after a preparation, the
   see-invisible timer after a detection. The donor wrote these at the call
   site; now `borg_record` hands them to the executor, which writes them in
-  order with the commands.
+  order with the commands. A `Record` and a `Decision`'s `Change` can
+  write the same field; §2.5 says which to use.
 - **`CommandLog`** (`st.cmds`): a decision only needs `&BorgState` to add
   commands and records. The log is applied before anything reads or clears
   the key queue, and before control returns to the engine.
@@ -346,13 +357,19 @@ to the game view (`game_view.rs`), read at the boundary in `engine.rs`.
 - A check that only reads and acts on the screen is a `ReadsShows` check,
   `fn(&BorgState, &mut dyn Screen) -> bool` (for example
   `dungeon_viewing_delay`). It does not raise the ratchet.
-- There is no read-only kind with a generator: a check that draws is a
-  `Draws` check and takes `&mut BorgState`, which the ratchet counts in
-  `fn_mut_state`. The named exceptions in `baseline.json` match the
-  function's name (not the check's label) by file: `dungeon_*` in
+- A check that only reads and draws from the generator is a `ReadsDraws`
+  check, `fn(&BorgState, &mut dyn Draw) -> bool` (O18, `dungeon_twitchy`).
+  A check that draws and still writes the state directly is a `Draws` check
+  and takes `&mut BorgState`.
+- The check functions are named exceptions in `baseline.json`, matched by
+  the function's name (not the check's label) and file: `dungeon_*` in
   `borg_think_dungeon/borg_think_dungeon_checks_first.rs` and
   `..._checks_then.rs`, `store_*` in `borg_think_store.rs`, `think_*` in
-  `borg_think.rs`. Name the function that way, or the ratchet fails.
+  `borg_think.rs`. Those exceptions cover `fn_mut_state`; a check that moves
+  to a reading kind (`Reads`, `ReadsShows`, `ReadsDraws`) then counts in
+  `fn_ref_state` and needs a named `fn_ref_state` exception of its own (the
+  `fn_ref_state`-for-`fn_mut_state` trade does not cover it). Name the
+  function that way, or the ratchet fails.
 
 **Keep the ratchet green.** If a measure rises, the change either moves code
 back into the old shape (fix it), or has a real reason (add a named exception
