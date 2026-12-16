@@ -36,8 +36,8 @@ pub(super) fn borg_attack_aux_whirlwind_attack_score(st: &BorgState, _sc: &mut F
 
     /* Examine possible destinations */
     let mut i = 0;
-    while i < i32::from(st.flow.temp_n) {
-        let (y, x) = st.flow.temp_at(i as usize);
+    while i < i32::from(st.work.get().temp_n) {
+        let (y, x) = st.work.get().temp_at(i as usize);
         i += 1;
 
         /* Require "adjacent" */
@@ -84,7 +84,7 @@ pub(super) fn borg_attack_aux_leap_into_battle(st: &mut BorgState) -> i32 {
     };
 
     /* Save the location */
-    let (ty, tx) = st.flow.temp_at(b_i as usize);
+    let (ty, tx) = st.work.get().temp_at(b_i as usize);
     st.borg.goal.aim_x(tx);
     st.borg.goal.aim_y(ty);
 
@@ -146,8 +146,8 @@ pub(super) fn borg_attack_aux_leap_into_battle_score(st: &BorgState, sc: &mut Fi
 
     /* Examine possible destinations */
     let mut i = 0;
-    while i < i32::from(st.flow.temp_n) {
-        let (y, x) = st.flow.temp_at(i as usize);
+    while i < i32::from(st.work.get().temp_n) {
+        let (y, x) = st.work.get().temp_at(i as usize);
         i += 1;
 
         /* Require up to distance 4 */
@@ -216,7 +216,7 @@ pub(super) fn borg_attack_aux_maim_foe(st: &mut BorgState) -> i32 {
     };
 
     /* Save the location */
-    let (ty, tx) = st.flow.temp_at(b_i as usize);
+    let (ty, tx) = st.work.get().temp_at(b_i as usize);
     st.borg.goal.aim_x(tx);
     st.borg.goal.aim_y(ty);
 
@@ -253,8 +253,8 @@ pub(super) fn borg_attack_aux_maim_foe_score(st: &BorgState, _sc: &mut FightScra
 
     /* Examine possible destinations */
     let mut i = 0;
-    while i < i32::from(st.flow.temp_n) {
-        let (y, x) = st.flow.temp_at(i as usize);
+    while i < i32::from(st.work.get().temp_n) {
+        let (y, x) = st.work.get().temp_at(i as usize);
         i += 1;
 
         /* Require "adjacent" */
@@ -332,8 +332,8 @@ pub(super) fn borg_attack_aux_vampire_strike_score(st: &BorgState, sc: &mut Figh
 
     /* Examine possible destinations */
     let mut i = 0;
-    while i < i32::from(st.flow.temp_n) {
-        let (y, x) = st.flow.temp_at(i as usize);
+    while i < i32::from(st.work.get().temp_n) {
+        let (y, x) = st.work.get().temp_at(i as usize);
 
         /* closest distance */
         let dist = dist_to(&st.borg, loc { x: x, y: y });
@@ -357,7 +357,7 @@ pub(super) fn borg_attack_aux_vampire_strike_score(st: &BorgState, sc: &mut Figh
         return None;
     }
 
-    let (y, x) = st.flow.temp_at(b_i as usize);
+    let (y, x) = st.work.get().temp_at(b_i as usize);
 
     /* Consider each adjacent spot to the monster */
     /* there must be an empty spot */

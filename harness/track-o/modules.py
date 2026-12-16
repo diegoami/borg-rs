@@ -28,8 +28,10 @@ its source:
   writes hidden behind a method or function: a `&self` method of a
   state part's type that changes a cell of its own, called on that part
   (`st.log.suspend()`), and a function that writes a value whose cell the
-  state shares (`SHARED`: the flow map, whose data is the state's
-  `st.flow.latest`), called anywhere in the module. The game view's
+  state shares (`SHARED`: the flow map, whose data is the flow work's
+  `latest`, `st.work`), called anywhere in the module, and (O17) the flow
+  work (`st.work`), which a function changes through a `&mut FlowWork`
+  parameter or lends with `with_work`. The game view's
   caches (its `&self` reads remember the engine's answers) are not
   listed: they hold what the engine answered, not the Borg's state;
 * `draws` and `screen`: whether its functions take the generator (O8) or
@@ -53,8 +55,11 @@ SRC = ratchet.SOURCE
 TEST_MOD = re.compile(r"#\[cfg\(test\)\]\s*(?:#\[[^\]]*\]\s*)*(?:pub(?:\([^)]*\))?\s+)?mod\s+\w+\s*(?:;|\{)")
 CELL_WRITE = re.compile(r"(?<![\w.])st\.(\w+)(?:\.\w+|\.0)*\.(?:borrow_mut|set|replace)\s*\(")
 # a cell-holding type whose cell the state shares, and the part it is shared
-# with (the flow map's data is `st.flow.latest`, borg_flow.rs)
-SHARED = {"FlowMap": "st.flow"}
+# with (the flow map's data is the flow work's `latest`, borg_flow.rs)
+SHARED = {"FlowMap": "st.work"}
+# O17: a function that changes the flow work beside a shared borrow of the
+# state, or a function that lends it (borg_flow.rs, `FlowWork`, `with_work`)
+WORK = re.compile(r"\b\w+\s*:\s*&\s*mut\s+(?:crate::borg_flow::)?FlowWork\b|\bwith_work\s*\(")
 # the game view's own caches: `&self` reads that remember the engine's answers
 CACHES = {"LiveGame", "GameView", "Lazy", "Objects", "Squares"}
 IMPL = re.compile(r"\bimpl\b[^{;]*?\b(\w+)\s*(?:<[^{;]*>)?\s*\{")
@@ -175,7 +180,9 @@ def main(argv):
            "the appends through a shared reference (the command log `st.cmds`, the",
            "note log `st.log`, a cell on a state path, and a write hidden behind",
            "a `&self` method or behind the flow map, which shares its cell with",
-           "`st.flow.latest`, named after the method or function: O16); the game",
+           "the flow work's `latest`, named after the method or function: O16, and",
+           "the flow work `st.work`, changed through `&mut FlowWork` or lent with",
+           "`with_work`: O17); the game",
            "view's caches of the engine's answers are not listed; a write made",
            "through a local name for a part (`let b = &mut st.borg`) shows as the",
            "part's mutable borrow.", ""]
@@ -221,6 +228,8 @@ def main(argv):
         for function, part in hidden_functions.items():
             if re.search(r"(?<!fn )\b" + function + r"\s*\(", code):
                 records.add(f"{part} ({function})")
+        if WORK.search(code):
+            records.add("st.work (the flow work)")
         draws = bool(re.search(r"\brng\s*:\s*&\s*mut\s+dyn\s+(?:crate::rng::)?Draw\b", code))
         screen = bool(re.search(r"\bscreen\s*:\s*&\s*mut\s+dyn\s+(?:crate::screen::)?Screen\b", code))
         if not (owns[name] or w or r or views or game or mut_fns[name] or draws or screen or records):

@@ -39,7 +39,7 @@ pub(super) fn new_level(st: &mut BorgState) {
     st.borg.avoidance = st.borg.tr(BI_CURHP) as i16;
 
     // Wipe the danger
-    st.danger.wipe = true;
+    st.work.get_mut().wipe = true;
 
     // Clear our bought/sold flags
     st.store_sell.sold_item_num = 0;

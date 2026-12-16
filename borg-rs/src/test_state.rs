@@ -333,7 +333,7 @@ pub(crate) fn add_monster(st: &mut BorgState, r_idx: crate::borg_types::RaceIdx,
     crate::borg_flow_kill::load_spells(&mut kill);
     st.kills.kills[n] = kill;
     st.cave.grid_mut(loc { x: x, y: y }).kill = n as u8;
-    st.danger.wipe = true;
+    st.work.get_mut().wipe = true;
     n
 }
 

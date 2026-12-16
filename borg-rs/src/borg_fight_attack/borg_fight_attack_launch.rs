@@ -464,7 +464,7 @@ pub(crate) fn borg_launch_bolt_score(
     max: i32,
     ammo_location: i32,
 ) -> i32 {
-    let targets: Vec<(i32, i32)> = (0..usize::from(st.flow.temp_n as u16)).map(|i| st.flow.temp_at(i)).collect();
+    let targets: Vec<(i32, i32)> = (0..usize::from(st.work.get().temp_n as u16)).map(|i| st.work.get().temp_at(i)).collect();
     borg_launch_bolt_score_on(st, sc, &targets, rad, dam, typ, max, ammo_location)
 }
 
@@ -801,8 +801,8 @@ pub(super) fn borg_launch_arc_score(st: &BorgState, sc: &mut FightScratch, degre
 
     /* Examine possible destinations */
     let mut i = 0;
-    while i < i32::from(st.flow.temp_n) {
-        let (y, x) = st.flow.temp_at(i as usize);
+    while i < i32::from(st.work.get().temp_n) {
+        let (y, x) = st.work.get().temp_at(i as usize);
         i += 1;
 
         /* Remember how far away the monster is */
@@ -841,7 +841,7 @@ pub(super) fn borg_launch_arc_score(st: &BorgState, sc: &mut FightScratch, degre
     }
 
     /* The donor's second pass saved this location and targeted it */
-    let (ty, tx) = st.flow.temp_at(b_i as usize);
+    let (ty, tx) = st.work.get().temp_at(b_i as usize);
     sc.events.push(FightEvent::Target(loc { x: tx + b_o_x, y: ty + b_o_y }, false));
 
     /* Result */

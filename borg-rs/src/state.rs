@@ -73,6 +73,9 @@ pub struct BorgState {
     /// borg-flow.c: the flow data (`borg_data_*`), the flow queue,
     /// `borg_temp_*` and `track_step`/`track_door`/`track_closed`
     pub flow: FlowState,
+    /// The flow's work: its danger caches, latest map, queue entry and
+    /// temporary grid list (Track O3, O17; see `borg_flow::FlowWork`)
+    pub work: crate::borg_flow::WorkSlot,
     /// borg-flow-glyph.c: `track_glyph`, `borg_needs_new_sea` and the
     /// file statics (`glyph_x`, `glyph_y`, `glyph_*_center`)
     pub glyph: GlyphState,

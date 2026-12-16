@@ -97,6 +97,14 @@ command log), `log` (the note log) and others.
   CI fails if they are out of date.
 - **Notes need no write access.** `borg_note(&st.log, …)` appends to a note
   sink through a shared reference, so logging no longer forces `&mut`.
+- **The flow's work is lent, not shared (Track O3, O17).** The buffers and
+  caches a flow is built with (the danger caches of the grids a flow has
+  looked at, the latest flow map, the queue's first entry, the temporary grid
+  list) are a `FlowWork` (`borg_flow.rs`, `st.work`). A function that builds a
+  flow takes `&BorgState` and `&mut FlowWork`; a caller holding `&mut
+  BorgState` lends the work with `with_work`, and a read of `st.work` during
+  the loan panics. A flow decision is split into its map
+  (`borg_flow_vein_map`, ..., on `&BorgState` and the work) and its commit.
 
 ### 2.3 The engine boundary: game view, knowledge, generator, screen
 
@@ -263,7 +271,7 @@ The architecture is enforced, not only described:
 | Concern | Donor | Now |
 |---|---|---|
 | Find what the Borg does next | read `borg_think_dungeon`'s long `if … return` chain | read `DUNGEON_CHECKS`: 105 named entries in order |
-| Know what a function can change | anything (646 `&mut BorgState`) | its signature: `Reads`/`Decides` checks and views cannot write; the 614 `&mut` functions are listed with reasons (473 of them outside the ratchet's named exceptions) |
+| Know what a function can change | anything (646 `&mut BorgState`) | its signature: `Reads`/`Decides` checks and views cannot write; the 594 `&mut` functions are listed with reasons (453 of them outside the ratchet's named exceptions; 614 and 473 at the end of Track O2) |
 | Change how an action is typed | every call site that spelled its keys (374) | one `Command` arm in the executor |
 | Compute a score | run the acting code with `simulating` set | call a scoring function on `&BorgState` or a view |
 | Value an item or loadout | swap it into the live inventory and restore it | wear, swap, junk and best-stuff trials compute on a `Kit` copy and leave the live inventory untouched; the store trials still keep two donor restore defects (§6) |
@@ -347,9 +355,9 @@ plays better.
 
 - **Many functions still decide and act in one step.** The update/decide/act
   split (O11) was applied only where the gate showed play unchanged.
-  `mut-functions.md` lists 418 decision functions that still take
+  `mut-functions.md` lists 398 decision functions that still take
   `&mut BorgState` (`Plain`, `Draws`, `Shows` and `Both` checks and their
-  callees), out of the 614 raw `&mut` functions (the ratchet's 473 is what
+  callees), out of the 594 raw `&mut` functions (the ratchet's 453 is what
   is left after its named exceptions). Moving them to `Reads`/`Decides` is the main
   remaining work in the same direction.
 - **Store trials** keep the donor's two restore defects (borg-rs#462). The

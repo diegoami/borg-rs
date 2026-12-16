@@ -1149,7 +1149,7 @@ fn leave_town(st: &mut BorgState, bored: bool, rng: &mut dyn crate::rng::Draw) -
 /// shots before the monster is next to the borg.
 pub fn borg_excavate_vault(st: &mut BorgState, range: i32) -> bool {
     /* reset counters */
-    st.flow.temp_n = 0;
+    st.work.get_mut().temp_n = 0;
 
     /* no need if no vault on level */
     if !st.borg.status.vault {
@@ -1205,7 +1205,7 @@ pub fn borg_excavate_vault(st: &mut BorgState, range: i32) -> bool {
                 }
 
                 /* Track the new grid */
-                let f = &mut st.flow;
+                let f = st.work.get_mut();
                 let n = usize::try_from(f.temp_n).unwrap_or(0);
                 let ii = (0..n)
                     .find(|&ii| i32::from(f.temp_y[ii]) == y && i32::from(f.temp_x[ii]) == x)
@@ -1222,14 +1222,14 @@ pub fn borg_excavate_vault(st: &mut BorgState, range: i32) -> bool {
     }
 
     /* None to excavate */
-    if st.flow.temp_n == 0 {
+    if st.work.get().temp_n == 0 {
         return false;
     }
 
     /* Review the useful grids */
     let mut i = 0;
-    while i < usize::try_from(st.flow.temp_n).unwrap_or(0) {
-        let (tx, ty) = (i32::from(st.flow.temp_x[i]), i32::from(st.flow.temp_y[i]));
+    while i < usize::try_from(st.work.get().temp_n).unwrap_or(0) {
+        let (tx, ty) = (i32::from(st.work.get().temp_x[i]), i32::from(st.work.get().temp_y[i]));
         i += 1;
 
         /* skip non-projectable grids grid (I cant shoot them) */

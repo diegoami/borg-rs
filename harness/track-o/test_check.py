@@ -582,8 +582,18 @@ pub fn look(map: &FlowMap) -> u8 { map.cost() }
         methods, functions = modules.hidden_writers(codes, {"log": "NoteLog", "flow": "FlowState"})
         # a `&self` method that changes its cell; not a read, nor a `&mut self` method
         self.assertEqual(methods, {"suspend": "st.log"})
-        # the flow map's writers, through its method or a function taking it
-        self.assertEqual(functions, {"set_cost": "st.flow", "spread": "st.flow"})
+        # the flow map's writers, through its method or a function taking it;
+        # the map's data is the flow work's latest map (O17)
+        self.assertEqual(functions, {"set_cost": "st.work", "spread": "st.work"})
+
+    def test_flow_work(self):
+        """A module that changes the flow work beside a shared borrow, or lends
+        it, records it (O17)."""
+        import modules
+        self.assertTrue(modules.WORK.search("fn f(st: &BorgState, w: &mut crate::borg_flow::FlowWork) {}"))
+        self.assertTrue(modules.WORK.search("fn f(st: &BorgState, w: &mut FlowWork) {}"))
+        self.assertTrue(modules.WORK.search("let m = crate::borg_flow::with_work(st, |st, w| g(st, w));"))
+        self.assertFalse(modules.WORK.search("fn f(w: &FlowWork) -> (i32, i32) { w.first() }"))
 
 
 if __name__ == "__main__":
