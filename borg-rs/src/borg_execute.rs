@@ -386,6 +386,11 @@ pub enum Record {
     /// rest (`borg.time.last_kill_mult = 0`, 0079; vanilla build only,
     /// #502).
     ForgetMultiplierKill,
+    /// The goal after an action (Track O3, O18): the donor changed the goal
+    /// right after it queued the action's keys (`borg_goal_*`), for
+    /// example clearing the shop goals after using an item, or forgetting
+    /// the flow after a retreat step.
+    Goal(crate::borg_goal::GoalChange),
 }
 
 /// Hand a record of an action to the executor (Track O2, O13b).
@@ -438,6 +443,7 @@ fn write_record(st: &mut BorgState, record: Record) {
         Record::NoRestPrep(turns) => st.borg.no_rest_prep = crate::borg::rest_prep_turns(turns),
         Record::SeeInv(turns) => st.borg.see_inv = turns,
         Record::ForgetMultiplierKill => st.borg.time.last_kill_mult = Default::default(),
+        Record::Goal(change) => st.borg.goal.apply(change),
     }
 }
 

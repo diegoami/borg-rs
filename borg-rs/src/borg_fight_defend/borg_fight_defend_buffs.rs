@@ -315,7 +315,7 @@ pub(super) fn borg_defend_aux_grim_purpose_score(st: &BorgState, mut p1: i32) ->
 }
 
 /// Shield (`borg_defend_aux_shield`).
-pub(super) fn borg_defend_aux_shield(st: &mut BorgState, p1: i32) -> i32 {
+pub(super) fn borg_defend_aux_shield(st: &BorgState, p1: i32) -> i32 {
     let Some((_, (p2, ))) = borg_defend_aux_shield_score(st, p1) else {
         return 0;
     };
@@ -374,7 +374,7 @@ pub(super) fn borg_defend_aux_shield_score(st: &BorgState, p1: i32) -> Option<(i
 }
 
 /// Hero to prepare for battle, +12 tohit (`borg_defend_aux_hero`).
-pub(super) fn borg_defend_aux_hero(st: &mut BorgState, p1: i32) -> i32 {
+pub(super) fn borg_defend_aux_hero(st: &BorgState, p1: i32) -> i32 {
     let Some((_, (spell, ))) = borg_defend_aux_hero_score(&Means::of(st), p1) else {
         return 0;
     };
@@ -479,7 +479,7 @@ pub(super) fn borg_defend_aux_regen_score(m: &Means, p1: i32) -> Option<(i32, ()
 
 /// Berserk to prepare for battle, +24 tohit, -10 AC
 /// (`borg_defend_aux_berserk`).
-pub(super) fn borg_defend_aux_berserk(st: &mut BorgState, p1: i32) -> i32 {
+pub(super) fn borg_defend_aux_berserk(st: &BorgState, p1: i32) -> i32 {
     let Some((_, ())) = borg_defend_aux_berserk_score(&Means::of(st), p1) else {
         return 0;
     };

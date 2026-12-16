@@ -9,7 +9,7 @@ A row's reasons are what its body shows; a function in a check
 or command table takes the state mutably because the table's
 signature does.
 
-594 functions (the ratchet's raw `fn_mut_state`: test modules and test-only files are left out). ^Z commands: 40, decision (decides and acts in one step): 398, engine boundary: 21, executor and key queue: 16, set-up: 57, update: 62.
+549 functions (the ratchet's raw `fn_mut_state`: test modules and test-only files are left out). ^Z commands: 40, decision (decides and acts in one step): 353, engine boundary: 21, executor and key queue: 16, set-up: 57, update: 62.
 
 ## ^Z commands
 
@@ -60,14 +60,12 @@ signature does.
 
 | file | function | writes | lends | calls |
 |---|---|---|---|---|
-| borg_caution/borg_caution_retreat.rs | `back_away` | `st.borg.goal` |  |  |
-| borg_caution.rs | `borg_caution` | `st.borg.escapes`, `st.borg.goal`, `st.borg.in_shop` |  | `back_away`, `borg_backup_swap`, `borg_defend`, `borg_eat`, `borg_eat_food_any`, `borg_eat_unknown`, `borg_escape`, `borg_flow_stair_less`, `borg_heal`, `borg_maintain_light`, `borg_quaff_crit`, `borg_quaff_potion`, `borg_quaff_unknown`, `borg_read_scroll`, `borg_read_unknown`, `borg_recall`, `borg_restock_c`, `borg_use_unknown`, `buy_time_for_recall`, `choose_stairs`, `desperate_for_stairs`, `retreat` |
-| borg_caution/borg_caution_heal.rs | `borg_heal` |  |  | `borg_eat`, `borg_eat_unknown`, `borg_lookup_kind`, `borg_quaff_crit`, `borg_quaff_potion`, `borg_quaff_unknown`, `borg_use_unknown`, `set_cursp` |
-| borg_caution.rs | `buy_time_for_recall` |  |  | `borg_quaff_crit`, `borg_quaff_potion`, `borg_read_scroll` |
+| borg_caution.rs | `borg_caution` | `st.borg.escapes`, `st.borg.goal`, `st.borg.in_shop` |  | `borg_backup_swap`, `borg_defend`, `borg_eat_unknown`, `borg_escape`, `borg_flow_stair_less`, `borg_heal`, `borg_quaff_crit`, `borg_quaff_unknown`, `borg_read_unknown`, `borg_restock_c`, `borg_use_unknown`, `buy_time_for_recall`, `choose_stairs`, `desperate_for_stairs` |
+| borg_caution/borg_caution_heal.rs | `borg_heal` |  |  | `borg_eat_unknown`, `borg_lookup_kind`, `borg_quaff_crit`, `borg_quaff_unknown`, `borg_use_unknown`, `set_cursp` |
+| borg_caution.rs | `buy_time_for_recall` |  |  | `borg_quaff_crit` |
 | borg_caution.rs | `choose_stairs` | `st.borg.stair_less`, `st.borg.stair_more` |  | `borg_count_sell`, `borg_prepared_c` |
 | borg_caution/borg_caution_retreat.rs | `desperate_flow` | `st.borg.status` |  | `borg_flow_stair_less`, `borg_flow_stair_more` |
 | borg_caution/borg_caution_retreat.rs | `desperate_for_stairs` |  |  | `desperate_flow` |
-| borg_caution/borg_caution_retreat.rs | `retreat` | `st.borg.goal` |  |  |
 | borg_caution.rs | `set_cursp` | `st.borg.trait_` |  |  |
 | borg_cave_light.rs | `borg_cave_light_hack` | `st.cave`, `st.light.light_n`, `st.light.light_x`, `st.light.light_y` |  |  |
 | borg_cave_light.rs | `collect_light [cfg(feature = "vanilla-angband")]` |  |  | `borg_cave_light_hack` |
@@ -77,9 +75,7 @@ signature does.
 | borg_cave_view.rs | `scan_ray` | `st.cave` |  | `borg_cave_view_hack` |
 | borg_cave_view.rs | `scan_strip` |  |  | `borg_update_view_aux` |
 | borg_escape.rs | `borg_dimension_door` |  |  | `borg_target` |
-| borg_escape.rs | `borg_escape` | `st.borg.goal`, `st.borg.times_twitch`, `st.borg.trait_` |  | `borg_dimension_door`, `borg_read_scroll`, `borg_teleport_off_level`, `phase_not_escape`, `reset_antisummon` |
-| borg_escape.rs | `borg_recall` |  |  | `borg_read_scroll` |
-| borg_escape.rs | `borg_teleport_off_level` |  |  | `borg_read_scroll` |
+| borg_escape.rs | `borg_escape` | `st.borg.goal`, `st.borg.times_twitch`, `st.borg.trait_` |  | `borg_dimension_door`, `phase_not_escape`, `reset_antisummon` |
 | borg_escape.rs | `phase_not_escape` | `st.borg.escapes` |  |  |
 | borg_fight_attack.rs | `FightScratch::end_performing` | `st.borg.goal`, `st.fight_attack.successful_target`, `st.fight_attack.target_closest`, `st.work` |  | `borg_target` |
 | borg_fight_attack.rs | `FightScratch::end_scoring` | `st.borg.goal`, `st.fight_attack.successful_target`, `st.fight_attack.target_closest`, `st.work` |  |  |
@@ -108,36 +104,25 @@ signature does.
 | borg_fight_attack/borg_fight_attack_class.rs | `borg_attack_aux_vampire_strike` |  |  | `FightScratch::end_performing` |
 | borg_fight_attack/borg_fight_attack_device.rs | `borg_attack_aux_wand_bolt` | `st.fight_attack.successful_target` |  | `FightScratch::end_performing` |
 | borg_fight_attack/borg_fight_attack_class.rs | `borg_attack_aux_whirlwind_attack` |  |  | `FightScratch::end_performing` |
-| borg_fight_defend.rs | `borg_calculate_defense_effectiveness` |  |  | `borg_defend_aux_banishment`, `borg_defend_aux_banishment_morgoth`, `borg_defend_aux_berserk`, `borg_defend_aux_bless`, `borg_defend_aux_create_door`, `borg_defend_aux_destruction`, `borg_defend_aux_earthquake`, `borg_defend_aux_genocide`, `borg_defend_aux_genocide_nasties`, `borg_defend_aux_glyph`, `borg_defend_aux_hero`, `borg_defend_aux_inviso`, `borg_defend_aux_light_morgoth`, `borg_defend_aux_mass_genocide`, `borg_defend_aux_prot_evil`, `borg_defend_aux_resist_c`, `borg_defend_aux_resist_f`, `borg_defend_aux_resist_p`, `borg_defend_aux_shield`, `borg_defend_aux_speed`, `borg_defend_aux_tele_away`, `borg_defend_aux_tele_away_morgoth`, `borg_defend_aux_teleportlevel` |
+| borg_fight_defend.rs | `borg_calculate_defense_effectiveness` |  |  | `borg_defend_aux_banishment`, `borg_defend_aux_banishment_morgoth`, `borg_defend_aux_bless`, `borg_defend_aux_create_door`, `borg_defend_aux_destruction`, `borg_defend_aux_earthquake`, `borg_defend_aux_genocide`, `borg_defend_aux_genocide_nasties`, `borg_defend_aux_glyph`, `borg_defend_aux_light_morgoth`, `borg_defend_aux_mass_genocide`, `borg_defend_aux_speed`, `borg_defend_aux_tele_away`, `borg_defend_aux_tele_away_morgoth`, `borg_defend_aux_teleportlevel` |
 | borg_fight_defend.rs | `borg_defend` | `st.borg.resistance`, `st.fight_defend.attempting_refresh_resist`, `st.traits.attacking` |  | `FightScratch::end_scoring`, `borg_calculate_defense_effectiveness`, `borg_defend_panel_shift` |
 | borg_fight_defend/borg_fight_defend_genocide.rs | `borg_defend_aux_banishment` |  |  | `borg_delete_kill` |
 | borg_fight_defend/borg_fight_defend_morgoth.rs | `borg_defend_aux_banishment_morgoth` |  |  | `borg_delete_kill` |
-| borg_fight_defend/borg_fight_defend_buffs.rs | `borg_defend_aux_berserk` |  |  | `borg_quaff_potion` |
-| borg_fight_defend/borg_fight_defend_buffs.rs | `borg_defend_aux_bless` | `st.borg.no_rest_prep` |  | `borg_read_scroll` |
+| borg_fight_defend/borg_fight_defend_buffs.rs | `borg_defend_aux_bless` | `st.borg.no_rest_prep` |  |  |
 | borg_fight_defend/borg_fight_defend_terrain.rs | `borg_defend_aux_create_door` | `st.borg.near`, `st.glyph.needs_new_sea` |  |  |
 | borg_fight_defend/borg_fight_defend_terrain.rs | `borg_defend_aux_destruction` | `st.glyph.needs_new_sea` |  |  |
 | borg_fight_defend/borg_fight_defend_terrain.rs | `borg_defend_aux_earthquake` | `st.glyph.needs_new_sea` |  |  |
-| borg_fight_defend/borg_fight_defend_genocide.rs | `borg_defend_aux_genocide` |  |  | `borg_delete_kill`, `borg_read_scroll` |
+| borg_fight_defend/borg_fight_defend_genocide.rs | `borg_defend_aux_genocide` |  |  | `borg_delete_kill` |
 | borg_fight_defend/borg_fight_defend_genocide.rs | `borg_defend_aux_genocide_nasties` | `st.kills.nasties_count` |  | `borg_delete_kill` |
-| borg_fight_defend/borg_fight_defend_terrain.rs | `borg_defend_aux_glyph` | `st.glyph.track` |  | `borg_read_scroll` |
-| borg_fight_defend/borg_fight_defend_buffs.rs | `borg_defend_aux_hero` |  |  | `borg_quaff_potion` |
-| borg_fight_defend/borg_fight_defend_escape.rs | `borg_defend_aux_inviso` |  |  | `borg_quaff_potion`, `borg_read_scroll` |
+| borg_fight_defend/borg_fight_defend_terrain.rs | `borg_defend_aux_glyph` | `st.glyph.track` |  |  |
 | borg_fight_defend/borg_fight_defend_morgoth.rs | `borg_defend_aux_light_morgoth` |  |  | `borg_target` |
-| borg_fight_defend/borg_fight_defend_genocide.rs | `borg_defend_aux_mass_genocide` |  |  | `borg_delete_kill`, `borg_read_scroll` |
-| borg_fight_defend/borg_fight_defend_resist.rs | `borg_defend_aux_prot_evil` |  |  | `borg_read_scroll` |
-| borg_fight_defend/borg_fight_defend_resist.rs | `borg_defend_aux_resist_c` |  |  | `borg_quaff_potion` |
-| borg_fight_defend/borg_fight_defend_resist.rs | `borg_defend_aux_resist_f` |  |  | `borg_quaff_potion` |
-| borg_fight_defend/borg_fight_defend_resist.rs | `borg_defend_aux_resist_p` |  |  | `borg_quaff_potion` |
-| borg_fight_defend/borg_fight_defend_buffs.rs | `borg_defend_aux_shield` |  |  | `borg_eat` |
-| borg_fight_defend/borg_fight_defend_buffs.rs | `borg_defend_aux_speed` | `st.borg.no_rest_prep` |  | `borg_quaff_potion` |
+| borg_fight_defend/borg_fight_defend_genocide.rs | `borg_defend_aux_mass_genocide` |  |  | `borg_delete_kill` |
+| borg_fight_defend/borg_fight_defend_buffs.rs | `borg_defend_aux_speed` | `st.borg.no_rest_prep` |  |  |
 | borg_fight_defend/borg_fight_defend_escape.rs | `borg_defend_aux_tele_away` | `st.fight_attack.successful_target`, `st.work` |  | `FightScratch::end_performing` |
 | borg_fight_defend/borg_fight_defend_morgoth.rs | `borg_defend_aux_tele_away_morgoth` | `st.fight_attack.successful_target` |  | `FightScratch::end_performing` |
 | borg_fight_defend/borg_fight_defend_escape.rs | `borg_defend_aux_teleportlevel` | `st.glyph.needs_new_sea` |  |  |
 | borg_fight_defend/borg_fight_defend_escape.rs | `borg_defend_panel_shift` | `st.borg.need_shift_panel` |  | `shift_as_precaution` |
 | borg_fight_defend/borg_fight_defend_escape.rs | `shift_as_precaution` | `st.borg.when_shift_panel` |  |  |
-| borg_fight_perm.rs | `borg_perma_aux` |  |  | `borg_perma_aux_berserk_potion` |
-| borg_fight_perm.rs | `borg_perma_aux_berserk_potion` |  |  | `borg_quaff_potion` |
-| borg_fight_perm.rs | `borg_perma_spell` |  |  | `borg_perma_aux` |
 | borg_flow.rs | `borg_flow_commit` |  |  | `flow_commit` |
 | borg_flow/borg_flow_step.rs | `borg_flow_old` | `st.borg.goal`, `st.borg.time` |  | `borg_play_step` |
 | borg_flow/borg_flow_step.rs | `borg_play_step` | `st.borg.goal`, `st.borg.in_shop`, `st.borg.status`, `st.cave`, `st.flow_misc.track_vein` |  | `borg_queue_direction`, `borg_target`, `close_breeder_door`, `step_closed_door`, `step_take` |
@@ -153,7 +138,7 @@ signature does.
 | borg_flow_dark.rs | `borg_flow_dark_4` |  |  | `commit_and_step`, `with_work` |
 | borg_flow_dark.rs | `borg_flow_dark_5` |  |  | `commit_and_step`, `with_work` |
 | borg_flow_dark.rs | `commit_and_step` |  |  | `borg_flow_commit`, `borg_flow_old` |
-| borg_flow_glyph.rs | `borg_flow_glyph` | `st.glyph.center_x`, `st.glyph.center_y`, `st.glyph.glyph_x`, `st.glyph.glyph_y`, `st.glyph.needs_new_sea` |  | `borg_flow_commit`, `borg_flow_old`, `borg_read_scroll`, `track_new_glyph`, `with_work` |
+| borg_flow_glyph.rs | `borg_flow_glyph` | `st.glyph.center_x`, `st.glyph.center_y`, `st.glyph.glyph_x`, `st.glyph.glyph_y`, `st.glyph.needs_new_sea` |  | `borg_flow_commit`, `borg_flow_old`, `track_new_glyph`, `with_work` |
 | borg_flow_glyph.rs | `track_new_glyph` | `st.glyph.track` |  |  |
 | borg_flow_kill/borg_flow_kill_locate.rs | `borg_count_death` | `st.borg.mon`, `st.kills.race_death` |  |  |
 | borg_flow_kill.rs | `borg_create_kill` |  |  | `borg_new_kill` |
@@ -180,7 +165,6 @@ signature does.
 | borg_flow_misc/borg_flow_misc_flows.rs | `borg_flow_spastic` | `st.cave`, `st.flow_misc.spastic_x`, `st.flow_misc.spastic_y` |  | `commit_and_step`, `with_work` |
 | borg_flow_misc/borg_flow_misc_flows.rs | `borg_flow_vault` |  |  | `commit_and_step`, `with_work` |
 | borg_flow_misc/borg_flow_misc_flows.rs | `borg_flow_vein` |  |  | `commit_and_step`, `with_work` |
-| borg_flow_misc.rs | `borg_twitchy` | `st.borg.goal` |  | `borg_read_scroll` |
 | borg_flow_misc.rs | `commit_and_step` |  |  | `borg_flow_commit`, `borg_flow_old` |
 | borg_flow_stairs.rs | `borg_flow_stair_both` |  |  | `commit_and_step`, `with_work` |
 | borg_flow_stairs.rs | `borg_flow_stair_less` |  |  | `commit_and_step`, `with_work` |
@@ -206,24 +190,10 @@ signature does.
 | borg_inventory.rs | `borg_inventory` | `st.access`, `st.act`, `st.inventory.do_crush_junk`, `st.item_val`, `st.items` |  |  |
 | borg_item.rs | `borg_find_all_items` |  |  | `borg_equipment`, `borg_inventory`, `borg_notice_store` |
 | borg_item_activation.rs | `borg_findact` | `st.init.init_failure` |  |  |
-| borg_item_decurse.rs | `borg_decurse_any` |  |  | `start_decurse` |
-| borg_item_decurse.rs | `borg_decurse_armour` |  |  | `decurse_swap` |
-| borg_item_decurse.rs | `borg_decurse_weapon` |  |  | `decurse_swap` |
-| borg_item_decurse.rs | `decurse_swap` |  |  | `start_decurse` |
-| borg_item_decurse.rs | `start_decurse` |  |  | `borg_read_scroll` |
-| borg_item_enchant.rs | `borg_enchant_to_a` |  |  | `borg_read_scroll` |
-| borg_item_enchant.rs | `borg_enchanting` |  |  | `borg_decurse_any`, `borg_decurse_armour`, `borg_decurse_weapon`, `borg_enchant_to_a`, `enchant_weapon` |
-| borg_item_enchant.rs | `enchant_weapon` |  |  | `borg_read_scroll` |
-| borg_item_use.rs | `borg_eat` | `st.borg.goal` |  |  |
-| borg_item_use.rs | `borg_eat_food_any` |  |  | `borg_eat`, `borg_quaff_potion` |
-| borg_item_use.rs | `borg_eat_unknown` | `st.borg.goal`, `st.borg.trying_unknown` |  |  |
-| borg_item_use.rs | `borg_quaff_crit` | `st.item_use.when_last_quaff` |  | `borg_quaff_potion` |
-| borg_item_use.rs | `borg_quaff_potion` | `st.borg.goal` |  |  |
-| borg_item_use.rs | `borg_quaff_unknown` | `st.borg.goal`, `st.borg.trying_unknown` |  |  |
-| borg_item_use.rs | `borg_read_scroll` | `st.borg.goal` |  |  |
-| borg_item_use.rs | `borg_read_unknown` | `st.borg.goal`, `st.borg.trying_unknown` |  |  |
-| borg_item_use.rs | `borg_recharging` |  |  | `borg_read_scroll` |
-| borg_item_use.rs | `borg_use_things` |  |  | `borg_eat`, `borg_quaff_potion`, `borg_read_scroll` |
+| borg_item_use.rs | `borg_eat_unknown` | `st.borg.trying_unknown` |  |  |
+| borg_item_use.rs | `borg_quaff_crit` | `st.item_use.when_last_quaff` |  |  |
+| borg_item_use.rs | `borg_quaff_unknown` | `st.borg.trying_unknown` |  |  |
+| borg_item_use.rs | `borg_read_unknown` | `st.borg.trying_unknown` |  |  |
 | borg_item_use.rs | `borg_use_unknown` | `st.borg.trying_unknown` |  |  |
 | borg_item_val.rs | `borg_lookup_kind` |  | `msg` | `msg` |
 | borg_item_val.rs | `borg_lookup_sval_fail` | `st.init.init_failure` |  |  |
@@ -234,23 +204,18 @@ signature does.
 | borg_item_wear/borg_item_wear_best.rs | `borg_best_stuff_aux` |  |  | `Kit::notice`, `Kit::power`, `Trials::notice`, `Trials::power` |
 | borg_item_wear/borg_item_wear_best.rs | `borg_one_step_wearing_best` | `st.borg.goal` |  | `borg_oops` |
 | borg_item_wear/borg_item_wear_rings.rs | `borg_swap_rings` |  |  | `Kit::leave`, `Kit::notice`, `Kit::power`, `Trials::notice`, `Trials::power`, `borg_note_now`, `end_trials` |
-| borg_item_wear.rs | `borg_test_stuff` |  |  | `borg_read_scroll` |
-| borg_item_wear.rs | `borg_wear_recharge` |  |  | `(a closure taking the state mutably)` |
 | borg_item_wear/borg_item_wear_rings.rs | `borg_wear_rings` |  |  | `Kit::notice`, `Kit::power`, `Trials::notice`, `Trials::power`, `antibounce`, `end_trials` |
 | borg_item_wear.rs | `borg_wear_stuff` | `st.wear` |  | `antibounce`, `end_trials`, `wear_trial` |
 | borg_item_wear.rs | `wear_trial` |  |  | `Kit::notice`, `Kit::power`, `Trials::notice`, `Trials::power` |
 | borg_junk.rs | `antibounce` | `st.borg.antibounce_count` |  |  |
-| borg_junk.rs | `borg_consume` |  |  | `borg_eat`, `borg_quaff_potion`, `borg_read_scroll` |
-| borg_junk.rs | `borg_drop_hole` |  |  | `Kit::notice`, `Kit::power`, `Trials::notice`, `Trials::power`, `borg_consume`, `end_trials` |
+| borg_junk.rs | `borg_drop_hole` |  |  | `Kit::notice`, `Kit::power`, `Trials::notice`, `Trials::power`, `end_trials` |
 | borg_junk.rs | `borg_drop_junk` | `st.inventory.do_crush_junk` |  | `Kit::notice`, `Kit::power`, `Trials::notice`, `Trials::power`, `end_trials`, `leave_trials` |
-| borg_junk.rs | `borg_drop_slow` |  |  | `Kit::notice`, `Kit::power`, `Trials::notice`, `Trials::power`, `borg_consume`, `end_trials` |
+| borg_junk.rs | `borg_drop_slow` |  |  | `Kit::notice`, `Kit::power`, `Trials::notice`, `Trials::power`, `end_trials` |
 | borg_junk.rs | `borg_dump_quiver` |  |  | `antibounce` |
 | borg_junk.rs | `borg_remove_stuff` |  |  | `Kit::notice`, `Kit::power`, `Trials::notice`, `Trials::power`, `antibounce`, `end_trials` |
 | borg_light.rs | `borg_check_dark_only` | `st.borg.time` |  |  |
-| borg_light.rs | `borg_check_light` | `st.borg.time`, `st.cave` |  | `borg_check_light_only`, `borg_react`, `borg_read_scroll` |
-| borg_light.rs | `borg_check_light_only` | `st.borg.time` |  | `borg_check_dark_only`, `borg_react`, `borg_read_scroll` |
-| borg_light.rs | `borg_maintain_light` |  |  | `borg_refuel_lantern` |
-| borg_light.rs | `borg_refuel_lantern` | `st.borg.goal` |  |  |
+| borg_light.rs | `borg_check_light` | `st.borg.time`, `st.cave` |  | `borg_check_light_only`, `borg_react` |
+| borg_light.rs | `borg_check_light_only` | `st.borg.time` |  | `borg_check_dark_only`, `borg_react` |
 | borg_log.rs | `borg_display_status` |  |  | `display_status_window` |
 | borg_log.rs | `borg_write_map` |  | `get_string`, `msg` | `flush_notes`, `get_string`, `msg` |
 | borg_log.rs | `display_status_window` |  |  | `borg_prepared_c` |
@@ -268,7 +233,7 @@ signature does.
 | borg_prepared.rs | `write_buffer` | `st.prepared.buffer` |  |  |
 | borg_projection.rs | `borg_target` | `st.projection.target_loc` |  |  |
 | borg_projection.rs | `borg_target_unknown_wall` | `st.cave` |  |  |
-| borg_recover.rs | `borg_recover` | `st.borg.antibounce_count`, `st.borg.in_shop`, `st.borg.need_see_invis` |  | `borg_check_light_only`, `borg_eat`, `borg_maintain_light`, `borg_quaff_crit`, `borg_quaff_potion`, `borg_read_scroll` |
+| borg_recover.rs | `borg_recover` | `st.borg.antibounce_count`, `st.borg.in_shop`, `st.borg.need_see_invis` |  | `borg_check_light_only`, `borg_quaff_crit` |
 | borg_reincarnate.rs | `borg_force_reincarnate` |  |  | `borg_reincarnate_start` |
 | borg_reincarnate.rs | `borg_reincarnate_end` | `st.borg.status`, `st.game` |  | `borg_clear_reactions`, `borg_notice_player`, `borg_prepare_race_class_info`, `borg_reinit_options` |
 | borg_reincarnate.rs | `borg_reincarnate_start` | `st.borg.status` |  | `borg_clear_reactions` |
@@ -329,7 +294,7 @@ signature does.
 | borg_think_dungeon/borg_think_dungeon_brave.rs | `borg_think_dungeon_brave` | `st.borg.stair_less`, `st.borg.stair_more` |  | `borg_attack`, `borg_defend`, `borg_flow_dark`, `borg_flow_kill`, `borg_flow_old`, `borg_flow_spastic`, `borg_flow_stair_both`, `borg_flow_stair_less`, `borg_flow_stair_more`, `borg_flow_take`, `borg_flow_vault`, `borg_flow_vein`, `borg_leave_level`, `check_light_for_doors`, `prepared_null` |
 | borg_think_dungeon.rs | `check_light_for_doors` |  |  | `borg_check_light` |
 | borg_think_dungeon/borg_think_dungeon_checks_first.rs | `dungeon_attack` | `(in a check or command table: the table's signature)` |  | `borg_attack` |
-| borg_think_dungeon/borg_think_dungeon_checks_first.rs | `dungeon_bad_shape` | `(in a check or command table: the table's signature)`, `st.borg.goal` |  | `borg_choose_shop`, `borg_drop_hole`, `borg_flow_shop_entry`, `borg_maintain_light`, `borg_recover`, `borg_wear_stuff`, `execute_outside` |
+| borg_think_dungeon/borg_think_dungeon_checks_first.rs | `dungeon_bad_shape` | `(in a check or command table: the table's signature)`, `st.borg.goal` |  | `borg_choose_shop`, `borg_drop_hole`, `borg_flow_shop_entry`, `borg_recover`, `borg_wear_stuff`, `execute_outside` |
 | borg_think_dungeon/borg_think_dungeon_checks_then.rs | `dungeon_boost_bravery_1` | `(in a check or command table: the table's signature)` |  | `boost_bravery` |
 | borg_think_dungeon/borg_think_dungeon_checks_then.rs | `dungeon_boost_bravery_2` | `(in a check or command table: the table's signature)` |  | `boost_bravery` |
 | borg_think_dungeon/borg_think_dungeon_checks_then.rs | `dungeon_boost_bravery_3` | `(in a check or command table: the table's signature)`, `st.borg.goal`, `st.borg.mon`, `st.borg.near`, `st.flow.track_closed`, `st.flow.track_door`, `st.flow.track_step`, `st.flow_misc.track_vein`, `st.glyph.track`, `st.stairs.less`, `st.stairs.more`, `st.takes.cnt`, `st.takes.nxt` |  | `boost_bravery` |
@@ -362,7 +327,6 @@ signature does.
 | borg_think_dungeon/borg_think_dungeon_checks_then.rs | `dungeon_drop_junk` | `(in a check or command table: the table's signature)` |  | `borg_drop_junk` |
 | borg_think_dungeon/borg_think_dungeon_checks_then.rs | `dungeon_drop_slow` | `(in a check or command table: the table's signature)` |  | `borg_drop_slow` |
 | borg_think_dungeon/borg_think_dungeon_checks_first.rs | `dungeon_dump_quiver` | `(in a check or command table: the table's signature)` |  | `borg_dump_quiver` |
-| borg_think_dungeon/borg_think_dungeon_checks_then.rs | `dungeon_enchant` | `(in a check or command table: the table's signature)` |  | `borg_enchanting` |
 | borg_think_dungeon/borg_think_dungeon_checks_then.rs | `dungeon_flee_level` | `(in a check or command table: the table's signature)`, `st.borg.stair_less`, `st.borg.stair_more` |  | `borg_flow_old`, `borg_flow_stair_both`, `borg_flow_stair_less`, `borg_flow_stair_more` |
 | borg_think_dungeon/borg_think_dungeon_checks_first.rs | `dungeon_flow_recover` | `(in a check or command table: the table's signature)` |  | `borg_flow_recover` |
 | borg_think_dungeon/borg_think_dungeon_checks_then.rs | `dungeon_jumpstart` | `(in a check or command table: the table's signature)`, `st.borg.mon`, `st.borg.near`, `st.kills.cnt`, `st.kills.nxt`, `st.takes.cnt`, `st.takes.nxt` |  |  |
@@ -372,7 +336,6 @@ signature does.
 | borg_think_dungeon/borg_think_dungeon_checks_then.rs | `dungeon_kill_direct_first` | `(in a check or command table: the table's signature)` |  | `borg_flow_kill_direct` |
 | borg_think_dungeon/borg_think_dungeon_checks_then.rs | `dungeon_kill_near_20` | `(in a check or command table: the table's signature)` |  | `borg_flow_kill` |
 | borg_think_dungeon/borg_think_dungeon_checks_then.rs | `dungeon_kill_old` | `(in a check or command table: the table's signature)` |  | `borg_flow_kill` |
-| borg_think_dungeon/borg_think_dungeon_checks_first.rs | `dungeon_learn_spells` | `(in a check or command table: the table's signature)` |  |  |
 | borg_think_dungeon/borg_think_dungeon_checks_then.rs | `dungeon_leave_level_goal` | `(in a check or command table: the table's signature)`, `st.borg.stair_less`, `st.borg.stair_more` |  | `borg_flow_old`, `borg_flow_stair_less`, `borg_flow_stair_more`, `legacy_sale_hold`, `prepared_null` |
 | borg_think_dungeon/borg_think_dungeon_checks_then.rs | `dungeon_leave_level_or_scum` | `(in a check or command table: the table's signature)` |  | `borg_leave_level`, `borg_money_scum` |
 | borg_think_dungeon/borg_think_dungeon_checks_then.rs | `dungeon_leave_level_unless_scumming` | `(in a check or command table: the table's signature)` |  | `borg_leave_level` |
@@ -381,10 +344,7 @@ signature does.
 | borg_think_dungeon/borg_think_dungeon_checks_first.rs | `dungeon_must_return_to_town` | `(in a check or command table: the table's signature)` |  | `borg_leave_level`, `borg_must_return_to_town` |
 | borg_think_dungeon/borg_think_dungeon_checks_first.rs | `dungeon_near_monster_type` | `(in a check or command table: the table's signature)` |  | `borg_near_monster_type` |
 | borg_think_dungeon/borg_think_dungeon_checks_first.rs | `dungeon_notice` | `(in a check or command table: the table's signature)` |  | `borg_notice` |
-| borg_think_dungeon/borg_think_dungeon_checks_first.rs | `dungeon_perma_spell` | `(in a check or command table: the table's signature)` |  | `borg_perma_spell` |
-| borg_think_dungeon/borg_think_dungeon_checks_then.rs | `dungeon_play_magic` | `(in a check or command table: the table's signature)` |  |  |
 | borg_think_dungeon/borg_think_dungeon_checks_then.rs | `dungeon_power_dive` | `(in a check or command table: the table's signature)`, `st.borg.stair_more` |  | `borg_flow_old`, `borg_flow_stair_more`, `legacy_sale_hold`, `prepared_null` |
-| borg_think_dungeon/borg_think_dungeon_checks_then.rs | `dungeon_recharge` | `(in a check or command table: the table's signature)` |  | `borg_recharging` |
 | borg_think_dungeon/borg_think_dungeon_checks_first.rs | `dungeon_recover` | `(in a check or command table: the table's signature)` |  | `borg_recover` |
 | borg_think_dungeon/borg_think_dungeon_checks_first.rs | `dungeon_redraw` | `(in a check or command table: the table's signature)`, `st.borg.status` |  | `GameScreen::redraw` |
 | borg_think_dungeon/borg_think_dungeon_checks_first.rs | `dungeon_remove_stuff` | `(in a check or command table: the table's signature)` |  | `borg_remove_stuff` |
@@ -400,12 +360,8 @@ signature does.
 | borg_think_dungeon/borg_think_dungeon_checks_then.rs | `dungeon_take_mid_10` | `(in a check or command table: the table's signature)` |  | `borg_flow_take` |
 | borg_think_dungeon/borg_think_dungeon_checks_then.rs | `dungeon_take_near_5` | `(in a check or command table: the table's signature)` |  | `borg_flow_take` |
 | borg_think_dungeon/borg_think_dungeon_checks_then.rs | `dungeon_take_old` | `(in a check or command table: the table's signature)` |  | `borg_flow_take` |
-| borg_think_dungeon/borg_think_dungeon_checks_then.rs | `dungeon_test_stuff` | `(in a check or command table: the table's signature)` |  | `borg_test_stuff` |
-| borg_think_dungeon/borg_think_dungeon_checks_then.rs | `dungeon_twitch_phase` | `(in a check or command table: the table's signature)` |  | `borg_dimension_door`, `borg_read_scroll` |
-| borg_think_dungeon/borg_think_dungeon_checks_then.rs | `dungeon_twitch_recall` | `(in a check or command table: the table's signature)` |  | `borg_recall` |
-| borg_think_dungeon/borg_think_dungeon_checks_then.rs | `dungeon_twitch_teleport` | `(in a check or command table: the table's signature)` |  | `borg_dimension_door`, `borg_read_scroll` |
-| borg_think_dungeon/borg_think_dungeon_checks_then.rs | `dungeon_twitchy` | `(in a check or command table: the table's signature)` |  | `borg_twitchy` |
-| borg_think_dungeon/borg_think_dungeon_checks_then.rs | `dungeon_use_things` | `(in a check or command table: the table's signature)` |  | `borg_use_things` |
+| borg_think_dungeon/borg_think_dungeon_checks_then.rs | `dungeon_twitch_phase` | `(in a check or command table: the table's signature)` |  | `borg_dimension_door` |
+| borg_think_dungeon/borg_think_dungeon_checks_then.rs | `dungeon_twitch_teleport` | `(in a check or command table: the table's signature)` |  | `borg_dimension_door` |
 | borg_think_dungeon/borg_think_dungeon_checks_then.rs | `dungeon_vault` | `(in a check or command table: the table's signature)` |  | `borg_excavate_vault`, `borg_flow_dark`, `borg_flow_kill`, `borg_flow_take`, `borg_flow_vault`, `borg_flow_vein` |
 | borg_think_dungeon/borg_think_dungeon_checks_then.rs | `dungeon_vein_far_250` | `(in a check or command table: the table's signature)` |  | `borg_flow_vein` |
 | borg_think_dungeon/borg_think_dungeon_checks_then.rs | `dungeon_vein_mid_10` | `(in a check or command table: the table's signature)` |  | `borg_flow_vein` |
@@ -413,17 +369,16 @@ signature does.
 | borg_think_dungeon/borg_think_dungeon_checks_then.rs | `dungeon_vein_old` | `(in a check or command table: the table's signature)` |  | `borg_flow_vein` |
 | borg_think_dungeon/borg_think_dungeon_checks_then.rs | `dungeon_visit_shops` | `(in a check or command table: the table's signature)`, `st.borg.goal` |  | `borg_choose_shop`, `borg_flow_shop_entry`, `execute_outside` |
 | borg_think_dungeon/borg_think_dungeon_checks_first.rs | `dungeon_wear_empty_handed` | `(in a check or command table: the table's signature)` |  | `borg_wear_stuff` |
-| borg_think_dungeon/borg_think_dungeon_checks_then.rs | `dungeon_wear_recharge` | `(in a check or command table: the table's signature)` |  | `borg_wear_recharge` |
 | borg_think_dungeon/borg_think_dungeon_checks_first.rs | `dungeon_wear_rings` | `(in a check or command table: the table's signature)` |  | `borg_wear_rings` |
 | borg_think_dungeon/borg_think_dungeon_checks_first.rs | `dungeon_wear_stuff` | `(in a check or command table: the table's signature)` |  | `borg_wear_stuff` |
 | borg_think_dungeon/borg_think_dungeon_checks_first.rs | `dungeon_wear_with_digger` | `(in a check or command table: the table's signature)` |  | `borg_wear_stuff` |
 | borg_think_dungeon.rs | `prepared_null` |  |  | `borg_prepared_buf` |
 | borg_think_dungeon_util.rs | `borg_excavate_vault` | `st.cave`, `st.flow_misc.track_vein`, `st.update.do_update_lite`, `st.update.do_update_view`, `st.work` |  | `borg_target` |
-| borg_think_dungeon_util.rs | `borg_leave_level` | `st.borg.goal`, `st.borg.stair_less`, `st.borg.stair_more` |  | `borg_count_sell`, `borg_flow_stair_less`, `borg_flow_stair_more`, `borg_must_return_to_town`, `borg_recall`, `consult`, `leave_town`, `prepared` |
+| borg_think_dungeon_util.rs | `borg_leave_level` | `st.borg.goal`, `st.borg.stair_less`, `st.borg.stair_more` |  | `borg_count_sell`, `borg_flow_stair_less`, `borg_flow_stair_more`, `borg_must_return_to_town`, `consult`, `leave_town`, `prepared` |
 | borg_think_dungeon_util.rs | `borg_money_scum` | `st.borg.antibounce_count`, `st.borg.goal`, `st.borg.in_shop`, `st.borg.time` |  |  |
-| borg_think_dungeon_util.rs | `borg_think_dungeon_light` | `st.borg.time`, `st.cave` |  | `borg_flow_light`, `borg_flow_old`, `borg_flow_stair_less`, `borg_maintain_light`, `borg_react`, `borg_read_scroll`, `borg_recall`, `borg_use_things`, `borg_wear_stuff` |
-| borg_think_dungeon_util.rs | `borg_think_stair_scum` | `st.borg.goal`, `st.cave` |  | `borg_flow_old`, `borg_flow_stair_both`, `borg_flow_stair_less`, `borg_flow_stair_more`, `borg_flow_take_scum`, `borg_maintain_light`, `borg_notice`, `track_stair` |
-| borg_think_dungeon_util.rs | `leave_town` | `st.borg.goal`, `st.borg.stair_more` |  | `borg_flow_stair_more`, `borg_recall`, `borg_restock`, `prepared` |
+| borg_think_dungeon_util.rs | `borg_think_dungeon_light` | `st.borg.time`, `st.cave` |  | `borg_flow_light`, `borg_flow_old`, `borg_flow_stair_less`, `borg_react`, `borg_wear_stuff` |
+| borg_think_dungeon_util.rs | `borg_think_stair_scum` | `st.borg.goal`, `st.cave` |  | `borg_flow_old`, `borg_flow_stair_both`, `borg_flow_stair_less`, `borg_flow_stair_more`, `borg_flow_take_scum`, `borg_notice`, `track_stair` |
+| borg_think_dungeon_util.rs | `leave_town` | `st.borg.goal`, `st.borg.stair_more` |  | `borg_flow_stair_more`, `borg_restock`, `prepared` |
 | borg_think_dungeon_util.rs | `prepared` |  |  | `borg_prepared_buf` |
 | borg_think_dungeon_util.rs | `stairs` | `st.stairs.less`, `st.stairs.more` |  |  |
 | borg_think_dungeon_util.rs | `track_stair` |  |  | `stairs` |
@@ -491,7 +446,7 @@ signature does.
 |---|---|---|---|---|
 | borg_execute.rs | `apply_commands` |  |  | `borg_keypress`, `write_record` |
 | borg_execute.rs | `apply_records` |  |  | `write_record` |
-| borg_execute.rs | `write_record` | `st.borg.no_rest_prep`, `st.borg.see_inv`, `st.borg.time`, `st.magic.magics` |  |  |
+| borg_execute.rs | `write_record` | `st.borg.goal`, `st.borg.no_rest_prep`, `st.borg.see_inv`, `st.borg.time`, `st.magic.magics` |  |  |
 | borg_io.rs | `borg_bell_impl` |  |  | `borg_oops` |
 | borg_io.rs | `borg_flush` | `st.io.key_tail`, `st.io.queued_direction` |  | `apply_commands` |
 | borg_io.rs | `borg_free_io` | `st.io.key_history`, `st.io.key_queue` |  | `apply_commands` |

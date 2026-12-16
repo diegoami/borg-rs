@@ -271,7 +271,7 @@ pub(super) fn borg_defend_aux_teleportlevel_score(st: &BorgState, p1: i32, notes
 
 /// Detect Inviso/Monsters (`borg_defend_aux_inviso`). Used only if I am hit
 /// by an unseen guy. Casts detect invis.
-pub(super) fn borg_defend_aux_inviso(st: &mut BorgState, p1: i32) -> i32 {
+pub(super) fn borg_defend_aux_inviso(st: &BorgState, p1: i32) -> i32 {
     let Some((_, (fail_allowed, ))) = borg_defend_aux_inviso_score(st, p1) else {
         return 0;
     };

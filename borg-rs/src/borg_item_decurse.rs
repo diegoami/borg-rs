@@ -50,7 +50,7 @@ fn can_decurse(m: &Means) -> bool {
 
 /// "remove the curse": read, use, cast or activate the first thing that
 /// works (C's `||` chain, same order).
-fn start_decurse(st: &mut BorgState) -> bool {
+fn start_decurse(st: &BorgState) -> bool {
     let sv_scroll = st.item_val.sv_scroll_remove_curse;
     let sv_staff = st.item_val.sv_staff_remove_curse;
     let sv_star = st.item_val.sv_scroll_star_remove_curse;
@@ -65,7 +65,7 @@ fn start_decurse(st: &mut BorgState) -> bool {
 }
 
 /// Remove the curse of a swap item in pack slot `swap - 1`.
-fn decurse_swap(st: &mut BorgState, swap: fn(&BorgState) -> i32) -> bool {
+fn decurse_swap(st: &BorgState, swap: fn(&BorgState) -> i32) -> bool {
     /* Ability for curses */
     if !can_decurse(&Means::of(st)) {
         return false;
@@ -88,7 +88,7 @@ fn decurse_swap(st: &mut BorgState, swap: fn(&BorgState) -> i32) -> bool {
 }
 
 /// Remove Curse swap armour
-pub fn borg_decurse_armour(st: &mut BorgState) -> bool {
+pub fn borg_decurse_armour(st: &BorgState) -> bool {
     /* Nothing to decurse */
     if !crate::borg_trait::borg_uses_swaps(st) || !st.trait_swap.armour.decurse {
         return false;
@@ -98,7 +98,7 @@ pub fn borg_decurse_armour(st: &mut BorgState) -> bool {
 }
 
 /// Remove Curse swap weapon
-pub fn borg_decurse_weapon(st: &mut BorgState) -> bool {
+pub fn borg_decurse_weapon(st: &BorgState) -> bool {
     /* Nothing to decurse */
     if !crate::borg_trait::borg_uses_swaps(st) || !st.trait_swap.weapon.decurse {
         return false;
@@ -108,7 +108,7 @@ pub fn borg_decurse_weapon(st: &mut BorgState) -> bool {
 }
 
 /// Remove Curse any
-pub fn borg_decurse_any(st: &mut BorgState) -> bool {
+pub fn borg_decurse_any(st: &BorgState) -> bool {
     if st.borg.tr(BI_FIRST_CURSED) != 0 {
         if !can_decurse(&Means::of(st)) {
             return false;

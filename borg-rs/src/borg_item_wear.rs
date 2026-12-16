@@ -132,7 +132,7 @@ fn add_long(a: i32, b: i64) -> i32 {
 ///
 /// We instantly identify items known to be "good" (or "terrible"), and
 /// most un-aware and un-known items as soon as possible.
-pub fn borg_test_stuff(st: &mut BorgState) -> bool {
+pub fn borg_test_stuff(st: &BorgState) -> bool {
     let mut b_i: i32 = -1;
     let mut b_v: i32 = -1;
     let mut inv_item_needs_id = false;
@@ -576,7 +576,7 @@ struct BestTrial {
 /// Scan the item list and recharge items before leaving the level
 /// (`borg_wear_recharge`). Rods are not recharged from this, except rods
 /// of recall.
-pub fn borg_wear_recharge(st: &mut BorgState) -> bool {
+pub fn borg_wear_recharge(st: &BorgState) -> bool {
     let mut b_i: i32 = -1;
     let mut b_slot: Option<crate::borg_types::Slot> = None;
 
@@ -638,7 +638,7 @@ pub fn borg_wear_recharge(st: &mut BorgState) -> bool {
         return false;
     }
 
-    let rest = |st: &mut BorgState| borg_execute(&st.cmds, Command::RestTurns(75));
+    let rest = |st: &BorgState| borg_execute(&st.cmds, Command::RestTurns(75));
 
     if b_i >= inven_wield() || u32::from(st.items.items[b_i as usize].tval) == TV_ROD {
         /* Item is worn, no swap is nec. */

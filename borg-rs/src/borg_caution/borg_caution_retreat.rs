@@ -4,6 +4,8 @@
 
 use crate::headers::z_type_h::loc;
 use super::*;
+use crate::borg_execute::{borg_record, Record};
+use crate::borg_goal::GoalChange;
 
 /// Notes on where the Borg stands: on a glyph, on stairs. Returns
 /// `(on_upstair, on_dnstair)`, which C sets to `false` when the Borg stands
@@ -176,7 +178,7 @@ pub(super) fn desperate_for_stairs(st: &mut BorgState, pos_danger: i32, rng: &mu
 
 /// Strategic retreat to a "happy" grid in view (the first "Retreat" block
 /// of `borg_caution`).
-pub(super) fn retreat(st: &mut BorgState, pos_danger: i32, borg_surround: bool) -> bool {
+pub(super) fn retreat(st: &BorgState, pos_danger: i32, borg_surround: bool) -> bool {
     let mut b_r = -1;
     let mut b_p = -1;
     let mut p1 = -1;
@@ -350,22 +352,23 @@ pub(super) fn retreat(st: &mut BorgState, pos_danger: i32, borg_surround: bool) 
         // Save direction
         let b_d = crate::borg_flow_misc::borg_goto_dir(&st.cave, &st.game, st.borg.c, loc { y: b_y, x: b_x });
 
-        // Set goal
-        st.borg.goal.aim_x(st.borg.c.x + b_d.dx());
-        st.borg.goal.aim_y(st.borg.c.y + b_d.dy());
+        // Set goal (written after the step, O18: nothing reads it between)
+        let (gx, gy) = (st.borg.c.x + b_d.dx(), st.borg.c.y + b_d.dy());
 
         // Note
         let note = format!(
             "# Retreating to {},{} (distance {}) via {},{} ({} > {})",
-            b_y, b_x, b_r, st.borg.goal.g.y, st.borg.goal.g.x, pos_danger, b_p
+            b_y, b_x, b_r, gy, gx, pos_danger, b_p
         );
         borg_note(&st.log, &note);
 
         // Strategic retreat
         borg_execute(&st.cmds, Command::Move(b_d));
 
-        // Reset my Movement and Flow Goals
-        st.borg.goal.forget();
+        // Set the goal, then reset my Movement and Flow Goals
+        for change in [GoalChange::AimX(gx), GoalChange::AimY(gy), GoalChange::Forget] {
+            borg_record(&st.cmds, Record::Goal(change));
+        }
 
         // Success
         return true;
@@ -375,7 +378,7 @@ pub(super) fn retreat(st: &mut BorgState, pos_danger: i32, borg_surround: bool) 
 
 /// Back away from danger to an adjacent grid (the "Back away" block of
 /// `borg_caution`).
-pub(super) fn back_away(st: &mut BorgState, pos_danger: i32, borg_surround: bool) -> bool {
+pub(super) fn back_away(st: &BorgState, pos_danger: i32, borg_surround: bool) -> bool {
     let mut b_i = -1;
     let mut g_k = 0;
     // Whether the grid being examined is next to a monster (reset per grid in the patched build, #497)
@@ -543,22 +546,24 @@ pub(super) fn back_away(st: &mut BorgState, pos_danger: i32, borg_surround: bool
     if b_i >= 0 {
         let bi = b_i as usize;
 
-        // Set goal
-        st.borg.goal.aim_x(st.borg.c.x + i32::from(crate::knowledge::ddx_ddd(bi)));
-        st.borg.goal.aim_y(st.borg.c.y + i32::from(crate::knowledge::ddy_ddd(bi)));
+        // Set goal (written after the step, O18: nothing reads it between)
+        let gx = st.borg.c.x + i32::from(crate::knowledge::ddx_ddd(bi));
+        let gy = st.borg.c.y + i32::from(crate::knowledge::ddy_ddd(bi));
 
         // Note
         let note = format!(
             "# Backing up to {},{} ({} > {})",
-            st.borg.goal.g.x, st.borg.goal.g.y, pos_danger, g_k
+            gx, gy, pos_danger, g_k
         );
         borg_note(&st.log, &note);
 
         // Back away from danger
         borg_execute(&st.cmds, Command::Move(crate::knowledge::ddd(bi)));
 
-        // Reset my Movement and Flow Goals
-        st.borg.goal.forget();
+        // Set the goal, then reset my Movement and Flow Goals
+        for change in [GoalChange::AimX(gx), GoalChange::AimY(gy), GoalChange::Forget] {
+            borg_record(&st.cmds, Record::Goal(change));
+        }
 
         // Success
         return true;

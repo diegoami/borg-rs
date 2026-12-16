@@ -20,7 +20,8 @@ use crate::borg_types::Slot;
 use crate::borg_danger::Me;
 use crate::borg::BorgTime;
 use crate::borg_inventory::{borg_slot, borg_slot_as};
-use crate::borg_execute::{borg_execute, Command};
+use crate::borg_execute::{borg_execute, borg_record, Command, Record};
+use crate::borg_goal::GoalChange;
 use crate::borg_io::borg_note_bytes;
 use crate::borg_item::inven_wield;
 use crate::borg_item_analyze::borg_obj_has_effect;
@@ -156,7 +157,7 @@ pub fn borg_quaff_crit(st: &mut BorgState, no_check: bool, rng: &mut dyn crate::
 }
 
 /// Attempt to quaff the given potion (by sval).
-pub fn borg_quaff_potion(st: &mut BorgState, sval: i32) -> bool {
+pub fn borg_quaff_potion(st: &BorgState, sval: i32) -> bool {
     /* Look for that potion */
     /* None available */
     let Some(crate::borg_types::Slot(i)) = borg_slot(&Means::of(st), TV_POTION as i32, sval) else {
@@ -173,7 +174,7 @@ pub fn borg_quaff_potion(st: &mut BorgState, sval: i32) -> bool {
     borg_execute(&st.cmds, Command::Quaff(Slot(i)));
 
     /* Clear "shop" goals. Inventory changed so goals need to be redone. */
-    st.borg.goal.clear_shop();
+    borg_record(&st.cmds, Record::Goal(GoalChange::ClearShop));
 
     /* Success */
     true
@@ -198,7 +199,7 @@ pub fn borg_quaff_unknown(st: &mut BorgState) -> bool {
     borg_execute(&st.cmds, Command::Quaff(Slot(n)));
 
     /* Clear "shop" goals. Inventory changed so goals need to be redone. */
-    st.borg.goal.clear_shop();
+    borg_record(&st.cmds, Record::Goal(GoalChange::ClearShop));
 
     st.borg.trying_unknown = true;
 
@@ -207,7 +208,7 @@ pub fn borg_quaff_unknown(st: &mut BorgState) -> bool {
 }
 
 /// Attempt to read the given scroll (by sval).
-pub fn borg_read_scroll(st: &mut BorgState, sval: i32) -> bool {
+pub fn borg_read_scroll(st: &BorgState, sval: i32) -> bool {
     /* Dark */
     if st.game.no_light() {
         return false;
@@ -239,7 +240,7 @@ pub fn borg_read_scroll(st: &mut BorgState, sval: i32) -> bool {
     borg_execute(&st.cmds, Command::Read(Slot(i)));
 
     /* Clear "shop" goals */
-    st.borg.goal.clear_shop();
+    borg_record(&st.cmds, Record::Goal(GoalChange::ClearShop));
 
     /* Success */
     true
@@ -277,7 +278,7 @@ pub fn borg_read_unknown(st: &mut BorgState) -> bool {
     borg_execute(&st.cmds, Command::Escape);
 
     /* Clear "shop" goals */
-    st.borg.goal.clear_shop();
+    borg_record(&st.cmds, Record::Goal(GoalChange::ClearShop));
 
     st.borg.trying_unknown = true;
 
@@ -286,7 +287,7 @@ pub fn borg_read_unknown(st: &mut BorgState) -> bool {
 }
 
 /// Attempt to eat the given food or mushroom.
-pub fn borg_eat(st: &mut BorgState, tval: i32, sval: i32) -> bool {
+pub fn borg_eat(st: &BorgState, tval: i32, sval: i32) -> bool {
     /* Look for that food */
     /* None available */
     let Some(crate::borg_types::Slot(i)) = borg_slot(&Means::of(st), tval, sval) else {
@@ -300,7 +301,7 @@ pub fn borg_eat(st: &mut BorgState, tval: i32, sval: i32) -> bool {
     borg_execute(&st.cmds, Command::Eat(Slot(i)));
 
     /* Clear "shop" goals */
-    st.borg.goal.clear_shop();
+    borg_record(&st.cmds, Record::Goal(GoalChange::ClearShop));
 
     /* Success */
     true
@@ -322,7 +323,7 @@ pub fn borg_eat_unknown(st: &mut BorgState) -> bool {
     borg_execute(&st.cmds, Command::Eat(Slot(n)));
 
     /* Clear "shop" goals */
-    st.borg.goal.clear_shop();
+    borg_record(&st.cmds, Record::Goal(GoalChange::ClearShop));
 
     st.borg.trying_unknown = true;
 
@@ -331,7 +332,7 @@ pub fn borg_eat_unknown(st: &mut BorgState) -> bool {
 }
 
 /// Prevent starvation by any means possible.
-pub fn borg_eat_food_any(st: &mut BorgState) -> bool {
+pub fn borg_eat_food_any(st: &BorgState) -> bool {
     let pack_size = usize::from(crate::knowledge::z_info().pack_size);
 
     /* Scan the inventory for "normal" food */
@@ -1018,7 +1019,7 @@ pub fn borg_activate_failure_as( me: &Me, tval: i32, sval: i32) -> i32 {
 }
 
 /// Use things in a useful, but non-essential, manner.
-pub fn borg_use_things(st: &mut BorgState) -> bool {
+pub fn borg_use_things(st: &BorgState) -> bool {
     /* Quaff experience restoration potion */
     if st.borg.tr(BI_ISFIXEXP) != 0
         && (borg_spell(st, REVITALIZE)
@@ -1163,7 +1164,7 @@ pub fn borg_use_things(st: &mut BorgState) -> bool {
 /// Recharge things.
 ///
 /// XXX XXX XXX Prioritize available items
-pub fn borg_recharging(st: &mut BorgState) -> bool {
+pub fn borg_recharging(st: &BorgState) -> bool {
     /* Forbid blind/confused */
     if st.borg.tr(BI_ISBLIND) != 0 || st.borg.tr(BI_ISCONFUSED) != 0 {
         return false;
@@ -1290,6 +1291,22 @@ mod engine_free_tests {
         assert!(super::borg_quaff_potion(&mut st, i32::from(SV_POTION_CCW)));
         assert_eq!(st.cmds.recorded(), vec![Command::Quaff(Slot(2))]);
         assert_eq!(st.log.pending(), vec!["# Quaffing 2 Potions of Cure Critical Wounds.".to_string()]);
+    }
+
+    /// Using an item clears the shop goals after the action (O18): the
+    /// decision hands the change to the executor as a record, and the
+    /// executor writes it after the check.
+    #[test]
+    fn a_quaff_clears_the_shop_goal_through_the_executor() {
+        let mut st = warrior();
+        carry(&mut st, 0, KIND_CCW, 2, "2 Potions of Cure Critical Wounds");
+        st.borg.goal.buy_ware(crate::borg_types::ShopIdx(2), crate::borg_types::StockSlot(3));
+        assert!(super::borg_quaff_potion(&st, i32::from(SV_POTION_CCW)));
+        assert_eq!((st.borg.goal.shop_raw(), st.borg.goal.ware_raw()), (2, 3), "the decision itself does not write the goal");
+        assert_eq!(st.cmds.records(), vec![crate::borg_execute::Record::Goal(crate::borg_goal::GoalChange::ClearShop)]);
+        crate::borg_execute::apply_records(&mut st);
+        assert_eq!(st.borg.goal.ware_raw(), -1);
+        assert_eq!(st.borg.goal.shop_raw(), -1);
     }
 
     #[test]
