@@ -40,7 +40,8 @@ The C Borg, and the Rust port before Track O, worked like this:
 - **The engine everywhere.** 1,011 engine references in the Borg's own
   files. Every decision depended on the running game, so nothing could be
   tested without it.
-- **A global random generator** (33 draws through the engine's global) and
+- **A global random generator** (33 uses of the engine's global: draws and
+  saves and restores of its state) and
   screen actions (redraws, pauses) made in the middle of decisions.
 - **Bare integers** for slots, directions, item and monster indices and grid
   positions. Nothing told a pack slot from a store slot or a race index from
@@ -68,9 +69,12 @@ engine ──► boundary reads ──► update phase ──► think: ordered 
 2. **The update phase** (`borg_update`, the notices, the item scans) brings
    the Borg's own records up to date. It is the part that writes what the
    Borg believes about the world.
-3. **The think** runs an ordered table of named checks: `DUNGEON_CHECKS` in
-   `borg_think_dungeon.rs` (105 checks) or `STORE_CHECKS` in
-   `borg_think_store.rs`. The first check that acts ends the think.
+3. **The think** runs ordered tables of named checks. The top-level table,
+   `THINK_CHECKS` in `borg_think.rs` (16 checks), runs the update phase of
+   step 2 (`notice`, `update`, `power`, ...) and then hands over to the
+   store table or the dungeon table: `STORE_CHECKS` in `borg_think_store.rs`
+   (10 checks) or `DUNGEON_CHECKS` in `borg_think_dungeon.rs` (105 checks).
+   The first check that acts ends the think.
 4. **A check decides** and states its action as a `Command` (or several),
    plus any `Record`s of the action, in the command log (`st.cmds`).
 5. **The executor** (`borg_execute.rs`) turns each command into the exact
@@ -98,7 +102,9 @@ command log), `log` (the note log) and others.
 
 - **Game view** (`game_view.rs`, `st.game`). What decision code used to ask
   the engine is read once at the boundary, and read again at each point where
-  the game may run (`engine::lend`, `option_set`). A decision reads `st.game`
+  the game may run (inside `engine.rs`: the private `lend`, through which
+  every engine call that can run the game passes, and `option_set`). A
+  decision reads `st.game`
   and sees exactly what the donor's engine call returned at that moment.
 - **Knowledge table** (`knowledge.rs`). The game's static facts (constants,
   direction tables, monster races, object kinds and bases) are copied once
@@ -160,10 +166,11 @@ signature therefore says what it can touch.
   The live inventory is not touched.
 - **`Trials`** (`borg_trait.rs`): a sequence of trials on candidate loadouts
   for the store code, where item changes are interleaved. The store trials
-  still keep two donor restore defects (borg-rs#462; see §5).
+  still keep two donor restore defects (borg-rs#462; see §6).
 - **Score, then perform.** Attack and defence are split into a scoring
-  function on `&BorgState` (or a view) and a perform function that returns a
-  command. There is no `simulating` flag any more.
+  function on `&BorgState` (or a view) and a perform function that acts
+  through the executor (it queues its command itself) and returns the
+  action's result. There is no `simulating` flag any more.
 
 `kitcheck.py` checks that loadout and view computations read only their
 loadout and views, never the live records behind them.
@@ -195,19 +202,23 @@ Only the executor and `borg_io.rs` (which owns the key queue) queue keys
 - directions: `Dir`;
 - game indices: `RaceIdx`, `KindIdx`, `PlayerRaceIdx`, `KillIdx`, `BookIdx`,
   `StairIdx`, `SpellIdx`, `EffectIdx`, `BrandIdx`, `ShopIdx`, `TraitIdx`,
-  `ConfigIdx`, `MonSpellIdx`;
-- a goal's pack item, `GoalItem`, which is `Option<Slot>` where the donor
-  used -1.
+  `ConfigIdx`, `MonSpellIdx`.
+
+`borg.rs` defines a goal's pack item, `GoalItem`, which is `Option<Slot>`
+where the donor used -1.
 
 Grid positions are passed as a `loc`, not as `y`/`x` pairs. Payloads whose
-meaning depends on another field are enums: a formula's `ValueSec` and the
-message tables' `ReadMessage` and `SpellMessage`. The compiler now catches
+meaning depends on another field are enums, such as a formula's `ValueSec`;
+the message tables' entries are typed structs (`ReadMessage`,
+`SpellMessage`). The compiler now catches
 passing a race where a kind is expected, or a stock slot where a pack slot
 is expected.
 
 ### 2.9 Modules
 
-No module is over 1,500 lines except named ones. Large modules were split
+No module is over 1,500 lines except named ones, counting a file without
+its test modules (as the ratchet's `long_modules` does; `borg_store_sell.rs`
+is 1,515 lines on disk with its tests). Large modules were split
 into part files (`borg-rs/src/<stem>/<stem>_<part>.rs`) along the check table
 and the score/perform split, with no function body changed. For example
 `borg_think_dungeon/` holds the checks, `borg_danger/` the kill, physical and
@@ -224,7 +235,11 @@ The architecture is enforced, not only described:
   - the patched lanes: smoke, full and options.
 
   It had to be identical on keys, messages, state and saves. A negative
-  control proves each lane catches a one-key change.
+  control proves each lane catches a one-key change. The gate runs on pull
+  requests into the Track O branches, not on pull requests into `main`
+  (`.github/workflows/track-o.yml`): after Track O, a change that is meant
+  to change play is measured in the zoo instead (§5). The ratchet job does
+  run on pull requests into `main`.
 - **The ratchet** (`harness/track-o/ratchet.py`, `baseline.json`). It is a
   set of exact measures (keypress, simulating, notice, goal writes,
   note-with-state, `fn_mut_state`, `fn_ref_state`, `engine_in_borg`,
@@ -248,10 +263,10 @@ The architecture is enforced, not only described:
 | Concern | Donor | Now |
 |---|---|---|
 | Find what the Borg does next | read `borg_think_dungeon`'s long `if … return` chain | read `DUNGEON_CHECKS`: 105 named entries in order |
-| Know what a function can change | anything (646 `&mut BorgState`) | its signature: `Reads`/`Decides` checks and views cannot write; the `&mut` functions are listed with reasons (473 under the ratchet) |
+| Know what a function can change | anything (646 `&mut BorgState`) | its signature: `Reads`/`Decides` checks and views cannot write; the 614 `&mut` functions are listed with reasons (473 of them outside the ratchet's named exceptions) |
 | Change how an action is typed | every call site that spelled its keys (374) | one `Command` arm in the executor |
 | Compute a score | run the acting code with `simulating` set | call a scoring function on `&BorgState` or a view |
-| Value an item or loadout | swap it into the live inventory and restore it | compute on a `Kit` copy; the live state is untouched |
+| Value an item or loadout | swap it into the live inventory and restore it | wear, swap, junk and best-stuff trials compute on a `Kit` copy and leave the live inventory untouched; the store trials still keep two donor restore defects (§6) |
 | Test a decision | only by playing the game | engine-free unit tests on a constructed state; 387 tests in `borg-rs/src` |
 | Reproduce a run | the engine's global generator | a passed generator with the same draws; `QuickRng` in tests |
 | Catch mixed-up indices | by reading | by the compiler (typed indices) |
@@ -277,8 +292,9 @@ follow.
 2. Act only through `borg_execute(&st.cmds, Command::…)`. Note the action's
    records with `borg_record`, and return goal and record changes as
    `Change`s.
-3. Insert it into `DUNGEON_CHECKS` (or `STORE_CHECKS`) at the place where it
-   should take priority, with a stable name.
+3. Insert it into `DUNGEON_CHECKS` (or `STORE_CHECKS`, or `THINK_CHECKS` for
+   something that runs before both) at the place where it should take
+   priority, with a stable name.
 4. Test it engine-free: build a state with `test_state.rs`, run the check,
    and assert on the commands (`CommandLog::recorded`) and the returned
    decision.
@@ -291,7 +307,7 @@ never queues keys.
 (danger, power, attack and defence scores). These take `Me`, `Means` or a
 `Kit`, so a test can pin the score on a constructed state before and after.
 For the named-parameter approach (thresholds as settings), see Track P in
-borg-reborn-rs.
+borg-reborn-rs (its `PLAN.md` and the `track-p` branch).
 
 **Value an item, a purchase or a loadout.** Build a `Kit` (or use `Trials`
 in the store code) and compute on it. Never write the live inventory to try
@@ -305,8 +321,17 @@ table (`knowledge.rs`) and to the test tables. For a live value, add a field
 to the game view (`game_view.rs`), read at the boundary in `engine.rs`.
 
 **Draw randomness or act on the screen.** Take `rng: &mut dyn Draw` or
-`screen: &mut dyn Screen` as a parameter. Use the `Draws` or `Shows` check
-kind.
+`screen: &mut dyn Screen` as a parameter.
+- A check that only reads and acts on the screen is a `ReadsShows` check,
+  `fn(&BorgState, &mut dyn Screen) -> bool` (for example
+  `dungeon_viewing_delay`). It does not raise the ratchet.
+- There is no read-only kind with a generator: a check that draws is a
+  `Draws` check and takes `&mut BorgState`, which the ratchet counts in
+  `fn_mut_state`. The named exceptions in `baseline.json` match the
+  function's name (not the check's label) by file: `dungeon_*` in
+  `borg_think_dungeon/borg_think_dungeon_checks_first.rs` and
+  `..._checks_then.rs`, `store_*` in `borg_think_store.rs`, `think_*` in
+  `borg_think.rs`. Name the function that way, or the ratchet fails.
 
 **Keep the ratchet green.** If a measure rises, the change either moves code
 back into the old shape (fix it), or has a real reason (add a named exception
@@ -324,7 +349,8 @@ plays better.
   split (O11) was applied only where the gate showed play unchanged.
   `mut-functions.md` lists 418 decision functions that still take
   `&mut BorgState` (`Plain`, `Draws`, `Shows` and `Both` checks and their
-  callees), out of 614. Moving them to `Reads`/`Decides` is the main
+  callees), out of the 614 raw `&mut` functions (the ratchet's 473 is what
+  is left after its named exceptions). Moving them to `Reads`/`Decides` is the main
   remaining work in the same direction.
 - **Store trials** keep the donor's two restore defects (borg-rs#462). The
   fix, draft borg-rs#465, changes play (5 of 10 saved starts) and is parked
