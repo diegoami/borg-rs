@@ -1,11 +1,11 @@
 name: track-o
 on:
   pull_request:
-    branches: [feature/track-o, feature/track-o2, main]
+    branches: [feature/track-o, feature/track-o2, feature/track-o3, main]
   push:
     # Task branches too: pull-request events opened by an app token start
     # no workflow, pushes do.
-    branches: [feature/track-o, 'task/track-o-**', feature/track-o2, 'task/track-o2-**', main]
+    branches: [feature/track-o, 'task/track-o-**', feature/track-o2, 'task/track-o2-**', feature/track-o3, 'task/track-o3-**', main]
   workflow_dispatch:
 
 permissions:
@@ -42,11 +42,13 @@ jobs:
           REF_NAME: ${{ github.ref_name }}
         run: |
           # The pull request's base; on a push, the track's integration branch
-          # (Track O2's branches compare with feature/track-o2, main with main).
+          # (Track O2's and O3's branches compare with their integration
+          # branch, main with main).
           base="$BASE_REF"
           if [ -z "$base" ]; then
             case "$REF_NAME" in
               feature/track-o2|task/track-o2-*) base=feature/track-o2 ;;
+              feature/track-o3|task/track-o3-*) base=feature/track-o3 ;;
               main) base=main ;;
               *) base=feature/track-o ;;
             esac
@@ -61,13 +63,14 @@ jobs:
           REF_NAME: ${{ github.ref_name }}
         run: |
           # A change can pass on its branch and fail once merged (#487). A pull
-          # request into main is merged with main, then with feature/track-o2
-          # (the next promotion); Track O2's branches are merged with main.
-          git fetch --no-tags origin main feature/track-o2
+          # request into main is merged with main, then with feature/track-o3
+          # (the next promotion); Track O2's and O3's branches are merged with
+          # main.
+          git fetch --no-tags origin main feature/track-o3
           target="${BASE_REF:-$REF_NAME}"
           case "$target" in
-            main) harness/track-o/merged.sh origin/main origin/feature/track-o2 ;;
-            feature/track-o2|task/track-o2-*) harness/track-o/merged.sh origin/main ;;
+            main) harness/track-o/merged.sh origin/main origin/feature/track-o3 ;;
+            feature/track-o2|task/track-o2-*|feature/track-o3|task/track-o3-*) harness/track-o/merged.sh origin/main ;;
             *) echo "no merged-tree check for $target" ;;
           esac
 
