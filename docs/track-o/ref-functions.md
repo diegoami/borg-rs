@@ -8,7 +8,7 @@ the state to nothing could take its parts (`harness/track-o/views.py`);
 its row says what the tool does not narrow (a method, a returned
 borrow, a name defined in several places or called another way).
 
-221 functions (the ratchet's `fn_ref_state`). checks of a table: 28, could take its parts: 17, hands on the whole state: 155, reads more than 3 parts: 21.
+248 functions (the ratchet's `fn_ref_state`). checks of a table: 28, could take its parts: 16, hands on the whole state: 183, reads more than 3 parts: 21.
 
 ## checks of a table
 
@@ -48,7 +48,6 @@ borrow, a name defined in several places or called another way).
 | file | function | reads | hands the state to | notes |
 |---|---|---|---|---|
 | borg_fight_attack.rs | `FightScratch::scoring` | `st.fight_attack` |  | method, name shared with another function or method |
-| borg_flow.rs | `FlowMap::resume` | `st.flow` |  | method, name shared with another function or method |
 | borg_flow_stairs.rs | `track` | `st.stairs` |  | returns a borrow |
 | borg_formulas/borg_formulas_parse.rs | `calculate_from_value` | `st.core` |  | name shared with another function or method |
 | borg_io.rs | `Notes::flush` | `st.log` |  | method, name shared with another function or method |
@@ -88,25 +87,25 @@ borrow, a name defined in several places or called another way).
 | borg_fight_attack/borg_fight_attack_class.rs | `borg_attack_aux_crush_score` | `st.borg`, `st.game`, `st.magic` | `(a view: Me::of, Means::of, Kit)`, `Means::of`, `danger_with_flag` |  |
 | borg_fight_attack/borg_fight_attack_device.rs | `borg_attack_aux_dragon_score` | `st.borg`, `st.items` | `(a view: Me::of, Means::of, Kit)`, `Means::of`, `borg_launch_arc_score` |  |
 | borg_fight_attack/borg_fight_attack_missile.rs | `borg_attack_aux_launch_score` | `st.borg`, `st.items` | `borg_item_note_needs_id`, `borg_launch_bolt_score` |  |
-| borg_fight_attack/borg_fight_attack_class.rs | `borg_attack_aux_leap_into_battle_score` | `st.borg`, `st.cave`, `st.flow`, `st.items`, `st.kills` | `(a view: Me::of, Means::of, Kit)`, `Means::of`, `melee_score` |  |
-| borg_fight_attack/borg_fight_attack_class.rs | `borg_attack_aux_maim_foe_score` | `st.borg`, `st.cave`, `st.flow`, `st.items`, `st.kills` | `(a view: Me::of, Means::of, Kit)`, `Means::of`, `melee_score` |  |
+| borg_fight_attack/borg_fight_attack_class.rs | `borg_attack_aux_leap_into_battle_score` | `st.borg`, `st.cave`, `st.items`, `st.kills`, `st.work` | `(a view: Me::of, Means::of, Kit)`, `Means::of`, `melee_score` |  |
+| borg_fight_attack/borg_fight_attack_class.rs | `borg_attack_aux_maim_foe_score` | `st.borg`, `st.cave`, `st.items`, `st.kills`, `st.work` | `(a view: Me::of, Means::of, Kit)`, `Means::of`, `melee_score` |  |
 | borg_fight_attack/borg_fight_attack_missile.rs | `borg_attack_aux_object_score` | `st.borg`, `st.cfg`, `st.game`, `st.item_val`, `st.items` | `Journey::of`, `borg_launch_bolt_score` |  |
-| borg_fight_attack/borg_fight_attack_missile.rs | `borg_attack_aux_rest_score` | `st.borg`, `st.cave`, `st.flow`, `st.game`, `st.kills` | `danger_here` |  |
+| borg_fight_attack/borg_fight_attack_missile.rs | `borg_attack_aux_rest_score` | `st.borg`, `st.cave`, `st.game`, `st.kills`, `st.work` | `danger_here` |  |
 | borg_fight_attack/borg_fight_attack_device.rs | `borg_attack_aux_ring_score` | `st.borg` | `(a view: Me::of, Means::of, Kit)`, `Means::of`, `borg_launch_bolt_score` |  |
 | borg_fight_attack/borg_fight_attack_device.rs | `borg_attack_aux_rod_bolt_score` | `st.borg` | `(a view: Me::of, Means::of, Kit)`, `Means::of`, `borg_launch_bolt_score` |  |
 | borg_fight_attack/borg_fight_attack_spell.rs | `borg_attack_aux_spell_bolt_score` | `st.borg`, `st.game`, `st.magic` | `(a view: Me::of, Means::of, Kit)`, `Means::of`, `borg_launch_arc_score`, `borg_launch_bolt_score` |  |
 | borg_fight_attack/borg_fight_attack_spell.rs | `borg_attack_aux_spell_dispel_score` | `st.borg`, `st.game`, `st.magic` | `(a view: Me::of, Means::of, Kit)`, `Means::of`, `borg_launch_bolt_score` |  |
 | borg_fight_attack/borg_fight_attack_device.rs | `borg_attack_aux_staff_dispel_score` | `st.borg` | `(a view: Me::of, Means::of, Kit)`, `Means::of`, `borg_launch_bolt_score` |  |
-| borg_fight_attack/borg_fight_attack_melee.rs | `borg_attack_aux_thrust_score` | `st.borg`, `st.cave`, `st.flow`, `st.items`, `st.kills` | `melee_score` |  |
+| borg_fight_attack/borg_fight_attack_melee.rs | `borg_attack_aux_thrust_score` | `st.borg`, `st.cave`, `st.items`, `st.kills`, `st.work` | `melee_score` |  |
 | borg_fight_attack/borg_fight_attack_class.rs | `borg_attack_aux_trance_score` | `st.borg`, `st.game`, `st.magic` | `(a view: Me::of, Means::of, Kit)`, `Means::of`, `danger_with_flag` |  |
-| borg_fight_attack/borg_fight_attack_class.rs | `borg_attack_aux_vampire_strike_score` | `st.borg`, `st.cave`, `st.flow`, `st.kills` | `(a view: Me::of, Means::of, Kit)`, `Means::of`, `borg_danger_one_kill`, `danger_one_here` |  |
+| borg_fight_attack/borg_fight_attack_class.rs | `borg_attack_aux_vampire_strike_score` | `st.borg`, `st.cave`, `st.kills`, `st.work` | `(a view: Me::of, Means::of, Kit)`, `Means::of`, `borg_danger_one_kill`, `danger_one_here` |  |
 | borg_fight_attack/borg_fight_attack_device.rs | `borg_attack_aux_wand_bolt_score` | `st.borg`, `st.item_val`, `st.items` | `(a view: Me::of, Means::of, Kit)`, `Means::of`, `borg_launch_bolt_score`, `danger_here` |  |
-| borg_fight_attack/borg_fight_attack_class.rs | `borg_attack_aux_whirlwind_attack_score` | `st.borg`, `st.cave`, `st.flow`, `st.items`, `st.kills` | `(a view: Me::of, Means::of, Kit)`, `Means::of`, `melee_score` |  |
+| borg_fight_attack/borg_fight_attack_class.rs | `borg_attack_aux_whirlwind_attack_score` | `st.borg`, `st.cave`, `st.items`, `st.kills`, `st.work` | `(a view: Me::of, Means::of, Kit)`, `Means::of`, `melee_score` |  |
 | borg_fight_attack/borg_fight_attack_launch.rs | `borg_launch_arc_at_location` | `st.borg`, `st.cave`, `st.core`, `st.danger`, `st.game`, `st.kills`, `st.takes`, `st.update` | `borg_launch_bolt_aux_hack`, `borg_launch_destroy_stuff` |  |
-| borg_fight_attack/borg_fight_attack_launch.rs | `borg_launch_arc_score` | `st.borg`, `st.flow` | `borg_launch_arc_at_location` |  |
+| borg_fight_attack/borg_fight_attack_launch.rs | `borg_launch_arc_score` | `st.borg`, `st.work` | `borg_launch_arc_at_location` |  |
 | borg_fight_attack/borg_fight_attack_launch.rs | `borg_launch_bolt_at_location` | `st.borg`, `st.cave`, `st.core`, `st.danger`, `st.game`, `st.kills`, `st.takes`, `st.update` | `borg_launch_bolt_aux_hack`, `borg_launch_destroy_stuff` |  |
 | borg_fight_attack/borg_fight_attack_launch.rs | `borg_launch_bolt_aux_hack` | `st.borg`, `st.cave`, `st.kills` | `borg_danger_one_kill`, `borg_launch_damage_one`, `danger_one_here` |  |
-| borg_fight_attack/borg_fight_attack_launch.rs | `borg_launch_bolt_score` | `st.flow` | `borg_launch_bolt_score_on` |  |
+| borg_fight_attack/borg_fight_attack_launch.rs | `borg_launch_bolt_score` | `st.work` | `borg_launch_bolt_score_on` |  |
 | borg_fight_attack/borg_fight_attack_launch.rs | `borg_launch_bolt_score_on` | `st.borg`, `st.cave`, `st.game` | `(a view: Me::of, Means::of, Kit)`, `Me::of`, `borg_danger_as`, `borg_launch_bolt_at_location` |  |
 | borg_fight_attack/borg_fight_attack_damage.rs | `borg_launch_damage_one` | `st.borg`, `st.cave`, `st.game`, `st.item_val`, `st.items`, `st.kills` | `borg_danger_one_kill`, `commission_value`, `danger_one_here` |  |
 | borg_fight_attack/borg_fight_attack_damage.rs | `commission_value` | `st.borg`, `st.kills`, `st.traits` | `(a view: Me::of, Means::of, Kit)`, `Me::of`, `borg_danger_one_kill_as` |  |
@@ -171,12 +170,40 @@ borrow, a name defined in several places or called another way).
 | borg_fight_perm.rs | `borg_perma_aux_smite_evil` | `st.cmds` | `(a view: Me::of, Means::of, Kit)`, `Means::of`, `borg_spell` |  |
 | borg_fight_perm.rs | `borg_perma_aux_speed` | `st.borg`, `st.cmds` | `(a view: Me::of, Means::of, Kit)`, `Means::of`, `borg_spell_fail` |  |
 | borg_fight_perm.rs | `borg_perma_aux_venom` | `st.cmds` | `(a view: Me::of, Means::of, Kit)`, `Means::of`, `borg_spell` |  |
+| borg_flow.rs | `borg_flow_enqueue_grid` | `st.borg` | `borg_danger` |  |
+| borg_flow.rs | `borg_flow_spread` | `st.borg`, `st.cave`, `st.game`, `st.stairs` | `borg_danger` |  |
 | borg_flow/borg_flow_step.rs | `melt` | `st.act`, `st.item_val` | `borg_activate_item`, `borg_activate_ring`, `borg_spell` |  |
+| borg_flow_dark.rs | `analyze_once` | `st.borg` | `borg_danger` |  |
+| borg_flow_dark.rs | `borg_flow_dark_1_map` | `st.borg`, `st.flow`, `st.light` | `borg_flow_dark_interesting`, `borg_flow_far_from_stairs`, `direct_temp` |  |
+| borg_flow_dark.rs | `borg_flow_dark_2_map` | `st.borg`, `st.cave`, `st.flow` | `borg_flow_far_from_stairs`, `direct_temp` |  |
+| borg_flow_dark.rs | `borg_flow_dark_3_map` | `st.borg`, `st.flow` | `borg_flow_spread`, `enqueue_temp`, `scan_region` |  |
+| borg_flow_dark.rs | `borg_flow_dark_4_map` | `st.borg`, `st.flow` | `borg_flow_spread`, `enqueue_temp`, `scan_region` |  |
+| borg_flow_dark.rs | `borg_flow_dark_5_map` | `st.borg`, `st.flow` | `borg_flow_spread`, `enqueue_temp`, `scan_region` |  |
 | borg_flow_dark.rs | `borg_flow_dark_interesting` | `st.borg`, `st.cave`, `st.flow` | `(a view: Me::of, Means::of, Kit)`, `Means::of` |  |
+| borg_flow_dark.rs | `borg_flow_direct` | `st.borg`, `st.cave` | `analyze_once` |  |
+| borg_flow_dark.rs | `direct_temp` |  | `borg_flow_direct` |  |
+| borg_flow_dark.rs | `enqueue_temp` |  | `borg_flow_enqueue_grid` | name shared with another function or method |
+| borg_flow_dark.rs | `scan_region` | `st.cave` | `borg_flow_dark_interesting`, `borg_flow_far_from_stairs`, `borg_flow_far_from_stairs_dist` |  |
+| borg_flow_kill/borg_flow_kill_flow.rs | `borg_flow_kill_map` | `st.borg`, `st.cave`, `st.cfg`, `st.flow`, `st.game`, `st.kills`, `st.stairs` | `borg_danger`, `borg_flow_enqueue_grid`, `borg_flow_far_from_stairs`, `borg_flow_spread` |  |
 | borg_flow_kill/borg_flow_kill_near.rs | `borg_shoot_scoot_safe` | `st.borg`, `st.cave`, `st.game`, `st.kills`, `st.log` | `(a view: Me::of, Means::of, Kit)`, `Means::of`, `borg_danger`, `borg_danger_one_kill` |  |
+| borg_flow_kill/borg_flow_kill_flow.rs | `dig_to_direct_map` | `st.flow` | `borg_flow_enqueue_grid`, `borg_flow_spread` |  |
 | borg_flow_misc.rs | `borg_check_rest` | `st.borg`, `st.cave`, `st.cmds`, `st.danger`, `st.game`, `st.kills` | `borg_danger`, `borg_danger_one_kill` |  |
+| borg_flow_misc.rs | `borg_flow_far_from_stairs` | `st.borg` | `borg_flow_far_from_stairs_dist` |  |
+| borg_flow_misc.rs | `borg_flow_far_from_stairs_dist` | `st.borg` | `borg_flow_cost_stair` |  |
+| borg_flow_misc/borg_flow_misc_flows.rs | `borg_flow_recover_map` | `st.borg`, `st.flow`, `st.game` | `borg_flow_spread`, `enqueue_temp`, `recover_grid_ok` |  |
+| borg_flow_misc.rs | `borg_flow_reverse` | `st.borg`, `st.flow` | `borg_flow_enqueue_grid`, `borg_flow_spread` |  |
+| borg_flow_misc/borg_flow_misc_flows.rs | `borg_flow_vault_map` | `st.borg`, `st.cave`, `st.core`, `st.game` | `(a view: Me::of, Means::of, Kit)`, `Means::of`, `borg_flow_spread`, `enqueue_temp` |  |
+| borg_flow_misc/borg_flow_misc_flows.rs | `borg_flow_vein_map` | `st.borg`, `st.cave`, `st.flow`, `st.flow_misc`, `st.stairs` | `(a view: Me::of, Means::of, Kit)`, `Means::of`, `borg_flow_cost_stair`, `borg_flow_spread`, `enqueue_temp` |  |
+| borg_flow_misc.rs | `enqueue_temp` |  | `borg_flow_enqueue_grid` | name shared with another function or method |
 | borg_flow_misc/borg_flow_misc_flows.rs | `recover_grid_ok` | `st.borg`, `st.cave`, `st.game` | `borg_check_rest`, `borg_happy_grid_bold` |  |
+| borg_flow_stairs.rs | `borg_flow_cost_stair` | `st.flow`, `st.stairs` | `borg_flow_enqueue_grid`, `borg_flow_spread` |  |
+| borg_flow_stairs.rs | `borg_flow_stair_both_map` | `st.borg`, `st.flow`, `st.stairs` | `borg_flow_spread`, `enqueue_stairs` |  |
+| borg_flow_stairs.rs | `borg_flow_stair_less_map` | `st.borg`, `st.flow`, `st.game`, `st.stairs` | `borg_flow_spread`, `enqueue_stairs` |  |
 | borg_flow_stairs.rs | `borg_prep_leave_level_spells` | `st.borg`, `st.cmds`, `st.log` | `(a view: Me::of, Means::of, Kit)`, `Means::of`, `borg_spell_fail` |  |
+| borg_flow_stairs.rs | `enqueue_stairs` | `st.cave` | `borg_flow_enqueue_grid`, `track` |  |
+| borg_flow_take.rs | `scum_select` | `st.borg`, `st.cave`, `st.items`, `st.stairs`, `st.takes` | `borg_flow_far_from_stairs` |  |
+| borg_flow_take.rs | `spread_to_temp` | `st.flow` | `borg_flow_enqueue_grid`, `borg_flow_spread` |  |
+| borg_flow_take.rs | `take_select` | `st.borg`, `st.cave`, `st.cfg`, `st.flow`, `st.game`, `st.items`, `st.stairs`, `st.takes` | `borg_flow_cost_stair` |  |
 | borg_home_notice.rs | `borg_notice_home_as` |  | `borg_notice_home_aux` |  |
 | borg_inventory.rs | `borg_item_worth_id` | `st.store` | `(a view: Me::of, Means::of, Kit)`, `Me::of` |  |
 | borg_inventory.rs | `deinscribe_if_marked` |  | `borg_deinscribe`, `borg_get_note` |  |

@@ -229,7 +229,7 @@ pub(super) fn borg_attack_aux_thrust(st: &mut BorgState) -> i32 {
     };
 
     /* Save the location */
-    let (ty, tx) = st.flow.temp_at(b_i as usize);
+    let (ty, tx) = st.work.get().temp_at(b_i as usize);
     st.borg.goal.aim_x(tx);
     st.borg.goal.aim_y(ty);
 
@@ -269,8 +269,8 @@ pub(super) fn borg_attack_aux_thrust_score(st: &BorgState, _sc: &mut FightScratc
 
     /* Examine possible destinations */
     let mut i = 0;
-    while i < i32::from(st.flow.temp_n) {
-        let (y, x) = st.flow.temp_at(i as usize);
+    while i < i32::from(st.work.get().temp_n) {
+        let (y, x) = st.work.get().temp_at(i as usize);
         i += 1;
 
         // FORK: reject stale targets on the player's square, matching C.

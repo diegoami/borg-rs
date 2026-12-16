@@ -316,7 +316,7 @@ pub(super) fn boost_bravery(st: &mut BorgState, n: i32, to: i32, before: impl Fn
     st.borg.avoidance = to as i16;
 
     /* Forget the danger fields */
-    st.danger.wipe = true;
+    st.work.get_mut().wipe = true;
 
     before(st);
 
@@ -327,7 +327,7 @@ pub(super) fn boost_bravery(st: &mut BorgState, n: i32, to: i32, before: impl Fn
     st.borg.avoidance = st.borg.tr(BI_CURHP) as i16;
 
     /* Re-calculate danger */
-    st.danger.wipe = true;
+    st.work.get_mut().wipe = true;
 
     /* Done */
     done

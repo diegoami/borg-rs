@@ -167,7 +167,7 @@ pub fn borg_flow_glyph(st: &mut BorgState, rng: &mut dyn crate::rng::Draw) -> bo
     // Reverse flow, not optimized: it starts at the borg's own grid (cost 0)
     // and an optimized spread stops before reaching any other grid
     // (better-borg-c milestone7 patch 0065, formerly local correction #345).
-    let map = borg_flow_misc::borg_flow_reverse(st, 250, cfg!(feature = "vanilla-angband"), false, false, None, false);
+    let map = crate::borg_flow::with_work(st, |st, w| borg_flow_misc::borg_flow_reverse(st, w, 250, cfg!(feature = "vanilla-angband"), false, false, None, false));
 
     let needs_new_sea = st.glyph.needs_new_sea;
     let cx = i32::from(st.glyph.center_x);
@@ -312,7 +312,7 @@ pub fn borg_flow_glyph(st: &mut BorgState, rng: &mut dyn crate::rng::Draw) -> bo
     }
 
     /* Clear the flow codes */
-    let mut map = borg_flow::borg_flow_clear(st);
+    let mut map = crate::borg_flow::with_work(st, |st, w| borg_flow::borg_flow_clear(&st.flow, w));
 
     /* Nothing found */
     if b_v < 0 {
@@ -324,10 +324,10 @@ pub fn borg_flow_glyph(st: &mut BorgState, rng: &mut dyn crate::rng::Draw) -> bo
     st.glyph.glyph_y = b_y as u8;
 
     /* Enqueue the grid */
-    borg_flow::borg_flow_enqueue_grid(st, &mut map, loc { y: b_y, x: b_x });
+    crate::borg_flow::with_work(st, |st, w| borg_flow::borg_flow_enqueue_grid(st, w, &mut map, loc { y: b_y, x: b_x }));
 
     /* Spread the flow */
-    borg_flow::borg_flow_spread(st, &mut map, 250, true, false, false, None, false);
+    crate::borg_flow::with_work(st, |st, w| borg_flow::borg_flow_spread(st, w, &mut map, 250, true, false, false, None, false));
 
     /* Attempt to Commit the flow */
     if !borg_flow::borg_flow_commit(st, &map, c"Glyph", GOAL_MISC) {

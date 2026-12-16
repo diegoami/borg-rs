@@ -145,19 +145,19 @@ fn commit_and_step(st: &mut BorgState, map: &crate::borg_flow::FlowMap, who: &st
 }
 
 /// Enqueue the `borg_temp_*` grids in list order.
-fn enqueue_temp(st: &mut BorgState, map: &mut crate::borg_flow::FlowMap) {
+fn enqueue_temp(st: &BorgState, w: &mut crate::borg_flow::FlowWork, map: &mut crate::borg_flow::FlowMap) {
     let mut i = 0;
-    while i < i32::from(st.flow.temp_n) {
+    while i < i32::from(w.temp_n) {
         /* Enqueue the grid */
-        let (y, x) = st.flow.temp_at(i as usize);
-        borg_flow_enqueue_grid(st, map, loc { y: y, x: x });
+        let (y, x) = w.temp_at(i as usize);
+        borg_flow_enqueue_grid(st, w, map, loc { y: y, x: x });
         i += 1;
     }
 }
 
 /// Do a "reverse" flow from the player outwards
 pub fn borg_flow_reverse(
-    st: &mut BorgState,
+    st: &BorgState, w: &mut crate::borg_flow::FlowWork,
     depth: i32,
     optimize: bool,
     avoid: bool,
@@ -166,13 +166,13 @@ pub fn borg_flow_reverse(
     sneak: bool,
 ) -> crate::borg_flow::FlowMap {
     /* Clear the flow codes */
-    let mut map = borg_flow_clear(st);
+    let mut map = borg_flow_clear(&st.flow, w);
 
     /* Enqueue the player's grid */
-    borg_flow_enqueue_grid(st, &mut map, st.borg.c);
+    borg_flow_enqueue_grid(st, w, &mut map, st.borg.c);
 
     /* Spread, but do NOT optimize */
-    borg_flow_spread(st, &mut map, depth, optimize, avoid, tunneling, stair_idx, sneak);
+    borg_flow_spread(st, w, &mut map, depth, optimize, avoid, tunneling, stair_idx, sneak);
     map
 }
 
@@ -777,15 +777,15 @@ pub fn borg_check_rest(st: &BorgState, at: loc) -> bool {
 }
 
 /// check if this spot is too far from the stairs
-pub fn borg_flow_far_from_stairs(st: &mut BorgState, at: loc, b_stair: i32) -> bool {
+pub fn borg_flow_far_from_stairs(st: &BorgState, w: &mut crate::borg_flow::FlowWork, at: loc, b_stair: i32) -> bool {
     let (x, y) = (at.x, at.y);
     let leash = borg_get_leash(&st.borg, false);
-    borg_flow_far_from_stairs_dist(st, loc { x: x, y: y }, b_stair, leash)
+    borg_flow_far_from_stairs_dist(st, w, loc { x: x, y: y }, b_stair, leash)
 }
 
 /// check if this spot is too far from the stairs
 pub fn borg_flow_far_from_stairs_dist(
-    st: &mut BorgState,
+    st: &BorgState, w: &mut crate::borg_flow::FlowWork,
     at: loc,
     b_stair: i32,
     distance: i32,
@@ -793,7 +793,7 @@ pub fn borg_flow_far_from_stairs_dist(
     let (x, y) = (at.x, at.y);
     if st.borg.tr(BI_CDEPTH) >= st.borg.tr(BI_CLEVEL) - 5 && st.borg.tr(BI_CLEVEL) < 20 {
         /* obtain the number of steps from this take to the stairs */
-        let cost = borg_flow_cost_stair(st, loc { y: y, x: x }, b_stair);
+        let cost = borg_flow_cost_stair(st, w, loc { y: y, x: x }, b_stair);
 
         /* Check the distance to stair for this proposed grid */
         if cost > distance {

@@ -78,8 +78,6 @@ pub struct DangerState {
     /// `borg_fear_monsters`: extra fear per grid induced from extra
     /// monsters
     pub fear_monsters: [[u16; FEAR_MONSTERS_WID]; FEAR_MONSTERS_HGT],
-    /// `borg_danger_wipe`: recalculate danger
-    pub wipe: bool,
 }
 
 impl Default for DangerState {
@@ -87,7 +85,6 @@ impl Default for DangerState {
         DangerState {
             fear_region: [[0; FEAR_REGION_WID]; FEAR_REGION_HGT],
             fear_monsters: [[0; FEAR_MONSTERS_WID]; FEAR_MONSTERS_HGT],
-            wipe: false,
         }
     }
 }

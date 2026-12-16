@@ -134,7 +134,7 @@ pub(super) fn dungeon_reset_avoidance(st: &mut BorgState) -> bool {
         st.borg.avoidance = st.borg.tr(BI_CURHP) as i16;
 
         /* Re-calculate danger */
-        st.danger.wipe = true;
+        st.work.get_mut().wipe = true;
 
         /* Forget goals */
     }

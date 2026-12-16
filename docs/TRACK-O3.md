@@ -52,3 +52,59 @@ resolves a call by name, so they are approximate).
 A function whose write is read back later in the same function, or whose
 deferral would change the order of the game's messages, stays `&mut` with a
 reason, as in O11 and O13b.
+
+## O17: the flow's work
+
+**What moved.** The flow globals that are work, not belief, left `FlowState`
+and `DangerState` for a `FlowWork` (`borg_flow.rs`), held in `st.work`:
+
+- the danger caches `data_know` and `data_icky`, and the wipe request
+  (`borg_danger_wipe`, until now `st.danger.wipe`);
+- the latest flow map and the queue's first entry;
+- the temporary grid list (`temp_n`, `temp_x`, `temp_y`).
+
+The committed flow (`data_flow`), the constant map (`data_hard`) and the step
+and door tracks stay in `st.flow`: they are what the Borg follows and
+remembers.
+
+**How it is passed.** A function that builds a flow takes `&BorgState` and
+`&mut FlowWork`. A caller that holds `&mut BorgState` lends the work with
+`with_work(st, |st, w| ...)`, which takes it out of the state for the call and
+puts it back. While it is lent, `st.work` is empty and any read of it panics,
+so a function cannot see a stale copy. Code inside a loan holds only
+`&BorgState`, so it cannot reach a function that reads the work through the
+state mutably. The update phase, the kill and take records and the attack code
+that reads the target list reach the work through `st.work.get()` and
+`get_mut()`.
+
+**What changed shape.**
+- The flow builders: `borg_flow_clear` (on `&FlowState`), `borg_flow_enqueue_grid`,
+  `borg_flow_spread`, `borg_flow_reverse`, `borg_flow_cost_stair`,
+  `borg_flow_far_from_stairs(_dist)`, the stair and temp-list enqueues, the
+  dark flows' region scan, analysis and borders, and the take and scum
+  selections.
+- The flow decisions whose only write before their commit is the work are
+  split into a map and a commit: `borg_flow_dark_1` to `_5`, `borg_flow_kill`,
+  `dig_to_direct`, `borg_flow_recover`, `borg_flow_vein`, `borg_flow_vault`,
+  `borg_flow_stair_both` and `borg_flow_stair_less`. `NAME_map(st, w, ...)`
+  returns `Option<FlowMap>` (`None` where the donor returned false before its
+  commit), and `NAME` commits it and steps, as before. Order is unchanged:
+  nothing happens between the map and the commit.
+- Left as they were, because they write other state before their commit (O18
+  to O20): `borg_flow_glyph`, `borg_flow_kill_aim`, `dig_to`,
+  `borg_flow_kill_corridor`, `borg_flow_spastic`, `borg_flow_light`,
+  `borg_flow_stair_more` (it asks `borg_prepared_c` and the trip's sale hold),
+  `borg_flow_shop_entry` (it returns early with success).
+
+**Not moved: the targeting state.** `successful_target` and `target_closest`
+were listed under O17 in #536, but they are not scratch. An attack sets
+`successful_target` after it fires, the game's messages update it, and later
+turns read it: it is an action's record. It goes with the records in O19/O20.
+
+**Result.** `fn_mut_state` 473 → 453. `fn_ref_state` 221 → 236: the functions
+that stopped writing the state trade from one measure to the other (`TRADES`),
+and the 12 new map functions are named exceptions (`*_map` in the four flow
+files), because they are new functions, not functions that stopped writing.
+Decision functions in `mut-functions.md`: 418 → 398 (614 → 594 raw). The
+module records list the flow work as `st.work` (`modules.py`: a `&mut
+FlowWork` parameter or a `with_work` loan).

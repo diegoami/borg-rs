@@ -25,7 +25,7 @@ pub(super) fn borg_defend_aux_tele_away(st: &mut BorgState, p1: i32) -> i32 {
      * always empty at this point) */
 
     /* Reset list */
-    st.flow.temp_n = 0;
+    st.work.get_mut().temp_n = 0;
 
     /* Cast the spell */
     if borg_spell(st, TELEPORT_OTHER)

@@ -479,6 +479,28 @@
         "reason": "O4: the live entry of a loadout computation: moves the Borg's records into a Kit, computes on it and puts them back"
       }
     ],
+    "fn_ref_state": [
+      {
+        "file": "borg_flow_dark.rs",
+        "fn": "*_map",
+        "reason": "O17: the map half of a flow decision, split from its commit: it builds the flow map on `&BorgState` and the flow work (`&mut FlowWork`) and returns it; the decision (a `&mut BorgState` wrapper of the same name) commits it, as the donor did, until O18 makes the commit a returned change. A new function, not one that stopped writing, so the trade with fn_mut_state does not cover it"
+      },
+      {
+        "file": "borg_flow_misc/borg_flow_misc_flows.rs",
+        "fn": "*_map",
+        "reason": "O17: the map half of a flow decision, split from its commit: it builds the flow map on `&BorgState` and the flow work (`&mut FlowWork`) and returns it; the decision (a `&mut BorgState` wrapper of the same name) commits it, as the donor did, until O18 makes the commit a returned change. A new function, not one that stopped writing, so the trade with fn_mut_state does not cover it"
+      },
+      {
+        "file": "borg_flow_stairs.rs",
+        "fn": "*_map",
+        "reason": "O17: the map half of a flow decision, split from its commit: it builds the flow map on `&BorgState` and the flow work (`&mut FlowWork`) and returns it; the decision (a `&mut BorgState` wrapper of the same name) commits it, as the donor did, until O18 makes the commit a returned change. A new function, not one that stopped writing, so the trade with fn_mut_state does not cover it"
+      },
+      {
+        "file": "borg_flow_kill/borg_flow_kill_flow.rs",
+        "fn": "*_map",
+        "reason": "O17: the map half of a flow decision, split from its commit: it builds the flow map on `&BorgState` and the flow work (`&mut FlowWork`) and returns it; the decision (a `&mut BorgState` wrapper of the same name) commits it, as the donor did, until O18 makes the commit a returned change. A new function, not one that stopped writing, so the trade with fn_mut_state does not cover it"
+      }
+    ],
     "keypress": [
       {
         "file": "borg_execute.rs",
@@ -612,8 +634,8 @@
     "action_records": 0,
     "engine_in_borg": 0,
     "engine_rng": 0,
-    "fn_mut_state": 473,
-    "fn_ref_state": 221,
+    "fn_mut_state": 453,
+    "fn_ref_state": 236,
     "goal_writes": 0,
     "grid_pairs": 0,
     "keypress": 0,

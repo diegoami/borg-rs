@@ -145,10 +145,10 @@ pub(crate) enum FightEvent {
 }
 
 /// Write a target list into the live `borg_temp_*`, as the donor left it.
-fn set_temp_list(st: &mut BorgState, list: &[(i32, i32)]) {
-    st.flow.temp_n = 0;
+fn set_temp_list(w: &mut crate::borg_flow::FlowWork, list: &[(i32, i32)]) {
+    w.temp_n = 0;
     for &(y, x) in list {
-        st.flow.temp_push(loc { y: y, x: x });
+        w.temp_push(loc { y: y, x: x });
     }
 }
 
@@ -192,7 +192,7 @@ impl FightScratch {
         for event in self.events {
             match event {
                 FightEvent::Note(what) => borg_note_bytes(&st.log, &what),
-                FightEvent::TempList(list) => set_temp_list(st, &list),
+                FightEvent::TempList(list) => set_temp_list(st.work.get_mut(), &list),
                 FightEvent::ClearWaiting => st.borg.goal.set_waiting(false),
                 FightEvent::NoteWhenPerforming(_) | FightEvent::Target(..) => {}
             }
@@ -207,7 +207,7 @@ impl FightScratch {
         for event in self.events {
             match event {
                 FightEvent::Note(what) | FightEvent::NoteWhenPerforming(what) => borg_note_bytes(&st.log, &what),
-                FightEvent::TempList(list) => set_temp_list(st, &list),
+                FightEvent::TempList(list) => set_temp_list(st.work.get_mut(), &list),
                 FightEvent::ClearWaiting => st.borg.goal.set_waiting(false),
                 FightEvent::Target(g, require_monster) => {
                     /* Save the location */
@@ -1138,7 +1138,7 @@ pub fn borg_attack(st: &mut BorgState, boosted_bravery: bool, rng: &mut dyn crat
     st.traits.attacking = true;
 
     /* Reset list */
-    st.flow.temp_n = 0;
+    st.work.get_mut().temp_n = 0;
 
     /* Find "nearby" monsters */
     let mut i = 1;
@@ -1242,11 +1242,11 @@ pub fn borg_attack(st: &mut BorgState, boosted_bravery: bool, rng: &mut dyn crat
         }
 
         /* Save the location (careful) */
-        st.flow.temp_push(kill.pos);
+        st.work.get_mut().temp_push(kill.pos);
     }
 
     /* No destinations */
-    if st.flow.temp_n == 0 {
+    if st.work.get().temp_n == 0 {
         st.traits.attacking = false;
         return false;
     }

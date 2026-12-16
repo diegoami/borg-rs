@@ -467,16 +467,16 @@ fn nearest_up_stair(borg: &crate::borg::Borg, stairs: &crate::borg_flow_stairs::
 
 /// Enqueue the grids of `borg_temp_*` into a fresh flow and spread it (the
 /// common middle of the three flows).
-fn spread_to_temp(st: &mut BorgState, nearness: i32, optimize: bool, viewable: bool, sneak: bool) -> borg_flow::FlowMap {
+fn spread_to_temp(st: &BorgState, w: &mut crate::borg_flow::FlowWork, nearness: i32, optimize: bool, viewable: bool, sneak: bool) -> borg_flow::FlowMap {
     /* Clear the flow codes */
-    let mut map = borg_flow::borg_flow_clear(st);
+    let mut map = borg_flow::borg_flow_clear(&st.flow, w);
 
     /* Look for something to take */
     let mut i: i32 = 0;
-    while i < i32::from(st.flow.temp_n) {
+    while i < i32::from(w.temp_n) {
         /* Enqueue the grid */
-        let (y, x) = st.flow.temp_at(i as usize);
-        borg_flow::borg_flow_enqueue_grid(st, &mut map, loc { y: y, x: x });
+        let (y, x) = w.temp_at(i as usize);
+        borg_flow::borg_flow_enqueue_grid(st, w, &mut map, loc { y: y, x: x });
         i += 1;
     }
 
@@ -484,7 +484,7 @@ fn spread_to_temp(st: &mut BorgState, nearness: i32, optimize: bool, viewable: b
     /* if we are not flowing toward items that we can see, make sure they */
     /* are at least easily reachable.  The second flag is weather or not  */
     /* to avoid unknown squares.  This was for performance. */
-    borg_flow::borg_flow_spread(st, &mut map, nearness, optimize, !viewable, false, None, sneak);
+    borg_flow::borg_flow_spread(st, w, &mut map, nearness, optimize, !viewable, false, None, sneak);
     map
 }
 
@@ -492,7 +492,7 @@ fn spread_to_temp(st: &mut BorgState, nearness: i32, optimize: bool, viewable: b
 ///
 /// Note that objects under the player are always deleted
 pub fn borg_flow_take(st: &mut BorgState, viewable: bool, nearness: i32, rng: &mut dyn crate::rng::Draw) -> bool {
-    if !take_select(st, viewable, nearness) {
+    if !crate::borg_flow::with_work(st, |st, w| take_select(st, w, viewable, nearness)) {
         return false;
     }
     take_flow(st, viewable, nearness, rng)
@@ -500,7 +500,7 @@ pub fn borg_flow_take(st: &mut BorgState, viewable: bool, nearness: i32, rng: &m
 
 /// The object selection of `borg_flow_take`: fills `borg_temp_*`; false when
 /// there is nothing to take.
-fn take_select(st: &mut BorgState, viewable: bool, nearness: i32) -> bool {
+fn take_select(st: &BorgState, w: &mut crate::borg_flow::FlowWork, viewable: bool, nearness: i32) -> bool {
     let leash = borg_flow_misc::borg_get_leash(&st.borg, true);
 
     /* Missile carry limit */
@@ -534,7 +534,7 @@ fn take_select(st: &mut BorgState, viewable: bool, nearness: i32) -> bool {
     }
 
     /* Starting over on count */
-    st.flow.temp_n = 0;
+    w.temp_n = 0;
 
     /* Check distance away from stairs, used later */
     let (b_stair, b_j) = nearest_up_stair(&st.borg, &st.stairs);
@@ -602,27 +602,27 @@ fn take_select(st: &mut BorgState, viewable: bool, nearness: i32) -> bool {
 
         /* Clear the flow codes (the map is not used here; the clearing
          * wipes the danger flags and is the latest map, as in C) */
-        let _map = borg_flow::borg_flow_clear(st);
+        let _map = borg_flow::borg_flow_clear(&st.flow, w);
 
         /* Check the distance to stair for this proposed grid and leash*/
         if nearness > 5
             && st.borg.tr(BI_CLEVEL) < 20
-            && crate::borg_flow_stairs::borg_flow_cost_stair(st, loc { y: y, x: x }, b_stair) > leash
+            && crate::borg_flow_stairs::borg_flow_cost_stair(st, w, loc { y: y, x: x }, b_stair) > leash
         {
             continue;
         }
 
         /* Careful -- Remember it */
-        st.flow.temp_push(loc { y: y, x: x });
+        w.temp_push(loc { y: y, x: x });
     }
 
     /* Nothing to take */
-    st.flow.temp_n != 0
+    w.temp_n != 0
 }
 
 /// The flow part of `borg_flow_take`, after `take_select`.
 fn take_flow(st: &mut BorgState, viewable: bool, nearness: i32, rng: &mut dyn crate::rng::Draw) -> bool {
-    let map = spread_to_temp(st, nearness, true, viewable, false);
+    let map = crate::borg_flow::with_work(st, |st, w| spread_to_temp(st, w, nearness, true, viewable, false));
 
     /* Attempt to Commit the flow */
     if !borg_flow::borg_flow_commit(st, &map, c"item", i32::from(GOAL_TAKE)) {
@@ -641,7 +641,7 @@ fn take_flow(st: &mut BorgState, viewable: bool, nearness: i32, rng: &mut dyn cr
 /// Prepare to "flow" towards special objects to "take"
 /// (`borg_flow_take_scum`).
 pub fn borg_flow_take_scum(st: &mut BorgState, viewable: bool, nearness: i32, rng: &mut dyn crate::rng::Draw) -> bool {
-    if !scum_select(st, viewable) {
+    if !crate::borg_flow::with_work(st, |st, w| scum_select(st, w, viewable)) {
         return false;
     }
     scum_flow(st, viewable, nearness, rng)
@@ -649,7 +649,7 @@ pub fn borg_flow_take_scum(st: &mut BorgState, viewable: bool, nearness: i32, rn
 
 /// The object selection of `borg_flow_take_scum`: fills `borg_temp_*`; false when
 /// there is nothing to take.
-fn scum_select(st: &mut BorgState, viewable: bool) -> bool {
+fn scum_select(st: &BorgState, w: &mut crate::borg_flow::FlowWork, viewable: bool) -> bool {
     /* Efficiency -- Nothing to take */
     if st.takes.cnt == 0 {
         return false;
@@ -661,7 +661,7 @@ fn scum_select(st: &mut BorgState, viewable: bool) -> bool {
     }
 
     /* Nothing yet */
-    st.flow.temp_n = 0;
+    w.temp_n = 0;
 
     /* Check for an existing "up stairs" */
     let (b_stair, _) = nearest_up_stair(&st.borg, &st.stairs);
@@ -692,21 +692,21 @@ fn scum_select(st: &mut BorgState, viewable: bool) -> bool {
         }
 
         /* don't go too far from the stairs */
-        if borg_flow_misc::borg_flow_far_from_stairs(st, loc { x: x, y: y }, b_stair) {
+        if borg_flow_misc::borg_flow_far_from_stairs(st, w, loc { x: x, y: y }, b_stair) {
             continue;
         }
 
         /* Careful -- Remember it */
-        st.flow.temp_push(loc { y: y, x: x });
+        w.temp_push(loc { y: y, x: x });
     }
 
     /* Nothing to take */
-    st.flow.temp_n != 0
+    w.temp_n != 0
 }
 
 /// The flow part of `borg_flow_take_scum`, after `scum_select`.
 fn scum_flow(st: &mut BorgState, viewable: bool, nearness: i32, rng: &mut dyn crate::rng::Draw) -> bool {
-    let map = spread_to_temp(st, nearness, true, viewable, true);
+    let map = crate::borg_flow::with_work(st, |st, w| spread_to_temp(st, w, nearness, true, viewable, true));
 
     /* Attempt to Commit the flow */
     if !borg_flow::borg_flow_commit(st, &map, c"Scum item", i32::from(GOAL_TAKE)) {

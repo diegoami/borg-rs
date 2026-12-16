@@ -169,7 +169,7 @@ pub fn observe_kill_move(
             flicker = true;
 
             // Recalculate danger
-            st.danger.wipe = true;
+            st.work.get_mut().wipe = true;
 
             // Clear monster flow goals
             st.borg.goal.forget();
@@ -205,7 +205,7 @@ pub fn observe_kill_move(
             );
 
             // Recalculate danger
-            st.danger.wipe = true;
+            st.work.get_mut().wipe = true;
 
             // Clear goals
             clear_goal_after_move(st, loc { x, y });
@@ -613,7 +613,7 @@ pub fn borg_locate_kill(st: &mut BorgState, who: &[u8], mut c: loc, r: i32, rng:
         }
 
         // Recalculate danger
-        st.danger.wipe = true;
+        st.work.get_mut().wipe = true;
 
         // Clear goals
         st.borg.goal.forget();
