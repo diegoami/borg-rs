@@ -12,7 +12,8 @@ from unittest.mock import call, patch
 
 import check
 import patched_v17
-from check import (ARMS, DUNGEON_PHASE_ACTIONS, EFFECTS_LOG, ENTRIES, SAVED_EFFECTS, STREAMS, Build, comparison,
+from check import (ARMS, DUNGEON_PHASE_ACTIONS, EFFECTS_LOG, ENTRIES, POST_REFERENCE_ENTRIES, SAVED_EFFECTS, STREAMS,
+                   Build, comparison,
                    check_panel_detection, coverage_entries, cure_receipt, missing_escape_stages, saved_outcome, zoo_paths)
 from vault import reject_retired_policy_mode
 
@@ -189,6 +190,10 @@ class GateTests(unittest.TestCase):
         entries["mana_rest"]["calls"] = 1
         first = {"input": 5000, "native": 2000, "candidate": 2001} if mismatches else None
         entries[entry] = {"calls": calls, "mismatches": mismatches, "first": first}
+        if arm != "full":
+            # The frozen shadow reference writes these receipts and predates these entries.
+            for name in POST_REFERENCE_ENTRIES:
+                entries.pop(name, None)
         row = {"schema": "borg-rs/track-r@2", "mode": arm, "entries": entries}
         if arm == "full":
             row["legacy_policy_callbacks"] = 0
@@ -558,6 +563,58 @@ class GateTests(unittest.TestCase):
     def test_different_coverage(self):
         self.write_receipt("check", 41)
         self.assertFalse(self.gate())
+
+    def test_frozen_arms_need_not_carry_entries_added_after_the_reference(self):
+        for arm in ("check", "switch"):
+            entries = json.loads((self.dirs[arm] / "track-r.json").read_text())["entries"]
+            for name in POST_REFERENCE_ENTRIES:
+                self.assertNotIn(name, entries)
+        self.assertTrue(self.gate())
+
+    def test_full_arm_must_carry_entries_added_after_the_reference(self):
+        path = self.dirs["full"] / "track-r.json"
+        row = json.loads(path.read_text())
+        for name in POST_REFERENCE_ENTRIES:
+            with self.subTest(entry=name):
+                without = {**row, "entries": {key: value for key, value in row["entries"].items() if key != name}}
+                path.write_text(json.dumps(without))
+                self.assertFalse(self.gate())
+                path.write_text(json.dumps(row))
+
+    def test_full_arm_must_reach_entries_added_after_the_reference(self):
+        path = self.dirs["full"] / "track-r.json"
+        row = json.loads(path.read_text())
+        for name in POST_REFERENCE_ENTRIES:
+            with self.subTest(entry=name):
+                row["entries"][name]["calls"] = 0
+                path.write_text(json.dumps(row))
+                self.assertFalse(self.gate())
+                report = json.loads((self.output / "comparison.json").read_text())
+                self.assertIn(f"full: {name} has no coverage", report["failures"])
+                self.assertNotIn(f"check: {name} has no coverage", report["failures"])
+                self.assertNotIn(f"switch: {name} has no coverage", report["failures"])
+                row["entries"][name]["calls"] = 42
+                path.write_text(json.dumps(row))
+
+    def test_frozen_arms_reject_entries_the_reference_cannot_emit(self):
+        path = self.dirs["check"] / "track-r.json"
+        row = json.loads(path.read_text())
+        for name in POST_REFERENCE_ENTRIES:
+            with self.subTest(entry=name):
+                row["entries"][name] = {"calls": 1, "mismatches": 0, "first": None}
+                path.write_text(json.dumps(row))
+                self.assertFalse(self.gate())
+                del row["entries"][name]
+                path.write_text(json.dumps(row))
+
+    def test_frozen_arms_still_require_every_older_entry(self):
+        for arm in ("check", "switch"):
+            path = self.dirs[arm] / "track-r.json"
+            row = json.loads(path.read_text())
+            with self.subTest(arm=arm):
+                path.write_text(json.dumps({**row, "entries": {k: v for k, v in row["entries"].items() if k != "wall_like"}}))
+                self.assertFalse(self.gate())
+                path.write_text(json.dumps(row))
 
     def test_detects_different_effect_order_with_equal_policy_calls(self):
         self.write_effects("switch", draws=(71, 3))

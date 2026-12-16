@@ -1513,14 +1513,15 @@ fn borg_notice_equipment(st: &mut BorgState) {
     }
 
     {
-        use crate::track_r::trait_skills::{Finish, LevelSkills, Skills, StatBonuses};
+        use crate::track_r::equipment_closeout::{ClassSkills, Closeout, StatBonuses, Traits};
 
         /* The engine reads keep their original order: the bravery flag, the
          * nine class skills scaled by level, then the priest's weapon flag.
-         * The arithmetic that follows is typed policy. */
+         * The donor read the weapon flag after the arithmetic. It is read here
+         * before it, which no trait value can change. */
         let bravery_at_30 = engine::player_has(PF_BRAVERY_30);
         let character_level = t(st, BI_CLEVEL);
-        let level = LevelSkills {
+        let level = ClassSkills {
             disarm_phys: level_skill(st, SKILL_DISARM_PHYS),
             disarm_magic: level_skill(st, SKILL_DISARM_MAGIC),
             device: level_skill(st, SKILL_DEVICE),
@@ -1531,27 +1532,28 @@ fn borg_notice_equipment(st: &mut BorgState) {
             bow: level_skill(st, SKILL_TO_HIT_BOW),
             throw: level_skill(st, SKILL_TO_HIT_THROW),
         };
-        let blessed_weapon_penalty = engine::player_has(PF_BLESS_WEAPON)
+        let priest_weapon_adjustment = engine::player_has(PF_BLESS_WEAPON)
             && (u32::from(weapon.tval) == TV_HAFTED || of_has(&weapon.flags, OF_BLESSED));
 
         let mut t = tr(st);
-        let finished = crate::track_r::trait_skills(Finish {
-            current: Skills {
-                stealth: t[BI_STL],
-                disarm_phys: t[BI_DISP],
-                disarm_magic: t[BI_DISM],
-                device: t[BI_DEV],
-                save: t[BI_SAV],
-                search: t[BI_SRCH],
-                melee: t[BI_THN],
-                bow: t[BI_THB],
-                throw: t[BI_THT],
-                dig: t[BI_DIG],
-                to_hit: t[BI_TOHIT],
-                to_dam: t[BI_TODAM],
-                armor: t[BI_ARMOR],
-                resist_fear: t[BI_RFEAR],
-            },
+        let before = Traits {
+            stealth: t[BI_STL],
+            disarm_phys: t[BI_DISP],
+            disarm_magic: t[BI_DISM],
+            device: t[BI_DEV],
+            save: t[BI_SAV],
+            search: t[BI_SRCH],
+            melee: t[BI_THN],
+            bow: t[BI_THB],
+            throw: t[BI_THT],
+            dig: t[BI_DIG],
+            to_hit: t[BI_TOHIT],
+            to_dam: t[BI_TODAM],
+            armor: t[BI_ARMOR],
+            resist_fear: t[BI_RFEAR],
+        };
+        let after = crate::track_r::equipment_closeout(Closeout {
+            current: before,
             level,
             stats: StatBonuses {
                 dex_disarm: BORG_ADJ_DEX_DIS[t[BI_DEX_INDEX] as usize],
@@ -1562,22 +1564,31 @@ fn borg_notice_equipment(st: &mut BorgState) {
             character_level,
             bravery_at_30,
             afraid: t[BI_ISAFRAID] != 0 || t[BI_CRSFEAR] != 0,
-            blessed_weapon_penalty,
+            priest_weapon_adjustment,
         });
-        t[BI_STL] = finished.stealth;
-        t[BI_DISP] = finished.disarm_phys;
-        t[BI_DISM] = finished.disarm_magic;
-        t[BI_DEV] = finished.device;
-        t[BI_SAV] = finished.save;
-        t[BI_SRCH] = finished.search;
-        t[BI_THN] = finished.melee;
-        t[BI_THB] = finished.bow;
-        t[BI_THT] = finished.throw;
-        t[BI_DIG] = finished.dig;
-        t[BI_TOHIT] = finished.to_hit;
-        t[BI_TODAM] = finished.to_dam;
-        t[BI_ARMOR] = finished.armor;
-        t[BI_RFEAR] = finished.resist_fear;
+
+        /* Write only what changed, as the donor did, so a later section of this
+         * function never has a trait it set overwritten by a stale copy. */
+        for (index, was, now) in [
+            (BI_STL, before.stealth, after.stealth),
+            (BI_DISP, before.disarm_phys, after.disarm_phys),
+            (BI_DISM, before.disarm_magic, after.disarm_magic),
+            (BI_DEV, before.device, after.device),
+            (BI_SAV, before.save, after.save),
+            (BI_SRCH, before.search, after.search),
+            (BI_THN, before.melee, after.melee),
+            (BI_THB, before.bow, after.bow),
+            (BI_THT, before.throw, after.throw),
+            (BI_DIG, before.dig, after.dig),
+            (BI_TOHIT, before.to_hit, after.to_hit),
+            (BI_TODAM, before.to_dam, after.to_dam),
+            (BI_ARMOR, before.armor, after.armor),
+            (BI_RFEAR, before.resist_fear, after.resist_fear),
+        ] {
+            if was != now {
+                t[index] = now;
+            }
+        }
     }
 
     /*** Count needed enchantment ***/

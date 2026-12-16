@@ -1,9 +1,10 @@
-//! Class, level and penalty adjustments applied to the skill traits at the
-//! end of the equipment notice (R10.1).
+//! The closing adjustments of the equipment notice (R10.1): class and level
+//! skill bonuses, the stealth and digging limits, the Resist Fear grant, the
+//! fear penalty and the priest weapon adjustment.
 
-/// The trait values this step reads and writes.
+/// The trait values this step reads and writes. They are not all skills.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) struct Skills {
+pub(crate) struct Traits {
     pub(crate) stealth: i32,
     pub(crate) disarm_phys: i32,
     pub(crate) disarm_magic: i32,
@@ -20,9 +21,9 @@ pub(crate) struct Skills {
     pub(crate) resist_fear: i32,
 }
 
-/// The class skill scaled by level, one value per skill.
+/// The class skills scaled by the maximum level, one value per skill.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) struct LevelSkills {
+pub(crate) struct ClassSkills {
     pub(crate) disarm_phys: i32,
     pub(crate) disarm_magic: i32,
     pub(crate) device: i32,
@@ -44,21 +45,25 @@ pub(crate) struct StatBonuses {
 }
 
 #[derive(Clone, Copy, Debug)]
-pub(crate) struct Finish {
-    pub(crate) current: Skills,
-    pub(crate) level: LevelSkills,
+pub(crate) struct Closeout {
+    pub(crate) current: Traits,
+    pub(crate) level: ClassSkills,
     pub(crate) stats: StatBonuses,
+    /// The current level (`BI_CLEVEL`), which gates the Resist Fear grant. The
+    /// class skills are scaled by the maximum level instead (`level_skill`).
     pub(crate) character_level: i32,
     /// The race or class grants Resist Fear at level 30 (high-level warriors).
     pub(crate) bravery_at_30: bool,
     /// Afraid from a spell or effect, or cursed with fear.
     pub(crate) afraid: bool,
-    /// A priest wielding a weapon that is neither blessed nor hafted.
-    pub(crate) blessed_weapon_penalty: bool,
+    /// A priest (`PF_BLESS_WEAPON`) wielding a hafted or blessed weapon. The
+    /// donor then adds 2 to hit and damage. Its C comment, "non-blessed edged
+    /// weapons", describes the opposite of the condition the code tests.
+    pub(crate) priest_weapon_adjustment: bool,
 }
 
-impl Finish {
-    pub(crate) fn apply(self) -> Skills {
+impl Closeout {
+    pub(crate) fn apply(self) -> Traits {
         let mut s = self.current;
 
         /* Reward high level warriors with Resist Fear */
@@ -97,8 +102,8 @@ impl Finish {
             s.device = s.device * 95 / 100;
         }
 
-        /* Priest weapon penalty for non-blessed edged weapons */
-        if self.blessed_weapon_penalty {
+        /* Priest weapon adjustment, as the donor applies it */
+        if self.priest_weapon_adjustment {
             s.to_hit += 2;
             s.to_dam += 2;
         }
@@ -111,7 +116,7 @@ impl Finish {
 mod tests {
     use super::*;
 
-    const ZERO: Skills = Skills {
+    const ZERO: Traits = Traits {
         stealth: 0,
         disarm_phys: 0,
         disarm_magic: 0,
@@ -127,7 +132,7 @@ mod tests {
         armor: 0,
         resist_fear: 0,
     };
-    const NO_LEVEL: LevelSkills = LevelSkills {
+    const NO_LEVEL: ClassSkills = ClassSkills {
         disarm_phys: 0,
         disarm_magic: 0,
         device: 0,
@@ -141,20 +146,20 @@ mod tests {
     const NO_STATS: StatBonuses =
         StatBonuses { dex_disarm: 0, int_disarm: 0, int_device: 0, wis_save: 0 };
 
-    fn base() -> Finish {
-        Finish {
+    fn base() -> Closeout {
+        Closeout {
             current: ZERO,
             level: NO_LEVEL,
             stats: NO_STATS,
             character_level: 1,
             bravery_at_30: false,
             afraid: false,
-            blessed_weapon_penalty: false,
+            priest_weapon_adjustment: false,
         }
     }
 
     /// The block as it was written before R10.1, on a plain array.
-    fn original(f: Finish) -> Skills {
+    fn original(f: Closeout) -> Traits {
         let mut t = [
             f.current.stealth,      // 0
             f.current.disarm_phys,  // 1
@@ -197,11 +202,11 @@ mod tests {
             t[12] += 8;
             t[3] = t[3] * 95 / 100;
         }
-        if f.blessed_weapon_penalty {
+        if f.priest_weapon_adjustment {
             t[10] += 2;
             t[11] += 2;
         }
-        Skills {
+        Traits {
             stealth: t[0],
             disarm_phys: t[1],
             disarm_magic: t[2],
@@ -272,9 +277,9 @@ mod tests {
     }
 
     #[test]
-    fn the_priest_penalty_adds_two_to_hit_and_damage() {
+    fn the_priest_adjustment_adds_two_to_hit_and_damage() {
         let mut f = base();
-        f.blessed_weapon_penalty = true;
+        f.priest_weapon_adjustment = true;
         let out = f.apply();
         assert_eq!((out.to_hit, out.to_dam), (2, 2));
         f.afraid = true;
@@ -292,8 +297,8 @@ mod tests {
             (seed % (2 * range as u64 + 1)) as i32 - range
         };
         for _ in 0..20_000 {
-            let f = Finish {
-                current: Skills {
+            let f = Closeout {
+                current: Traits {
                     stealth: next(40),
                     disarm_phys: next(80),
                     disarm_magic: next(80),
@@ -309,7 +314,7 @@ mod tests {
                     armor: next(100),
                     resist_fear: next(1).abs(),
                 },
-                level: LevelSkills {
+                level: ClassSkills {
                     disarm_phys: next(40),
                     disarm_magic: next(40),
                     device: next(40),
@@ -329,7 +334,7 @@ mod tests {
                 character_level: next(30).abs() + 1,
                 bravery_at_30: next(1) > 0,
                 afraid: next(1) > 0,
-                blessed_weapon_penalty: next(1) < 0,
+                priest_weapon_adjustment: next(1) < 0,
             };
             assert_eq!(f.apply(), original(f), "{f:?}");
         }
