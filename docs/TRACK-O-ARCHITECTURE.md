@@ -166,6 +166,15 @@ signature therefore says what it can touch.
   `Change`s. Each change is named after the donor's assignment it replaces:
   `NoRetreat(n)`, `TryingUnknown(on)`, `InShop(on)`, `ShopNum(n)`,
   `ResetLevel`, `Goal(GoalChange)` and a few others.
+- **A `Change` or a `Record`?** Some fields can be written both ways: the
+  goal (`Change::Goal` and `Record::Goal`, the same `GoalChange`), the
+  anti-bounce count (`Change::CountBounce`, `Record::Bounce`) and
+  `trying_unknown` (`Change::TryingUnknown`, `Record::TryingUnknown`). They
+  write the same value; they differ in *when*. A `Decides` check's changes
+  are applied the moment it returns, inside `Run::call`; records are applied
+  after the check, with its commands (§2.7). Use a `Change` for what a
+  check decides without acting, and a `Record` for what follows an action
+  the check takes through the executor.
 - **Goals** (`borg_goal.rs`): the goal record changes only through named
   transitions (`forget`, `set_less`, `set_fleeing`, `set_leaving`,
   `leaving_fleeing`, …). The ratchet allows no direct `goal.*` write outside
@@ -208,7 +217,8 @@ loadout and views, never the live records behind them.
   spell's cast count, the no-rest-prep timer after a preparation, the
   see-invisible timer after a detection. The donor wrote these at the call
   site; now `borg_record` hands them to the executor, which writes them in
-  order with the commands.
+  order with the commands. A `Record` and a `Decision`'s `Change` can
+  write the same field; §2.5 says which to use.
 - **`CommandLog`** (`st.cmds`): a decision only needs `&BorgState` to add
   commands and records. The log is applied before anything reads or clears
   the key queue, and before control returns to the engine.

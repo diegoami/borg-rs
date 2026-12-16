@@ -223,7 +223,20 @@ state, or are a decision's result. They move with O20:
 - the caution's escapes and stairs (`borg.escapes`, `stair_more`/`stair_less`);
 - the store's `in_shop`;
 - `ready_morgoth`;
-- `borg.time` marks and `think.*`.
+- `borg.time` marks and `think.*`;
+- the remaining writes of O19's own flags, in decisions O19 did not
+  convert (#551 re-review, R2):
+
+  | write | where (Rust) | the donor |
+  | --- | --- | --- |
+  | `trying_unknown = true` (the unknown wand, the unknown rod) | `borg_fight_attack/borg_fight_attack_device.rs` | `borg-fight-attack.c:2964`, `:3039` |
+  | `antibounce_count++` | `borg_store_buy.rs` (`purchase_done`) | `borg-store-buy.c:1202` |
+  | `antibounce_count++` | `borg_store_sell.rs` | `borg-store-sell.c:1145` |
+  | `needs_new_sea = true` | `borg_flow_glyph.rs` | `borg-flow-glyph.c:99` |
+  | `near.breeder = true` | `borg_think_dungeon/borg_think_dungeon_brave.rs` | `borg-think-dungeon.c:1210` |
+
+  The `TryingUnknown` row above covers the item uses only; the attack's
+  unknown wand and rod are among these.
 
 **Result.**
 
