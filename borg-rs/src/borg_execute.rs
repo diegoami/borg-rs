@@ -472,6 +472,11 @@ fn write_record(st: &mut BorgState, record: Record) {
         Record::NeedsNewSea => st.glyph.needs_new_sea = true,
         Record::NearBreeder => st.borg.near.breeder = true,
         Record::TrackGlyph(at) => {
+            /* The donor's bound travels with the write: a full track keeps
+             * its glyphs, as `if (track_glyph.num < track_glyph.size)` did. */
+            if st.glyph.track.num >= st.glyph.track.size {
+                return;
+            }
             let n = st.glyph.track.num as usize;
             st.glyph.track.x[n] = at.x;
             st.glyph.track.y[n] = at.y;
@@ -575,6 +580,20 @@ mod tests {
         assert_eq!(st.item_use.when_last_quaff, 1234);
         assert_eq!(st.borg.when_shift_panel, 99);
         assert!(!st.borg.need_shift_panel);
+    }
+
+    /// A glyph record on a full track writes nothing, as the donor's bound
+    /// `track_glyph.num < track_glyph.size` did (#551 review, S2).
+    #[test]
+    fn a_glyph_record_on_a_full_track_writes_nothing() {
+        let mut st = BorgState::default();
+        st.glyph.track.init(1);
+        let at = crate::headers::z_type_h::loc { x: 7, y: 3 };
+        let later = crate::headers::z_type_h::loc { x: 9, y: 5 };
+        borg_record(&st.cmds, Record::TrackGlyph(at));
+        borg_record(&st.cmds, Record::TrackGlyph(later));
+        apply_records(&mut st);
+        assert_eq!((st.glyph.track.num, st.glyph.track.x.clone(), st.glyph.track.y.clone()), (1, vec![7], vec![3]));
     }
 
     fn keys(s: &[u8]) -> Vec<keycode_t> {

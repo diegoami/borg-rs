@@ -1288,7 +1288,7 @@ mod engine_free_tests {
         carry(&mut st, 0, KIND_CCW, 5, "5 Potions of Cure Critical Wounds");
         carry(&mut st, 1, KIND_CLW, 3, "3 Potions of Cure Light Wounds");
         carry(&mut st, 2, KIND_CCW, 2, "2 Potions of Cure Critical Wounds");
-        assert!(super::borg_quaff_potion(&mut st, i32::from(SV_POTION_CCW)));
+        assert!(super::borg_quaff_potion(&st, i32::from(SV_POTION_CCW)));
         assert_eq!(st.cmds.recorded(), vec![Command::Quaff(Slot(2))]);
         assert_eq!(st.log.pending(), vec!["# Quaffing 2 Potions of Cure Critical Wounds.".to_string()]);
     }
@@ -1313,7 +1313,7 @@ mod engine_free_tests {
     fn no_potion_of_that_kind_no_quaff() {
         let mut st = warrior();
         carry(&mut st, 0, KIND_CLW, 3, "3 Potions of Cure Light Wounds");
-        assert!(!super::borg_quaff_potion(&mut st, i32::from(SV_POTION_CCW)));
+        assert!(!super::borg_quaff_potion(&st, i32::from(SV_POTION_CCW)));
         assert_eq!(st.cmds.recorded(), vec![]);
     }
 
@@ -1377,13 +1377,13 @@ mod engine_free_tests {
     fn a_scroll_is_read_after_two_escapes_and_not_when_blind() {
         let mut st = warrior();
         carry(&mut st, 3, KIND_PHASE, 4, "4 Scrolls of Phase Door");
-        assert!(super::borg_read_scroll(&mut st, i32::from(SV_SCROLL_PHASE)));
+        assert!(super::borg_read_scroll(&st, i32::from(SV_SCROLL_PHASE)));
         assert_eq!(st.cmds.recorded(), vec![Command::Escape, Command::Escape, Command::Read(Slot(3))]);
 
         let mut st = warrior();
         carry(&mut st, 3, KIND_PHASE, 4, "4 Scrolls of Phase Door");
         st.borg.trait_[BI_ISBLIND as usize] = 1;
-        assert!(!super::borg_read_scroll(&mut st, i32::from(SV_SCROLL_PHASE)));
+        assert!(!super::borg_read_scroll(&st, i32::from(SV_SCROLL_PHASE)));
         assert_eq!(st.cmds.recorded(), vec![]);
     }
 
@@ -1393,22 +1393,22 @@ mod engine_free_tests {
         let mut st = warrior();
         carry(&mut st, 0, KIND_CLW, 3, "3 Potions of Cure Light Wounds");
         carry(&mut st, 1, KIND_RATION, 2, "2 Rations of Food");
-        assert!(super::borg_eat_food_any(&mut st));
+        assert!(super::borg_eat_food_any(&st));
         assert_eq!(st.cmds.recorded(), vec![Command::Eat(Slot(1))]);
         // No food, unhurt: a healing potion is not drunk for its food
         // (the stock Borg drinks it all the same, #502).
         let mut st = warrior();
         carry(&mut st, 0, KIND_CLW, 3, "3 Potions of Cure Light Wounds");
         if cfg!(feature = "vanilla-angband") {
-            assert!(super::borg_eat_food_any(&mut st));
+            assert!(super::borg_eat_food_any(&st));
             assert_eq!(st.cmds.recorded(), vec![Command::Quaff(Slot(0))]);
             return;
         }
-        assert!(!super::borg_eat_food_any(&mut st));
+        assert!(!super::borg_eat_food_any(&st));
         assert_eq!(st.cmds.recorded(), vec![]);
         // No food, hurt: it is.
         st.borg.trait_[BI_CURHP as usize] -= 1;
-        assert!(super::borg_eat_food_any(&mut st));
+        assert!(super::borg_eat_food_any(&st));
         assert_eq!(st.cmds.recorded(), vec![Command::Quaff(Slot(0))]);
     }
 }

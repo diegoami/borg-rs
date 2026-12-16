@@ -152,6 +152,7 @@ check needs:
 |---|---|---|
 | `Reads` | `fn(&BorgState) -> bool` | reads the state; acts only through the executor |
 | `ReadsShows` | `fn(&BorgState, &mut dyn Screen) -> bool` | as `Reads`, and may act on the screen |
+| `ReadsDraws` | `fn(&BorgState, &mut dyn Draw) -> bool` | as `Reads`, and draws from the generator (O18, `dungeon_twitchy`) |
 | `Decides` | `fn(&BorgState) -> Decision` | reads, and returns the changes to the Borg's records it decided |
 | `Plain`, `Draws`, `Shows`, `Both` | `fn(&mut BorgState, …)` | still writes the state directly (the donor's shape), with a generator and/or screen if needed |
 
@@ -346,13 +347,19 @@ to the game view (`game_view.rs`), read at the boundary in `engine.rs`.
 - A check that only reads and acts on the screen is a `ReadsShows` check,
   `fn(&BorgState, &mut dyn Screen) -> bool` (for example
   `dungeon_viewing_delay`). It does not raise the ratchet.
-- There is no read-only kind with a generator: a check that draws is a
-  `Draws` check and takes `&mut BorgState`, which the ratchet counts in
-  `fn_mut_state`. The named exceptions in `baseline.json` match the
-  function's name (not the check's label) by file: `dungeon_*` in
+- A check that only reads and draws from the generator is a `ReadsDraws`
+  check, `fn(&BorgState, &mut dyn Draw) -> bool` (O18, `dungeon_twitchy`).
+  A check that draws and still writes the state directly is a `Draws` check
+  and takes `&mut BorgState`.
+- The check functions are named exceptions in `baseline.json`, matched by
+  the function's name (not the check's label) and file: `dungeon_*` in
   `borg_think_dungeon/borg_think_dungeon_checks_first.rs` and
   `..._checks_then.rs`, `store_*` in `borg_think_store.rs`, `think_*` in
-  `borg_think.rs`. Name the function that way, or the ratchet fails.
+  `borg_think.rs`. Those exceptions cover `fn_mut_state`; a check that moves
+  to a reading kind (`Reads`, `ReadsShows`, `ReadsDraws`) then counts in
+  `fn_ref_state` and needs a named `fn_ref_state` exception of its own (the
+  `fn_ref_state`-for-`fn_mut_state` trade does not cover it). Name the
+  function that way, or the ratchet fails.
 
 **Keep the ratchet green.** If a measure rises, the change either moves code
 back into the old shape (fix it), or has a real reason (add a named exception

@@ -202,6 +202,11 @@ impl WorkSlot {
 /// Lend the flow's work to `f` beside a shared borrow of the state, and put
 /// it back (Track O3, O17). Nothing else happens between, so the work holds
 /// what `f` left in it, as the donor's globals did.
+///
+/// If `f` panics the work is not put back. That cannot hide the first
+/// fault: both profiles abort on a panic (`panic = "abort"`), so the
+/// Borg stops with `f`'s own message before anything reads the slot again
+/// (#551 review, N3).
 pub fn with_work<R>(st: &mut BorgState, f: impl FnOnce(&BorgState, &mut FlowWork) -> R) -> R {
     let mut w = st.work.0.take().expect("the flow work is lent (with_work)");
     let r = f(st, &mut w);
