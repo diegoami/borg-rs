@@ -3,8 +3,15 @@
 
 use super::PATCHED_V17;
 use crate::borg_headers::borg_trait_h::*;
+use crate::headers::list_elements_h::{
+    ELEM_ACID, ELEM_CHAOS, ELEM_COLD, ELEM_DARK, ELEM_DISEN, ELEM_ELEC, ELEM_FIRE, ELEM_LIGHT,
+    ELEM_NETHER, ELEM_NEXUS, ELEM_POIS, ELEM_SHARD, ELEM_SOUND,
+};
+use crate::headers::list_object_flags_h::*;
 
-/// The object flags the race grants, as the notice reads them.
+/// The player's object flags, as `engine::player_flags()` returns them: the
+/// race's, the class's, and Protection from Fear for a level-30 character with
+/// the bravery ability. They are not only the race's.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(crate) struct Flags {
     pub(crate) slow_digest: bool,
@@ -205,6 +212,51 @@ impl ActiveTraits {
 }
 
 impl Racial {
+    /// Builds the input by asking whether the player has an object flag and
+    /// what the race's level is for an element. Each flag and element feeds the
+    /// field the donor tested it for.
+    pub(crate) fn from_sources(has_flag: impl Fn(u32) -> bool, level: impl Fn(u32) -> i32) -> Self {
+        Self {
+            flags: Flags {
+                slow_digest: has_flag(OF_SLOW_DIGEST),
+                feather: has_flag(OF_FEATHER),
+                regen: has_flag(OF_REGEN),
+                telepathy: has_flag(OF_TELEPATHY),
+                see_invis: has_flag(OF_SEE_INVIS),
+                free_act: has_flag(OF_FREE_ACT),
+                hold_life: has_flag(OF_HOLD_LIFE),
+                impact: has_flag(OF_IMPACT),
+                aggravate: has_flag(OF_AGGRAVATE),
+                afraid: has_flag(OF_AFRAID),
+                drain_exp: has_flag(OF_DRAIN_EXP),
+                prot_fear: has_flag(OF_PROT_FEAR),
+                prot_blind: has_flag(OF_PROT_BLIND),
+                prot_conf: has_flag(OF_PROT_CONF),
+                prot_stun: has_flag(OF_PROT_STUN),
+                sust_str: has_flag(OF_SUST_STR),
+                sust_int: has_flag(OF_SUST_INT),
+                sust_wis: has_flag(OF_SUST_WIS),
+                sust_dex: has_flag(OF_SUST_DEX),
+                sust_con: has_flag(OF_SUST_CON),
+            },
+            resist: Resistance {
+                fire: level(ELEM_FIRE),
+                acid: level(ELEM_ACID),
+                cold: level(ELEM_COLD),
+                elec: level(ELEM_ELEC),
+                pois: level(ELEM_POIS),
+                light: level(ELEM_LIGHT),
+                dark: level(ELEM_DARK),
+                sound: level(ELEM_SOUND),
+                shard: level(ELEM_SHARD),
+                nexus: level(ELEM_NEXUS),
+                nether: level(ELEM_NETHER),
+                chaos: level(ELEM_CHAOS),
+                disen: level(ELEM_DISEN),
+            },
+        }
+    }
+
     pub(crate) fn traits(self) -> ActiveTraits {
         let (f, r) = (self.flags, self.resist);
         // Patched-v17 reads the race's acid resistance from acid. The donor
@@ -327,6 +379,101 @@ mod tests {
         seen.sort_unstable();
         seen.dedup();
         assert_eq!(seen.len(), ORDER.len(), "the donor writes 41 distinct indexes");
+    }
+
+    /// The tables below are copied from the donor's source: which flag or
+    /// element feeds which trait, before the rules were typed.
+    const DONOR_FLAGS: [(u32, u32); 20] = [
+        (OF_SLOW_DIGEST, BI_SDIG),
+        (OF_FEATHER, BI_FEATH),
+        (OF_REGEN, BI_REG),
+        (OF_TELEPATHY, BI_ESP),
+        (OF_SEE_INVIS, BI_SINV),
+        (OF_FREE_ACT, BI_FRACT),
+        (OF_HOLD_LIFE, BI_HLIFE),
+        (OF_IMPACT, BI_W_IMPACT),
+        (OF_AGGRAVATE, BI_CRSAGRV),
+        (OF_AFRAID, BI_CRSFEAR),
+        (OF_DRAIN_EXP, BI_CRSDRAIN_XP),
+        (OF_PROT_FEAR, BI_RFEAR),
+        (OF_PROT_BLIND, BI_RBLIND),
+        (OF_PROT_CONF, BI_RCONF),
+        (OF_PROT_STUN, BI_PSTUN),
+        (OF_SUST_STR, BI_SSTR),
+        (OF_SUST_INT, BI_SINT),
+        (OF_SUST_WIS, BI_SWIS),
+        (OF_SUST_DEX, BI_SDEX),
+        (OF_SUST_CON, BI_SCON),
+    ];
+
+    const DONOR_VULNERABLE: [(u32, u32); 4] = [
+        (ELEM_FIRE, BI_CRSFVULN),
+        (ELEM_ACID, BI_CRSAVULN),
+        (ELEM_COLD, BI_CRSCVULN),
+        (ELEM_ELEC, BI_CRSEVULN),
+    ];
+
+    const DONOR_IMMUNE: [(u32, u32); 4] = [
+        (ELEM_FIRE, BI_IFIRE),
+        (ELEM_ACID, BI_IACID),
+        (ELEM_COLD, BI_ICOLD),
+        (ELEM_ELEC, BI_IELEC),
+    ];
+
+    const DONOR_RESISTANT: [(u32, u32); 13] = [
+        ((if PATCHED_V17 { ELEM_ACID } else { ELEM_FIRE }), BI_RACID),
+        (ELEM_ELEC, BI_RELEC),
+        (ELEM_FIRE, BI_RFIRE),
+        (ELEM_COLD, BI_RCOLD),
+        (ELEM_POIS, BI_RPOIS),
+        (ELEM_LIGHT, BI_RLITE),
+        (ELEM_DARK, BI_RDARK),
+        (ELEM_SOUND, BI_RSND),
+        (ELEM_SHARD, BI_RSHRD),
+        (ELEM_NEXUS, BI_RNXUS),
+        (ELEM_NETHER, BI_RNTHR),
+        (ELEM_CHAOS, BI_RKAOS),
+        (ELEM_DISEN, BI_RDIS),
+    ];
+
+    fn active(racial: Racial) -> Vec<u32> {
+        ORDER.iter().filter(|&&t| racial.traits().contains(t)).map(|t| t.index()).collect()
+    }
+
+    #[test]
+    fn each_flag_input_reaches_the_donors_trait() {
+        for (flag, donor) in DONOR_FLAGS {
+            let racial = Racial::from_sources(|f| f == flag, |_| 0);
+            assert_eq!(active(racial), [donor], "flag {flag}");
+        }
+    }
+
+    #[test]
+    fn each_element_input_reaches_the_donors_traits() {
+        let elements = [
+            ELEM_FIRE, ELEM_ACID, ELEM_COLD, ELEM_ELEC, ELEM_POIS, ELEM_LIGHT, ELEM_DARK, ELEM_SOUND,
+            ELEM_SHARD, ELEM_NEXUS, ELEM_NETHER, ELEM_CHAOS, ELEM_DISEN,
+        ];
+        for element in elements {
+            // 2 and 4 sit either side of the immune threshold of exactly 3.
+            for level in [-3, -2, -1, 0, 1, 2, 3, 4] {
+                let racial = Racial::from_sources(|_| false, |e| if e == element { level } else { 0 });
+                let mut expected = Vec::new();
+                if level == -1 {
+                    expected.extend(DONOR_VULNERABLE.iter().filter(|(e, _)| *e == element).map(|(_, bi)| *bi));
+                }
+                if level == 3 {
+                    expected.extend(DONOR_IMMUNE.iter().filter(|(e, _)| *e == element).map(|(_, bi)| *bi));
+                }
+                if level > 0 {
+                    expected.extend(DONOR_RESISTANT.iter().filter(|(e, _)| *e == element).map(|(_, bi)| *bi));
+                }
+                let mut got = active(racial);
+                got.sort_unstable();
+                expected.sort_unstable();
+                assert_eq!(got, expected, "element {element} at level {level}");
+            }
+        }
     }
 
     #[test]

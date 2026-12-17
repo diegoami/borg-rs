@@ -777,46 +777,11 @@ fn borg_notice_equipment(st: &mut BorgState) {
         /* The race's flags, vulnerabilities, immunities, resistances,
          * protections and sustains. The rules are typed policy; the adapter
          * reads and writes in the donor's order. */
-        use crate::track_r::racial_traits::{Flags, Racial, Resistance, ORDER};
-        let racial = crate::track_r::racial_traits(Racial {
-            flags: Flags {
-                slow_digest: of_has(&f, OF_SLOW_DIGEST),
-                feather: of_has(&f, OF_FEATHER),
-                regen: of_has(&f, OF_REGEN),
-                telepathy: of_has(&f, OF_TELEPATHY),
-                see_invis: of_has(&f, OF_SEE_INVIS),
-                free_act: of_has(&f, OF_FREE_ACT),
-                hold_life: of_has(&f, OF_HOLD_LIFE),
-                impact: of_has(&f, OF_IMPACT),
-                aggravate: of_has(&f, OF_AGGRAVATE),
-                afraid: of_has(&f, OF_AFRAID),
-                drain_exp: of_has(&f, OF_DRAIN_EXP),
-                prot_fear: of_has(&f, OF_PROT_FEAR),
-                prot_blind: of_has(&f, OF_PROT_BLIND),
-                prot_conf: of_has(&f, OF_PROT_CONF),
-                prot_stun: of_has(&f, OF_PROT_STUN),
-                sust_str: of_has(&f, OF_SUST_STR),
-                sust_int: of_has(&f, OF_SUST_INT),
-                sust_wis: of_has(&f, OF_SUST_WIS),
-                sust_dex: of_has(&f, OF_SUST_DEX),
-                sust_con: of_has(&f, OF_SUST_CON),
-            },
-            resist: Resistance {
-                fire: res(ELEM_FIRE),
-                acid: res(ELEM_ACID),
-                cold: res(ELEM_COLD),
-                elec: res(ELEM_ELEC),
-                pois: res(ELEM_POIS),
-                light: res(ELEM_LIGHT),
-                dark: res(ELEM_DARK),
-                sound: res(ELEM_SOUND),
-                shard: res(ELEM_SHARD),
-                nexus: res(ELEM_NEXUS),
-                nether: res(ELEM_NETHER),
-                chaos: res(ELEM_CHAOS),
-                disen: res(ELEM_DISEN),
-            },
-        });
+        use crate::track_r::racial_traits::{Racial, ORDER};
+        let racial = crate::track_r::racial_traits(Racial::from_sources(
+            |flag| of_has(&f, flag),
+            res,
+        ));
         for which in ORDER {
             if racial.contains(which) {
                 t[which.index()] = 1;
