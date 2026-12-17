@@ -111,8 +111,8 @@ part's mutable borrow.
 ## borg_execute.rs
 
 - owns: `st.cmds`
-- writes: `st.borg.antibounce_count`, `st.borg.goal`, `st.borg.near`, `st.borg.need_shift_panel`, `st.borg.no_rest_prep`, `st.borg.see_inv`, `st.borg.time`, `st.borg.trying_unknown`, `st.borg.when_shift_panel`, `st.fight_attack.successful_target`, `st.fight_attack.target_closest`, `st.glyph.needs_new_sea`, `st.glyph.track`, `st.item_use.when_last_quaff`, `st.magic.magics`, `st.projection.target_loc`, `st.work` (3 functions take the state mutably)
-- reads: `st.borg`, `st.cmds`, `st.fight_attack`, `st.glyph`, `st.item_use`, `st.magic`, `st.projection`
+- writes: `st.borg.antibounce_count`, `st.borg.goal`, `st.borg.in_shop`, `st.borg.near`, `st.borg.need_shift_panel`, `st.borg.no_rest_prep`, `st.borg.see_inv`, `st.borg.time`, `st.borg.trying_unknown`, `st.borg.when_shift_panel`, `st.buy`, `st.core.cfg`, `st.fight_attack.successful_target`, `st.fight_attack.target_closest`, `st.glyph.needs_new_sea`, `st.glyph.track`, `st.item_use.when_last_quaff`, `st.magic.magics`, `st.projection.target_loc`, `st.store_sell`, `st.work` (3 functions take the state mutably)
+- reads: `st.borg`, `st.cmds`, `st.core`, `st.fight_attack`, `st.glyph`, `st.item_use`, `st.magic`, `st.projection`
 - records: `st.cmds`
 - lends the state to: `borg_io.rs`
 - game: engine (1 uses)
@@ -504,7 +504,7 @@ part's mutable borrow.
 ## borg_store_buy.rs
 
 - owns: `st.buy`
-- writes: `st.borg.antibounce_count`, `st.borg.goal`, `st.borg.in_shop`, `st.buy`, `st.buy.money_scum_ware`, `st.buy.money_scum_who`, `st.core.cfg`, `st.store.shops`, `st.trait_swap`, `st.trait_swap.armour_swap_value`, `st.trait_swap.weapon_swap_value` (26 functions take the state mutably)
+- writes: `st.borg.goal`, `st.buy`, `st.buy.money_scum_ware`, `st.buy.money_scum_who`, `st.core.cfg`, `st.store.shops`, `st.trait_swap`, `st.trait_swap.armour_swap_value`, `st.trait_swap.weapon_swap_value` (20 functions take the state mutably)
 - reads: `st.borg`, `st.cmds`, `st.core`, `st.game`, `st.item_val`, `st.items`, `st.log`, `st.store`, `st.store_sell`, `st.think`
 - records: `st.cmds`, `st.log`
 - views: `Me`, `Means`
@@ -514,8 +514,8 @@ part's mutable borrow.
 ## borg_store_sell.rs
 
 - owns: `st.store_sell`
-- writes: `st.borg.antibounce_count`, `st.borg.goal`, `st.borg.in_shop`, `st.store.shops`, `st.store_sell`, `st.store_sell.best_item`, `st.store_sell.test_item` (14 functions take the state mutably)
-- reads: `st.borg`, `st.buy`, `st.cmds`, `st.core`, `st.game`, `st.item_val`, `st.items`, `st.log`, `st.store`, `st.think`
+- writes: `st.borg.goal`, `st.store.shops`, `st.store_sell.best_item`, `st.store_sell.test_item` (11 functions take the state mutably)
+- reads: `st.borg`, `st.buy`, `st.cmds`, `st.core`, `st.game`, `st.item_val`, `st.items`, `st.log`, `st.store`, `st.store_sell`, `st.think`
 - records: `st.cmds`, `st.log`
 - views: `Me`, `Means`
 - lends the state to: `borg_trait.rs`
@@ -544,7 +544,7 @@ part's mutable borrow.
 ## borg_think_dungeon_util.rs
 
 - owns: nothing
-- writes: `st.borg.antibounce_count`, `st.borg.goal`, `st.borg.in_shop`, `st.borg.stair_less`, `st.borg.stair_more`, `st.borg.time`, `st.cave`, `st.flow_misc.track_vein`, `st.stairs.less`, `st.stairs.more`, `st.update.do_update_lite`, `st.update.do_update_view`, `st.work` (9 functions take the state mutably)
+- writes: `st.borg.goal`, `st.borg.stair_less`, `st.borg.stair_more`, `st.borg.time`, `st.cave`, `st.flow_misc.track_vein`, `st.stairs.less`, `st.stairs.more`, `st.update.do_update_lite`, `st.update.do_update_view`, `st.work` (8 functions take the state mutably)
 - reads: `st.act`, `st.borg`, `st.cmds`, `st.core`, `st.danger`, `st.flow_misc`, `st.game`, `st.item_val`, `st.items`, `st.log`, `st.prepared`, `st.stairs`, `st.think_dungeon`, `st.update`
 - records: `st.cmds`, `st.log`
 - views: `Means`
@@ -591,7 +591,7 @@ part's mutable borrow.
 - writes: `st.borg.goal`, `st.borg.in_shop`, `st.borg.time`, `st.borg.trait_`, `st.core.cfg`, `st.game`, `st.items.items`, `st.store.shops`, `st.think.shop_num`, `st.think.town_action`, `st.think.town_live` (8 functions take the state mutably)
 - reads: `st.borg`, `st.cmds`, `st.core`, `st.items`, `st.log`, `st.store`, `st.think`
 - records: `st.cmds`, `st.log`
-- lends the state to: `borg_io.rs`, `borg_store_buy.rs`, `borg_store_sell.rs`, `borg_town_shadow.rs`
+- lends the state to: `borg_io.rs`, `borg_store_buy.rs`, `borg_town_shadow.rs`
 - game: game view
 
 ## borg_town_packing.rs

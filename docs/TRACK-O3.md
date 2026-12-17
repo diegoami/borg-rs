@@ -315,3 +315,50 @@ defence and `borg_dimension_door` take `&BorgState` (26 functions).
 | `fn_ref_state` | 287 | 313 |
 | Decision functions in `mut-functions.md` | 334 | 308 |
 | Raw `&mut` functions | 530 | 504 |
+
+## O20b: a purchase's and a sale's bookkeeping are records
+
+**What moved.** A purchase or sale in a store, and money scumming in town,
+end with bookkeeping the donor wrote right after it queued the keys. They
+are records now:
+
+| Record | The donor's write | Where |
+| --- | --- | --- |
+| `Bought(Deal)`, `Sold(Deal)` | the item's `pval`, `tval`, `sval` and the shop in `bought_item_*` / `sold_item_*` (the list wraps at 9) | `buy_selected`, `sell_selected` |
+| `Goal(ClearShop)` | `goal.shop = goal.ware = goal.item = -1` | `purchase_done`, `sell_selected` |
+| `Bounce` | `antibounce_count++` | the same (the store writes of re-review R2) |
+| `InShop(false)` | `borg.in_shop = false` | the same, and `borg_money_scum` |
+| `MoneyScumOff` | `BORG_MONEY_SCUM_AMOUNT = 0` after a dear purchase | `reset_money_scum` |
+| `BounceSet(1)`, `LevelClock(1)`, `Goal(Aim(g))` | `antibounce_count = 1`, `time.level = 1`, the twitch's grid | `borg_money_scum` |
+
+**What reads them before the executor.** Nothing in the check: a purchase
+or sale returns `true` at once, and the store think returns with it. The
+one path that returns `false` after writing (a ware that vanished,
+`purchase_done` on the paranoid path) ends the store think's check too, so
+the next check reads the goal after the executor. The money-scum note
+printed the amount it had just set; it prints 0, the value it set.
+
+The live town planner confirms a purchase between checks, when it settles
+the last action (`confirm_purchase`, `borg_town_live.rs`). That path still
+writes directly, so nothing it writes waits for a check's end.
+
+**What changed shape.** `buy_selected`, `sell_selected`,
+`borg_think_shop_buy`, `borg_think_shop_sell`, `take_selected_for_sale`,
+`sell_one_selected`, `borg_money_scum`, `purchase_done`,
+`remember_purchase` and `reset_money_scum` no longer take
+`&mut BorgState`. The four helpers take only the parts they use: the
+command log, the note log, the settings.
+
+**Not done here.** The store think (`borg_think_store`) and the town
+planner's executor still write other state (`in_shop` on entry, the
+planner's pending actions). The glyph flow's `needs_new_sea` and the
+breeder flag remain direct writes in functions that write other state.
+
+**Result.**
+
+| Measure | Before | After |
+| --- | --- | --- |
+| `fn_mut_state` | 374 | 364 |
+| `fn_ref_state` | 313 | 320 |
+| Decision functions in `mut-functions.md` | 308 | 299 |
+| Raw `&mut` functions | 504 | 494 |

@@ -423,6 +423,21 @@ pub enum Record {
     TempList(Vec<(i32, i32)>),
     /// The Borg targeted this location (`target_loc`, O20)
     TargetLoc(crate::headers::z_type_h::loc),
+    /// The Borg left (or entered) a store (`borg.in_shop`, O20)
+    InShop(bool),
+    /// The anti-bounce count starts again (`borg.antibounce_count = n`,
+    /// O20)
+    BounceSet(i16),
+    /// The level clock starts again (`borg.time.level = t`, O20)
+    LevelClock(crate::borg::BorgTime),
+    /// A purchase to remember: the item's pval, tval and sval and the shop
+    /// (`bought_item_*`, O20)
+    Bought(crate::borg_store_buy::Deal),
+    /// A sale to remember (`sold_item_*`, O20)
+    Sold(crate::borg_store_buy::Deal),
+    /// A purchase this big ends money scumming
+    /// (`BORG_MONEY_SCUM_AMOUNT = 0`, O20)
+    MoneyScumOff,
 }
 
 /// Hand a record of an action to the executor (Track O2, O13b).
@@ -507,6 +522,14 @@ fn write_record(st: &mut BorgState, record: Record) {
             }
         }
         Record::TargetLoc(t) => st.projection.target_loc = t,
+        Record::InShop(on) => st.borg.in_shop = on,
+        Record::BounceSet(n) => st.borg.antibounce_count = n,
+        Record::LevelClock(t) => st.borg.time.level = t,
+        Record::Bought(deal) => crate::borg_store_buy::remember_bought(&mut st.buy, deal),
+        Record::Sold(deal) => crate::borg_store_sell::remember_sold(&mut st.store_sell, deal),
+        Record::MoneyScumOff => {
+            st.core.cfg[crate::borg_headers::borg_h::BORG_MONEY_SCUM_AMOUNT as usize] = 0
+        }
     }
 }
 
@@ -645,6 +668,38 @@ mod tests {
         assert!(!st.borg.goal.waiting);
         assert_eq!((st.borg.goal.g.x, st.borg.goal.g.y), (12, 4));
         assert_eq!((st.projection.target_loc.x, st.projection.target_loc.y), (12, 4));
+    }
+
+    /// The O20 store records write what the donor's purchase, sale and
+    /// money scum wrote, when the executor applies them.
+    #[test]
+    fn the_store_records_write_the_donors_assignments() {
+        use crate::borg_store_buy::Deal;
+        let mut st = BorgState::default();
+        st.core.cfg = crate::borg_init::BORG_SETTINGS.iter().map(|s| s.default_value).collect();
+        st.core.cfg[crate::borg_headers::borg_h::BORG_MONEY_SCUM_AMOUNT as usize] = 500;
+        st.borg.in_shop = true;
+        st.borg.antibounce_count = 7;
+        st.buy.bought_item_nxt = 9;
+        let deal = Deal { pval: 1, tval: 2, sval: 3, store: 4 };
+        for r in [
+            Record::Bought(deal),
+            Record::Sold(deal),
+            Record::InShop(false),
+            Record::BounceSet(1),
+            Record::LevelClock(1),
+            Record::MoneyScumOff,
+        ] {
+            borg_record(&st.cmds, r);
+        }
+        assert!(st.borg.in_shop, "nothing is written before the executor runs");
+        apply_records(&mut st);
+        assert!(!st.borg.in_shop);
+        assert_eq!((st.borg.antibounce_count, st.borg.time.level), (1, 1));
+        assert_eq!(st.core.cfg[crate::borg_headers::borg_h::BORG_MONEY_SCUM_AMOUNT as usize], 0);
+        /* the bought list wraps at 9, as the donor's did */
+        assert_eq!((st.buy.bought_item_nxt, st.buy.bought_item_tval[0], st.buy.bought_item_store[0]), (1, 2, 4));
+        assert_eq!((st.store_sell.sold_item_nxt, st.store_sell.sold_item_sval[0], st.store_sell.sold_item_pval[0]), (1, 3, 1));
     }
 
     fn keys(s: &[u8]) -> Vec<keycode_t> {

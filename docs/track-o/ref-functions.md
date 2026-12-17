@@ -8,7 +8,7 @@ the state to nothing could take its parts (`harness/track-o/views.py`);
 its row says what the tool does not narrow (a method, a returned
 borrow, a name defined in several places or called another way).
 
-336 functions (the ratchet's raw `fn_ref_state`, before its named exceptions). checks of a table: 39, could take its parts: 18, hands on the whole state: 253, reads more than 3 parts: 26.
+343 functions (the ratchet's raw `fn_ref_state`, before its named exceptions). checks of a table: 39, could take its parts: 18, hands on the whole state: 258, reads more than 3 parts: 28.
 
 ## checks of a table
 
@@ -310,8 +310,13 @@ borrow, a name defined in several places or called another way).
 | borg_magic_play.rs | `borg_play_magic` | `st.borg`, `st.cave`, `st.cmds`, `st.game`, `st.log`, `st.magic` | `borg_spell` |  |
 | borg_power/borg_power_equipment.rs | `borg_power_equipment` |  | `(a view: Me::of, Means::of, Kit)`, `Me::of`, `borg_power_equipment_as` |  |
 | borg_projection.rs | `borg_projectable` | `st.borg`, `st.cave`, `st.danger` | `(a view: Me::of, Means::of, Kit)`, `Me::of` |  |
+| borg_store_buy.rs | `borg_think_shop_buy` |  | `buy_selected` |  |
+| borg_store_buy.rs | `take_selected_for_sale` |  | `buy_selected` |  |
 | borg_store_sell.rs | `borg_object_similar` | `st.store` | `(a view: Me::of, Means::of, Kit)`, `Me::of` |  |
+| borg_store_sell.rs | `borg_think_shop_sell` |  | `sell_selected` |  |
 | borg_store_sell.rs | `pack_slots` |  | `(a view: Me::of, Means::of, Kit)`, `Me::of` | name shared with another function or method |
+| borg_store_sell.rs | `sell_one_selected` |  | `sell_selected` |  |
+| borg_store_sell.rs | `sell_selected` | `st.borg`, `st.cmds`, `st.items`, `st.log`, `st.think` | `(a view: Me::of, Means::of, Kit)`, `Means::of` |  |
 | borg_town_budget.rs | `Budget::of` | `st.core`, `st.item_val`, `st.store` | `Facts::of`, `urgent_needs` | method, name shared with another function or method |
 | borg_town_capability.rs | `audit` | `st.borg`, `st.item_val`, `st.items` | `(an environment holding the state)` |  |
 | borg_town_capability.rs | `observe` | `st.borg`, `st.cfg`, `st.game`, `st.item_val`, `st.items`, `st.magic`, `st.store` | `(a view: Me::of, Means::of, Kit)`, `(an environment holding the state)`, `Means::of`, `Packing::of` | name shared with another function or method |
@@ -360,7 +365,9 @@ borrow, a name defined in several places or called another way).
 | borg_junk.rs | `borg_destroy_floor` | `st.borg`, `st.cave`, `st.cmds`, `st.game`, `st.log`, `st.takes` |  |  |
 | borg_power/borg_power_equipment.rs | `borg_power_equipment_as` | `st.act`, `st.cfg`, `st.game`, `st.item_val` |  |  |
 | borg_projection.rs | `borg_target` | `st.borg`, `st.cave`, `st.cmds`, `st.kills`, `st.log` |  |  |
+| borg_store_buy.rs | `buy_selected` | `st.borg`, `st.cmds`, `st.core`, `st.game`, `st.log`, `st.store`, `st.think` |  |  |
 | borg_store_sell.rs | `borg_good_sell_as` | `st.buy`, `st.cfg`, `st.game`, `st.item_val`, `st.store` |  |  |
+| borg_think_dungeon_util.rs | `borg_money_scum` | `st.borg`, `st.cave`, `st.cfg`, `st.cmds`, `st.game`, `st.log` |  |  |
 | borg_town_dump.rs | `push_integer_record_at` | `st.borg`, `st.game`, `st.items`, `st.store` |  |  |
 | borg_trait.rs | `Kit::copy_of` | `st.borg`, `st.home`, `st.items`, `st.trait_swap`, `st.traits` |  | method, name shared with another function or method |
 | borg_trait_swap.rs | `borg_notice_armour_swap` | `st.core`, `st.game`, `st.kills`, `st.magic` |  |  |
