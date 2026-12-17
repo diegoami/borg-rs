@@ -1053,6 +1053,25 @@ mod tests {
         assert!(c.notes[0].starts_with("# Walking onto and deleting a '") && c.notes[1].starts_with("# Forgetting an object '"), "{:?}", c.notes);
     }
 
+    /// A continued flow's records come in the donor's order: the aim
+    /// first, then the step's own writes (#564 review).
+    #[test]
+    fn a_continued_flow_records_the_aim_before_the_steps_writes() {
+        use crate::borg_execute::Record;
+        let mut st = crate::test_state::warrior_in_a_room();
+        st.borg.goal.flow(GOAL_DIGGING as i16);
+        flow_east(&mut st);
+        let east = loc { x: 51, y: 30 };
+        st.cave.grid_mut(east).trap = true;
+        let mut rng = crate::rng::QuickRng { value: 7 };
+        assert!(flow_continue(&st, GOAL_DIGGING, &mut rng));
+        assert_eq!(st.cmds.records(), vec![
+            Record::Goal(crate::borg_goal::GoalChange::Aim(east)),
+            Record::QueueDirection(crate::borg_types::Dir(6)),
+            Record::TrapGone(east),
+        ]);
+    }
+
     #[test]
     fn ddd_tables_match_c() {
         let c_x: [i16; 24] =

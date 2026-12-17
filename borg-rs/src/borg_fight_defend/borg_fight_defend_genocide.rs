@@ -585,15 +585,10 @@ pub(super) fn borg_defend_aux_genocide_nasties_score(st: &BorgState, p1: i32) ->
 /// The kill's danger to the Borg's grid for the banishment notes:
 /// `borg_danger_one_kill(borg.c.y, borg.c.x, 1, ag->kill, true, full)`,
 /// where `ag` is the grid the kill is on (C bug: not always kill `i`).
-///
-/// `forgotten` holds the monsters this banishment has booted so far, as
-/// (grid, kill): the donor forgot each at once, and the executor forgets
-/// them after the check (O20). A booted monster's grid reads no kill, and
-/// a booted kill is blank, whose danger is 0, as the donor read them.
-pub(super) fn banish_note(st: &BorgState, kill_idx: crate::borg_types::KillIdx, full_damage: bool, what: &str, forgotten: &[(loc, i32)]) {
+pub(super) fn banish_note(st: &BorgState, kill_idx: crate::borg_types::KillIdx, full_damage: bool, what: &str) {
     let kill = st.kills.kills[kill_idx.ix()];
-    let ag_kill = if forgotten.iter().any(|&(at, _)| at == kill.pos) { 0 } else { i32::from(grid(&st.cave, kill.pos).kill) };
-    let d = if forgotten.iter().any(|&(_, k)| k == ag_kill) { 0 } else { danger_one_here(st, ag_kill, full_damage) };
+    let ag_kill = i32::from(grid(&st.cave, kill.pos).kill);
+    let d = danger_one_here(st, ag_kill, full_damage);
     let mut m = format!("# Banishing Evil: ({},{}): ", kill.pos.y, kill.pos.x).into_bytes();
     m.extend_from_slice(borg_race_name(kill.r_idx).to_bytes());
     m.extend_from_slice(format!(", danger {}. {}", d, what).as_bytes());
@@ -602,17 +597,18 @@ pub(super) fn banish_note(st: &BorgState, kill_idx: crate::borg_types::KillIdx, 
 
 /// Remove Evil guys within LOS.  The Priest Spell
 /// (`borg_defend_aux_banishment`).
-pub(super) fn borg_defend_aux_banishment(st: &BorgState, p1: i32) -> i32 {
+pub(super) fn borg_defend_aux_banishment(st: &mut BorgState, p1: i32) -> i32 {
     let Some((value, (using_artifact, ))) = borg_defend_aux_banishment_score(st, p1) else {
         return 0;
     };
 
     /* The donor's second pass scanned the monsters again, noting each one
      * in view and deleting the booted ones, then cast. Its sums only fed
-     * the value it returned, which the caller ignores. The booted ones are
-     * forgotten after the check (O20); `forgotten` keeps the notes reading
-     * what the donor's immediate forgetting left. */
-    let mut forgotten: Vec<(loc, i32)> = Vec::new();
+     * the value it returned, which the caller ignores. Each booted monster
+     * is forgotten at once, as the donor did: the next monster's note reads
+     * the cleared grid, and its danger reads the monsters on the grids
+     * around it (#564 review: a record would leave a booted monster
+     * blocking a corridor in that danger). */
     for i in 1..i32::from(st.kills.nxt) {
         /* Monster */
         let kill = st.kills.kills[i as usize];
@@ -634,12 +630,12 @@ pub(super) fn borg_defend_aux_banishment(st: &BorgState, p1: i32) -> i32 {
         }
 
         /* Note who gets considered */
-        banish_note(st, crate::borg_types::KillIdx(i as u16), false, "is considered.", &forgotten);
+        banish_note(st, crate::borg_types::KillIdx(i as u16), false, "is considered.");
 
         /* Non evil monsters*/
         if !rf(kill.r_idx, RF_EVIL) {
             /* Note who gets to stay */
-            banish_note(st, crate::borg_types::KillIdx(i as u16), false, "Stays (not evil).", &forgotten);
+            banish_note(st, crate::borg_types::KillIdx(i as u16), false, "Stays (not evil).");
             continue;
         }
 
@@ -647,21 +643,20 @@ pub(super) fn borg_defend_aux_banishment(st: &BorgState, p1: i32) -> i32 {
         if rf(kill.r_idx, RF_UNIQUE) && kill.injury > 60 {
             /* Note who gets to stay */
             let what = format!("Unique not considered: Injury {}.", kill.injury);
-            banish_note(st, crate::borg_types::KillIdx(i as u16), false, &what, &forgotten);
+            banish_note(st, crate::borg_types::KillIdx(i as u16), false, &what);
             continue;
         }
 
         /* Monsters in walls cant be booted */
         if !borg_cave_floor_bold(&st.cave, &st.game, kill.pos) {
             /* Note who gets banished */
-            banish_note(st, crate::borg_types::KillIdx(i as u16), true, "Stays (in wall).", &forgotten);
+            banish_note(st, crate::borg_types::KillIdx(i as u16), true, "Stays (in wall).");
             continue;
         }
 
         /* Note who gets banished */
-        banish_note(st, crate::borg_types::KillIdx(i as u16), true, "Booted.", &forgotten);
-        crate::borg_flow_kill::forget_after_check(&st.log, &st.cmds, &st.kills, i);
-        forgotten.push((kill.pos, i));
+        banish_note(st, crate::borg_types::KillIdx(i as u16), true, "Booted.");
+        borg_delete_kill(st, i);
     }
 
     /* attempt the banish */
@@ -803,4 +798,41 @@ pub(super) fn borg_defend_aux_banishment_score(st: &BorgState, mut p1: i32) -> O
         return Some((p1 - p2, (using_artifact, )));
     }
     None
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Why Banish Evil forgets each booted monster at once (#564 review):
+    /// a fast monster's danger reads the monsters on the grids around it.
+    /// In a corridor, a monster booted earlier blocks the only grid from
+    /// which a fast monster behind it reaches the Borg, until it is
+    /// forgotten; the donor's next note reads it forgotten.
+    #[test]
+    fn a_booted_monster_no_longer_blocks_the_next_ones_danger() {
+        let mut st = crate::test_state::warrior_in_a_room();
+        let c = st.borg.c;
+        /* a corridor east of the Borg: (x+1) then (x+2), walled on both sides */
+        for dx in 1..=2 {
+            for dy in [-1, 1] {
+                st.cave.grid_mut(loc { x: c.x + dx, y: c.y + dy }).feat = crate::headers::list_terrain_h::FEAT_GRANITE as u8;
+            }
+        }
+        let mut monster = |i: usize, r: u16, at: loc, speed: u8| {
+            let k = &mut st.kills.kills[i];
+            *k = crate::borg_flow_kill::BorgKill { r_idx: crate::borg_types::RaceIdx(r), pos: at, speed: speed, awake: true, ..crate::borg_flow_kill::BorgKill::BLANK };
+            st.cave.grid_mut(at).kill = i as u8;
+        };
+        /* the blocker beside the Borg, the fast dog behind it */
+        monster(1, 2, loc { x: c.x + 1, y: c.y }, 120);
+        monster(2, 1, loc { x: c.x + 2, y: c.y }, 130);
+        st.kills.cnt = 2;
+        st.kills.nxt = 3;
+        let danger = |st: &BorgState| danger_one_here(st, 2, true);
+        let blocked = danger(&st);
+        crate::borg_flow_kill::borg_delete_kill(&mut st, 1);
+        let open = danger(&st);
+        assert!(open > blocked, "blocked {blocked}, open {open}");
+    }
 }

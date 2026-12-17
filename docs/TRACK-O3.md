@@ -392,6 +392,19 @@ and a booted kill's danger as 0, which is what the donor's blank record
 gave (`borg_danger_one_kill` returns 0 for a blank kill before it reads
 anything else). The cast reads neither.
 
+**Corrected after the #564 review: Banish Evil forgets at once again.** The
+paragraph above missed one read. The danger a note reports also reads the
+monsters on the grids around the next monster: a fast monster can move
+one grid and then attack, but not into a grid another monster holds. In a
+corridor, a monster booted earlier but still recorded blocks the only grid
+from which the next one reaches the Borg, so the note's danger differs
+from the donor's (the reviewer measured 0 against 4), and so does
+`messages.log`. Banish Evil and the defence dispatcher are `&mut` again,
+with the donor's immediate `borg_delete_kill` and named exceptions; the
+other four removals forget after the cast and keep their records. A test
+(`a_booted_monster_no_longer_blocks_the_next_ones_danger`) shows the
+dependency.
+
 **What changed shape.** The five performs and
 `borg_calculate_defense_effectiveness` take `&BorgState`. The three
 `action_records` exceptions for them are removed. `forget_kill` takes the
@@ -607,5 +620,26 @@ decision function is flipped to `&BorgState` at once):
 | Measure | Start of O3 (main `7a64e0aa`) | End of O3 |
 | --- | --- | --- |
 | `fn_mut_state` | 473 | 349 |
-| Decision functions in `mut-functions.md` | 418 | 270 |
-| Raw `&mut` functions | 614 | 464 |
+| Decision functions in `mut-functions.md` | 418 | 272 |
+| Raw `&mut` functions | 614 | 466 |
+
+## The #564 review's fixes
+
+The milestone review of #564 (GPT-6 via Codex) found:
+
+- **Blocker: Banish Evil's notes.** Fixed as described under O20c above:
+  Banish Evil forgets at once again.
+- **Should fix: a continued flow's record order.** `flow_continue`
+  recorded the step's aim after the step's own records (the queued
+  direction, the trap, the target), where the donor aimed first. The final
+  values were the same (the fields differ), but the order was not the
+  donor's. The aim is now recorded where the step's records start
+  (`CommandLog::mark` and `record_at`); no aimed path records anything
+  before its aim. A test
+  (`a_continued_flow_records_the_aim_before_the_steps_writes`) asserts the
+  sequence on a disarm, and fails with the old order.
+- **Nit:** the ratchet exception names `continue_flow` and `flow_continue`
+  instead of the `*continue*` glob.
+
+`fn_mut_state` stays at 349 (Banish Evil and the dispatcher are named
+exceptions); decision functions 270 → 272, raw `&mut` 464 → 466.

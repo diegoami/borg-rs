@@ -130,11 +130,11 @@ part's mutable borrow.
 ## borg_fight_defend.rs
 
 - owns: `st.fight_defend`
-- writes: `st.borg.resistance`, `st.fight_defend.attempting_refresh_resist`, `st.traits.attacking` (1 functions take the state mutably)
+- writes: `st.borg.resistance`, `st.fight_defend.attempting_refresh_resist`, `st.traits.attacking` (3 functions take the state mutably)
 - reads: `st.act`, `st.borg`, `st.cave`, `st.cmds`, `st.core`, `st.danger`, `st.fight_defend`, `st.flow`, `st.game`, `st.glyph`, `st.item_val`, `st.items`, `st.kills`, `st.log`, `st.projection`, `st.traits`
 - records: `st.cmds`, `st.log`
 - views: `Me`, `Means`
-- lends the state to: `borg_fight_attack.rs`
+- lends the state to: `borg_fight_attack.rs`, `borg_flow_kill.rs`
 - game: game view, knowledge table
 - takes: the generator
 
@@ -152,7 +152,7 @@ part's mutable borrow.
 - owns: `st.flow`, `st.work`
 - writes: `st.borg.goal`, `st.borg.time`, `st.flow.data_flow`, `st.flow.data_hard`, `st.flow.track_closed`, `st.flow.track_door`, `st.flow.track_step`, `st.work`, `st.work.0` (6 functions take the state mutably)
 - reads: `st.act`, `st.borg`, `st.cave`, `st.cmds`, `st.core`, `st.flow`, `st.game`, `st.item_val`, `st.items`, `st.kills`, `st.log`, `st.stairs`, `st.takes`, `st.trait_swap`
-- records: `st.cmds`, `st.log`, `st.work (the flow work)`
+- records: `st.cmds`, `st.cmds (record_at)`, `st.log`, `st.work (the flow work)`
 - views: `Means`
 - lends the state to: `borg_flow_glyph.rs`, `borg_flow_misc.rs`, `borg_flow_stairs.rs`, `borg_flow_take.rs`
 - game: game view, knowledge table

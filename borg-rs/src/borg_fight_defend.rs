@@ -33,7 +33,7 @@ use crate::borg_danger::{borg_danger, borg_danger_as, borg_danger_one_kill, Me};
 use crate::borg_trait::TraitState;
 use crate::borg_escape::{borg_caution_teleport_notes, borg_surrounded_notes};
 use crate::borg_fight_attack::{borg_launch_bolt_score_on, FightEvent, FightScratch};
-use crate::borg_flow_kill::borg_race_name;
+use crate::borg_flow_kill::{borg_delete_kill, borg_race_name};
 use crate::borg_inventory::borg_slot;
 use crate::borg_execute::{borg_execute, borg_record, Command, Record};
 use crate::borg_io::{borg_note, borg_note_bytes, Notes};
@@ -307,7 +307,7 @@ struct Genocide {
 /// Simulate/Apply the optimal result of using the given "type" of defense
 /// (`borg_calculate_defense_effectiveness`). p1 is the current danger level
 /// (passed in for effiency).
-fn borg_calculate_defense_effectiveness(st: &BorgState, what: i32, p1: i32, rng: &mut dyn crate::rng::Draw) -> i32 {
+fn borg_calculate_defense_effectiveness(st: &mut BorgState, what: i32, p1: i32, rng: &mut dyn crate::rng::Draw) -> i32 {
     /* Analyze */
     match what {
         BD_SPEED => borg_defend_aux_speed(st, p1),

@@ -8,7 +8,7 @@ the state to nothing could take its parts (`harness/track-o/views.py`);
 its row says what the tool does not narrow (a method, a returned
 borrow, a name defined in several places or called another way).
 
-375 functions (the ratchet's raw `fn_ref_state`, before its named exceptions). checks of a table: 54, could take its parts: 18, hands on the whole state: 273, reads more than 3 parts: 30.
+373 functions (the ratchet's raw `fn_ref_state`, before its named exceptions). checks of a table: 54, could take its parts: 18, hands on the whole state: 271, reads more than 3 parts: 30.
 
 ## checks of a table
 
@@ -169,9 +169,7 @@ borrow, a name defined in several places or called another way).
 | borg_fight_attack/borg_fight_attack_class.rs | `danger_with_flag` | `st.borg`, `st.traits` | `(a view: Me::of, Means::of, Kit)`, `Me::of`, `borg_danger_as` |  |
 | borg_fight_attack/borg_fight_attack_melee.rs | `melee_score` | `st.borg`, `st.kills` | `borg_danger_one_kill`, `danger_one_here` |  |
 | borg_fight_defend/borg_fight_defend_genocide.rs | `banish_note` | `st.cave`, `st.kills`, `st.log` | `danger_one_here` |  |
-| borg_fight_defend.rs | `borg_calculate_defense_effectiveness` |  | `borg_defend_aux_banishment`, `borg_defend_aux_banishment_morgoth`, `borg_defend_aux_berserk`, `borg_defend_aux_bless`, `borg_defend_aux_create_door`, `borg_defend_aux_destruction`, `borg_defend_aux_earthquake`, `borg_defend_aux_genocide`, `borg_defend_aux_genocide_nasties`, `borg_defend_aux_glyph`, `borg_defend_aux_grim_purpose`, `borg_defend_aux_hero`, `borg_defend_aux_inviso`, `borg_defend_aux_lbeam`, `borg_defend_aux_light_morgoth`, `borg_defend_aux_mass_genocide`, `borg_defend_aux_prot_evil`, `borg_defend_aux_regen`, `borg_defend_aux_resist_a`, `borg_defend_aux_resist_c`, `borg_defend_aux_resist_e`, `borg_defend_aux_resist_f`, `borg_defend_aux_resist_fecap`, `borg_defend_aux_resist_p`, `borg_defend_aux_rest`, `borg_defend_aux_shield`, `borg_defend_aux_smite_evil`, `borg_defend_aux_speed`, `borg_defend_aux_tele_away`, `borg_defend_aux_tele_away_morgoth`, `borg_defend_aux_teleportlevel` |  |
 | borg_fight_defend.rs | `borg_calculate_defense_score` |  | `(a view: Me::of, Means::of, Kit)`, `Means::of`, `borg_defend_aux_banishment_morgoth_score`, `borg_defend_aux_banishment_score`, `borg_defend_aux_bless_score`, `borg_defend_aux_create_door_score`, `borg_defend_aux_destruction_score`, `borg_defend_aux_earthquake_score`, `borg_defend_aux_genocide_nasties_score`, `borg_defend_aux_genocide_score`, `borg_defend_aux_glyph_score`, `borg_defend_aux_grim_purpose_score`, `borg_defend_aux_inviso_score`, `borg_defend_aux_lbeam_score`, `borg_defend_aux_light_morgoth_score`, `borg_defend_aux_mass_genocide_score`, `borg_defend_aux_prot_evil_score`, `borg_defend_aux_resist_a_score`, `borg_defend_aux_resist_c_score`, `borg_defend_aux_resist_e_score`, `borg_defend_aux_resist_f_score`, `borg_defend_aux_resist_fecap_score`, `borg_defend_aux_resist_p_score`, `borg_defend_aux_rest_score`, `borg_defend_aux_shield_score`, `borg_defend_aux_smite_evil_score`, `borg_defend_aux_speed_score`, `borg_defend_aux_tele_away_morgoth_score`, `borg_defend_aux_tele_away_score`, `borg_defend_aux_teleportlevel_score` |  |
-| borg_fight_defend/borg_fight_defend_genocide.rs | `borg_defend_aux_banishment` | `st.act`, `st.borg`, `st.cave`, `st.cmds`, `st.game`, `st.kills`, `st.log` | `banish_note`, `borg_activate_item`, `borg_defend_aux_banishment_score`, `borg_projectable`, `borg_spell` |  |
 | borg_fight_defend/borg_fight_defend_morgoth.rs | `borg_defend_aux_banishment_morgoth` | `st.cmds`, `st.kills`, `st.log` | `borg_defend_aux_banishment_morgoth_score`, `borg_spell` |  |
 | borg_fight_defend/borg_fight_defend_morgoth.rs | `borg_defend_aux_banishment_morgoth_score` | `st.borg`, `st.kills` | `(a view: Me::of, Means::of, Kit)`, `Means::of`, `borg_projectable` |  |
 | borg_fight_defend/borg_fight_defend_genocide.rs | `borg_defend_aux_banishment_score` | `st.act`, `st.borg`, `st.cave`, `st.game`, `st.kills` | `(a view: Me::of, Means::of, Kit)`, `Means::of`, `borg_projectable`, `danger_one_here` |  |
@@ -255,7 +253,7 @@ borrow, a name defined in several places or called another way).
 | borg_flow.rs | `borg_flow_enqueue_grid` | `st.borg` | `borg_danger` |  |
 | borg_flow.rs | `borg_flow_spread` | `st.borg`, `st.cave`, `st.game`, `st.stairs` | `borg_danger` |  |
 | borg_flow/borg_flow_step.rs | `borg_play_step` | `st.act`, `st.borg`, `st.cave`, `st.cmds`, `st.game`, `st.kills`, `st.log`, `st.takes` | `(a view: Me::of, Means::of, Kit)`, `Means::of`, `borg_activate_item`, `borg_spell`, `borg_target`, `close_breeder_door`, `melt`, `step_closed_door`, `step_take` |  |
-| borg_flow/borg_flow_step.rs | `continue_flow` | `st.borg`, `st.flow`, `st.takes`, `st.work` | `borg_play_step` |  |
+| borg_flow/borg_flow_step.rs | `continue_flow` | `st.borg`, `st.cmds`, `st.flow`, `st.takes`, `st.work` | `borg_play_step` |  |
 | borg_flow/borg_flow_step.rs | `flow_continue` | `st.borg`, `st.cfg`, `st.cmds`, `st.log`, `st.takes` | `continue_flow` |  |
 | borg_flow/borg_flow_step.rs | `melt` | `st.act`, `st.item_val` | `borg_activate_item`, `borg_activate_ring`, `borg_spell` |  |
 | borg_flow/borg_flow_step.rs | `step_closed_door` | `st.act`, `st.borg`, `st.cave`, `st.cmds`, `st.flow`, `st.log` | `borg_activate_item`, `borg_spell`, `melt` |  |
