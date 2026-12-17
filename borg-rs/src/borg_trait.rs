@@ -730,7 +730,7 @@ fn borg_notice_equipment(st: &mut BorgState) {
     let mut extra_might = 0i32;
 
     /* Start with a single shot per turn */
-    let mut my_num_fire = 1i32;
+    let my_num_fire = 1i32;
 
     let res = |e: u32| i32::from(rb.el_info[e as usize].res_level);
     let timed_speed = st.borg.temp.speed;
@@ -1308,6 +1308,8 @@ fn borg_notice_equipment(st: &mut BorgState) {
 
     /* Examine the "current bow" */
     {
+        use crate::track_r::bow_shots::{Bow, Write};
+
         let BorgState { borg, items, item_val, .. } = &mut *st;
         let item = &mut items.items[(wield + 1) as usize];
         let mut t = Traits(&mut borg.trait_);
@@ -1323,74 +1325,19 @@ fn borg_notice_equipment(st: &mut BorgState) {
             item.sval = 0;
         }
 
-        /* Real bonuses */
-        t[BI_BTOHIT] = i32::from(item.to_h);
-        t[BI_BTODAM] = i32::from(item.to_d);
-        t[BI_BID] = i32::from(item.ident);
-        t[BI_SLING] = i32::from(i32::from(item.sval) == item_val.sv_sling);
-        t[BI_BART] = i32::from(item.art_idx);
-
-        let w10 = i32::from(item.weight) / 10;
-
-        /* It is hard to carholdry a heavy bow */
-        if hold < w10 {
-            t[BI_HEAVYBOW] = 1;
-            /* Hard to wield a heavy bow */
-            t[BI_TOHIT] += 2 * (hold - w10);
-        }
-
-        /* Compute "extra shots" if needed */
-        if item.iqty != 0 && hold >= w10 {
-            let sval = i32::from(item.sval);
-            /* Take note of required "tval" for missiles */
-            let ammo = if sval == item_val.sv_sling {
-                Some((TV_SHOT, 3, 2))
-            } else if sval == item_val.sv_short_bow {
-                Some((TV_ARROW, 4, 2))
-            } else if sval == item_val.sv_long_bow {
-                Some((TV_ARROW, 4, 3))
-            } else if sval == item_val.sv_light_xbow {
-                Some((TV_BOLT, 5, 3))
-            } else if sval == item_val.sv_heavy_xbow {
-                Some((TV_BOLT, 5, 4))
-            } else {
-                None
-            };
-            if let Some((tval, sides, power)) = ammo {
-                t[BI_AMMO_TVAL] = tval as i32;
-                t[BI_AMMO_SIDES] = sides;
-                t[BI_AMMO_POWER] = power;
-            }
-
-            /* Add in extra power */
-            t[BI_AMMO_POWER] += extra_might;
-
-            /* Reward High Level Rangers using Bows */
-            if engine::player_has(PF_FAST_SHOT) {
-                if t[BI_AMMO_TVAL] == TV_ARROW as i32 {
-                    /* Extra shot at level 20 */
-                    if t[BI_CLEVEL] >= 20 {
-                        my_num_fire += 1;
-                    }
-                }
-
-                /* Extra shot at level 40 */
-                if t[BI_CLEVEL] >= 40 {
-                    my_num_fire += 1;
-                }
-
-                t[BI_FAST_SHOTS] = 1;
-            }
-
-            /* Add in the "bonus shots" */
-            my_num_fire += extra_shots;
-
-            /* Require at least one shot */
-            if my_num_fire < 1 {
-                my_num_fire = 1;
+        /* The rules, the item fields, the traits read and the trait writes are
+         * typed policy. The fast shot flag is read only when a bow is held, as
+         * before. */
+        let out = crate::track_r::bow_shots(
+            Bow::from_sources(item, item_val, |index| t[index], hold, extra_might, extra_shots, my_num_fire),
+            || engine::player_has(PF_FAST_SHOT),
+        );
+        for write in out.writes() {
+            match write {
+                Write::Set(index, value) => t[index] = value,
+                Write::Add(index, value) => t[index] += value,
             }
         }
-        t[BI_SHOTS] = my_num_fire;
     }
 
     /* Examine the "main weapon" */
