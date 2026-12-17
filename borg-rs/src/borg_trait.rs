@@ -774,90 +774,94 @@ fn borg_notice_equipment(st: &mut BorgState) {
         /* Extract the player flags */
         let f = engine::player_flags();
 
-        /* Good flags */
-        for (flag, bi) in [
-            (OF_SLOW_DIGEST, BI_SDIG),
-            (OF_FEATHER, BI_FEATH),
-            (OF_REGEN, BI_REG),
-            (OF_TELEPATHY, BI_ESP),
-            (OF_SEE_INVIS, BI_SINV),
-            (OF_FREE_ACT, BI_FRACT),
-            (OF_HOLD_LIFE, BI_HLIFE),
-            /* Bad flags */
-            (OF_IMPACT, BI_W_IMPACT),
-            (OF_AGGRAVATE, BI_CRSAGRV),
-            (OF_AFRAID, BI_CRSFEAR),
-            (OF_DRAIN_EXP, BI_CRSDRAIN_XP),
-        ] {
-            if of_has(&f, flag) {
-                t[bi] = 1;
-            }
-        }
-
-        if res(ELEM_FIRE) == -1 {
-            t[BI_CRSFVULN] = 1;
-        }
-        if res(ELEM_ACID) == -1 {
-            t[BI_CRSAVULN] = 1;
-        }
-        if res(ELEM_COLD) == -1 {
-            t[BI_CRSCVULN] = 1;
-        }
-        if res(ELEM_ELEC) == -1 {
-            t[BI_CRSEVULN] = 1;
-        }
-
-        /* Immunity flags */
-        if res(ELEM_FIRE) == 3 {
-            t[BI_IFIRE] = 1;
-        }
-        if res(ELEM_ACID) == 3 {
-            t[BI_IACID] = 1;
-        }
-        if res(ELEM_COLD) == 3 {
-            t[BI_ICOLD] = 1;
-        }
-        if res(ELEM_ELEC) == 3 {
-            t[BI_IELEC] = 1;
-        }
-
-        /* Patched-v17 corrects the race's acid resistance source (C bug 48). */
-        for (elem, bi) in [
-            (if crate::track_r::PATCHED_V17 { ELEM_ACID } else { ELEM_FIRE }, BI_RACID),
-            (ELEM_ELEC, BI_RELEC),
-            (ELEM_FIRE, BI_RFIRE),
-            (ELEM_COLD, BI_RCOLD),
-            (ELEM_POIS, BI_RPOIS),
-            (ELEM_LIGHT, BI_RLITE),
-            (ELEM_DARK, BI_RDARK),
-            (ELEM_SOUND, BI_RSND),
-            (ELEM_SHARD, BI_RSHRD),
-            (ELEM_NEXUS, BI_RNXUS),
-            (ELEM_NETHER, BI_RNTHR),
-            (ELEM_CHAOS, BI_RKAOS),
-            (ELEM_DISEN, BI_RDIS),
-        ] {
-            if res(elem) > 0 {
-                t[bi] = 1;
-            }
-        }
-        /* C tests these with `rf_has` (size RF_SIZE) on the OF_SIZE
-         * array; the object flags are below 8 * OF_SIZE, so it reads the
-         * same byte as `of_has`. */
-        for (flag, bi) in [
-            (OF_PROT_FEAR, BI_RFEAR),
-            (OF_PROT_BLIND, BI_RBLIND),
-            (OF_PROT_CONF, BI_RCONF),
-            (OF_PROT_STUN, BI_PSTUN),
-            /* Sustain flags */
-            (OF_SUST_STR, BI_SSTR),
-            (OF_SUST_INT, BI_SINT),
-            (OF_SUST_WIS, BI_SWIS),
-            (OF_SUST_DEX, BI_SDEX),
-            (OF_SUST_CON, BI_SCON),
-        ] {
-            if of_has(&f, flag) {
-                t[bi] = 1;
+        /* The race's flags, vulnerabilities, immunities, resistances,
+         * protections and sustains. The rules are typed policy; the adapter
+         * reads and writes in the donor's order. */
+        use crate::track_r::racial_traits::{Flags, Racial, Resistance, Trait, ORDER};
+        let racial = crate::track_r::racial_traits(Racial {
+            flags: Flags {
+                slow_digest: of_has(&f, OF_SLOW_DIGEST),
+                feather: of_has(&f, OF_FEATHER),
+                regen: of_has(&f, OF_REGEN),
+                telepathy: of_has(&f, OF_TELEPATHY),
+                see_invis: of_has(&f, OF_SEE_INVIS),
+                free_act: of_has(&f, OF_FREE_ACT),
+                hold_life: of_has(&f, OF_HOLD_LIFE),
+                impact: of_has(&f, OF_IMPACT),
+                aggravate: of_has(&f, OF_AGGRAVATE),
+                afraid: of_has(&f, OF_AFRAID),
+                drain_exp: of_has(&f, OF_DRAIN_EXP),
+                prot_fear: of_has(&f, OF_PROT_FEAR),
+                prot_blind: of_has(&f, OF_PROT_BLIND),
+                prot_conf: of_has(&f, OF_PROT_CONF),
+                prot_stun: of_has(&f, OF_PROT_STUN),
+                sust_str: of_has(&f, OF_SUST_STR),
+                sust_int: of_has(&f, OF_SUST_INT),
+                sust_wis: of_has(&f, OF_SUST_WIS),
+                sust_dex: of_has(&f, OF_SUST_DEX),
+                sust_con: of_has(&f, OF_SUST_CON),
+            },
+            resist: Resistance {
+                fire: res(ELEM_FIRE),
+                acid: res(ELEM_ACID),
+                cold: res(ELEM_COLD),
+                elec: res(ELEM_ELEC),
+                pois: res(ELEM_POIS),
+                light: res(ELEM_LIGHT),
+                dark: res(ELEM_DARK),
+                sound: res(ELEM_SOUND),
+                shard: res(ELEM_SHARD),
+                nexus: res(ELEM_NEXUS),
+                nether: res(ELEM_NETHER),
+                chaos: res(ELEM_CHAOS),
+                disen: res(ELEM_DISEN),
+            },
+        });
+        for which in ORDER {
+            if racial.contains(which) {
+                t[match which {
+                    Trait::SlowDigest => BI_SDIG,
+                    Trait::Feather => BI_FEATH,
+                    Trait::Regen => BI_REG,
+                    Trait::Telepathy => BI_ESP,
+                    Trait::SeeInvis => BI_SINV,
+                    Trait::FreeAct => BI_FRACT,
+                    Trait::HoldLife => BI_HLIFE,
+                    Trait::Impact => BI_W_IMPACT,
+                    Trait::Aggravate => BI_CRSAGRV,
+                    Trait::Afraid => BI_CRSFEAR,
+                    Trait::DrainExp => BI_CRSDRAIN_XP,
+                    Trait::FireVulnerable => BI_CRSFVULN,
+                    Trait::AcidVulnerable => BI_CRSAVULN,
+                    Trait::ColdVulnerable => BI_CRSCVULN,
+                    Trait::ElecVulnerable => BI_CRSEVULN,
+                    Trait::FireImmune => BI_IFIRE,
+                    Trait::AcidImmune => BI_IACID,
+                    Trait::ColdImmune => BI_ICOLD,
+                    Trait::ElecImmune => BI_IELEC,
+                    Trait::ResistAcid => BI_RACID,
+                    Trait::ResistElec => BI_RELEC,
+                    Trait::ResistFire => BI_RFIRE,
+                    Trait::ResistCold => BI_RCOLD,
+                    Trait::ResistPois => BI_RPOIS,
+                    Trait::ResistLight => BI_RLITE,
+                    Trait::ResistDark => BI_RDARK,
+                    Trait::ResistSound => BI_RSND,
+                    Trait::ResistShard => BI_RSHRD,
+                    Trait::ResistNexus => BI_RNXUS,
+                    Trait::ResistNether => BI_RNTHR,
+                    Trait::ResistChaos => BI_RKAOS,
+                    Trait::ResistDisen => BI_RDIS,
+                    Trait::ProtectFear => BI_RFEAR,
+                    Trait::ProtectBlind => BI_RBLIND,
+                    Trait::ProtectConf => BI_RCONF,
+                    Trait::ProtectStun => BI_PSTUN,
+                    Trait::SustainStr => BI_SSTR,
+                    Trait::SustainInt => BI_SINT,
+                    Trait::SustainWis => BI_SWIS,
+                    Trait::SustainDex => BI_SDEX,
+                    Trait::SustainCon => BI_SCON,
+                }] = 1;
             }
         }
 

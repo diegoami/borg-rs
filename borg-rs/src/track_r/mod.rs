@@ -117,6 +117,7 @@ pub(crate) mod town_capability;
 pub(crate) mod town_supply;
 pub(crate) mod buying_strategy;
 pub(crate) mod equipment_closeout;
+pub(crate) mod racial_traits;
 
 #[derive(Clone, Copy)]
 enum Entry {
@@ -464,6 +465,7 @@ enum Entry {
     QuiverCapacity,
     RemovalPreference,
     EquipmentCloseout,
+    RacialTraits,
 }
 
 const ENTRIES: &[Entry] = &[
@@ -811,6 +813,7 @@ const ENTRIES: &[Entry] = &[
     Entry::QuiverCapacity,
     Entry::RemovalPreference,
     Entry::EquipmentCloseout,
+    Entry::RacialTraits,
 ];
 
 impl Entry {
@@ -1160,6 +1163,7 @@ impl Entry {
             Self::QuiverCapacity => "quiver_capacity",
             Self::RemovalPreference => "removal_preference",
             Self::EquipmentCloseout => "equipment_closeout",
+            Self::RacialTraits => "racial_traits",
         }
     }
 }
@@ -2847,6 +2851,10 @@ pub(crate) fn defensive_panel_direction(
         Entry::DefensivePanelDirection,
         || defensive_position::direction(horizontal, vertical),
     )
+}
+
+pub(crate) fn racial_traits(input: racial_traits::Racial) -> racial_traits::Set {
+    decide(Entry::RacialTraits, || input.traits())
 }
 
 pub(crate) fn equipment_closeout(input: equipment_closeout::Closeout) -> equipment_closeout::Traits {
