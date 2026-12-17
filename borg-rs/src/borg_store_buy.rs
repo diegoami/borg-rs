@@ -31,7 +31,8 @@ use crate::borg_buy_strategy::{
 };
 use crate::borg_home_power::borg_power_home_as;
 use crate::borg_inventory::{borg_first_empty_inventory_slot, borg_first_empty_inventory_slot_as, borg_slot_as, borg_wield_slot};
-use crate::borg_execute::{borg_execute, Command};
+use crate::borg_execute::{borg_execute, borg_record, Command, Record};
+use crate::borg_goal::GoalChange;
 use crate::borg_io::{borg_note, borg_note_bytes};
 use crate::borg_item::inven_wield;
 use crate::borg_magic::{borg_get_book_num, borg_is_dungeon_book, borg_primarily_caster};
@@ -745,36 +746,51 @@ enum Swap {
 
 /// `borg.goal.shop = borg.goal.ware = borg.goal.item = -1` and
 /// `borg.antibounce_count++` (an `int16_t`).
-fn purchase_done(st: &mut BorgState) {
-    /* The purchase is complete */
-    st.borg.goal.choose_item(None);
-    st.borg.goal.choose_ware(None);
-    st.borg.goal.visit_shop(None);
+fn purchase_done(cmds: &crate::borg_execute::CommandLog) {
+    /* The purchase is complete (item, ware and shop all -1: the record
+     * clears them) */
+    borg_record(cmds, Record::Goal(GoalChange::ClearShop));
 
     /* Increment our anti-bounce count to avoid loops */
-    st.borg.antibounce_count = st.borg.antibounce_count.wrapping_add(1);
+    borg_record(cmds, Record::Bounce);
 }
 
 /// Buy items from the current shop, if desired (`borg_think_shop_buy`).
-pub fn borg_think_shop_buy(st: &mut BorgState) -> bool {
+pub fn borg_think_shop_buy(st: &BorgState) -> bool {
     buy_selected(st, true)
 }
 
 /// A Home withdrawal intended for sale is not a newly purchased keeper.
-pub fn take_selected_for_sale(st: &mut BorgState) -> bool {
+pub fn take_selected_for_sale(st: &BorgState) -> bool {
     buy_selected(st, false)
 }
 
-fn remember_purchase(st: &mut BorgState, item: &borg_item, shop: crate::borg_types::ShopIdx) {
-    let b = &mut st.buy;
+/// A purchase or sale the Borg remembers: the item's `pval`, `tval` and
+/// `sval` and the shop (`bought_item_*`, `sold_item_*`; O20).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Deal {
+    pub pval: i32,
+    pub tval: i32,
+    pub sval: i32,
+    pub store: i32,
+}
+
+impl Deal {
+    pub(crate) fn of(item: &borg_item, store: i32) -> Self {
+        Deal { pval: i32::from(item.pval), tval: i32::from(item.tval), sval: i32::from(item.sval), store }
+    }
+}
+
+/// Write a purchase into `bought_item_*` (the executor, O20).
+pub(crate) fn remember_bought(b: &mut BuyState, deal: Deal) {
     if b.bought_item_nxt >= 9 {
         b.bought_item_nxt = 0;
     }
     let i = b.bought_item_nxt as usize;
-    b.bought_item_pval[i] = i32::from(item.pval);
-    b.bought_item_tval[i] = i32::from(item.tval);
-    b.bought_item_sval[i] = i32::from(item.sval);
-    b.bought_item_store[i] = i32::from(shop.0);
+    b.bought_item_pval[i] = deal.pval;
+    b.bought_item_tval[i] = deal.tval;
+    b.bought_item_sval[i] = deal.sval;
+    b.bought_item_store[i] = deal.store;
     if cfg!(feature = "vanilla-angband") {
         b.bought_item_num = b.bought_item_nxt;
     }
@@ -784,35 +800,56 @@ fn remember_purchase(st: &mut BorgState, item: &borg_item, shop: crate::borg_typ
     }
 }
 
-/// Live mode calls this only after observing the native transaction.
-pub fn confirm_purchase(st: &mut BorgState, item: &borg_item, shop: crate::borg_types::ShopIdx, keep: bool) {
-    note_desc(&st.log, "# Buying ", item, ".");
-    let shop_name = String::from_utf8_lossy(&crate::knowledge::store_feat_name(shop.ix())).to_string();
-    crate::borg_object_log::log_buy(&st.borg, item, &shop_name, item.cost, shop == crate::borg_types::ShopIdx::HOME);
-    crate::borg_town_dump::dump_purchase(&st.borg, &st.store, shop, item);
-    if keep { remember_purchase(st, item, shop); }
-    if crate::borg_town_live::active(&st.core) { reset_money_scum(st, item); }
+fn remember_purchase(cmds: &crate::borg_execute::CommandLog, item: &borg_item, shop: crate::borg_types::ShopIdx) {
+    borg_record(cmds, Record::Bought(Deal::of(item, i32::from(shop.0))));
 }
 
-fn reset_money_scum(st: &mut BorgState, item: &borg_item) {
+/// Live mode calls this only after observing the native transaction.
+///
+/// It runs between checks (the live town's settling), so it writes the
+/// records itself rather than through the executor.
+pub fn confirm_purchase(st: &mut BorgState, item: &borg_item, shop: crate::borg_types::ShopIdx, keep: bool) {
+    log_purchase(&st.log, &st.borg, &st.store, item, shop);
+    if keep { remember_bought(&mut st.buy, Deal::of(item, i32::from(shop.0))); }
+    if crate::borg_town_live::active(&st.core) && money_scum_ends(&st.core.cfg, item) {
+        st.core.cfg[BORG_MONEY_SCUM_AMOUNT as usize] = 0;
+        borg_note(&st.log, "# Setting Money Scum to 0.");
+    }
+}
+
+/// The notes and logs of a purchase.
+fn log_purchase(
+    log: &crate::borg_io::NoteLog,
+    borg: &crate::borg::Borg,
+    store: &crate::borg_store::StoreState,
+    item: &borg_item,
+    shop: crate::borg_types::ShopIdx,
+) {
+    note_desc(log, "# Buying ", item, ".");
+    let shop_name = String::from_utf8_lossy(&crate::knowledge::store_feat_name(shop.ix())).to_string();
+    crate::borg_object_log::log_buy(borg, item, &shop_name, item.cost, shop == crate::borg_types::ShopIdx::HOME);
+    crate::borg_town_dump::dump_purchase(borg, store, shop, item);
+}
+
+/// If the Borg is scumming and bought an item this dear, the scumming ends.
+fn money_scum_ends(cfg: &[i32], item: &borg_item) -> bool {
+    let scum = cfg[BORG_MONEY_SCUM_AMOUNT as usize];
+    scum != 0 && item.cost >= scum.wrapping_mul(9) / 10
+}
+
+fn reset_money_scum(cmds: &crate::borg_execute::CommandLog, log: &crate::borg_io::NoteLog, cfg: &[i32], item: &borg_item) {
     /* if the borg is scumming and bought it.,
      * reset the scum amount.
      */
-    let scum = st.core.cfg[BORG_MONEY_SCUM_AMOUNT as usize];
-    if scum != 0 && item.cost >= scum.wrapping_mul(9) / 10 {
-        st.core.cfg[BORG_MONEY_SCUM_AMOUNT as usize] = 0;
+    if money_scum_ends(cfg, item) {
+        borg_record(cmds, Record::MoneyScumOff);
 
-        /* Log */
-        let msg = format!(
-            "# Setting Money Scum to {}.",
-            st.core.cfg[BORG_MONEY_SCUM_AMOUNT as usize]
-        );
-        borg_note(&st.log, &msg);
+        /* Log (the donor printed the amount it had just set) */
+        borg_note(log, "# Setting Money Scum to 0.");
     }
-
 }
 
-fn buy_selected(st: &mut BorgState, keep_purchase: bool) -> bool {
+fn buy_selected(st: &BorgState, keep_purchase: bool) -> bool {
     /* Buy something if requested */
     if i32::from(st.borg.goal.shop_raw()) == i32::from(st.think.shop_num) && st.borg.goal.ware.is_some() {
         let shop = i32::from(st.borg.goal.shop_raw());
@@ -824,11 +861,11 @@ fn buy_selected(st: &mut BorgState, keep_purchase: bool) -> bool {
 
         /* Paranoid */
         if item.tval == 0 {
-            purchase_done(st);
+            purchase_done(&st.cmds);
             return false;
         }
 
-        if !crate::borg_town_live::active(&st.core) { confirm_purchase(st, &item, crate::borg_types::ShopIdx(shop as u8), false); }
+        if !crate::borg_town_live::active(&st.core) { log_purchase(&st.log, &st.borg, &st.store, &item, crate::borg_types::ShopIdx(shop as u8)); }
 
         /* Buy the desired item */
         borg_execute(&st.cmds, Command::ChooseWare(purchase_target));
@@ -842,11 +879,11 @@ fn buy_selected(st: &mut BorgState, keep_purchase: bool) -> bool {
             borg_execute(&st.cmds, Command::Accept);
         }
 
-        if !crate::borg_town_live::active(&st.core) { reset_money_scum(st, &item); }
+        if !crate::borg_town_live::active(&st.core) { reset_money_scum(&st.cmds, &st.log, &st.core.cfg, &item); }
 
-        if keep_purchase && !crate::borg_town_live::active(&st.core) { remember_purchase(st, &item, crate::borg_types::ShopIdx(shop as u8)); }
+        if keep_purchase && !crate::borg_town_live::active(&st.core) { remember_purchase(&st.cmds, &item, crate::borg_types::ShopIdx(shop as u8)); }
 
-        purchase_done(st);
+        purchase_done(&st.cmds);
 
         /* leave the store */
         borg_execute(&st.cmds, Command::Escape);
@@ -854,7 +891,7 @@ fn buy_selected(st: &mut BorgState, keep_purchase: bool) -> bool {
         borg_execute(&st.cmds, Command::Escape);
 
         /* I'm not in a store */
-        st.borg.in_shop = false;
+        borg_record(&st.cmds, Record::InShop(false));
 
         /* Success */
         return true;
