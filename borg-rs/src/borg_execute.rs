@@ -444,6 +444,27 @@ pub enum Record {
     /// The nasties of this kind were banished: count them again from zero
     /// (`borg_nasties_count[b] = 0`, O20)
     NastiesBanished(usize),
+    /// The direction to give if the game asks for one, and that it is
+    /// expected (`borg_queue_direction`, O21)
+    QueueDirection(crate::borg_types::Dir),
+    /// An Orb of Draining reached this object (`take->orbed = true`, O21)
+    Orbed(usize),
+    /// A step disarmed (or disabled) the trap on this grid
+    /// (`ag->trap = false`, O21)
+    TrapGone(crate::headers::z_type_h::loc),
+    /// A step dug or melted: the vein list is built again
+    /// (`track_vein.num = 0`, O21)
+    VeinsForgotten,
+    /// A step opened or melted a door: the closed-door list is built again
+    /// (`track_closed.num = 0`, O21)
+    ClosedDoorsForgotten,
+    /// The step used the alter command (`borg.need_alter = false`, O21)
+    AlterUsed,
+    /// The step walked into a monster (`borg.no_alter = false`, O21)
+    NoAlterUsed,
+    /// A breeder-level door was closed here: track it (`track_door`, O21);
+    /// the decision noted it and checked it is new and there is room
+    TrackDoor(crate::headers::z_type_h::loc),
 }
 
 /// Hand a record of an action to the executor (Track O2, O13b).
@@ -538,6 +559,20 @@ fn write_record(st: &mut BorgState, record: Record) {
         }
         Record::ForgetKill(i) => crate::borg_flow_kill::forget_kill(&mut st.borg, &mut st.cave, &mut st.kills, &mut st.work, i),
         Record::NastiesBanished(b) => st.kills.nasties_count[b] = 0,
+        Record::QueueDirection(dir) => crate::borg_io::queue_direction(&mut st.io, dir),
+        Record::Orbed(t) => st.takes.takes[t].orbed = true,
+        Record::TrapGone(g) => st.cave.grid_mut(g).trap = false,
+        Record::VeinsForgotten => st.flow_misc.track_vein.num = 0,
+        Record::ClosedDoorsForgotten => st.flow.track_closed.num = 0,
+        Record::AlterUsed => st.borg.status.need_alter = false,
+        Record::NoAlterUsed => st.borg.status.no_alter = false,
+        Record::TrackDoor(g) => {
+            let t = &mut st.flow.track_door;
+            let i = t.num as usize;
+            t.num += 1;
+            t.x[i] = g.x;
+            t.y[i] = g.y;
+        }
     }
 }
 
@@ -708,6 +743,43 @@ mod tests {
         /* the bought list wraps at 9, as the donor's did */
         assert_eq!((st.buy.bought_item_nxt, st.buy.bought_item_tval[0], st.buy.bought_item_store[0]), (1, 2, 4));
         assert_eq!((st.store_sell.sold_item_nxt, st.store_sell.sold_item_sval[0], st.store_sell.sold_item_pval[0]), (1, 3, 1));
+    }
+
+    #[test]
+    fn a_steps_records_write_the_donors_assignments() {
+        use crate::headers::z_type_h::loc;
+        let mut st = crate::test_state::warrior_in_a_room();
+        let g = loc { x: 3, y: 4 };
+        st.cave.grid_mut(g).trap = true;
+        st.flow.track_door.init(4);
+        st.flow.track_closed.init(4);
+        st.flow.track_closed.num = 2;
+        st.flow_misc.track_vein.init(4);
+        st.flow_misc.track_vein.num = 3;
+        st.borg.status.need_alter = true;
+        st.borg.status.no_alter = true;
+        st.takes.takes = vec![Default::default(); 4];
+        for r in [
+            Record::QueueDirection(crate::borg_types::Dir(6)),
+            Record::Orbed(2),
+            Record::TrapGone(g),
+            Record::VeinsForgotten,
+            Record::ClosedDoorsForgotten,
+            Record::AlterUsed,
+            Record::NoAlterUsed,
+            Record::TrackDoor(g),
+        ] {
+            borg_record(&st.cmds, r);
+        }
+        assert!(st.cave.grid(g).trap, "nothing is written before the executor runs");
+        apply_records(&mut st);
+        assert!(st.io.confirm_target);
+        assert_eq!(crate::borg_io::borg_get_queued_direction(&mut st), crate::borg_types::Dir(6).key());
+        assert!(st.takes.takes[2].orbed && !st.takes.takes[1].orbed);
+        assert!(!st.cave.grid(g).trap);
+        assert_eq!((st.flow_misc.track_vein.num, st.flow.track_closed.num), (0, 0));
+        assert!(!st.borg.status.need_alter && !st.borg.status.no_alter);
+        assert_eq!((st.flow.track_door.num, st.flow.track_door.x[0], st.flow.track_door.y[0]), (1, 3, 4));
     }
 
     #[test]

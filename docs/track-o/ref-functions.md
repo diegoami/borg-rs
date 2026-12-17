@@ -8,7 +8,7 @@ the state to nothing could take its parts (`harness/track-o/views.py`);
 its row says what the tool does not narrow (a method, a returned
 borrow, a name defined in several places or called another way).
 
-349 functions (the ratchet's raw `fn_ref_state`, before its named exceptions). checks of a table: 39, could take its parts: 18, hands on the whole state: 264, reads more than 3 parts: 28.
+353 functions (the ratchet's raw `fn_ref_state`, before its named exceptions). checks of a table: 39, could take its parts: 18, hands on the whole state: 267, reads more than 3 parts: 29.
 
 ## checks of a table
 
@@ -239,7 +239,10 @@ borrow, a name defined in several places or called another way).
 | borg_fight_perm.rs | `borg_perma_spell` | `st.borg`, `st.log` | `borg_perma_aux`, `borg_perma_aux_score` |  |
 | borg_flow.rs | `borg_flow_enqueue_grid` | `st.borg` | `borg_danger` |  |
 | borg_flow.rs | `borg_flow_spread` | `st.borg`, `st.cave`, `st.game`, `st.stairs` | `borg_danger` |  |
+| borg_flow/borg_flow_step.rs | `borg_play_step` | `st.act`, `st.borg`, `st.cave`, `st.cmds`, `st.game`, `st.kills`, `st.log`, `st.takes` | `(a view: Me::of, Means::of, Kit)`, `Means::of`, `borg_activate_item`, `borg_spell`, `borg_target`, `close_breeder_door`, `melt`, `step_closed_door`, `step_take` |  |
 | borg_flow/borg_flow_step.rs | `melt` | `st.act`, `st.item_val` | `borg_activate_item`, `borg_activate_ring`, `borg_spell` |  |
+| borg_flow/borg_flow_step.rs | `step_closed_door` | `st.act`, `st.borg`, `st.cave`, `st.cmds`, `st.flow`, `st.log` | `borg_activate_item`, `borg_spell`, `melt` |  |
+| borg_flow/borg_flow_step.rs | `step_take` | `st.borg`, `st.cave`, `st.cmds`, `st.core`, `st.game`, `st.log`, `st.takes` | `(a view: Me::of, Means::of, Kit)`, `Means::of`, `borg_spell`, `borg_target` |  |
 | borg_flow_dark.rs | `analyze_once` | `st.borg` | `borg_danger` |  |
 | borg_flow_dark.rs | `borg_flow_dark_1_map` | `st.borg`, `st.flow`, `st.light` | `borg_flow_dark_interesting`, `borg_flow_far_from_stairs`, `direct_temp` |  |
 | borg_flow_dark.rs | `borg_flow_dark_2_map` | `st.borg`, `st.cave`, `st.flow` | `borg_flow_far_from_stairs`, `direct_temp` |  |
@@ -359,6 +362,7 @@ borrow, a name defined in several places or called another way).
 | borg_escape.rs | `borg_surrounded_notes` | `st.borg`, `st.cave`, `st.game`, `st.kills` |  |  |
 | borg_fight_attack/borg_fight_attack_launch.rs | `borg_launch_destroy_stuff` | `st.borg`, `st.game`, `st.item_val`, `st.takes` |  |  |
 | borg_fight_defend/borg_fight_defend_escape.rs | `borg_defend_panel_shift` | `st.borg`, `st.cave`, `st.cmds`, `st.core`, `st.flow`, `st.game`, `st.log` |  |  |
+| borg_flow/borg_flow_step.rs | `close_breeder_door` | `st.borg`, `st.cave`, `st.cmds`, `st.flow`, `st.game`, `st.log` |  |  |
 | borg_flow_misc.rs | `borg_happy_grid_bold` | `st.borg`, `st.cave`, `st.flow`, `st.game` |  |  |
 | borg_home_notice.rs | `borg_notice_home_aux` | `st.act`, `st.game`, `st.item_val`, `st.magic`, `st.store` |  |  |
 | borg_item.rs | `borg_deinscribe` | `st.cmds`, `st.item_val`, `st.items`, `st.store` |  |  |

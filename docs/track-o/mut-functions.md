@@ -9,7 +9,7 @@ A row's reasons are what its body shows; a function in a check
 or command table takes the state mutably because the table's
 signature does.
 
-488 functions (the ratchet's raw `fn_mut_state`: test modules and test-only files are left out). ^Z commands: 40, decision (decides and acts in one step): 293, engine boundary: 21, executor and key queue: 16, set-up: 56, update: 62.
+483 functions (the ratchet's raw `fn_mut_state`: test modules and test-only files are left out). ^Z commands: 40, decision (decides and acts in one step): 289, engine boundary: 21, executor and key queue: 15, set-up: 56, update: 62.
 
 ## ^Z commands
 
@@ -79,16 +79,12 @@ signature does.
 | borg_fight_attack.rs | `attack_perform` |  |  | `FightScratch::end_scoring`, `borg_attack_aux_spell_bolt_reserve` |
 | borg_fight_attack.rs | `attack_score_mut` |  |  | `borg_attack_aux_spell_bolt_reserve_score` |
 | borg_fight_attack.rs | `borg_attack` | `st.cave`, `st.traits.attacking`, `st.work` |  | `FightScratch::end_scoring`, `attack_perform`, `attack_score_mut` |
-| borg_fight_attack/borg_fight_attack_spell.rs | `borg_attack_aux_spell_bolt_reserve` | `st.borg.trait_` |  | `borg_attack_aux_spell_bolt_reserve_score`, `borg_queue_direction` |
+| borg_fight_attack/borg_fight_attack_spell.rs | `borg_attack_aux_spell_bolt_reserve` | `st.borg.trait_` |  | `borg_attack_aux_spell_bolt_reserve_score` |
 | borg_fight_attack/borg_fight_attack_spell.rs | `borg_attack_aux_spell_bolt_reserve_score` | `st.borg.trait_` |  |  |
 | borg_fight_defend.rs | `borg_defend` | `st.borg.resistance`, `st.fight_defend.attempting_refresh_resist`, `st.traits.attacking` |  | `FightScratch::end_scoring` |
 | borg_flow.rs | `borg_flow_commit` |  |  | `flow_commit` |
-| borg_flow/borg_flow_step.rs | `borg_flow_old` | `st.borg.goal`, `st.borg.time` |  | `borg_play_step` |
-| borg_flow/borg_flow_step.rs | `borg_play_step` | `st.borg.goal`, `st.borg.in_shop`, `st.borg.status`, `st.cave`, `st.flow_misc.track_vein` |  | `borg_queue_direction`, `close_breeder_door`, `step_closed_door`, `step_take` |
-| borg_flow/borg_flow_step.rs | `close_breeder_door` | `st.borg.goal`, `st.flow.track_door` |  | `borg_queue_direction` |
+| borg_flow/borg_flow_step.rs | `borg_flow_old` | `st.borg.goal`, `st.borg.time` |  | `borg_delete_take` |
 | borg_flow.rs | `flow_commit` | `st.borg.goal`, `st.flow.data_flow` |  |  |
-| borg_flow/borg_flow_step.rs | `step_closed_door` | `st.borg.status`, `st.flow.track_closed` |  | `borg_queue_direction` |
-| borg_flow/borg_flow_step.rs | `step_take` | `st.takes.takes` |  | `borg_delete_take`, `borg_queue_direction` |
 | borg_flow.rs | `with_work` | `st.work.0` |  |  |
 | borg_flow_dark.rs | `borg_flow_dark` |  |  | `borg_flow_dark_1`, `borg_flow_dark_2`, `borg_flow_dark_3`, `borg_flow_dark_4`, `borg_flow_dark_5` |
 | borg_flow_dark.rs | `borg_flow_dark_1` |  |  | `commit_and_step`, `with_work` |
@@ -386,7 +382,7 @@ signature does.
 |---|---|---|---|---|
 | borg_execute.rs | `apply_commands` |  |  | `borg_keypress`, `write_record` |
 | borg_execute.rs | `apply_records` |  |  | `write_record` |
-| borg_execute.rs | `write_record` | `st.borg`, `st.borg.antibounce_count`, `st.borg.goal`, `st.borg.in_shop`, `st.borg.near`, `st.borg.need_shift_panel`, `st.borg.no_rest_prep`, `st.borg.see_inv`, `st.borg.time`, `st.borg.trying_unknown`, `st.borg.when_shift_panel`, `st.buy`, `st.cave`, `st.core.cfg`, `st.fight_attack.successful_target`, `st.fight_attack.target_closest`, `st.glyph.needs_new_sea`, `st.glyph.track`, `st.item_use.when_last_quaff`, `st.kills`, `st.kills.nasties_count`, `st.magic.magics`, `st.projection.target_loc`, `st.store_sell`, `st.work` |  |  |
+| borg_execute.rs | `write_record` | `st.borg`, `st.borg.antibounce_count`, `st.borg.goal`, `st.borg.in_shop`, `st.borg.near`, `st.borg.need_shift_panel`, `st.borg.no_rest_prep`, `st.borg.see_inv`, `st.borg.status`, `st.borg.time`, `st.borg.trying_unknown`, `st.borg.when_shift_panel`, `st.buy`, `st.cave`, `st.core.cfg`, `st.fight_attack.successful_target`, `st.fight_attack.target_closest`, `st.flow.track_closed`, `st.flow.track_door`, `st.flow_misc.track_vein`, `st.glyph.needs_new_sea`, `st.glyph.track`, `st.io`, `st.item_use.when_last_quaff`, `st.kills`, `st.kills.nasties_count`, `st.magic.magics`, `st.projection.target_loc`, `st.store_sell`, `st.takes.takes`, `st.work` |  |  |
 | borg_io.rs | `borg_bell_impl` |  |  | `borg_oops` |
 | borg_io.rs | `borg_flush` | `st.io.key_tail`, `st.io.queued_direction` |  | `apply_commands` |
 | borg_io.rs | `borg_free_io` | `st.io.key_history`, `st.io.key_queue` |  | `apply_commands` |
@@ -396,7 +392,6 @@ signature does.
 | borg_io.rs | `borg_keypress` | `st.io` |  | `apply_commands`, `borg_oops` |
 | borg_io.rs | `borg_note_internal` | `st.borg.antibounce_count` | `event_signal_message_null`, `msg` | `event_signal_message_null`, `msg` |
 | borg_io.rs | `borg_note_now` |  |  | `borg_note_internal`, `flush_notes` |
-| borg_io.rs | `borg_queue_direction` | `st.io.confirm_target`, `st.io.queued_direction` |  |  |
 | borg_io.rs | `borg_save_keypress` | `st.io` |  |  |
 | borg_io.rs | `borg_warning` |  |  | `borg_note_internal`, `flush_notes` |
 | borg_io.rs | `flush_notes` |  |  | `borg_note_internal` |

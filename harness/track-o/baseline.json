@@ -39,8 +39,8 @@
       },
       {
         "file": "borg_flow/borg_flow_step.rs",
-        "fn": "step_take",
-        "reason": "O13b: a decision deletes the kill and take records it acts on (on sight, banished, walked onto); the deletion notes what it forgets, and the notes reach the game's message log (messages.log, which the gate compares) in the donor's order, which a deletion deferred to the executor would change"
+        "fn": "borg_flow_old",
+        "reason": "O21: the object a step walks onto (or finds gone) is forgotten by borg_flow_old as soon as the step returns, as the donor's step did (`Step::forget_take`): when the step is not taken, the same check reads the object list again; the deletion's note reaches messages.log, which the gate compares, in the donor's order"
       },
       {
         "file": "borg_flow_kill/borg_flow_kill_records.rs",
@@ -664,8 +664,8 @@
     "action_records": 0,
     "engine_in_borg": 0,
     "engine_rng": 0,
-    "fn_mut_state": 358,
-    "fn_ref_state": 326,
+    "fn_mut_state": 353,
+    "fn_ref_state": 330,
     "goal_writes": 0,
     "grid_pairs": 0,
     "keypress": 0,

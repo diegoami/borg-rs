@@ -383,9 +383,17 @@ pub fn borg_flush(st: &mut BorgState) {
 }
 
 /// Remember a direction in case the game asks (`borg_queue_direction`).
-pub fn borg_queue_direction(st: &mut BorgState, dir: crate::borg_types::Dir) {
-    st.io.queued_direction = dir.key();
-    st.io.confirm_target = true;
+/// A decision hands it to the executor with the command's keys (Track O3,
+/// O21): nothing reads it before the game asks, and `borg_flush` applies
+/// the pending commands before it forgets the direction, as the donor did.
+pub fn borg_queue_direction(cmds: &crate::borg_execute::CommandLog, dir: crate::borg_types::Dir) {
+    crate::borg_execute::borg_record(cmds, crate::borg_execute::Record::QueueDirection(dir));
+}
+
+/// Write a remembered direction (`borg_queue_direction`'s assignments).
+pub(crate) fn queue_direction(io: &mut IoState, dir: crate::borg_types::Dir) {
+    io.queued_direction = dir.key();
+    io.confirm_target = true;
 }
 
 /// Take the remembered direction (`borg_get_queued_direction`).
