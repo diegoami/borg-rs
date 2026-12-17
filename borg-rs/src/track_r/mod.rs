@@ -117,6 +117,7 @@ pub(crate) mod town_capability;
 pub(crate) mod town_supply;
 pub(crate) mod buying_strategy;
 pub(crate) mod equipment_closeout;
+pub(crate) mod racial_traits;
 
 #[derive(Clone, Copy)]
 enum Entry {
@@ -464,6 +465,7 @@ enum Entry {
     QuiverCapacity,
     RemovalPreference,
     EquipmentCloseout,
+    RacialTraits,
 }
 
 const ENTRIES: &[Entry] = &[
@@ -811,6 +813,7 @@ const ENTRIES: &[Entry] = &[
     Entry::QuiverCapacity,
     Entry::RemovalPreference,
     Entry::EquipmentCloseout,
+    Entry::RacialTraits,
 ];
 
 impl Entry {
@@ -1160,6 +1163,7 @@ impl Entry {
             Self::QuiverCapacity => "quiver_capacity",
             Self::RemovalPreference => "removal_preference",
             Self::EquipmentCloseout => "equipment_closeout",
+            Self::RacialTraits => "racial_traits",
         }
     }
 }
@@ -2849,6 +2853,10 @@ pub(crate) fn defensive_panel_direction(
     )
 }
 
+pub(crate) fn racial_traits(input: racial_traits::Racial) -> racial_traits::ActiveTraits {
+    decide(Entry::RacialTraits, || input.traits())
+}
+
 pub(crate) fn equipment_closeout(input: equipment_closeout::Closeout) -> equipment_closeout::Traits {
     decide(Entry::EquipmentCloseout, || input.apply())
 }
@@ -2918,4 +2926,19 @@ pub(crate) fn trip_learning_gate(input: trip_policy::LearningGate) -> bool {
 
 pub(crate) fn town_admission(input: town_ware::Admission) -> bool {
     decide(Entry::TownAdmission, || input.matches())
+}
+
+#[cfg(test)]
+mod entry_order {
+    use super::ENTRIES;
+
+    /// `CALLS` is indexed by an entry's discriminant, so `ENTRIES` must list the
+    /// variants in declaration order. A swapped pair would credit one entry's
+    /// calls to another in the receipt.
+    #[test]
+    fn entries_are_listed_in_declaration_order() {
+        for (position, entry) in ENTRIES.iter().enumerate() {
+            assert_eq!(*entry as usize, position, "{}", entry.name());
+        }
+    }
 }

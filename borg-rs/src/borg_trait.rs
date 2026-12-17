@@ -774,90 +774,17 @@ fn borg_notice_equipment(st: &mut BorgState) {
         /* Extract the player flags */
         let f = engine::player_flags();
 
-        /* Good flags */
-        for (flag, bi) in [
-            (OF_SLOW_DIGEST, BI_SDIG),
-            (OF_FEATHER, BI_FEATH),
-            (OF_REGEN, BI_REG),
-            (OF_TELEPATHY, BI_ESP),
-            (OF_SEE_INVIS, BI_SINV),
-            (OF_FREE_ACT, BI_FRACT),
-            (OF_HOLD_LIFE, BI_HLIFE),
-            /* Bad flags */
-            (OF_IMPACT, BI_W_IMPACT),
-            (OF_AGGRAVATE, BI_CRSAGRV),
-            (OF_AFRAID, BI_CRSFEAR),
-            (OF_DRAIN_EXP, BI_CRSDRAIN_XP),
-        ] {
-            if of_has(&f, flag) {
-                t[bi] = 1;
-            }
-        }
-
-        if res(ELEM_FIRE) == -1 {
-            t[BI_CRSFVULN] = 1;
-        }
-        if res(ELEM_ACID) == -1 {
-            t[BI_CRSAVULN] = 1;
-        }
-        if res(ELEM_COLD) == -1 {
-            t[BI_CRSCVULN] = 1;
-        }
-        if res(ELEM_ELEC) == -1 {
-            t[BI_CRSEVULN] = 1;
-        }
-
-        /* Immunity flags */
-        if res(ELEM_FIRE) == 3 {
-            t[BI_IFIRE] = 1;
-        }
-        if res(ELEM_ACID) == 3 {
-            t[BI_IACID] = 1;
-        }
-        if res(ELEM_COLD) == 3 {
-            t[BI_ICOLD] = 1;
-        }
-        if res(ELEM_ELEC) == 3 {
-            t[BI_IELEC] = 1;
-        }
-
-        /* Patched-v17 corrects the race's acid resistance source (C bug 48). */
-        for (elem, bi) in [
-            (if crate::track_r::PATCHED_V17 { ELEM_ACID } else { ELEM_FIRE }, BI_RACID),
-            (ELEM_ELEC, BI_RELEC),
-            (ELEM_FIRE, BI_RFIRE),
-            (ELEM_COLD, BI_RCOLD),
-            (ELEM_POIS, BI_RPOIS),
-            (ELEM_LIGHT, BI_RLITE),
-            (ELEM_DARK, BI_RDARK),
-            (ELEM_SOUND, BI_RSND),
-            (ELEM_SHARD, BI_RSHRD),
-            (ELEM_NEXUS, BI_RNXUS),
-            (ELEM_NETHER, BI_RNTHR),
-            (ELEM_CHAOS, BI_RKAOS),
-            (ELEM_DISEN, BI_RDIS),
-        ] {
-            if res(elem) > 0 {
-                t[bi] = 1;
-            }
-        }
-        /* C tests these with `rf_has` (size RF_SIZE) on the OF_SIZE
-         * array; the object flags are below 8 * OF_SIZE, so it reads the
-         * same byte as `of_has`. */
-        for (flag, bi) in [
-            (OF_PROT_FEAR, BI_RFEAR),
-            (OF_PROT_BLIND, BI_RBLIND),
-            (OF_PROT_CONF, BI_RCONF),
-            (OF_PROT_STUN, BI_PSTUN),
-            /* Sustain flags */
-            (OF_SUST_STR, BI_SSTR),
-            (OF_SUST_INT, BI_SINT),
-            (OF_SUST_WIS, BI_SWIS),
-            (OF_SUST_DEX, BI_SDEX),
-            (OF_SUST_CON, BI_SCON),
-        ] {
-            if of_has(&f, flag) {
-                t[bi] = 1;
+        /* The race's flags, vulnerabilities, immunities, resistances,
+         * protections and sustains. The rules are typed policy; the adapter
+         * reads and writes in the donor's order. */
+        use crate::track_r::racial_traits::{Racial, ORDER};
+        let racial = crate::track_r::racial_traits(Racial::from_sources(
+            |flag| of_has(&f, flag),
+            res,
+        ));
+        for which in ORDER {
+            if racial.contains(which) {
+                t[which.index()] = 1;
             }
         }
 
