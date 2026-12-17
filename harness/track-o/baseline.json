@@ -89,7 +89,7 @@
       },
       {
         "file": "borg_fight_defend/borg_fight_defend_genocide.rs",
-        "fn": "borg_defend_aux_banishment",
+        "fn": "boot_evil",
         "reason": "#564 review: Banish Evil forgets each booted monster at once, as the donor did, before it notes the next one: that note's danger reads the monsters on the grids around the next monster, and a booted monster still recorded would block a corridor in it (the danger would differ, and so would messages.log, which the gate compares). The other genocides forget after the cast and record it (O20c)"
       }
     ],
@@ -461,6 +461,11 @@
       {
         "file": "borg_fight_defend/borg_fight_defend_genocide.rs",
         "fn": "borg_defend_aux_banishment",
+        "reason": "#564 review: Banish Evil's perform runs `boot_evil`, which forgets each booted monster at once, as the donor did (see `boot_evil`)"
+      },
+      {
+        "file": "borg_fight_defend/borg_fight_defend_genocide.rs",
+        "fn": "boot_evil",
         "reason": "#564 review: Banish Evil forgets each booted monster at once, as the donor did, before it notes the next one: that note's danger reads the monsters on the grids around the next monster, and a booted monster still recorded would block a corridor in it (the danger would differ, and so would messages.log, which the gate compares). The other genocides forget after the cast and record it (O20c)"
       },
       {
