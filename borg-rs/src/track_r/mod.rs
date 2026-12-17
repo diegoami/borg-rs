@@ -118,6 +118,7 @@ pub(crate) mod town_supply;
 pub(crate) mod buying_strategy;
 pub(crate) mod equipment_closeout;
 pub(crate) mod racial_traits;
+pub(crate) mod bow_shots;
 
 #[derive(Clone, Copy)]
 enum Entry {
@@ -466,6 +467,7 @@ enum Entry {
     RemovalPreference,
     EquipmentCloseout,
     RacialTraits,
+    BowShots,
 }
 
 const ENTRIES: &[Entry] = &[
@@ -814,6 +816,7 @@ const ENTRIES: &[Entry] = &[
     Entry::RemovalPreference,
     Entry::EquipmentCloseout,
     Entry::RacialTraits,
+    Entry::BowShots,
 ];
 
 impl Entry {
@@ -1164,6 +1167,7 @@ impl Entry {
             Self::RemovalPreference => "removal_preference",
             Self::EquipmentCloseout => "equipment_closeout",
             Self::RacialTraits => "racial_traits",
+            Self::BowShots => "bow_shots",
         }
     }
 }
@@ -2851,6 +2855,10 @@ pub(crate) fn defensive_panel_direction(
         Entry::DefensivePanelDirection,
         || defensive_position::direction(horizontal, vertical),
     )
+}
+
+pub(crate) fn bow_shots(input: bow_shots::Bow, has_fast_shot: impl FnOnce() -> bool) -> bow_shots::BowTraits {
+    decide(Entry::BowShots, || input.apply(has_fast_shot))
 }
 
 pub(crate) fn racial_traits(input: racial_traits::Racial) -> racial_traits::ActiveTraits {
