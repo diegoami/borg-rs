@@ -36,7 +36,7 @@ pub(super) fn class_penalty(borg: &crate::borg::Borg) -> i32 {
 ///
 /// Take into account the failure rate of spells/objects/etc.  XXX XXX XXX
 pub fn borg_attack_aux_spell_bolt(
-    st: &mut BorgState,
+    st: &BorgState,
     spell: borg_spells,
     rad: i32,
     dam: i32,
@@ -59,7 +59,7 @@ pub fn borg_attack_aux_spell_bolt(
     borg_execute(&st.cmds, Command::UseTarget);
 
     /* Set our shooting flag */
-    st.fight_attack.successful_target = -1;
+    borg_record(&st.cmds, Record::SuccessfulTarget(-1));
 
     /* Value */
     b_n
@@ -189,7 +189,7 @@ pub(super) fn borg_attack_aux_spell_bolt_reserve(
     borg_queue_direction(st, Dir(5));
 
     /* Set our shooting flag */
-    st.fight_attack.successful_target = -1;
+    borg_record(&st.cmds, Record::SuccessfulTarget(-1));
 
     /* restore true mana */
     st.borg.trait_[BI_CURSP as usize] = 0;
@@ -323,7 +323,7 @@ pub(super) fn borg_attack_aux_spell_bolt_reserve_score(
 
 /// Simulate/Apply the optimal result of using a "dispel" attack spell
 /// (`borg_attack_aux_spell_dispel`).
-pub(super) fn borg_attack_aux_spell_dispel(st: &mut BorgState, spell: borg_spells, dam: i32, typ: i32, rng: &mut dyn crate::rng::Draw) -> i32 {
+pub(super) fn borg_attack_aux_spell_dispel(st: &BorgState, spell: borg_spells, dam: i32, typ: i32, rng: &mut dyn crate::rng::Draw) -> i32 {
     let mut sc = FightScratch::performing(st);
     let scored = borg_attack_aux_spell_dispel_score(st, &mut sc, spell, dam, typ, rng);
     sc.end_performing(st);

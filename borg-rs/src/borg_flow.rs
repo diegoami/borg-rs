@@ -204,7 +204,8 @@ impl WorkSlot {
 /// what `f` left in it, as the donor's globals did.
 ///
 /// If `f` panics the work is not put back. That cannot hide the first
-/// fault: both profiles abort on a panic (`panic = "abort"`), so the
+/// fault: the Borg's own builds abort on a panic (`panic = "abort"`;
+/// `cargo test` unwinds), so the
 /// Borg stops with `f`'s own message before anything reads the slot again
 /// (#551 review, N3).
 pub fn with_work<R>(st: &mut BorgState, f: impl FnOnce(&BorgState, &mut FlowWork) -> R) -> R {

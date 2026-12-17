@@ -8,7 +8,7 @@ use super::*;
 /// Simulate/Apply the optimal result of using a "dispel" staff
 /// (`borg_attack_aux_staff_dispel`): dispel evil, power, holiness.
 /// Genocide handled later.
-pub(super) fn borg_attack_aux_staff_dispel(st: &mut BorgState, sval: i32, rad: i32, dam: i32, typ: i32, rng: &mut dyn crate::rng::Draw) -> i32 {
+pub(super) fn borg_attack_aux_staff_dispel(st: &BorgState, sval: i32, rad: i32, dam: i32, typ: i32, rng: &mut dyn crate::rng::Draw) -> i32 {
     let mut sc = FightScratch::performing(st);
     let scored = borg_attack_aux_staff_dispel_score(st, &mut sc, sval, rad, dam, typ, rng);
     sc.end_performing(st);
@@ -52,7 +52,7 @@ pub(super) fn borg_attack_aux_staff_dispel_score(st: &BorgState, sc: &mut FightS
 
 /// Simulate/Apply the optimal result of using a "normal" attack rod
 /// (`borg_attack_aux_rod_bolt`).
-pub(super) fn borg_attack_aux_rod_bolt(st: &mut BorgState, sval: i32, rad: i32, dam: i32, typ: i32, rng: &mut dyn crate::rng::Draw) -> i32 {
+pub(super) fn borg_attack_aux_rod_bolt(st: &BorgState, sval: i32, rad: i32, dam: i32, typ: i32, rng: &mut dyn crate::rng::Draw) -> i32 {
     let mut sc = FightScratch::performing(st);
     let scored = borg_attack_aux_rod_bolt_score(st, &mut sc, sval, rad, dam, typ, rng);
     sc.end_performing(st);
@@ -67,7 +67,7 @@ pub(super) fn borg_attack_aux_rod_bolt(st: &mut BorgState, sval: i32, rad: i32, 
     borg_execute(&st.cmds, Command::UseTarget);
 
     /* Set our shooting flag */
-    st.fight_attack.successful_target = -1;
+    borg_record(&st.cmds, Record::SuccessfulTarget(-1));
 
     /* Value */
     b_n
@@ -112,7 +112,7 @@ pub(super) fn select_effect(cmds: &crate::borg_execute::CommandLog, selection: i
 
 /// Simulate/Apply the optimal result of using a "normal" attack wand
 /// (`borg_attack_aux_wand_bolt`).
-pub(super) fn borg_attack_aux_wand_bolt(st: &mut BorgState, sval: i32, rad: i32, dam: i32, typ: i32, selection: i32, rng: &mut dyn crate::rng::Draw) -> i32 {
+pub(super) fn borg_attack_aux_wand_bolt(st: &BorgState, sval: i32, rad: i32, dam: i32, typ: i32, selection: i32, rng: &mut dyn crate::rng::Draw) -> i32 {
     let mut sc = FightScratch::performing(st);
     let scored = borg_attack_aux_wand_bolt_score(st, &mut sc, sval, rad, dam, typ, selection, rng);
     sc.end_performing(st);
@@ -127,7 +127,7 @@ pub(super) fn borg_attack_aux_wand_bolt(st: &mut BorgState, sval: i32, rad: i32,
     borg_execute(&st.cmds, Command::UseTarget);
 
     /* Set our shooting flag */
-    st.fight_attack.successful_target = -1;
+    borg_record(&st.cmds, Record::SuccessfulTarget(-1));
 
     /*  select the correct effect */
     select_effect(&st.cmds, selection);
@@ -204,7 +204,7 @@ pub(super) fn borg_attack_aux_wand_bolt_score(st: &BorgState, sc: &mut FightScra
 /// (`borg_attack_aux_wand_bolt_unknown`, `borg_attack_aux_rod_bolt_unknown`):
 /// the same code with the tval, the "tried" test (rods), the command key
 /// and the `trying_unknown` flag (wands).
-pub(super) fn borg_attack_aux_bolt_unknown(st: &mut BorgState, dam: i32, typ: i32, rod: bool, rng: &mut dyn crate::rng::Draw) -> i32 {
+pub(super) fn borg_attack_aux_bolt_unknown(st: &BorgState, dam: i32, typ: i32, rod: bool, rng: &mut dyn crate::rng::Draw) -> i32 {
     let mut sc = FightScratch::performing(st);
     let scored = borg_attack_aux_bolt_unknown_score(st, &mut sc, dam, typ, rod, rng);
     sc.end_performing(st);
@@ -225,14 +225,14 @@ pub(super) fn borg_attack_aux_bolt_unknown(st: &mut BorgState, dam: i32, typ: i3
     borg_execute(&st.cmds, Command::UseTarget);
 
     if !rod {
-        st.borg.trying_unknown = true;
+        borg_record(&st.cmds, Record::TryingUnknown);
     }
 
     /* Set our shooting flag */
-    st.fight_attack.successful_target = -1;
+    borg_record(&st.cmds, Record::SuccessfulTarget(-1));
 
     if rod {
-        st.borg.trying_unknown = true;
+        borg_record(&st.cmds, Record::TryingUnknown);
     }
 
     /* Value */
@@ -300,7 +300,7 @@ pub(super) fn borg_attack_aux_bolt_unknown_score(st: &BorgState, sc: &mut FightS
 /// Simulate/Apply the optimal result of ACTIVATING an attack artifact
 /// (`borg_attack_aux_activation`).
 pub(super) fn borg_attack_aux_activation(
-    st: &mut BorgState,
+    st: &BorgState,
     activation: crate::borg_types::ActIdx,
     rad: i32,
     dam: i32,
@@ -324,7 +324,7 @@ pub(super) fn borg_attack_aux_activation(
         borg_execute(&st.cmds, Command::UseTarget);
 
         /* Set our shooting flag */
-        st.fight_attack.successful_target = -1;
+        borg_record(&st.cmds, Record::SuccessfulTarget(-1));
     }
 
     /*  select the correct effect */
@@ -369,7 +369,7 @@ pub(super) fn borg_attack_aux_activation_score(
 
 /// Simulate/Apply the optimal result of ACTIVATING an attack ring
 /// (`borg_attack_aux_ring`).
-pub(super) fn borg_attack_aux_ring(st: &mut BorgState, ring_name: i32, rad: i32, dam: i32, typ: i32, rng: &mut dyn crate::rng::Draw) -> i32 {
+pub(super) fn borg_attack_aux_ring(st: &BorgState, ring_name: i32, rad: i32, dam: i32, typ: i32, rng: &mut dyn crate::rng::Draw) -> i32 {
     let mut sc = FightScratch::performing(st);
     let scored = borg_attack_aux_ring_score(st, &mut sc, ring_name, rad, dam, typ, rng);
     sc.end_performing(st);
@@ -384,7 +384,7 @@ pub(super) fn borg_attack_aux_ring(st: &mut BorgState, ring_name: i32, rad: i32,
     borg_execute(&st.cmds, Command::UseTarget);
 
     /* Set our shooting flag */
-    st.fight_attack.successful_target = -1;
+    borg_record(&st.cmds, Record::SuccessfulTarget(-1));
 
     /* Value */
     b_n
@@ -416,7 +416,7 @@ pub(super) fn borg_attack_aux_ring_score(st: &BorgState, sc: &mut FightScratch, 
 
 /// Simulate/Apply the optimal result of ACTIVATING a DRAGON ARMOUR
 /// (`borg_attack_aux_dragon`).
-pub(super) fn borg_attack_aux_dragon(st: &mut BorgState, sval: i32, rad: i32, dam: i32, typ: i32, selection: i32, rng: &mut dyn crate::rng::Draw) -> i32 {
+pub(super) fn borg_attack_aux_dragon(st: &BorgState, sval: i32, rad: i32, dam: i32, typ: i32, selection: i32, rng: &mut dyn crate::rng::Draw) -> i32 {
     let mut sc = FightScratch::performing(st);
     let scored = borg_attack_aux_dragon_score(st, &mut sc, sval, rad, dam, typ, selection, rng);
     sc.end_performing(st);
@@ -431,7 +431,7 @@ pub(super) fn borg_attack_aux_dragon(st: &mut BorgState, sval: i32, rad: i32, da
     borg_execute(&st.cmds, Command::UseTarget);
 
     /* Set our shooting flag */
-    st.fight_attack.successful_target = -1;
+    borg_record(&st.cmds, Record::SuccessfulTarget(-1));
 
     /*  select the correct effect */
     select_effect(&st.cmds, selection);
@@ -470,7 +470,7 @@ pub(super) fn borg_attack_aux_dragon_score(st: &BorgState, sc: &mut FightScratch
 }
 
 /// The sleep ii activation of Holcolleth (`borg_attack_aux_artifact_holcolleth`).
-pub(super) fn borg_attack_aux_artifact_holcolleth(st: &mut BorgState) -> i32 {
+pub(super) fn borg_attack_aux_artifact_holcolleth(st: &BorgState) -> i32 {
     let mut sc = FightScratch::performing(st);
     let scored = borg_attack_aux_artifact_holcolleth_score(st, &mut sc);
     sc.end_performing(st);

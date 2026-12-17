@@ -248,9 +248,9 @@ fn rf(r_idx: crate::borg_types::RaceIdx, flag: u32) -> bool {
 
 /// Log the pathway and feature of the spell pathway
 /// (`borg_log_spellpath`). Useful for debugging beams and Tport Other spell.
-fn borg_log_spellpath(st: &BorgState) {
-    let y = st.projection.target_loc.y;
-    let x = st.projection.target_loc.x;
+fn borg_log_spellpath(st: &BorgState, target: loc) {
+    let y = target.y;
+    let x = target.x;
     let mut n_x = st.borg.c.x;
     let mut n_y = st.borg.c.y;
 

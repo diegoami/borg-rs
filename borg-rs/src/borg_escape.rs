@@ -569,7 +569,7 @@ pub fn borg_shadow_shift(st: &BorgState, allow_fail: i32) -> bool {
 }
 
 /// medium range teleport
-pub fn borg_dimension_door(st: &mut BorgState, allow_fail: i32) -> bool {
+pub fn borg_dimension_door(st: &BorgState, allow_fail: i32) -> bool {
     // for now keep the range at under 50, for performance
     let range = 50;
 

@@ -118,6 +118,12 @@ command log), `log` (the note log) and others.
   turn of a Cure Critical Wounds potion, the panel shift and the rest
   preparation of a buff (`Record::TryingUnknown`, `Bounce`, `NeedsNewSea`,
   ...).
+  O20 does it for a fight: an attack or defence perform hands its
+  write-back of the target streaks, its target list, the goal's aim, the
+  targeted location and its shooting flag to the executor
+  (`Record::FightTargets`, `SuccessfulTarget`, `TempList`, `TargetLoc`), so
+  the performs and `borg_target` take `&BorgState`; the one value a perform
+  read back (the targeted location, for the spell-path log) is returned to it.
 
 ### 2.3 The engine boundary: game view, knowledge, generator, screen
 
@@ -170,7 +176,7 @@ signature therefore says what it can touch.
   goal (`Change::Goal` and `Record::Goal`, the same `GoalChange`), the
   anti-bounce count (`Change::CountBounce`, `Record::Bounce`) and
   `trying_unknown` (`Change::TryingUnknown`, `Record::TryingUnknown`). They
-  write the same value; they differ in *when*. A `Decides` check's changes
+  write the same field; they differ in *when*. A `Decides` check's changes
   are applied the moment it returns, inside `Run::call`; records are applied
   after the check, with its commands (§2.7). Use a `Change` for what a
   check decides without acting, and a `Record` for what follows an action
@@ -295,7 +301,7 @@ The architecture is enforced, not only described:
 | Concern | Donor | Now |
 |---|---|---|
 | Find what the Borg does next | read `borg_think_dungeon`'s long `if … return` chain | read `DUNGEON_CHECKS`: 105 named entries in order |
-| Know what a function can change | anything (646 `&mut BorgState`) | its signature: `Reads`/`Decides` checks and views cannot write; the 530 `&mut` functions are listed with reasons (400 of them outside the ratchet's named exceptions; 614 and 473 at the end of Track O2) |
+| Know what a function can change | anything (646 `&mut BorgState`) | its signature: `Reads`/`Decides` checks and views cannot write; the 504 `&mut` functions are listed with reasons (374 of them outside the ratchet's named exceptions; 614 and 473 at the end of Track O2) |
 | Change how an action is typed | every call site that spelled its keys (374) | one `Command` arm in the executor |
 | Compute a score | run the acting code with `simulating` set | call a scoring function on `&BorgState` or a view |
 | Value an item or loadout | swap it into the live inventory and restore it | wear, swap, junk and best-stuff trials compute on a `Kit` copy and leave the live inventory untouched; the store trials still keep two donor restore defects (§6) |
@@ -385,9 +391,9 @@ plays better.
 
 - **Many functions still decide and act in one step.** The update/decide/act
   split (O11) was applied only where the gate showed play unchanged.
-  `mut-functions.md` lists 334 decision functions that still take
+  `mut-functions.md` lists 308 decision functions that still take
   `&mut BorgState` (`Plain`, `Draws`, `Shows` and `Both` checks and their
-  callees), out of the 530 raw `&mut` functions (the ratchet's 400 is what
+  callees), out of the 504 raw `&mut` functions (the ratchet's 374 is what
   is left after its named exceptions). Moving them to `Reads`/`Decides` is the main
   remaining work in the same direction.
 - **Store trials** keep the donor's two restore defects (borg-rs#462). The
