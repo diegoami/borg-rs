@@ -469,6 +469,9 @@ mod tests {
         assert_eq!(st.log.pending()[before..], ["too many messages".to_string()]);
         apply_records(&mut st);
         assert_eq!(st.msgs.num, 2);
+        /* nothing was recorded: the executor notes nothing more (#561
+         * review) */
+        assert_eq!(st.log.pending().len(), before + 1);
     }
 
     #[test]
