@@ -617,7 +617,9 @@ pub fn flow_continue(st: &BorgState, why: i32, rng: &mut dyn crate::rng::Draw) -
     };
     let goal = |change| borg_record(&st.cmds, Record::Goal(change));
     if let Some(g) = go.step.aimed {
-        goal(crate::borg_goal::GoalChange::Aim(g));
+        /* before the step's own records, where the donor aimed (#564
+         * review): no aimed path records anything before its aim */
+        st.cmds.record_at(go.mark, Record::Goal(crate::borg_goal::GoalChange::Aim(g)));
     }
     if let Some(i) = go.step.forget_take {
         if borg_flow_take::note_forgetting_take(&st.log, st.cfg(crate::borg_headers::borg_h::BORG_VERBOSE) != 0, &st.takes, i) {
@@ -643,6 +645,9 @@ pub fn flow_continue(st: &BorgState, why: i32, rng: &mut dyn crate::rng::Draw) -
 pub(super) struct Continued {
     step: Step,
     antisummon: bool,
+    /// Where the step's entries start in the command log: the donor aimed
+    /// the goal before the step wrote anything else
+    mark: usize,
 }
 
 /// The decision of `borg_flow_old`, on the state as it was: which step to
@@ -659,6 +664,7 @@ fn continue_flow(st: &BorgState, why: i32, rng: &mut dyn crate::rng::Draw) -> Op
 
     /* Try it */
     let mut step = Step::new(false, None);
+    let mark = st.cmds.mark();
     if b_i >= 0 {
         /* Access the location */
         let x = st.borg.c.x + i32::from(crate::knowledge::ddx_ddd(b_i as usize));
@@ -668,7 +674,7 @@ fn continue_flow(st: &BorgState, why: i32, rng: &mut dyn crate::rng::Draw) -> Op
         step = borg_play_step(st, loc { y: y, x: x }, rng);
     }
     if step.taken {
-        return Some(Continued { step: step, antisummon: false });
+        return Some(Continued { step: step, antisummon: false, mark: mark });
     }
 
     /* The goal's kind after the step: forgetting the object wipes a take
@@ -687,7 +693,7 @@ fn continue_flow(st: &BorgState, why: i32, rng: &mut dyn crate::rng::Draw) -> Op
     }
     let (fy, fx) = st.work.get().first();
     let antisummon = kind == GOAL_DIGGING && st.borg.c.y == fy && st.borg.c.x == fx;
-    Some(Continued { step: step, antisummon: antisummon })
+    Some(Continued { step: step, antisummon: antisummon, mark: mark })
 }
 
 /// The "Look around" part of `borg_flow_old()`: the direction index

@@ -519,6 +519,19 @@ enum Entry {
 pub struct CommandLog(std::cell::RefCell<std::collections::VecDeque<Entry>>);
 
 impl CommandLog {
+    /// Where the next entry will go: a mark for [`CommandLog::record_at`].
+    pub(crate) fn mark(&self) -> usize {
+        self.0.borrow().len()
+    }
+
+    /// Hand a record to the executor at a mark taken earlier, before the
+    /// entries recorded since: a write the donor made before them, known
+    /// only once they are recorded (Track O3, the #564 review: a continued
+    /// flow's aim, before its step's records).
+    pub(crate) fn record_at(&self, mark: usize, record: Record) {
+        self.0.borrow_mut().insert(mark, Entry::Record(record));
+    }
+
     /// The commands recorded and not yet queued as keys, in order (for
     /// tests: what a decision told the game).
     #[cfg(test)]

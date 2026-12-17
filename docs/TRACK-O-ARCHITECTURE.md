@@ -126,10 +126,11 @@ command log), `log` (the note log) and others.
   read back (the targeted location, for the spell-path log) is returned to it.
   A purchase or sale in a store does the same with its bookkeeping (the
   bought and sold lists, the shop goal, `in_shop`, the money-scum reset:
-  `Record::Bought`, `Sold`, `InShop`, `MoneyScumOff`). A genocide or
-  banishment notes each monster it removes at once and hands the forgetting
-  to the executor (`Record::ForgetKill`, `NastiesBanished`), so the notes
-  keep their order in the message log.
+  `Record::Bought`, `Sold`, `InShop`, `MoneyScumOff`). A genocide
+  notes each monster it removes at once and hands the forgetting to the
+  executor (`Record::ForgetKill`, `NastiesBanished`), so the notes keep
+  their order in the message log; Banish Evil forgets each one at once,
+  because its next note's danger reads the grids the booted monsters held.
   O21 starts on the key queue: the direction a command will ask for
   (`borg_queue_direction`) is a record written with the command's keys, and
   a step of a flow (`borg_play_step`) records what it changes; what is read
@@ -319,7 +320,7 @@ The architecture is enforced, not only described:
 | Concern | Donor | Now |
 |---|---|---|
 | Find what the Borg does next | read `borg_think_dungeon`'s long `if … return` chain | read `DUNGEON_CHECKS`: 105 named entries in order |
-| Know what a function can change | anything (646 `&mut BorgState`) | its signature: `Reads`/`Decides` checks and views cannot write; the 464 `&mut` functions are listed with reasons (349 of them outside the ratchet's named exceptions; 614 and 473 at the end of Track O2) |
+| Know what a function can change | anything (646 `&mut BorgState`) | its signature: `Reads`/`Decides` checks and views cannot write; the 466 `&mut` functions are listed with reasons (349 of them outside the ratchet's named exceptions; 614 and 473 at the end of Track O2) |
 | Change how an action is typed | every call site that spelled its keys (374) | one `Command` arm in the executor |
 | Compute a score | run the acting code with `simulating` set | call a scoring function on `&BorgState` or a view |
 | Value an item or loadout | swap it into the live inventory and restore it | wear, swap, junk and best-stuff trials compute on a `Kit` copy and leave the live inventory untouched; the store trials still keep two donor restore defects (§6) |
@@ -409,9 +410,9 @@ plays better.
 
 - **Many functions still decide and act in one step.** The update/decide/act
   split (O11) was applied only where the gate showed play unchanged.
-  `mut-functions.md` lists 270 decision functions that still take
+  `mut-functions.md` lists 272 decision functions that still take
   `&mut BorgState` (`Plain`, `Draws`, `Shows` and `Both` checks and their
-  callees), out of the 464 raw `&mut` functions (the ratchet's 349 is what
+  callees), out of the 466 raw `&mut` functions (the ratchet's 349 is what
   is left after its named exceptions). Moving them to `Reads`/`Decides` is the main
   remaining work in the same direction.
 - **Store trials** keep the donor's two restore defects (borg-rs#462). The
