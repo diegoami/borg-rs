@@ -165,7 +165,7 @@ pub(super) fn borg_defend_aux_tele_away_morgoth_score(st: &BorgState, sc: &mut F
 
 /// Try to get rid of all of the monsters while I build my Sea of Runes
 /// (`borg_defend_aux_banishment_morgoth`).
-pub(super) fn borg_defend_aux_banishment_morgoth(st: &mut BorgState) -> i32 {
+pub(super) fn borg_defend_aux_banishment_morgoth(st: &BorgState) -> i32 {
     let Some((_, (count, ))) = borg_defend_aux_banishment_morgoth_score(st) else {
         return 0;
     };
@@ -191,8 +191,8 @@ pub(super) fn borg_defend_aux_banishment_morgoth(st: &mut BorgState) -> i32 {
                 continue;
             }
 
-            /* remove this monster */
-            borg_delete_kill(st, i);
+            /* remove this monster (after the check, O20) */
+            crate::borg_flow_kill::forget_after_check(&st.log, &st.cmds, &st.kills, i);
         }
 
         /* Value */
