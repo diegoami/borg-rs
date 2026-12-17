@@ -420,3 +420,57 @@ decision function still on `&mut BorgState` (every one flipped to
 | `fn_ref_state` | 320 | 326 |
 | Decision functions in `mut-functions.md` | 299 | 293 |
 | Raw `&mut` functions | 494 | 488 |
+
+## O21a: a step's writes and its queued direction
+
+**What moved.** `borg_queue_direction` remembered the direction the game
+would ask for after a command, and that it is expected. It is a record now
+(`Record::QueueDirection`), written with the command's keys. Nothing reads
+it before the game asks: the prompt catcher reads it while the keys play,
+after the executor wrote it. `borg_flush` applies the pending commands
+before it forgets the direction, so a flush in the same check forgets it
+as the donor's did.
+
+With that, a flow's step (`borg_play_step`) and its parts
+(`close_breeder_door`, `step_take`, `step_closed_door`) record what they
+change:
+
+| Record | The donor's write | Where |
+| --- | --- | --- |
+| `QueueDirection(dir)` | `borg_queued_direction`, `borg_confirm_target` | disarm, open, close, the bolt at oneself |
+| `Goal(Aim(g))`, `Goal(Less(false))` | `goal.g` when closing a breeder door; `goal.less` on the up stair | `close_breeder_door`, `borg_play_step` |
+| `TrackDoor(g)` | a closed breeder door joins `track_door` (the decision checks it is new and there is room, and notes it) | `close_breeder_door` |
+| `Orbed(t)` | `take->orbed = true` for the object and those in the blast | `step_take` |
+| `TrapGone(g)` | `ag->trap = false` after a disarm or Disable Traps | `borg_play_step` |
+| `VeinsForgotten`, `ClosedDoorsForgotten` | `track_vein.num = 0`, `track_closed.num = 0` | digging and melting; opening a door |
+| `AlterUsed`, `NoAlterUsed` | `need_alter = false`, `no_alter = false` | the alter and walk commands |
+| `InShop(false)` | `borg.in_shop = false` | a plain step |
+
+**What the step returns.** A step that is not taken leaves the check going
+on, and the same check reads three of its writes again: `borg_flow_old`
+reads the goal's kind for its anti-summon mark, later flows read the goal's
+grid (the spastic flow starts from it), and the object list. So the step
+returns them (`Step`: the grid it aimed at, whether it forgot the goal, the
+object to forget), and `borg_flow_old`, still `&mut`, writes them as soon
+as the step returns, taken or not, in the donor's order. The object's
+forgetting notes what it forgets, so it stays where the donor's was in
+the message log; the ratchet's `action_records` exception moves from
+`step_take` to `borg_flow_old`. The Disable Traps activation targeted the
+goal's grid just aimed at; it targets that grid directly.
+
+A taken step returns true through `borg_flow_old` and every caller of it
+returns at once, so its records are written before the next check.
+
+**What changed shape.** `borg_play_step`, `close_breeder_door`,
+`step_take`, `step_closed_door` and `borg_queue_direction` no longer take
+`&mut BorgState`. `borg_flow_old` stays `&mut`: it writes what the step
+returns and forgets the goal when no step is taken.
+
+**Result.**
+
+| Measure | Before | After |
+| --- | --- | --- |
+| `fn_mut_state` | 358 | 353 |
+| `fn_ref_state` | 326 | 330 |
+| Decision functions in `mut-functions.md` | 293 | 289 |
+| Raw `&mut` functions | 488 | 483 |

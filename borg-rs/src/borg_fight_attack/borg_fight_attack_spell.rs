@@ -186,7 +186,7 @@ pub(super) fn borg_attack_aux_spell_bolt_reserve(
     }
 
     /* Use target */
-    borg_queue_direction(st, Dir(5));
+    borg_queue_direction(&st.cmds, Dir(5));
 
     /* Set our shooting flag */
     borg_record(&st.cmds, Record::SuccessfulTarget(-1));

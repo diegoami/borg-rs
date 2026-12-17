@@ -17,7 +17,7 @@ pub(super) fn note_at(log: &crate::borg_io::NoteLog, prefix: &str, name: &[u8], 
 
 /// Breeder levels: close an open door next to the Borg (not the goal
 /// grid). `true` if a door was found (and a close queued).
-pub(super) fn close_breeder_door(st: &mut BorgState, at2: loc) -> bool {
+pub(super) fn close_breeder_door(st: &BorgState, at2: loc) -> bool {
     let (y2, x2) = (at2.y, at2.x);
     let (cy, cx) = (st.borg.c.y, st.borg.c.x);
     let mut o_y = 0;
@@ -69,17 +69,16 @@ pub(super) fn close_breeder_door(st: &mut BorgState, at2: loc) -> bool {
     let x = st.borg.c.x + dir.dx();
     let y = st.borg.c.y + dir.dy();
 
-    /* Set goal */
-    st.borg.goal.aim_x(x);
-    st.borg.goal.aim_y(y);
+    /* Set goal (written after the check, O21) */
+    borg_record(&st.cmds, Record::Goal(crate::borg_goal::GoalChange::Aim(loc { x: x, y: y })));
 
     /* Close */
     borg_note(&st.log, "# Closing a door");
     borg_execute(&st.cmds, Command::Close);
-    borg_queue_direction(st, dir);
+    borg_queue_direction(&st.cmds, dir);
 
     /* Check for an existing flag */
-    let t = &mut st.flow.track_door;
+    let t = &st.flow.track_door;
     let mut i = 0;
     while i < i32::from(t.num) {
         /* Stop if we already new about this door */
@@ -92,16 +91,13 @@ pub(super) fn close_breeder_door(st: &mut BorgState, at2: loc) -> bool {
     /* Track the newly closed door */
     if i == i32::from(st.flow.track_door.num) && i < i32::from(st.flow.track_door.size) {
         borg_note(&st.log, "# Noting the closing of a door.");
-        let t = &mut st.flow.track_door;
-        t.num += 1;
-        t.x[i as usize] = x;
-        t.y[i as usize] = y;
+        borg_record(&st.cmds, Record::TrackDoor(loc { x: x, y: y }));
     }
     true
 }
 
 /// Step onto an object grid (chests, Orb of Draining, pick up).
-pub(super) fn step_take(st: &mut BorgState, ag: &BorgGrid, dir: Dir, at2: loc) -> bool {
+pub(super) fn step_take(st: &BorgState, ag: &BorgGrid, dir: Dir, at2: loc) -> (bool, Option<i32>) {
     let (y2, x2) = (at2.y, at2.x);
     let t = usize::from(ag.take);
     let take = st.takes.takes[t];
@@ -119,8 +115,7 @@ pub(super) fn step_take(st: &mut BorgState, ag: &BorgGrid, dir: Dir, at2: loc) -
         let Some(o) = st.game.top_floor_object(loc { x: x2, y: y2 }) else {
             /* this should only happen when something picks up the chest */
             /* outside the borgs view.  */
-            borg_flow_take::borg_delete_take(st, i32::from(ag.take));
-            return false;
+            return (false, Some(i32::from(ag.take)));
         };
 
         /* Traps. Disarm it w/ fail check */
@@ -133,8 +128,8 @@ pub(super) fn step_take(st: &mut BorgState, ag: &BorgGrid, dir: Dir, at2: loc) -
 
             /* Open it */
             borg_execute(&st.cmds, Command::Disarm);
-            borg_queue_direction(st, dir);
-            return true;
+            borg_queue_direction(&st.cmds, dir);
+            return (true, None);
         }
 
         /* No trap, or unknown trap that passed above checks - Open it */
@@ -143,8 +138,8 @@ pub(super) fn step_take(st: &mut BorgState, ag: &BorgGrid, dir: Dir, at2: loc) -
 
             /* Open it */
             borg_execute(&st.cmds, Command::Open);
-            borg_queue_direction(st, dir);
-            return true;
+            borg_queue_direction(&st.cmds, dir);
+            return (true, None);
         }
 
         /* Empty chest */
@@ -180,7 +175,7 @@ pub(super) fn step_take(st: &mut BorgState, ag: &BorgGrid, dir: Dir, at2: loc) -
         borg_execute(&st.cmds, Command::UseTarget);
 
         /* Change the take flag */
-        st.takes.takes[t].orbed = true;
+        borg_record(&st.cmds, Record::Orbed(t));
 
         /* check the blast radius of the prayer for other items */
         for i in 0..24 {
@@ -196,25 +191,23 @@ pub(super) fn step_take(st: &mut BorgState, ag: &BorgGrid, dir: Dir, at2: loc) -
             let t2 = st.cave.grid(loc { x: xx, y: yy }).take;
             if t2 != 0 {
                 /* This item was orbed (mostly true)*/
-                st.takes.takes[usize::from(t2)].orbed = true;
+                borg_record(&st.cmds, Record::Orbed(usize::from(t2)));
             }
         }
 
         /* Return */
-        return true;
+        return (true, None);
     }
 
     /*** Handle other takes ***/
     /* Message */
     note_at(&st.log, "# Walking onto and deleting a '", name, loc { y: i32::from(take.y), x: i32::from(take.x) });
 
-    /* Delete the item from the list */
-    borg_flow_take::borg_delete_take(st, i32::from(ag.take));
-
+    /* Delete the item from the list: `borg_flow_old` does, at once */
     /* Walk onto it */
     borg_execute(&st.cmds, Command::Move(dir));
 
-    true
+    (true, Some(i32::from(ag.take)))
 }
 
 /// `borg_spell(TURN_STONE_TO_MUD) || borg_spell(SHATTER_STONE) ||
@@ -227,7 +220,7 @@ pub(super) fn melt(st: &BorgState) -> bool {
 }
 
 /// Step into a closed door: open (or melt) it.
-pub(super) fn step_closed_door(st: &mut BorgState, dir: Dir, rng: &mut dyn crate::rng::Draw) -> bool {
+pub(super) fn step_closed_door(st: &BorgState, dir: Dir, rng: &mut dyn crate::rng::Draw) -> bool {
     /* Paranoia XXX XXX XXX */
     if rng.randint0(100) == 0 {
         return false;
@@ -274,7 +267,7 @@ pub(super) fn step_closed_door(st: &mut BorgState, dir: Dir, rng: &mut dyn crate
              * then rebuild the list.
              */
             if st.flow.track_closed.num != 0 {
-                st.flow.track_closed.num = 0;
+                borg_record(&st.cmds, Record::ClosedDoorsForgotten);
             }
             return true;
         }
@@ -283,30 +276,55 @@ pub(super) fn step_closed_door(st: &mut BorgState, dir: Dir, rng: &mut dyn crate
     /* Open */
     if st.borg.status.need_alter {
         borg_execute(&st.cmds, Command::AlterStart);
-        st.borg.status.need_alter = false;
+        borg_record(&st.cmds, Record::AlterUsed);
     } else {
         borg_note(&st.log, "# Opening a door");
         borg_execute(&st.cmds, Command::Open);
     }
-    borg_queue_direction(st, dir);
+    borg_queue_direction(&st.cmds, dir);
 
     /* Remove this closed door from the list.
      * Its faster to clear all doors from the list
      * then rebuild the list.
      */
     if st.flow.track_closed.num != 0 {
-        st.flow.track_closed.num = 0;
+        borg_record(&st.cmds, Record::ClosedDoorsForgotten);
     }
 
     true
 }
 
+/// What a step changed that its caller writes at once (Track O3, O21).
+///
+/// A step's other writes are records, written after the check. These three
+/// are read again in the same check when the step is not taken:
+/// `borg_flow_old` reads the goal's kind for its anti-summon mark, later
+/// flows read the goal's grid, and the object list. So `borg_flow_old`
+/// writes them as the donor's step did, before it reads anything else.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) struct Step {
+    /// The step was taken (`borg_play_step` returned true)
+    pub(super) taken: bool,
+    /// The grid the goal was aimed at (`goal.g`)
+    pub(super) aimed: Option<loc>,
+    /// The goal was forgotten (`borg_goal_forget`)
+    pub(super) forgot: bool,
+    /// The object stepped onto, or gone, to forget (`borg_delete_take`)
+    pub(super) forget_take: Option<i32>,
+}
+
+impl Step {
+    fn new(taken: bool, aimed: Option<loc>) -> Step {
+        Step { taken: taken, aimed: aimed, forgot: false, forget_take: None }
+    }
+}
+
 /// Take one "step" towards the given location, return true if possible.
-pub(super) fn borg_play_step(st: &mut BorgState, at2: loc, rng: &mut dyn crate::rng::Draw) -> bool {
+pub(super) fn borg_play_step(st: &BorgState, at2: loc, rng: &mut dyn crate::rng::Draw) -> Step {
     let (y2, x2) = (at2.y, at2.x);
     /* Breeder levels, close all doors */
     if st.borg.near.breeder && close_breeder_door(st, loc { y: y2, x: x2 }) {
-        return true;
+        return Step::new(true, None);
     }
 
     /* Stand stairs up */
@@ -317,11 +335,11 @@ pub(super) fn borg_play_step(st: &mut BorgState, at2: loc, rng: &mut dyn crate::
         /* Up stairs. Cheat the game grid info in.
          * (cave_feat[borg.c.y][borg.c.x] == FEAT_LESS) */
         if u32::from(feat) == FEAT_LESS && !st.game.opt(OPT_birth_force_descend) {
-            st.borg.goal.set_less(false);
+            borg_record(&st.cmds, Record::Goal(crate::borg_goal::GoalChange::Less(false)));
             borg_execute(&st.cmds, Command::GoUp);
 
             /* Success */
-            return true;
+            return Step::new(true, None);
         }
     }
 
@@ -330,7 +348,7 @@ pub(super) fn borg_play_step(st: &mut BorgState, at2: loc, rng: &mut dyn crate::
 
     /* We have arrived */
     if dir == Dir(5) {
-        return false;
+        return Step::new(false, None);
     }
 
     /* Obtain the destination */
@@ -340,9 +358,8 @@ pub(super) fn borg_play_step(st: &mut BorgState, at2: loc, rng: &mut dyn crate::
     /* Access the grid we are stepping on */
     let ag = *st.cave.grid(loc { x: x, y: y });
 
-    /* Set goal */
-    st.borg.goal.aim_x(x);
-    st.borg.goal.aim_y(y);
+    /* Set goal (written by the caller, at once) */
+    let aimed = Some(loc { x: x, y: y });
 
     /* Monsters -- Attack */
     if ag.kill != 0 {
@@ -351,12 +368,12 @@ pub(super) fn borg_play_step(st: &mut BorgState, at2: loc, rng: &mut dyn crate::
 
         /* dead monsters or "player ghosts" */
         if r_idx == crate::borg_types::RaceIdx(0) || i32::from(r_idx.0) >= i32::from(crate::knowledge::z_info().r_max) - 1 {
-            return false;
+            return Step::new(false, aimed);
         }
 
         /* can't attack someone if afraid! */
         if st.borg.tr(BI_ISAFRAID) != 0 || st.borg.tr(BI_CRSFEAR) != 0 {
-            return false;
+            return Step::new(false, aimed);
         }
 
         /* Ignore Maggot until later. */
@@ -364,7 +381,7 @@ pub(super) fn borg_play_step(st: &mut BorgState, at2: loc, rng: &mut dyn crate::
             && st.borg.tr(BI_CDEPTH) == 0
             && st.borg.tr(BI_CLEVEL) < 5
         {
-            return false;
+            return Step::new(false, aimed);
         }
 
         /* Message */
@@ -377,17 +394,18 @@ pub(super) fn borg_play_step(st: &mut BorgState, at2: loc, rng: &mut dyn crate::
 
         /* Walk into it */
         if st.borg.status.no_alter {
-            st.borg.status.no_alter = false;
+            borg_record(&st.cmds, Record::NoAlterUsed);
             borg_execute(&st.cmds, Command::Walk(dir));
         } else {
             borg_execute(&st.cmds, Command::Alter(dir));
         }
-        return true;
+        return Step::new(true, aimed);
     }
 
     /* Objects -- Take */
     if ag.take != 0 && st.takes.takes[usize::from(ag.take)].kidx != crate::borg_types::KindIdx(0) {
-        return step_take(st, &ag, dir, loc { y: y2, x: x2 });
+        let (taken, forget_take) = step_take(st, &ag, dir, loc { y: y2, x: x2 });
+        return Step { forget_take: forget_take, ..Step::new(taken, aimed) };
     }
 
     /* Glyph of Warding */
@@ -397,7 +415,7 @@ pub(super) fn borg_play_step(st: &mut BorgState, at2: loc, rng: &mut dyn crate::
 
         /* Walk onto it */
         borg_execute(&st.cmds, Command::Move(dir));
-        return true;
+        return Step::new(true, aimed);
     }
 
     /* Traps -- disarm -- */
@@ -412,14 +430,14 @@ pub(super) fn borg_play_step(st: &mut BorgState, at2: loc, rng: &mut dyn crate::
         /* allow "destroy doors" activation */
         if borg_activate_item(st, st.act.disable_traps) {
             borg_note(&st.log, "# Activation to Disable Traps, Destroy Doors");
-            st.cave.grid_mut(loc { x: x, y: y }).trap = false;
+            borg_record(&st.cmds, Record::TrapGone(loc { x: x, y: y }));
             /* since this just disables the trap and doesn't remove it, */
             /* don't rest next to it */
             borg_record(&st.cmds, Record::NoRestPrep(3000));
 
             /* the activation needs to target the trap */
-            borg_target(st, st.borg.goal.g, false);
-            return true;
+            borg_target(st, loc { x: x, y: y }, false);
+            return Step::new(true, aimed);
         }
 
         /* allow "destroy doors" spell */
@@ -428,38 +446,38 @@ pub(super) fn borg_play_step(st: &mut BorgState, at2: loc, rng: &mut dyn crate::
             && borg_spell(st, DISABLE_TRAPS_DESTROY_DOORS)
         {
             borg_note(&st.log, "# Disable Traps, Destroy Doors");
-            st.cave.grid_mut(loc { x: x, y: y }).trap = false;
+            borg_record(&st.cmds, Record::TrapGone(loc { x: x, y: y }));
             /* since this just disables the trap and doesn't remove it, */
             /* don't rest next to it */
             borg_record(&st.cmds, Record::NoRestPrep(3000));
-            return true;
+            return Step::new(true, aimed);
         }
 
         /* Disarm */
         borg_note(&st.log, "# Disarming a trap");
         borg_execute(&st.cmds, Command::Disarm);
-        borg_queue_direction(st, dir);
+        borg_queue_direction(&st.cmds, dir);
 
         /* We are not sure if the trap will get 'untrapped'. pretend it will*/
-        st.cave.grid_mut(loc { x: x, y: y }).trap = false;
-        return true;
+        borg_record(&st.cmds, Record::TrapGone(loc { x: x, y: y }));
+        return Step::new(true, aimed);
     }
 
     let feat = u32::from(ag.feat);
 
     /* Closed Doors -- Open */
     if feat == FEAT_CLOSED {
-        return step_closed_door(st, dir, rng);
+        return Step::new(step_closed_door(st, dir, rng), aimed);
     }
 
     /* eliminate things we can't step on */
     /* we only seem to get this far when trying to dig out vaults */
     if feat == FEAT_PERM {
-        return false;
+        return Step::new(false, aimed);
     }
 
     if feat == FEAT_LAVA && st.borg.tr(BI_IFIRE) == 0 {
-        return false;
+        return Step::new(false, aimed);
     }
 
     /* Rubble, Treasure, Seams, Walls -- Tunnel or Melt */
@@ -467,13 +485,12 @@ pub(super) fn borg_play_step(st: &mut BorgState, at2: loc, rng: &mut dyn crate::
     if (FEAT_SECRET..=FEAT_GRANITE).contains(&feat) {
         /* Don't dig walls and seams when exploring (do dig rubble) */
         if feat != FEAT_RUBBLE && i32::from(st.borg.goal.type_0) == GOAL_DARK {
-            return false;
+            return Step::new(false, aimed);
         }
 
         /* Don't bother digging without sufficient dig ability */
         if !borg_can_dig(&Means::of(st), false, ag.feat) {
-            st.borg.goal.forget();
-            return false;
+            return Step { forgot: true, ..Step::new(false, aimed) };
         }
 
         /* Use Stone to Mud when available */
@@ -482,14 +499,14 @@ pub(super) fn borg_play_step(st: &mut BorgState, at2: loc, rng: &mut dyn crate::
             borg_execute(&st.cmds, Command::Direction(dir));
 
             /* Forget number of mineral veins to force rebuild of vein list */
-            st.flow_misc.track_vein.num = 0;
+            borg_record(&st.cmds, Record::VeinsForgotten);
 
-            return true;
+            return Step::new(true, aimed);
         }
 
         /* Mega-Hack -- prevent infinite loops */
         if rng.randint0(500) <= 5 && !st.borg.status.vault {
-            return false;
+            return Step::new(false, aimed);
         }
 
         /* Switch to a digger if we have one is automatic */
@@ -500,9 +517,9 @@ pub(super) fn borg_play_step(st: &mut BorgState, at2: loc, rng: &mut dyn crate::
 
         /* Forget number of mineral veins to force rebuild of vein list */
         /* XXX Maybe only do this if successful? */
-        st.flow_misc.track_vein.num = 0;
+        borg_record(&st.cmds, Record::VeinsForgotten);
 
-        return true;
+        return Step::new(true, aimed);
     }
 
     /* Shops -- Enter */
@@ -512,25 +529,25 @@ pub(super) fn borg_play_step(st: &mut BorgState, at2: loc, rng: &mut dyn crate::
 
         /* Enter the shop */
         borg_execute(&st.cmds, Command::Move(dir));
-        return true;
+        return Step::new(true, aimed);
     }
 
     /* Walk in that direction */
     let alter = st.borg.status.need_alter;
     if alter {
-        st.borg.status.need_alter = false;
+        borg_record(&st.cmds, Record::AlterUsed);
     }
 
     /* Actually enter the direction */
     borg_execute(&st.cmds, if alter { Command::Alter(dir) } else { Command::Move(dir) });
 
     /* I'm not in a store */
-    st.borg.in_shop = false;
+    borg_record(&st.cmds, Record::InShop(false));
 
     /* (C resets a local, never-set event here: no effect) */
 
     /* Did something */
-    true
+    Step::new(true, aimed)
 }
 
 /// Attempt to take an optimal step towards the current goal location
@@ -570,7 +587,19 @@ pub fn borg_flow_old(st: &mut BorgState, why: i32, rng: &mut dyn crate::rng::Dra
         let y = st.borg.c.y + i32::from(crate::knowledge::ddy_ddd(b_i as usize));
 
         /* Attempt motion */
-        if borg_play_step(st, loc { y: y, x: x }, rng) {
+        let step = borg_play_step(st, loc { y: y, x: x }, rng);
+
+        /* What the donor's step wrote before it returned (`Step`) */
+        if let Some(g) = step.aimed {
+            st.borg.goal.aim(g);
+        }
+        if let Some(i) = step.forget_take {
+            borg_flow_take::borg_delete_take(st, i);
+        }
+        if step.forgot {
+            st.borg.goal.forget();
+        }
+        if step.taken {
             return true;
         }
     }
