@@ -1308,7 +1308,7 @@ fn borg_notice_equipment(st: &mut BorgState) {
 
     /* Examine the "current bow" */
     {
-        use crate::track_r::bow_shots::{Ammo, Bow, BowItem, Launchers};
+        use crate::track_r::bow_shots::{Bow, Write};
 
         let BorgState { borg, items, item_val, .. } = &mut *st;
         let item = &mut items.items[(wield + 1) as usize];
@@ -1325,56 +1325,19 @@ fn borg_notice_equipment(st: &mut BorgState) {
             item.sval = 0;
         }
 
-        /* The rules are typed policy. The fast shot flag is read only when a
-         * bow is held, as before. */
+        /* The rules, the item fields, the traits read and the trait writes are
+         * typed policy. The fast shot flag is read only when a bow is held, as
+         * before. */
         let out = crate::track_r::bow_shots(
-            Bow {
-                item: BowItem {
-                    present: item.iqty != 0,
-                    to_hit: i32::from(item.to_h),
-                    to_dam: i32::from(item.to_d),
-                    identified: item.ident,
-                    sval: i32::from(item.sval),
-                    artifact: i32::from(item.art_idx),
-                    weight: i32::from(item.weight),
-                },
-                launchers: Launchers {
-                    sling: item_val.sv_sling,
-                    short_bow: item_val.sv_short_bow,
-                    long_bow: item_val.sv_long_bow,
-                    light_crossbow: item_val.sv_light_xbow,
-                    heavy_crossbow: item_val.sv_heavy_xbow,
-                },
-                hold,
-                extra_might,
-                extra_shots,
-                shots_before: my_num_fire,
-                character_level: t[BI_CLEVEL],
-                ammo: Ammo { tval: t[BI_AMMO_TVAL], sides: t[BI_AMMO_SIDES], power: t[BI_AMMO_POWER] },
-            },
+            Bow::from_sources(item, item_val, |index| t[index], hold, extra_might, extra_shots, my_num_fire),
             || engine::player_has(PF_FAST_SHOT),
         );
-
-        t[BI_BTOHIT] = out.bonus_to_hit;
-        t[BI_BTODAM] = out.bonus_to_dam;
-        t[BI_BID] = out.identified;
-        t[BI_SLING] = out.sling;
-        t[BI_BART] = out.artifact;
-        if let Some(penalty) = out.heavy_penalty {
-            t[BI_HEAVYBOW] = 1;
-            t[BI_TOHIT] += penalty;
+        for write in out.writes() {
+            match write {
+                Write::Set(index, value) => t[index] = value,
+                Write::Add(index, value) => t[index] += value,
+            }
         }
-        if let Some((tval, sides)) = out.ammo_type {
-            t[BI_AMMO_TVAL] = tval;
-            t[BI_AMMO_SIDES] = sides;
-        }
-        if let Some(power) = out.ammo_power {
-            t[BI_AMMO_POWER] = power;
-        }
-        if out.fast_shots {
-            t[BI_FAST_SHOTS] = 1;
-        }
-        t[BI_SHOTS] = out.shots;
     }
 
     /* Examine the "main weapon" */
