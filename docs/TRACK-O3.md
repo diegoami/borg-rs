@@ -510,9 +510,15 @@ grid, the object list and the Borg).
 checks returns what `flow_continue` returns, and the table writes the
 records before the next check (`Run::call`). The checks are
 `Run::ReadsDraws` now. A test (`a_continued_flow_records_what_borg_flow_old_writes`)
-runs both forms on the same state, for another flow's goal, a failed step
-on the anti-summon grid, and a step onto the floor, and compares the goal,
-the anti-summon time, `in_shop` and the commands after the executor.
+runs both forms on the same state and compares the answer, the goal's kind
+and grid, the anti-summon time, `in_shop`, the object list, the Borg's notes
+and the commands after the executor, for five cases: another flow's goal;
+no step at all on the anti-summon grid (the mark is set); a step into a
+wall the Borg cannot dig, on that grid (the step forgets the goal, so the
+mark is not set); a step onto the floor; and a step onto an object (both
+notes in order, the take goal wiped, the object forgotten). The cases
+follow the #560 review (S1, N2); the wall case fails if the goal's kind is
+read before the step.
 
 **Review nits of #559.** The `Step` comment, this file's O21a section and
 the architecture document now say which reads are in the same check (the

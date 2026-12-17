@@ -673,7 +673,9 @@ fn continue_flow(st: &BorgState, why: i32, rng: &mut dyn crate::rng::Draw) -> Op
 
     /* The goal's kind after the step: forgetting the object wipes a take
      * goal (`borg_delete_take`, when the object is not already wiped), and
-     * the step may have forgotten the goal */
+     * the step may have forgotten the goal. Only the second can change the
+     * anti-summon answer below: a take goal is never a digging goal; the
+     * first is kept so `kind` is the donor's (#560 review, N1). */
     let mut kind = i32::from(st.borg.goal.type_0);
     if let Some(i) = step.forget_take {
         if st.takes.takes[i as usize].kidx != crate::borg_types::KindIdx(0) && kind == i32::from(borg_flow_take::GOAL_TAKE) {

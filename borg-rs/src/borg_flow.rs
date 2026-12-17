@@ -944,46 +944,113 @@ pub fn borg_free_flow(st: &mut BorgState) {
 mod tests {
     use super::*;
 
-    /// `flow_continue` and the executor leave the state, the commands and
-    /// the answer `borg_flow_old` leaves (Track O3, O21b).
-    fn continue_both_ways(why: i32, setup: impl Fn(&mut BorgState)) -> (bool, i16, (i32, i32), crate::borg::BorgTime, bool, Vec<crate::borg_execute::Command>) {
+    /// What continuing a flow left, for [`continue_both_ways`].
+    #[derive(Debug, PartialEq)]
+    struct Continued {
+        acted: bool,
+        kind: i16,
+        aimed: (i32, i32),
+        antisummon: crate::borg::BorgTime,
+        in_shop: bool,
+        takes: i16,
+        take_east: u8,
+        notes: Vec<String>,
+        cmds: Vec<crate::borg_execute::Command>,
+    }
+
+    /// `flow_continue` and the executor leave the answer, the state, the
+    /// Borg's notes (the message log's order) and the commands
+    /// `borg_flow_old` leaves (Track O3, O21b).
+    fn continue_both_ways(why: i32, setup: impl Fn(&mut BorgState)) -> Continued {
         let run = |records: bool| {
             let mut st = crate::test_state::warrior_in_a_room();
             setup(&mut st);
+            /* only the notes this flow writes */
+            let before = st.log.pending().len();
             let mut rng = crate::rng::QuickRng { value: 7 };
             let acted = if records { flow_continue(&st, why, &mut rng) } else { borg_flow_old(&mut st, why, &mut rng) };
             /* the step's own records, and (continued) the rest */
             crate::borg_execute::apply_records(&mut st);
             let g = st.borg.goal.g;
-            (acted, st.borg.goal.type_0, (g.x, g.y), st.borg.time.antisummon, st.borg.in_shop, st.cmds.recorded())
+            Continued {
+                acted: acted,
+                kind: st.borg.goal.type_0,
+                aimed: (g.x, g.y),
+                antisummon: st.borg.time.antisummon,
+                in_shop: st.borg.in_shop,
+                takes: st.takes.cnt,
+                take_east: st.cave.grid(loc { x: 51, y: 30 }).take,
+                notes: st.log.pending()[before..].to_vec(),
+                cmds: st.cmds.recorded(),
+            }
         };
         let old = run(false);
         assert_eq!(old, run(true));
         old
     }
 
+    /// The flow leads east, from the Borg's grid (50,30) to (51,30).
+    fn flow_east(st: &mut BorgState) {
+        for row in st.flow.data_flow.iter_mut() {
+            row.fill(9);
+        }
+        st.flow.data_flow[30][50] = 5;
+        st.flow.data_flow[30][51] = 1;
+    }
+
     #[test]
     fn a_continued_flow_records_what_borg_flow_old_writes() {
         /* another flow's goal: nothing happens */
-        assert!(!continue_both_ways(GOAL_DIGGING, |st| st.borg.goal.flow(GOAL_DARK as i16)).0);
-        /* no step down the flow, on the grid dug to: the anti-summon mark */
-        let (acted, kind, _, antisummon, ..) = continue_both_ways(GOAL_DIGGING, |st| {
+        assert!(!continue_both_ways(GOAL_DIGGING, |st| st.borg.goal.flow(GOAL_DARK as i16)).acted);
+
+        /* no step at all (the map around the Borg is unknown), on the grid
+         * dug to: the anti-summon mark, then the goal is cancelled */
+        let c = continue_both_ways(GOAL_DIGGING, |st| {
             st.borg.goal.flow(GOAL_DIGGING as i16);
             st.borg.time.now = 123;
             st.work.get_mut().queue_first = (30, 50);
         });
-        assert_eq!((acted, kind, antisummon), (false, 0, 123));
-        /* a step down the flow onto the floor east */
-        let (acted, _, aimed, _, in_shop, cmds) = continue_both_ways(GOAL_DIGGING, |st| {
+        assert_eq!((c.acted, c.kind, c.antisummon), (false, 0, 123));
+
+        /* a step south-east into a wall the Borg cannot dig, on the grid
+         * dug to (diagonal: a digging flow takes no straight step next to
+         * it): the step forgets the goal, so the mark is not set (#560
+         * review, S1) */
+        let c = continue_both_ways(GOAL_DIGGING, |st| {
             st.borg.goal.flow(GOAL_DIGGING as i16);
-            st.borg.in_shop = true;
+            st.borg.time.now = 123;
+            st.work.get_mut().queue_first = (30, 50);
             for row in st.flow.data_flow.iter_mut() {
                 row.fill(9);
             }
             st.flow.data_flow[30][50] = 5;
-            st.flow.data_flow[30][51] = 1;
+            st.flow.data_flow[31][51] = 1;
+            st.cave.grid_mut(loc { x: 51, y: 31 }).feat = crate::headers::list_terrain_h::FEAT_GRANITE as u8;
         });
-        assert_eq!((acted, aimed, in_shop, cmds.len()), (true, (51, 30), false, 1));
+        assert_eq!((c.acted, c.kind, c.aimed, c.antisummon, c.cmds.len()), (false, 0, (51, 31), 0, 0));
+
+        /* a step down the flow onto the floor east */
+        let c = continue_both_ways(GOAL_DIGGING, |st| {
+            st.borg.goal.flow(GOAL_DIGGING as i16);
+            st.borg.in_shop = true;
+            flow_east(st);
+        });
+        assert_eq!((c.acted, c.aimed, c.in_shop, c.cmds.len()), (true, (51, 30), false, 1));
+
+        /* a step onto an object east: both notes, in order, the take goal
+         * wiped and the object forgotten (#560 review, S1) */
+        let c = continue_both_ways(crate::borg_flow_take::GOAL_TAKE.into(), |st| {
+            st.core.cfg[crate::borg_headers::borg_h::BORG_VERBOSE as usize] = 1;
+            st.borg.goal.flow(crate::borg_flow_take::GOAL_TAKE);
+            flow_east(st);
+            st.takes.takes[1] = crate::borg_flow_take::BorgTake { kidx: crate::borg_types::KindIdx(1), x: 51, y: 30, ..Default::default() };
+            st.takes.cnt = 1;
+            st.takes.nxt = 2;
+            st.cave.grid_mut(loc { x: 51, y: 30 }).take = 1;
+        });
+        assert_eq!((c.acted, c.kind, c.takes, c.take_east, c.cmds.len()), (true, 0, 0, 0, 1));
+        assert_eq!(c.notes.len(), 2, "{:?}", c.notes);
+        assert!(c.notes[0].starts_with("# Walking onto and deleting a '") && c.notes[1].starts_with("# Forgetting an object '"), "{:?}", c.notes);
     }
 
     #[test]
