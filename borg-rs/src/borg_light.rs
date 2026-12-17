@@ -30,7 +30,8 @@ use crate::borg_item_use::{
     borg_zap_rod,
 };
 use crate::borg_magic::{borg_spell, borg_spell_fail, borg_spell_okay_fail};
-use crate::borg_messages_react::borg_react;
+use crate::borg_messages_react::react_after_check;
+use crate::borg_execute::{borg_record, Record, Stamp};
 use crate::borg_update::Detect;
 use crate::borg_headers::borg_magic_h::{
     CALL_LIGHT, CLAIRVOYANCE, CREATE_DARKNESS, DETECTION, DETECT_EVIL, DETECT_MONSTERS,
@@ -94,7 +95,7 @@ fn undetected(update: &crate::borg_update::UpdateState, what: Detect, q_at: loc)
 
 /// Check to see if the surrounding dungeon should be darkened
 /// (`borg_check_dark_only`). This is only done for necromancers.
-fn borg_check_dark_only(st: &mut BorgState) -> bool {
+fn borg_check_dark_only(st: &BorgState) -> bool {
     /* Only necromancers like the dark */
     if st.borg.tr(BI_CLASS) != CLASS_NECROMANCER {
         return false;
@@ -131,7 +132,7 @@ fn borg_check_dark_only(st: &mut BorgState) -> bool {
 
     if borg_spell_fail(st, CREATE_DARKNESS, 40) {
         borg_note(&st.log, "# Calling Darkness in the dungeon");
-        st.borg.time.call_light = st.borg.time.now;
+        borg_record(&st.cmds, Record::Stamp(Stamp::CallLight, st.borg.time.now));
         return true;
     }
 
@@ -146,7 +147,7 @@ fn borg_check_dark_only(st: &mut BorgState) -> bool {
 /// to breathe on him.
 ///
 /// Returns true if it did something, false otherwise.
-pub fn borg_check_light_only(st: &mut BorgState) -> bool {
+pub fn borg_check_light_only(st: &BorgState) -> bool {
     /* Never in town, when blind or when hallucinating */
     if st.borg.tr(BI_CDEPTH) == 0 {
         return false;
@@ -163,7 +164,7 @@ pub fn borg_check_light_only(st: &mut BorgState) -> bool {
             || borg_spell_fail(st, CLAIRVOYANCE, 40))
     {
         borg_note(&st.log, "# Wizard lighting the dungeon");
-        st.borg.time.wizard_light = st.borg.time.now;
+        borg_record(&st.cmds, Record::Stamp(Stamp::WizardLight, st.borg.time.now));
         return true;
     }
 
@@ -268,12 +269,22 @@ pub fn borg_check_light_only(st: &mut BorgState) -> bool {
         || borg_spell_fail(st, CALL_LIGHT, 40)
     {
         borg_note(&st.log, "# Illuminating the dungeon");
-        borg_react(st, b"SELF:lite", b"SELF:lite");
-        st.borg.time.call_light = st.borg.time.now;
+        react_after_check(st, b"SELF:lite", b"SELF:lite");
+        borg_record(&st.cmds, Record::Stamp(Stamp::CallLight, st.borg.time.now));
         return true;
     }
 
     false
+}
+
+/// Clear `BORG_IGNORE_MAP` on every grid: after a wall detection the Borg
+/// uses the game's map rather than what it remembers (`Record::MapTrusted`).
+pub(crate) fn trust_map(cave: &mut crate::borg_cave::CaveState) {
+    for y in 0..AUTO_MAX_Y {
+        for g in cave.row_mut(y) {
+            g.info &= !BORG_IGNORE_MAP;
+        }
+    }
 }
 
 /// Refuel, call lite, detect traps/doors/walls/evil, etc
@@ -287,7 +298,7 @@ pub fn borg_check_light_only(st: &mut BorgState) -> bool {
 /// We use the special "SELF" messages to "borg_react()" to delay the
 /// processing of DETECTION and "call lite" until we know if it has
 /// worked or not.
-pub fn borg_check_light(st: &mut BorgState) -> bool {
+pub fn borg_check_light(st: &BorgState) -> bool {
     /* Never in town when mature (scary guy) */
     if st.borg.tr(BI_MAXCLEVEL) > 10 && st.borg.tr(BI_CDEPTH) == 0 {
         return false;
@@ -341,12 +352,12 @@ pub fn borg_check_light(st: &mut BorgState) -> bool {
     {
         borg_note(&st.log, "# Checking for traps, doors, and evil.");
 
-        borg_react(st, b"SELF:TDE", b"SELF:TDE");
+        react_after_check(st, b"SELF:TDE", b"SELF:TDE");
 
-        st.borg.time.detect_traps = st.borg.time.now;
-        st.borg.time.detect_doors = st.borg.time.now;
-        st.borg.time.detect_evil = st.borg.time.now;
-        st.borg.time.detect_obj = st.borg.time.now;
+        borg_record(&st.cmds, Record::Stamp(Stamp::DetectTraps, st.borg.time.now));
+        borg_record(&st.cmds, Record::Stamp(Stamp::DetectDoors, st.borg.time.now));
+        borg_record(&st.cmds, Record::Stamp(Stamp::DetectEvil, st.borg.time.now));
+        borg_record(&st.cmds, Record::Stamp(Stamp::DetectObj, st.borg.time.now));
 
         return true;
     }
@@ -361,9 +372,9 @@ pub fn borg_check_light(st: &mut BorgState) -> bool {
     {
         borg_note(&st.log, "# Checking for monsters.");
 
-        borg_react(st, b"SELF:evil", b"SELF:evil");
+        react_after_check(st, b"SELF:evil", b"SELF:evil");
 
-        st.borg.time.detect_evil = st.borg.time.now;
+        borg_record(&st.cmds, Record::Stamp(Stamp::DetectEvil, st.borg.time.now));
 
         return true;
     }
@@ -380,10 +391,10 @@ pub fn borg_check_light(st: &mut BorgState) -> bool {
     {
         borg_note(&st.log, "# Checking for traps, doors & stairs.");
 
-        borg_react(st, b"SELF:both", b"SELF:both");
+        react_after_check(st, b"SELF:both", b"SELF:both");
 
-        st.borg.time.detect_traps = st.borg.time.now;
-        st.borg.time.detect_doors = st.borg.time.now;
+        borg_record(&st.cmds, Record::Stamp(Stamp::DetectTraps, st.borg.time.now));
+        borg_record(&st.cmds, Record::Stamp(Stamp::DetectDoors, st.borg.time.now));
 
         return true;
     }
@@ -396,9 +407,9 @@ pub fn borg_check_light(st: &mut BorgState) -> bool {
     {
         borg_note(&st.log, "# Checking for traps.");
 
-        borg_react(st, b"SELF:trap", b"SELF:trap");
+        react_after_check(st, b"SELF:trap", b"SELF:trap");
 
-        st.borg.time.detect_traps = st.borg.time.now;
+        borg_record(&st.cmds, Record::Stamp(Stamp::DetectTraps, st.borg.time.now));
 
         return true;
     }
@@ -414,9 +425,9 @@ pub fn borg_check_light(st: &mut BorgState) -> bool {
     {
         borg_note(&st.log, "# Checking for doors.");
 
-        borg_react(st, b"SELF:door", b"SELF:door");
+        react_after_check(st, b"SELF:door", b"SELF:door");
 
-        st.borg.time.detect_doors = st.borg.time.now;
+        borg_record(&st.cmds, Record::Stamp(Stamp::DetectDoors, st.borg.time.now));
 
         return true;
     }
@@ -433,18 +444,14 @@ pub fn borg_check_light(st: &mut BorgState) -> bool {
     {
         borg_note(&st.log, "# Checking for walls.");
 
-        borg_react(st, b"SELF:wall", b"SELF:wall");
+        react_after_check(st, b"SELF:wall", b"SELF:wall");
 
-        st.borg.time.detect_walls = st.borg.time.now;
+        borg_record(&st.cmds, Record::Stamp(Stamp::DetectWalls, st.borg.time.now));
 
         /* Clear the BORG_IGNORE_MAP flag:  immediately after detection
          * want to use the map's information rather than what the borg
          * remembers. */
-        for y in 0..AUTO_MAX_Y {
-            for g in st.cave.row_mut(y) {
-                g.info &= !BORG_IGNORE_MAP;
-            }
-        }
+        borg_record(&st.cmds, Record::MapTrusted);
         return true;
     }
 
@@ -456,9 +463,9 @@ pub fn borg_check_light(st: &mut BorgState) -> bool {
     {
         borg_note(&st.log, "# Checking for objects.");
 
-        borg_react(st, b"SELF:obj", b"SELF:obj");
+        react_after_check(st, b"SELF:obj", b"SELF:obj");
 
-        st.borg.time.detect_obj = st.borg.time.now;
+        borg_record(&st.cmds, Record::Stamp(Stamp::DetectObj, st.borg.time.now));
 
         return true;
     }

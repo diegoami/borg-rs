@@ -177,7 +177,7 @@ fn nearest_up_stair(borg: &crate::borg::Borg, stairs: &crate::borg_flow_stairs::
 
 /// `borg_check_light()` when the last door detection is unset or at least
 /// 500 turns old ("Search for secret door via spell before spastic").
-fn check_light_for_doors(st: &mut BorgState) -> bool {
+fn check_light_for_doors(st: &BorgState) -> bool {
     (st.borg.time.detect_doors == 0 || borg_timer(&st.borg, st.borg.time.detect_doors) >= 500)
         && borg_check_light(st)
 }
@@ -255,7 +255,7 @@ pub(crate) const DUNGEON_CHECKS: &[Check] = &[
     Check { name: "repair_rings", run: Run::Plain(dungeon_repair_rings) },
     Check { name: "remove_stuff", run: Run::Plain(dungeon_remove_stuff) },
     Check { name: "dump_quiver", run: Run::Reads(dungeon_dump_quiver) },
-    Check { name: "check_light", run: Run::Plain(dungeon_check_light) },
+    Check { name: "check_light", run: Run::Reads(dungeon_check_light) },
     Check { name: "continue_recover", run: Run::ReadsDraws(dungeon_continue_recover) },
     Check { name: "recover", run: Run::Draws(dungeon_recover) },
     Check { name: "flow_recover", run: Run::Draws(dungeon_flow_recover) },

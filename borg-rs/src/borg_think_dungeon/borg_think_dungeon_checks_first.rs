@@ -407,7 +407,7 @@ pub(super) fn dungeon_dump_quiver(st: &BorgState) -> bool {
     false
 }
 
-pub(super) fn dungeon_check_light(st: &mut BorgState) -> bool {
+pub(super) fn dungeon_check_light(st: &BorgState) -> bool {
     /* Check the light */
     if borg_check_light(st) {
         return true;

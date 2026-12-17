@@ -39,7 +39,6 @@ use crate::borg_item_use::{
 use crate::borg_item_wear::borg_wear_stuff;
 use crate::borg_light::{borg_light_beam, borg_maintain_light, BorgNeed};
 use crate::borg_magic::{borg_spell, borg_spell_legal, borg_spell_okay, borg_spell_okay_fail};
-use crate::borg_messages_react::borg_react;
 use crate::borg_prepared::{borg_must_return_to_town, borg_restock};
 use crate::borg_projection::{borg_los, borg_target};
 use crate::borg_store_sell::borg_count_sell;
@@ -360,8 +359,8 @@ pub fn borg_think_dungeon_light(st: &mut BorgState, rng: &mut dyn crate::rng::Dr
                         || borg_spell(st, LIGHT_ROOM)
                     {
                         borg_note(&st.log, "# Illuminating the region while dark.");
-                        borg_react(st, b"SELF:lite", b"SELF:lite");
-                        st.borg.time.call_light = st.borg.time.now;
+                        crate::borg_messages_react::react_after_check(st, b"SELF:lite", b"SELF:lite");
+                        borg_record(&st.cmds, Record::Stamp(crate::borg_execute::Stamp::CallLight, st.borg.time.now));
 
                         return true;
                     }
@@ -378,7 +377,7 @@ pub fn borg_think_dungeon_light(st: &mut BorgState, rng: &mut dyn crate::rng::Dr
                 && borg_spell(st, CREATE_DARKNESS)
             {
                 borg_note(&st.log, "# Darkening the region that is lit.");
-                st.borg.time.call_light = st.borg.time.now;
+                borg_record(&st.cmds, Record::Stamp(crate::borg_execute::Stamp::CallLight, st.borg.time.now));
                 return true;
             }
         }

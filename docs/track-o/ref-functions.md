@@ -8,7 +8,7 @@ the state to nothing could take its parts (`harness/track-o/views.py`);
 its row says what the tool does not narrow (a method, a returned
 borrow, a name defined in several places or called another way).
 
-369 functions (the ratchet's raw `fn_ref_state`, before its named exceptions). checks of a table: 53, could take its parts: 18, hands on the whole state: 269, reads more than 3 parts: 29.
+375 functions (the ratchet's raw `fn_ref_state`, before its named exceptions). checks of a table: 54, could take its parts: 18, hands on the whole state: 273, reads more than 3 parts: 30.
 
 ## checks of a table
 
@@ -22,6 +22,7 @@ borrow, a name defined in several places or called another way).
 | borg_think.rs | `think_revert_shape` | `st.cmds`, `st.game` |  | table |
 | borg_think.rs | `think_track_maxima` | `st.borg` |  | table |
 | borg_think_dungeon/borg_think_dungeon_checks_first.rs | `dungeon_boredom` | `st.borg`, `st.log` |  | table |
+| borg_think_dungeon/borg_think_dungeon_checks_first.rs | `dungeon_check_light` |  | `borg_check_light` | table |
 | borg_think_dungeon/borg_think_dungeon_checks_first.rs | `dungeon_clear_trying_unknown` |  |  | table, unused |
 | borg_think_dungeon/borg_think_dungeon_checks_first.rs | `dungeon_clock_wrap_escape` | `st.borg`, `st.cmds` |  | table |
 | borg_think_dungeon/borg_think_dungeon_checks_then.rs | `dungeon_continue_bore` |  | `flow_continue` | table |
@@ -325,6 +326,9 @@ borrow, a name defined in several places or called another way).
 | borg_junk.rs | `borg_consume` | `st.borg`, `st.item_val`, `st.items` | `borg_eat`, `borg_quaff_potion`, `borg_read_scroll` |  |
 | borg_junk.rs | `borg_dump_quiver` | `st.borg`, `st.cave`, `st.cmds`, `st.items`, `st.log` | `antibounce`, `borg_item_note_needs_id` |  |
 | borg_junk.rs | `danger_here_as` |  | `borg_danger_as` | name shared with another function or method |
+| borg_light.rs | `borg_check_dark_only` | `st.borg`, `st.cave`, `st.cmds`, `st.game`, `st.log` | `borg_spell_fail` |  |
+| borg_light.rs | `borg_check_light` | `st.act`, `st.borg`, `st.cmds`, `st.core`, `st.game`, `st.item_val`, `st.log`, `st.update` | `borg_activate_item`, `borg_check_light_only`, `borg_read_scroll`, `borg_spell`, `borg_spell_fail`, `borg_use_staff`, `borg_zap_rod`, `react_after_check` |  |
+| borg_light.rs | `borg_check_light_only` | `st.act`, `st.borg`, `st.cave`, `st.cmds`, `st.game`, `st.item_val`, `st.log` | `borg_activate_item`, `borg_check_dark_only`, `borg_read_scroll`, `borg_spell_fail`, `borg_use_staff`, `borg_zap_rod`, `react_after_check` |  |
 | borg_light.rs | `borg_light_beam` | `st.cmds`, `st.item_val`, `st.log` | `borg_aim_wand`, `borg_light_beam_dir`, `borg_spell_fail`, `borg_zap_rod` |  |
 | borg_light.rs | `borg_light_beam_dir` | `st.borg`, `st.cave`, `st.game`, `st.item_val`, `st.items` | `(a view: Me::of, Means::of, Kit)`, `Means::of` |  |
 | borg_light.rs | `borg_maintain_light` | `st.borg`, `st.cmds`, `st.item_val`, `st.items` | `(a view: Me::of, Means::of, Kit)`, `Means::of`, `borg_refuel_lantern` |  |
@@ -342,6 +346,7 @@ borrow, a name defined in several places or called another way).
 | borg_store_sell.rs | `pack_slots` |  | `(a view: Me::of, Means::of, Kit)`, `Me::of` | name shared with another function or method |
 | borg_store_sell.rs | `sell_one_selected` |  | `sell_selected` |  |
 | borg_store_sell.rs | `sell_selected` | `st.borg`, `st.cmds`, `st.items`, `st.log`, `st.think` | `(a view: Me::of, Means::of, Kit)`, `Means::of` |  |
+| borg_think_dungeon.rs | `check_light_for_doors` | `st.borg` | `borg_check_light` |  |
 | borg_town_budget.rs | `Budget::of` | `st.core`, `st.item_val`, `st.store` | `Facts::of`, `urgent_needs` | method, name shared with another function or method |
 | borg_town_capability.rs | `audit` | `st.borg`, `st.item_val`, `st.items` | `(an environment holding the state)` |  |
 | borg_town_capability.rs | `observe` | `st.borg`, `st.cfg`, `st.game`, `st.item_val`, `st.items`, `st.magic`, `st.store` | `(a view: Me::of, Means::of, Kit)`, `(an environment holding the state)`, `Means::of`, `Packing::of` | name shared with another function or method |
@@ -389,6 +394,7 @@ borrow, a name defined in several places or called another way).
 | borg_item_use.rs | `borg_read_unknown` | `st.borg`, `st.cmds`, `st.game`, `st.items`, `st.log` |  |  |
 | borg_item_use.rs | `borg_use_unknown` | `st.borg`, `st.cmds`, `st.items`, `st.log` |  |  |
 | borg_junk.rs | `borg_destroy_floor` | `st.borg`, `st.cave`, `st.cmds`, `st.game`, `st.log`, `st.takes` |  |  |
+| borg_messages_react.rs | `react_after_check` | `st.borg`, `st.cfg`, `st.cmds`, `st.log`, `st.msgs` |  |  |
 | borg_power/borg_power_equipment.rs | `borg_power_equipment_as` | `st.act`, `st.cfg`, `st.game`, `st.item_val` |  |  |
 | borg_projection.rs | `borg_target` | `st.borg`, `st.cave`, `st.cmds`, `st.kills`, `st.log` |  |  |
 | borg_store_buy.rs | `buy_selected` | `st.borg`, `st.cmds`, `st.core`, `st.game`, `st.log`, `st.store`, `st.think` |  |  |

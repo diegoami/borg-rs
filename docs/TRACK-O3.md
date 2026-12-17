@@ -536,3 +536,47 @@ are named `fn_ref_state` exceptions (330, 39 excepted).
 | `fn_ref_state` (after exceptions) | 330 | 330 |
 | Decision functions in `mut-functions.md` | 289 | 275 |
 | Raw `&mut` functions | 483 | 469 |
+
+## O21c: a light or detection records its self-message
+
+**What moved.** A light, darkness, wizard light or detection queues a
+"SELF:" message (`borg_react`) so that the update phase reacts to it on the
+next turn, when the game has shown whether it worked; it also stamps the
+time it was used, and a wall detection trusts the game's map again. All of
+it is recorded now:
+
+| Record | The donor's write |
+| --- | --- |
+| `SelfMessage(text)` | `borg_react`'s queue (`borg_msg_*`) |
+| `Stamp(which, t)` | `borg.time.call_light`, `wizard_light`, `detect_traps`, `detect_doors`, `detect_walls`, `detect_evil`, `detect_obj` |
+| `MapTrusted` | `BORG_IGNORE_MAP` cleared on every grid after a wall detection |
+
+`react_after_check` is `borg_react` for a decision: it writes the notes
+("# Ignoring messages.", the verbose "> Reacting Msg (...)") at the call,
+and checks the queue's room at the call, so a full queue notes "too many
+messages" where it did and records nothing. Nothing pushes a message
+between the decision and the executor: the game's messages are read in the
+update phase. `borg_react` itself stays for the message parser.
+
+**What reads them before the executor.** Nothing: every light and
+detection returns true at once, and its callers return too
+(`dungeon_check_light`, the brave check's door search, the rest in
+`borg_recover`). The stamps are read only by the next decision's timers.
+
+**What changed shape.** `borg_check_light`, `borg_check_light_only`,
+`borg_check_dark_only`, `check_light_for_doors` and the check
+`dungeon_check_light` (`Run::Reads` now) take `&BorgState`.
+`borg_think_dungeon_light` records its light and darkness the same way,
+and stays `&mut` (it wears equipment and flows). A test
+(`a_decisions_self_message_is_queued_after_the_check`) checks the message
+and the stamp are written by the executor, and that a full queue notes at
+the call and queues nothing.
+
+**Result.**
+
+| Measure | Before | After |
+| --- | --- | --- |
+| `fn_mut_state` | 353 | 349 |
+| `fn_ref_state` | 330 | 334 |
+| Decision functions in `mut-functions.md` | 275 | 270 |
+| Raw `&mut` functions | 469 | 464 |
