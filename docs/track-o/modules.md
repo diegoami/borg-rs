@@ -111,8 +111,8 @@ part's mutable borrow.
 ## borg_execute.rs
 
 - owns: `st.cmds`
-- writes: `st.borg.antibounce_count`, `st.borg.goal`, `st.borg.in_shop`, `st.borg.near`, `st.borg.need_shift_panel`, `st.borg.no_rest_prep`, `st.borg.see_inv`, `st.borg.time`, `st.borg.trying_unknown`, `st.borg.when_shift_panel`, `st.buy`, `st.core.cfg`, `st.fight_attack.successful_target`, `st.fight_attack.target_closest`, `st.glyph.needs_new_sea`, `st.glyph.track`, `st.item_use.when_last_quaff`, `st.magic.magics`, `st.projection.target_loc`, `st.store_sell`, `st.work` (3 functions take the state mutably)
-- reads: `st.borg`, `st.cmds`, `st.core`, `st.fight_attack`, `st.glyph`, `st.item_use`, `st.magic`, `st.projection`
+- writes: `st.borg`, `st.borg.antibounce_count`, `st.borg.goal`, `st.borg.in_shop`, `st.borg.near`, `st.borg.need_shift_panel`, `st.borg.no_rest_prep`, `st.borg.see_inv`, `st.borg.time`, `st.borg.trying_unknown`, `st.borg.when_shift_panel`, `st.buy`, `st.cave`, `st.core.cfg`, `st.fight_attack.successful_target`, `st.fight_attack.target_closest`, `st.glyph.needs_new_sea`, `st.glyph.track`, `st.item_use.when_last_quaff`, `st.kills`, `st.kills.nasties_count`, `st.magic.magics`, `st.projection.target_loc`, `st.store_sell`, `st.work` (3 functions take the state mutably)
+- reads: `st.cmds`, `st.core`, `st.fight_attack`, `st.glyph`, `st.item_use`, `st.magic`, `st.projection`
 - records: `st.cmds`
 - lends the state to: `borg_io.rs`
 - game: engine (1 uses)
@@ -131,11 +131,11 @@ part's mutable borrow.
 ## borg_fight_defend.rs
 
 - owns: `st.fight_defend`
-- writes: `st.borg.resistance`, `st.fight_defend.attempting_refresh_resist`, `st.kills.nasties_count`, `st.traits.attacking` (7 functions take the state mutably)
+- writes: `st.borg.resistance`, `st.fight_defend.attempting_refresh_resist`, `st.traits.attacking` (1 functions take the state mutably)
 - reads: `st.act`, `st.borg`, `st.cave`, `st.cmds`, `st.core`, `st.danger`, `st.fight_defend`, `st.flow`, `st.game`, `st.glyph`, `st.item_val`, `st.items`, `st.kills`, `st.log`, `st.projection`, `st.traits`
 - records: `st.cmds`, `st.log`
 - views: `Me`, `Means`
-- lends the state to: `borg_fight_attack.rs`, `borg_flow_kill.rs`
+- lends the state to: `borg_fight_attack.rs`
 - game: game view, knowledge table
 - takes: the generator
 
@@ -183,8 +183,8 @@ part's mutable borrow.
 ## borg_flow_kill.rs
 
 - owns: `st.kills`
-- writes: `st.borg.c`, `st.borg.goal`, `st.borg.id`, `st.borg.mon`, `st.borg.near`, `st.borg.need_see_invis`, `st.borg.need_shift_panel`, `st.borg.status`, `st.borg.time`, `st.cave`, `st.danger.fear_region`, `st.kills.cnt`, `st.kills.kills`, `st.kills.nasties_count`, `st.kills.normal_text`, `st.kills.normal_what`, `st.kills.nxt`, `st.kills.race_count`, `st.kills.race_death`, `st.kills.unique_text`, `st.kills.unique_what`, `st.work` (26 functions take the state mutably)
-- reads: `st.act`, `st.borg`, `st.core`, `st.danger`, `st.flow`, `st.game`, `st.item_val`, `st.kills`, `st.log`, `st.stairs`, `st.takes`, `st.update`
+- writes: `st.borg`, `st.borg.c`, `st.borg.goal`, `st.borg.id`, `st.borg.mon`, `st.borg.near`, `st.borg.need_see_invis`, `st.borg.need_shift_panel`, `st.borg.status`, `st.borg.time`, `st.cave`, `st.danger.fear_region`, `st.kills`, `st.kills.cnt`, `st.kills.kills`, `st.kills.nasties_count`, `st.kills.normal_text`, `st.kills.normal_what`, `st.kills.nxt`, `st.kills.race_count`, `st.kills.race_death`, `st.kills.unique_text`, `st.kills.unique_what`, `st.work` (26 functions take the state mutably)
+- reads: `st.act`, `st.core`, `st.danger`, `st.flow`, `st.game`, `st.item_val`, `st.log`, `st.stairs`, `st.takes`, `st.update`
 - records: `st.log`, `st.work (borg_flow_enqueue_grid)`, `st.work (borg_flow_spread)`, `st.work (the flow work)`
 - views: `Means`
 - lends the state to: `borg_fight_attack.rs`, `borg_flow.rs`, `borg_flow_take.rs`

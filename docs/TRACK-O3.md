@@ -362,3 +362,61 @@ breeder flag remain direct writes in functions that write other state.
 | `fn_ref_state` | 313 | 320 |
 | Decision functions in `mut-functions.md` | 308 | 299 |
 | Raw `&mut` functions | 504 | 494 |
+
+## O20c: a banishment's forgotten monsters are records
+
+**What moved.** Mass genocide, genocide, the genocide of nasties, banish
+evil and the Morgoth banishment forget the monsters they remove
+(`borg_delete_kill`). The forgetting writes the kill records, the grid,
+the goal, the multiplier clock and the danger wipe; it is a record now
+(`Record::ForgetKill(i)`), and the nasties' count is too
+(`Record::NastiesBanished(b)`).
+
+`borg_delete_kill` notes "# Forgetting a monster ..." and that note
+reaches the game's message log, which the gate compares. O13b kept these
+performs `&mut` for that reason. The note is now split from the
+forgetting: the decision writes the note at the call
+(`forget_after_check`: `note_forgetting`, then the record), and the
+executor forgets without a note (`forget_kill`). The notes keep the
+donor's order; `borg_delete_kill` itself is the note and `forget_kill`, as
+before, for the update code.
+
+**What reads them before the executor.** In the genocides and the Morgoth
+banishment, nothing: the monsters are forgotten after the cast, and the
+perform, `borg_defend`, and its callers (`borg_caution`, the brave think)
+return at once. Banish evil forgets each booted monster before it notes the
+next one and before it casts. Its next note reads the grid the forgetting
+cleared and the danger of the kill there. The perform keeps the monsters it
+booted (`forgotten`); `banish_note` reads a booted monster's grid as empty,
+and a booted kill's danger as 0, which is what the donor's blank record
+gave (`borg_danger_one_kill` returns 0 for a blank kill before it reads
+anything else). The cast reads neither.
+
+**What changed shape.** The five performs and
+`borg_calculate_defense_effectiveness` take `&BorgState`. The three
+`action_records` exceptions for them are removed. `forget_kill` takes the
+parts it writes. `borg_defend` stays `&mut`: its scoring writes back
+(`end_scoring`), and its Resistance refresh writes and reads the attack
+flag around a danger check.
+
+**What stays, and why.** After O20c, the compiler names what blocks each
+decision function still on `&mut BorgState` (every one flipped to
+`&BorgState` at once, `cargo check`). The groups:
+
+| Group | Examples | Why it stays (for now) |
+| --- | --- | --- |
+| Update calls inside a decision | `borg_notice`, `kit.notice`, `borg_power`, `borg_update`, `borg_react`, the store trials' `finish`/`end`, `borg_notice_store` | O21: the decision reads what the update wrote |
+| Key queueing and engine calls | `borg_queue_direction`, `engine::msg`, `borg_flush`, `screen.redraw`, `flush_notes` | O21 |
+| Written, then read in the same check | the caution's leaving and fleeing goals and `stair_less`/`stair_more`; the escape's pretended full mana for its last casts; the kill flow's `digging`, read by the flow spread; `ready_morgoth`, which the preparedness checks reset and the caution reads after them | read back, as O11 and O13b allow |
+| Flow commits | `flow_commit`, `borg_flow_old`, `with_work` | the commit is read by the step taken in the same call |
+| Store and home copies | `ware_mut`, `home_ware`, `restore_ware`, `slot` | the store trials change the copies and read them back |
+| Records the update code also keeps | `borg_delete_take` (walked onto), `borg_count_death`, `borg_near_monster_type` | shared with the update path; next slice if the order allows |
+
+**Result.**
+
+| Measure | Before | After |
+| --- | --- | --- |
+| `fn_mut_state` | 364 | 358 |
+| `fn_ref_state` | 320 | 326 |
+| Decision functions in `mut-functions.md` | 299 | 293 |
+| Raw `&mut` functions | 494 | 488 |

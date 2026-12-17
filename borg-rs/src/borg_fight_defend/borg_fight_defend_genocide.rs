@@ -8,7 +8,7 @@ use super::*;
 
 /// This will simulate and cast the mass genocide spell
 /// (`borg_defend_aux_mass_genocide`).
-pub(super) fn borg_defend_aux_mass_genocide(st: &mut BorgState, p1: i32) -> i32 {
+pub(super) fn borg_defend_aux_mass_genocide(st: &BorgState, p1: i32) -> i32 {
     let Some((_, (p2, ))) = borg_defend_aux_mass_genocide_score(st, p1) else {
         return 0;
     };
@@ -38,8 +38,8 @@ pub(super) fn borg_defend_aux_mass_genocide(st: &mut BorgState, p1: i32) -> i32 
                 continue;
             }
 
-            /* remove this monster */
-            borg_delete_kill(st, i);
+            /* remove this monster (after the check, O20) */
+            crate::borg_flow_kill::forget_after_check(&st.log, &st.cmds, &st.kills, i);
         }
 
         /* Value */
@@ -150,7 +150,7 @@ pub(super) fn borg_defend_aux_mass_genocide_score(st: &BorgState, p1: i32) -> Op
 ///    and they must be dealt with. The first option may be called at any
 ///    time.  While the 2nd option is only called when the borg is in
 ///    relatively good health.
-pub(super) fn borg_defend_aux_genocide(st: &mut BorgState, p1: i32) -> i32 {
+pub(super) fn borg_defend_aux_genocide(st: &BorgState, p1: i32) -> i32 {
     let mut notes = Notes::default();
     let scored = borg_defend_aux_genocide_score(st, p1, &mut notes);
     notes.flush_all(st);
@@ -209,8 +209,8 @@ pub(super) fn borg_defend_aux_genocide(st: &mut BorgState, p1: i32) -> i32 {
                 continue;
             }
 
-            /* remove this monster */
-            borg_delete_kill(st, i);
+            /* remove this monster (after the check, O20) */
+            crate::borg_flow_kill::forget_after_check(&st.log, &st.cmds, &st.kills, i);
         }
     }
 
@@ -489,7 +489,7 @@ pub(super) fn borg_defend_aux_genocide_score(st: &BorgState, mut p1: i32, notes:
 /// when they get too numerous (`borg_defend_aux_genocide_nasties`). The
 /// acceptable numbers are `borg_nasties_limit[]`; the list is
 /// `borg_nasties[7] = "ZAVULWD"`.
-pub(super) fn borg_defend_aux_genocide_nasties(st: &mut BorgState, p1: i32) -> i32 {
+pub(super) fn borg_defend_aux_genocide_nasties(st: &BorgState, p1: i32) -> i32 {
     let Some((_, (b_i, ))) = borg_defend_aux_genocide_nasties_score(st, p1) else {
         return 0;
     };
@@ -512,7 +512,7 @@ pub(super) fn borg_defend_aux_genocide_nasties(st: &mut BorgState, p1: i32) -> i
         borg_execute(&st.cmds, Command::MonsterSymbol(keycode_t::from(st.kills.nasties[b])));
 
         /* set the count to not do it again */
-        st.kills.nasties_count[b] = 0;
+        borg_record(&st.cmds, Record::NastiesBanished(b));
 
         /* Remove this race from the borg_kill */
         for i in 1..i32::from(st.kills.nxt) {
@@ -524,8 +524,8 @@ pub(super) fn borg_defend_aux_genocide_nasties(st: &mut BorgState, p1: i32) -> i
                 continue;
             }
 
-            /* remove this monster */
-            borg_delete_kill(st, i);
+            /* remove this monster (after the check, O20) */
+            crate::borg_flow_kill::forget_after_check(&st.log, &st.cmds, &st.kills, i);
         }
 
         return 10;
@@ -585,10 +585,15 @@ pub(super) fn borg_defend_aux_genocide_nasties_score(st: &BorgState, p1: i32) ->
 /// The kill's danger to the Borg's grid for the banishment notes:
 /// `borg_danger_one_kill(borg.c.y, borg.c.x, 1, ag->kill, true, full)`,
 /// where `ag` is the grid the kill is on (C bug: not always kill `i`).
-pub(super) fn banish_note(st: &BorgState, kill_idx: crate::borg_types::KillIdx, full_damage: bool, what: &str) {
+///
+/// `forgotten` holds the monsters this banishment has booted so far, as
+/// (grid, kill): the donor forgot each at once, and the executor forgets
+/// them after the check (O20). A booted monster's grid reads no kill, and
+/// a booted kill is blank, whose danger is 0, as the donor read them.
+pub(super) fn banish_note(st: &BorgState, kill_idx: crate::borg_types::KillIdx, full_damage: bool, what: &str, forgotten: &[(loc, i32)]) {
     let kill = st.kills.kills[kill_idx.ix()];
-    let ag_kill = i32::from(grid(&st.cave, kill.pos).kill);
-    let d = danger_one_here(st, ag_kill, full_damage);
+    let ag_kill = if forgotten.iter().any(|&(at, _)| at == kill.pos) { 0 } else { i32::from(grid(&st.cave, kill.pos).kill) };
+    let d = if forgotten.iter().any(|&(_, k)| k == ag_kill) { 0 } else { danger_one_here(st, ag_kill, full_damage) };
     let mut m = format!("# Banishing Evil: ({},{}): ", kill.pos.y, kill.pos.x).into_bytes();
     m.extend_from_slice(borg_race_name(kill.r_idx).to_bytes());
     m.extend_from_slice(format!(", danger {}. {}", d, what).as_bytes());
@@ -597,14 +602,17 @@ pub(super) fn banish_note(st: &BorgState, kill_idx: crate::borg_types::KillIdx, 
 
 /// Remove Evil guys within LOS.  The Priest Spell
 /// (`borg_defend_aux_banishment`).
-pub(super) fn borg_defend_aux_banishment(st: &mut BorgState, p1: i32) -> i32 {
+pub(super) fn borg_defend_aux_banishment(st: &BorgState, p1: i32) -> i32 {
     let Some((value, (using_artifact, ))) = borg_defend_aux_banishment_score(st, p1) else {
         return 0;
     };
 
     /* The donor's second pass scanned the monsters again, noting each one
      * in view and deleting the booted ones, then cast. Its sums only fed
-     * the value it returned, which the caller ignores. */
+     * the value it returned, which the caller ignores. The booted ones are
+     * forgotten after the check (O20); `forgotten` keeps the notes reading
+     * what the donor's immediate forgetting left. */
+    let mut forgotten: Vec<(loc, i32)> = Vec::new();
     for i in 1..i32::from(st.kills.nxt) {
         /* Monster */
         let kill = st.kills.kills[i as usize];
@@ -626,12 +634,12 @@ pub(super) fn borg_defend_aux_banishment(st: &mut BorgState, p1: i32) -> i32 {
         }
 
         /* Note who gets considered */
-        banish_note(st, crate::borg_types::KillIdx(i as u16), false, "is considered.");
+        banish_note(st, crate::borg_types::KillIdx(i as u16), false, "is considered.", &forgotten);
 
         /* Non evil monsters*/
         if !rf(kill.r_idx, RF_EVIL) {
             /* Note who gets to stay */
-            banish_note(st, crate::borg_types::KillIdx(i as u16), false, "Stays (not evil).");
+            banish_note(st, crate::borg_types::KillIdx(i as u16), false, "Stays (not evil).", &forgotten);
             continue;
         }
 
@@ -639,20 +647,21 @@ pub(super) fn borg_defend_aux_banishment(st: &mut BorgState, p1: i32) -> i32 {
         if rf(kill.r_idx, RF_UNIQUE) && kill.injury > 60 {
             /* Note who gets to stay */
             let what = format!("Unique not considered: Injury {}.", kill.injury);
-            banish_note(st, crate::borg_types::KillIdx(i as u16), false, &what);
+            banish_note(st, crate::borg_types::KillIdx(i as u16), false, &what, &forgotten);
             continue;
         }
 
         /* Monsters in walls cant be booted */
         if !borg_cave_floor_bold(&st.cave, &st.game, kill.pos) {
             /* Note who gets banished */
-            banish_note(st, crate::borg_types::KillIdx(i as u16), true, "Stays (in wall).");
+            banish_note(st, crate::borg_types::KillIdx(i as u16), true, "Stays (in wall).", &forgotten);
             continue;
         }
 
         /* Note who gets banished */
-        banish_note(st, crate::borg_types::KillIdx(i as u16), true, "Booted.");
-        borg_delete_kill(st, i);
+        banish_note(st, crate::borg_types::KillIdx(i as u16), true, "Booted.", &forgotten);
+        crate::borg_flow_kill::forget_after_check(&st.log, &st.cmds, &st.kills, i);
+        forgotten.push((kill.pos, i));
     }
 
     /* attempt the banish */

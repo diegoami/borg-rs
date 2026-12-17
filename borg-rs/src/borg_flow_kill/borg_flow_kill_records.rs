@@ -89,46 +89,84 @@ pub(super) fn borg_update_kill_old(st: &mut BorgState, i: usize) {
 
 /// Delete an old "kill" record (`borg_delete_kill`)
 pub fn borg_delete_kill(st: &mut BorgState, i: i32) {
-    let i = i as usize;
-    let kill = st.kills.kills[i];
+    // Paranoia -- Already wiped
+    if !note_forgetting(&st.log, &st.kills, i) {
+        return;
+    }
+    forget_kill(&mut st.borg, &mut st.cave, &mut st.kills, &mut st.work, i);
+}
+
+/// The note of `borg_delete_kill`, if kill `i` is not already wiped; says
+/// whether it is not (Track O3, O20: a decision notes it at the call and
+/// hands the forgetting to the executor, `Record::ForgetKill`).
+pub(crate) fn note_forgetting(log: &crate::borg_io::NoteLog, kills: &KillState, i: i32) -> bool {
+    let kill = kills.kills[i as usize];
 
     // Paranoia -- Already wiped
     if kill.r_idx == crate::borg_types::RaceIdx(0) {
-        return;
+        return false;
     }
 
     // Note
     note(
-        &st.log,
+        log,
         &[
             b"# Forgetting a monster '",
             race_name(kill.r_idx),
             format!("' at ({},{})", kill.pos.y, kill.pos.x).as_bytes(),
         ],
     );
+    true
+}
+
+/// Forget kill `i`: the rest of `borg_delete_kill`, after its note. It
+/// takes the parts it writes: the goal and the clock, the grids, the kill
+/// records and the flow work (whose danger it wipes).
+pub(crate) fn forget_kill(
+    borg: &mut crate::borg::Borg,
+    cave: &mut crate::borg_cave::CaveState,
+    kills: &mut KillState,
+    work: &mut crate::borg_flow::WorkSlot,
+    i: i32,
+) {
+    let i = i as usize;
+    let kill = kills.kills[i];
+
+    // Paranoia -- Already wiped
+    if kill.r_idx == crate::borg_types::RaceIdx(0) {
+        return;
+    }
 
     // Clear goals if I am flowing to this monster.
-    let (fy, fx) = st.work.get().first();
-    if st.borg.goal.type_0 == GOAL_KILL && fy == kill.pos.y && fx == kill.pos.x {
-        st.borg.goal.forget();
+    let (fy, fx) = work.get().first();
+    if borg.goal.type_0 == GOAL_KILL && fy == kill.pos.y && fx == kill.pos.x {
+        borg.goal.forget();
     }
 
     // Update the grids
-    st.cave.grid_mut(kill.pos).kill = 0;
+    cave.grid_mut(kill.pos).kill = 0;
 
     // save a time stamp of when the last multiplier was killed
     if rf_has(kill.r_idx, RF_MULTIPLY) {
-        st.borg.time.last_kill_mult = st.borg.time.now;
+        borg.time.last_kill_mult = borg.time.now;
     }
 
     // Kill the monster
-    st.kills.kills[i] = BorgKill::BLANK;
+    kills.kills[i] = BorgKill::BLANK;
 
     // One less monster
-    st.kills.cnt = st.kills.cnt.wrapping_sub(1);
+    kills.cnt = kills.cnt.wrapping_sub(1);
 
     // Recalculate danger
-    st.work.get_mut().wipe = true;
+    work.get_mut().wipe = true;
+}
+
+/// `borg_delete_kill` from a decision (Track O3, O20): the note now, the
+/// forgetting by the executor after the check (`Record::ForgetKill`).
+pub(crate) fn forget_after_check(log: &crate::borg_io::NoteLog, cmds: &crate::borg_execute::CommandLog, kills: &KillState, i: i32) {
+    if note_forgetting(log, kills, i) {
+        crate::borg_execute::borg_record(cmds, crate::borg_execute::Record::ForgetKill(i));
+    }
 }
 
 /// Force sleep onto a "kill" record (`borg_sleep_kill`)

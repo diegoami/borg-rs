@@ -38,21 +38,6 @@
         "reason": "O13b: update: the kill and take records follow what the Borg sees and the game's messages"
       },
       {
-        "file": "borg_fight_defend/borg_fight_defend_genocide.rs",
-        "fn": "borg_defend_aux_*genocide*",
-        "reason": "O13b: a decision deletes the kill and take records it acts on (on sight, banished, walked onto); the deletion notes what it forgets, and the notes reach the game's message log (messages.log, which the gate compares) in the donor's order, which a deletion deferred to the executor would change"
-      },
-      {
-        "file": "borg_fight_defend/borg_fight_defend_genocide.rs",
-        "fn": "borg_defend_aux_banishment*",
-        "reason": "O13b: a decision deletes the kill and take records it acts on (on sight, banished, walked onto); the deletion notes what it forgets, and the notes reach the game's message log (messages.log, which the gate compares) in the donor's order, which a deletion deferred to the executor would change"
-      },
-      {
-        "file": "borg_fight_defend/borg_fight_defend_morgoth.rs",
-        "fn": "borg_defend_aux_banishment*",
-        "reason": "O13b: a decision deletes the kill and take records it acts on (on sight, banished, walked onto); the deletion notes what it forgets, and the notes reach the game's message log (messages.log, which the gate compares) in the donor's order, which a deletion deferred to the executor would change"
-      },
-      {
         "file": "borg_flow/borg_flow_step.rs",
         "fn": "step_take",
         "reason": "O13b: a decision deletes the kill and take records it acts on (on sight, banished, walked onto); the deletion notes what it forgets, and the notes reach the game's message log (messages.log, which the gate compares) in the donor's order, which a deletion deferred to the executor would change"
@@ -679,8 +664,8 @@
     "action_records": 0,
     "engine_in_borg": 0,
     "engine_rng": 0,
-    "fn_mut_state": 364,
-    "fn_ref_state": 320,
+    "fn_mut_state": 358,
+    "fn_ref_state": 326,
     "goal_writes": 0,
     "grid_pairs": 0,
     "keypress": 0,

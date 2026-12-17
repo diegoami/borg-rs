@@ -438,6 +438,12 @@ pub enum Record {
     /// A purchase this big ends money scumming
     /// (`BORG_MONEY_SCUM_AMOUNT = 0`, O20)
     MoneyScumOff,
+    /// A banishment removed this monster: forget it (`borg_delete_kill`
+    /// after its note, which the decision wrote at the call, O20)
+    ForgetKill(i32),
+    /// The nasties of this kind were banished: count them again from zero
+    /// (`borg_nasties_count[b] = 0`, O20)
+    NastiesBanished(usize),
 }
 
 /// Hand a record of an action to the executor (Track O2, O13b).
@@ -530,6 +536,8 @@ fn write_record(st: &mut BorgState, record: Record) {
         Record::MoneyScumOff => {
             st.core.cfg[crate::borg_headers::borg_h::BORG_MONEY_SCUM_AMOUNT as usize] = 0
         }
+        Record::ForgetKill(i) => crate::borg_flow_kill::forget_kill(&mut st.borg, &mut st.cave, &mut st.kills, &mut st.work, i),
+        Record::NastiesBanished(b) => st.kills.nasties_count[b] = 0,
     }
 }
 
@@ -700,6 +708,28 @@ mod tests {
         /* the bought list wraps at 9, as the donor's did */
         assert_eq!((st.buy.bought_item_nxt, st.buy.bought_item_tval[0], st.buy.bought_item_store[0]), (1, 2, 4));
         assert_eq!((st.store_sell.sold_item_nxt, st.store_sell.sold_item_sval[0], st.store_sell.sold_item_pval[0]), (1, 3, 1));
+    }
+
+    #[test]
+    fn a_banishments_records_forget_the_monster_after_the_check() {
+        let mut st = crate::test_state::warrior_in_a_room();
+        st.kills.kills[1] = crate::borg_flow_kill::BorgKill::BLANK;
+        st.kills.kills[2].r_idx = crate::borg_types::RaceIdx(1);
+        st.kills.kills[2].pos = crate::headers::z_type_h::loc { x: 3, y: 4 };
+        st.kills.cnt = 1;
+        st.kills.nasties_count = [5; 7];
+        crate::borg_flow_kill::forget_after_check(&st.log, &st.cmds, &st.kills, 2);
+        /* an already wiped kill is neither noted nor forgotten again */
+        crate::borg_flow_kill::forget_after_check(&st.log, &st.cmds, &st.kills, 1);
+        borg_record(&st.cmds, Record::NastiesBanished(3));
+        assert_eq!(st.cmds.0.borrow().len(), 2);
+        assert_eq!(st.kills.cnt, 1, "nothing is written before the executor runs");
+        apply_records(&mut st);
+        assert_eq!(st.kills.kills[2].r_idx, crate::borg_types::RaceIdx(0));
+        assert_eq!(st.kills.cnt, 0);
+        assert_eq!(st.kills.nasties_count[3], 0);
+        assert_eq!(st.kills.nasties_count[2], 5);
+        assert!(st.work.get().wipe, "the danger is recalculated");
     }
 
     fn keys(s: &[u8]) -> Vec<keycode_t> {
